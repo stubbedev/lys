@@ -113,7 +113,7 @@ in
               "harness",
               "harness",
               "TestGlass|TestTheRim|TestMica|TestAHiddenBlur|TestABlurBehindAnOpaque|TestAClosingWindowKeeps|TestABlurRegion|TestPopupsBlurByTheirRegion|TestAPopupsFirstFrame|TestDecorationBlurReachesPopups|Nested(LysWMRendersWithVulkan|VulkanNames)|FrameCost|OnTheGPURenderers|TestADMABUFDestroyed|TestFullscreenDMABUFs|TestAnHDROutputScansOutOnlyWhatMatchesItsSignal|TestAFullscreenDMABUF|TestAnARGBDMABUF|TestATenBit|TestDestroyingAReplaced|TestAFullscreenSurface|TestATranslucentFullscreen|TestARoundedWindow|TestImageCopyCaptureIntoDMABUFs|TestACaptureIntoADMABUF|TestAFrameDestroyedWhile|TestScaledClientCursors|TestTenBitShm|TheVulkanRenderer|TestIntegerScale|TestAScreenShader|TestTheExampleShaders|TestTheLockScreenAndScreencopy|TestAGenie|TestScanoutStopsOnly|TestAWindowWhoseBufferIsGone|TestTheFirstFrameOverAnInheritedOneFadesFromIt",
-              "OnHardware|TestScreencopyIntoDMABUFs|TestACaptureIntoADMABUF|TestAnARGBDMABUF|TestATenBitDMABUF",
+              "OnHardware|TestScreencopyIntoDMABUFs|TestACaptureIntoADMABUF|TestAnARGBDMABUF|TestATenBitDMABUF|TestInteractionFrameCostReport",
           )
 
       with subtest("seat"):
