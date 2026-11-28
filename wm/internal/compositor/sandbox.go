@@ -14,6 +14,7 @@ import (
 	shte "github.com/stubbedev/lys/wm/internal/protocol/server/hyprlandtoplevelexport"
 	sksi "github.com/stubbedev/lys/wm/internal/protocol/server/keyboardshortcutsinhibit"
 	slch "github.com/stubbedev/lys/wm/internal/protocol/server/lyscapturehint"
+	slcd "github.com/stubbedev/lys/wm/internal/protocol/server/lyscommitdeadline"
 	sldc "github.com/stubbedev/lys/wm/internal/protocol/server/lysdynamiccapture"
 	sle "github.com/stubbedev/lys/wm/internal/protocol/server/lysescape"
 	slvt "github.com/stubbedev/lys/wm/internal/protocol/server/lysvirtualtouch"
@@ -54,6 +55,7 @@ var privileged = []*wire.Interface{
 	sle.LysEscapeManagerV1Interface,
 	slvt.LysVirtualTouchManagerV1Interface,
 	slch.LysCaptureHintManagerV1Interface,
+	slcd.LysCommitDeadlineManagerV1Interface,
 	sldc.LysDynamicCaptureSourceManagerV1Interface,
 	securitycontext.Interface,
 	gammacontrol.Interface,

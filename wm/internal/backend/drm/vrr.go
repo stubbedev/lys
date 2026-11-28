@@ -106,6 +106,13 @@ func (o *Output) paceInterval() time.Duration {
 	return modeOf(o.mode).PacedInterval(o.frameCap, o.vrrSent)
 }
 
+func (o *Output) LatchLead() time.Duration {
+	if o.vrrSent {
+		return 0
+	}
+	return min(o.budget.Lead(o.paceInterval()), modeOf(o.mode).Interval())
+}
+
 func (o *Output) pacing(now time.Duration) backend.Pacing {
 	return backend.Pacing{Vblank: o.vblank(now), Shown: o.lastFlip, Refresh: modeOf(o.mode).Interval(), Paced: o.paceInterval(), Variable: o.vrrSent}
 }

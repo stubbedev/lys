@@ -778,6 +778,13 @@ func (o *Output) paceInterval() time.Duration {
 	return o.state.Mode.PacedInterval(o.frameCap, o.vrr)
 }
 
+func (o *Output) LatchLead() time.Duration {
+	if o.vrr && o.frameCap > 0 {
+		return 0
+	}
+	return min(o.budget.Lead(o.paceInterval()), o.state.Mode.Interval())
+}
+
 func (o *Output) pacing() backend.Pacing {
 	return backend.Pacing{Vblank: o.vblanks.Last(), Shown: o.lastShown, Refresh: o.state.Mode.Interval(), Paced: o.paceInterval(), Variable: o.vrr}
 }

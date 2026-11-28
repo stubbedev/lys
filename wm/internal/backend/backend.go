@@ -274,6 +274,10 @@ type Output interface {
 	CursorPlane() (CursorPlane, error)
 }
 
+type Latching interface {
+	LatchLead() time.Duration
+}
+
 type Gamma interface {
 	GammaSize() int
 	SetGamma(ramps []uint16) error

@@ -261,6 +261,10 @@
       "file": "lys-dynamic-capture-v1.xml"
     },
     {
+      "package": "lyscommitdeadline",
+      "file": "lys-commit-deadline-v1.xml"
+    },
+    {
       "package": "backgroundeffect",
       "file": "ext-background-effect-v1.xml"
     },

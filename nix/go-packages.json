@@ -15050,6 +15050,7 @@
       "lib/fourcc",
       "lib/gpu",
       "lib/icontheme",
+      "lib/intconv",
       "lib/render",
       "lib/third_party/gomath",
       "lib/wmipc",
@@ -15092,6 +15093,7 @@
       "wm/internal/protocol/server/hyprlandtoplevelexport",
       "wm/internal/protocol/server/keyboardshortcutsinhibit",
       "wm/internal/protocol/server/lyscapturehint",
+      "wm/internal/protocol/server/lyscommitdeadline",
       "wm/internal/protocol/server/lysdynamiccapture",
       "wm/internal/protocol/server/lysescape",
       "wm/internal/protocol/server/lysvirtualtouch",
@@ -15539,6 +15541,7 @@
       "wm/internal/protocol/client/keyboardshortcutsinhibit",
       "wm/internal/protocol/client/linuxdmabuf",
       "wm/internal/protocol/client/lyscapturehint",
+      "wm/internal/protocol/client/lyscommitdeadline",
       "wm/internal/protocol/client/lysdynamiccapture",
       "wm/internal/protocol/client/lysescape",
       "wm/internal/protocol/client/lysvirtualtouch",
@@ -16001,6 +16004,12 @@
       "wm/internal/wire"
     ]
   },
+  "wm/internal/protocol/client/lyscommitdeadline": {
+    "imports": [
+      "wm/internal/protocol/client/wayland",
+      "wm/internal/wire"
+    ]
+  },
   "wm/internal/protocol/client/lysdynamiccapture": {
     "imports": [
       "wm/internal/protocol/client/extimagecapturesource",
@@ -16408,6 +16417,12 @@
     "imports": [
       "wm/internal/protocol/server/extimagecopycapture",
       "wm/internal/protocol/server/wlrscreencopy",
+      "wm/internal/wire"
+    ]
+  },
+  "wm/internal/protocol/server/lyscommitdeadline": {
+    "imports": [
+      "wm/internal/protocol/server/wayland",
       "wm/internal/wire"
     ]
   },

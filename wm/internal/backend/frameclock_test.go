@@ -571,3 +571,28 @@ func TestRendersOverrunOnlyWhileTheTypicalFrameTakesARefresh(t *testing.T) {
 		t.Fatal("frames of 5 ms on a 16 ms refresh overrun")
 	}
 }
+
+func TestTheLeadIsTheBudgetOfTheRenderTimesWithoutAFramesExpectedWork(t *testing.T) {
+	const interval = 16 * time.Millisecond
+	var b RenderBudget
+	if got := b.Lead(interval); got != interval/2 {
+		t.Fatalf("cold lead %v, want half the refresh", got)
+	}
+	for range renderSamples {
+		b.Painted(1 << 18)
+		b.Sample(time.Millisecond)
+	}
+	calm := b.Lead(interval)
+	if calm != time.Millisecond+renderMargin || calm != b.Budget(interval) {
+		t.Fatalf("lead %v, budget %v, want the slowest render and the margin: %v", calm, b.Budget(interval), time.Millisecond+renderMargin)
+	}
+	b.Expect(2 << 20)
+	if b.Budget(interval) <= calm || b.Lead(interval) != calm {
+		t.Fatalf("with a frame's work expected the budget is %v and the lead %v, want the budget alone to grow from %v", b.Budget(interval), b.Lead(interval), calm)
+	}
+	b.Sample(time.Second)
+	b.Sample(time.Second)
+	if got := b.Lead(interval); got != interval {
+		t.Errorf("lead %v after renders slower than a refresh, want the refresh", got)
+	}
+}

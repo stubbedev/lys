@@ -179,6 +179,18 @@ func (b *RenderBudget) Overruns(interval time.Duration) bool {
 }
 
 func (b *RenderBudget) Budget(interval time.Duration) time.Duration {
+	budget := b.sampled(interval)
+	if b.expected > 0 && b.perPixel > 0 {
+		budget = max(budget, b.expectedBudget())
+	}
+	return min(budget, interval)
+}
+
+func (b *RenderBudget) Lead(interval time.Duration) time.Duration {
+	return min(b.sampled(interval), interval)
+}
+
+func (b *RenderBudget) sampled(interval time.Duration) time.Duration {
 	var slowest, next time.Duration
 	for _, s := range b.samples {
 		if s > slowest {
@@ -194,8 +206,5 @@ func (b *RenderBudget) Budget(interval time.Duration) time.Duration {
 	if b.n < renderSamples {
 		budget = max(budget, interval/2)
 	}
-	if b.expected > 0 && b.perPixel > 0 {
-		budget = max(budget, b.expectedBudget())
-	}
-	return min(budget, interval)
+	return budget
 }

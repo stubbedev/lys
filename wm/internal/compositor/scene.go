@@ -619,6 +619,7 @@ func (c *Compositor) Presented(b backend.Output, p backend.Presentation) error {
 			errs = errors.Join(errs, s.FrameDone(wire.Millis(p.Time)))
 		}
 	}
+	errs = errors.Join(errs, c.sendCommitDeadlines(o, b))
 	if p.Idle {
 		return errors.Join(errs, c.heldFrame(o))
 	}

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="lys_commit_deadline_v1">
+  <copyright>
+    Copyright (c) 2026 Alexander Bugge Stage
+
+    Permission is hereby granted, free of charge, to any person obtaining a
+    copy of this software and associated documentation files (the "Software"),
+    to deal in the Software without restriction, including without limitation
+    the rights to use, copy, modify, merge, publish, distribute, sublicense,
+    and/or sell copies of the Software, and to permit persons to whom the
+    Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice (including the next
+    paragraph) shall be included in all copies or substantial portions of the
+    Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+    THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+  </copyright>
+
+  <description summary="when a commit must arrive to make the next vblank">
+    A client that paces its frames by presentation feedback draws each frame
+    as late before the vblank as it can, so that input arriving meanwhile is
+    in it. How late that is depends on when the compositor latches the
+    surfaces' commits to compose the frame for the vblank, which no standard
+    protocol reports: a client would learn it only by missing vblanks.
+
+    This protocol reports it. For each surface, the compositor tells how long
+    before each vblank of the output the surface is presented on a commit
+    must arrive to be shown at that vblank, and tells again whenever that
+    changes: the surface moves to another output, the output's mode changes,
+    or composing the output's frames takes longer or shorter.
+
+    The lead is a promise for commits that arrive on time while the output
+    composes as it did: a frame that takes much longer to compose than the
+    ones before it can still latch earlier, and the client keeps a margin of
+    its own for that and for its commit's way to the compositor.
+  </description>
+
+  <interface name="lys_commit_deadline_manager_v1" version="1">
+    <description summary="hands out commit deadlines">
+      A privileged global: compositors hide it from sandboxed clients.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the manager">
+        Deadlines already made stay.
+      </description>
+    </request>
+
+    <request name="get_deadline">
+      <description summary="follow a surface's commit deadline">
+        Creates a deadline object for the surface. It sends its first lead
+        once the surface is presented on an output.
+      </description>
+      <arg name="id" type="new_id" interface="lys_commit_deadline_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+  </interface>
+
+  <interface name="lys_commit_deadline_v1" version="1">
+    <description summary="a surface's commit deadline">
+      Once the surface is destroyed the object sends nothing more.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="stop following the deadline"/>
+    </request>
+
+    <event name="lead">
+      <description summary="the commit deadline before each vblank">
+        A commit that arrives at least lead_nsec nanoseconds before a vblank
+        of the output the surface is presented on, on the clock of
+        wp_presentation, is shown at that vblank. Zero says the compositor
+        cannot tell, as on an output with a variable refresh rate. Sent when
+        the surface is first presented and whenever the lead changes.
+      </description>
+      <arg name="lead_nsec" type="uint" summary="nanoseconds before the vblank"/>
+    </event>
+  </interface>
+</protocol>
