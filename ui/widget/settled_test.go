@@ -1,0 +1,27 @@
+package widget
+
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/lib/render"
+
+	"github.com/stubbedev/lys/ui/anim"
+)
+
+func TestASettledTreeOfFieldsPaintsNothingMore(t *testing.T) {
+	face := entryFace(t)
+	root := NewBox(Column, 6, 6)
+	root.Append(NewDropdown(face, 14, []string{"one", "two"}, 1), false)
+	root.Append(NewEntry(face, 14, 0), false)
+	root.Append(NewSearchEntry(face, 14, "find"), false)
+	root.Append(NewComboboxEntry(face, 14, ComboboxOption[string]{Value: "a", Label: "Alpha"}), false)
+	t.Cleanup(Host(root, new(anim.Clock)))
+	SizeWithin(root, Size{W: 300, H: 300})
+	root.Arrange(render.Rect{W: 300, H: 300})
+	CollectDamage(root)
+	paintWithin(root, 300, 300, render.Rect{W: 300, H: 300})
+	root.Arrange(render.Rect{W: 300, H: 300})
+	if rects, any := CollectDamage(root); any || len(rects) > 0 {
+		t.Errorf("a still dropdown and entries damage %v after their first paint, want nothing", rects)
+	}
+}

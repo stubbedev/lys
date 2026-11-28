@@ -239,12 +239,13 @@ func promotesPaint(t reflect.Type) bool {
 var focusInk = render.UniformInsets(FocusRingWidth)
 
 // computeInk derives the node's own ink from its bounds. A hidden
-// widget paints nothing, and a style part's ink is its owner's, which
-// paints it: both are closed with no ink at all.
+// widget paints nothing, and a plain style part's ink is its owner's,
+// which paints it: both are closed with no ink at all. A part type with
+// a Paint of its own (a slider's trough) is a widget like any other.
 func (n *node) computeInk() {
 	n.inkClosed, n.inkClips = false, false
 	self := n.self
-	if _, part := self.(styleParter); part || n.inkHidden() {
+	if _, part := self.(*stylePart); part || n.inkHidden() {
 		n.inkClosed, n.inkBox, n.solidBox = true, render.Rect{}, render.Rect{}
 		return
 	}

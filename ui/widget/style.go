@@ -2057,20 +2057,24 @@ func (n *node) restyle(w Widget) *style.Values {
 	n.ink = inkOf(n.cs)
 	n.transitionValues(old, n.cs, firstStyle)
 	n.syncAnimation(n.cs)
-	_, part := w.(styleParter)
+	_, part := w.(*stylePart)
 	n.resettleInk()
 	if pn := parentNodeOf(n); part && pn != nil {
 		pn.resettleInk()
 	}
+	// A plain part's first style is one no frame and no layout read
+	// yet: its owner reads it as it paints or lays out, so it changes
+	// nothing already on screen or laid out.
+	unread := part && firstStyle
 	if !old.Equal(n.cs) {
-		if inv, ok := w.(interface{ Invalidate() }); ok {
+		if inv, ok := w.(interface{ Invalidate() }); ok && !unread {
 			inv.Invalidate()
 		}
 		if h, ok := w.(styleRestyler); ok {
 			h.styleRestyled(*old, *n.cs)
 		}
 	}
-	if layoutKey(n.cs) != layoutKey(old) && (!part || !firstStyle) {
+	if layoutKey(n.cs) != layoutKey(old) && !unread {
 		if inv, ok := w.(interface{ InvalidateLayout() }); ok {
 			inv.InvalidateLayout()
 		}
