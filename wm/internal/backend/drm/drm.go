@@ -143,33 +143,34 @@ var (
 )
 
 type Backend struct {
-	loop         *loop.Loop
-	modifiers    bool
-	async        bool
-	number       uint64
-	driver       string
-	report       func(error)
-	dev          device
-	alloc        allocator
-	handler      backend.Handler
-	crtcs        []*crtc
-	planes       []*plane
-	outputs      []*Output
-	src          *loop.Source
-	req          kdrm.Request
-	events       []byte
-	cursor       image.Point
-	paused       bool
-	closed       bool
-	clientFBs    map[backend.ScanoutKey]*clientFB
-	unimportable map[backend.ScanoutKey]error
-	probes       sync.WaitGroup
-	syncReads    uint64
-	probing      bool
-	probeAgain   bool
-	starved      bool
-	fenceTime    func(fd int) (time.Duration, bool, error)
-	now          func() time.Duration
+	loop            *loop.Loop
+	modifiers       bool
+	async           bool
+	number          uint64
+	driver          string
+	legacyCursorOff error
+	report          func(error)
+	dev             device
+	alloc           allocator
+	handler         backend.Handler
+	crtcs           []*crtc
+	planes          []*plane
+	outputs         []*Output
+	src             *loop.Source
+	req             kdrm.Request
+	events          []byte
+	cursor          image.Point
+	paused          bool
+	closed          bool
+	clientFBs       map[backend.ScanoutKey]*clientFB
+	unimportable    map[backend.ScanoutKey]error
+	probes          sync.WaitGroup
+	syncReads       uint64
+	probing         bool
+	probeAgain      bool
+	starved         bool
+	fenceTime       func(fd int) (time.Duration, bool, error)
+	now             func() time.Duration
 }
 
 type clientFB struct {
@@ -1044,6 +1045,8 @@ const (
 )
 
 type Output struct {
+	flightCursor  bool
+	legacyMoves   uint64
 	adding        uint32
 	spare         []*scanout
 	overlays      []*plane
@@ -2308,8 +2311,10 @@ func (o *Output) frame(s *scanout, fence backend.Fence) {
 		o.placeTiles(s.fb, fence)
 	}
 	o.addOverlay()
+	o.flightCursor = false
 	if c := o.cursor; c != nil && (c.dirty || o.kms != kmsFlip) {
 		c.add()
+		o.flightCursor = true
 	}
 	o.addColor()
 	o.addContentType(r)
@@ -2472,6 +2477,9 @@ func (o *Output) planesDue() error {
 }
 
 func (o *Output) flushPlanes() error {
+	if _, err := o.moveCursorAsync(); err != nil {
+		return err
+	}
 	cursor, pending := o.pendingPlanes()
 	if !pending {
 		return nil
@@ -2541,6 +2549,7 @@ func (o *Output) frameCarriesPlanes() bool {
 func (o *Output) commitPlanes(cursor bool) error {
 	r := &o.b.req
 	r.Reset()
+	o.flightCursor = cursor
 	if cursor {
 		o.cursor.add()
 	}

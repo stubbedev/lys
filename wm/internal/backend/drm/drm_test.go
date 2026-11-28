@@ -89,84 +89,87 @@ type splash struct {
 }
 
 type fakeDevice struct {
-	events, write     int
-	splash            *splash
-	sharedPrimary     bool
-	connected         bool
-	connectorType     uint32
-	unplugged         bool
-	gone              bool
-	removed           bool
-	badEDID           bool
-	hdrConnector      bool
-	noBT2020Enum      bool
-	sinkEDID          []byte
-	staleHDRBlob      uint64
-	refuseCursor      bool
-	cursorPlaneFB     uint64
-	refuseGamma       bool
-	noCTM             bool
-	deep              []fourcc.Format
-	refuseFrames      func(fb uint64) bool
-	minSize           [2]uint32
-	refuseCursorAt    func(at image.Point) error
-	refuseAsync       bool
-	refusePowerOff    bool
-	busyNonblock      bool
-	busyUntilFlip     bool
-	busyFlips         bool
-	damageClips       bool
-	overlayZpos       uint64
-	refuseOverlay     bool
-	probeGate         chan struct{}
-	probeGateOpen     bool
-	probesOnLoop      syncatomic.Int64
-	loopGoroutine     string
-	refuseModesets    bool
-	modes             []kdrm.Mode
-	connectors        []uint32
-	nonDesktop        map[uint32]bool
-	links             bool
-	linkBad           bool
-	foundBPC          uint64
-	refuseBPC         bool
-	staleDegamma      uint64
-	staleColorspace   uint64
-	asyncFormats      bool
-	imports           int
-	contentTypes      bool
-	vrr               bool
-	tiles             map[uint32]string
-	overlayYUV        bool
-	refuseLone        bool
-	refuseScaling     bool
-	secondOverlay     bool
-	degammaSize       uint64
-	orientation       *uint64
-	overlayBudget     int
-	noMaster          bool
-	refuseMode        func(m kdrm.Mode) bool
-	active            map[uint32]bool
-	asyncFlips        bool
-	failCommits       error
-	commits           []commit
-	blobs             uint32
-	blobData          map[uint32][]byte
-	destroyed         []uint32
-	dumbs, fbs        uint32
-	live              map[uint32]bool
-	pix               map[uint32][]byte
-	scanouts          map[uint32]uint32
-	removedFBs        []uint32
-	openHandles       map[uint32]bool
-	refuseCloseHandle bool
-	refuseAddFB       bool
-	refuseRemoveFB    bool
-	closedFBs         []uint32
-	unmapped          map[uint32]bool
-	now               func() time.Duration
-	vblank            func(crtc uint32) (kdrm.Vblank, error)
-	vblankReads       int
+	legacyCursorMoves  []legacyCursorMove
+	refuseLegacyCursor error
+	onLegacyCursorMove func()
+	events, write      int
+	splash             *splash
+	sharedPrimary      bool
+	connected          bool
+	connectorType      uint32
+	unplugged          bool
+	gone               bool
+	removed            bool
+	badEDID            bool
+	hdrConnector       bool
+	noBT2020Enum       bool
+	sinkEDID           []byte
+	staleHDRBlob       uint64
+	refuseCursor       bool
+	cursorPlaneFB      uint64
+	refuseGamma        bool
+	noCTM              bool
+	deep               []fourcc.Format
+	refuseFrames       func(fb uint64) bool
+	minSize            [2]uint32
+	refuseCursorAt     func(at image.Point) error
+	refuseAsync        bool
+	refusePowerOff     bool
+	busyNonblock       bool
+	busyUntilFlip      bool
+	busyFlips          bool
+	damageClips        bool
+	overlayZpos        uint64
+	refuseOverlay      bool
+	probeGate          chan struct{}
+	probeGateOpen      bool
+	probesOnLoop       syncatomic.Int64
+	loopGoroutine      string
+	refuseModesets     bool
+	modes              []kdrm.Mode
+	connectors         []uint32
+	nonDesktop         map[uint32]bool
+	links              bool
+	linkBad            bool
+	foundBPC           uint64
+	refuseBPC          bool
+	staleDegamma       uint64
+	staleColorspace    uint64
+	asyncFormats       bool
+	imports            int
+	contentTypes       bool
+	vrr                bool
+	tiles              map[uint32]string
+	overlayYUV         bool
+	refuseLone         bool
+	refuseScaling      bool
+	secondOverlay      bool
+	degammaSize        uint64
+	orientation        *uint64
+	overlayBudget      int
+	noMaster           bool
+	refuseMode         func(m kdrm.Mode) bool
+	active             map[uint32]bool
+	asyncFlips         bool
+	failCommits        error
+	commits            []commit
+	blobs              uint32
+	blobData           map[uint32][]byte
+	destroyed          []uint32
+	dumbs, fbs         uint32
+	live               map[uint32]bool
+	pix                map[uint32][]byte
+	scanouts           map[uint32]uint32
+	removedFBs         []uint32
+	openHandles        map[uint32]bool
+	refuseCloseHandle  bool
+	refuseAddFB        bool
+	refuseRemoveFB     bool
+	closedFBs          []uint32
+	unmapped           map[uint32]bool
+	now                func() time.Duration
+	vblank             func(crtc uint32) (kdrm.Vblank, error)
+	vblankReads        int
 }
 
 var modes = []kdrm.Mode{
@@ -177,6 +180,22 @@ var modes = []kdrm.Mode{
 func (f *fakeDevice) FD() int { return f.events }
 
 func (f *fakeDevice) Path() string { return "/dev/dri/card0" }
+
+func (f *fakeDevice) MoveCursor(crtc uint32, at, hotspot image.Point) error {
+	if f.refuseLegacyCursor != nil {
+		return f.refuseLegacyCursor
+	}
+	f.legacyCursorMoves = append(f.legacyCursorMoves, legacyCursorMove{crtc: crtc, at: at, hotspot: hotspot})
+	if f.onLegacyCursorMove != nil {
+		f.onLegacyCursorMove()
+	}
+	return nil
+}
+
+type legacyCursorMove struct {
+	crtc        uint32
+	at, hotspot image.Point
+}
 
 func (f *fakeDevice) CRTCSequence(crtc uint32) (kdrm.Vblank, error) {
 	f.vblankReads++

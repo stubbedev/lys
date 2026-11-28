@@ -3479,6 +3479,7 @@
   "lib/drm": {
     "imports": [
       "lib/fourcc",
+      "lib/intconv",
       "lib/internal/ioctl"
     ],
     "external": [
@@ -14866,8 +14867,7 @@
       "runtime",
       "strings",
       "sync/atomic",
-      "testing",
-      "unsafe"
+      "testing"
     ]
   },
   "wm/internal/backend/headless": {

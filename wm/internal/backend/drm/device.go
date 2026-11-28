@@ -37,6 +37,7 @@ type kernelDevice interface {
 	CloseFB(id uint32) error
 	Commit(r *kdrm.Request, flags uint32, userData uint64) error
 	CRTCSequence(crtc uint32) (kdrm.Vblank, error)
+	MoveCursor(crtc uint32, at, hotspot image.Point) error
 }
 
 type device struct {
@@ -176,6 +177,10 @@ func (d device) CloseFB(id uint32) error {
 
 func (d device) Commit(r *kdrm.Request, flags uint32, userData uint64) error {
 	return d.lost(d.kernel.Commit(r, flags, userData))
+}
+
+func (d device) MoveCursor(crtc uint32, at, hotspot image.Point) error {
+	return d.lost(d.kernel.MoveCursor(crtc, at, hotspot))
 }
 
 func (d device) CRTCSequence(crtc uint32) (kdrm.Vblank, error) {

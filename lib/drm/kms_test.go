@@ -303,3 +303,14 @@ func TestCRTCSequenceAdvancesARefreshLater(t *testing.T) {
 	}
 	t.Skip("no active CRTC")
 }
+
+func TestTheDriverOfThisCardHasAName(t *testing.T) {
+	name, err := card(t).Driver()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name == "" {
+		t.Fatal("DRM_IOCTL_VERSION named no driver")
+	}
+	t.Logf("driver %s", name)
+}

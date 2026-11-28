@@ -2,14 +2,12 @@ package drm
 
 import (
 	"errors"
-	"fmt"
 	"image"
 	"math"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
-	"unsafe"
 
 	kdrm "github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fourcc"
@@ -113,28 +111,6 @@ type seat struct {
 	reports []error
 }
 
-type drmVersion struct {
-	major, minor, patch int32
-	_                   int32
-	nameLen             uint64
-	name                *byte
-	dateLen             uint64
-	date                *byte
-	descLen             uint64
-	desc                *byte
-}
-
-const drmIoctlVersion = 0xc0406400
-
-func driverName(dev *kdrm.Device) (string, error) {
-	name := make([]byte, 64)
-	v := drmVersion{nameLen: uint64(len(name)), name: &name[0]}
-	if _, _, errno := unix.Syscall(unix.SYS_IOCTL, uintptr(dev.FD()), drmIoctlVersion, uintptr(unsafe.Pointer(&v))); errno != 0 {
-		return "", fmt.Errorf("DRM_IOCTL_VERSION on %s: %w", dev.Path(), errno)
-	}
-	return string(name[:min(v.nameLen, uint64(len(name)))]), nil
-}
-
 func cardDriven(t *testing.T, driver string) *kdrm.Device {
 	t.Helper()
 	cards, err := filepath.Glob("/dev/dri/card[0-9]")
@@ -147,7 +123,7 @@ func cardDriven(t *testing.T, driver string) *kdrm.Device {
 		if err != nil {
 			t.Fatal(err)
 		}
-		name, err := driverName(dev)
+		name, err := dev.Driver()
 		if err != nil {
 			t.Fatal(errors.Join(err, dev.Close()))
 		}
@@ -493,4 +469,54 @@ func (s *seat) unstackedOverlay(o *Output) *plane {
 	}
 	s.t.Fatalf("%s has no overlay plane; load vkms with enable_overlay=1", o.Name())
 	return nil
+}
+
+func TestALegacyCursorMoveReachesThePlaneAndAtomicCommitsCarryOnOnASeat(t *testing.T) {
+	for _, driver := range seatDrivers {
+		t.Run(driver, func(t *testing.T) {
+			s, o := onASeat(t, driver)
+			cp, err := o.CursorPlane()
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := o.cursor
+			hotspot := image.Pt(1, 1)
+			if err := errors.Join(cp.LoadCursor(make([]byte, 16*16*4), 16*4, image.Pt(16, 16), hotspot), cp.MoveCursor(image.Pt(40, 40))); err != nil {
+				t.Fatal(err)
+			}
+			s.until("the cursor on its plane", func() bool { return !o.inFlight() && c.settled() })
+			n := len(s.dev.commits)
+			if err := s.dev.MoveCursor(o.crtc.id, image.Pt(70, 30), hotspot); err != nil {
+				t.Fatalf("DRM_IOCTL_MODE_CURSOR2 move on an idle CRTC: %v", err)
+			}
+			if x, y := int32(s.property(c.plane.id, kdrm.ObjectPlane, "CRTC_X")), int32(s.property(c.plane.id, kdrm.ObjectPlane, "CRTC_Y")); x != 70 || y != 30 {
+				t.Fatalf("the legacy move left the cursor plane at %d,%d, want 70,30", x, y)
+			}
+			if real, tests := s.dev.since(n); real != 0 || tests != 0 {
+				t.Fatalf("the legacy move took %d atomic commits and %d tests", real, tests)
+			}
+			if err := cp.MoveCursor(image.Pt(90, 50)); err != nil {
+				t.Fatal(err)
+			}
+			s.until("the atomic move after it", func() bool { return !o.inFlight() && c.settled() })
+			if x := int32(s.property(c.plane.id, kdrm.ObjectPlane, "CRTC_X")); x != 89 {
+				t.Fatalf("an atomic move after a legacy one left the plane at x %d, want 89", x)
+			}
+			presents := s.h.presents
+			if err := o.ScheduleFrame(); err != nil {
+				t.Fatal(err)
+			}
+			s.until("a composited frame in flight", func() bool { return o.inFlight() })
+			if err := cp.MoveCursor(image.Pt(110, 60)); err != nil {
+				t.Fatal(err)
+			}
+			s.until("the frame and the move on screen", func() bool { return s.h.presents > presents && !o.inFlight() && c.settled() })
+			if got := o.LegacyCursorMoves(); got != 0 {
+				t.Fatalf("%s, a driver without asynchronous cursor updates, took %d legacy moves during a flip", driver, got)
+			}
+			if x := int32(s.property(c.plane.id, kdrm.ObjectPlane, "CRTC_X")); x != 109 {
+				t.Fatalf("the move held over the flip left the plane at x %d, want 109", x)
+			}
+		})
+	}
 }
