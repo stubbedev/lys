@@ -22,10 +22,17 @@ const (
 )
 
 type commitDeadline struct {
-	res  *slcd.LysCommitDeadlineV1
-	s    *surface.Surface
-	lead time.Duration
-	sent bool
+	res    *slcd.LysCommitDeadlineV1
+	s      *surface.Surface
+	hooks  *surface.Hooks
+	lead   time.Duration
+	sent   bool
+	active bool
+}
+
+func (d *commitDeadline) committed(*surface.Update) error {
+	d.active = true
+	return nil
 }
 
 func (*commitDeadline) Destroy(*slcd.LysCommitDeadlineV1) error { return nil }
@@ -49,9 +56,14 @@ func (m commitDeadlineManager) GetDeadline(_ *slcd.LysCommitDeadlineManagerV1, r
 	if err != nil {
 		return nil, err
 	}
-	d := &commitDeadline{res: res, s: s}
+	d := &commitDeadline{res: res, s: s, active: true}
+	d.hooks = &surface.Hooks{Commit: d.committed}
+	s.AddHooks(d.hooks)
 	m.c.commitDeadlines = append(m.c.commitDeadlines, d)
 	drop := func() error {
+		if slices.Contains(m.c.commitDeadlines, d) {
+			s.RemoveHooks(d.hooks)
+		}
 		m.c.commitDeadlines = slices.DeleteFunc(m.c.commitDeadlines, func(o *commitDeadline) bool { return o == d })
 		return nil
 	}
@@ -75,7 +87,11 @@ func (c *Compositor) sendCommitDeadlines(o *output.Output, b backend.Output) err
 	lead := latchLead(b)
 	var errs error
 	for _, d := range c.commitDeadlines {
-		if (d.sent && d.lead == lead) || !slices.Contains(c.shown[o], d.s) || !c.presentsOn(d.s, o) {
+		if !d.active || !slices.Contains(c.shown[o], d.s) || !c.presentsOn(d.s, o) {
+			continue
+		}
+		d.active = false
+		if d.sent && d.lead == lead {
 			continue
 		}
 		d.lead, d.sent = lead, true

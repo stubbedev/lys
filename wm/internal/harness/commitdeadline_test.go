@@ -70,6 +70,18 @@ func TestACommitDeadlineFollowsTheOutputsLatchAcrossAModeChange(t *testing.T) {
 	if len(shown.got) != 1 {
 		t.Fatalf("leads %v while the latch stood, want it sent once", shown.got)
 	}
+	child := c.Surface()
+	if _, err := c.Subcompositor.GetSubsurface(child, w.Surface); err != nil {
+		t.Fatal(err)
+	}
+	still := &leads{}
+	if _, err := m.GetDeadline(still, child); err != nil {
+		t.Fatal(err)
+	}
+	replace(t, c, child, image.Pt(8, 8), testclient.Fill(0xff, 0, 0))
+	c.DispatchUntil("the subsurface's lead", func() bool {
+		return len(still.got) > 0
+	})
 	cfg.Outputs = compositor.OutputRules{Named: []compositor.OutputRule{{Match: wm.OutputMatch{Name: "HEADLESS-1"}, Mode: compositor.ExactMode{Size: image.Pt(160, 100), RefreshMHz: halfRate.RefreshMHz}}}}
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error { return comp.Reconfigure(cfg) })
 	c.DispatchUntil("the lead at the new mode", func() bool {
@@ -81,4 +93,11 @@ func TestACommitDeadlineFollowsTheOutputsLatchAcrossAModeChange(t *testing.T) {
 	if len(hidden.got) != 0 {
 		t.Errorf("a surface never presented got leads %v", hidden.got)
 	}
+	if len(still.got) != 1 {
+		t.Fatalf("leads %v to a subsurface that committed nothing since its first, want none while it is idle", still.got)
+	}
+	replace(t, c, child, image.Pt(8, 8), testclient.Fill(0, 0xff, 0))
+	c.DispatchUntil("the subsurface's lead once it commits again", func() bool {
+		return near(still.last(), half30)
+	})
 }
