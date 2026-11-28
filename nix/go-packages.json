@@ -14788,6 +14788,7 @@
       "time"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/testhome"
     ],
     "testExternal": [
@@ -15543,6 +15544,7 @@
       "lib/icontheme",
       "lib/logind",
       "lib/render",
+      "lib/testbuild",
       "lib/testhome",
       "lib/udmabuf",
       "lib/vinput",
