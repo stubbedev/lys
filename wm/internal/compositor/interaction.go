@@ -21,6 +21,7 @@ type interaction struct {
 	rect  image.Rectangle
 	edges wm.Edges
 	drop  tiledDrop
+	float wm.FloatDrag
 }
 
 type buttonInput struct{ code uint32 }
@@ -128,13 +129,13 @@ func (c *Compositor) dragTo(it *interaction) error {
 	floating := it.w.layer == wm.LayerFloating
 	switch {
 	case floating && it.mode == wm.DragMove:
-		return c.dragged(c.wm.SetFloatingRect(it.w.id, c.snapToWindows(it.w.id, it.rect.Add(total))))
+		return c.dragged(it.float.Move(c.wm, it.w.id, c.snapToWindows(it.w.id, it.rect.Add(total))))
 	case floating:
 		edges := it.edges
 		if k := c.decision(it.w).KeepAspect; k != nil && *k {
 			total, edges = wm.KeptAspect(it.rect, total, edges)
 		}
-		return c.dragged(c.wm.ResizeFloating(it.w.id, it.rect, total, edges))
+		return c.dragged(it.float.Resize(c.wm, it.w.id, it.rect, total, edges))
 	case it.mode == wm.DragResize:
 		s := c.wm
 		var err error

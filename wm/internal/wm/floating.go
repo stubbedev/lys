@@ -222,6 +222,10 @@ func (s State) SetFloatingRect(id WindowID, rect image.Rectangle) (State, error)
 }
 
 func (s State) ResizeFloating(id WindowID, from image.Rectangle, d image.Point, moving Edges) (State, error) {
+	return s.SetFloatingRect(id, s.resized(id, from, d, moving))
+}
+
+func (s State) resized(id WindowID, from image.Rectangle, d image.Point, moving Edges) image.Rectangle {
 	r := from
 	switch {
 	case moving.Has(EdgeLeft):
@@ -235,7 +239,59 @@ func (s State) ResizeFloating(id WindowID, from image.Rectangle, d image.Point, 
 	case moving.Has(EdgeBottom):
 		r.Max.Y += d.Y
 	}
-	return s.SetFloatingRect(id, s.limits[id].floored().fitRect(r, moving))
+	return s.limits[id].floored().fitRect(r, moving)
+}
+
+// FloatDrag moves or resizes one floating window through the steps of
+// a drag. Its first step copies what the step changes, as
+// SetFloatingRect does, so the state the drag started from keeps its
+// rect; a later step on a state the drag returned writes the rect into
+// that copy in place and allocates nothing. The states one drag returns
+// share that copy, so an earlier step's state shows the latest rect:
+// keep only the latest. A step on any other state copies again.
+type FloatDrag struct {
+	id   WindowID
+	ws   *Workspace
+	slot *Floating
+}
+
+// Move puts floating window id at rect in s, as SetFloatingRect does.
+func (d *FloatDrag) Move(s State, id WindowID, rect image.Rectangle) (State, error) {
+	if d.owns(&s, id) {
+		d.slot.Rect = s.limits[id].fitRect(rect, 0)
+		return s, nil
+	}
+	next, err := s.SetFloatingRect(id, rect)
+	if err != nil {
+		return State{}, err
+	}
+	d.take(&next, id)
+	return next, nil
+}
+
+// Resize moves the edges of floating window id by delta from its rect
+// from, as ResizeFloating does.
+func (d *FloatDrag) Resize(s State, id WindowID, from image.Rectangle, delta image.Point, moving Edges) (State, error) {
+	return d.Move(s, id, s.resized(id, from, delta, moving))
+}
+
+func (d *FloatDrag) owns(s *State, id WindowID) bool {
+	if d.slot == nil || d.id != id || s.windowWorkspace(id) != d.ws {
+		return false
+	}
+	i := d.ws.floatingIndex(id)
+	return i >= 0 && &d.ws.Floating[i] == d.slot
+}
+
+func (d *FloatDrag) take(s *State, id WindowID) {
+	*d = FloatDrag{}
+	w := s.windowWorkspace(id)
+	if w == nil {
+		return
+	}
+	if i := w.floatingIndex(id); i >= 0 {
+		*d = FloatDrag{id: id, ws: w, slot: &w.Floating[i]}
+	}
 }
 
 func (s State) Floats(id WindowID) bool {

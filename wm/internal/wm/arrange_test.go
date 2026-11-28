@@ -127,3 +127,79 @@ func BenchmarkTiledDragStep(b *testing.B) {
 		next.ArrangeInto(&x, Spacing{})
 	}
 }
+
+func floatingRect(t *testing.T, s State, id WindowID) image.Rectangle {
+	t.Helper()
+	r, ok := s.FloatingRect(id)
+	if !ok {
+		t.Fatalf("window %d is not floating", id)
+	}
+	return r
+}
+
+// A drag's first step copies the state, which keeps its rect; every
+// later step on the state the drag returned moves and resizes the
+// window in place, allocating nothing.
+func TestAFloatDragStepsInPlaceAfterItsFirst(t *testing.T) {
+	s := dragState(t)
+	start := floatingRect(t, s, 9)
+	var d FloatDrag
+	cur, err := d.Move(s, 9, image.Rect(50, 50, 150, 150))
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := 0
+	if n := testing.AllocsPerRun(100, func() {
+		step++
+		var err error
+		if step%2 == 0 {
+			cur, err = d.Move(cur, 9, image.Rect(50+step, 50, 150+step, 150))
+		} else {
+			cur, err = d.Resize(cur, 9, image.Rect(50, 50, 150, 150), image.Pt(step, step), EdgeRight|EdgeBottom)
+		}
+		if err != nil {
+			t.Error(err)
+		}
+	}); n != 0 {
+		t.Errorf("a drag step after the first allocates %.0f times", n)
+	}
+	if got := floatingRect(t, s, 9); got != start {
+		t.Errorf("the state the drag started from moved its window to %v, want %v", got, start)
+	}
+	cur, err = d.Resize(cur, 9, image.Rect(50, 50, 150, 150), image.Pt(20, 10), EdgeRight|EdgeBottom)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := floatingRect(t, cur, 9), image.Rect(50, 50, 170, 160); got != want {
+		t.Errorf("a resize step put the window at %v, want %v", got, want)
+	}
+}
+
+// A step on a state the drag did not return copies again: the state
+// the drag returned before keeps its rect, and the new one follows what
+// changed in between.
+func TestAFloatDragCopiesAStateItDidNotReturn(t *testing.T) {
+	s := dragState(t)
+	var d FloatDrag
+	moved, err := d.Move(s, 9, image.Rect(50, 50, 150, 150))
+	if err != nil {
+		t.Fatal(err)
+	}
+	limited, err := moved.SetLimits(9, Limits{Max: image.Pt(60, 60)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := d.Move(limited, 9, image.Rect(70, 70, 170, 170))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := floatingRect(t, moved, 9), image.Rect(50, 50, 150, 150); got != want {
+		t.Errorf("the drag wrote %v into a state it no longer holds, want it left at %v", got, want)
+	}
+	if got := floatingRect(t, next, 9); got.Dx() > 60 || got.Dy() > 60 || got.Min != image.Pt(70, 70) {
+		t.Errorf("the step on the limited state put the window at %v, want at (70,70) within 60x60", got)
+	}
+	if _, err := d.Move(limited, 1, image.Rect(0, 0, 10, 10)); err == nil {
+		t.Error("moving a tiled window as a floating one did not fail")
+	}
+}
