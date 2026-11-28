@@ -566,6 +566,10 @@ func TestAPacedPopupFrameWaitsForItsStart(t *testing.T) {
 	if _, held := painter.Deadline(); held {
 		t.Fatal("a painter owing nothing holds a frame")
 	}
+	for range 8 {
+		f := painter.pacing.Pacer.Begin(base)
+		painter.pacing.Pacer.Committed(&f, base)
+	}
 	painter.pacing.Commit(nil).Presented(base, time.Second/60, true)
 	painter.dirty.Store(true)
 	now := base.Add(time.Millisecond)
@@ -575,5 +579,31 @@ func TestAPacedPopupFrameWaitsForItsStart(t *testing.T) {
 	start, held := painter.Deadline()
 	if !painter.Owes() || !held || !start.After(now) || !start.Before(base.Add(time.Second/60)) {
 		t.Errorf("owes %v, held %v until %v at %v; want the frame held until before the next vblank", painter.Owes(), held, start, now)
+	}
+}
+
+// A popup owing no frame holds none and arms no deadline for the loop,
+// even with presentations heard.
+func TestAnIdlePopupHoldsNoFrame(t *testing.T) {
+	base := time.Unix(1750000000, 0)
+	t.Cleanup(animclock.SetClock(func() time.Time { return base }))
+	var clock anim.Clock
+	p := &Popup{clock: &clock}
+	p.fx = surfx.NewCoordinator(&clock, surfx.KindMenu, p, func() bool { return true })
+	p.HandleSurfaceConfigure(xdg.SurfaceConfigureEvent{Serial: 1})
+	p.dirty.Store(false)
+	painter := &Painter{p: p}
+	for range 8 {
+		f := painter.pacing.Pacer.Begin(base)
+		painter.pacing.Pacer.Committed(&f, base)
+	}
+	painter.pacing.Commit(nil).Presented(base, time.Second/60, true)
+	for i := range 8 {
+		if live, err := painter.Pass(base.Add(time.Duration(i) * time.Millisecond)); !live || err != nil {
+			t.Fatalf("Pass = %v, %v", live, err)
+		}
+		if at, held := painter.Deadline(); held {
+			t.Fatalf("an idle popup holds a frame until %v", at)
+		}
 	}
 }

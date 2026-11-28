@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 
+	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/framepace"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 )
@@ -125,6 +126,7 @@ func (c *Commit) Presented(at time.Time, refresh time.Duration, ok bool) {
 	s := c.s
 	if ok {
 		s.Pacer.Presented(c.frame, at, refresh)
+		s.Pacer.Heard(at, animclock.Now())
 	}
 	s.answer(c, true)
 }

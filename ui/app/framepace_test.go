@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wlr"
 
+	"github.com/stubbedev/lys/ui/internal/framepace"
 	"github.com/stubbedev/lys/ui/internal/presentpace"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
@@ -38,6 +39,34 @@ type vblankSim struct {
 	shown   int
 	lat     []time.Duration
 	idle    int
+	load    *simLoad
+}
+
+// simLoad is a loaded host on the simulated clock: the loop wakes late
+// and draws run long at instants a fixed seed picks, so a paced run and
+// an unpaced one meet the same load at the same times.
+type simLoad struct{ seed uint64 }
+
+func (l *simLoad) roll(at time.Time, salt uint64) uint64 {
+	x := uint64(at.UnixNano()/int64(time.Millisecond)) ^ l.seed ^ salt*0x9e3779b97f4a7c15
+	x ^= x >> 33
+	x *= 0xff51afd7ed558ccd
+	x ^= x >> 33
+	return x
+}
+
+func (l *simLoad) late(at time.Time) time.Duration {
+	if r := l.roll(at, 1); r%4 == 0 {
+		return time.Duration(r>>8%6000) * time.Microsecond
+	}
+	return 0
+}
+
+func (l *simLoad) cost(at time.Time) time.Duration {
+	if r := l.roll(at, 2); r%8 == 0 {
+		return 4*time.Millisecond + time.Duration(r>>8%6000)*time.Microsecond
+	}
+	return simCost
 }
 
 type simCommit struct {
@@ -52,7 +81,11 @@ func newVblankSim(t *testing.T, feedback bool, lead time.Duration) *vblankSim {
 	r.h.surf.presentation = feedback
 	s := &vblankSim{t: t, r: r, lead: lead, vblank: r.now.Add(simRefresh), painted: -1}
 	r.area().OnDraw = func(*render.Canvas, render.Rect) {
-		r.now = r.now.Add(simCost)
+		cost := simCost
+		if s.load != nil {
+			cost = s.load.cost(r.now)
+		}
+		r.now = r.now.Add(cost)
 		s.painted = len(s.inputs) - 1
 	}
 	return s
@@ -69,7 +102,12 @@ func (s *vblankSim) run() {
 		if s.r.armed.After(s.r.now) && s.r.armed.Before(at) {
 			at, flip = s.r.armed, false
 		}
-		s.r.now = at
+		if at.After(s.r.now) {
+			s.r.now = at
+		}
+		if s.load != nil {
+			s.r.now = s.r.now.Add(s.load.late(s.r.now))
+		}
 		switch {
 		case flip:
 			s.flip()
@@ -199,6 +237,14 @@ func TestFramesWithoutFeedbackNeverWait(t *testing.T) {
 	}
 }
 
+// warmPacer times the few frames a pacer needs before it holds one.
+func warmPacer(p *framepace.Pacer, now time.Time) {
+	for range 8 {
+		f := p.Begin(now)
+		p.Committed(&f, now)
+	}
+}
+
 // A window owed a frame right after its last one was presented holds it
 // until the pacer's start before the next vblank, the loop armed for that
 // start, and commits it then.
@@ -210,6 +256,7 @@ func TestAPacedFrameWaitsForItsStartAndTheLoopWakesForIt(t *testing.T) {
 	if commits != 1 {
 		t.Fatalf("%d frames with feedback on the first pass, want 1", commits)
 	}
+	warmPacer(&r.h.wnd.pacing.Pacer, r.now)
 	r.h.surf.feedback[0].Presented(r.now, simRefresh, true)
 	r.callback(time.Millisecond, 1000)
 	r.area().QueueDraw()
@@ -266,6 +313,7 @@ func TestAGPUAreaFrameWaitsForItsStart(t *testing.T) {
 	if frames != 1 {
 		t.Fatalf("%d frames handed without feedback, want the one at once", frames)
 	}
+	warmPacer(&s.pacing.Pacer, r.now)
 	s.pacing.Commit(nil).Presented(r.now, simRefresh, true)
 	r.pass(time.Millisecond)
 	s.offer(r.now)
@@ -280,5 +328,61 @@ func TestAGPUAreaFrameWaitsForItsStart(t *testing.T) {
 	r.pass(start.Sub(r.now))
 	if frames != 2 || s.held {
 		t.Errorf("%d frames, held %v at the start, want the frame handed", frames, s.held)
+	}
+}
+
+// On a heavily loaded host, where the loop often wakes milliseconds late
+// and draws often run four to ten times their usual cost, a paced window
+// shows input no later and misses no more vblanks than one that draws as
+// each frame callback returns, on the same load at the same instants,
+// with the compositor's lead told or learned.
+func TestPacingOnALoadedHostIsNeverWorseThanDrawingAtOnce(t *testing.T) {
+	const lead = 3 * time.Millisecond
+	for _, seed := range []uint64{1, 2, 3, 4} {
+		for _, hint := range []bool{false, true} {
+			load := &simLoad{seed: seed}
+			unpaced := newVblankSim(t, false, lead)
+			unpaced.load = load
+			unpaced.run()
+			paced := newVblankSim(t, true, lead)
+			paced.hint, paced.load = hint, load
+			paced.run()
+			stats := paced.r.h.wnd.pacing.Pacer.Stats()
+			t.Logf("seed %d, lead told %v: at once %v, %d vblanks without a frame; paced %v, %d, %+v", seed, hint, unpaced.meanLatency(), unpaced.idle, paced.meanLatency(), paced.idle, stats)
+			if paced.meanLatency() > unpaced.meanLatency() || paced.idle > unpaced.idle {
+				t.Errorf("seed %d, lead told %v: paced %v with %d vblanks without a frame, worse than at once %v with %d", seed, hint, paced.meanLatency(), paced.idle, unpaced.meanLatency(), unpaced.idle)
+			}
+		}
+	}
+}
+
+// A window, and a GPUArea of it, that owe no frame ask the compositor
+// for nothing and arm no wake-up for the pacer, however many presentations
+// and passes go by.
+func TestAnIdleWindowRequestsNoFeedbackAndArmsNoPacer(t *testing.T) {
+	r := newPacingRig(t)
+	r.h.surf.presentation = true
+	area := widget.NewGPUArea()
+	s := &gpuSurface{hw: r.h.wnd, area: area, bounds: render.Rect{W: 32, H: 32}}
+	r.h.wnd.gpu = append(r.h.wnd.gpu, s)
+	r.pass(time.Second)
+	warmPacer(&r.h.wnd.pacing.Pacer, r.now)
+	r.h.surf.feedback[0].Presented(r.now, simRefresh, true)
+	r.callback(time.Millisecond, 1000)
+	feedback, commits, arms := len(r.h.surf.feedback), r.h.surf.commits, r.arms
+	for range 32 {
+		r.pass(simRefresh / 4)
+	}
+	if got := len(r.h.surf.feedback) - feedback; got != 0 {
+		t.Errorf("an idle window asked for %d presentation feedbacks", got)
+	}
+	if got := r.h.surf.commits - commits; got != 0 {
+		t.Errorf("an idle window committed %d times", got)
+	}
+	if got := r.arms - arms; got != 0 {
+		t.Errorf("an idle window armed %d wake-ups", got)
+	}
+	if at, held := paceDeadline(r.h.wnd); held {
+		t.Errorf("an idle window holds a frame until %v", at)
 	}
 }

@@ -135,10 +135,14 @@ kicks. With nothing dirty and nothing scheduled the loop uses no CPU.
   `CLOCK_MONOTONIC`. The latch comes from lys-wm's
   lys_commit_deadline_v1, plus a thirty-second of a refresh for the
   commit's way there; without it the pacer learns it from the frames
-  that miss a vblank. Misses raise the margin, and each miss doubles how
-  long it waits before probing lower again. The cost is the slowest of
-  the last 64 draws, counted from the start the frame was woken for.
-  Without fresh feedback, or on a compositor that cannot tell its
+  that miss a vblank. Misses raise the margin, a little at a time and
+  never past a quarter of a refresh over a told lead, and each miss
+  doubles how long it waits before probing lower again. The cost is the
+  slowest of the last 64 draws, counted from the start the frame was
+  woken for, plus the latest the loop handled a presentation, so a
+  loaded loop budgets for its own late wake-ups; a draw that overruns
+  anyway holds pacing off for a while. Until it has timed a few frames,
+  without fresh feedback, or on a compositor that cannot tell its
   refresh, a frame starts at once.
 
 ### 4. Resize before acquire; resize commits bypass pacing

@@ -12,6 +12,10 @@ var origin = time.Unix(1000, 0)
 func vblank(k int) time.Time { return origin.Add(time.Duration(k) * refresh) }
 
 func presented(p *Pacer, k int) {
+	for p.sampled < warmSamples {
+		f := p.Begin(origin)
+		p.Committed(&f, origin)
+	}
 	p.Presented(Frame{}, vblank(k), refresh)
 }
 
@@ -107,7 +111,7 @@ func TestATightMissRaisesTheMarginPastIt(t *testing.T) {
 	}
 }
 
-func TestAnOverrunRaisesTheMarginAndALaggedFrameChangesNothing(t *testing.T) {
+func TestAnOverrunHoldsPacingOffAndALaggedFrameChangesNothing(t *testing.T) {
 	var p Pacer
 	presented(&p, 0)
 	at, _ := p.Wake(vblank(0))
@@ -117,10 +121,19 @@ func TestAnOverrunRaisesTheMarginAndALaggedFrameChangesNothing(t *testing.T) {
 	if s := p.Stats(); s.Overran != 1 || s.Missed != 0 {
 		t.Fatalf("%+v, want one overrun", s)
 	}
-	if p.margin != margin+refresh/8 || p.edge != 0 {
-		t.Errorf("margin %v edge %v, want %v and no edge", p.margin, p.edge, margin+refresh/8)
+	if p.margin != margin || p.edge != 0 || p.holdOff != patienceStart {
+		t.Errorf("margin %v edge %v hold-off %d, want the margin kept at %v and %d frames drawn at once", p.margin, p.edge, p.holdOff, margin, patienceStart)
 	}
-	margin = p.margin
+	for i := range patienceStart {
+		if _, wait := p.Wake(vblank(2)); wait {
+			t.Fatalf("frame %d of the hold-off waits", i)
+		}
+		f := p.Begin(vblank(2))
+		p.Committed(&f, vblank(2))
+	}
+	if _, wait := p.Wake(vblank(2)); !wait {
+		t.Error("the hold-off never ended")
+	}
 	early := p.Begin(vblank(2))
 	p.Committed(&early, vblank(2))
 	p.Presented(early, early.target.Add(refresh), refresh)
@@ -230,8 +243,35 @@ func TestAMissPastTheLeadRaisesTheMarginAboveIt(t *testing.T) {
 	at, _ := p.Wake(vblank(0))
 	f := frameAt(&p, at, 0)
 	p.Presented(f, vblank(2), refresh)
-	slack := vblank(1).Sub(f.committed)
-	if s := p.Stats(); s.Missed != 1 || p.effective() < slack+p.guard() || p.lead != lead {
-		t.Errorf("%+v margin %v, want one miss raising the margin past %v over the kept lead", s, p.effective(), slack)
+	if s := p.Stats(); s.Missed != 1 || p.effective() != lead+2*p.step() || p.lead != lead {
+		t.Errorf("%+v margin %v, want one miss raising the margin a step over the kept lead, to %v", s, p.effective(), lead+2*p.step())
+	}
+	for range 64 {
+		p.Presented(f, vblank(2), refresh)
+	}
+	if p.effective() > lead+refresh/4 {
+		t.Errorf("misses on a told lead raised the margin to %v, past a quarter of a refresh over the lead", p.effective())
+	}
+}
+
+func TestTheLoopsLatenessCountsIntoTheCost(t *testing.T) {
+	var p Pacer
+	presented(&p, 0)
+	cost := p.cost()
+	p.Heard(vblank(0), vblank(0).Add(5*time.Millisecond))
+	if got := p.cost(); got != cost+5*time.Millisecond {
+		t.Fatalf("cost %v after the loop heard a presentation 5ms late, want %v", got, cost+5*time.Millisecond)
+	}
+	at, wait := p.Wake(vblank(0).Add(time.Millisecond))
+	if !wait || !at.Equal(vblank(1).Add(-p.effective()-p.cost())) {
+		t.Errorf("Wake = %v, %v, want the start moved earlier by the lateness", at, wait)
+	}
+}
+
+func TestAPacerDrawsAtOnceUntilItHasSeenAFewFrames(t *testing.T) {
+	var p Pacer
+	p.Presented(Frame{}, vblank(0), refresh)
+	if _, wait := p.Wake(vblank(0).Add(time.Millisecond)); wait {
+		t.Error("a pacer that timed no frame yet waits")
 	}
 }

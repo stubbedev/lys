@@ -3,6 +3,8 @@ package presentpace
 import (
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
 const refresh = time.Second / 60
@@ -18,6 +20,11 @@ func TestAShownCommitRunsItsWaitersAndTeachesThePacer(t *testing.T) {
 	})
 	ran := 0
 	base := time.Unix(1000, 0)
+	t.Cleanup(animclock.SetClock(func() time.Time { return base }))
+	for range 8 {
+		f := s.Pacer.Begin(base)
+		s.Pacer.Committed(&f, base)
+	}
 	s.Commit(nil).Presented(base, refresh, true)
 	now := base.Add(time.Millisecond)
 	start, wait := s.Pacer.Wake(now)

@@ -13,6 +13,7 @@ import "time"
 
 const (
 	costSamples    = 64
+	warmSamples    = 8
 	staleRefreshes = 3
 	probeAfter     = 8
 	patienceStart  = 16
@@ -31,6 +32,10 @@ type Pacer struct {
 	patience int
 	costs    [costSamples]time.Duration
 	nextCost int
+	sampled  int
+	holdOff  int
+	lates    [costSamples]time.Duration
+	nextLate int
 	armed    time.Time
 	aim      time.Time
 	stats    Stats
@@ -71,7 +76,7 @@ type Frame struct {
 // next vblank is predictable from a recent presentation and its start
 // before that vblank is still ahead.
 func (p *Pacer) Wake(now time.Time) (time.Time, bool) {
-	if !p.live(now) {
+	if !p.live(now) || p.sampled < warmSamples || p.holdOff > 0 {
 		p.armed = time.Time{}
 		return time.Time{}, false
 	}
@@ -98,6 +103,9 @@ func (p *Pacer) Armed() (time.Time, bool) { return p.armed, !p.armed.IsZero() }
 // still reach.
 func (p *Pacer) Begin(now time.Time) Frame {
 	f := Frame{start: now, margin: p.effective()}
+	if p.armed.IsZero() && p.holdOff > 0 {
+		p.holdOff--
+	}
 	switch {
 	case !p.armed.IsZero() && !p.armed.After(now):
 		f.start, f.target = p.armed, p.aim
@@ -109,12 +117,15 @@ func (p *Pacer) Begin(now time.Time) Frame {
 }
 
 // Committed records that f went to the compositor at at: its cost. The
-// next frames budget for the dearest of the last costSamples, plus a
-// sixteenth of a refresh for a wake-up that comes late.
+// next frames budget for the dearest of the last costSamples, the
+// latest the loop handled a presentation (Heard) and a sixteenth of a
+// refresh. Until warmSamples frames were timed, every frame starts at
+// once.
 func (p *Pacer) Committed(f *Frame, at time.Time) {
 	f.committed = at
 	p.costs[p.nextCost] = max(at.Sub(f.start), 0)
 	p.nextCost = (p.nextCost + 1) % costSamples
+	p.sampled = min(p.sampled+1, warmSamples)
 }
 
 // Presented takes f's presentation feedback: shown at at on an output
@@ -122,11 +133,15 @@ func (p *Pacer) Committed(f *Frame, at time.Time) {
 //
 // A frame shown after the vblank it aimed at, though committed close to
 // its deadline, says the compositor latches earlier than the margin
-// allowed: that slack becomes the edge, and the margin rises three
-// sixteenths of a refresh past it. One that overran its deadline had its
-// cost underestimated, and raises the margin an eighth of a refresh.
-// Either doubles the patience. One committed with time to spare says the
-// compositor itself was late, and changes nothing.
+// allowed. With a lead told, that raises the margin a thirty-second of a
+// refresh, to a quarter of a refresh above the lead at most; while the
+// pacer learns, that slack becomes the edge and the margin rises three
+// sixteenths of a refresh past it. One that overran its deadline started
+// too late for its cost, as a loaded loop's wake-up does, and holds
+// pacing off: the next patience frames start at once. Either doubles the
+// patience. One committed with time to spare says the compositor itself
+// was late, and changes nothing. The margin never reaches past a
+// refresh, where a paced frame would start no later than an unpaced one.
 //
 // Frames shown in time though committed close to their deadline, and
 // frames shown a vblank before the one they aimed at, shrink the margin
@@ -157,16 +172,19 @@ func (p *Pacer) Presented(f Frame, at time.Time, refresh time.Duration) {
 	switch slack := f.target.Sub(f.committed); {
 	case slack < f.margin:
 		p.stats.Overran++
-		p.margin += refresh / 8
+		p.holdOff = p.patience
+	case p.tight(f) && p.lead > 0:
+		p.stats.Missed++
+		p.margin = min(p.margin+p.step(), refresh/4)
 	case p.tight(f):
 		p.stats.Missed++
 		p.edge = slack
-		p.margin = max(p.margin, slack+p.guard()+refresh/8-p.lead)
+		p.margin = max(p.margin, slack+p.guard()+refresh/8)
 	default:
 		p.stats.Lagged++
 		return
 	}
-	p.margin = min(p.margin, max(refresh-p.lead, p.step()))
+	p.margin = min(p.margin, max(refresh-p.lead-p.step(), p.step()))
 	p.hits = 0
 	p.patience = min(2*p.patience, patienceCap)
 }
@@ -242,11 +260,22 @@ func (p *Pacer) live(now time.Time) bool {
 }
 
 func (p *Pacer) cost() time.Duration {
-	c := p.guard()
+	var c, late time.Duration
 	for _, s := range p.costs {
-		c = max(c, s+p.guard())
+		c = max(c, s)
 	}
-	return c
+	for _, s := range p.lates {
+		late = max(late, s)
+	}
+	return c + late + p.guard()
+}
+
+// Heard records that the loop handled a presentation at at only at now:
+// how late the loop runs, which the next frames budget for on top of
+// their cost, the dearest of the last costSamples.
+func (p *Pacer) Heard(at, now time.Time) {
+	p.lates[p.nextLate] = max(now.Sub(at), 0)
+	p.nextLate = (p.nextLate + 1) % costSamples
 }
 
 func (p *Pacer) vblankAfter(t time.Time) time.Time {

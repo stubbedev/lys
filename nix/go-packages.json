@@ -13953,6 +13953,7 @@
       "lib/debug",
       "lib/third_party/wayland/wl",
       "lib/wlr",
+      "ui/internal/animclock",
       "ui/internal/framepace",
       "ui/internal/wlsession"
     ],
