@@ -333,9 +333,10 @@ func (w *window) focusPage() {
 }
 
 // refresh re-reads the open page and the sidebar cap after a config
-// change. A page kept hidden reads it once it shows again, unless the
-// styling scale it was built at changed: it is dropped, to be built
-// again at the new one.
+// change. A page built at another styling scale, which sized its column
+// and its text, is built again: the open one at once, the keys kept on
+// the row that held them, a hidden one once it shows. Any other page
+// kept hidden reads the change once it shows again.
 func (w *window) refresh() {
 	limit := w.sidebarLimit()
 	w.sidebar.SetResizable(minSidebarWidth, limit)
@@ -345,6 +346,8 @@ func (w *window) refresh() {
 	scale := w.k.store.svc.Config().Styling.Scale
 	for id, p := range w.pages {
 		switch {
+		case id == w.pageID && p.scale != scale:
+			w.rebuildOpen()
 		case id == w.pageID:
 			p.refresh()
 		case p.scale != scale:
@@ -353,6 +356,25 @@ func (w *window) refresh() {
 		default:
 			p.stale = true
 		}
+	}
+}
+
+// rebuildOpen builds the open page again in place of the one shown,
+// handing the keys to the row of the same setting when a row of the old
+// page held them.
+func (w *window) rebuildOpen() {
+	old := w.pages[w.pageID]
+	keyed := old.keyedRow()
+	spec, _ := pageByID(w.sections, w.pageID)
+	p := w.build(spec)
+	w.stack.Add(w.pageID, p)
+	old.close()
+	w.pages[w.pageID], w.page = p, p.settingsPage
+	if keyed == "" {
+		return
+	}
+	if i := slices.IndexFunc(p.targets, func(r *fieldRow) bool { return r != nil && r.path == keyed }); i >= 0 {
+		p.reveal(i, w.focus)
 	}
 }
 

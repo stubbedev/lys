@@ -3,6 +3,7 @@ package settings
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -153,7 +154,6 @@ func TestAPageKeptAtAnotherScaleIsBuiltAgain(t *testing.T) {
 	hidden := w.page
 	w.show(ids[1])
 	f.run()
-	open := w.page
 	if err := w.k.store.set("styling.scale", 2.0); err != nil {
 		t.Fatal(err)
 	}
@@ -161,8 +161,8 @@ func TestAPageKeptAtAnotherScaleIsBuiltAgain(t *testing.T) {
 	if w.stack.Page(ids[0]) != nil || w.pages[ids[0]] != nil {
 		t.Errorf("the page %q built at the old scale is still kept", ids[0])
 	}
-	if w.page != open || w.stack.Page(ids[1]) != w.pages[ids[1]] {
-		t.Error("the open page was dropped by the scale change")
+	if w.pageID != ids[1] || w.stack.Visible() != ids[1] || w.stack.Page(ids[1]) != w.pages[ids[1]] || w.page != w.pages[ids[1]].settingsPage {
+		t.Errorf("the open page %q left the stack on the scale change: %q shows %q", ids[1], w.pageID, w.stack.Visible())
 	}
 	w.show(ids[0])
 	if w.page == hidden {
@@ -271,5 +271,59 @@ func TestOnlyOnePageIsBuiltAheadAndNoLiveOne(t *testing.T) {
 	f.run()
 	if w.pages[live] != nil || !w.live[live] {
 		t.Errorf("a live page is built ahead again")
+	}
+}
+
+// scaledPage is what the styling scale sizes on a page: its column's
+// cap and its text.
+func scaledPage(t *testing.T, p *settingsPage) (column int, text float64) {
+	t.Helper()
+	return treetest.First[*widget.Clamp](t, p).Maximum(), treetest.First[*widget.Label](t, p).SizePx()
+}
+
+func TestTheOpenPageFollowsAStylingScaleChangeAndKeepsTheKeys(t *testing.T) {
+	w, _, r := laidOutWindow(t)
+	w.show("fonts")
+	w.root.Arrange(render.Rect{W: windowWidth, H: windowHeight})
+	before := w.page
+	row := rowOf(t, before, "styling.scale")
+	target := widget.FirstFocusable(row.ctl)
+	for range 1000 {
+		if widget.FocusVisible(target) {
+			break
+		}
+		r.FocusNext()
+	}
+	if !widget.FocusVisible(target) {
+		t.Fatal("the keys never reached the scale row")
+	}
+	var focused widget.Widget
+	w.focus = func(f widget.Widget) { focused = f }
+	if err := w.k.store.set("styling.scale", 2.0); err != nil {
+		t.Fatal(err)
+	}
+	w.refresh()
+	if w.page == before || w.pages["fonts"].settingsPage != w.page || w.stack.Page("fonts") != w.pages["fonts"] {
+		t.Fatal("the open page was not built again at the new scale")
+	}
+	if before.releases != nil {
+		t.Error("the page built at the old scale was not closed")
+	}
+	spec, _ := pageByID(w.sections, "fonts")
+	wantColumn, wantText := scaledPage(t, buildPage(w.k, spec))
+	if column, text := scaledPage(t, w.page); column != wantColumn || text != wantText {
+		t.Errorf("at scale 2 the open page's column caps at %d and its text is %.0f px, want %d and %.0f", column, text, wantColumn, wantText)
+	}
+	w.root.Arrange(render.Rect{W: windowWidth, H: windowHeight})
+	if want := widget.FirstFocusable(rowOf(t, w.page, "styling.scale").ctl); focused != want {
+		t.Errorf("the keys went to %T, want the scale row's control again", focused)
+	}
+	page := w.page
+	if err := w.k.store.set("styling.rounding", "none"); err != nil {
+		t.Fatal(err)
+	}
+	w.refresh()
+	if w.page != page {
+		t.Error("a change that leaves the scale built the open page again")
 	}
 }

@@ -718,6 +718,27 @@ func (p *settingsPage) KeyAction(a widget.KeyAction, _ widget.Mods) {
 	p.SetAxisOffset(widget.Column, min(max(at, 0), r.Max()))
 }
 
+// keyedRow is the path of the innermost of the page's rows holding the
+// keyboard focus, "" when none does.
+func (p *settingsPage) keyedRow() string {
+	for _, r := range slices.Backward(p.targets) {
+		if r != nil && focusShownIn(r) {
+			return r.path
+		}
+	}
+	return ""
+}
+
+// focusShownIn reports whether w or a widget in it holds the keyboard
+// focus as the keys moved it there.
+func focusShownIn(w widget.Widget) bool {
+	if widget.FocusVisible(w) {
+		return true
+	}
+	c, ok := w.(interface{ Children() []widget.Widget })
+	return ok && slices.ContainsFunc(c.Children(), focusShownIn)
+}
+
 // quietHidden is a widget whose close stops only what costs nothing
 // while its page is hidden: a feed of the displays, which change
 // seldom, or a guard on work it started once.
