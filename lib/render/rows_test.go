@@ -307,3 +307,37 @@ func TestTheRowPassesAllocateNothing(t *testing.T) {
 		t.Errorf("the row passes allocate %v times a run, want none", got)
 	}
 }
+
+func TestClearInReportsATransparentRect(t *testing.T) {
+	c := New(make([]byte, Stride(9)*5), Stride(9), 9, 5)
+	for _, r := range []Rect{c.Rect(), {X: 1, Y: 1, W: 3, H: 2}, {X: 8, W: 1, H: 5}, {X: -4, Y: -4, W: 30, H: 30}} {
+		if !c.ClearIn(r) {
+			t.Errorf("a transparent canvas is not clear in %+v", r)
+		}
+	}
+	c.set(8, 4, RGBA(0, 0, 0, 1))
+	if c.ClearIn(c.Rect()) || c.ClearIn(Rect{X: 8, Y: 4, W: 1, H: 1}) {
+		t.Error("a canvas with one faint pixel reads clear over it")
+	}
+	if !c.ClearIn(Rect{W: 8, H: 5}) {
+		t.Error("the rect beside the one pixel does not read clear")
+	}
+	if NewRecorder(9, 5, 1, 1).ClearIn(Rect{W: 9, H: 5}) {
+		t.Error("a recording, which holds no pixels yet, reads clear")
+	}
+}
+
+func TestEveryFilterLeavesATransparentLayerTransparent(t *testing.T) {
+	c := New(make([]byte, Stride(40)*30), Stride(40), 40, 30)
+	shape := FilterShape{Box: Rect{X: 5, Y: 5, W: 30, H: 20}, Radii: UniformCorners(6)}
+	for kind := FilterBlur; kind <= FilterRefract; kind++ {
+		l := c.Layer(nil, c.Rect())
+		var f Filters
+		f.Append(FilterOp{Kind: kind, Amount: 0.7, Bezel: 4, Shadow: DropShadow{DX: 3, DY: 3, Blur: 4, Color: RGB(255, 0, 0)}})
+		ApplyFilters(l, c.Rect(), &f, shape)
+		if !l.Canvas().ClearIn(c.Rect()) {
+			t.Errorf("filter %d paints over a transparent layer", kind)
+		}
+		l.Free()
+	}
+}

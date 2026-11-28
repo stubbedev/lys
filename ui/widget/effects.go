@@ -216,7 +216,7 @@ func paintBackdrop(cv *render.Canvas, v *style.Values, bounds render.Rect, radii
 	clip := cv.PushClipDevice(cv.Rect())
 	cv.PopClip(clip)
 	shown := region.Intersect(clip)
-	if shown.Empty() {
+	if shown.Empty() || cv.ClearIn(shown) {
 		return
 	}
 	snap := cv.ScratchSnapshot(region)

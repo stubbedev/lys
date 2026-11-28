@@ -127,6 +127,29 @@ func crossFadeOverRow(dst, a, b []byte, w uint64, scale uint32) int {
 	return n
 }
 
+// ClearIn reports whether every pixel of the device rect r, clipped
+// to the canvas, is transparent: what a filter over it would leave as
+// it is. A recording holds no pixels yet and reports false.
+func (c *Canvas) ClearIn(r Rect) bool {
+	if c.rec != nil {
+		return false
+	}
+	r = r.Intersect(c.Rect())
+	for y := r.Y; y < r.Y+r.H; y++ {
+		row := c.row(r.X, y, r.W)
+		o := 0
+		for ; o+8 <= len(row); o += 8 {
+			if pairAt(row, o) != 0 {
+				return false
+			}
+		}
+		if o < len(row) && pixelAt(row, o) != 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // row is the byte row of c's pixels x0 <= x < x0+w on line y.
 func (c *Canvas) row(x0, y, w int) []byte {
 	o := y*c.stride + x0*4
