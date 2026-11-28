@@ -85,6 +85,10 @@ func (t *texture) Size() image.Point {
 
 func (t *texture) Update(dst image.Rectangle, stride int, data []byte) error {
 	t.owner.counts.Uploads++
+	return t.update(dst, stride, data)
+}
+
+func (t *texture) update(dst image.Rectangle, stride int, data []byte) error {
 	if !t.alive() {
 		return errors.New("soft: update of a destroyed texture")
 	}
@@ -167,7 +171,7 @@ func (r *Renderer) NewTexture(format render.Format, size image.Point, stride int
 		return nil, err
 	}
 	t := &texture{owner: r, pix: make([]byte, size.X*size.Y*4), stride: size.X * 4, size: size, format: format, gen: r.gen}
-	if err := t.Update(image.Rectangle{Max: size}, stride, data); err != nil {
+	if err := t.update(image.Rectangle{Max: size}, stride, data); err != nil {
 		return nil, err
 	}
 	return t, nil

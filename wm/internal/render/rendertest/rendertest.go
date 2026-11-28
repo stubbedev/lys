@@ -1183,6 +1183,38 @@ func OpaqueRunsWithoutBlending(t *testing.T, r render.Renderer, target render.Re
 	}
 }
 
+// UploadsCount checks that every copy of pixels to the device counts
+// one upload: a texture made from pixels one, each Update one, a blank
+// texture none.
+func UploadsCount(t *testing.T, r render.Renderer) {
+	t.Helper()
+	size := image.Pt(4, 4)
+	before := r.Counts().Uploads
+	tex, err := r.NewTexture(render.ARGB8888, size, size.X*4, make([]byte, size.X*size.Y*4))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Counts().Uploads - before; got != 1 {
+		t.Fatalf("a texture made from pixels counted %d uploads, want 1", got)
+	}
+	if err := tex.Update(image.Rect(0, 0, 2, 2), size.X*4, make([]byte, size.X*size.Y*4)); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Counts().Uploads - before; got != 2 {
+		t.Fatalf("an update after it counted %d uploads in all, want 2", got)
+	}
+	blank, err := r.NewBlankTexture(render.ARGB8888, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Counts().Uploads - before; got != 2 {
+		t.Fatalf("a blank texture counted %d uploads, want none", got-2)
+	}
+	if err := errors.Join(tex.Destroy(), blank.Destroy()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TargetsAndSubmitsCount(t *testing.T, r render.Renderer, target render.Target, submitsPerFrame uint64) {
 	t.Helper()
 	before := r.Counts()
