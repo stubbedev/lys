@@ -33,15 +33,14 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
-	"github.com/stubbedev/lys/lib/wlr"
 
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/blursync"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/dragdrop"
-	"github.com/stubbedev/lys/ui/internal/framepace"
 	"github.com/stubbedev/lys/ui/internal/inspect"
+	"github.com/stubbedev/lys/ui/internal/presentpace"
 	"github.com/stubbedev/lys/ui/internal/repaint"
 	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/surfx"
@@ -188,14 +187,11 @@ type hostWindow struct {
 	stateOwed    bool
 	frame        wlsession.FrameDone
 	framePending bool
-	// pace places the window's frames before its output's vblanks;
-	// presentFree holds the per-commit feedback records for reuse.
-	pace        framepace.Pacer
-	presentFree []*presentWait
-	deadline    *wlr.LysCommitDeadlineV1
-	shown       bool
-	firstFrame  firstFrameHold
-	drawErr     error
+	// pacing places the window's frames before its output's vblanks.
+	pacing     presentpace.Surface
+	shown      bool
+	firstFrame firstFrameHold
+	drawErr    error
 	// paintedPixels is the pixel count the last frame actually wrote
 	// on the CPU, and the area of the region it repainted on the GPU;
 	// the paint-count tests pin it.
@@ -268,7 +264,8 @@ func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int,
 		destroy:   destroy,
 	}
 	w.surf = wireSurface{wl: host.HostSurface(), comp: sess.Compositor(), sess: sess, sync: &w.surfSync}
-	w.followCommitDeadline()
+	w.pacing.OnShown(w.notePresented)
+	w.pacing.Follow(sess, host.HostSurface())
 	// Animated kinds (layer overlays, dialogs) wrap their tree in a
 	// morph the coordinator drives; the enter starts lazily — at the
 	// first usable pass, after the configure handshake — so the very
@@ -400,7 +397,7 @@ func (w *hostWindow) hostRoot() {
 // the destroy (Pool.Reclaim); on a dead connection nothing is held any
 // more.
 func (w *hostWindow) release() {
-	w.stopCommitDeadline()
+	w.pacing.Close()
 	if w.feedbackWatch != nil {
 		if err := w.feedbackWatch.Destroy(); err != nil {
 			debug.Log("gpu", "stop following the surface's dmabuf feedback: %v", err)
@@ -841,9 +838,9 @@ type surfaceHandle interface {
 	// Frame arms the compositor callback that fires ready once the
 	// frame may be followed by another.
 	Frame(done *wlsession.FrameDone) error
-	// Feedback asks for p's commit's presentation feedback, or fails
-	// with errNoPresentation.
-	Feedback(p *presentWait) error
+	// Feedback asks for c's commit's presentation feedback, or fails
+	// with presentpace.ErrNoPresentation.
+	Feedback(c *presentpace.Commit) error
 	// BlurAvailable reports whether the compositor blurs behind
 	// surfaces now (its offer can come and go).
 	BlurAvailable() bool
@@ -908,41 +905,7 @@ func (s wireSurface) Frame(done *wlsession.FrameDone) error {
 	return nil
 }
 
-func (s wireSurface) Feedback(p *presentWait) error {
-	pr := s.sess.Presentation()
-	if pr == nil {
-		return errNoPresentation
-	}
-	fb, err := pr.Feedback(s.wl)
-	if err != nil {
-		return err
-	}
-	p.fb, p.sess = fb, s.sess
-	fb.AddPresentedHandler(p)
-	fb.AddDiscardedHandler(p)
-	return nil
-}
-
-// presentWait is one commit's presentation feedback: the frame's plan
-// for the pacer and the callbacks waiting for it to be shown.
-type presentWait struct {
-	w     *hostWindow
-	fb    *wlr.WpPresentationFeedback
-	sess  *wlsession.Session
-	frame framepace.Frame
-	batch []func()
-}
-
-func (p *presentWait) HandleWpPresentationFeedbackPresented(ev wlr.WpPresentationFeedbackPresentedEvent) {
-	p.fb.Unregister()
-	at, ok := p.sess.PresentationTime(ev.TvSecHi, ev.TvSecLo, ev.TvNsec)
-	p.w.presented(p, at, time.Duration(ev.Refresh), ok)
-}
-
-func (p *presentWait) HandleWpPresentationFeedbackDiscarded(wlr.WpPresentationFeedbackDiscardedEvent) {
-	p.fb.Unregister()
-	p.w.discarded(p)
-}
+func (s wireSurface) Feedback(c *presentpace.Commit) error { return c.Request(s.sess, s.wl) }
 
 // SetOpaqueRegion implements surfaceHandle: the compositor's region
 // object carries the full rect, the surface keeps a copy at
@@ -1027,7 +990,7 @@ func (w *hostWindow) blurActive() bool { return w.blur.Active() }
 // the pacer. It reports whether the loop may continue; drawErr carries the
 // failure.
 func (w *hostWindow) draw() bool {
-	frame := w.pace.Begin(animclock.Now())
+	frame := w.pacing.Pacer.Begin(animclock.Now())
 	refitted := w.layer != nil && w.styleRoot != nil && w.layer.refit(w.styleRoot)
 	// Resize before acquiring: Resize retires the free buffers at the
 	// new size and keeps the ones the compositor still holds until
@@ -1181,15 +1144,15 @@ func (w *hostWindow) draw() bool {
 		w.drawErr = fmt.Errorf("app: frame callback: %w", err)
 		return false
 	}
-	pw := w.presentWait(w.takePresentWaiters())
-	switch err := w.surf.Feedback(pw); {
-	case errors.Is(err, errNoPresentation):
-		w.presentOnFrame = append(w.presentOnFrame, pw.batch...)
-		w.freePresentWait(pw)
-		pw = nil
+	pc := w.pacing.Commit(w.takePresentWaiters())
+	switch err := w.surf.Feedback(pc); {
+	case errors.Is(err, presentpace.ErrNoPresentation):
+		w.presentOnFrame = append(w.presentOnFrame, pc.Waiters...)
+		w.pacing.Release(pc)
+		pc = nil
 	case err != nil:
-		w.whenPresented = append(pw.batch, w.whenPresented...)
-		w.freePresentWait(pw)
+		w.whenPresented = append(pc.Waiters, w.whenPresented...)
+		w.pacing.Release(pc)
 		w.drawErr = fmt.Errorf("app: presentation feedback: %w", err)
 		return false
 	}
@@ -1197,9 +1160,9 @@ func (w *hostWindow) draw() bool {
 		w.drawErr = fmt.Errorf("app: commit: %w", err)
 		return false
 	}
-	w.pace.Committed(&frame, animclock.Now())
-	if pw != nil {
-		pw.frame = frame
+	w.pacing.Pacer.Committed(&frame, animclock.Now())
+	if pc != nil {
+		pc.Plan(frame)
 	}
 	w.stateOwed = false
 	// The commit just went to the screen through b: b is current now,
@@ -1223,8 +1186,6 @@ func (w *hostWindow) draw() bool {
 	w.framePending = true
 	return true
 }
-
-var errNoPresentation = errors.New("app: compositor has no wp_presentation")
 
 func (w *hostWindow) commitState() bool {
 	if err := w.surf.Frame(&w.frame); err != nil {
@@ -1266,45 +1227,6 @@ func (w *hostWindow) takePresentWaiters() []func() {
 		batch = append(batch, w.cfg.onPresented)
 	}
 	return batch
-}
-
-func (w *hostWindow) presentWait(batch []func()) *presentWait {
-	var p *presentWait
-	if n := len(w.presentFree); n > 0 {
-		p = w.presentFree[n-1]
-		w.presentFree[n-1] = nil
-		w.presentFree = w.presentFree[:n-1]
-	} else {
-		p = &presentWait{w: w}
-	}
-	p.batch = batch
-	return p
-}
-
-func (w *hostWindow) freePresentWait(p *presentWait) {
-	*p = presentWait{w: w}
-	w.presentFree = append(w.presentFree, p)
-}
-
-// presented takes p's commit shown at at on an output refreshing every
-// refresh; ok is false when at is not on the local clock.
-func (w *hostWindow) presented(p *presentWait, at time.Time, refresh time.Duration, ok bool) {
-	if ok {
-		w.pace.Presented(p.frame, at, refresh)
-	}
-	batch := p.batch
-	w.freePresentWait(p)
-	if len(batch) > 0 {
-		w.notePresented(batch, true)
-	}
-}
-
-func (w *hostWindow) discarded(p *presentWait) {
-	batch := p.batch
-	w.freePresentWait(p)
-	if len(batch) > 0 {
-		w.notePresented(batch, false)
-	}
 }
 
 func (w *hostWindow) notePresented(batch []func(), shown bool) {

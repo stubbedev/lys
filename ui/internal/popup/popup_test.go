@@ -448,7 +448,7 @@ func TestFirstConfigureStartsTheEnter(t *testing.T) {
 	if _, _, placed := p.Position(); placed {
 		t.Error("a popup with no configure yet reads placed")
 	}
-	if live, err := painter.Pass(); !live || err != nil {
+	if live, err := painter.Pass(time.Now()); !live || err != nil {
 		t.Errorf("Pass while pending = %v, %v; want it alive and idle", live, err)
 	}
 	if !painter.Owes() {
@@ -549,5 +549,31 @@ func TestPopupInputAppliesTheHoveredCursor(t *testing.T) {
 	in.HandlePointerEnter(10, 10)
 	if want := []string{"pointer", "", "pointer"}; !slices.Equal(pushed, want) {
 		t.Errorf("pushed shapes %q, want %q", pushed, want)
+	}
+}
+
+// A popup owed a frame right after its last one was presented holds it
+// until its pacer's start before the next vblank, as a window does, and
+// says when that is for the loop to wake.
+func TestAPacedPopupFrameWaitsForItsStart(t *testing.T) {
+	base := time.Unix(1750000000, 0)
+	t.Cleanup(animclock.SetClock(func() time.Time { return base }))
+	var clock anim.Clock
+	p := &Popup{clock: &clock}
+	p.fx = surfx.NewCoordinator(&clock, surfx.KindMenu, p, func() bool { return true })
+	p.HandleSurfaceConfigure(xdg.SurfaceConfigureEvent{Serial: 1})
+	painter := &Painter{p: p}
+	if _, held := painter.Deadline(); held {
+		t.Fatal("a painter owing nothing holds a frame")
+	}
+	painter.pacing.Commit(nil).Presented(base, time.Second/60, true)
+	painter.dirty.Store(true)
+	now := base.Add(time.Millisecond)
+	if live, err := painter.Pass(now); !live || err != nil {
+		t.Fatalf("Pass = %v, %v; want it alive and holding", live, err)
+	}
+	start, held := painter.Deadline()
+	if !painter.Owes() || !held || !start.After(now) || !start.Before(base.Add(time.Second/60)) {
+		t.Errorf("owes %v, held %v until %v at %v; want the frame held until before the next vblank", painter.Owes(), held, start, now)
 	}
 }

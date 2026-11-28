@@ -430,17 +430,37 @@ func shouldDraw(w *hostWindow, resized bool, now time.Time) bool {
 	if !w.frameOwed() {
 		return false
 	}
-	_, wait := w.pace.Wake(now)
+	_, wait := w.pacing.Pacer.Wake(now)
 	return !wait
 }
 
-// paceDeadline is when a window holding its owed frame for the pacer
-// starts it.
+// paceDeadline is when a window holding its owed frame for the pacer,
+// or a GPUArea of it holding the frame its callback granted, starts it.
 func paceDeadline(w *hostWindow) (time.Time, bool) {
-	if !w.dirty || !w.frameOwed() {
-		return time.Time{}, false
+	var at time.Time
+	held := false
+	consider := func(t time.Time, ok bool) {
+		if ok && (!held || t.Before(at)) {
+			at, held = t, true
+		}
 	}
-	return w.pace.Armed()
+	if w.dirty && w.frameOwed() {
+		consider(w.pacing.Pacer.Armed())
+	}
+	for _, s := range w.gpu {
+		consider(s.heldUntil())
+	}
+	return at, held
+}
+
+// offerGPUFrames hands each GPUArea of w the frame it held for its
+// pacer, once that frame's start came.
+func offerGPUFrames(w *hostWindow, now time.Time) {
+	for _, s := range w.gpu {
+		if s.held {
+			s.offer(now)
+		}
+	}
 }
 
 // buttonStateName renders a wl_pointer.button state for traces.

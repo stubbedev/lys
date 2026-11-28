@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"slices"
+	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/dmabuf"
@@ -14,7 +15,10 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 
+	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/buffer"
+	"github.com/stubbedev/lys/ui/internal/framepace"
+	"github.com/stubbedev/lys/ui/internal/presentpace"
 	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
@@ -58,6 +62,7 @@ func (a *Application) gpuSurfaceFor(area *widget.GPUArea) (widget.GPUSurface, er
 		return nil, fmt.Errorf("app: GPUArea: %w", err)
 	}
 	s := &gpuSurface{app: a, hw: hw, area: area, subsurface: ss}
+	s.pacing.Follow(a.sess, ss.surf)
 	hw.gpu = append(hw.gpu, s)
 	debug.Log("frame", "GPUArea surface %d below %d", ss.surf.Id(), parent.Id())
 	return s, nil
@@ -74,6 +79,13 @@ type gpuSurface struct {
 	waiting *gpuBuffer
 	buffers []*gpuBuffer
 	closed  bool
+	// pacing places the area's frames before the vblank as the window
+	// does its own: held is a frame its callback granted that waits for
+	// the pacer's start, and plan the frame OnFrame is drawing.
+	pacing  presentpace.Surface
+	held    bool
+	plan    framepace.Frame
+	planned bool
 }
 
 func (s *gpuSurface) deviceSize() widget.Size {
@@ -132,18 +144,38 @@ func (s *gpuSurface) RequestFrame() {
 }
 
 func (s *gpuSurface) deliver() {
-	s.owed = false
+	s.owed, s.held = false, false
 	if s.closed || s.bounds.Empty() || s.area.OnFrame == nil {
 		return
 	}
+	s.plan, s.planned = s.pacing.Pacer.Begin(animclock.Now()), true
 	s.area.OnFrame(widget.GPUFrame{Size: s.deviceSize()})
+}
+
+// offer hands the area the frame its callback granted, once the pacer's
+// start before the next vblank came; until then the frame is held and
+// the loop wakes for it (paceDeadline).
+func (s *gpuSurface) offer(now time.Time) {
+	if _, wait := s.pacing.Pacer.Wake(now); wait {
+		s.held = true
+		return
+	}
+	s.deliver()
+}
+
+// heldUntil is when a held frame starts.
+func (s *gpuSurface) heldUntil() (time.Time, bool) {
+	if !s.held {
+		return time.Time{}, false
+	}
+	return s.pacing.Pacer.Armed()
 }
 
 func (s *gpuSurface) HandleCallbackDone(ev wl.CallbackDoneEvent) {
 	ev.C.Unregister()
 	s.armed = false
 	if !s.owed {
-		s.deliver()
+		s.offer(animclock.Now())
 	}
 }
 
@@ -162,8 +194,24 @@ func (s *gpuSurface) commit(b *wl.Buffer, w, h int) error {
 		cb.AddDoneHandler(s)
 		s.armed = true
 	}
+	feedback := s.pacing.Commit(nil)
+	switch err := feedback.Request(s.app.sess, s.surf); {
+	case errors.Is(err, presentpace.ErrNoPresentation):
+		s.pacing.Release(feedback)
+		feedback = nil
+	case err != nil:
+		s.pacing.Release(feedback)
+		return fmt.Errorf("app: GPUArea presentation feedback: %w", err)
+	}
 	if err := s.surf.Commit(); err != nil {
 		return fmt.Errorf("app: GPUArea commit: %w", err)
+	}
+	if s.planned {
+		s.planned = false
+		s.pacing.Pacer.Committed(&s.plan, animclock.Now())
+		if feedback != nil {
+			feedback.Plan(s.plan)
+		}
 	}
 	debug.Log("frame", "GPUArea frame committed %dx%d", w, h)
 	return nil
@@ -254,7 +302,8 @@ func (s *gpuSurface) Close() {
 	if s.closed {
 		return
 	}
-	s.closed = true
+	s.closed, s.held = true, false
+	s.pacing.Close()
 	for _, b := range s.buffers {
 		b.drop()
 	}

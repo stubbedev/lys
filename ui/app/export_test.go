@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/media/demux"
 
 	"github.com/stubbedev/lys/ui/internal/framepace"
+	"github.com/stubbedev/lys/ui/internal/popup"
 	"github.com/stubbedev/lys/ui/media"
 )
 
@@ -96,7 +97,18 @@ func (UndecodedTextures) NewVideoDecoder(*gpu.Device) (media.VideoDecoder, error
 // runs on the loop goroutine.
 func (w *Window) PaceStats() framepace.Stats {
 	if hw := w.app.hostWindowOf(w); hw != nil {
-		return hw.pace.Stats()
+		return hw.pacing.Pacer.Stats()
+	}
+	return framepace.Stats{}
+}
+
+// PaceStats reports how p's frames met the vblanks they aimed at; it
+// runs on a's loop goroutine.
+func (p *Popover) PaceStats(a *Application) framepace.Stats {
+	for _, op := range a.openPopovers {
+		if pc, ok := op.painter.(*popup.Painter); ok && op.popover == p {
+			return pc.PaceStats()
+		}
 	}
 	return framepace.Stats{}
 }

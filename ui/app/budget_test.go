@@ -204,7 +204,8 @@ type fakeTipPainter struct {
 }
 
 func (f *fakeTipPainter) Owes() bool                      { return f.owes }
-func (f *fakeTipPainter) Pass() (bool, error)             { f.passes++; return true, nil }
+func (f *fakeTipPainter) Pass(time.Time) (bool, error)    { f.passes++; return true, nil }
+func (f *fakeTipPainter) Deadline() (time.Time, bool)     { return time.Time{}, false }
 func (f *fakeTipPainter) TakeFrame() (uint32, bool, bool) { return 0, false, false }
 
 // TestAllocBudgetTooltipPainterPass pins the open-tooltip painter

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/render"
@@ -842,7 +843,8 @@ type popSurface interface {
 // popPainter is the frame pipeline half (a *popup.Painter).
 type popPainter interface {
 	Collect() bool
-	Pass() (bool, error)
+	Pass(now time.Time) (bool, error)
+	Deadline() (time.Time, bool)
 	TakeFrame() (ms uint32, arrived, pending bool)
 	// SetContentFade hands the compositor the content's own fade,
 	// false where it cannot fade the surface.
@@ -954,7 +956,7 @@ func (a *Application) placePopovers() {
 	}
 }
 
-func (a *Application) drivePopovers() error {
+func (a *Application) drivePopovers(now time.Time) error {
 	a.placePopovers()
 	// Newest first: a nested popover destroyed in the same pass as its
 	// parent must leave the wire before it (xdg_popup's topmost rule).
@@ -980,7 +982,7 @@ func (a *Application) drivePopovers() error {
 			op.pop.MarkFrame()
 		}
 		if !a.stalled {
-			if _, err := op.painter.Pass(); err != nil {
+			if _, err := op.painter.Pass(now); err != nil {
 				return fmt.Errorf("app: popover paint: %w", err)
 			}
 		}

@@ -1079,6 +1079,7 @@ func (a *Application) tick(step func() error, now time.Time) error {
 
 	for _, w := range a.windows {
 		w.takeFrame()
+		offerGPUFrames(w, now)
 		if a.stalled {
 			continue
 		}
@@ -1111,7 +1112,7 @@ func (a *Application) tick(step func() error, now time.Time) error {
 		}
 	}
 	a.armTrim()
-	if err := a.drivePopovers(); err != nil {
+	if err := a.drivePopovers(now); err != nil {
 		return a.loopError(err)
 	}
 	widget.AttachAnimations(&a.anim)
@@ -1120,20 +1121,24 @@ func (a *Application) tick(step func() error, now time.Time) error {
 	}
 
 	var windowNext, repNext, animFrame time.Time
-	for _, w := range a.windows {
-		if t, ok := w.tip.next(); ok && (windowNext.IsZero() || t.Before(windowNext)) {
-			windowNext = t
-		}
-		if t, ok := w.firstFrameDeadline(); ok && (windowNext.IsZero() || t.Before(windowNext)) {
-			windowNext = t
-		}
-		if t, ok := paceDeadline(w); ok && (windowNext.IsZero() || t.Before(windowNext)) {
+	consider := func(t time.Time, ok bool) {
+		if ok && (windowNext.IsZero() || t.Before(windowNext)) {
 			windowNext = t
 		}
 	}
+	for _, w := range a.windows {
+		consider(w.tip.next())
+		consider(w.firstFrameDeadline())
+		consider(paceDeadline(w))
+		if w.tip.painter != nil {
+			consider(w.tip.painter.Deadline())
+		}
+	}
 	for _, op := range a.openPopovers {
-		if t, ok := op.tip.next(); ok && (windowNext.IsZero() || t.Before(windowNext)) {
-			windowNext = t
+		consider(op.tip.next())
+		consider(op.painter.Deadline())
+		if op.tip.painter != nil {
+			consider(op.tip.painter.Deadline())
 		}
 	}
 	if t, ok := a.rep.nextDeadline(); ok {

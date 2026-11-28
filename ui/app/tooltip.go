@@ -93,7 +93,8 @@ type tooltipWindow interface {
 // it.
 type tooltipPainter interface {
 	Owes() bool
-	Pass() (bool, error)
+	Pass(now time.Time) (bool, error)
+	Deadline() (time.Time, bool)
 	TakeFrame() (ms uint32, arrived, pending bool)
 }
 
@@ -183,7 +184,7 @@ func (t *tooltipCtl) update(router *widget.Router, now time.Time, opener func(wi
 		t.since = now
 	}
 	if t.painter != nil && !t.stalled && t.painter.Owes() {
-		if _, err := t.painter.Pass(); err != nil {
+		if _, err := t.painter.Pass(now); err != nil {
 			debug.Log("frame", "tooltip paint: %v", err)
 			t.painter = nil
 		}

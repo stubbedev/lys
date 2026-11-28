@@ -16,8 +16,11 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 
 	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/blursync"
 	"github.com/stubbedev/lys/ui/internal/buffer"
+	"github.com/stubbedev/lys/ui/internal/framepace"
+	"github.com/stubbedev/lys/ui/internal/presentpace"
 	"github.com/stubbedev/lys/ui/internal/repaint"
 	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -61,8 +64,11 @@ type Painter struct {
 
 	frameDone    wlsession.FrameDone
 	framePending bool
-	mapped       bool
-	dirty        atomic.Bool
+	// pacing places the popup's frames before its output's vblanks, as
+	// its window's are.
+	pacing presentpace.Surface
+	mapped bool
+	dirty  atomic.Bool
 	// blur is the compositor blur behind the content; fade is the
 	// surface opacity last sent, fading set whether one went out, and
 	// fadeOwed set while it waits for a commit.
@@ -113,6 +119,7 @@ func (p *Popup) NewPainter(sess *wlsession.Session, gpu Renderer, frac120 uint32
 		contentFade: 1,
 	}
 	pc.pool = buffer.New(pc.create, 2)
+	pc.pacing.Follow(sess, pc.surf)
 	reveal, visual := p.fx.Visual()
 	p.anim = newAnimView(root, reveal, visual, p.gravity, p.gutter, pc.paintPlate)
 	p.anim.morph.SetPlateOpaque(!pc.noPlate && bg.A() == 0xff)
@@ -179,15 +186,17 @@ func (pc *Painter) TakeFrame() (ms uint32, arrived, pending bool) {
 	return 0, false, pc.framePending
 }
 
-// Pass paints at most one frame: when a repaint is owed and the
-// compositor has taken the previous one, measure, arrange, paint what
+// Pass paints at most one frame: when a repaint is owed, the
+// compositor has taken the previous one and the pacer's start before
+// the next vblank came (Deadline is when it comes), measure, arrange,
+// paint what
 // the visual owes under the current reveal (plus what the reused
 // buffer is stale in), commit, and arm the next frame callback. The
 // whole wire sequence holds p.mu, serialized against the dismissal
 // state machine's SealInput and Destroy. While the popup waits on its
 // first configure the frame stays owed and nothing goes out. It returns
 // false when the popup is destroyed and the painter is spent.
-func (pc *Painter) Pass() (bool, error) {
+func (pc *Painter) Pass(now time.Time) (bool, error) {
 	if pc.p.Destroyed() {
 		return false, nil
 	}
@@ -199,6 +208,9 @@ func (pc *Painter) Pass() (bool, error) {
 	}
 	pc.TakeFrame()
 	if !pc.dirty.Load() || pc.framePending {
+		return true, nil
+	}
+	if _, wait := pc.pacing.Pacer.Wake(now); wait {
 		return true, nil
 	}
 	pc.dirty.Store(false)
@@ -228,6 +240,7 @@ func (pc *Painter) Pass() (bool, error) {
 // owed, and commit. It reports whether a frame went out, and live as
 // Pass does.
 func (pc *Painter) frame() (committed, live bool, err error) {
+	plan := pc.pacing.Pacer.Begin(animclock.Now())
 	p := pc.p
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -297,8 +310,21 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 		return false, false, err
 	}
 	wlclient.CallbackAddListener(cb, &pc.frameDone)
+	feedback := pc.pacing.Commit(nil)
+	switch err := feedback.Request(pc.sess, pc.surf); {
+	case errors.Is(err, presentpace.ErrNoPresentation):
+		pc.pacing.Release(feedback)
+		feedback = nil
+	case err != nil:
+		pc.pacing.Release(feedback)
+		return false, false, err
+	}
 	if err := pc.surf.Commit(); err != nil {
 		return false, false, err
+	}
+	pc.pacing.Pacer.Committed(&plan, animclock.Now())
+	if feedback != nil {
+		feedback.Plan(plan)
 	}
 	pc.fadeOwed = false
 	if err := pc.presented(b, changed, outcome); err != nil {
@@ -448,8 +474,21 @@ func (pc *Painter) paint(b *buffer.Buffer, carry []gpu.Carry, regions []render.R
 	return outcome, nil
 }
 
+// Deadline is when a frame the pacer holds starts, false while none is
+// held.
+func (pc *Painter) Deadline() (time.Time, bool) {
+	if !pc.dirty.Load() || pc.framePending {
+		return time.Time{}, false
+	}
+	return pc.pacing.Pacer.Armed()
+}
+
+// PaceStats reports how the popup's frames met the vblanks they aimed at.
+func (pc *Painter) PaceStats() framepace.Stats { return pc.pacing.Pacer.Stats() }
+
 // Close releases the painter's pool storage back to the session arena.
 func (pc *Painter) Close() {
+	pc.pacing.Close()
 	pc.unhost()
 	if err := pc.sync.Close(); err != nil {
 		debug.Log("frame", "popup: destroy the explicit sync object: %v", err)

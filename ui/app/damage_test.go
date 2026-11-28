@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/buffer"
+	"github.com/stubbedev/lys/ui/internal/presentpace"
 	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
@@ -59,7 +60,7 @@ type fakeSurface struct {
 	blurOffered  bool
 	blur         [][]render.Rect
 	presentation bool
-	feedback     []*presentWait
+	feedback     []*presentpace.Commit
 }
 
 func (f *fakeSurface) BlurAvailable() bool { return f.blurOffered }
@@ -89,24 +90,24 @@ func (f *fakeSurface) Frame(done *wlsession.FrameDone) error {
 	return nil
 }
 
-func (f *fakeSurface) Feedback(p *presentWait) error {
+func (f *fakeSurface) Feedback(c *presentpace.Commit) error {
 	if !f.presentation {
-		return errNoPresentation
+		return presentpace.ErrNoPresentation
 	}
 	f.calls = append(f.calls, "feedback")
-	f.feedback = append(f.feedback, p)
+	f.feedback = append(f.feedback, c)
 	return nil
 }
 
 // show answers the i-th feedback as the compositor does: presented, or
 // discarded.
 func (f *fakeSurface) show(i int, shown bool) {
-	p := f.feedback[i]
+	c := f.feedback[i]
 	if shown {
-		p.w.presented(p, time.Time{}, 0, false)
+		c.Presented(time.Time{}, 0, false)
 		return
 	}
-	p.w.discarded(p)
+	c.Discarded()
 }
 
 func (f *fakeSurface) SetOpaqueRegion(w, h int, holes []render.Rect) error {
@@ -152,6 +153,7 @@ func newPaintHarness(root widget.Widget, w, hgt int) *paintHarness {
 		},
 	}
 	ph.wnd.surf = ph.surf
+	ph.wnd.pacing.OnShown(ph.wnd.notePresented)
 	ph.wnd.input = &surfaceInput{router: ph.wnd.router}
 	// The fake allocator hangs off newBuffer, not the pool, so a live
 	// rescale's pool rebuild keeps allocating fakes at the new size -

@@ -2191,7 +2191,6 @@
       "desktop/shell/apptheme",
       "desktop/shell/reveal",
       "desktop/shell/treetest",
-      "lib/testbuild",
       "lib/testhome"
     ],
     "testExternal": [
@@ -2320,7 +2319,6 @@
       "lib/waittest",
       "lib/xkb",
       "ui/anim",
-      "ui/anim/animtest",
       "ui/app",
       "ui/widget"
     ],
@@ -2336,7 +2334,6 @@
       "slices",
       "strings",
       "sync",
-      "sync/atomic",
       "testing",
       "time"
     ]
@@ -11445,7 +11442,6 @@
       "lib/pulse/native",
       "lib/pulse/pulsetest",
       "lib/sockdir",
-      "lib/testbuild",
       "lib/testhome",
       "lib/third_party/godbus/prop",
       "lib/third_party/wayland/wl",
@@ -11823,7 +11819,6 @@
       "lib/capture",
       "lib/logtest",
       "lib/motion",
-      "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
       "shell/internal/apptest",
@@ -12815,22 +12810,6 @@
       "testing"
     ]
   },
-  "ui/anim/animtest": {
-    "imports": [
-      "ui/internal/animclock"
-    ],
-    "external": [
-      "sync/atomic",
-      "testing",
-      "time"
-    ],
-    "testImports": [
-      "ui/anim"
-    ],
-    "testExternal": [
-      "fmt"
-    ]
-  },
   "ui/app": {
     "imports": [
       "lib/appearance",
@@ -12878,6 +12857,7 @@
       "ui/internal/mailbox",
       "ui/internal/notify",
       "ui/internal/popup",
+      "ui/internal/presentpace",
       "ui/internal/recentfiles",
       "ui/internal/repaint",
       "ui/internal/scale",
@@ -13918,8 +13898,11 @@
       "lib/third_party/wayland/xdg",
       "lib/wlr",
       "ui/anim",
+      "ui/internal/animclock",
       "ui/internal/blursync",
       "ui/internal/buffer",
+      "ui/internal/framepace",
+      "ui/internal/presentpace",
       "ui/internal/repaint",
       "ui/internal/scale",
       "ui/internal/surfx",
@@ -13935,13 +13918,28 @@
       "time"
     ],
     "testImports": [
-      "lib/gputest",
-      "ui/internal/animclock"
+      "lib/gputest"
     ],
     "testExternal": [
       "golang.org/x/image/font/gofont/goregular",
       "image/color",
       "slices",
+      "testing"
+    ]
+  },
+  "ui/internal/presentpace": {
+    "imports": [
+      "lib/debug",
+      "lib/third_party/wayland/wl",
+      "lib/wlr",
+      "ui/internal/framepace",
+      "ui/internal/wlsession"
+    ],
+    "external": [
+      "errors",
+      "time"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
