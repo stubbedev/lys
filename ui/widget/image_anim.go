@@ -21,10 +21,10 @@ type imagePlayback struct {
 	cancel anim.Cancel
 }
 
-func (p *imagePlayback) restart(w Widget, a *render.Animation, live func() bool) {
+func (p *imagePlayback) restart(w Widget, a *render.Animation, gen *uint64) {
 	p.stop()
 	p.frame, p.plays = 0, 0
-	p.sync(w, a, live)
+	p.sync(w, a, gen)
 }
 
 func (p *imagePlayback) stop() {
@@ -34,7 +34,10 @@ func (p *imagePlayback) stop() {
 	}
 }
 
-func (p *imagePlayback) sync(w Widget, a *render.Animation, live func() bool) {
+// sync schedules the next frame of a while w shows it; gen is w's
+// source generation, which a new source moves on, so a frame scheduled
+// for the old one does nothing.
+func (p *imagePlayback) sync(w Widget, a *render.Animation, gen *uint64) {
 	done := a != nil && a.Loops > 0 && p.plays >= a.Loops
 	if a == nil || !onScreen(w) || anim.Instant() || done {
 		p.stop()
@@ -43,9 +46,10 @@ func (p *imagePlayback) sync(w Widget, a *render.Animation, live func() bool) {
 	if p.cancel != nil {
 		return
 	}
+	want := *gen
 	p.cancel = anim.Play(nodeOf(w), anim.Delay(a.Frames[p.frame].Delay), anim.Animate(0, func(float64) {
 		p.cancel = nil
-		if !live() || !onScreen(w) {
+		if *gen != want || !onScreen(w) {
 			return
 		}
 		next := p.frame + 1
@@ -58,7 +62,7 @@ func (p *imagePlayback) sync(w Widget, a *render.Animation, live func() bool) {
 		}
 		p.frame = next
 		nodeOf(w).Invalidate()
-		p.sync(w, a, live)
+		p.sync(w, a, gen)
 	}))
 }
 
@@ -96,13 +100,8 @@ func (im *Image) Arrange(r render.Rect) {
 }
 
 // restartPlayback rewinds for a new source.
-func (im *Image) restartPlayback() { im.play.restart(im, im.animation(), im.live()) }
+func (im *Image) restartPlayback() { im.play.restart(im, im.animation(), &im.gen) }
 
 // syncPlayback schedules the next frame when the image should be
 // playing, and stops it otherwise.
-func (im *Image) syncPlayback() { im.play.sync(im, im.animation(), im.live()) }
-
-func (im *Image) live() func() bool {
-	gen := im.gen
-	return func() bool { return gen == im.gen }
-}
+func (im *Image) syncPlayback() { im.play.sync(im, im.animation(), &im.gen) }

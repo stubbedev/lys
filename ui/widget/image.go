@@ -147,6 +147,10 @@ type Image struct {
 
 	// play steps an animated source (image_anim.go).
 	play imagePlayback
+	// drawn is the cached resample the last paint drew, kept as the
+	// interface it was drawn through, so a paint of the same raster
+	// boxes nothing.
+	drawn image.Image
 }
 
 // NewImage returns an image widget around a decoded image. The widget
@@ -317,7 +321,12 @@ func (im *Image) Paint(cv *render.Canvas) {
 	dw, dh, dx, dy := dst.W, dst.H, box.X+dst.X, box.Y+dst.Y
 	if srcRect.Dx() == dw && srcRect.Dy() == dh {
 		// Natural pixels land one-to-one (ImageNone, a fitting
-		// ImageScaleDown, any 1:1 fit); no resample, no cache entry.
+		// ImageScaleDown, any 1:1 fit); no resample, no cache entry, and
+		// a whole picture draws as itself.
+		if srcRect == b {
+			cv.DrawImageDevice(pic, dx, dy)
+			return
+		}
 		if sub, ok := pic.(interface {
 			SubImage(r image.Rectangle) image.Image
 		}); ok {
@@ -342,7 +351,10 @@ func (im *Image) Paint(cv *render.Canvas) {
 		imageWarn(err)
 		return
 	}
-	cv.DrawImageDevice(raster, dx, dy)
+	if last, ok := im.drawn.(render.StillImage); !ok || last != raster {
+		im.drawn = raster
+	}
+	cv.DrawImageDevice(im.drawn, dx, dy)
 }
 
 // detach drops the rasters resampled from a source only this widget

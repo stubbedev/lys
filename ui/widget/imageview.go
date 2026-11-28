@@ -114,7 +114,7 @@ func (v *ImageView) SetImage(img image.Image, o exif.Orientation) {
 	v.key = memKey()
 	v.fit, v.zoom, v.cx, v.cy = true, 0, 0, 0
 	v.grab, v.pinch = imageViewGrab{}, imageViewPinch{}
-	v.play.restart(v, animationOf(img), v.live())
+	v.play.restart(v, animationOf(img), &v.gen)
 	v.InvalidateLayout()
 }
 
@@ -207,11 +207,6 @@ func (v *ImageView) ViewAt(x, y float64) (float64, float64) {
 
 // Frame reports the frame an animated picture shows (0 for a still).
 func (v *ImageView) Frame() int { return v.play.frame }
-
-func (v *ImageView) live() func() bool {
-	gen := v.gen
-	return func() bool { return gen == v.gen }
-}
 
 func (v *ImageView) shownSize() (float64, float64) {
 	if v.src == nil {
@@ -336,7 +331,7 @@ func (v *ImageView) Arrange(r render.Rect) {
 	if !v.fit {
 		v.setView(imageViewState{zoom: v.zoom, cx: v.cx, cy: v.cy})
 	}
-	v.play.sync(v, animationOf(v.src), v.live())
+	v.play.sync(v, animationOf(v.src), &v.gen)
 }
 
 // HitTest makes the whole box the target.
