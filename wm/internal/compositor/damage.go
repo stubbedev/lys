@@ -17,6 +17,7 @@ import (
 const (
 	maxBufferAge   = 4
 	maxDamageRects = 32
+	fadeSteps      = 0xff
 )
 
 type drawOp struct {
@@ -349,7 +350,15 @@ func (f *frame) roundBare(from int, r image.Rectangle, radius float32) {
 	}
 }
 
+func fadeStep(a float64) float32 {
+	return float32(math.Round(min(max(a, 0), 1)*fadeSteps) / fadeSteps)
+}
+
 func (f *frame) fade(from int, a float32) {
+	a = fadeStep(float64(a))
+	if a == 1 {
+		return
+	}
 	for i := range f.ops[from:] {
 		op := &f.ops[from+i]
 		op.opaque = false

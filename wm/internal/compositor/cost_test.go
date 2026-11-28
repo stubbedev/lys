@@ -40,3 +40,31 @@ func TestAFrameCostCountsWhatItFilteredRepaintedAllocatedAndCopied(t *testing.T)
 		t.Fatalf("a frame doing nothing after it costs %+v", again)
 	}
 }
+
+func TestAFadeBelowAChannelStepLeavesTheOpsAsTheyWere(t *testing.T) {
+	op := drawOp{alpha: 0.6, opaque: true}
+	fill := drawOp{fill: true, color: render.Color{R: 0x80, A: 0xff}}
+	for _, a := range []float32{1, 0.999, 1 - 0.4/fadeSteps} {
+		f := frame{ops: []drawOp{op, fill}}
+		f.fade(0, a)
+		if f.ops[0] != op || f.ops[1] != fill {
+			t.Errorf("a fade by %v changed the ops to %+v", a, f.ops)
+		}
+	}
+	f := frame{ops: []drawOp{op, fill}}
+	f.fade(0, 0.5)
+	if got, want := f.ops[0].alpha, float32(0.6)*fadeStep(0.5); got != want || f.ops[0].opaque {
+		t.Errorf("a fade by half left alpha %v opaque %v, want %v and translucent", got, f.ops[0].opaque, want)
+	}
+	if f.ops[1].color.A == 0xff {
+		t.Error("a fade by half left the fill opaque")
+	}
+	for _, c := range []struct {
+		a    float64
+		want float32
+	}{{-1, 0}, {0, 0}, {0.5 / fadeSteps * 0.9, 0}, {1, 1}, {2, 1}, {128.0 / fadeSteps, 128.0 / fadeSteps}} {
+		if got := fadeStep(c.a); got != c.want {
+			t.Errorf("fadeStep(%v) = %v, want %v", c.a, got, c.want)
+		}
+	}
+}

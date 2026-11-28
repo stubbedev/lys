@@ -257,7 +257,7 @@ func (c *Compositor) drawClosing(pass *frame, o *output.Output, at level) {
 			continue
 		}
 		size := cl.snapshot.Size()
-		a := float32(min(max(cl.fade.At(c.frameTime), 0), 1))
+		a := fadeStep(cl.fade.At(c.frameTime))
 		if !cl.bud.Empty() {
 			now := cl.motion.At(c.frameTime)
 			c.drawBud(pass, o, cl.bud, now, travelled(cl.motion.Source(), now, cl.motion.Target()))

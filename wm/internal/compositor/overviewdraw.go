@@ -44,7 +44,7 @@ func fadeOrDrop(pass *frame, from int, a float32) {
 func (c *Compositor) drawOverview(pass *frame, o *output.Output, v *overviewView, shown []*surface.Surface) ([]*surface.Surface, error) {
 	ov := c.overview
 	p := ov.progress.At(c.frameTime)
-	in := float32(min(max(p, 0), 1))
+	in := fadeStep(p)
 	shown = c.drawLayers(pass, o, belowWindows, shown)
 	pass.background = len(pass.ops)
 	pass.sharedBlur = true
@@ -141,7 +141,7 @@ func (c *Compositor) drawOverviewEntry(pass *frame, o *output.Output, e overview
 	w := e.w
 	alpha := w.fade.At(c.frameTime) * v.alpha * e.item.fade.At(c.frameTime)
 	if !e.front {
-		alpha *= min(max(p, 0), 1)
+		alpha *= float64(fadeStep(p))
 	}
 	if alpha <= 0 {
 		return shown
@@ -158,7 +158,7 @@ func (c *Compositor) drawOverviewWindow(pass *frame, o *output.Output, w *window
 	painted := len(pass.ops)
 	shown = c.paintWindow(pass, o, w, at, alpha, true, shown)
 	if w.layer == wm.LayerFullscreen && c.decor.Rounding > 0 {
-		pass.roundBare(painted, deviceRect(o, at), float32(float64(deviceLength(o, c.decor.Rounding))*min(max(p, 0), 1)))
+		pass.roundBare(painted, deviceRect(o, at), deviceLength(o, c.decor.Rounding)*fadeStep(p))
 	}
 	from := len(pass.ops)
 	shown = c.drawOwnPopups(pass, o, w, shown)
