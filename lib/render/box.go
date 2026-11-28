@@ -36,6 +36,11 @@ func (i Insets) Zero() bool { return i == Insets{} }
 // Max is the widest of the four sides.
 func (i Insets) Max() int { return max(i.Top, i.Right, i.Bottom, i.Left) }
 
+// Union is the larger of i and o on each side.
+func (i Insets) Union(o Insets) Insets {
+	return Insets{Top: max(i.Top, o.Top), Right: max(i.Right, o.Right), Bottom: max(i.Bottom, o.Bottom), Left: max(i.Left, o.Left)}
+}
+
 // Shrink pulls r in by the insets, clamping at an empty rect.
 func (i Insets) Shrink(r Rect) Rect {
 	return Rect{

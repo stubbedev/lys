@@ -75,6 +75,56 @@ func (l *ListBox) ownInk() (Widget, render.Insets, bool) { return l, render.Inse
 
 func (r *ListBoxRow) ownInk() (Widget, render.Insets, bool) { return r, render.Insets{}, true }
 
+func (c *composite) ownInk() (Widget, render.Insets, bool) { return c, render.Insets{}, true }
+
+func (l *itemLine) ownInk() (Widget, render.Insets, bool) { return l, render.Insets{}, true }
+
+func (o *Overlay) ownInk() (Widget, render.Insets, bool) { return o, render.Insets{}, true }
+
+func (s *Stack) ownInk() (Widget, render.Insets, bool) { return s, render.Insets{}, true }
+
+func (d *DrawingArea) ownInk() (Widget, render.Insets, bool) { return d, render.Insets{}, true }
+
+func (s *Spacer) ownInk() (Widget, render.Insets, bool) { return s, render.Insets{}, true }
+
+func (s *ColorSwatch) ownInk() (Widget, render.Insets, bool) { return s, render.Insets{}, true }
+
+// ownInk of a switch reaches as far as its knob's shadow and outline
+// would from the track's edge, wherever the knob slides. A part's
+// style is read as it last settled: ink settles inside a restyle, and a
+// part's restyle settles its owner's ink again.
+func (s *Switch) ownInk() (Widget, render.Insets, bool) {
+	return s, inkOf(s.knob.lastStyle()), true
+}
+
+func (s *Symbol) ownInk() (Widget, render.Insets, bool) {
+	return s, symbolReach(s.bounds, s.size), true
+}
+
+// symbolReach is how far paintSymbol's strokes in b, at most size wide,
+// may pass b's edges: they keep within 2.2 times the glyph's radius of
+// its center and a pixel of antialiasing, and the radius is a third of
+// b's shorter side or less.
+func symbolReach(b render.Rect, size int) render.Insets {
+	return render.UniformInsets(min(b.W, b.H, size)/3 + 2)
+}
+
+// ownInk of a closed dropdown is its face: the face button's box with
+// its shadow and outline, the selection's glyphs, and the chevron. An
+// open one stays unbounded while its list shows.
+func (d *Dropdown) ownInk() (Widget, render.Insets, bool) {
+	reach := inkOf(d.faceBtn.lastStyle()).Union(render.UniformInsets(int(math.Ceil(d.sizePx))))
+	return d, reach, d.list == nil
+}
+
+// ownInk of an entry is its field, which clips its text, selection and
+// caret to the field, while no completion list hangs below it.
+//
+//nolint:unparam
+func (e *Entry) ownInk() (Widget, render.Insets, bool) {
+	return e, render.Insets{}, !e.completionOpen()
+}
+
 func (i *Icon) ownInk() (Widget, render.Insets, bool) {
 	v := i.style(i)
 	if v.Has(style.PropIconTransform) && v.IconXform.M != render.Identity {
@@ -144,16 +194,21 @@ var paintPromotion = struct {
 	of map[[2]reflect.Type]bool
 }{of: map[[2]reflect.Type]bool{}}
 
-// embedsPaintOf reports whether t, a pointer type, reaches owner through
-// embedded fields whose types, like t, only promote Paint.
+// embedsPaintOf reports whether t, a struct or a pointer to one,
+// reaches owner through embedded fields whose types, like t, only
+// promote Paint.
 func embedsPaintOf(t, owner reflect.Type) bool {
 	if t == owner {
 		return true
 	}
-	if t.Kind() != reflect.Pointer || t.Elem().Kind() != reflect.Struct || !promotesPaint(t) {
+	st := t
+	if st.Kind() == reflect.Pointer {
+		st = st.Elem()
+	}
+	if st.Kind() != reflect.Struct || !promotesPaint(t) {
 		return false
 	}
-	for f := range t.Elem().Fields() {
+	for f := range st.Fields() {
 		if !f.Anonymous {
 			continue
 		}
@@ -183,9 +238,16 @@ func promotesPaint(t reflect.Type) bool {
 
 var focusInk = render.UniformInsets(FocusRingWidth)
 
+// computeInk derives the node's own ink from its bounds. A hidden
+// widget paints nothing, and a style part's ink is its owner's, which
+// paints it: both are closed with no ink at all.
 func (n *node) computeInk() {
 	n.inkClosed, n.inkClips = false, false
 	self := n.self
+	if _, part := self.(styleParter); part || n.inkHidden() {
+		n.inkClosed, n.inkBox, n.solidBox = true, render.Rect{}, render.Rect{}
+		return
+	}
 	b, ok := self.(inkBounder)
 	if !ok || n.inkNodeless || n.opensInk(self) {
 		return
@@ -209,6 +271,14 @@ func (n *node) computeInk() {
 	}
 }
 
+// inkHidden reports a node hidden by SetVisible or by the display: none
+// it last computed, read without computing its style: ink settles in
+// the middle of a restyle and an arrange.
+func (n *node) inkHidden() bool {
+	v := n.lastStyle()
+	return n.hidden || v.Has(style.PropDisplay) && v.Layout.Display == style.DisplayNone
+}
+
 func (n *node) opensInk(self Widget) bool {
 	if n.sharedTag != "" || n.motion != nil || n.anims != nil || n.trCancel != nil || n.pseudo != nil {
 		return true
@@ -217,17 +287,65 @@ func (n *node) opensInk(self Widget) bool {
 	return v.Has(style.PropTransform) || v.Has(style.PropBackdropFilter) || n.effLayoutMotion(self) != LayoutMotionNone
 }
 
+// settleInk derives the node's ink and carries it up. An Arrange
+// settles this way: the children it arranges next carry theirs up.
 func (n *node) settleInk() {
 	n.computeInk()
 	n.bubbleInk()
 }
 
+// resettleInk is settleInk for a change no arrange of the children
+// follows, a restyle, a show or a state the ink reads: the ink the
+// children carried up stays. It is in the node's last ink, which the new
+// one keeps; a node that held none, shown again or settled for the
+// first time, folds the children's in from where they last settled.
+func (n *node) resettleInk() {
+	was, box, solid := n.inkClosed, n.inkBox, n.solidBox
+	n.computeInk()
+	switch {
+	case !n.inkClosed || n.inkBox.Empty():
+	case box.Empty():
+		n.foldKidsInk()
+	case !was:
+		n.inkClosed = false
+	default:
+		n.inkBox = n.inkBox.Union(box)
+		n.solidBox = n.solidBox.Union(solid)
+	}
+	n.bubbleInk()
+}
+
+func (n *node) foldKidsInk() {
+	if !n.inkClosed || n.inkBox.Empty() {
+		return
+	}
+	self := n.self
+	withKidStack(func(s *kidStack) {
+		s.each(func(kids []Widget) []Widget { return appendKids(self, kids) }, func(k Widget) {
+			kn := nodeOf(k)
+			switch {
+			case !n.inkClosed || kn == nil || kn == n || kn.inkHidden():
+			case !kn.inkClosed:
+				n.inkClosed = false
+			case !n.inkClips:
+				n.inkBox = n.inkBox.Union(kn.inkBox)
+				n.solidBox = n.solidBox.Union(kn.solidBox)
+			}
+		})
+	})
+}
+
 func (n *node) bubbleInk() {
+	if n.inkHidden() {
+		return
+	}
 	box, solid, closed := n.inkBox, n.solidBox, n.inkClosed
 	for p := n.parent; p != nil; p = parentOf(p) {
 		pn := nodeOf(p)
 		switch {
 		case pn == nil:
+		case pn.inkHidden():
+			return
 		case !closed && !pn.inkClosed:
 			return
 		case !closed:

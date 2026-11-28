@@ -280,6 +280,7 @@ func (d *Dropdown) Open() {
 	}
 	list := d.newList()
 	d.list = list
+	d.resettleInk()
 	d.closeList = OpenPopover(d, d, list, PopoverOptions{
 		Focus: list, Gap: PopoverGap, Align: PopoverHang, MinWidth: d.bounds.W,
 		OnClosed: func() { d.listClosed(list) },
@@ -294,6 +295,7 @@ func (d *Dropdown) Close() {
 	}
 	closeList := d.closeList
 	d.list, d.closeList = nil, nil
+	d.resettleInk()
 	d.Invalidate()
 	closeList()
 }
@@ -305,6 +307,7 @@ func (d *Dropdown) listClosed(list *Command) {
 		return
 	}
 	d.list, d.closeList = nil, nil
+	d.resettleInk()
 	d.Invalidate()
 }
 

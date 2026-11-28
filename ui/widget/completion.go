@@ -54,6 +54,7 @@ func (e *Entry) recomputeCompletion() {
 	}
 	e.complete = matches
 	e.completeSel = 0
+	e.resettleInk()
 	e.Invalidate()
 }
 
@@ -64,6 +65,7 @@ func (e *Entry) closeCompletion() {
 	}
 	e.complete = nil
 	e.completeSel = 0
+	e.resettleInk()
 	e.InvalidateLayout()
 	e.Invalidate()
 }

@@ -30,7 +30,7 @@ func NewBase() Base { return Base{} }
 // visited.
 func (b *Base) SetInkBounds(reach render.Insets) {
 	b.inkReach, b.inkDeclared = reach, true
-	b.settleInk()
+	b.resettleInk()
 }
 
 func (b *Base) ownInk() (Widget, render.Insets, bool) {

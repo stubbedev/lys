@@ -2057,7 +2057,11 @@ func (n *node) restyle(w Widget) *style.Values {
 	n.ink = inkOf(n.cs)
 	n.transitionValues(old, n.cs, firstStyle)
 	n.syncAnimation(n.cs)
-	n.settleInk()
+	_, part := w.(styleParter)
+	n.resettleInk()
+	if pn := parentNodeOf(n); part && pn != nil {
+		pn.resettleInk()
+	}
 	if !old.Equal(n.cs) {
 		if inv, ok := w.(interface{ Invalidate() }); ok {
 			inv.Invalidate()
@@ -2066,7 +2070,7 @@ func (n *node) restyle(w Widget) *style.Values {
 			h.styleRestyled(*old, *n.cs)
 		}
 	}
-	if layoutKey(n.cs) != layoutKey(old) {
+	if layoutKey(n.cs) != layoutKey(old) && (!part || !firstStyle) {
 		if inv, ok := w.(interface{ InvalidateLayout() }); ok {
 			inv.InvalidateLayout()
 		}
@@ -2468,29 +2472,19 @@ type inheritedFacts struct {
 func inkOf(v *style.Values) render.Insets {
 	var ink render.Insets
 	for _, sh := range v.Shadow.List() {
-		e := render.BoxShadow{X: sh.X, Y: sh.Y, Blur: sh.Blur, Spread: sh.Spread, Color: sh.Color, Inset: sh.Inset}.Extent()
-		ink.Top, ink.Right = max(ink.Top, e.Top), max(ink.Right, e.Right)
-		ink.Bottom, ink.Left = max(ink.Bottom, e.Bottom), max(ink.Left, e.Left)
+		ink = ink.Union(render.BoxShadow{X: sh.X, Y: sh.Y, Blur: sh.Blur, Spread: sh.Spread, Color: sh.Color, Inset: sh.Inset}.Extent())
 	}
 	if o := outlineWidth(v); o > 0 {
-		reach := max(0, o+v.OutlineOffset)
-		ink.Top, ink.Right = max(ink.Top, reach), max(ink.Right, reach)
-		ink.Bottom, ink.Left = max(ink.Bottom, reach), max(ink.Left, reach)
+		ink = ink.Union(render.UniformInsets(max(0, o+v.OutlineOffset)))
 	}
 	// A border image draws over its outset.
 	if v.Has(style.PropBorderImageSource) && !v.BorderImage.Source.None() {
 		bi := v.UsedBorderImage()
-		o := borderImageOutset(&bi, borderOf(v))
-		ink.Top, ink.Right = max(ink.Top, o.Top), max(ink.Right, o.Right)
-		ink.Bottom, ink.Left = max(ink.Bottom, o.Bottom), max(ink.Left, o.Left)
+		ink = ink.Union(borderImageOutset(&bi, borderOf(v)))
 	}
 	// The filter list paints outside the box too: blur's skirt and
 	// every drop-shadow's reach.
-	if e := v.Filter.Extent(); !e.Zero() {
-		ink.Top, ink.Right = max(ink.Top, e.Top), max(ink.Right, e.Right)
-		ink.Bottom, ink.Left = max(ink.Bottom, e.Bottom), max(ink.Left, e.Left)
-	}
-	return ink
+	return ink.Union(v.Filter.Extent())
 }
 
 // restyleSubtree marks every descendant's computed style stale:

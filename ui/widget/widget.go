@@ -451,6 +451,10 @@ func (n *node) SetVisible(visible bool) {
 		return
 	}
 	n.hidden = !visible
+	if visible && n.inkClosed && n.inkBox.Empty() {
+		n.inkClosed = false
+		n.bubbleInk()
+	}
 	n.InvalidateLayout()
 	if n.parent != nil {
 		restyleChildren(n.parent)

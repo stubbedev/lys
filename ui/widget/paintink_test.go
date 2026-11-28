@@ -167,7 +167,24 @@ func cullingTree(t *testing.T) (Widget, int, int) {
 	root.Append(NewSpinner(24), false)
 	root.Append(NewButton(NewLabel(face, 14, "button", 0), 4, 4), false)
 	root.Append(NewSeparator(Horizontal), false)
-	const w, h = 320, 520
+	controls := NewBox(Row, 4, 0)
+	controls.Append(NewSwitch(true), false)
+	controls.Append(NewSymbol(SymbolChevronDown, 16), false)
+	controls.Append(NewColorSwatch(render.RGBA(200, 30, 30, 160)), false)
+	controls.Append(NewKbdGroup(face, "Ctrl", "Q"), false)
+	root.Append(controls, false)
+	root.Append(NewEntry(face, 14, 0), false)
+	root.Append(NewDropdown(face, 14, []string{"first choice", "second"}, 0), false)
+	root.Append(NewToggleButton(NewButtonContent(face, 14, "", "Toggle"), 4, 4), false)
+	root.Append(NewShortcutRecorder(face, 14, "<Super>q"), false)
+	root.Append(NewItem(face, "Item title", "An item's description"), false)
+	root.Append(NewOverlay().Append(NewLabel(face, 14, "overlaid", 0)), false)
+	area := NewDrawingArea(60, 20)
+	area.OnDraw = func(cv *render.Canvas, r render.Rect) {
+		cv.FillRect(render.Rect{X: r.X - 20, Y: r.Y - 20, W: 100, H: 60}, render.RGB(0, 90, 200))
+	}
+	root.Append(area, false)
+	const w, h = 320, 1000
 	t.Cleanup(Host(root, new(anim.Clock)))
 	SizeWithin(root, Size{W: w, H: h})
 	root.Arrange(render.Rect{W: w, H: h})
@@ -292,5 +309,156 @@ func TestAWrappedLabelIsBoundedWhileItsRowsFit(t *testing.T) {
 	}
 	if long.inkClosed {
 		t.Error("a wrapped label with a row wider than its box is bounded by it")
+	}
+}
+
+// farColumn places w below a tall spacer, so a clip over the column's
+// top misses it, and settles the column.
+func farColumn(t *testing.T, w Widget) *Box {
+	t.Helper()
+	col := NewBox(Column, 0, 0).Append(NewSpacer(10, 500), false).Append(w, false)
+	t.Cleanup(Host(col, new(anim.Clock)))
+	SizeWithin(col, Size{W: 300, H: 600})
+	col.Arrange(render.Rect{W: 300, H: 600})
+	CollectDamage(col)
+	return col
+}
+
+func TestTheAuditedKitWidgetsAreBounded(t *testing.T) {
+	face := entryFace(t)
+	stack := NewStack().Add("a", NewLabel(face, 14, "page a", 0)).Add("b", NewLabel(face, 14, "page b", 0))
+	for name, mk := range map[string]func() Widget{
+		"switch":            func() Widget { return NewSwitch(true) },
+		"entry":             func() Widget { return NewEntry(face, 14, 0) },
+		"search entry":      func() Widget { return NewSearchEntry(face, 14, "find") },
+		"spin button":       func() Widget { return NewSpinButton(face, 14, 0, 0, 10, 1, 0) },
+		"closed dropdown":   func() Widget { return NewDropdown(face, 14, []string{"one", "two"}, 0) },
+		"symbol":            func() Widget { return NewSymbol(SymbolChevronDown, 16) },
+		"button content":    func() Widget { return NewButtonContent(face, 14, "", "Apply") },
+		"toggle button":     func() Widget { return NewToggleButton(NewLabel(face, 14, "on", 0), 4, 4) },
+		"shortcut recorder": func() Widget { return NewShortcutRecorder(face, 14, "<Super>q") },
+		"keycaps":           func() Widget { return NewKbdGroup(face, "Ctrl", "Q") },
+		"item":              func() Widget { return NewItem(face, "Title", "A description") },
+		"item group":        func() Widget { return NewItemGroup(NewItem(face, "Title", "")) },
+		"overlay":           func() Widget { return NewOverlay().Append(NewLabel(face, 14, "over", 0)) },
+		"stack":             func() Widget { return stack },
+		"drawing area":      func() Widget { return NewDrawingArea(40, 40) },
+		"color swatch":      func() Widget { return NewColorSwatch(render.RGB(10, 200, 30)) },
+	} {
+		w := mk()
+		col := farColumn(t, w)
+		if !nodeOf(w).inkClosed {
+			t.Errorf("a %s is left unbounded", name)
+		}
+		if !col.inkClosed || !inkOutsideClip(clippedCanvas(render.Rect{W: 300, H: 20}), nodeOf(w)) {
+			t.Errorf("a %s far below a clip is not culled", name)
+		}
+	}
+}
+
+// clippedCanvas is a 300x600 canvas clipped to clip.
+func clippedCanvas(clip render.Rect) *render.Canvas {
+	cv := render.New(make([]byte, render.Stride(300)*600), render.Stride(300), 300, 600)
+	cv.PushClipDevice(clip)
+	return cv
+}
+
+func TestAKitWidgetPaintingBeyondItsFaceStaysUnbounded(t *testing.T) {
+	face := entryFace(t)
+	drop := NewDropdown(face, 14, []string{"one", "two"}, 0)
+	farColumn(t, drop)
+	drop.list = NewCommand(face, 14, "")
+	drop.resettleInk()
+	if nodeOf(drop).inkClosed {
+		t.Error("a dropdown whose list is open is bounded by its face")
+	}
+	entry := NewEntry(face, 14, 0)
+	entry.Completion = func(string) []string { return []string{"alpha", "alphabet"} }
+	farColumn(t, entry)
+	entry.SetText("al")
+	entry.recomputeCompletion()
+	if !entry.completionOpen() {
+		t.Fatal("the completion list did not open")
+	}
+	if entry.inkClosed {
+		t.Error("an entry with its completion list hanging below is bounded by its field")
+	}
+	sheet := NewSheet(NewLabel(face, 14, "panel", 0), NewLabel(face, 14, "body", 0), SheetBottom)
+	farColumn(t, sheet)
+	if sheet.inkClosed {
+		t.Error("a sheet, which paints for itself, is bounded")
+	}
+}
+
+func TestARestyledBoxKeepsAnUnboundedChildOpen(t *testing.T) {
+	loadCSS(t, `.tinted { background-color: #102030; }`)
+	paints := 0
+	far := NewBox(Column, 0, 0).Append(&wildLeaf{paints: &paints}, false)
+	col := farColumn(t, far)
+	far.AddClass("tinted")
+	CollectDamage(col)
+	paintWithin(col, 300, 600, render.Rect{W: 10, H: 10})
+	if paints != 1 {
+		t.Errorf("a Base widget in a restyled box painted %d times, want 1: the restyle forgot it may paint anywhere", paints)
+	}
+}
+
+func TestAHiddenWidgetLeavesItsAncestorsBounded(t *testing.T) {
+	paints := 0
+	hidden := NewBox(Column, 0, 0).Append(&wildLeaf{paints: &paints}, false)
+	hidden.SetVisible(false)
+	row := NewBox(Row, 0, 0).Append(NewSpacer(20, 20), false).Append(hidden, false)
+	col := farColumn(t, row)
+	if !row.inkClosed || !col.inkClosed {
+		t.Error("a hidden unbounded widget leaves its ancestors unbounded")
+	}
+	hidden.SetVisible(true)
+	if row.inkClosed {
+		t.Error("an unbounded widget shown again leaves its ancestors bounded")
+	}
+}
+
+func TestAStylePartLeavesItsOwnerBounded(t *testing.T) {
+	sw := NewSwitch(false)
+	farColumn(t, sw)
+	if !sw.inkClosed {
+		t.Error("a switch is left unbounded by its knob")
+	}
+	if sw.inkBox.Intersect(render.Rect{W: 300, H: 400}) != (render.Rect{}) {
+		t.Errorf("a switch's ink %+v reaches the top of the column", sw.inkBox)
+	}
+}
+
+func TestAValueTypeOnAKitWidgetKeepsItsInk(t *testing.T) {
+	row := valueRow{NewBox(Row, 0, 0).Append(NewSpacer(10, 10), false)}
+	farColumn(t, row)
+	if !row.inkClosed {
+		t.Error("a value type embedding a *Box is left unbounded")
+	}
+}
+
+// valueRow builds on a *Box by value, as an app's keycaps type does.
+type valueRow struct{ *Box }
+
+func TestAPartStyledFirstInPaintLeavesTheLayoutSettled(t *testing.T) {
+	face := entryFace(t)
+	drop := NewDropdown(face, 14, []string{"one", "two"}, 0)
+	col := farColumn(t, drop)
+	if col.relayout {
+		t.Fatal("the column owes a layout before the paint")
+	}
+	paintWithin(col, 300, 600, render.Rect{W: 300, H: 600})
+	if col.relayout {
+		t.Error("the dropdown's face part, styled first by its paint, sent the column back to layout")
+	}
+}
+
+func TestAPartsShadowReachesItsOwnersInk(t *testing.T) {
+	loadCSS(t, `switch slider { box-shadow: 0 0 0 9px #ff0000; }`)
+	sw := NewSwitch(true)
+	col := farColumn(t, sw)
+	paintWithin(col, 300, 600, render.Rect{W: 300, H: 600})
+	if want := render.UniformInsets(9).Grow(sw.bounds); sw.inkBox.Intersect(want) != want {
+		t.Errorf("a switch's ink %+v does not hold its knob's 9 px shadow past its bounds %+v", sw.inkBox, sw.bounds)
 	}
 }
