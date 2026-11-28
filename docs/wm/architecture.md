@@ -818,6 +818,14 @@ The private protocols are lys-lib's, in its `protocols` directory:
   other capture is a screencast. The `block_out_from` rule keeps a surface out
   of screencasts by replaying the frame with its ops replaced by opaque fills
   of the same shape.
+- **`lys_commit_deadline_v1`**: tells a surface how long before each vblank
+  of the output it was last presented on its commit must arrive to make that
+  vblank (`lead`, the output's render budget from its timing samples, capped
+  at the refresh and rounded up to 0.25 ms; zero while variable refresh leaves
+  no fixed vblank). It is sent after a presentation only when the value
+  changed, so a mode change or a change in render cost moves it. lys-ui's
+  frame pacer starts a frame that late before the vblank instead of learning
+  the latch by missing it; a sandboxed client, which does not see it, learns.
 
 `xx_hotkey_v1` is offered only with `client_hotkeys: true`; hotkeys match
 after compositor binds and before anything else, and triggers are exclusive.
