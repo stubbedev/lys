@@ -35,6 +35,9 @@ type nodeAnim struct {
 	// under is the frame scratch: the value beneath the animation
 	// being applied.
 	under style.Values
+	// last is the frame scratch holding the values the previous frame
+	// wrote, which a frame that changes none of them leaves on screen.
+	last style.Values
 	// props are the longhands any running animation writes.
 	props style.PropSet
 	// drive cancels the tween that ticks the frames; nil when no
@@ -140,6 +143,7 @@ func (n *node) stopAnimations() {
 // value.
 func (n *node) animFrame(now time.Time) {
 	na := n.anims
+	na.last = *n.cs
 	na.props.Each(func(p style.Prop) { style.CopyLonghand(n.cs, &na.base, p) })
 	for i := range na.runs {
 		r := &na.runs[i]
@@ -150,15 +154,111 @@ func (n *node) animFrame(now time.Time) {
 		na.under = *n.cs
 		r.a.Keyframes.Apply(n.cs, &na.under, progress, &r.a.Timing, before, r.a.Composition)
 	}
+	if n.cs.Equal(&na.last) {
+		return
+	}
 	if !na.props.And(style.LayoutProps).Empty() {
 		n.InvalidateLayout()
 	}
 	n.Invalidate()
 }
 
+// animHold is how long from now every running animation keeps the
+// values it writes: each sits in an interval of its keyframes whose two
+// stops declare the same values, or in its delay. Zero while any value
+// may change at the next frame.
+func (n *node) animHold(now time.Time) time.Duration {
+	hold := math.Inf(1)
+	for i := range n.anims.runs {
+		r := &n.anims.runs[i]
+		if !r.a.Running {
+			continue
+		}
+		hold = min(hold, r.hold(r.local(now)))
+		if hold <= 0 {
+			return 0
+		}
+	}
+	if math.IsInf(hold, 1) {
+		return 0
+	}
+	return time.Duration(hold * float64(time.Second))
+}
+
+// hold is how many seconds past local time t the runner's values stay
+// as they are, zero when they may change at once.
+func (r *animRunner) hold(t float64) float64 {
+	a := &r.a
+	progress, before, ok := a.Sample(t)
+	switch {
+	case !ok && t < a.Delay, before:
+		return a.Delay - t
+	case !ok, t >= a.End():
+		return math.Inf(1)
+	}
+	lo, hi, held := keyframesHold(a.Keyframes, progress)
+	if !held {
+		return 0
+	}
+	ahead, _, _ := a.Sample(t + animHoldProbe)
+	if ahead >= progress {
+		return float64(hi-progress) * a.Duration
+	}
+	return float64(progress-lo) * a.Duration
+}
+
+// animHoldMin is the shortest hold the drive sleeps through rather
+// than ticking: a few frames, so a ramp's last frames tick on.
+const animHoldMin = 50 * time.Millisecond
+
+// animHoldProbe is how far past a frame hold looks to tell which way an
+// animation's progress runs.
+const animHoldProbe = 1e-4
+
+// keyframesHold is the span lo <= progress < hi of iteration progress
+// over which every longhand kf animates sits between two stops that
+// declare the same value; false when one does not, or takes the
+// underlying value at a stop no keyframe declares.
+func keyframesHold(kf *style.Keyframes, progress float64) (lo, hi float64, ok bool) {
+	lo, hi, ok = 0, 1, true
+	kf.Props.Each(func(p style.Prop) {
+		if !ok {
+			return
+		}
+		var a, b *style.Keyframe
+		for i := range kf.Frames {
+			f := &kf.Frames[i]
+			if !f.Props.Has(p) {
+				continue
+			}
+			if f.Offset <= progress {
+				a = f
+			} else if b == nil {
+				b = f
+			}
+		}
+		if a == nil || b == nil || !sameLonghand(a.V, b.V, p) {
+			ok = false
+			return
+		}
+		lo, hi = max(lo, a.Offset), min(hi, b.Offset)
+	})
+	return lo, hi, ok
+}
+
+// sameLonghand reports whether a and b compute longhand p alike.
+func sameLonghand(a, b *style.Values, p style.Prop) bool {
+	var x, y style.Values
+	style.CopyLonghand(&x, a, p)
+	style.CopyLonghand(&y, b, p)
+	return x.Equal(&y)
+}
+
 // driveAnimations launches the tween that ticks the frames until the
 // last running animation's active interval ends (a span at a time for
-// an endless one); paused or finished animations need no frames.
+// an endless one); paused or finished animations need no frames. While
+// every running animation holds its values the tween waits out the
+// hold, so a plateau ticks no frames.
 func (n *node) driveAnimations(now time.Time) {
 	na := n.anims
 	if na.drive != nil {
@@ -179,14 +279,15 @@ func (n *node) driveAnimations(now time.Time) {
 	if remaining <= 0 {
 		return
 	}
+	wait := n.animHold(now)
 	span := animDriveSpan
 	if !math.IsInf(remaining, 1) {
-		span = time.Duration(math.Ceil(remaining * float64(time.Second)))
+		span = max(0, time.Duration(math.Ceil(remaining*float64(time.Second)))-wait)
 	}
 	na.driveID++
 	id := na.driveID
 	var drive anim.Cancel
-	drive = anim.Play(n, anim.Animate(span, func(t float64) {
+	drive = anim.Play(n, anim.Delay(wait), anim.Animate(span, func(t float64) {
 		// The on-screen check may restyle the node, and the restyle
 		// may drop the animations or drive them afresh; this tween is
 		// then no longer the node's and must not touch its state.
@@ -203,7 +304,8 @@ func (n *node) driveAnimations(now time.Time) {
 		}
 		at := animclock.Now()
 		n.animFrame(at)
-		if t >= 1 {
+		if t >= 1 || n.animHold(at) >= animHoldMin {
+			na.drive()
 			na.drive = nil
 			n.driveAnimations(at)
 		}

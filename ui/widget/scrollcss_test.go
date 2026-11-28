@@ -290,7 +290,6 @@ func TestAnimationCompositionAdd(t *testing.T) {
 		button { opacity: 0.5; animation: half 200ms; animation-composition: add; }`)
 	b := NewButton(NewSpacer(0, 0), 0, 0)
 	c.arrangeTree(t, b, 40, 40)
-	c.step()
 	if got := b.style(b).Opacity; got < 0.99 {
 		t.Fatalf("add composed opacity %v, want 0.5 + 0.5 = 1", got)
 	}
