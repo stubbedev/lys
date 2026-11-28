@@ -127,7 +127,10 @@ kicks. With nothing dirty and nothing scheduled the loop uses no CPU.
   paints once, and again only after it owed damage.
 - A frame waits for the previous frame's callback, then starts as late
   before the next vblank as its cost and the compositor's latch allow
-  (internal/framepace), so input that arrives meanwhile is in it. Every
+  (internal/framepace), so input that arrives meanwhile is in it. Window
+  and layer surfaces, popovers, tooltips and `GPUArea` subsurfaces pace
+  alike, each through its own pacer (internal/presentpace); a `GPUArea`
+  is handed its `OnFrame` at that start. Every
   commit carries wp_presentation feedback, which gives the vblanks on
   `CLOCK_MONOTONIC`. The latch comes from lys-wm's
   lys_commit_deadline_v1, plus a thirty-second of a refresh for the
