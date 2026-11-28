@@ -37,9 +37,11 @@ type scrollDrainer interface {
 
 // kidDamageWatcher is a container that keeps its children's pixels
 // across frames (a stack's switch layers): the walk tells it each child
-// that owed damage.
+// that owed damage and what it owed, in root coordinates: the rects it
+// drained and the views of the scroll moves it made, whose pixels moved
+// on the window but not in a layer kept apart from it.
 type kidDamageWatcher interface {
-	kidDamaged(kid Widget)
+	kidDamaged(kid Widget, owed render.Rect)
 }
 
 // childser exposes a widget's children for tree walks (the same
@@ -232,9 +234,16 @@ func (c *DamageCollector) collectInto(w Widget) render.Rect {
 	c.kids.each(func(kids []Widget) []Widget { return appendKids(w, kids) }, func(k Widget) {
 		if k != nil {
 			markUnlinked(w, k)
+			moved := len(c.moves)
 			kb := c.collectInto(k)
-			if watches && !kb.Empty() {
-				watcher.kidDamaged(k)
+			if watches {
+				owed := kb
+				for _, m := range c.moves[moved:] {
+					owed = owed.Union(m.View)
+				}
+				if !owed.Empty() {
+					watcher.kidDamaged(k, owed)
+				}
 			}
 			bbox = bbox.Union(kb)
 		}

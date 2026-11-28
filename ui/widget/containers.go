@@ -42,8 +42,12 @@ type Stack struct {
 	cancel   anim.Cancel
 	layers   [2]*render.Layer
 	// kept is what each switch layer holds: the leaving page, then the
-	// one coming in.
+	// one coming in. At rest the layer of the page shown stays, kept up
+	// to date by its damage, to be the leaving page's layer at the next
+	// switch.
 	kept [2]keptPage
+	// walk drains the damage of a page the window's walk passes by.
+	walk DamageCollector
 	// heterogeneous sizes the stack to its visible page instead of its
 	// largest (GTK's homogeneous off); interpolate tweens that size
 	// through a switch (GTK's interpolate-size).
@@ -63,6 +67,7 @@ func NewStack() *Stack {
 func (s *Stack) Add(name string, w Widget) *Stack {
 	if old, ok := s.kids[name]; ok && old != w {
 		notifyRemoved(old)
+		s.forget(old)
 		clearParents(old)
 	}
 	if _, ok := s.kids[name]; !ok {
@@ -111,6 +116,7 @@ func (s *Stack) Remove(name string) bool {
 		return false
 	}
 	notifyRemoved(w)
+	s.forget(w)
 	delete(s.kids, name)
 	s.order = slices.DeleteFunc(s.order, func(n string) bool { return n == name })
 	if s.visible == name {
@@ -310,20 +316,15 @@ func (s *Stack) Paint(cv *render.Canvas) {
 	if !ok {
 		return
 	}
+	dev := cv.MapRect(s.bounds)
 	old, switching := s.kids[s.prev]
 	if !switching {
-		// At rest the pages paint directly: the switch's layers, a
-		// full-canvas buffer each, go until the next switch.
-		for _, l := range s.layers {
-			keepOrFree(l, nil)
-		}
-		s.layers, s.kept = [2]*render.Layer{}, [2]keptPage{}
-		PaintChild(cv, w)
+		s.rest(cv, w, dev)
 		return
 	}
-	dev := cv.MapRect(s.bounds)
-	s.keepLayer(cv, 0, s.prev, old, dev)
-	s.keepLayer(cv, 1, s.visible, w, dev)
+	s.pageLayers(s.prev, s.visible)
+	s.keepLayer(cv, 0, old, dev)
+	s.keepLayer(cv, 1, w, dev)
 	switch s.shownTransition() {
 	case StackSlideLeftRight:
 		// Moving to a later page pushes the old one out to the left.
@@ -341,28 +342,127 @@ func (s *Stack) Paint(cv *render.Canvas) {
 	}
 }
 
-// keepLayer readies layer i to hold page, under name, as cv paints it at
-// dev: the page painted into it afresh, unless the layer already holds
-// it and nothing the page shows changed since. A switch thereby paints
-// each page once and then only what changes on it, not both pages on
-// every frame it runs.
-func (s *Stack) keepLayer(cv *render.Canvas, i int, name string, page Widget, dev render.Rect) {
+// rest paints the shown page at rest. It paints directly, but on the
+// frame a switch ends on it composites the layer the switch kept of it
+// rather than painting it again. A stack that switches through layers
+// keeps that layer, the other goes: a full-canvas buffer kept up to
+// date by the page's damage, so the next switch finds the leaving page
+// already painted. It goes too once the page leaves the stack or the
+// stack the tree (detach).
+func (s *Stack) rest(cv *render.Canvas, w Widget, dev render.Rect) {
+	s.pageLayers("", s.visible)
+	if s.transition == StackNone || s.duration == 0 {
+		s.detach()
+	}
+	if s.kept[1].landing && s.reuses(cv, 1, w, dev) {
+		s.update(cv, 1, w, dev)
+		cv.Composite(s.layers[1], dev, render.Identity, 1)
+		s.kept[1].landing = false
+		return
+	}
+	s.kept[1].landing = false
+	PaintChild(cv, w)
+}
+
+// pageLayers moves the layers the stack keeps to the slots of the pages
+// they hold: from, the page leaving, in the first, to in the second.
+// A layer holding neither page goes.
+func (s *Stack) pageLayers(from, to string) {
+	holds := func(i int, name string) bool {
+		return name != "" && s.kept[i].page != nil && s.kept[i].page == nodeOf(s.kids[name])
+	}
+	if holds(1, from) || holds(0, to) {
+		s.layers[0], s.layers[1] = s.layers[1], s.layers[0]
+		s.kept[0], s.kept[1] = s.kept[1], s.kept[0]
+	}
+	for i, name := range [2]string{from, to} {
+		if s.kept[i].page != nil && !holds(i, name) {
+			s.drop(i)
+		}
+	}
+}
+
+// reuses reports whether layer i holds page as cv paints it at dev, up to
+// the damage it owes, and readies it to be drawn into and composited. A
+// page the window's damage walk passes by, the one a switch leaves,
+// drains what it owes here (a restyle from an ancestor's :hover, say), so
+// only what really changed on it paints into the layer again.
+func (s *Stack) reuses(cv *render.Canvas, i int, page Widget, dev render.Rect) bool {
 	k := &s.kept[i]
-	stamp := layerStampOf(cv, dev)
-	if k.name == name && !k.stale && !nodeOf(page).damageStale && k.stamp == stamp && cv.ReuseLayer(s.layers[i], dev) {
+	if k.page == nil || k.page != nodeOf(page) || k.stamp != layerStampOf(cv, dev) || !cv.ReuseLayer(s.layers[i], dev) {
+		return false
+	}
+	if k.page.damageStale {
+		rects, _ := s.walk.Collect(page)
+		for _, r := range rects {
+			k.owed = k.owed.Union(r)
+		}
+	}
+	return true
+}
+
+// update paints into layer i, which reuses page, the damage the page
+// owed since it was painted there.
+func (s *Stack) update(cv *render.Canvas, i int, page Widget, dev render.Rect) {
+	k := &s.kept[i]
+	owed := cv.MapRect(k.owed).Intersect(dev)
+	k.owed = render.Rect{}
+	if owed.Empty() {
+		return
+	}
+	lc := s.layers[i].Canvas()
+	prev := lc.PushClipDevice(owed)
+	lc.ClearDevice(owed, 0)
+	page.Paint(lc)
+	lc.PopClip(prev)
+}
+
+// keepLayer readies layer i to hold page as cv paints it at dev: only
+// what the page owed painted again into the layer that holds it, else
+// the whole page painted afresh. A switch thereby paints each page once
+// and then only what changes on it, and a page it leaves that showed
+// since the last switch not even once.
+func (s *Stack) keepLayer(cv *render.Canvas, i int, page Widget, dev render.Rect) {
+	if s.reuses(cv, i, page, dev) {
+		s.update(cv, i, page, dev)
+		s.kept[i].landing = true
 		return
 	}
 	s.layers[i] = cv.Layer(s.layers[i], dev)
 	page.Paint(s.layers[i].Canvas())
-	*k = keptPage{name: name, stamp: stamp}
+	s.kept[i] = keptPage{page: nodeOf(page), stamp: layerStampOf(cv, dev), landing: true}
+}
+
+// detach implements detacher: a stack leaving the tree, or one that no
+// longer switches through layers, lets its layers go.
+func (s *Stack) detach() {
+	for i := range s.layers {
+		s.drop(i)
+	}
+}
+
+// forget lets go the layer holding page, a page the stack no longer
+// holds.
+func (s *Stack) forget(page Widget) {
+	for i := range s.kept {
+		if s.kept[i].page != nil && s.kept[i].page == nodeOf(page) {
+			s.drop(i)
+		}
+	}
+}
+
+// drop lets layer i go.
+func (s *Stack) drop(i int) {
+	keepOrFree(s.layers[i], nil)
+	s.layers[i], s.kept[i] = nil, keptPage{}
 }
 
 // kidDamaged implements kidDamageWatcher: the layer holding the page
-// that owed damage paints it again.
-func (s *Stack) kidDamaged(kid Widget) {
+// that owed damage owes it too.
+func (s *Stack) kidDamaged(kid Widget, owed render.Rect) {
 	for i := range s.kept {
-		if k := &s.kept[i]; k.name != "" && nodeOf(s.kids[k.name]) == nodeOf(kid) {
-			k.stale = true
+		if k := &s.kept[i]; k.page != nil && k.page == nodeOf(kid) {
+			k.owed = k.owed.Union(owed)
 		}
 	}
 }
@@ -379,11 +479,14 @@ func (s *Stack) HitTest(p Point) Widget {
 }
 
 // keptPage is the page a stack's switch layer holds, what it was painted
-// for, and whether the page owed damage since.
+// for, the damage the page owed since, in root coordinates, and whether
+// the layer was last composited by a switch, which the frame it ends on
+// composites once more.
 type keptPage struct {
-	name  string
-	stamp layerStamp
-	stale bool
+	page    *node
+	stamp   layerStamp
+	owed    render.Rect
+	landing bool
 }
 
 // Overlay stacks all children on the same rect and paints them in add

@@ -2,6 +2,7 @@ package widget
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 
@@ -9,8 +10,9 @@ import (
 )
 
 // A transition paints through layers, a full-canvas buffer each, and
-// lets them go on its first frame at rest: a Stack after its switch, a
-// Revealer after its slide, a Morph after its reveal (#411).
+// lets them go on its first frame at rest: a Revealer after its slide, a
+// Morph after its reveal (#411). A Stack keeps the layer of the page it
+// shows, to be the leaving page's at its next switch (#486).
 func TestTransitionLayersGoAtRest(t *testing.T) {
 	const w, h = 120, 60
 	cv := render.New(make([]byte, render.Stride(w)*h), render.Stride(w), w, h)
@@ -21,6 +23,7 @@ func TestTransitionLayersGoAtRest(t *testing.T) {
 	}
 
 	stack := NewStack()
+	stack.SetTransition(StackCrossfade, 100*time.Millisecond)
 	stack.Add("a", newStub(w, h))
 	stack.Add("b", newStub(w, h))
 	stack.Show("a")
@@ -31,8 +34,8 @@ func TestTransitionLayersGoAtRest(t *testing.T) {
 	}
 	stack.prev = ""
 	paint(stack)
-	if stack.layers != [2]*render.Layer{} {
-		t.Error("a Stack at rest kept its switch's layers")
+	if stack.layers[0] != nil || stack.layers[1] == nil || stack.kept[1].page != nodeOf(stack.kids["b"]) {
+		t.Error("a Stack at rest kept other than the layer of the page it shows")
 	}
 
 	rev := NewRevealer(newStub(w, h))
