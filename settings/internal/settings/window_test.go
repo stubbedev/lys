@@ -3,11 +3,8 @@ package settings
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 // pagesOf are the ids of n listed pages other than the open one whose
@@ -173,32 +170,43 @@ func TestAPageKeptAtAnotherScaleIsBuiltAgain(t *testing.T) {
 	}
 }
 
-// pointAt hovers the pointer over the sidebar's row for the page id, as
-// the router finds what is under it.
-func pointAt(t *testing.T, w *window, id string) {
+// sidebarRow is the sidebar's row for the page id, laid out in the window.
+func sidebarRow(t *testing.T, w *window, id string) *widget.Button {
 	t.Helper()
 	spec, _ := pageByID(w.sections, id)
-	b := sidebarItem(t, w, spec.navKey).Bounds()
-	at := widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
-	if b.Empty() || !w.root.Bounds().Contains(at.X, at.Y) {
+	row := sidebarItem(t, w, spec.navKey)
+	b := row.Bounds()
+	if b.Empty() || !w.root.Bounds().Contains(b.X+b.W/2, b.Y+b.H/2) {
 		t.Fatalf("the sidebar row of %q at %v is not in the window %v", id, b, w.root.Bounds())
 	}
-	w.root.HitTest(at)
+	return row
 }
 
-func laidOutWindow(t *testing.T) (*window, *fakeAfter) {
+// pointAt moves the pointer onto the sidebar's row for the page id.
+func pointAt(t *testing.T, r *widget.Router, w *window, id string) {
+	t.Helper()
+	b := sidebarRow(t, w, id).Bounds()
+	r.Move(widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
+}
+
+// pointAway moves the pointer off the sidebar, onto the page.
+func pointAway(r *widget.Router) {
+	r.Move(widget.Point{X: windowWidth - 1, Y: windowHeight - 1})
+}
+
+func laidOutWindow(t *testing.T) (*window, *fakeAfter, *widget.Router) {
 	t.Helper()
 	w, f := testWindow(t)
 	widget.SizeWithin(w.root, widget.Size{W: windowWidth, H: windowHeight})
 	w.root.Arrange(render.Rect{W: windowWidth, H: windowHeight})
-	return w, f
+	return w, f, &widget.Router{Root: w.root}
 }
 
 func TestAPageThePointerRestsOnInTheSidebarIsBuiltBeforeTheClick(t *testing.T) {
-	w, f := laidOutWindow(t)
+	w, f, r := laidOutWindow(t)
 	open := w.pageID
 	target := pagesOf(t, w, 1, false)[0]
-	pointAt(t, w, target)
+	pointAt(t, r, w, target)
 	if w.pages[target] != nil {
 		t.Fatal("the page was built before the pointer rested on its row")
 	}
@@ -210,19 +218,32 @@ func TestAPageThePointerRestsOnInTheSidebarIsBuiltBeforeTheClick(t *testing.T) {
 	if w.pageID != open || w.stack.Visible() != open {
 		t.Fatalf("building %q ahead showed it: page %q showing %q", target, w.pageID, w.stack.Visible())
 	}
-	spec, _ := pageByID(w.sections, target)
-	sidebarItem(t, w, spec.navKey).ClickAt(widget.Point{})
+	sidebarRow(t, w, target).ClickAt(widget.Point{})
 	if w.pageID != target || w.page != ahead.settingsPage {
 		t.Errorf("the click on %q showed %q, not the page built ahead", target, w.pageID)
 	}
 }
 
-func TestAPointerPassingOverTheSidebarBuildsNothing(t *testing.T) {
-	w, f := laidOutWindow(t)
+func TestAPageTheKeysRestOnInTheSidebarIsBuiltBeforeThePick(t *testing.T) {
+	w, f, r := laidOutWindow(t)
 	ids := pagesOf(t, w, 2, false)
-	pointAt(t, w, ids[0])
-	pointAt(t, w, ids[1])
-	w.root.HitTest(widget.Point{X: windowWidth - 1, Y: windowHeight - 1})
+	for _, id := range ids {
+		if err := r.SetFocus(sidebarRow(t, w, id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.run()
+	if w.pages[ids[0]] != nil || w.pages[ids[1]] == nil || w.ahead != ids[1] {
+		t.Errorf("the keys passing %q and resting on %q built %q ahead, want only %q", ids[0], ids[1], w.ahead, ids[1])
+	}
+}
+
+func TestAPointerPassingOverTheSidebarBuildsNothing(t *testing.T) {
+	w, f, r := laidOutWindow(t)
+	ids := pagesOf(t, w, 2, false)
+	pointAt(t, r, w, ids[0])
+	pointAt(t, r, w, ids[1])
+	pointAway(r)
 	f.run()
 	if len(w.pages) != 1 {
 		t.Errorf("a pointer passing over the rows of %v built %d pages, want only the open one", ids, len(w.pages)-1)
@@ -230,40 +251,25 @@ func TestAPointerPassingOverTheSidebarBuildsNothing(t *testing.T) {
 }
 
 func TestOnlyOnePageIsBuiltAheadAndNoLiveOne(t *testing.T) {
-	w, f := laidOutWindow(t)
+	w, f, r := laidOutWindow(t)
 	ids := pagesOf(t, w, 2, false)
 	for _, id := range ids {
-		pointAt(t, w, id)
+		pointAt(t, r, w, id)
 		f.run()
 	}
 	if w.pages[ids[0]] != nil || w.pages[ids[1]] == nil || w.ahead != ids[1] {
 		t.Errorf("after resting on %v the pages %v are built ahead, want only the last", ids, w.ahead)
 	}
 	live := pagesOf(t, w, 1, true)[0]
-	pointAt(t, w, live)
+	pointAt(t, r, w, live)
 	f.run()
 	if w.pages[live] != nil || w.stack.Page(live) != nil {
 		t.Errorf("resting on the live %q kept it built", live)
 	}
-	pointAt(t, w, ids[0])
-	pointAt(t, w, live)
+	pointAt(t, r, w, ids[0])
+	pointAt(t, r, w, live)
 	f.run()
 	if w.pages[live] != nil || !w.live[live] {
 		t.Errorf("a live page is built ahead again")
-	}
-}
-
-func TestTheSidebarTellsTheRowUnderThePointer(t *testing.T) {
-	w, _ := laidOutWindow(t)
-	var heard []string
-	w.sidebar.onHover = func(id string) { heard = append(heard, id) }
-	target := otherPage(w, w.pageID).id
-	pointAt(t, w, target)
-	w.root.HitTest(widget.Point{X: windowWidth - 1, Y: windowHeight - 1})
-	if len(heard) != 2 || heard[0] != target || heard[1] != "" {
-		t.Errorf("the sidebar told %q, want %q then none", heard, target)
-	}
-	if got := w.sidebar.rowOf(treetest.Button(t, w.sidebar, locale.T().Get("settings-reset-all"))); got != "" {
-		t.Errorf("the reset button reads as the row of %q", got)
 	}
 }

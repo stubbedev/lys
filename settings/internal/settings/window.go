@@ -41,24 +41,25 @@ const (
 type window struct {
 	k        *kit
 	root     *widget.Box
-	sidebar  *sidebar
+	sidebar  *widget.Sidebar
 	stack    *widget.Stack
 	sections []navSection
 	page     *settingsPage
 	pageID   string
 	// pages are the pages built, each in the stack under its id; shown
 	// are the ids of those shown, the open one last. ahead is a page
-	// built for the sidebar row the pointer rests on, hovered, before
-	// it shows; live are the pages that hold what runs while they show
-	// (a feed, a device), which no page but the open one keeps.
-	pages   map[string]*builtPage
-	shown   []string
-	ahead   string
-	hovered string
-	live    map[string]bool
-	search  *widget.SearchEntry
-	results *searchResults
-	index   []settingEntry
+	// built for the sidebar row highlighted, the one the pointer or the
+	// keys rest on, before it shows; live are the pages that hold what
+	// runs while they show (a feed, a device), which no page but the
+	// open one keeps.
+	pages       map[string]*builtPage
+	shown       []string
+	ahead       string
+	highlighted string
+	live        map[string]bool
+	search      *widget.SearchEntry
+	results     *searchResults
+	index       []settingEntry
 	// focus moves the keyboard focus to a widget of the window; nil
 	// before the window maps.
 	focus func(widget.Widget)
@@ -101,12 +102,11 @@ func newWindow(k *kit, cfg *config.Config, after func(time.Duration, func())) *w
 	closeBtn.SetMargin(render.Insets{Top: 2 * th.Padding, Right: 2 * th.Padding})
 	content := widget.NewOverlay().Append(w.stack).AppendAligned(closeBtn, widget.AlignEnd, widget.AlignStart)
 
-	w.sidebar = newSidebar(k, w.sections, first, content, w.search, w.navigate, func() {
+	w.sidebar = newSidebar(k, w.sections, first, content, w.search, w.navigate, w.highlight, func() {
 		if w.onResetAll != nil {
 			w.onResetAll()
 		}
 	})
-	w.sidebar.onHover = w.hover
 	w.sidebar.SetWidth(defaultSidebarWidth)
 	w.sidebar.SetResizable(minSidebarWidth, w.sidebarLimit())
 	w.root = widget.NewBox(widget.Column, 0, 0)
@@ -169,13 +169,18 @@ func (w *window) built(id string) (*builtPage, bool) {
 	if !ok {
 		return nil, false
 	}
-	p := &builtPage{settingsPage: buildPage(w.k, spec), scale: w.k.store.svc.Config().Styling.Scale}
+	p := w.build(spec)
 	if p.live {
 		w.live[id] = true
 	}
 	w.pages[id] = p
 	w.stack.Add(id, p)
 	return p, true
+}
+
+// build builds the page at the styling scale in use.
+func (w *window) build(spec pageSpec) *builtPage {
+	return &builtPage{settingsPage: buildPage(w.k, spec), scale: w.k.store.svc.Config().Styling.Scale}
 }
 
 // dropPastKeeping drops every page but the open one, the page built
@@ -214,19 +219,19 @@ func (w *window) drop(id string) {
 	}
 }
 
-// hover follows the sidebar row the pointer is over: once it rests on
-// one for aheadDwell, the page the row opens is built and laid out
-// hidden, so the click only switches to it.
-func (w *window) hover(id string) {
-	if id == w.hovered {
+// highlight follows the sidebar row the pointer or the keys are on:
+// once one stays highlighted for aheadDwell, the page it opens is built
+// and laid out hidden, so the pick only switches to it.
+func (w *window) highlight(id string, on bool) {
+	if !on {
+		if w.highlighted == id {
+			w.highlighted = ""
+		}
 		return
 	}
-	w.hovered = id
-	if id == "" {
-		return
-	}
+	w.highlighted = id
 	w.after(aheadDwell, func() {
-		if w.hovered == id {
+		if w.highlighted == id {
 			w.buildAhead(id)
 		}
 	})
