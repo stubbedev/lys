@@ -182,7 +182,7 @@ func (b *Backend) AddNamedOutput(name string, modes ...backend.Mode) (*Output, e
 		renderFence: backend.NoFence,
 		timing:      timingOf(b.loop),
 	}
-	o.clock = backend.NewFrameClock(b.loop.Idle, o.frameReady, o.runFrame, &backend.Latch{
+	o.clock = backend.NewFrameClock(b.loop.Compose, o.frameReady, o.runFrame, &backend.Latch{
 		Wait: func() time.Duration {
 			now := b.loop.Now()
 			if o.vrr && o.frameCap > 0 && o.lastShown != 0 {

@@ -820,7 +820,7 @@ func (b *Backend) light(c kdrm.Connector, t *tiling) error {
 	if t != nil {
 		o.tiles, o.tileMode, t.tiles = t.tiles, t.mode, nil
 	}
-	o.clock = backend.NewFrameClock(b.loop.Idle, o.frameReady, o.runFrame, &backend.Latch{
+	o.clock = backend.NewFrameClock(b.loop.Compose, o.frameReady, o.runFrame, &backend.Latch{
 		Wait: o.frameWait,
 		Wake: func(after time.Duration) error {
 			o.frameDue = o.b.now() + after

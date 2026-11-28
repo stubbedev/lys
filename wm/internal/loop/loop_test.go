@@ -858,3 +858,58 @@ func TestRemovingATimerThatWasNeverAddedDoesNothing(t *testing.T) {
 		t.Fatalf("Remove of no timer = %v", err)
 	}
 }
+
+func TestComposingReadsWhatArrivedSinceTheLoopWoke(t *testing.T) {
+	l := newLoop(t)
+	r, w := pipe(t)
+	var order []string
+	if _, err := l.AddFD(r, Readable, func(Events) error {
+		var buf [8]byte
+		_, _ = unix.Read(r, buf[:])
+		order = append(order, "input")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	latch, err := l.AddTimer(func() error {
+		l.Compose(func() error {
+			order = append(order, "compose")
+			l.Stop()
+			return nil
+		})
+		_, err := unix.Write(w, []byte{1})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := latch.Arm(time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(order, []string{"input", "compose"}) {
+		t.Errorf("order %v, want the input that arrived as the latch fired read before the frame composed", order)
+	}
+}
+
+func TestComposingRunsAfterIdleWorkAndWithNothingToRead(t *testing.T) {
+	l := newLoop(t)
+	var order []string
+	l.Compose(func() error {
+		order = append(order, "compose")
+		l.Stop()
+		return nil
+	})
+	l.Idle(func() error {
+		order = append(order, "idle")
+		return nil
+	})
+	if err := l.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(order, []string{"idle", "compose"}) {
+		t.Errorf("order %v, want the idle work before the frame", order)
+	}
+}

@@ -56,6 +56,8 @@ type Loop struct {
 	pending  []unix.EpollEvent
 	idle     []func() error
 	running  []func() error
+	compose  []func() error
+	composed []func() error
 	before   []func() error
 	flush    []func() error
 	stopped  bool
@@ -461,6 +463,35 @@ func (l *Loop) runIdle() error {
 	return nil
 }
 
+func (l *Loop) Compose(f func() error) {
+	l.compose = append(l.compose, f)
+}
+
+func (l *Loop) runCompose() error {
+	if len(l.compose) == 0 || l.stopped {
+		return nil
+	}
+	n, err := l.wait(0)
+	if err != nil && !errors.Is(err, unix.EINTR) {
+		return fmt.Errorf("loop: epoll_wait before composing: %w", err)
+	}
+	l.pending = l.events[:max(n, 0)]
+	if err := l.dispatch(); err != nil {
+		return err
+	}
+	if err := l.runIdle(); err != nil {
+		return err
+	}
+	l.composed, l.compose = l.compose, l.composed[:0]
+	for i, f := range l.composed {
+		l.composed[i] = nil
+		if err := f(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (l *Loop) BeforeWait(f func() error) {
 	l.before = append(l.before, f)
 }
@@ -470,7 +501,7 @@ func (l *Loop) BeforeIdle(f func() error) {
 }
 
 func (l *Loop) flushBeforeIdle() error {
-	if len(l.idle) == 0 || l.stopped {
+	if len(l.idle) == 0 && len(l.compose) == 0 || l.stopped {
 		return nil
 	}
 	for _, f := range l.flush {
@@ -505,6 +536,9 @@ func (l *Loop) Run() error {
 			return err
 		}
 		if err := l.runIdle(); err != nil {
+			return err
+		}
+		if err := l.runCompose(); err != nil {
 			return err
 		}
 		for _, f := range l.before {
@@ -544,7 +578,7 @@ func (l *Loop) poll() (int, error) {
 		return l.pollManual()
 	}
 	block := time.Duration(-1)
-	if len(l.idle) > 0 {
+	if len(l.idle) > 0 || len(l.compose) > 0 {
 		block = 0
 	} else if at, ok := l.nextDeadline(anyTimer); ok {
 		block = max(at-Monotonic(), 0)
@@ -553,7 +587,7 @@ func (l *Loop) poll() (int, error) {
 }
 
 func (l *Loop) runnable() bool {
-	if len(l.idle) > 0 {
+	if len(l.idle) > 0 || len(l.compose) > 0 {
 		return true
 	}
 	at, ok := l.nextDeadline(anyTimer)

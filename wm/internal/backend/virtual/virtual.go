@@ -69,7 +69,7 @@ func New(l *loop.Loop, r render.Renderer, h Handler, name string, m backend.Mode
 	}
 	m.Preferred = true
 	o := &Output{name: name, mode: m, state: backend.OutputState{Mode: m}, renderer: r, handler: h, now: l.Now}
-	o.clock = backend.NewFrameClock(l.Idle, o.frameReady, o.runFrame, &backend.Latch{
+	o.clock = backend.NewFrameClock(l.Compose, o.frameReady, o.runFrame, &backend.Latch{
 		Wait: func() time.Duration {
 			now := o.now()
 			return o.budget.Deadline(o.pacing(), now) - now
