@@ -81,6 +81,9 @@ type Cache struct {
 	namespace      iconNamespace
 	namespaceIndex *themeIndex
 	buildMu        sync.Mutex
+	// listings keeps the directory listings index builds read across
+	// processes; nil reads them from the disk every build.
+	listings *listings
 }
 
 // DefaultTheme is GTK's default icon theme, the one lookups start on
@@ -103,7 +106,12 @@ var (
 // Default returns the process-wide cache lys-ui's widget.NewThemeIcon resolves
 // through, starting on DefaultTheme, as GTK does.
 func Default() *Cache {
-	defaultOnce.Do(func() { defaultCache = New(DefaultTheme) })
+	defaultOnce.Do(func() {
+		defaultCache = New(DefaultTheme)
+		if dir, ok := xdg.OS.CacheDir("lys-lib"); ok {
+			defaultCache.listings = newListings(filepath.Join(dir, "icon-listings.bin"), storeStable)
+		}
+	})
 	return defaultCache
 }
 

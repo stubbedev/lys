@@ -201,6 +201,7 @@ type countingFS struct {
 	osFS
 	mu    sync.Mutex
 	reads int
+	dirs  int
 }
 
 func (f *countingFS) count() {
@@ -222,6 +223,9 @@ func (f *countingFS) ReadFile(name string) ([]byte, error) {
 
 func (f *countingFS) ReadDir(name string) ([]dirEntry, error) {
 	f.count()
+	f.mu.Lock()
+	f.dirs++
+	f.mu.Unlock()
 	return f.osFS.ReadDir(name)
 }
 

@@ -55,7 +55,7 @@ func (c *Cache) resolve(name string, size int, frac120 uint32) (string, error) {
 		return path, nil
 	}
 	ix := c.built(&c.index, func(fsys themeFS, theme string, _ iconNamespace, paths []string) *themeIndex {
-		return buildThemeIndex(fsys, theme, paths)
+		return c.listed(fsys, paths, func(fsys themeFS) *themeIndex { return buildThemeIndex(fsys, theme, paths) })
 	})
 	scale := dirScale(frac120)
 	path := ix.resolve(name, size, scale)
@@ -63,6 +63,17 @@ func (c *Cache) resolve(name string, size int, frac120 uint32) (string, error) {
 		return "", fmt.Errorf("%w: %q at size %d scale %d", ErrNotFound, name, size, scale)
 	}
 	return path, nil
+}
+
+// listed builds an index over fsys through the kept listings, and keeps
+// what the build read.
+func (c *Cache) listed(fsys themeFS, paths []string, build func(themeFS) *themeIndex) *themeIndex {
+	if c.listings == nil {
+		return build(fsys)
+	}
+	ix := build(c.listings.over(fsys, paths))
+	c.listings.save()
+	return ix
 }
 
 func (c *Cache) built(slot **themeIndex, build func(themeFS, string, iconNamespace, []string) *themeIndex) *themeIndex {
