@@ -3878,6 +3878,8 @@
   "lib/icons": {
     "imports": [
       "lib/assetfile",
+      "lib/atomicfile",
+      "lib/debug",
       "lib/logutil",
       "lib/render",
       "lib/xdg"
@@ -3890,6 +3892,7 @@
       "errors",
       "fmt",
       "golang.org/x/sys/unix",
+      "hash/crc32",
       "image",
       "io",
       "io/fs",
