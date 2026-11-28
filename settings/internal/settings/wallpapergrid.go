@@ -86,6 +86,8 @@ func (g *wallpaperGrid) fit() widget.ItemControlFit { return g.path.fit() }
 
 func (g *wallpaperGrid) detail() widget.Widget { return g.below }
 
+func (*wallpaperGrid) quietHidden() {}
+
 func (g *wallpaperGrid) close() {
 	g.closed = true
 	g.thumbs.close()

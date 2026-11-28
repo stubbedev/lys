@@ -75,6 +75,8 @@ func newMonitorChoice(k *kit, s slot, special monitorSpecial) *monitorChoice {
 
 func (c *monitorChoice) close() { c.feed.close() }
 
+func (*monitorChoice) quietHidden() {}
+
 func (c *monitorChoice) showTiles(tiles []monitorTile) {
 	c.tiles = tiles
 	c.picker.setTiles(tiles)

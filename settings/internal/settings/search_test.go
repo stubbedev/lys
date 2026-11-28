@@ -116,7 +116,7 @@ func TestSearchJumpsToTheSetting(t *testing.T) {
 		t.Fatalf("%d result rows for %d hits", len(w.results.rows), len(w.results.hits))
 	}
 	w.results.rows[0].ClickAt(widget.Point{})
-	if w.pageID != displaysID || w.stack.Visible() != w.names[len(w.names)-1] || w.search.Text() != "" {
+	if w.pageID != displaysID || w.stack.Visible() != displaysID || w.search.Text() != "" {
 		t.Fatalf("after the jump page %q shows %q, search %q", w.pageID, w.stack.Visible(), w.search.Text())
 	}
 	row := w.page.rows[hit.row]

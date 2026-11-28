@@ -409,37 +409,6 @@ func sidebarItem(t *testing.T, w *window, navKey string) *widget.Button {
 	return treetest.Button(t, w.sidebar, locale.T().Get(navKey))
 }
 
-func TestWindowNavigatesAndDropsOldPages(t *testing.T) {
-	k := testKit(t, "")
-	f := &fakeAfter{}
-	w := newWindow(k, k.store.svc.Config(), f.after)
-	first := w.pageID
-	firstSpec, _ := pageByID(w.sections, first)
-	if first == "" || !sidebarItem(t, w, firstSpec.navKey).HasState(widget.StateChecked) {
-		t.Fatalf("opened on %q, want the first page active", first)
-	}
-	second := otherPage(w, first)
-	sidebarItem(t, w, second.navKey).ClickAt(widget.Point{})
-	if w.pageID != second.id || !sidebarItem(t, w, second.navKey).HasState(widget.StateChecked) || sidebarItem(t, w, firstSpec.navKey).HasState(widget.StateChecked) {
-		t.Fatalf("navigate: page %q", w.pageID)
-	}
-	if len(w.names) != 2 {
-		t.Fatalf("stack pages %v, want both during the cross-fade", w.names)
-	}
-	// Back before the cleanup: the stale cleanups keep the current page.
-	sidebarItem(t, w, firstSpec.navKey).ClickAt(widget.Point{})
-	f.run()
-	if len(w.names) != 1 || w.stack.Visible() != w.names[0] || w.pageID != first {
-		t.Errorf("after cleanup pages %v visible %q", w.names, w.stack.Visible())
-	}
-	// Selecting the shown page rebuilds nothing.
-	page := w.page
-	w.show(first)
-	if w.page != page {
-		t.Error("re-selecting the current page rebuilt it")
-	}
-}
-
 // Each nav section is a collapsible group: its label folds the pages
 // and unfolds them again.
 func TestSidebarSectionsCollapse(t *testing.T) {

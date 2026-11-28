@@ -88,6 +88,8 @@ func newMonitorWallpapers(k *kit, s slot) *monitorWallpapers {
 	return c
 }
 
+func (*monitorWallpapers) quietHidden() {}
+
 func (c *monitorWallpapers) close() {
 	c.thumbs.close()
 	c.feed.close()

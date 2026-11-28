@@ -102,6 +102,8 @@ func newSourceSwatches(k *kit, s slot) *sourceSwatches {
 
 func (c *sourceSwatches) close() { c.closed = true }
 
+func (*sourceSwatches) quietHidden() {}
+
 func (c *sourceSwatches) refresh() {
 	if c.shown != nil {
 		c.shown.refresh()

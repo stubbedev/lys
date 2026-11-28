@@ -60,6 +60,8 @@ func newMonitorSet(k *kit, s slot) *monitorSet {
 
 func (c *monitorSet) close() { c.feed.close() }
 
+func (*monitorSet) quietHidden() {}
+
 func (c *monitorSet) showTiles(tiles []monitorTile) {
 	c.tiles = tiles
 	c.picker.setTiles(tiles)

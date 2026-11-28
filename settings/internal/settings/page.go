@@ -225,6 +225,9 @@ type settingsPage struct {
 	revealing *fieldRow
 	focusing  func()
 	releases  []func()
+	// live says a release stops what runs while the page shows (a feed,
+	// a device, a tick), which must not run on while it is hidden.
+	live      bool
 	k         *kit
 	sections  []sectionCondition
 	advanced  []foldedSection
@@ -715,10 +718,18 @@ func (p *settingsPage) KeyAction(a widget.KeyAction, _ widget.Mods) {
 	p.SetAxisOffset(widget.Column, min(max(at, 0), r.Max()))
 }
 
+// quietHidden is a widget whose close stops only what costs nothing
+// while its page is hidden: a feed of the displays, which change
+// seldom, or a guard on work it started once.
+type quietHidden interface{ quietHidden() }
+
 // own takes on w's close, run when the page is dropped.
 func (p *settingsPage) own(w widget.Widget) widget.Widget {
 	if c, ok := w.(interface{ close() }); ok {
 		p.releases = append(p.releases, c.close)
+		if _, quiet := w.(quietHidden); !quiet {
+			p.live = true
+		}
 	}
 	return w
 }

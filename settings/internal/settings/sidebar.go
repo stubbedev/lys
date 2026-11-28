@@ -7,13 +7,53 @@ import (
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
+// sidebar is lys-ui's sidebar that also says which page's row the
+// pointer is over, so the window can build that page before the click.
+type sidebar struct {
+	*widget.Sidebar
+	// rows are the pages' ids by the icon leading each one's row, and
+	// byButton by the row's button, once a hit found it.
+	rows     map[*widget.Icon]string
+	byButton map[widget.Widget]string
+	// onHover hears the id of the page whose row the pointer is over, ""
+	// once it is over none.
+	onHover func(id string)
+}
+
+// HitTest is the sidebar's, telling onHover whose row p is over.
+func (s *sidebar) HitTest(p widget.Point) widget.Widget {
+	hit := s.Sidebar.HitTest(p)
+	if s.onHover != nil {
+		s.onHover(s.rowOf(hit))
+	}
+	return hit
+}
+
+// rowOf is the id of the page whose row hit is, "" for anything else: a
+// row is the button holding its icon in its line.
+func (s *sidebar) rowOf(hit widget.Widget) string {
+	if _, ok := hit.(*widget.Button); !ok {
+		return ""
+	}
+	if id, ok := s.byButton[hit]; ok || len(s.byButton) == len(s.rows) {
+		return id
+	}
+	for icon, id := range s.rows {
+		if line, ok := icon.Parent().(interface{ Parent() widget.Widget }); ok && line.Parent() == hit {
+			s.byButton[hit] = id
+			return id
+		}
+	}
+	return ""
+}
+
 // newSidebar is Sidebar on lys-ui's sidebar beside content: the title over
 // the search field, one collapsible group per nav section with active
 // open, and the reset-all button. Picking a page reports its id to onNavigate; the
 // footer button runs onResetAll.
-func newSidebar(k *kit, sections []navSection, active string, content, search widget.Widget, onNavigate func(id string), onResetAll func()) *widget.Sidebar {
+func newSidebar(k *kit, sections []navSection, active string, content, search widget.Widget, onNavigate func(id string), onResetAll func()) *sidebar {
 	t := locale.T()
-	s := widget.NewSidebar(k.face, content)
+	s := &sidebar{Sidebar: widget.NewSidebar(k.face, content), rows: map[*widget.Icon]string{}, byButton: map[widget.Widget]string{}}
 	s.SetCollapse(widget.SidebarNone)
 	s.SetNarrowWidth(0)
 
@@ -34,10 +74,12 @@ func newSidebar(k *kit, sections []navSection, active string, content, search wi
 				continue
 			}
 			id := p.id
+			icon := k.icon(p.icon, "sidebar-item-icon")
+			s.rows[icon] = id
 			items = append(items, widget.SidebarItem{
 				Label:      t.Get(p.navKey),
 				ID:         id,
-				Icon:       k.icon(p.icon, "sidebar-item-icon"),
+				Icon:       icon,
 				Active:     id == active,
 				OnActivate: func() { onNavigate(id) },
 			})
