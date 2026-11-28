@@ -842,6 +842,10 @@ func (o *Output) Presents() uint64 {
 	return o.presents
 }
 
+func (o *Output) LastVblank() time.Duration {
+	return o.vblanks.Last()
+}
+
 func (o *Output) Frames() uint64 {
 	return o.frames
 }
