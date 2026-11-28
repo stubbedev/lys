@@ -341,3 +341,89 @@ func TestEveryFilterLeavesATransparentLayerTransparent(t *testing.T) {
 		l.Free()
 	}
 }
+
+// refBilinear is the closure-fed bilinear the texel reads replaced.
+func refBilinear(src Rect, x, y float32, at func(px, py int) Color) Color {
+	x0, y0 := float32(math.Floor(float64(x))), float32(math.Floor(float64(y)))
+	fx, fy := x-x0, y-y0
+	ix, iy := int(x0), int(y0)
+	if ix < src.X-1 || iy < src.Y-1 || ix >= src.X+src.W || iy >= src.Y+src.H {
+		return 0
+	}
+	tap := func(px, py int) [4]float32 {
+		if px < src.X || py < src.Y || px >= src.X+src.W || py >= src.Y+src.H {
+			return [4]float32{}
+		}
+		col := at(px, py)
+		return [4]float32{float32(col.A()), float32(col.R()), float32(col.G()), float32(col.B())}
+	}
+	p00, p10, p01, p11 := tap(ix, iy), tap(ix+1, iy), tap(ix, iy+1), tap(ix+1, iy+1)
+	gx, gy := 1-fx, 1-fy
+	var ch [4]uint32
+	for i := range ch {
+		top := float32(p00[i]*gx) + float32(p10[i]*fx)
+		bottom := float32(p01[i]*gx) + float32(p11[i]*fx)
+		v := float32(top*gy) + float32(bottom*fy)
+		ch[i] = uint32(min(255, max(0, math.Floor(float64(v+0.5)))))
+	}
+	return Color(ch[0]<<24 | ch[1]<<16 | ch[2]<<8 | ch[3])
+}
+
+func refCompositeMapped(c *Canvas, l *Layer, src Rect, m Affine, alpha float64) {
+	src = src.Intersect(l.cv.Rect())
+	prev := c.PushAlpha(alpha)
+	defer c.PopAlpha(prev)
+	if c.alphaScale == 0 {
+		return
+	}
+	dst := m.MapBounds(src).Intersect(c.clip).Intersect(c.Rect())
+	mp, ok := MappedOf(Affine3(m))
+	if !ok {
+		return
+	}
+	for y := dst.Y; y < dst.Y+dst.H; y++ {
+		for x := dst.X; x < dst.X+dst.W; x++ {
+			sx, sy, ok := mp.At(x, y)
+			if !ok {
+				continue
+			}
+			if col := refBilinear(src, sx-0.5, sy-0.5, l.cv.get); col != 0 {
+				c.blend(x, y, col)
+			}
+		}
+	}
+}
+
+func TestAWarpedCompositeMatchesTheClosureFedOne(t *testing.T) {
+	maps := []Affine{
+		Scale(0.93, 0.93).About(18, 11),
+		Rotate(17).About(15, 10),
+		Translate(3.25, -1.5),
+		Scale(1.7, 0.6),
+	}
+	for _, cc := range compositeCases() {
+		for i, m := range maps {
+			got, gl, _ := cc.canvases()
+			want, wl, _ := cc.canvases()
+			got.Composite(gl, cc.region, m, 0.8)
+			refCompositeMapped(want, wl, cc.region, m, 0.8)
+			assertSamePixels(t, fmt.Sprintf("%s map %d", cc.name, i), got, want)
+		}
+	}
+}
+
+// BenchmarkCompositeScaled composites a 1000x700 card scaled about its
+// center, as a dropdown's exit does, over an opaque canvas.
+func BenchmarkCompositeScaled(b *testing.B) {
+	const w, h = 1200, 900
+	c := New(make([]byte, Stride(w)*h), Stride(w), w, h)
+	c.ClearDevice(c.Rect(), RGB(250, 250, 250))
+	l := c.Layer(nil, c.Rect())
+	card := Rect{X: 100, Y: 100, W: 1000, H: 700}
+	l.Canvas().RoundedRect(card, 24, RGBA(30, 30, 40, 240))
+	m := Scale(0.95, 0.95).About(600, 450)
+	b.ResetTimer()
+	for b.Loop() {
+		c.Composite(l, card, m, 0.7)
+	}
+}

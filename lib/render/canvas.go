@@ -50,6 +50,11 @@ type Canvas struct {
 	// ringCells is RoundedBorderSides' side-column scratch, reused
 	// across rings.
 	ringCells []ringCell
+	// axisCols and axisRows are an axis-aligned mapped composite's
+	// per-column samples and its two rows of horizontal blends, reused
+	// across composites.
+	axisCols []axisCol
+	axisRows [2][]texelRow
 	// rec is the List a recording canvas (NewRecorder) appends its
 	// calls to instead of painting; it has no pixels. owner is the
 	// recorded layer whose canvas it is, nil for the frame's.

@@ -316,7 +316,7 @@ func (i *Icon) DrawXformed(cv *Canvas, x, y int, m Affine) {
 	}
 	b := i.img.Bounds()
 	span := i.xformSpan(x, y, m, num, denom).Intersect(cv.clip).Intersect(cv.Rect())
-	cv.blendMapped(span, Rect{W: b.Dx(), H: b.Dy()}, &mp, i.texel)
+	cv.blendMapped(span, Rect{W: b.Dx(), H: b.Dy()}, &mp, texels{at: i.texel})
 }
 
 // Xform is the map DrawXformed draws the icon at (x, y) through m with:

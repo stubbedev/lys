@@ -137,5 +137,5 @@ func (c *Canvas) CompositeProjective(l *Layer, src Rect, m M3, alpha float64) {
 	if !ok {
 		return
 	}
-	c.blendMapped(dst, src, &mp, l.cv.get)
+	c.blendMapped(dst, src, &mp, texels{cv: l.cv})
 }
