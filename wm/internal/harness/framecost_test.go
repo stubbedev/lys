@@ -11,13 +11,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/testbuild"
+
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/frametrace"
+	"github.com/stubbedev/lys/wm/internal/loop"
 	cwlr "github.com/stubbedev/lys/wm/internal/protocol/client/wlrlayershell"
 	"github.com/stubbedev/lys/wm/internal/testclient"
+	"github.com/stubbedev/lys/wm/internal/testenv"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
@@ -165,13 +169,19 @@ func (s *costScene) motion(t *testing.T, name string) costRun {
 	})
 }
 
-// onEachCursorPlaneRenderer runs test on the soft renderer and on
-// Vulkan, each output with a cursor plane.
-func onEachCursorPlaneRenderer(t *testing.T, test func(t *testing.T, start gpuStarter)) {
-	plane := image.Pt(64, 64)
+// onEachCostRenderer runs test on the soft renderer and on Vulkan, each
+// lys-wm without the wire trace, whose log of every message would count
+// in a frame's allocations; with planes, each output has a cursor plane.
+func onEachCostRenderer(t *testing.T, planes bool, test func(t *testing.T, start gpuStarter)) {
+	open := func(backend func(*loop.Loop) (*headless.Backend, error)) func(*loop.Loop) (*headless.Backend, error) {
+		if planes {
+			return withCursorPlanes(backend, image.Pt(64, 64))
+		}
+		return backend
+	}
 	t.Run("soft", func(t *testing.T) {
 		test(t, func(t *testing.T, configure func(*compositor.Config), modes ...backend.Mode) *Harness {
-			return StartWithCursorPlanes(t, plane, configure, modes...)
+			return start(t, setup{open: open(softBackend), configure: configure}, modes...)
 		})
 	})
 	if raceEnabled {
@@ -179,7 +189,9 @@ func onEachCursorPlaneRenderer(t *testing.T, test func(t *testing.T, start gpuSt
 	}
 	t.Run("vulkan", func(t *testing.T) {
 		test(t, func(t *testing.T, configure func(*compositor.Config), modes ...backend.Mode) *Harness {
-			return StartVulkanWithCursorPlanes(t, plane, configure, modes...)
+			vulkanTurn.hold(t)
+			testenv.Vulkan(t)
+			return start(t, setup{open: open(vulkanBackend), configure: configure}, modes...)
 		})
 	})
 }
@@ -250,14 +262,14 @@ func TestInteractionFrameCostReport(t *testing.T) {
 	if os.Getenv("LYS_FRAMECOST") == "" {
 		t.Skip("LYS_FRAMECOST asks for the frame cost report")
 	}
-	onEachConfiguredRenderer(t, func(t *testing.T, start gpuStarter) {
+	onEachCostRenderer(t, false, func(t *testing.T, start gpuStarter) {
 		s := newCostScene(t, start)
 		for _, r := range costInteractions(t, s) {
 			t.Log(r)
 		}
 	})
 	t.Run("cursor plane", func(t *testing.T) {
-		onEachCursorPlaneRenderer(t, func(t *testing.T, start gpuStarter) {
+		onEachCostRenderer(t, true, func(t *testing.T, start gpuStarter) {
 			t.Log(newCostScene(t, start).motion(t, "pointer motion, cursor plane"))
 		})
 	})
@@ -277,7 +289,7 @@ type costBudget struct {
 // motion gate of #485 for an output with a cursor plane: the plane
 // moves and no frame is composited.
 func TestPointerMotionOverACursorPlaneComposesNothing(t *testing.T) {
-	onEachCursorPlaneRenderer(t, func(t *testing.T, start gpuStarter) {
+	onEachCostRenderer(t, true, func(t *testing.T, start gpuStarter) {
 		if r := newCostScene(t, start).motion(t, "pointer motion"); len(r.frames) != 0 {
 			t.Errorf("pointer motion over a cursor plane composited %d frames: %v", len(r.frames), r)
 		}
@@ -294,7 +306,7 @@ func TestPointerMotionOverACursorPlaneComposesNothing(t *testing.T) {
 // interaction allocates per frame beyond its budget. It counts work,
 // never time.
 func TestInteractionsComposeBoundedWork(t *testing.T) {
-	onEachConfiguredRenderer(t, func(t *testing.T, start gpuStarter) {
+	onEachCostRenderer(t, false, func(t *testing.T, start gpuStarter) {
 		s := newCostScene(t, start)
 		output := uint64(benchMode.Size.X * benchMode.Size.Y)
 		window := uint64(costFloat.Dx() * costFloat.Dy())
@@ -302,8 +314,8 @@ func TestInteractionsComposeBoundedWork(t *testing.T) {
 		budgets := map[string]costBudget{
 			"window open":     {frames: 18, repaint: 2 * window, allocs: 8},
 			"pointer motion":  {frames: costMotions, repaint: cursor},
-			"drag move":       {frames: costDragSteps + 12, repaint: 2 * window, allocs: 8},
-			"drag resize":     {frames: costDragSteps + 12, repaint: 2 * window, uploads: 4, allocs: 24},
+			"drag move":       {frames: costDragSteps + 12, repaint: 2 * window},
+			"drag resize":     {frames: costDragSteps + 12, repaint: 2 * window, uploads: 4},
 			"window close":    {frames: 16, repaint: output, allocs: 8},
 			"workspace there": {frames: 18, repaint: output, allocs: 8},
 			"workspace back":  {frames: 22, repaint: output, allocs: 8},
@@ -324,7 +336,7 @@ func TestInteractionsComposeBoundedWork(t *testing.T) {
 			if got := costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.Uploads }); got > b.uploads {
 				t.Errorf("%s uploads %d times a frame at the median, budget %d", r.name, got, b.uploads)
 			}
-			if got := costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.Allocs }); !raceEnabled && got > b.allocs {
+			if got := costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.Allocs }); testbuild.AllocBudgetsHold && got > b.allocs {
 				t.Errorf("%s allocates %d times a frame at the median, budget %d", r.name, got, b.allocs)
 			}
 		}
