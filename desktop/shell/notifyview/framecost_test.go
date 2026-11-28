@@ -99,8 +99,8 @@ func TestPopupSlideFramesDoBoundedWork(t *testing.T) {
 	rest := d.Run(t, "shown at rest", 20, nil)
 	out := slide(t, d, rev, anims, false)
 	for _, s := range []treetest.Scenario{in, out} {
-		if len(s.Frames) < 4 {
-			t.Errorf("%s in %d frames: no transition played", s.Name, len(s.Frames))
+		if treetest.Max(s, func(f treetest.FrameStat) int { return f.Painted }) == 0 {
+			t.Errorf("%s painted nothing in %d frames: no transition played", s.Name, len(s.Frames))
 		}
 		if got, limit := treetest.Median(s, func(f treetest.FrameStat) int { return f.Painted }), surface.W*surface.H; got > limit {
 			t.Errorf("a frame as the %s paints %d device px at the median, want at most the surface's %d", s.Name, got, limit)
