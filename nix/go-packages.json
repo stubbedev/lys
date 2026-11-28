@@ -2191,6 +2191,7 @@
       "desktop/shell/apptheme",
       "desktop/shell/reveal",
       "desktop/shell/treetest",
+      "lib/testbuild",
       "lib/testhome"
     ],
     "testExternal": [
@@ -2319,6 +2320,7 @@
       "lib/waittest",
       "lib/xkb",
       "ui/anim",
+      "ui/anim/animtest",
       "ui/app",
       "ui/widget"
     ],
@@ -2334,6 +2336,7 @@
       "slices",
       "strings",
       "sync",
+      "sync/atomic",
       "testing",
       "time"
     ]
@@ -11442,6 +11445,7 @@
       "lib/pulse/native",
       "lib/pulse/pulsetest",
       "lib/sockdir",
+      "lib/testbuild",
       "lib/testhome",
       "lib/third_party/godbus/prop",
       "lib/third_party/wayland/wl",
@@ -11819,6 +11823,7 @@
       "lib/capture",
       "lib/logtest",
       "lib/motion",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
       "shell/internal/apptest",
@@ -12808,6 +12813,22 @@
     ],
     "testExternal": [
       "testing"
+    ]
+  },
+  "ui/anim/animtest": {
+    "imports": [
+      "ui/internal/animclock"
+    ],
+    "external": [
+      "sync/atomic",
+      "testing",
+      "time"
+    ],
+    "testImports": [
+      "ui/anim"
+    ],
+    "testExternal": [
+      "fmt"
     ]
   },
   "ui/app": {
