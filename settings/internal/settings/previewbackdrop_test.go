@@ -212,3 +212,57 @@ func TestTheFitPicturesPlaceTheWallpaperAsTheirModeDoes(t *testing.T) {
 		}
 	}
 }
+
+// clipOf is the device rect cv paints within.
+func clipOf(cv *render.Canvas) render.Rect {
+	clip := cv.PushClipDevice(cv.Rect())
+	cv.PopClip(clip)
+	return clip
+}
+
+func TestAPreviewRepaintsOnlyThePixelsTheFrameOwes(t *testing.T) {
+	stride := render.Stride(backdropShotW)
+	cv := render.New(make([]byte, stride*backdropShotH), stride, backdropShotW, backdropShotH)
+	r := render.Rect{X: 4, Y: 4, W: backdropShotW - 8, H: backdropShotH - 8}
+	for _, owed := range []render.Rect{
+		{X: 0, Y: 30, W: backdropShotW, H: 7},
+		{X: backdropShotW - 20, Y: 0, W: 20, H: 20},
+		{X: 0, Y: 0, W: backdropShotW, H: backdropShotH},
+	} {
+		prev := cv.PushClipDevice(owed)
+		var layer render.Rect
+		maskedScreen(cv, r, render.UniformCorners(6), func(lc *render.Canvas) { layer = clipOf(lc) })
+		cv.PopClip(prev)
+		if want := owed.Intersect(r); layer != want {
+			t.Errorf("with %v owed the screen's layer covers %v, want only %v", owed, layer, want)
+		}
+	}
+	prev := cv.PushClipDevice(render.Rect{X: 0, Y: 0, W: backdropShotW, H: 3})
+	maskedScreen(cv, r, render.UniformCorners(6), func(*render.Canvas) { t.Error("a frame owing nothing over the screen painted it") })
+	cv.PopClip(prev)
+}
+
+func TestAPreviewPaintedInStripsIsThePreviewPaintedWhole(t *testing.T) {
+	for _, source := range []string{"wallpaper", "theme"} {
+		t.Run(source, func(t *testing.T) {
+			k := testKit(t, "")
+			if source == "wallpaper" {
+				setWallpaper(t, k, duskWallpaper(t))
+			}
+			bd := k.backdropFor(&countingPainter{})
+			whole, r := paintBackdropScreen(bd, 4)
+			stride := render.Stride(backdropShotW)
+			strips := make([]byte, stride*backdropShotH)
+			cv := render.New(strips, stride, backdropShotW, backdropShotH)
+			for y := 0; y < backdropShotH; y += 7 {
+				prev := cv.PushClipDevice(render.Rect{Y: y, W: backdropShotW, H: 7})
+				cv.Clear(cv.Rect(), widget.Current().CardColor())
+				backdropScreen(cv, r, bd, func(*render.Canvas, render.Rect) {})
+				cv.PopClip(prev)
+			}
+			if !slices.Equal(strips, whole) {
+				t.Error("the preview painted in 7 px strips differs from the preview painted whole")
+			}
+		})
+	}
+}

@@ -129,9 +129,13 @@ func paintThemeBackdrop(cv *render.Canvas, r render.Rect) {
 
 // maskedScreen paints a preview's screen into r: what paint draws on a
 // layer masked to r with radii, inside its border, so nothing paint
-// draws reaches past the rounded corners.
+// draws reaches past the rounded corners. The layer covers only the part
+// of r the frame repaints, so a few pixels of damage over a preview mask
+// a few pixels, not the whole screen.
 func maskedScreen(cv *render.Canvas, r render.Rect, radii render.Corners, paint func(cv *render.Canvas)) {
-	region := cv.MapRect(r).Intersect(cv.Rect())
+	clip := cv.PushClip(r)
+	defer cv.PopClip(clip)
+	region := cv.MapRect(r).Intersect(clip).Intersect(cv.Rect())
 	if region.Empty() {
 		return
 	}
