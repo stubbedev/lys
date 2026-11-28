@@ -5,6 +5,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func TestBezierMatchesKnownValues(t *testing.T) {
@@ -264,6 +266,37 @@ func TestSpringMotionKeepsItsVelocityAcrossARetarget(t *testing.T) {
 		if d := math.Abs(p[1] - 300); d > 2*FollowTolerance {
 			t.Fatalf("damping %v: jumped %v px at the settle time", damping, d)
 		}
+	}
+}
+
+// Retargeting a spring, as every step of a dragged window does, keeps
+// the motion's state in the motion and allocates nothing; a copy taken
+// before the retarget keeps moving toward its own target.
+func TestRetargetingASpringAllocatesNothing(t *testing.T) {
+	s, err := NewSpring(200, 2*math.Sqrt(200), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c Curve = s
+	m := NewRectMotion(image.Rect(0, 0, 100, 100))
+	m.Set(image.Rect(500, 0, 600, 100), 0, c)
+	copied := m
+	x := NewMotion(0)
+	step := 0
+	if n := testing.AllocsPerRun(100, func() {
+		step++
+		at := time.Duration(step) * time.Millisecond
+		m.Set(image.Rect(500+step, 0, 600+step, 100), at, c)
+		x.Set(float64(step), at, c)
+	}); testbuild.AllocBudgetsHold && n != 0 {
+		t.Errorf("retargeting a spring allocated %.0f times", n)
+	}
+	end := time.Duration(0)
+	for !copied.Done(end) {
+		end += time.Millisecond
+	}
+	if got := copied.At(end); got != image.Rect(500, 0, 600, 100) {
+		t.Errorf("a copy taken before the retargets settled at %v, want its own target", got)
 	}
 }
 

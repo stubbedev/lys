@@ -69,7 +69,8 @@ func (f follower) at(now time.Duration) (x, v float64) {
 
 type Motion struct {
 	tween  Tween[float64]
-	spring *follower
+	spring follower
+	sprung bool
 }
 
 func NewMotion(at float64) Motion {
@@ -77,7 +78,7 @@ func NewMotion(at float64) Motion {
 }
 
 func (m Motion) state(now time.Duration) (x, v float64) {
-	if m.spring == nil {
+	if !m.sprung {
 		return m.tween.At(now), 0
 	}
 	return m.spring.at(now)
@@ -89,7 +90,7 @@ func (m Motion) At(now time.Duration) float64 {
 }
 
 func (m Motion) Done(now time.Duration) bool {
-	if m.spring == nil {
+	if !m.sprung {
 		return m.tween.Done(now)
 	}
 	return now-m.spring.start >= m.spring.settle
@@ -98,17 +99,16 @@ func (m Motion) Done(now time.Duration) bool {
 func (m *Motion) Set(to float64, now time.Duration, c Curve) {
 	at, v := m.state(now)
 	m.tween.Jump(at)
-	m.spring = nil
+	m.sprung = false
 	if s, ok := c.(Spring); ok {
-		f := newFollower(s, at, v, to, now)
-		m.spring = &f
+		m.spring, m.sprung = newFollower(s, at, v, to, now), true
 		return
 	}
 	m.tween.Set(to, now, c)
 }
 
 func (m *Motion) Jump(to float64) {
-	m.spring = nil
+	m.sprung = false
 	m.tween.Jump(to)
 }
 
@@ -125,7 +125,8 @@ func (f follower) position(now time.Duration) float64 {
 
 type RectMotion struct {
 	tween   Tween[image.Rectangle]
-	springs *[4]follower
+	springs [4]follower
+	sprung  bool
 }
 
 func NewRectMotion(at image.Rectangle) RectMotion {
@@ -137,7 +138,7 @@ func corners(r image.Rectangle) [4]float64 {
 }
 
 func (m RectMotion) state(now time.Duration) (pos, vel [4]float64) {
-	if m.springs == nil {
+	if !m.sprung {
 		return corners(m.tween.At(now)), vel
 	}
 	for i, f := range m.springs {
@@ -147,10 +148,10 @@ func (m RectMotion) state(now time.Duration) (pos, vel [4]float64) {
 }
 
 func (m RectMotion) At(now time.Duration) image.Rectangle {
-	if m.springs == nil {
+	if !m.sprung {
 		return m.tween.At(now)
 	}
-	f := m.springs
+	f := &m.springs
 	x0, y0 := int(math.Round(f[0].position(now))), int(math.Round(f[1].position(now)))
 	return image.Rect(x0, y0, max(x0, int(math.Round(f[2].position(now)))), max(y0, int(math.Round(f[3].position(now)))))
 }
@@ -161,7 +162,7 @@ func (m RectMotion) Velocity(now time.Duration) [4]float64 {
 }
 
 func (m RectMotion) Done(now time.Duration) bool {
-	if m.springs == nil {
+	if !m.sprung {
 		return m.tween.Done(now)
 	}
 	for _, f := range m.springs {
@@ -184,23 +185,23 @@ func (m *RectMotion) Set(to image.Rectangle, now time.Duration, c Curve) {
 	s, ok := c.(Spring)
 	if !ok {
 		from := m.At(now)
-		m.springs = nil
+		m.sprung = false
 		m.tween.Jump(from)
 		m.tween.Set(to, now, c)
 		return
 	}
 	pos, vel := m.state(now)
 	goal := corners(to)
-	var springs [4]follower
-	for i := range springs {
-		springs[i] = newFollower(s, pos[i], vel[i], goal[i], now)
+	at := m.At(now)
+	for i := range m.springs {
+		m.springs[i] = newFollower(s, pos[i], vel[i], goal[i], now)
 	}
-	m.tween.Jump(m.At(now))
+	m.sprung = true
+	m.tween.Jump(at)
 	m.tween.to = to
-	m.springs = &springs
 }
 
 func (m *RectMotion) Jump(to image.Rectangle) {
-	m.springs = nil
+	m.sprung = false
 	m.tween.Jump(to)
 }
