@@ -438,11 +438,12 @@ func (l *List) scrollTo(i int) {
 	}
 }
 
-// setOffset scrolls to y, clamped to the content, and lays the rows now
-// in view out.
+// setOffset scrolls to y, clamped to the content and on the device
+// grid, and lays the rows now in view out.
 func (l *List) setOffset(y int) {
 	from := l.offY
-	l.offY = min(max(0, y), l.scrollMax())
+	end := l.scrollMax()
+	l.offY = onGrid(min(max(0, y), end), l.deviceGrid(), end)
 	if l.offY == from {
 		return
 	}
@@ -1338,11 +1339,13 @@ func (l *List) ScrollEnd() {
 	l.kin.fling(l, func(_, dy float64) bool { return l.movePixels(dy) }, func() {})
 }
 
-// movePixels scrolls by a pixel delta, keeping the sub-pixel remainder;
-// reports whether the offset moved (false pinned at an end).
+// movePixels scrolls by a pixel delta in steps of the device grid,
+// keeping the remainder; reports whether the offset moved (false pinned
+// at an end).
 func (l *List) movePixels(dy float64) bool {
 	l.pxFrac += dy
-	w := int(l.pxFrac)
+	g := l.deviceGrid()
+	w := int(l.pxFrac) / g * g
 	l.pxFrac -= float64(w)
 	if w == 0 {
 		return true

@@ -12,8 +12,12 @@ const scrollOverscan = 64
 // the least whole logical distance that is whole in device pixels too at
 // the tree's device scale, so every step can move pixels rather than
 // repaint the view (two at 1.5, four at 1.25, one at a whole scale).
-func (s *Scroll) deviceGrid() int {
-	num, denom := DeviceScaleOf(s)
+func (s *Scroll) deviceGrid() int { return deviceGridOf(s) }
+
+func (l *List) deviceGrid() int { return deviceGridOf(l) }
+
+func deviceGridOf(w Widget) int {
+	num, denom := DeviceScaleOf(w)
 	if num <= 0 {
 		return 1
 	}

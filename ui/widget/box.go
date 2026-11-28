@@ -584,7 +584,9 @@ func (b *Box) Spacing() int { return b.spacing }
 // Arrange positions the children inside the content box — by the CSS
 // layout its display declares, or the programmatic box layout — and
 // orders them for paint and hit testing by their stacking keys. r is
-// the margin box; Bounds records the border box.
+// the margin box; Bounds records the border box. A box first arranged
+// while a view moves its pixels, a row coming into view, has none on
+// screen to move: it paints where it lands and leaves the move be.
 func (b *Box) Arrange(r render.Rect) {
 	stamp := arrangeStamp{rect: r, style: styleGen.Load(), theme: themeGen.Load()}
 	if !b.arrangeStale && b.arranged == stamp {
@@ -597,7 +599,11 @@ func (b *Box) Arrange(r render.Rect) {
 		return
 	}
 	if t.shift.shifted {
-		t.shiftBroken = true
+		if b.arranged.rect.Empty() {
+			defer b.Invalidate()
+		} else {
+			t.shiftBroken = true
+		}
 		t.shift.shifted = false
 		defer func() { t.shift.shifted = true }()
 	}
