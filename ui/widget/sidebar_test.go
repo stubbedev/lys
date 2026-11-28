@@ -1,6 +1,8 @@
 package widget
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/ui/anim"
@@ -254,5 +256,42 @@ func TestSidebarGroupIconLeadsItsHeader(t *testing.T) {
 	}
 	if without := s.labels[1].(*Button).child.(*Box).Children(); len(without) != 2 {
 		t.Errorf("the header without an icon holds %d parts, want the label and the chevron", len(without))
+	}
+}
+
+// An item's row is highlighted while the pointer is over it or the
+// keyboard focus is on it: OnHighlight hears it once on and once off,
+// however the two overlap, and never for another row.
+func TestSidebarItemHighlightFollowsThePointerAndTheFocus(t *testing.T) {
+	t.Cleanup(anim.SetInstant(true))
+	face := goldenFace(t)
+	var heard []string
+	tell := func(id string) func(bool) {
+		return func(on bool) { heard = append(heard, fmt.Sprintf("%s %v", id, on)) }
+	}
+	s := NewSidebar(face, NewLabel(face, 14, "Content", 0))
+	s.AddGroup("Platform",
+		SidebarItem{Label: "Home", OnActivate: func() {}, OnHighlight: tell("home")},
+		SidebarItem{Label: "Inbox", OnActivate: func() {}, OnHighlight: tell("inbox")},
+		SidebarItem{Label: "Plain", OnActivate: func() {}},
+	)
+	arrangeTree(t, s, 900, 400)
+	home, inbox, plain := s.rows[0].button, s.rows[1].button, s.rows[2].button
+	r := &Router{Root: s}
+	at := func(b *Button) Point { c := b.Bounds(); return Point{X: c.X + c.W/2, Y: c.Y + c.H/2} }
+	r.Move(at(home))
+	r.Move(at(home))
+	if err := r.SetFocus(home); err != nil {
+		t.Fatal(err)
+	}
+	r.Move(at(inbox))
+	if err := r.SetFocus(plain); err != nil {
+		t.Fatal(err)
+	}
+	r.Move(at(plain))
+	r.Leave()
+	want := []string{"home true", "inbox true", "home false", "inbox false"}
+	if !slices.Equal(heard, want) {
+		t.Errorf("the rows heard %q, want %q", heard, want)
 	}
 }

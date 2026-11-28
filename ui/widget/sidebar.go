@@ -48,6 +48,11 @@ type SidebarItem struct {
 	Active bool
 	// OnActivate runs when the item is picked.
 	OnActivate func()
+	// OnHighlight hears the item's row become the one a pick is likely
+	// to come from: true once the pointer comes over it or the keyboard
+	// focus lands on it, false once it has neither. An app readies what
+	// the item opens before the pick.
+	OnHighlight func(on bool)
 	// Items are a submenu, shown under the item as it is toggled open.
 	Items []SidebarItem
 }
@@ -64,6 +69,22 @@ type sidebarRow struct {
 	// group is the collapsible group's items box holding the row, nil
 	// in a plain group.
 	group *Box
+	// hovered and focused are what highlight the row.
+	hovered, focused bool
+}
+
+// highlight follows the pointer (hover) or the keyboard focus (focus)
+// onto or off the row, telling on of a change in whether either holds.
+func (r *sidebarRow) highlight(hover, on bool, tell func(bool)) {
+	was := r.hovered || r.focused
+	if hover {
+		r.hovered = on
+	} else {
+		r.focused = on
+	}
+	if now := r.hovered || r.focused; now != was {
+		tell(now)
+	}
 }
 
 // sidebarHandle is the resize handle's half width either side of the
@@ -235,6 +256,10 @@ func (s *Sidebar) item(it SidebarItem, parent *Box) Widget {
 	s.rows = append(s.rows, r)
 	if len(it.Items) == 0 {
 		r.button.OnClick = func() { s.activate(r, it.OnActivate) }
+		if tell := it.OnHighlight; tell != nil {
+			r.button.SetOnHoverWithin(func(on bool) { r.highlight(true, on, tell) })
+			r.button.SetOnFocusChanged(func(on bool) { r.highlight(false, on, tell) })
+		}
 		return r.button
 	}
 	r.sub = NewBox(Column, 2, 0)
