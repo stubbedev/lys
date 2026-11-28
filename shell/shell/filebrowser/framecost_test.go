@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -122,38 +121,31 @@ func scrollView(t *testing.T, hs *harness, d *treetest.Frames, name string, n, i
 	return s
 }
 
-// openQuicklook selects name and opens Quick Look on it as Space does,
-// drawing its frames from the key until the card has entered (load),
-// the frames of its enter, and the frames it then draws at rest.
+// openQuicklook selects name and opens Quick Look on it as Space does:
+// the frame the key draws while the content loads (load), then, the
+// content loaded, the frames of its enter, and the frames it then draws
+// at rest. The content loads off the frames, so the enter starts at the
+// same frame however long the load takes.
 func openQuicklook(t *testing.T, hs *harness, d *treetest.Frames, name string) (load, enter, rest treetest.Scenario) {
 	t.Helper()
 	hs.pick(t, name)
 	hs.frames(t, d, 4)
-	load = treetest.Scenario{Name: "quick look, key to its content"}
-	enter = treetest.Scenario{Name: "quick look, its enter"}
-	rest = treetest.Scenario{Name: "quick look, open at rest"}
 	hs.run(hs.c.toggleQuicklook)
+	load = treetest.Scenario{Name: "quick look, key to its content"}
+	hs.run(func() { load.Frames = append(load.Frames, d.Frame(t)) })
+	hs.waitPreview(t, name)
+	enter = treetest.Scenario{Name: "quick look, its enter"}
 	for range 240 {
-		var loading, landed bool
-		var st treetest.FrameStat
+		var landed bool
 		hs.run(func() {
-			loading = hs.c.ui.ql.Renderer() == preview.Loading
-			st = d.Frame(t)
+			enter.Frames = append(enter.Frames, d.Frame(t))
 			landed = hs.c.ui.quicklook.rev.Progress() >= 1
 		})
-		if loading {
-			load.Frames = append(load.Frames, st)
-		} else {
-			enter.Frames = append(enter.Frames, st)
-		}
 		if landed {
 			break
 		}
-		hs.flush()
 	}
-	for range 30 {
-		hs.run(func() { rest.Frames = append(rest.Frames, d.Frame(t)) })
-	}
+	hs.run(func() { rest = d.Run(t, "quick look, open at rest", 30, nil) })
 	return load, enter, rest
 }
 

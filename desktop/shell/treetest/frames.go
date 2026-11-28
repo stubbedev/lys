@@ -7,6 +7,7 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/anim/animtest"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -60,10 +62,11 @@ func (s ReportSize) Tag(mode DrawMode) string {
 // Frames draws a widget tree's frames headless the way a lys-ui window
 // draws them: layout, the damage drain, each scroll move at a whole
 // device step copied in place, and the owed regions painted over the
-// window background. Frames come at 120 a second of the local clock,
-// the one animations launch on, a late frame where it lands; the tree's
-// animations run on the driver's clock, and a timer handed to After
-// fires once its frame comes.
+// window background. Every frame is one refresh at 120 Hz on a clock
+// the drivers of a test share and animations read (animtest.PinClock),
+// so an animation lands at the same frame on every run, however slow
+// the machine; a timer handed to After fires once its frame comes. A
+// test that starts a driver must not run in parallel with another.
 type Frames struct {
 	root   widget.Widget
 	w, h   int
@@ -76,7 +79,6 @@ type Frames struct {
 	rec    *render.Canvas
 	damage widget.DamageCollector
 	clock  *anim.Clock
-	now    time.Time
 	timers []*frameTimer
 
 	dev   *gpu.Device
@@ -105,18 +107,48 @@ type FrameStat struct {
 // Total is the frame's CPU time.
 func (f FrameStat) Total() time.Duration { return f.Layout + f.Collect + f.Paint }
 
+// frameClock is the time the drivers of the running test draw at, in
+// Unix nanoseconds, and whether a test pinned the animations to it.
+var frameClock struct {
+	ns     atomic.Int64
+	pinned atomic.Bool
+}
+
+func frameNow() time.Time {
+	frameClock.ns.CompareAndSwap(0, time.Now().UnixNano())
+	return time.Unix(0, frameClock.ns.Load())
+}
+
+// pinFrameClock pins the animations to the frame clock for t, unless a
+// test still running pinned them, starting it no earlier than now.
+func pinFrameClock(t testing.TB) {
+	t.Helper()
+	if !frameClock.pinned.CompareAndSwap(false, true) {
+		return
+	}
+	now := time.Now().UnixNano()
+	for {
+		ns := frameClock.ns.Load()
+		if ns >= now || frameClock.ns.CompareAndSwap(ns, now) {
+			break
+		}
+	}
+	animtest.PinClock(t, frameNow)
+	t.Cleanup(func() { frameClock.pinned.Store(false) })
+}
+
 // NewFrames is a driver drawing in mode. Host a tree with Start.
 func NewFrames(mode DrawMode) *Frames {
-	return &Frames{mode: mode, now: time.Now(), clock: new(anim.Clock)}
+	return &Frames{mode: mode, clock: new(anim.Clock)}
 }
 
 // Now is the driver's time.
-func (d *Frames) Now() time.Time { return d.now }
+func (d *Frames) Now() time.Time { return frameNow() }
 
 // After is the window's timer: fn runs in the frame dur from now. The
 // returned func cancels it.
 func (d *Frames) After(dur time.Duration, fn func()) func() {
-	tm := &frameTimer{at: d.now.Add(dur), fn: fn}
+	tm := &frameTimer{at: frameNow().Add(dur), fn: fn}
 	d.timers = append(d.timers, tm)
 	return func() { tm.stopped = true }
 }
@@ -124,6 +156,7 @@ func (d *Frames) After(dur time.Duration, fn func()) func() {
 // Start hosts root in a w x h window at device scale num/120 over bg.
 func (d *Frames) Start(t testing.TB, root widget.Widget, w, h, num int, bg render.Color) {
 	t.Helper()
+	pinFrameClock(t)
 	d.root, d.w, d.h, d.num, d.bg = root, w, h, num, bg
 	d.dw, d.dh = w*num/120, h*num/120
 	stride := render.Stride(d.dw)
@@ -157,19 +190,14 @@ func (d *Frames) Start(t testing.TB, root widget.Widget, w, h, num int, bg rende
 func (d *Frames) DeviceRect(r render.Rect) render.Rect { return render.MapRect(r, d.num, 120) }
 
 func (d *Frames) tick() {
-	d.now = d.now.Add(time.Second / 120)
-	if ahead := time.Until(d.now); ahead > 0 {
-		time.Sleep(ahead)
-	} else {
-		d.now = time.Now()
-	}
-	d.clock.Tick(d.now)
+	now := time.Unix(0, frameClock.ns.Add(int64(time.Second/120)))
+	d.clock.Tick(now)
 	due := d.timers
 	d.timers = nil
 	for _, tm := range due {
 		switch {
 		case tm.stopped:
-		case tm.at.After(d.now):
+		case tm.at.After(now):
 			d.timers = append(d.timers, tm)
 		default:
 			tm.fn()

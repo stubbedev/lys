@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -108,7 +109,7 @@ func TestPopupSlideFramesDoBoundedWork(t *testing.T) {
 		if got, limit := treetest.Median(s, func(f treetest.FrameStat) int { return f.Ops }), 128; got > limit {
 			t.Errorf("a frame as the %s records %d ops at the median, at most the card's own, %d", s.Name, got, limit)
 		}
-		if got, limit := treetest.Median(s, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(12); got > limit {
+		if got, limit := treetest.Median(s, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(12); testbuild.AllocBudgetsHold && got > limit {
 			t.Errorf("a frame as the %s allocates %d times at the median, budget %d", s.Name, got, limit)
 		}
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -174,9 +175,6 @@ func TestLauncherFrameCostReport(t *testing.T) {
 // it painted on every frame before), allocate within budget, and a
 // panel at rest paints nothing. It counts work, never time.
 func TestLauncherKeystrokeFramesPaintOnlyThePanel(t *testing.T) {
-	if raceEnabled {
-		t.Skip("the race detector allocates")
-	}
 	size := treetest.ReportSizes[0]
 	h, p, d := framePanel(t, treetest.DrawRecorded, size)
 	output := d.DeviceRect(p.v.root.Bounds())
@@ -188,10 +186,10 @@ func TestLauncherKeystrokeFramesPaintOnlyThePanel(t *testing.T) {
 		}
 		t.Logf("%s", s)
 	}
-	if got, limit := treetest.Median(first, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(320); got > limit {
+	if got, limit := treetest.Median(first, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(320); testbuild.AllocBudgetsHold && got > limit {
 		t.Errorf("a keystroke's frame allocates %d times at the median, budget %d", got, limit)
 	}
-	if got, limit := treetest.Median(after, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(8); got > limit {
+	if got, limit := treetest.Median(after, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(8); testbuild.AllocBudgetsHold && got > limit {
 		t.Errorf("a frame of the panel springing allocates %d times at the median, budget %d", got, limit)
 	}
 	settleFrames(t, h, p, d)

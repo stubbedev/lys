@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -69,7 +70,8 @@ func (f *frameDropdown) settle(t *testing.T, n int) {
 }
 
 // open shows the dropdown as the registry does and draws its frames
-// until the card lands, then the frames it draws resting open.
+// until the card lands, then, the work its opening started done, the
+// frames it draws resting open.
 func (f *frameDropdown) open(t *testing.T) (opening, rest treetest.Scenario) {
 	t.Helper()
 	doOnLoopOf(f.ctx, func() {
@@ -85,6 +87,7 @@ func (f *frameDropdown) open(t *testing.T) (opening, rest treetest.Scenario) {
 			break
 		}
 	}
+	awaitWork(t, "the work the dropdown's opening started", f.ctx.gen.waitWork)
 	f.settle(t, 2)
 	rest = treetest.Scenario{Name: "open, at rest"}
 	for range 30 {
@@ -138,9 +141,6 @@ func TestDropdownFrameCostReport(t *testing.T) {
 // rest quick settings and audio paint nothing, the calendar no more
 // than its blinking separator. It counts work, never time.
 func TestDropdownFramesDoBoundedWork(t *testing.T) {
-	if raceEnabled {
-		t.Skip("the race detector allocates")
-	}
 	for _, dd := range frameDropdowns {
 		f := newFrameDropdown(t, treetest.DrawRecorded, treetest.ReportSizes[0].Num, dd.name, dd.build)
 		opening, rest := f.open(t)
@@ -150,7 +150,7 @@ func TestDropdownFramesDoBoundedWork(t *testing.T) {
 			if got, limit := treetest.Median(s, func(f treetest.FrameStat) int { return f.Painted }), card.W*card.H; got > limit {
 				t.Errorf("%s: a frame of its %s paints %d device px at the median, want at most its card's %d", dd.name, s.Name, got, limit)
 			}
-			if got, limit := treetest.Median(s, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(16); got > limit {
+			if got, limit := treetest.Median(s, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(16); testbuild.AllocBudgetsHold && got > limit {
 				t.Errorf("%s: a frame of its %s allocates %d times at the median, budget %d", dd.name, s.Name, got, limit)
 			}
 		}
