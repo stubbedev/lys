@@ -91,7 +91,7 @@ events, frame callbacks and one timer deadline: the earliest of key
 repeat, animation frames, tooltip dwell, `Every` deadlines and `Invoke`
 kicks. With nothing dirty and nothing scheduled the loop uses no CPU.
 
-### 3. Redraw only damage, paced by frame callbacks
+### 3. Redraw only damage, paced by presentation
 
 - `Invalidate`, `InvalidateRect` and `InvalidateLayout` record damage
   up the parent chain (`widget.CollectDamage`). A frame clips painting to
@@ -125,6 +125,18 @@ kicks. With nothing dirty and nothing scheduled the loop uses no CPU.
   steps of two logical pixels, so every step copies.
 - A Stack switch keeps both pages in layers for its run: each page
   paints once, and again only after it owed damage.
+- A frame waits for the previous frame's callback, then starts as late
+  before the next vblank as its cost and the compositor's latch allow
+  (internal/framepace), so input that arrives meanwhile is in it. Every
+  commit carries wp_presentation feedback, which gives the vblanks on
+  `CLOCK_MONOTONIC`. The latch comes from lys-wm's
+  lys_commit_deadline_v1, plus a thirty-second of a refresh for the
+  commit's way there; without it the pacer learns it from the frames
+  that miss a vblank. Misses raise the margin, and each miss doubles how
+  long it waits before probing lower again. The cost is the slowest of
+  the last 64 draws, counted from the start the frame was woken for.
+  Without fresh feedback, or on a compositor that cannot tell its
+  refresh, a frame starts at once.
 
 ### 4. Resize before acquire; resize commits bypass pacing
 
@@ -302,8 +314,10 @@ theme is still applied.
     udmabufs, tagged with the stream's matrix, range and the video
     content type; a frame with no free buffer is dropped. Otherwise the
     frames paint into the window, and `Video.OffloadErr` says why.
-- **Commit timing** (wp_commit_timing_v1, wp_fifo_v1). Frame callbacks
-  pace every commit.
+- **Commit timing** (wp_commit_timing_v1, wp_fifo_v1). A commit is
+  shown at the first latch it makes, so a target time could only hold a
+  frame back; frames are placed by presentation feedback and the commit
+  deadline instead (invariant 3).
 - **Security context and toplevel drag.**
 - **Colour management and HDR.** Surfaces carry no image description,
   so the compositor treats them as sRGB.

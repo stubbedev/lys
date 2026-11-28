@@ -122,6 +122,7 @@ type Session struct {
 	viewporter    *wlr.WpViewporter
 	presentation  *wlr.WpPresentation
 	presentClock  presentClock
+	deadlines     *wlr.LysCommitDeadlineManagerV1
 	syncobj       *wlr.WpDrmSyncobjManagerV1
 	subcompositor *wl.Subcompositor
 	dmabuf        *wlr.ZwpDmabufV1
@@ -538,6 +539,12 @@ func (s *Session) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 			return
 		}
 		s.presentation = p
+	case "lys_commit_deadline_manager_v1":
+		m := wlr.NewLysCommitDeadlineManagerV1(s.registry.Context())
+		if !s.bindOptional(ev, 1, m) {
+			return
+		}
+		s.deadlines = m
 	case "wp_linux_drm_syncobj_manager_v1":
 		m := wlr.NewWpDrmSyncobjManagerV1(s.registry.Context())
 		if !s.bindOptional(ev, 1, m) {
@@ -1492,6 +1499,10 @@ func (s *Session) Viewporter() *wlr.WpViewporter { return s.viewporter }
 // Presentation returns the bound wp_presentation, or nil when the
 // compositor does not provide it.
 func (s *Session) Presentation() *wlr.WpPresentation { return s.presentation }
+
+// CommitDeadlines returns the bound lys_commit_deadline_manager_v1, or
+// nil when the compositor does not tell when it latches.
+func (s *Session) CommitDeadlines() *wlr.LysCommitDeadlineManagerV1 { return s.deadlines }
 
 // FractionalScaleManager returns the bound
 // wp_fractional_scale_manager_v1, or nil when the compositor does not

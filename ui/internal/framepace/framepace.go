@@ -4,13 +4,15 @@
 // the compositor latches from the frames that missed one, and starts each
 // frame as late before the next vblank as those allow: input that arrives
 // in the meantime is in the frame instead of waiting a refresh for the
-// next one. Without fresh feedback a frame starts at once.
+// next one. Without fresh feedback a frame starts at once. A compositor
+// that tells when it latches (SetLead) spares the learning: the margin
+// is then that lead and what misses add to it.
 package framepace
 
 import "time"
 
 const (
-	costSamples    = 16
+	costSamples    = 64
 	staleRefreshes = 3
 	probeAfter     = 8
 	patienceStart  = 16
@@ -22,6 +24,7 @@ const (
 type Pacer struct {
 	refresh  time.Duration
 	vblank   time.Time
+	lead     time.Duration
 	margin   time.Duration
 	edge     time.Duration
 	hits     int
@@ -50,6 +53,9 @@ type Stats struct {
 	Lagged int
 	// Margin is how long before the vblank frames are committed now.
 	Margin time.Duration
+	// Lead is the compositor's commit deadline the margin rests on, zero
+	// while the pacer learns it.
+	Lead time.Duration
 }
 
 // Frame is one frame's plan, from Begin to its presentation.
@@ -70,7 +76,7 @@ func (p *Pacer) Wake(now time.Time) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	aim := p.vblankAfter(now)
-	start := aim.Add(-p.margin - p.cost())
+	start := aim.Add(-p.effective() - p.cost())
 	if start.After(now) {
 		p.armed, p.aim = start, aim
 		return start, true
@@ -91,12 +97,12 @@ func (p *Pacer) Armed() (time.Time, bool) { return p.armed, !p.armed.IsZero() }
 // for; any other frame aims at the first vblank its cost and the margin
 // still reach.
 func (p *Pacer) Begin(now time.Time) Frame {
-	f := Frame{start: now, margin: p.margin}
+	f := Frame{start: now, margin: p.effective()}
 	switch {
 	case !p.armed.IsZero() && !p.armed.After(now):
 		f.start, f.target = p.armed, p.aim
 	case p.live(now):
-		f.target = p.vblankFrom(now.Add(p.cost() + p.margin))
+		f.target = p.vblankFrom(now.Add(p.cost() + f.margin))
 	}
 	p.armed = time.Time{}
 	return f
@@ -155,12 +161,12 @@ func (p *Pacer) Presented(f Frame, at time.Time, refresh time.Duration) {
 	case p.tight(f):
 		p.stats.Missed++
 		p.edge = slack
-		p.margin = max(p.margin, slack+p.guard()+refresh/8)
+		p.margin = max(p.margin, slack+p.guard()+refresh/8-p.lead)
 	default:
 		p.stats.Lagged++
 		return
 	}
-	p.margin = min(p.margin, refresh)
+	p.margin = min(p.margin, max(refresh-p.lead, p.step()))
 	p.hits = 0
 	p.patience = min(2*p.patience, patienceCap)
 }
@@ -168,7 +174,7 @@ func (p *Pacer) Presented(f Frame, at time.Time, refresh time.Duration) {
 // Stats reports the frames presented so far.
 func (p *Pacer) Stats() Stats {
 	s := p.stats
-	s.Margin = p.margin
+	s.Margin, s.Lead = p.effective(), p.lead
 	return s
 }
 
@@ -176,11 +182,11 @@ func (p *Pacer) hit() {
 	p.hits++
 	next := p.margin - p.step()
 	need := probeAfter
-	below := p.edge > 0 && next < p.edge+p.guard()
+	below := p.edge > 0 && p.lead+next < p.edge+p.guard()
 	if below {
 		need = p.patience
 	}
-	if p.hits < need || next <= 0 {
+	if p.hits < need || next < p.step() {
 		return
 	}
 	p.hits = 0
@@ -194,11 +200,36 @@ func (p *Pacer) tight(f Frame) bool {
 	return f.target.Sub(f.committed) <= f.margin+p.refresh/4
 }
 
+// SetLead takes the compositor's word for how long before each vblank a
+// commit must arrive to make it; zero says it cannot tell. The first
+// lead replaces the learned margin with a thirty-second of a refresh
+// above it for the commit's way there, which misses still raise; a new
+// lead keeps that and forgets the edge; losing the lead starts the
+// learning over.
+func (p *Pacer) SetLead(lead time.Duration) {
+	lead = max(lead, 0)
+	if lead == p.lead {
+		return
+	}
+	was := p.lead
+	p.lead, p.edge = lead, 0
+	if was == 0 || lead == 0 {
+		p.restart()
+	}
+}
+
+func (p *Pacer) effective() time.Duration { return p.lead + p.margin }
+
 func (p *Pacer) retune(refresh time.Duration) {
-	*p = Pacer{
-		refresh: refresh, vblank: p.vblank,
-		margin: refresh/2 + refresh/32, patience: patienceStart,
-		costs: p.costs, nextCost: p.nextCost, stats: p.stats,
+	p.refresh = refresh
+	p.restart()
+}
+
+func (p *Pacer) restart() {
+	p.hits, p.edge, p.patience = 0, 0, patienceStart
+	p.margin = p.step()
+	if p.lead == 0 {
+		p.margin += p.refresh / 2
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wlr"
 
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 )
@@ -25,6 +26,7 @@ type vblankSim struct {
 	t       *testing.T
 	r       *pacingRig
 	lead    time.Duration
+	hint    bool
 	vblank  time.Time
 	ms      uint32
 	inputs  []time.Time
@@ -117,6 +119,9 @@ func (s *vblankSim) flip() {
 	}
 	if c.wait != nil {
 		c.wait.w.presented(c.wait, at, simRefresh, true)
+	}
+	if s.hint {
+		s.r.h.wnd.HandleLysCommitDeadlineV1Lead(wlr.LysCommitDeadlineV1LeadEvent{LeadNsec: uint32(s.lead)})
 	}
 	s.r.h.wnd.frame = wlsession.FrameDone{Ready: true, MS: s.ms}
 	for ; s.shown <= c.painted; s.shown++ {
@@ -218,5 +223,29 @@ func TestAPacedFrameWaitsForItsStartAndTheLoopWakesForIt(t *testing.T) {
 	r.pass(start.Sub(r.now))
 	if got := r.h.surf.commits; got != commits+1 {
 		t.Errorf("%d commits at the pacer's start, want the held frame", got-commits)
+	}
+}
+
+// A compositor that tells its commit deadline spares the pacer every miss
+// it would take to learn it, early latch or late, and shows input no later
+// than a pacer that learned the latch.
+func TestPacedFramesOnACommitDeadlineMissNoVblank(t *testing.T) {
+	for _, lead := range []time.Duration{3 * time.Millisecond, simRefresh/2 + 3*time.Millisecond} {
+		learned := newVblankSim(t, true, lead)
+		learned.run()
+		told := newVblankSim(t, true, lead)
+		told.hint = true
+		told.run()
+		stats := told.r.h.wnd.pace.Stats()
+		t.Logf("latch %v ahead: learned %v, told %v, %d vblanks without a frame, %+v", lead, learned.meanLatency(), told.meanLatency(), told.idle, stats)
+		if told.idle != 0 || stats.Missed+stats.Overran+stats.Lagged != 0 {
+			t.Errorf("latch %v ahead, told: %d vblanks without a frame, %+v, want none missed", lead, told.idle, stats)
+		}
+		if stats.Lead != lead || stats.Margin <= lead {
+			t.Errorf("latch %v ahead, told: %+v, want the margin resting just past the lead", lead, stats)
+		}
+		if told.meanLatency() > learned.meanLatency() {
+			t.Errorf("latch %v ahead: told the deadline, input shows after %v, later than the learned %v", lead, told.meanLatency(), learned.meanLatency())
+		}
 	}
 }

@@ -35,6 +35,7 @@ var optionalGlobals = []string{
 	"wl_data_device_manager",
 	"wp_viewporter",
 	"wp_presentation",
+	"lys_commit_deadline_manager_v1",
 	"wp_linux_drm_syncobj_manager_v1",
 	"wp_fractional_scale_manager_v1",
 	"zxdg_decoration_manager_v1",

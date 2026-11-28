@@ -188,3 +188,50 @@ func TestANewRefreshStartsOver(t *testing.T) {
 		t.Errorf("margin %v edge %v patience %d at a doubled refresh rate, want the defaults", p.margin, p.edge, p.patience)
 	}
 }
+
+func TestALeadReplacesTheLearnedMargin(t *testing.T) {
+	var p Pacer
+	presented(&p, 0)
+	const lead = 3 * time.Millisecond
+	p.SetLead(lead)
+	if got, want := p.effective(), lead+p.step(); got != want {
+		t.Fatalf("margin %v with a %v lead, want %v", got, lead, want)
+	}
+	at, wait := p.Wake(vblank(0))
+	if want := vblank(1).Add(-lead - p.step() - p.cost()); !wait || !at.Equal(want) {
+		t.Fatalf("Wake = %v, %v, want to wait until %v", at, wait, want)
+	}
+	p.margin += refresh / 8
+	p.edge = time.Millisecond
+	p.SetLead(lead + time.Millisecond)
+	if p.margin != p.step()+refresh/8 || p.edge != 0 {
+		t.Errorf("margin %v edge %v after the lead moved, want the extra kept and the edge forgotten", p.margin, p.edge)
+	}
+	if s := p.Stats(); s.Lead != lead+time.Millisecond || s.Margin != s.Lead+p.margin {
+		t.Errorf("stats %+v", s)
+	}
+}
+
+func TestLosingTheLeadStartsTheLearningOver(t *testing.T) {
+	var p Pacer
+	presented(&p, 0)
+	p.SetLead(3 * time.Millisecond)
+	p.SetLead(0)
+	if got, want := p.effective(), refresh/2+p.step(); got != want {
+		t.Errorf("margin %v without a lead, want the learning's start %v", got, want)
+	}
+}
+
+func TestAMissPastTheLeadRaisesTheMarginAboveIt(t *testing.T) {
+	var p Pacer
+	presented(&p, 0)
+	const lead = 3 * time.Millisecond
+	p.SetLead(lead)
+	at, _ := p.Wake(vblank(0))
+	f := frameAt(&p, at, 0)
+	p.Presented(f, vblank(2), refresh)
+	slack := vblank(1).Sub(f.committed)
+	if s := p.Stats(); s.Missed != 1 || p.effective() < slack+p.guard() || p.lead != lead {
+		t.Errorf("%+v margin %v, want one miss raising the margin past %v over the kept lead", s, p.effective(), slack)
+	}
+}

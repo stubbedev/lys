@@ -28,9 +28,6 @@ const (
 	dragOriginY = 100
 	dragEvery   = 4 * time.Millisecond
 	dragMark    = 8
-	// dragMissShare bounds the frames that miss lys-wm's latch while the
-	// pacer learns it: one in this many.
-	dragMissShare = 20
 )
 
 var (
@@ -151,9 +148,8 @@ func reportDrag(sent []time.Time, shown []dragShown) (dragReport, error) {
 
 // A pointer dragged across a window on a headless lys-wm at four moves a
 // refresh: every frame paces itself by lys-wm's presentation feedback and
-// few of them miss lys-wm's latch while the pacer learns it. The input to
-// present latency and the vblanks that showed no new frame are logged,
-// never gated: they are wall-clock times.
+// commit deadline, and every vblank shows a new frame. The input to
+// present latency is logged, never gated: it is wall-clock time.
 func TestHeadlessDragIsPacedByLysWMPresentationFeedback(t *testing.T) {
 	wltest.Require(t)
 	lyswmtest.Headless(t)
@@ -237,7 +233,10 @@ func TestHeadlessDragIsPacedByLysWMPresentationFeedback(t *testing.T) {
 	if paced.Paced < rep.frames {
 		t.Errorf("%d of %d frames paced, want each paced by lys-wm's presentation feedback", paced.Paced, rep.frames)
 	}
-	if limit := rep.frames / dragMissShare; paced.Missed > limit {
-		t.Errorf("%d frames committed in time missed lys-wm's latch (%+v), want at most %d of %d", paced.Missed, paced, limit, rep.frames)
+	if paced.Lead <= 0 {
+		t.Errorf("%+v, want the pacer resting on lys-wm's commit deadline", paced)
+	}
+	if rep.missed != 0 || paced.Missed+paced.Overran+paced.Lagged != 0 {
+		t.Errorf("%d vblanks without a new frame, %+v, want every vblank to show one", rep.missed, paced)
 	}
 }

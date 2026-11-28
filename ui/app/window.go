@@ -192,6 +192,7 @@ type hostWindow struct {
 	// presentFree holds the per-commit feedback records for reuse.
 	pace        framepace.Pacer
 	presentFree []*presentWait
+	deadline    *wlr.LysCommitDeadlineV1
 	shown       bool
 	firstFrame  firstFrameHold
 	drawErr     error
@@ -267,6 +268,7 @@ func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int,
 		destroy:   destroy,
 	}
 	w.surf = wireSurface{wl: host.HostSurface(), comp: sess.Compositor(), sess: sess, sync: &w.surfSync}
+	w.followCommitDeadline()
 	// Animated kinds (layer overlays, dialogs) wrap their tree in a
 	// morph the coordinator drives; the enter starts lazily — at the
 	// first usable pass, after the configure handshake — so the very
@@ -398,6 +400,7 @@ func (w *hostWindow) hostRoot() {
 // the destroy (Pool.Reclaim); on a dead connection nothing is held any
 // more.
 func (w *hostWindow) release() {
+	w.stopCommitDeadline()
 	if w.feedbackWatch != nil {
 		if err := w.feedbackWatch.Destroy(); err != nil {
 			debug.Log("gpu", "stop following the surface's dmabuf feedback: %v", err)
