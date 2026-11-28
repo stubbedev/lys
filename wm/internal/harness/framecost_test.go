@@ -1,0 +1,332 @@
+package harness
+
+import (
+	"errors"
+	"fmt"
+	"image"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/wm/internal/anim"
+	"github.com/stubbedev/lys/wm/internal/backend"
+	"github.com/stubbedev/lys/wm/internal/backend/headless"
+	"github.com/stubbedev/lys/wm/internal/compositor"
+	"github.com/stubbedev/lys/wm/internal/frametrace"
+	cwlr "github.com/stubbedev/lys/wm/internal/protocol/client/wlrlayershell"
+	"github.com/stubbedev/lys/wm/internal/testclient"
+	"github.com/stubbedev/lys/wm/internal/wm"
+)
+
+// costFloat is the floating window the frame cost interactions open,
+// drag and resize over a still tiled window filling the output.
+var costFloat = image.Rect(560, 300, 1160, 700)
+
+const (
+	costFloatTitle = "float"
+	costWallTitle  = "wall"
+	costDragSteps  = 30
+	costDragStep   = 8
+	costMotions    = 60
+	costSettle     = 90
+)
+
+// costScene is lys-wm at 1920x1080 with its default look and motion, a
+// bar along the top, a still window tiled under it, and a frame trace
+// recording what each frame costs, the frame's CPU time read on the
+// local clock.
+type costScene struct {
+	h     *Harness
+	c     *testclient.Client
+	wall  *testclient.Window
+	trace string
+}
+
+func newCostScene(t *testing.T, start gpuStarter) *costScene {
+	t.Helper()
+	began := time.Now()
+	s := &costScene{trace: filepath.Join(t.TempDir(), "frames.jsonl")}
+	s.h = start(t, func(cfg *compositor.Config) {
+		cfg.WM, cfg.Decor, cfg.Animations = compositor.DefaultSettings(), compositor.DefaultDecor(compositor.DefaultAccent), anim.MustResolve(anim.DefaultMotion())
+		cfg.Rules = []wm.Rule{{Match: wm.Match{Title: regexp.MustCompile("^" + costFloatTitle + "$")}, Mode: wm.RuleFloat, Size: wm.Px(costFloat.Dx(), costFloat.Dy())}}
+		withBinds(t, bindSpec{chord: "SUPER + mouse:272", action: "movewindow"}, bindSpec{chord: "SUPER + mouse:273", action: "resizewindow"})(cfg)
+		cfg.Hooks.OpenFrameTrace = func(path string, _ func() time.Duration) (*frametrace.Recorder, error) {
+			return frametrace.Create(path, frametrace.Header{Backend: "headless"}, nil, frametrace.Clock{Now: func() time.Duration { return time.Since(began) }}, cfg.Report)
+		}
+	}, benchMode)
+	s.c = testclient.Connect(t, s.h.Socket())
+	bar := s.c.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(barColor[2], barColor[1], barColor[0]))
+	s.c.DispatchUntil("the bar to map", bar.Mapped)
+	bar.Stop()
+	s.wall = s.c.Window(costWallTitle, quadrants)
+	s.c.DispatchUntil("the wall to map", s.wall.Mapped)
+	s.wall.Stop()
+	s.pointer(t, image.Pt(100, 100))
+	settle(t, s.h)
+	s.h.Hold()
+	s.frames(costSettle)
+	return s
+}
+
+// frames draws n refreshes of the held clock.
+func (s *costScene) frames(n int) {
+	for range n {
+		s.h.Advance(benchMode.Interval())
+	}
+}
+
+func (s *costScene) pointer(t *testing.T, at image.Point) {
+	t.Helper()
+	s.h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		p := b.Pointer()
+		return errors.Join(p.MoveTo(b.Outputs()[0], float64(at.X)/float64(benchMode.Size.X), float64(at.Y)/float64(benchMode.Size.Y)), p.Frame())
+	})
+}
+
+// measure records the composited frames act and the refreshes after it
+// cost, until the scene settles.
+func (s *costScene) measure(t *testing.T, name string, act func()) costRun {
+	t.Helper()
+	path := fmt.Sprintf("%s.%d", s.trace, time.Now().UnixNano())
+	s.h.dispatch("debug trace start " + path)
+	act()
+	s.frames(costSettle)
+	s.h.dispatch("debug trace stop")
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	_, frames, err := frametrace.Read(f)
+	if err != nil {
+		t.Fatalf("read the frame trace of %s: %v", name, err)
+	}
+	run := costRun{name: name}
+	for _, fr := range frames {
+		if fr.Kind == frametrace.Composited {
+			run.frames = append(run.frames, fr)
+		}
+	}
+	return run
+}
+
+// costRun is one interaction's composited frames.
+type costRun struct {
+	name   string
+	frames []frametrace.Frame
+}
+
+func costMedian[T uint64 | time.Duration](r costRun, f func(frametrace.Frame) T) T {
+	if len(r.frames) == 0 {
+		return 0
+	}
+	v := make([]T, len(r.frames))
+	for i, fr := range r.frames {
+		v[i] = f(fr)
+	}
+	slices.Sort(v)
+	return v[len(v)/2]
+}
+
+func costMax[T uint64 | time.Duration](r costRun, f func(frametrace.Frame) T) T {
+	var m T
+	for _, fr := range r.frames {
+		m = max(m, f(fr))
+	}
+	return m
+}
+
+func (r costRun) String() string {
+	ms := func(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
+	return fmt.Sprintf("%-26s frames %3d  cpu %6.2f ms (max %6.2f)  repaint %8d px  damage rects %2d  draws %4d  uploads %2d  allocs %4d  file io %2d  passes %2d",
+		r.name, len(r.frames),
+		ms(costMedian(r, func(f frametrace.Frame) time.Duration { return f.CPU })),
+		ms(costMax(r, func(f frametrace.Frame) time.Duration { return f.CPU })),
+		costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.RepaintPx }),
+		costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.DamageRects }),
+		costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.Draws }),
+		costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.Uploads }),
+		costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.Allocs }),
+		costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.FileIO }),
+		costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.Passes }))
+}
+
+// motion moves the pointer over the still scene, a step a refresh.
+func (s *costScene) motion(t *testing.T, name string) costRun {
+	t.Helper()
+	return s.measure(t, name, func() {
+		for i := range costMotions {
+			s.pointer(t, image.Pt(100+4*i, 900))
+			s.frames(1)
+		}
+	})
+}
+
+// onEachCursorPlaneRenderer runs test on the soft renderer and on
+// Vulkan, each output with a cursor plane.
+func onEachCursorPlaneRenderer(t *testing.T, test func(t *testing.T, start gpuStarter)) {
+	plane := image.Pt(64, 64)
+	t.Run("soft", func(t *testing.T) {
+		test(t, func(t *testing.T, configure func(*compositor.Config), modes ...backend.Mode) *Harness {
+			return StartWithCursorPlanes(t, plane, configure, modes...)
+		})
+	})
+	if raceEnabled {
+		return
+	}
+	t.Run("vulkan", func(t *testing.T) {
+		test(t, func(t *testing.T, configure func(*compositor.Config), modes ...backend.Mode) *Harness {
+			return StartVulkanWithCursorPlanes(t, plane, configure, modes...)
+		})
+	})
+}
+
+// costInteractions plays every hot interaction once over the scene and
+// returns each one's frames.
+func costInteractions(t *testing.T, s *costScene) []costRun {
+	t.Helper()
+	var runs []costRun
+	var float *testclient.Window
+	runs = append(runs, s.measure(t, "window open", func() {
+		float = s.c.Window(costFloatTitle, testclient.Fill(0x30, 0x60, 0x90))
+		s.c.DispatchUntil("the float to map", float.Mapped)
+		float.Stop()
+	}))
+	at := image.Pt(costFloat.Min.X+costFloat.Dx()/2, costFloat.Min.Y+costFloat.Dy()/2)
+	runs = append(runs, s.motion(t, "pointer motion"))
+	runs = append(runs, s.measure(t, "drag move", func() {
+		s.pointer(t, at)
+		s.h.key(keySuper, true)
+		s.h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+			return errors.Join(b.Pointer().Button(btnLeft, true), b.Pointer().Frame())
+		})
+		for i := range costDragSteps {
+			s.pointer(t, at.Add(image.Pt(costDragStep*(i+1), costDragStep*(i+1)/2)))
+			s.frames(1)
+		}
+		s.h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+			return errors.Join(b.Pointer().Button(btnLeft, false), b.Pointer().Frame())
+		})
+		s.h.key(keySuper, false)
+	}))
+	moved := at.Add(image.Pt(costDragStep*costDragSteps, costDragStep*costDragSteps/2))
+	runs = append(runs, s.measure(t, "drag resize", func() {
+		s.pointer(t, moved)
+		s.h.key(keySuper, true)
+		s.h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+			return errors.Join(b.Pointer().Button(btnRight, true), b.Pointer().Frame())
+		})
+		for i := range costDragSteps {
+			s.pointer(t, moved.Add(image.Pt(costDragStep*(i+1)/2, costDragStep*(i+1)/2)))
+			s.c.Sync()
+			s.frames(1)
+		}
+		s.h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+			return errors.Join(b.Pointer().Button(btnRight, false), b.Pointer().Frame())
+		})
+		s.h.key(keySuper, false)
+	}))
+	runs = append(runs, s.measure(t, "window close", func() {
+		if err := errors.Join(float.Destroy(), s.c.Display.Flush()); err != nil {
+			t.Fatal(err)
+		}
+		s.c.Sync()
+	}))
+	runs = append(runs, s.measure(t, "workspace there", func() { s.h.dispatch("workspace 2") }))
+	runs = append(runs, s.measure(t, "workspace back", func() { s.h.dispatch("workspace 1") }))
+	runs = append(runs, s.measure(t, "overview open", func() { s.h.dispatch("overview show") }))
+	runs = append(runs, s.measure(t, "overview close", func() { s.h.dispatch("overview hide") }))
+	return runs
+}
+
+// TestInteractionFrameCostReport measures lys-wm's hot interactions at
+// 1920x1080 on the soft renderer and on Vulkan, and pointer motion over
+// an output with a cursor plane. It runs only when
+// LYS_FRAMECOST is set: the times are for reading, not for gating.
+func TestInteractionFrameCostReport(t *testing.T) {
+	if os.Getenv("LYS_FRAMECOST") == "" {
+		t.Skip("LYS_FRAMECOST asks for the frame cost report")
+	}
+	onEachConfiguredRenderer(t, func(t *testing.T, start gpuStarter) {
+		s := newCostScene(t, start)
+		for _, r := range costInteractions(t, s) {
+			t.Log(r)
+		}
+	})
+	t.Run("cursor plane", func(t *testing.T) {
+		onEachCursorPlaneRenderer(t, func(t *testing.T, start gpuStarter) {
+			t.Log(newCostScene(t, start).motion(t, "pointer motion, cursor plane"))
+		})
+	})
+}
+
+// costBudget is what one interaction may cost: at most frames
+// composited frames, and per frame at the median at most repaint
+// device pixels, uploads uploads and allocs heap allocations.
+type costBudget struct {
+	frames  int
+	repaint uint64
+	uploads uint64
+	allocs  uint64
+}
+
+// TestPointerMotionOverACursorPlaneComposesNothing is the pointer
+// motion gate of #485 for an output with a cursor plane: the plane
+// moves and no frame is composited.
+func TestPointerMotionOverACursorPlaneComposesNothing(t *testing.T) {
+	onEachCursorPlaneRenderer(t, func(t *testing.T, start gpuStarter) {
+		if r := newCostScene(t, start).motion(t, "pointer motion"); len(r.frames) != 0 {
+			t.Errorf("pointer motion over a cursor plane composited %d frames: %v", len(r.frames), r)
+		}
+	})
+}
+
+// TestInteractionsComposeBoundedWork is the regression gate of #485 at
+// 1920x1080 under the default look and motion, on the soft renderer
+// and on Vulkan: pointer motion repaints the cursor alone, a drag
+// repaints the window it moves and uploads nothing it did not get, an
+// animation composites only the frames that change a pixel (an
+// overview's spring tail composited 17 more frames of the whole output
+// whose fades changed by less than a step of an 8-bit channel), and no
+// interaction allocates per frame beyond its budget. It counts work,
+// never time.
+func TestInteractionsComposeBoundedWork(t *testing.T) {
+	onEachConfiguredRenderer(t, func(t *testing.T, start gpuStarter) {
+		s := newCostScene(t, start)
+		output := uint64(benchMode.Size.X * benchMode.Size.Y)
+		window := uint64(costFloat.Dx() * costFloat.Dy())
+		cursor := uint64(2 * compositor.DefaultCursorSize * compositor.DefaultCursorSize)
+		budgets := map[string]costBudget{
+			"window open":     {frames: 18, repaint: 2 * window, allocs: 8},
+			"pointer motion":  {frames: costMotions, repaint: cursor},
+			"drag move":       {frames: costDragSteps + 12, repaint: 2 * window, allocs: 8},
+			"drag resize":     {frames: costDragSteps + 12, repaint: 2 * window, uploads: 4, allocs: 24},
+			"window close":    {frames: 16, repaint: output, allocs: 8},
+			"workspace there": {frames: 18, repaint: output, allocs: 8},
+			"workspace back":  {frames: 22, repaint: output, allocs: 8},
+			"overview open":   {frames: 30, repaint: output, allocs: 8},
+			"overview close":  {frames: 30, repaint: output, allocs: 8},
+		}
+		for _, r := range costInteractions(t, s) {
+			b, ok := budgets[r.name]
+			if !ok {
+				t.Fatalf("no budget for %s", r.name)
+			}
+			if len(r.frames) == 0 || len(r.frames) > b.frames {
+				t.Errorf("%s composited %d frames, want 1 to %d", r.name, len(r.frames), b.frames)
+			}
+			if got := costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.RepaintPx }); got > b.repaint {
+				t.Errorf("%s repaints %d device px a frame at the median, budget %d", r.name, got, b.repaint)
+			}
+			if got := costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.Uploads }); got > b.uploads {
+				t.Errorf("%s uploads %d times a frame at the median, budget %d", r.name, got, b.uploads)
+			}
+			if got := costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.Allocs }); !raceEnabled && got > b.allocs {
+				t.Errorf("%s allocates %d times a frame at the median, budget %d", r.name, got, b.allocs)
+			}
+		}
+	})
+}
