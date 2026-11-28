@@ -14908,10 +14908,13 @@
     "imports": [
       "lib/edid",
       "lib/fourcc",
+      "lib/intconv",
       "wm/internal/backend",
       "wm/internal/gpu",
       "wm/internal/loop",
       "wm/internal/protocol/client/linuxdmabuf",
+      "wm/internal/protocol/client/lyscommitdeadline",
+      "wm/internal/protocol/client/presentationtime",
       "wm/internal/protocol/client/wayland",
       "wm/internal/protocol/client/xdgshell",
       "wm/internal/render",
@@ -14928,7 +14931,8 @@
       "image",
       "maps",
       "math",
-      "slices"
+      "slices",
+      "time"
     ],
     "testImports": [
       "lib/fdtest",
@@ -14945,8 +14949,7 @@
       "os/exec",
       "path/filepath",
       "strings",
-      "testing",
-      "time"
+      "testing"
     ]
   },
   "wm/internal/backend/virtual": {
@@ -14959,7 +14962,8 @@
     "external": [
       "errors",
       "fmt",
-      "image"
+      "image",
+      "time"
     ],
     "testImports": [
       "lib/testhome",
@@ -14968,8 +14972,7 @@
     ],
     "testExternal": [
       "strings",
-      "testing",
-      "time"
+      "testing"
     ]
   },
   "wm/internal/backgroundeffect": {

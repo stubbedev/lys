@@ -164,6 +164,16 @@ func TestNestedInSway(t *testing.T) {
 	}
 
 	host.eventuallyShows(t, 320, 240)
+	waittest.Until(t, func() bool {
+		var host hostTiming
+		on(func() { host = b.Outputs()[0].host })
+		return host.vblank > 0
+	}, "the nested output to take the host's presentation times")
+	on(func() {
+		if lead := b.Outputs()[0].LatchLead(); lead != 0 {
+			t.Errorf("lead %v from a headless sway that reports no refresh, want none", lead)
+		}
+	})
 
 	host.run(t, "swaymsg", "output", "HEADLESS-1", "mode", "800x600")
 	waittest.Until(t, func() bool {

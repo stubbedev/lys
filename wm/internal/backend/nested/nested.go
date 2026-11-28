@@ -7,11 +7,14 @@ import (
 	"fmt"
 	"image"
 	"slices"
+	"time"
 
 	"github.com/stubbedev/lys/lib/edid"
 
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/loop"
+	clcd "github.com/stubbedev/lys/wm/internal/protocol/client/lyscommitdeadline"
+	cpt "github.com/stubbedev/lys/wm/internal/protocol/client/presentationtime"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
 	xdg "github.com/stubbedev/lys/wm/internal/protocol/client/xdgshell"
 	"github.com/stubbedev/lys/wm/internal/render"
@@ -41,6 +44,12 @@ type Backend struct {
 	pointer    *Pointer
 	touch      *Touch
 	closed     bool
+	// presentation and deadlines are the host's wp_presentation and
+	// lys_commit_deadline_manager_v1 where it offers them; monotonic
+	// says its presentation clock is the loop's.
+	presentation *cpt.WpPresentation
+	deadlines    *clcd.LysCommitDeadlineManagerV1
+	monotonic    bool
 }
 
 type global struct {
@@ -123,6 +132,22 @@ func New(l *loop.Loop, socket string, opts Options) (_ *Backend, err error) {
 		if err := bind(cw.WlSeatInterface, 1, func(v uint32) (wire.Resource, error) {
 			b.seat, err = cw.NewWlSeat(host, v, seatEvents{b})
 			return b.seat, err
+		}); err != nil {
+			return nil, err
+		}
+	}
+	if _, ok := globals[cpt.WpPresentationInterface.Name]; ok {
+		if err := bind(cpt.WpPresentationInterface, 1, func(v uint32) (wire.Resource, error) {
+			b.presentation, err = cpt.NewWpPresentation(host, v, presentationEvents{b})
+			return b.presentation, err
+		}); err != nil {
+			return nil, err
+		}
+	}
+	if _, ok := globals[clcd.LysCommitDeadlineManagerV1Interface.Name]; ok {
+		if err := bind(clcd.LysCommitDeadlineManagerV1Interface, 1, func(v uint32) (wire.Resource, error) {
+			b.deadlines, err = clcd.NewLysCommitDeadlineManagerV1(host, v)
+			return b.deadlines, err
 		}); err != nil {
 			return nil, err
 		}
@@ -251,10 +276,21 @@ func (b *Backend) Outputs() []*Output {
 func (b *Backend) AddOutput() (*Output, error) {
 	b.next++
 	o := &Output{backend: b, name: fmt.Sprintf("NESTED-%d", b.next)}
-	o.clock = backend.NewFrameClock(b.loop.Idle, o.frameReady, o.runFrame, nil)
+	o.clock = backend.NewFrameClock(b.loop.Idle, o.frameReady, o.runFrame, &backend.Latch{
+		Wait: o.latchWait,
+		Wake: func(after time.Duration) error { return o.latch.ArmFrame(after) },
+	})
 	var err error
-	if o.surface, err = b.compositor.CreateSurface(surfaceEvents{}); err != nil {
+	if o.latch, err = b.loop.AddTimer(o.clock.Woke); err != nil {
 		return nil, err
+	}
+	if o.surface, err = b.compositor.CreateSurface(surfaceEvents{}); err != nil {
+		return nil, errors.Join(err, o.latch.Remove())
+	}
+	if b.deadlines != nil {
+		if o.deadline, err = b.deadlines.GetDeadline(hostDeadline{o}, o.surface); err != nil {
+			return nil, errors.Join(err, o.latch.Remove())
+		}
 	}
 	if o.xdgSurface, err = b.wmBase.GetXdgSurface(xdgSurfaceEvents{o}, o.surface); err != nil {
 		return nil, err
@@ -310,6 +346,15 @@ type Output struct {
 	presentPending  bool
 	seq             uint64
 	presented       uint64
+	// host is the host's vblank cadence and commit lead, budget the
+	// output's own render times: frames latch the clients' commits by
+	// both before the host's next vblank.
+	host     hostTiming
+	budget   backend.RenderBudget
+	latch    *loop.Timer
+	deadline *clcd.LysCommitDeadlineV1
+	started  time.Duration
+	aimedAt  time.Duration
 }
 
 func (o *Output) Name() string {
@@ -424,6 +469,10 @@ func (o *Output) frameReady() bool {
 }
 
 func (o *Output) runFrame() error {
+	o.started, o.aimedAt = o.backend.loop.Now(), 0
+	if p := o.host.pacing(); p.Refresh > 0 && p.Anchored(o.started) {
+		o.aimedAt = p.Aim(o.started)
+	}
 	if err := o.backend.handler.Frame(o); err != nil || o.callbackPending {
 		return err
 	}
@@ -479,6 +528,9 @@ func (o *Output) send(buf *buffer, damage render.Region) error {
 			return err
 		}
 	}
+	if err := o.requestFeedback(); err != nil {
+		return err
+	}
 	return o.commitForCallback()
 }
 
@@ -496,6 +548,7 @@ func (o *Output) Present(damage render.Region) error {
 	if err := o.backend.chain.finish(); err != nil {
 		return err
 	}
+	o.budget.Sample(o.backend.loop.Now() - o.started)
 	if err := o.send(buf, damage); err != nil {
 		return fmt.Errorf("%w: nested: present %s to the host: %w", backend.ErrDeviceLost, o.name, err)
 	}
@@ -508,8 +561,11 @@ func (o *Output) Present(damage render.Region) error {
 
 func (o *Output) frameDone() error {
 	o.callbackPending = false
-	p := backend.Presentation{Time: loop.Monotonic(), Seq: o.seq, Idle: !o.presentPending}
+	p := backend.Presentation{Time: o.presentedAt(loop.Monotonic()), Refresh: o.host.refresh, Seq: o.seq, Idle: !o.presentPending}
 	if o.presentPending {
+		if o.aimedAt != 0 && p.Time > o.aimedAt+o.host.refresh/2 {
+			o.budget.Missed(o.host.refresh)
+		}
 		o.presentPending = false
 		o.seq++
 		p.Seq = o.seq
@@ -527,7 +583,10 @@ func (o *Output) destroy() error {
 		return nil
 	}
 	b.outputs = slices.Delete(b.outputs, i, i+1)
-	errs := []error{o.releaseBuffers(), o.toplevel.Destroy(), o.xdgSurface.Destroy(), o.surface.Destroy()}
+	errs := []error{o.releaseBuffers(), o.latch.Remove(), o.toplevel.Destroy(), o.xdgSurface.Destroy(), o.surface.Destroy()}
+	if o.deadline != nil {
+		errs = append(errs, o.deadline.Destroy())
+	}
 	if o.configured {
 		o.configured = false
 		errs = append(errs, b.handler.OutputRemoved(o))

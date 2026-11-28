@@ -305,3 +305,32 @@ func TestRenewReplacesTheTargetAndRedrawsWhole(t *testing.T) {
 		t.Fatalf("Renew kept the target (%v) or its age (%d)", o.target == before, f.Age)
 	}
 }
+
+func TestAFrameRequestedAfterAVblankWaitsForTheLatchItReports(t *testing.T) {
+	l, o, r := setup(t)
+	enable(t, o)
+	if got := o.LatchLead(); got != mode.Interval()/2 {
+		t.Fatalf("a cold output reports a lead of %v, want half its refresh", got)
+	}
+	r.stopAfter = 1
+	r.onFrame = func(out backend.Output) error {
+		paint(t, out, r.frames)
+		return nil
+	}
+	if err := o.ScheduleFrame(); err != nil {
+		t.Fatal(err)
+	}
+	if o.clock.Waiting() {
+		t.Fatal("the first frame waits for a latch before any vblank anchors one")
+	}
+	run(t, l)
+	if err := o.ScheduleFrame(); err != nil {
+		t.Fatal(err)
+	}
+	if !o.clock.Waiting() {
+		t.Fatal("a frame requested right after a vblank runs at once, not at the latch")
+	}
+	if lead := o.LatchLead(); lead <= 0 || lead > mode.Interval() {
+		t.Errorf("lead %v, want one within the refresh", lead)
+	}
+}

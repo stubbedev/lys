@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"time"
 
 	"github.com/stubbedev/lys/lib/edid"
 
@@ -35,6 +36,11 @@ type Output struct {
 	drawn    bool
 	clock    *backend.FrameClock
 	vblanks  *backend.VblankTimer
+	latch    *loop.Timer
+	now      func() time.Duration
+	budget   backend.RenderBudget
+	started  time.Duration
+	aimedAt  time.Duration
 	pending  bool
 	inFrame  bool
 	closed   bool
@@ -42,7 +48,10 @@ type Output struct {
 	frames   uint64
 }
 
-var _ backend.Output = (*Output)(nil)
+var (
+	_ backend.Output   = (*Output)(nil)
+	_ backend.Latching = (*Output)(nil)
+)
 
 func Fits(m backend.Mode) error {
 	if err := m.Valid(); err != nil {
@@ -59,11 +68,20 @@ func New(l *loop.Loop, r render.Renderer, h Handler, name string, m backend.Mode
 		return nil, fmt.Errorf("virtual: %s: %w", name, err)
 	}
 	m.Preferred = true
-	o := &Output{name: name, mode: m, state: backend.OutputState{Mode: m}, renderer: r, handler: h}
-	o.clock = backend.NewFrameClock(l.Idle, o.frameReady, o.runFrame, nil)
+	o := &Output{name: name, mode: m, state: backend.OutputState{Mode: m}, renderer: r, handler: h, now: l.Now}
+	o.clock = backend.NewFrameClock(l.Idle, o.frameReady, o.runFrame, &backend.Latch{
+		Wait: func() time.Duration {
+			now := o.now()
+			return o.budget.Deadline(o.pacing(), now) - now
+		},
+		Wake: func(after time.Duration) error { return o.latch.ArmFrame(after) },
+	})
 	var err error
 	if o.vblanks, err = backend.NewVblankTimer(l, o.vblank); err != nil {
 		return nil, fmt.Errorf("virtual: %s: %w", name, err)
+	}
+	if o.latch, err = l.AddTimer(o.clock.Woke); err != nil {
+		return nil, errors.Join(fmt.Errorf("virtual: %s: %w", name, err), o.vblanks.Remove())
 	}
 	return o, nil
 }
@@ -74,7 +92,7 @@ func (o *Output) Close() error {
 	}
 	o.closed = true
 	o.clock.Cancel()
-	return errors.Join(o.vblanks.Remove(), o.freeTarget())
+	return errors.Join(o.vblanks.Remove(), o.latch.Remove(), o.freeTarget())
 }
 
 func (o *Output) Renew() error {
@@ -182,6 +200,10 @@ func (o *Output) frameReady() bool {
 
 func (o *Output) runFrame() error {
 	o.frames++
+	o.started, o.aimedAt = o.now(), 0
+	if p := o.pacing(); p.Anchored(o.started) {
+		o.aimedAt = p.Aim(o.started)
+	}
 	if err := o.handler.Frame(o); err != nil {
 		return err
 	}
@@ -217,6 +239,7 @@ func (o *Output) Present(render.Region) error {
 		return backend.Broken("virtual: present on %s without BeginFrame", o.name)
 	}
 	o.inFrame, o.drawn, o.pending = false, true, true
+	o.budget.Sample(o.now() - o.started)
 	return o.arm()
 }
 
@@ -231,6 +254,16 @@ func (o *Output) arm() error {
 	return nil
 }
 
+func (o *Output) pacing() backend.Pacing {
+	interval := o.state.Mode.Interval()
+	return backend.Pacing{Vblank: o.vblanks.Last(), Refresh: interval, Paced: interval}
+}
+
+func (o *Output) LatchLead() time.Duration {
+	interval := o.state.Mode.Interval()
+	return min(o.budget.Lead(interval), interval)
+}
+
 func (o *Output) vblank() error {
 	idle := o.empties > 0
 	o.empties = 0
@@ -240,6 +273,9 @@ func (o *Output) vblank() error {
 		return nil
 	case o.pending:
 		o.pending = false
+		if o.aimedAt != 0 && p.Time > o.aimedAt+p.Refresh/2 {
+			o.budget.Missed(p.Refresh)
+		}
 		if err := o.handler.Presented(o, p); err != nil {
 			return err
 		}
