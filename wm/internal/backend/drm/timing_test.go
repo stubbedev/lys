@@ -1,6 +1,7 @@
 package drm
 
 import (
+	"fmt"
 	"image"
 	"testing"
 	"time"
@@ -349,8 +350,125 @@ func TestAPoweredOnCRTCIsNotAskedForItsVblankBeforeItsModeset(t *testing.T) {
 	r.at(o.lastFlip + 100*interval)
 	o.frameWait()
 	o.planesWait()
-	if r.dev.vblankReads != 0 || r.reports != nil || o.unanchored {
-		t.Fatalf("a CRTC powered on but not yet modeset was asked for its vblank %d times, reports %v, unanchored %v", r.dev.vblankReads, r.reports, o.unanchored)
+	if r.dev.vblankReads != 0 || r.reports != nil || o.anchor != readsVblank {
+		t.Fatalf("a CRTC powered on but not yet modeset was asked for its vblank %d times, reports %v, anchor %d", r.dev.vblankReads, r.reports, o.anchor)
+	}
+}
+
+func vblankOffError(crtc uint32) error {
+	return fmt.Errorf("%w: CRTC %d: %w", kdrm.ErrVblankOff, crtc, unix.EINVAL)
+}
+
+func (r *rig) idleRead(o *Output) {
+	r.t.Helper()
+	r.at(o.lastFlip + 1000*modeOf(o.mode).Interval() + 4*time.Millisecond)
+	o.planesWait()
+	r.advance(time.Millisecond)
+	o.planesWait()
+}
+
+func (r *rig) flipAFrame(o *Output, seq uint32) {
+	r.t.Helper()
+	r.advance(time.Millisecond)
+	if err := o.ScheduleFrame(); err != nil {
+		r.t.Fatal(err)
+	}
+	r.committedSince("a frame", o, len(r.dev.commits))
+	r.dev.flip(r.t, o.crtc.id, seq)
+	r.until("the frame's flip", func() bool { return !o.inFlight() })
+}
+
+func TestAFailedVblankReadIsRetriedOnlyWhenTheKernelMayAnswerIt(t *testing.T) {
+	for name, c := range map[string]struct {
+		fails   int
+		err     func(crtc uint32) error
+		reads   int
+		reports int
+		anchor  vblankAnchor
+	}{
+		"off until a flip":      {fails: 1, err: vblankOffError, reads: 2, anchor: readsVblank},
+		"off after a flip":      {fails: 2, err: vblankOffError, reads: 2, reports: 1, anchor: extrapolates},
+		"no vblank sequence":    {fails: 2, err: func(uint32) error { return fmt.Errorf("%w: %w", kdrm.ErrNoVblankSequence, unix.EOPNOTSUPP) }, reads: 1, anchor: extrapolates},
+		"an unknown errno":      {fails: 2, err: func(uint32) error { return unix.EIO }, reads: 1, reports: 1, anchor: extrapolates},
+		"an unknown errno once": {fails: 1, err: func(uint32) error { return unix.EIO }, reads: 1, reports: 1, anchor: extrapolates},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := start(t)
+			o := r.flipFirstFrame()
+			anchored := time.Duration(0)
+			r.dev.vblank = func(crtc uint32) (kdrm.Vblank, error) {
+				if r.dev.vblankReads <= c.fails {
+					return kdrm.Vblank{}, c.err(crtc)
+				}
+				anchored = r.now() - time.Millisecond
+				return kdrm.Vblank{Sequence: 9000, Time: anchored, Active: true}, nil
+			}
+			r.idleRead(o)
+			if r.dev.vblankReads != 1 || o.lastVblank != o.lastFlip {
+				t.Fatalf("one idle wake read the vblank %d times and moved its anchor %v from its flip", r.dev.vblankReads, o.lastVblank-o.lastFlip)
+			}
+			r.flipAFrame(o, 2)
+			r.idleRead(o)
+			if r.dev.vblankReads != c.reads || len(r.reports) != c.reports || o.anchor != c.anchor {
+				t.Fatalf("read the vblank %d times, reported %v, anchor %d; want %d reads, %d reports and anchor %d", r.dev.vblankReads, r.reports, o.anchor, c.reads, c.reports, c.anchor)
+			}
+			if c.anchor == readsVblank && o.lastVblank != anchored {
+				t.Fatalf("the retried read anchored at %v, want the CRTC's vblank at %v", o.lastVblank, anchored)
+			}
+			if c.anchor == extrapolates && o.lastVblank != o.lastFlip {
+				t.Fatalf("an output that extrapolates moved its anchor %v from its flip", o.lastVblank-o.lastFlip)
+			}
+		})
+	}
+}
+
+func TestAFlipStampedBeforeAnOffVblankReadDoesNotRetryIt(t *testing.T) {
+	r := start(t)
+	o := r.flipFirstFrame()
+	r.dev.vblank = func(crtc uint32) (kdrm.Vblank, error) { return kdrm.Vblank{}, vblankOffError(crtc) }
+	stale := o.lastFlip
+	r.at(stale + 1000*modeOf(o.mode).Interval())
+	if err := o.ScheduleFrame(); err != nil {
+		t.Fatal(err)
+	}
+	r.committedSince("a frame", o, len(r.dev.commits))
+	if r.dev.vblankReads != 1 || o.anchor != vblankOff {
+		t.Fatalf("the frame read the vblank %d times, anchor %d; want one read finding it off", r.dev.vblankReads, o.anchor)
+	}
+	now := r.dev.now
+	r.dev.now = func() time.Duration { return stale }
+	r.dev.flip(t, o.crtc.id, 2)
+	r.dev.now = now
+	r.until("the frame's flip", func() bool { return !o.inFlight() })
+	if o.anchor != vblankOff {
+		t.Fatalf("a flip event stamped with the vblank before the failed read left anchor %d, want the vblanks still off", o.anchor)
+	}
+	r.flipAFrame(o, 3)
+	if o.anchor != vblankRetry {
+		t.Fatalf("a flip after the failed read left anchor %d, want a retry", o.anchor)
+	}
+}
+
+func TestAModesetForgivesACRTCWhoseVblanksWereOff(t *testing.T) {
+	r := start(t)
+	o := r.flipFirstFrame()
+	r.dev.vblank = func(crtc uint32) (kdrm.Vblank, error) { return kdrm.Vblank{}, vblankOffError(crtc) }
+	r.idleRead(o)
+	r.flipAFrame(o, 2)
+	if o.anchor != vblankRetry {
+		t.Fatalf("a flip after the read failed left anchor %d, want a retry", o.anchor)
+	}
+	mode := modeOf(o.mode)
+	if err := o.Commit(backend.OutputState{Power: backend.PoweredOff, Mode: mode}); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.Commit(backend.OutputState{Power: backend.PoweredOn, Mode: mode}); err != nil {
+		t.Fatal(err)
+	}
+	r.flipAFrame(o, 3)
+	r.idleRead(o)
+	if r.dev.vblankReads != 2 || r.reports != nil || o.anchor != vblankOff {
+		t.Fatalf("after a modeset the off CRTC was read %d times, reported %v, anchor %d; want 2 reads, no report and its vblanks off", r.dev.vblankReads, r.reports, o.anchor)
 	}
 }
 

@@ -241,6 +241,8 @@ func (s *seat) frame(o *Output) {
 
 var seatDrivers = []string{"virtio_gpu", "vkms"}
 
+var vblankWhenOff = map[string]error{"virtio_gpu": kdrm.ErrNoVblankSequence, "vkms": kdrm.ErrVblankOff}
+
 func TestCursorMotionTakesOneRequestPerRefreshOnASeat(t *testing.T) {
 	for _, driver := range seatDrivers {
 		t.Run(driver, func(t *testing.T) {
@@ -385,6 +387,13 @@ func TestPowerOffAndDisableDuringAFlipOnASeat(t *testing.T) {
 			if active := s.property(o.crtc.id, kdrm.ObjectCRTC, "ACTIVE"); active != 0 {
 				t.Fatalf("CRTC %d is still active after power-off", o.crtc.id)
 			}
+			want := vblankWhenOff[driver]
+			var read error
+			s.until("the powered-off CRTC's vblanks off", func() bool {
+				_, read = s.dev.CRTCSequence(o.crtc.id)
+				return errors.Is(read, want)
+			})
+			t.Logf("the powered-off CRTC's vblank reads %v", read)
 			off := s.dev.commits[len(s.dev.commits)-1]
 			if off.flags&kdrm.AtomicNonblock == 0 || s.dev.errs[len(s.dev.errs)-1] != nil {
 				t.Fatalf("the power-off committed with flags %#x: %v", off.flags, s.dev.errs[len(s.dev.errs)-1])

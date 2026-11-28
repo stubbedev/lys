@@ -22,8 +22,11 @@ func TestAVblankCountTheDriverLacksIsItsOwnError(t *testing.T) {
 			t.Errorf("%s read as %v, want ErrNoVblankSequence", name, err)
 		}
 	}
-	if _, err := (crtcGetSequence{}).vblank("card0", unix.EINVAL); !errors.Is(err, unix.EINVAL) || errors.Is(err, ErrNoVblankSequence) {
-		t.Errorf("an inactive CRTC read as %v", err)
+	if _, err := (crtcGetSequence{}).vblank("card0", unix.EINVAL); !errors.Is(err, unix.EINVAL) || !errors.Is(err, ErrVblankOff) || errors.Is(err, ErrNoVblankSequence) {
+		t.Errorf("a CRTC whose vblanks are off read as %v, want ErrVblankOff", err)
+	}
+	if _, err := (crtcGetSequence{}).vblank("card0", unix.ENOENT); !errors.Is(err, unix.ENOENT) || errors.Is(err, ErrVblankOff) || errors.Is(err, ErrNoVblankSequence) {
+		t.Errorf("an unknown CRTC read as %v, want its errno alone", err)
 	}
 	v, err := (crtcGetSequence{active: 1, sequence: 7, sequenceNS: 123}).vblank("card0", nil)
 	if err != nil || v != (Vblank{Sequence: 7, Time: 123 * time.Nanosecond, Active: true}) {

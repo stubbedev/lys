@@ -1025,6 +1025,15 @@ const (
 	kmsFlip
 )
 
+type vblankAnchor uint8
+
+const (
+	readsVblank vblankAnchor = iota
+	vblankOff
+	vblankRetry
+	extrapolates
+)
+
 type inflight uint8
 
 const (
@@ -1086,7 +1095,8 @@ type Output struct {
 	lastFlip      time.Duration
 	lastVblank    time.Duration
 	vblankSeq     uint32
-	unanchored    bool
+	anchor        vblankAnchor
+	vblankOffAt   time.Duration
 	presented     uint64
 	color         colorBlobs
 	signal        signal
@@ -2042,6 +2052,7 @@ func (o *Output) commitFenced(s *scanout, fence backend.Fence) error {
 	o.sentOverlay()
 	if flags&kdrm.AtomicAllowModeset != 0 {
 		o.bpc = o.maxBPC()
+		o.anchorModeset()
 	}
 	o.kms, o.lit, o.inflight, o.torn, o.restate, o.extraFlips = kmsFlip, true, kernelFlip, torn, false, restated
 	o.queued = s
@@ -2381,23 +2392,49 @@ func (o *Output) frameWait() time.Duration {
 }
 
 func (o *Output) vblank(now time.Duration) time.Duration {
-	if o.lastVblank == 0 || now-o.lastVblank <= modeOf(o.mode).Interval() || o.unanchored || !o.lit || o.power != powerOn || o.kms != kmsFlip {
+	if o.lastVblank == 0 || now-o.lastVblank <= modeOf(o.mode).Interval() || o.anchor == vblankOff || o.anchor == extrapolates || !o.lit || o.power != powerOn || o.kms != kmsFlip {
 		return o.lastVblank
 	}
 	v, err := o.b.dev.CRTCSequence(o.crtc.id)
-	switch {
-	case errors.Is(err, kdrm.ErrNoVblankSequence):
-		o.unanchored = true
-	case err != nil:
-		o.unanchored = true
-		o.b.report(fmt.Errorf("drm: %s extrapolates its vblanks from its last flip, reading the CRTC's last vblank failed: %w", o.Name(), err))
-	case v.Active && v.Time > o.lastVblank && v.Time <= now:
+	if err != nil {
+		o.vblankFailed(err, now)
+		return o.lastVblank
+	}
+	o.anchor = readsVblank
+	if v.Active && v.Time > o.lastVblank && v.Time <= now {
 		o.lastVblank = v.Time
 		if o.vblankSeq != 0 {
 			o.vblankSeq = uint32(v.Sequence) //nolint:gosec // the vblank counter wraps at 32 bits, as the kernel's flip events report it
 		}
 	}
 	return o.lastVblank
+}
+
+func (o *Output) vblankFailed(err error, now time.Duration) {
+	switch {
+	case errors.Is(err, kdrm.ErrNoVblankSequence):
+		o.anchor = extrapolates
+	case errors.Is(err, kdrm.ErrVblankOff) && o.anchor == readsVblank:
+		o.anchor, o.vblankOffAt = vblankOff, now
+	case errors.Is(err, kdrm.ErrVblankOff):
+		o.anchor = extrapolates
+		o.b.report(fmt.Errorf("drm: %s extrapolates its vblanks from its last flip, its CRTC's vblanks stay off after a flip: %w", o.Name(), err))
+	default:
+		o.anchor = extrapolates
+		o.b.report(fmt.Errorf("drm: %s extrapolates its vblanks from its last flip, reading the CRTC's last vblank failed: %w", o.Name(), err))
+	}
+}
+
+func (o *Output) anchorFlipped() {
+	if o.anchor == vblankOff && o.lastFlip > o.vblankOffAt {
+		o.anchor = vblankRetry
+	}
+}
+
+func (o *Output) anchorModeset() {
+	if o.anchor != extrapolates {
+		o.anchor = readsVblank
+	}
 }
 
 func (o *Output) timeFrame(flip time.Duration) error {
@@ -2577,6 +2614,7 @@ func (o *Output) flipped(e kdrm.FlipEvent) error {
 	o.inflight = notInFlight
 	o.lastFlip = time.Duration(e.Sec)*time.Second + time.Duration(e.Usec)*time.Microsecond
 	o.lastVblank, o.vblankSeq = o.lastFlip, e.Sequence
+	o.anchorFlipped()
 	overlayFreed := o.overlayFlipped()
 	timing := o.timeFrame(o.lastFlip)
 	if c := o.cursor; c != nil && c.queued != nil {
