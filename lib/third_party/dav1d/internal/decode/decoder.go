@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"math/bits"
+	"runtime"
 	"sync"
 
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/cdf"
@@ -18,28 +19,29 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/warpmv"
 )
 
-// Settings mirror the Dav1dSettings a caller chooses.
+// Settings mirror the Dav1dSettings a caller chooses. FrameSizeLimit is
+// the largest frame area, in pixels, the decoder takes; 0 is
+// DefaultFrameSizeLimit. Threads is the most goroutines a frame decodes
+// on, 0 for GOMAXPROCS; with 1 everything runs on the calling goroutine.
 type Settings struct {
 	OperatingPoint int
 	AllLayers      bool
+	FrameSizeLimit int
+	Threads        int
 }
 
-// FrameSizeLimit is the largest frame area, in pixels, the decoder takes:
-// libavif's default image size limit.
-const FrameSizeLimit = 16384 * 16384
+// DefaultFrameSizeLimit is libavif's default image size limit.
+const DefaultFrameSizeLimit = 16384 * 16384
 
 // refPicture is a reference slot's picture of either pixel type.
 type refPicture interface {
 	header() *obu.FrameHeader
 	release()
-	clearShowable()
 	share() refPicture
 }
 
 func (p *picture[P]) header() *obu.FrameHeader { return p.frameHdr }
 func (p *picture[P]) release()                 { p.unref() }
-func (p *picture[P]) isShowable() bool         { return p.showable }
-func (p *picture[P]) clearShowable()           { p.showable = false }
 func (p *picture[P]) share() refPicture        { return p.ref() }
 
 type refSlot struct {
@@ -75,10 +77,11 @@ func (o *outPicture) clear() {
 }
 
 type typedState[P levels.Pixel] struct {
-	fc   frameContext[P]
-	t    taskContext[P]
-	dsp  dspContext[P]
-	pics picturePool[P]
+	fc    frameContext[P]
+	t     taskContext[P]
+	tiles []*taskContext[P]
+	dsp   dspContext[P]
+	pics  picturePool[P]
 }
 
 // Decoder is dav1d's Dav1dContext for single-threaded decoding.
@@ -144,7 +147,7 @@ func invalid(format string, args ...any) error {
 // decodes it until a picture is ready or the data is consumed.
 func (d *Decoder) SendData(data []byte) error {
 	if len(d.in) != 0 {
-		return errors.New("dav1d: previous data not consumed")
+		return errors.New("previous data not consumed")
 	}
 	d.in = data
 	return d.genPicture()
@@ -297,7 +300,7 @@ func (d *Decoder) parseObus(data []byte) (int, error) {
 			return 0, invalid("sequence header overruns its OBU")
 		}
 		if d.settings.OperatingPoint >= seq.NumOperatingPoints {
-			return 0, fmt.Errorf("dav1d: operating point %d out of the sequence's %d", d.settings.OperatingPoint, seq.NumOperatingPoints)
+			return 0, fmt.Errorf("operating point %d out of the sequence's %d", d.settings.OperatingPoint, seq.NumOperatingPoints)
 		}
 		d.operatingPointIdc = uint32(seq.OperatingPoints[d.settings.OperatingPoint].Idc)
 		spatialMask := d.operatingPointIdc >> 8
@@ -337,9 +340,13 @@ func (d *Decoder) parseObus(data []byte) (int, error) {
 				return 0, fmt.Errorf("%w: frame header: %w", ErrInvalidData, err)
 			}
 		}
-		if int64(hdr.Width[1])*int64(hdr.Height) > FrameSizeLimit {
+		limit := int64(d.settings.FrameSizeLimit)
+		if limit <= 0 {
+			limit = DefaultFrameSizeLimit
+		}
+		if int64(hdr.Width[1])*int64(hdr.Height) > limit {
 			d.frameHdr = nil
-			return 0, fmt.Errorf("dav1d: frame size %dx%d exceeds the limit of %d pixels", hdr.Width[1], hdr.Height, FrameSizeLimit)
+			return 0, fmt.Errorf("frame size %dx%d exceeds the limit of %d pixels", hdr.Width[1], hdr.Height, limit)
 		}
 		if typ != levels.ObuFrame {
 			break
@@ -422,7 +429,6 @@ func (d *Decoder) showExisting(hdr *obu.FrameHeader) error {
 	d.newTemporalUnit = false
 	if slot.frameHdr.FrameType == levels.FrameTypeKey {
 		r := hdr.ExistingFrameIdx
-		slot.p.clearShowable()
 		for i := range d.refs {
 			if i == r {
 				continue
@@ -454,6 +460,10 @@ func submitFrame[P levels.Pixel](d *Decoder) error {
 	seq := d.seqHdr
 	f.seqHdr, f.frameHdr = seq, hdr
 	f.dsp = &st.dsp
+	f.threads = d.settings.Threads
+	if f.threads <= 0 {
+		f.threads = runtime.GOMAXPROCS(0)
+	}
 	bpc := seq.BitDepth()
 
 	var refCodedWidth [7]int
@@ -513,8 +523,6 @@ func submitFrame[P levels.Pixel](d *Decoder) error {
 	f.tiles = d.tiles
 
 	srCur := st.pics.alloc(hdr.Width[1], hdr.Height, seq, hdr)
-	srCur.visible = hdr.ShowFrame
-	srCur.showable = hdr.ShowableFrame
 	f.srCur = srCur
 	if hdr.Width[0] != hdr.Width[1] {
 		f.cur = st.pics.alloc(hdr.Width[0], hdr.Height, seq, hdr)
@@ -673,6 +681,17 @@ func decodeFrame[P levels.Pixel](st *typedState[P]) error {
 		return fmt.Errorf("%w: %w", ErrInvalidData, err)
 	}
 	t.f = f
+	n := 0
+	if f.threads > 1 {
+		n = min(f.threads, f.frameHdr.Tiling.Cols) - 1
+	}
+	for len(st.tiles) < n {
+		st.tiles = append(st.tiles, &taskContext[P]{})
+	}
+	f.tileTasks = st.tiles[:n]
+	for _, wt := range f.tileTasks {
+		wt.f = f
+	}
 	if err := t.decodeFrameMain(); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidData, err)
 	}

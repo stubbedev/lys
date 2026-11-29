@@ -33,17 +33,17 @@ The default CDFs (`cdf.c`), the quantizer matrices (`qm.c`, after
 
 ## What is left out
 
-- All assembly, and dav1d's frame and tile threading: frames decode one at
-  a time on the calling goroutine. dav1d's two-pass frame-thread path
-  (`frame_thread.pass`) and the `lowest_px` bookkeeping it needs are not
-  ported.
+- All assembly, and dav1d's thread pool and task scheduler
+  (`thread_task.c`): frames decode one at a time, and dav1d's two-pass
+  frame-thread path (`frame_thread.pass`) and the `lowest_px` bookkeeping
+  it needs are not ported. In its place, see below, tile columns and the
+  in-loop filters run on goroutines of their own.
 - The picture allocator callbacks, logging, metadata OBUs (HDR10, ITU-T
   T.35) and `Dav1dDataProps`.
-- Settings beyond the operating point and all-layers choice: strict
-  standard compliance is off (dav1d's library default), every frame type is
-  decoded, film grain is applied, invisible frames are not output, and
-  frames larger than 16384x16384 pixels (libavif's default image size
-  limit) are refused.
+- Settings beyond the operating point, all-layers choice, frame size limit
+  and thread count: strict standard compliance is off (dav1d's library
+  default), every frame type is decoded, film grain is applied and
+  invisible frames are not output.
 
 ## What lys changed
 
@@ -59,8 +59,25 @@ The default CDFs (`cdf.c`), the quantizer matrices (`qm.c`, after
   per decoder. Output pictures are copied into `uint16` planes of their own,
   so a caller may keep or release them on any goroutine.
 
+- `Settings.FrameSizeLimit` of 0 is 16384x16384 pixels (libavif's default
+  image size limit) instead of dav1d's no limit, so no stream can make the
+  decoder allocate without bound.
+- Threading (`Settings.Threads`, 0 for GOMAXPROCS): the tile columns of a
+  superblock row decode on as many goroutines, each with its own task
+  context, and each row's deblocking, CDEF, superres and loop restoration
+  run on a goroutine of their own while the following rows decode. That is
+  sound because a row's filters change only that row and the bottom of the
+  row above, while decoding a row reads the pre-filter edge dav1d keeps in
+  `ipred_edge`, never the filtered pixels above it. dav1d's own tile
+  threading, which also filters superblock rows in parallel with each other
+  through per-row line buffers, is not ported. The output does not depend
+  on the thread count; `TestBitExactWithDav1d` checks one and four.
+
 ## Verified against upstream
 
 Every stream in `testdata` decodes to the same planes as the dav1d 1.5.3
-CLI gives (`TestBitExactWithDav1d` compares the md5 dav1d's md5 muxer
-writes); `testdata/README` lists how each was made.
+CLI gives (`TestBitExactWithDav1d` and `TestAOMVectors` compare the md5
+dav1d's md5 muxer writes); `testdata/README` lists how each was made, and
+`testdata/aom` holds the small AOMedia test vectors libaom's test suite
+decodes, with the larger ones read from `LYS_DAV1D_AOM_VECTORS` when set.
+A 4000x3000 photograph (avifenc -s 6 -q 60) decodes bit-exactly too.

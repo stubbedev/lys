@@ -216,7 +216,8 @@ func (f *frameContext[P]) loopfilterSbrowCols(p [3]int, lflvl []av1Filter, sby, 
 			if x == 0 && xx == 0 {
 				continue
 			}
-			var hm [3]uint32
+			hm := &f.lfMaskScratch
+			*hm = [3]uint32{}
 			if starty4 == 0 {
 				for k := range 3 {
 					hm[k] = uint32(mask[xx][k][0])
@@ -229,7 +230,7 @@ func (f *frameContext[P]) loopfilterSbrowCols(p [3]int, lflvl []av1Filter, sby, 
 					hm[k] = uint32(mask[xx][k][1])
 				}
 			}
-			f.lfSb(0, 0, cur.data[0], ptr+xx*4, cur.stride[0], &hm, (levelOff+x*32+xx)*4, endy4-starty4)
+			f.lfSb(0, 0, cur.data[0], ptr+xx*4, cur.stride[0], hm, (levelOff+x*32+xx)*4, endy4-starty4)
 		}
 		ptr += 128
 	}
@@ -246,7 +247,8 @@ func (f *frameContext[P]) loopfilterSbrowCols(p [3]int, lflvl []av1Filter, sby, 
 			if x == 0 && xx == 0 {
 				continue
 			}
-			var hm [3]uint32
+			hm := &f.lfMaskScratch
+			*hm = [3]uint32{}
 			if starty4 == 0 {
 				for k := range 2 {
 					hm[k] = uint32(mask[xx][k][0])
@@ -260,8 +262,8 @@ func (f *frameContext[P]) loopfilterSbrowCols(p [3]int, lflvl []av1Filter, sby, 
 				}
 			}
 			lv := (levelOff + x*(32>>ssHor) + xx) * 4
-			f.lfSb(1, 0, cur.data[1], p[1]+uvOff+xx*4, cur.stride[1], &hm, lv+2, uvEndy4-(starty4>>ssVer))
-			f.lfSb(1, 0, cur.data[2], p[2]+uvOff+xx*4, cur.stride[1], &hm, lv+3, uvEndy4-(starty4>>ssVer))
+			f.lfSb(1, 0, cur.data[1], p[1]+uvOff+xx*4, cur.stride[1], hm, lv+2, uvEndy4-(starty4>>ssVer))
+			f.lfSb(1, 0, cur.data[2], p[2]+uvOff+xx*4, cur.stride[1], hm, lv+3, uvEndy4-(starty4>>ssVer))
 		}
 		uvOff += 128 >> ssHor
 	}
@@ -290,12 +292,13 @@ func (f *frameContext[P]) loopfilterSbrowRows(p [3]int, lflvl []av1Filter, sby i
 			if !haveTop && y == 0 {
 				continue
 			}
-			vm := [3]uint32{
+			vm := &f.lfMaskScratch
+			*vm = [3]uint32{
 				uint32(mask[y][0][0]) | uint32(mask[y][0][1])<<16,
 				uint32(mask[y][1][0]) | uint32(mask[y][1][1])<<16,
 				uint32(mask[y][2][0]) | uint32(mask[y][2][1])<<16,
 			}
-			f.lfSb(0, 1, cur.data[0], dst, ls, &vm, lv*4+1, w)
+			f.lfSb(0, 1, cur.data[0], dst, ls, vm, lv*4+1, w)
 		}
 	}
 
@@ -313,12 +316,13 @@ func (f *frameContext[P]) loopfilterSbrowRows(p [3]int, lflvl []av1Filter, sby i
 			if !haveTop && y == 0 {
 				continue
 			}
-			vm := [3]uint32{
+			vm := &f.lfMaskScratch
+			*vm = [3]uint32{
 				uint32(mask[y][0][0]) | uint32(mask[y][0][1])<<(16>>ssHor),
 				uint32(mask[y][1][0]) | uint32(mask[y][1][1])<<(16>>ssHor),
 			}
-			f.lfSb(1, 1, cur.data[1], p[1]+offL, uls, &vm, lv*4+2, w)
-			f.lfSb(1, 1, cur.data[2], p[2]+offL, uls, &vm, lv*4+3, w)
+			f.lfSb(1, 1, cur.data[1], p[1]+offL, uls, vm, lv*4+2, w)
+			f.lfSb(1, 1, cur.data[2], p[2]+offL, uls, vm, lv*4+3, w)
 		}
 	}
 }
@@ -381,8 +385,7 @@ func backup2x8[P levels.Pixel](dst *[3][8][2]P, cur *picture[P], src [3]int, xOf
 }
 
 // cdefBrow is dav1d_cdef_brow for single-threaded decoding.
-func (t *taskContext[P]) cdefBrow(p [3]int, lflvl []av1Filter, byStart, byEnd int) {
-	f := t.f
+func (f *frameContext[P]) cdefBrow(p [3]int, lflvl []av1Filter, byStart, byEnd int) {
 	cur := f.cur
 	bitdepthMin8 := cur.bpc - 8
 	edges := cdef.HaveBottom
@@ -399,12 +402,12 @@ func (t *taskContext[P]) cdefBrow(p [3]int, lflvl []av1Filter, byStart, byEnd in
 	ssHor := b2i(layout != levels.PixelLayoutI444)
 	uvDir := &uvDirs[b2i(layout == levels.PixelLayoutI422)]
 	yStride, uvStride := cur.stride[0], cur.stride[1]
-	lrBak := &t.f.cdefLrBak
+	lrBak := &f.cdefLrBak
 	bdMax := f.bitdepthMax
 
 	bit := 0
 	for by := byStart; by < byEnd; by, edges = by+2, edges|cdef.HaveTop {
-		tf := t.topPreCdefToggle
+		tf := f.topPreCdefToggle
 		byIdx := (by & 30) >> 1
 		if by+2 >= f.bh {
 			edges &^= cdef.HaveBottom
@@ -511,23 +514,22 @@ func (t *taskContext[P]) cdefBrow(p [3]int, lflvl []av1Filter, byStart, byEnd in
 		ptrs[0] += 8 * yStride
 		ptrs[1] += 8 * uvStride >> ssVer
 		ptrs[2] += 8 * uvStride >> ssVer
-		t.topPreCdefToggle ^= 1
+		f.topPreCdefToggle ^= 1
 	}
 }
 
-func (t *taskContext[P]) filterSbrowCdef(sby int) {
-	f := t.f
+func (f *frameContext[P]) filterSbrowCdef(sby int) {
 	sbsz := f.sbStep
 	p := f.sbrowOffsets(f.cur, sby)
 	start := sby * sbsz
 	if sby != 0 {
 		ssVer := b2i(f.cur.layout == levels.PixelLayoutI420)
 		pUp := [3]int{p[0] - 8*f.cur.stride[0], p[1] - (8 * f.cur.stride[1] >> ssVer), p[2] - (8 * f.cur.stride[1] >> ssVer)}
-		t.cdefBrow(pUp, f.lfMaskRow(sby-1), start-2, start)
+		f.cdefBrow(pUp, f.lfMaskRow(sby-1), start-2, start)
 	}
 	nBlks := sbsz - 2*b2i(sby+1 < f.sbh)
 	end := min(start+nBlks, f.bh)
-	t.cdefBrow(p, f.lfMaskRow(sby), start, end)
+	f.cdefBrow(p, f.lfMaskRow(sby), start, end)
 }
 
 func (f *frameContext[P]) filterSbrowResize(sby int) {
@@ -706,12 +708,11 @@ func (f *frameContext[P]) filterSbrowLr(sby int) {
 
 // filterSbrow is dav1d_filter_sbrow: deblocking, CDEF, superres and loop
 // restoration of one superblock row.
-func (t *taskContext[P]) filterSbrow(sby int) {
-	f := t.f
+func (f *frameContext[P]) filterSbrow(sby int) {
 	f.filterSbrowDeblockCols(sby)
 	f.filterSbrowDeblockRows(sby)
 	if f.seqHdr.Cdef {
-		t.filterSbrowCdef(sby)
+		f.filterSbrowCdef(sby)
 	}
 	if f.frameHdr.Width[0] != f.frameHdr.Width[1] {
 		f.filterSbrowResize(sby)

@@ -146,9 +146,8 @@ type taskContext[P levels.Pixel] struct {
 	edge       [257]P
 	pal        [3][8]P
 
-	warpmv           levels.WarpedMotionParams
-	lfMask           *av1Filter
-	topPreCdefToggle int
-	curSbCdefIdx     []int8
-	tl4x4Filter      levels.Filter2d
+	warpmv       levels.WarpedMotionParams
+	lfMask       *av1Filter
+	curSbCdefIdx []int8
+	tl4x4Filter  levels.Filter2d
 }

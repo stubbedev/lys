@@ -117,20 +117,21 @@ func (s *Context) Uniform(n uint32) uint32 {
 // SymbolAdapt is dav1d_msac_decode_symbol_adapt: one of nSymbols+1 symbols
 // with the inverse CDF cdf[:nSymbols] and its adaptation count cdf[nSymbols].
 func (s *Context) SymbolAdapt(cdf []uint16, nSymbols int) int {
+	cdf = cdf[:nSymbols+1]
 	c := uint32(s.dif >> (winSize - 16))
 	r := s.rng >> 8
-	var u uint32
+	u := s.rng
 	v := s.rng
-	val := -1
-	for {
-		val++
-		u = v
-		v = r * uint32(cdf[val]>>probShift)
-		v >>= 7 - probShift
-		v += minProb * uint32(nSymbols-val)
+	val := 0
+	for ; val < nSymbols; val++ {
+		v = (r*uint32(cdf[val]>>probShift))>>(7-probShift) + minProb*uint32(nSymbols-val)
 		if c >= v {
 			break
 		}
+		u = v
+	}
+	if val == nSymbols {
+		v = 0
 	}
 	s.norm(s.dif-uint64(v)<<(winSize-16), u-v)
 	if s.allowUpdateCDF {
@@ -139,11 +140,10 @@ func (s *Context) SymbolAdapt(cdf []uint16, nSymbols int) int {
 		if nSymbols > 2 {
 			rate++
 		}
-		i := 0
-		for ; i < val; i++ {
+		for i := range cdf[:val] {
 			cdf[i] += (32768 - cdf[i]) >> rate
 		}
-		for ; i < nSymbols; i++ {
+		for i := val; i < nSymbols; i++ {
 			cdf[i] -= cdf[i] >> rate
 		}
 		if count < 32 {

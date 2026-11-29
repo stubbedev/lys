@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -91,59 +93,127 @@ func temporalUnits(t *testing.T, data []byte) [][]byte {
 	return units
 }
 
-type fixture struct {
-	name string
-	md5  string
+// ivfFrames splits an IVF file into its frames, one temporal unit each.
+func ivfFrames(t *testing.T, data []byte) [][]byte {
+	if len(data) < 32 || string(data[:4]) != "DKIF" {
+		t.Fatal("not an IVF file")
+	}
+	var units [][]byte
+	for i := int(binary.LittleEndian.Uint16(data[6:])); i+12 <= len(data); {
+		n := int(binary.LittleEndian.Uint32(data[i:]))
+		units = append(units, data[i+12:i+12+n])
+		i += 12 + n
+	}
+	return units
 }
 
-func readFixtures(t *testing.T) []fixture {
-	b, err := os.ReadFile(filepath.Join("testdata", "md5.txt"))
+type fixture struct {
+	name     string
+	md5      string
+	settings Settings
+	desc     string
+}
+
+func readFixtures(t *testing.T, list string) []fixture {
+	b, err := os.ReadFile(filepath.Join("testdata", list))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var fs []fixture
 	for _, line := range bytes.Split(bytes.TrimSpace(b), []byte("\n")) {
 		f := bytes.Fields(line)
-		if len(f) != 2 {
-			t.Fatalf("bad md5.txt line %q", line)
+		if len(f) < 2 {
+			t.Fatalf("bad %s line %q", list, line)
 		}
-		fs = append(fs, fixture{name: string(f[1]), md5: string(f[0])})
+		fx := fixture{name: string(f[1]), md5: string(f[0]), settings: Settings{AllLayers: true}, desc: string(f[1])}
+		for _, kv := range f[2:] {
+			k, v, _ := bytes.Cut(kv, []byte("="))
+			n, err := strconv.Atoi(string(v))
+			if err != nil {
+				t.Fatalf("bad setting %q in %s", kv, list)
+			}
+			switch string(k) {
+			case "oppoint":
+				fx.settings.OperatingPoint = n
+			case "alllayers":
+				fx.settings.AllLayers = n != 0
+			default:
+				t.Fatalf("unknown setting %q in %s", k, list)
+			}
+			fx.desc += "/" + string(kv)
+		}
+		fs = append(fs, fx)
 	}
 	return fs
 }
 
 func decodeAll(t *testing.T, data []byte) []*Picture {
-	d := NewDecoder(Settings{AllLayers: true})
+	return decodeWith(t, data, Settings{AllLayers: true}, false)
+}
+
+func decodeWith(t *testing.T, data []byte, s Settings, ivf bool) []*Picture {
+	d := NewDecoder(s)
+	units := ivfFrames
+	if !ivf {
+		units = temporalUnits
+	}
 	var pics []*Picture
-	for _, tu := range temporalUnits(t, data) {
+	for _, tu := range units(t, data) {
 		p, err := d.Decode(tu)
 		for ; p != nil && err == nil; p, err = d.Next() {
 			pics = append(pics, p)
 		}
 		if err != nil {
-			t.Fatalf("frame %d: %v", len(pics), err)
+			t.Fatalf("picture %d: %v", len(pics), err)
 		}
 	}
 	return pics
 }
 
+// checkFixture decodes a stream on one goroutine and on four, and holds
+// both to dav1d's md5.
+func checkFixture(t *testing.T, dir string, fx fixture) {
+	data, err := os.ReadFile(filepath.Join(dir, fx.name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, threads := range []int{1, 4} {
+		s := fx.settings
+		s.Threads = threads
+		pics := decodeWith(t, data, s, strings.HasSuffix(fx.name, ".ivf"))
+		if len(pics) == 0 {
+			t.Fatal("no pictures")
+		}
+		if got := md5Sum(pics); got != fx.md5 {
+			t.Errorf("%d threads: md5 of %d pictures is %s, dav1d gives %s", threads, len(pics), got, fx.md5)
+		}
+		for _, p := range pics {
+			p.Release()
+		}
+	}
+}
+
 func TestBitExactWithDav1d(t *testing.T) {
-	for _, fx := range readFixtures(t) {
-		t.Run(fx.name, func(t *testing.T) {
-			data, err := os.ReadFile(filepath.Join("testdata", fx.name))
-			if err != nil {
-				t.Fatal(err)
+	for _, fx := range readFixtures(t, "md5.txt") {
+		t.Run(fx.desc, func(t *testing.T) { checkFixture(t, "testdata", fx) })
+	}
+}
+
+// TestAOMVectors holds AOMedia's test vectors, the ones libaom's test suite
+// decodes, to dav1d's output. The small ones are in testdata/aom; the
+// others are read from the directory LYS_DAV1D_AOM_VECTORS names.
+func TestAOMVectors(t *testing.T) {
+	ext := os.Getenv("LYS_DAV1D_AOM_VECTORS")
+	for _, fx := range readFixtures(t, "aom.txt") {
+		t.Run(fx.desc, func(t *testing.T) {
+			dir := filepath.Join("testdata", "aom")
+			if _, err := os.Stat(filepath.Join(dir, fx.name)); err != nil {
+				if ext == "" {
+					t.Skipf("%s is not committed: set LYS_DAV1D_AOM_VECTORS to a directory holding it, from https://storage.googleapis.com/aom-test-data/%s", fx.name, fx.name)
+				}
+				dir = ext
 			}
-			pics := decodeAll(t, data)
-			if len(pics) == 0 {
-				t.Fatal("no pictures")
-			}
-			if got := md5Sum(pics); got != fx.md5 {
-				t.Errorf("md5 of %d pictures is %s, dav1d gives %s", len(pics), got, fx.md5)
-			}
-			for _, p := range pics {
-				p.Release()
-			}
+			checkFixture(t, dir, fx)
 		})
 	}
 }

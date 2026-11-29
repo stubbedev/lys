@@ -32,45 +32,49 @@ type lfState[P levels.Pixel] struct {
 // frameContext is dav1d's Dav1dFrameContext: the state of the frame being
 // decoded. Its buffers are kept from frame to frame and grown when needed.
 type frameContext[P levels.Pixel] struct {
-	seqHdr         *obu.SequenceHeader
-	frameHdr       *obu.FrameHeader
-	refp           [7]*picture[P]
-	cur            *picture[P]
-	srCur          *picture[P]
-	mvs            *refBuf[refmvsTemporalBlock]
-	refMvs         [7][]refmvsTemporalBlock
-	curSegmap      []uint8
-	prevSegmap     []uint8
-	curSegmapBuf   *refBuf[uint8]
-	refpoc         [7]uint8
-	refrefpoc      [7][7]uint8
-	gmvWarpAllowed [7]bool
-	inCdf          *cdf.Context
-	outCdf         *cdf.Context
-	svc            [7][2]scalableMotionParams
-	resizeStep     [2]int
-	resizeStart    [2]int
-	ts             []tileState
-	dsp            *dspContext[P]
-	ipredEdge      [3][]P
-	b4Stride       int
-	w4, h4         int
-	bw, bh         int
-	sb128w, sb128h int
-	sbh            int
-	sbShift        int
-	sbStep         int
-	srSb128w       int
-	dq             [levels.MaxSegments][3][2]uint16
-	qm             [levels.NRectTxSizes][3][]uint8
-	a              []blockContext
-	rf             refmvsFrame
-	jntWeights     [7][7]uint8
-	bitdepthMax    int
-	lf             lfState[P]
-	tiles          []tileGroup
-	cdefLrBak      [2][3][8][2]P
-	lrBorder       [2][128 + 8][4]P
+	seqHdr           *obu.SequenceHeader
+	frameHdr         *obu.FrameHeader
+	refp             [7]*picture[P]
+	cur              *picture[P]
+	srCur            *picture[P]
+	mvs              *refBuf[refmvsTemporalBlock]
+	refMvs           [7][]refmvsTemporalBlock
+	curSegmap        []uint8
+	prevSegmap       []uint8
+	curSegmapBuf     *refBuf[uint8]
+	refpoc           [7]uint8
+	refrefpoc        [7][7]uint8
+	gmvWarpAllowed   [7]bool
+	inCdf            *cdf.Context
+	outCdf           *cdf.Context
+	svc              [7][2]scalableMotionParams
+	resizeStep       [2]int
+	resizeStart      [2]int
+	ts               []tileState
+	dsp              *dspContext[P]
+	ipredEdge        [3][]P
+	b4Stride         int
+	w4, h4           int
+	bw, bh           int
+	sb128w, sb128h   int
+	sbh              int
+	sbShift          int
+	sbStep           int
+	srSb128w         int
+	dq               [levels.MaxSegments][3][2]uint16
+	qm               [levels.NRectTxSizes][3][]uint8
+	a                []blockContext
+	rf               refmvsFrame
+	jntWeights       [7][7]uint8
+	bitdepthMax      int
+	lf               lfState[P]
+	tiles            []tileGroup
+	cdefLrBak        [2][3][8][2]P
+	lrBorder         [2][128 + 8][4]P
+	lfMaskScratch    [3]uint32
+	topPreCdefToggle int
+	threads          int
+	tileTasks        []*taskContext[P]
 }
 
 func grow[T any](s []T, n int) []T {
@@ -478,32 +482,112 @@ func (t *taskContext[P]) decodeTileSbrow() error {
 }
 
 // decodeFrameMain is dav1d_decode_frame_main: tiles and filters of every
-// superblock row in turn.
+// superblock row in turn. With more than one thread the filters of a row
+// run on a goroutine of their own while the next rows decode: a row's
+// filters touch only that row and the bottom of the one above, while
+// decoding reads the pre-filter top edge from ipredEdge, never the pixels
+// of the rows above.
 func (t *taskContext[P]) decodeFrameMain() error {
 	f := t.f
 	hdr := f.frameHdr
 	for n := range f.sb128w * hdr.Tiling.Rows {
 		resetContext(&f.a[n], hdr.FrameType.IsKeyOrIntra())
 	}
+	var rows chan int
+	var done chan struct{}
+	if f.threads > 1 {
+		rows = make(chan int, f.sbh)
+		done = make(chan struct{})
+		go func() {
+			defer close(done)
+			for sby := range rows {
+				f.filterSbrow(sby)
+			}
+		}()
+	}
+	err := t.decodeRows(rows, f.tileTasks)
+	if rows != nil {
+		close(rows)
+		<-done
+	}
+	return err
+}
+
+// tileWorker decodes the tile columns col, col+step, ... of each
+// superblock row it is handed.
+type tileWorker[P levels.Pixel] struct {
+	t    *taskContext[P]
+	jobs chan int
+	errs chan error
+}
+
+func (t *taskContext[P]) decodeTileCols(by, first, step int) error {
+	f := t.f
+	hdr := f.frameHdr
+	sby := by >> f.sbShift
+	row := 0
+	for row+1 < hdr.Tiling.Rows && int(hdr.Tiling.RowStartSB[row+1]) <= sby {
+		row++
+	}
+	for tileCol := first; tileCol < hdr.Tiling.Cols; tileCol += step {
+		t.by = by
+		t.ts = &f.ts[row*hdr.Tiling.Cols+tileCol]
+		if err := t.decodeTileSbrow(); err != nil {
+			return fmt.Errorf("tile %d: %w", row*hdr.Tiling.Cols+tileCol, err)
+		}
+	}
+	return nil
+}
+
+func (t *taskContext[P]) decodeRows(rows chan<- int, extra []*taskContext[P]) error {
+	f := t.f
+	hdr := f.frameHdr
 	sb128 := b2i(f.seqHdr.SB128)
+	step := 1 + len(extra)
+	workers := make([]tileWorker[P], len(extra))
+	for i, wt := range extra {
+		w := &workers[i]
+		w.t, w.jobs, w.errs = wt, make(chan int), make(chan error)
+		go func() {
+			for by := range w.jobs {
+				w.errs <- w.t.decodeTileCols(by, i+1, step)
+			}
+		}()
+	}
+	defer func() {
+		for i := range workers {
+			close(workers[i].jobs)
+		}
+	}()
 	for tileRow := 0; tileRow < hdr.Tiling.Rows; tileRow++ {
 		sbhEnd := min(int(hdr.Tiling.RowStartSB[tileRow+1]), f.sbh)
 		for sby := int(hdr.Tiling.RowStartSB[tileRow]); sby < sbhEnd; sby++ {
-			t.by = sby << (4 + sb128)
-			byEnd := (t.by + f.sbStep) >> 1
+			by := sby << (4 + sb128)
+			byEnd := (by + f.sbStep) >> 1
 			if hdr.UseRefFrameMvs {
-				f.rf.loadTmvs(tileRow, 0, f.bw>>1, t.by>>1, byEnd)
+				f.rf.loadTmvs(tileRow, 0, f.bw>>1, by>>1, byEnd)
 			}
-			for tileCol := 0; tileCol < hdr.Tiling.Cols; tileCol++ {
-				t.ts = &f.ts[tileRow*hdr.Tiling.Cols+tileCol]
-				if err := t.decodeTileSbrow(); err != nil {
-					return fmt.Errorf("tile %d: %w", tileRow*hdr.Tiling.Cols+tileCol, err)
+			for i := range workers {
+				workers[i].jobs <- by
+			}
+			err := t.decodeTileCols(by, 0, step)
+			for i := range workers {
+				if werr := <-workers[i].errs; err == nil {
+					err = werr
 				}
 			}
-			if hdr.FrameType.IsInterOrSwitch() {
-				t.rt.saveTmvs(0, f.bw>>1, t.by>>1, byEnd)
+			if err != nil {
+				return err
 			}
-			t.filterSbrow(sby)
+			t.by = by
+			if hdr.FrameType.IsInterOrSwitch() {
+				t.rt.saveTmvs(0, f.bw>>1, by>>1, byEnd)
+			}
+			if rows != nil {
+				rows <- sby
+			} else {
+				f.filterSbrow(sby)
+			}
 		}
 	}
 	return nil

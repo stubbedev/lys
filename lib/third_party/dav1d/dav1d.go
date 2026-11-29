@@ -22,13 +22,25 @@ const (
 )
 
 // Settings mirror the Dav1dSettings libavif sets: OperatingPoint selects
-// the operating point of a scalable stream, and AllLayers outputs every
-// spatial layer instead of only the highest of that operating point. The
-// zero value is libavif's default.
+// the operating point of a scalable stream, AllLayers outputs every
+// spatial layer instead of only the highest of that operating point, and
+// FrameSizeLimit is the most pixels a frame (after superres) may have,
+// checked before anything is allocated for it. A FrameSizeLimit of 0 is
+// DefaultFrameSizeLimit. Threads is the most goroutines a frame decodes on,
+// as Dav1dSettings.n_threads: 0 is GOMAXPROCS, and 1 decodes on the calling
+// goroutine alone. Tile columns decode in parallel, and each superblock
+// row's in-loop filters run while the next rows decode; the output does not
+// depend on Threads. The zero value is libavif's default.
 type Settings struct {
 	OperatingPoint int
 	AllLayers      bool
+	FrameSizeLimit int
+	Threads        int
 }
+
+// DefaultFrameSizeLimit is the frame size limit of a zero Settings:
+// 16384x16384 pixels, libavif's default image size limit.
+const DefaultFrameSizeLimit = decode.DefaultFrameSizeLimit
 
 // Picture is a decoded frame. Planes hold the samples of Y, U and V as
 // uint16 at every bit depth, Stride is in samples; U and V are nil for
@@ -79,7 +91,7 @@ type Decoder struct {
 
 // NewDecoder returns a decoder with the given settings.
 func NewDecoder(s Settings) *Decoder {
-	return &Decoder{d: decode.New(decode.Settings{OperatingPoint: s.OperatingPoint, AllLayers: s.AllLayers})}
+	return &Decoder{d: decode.New(decode.Settings{OperatingPoint: s.OperatingPoint, AllLayers: s.AllLayers, FrameSizeLimit: s.FrameSizeLimit, Threads: s.Threads})}
 }
 
 func wrap(err error) error {

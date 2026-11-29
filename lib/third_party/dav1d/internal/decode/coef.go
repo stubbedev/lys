@@ -223,22 +223,18 @@ func (t *taskContext[P]) decodeCoefs(a, l []uint8, tx levels.TxfmSize, bs levels
 			mask = 4<<slw - 1
 			clear(lv[:stride*(4<<slw+2)])
 		}
-		pos := func(i int) (rcI uint32, x, y, li int) {
-			switch txClass {
-			case levels.TxClass2D:
-				rcI = uint32(scan[i])
-				x, y = int(rcI)>>shift, int(rcI)&mask
-				return rcI, x, y, int(rcI)
-			case levels.TxClassH:
-				x, y = i&mask, i>>shift
-				return uint32(i), x, y, x*stride + y
-			default:
-				x, y = i&mask, i>>shift
-				return uint32(x<<shift2 | y), x, y, x*stride + y
-			}
-		}
 		var x, y, li int
-		rc, x, y, li = pos(eob)
+		switch txClass {
+		case levels.TxClass2D:
+			rc = uint32(scan[eob])
+			x, y, li = int(rc)>>shift, int(rc)&mask, int(rc)
+		case levels.TxClassH:
+			x, y = eob&mask, eob>>shift
+			rc, li = uint32(eob), x*stride+y
+		default:
+			x, y = eob&mask, eob>>shift
+			rc, li = uint32(x<<shift2|y), x*stride+y
+		}
 		if eobTok == 2 {
 			hctx := 7
 			if (txClass == levels.TxClass2D && (x|y) > 1) || (txClass != levels.TxClass2D && y != 0) {
@@ -249,18 +245,31 @@ func (t *taskContext[P]) decodeCoefs(a, l []uint8, tx levels.TxfmSize, bs levels
 		}
 		cf[rc] = int32(tok << 11)
 		lv[li] = uint8(levelTok)
+		is2D := txClass == levels.TxClass2D
 		for i := eob - 1; i > 0; i-- {
-			rcI, xi, yi, lii := pos(i)
+			var rcI uint32
+			var xi, yi, lii int
+			switch txClass {
+			case levels.TxClass2D:
+				rcI = uint32(scan[i])
+				xi, yi, lii = int(rcI)>>shift, int(rcI)&mask, int(rcI)
+			case levels.TxClassH:
+				xi, yi = i&mask, i>>shift
+				rcI, lii = uint32(i), xi*stride+yi
+			default:
+				xi, yi = i&mask, i>>shift
+				rcI, lii = uint32(xi<<shift2|yi), xi*stride+yi
+			}
 			var lctx int
 			lctx, mag = getLoCtx(lv, lii, txClass, ctxOffsets, xi, yi, stride)
-			if txClass == levels.TxClass2D {
+			if is2D {
 				yi |= xi
 			}
 			tk := uint32(m.SymbolAdapt(loCdf[lctx][:], 3))
 			if tk == 3 {
 				mag &= 63
 				hctx := 7
-				if yi > b2i(txClass == levels.TxClass2D) {
+				if yi > b2i(is2D) {
 					hctx = 14
 				}
 				if mag > 12 {

@@ -16,8 +16,6 @@ type picture[P levels.Pixel] struct {
 	bpc      int
 	seqHdr   *obu.SequenceHeader
 	frameHdr *obu.FrameHeader
-	visible  bool
-	showable bool
 	refs     int
 	pool     *picturePool[P]
 	buf      []P

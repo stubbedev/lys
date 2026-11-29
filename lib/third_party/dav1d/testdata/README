@@ -41,3 +41,16 @@ comp8        96 64 8 8 420 warp      aomenc --cpu-used=0 --end-usage=q --cq-leve
 screeninter8 96 64 4 8 420 text      aomenc --cpu-used=3 --end-usage=q --cq-level=34 --tune-content=screen
 ibc8b        160 96 1 8 420 text     aomenc --allintra --cpu-used=2 --end-usage=q --cq-level=30 --tune-content=screen --enable-intrabc=1
 fint8        96 64 4 8 420 text      aomenc --cpu-used=1 --end-usage=q --cq-level=30 --tune-content=screen --force-video-mode=1
+
+AOMedia test vectors (aom.txt, testdata/aom): the streams libaom's test
+suite decodes (libaom 3.15.2 test/test_vectors.cc), from
+https://storage.googleapis.com/aom-test-data/NAME, checked against
+test/test-data.sha1. They are the Alliance for Open Media's, under its
+BSD 2-Clause licence. av1-1-b8-03-sizeup and -sizedown are Matroska there;
+here they are remuxed to IVF without re-encoding (`ffmpeg -i NAME.mkv -c
+copy -f ivf NAME.ivf`, ffmpeg 9.0.2). The md5 is dav1d's:
+`dav1d -q --strict 0 --filmgrain 1 -i NAME -o NAME.md5`, with `--oppoint N
+--alllayers 0|1` for the scalable streams as aom.txt notes. Vectors over
+200 KB are not committed (av1-1-b8-02-allintra, av1-1-b10-00-quantizer-00,
+av1-1-b8-16-intra_only-intrabc-extreme-dv); TestAOMVectors reads them from
+the directory LYS_DAV1D_AOM_VECTORS names and skips them without it.
