@@ -356,6 +356,10 @@ type fakeDialogs struct {
 	editor dbustest.Var[func(n int) (map[string]string, bool)]
 	// editors are the shortcuts editors shown.
 	editors dbustest.Var[[]portaldialogs.ShortcutsRequest]
+	// alwaysUse, when set, is the chooser's "always use" ticked: it is
+	// told the requester, the type and the app picked before the pick
+	// is answered.
+	alwaysUse dbustest.Var[func(requester, contentType, appID string)]
 }
 
 // answer records a dialog and gives the configured verdict, no when
@@ -396,10 +400,13 @@ func (f *fakeDialogs) ConfirmWallpaper(c portaldialogs.Caller, uri string) bool 
 }
 
 func (f *fakeDialogs) ChooseApplication(c portaldialogs.Caller, r portaldialogs.ChooserRequest) string {
-	if f.answer(c, r) {
-		return "org.chosen.App"
+	if !f.answer(c, r) {
+		return ""
 	}
-	return ""
+	if always := f.alwaysUse.Load(); always != nil {
+		always(c.AppID, r.ContentType, "org.chosen.App")
+	}
+	return "org.chosen.App"
 }
 
 func (f *fakeDialogs) UpdateChoices(h string, choices []string) bool {

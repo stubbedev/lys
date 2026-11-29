@@ -1,26 +1,36 @@
 package portal
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/portal/permissions"
+	"github.com/stubbedev/lys/desktop/portal/permissions/permstoretest"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
-const lystestType = "application/x-lystest"
+const (
+	lystestType = "application/x-lystest"
+	lyspickType = "application/x-lyspick"
+)
 
 // openDesktop is the frontend's data home for an OpenURI test: two
 // https apps, org.a.App and org.chosen.App, of which mimeapps.list
 // makes org.chosen.App the default; the same two for the lystest
 // scheme, org.a.App its default; lystestType, *.lystest, opened by
-// org.only.App alone. Each app records "<its id> <its %u>" in the file
-// opened names; GIO hands a local file over by its path.
+// org.only.App alone; lyspickType, *.lyspick, opened by org.a.App and
+// org.chosen.App, no default named. Each app records "<its id> <its
+// %u>" in the file opened names; GIO hands a local file over by its
+// path.
 func openDesktop(t *testing.T) (data, opened string) {
 	t.Helper()
 	data = t.TempDir()
@@ -38,8 +48,8 @@ func openDesktop(t *testing.T) (data, opened string) {
 		}
 	}
 	for id, types := range map[string]string{
-		"org.a.App":      "x-scheme-handler/https;x-scheme-handler/lystest;",
-		"org.chosen.App": "x-scheme-handler/https;x-scheme-handler/lystest;" + lystestType + ";",
+		"org.a.App":      "x-scheme-handler/https;x-scheme-handler/lystest;" + lyspickType + ";",
+		"org.chosen.App": "x-scheme-handler/https;x-scheme-handler/lystest;" + lystestType + ";" + lyspickType + ";",
 		"org.only.App":   lystestType + ";",
 	} {
 		write(filepath.Join(apps, id+".desktop"), "[Desktop Entry]\nType=Application\nName="+id+"\nExec="+script+" "+id+" %u\nMimeType="+types+"\n")
@@ -48,9 +58,10 @@ func openDesktop(t *testing.T) (data, opened string) {
 	write(filepath.Join(apps, "mimeinfo.cache"), "[MIME Cache]\n"+
 		"x-scheme-handler/https=org.a.App.desktop;org.chosen.App.desktop;\n"+
 		"x-scheme-handler/lystest=org.a.App.desktop;org.chosen.App.desktop;\n"+
-		lystestType+"=org.only.App.desktop;\n")
+		lystestType+"=org.only.App.desktop;\n"+
+		lyspickType+"=org.a.App.desktop;org.chosen.App.desktop;\n")
 	write(filepath.Join(apps, "mimeapps.list"), "[Default Applications]\nx-scheme-handler/https=org.chosen.App.desktop;\nx-scheme-handler/lystest=org.a.App.desktop;\n")
-	write(filepath.Join(data, "mime", "globs2"), "50:"+lystestType+":*.lystest\n")
+	write(filepath.Join(data, "mime", "globs2"), "50:"+lystestType+":*.lystest\n50:"+lyspickType+":*.lyspick\n")
 	return data, opened
 }
 
@@ -176,4 +187,75 @@ func TestFrontendOpensWhatIsPickedAfterTheCallerLeft(t *testing.T) {
 	if got := d.dismissed.Load(); len(got) != 0 {
 		t.Errorf("the chooser of a caller that left was dismissed: %v", got)
 	}
+}
+
+// openFile asks the frontend to open path, handed over as a
+// descriptor, and returns the response code.
+func (f *frontend) openFile(t *testing.T, path string, ask bool) uint32 {
+	t.Helper()
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	code, _ := f.request(t, "org.freedesktop.portal.OpenURI.OpenFile", "", dbus.UnixFD(file.Fd()), Vardict{"ask": dbus.MakeVariant(ask)})
+	return code
+}
+
+// A type two apps open and no default names asks, the pick counted
+// once. Picked a second time with "always use", short of the frontend's
+// three picks, the chooser makes the app the default, and from then on
+// the frontend opens files of the type in it without asking; a default set elsewhere (Default
+// Apps) replaces it as the remembered choice, ask still asks, and a
+// reset makes the frontend ask again.
+func TestFrontendOpensADefaultSetInLysWithoutAsking(t *testing.T) {
+	r := newRig(t, nil)
+	permstoretest.Start(t, r.bus, t.TempDir())
+	d := serveDialogs(t, r, true)
+	store := permissions.Store{Conn: r.bus.Conn(t)}
+	ctx := context.Background()
+	data, opened := openDesktop(t)
+	f := startFrontend(t, r, data)
+	doc := filepath.Join(t.TempDir(), "notes.lyspick")
+	if err := os.WriteFile(doc, []byte("lys"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := filepath.EvalSymlinks(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := func(ask bool, wantApp string, wantAsked bool, what string) {
+		t.Helper()
+		d.asked.Store(nil)
+		if code := f.openFile(t, doc, ask); code != ResponseSuccess {
+			t.Fatalf("%s: OpenFile = %d", what, code)
+		}
+		openedBy(t, opened, wantApp+" "+doc)
+		if asked := d.asked.Load(); (len(asked) != 0) != wantAsked {
+			t.Errorf("%s: the chooser was asked %v, want asked %v", what, asked, wantAsked)
+		}
+	}
+
+	open(false, "org.chosen.App", true, "a type without a default")
+
+	d.alwaysUse.Store(func(requester, contentType, appID string) {
+		if err := opener.SetDefaults(ctx, store, desktopentry.FileID(appID), []string{contentType}, requester); err != nil {
+			t.Errorf("always use %s for %s: %v", appID, contentType, err)
+		}
+	})
+	open(false, "org.chosen.App", true, "the pick made with always use")
+	d.alwaysUse.Store(nil)
+	open(false, "org.chosen.App", false, "after always use")
+	open(false, "org.chosen.App", false, "after always use, again")
+
+	if err := opener.SetDefaults(ctx, store, "org.a.App.desktop", []string{lyspickType}, permissions.HostApp); err != nil {
+		t.Fatal(err)
+	}
+	open(false, "org.a.App", false, "after the default changed")
+	open(true, "org.chosen.App", true, "with ask")
+
+	if err := opener.ResetDefaults(ctx, store, []string{lyspickType}); err != nil {
+		t.Fatal(err)
+	}
+	open(false, "org.chosen.App", true, "after the default was reset")
 }
