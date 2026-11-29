@@ -337,5 +337,5 @@ func toRenderShadow(sh style.Shadow) render.BoxShadow {
 // content beyond a background color: an image, shadows, a border, or
 // an outline.
 func hasBoxLayers(v *style.Values) bool {
-	return v.Bg.Painted() || v.Shadow.N > 0 || !borderOf(v).Zero() || outlineWidth(v) > 0 || v.Has(style.PropBorderImageSource)
+	return v.Bg.Painted() || v.Shadow.N > 0 || !borderOf(v).Zero() || outlineWidth(v) > 0 || borderImagePainted(v)
 }

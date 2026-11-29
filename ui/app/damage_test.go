@@ -631,10 +631,14 @@ func scrollWindow(t *testing.T) (*paintHarness, *widget.Scroll, []*widget.Label)
 }
 
 func wholePaint(h *paintHarness) []byte {
-	w, ht := h.wnd.lastW, h.wnd.lastH
-	buf := make([]byte, render.Stride(w)*ht)
-	cv := render.New(buf, render.Stride(w), w, ht)
-	h.wnd.paintTree(cv, render.Rect{W: w, H: ht})
+	front := h.wnd.pool.Front()
+	num := int(h.wnd.frac120)
+	if num == 0 {
+		num = scale.Denom
+	}
+	buf := make([]byte, front.Stride*front.Height)
+	cv := render.NewScaled(buf, front.Stride, front.Width, front.Height, num, scale.Denom)
+	h.wnd.paintTree(cv, render.Rect{W: front.Width, H: front.Height})
 	return buf
 }
 
@@ -1085,5 +1089,72 @@ func TestANonASCIILabelBesideAScrollKeepsItsBlit(t *testing.T) {
 			t.Errorf("step %d beside a non-ASCII label painted %d px, want the strip and the scrollbar, at most %d", step, painted, limit)
 		}
 		assertShowsWholePaint(t, h, step)
+	}
+}
+
+// A border shorthand resets border-image-source to none, which paints
+// nothing: a scroll in a box styled `border: 0 solid` still copies its
+// step and repaints the strip, matching a whole paint.
+func TestAScrollInABoxWithABorderResetCopiesItsStep(t *testing.T) {
+	face, err := Font("sans", 14)
+	if err != nil {
+		t.Skip(err)
+	}
+	t.Cleanup(func() { widget.LoadStylesheet("") })
+	widget.LoadStylesheet(`.framed { border: 0 solid; }`)
+	col := widget.NewBox(widget.Column, 2, 4)
+	for i := range 400 {
+		col.Append(widget.NewLabel(face, 14, fmt.Sprintf("row %d of the framed list", i), 0), false)
+	}
+	sc := widget.NewScroll(col)
+	framed := widget.NewBox(widget.Column, 0, 0).Append(sc, true)
+	framed.AddClass("framed")
+	h := newPaintHarness(widget.NewBox(widget.Column, 0, 8).Append(framed, true), 400, 300)
+	h.frame()
+	y := 0
+	for step, d := range []int{10, 7, -5} {
+		y += d
+		sc.SetOffset(0, y)
+		if painted, _ := h.frame(); painted > 400*40 {
+			t.Errorf("step %d painted %d px, want the strip it scrolled in", step, painted)
+		}
+		assertShowsWholePaint(t, h, step)
+	}
+}
+
+// Only a rounded box's corner squares paint other than its flat fill: a
+// full-width scroll in one, clear of the corners, copies its step, and
+// one reaching into them repaints them; both match a whole paint.
+func TestAScrollInARoundedBoxCopiesClearOfItsCorners(t *testing.T) {
+	face, err := Font("sans", 14)
+	if err != nil {
+		t.Skip(err)
+	}
+	t.Cleanup(func() { widget.LoadStylesheet("") })
+	widget.LoadStylesheet(`.rounded { background-color: #203040; border-radius: 16px; padding: 0 0 0 0; } .inset { padding: 30px 0; }`)
+	for _, tc := range []struct {
+		name  string
+		inset bool
+		most  int
+	}{{"clear of the corners", true, 400 * 40}, {"into the corners", false, 1 << 30}} {
+		col := widget.NewBox(widget.Column, 2, 4)
+		for i := range 400 {
+			col.Append(widget.NewLabel(face, 14, fmt.Sprintf("row %d of the rounded list", i), 0), false)
+		}
+		sc := widget.NewScroll(col)
+		rounded := widget.NewBox(widget.Column, 0, 0).Append(sc, true)
+		rounded.AddClass("rounded")
+		rounded.SetClass("inset", tc.inset)
+		h := newPaintHarness(widget.NewBox(widget.Column, 0, 8).Append(rounded, true), 400, 300)
+		h.frame()
+		y := 0
+		for step, d := range []int{10, 7, -5} {
+			y += d
+			sc.SetOffset(0, y)
+			if painted, _ := h.frame(); painted > tc.most {
+				t.Errorf("%s: step %d painted %d px, want at most %d", tc.name, step, painted, tc.most)
+			}
+			assertShowsWholePaint(t, h, step)
+		}
 	}
 }

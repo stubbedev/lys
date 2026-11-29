@@ -245,12 +245,15 @@ func (n *node) takeShift(c *DamageCollector, sh *viewShift, view, area render.Re
 	c.carriedRects = c.carriedRects[:0]
 }
 
+// flatBehind reports whether n paints area one flat color, or nothing,
+// behind its children: inside its border, clear of the squares its
+// rounded corners (and a device pixel of their antialiasing) clip.
 func flatBehind(n *node, w Widget, area render.Rect) bool {
 	v := n.style(w)
 	if n.sharedTag != "" || n.motion != nil || n.anims != nil || n.trCancel != nil || n.pseudo != nil {
 		return false
 	}
-	if effectsHeavy(v) || v.Has(style.PropTransform) || v.Has(style.PropBackdropFilter) || v.Bg.Painted() || v.Has(style.PropBorderImageSource) {
+	if effectsHeavy(v) || v.Has(style.PropTransform) || v.Has(style.PropBackdropFilter) || v.Bg.Painted() || borderImagePainted(v) {
 		return false
 	}
 	for _, sh := range v.Shadow.List() {
@@ -261,9 +264,21 @@ func flatBehind(n *node, w Widget, area render.Rect) bool {
 	if pickc(0, v, style.PropBackgroundColor, 0) == 0 && borderOf(v).Zero() {
 		return true
 	}
-	c := radiusOr(v, 0)
-	inner := render.UniformInsets(max(c.TopLeft, c.TopRight, c.BottomRight, c.BottomLeft)).Shrink(borderOf(v).Shrink(n.bounds))
-	return area.Intersect(inner) == area
+	if area.Intersect(borderOf(v).Shrink(n.bounds)) != area {
+		return false
+	}
+	b, c := n.bounds, radiusOr(v, 0)
+	for _, corner := range [4]render.Rect{
+		{X: b.X, Y: b.Y, W: c.TopLeft + 1, H: c.TopLeft + 1},
+		{X: b.X + b.W - c.TopRight - 1, Y: b.Y, W: c.TopRight + 1, H: c.TopRight + 1},
+		{X: b.X + b.W - c.BottomRight - 1, Y: b.Y + b.H - c.BottomRight - 1, W: c.BottomRight + 1, H: c.BottomRight + 1},
+		{X: b.X, Y: b.Y + b.H - c.BottomLeft - 1, W: c.BottomLeft + 1, H: c.BottomLeft + 1},
+	} {
+		if c != (render.Corners{}) && !area.Intersect(corner).Empty() {
+			return false
+		}
+	}
+	return true
 }
 
 // shiftHost is a container a scrolled view inside it can move its

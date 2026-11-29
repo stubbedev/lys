@@ -2489,7 +2489,7 @@ func inkOf(v *style.Values) render.Insets {
 		ink = ink.Union(render.UniformInsets(max(0, o+v.OutlineOffset)))
 	}
 	// A border image draws over its outset.
-	if v.Has(style.PropBorderImageSource) && !v.BorderImage.Source.None() {
+	if borderImagePainted(v) {
 		bi := v.UsedBorderImage()
 		ink = ink.Union(borderImageOutset(&bi, borderOf(v)))
 	}

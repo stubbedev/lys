@@ -16,6 +16,12 @@ import (
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
+// borderImagePainted reports a border-image that paints: a source set
+// and not none, which a border shorthand's reset leaves.
+func borderImagePainted(v *style.Values) bool {
+	return v.Has(style.PropBorderImageSource) && !v.BorderImage.Source.None()
+}
+
 // borderImageOutset is the outset's extent per side (top, right,
 // bottom, left) in pixels: a number multiplies the side's border width.
 func borderImageOutset(bi *style.BorderImage, bw render.Insets) render.Insets {
@@ -35,7 +41,7 @@ func borderImageOutset(bi *style.BorderImage, bw render.Insets) render.Insets {
 // with border widths bw. It reports false when the box has no border
 // image or its source does not load: the border styles paint then.
 func paintBorderImage(cv *render.Canvas, v *style.Values, border render.Rect, bw render.Insets) bool {
-	if !v.Has(style.PropBorderImageSource) || v.BorderImage.Source.None() {
+	if !borderImagePainted(v) {
 		return false
 	}
 	bi := v.UsedBorderImage()
