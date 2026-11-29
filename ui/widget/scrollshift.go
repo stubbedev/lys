@@ -292,6 +292,22 @@ func flatPaint(n *node, w Widget) bool {
 	return true
 }
 
+// anchoredWidth reports whether w paints the same pixels left of its
+// right edge whatever its width: a container painting its CSS box and
+// its children, which arrange themselves, and edge, how far left of
+// that edge it paints what follows the edge (a scroll's bars).
+func anchoredWidth(w Widget) (edge int, ok bool) {
+	switch v := w.(type) {
+	case *Box, *Clamp, *Overlay:
+		return 0, true
+	case *Scroll:
+		return gutter + 2*barInset, true
+	case *Sheet:
+		return 0, !v.showing()
+	}
+	return 0, false
+}
+
 // shiftHost is a container a scrolled view inside it can move its
 // pixels through: clearOver reports whether, besides child, it paints
 // nothing over area but what bounds itself, and appends what does to the
@@ -471,21 +487,36 @@ func (n *node) ownInkBounded(w Widget) bool {
 	return closed && owner == w
 }
 
-// heightBand is what a flat box owes when only its height changes to
-// r's: the band between its old and new bottom edges, grown up by its
-// bottom corners' radius and border and out by its shadow's reach,
-// across its width and the shadow's sides. A box whose paint is not
-// flat, or that moves or changes width, owes its whole ink.
-func (n *node) heightBand(r render.Rect) (render.Rect, bool) {
+// resizeBands is what a flat box owes when its origin stays and only
+// its size changes to r's: the band between its old and new bottom
+// edges, grown up by its bottom corners' radius and border and out by
+// its shadow's reach, across its width and the shadow's sides; and for
+// a container that paints nothing but its CSS box and its children (and
+// a scroll its bars, within its gutter), the band between its old and
+// new right edges, grown the same way to the left. A box whose paint is
+// not flat, that moves, or that paints more and changes width, owes
+// its whole ink.
+func (n *node) resizeBands(r render.Rect) ([2]render.Rect, bool) {
 	b := n.bounds
-	if n.self == nil || r.X != b.X || r.Y != b.Y || r.W != b.W || r.H == b.H || !flatPaint(n, n.self) {
-		return render.Rect{}, false
+	edge, anchored := anchoredWidth(n.self)
+	if n.self == nil || r.X != b.X || r.Y != b.Y || r.W != b.W && !anchored || !flatPaint(n, n.self) {
+		return [2]render.Rect{}, false
 	}
 	v := n.style(n.self)
-	c := radiusOr(v, 0)
-	reach := max(n.ink.Top, n.ink.Bottom)
-	top := min(b.Y+b.H, r.Y+r.H) - max(c.BottomLeft, c.BottomRight) - borderOf(v).Bottom - reach
-	bottom := max(b.Y+b.H, r.Y+r.H) + n.ink.Bottom
-	top = max(top, b.Y-n.ink.Top)
-	return render.Rect{X: b.X - n.ink.Left, Y: top, W: b.W + n.ink.Left + n.ink.Right, H: bottom - top}, true
+	c, border := radiusOr(v, 0), borderOf(v)
+	w, h := max(b.W, r.W), max(b.H, r.H)
+	var bands [2]render.Rect
+	if r.H != b.H {
+		reach := max(n.ink.Top, n.ink.Bottom)
+		top := max(min(b.Y+b.H, r.Y+r.H)-max(c.BottomLeft, c.BottomRight)-border.Bottom-reach, b.Y-n.ink.Top)
+		bottom := b.Y + h + n.ink.Bottom
+		bands[0] = render.Rect{X: b.X - n.ink.Left, Y: top, W: w + n.ink.Left + n.ink.Right, H: bottom - top}
+	}
+	if r.W != b.W {
+		reach := max(n.ink.Left, n.ink.Right)
+		left := max(min(b.X+b.W, r.X+r.W)-max(c.TopRight, c.BottomRight)-border.Right-reach-edge, b.X-n.ink.Left)
+		right := b.X + w + n.ink.Right
+		bands[1] = render.Rect{X: left, Y: b.Y - n.ink.Top, W: right - left, H: h + n.ink.Top + n.ink.Bottom}
+	}
+	return bands, true
 }

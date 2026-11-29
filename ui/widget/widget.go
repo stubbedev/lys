@@ -787,9 +787,13 @@ func (n *node) Arrange(r render.Rect) {
 		shapeGen.Add(1)
 	}
 	if !t.shift.shifted && !n.bounds.Empty() && r != n.bounds {
-		switch band, ok := n.heightBand(r); {
+		switch bands, ok := n.resizeBands(r); {
 		case ok:
-			n.InvalidateRect(band)
+			for _, band := range bands {
+				if !band.Empty() {
+					n.InvalidateRect(band)
+				}
+			}
 		default:
 			if t.unculling == 0 {
 				n.InvalidateRect(n.ink.Grow(n.bounds))

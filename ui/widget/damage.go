@@ -6,6 +6,7 @@
 package widget
 
 import (
+	"slices"
 	"sync/atomic"
 
 	"github.com/stubbedev/lys/lib/debug"
@@ -154,12 +155,34 @@ func (c *DamageCollector) collect(root Widget) {
 	c.clip, c.clipped, c.shift, c.shiftNext = render.Rect{}, false, viewShift{}, viewShift{}
 	bbox := c.collectInto(root)
 	bbox = bbox.Union(c.widenForBackdrops())
-	if len(c.rects) > maxDamageRects {
+	if len(c.rects) > maxDamageRects && !c.dropCovered() {
 		c.rects = c.rects[:0]
 		if !bbox.Empty() {
 			c.rects = append(c.rects, bbox)
 		}
 	}
+}
+
+// dropCovered drops the rects another rect holds, the largest kept
+// first: a container that moved owes its whole ink, and so does every
+// descendant it carried, inside it. It reports whether what is left
+// fits the cap; when it does not, the rects are left for the caller to
+// collapse.
+func (c *DamageCollector) dropCovered() bool {
+	slices.SortFunc(c.rects, func(a, b render.Rect) int { return b.W*b.H - a.W*a.H })
+	kept := 0
+	for _, r := range c.rects {
+		if slices.ContainsFunc(c.rects[:kept], func(k render.Rect) bool { return k.Intersect(r) == r }) {
+			continue
+		}
+		if kept == maxDamageRects {
+			return false
+		}
+		c.rects[kept] = r
+		kept++
+	}
+	c.rects = c.rects[:kept]
+	return true
 }
 
 func markUnlinked(w, kid Widget) {
