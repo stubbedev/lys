@@ -11575,6 +11575,7 @@
       "desktop/logging",
       "desktop/mime",
       "desktop/ocr",
+      "desktop/opener",
       "desktop/pango",
       "desktop/region",
       "desktop/service/backlight",

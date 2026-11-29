@@ -92,3 +92,37 @@ func TestOpenURLWithoutAURIFails(t *testing.T) {
 		t.Errorf("the portal was asked %q for an empty URI", got)
 	}
 }
+
+// The desktop's opener opens what it finds an app for, and its verdict
+// is the caller's; the portal is asked only for what it finds none for.
+func TestTheDesktopsOpenerGoesFirstAndThePortalTakesTheRest(t *testing.T) {
+	d := startMockDesktop(t)
+	a := launchApp(t)
+	failed := errors.New("the app would not start")
+	var asked []string
+	WithOpener(func(uri, token string) (bool, error) {
+		asked = append(asked, uri+"|"+token)
+		switch uri {
+		case "https://example.com":
+			return true, nil
+		case "file:///tmp/broken.pdf":
+			return true, failed
+		}
+		return false, nil
+	})(a)
+	if err := openAndWait(t, a, a.OpenURL, "https://example.com"); err != nil {
+		t.Fatalf("an open the opener handled = %v", err)
+	}
+	if err := openAndWait(t, a, a.OpenPath, "/tmp/broken.pdf"); !errors.Is(err, failed) {
+		t.Fatalf("an open the opener failed = %v, want its error", err)
+	}
+	if err := openAndWait(t, a, a.OpenPath, "/tmp/report.odt"); err != nil {
+		t.Fatalf("an open the portal took = %v", err)
+	}
+	if want := []string{"https://example.com|", "file:///tmp/broken.pdf|", "file:///tmp/report.odt|"}; !slices.Equal(asked, want) {
+		t.Errorf("the opener was asked %q, want %q", asked, want)
+	}
+	if got, want := d.openedURIs(), []string{"file:///tmp/report.odt"}; !slices.Equal(got, want) {
+		t.Errorf("the portal opened %q, want only what the opener found no app for", got)
+	}
+}

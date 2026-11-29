@@ -78,7 +78,8 @@ func Run(paths []string, service bool) error {
 		return fmt.Errorf("files: load the desktop config: %w", err)
 	}
 	defer svc.Close()
-	started, err := apptheme.Start("lys-files", svc.Config(), fontPx)
+	terminal := func() (string, error) { return launcher.DetectTerminal(svc.Config().Launcher.Terminal) }
+	started, err := apptheme.Start("lys-files", svc.Config(), fontPx, app.WithOpener(opener.Opener(terminal)))
 	if err != nil {
 		return fmt.Errorf("files: %w", err)
 	}

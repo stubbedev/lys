@@ -24,7 +24,7 @@ the window with keyboard focus. A closed window is reaped and its
 | `gtk::Application::quit` | `Application.Quit`; ignores vetoes |
 | GApplication single instance | `app.ClaimInstance` |
 | `FileDialog` | `Application.OpenFileDialog` and friends |
-| `UriLauncher`, `FileLauncher` | `Application.OpenURL`, `OpenPath`: the OpenURI portal with an activation token; its refusal or absence reaches the caller's `done` |
+| `UriLauncher`, `FileLauncher` | `Application.OpenURL`, `OpenPath`: the desktop's own opener first when it hands one (`WithOpener`), else and for what it finds no app for the OpenURI portal, with an activation token; a refusal or failure reaches the caller's `done` |
 | `scale-factor` | per-window scale, following `preferred_scale` live |
 
 The component layer is in [Components](components.md); the full

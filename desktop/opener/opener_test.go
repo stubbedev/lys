@@ -193,3 +193,23 @@ func TestOpenRefusesAURIForAnAppTakingOnlyFiles(t *testing.T) {
 		t.Errorf("a remote URI for a %%f app = %v, want an error naming the app and the URI", err)
 	}
 }
+
+// Opener opens what has an app, raised by the token; what has none it
+// leaves to the portal, unhandled; a launch that fails is its error.
+func TestOpenerLeavesWhatNoAppOpensToThePortal(t *testing.T) {
+	f := newFixture(t)
+	open := Opener(func() (string, error) { return "", errors.New("no terminal installed") })
+	if handled, err := open("https://example.com", "tok"); !handled || err != nil {
+		t.Fatalf("an https link = %v %v, want opened", handled, err)
+	}
+	if got := f.ran(t, "otherbrowser"); got != "--new-tab=https://example.com|tok" {
+		t.Errorf("browser ran with %q, want the link and the token", got)
+	}
+	if handled, err := open("gopher://example.com", ""); handled || err != nil {
+		t.Errorf("a scheme no app opens = %v %v, want unhandled without an error", handled, err)
+	}
+	img := f.Write(t, "pic.png", "\x89PNG")
+	if handled, err := open(img, ""); !handled || err == nil || !strings.Contains(err.Error(), "no terminal installed") {
+		t.Errorf("a terminal app without a terminal = %v %v, want handled with the failure", handled, err)
+	}
+}

@@ -15,20 +15,42 @@ import (
 // a file to the user's handlers - the browser for https links, the
 // file's app for files - the GTK UriLauncher/FileLauncher pair.
 //
-// Transport: the xdg-desktop-portal OpenURI interface, the one opener;
-// without a portal nothing opens and the caller hears
-// ErrPortalUnavailable. The portal call carries an xdg-activation token
-// requested from the session at call time, so the launched app may take
-// focus per the compositor's focus-stealing rules; a session without
-// the activation protocol launches without one.
+// Transport: the xdg-desktop-portal OpenURI interface; without a portal
+// nothing opens and the caller hears ErrPortalUnavailable. A desktop
+// whose components pick apps themselves hands the application its
+// opener (WithOpener), tried first, and only what it finds no app for
+// goes to the portal, whose app chooser lets the user pick one. Either
+// carries an xdg-activation token requested from the session at call
+// time, so the launched app may take focus per the compositor's
+// focus-stealing rules; a session without the activation protocol
+// launches without one.
 
 const portalOpenURI = "org.freedesktop.portal.OpenURI.OpenURI"
 
-// launcher is the Application's launch state: the transport seam tests
-// substitute, set once at construction to the portal's OpenURI and only
-// read after.
+// launcher is the Application's launch state, set once at construction
+// and only read after: the portal transport, the seam tests substitute,
+// and the desktop's own opener WithOpener sets, nil without one.
 type launcher struct {
 	openURI func(parentWindow, uri, token string) error
+	open    func(uri, token string) (bool, error)
+}
+
+// WithOpener has OpenURL and OpenPath open through open first: it gets
+// the URI and the activation token minted for it, and answers whether it
+// found an app for the URI and how opening it went. A URI it finds no
+// app for goes to the OpenURI portal.
+func WithOpener(open func(uri, token string) (handled bool, err error)) Option {
+	return func(a *Application) { a.launchState.open = open }
+}
+
+// route opens uri with the desktop's opener, else through the portal.
+func (l launcher) route(parentWindow, uri, token string) error {
+	if l.open != nil {
+		if handled, err := l.open(uri, token); handled {
+			return err
+		}
+	}
+	return l.openURI(parentWindow, uri, token)
 }
 
 // OpenURL opens uri in the user's handler for its scheme. It returns at
@@ -81,7 +103,7 @@ func (a *Application) focusSurface() *wl.Surface {
 // its verdict to done. The focused-surface read happens on the caller's
 // side - loop state never leaves the loop goroutine.
 func (a *Application) launchNow(uri, token string, done func(error)) {
-	open := a.launchState.openURI
+	l := a.launchState
 	parent := ""
 	if a.sess != nil {
 		if hw := a.focused(); hw != nil {
@@ -89,7 +111,7 @@ func (a *Application) launchNow(uri, token string, done func(error)) {
 		}
 	}
 	go func() {
-		a.reportDone("open "+uri, done, open(parent, uri, token))
+		a.reportDone("open "+uri, done, l.route(parent, uri, token))
 	}()
 }
 

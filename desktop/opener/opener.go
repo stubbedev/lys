@@ -8,6 +8,7 @@
 package opener
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -130,4 +131,19 @@ func Open(target string, ctx desktopentry.LaunchContext) error {
 		return err
 	}
 	return System().open(t, ctx)
+}
+
+// Opener is Open as a lys app's application opens with it
+// (app.WithOpener): uri with its default app, raised by token, a
+// Terminal=true app inside the terminal terminal finds. It reports a
+// target no app opens as unhandled, so the portal's app chooser lets
+// the user pick one.
+func Opener(terminal func() (string, error)) func(uri, token string) (bool, error) {
+	return func(uri, token string) (bool, error) {
+		err := Open(uri, desktopentry.LaunchContext{ActivationToken: token, Terminal: terminal})
+		if _, none := errors.AsType[*NoHandlerError](err); none {
+			return false, nil
+		}
+		return true, err
+	}
 }

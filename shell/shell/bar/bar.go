@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/logging"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/region"
 	"github.com/stubbedev/lys/desktop/service/backlight"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
@@ -51,6 +52,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/widgetipc"
 	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
+	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/lyrics"
 	"github.com/stubbedev/lys/shell/service/nightlight"
 	"github.com/stubbedev/lys/shell/service/notifications"
@@ -172,7 +174,13 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 	}
 	defer sess.Close()
 
-	var opts []app.Option
+	terminal := func() (string, error) {
+		if svc != nil {
+			return engine.DetectTerminal(svc.Config().Launcher.Terminal)
+		}
+		return engine.DetectTerminal(cfg.Launcher.Terminal)
+	}
+	opts := []app.Option{app.WithOpener(opener.Opener(terminal))}
 	if session != nil {
 		opts = append(opts, app.WithSessionBus(session))
 	}
