@@ -1,11 +1,13 @@
 package itx
 
+import "slices"
+
 func iclip(v, mn, mx int32) int32 {
 	return min(max(v, mn), mx)
 }
 
-func invDct4Internal(c []int32, stride int, mn, mx int32, tx64 bool) {
-	in0, in1 := c[0*stride], c[1*stride]
+func invDct4Internal(c *[4]int32, mn, mx int32, tx64 bool) {
+	in0, in1 := c[0], c[1]
 	var t0, t1, t2, t3 int32
 	if tx64 {
 		t1 = (in0*181 + 128) >> 8
@@ -13,25 +15,26 @@ func invDct4Internal(c []int32, stride int, mn, mx int32, tx64 bool) {
 		t2 = (in1*1567 + 2048) >> 12
 		t3 = (in1*3784 + 2048) >> 12
 	} else {
-		in2, in3 := c[2*stride], c[3*stride]
+		in2, in3 := c[2], c[3]
 		t0 = ((in0+in2)*181 + 128) >> 8
 		t1 = ((in0-in2)*181 + 128) >> 8
 		t2 = ((in1*1567 - in3*(3784-4096) + 2048) >> 12) - in3
 		t3 = ((in1*(3784-4096) + in3*1567 + 2048) >> 12) + in1
 	}
-	c[0*stride] = iclip(t0+t3, mn, mx)
-	c[1*stride] = iclip(t1+t2, mn, mx)
-	c[2*stride] = iclip(t1-t2, mn, mx)
-	c[3*stride] = iclip(t0-t3, mn, mx)
+	c[0] = iclip(t0+t3, mn, mx)
+	c[1] = iclip(t1+t2, mn, mx)
+	c[2] = iclip(t1-t2, mn, mx)
+	c[3] = iclip(t0-t3, mn, mx)
 }
 
-func invDct4(c []int32, stride int, mn, mx int32) {
-	invDct4Internal(c, stride, mn, mx, false)
+func invDct4(c *[4]int32, mn, mx int32) {
+	invDct4Internal(c, mn, mx, false)
 }
 
-func invDct8Internal(c []int32, stride int, mn, mx int32, tx64 bool) {
-	invDct4Internal(c, stride<<1, mn, mx, tx64)
-	in1, in3 := c[1*stride], c[3*stride]
+func invDct8Internal(c *[8]int32, mn, mx int32, tx64 bool) {
+	e := [4]int32{c[0], c[2], c[4], c[6]}
+	invDct4Internal(&e, mn, mx, tx64)
+	in1, in3 := c[1], c[3]
 	var t4a, t5a, t6a, t7a int32
 	if tx64 {
 		t4a = (in1*799 + 2048) >> 12
@@ -39,7 +42,7 @@ func invDct8Internal(c []int32, stride int, mn, mx int32, tx64 bool) {
 		t6a = (in3*3406 + 2048) >> 12
 		t7a = (in1*4017 + 2048) >> 12
 	} else {
-		in5, in7 := c[5*stride], c[7*stride]
+		in5, in7 := c[5], c[7]
 		t4a = ((in1*799 - in7*(4017-4096) + 2048) >> 12) - in7
 		t5a = (in5*1703 - in3*1138 + 1024) >> 11
 		t6a = (in5*1138 + in3*1703 + 1024) >> 11
@@ -51,28 +54,29 @@ func invDct8Internal(c []int32, stride int, mn, mx int32, tx64 bool) {
 	t6a = iclip(t7a-t6a, mn, mx)
 	t5 := ((t6a-t5a)*181 + 128) >> 8
 	t6 := ((t6a+t5a)*181 + 128) >> 8
-	t0 := c[0*stride]
-	t1 := c[2*stride]
-	t2 := c[4*stride]
-	t3 := c[6*stride]
-	c[0*stride] = iclip(t0+t7, mn, mx)
-	c[1*stride] = iclip(t1+t6, mn, mx)
-	c[2*stride] = iclip(t2+t5, mn, mx)
-	c[3*stride] = iclip(t3+t4, mn, mx)
-	c[4*stride] = iclip(t3-t4, mn, mx)
-	c[5*stride] = iclip(t2-t5, mn, mx)
-	c[6*stride] = iclip(t1-t6, mn, mx)
-	c[7*stride] = iclip(t0-t7, mn, mx)
+	t0 := e[0]
+	t1 := e[1]
+	t2 := e[2]
+	t3 := e[3]
+	c[0] = iclip(t0+t7, mn, mx)
+	c[1] = iclip(t1+t6, mn, mx)
+	c[2] = iclip(t2+t5, mn, mx)
+	c[3] = iclip(t3+t4, mn, mx)
+	c[4] = iclip(t3-t4, mn, mx)
+	c[5] = iclip(t2-t5, mn, mx)
+	c[6] = iclip(t1-t6, mn, mx)
+	c[7] = iclip(t0-t7, mn, mx)
 }
 
-func invDct8(c []int32, stride int, mn, mx int32) {
-	invDct8Internal(c, stride, mn, mx, false)
+func invDct8(c *[8]int32, mn, mx int32) {
+	invDct8Internal(c, mn, mx, false)
 }
 
-func invDct16Internal(c []int32, stride int, mn, mx int32, tx64 bool) {
-	invDct8Internal(c, stride<<1, mn, mx, tx64)
-	in1, in3 := c[1*stride], c[3*stride]
-	in5, in7 := c[5*stride], c[7*stride]
+func invDct16Internal(c *[16]int32, mn, mx int32, tx64 bool) {
+	e := [8]int32{c[0], c[2], c[4], c[6], c[8], c[10], c[12], c[14]}
+	invDct8Internal(&e, mn, mx, tx64)
+	in1, in3 := c[1], c[3]
+	in5, in7 := c[5], c[7]
 	var t8a, t9a, t10a, t11a, t12a, t13a, t14a, t15a int32
 	if tx64 {
 		t8a = (in1*401 + 2048) >> 12
@@ -84,8 +88,8 @@ func invDct16Internal(c []int32, stride int, mn, mx int32, tx64 bool) {
 		t14a = (in7*3166 + 2048) >> 12
 		t15a = (in1*4076 + 2048) >> 12
 	} else {
-		in9, in11 := c[9*stride], c[11*stride]
-		in13, in15 := c[13*stride], c[15*stride]
+		in9, in11 := c[9], c[11]
+		in13, in15 := c[13], c[15]
 		t8a = ((in1*401 - in15*(4076-4096) + 2048) >> 12) - in15
 		t9a = (in9*1583 - in7*1299 + 1024) >> 11
 		t10a = ((in5*1931 - in11*(3612-4096) + 2048) >> 12) - in11
@@ -119,42 +123,43 @@ func invDct16Internal(c []int32, stride int, mn, mx int32, tx64 bool) {
 	t13a = ((t13+t10)*181 + 128) >> 8
 	t11 = ((t12a-t11a)*181 + 128) >> 8
 	t12 = ((t12a+t11a)*181 + 128) >> 8
-	t0 := c[0*stride]
-	t1 := c[2*stride]
-	t2 := c[4*stride]
-	t3 := c[6*stride]
-	t4 := c[8*stride]
-	t5 := c[10*stride]
-	t6 := c[12*stride]
-	t7 := c[14*stride]
-	c[0*stride] = iclip(t0+t15a, mn, mx)
-	c[1*stride] = iclip(t1+t14, mn, mx)
-	c[2*stride] = iclip(t2+t13a, mn, mx)
-	c[3*stride] = iclip(t3+t12, mn, mx)
-	c[4*stride] = iclip(t4+t11, mn, mx)
-	c[5*stride] = iclip(t5+t10a, mn, mx)
-	c[6*stride] = iclip(t6+t9, mn, mx)
-	c[7*stride] = iclip(t7+t8a, mn, mx)
-	c[8*stride] = iclip(t7-t8a, mn, mx)
-	c[9*stride] = iclip(t6-t9, mn, mx)
-	c[10*stride] = iclip(t5-t10a, mn, mx)
-	c[11*stride] = iclip(t4-t11, mn, mx)
-	c[12*stride] = iclip(t3-t12, mn, mx)
-	c[13*stride] = iclip(t2-t13a, mn, mx)
-	c[14*stride] = iclip(t1-t14, mn, mx)
-	c[15*stride] = iclip(t0-t15a, mn, mx)
+	t0 := e[0]
+	t1 := e[1]
+	t2 := e[2]
+	t3 := e[3]
+	t4 := e[4]
+	t5 := e[5]
+	t6 := e[6]
+	t7 := e[7]
+	c[0] = iclip(t0+t15a, mn, mx)
+	c[1] = iclip(t1+t14, mn, mx)
+	c[2] = iclip(t2+t13a, mn, mx)
+	c[3] = iclip(t3+t12, mn, mx)
+	c[4] = iclip(t4+t11, mn, mx)
+	c[5] = iclip(t5+t10a, mn, mx)
+	c[6] = iclip(t6+t9, mn, mx)
+	c[7] = iclip(t7+t8a, mn, mx)
+	c[8] = iclip(t7-t8a, mn, mx)
+	c[9] = iclip(t6-t9, mn, mx)
+	c[10] = iclip(t5-t10a, mn, mx)
+	c[11] = iclip(t4-t11, mn, mx)
+	c[12] = iclip(t3-t12, mn, mx)
+	c[13] = iclip(t2-t13a, mn, mx)
+	c[14] = iclip(t1-t14, mn, mx)
+	c[15] = iclip(t0-t15a, mn, mx)
 }
 
-func invDct16(c []int32, stride int, mn, mx int32) {
-	invDct16Internal(c, stride, mn, mx, false)
+func invDct16(c *[16]int32, mn, mx int32) {
+	invDct16Internal(c, mn, mx, false)
 }
 
-func invDct32Internal(c []int32, stride int, mn, mx int32, tx64 bool) {
-	invDct16Internal(c, stride<<1, mn, mx, tx64)
-	in1, in3 := c[1*stride], c[3*stride]
-	in5, in7 := c[5*stride], c[7*stride]
-	in9, in11 := c[9*stride], c[11*stride]
-	in13, in15 := c[13*stride], c[15*stride]
+func invDct32Internal(c *[32]int32, mn, mx int32, tx64 bool) {
+	e := [16]int32{c[0], c[2], c[4], c[6], c[8], c[10], c[12], c[14], c[16], c[18], c[20], c[22], c[24], c[26], c[28], c[30]}
+	invDct16Internal(&e, mn, mx, tx64)
+	in1, in3 := c[1], c[3]
+	in5, in7 := c[5], c[7]
+	in9, in11 := c[9], c[11]
+	in13, in15 := c[13], c[15]
 	var t16a, t17a, t18a, t19a, t20a, t21a, t22a, t23a int32
 	var t24a, t25a, t26a, t27a, t28a, t29a, t30a, t31a int32
 	if tx64 {
@@ -175,10 +180,10 @@ func invDct32Internal(c []int32, stride int, mn, mx int32, tx64 bool) {
 		t30a = (in15*3035 + 2048) >> 12
 		t31a = (in1*4091 + 2048) >> 12
 	} else {
-		in17, in19 := c[17*stride], c[19*stride]
-		in21, in23 := c[21*stride], c[23*stride]
-		in25, in27 := c[25*stride], c[27*stride]
-		in29, in31 := c[29*stride], c[31*stride]
+		in17, in19 := c[17], c[19]
+		in21, in23 := c[21], c[23]
+		in25, in27 := c[25], c[27]
+		in29, in31 := c[29], c[31]
 		t16a = ((in1*201 - in31*(4091-4096) + 2048) >> 12) - in31
 		t17a = ((in17*(3035-4096) - in15*2751 + 2048) >> 12) + in17
 		t18a = ((in9*1751 - in23*(3703-4096) + 2048) >> 12) - in23
@@ -268,70 +273,71 @@ func invDct32Internal(c []int32, stride int, mn, mx int32, tx64 bool) {
 	t25 = ((t25a+t22a)*181 + 128) >> 8
 	t23a = ((t24-t23)*181 + 128) >> 8
 	t24a = ((t24+t23)*181 + 128) >> 8
-	t0 := c[0*stride]
-	t1 := c[2*stride]
-	t2 := c[4*stride]
-	t3 := c[6*stride]
-	t4 := c[8*stride]
-	t5 := c[10*stride]
-	t6 := c[12*stride]
-	t7 := c[14*stride]
-	t8 := c[16*stride]
-	t9 := c[18*stride]
-	t10 := c[20*stride]
-	t11 := c[22*stride]
-	t12 := c[24*stride]
-	t13 := c[26*stride]
-	t14 := c[28*stride]
-	t15 := c[30*stride]
-	c[0*stride] = iclip(t0+t31, mn, mx)
-	c[1*stride] = iclip(t1+t30a, mn, mx)
-	c[2*stride] = iclip(t2+t29, mn, mx)
-	c[3*stride] = iclip(t3+t28a, mn, mx)
-	c[4*stride] = iclip(t4+t27, mn, mx)
-	c[5*stride] = iclip(t5+t26a, mn, mx)
-	c[6*stride] = iclip(t6+t25, mn, mx)
-	c[7*stride] = iclip(t7+t24a, mn, mx)
-	c[8*stride] = iclip(t8+t23a, mn, mx)
-	c[9*stride] = iclip(t9+t22, mn, mx)
-	c[10*stride] = iclip(t10+t21a, mn, mx)
-	c[11*stride] = iclip(t11+t20, mn, mx)
-	c[12*stride] = iclip(t12+t19a, mn, mx)
-	c[13*stride] = iclip(t13+t18, mn, mx)
-	c[14*stride] = iclip(t14+t17a, mn, mx)
-	c[15*stride] = iclip(t15+t16, mn, mx)
-	c[16*stride] = iclip(t15-t16, mn, mx)
-	c[17*stride] = iclip(t14-t17a, mn, mx)
-	c[18*stride] = iclip(t13-t18, mn, mx)
-	c[19*stride] = iclip(t12-t19a, mn, mx)
-	c[20*stride] = iclip(t11-t20, mn, mx)
-	c[21*stride] = iclip(t10-t21a, mn, mx)
-	c[22*stride] = iclip(t9-t22, mn, mx)
-	c[23*stride] = iclip(t8-t23a, mn, mx)
-	c[24*stride] = iclip(t7-t24a, mn, mx)
-	c[25*stride] = iclip(t6-t25, mn, mx)
-	c[26*stride] = iclip(t5-t26a, mn, mx)
-	c[27*stride] = iclip(t4-t27, mn, mx)
-	c[28*stride] = iclip(t3-t28a, mn, mx)
-	c[29*stride] = iclip(t2-t29, mn, mx)
-	c[30*stride] = iclip(t1-t30a, mn, mx)
-	c[31*stride] = iclip(t0-t31, mn, mx)
+	t0 := e[0]
+	t1 := e[1]
+	t2 := e[2]
+	t3 := e[3]
+	t4 := e[4]
+	t5 := e[5]
+	t6 := e[6]
+	t7 := e[7]
+	t8 := e[8]
+	t9 := e[9]
+	t10 := e[10]
+	t11 := e[11]
+	t12 := e[12]
+	t13 := e[13]
+	t14 := e[14]
+	t15 := e[15]
+	c[0] = iclip(t0+t31, mn, mx)
+	c[1] = iclip(t1+t30a, mn, mx)
+	c[2] = iclip(t2+t29, mn, mx)
+	c[3] = iclip(t3+t28a, mn, mx)
+	c[4] = iclip(t4+t27, mn, mx)
+	c[5] = iclip(t5+t26a, mn, mx)
+	c[6] = iclip(t6+t25, mn, mx)
+	c[7] = iclip(t7+t24a, mn, mx)
+	c[8] = iclip(t8+t23a, mn, mx)
+	c[9] = iclip(t9+t22, mn, mx)
+	c[10] = iclip(t10+t21a, mn, mx)
+	c[11] = iclip(t11+t20, mn, mx)
+	c[12] = iclip(t12+t19a, mn, mx)
+	c[13] = iclip(t13+t18, mn, mx)
+	c[14] = iclip(t14+t17a, mn, mx)
+	c[15] = iclip(t15+t16, mn, mx)
+	c[16] = iclip(t15-t16, mn, mx)
+	c[17] = iclip(t14-t17a, mn, mx)
+	c[18] = iclip(t13-t18, mn, mx)
+	c[19] = iclip(t12-t19a, mn, mx)
+	c[20] = iclip(t11-t20, mn, mx)
+	c[21] = iclip(t10-t21a, mn, mx)
+	c[22] = iclip(t9-t22, mn, mx)
+	c[23] = iclip(t8-t23a, mn, mx)
+	c[24] = iclip(t7-t24a, mn, mx)
+	c[25] = iclip(t6-t25, mn, mx)
+	c[26] = iclip(t5-t26a, mn, mx)
+	c[27] = iclip(t4-t27, mn, mx)
+	c[28] = iclip(t3-t28a, mn, mx)
+	c[29] = iclip(t2-t29, mn, mx)
+	c[30] = iclip(t1-t30a, mn, mx)
+	c[31] = iclip(t0-t31, mn, mx)
 }
 
-func invDct32(c []int32, stride int, mn, mx int32) {
-	invDct32Internal(c, stride, mn, mx, false)
+func invDct32(c *[32]int32, mn, mx int32) {
+	invDct32Internal(c, mn, mx, false)
 }
 
-func invDct64(c []int32, stride int, mn, mx int32) {
-	invDct32Internal(c, stride<<1, mn, mx, true)
-	in1, in3 := c[1*stride], c[3*stride]
-	in5, in7 := c[5*stride], c[7*stride]
-	in9, in11 := c[9*stride], c[11*stride]
-	in13, in15 := c[13*stride], c[15*stride]
-	in17, in19 := c[17*stride], c[19*stride]
-	in21, in23 := c[21*stride], c[23*stride]
-	in25, in27 := c[25*stride], c[27*stride]
-	in29, in31 := c[29*stride], c[31*stride]
+func invDct64(c *[64]int32, mn, mx int32) {
+	e := [32]int32{c[0], c[2], c[4], c[6], c[8], c[10], c[12], c[14], c[16], c[18], c[20], c[22], c[24], c[26], c[28], c[30], c[32], c[34], c[36], c[38], c[40], c[42], c[44], c[46], c[48], c[50], c[52], c[54], c[56], c[58], c[60], c[62]}
+	invDct32Internal(&e, mn, mx, true)
+	in1, in3 := c[1], c[3]
+	in5, in7 := c[5], c[7]
+	in9, in11 := c[9], c[11]
+	in13, in15 := c[13], c[15]
+	in17, in19 := c[17], c[19]
+	in21, in23 := c[21], c[23]
+	in25, in27 := c[25], c[27]
+	in29, in31 := c[29], c[31]
 	t32a := (in1*101 + 2048) >> 12
 	t33a := (in31*-2824 + 2048) >> 12
 	t34a := (in17*1660 + 2048) >> 12
@@ -556,118 +562,118 @@ func invDct64(c []int32, stride int, mn, mx int32) {
 	t53a = ((t42+t53)*181 + 128) >> 8
 	t54 = ((t41a+t54a)*181 + 128) >> 8
 	t55a = ((t40+t55)*181 + 128) >> 8
-	t0 := c[0*stride]
-	t1 := c[2*stride]
-	t2 := c[4*stride]
-	t3 := c[6*stride]
-	t4 := c[8*stride]
-	t5 := c[10*stride]
-	t6 := c[12*stride]
-	t7 := c[14*stride]
-	t8 := c[16*stride]
-	t9 := c[18*stride]
-	t10 := c[20*stride]
-	t11 := c[22*stride]
-	t12 := c[24*stride]
-	t13 := c[26*stride]
-	t14 := c[28*stride]
-	t15 := c[30*stride]
-	t16 := c[32*stride]
-	t17 := c[34*stride]
-	t18 := c[36*stride]
-	t19 := c[38*stride]
-	t20 := c[40*stride]
-	t21 := c[42*stride]
-	t22 := c[44*stride]
-	t23 := c[46*stride]
-	t24 := c[48*stride]
-	t25 := c[50*stride]
-	t26 := c[52*stride]
-	t27 := c[54*stride]
-	t28 := c[56*stride]
-	t29 := c[58*stride]
-	t30 := c[60*stride]
-	t31 := c[62*stride]
-	c[0*stride] = iclip(t0+t63a, mn, mx)
-	c[1*stride] = iclip(t1+t62, mn, mx)
-	c[2*stride] = iclip(t2+t61a, mn, mx)
-	c[3*stride] = iclip(t3+t60, mn, mx)
-	c[4*stride] = iclip(t4+t59a, mn, mx)
-	c[5*stride] = iclip(t5+t58, mn, mx)
-	c[6*stride] = iclip(t6+t57a, mn, mx)
-	c[7*stride] = iclip(t7+t56, mn, mx)
-	c[8*stride] = iclip(t8+t55a, mn, mx)
-	c[9*stride] = iclip(t9+t54, mn, mx)
-	c[10*stride] = iclip(t10+t53a, mn, mx)
-	c[11*stride] = iclip(t11+t52, mn, mx)
-	c[12*stride] = iclip(t12+t51a, mn, mx)
-	c[13*stride] = iclip(t13+t50, mn, mx)
-	c[14*stride] = iclip(t14+t49a, mn, mx)
-	c[15*stride] = iclip(t15+t48, mn, mx)
-	c[16*stride] = iclip(t16+t47, mn, mx)
-	c[17*stride] = iclip(t17+t46a, mn, mx)
-	c[18*stride] = iclip(t18+t45, mn, mx)
-	c[19*stride] = iclip(t19+t44a, mn, mx)
-	c[20*stride] = iclip(t20+t43, mn, mx)
-	c[21*stride] = iclip(t21+t42a, mn, mx)
-	c[22*stride] = iclip(t22+t41, mn, mx)
-	c[23*stride] = iclip(t23+t40a, mn, mx)
-	c[24*stride] = iclip(t24+t39, mn, mx)
-	c[25*stride] = iclip(t25+t38a, mn, mx)
-	c[26*stride] = iclip(t26+t37, mn, mx)
-	c[27*stride] = iclip(t27+t36a, mn, mx)
-	c[28*stride] = iclip(t28+t35, mn, mx)
-	c[29*stride] = iclip(t29+t34a, mn, mx)
-	c[30*stride] = iclip(t30+t33, mn, mx)
-	c[31*stride] = iclip(t31+t32a, mn, mx)
-	c[32*stride] = iclip(t31-t32a, mn, mx)
-	c[33*stride] = iclip(t30-t33, mn, mx)
-	c[34*stride] = iclip(t29-t34a, mn, mx)
-	c[35*stride] = iclip(t28-t35, mn, mx)
-	c[36*stride] = iclip(t27-t36a, mn, mx)
-	c[37*stride] = iclip(t26-t37, mn, mx)
-	c[38*stride] = iclip(t25-t38a, mn, mx)
-	c[39*stride] = iclip(t24-t39, mn, mx)
-	c[40*stride] = iclip(t23-t40a, mn, mx)
-	c[41*stride] = iclip(t22-t41, mn, mx)
-	c[42*stride] = iclip(t21-t42a, mn, mx)
-	c[43*stride] = iclip(t20-t43, mn, mx)
-	c[44*stride] = iclip(t19-t44a, mn, mx)
-	c[45*stride] = iclip(t18-t45, mn, mx)
-	c[46*stride] = iclip(t17-t46a, mn, mx)
-	c[47*stride] = iclip(t16-t47, mn, mx)
-	c[48*stride] = iclip(t15-t48, mn, mx)
-	c[49*stride] = iclip(t14-t49a, mn, mx)
-	c[50*stride] = iclip(t13-t50, mn, mx)
-	c[51*stride] = iclip(t12-t51a, mn, mx)
-	c[52*stride] = iclip(t11-t52, mn, mx)
-	c[53*stride] = iclip(t10-t53a, mn, mx)
-	c[54*stride] = iclip(t9-t54, mn, mx)
-	c[55*stride] = iclip(t8-t55a, mn, mx)
-	c[56*stride] = iclip(t7-t56, mn, mx)
-	c[57*stride] = iclip(t6-t57a, mn, mx)
-	c[58*stride] = iclip(t5-t58, mn, mx)
-	c[59*stride] = iclip(t4-t59a, mn, mx)
-	c[60*stride] = iclip(t3-t60, mn, mx)
-	c[61*stride] = iclip(t2-t61a, mn, mx)
-	c[62*stride] = iclip(t1-t62, mn, mx)
-	c[63*stride] = iclip(t0-t63a, mn, mx)
+	t0 := e[0]
+	t1 := e[1]
+	t2 := e[2]
+	t3 := e[3]
+	t4 := e[4]
+	t5 := e[5]
+	t6 := e[6]
+	t7 := e[7]
+	t8 := e[8]
+	t9 := e[9]
+	t10 := e[10]
+	t11 := e[11]
+	t12 := e[12]
+	t13 := e[13]
+	t14 := e[14]
+	t15 := e[15]
+	t16 := e[16]
+	t17 := e[17]
+	t18 := e[18]
+	t19 := e[19]
+	t20 := e[20]
+	t21 := e[21]
+	t22 := e[22]
+	t23 := e[23]
+	t24 := e[24]
+	t25 := e[25]
+	t26 := e[26]
+	t27 := e[27]
+	t28 := e[28]
+	t29 := e[29]
+	t30 := e[30]
+	t31 := e[31]
+	c[0] = iclip(t0+t63a, mn, mx)
+	c[1] = iclip(t1+t62, mn, mx)
+	c[2] = iclip(t2+t61a, mn, mx)
+	c[3] = iclip(t3+t60, mn, mx)
+	c[4] = iclip(t4+t59a, mn, mx)
+	c[5] = iclip(t5+t58, mn, mx)
+	c[6] = iclip(t6+t57a, mn, mx)
+	c[7] = iclip(t7+t56, mn, mx)
+	c[8] = iclip(t8+t55a, mn, mx)
+	c[9] = iclip(t9+t54, mn, mx)
+	c[10] = iclip(t10+t53a, mn, mx)
+	c[11] = iclip(t11+t52, mn, mx)
+	c[12] = iclip(t12+t51a, mn, mx)
+	c[13] = iclip(t13+t50, mn, mx)
+	c[14] = iclip(t14+t49a, mn, mx)
+	c[15] = iclip(t15+t48, mn, mx)
+	c[16] = iclip(t16+t47, mn, mx)
+	c[17] = iclip(t17+t46a, mn, mx)
+	c[18] = iclip(t18+t45, mn, mx)
+	c[19] = iclip(t19+t44a, mn, mx)
+	c[20] = iclip(t20+t43, mn, mx)
+	c[21] = iclip(t21+t42a, mn, mx)
+	c[22] = iclip(t22+t41, mn, mx)
+	c[23] = iclip(t23+t40a, mn, mx)
+	c[24] = iclip(t24+t39, mn, mx)
+	c[25] = iclip(t25+t38a, mn, mx)
+	c[26] = iclip(t26+t37, mn, mx)
+	c[27] = iclip(t27+t36a, mn, mx)
+	c[28] = iclip(t28+t35, mn, mx)
+	c[29] = iclip(t29+t34a, mn, mx)
+	c[30] = iclip(t30+t33, mn, mx)
+	c[31] = iclip(t31+t32a, mn, mx)
+	c[32] = iclip(t31-t32a, mn, mx)
+	c[33] = iclip(t30-t33, mn, mx)
+	c[34] = iclip(t29-t34a, mn, mx)
+	c[35] = iclip(t28-t35, mn, mx)
+	c[36] = iclip(t27-t36a, mn, mx)
+	c[37] = iclip(t26-t37, mn, mx)
+	c[38] = iclip(t25-t38a, mn, mx)
+	c[39] = iclip(t24-t39, mn, mx)
+	c[40] = iclip(t23-t40a, mn, mx)
+	c[41] = iclip(t22-t41, mn, mx)
+	c[42] = iclip(t21-t42a, mn, mx)
+	c[43] = iclip(t20-t43, mn, mx)
+	c[44] = iclip(t19-t44a, mn, mx)
+	c[45] = iclip(t18-t45, mn, mx)
+	c[46] = iclip(t17-t46a, mn, mx)
+	c[47] = iclip(t16-t47, mn, mx)
+	c[48] = iclip(t15-t48, mn, mx)
+	c[49] = iclip(t14-t49a, mn, mx)
+	c[50] = iclip(t13-t50, mn, mx)
+	c[51] = iclip(t12-t51a, mn, mx)
+	c[52] = iclip(t11-t52, mn, mx)
+	c[53] = iclip(t10-t53a, mn, mx)
+	c[54] = iclip(t9-t54, mn, mx)
+	c[55] = iclip(t8-t55a, mn, mx)
+	c[56] = iclip(t7-t56, mn, mx)
+	c[57] = iclip(t6-t57a, mn, mx)
+	c[58] = iclip(t5-t58, mn, mx)
+	c[59] = iclip(t4-t59a, mn, mx)
+	c[60] = iclip(t3-t60, mn, mx)
+	c[61] = iclip(t2-t61a, mn, mx)
+	c[62] = iclip(t1-t62, mn, mx)
+	c[63] = iclip(t0-t63a, mn, mx)
 }
 
-func invAdst4Internal(in []int32, inS int, out []int32, outOff, outS int) {
-	in0, in1 := in[0*inS], in[1*inS]
-	in2, in3 := in[2*inS], in[3*inS]
-	out[outOff+0*outS] = ((1321*in0 + (3803-4096)*in2 + (2482-4096)*in3 + (3344-4096)*in1 + 2048) >> 12) + in2 + in3 + in1
-	out[outOff+1*outS] = (((2482-4096)*in0 - 1321*in2 - (3803-4096)*in3 + (3344-4096)*in1 + 2048) >> 12) + in0 - in3 + in1
-	out[outOff+2*outS] = (209*(in0-in2+in3) + 128) >> 8
-	out[outOff+3*outS] = (((3803-4096)*in0 + (2482-4096)*in2 - 1321*in3 - (3344-4096)*in1 + 2048) >> 12) + in0 + in2 - in1
+func invAdst4(c *[4]int32) {
+	in0, in1 := c[0], c[1]
+	in2, in3 := c[2], c[3]
+	c[0] = ((1321*in0 + (3803-4096)*in2 + (2482-4096)*in3 + (3344-4096)*in1 + 2048) >> 12) + in2 + in3 + in1
+	c[1] = (((2482-4096)*in0 - 1321*in2 - (3803-4096)*in3 + (3344-4096)*in1 + 2048) >> 12) + in0 - in3 + in1
+	c[2] = (209*(in0-in2+in3) + 128) >> 8
+	c[3] = (((3803-4096)*in0 + (2482-4096)*in2 - 1321*in3 - (3344-4096)*in1 + 2048) >> 12) + in0 + in2 - in1
 }
 
-func invAdst8Internal(in []int32, inS int, mn, mx int32, out []int32, outOff, outS int) {
-	in0, in1 := in[0*inS], in[1*inS]
-	in2, in3 := in[2*inS], in[3*inS]
-	in4, in5 := in[4*inS], in[5*inS]
-	in6, in7 := in[6*inS], in[7*inS]
+func invAdst8(c *[8]int32, mn, mx int32) {
+	in0, in1 := c[0], c[1]
+	in2, in3 := c[2], c[3]
+	in4, in5 := c[4], c[5]
+	in6, in7 := c[6], c[7]
 	t0a := (((4076-4096)*in7 + 401*in0 + 2048) >> 12) + in7
 	t1a := ((401*in7 - (4076-4096)*in0 + 2048) >> 12) - in0
 	t2a := (((3612-4096)*in5 + 1931*in2 + 2048) >> 12) + in5
@@ -688,29 +694,29 @@ func invAdst8Internal(in []int32, inS int, mn, mx int32, out []int32, outOff, ou
 	t5a = ((1567*t4 - (3784-4096)*t5 + 2048) >> 12) - t5
 	t6a = (((3784-4096)*t7 - 1567*t6 + 2048) >> 12) + t7
 	t7a = ((1567*t7 + (3784-4096)*t6 + 2048) >> 12) + t6
-	out[outOff+0*outS] = iclip(t0+t2, mn, mx)
-	out[outOff+7*outS] = -iclip(t1+t3, mn, mx)
+	c[0] = iclip(t0+t2, mn, mx)
+	c[7] = -iclip(t1+t3, mn, mx)
 	t2 = iclip(t0-t2, mn, mx)
 	t3 = iclip(t1-t3, mn, mx)
-	out[outOff+1*outS] = -iclip(t4a+t6a, mn, mx)
-	out[outOff+6*outS] = iclip(t5a+t7a, mn, mx)
+	c[1] = -iclip(t4a+t6a, mn, mx)
+	c[6] = iclip(t5a+t7a, mn, mx)
 	t6 = iclip(t4a-t6a, mn, mx)
 	t7 = iclip(t5a-t7a, mn, mx)
-	out[outOff+3*outS] = -(((t2+t3)*181 + 128) >> 8)
-	out[outOff+4*outS] = ((t2-t3)*181 + 128) >> 8
-	out[outOff+2*outS] = ((t6+t7)*181 + 128) >> 8
-	out[outOff+5*outS] = -(((t6-t7)*181 + 128) >> 8)
+	c[3] = -(((t2+t3)*181 + 128) >> 8)
+	c[4] = ((t2-t3)*181 + 128) >> 8
+	c[2] = ((t6+t7)*181 + 128) >> 8
+	c[5] = -(((t6-t7)*181 + 128) >> 8)
 }
 
-func invAdst16Internal(in []int32, inS int, mn, mx int32, out []int32, outOff, outS int) {
-	in0, in1 := in[0*inS], in[1*inS]
-	in2, in3 := in[2*inS], in[3*inS]
-	in4, in5 := in[4*inS], in[5*inS]
-	in6, in7 := in[6*inS], in[7*inS]
-	in8, in9 := in[8*inS], in[9*inS]
-	in10, in11 := in[10*inS], in[11*inS]
-	in12, in13 := in[12*inS], in[13*inS]
-	in14, in15 := in[14*inS], in[15*inS]
+func invAdst16(c *[16]int32, mn, mx int32) {
+	in0, in1 := c[0], c[1]
+	in2, in3 := c[2], c[3]
+	in4, in5 := c[4], c[5]
+	in6, in7 := c[6], c[7]
+	in8, in9 := c[8], c[9]
+	in10, in11 := c[10], c[11]
+	in12, in13 := c[12], c[13]
+	in14, in15 := c[14], c[15]
 	t0 := ((in15*(4091-4096) + in0*201 + 2048) >> 12) + in15
 	t1 := ((in15*201 - in0*(4091-4096) + 2048) >> 12) - in0
 	t2 := ((in13*(3973-4096) + in2*995 + 2048) >> 12) + in13
@@ -775,79 +781,68 @@ func invAdst16Internal(in []int32, inS int, mn, mx int32, out []int32, outOff, o
 	t13 = ((t12a*1567 - t13a*(3784-4096) + 2048) >> 12) - t13a
 	t14 = ((t15a*(3784-4096) - t14a*1567 + 2048) >> 12) + t15a
 	t15 = ((t15a*1567 + t14a*(3784-4096) + 2048) >> 12) + t14a
-	out[outOff+0*outS] = iclip(t0+t2, mn, mx)
-	out[outOff+15*outS] = -iclip(t1+t3, mn, mx)
+	c[0] = iclip(t0+t2, mn, mx)
+	c[15] = -iclip(t1+t3, mn, mx)
 	t2a = iclip(t0-t2, mn, mx)
 	t3a = iclip(t1-t3, mn, mx)
-	out[outOff+3*outS] = -iclip(t4a+t6a, mn, mx)
-	out[outOff+12*outS] = iclip(t5a+t7a, mn, mx)
+	c[3] = -iclip(t4a+t6a, mn, mx)
+	c[12] = iclip(t5a+t7a, mn, mx)
 	t6 = iclip(t4a-t6a, mn, mx)
 	t7 = iclip(t5a-t7a, mn, mx)
-	out[outOff+1*outS] = -iclip(t8a+t10a, mn, mx)
-	out[outOff+14*outS] = iclip(t9a+t11a, mn, mx)
+	c[1] = -iclip(t8a+t10a, mn, mx)
+	c[14] = iclip(t9a+t11a, mn, mx)
 	t10 = iclip(t8a-t10a, mn, mx)
 	t11 = iclip(t9a-t11a, mn, mx)
-	out[outOff+2*outS] = iclip(t12+t14, mn, mx)
-	out[outOff+13*outS] = -iclip(t13+t15, mn, mx)
+	c[2] = iclip(t12+t14, mn, mx)
+	c[13] = -iclip(t13+t15, mn, mx)
 	t14a = iclip(t12-t14, mn, mx)
 	t15a = iclip(t13-t15, mn, mx)
-	out[outOff+7*outS] = -(((t2a+t3a)*181 + 128) >> 8)
-	out[outOff+8*outS] = ((t2a-t3a)*181 + 128) >> 8
-	out[outOff+4*outS] = ((t6+t7)*181 + 128) >> 8
-	out[outOff+11*outS] = -(((t6-t7)*181 + 128) >> 8)
-	out[outOff+6*outS] = ((t10+t11)*181 + 128) >> 8
-	out[outOff+9*outS] = -(((t10-t11)*181 + 128) >> 8)
-	out[outOff+5*outS] = -(((t14a+t15a)*181 + 128) >> 8)
-	out[outOff+10*outS] = ((t14a-t15a)*181 + 128) >> 8
+	c[7] = -(((t2a+t3a)*181 + 128) >> 8)
+	c[8] = ((t2a-t3a)*181 + 128) >> 8
+	c[4] = ((t6+t7)*181 + 128) >> 8
+	c[11] = -(((t6-t7)*181 + 128) >> 8)
+	c[6] = ((t10+t11)*181 + 128) >> 8
+	c[9] = -(((t10-t11)*181 + 128) >> 8)
+	c[5] = -(((t14a+t15a)*181 + 128) >> 8)
+	c[10] = ((t14a-t15a)*181 + 128) >> 8
 }
 
-func invAdst4(c []int32, stride int) {
-	invAdst4Internal(c, stride, c, 0, stride)
+func invFlipadst4(c *[4]int32) {
+	invAdst4(c)
+	slices.Reverse(c[:])
 }
 
-func invFlipadst4(c []int32, stride int) {
-	invAdst4Internal(c, stride, c, 3*stride, -stride)
+func invFlipadst8(c *[8]int32, mn, mx int32) {
+	invAdst8(c, mn, mx)
+	slices.Reverse(c[:])
 }
 
-func invAdst8(c []int32, stride int, mn, mx int32) {
-	invAdst8Internal(c, stride, mn, mx, c, 0, stride)
+func invFlipadst16(c *[16]int32, mn, mx int32) {
+	invAdst16(c, mn, mx)
+	slices.Reverse(c[:])
 }
 
-func invFlipadst8(c []int32, stride int, mn, mx int32) {
-	invAdst8Internal(c, stride, mn, mx, c, 7*stride, -stride)
-}
-
-func invAdst16(c []int32, stride int, mn, mx int32) {
-	invAdst16Internal(c, stride, mn, mx, c, 0, stride)
-}
-
-func invFlipadst16(c []int32, stride int, mn, mx int32) {
-	invAdst16Internal(c, stride, mn, mx, c, 15*stride, -stride)
-}
-
-func invIdentity4(c []int32, stride int) {
-	for i := range 4 {
-		in := c[stride*i]
-		c[stride*i] = in + ((in*1697 + 2048) >> 12)
+func invIdentity4(c *[4]int32) {
+	for i, in := range c {
+		c[i] = in + ((in*1697 + 2048) >> 12)
 	}
 }
 
-func invIdentity8(c []int32, stride int) {
-	for i := range 8 {
-		c[stride*i] *= 2
+func invIdentity8(c *[8]int32) {
+	for i := range c {
+		c[i] *= 2
 	}
 }
 
-func invIdentity16(c []int32, stride int) {
-	for i := range 16 {
-		in := c[stride*i]
-		c[stride*i] = 2*in + ((in*1697 + 1024) >> 11)
+func invIdentity16(c *[16]int32) {
+	for i, in := range c {
+		c[i] = 2*in + ((in*1697 + 1024) >> 11)
 	}
 }
 
-func invIdentity32(c []int32, stride int) {
-	for i := range 32 {
-		c[stride*i] *= 4
+func invIdentity32(c *[32]int32) {
+	for i := range c {
+		c[i] *= 4
 	}
 }
 

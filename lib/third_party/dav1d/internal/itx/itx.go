@@ -46,49 +46,53 @@ var tx1dTypes = [levels.NTxTypes][2]tx1dType{
 	levels.HFlipadst:        {identity, flipadst},
 }
 
-func txfm1d(c []int32, stride int, mn, mx int32, sz uint8, typ tx1dType) {
+func txfm1d(c []int32, mn, mx int32, sz uint8, typ tx1dType) {
 	switch sz {
 	case 0:
+		c := (*[4]int32)(c)
 		switch typ {
 		case dct:
-			invDct4(c, stride, mn, mx)
+			invDct4(c, mn, mx)
 		case adst:
-			invAdst4(c, stride)
+			invAdst4(c)
 		case flipadst:
-			invFlipadst4(c, stride)
+			invFlipadst4(c)
 		case identity:
-			invIdentity4(c, stride)
+			invIdentity4(c)
 		}
 	case 1:
+		c := (*[8]int32)(c)
 		switch typ {
 		case dct:
-			invDct8(c, stride, mn, mx)
+			invDct8(c, mn, mx)
 		case adst:
-			invAdst8(c, stride, mn, mx)
+			invAdst8(c, mn, mx)
 		case flipadst:
-			invFlipadst8(c, stride, mn, mx)
+			invFlipadst8(c, mn, mx)
 		case identity:
-			invIdentity8(c, stride)
+			invIdentity8(c)
 		}
 	case 2:
+		c := (*[16]int32)(c)
 		switch typ {
 		case dct:
-			invDct16(c, stride, mn, mx)
+			invDct16(c, mn, mx)
 		case adst:
-			invAdst16(c, stride, mn, mx)
+			invAdst16(c, mn, mx)
 		case flipadst:
-			invFlipadst16(c, stride, mn, mx)
+			invFlipadst16(c, mn, mx)
 		case identity:
-			invIdentity16(c, stride)
+			invIdentity16(c)
 		}
 	case 3:
+		c := (*[32]int32)(c)
 		if typ == identity {
-			invIdentity32(c, stride)
+			invIdentity32(c)
 		} else {
-			invDct32(c, stride, mn, mx)
+			invDct32(c, mn, mx)
 		}
 	default:
-		invDct64(c, stride, mn, mx)
+		invDct64((*[64]int32)(c), mn, mx)
 	}
 }
 
@@ -98,7 +102,7 @@ func clipPixel[P levels.Pixel](v, pixelMax int) P {
 
 func invTxfmAdd[P levels.Pixel](dst []P, stride int, coeff []int32, eob int,
 	tx levels.TxfmSize, shift uint, txtp levels.TxfmType, bitdepthMax int,
-	tmp []int32,
+	col []int32,
 ) {
 	tDim := &levels.TxfmDimensions[tx]
 	w, h := 4*int(tDim.W), 4*int(tDim.H)
@@ -146,33 +150,32 @@ func invTxfmAdd[P levels.Pixel](dst []P, stride int, coeff []int32, eob int,
 	default:
 		lastNonzeroCol = int(levels.LastNonzeroColFromEOB[tx][eob])
 	}
-	tmp = tmp[:w*h]
+	var rowBuf [64]int32
+	row := rowBuf[:w]
+	col = col[:w*h]
 	for y := 0; y <= lastNonzeroCol; y++ {
-		c := tmp[y*w : (y+1)*w]
 		if isRect2 {
 			for x := range sw {
-				c[x] = (coeff[y+x*sh]*181 + 128) >> 8
+				row[x] = (coeff[y+x*sh]*181 + 128) >> 8
 			}
 		} else {
 			for x := range sw {
-				c[x] = coeff[y+x*sh]
+				row[x] = coeff[y+x*sh]
 			}
 		}
-		txfm1d(c, 1, rowClipMin, rowClipMax, tDim.Lw, txtps[0])
+		txfm1d(row, rowClipMin, rowClipMax, tDim.Lw, txtps[0])
+		for x, v := range row {
+			col[x*h+y] = iclip((v+rnd)>>shift, colClipMin, colClipMax)
+		}
 	}
-	clear(tmp[(lastNonzeroCol+1)*w : sh*w])
 	clear(coeff[:sw*sh])
-	for i, v := range tmp[:w*sh] {
-		tmp[i] = iclip((v+rnd)>>shift, colClipMin, colClipMax)
-	}
 	for x := range w {
-		txfm1d(tmp[x:], w, colClipMin, colClipMax, tDim.Lh, txtps[1])
+		txfm1d(col[x*h:(x+1)*h], colClipMin, colClipMax, tDim.Lh, txtps[1])
 	}
 	for y := range h {
-		row := dst[y*stride : y*stride+w]
-		c := tmp[y*w : (y+1)*w]
-		for x := range row {
-			row[x] = clipPixel[P](int(row[x])+int((c[x]+8)>>4), pixelMax)
+		d := dst[y*stride : y*stride+w]
+		for x := range d {
+			d[x] = clipPixel[P](int(d[x])+int((col[x*h+y]+8)>>4), pixelMax)
 		}
 	}
 }

@@ -5258,6 +5258,9 @@
     "imports": [
       "lib/third_party/dav1d/internal/levels"
     ],
+    "external": [
+      "slices"
+    ],
     "testImports": [
       "lib/third_party/dav1d/internal/dsptest"
     ],

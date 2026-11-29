@@ -80,28 +80,28 @@ func txfmFn[P levels.Pixel](tx levels.TxfmSize, txtp levels.TxfmType) ItxfmFn[P]
 	switch n := int(d.W) * int(d.H) * 16; {
 	case n <= 16:
 		return func(dst []P, stride int, coeff []int32, eob, bitdepthMax int) {
-			var tmp [16]int32
-			invTxfmAdd(dst, stride, coeff, eob, tx, shift, txtp, bitdepthMax, tmp[:])
+			var col [16]int32
+			invTxfmAdd(dst, stride, coeff, eob, tx, shift, txtp, bitdepthMax, col[:])
 		}
 	case n <= 64:
 		return func(dst []P, stride int, coeff []int32, eob, bitdepthMax int) {
-			var tmp [64]int32
-			invTxfmAdd(dst, stride, coeff, eob, tx, shift, txtp, bitdepthMax, tmp[:])
+			var col [64]int32
+			invTxfmAdd(dst, stride, coeff, eob, tx, shift, txtp, bitdepthMax, col[:])
 		}
 	case n <= 256:
 		return func(dst []P, stride int, coeff []int32, eob, bitdepthMax int) {
-			var tmp [256]int32
-			invTxfmAdd(dst, stride, coeff, eob, tx, shift, txtp, bitdepthMax, tmp[:])
+			var col [256]int32
+			invTxfmAdd(dst, stride, coeff, eob, tx, shift, txtp, bitdepthMax, col[:])
 		}
 	case n <= 1024:
 		return func(dst []P, stride int, coeff []int32, eob, bitdepthMax int) {
-			var tmp [1024]int32
-			invTxfmAdd(dst, stride, coeff, eob, tx, shift, txtp, bitdepthMax, tmp[:])
+			var col [1024]int32
+			invTxfmAdd(dst, stride, coeff, eob, tx, shift, txtp, bitdepthMax, col[:])
 		}
 	default:
 		return func(dst []P, stride int, coeff []int32, eob, bitdepthMax int) {
-			var tmp [4096]int32
-			invTxfmAdd(dst, stride, coeff, eob, tx, shift, txtp, bitdepthMax, tmp[:])
+			var col [4096]int32
+			invTxfmAdd(dst, stride, coeff, eob, tx, shift, txtp, bitdepthMax, col[:])
 		}
 	}
 }
