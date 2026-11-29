@@ -58,7 +58,7 @@ func TestABlockedLogHoldsNoCaller(t *testing.T) {
 		log.Warn("flood")
 	}
 	close(inner.release)
-	h.Flush(time.After(5 * time.Second))
+	h.Flush(time.Minute)
 	out := written()
 	if !strings.Contains(out, "first") {
 		t.Errorf("the first record was lost: %s", out)
@@ -79,7 +79,7 @@ func TestRecordsKeepTheirOrderAttrsAndContents(t *testing.T) {
 	for _, m := range []string{"one", "two", "three"} {
 		log.Info(m)
 	}
-	h.Flush(time.After(5 * time.Second))
+	h.Flush(time.Minute)
 	out := written()
 	if i, j, k := strings.Index(out, "one"), strings.Index(out, "two"), strings.Index(out, "three"); i < 0 || i >= j || j >= k {
 		t.Errorf("records out of order: %s", out)
@@ -94,7 +94,22 @@ func TestAFlushGivesUpOnALogThatNeverReturns(t *testing.T) {
 	defer close(inner.release)
 	h := New(inner)
 	slog.New(h).Warn("stuck")
-	timeout := make(chan time.Time)
-	close(timeout)
-	h.Flush(timeout)
+	h.Flush(0)
+}
+
+func TestAFlushWaitsForTheRecordsQueuedBeforeIt(t *testing.T) {
+	inner, written := newGated()
+	h := New(inner)
+	slog.New(h).Info("quitting")
+	waittest.For(t, inner.entered, "the writer to start")
+	flushed := make(chan struct{})
+	go func() {
+		h.Flush(time.Minute)
+		close(flushed)
+	}()
+	close(inner.release)
+	waittest.For(t, flushed, "the flush to return")
+	if out := written(); !strings.Contains(out, "quitting") {
+		t.Errorf("the flush returned before its record was written: %q", out)
+	}
 }

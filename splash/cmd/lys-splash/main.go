@@ -355,7 +355,7 @@ func forgetLastFrame() error {
 
 func serve(o options, base *slog.Logger) (err error) {
 	logs := asynclog.New(base.Handler())
-	defer logs.Flush(time.After(logFlushWait))
+	defer logs.Flush(logFlushWait)
 	log := slog.New(logs)
 	notify := os.Getenv(sdnotify.Env)
 	srv, err := listen(protocol.SocketName, notify, log)

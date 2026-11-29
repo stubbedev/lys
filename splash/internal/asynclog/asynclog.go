@@ -79,16 +79,19 @@ func (h *Handler) WithGroup(name string) slog.Handler {
 	return &Handler{inner: h.inner.WithGroup(name), q: h.q}
 }
 
-// Flush waits until what was queued before it is written, or timeout fires.
-func (h *Handler) Flush(timeout <-chan time.Time) {
+// Flush waits until what was queued before it is written, or for wait from
+// the call on.
+func (h *Handler) Flush(wait time.Duration) {
+	timeout := time.NewTimer(wait)
+	defer timeout.Stop()
 	flushed := make(chan struct{})
 	select {
 	case h.q.jobs <- job{flushed: flushed}:
-	case <-timeout:
+	case <-timeout.C:
 		return
 	}
 	select {
 	case <-flushed:
-	case <-timeout:
+	case <-timeout.C:
 	}
 }
