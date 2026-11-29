@@ -254,7 +254,7 @@ func TestWireFrameSendmsgPerPass(t *testing.T) {
 							b.Release()
 						}
 					}
-					h.wnd.router.Root.(*widget.DrawingArea).QueueDraw()
+					h.content.(*widget.DrawingArea).QueueDraw()
 				}
 				boundedTick(t, a, step)
 			}

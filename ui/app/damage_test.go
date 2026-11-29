@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/buffer"
+	"github.com/stubbedev/lys/ui/internal/inspect"
 	"github.com/stubbedev/lys/ui/internal/presentpace"
 	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -128,28 +129,33 @@ func fakeBuffer(w, h int) *buffer.Buffer {
 	}
 }
 
-// paintHarness drives a hostWindow the way the compositor would: a
-// buffer is busy until the frame after the one that used it, mirroring
-// the release latency that rotates the pool.
+// paintHarness drives a hostWindow, its root hosted as every window
+// hosts it, the way the compositor would: a buffer is busy until the
+// frame after the one that used it, mirroring the release latency that
+// rotates the pool.
 type paintHarness struct {
-	wnd  *hostWindow
-	surf *fakeSurface
-	bufs []*buffer.Buffer
+	wnd *hostWindow
+	// content is the root the harness hosts.
+	content widget.Widget
+	surf    *fakeSurface
+	bufs    []*buffer.Buffer
 	// stale is frame's scratch: the buffers busy before the frame.
 	stale []*buffer.Buffer
 }
 
 func newPaintHarness(root widget.Widget, w, hgt int) *paintHarness {
 	ph := &paintHarness{
-		surf: &fakeSurface{},
+		content: root,
+		surf:    &fakeSurface{},
 		wnd: &hostWindow{
-			host:   &fakeHost{w: w, h: hgt},
-			cfg:    windowHooks{background: widget.Current().Bg},
-			scale:  1,
-			router: &widget.Router{Root: root},
-			anim:   new(anim.Clock),
-			tip:    &tooltipCtl{since: time.Now()},
-			lastW:  w, lastH: hgt,
+			host:      &fakeHost{w: w, h: hgt},
+			cfg:       windowHooks{background: widget.Current().Bg},
+			scale:     1,
+			router:    &widget.Router{Root: windowRoot(root)},
+			styleRoot: root,
+			anim:      new(anim.Clock),
+			tip:       &tooltipCtl{since: time.Now()},
+			lastW:     w, lastH: hgt,
 			dirty: true,
 		},
 	}
@@ -744,6 +750,37 @@ func TestScrollStepPaintsOnlyItsStrip(t *testing.T) {
 	}
 	if got := render.UnionAll(damage); got.Intersect(sc.Bounds()) != got || got.W*got.H < 300*300 {
 		t.Errorf("wire damage %+v, want the viewport %+v, which moved", got, sc.Bounds())
+	}
+}
+
+// A window hosts its tree behind the inspector overlay: while it is off
+// a scroll step moves its pixels through it and paints only its strip;
+// while it is on, painting over the whole tree, the step repaints its
+// view.
+func TestAScrollStepMovesThroughTheInspectorOverlayOnlyWhileItIsOff(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		h, sc, _ := scrollWindow(t)
+		ov, ok := h.wnd.router.Root.(*inspect.Overlay)
+		if !ok {
+			t.Fatalf("the window hosts its tree in a %T, want the inspector overlay", h.wnd.router.Root)
+		}
+		ov.SetOn(on)
+		h.frame()
+		y := 0
+		nudge := func() { y += 10; sc.SetOffset(0, y) }
+		h.warm(nudge, 4)
+		nudge()
+		painted, _ := h.frame()
+		view := sc.Bounds()
+		switch strip := 400 * 10 * 2; {
+		case !on && painted > strip:
+			t.Errorf("a 10 px step behind the inspector at rest painted %d px, want its strip, at most %d", painted, strip)
+		case on && painted < view.W*view.H:
+			t.Errorf("a 10 px step under the inspector's annotations painted %d px, want its whole view, %d", painted, view.W*view.H)
+		}
+		if !on {
+			assertShowsWholePaint(t, h, 0)
+		}
 	}
 }
 

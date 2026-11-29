@@ -295,7 +295,8 @@ func flatPaint(n *node, w Widget) bool {
 // anchoredWidth reports whether w paints the same pixels left of its
 // right edge whatever its width: a container painting its CSS box and
 // its children, which arrange themselves, or an app's widget built on
-// one that paints exactly as it does (paintsAs); and edge, how far left
+// one that paints exactly as it does (paintsAs), or a widget defined
+// outside the kit that paints only its children; and edge, how far left
 // of that edge it paints what follows the edge (a scroll's bars).
 func anchoredWidth(w Widget) (edge int, ok bool) {
 	if s, ok := w.(*Sheet); ok {
@@ -318,6 +319,8 @@ func anchoredWidth(w Widget) (edge int, ok bool) {
 		return 0, !v.Switching()
 	case *Scroll:
 		return gutter + 2*barInset, true
+	case onlyChildrenPainter:
+		return 0, v.paintsOnlyChildren()
 	}
 	return 0, false
 }

@@ -122,7 +122,7 @@ func explicitHarness(t *testing.T, explicit bool) (*paintHarness, *pointsSurface
 
 func explicitFrame(t *testing.T, h *paintHarness) {
 	t.Helper()
-	h.wnd.router.Root.(interface{ InvalidateRect(render.Rect) }).InvalidateRect(render.Rect{W: 4, H: 4})
+	h.content.(interface{ InvalidateRect(render.Rect) }).InvalidateRect(render.Rect{W: 4, H: 4})
 	h.wnd.dirty = true
 	if !h.wnd.draw() {
 		t.Fatal(h.wnd.drawErr)

@@ -68,7 +68,7 @@ func TestEventBurstCostsOneTickAndOneDraw(t *testing.T) {
 	defer srv.Close()
 	sess := &wlsession.Session{Display: d}
 	a, wnd, h := disconnectApp(t, sess)
-	target := wnd.router.Root.(*widget.Box)
+	target := h.content.(*widget.Box)
 	a.wake = func(time.Duration) {}
 
 	const burst = 24

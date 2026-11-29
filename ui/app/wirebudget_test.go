@@ -56,7 +56,7 @@ func TestAllocBudgetWireFrame(t *testing.T) {
 	f.ctx.SetBuffered(true)
 	a := NewTestApplication(t, f.sess)
 	h := f.window(t, a)
-	area := h.wnd.router.Root.(*widget.DrawingArea)
+	area := h.content.(*widget.DrawingArea)
 	go f.answerFrames()
 	step := func() error {
 		if !h.wnd.framePending {

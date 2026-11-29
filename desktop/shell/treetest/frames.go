@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/anim/animtest"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -69,18 +70,21 @@ func (s ReportSize) Tag(mode DrawMode) string {
 // the machine; a timer handed to After fires once its frame comes. A
 // test that starts a driver must not run in parallel with another.
 type Frames struct {
-	root   widget.Widget
-	w, h   int
-	num    int
-	dw, dh int
-	bg     render.Color
-	mode   DrawMode
-	buf    []byte
-	cv     *render.Canvas
-	rec    *render.Canvas
-	damage widget.DamageCollector
-	clock  *anim.Clock
-	timers []*frameTimer
+	root widget.Widget
+	// content is the root Start was given, root hosting it as a window
+	// does: the style root, which holds the device scale.
+	content widget.Widget
+	w, h    int
+	num     int
+	dw, dh  int
+	bg      render.Color
+	mode    DrawMode
+	buf     []byte
+	cv      *render.Canvas
+	rec     *render.Canvas
+	damage  widget.DamageCollector
+	clock   *anim.Clock
+	timers  []*frameTimer
 
 	dev   *gpu.Device
 	tg    [2]*gpu.Target
@@ -203,11 +207,12 @@ func (d *Frames) After(dur time.Duration, fn func()) func() {
 	return func() { tm.stopped = true }
 }
 
-// Start hosts root in a w x h window at device scale num/120 over bg.
+// Start hosts root in a w x h window at device scale num/120 over bg,
+// as a lys-ui window hosts it (app.WindowRoot).
 func (d *Frames) Start(t testing.TB, root widget.Widget, w, h, num int, bg render.Color) {
 	t.Helper()
 	PinFrameClock(t)
-	d.root, d.bg, d.t = root, bg, t
+	d.root, d.content, d.bg, d.t = app.WindowRoot(root), root, bg, t
 	if d.mode == DrawGPU {
 		if _, err := gputest.SetupTest(t); err != nil {
 			t.Fatalf("GPU for LYS_TEST_GPU=%s: %v", os.Getenv("LYS_TEST_GPU"), err)
@@ -228,8 +233,8 @@ func (d *Frames) Start(t testing.TB, root widget.Widget, w, h, num int, bg rende
 	}
 	d.size(w, h, num)
 	d.buffers, d.exposed = 0, nil
-	t.Cleanup(widget.Host(root, d.clock))
-	widget.SetDeviceScale(root, num, 120)
+	t.Cleanup(widget.Host(d.root, d.clock))
+	widget.SetDeviceScale(d.content, num, 120)
 }
 
 // Resize makes the window w x h logical pixels, as a compositor's
@@ -244,7 +249,7 @@ func (d *Frames) Resize(w, h int) { d.size(w, h, d.num) }
 func (d *Frames) SetScale(num int) {
 	d.size(d.w, d.h, num)
 	d.whole, d.lastFrame = true, nil
-	widget.SetDeviceScale(d.root, num, 120)
+	widget.SetDeviceScale(d.content, num, 120)
 }
 
 // size readies the window's buffers for w x h at num/120 as a window's

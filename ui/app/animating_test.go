@@ -45,9 +45,9 @@ func assertNothingStepped(t *testing.T, second *Application, idle *paintHarness,
 
 func TestAQuitApplicationsAnimationsStepNothingInTheNext(t *testing.T) {
 	sess, _ := deadPeerSession(t)
-	first, wnd, h := disconnectApp(t, sess)
+	first, _, h := disconnectApp(t, sess)
 	fading := widget.NewBox(widget.Row, 0, 0)
-	wnd.router.Root.(*widget.Box).Append(fading, false)
+	h.content.(*widget.Box).Append(fading, false)
 	h.frame()
 	steps := 0
 	anim.Start(fading, time.Minute, func(float64) {

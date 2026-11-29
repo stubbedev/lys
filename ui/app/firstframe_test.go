@@ -194,7 +194,7 @@ func TestALaterFrameDoesNotWaitForAnIcon(t *testing.T) {
 	if r.h.surf.commits != 1 {
 		t.Fatalf("%d commits for the first frame", r.h.surf.commits)
 	}
-	root := r.h.wnd.router.Root.(*widget.Box)
+	root := r.h.content.(*widget.Box)
 	second := filepath.Join(t.TempDir(), "power.svg")
 	if err := os.WriteFile(second, []byte(scaleTestSVG), 0o600); err != nil {
 		t.Fatal(err)

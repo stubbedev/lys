@@ -806,14 +806,7 @@ func (h *layerHost) Size() (int, int) {
 // loop alive until it lands.
 func (a *Application) newWindow(host surfaceOwner, scale int, root widget.Widget, hooks windowHooks, onClosed func(), animKind surfx.Kind) *hostWindow {
 	hooks.onClosed = onClosed
-	// Every window's tree sits behind the inspector overlay. While it
-	// is off the overlay is pure passthrough (measure, arrange, hit
-	// test, damage), so wrapping costs nothing visible; toggling it on
-	// never changes layout or which widget input lands on.
-	// The tree styles as its own root: the overlay and the morph above
-	// it are layout plumbing, never a style ancestor.
-	widget.SetStyleRoot(root)
-	ov := inspect.NewOverlay(root)
+	ov := windowRoot(root)
 	ov.SetOn(a.inspectOn)
 	w := newHostWindow(a.sess, host, scale, ov, hooks, a.dnd, a.primary, &a.anim, animKind, hostCloser(host))
 	w.styleRoot = root
@@ -835,6 +828,20 @@ func (a *Application) newWindow(host surfaceOwner, scale int, root widget.Widget
 	// Wake the parked loop so a new window paints promptly.
 	a.sess.WakeAfter(0)
 	return w
+}
+
+// WindowRoot is root as every window hosts it, for a harness that draws
+// a tree headless the way a window draws it.
+func WindowRoot(root widget.Widget) widget.Widget { return windowRoot(root) }
+
+// windowRoot puts root behind the inspector overlay, which is pure
+// passthrough while off (measure, arrange, hit test, damage and scroll
+// moves), so toggling it on never changes layout or which widget input
+// lands on. The tree styles as its own root: the overlay and the morph
+// above it are layout plumbing, never a style ancestor.
+func windowRoot(root widget.Widget) *inspect.Overlay {
+	widget.SetStyleRoot(root)
+	return inspect.NewOverlay(root)
 }
 
 // hostCloser returns the raw wire teardown for a host: the layer

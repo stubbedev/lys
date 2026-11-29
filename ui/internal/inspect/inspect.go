@@ -44,13 +44,15 @@ func Enabled() bool {
 // The overlay is transparent plumbing while it is off: Measure,
 // Arrange, HitTest, and the tree walks all pass straight through to
 // the wrapped root, so wrapping never changes layout, hit testing, or
-// damage. Painting annotations only reads state (widget.InspectTree);
+// damage, and a scrolled view in the root moves its pixels through it.
+// Painting annotations only reads state (widget.InspectTree);
 // it never invalidates or mutates a widget. It is a node in the parent
 // chain, though: the root's invalidations climb through it to the
 // window's caches, which a parentless root would cut off.
 type Overlay struct {
 	widget.Base
 	root   widget.Widget
+	kids   [1]widget.Widget
 	router *widget.Router
 	on     bool
 }
@@ -59,7 +61,10 @@ type Overlay struct {
 // annotations on. It never wraps nil: a nil root passes through as a
 // harmless empty widget.
 func NewOverlay(root widget.Widget) *Overlay {
-	return &Overlay{root: root}
+	o := &Overlay{root: root}
+	o.SetInkBounds(render.Insets{})
+	o.SetOn(false)
+	return o
 }
 
 // SetRouter attaches the router whose focus, hover, and press targets
@@ -67,8 +72,12 @@ func NewOverlay(root widget.Widget) *Overlay {
 // creating it.
 func (o *Overlay) SetRouter(r *widget.Router) { o.router = r }
 
-// SetOn turns the annotation painting on or off.
-func (o *Overlay) SetOn(on bool) { o.on = on }
+// SetOn turns the annotation painting on or off: while on it paints
+// over the whole root, so a scrolled view repaints rather than moves.
+func (o *Overlay) SetOn(on bool) {
+	o.on = on
+	o.SetPaintsOnlyChildren(!on)
+}
 
 // On reports whether annotations are painted.
 func (o *Overlay) On() bool { return o.on }
@@ -82,7 +91,8 @@ func (o *Overlay) Children() []widget.Widget {
 	if o.root == nil {
 		return nil
 	}
-	return []widget.Widget{o.root}
+	o.kids[0] = o.root
+	return o.kids[:]
 }
 
 // Measure implements widget.Widget, passing through to the root.
@@ -93,15 +103,16 @@ func (o *Overlay) Measure(axis widget.Axis, forSize int) widget.Sizes {
 	return o.root.Measure(axis, forSize)
 }
 
-// Arrange implements widget.Widget, passing through to the root and
-// parenting it.
+// Arrange implements widget.Widget, parenting the root and passing
+// through to it: the root arranges already in the window's tree, so what
+// its arrangement starts (a spinner's rotation) finds the window's clock.
 func (o *Overlay) Arrange(r render.Rect) {
 	o.ArrangeSelf(r)
 	if o.root == nil {
 		return
 	}
-	o.root.Arrange(r)
 	widget.SetParents(o, o.root)
+	o.root.Arrange(r)
 }
 
 // HitTest implements widget.Widget, passing through to the root so

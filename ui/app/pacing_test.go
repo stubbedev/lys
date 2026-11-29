@@ -73,7 +73,7 @@ func (r *pacingRig) callback(after time.Duration, ms uint32) {
 }
 
 func (r *pacingRig) area() *widget.DrawingArea {
-	return r.h.wnd.router.Root.(*widget.DrawingArea)
+	return r.h.content.(*widget.DrawingArea)
 }
 
 func TestAnimationTicksOncePerCommitAndArmsOnce(t *testing.T) {

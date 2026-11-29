@@ -63,6 +63,12 @@ func (b *Base) PaintView(cv *render.Canvas, paint func(cv *render.Canvas)) {
 // pixels where no sibling covers them.
 func (b *Base) SetPaintsOnlyChildren(on bool) { b.scroll.host = on }
 
+// onlyChildrenPainter is a widget declared to paint nothing of its own
+// over its children.
+type onlyChildrenPainter interface{ paintsOnlyChildren() bool }
+
+func (b *Base) paintsOnlyChildren() bool { return b.scroll.host }
+
 func (b *Base) damageClip() (render.Rect, bool) { return b.scroll.view, b.scroll.on }
 
 func (b *Base) drainScroll(c *DamageCollector) {
