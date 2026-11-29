@@ -3,6 +3,7 @@ package compositor
 import (
 	"errors"
 	"image"
+	"iter"
 	"math"
 	"slices"
 	"time"
@@ -666,9 +667,13 @@ func hitPopups(popups []placedPopup, p point) (*surface.Surface, point) {
 }
 
 func (c *Compositor) hitLayers(o *output.Output, levels []shell.Layer, p point) (*surface.Surface, point) {
+	return hitTopmost(c.layersAt(o, levels), p)
+}
+
+func hitTopmost(layers iter.Seq[*layer], p point) (*surface.Surface, point) {
 	var hit *surface.Surface
 	var at point
-	for e := range c.layersAt(o, levels) {
+	for e := range layers {
 		if s, local := hitTree(e.surface.Surface(), flat(e.bounds().Min), p); s != nil {
 			hit, at = s, local
 		}
@@ -715,7 +720,17 @@ func (c *Compositor) surfaceAt(p point) (*surface.Surface, point, *window) {
 		}
 	}
 	o := c.outputAt(p)
-	if s, local := c.hitLayers(o, overlay, p); s != nil {
+	if s, local := hitTopmost(c.overlaysAt(o, false), p); s != nil {
+		return s, local, nil
+	}
+	for _, w := range slices.Backward(c.stack) {
+		if c.aboveLayers(w) && !c.peekHidesInput(w) {
+			if s, local := c.hitWindow(w, p); s != nil {
+				return s, local, w
+			}
+		}
+	}
+	if s, local := hitTopmost(c.overlaysAt(o, true), p); s != nil {
 		return s, local, nil
 	}
 	for _, layer := range slices.Backward(scratchLayers) {
@@ -738,7 +753,7 @@ func (c *Compositor) surfaceAt(p point) (*surface.Surface, point, *window) {
 		return s, local, nil
 	}
 	for _, w := range slices.Backward(c.stack) {
-		if w.layer != wm.LayerFullscreen && !w.scratch && !c.peekHidesInput(w) && !c.carried(w) {
+		if w.layer != wm.LayerFullscreen && !w.scratch && !c.peekHidesInput(w) && !c.carried(w) && !c.aboveLayers(w) {
 			if s, local := hitPopups(c.popups(w), p); s != nil {
 				return s, local, w
 			}
@@ -746,7 +761,7 @@ func (c *Compositor) surfaceAt(p point) (*surface.Surface, point, *window) {
 	}
 	for _, layer := range slices.Backward(windowLayers) {
 		for _, w := range slices.Backward(c.stack) {
-			if w.layer != layer || !w.visible || w.scratch || c.peekHidesInput(w) || c.carried(w) {
+			if w.layer != layer || !w.visible || w.scratch || c.peekHidesInput(w) || c.carried(w) || c.aboveLayers(w) {
 				continue
 			}
 			if s, local := hitTree(w.top.Surface(), c.windowOrigin(w), p); s != nil {

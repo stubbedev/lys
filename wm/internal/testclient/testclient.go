@@ -397,10 +397,11 @@ func (c *Client) window(title string, scaling Scaling, paint Painter, setup func
 	c.must(err)
 	w.Toplevel, err = w.XdgSurface.GetToplevel(toplevelEvents{w})
 	c.must(err)
+	c.must(errors.Join(w.Toplevel.SetTitle(title), w.Toplevel.SetAppID("lys-wm.testclient")))
 	if setup != nil {
 		c.must(setup(w))
 	}
-	c.must(errors.Join(w.Toplevel.SetTitle(title), w.Toplevel.SetAppID("lys-wm.testclient"), w.Surface.Commit()))
+	c.must(w.Surface.Commit())
 	return w
 }
 

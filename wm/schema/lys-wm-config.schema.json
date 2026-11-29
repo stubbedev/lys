@@ -5671,6 +5671,9 @@
       "items": {
         "type": "object",
         "properties": {
+          "above_layers": {
+            "type": "boolean"
+          },
           "animation": {
             "oneOf": [
               {
@@ -5932,6 +5935,9 @@
           },
           "position": {
             "type": "string"
+          },
+          "remember": {
+            "type": "boolean"
           },
           "rounding": {
             "type": "integer"

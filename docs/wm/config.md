@@ -960,6 +960,7 @@ Placement, applied once at first map:
 | `group` | `tab`, `h` or `v`: open inside the focused window's group of that layout |
 | `suppress` | List of `fullscreen`, `maximize`, `activate`: always ignore those requests |
 | `pin` | `true`: pinned to every workspace of its output, floating |
+| `remember` | `true`: a floating window opens at the place and size the last window with its app ID had when it closed, on that output, until lys-wm exits; placed as usual when that output is gone |
 
 A window launched by `exec` opens on its launching workspace unless `workspace`
 or `output` says otherwise.
@@ -988,9 +989,12 @@ Properties, held while the rule matches:
 | `keep_aspect` | Bool: resizing a floating window keeps its aspect |
 | `touch_gestures` | `false`: no [touch gesture](#touchscreens) claims touches starting on it |
 | `block_out_from` | `screencast`: black in screencasts but not screenshots; `capture`: black in every capture |
+| `above_layers` | `true`: a floating window is drawn, and takes the pointer, over every layer surface but the overlay surfaces that do not span their output (notifications, OSDs); the lock screen stays over it |
 
 Without a rule a window floats when it has a parent or a fixed size, or is an
-X11 modal or dialog-type window. An `xdg_dialog_v1` counts only on a window
+X11 modal or dialog-type window. lys's Quick Look (app ID
+`dev.stubbe.lys.QuickLook`) floats with `remember` and `above_layers`, so it
+shows over the launcher it opens from; a rule of the config overrides either. An `xdg_dialog_v1` counts only on a window
 with a parent, as the protocol defines; GTK 4 attaches one to every window.
 
 ## env and autostart

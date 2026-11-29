@@ -271,6 +271,7 @@ type Compositor struct {
 	wm                 wm.State
 	settings           wm.Settings
 	rules              []wm.Rule
+	remembered         map[string]remembered
 	swallow            Swallow
 	procKnown          bool
 	procNSDepth        int
@@ -527,7 +528,7 @@ func (c *Compositor) adopt(cfg Config, m binds.Map) {
 	if e, slower := cfg.Slower[c.renderer.Speed()]; slower {
 		cfg.Decor, cfg.Animations, cfg.Overview = e.Decor, e.Animations, e.Overview
 	}
-	c.cursors, c.settings, c.rules, c.decor, c.font = cfg.Cursor, cfg.WM, cfg.Rules, cfg.Decor, cfg.Font
+	c.cursors, c.settings, c.rules, c.decor, c.font = cfg.Cursor, cfg.WM, slices.Concat(builtinRules, cfg.Rules), cfg.Decor, cfg.Font
 	c.report, c.seatConfig, c.outputRules = cfg.Report, cfg.Seat, cfg.Outputs
 	c.execOutput = cfg.ExecOutput
 	c.adoptBinds(m)

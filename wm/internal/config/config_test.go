@@ -1727,3 +1727,21 @@ func TestAnExitsPopinEnlargesPastTheWholeSize(t *testing.T) {
 		t.Errorf("windows_out %s", s)
 	}
 }
+
+func TestRememberAndAboveLayersParseIntoTheRule(t *testing.T) {
+	cfg, err := Parse("t.yaml", []byte("rules:\n  - {app_id: ^viewer$, float: true, remember: true, above_layers: false}\n  - {app_id: ^other$, float: true}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := cfg.Rules[0]; r.Remember == nil || !*r.Remember || r.AboveLayers == nil || *r.AboveLayers {
+		t.Errorf("remember %v, above_layers %v, want true and false", r.Remember, r.AboveLayers)
+	}
+	if r := cfg.Rules[1]; r.Remember != nil || r.AboveLayers != nil {
+		t.Errorf("a rule without the keys set remember %v, above_layers %v", r.Remember, r.AboveLayers)
+	}
+	for _, key := range []string{"remember", "above_layers"} {
+		if _, err := Parse("t.yaml", []byte("rules:\n  - {app_id: ^viewer$, "+key+": sometimes}\n")); err == nil {
+			t.Errorf("%s: sometimes parsed", key)
+		}
+	}
+}

@@ -41,6 +41,10 @@ type LayerState struct {
 	Interactivity Interactivity
 }
 
+func (s LayerState) Spans() bool {
+	return s.Anchor&allEdges == allEdges
+}
+
 type LayerSurface struct {
 	shell      *Shell
 	client     *server.Client

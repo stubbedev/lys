@@ -204,6 +204,16 @@ func (c *Compositor) layersAt(o *output.Output, levels []shell.Layer) iter.Seq[*
 	}
 }
 
+func (c *Compositor) overlaysAt(o *output.Output, spanning bool) iter.Seq[*layer] {
+	return func(yield func(*layer) bool) {
+		for e := range c.layersAt(o, overlay) {
+			if e.surface.Current().Spans() == spanning && !yield(e) {
+				return
+			}
+		}
+	}
+}
+
 func (c *Compositor) blursLayer(e *layer) bool {
 	b := c.layerProps(e).Blur
 	return b != nil && *b
@@ -212,46 +222,68 @@ func (c *Compositor) blursLayer(e *layer) bool {
 func (c *Compositor) drawLayers(pass *frame, o *output.Output, levels []shell.Layer, shown []*surface.Surface) []*surface.Surface {
 	for _, lv := range levels {
 		for e := range c.layersAt(o, []shell.Layer{lv}) {
-			props := c.layerProps(e)
-			if props.DimAround {
-				pass.FillRect(deviceRect(o, o.Logical()), c.dimAroundColor())
-			}
-			from := len(pass.ops)
-			rims := len(pass.rims)
-			look := &c.decor.Blur.Look
-			under := deviceRect(o, e.bounds())
-			var mask render.Mask
-			if r := props.Rounding; r != nil && *r > 0 {
-				mask.Keep = render.RoundRect{Rect: under, Radius: deviceLength(o, *r)}
-			}
-			if s := props.Shadow; s != nil && *s && c.decor.Shadow.Enabled {
-				c.paintShadow(pass, o, under, mask.Keep.Radius, c.decor.Shadow.Active.Premultiply())
-			}
-			opacity := float32(1)
-			if props.Opacity != nil {
-				opacity = *props.Opacity
-			}
-			if c.blursLayer(e) && c.effects.BlurRegion(e.surface.Surface()).Empty() && c.translucent(e.surface.Surface(), opacity) {
-				if tex, cut, blurs := c.layerCut(o, e); blurs {
-					below := len(pass.ops)
-					c.drawBlur(pass, o, glassDraw{surface: e.surface.Surface(), shape: c.sceneOf(o).blurs.one(under), extent: under, mask: mask, alpha: c.alphaOf(e.surface.Surface()) * opacity, look: look})
-					if tex != nil {
-						pass.cut(below, tex, cut)
-					}
-				}
-			}
-			shown = c.drawBlurredTree(pass, o, e.surface.Surface(), flat(e.bounds().Min), shown, mask, opacity, look)
-			if err := c.drawRims(pass, o, rims); err != nil {
-				c.report(fmt.Errorf("compositor: the rim of the %q layer surface: %w", e.surface.Namespace(), err))
-			}
-			if at := e.motion.At(c.frameTime); e.appeared && at != e.box {
-				pass.remap(from, deviceRect(o, e.bounds()), deviceRect(o, at.Add(o.Position())))
-			}
-			if a := e.fade.At(c.frameTime); e.appeared && a < 1 {
-				pass.fade(from, float32(max(a, 0)))
-			}
+			shown = c.drawLayer(pass, o, e, shown)
 		}
 		c.drawClosing(pass, o, level{layer: lv})
+	}
+	return shown
+}
+
+func (c *Compositor) drawOverlay(pass *frame, o *output.Output, shown []*surface.Surface) []*surface.Surface {
+	for e := range c.overlaysAt(o, true) {
+		shown = c.drawLayer(pass, o, e, shown)
+	}
+	for _, w := range c.stack {
+		if c.aboveLayers(w) {
+			shown = c.drawWindow(pass, o, w, shown)
+			shown = c.drawWindowPopups(pass, o, w, shown)
+		}
+	}
+	for e := range c.overlaysAt(o, false) {
+		shown = c.drawLayer(pass, o, e, shown)
+	}
+	c.drawClosing(pass, o, level{layer: overlay[0]})
+	return shown
+}
+
+func (c *Compositor) drawLayer(pass *frame, o *output.Output, e *layer, shown []*surface.Surface) []*surface.Surface {
+	props := c.layerProps(e)
+	if props.DimAround {
+		pass.FillRect(deviceRect(o, o.Logical()), c.dimAroundColor())
+	}
+	from := len(pass.ops)
+	rims := len(pass.rims)
+	look := &c.decor.Blur.Look
+	under := deviceRect(o, e.bounds())
+	var mask render.Mask
+	if r := props.Rounding; r != nil && *r > 0 {
+		mask.Keep = render.RoundRect{Rect: under, Radius: deviceLength(o, *r)}
+	}
+	if s := props.Shadow; s != nil && *s && c.decor.Shadow.Enabled {
+		c.paintShadow(pass, o, under, mask.Keep.Radius, c.decor.Shadow.Active.Premultiply())
+	}
+	opacity := float32(1)
+	if props.Opacity != nil {
+		opacity = *props.Opacity
+	}
+	if c.blursLayer(e) && c.effects.BlurRegion(e.surface.Surface()).Empty() && c.translucent(e.surface.Surface(), opacity) {
+		if tex, cut, blurs := c.layerCut(o, e); blurs {
+			below := len(pass.ops)
+			c.drawBlur(pass, o, glassDraw{surface: e.surface.Surface(), shape: c.sceneOf(o).blurs.one(under), extent: under, mask: mask, alpha: c.alphaOf(e.surface.Surface()) * opacity, look: look})
+			if tex != nil {
+				pass.cut(below, tex, cut)
+			}
+		}
+	}
+	shown = c.drawBlurredTree(pass, o, e.surface.Surface(), flat(e.bounds().Min), shown, mask, opacity, look)
+	if err := c.drawRims(pass, o, rims); err != nil {
+		c.report(fmt.Errorf("compositor: the rim of the %q layer surface: %w", e.surface.Namespace(), err))
+	}
+	if at := e.motion.At(c.frameTime); e.appeared && at != e.box {
+		pass.remap(from, deviceRect(o, e.bounds()), deviceRect(o, at.Add(o.Position())))
+	}
+	if a := e.fade.At(c.frameTime); e.appeared && a < 1 {
+		pass.fade(from, float32(max(a, 0)))
 	}
 	return shown
 }

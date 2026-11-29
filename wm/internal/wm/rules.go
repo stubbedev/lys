@@ -174,6 +174,7 @@ type Decision struct {
 	Group      *Layout
 	Suppress   Suppress
 	Pin        *bool
+	Remember   *bool
 	Props
 }
 
@@ -205,6 +206,7 @@ type Props struct {
 	KeepAspect                   *bool
 	TouchGestures                *bool
 	BlockOutFrom                 BlockFrom
+	AboveLayers                  *bool
 }
 
 func (p Props) merged(r Props) Props {
@@ -228,6 +230,7 @@ func (p Props) merged(r Props) Props {
 	}
 	p.KeepAspect = pick(p.KeepAspect, r.KeepAspect)
 	p.TouchGestures = pick(p.TouchGestures, r.TouchGestures)
+	p.AboveLayers = pick(p.AboveLayers, r.AboveLayers)
 	if r.BlockOutFrom != BlockNone {
 		p.BlockOutFrom = r.BlockOutFrom
 	}
@@ -268,6 +271,7 @@ func (d Decision) Then(r Decision) Decision {
 	d.Maximized = pick(d.Maximized, r.Maximized)
 	d.Group = pick(d.Group, r.Group)
 	d.Pin = pick(d.Pin, r.Pin)
+	d.Remember = pick(d.Remember, r.Remember)
 	if r.Position.Kind != PositionUnset {
 		d.Position = r.Position
 	}

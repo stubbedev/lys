@@ -10,6 +10,11 @@ import "encoding/json"
 // SocketEnv is the variable lys-wm exports its socket path in.
 const SocketEnv = "LYS_WM_SOCKET"
 
+// QuickLookAppID is the app id of lys's Quick Look panel, which lys-wm
+// floats above every layer surface, centred on the active output, and
+// reopens where the last one closed.
+const QuickLookAppID = "dev.stubbe.lys.QuickLook"
+
 // Version is the protocol version every Response carries.
 const Version = 1
 

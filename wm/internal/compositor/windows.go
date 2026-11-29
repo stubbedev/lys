@@ -454,6 +454,10 @@ func (c *Compositor) mapped(t toplevel, id wm.WindowID, swallow bool) (wm.State,
 	if swallow && o.Workspace == 0 && o.Output == "" && o.Scratchpad == "" && o.Group == nil && o.Mode == wm.ModeNormal {
 		o.Swallow = c.swallowTarget(t, float)
 	}
+	if name, rect, ok := c.recalled(t, d); float && ok {
+		o.Output, o.Workspace, o.Scratchpad, o.Swallow, o.Rect = name, 0, "", 0, rect
+		return c.wm.Open(id, o)
+	}
 	if float {
 		opened, err := c.wm.Open(id, o)
 		if err != nil {
@@ -677,6 +681,7 @@ func (c *Compositor) unmapToplevel(t toplevel) error {
 	if w == nil {
 		return nil
 	}
+	c.remember(w)
 	closeErr := c.startClosing(w, c.clock())
 	closeErr = errors.Join(closeErr, c.dropJelly(w))
 	c.windows = slices.DeleteFunc(c.windows, func(x *window) bool { return x == w })

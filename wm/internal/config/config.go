@@ -672,6 +672,8 @@ type rawRule struct {
 	Group         *At[string]      `yaml:"group"`
 	Suppress      []At[string]     `yaml:"suppress"`
 	Pin           *bool            `yaml:"pin"`
+	Remember      *bool            `yaml:"remember"`
+	AboveLayers   *bool            `yaml:"above_layers"`
 	Border        *rawRuleBorder   `yaml:"border"`
 	Rounding      *At[int]         `yaml:"rounding"`
 	Shadow        *bool            `yaml:"shadow"`
@@ -2241,7 +2243,7 @@ func parseExtent(text string) (wm.Extent, bool) {
 var suppressions = map[string]wm.Suppress{"fullscreen": wm.SuppressFullscreen, "maximize": wm.SuppressMaximize, "activate": wm.SuppressActivate}
 
 func (p *parser) placement(r rawRule, key string, d wm.Decision) wm.Decision {
-	d.Focus, d.Fullscreen, d.Maximized, d.Pin = r.Focus, r.Fullscreen, r.Maximized, r.Pin
+	d.Focus, d.Fullscreen, d.Maximized, d.Pin, d.Remember = r.Focus, r.Fullscreen, r.Maximized, r.Pin, r.Remember
 	if r.Workspace != nil {
 		id, silent := strings.CutSuffix(r.Workspace.V, " silent")
 		n, err := strconv.Atoi(strings.TrimSpace(id))
@@ -2309,6 +2311,7 @@ func (p *parser) props(r rawRule, key string) wm.Props {
 	}
 	props.Shadow, props.DimInactive, props.VRR, props.KeepAspect = r.Shadow, r.DimInactive, r.VRR, r.KeepAspect
 	props.TouchGestures = r.TouchGestures
+	props.AboveLayers = r.AboveLayers
 	props.Animation = p.animation(r.Animation, key)
 	if v := choice(p, r.IdleInhibit, key+".idle_inhibit", idleInhibits); v != nil {
 		props.IdleInhibit = *v
