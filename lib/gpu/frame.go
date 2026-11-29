@@ -49,6 +49,8 @@ type step struct {
 	// holds them from its origin, which the layer readied again for
 	// another region moves.
 	at, srcAt, texAt, tex2At image.Point
+	// round is the rounded clip the draws keep to.
+	round render.RoundedClip
 }
 
 // upload copies staged bytes into a surface region. A segment's
@@ -322,16 +324,37 @@ func (f *frame) backing(l *render.Layer) *layerSurface {
 	return s
 }
 
-// draw adds p, drawn into dst sampling tex (nil for none) through the
-// pipeline pp, to the frame, joining the previous draw when it shares
-// all three.
-func (f *frame) draw(dst, tex *surface, pp pipe, p prim) {
-	f.draw2(dst, tex, nil, pp, p)
+// replace adds p, written as it is into dst sampling tex (nil for
+// none), to the frame: a layer's or a filter surface's own work, which
+// no call's state clips.
+func (f *frame) replace(dst, tex *surface, p prim) {
+	f.replace2(dst, tex, nil, p)
 }
 
-// draw2 is draw sampling a second surface, tex2, as well: an in-place
-// layer call's other layer or mask.
-func (f *frame) draw2(dst, tex, tex2 *surface, pp pipe, p prim) {
+// replace2 is replace sampling a second surface, tex2, as well: an
+// in-place layer call's other layer or mask.
+func (f *frame) replace2(dst, tex, tex2 *surface, p prim) {
+	f.drawRounded(dst, render.RoundedClip{}, tex, tex2, pipeReplace, p)
+}
+
+// drawOn is draw into the surface a recorded call's state s names,
+// under its rounded clip.
+func (f *frame) drawOn(s render.State, tex *surface, pp pipe, p prim) {
+	f.drawOn2(s, tex, nil, pp, p)
+}
+
+// drawOn2 is drawOn sampling tex2 as well.
+func (f *frame) drawOn2(s render.State, tex, tex2 *surface, pp pipe, p prim) {
+	if s.Round.Active() && pp != pipeOver {
+		panic("gpu: a call that does not blend source-over under a rounded clip")
+	}
+	f.drawRounded(f.on(s), s.Round, tex, tex2, pp, p)
+}
+
+// drawRounded adds p, drawn into dst sampling tex and tex2 (nil for
+// none) through the pipeline pp under the rounded clip round, to the
+// frame, joining the previous draw when it shares all of them.
+func (f *frame) drawRounded(dst *surface, round render.RoundedClip, tex, tex2 *surface, pp pipe, p prim) {
 	reads, known := f.sampled, f.sampledKnown || tex == nil && tex2 == nil
 	f.sampled, f.sampledKnown = image.Rectangle{}, false
 	if f.err != nil {
@@ -354,10 +377,10 @@ func (f *frame) draw2(dst, tex, tex2 *surface, pp pipe, p prim) {
 		return
 	}
 	f.prims = append(f.prims, p)
-	covers := dst == &f.target.s && p.covers(pp, dst.w, dst.h)
+	covers := dst == &f.target.s && !round.Active() && p.covers(pp, dst.w, dst.h)
 	if n := len(f.steps); n > 0 && !covers {
 		last := &f.steps[n-1]
-		if last.kind == stepDraw && last.dst == dst && last.at == dst.origin && last.pipe == pp && samplesJoin(last.tex, last.texAt, tex) && samplesJoin(last.tex2, last.tex2At, tex2) {
+		if last.kind == stepDraw && last.dst == dst && last.at == dst.origin && last.pipe == pp && last.round == round && samplesJoin(last.tex, last.texAt, tex) && samplesJoin(last.tex2, last.tex2At, tex2) {
 			last.texAt, last.tex2At = originOr(last.tex, last.texAt, tex), originOr(last.tex2, last.tex2At, tex2)
 			last.tex, last.tex2 = cmp.Or(last.tex, tex), cmp.Or(last.tex2, tex2)
 			last.region = last.region.Union(area)
@@ -366,7 +389,7 @@ func (f *frame) draw2(dst, tex, tex2 *surface, pp pipe, p prim) {
 			return
 		}
 	}
-	f.steps = append(f.steps, step{kind: stepDraw, dst: dst, tex: tex, tex2: tex2, pipe: pp, first: count(f.prims) - 1, count: 1, region: area, covers: covers, reads: reads, readsKnown: known, at: dst.origin, texAt: originOr(nil, image.Point{}, tex), tex2At: originOr(nil, image.Point{}, tex2)})
+	f.steps = append(f.steps, step{kind: stepDraw, dst: dst, round: round, tex: tex, tex2: tex2, pipe: pp, first: count(f.prims) - 1, count: 1, region: area, covers: covers, reads: reads, readsKnown: known, at: dst.origin, texAt: originOr(nil, image.Point{}, tex), tex2At: originOr(nil, image.Point{}, tex2)})
 }
 
 // copyStep copies the device rect r of src into dst, as far as both
@@ -438,7 +461,7 @@ func (f *frame) sprite(s render.State, call string, paint func(cv *render.Canvas
 	f.uploads = append(f.uploads, upload{dst: f.d.page, region: image.Rect(at.X, at.Y, at.X+b.W, at.Y+b.H), offset: off, rowLength: b.W})
 	sc.take(out, b)
 	p := prim{quad: quadOf(b), inner: [4]float32{float32(b.X - at.X), float32(b.Y - at.Y)}, info: [4]uint32{kindTexture, 255, 0, flagRaw}}
-	f.draw(f.on(s), f.d.page, pipeOver, p)
+	f.drawOn(s, f.d.page, pipeOver, p)
 }
 
 // pageSlot is where a w x h upload goes on the sprite page this
@@ -845,6 +868,7 @@ func (st *step) constants() frameConstants {
 		ox: float32(st.at.X), oy: float32(st.at.Y),
 		t1x: float32(st.texAt.X), t1y: float32(st.texAt.Y),
 		t2x: float32(st.tex2At.X), t2y: float32(st.tex2At.Y),
+		round: st.round.Box, radii: st.round.Radii,
 	}
 }
 
@@ -856,7 +880,7 @@ func (f *frame) pushFrame(cb vk.CommandBuffer) {
 
 func (f *frame) ClearDevice(s render.State, r render.Rect, col render.Color) {
 	p := prim{quad: quadOf(s.Bounds), cols: [4]uint32{uint32(col)}, info: [4]uint32{kindRect, 255, 0, flagRaw}}
-	f.draw(f.on(s), nil, pipeReplace, p)
+	f.drawOn(s, nil, pipeReplace, p)
 }
 
 func (f *frame) FillRectDevice(s render.State, r render.Rect, col render.Color) {
@@ -865,7 +889,7 @@ func (f *frame) FillRectDevice(s render.State, r render.Rect, col render.Color) 
 	}
 	p := shaded(kindRect, s, 0)
 	p.quad, p.cols[0] = quadOf(s.Bounds), uint32(col)
-	f.draw(f.on(s), nil, pipeOver, p)
+	f.drawOn(s, nil, pipeOver, p)
 }
 
 func (f *frame) DrawCanvasDevice(s render.State, src *render.Canvas, x, y int) {
@@ -877,14 +901,14 @@ func (f *frame) DrawLayerAt(s render.State, src *render.Layer, x, y int) {
 	reach := f.reach(src)
 	reach.X, reach.Y = reach.X+x, reach.Y+y
 	p.quad, p.inner = quadOf(s.Bounds.Intersect(reach)), [4]float32{float32(x), float32(y)}
-	f.draw(f.on(s), f.layer(src), pipeOver, p)
+	f.drawOn(s, f.layer(src), pipeOver, p)
 }
 
 func (f *frame) RoundedRect(s render.State, r render.Rect, radius int, col render.Color) {
 	full := render.MapRect(r, f.num, f.denom)
 	p := shaded(kindRounded, s, 0)
 	p.quad, p.box, p.radii[0], p.cols[0] = quadOf(s.Bounds), quadOf(full), render.RoundedRadius(full, radius, f.num, f.denom), uint32(col)
-	f.draw(f.on(s), nil, pipeOver, p)
+	f.drawOn(s, nil, pipeOver, p)
 }
 
 func (f *frame) Line(s render.State, x0, y0, x1, y1, width int, col render.Color) {
@@ -895,7 +919,7 @@ func (f *frame) Line(s render.State, x0, y0, x1, y1, width int, col render.Color
 	p := shaded(kindLine, s, 0)
 	p.quad, p.cols[0] = quadOf(s.Bounds), uint32(col)
 	p.box, p.radii = [4]float32{g.AX, g.AY, g.DX, g.DY}, [4]float32{g.InvLen2, g.Half}
-	f.draw(f.on(s), nil, pipeOver, p)
+	f.drawOn(s, nil, pipeOver, p)
 }
 
 func (f *frame) Shadow(s render.State, r render.Rect, cornerRadius, blur int, col render.Color) {
@@ -922,7 +946,7 @@ func (f *frame) stretched(s render.State, m *render.ShadowMask, box render.Rect,
 	p := shaded(kindStretch, s, 0)
 	p.quad, p.box, p.cols[0] = quadOf(s.Bounds), [4]float32{float32(box.X), float32(box.Y), float32(box.W), float32(box.H)}, uint32(col)
 	p.radii, p.inner = [4]float32{float32(kw), float32(kh)}, [4]float32{float32(pos.X - x0), float32(pos.Y - y0)}
-	f.draw(f.on(s), f.d.masks.page, pipeOver, p)
+	f.drawOn(s, f.d.masks.page, pipeOver, p)
 	return true
 }
 
@@ -963,7 +987,7 @@ func (f *frame) scaledImage(s render.State, img image.Image, full render.Rect, r
 	p := shaded(kindImage, s, 0)
 	p.quad, p.box = quadOf(s.Bounds), [4]float32{float32(full.X), float32(full.Y), float32(full.W), float32(full.H)}
 	p.radii = [4]float32{float32(tex.w), float32(tex.h)}
-	f.draw(f.on(s), tex, pipeOver, p)
+	f.drawOn(s, tex, pipeOver, p)
 }
 
 func (f *frame) DrawImageCover(s render.State, img image.Image, r render.Rect, radii render.Corners) {
@@ -982,7 +1006,7 @@ func (f *frame) DrawImageCover(s render.State, img image.Image, r render.Rect, r
 	p := shaded(kindCover, s, 0)
 	p.quad, p.box = quadOf(s.Bounds), quadOf(g.Full)
 	p.radii, p.inner = [4]float32{g.Rad, g.OffX, g.OffY, g.InvScale}, [4]float32{float32(g.W), float32(g.H)}
-	f.draw(f.on(s), tex, pipeOver, p)
+	f.drawOn(s, tex, pipeOver, p)
 }
 
 func (f *frame) DrawImageDevice(s render.State, img image.Image, x, y int) {
@@ -996,7 +1020,7 @@ func (f *frame) DrawImageDevice(s render.State, img image.Image, x, y int) {
 	}
 	p := shaded(kindTexture, s, flagOpaqueStores)
 	p.quad, p.inner = quadOf(s.Bounds), [4]float32{float32(x), float32(y)}
-	f.draw(f.on(s), tex, pipeOver, p)
+	f.drawOn(s, tex, pipeOver, p)
 }
 
 func (f *frame) DrawImageRect(s render.State, img image.Image, r render.Rect) {
@@ -1019,7 +1043,7 @@ func (f *frame) DrawImageMapped(s render.State, img image.Image, src render.Rect
 	p := shaded(kindComposite, s, 0)
 	p.quad, p.inner = quadOf(s.Bounds), quadOf(local)
 	p.m0, p.m1, p.m2, p.widths = mappedRows(&mp)
-	f.draw(f.on(s), tex, pipeOver, p)
+	f.drawOn(s, tex, pipeOver, p)
 }
 
 func (f *frame) DrawIcon(s render.State, ic *render.Icon, x, y int, m render.Affine) {
@@ -1039,7 +1063,7 @@ func (f *frame) DrawIcon(s render.State, ic *render.Icon, x, y int, m render.Aff
 	p := shaded(kindComposite, s, 0)
 	p.quad, p.inner = quadOf(s.Bounds), [4]float32{0, 0, float32(img.Rect.Dx()), float32(img.Rect.Dy())}
 	p.m0, p.m1, p.m2, p.widths = mappedRows(&mp)
-	f.draw(f.on(s), tex, pipeOver, p)
+	f.drawOn(s, tex, pipeOver, p)
 }
 
 func (f *frame) Arc(s render.State, cx, cy, radius, width, start, sweep float64, col render.Color) {
@@ -1054,7 +1078,7 @@ func (f *frame) Arc(s render.State, cx, cy, radius, width, start, sweep float64,
 	p := shaded(kindArc, s, 0)
 	p.quad, p.cols[0] = quadOf(s.Bounds), uint32(col)
 	p.box, p.radii, p.inner = [4]float32{g.CX, g.CY, g.R, g.Half}, [4]float32{g.Start, g.Sweep, full}, [4]float32{g.SX, g.SY, g.EX, g.EY}
-	f.draw(f.on(s), nil, pipeOver, p)
+	f.drawOn(s, nil, pipeOver, p)
 }
 
 func (f *frame) BoxShadow(s render.State, r render.Rect, radii render.Corners, sh render.BoxShadow) {
@@ -1076,7 +1100,7 @@ func (f *frame) PaintGrain(s render.State, r render.Rect, radii render.Corners, 
 	p := shaded(kindGrain, s, 0)
 	p.quad, p.box, p.radii = quadOf(s.Bounds), box, rc
 	p.cols = [4]uint32{render.GrainStrength(opacity), intconv.Uint32Bits(intconv.Must[int32](o.X)), intconv.Uint32Bits(intconv.Must[int32](o.Y))}
-	f.draw(f.on(s), nil, pipeOver, p)
+	f.drawOn(s, nil, pipeOver, p)
 }
 
 func (f *frame) RoundedBorderSides(s render.State, r render.Rect, radii render.Corners, widths render.Insets, cols [4]render.Color) {
@@ -1087,7 +1111,7 @@ func (f *frame) RoundedBorderSides(s render.State, r render.Rect, radii render.C
 	p := shaded(kindBorder, s, 0)
 	p.quad, p.box, p.radii, p.inner, p.iradii, p.widths = quadOf(s.Bounds), outer, oradii, inner, iradii, render.SideReciprocals(w)
 	p.cols = [4]uint32{uint32(cols[0]), uint32(cols[1]), uint32(cols[2]), uint32(cols[3])}
-	f.draw(f.on(s), nil, pipeOver, p)
+	f.drawOn(s, nil, pipeOver, p)
 }
 
 func (f *frame) RoundedRectCorners(s render.State, r render.Rect, radii render.Corners, col render.Color) {
@@ -1097,7 +1121,7 @@ func (f *frame) RoundedRectCorners(s render.State, r render.Rect, radii render.C
 	box, rc := render.DeviceBox(r, radii, f.num, f.denom)
 	p := shaded(kindRRect, s, 0)
 	p.quad, p.box, p.radii, p.cols[0] = quadOf(s.Bounds), box, rc, uint32(col)
-	f.draw(f.on(s), nil, pipeOver, p)
+	f.drawOn(s, nil, pipeOver, p)
 }
 
 func (f *frame) PaintGradient(s render.State, r render.Rect, radii render.Corners, g render.Gradient) {
@@ -1112,7 +1136,7 @@ func (f *frame) PaintGradient(s render.State, r render.Rect, radii render.Corner
 	p := shaded(kindGradient, s, 0)
 	p.quad, p.box, p.radii = quadOf(s.Bounds), box, rc
 	f.gradientStops(&p, m, g)
-	f.draw(f.on(s), nil, pipeOver, p)
+	f.drawOn(s, nil, pipeOver, p)
 }
 
 // gradientStops sets p's gradient mapping m and appends g's stops to the
@@ -1169,7 +1193,7 @@ func (f *frame) PaintGradientTiles(s render.State, g render.Gradient, t render.T
 	}
 	p := tiled(kindGradientTiles, s, tg)
 	f.gradientStops(&p, m, g)
-	f.draw(f.on(s), nil, pipeOver, p)
+	f.drawOn(s, nil, pipeOver, p)
 }
 
 // PaintImageTiles samples a still or versioned image's texture over
@@ -1191,7 +1215,7 @@ func (f *frame) PaintImageTiles(s render.State, img image.Image, t render.Tile, 
 	p := tiled(kindImageTiles, s, tg)
 	p.widths[2], p.widths[3] = render.TexelScale(ib.Dx(), tg.W), render.TexelScale(ib.Dy(), tg.H)
 	p.cols[0], p.cols[1] = intconv.Must[uint32](ib.Dx()), intconv.Must[uint32](ib.Dy())
-	f.draw(f.on(s), tex, pipeOver, p)
+	f.drawOn(s, tex, pipeOver, p)
 }
 
 func (f *frame) FillPath(s render.State, path *render.Path, col render.Color) {
@@ -1206,7 +1230,7 @@ func (f *frame) FillPath(s render.State, path *render.Path, col render.Color) {
 		if pos, placed := f.maskSlot(m); placed {
 			p := shaded(kindMask, s, 0)
 			p.quad, p.inner, p.cols[0] = quadOf(s.Bounds.Intersect(at)), [4]float32{float32(at.X - pos.X), float32(at.Y - pos.Y)}, uint32(col)
-			f.draw(f.on(s), f.d.masks.page, pipeOver, p)
+			f.drawOn(s, f.d.masks.page, pipeOver, p)
 			return
 		}
 	}
@@ -1220,7 +1244,7 @@ func (f *frame) FillPath(s render.State, path *render.Path, col render.Color) {
 	}
 	p := shaded(kindMask, s, 0)
 	p.quad, p.inner, p.cols[0] = quadOf(box), [4]float32{float32(box.X - at.X), float32(box.Y - at.Y)}, uint32(col)
-	f.draw(f.on(s), f.d.page, pipeOver, p)
+	f.drawOn(s, f.d.page, pipeOver, p)
 }
 
 // maskUpload uploads mask, box's coverage, to the sprite page this
@@ -1261,7 +1285,7 @@ func (f *frame) Glyph(s render.State, face *render.Typeface, gid font.GID, scale
 	at := m.Bounds(penX, penY)
 	p := shaded(kindMask, s, 0)
 	p.quad, p.inner, p.cols[0] = quadOf(s.Bounds), [4]float32{float32(at.X - pos.X), float32(at.Y - pos.Y)}, uint32(col)
-	f.draw(f.on(s), f.d.masks.page, pipeOver, p)
+	f.drawOn(s, f.d.masks.page, pipeOver, p)
 }
 
 func (f *frame) Layer(s render.State, l *render.Layer, region render.Rect) {
@@ -1315,7 +1339,7 @@ func (f *frame) readyLayer(l *render.Layer, region render.Rect, scratch bool) {
 	if area.Empty() {
 		return
 	}
-	f.draw(ls.s, nil, pipeReplace, prim{quad: quadOf(area), info: [4]uint32{kindRect, 255, 0, flagRaw}})
+	f.replace(ls.s, nil, prim{quad: quadOf(area), info: [4]uint32{kindRect, 255, 0, flagRaw}})
 }
 
 func (f *frame) Snapshot(s render.State, l *render.Layer, region render.Rect) {
@@ -1359,7 +1383,7 @@ func (f *frame) composite(s render.State, l *render.Layer, src render.Rect, m re
 	p.quad, p.inner = quadOf(s.Bounds.Intersect(f.bounds())), quadOf(src)
 	p.m0, p.m1, p.m2, p.widths = mappedRows(&mp)
 	f.samples(rectOf(src))
-	f.draw(f.on(s), ls, pipeOver, p)
+	f.drawOn(s, ls, pipeOver, p)
 }
 
 func (f *frame) DrawLayer(s render.State, l *render.Layer, src render.Rect, mode render.BlendMode) {
@@ -1373,13 +1397,12 @@ func (f *frame) DrawLayer(s render.State, l *render.Layer, src render.Rect, mode
 	if ls := f.backing(l); ls.mask.held && r.Intersect(ls.mask.region) == r {
 		p.info[0] = kindTextureRRect
 		p.box, p.radii = ls.mask.p.box, ls.mask.p.radii
-		dst := f.on(s)
 		f.samples(rectOf(r))
-		f.draw(dst, ls.s, pipeOver, p)
+		f.drawOn(s, ls.s, pipeOver, p)
 		return
 	}
 	f.samples(rectOf(r))
-	f.draw(f.on(s), f.layer(l), pipeOver, p)
+	f.drawOn(s, f.layer(l), pipeOver, p)
 }
 
 // blendLayer draws l's src rect over the backdrop under mode in place,
@@ -1387,6 +1410,9 @@ func (f *frame) DrawLayer(s render.State, l *render.Layer, src render.Rect, mode
 // every pixel through the shader's blendPixel. A region past the
 // filter surfaces' reach blends on the CPU.
 func (f *frame) blendLayer(s render.State, l *render.Layer, src render.Rect, mode render.BlendMode) {
+	if s.Round.Active() {
+		panic("gpu: DrawLayer by another blend mode than source-over under a rounded clip")
+	}
 	dst, ls := f.on(s), f.layer(l)
 	r := s.Bounds.Intersect(src).Intersect(f.bounds()).Intersect(f.reach(l))
 	a := alphaScale(s.Alpha)
@@ -1423,7 +1449,7 @@ func (f *frame) CompositeCrossFade(s render.State, from, to *render.Layer, regio
 	p := shaded(kindCrossFadeOver, s, 0)
 	p.quad, p.cols[0] = quadOf(r), fadeWeight(t)
 	f.samples(rectOf(r))
-	f.draw2(f.on(s), a, b, pipeOver, p)
+	f.drawOn2(s, a, b, pipeOver, p)
 }
 
 // fadeWeight is the 0..255 weight a cross-fade at t gives the layer it
@@ -1586,7 +1612,7 @@ func (f *frame) blur(s *surface, region render.Rect, pl render.BlurPlan) {
 		work = render.Rect{X: r.X, Y: r.Y, W: (r.W + pl.D - 1) / pl.D, H: (r.H + pl.D - 1) / pl.D}
 		p := prim{quad: quadOf(work), box: quadOf(r), info: [4]uint32{kindDownsample, 255, 0, flagRaw}}
 		p.radii[0] = float32(pl.D)
-		f.draw(t1, s, pipeReplace, p)
+		f.replace(t1, s, p)
 	}
 	f.boxPasses(t1, t2, work, pl.Boxes)
 	if pl.D == 1 {
@@ -1595,7 +1621,7 @@ func (f *frame) blur(s *surface, region render.Rect, pl render.BlurPlan) {
 	}
 	p := prim{quad: quadOf(r), box: quadOf(work), info: [4]uint32{kindUpsample, 255, 0, flagRaw}}
 	p.radii[0] = float32(pl.D)
-	f.draw(s, t1, pipeReplace, p)
+	f.replace(s, t1, p)
 }
 
 // filterRoom reports whether the filter surfaces hold w x h, growing
@@ -1630,7 +1656,7 @@ func (f *frame) dropShadow(s *surface, r render.Rect, pl render.ShadowPlan) {
 	p := prim{quad: quadOf(work), box: quadOf(r), info: [4]uint32{kindSilhouette, 255, 0, flagRaw}}
 	p.radii[0] = float32(pl.Margin)
 	t1, t2 := f.d.filterTemp2, f.d.filterTemp
-	f.draw(t1, s, pipeReplace, p)
+	f.replace(t1, s, p)
 	f.boxPasses(t1, t2, work, pl.Boxes)
 	p = prim{box: quadOf(r), radii: [4]float32{float32(pl.Margin - pl.DX), float32(pl.Margin - pl.DY), float32(w), float32(h)}}
 	p.cols[0] = uint32(pl.Tint)
@@ -1648,7 +1674,7 @@ func (f *frame) boxPasses(t1, t2 *surface, work render.Rect, radii [3]int) {
 		for _, kind := range [2]uint32{kindBoxH, kindBoxV} {
 			p := prim{quad: quadOf(work), box: quadOf(work), cols: [4]uint32{half, recip}, info: [4]uint32{kind, 255, 0, flagRaw}}
 			p.radii[0] = float32(rad)
-			f.draw(t2, t1, pipeReplace, p)
+			f.replace(t2, t1, p)
 			t1, t2 = t2, t1
 		}
 	}
@@ -1665,5 +1691,5 @@ func (f *frame) inPlace(s *surface, r render.Rect, tex2 *surface, kind uint32, p
 	f.copyStep(s, f.d.filterTemp, rectOf(r))
 	p.quad, p.info = quadOf(r), [4]uint32{kind, 255, 0, flagRaw}
 	f.samples(rectOf(r))
-	f.draw2(s, f.d.filterTemp, tex2, pipeReplace, p)
+	f.replace2(s, f.d.filterTemp, tex2, p)
 }

@@ -37,8 +37,15 @@ func (c *Canvas) DrawLayer(l *Layer, src Rect, mode BlendMode) {
 	if l == nil {
 		return
 	}
+	if mode != BlendNormal {
+		c.refuseRounded("DrawLayer by another blend mode than source-over")
+	}
 	if c.rec != nil {
 		c.record(opArgs{kind: opDrawLayer, layer: l, r: src, mode: mode})
+		return
+	}
+	if c.round.Active() {
+		c.rounded(func() { c.DrawLayer(l, src, mode) })
 		return
 	}
 	src = src.Intersect(l.cv.Rect()).Intersect(c.clip)
@@ -74,6 +81,10 @@ func (c *Canvas) DrawLayer(l *Layer, src Rect, mode BlendMode) {
 func (c *Canvas) CompositeCrossFade(from, to *Layer, region Rect, t float64) {
 	if c.rec != nil {
 		c.record(opArgs{kind: opCrossFadeOver, layer: from, other: to, r: region, f: [6]float64{t}})
+		return
+	}
+	if c.round.Active() {
+		c.rounded(func() { c.CompositeCrossFade(from, to, region, t) })
 		return
 	}
 	for _, l := range [2]*Layer{from, to} {
@@ -116,6 +127,10 @@ func (c *Canvas) CompositeProjective(l *Layer, src Rect, m M3, alpha float64) {
 	}
 	if c.rec != nil {
 		c.record(opArgs{kind: opProjective, layer: l, r: src, m3: m, f: [6]float64{alpha}})
+		return
+	}
+	if c.round.Active() {
+		c.rounded(func() { c.CompositeProjective(l, src, m, alpha) })
 		return
 	}
 	src = src.Intersect(l.cv.Rect())

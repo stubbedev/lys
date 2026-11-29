@@ -17,6 +17,10 @@ func (c *Canvas) Arc(cx, cy, radius, width, start, sweep float64, col Color) {
 		c.record(opArgs{kind: opArc, f: [6]float64{cx, cy, radius, width, start, sweep}, col: col})
 		return
 	}
+	if c.round.Active() {
+		c.rounded(func() { c.Arc(cx, cy, radius, width, start, sweep, col) })
+		return
+	}
 	if width <= 0 || radius <= 0 || sweep <= 0 || col == 0 || c.clip.Empty() {
 		return
 	}

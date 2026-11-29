@@ -309,6 +309,10 @@ func (i *Icon) DrawXformed(cv *Canvas, x, y int, m Affine) {
 		cv.record(opArgs{kind: opIcon, icon: i, i: [5]int{x, y}, aff: m})
 		return
 	}
+	if cv.round.Active() {
+		cv.rounded(func() { i.DrawXformed(cv, x, y, m) })
+		return
+	}
 	num, denom := cv.DeviceScale()
 	mp, ok := MappedOf(i.Xform(x, y, m, num, denom))
 	if !ok {

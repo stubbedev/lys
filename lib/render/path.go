@@ -93,6 +93,10 @@ func (c *Canvas) FillPath(p *Path, col Color) {
 		c.record(opArgs{kind: opPath, path: p, col: col})
 		return
 	}
+	if c.round.Active() {
+		c.rounded(func() { c.FillPath(p, col) })
+		return
+	}
 	if p == nil || p.Empty() || col == 0 || c.clip.Empty() {
 		return
 	}

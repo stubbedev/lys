@@ -806,6 +806,10 @@ func drawGlyph(cv *Canvas, clip Rect, t *Typeface, gid font.GID, scale, penX, pe
 		cv.record(o)
 		return
 	}
+	if cv.round.Active() {
+		cv.rounded(func() { drawGlyph(cv, clip.Intersect(cv.clip), t, gid, scale, penX, penY, col) })
+		return
+	}
 	if drawColorGlyph(cv, clip, t, gid, scale, penX, penY, col) {
 		return
 	}
@@ -845,6 +849,10 @@ func glyphBounds(t *Typeface, gid font.GID, scale, penX, penY float64, col Color
 // did, and every write goes through cv.blend, so the PushAlpha stack
 // and source-over discipline hold by construction.
 func blitMask(cv *Canvas, clip Rect, g *GlyphMask, ox, oy int, col Color) {
+	if cv.round.Active() {
+		cv.rounded(func() { blitMask(cv, clip.Intersect(cv.clip), g, ox, oy, col) })
+		return
+	}
 	x0, y0 := max(ox, clip.X), max(oy, clip.Y)
 	x1, y1 := min(ox+g.w, clip.X+clip.W), min(oy+g.h, clip.Y+clip.H)
 	if x1 <= x0 {

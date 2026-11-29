@@ -49,6 +49,7 @@ type List struct {
 type State struct {
 	Layer         *Layer
 	Clip          Rect
+	Round         RoundedClip
 	Bounds        Rect
 	Alpha, Bright float64
 }
@@ -164,6 +165,7 @@ type op struct {
 type opState struct {
 	layer         *Layer
 	clip          Rect
+	round         RoundedClip
 	alpha, bright float64
 }
 
@@ -253,7 +255,7 @@ func (l *List) Scale() (num, denom int) { return l.num, l.denom }
 // ApplyState gives c the clip, opacity and brightness of s: a player
 // rasterizing one recorded call onto a canvas of its own.
 func (c *Canvas) ApplyState(s State) {
-	c.clip, c.alpha, c.bright = s.Clip.Intersect(c.area), s.Alpha, s.Bright
+	c.clip, c.round, c.alpha, c.bright = s.Clip.Intersect(c.area), s.Round, s.Alpha, s.Bright
 	c.rescaleAlpha()
 }
 
@@ -274,7 +276,7 @@ func (c *Canvas) record(o opArgs) {
 	if o.kind < opLayer && bounds.Empty() {
 		return
 	}
-	compact := op{kind: o.kind, state: rec.stateOf(opState{layer: c.owner, clip: c.clip, alpha: c.alpha, bright: c.bright}), bounds: bounds}
+	compact := op{kind: o.kind, state: rec.stateOf(opState{layer: c.owner, clip: c.clip, round: c.round, alpha: c.alpha, bright: c.bright}), bounds: bounds}
 	if o.kind == opGlyph {
 		compact.args = index(len(rec.glyphs))
 		rec.glyphs = append(rec.glyphs, glyphOp{face: o.face, mask: o.glyph, scale: o.f[0], penX: o.f[1], penY: o.f[2], gid: o.gid, col: o.col})
@@ -299,7 +301,7 @@ func index(n int) uint32 { return intconv.Must[uint32](n) }
 // stateAt is the State op o ran under.
 func (l *List) stateAt(o *op) State {
 	st := &l.states[o.state]
-	return State{Layer: st.layer, Clip: st.clip, Bounds: o.bounds, Alpha: st.alpha, Bright: st.bright}
+	return State{Layer: st.layer, Clip: st.clip, Round: st.round, Bounds: o.bounds, Alpha: st.alpha, Bright: st.bright}
 }
 
 // keepGradient is *g with its stops copied into c's List, so the

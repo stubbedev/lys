@@ -29,6 +29,10 @@ type Canvas struct {
 	// origin: the whole canvas, or a layer's bounds within it.
 	area Rect
 	clip Rect
+	// round is the rounded clip in force (PushClipRounded), corner the
+	// buffer a call's pixels in one of its corners draw into.
+	round  RoundedClip
+	corner []byte
 	// num/denom is the device scale: device pixels per logical pixel.
 	num, denom int
 	// touched counts the pixels drawn so far. Paint-count tests read
@@ -143,6 +147,7 @@ func (c *Canvas) resetFrame(width, height, num, denom int) {
 	c.focus = focusMark{}
 	c.armed = false
 	c.clip = c.Rect()
+	c.round = RoundedClip{}
 }
 
 // DeviceScale returns the canvas's device scale as a rational: num
@@ -367,6 +372,7 @@ func (c *Canvas) Clear(r Rect, col Color) {
 // is underneath. Unlike Clear it applies no logical mapping: it is the
 // bridge for frame pipelines that track damage in device pixels.
 func (c *Canvas) ClearDevice(r Rect, col Color) {
+	c.refuseRounded("ClearDevice")
 	if c.rec != nil {
 		c.record(opArgs{kind: opClear, r: r, col: col})
 		return
@@ -409,6 +415,10 @@ func (c *Canvas) FillRectDevice(r Rect, col Color) {
 		c.record(opArgs{kind: opFill, r: r, col: col})
 		return
 	}
+	if c.round.Active() {
+		c.rounded(func() { c.FillRectDevice(r, col) })
+		return
+	}
 	r = c.clip.Intersect(r)
 	if r.Empty() || col == 0 {
 		return
@@ -442,6 +452,10 @@ func (c *Canvas) DrawCanvasDevice(src *Canvas, x, y int) {
 		c.record(opArgs{kind: opCanvas, cv: src, i: [5]int{x, y}})
 		return
 	}
+	if c.round.Active() {
+		c.rounded(func() { c.DrawCanvasDevice(src, x, y) })
+		return
+	}
 	if src.rec != nil {
 		panic("render: DrawCanvasDevice of a recording canvas onto a raster one")
 	}
@@ -467,6 +481,10 @@ func (c *Canvas) DrawCanvasDevice(src *Canvas, x, y int) {
 func (c *Canvas) RoundedRect(r Rect, radius int, col Color) {
 	if c.rec != nil {
 		c.record(opArgs{kind: opRoundedRect, r: r, i: [5]int{radius}, col: col})
+		return
+	}
+	if c.round.Active() {
+		c.rounded(func() { c.RoundedRect(r, radius, col) })
 		return
 	}
 	full := c.MapRect(r)
@@ -574,6 +592,10 @@ func (c *Canvas) Line(x0, y0, x1, y1, width int, col Color) {
 		c.record(opArgs{kind: opLine, i: [5]int{x0, y0, x1, y1, width}, col: col})
 		return
 	}
+	if c.round.Active() {
+		c.rounded(func() { c.Line(x0, y0, x1, y1, width, col) })
+		return
+	}
 	if width < 1 || c.clip.Empty() {
 		return
 	}
@@ -645,6 +667,10 @@ func (c *Canvas) Shadow(r Rect, cornerRadius, blur int, col Color) {
 		c.record(opArgs{kind: opShadow, r: r, i: [5]int{cornerRadius, blur}, col: col})
 		return
 	}
+	if c.round.Active() {
+		c.rounded(func() { c.Shadow(r, cornerRadius, blur, col) })
+		return
+	}
 	if col.A() == 0 || c.clip.Empty() {
 		return
 	}
@@ -667,6 +693,10 @@ func abs[T ~int | ~float32 | ~float64](v T) T {
 func (c *Canvas) DrawImage(img image.Image, x, y int) {
 	if c.rec != nil {
 		c.record(opArgs{kind: opImage, img: img, i: [5]int{x, y}})
+		return
+	}
+	if c.round.Active() {
+		c.rounded(func() { c.DrawImage(img, x, y) })
 		return
 	}
 	b := img.Bounds()
@@ -699,6 +729,10 @@ func (c *Canvas) blendSampled(img image.Image, full, dst Rect) {
 func (c *Canvas) DrawImageCover(img image.Image, r Rect, radii Corners) {
 	if c.rec != nil {
 		c.record(opArgs{kind: opImageCover, img: img, r: r, radii: radii})
+		return
+	}
+	if c.round.Active() {
+		c.rounded(func() { c.DrawImageCover(img, r, radii) })
 		return
 	}
 	b := img.Bounds()

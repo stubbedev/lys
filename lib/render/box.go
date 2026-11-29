@@ -267,6 +267,10 @@ func (c *Canvas) RoundedRectCorners(r Rect, radii Corners, col Color) {
 		c.record(opArgs{kind: opRRect, r: r, radii: radii, col: col})
 		return
 	}
+	if c.round.Active() {
+		c.rounded(func() { c.RoundedRectCorners(r, radii, col) })
+		return
+	}
 	if col == 0 {
 		return
 	}
@@ -304,6 +308,10 @@ func (c *Canvas) RoundedBorder(r Rect, radii Corners, widths Insets, col Color) 
 func (c *Canvas) RoundedBorderSides(r Rect, radii Corners, widths Insets, cols [4]Color) {
 	if c.rec != nil {
 		c.record(opArgs{kind: opBorder, r: r, radii: radii, ins: widths, cols: cols})
+		return
+	}
+	if c.round.Active() {
+		c.rounded(func() { c.RoundedBorderSides(r, radii, widths, cols) })
 		return
 	}
 	if widths.Zero() {
@@ -536,6 +544,10 @@ func (c *Canvas) boxShadowRaster(r Rect, radii Corners, s BoxShadow) (Rect, *Sha
 func (c *Canvas) BoxShadow(r Rect, radii Corners, s BoxShadow) {
 	if c.rec != nil {
 		c.record(opArgs{kind: opBoxShadow, r: r, radii: radii, sh: s})
+		return
+	}
+	if c.round.Active() {
+		c.rounded(func() { c.BoxShadow(r, radii, s) })
 		return
 	}
 	if s.Color.A() == 0 || c.clip.Empty() {
@@ -830,6 +842,10 @@ func RoundedRectRegion(r Rect, radii Corners) []Rect {
 func (c *Canvas) PaintGrain(r Rect, radii Corners, opacity float64, ox, oy int) {
 	if c.rec != nil {
 		c.record(opArgs{kind: opGrain, r: r, radii: radii, f: [6]float64{opacity}, i: [5]int{ox, oy}})
+		return
+	}
+	if c.round.Active() {
+		c.rounded(func() { c.PaintGrain(r, radii, opacity, ox, oy) })
 		return
 	}
 	if opacity <= 0 || c.clip.Empty() {

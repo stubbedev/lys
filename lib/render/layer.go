@@ -294,6 +294,10 @@ func (c *Canvas) Composite(l *Layer, src Rect, m Affine, alpha float64) {
 		c.record(opArgs{kind: opComposite, layer: l, r: src, aff: m, f: [6]float64{alpha}})
 		return
 	}
+	if c.round.Active() {
+		c.rounded(func() { c.Composite(l, src, m, alpha) })
+		return
+	}
 	src = src.Intersect(l.cv.Rect())
 	prev := c.PushAlpha(alpha)
 	defer c.PopAlpha(prev)

@@ -182,6 +182,10 @@ func (c *Canvas) DrawImageDevice(img image.Image, x, y int) {
 		c.record(opArgs{kind: opImageDevice, img: img, i: [5]int{x, y}})
 		return
 	}
+	if c.round.Active() {
+		c.rounded(func() { c.DrawImageDevice(img, x, y) })
+		return
+	}
 	b := img.Bounds()
 	if b.Empty() {
 		return
@@ -232,6 +236,10 @@ func (c *Canvas) DrawImageRect(img image.Image, r Rect) {
 		c.record(opArgs{kind: opImageRect, img: img, r: r})
 		return
 	}
+	if c.round.Active() {
+		c.rounded(func() { c.DrawImageRect(img, r) })
+		return
+	}
 	b := img.Bounds()
 	full := c.MapRect(r)
 	dst := c.clip.Intersect(full)
@@ -251,6 +259,10 @@ func (c *Canvas) DrawImageRect(img image.Image, r Rect) {
 func (c *Canvas) DrawImageMapped(img image.Image, src Rect, m Affine) {
 	if c.rec != nil {
 		c.record(opArgs{kind: opImageMapped, img: img, r: src, aff: m})
+		return
+	}
+	if c.round.Active() {
+		c.rounded(func() { c.DrawImageMapped(img, src, m) })
 		return
 	}
 	b := img.Bounds()

@@ -102,6 +102,10 @@ func (c *Canvas) PaintGradient(r Rect, radii Corners, g Gradient) {
 		c.record(opArgs{kind: opGradient, r: r, radii: radii, grad: c.keepGradient(&g)})
 		return
 	}
+	if c.round.Active() {
+		c.rounded(func() { c.PaintGradient(r, radii, g) })
+		return
+	}
 	if len(g.Stops) == 0 {
 		return
 	}

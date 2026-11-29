@@ -76,6 +76,10 @@ func (c *Canvas) PaintImageTiles(img image.Image, t Tile, clip Rect, radii Corne
 		c.record(opArgs{kind: opImageTiles, img: img, tile: t, r: clip, radii: radii})
 		return
 	}
+	if c.round.Active() {
+		c.rounded(func() { c.PaintImageTiles(img, t, clip, radii) })
+		return
+	}
 	ib := img.Bounds()
 	if ib.Empty() {
 		return
@@ -99,6 +103,10 @@ func (c *Canvas) PaintImageTiles(img image.Image, t Tile, clip Rect, radii Corne
 func (c *Canvas) PaintGradientTiles(g Gradient, t Tile, clip Rect, radii Corners) {
 	if c.rec != nil {
 		c.record(opArgs{kind: opGradientTiles, grad: c.keepGradient(&g), tile: t, r: clip, radii: radii})
+		return
+	}
+	if c.round.Active() {
+		c.rounded(func() { c.PaintGradientTiles(g, t, clip, radii) })
 		return
 	}
 	if len(g.Stops) == 0 {

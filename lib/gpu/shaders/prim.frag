@@ -977,5 +977,13 @@ void main() {
     if ((flags & flagRaw) == 0u) {
         c = shade(c, alpha, bright, (flags & flagNoBright) != 0u);
     }
+    if (frame.round.z > frame.round.x && frame.round.w > frame.round.y) {
+        // render's rounded clip: the source scaled by the box's coverage.
+        uint cov = cov255(coverage(sdBox(px, frame.round, frame.radii)));
+        if (cov == 0u) {
+            discard;
+        }
+        c = masked(c, cov);
+    }
     outColor = vec4(c.y, c.z, c.w, c.x) / 255.0;
 }
