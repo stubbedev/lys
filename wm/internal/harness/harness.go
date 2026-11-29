@@ -577,15 +577,9 @@ func (h *Harness) stepHeldTo(done func(b *headless.Backend, c *compositor.Compos
 		var next time.Duration
 		var step bool
 		h.Do(func(b *headless.Backend, c *compositor.Compositor) error {
-			if h.clockMode != clockHeld || done(b, c) {
-				return nil
-			}
-			var ok bool
-			if next, ok = h.clock.NextFrame(); !ok {
-				return errors.New("harness: waiting for a frame on a held clock with no frame timer armed")
-			}
-			next, step = max(next, h.clock.Now()), true
-			return nil
+			var err error
+			next, step, err = h.heldStep(done(b, c))
+			return err
 		})
 		if !step {
 			return true
@@ -593,6 +587,20 @@ func (h *Harness) stepHeldTo(done func(b *headless.Backend, c *compositor.Compos
 		h.AdvanceTo(next)
 		return false
 	}, "frames on the held clock to finish")
+}
+
+func (h *Harness) heldStep(done bool) (time.Duration, bool, error) {
+	switch {
+	case h.clockMode != clockHeld || done:
+		return 0, false, nil
+	case h.loop.Composing():
+		return h.clock.Now(), true, nil
+	}
+	next, ok := h.clock.NextFrame()
+	if !ok {
+		return 0, false, errors.New("harness: waiting for a frame on a held clock with no frame timer armed")
+	}
+	return max(next, h.clock.Now()), true, nil
 }
 
 func (h *Harness) Snapshot(i int) *soft.Buffer {

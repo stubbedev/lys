@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/waittest"
+
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -502,5 +504,29 @@ func TestAnAdvanceFiresTimersAtTheirOwnDeadlinesWhileTheClockFollowsTheWall(t *t
 	}
 	if now := h.Now(); now < start+2*time.Hour+time.Minute {
 		t.Fatalf("advancing %v from %v left the clock at %v", 2*time.Hour+time.Minute, start, now)
+	}
+}
+
+func TestAHeldStepWaitsForAFrameQueuedToComposeBehindPostedWork(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small)
+	h.Freeze()
+	h.Eventually("no frame owed", quiet)
+	open := h.Hold() + small.Interval()*5/8
+	h.AdvanceTo(open)
+	checked := make(chan error, 1)
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		before := b.Outputs()[0].Frames()
+		if err := b.Outputs()[0].ScheduleFrame(); err != nil {
+			return err
+		}
+		return h.loop.Post(func() error {
+			_, _, err := h.heldStep(b.Outputs()[0].Frames() > before)
+			checked <- err
+			return nil
+		})
+	})
+	if err := waittest.For(t, checked, "the step decided while the frame waited to compose"); err != nil {
+		t.Fatalf("a held step taken while a frame waited to compose behind posted work: %v", err)
 	}
 }

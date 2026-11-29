@@ -913,3 +913,24 @@ func TestComposingRunsAfterIdleWorkAndWithNothingToRead(t *testing.T) {
 		t.Errorf("order %v, want the idle work before the frame", order)
 	}
 }
+
+func TestWorkPostedBeforeAFrameComposesSeesTheFrameQueued(t *testing.T) {
+	l := newLoop(t)
+	var queued []bool
+	l.Idle(func() error {
+		l.Compose(func() error {
+			l.Stop()
+			return nil
+		})
+		return l.Post(func() error {
+			queued = append(queued, l.Composing())
+			return nil
+		})
+	})
+	if err := l.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(queued, []bool{true}) || l.Composing() {
+		t.Errorf("posted work saw composing %v, and after the frame %v; want it queued then, and gone after", queued, l.Composing())
+	}
+}

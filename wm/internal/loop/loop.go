@@ -467,6 +467,10 @@ func (l *Loop) Compose(f func() error) {
 	l.compose = append(l.compose, f)
 }
 
+func (l *Loop) Composing() bool {
+	return len(l.compose) > 0
+}
+
 func (l *Loop) runCompose() error {
 	if len(l.compose) == 0 || l.stopped {
 		return nil
