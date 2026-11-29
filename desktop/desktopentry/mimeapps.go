@@ -24,16 +24,14 @@ const (
 // MimeTypes is the entry's MimeType list.
 func (a App) MimeTypes() []string { return a.file.List(DesktopGroup, "MimeType") }
 
-// SetDefault is g_app_info_set_as_default_for_type: id becomes the
-// default for mimeType in the user's mimeapps.list and the first of
-// its added associations; the rest of the file is kept.
-func SetDefault(id, mimeType string) error { return SetDefaults(id, []string{mimeType}) }
-
-// SetDefaults makes id the default for every one of mimeTypes, as
-// SetDefault does for one, in one atomic replacement of the user's
-// mimeapps.list: other groups, keys and comments are kept byte for byte,
-// and a desktop-specific list is never written. It
-// is an error when the user has no configuration directory.
+// SetDefaults is g_app_info_set_as_default_for_type for each of
+// mimeTypes: id becomes the default for the type in the user's
+// mimeapps.list and the first of its added associations, in one atomic
+// replacement of the file: other groups, keys and comments are kept
+// byte for byte, and a desktop-specific list is never written. It is an
+// error when the user has no configuration directory. It writes the
+// list alone; a default is set with opener.SetDefaults, which also
+// tells the portal.
 func SetDefaults(id string, mimeTypes []string) error {
 	path, data, err := readUserList()
 	if err != nil {
@@ -57,7 +55,8 @@ func SetDefaults(id string, mimeTypes []string) error {
 // of mimeTypes: the user's mimeapps.list forgets its default, added and
 // removed associations for them, so the system's lists and the
 // installed apps decide again. The rest of the file is kept byte for
-// byte, and a file that names none of them is left untouched.
+// byte, and a file that names none of them is left untouched. It
+// writes the list alone; opener.ResetDefaults also tells the portal.
 func ResetTypeAssociations(mimeTypes []string) error {
 	path, data, err := readUserList()
 	if err != nil {

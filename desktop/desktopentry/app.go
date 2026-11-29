@@ -33,7 +33,11 @@ type App struct {
 
 // AppID is the application id the entry is for: the desktop id
 // without ".desktop", the form the desktop portal speaks.
-func (a App) AppID() string { return strings.TrimSuffix(a.ID, ".desktop") }
+func (a App) AppID() string { return AppIDOf(a.ID) }
+
+// AppIDOf is the application id of the entry of desktop id id, the
+// inverse of FileID.
+func AppIDOf(id string) string { return strings.TrimSuffix(id, ".desktop") }
 
 // FileID is the desktop id of the entry for appID, the inverse of
 // AppID.
@@ -638,7 +642,7 @@ func (a App) run(argv []string, activationToken string) error {
 	if activationToken != "" {
 		cmd.Env = append(cmd.Env, "XDG_ACTIVATION_TOKEN="+activationToken)
 	}
-	return spawn.Detached(cmd, strings.TrimSuffix(a.ID, ".desktop"))
+	return spawn.Detached(cmd, a.AppID())
 }
 
 // errNotActivatable is an id with no D-Bus name form.

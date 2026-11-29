@@ -14,7 +14,7 @@ func TestSetDefaultKeepsTheFile(t *testing.T) {
 	t.Setenv("XDG_CURRENT_DESKTOP", "")
 	path := filepath.Join(cfg, "mimeapps.list")
 	_ = os.WriteFile(path, []byte("# mine\n[Default Applications]\ntext/plain=old.desktop;\nimage/png=keep.desktop;\n\n[Added Associations]\nimage/png=a.desktop;b.desktop;\n"), 0o600)
-	if err := SetDefault("b.desktop", "image/png"); err != nil {
+	if err := SetDefaults("b.desktop", []string{"image/png"}); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(path)
@@ -24,7 +24,7 @@ func TestSetDefaultKeepsTheFile(t *testing.T) {
 	}
 	// A fresh file gets both groups.
 	_ = os.Remove(path)
-	if err := SetDefault("x.desktop", "video/mp4"); err != nil {
+	if err := SetDefaults("x.desktop", []string{"video/mp4"}); err != nil {
 		t.Fatal(err)
 	}
 	data, _ = os.ReadFile(path)
@@ -83,7 +83,7 @@ func TestSetDefaultWithoutAConfigHomeWritesNoSystemList(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("XDG_CONFIG_DIRS", system)
 	t.Setenv("XDG_CURRENT_DESKTOP", "")
-	err := SetDefault("b.desktop", "image/png")
+	err := SetDefaults("b.desktop", []string{"image/png"})
 	if err == nil || !strings.Contains(err.Error(), "b.desktop") || !strings.Contains(err.Error(), "image/png") {
 		t.Errorf("SetDefault without a config home: err = %v, want one naming the app and the type", err)
 	}

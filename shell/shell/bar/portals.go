@@ -13,6 +13,8 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/localcopy"
 	"github.com/stubbedev/lys/lib/fileuri"
@@ -53,6 +55,20 @@ func authSignal(e *portaldialogs.Emitter) func(string, portaldialogs.AuthAction)
 		if err := e.AuthAction(handle, a); err != nil {
 			log.Printf("portal dialogs: %v", err)
 		}
+	}
+}
+
+// setDefaultTimeout bounds the permission store's answers to the app
+// chooser's "always use".
+const setDefaultTimeout = 5 * time.Second
+
+// setDefault is the app chooser's "always use": opener.SetDefaults of
+// one type for the app that asked, with the portal's choices in store.
+func setDefault(store permissions.Store) func(id, contentType, requester string) error {
+	return func(id, contentType, requester string) error {
+		ctx, cancel := context.WithTimeout(context.Background(), setDefaultTimeout)
+		defer cancel()
+		return opener.SetDefaults(ctx, store, id, []string{contentType}, requester)
 	}
 }
 
@@ -129,7 +145,7 @@ func servePortalHosts(conn *dbus.Conn, application *app.Application, outputs fun
 		Font:       font,
 		Sheet:      sheet,
 		Candidates: dialoghost.CandidateApps,
-		SetDefault: desktopentry.SetDefault,
+		SetDefault: setDefault(permissions.Store{Conn: conn}),
 		PickImage:  func(chosen func(string)) { pickImage(application, chooser, chosen) },
 		Describe:   describeApp,
 		Signal:     authSignal(portaldialogs.NewEmitter(conn)),

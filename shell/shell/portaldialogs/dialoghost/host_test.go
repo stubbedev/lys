@@ -112,10 +112,10 @@ func newHarness(t *testing.T, apps []desktopentry.App) *harness {
 			}
 			return out
 		},
-		SetDefault: func(id, mime string) error {
+		SetDefault: func(id, mime, requester string) error {
 			hs.mu.Lock()
 			defer hs.mu.Unlock()
-			hs.defaults = append(hs.defaults, id+"="+mime)
+			hs.defaults = append(hs.defaults, requester+": "+id+"="+mime)
 			return nil
 		},
 		PickImage: func(chosen func(string)) {
@@ -323,7 +323,7 @@ func TestAppChooserFiltersAndPicks(t *testing.T) {
 	hs := newHarness(t, apps)
 	got := make(chan string, 1)
 	go func() {
-		got <- hs.h.ChooseApplication(portaldialogs.Caller{Handle: "/r/test"}, portaldialogs.ChooserRequest{ContentType: "image/png"})
+		got <- hs.h.ChooseApplication(portaldialogs.Caller{Handle: "/r/test", AppID: "org.example.Asker"}, portaldialogs.ChooserRequest{ContentType: "image/png"})
 	}()
 	c := hs.open(t)
 	// The search is a search entry; its search-changed delay runs
@@ -373,14 +373,35 @@ func TestAppChooserFiltersAndPicks(t *testing.T) {
 	hs.do(func() { remember.SetChecked(true) })
 	hs.do(func() { list.OnActivate(1) })
 	// The answer is the portal's app id; the default is recorded for
-	// the desktop file.
+	// the desktop file and the app that asked, before the answer.
 	if id := <-got; id != "org.example.Editor" {
 		t.Errorf("picked %q", id)
 	}
 	hs.mu.Lock()
 	defer hs.mu.Unlock()
-	if !slices.Equal(hs.defaults, []string{"org.example.Editor.desktop=image/png"}) {
+	if !slices.Equal(hs.defaults, []string{"org.example.Asker: org.example.Editor.desktop=image/png"}) {
 		t.Errorf("set-default = %v", hs.defaults)
+	}
+}
+
+// A pick without "always use" sets no default.
+func TestAppChooserPickWithoutAlwaysUseSetsNoDefault(t *testing.T) {
+	dir := t.TempDir()
+	hs := newHarness(t, []desktopentry.App{installApp(t, dir, "org.example.Viewer.desktop", "Image Viewer")})
+	got := make(chan string, 1)
+	go func() {
+		got <- hs.h.ChooseApplication(portaldialogs.Caller{Handle: "/r/test", AppID: "org.example.Asker"}, portaldialogs.ChooserRequest{ContentType: "image/png"})
+	}()
+	c := hs.open(t)
+	list := treetest.First[*widget.ListBox](t, c.Root)
+	hs.do(func() { list.OnActivate(0) })
+	if id := waittest.For(t, got, "the chooser's answer"); id != "org.example.Viewer" {
+		t.Errorf("picked %q", id)
+	}
+	hs.mu.Lock()
+	defer hs.mu.Unlock()
+	if len(hs.defaults) != 0 {
+		t.Errorf("a pick without always use set the defaults %v", hs.defaults)
 	}
 }
 

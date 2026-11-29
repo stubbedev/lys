@@ -73,9 +73,11 @@ type Deps struct {
 	Sheet *widget.Stylesheet
 	// Candidates are the apps offered for a type (desktopentry's
 	// RecommendedFor, else every app); SetDefault records the
-	// "always use" choice.
+	// "always use" choice: the app of desktop id id becomes the
+	// default for contentType, and the choice the portal remembers for
+	// requester, the app that asked (opener.SetDefaults).
 	Candidates func(choices []string, contentType string) []desktopentry.App
-	SetDefault func(id, contentType string) error
+	SetDefault func(id, contentType, requester string) error
 	// PickImage lets the user choose an image file (the shell's file
 	// chooser) and calls chosen with its path on the loop; never on a
 	// cancel. It returns at once.
@@ -122,11 +124,13 @@ type Dialogs struct {
 }
 
 // appChooser is one open app chooser request: the request, kept
-// current by UpdateChoices, and while it shows the refresh refilling
-// its list from it.
+// current by UpdateChoices, while it shows the refresh refilling its
+// list from it, and once answered the desktop id the user chose to
+// always use, "" for none.
 type appChooser struct {
 	req     portaldialogs.ChooserRequest
 	refresh func()
+	always  string
 }
 
 // New builds the host; nothing maps until a request.
@@ -439,7 +443,9 @@ func (h *Dialogs) ConfirmInstall(c portaldialogs.Caller, r portaldialogs.Launche
 
 // ChooseApplication is the app chooser: icon + name rows with a live
 // search filter, and "always use" when the type is known. Its choices
-// follow UpdateChoices while it is open.
+// follow UpdateChoices while it is open. An app chosen to always use
+// is made the default before the choice is answered, off the loop, so
+// the portal finds its choice remembered before it records the pick.
 func (h *Dialogs) ChooseApplication(c portaldialogs.Caller, r portaldialogs.ChooserRequest) string {
 	ac := &appChooser{req: r}
 	if c.Handle != "" {
@@ -447,6 +453,11 @@ func (h *Dialogs) ChooseApplication(c portaldialogs.Caller, r portaldialogs.Choo
 		defer h.d.Invoke(func() { delete(h.choosers, c.Handle) })
 	}
 	_, choice := h.ask(c, func(answer func(bool, string)) *widget.Card { return h.chooser(answer, ac) })
+	if ac.always != "" {
+		if err := h.d.SetDefault(ac.always, r.ContentType, c.AppID); err != nil {
+			log.Printf("appchooser: set-default %s for %s: %v", ac.always, r.ContentType, err)
+		}
+	}
 	return choice
 }
 
@@ -624,9 +635,7 @@ func (h *Dialogs) chooser(answer func(bool, string), ac *appChooser) *widget.Car
 	remember.SetChild(h.label("Always use for this file type", "portal-dialog-remember-label", css.DimLabel))
 	list.OnActivate = func(i int) {
 		if remember.Checked() && contentType != "" {
-			if err := h.d.SetDefault(apps[i].ID, contentType); err != nil {
-				log.Printf("appchooser: set-default %s for %s: %v", apps[i].ID, contentType, err)
-			}
+			ac.always = apps[i].ID
 		}
 		answer(true, apps[i].AppID())
 	}

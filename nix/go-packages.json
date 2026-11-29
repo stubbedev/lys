@@ -1040,10 +1040,12 @@
     "imports": [
       "desktop/desktopentry",
       "desktop/mime",
+      "desktop/portal/permissions",
       "lib/fileuri",
       "lib/xdg"
     ],
     "external": [
+      "context",
       "errors",
       "fmt",
       "io/fs",
@@ -1054,11 +1056,15 @@
     ],
     "testImports": [
       "desktop/opener/openertest",
-      "lib/testhome"
+      "desktop/portal/permissions/permstoretest",
+      "lib/dbustest",
+      "lib/testhome",
+      "lib/third_party/godbus"
     ],
     "testExternal": [
       "maps",
       "os",
+      "reflect",
       "testing"
     ]
   },
@@ -11578,6 +11584,7 @@
       "desktop/ocr",
       "desktop/opener",
       "desktop/pango",
+      "desktop/portal/permissions",
       "desktop/region",
       "desktop/service/backlight",
       "desktop/service/bitwarden/generator",
