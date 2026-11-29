@@ -351,8 +351,43 @@ func TestARefusedMaxBPCIsDroppedAndNotTriedAgain(t *testing.T) {
 	if err := r.hotplug(); err != nil {
 		t.Fatal(err)
 	}
-	if o.bpcRefused {
-		t.Fatal("a hotplug kept the refusal")
+	r.dev.commits = nil
+	deep.Mode = modeOf(modes[0])
+	if err := o.Commit(deep); err != nil {
+		t.Fatal(err)
+	}
+	if tests, _ := modesetsSettingBPC(r.dev.commits); !slices.Equal(tests, []uint64{hdrBPC, 0}) {
+		t.Fatalf("the first 10-bit modeset after a hotplug tested max bpc %v, want 10 tried again", tests)
+	}
+}
+
+func TestAHotplugBeforeAPendingModesetLeavesItsMaxBPCAsTested(t *testing.T) {
+	r, _ := bootHDR(t, func(d *fakeDevice) { d.foundBPC, d.refuseBPC = 8, true })
+	o := r.lit()
+	deep := o.State()
+	deep.Depth = backend.Depth10
+	if err := o.Commit(deep); err != nil {
+		t.Fatal(err)
+	}
+	r.nextFrame(o)
+	r.dev.commits, r.reports = nil, nil
+	deep.Mode = modeOf(modes[1])
+	if err := o.Commit(deep); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.b.applyProbe(probeConnectors(r.b.dev)); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.ScheduleFrame(); err != nil {
+		t.Fatal(err)
+	}
+	r.until("the modeset's frame", func() bool {
+		return slices.ContainsFunc(r.dev.commits, func(c commit) bool {
+			return c.flags&kdrm.AtomicAllowModeset != 0 && c.flags&kdrm.AtomicTestOnly == 0
+		})
+	})
+	if _, sets := modesetsSettingBPC(r.dev.commits); len(sets) != 0 {
+		t.Fatalf("the modeset tested without max bpc set it to %v after a hotplug came between", sets)
 	}
 }
 

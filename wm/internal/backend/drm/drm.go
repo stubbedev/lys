@@ -556,7 +556,7 @@ func (b *Backend) applyProbe(p connectorProbe) error {
 		case c.Connection != kdrm.Connected || !o.keepsShape(connected, groups):
 			errs = append(errs, b.remove(o))
 		default:
-			o.bpcRefused = false
+			o.bpcRetry = true
 			errs = append(errs, o.recheckLink(c))
 		}
 	}
@@ -1115,6 +1115,7 @@ type Output struct {
 	bpcFound      uint64
 	bpc           uint64
 	bpcRefused    bool
+	bpcRetry      bool
 	tiles         []*tile
 	tileMode      kdrm.Mode
 	restatedFlips int
@@ -1366,6 +1367,9 @@ func (o *Output) testMode(m kdrm.Mode, d backend.BitDepth, blob uint32, s *scano
 		o.mode, o.depth, o.modeBlob, o.kms, o.signal, o.restate = mode, depth, modeBlob, kms, sig, restate
 	}()
 	o.mode, o.depth, o.modeBlob, o.kms, o.signal, o.restate = m, d, blob, kmsModeset, next, false
+	if o.bpcRetry {
+		o.bpcRefused, o.bpcRetry = false, false
+	}
 	o.frame(s, -1)
 	alone := o.test(kdrm.AtomicAllowModeset)
 	if refused(alone) && o.bpcChanges() && o.maxBPC() > o.bpcFound {
