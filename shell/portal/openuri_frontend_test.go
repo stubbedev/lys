@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fdtest"
@@ -134,4 +135,45 @@ func TestFrontendOpensInTheDefaultAppOrAsks(t *testing.T) {
 		t.Errorf("a scheme with a default and another app showed the chooser %+v, want the default preselected", req)
 	}
 	openedBy(t, opened, "org.chosen.App lystest:x")
+}
+
+// xdg-open hands its request to gdbus, which leaves the bus as soon as
+// the frontend answers with the request's handle, and the frontend then
+// closes the request. The chooser stays up all the same, and the
+// frontend opens the app picked in it.
+func TestFrontendOpensWhatIsPickedAfterTheCallerLeft(t *testing.T) {
+	r := newRig(t, nil)
+	d := serveDialogs(t, r, true)
+	d.hold.Store(true)
+	data, opened := openDesktop(t)
+	startFrontend(t, r, data)
+	caller := r.bus.Conn(t)
+	name := caller.Names()[0]
+	var h dbus.ObjectPath
+	if err := caller.Object(frontendName, frontendPath).Call("org.freedesktop.portal.OpenURI.OpenURI", 0, "", "lystest:gone", Vardict{}).Store(&h); err != nil {
+		t.Fatal(err)
+	}
+	d.waitOpen(t, h)
+	if err := caller.Close(); err != nil {
+		t.Fatal(err)
+	}
+	waittest.Until(t, func() bool {
+		var on bool
+		if err := r.client.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, name).Store(&on); err != nil {
+			t.Fatal(err)
+		}
+		return !on
+	}, "the caller to leave the bus")
+	waittest.Until(t, func() bool {
+		var xml string
+		if err := r.client.Object(frontendName, h).Call("org.freedesktop.DBus.Introspectable.Introspect", 0).Store(&xml); err != nil {
+			t.Fatal(err)
+		}
+		return !strings.Contains(xml, "org.freedesktop.portal.Request")
+	}, "the frontend to close the request")
+	d.release(string(h))
+	openedBy(t, opened, "org.chosen.App lystest:gone")
+	if got := d.dismissed.Load(); len(got) != 0 {
+		t.Errorf("the chooser of a caller that left was dismissed: %v", got)
+	}
 }

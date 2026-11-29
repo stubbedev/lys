@@ -121,11 +121,13 @@ type appChooserMethods struct{ dialogs }
 
 // ChooseApplication lets the user pick the handler: the frontend's
 // choices, preselecting its last choice, naming the file or URI opened.
+// It stays up when the app that asked leaves the bus, as xdg-open does
+// at once: the frontend still opens what the user picks.
 // The shell cannot mint an activation token, so the one given is
 // handed back for the chosen app.
 func (a appChooserMethods) ChooseApplication(handle dbus.ObjectPath, appID, parent string, choices []string, options Vardict) (uint32, Vardict, *dbus.Error) {
 	client := a.client()
-	c, ok := beginOr(a.conn, handle, appID, parent, client.Dismiss)
+	c, ok := beginOutlivingCaller(a.conn, handle, appID, parent, client.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}

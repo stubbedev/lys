@@ -528,7 +528,7 @@ func TestRequestCloseCancels(t *testing.T) {
 	bus := dbustest.Start(t)
 	server, client := bus.Conn(t), bus.Conn(t)
 	handle := dbus.ObjectPath("/org/freedesktop/portal/desktop/request/1_1/t")
-	req, err := mountRequest(server, handle)
+	req, err := mountRequest(server, handle, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

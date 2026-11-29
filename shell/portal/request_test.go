@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"slices"
 	"sync"
 	"testing"
 
@@ -36,7 +37,17 @@ func (g *gate) enter(c portaldialogs.Caller) bool {
 	g.waiting[c.Handle] = ch
 	g.mu.Unlock()
 	<-ch
-	return true
+	return slices.Contains(g.dismissed.Load(), c.Handle)
+}
+
+// release lets the dialog held for handle answer, undismissed.
+func (g *gate) release(handle string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if ch, ok := g.waiting[handle]; ok {
+		close(ch)
+		delete(g.waiting, handle)
+	}
 }
 
 // Dismiss releases the dialog held for handle.

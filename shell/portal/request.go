@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,16 +20,18 @@ const RequestIface = "org.freedesktop.impl.portal.Request"
 
 // request is an org.freedesktop.impl.portal.Request exported at a
 // method's handle for the length of the call. Close() from the app
-// closes Cancelled.
+// closes Cancelled, unless outlives says the interaction is to go on.
 type request struct {
 	once      sync.Once
 	cancelled chan struct{}
 	unexport  func()
+	outlives  func() bool
 }
 
 // mountRequest exports a Request at handle; end removes it again.
-func mountRequest(conn *dbus.Conn, handle dbus.ObjectPath) (*request, error) {
-	r := &request{cancelled: make(chan struct{})}
+// outlives, when set, is asked on Close whether the interaction goes on.
+func mountRequest(conn *dbus.Conn, handle dbus.ObjectPath, outlives func() bool) (*request, error) {
+	r := &request{cancelled: make(chan struct{}), outlives: outlives}
 	unexport, err := dbusx.Export(conn, handle, dbusx.Interface{Name: RequestIface, Methods: requestObject{r}})
 	if err != nil {
 		return nil, err
@@ -50,8 +53,50 @@ type requestObject struct{ r *request }
 
 // Close aborts the interaction the request belongs to.
 func (o requestObject) Close() *dbus.Error {
+	if o.r.outlives != nil && o.r.outlives() {
+		return nil
+	}
 	o.r.cancel()
 	return nil
+}
+
+// requestSender is the unique bus name of the app a frontend request
+// handle (/org/freedesktop/portal/desktop/request/SENDER/TOKEN) belongs
+// to: SENDER is the name without its colon, its dots underscores.
+func requestSender(handle dbus.ObjectPath) (string, bool) {
+	rest, ok := strings.CutPrefix(string(handle), "/org/freedesktop/portal/desktop/request/")
+	if !ok {
+		return "", false
+	}
+	sender, token, ok := strings.Cut(rest, "/")
+	if !ok || sender == "" || token == "" || strings.Contains(token, "/") || strings.Trim(sender, "0123456789_") != "" {
+		return "", false
+	}
+	return ":" + strings.ReplaceAll(sender, "_", "."), true
+}
+
+// outlivesItsCaller has a request's Close leave its interaction going
+// once the app it belongs to has left the bus: the frontend closes the
+// requests of a caller that disconnects, and a caller that asks for a
+// file to be opened and quits (xdg-open hands its request to gdbus,
+// which exits as soon as the frontend answers with the handle) still
+// wants it opened. An app that closes its request while connected
+// still closes it.
+func outlivesItsCaller(conn *dbus.Conn, handle dbus.ObjectPath) func() bool {
+	return func() bool {
+		sender, ok := requestSender(handle)
+		if !ok {
+			return false
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), shellCallTimeout)
+		defer cancel()
+		var connected bool
+		if err := conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, sender).Store(&connected); err != nil {
+			warnf("closing %s: is %s still on the bus: %v", handle, sender, err)
+			return false
+		}
+		return !connected
+	}
 }
 
 // call is one method call's Request at its handle. ctx ends when the
@@ -80,8 +125,8 @@ type call struct {
 // dismiss, when set, is the shell service's Dismiss: it takes the call's
 // dialog down should the app close the request mid-dialog, or ended
 // close: the end of the session the call runs on closes its Request.
-func begin(conn *dbus.Conn, handle dbus.ObjectPath, appID, parentWindow string, ended <-chan struct{}, dismiss func(ctx context.Context, handle string) error) (*call, error) {
-	req, err := mountRequest(conn, handle)
+func begin(conn *dbus.Conn, handle dbus.ObjectPath, appID, parentWindow string, ended <-chan struct{}, outlives func() bool, dismiss func(ctx context.Context, handle string) error) (*call, error) {
+	req, err := mountRequest(conn, handle, outlives)
 	if err != nil {
 		return nil, fmt.Errorf("mount the request at %s: %w", handle, err)
 	}
@@ -218,13 +263,19 @@ func (c *call) end() {
 // beginOr is begin for a method replying (u, a{sv}): a Request that
 // cannot be mounted fails the call with Other.
 func beginOr(conn *dbus.Conn, handle dbus.ObjectPath, appID, parentWindow string, dismiss func(context.Context, string) error) (*call, bool) {
-	return callOr(begin(conn, handle, appID, parentWindow, nil, dismiss))
+	return callOr(begin(conn, handle, appID, parentWindow, nil, nil, dismiss))
+}
+
+// beginOutlivingCaller is beginOr for an interaction that goes on once
+// its app has left the bus (outlivesItsCaller).
+func beginOutlivingCaller(conn *dbus.Conn, handle dbus.ObjectPath, appID, parentWindow string, dismiss func(context.Context, string) error) (*call, bool) {
+	return callOr(begin(conn, handle, appID, parentWindow, nil, outlivesItsCaller(conn, handle), dismiss))
 }
 
 // beginOnSession is beginOr for a call on session s: the session ending
 // mid-call closes the call's Request, and so dismisses its dialog.
 func beginOnSession(conn *dbus.Conn, handle dbus.ObjectPath, s *session, parentWindow string, dismiss func(context.Context, string) error) (*call, bool) {
-	return callOr(begin(conn, handle, s.appID, parentWindow, s.ended, dismiss))
+	return callOr(begin(conn, handle, s.appID, parentWindow, s.ended, nil, dismiss))
 }
 
 func callOr(c *call, err error) (*call, bool) {

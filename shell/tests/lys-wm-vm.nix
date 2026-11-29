@@ -577,16 +577,17 @@ in
             raise Exception(f"xdg-open opened {uri} from {launched_from!r}, want the link in the default browser through the portal")
         machine.fail("test -e /tmp/lys/opened-other")
 
-        calm = calm_capture("before-app-chooser")
+        calm_capture("before-app-chooser")
 
         def app_chooser_shown():
-            box = changed_box(calm, capture("app-chooser", out))
-            return box is not None and box[2] - box[0] > 200 and box[3] - box[1] > 150
+            return layers_open("lys-shell-portal-dialog")
 
         xdg_open("lysprobe:pick")
         wait("lys-shell's app chooser for a scheme with no default", app_chooser_shown, tries=30)
         time.sleep(1)
         shot("16-xdg-open-app-chooser")
+        if not app_chooser_shown():
+            raise Exception("the app chooser closed once xdg-open's gdbus left the bus")
         machine.send_key("esc")
         wait("the app chooser to close", lambda: not app_chooser_shown(), tries=30)
         machine.fail("test -e /tmp/lys/opened-a -o -e /tmp/lys/opened-b")
