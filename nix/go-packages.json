@@ -3219,7 +3219,10 @@
       "fmt",
       "image",
       "math",
+      "runtime",
       "slices",
+      "sync",
+      "sync/atomic",
       "time"
     ],
     "testExternal": [

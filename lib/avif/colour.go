@@ -3,6 +3,9 @@ package avif
 import (
 	"encoding/binary"
 	"image"
+	"runtime"
+	"sync"
+	"sync/atomic"
 
 	"github.com/stubbedev/lys/lib/intconv"
 )
@@ -209,21 +212,45 @@ func (r *reformat) lookup(table []float32, v uint16) float32 {
 	return table[min(v, r.maxIn)]
 }
 
-// chroma is the upsampled (Cb, Cr) of luma pixel (x, y).
-func (r *reformat) chroma(p *planes, x, y int) (float32, float32) {
-	sx, sy := p.layout.shift()
-	cx, cy := x>>sx, y>>sy
-	u, v := p.pix[1], p.pix[2]
-	su, sv := p.stride[1], p.stride[2]
-	if p.layout == layout444 {
-		return r.lookup(r.tableUV, u[cy*su+cx]), r.lookup(r.tableUV, v[cy*sv+cx])
+// rowBuffers are one row's values in [0,1]: the chroma rows a row
+// reads, looked up, and the row's R, G and B.
+type rowBuffers struct {
+	near, far [2][]float32
+	rgb       [3][]float32
+}
+
+func newRowBuffers(p *planes) *rowBuffers {
+	sx, _ := p.layout.shift()
+	cw := (p.width + sx) >> sx
+	b := &rowBuffers{}
+	for i := range 2 {
+		b.near[i], b.far[i] = make([]float32, cw), make([]float32, cw)
 	}
-	dx := 0
-	if x != 0 && (x != p.width-1 || x%2 == 0) {
-		dx = 1
-		if x%2 == 0 {
-			dx = -1
-		}
+	for i := range b.rgb {
+		b.rgb[i] = make([]float32, p.width)
+	}
+	return b
+}
+
+// lookupRow looks up chroma row cy of plane i into dst.
+func (r *reformat) lookupRow(p *planes, i, cy int, dst []float32) {
+	src := p.pix[i][cy*p.stride[i]:]
+	for x := range dst {
+		dst[x] = r.lookup(r.tableUV, src[x])
+	}
+}
+
+// chromaRow fills cb and cr with row y's chroma, upsampled bilinearly
+// for subsampled chroma: weights 9/16 on the nearest chroma sample, 3/16
+// on the next one along the row and down the column, 1/16 on the
+// diagonal one, the next one being the sample itself at an edge.
+func (r *reformat) chromaRow(p *planes, y int, b *rowBuffers, cb, cr []float32) {
+	sx, sy := p.layout.shift()
+	cy := y >> sy
+	if p.layout == layout444 {
+		r.lookupRow(p, 1, cy, cb)
+		r.lookupRow(p, 2, cy, cr)
+		return
 	}
 	dy := 0
 	if p.layout == layout420 && y != 0 && (y != p.height-1 || y%2 == 0) {
@@ -233,35 +260,57 @@ func (r *reformat) chroma(p *planes, x, y int) (float32, float32) {
 		}
 	}
 	const w9, w3, w1 = float32(9.0 / 16), float32(3.0 / 16), float32(1.0 / 16)
-	at := func(pl []uint16, stride, ox, oy int) float32 {
-		return r.lookup(r.tableUV, pl[(cy+oy)*stride+cx+ox])
+	for i, out := range [2][]float32{cb, cr} {
+		near, far := b.near[i], b.far[i]
+		r.lookupRow(p, i+1, cy, near)
+		if dy != 0 {
+			r.lookupRow(p, i+1, cy+dy, far)
+		} else {
+			far = near
+		}
+		for x := range out {
+			cx := x >> sx
+			ax := cx
+			if x != 0 && (x != p.width-1 || x%2 == 0) {
+				ax = cx + 1
+				if x%2 == 0 {
+					ax = cx - 1
+				}
+			}
+			out[x] = float32(near[cx]*w9) + float32(near[ax]*w3) + float32(far[cx]*w3) + float32(far[ax]*w1)
+		}
 	}
-	cb := float32(at(u, su, 0, 0)*w9) + float32(at(u, su, dx, 0)*w3) + float32(at(u, su, 0, dy)*w3) + float32(at(u, su, dx, dy)*w1)
-	cr := float32(at(v, sv, 0, 0)*w9) + float32(at(v, sv, dx, 0)*w3) + float32(at(v, sv, 0, dy)*w3) + float32(at(v, sv, dx, dy)*w1)
-	return cb, cr
 }
 
-// rgb is pixel (x, y) as R, G and B in [0,1].
-func (r *reformat) rgb(p *planes, x, y int) (float32, float32, float32) {
-	yv := r.lookup(r.tableY, p.pix[0][y*p.stride[0]+x])
+// rgbRow fills b.rgb with row y's R, G and B in [0,1].
+func (r *reformat) rgbRow(p *planes, y int, b *rowBuffers) {
+	red, green, blue := b.rgb[0], b.rgb[1], b.rgb[2]
+	luma := p.pix[0][y*p.stride[0]:]
 	if p.layout == layout400 {
-		c := clamp01(yv)
-		return c, c, c
+		for x := range red {
+			c := clamp01(r.lookup(r.tableY, luma[x]))
+			red[x], green[x], blue[x] = c, c, c
+		}
+		return
 	}
-	cb, cr := r.chroma(p, x, y)
-	var red, green, blue float32
-	switch r.mode {
-	case modeIdentity:
-		red, green, blue = cr, yv, cb
-	case modeYCgCo:
-		t := yv - cb
-		red, green, blue = t+cr, yv+cb, t-cr
-	default:
-		red = yv + float32(r.c2r*cr)
-		blue = yv + float32(r.c2b*cb)
-		green = yv - 2*(float32(r.gr*cr)+float32(r.gb*cb))/r.kg
+	cb, cr := blue, red
+	r.chromaRow(p, y, b, cb, cr)
+	for x := range red {
+		yv, u, v := r.lookup(r.tableY, luma[x]), cb[x], cr[x]
+		var rv, gv, bv float32
+		switch r.mode {
+		case modeIdentity:
+			rv, gv, bv = v, yv, u
+		case modeYCgCo:
+			t := yv - u
+			rv, gv, bv = t+v, yv+u, t-v
+		default:
+			rv = yv + float32(r.c2r*v)
+			bv = yv + float32(r.c2b*u)
+			gv = yv - 2*(float32(r.gr*v)+float32(r.gb*u))/r.kg
+		}
+		red[x], green[x], blue[x] = clamp01(rv), clamp01(gv), clamp01(bv)
 	}
-	return clamp01(red), clamp01(green), clamp01(blue)
 }
 
 func clamp01(v float32) float32 { return min(max(v, 0), 1) }
@@ -278,72 +327,96 @@ func alphaTo16(v uint16, depth int) uint16 {
 	return intconv.Clamp[uint16](int(0.5 + float32(float32(v)/maxIn*65535)))
 }
 
+// bandRows is how many rows a goroutine of toImage converts at a time.
+const bandRows = 64
+
 // toImage converts a picture to the image Go draws it as: at 8 bits an
 // *image.RGBA without alpha, an *image.NRGBA with straight alpha and an
 // *image.RGBA with premultiplied alpha, and their 64-bit kinds at 10
 // and 12 bits. An alpha plane has the picture's size and depth.
 // Premultiplied colour is held to its alpha, which a lossy coding may
-// leave it above and image.RGBA does not allow.
+// leave it above and image.RGBA does not allow. Bands of rows convert
+// on as many goroutines as GOMAXPROCS allows; each row reads only the
+// planes, so the result is the same however they split.
 func toImage(p *planes, alpha *plane, premultiplied bool, sig signal) (image.Image, error) {
 	r, err := newReformat(p.depth, p.layout, sig)
 	if err != nil {
 		return nil, err
 	}
 	rect := image.Rect(0, 0, p.width, p.height)
-	if p.depth == 8 {
-		var pix []uint8
-		var img image.Image
-		switch {
-		case alpha != nil && !premultiplied:
-			m := image.NewNRGBA(rect)
-			pix, img = m.Pix, m
-		default:
-			m := image.NewRGBA(rect)
-			pix, img = m.Pix, m
-		}
-		for y := range p.height {
-			row := pix[y*4*p.width:]
-			for x := range p.width {
-				red, green, blue := r.rgb(p, x, y)
-				o := row[4*x : 4*x+4 : 4*x+4]
-				o[0], o[1], o[2], o[3] = unorm8(red), unorm8(green), unorm8(blue), 0xff
-				if alpha != nil {
-					a := uint8(min(alpha.pix[y*alpha.stride+x], 255))
-					o[3] = a
-					if premultiplied {
-						o[0], o[1], o[2] = min(o[0], a), min(o[1], a), min(o[2], a)
+	straight := alpha != nil && !premultiplied
+	var img image.Image
+	var pix []uint8
+	var bpp int
+	switch {
+	case p.depth == 8 && straight:
+		m := image.NewNRGBA(rect)
+		img, pix, bpp = m, m.Pix, 4
+	case p.depth == 8:
+		m := image.NewRGBA(rect)
+		img, pix, bpp = m, m.Pix, 4
+	case straight:
+		m := image.NewNRGBA64(rect)
+		img, pix, bpp = m, m.Pix, 8
+	default:
+		m := image.NewRGBA64(rect)
+		img, pix, bpp = m, m.Pix, 8
+	}
+	bands := (p.height + bandRows - 1) / bandRows
+	workers := min(runtime.GOMAXPROCS(0), bands)
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Go(func() {
+			b := newRowBuffers(p)
+			for band := int(next.Add(1) - 1); band < bands; band = int(next.Add(1) - 1) {
+				for y := band * bandRows; y < min((band+1)*bandRows, p.height); y++ {
+					r.rgbRow(p, y, b)
+					row := pix[y*bpp*p.width : (y+1)*bpp*p.width]
+					var a []uint16
+					if alpha != nil {
+						a = alpha.pix[y*alpha.stride : y*alpha.stride+p.width]
+					}
+					if bpp == 4 {
+						store8(row, b, a, premultiplied)
+					} else {
+						store16(row, b, a, premultiplied, p.depth)
 					}
 				}
 			}
-		}
-		return img, nil
+		})
 	}
-	var pix []uint8
-	var img image.Image
-	switch {
-	case alpha != nil && !premultiplied:
-		m := image.NewNRGBA64(rect)
-		pix, img = m.Pix, m
-	default:
-		m := image.NewRGBA64(rect)
-		pix, img = m.Pix, m
-	}
-	for y := range p.height {
-		row := pix[y*8*p.width:]
-		for x := range p.width {
-			red, green, blue := r.rgb(p, x, y)
-			c := [4]uint16{unorm16(red), unorm16(green), unorm16(blue), 0xffff}
-			if alpha != nil {
-				c[3] = alphaTo16(alpha.pix[y*alpha.stride+x], p.depth)
-				if premultiplied {
-					c[0], c[1], c[2] = min(c[0], c[3]), min(c[1], c[3]), min(c[2], c[3])
-				}
-			}
-			o := row[8*x : 8*x+8 : 8*x+8]
-			for i, v := range c {
-				binary.BigEndian.PutUint16(o[2*i:], v)
-			}
-		}
-	}
+	wg.Wait()
 	return img, nil
+}
+
+func store8(row []uint8, b *rowBuffers, alpha []uint16, premultiplied bool) {
+	for x, red := range b.rgb[0] {
+		o := row[4*x : 4*x+4 : 4*x+4]
+		o[0], o[1], o[2], o[3] = unorm8(red), unorm8(b.rgb[1][x]), unorm8(b.rgb[2][x]), 0xff
+		if alpha == nil {
+			continue
+		}
+		a := uint8(min(alpha[x], 0xff))
+		o[3] = a
+		if premultiplied {
+			o[0], o[1], o[2] = min(o[0], a), min(o[1], a), min(o[2], a)
+		}
+	}
+}
+
+func store16(row []uint8, b *rowBuffers, alpha []uint16, premultiplied bool, depth int) {
+	for x, red := range b.rgb[0] {
+		c := [4]uint16{unorm16(red), unorm16(b.rgb[1][x]), unorm16(b.rgb[2][x]), 0xffff}
+		if alpha != nil {
+			c[3] = alphaTo16(alpha[x], depth)
+			if premultiplied {
+				c[0], c[1], c[2] = min(c[0], c[3]), min(c[1], c[3]), min(c[2], c[3])
+			}
+		}
+		o := row[8*x : 8*x+8 : 8*x+8]
+		for i, v := range c {
+			binary.BigEndian.PutUint16(o[2*i:], v)
+		}
+	}
 }
