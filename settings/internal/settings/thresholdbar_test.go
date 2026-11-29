@@ -93,6 +93,7 @@ func TestACardEditReachesTheBar(t *testing.T) {
 // "min 5" ran together as "0min 5": a band's mark wins over the end
 // beside it.
 func TestALevelBarReadsItsBoundariesAndFloor(t *testing.T) {
+	bundledIcons(t)
 	k := testKit(t, "")
 	e := fieldControl(k, k.store, pageRow(t, "brightness", "modules.brightness.thresholds")).(*thresholdEditor)
 	e.bar.Arrange(render.Rect{W: 640, H: e.bar.barH() + levelRowH})

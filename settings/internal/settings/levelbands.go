@@ -22,8 +22,15 @@ const (
 // levelScale names the keys a module draws its level icons from: the
 // list dividing 0–100 % evenly, the icon shown muted instead of any
 // level, and the floor the level never goes below; an empty path is a
-// key the module does not have.
-type levelScale struct{ icons, muted, floor string }
+// key the module does not have. levels are the module's level states:
+// a list of one stateful icon divides 0–100 % among them instead, the
+// icon put in each, as the module puts it; mutedState is the state the
+// muted icon is put in.
+type levelScale struct {
+	icons, muted, floor string
+	levels              []config.IconState
+	mutedState          config.IconState
+}
 
 // levelBands is a level scale as the threshold bar draws it: each
 // level icon above its share of 0–100 %, the muted icon at the left
@@ -52,10 +59,13 @@ func levelThresholdList(scale levelScale) rowOpt {
 func (l *levelBands) refresh() {
 	names, _ := l.k.store.value(l.scale.icons).([]any)
 	l.icons = l.icons[:0]
-	for i, v := range names {
-		name, _ := v.(string)
-		icon := widget.NewThemeIcon(name, levelIconPx)
+	for i, band := range l.bands(names) {
+		icon := widget.NewThemeIcon(band.Name, levelIconPx)
+		icon.SetIconState(string(band.State))
 		lo, hi := levelBand(i, len(names))
+		if len(names) == 1 {
+			lo, hi = levelBand(i, len(l.scale.levels))
+		}
 		icon.SetTooltip(locale.T().Get("settings-level-band", i18n.Int("from", int64(math.Round(lo))), i18n.Int("to", int64(math.Round(hi)))))
 		l.icons = append(l.icons, icon)
 	}
@@ -63,12 +73,32 @@ func (l *levelBands) refresh() {
 	if l.scale.muted != "" {
 		name, _ := l.k.store.value(l.scale.muted).(string)
 		l.muted = widget.NewThemeIcon(name, levelIconPx)
+		l.muted.SetIconState(string(l.scale.mutedState))
 		l.muted.SetTooltip(locale.T().Get("settings-level-muted"))
 	}
 	l.floor = 0
 	if l.scale.floor != "" {
 		l.floor, _ = numeric(l.k.store.value(l.scale.floor))
 	}
+}
+
+// bands are the icons the level list divides 0–100 % among: each name
+// in turn, or, for one stateful icon, that icon in each level state.
+func (l *levelBands) bands(names []any) []config.IconChoice {
+	if len(names) == 1 && statefulIconItem(names[0]) {
+		name, _ := names[0].(string)
+		out := make([]config.IconChoice, len(l.scale.levels))
+		for i, level := range l.scale.levels {
+			out[i] = config.IconChoice{Name: name, State: level}
+		}
+		return out
+	}
+	out := make([]config.IconChoice, len(names))
+	for i, v := range names {
+		name, _ := v.(string)
+		out[i] = config.IconChoice{Name: name}
+	}
+	return out
 }
 
 func levelBand(i, n int) (lo, hi float64) {

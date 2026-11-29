@@ -2,6 +2,7 @@ package settings
 
 import (
 	"fmt"
+	"log"
 	"maps"
 	"reflect"
 	"slices"
@@ -43,8 +44,12 @@ type listSpec struct {
 	// settles on, the first adding the item and later ones replacing it, so
 	// a dismissed pick adds nothing.
 	pick func(anchor widget.Widget, choose func(v any))
-	// full reports whether a list of n items takes no more; nil never does.
-	full func(n int) bool
+	// full reports whether the listed items take no more; nil never do.
+	full func(listed []any) bool
+	// settle, when set, turns the rows into the list they stand for
+	// before each write, given the stored items they were edited from;
+	// rows it changes are rebuilt.
+	settle func(stored, listed []any) []any
 }
 
 type listEditor struct {
@@ -111,7 +116,16 @@ func (c *listEditor) values() []any {
 	return out
 }
 
-func (c *listEditor) commit() { _ = c.slot.set(c.encoded()) }
+func (c *listEditor) commit() {
+	if c.spec.settle != nil {
+		values := c.values()
+		if settled := c.spec.settle(c.stored(), values); !slices.Equal(settled, values) {
+			c.rebuild(settled)
+		}
+	}
+	c.fit()
+	_ = c.slot.set(c.encoded())
+}
 
 func (c *listEditor) rebuild(values []any) {
 	c.rows.Clear()
@@ -127,7 +141,7 @@ func (c *listEditor) rebuild(values []any) {
 // they can swap with.
 func (c *listEditor) fit() {
 	c.end.show(len(c.items))
-	c.end.add.SetVisible(c.spec.full == nil || !c.spec.full(len(c.items)))
+	c.end.add.SetVisible(c.spec.full == nil || !c.spec.full(c.values()))
 	for i, a := range c.arrows {
 		a[0].SetEnabled(i > 0)
 		a[1].SetEnabled(i < len(c.arrows)-1)
@@ -267,7 +281,10 @@ type iconItem struct {
 
 func (i iconItem) itemValue() any { return *i.value }
 
-// iconList edits a list of icon names.
+// iconList edits a list of icon names, or holds one stateful icon: a
+// module steps a stateful icon through its states itself, so choosing
+// one makes it the whole list and the list takes no more until it is
+// changed back to a plain icon.
 var iconList = listRow(func(config.FieldMeta) listSpec { return iconListSpec() })
 
 func iconListSpec() listSpec {
@@ -278,7 +295,38 @@ func iconListSpec() listSpec {
 			value := &s
 			return iconItem{newIconEditor(k, stringSlot(value, changed)), value}
 		},
+		full:   func(listed []any) bool { return slices.ContainsFunc(listed, statefulIconItem) },
+		settle: settleIconList,
 	}
+}
+
+// settleIconList is the icon list the rows stand for: a stateful icon
+// alone, the one just chosen over one the list held before, else the
+// rows as they are.
+func settleIconList(stored, listed []any) []any {
+	if len(listed) < 2 {
+		return listed
+	}
+	i := slices.IndexFunc(listed, func(v any) bool { return !slices.Contains(stored, v) && statefulIconItem(v) })
+	if i < 0 {
+		i = slices.IndexFunc(listed, statefulIconItem)
+	}
+	if i < 0 {
+		return listed
+	}
+	return listed[i : i+1]
+}
+
+// statefulIconItem reports whether an icon list item names a stateful
+// icon; one that cannot be loaded is logged and counts as plain, which
+// every list entry may be.
+func statefulIconItem(v any) bool {
+	name, _ := v.(string)
+	stateful, err := iconHasStates(name)
+	if err != nil {
+		log.Printf("settings: icon list: %v", err)
+	}
+	return stateful
 }
 
 // enumItem is an enum_list row: the variants' closed choice.
@@ -300,7 +348,7 @@ func enumListSpec(elem config.FieldMeta) listSpec {
 			}
 			return ""
 		},
-		full: func(n int) bool { return n >= len(elem.Variants) },
+		full: func(listed []any) bool { return len(listed) >= len(elem.Variants) },
 		item: func(k *kit, v any, changed func()) listItem {
 			s, _ := v.(string)
 			value := &s

@@ -1,0 +1,326 @@
+package settings
+
+import (
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/anim/animtest"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+// animatedIcons are the stateful icons lys bundles, in name order.
+var animatedIcons = slices.Sorted(slices.Values([]string{
+	config.WifiAnimatedIcon, config.WiredAnimatedIcon, config.VpnAnimatedIcon, config.BatteryAnimatedIcon,
+	config.BrightnessAnimatedIcon, config.SpeakerAnimatedIcon, config.BluetoothAnimatedIcon, config.NotificationAnimatedIcon,
+}))
+
+// bundledIcons makes the icons lys bundles the only ones the icon theme
+// resolves for the test.
+func bundledIcons(t *testing.T) {
+	t.Helper()
+	base := t.TempDir()
+	dir := filepath.Join(base, "hicolor", "scalable", "actions")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	index := "[Icon Theme]\nName=Hicolor\nDirectories=scalable/actions\n\n[scalable/actions]\nSize=16\nMinSize=8\nMaxSize=512\nType=Scalable\n"
+	if err := os.WriteFile(filepath.Join(base, "hicolor", "index.theme"), []byte(index), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := fs.ReadDir(resources.Icons, resources.IconsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		data, err := fs.ReadFile(resources.Icons, path.Join(resources.IconsDir, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, e.Name()), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := widget.IconSearchPaths()
+	widget.SetIconSearchPaths([]string{base})
+	widget.RefreshIcons()
+	t.Cleanup(func() {
+		widget.SetIconSearchPaths(before)
+		widget.RefreshIcons()
+	})
+}
+
+// hostedPreview is a preview of the icon called name in a tree hosted on
+// a clock the test drives.
+type hostedPreview struct {
+	p     *iconPreview
+	root  *widget.Box
+	clock *anim.Clock
+	now   time.Time
+}
+
+func newHostedPreview(t *testing.T, name string) *hostedPreview {
+	t.Helper()
+	h := &hostedPreview{p: newIconPreview(name, iconPreviewPx), root: widget.NewBox(widget.Column, 0, 0), clock: &anim.Clock{}, now: time.Unix(1000, 0)}
+	animtest.PinClock(t, func() time.Time { return h.now })
+	h.root.Append(h.p, false)
+	t.Cleanup(widget.Host(h.root, h.clock))
+	return h
+}
+
+// paint lays the tree out and paints it, as a frame does.
+func (h *hostedPreview) paint() {
+	const side = 2 * iconPreviewPx
+	h.root.Arrange(render.Rect{W: side, H: side})
+	h.root.Paint(render.New(make([]byte, render.Stride(side)*side), render.Stride(side), side, side))
+}
+
+// wait moves the clock on by d and ticks it.
+func (h *hostedPreview) wait(d time.Duration) {
+	h.now = h.now.Add(d)
+	h.clock.Tick(h.now)
+}
+
+// The picker offers the bundled animated icons, and searching for
+// "animated" finds exactly them; they declare states, a plain icon and
+// an unknown name do not.
+func TestThePickerOffersTheAnimatedIcons(t *testing.T) {
+	bundledIcons(t)
+	_, c, _ := openIconPicker(t, "")
+	for _, name := range animatedIcons {
+		if !slices.Contains(c.picker.all, name) {
+			t.Errorf("the picker does not offer %s", name)
+		}
+		if stateful, err := iconHasStates(name); err != nil || !stateful {
+			t.Errorf("%s has states %v (%v), want it stateful", name, stateful, err)
+		}
+	}
+	c.picker.filter("animated")
+	if !slices.Equal(c.picker.shown, animatedIcons) {
+		t.Errorf("searching for animated shows %v, want %v", c.picker.shown, animatedIcons)
+	}
+	for _, name := range []string{"ld-wifi-symbolic", "no-such-icon-symbolic", ""} {
+		if stateful, err := iconHasStates(name); err != nil || stateful {
+			t.Errorf("%q has states %v (%v), want it plain", name, stateful, err)
+		}
+	}
+}
+
+// A preview of a stateful icon steps through its states one period
+// apart while it is painted, stops while it is hidden, and resumes once
+// it is painted again.
+func TestAStatefulIconPreviewStepsThroughItsStatesWhileShown(t *testing.T) {
+	bundledIcons(t)
+	h := newHostedPreview(t, config.WifiAnimatedIcon)
+	h.paint()
+	states := h.p.IconStates()
+	if len(states) < 2 {
+		t.Fatalf("the animated wifi icon declares the states %v", states)
+	}
+	h.wait(iconStatePeriod - time.Millisecond)
+	if h.p.at != -1 {
+		t.Fatalf("the preview stepped to state %d before a period passed", h.p.at)
+	}
+	h.wait(time.Millisecond)
+	if h.p.at != 0 {
+		t.Fatalf("a period on, the preview is at state %d, want 0", h.p.at)
+	}
+	h.paint()
+	h.wait(iconStatePeriod)
+	if h.p.at != 1 || h.p.Err() != nil {
+		t.Fatalf("two periods on, the preview is at state %d (%v), want 1", h.p.at, h.p.Err())
+	}
+	h.p.SetVisible(false)
+	h.paint()
+	h.wait(3 * iconStatePeriod)
+	if h.p.at != 1 || h.p.pending != nil {
+		t.Fatalf("hidden, the preview moved on to state %d (step pending %v)", h.p.at, h.p.pending != nil)
+	}
+	h.p.SetVisible(true)
+	h.paint()
+	h.wait(iconStatePeriod)
+	if h.p.at != 2 {
+		t.Fatalf("shown again, the preview is at state %d, want 2", h.p.at)
+	}
+	for range len(states) - 2 {
+		h.paint()
+		h.wait(iconStatePeriod)
+	}
+	if h.p.at != 0 {
+		t.Errorf("past its last state, the preview is at state %d, want it back at 0", h.p.at)
+	}
+}
+
+// A preview swapped to another icon starts that icon's tour over.
+func TestAnIconPreviewStartsOverWithANewIcon(t *testing.T) {
+	bundledIcons(t)
+	h := newHostedPreview(t, config.WifiAnimatedIcon)
+	h.paint()
+	h.wait(iconStatePeriod)
+	h.p.SetThemeName(config.BatteryAnimatedIcon)
+	if h.p.at != -1 || h.p.pending != nil {
+		t.Fatalf("a new icon kept the tour at state %d (step pending %v)", h.p.at, h.p.pending != nil)
+	}
+	h.paint()
+	h.wait(iconStatePeriod)
+	if h.p.at != 0 {
+		t.Errorf("the new icon's tour is at state %d, want 0", h.p.at)
+	}
+}
+
+// Under reduced motion a stateful icon's preview never steps: it holds
+// the icon's initial state.
+func TestAStatefulIconPreviewHoldsUnderReducedMotion(t *testing.T) {
+	bundledIcons(t)
+	anim.SetReduced(true)
+	t.Cleanup(func() { anim.SetReduced(false) })
+	h := newHostedPreview(t, config.WifiAnimatedIcon)
+	for range 3 {
+		h.paint()
+		h.wait(iconStatePeriod)
+	}
+	if len(h.p.IconStates()) < 2 {
+		t.Fatalf("the animated wifi icon declares the states %v", h.p.IconStates())
+	}
+	if h.p.at != -1 || h.p.pending != nil {
+		t.Errorf("under reduced motion the preview stepped to state %d (step pending %v)", h.p.at, h.p.pending != nil)
+	}
+}
+
+// A plain icon's preview is never moved to a state.
+func TestAPlainIconPreviewNeverSteps(t *testing.T) {
+	bundledIcons(t)
+	h := newHostedPreview(t, "ld-wifi-symbolic")
+	for range 3 {
+		h.paint()
+		h.wait(iconStatePeriod)
+	}
+	if h.p.IconStates() != nil || h.p.Err() != nil {
+		t.Fatalf("the plain wifi icon has the states %v (%v)", h.p.IconStates(), h.p.Err())
+	}
+	if h.p.at != -1 || h.p.pending != nil {
+		t.Errorf("a plain icon's preview stepped to state %d (step pending %v)", h.p.at, h.p.pending != nil)
+	}
+}
+
+// The trigger and a grid cell preview the icon they show.
+func TestTheIconPickerPreviewsItsIcons(t *testing.T) {
+	bundledIcons(t)
+	pickerIcons(t, config.WifiAnimatedIcon)
+	_, c, _ := openIconPicker(t, config.WifiAnimatedIcon)
+	if c.icon.Name() != config.WifiAnimatedIcon {
+		t.Errorf("the trigger previews %q", c.icon.Name())
+	}
+	var previews []string
+	treetest.Walk(iconCell(config.WifiAnimatedIcon), func(w widget.Widget) {
+		if p, ok := w.(*iconPreview); ok {
+			previews = append(previews, p.Name())
+		}
+	})
+	if !slices.Equal(previews, []string{config.WifiAnimatedIcon}) {
+		t.Errorf("a grid cell previews %v", previews)
+	}
+}
+
+// batteryIconList is the battery's level icon list editor over levels,
+// its icon picker offering the battery's animated icon and plain ones.
+func batteryIconList(t *testing.T, levels []any) (*kit, *listEditor) {
+	t.Helper()
+	bundledIcons(t)
+	pickerIcons(t, config.BatteryAnimatedIcon, "ld-battery-full-symbolic", "ld-battery-low-symbolic", "ld-battery-medium-symbolic")
+	k := testKit(t, "")
+	k.pickers = &fakePickers{}
+	if err := k.store.set(batteryLevels, levels); err != nil {
+		t.Fatal(err)
+	}
+	return k, fieldControl(k, k.store, field(batteryLevels, iconList)).(*listEditor)
+}
+
+const batteryLevels = "modules.battery.level-icons"
+
+// pickListIcon picks name in the icon list's row i.
+func pickListIcon(t *testing.T, c *listEditor, i int, name string) {
+	t.Helper()
+	row := c.items[i].(iconItem)
+	row.btn.ClickAt(widget.Point{})
+	clickIcon(t, row.picker, name)
+}
+
+// An existing list of plain icons loads a row per icon and writes back
+// unchanged.
+func TestAnIconListRoundTripsUnchanged(t *testing.T) {
+	levels := []any{"ld-battery-low-symbolic", "ld-battery-medium-symbolic", "ld-battery-full-symbolic"}
+	k, c := batteryIconList(t, levels)
+	if got := c.values(); !slices.Equal(got, levels) {
+		t.Fatalf("the list shows %v, want %v", got, levels)
+	}
+	for i, it := range c.items {
+		if tip := it.(iconItem).btn.TooltipText(); tip != levels[i] {
+			t.Errorf("row %d shows %q, want %q", i, tip, levels[i])
+		}
+	}
+	if !c.end.add.Visible() {
+		t.Error("a list of plain icons takes no more")
+	}
+	c.commit()
+	if got, _ := k.store.value(batteryLevels).([]any); !slices.Equal(got, levels) {
+		t.Errorf("writing the list back stored %v, want %v", got, levels)
+	}
+	pickListIcon(t, c, 1, "ld-battery-full-symbolic")
+	want := []any{"ld-battery-low-symbolic", "ld-battery-full-symbolic", "ld-battery-full-symbolic"}
+	if got, _ := k.store.value(batteryLevels).([]any); !slices.Equal(got, want) {
+		t.Errorf("choosing a plain icon stored %v, want %v", got, want)
+	}
+}
+
+// Choosing a stateful icon in a list of icons makes it the whole list,
+// which then takes no more; choosing a plain icon over it makes it a list
+// again.
+func TestChoosingAStatefulIconWritesItAlone(t *testing.T) {
+	k, c := batteryIconList(t, []any{"ld-battery-low-symbolic", "ld-battery-medium-symbolic", "ld-battery-full-symbolic"})
+	pickListIcon(t, c, 1, config.BatteryAnimatedIcon)
+	want := []any{config.BatteryAnimatedIcon}
+	if got, _ := k.store.value(batteryLevels).([]any); !slices.Equal(got, want) {
+		t.Fatalf("choosing the animated icon stored %v, want %v", got, want)
+	}
+	if got := c.values(); !slices.Equal(got, want) {
+		t.Errorf("the list shows %v, want %v", got, want)
+	}
+	if c.end.add.Visible() {
+		t.Error("a list holding a stateful icon offers to add another")
+	}
+	pickListIcon(t, c, 0, "ld-battery-low-symbolic")
+	want = []any{"ld-battery-low-symbolic"}
+	if got, _ := k.store.value(batteryLevels).([]any); !slices.Equal(got, want) {
+		t.Errorf("choosing a plain icon over the animated one stored %v, want %v", got, want)
+	}
+	if !c.end.add.Visible() {
+		t.Error("a list of a plain icon takes no more")
+	}
+}
+
+// A list settles on the stateful icon just chosen over one it held
+// before, and leaves lists of plain icons as they are.
+func TestSettleIconListKeepsTheChosenStatefulIcon(t *testing.T) {
+	bundledIcons(t)
+	stored := []any{config.WifiAnimatedIcon, "ld-wifi-low-symbolic"}
+	if got := settleIconList(stored, []any{config.WifiAnimatedIcon, config.BatteryAnimatedIcon}); !slices.Equal(got, []any{config.BatteryAnimatedIcon}) {
+		t.Errorf("the list settled on %v, want the icon just chosen", got)
+	}
+	if got := settleIconList(stored, []any{config.WifiAnimatedIcon, "ld-wifi-high-symbolic"}); !slices.Equal(got, []any{config.WifiAnimatedIcon}) {
+		t.Errorf("the list settled on %v, want the stateful icon it held", got)
+	}
+	plain := []any{"ld-wifi-low-symbolic", "ld-wifi-high-symbolic"}
+	if got := settleIconList(plain, plain); !slices.Equal(got, plain) {
+		t.Errorf("a list of plain icons settled on %v", got)
+	}
+}

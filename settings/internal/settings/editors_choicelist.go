@@ -119,7 +119,7 @@ func newChoiceListEditor(k *kit, s slot, list lister, shape choiceShape) *choice
 			open := slices.DeleteFunc(slices.Clone(items), func(o choice) bool { return slices.Contains(listed, o.value) })
 			c.picker = openChoicePicker(k, anchor, open, func(v string) { choose(shape.picked(v)) })
 		},
-		full: func(int) bool { return !loaded || allChosen(items, keys()) },
+		full: func([]any) bool { return !loaded || allChosen(items, keys()) },
 		decode: func(v any) []any {
 			if shape.decode != nil {
 				return withPinned(items, shape.decode(v), shape)

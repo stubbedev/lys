@@ -194,7 +194,7 @@ func newBorderEditor(k *kit, s slot, colors wmconfig.Field) *borderEditor {
 	}, listSpec{
 		addKey: "wm-border-add-color", rowClass: "string-list-row", reorder: true,
 		pick: func(anchor widget.Widget, choose func(any)) { c.pickColour(k, anchor, choose) },
-		full: func(n int) bool { return n >= colors.MaxItems },
+		full: func(listed []any) bool { return len(listed) >= colors.MaxItems },
 		item: func(k *kit, v any, changed func()) listItem {
 			value, _ := v.(string)
 			item := &colorItem{value: value}

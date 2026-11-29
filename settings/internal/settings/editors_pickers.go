@@ -509,7 +509,7 @@ type iconEditor struct {
 	k      *kit
 	slot   slot
 	btn    *widget.Button
-	icon   *widget.Icon
+	icon   *iconPreview
 	picker *iconPicker
 }
 
@@ -517,7 +517,7 @@ func newIconEditor(k *kit, s slot) *iconEditor {
 	c := &iconEditor{Box: widget.NewBox(widget.Row, 0, 0), k: k, slot: s}
 	c.SetElement("menubutton")
 	c.AddClass("icon-picker-trigger")
-	c.icon = k.icon("ld-image-symbolic")
+	c.icon = newIconPreview("ld-image-symbolic", 16)
 	c.btn = k.roleButton(rolePickerIcon, c.icon, c.open)
 	c.Append(c.btn, false)
 	c.refresh()
@@ -628,7 +628,7 @@ func (m iconCells) Row(i int) widget.Widget { return iconCell(m.p.shown[i]) }
 var iconCell = func(name string) widget.Widget {
 	cell := widget.NewBox(widget.Row, 0, iconCellPadding())
 	cell.SetTooltip(name)
-	cell.AppendAligned(widget.NewThemeIcon(name, iconPreviewPx), true, widget.AlignCenter)
+	cell.AppendAligned(newIconPreview(name, iconPreviewPx), true, widget.AlignCenter)
 	return cell
 }
 

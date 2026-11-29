@@ -1067,6 +1067,9 @@ func TestActionEditor(t *testing.T) {
 func TestStringListEditor(t *testing.T) {
 	k := testKit(t, "")
 	path := "modules.battery.level-icons"
+	if err := k.store.set(path, []any{"ld-battery-low-symbolic", "ld-battery-medium-symbolic", "ld-battery-full-symbolic"}); err != nil {
+		t.Fatal(err)
+	}
 	c := fieldControl(k, k.store, field(path, stringList)).(*listEditor)
 	start, _ := k.store.value(path).([]any)
 	if len(c.items) != len(start) || len(start) < 2 {

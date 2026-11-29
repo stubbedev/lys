@@ -78,7 +78,7 @@ func thresholdsPage(*config.Config) pageSpec {
 			field("thresholds.cpu", thresholdList),
 			field("thresholds.ram", thresholdList),
 			field("thresholds.storage", thresholdList),
-			field("thresholds.battery", levelThresholdList(levelScale{icons: "modules.battery.level-icons"})),
+			field("thresholds.battery", levelThresholdList(levelScale{icons: "modules.battery.level-icons", levels: config.BatteryLevels})),
 		}},
 	}}
 }
@@ -174,7 +174,7 @@ func audioPage(*config.Config) pageSpec {
 		},
 		icons:      iconPerState(m + ".speaker-icon-muted"),
 		iconRows:   []rowSpec{field(m+".speaker-icons", iconList)},
-		thresholds: []rowSpec{field(m+".thresholds", levelThresholdList(levelScale{icons: m + ".speaker-icons", muted: m + ".speaker-icon-muted"}))},
+		thresholds: []rowSpec{field(m+".thresholds", levelThresholdList(levelScale{icons: m + ".speaker-icons", muted: m + ".speaker-icon-muted", levels: config.SpeakerLevels, mutedState: config.SpeakerMuted}))},
 	})
 }
 
@@ -224,7 +224,7 @@ func brightnessPage(*config.Config) pageSpec {
 	return barItemPage(config.ModuleBrightness, pageSpec{id: "brightness", navKey: "settings-nav-brightness", icon: "ld-sun-symbolic", header: "settings-page-brightness"}, barItemParts{
 		sections:   []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}}},
 		iconRows:   []rowSpec{field(m+".level-icons", iconList)},
-		thresholds: []rowSpec{field(m+".thresholds", levelThresholdList(levelScale{icons: m + ".level-icons", floor: m + ".min-brightness"}))},
+		thresholds: []rowSpec{field(m+".thresholds", levelThresholdList(levelScale{icons: m + ".level-icons", floor: m + ".min-brightness", levels: config.BrightnessLevels}))},
 	})
 }
 

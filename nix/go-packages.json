@@ -9025,6 +9025,7 @@
       "lib/dbusx",
       "lib/glibclocale",
       "lib/hibernate",
+      "lib/icons",
       "lib/intconv",
       "lib/logind",
       "lib/pam",
@@ -9067,6 +9068,7 @@
       "shell/service/sounds",
       "shell/service/sysinfo",
       "shell/service/wallpaper",
+      "ui/anim",
       "ui/app",
       "ui/gtksettings",
       "ui/highlight",
@@ -9141,7 +9143,7 @@
       "lib/waittest",
       "secrets/secretstest",
       "settings/internal/wmtest",
-      "ui/anim",
+      "ui/anim/animtest",
       "ui/transfer"
     ],
     "testExternal": [

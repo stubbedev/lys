@@ -1,8 +1,10 @@
 package settings
 
 import (
+	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -97,5 +99,47 @@ func TestTheLevelBandsDrawNoTicksAcrossTheTrack(t *testing.T) {
 	e.bar.Paint(render.New(data, stride, r.W, r.H))
 	if a := data[y*stride+4*x+3]; a != 0 {
 		t.Errorf("the bar paints at (%d, %d), above its track at a band boundary", x, y)
+	}
+}
+
+// One stateful level icon is divided among the module's level states,
+// each band the icon in that state, as the module shows it.
+func TestAStatefulLevelIconBandsByTheModulesStates(t *testing.T) {
+	bundledIcons(t)
+	yaml := "modules:\n  battery:\n    level-icons: [" + config.BatteryAnimatedIcon + "]\n"
+	_, e := levelEditor(t, yaml, thresholdsPageID, "thresholds.battery")
+	l := e.bar.levels
+	if len(l.icons) != len(config.BatteryLevels) {
+		t.Fatalf("bands = %d, want one per battery level (%d)", len(l.icons), len(config.BatteryLevels))
+	}
+	for i, icon := range l.icons {
+		if icon.Name() != config.BatteryAnimatedIcon {
+			t.Errorf("band %d shows %s, want %s", i, icon.Name(), config.BatteryAnimatedIcon)
+		}
+	}
+	if unisolated(l.icons[0].TooltipText()) != "Shown from 0 to 25 %" {
+		t.Errorf("the first band reads %q", l.icons[0].TooltipText())
+	}
+	var texts []string
+	for _, m := range l.marks() {
+		texts = append(texts, m.text)
+	}
+	if want := []string{"25", "50", "75"}; !slices.Equal(texts, want) {
+		t.Errorf("marks = %v, want %v", texts, want)
+	}
+}
+
+// A list of plain icons keeps one band per icon, whatever the module's
+// level states.
+func TestAPlainLevelListBandsByItsIcons(t *testing.T) {
+	const yaml = "modules:\n  battery:\n    level-icons: [ld-battery-low-symbolic, ld-battery-full-symbolic]\n"
+	bundledIcons(t)
+	_, e := levelEditor(t, yaml, thresholdsPageID, "thresholds.battery")
+	l := e.bar.levels
+	if len(l.icons) != 2 || l.icons[0].Name() != "ld-battery-low-symbolic" || l.icons[1].Name() != "ld-battery-full-symbolic" {
+		t.Fatalf("bands = %d, want the two listed icons", len(l.icons))
+	}
+	if marks := l.marks(); len(marks) != 1 || marks[0].text != "50" {
+		t.Fatalf("marks = %v, want the one boundary at 50", marks)
 	}
 }
