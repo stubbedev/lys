@@ -1963,12 +1963,14 @@
       "time"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
       "ui/widget/css"
     ],
     "testExternal": [
       "errors",
+      "runtime",
       "testing"
     ]
   },
@@ -2348,6 +2350,9 @@
     ],
     "testImports": [
       "lib/icons"
+    ],
+    "testExternal": [
+      "bytes"
     ]
   },
   "desktop/shell/vaultlogin": {
