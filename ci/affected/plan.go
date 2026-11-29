@@ -42,6 +42,27 @@ type Job struct {
 	Runners    []Runner `json:"runners"`
 	Run        string   `json:"run"`
 	AfterBuild bool     `json:"after-build"`
+	// Covers names the other components whose tests the job runs, so a
+	// change affecting any of them runs it too.
+	Covers []string `json:"covers"`
+}
+
+// runsFor reports whether the job of component name runs for a change
+// affecting names: its own component's or one it covers.
+func (j Job) runsFor(name string, names []string) bool {
+	return slices.Contains(names, name) || slices.ContainsFunc(j.Covers, func(c string) bool { return slices.Contains(names, c) })
+}
+
+// jobComponents are the components whose jobs a change affecting names
+// runs, sorted: each affected one, and each with a job covering one.
+func (cfg Config) jobComponents(names []string) []string {
+	var out []string
+	for _, name := range slices.Sorted(maps.Keys(cfg.Components)) {
+		if slices.Contains(names, name) || slices.ContainsFunc(cfg.Components[name].Jobs, func(j Job) bool { return j.runsFor(name, names) }) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 type Component struct {
@@ -276,6 +297,14 @@ func validate(cfg Config) error {
 			}
 			if len(j.Runners) == 0 {
 				errs = append(errs, fmt.Errorf("%s / %s runs on no runner", name, j.Name))
+			}
+			for _, covered := range j.Covers {
+				if _, ok := cfg.Components[covered]; !ok || covered == name {
+					errs = append(errs, fmt.Errorf("%s / %s covers %q, which is no other component", name, j.Name, covered))
+				}
+			}
+			if j.AfterBuild && len(j.Covers) > 0 {
+				errs = append(errs, fmt.Errorf("%s / %s runs after its component's build, in its lane, so it cannot cover others", name, j.Name))
 			}
 			for _, r := range j.Runners {
 				if _, ok := runnerLabels[r]; !ok {
@@ -658,9 +687,9 @@ func plan(cfg Config, names, changed []string) Plan {
 				p.Jobs = append(p.Jobs, m)
 			}
 		}
-		for _, name := range names {
+		for _, name := range cfg.jobComponents(names) {
 			for _, j := range cfg.Components[name].Jobs {
-				if !j.AfterBuild && slices.Contains(j.Runners, r) {
+				if !j.AfterBuild && slices.Contains(j.Runners, r) && j.runsFor(name, names) {
 					p.Jobs = append(p.Jobs, componentJob(name, j, r))
 				}
 			}
@@ -705,8 +734,14 @@ func (cfg Config) shells(p Plan, names []string, r Runner) (Matrix, bool) {
 		return Matrix{}, false
 	}
 	var shells []string
-	for _, name := range names {
+	for _, name := range cfg.jobComponents(names) {
 		c := cfg.Components[name]
+		if !slices.Contains(names, name) {
+			if slices.ContainsFunc(c.Jobs, func(j Job) bool { return slices.Contains(j.Runners, r) }) {
+				shells = append(shells, name)
+			}
+			continue
+		}
 		if len(cfg.suites(c, r)) > 0 || slices.Contains(p.Packages, name) && r == packageRunner {
 			shells = append(shells, name)
 		}

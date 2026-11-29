@@ -34,7 +34,8 @@
         {
           "name": "GPU and headless",
           "runners": ["x86_64"],
-          "run": "just in ui gpu headless"
+          "run": "just in ui gpu headless",
+          "covers": ["settings", "shell"]
         }
       ]
     },

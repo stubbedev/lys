@@ -900,3 +900,46 @@ func TestPackageInputsMustNameGoModAndPaths(t *testing.T) {
 		t.Errorf("the test config: %v", err)
 	}
 }
+
+// A job covering other components runs for a change to any of them, its
+// own component unaffected, once, with its component's dev shell built;
+// a change to none of them runs it not at all.
+func TestAJobRunsForTheComponentsItCovers(t *testing.T) {
+	cfg := testConfig
+	cfg.Components = maps.Clone(testComponents)
+	ui := cfg.Components["ui"]
+	ui.Jobs = []Job{{Name: "GPU", Runners: []Runner{X86_64}, Run: "just in ui gpu", Covers: []string{"wm", "login"}}}
+	cfg.Components["ui"] = ui
+	gpu := func(p Plan) int {
+		n := 0
+		for _, m := range p.Jobs {
+			if m.Run == "just in ui gpu" {
+				n++
+			}
+		}
+		return n
+	}
+	p := plan(cfg, []string{"login", "wm"}, everything)
+	if got := gpu(p); got != 1 {
+		t.Errorf("a change to wm and login ran ui's GPU job %d times, want once", got)
+	}
+	if !slices.ContainsFunc(p.Shells, func(m Matrix) bool { return slices.Contains(strings.Fields(m.Run), "ui") }) {
+		t.Errorf("shells %+v, want ui's built for its job", p.Shells)
+	}
+	if got := gpu(plan(cfg, []string{"lib"}, everything)); got != 0 {
+		t.Errorf("a change to lib alone ran ui's GPU job %d times, want none", got)
+	}
+}
+
+func TestValidateRefusesAJobCoveringNoOtherComponent(t *testing.T) {
+	for _, covers := range [][]string{{"nowhere"}, {"ui"}} {
+		cfg := testConfig
+		cfg.Components = maps.Clone(testComponents)
+		ui := cfg.Components["ui"]
+		ui.Jobs = []Job{{Name: "GPU", Runners: []Runner{X86_64}, Run: "just in ui gpu", Covers: covers}}
+		cfg.Components["ui"] = ui
+		if err := validate(cfg); err == nil || !strings.Contains(err.Error(), "covers") {
+			t.Errorf("covers %v validated: %v", covers, err)
+		}
+	}
+}
