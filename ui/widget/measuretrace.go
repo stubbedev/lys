@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/render"
@@ -29,6 +30,8 @@ func noteMeasureMiss(n *node, axis Axis, forSize int) {
 		reason = "style"
 	case n.styleSeen != styleGen.Load():
 		reason = "stylegen"
+	case n.relayoutSeen != relayoutGen.Load():
+		reason = "relayout"
 	case n.subStyle:
 		reason = "substyle"
 	default:
@@ -96,14 +99,29 @@ func damageReasons(n *node) string {
 	if n.styleDmg != styleGen.Load() {
 		why = append(why, "stylegen")
 	}
+	if n.relayoutDmg != relayoutGen.Load() {
+		why = append(why, "relayout")
+	}
 	return strings.Join(why, "+")
 }
 
 // stampStyleGen stamps every widget's style stale and owes the repaint
 // on the calling loop; why names the change in the LYS_DEBUG=damage
-// report.
-func stampStyleGen(why string) {
-	styleGen.Add(1)
+// report. Each tree restyles whole at its next layout
+// (treeState.settleStyles), and what the restyle changes relayouts and
+// repaints.
+func stampStyleGen(why string) { stampGen(styleGen, why) }
+
+// relayoutGen bumps when what text shapes to changes under unchanged
+// styles (a fallback face resolved): every widget measures and paints
+// anew (node.measureHit and takeDamage compare stamps).
+var relayoutGen = startedGeneration()
+
+// stampRelayout stamps every widget's measure and paint stale.
+func stampRelayout(why string) { stampGen(relayoutGen, why) }
+
+func stampGen(gen *atomic.Uint64, why string) {
+	gen.Add(1)
 	markDamage()
 	if debug.Enabled {
 		trace.mu.Lock()

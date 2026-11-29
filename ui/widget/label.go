@@ -70,7 +70,10 @@ type Label struct {
 	maxLines int
 	shaped   *render.ShapedText
 	epoch    uint64
-	rows     wrapMemo
+	// rows are the label's last two wraps, the latest first: an item
+	// measures its description unflowed and then flowed in one layout,
+	// and the two must not evict each other.
+	rows [2]wrapMemo
 	// retexted is the line the label showed before SetText changed its
 	// text, for the damage of the change; zero when it owes none.
 	retexted textLine
@@ -650,7 +653,7 @@ func (l *Label) indentOf(v *style.Values) float64 {
 // retext re-resolves and reshapes the run under the label's base
 // direction and refreshes the cached natural size.
 func (l *Label) retext() {
-	l.rows = wrapMemo{}
+	l.rows = [2]wrapMemo{}
 	l.shaped = nil
 }
 
@@ -666,7 +669,7 @@ func (l *Label) run() *render.ShapedText {
 	shown := l.shown()
 	settleFaces(face, shown)
 	l.epoch = faceEpoch.Load()
-	l.rows = wrapMemo{}
+	l.rows = [2]wrapMemo{}
 	l.shaped = face.ShapeDir(shown, px, l.effDirection(l.style(l)))
 	return l.shaped
 }
@@ -770,11 +773,14 @@ func (l *Label) wrapped(width float64) []string {
 		face: face, text: l.shown(), px: px, width: width, wrap: l.wrapOf(v), pretty: l.pretty, flow: l.flow, opts: l.wrapOpts(v),
 		ell: l.ellOf(v), maxLines: l.maxLinesOf(v), indent: l.indentOf(v),
 	}
-	if l.rows.lines != nil && l.rows.key == k {
-		return l.rows.lines
+	switch {
+	case l.rows[0].lines != nil && l.rows[0].key == k:
+	case l.rows[1].lines != nil && l.rows[1].key == k:
+		l.rows[0], l.rows[1] = l.rows[1], l.rows[0]
+	default:
+		l.rows[1], l.rows[0] = l.rows[0], wrapMemo{key: k, lines: wrapRows(k)}
 	}
-	l.rows = wrapMemo{key: k, lines: wrapRows(k)}
-	return l.rows.lines
+	return l.rows[0].lines
 }
 
 func wrapRows(k wrapKey) []string {

@@ -1040,12 +1040,24 @@ type Scalars struct {
 // Equal reports whether two computed styles are the same: the
 // comparable values with one ==, the groups beside them through their
 // own comparisons. A restyle that leaves a node Equal changes nothing.
-func (v *Values) Equal(o *Values) bool {
-	return v.Scalars == o.Scalars && v.Bg.Equal(&o.Bg) && v.Clip.Equal(&o.Clip) &&
+func (v *Values) Equal(o *Values) bool { return v.Scalars == o.Scalars && v.groupsEqual(o) }
+
+// groupsEqual compares the groups beside the Scalars.
+func (v *Values) groupsEqual(o *Values) bool {
+	return v.Bg.Equal(&o.Bg) && v.Clip.Equal(&o.Clip) &&
 		v.Mask.Equal(&o.Mask) && v.BorderImage.Equal(&o.BorderImage) &&
 		v.Transform.Equal(&o.Transform) && v.IconXform.Equal(&o.IconXform) &&
 		v.Transition.Equal(&o.Transition) && v.Anim.Equal(&o.Anim) &&
 		slices.Equal(v.Animation, o.Animation) && v.Counters.Equal(o.Counters)
+}
+
+// EqualBesidesVars is Equal with the custom-property environments left
+// out: two styles it holds for paint and lay out alike, whatever
+// variables they pass down.
+func (v *Values) EqualBesidesVars(o *Values) bool {
+	s := v.Scalars
+	s.Vars = o.Vars
+	return s == o.Scalars && v.groupsEqual(o)
 }
 
 // Has reports whether the property was set for this node.

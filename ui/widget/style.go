@@ -2076,6 +2076,7 @@ func (n *node) restyle(w Widget) *style.Values {
 	}
 	if !firstStyle && n.trCancel == nil && n.anims == nil && n.lastStyle().Equal(v) {
 		n.shareSettled(v, computed, in)
+		n.keepLayout()
 		t.endCompute()
 		return n.lastStyle()
 	}
@@ -2102,7 +2103,7 @@ func (n *node) restyle(w Widget) *style.Values {
 	// style while no layout has read the widget (the measure computing
 	// it reads it now) or while it is hidden, laid out as nothing.
 	unread := firstStyle && (part || n.unlaid() || n.hidden)
-	if !old.Equal(n.cs) {
+	if !old.EqualBesidesVars(n.cs) {
 		if inv, ok := w.(interface{ Invalidate() }); ok && !unread {
 			inv.Invalidate()
 		}
@@ -2114,8 +2115,10 @@ func (n *node) restyle(w Widget) *style.Values {
 		if inv, ok := w.(interface{ InvalidateLayout() }); ok {
 			inv.InvalidateLayout()
 		}
+	} else if !firstStyle {
+		n.keepLayout()
 	}
-	if inheritedKey(n.cs) != inheritedKey(old) {
+	if inheritedKey(n.cs) != inheritedKey(old) && !t.settling {
 		restyleSubtree(w)
 	}
 	if c.sens.counters && !n.cs.Counters.Equal(old.Counters) && (!firstStyle || parent == nil || !n.cs.Counters.Equal(parent.Counters)) {
@@ -2141,6 +2144,16 @@ func (n *node) shareSettled(v *style.Values, computed bool, in sharedInputs) {
 	}
 	if computed {
 		n.match.keep(n.settled, in)
+	}
+}
+
+// keepLayout clears the relayout markStyleDirty owed n once a restyle
+// found its layout unchanged: a colour-only restyle keeps what n laid
+// out (an item's line, a box's scroll copy). A measure owed from below
+// or a dropped layout keeps it owed.
+func (n *node) keepLayout() {
+	if !n.measureDirty {
+		n.relayout = false
 	}
 }
 

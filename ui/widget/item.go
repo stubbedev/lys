@@ -115,28 +115,24 @@ const (
 type itemLine struct {
 	node
 	it *Item
-	// laid is the last layout and laidAt what it was laid out for, so
-	// a measure and the arrange after it, or a move, lay the parts out
-	// once: laying them out sets the description's flow both ways.
+	// laid is the last layout and laidW the width it was laid out for
+	// (laidOK once there is one), so a measure and the arrange after
+	// it, or a move, lay the parts out once: laying them out sets the
+	// description's flow both ways.
 	laid   itemLineBoxes
-	laidAt lineStamp
+	laidW  int
+	laidOK bool
 }
 
-// lineStamp is what an itemLine's layout depends on beyond its parts'
-// own layouts, which drop it through relayout.
-type lineStamp struct {
-	w            int
-	style, theme uint64
-}
-
-// layout is lay at width w, reused while neither w, the styles nor a
-// part's layout changed since.
+// layout is lay at width w, reused while neither w nor a part's layout
+// changed since: a restyle that moves a part's layout drops it through
+// relayout, so one that moves only colours keeps it, and the
+// description's measures with it.
 func (l *itemLine) layout(w int) itemLineBoxes {
-	stamp := lineStamp{w: w, style: styleGen.Load(), theme: themeGen.Load()}
-	if !l.relayout && l.laidAt == stamp {
+	if !l.relayout && l.laidOK && l.laidW == w {
 		return l.laid
 	}
-	l.laid, l.laidAt, l.relayout = l.lay(w), stamp, false
+	l.laid, l.laidW, l.laidOK, l.relayout = l.lay(w), w, true, false
 	return l.laid
 }
 
@@ -407,7 +403,6 @@ func NewItem(face render.Font, title, description string) *Item {
 	it.desc.SetPrettyWrap(true)
 	it.desc.SetVisible(description != "")
 	it.line = &itemLine{it: it}
-	it.line.relayout = true
 	it.stack.Append(it.line, false)
 	it.initComposite(it, it.stack)
 	it.SetHExpand(true)

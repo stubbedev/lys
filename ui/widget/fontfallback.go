@@ -23,7 +23,7 @@ func FontFaceResolved() {
 	for _, l := range all {
 		l.queueOnce(&l.faceOwed, func() {
 			faceEpoch.Add(1)
-			stampStyleGen("font fallback")
+			stampRelayout("font fallback")
 		})
 	}
 }

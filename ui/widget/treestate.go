@@ -31,13 +31,19 @@ type treeState struct {
 	gridCursors depthStack[int]
 	order       []int
 
-	layers    []style.Layer
-	matches   map[matchKey]*matchClass
-	root      *node
-	work      *styleWork
-	styleBusy bool
-	styling   int
-	pinnedGen uint64
+	layers  []style.Layer
+	matches map[matchKey]*matchClass
+	// settledGen is the style generation settleStyles last restyled
+	// the tree under; settling is set while it does, when a restyle
+	// needs not mark the subtree it changes inheritance for, which the
+	// walk restyles next anyway.
+	settledGen uint64
+	settling   bool
+	root       *node
+	work       *styleWork
+	styleBusy  bool
+	styling    int
+	pinnedGen  uint64
 }
 
 type styleWork struct {
@@ -155,4 +161,34 @@ func withKidStack(walk func(s *kidStack)) {
 	s, _ := kidStacks.Get().(*kidStack)
 	defer kidStacks.Put(s)
 	walk(s)
+}
+
+// settleStyles restyles the whole tree, once per style generation,
+// before any of it answers a measure from its cache: a stylesheet or
+// environment change then relayouts and repaints only what the restyle
+// changed (restyle's diff invalidates it), instead of every widget by
+// stamp. A hidden subtree waits: its nodes keep their stale stamps, and
+// measure and paint anew once shown.
+func (t *treeState) settleStyles() {
+	gen := styleGen.Load()
+	if t.settledGen == gen || t.root == nil || t.root.self == nil || t.styling > 0 {
+		return
+	}
+	t.settledGen, t.settling = gen, true
+	withKidStack(func(s *kidStack) { settleBelow(s, t.root.self, gen) })
+	t.settling = false
+}
+
+func settleBelow(s *kidStack, w Widget, gen uint64) {
+	n := nodeOf(w)
+	if n != nil {
+		if n.hidden {
+			return
+		}
+		n.style(w)
+		if n.csGen == gen {
+			n.styleDmg = gen
+		}
+	}
+	s.each(func(kids []Widget) []Widget { return appendStyleKids(w, kids) }, func(k Widget) { settleBelow(s, k, gen) })
 }

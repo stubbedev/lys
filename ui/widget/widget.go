@@ -145,17 +145,21 @@ type node struct {
 	measures [4]measureEntry
 	// measureMisses tallies the measures the cache could not answer;
 	// the static-tree pin test reads it.
-	measureMisses  int
-	measureGen     uint64
-	arranges       int
-	gone           bool
-	styleOwed      bool
-	arrangeStale   bool
-	damageStale    bool
-	subDamaged     bool
-	damageVolatile bool
-	damageIcons    uint64
-	restyles       int
+	measureMisses int
+	measureGen    uint64
+	// relayoutGen is relayoutGen's value at the measure in flight, and
+	// relayoutSeen and relayoutDmg the values the measure cache and the
+	// damage collector last took (stampRelayout).
+	relayoutGen, relayoutSeen, relayoutDmg uint64
+	arranges                               int
+	gone                                   bool
+	styleOwed                              bool
+	arrangeStale                           bool
+	damageStale                            bool
+	subDamaged                             bool
+	damageVolatile                         bool
+	damageIcons                            uint64
+	restyles                               int
 	// styledBelow is set once any descendant has computed a style, so a
 	// restyle walk skips subtrees nothing in has styled yet.
 	styledBelow bool
@@ -693,7 +697,10 @@ func (n *node) dropMeasureCache() {
 // the static-tree fast path. A stale or marked cascade misses too: a
 // stylesheet load relayouts the tree by stamp, with no walk.
 func (n *node) measureHit(axis Axis, forSize int) (Sizes, bool) {
-	if !n.measureFresh || n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load() {
+	if n.styleSeen != styleGen.Load() {
+		n.scratch().settleStyles()
+	}
+	if !n.measureFresh || n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load() || n.relayoutSeen != relayoutGen.Load() {
 		n.measureMiss(axis, forSize)
 		// Every entry predates the invalidation: none may come back
 		// once the recompute below stamps the cache fresh.
@@ -718,7 +725,7 @@ func (n *node) measureHit(axis Axis, forSize int) (Sizes, bool) {
 // measureMiss counts a measure the cache could not answer, and names it
 // in a lysdebug build.
 func (n *node) measureMiss(axis Axis, forSize int) {
-	n.measureGen = styleGen.Load()
+	n.measureGen, n.relayoutGen = styleGen.Load(), relayoutGen.Load()
 	n.measureMisses++
 	if debug.Enabled {
 		noteMeasureMiss(n, axis, forSize)
@@ -745,7 +752,7 @@ func (n *node) measureStore(axis Axis, forSize int, s Sizes) Sizes {
 	n.measureFresh = true
 	n.measureDirty = false
 	n.subStyle = false
-	n.styleSeen = n.measureGen
+	n.styleSeen, n.relayoutSeen = n.measureGen, n.relayoutGen
 	return s
 }
 
@@ -756,9 +763,9 @@ func (n *node) measureStore(axis Axis, forSize int, s Sizes) Sizes {
 // strips beside a viewport, say - do not drag the whole bounds in. The
 // damage collector calls it walking down the tree.
 func (n *node) takeDamage() (bounds render.Rect, extra []render.Rect, dirty bool) {
-	style, theme := styleGen.Load(), themeGen.Load()
-	boundsDirty := n.invalid || n.subInvalid || n.themeSeen != theme || n.styleDmg != style
-	n.styleDmg = style
+	style, theme, relayout := styleGen.Load(), themeGen.Load(), relayoutGen.Load()
+	boundsDirty := n.invalid || n.subInvalid || n.themeSeen != theme || n.styleDmg != style || n.relayoutDmg != relayout
+	n.styleDmg, n.relayoutDmg = style, relayout
 	n.invalid = false
 	n.subInvalid = false
 	n.themeSeen = theme
@@ -868,6 +875,7 @@ func (n *node) setParent(p, self Widget) {
 		n.csGen = 0
 		n.styleSeen = 0
 		n.styleDmg = 0
+		n.relayoutSeen, n.relayoutDmg = 0, 0
 		n.parent, n.parentNode = p, nodeOf(p)
 		styled := n.cs != nil || n.styledBelow
 		if styled {
@@ -933,7 +941,7 @@ func hasRelink(p Widget) {
 // just arranged it must measure and arrange again before painting.
 func LayoutPending(w Widget) bool {
 	if n := nodeOf(w); n != nil {
-		return n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load()
+		return n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load() || n.relayoutSeen != relayoutGen.Load()
 	}
 	// A pass-through wrapper (the inspector overlay) owns no cache:
 	// what it wraps decides.
