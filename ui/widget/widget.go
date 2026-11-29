@@ -538,8 +538,15 @@ func invalidateTree(self Widget) {
 // it after any state change that alters what Paint draws. Layout is
 // untouched; mutations that change the wanted size need InvalidateLayout.
 func (n *node) Invalidate() {
-	checkLoop("Invalidate")
 	n.invalid = true
+	n.markStale()
+}
+
+// markStale owes the widget's branch a damage walk and a frame without
+// marking its bounds: the widget names what it owes when the walk
+// takes its damage.
+func (n *node) markStale() {
+	checkLoop("Invalidate")
 	n.markBranchStale()
 	if n.unseen() {
 		return
@@ -608,11 +615,17 @@ func (n *node) markSubInvalid() {
 // schedules a repaint of the bounds (a size change usually alters the
 // painting too).
 func (n *node) InvalidateLayout() {
+	n.dropLayout()
+	n.Invalidate()
+}
+
+// dropLayout is InvalidateLayout without the repaint: the measure
+// dropped here and up the branch, the next frame arranging it again.
+func (n *node) dropLayout() {
 	shapeGen.Add(1)
 	n.measureDirty, n.relayout = true, true
 	n.dropMeasureCache()
 	n.layout.dropExpand()
-	n.Invalidate()
 	n.markSubLayout()
 }
 

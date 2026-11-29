@@ -44,8 +44,7 @@ const (
 // SetTooltip and let the mode shorten what paints.
 type Label struct {
 	node
-	face render.Font
-	// faces memoizes the cascade-styled face (styledFace).
+	face   render.Font
 	text   string
 	sizePx float64
 	color  render.Color
@@ -72,6 +71,17 @@ type Label struct {
 	shaped   *render.ShapedText
 	epoch    uint64
 	rows     wrapMemo
+	// retexted is the line the label showed before SetText changed its
+	// text, for the damage of the change; zero when it owes none.
+	retexted textLine
+}
+
+// textLine is a label's single line as its paint draws it: the shaped
+// text, its pen and the bounds it lies in.
+type textLine struct {
+	sh          *render.ShapedText
+	x, baseline int
+	bounds      render.Rect
 }
 
 type wrapKey struct {
@@ -130,10 +140,96 @@ func (l *Label) SetText(text string) {
 	if l.text == text {
 		return
 	}
+	if l.retexted.sh == nil {
+		l.retexted, _ = l.plainLine()
+	}
 	l.text = text
 	l.retext()
-	l.InvalidateLayout()
+	if l.retexted.sh != nil {
+		l.dropLayout()
+		l.markStale()
+	} else {
+		l.InvalidateLayout()
+	}
 	liveTextChanged(l, text)
+}
+
+// takeDamage owes, for a text change that left the line where it was,
+// the pixels of the glyphs that changed (render.TextChange), not the
+// whole label: a clock's tick repaints the digits that turned.
+func (l *Label) takeDamage() (render.Rect, []render.Rect, bool) {
+	if was := l.retexted; was.sh != nil {
+		l.retexted = textLine{}
+		if r, ok := l.textChange(was); ok {
+			l.owe(r)
+		} else {
+			l.invalid = true
+			l.owe(was.overflow())
+			if now, ok := l.plainLine(); ok {
+				l.owe(now.overflow())
+			}
+		}
+	}
+	return l.node.takeDamage()
+}
+
+// owe adds r, in root coordinates, to the damage the walk takes.
+func (l *Label) owe(r render.Rect) {
+	if !r.Empty() {
+		l.extras = append(l.extras, r)
+	}
+}
+
+// overflow is the logical rect the glyphs of a line wider than the
+// label reach past its bounds, which a repaint of the bounds misses;
+// empty for a line that fits, and the bounds when a glyph's extents
+// are unknown.
+func (t textLine) overflow() render.Rect {
+	if t.sh.Advance() <= float64(t.bounds.W) {
+		return render.Rect{}
+	}
+	reach, ok := t.sh.InkOverhang()
+	if !ok {
+		return t.bounds
+	}
+	ascent, descent := int(math.Ceil(t.sh.Ascent())), int(math.Ceil(t.sh.Descent()))
+	return reach.Grow(render.Rect{X: t.x, Y: t.baseline - ascent, W: int(math.Ceil(t.sh.Advance())), H: ascent + descent})
+}
+
+// textChange is the rect a text change from the line was repaints:
+// false unless the label still lies where it did and draws one plain
+// line, whose pixels outside the changed glyphs stay as they were.
+func (l *Label) textChange(was textLine) (render.Rect, bool) {
+	now, ok := l.plainLine()
+	num, denom := DeviceScaleOf(l)
+	if !ok || now.bounds != was.bounds || num == 0 {
+		return render.Rect{}, false
+	}
+	return render.TextChange(was.sh, was.x, was.baseline, now.sh, now.x, now.baseline, num, denom)
+}
+
+// plainLine is the line Paint draws when the text alone decides its
+// pixels: a laid-out, shown label of one line drawn whole, with no
+// ellipsis, first letter, pseudo-element, decoration or shadow.
+func (l *Label) plainLine() (textLine, bool) {
+	if l.unlaid() || l.bounds.Empty() || l.pseudo != nil || !ownVisible(l) {
+		return textLine{}, false
+	}
+	v := l.style(l)
+	if l.multiline(v) || v.TextShadow.N > 0 || cssDecoration(v).Lines != 0 {
+		return textLine{}, false
+	}
+	b := boxOf(v, render.Insets{})
+	content := b.padding.Shrink(b.border.Shrink(l.bounds))
+	face, px := l.effStyleIn(v)
+	tp := l.textPaint(v, face, px)
+	text, line, fl, ellipsized := l.singleLine(v, content, tp)
+	if fl != nil || ellipsized || line.H < tp.lineH {
+		return textLine{}, false
+	}
+	sh := tp.face.ShapeDir(text, tp.px, tp.dir)
+	x, baseline := render.AlignedPen(sh, line, tp.align, tp.dir)
+	return textLine{sh: sh, x: x, baseline: baseline, bounds: l.bounds}, true
 }
 
 // Text returns the current label text.
@@ -860,10 +956,23 @@ func (l *Label) paintText(cv *render.Canvas, v *style.Values, content render.Rec
 		l.paintWrapped(cv, tp, content, v)
 		return
 	}
-	text := l.shown()
-	line := l.indented(content, l.indentOf(v))
+	text, line, fl, _ := l.singleLine(v, content, tp)
+	if fl != nil {
+		l.drawFirstLetter(cv, fl, tp, text, line)
+		return
+	}
+	l.drawLine(cv, tp, text, line, 0)
+}
+
+// singleLine is what a one-line label draws inside the content box: the
+// text, ellipsized when it overflows (ellipsized), the CSS line box it
+// draws in, and the ::first-letter cascade that styles its first
+// cluster, nil for none.
+func (l *Label) singleLine(v *style.Values, content render.Rect, tp textPaint) (text string, line render.Rect, firstLetter *style.Values, ellipsized bool) {
+	text = l.shown()
+	line = l.indented(content, l.indentOf(v))
 	if ell := l.ellOf(v); ell != EllipsizeNone && l.run().Advance() > float64(line.W) {
-		text = render.EllipsizeText(tp.face, text, ell, float64(line.W), tp.px)
+		text, ellipsized = render.EllipsizeText(tp.face, text, ell, float64(line.W), tp.px), true
 	}
 	// The CSS line box, centered in the content box (or overflowing a
 	// shorter one), holds the glyphs centered in it: half-leading for a
@@ -880,10 +989,9 @@ func (l *Label) paintText(cv *render.Canvas, v *style.Values, content render.Rec
 	}
 	if fl := PseudoStyle(l, "first-letter"); fl != nil && text != "" &&
 		fl.HasAny(style.PropColor, style.PropFontSize, style.PropFontWeight, style.PropFontFamily) {
-		l.drawFirstLetter(cv, fl, tp, text, line)
-		return
+		firstLetter = fl
 	}
-	l.drawLine(cv, tp, text, line, 0)
+	return text, line, firstLetter, ellipsized
 }
 
 // textPaint is what one label draw needs beyond the text and its box:
