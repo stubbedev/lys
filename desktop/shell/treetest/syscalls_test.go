@@ -12,20 +12,25 @@ import (
 
 // The traced child counts the files its work opens, and only those: a
 // work that writes three files and reads them back opened six under
-// its directory, each run.
+// its directory, each run, and not the one its setup wrote.
 func TestSyscallsCountTheFilesTheWorkOpened(t *testing.T) {
 	dir := os.Getenv("LYS_TREETEST_SYSCALLS_DIR")
 	if dir == "" {
 		dir = t.TempDir()
 	}
-	counts, traced := Syscalls(t, []string{"LYS_TREETEST_SYSCALLS_DIR=" + dir}, 2, func(t *testing.T) {
-		for i := range 3 {
-			name := filepath.Join(dir, strconv.Itoa(i))
-			if err := os.WriteFile(name, []byte("x"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := os.ReadFile(name); err != nil {
-				t.Fatal(err)
+	counts, traced := Syscalls(t, []string{"LYS_TREETEST_SYSCALLS_DIR=" + dir}, 2, func(t *testing.T) func() {
+		if err := os.WriteFile(filepath.Join(dir, "setup"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return func() {
+			for i := range 3 {
+				name := filepath.Join(dir, strconv.Itoa(i))
+				if err := os.WriteFile(name, []byte("x"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := os.ReadFile(name); err != nil {
+					t.Fatal(err)
+				}
 			}
 		}
 	})
@@ -50,7 +55,7 @@ func TestSyscallsCountTheFilesTheWorkOpened(t *testing.T) {
 
 // A work doing nothing opens nothing between its marks.
 func TestSyscallsCountNothingForNoWork(t *testing.T) {
-	counts, traced := Syscalls(t, nil, 1, func(*testing.T) {})
+	counts, traced := Syscalls(t, nil, 1, func(*testing.T) func() { return func() {} })
 	if traced && counts[0].Opened != 0 {
 		t.Errorf("a work doing nothing opened %d files: %v", counts[0].Opened, counts[0].Paths)
 	}

@@ -26,10 +26,12 @@ func TestStartupToTheFirstFrameReadsWithinBudget(t *testing.T) {
 		icons = treetest.IconThemeFixture(t, startupIconDirs)
 	}
 	env := []string{"XDG_CACHE_HOME=" + t.TempDir(), startupIcons + "=" + icons}
-	runs, traced := treetest.Syscalls(t, env, 2, func(t *testing.T) {
+	runs, traced := treetest.Syscalls(t, env, 2, func(t *testing.T) func() {
 		widget.SetIconSearchPaths([]string{icons})
 		t.Cleanup(func() { widget.SetIconSearchPaths(nil) })
-		frameWindow(t, treetest.DrawRaster, treetest.ReportSize{W: 960, H: 600, Num: 120}, startupPage)
+		return func() {
+			frameWindow(t, treetest.DrawRaster, treetest.ReportSize{W: 960, H: 600, Num: 120}, startupPage)
+		}
 	})
 	if !traced {
 		return

@@ -52,22 +52,24 @@ func startupHome(t *testing.T) string {
 // MIME database, mount table, USB devices and icon theme, opening home
 // and drawing frames until its listing landed and showed: the frame
 // that reaches the screen first, before which Run lists no USB device.
-func startupWork(home string) func(t *testing.T) {
-	return func(t *testing.T) {
-		hs := newHarnessWith(t, func(d *filebrowser.Deps) {
-			d.MIME = mime.System()
-			d.Home = home
-			d.Places = func() []filebrowser.Place { return userPlaces(home) }
-			d.Locations = filebrowser.SystemLocations(home)
-			d.Devices = usbDevices{shown: make(chan struct{})}
-		})
-		frames := treetest.NewFrames(treetest.DrawRaster)
-		hs.run(func() {
-			hs.f.Open([]string{home})
-			frames.Start(t, hs.f.Root(), 1100, 720, 120, render.Color(0xff1e1e2e))
-		})
-		hs.settle()
-		hs.run(func() { frames.Frame(t) })
+func startupWork(home string) func(t *testing.T) func() {
+	return func(t *testing.T) func() {
+		return func() {
+			hs := newHarnessWith(t, func(d *filebrowser.Deps) {
+				d.MIME = mime.System()
+				d.Home = home
+				d.Places = func() []filebrowser.Place { return userPlaces(home) }
+				d.Locations = filebrowser.SystemLocations(home)
+				d.Devices = usbDevices{shown: make(chan struct{})}
+			})
+			frames := treetest.NewFrames(treetest.DrawRaster)
+			hs.run(func() {
+				hs.f.Open([]string{home})
+				frames.Start(t, hs.f.Root(), 1100, 720, 120, render.Color(0xff1e1e2e))
+			})
+			hs.settle()
+			hs.run(func() { frames.Frame(t) })
+		}
 	}
 }
 

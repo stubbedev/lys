@@ -39,19 +39,21 @@ type SyscallCount struct {
 	Paths                []string
 }
 
-// Syscalls runs work in a child of this test binary under strace -f,
-// runs times one after the other, and counts the syscalls of every
-// thread between work's start and its end in each. In the child it runs
-// work once and reports traced false, and the test should end there;
-// in the parent, after every child passed, it reports what each
-// counted, in order: the runs share env, so a later one finds what an
-// earlier one kept (a cache directory). It skips without strace on
-// PATH, which the component dev shells carry. A test calls it once.
-func Syscalls(t *testing.T, env []string, runs int, work func(t *testing.T)) ([]SyscallCount, bool) {
+// Syscalls runs a test's work in a child of this test binary under
+// strace -f, runs times one after the other, and counts the syscalls of
+// every thread while the work runs in each. setup prepares the work
+// (fixtures, a test host), uncounted, and returns it. In the child it
+// runs setup and the work once and reports traced false, and the test
+// should end there; in the parent, after every child passed, it reports
+// what each counted, in order: the runs share env, so a later one finds
+// what an earlier one kept (a cache directory). It skips without strace
+// on PATH, which the component dev shells carry. A test calls it once.
+func Syscalls(t *testing.T, env []string, runs int, setup func(t *testing.T) (work func())) ([]SyscallCount, bool) {
 	t.Helper()
 	if os.Getenv(syscallsChild) == t.Name() {
+		work := setup(t)
 		mark(syscallBegin)
-		work(t)
+		work()
 		mark(syscallEnd)
 		return nil, false
 	}
