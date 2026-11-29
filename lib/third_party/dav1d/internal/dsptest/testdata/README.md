@@ -14,7 +14,9 @@ only to regenerate the fixtures.
 
 `dsptest.h` is the C side of `dsptest.Rng` and `dsptest.Hash`, and
 `dsptest_main`, which runs a harness's generators for 8-, 10- and 12-bit
-pictures. Every harness includes it, so they all stay byte-compatible with
+pictures. A harness that includes dav1d's `common/bitdepth.h` before it
+also gets `hash_pixels`, which hashes `pixel`s as `dsptest.Pixels` does,
+and `HBD(x)`, which passes `bitdepth_max` only to the 16-bit kernels. Every harness includes it, so they all stay byte-compatible with
 the Go side. C leaves unsequenced the order of two `rng_*` calls in one
 expression, an argument list or an initializer list, so a harness makes
 every such call its own statement.

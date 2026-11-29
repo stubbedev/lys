@@ -49,6 +49,19 @@ static inline unsigned fold(const uint64_t h) {
     return (unsigned)(h ^ (h >> 32));
 }
 
+#ifdef BITDEPTH
+static inline void hash_pixels(Hash *const h, const pixel *const p, const int n) {
+    for (int i = 0; i < n; i++)
+        hash_u16(h, p[i]);
+}
+
+#if BITDEPTH == 8
+#define HBD(x)
+#else
+#define HBD(x) , x
+#endif
+#endif
+
 typedef void (*dsptest_gen_fn)(FILE *const out[], int bd);
 
 static inline int dsptest_run(const char *const dir, const char *const *const names,
