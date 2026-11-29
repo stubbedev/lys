@@ -34,6 +34,7 @@ package widget
 
 import (
 	"slices"
+	"sync/atomic"
 
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/render"
@@ -175,8 +176,13 @@ type node struct {
 	escapes bool
 
 	// themeSeen stamps the theme generation this widget last joined a
-	// frame with; SetTheme bumps themeGen so every widget repaints once.
-	themeSeen uint64
+	// frame with; SetTheme bumps themeGen so every widget whose paint
+	// reads the theme repaints once. themeRead reports that its last
+	// paint read it (Current under PaintChild or PaintRoot), and
+	// rootTracked that PaintRoot painted it, so its reads are known.
+	themeSeen   uint64
+	themeRead   atomic.Bool
+	rootTracked bool
 
 	// computed style (docs/ui/css.md): the cascade result plus generation
 	// stamps. csGen is the cascade's own freshness: style() recomputes
@@ -764,7 +770,7 @@ func (n *node) measureStore(axis Axis, forSize int, s Sizes) Sizes {
 // damage collector calls it walking down the tree.
 func (n *node) takeDamage() (bounds render.Rect, extra []render.Rect, dirty bool) {
 	style, theme, relayout := styleGen.Load(), themeGen.Load(), relayoutGen.Load()
-	boundsDirty := n.invalid || n.subInvalid || n.themeSeen != theme || n.styleDmg != style || n.relayoutDmg != relayout
+	boundsDirty := n.invalid || n.subInvalid || n.themeSeen != theme && n.paintsTheme() || n.styleDmg != style || n.relayoutDmg != relayout
 	n.styleDmg, n.relayoutDmg = style, relayout
 	n.invalid = false
 	n.subInvalid = false
@@ -1096,16 +1102,56 @@ func PaintChild(cv *render.Canvas, w Widget) {
 		prev := cv.PushClip(n.bounds)
 		defer cv.PopClip(prev)
 	}
+	if n == nil {
+		w.Paint(cv)
+		cv.Painted(w)
+		return
+	}
+	prev := n.readTheme()
 	switch {
-	case n != nil && n.sharedTag != "":
+	case n.sharedTag != "":
 		n.paintShared(cv, w)
-	case n != nil && n.moving(w):
+	case n.moving(w):
 		n.paintMoving(cv, w)
-	case n != nil && effectsUnseen(cv, n.style(w), n.bounds):
+	case effectsUnseen(cv, n.style(w), n.bounds):
 	default:
 		w.Paint(cv)
 	}
+	themeReader.Store(prev)
 	cv.Painted(w)
+}
+
+// PaintRoot paints w, the root of a window or surface, as PaintChild
+// paints a child: what its paint reads of the theme is tracked, so a
+// theme change repaints it only when it read the theme.
+func PaintRoot(cv *render.Canvas, w Widget) {
+	n := nodeOf(w)
+	if n == nil {
+		w.Paint(cv)
+		return
+	}
+	n.rootTracked = true
+	prev := n.readTheme()
+	w.Paint(cv)
+	themeReader.Store(prev)
+}
+
+// themeReader is the node whose own paint is running, which a Current
+// call marks as reading the theme.
+var themeReader atomic.Pointer[node]
+
+// readTheme starts n's paint: its theme reads so far are forgotten and
+// the ones to come are its own. It returns the reader to restore.
+func (n *node) readTheme() *node {
+	n.themeRead.Store(false)
+	return themeReader.Swap(n)
+}
+
+// paintsTheme reports whether n's paint read the theme: a theme change
+// owes it a repaint. A root painted other than through PaintRoot is
+// assumed to.
+func (n *node) paintsTheme() bool {
+	return n.themeRead.Load() || n.parent == nil && !n.rootTracked
 }
 
 // measureChild measures a container's child, parented first: the

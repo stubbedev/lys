@@ -1201,7 +1201,7 @@ func (e *Entry) Paint(cv *render.Canvas) {
 	bg = pickc(0, v, style.PropBackgroundColor, bg)
 	radii := radiusOr(v, t.Radius)
 	// The text node's color, its own or the field's it inherits.
-	textCol := pickc(e.color, e.text.style(&e.text), style.PropColor, pickc(0, v, style.PropColor, inkOr(e.color)))
+	textCol := textInk(e.color, e.text.style(&e.text), v)
 	caretCol := textCol
 	if v.Has(style.PropCaretColor) {
 		caretCol = v.CaretColor

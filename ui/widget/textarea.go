@@ -1070,7 +1070,7 @@ func (t *TextArea) Paint(cv *render.Canvas) {
 	radii := radiusOr(v, th.Radius)
 	// The text node's color, its own or the area's it inherits; a
 	// scheme's text and cursor styles color it over both.
-	textCol := pickc(t.color, t.text.style(&t.text), style.PropColor, pickc(0, v, style.PropColor, inkOr(t.color)))
+	textCol := textInk(t.color, t.text.style(&t.text), v)
 	if st, ok := t.scheme["text"]; ok && st.Color != 0 {
 		textCol = st.Color
 	}

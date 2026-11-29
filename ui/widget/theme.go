@@ -113,8 +113,14 @@ type Color = render.Color
 // each widget once after a restyle (node.takeDamage compares stamps).
 var themeGen = startedGeneration()
 
-// Current returns the active theme.
-func Current() *Theme { return environ().theme }
+// Current returns the active theme. Read in a widget's paint, it marks
+// the widget as painting from the theme, which a theme change repaints.
+func Current() *Theme {
+	if n := themeReader.Load(); n != nil {
+		n.themeRead.Store(true)
+	}
+	return environ().theme
+}
 
 // SetTheme replaces the active theme. Passing nil restores DarkTheme.
 // The next frame repaints every widget with the new palette. Any

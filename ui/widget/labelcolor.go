@@ -1,6 +1,10 @@
 package widget
 
-import "github.com/stubbedev/lys/lib/render"
+import (
+	"github.com/stubbedev/lys/lib/render"
+
+	"github.com/stubbedev/lys/ui/internal/style"
+)
 
 // SetColor sets the label's programmatic ink, the dynamic counterpart
 // of NewLabel's color argument: modules that restyle per state (battery
@@ -19,12 +23,18 @@ func (l *Label) SetColor(c render.Color) {
 // label inherits.
 func (l *Label) Color() render.Color { return l.color }
 
-// inkOr is a text widget's ink when nothing in the cascade colors it:
-// its programmatic color, else the theme's text color at paint time,
-// so a text widget built without a color follows theme switches.
-func inkOr(c render.Color) render.Color {
+// textInk is a text widget's ink: its programmatic color, else the first
+// of the cascades vs that colors it, else the theme's text color at
+// paint time, so a text widget built without a color follows theme
+// switches. The theme is read only when it decides.
+func textInk(c render.Color, vs ...*style.Values) render.Color {
 	if c != 0 {
 		return c
+	}
+	for _, v := range vs {
+		if v.Has(style.PropColor) {
+			return v.Color
+		}
 	}
 	return Current().Text
 }

@@ -77,13 +77,15 @@ func boxRects(b cssInsets, r render.Rect) (border, content render.Rect) {
 // else currentColor, else the theme's border ink.
 func borderColors(v *style.Values) [4]render.Color {
 	sides := [4]style.Prop{style.PropBorderTopColor, style.PropBorderRightColor, style.PropBorderBottomColor, style.PropBorderLeftColor}
-	fallback := pickc(0, v, style.PropColor, Current().Border)
 	var out [4]render.Color
 	for i, p := range sides {
-		if v.Has(p) {
+		switch {
+		case v.Has(p):
 			out[i] = v.BorderColor[i]
-		} else {
-			out[i] = fallback
+		case v.Has(style.PropColor):
+			out[i] = v.Color
+		default:
+			out[i] = Current().Border
 		}
 	}
 	return out

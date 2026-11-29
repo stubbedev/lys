@@ -107,11 +107,16 @@ func (s *Symbol) Arrange(r render.Rect) { s.node.Arrange(r) }
 // Paint strokes the glyph centered in the bounds, in the disabled text
 // colour while it or an ancestor is disabled.
 func (s *Symbol) Paint(cv *render.Canvas) {
-	col := Current().TextMuted
-	if !IsEnabled(s) {
+	var col render.Color
+	switch v := s.style(s); {
+	case v.Has(style.PropColor):
+		col = v.Color
+	case !IsEnabled(s):
 		col = Current().DisabledText()
+	default:
+		col = Current().TextMuted
 	}
-	paintSymbol(cv, s.kind, s.bounds, s.size, pickc(0, s.style(s), style.PropColor, col))
+	paintSymbol(cv, s.kind, s.bounds, s.size, col)
 }
 
 // paintSymbol strokes kind in col, centered in b at most size wide.

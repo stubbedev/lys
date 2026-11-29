@@ -89,26 +89,22 @@ func (b *Button) ArrangeRoot(r render.Rect) {
 // per side), and outline paint around the fill, and opacity and filter
 // wrap the whole button.
 func (b *Button) Paint(cv *render.Canvas) {
-	t := Current()
 	v := b.style(b)
-	var bg, prog render.Color
+	prog := b.Bg
 	switch {
 	case !IsEnabled(b):
-		bg, prog = t.DisabledSurface(), b.Bg
 	case b.Pressed:
-		bg, prog = t.PressedSurface(), b.BgPressed
+		prog = b.BgPressed
 	case b.Hovered:
-		bg, prog = t.HoverSurface(), b.BgHover
-	case b.HasState(StateChecked):
-		// A checked toggle rests in the selected shade unless a
-		// :checked rule paints it.
-		bg, prog = t.HoverSurface(), b.Bg
-	default:
-		bg, prog = t.Surface, b.Bg
+		prog = b.BgHover
 	}
-	fill := pickc(prog, v, style.PropBackgroundColor, bg)
-	if b.BgExplicit {
-		fill = prog
+	fill := prog
+	if !b.BgExplicit && prog == 0 {
+		if v.Has(style.PropBackgroundColor) {
+			fill = v.Background
+		} else {
+			fill = b.themeFill(Current())
+		}
 	}
 	radii := radiusOr(v, b.radius)
 	fx := pushEffects(cv, v, b.bounds, radii)
@@ -123,6 +119,24 @@ func (b *Button) Paint(cv *render.Canvas) {
 	}
 	paintOutline(cv, v, b.bounds, radii)
 	fx.pop()
+}
+
+// themeFill is the button's fill from t when neither its own colors
+// nor the stylesheet give one: the state's surface, a checked toggle
+// resting in the selected shade unless a :checked rule paints it.
+func (b *Button) themeFill(t *Theme) render.Color {
+	switch {
+	case !IsEnabled(b):
+		return t.DisabledSurface()
+	case b.Pressed, b.Hovered:
+		if b.Pressed {
+			return t.PressedSurface()
+		}
+		return t.HoverSurface()
+	case b.HasState(StateChecked):
+		return t.HoverSurface()
+	}
+	return t.Surface
 }
 
 // Role implements Roleer.

@@ -1388,11 +1388,11 @@ func (s *Scroll) releaseGlow() {
 // paintGlow shades the viewport edge each axis overshot: an accent
 // band that thins and fades with the overshoot.
 func (s *Scroll) paintGlow(cv *render.Canvas) {
-	a := Current().Accent
 	for axis, o := range s.overshoot {
 		if o == 0 {
 			continue
 		}
+		a := Current().Accent
 		mag := math.Abs(o)
 		depth := max(1, int(32*mag))
 		for k := range 4 {

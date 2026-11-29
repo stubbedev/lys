@@ -5,8 +5,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/render"
-
-	"github.com/stubbedev/lys/ui/internal/style"
 )
 
 // Inscription is GTK's Inscription: text sized by character and line
@@ -111,7 +109,7 @@ func (in *Inscription) Paint(cv *render.Canvas) {
 		return
 	}
 	r := in.bounds
-	ink := pickc(in.color, in.style(in), style.PropColor, inkOr(in.color))
+	ink := textInk(in.color, in.style(in))
 	lines := strings.Split(in.text, "\n")
 	fit := max(1, r.H/in.lineH)
 	for i, line := range lines {

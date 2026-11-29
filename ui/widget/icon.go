@@ -385,7 +385,11 @@ func (i *Icon) resolveFor(cv *render.Canvas) {
 	if tint == 0 {
 		// The stylesheet's color recolors symbolic glyphs, GTK's rule;
 		// without one they follow the theme accent.
-		tint = pickc(0, i.style(i), style.PropColor, Current().Accent)
+		if v := i.style(i); v.Has(style.PropColor) {
+			tint = v.Color
+		} else {
+			tint = Current().Accent
+		}
 	}
 	if !i.stale(frac, tint) {
 		return

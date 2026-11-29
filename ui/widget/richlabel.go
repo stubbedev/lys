@@ -886,7 +886,7 @@ func (l *RichLabel) Paint(cv *render.Canvas) {
 func (l *RichLabel) paintLine(cv *render.Canvas, runs []*richRun, lineX float64, baseline int) {
 	v := l.style(l)
 	css := cssDecoration(v)
-	ink := pickc(l.color, v, style.PropColor, inkOr(l.color))
+	ink := textInk(l.color, v)
 	x := lineX
 	for _, r := range runs {
 		dx := int(math.Round(x))
