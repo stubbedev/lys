@@ -6741,6 +6741,18 @@ func (b *ProgressRingBuilder) WatchValue(get func() float64) *ProgressRingBuilde
 	return b
 }
 
+// ValueNow calls (*widget.ProgressRing).SetValueNow.
+func (b *ProgressRingBuilder) ValueNow(v float64) *ProgressRingBuilder {
+	b.do(func(s *Scope, w *widget.ProgressRing) { w.SetValueNow(v) })
+	return b
+}
+
+// WatchValueNow re-applies SetValueNow with get's value after every update.
+func (b *ProgressRingBuilder) WatchValueNow(get func() float64) *ProgressRingBuilder {
+	b.watch(func(w *widget.ProgressRing) { w.SetValueNow(get()) })
+	return b
+}
+
 // RevealerBuilder builds a widget.Revealer.
 type RevealerBuilder struct {
 	base[*widget.Revealer, *RevealerBuilder]
