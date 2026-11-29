@@ -5442,6 +5442,12 @@ func (b *ItemGroupBuilder) Append(child Node) *ItemGroupBuilder {
 	return b
 }
 
+// Items calls (*widget.ItemGroup).SetItems.
+func (b *ItemGroupBuilder) Items(ws ...Node) *ItemGroupBuilder {
+	b.do(func(s *Scope, w *widget.ItemGroup) { w.SetItems(buildAll(s, ws)...) })
+	return b
+}
+
 // Widths calls (*widget.ItemGroup).SetWidths.
 func (b *ItemGroupBuilder) Widths(itemWidths *widget.ItemWidths) *ItemGroupBuilder {
 	b.do(func(s *Scope, w *widget.ItemGroup) { w.SetWidths(itemWidths) })

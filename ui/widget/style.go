@@ -118,8 +118,11 @@ type sensitivity struct {
 	// ancestor and on a sibling: a flip of one restyles the flipped
 	// widget's subtree, or its parent's.
 	ancestor, sibling factSet
-	// structural is style.Sensitivity's Structural.
-	structural bool
+	// structural is style.Sensitivity's Structural, and the struct*
+	// facts its Struct* ones: which siblings a change restyles.
+	structural                                        bool
+	structEdges, structNth, structNthLast             bool
+	structNext, structLater, structEmpty, structBelow bool
 	// media reports whether any loaded sheet carries @media or
 	// @container rules or anything names a viewport or container unit:
 	// the viewport and preference setters restyle only then (containers
@@ -335,6 +338,13 @@ func publishCascade() (missing []*style.FontFace) {
 		c.sens.ancestor.add(sn.AncestorStates, sn.AncestorClasses)
 		c.sens.sibling.add(sn.SiblingStates, sn.SiblingClasses)
 		c.sens.structural = c.sens.structural || sn.Structural
+		c.sens.structEdges = c.sens.structEdges || sn.StructEdges
+		c.sens.structNth = c.sens.structNth || sn.StructNth
+		c.sens.structNthLast = c.sens.structNthLast || sn.StructNthLast
+		c.sens.structNext = c.sens.structNext || sn.StructNext
+		c.sens.structLater = c.sens.structLater || sn.StructLater
+		c.sens.structEmpty = c.sens.structEmpty || sn.StructEmpty
+		c.sens.structBelow = c.sens.structBelow || sn.StructBelow
 		c.sens.has = c.sens.has || sn.HasRelational
 		c.sens.pseudo = c.sens.pseudo || sn.Pseudo
 		c.sens.counters = c.sens.counters || sn.Counters
@@ -2559,15 +2569,93 @@ func appendStyleKids(w Widget, buf []Widget) []Widget {
 	return buf
 }
 
-// restyleChildren marks w's children (and their subtrees) stale: a
-// child was added, removed, reordered, or hidden, and a loaded
-// structural selector may now match differently. Without one it is
-// free.
-func restyleChildren(w Widget) {
-	if !cascadeOf().sens.structural {
+// restyleChildren marks stale the children of w a loaded structural
+// selector may now match differently: a child was added at, removed
+// from or moved to each index of at among w's style kids, or, with no
+// index, anywhere (hidden or shown). Only the siblings the loaded
+// selectors read move: the first and last two for :first-child and
+// kin, those around the change for +, from it on for :nth-child and ~,
+// up to it for :nth-last-child; their subtrees only when a selector
+// reads a position above its subject, and w itself for :empty. Without
+// a structural selector it is free; a box appended to row by row marks
+// a constant few each time.
+func restyleChildren(w Widget, at ...int) {
+	sens := &cascadeOf().sens
+	if !sens.structural {
 		return
 	}
-	restyleSubtree(w)
+	if len(at) == 0 {
+		restyleSubtree(w)
+		return
+	}
+	if n := nodeOf(w); sens.structEmpty && n != nil && n.cs != nil {
+		n.markStyleDirty()
+	}
+	withKidStack(func(s *kidStack) {
+		s.each(func(kids []Widget) []Widget {
+			return movedSiblings(appendStyleKids(w, kids), at, sens)
+		}, func(k Widget) {
+			n := nodeOf(k)
+			if n == nil {
+				restyleBelow(s, k)
+				return
+			}
+			if n.cs == nil && !n.styledBelow {
+				return
+			}
+			n.markStyleDirty()
+			if sens.structBelow {
+				restyleBelow(s, k)
+			}
+		})
+	})
+	markDamage()
+}
+
+// movedSiblings keeps, in place, the shown kids whose structural match
+// a change at each index of at may move, by their positions among the
+// shown kids, as structural selectors count them.
+func movedSiblings(kids []Widget, at []int, sens *sensitivity) []Widget {
+	shown := 0
+	for _, k := range kids {
+		if ownVisible(k) {
+			shown++
+		}
+	}
+	var pos [2]int
+	for j, a := range at[:min(len(at), len(pos))] {
+		for _, k := range kids[:min(max(a, 0), len(kids))] {
+			if ownVisible(k) {
+				pos[j]++
+			}
+		}
+	}
+	moved := func(q int) bool {
+		if sens.structEdges && (q <= 1 || q >= shown-2) {
+			return true
+		}
+		for _, p := range pos[:min(len(at), len(pos))] {
+			switch {
+			case sens.structNext && q >= p-1 && q <= p+1,
+				(sens.structNth || sens.structLater) && q >= p,
+				sens.structNthLast && q <= p:
+				return true
+			}
+		}
+		return false
+	}
+	out, q := kids[:0], 0
+	for _, k := range kids {
+		if !ownVisible(k) {
+			continue
+		}
+		if moved(q) {
+			out = append(out, k)
+		}
+		q++
+	}
+	clear(kids[len(out):])
+	return out
 }
 
 // markStyleDirty marks n's cascade stale, and every ancestor's cached

@@ -180,7 +180,7 @@ func NewBox(axis Axis, spacing, padding int) *Box {
 func (b *Box) Append(w Widget, expand bool) *Box {
 	b.child = append(b.child, &childEntry{w: w, expand: expand})
 	b.InvalidateLayout()
-	restyleChildren(b)
+	restyleChildren(b, len(b.child)-1)
 	return b
 }
 
@@ -196,7 +196,7 @@ func (b *Box) detachChild(i int) {
 		clearParents(w)
 	}
 	b.InvalidateLayout()
-	restyleChildren(b)
+	restyleChildren(b, i)
 }
 
 // Remove detaches w, found by identity, and reports whether it was a
@@ -250,7 +250,7 @@ func (b *Box) Clear() {
 func (b *Box) AppendAligned(w Widget, expand bool, cross Align) *Box {
 	b.child = append(b.child, &childEntry{w: w, expand: expand, cross: cross})
 	b.InvalidateLayout()
-	restyleChildren(b)
+	restyleChildren(b, len(b.child)-1)
 	return b
 }
 
@@ -264,7 +264,7 @@ func (b *Box) InsertAligned(i int, w Widget, expand bool, cross Align) {
 	i = min(max(i, 0), len(b.child))
 	b.child = slices.Insert(b.child, i, &childEntry{w: w, expand: expand, cross: cross})
 	b.InvalidateLayout()
-	restyleChildren(b)
+	restyleChildren(b, i)
 }
 
 // Move moves the child at index from to index to (both clamped), in
@@ -280,7 +280,7 @@ func (b *Box) Move(from, to int) {
 	c := b.child[from]
 	b.child = slices.Insert(slices.Delete(b.child, from, from+1), to, c)
 	b.InvalidateLayout()
-	restyleChildren(b)
+	restyleChildren(b, min(from, to), max(from, to))
 }
 
 func (b *Box) expands(c *childEntry) bool { return c.expand || WantsExpand(c.w, b.axis) }

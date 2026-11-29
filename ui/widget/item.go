@@ -981,6 +981,66 @@ func (g *ItemGroup) syncSeparators() {
 	}
 }
 
+// SetItems makes ws the group's items, in order, moving the ones it
+// holds into place rather than detaching them and reusing its
+// separators: a filtered or reordered list keeps its rows, their state
+// and their styles, and restyles only the siblings a structural
+// selector reads at each move.
+func (g *ItemGroup) SetItems(ws ...Widget) {
+	keep := make(map[Widget]bool, len(ws))
+	for _, w := range ws {
+		keep[w] = true
+	}
+	var seps []Widget
+	for _, w := range slices.Clone(g.box.Children()) {
+		switch {
+		case isSeparator(w):
+			seps = append(seps, w)
+		case !keep[w]:
+			if it := itemOf(w); it != nil {
+				it.group = nil
+			}
+			g.box.Remove(w)
+		}
+	}
+	want := make([]Widget, 0, max(0, 2*len(ws)-1))
+	for i, w := range ws {
+		if i > 0 {
+			if len(seps) == 0 {
+				seps = append(seps, NewSeparator(Horizontal))
+			}
+			want = append(want, seps[0])
+			seps = seps[1:]
+		}
+		want = append(want, w)
+	}
+	for _, sep := range seps {
+		g.box.Remove(sep)
+	}
+	for i, w := range want {
+		kids := g.box.Children()
+		if i < len(kids) && kids[i] == w {
+			continue
+		}
+		if j := slices.Index(kids, w); j >= 0 {
+			g.box.Move(j, i)
+			continue
+		}
+		g.box.InsertAt(i, w, false)
+		if it := itemOf(w); it != nil {
+			it.group = g
+		}
+	}
+	g.items = len(ws)
+	g.relaySlots()
+}
+
+// isSeparator reports a separator the group set between its items.
+func isSeparator(w Widget) bool {
+	_, ok := w.(*Separator)
+	return ok
+}
+
 // Clear drops every item.
 func (g *ItemGroup) Clear() {
 	for _, w := range g.box.Children() {

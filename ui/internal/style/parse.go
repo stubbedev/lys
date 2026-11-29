@@ -188,8 +188,27 @@ type Sensitivity struct {
 	AncestorClasses map[string]bool
 	// Structural reports structural pseudo-classes or sibling
 	// combinators anywhere: a sibling's add, removal, reorder or
-	// visibility can then restyle its neighbors.
+	// visibility can then restyle its neighbors. The Struct* facts say
+	// which neighbors.
 	Structural bool
+	// StructEdges reports :first-child, :last-child, :only-child or
+	// their -of-type forms: a change moves the first and last siblings.
+	StructEdges bool
+	// StructNth and StructNthLast report :nth-child or :nth-of-type,
+	// and :nth-last-child or :nth-last-of-type: a change at a position
+	// moves every sibling after it, or before it.
+	StructNth, StructNthLast bool
+	// StructNext and StructLater report a + and a ~ combinator: a change
+	// at a position restyles the sibling right after it, or every one
+	// after it.
+	StructNext, StructLater bool
+	// StructEmpty reports :empty: a change of a widget's children
+	// restyles the widget itself.
+	StructEmpty bool
+	// StructBelow reports a structural fact or a sibling combinator left
+	// of a descendant or child combinator: a sibling it moves restyles
+	// its subtree, not itself alone.
+	StructBelow bool
 	// SiblingStates are the state bits some selector tests on a
 	// compound read on a sibling: left of a sibling combinator, or in
 	// an :nth-*(... of S). Position alone (:last-child) reads none.
@@ -1512,14 +1531,31 @@ func combRead(comb byte) factRead {
 func (s *Sheet) noteSelector(sel *selector, right factRead) {
 	last := len(sel.parts) - 1
 	s.noteCompound(&sel.parts[last], right)
+	below := right == readAncestor
 	for i := last - 1; i >= 0; i-- {
-		read := combRead(sel.combs[i])
-		if read == readSibling {
-			s.sens.Structural = true
+		comb := sel.combs[i]
+		below = below || combRead(comb) == readAncestor
+		switch comb {
+		case '+':
+			s.sens.Structural, s.sens.StructNext = true, true
+		case '~':
+			s.sens.Structural, s.sens.StructLater = true, true
 		}
-		s.noteCompound(&sel.parts[i], read)
+		if below && (comb == '+' || comb == '~' || positional(&sel.parts[i])) {
+			s.sens.StructBelow = true
+		}
+		s.noteCompound(&sel.parts[i], combRead(comb))
 	}
 }
+
+// structPositions are the structural pseudo-classes that read a
+// widget's position among its siblings or its having children, not a
+// negated state as :enabled and :read-write.
+const structPositions = structFirst | structLast | structOnly | structEmpty | structFirstOf | structLastOf | structOnlyOf
+
+// positional reports whether c tests a position among siblings or
+// having children.
+func positional(c *compound) bool { return c.structs&structPositions != 0 || len(c.nths) > 0 }
 
 // noteCompound records the facts c tests where they are read, and its
 // functional pseudo-classes' arguments: a :not() or :is() argument is
@@ -1527,8 +1563,21 @@ func (s *Sheet) noteSelector(sel *selector, right factRead) {
 // :has() argument on c's following siblings or below c, where the
 // :has() sensitivity covers it.
 func (s *Sheet) noteCompound(c *compound, read factRead) {
-	if c.structs != 0 || len(c.nths) > 0 {
+	if positional(c) {
 		s.sens.Structural = true
+	}
+	if c.structs&(structFirst|structLast|structOnly|structFirstOf|structLastOf|structOnlyOf) != 0 {
+		s.sens.StructEdges = true
+	}
+	if c.structs&structEmpty != 0 {
+		s.sens.StructEmpty = true
+	}
+	for _, n := range c.nths {
+		if n.last {
+			s.sens.StructNthLast = true
+		} else {
+			s.sens.StructNth = true
+		}
 	}
 	switch read {
 	case readAncestor:
