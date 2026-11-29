@@ -2285,12 +2285,14 @@
     ],
     "testImports": [
       "desktop/config",
+      "desktop/dochelper/dochelpertest",
       "desktop/imagedecode/imagedecodetest",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "desktop/thumbnail/thumbnailtest",
       "lib/golden",
       "lib/inter",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
       "ui/anim"

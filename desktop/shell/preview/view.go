@@ -556,7 +556,7 @@ func (v *View) textual() widget.Widget {
 
 // pagesSize is the size a document's pages show in: as wide as they
 // are, as tall as the Image box.
-func (v *View) pagesSize() image.Point { return image.Pt(v.pages.width, v.cfg.Image.Y) }
+func (v *View) pagesSize() image.Point { return image.Pt(v.pages.outer, v.cfg.Image.Y) }
 
 // fitPicture fits the picture shown into the Image box.
 func (v *View) fitPicture() {

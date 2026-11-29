@@ -38,10 +38,13 @@ type pages struct {
 	column        *widget.Box
 	slots         []*widget.Image
 	doc           document
-	// width is the width in logical pixels pages show at, box the
-	// size of the scroll.
-	width int
-	box   image.Point
+	// outer is the scroll's width in logical pixels, kept what of it
+	// the scroll keeps for itself (its bar's gutter) as its last layout
+	// gave it, and width the width pages show at, outer less kept, so a
+	// page draws at the size it shows at; box is the size of the box the
+	// scroll fits in.
+	outer, kept, width int
+	box                image.Point
 	// drawn are the pages whose slot shows them, failed those the
 	// helper could not draw at all; gen counts the documents shown, so
 	// a page drawn for another is dropped, and drawing is the page the
@@ -84,10 +87,10 @@ func (p *pages) fit(box image.Point) {
 	}
 	first := p.doc.info.Sizes[0]
 	p.box = box
-	p.width = max(1, min(box.X, int(math.Round(float64(box.Y)*first.W/first.H))))
+	p.outer = max(1, min(box.X, int(math.Round(float64(box.Y)*first.W/first.H))))
+	p.width = max(1, p.outer-p.kept)
 	for i, s := range p.slots {
-		size := p.doc.info.Sizes[i]
-		h := max(1, int(math.Round(float64(p.width)*size.H/size.W)))
+		h := p.height(i)
 		s.SetSizeRequest(p.width, h)
 		s.SetMaximumSize(p.width, h)
 	}
@@ -96,7 +99,7 @@ func (p *pages) fit(box image.Point) {
 	for _, s := range p.slots {
 		s.SetImage(nil)
 	}
-	p.scroll.SetSizeRequest(p.width, box.Y)
+	p.scroll.SetSizeRequest(p.outer, box.Y)
 	p.scroll.SetMaximumSize(box.X, box.Y)
 }
 
@@ -136,11 +139,16 @@ func (p *pages) near() (first, last int) {
 	return first, last
 }
 
-// refresh lets go of the pages far from the viewport and draws the
-// first near one not drawn yet.
+// refresh lays the pages out again at the width the scroll's viewport
+// gives them when its gutter changed, lets go of the pages far from the
+// viewport and draws the first near one not drawn yet.
 func (p *pages) refresh() {
 	if len(p.slots) == 0 || p.scroll.Bounds().H == 0 {
 		return
+	}
+	if kept := max(0, p.scroll.Bounds().W-p.column.Bounds().W); kept != p.kept {
+		p.kept = kept
+		p.fit(p.box)
 	}
 	first, last := p.near()
 	for i := range p.drawn {
@@ -172,11 +180,20 @@ func (p *pages) draw(page int) {
 	})
 }
 
-// tile is page whole at the width pages show at, in device pixels,
-// within what the helper draws in one tile.
+// height is the height in logical pixels page shows at, its slot's.
+func (p *pages) height(page int) int {
+	size := p.doc.info.Sizes[page]
+	return max(1, int(math.Round(float64(p.width)*size.H/size.W)))
+}
+
+// tile is page whole at the size its slot shows at in device pixels,
+// within what the helper draws in one tile: no larger than the slot
+// either way, so the page shows one pixel for one and its slot never
+// resamples it.
 func (p *pages) tile(page int) dochelper.Tile {
 	size := p.doc.info.Sizes[page]
-	scale := float64(p.width) * p.deviceScale() / size.W
+	ds := p.deviceScale()
+	scale := min(float64(p.width)*ds/size.W, math.Floor(float64(p.height(page))*ds)/size.H)
 	scale = min(scale, dochelper.MaxSize/size.W, dochelper.MaxSize/size.H, dochelper.MaxScale)
 	return dochelper.Tile{Page: page, Scale: scale, Rect: image.Rectangle{Max: size.At(scale)}}
 }
