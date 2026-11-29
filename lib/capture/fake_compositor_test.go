@@ -56,6 +56,15 @@ type fakeCompositor struct {
 	declared     []bool
 	// dynamicSources counts the lys-dynamic-capture sources created.
 	dynamicSources int
+	// size is the buffer size the sessions take now, and resizes how
+	// many of the next session frames grow it, each sending the new
+	// constraints and failing on the old ones; a negative resizes grows
+	// it on every frame. shmSizes is each shm buffer's size, and
+	// copiedSizes the size of each buffer a session frame landed in.
+	size        image.Point
+	resizes     int
+	shmSizes    map[uint32]image.Point
+	copiedSizes []image.Point
 }
 
 const (
@@ -120,7 +129,7 @@ func startFakeCompositor(t *testing.T) *fakeCompositor {
 }
 
 func newFakeCompositor(t *testing.T) *fakeCompositor {
-	return &fakeCompositor{t: t, ifaces: map[uint32]string{1: "wl_display"}, next: 0xff000000, buffers: map[uint32]*fakeCapture{}, oneshot: map[uint32]bool{}, frameSession: map[uint32]uint32{}}
+	return &fakeCompositor{t: t, ifaces: map[uint32]string{1: "wl_display"}, next: 0xff000000, buffers: map[uint32]*fakeCapture{}, oneshot: map[uint32]bool{}, frameSession: map[uint32]uint32{}, size: fakeSessionSize, shmSizes: map[uint32]image.Point{}}
 }
 
 // accept serves the first client ln takes until it hangs up.
@@ -281,6 +290,9 @@ func (f *fakeCompositor) request(id uint32, opcode uint16, body []byte) {
 		switch opcode {
 		case 0:
 			f.ifaces[u32At(body, 0)] = "wl_buffer"
+			f.mu.Lock()
+			f.shmSizes[u32At(body, 0)] = image.Pt(int(u32At(body, 2)), int(u32At(body, 3)))
+			f.mu.Unlock()
 		case 1:
 			f.gone(id)
 		}
@@ -290,12 +302,9 @@ func (f *fakeCompositor) request(id uint32, opcode uint16, body []byte) {
 			f.ifaces[session] = "session"
 			f.mu.Lock()
 			f.session = session
+			size := f.size
 			f.mu.Unlock()
-			f.send(session, 0, wireU32(uint32(fakeSessionSize.X)), wireU32(uint32(fakeSessionSize.Y)))
-			f.send(session, 1, wireU32(uint32(FormatXRGB8888)))
-			f.send(session, 2, wireArray(binary.LittleEndian.AppendUint64(nil, fakeDevice)))
-			f.send(session, 3, wireU32(uint32(fakeFormat)), wireArray(binary.LittleEndian.AppendUint64(nil, uint64(fakeModifier))))
-			f.send(session, 4)
+			f.constraints(session, size)
 		}
 	case ifaceCaptureHint:
 		if opcode == 1 || opcode == 2 {
@@ -333,6 +342,20 @@ func (f *fakeCompositor) request(id uint32, opcode uint16, body []byte) {
 			f.mu.Unlock()
 		case 3: // capture
 			f.mu.Lock()
+			if f.resizes != 0 {
+				f.resizes--
+				f.size = f.size.Add(image.Pt(16, 8))
+				size, session := f.size, f.frameSession[id]
+				f.mu.Unlock()
+				f.constraints(session, size)
+				f.send(id, 4, wireU32(1)) // failed: buffer_constraints
+				return
+			}
+			if c := f.buffers[id]; c != nil {
+				if size, ok := f.shmSizes[c.buffer]; ok {
+					f.copiedSizes = append(f.copiedSizes, size)
+				}
+			}
 			n := f.frames
 			f.frames++
 			f.declared = append(f.declared, f.oneshot[f.frameSession[id]])
@@ -375,6 +398,15 @@ func (f *fakeCompositor) request(id uint32, opcode uint16, body []byte) {
 	case "screencopy":
 		f.screencopyFrame(id, opcode)
 	}
+}
+
+// constraints sends a capture session its buffer constraints at size.
+func (f *fakeCompositor) constraints(session uint32, size image.Point) {
+	f.send(session, 0, wireU32(uint32(size.X)), wireU32(uint32(size.Y)))
+	f.send(session, 1, wireU32(uint32(FormatXRGB8888)))
+	f.send(session, 2, wireArray(binary.LittleEndian.AppendUint64(nil, fakeDevice)))
+	f.send(session, 3, wireU32(uint32(fakeFormat)), wireArray(binary.LittleEndian.AppendUint64(nil, uint64(fakeModifier))))
+	f.send(session, 4)
 }
 
 func (f *fakeCompositor) announceToplevel(list uint32) {
@@ -749,5 +781,51 @@ func TestADynamicSourceIsUnsupportedWithoutTheManager(t *testing.T) {
 	}
 	if _, _, err := (Dynamic{}).imageSource(c); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("a dynamic source without the manager: %v, want ErrUnsupported", err)
+	}
+}
+
+// A one-shot window capture whose window resizes while its frame is
+// copied follows it: the frame is copied again into a buffer of the size
+// the new constraints name. A window that resizes on every frame ends the
+// capture after a bounded number of tries, with ErrReconfigured.
+func TestAOneShotCaptureFollowsItsWindowToANewSize(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		resizes int
+	}{{"resized once", 1}, {"resized on every frame", -1}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := startFakeCompositor(t)
+			f.mu.Lock()
+			f.resizes = tc.resizes
+			f.mu.Unlock()
+			c, err := Connect()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = c.Close() })
+			tls, err := c.Toplevels()
+			if err != nil || len(tls) != 1 {
+				t.Fatalf("toplevels %+v, %v", tls, err)
+			}
+			frame, err := c.CaptureToplevel(tls[0], Options{})
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if tc.resizes < 0 {
+				if !errors.Is(err, ErrReconfigured) || frame != nil {
+					t.Fatalf("a capture of a window resizing on every frame: %v, %v; want ErrReconfigured", frame, err)
+				}
+				if grown := (f.size.X - fakeSessionSize.X) / 16; grown != maxOneShotResizes+1 || len(f.copiedSizes) != 0 {
+					t.Errorf("the capture tried %d frames and copied %v, want %d tries and none copied", grown, f.copiedSizes, maxOneShotResizes+1)
+				}
+				return
+			}
+			want := fakeSessionSize.Add(image.Pt(16, 8))
+			if err != nil || frame.Width != want.X || frame.Height != want.Y {
+				t.Fatalf("a capture of a window that resized once: %+v, %v; want a %v frame", frame, err, want)
+			}
+			if !slices.Equal(f.copiedSizes, []image.Point{want}) {
+				t.Errorf("frames copied into buffers of %v, want one of %v", f.copiedSizes, want)
+			}
+		})
 	}
 }

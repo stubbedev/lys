@@ -130,34 +130,63 @@ func (t Toplevel) imageSource(c *Client) (*wlr.ImageCaptureSourceV1, func(), err
 	return source, func() { delete(c.sessionToplevels, t.handle) }, nil
 }
 
+// maxOneShotResizes is how many times a one-shot capture follows its
+// source to new buffer constraints before it gives up: a window under a
+// continuous drag may change size on every frame.
+const maxOneShotResizes = 3
+
 // captureSourceOnce opens a session on src, negotiates, and copies one
-// frame into a fresh shm buffer.
+// frame into a fresh shm buffer. A frame the compositor fails because
+// the source changed size, having sent the new constraints, is copied
+// again into a buffer of the new size, up to maxOneShotResizes times;
+// past that it is ErrReconfigured.
 func (c *Client) captureSourceOnce(src Source, opts Options) (_ *Frame, err error) {
 	cs, err := c.openSession(src, opts.Cursor, opts.Intent)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, cs.destroy()) }()
-	format, stride, err := cs.state.current.layout()
-	if err != nil {
-		return nil, err
+	for range maxOneShotResizes + 1 {
+		gen := cs.state.generation
+		out, fs, err := c.copyOnce(cs, opts)
+		switch {
+		case err != nil:
+			return nil, err
+		case out != nil:
+			return out, nil
+		case cs.state.stopped || fs.reason != failureBufferConstraints || cs.state.generation == gen:
+			return nil, cs.verdict(fs)
+		}
 	}
-	buf, err := newShmBuffer(c.shm, cs.state.current.width, cs.state.current.height, stride, format)
+	k := cs.state.current
+	return nil, fmt.Errorf("%w: the source changed size on each of %d frames, last to %dx%d", ErrReconfigured, maxOneShotResizes+1, k.width, k.height)
+}
+
+// copyOnce copies one frame of cs into a fresh shm buffer laid out by the
+// session's current constraints: the frame when it is ready, else nil and
+// the failed frame's events.
+func (c *Client) copyOnce(cs *copySession, opts Options) (*Frame, *frameState, error) {
+	k := cs.state.current
+	format, stride, err := k.layout()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	buf, err := newShmBuffer(c.shm, k.width, k.height, stride, format)
+	if err != nil {
+		return nil, nil, err
 	}
 	defer buf.release()
 	fs := &frameState{}
 	if err := cs.captureFrame(frameWait{client: c}, buf.wl, buf.wlWidth, buf.wlHeight, fs); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if err := cs.verdict(fs); err != nil {
-		return nil, err
+	if !fs.ready {
+		return nil, fs, nil
 	}
 	out := buf.frame(opts.Dst)
 	out.Transform = fs.info.Transform
 	out.Damage = fs.info.Damage
-	return out, nil
+	return out, fs, nil
 }
 
 // CaptureOutputOnce copies one frame of a whole output through
