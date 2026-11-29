@@ -5222,6 +5222,21 @@
       "testing"
     ]
   },
+  "lib/third_party/dav1d/internal/dsptest": {
+    "external": [
+      "bufio",
+      "compress/gzip",
+      "fmt",
+      "os",
+      "strconv",
+      "strings",
+      "testing"
+    ],
+    "testExternal": [
+      "bytes",
+      "path/filepath"
+    ]
+  },
   "lib/third_party/dav1d/internal/levels": {
     "testExternal": [
       "testing"
