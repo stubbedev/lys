@@ -320,7 +320,7 @@ var bigFolderRuns atomic.Int64
 // name box around the icon box), and records and allocates on the
 // loop at most a budget a row more than entering an empty folder does:
 // 40 ops, which the name's, size's, date's and kind's glyphs take
-// nearly all of, and 62 allocations (81 before the toolkit shared styles), the thumbnail
+// nearly all of, and 56 allocations (81 before the toolkit shared styles), the thumbnail
 // lookups it starts held until it is drawn, after a folder of a
 // picture and a text file warmed the process's caches of styles and
 // icons. Its names are new to the
@@ -367,7 +367,7 @@ func TestEnteringABigFolderDrawsWithinBudget(t *testing.T) {
 	if limit := bare.Ops + 40*rows; f.Ops > limit {
 		t.Errorf("entering the folder recorded %d ops for its %d rows, budget %d", f.Ops, rows, limit)
 	}
-	if limit := bare.Allocs + uint64(62*rows); testbuild.AllocBudgetsHold && f.Allocs > limit {
+	if limit := bare.Allocs + uint64(56*rows); testbuild.AllocBudgetsHold && f.Allocs > limit {
 		t.Errorf("entering the folder allocated %d times on the loop for its %d rows, budget %d", f.Allocs, rows, limit)
 	}
 }
