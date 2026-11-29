@@ -69,15 +69,10 @@ var directions = [2 + 8 + 2][2]int{
 }
 
 func constrain(diff, threshold, shift int) int {
-	adiff := diff
-	if adiff < 0 {
-		adiff = -adiff
-	}
+	sign := diff >> 63
+	adiff := (diff ^ sign) - sign
 	v := min(adiff, max(0, threshold-(adiff>>shift)))
-	if diff < 0 {
-		return -v
-	}
-	return v
+	return (v ^ sign) - sign
 }
 
 func ulog2(v int) int {
@@ -85,10 +80,7 @@ func ulog2(v int) int {
 }
 
 func umin(a, b int) int {
-	if uint32(a) < uint32(b) {
-		return a
-	}
-	return b
+	return int(int32(min(uint32(a), uint32(b))))
 }
 
 func fill(tmp []int16, off, w, h int) {
@@ -154,27 +146,23 @@ func filterBlock[P levels.Pixel](dst []P, stride int, left [][2]P,
 	tmp := tmpBuf[:]
 	padding(tmp, dst, stride, left, top, topOff, bottom, bottomOff, w, h, edges)
 	t := 2*tmpStride + 2
+	p0, p1 := directions[dir+2][0], directions[dir+2][1]
+	s0, s1 := directions[dir+4][0], directions[dir+4][1]
+	s2, s3 := directions[dir+0][0], directions[dir+0][1]
 
 	if priStrength == 0 {
 		secShift := damping - ulog2(secStrength)
 		for y := range h {
-			for x := range w {
-				px := int(dst[y*stride+x])
-				sum := 0
-				for k := range 2 {
-					off1 := directions[dir+4][k]
-					off2 := directions[dir+0][k]
-					s0 := int(tmp[t+x+off1])
-					s1 := int(tmp[t+x-off1])
-					s2 := int(tmp[t+x+off2])
-					s3 := int(tmp[t+x-off2])
-					secTap := 2 - k
-					sum += secTap * constrain(s0-px, secStrength, secShift)
-					sum += secTap * constrain(s1-px, secStrength, secShift)
-					sum += secTap * constrain(s2-px, secStrength, secShift)
-					sum += secTap * constrain(s3-px, secStrength, secShift)
+			row := dst[y*stride : y*stride+w]
+			for x, v := range row {
+				px := int(v)
+				c := t + x
+				sec := func(off int) int {
+					return constrain(int(tmp[c+off])-px, secStrength, secShift) +
+						constrain(int(tmp[c-off])-px, secStrength, secShift)
 				}
-				dst[y*stride+x] = P(px + (sum-b2i(sum < 0)+8)>>4)
+				sum := 2*(sec(s0)+sec(s2)) + sec(s1) + sec(s3)
+				row[x] = P(px + (sum+sum>>63+8)>>4)
 			}
 			t += tmpStride
 		}
@@ -183,22 +171,20 @@ func filterBlock[P levels.Pixel](dst []P, stride int, left [][2]P,
 
 	bitdepthMin8 := bits.Len(uint(bitdepthMax)) - 8
 	priTap := 4 - ((priStrength >> bitdepthMin8) & 1)
+	priTap1 := (priTap & 3) | 2
 	priShift := max(0, damping-ulog2(priStrength))
 	if secStrength == 0 {
 		for y := range h {
-			for x := range w {
-				px := int(dst[y*stride+x])
-				sum := 0
-				priTapK := priTap
-				for k := range 2 {
-					off := directions[dir+2][k]
-					p0 := int(tmp[t+x+off])
-					p1 := int(tmp[t+x-off])
-					sum += priTapK * constrain(p0-px, priStrength, priShift)
-					sum += priTapK * constrain(p1-px, priStrength, priShift)
-					priTapK = (priTapK & 3) | 2
+			row := dst[y*stride : y*stride+w]
+			for x, v := range row {
+				px := int(v)
+				c := t + x
+				pri := func(off int) int {
+					return constrain(int(tmp[c+off])-px, priStrength, priShift) +
+						constrain(int(tmp[c-off])-px, priStrength, priShift)
 				}
-				dst[y*stride+x] = P(px + (sum-b2i(sum < 0)+8)>>4)
+				sum := priTap*pri(p0) + priTap1*pri(p1)
+				row[x] = P(px + (sum+sum>>63+8)>>4)
 			}
 			t += tmpStride
 		}
@@ -207,53 +193,26 @@ func filterBlock[P levels.Pixel](dst []P, stride int, left [][2]P,
 
 	secShift := damping - ulog2(secStrength)
 	for y := range h {
-		for x := range w {
-			px := int(dst[y*stride+x])
-			sum := 0
-			hi, lo := px, px
-			priTapK := priTap
-			for k := range 2 {
-				off1 := directions[dir+2][k]
-				p0 := int(tmp[t+x+off1])
-				p1 := int(tmp[t+x-off1])
-				sum += priTapK * constrain(p0-px, priStrength, priShift)
-				sum += priTapK * constrain(p1-px, priStrength, priShift)
-				priTapK = (priTapK & 3) | 2
-				lo = umin(p0, lo)
-				hi = max(p0, hi)
-				lo = umin(p1, lo)
-				hi = max(p1, hi)
-				off2 := directions[dir+4][k]
-				off3 := directions[dir+0][k]
-				s0 := int(tmp[t+x+off2])
-				s1 := int(tmp[t+x-off2])
-				s2 := int(tmp[t+x+off3])
-				s3 := int(tmp[t+x-off3])
-				secTap := 2 - k
-				sum += secTap * constrain(s0-px, secStrength, secShift)
-				sum += secTap * constrain(s1-px, secStrength, secShift)
-				sum += secTap * constrain(s2-px, secStrength, secShift)
-				sum += secTap * constrain(s3-px, secStrength, secShift)
-				lo = umin(s0, lo)
-				hi = max(s0, hi)
-				lo = umin(s1, lo)
-				hi = max(s1, hi)
-				lo = umin(s2, lo)
-				hi = max(s2, hi)
-				lo = umin(s3, lo)
-				hi = max(s3, hi)
+		row := dst[y*stride : y*stride+w]
+		for x, v := range row {
+			px := int(v)
+			c := t + x
+			lo, hi := px, px
+			tap := func(off, strength, shift int) int {
+				a, b := int(tmp[c+off]), int(tmp[c-off])
+				lo = umin(a, lo)
+				hi = max(a, hi)
+				lo = umin(b, lo)
+				hi = max(b, hi)
+				return constrain(a-px, strength, shift) + constrain(b-px, strength, shift)
 			}
-			dst[y*stride+x] = P(min(max(px+(sum-b2i(sum < 0)+8)>>4, lo), hi))
+			sum := priTap*tap(p0, priStrength, priShift) + priTap1*tap(p1, priStrength, priShift)
+			sum += 2*(tap(s0, secStrength, secShift)+tap(s2, secStrength, secShift)) +
+				tap(s1, secStrength, secShift) + tap(s3, secStrength, secShift)
+			row[x] = P(min(max(px+(sum+sum>>63+8)>>4, lo), hi))
 		}
 		t += tmpStride
 	}
-}
-
-func b2i(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 func filterBlock8x8[P levels.Pixel](dst []P, stride int, left [][2]P,
