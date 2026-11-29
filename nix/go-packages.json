@@ -2330,6 +2330,7 @@
     ],
     "external": [
       "bufio",
+      "bytes",
       "errors",
       "fmt",
       "golang.org/x/image/font/gofont/goregular",
@@ -2350,9 +2351,6 @@
     ],
     "testImports": [
       "lib/icons"
-    ],
-    "testExternal": [
-      "bytes"
     ]
   },
   "desktop/shell/vaultlogin": {
