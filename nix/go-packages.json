@@ -2274,6 +2274,7 @@
       "slices",
       "strconv",
       "strings",
+      "sync",
       "time",
       "unicode",
       "unicode/utf8"
@@ -2296,8 +2297,8 @@
       "github.com/kettek/apng",
       "image/color",
       "image/gif",
+      "image/jpeg",
       "image/png",
-      "sync",
       "testing"
     ]
   },
@@ -2582,7 +2583,8 @@
       "github.com/stubbedev/memory-go",
       "image",
       "image/draw",
-      "io"
+      "io",
+      "math/bits"
     ],
     "testExternal": [
       "bytes",
