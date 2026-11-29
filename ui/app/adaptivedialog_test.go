@@ -45,7 +45,7 @@ func TestAdaptiveDialogAsABottomSheetWrapsAndRestoresTheParent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hw.router.Root.(*widget.Sheet).KeyAction(widget.KeyDismiss, 0)
+	hw.router.Root.(*widget.Sheet).InterceptKey(nil, widget.KeyDismiss, 0)
 	if !d2.Closed() || len(responses) != 2 || responses[1] != "cancel" {
 		t.Errorf("Esc on the sheet: closed=%v responses %v, want the cancel response", d2.Closed(), responses)
 	}

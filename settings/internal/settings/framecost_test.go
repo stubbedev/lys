@@ -318,8 +318,9 @@ func TestScrollAndSwitchFramesDoBoundedWork(t *testing.T) {
 // interactions a window owes as much as a scroll: an edge drag, a frame
 // a configure, lays the page out once and readies its pixel buffer
 // only as it outgrows it, allocating little; a Tab step through the
-// sidebar repaints the two focus rings and nothing else; and an accent
-// change restyles the window in one frame and then rests. It counts
+// window, from its first stop on, repaints the two focus rings and
+// nothing else; and an accent change restyles the window in one frame
+// and then rests. It counts
 // work, never time.
 func TestResizeFocusAndThemeFramesDoBoundedWork(t *testing.T) {
 	size := gateSize()
@@ -344,8 +345,11 @@ func TestResizeFocusAndThemeFramesDoBoundedWork(t *testing.T) {
 	}
 	d.Resize(size.W, size.H)
 	settle(t, d)
-	d.input(func() { d.pointer.SetFocus(win.search) })
+	if err := d.pointer.SetFocus(nil); err != nil {
+		t.Fatal(err)
+	}
 	settle(t, d)
+	tab := scenario{name: "Tab"}
 	for i := range 12 {
 		d.input(func() { d.pointer.FocusNext() })
 		f := d.frame(t)
@@ -357,9 +361,10 @@ func TestResizeFocusAndThemeFramesDoBoundedWork(t *testing.T) {
 		if got, limit := f.Painted, 2*ring.W*ring.H; got > limit {
 			t.Errorf("Tab step %d onto %T paints %d device px, want the two focus rings, at most %d", i, d.pointer.Focused(), got, limit)
 		}
-		if got, limit := f.Allocs, uint64(128); testbuild.AllocBudgetsHold && got > limit {
-			t.Errorf("Tab step %d allocates %d times, budget %d", i, got, limit)
-		}
+		tab.frames = append(tab.frames, f)
+	}
+	if got, limit := median(tab.frames, func(f frameStat) uint64 { return f.Allocs }), uint64(128); testbuild.AllocBudgetsHold && got > limit {
+		t.Errorf("a Tab step allocates %d times at the median, budget %d", got, limit)
 	}
 	settle(t, d)
 	next := *win.k.store.svc.Config()

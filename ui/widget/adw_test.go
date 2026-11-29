@@ -498,7 +498,7 @@ func TestBottomSheet(t *testing.T) {
 		t.Error("a backdrop click left it open")
 	}
 	b.SetOpen(true)
-	b.KeyAction(KeyDismiss, 0)
+	b.InterceptKey(nil, KeyDismiss, 0)
 	if b.Open() || closed != 3 {
 		t.Errorf("escape: open=%v closed=%d", b.Open(), closed)
 	}

@@ -91,3 +91,32 @@ func TestGoldenSheet(t *testing.T) {
 		})
 	}
 }
+
+// The sheet is no Tab stop, closed or open: Tab moves from the first
+// control behind a closed sheet to the next, and from a window with
+// nothing focused lands on that first control, not on the sheet; open,
+// Tab still reaches only the panel's controls.
+func TestASheetIsNoTabStop(t *testing.T) {
+	s, behind, field, _ := newTestSheet(t, SheetRight)
+	r := &Router{Root: s}
+	arrangeTree(t, s, 600, 400)
+	r.FocusNext()
+	if got := r.Focused(); got != Widget(behind) {
+		t.Fatalf("Tab in a window behind a closed sheet focuses %T, want the control behind it", got)
+	}
+	if isFocusable(s) {
+		t.Error("a closed sheet takes the focus")
+	}
+	s.SetOpen(true)
+	arrangeTree(t, s, 600, 400)
+	if isFocusable(s) {
+		t.Error("an open sheet takes the focus itself")
+	}
+	r.SetFocus(field)
+	for range 6 {
+		r.FocusNext()
+		if got := r.Focused(); got == Widget(s) {
+			t.Fatal("Tab in the open sheet landed on the sheet")
+		}
+	}
+}

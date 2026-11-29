@@ -324,13 +324,6 @@ func (s *Sheet) ClickAt(p Point) {
 	}
 }
 
-// KeyAction closes on Escape while the sheet itself has the focus.
-func (s *Sheet) KeyAction(a KeyAction, _ Mods) {
-	if a == KeyDismiss && s.open {
-		s.SetOpen(false)
-	}
-}
-
 // InterceptKey implements KeyInterceptor: Escape anywhere in the open
 // sheet closes it.
 func (s *Sheet) InterceptKey(_ Widget, a KeyAction, _ Mods) bool {
