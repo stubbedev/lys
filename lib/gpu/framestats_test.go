@@ -99,3 +99,60 @@ func TestALayerDrawnMidFrameRunsBeforeTheTargetsPass(t *testing.T) {
 		}
 	}
 }
+
+// groupsFrame paints n opacity groups at disjoint places into a page
+// layer, each through one scratch layer reused, and composites the page:
+// a settings page's buttons under a Stack switch.
+func groupsFrame(cv *render.Canvas, n int) {
+	cv.Clear(cv.Rect(), render.RGB(240, 240, 240))
+	whole := cv.Rect()
+	page := cv.Layer(nil, whole)
+	pc := page.Canvas()
+	pc.FillRectDevice(whole, render.RGB(250, 250, 252))
+	for i := range n {
+		r := render.Rect{X: 8 + (i%5)*60, Y: 8 + (i/5)*50, W: 50, H: 40}
+		g := pc.ScratchLayer(r)
+		g.Canvas().RoundedRect(r, 6, render.RGB(30, 90, uint8(200-i*10)))
+		g.Canvas().FillRectDevice(render.Rect{X: r.X + 10, Y: r.Y + 15, W: 30, H: 10}, render.RGB(250, 250, 250))
+		prev := pc.PushAlpha(0.6)
+		pc.DrawLayer(g, r, render.BlendNormal)
+		pc.PopAlpha(prev)
+		g.Release()
+	}
+	cv.Composite(page, whole, render.Identity, 1)
+	page.Free()
+}
+
+func TestOpacityGroupsInALayerTakeAConstantNumberOfPasses(t *testing.T) {
+	d := openDevice(t)
+	const w, h = 320, 120
+	tg := newTarget(t, d, w, h)
+	for _, n := range []int{1, 10} {
+		rec := render.NewRecorder(w, h, 1, 1)
+		groupsFrame(rec, n)
+		if err := d.Render(rec.Recording(), tg); err != nil {
+			t.Fatal(err)
+		}
+		got, err := tg.ReadPixels()
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec.Recording().End()
+		if st := d.LastFrameStats(); st.Passes > 3 {
+			t.Errorf("%d opacity groups in a page layer took %d render passes, want the groups', the page's and the target's, 3", n, st.Passes)
+		}
+		buf := make([]byte, render.Stride(w)*h)
+		groupsFrame(render.New(buf, render.Stride(w), w, h), n)
+		for y := 0; y < h; y += 3 {
+			for x := 0; x < w; x += 3 {
+				g := got.RGBAAt(x, y)
+				want := render.ColorFromBytes(buf[y*render.Stride(w)+x*4:]).Straight()
+				for i, ch := range [4]uint8{g.R, g.G, g.B, g.A} {
+					if d := int(ch) - int(want[i]); d > 1 || d < -1 {
+						t.Fatalf("%d groups: (%d,%d) is %v on the GPU, %v on the CPU", n, x, y, g, want)
+					}
+				}
+			}
+		}
+	}
+}

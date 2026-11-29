@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"slices"
 	"unsafe"
 
 	"github.com/stubbedev/lys/lib/debug"
@@ -38,6 +39,10 @@ type step struct {
 	offset       int
 	region       image.Rectangle
 	covers       bool
+	// reads is the part of tex and tex2 the draws sample, when
+	// readsKnown; otherwise they may sample anywhere.
+	reads      image.Rectangle
+	readsKnown bool
 }
 
 // upload copies staged bytes into a surface region. A segment's
@@ -80,6 +85,10 @@ type frame struct {
 	downloads int
 	// stats counts what the frame drew how, for the gpu debug line.
 	stats frameStats
+	// sampled is what the next draw samples of its textures, when
+	// sampledKnown (samples).
+	sampled      image.Rectangle
+	sampledKnown bool
 	// page is the sprite page being packed: x, y and the shelf height.
 	px, py, shelf int
 	err           error
@@ -277,6 +286,8 @@ func (f *frame) draw(dst, tex *surface, pp pipe, p prim) {
 // draw2 is draw sampling a second surface, tex2, as well: an in-place
 // layer call's other layer or mask.
 func (f *frame) draw2(dst, tex, tex2 *surface, pp pipe, p prim) {
+	reads, known := f.sampled, f.sampledKnown || tex == nil && tex2 == nil
+	f.sampled, f.sampledKnown = image.Rectangle{}, false
 	if f.err != nil {
 		return
 	}
@@ -303,12 +314,17 @@ func (f *frame) draw2(dst, tex, tex2 *surface, pp pipe, p prim) {
 		if last.kind == stepDraw && last.dst == dst && last.pipe == pp && samplesJoin(last.tex, tex) && samplesJoin(last.tex2, tex2) {
 			last.tex, last.tex2 = cmp.Or(last.tex, tex), cmp.Or(last.tex2, tex2)
 			last.region = last.region.Union(area)
+			last.reads, last.readsKnown = last.reads.Union(reads), last.readsKnown && known
 			last.count++
 			return
 		}
 	}
-	f.steps = append(f.steps, step{kind: stepDraw, dst: dst, tex: tex, tex2: tex2, pipe: pp, first: count(f.prims) - 1, count: 1, region: area, covers: covers})
+	f.steps = append(f.steps, step{kind: stepDraw, dst: dst, tex: tex, tex2: tex2, pipe: pp, first: count(f.prims) - 1, count: 1, region: area, covers: covers, reads: reads, readsKnown: known})
 }
+
+// samples tells the next draw the part of its textures it samples, so
+// the schedule may move a write elsewhere in them past it.
+func (f *frame) samples(r image.Rectangle) { f.sampled, f.sampledKnown = r, true }
 
 func (f *frame) targetReach(st *step) reach {
 	t := &f.target.s
@@ -619,28 +635,85 @@ func (f *frame) record(cb vk.CommandBuffer, final bool) {
 	}
 }
 
-// schedule moves each step into a surface other than the target, a
-// layer's draws or a copy into one, ahead of the target's steps before
-// it while neither reads or writes what the other writes, so the
-// target's draws run in one render pass rather than resuming after
-// every layer they composite. Downloads stay where they are.
+// schedule joins steps into one surface that other steps split apart,
+// so the draws into a surface run in as few render passes as their
+// order allows: each step moves back to the last step before it into its
+// surface, then each forward to the next, when it commutes with every
+// step it passes (they neither read nor write the part of a surface it
+// writes, and it neither reads nor writes the parts they write). A layer
+// a frame draws between its target's draws thereby runs ahead of the
+// target's single pass. Steps into one surface keep their order, and
+// downloads stay where they are.
 func (f *frame) schedule() {
-	t := &f.target.s
-	for i := range f.steps {
-		for k := i; k > 0 && f.steps[k].dst != t && f.steps[k].kind != stepDownload &&
-			f.steps[k-1].dst == t && f.steps[k-1].kind != stepDownload && commute(&f.steps[k-1], &f.steps[k]); k-- {
-			f.steps[k-1], f.steps[k] = f.steps[k], f.steps[k-1]
+	steps := f.steps
+	for i := range steps {
+		if j, ok := joinAt(steps, i, -1); ok {
+			st := steps[i]
+			copy(steps[j+2:i+1], steps[j+1:i])
+			steps[j+1] = st
+		}
+	}
+	for i := range slices.Backward(steps) {
+		if j, ok := joinAt(steps, i, 1); ok {
+			st := steps[i]
+			copy(steps[i:j-1], steps[i+1:j])
+			steps[j-1] = st
 		}
 	}
 }
 
-// commute reports whether steps a and b may run in either order: neither
-// touches the surface the other writes.
-func commute(a, b *step) bool { return !b.touches(a.dst) && !a.touches(b.dst) }
+// joinAt is the nearest step from i in direction dir (-1 back, 1 on)
+// into the surface step i draws into, when step i commutes with every
+// step between and at least one lies between.
+func joinAt(steps []step, i, dir int) (int, bool) {
+	if steps[i].kind == stepDownload {
+		return 0, false
+	}
+	for j := i + dir; j >= 0 && j < len(steps); j += dir {
+		if steps[j].dst == steps[i].dst {
+			return j, j != i+dir
+		}
+		if steps[j].kind == stepDownload || !commute(&steps[j], &steps[i]) {
+			return 0, false
+		}
+	}
+	return 0, false
+}
 
-// touches reports whether the step reads or writes x.
-func (s *step) touches(x *surface) bool {
-	return x != nil && (s.dst == x || s.src == x || s.tex == x || s.tex2 == x)
+// commute reports whether steps a and b may run in either order: neither
+// touches the part of the surface the other writes.
+func commute(a, b *step) bool { return !clash(a, b, a.dst) && !clash(b, a, b.dst) }
+
+// clash reports whether b touches the part of x that a writes there.
+func clash(a, b *step, x *surface) bool {
+	ra, _ := a.area(x)
+	rb, touches := b.area(x)
+	return touches && rb.Overlaps(ra)
+}
+
+// everywhere is a part of a surface that overlaps every other.
+var everywhere = image.Rectangle{Min: image.Point{X: math.MinInt32, Y: math.MinInt32}, Max: image.Point{X: math.MaxInt32, Y: math.MaxInt32}}
+
+// area is the part of x the step reads or writes, and whether it touches
+// x at all: its region where it draws or copies, what it samples where
+// that is known, all of x where not.
+func (s *step) area(x *surface) (image.Rectangle, bool) {
+	if x == nil {
+		return image.Rectangle{}, false
+	}
+	var r image.Rectangle
+	touches := false
+	if s.dst == x || s.src == x {
+		r, touches = s.region, true
+	}
+	if s.tex == x || s.tex2 == x {
+		reads := everywhere
+		if s.readsKnown {
+			reads = s.reads
+		}
+		r, touches = r.Union(reads), true
+	}
+	return r, touches
 }
 
 // readyRun moves every texture the draws from step i on into its
@@ -1161,6 +1234,7 @@ func (f *frame) composite(s render.State, l *render.Layer, src render.Rect, m re
 	p := shaded(kindComposite, s, 0)
 	p.quad, p.inner = quadOf(s.Bounds.Intersect(f.bounds())), quadOf(src)
 	p.m0, p.m1, p.m2, p.widths = mappedRows(&mp)
+	f.samples(rectOf(src))
 	f.draw(f.on(s), ls, pipeOver, p)
 }
 
@@ -1171,6 +1245,7 @@ func (f *frame) DrawLayer(s render.State, l *render.Layer, src render.Rect, mode
 	}
 	p := shaded(kindTexture, s, flagNoBright)
 	p.quad = quadOf(s.Bounds)
+	f.samples(rectOf(s.Bounds))
 	f.draw(f.on(s), f.layer(l), pipeOver, p)
 }
 
@@ -1438,5 +1513,6 @@ func (f *frame) inPlace(s *surface, r render.Rect, tex2 *surface, kind uint32, p
 	}
 	f.steps = append(f.steps, step{kind: stepCopy, src: s, dst: f.d.filterTemp, region: rectOf(r)})
 	p.quad, p.info = quadOf(r), [4]uint32{kind, 255, 0, flagRaw}
+	f.samples(rectOf(r))
 	f.draw2(s, f.d.filterTemp, tex2, pipeReplace, p)
 }
