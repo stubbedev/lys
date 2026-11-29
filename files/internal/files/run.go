@@ -80,7 +80,7 @@ func Run(paths []string, service bool) error {
 	}
 	defer svc.Close()
 	terminal := func() (string, error) { return launcher.DetectTerminal(svc.Config().Launcher.Terminal) }
-	started, err := apptheme.Start("lys-files", svc.Config(), fontPx, app.WithOpener(opener.Opener(terminal)))
+	started, err := apptheme.Start("lys-files", svc.Config(), fontPx, app.WithOpener(opener.Opener(opener.System, terminal)))
 	if err != nil {
 		return fmt.Errorf("files: %w", err)
 	}

@@ -180,7 +180,7 @@ func (h *host) OpenURI(uri string) {
 			log.Printf("viewer: open %s without an activation token: %v", uri, err)
 		}
 		h.Spawn(func() {
-			err := opener.Open(uri, desktopentry.LaunchContext{ActivationToken: token})
+			err := opener.System().Open(uri, desktopentry.LaunchContext{ActivationToken: token})
 			if err == nil {
 				return
 			}

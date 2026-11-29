@@ -10062,6 +10062,7 @@
     ],
     "testImports": [
       "desktop/fakeclock",
+      "desktop/mime",
       "desktop/opener/openertest",
       "desktop/portal/permissions/permstoretest",
       "desktop/resources",

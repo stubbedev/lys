@@ -30,7 +30,7 @@ func (a App) MimeTypes() []string { return a.file.List(DesktopGroup, "MimeType")
 // replacement of the file: other groups, keys and comments are kept
 // byte for byte, and a desktop-specific list is never written. It is an
 // error when the user has no configuration directory. It writes the
-// list alone; a default is set with opener.SetDefaults, which also
+// list alone; a default is set with opener.Resolver.SetDefaults, which also
 // tells the portal.
 func SetDefaults(id string, mimeTypes []string) error {
 	path, data, err := readUserList()
@@ -56,7 +56,7 @@ func SetDefaults(id string, mimeTypes []string) error {
 // removed associations for them, so the system's lists and the
 // installed apps decide again. The rest of the file is kept byte for
 // byte, and a file that names none of them is left untouched. It
-// writes the list alone; opener.ResetDefaults also tells the portal.
+// writes the list alone; opener.Resolver.ResetDefaults also tells the portal.
 func ResetTypeAssociations(mimeTypes []string) error {
 	path, data, err := readUserList()
 	if err != nil {

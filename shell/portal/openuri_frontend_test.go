@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/desktop/portal/permissions/permstoretest"
@@ -213,6 +214,7 @@ func TestFrontendOpensADefaultSetInLysWithoutAsking(t *testing.T) {
 	permstoretest.Start(t, r.bus, t.TempDir())
 	d := serveDialogs(t, r, true)
 	store := permissions.Store{Conn: r.bus.Conn(t)}
+	resolver := opener.NewResolver(mime.Load(nil), nil)
 	ctx := context.Background()
 	data, opened := openDesktop(t)
 	f := startFrontend(t, r, data)
@@ -239,7 +241,7 @@ func TestFrontendOpensADefaultSetInLysWithoutAsking(t *testing.T) {
 	open(false, "org.chosen.App", true, "a type without a default")
 
 	d.alwaysUse.Store(func(requester, contentType, appID string) {
-		if err := opener.SetDefaults(ctx, store, desktopentry.FileID(appID), []string{contentType}, requester); err != nil {
+		if err := resolver.SetDefaults(ctx, store, desktopentry.FileID(appID), []string{contentType}, requester); err != nil {
 			t.Errorf("always use %s for %s: %v", appID, contentType, err)
 		}
 	})
@@ -248,13 +250,13 @@ func TestFrontendOpensADefaultSetInLysWithoutAsking(t *testing.T) {
 	open(false, "org.chosen.App", false, "after always use")
 	open(false, "org.chosen.App", false, "after always use, again")
 
-	if err := opener.SetDefaults(ctx, store, "org.a.App.desktop", []string{lyspickType}, permissions.HostApp); err != nil {
+	if err := resolver.SetDefaults(ctx, store, "org.a.App.desktop", []string{lyspickType}, permissions.HostApp); err != nil {
 		t.Fatal(err)
 	}
 	open(false, "org.a.App", false, "after the default changed")
 	open(true, "org.chosen.App", true, "with ask")
 
-	if err := opener.ResetDefaults(ctx, store, []string{lyspickType}); err != nil {
+	if err := resolver.ResetDefaults(ctx, store, []string{lyspickType}); err != nil {
 		t.Fatal(err)
 	}
 	open(false, "org.chosen.App", true, "after the default was reset")

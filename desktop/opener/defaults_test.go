@@ -11,21 +11,30 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/desktop/portal/permissions/permstoretest"
 )
 
-// defaultsRig is a user configuration directory and xdg-permission-store
-// on a private bus.
-func defaultsRig(t *testing.T) (config string, store permissions.Store, conn *dbus.Conn) {
+// defaultsRig is a user configuration directory, a resolver whose
+// mimetype database makes application/x-pdf an alias of
+// application/pdf, and xdg-permission-store on a private bus.
+func defaultsRig(t *testing.T) (config string, r Resolver, store permissions.Store, conn *dbus.Conn) {
 	t.Helper()
 	config = t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", config)
 	t.Setenv("XDG_CURRENT_DESKTOP", "")
+	data := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(data, "mime"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(data, "mime", "aliases"), []byte("application/x-pdf application/pdf\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	bus := dbustest.Start(t)
 	permstoretest.Start(t, bus, t.TempDir())
 	conn = bus.Conn(t)
-	return config, permissions.Store{Conn: conn}, conn
+	return config, NewResolver(mime.Load([]string{data}), nil), permissions.Store{Conn: conn}, conn
 }
 
 func portalChoices(t *testing.T, conn *dbus.Conn, contentType string) map[string][]string {
@@ -36,11 +45,12 @@ func portalChoices(t *testing.T, conn *dbus.Conn, contentType string) map[string
 
 // Setting a default writes the user's mimeapps.list and the portal's
 // remembered choice, under the app's app id, for the requester and the
-// host; setting another replaces both, and a reset clears both.
+// host; setting another, through an alias of the type, replaces the
+// portal's choice for the canonical type, and a reset clears both.
 func TestADefaultIsTheListsAndThePortalsChoice(t *testing.T) {
-	config, store, conn := defaultsRig(t)
+	config, r, store, conn := defaultsRig(t)
 	ctx := context.Background()
-	if err := SetDefaults(ctx, store, "org.a.App.desktop", []string{"application/pdf"}, "org.asker.App"); err != nil {
+	if err := r.SetDefaults(ctx, store, "org.a.App.desktop", []string{"application/pdf"}, "org.asker.App"); err != nil {
 		t.Fatal(err)
 	}
 	list, err := os.ReadFile(filepath.Join(config, "mimeapps.list"))
@@ -55,11 +65,11 @@ func TestADefaultIsTheListsAndThePortalsChoice(t *testing.T) {
 		t.Errorf("the portal remembers %v, want %v", got, want)
 	}
 
-	if err := SetDefaults(ctx, store, "org.b.App.desktop", []string{"application/pdf"}, permissions.HostApp); err != nil {
+	if err := r.SetDefaults(ctx, store, "org.b.App.desktop", []string{"application/x-pdf"}, permissions.HostApp); err != nil {
 		t.Fatal(err)
 	}
 	list, _ = os.ReadFile(filepath.Join(config, "mimeapps.list"))
-	if !strings.Contains(string(list), "application/pdf=org.b.App.desktop;\n") {
+	if !strings.Contains(string(list), "application/x-pdf=org.b.App.desktop;\n") {
 		t.Errorf("after the change mimeapps.list reads %q", list)
 	}
 	want = map[string][]string{"org.asker.App": {"org.b.App", "3", "3"}, permissions.HostApp: {"org.b.App", "3", "3"}}
@@ -67,11 +77,11 @@ func TestADefaultIsTheListsAndThePortalsChoice(t *testing.T) {
 		t.Errorf("after the change the portal remembers %v, want %v", got, want)
 	}
 
-	if err := ResetDefaults(ctx, store, []string{"application/pdf"}); err != nil {
+	if err := r.ResetDefaults(ctx, store, []string{"application/pdf", "application/x-pdf"}); err != nil {
 		t.Fatal(err)
 	}
 	list, _ = os.ReadFile(filepath.Join(config, "mimeapps.list"))
-	if strings.Contains(string(list), "application/pdf") {
+	if strings.Contains(string(list), "pdf") {
 		t.Errorf("after the reset mimeapps.list reads %q", list)
 	}
 	if got := portalChoices(t, conn, "application/pdf"); len(got) != 0 {
@@ -81,10 +91,10 @@ func TestADefaultIsTheListsAndThePortalsChoice(t *testing.T) {
 
 // A default the list cannot take is not told to the portal.
 func TestADefaultTheListRefusesLeavesThePortalAlone(t *testing.T) {
-	_, store, conn := defaultsRig(t)
+	_, r, store, conn := defaultsRig(t)
 	t.Setenv("HOME", "")
 	t.Setenv("XDG_CONFIG_HOME", "")
-	err := SetDefaults(context.Background(), store, "org.a.App.desktop", []string{"application/pdf"}, permissions.HostApp)
+	err := r.SetDefaults(context.Background(), store, "org.a.App.desktop", []string{"application/pdf"}, permissions.HostApp)
 	if err == nil || !strings.Contains(err.Error(), "org.a.App.desktop") {
 		t.Errorf("SetDefaults without a config home: %v, want an error naming the app", err)
 	}

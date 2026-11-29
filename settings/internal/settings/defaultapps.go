@@ -151,13 +151,13 @@ type defaultApps struct {
 }
 
 var (
-	setDefaults = func(id string, types []string) error {
+	setDefaults = func(r opener.Resolver, id string, types []string) error {
 		return withPortalChoices(func(ctx context.Context, s permissions.Store) error {
-			return opener.SetDefaults(ctx, s, id, types, permissions.HostApp)
+			return r.SetDefaults(ctx, s, id, types, permissions.HostApp)
 		})
 	}
-	resetDefaults = func(types []string) error {
-		return withPortalChoices(func(ctx context.Context, s permissions.Store) error { return opener.ResetDefaults(ctx, s, types) })
+	resetDefaults = func(r opener.Resolver, types []string) error {
+		return withPortalChoices(func(ctx context.Context, s permissions.Store) error { return r.ResetDefaults(ctx, s, types) })
 	}
 	readUserAssociations = desktopentry.ReadUserAssociations
 )
@@ -211,10 +211,10 @@ func (d *defaultApps) reread(r indexedApps) {
 	d.show(r.ix)
 }
 
-func (d *defaultApps) write(change func() error) {
+func (d *defaultApps) write(change func(opener.Resolver) error) {
 	ix := d.ix
 	async(d.k, func() indexedApps {
-		if err := change(); err != nil {
+		if err := change(ix.resolve); err != nil {
 			return indexedApps{ix, err}
 		}
 		ix.resolve = opener.NewResolver(mime.System(), ix.all)
@@ -285,7 +285,7 @@ func (d *defaultApps) typesReset(types []string) func() {
 	if !d.ix.user.Overrides(types) {
 		return nil
 	}
-	return func() { d.write(func() error { return resetDefaults(types) }) }
+	return func() { d.write(func(r opener.Resolver) error { return resetDefaults(r, types) }) }
 }
 
 func (d *defaultApps) categoryTile(title string, types []string) *appTile {
@@ -297,7 +297,7 @@ func (d *defaultApps) categoryTile(title string, types []string) *appTile {
 	}
 	pick := func(anchor widget.Widget) {
 		openAppPicker(d.k, anchor, apps, func(a desktopentry.App) {
-			d.write(func() error { return setDefaults(a.ID, types) })
+			d.write(func(r opener.Resolver) error { return setDefaults(r, a.ID, types) })
 		})
 	}
 	current, mixed := d.ix.currentOf(types)
@@ -404,7 +404,7 @@ func (d *defaultApps) chooser(title string, types []string) widget.Widget {
 			return
 		}
 		id := apps[i-offset].ID
-		d.write(func() error { return setDefaults(id, types) })
+		d.write(func(r opener.Resolver) error { return setDefaults(r, id, types) })
 	}
 	return row.withControl(dd)
 }

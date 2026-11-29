@@ -180,7 +180,7 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 		}
 		return engine.DetectTerminal(cfg.Launcher.Terminal)
 	}
-	opts := []app.Option{app.WithOpener(opener.Opener(terminal))}
+	opts := []app.Option{app.WithOpener(opener.Opener(opener.System, terminal))}
 	if session != nil {
 		opts = append(opts, app.WithSessionBus(session))
 	}

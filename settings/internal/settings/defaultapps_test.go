@@ -179,7 +179,10 @@ func TestPickingABrowserWritesItsThreeKeysAtOnceFromOneScan(t *testing.T) {
 	t.Cleanup(func() { scanApps = before })
 	var writes [][]string
 	beforeSet := setDefaults
-	setDefaults = func(id string, types []string) error { writes = append(writes, types); return beforeSet(id, types) }
+	setDefaults = func(r opener.Resolver, id string, types []string) error {
+		writes = append(writes, types)
+		return beforeSet(r, id, types)
+	}
 	t.Cleanup(func() { setDefaults = beforeSet })
 	w, f := defaultAppsWindow(t, "")
 	if scans != 1 {
@@ -312,7 +315,7 @@ func TestResetGivesACategoryBackToTheSystemDefault(t *testing.T) {
 func TestAResetThatFailsIsSaid(t *testing.T) {
 	defaultAppsFixture(t)
 	before := resetDefaults
-	resetDefaults = func([]string) error { return errors.New("the list is read-only") }
+	resetDefaults = func(opener.Resolver, []string) error { return errors.New("the list is read-only") }
 	t.Cleanup(func() { resetDefaults = before })
 	w, _ := defaultAppsWindow(t, "")
 	defaultResetButton(t, w.page, "Web browser").OnClick()

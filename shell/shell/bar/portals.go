@@ -62,13 +62,14 @@ func authSignal(e *portaldialogs.Emitter) func(string, portaldialogs.AuthAction)
 // chooser's "always use".
 const setDefaultTimeout = 5 * time.Second
 
-// setDefault is the app chooser's "always use": opener.SetDefaults of
-// one type for the app that asked, with the portal's choices in store.
+// setDefault is the app chooser's "always use": SetDefaults of the
+// user's resolver as it is then, of one type for the app that asked,
+// with the portal's choices in store.
 func setDefault(store permissions.Store) func(id, contentType, requester string) error {
 	return func(id, contentType, requester string) error {
 		ctx, cancel := context.WithTimeout(context.Background(), setDefaultTimeout)
 		defer cancel()
-		return opener.SetDefaults(ctx, store, id, []string{contentType}, requester)
+		return opener.System().SetDefaults(ctx, store, id, []string{contentType}, requester)
 	}
 }
 

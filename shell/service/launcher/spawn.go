@@ -120,7 +120,7 @@ func InPath(program string) bool {
 // resolves it, which is asked only for such an app: with no terminal the
 // error wraps its *NoTerminalError.
 func Open(target, terminal, token string) error {
-	return opener.Open(target, AppContext(terminal, token))
+	return opener.System().Open(target, AppContext(terminal, token))
 }
 
 // AppContext is what the shell starts a desktop entry with: token raises

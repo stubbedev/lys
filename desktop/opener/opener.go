@@ -111,8 +111,13 @@ func (r Resolver) handler(t Target) (desktopentry.App, string, error) {
 	return app, mimeType, nil
 }
 
-// open opens t with its handler in ctx.
-func (r Resolver) open(t Target, ctx desktopentry.LaunchContext) error {
+// Open parses target and opens it in ctx with its default app, typed
+// by r's mimetype database (System is the user's as they are now).
+func (r Resolver) Open(target string, ctx desktopentry.LaunchContext) error {
+	t, err := ParseTarget(target)
+	if err != nil {
+		return err
+	}
 	app, mimeType, err := r.handler(t)
 	if err != nil {
 		return err
@@ -123,24 +128,15 @@ func (r Resolver) open(t Target, ctx desktopentry.LaunchContext) error {
 	return nil
 }
 
-// Open parses target and opens it with the user's default app for it,
-// from the apps and mimeapps.list files as they are now.
-func Open(target string, ctx desktopentry.LaunchContext) error {
-	t, err := ParseTarget(target)
-	if err != nil {
-		return err
-	}
-	return System().open(t, ctx)
-}
-
 // Opener is Open as a lys app's application opens with it
-// (app.WithOpener): uri with its default app, raised by token, a
-// Terminal=true app inside the terminal terminal finds. It reports a
-// target no app opens as unhandled, so the portal's app chooser lets
-// the user pick one.
-func Opener(terminal func() (string, error)) func(uri, token string) (bool, error) {
+// (app.WithOpener): uri with its default app in the resolver resolve
+// gives for each open (System, the lists as they are then), raised by
+// token, a Terminal=true app inside the terminal terminal finds. It
+// reports a target no app opens as unhandled, so the portal's app
+// chooser lets the user pick one.
+func Opener(resolve func() Resolver, terminal func() (string, error)) func(uri, token string) (bool, error) {
 	return func(uri, token string) (bool, error) {
-		err := Open(uri, desktopentry.LaunchContext{ActivationToken: token, Terminal: terminal})
+		err := resolve().Open(uri, desktopentry.LaunchContext{ActivationToken: token, Terminal: terminal})
 		if _, none := errors.AsType[*NoHandlerError](err); none {
 			return false, nil
 		}

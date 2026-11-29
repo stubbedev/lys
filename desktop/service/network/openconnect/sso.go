@@ -384,7 +384,7 @@ var openBrowser = openInBrowser
 // scheme's handler, rather than a configured one: the sign-in has to
 // land in the browser the user is already signed into their IdP with.
 func openInBrowser(url string) error {
-	if err := opener.Open(url, desktopentry.LaunchContext{}); err != nil {
+	if err := opener.System().Open(url, desktopentry.LaunchContext{}); err != nil {
 		log.Printf("vpn: cannot open a browser for the VPN sign-in: %v", err)
 		return authError("cannot open a browser to sign in with")
 	}
