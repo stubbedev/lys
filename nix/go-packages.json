@@ -14088,6 +14088,7 @@
       "strconv",
       "strings",
       "sync",
+      "sync/atomic",
       "weak"
     ],
     "testImports": [
