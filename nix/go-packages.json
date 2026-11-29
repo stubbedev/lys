@@ -5222,6 +5222,23 @@
       "testing"
     ]
   },
+  "lib/third_party/dav1d/internal/cdef": {
+    "imports": [
+      "lib/third_party/dav1d/internal/levels"
+    ],
+    "external": [
+      "math",
+      "math/bits"
+    ],
+    "testImports": [
+      "lib/third_party/dav1d/internal/dsptest"
+    ],
+    "testExternal": [
+      "fmt",
+      "slices",
+      "testing"
+    ]
+  },
   "lib/third_party/dav1d/internal/dsptest": {
     "external": [
       "bufio",
