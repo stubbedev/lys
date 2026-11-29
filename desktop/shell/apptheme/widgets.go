@@ -71,6 +71,12 @@ var plainButtons sync.Once
 // InstallWidgetTheme installs WidgetTheme(p, cfg) and, the first time,
 // the shell's theme-level button rule.
 func InstallWidgetTheme(p *styling.Palette, cfg *config.Config) {
-	widget.SetTheme(WidgetTheme(p, cfg))
+	installPreparedWidgetTheme(widget.PrepareTheme(WidgetTheme(p, cfg)))
+}
+
+// installPreparedWidgetTheme is InstallWidgetTheme with the theme
+// prepared off the loop.
+func installPreparedWidgetTheme(t *widget.PreparedTheme) {
+	widget.SetPreparedTheme(t)
 	plainButtons.Do(func() { widget.AddStylesheet(plainButtonCSS, widget.StylePriorityTheme) })
 }

@@ -70,12 +70,16 @@ type readyBundle struct {
 // parseStylesheet parses a bundle, a seam the tests count.
 var parseStylesheet = widget.ParseStylesheet
 
-// CompiledBundle is a bundle compiled off the loop, for Apply on it.
+// CompiledBundle is a bundle compiled off the loop, for Apply on it:
+// the stylesheet parsed and lys-ui's theme prepared, so applying it
+// parses nothing.
 type CompiledBundle struct {
-	css      string
-	parsed   *widget.ParsedStylesheet
-	palette  config.Palette
-	rendered *styling.Palette
+	css         string
+	parsed      *widget.ParsedStylesheet
+	palette     config.Palette
+	rendered    *styling.Palette
+	widgetTheme *widget.PreparedTheme
+	contrast    bool
 }
 
 // New resolves the palette, compiles the bundle and installs lys-ui's
@@ -83,20 +87,22 @@ type CompiledBundle struct {
 // failure logs and falls back (the configured palette, no user CSS).
 func New(cfg *config.Config) *Theme {
 	t := &Theme{cfg: cfg}
-	t.loaded = t.Bundle()
-	t.Sheet = widget.NewStylesheet(t.loaded, Priority)
+	b := Compile(cfg)
+	t.palette, t.rendered, t.loaded = b.palette, b.rendered, b.css
+	t.Sheet = widget.NewStylesheet("", Priority)
 	t.install = t.Sheet.LoadParsed
-	t.installWidgetTheme()
+	t.install(b.parsed)
+	installWidgetTheme(b)
 	t.userStamp = userStylesStamp()
 	return t
 }
 
-// installWidgetTheme gives lys-ui's widgets the resolved palette, and
-// the stylesheet's prefers-contrast media feature the high-contrast
+// installWidgetTheme gives lys-ui's widgets b's resolved palette, and
+// the stylesheet's prefers-contrast media feature its high-contrast
 // setting.
-func (t *Theme) installWidgetTheme() {
-	InstallWidgetTheme(t.RenderPalette(), t.cfg)
-	widget.SetMediaContrast(t.cfg.Styling.HighContrast)
+func installWidgetTheme(b CompiledBundle) {
+	installPreparedWidgetTheme(b.widgetTheme)
+	widget.SetMediaContrast(b.contrast)
 }
 
 // Bundle builds the bundle's CSS: static, theme,
@@ -123,7 +129,10 @@ func Compile(cfg *config.Config) CompiledBundle {
 		log.Printf("styling: cannot resolve config dir; user styles disabled: %v", err)
 	}
 	bundle := styling.BundleCSS(cfg, palette, rendered) + "\n" + cfg.Animations.CSSOverrides() + "\n" + user
-	return CompiledBundle{css: bundle, parsed: parseStylesheet(bundle), palette: palette, rendered: rendered}
+	return CompiledBundle{
+		css: bundle, parsed: parseStylesheet(bundle), palette: palette, rendered: rendered,
+		widgetTheme: widget.PrepareTheme(WidgetTheme(rendered, cfg)), contrast: cfg.Styling.HighContrast,
+	}
 }
 
 // Apply takes a compiled bundle on the loop. A bundle equal to the loaded one
@@ -139,7 +148,7 @@ func (t *Theme) Apply(b CompiledBundle) {
 	}
 	t.loaded = b.css
 	t.install(b.parsed)
-	t.installWidgetTheme()
+	installWidgetTheme(b)
 }
 
 // Reload recompiles the bundle into the attached stylesheet and

@@ -40,39 +40,38 @@ func ensureThemeSheet() {
 	themeSheetMu.Lock()
 	defer themeSheetMu.Unlock()
 	if themeSheet.Load() == nil {
-		syncThemeSheetLocked(Current())
+		syncThemeSheetLocked(ParseStylesheet(themeCSS(Current())))
 	}
 }
 
-func installTheme(t *Theme) {
+func installTheme(p *PreparedTheme) {
 	themeSheetMu.Lock()
 	defer themeSheetMu.Unlock()
 	changeEnviron(func(e *environment) bool {
-		*e = themedEnvironment(*e, t)
+		*e = themedEnvironment(*e, p.theme)
 		return true
 	})
-	themeChangedLocked()
+	themeChangedLocked(p.layer)
 }
 
 func refreshTheme() {
 	themeSheetMu.Lock()
 	defer themeSheetMu.Unlock()
-	themeChangedLocked()
+	themeChangedLocked(ParseStylesheet(themeCSS(Current())))
 }
 
-func themeChangedLocked() {
+func themeChangedLocked(layer *ParsedStylesheet) {
 	themeGen.Add(1)
 	markDamage()
-	syncThemeSheetLocked(Current())
+	syncThemeSheetLocked(layer)
 }
 
-func syncThemeSheetLocked(t *Theme) {
-	src := themeCSS(t)
+func syncThemeSheetLocked(layer *ParsedStylesheet) {
 	if ts := themeSheet.Load(); ts != nil {
-		ts.Load(src)
+		ts.LoadParsed(layer)
 		return
 	}
-	ts := newStylesheet(ParseStylesheet(src).rules(), StylePriorityTheme, true)
+	ts := newStylesheet(layer.rules(), StylePriorityTheme, true)
 	cascadeMu.Lock()
 	sheets = slices.Insert(sheets, 0, ts)
 	cascadeMu.Unlock()

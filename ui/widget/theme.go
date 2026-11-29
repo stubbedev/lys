@@ -122,12 +122,38 @@ func Current() *Theme { return environ().theme }
 // on the injected library logger (degraded but running: the swap
 // proceeds); with the default logger the warning is discarded and
 // SetTheme never fails.
-func SetTheme(t *Theme) {
+func SetTheme(t *Theme) { SetPreparedTheme(PrepareTheme(t)) }
+
+// PreparedTheme is a Theme with its theme layer parsed, for
+// SetPreparedTheme: preparing parses the layer, which is safe on any
+// goroutine, so a theme change made off the loop costs the loop no
+// parse.
+type PreparedTheme struct {
+	theme *Theme
+	layer *ParsedStylesheet
+	// reduced is the reduced-motion preference the layer's motion
+	// tokens were derived under.
+	reduced bool
+}
+
+// PrepareTheme derives and parses t's theme layer, on any goroutine.
+// Passing nil prepares DarkTheme.
+func PrepareTheme(t *Theme) *PreparedTheme {
 	if t == nil {
 		t = DarkTheme()
 	}
-	installTheme(t)
-	for _, w := range t.contrastWarnings() {
+	reduced := anim.Reduced()
+	return &PreparedTheme{theme: t, layer: ParseStylesheet(themeCSS(t)), reduced: reduced}
+}
+
+// SetPreparedTheme is SetTheme with the theme layer already parsed. A
+// reduced-motion change since PrepareTheme re-derives the layer.
+func SetPreparedTheme(p *PreparedTheme) {
+	if p.reduced != anim.Reduced() {
+		p = PrepareTheme(p.theme)
+	}
+	installTheme(p)
+	for _, w := range p.theme.contrastWarnings() {
 		themeWarn(w)
 	}
 }
