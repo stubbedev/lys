@@ -28,12 +28,14 @@ demos-package:
 
 # The GPU renderer's lys-ui tests on lavapipe, Mesa's CPU Vulkan
 # driver, so they gate without a GPU: every widget golden rendered on
-# the GPU against the CPU's pixels, and the app's GPU frame tests. The
-# renderer's own tests run in lys-lib.
+# the GPU against the CPU's pixels, and the app's GPU frame tests, and
+# the GPU frame gates of the settings window and the bar's dropdowns,
+# which draw through lys-ui. The renderer's own tests run in lys-lib.
 gpu:
     LYS_TEST_GPU=lavapipe go test -count=1 ./widget
     LYS_TEST_GPU=lavapipe go test -count=1 -run GPU ./app
     LYS_TEST_GPU=lavapipe go test -count=1 -run GPU ./media
+    LYS_TEST_GPU=lavapipe go test -count=1 -run '^(TestGPUFramesDoBoundedWork|TestDropdownGPUFramesDoBoundedWork)$' ../settings/internal/settings ../shell/shell/bar
 
 # The same on this host's own GPU, under the validation layer, after a
 # preflight that opens one device through lys-lib's own test: for AMD

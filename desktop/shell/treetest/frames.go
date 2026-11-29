@@ -95,13 +95,15 @@ type frameTimer struct {
 
 // FrameStat is what one frame cost: the CPU time of its phases (Paint
 // covers recording and handing the List to the GPU), the device pixels
-// it painted, the List ops it recorded, its heap allocations, and the
-// scroll moves it copied of those it found.
+// it painted, the List ops it recorded, its heap allocations, the
+// scroll moves it copied of those it found, and in DrawGPU the work the
+// GPU did for it.
 type FrameStat struct {
 	Layout, Collect, Paint time.Duration
 	Painted, Ops           int
 	Allocs, Bytes          uint64
 	Moves, Copied          int
+	GPU                    gpu.FrameStats
 }
 
 // Total is the frame's CPU time.
@@ -296,7 +298,7 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 	if d.mode != DrawRaster {
 		l := cv.Recording()
 		st.Ops = l.Len()
-		d.play(t, l, carry)
+		st.GPU = d.play(t, l, carry)
 		l.End()
 	}
 	painted := time.Now()
@@ -309,12 +311,12 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 
 // play hands the frame's List to its player: the raster canvas, or the
 // GPU, waiting while the GPU is a frame behind as a window waits for its
-// next frame callback.
-func (d *Frames) play(t testing.TB, l *render.List, carry []gpu.Carry) {
+// next frame callback, and returns the work the GPU did for it.
+func (d *Frames) play(t testing.TB, l *render.List, carry []gpu.Carry) gpu.FrameStats {
 	t.Helper()
 	if d.mode == DrawRecorded {
 		l.Paint(d.cv.Reset(d.buf, render.Stride(d.dw), d.dw, d.dh, d.num, 120))
-		return
+		return gpu.FrameStats{}
 	}
 	for {
 		err := d.dev.Render(l, d.tg[d.cur], carry...)
@@ -329,6 +331,7 @@ func (d *Frames) play(t testing.TB, l *render.List, carry []gpu.Carry) {
 	}
 	d.drawn[d.cur] = true
 	d.cur = 1 - d.cur
+	return d.dev.LastFrameStats()
 }
 
 // moveRows moves area's rows of buf by dy device pixels, dropping what
