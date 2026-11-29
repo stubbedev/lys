@@ -42,6 +42,9 @@ const (
 	Targeted
 )
 
+// stateBits is how many bits a State holds.
+const stateBits = 16
+
 // stateByName maps a pseudo-class name to its bit.
 func stateByName(name string) (State, bool) {
 	switch name {

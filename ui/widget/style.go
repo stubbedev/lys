@@ -118,6 +118,9 @@ type sensitivity struct {
 	// ancestor and on a sibling: a flip of one restyles the flipped
 	// widget's subtree, or its parent's.
 	ancestor, sibling factSet
+	// stateSubjects are, per state bit, the subjects of the selectors
+	// reading it on an ancestor: what a flip of it restyles below.
+	stateSubjects [16]style.Subjects
 	// structural is style.Sensitivity's Structural, and the struct*
 	// facts its Struct* ones: which siblings a change restyles.
 	structural                                        bool
@@ -336,6 +339,9 @@ func publishCascade() (missing []*style.FontFace) {
 			c.sens.media = true
 		}
 		c.sens.ancestor.add(sn.AncestorStates, sn.AncestorClasses)
+		for b := range c.sens.stateSubjects {
+			c.sens.stateSubjects[b].Union(&sn.AncestorStateSubjects[b])
+		}
 		c.sens.sibling.add(sn.SiblingStates, sn.SiblingClasses)
 		c.sens.structural = c.sens.structural || sn.Structural
 		c.sens.structEdges = c.sens.structEdges || sn.StructEdges
@@ -1308,7 +1314,7 @@ func (n *node) SetID(id string) {
 		return
 	}
 	n.id = id
-	n.invalidateScope(true, true)
+	n.invalidateScope(wholeSubtree, true)
 }
 
 // ID returns the style id, empty when none is set.
@@ -1330,12 +1336,12 @@ func (n *node) SetAttr(name, value string) {
 				return
 			}
 			n.attrs[i].Value = value
-			n.invalidateScope(true, true)
+			n.invalidateScope(wholeSubtree, true)
 			return
 		}
 	}
 	n.attrs = append(n.attrs, style.Attr{Name: name, Value: value})
-	n.invalidateScope(true, true)
+	n.invalidateScope(wholeSubtree, true)
 }
 
 // RemoveAttr drops one data attribute; dropping one the widget does
@@ -1344,7 +1350,7 @@ func (n *node) RemoveAttr(name string) {
 	for i := range n.attrs {
 		if n.attrs[i].Name == name {
 			n.attrs = slices.Delete(n.attrs, i, i+1)
-			n.invalidateScope(true, true)
+			n.invalidateScope(wholeSubtree, true)
 			return
 		}
 	}
@@ -1452,7 +1458,7 @@ func (n *node) SetElement(name string) {
 		return
 	}
 	n.element = name
-	n.invalidateScope(true, true)
+	n.invalidateScope(wholeSubtree, true)
 }
 
 // Element returns the element name the widget matches: the override
@@ -2549,11 +2555,15 @@ func inkOf(v *style.Values) render.Insets {
 // pre-order — and repaints only if its values actually moved (the
 // restyle diff invalidates). A widget SetVisible hides is marked, and
 // what it holds only once it shows again.
-func restyleSubtree(w Widget) {
-	withKidStack(func(s *kidStack) { restyleBelow(s, w) })
+func restyleSubtree(w Widget) { restyleSubtreeIn(w, wholeSubtree) }
+
+// restyleSubtreeIn is restyleSubtree for the nodes below w that reach
+// takes in.
+func restyleSubtreeIn(w Widget, reach subtreeReach) {
+	withKidStack(func(s *kidStack) { restyleBelow(s, w, reach) })
 }
 
-func restyleBelow(s *kidStack, w Widget) {
+func restyleBelow(s *kidStack, w Widget, reach subtreeReach) {
 	s.each(func(kids []Widget) []Widget {
 		kids = appendStyleKids(w, kids)
 		if n := nodeOf(w); n != nil {
@@ -2563,15 +2573,22 @@ func restyleBelow(s *kidStack, w Widget) {
 	}, func(k Widget) {
 		n := nodeOf(k)
 		if n == nil {
-			restyleBelow(s, k)
+			restyleBelow(s, k, reach)
 			return
 		}
 		if n.cs == nil && !n.styledBelow {
 			return
 		}
+		if !n.hidden && !reach.takes(n, k) {
+			restyleBelow(s, k, reach)
+			return
+		}
 		n.markStyleDirty()
+		if !reach.whole {
+			markPartOwners(n, k)
+		}
 		if !n.hidden {
-			restyleBelow(s, k)
+			restyleBelow(s, k, reach)
 			return
 		}
 		if n.self == nil {
@@ -2580,6 +2597,18 @@ func restyleBelow(s *kidStack, w Widget) {
 		n.styleOwed = true
 	})
 	markDamage()
+}
+
+// markPartOwners marks stale the owners of w, the node n, while w is
+// a style part: a part restyles only as its owner does (restyleParts).
+func markPartOwners(n *node, w Widget) {
+	for _, part := w.(styleParter); part; _, part = w.(styleParter) {
+		if n = parentNodeOf(n); n == nil || n.self == nil {
+			return
+		}
+		n.markStyleDirty()
+		w = n.self
+	}
 }
 
 // styleKids are the widgets that inherit from w: its Children, or what
@@ -2632,7 +2661,7 @@ func restyleChildren(w Widget, at ...int) {
 		}, func(k Widget) {
 			n := nodeOf(k)
 			if n == nil {
-				restyleBelow(s, k)
+				restyleBelow(s, k, wholeSubtree)
 				return
 			}
 			if n.cs == nil && !n.styledBelow {
@@ -2640,7 +2669,7 @@ func restyleChildren(w Widget, at ...int) {
 			}
 			n.markStyleDirty()
 			if sens.structBelow {
-				restyleBelow(s, k)
+				restyleBelow(s, k, wholeSubtree)
 			}
 		})
 	})
@@ -2740,6 +2769,35 @@ func (n *node) invalidateState(changed style.State) {
 	n.invalidateScope(stateScope(changed))
 }
 
+// subtreeReach is which nodes below a flipped one a restyle takes:
+// every one when whole, else the subjects of the rules reading one of
+// the states on an ancestor (style.Sensitivity's
+// AncestorStateSubjects), the invalidation sets of a browser's style
+// engine. A node it takes restyles its own subtree in turn when its
+// inherited values move.
+type subtreeReach struct {
+	whole  bool
+	states style.State
+}
+
+var wholeSubtree = subtreeReach{whole: true}
+
+func (r subtreeReach) none() bool { return !r.whole && r.states == 0 }
+
+// takes reports whether the restyle takes n, the node of w.
+func (r subtreeReach) takes(n *node, w Widget) bool {
+	if r.whole {
+		return true
+	}
+	subs := &cascadeOf().sens.stateSubjects
+	for b := range subs {
+		if r.states&(1<<b) != 0 && subs[b].Has(n.elementOf(w), n.id, n.classes.list()) {
+			return true
+		}
+	}
+	return false
+}
+
 // restyleState is invalidateState for the propagated states — the
 // hover chain and focus-within — on n, which no widget paints from
 // itself: the cascade is marked stale, and only a moved
@@ -2754,18 +2812,19 @@ func (n *node) restyleState(changed style.State) {
 }
 
 // stateScope is what a flip of the state bits in changed restyles
-// beyond the flipped widget: its subtree when a selector reads one of
-// them on an ancestor (or a :has() reads anything), its parent's
-// subtree when one reads them on a sibling.
-func stateScope(changed style.State) (sub, sib bool) {
+// beyond the flipped widget: below it, the subjects of the selectors
+// reading one of them on an ancestor (all of it when a :has() reads
+// anything), and its parent's subtree when one reads them on a
+// sibling.
+func stateScope(changed style.State) (sub subtreeReach, sib bool) {
 	sens := &cascadeOf().sens
-	return sens.ancestor.states&changed != 0 || sens.has, sens.sibling.states&changed != 0
+	return subtreeReach{whole: sens.has, states: sens.ancestor.states & changed}, sens.sibling.states&changed != 0
 }
 
 // invalidateClasses is invalidateState for a class-list change.
 func (n *node) invalidateClasses(changed []string) {
 	sens := &cascadeOf().sens
-	n.invalidateScope(sens.ancestor.readsClass(changed) || sens.has, sens.sibling.readsClass(changed))
+	n.invalidateScope(subtreeReach{whole: sens.ancestor.readsClass(changed) || sens.has}, sens.sibling.readsClass(changed))
 }
 
 // invalidateScope marks n stale, and its subtree when sub, and its
@@ -2773,7 +2832,7 @@ func (n *node) invalidateClasses(changed []string) {
 // ancestor's match reads this node's facts, so its chain goes stale
 // too. A widget that has never been arranged has no subtree links
 // yet: its first restyle happens anyway.
-func (n *node) invalidateScope(sub, sib bool) {
+func (n *node) invalidateScope(sub subtreeReach, sib bool) {
 	n.invalidateStyle()
 	if cascadeOf().sens.has && !n.unseen() {
 		for p := parentNodeOf(n); p != nil; p = parentNodeOf(p) {
@@ -2788,15 +2847,18 @@ func (n *node) invalidateScope(sub, sib bool) {
 // sub, the parent's children (and theirs) when sib. A root, which has
 // no siblings, restyles its own subtree; only its moved values repaint.
 // A widget never styled and in no tree has no dependents yet.
-func (n *node) scope(sub, sib bool) {
-	if !sub && !sib || n.unseen() {
+func (n *node) scope(sub subtreeReach, sib bool) {
+	if sub.none() && !sib || n.unseen() {
 		return
 	}
 	if sib && n.parent != nil {
 		restyleSubtree(n.parent)
 		return
 	}
-	restyleSubtree(n.self)
+	if sib {
+		sub = wholeSubtree
+	}
+	restyleSubtreeIn(n.self, sub)
 }
 
 // setHoverChain moves the hover chain from old's ancestry to new's: a

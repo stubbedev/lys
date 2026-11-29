@@ -187,6 +187,10 @@ type Sensitivity struct {
 	// AncestorStates are the state bits some selector tests on a
 	// non-rightmost compound.
 	AncestorStates State
+	// AncestorStateSubjects are, per state bit, the subjects of the
+	// rules testing it on an ancestor: what a flip of the bit can
+	// restyle below the flipped node.
+	AncestorStateSubjects [stateBits]Subjects
 	// AncestorClasses are the classes some selector tests on a
 	// non-rightmost compound.
 	AncestorClasses map[string]bool
@@ -1507,7 +1511,9 @@ func (p *parser) add(sel selector, block, start *Block) {
 	if r.pseudo != "" {
 		s.sens.Pseudo = true
 	}
-	s.noteSelector(&sel, readSelf)
+	right := &sel.parts[len(sel.parts)-1]
+	key := bucketKeyOf(right)
+	s.noteSelector(&sel, readSelf, key)
 	for i := range block.decls {
 		if d := &block.decls[i]; d.meta {
 			if d.name == "counter-reset" || d.name == "counter-increment" || counterContent(d.val) {
@@ -1520,26 +1526,99 @@ func (p *parser) add(sel selector, block, start *Block) {
 			s.sens.Revert = true
 		}
 	}
-	right := &sel.parts[len(sel.parts)-1]
-	switch {
-	case right.id != "":
+	switch key.kind {
+	case bucketID:
 		if s.byID == nil {
 			s.byID = map[string][]int32{}
 		}
-		s.byID[right.id] = append(s.byID[right.id], idx)
-	case len(right.classes) > 0:
+		s.byID[key.name] = append(s.byID[key.name], idx)
+	case bucketClass:
 		if s.byClass == nil {
 			s.byClass = map[string][]int32{}
 		}
-		s.byClass[right.classes[0]] = append(s.byClass[right.classes[0]], idx)
-	case right.element != "":
+		s.byClass[key.name] = append(s.byClass[key.name], idx)
+	case bucketElement:
 		if s.byElement == nil {
 			s.byElement = map[string][]int32{}
 		}
-		s.byElement[right.element] = append(s.byElement[right.element], idx)
+		s.byElement[key.name] = append(s.byElement[key.name], idx)
 	default:
 		s.universal = append(s.universal, idx)
 	}
+}
+
+// bucketKind is what files a rule: its subject's id, else its first
+// class, else its element, else nothing (the universal bucket).
+type bucketKind uint8
+
+const (
+	bucketUniversal bucketKind = iota
+	bucketID
+	bucketClass
+	bucketElement
+)
+
+// bucketKey is the bucket a rule is filed under.
+type bucketKey struct {
+	kind bucketKind
+	name string
+}
+
+// bucketKeyOf is the bucket of a rule whose rightmost compound is
+// right.
+func bucketKeyOf(right *compound) bucketKey {
+	switch {
+	case right.id != "":
+		return bucketKey{bucketID, right.id}
+	case len(right.classes) > 0:
+		return bucketKey{bucketClass, right.classes[0]}
+	case right.element != "":
+		return bucketKey{bucketElement, right.element}
+	}
+	return bucketKey{}
+}
+
+// Subjects are rule subjects by what files them: a node with one of
+// the ids, classes or elements is one, and every node is when All.
+type Subjects struct {
+	All      bool
+	IDs      map[string]bool
+	Classes  map[string]bool
+	Elements map[string]bool
+}
+
+// add records the subjects filed under k.
+func (s *Subjects) add(k bucketKey) {
+	switch k.kind {
+	case bucketID:
+		s.IDs = addClasses(s.IDs, []string{k.name})
+	case bucketClass:
+		s.Classes = addClasses(s.Classes, []string{k.name})
+	case bucketElement:
+		s.Elements = addClasses(s.Elements, []string{k.name})
+	default:
+		s.All = true
+	}
+}
+
+// Union adds o's subjects to s.
+func (s *Subjects) Union(o *Subjects) {
+	s.All = s.All || o.All
+	for _, pair := range [...]struct {
+		dst *map[string]bool
+		src map[string]bool
+	}{
+		{&s.IDs, o.IDs}, {&s.Classes, o.Classes}, {&s.Elements, o.Elements},
+	} {
+		for k := range pair.src {
+			*pair.dst = addClasses(*pair.dst, []string{k})
+		}
+	}
+}
+
+// Has reports whether a node of element, id and classes is a subject.
+func (s *Subjects) Has(element, id string, classes []string) bool {
+	return s.All || s.Elements[element] || id != "" && s.IDs[id] || slices.ContainsFunc(classes, func(c string) bool { return s.Classes[c] })
 }
 
 // factRead is where a compound's facts are read relative to the node a
@@ -1566,9 +1645,9 @@ func combRead(comb byte) factRead {
 
 // noteSelector records the facts sel's compounds test, its rightmost
 // compound read at right.
-func (s *Sheet) noteSelector(sel *selector, right factRead) {
+func (s *Sheet) noteSelector(sel *selector, right factRead, subject bucketKey) {
 	last := len(sel.parts) - 1
-	s.noteCompound(&sel.parts[last], right)
+	s.noteCompound(&sel.parts[last], right, subject)
 	below := right == readAncestor
 	for i := last - 1; i >= 0; i-- {
 		comb := sel.combs[i]
@@ -1582,7 +1661,7 @@ func (s *Sheet) noteSelector(sel *selector, right factRead) {
 		if below && (comb == '+' || comb == '~' || positional(&sel.parts[i])) {
 			s.sens.StructBelow = true
 		}
-		s.noteCompound(&sel.parts[i], combRead(comb))
+		s.noteCompound(&sel.parts[i], combRead(comb), subject)
 	}
 }
 
@@ -1600,7 +1679,7 @@ func positional(c *compound) bool { return c.structs&structPositions != 0 || len
 // read where c is, an :nth-*(of S) argument on c's siblings, and a
 // :has() argument on c's following siblings or below c, where the
 // :has() sensitivity covers it.
-func (s *Sheet) noteCompound(c *compound, read factRead) {
+func (s *Sheet) noteCompound(c *compound, read factRead, subject bucketKey) {
 	if positional(c) {
 		s.sens.Structural = true
 	}
@@ -1620,6 +1699,11 @@ func (s *Sheet) noteCompound(c *compound, read factRead) {
 	switch read {
 	case readAncestor:
 		s.sens.AncestorStates |= c.state
+		for b := range stateBits {
+			if c.state&(1<<b) != 0 {
+				s.sens.AncestorStateSubjects[b].add(subject)
+			}
+		}
 		s.sens.AncestorClasses = addClasses(s.sens.AncestorClasses, c.classes)
 	case readSibling:
 		s.sens.SiblingStates |= c.state
@@ -1628,20 +1712,20 @@ func (s *Sheet) noteCompound(c *compound, read factRead) {
 	for _, lists := range [...][]isList{c.not, c.isLists} {
 		for i := range lists {
 			for j := range lists[i].sels {
-				s.noteSelector(&lists[i].sels[j], read)
+				s.noteSelector(&lists[i].sels[j], read, subject)
 			}
 		}
 	}
 	for i := range c.nths {
 		for j := range c.nths[i].of {
-			s.noteSelector(&c.nths[i].of[j], readSibling)
+			s.noteSelector(&c.nths[i].of[j], readSibling, subject)
 		}
 	}
 	for i := range c.has {
 		s.sens.HasRelational = true
 		for j := range c.has[i] {
 			arg := &c.has[i][j]
-			s.noteSelector(&arg.sel, hasRead(arg.comb))
+			s.noteSelector(&arg.sel, hasRead(arg.comb), subject)
 		}
 	}
 }
