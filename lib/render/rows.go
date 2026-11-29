@@ -152,7 +152,7 @@ func (c *Canvas) ClearIn(r Rect) bool {
 
 // row is the byte row of c's pixels x0 <= x < x0+w on line y.
 func (c *Canvas) row(x0, y, w int) []byte {
-	o := y*c.stride + x0*4
+	o := c.at(x0, y)
 	return c.data[o : o+w*4 : o+w*4]
 }
 

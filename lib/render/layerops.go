@@ -22,9 +22,9 @@ func (l *Layer) copyFrom(c *Canvas, region Rect) {
 		c.record(opArgs{kind: opSnapshot, layer: l, r: region})
 		return
 	}
+	region = region.Intersect(l.cv.Rect()).Intersect(c.Rect())
 	for y := region.Y; y < region.Y+region.H; y++ {
-		o := y*c.stride + region.X*4
-		copy(l.cv.data[o:o+region.W*4], c.data[o:o+region.W*4])
+		copy(l.cv.data[l.cv.at(region.X, y):l.cv.at(region.X+region.W, y)], c.data[c.at(region.X, y):c.at(region.X+region.W, y)])
 	}
 	l.cv.touched += region.W * region.H
 }
@@ -86,7 +86,7 @@ func (c *Canvas) CompositeCrossFade(from, to *Layer, region Rect, t float64) {
 			panic(fmt.Sprintf("render: CompositeCrossFade of a %dx%d layer onto a %dx%d canvas", l.cv.w, l.cv.h, c.w, c.h))
 		}
 	}
-	r := region.Intersect(c.clip).Intersect(c.Rect())
+	r := region.Intersect(c.clip).Intersect(c.Rect()).Intersect(from.cv.Rect()).Intersect(to.cv.Rect())
 	if r.Empty() || c.alphaScale == 0 {
 		return
 	}

@@ -1,7 +1,10 @@
 package render
 
 import (
+	"bytes"
+	"maps"
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -56,23 +59,30 @@ func layerCanvas(w, h int, bg Color) *Canvas {
 
 func TestLayerReuseAndClear(t *testing.T) {
 	c := layerCanvas(8, 8, RGB(0, 0, 0))
-	l := c.Layer(nil, Rect{X: 1, Y: 1, W: 4, H: 4})
-	l.Canvas().FillRect(Rect{W: 8, H: 8}, RGB(255, 0, 0))
-	if got := l.Canvas().get(0, 0); got != 0 {
-		t.Errorf("drawing escaped the region: (0,0) = %v", got)
+	region := Rect{X: 1, Y: 1, W: 4, H: 4}
+	l := c.Layer(nil, region)
+	if got := l.Canvas().Rect(); got != region {
+		t.Fatalf("the layer holds %v, want only its region %v", got, region)
 	}
+	if got := l.mem.s.Len(); got != Stride(region.W)*region.H {
+		t.Errorf("the layer of a %v region holds %d bytes, want %d", region, got, Stride(region.W)*region.H)
+	}
+	l.Canvas().FillRect(Rect{W: 8, H: 8}, RGB(255, 0, 0))
 	if got := l.Canvas().get(2, 2); got != RGB(255, 0, 0) {
 		t.Errorf("drawing missed the region: (2,2) = %v", got)
 	}
-	again := c.Layer(l, Rect{X: 1, Y: 1, W: 4, H: 4})
+	again := c.Layer(l, region)
 	if again != l {
 		t.Error("a same-size layer was reallocated")
 	}
 	if got := again.Canvas().get(2, 2); got != 0 {
 		t.Errorf("the region was not cleared: %v", got)
 	}
-	if other := layerCanvas(9, 8, 0).Layer(l, Rect{W: 2, H: 2}); other == l {
-		t.Error("a layer of the wrong size was reused")
+	if smaller := layerCanvas(9, 8, 0).Layer(l, Rect{W: 2, H: 2}); smaller != l || smaller.Canvas().Rect() != (Rect{W: 2, H: 2}) {
+		t.Error("a layer for a smaller region did not reuse the buffer it fits in")
+	}
+	if bigger := c.Layer(l, Rect{W: 8, H: 8}); bigger.Canvas().Rect() != (Rect{W: 8, H: 8}) {
+		t.Errorf("a layer grown to the whole canvas holds %v", bigger.Canvas().Rect())
 	}
 }
 
@@ -181,3 +191,78 @@ func TestLayerCrossFade(t *testing.T) {
 }
 
 func near8(got, want uint8) bool { return got+1 >= want && got <= want+1 }
+
+// TestALayerOfItsRegionPaintsAsAWholeCanvasLayerDoes pins the layers
+// that hold only their region to the pixels of the whole-canvas layers
+// they replaced: the same content, composited, cross-faded, blended,
+// masked, filtered and snapshotted, lands byte for byte the same.
+func TestALayerOfItsRegionPaintsAsAWholeCanvasLayerDoes(t *testing.T) {
+	const w, h = 64, 48
+	region := Rect{X: 9, Y: 7, W: 37, H: 23}
+	content := func(cv *Canvas, tint Color) {
+		cv.FillRect(Rect{W: w, H: h}, RGBA(20, 40, 200, 160))
+		cv.RoundedRect(Rect{X: 12, Y: 9, W: 30, H: 17}, 6, tint)
+		cv.Line(5, 5, 50, 40, 3, RGB(250, 250, 20))
+	}
+	path := &Path{}
+	RoundedRectPath(path, Rect{X: 10, Y: 8, W: 33, H: 20}, UniformCorners(7))
+	var blur Filters
+	blur.Append(FilterOp{Kind: FilterBlur, Amount: 2})
+	ops := map[string]func(dst *Canvas, layer func(tint Color) *Layer){
+		"composite": func(dst *Canvas, layer func(Color) *Layer) {
+			dst.Composite(layer(RGB(200, 10, 10)), region, Identity, 0.7)
+		},
+		"translate": func(dst *Canvas, layer func(Color) *Layer) {
+			dst.Composite(layer(RGB(200, 10, 10)), region, Translate(7, -3), 1)
+		},
+		"scale": func(dst *Canvas, layer func(Color) *Layer) {
+			dst.Composite(layer(RGB(200, 10, 10)), region, Scale(1.3, 0.8).About(20, 20), 1)
+		},
+		"cross-fade": func(dst *Canvas, layer func(Color) *Layer) {
+			dst.CompositeCrossFade(layer(RGB(200, 10, 10)), layer(RGB(10, 200, 10)), region, 0.35)
+		},
+		"blend": func(dst *Canvas, layer func(Color) *Layer) {
+			dst.DrawLayer(layer(RGB(200, 10, 10)), region, BlendMultiply)
+		},
+		"path mask": func(dst *Canvas, layer func(Color) *Layer) {
+			l := layer(RGB(200, 10, 10))
+			l.ApplyPathMask(path, region)
+			dst.DrawLayer(l, region, BlendNormal)
+		},
+		"blur": func(dst *Canvas, layer func(Color) *Layer) {
+			l := layer(RGB(200, 10, 10))
+			ApplyFilters(l, region, &blur, FilterShape{})
+			dst.DrawLayer(l, region, BlendNormal)
+		},
+		"snapshot": func(dst *Canvas, layer func(Color) *Layer) {
+			l := dst.ScratchSnapshot(region)
+			dst.ClearDevice(dst.Rect(), RGB(0, 0, 0))
+			dst.Composite(l, region, Translate(3, 2), 1)
+			l.Release()
+		},
+	}
+	for _, name := range slices.Sorted(maps.Keys(ops)) {
+		op := ops[name]
+		t.Run(name, func(t *testing.T) {
+			paint := func(whole bool) []byte {
+				dst := layerCanvas(w, h, RGB(30, 30, 30))
+				content(dst, RGB(90, 90, 90))
+				op(dst, func(tint Color) *Layer {
+					at := region
+					if whole {
+						at = dst.Rect()
+					}
+					l := dst.Layer(nil, at)
+					prev := l.Canvas().PushClipDevice(region)
+					content(l.Canvas(), tint)
+					l.Canvas().PopClip(prev)
+					return l
+				})
+				return dst.data
+			}
+			if got, want := paint(false), paint(true); !bytes.Equal(got, want) {
+				t.Error("a layer of its region paints otherwise than a whole-canvas layer")
+			}
+		})
+	}
+}

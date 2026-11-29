@@ -84,8 +84,8 @@ func TestReuseLayerOnARasterCanvasNeedsTheSameLiveLayer(t *testing.T) {
 	if NewScaled(make([]byte, Stride(8)*8), Stride(8), 8, 8, 2, 1).ReuseLayer(l, region) {
 		t.Error("a layer of another scale was reused")
 	}
-	if New(make([]byte, Stride(9)*8), Stride(9), 8, 8).ReuseLayer(l, region) {
-		t.Error("a layer of another stride was reused")
+	if c.ReuseLayer(l, Rect{W: 8, H: 8}) {
+		t.Error("a layer was reused for more than the region it holds")
 	}
 	s := c.ScratchLayer(region)
 	if c.ReuseLayer(s, region) {

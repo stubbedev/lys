@@ -29,12 +29,13 @@ func (c *Canvas) ScratchLayer(region Rect) *Layer {
 	if c.rec != nil {
 		return c.recordLayer(nil, region, true)
 	}
-	need := c.stride * c.h
+	r := region.Intersect(c.Rect())
+	need := max(Stride(r.W)*r.H, 4)
 	scratchLayers.mu.Lock()
 	var l *Layer
 	best := -1
 	for i, f := range scratchLayers.free {
-		if cap(f.buf) >= need && (best < 0 || cap(f.buf) < cap(scratchLayers.free[best].buf)) {
+		if f.mem.s.Len() >= need && (best < 0 || f.mem.s.Len() < scratchLayers.free[best].mem.s.Len()) {
 			best = i
 		}
 	}
@@ -83,7 +84,7 @@ func (l *Layer) Release() {
 }
 
 // TrimLayers frees the pooled scratch layers and hands their pages
-// back: a whole canvas each, kept so the next effect allocates none. An
+// back: up to a whole canvas each, kept so the next effect allocates none. An
 // application calls it once it has been idle a while; the next
 // ScratchLayer allocates again.
 func TrimLayers() error {

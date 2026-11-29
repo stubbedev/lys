@@ -245,7 +245,7 @@ func (l *List) Scale() (num, denom int) { return l.num, l.denom }
 // ApplyState gives c the clip, opacity and brightness of s: a player
 // rasterizing one recorded call onto a canvas of its own.
 func (c *Canvas) ApplyState(s State) {
-	c.clip, c.alpha, c.bright = s.Clip, s.Alpha, s.Bright
+	c.clip, c.alpha, c.bright = s.Clip.Intersect(c.area), s.Alpha, s.Bright
 	c.rescaleAlpha()
 }
 

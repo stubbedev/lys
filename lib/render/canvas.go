@@ -25,7 +25,10 @@ type Canvas struct {
 	data   []byte
 	stride int
 	w, h   int
-	clip   Rect
+	// area is the device rect data holds, its first pixel at area's
+	// origin: the whole canvas, or a layer's bounds within it.
+	area Rect
+	clip Rect
 	// num/denom is the device scale: device pixels per logical pixel.
 	num, denom int
 	// touched counts the pixels drawn so far. Paint-count tests read
@@ -102,7 +105,7 @@ func NewScaled(data []byte, stride, width, height, num, denom int) *Canvas {
 		panic(fmt.Sprintf("render: invalid device scale %d/%d", num, denom))
 	}
 	c := &Canvas{
-		data: data, stride: stride, w: width, h: height, num: num, denom: denom,
+		data: data, stride: stride, w: width, h: height, area: Rect{W: width, H: height}, num: num, denom: denom,
 		alpha: 1, alphaScale: 255,
 	}
 	c.clip = c.Rect()
@@ -131,6 +134,7 @@ func (c *Canvas) resetFrame(width, height, num, denom int) {
 		panic(fmt.Sprintf("render: invalid device scale %d/%d", num, denom))
 	}
 	c.w, c.h = width, height
+	c.area = Rect{W: width, H: height}
 	c.num, c.denom = num, denom
 	c.alpha, c.alphaScale = 1, 255
 	c.bright = 0
@@ -172,10 +176,13 @@ func MapRect(r Rect, num, denom int) Rect {
 // MapRect maps the logical rect r into device pixels on this canvas.
 func (c *Canvas) MapRect(r Rect) Rect { return MapRect(r, c.num, c.denom) }
 
-// Rect returns the full canvas bounds in device pixels.
-func (c *Canvas) Rect() Rect {
-	return Rect{X: 0, Y: 0, W: c.w, H: c.h}
-}
+// Rect returns the device rect the canvas holds pixels for: the whole
+// canvas, or a layer's bounds within it, which is all that can be drawn
+// onto or read from it.
+func (c *Canvas) Rect() Rect { return c.area }
+
+// at is the offset in data of the device pixel (x, y).
+func (c *Canvas) at(x, y int) int { return (y-c.area.Y)*c.stride + (x-c.area.X)*4 }
 
 // PushClip narrows subsequent drawing to the intersection of the
 // logical rect r, mapped to device pixels the way FillRect maps, and
@@ -264,7 +271,7 @@ func (c *Canvas) blendRun(x0, x1, y int, src Color) {
 		return
 	}
 	c.touched += x1 - x0
-	row := c.data[y*c.stride+x0*4 : y*c.stride+x1*4]
+	row := c.data[c.at(x0, y):c.at(x1, y)]
 	if src.A() == 0xff {
 		binary.LittleEndian.PutUint32(row, uint32(src))
 		for n := 4; n < len(row); n *= 2 {
@@ -310,7 +317,7 @@ func (c *Canvas) blendMask(x0, y int, mask []uint8, col Color) {
 		return
 	}
 	opaque := col.A() == 0xff
-	base := y*c.stride + x0*4
+	base := c.at(x0, y)
 	row := c.data[base : base+len(mask)*4]
 	for i, m := range mask {
 		if m == 0 {
@@ -338,14 +345,14 @@ func modulate(col Color, scale uint32) Color {
 // get returns the pixel value at (x, y). Callers must ensure the pixel
 // is inside both the canvas and the clip.
 func (c *Canvas) get(x, y int) Color {
-	o := y*c.stride + x*4
+	o := c.at(x, y)
 	return Color(binary.LittleEndian.Uint32(c.data[o : o+4]))
 }
 
 // set overwrites the pixel at (x, y).
 func (c *Canvas) set(x, y int, v Color) {
 	c.touched++
-	o := y*c.stride + x*4
+	o := c.at(x, y)
 	binary.LittleEndian.PutUint32(c.data[o:o+4], uint32(v))
 }
 
@@ -370,13 +377,13 @@ func (c *Canvas) ClearDevice(r Rect, col Color) {
 	}
 	// The first row fills by doubling copies of one pixel; every later
 	// row copies it whole.
-	first := c.data[r.Y*c.stride+r.X*4 : r.Y*c.stride+(r.X+r.W)*4]
+	first := c.data[c.at(r.X, r.Y):c.at(r.X+r.W, r.Y)]
 	binary.LittleEndian.PutUint32(first, uint32(col))
 	for n := 4; n < len(first); n *= 2 {
 		copy(first[n:], first[:n])
 	}
 	for y := r.Y + 1; y < r.Y+r.H; y++ {
-		copy(c.data[y*c.stride+r.X*4:y*c.stride+(r.X+r.W)*4], first)
+		copy(c.data[c.at(r.X, y):c.at(r.X+r.W, y)], first)
 	}
 	c.touched += r.W * r.H
 }
@@ -409,9 +416,9 @@ func (c *Canvas) FillRectDevice(r Rect, col Color) {
 	c.blendRun(r.X, r.X+r.W, r.Y, col)
 	if src, ok := c.shade(col); ok && src.A() == 0xff {
 		// An opaque fill overwrites: every later row copies the first.
-		first := c.data[r.Y*c.stride+r.X*4 : r.Y*c.stride+(r.X+r.W)*4]
+		first := c.data[c.at(r.X, r.Y):c.at(r.X+r.W, r.Y)]
 		for y := r.Y + 1; y < r.Y+r.H; y++ {
-			copy(c.data[y*c.stride+r.X*4:y*c.stride+(r.X+r.W)*4], first)
+			copy(c.data[c.at(r.X, y):c.at(r.X+r.W, y)], first)
 		}
 		c.touched += r.W * (r.H - 1)
 		return
@@ -438,14 +445,13 @@ func (c *Canvas) DrawCanvasDevice(src *Canvas, x, y int) {
 	if src.rec != nil {
 		panic("render: DrawCanvasDevice of a recording canvas onto a raster one")
 	}
-	dr := Rect{X: x, Y: y, W: src.w, H: src.h}.Intersect(c.clip)
+	dr := Rect{X: x + src.area.X, Y: y + src.area.Y, W: src.area.W, H: src.area.H}.Intersect(c.clip)
 	if dr.Empty() {
 		return
 	}
 	for py := dr.Y; py < dr.Y+dr.H; py++ {
-		row := src.data[(py-y)*src.stride:]
 		for px := dr.X; px < dr.X+dr.W; px++ {
-			col := Color(binary.LittleEndian.Uint32(row[(px-x)*4 : (px-x)*4+4]))
+			col := src.get(px-x, py-y)
 			if col.A() == 0xff && c.alphaScale == 255 {
 				c.set(px, py, col)
 				continue

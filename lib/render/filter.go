@@ -396,7 +396,7 @@ func applyLinearRegion(c *Canvas, region Rect, k *[9]int32) {
 		return uint32(max(0, min(a, v, 255)))
 	}
 	for y := range region.H {
-		px := c.data[(region.Y+y)*c.stride+region.X*4:]
+		px := c.data[c.at(region.X, region.Y+y):]
 		for x := range region.W {
 			col := Color(binary.LittleEndian.Uint32(px[x*4:]))
 			if col == 0 {
@@ -680,7 +680,7 @@ func refractRegion(l *Layer, region Rect, p RefractPlan) {
 	}
 	for ry := int32(0); int(ry) < region.H; ry++ {
 		y := region.Y + int(ry)
-		out := l.cv.data[y*l.cv.stride:]
+		out := l.cv.data[l.cv.at(region.X, y):]
 		for rx := int32(0); int(rx) < region.W; rx++ {
 			x := region.X + int(rx)
 			dx, dy, ok := p.At(x, y)
@@ -692,7 +692,7 @@ func refractRegion(l *Layer, region Rect, p RefractPlan) {
 			tx, ty := uint32(fx&0xff), uint32(fy&0xff)
 			top := lerp256(at(x0, y0), at(x0+1, y0), tx)
 			bot := lerp256(at(x0, y0+1), at(x0+1, y0+1), tx)
-			binary.LittleEndian.PutUint32(out[x*4:], uint32(lerp256(top, bot, ty)))
+			binary.LittleEndian.PutUint32(out[rx*4:], uint32(lerp256(top, bot, ty)))
 		}
 	}
 	l.cv.touched += region.W * region.H
@@ -709,7 +709,7 @@ func growColors(s []Color, n int) []Color {
 // readRegion copies region's pixels row by row into dst.
 func readRegion(c *Canvas, region Rect, dst []Color) {
 	for y := range region.H {
-		row := c.data[(region.Y+y)*c.stride+region.X*4:]
+		row := c.data[c.at(region.X, region.Y+y):]
 		out := dst[y*region.W : (y+1)*region.W]
 		for x := range out {
 			out[x] = Color(binary.LittleEndian.Uint32(row[x*4:]))
@@ -720,7 +720,7 @@ func readRegion(c *Canvas, region Rect, dst []Color) {
 // writeRegion copies src back over region's pixels row by row.
 func writeRegion(c *Canvas, region Rect, src []Color) {
 	for y := range region.H {
-		row := c.data[(region.Y+y)*c.stride+region.X*4:]
+		row := c.data[c.at(region.X, region.Y+y):]
 		in := src[y*region.W : (y+1)*region.W]
 		for x, v := range in {
 			binary.LittleEndian.PutUint32(row[x*4:], uint32(v))
@@ -863,7 +863,7 @@ func dropShadowRegion(l *Layer, region Rect, p ShadowPlan) {
 	sil := l.blurA[:w*h]
 	clear(sil)
 	for y := range region.H {
-		row := l.cv.data[(region.Y+y)*l.cv.stride+region.X*4:]
+		row := l.cv.data[l.cv.at(region.X, region.Y+y):]
 		out := sil[(y+p.Margin)*w+p.Margin:]
 		for x := range region.W {
 			out[x] = Color(uint32(row[x*4+3]) << 24)
@@ -876,7 +876,7 @@ func dropShadowRegion(l *Layer, region Rect, p ShadowPlan) {
 		if sy < 0 || sy >= h {
 			continue
 		}
-		row := l.cv.data[(region.Y+y)*l.cv.stride+region.X*4:]
+		row := l.cv.data[l.cv.at(region.X, region.Y+y):]
 		for x := range region.W {
 			sx := x + p.Margin - p.DX
 			if sx < 0 || sx >= w {

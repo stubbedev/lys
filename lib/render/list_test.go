@@ -172,9 +172,9 @@ func TestListBoundsHoldEveryPixel(t *testing.T) {
 				if o.kind >= opLayer && o.kind != opComposite && o.kind != opProjective && o.kind != opDrawLayer {
 					continue
 				}
-				for y := range target.h {
-					for x := range target.w {
-						at := y*target.stride + x*4
+				for y := target.area.Y; y < target.area.Y+target.area.H; y++ {
+					for x := target.area.X; x < target.area.X+target.area.W; x++ {
+						at := target.at(x, y)
 						if !bytes.Equal(before[at:at+4], target.data[at:at+4]) && !o.bounds.Contains(x, y) {
 							t.Fatalf("scale %d/%d: op %d (kind %d) changed (%d, %d) outside its bounds %v", sc[0], sc[1], i, o.kind, x, y, o.bounds)
 						}

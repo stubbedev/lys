@@ -136,49 +136,52 @@ type heldBacking interface {
 	Holds(w, h int) bool
 }
 
-// Layer returns a layer the size and scale of c whose region (device
-// pixels) is transparent and is the layer's clip; drawing lands only
-// there. old's buffer is reused whenever it is big enough, so a layer
-// kept across frames allocates once, and again only when it grows.
+// Layer returns a layer of c's size and scale whose region (device
+// pixels) is transparent, the layer's clip and all it holds: drawing
+// lands only there, its pixels the region's alone, so a layer costs what
+// it covers, not the whole canvas. old's buffer is reused whenever it is
+// big enough, so a layer kept across frames allocates once, and again
+// only when it grows.
 func (c *Canvas) Layer(old *Layer, region Rect) *Layer {
 	if c.rec != nil {
 		return c.recordLayer(old, region, false)
 	}
-	n := c.stride * c.h
+	region = region.Intersect(c.Rect())
+	stride := Stride(region.W)
+	n := max(stride*region.H, 4)
 	l := old
-	switch {
-	case l == nil || cap(l.buf) < n:
+	if l == nil || l.mem.s.Len() < n {
 		if l != nil {
 			l.Free()
 		}
 		l = newLayer(n)
-		l.cv = NewScaled(l.buf, c.stride, c.w, c.h, c.num, c.denom)
-	case len(l.buf) != n || l.cv.stride != c.stride || l.cv.w != c.w || l.cv.h != c.h || l.cv.num != c.num || l.cv.denom != c.denom:
-		l.buf = l.buf[:n]
-		l.cv = NewScaled(l.buf, c.stride, c.w, c.h, c.num, c.denom)
 	}
-	l.cv.alpha, l.cv.bright = 1, 0
-	l.cv.rescaleAlpha()
-	l.cv.clip = l.cv.Rect()
+	l.buf = l.mem.s.Elems()[:n]
+	if l.cv == nil {
+		l.cv = NewScaled(l.buf, stride, c.w, c.h, c.num, c.denom)
+	}
+	l.cv.data, l.cv.stride = l.buf, stride
+	l.cv.resetFrame(c.w, c.h, c.num, c.denom)
+	l.cv.area = region
+	l.cv.clip = region
 	l.cv.ClearDevice(region, 0)
-	l.cv.clip = l.cv.Rect().Intersect(region)
 	return l
 }
 
 // ReuseLayer readies l to be composited again as it was last painted,
 // without clearing or repainting it, and reports whether it could: a
 // false return leaves l to Layer and a repaint. On a raster canvas l
-// must be live, not a scratch layer, and of c's stride, size and scale.
-// On a recording canvas the player that last readied l must still hold
-// its backing at c's size and scale; no call is recorded, so the List
-// composites l from that backing, and it is that player that is to
-// play the List.
+// must be live, not a scratch layer, of c's size and scale, and hold
+// region. On a recording canvas the player that last readied l must
+// still hold its backing at c's size and scale, over region; no call is
+// recorded, so the List composites l from that backing, and it is that
+// player that is to play the List.
 func (c *Canvas) ReuseLayer(l *Layer, region Rect) bool {
 	if l == nil || l.cv == nil || l.scratch {
 		return false
 	}
 	if c.rec != nil {
-		if l.cv.rec == nil || !l.holds(c.geom()) {
+		if l.cv.rec == nil || !l.holds(c.geom(), region) {
 			return false
 		}
 		l.cv.rec = c.rec
@@ -186,7 +189,7 @@ func (c *Canvas) ReuseLayer(l *Layer, region Rect) bool {
 		l.cv.clip = l.cv.Rect().Intersect(region)
 		return true
 	}
-	if l.buf == nil || l.cv.rec != nil || len(l.buf) != c.stride*c.h || l.cv.stride != c.stride || l.cv.geom() != c.geom() {
+	if l.buf == nil || l.cv.rec != nil || l.cv.geom() != c.geom() || !covers(l.cv.area, region.Intersect(c.Rect())) {
 		return false
 	}
 	l.cv.alpha, l.cv.bright = 1, 0
@@ -195,15 +198,18 @@ func (c *Canvas) ReuseLayer(l *Layer, region Rect) bool {
 	return true
 }
 
+// covers reports whether r holds all of o.
+func covers(r, o Rect) bool { return o.Empty() || r.Intersect(o) == o }
+
 func (c *Canvas) geom() layerGeom { return layerGeom{c.w, c.h, c.num, c.denom} }
 
-func (l *Layer) holds(g layerGeom) bool {
+func (l *Layer) holds(g layerGeom, region Rect) bool {
 	if l.ready != g {
 		return false
 	}
 	switch b := l.backing.(type) {
 	case *Layer:
-		return b.buf != nil && b.cv.geom() == g
+		return b.buf != nil && b.cv.geom() == g && covers(b.cv.area, region.Intersect(Rect{W: g.w, H: g.h}))
 	case heldBacking:
 		return b.Holds(g.w, g.h)
 	}
@@ -211,9 +217,10 @@ func (l *Layer) holds(g layerGeom) bool {
 }
 
 // layerPixels holds the CPU layers' buffers off the Go heap: a layer is
-// a whole canvas (33 MB at 1080p 2x), and its pages go back to the
-// system when it is freed, rather than raising the GC's heap goal while
-// it lives and lingering until a collection after.
+// as big as what it covers, up to 33 MB for a whole 1080p 2x canvas, and
+// its pages go back to the system when it is freed, rather than raising
+// the GC's heap goal while it lives and lingering until a collection
+// after.
 var layerPixels memory.Shared
 
 // layerMem is a layer buffer's memory and the cleanup that frees it
