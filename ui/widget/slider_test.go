@@ -1,9 +1,12 @@
 package widget
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+
+	"github.com/stubbedev/lys/ui/anim"
 )
 
 func TestSliderKeyboard(t *testing.T) {
@@ -252,4 +255,86 @@ func TestASliderLookPaintsAsASliderDoes(t *testing.T) {
 	if k := px(data, 70, 8); k.A() == 0xff {
 		t.Errorf("a disabled owner's knob %08x, want it faded", uint32(k))
 	}
+}
+
+// sliderScene is a slider between margins wide enough for its knob's
+// overhang and shadow, drawn whole once into a buffer as a window keeps
+// its pixels.
+type sliderScene struct {
+	s      *Slider
+	root   *Box
+	w, h   int
+	buf    []byte
+	damage DamageCollector
+}
+
+func newSliderScene(t *testing.T, value float64) *sliderScene {
+	t.Helper()
+	sc := &sliderScene{s: NewSlider(0, 100, 0, value), w: 300, h: 80}
+	row := NewBox(Row, 0, 0).Append(NewSpacer(40, 10), false).Append(sc.s, true).Append(NewSpacer(40, 10), false)
+	sc.root = NewBox(Column, 0, 0).Append(NewSpacer(10, 30), false).Append(row, false)
+	t.Cleanup(Host(sc.root, new(anim.Clock)))
+	sc.buf = make([]byte, render.Stride(sc.w)*sc.h)
+	sc.frame()
+	return sc
+}
+
+// frame lays the scene out and repaints what it owes, as a window does,
+// returning the area it owed.
+func (sc *sliderScene) frame() render.Rect {
+	SizeWithin(sc.root, Size{W: sc.w, H: sc.h})
+	sc.root.Arrange(render.Rect{W: sc.w, H: sc.h})
+	rects, _, _ := sc.damage.CollectFrame(sc.root)
+	cv := render.New(sc.buf, render.Stride(sc.w), sc.w, sc.h)
+	for _, r := range rects {
+		prev := cv.PushClip(r)
+		cv.Clear(r, render.Color(0xff000000))
+		PaintRoot(cv, sc.root)
+		cv.PopClip(prev)
+	}
+	return render.UnionAll(rects)
+}
+
+// checkWhole fails t unless the kept pixels are what painting the scene
+// whole gives.
+func (sc *sliderScene) checkWhole(t *testing.T, what string) {
+	t.Helper()
+	want := make([]byte, len(sc.buf))
+	cv := render.New(want, render.Stride(sc.w), sc.w, sc.h)
+	cv.Clear(render.Rect{W: sc.w, H: sc.h}, render.Color(0xff000000))
+	PaintRoot(cv, sc.root)
+	if !bytes.Equal(want, sc.buf) {
+		t.Errorf("%s: the repainted pixels differ from painting the slider whole", what)
+	}
+}
+
+func TestASliderOwesWhatItsKnobPaintsPastItsBounds(t *testing.T) {
+	loadCSS(t, `scale slider { box-shadow: 0 0 0 6px #ff0000; } scale:hover slider { box-shadow: 0 0 0 9px #00ff00; }`)
+	sc := newSliderScene(t, 0)
+	for _, v := range []float64{3, 50, 100} {
+		sc.s.SetValue(v)
+		sc.frame()
+		sc.checkWhole(t, "a value change")
+	}
+	sc.s.SetHovered(true)
+	sc.frame()
+	sc.checkWhole(t, "a hover growing the knob's shadow")
+	sc.s.SetHovered(false)
+	sc.frame()
+	sc.checkWhole(t, "a hover ending and the knob's shadow shrinking")
+}
+
+func TestASliderValueChangeOwesOnlyItsKnobsSweep(t *testing.T) {
+	loadCSS(t, `scale slider { box-shadow: 0 0 0 6px #ff0000; }`)
+	sc := newSliderScene(t, 40)
+	sc.s.SetValue(42)
+	owed := sc.frame()
+	b := sc.s.Bounds()
+	if owed.Empty() || owed.W*2 > b.W {
+		t.Errorf("a step of the knob owed %+v, want its sweep, under half the slider's %+v", owed, b)
+	}
+	if owed.Y > b.Y-6 || owed.Y+owed.H < b.Y+b.H+6 {
+		t.Errorf("a step of the knob owed %+v, want its 6 px shadow past the slider's %+v", owed, b)
+	}
+	sc.checkWhole(t, "a step of the knob")
 }

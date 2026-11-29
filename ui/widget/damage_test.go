@@ -168,16 +168,24 @@ func TestMutationDamageRects(t *testing.T) {
 		warmDamage(w)
 	}
 
-	t.Run("slider drag damages the slider bounds", func(t *testing.T) {
+	t.Run("slider drag damages the knob's sweep", func(t *testing.T) {
 		s := NewSlider(0, 100, 0, 0)
 		arranged(s, 10, 20, 200, 18)
+		tr := s.troughRect()
+		_, was := s.knobAlong(tr)
+		before := s.knobInk(s.knobRect(tr, was))
 		s.SetValue(50)
 		rects, any := CollectDamage(s)
 		if !any {
 			t.Fatal("SetValue produced no damage")
 		}
-		if got := render.UnionAll(rects); got != s.Bounds() {
-			t.Errorf("damage %+v, want slider bounds %+v", got, s.Bounds())
+		_, at := s.knobAlong(tr)
+		got, after := render.UnionAll(rects), s.knobInk(s.knobRect(tr, at))
+		if want := before.Union(after); got != want {
+			t.Errorf("damage %+v, want the knob where it was and where it is, with its ink, %+v", got, want)
+		}
+		if got.X+got.W >= s.Bounds().X+s.Bounds().W {
+			t.Errorf("damage %+v reaches the slider's far end %+v, which the knob never crossed", got, s.Bounds())
 		}
 	})
 

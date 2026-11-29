@@ -69,6 +69,7 @@ var sliderDropdowns = []struct {
 type sliderKnob interface {
 	widget.Boundser
 	Value() float64
+	Parent() widget.Widget
 }
 
 // sliderFrameDropdown is the dropdown dd opened and at rest, its
@@ -252,4 +253,26 @@ func TestNotificationCentreScrollCopiesItsView(t *testing.T) {
 		}
 	}
 	doOnLoopOf(f.ctx, func() { f.d.CheckWhole(t) })
+}
+
+// TestSliderDragsPaintOnlyTheirSlider is the drag gate for the volume
+// and brightness sliders at the owner's scale through the GPU path's
+// recording: a frame of a drag paints the knob where it was and where it
+// is, with its shadow, the track between and the reading, at most a
+// quarter of the slider's row, where every value repainted the whole
+// slider (13,020 device px a frame). It counts work, never time. The
+// knob's blurred shadow paints a device row past the reach
+// render.BoxShadow.Extent declares, which no damage owes, so the frames
+// are not checked whole here; ui/widget's slider tests check a knob's
+// shadow without a blur.
+func TestSliderDragsPaintOnlyTheirSlider(t *testing.T) {
+	for i, dd := range sliderDropdowns {
+		f := sliderFrameDropdown(t, treetest.DrawRecorded, treetest.ReportSizes[0].Num, i)
+		knob := dd.knob(f)
+		row := onLoopOf(f.ctx, func() render.Rect { return f.d.DeviceRect(knob.Parent().(widget.Boundser).Bounds()) })
+		s := f.drag(t, dd.name+" drag", knob)
+		if got, limit := treetest.Median(s, func(f treetest.FrameStat) int { return f.Painted }), row.W*row.H/4; got == 0 || got > limit {
+			t.Errorf("%s: a frame of the drag paints %d device px at the median, want some and at most a quarter of the slider's row, %d", dd.name, got, limit)
+		}
+	}
 }

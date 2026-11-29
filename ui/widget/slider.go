@@ -34,6 +34,9 @@ type Slider struct {
 	hovered bool
 	trough  sliderTrough
 	track   []render.Color
+	// knobPainted is the knob, with its ink, where the slider last
+	// painted it, which a repaint of the slider whole owes again.
+	knobPainted render.Rect
 
 	// OnChanged fires after every value change, including programmatic
 	// ones.
@@ -223,8 +226,15 @@ func (s *Slider) SetValue(v float64) {
 	if v == s.value {
 		return
 	}
-	s.value = v
-	s.Invalidate()
+	if s.bounds.Empty() {
+		s.value = v
+		s.Invalidate()
+	} else {
+		tr := s.troughRect()
+		_, was := s.knobAlong(tr)
+		s.value = v
+		s.InvalidateRect(s.knobSweep(tr, was))
+	}
 	if s.OnChanged != nil {
 		s.OnChanged(v)
 	}
@@ -300,21 +310,70 @@ func (s *Slider) Paint(cv *render.Canvas) {
 	cv = fx.cv
 	defer fx.pop()
 	tr := s.troughRect()
-	origin, span := s.along(tr)
-	at := origin + int(float64(span)*s.fraction())
+	origin, at := s.knobAlong(tr)
 	if len(s.track) > 0 && enabled {
 		cv.PaintGradient(tr, s.troughRadii(tr), s.trackGradient())
 	} else {
 		s.paintTrough(cv, tr, enabled)
 		s.paintFill(cv, s.highlightRect(tr, origin, at), enabled)
 	}
-	kw, kh := s.knobSize()
-	knob := render.Rect{X: at - kw/2, Y: tr.Y + tr.H/2 - kh/2, W: kw, H: kh}
-	if s.axis == Column {
-		knob = render.Rect{X: tr.X + tr.W/2 - kw/2, Y: at - kh/2, W: kw, H: kh}
-	}
+	knob := s.knobRect(tr, at)
 	s.paintKnob(cv, knob, enabled)
+	s.knobPainted = s.knobInk(knob)
 	paintOutline(cv, v, s.bounds, radiusOr(v, 0))
+}
+
+// knobAlong is where the value's minimum and the knob's centre sit
+// along tr.
+func (s *Slider) knobAlong(tr render.Rect) (origin, at int) {
+	origin, span := s.along(tr)
+	return origin, origin + int(float64(span)*s.fraction())
+}
+
+// knobRect is the knob centred at at along tr, across tr's middle.
+func (s *Slider) knobRect(tr render.Rect, at int) render.Rect {
+	kw, kh := s.knobSize()
+	if s.axis == Column {
+		return render.Rect{X: tr.X + tr.W/2 - kw/2, Y: at - kh/2, W: kw, H: kh}
+	}
+	return render.Rect{X: at - kw/2, Y: tr.Y + tr.H/2 - kh/2, W: kw, H: kh}
+}
+
+// knobInk is r, a knob, grown by what the knob paints past it, its
+// shadow and outline, and by the slider's own ink.
+func (s *Slider) knobInk(r render.Rect) render.Rect {
+	return s.ink.Grow(inkOf(s.trough.knob.style(&s.trough.knob)).Grow(r))
+}
+
+// knobSweep is what moving the knob from was to where the value puts
+// it along tr repaints: the knob at both, with its ink, and the trough
+// between them, which the highlight gains or gives up.
+func (s *Slider) knobSweep(tr render.Rect, was int) render.Rect {
+	_, at := s.knobAlong(tr)
+	return s.knobInk(s.knobRect(tr, was)).Union(s.knobInk(s.knobRect(tr, at))).Union(s.highlightRect(tr, was, at))
+}
+
+// takeDamage owes, with the slider's bounds, its knob, which reaches
+// past them by its overhang at the trough's ends and by its shadow, as
+// it last painted and as it paints now: a state, a restyle or a repaint
+// of the slider whole repaints the knob, a shadow that shrank included.
+func (s *Slider) takeDamage() (render.Rect, []render.Rect, bool) {
+	bounds, extra, dirty := s.node.takeDamage()
+	if !bounds.Empty() {
+		tr := s.troughRect()
+		_, at := s.knobAlong(tr)
+		bounds = bounds.Union(s.knobPainted).Union(s.knobInk(s.knobRect(tr, at)))
+	}
+	return bounds, extra, dirty
+}
+
+// Arrange places the slider, owing its knob where it last painted when
+// the slider moves, as a widget's move owes its old bounds.
+func (s *Slider) Arrange(r render.Rect) {
+	if r != s.bounds && !s.knobPainted.Empty() && !s.scratch().shift.shifted {
+		s.InvalidateRect(s.knobPainted)
+	}
+	s.node.Arrange(r)
 }
 
 // troughRadii are the trough node's corners over a pill's, for tr.

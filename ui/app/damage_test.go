@@ -328,6 +328,10 @@ func TestRotatedBufferRepaintsMissedDamage(t *testing.T) {
 	}
 }
 
+// knobReach bounds how far a slider's knob, its overhang at the
+// trough's end and its shadow, paints past the slider's focus ring.
+const knobReach = 8
+
 func TestFocusChangeDamagesBothRings(t *testing.T) {
 	// Sliders, not buttons: sliders implement the two-argument
 	// KeyAction the router focuses on.
@@ -346,9 +350,12 @@ func TestFocusChangeDamagesBothRings(t *testing.T) {
 	if float64(painted)/float64(320*200) >= 0.25 {
 		t.Errorf("focus change repainted the window: %d px", painted)
 	}
+	// A focused slider repaints whole, its knob with it, whose overhang
+	// and shadow reach a few px past the ring.
+	near := render.UniformInsets(knobReach)
 	ring := render.UniformInsets(widget.FocusRingWidth).Grow(focus1.Bounds())
-	if got := render.UnionAll(damage); got != ring {
-		t.Errorf("damage %v, want exactly the new focus ring %v", damage, ring)
+	if got := render.UnionAll(damage); got.Intersect(ring) != ring || near.Grow(ring).Intersect(got) != got {
+		t.Errorf("damage %v, want the new focus ring %v and the knob past it, within %d px", damage, ring, knobReach)
 	}
 
 	// Moving focus again must erase the old ring and draw the new one:
@@ -357,9 +364,9 @@ func TestFocusChangeDamagesBothRings(t *testing.T) {
 	_, damage = h.frame()
 	oldRing := ring
 	newRing := render.UniformInsets(widget.FocusRingWidth).Grow(focus2.Bounds())
-	got := render.UnionAll(damage)
-	if got != oldRing.Union(newRing) {
-		t.Errorf("focus move damage %v, want old ring %v ∪ new ring %v", got, oldRing, newRing)
+	got, both := render.UnionAll(damage), oldRing.Union(newRing)
+	if got.Intersect(both) != both || near.Grow(both).Intersect(got) != got {
+		t.Errorf("focus move damage %v, want old ring %v ∪ new ring %v and the knobs past them, within %d px", got, oldRing, newRing, knobReach)
 	}
 }
 
