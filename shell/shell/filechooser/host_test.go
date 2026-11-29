@@ -64,10 +64,31 @@ func drag(r *widget.Router, from, to widget.Point) {
 // reveals.
 func (hs *harness) panel(t *testing.T) *widget.FloatingPanel {
 	t.Helper()
+	var p *widget.FloatingPanel
+	hs.run(func() { p = hs.panelOnLoop(t) })
+	return p
+}
+
+// panelOnLoop is panel for a caller already running as the loop.
+func (hs *harness) panelOnLoop(t *testing.T) *widget.FloatingPanel {
+	t.Helper()
 	if _, ok := hs.cfg.Root.(*widget.Revealer); !ok {
 		t.Fatalf("root %T, want the revealer around the panel", hs.cfg.Root)
 	}
 	return treetest.First[*widget.FloatingPanel](t, hs.cfg.Root)
+}
+
+// panelRect reads where the panel stands, as the loop.
+func (hs *harness) panelRect(t *testing.T) render.Rect {
+	t.Helper()
+	return hs.rectOf(hs.panel(t))
+}
+
+// rectOf reads where p stands, as the loop.
+func (hs *harness) rectOf(p *widget.FloatingPanel) render.Rect {
+	var r render.Rect
+	hs.run(func() { r = p.PanelRect() })
+	return r
 }
 
 // center is the middle of w's bounds.
@@ -608,7 +629,7 @@ func TestPanelFloatsOnTheOutput(t *testing.T) {
 		drag(r, up, widget.Point{X: up.X + 3, Y: up.Y})
 		lay(panel, 1920, 1080)
 	})
-	if p := panel.PanelRect(); p != centred || hs.dir() == dir {
+	if p := hs.rectOf(panel); p != centred || hs.dir() == dir {
 		t.Errorf("a press on Up left the panel at %v in %s, want it clicked and the panel unmoved", p, hs.dir())
 	}
 	moved := centred
@@ -617,14 +638,14 @@ func TestPanelFloatsOnTheOutput(t *testing.T) {
 		drag(r, grab, widget.Point{X: grab.X + 40, Y: grab.Y - 30})
 		lay(panel, 1920, 1080)
 	})
-	if p := panel.PanelRect(); p != moved {
+	if p := hs.rectOf(panel); p != moved {
 		t.Errorf("dragged the header to %v, want %v", p, moved)
 	}
 	hs.do(func() { hs.c.finish(nil) })
 	answer(t, got)
 	got = hs.open(t, OpenRequest{})
 	hs.run(func() { lay(hs.cfg.Root, 1920, 1080) })
-	if p := hs.panel(t).PanelRect(); p != moved {
+	if p := hs.panelRect(t); p != moved {
 		t.Errorf("the next request opened at %v, want the dragged %v", p, moved)
 	}
 	hs.do(func() { hs.c.finish(nil) })
@@ -632,8 +653,8 @@ func TestPanelFloatsOnTheOutput(t *testing.T) {
 	target = dp2
 	hs.open(t, OpenRequest{})
 	hs.run(func() { lay(hs.cfg.Root, 2560, 1440) })
-	if want := (render.Rect{X: (2560 - panelSize.W) / 2, Y: (1440 - panelSize.H) / 2, W: panelSize.W, H: panelSize.H}); hs.cfg.Output != dp2 || hs.panel(t).PanelRect() != want {
-		t.Errorf("on another output: %v at %v, want DP-2 at %v", hs.cfg.Output, hs.panel(t).PanelRect(), want)
+	if want := (render.Rect{X: (2560 - panelSize.W) / 2, Y: (1440 - panelSize.H) / 2, W: panelSize.W, H: panelSize.H}); hs.cfg.Output != dp2 || hs.panelRect(t) != want {
+		t.Errorf("on another output: %v at %v, want DP-2 at %v", hs.cfg.Output, hs.panelRect(t), want)
 	}
 }
 
@@ -656,15 +677,15 @@ func TestPanelSizeIsLimitedAndKept(t *testing.T) {
 		return p
 	}
 	from := resize(5000, 5000)
-	if p := panel.PanelRect(); p != (render.Rect{X: from.X, Y: from.Y, W: panelMax.W, H: panelMax.H}) {
+	if p := hs.rectOf(panel); p != (render.Rect{X: from.X, Y: from.Y, W: panelMax.W, H: panelMax.H}) {
 		t.Errorf("grown to %v from %v, want the %dx%d ceiling at the same corner", p, from, panelMax.W, panelMax.H)
 	}
 	resize(-5000, -5000)
-	if p := panel.PanelRect(); p != (render.Rect{X: from.X, Y: from.Y, W: panelMin.W, H: panelMin.H}) {
+	if p := hs.rectOf(panel); p != (render.Rect{X: from.X, Y: from.Y, W: panelMin.W, H: panelMin.H}) {
 		t.Errorf("shrunk to %v from %v, want the %dx%d floor at the same corner", p, from, panelMin.W, panelMin.H)
 	}
 	resize(100, 60)
-	kept := panel.PanelRect()
+	kept := hs.rectOf(panel)
 	if kept.W != panelMin.W+100 || kept.H != panelMin.H+60 {
 		t.Fatalf("resized to %v, want %dx%d", kept, panelMin.W+100, panelMin.H+60)
 	}
@@ -672,7 +693,7 @@ func TestPanelSizeIsLimitedAndKept(t *testing.T) {
 	answer(t, got)
 	hs.open(t, OpenRequest{})
 	hs.run(func() { lay(hs.cfg.Root, 3840, 2160) })
-	if p := hs.panel(t).PanelRect(); p != kept {
+	if p := hs.panelRect(t); p != kept {
 		t.Errorf("the next request opened at %v, want the %v it was left at", p, kept)
 	}
 }
@@ -682,7 +703,7 @@ func TestPanelOpensAtItsDefaultSize(t *testing.T) {
 	hs := newHarness(t, "")
 	hs.open(t, OpenRequest{})
 	hs.run(func() { lay(hs.cfg.Root, 1920, 1080) })
-	if p := hs.panel(t).PanelRect(); p != (render.Rect{X: (1920 - panelSize.W) / 2, Y: (1080 - panelSize.H) / 2, W: panelSize.W, H: panelSize.H}) {
+	if p := hs.panelRect(t); p != (render.Rect{X: (1920 - panelSize.W) / 2, Y: (1080 - panelSize.H) / 2, W: panelSize.W, H: panelSize.H}) {
 		t.Errorf("a new chooser opened at %v, want %dx%d centred", p, panelSize.W, panelSize.H)
 	}
 }
@@ -705,14 +726,14 @@ func TestASqueezedPanelKeepsTheSizeItWasChosenAt(t *testing.T) {
 				drag(r, grab, widget.Point{X: grab.X + 5, Y: grab.Y + 5})
 				lay(hs.cfg.Root, room.W, room.H)
 			})
-			if p := panel.PanelRect(); p.W != room.W || p.H != room.H {
+			if p := hs.rectOf(panel); p.W != room.W || p.H != room.H {
 				t.Fatalf("the panel on a %v area is %v, want it squeezed to the area", room, p)
 			}
 			hs.do(func() { hs.c.finish(nil) })
 			answer(t, got)
 			hs.open(t, OpenRequest{})
 			hs.run(func() { lay(hs.cfg.Root, 1920, 1080) })
-			if p := hs.panel(t).PanelRect(); p.W != panelSize.W || p.H != panelSize.H {
+			if p := hs.panelRect(t); p.W != panelSize.W || p.H != panelSize.H {
 				t.Errorf("after a squeezed panel the next request opened at %v, want the %v it was chosen at", p, panelSize)
 			}
 		})
@@ -734,14 +755,14 @@ func TestAPanelShrunkOnASmallOutputKeepsThatSize(t *testing.T) {
 		drag(&widget.Router{Root: hs.cfg.Root}, corner, widget.Point{X: corner.X - (room.W - shrunk.W), Y: corner.Y - (room.H - shrunk.H)})
 		lay(hs.cfg.Root, room.W, room.H)
 	})
-	if p := panel.PanelRect(); p.W != shrunk.W || p.H != shrunk.H {
+	if p := hs.rectOf(panel); p.W != shrunk.W || p.H != shrunk.H {
 		t.Fatalf("the panel on a %v area shrunk to %v, want %v", room, p, shrunk)
 	}
 	hs.do(func() { hs.c.finish(nil) })
 	answer(t, got)
 	hs.open(t, OpenRequest{})
 	hs.run(func() { lay(hs.cfg.Root, 1920, 1080) })
-	if p := hs.panel(t).PanelRect(); p.W != shrunk.W || p.H != shrunk.H {
+	if p := hs.panelRect(t); p.W != shrunk.W || p.H != shrunk.H {
 		t.Errorf("the next request opened at %v, want the %v it was shrunk to", p, shrunk)
 	}
 }
@@ -1219,7 +1240,7 @@ func TestChooserTakesLysUiParts(t *testing.T) {
 	got := hs.open(t, OpenRequest{})
 	hs.run(func() {
 		root := hs.cfg.Root
-		hs.panel(t)
+		hs.panelOnLoop(t)
 		if !widget.HasClass(classed(t, root, "file-chooser-cancel").(widget.Widget), css.Outline) {
 			t.Error("Cancel is no outline button")
 		}

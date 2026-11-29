@@ -134,7 +134,7 @@ func TestAChooserWindowResizeIsKeptForTheNextRequest(t *testing.T) {
 			hs.mu.Unlock()
 			hs.open(t, OpenRequest{})
 			hs.run(func() { lay(hs.cfg.Root, 3840, 2160) })
-			if p := hs.panel(t).PanelRect(); p.W != tc.kept.W || p.H != tc.kept.H {
+			if p := hs.panelRect(t); p.W != tc.kept.W || p.H != tc.kept.H {
 				t.Errorf("after a window resize to %v the overlay's panel opened at %v, want %v", tc.resized, p, tc.kept)
 			}
 		})

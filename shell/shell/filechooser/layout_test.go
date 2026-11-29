@@ -59,7 +59,7 @@ func within(r render.Rect) render.Rect {
 func (hs *harness) laidOut(t *testing.T) render.Rect {
 	t.Helper()
 	lay(hs.cfg.Root, outW, outH)
-	return within(hs.panel(t).PanelRect())
+	return within(hs.panelOnLoop(t).PanelRect())
 }
 
 // classed is the one widget carrying class.
