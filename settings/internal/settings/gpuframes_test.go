@@ -16,7 +16,7 @@ import (
 // third where one would do (#495), whose fix brings the limit to 2.
 const (
 	gpuFirstFramePasses = 9
-	gpuScrollPasses     = 4
+	gpuScrollPasses     = 2
 	gpuRestFrames       = 20
 )
 
