@@ -32,6 +32,7 @@ var frameIcons = []string{"ld-search-symbolic", "ld-calculator-symbolic", "ld-gl
 // num/120 and settled open.
 func framePanel(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize) (*panelHarness, *panel, *treetest.Frames) {
 	t.Helper()
+	treetest.PinFrameClock(t)
 	useBundledIcons(t)
 	h := newPanelHarness(t)
 	apps := filepath.Join(os.Getenv("XDG_DATA_HOME"), "applications")
@@ -228,6 +229,7 @@ func lookFrames(t *testing.T, h *panelHarness, p *panel, d *treetest.Frames, pat
 // frame driver and settled with the file selected.
 func quickLookFrames(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize) (*panelHarness, *panel, *treetest.Frames, string) {
 	t.Helper()
+	treetest.PinFrameClock(t)
 	h, path := quickLookHarness(t)
 	h.s.d.Sheet = apptheme.New(h.cfg).Sheet
 	d := hostFrames(t, h, mode, size)

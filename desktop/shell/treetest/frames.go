@@ -119,9 +119,13 @@ func frameNow() time.Time {
 	return time.Unix(0, frameClock.ns.Load())
 }
 
-// pinFrameClock pins the animations to the frame clock for t, unless a
+// PinFrameClock pins the animations to the frame clock for t, unless a
 // test still running pinned them, starting it no earlier than now.
-func pinFrameClock(t testing.TB) {
+// Start calls it; a test calls it first when it builds the tree before
+// it starts a driver, so what the build launches (a CSS animation, a
+// tween a first reading starts) runs on the frame clock from its first
+// instant and lands at the same frame on every run.
+func PinFrameClock(t testing.TB) {
 	t.Helper()
 	if !frameClock.pinned.CompareAndSwap(false, true) {
 		return
@@ -156,7 +160,7 @@ func (d *Frames) After(dur time.Duration, fn func()) func() {
 // Start hosts root in a w x h window at device scale num/120 over bg.
 func (d *Frames) Start(t testing.TB, root widget.Widget, w, h, num int, bg render.Color) {
 	t.Helper()
-	pinFrameClock(t)
+	PinFrameClock(t)
 	d.root, d.w, d.h, d.num, d.bg = root, w, h, num, bg
 	d.dw, d.dh = w*num/120, h*num/120
 	stride := render.Stride(d.dw)
@@ -203,6 +207,23 @@ func (d *Frames) tick() {
 			tm.fn()
 		}
 	}
+}
+
+// Busy reports whether the tree has an animation running or a timer
+// handed to After still to fire.
+func (d *Frames) Busy() bool { return d.clock.Active() || len(d.timers) > 0 }
+
+// SettleIdle draws frames until the tree is not Busy, at most limit,
+// and reports whether it came to rest.
+func (d *Frames) SettleIdle(t testing.TB, limit int) bool {
+	t.Helper()
+	for range limit {
+		if !d.Busy() {
+			return true
+		}
+		d.Frame(t)
+	}
+	return !d.Busy()
 }
 
 // Settle draws n frames, for timers and animations to run out.

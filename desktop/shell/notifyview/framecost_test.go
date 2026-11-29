@@ -20,6 +20,7 @@ import (
 // the default animations, the card hidden.
 func framePopup(t *testing.T, mode treetest.DrawMode, num int) (*treetest.Frames, *widget.Revealer, config.AnimationsConfig) {
 	t.Helper()
+	treetest.PinFrameClock(t)
 	cfg := config.Defaults()
 	cfg.Notification.PopupShadow = true
 	theme := apptheme.New(cfg)

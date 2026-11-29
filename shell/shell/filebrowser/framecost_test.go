@@ -57,6 +57,7 @@ func frameFolder(t *testing.T, root string) string {
 // scale num/120, every thumbnail in view landed.
 func frameBrowser(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize, grid bool) (*harness, *treetest.Frames) {
 	t.Helper()
+	treetest.PinFrameClock(t)
 	hs := newHarnessWith(t, filepath.Join(t.TempDir(), "view"), func(d *Deps) {
 		d.Animations = func() config.AnimationsConfig { return config.Defaults().Animations }
 	})

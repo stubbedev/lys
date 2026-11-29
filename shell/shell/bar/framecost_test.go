@@ -26,15 +26,23 @@ var frameDropdowns = []struct {
 // built panel in its card in its revealer, styled as the bar styles
 // it, hosted closed in a frame driver at the popover's size and scale
 // num/120.
+// settleLimit bounds the frames a dropdown draws to come to rest: an
+// endless animation (the calendar's blinking separator) never does.
+const settleLimit = 240
+
 type frameDropdown struct {
 	ctx     ModuleContext
 	d       *treetest.Frames
 	rev     *widget.Revealer
 	content widget.Widget
+	// idle is the dropdown having come to rest before its rest window:
+	// no animation running, no timer pending.
+	idle bool
 }
 
 func newFrameDropdown(t *testing.T, mode treetest.DrawMode, num int, name string, build func(ModuleContext) widget.Widget) *frameDropdown {
 	t.Helper()
+	treetest.PinFrameClock(t)
 	cfg := config.Defaults()
 	ctx := styledContext(t, cfg)
 	f := &frameDropdown{ctx: ctx, d: treetest.NewFrames(mode)}
@@ -70,8 +78,8 @@ func (f *frameDropdown) settle(t *testing.T, n int) {
 }
 
 // open shows the dropdown as the registry does and draws its frames
-// until the card lands, then, the work its opening started done, the
-// frames it draws resting open.
+// until the card lands, then, the work its opening started done and its
+// animations run out, the frames it draws resting open.
 func (f *frameDropdown) open(t *testing.T) (opening, rest treetest.Scenario) {
 	t.Helper()
 	doOnLoopOf(f.ctx, func() {
@@ -88,7 +96,7 @@ func (f *frameDropdown) open(t *testing.T) (opening, rest treetest.Scenario) {
 		}
 	}
 	awaitWork(t, "the work the dropdown's opening started", f.ctx.gen.waitWork)
-	f.settle(t, 2)
+	f.idle = onLoopOf(f.ctx, func() bool { return f.d.SettleIdle(t, settleLimit) })
 	rest = treetest.Scenario{Name: "open, at rest"}
 	for range 30 {
 		rest.Frames = append(rest.Frames, f.frame(t))
@@ -137,9 +145,11 @@ func TestDropdownFrameCostReport(t *testing.T) {
 // TestDropdownFramesDoBoundedWork is the regression gate of #479 for
 // the bar's dropdowns, at the owner's scale through the GPU path's
 // recording: opening and closing the calendar, quick settings and
-// audio paint at most the card and allocate within budget, and open at
-// rest quick settings and audio paint nothing, the calendar no more
-// than its blinking separator. It counts work, never time.
+// audio paint at most the card and allocate within budget; once the
+// work an opening started is done and its animations ran out, quick
+// settings and audio rest painting nothing, and the calendar paints in
+// two frames of thirty, those its blinking separator's step spans. It
+// counts work, never time.
 func TestDropdownFramesDoBoundedWork(t *testing.T) {
 	for _, dd := range frameDropdowns {
 		f := newFrameDropdown(t, treetest.DrawRecorded, treetest.ReportSizes[0].Num, dd.name, dd.build)
@@ -160,6 +170,17 @@ func TestDropdownFramesDoBoundedWork(t *testing.T) {
 				return f.d.DeviceRect(treetest.WithClass(f.content, "clock-separator")[0].(widget.Boundser).Bounds())
 			})
 			limit = render.UniformInsets(2).Grow(sep).W * render.UniformInsets(2).Grow(sep).H
+			painting := 0
+			for _, fr := range rest.Frames {
+				if fr.Painted > 0 {
+					painting++
+				}
+			}
+			if painting > 2 {
+				t.Errorf("calendar: %d of %d rest frames painted, want only the two its separator's 10 ms blink step spans", painting, len(rest.Frames))
+			}
+		} else if !f.idle {
+			t.Errorf("%s: never came to rest in %d frames: an animation ran on or a timer stayed pending", dd.name, settleLimit)
 		}
 		if got := treetest.Max(rest, func(f treetest.FrameStat) int { return f.Painted }); got > limit {
 			t.Errorf("%s: open at rest a frame painted %d device px, want at most %d", dd.name, got, limit)
