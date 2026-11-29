@@ -477,7 +477,7 @@ in
             wait("the portal dialogs to leave the screen", lambda: not layers_open("lys-shell-portal-dialog"), tries=30)
             return capture(name, out)
 
-        def allow(mode, log, name):
+        def allow(mode, log, name, by_key=False):
             calm = calm_capture("before-" + name)
             machine.succeed(f"su - ${user} -c '{env} portal-client {mode} > /tmp/lys/{log} 2>&1 &'")
 
@@ -490,7 +490,10 @@ in
             shot(name)
             box = changed_box(calm, capture(name, out))
             print(f"{mode} consent dialog at", box)
-            click(out["rect"]["x"] + box[2] - 60, out["rect"]["y"] + box[3] - 32)
+            if by_key:
+                machine.send_key("ret")
+            else:
+                click(out["rect"]["x"] + box[2] - 60, out["rect"]["y"] + box[3] - 32)
 
         portals = "/run/current-system/sw/share/xdg-desktop-portal/portals"
         installed = sorted(machine.succeed(f"ls {portals}").split())
@@ -498,7 +501,7 @@ in
         if "wlr.portal" in installed or "gtk.portal" in installed:
             raise Exception(f"xdg-desktop-portal-wlr or -gtk is installed: {installed}")
 
-        allow("screenshot", "shot.json", "09-screenshot-consent")
+        allow("screenshot", "shot.json", "09-screenshot-consent", by_key=True)
         wait("the screenshot answer", lambda: machine.execute("grep -q code /tmp/lys/shot.json")[0] == 0, tries=30)
         answer = json.loads(machine.succeed("cat /tmp/lys/shot.json"))
         print("portal screenshot:", answer)

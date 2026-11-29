@@ -15,26 +15,40 @@ import (
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
 )
 
-// Escape denies an access dialog on a real compositor by the symbol the
-// keyboard's keymap gives it; the code a physical keyboard gives Escape,
-// Return in that keymap, leaves the dialog open.
-func TestHeadlessEscapeDeniesByItsSymbol(t *testing.T) {
-	a := apptest.Run(t)
-	h := headlessDialogs(t, a)
-	const handle = "/r/headless"
-	t.Cleanup(func() { h.Dismiss(handle) })
-	answers := make(chan bool, 1)
-	go func() {
-		ok, _ := h.Access(portaldialogs.Caller{Handle: handle}, portaldialogs.AccessRequest{Title: "Allow?", GrantLabel: "Allow", DenyLabel: "Deny"})
-		answers <- ok
-	}()
-	kb := keytest.Dial(t, a)
-	keytest.AwaitFocus(t, a)
-	kb.Tap(keytest.Return)
-	apptest.Never(t, "Return on a physical keyboard's Escape code", answers)
-	kb.Tap(keytest.Escape)
-	if ok := apptest.Answer(t, "the dialog after Escape", answers); ok {
-		t.Fatal("Escape granted the access")
+// A yes/no dialog answers a real keyboard on a real compositor by the
+// symbols its keymap gives the keys: Return, on the code a physical
+// keyboard's Escape has, confirms on the default button the dialog maps
+// with; Tab moves to the declining button, whose Return declines; and
+// Escape, on a physical Return's code, declines.
+func TestHeadlessYesNoDialogAnswersTheKeyboard(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		keys []uint32
+		want bool
+	}{
+		{"return", []uint32{keytest.Return}, true},
+		{"tab return", []uint32{keytest.Tab, keytest.Return}, false},
+		{"escape", []uint32{keytest.Escape}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := apptest.Run(t)
+			h := headlessDialogs(t, a)
+			const handle = "/r/headless"
+			t.Cleanup(func() { h.Dismiss(handle) })
+			answers := make(chan bool, 1)
+			go func() {
+				ok, _ := h.Access(portaldialogs.Caller{Handle: handle}, portaldialogs.AccessRequest{Title: "Allow?", GrantLabel: "Allow", DenyLabel: "Deny"})
+				answers <- ok
+			}()
+			kb := keytest.Dial(t, a)
+			keytest.AwaitFocus(t, a)
+			for _, key := range c.keys {
+				kb.Tap(key)
+			}
+			if ok := apptest.Answer(t, "the dialog's answer", answers); ok != c.want {
+				t.Errorf("answered %v, want %v", ok, c.want)
+			}
+		})
 	}
 }
 

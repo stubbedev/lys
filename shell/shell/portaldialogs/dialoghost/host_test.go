@@ -160,7 +160,7 @@ func TestConfirmDialogsAnswer(t *testing.T) {
 		}
 		// Unanchored and unsized: the compositor centers the
 		// content-sized dialog, as the GTK window is.
-		if c.Layer != app.LayerOverlay || c.Namespace != "lys-shell-portal-dialog" || c.Keyboard != app.KeyboardOnDemand ||
+		if c.Layer != app.LayerOverlay || c.Namespace != "lys-shell-portal-dialog" || c.Keyboard != app.KeyboardExclusive ||
 			c.Anchor != 0 || c.Width != 0 || c.Height != 0 {
 			t.Errorf("surface = %+v", c)
 		}
@@ -1096,5 +1096,92 @@ func TestBindShortcutsEditsEachTrigger(t *testing.T) {
 	})
 	if a.ok || a.triggers != nil {
 		t.Errorf("cancel = %+v", a)
+	}
+}
+
+// keyboardDialog is one dialog answered yes or no, the label of its
+// confirming button, and how to ask it.
+type keyboardDialog struct {
+	name, confirm string
+	ask           func(h *Dialogs, c portaldialogs.Caller) bool
+}
+
+func keyboardDialogs() []keyboardDialog {
+	return []keyboardDialog{
+		{"access", "Allow", func(h *Dialogs, c portaldialogs.Caller) bool {
+			ok, _ := h.Access(c, portaldialogs.AccessRequest{Title: "Use the camera?", GrantLabel: "Allow", DenyLabel: "Deny"})
+			return ok
+		}},
+		{"account", "Share", func(h *Dialogs, c portaldialogs.Caller) bool {
+			ok, _ := h.Account(c, "", portaldialogs.AccountInfo{Name: "Ada"})
+			return ok
+		}},
+		{"install", "Install", func(h *Dialogs, c portaldialogs.Caller) bool {
+			ok, _ := h.ConfirmInstall(c, portaldialogs.LauncherRequest{Name: "App"})
+			return ok
+		}},
+		{"wallpaper", "Set wallpaper", func(h *Dialogs, c portaldialogs.Caller) bool {
+			return h.ConfirmWallpaper(c, "file:///nonexistent/a.png")
+		}},
+		{"usb", "Allow", func(h *Dialogs, c portaldialogs.Caller) bool {
+			ok, _ := h.ChooseDevices(c, []portaldialogs.Device{{ID: "/dev/bus/usb/001/002", Name: "Key"}})
+			return ok
+		}},
+	}
+}
+
+// A yes/no dialog maps with the keyboard on its confirming button, the
+// app that asked having no window to give it from: Enter confirms,
+// Escape declines, and Shift+Tab reaches the declining button, whose
+// Enter declines.
+func TestYesNoDialogsAnswerTheKeyboard(t *testing.T) {
+	for _, d := range keyboardDialogs() {
+		for _, k := range []struct {
+			name string
+			keys func(hs *harness, c app.LayerConfig, layer *treetest.Layer)
+			want bool
+		}{
+			{"enter", func(hs *harness, _ app.LayerConfig, layer *treetest.Layer) {
+				hs.do(func() { layer.Key(t, "Return") })
+			}, true},
+			{"escape", func(hs *harness, c app.LayerConfig, _ *treetest.Layer) {
+				hs.do(func() { c.OnKey(nil, treetest.Code(xkb.KeyEscape), 0) })
+			}, false},
+			{"shift-tab enter", func(hs *harness, _ app.LayerConfig, layer *treetest.Layer) {
+				hs.do(func() { layer.Key(t, "Shift+Tab") })
+				var focused widget.Widget
+				hs.do(func() { focused = layer.Focused() })
+				if b, ok := focused.(*widget.Button); !ok || !widget.HasClass(b, "portal-dialog-cancel") {
+					t.Errorf("Shift+Tab focused %T, want the declining button", focused)
+				}
+				hs.do(func() { layer.Key(t, "Return") })
+			}, false},
+		} {
+			t.Run(d.name+"/"+k.name, func(t *testing.T) {
+				hs := newHarness(t, nil)
+				got := make(chan bool, 1)
+				go func() { got <- d.ask(hs.h, portaldialogs.Caller{Handle: "/r/key"}) }()
+				c := hs.open(t)
+				if c.Keyboard != app.KeyboardExclusive {
+					t.Errorf("the dialog maps with keyboard %v, want it exclusive", c.Keyboard)
+				}
+				hs.mu.Lock()
+				focused := hs.windows[0].focused
+				hs.mu.Unlock()
+				if b, ok := focused.(*widget.Button); !ok || !widget.HasClass(b, "portal-dialog-confirm") || !slices.Contains(treetest.Labels(b), d.confirm) {
+					t.Fatalf("the dialog focused %T, want its %q button", focused, d.confirm)
+				}
+				layer := treetest.NewLayer(c, render.Rect{W: 1280, H: 720})
+				hs.do(func() {
+					if err := layer.SetFocus(focused); err != nil {
+						t.Fatal(err)
+					}
+				})
+				k.keys(hs, c, layer)
+				if ok := waittest.For(t, got, "the dialog's answer"); ok != k.want {
+					t.Errorf("answered %v, want %v", ok, k.want)
+				}
+			})
+		}
 	}
 }

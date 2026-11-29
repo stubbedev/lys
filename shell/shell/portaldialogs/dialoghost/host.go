@@ -99,7 +99,8 @@ type Dialogs struct {
 	// auths are the authentication dialogs open, showing or waiting,
 	// by handle.
 	auths map[string]*authDialog
-	// focus is the widget the dialog being built types into: its surface
+	// focus is the widget the dialog being built starts the keyboard on
+	// (the entry it types into, else its default button): its surface
 	// takes the keyboard and focuses it. Dialogs without one take the
 	// keyboard only when clicked, unless grab is set.
 	focus widget.Widget
@@ -543,14 +544,19 @@ func (h *Dialogs) surface(title, body string, rows []widget.Widget, buttons ...*
 	return card
 }
 
-// confirm is a yes/no dialog.
+// confirm is a yes/no dialog. It maps with the keyboard on its
+// confirming button: Enter confirms, Escape declines, Tab reaches the
+// rest, before any click and whether or not the app that asked has a
+// window.
 func (h *Dialogs) confirm(answer func(bool, string), header widget.Widget, title, body, cancel, confirm string, extra ...widget.Widget) *widget.Card {
 	var rows []widget.Widget
 	if header != nil {
 		rows = append(rows, widgets.Center(header))
 	}
 	rows = append(rows, extra...)
-	return h.surface(title, body, rows, h.cancel(cancel, answer), h.accept(confirm, func() { answer(true, "") }))
+	ok := h.accept(confirm, func() { answer(true, "") })
+	h.focus = ok
+	return h.surface(title, body, rows, h.cancel(cancel, answer), ok)
 }
 
 // cancel is the outline button that declines.
