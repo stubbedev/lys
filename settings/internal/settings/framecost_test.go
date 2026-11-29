@@ -41,6 +41,8 @@ type frameStat struct {
 
 func (f frameStat) total() time.Duration { return f.Input + f.Total() }
 
+func (f frameStat) cpu() time.Duration { return f.Input + f.CPU() }
+
 // after is the window's timer: fn runs before the frame d from now.
 func (d *frames) after(dur time.Duration, fn func()) {
 	d.timers = append(d.timers, windowTimer{at: d.Now().Add(dur), fn: fn})
@@ -139,12 +141,15 @@ func (s scenario) String() string {
 	for _, f := range s.frames {
 		copied, moves = copied+f.Copied, moves+f.Moves
 	}
-	return fmt.Sprintf("%-48s n=%3d  input %7.0f us  layout %7.0f us  record %7.0f us  paint %8.0f us  total %8.0f us (max %8.0f)  painted %8d px  ops %6d  allocs %6d  bytes %9d  copied %d/%d",
+	busiest := slices.MaxFunc(s.frames, func(a, b frameStat) int { return int(a.cpu() - b.cpu()) })
+	return fmt.Sprintf("%-48s n=%3d  input %7.0f us  layout %7.0f us  record %7.0f us  submit %6.0f us  paint %8.0f us  cpu %8.0f us (max %8.0f)  total %8.0f us (max %8.0f)  painted %8d px  ops %6d  allocs %6d  bytes %9d  copied %d/%d",
 		s.name, len(s.frames),
 		us(median(s.frames, func(f frameStat) time.Duration { return f.Input })),
 		us(median(s.frames, func(f frameStat) time.Duration { return f.Layout })),
 		us(median(s.frames, func(f frameStat) time.Duration { return f.Record })),
+		us(median(s.frames, func(f frameStat) time.Duration { return f.Submit })),
 		us(median(s.frames, func(f frameStat) time.Duration { return f.Paint })),
+		us(median(s.frames, frameStat.cpu)), us(busiest.cpu()),
 		us(median(s.frames, frameStat.total)), us(worst.total()),
 		median(s.frames, func(f frameStat) int { return f.Painted }),
 		median(s.frames, func(f frameStat) int { return f.Ops }),

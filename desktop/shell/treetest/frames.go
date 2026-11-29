@@ -110,14 +110,16 @@ type frameTimer struct {
 
 // FrameStat is what one frame cost: the CPU time of its phases (Paint
 // covers recording and handing the List to its player; Record, of it,
-// the recording alone, the GPU path's own paint), the device pixels
+// the recording alone, the GPU path's own paint; Submit, of it, the
+// Render call that took the frame, its encoding, uploads and CPU masks,
+// without the wait for the GPU to finish the frame before), the device pixels
 // it painted, the List ops it recorded, its heap allocations, the
 // scroll moves it copied of those it found, the times it arranged the
 // root (once, unless arranging left layout pending), and in DrawGPU the
 // work the GPU did for it.
 type FrameStat struct {
 	Layout, Collect, Paint time.Duration
-	Record                 time.Duration
+	Record, Submit         time.Duration
 	Painted, Ops, Arranges int
 	Allocs, Bytes          uint64
 	Moves, Copied          int
@@ -127,8 +129,18 @@ type FrameStat struct {
 	GPU     gpu.FrameStats
 }
 
-// Total is the frame's CPU time.
+// Total is the frame's time, its wait for the GPU included.
 func (f FrameStat) Total() time.Duration { return f.Layout + f.Collect + f.Paint }
+
+// CPU is the frame's own CPU time: Total, but for a recorded frame its
+// recording and submission alone, not the wait for its player, which on
+// Vulkan is the GPU's work (lavapipe's, on the CPU, in a report).
+func (f FrameStat) CPU() time.Duration {
+	if f.Record == 0 {
+		return f.Total()
+	}
+	return f.Layout + f.Collect + f.Record + f.Submit
+}
 
 // frameClock is the time the drivers of the running test draw at, in
 // Unix nanoseconds, and whether a test pinned the animations to it.
@@ -453,7 +465,7 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 		st.Record = time.Since(collected)
 		l := cv.Recording()
 		st.Ops = l.Len()
-		st.GPU = d.play(t, l, carry)
+		st.GPU, st.Submit = d.play(t, l, carry)
 		l.End()
 		for _, tg := range d.retired {
 			tg.Close()
@@ -470,15 +482,19 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 
 // play hands the frame's List to its player: the raster canvas, or the
 // GPU, waiting while the GPU is a frame behind as a window waits for its
-// next frame callback, and returns the work the GPU did for it.
-func (d *Frames) play(t testing.TB, l *render.List, carry []gpu.Carry) gpu.FrameStats {
+// next frame callback, and returns the work the GPU did for it and the
+// time of the Render call that took it.
+func (d *Frames) play(t testing.TB, l *render.List, carry []gpu.Carry) (gpu.FrameStats, time.Duration) {
 	t.Helper()
 	if d.mode == DrawRecorded {
 		l.Paint(d.cv.Reset(d.buf, render.Stride(d.dw), d.dw, d.dh, d.num, 120))
-		return gpu.FrameStats{}
+		return gpu.FrameStats{}, 0
 	}
+	var submit time.Duration
 	for {
+		began := time.Now()
 		err := d.dev.Render(l, d.tg[d.cur], carry...)
+		submit = time.Since(began)
 		if errors.Is(err, gpu.ErrBusy) {
 			runtime.Gosched()
 			continue
@@ -490,7 +506,7 @@ func (d *Frames) play(t testing.TB, l *render.List, carry []gpu.Carry) gpu.Frame
 	}
 	d.drawn[d.cur] = true
 	d.cur = 1 - d.cur
-	return d.dev.LastFrameStats()
+	return d.dev.LastFrameStats(), submit
 }
 
 // moveRect moves area's pixels of buf by dx, dy device pixels, dropping
@@ -573,11 +589,13 @@ func (s Scenario) String() string {
 	for _, f := range s.Frames {
 		copied, moves = copied+f.Copied, moves+f.Moves
 	}
-	return fmt.Sprintf("%-40s n=%3d  layout %7.0f us  paint %8.0f us  record %7.0f us  total %8.0f us (max %8.0f)  painted %8d px  ops %6d  allocs %6d  bytes %9d  copied %d/%d  passes %d (max %d)",
+	return fmt.Sprintf("%-40s n=%3d  layout %7.0f us  paint %8.0f us  record %7.0f us  submit %6.0f us  cpu %8.0f us (max %8.0f)  total %8.0f us (max %8.0f)  painted %8d px  ops %6d  allocs %6d  bytes %9d  copied %d/%d  passes %d (max %d)",
 		s.Name, len(s.Frames),
 		us(Median(s, func(f FrameStat) time.Duration { return f.Layout })),
 		us(Median(s, func(f FrameStat) time.Duration { return f.Paint })),
 		us(Median(s, func(f FrameStat) time.Duration { return f.Record })),
+		us(Median(s, func(f FrameStat) time.Duration { return f.Submit })),
+		us(Median(s, FrameStat.CPU)), us(Max(s, FrameStat.CPU)),
 		us(Median(s, FrameStat.Total)), us(Max(s, FrameStat.Total)),
 		Median(s, func(f FrameStat) int { return f.Painted }),
 		Median(s, func(f FrameStat) int { return f.Ops }),
