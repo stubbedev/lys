@@ -371,3 +371,57 @@ func TestEnteringABigFolderDrawsWithinBudget(t *testing.T) {
 		t.Errorf("entering the folder allocated %d times on the loop for its %d rows, budget %d", f.Allocs, rows, limit)
 	}
 }
+
+// TestAWindowEdgeDragRepaintsWhatItChanges is the gate of an edge drag
+// on the browser window at the owner's laptop size, in both views: a
+// frame a configure lays the window out once, keeps the last frame's
+// pixels at their origin in the buffer it holds and allocates little. A
+// drag of the bottom edge repaints the bands along the bottom the new
+// height changed; a corner drag repaints the views, whose columns and
+// cells follow the width, and leaves the rest as it was. It counts
+// work, never time.
+func TestAWindowEdgeDragRepaintsWhatItChanges(t *testing.T) {
+	size := treetest.ReportSizes[0]
+	for _, grid := range []bool{false, true} {
+		hs, d := frameBrowser(t, treetest.DrawRecorded, size, grid)
+		w, h := size.W/2, size.H*2/3
+		window := d.DeviceRect(render.Rect{W: w, H: h})
+		for _, corner := range []bool{false, true} {
+			drag := treetest.Scenario{Name: "edge drag"}
+			buffers := 0
+			for i := range 30 {
+				step := min(i, 29-i) + 1
+				dw := 0
+				if corner {
+					dw = 12 * step
+				}
+				hs.run(func() {
+					d.Resize(w-dw, h-8*step)
+					f := d.Frame(t)
+					drag.Frames = append(drag.Frames, f)
+					buffers += f.Buffers
+					if f.Arranges > 1 {
+						t.Errorf("grid %v corner %v: drag frame %d arranged the root %d times, want once", grid, corner, i, f.Arranges)
+					}
+				})
+			}
+			limit := window.W * window.H * 9 / 10
+			if !corner {
+				limit = window.W * 40
+			}
+			if got := treetest.Median(drag, func(f treetest.FrameStat) int { return f.Painted }); got > limit {
+				t.Errorf("grid %v corner %v: a drag frame paints %d device px at the median, want what the new size changed, at most %d", grid, corner, got, limit)
+			}
+			if buffers != 0 {
+				t.Errorf("grid %v corner %v: a drag within the window's first size readied %d buffers, want none", grid, corner, buffers)
+			}
+			if got, limit := treetest.Median(drag, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(512); testbuild.AllocBudgetsHold && got > limit {
+				t.Errorf("grid %v corner %v: a drag frame allocates %d times at the median, budget %d", grid, corner, got, limit)
+			}
+			hs.run(func() {
+				d.Resize(w, h)
+				d.Frame(t)
+			})
+		}
+	}
+}

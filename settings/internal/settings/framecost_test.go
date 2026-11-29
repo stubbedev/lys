@@ -345,20 +345,36 @@ func TestResizeFocusAndThemeFramesDoBoundedWork(t *testing.T) {
 	}
 	d.Resize(size.W, size.H)
 	settle(t, d)
+	bottom := scenario{name: "bottom edge drag"}
+	for i := range 20 {
+		d.Resize(size.W, size.H-8*(min(i, 19-i)+1))
+		bottom.frames = append(bottom.frames, d.frame(t))
+	}
+	if got, limit := median(bottom.frames, func(f frameStat) int { return f.Painted }), d.DeviceRect(render.Rect{W: size.W}).W*40; got > limit {
+		t.Errorf("a bottom edge drag frame paints %d device px at the median, want the bands along the bottom, at most %d", got, limit)
+	}
+	d.Resize(size.W, size.H)
+	settle(t, d)
 	if err := d.pointer.SetFocus(nil); err != nil {
 		t.Fatal(err)
 	}
 	settle(t, d)
 	tab := scenario{name: "Tab"}
+	ring := func(w widget.Widget) int {
+		if w == nil {
+			return 0
+		}
+		r := d.DeviceRect(render.UniformInsets(2).Grow(widget.FocusRingRect(w)))
+		return r.W * r.H
+	}
 	for i := range 12 {
+		left := d.pointer.Focused()
 		d.input(func() { d.pointer.FocusNext() })
 		f := d.frame(t)
-		focused, _ := d.pointer.Focused().(widget.Boundser)
-		if focused == nil {
+		if _, ok := d.pointer.Focused().(widget.Boundser); !ok {
 			t.Fatalf("Tab step %d focuses %T, which has no bounds", i, d.pointer.Focused())
 		}
-		ring := d.DeviceRect(render.Insets{Top: 4, Right: 4, Bottom: 4, Left: 4}.Grow(focused.Bounds()))
-		if got, limit := f.Painted, 2*ring.W*ring.H; got > limit {
+		if got, limit := f.Painted, ring(left)+ring(d.pointer.Focused()); got > limit {
 			t.Errorf("Tab step %d onto %T paints %d device px, want the two focus rings, at most %d", i, d.pointer.Focused(), got, limit)
 		}
 		tab.frames = append(tab.frames, f)
