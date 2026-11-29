@@ -91,26 +91,33 @@ func TestPopupFrameCostReport(t *testing.T) {
 // TestPopupSlideFramesDoBoundedWork is the regression gate of #479 for
 // a notification popup, at the owner's scale through the GPU path's
 // recording: a frame of the card sliding in or out paints at most the
-// popup's surface, records no more than the card's own List and
-// allocates within budget, and the card resting shown paints nothing.
-// It counts work, never time.
+// popup's surface and records and allocates within the budgets of its
+// direction, 1.2 times what it measured (the enter re-records the
+// card, about 100 ops and 9 allocations; the exit composites the kept
+// layer in 2 ops and 3), and the card resting shown paints nothing. It
+// counts work, never time.
 func TestPopupSlideFramesDoBoundedWork(t *testing.T) {
 	d, rev, anims := framePopup(t, treetest.DrawRecorded, treetest.ReportSizes[0].Num)
 	surface := d.DeviceRect(rev.Parent().(widget.Boundser).Bounds())
 	in := slide(t, d, rev, anims, true)
 	rest := d.Run(t, "shown at rest", 20, nil)
 	out := slide(t, d, rev, anims, false)
-	for _, s := range []treetest.Scenario{in, out} {
+	for _, c := range []struct {
+		s      treetest.Scenario
+		ops    int
+		allocs uint64
+	}{{in, 122, 11}, {out, 3, 4}} {
+		s := c.s
 		if treetest.Max(s, func(f treetest.FrameStat) int { return f.Painted }) == 0 {
 			t.Errorf("%s painted nothing in %d frames: no transition played", s.Name, len(s.Frames))
 		}
 		if got, limit := treetest.Median(s, func(f treetest.FrameStat) int { return f.Painted }), surface.W*surface.H; got > limit {
 			t.Errorf("a frame as the %s paints %d device px at the median, want at most the surface's %d", s.Name, got, limit)
 		}
-		if got, limit := treetest.Median(s, func(f treetest.FrameStat) int { return f.Ops }), 128; got > limit {
-			t.Errorf("a frame as the %s records %d ops at the median, at most the card's own, %d", s.Name, got, limit)
+		if got, limit := treetest.Median(s, func(f treetest.FrameStat) int { return f.Ops }), c.ops; got > limit {
+			t.Errorf("a frame as the %s records %d ops at the median, budget %d", s.Name, got, limit)
 		}
-		if got, limit := treetest.Median(s, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(12); testbuild.AllocBudgetsHold && got > limit {
+		if got, limit := treetest.Median(s, func(f treetest.FrameStat) uint64 { return f.Allocs }), c.allocs; testbuild.AllocBudgetsHold && got > limit {
 			t.Errorf("a frame as the %s allocates %d times at the median, budget %d", s.Name, got, limit)
 		}
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -223,5 +224,35 @@ func TestQuicklookOpensRepaintingOnlyItsCard(t *testing.T) {
 	}
 	if got, limit := treetest.Median(s, func(f treetest.FrameStat) int { return f.Painted }), view.W*view.H/6; got > limit {
 		t.Errorf("touchpad steps under closed Quick Look paint %d device px at the median, want the exposed strip, at most %d", got, limit)
+	}
+}
+
+// TestGridWheelStepsOverWarmRowsCopyAndAllocateWithinBudget is the
+// regression gate of #482 for lys-files' grid, at the owner's laptop
+// size through the GPU path's recording: once the rows and their
+// thumbnails have loaded, each wheel step copies the view, paints only
+// the strip it exposes and allocates at most twice at the median (the
+// driver's own damage append; 22 to 26 times before #482). It counts
+// work, never time.
+func TestGridWheelStepsOverWarmRowsCopyAndAllocateWithinBudget(t *testing.T) {
+	hs, d := frameBrowser(t, treetest.DrawRecorded, treetest.ReportSizes[0], true)
+	scrollView(t, hs, d, "grid wheel, a first pass", 10, 2, wheelStep)
+	hs.run(func() { hs.c.activeView().ScrollBy(0, -10) })
+	settleThumbs(t, hs, d)
+	var view render.Rect
+	hs.run(func() { view = d.DeviceRect(hs.c.activeView().Bounds()) })
+	s := scrollView(t, hs, d, "grid wheel over warm rows", 10, 2, wheelStep)
+	copied, moves := 0, 0
+	for _, f := range s.Frames {
+		copied, moves = copied+f.Copied, moves+f.Moves
+	}
+	if moves == 0 || copied != moves {
+		t.Errorf("wheel steps over warm rows copied %d of %d moves, want every one", copied, moves)
+	}
+	if got, limit := treetest.Median(s, func(f treetest.FrameStat) int { return f.Painted }), view.W*view.H/6; got > limit {
+		t.Errorf("wheel steps over warm rows paint %d device px at the median, want the exposed strip, at most %d", got, limit)
+	}
+	if got, limit := treetest.Median(s, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(2); testbuild.AllocBudgetsHold && got > limit {
+		t.Errorf("a wheel step over warm rows allocates %d times at the median, budget %d", got, limit)
 	}
 }
