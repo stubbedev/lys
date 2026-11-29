@@ -12507,7 +12507,8 @@
       "lib/capture",
       "lib/testhome",
       "lib/vinput",
-      "lib/waittest"
+      "lib/waittest",
+      "shell/shell/filebrowser/browsertest"
     ],
     "testExternal": [
       "image/color",

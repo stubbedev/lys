@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
@@ -26,6 +25,8 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 )
 
 // The evdev codes the test's virtual keyboard and pointer send.
@@ -73,7 +74,7 @@ func startLiveLook(t *testing.T) *liveLook {
 		l.mu.Unlock()
 		return open(c)
 	}
-	l.q = New(Deps{Windows: windows, Invoke: a.Invoke, Spawn: func(fn func()) { go fn() }, Font: font, Scale: func() float64 { return 1 }, MIME: mime.System()})
+	l.q = New(Deps{Windows: windows, Invoke: a.Invoke, Spawn: func(fn func()) { go fn() }, Font: font, Scale: func() float64 { return 1 }, MIME: browsertest.MIME(t)})
 	release := a.Hold()
 	done := make(chan struct{})
 	go func() {

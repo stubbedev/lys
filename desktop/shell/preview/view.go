@@ -252,12 +252,9 @@ func (v *View) Framed(content image.Point) image.Point {
 	return image.Pt(w, content.Y+pad.Top+pad.Bottom+border.Top+border.Bottom+strip)
 }
 
-// Fitted is the size what the view shows takes fitted into box, its
-// title strip and padding aside: a picture's, a thumbnail's or a
-// video's own shape, text and a document the box, at most page wide,
-// and zero for what has no size of its own (a file's icon, a folder, a
-// message, or nothing loaded yet).
-func (v *View) Fitted(box image.Point, page int) image.Point {
+// Shape is what the view shows and how large: Loading while it loads.
+func (v *View) Shape() Shape {
+	s := Shape{Renderer: v.renderer}
 	switch v.renderer {
 	case Image, Thumbnail:
 		size := v.shown.picture.img.Bounds().Size()
@@ -265,14 +262,12 @@ func (v *View) Fitted(box image.Point, page int) image.Point {
 			size = r.stored
 		}
 		w, h := v.shown.picture.orient.Size(size.X, size.Y)
-		return thumbnail.FitSize(image.Rect(0, 0, w, h), box.X, box.Y)
+		s.Size = image.Pt(w, h)
 	case Video:
 		w, h := v.stream.Size()
-		return thumbnail.FitSize(image.Rect(0, 0, w, h), box.X, box.Y)
-	case Text, Markdown, Table, Archive, Font, Document:
-		return image.Pt(min(box.X, page), box.Y)
+		s.Size = image.Pt(w, h)
 	}
-	return image.Point{}
+	return s
 }
 
 // Path is the file shown or loading, "" for none and for a picture

@@ -216,13 +216,17 @@ type QuickLook struct {
 	cur      *opening
 }
 
-// opening is one Look open: its window, nil while it awaits what it
-// shows, and the patience that wait has left.
+// opening is one Look open: the output it fits, its window, nil while
+// it awaits what it shows, and that wait: the patience left (wait),
+// whether it ran out (patient), and the shape the file's header gave
+// before it loaded (probed), nil until it did.
 type opening struct {
 	Look
-	output *app.Output
-	win    Window
-	wait   func()
+	output  *app.Output
+	win     Window
+	wait    func()
+	patient bool
+	probed  *preview.Shape
 }
 
 // New builds Quick Look; nothing opens until Open.
@@ -241,8 +245,8 @@ func New(d Deps) *QuickLook {
 		IconPx: q.px(iconPx), MIME: d.MIME, Invoke: d.Invoke, Spawn: d.Spawn, Load: load,
 		OnClose: q.Close,
 		OnRender: func(preview.Renderer) {
-			if c := q.cur; c != nil && c.win == nil {
-				q.mapWindow(c)
+			if c := q.cur; c != nil {
+				q.settle(c)
 			}
 		},
 	}
@@ -263,9 +267,11 @@ func New(d Deps) *QuickLook {
 // Offered reports Quick Look able to open: its Windows are not None.
 func (q *QuickLook) Offered() bool { return q.d.Windows.Offered() }
 
-// Open shows it on screen: in a new window opened for l, once what it
-// shows loaded or Patience passed, or, while a window is open, in that
-// one, as Show. It does nothing without Windows to open.
+// Open shows it on screen: in a new window opened for l, or, while a
+// window is open, in that one, as Show. The window opens at its final
+// size: once what it shows loaded, or once Patience passed if the
+// file's header gave its size before then, else as soon as it loads.
+// It does nothing without Windows to open.
 func (q *QuickLook) Open(it Item, l Look) {
 	if !q.Offered() {
 		return
@@ -280,26 +286,77 @@ func (q *QuickLook) Open(it Item, l Look) {
 	q.view.Fit(box, box)
 	q.show(it)
 	if q.view.Renderer() != preview.Loading {
-		q.mapWindow(c)
+		q.settle(c)
 		return
 	}
 	c.wait = q.d.Windows.After(Patience, func() {
-		if q.cur == c && c.win == nil {
-			q.mapWindow(c)
+		if q.cur == c {
+			c.patient = true
+			q.settle(c)
 		}
 	})
+	if it.Path != "" {
+		q.probe(c, it.Path)
+	}
+}
+
+// probe reads the shape of the file at path off the loop for c, which
+// waits for it while the file loads.
+func (q *QuickLook) probe(c *opening, path string) {
+	q.d.Spawn(func() {
+		s, err := preview.ProbeShape(q.d.MIME, path)
+		q.d.Invoke(func() {
+			if err != nil {
+				log.Printf("quick look: %v", err)
+				return
+			}
+			if q.cur == c && q.view.Path() == path {
+				c.probed = &s
+				q.settle(c)
+			}
+		})
+	})
+}
+
+// settle opens c's window once its size is known: what it shows has
+// loaded, or Patience passed and the file's header gave the size. A
+// probed picture of unknown size waits for its load.
+func (q *QuickLook) settle(c *opening) {
+	if c.win != nil {
+		return
+	}
+	shape := q.view.Shape()
+	loading := shape.Renderer == preview.Loading
+	if loading {
+		if !c.patient || c.probed == nil {
+			return
+		}
+		shape = *c.probed
+	}
+	content, known := shape.Fitted(q.box(c.output), q.px(PageW))
+	if !known && loading {
+		return
+	}
+	q.mapWindow(c, content)
 }
 
 // Show shows it in the window open, as its host's selection moves;
 // nothing while none is.
 func (q *QuickLook) Show(it Item) {
-	if q.cur == nil {
+	c := q.cur
+	if c == nil {
 		return
 	}
 	q.show(it)
-	if q.cur.win != nil {
-		q.cur.win.SetTitle(q.title())
+	if c.win != nil {
+		c.win.SetTitle(q.title())
+		return
 	}
+	c.probed = nil
+	if it.Path != "" {
+		q.probe(c, it.Path)
+	}
+	q.settle(c)
 }
 
 func (q *QuickLook) show(it Item) {
@@ -344,13 +401,14 @@ func (q *QuickLook) Close() {
 	}
 }
 
-// mapWindow opens c's window, sized to what it shows.
-func (q *QuickLook) mapWindow(c *opening) {
+// mapWindow opens c's window, sized to content, what it shows fitted
+// (zero for what has no size of its own).
+func (q *QuickLook) mapWindow(c *opening, content image.Point) {
 	if c.wait != nil {
 		c.wait()
 		c.wait = nil
 	}
-	size, least := q.size(c.output)
+	size, least := q.size(c.output, content)
 	var win Window
 	win, err := q.d.Windows.Open(app.WindowConfig{
 		Title: q.title(), AppID: wmipc.QuickLookAppID,
@@ -415,12 +473,12 @@ func (q *QuickLook) box(out *app.Output) image.Point {
 	return image.Pt(max(least.X, int(float64(o.X)*Share)), max(least.Y, int(float64(o.Y)*Share)))
 }
 
-// size is the window's size on out, fitted to what it shows within
-// box, its title strip on top, and the least it resizes to, neither
-// past the output.
-func (q *QuickLook) size(out *app.Output) (size, least image.Point) {
+// size is the window's size on out around content, what it shows
+// fitted into box (zero for what has no size of its own, which takes
+// the plain size), its title strip on top, and the least it resizes
+// to, neither past the output.
+func (q *QuickLook) size(out *app.Output, content image.Point) (size, least image.Point) {
 	box := q.box(out)
-	content := q.view.Fitted(box, q.px(PageW))
 	if content == (image.Point{}) {
 		content = image.Pt(min(box.X, q.px(PlainW)), min(box.Y, q.px(PlainH)))
 	}

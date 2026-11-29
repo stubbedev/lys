@@ -22,6 +22,8 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 )
 
 type fakeWindow struct {
@@ -45,6 +47,7 @@ type harness struct {
 	work    sync.WaitGroup
 	q       *QuickLook
 	output  *app.Output
+	db      *mime.Database
 	windows []*fakeWindow
 	waits   []func()
 	stopped int
@@ -58,9 +61,21 @@ type options struct {
 	load   func(context.Context, preview.Request) preview.Content
 }
 
+// heldLoad is a load through db that waits for release, or its own end.
+func heldLoad(db *mime.Database, release <-chan struct{}) func(context.Context, preview.Request) preview.Content {
+	src := preview.Sources{MIME: db, Pictures: preview.NewPictures(preview.PictureBudget)}
+	return func(ctx context.Context, req preview.Request) preview.Content {
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return preview.Load(ctx, src, req)
+	}
+}
+
 func newHarness(t *testing.T, o options) *harness {
 	t.Helper()
-	h := &harness{t: t, output: &app.Output{Name: "DP-1", LogicalW: 1920, LogicalH: 1080}}
+	h := &harness{t: t, output: &app.Output{Name: "DP-1", LogicalW: 1920, LogicalH: 1080}, db: browsertest.MIME(t)}
 	d := Deps{
 		Windows: &Windows{
 			Open: func(cfg app.WindowConfig) (Window, error) {
@@ -83,7 +98,7 @@ func newHarness(t *testing.T, o options) *harness {
 		Spawn: h.work.Go,
 		Font:  treetest.Font(t),
 		Scale: func() float64 { return 1 },
-		MIME:  mime.System(),
+		MIME:  h.db,
 		Load:  o.load,
 	}
 	d.Windows.After = func(_ time.Duration, fn func()) func() {
@@ -279,44 +294,82 @@ func TestTheTitleStripDragsTheWindow(t *testing.T) {
 	}
 }
 
-// The window waits for what it shows: a load still running opens it
-// once Patience passes, and a load landing first opens it then, giving
-// up the patience.
-func TestTheWindowWaitsForWhatItShowsAtMostPatience(t *testing.T) {
-	release := make(chan struct{})
-	slow := func(ctx context.Context, req preview.Request) preview.Content {
-		select {
-		case <-release:
-		case <-ctx.Done():
+// The window opens at its final size, never at a guess while the file
+// loads. Text opens at once when Patience passes, its size its kind's.
+// A picture still loading when Patience passes opens at the size its
+// header gave, once the header was read, not before. A picture whose
+// header says nothing waits for its load. Each opens one window, and
+// what lands later changes nothing.
+func TestTheWindowOpensAtItsFinalSizeOnceThatIsKnown(t *testing.T) {
+	text := func(t *testing.T) {
+		release := make(chan struct{})
+		h := newHarness(t, options{load: heldLoad(browsertest.MIME(t), release)})
+		h.q.Open(Item{Path: h.text()}, Look{})
+		waittest.Until(t, func() bool { h.pump(); return h.q.cur.probed != nil }, "the text's shape")
+		if len(h.windows) != 0 {
+			t.Fatalf("the shape known before Patience passed opened %d windows", len(h.windows))
 		}
-		return preview.Load(ctx, preview.Sources{MIME: mime.System()}, req)
+		h.waits[0]()
+		if len(h.windows) != 1 || h.q.view.Renderer() != preview.Loading {
+			t.Fatalf("Patience passed: %d windows showing %v", len(h.windows), h.q.view.Renderer())
+		}
+		if want := h.q.view.Framed(image.Pt(PageW, 1080*7/10)); size(h.windows[0]) != want {
+			t.Errorf("text still loading opens %v, want a page %v", size(h.windows[0]), want)
+		}
+		close(release)
+		waittest.Until(t, func() bool { h.pump(); return h.q.view.Renderer() == preview.Text }, "the text to land")
+		if len(h.windows) != 1 {
+			t.Errorf("the text landing opened another window: %d", len(h.windows))
+		}
 	}
-	h := newHarness(t, options{load: slow})
-	path := h.text()
-	h.q.Open(Item{Path: path}, Look{})
-	h.pump()
-	if len(h.windows) != 0 || len(h.waits) != 1 {
-		t.Fatalf("a load under way opened %d windows, %d waits", len(h.windows), len(h.waits))
+	picture := func(t *testing.T) {
+		release := make(chan struct{})
+		h := newHarness(t, options{load: heldLoad(browsertest.MIME(t), release)})
+		h.q.Open(Item{Path: h.picture(4000, 1000)}, Look{})
+		h.waits[0]()
+		if len(h.windows) != 0 {
+			t.Fatalf("Patience passing before the header was read opened %d windows", len(h.windows))
+		}
+		waittest.Until(t, func() bool { h.pump(); return len(h.windows) == 1 }, "the window at the header's size")
+		want := h.q.view.Framed(image.Pt(1344, 336))
+		if got := size(h.windows[0]); got != want || h.q.view.Renderer() != preview.Loading {
+			t.Errorf("a picture still loading opens %v showing %v, want its header's 4:1 fitted, %v", got, h.q.view.Renderer(), want)
+		}
+		close(release)
+		waittest.Until(t, func() bool { h.pump(); return h.q.view.Renderer() == preview.Image }, "the picture to land")
+		if len(h.windows) != 1 || size(h.windows[0]) != want {
+			t.Errorf("the picture landing: %d windows, %v", len(h.windows), size(h.windows[0]))
+		}
 	}
-	h.waits[0]()
-	if len(h.windows) != 1 || h.q.view.Renderer() != preview.Loading {
-		t.Fatalf("patience passed: %d windows showing %v", len(h.windows), h.q.view.Renderer())
+	unknown := func(t *testing.T) {
+		release := make(chan struct{})
+		h := newHarness(t, options{load: heldLoad(browsertest.MIME(t), release)})
+		h.q.Open(Item{Path: h.write("broken.png", []byte("not a picture"))}, Look{})
+		waittest.Until(t, func() bool { h.pump(); return h.q.cur.probed != nil }, "the broken picture's shape")
+		h.waits[0]()
+		h.pump()
+		if len(h.windows) != 0 {
+			t.Fatalf("a picture of unknown size opened %d windows before it loaded", len(h.windows))
+		}
+		close(release)
+		waittest.Until(t, func() bool { h.pump(); return len(h.windows) == 1 }, "the window once the picture failed")
+		if want := h.q.view.Framed(image.Pt(PlainW, PlainH)); size(h.windows[0]) != want || h.q.view.Renderer() != preview.Failed {
+			t.Errorf("the broken picture opens %v showing %v, want the message's %v", size(h.windows[0]), h.q.view.Renderer(), want)
+		}
 	}
-	close(release)
-	waittest.Until(t, func() bool { h.pump(); return h.q.view.Renderer() == preview.Text }, "the text to land")
-	if len(h.windows) != 1 {
-		t.Errorf("the text landing opened another window: %d", len(h.windows))
+	fast := func(t *testing.T) {
+		h := newHarness(t, options{})
+		h.open(h.text())
+		if len(h.waits) != 1 || h.stopped != 1 {
+			t.Errorf("a load landing in time left %d waits, %d stopped", len(h.waits), h.stopped)
+		}
+		h.waits[0]()
+		if len(h.windows) != 1 {
+			t.Errorf("patience passing after the window opened opened %d windows", len(h.windows))
+		}
 	}
-	h.q.Close()
-
-	fast := newHarness(t, options{})
-	fast.open(fast.text())
-	if len(fast.waits) != 1 || fast.stopped != 1 {
-		t.Errorf("a load landing in time left %d waits, %d stopped", len(fast.waits), fast.stopped)
-	}
-	fast.waits[0]()
-	if len(fast.windows) != 1 {
-		t.Errorf("patience passing after the window opened opened %d windows", len(fast.windows))
+	for name, run := range map[string]func(*testing.T){"text": text, "picture": picture, "unknown": unknown, "fast": fast} {
+		t.Run(name, run)
 	}
 }
 
@@ -380,7 +433,7 @@ func TestOpenOpensThroughTheOpener(t *testing.T) {
 // None offers no Quick Look, and Open does nothing; Windows left unset,
 // or missing a field, are refused with what is missing.
 func TestNoneOffersNothingAndUnsetWindowsAreRefused(t *testing.T) {
-	q := New(Deps{Windows: None, Invoke: func(func()) {}, Spawn: func(func()) {}, Font: treetest.Font(t), Scale: func() float64 { return 1 }, MIME: mime.System()})
+	q := New(Deps{Windows: None, Invoke: func(func()) {}, Spawn: func(func()) {}, Font: treetest.Font(t), Scale: func() float64 { return 1 }, MIME: browsertest.MIME(t)})
 	q.Open(Item{Path: "/nowhere"}, Look{})
 	if q.Offered() || q.Shown() {
 		t.Errorf("None: offered %v, shown %v", q.Offered(), q.Shown())
