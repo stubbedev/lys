@@ -1050,3 +1050,25 @@ func TestARecordingEndingInAFullOpaqueClearCostsTheClearAlone(t *testing.T) {
 		t.Errorf("the hidden rects then the clear left %v", got)
 	}
 }
+
+// A snapshot taken inside a kept layer smaller than the region it asks
+// for copies only what the layer holds, as on the CPU: a notification
+// card's exit snapshots the backdrop under its card inside the
+// revealer's layer.
+func TestRenderSnapshotOfASmallerLayerCopiesWhatItHolds(t *testing.T) {
+	d := openDevice(t)
+	kept, snaps := map[bool]*render.Layer{}, map[bool]*render.Layer{}
+	parity(t, d, 120, 90, 1, 1, 2, func(cv *render.Canvas, _ int) {
+		recorded := cv.Recording() != nil
+		cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
+		card := render.Rect{X: 18, Y: 18, W: 60, H: 40}
+		a := cv.Layer(kept[recorded], card)
+		kept[recorded] = a
+		ac := a.Canvas()
+		ac.RoundedRect(card, 8, render.RGBA(220, 40, 50, 255))
+		wide := render.Rect{X: 0, Y: 18, W: 100, H: 50}
+		snap := ac.Snapshot(snaps[recorded], wide)
+		snaps[recorded] = snap
+		cv.DrawLayer(snap, wide, render.BlendNormal)
+	})
+}

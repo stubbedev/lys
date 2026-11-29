@@ -369,8 +369,12 @@ func (f *frame) draw2(dst, tex, tex2 *surface, pp pipe, p prim) {
 	f.steps = append(f.steps, step{kind: stepDraw, dst: dst, tex: tex, tex2: tex2, pipe: pp, first: count(f.prims) - 1, count: 1, region: area, covers: covers, reads: reads, readsKnown: known, at: dst.origin, texAt: originOr(nil, image.Point{}, tex), tex2At: originOr(nil, image.Point{}, tex2)})
 }
 
-// copyStep copies the device rect r of src into dst.
+// copyStep copies the device rect r of src into dst, as far as both
+// hold it: a surface stands only over its own extent.
 func (f *frame) copyStep(src, dst *surface, r image.Rectangle) {
+	if r = r.Intersect(src.extent()).Intersect(dst.extent()); r.Empty() {
+		return
+	}
 	f.steps = append(f.steps, step{kind: stepCopy, src: src, dst: dst, region: r, at: dst.origin, srcAt: src.origin})
 }
 
