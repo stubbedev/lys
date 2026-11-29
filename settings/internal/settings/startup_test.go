@@ -27,6 +27,7 @@ func TestStartupToTheFirstFrameReadsWithinBudget(t *testing.T) {
 	}
 	env := []string{"XDG_CACHE_HOME=" + t.TempDir(), startupIcons + "=" + icons}
 	runs, traced := treetest.Syscalls(t, env, 2, func(t *testing.T) func() {
+		noPrograms(t)
 		widget.SetIconSearchPaths([]string{icons})
 		t.Cleanup(func() { widget.SetIconSearchPaths(nil) })
 		return func() {
@@ -54,10 +55,13 @@ const (
 	startupIconDirs = 400
 )
 
-// The budgets of a later launch, 1.5 times the 557 file-system
-// syscalls and 6 opens it measured (#492), where it listed the theme's
-// every directory again before (1,772 and 409, as a first launch does).
+// The budgets of a later launch, 1.5 times the 437 file-system
+// syscalls and 5 opens it measured (#492), where it listed the theme's
+// every directory again before (1,650 and 407, as a first launch does).
+// The traced runs' $PATH holds go alone (noPrograms), so the programs
+// settings looks for cost a stat per directory of a $PATH every machine
+// shares, not of the machine's.
 const (
-	startupFiles  = 836
-	startupOpened = 9
+	startupFiles  = 656
+	startupOpened = 8
 )
