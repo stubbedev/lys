@@ -41,8 +41,8 @@ func (f *Fader) Measure(axis Axis, forSize int) Sizes {
 // Arrange passes the rect straight through to the child.
 func (f *Fader) Arrange(r render.Rect) {
 	f.ArrangeRoot(r)
-	arrangeChild(f.child, r)
 	setParents(f, f.child)
+	arrangeChild(f.child, r)
 }
 
 // ArrangeRoot records the fader's own rect.

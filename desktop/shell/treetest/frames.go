@@ -96,11 +96,12 @@ type frameTimer struct {
 // FrameStat is what one frame cost: the CPU time of its phases (Paint
 // covers recording and handing the List to the GPU), the device pixels
 // it painted, the List ops it recorded, its heap allocations, the
-// scroll moves it copied of those it found, and in DrawGPU the work the
-// GPU did for it.
+// scroll moves it copied of those it found, the times it arranged the
+// root (once, unless arranging left layout pending), and in DrawGPU the
+// work the GPU did for it.
 type FrameStat struct {
 	Layout, Collect, Paint time.Duration
-	Painted, Ops           int
+	Painted, Ops, Arranges int
 	Allocs, Bytes          uint64
 	Moves, Copied          int
 	GPU                    gpu.FrameStats
@@ -246,11 +247,16 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 	start := time.Now()
 	r := render.Rect{W: d.w, H: d.h}
 	d.root.Arrange(r)
+	st.Arranges = 1
+	// As a window lays out (ui/app's draw): the root measured before each
+	// check, so what stays pending is a subtree arranging restyled.
 	for range 4 {
+		widget.SizeWithin(d.root, widget.Size{W: d.w, H: d.h})
 		if !widget.LayoutPending(d.root) {
 			break
 		}
 		d.root.Arrange(r)
+		st.Arranges++
 	}
 	laid := time.Now()
 	rects, moves, _ := d.damage.CollectFrame(d.root)

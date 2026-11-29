@@ -215,8 +215,8 @@ func (m *Morph) Measure(axis Axis, forSize int) Sizes {
 // Arrange gives the child the content rect: r less the plate inset.
 func (m *Morph) Arrange(r render.Rect) {
 	m.ArrangeRoot(r)
-	arrangeChild(m.child, render.UniformInsets(m.inset).Shrink(r))
 	setParents(m, m.child)
+	arrangeChild(m.child, render.UniformInsets(m.inset).Shrink(r))
 }
 
 // ArrangeRoot records the wrapper's own rect.

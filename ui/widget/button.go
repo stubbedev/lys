@@ -69,8 +69,8 @@ func (b *Button) box(v *style.Values) cssInsets {
 func (b *Button) Arrange(r render.Rect) {
 	border, inner := boxRects(b.box(b.style(b)), r)
 	b.ArrangeRoot(border)
-	arrangeChild(b.child, inner)
 	setParents(b, b.child)
+	arrangeChild(b.child, inner)
 }
 
 // ArrangeRoot records the button's own rect.

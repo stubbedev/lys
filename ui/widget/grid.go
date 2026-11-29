@@ -423,13 +423,13 @@ func (g *Grid) Arrange(r render.Rect) {
 	fitTracks(g.colW, g.colMin, g.colSpacing, r.W)
 	g.sizeRows(rows)
 	fitTracks(g.rowH, g.rowMin, g.rowSpacing, r.H)
+	setParents(g, g.Children()...)
 	for _, c := range g.child {
 		x, cw := trackExtent(g.colW, g.colSpacing, c.col, c.colSpan)
 		y, ch := trackExtent(g.rowH, g.rowSpacing, c.row, c.rowSpan)
 		cell := render.Rect{X: r.X + x, Y: r.Y + y, W: cw, H: ch}
 		arrangeChild(c.w, alignRect(cell, alignedNatural(g, c.w, cw, c.hAlign), c.hAlign, c.vAlign))
 	}
-	setParents(g, g.Children()...)
 }
 
 // ArrangeRoot records the grid's own rect.

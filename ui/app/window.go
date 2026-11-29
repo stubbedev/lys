@@ -1019,7 +1019,11 @@ func (w *hostWindow) draw() bool {
 	// Arranging a new subtree parents it, and a widget first measured
 	// without ancestors resolved no scoped stylesheet: settle the layout
 	// before painting rather than showing a frame of constructor styles.
+	// The root is measured before each check, as no Arrange measures the
+	// widget it is called on: what stays pending then is a subtree that
+	// arranging restyled, not the root's own unmeasured cache.
 	for range maxLayoutPasses {
+		widget.SizeWithin(w.router.Root, widget.Size{W: bw, H: bh})
 		if !widget.LayoutPending(w.router.Root) {
 			break
 		}

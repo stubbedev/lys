@@ -510,8 +510,8 @@ func (c *FlowBoxChild) Measure(axis Axis, forSize int) Sizes {
 func (c *FlowBoxChild) Arrange(r render.Rect) {
 	border, inner := boxRects(boxOf(c.style(c), render.Insets{}), r)
 	c.node.Arrange(border)
-	arrangeChild(c.child, inner)
 	setParents(c, c.child)
+	arrangeChild(c.child, inner)
 }
 
 // Paint draws the wrapper's CSS layers - a selected child over the

@@ -123,8 +123,8 @@ func (r *ProgressRing) Arrange(rect render.Rect) {
 	if r.child == nil {
 		return
 	}
-	arrangeChild(r.child, alignRect(sq, childWithin(r, r.child, Size{W: sq.W, H: sq.H}), AlignCenter, AlignCenter))
 	setParents(r, r.child)
+	arrangeChild(r.child, alignRect(sq, childWithin(r, r.child, Size{W: sq.W, H: sq.H}), AlignCenter, AlignCenter))
 }
 
 // Paint strokes the track and the sweep, then the child.

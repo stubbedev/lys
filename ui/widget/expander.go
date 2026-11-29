@@ -215,8 +215,8 @@ func (e *Expander) arrangeChild(r render.Rect) {
 		W: max(0, r.W-2*bodyPadX),
 		H: h,
 	}
-	arrangeChild(e.child, e.childRect)
 	setParents(e, e.child)
+	arrangeChild(e.child, e.childRect)
 }
 
 // headerH is the header row's height.
