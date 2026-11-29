@@ -3209,6 +3209,32 @@
       "testing"
     ]
   },
+  "lib/avif": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "image",
+      "math",
+      "slices",
+      "time"
+    ],
+    "testExternal": [
+      "bufio",
+      "bytes",
+      "compress/gzip",
+      "image/color",
+      "image/png",
+      "io",
+      "os",
+      "path/filepath",
+      "strings",
+      "testing"
+    ]
+  },
   "lib/buildinfo": {
     "external": [
       "runtime/debug",
