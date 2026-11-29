@@ -301,12 +301,13 @@ func (f *FlowBox) IndexAt(p Point) int {
 }
 
 // Children exposes the FlowBoxChild wrappers.
-func (f *FlowBox) Children() []Widget {
-	out := make([]Widget, len(f.kids))
-	for i, c := range f.kids {
-		out[i] = c
+func (f *FlowBox) Children() []Widget { return f.appendChildren(make([]Widget, 0, len(f.kids))) }
+
+func (f *FlowBox) appendChildren(buf []Widget) []Widget {
+	for _, c := range f.kids {
+		buf = append(buf, c)
 	}
-	return out
+	return buf
 }
 
 // lines splits the visible children into lines within width.
@@ -575,7 +576,9 @@ func (c *FlowBoxChild) focusable() bool { return c.box.focusable() }
 func (c *FlowBoxChild) SelectAll() { c.box.SelectAll() }
 
 // Children is the wrapped widget.
-func (c *FlowBoxChild) Children() []Widget { return []Widget{c.child} }
+func (c *FlowBoxChild) Children() []Widget { return c.appendChildren(nil) }
+
+func (c *FlowBoxChild) appendChildren(buf []Widget) []Widget { return append(buf, c.child) }
 
 // paintCSSBox paints a container's own stylesheet layers (background,
 // gradient, border, shadow) when it has any.
