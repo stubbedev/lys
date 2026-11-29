@@ -57,7 +57,21 @@ func resample(dst *image.RGBA, src image.Image, srcRect image.Rectangle) {
 		return
 	}
 	rows := boxReduce(src, r, max(1, min(r.Dx()/dst.Rect.Dx(), r.Dy()/dst.Rect.Dy())))
+	if rows.w == dst.Rect.Dx() && rows.h == dst.Rect.Dy() {
+		copyRows(dst, rows)
+		return
+	}
 	cubicScale(dst, rows)
+}
+
+// copyRows writes rows, already dst's size, into dst: what cubicScale
+// gives at a scale of one, whose taps fall on the pixels themselves, as
+// a power-of-two level's box reduce leaves it.
+func copyRows(dst *image.RGBA, rows rowSource) {
+	for y := range rows.h {
+		at := dst.PixOffset(dst.Rect.Min.X, dst.Rect.Min.Y+y)
+		copy(dst.Pix[at:at+4*rows.w], rows.row(y))
+	}
 }
 
 // rowSource yields a source's premultiplied RGBA rows, w pixels wide
