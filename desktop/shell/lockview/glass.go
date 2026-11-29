@@ -59,6 +59,9 @@ var lightDir = [2]float64{-0.34, -0.94}
 type glassClock struct {
 	label *widget.Label
 	bg    *Backdrop
+	// composed counts the device pixels of glass the clock composited,
+	// for a gate to hold a minute change to the glyphs it changed.
+	composed int
 	// under is the widget the backdrop covers, the box its cover
 	// placement is worked out in.
 	under Placed
@@ -91,6 +94,8 @@ type glassFace struct {
 	frost  *frostField
 	img    render.StillImage
 	at     image.Point
+	// out is img's device rect.
+	out render.Rect
 }
 
 type faceKey struct {
@@ -146,14 +151,50 @@ func (g *glassClock) paintGlyphs(key faceKey, r render.Rect) []byte {
 }
 
 // compose fills glyphs, the spare raster, with the frost as the face
-// shown, and keeps the face it replaces' raster as the spare.
+// shown, and keeps the face it replaces' raster as the spare. A face
+// over the same rect, frost and extent as the one shown composites only
+// the pixels the changed glyphs reach, the rest copied from it: a minute
+// change remakes the digit that changed.
 func (g *glassClock) compose(key faceKey, glyphs []byte) {
+	old := g.shown
 	g.spare = nil
-	if g.shown != nil {
-		g.spare = g.shown.glyphs
+	if old != nil {
+		g.spare = old.glyphs
 	}
-	g.shown = &glassFace{key: key, glyphs: glyphs, frost: g.frost}
-	g.shown.fill(maskOf(glyphs, key.dev))
+	f := &glassFace{key: key, glyphs: glyphs, frost: g.frost}
+	mask := maskOf(glyphs, key.dev)
+	f.out = f.extent(mask)
+	g.shown = f
+	if f.out.Empty() {
+		return
+	}
+	img := image.NewRGBA(image.Rect(0, 0, f.out.W, f.out.H))
+	f.img, f.at = render.StillImage{RGBA: img}, image.Pt(f.out.X, f.out.Y)
+	region := f.out
+	if old != nil && old.key == key && old.frost == f.frost && old.out == f.out {
+		copy(img.Pix, old.img.Pix)
+		region = f.reachOf(changed(old.glyphs, glyphs, key.dev)).Intersect(f.out)
+	}
+	f.fill(mask, region)
+	g.composed += region.W * region.H
+}
+
+// changed is the device rect of the pixels whose glyph coverage differs
+// between a and b, two rasters over dev; empty when none does.
+func changed(a, b []byte, dev render.Rect) render.Rect {
+	x0, y0, x1, y1 := dev.W, dev.H, -1, -1
+	for y := range dev.H {
+		for x := range dev.W {
+			if o := 4*(y*dev.W+x) + 3; a[o] != b[o] {
+				x0, x1 = min(x0, x), max(x1, x)
+				y0, y1 = min(y0, y), max(y1, y)
+			}
+		}
+	}
+	if x1 < 0 {
+		return render.Rect{}
+	}
+	return render.Rect{X: dev.X + x0, Y: dev.Y + y0, W: x1 - x0 + 1, H: y1 - y0 + 1}
 }
 
 // glyphMask is coverage in [0, 1] over a device rect.
@@ -210,32 +251,72 @@ func (m glyphMask) at(x, y int) float32 {
 	return m.a[y*m.rect.W+x]
 }
 
-// fill composites the glass over the glyphs of mask: the face's image
-// covers the glyphs' ink grown by the shadow's reach, inside the
-// clock's own device rect so nothing lands where the clock does not
-// repaint.
-func (f *glassFace) fill(mask glyphMask) {
+// recipe is the glass's lengths in device pixels for a face em tall.
+type recipe struct {
+	bezelSigma, rimWidth, shadowSigma float64
+	drop                              int
+}
+
+func (f *glassFace) recipe() recipe {
+	em := float64(f.key.dev.H)
+	return recipe{bezelSigma: bezelSigma * em, rimWidth: max(rimSigma*em, 0.7), shadowSigma: shadowSigma * em, drop: int(math.Round(shadowDrop * em))}
+}
+
+// extent is the device rect the face's image covers: the glyphs' ink
+// grown by the shadow's reach, inside the clock's own device rect so
+// nothing lands where the clock does not repaint; empty without ink.
+func (f *glassFace) extent(mask glyphMask) render.Rect {
 	ink := mask.ink()
 	if ink.Empty() {
-		return
+		return render.Rect{}
 	}
 	em := float64(f.key.dev.H)
 	reach := int(math.Ceil(float64(3*shadowSigma*em) + float64(shadowDrop*em)))
-	out := (render.Insets{Top: reach, Right: reach, Bottom: reach, Left: reach}).Grow(ink).Intersect(f.key.dev)
-	m := mask.crop(out)
-	bezel := gaussian(m, bezelSigma*em)
-	rimWidth := max(rimSigma*em, 0.7)
-	rim := gaussian(m, rimWidth)
-	shadow := gaussian(m, shadowSigma*em)
-	drop := int(math.Round(shadowDrop * em))
-	bend := float32(bendReach * em)
-	rimGain := float32(rimWidth * math.Sqrt(2*math.Pi))
-	img := image.NewRGBA(image.Rect(0, 0, out.W, out.H))
-	for y := range out.H {
-		for x := range out.W {
-			dx, dy := out.X+x, out.Y+y
+	return (render.Insets{Top: reach, Right: reach, Bottom: reach, Left: reach}).Grow(ink).Intersect(f.key.dev)
+}
+
+// reachOf is r grown by how far a pixel of glass reads the coverage
+// around it: the widest of the bezel's and the rim's blur with their
+// gradient, and the shadow's blur with its drop.
+func (f *glassFace) reachOf(r render.Rect) render.Rect {
+	if r.Empty() {
+		return r
+	}
+	rc := f.recipe()
+	d := max(blurReach(rc.bezelSigma)+1, blurReach(rc.rimWidth)+1, blurReach(rc.shadowSigma)+rc.drop)
+	return (render.Insets{Top: d, Right: d, Bottom: d, Left: d}).Grow(r)
+}
+
+// blurReach is how far gaussian's three box passes carry a pixel along
+// an axis.
+func blurReach(sigma float64) int {
+	if sigma <= 0 {
+		return 0
+	}
+	n := 0
+	for _, r := range boxRadii(sigma) {
+		n += r
+	}
+	return n
+}
+
+// fill composites the glass over the glyphs of mask into the face's
+// image over region, a part of its extent: what a pixel there reads of
+// the coverage lies within its reach, so the mask is blurred over region
+// grown by it alone.
+func (f *glassFace) fill(mask glyphMask, region render.Rect) {
+	rc := f.recipe()
+	m := mask.crop(f.reachOf(region))
+	bezel := gaussian(m, rc.bezelSigma)
+	rim := gaussian(m, rc.rimWidth)
+	shadow := gaussian(m, rc.shadowSigma)
+	bend := float32(bendReach * float64(f.key.dev.H))
+	rimGain := float32(rc.rimWidth * math.Sqrt(2*math.Pi))
+	img := f.img.RGBA
+	for dy := region.Y; dy < region.Y+region.H; dy++ {
+		for dx := region.X; dx < region.X+region.W; dx++ {
 			cov := m.at(dx, dy)
-			sh := shadowAlpha * shadow.at(dx, dy-drop) * (1 - cov)
+			sh := shadowAlpha * shadow.at(dx, dy-rc.drop) * (1 - cov)
 			var c [4]float32
 			if cov > 0 {
 				gx, gy := grad(bezel, dx, dy)
@@ -246,14 +327,13 @@ func (f *glassFace) fill(mask glyphMask) {
 					c[i] *= cov * glassOpacity
 				}
 			}
-			o := img.PixOffset(x, y)
+			o := img.PixOffset(dx-f.out.X, dy-f.out.Y)
 			for i := range 3 {
 				img.Pix[o+i] = unit8(c[i] * 255)
 			}
 			img.Pix[o+3] = unit8((c[3] + float32(sh*(1-c[3]))) * 255)
 		}
 	}
-	f.img, f.at = render.StillImage{RGBA: img}, image.Pt(out.X, out.Y)
 }
 
 // glassInkAt is the glass over one glyph pixel, straight color in [0, 1]
@@ -298,7 +378,7 @@ func gaussian(m glyphMask, sigma float64) glyphMask {
 	}
 	w, h := m.rect.W, m.rect.H
 	tmp := make([]float32, len(out.a))
-	for _, r := range boxRadii(sigma, 3) {
+	for _, r := range boxRadii(sigma) {
 		boxLines(out.a, tmp, w, h, 1, w, r)
 		boxLines(tmp, out.a, h, w, w, 1, r)
 	}

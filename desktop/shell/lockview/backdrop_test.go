@@ -45,7 +45,7 @@ func fullResolutionBlur(src image.Image, sigma float64) *image.RGBA {
 		return out
 	}
 	tmp := make([]uint8, len(out.Pix))
-	for _, r := range boxRadii(sigma, 3) {
+	for _, r := range boxRadii(sigma) {
 		fullResolutionBoxPass(out.Pix, tmp, out.Rect.Dx(), out.Rect.Dy(), out.Stride, r, true)
 		fullResolutionBoxPass(tmp, out.Pix, out.Rect.Dx(), out.Rect.Dy(), out.Stride, r, false)
 	}

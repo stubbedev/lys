@@ -203,13 +203,13 @@ func newPrompt(o Options, onSubmit func(string)) *Prompt {
 
 	clock := widget.NewBox(widget.Column, 0, 0)
 	clock.AddClass("lock-time")
-	clock.Append(p.Date, false)
+	clock.AppendAligned(p.Date, false, widget.AlignCenter)
 	if o.glass.bg != nil {
 		var shown widget.Widget
 		p.glass, shown = newGlassClock(p.Clock, o.glass.bg, o.glass.under)
-		clock.Append(shown, false)
+		clock.AppendAligned(shown, false, widget.AlignCenter)
 	} else {
-		clock.Append(p.Clock, false)
+		clock.AppendAligned(p.Clock, false, widget.AlignCenter)
 	}
 	if o.Status != nil {
 		clock.AppendAligned(o.Status, false, widget.AlignCenter)

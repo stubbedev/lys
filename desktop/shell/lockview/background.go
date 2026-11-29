@@ -251,15 +251,20 @@ func blurOffHeap(mem *memory.Shared, img *image.RGBA, sigma float64) error {
 func blur(img *image.RGBA, tmp []uint8, sigma float64) {
 	w, h := img.Rect.Dx(), img.Rect.Dy()
 	sums := make([]uint64, 4*w)
-	for _, r := range boxRadii(sigma, 3) {
+	for _, r := range boxRadii(sigma) {
 		boxRows(img.Pix, tmp, w, h, img.Stride, r)
 		boxColumns(tmp, img.Pix, w, h, img.Stride, r, sums)
 	}
 }
 
-// boxRadii picks n box radii whose successive application matches a
-// gaussian of sigma (Kovesi, "Fast Almost-Gaussian Filtering").
-func boxRadii(sigma float64, n int) []int {
+// boxPasses is how many box blurs stand in for one gaussian.
+const boxPasses = 3
+
+// boxRadii picks boxPasses box radii whose successive application
+// matches a gaussian of sigma (Kovesi, "Fast Almost-Gaussian
+// Filtering").
+func boxRadii(sigma float64) []int {
+	const n = boxPasses
 	ideal := math.Sqrt(12*sigma*sigma/float64(n) + 1)
 	lower := int(math.Floor(ideal))
 	if lower%2 == 0 {
