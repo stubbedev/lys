@@ -299,7 +299,7 @@ func TestScrollAndSwitchFramesDoBoundedWork(t *testing.T) {
 	}
 	built := win.results.built
 	typed := typeQuery(t, d, win, "display")
-	if got, limit := median(typed.frames, func(f frameStat) uint64 { return f.Allocs }), uint64(4096); testbuild.AllocBudgetsHold && got > limit {
+	if got, limit := median(typed.frames, func(f frameStat) uint64 { return f.Allocs }), uint64(3072); testbuild.AllocBudgetsHold && got > limit {
 		t.Errorf("%s allocates %d times a key at the median, want no row of a hit kept built again, budget %d", typed.name, got, limit)
 	}
 	listed := map[string]bool{}

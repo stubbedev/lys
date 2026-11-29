@@ -258,11 +258,9 @@ func newSearchResults(k *kit, open func(settingEntry)) *searchResults {
 	return r
 }
 
-// show lists hits: the rows of hits still listed stay, those of hits
-// gone leave the list, and a hit new to the list gets a row unless it
-// was listed since the search opened. The rows listed ahead of
-// the first one out of place stay put; those after it are lined up
-// again, building none that is kept.
+// show lists hits: the rows of hits still listed stay and move into
+// place, those of hits gone leave the list, and a hit new to the list
+// gets a row unless it was listed since the search opened.
 func (r *searchResults) show(hits []settingEntry) {
 	same := slices.EqualFunc(hits, r.hits, func(a, b settingEntry) bool { return a.path == b.path })
 	r.hits = hits
@@ -271,40 +269,20 @@ func (r *searchResults) show(hits []settingEntry) {
 	if same {
 		return
 	}
-	shown := make(map[string]bool, len(hits))
+	r.paths = r.paths[:0]
+	r.rows = r.rows[:0]
+	items := make([]widget.Widget, 0, len(hits))
 	for _, h := range hits {
-		shown[h.path] = true
-	}
-	kept := r.paths[:0]
-	for _, path := range r.paths {
-		if shown[path] {
-			kept = append(kept, path)
-			continue
-		}
-		r.group.Remove(r.byPath[path])
-	}
-	inPlace := 0
-	for inPlace < len(kept) && kept[inPlace] == hits[inPlace].path {
-		inPlace++
-	}
-	for _, path := range kept[inPlace:] {
-		r.group.Remove(r.byPath[path])
-	}
-	kept = kept[:inPlace]
-	for _, h := range hits[inPlace:] {
 		row, ok := r.byPath[h.path]
 		if !ok {
 			row = r.row(h)
 			r.byPath[h.path] = row
 		}
-		r.group.Append(row)
-		kept = append(kept, h.path)
+		r.paths = append(r.paths, h.path)
+		r.rows = append(r.rows, row)
+		items = append(items, row)
 	}
-	r.paths = kept
-	r.rows = r.rows[:0]
-	for _, path := range kept {
-		r.rows = append(r.rows, r.byPath[path])
-	}
+	r.group.SetItems(items...)
 	r.SetOffset(0, 0)
 }
 
