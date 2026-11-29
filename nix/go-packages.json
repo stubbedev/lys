@@ -5254,6 +5254,22 @@
       "testing"
     ]
   },
+  "lib/third_party/dav1d/internal/loopfilter": {
+    "imports": [
+      "lib/third_party/dav1d/internal/levels"
+    ],
+    "external": [
+      "math/bits"
+    ],
+    "testImports": [
+      "lib/third_party/dav1d/internal/dsptest"
+    ],
+    "testExternal": [
+      "fmt",
+      "slices",
+      "testing"
+    ]
+  },
   "lib/third_party/godbus": {
     "external": [
       "bufio",
