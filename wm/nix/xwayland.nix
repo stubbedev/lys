@@ -1,14 +1,12 @@
 pkgs: let
   launch = import ./launch.nix pkgs;
-  checker = pkgs.runCommand "checker.ppm" {} ''
-    ${pkgs.python3}/bin/python3 -c '
-    import sys
-    size = 64
-    pixels = b"".join(b"\xff\x00\x00" if (x + y) % 2 == 0 else b"\x00\x00\xff" for y in range(size) for x in range(size))
-    sys.stdout.buffer.write(b"P6\n%d %d\n255\n" % (size, size) + pixels)
-    ' > $out
-  '';
-  feh = name: launch name "${pkgs.feh}/bin/feh --class ${name} --image-bg black ${checker}";
+  checker = import ./c-program.nix pkgs {
+    name = "x-checker";
+    source = ./x-checker.c;
+    libraries = [pkgs.libxcb];
+    modules = ["xcb"];
+  };
+  launcher = name: launch name "${checker}/bin/x-checker ${name}";
 in {
   name = "xwayland";
   outputs = ["Virtual-1" "Virtual-2"];
@@ -26,8 +24,8 @@ in {
       Virtual-2 = "gpu1";
     };
     launchers = {
-      Virtual-1 = feh "checker-hidpi";
-      Virtual-2 = feh "checker-plain";
+      Virtual-1 = launcher "checker-hidpi";
+      Virtual-2 = launcher "checker-plain";
     };
   };
   scripts = [./xwayland-lib.py ./xwayland.py];

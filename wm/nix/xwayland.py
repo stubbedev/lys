@@ -10,19 +10,44 @@ def checker_pixels(pixels):
     return [i for i in range(len(pixels) // 3) if pixels[3 * i : 3 * i + 3] in (RED, BLUE)]
 
 
-def checkerboard_on(name):
+def checkerboard_on(name, want):
     width, height, pixels = output_pixels(name)
     hits = [(i % width, i // width) for i in checker_pixels(pixels)]
     assert hits, f"{name} shows no checkerboard pixel"
     left, top = min(x for x, _ in hits), min(y for _, y in hits)
     right, bottom = max(x for x, _ in hits) + 1, max(y for _, y in hits) + 1
     assert (right - left, bottom - top) == (SIZE, SIZE), f"{name}: the {SIZE}x{SIZE} checkerboard covers {right - left}x{bottom - top} pixels"
+    assert (left, top) == want, f"{name}: the checkerboard is at {left},{top}, want {want}, the centre of its X window"
     for y in range(top, bottom):
         for x in range(left, right):
-            want = RED if (x - left + y - top) % 2 == 0 else BLUE
+            want_pixel = RED if (x - left + y - top) % 2 == 0 else BLUE
             got = pixels[3 * (y * width + x) : 3 * (y * width + x) + 3]
-            assert got == want, f"{name}: pixel {x},{y} is {got.hex()}, want {want.hex()}: the X buffer was resampled"
+            assert got == want_pixel, f"{name}: pixel {x},{y} is {got.hex()}, want {want_pixel.hex()}: the X buffer was resampled"
     return left, top
+
+
+def flips(output):
+    return next(o["flips"] for o in json.loads(machine.succeed(as_alice("lys-wmctl flips"))) if o["output"] == output)
+
+
+def settled(output, window_id):
+    seen = []
+
+    def still():
+        window = next(w for w in windows() if w["id"] == window_id)
+        x_window = next((w for w in x_windows() if w["class"] == window["app_id"]), None)
+        if x_window is None:
+            return None
+        seen.append((window["rect"], x_geometry(x_window), flips(output)))
+        placed = x_geometry(x_window) == to_x(window["rect"])
+        return (window, x_window) if placed and len(seen) > 1 and seen[-1] == seen[-2] else None
+
+    return wait_for(f"the checker on {output} placed, with no frame flipped for a second", still)
+
+
+def centre(output, x_window, largest):
+    ox, oy = x_origin(output, largest)
+    return x_window["x"] - ox + (x_window["width"] - SIZE) // 2, x_window["y"] - oy + (x_window["height"] - SIZE) // 2
 
 
 def open_checker(output):
@@ -30,8 +55,7 @@ def open_checker(output):
     launch(output)
     window = wait_for(f"a checker on {output}", lambda: next((w for w in windows() if w["id"] not in before), None))
     assert window["output"] == output, f"the checker opened on {window['output']}, want {output}"
-    x_window = wait_for(f"the X window of the checker on {output}", lambda: next((w for w in x_windows() if w["class"] == window["app_id"]), None))
-    wait_for(f"the checker drawn on {output}", lambda: checker_pixels(output_pixels(output)[2]))
+    window, x_window = settled(output, window["id"])
     assert_unscaled(window, x_window)
     return window, x_window
 
@@ -51,8 +75,9 @@ try:
     print(f"HiDPI checker: logical {hidpi['rect']}, X {x_geometry(hidpi_x)}")
     print(f"plain checker: logical {plain['rect']}, X {x_geometry(plain_x)}")
 
-    for name in ("Virtual-1", "Virtual-2"):
-        print(f"{name}: the checkerboard lands pixel for pixel at {checkerboard_on(name)}")
+    for name, window in (("Virtual-1", hidpi), ("Virtual-2", plain)):
+        _, x_window = settled(name, window["id"])
+        print(f"{name}: the checkerboard lands pixel for pixel at {checkerboard_on(name, centre(outs[name], x_window, largest))}")
 
     start = (hidpi["rect"]["x"] + hidpi["rect"]["width"] // 3, hidpi["rect"]["y"] + hidpi["rect"]["height"] // 3)
     for name, window in (("Virtual-1", hidpi), ("Virtual-2", plain)):
