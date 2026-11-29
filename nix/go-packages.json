@@ -2065,6 +2065,7 @@
       "strings"
     ],
     "testImports": [
+      "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "lib/testhome"
     ],
