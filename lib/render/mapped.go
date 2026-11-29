@@ -201,8 +201,9 @@ func axisSample(r [3]float32, q float32, axis int) (i int, f float32, ok bool) {
 // bilinear's, so are the pixels.
 func (c *Canvas) blendAxis(dst, src Rect, m *Mapped, t texels) {
 	if cap(c.axisCols) < dst.W {
-		c.axisCols = make([]axisCol, dst.W)
-		c.axisRows = [2][]texelRow{make([]texelRow, dst.W), make([]texelRow, dst.W)}
+		n := max(dst.W, c.w)
+		c.axisCols = make([]axisCol, n)
+		c.axisRows = [2][]texelRow{make([]texelRow, n), make([]texelRow, n)}
 	}
 	cols := c.axisCols[:dst.W]
 	for i := range cols {

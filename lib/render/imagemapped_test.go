@@ -5,7 +5,10 @@ import (
 	"image"
 	"image/color"
 	"math/rand/v2"
+	"runtime"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // refDrawImageMapped is DrawImageMapped through the closure-fed
@@ -92,5 +95,27 @@ func TestDrawImageMappedRecordsWhatItDraws(t *testing.T) {
 		want := New(make([]byte, Stride(compositeW)*compositeH), Stride(compositeW), compositeW, compositeH)
 		want.DrawImageMapped(img, Rect{X: 0, Y: 0, W: 64, H: 64}, m)
 		assertSamePixels(t, name, got, want)
+	}
+}
+
+// TestAGrowingMappedCompositeAllocatesOnce is the gate of a genie slide's
+// frames, each compositing its card's layer wider: an axis-aligned mapped
+// composite sizes its scratch to the canvas the first time, so the
+// composites after it allocate nothing however they grow.
+func TestAGrowingMappedCompositeAllocatesOnce(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	cv, _ := newTestCanvas(400, 100)
+	card := Rect{W: 50, H: 20}
+	l := cv.Layer(nil, card)
+	l.Canvas().FillRect(card, RGB(255, 255, 255))
+	cv.Composite(l, card, Scale(1.5, 1), 1)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	for i := 2; i <= 7; i++ {
+		cv.Composite(l, card, Scale(float64(i), 1), 1)
+	}
+	runtime.ReadMemStats(&after)
+	if n := after.Mallocs - before.Mallocs; n != 0 {
+		t.Errorf("six mapped composites, each wider than the last, allocated %d times, want none", n)
 	}
 }

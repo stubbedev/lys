@@ -58,8 +58,9 @@ type Canvas struct {
 	// across rings.
 	ringCells []ringCell
 	// axisCols and axisRows are an axis-aligned mapped composite's
-	// per-column samples and its two rows of horizontal blends, reused
-	// across composites.
+	// per-column samples and its two rows of horizontal blends, as wide
+	// as the canvas once a composite needs them, reused across
+	// composites however wide each is.
 	axisCols []axisCol
 	axisRows [2][]texelRow
 	// rec is the List a recording canvas (NewRecorder) appends its
