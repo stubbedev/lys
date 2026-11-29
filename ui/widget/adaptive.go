@@ -20,6 +20,14 @@ import (
 type Clamp struct {
 	composite
 	max int
+	// slot is where the child was last arranged; shift is how far it
+	// moved since the last frame without being laid out again, and area
+	// the part of the clamp both frames hold, whose pixels can move with
+	// it.
+	slot  render.Rect
+	grid  int
+	shift viewShift
+	area  render.Rect
 }
 
 // NewClamp returns a clamp over child capping its width at max.
@@ -54,14 +62,79 @@ func (c *Clamp) Measure(axis Axis, forSize int) Sizes {
 	return c.measureStore(axis, forSize, req)
 }
 
-// Arrange centers the child's rect inside r.
+// Arrange centers the child's rect inside r, its inset on the device
+// pixel grid, so a clamp resized in place moves its child by whole device
+// pixels: when the child keeps its size at the scale it last stood at,
+// it moves without laying out again, and its pixels move with it
+// (drainScroll).
 func (c *Clamp) Arrange(r render.Rect) {
+	old := c.bounds
 	c.node.Arrange(r)
 	w := r.W
 	if c.max > 0 {
 		w = min(w, c.max)
 	}
-	arrangeChild(c.root, render.Rect{X: r.X + (r.W-w)/2, Y: r.Y, W: w, H: r.H})
+	g := deviceGridOf(c)
+	slot := render.Rect{X: r.X + (r.W-w)/2/g*g, Y: r.Y, W: w, H: r.H}
+	prev, grid := c.slot, c.grid
+	c.slot, c.grid = slot, g
+	t := c.scratch()
+	sh, ok := c.root.(shifter)
+	if !ok || t.shift.shifted || g != grid || r.X != old.X || r.Y != old.Y || prev.Empty() || slot.Y != prev.Y || slot.W != prev.W || slot.H != prev.H || slot.X == prev.X || !sh.canShift() {
+		arrangeChild(c.root, slot)
+		return
+	}
+	st := t.beginShift(render.Rect{}, false)
+	arrangeChild(c.root, slot)
+	if t.endShift(st) {
+		c.Invalidate()
+		return
+	}
+	c.shift.dx += slot.X - prev.X
+	c.area = old.Intersect(r)
+}
+
+// drainScroll implements scrollDrainer: a child the clamp moved without
+// laying it out again moves its pixels over the part of the clamp both
+// frames hold, where what is behind it lets them, and owes the strip it
+// left.
+func (c *Clamp) drainScroll(dc *DamageCollector) {
+	if !c.shift.moved() {
+		return
+	}
+	dc.carriedRects = dc.carriedRects[:0]
+	area := clearOfRightCorners(c.self, c.area)
+	blit := c.blittable(dc, c.self, area)
+	c.takeShift(dc, &c.shift, c.bounds, area, blit)
+}
+
+// clearOfRightCorners is area within what w and the containers above it
+// hold, cut short of their right corners and borders: pixels there are
+// not one flat colour behind w, so they repaint rather than move. A
+// clamp in a scrolled page holds far more than its view shows, and a
+// window's rounded corners at the right of a page column are the usual
+// cases.
+func clearOfRightCorners(w Widget, area render.Rect) render.Rect {
+	for p := w; p != nil; p = parentOf(p) {
+		n := nodeOf(p)
+		if n == nil {
+			continue
+		}
+		v := n.style(p)
+		b, c, border := n.bounds, radiusOr(v, 0), borderOf(v)
+		area = area.Intersect(render.Rect{X: area.X, Y: b.Y + border.Top, W: area.W, H: b.H - border.Top - border.Bottom})
+		right := b.X + b.W - border.Right
+		for _, corner := range [2]render.Rect{
+			{X: b.X + b.W - c.TopRight - 1, Y: b.Y, W: c.TopRight + 1, H: c.TopRight + 1},
+			{X: b.X + b.W - c.BottomRight - 1, Y: b.Y + b.H - c.BottomRight - 1, W: c.BottomRight + 1, H: c.BottomRight + 1},
+		} {
+			if corner.W > 1 && !area.Intersect(corner).Empty() {
+				right = min(right, corner.X)
+			}
+		}
+		area.W = max(0, min(area.W, right-area.X))
+	}
+	return area
 }
 
 // Breakpoint applies while the allocated width is at or below Max

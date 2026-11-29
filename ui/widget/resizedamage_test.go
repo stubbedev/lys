@@ -80,3 +80,29 @@ func covered(rects []render.Rect, r render.Rect) bool {
 	}
 	return len(left) == 0
 }
+
+// A clamp resized in place keeps its child's inset on the device pixel
+// grid, so its child moves by whole device pixels: without laying out
+// again, its pixels move with it (a move the frame copies) and the clamp
+// owes the strip the child left.
+func TestAClampResizedInPlaceMovesItsChildByWholeDevicePixels(t *testing.T) {
+	root := NewBox(Column, 0, 0)
+	inner := NewBox(Column, 0, 0)
+	inner.Append(newStub(100, 40), false)
+	clamp := NewClamp(100, inner)
+	root.Append(clamp, true)
+	SetDeviceScale(root, 180, 120)
+	arrangeTree(t, root, 301, 200)
+	var c DamageCollector
+	c.CollectFrame(root)
+	for _, w := range []int{291, 280, 300} {
+		root.Arrange(render.Rect{W: w, H: 200})
+		_, moves, _ := c.CollectFrame(root)
+		if x := inner.Bounds().X; x%2 != 0 || x != (w-100)/2/2*2 {
+			t.Errorf("at %d the child stands at x %d, want its inset on the 2 px grid of scale 1.5", w, x)
+		}
+		if len(moves) != 1 || moves[0].DX%2 != 0 || moves[0].DY != 0 {
+			t.Errorf("at %d the clamp moved its child by %v, want one move by whole device pixels", w, moves)
+		}
+	}
+}
