@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/stubbedev/lys/lib/render"
 )
@@ -338,13 +339,69 @@ func (sc *Scratch) parse(d *decl, vars *Vars, cx *ctx) (*Values, bool) {
 		ts = trimWS(ts)
 		ok = ok && len(ts) > 0
 	}
+	if ok && d.subs != nil {
+		if p := d.subs.find(ts, cx.rem); p != nil {
+			return &p.v, p.ok
+		}
+	}
 	sc.parsed = append(sc.parsed, parsedDecl{d: d})
 	e := &sc.parsed[len(sc.parsed)-1]
 	e.v = initialValues()
-	if ok {
-		e.ok = d.parse(ts, cx, &e.v)
+	if !ok {
+		return &e.v, false
 	}
+	dep, usedRem := cx.dep, cx.usedRem
+	cx.dep, cx.usedRem = false, false
+	e.ok = d.parse(ts, cx, &e.v)
+	if d.subs != nil && !cx.dep {
+		p := &varParse{toks: slices.Clone(ts), v: e.v, ok: e.ok}
+		if cx.usedRem {
+			p.rem = cx.rem
+		}
+		d.subs.add(p)
+	}
+	cx.dep, cx.usedRem = cx.dep || dep, cx.usedRem || usedRem
 	return &e.v, e.ok
+}
+
+// varParseWays is how many substitutions of one var() value its
+// declaration keeps parsed: a value read under a few variable
+// environments (a light and a dark subtree) keeps each.
+const varParseWays = 4
+
+// varParses is one declaration's cache of var() substitutions it
+// parsed that read nothing of the node: the substituted tokens decide
+// the value, so a node whose substitution matches copies it. The ways
+// are replaced round robin; each entry is immutable once stored.
+type varParses struct {
+	ways [varParseWays]atomic.Pointer[varParse]
+	next atomic.Uint32
+}
+
+// varParse is one cached substitution's parse.
+type varParse struct {
+	toks []token
+	// rem is the rem base the parse read, zero when it read none.
+	rem float64
+	v   Values
+	ok  bool
+}
+
+// find returns the cached parse of the substituted tokens ts under
+// the rem base rem, nil when none is kept.
+func (c *varParses) find(ts []token, rem float64) *varParse {
+	for i := range c.ways {
+		p := c.ways[i].Load()
+		if p != nil && (p.rem == 0 || p.rem == rem) && slices.Equal(p.toks, ts) {
+			return p
+		}
+	}
+	return nil
+}
+
+// add keeps p in place of the oldest way.
+func (c *varParses) add(p *varParse) {
+	c.ways[(c.next.Add(1)-1)%varParseWays].Store(p)
 }
 
 // applyMeta resolves the winning content/counter-reset/

@@ -94,6 +94,10 @@ type decl struct {
 	// preRem is the rem base pre was computed with, zero when it read
 	// none: a compute under another base re-parses.
 	preRem float64
+	// subs caches the parses of a var() value by the tokens its
+	// substitution produced: nodes whose variables resolve alike parse
+	// it once. Nil for a var-free value.
+	subs *varParses
 }
 
 // Block is a parsed declaration list: one rule's body, or a widget's
@@ -1338,6 +1342,9 @@ func (p *parser) declaration(ts []token) (decl, bool) {
 	if len(val) == 0 {
 		p.warnf("declaration skipped: %s has no value", name)
 		return decl{}, false
+	}
+	if d.hasVar && d.wide == wideNone {
+		d.subs = new(varParses)
 	}
 	if d.wide != wideNone || d.hasVar {
 		return d, true
