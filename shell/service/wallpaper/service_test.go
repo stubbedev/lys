@@ -84,7 +84,7 @@ func TestMonitorStateWraps(t *testing.T) {
 }
 
 func TestScanPicksSupportedExtensionsOnly(t *testing.T) {
-	dir := imageDir(t, "b.PNG", "a.jpg", "notes.txt", ".png", "c.webp", "noext", "d.heic", "e.tif", "f.ff", "g.svg", "h.avif")
+	dir := imageDir(t, "b.PNG", "a.jpg", "notes.txt", ".png", "c.webp", "noext", "d.heic", "e.tif", "f.ff", "g.svg", "h.avif", "i.xcf")
 	c, err := newCycling(dir, Sequential, time.Minute, seeded())
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +92,7 @@ func TestScanPicksSupportedExtensionsOnly(t *testing.T) {
 	want := []string{
 		filepath.Join(dir, "a.jpg"), filepath.Join(dir, "b.PNG"), filepath.Join(dir, "c.webp"),
 		filepath.Join(dir, "d.heic"), filepath.Join(dir, "e.tif"), filepath.Join(dir, "f.ff"),
+		filepath.Join(dir, "h.avif"),
 	}
 	if !slices.Equal(c.Images, want) {
 		t.Errorf("images = %v, want %v", c.Images, want)
