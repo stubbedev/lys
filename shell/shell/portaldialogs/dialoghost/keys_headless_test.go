@@ -2,7 +2,9 @@ package dialoghost
 
 import (
 	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -15,24 +17,26 @@ import (
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
 )
 
-// A yes/no dialog answers a real keyboard on a real compositor by the
-// symbols its keymap gives the keys: Return, on the code a physical
-// keyboard's Escape has, confirms on the default button the dialog maps
-// with; Tab moves to the declining button, whose Return declines; and
-// Escape, on a physical Return's code, declines.
-func TestHeadlessYesNoDialogAnswersTheKeyboard(t *testing.T) {
+// A consent answers a real keyboard on a real compositor by the symbols
+// its keymap gives the keys: Return, on the code a physical keyboard's
+// Escape has, declines on the declining button the consent maps with;
+// once armed, Tab moves to the granting button, whose Return grants;
+// and Escape, on a physical Return's code, declines.
+func TestHeadlessConsentAnswersTheKeyboard(t *testing.T) {
 	for _, c := range []struct {
 		name string
+		arm  bool
 		keys []uint32
 		want bool
 	}{
-		{"return", []uint32{keytest.Return}, true},
-		{"tab return", []uint32{keytest.Tab, keytest.Return}, false},
-		{"escape", []uint32{keytest.Escape}, false},
+		{"return", false, []uint32{keytest.Return}, false},
+		{"armed tab return", true, []uint32{keytest.Tab, keytest.Return}, true},
+		{"escape", false, []uint32{keytest.Escape}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			a := apptest.Run(t)
-			h := headlessDialogs(t, a)
+			clock := &fakeClock{now: time.Unix(1_000_000, 0)}
+			h := headlessDialogs(t, a, clock)
 			const handle = "/r/headless"
 			t.Cleanup(func() { h.Dismiss(handle) })
 			answers := make(chan bool, 1)
@@ -42,6 +46,9 @@ func TestHeadlessYesNoDialogAnswersTheKeyboard(t *testing.T) {
 			}()
 			kb := keytest.Dial(t, a)
 			keytest.AwaitFocus(t, a)
+			if c.arm {
+				clock.advance(consentArming)
+			}
 			for _, key := range c.keys {
 				kb.Tap(key)
 			}
@@ -52,15 +59,34 @@ func TestHeadlessYesNoDialogAnswersTheKeyboard(t *testing.T) {
 	}
 }
 
+// fakeClock is the loop clock a test moves by hand.
+type fakeClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *fakeClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
 // headlessDialogs is the portal dialogs on a's compositor, with
-// animations off, each dialog's spec passed through adjust before it
-// opens.
-func headlessDialogs(t *testing.T, a *app.Application, adjust ...func(*dialogsurface.Spec)) *Dialogs {
+// animations off, on clock, each dialog's spec passed through adjust
+// before it opens.
+func headlessDialogs(t *testing.T, a *app.Application, clock *fakeClock, adjust ...func(*dialogsurface.Spec)) *Dialogs {
 	t.Helper()
 	cfg := config.Defaults()
 	cfg.Animations.Enabled = false
 	return New(Deps{
 		Config: func() *config.Config { return cfg },
+		Now:    clock.Now,
 		Open: func(s dialogsurface.Spec) (Window, error) {
 			for _, f := range adjust {
 				f(&s)
@@ -81,7 +107,7 @@ func headlessDialogs(t *testing.T, a *app.Application, adjust ...func(*dialogsur
 func TestHeadlessShortcutsEditorRecordsAKeyboardChord(t *testing.T) {
 	a := apptest.Run(t)
 	opened := make(chan widget.Widget, 1)
-	h := headlessDialogs(t, a, func(s *dialogsurface.Spec) {
+	h := headlessDialogs(t, a, &fakeClock{now: time.Unix(1_000_000, 0)}, func(s *dialogsurface.Spec) {
 		build := s.Root
 		s.Root = func(surface dialogsurface.Surface) widget.Widget {
 			root := build(surface)

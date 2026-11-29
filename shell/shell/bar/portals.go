@@ -122,6 +122,7 @@ func servePortalHosts(conn *dbus.Conn, application *app.Application, outputs fun
 	}
 	dialogs := dialoghost.New(dialoghost.Deps{
 		Config:     current,
+		Now:        time.Now,
 		Open:       dialogOpener[dialoghost.Window](application),
 		Invoke:     application.Invoke,
 		KeySym:     application.KeySym,

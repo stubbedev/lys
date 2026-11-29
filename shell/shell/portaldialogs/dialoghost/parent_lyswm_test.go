@@ -2,6 +2,7 @@ package dialoghost
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/ui/widget"
@@ -18,7 +19,7 @@ const dialogAppID = "lys-shell-portal-dialog"
 // free for another window.
 func TestAnAccessDialogIsTransientForTheAppWindow(t *testing.T) {
 	r := surfacetest.Start(t)
-	h := headlessDialogs(t, r.Shell)
+	h := headlessDialogs(t, r.Shell, &fakeClock{now: time.Unix(1_000_000, 0)})
 	const handle = "/r/parented"
 	answered := make(chan struct{})
 	t.Cleanup(func() {
@@ -42,7 +43,7 @@ func TestAWindowedAuthDialogGrowsWithItsErrors(t *testing.T) {
 		root widget.Widget
 		size widget.Size
 	)
-	h := headlessDialogs(t, r.Shell, func(s *dialogsurface.Spec) {
+	h := headlessDialogs(t, r.Shell, &fakeClock{now: time.Unix(1_000_000, 0)}, func(s *dialogsurface.Spec) {
 		build := s.Root
 		s.Root = func(surface dialogsurface.Surface) widget.Widget {
 			root = build(surface)

@@ -6,6 +6,7 @@ import (
 	"log"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
@@ -41,6 +42,12 @@ const (
 	wallpaperPx    = 180
 	appIconPx      = 32
 	appListHeight  = 360
+
+	// consentArming is how long a consent's granting button ignores
+	// activation after the dialog maps: a key or click meant for what
+	// was there before cannot grant (Firefox arms its prompts after
+	// about a second).
+	consentArming = 750 * time.Millisecond
 )
 
 // Window is the overlay surface the dialog maps (app.LayerWindow).
@@ -53,6 +60,8 @@ type Window interface {
 type Deps struct {
 	// Config is the live config (the dialog animation).
 	Config func() *config.Config
+	// Now is the loop's clock, which arms a consent's granting button.
+	Now func() time.Time
 	// Open maps the dialog; Invoke runs on the UI loop; KeySym reads
 	// its keys through the seat's keymap.
 	Open   func(dialogsurface.Spec) (Window, error)
@@ -107,6 +116,9 @@ type Dialogs struct {
 	grab  bool
 	// escape is what Escape does in the dialog showing.
 	escape func()
+	// armedAt is when the granting button of the consent showing
+	// starts taking activation.
+	armedAt time.Time
 }
 
 // appChooser is one open app chooser request: the request, kept
@@ -544,19 +556,29 @@ func (h *Dialogs) surface(title, body string, rows []widget.Widget, buttons ...*
 	return card
 }
 
-// confirm is a yes/no dialog. It maps with the keyboard on its
-// confirming button: Enter confirms, Escape declines, Tab reaches the
-// rest, before any click and whether or not the app that asked has a
-// window.
+// confirm is a consent an app asks for, granted or declined. It maps
+// with the keyboard on its declining button, so a key meant for another
+// window declines rather than grants: Return and Escape decline at
+// once, Tab reaches the granting button and the dialog's controls. The
+// granting button ignores activation, by key or click, for
+// consentArming after the dialog maps. A press that began before it
+// mapped never becomes a click on it: the pointer's implicit grab keeps
+// the release with the surface pressed.
 func (h *Dialogs) confirm(answer func(bool, string), header widget.Widget, title, body, cancel, confirm string, extra ...widget.Widget) *widget.Card {
 	var rows []widget.Widget
 	if header != nil {
 		rows = append(rows, widgets.Center(header))
 	}
 	rows = append(rows, extra...)
-	ok := h.accept(confirm, func() { answer(true, "") })
-	h.focus = ok
-	return h.surface(title, body, rows, h.cancel(cancel, answer), ok)
+	decline := h.cancel(cancel, answer)
+	grant := h.accept(confirm, func() {
+		if h.d.Now().Before(h.armedAt) {
+			return
+		}
+		answer(true, "")
+	})
+	h.focus = decline
+	return h.surface(title, body, rows, decline, grant)
 }
 
 // cancel is the outline button that declines.
@@ -679,6 +701,7 @@ func (h *Dialogs) show(caller portaldialogs.Caller, card *widget.Card) {
 	}
 	focus, grab := h.focus, h.grab
 	h.focus, h.grab = nil, false
+	h.armedAt = h.d.Now().Add(consentArming)
 	keyboard := app.KeyboardOnDemand
 	if focus != nil || grab {
 		keyboard = app.KeyboardExclusive

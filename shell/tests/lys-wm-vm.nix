@@ -491,6 +491,7 @@ in
             box = changed_box(calm, capture(name, out))
             print(f"{mode} consent dialog at", box)
             if by_key:
+                machine.send_key("tab")
                 machine.send_key("ret")
             else:
                 click(out["rect"]["x"] + box[2] - 60, out["rect"]["y"] + box[3] - 32)

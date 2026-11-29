@@ -55,6 +55,15 @@ type harness struct {
 	picked string
 	// signals are the authentication actions signalled, by handle.
 	signals chan signalled
+	// now is the loop clock the dialogs read; advance moves it.
+	now time.Time
+}
+
+// advance moves the dialogs' clock on by d.
+func (hs *harness) advance(d time.Duration) {
+	hs.mu.Lock()
+	defer hs.mu.Unlock()
+	hs.now = hs.now.Add(d)
 }
 
 // signalled is one Signal call.
@@ -68,9 +77,14 @@ func newHarness(t *testing.T, apps []desktopentry.App) *harness {
 	face := treetest.Font(t)
 	cfg := config.Defaults()
 	cfg.Animations.Enabled = false
-	hs := &harness{cfg: cfg, opened: make(chan app.LayerConfig, 4), signals: make(chan signalled, 4)}
+	hs := &harness{cfg: cfg, opened: make(chan app.LayerConfig, 4), signals: make(chan signalled, 4), now: time.Unix(1_000_000, 0)}
 	hs.h = New(Deps{
 		Config: func() *config.Config { return hs.cfg },
+		Now: func() time.Time {
+			hs.mu.Lock()
+			defer hs.mu.Unlock()
+			return hs.now
+		},
 		Open: func(s dialogsurface.Spec) (Window, error) {
 			hs.mu.Lock()
 			defer hs.mu.Unlock()
@@ -173,6 +187,7 @@ func TestConfirmDialogsAnswer(t *testing.T) {
 		if icons := treetest.WithClass(c.Root, "portal-dialog-image"); len(icons) != 1 {
 			t.Errorf("%d .portal-dialog-image headers, want the permission icon", len(icons))
 		}
+		hs.advance(consentArming)
 		hs.do(func() { treetest.Button(t, c.Root, tc.click).OnClick() })
 		if r := <-got; r != tc.want {
 			t.Errorf("%s answered %v", tc.click, r)
@@ -212,6 +227,7 @@ func TestRequestsQueueAndEscape(t *testing.T) {
 		t.Fatal("the second dialog mapped over the first")
 	case <-time.After(quietWindow):
 	}
+	hs.advance(consentArming)
 	hs.do(func() { treetest.Button(t, c.Root, "Install").OnClick() })
 	if r := <-first; !r {
 		t.Error("the first dialog's answer was lost")
@@ -244,6 +260,7 @@ func TestDismissingAWaitingRequest(t *testing.T) {
 	if r := <-second; r {
 		t.Error("a dismissed waiting request answered yes")
 	}
+	hs.advance(consentArming)
 	hs.do(func() { treetest.Button(t, c.Root, "Set wallpaper").OnClick() })
 	if r := <-first; !r {
 		t.Error("the showing dialog lost its answer")
@@ -279,6 +296,7 @@ func TestWallpaperPreviewShowsTheImage(t *testing.T) {
 	if img == nil {
 		t.Error("no preview image")
 	}
+	hs.advance(consentArming)
 	hs.do(func() { treetest.Button(t, c.Root, "Set wallpaper").OnClick() })
 	if !<-got {
 		t.Error("confirm answered no")
@@ -502,6 +520,7 @@ func TestAccessChoices(t *testing.T) {
 		if len(checks) != 1 || len(drops) != 1 || checks[0].Checked() || drops[0].Selected() != 1 {
 			t.Fatalf("%d checks, %d dropdowns at their initial values?", len(checks), len(drops))
 		}
+		hs.advance(consentArming)
 		hs.do(func() {
 			checks[0].SetChecked(true)
 			drops[0].SetSelected(0)
@@ -543,6 +562,7 @@ func TestAccountEditsBeforeSharing(t *testing.T) {
 		}()
 		c := hs.open(t)
 		edit(c)
+		hs.advance(consentArming)
 		hs.do(func() { treetest.Button(t, c.Root, "Share").OnClick() })
 		return <-got
 	}
@@ -726,6 +746,7 @@ func installDialog(t *testing.T, hs *harness, r portaldialogs.LauncherRequest, i
 	}()
 	c := hs.open(t)
 	inspect(c)
+	hs.advance(consentArming)
 	hs.do(func() { treetest.Button(t, c.Root, click).OnClick() })
 	a := <-got
 	return a.ok, a.name
@@ -837,6 +858,7 @@ func TestChooseDevicesAnswersTheChecked(t *testing.T) {
 		if tc.uncheck >= 0 {
 			hs.do(func() { checks[tc.uncheck].SetChecked(false) })
 		}
+		hs.advance(consentArming)
 		hs.do(func() { treetest.Button(t, c.Root, tc.click).OnClick() })
 		if a := <-got; a.ok != tc.want.ok || !slices.Equal(a.ids, tc.want.ids) {
 			t.Errorf("%s unchecking %d = %+v, want %+v", tc.click, tc.uncheck, a, tc.want)
@@ -1130,32 +1152,58 @@ func keyboardDialogs() []keyboardDialog {
 	}
 }
 
-// A yes/no dialog maps with the keyboard on its confirming button, the
-// app that asked having no window to give it from: Enter confirms,
-// Escape declines, and Shift+Tab reaches the declining button, whose
-// Enter declines.
-func TestYesNoDialogsAnswerTheKeyboard(t *testing.T) {
+// A consent maps with the keyboard on its declining button, the app
+// that asked having no window to give it from: Return declines and
+// Escape declines at once. The granting button, reached by Tab or a
+// click, ignores activation until the dialog has been up for
+// consentArming, and takes it after.
+func TestConsentsDeclineByDefaultAndArmTheirGrant(t *testing.T) {
+	type step func(t *testing.T, hs *harness, c app.LayerConfig, layer *treetest.Layer, grant *widget.Button)
+	pressReturn := func(t *testing.T, hs *harness, _ app.LayerConfig, layer *treetest.Layer, _ *widget.Button) {
+		hs.do(func() { layer.Key(t, "Return") })
+	}
+	tabToGrant := func(t *testing.T, hs *harness, _ app.LayerConfig, layer *treetest.Layer, grant *widget.Button) {
+		hs.do(func() { layer.Key(t, "Tab") })
+		var focused widget.Widget
+		hs.do(func() { focused = layer.Focused() })
+		if focused != widget.Widget(grant) {
+			t.Fatalf("Tab focused %T, want the granting button", focused)
+		}
+	}
+	clickGrant := func(t *testing.T, hs *harness, _ app.LayerConfig, _ *treetest.Layer, grant *widget.Button) {
+		hs.do(func() { grant.OnClick() })
+	}
+	arm := func(t *testing.T, hs *harness, _ app.LayerConfig, _ *treetest.Layer, _ *widget.Button) {
+		hs.advance(consentArming)
+	}
+	almostArm := func(t *testing.T, hs *harness, _ app.LayerConfig, _ *treetest.Layer, _ *widget.Button) {
+		hs.advance(consentArming - time.Millisecond)
+	}
+	escape := func(t *testing.T, hs *harness, c app.LayerConfig, _ *treetest.Layer, _ *widget.Button) {
+		hs.do(func() { c.OnKey(nil, treetest.Code(xkb.KeyEscape), 0) })
+	}
+	// heldRelease is the release of a press that began before the
+	// dialog mapped, over the granting button: the surface saw no press.
+	heldRelease := func(t *testing.T, hs *harness, c app.LayerConfig, _ *treetest.Layer, grant *widget.Button) {
+		hs.do(func() {
+			r, p := treetest.Pointer(c.Root, grant, 1280, 720)
+			r.Release(widget.BTNLeft, p)
+		})
+	}
 	for _, d := range keyboardDialogs() {
 		for _, k := range []struct {
 			name string
-			keys func(hs *harness, c app.LayerConfig, layer *treetest.Layer)
-			want bool
+			// unanswered steps leave the dialog up; then decides it.
+			unanswered []step
+			then       step
+			want       bool
 		}{
-			{"enter", func(hs *harness, _ app.LayerConfig, layer *treetest.Layer) {
-				hs.do(func() { layer.Key(t, "Return") })
-			}, true},
-			{"escape", func(hs *harness, c app.LayerConfig, _ *treetest.Layer) {
-				hs.do(func() { c.OnKey(nil, treetest.Code(xkb.KeyEscape), 0) })
-			}, false},
-			{"shift-tab enter", func(hs *harness, _ app.LayerConfig, layer *treetest.Layer) {
-				hs.do(func() { layer.Key(t, "Shift+Tab") })
-				var focused widget.Widget
-				hs.do(func() { focused = layer.Focused() })
-				if b, ok := focused.(*widget.Button); !ok || !widget.HasClass(b, "portal-dialog-cancel") {
-					t.Errorf("Shift+Tab focused %T, want the declining button", focused)
-				}
-				hs.do(func() { layer.Key(t, "Return") })
-			}, false},
+			{"return at once declines", nil, pressReturn, false},
+			{"escape at once declines", nil, escape, false},
+			{"escape after tab declines", []step{tabToGrant}, escape, false},
+			{"return on the grant before arming is ignored, after it grants", []step{tabToGrant, pressReturn, almostArm, pressReturn, arm}, pressReturn, true},
+			{"a click on the grant before arming is ignored, after it grants", []step{clickGrant, almostArm, clickGrant, arm}, clickGrant, true},
+			{"a press held from before the dialog grants nothing", []step{arm, heldRelease}, escape, false},
 		} {
 			t.Run(d.name+"/"+k.name, func(t *testing.T) {
 				hs := newHarness(t, nil)
@@ -1163,22 +1211,31 @@ func TestYesNoDialogsAnswerTheKeyboard(t *testing.T) {
 				go func() { got <- d.ask(hs.h, portaldialogs.Caller{Handle: "/r/key"}) }()
 				c := hs.open(t)
 				if c.Keyboard != app.KeyboardExclusive {
-					t.Errorf("the dialog maps with keyboard %v, want it exclusive", c.Keyboard)
+					t.Errorf("the consent maps with keyboard %v, want it exclusive", c.Keyboard)
 				}
 				hs.mu.Lock()
 				focused := hs.windows[0].focused
 				hs.mu.Unlock()
-				if b, ok := focused.(*widget.Button); !ok || !widget.HasClass(b, "portal-dialog-confirm") || !slices.Contains(treetest.Labels(b), d.confirm) {
-					t.Fatalf("the dialog focused %T, want its %q button", focused, d.confirm)
+				if b, ok := focused.(*widget.Button); !ok || !widget.HasClass(b, "portal-dialog-cancel") {
+					t.Fatalf("the consent focused %T, want its declining button", focused)
 				}
+				grant := treetest.Button(t, c.Root, d.confirm)
 				layer := treetest.NewLayer(c, render.Rect{W: 1280, H: 720})
 				hs.do(func() {
 					if err := layer.SetFocus(focused); err != nil {
 						t.Fatal(err)
 					}
 				})
-				k.keys(hs, c, layer)
-				if ok := waittest.For(t, got, "the dialog's answer"); ok != k.want {
+				for i, s := range k.unanswered {
+					s(t, hs, c, layer, grant)
+					var answered bool
+					hs.do(func() { answered = hs.h.answer == nil })
+					if answered {
+						t.Fatalf("the consent answered at step %d, before it should", i)
+					}
+				}
+				k.then(t, hs, c, layer, grant)
+				if ok := waittest.For(t, got, "the consent's answer"); ok != k.want {
 					t.Errorf("answered %v, want %v", ok, k.want)
 				}
 			})
