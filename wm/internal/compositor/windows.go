@@ -413,17 +413,25 @@ func fixedSize(minimum, maximum image.Point) bool {
 
 func (c *Compositor) ToplevelInitialCommit(st *shell.Toplevel) error {
 	t := xdgToplevel{st}
-	s, err := c.mapped(t, c.nextWindow, false)
+	first, err := c.firstWant(t)
 	if err != nil {
 		return err
+	}
+	return t.apply(first)
+}
+
+func (c *Compositor) firstWant(t toplevel) (want, error) {
+	s, err := c.mapped(t, c.nextWindow, false)
+	if err != nil {
+		return want{}, err
 	}
 	for _, p := range s.Arrange(c.spacing()).Windows {
 		if p.ID == c.nextWindow {
 			d, _ := c.ruled(t)
-			return t.apply(c.wanted(c.insets(t, &d, p.Look, p.Layer).content(p.Rect), p, true))
+			return c.wanted(c.insets(t, &d, p.Look, p.Layer).content(p.Rect), p, true), nil
 		}
 	}
-	return fmt.Errorf("compositor: the window manager did not place new window %d", c.nextWindow)
+	return want{}, fmt.Errorf("compositor: the window manager did not place new window %d", c.nextWindow)
 }
 
 func (c *Compositor) mapped(t toplevel, id wm.WindowID, swallow bool) (wm.State, error) {

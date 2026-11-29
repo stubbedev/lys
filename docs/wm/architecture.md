@@ -744,6 +744,10 @@ commit to it fails with `EBUSY` (#436).
   on its own goroutine and reaches state only through the loop.
 - `xwayland_shell_v1` is visible only to Xwayland and maps each window's
   `WL_SURFACE_SERIAL` to its `wl_surface`.
+- A managed X window is configured to its first placement, from the hints it
+  has at its `MapRequest`, before lys-wm maps it (#510), as an X window manager
+  does: its first buffer is drawn at its tile, never stretched to it. A
+  `ConfigureRequest` before its surface shows is placed the same way.
 
 Zero scaling: Xwayland sees each output in physical pixels at scale 1, placed
 at its layout position times the largest output scale, so outputs never

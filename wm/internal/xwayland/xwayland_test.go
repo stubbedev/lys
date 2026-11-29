@@ -447,6 +447,9 @@ func TestShellErrors(t *testing.T) {
 
 type quietListener struct{}
 
+func (quietListener) XWindowPlacement(*Window) (image.Rectangle, error) {
+	return image.Rectangle{}, nil
+}
 func (quietListener) XWindowMapped(*Window) error               { return nil }
 func (quietListener) XWindowUnmapped(*Window) error             { return nil }
 func (quietListener) XWindowChanged(*Window) error              { return nil }

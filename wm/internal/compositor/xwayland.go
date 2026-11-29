@@ -201,6 +201,15 @@ func (t xToplevel) ping() error {
 	return t.Ping(shell.PingTimeout)
 }
 
+func (c *Compositor) XWindowPlacement(w *xwayland.Window) (image.Rectangle, error) {
+	t := xToplevel{w, c}
+	first, err := c.firstWant(t)
+	if err != nil {
+		return image.Rectangle{}, err
+	}
+	return t.state(first).Rect, nil
+}
+
 func (c *Compositor) XWindowMapped(w *xwayland.Window) error {
 	if w.Override() {
 		c.unmanaged = append(c.unmanaged, w)
