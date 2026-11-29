@@ -76,7 +76,9 @@ type panelBox struct {
 }
 
 func newPanelBox(child widget.Widget, width, height int) *panelBox {
-	return &panelBox{child: child, width: width, height: height}
+	p := &panelBox{child: child, width: width, height: height}
+	p.SetPaintsOnlyChildren(true)
+	return p
 }
 
 // setSize gives the panel a new width and configured height, as

@@ -403,6 +403,13 @@ func (s *Stack) clearOver(*DamageCollector, Widget, render.Rect) bool { return s
 
 func (*Clamp) clearOver(*DamageCollector, Widget, render.Rect) bool { return true }
 
+// clearOver lets a revealer at rest, shown whole, pass a move from its
+// child, which it then paints directly: a transition, and the frame one
+// lands on, paint it through a layer.
+func (r *Revealer) clearOver(*DamageCollector, Widget, render.Rect) bool {
+	return r.shows() && (r.shownTransition() == RevealNone || r.progress >= 1) && r.layer == nil
+}
+
 func (*Sidebar) clearOver(*DamageCollector, Widget, render.Rect) bool { return true }
 
 // clearOver lets a closed sheet pass a move from its content: an open one

@@ -35,6 +35,9 @@ type frameDropdown struct {
 	d       *treetest.Frames
 	rev     *widget.Revealer
 	content widget.Widget
+	// view is the dropdown build made, host the root the driver draws.
+	view widget.Widget
+	host *widget.Box
 	// idle is the dropdown having come to rest before its rest window:
 	// no animation running, no timer pending.
 	idle bool
@@ -53,11 +56,13 @@ func buildFrameDropdown(t *testing.T, ctx ModuleContext, mode treetest.DrawMode,
 	cfg := ctx.Config
 	f := &frameDropdown{ctx: ctx, d: treetest.NewFrames(mode)}
 	host := onLoopOf(ctx, func() *widget.Box {
-		f.content = dropdownPanel(name, cfg, build(ctx))
+		f.view = build(ctx)
+		f.content = dropdownPanel(name, cfg, f.view)
 		f.rev = dropdownTree(f.content, cfg)
 		host := widget.NewBox(widget.Column, 0, 0)
 		host.Append(f.rev, true)
 		ctx.Theme.Attach(host)
+		f.host = host
 		return host
 	})
 	doOnLoopOf(ctx, func() {
@@ -88,6 +93,13 @@ func (f *frameDropdown) settle(t *testing.T, n int) {
 // animations run out, the frames it draws resting open.
 func (f *frameDropdown) open(t *testing.T) (opening, rest treetest.Scenario) {
 	t.Helper()
+	return f.openUntil(t, func() { awaitWork(t, "the work the dropdown's opening started", f.ctx.gen.waitWork) })
+}
+
+// openUntil is open, waiting with ready for what its opening started,
+// for a dropdown whose following the service is work that runs on.
+func (f *frameDropdown) openUntil(t *testing.T, ready func()) (opening, rest treetest.Scenario) {
+	t.Helper()
 	doOnLoopOf(f.ctx, func() {
 		reveal.Show(f.rev, f.ctx.Config.Animations, config.AnimDropdown)
 		if o, ok := f.content.(dropdownOpener); ok {
@@ -101,7 +113,7 @@ func (f *frameDropdown) open(t *testing.T) (opening, rest treetest.Scenario) {
 			break
 		}
 	}
-	awaitWork(t, "the work the dropdown's opening started", f.ctx.gen.waitWork)
+	ready()
 	f.idle = onLoopOf(f.ctx, func() bool { return f.d.SettleIdle(t, settleLimit) })
 	rest = treetest.Scenario{Name: "open, at rest"}
 	for range 30 {

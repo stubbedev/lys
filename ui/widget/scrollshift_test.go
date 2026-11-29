@@ -415,3 +415,35 @@ func TestARestyleOverCulledRowsOwesTheViewNothing(t *testing.T) {
 		t.Errorf("a restyle that changed nothing owes %v", got)
 	}
 }
+
+func TestAScrollInARevealerMovesOnlyWhileTheRevealerRestsShown(t *testing.T) {
+	sc, _ := longScroll(t, 2000)
+	rev := NewRevealer(sc)
+	rev.SetDuration(0)
+	rev.SetRevealed(true)
+	root := NewBox(Column, 0, 0).Append(rev, true)
+	r := render.Rect{W: 800, H: 600}
+	buf := make([]byte, render.Stride(r.W)*r.H)
+	var damage DamageCollector
+	frame := func(y int) []ScrollMove {
+		sc.SetOffset(0, y)
+		SizeWithin(root, Size{W: r.W, H: r.H})
+		root.Arrange(r)
+		_, moves, _ := damage.CollectFrame(root)
+		PaintRoot(render.New(buf, render.Stride(r.W), r.W, r.H), root)
+		return moves
+	}
+	frame(0)
+	if moves := frame(30); len(moves) != 1 || moves[0].DY != -30 {
+		t.Errorf("a step under a revealer at rest moved %+v, want the view moved up by 30", moves)
+	}
+	rev.setProgress(0.5)
+	if moves := frame(60); len(moves) != 0 {
+		t.Errorf("a step under a fading revealer moved %+v, want the view repainted through its layer", moves)
+	}
+	rev.land(1)
+	frame(60)
+	if moves := frame(90); len(moves) != 1 || moves[0].DY != -30 {
+		t.Errorf("a step once the revealer landed moved %+v, want the view moved up by 30", moves)
+	}
+}

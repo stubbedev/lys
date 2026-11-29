@@ -1,0 +1,255 @@
+package bar
+
+import (
+	"math"
+	"strconv"
+	"testing"
+
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/pulse"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/shell/service/brightness"
+)
+
+// The drags and scrolls the interaction frame cost report and gates
+// play: a slider dragged sliderDragSteps steps of sliderDragStep
+// logical px, a frame each, and the notification centre over
+// notifScrollApps apps' notifScrollCount notifications turned by the
+// wheel a step every two frames and by a touchpad 7.3 px a frame.
+const (
+	sliderDragSteps  = 40
+	sliderDragStep   = 3
+	notifScrollApps  = 20
+	notifScrollCount = 60
+	notifWheelSteps  = 20
+	notifPadFrames   = 60
+	notifPadStep     = 7.3
+)
+
+// popoverMonitor is the logical size of the monitor the popovers open on:
+// the owner's laptop.
+var popoverMonitor = widget.Size{W: 1920, H: 1200}
+
+// sliderDropdowns are the dropdowns whose slider the report drags: the
+// audio dropdown's output volume, quick settings' volume and the
+// brightness dropdown's backlight, each over a source that has the
+// device, and the slider a drag holds, which shows the device's level
+// once the dropdown read it.
+var sliderDropdowns = []struct {
+	name  string
+	build func(ModuleContext) widget.Widget
+	ready func(*testing.T, *ModuleContext)
+	knob  func(*frameDropdown) sliderKnob
+	level float64
+}{
+	{"audio volume", audioDropdown, func(t *testing.T, ctx *ModuleContext) {
+		_, svc := audioFixture(t)
+		ctx.Pulse = svc
+	}, func(f *frameDropdown) sliderKnob { return f.view.(*audioView).output.slider.Knob }, 50},
+	{"dashboard volume", dashboardDropdown, func(_ *testing.T, ctx *ModuleContext) {
+		ctx.Pulse = &fakePulseSource{dev: pulse.Device{Description: "Speakers", Volume: pct(40)}, ticks: make(chan struct{}, 1)}
+	}, func(f *frameDropdown) sliderKnob {
+		return treetest.WithClass(f.view, "dashboard-slider")[0].(sliderKnob)
+	}, 40},
+	{"brightness", brightnessDropdown, func(_ *testing.T, ctx *ModuleContext) {
+		ctx.Brightness = &fakeBrightnessSource{devices: []brightness.Device{{Name: "intel_backlight", Type: brightness.TypeFirmware, Brightness: 4000, Max: 10000}}, ticks: make(chan struct{})}
+	}, func(f *frameDropdown) sliderKnob {
+		if s := f.view.(*brightnessView).sliders["intel_backlight"]; s != nil {
+			return s.Knob
+		}
+		return nil
+	}, 40},
+}
+
+// sliderKnob is a slider a drag holds, read for its value.
+type sliderKnob interface {
+	widget.Boundser
+	Value() float64
+}
+
+// sliderFrameDropdown is the dropdown dd opened and at rest, its
+// source holding the device its slider drives.
+func sliderFrameDropdown(t *testing.T, mode treetest.DrawMode, num int, i int) *frameDropdown {
+	t.Helper()
+	dd := sliderDropdowns[i]
+	treetest.PinFrameClock(t)
+	ctx := styledContext(t, config.Defaults())
+	dd.ready(t, &ctx)
+	f := buildFrameDropdown(t, ctx, mode, num, dd.name, dd.build)
+	f.openUntil(t, func() {
+		waittest.Until(t, func() bool {
+			f.frame(t)
+			return onLoopOf(ctx, func() bool {
+				k := dd.knob(f)
+				return k != nil && k.Value() == dd.level
+			})
+		}, dd.name+" showing its device's level")
+	})
+	f.fit(t)
+	return f
+}
+
+// fit sizes the popover to its content as it reads now, as a layer
+// surface follows its content, and draws until it rests.
+func (f *frameDropdown) fit(t *testing.T) {
+	t.Helper()
+	doOnLoopOf(f.ctx, func() {
+		size := widget.SizeWithinAsChild(f.host, popoverMonitor)
+		f.d.Resize(size.W+2*widget.PopoverGap, size.H+2*widget.PopoverGap)
+	})
+	f.idle = onLoopOf(f.ctx, func() bool { return f.d.SettleIdle(t, settleLimit) })
+	f.settle(t, 2)
+}
+
+// drag presses knob a quarter along and drags it right a step a frame,
+// through a router over the popover as the window routes the pointer,
+// and returns the drag's frames, the press's own frame not among them.
+func (f *frameDropdown) drag(t *testing.T, name string, knob sliderKnob) treetest.Scenario {
+	t.Helper()
+	var r *widget.Router
+	var p widget.Point
+	doOnLoopOf(f.ctx, func() {
+		b := knob.Bounds()
+		p = widget.Point{X: b.X + b.W/4, Y: b.Y + b.H/2}
+		r = &widget.Router{Root: f.host}
+		r.Move(p)
+		r.Press(widget.BTNLeft, p, 0)
+	})
+	f.frame(t)
+	s := treetest.Scenario{Name: name}
+	for range sliderDragSteps {
+		doOnLoopOf(f.ctx, func() {
+			p.X += sliderDragStep
+			r.Move(p)
+		})
+		s.Frames = append(s.Frames, f.frame(t))
+	}
+	doOnLoopOf(f.ctx, func() { r.Release(widget.BTNLeft, p) })
+	return s
+}
+
+// notifFrameDropdown is the notification centre over notifScrollCount
+// notifications of notifScrollApps apps, opened, fitted and at rest.
+func notifFrameDropdown(t *testing.T, mode treetest.DrawMode, num int) *frameDropdown {
+	t.Helper()
+	treetest.PinFrameClock(t)
+	svc := newNotifTestService(t)
+	for i := range notifScrollCount {
+		app := "app" + strconv.Itoa(i%notifScrollApps)
+		svc.Notify(app, 0, "", "Summary "+strconv.Itoa(i), "A body of a few words, <b>some</b> of them bold, wrapping onto a second line", nil, 0)
+	}
+	ctx := styledContext(t, config.Defaults())
+	ctx.Notifications = svc
+	f := buildFrameDropdown(t, ctx, mode, num, "notification", notificationDropdown)
+	doOnLoopOf(ctx, func() { f.content.(*panelBox).clamp(popoverMonitor.H) })
+	f.openUntil(t, func() {
+		waittest.Until(t, func() bool {
+			f.frame(t)
+			return onLoopOf(ctx, func() bool {
+				return len(f.view.(*notificationView).groups) == notifScrollApps
+			})
+		}, "the notification centre showing every app's group")
+	})
+	f.fit(t)
+	return f
+}
+
+// scroller is a router over the popover with the pointer resting on the
+// notification list.
+func (f *frameDropdown) scroller() *widget.Router {
+	return onLoopOf(f.ctx, func() *widget.Router {
+		b := f.view.(*notificationView).scroll.Bounds()
+		r := &widget.Router{Root: f.host}
+		r.Move(widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
+		return r
+	})
+}
+
+// wheel turns the wheel down a step every two frames.
+func (f *frameDropdown) wheel(t *testing.T) treetest.Scenario {
+	t.Helper()
+	r := f.scroller()
+	s := treetest.Scenario{Name: "notifications wheel, a step every 2 frames"}
+	for i := range 2 * notifWheelSteps {
+		if i%2 == 0 {
+			doOnLoopOf(f.ctx, func() { r.Axis(0, 1, 0) })
+		}
+		s.Frames = append(s.Frames, f.frame(t))
+	}
+	return s
+}
+
+// touchpad scrolls down notifPadStep px a frame and lifts the fingers.
+func (f *frameDropdown) touchpad(t *testing.T) treetest.Scenario {
+	t.Helper()
+	r := f.scroller()
+	s := treetest.Scenario{Name: "notifications touchpad 7.3 px"}
+	for range notifPadFrames {
+		doOnLoopOf(f.ctx, func() { r.AxisPixels(0, notifPadStep, 0) })
+		s.Frames = append(s.Frames, f.frame(t))
+	}
+	doOnLoopOf(f.ctx, r.AxisEnd)
+	return s
+}
+
+// TestInteractionFrameCostReport measures dragging the volume and
+// brightness sliders and scrolling the notification centre, at scale
+// 1.5 and 1, on the CPU and on Vulkan when LYS_TEST_GPU names a device.
+// It runs only when LYS_FRAMECOST is set: the times are for reading,
+// not for gating.
+func TestInteractionFrameCostReport(t *testing.T) {
+	treetest.RequireFrameCost(t)
+	for _, mode := range treetest.ReportModes() {
+		for _, size := range treetest.ReportSizes {
+			for i, dd := range sliderDropdowns {
+				f := sliderFrameDropdown(t, mode, size.Num, i)
+				t.Log(size.Tag(mode), f.drag(t, dd.name+" drag", dd.knob(f)))
+			}
+			f := notifFrameDropdown(t, mode, size.Num)
+			t.Log(size.Tag(mode), f.wheel(t))
+			t.Log(size.Tag(mode), f.touchpad(t))
+		}
+	}
+}
+
+// TestNotificationCentreScrollCopiesItsView is the scroll gate for the
+// notification centre at the owner's scale through the GPU path's
+// recording: every wheel step and touchpad step copies the view and
+// paints only what it exposed, recording at most a quarter of the ops
+// painting the view whole does, where the panel
+// and the revealer the card rests in made every step repaint the whole
+// view (858,452 device px, 554 ops a frame); and the frames show what
+// painting the popover whole would. It counts work, never time.
+func TestNotificationCentreScrollCopiesItsView(t *testing.T) {
+	num := treetest.ReportSizes[0].Num
+	f := notifFrameDropdown(t, treetest.DrawRecorded, num)
+	v := f.view.(*notificationView)
+	view := onLoopOf(f.ctx, func() render.Rect { return f.d.DeviceRect(v.scroll.Bounds()) })
+	offset := func() int { return onLoopOf(f.ctx, func() int { _, y := v.scroll.Offset(); return y }) }
+	doOnLoopOf(f.ctx, v.scroll.Invalidate)
+	whole := f.frame(t).Ops
+	for _, play := range []func(*testing.T) treetest.Scenario{f.wheel, f.touchpad} {
+		from := offset()
+		s := play(t)
+		copied, moves := 0, 0
+		for _, fr := range s.Frames {
+			copied, moves = copied+fr.Copied, moves+fr.Moves
+		}
+		if moves == 0 || copied != moves {
+			t.Errorf("%s: copied %d of %d moves, want every step copied", s.Name, copied, moves)
+			continue
+		}
+		strip := int(math.Ceil(float64((offset()-from)*num) / float64(120*moves)))
+		if got, limit := treetest.Median(s, func(f treetest.FrameStat) int { return f.Painted }), 2*view.W*strip; got > limit {
+			t.Errorf("%s paints %d device px a frame at the median, want at most twice the %d px strip a step exposes, %d", s.Name, got, strip, limit)
+		}
+		if got, limit := treetest.Median(s, func(f treetest.FrameStat) int { return f.Ops }), whole/4; got > limit {
+			t.Errorf("%s records %d ops a frame at the median, want at most a quarter of the %d painting the view whole records", s.Name, got, whole)
+		}
+	}
+	doOnLoopOf(f.ctx, func() { f.d.CheckWhole(t) })
+}
