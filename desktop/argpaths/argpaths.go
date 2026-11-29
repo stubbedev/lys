@@ -43,3 +43,18 @@ func pathOf(arg, cwd string) (string, error) {
 	}
 	return filepath.Join(cwd, arg), nil
 }
+
+// ErrNotAbsolute is a path an app is asked to open that is relative or
+// not clean: Parse, and FileManager1's URIs, hand over only absolute,
+// clean paths, so one that is not came from a bug.
+var ErrNotAbsolute = errors.New("not an absolute, clean path")
+
+// Checked is path when it is absolute and clean, the form Parse returns:
+// a file the request means, never one a relative name or a dot segment
+// reaches from the working directory.
+func Checked(path string) (string, error) {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return "", fmt.Errorf("open %q: %w", path, ErrNotAbsolute)
+	}
+	return path, nil
+}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/argpaths"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -993,7 +994,7 @@ func TestOpenRefusesAPathNotAbsoluteAndClean(t *testing.T) {
 		t.Errorf("an absolute folder located as %+v", found[0])
 	}
 	for _, l := range found[1:3] {
-		if !errors.Is(l.err, errNotAbsolute) {
+		if !errors.Is(l.err, argpaths.ErrNotAbsolute) {
 			t.Errorf("%q located as %+v, want refused as not absolute and clean", l.path, l)
 		}
 	}

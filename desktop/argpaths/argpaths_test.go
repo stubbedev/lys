@@ -1,6 +1,7 @@
 package argpaths
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -29,6 +30,19 @@ func TestParseRefusesWhatNamesNoLocalFile(t *testing.T) {
 		}
 		if arg != "" && !strings.Contains(err.Error(), arg) {
 			t.Errorf("the error for %q does not name it: %v", arg, err)
+		}
+	}
+}
+
+func TestCheckedKeepsOnlyAbsoluteCleanPaths(t *testing.T) {
+	for _, p := range []string{"/", "/home/u/a b.png"} {
+		if got, err := Checked(p); err != nil || got != p {
+			t.Errorf("Checked(%q) = %q, %v, want it kept", p, got, err)
+		}
+	}
+	for _, p := range []string{"", "a.png", "./a.png", "/home/u/../v", "/home/u/", "/x//y"} {
+		if _, err := Checked(p); !errors.Is(err, ErrNotAbsolute) {
+			t.Errorf("Checked(%q) = %v, want ErrNotAbsolute", p, err)
 		}
 	}
 }

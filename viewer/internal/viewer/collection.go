@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/argpaths"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 )
 
@@ -69,8 +70,11 @@ func Open(o opens, paths []string) (Collection, error) {
 	if len(paths) != 1 {
 		return Files(paths...), nil
 	}
-	path := paths[0]
-	st, err := os.Stat(path)
+	path, err := argpaths.Checked(paths[0])
+	if err != nil {
+		return Files(paths[0]), err
+	}
+	st, err := os.Stat(path) //nolint:gosec // the file the user asks to view, any path by design
 	switch {
 	case err == nil && st.IsDir():
 		return listFolder(o, path, "")

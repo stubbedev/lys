@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/argpaths"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/preview"
@@ -503,5 +504,25 @@ func TestOpenWithListsEveryOtherAppForTheType(t *testing.T) {
 	}
 	if _, ok := desktopentry.FindApp([]string{apps}, AppID+".desktop"); !ok {
 		t.Error("the viewer's own entry does not load, so leaving it out proves nothing")
+	}
+}
+
+// One file opened is shown among its folder's when its path is
+// absolute and clean; a relative one, or one with a dot segment, is
+// refused with ErrNotAbsolute and never stated or listed.
+func TestOpenRefusesAPathNotAbsoluteAndClean(t *testing.T) {
+	h := newHarness(t)
+	dir := t.TempDir()
+	photo := writeFile(t, filepath.Join(dir, "b.png"), pngData(t, 2, 2))
+	writeFile(t, filepath.Join(dir, "a.png"), pngData(t, 2, 2))
+	c, err := Open(newOpens(h.db), []string{photo})
+	if err != nil || c.End() != 1 {
+		t.Fatalf("an absolute path opened as %+v, %v, want it among its folder's two pictures", c, err)
+	}
+	for _, p := range []string{"b.png", dir + "/../" + filepath.Base(dir) + "/b.png"} {
+		c, err := Open(newOpens(h.db), []string{p})
+		if !errors.Is(err, argpaths.ErrNotAbsolute) || c.End() != 0 {
+			t.Errorf("%q opened as %+v, %v, want it alone and refused as not absolute and clean", p, c, err)
+		}
 	}
 }
