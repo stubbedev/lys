@@ -1,6 +1,7 @@
 package treetest
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"image"
@@ -297,6 +298,38 @@ func keepRows(dst []byte, stride int, src []byte, srcStride, w, h int) {
 	}
 }
 
+// CheckWhole fails t unless the window's pixels, on the CPU paths, are
+// what painting it whole would give: a frame that copied or kept pixels
+// rather than painting them must show the same.
+func (d *Frames) CheckWhole(t testing.TB) {
+	t.Helper()
+	if d.mode == DrawGPU {
+		return
+	}
+	stride := render.Stride(d.dw)
+	want := make([]byte, stride*d.dh)
+	cv := render.NewScaled(want, stride, d.dw, d.dh, d.num, 120)
+	cv.ClearDevice(cv.Rect(), d.bg)
+	cv.BeginOverlays()
+	widget.PaintRoot(cv, d.root)
+	cv.FlushOverlays()
+	diff, first := 0, render.Rect{}
+	for y := range d.dh {
+		for x := range d.dw {
+			at := y*stride + x*4
+			if !bytes.Equal(want[at:at+4], d.buf[at:at+4]) {
+				if diff == 0 {
+					first = render.Rect{X: x, Y: y, W: 1, H: 1}
+				}
+				diff++
+			}
+		}
+	}
+	if diff != 0 {
+		t.Errorf("the window differs from painting it whole in %d device px, the first at %v", diff, first)
+	}
+}
+
 // DeviceRect is r, in the window's logical pixels, on the device grid.
 func (d *Frames) DeviceRect(r render.Rect) render.Rect { return render.MapRect(r, d.num, 120) }
 
@@ -386,18 +419,18 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 	for _, m := range moves {
 		st.Moves++
 		view := render.MapRect(m.View, d.num, 120)
-		if m.DX != 0 || m.DY*d.num%120 != 0 || d.mode == DrawGPU && !carries {
+		if m.DX*d.num%120 != 0 || m.DY*d.num%120 != 0 || d.mode == DrawGPU && !carries {
 			regions = append(regions, view)
 			continue
 		}
 		st.Copied++
-		dy := m.DY * d.num / 120
+		dx, dy := m.DX*d.num/120, m.DY*d.num/120
 		if d.mode == DrawGPU {
-			to := render.Rect{X: view.X, Y: view.Y + dy, W: view.W, H: view.H}.Intersect(view)
-			carry = append(carry, gpu.Carry{From: last, Rects: []image.Rectangle{image.Rect(to.X, to.Y, to.X+to.W, to.Y+to.H)}, Offset: image.Pt(0, -dy)})
+			to := render.Rect{X: view.X + dx, Y: view.Y + dy, W: view.W, H: view.H}.Intersect(view)
+			carry = append(carry, gpu.Carry{From: last, Rects: []image.Rectangle{image.Rect(to.X, to.Y, to.X+to.W, to.Y+to.H)}, Offset: image.Pt(-dx, -dy)})
 			continue
 		}
-		moveRows(d.buf, render.Stride(d.dw), view, dy)
+		moveRect(d.buf, render.Stride(d.dw), view, dx, dy)
 	}
 	for _, x := range rects {
 		regions = append(regions, render.MapRect(x, d.num, 120).Intersect(full))
@@ -411,7 +444,7 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 		prev := cv.PushClipDevice(region)
 		cv.ClearDevice(region, d.bg)
 		cv.BeginOverlays()
-		d.root.Paint(cv)
+		widget.PaintRoot(cv, d.root)
 		cv.FlushOverlays()
 		cv.PopClip(prev)
 		st.Painted += region.W * region.H
@@ -460,17 +493,18 @@ func (d *Frames) play(t testing.TB, l *render.List, carry []gpu.Carry) gpu.Frame
 	return d.dev.LastFrameStats()
 }
 
-// moveRows moves area's rows of buf by dy device pixels, dropping what
-// falls outside area, as a window's buffer copy does.
-func moveRows(buf []byte, stride int, area render.Rect, dy int) {
-	to := render.Rect{X: area.X, Y: area.Y + dy, W: area.W, H: area.H}.Intersect(area)
+// moveRect moves area's pixels of buf by dx, dy device pixels, dropping
+// what falls outside area, as a window's buffer copy does.
+func moveRect(buf []byte, stride int, area render.Rect, dx, dy int) {
+	to := render.Rect{X: area.X + dx, Y: area.Y + dy, W: area.W, H: area.H}.Intersect(area)
 	for i := range to.H {
 		y := to.Y + i
 		if dy > 0 {
 			y = to.Y + to.H - 1 - i
 		}
 		at := y*stride + to.X*4
-		copy(buf[at:at+to.W*4], buf[at-dy*stride:])
+		from := (y-dy)*stride + (to.X-dx)*4
+		copy(buf[at:at+to.W*4], buf[from:from+to.W*4])
 	}
 }
 
