@@ -627,6 +627,7 @@
       "desktop/icons/skpath",
       "desktop/icons/usvg",
       "desktop/identity",
+      "lib/render",
       "lib/xdg"
     ],
     "external": [
@@ -651,7 +652,6 @@
     ],
     "testImports": [
       "desktop/icons/icontest",
-      "lib/render",
       "lib/waittest"
     ],
     "testExternal": [

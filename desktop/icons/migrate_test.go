@@ -132,15 +132,54 @@ func TestMigrateSkipsMissingAndUnwritableDirs(t *testing.T) {
 	}
 }
 
+const statefulIcon = "<svg xmlns='http://www.w3.org/2000/svg' xmlns:gpa='https://www.gtk.org/grappa' " +
+	"gpa:version='1' gpa:state-names='off on' viewBox='0 0 16 16'>" +
+	"<path d='M2 8L14 8' stroke='rgb(0,0,0)' fill='none' gpa:stroke='foreground' gpa:states='on'/></svg>"
+
+func TestMigrateRestampsGTKVersionStampedIcons(t *testing.T) {
+	dir := t.TempDir()
+	current, _ := ToSymbolic(legacyLucideWifi)
+	stamped := strings.Replace(strings.TrimPrefix(current, formatMarker()), gtkVersionAttr, "gpa:version='3'", 1)
+	path := writeIcon(t, dir, "ld-wifi-symbolic.svg", stamped)
+
+	if report := Migrate(dir); report != (MigrationReport{Migrated: 1}) {
+		t.Fatalf("report = %+v, want the version-3 icon migrated", report)
+	}
+	if got := readFile(t, path); got != current {
+		t.Errorf("re-stamped icon =\n%s\nwant the current transform's, stroke source kept\n%s", got, current)
+	}
+}
+
+func TestMigrateLeavesStatefulIconsAlone(t *testing.T) {
+	dir := t.TempDir()
+	path := writeIcon(t, dir, "ld-wifi-animated-symbolic.svg", statefulIcon)
+	if report := Migrate(dir); report != (MigrationReport{Skipped: 1}) {
+		t.Fatalf("report = %+v, want the stateful icon skipped", report)
+	}
+	if got := readFile(t, path); got != statefulIcon {
+		t.Error("a stateful GTK icon was rewritten")
+	}
+}
+
+func TestEmittedIconsCarryGTKFormatVersion(t *testing.T) {
+	current, _ := ToSymbolic(legacyLucideWifi)
+	if !strings.HasPrefix(current, "<?lys-format 4?>\n<svg") || !strings.Contains(current, "gpa:version='1'") {
+		t.Errorf("emitted icon header =\n%s\nwant lys's format marker and GTK's version 1", current[:min(len(current), 120)])
+	}
+}
+
 func TestNeedsMigration(t *testing.T) {
 	current, _ := ToSymbolic(legacyLucideWifi)
 	for content, want := range map[string]bool{
 		legacyLucideWifi: true,
 		current:          false,
-		"<svg xmlns:gpa='https://www.gtk.org/grappa' gpa:version='3'/>":  false,
-		"<svg xmlns:gpa='https://www.gtk.org/grappa' gpa:version='+3'/>": false, // u32 parse takes a +
-		"<svg xmlns:gpa='https://www.gtk.org/grappa' gpa:version='2'/>":  true,
-		"<svg xmlns:gpa='https://www.gtk.org/grappa' gpa:version='x'/>":  true,
+		"<svg xmlns:gpa='https://www.gtk.org/grappa' gpa:version='3'/>":                    true,
+		"<svg xmlns:gpa='https://www.gtk.org/grappa' gpa:version='2'/>":                    true,
+		"<?lys-format 4?>\n<svg xmlns:gpa='https://www.gtk.org/grappa' gpa:version='1'/>":  false,
+		"<?lys-format +4?>\n<svg xmlns:gpa='https://www.gtk.org/grappa' gpa:version='1'/>": false,
+		"<?lys-format 3?>\n<svg xmlns:gpa='https://www.gtk.org/grappa' gpa:version='1'/>":  true,
+		statefulIcon: false,
+		"<svg xmlns:gpa='https://www.gtk.org/grappa' gpa:version='x'/>": true,
 		"<svg/>": true, // unversioned
 	} {
 		if got := needsMigration(content); got != want {

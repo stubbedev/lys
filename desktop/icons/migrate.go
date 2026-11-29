@@ -8,18 +8,25 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // This file rewrites icons written in an older format
-// (Grappa stroke attributes, or an older gpa:version) in place, then
-// drops a sentinel so later runs skip the scan.
+// (Grappa stroke attributes, or an older format version) in place, then
+// drops a sentinel so later runs skip the scan. GTK's stateful icons are
+// never lys's conversions and are left alone.
 
 const (
 	sentinelFilename   = ".format-version"
 	legacyStrokeMarker = "gpa:stroke="
 	versionAttrPrefix  = "gpa:version='"
-	tempNameInfix      = ".svg.tmp."
-	writeProbeInfix    = ".write-probe."
+	formatMarkerPrefix = "<?lys-format "
+	// gtkStampedVersion is the last format that stamped lys's version
+	// into gpa:version; its icons are current but for the stamp.
+	gtkStampedVersion = 3
+	tempNameInfix     = ".svg.tmp."
+	writeProbeInfix   = ".write-probe."
 )
 
 // MigrationReport counts one pass.
@@ -113,7 +120,7 @@ func scanAndMigrate(dir string) MigrationReport {
 			report.Skipped++
 			continue
 		}
-		transformed, ok := ToSymbolic(content)
+		transformed, ok := migrated(content)
 		if !ok {
 			log.Printf("icons: %s produced no extractable paths; original kept untouched", path)
 			report.Failed++
@@ -130,6 +137,9 @@ func scanAndMigrate(dir string) MigrationReport {
 }
 
 func needsMigration(content string) bool {
+	if render.IsStatefulSVG([]byte(content)) {
+		return false
+	}
 	if strings.Contains(content, legacyStrokeMarker) {
 		return true
 	}
@@ -137,17 +147,33 @@ func needsMigration(content string) bool {
 	return !ok || v < FormatVersion
 }
 
+func migrated(content string) (string, bool) {
+	if v, ok := fileFormatVersion(content); ok && v == gtkStampedVersion && !strings.Contains(content, legacyStrokeMarker) {
+		stamp := versionAttrPrefix + strconv.Itoa(gtkStampedVersion) + "'"
+		if strings.Contains(content, stamp) {
+			return formatMarker() + strings.Replace(content, stamp, gtkVersionAttr, 1), true
+		}
+	}
+	return ToSymbolic(content)
+}
+
 func fileFormatVersion(content string) (uint64, bool) {
-	_, after, ok := strings.Cut(content, versionAttrPrefix)
+	if v, ok := delimitedVersion(content, formatMarkerPrefix, "?>"); ok {
+		return v, true
+	}
+	return delimitedVersion(content, versionAttrPrefix, "'")
+}
+
+func delimitedVersion(content, prefix, end string) (uint64, bool) {
+	_, after, ok := strings.Cut(content, prefix)
 	if !ok {
 		return 0, false
 	}
-	rest := after
-	before0, _, ok0 := strings.Cut(rest, "'")
-	if !ok0 {
+	digits, _, ok := strings.Cut(after, end)
+	if !ok {
 		return 0, false
 	}
-	v, err := parseU32(before0)
+	v, err := parseU32(strings.TrimSpace(digits))
 	return v, err == nil
 }
 

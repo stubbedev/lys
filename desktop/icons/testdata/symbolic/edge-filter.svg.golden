@@ -1,6 +1,7 @@
+<?lys-format 4?>
 <svg width='16' height='16'
      xmlns:gpa='https://www.gtk.org/grappa'
-     gpa:version='3'>
+     gpa:version='1'>
   <path d='M2.00 2.00L6.00 2.00L6.00 6.00Z'
 stroke='none'
 fill='rgb(0,0,0)'

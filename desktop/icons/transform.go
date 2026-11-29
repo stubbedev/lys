@@ -12,9 +12,14 @@ const (
 	targetSize float32 = 16
 	// resolutionScale is the stroker/dasher precision target.
 	resolutionScale float32 = 4
-	// FormatVersion is stamped onto every emitted SVG via gpa:version.
-	FormatVersion = 3
+	// FormatVersion is lys's version of the icons it writes, stamped
+	// onto each in a processing instruction ahead of the root, since
+	// gpa:version is GTK's format version and GTK accepts only 1.
+	FormatVersion  = 4
+	gtkVersionAttr = "gpa:version='1'"
 )
+
+func formatMarker() string { return fmt.Sprintf("%s%d?>\n", formatMarkerPrefix, FormatVersion) }
 
 type scaledPath struct {
 	d             string
@@ -224,9 +229,10 @@ func formatCoord(f float32) string {
 
 func buildGTKSVG(paths symbolicPaths) string {
 	var b strings.Builder
+	b.WriteString(formatMarker())
 	b.WriteString("<svg width='16' height='16'\n")
 	b.WriteString("     xmlns:gpa='https://www.gtk.org/grappa'\n")
-	fmt.Fprintf(&b, "     gpa:version='%d'>\n", FormatVersion)
+	b.WriteString("     " + gtkVersionAttr + ">\n")
 	if paths.stroked() {
 		writeStrokeSource(&b, paths.source)
 	}

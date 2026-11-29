@@ -194,7 +194,7 @@ func TestLoadSymbolicSVGKeepsCurvesAndDiagonalsUndistorted(t *testing.T) {
 func TestLoadSymbolicSVGRendersTheStrokeSourceOfAGTKSymbolicIcon(t *testing.T) {
 	source := `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 2L8 14M2 8L14 8' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'/></svg>`
 	outline := `<path d='M7 1L9 1L9 15L7 15Z' stroke='none' fill='rgb(0,0,0)' gpa:fill='foreground'/>`
-	gtk := []byte(`<svg width='16' height='16' xmlns:gpa='https://www.gtk.org/grappa' gpa:version='3'><metadata>` + source + `</metadata>` + outline + `</svg>`)
+	gtk := []byte("<?lys-format 4?>\n" + `<svg width='16' height='16' xmlns:gpa='https://www.gtk.org/grappa' gpa:version='1'><metadata>` + source + `</metadata>` + outline + `</svg>`)
 	for _, size := range snapSizes {
 		got, err := LoadSymbolicSVG(gtk, size, size)
 		if err != nil {
@@ -208,7 +208,7 @@ func TestLoadSymbolicSVGRendersTheStrokeSourceOfAGTKSymbolicIcon(t *testing.T) {
 			t.Errorf("%dpx: the icon is not drawn from its stroke source", size)
 		}
 	}
-	plain := []byte(`<svg width='16' height='16' xmlns:gpa='https://www.gtk.org/grappa' gpa:version='3'>` + outline + `</svg>`)
+	plain := []byte("<?lys-format 4?>\n" + `<svg width='16' height='16' xmlns:gpa='https://www.gtk.org/grappa' gpa:version='1'>` + outline + `</svg>`)
 	got, err := LoadSymbolicSVG(plain, 16, 16)
 	if err != nil {
 		t.Fatal(err)
