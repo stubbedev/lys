@@ -82,7 +82,9 @@ type spot[K any] struct {
 
 // newSpot is the spot of key, running activate with it.
 func newSpot[K any](key K, activate func(K)) *spot[K] {
-	return &spot[K]{Base: widget.NewBase(), activate: func() { activate(key) }, key: key}
+	s := &spot[K]{Base: widget.NewBase(), activate: func() { activate(key) }, key: key}
+	s.SetInkBounds(render.Insets{})
+	return s
 }
 
 func (s *spot[K]) Measure(widget.Axis, int) widget.Sizes { return widget.FixedSizes(0) }

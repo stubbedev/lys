@@ -167,3 +167,37 @@ func inked(buf []byte, stride int, r render.Rect) bool {
 	}
 	return false
 }
+
+// A card's picture stays inside the picture's rect, so the card paints
+// only within its bounds and a repaint elsewhere passes it by.
+func TestACardPaintsWithinItsBounds(t *testing.T) {
+	k := testKit(t, "")
+	painted := 0
+	spill := drawn(func(cv *render.Canvas, r render.Rect) {
+		painted++
+		cv.FillRect(render.Rect{X: r.X - 50, Y: r.Y - 50, W: r.W + 100, H: r.H + 100}, render.RGB(255, 0, 0))
+	})
+	c := newCards(k, k.store.slot("styling.appearance"), []string{"a"}, []string{"A"}, map[string]picture{"a": spill})
+	card := c.cards[0]
+	widget.SizeWithin(c, widget.Size{W: 400, H: 300})
+	c.Arrange(render.Rect{X: 60, Y: 60, W: 400, H: 300})
+	b := card.Bounds()
+	const w, h = 600, 500
+	data := make([]byte, render.Stride(w)*h)
+	cv := render.New(data, render.Stride(w), w, h)
+	widget.PaintChild(cv, card)
+	if painted != 1 {
+		t.Fatalf("the card painted its picture %d times", painted)
+	}
+	for _, at := range [][2]int{{b.X - 1, b.Y + b.H/2}, {b.X + b.W/2, b.Y - 1}, {b.X + b.W, b.Y + b.H/2}} {
+		if px := render.ColorFromBytes(data[at[1]*render.Stride(w)+at[0]*4:]); px != 0 {
+			t.Errorf("the picture painted %08x at %v, outside the card %v", uint32(px), at, b)
+		}
+	}
+	prev := cv.PushClipDevice(render.Rect{X: b.X + b.W + 10, Y: b.Y, W: 10, H: 10})
+	widget.PaintChild(cv, card)
+	cv.PopClip(prev)
+	if painted != 1 {
+		t.Error("a repaint clear of the card painted it")
+	}
+}

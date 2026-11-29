@@ -59,6 +59,7 @@ func newCards(k *kit, s slot, values, labels []string, pictures map[string]pictu
 	for i, v := range values {
 		card := &choiceCard{k: k, owner: c, value: v, label: labels[i], pic: pictures[v]}
 		card.tile = newTile(card, func() { c.choose(v) })
+		card.SetInkBounds(render.Insets{})
 		card.SetAccessibleName(labels[i])
 		if name := pictures[v].icon; name != "" {
 			card.icon = widget.NewThemeIcon(name, choicePicH/2)
@@ -188,7 +189,10 @@ func (c *choiceCard) Paint(cv *render.Canvas) {
 	corners := render.UniformCorners(tileRadius)
 	cv.RoundedRect(b, tileRadius, th.CardColor())
 	if c.pic.draw != nil {
-		c.pic.draw(cv, c.picRect(), c.k.backdropFor(c))
+		pic := c.picRect()
+		prev := cv.PushClip(pic)
+		c.pic.draw(cv, pic, c.k.backdropFor(c))
+		cv.PopClip(prev)
 	}
 	if c.icon != nil {
 		c.icon.Paint(cv)
