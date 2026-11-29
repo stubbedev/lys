@@ -53,7 +53,7 @@ def jumps(a, b):
     return sum(ImageChops.difference(a, b).convert("L").histogram()[97:])
 
 
-greeter_logs = "journalctl -b --no-pager -o short-monotonic -u 'lys-splash*' -u lys-login -u greeter-gate -u user@998; journalctl -b --no-pager -o short-monotonic _UID=998 | tail -50"
+greeter_logs = "journalctl -b --no-pager -o short-monotonic -u 'lys-splash*' -u splash -u lys-login -u greeter-gate -u user@998; journalctl -b --no-pager -o short-monotonic _UID=998 | tail -50"
 
 
 greeter_background = (0x2a, 0x4a, 0x3a)
@@ -113,10 +113,23 @@ def no_quit_unit(m, when):
         assert state == "inactive", f"{unit} is {state} {when}"
 
 
+def held_still(unit):
+    return f"journalctl -b -o cat -u {unit} -g 'msg=\"the picture holds still\"' | wc -l"
+
+
+def comes_to_rest(m, unit, *commands):
+    before = int(m.succeed(held_still(unit)))
+    m.succeed(*commands)
+    m.wait_until_succeeds(f"test $({held_still(unit)}) -gt {before}", timeout=seconds(300))
+
+
+def pause_still(m, unit):
+    comes_to_rest(m, unit, "lys-splash pause-progress")
+
+
 def hand_over(m):
     pid = m.succeed("cat /run/plymouth/pid").strip()
-    m.succeed("lys-splash pause-progress")
-    m.sleep(1)
+    pause_still(m, "lys-splash-start")
     splash = screenshot(m, "splash")
     content(splash, background)
     placed = placed_logo(m, splash.size)

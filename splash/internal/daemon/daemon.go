@@ -259,8 +259,10 @@ type daemon struct {
 	inactive bool
 	asker    ask.Asker
 	askedAt  time.Time
-	// announced is the question last drawn, without the answer typed so far.
+	// announced is the question last drawn, without the answer typed so far;
+	// held says the picture last came to rest and has not moved since.
 	announced theme.Prompt
+	held      bool
 	inbox     chan event
 	done      chan struct{}
 	quitted   bool
@@ -515,6 +517,29 @@ func (d *daemon) announcePrompt() {
 	d.cfg.Log.Info("showing a prompt", "kind", asked.Kind, "text", asked.Text, "retry", asked.Retry)
 }
 
+// still says every screen shows the picture the splash holds: drawn, its
+// flip landed, and nothing on it left to animate.
+func (d *daemon) still() bool {
+	if !d.showsPicture() || d.stale || d.state != d.settled || d.animating() || len(d.drawn) != len(d.screens) {
+		return false
+	}
+	for _, s := range d.screens {
+		if shown, ok := d.drawn[s]; !ok || shown.wait > 0 || !s.Shown() {
+			return false
+		}
+	}
+	return true
+}
+
+// announceStill logs each time the picture comes to rest on every screen.
+func (d *daemon) announceStill() {
+	still := d.still()
+	if still && !d.held {
+		d.cfg.Log.Info("the picture holds still", "outputs", len(d.screens))
+	}
+	d.held = still
+}
+
 func (d *daemon) loop(ctx context.Context) error {
 	defer d.timer.Stop()
 	d.looping = true
@@ -584,6 +609,7 @@ func (d *daemon) loop(ctx context.Context) error {
 			err = errors.Join(err, d.redraw())
 		}
 		d.announcePrompt()
+		d.announceStill()
 		if reply != nil {
 			err = errors.Join(err, reply())
 		}

@@ -109,6 +109,7 @@ func (t *takeOver) over(content widget.Widget, anims config.AnimationsConfig, ou
 	h.fade.SetOnTransitionDone(func(revealed bool) {
 		if revealed {
 			h.area.SetVisible(false)
+			h.say("greeter: the form faded in over the splash's frame on %s", h.output())
 		}
 	})
 	h.root = widget.NewOverlay().Append(h.area).Append(h.fade)

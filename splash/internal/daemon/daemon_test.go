@@ -607,11 +607,12 @@ func TestMessageRedrawsOnlyItsLine(t *testing.T) {
 	}
 	r.call(t, protocol.ShowMessage{Text: "Unlocking"}, protocol.Ack{})
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if len(s.presents) != before+1 {
-		t.Fatalf("%d presents after the message, want one more than %d", len(s.presents), before)
+	presents := slices.Clone(s.presents)
+	s.mu.Unlock()
+	if len(presents) != before+1 {
+		t.Fatalf("%d presents after the message, want one more than %d", len(presents), before)
 	}
-	if last := s.presents[len(s.presents)-1]; last.Dy() >= 240 || last.Empty() {
+	if last := presents[len(presents)-1]; last.Dy() >= 240 || last.Empty() {
 		t.Errorf("the message presented %v, want its line only", last)
 	}
 	r.vtSettled(t)

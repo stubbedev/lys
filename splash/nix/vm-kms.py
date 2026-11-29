@@ -13,8 +13,8 @@ with logs_on_failure(machine):
     assert "--- PASS: TestRealCardFlipsDeactivatesAndRetains" in out, "the real-card test did not pass"
 
     machine.succeed("systemd-run --no-ask-password --unit=splash -p Type=notify lys-splash --mode=boot")
-    machine.succeed("lys-splash pause-progress")
-    machine.succeed("lys-splash display-message --text='Two outputs'")
+    pause_still(machine, "splash")
+    comes_to_rest(machine, "splash", "lys-splash display-message --text='Two outputs'")
 
     outputs = {o[0]: o[1:] for o in lit.findall(machine.succeed("journalctl --no-pager -o cat -u splash"))}
     want = {"Virtual-1": ("1024", "768", "1", "upright"), "Virtual-2": ("1024", "768", "1", "clockwise")}
@@ -35,7 +35,7 @@ with logs_on_failure(machine):
                 return cur, f"{name} changed between two grabs in {diff}"
         return cur, None
 
-    shots = await_until(10, steady_grab)
+    shots = await_until(300, steady_grab)
     assert sorted(shots) == ["Virtual-1", "Virtual-2"], f"drm-grab found {sorted(shots)}"
     upright, turned = shots["Virtual-1"], shots["Virtual-2"]
     black = (0, 0, 0)

@@ -542,3 +542,34 @@ func TestACardSwitchRedrawsWhatTheOldCardShowed(t *testing.T) {
 		})
 	}
 }
+
+func TestThePictureSaysOnceEachTimeItComesToRest(t *testing.T) {
+	t.Parallel()
+	const still = `msg="the picture holds still" outputs=1`
+	var logs lockedBuffer
+	r := start(t, setup{screens: 1, size: pictureSize, log: slog.New(slog.NewTextHandler(&logs, nil))})
+	r.advances(t)
+	r.advances(t)
+	if n := strings.Count(logs.String(), still); n != 0 {
+		t.Fatalf("logged %d times that the picture holds still while the throbber turns; logged:\n%s", n, logs.String())
+	}
+	rested := func(times int, what string) {
+		t.Helper()
+		waittest.Until(t, func() bool { return strings.Count(logs.String(), still) >= times }, what)
+		at := r.presents()
+		r.settles(t)
+		if got := r.presents(); got != at {
+			t.Errorf("%s: %d presents after the picture said it holds still", what, got-at)
+		}
+		if n := strings.Count(logs.String(), still); n != times {
+			t.Errorf("%s: logged %d times that the picture holds still, want %d; logged:\n%s", what, n, times, logs.String())
+		}
+	}
+	r.call(t, protocol.PauseProgress{}, protocol.Ack{})
+	rested(1, "the paused intro to come to rest")
+	r.call(t, protocol.ShowMessage{Text: "Unlocking"}, protocol.Ack{})
+	rested(2, "the message to come to rest")
+	r.call(t, protocol.HideSplash{}, protocol.Ack{})
+	r.call(t, protocol.ShowSplash{}, protocol.Ack{})
+	rested(3, "the splash shown again to come to rest")
+}

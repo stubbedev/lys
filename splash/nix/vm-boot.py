@@ -7,8 +7,7 @@ def ask(m, prompt, keys):
     assert "virtio-keyboard" not in m.send_monitor_command("info qtree"), f"{m.name} types through QEMU's virtio keyboard, which drops keys while the guest probes it"
     unit = f"ask-{m.name}"
     m.succeed(f"systemd-run --no-ask-password --unit={unit} -p StandardOutput=file:/tmp/answer lys-splash ask-for-password --prompt='{prompt}'")
-    m.wait_until_succeeds(f"systemctl is-active {unit}", timeout=seconds(5))
-    m.sleep(1)
+    m.wait_until_succeeds(f"journalctl -b -o cat -u lys-splash-start -g 'msg=\"showing a prompt\" kind=password text=\"{prompt}\"'", timeout=seconds(300))
     m.send_chars(keys)
     m.wait_until_fails(f"systemctl is-active {unit}", timeout=seconds(10))
     return m.succeed("cat /tmp/answer")
@@ -90,8 +89,7 @@ with logs_on_failure(machine, explained):
     machine.wait_until_succeeds("journalctl -b -u lys-splash-start -g 'showing the splash again'", timeout=seconds(5))
     await_screen(machine, "splash-again", lambda _, cur: differences(cur.crop(logo), splash.crop(logo)), 10)
 
-    machine.succeed("lys-splash pause-progress")
-    machine.sleep(1)
+    pause_still(machine, "lys-splash-start")
     paused = screenshot(machine, "paused")
     for unit in ("lys-splash-quit", "getty@tty1"):
         state = machine.succeed(f"systemctl show -P ActiveState {unit}").strip()

@@ -157,6 +157,22 @@ func TestTheGreetersUIFadesInOverTheSplashOnceShown(t *testing.T) {
 	}
 }
 
+func TestTheGreeterSaysOnceWhenItsFormHasFadedInOverTheSplash(t *testing.T) {
+	const faded = "greeter: the form faded in over the splash's frame on Virtual-1"
+	logs := logtest.Capture(t)
+	r := splashRig(t, nil, lysFrame(image.Pt(800, 600), 1))
+	r.s.start()
+	r.s.markPresented()
+	if strings.Contains(logs.String(), "faded in") {
+		t.Fatalf("the greeter said its form faded in while the fade runs: %q", logs.String())
+	}
+	r.s.over.fade.Finish()
+	r.s.over.fade.Finish()
+	if n := strings.Count(logs.String(), faded); n != 1 {
+		t.Errorf("the greeter said %d times that its form faded in, want once: %q", n, logs.String())
+	}
+}
+
 func TestTheUsernameFieldTakesTheKeyboardOnceTheGreeterFadesInOverTheSplash(t *testing.T) {
 	r := splashRig(t, nil, lysFrame(image.Pt(800, 600), 1))
 	r.keyboard, r.treeFocus = true, true
