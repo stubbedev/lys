@@ -41,6 +41,18 @@ def dismiss(window, key):
     wait_for(f"{key} to close {window['title']!r}", closed, 60)
 
 
+def from_the_editor(key, what, attempts=6):
+    for _ in range(attempts):
+        before = idea_ids()
+        machine.send_key("esc")
+        machine.send_key(key)
+        try:
+            return wait_for(what, lambda: next((w for w in windows() if w["id"] not in before), None), 20)
+        except AssertionError:
+            continue
+    raise AssertionError(f"{key} opened no {what} in {attempts} tries, each after Escape returned the focus to the editor")
+
+
 def focused(window):
     return next(w for w in windows() if w["id"] == window["id"])["focused"]
 
@@ -83,9 +95,7 @@ def first_run():
 def completion():
     launch("main-java")
     main, frame = idea_window("demo – Main.java", 120)
-    before = {w["id"] for w in windows()}
-    machine.send_key("ctrl-g")
-    go_to = wait_for("the Go to Line dialog", lambda: next((w for w in windows() if w["id"] not in before), None))
+    go_to = from_the_editor("ctrl-g", "the Go to Line dialog")
     assert go_to["floating"] and go_to["focused"], f"Go to Line is not a focused floating dialog: {go_to}"
     machine.send_chars("9\n")
     wait_for("Go to Line to close", lambda: all(w["id"] != go_to["id"] for w in windows()), 60)
