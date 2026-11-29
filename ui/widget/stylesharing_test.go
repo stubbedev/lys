@@ -57,25 +57,14 @@ func laidOutRows(t *testing.T, col *Box) {
 	col.Arrange(render.Rect{W: 600, H: 4000})
 }
 
-// cascadesIn counts the restyles under w that ran the cascade.
-func cascadesIn(w Widget) int {
-	n := 0
-	walkTree(w, func(k Widget, _ int) {
-		if kn := nodeOf(k); kn != nil {
-			n += kn.cascades
-		}
-	})
-	return n
-}
-
 func TestIdenticalNewRowsComputeTheirStylesOnce(t *testing.T) {
 	few, many := sharingRows(t, 4), sharingRows(t, 40)
 	laidOutRows(t, few)
 	laidOutRows(t, many)
-	if got, want := cascadesIn(many), cascadesIn(few); got != want {
+	if got, want := CascadeCount(many), CascadeCount(few); got != want {
 		t.Errorf("40 rows alike ran the cascade %d times, 4 ran it %d: identical rows past the first of each position and parity must share it", got, want)
 	}
-	if got, limit := cascadesIn(many), 1+3*6; got > limit {
+	if got, limit := CascadeCount(many), 1+3*6; got > limit {
 		t.Errorf("40 rows ran the cascade %d times, want at most %d: the column once, and each node of a row once for the first row, once for an odd row and once for an even one", got, limit)
 	}
 }

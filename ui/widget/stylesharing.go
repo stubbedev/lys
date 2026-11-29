@@ -148,3 +148,16 @@ func (mc *matchClass) keep(v *style.Values, in sharedInputs) {
 // animatesStyle reports a transition or animation running on the
 // node: what its children inherit moves from frame to frame.
 func (n *node) animatesStyle() bool { return n.trCancel != nil || n.anims != nil }
+
+// CascadeCount is how many restyles in root's tree ran the cascade
+// rather than share a style or keep a fresh one: the work a frame
+// gate counts, read before and after the frame.
+func CascadeCount(root Widget) int {
+	n := 0
+	walkTree(root, func(w Widget, _ int) {
+		if wn := nodeOf(w); wn != nil {
+			n += wn.cascades
+		}
+	})
+	return n
+}
