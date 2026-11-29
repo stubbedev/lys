@@ -1,0 +1,55 @@
+package treetest
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// The traced child counts the files its work opens, and only those: a
+// work that writes three files and reads them back opened six under
+// its directory, each run.
+func TestSyscallsCountTheFilesTheWorkOpened(t *testing.T) {
+	dir := os.Getenv("LYS_TREETEST_SYSCALLS_DIR")
+	if dir == "" {
+		dir = t.TempDir()
+	}
+	counts, traced := Syscalls(t, []string{"LYS_TREETEST_SYSCALLS_DIR=" + dir}, 2, func(t *testing.T) {
+		for i := range 3 {
+			name := filepath.Join(dir, strconv.Itoa(i))
+			if err := os.WriteFile(name, []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.ReadFile(name); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	if !traced {
+		return
+	}
+	if len(counts) != 2 {
+		t.Fatalf("two runs counted %d times", len(counts))
+	}
+	for i, c := range counts {
+		under := 0
+		for _, p := range c.Paths {
+			if strings.HasPrefix(p, dir+"/") {
+				under++
+			}
+		}
+		if under != 6 || c.Files < 6 || c.Total < c.Files {
+			t.Errorf("run %d opened %d files under its directory (%d in all), made %d file syscalls of %d, want 6 opens: %v", i, under, c.Opened, c.Files, c.Total, c.Paths)
+		}
+	}
+}
+
+// A work doing nothing opens nothing between its marks.
+func TestSyscallsCountNothingForNoWork(t *testing.T) {
+	counts, traced := Syscalls(t, nil, 1, func(*testing.T) {})
+	if traced && counts[0].Opened != 0 {
+		t.Errorf("a work doing nothing opened %d files: %v", counts[0].Opened, counts[0].Paths)
+	}
+}

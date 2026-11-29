@@ -1,0 +1,154 @@
+package treetest
+
+import (
+	"bufio"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// syscallsChild names the test a child of this binary runs traced.
+const syscallsChild = "LYS_TREETEST_SYSCALLS"
+
+// syscallMarks are the paths the traced child opens, and fails to, at
+// the start and the end of the work a test counts.
+const (
+	syscallBegin = "/lys-treetest-syscalls/begin"
+	syscallEnd   = "/lys-treetest-syscalls/end"
+)
+
+// fileSyscalls are the calls a file-system budget counts: opening,
+// listing, stat'ing, resolving and probing paths.
+var fileSyscalls = map[string]bool{
+	"open": true, "openat": true, "openat2": true, "creat": true,
+	"getdents": true, "getdents64": true,
+	"stat": true, "lstat": true, "fstat": true, "newfstatat": true, "fstatat64": true, "statx": true,
+	"readlink": true, "readlinkat": true,
+	"access": true, "faccessat": true, "faccessat2": true,
+}
+
+// SyscallCount is what a traced run of work did: every syscall, those
+// a file-system budget counts, the files it opened and their paths.
+type SyscallCount struct {
+	Total, Files, Opened int
+	Paths                []string
+}
+
+// Syscalls runs work in a child of this test binary under strace -f,
+// runs times one after the other, and counts the syscalls of every
+// thread between work's start and its end in each. In the child it runs
+// work once and reports traced false, and the test should end there;
+// in the parent, after every child passed, it reports what each
+// counted, in order: the runs share env, so a later one finds what an
+// earlier one kept (a cache directory). It skips without strace on
+// PATH, which the component dev shells carry. A test calls it once.
+func Syscalls(t *testing.T, env []string, runs int, work func(t *testing.T)) ([]SyscallCount, bool) {
+	t.Helper()
+	if os.Getenv(syscallsChild) == t.Name() {
+		mark(syscallBegin)
+		work(t)
+		mark(syscallEnd)
+		return nil, false
+	}
+	strace, err := exec.LookPath("strace")
+	if err != nil {
+		t.Skip("strace is not on PATH: run in the component's dev shell, which carries it")
+	}
+	parts := strings.Split(t.Name(), "/")
+	for i, p := range parts {
+		parts[i] = "^" + regexp.QuoteMeta(p) + "$"
+	}
+	counts := make([]SyscallCount, 0, runs)
+	for i := range runs {
+		trace := filepath.Join(t.TempDir(), "strace-"+strconv.Itoa(i)+".txt")
+		cmd := exec.Command(strace, "-f", "-qq", "-o", trace, os.Args[0], "-test.run="+strings.Join(parts, "/"), "-test.count=1") //nolint:gosec // this test binary, under strace
+		cmd.Env = append(append(os.Environ(), syscallsChild+"="+t.Name()), env...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("traced run %d of %s failed: %v\n%s", i, t.Name(), err, out)
+		}
+		count, err := countSyscalls(trace)
+		if err != nil {
+			t.Fatalf("read the trace of run %d of %s: %v", i, t.Name(), err)
+		}
+		counts = append(counts, count)
+	}
+	return counts, true
+}
+
+func mark(path string) {
+	if f, err := os.Open(path); err == nil { //nolint:gosec // a fixed path that does not exist
+		_ = f.Close()
+	}
+}
+
+var (
+	traceLine   = regexp.MustCompile(`^(\d+)\s+([a-z0-9_]+)\((.*)$`)
+	resumedLine = regexp.MustCompile(`^(\d+)\s+<\.\.\. (open|openat|openat2) resumed>(.*)$`)
+)
+
+func isOpen(name string) bool { return name == "open" || name == "openat" || name == "openat2" }
+
+func countSyscalls(trace string) (SyscallCount, error) {
+	f, err := os.Open(trace) //nolint:gosec // the test's own trace
+	if err != nil {
+		return SyscallCount{}, err
+	}
+	defer func() { _ = f.Close() }()
+	var c SyscallCount
+	inside := false
+	pending := map[string]string{}
+	opened := func(path, rest string) {
+		if strings.Contains(rest, "= -1 ") {
+			return
+		}
+		c.Opened++
+		c.Paths = append(c.Paths, path)
+	}
+	s := bufio.NewScanner(f)
+	s.Buffer(make([]byte, 0, 1<<16), 1<<20)
+	for s.Scan() {
+		line := s.Text()
+		switch {
+		case strings.Contains(line, `"`+syscallBegin+`"`):
+			inside = true
+			continue
+		case strings.Contains(line, `"`+syscallEnd+`"`):
+			return c, s.Err()
+		case !inside:
+			continue
+		}
+		if r := resumedLine.FindStringSubmatch(line); r != nil {
+			if path, ok := pending[r[1]]; ok {
+				delete(pending, r[1])
+				opened(path, r[3])
+			}
+			continue
+		}
+		m := traceLine.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		c.Total++
+		if !fileSyscalls[m[2]] {
+			continue
+		}
+		c.Files++
+		if !isOpen(m[2]) {
+			continue
+		}
+		path := ""
+		if q := strings.SplitN(m[3], `"`, 3); len(q) == 3 {
+			path = q[1]
+		}
+		if strings.HasSuffix(line, "<unfinished ...>") {
+			pending[m[1]] = path
+			continue
+		}
+		opened(path, m[3])
+	}
+	return c, s.Err()
+}

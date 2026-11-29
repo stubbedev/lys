@@ -13,6 +13,7 @@
         golangci-lint
         gofumpt
         delve
+        strace
         just
         git
         gh

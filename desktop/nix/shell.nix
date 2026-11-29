@@ -21,6 +21,7 @@
           gofumpt
           gopls
           delve
+          strace
           just
           git
           gh

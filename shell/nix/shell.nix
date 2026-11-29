@@ -23,6 +23,7 @@
           gofumpt # the formatter behind `golangci-lint fmt`
           gopls
           delve
+          strace
 
           just
           git
