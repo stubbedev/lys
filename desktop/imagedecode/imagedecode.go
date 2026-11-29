@@ -1,9 +1,10 @@
 // Package imagedecode opens raster images in the formats wallpapers can
 // use: PNG, JPEG, GIF, BMP, TIFF, WebP (stdlib and golang.org/x/image),
-// HEIF and JPEG XL (github.com/gen2brain/h265 and jxl, pure Go), plus
-// farbfeld, PNM (P1-P6), and TGA, which Go has no decoder for and this
-// package registers itself. SVG and AVIF are listed as wallpaper
-// extensions but are not decoded.
+// HEIF and JPEG XL (github.com/gen2brain/h265 and jxl, pure Go), AVIF
+// (lib/avif, on lys's pure-Go port of dav1d), plus farbfeld, PNM
+// (P1-P6), and TGA, which Go has no decoder for and this package
+// registers itself. SVG is listed as a wallpaper extension but is not
+// decoded.
 package imagedecode
 
 import (
@@ -21,6 +22,7 @@ import (
 
 	"github.com/gen2brain/h265/heic"
 	"github.com/gen2brain/jxl"
+	"github.com/stubbedev/lys/lib/avif"
 	_ "golang.org/x/image/bmp"  // BMP decoder
 	_ "golang.org/x/image/tiff" // TIFF decoder
 	_ "golang.org/x/image/webp" // WebP decoder
@@ -31,12 +33,49 @@ func init() {
 	for _, magic := range []string{"P1", "P2", "P3", "P4", "P5", "P6"} {
 		image.RegisterFormat("pnm", magic, decodePNM, decodePNMConfig)
 	}
+	for _, brand := range []string{"avif", "avis"} {
+		image.RegisterFormat(formatAVIF, "????ftyp"+brand, decodeAVIF, decodeAVIFConfig)
+	}
+}
+
+// formatAVIF is the format name AVIF registers under.
+const formatAVIF = "avif"
+
+// isAVIF reports whether br starts with an AVIF file's ftyp box. It
+// finds one whose major brand is generic (mif1, msf1) and whose
+// compatible brands name avif or avis, which the HEIF decoder's magic
+// claims before AVIF's, so AVIF is checked for before the formats
+// image.DecodeConfig sniffs.
+func isAVIF(br *bufio.Reader) bool {
+	head, _ := br.Peek(avifSniffBytes)
+	return avif.Is(head)
+}
+
+// avifSniffBytes is how much of a file isAVIF reads for its ftyp box,
+// whose brands lie in its first few dozen bytes.
+const avifSniffBytes = 64
+
+func decodeAVIF(r io.Reader) (image.Image, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return nil, err
+	}
+	return avif.Decode(data)
+}
+
+func decodeAVIFConfig(r io.Reader) (image.Config, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return image.Config{}, err
+	}
+	return avif.DecodeConfig(data)
 }
 
 // The MIME types of the formats measure knows without a format name.
 const (
 	typeJPEG = "image/jpeg"
 	typeTGA  = "image/x-tga"
+	typeAVIF = "image/avif"
 )
 
 // What decoding a HEIF or JPEG XL picture holds besides its pixels: a
@@ -89,6 +128,7 @@ var formats = []format{
 			return jxl.Decode(r, jxl.Options{Level: 10, Threads: jxlThreads})
 		},
 	},
+	{names: []string{formatAVIF}, mimeType: typeAVIF, exts: []string{"avif"}},
 }
 
 // Types are the MIME types of the formats Open decodes.
@@ -123,7 +163,11 @@ func formatNamed(name string) (format, error) {
 // decodeImage decodes the image rs holds from its start, through its
 // format's own decoder where it has one.
 func decodeImage(rs io.ReadSeeker) (image.Image, error) {
-	_, name, err := image.DecodeConfig(bufio.NewReader(rs))
+	br := bufio.NewReader(rs)
+	if isAVIF(br) {
+		return decodeAVIF(br)
+	}
+	_, name, err := image.DecodeConfig(br)
 	if err != nil {
 		return nil, err
 	}

@@ -88,18 +88,31 @@ func pictureView(t *testing.T, v *View) *widget.ImageView {
 	return views[0]
 }
 
-// An animated GIF or APNG shows every frame and plays, holding what
-// decoding every frame takes of the budget, until the view moves on.
+// An animated GIF, APNG or AVIF shows every frame and plays, holding
+// what decoding every frame takes of the budget, until the view moves
+// on.
 func TestAnAnimatedPicturePlays(t *testing.T) {
 	h := newHarness(t)
 	dir := t.TempDir()
-	for name, data := range map[string][]byte{"spin.gif": gifOf(t, 16, 8, 3), "spin.png": apngOf(t, 16, 8, 3)} {
+	sequence, err := os.ReadFile(filepath.Join("..", "..", "imagedecode", "testdata", "animated.avif"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		data []byte
+		size string
+	}{
+		"spin.gif":  {gifOf(t, 16, 8, 3), "16 × 8"},
+		"spin.png":  {apngOf(t, 16, 8, 3), "16 × 8"},
+		"spin.avif": {sequence, "32 × 24"},
+	} {
+		data := c.data
 		path := writeFile(t, filepath.Join(dir, name), data)
 		v := h.view(nil)
 		clock := hosted(t, v)
 		h.show(v, path)
 		pic := pictureView(t, v)
-		if !strings.Contains(v.info.Text(), " · 16 × 8 · ") {
+		if !strings.Contains(v.info.Text(), " · "+c.size+" · ") {
 			t.Errorf("%s: the detail line is %q", name, v.info.Text())
 		}
 		want, animated, err := imagedecode.AnimationBytes(bytes.NewReader(data))
@@ -240,25 +253,21 @@ func TestAPictureInMemoryThatCannotBeShownSaysWhy(t *testing.T) {
 	}
 }
 
-// A HEIF picture shows turned as its container says and a JPEG XL one
-// at any level, each at its pixel size; an AVIF picture, which lys does
-// not decode, shows as other files do, and a HEIF picture cut short
-// cannot be shown.
+// A HEIF picture shows turned as its container says, a JPEG XL one at
+// any level and an AVIF one, each at its pixel size; a HEIF picture cut
+// short cannot be shown.
 func TestHEIFAndJPEGXLPicturesShow(t *testing.T) {
 	h := newHarness(t)
 	v := h.view(nil)
 	fixture := func(name string) string { return filepath.Join("..", "..", "imagedecode", "testdata", name) }
 	for name, size := range map[string]image.Point{
 		"halves.heic": image.Pt(64, 48), "rotated.heic": image.Pt(48, 64), "halves.jxl": image.Pt(64, 48), "deep.jxl": image.Pt(64, 48),
+		"halves.avif": image.Pt(64, 48),
 	} {
 		h.show(v, fixture(name))
 		if v.Renderer() != Image || v.shown.picture.size != size {
 			t.Errorf("%s shows as %v at %v, want a picture at %v", name, v.Renderer(), v.shown.picture.size, size)
 		}
-	}
-	h.show(v, fixture("halves.avif"))
-	if v.Renderer() != Icon {
-		t.Errorf("an AVIF picture shows as %v", v.Renderer())
 	}
 	data, err := os.ReadFile(fixture("halves.heic"))
 	if err != nil {

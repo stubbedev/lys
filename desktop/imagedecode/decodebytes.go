@@ -10,6 +10,8 @@ import (
 	"image/color"
 	"io"
 	"os"
+
+	"github.com/stubbedev/lys/lib/avif"
 )
 
 // DecodeBytes is how many bytes decoding the image file at path
@@ -45,6 +47,10 @@ func measure(r io.ReadSeeker) (string, int64, error) {
 		n, err := jpegDecodeBytes(br)
 		return typeJPEG, n, err
 	}
+	if isAVIF(br) {
+		n, err := avifDecodeBytes(br)
+		return typeAVIF, n, err
+	}
 	cfg, name, err := image.DecodeConfig(br)
 	if err == nil {
 		f, err := formatNamed(name)
@@ -58,6 +64,34 @@ func measure(r io.ReadSeeker) (string, int64, error) {
 		return "", 0, err
 	}
 	return typeTGA, int64(t.w) * int64(t.h) * int64(t.px+4), nil
+}
+
+// What decoding an AVIF picture holds besides its raster: avifWorkBytes
+// a pixel (dav1d's 16-bit planes, a grid's assembled ones, and the
+// raster its clean aperture or rotation copies into), and avifStreamBytes
+// for each AV1 stream dav1d decodes, the decoder's own state.
+const (
+	avifWorkBytes   = 16
+	avifStreamBytes = 512 << 10
+)
+
+// avifDecodeBytes sizes the decode of the AVIF picture br reads from
+// its container: the raster of its depth and alpha, its work and its
+// streams'.
+func avifDecodeBytes(br *bufio.Reader) (int64, error) {
+	data, err := io.ReadAll(br)
+	if err != nil {
+		return 0, err
+	}
+	cfg, err := avif.DecodeConfig(data)
+	if err != nil {
+		return 0, err
+	}
+	info, err := avif.Probe(data)
+	if err != nil {
+		return 0, err
+	}
+	return int64(cfg.Width)*int64(cfg.Height)*(bytesPerPixel(cfg.ColorModel)+avifWorkBytes) + int64(info.Streams)*avifStreamBytes, nil
 }
 
 // bytesPerPixel is what a decoded pixel of model m takes: YCbCr at its

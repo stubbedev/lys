@@ -2,12 +2,20 @@ package imagedecode
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"image"
+	"image/draw"
 	"io"
 	"math"
 	"math/bits"
+	"time"
+
+	"github.com/stubbedev/lys/lib/avif"
+	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 const (
@@ -20,18 +28,19 @@ const (
 // errNotAnimation is a picture AnimationBytes finds no animation in.
 var errNotAnimation = errors.New("imagedecode: not an animation")
 
-// AnimationBytes is how many bytes decoding the animated GIF or APNG r
-// holds from its start allocates when every frame is decoded, as
-// render.DecodeImage decodes one: the frames as the format stores them
-// and as they are composited over the canvas, and the canvas. It is
-// read from the GIF's blocks or the PNG's chunks before any pixel is. A
-// picture of one frame, a file of any other format, and one whose
-// structure does not follow to its end are not an animation (false):
-// they decode as their first frame, as render.DecodeImage decodes them.
-// Only a read that fails is an error.
+// AnimationBytes is how many bytes decoding the animated GIF, APNG or
+// AVIF r holds from its start allocates when every frame is decoded, as
+// DecodeAnimation decodes one: the frames as the format stores them and
+// as they are composited over the canvas, and the canvas; for an AVIF
+// sequence the frames and what dav1d decodes them through. It is read
+// from the GIF's blocks, the PNG's chunks or the AVIF's container
+// before any pixel is. A picture of one frame, a file of any other
+// format, and one whose structure does not follow to its end are not
+// an animation (false): they decode as their first frame, as
+// DecodeAnimation decodes them. Only a read that fails is an error.
 func AnimationBytes(r io.Reader) (int64, bool, error) {
 	br := bufio.NewReader(r)
-	magic, err := br.Peek(len(pngMagic))
+	magic, err := br.Peek(avifSniffBytes)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return 0, false, fmt.Errorf("imagedecode: reading the header: %w", err)
 	}
@@ -39,8 +48,10 @@ func AnimationBytes(r io.Reader) (int64, bool, error) {
 	switch {
 	case len(magic) >= 4 && string(magic[:4]) == "GIF8":
 		n, err = gifAnimationBytes(br)
-	case string(magic) == pngMagic:
+	case bytes.HasPrefix(magic, []byte(pngMagic)):
 		n, err = apngAnimationBytes(br)
+	case avif.Is(magic):
+		n, err = avifAnimationBytes(br)
 	default:
 		return 0, false, nil
 	}
@@ -77,6 +88,67 @@ func addSat(a, b uint64) uint64 {
 		return math.MaxUint64
 	}
 	return sum
+}
+
+// avifSequenceWorkBytes is what decoding an AVIF sequence holds a pixel
+// besides its frames: dav1d's reference frames and the frame converting.
+const avifSequenceWorkBytes = 64
+
+// avifAnimationBytes probes an AVIF file's container for its sequence:
+// its frames, each stored as an RGBA raster, what decoding them holds a
+// pixel, and each of its tracks' decoder.
+func avifAnimationBytes(br *bufio.Reader) (uint64, error) {
+	data, err := io.ReadAll(br)
+	if err != nil {
+		return 0, err
+	}
+	info, err := avif.Probe(data)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %w", errNotAnimation, err)
+	}
+	if info.Frames < 2 {
+		return 0, errNotAnimation
+	}
+	px := mulSat(intconv.Must[uint64](info.Width), intconv.Must[uint64](info.Height))
+	frames := addSat(mulSat(mulSat(intconv.Must[uint64](info.Frames), px), 4), mulSat(px, avifSequenceWorkBytes))
+	return addSat(frames, mulSat(intconv.Must[uint64](info.Streams), avifStreamBytes)), nil
+}
+
+// avifMinDelay floors an AVIF frame's display time, as render floors
+// an APNG's: a frame of no duration plays as fast as that.
+const avifMinDelay = 10 * time.Millisecond
+
+// DecodeAnimation decodes image bytes as render.DecodeImage does, an
+// animated GIF or APNG to a *render.Animation and anything else to a
+// still image, and an AVIF image sequence to a *render.Animation of its
+// frames too.
+func DecodeAnimation(data []byte) (image.Image, error) {
+	if !avif.Is(data[:min(len(data), avifSniffBytes)]) {
+		return render.DecodeImage(data)
+	}
+	a, err := avif.DecodeAnimation(data)
+	if err != nil {
+		return nil, err
+	}
+	if len(a.Frames) == 1 {
+		return a.Frames[0].Image, nil
+	}
+	out := &render.Animation{Frames: make([]render.AnimFrame, len(a.Frames)), Loops: a.Loops}
+	for i, f := range a.Frames {
+		out.Frames[i] = render.AnimFrame{Image: render.NewStillImage(asRGBA(f.Image)), Delay: max(f.Duration, avifMinDelay)}
+	}
+	return out, nil
+}
+
+// asRGBA is img as an *image.RGBA: itself when it is one, else drawn
+// into one, its alpha premultiplied and its depth cut to 8 bits.
+func asRGBA(img image.Image) *image.RGBA {
+	if m, ok := img.(*image.RGBA); ok {
+		return m
+	}
+	m := image.NewRGBA(img.Bounds())
+	draw.Draw(m, m.Rect, img, img.Bounds().Min, draw.Src)
+	return m
 }
 
 // gifAnimationBytes walks a GIF's blocks to its trailer, counting its

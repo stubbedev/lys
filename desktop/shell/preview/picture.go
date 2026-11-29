@@ -10,7 +10,6 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/lib/exif"
-	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/desktop/imagedecode"
 )
@@ -28,7 +27,7 @@ type Memory struct {
 const anyPicture = "image/*"
 
 // loadPicture decodes the picture at path whole within the budget, an
-// animated GIF or APNG as every frame of its animation, in the
+// animated GIF, APNG or AVIF as every frame of its animation, in the
 // orientation its file records.
 func loadPicture(ctx context.Context, p *Pictures, path string, fit image.Point, info Info) Content {
 	orient := func() exif.Orientation { return imagedecode.Orientation(path) }
@@ -133,10 +132,10 @@ func fileAnimationBytes(path string) (int64, bool, error) {
 	return need, animated, nil
 }
 
-// decodeAnimation decodes an animated GIF or APNG on the Go heap, every
-// frame composited.
+// decodeAnimation decodes an animated GIF, APNG or AVIF on the Go heap,
+// every frame composited.
 func decodeAnimation(data []byte) (imagedecode.Decoded, error) {
-	img, err := render.DecodeImage(data)
+	img, err := imagedecode.DecodeAnimation(data)
 	return imagedecode.Decoded{Image: img}, err
 }
 

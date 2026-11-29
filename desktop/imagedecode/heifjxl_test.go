@@ -90,9 +90,8 @@ func TestHEIFAndJPEGXLPicturesDecode(t *testing.T) {
 	}
 }
 
-// A HEIF or JPEG XL picture cut short does not decode, nor does an
-// AVIF picture, which lys has no decoder for.
-func TestBrokenHEIFAndJPEGXLAndAVIFDoNotDecode(t *testing.T) {
+// A HEIF or JPEG XL picture cut short does not decode.
+func TestBrokenHEIFAndJPEGXLDoNotDecode(t *testing.T) {
 	for _, name := range []string{"halves.heic", "halves.jxl", "deep.jxl"} {
 		data, err := os.ReadFile(fixture(t, name))
 		if err != nil {
@@ -105,12 +104,6 @@ func TestBrokenHEIFAndJPEGXLAndAVIFDoNotDecode(t *testing.T) {
 		if img, err := Decode(cut); err == nil {
 			t.Errorf("%s's bytes cut short decode to %v", name, img.Bounds())
 		}
-	}
-	if img, err := Open(fixture(t, "halves.avif")); err == nil {
-		t.Errorf("an AVIF picture decodes to %v", img.Bounds())
-	}
-	if slices.Contains(Types(), "image/avif") || slices.Contains(Extensions(), "avif") {
-		t.Error("AVIF is among the formats decoded")
 	}
 }
 

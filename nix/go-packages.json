@@ -702,8 +702,10 @@
     "imports": [
       "desktop/offheap",
       "desktop/third_party/jpeg",
+      "lib/avif",
       "lib/exif",
-      "lib/intconv"
+      "lib/intconv",
+      "lib/render"
     ],
     "external": [
       "bufio",
@@ -730,11 +732,11 @@
       "math/bits",
       "os",
       "slices",
-      "strconv"
+      "strconv",
+      "time"
     ],
     "testImports": [
-      "desktop/imagedecode/imagedecodetest",
-      "lib/render"
+      "desktop/imagedecode/imagedecodetest"
     ],
     "testExternal": [
       "github.com/kettek/apng",
