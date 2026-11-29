@@ -223,7 +223,7 @@ func (k *cursorSession) update() error {
 	c := k.c
 	o, area, ok := k.source.area(c)
 	var box image.Rectangle
-	if ok {
+	if ok && o != nil {
 		var err error
 		if box, err = c.cursorBounds(o); err != nil {
 			return err
@@ -300,8 +300,11 @@ func (src outputSource) paint(c *Compositor, o *output.Output, area image.Rectan
 
 func (src windowSource) area(c *Compositor) (*output.Output, image.Rectangle, bool) {
 	w := src.window
-	if !c.live(w) || w.output == nil {
+	switch {
+	case !c.live(w):
 		return nil, image.Rectangle{}, false
+	case w.output == nil:
+		return nil, image.Rectangle{}, true
 	}
 	return w.output, c.windowRegion(w), true
 }
@@ -312,8 +315,8 @@ func (src windowSource) paint(c *Compositor, _ *output.Output, _ image.Rectangle
 
 func (src cursorSource) area(c *Compositor) (*output.Output, image.Rectangle, bool) {
 	o, _, ok := src.session.source.area(c)
-	if !ok {
-		return nil, image.Rectangle{}, false
+	if !ok || o == nil {
+		return nil, image.Rectangle{}, ok
 	}
 	return o, src.session.box, true
 }
@@ -338,10 +341,7 @@ func (s *captureSession) sync() error {
 	if s.stopped {
 		return nil
 	}
-	_, area, ok := s.target()
-	if ok && area.Empty() {
-		return nil
-	}
+	o, area, ok := s.target()
 	if !ok {
 		s.stopped = true
 		var err error
@@ -350,7 +350,12 @@ func (s *captureSession) sync() error {
 		}
 		return errors.Join(err, s.res.SendStopped())
 	}
-	if area.Size() == s.size {
+	switch f := s.frame; {
+	case area.Empty():
+		return nil
+	case area.Size() == s.size && f != nil && f.unplaced() && o != nil:
+		return f.run()
+	case area.Size() == s.size:
 		return nil
 	}
 	s.size, s.captured = area.Size(), false
@@ -523,15 +528,24 @@ func (f *captureFrame) broke(err error) error {
 }
 
 func (f *captureFrame) Capture(obj *seic.ExtImageCopyCaptureFrameV1) error {
-	s := f.s
 	switch {
 	case f.state != frameIdle:
 		return obj.ProtocolError(seic.ExtImageCopyCaptureFrameV1ErrorAlreadyCaptured, "the frame was already captured")
 	case f.buffer == nil:
 		return obj.ProtocolError(seic.ExtImageCopyCaptureFrameV1ErrorNoBuffer, "capture without a buffer")
-	case s.stopped:
+	case f.s.stopped:
 		return f.fail(seic.ExtImageCopyCaptureFrameV1FailureReasonStopped)
 	}
+	f.state = frameCapturing
+	return f.run()
+}
+
+func (f *captureFrame) unplaced() bool {
+	return f.state == frameCapturing && f.pending == nil
+}
+
+func (f *captureFrame) run() error {
+	s := f.s
 	o, area, ok := s.target()
 	if !ok {
 		return f.fail(seic.ExtImageCopyCaptureFrameV1FailureReasonStopped)
@@ -543,6 +557,9 @@ func (f *captureFrame) Capture(obj *seic.ExtImageCopyCaptureFrameV1) error {
 	}
 	if err != nil {
 		return f.broke(err)
+	}
+	if o == nil {
+		return nil
 	}
 	clear, draw := s.source.paint(s.c, o, area, s.cursor, s.kind)
 	k := &capture{output: o, size: size, clear: clear, draw: draw, target: target}

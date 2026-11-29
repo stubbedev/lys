@@ -641,6 +641,137 @@ func TestACaptureOfAClosedToplevelStops(t *testing.T) {
 	}
 }
 
+func (r *captureRig) listed(title string) *cel.ExtForeignToplevelHandleV1 {
+	r.t.Helper()
+	var found *cel.ExtForeignToplevelHandleV1
+	r.c.DispatchUntil(title+" listed", func() bool {
+		i := slices.IndexFunc(r.list.order, func(h *cel.ExtForeignToplevelHandleV1) bool {
+			tl := r.list.toplevels[h]
+			return tl.done && tl.title == title
+		})
+		if i < 0 {
+			return false
+		}
+		found = r.list.order[i]
+		return true
+	})
+	return found
+}
+
+func TestAWindowSessionWaitsForAnOpeningWindowToBePlaced(t *testing.T) {
+	t.Parallel()
+	h := StartWith(t, heldForever, small)
+	ca, a := open(t, h, "a", fillGreen)
+	cb, b := open(t, h, "b", fillBlue)
+	h.Eventually("b held back for a", holding)
+	c := testclient.Connect(t, h.Socket())
+	r := newCaptureRig(t, h, c)
+	src, err := r.toplevels.CreateSource(r.listed("b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := &captureView{}
+	session, err := r.mgr.CreateSession(view, src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	early, frame, _ := grab(t, c, session, image.Pt(80, 100))
+	c.DispatchUntil("the early frame's verdict", func() bool { return early.ready || early.failed || view.stopped })
+	c.Sync()
+	if view.stopped || view.done || !early.failed || early.reason != ceic.ExtImageCopyCaptureFrameV1FailureReasonBufferConstraints {
+		t.Fatalf("a session on a window held back from its place: %+v, its frame before any constraints %+v; want it waiting, the frame failed on its constraints", *view, *early)
+	}
+	if err := frame.Destroy(); err != nil {
+		t.Fatal(err)
+	}
+
+	ca.DispatchUntil("a halved", func() bool { return a.Logical == image.Pt(80, 100) })
+	ca.Sync()
+	h.Eventually("the change landed", landed)
+	cb.Sync()
+	c.DispatchUntil("b's constraints once placed", func() bool { return view.done || view.stopped })
+	if view.stopped || view.size != b.Logical {
+		t.Fatalf("the placed window's session: %+v, want constraints of its %v", *view, b.Logical)
+	}
+	if pix := r.first(session, view.size); rgbAt(pix, view.size.X*4, view.size.X/2, view.size.Y/2) != blueColor {
+		t.Fatalf("the placed window's frame shows %v", rgbAt(pix, view.size.X*4, view.size.X/2, view.size.Y/2))
+	}
+
+	if err := errors.Join(b.Destroy(), cb.Display.Flush()); err != nil {
+		t.Fatal(err)
+	}
+	c.DispatchUntil("the session stopped once the window closed", func() bool { return view.stopped })
+}
+
+func TestAWindowSessionCarriesOnThroughAResize(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small)
+	c := testclient.Connect(t, h.Socket())
+	w := c.Window("resized", fillBlue)
+	c.DispatchUntil("the window to map", w.Mapped)
+	quiesce(t, h, c, w)
+	r := newCaptureRig(t, h, c)
+	session, view := r.windowSession()
+	r.first(session, view.size)
+	f, frame := func() (*capturedFrame, *ceic.ExtImageCopyCaptureFrameV1) {
+		f, frame, _ := grab(t, c, session, view.size)
+		settle(t, h)
+		if err := c.Display.Roundtrip(); err != nil || f.ready || f.failed {
+			t.Fatalf("a frame of the still window finished: %+v (%v)", *f, err)
+		}
+		return f, frame
+	}()
+	old := view.size
+
+	_, _ = open(t, h, "beside", fillGreen)
+	c.DispatchUntil("the waiting frame's verdict", func() bool { return f.ready || f.failed })
+	if !f.failed || f.reason != ceic.ExtImageCopyCaptureFrameV1FailureReasonBufferConstraints {
+		t.Fatalf("a frame in the window's old size after it shrank: %+v", *f)
+	}
+	c.DispatchUntil("the new constraints", func() bool { return view.done })
+	if view.stopped || view.size == old || view.size.X >= old.X {
+		t.Fatalf("the resized window's session: %+v, was %v", *view, old)
+	}
+	if err := frame.Destroy(); err != nil {
+		t.Fatal(err)
+	}
+	g, _, pix := grab(t, c, session, view.size)
+	c.DispatchUntil("a frame at the new size", func() bool { return g.ready || g.failed })
+	if g.failed || view.stopped || rgbAt(pix, view.size.X*4, view.size.X/2, view.size.Y/2) != blueColor {
+		t.Fatalf("the resized window's frame %+v (session %+v) shows %v", *g, *view, rgbAt(pix, view.size.X*4, view.size.X/2, view.size.Y/2))
+	}
+}
+
+func TestAWindowSessionWaitsOutTheLossOfEveryOutput(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small)
+	c := testclient.Connect(t, h.Socket())
+	w := c.Window("orphaned", fillBlue)
+	c.DispatchUntil("the window to map", w.Mapped)
+	quiesce(t, h, c, w)
+	r := newCaptureRig(t, h, c)
+	session, view := r.windowSession()
+	r.first(session, view.size)
+
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		return b.RemoveOutput(b.Outputs()[0])
+	})
+	f, _, pix := grab(t, c, session, view.size)
+	c.Sync()
+	if view.stopped || f.ready || f.failed {
+		t.Fatalf("with no output left: session %+v, frame %+v; want both waiting", *view, *f)
+	}
+
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		_, err := b.AddOutput(small)
+		return err
+	})
+	c.DispatchUntil("the frame that waited out the output's loss", func() bool { return f.ready || f.failed || view.stopped })
+	if view.stopped || f.failed || rgbAt(pix, view.size.X*4, view.size.X/2, view.size.Y/2) != blueColor {
+		t.Fatalf("with the output back: session %+v, frame %+v showing %v", *view, *f, rgbAt(pix, view.size.X*4, view.size.X/2, view.size.Y/2))
+	}
+}
+
 func TestShmCapturesLeaveTheLoopFreeOnHardware(t *testing.T) {
 	onEachGPURenderer(t, testShmCapturesLeaveTheLoopFreeOnHardware)
 }
