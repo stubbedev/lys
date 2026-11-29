@@ -1116,6 +1116,7 @@
       "os",
       "path/filepath",
       "slices",
+      "strconv",
       "strings",
       "syscall"
     ],
@@ -1127,7 +1128,6 @@
     ],
     "testExternal": [
       "reflect",
-      "strconv",
       "sync",
       "testing"
     ]
