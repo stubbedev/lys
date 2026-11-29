@@ -127,24 +127,19 @@ func paintThemeBackdrop(cv *render.Canvas, r render.Rect) {
 		render.GradientStop{Pos: 1, Color: render.RGBA(a[0], a[1], a[2], backdropAccentAlpha)}))
 }
 
-// maskedScreen paints a preview's screen into r: what paint draws on a
-// layer masked to r with radii, inside its border, so nothing paint
-// draws reaches past the rounded corners. The layer covers only the part
-// of r the frame repaints, so a few pixels of damage over a preview mask
-// a few pixels, not the whole screen.
+// maskedScreen paints a preview's screen into r: what paint draws,
+// clipped to r rounded by radii, inside its border, so nothing paint
+// draws reaches past the rounded corners, and nothing at all when the
+// frame repaints none of r. The rounded clip draws in the pass the
+// preview draws in, with no layer of its own.
 func maskedScreen(cv *render.Canvas, r render.Rect, radii render.Corners, paint func(cv *render.Canvas)) {
-	clip := cv.PushClip(r)
-	defer cv.PopClip(clip)
-	region := cv.MapRect(r).Intersect(clip).Intersect(cv.Rect())
-	if region.Empty() {
+	shown := cv.PushClip(r)
+	cv.PopClip(shown)
+	if cv.MapRect(r).Intersect(shown).Intersect(cv.Rect()).Empty() {
 		return
 	}
-	layer := cv.ScratchLayer(region)
-	defer layer.Release()
-	paint(layer.Canvas())
-	shape := &render.Path{}
-	render.RoundedRectPath(shape, r, radii)
-	layer.ApplyPathMask(shape, region)
-	cv.DrawLayer(layer, region, render.BlendNormal)
+	clip := cv.PushClipRounded(r, radii)
+	paint(cv)
+	cv.PopClipRounded(clip)
 	cv.RoundedBorder(r, radii, render.UniformInsets(1), widget.Current().Border)
 }

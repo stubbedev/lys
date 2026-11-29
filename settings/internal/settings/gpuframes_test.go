@@ -9,15 +9,13 @@ import (
 
 // The Vulkan path's limits on the settings window at the owner's laptop
 // size: a page's first frame takes at most gpuFirstFramePasses render
-// passes, a scroll step at most gpuScrollPasses and no device memory, a
-// cross-fade back to a page kept from before one pass a frame, and a
-// window at rest draws, uploads and allocates nothing. A scroll
-// step measures up to 4 passes on lavapipe: the page layer's exposed
-// strip takes two passes over one region and the scrollbar's thumb a
-// third where one would do (#495), whose fix brings the limit to 2.
+// passes, a scroll step one pass and no device memory, a preview it
+// crosses drawn under a rounded clip in that pass, a cross-fade back
+// to a page kept from before one pass a frame, and a window at rest
+// draws, uploads and allocates nothing.
 const (
 	gpuFirstFramePasses = 9
-	gpuScrollPasses     = 2
+	gpuScrollPasses     = 1
 	gpuRestFrames       = 20
 )
 

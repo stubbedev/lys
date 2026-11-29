@@ -230,11 +230,11 @@ func TestAPreviewRepaintsOnlyThePixelsTheFrameOwes(t *testing.T) {
 		{X: 0, Y: 0, W: backdropShotW, H: backdropShotH},
 	} {
 		prev := cv.PushClipDevice(owed)
-		var layer render.Rect
-		maskedScreen(cv, r, render.UniformCorners(6), func(lc *render.Canvas) { layer = clipOf(lc) })
+		var painted render.Rect
+		maskedScreen(cv, r, render.UniformCorners(6), func(lc *render.Canvas) { painted = clipOf(lc) })
 		cv.PopClip(prev)
-		if want := owed.Intersect(r); layer != want {
-			t.Errorf("with %v owed the screen's layer covers %v, want only %v", owed, layer, want)
+		if want := owed.Intersect(r); painted != want {
+			t.Errorf("with %v owed the screen paints within %v, want only %v", owed, painted, want)
 		}
 	}
 	prev := cv.PushClipDevice(render.Rect{X: 0, Y: 0, W: backdropShotW, H: 3})
