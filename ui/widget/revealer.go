@@ -129,6 +129,7 @@ func (r *Revealer) SetTransition(t RevealTransition) {
 		return
 	}
 	r.transition = t
+	r.resettleInk()
 	r.InvalidateLayout()
 }
 
@@ -272,6 +273,7 @@ func (r *Revealer) setProgress(p float64) {
 		return
 	}
 	r.progress = p
+	r.resettleInk()
 	if r.fadesSurface(p) && r.drawnOpaque && r.shownTransition() == RevealFade {
 		return
 	}

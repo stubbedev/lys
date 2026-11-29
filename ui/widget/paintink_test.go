@@ -184,7 +184,17 @@ func cullingTree(t *testing.T) (Widget, int, int) {
 		cv.FillRect(render.Rect{X: r.X - 20, Y: r.Y - 20, W: 100, H: 60}, render.RGB(0, 90, 200))
 	}
 	root.Append(area, false)
-	const w, h = 320, 1000
+	root.Append(NewCenterBox(NewLabel(face, 14, "start", 0), NewLabel(face, 14, "center", 0), NewLabel(face, 14, "end", 0)), false)
+	chips := NewChipBox()
+	chips.Append(NewChip(face, "first"))
+	chips.Append(NewChip(face, "second"))
+	root.Append(chips, false)
+	root.Append(NewSegmentIndicator(3), false)
+	shown := NewRevealer(NewLabel(face, 14, "revealed", 0))
+	shown.SetRevealed(true)
+	root.Append(shown, false)
+	root.Append(NewSheet(NewLabel(face, 14, "panel", 0), NewLabel(face, 14, "under a closed sheet", 0), SheetBottom), false)
+	const w, h = 320, 1200
 	t.Cleanup(Host(root, new(anim.Clock)))
 	SizeWithin(root, Size{W: w, H: h})
 	root.Arrange(render.Rect{W: w, H: h})
@@ -344,6 +354,13 @@ func TestTheAuditedKitWidgetsAreBounded(t *testing.T) {
 		"stack":             func() Widget { return stack },
 		"drawing area":      func() Widget { return NewDrawingArea(40, 40) },
 		"color swatch":      func() Widget { return NewColorSwatch(render.RGB(10, 200, 30)) },
+		"center box":        func() Widget { return NewCenterBox(NewLabel(face, 14, "a", 0), NewLabel(face, 14, "b", 0), nil) },
+		"closed sheet": func() Widget {
+			return NewSheet(NewLabel(face, 14, "panel", 0), NewLabel(face, 14, "body", 0), SheetBottom)
+		},
+		"segment indicator": func() Widget { return NewSegmentIndicator(4) },
+		"chip box":          func() Widget { return NewChipBox() },
+		"revealer at rest":  func() Widget { r := NewRevealer(NewLabel(face, 14, "shown", 0)); r.SetRevealed(true); return r },
 	} {
 		w := mk()
 		col := farColumn(t, w)
@@ -383,10 +400,35 @@ func TestAKitWidgetPaintingBeyondItsFaceStaysUnbounded(t *testing.T) {
 	if entry.inkClosed {
 		t.Error("an entry with its completion list hanging below is bounded by its field")
 	}
+	c := pinAnimClock(t)
 	sheet := NewSheet(NewLabel(face, 14, "panel", 0), NewLabel(face, 14, "body", 0), SheetBottom)
-	farColumn(t, sheet)
-	if sheet.inkClosed {
-		t.Error("a sheet, which paints for itself, is bounded")
+	sheetCol := farColumn(t, sheet)
+	c.hostTree(t, sheetCol)
+	sheet.SetOpen(true)
+	c.step()
+	sheetCol.Arrange(render.Rect{W: 300, H: 600})
+	if !sheet.showing() || sheet.inkClosed {
+		t.Error("a sheet whose panel slides in over its edge is bounded")
+	}
+	rev := NewRevealer(NewLabel(face, 14, "lifted", 0))
+	rev.SetTransition(RevealLift)
+	revCol := farColumn(t, rev)
+	c.hostTree(t, revCol)
+	rev.SetRevealed(true)
+	c.step()
+	if rev.progress <= 0 || rev.progress >= 1 || rev.inkClosed {
+		t.Errorf("a revealer scaling its child up (progress %v) is bounded", rev.progress)
+	}
+	c.drive()
+	if !rev.inkClosed {
+		t.Error("a revealer at rest after its lift is left unbounded")
+	}
+	chips := NewChipBox()
+	farColumn(t, chips)
+	chips.dropAt = 0
+	chips.resettleInk()
+	if chips.inkClosed {
+		t.Error("a chip box showing its drop indicator is bounded")
 	}
 }
 

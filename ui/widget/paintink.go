@@ -125,6 +125,52 @@ func (e *Entry) ownInk() (Widget, render.Insets, bool) {
 	return e, render.Insets{}, !e.completionOpen()
 }
 
+func (b *CenterBox) ownInk() (Widget, render.Insets, bool) { return b, render.Insets{}, true }
+
+// ownInk of a sheet is its content's while no panel shows over it; a
+// showing panel slides in from past its edge.
+//
+//nolint:unparam
+func (s *Sheet) ownInk() (Widget, render.Insets, bool) { return s, render.Insets{}, !s.showing() }
+
+// ownInk of a segment indicator reaches as far as its drop's shadow and
+// outline, read from the drop's settled style, inside the indicator.
+func (s *SegmentIndicator) ownInk() (Widget, render.Insets, bool) {
+	var reach render.Insets
+	if s.drop != nil {
+		reach = inkOf(s.drop.lastStyle())
+	}
+	return s, reach, true
+}
+
+// ownInk of a chip box is its chips' while no drag shows its drop
+// indicator, which may sit in the gap before the first chip.
+//
+//nolint:unparam
+func (b *ChipBox) ownInk() (Widget, render.Insets, bool) { return b, render.Insets{}, b.dropAt < 0 }
+
+// ownInk of a revealer is its slot's while it paints the child there:
+// at rest, fading, collapsing or sliding, which clips to the slot. A
+// transform that scales, turns or swings the child leaves it unbounded.
+//
+//nolint:unparam
+func (r *Revealer) ownInk() (Widget, render.Insets, bool) {
+	return r, render.Insets{}, r.paintsInSlot()
+}
+
+func (r *Revealer) paintsInSlot() bool {
+	t := r.shownTransition()
+	switch {
+	case r.child == nil, !r.shows(), t == RevealNone, t == RevealFade, r.progress >= 1, r.collapses():
+		return true
+	}
+	switch t {
+	case RevealSlideUp, RevealSlideDown, RevealSlideLeft, RevealSlideRight:
+		return true
+	}
+	return false
+}
+
 func (i *Icon) ownInk() (Widget, render.Insets, bool) {
 	v := i.style(i)
 	if v.Has(style.PropIconTransform) && v.IconXform.M != render.Identity {
@@ -299,16 +345,15 @@ func (n *node) settleInk() {
 // follows, a restyle, a show or a state the ink reads: the ink the
 // children carried up stays. It is in the node's last ink, which the new
 // one keeps; a node that held none, shown again or settled for the
-// first time, folds the children's in from where they last settled.
+// first time, or was unbounded, which a child or its own paint may have
+// made it, folds the children's in from where they last settled.
 func (n *node) resettleInk() {
 	was, box, solid := n.inkClosed, n.inkBox, n.solidBox
 	n.computeInk()
 	switch {
 	case !n.inkClosed || n.inkBox.Empty():
-	case box.Empty():
+	case box.Empty() || !was:
 		n.foldKidsInk()
-	case !was:
-		n.inkClosed = false
 	default:
 		n.inkBox = n.inkBox.Union(box)
 		n.solidBox = n.solidBox.Union(solid)

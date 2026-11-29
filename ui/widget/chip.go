@@ -271,6 +271,7 @@ func (b *ChipBox) DragEnter(mimes []string, p Point) string {
 func (b *ChipBox) DragHover(p Point) {
 	if at := b.dropPosition(p); at != b.dropAt {
 		b.dropAt = at
+		b.resettleInk()
 		b.Invalidate()
 	}
 }
@@ -278,6 +279,7 @@ func (b *ChipBox) DragHover(p Point) {
 // DragLeave implements DragLeaver.
 func (b *ChipBox) DragLeave() {
 	b.dropAt = -1
+	b.resettleInk()
 	b.Invalidate()
 }
 
