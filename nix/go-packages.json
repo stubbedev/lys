@@ -12357,7 +12357,8 @@
       "fmt",
       "log",
       "slices",
-      "strings"
+      "strings",
+      "time"
     ],
     "testImports": [
       "desktop/shell/apptheme",
@@ -12377,8 +12378,7 @@
       "os",
       "path/filepath",
       "sync",
-      "testing",
-      "time"
+      "testing"
     ]
   },
   "shell/shell/powermenu": {
