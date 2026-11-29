@@ -61,11 +61,12 @@ func (f *panelFrame) overlayMoved() {
 	f.root.InvalidateRect(widget.InkOutset(o).Grow(quicklook.Centered(f.root.bounds(), o)))
 }
 
-// move lays the panel out again where the motion now puts it: the
-// panel's old and new rects repaint, never the output around them,
-// and the overlay too while the paint carries the fade.
+// move lays the panel out again where the motion now puts it: a size
+// spring repaints the band at its moving bottom edge, never the panel's
+// rows nor the output around them, and the overlay too while the paint
+// carries the fade.
 func (f *panelFrame) move() {
-	f.box.InvalidateLayout()
+	widget.Rearrange(f.box)
 	if o := f.root.overlay(); o != nil && f.motion.paintAlpha() < 1 {
 		o.Invalidate()
 	}

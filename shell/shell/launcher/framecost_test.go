@@ -181,7 +181,8 @@ func TestLauncherFrameCostReport(t *testing.T) {
 // of #479 for typing, at the owner's laptop size through the GPU path's
 // recording: a key's frame and the frames of the panel springing to its
 // new height repaint the panel, never the output it floats on (all of
-// it painted on every frame before), allocate within budget, and a
+// it painted on every frame before), a spring frame only the band at
+// the panel's moving bottom edge (#497, the whole panel before), allocate within budget, and a
 // panel at rest paints nothing. It counts work, never time.
 func TestLauncherKeystrokeFramesPaintOnlyThePanel(t *testing.T) {
 	size := treetest.ReportSizes[0]
@@ -194,6 +195,10 @@ func TestLauncherKeystrokeFramesPaintOnlyThePanel(t *testing.T) {
 			t.Errorf("%s paints %d device px at the median, want the panel's, at most %d of the output's %d", s.Name, painted, limit, output.W*output.H)
 		}
 		t.Logf("%s", s)
+	}
+	panel := d.DeviceRect(p.v.box.Bounds())
+	if got, limit := treetest.Median(after, func(f treetest.FrameStat) int { return f.Painted }), panel.W*panel.H/3; got > limit {
+		t.Errorf("a frame of the panel springing to its height paints %d device px at the median, want the band at its moving bottom edge, at most a third of the panel's %d", got, panel.W*panel.H)
 	}
 	if got, limit := treetest.Median(first, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(320); testbuild.AllocBudgetsHold && got > limit {
 		t.Errorf("a keystroke's frame allocates %d times at the median, budget %d", got, limit)

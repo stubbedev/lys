@@ -249,18 +249,10 @@ func (n *node) takeShift(c *DamageCollector, sh *viewShift, view, area render.Re
 // behind its children: inside its border, clear of the squares its
 // rounded corners (and a device pixel of their antialiasing) clip.
 func flatBehind(n *node, w Widget, area render.Rect) bool {
+	if !flatPaint(n, w) {
+		return false
+	}
 	v := n.style(w)
-	if n.sharedTag != "" || n.motion != nil || n.anims != nil || n.trCancel != nil || n.pseudo != nil {
-		return false
-	}
-	if effectsHeavy(v) || v.Has(style.PropTransform) || v.Has(style.PropBackdropFilter) || v.Bg.Painted() || borderImagePainted(v) {
-		return false
-	}
-	for _, sh := range v.Shadow.List() {
-		if sh.Inset {
-			return false
-		}
-	}
 	if pickc(0, v, style.PropBackgroundColor, 0) == 0 && borderOf(v).Zero() {
 		return true
 	}
@@ -275,6 +267,25 @@ func flatBehind(n *node, w Widget, area render.Rect) bool {
 		{X: b.X, Y: b.Y + b.H - c.BottomLeft - 1, W: c.BottomLeft + 1, H: c.BottomLeft + 1},
 	} {
 		if c != (render.Corners{}) && !area.Intersect(corner).Empty() {
+			return false
+		}
+	}
+	return true
+}
+
+// flatPaint reports whether w paints its box in flat color, border and
+// outer shadow alone: nothing it paints inside its box varies across
+// it, and no motion, transition or effect is under way on it.
+func flatPaint(n *node, w Widget) bool {
+	v := n.style(w)
+	if n.sharedTag != "" || n.motion != nil || n.anims != nil || n.trCancel != nil || n.pseudo != nil {
+		return false
+	}
+	if effectsHeavy(v) || v.Has(style.PropTransform) || v.Has(style.PropBackdropFilter) || v.Bg.Painted() || borderImagePainted(v) {
+		return false
+	}
+	for _, sh := range v.Shadow.List() {
+		if sh.Inset {
 			return false
 		}
 	}
@@ -458,4 +469,23 @@ func (n *node) ownInkBounded(w Widget) bool {
 	}
 	owner, _, closed := b.ownInk()
 	return closed && owner == w
+}
+
+// heightBand is what a flat box owes when only its height changes to
+// r's: the band between its old and new bottom edges, grown up by its
+// bottom corners' radius and border and out by its shadow's reach,
+// across its width and the shadow's sides. A box whose paint is not
+// flat, or that moves or changes width, owes its whole ink.
+func (n *node) heightBand(r render.Rect) (render.Rect, bool) {
+	b := n.bounds
+	if n.self == nil || r.X != b.X || r.Y != b.Y || r.W != b.W || r.H == b.H || !flatPaint(n, n.self) {
+		return render.Rect{}, false
+	}
+	v := n.style(n.self)
+	c := radiusOr(v, 0)
+	reach := max(n.ink.Top, n.ink.Bottom)
+	top := min(b.Y+b.H, r.Y+r.H) - max(c.BottomLeft, c.BottomRight) - borderOf(v).Bottom - reach
+	bottom := max(b.Y+b.H, r.Y+r.H) + n.ink.Bottom
+	top = max(top, b.Y-n.ink.Top)
+	return render.Rect{X: b.X - n.ink.Left, Y: top, W: b.W + n.ink.Left + n.ink.Right, H: bottom - top}, true
 }

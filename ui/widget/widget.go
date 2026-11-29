@@ -542,6 +542,16 @@ func (n *node) Invalidate() {
 	n.markStale()
 }
 
+// Rearrange owes w's tree a frame that arranges it again, repainting
+// nothing by itself: what the arrangement moves or resizes owes its own
+// pixels, as a host placing w anew each frame (a panel springing to its
+// size) wants, where InvalidateLayout would repaint all of w.
+func Rearrange(w Widget) {
+	if n := nodeOf(w); n != nil {
+		n.markStale()
+	}
+}
+
 // markStale owes the widget's branch a damage walk and a frame without
 // marking its bounds: the widget names what it owes when the walk
 // takes its damage.
@@ -770,10 +780,15 @@ func (n *node) Arrange(r render.Rect) {
 		shapeGen.Add(1)
 	}
 	if !t.shift.shifted && !n.bounds.Empty() && r != n.bounds {
-		if t.unculling == 0 {
-			n.InvalidateRect(n.ink.Grow(n.bounds))
+		switch band, ok := n.heightBand(r); {
+		case ok:
+			n.InvalidateRect(band)
+		default:
+			if t.unculling == 0 {
+				n.InvalidateRect(n.ink.Grow(n.bounds))
+			}
+			n.Invalidate()
 		}
-		n.Invalidate()
 	}
 	// A resized query container's descendants recompute their
 	// @container conditions and container units against the new
