@@ -85,6 +85,13 @@ type Frames struct {
 	tg    [2]*gpu.Target
 	drawn [2]bool
 	cur   int
+
+	// whole asks the next frame to paint the whole window, as a window
+	// does into the buffer of a new size; buffers counts the pixel
+	// buffers and GPU targets readied since the last frame.
+	whole   bool
+	buffers int
+	t       testing.TB
 }
 
 type frameTimer struct {
@@ -106,7 +113,10 @@ type FrameStat struct {
 	Painted, Ops, Arranges int
 	Allocs, Bytes          uint64
 	Moves, Copied          int
-	GPU                    gpu.FrameStats
+	// Buffers is the pixel buffers and GPU targets the frame's window
+	// readied for a new size or scale.
+	Buffers int
+	GPU     gpu.FrameStats
 }
 
 // Total is the frame's CPU time.
@@ -166,14 +176,7 @@ func (d *Frames) After(dur time.Duration, fn func()) func() {
 func (d *Frames) Start(t testing.TB, root widget.Widget, w, h, num int, bg render.Color) {
 	t.Helper()
 	PinFrameClock(t)
-	d.root, d.w, d.h, d.num, d.bg = root, w, h, num, bg
-	d.dw, d.dh = w*num/120, h*num/120
-	stride := render.Stride(d.dw)
-	d.buf = make([]byte, stride*d.dh)
-	d.cv = render.NewScaled(d.buf, stride, d.dw, d.dh, num, 120)
-	if d.mode != DrawRaster {
-		d.rec = render.NewRecorder(d.dw, d.dh, num, 120)
-	}
+	d.root, d.bg, d.t = root, bg, t
 	if d.mode == DrawGPU {
 		if _, err := gputest.SetupTest(t); err != nil {
 			t.Fatalf("GPU for LYS_TEST_GPU=%s: %v", os.Getenv("LYS_TEST_GPU"), err)
@@ -184,15 +187,71 @@ func (d *Frames) Start(t testing.TB, root widget.Widget, w, h, num int, bg rende
 		}
 		t.Cleanup(dev.Close)
 		d.dev = dev
-		for i := range d.tg {
-			if d.tg[i], err = dev.NewOffscreen(d.dw, d.dh); err != nil {
-				t.Fatalf("offscreen target %dx%d: %v", d.dw, d.dh, err)
+		t.Cleanup(func() {
+			for _, tg := range d.tg {
+				if tg != nil {
+					tg.Close()
+				}
 			}
-			t.Cleanup(d.tg[i].Close)
-		}
+		})
 	}
+	d.size(w, h, num)
+	d.buffers = 0
 	t.Cleanup(widget.Host(root, d.clock))
 	widget.SetDeviceScale(root, num, 120)
+}
+
+// Resize makes the window w x h logical pixels, as a compositor's
+// configure during an edge drag does: the next frame lays the tree out
+// at the new size and paints all of it into a buffer of that size.
+func (d *Frames) Resize(w, h int) { d.size(w, h, d.num) }
+
+// SetScale moves the window to device scale num/120, as entering an
+// output of another scale does.
+func (d *Frames) SetScale(num int) {
+	d.size(d.w, d.h, num)
+	widget.SetDeviceScale(d.root, num, 120)
+}
+
+// size readies the window's buffers for w x h at num/120 as a window's
+// pool does: the pixel buffer grows geometrically and is reused while
+// it holds the size, a GPU target is made for each size, and the next
+// frame paints the whole window, copying nothing from the last.
+func (d *Frames) size(w, h, num int) {
+	d.t.Helper()
+	d.w, d.h, d.num = w, h, num
+	dw, dh := w*num/120, h*num/120
+	if dw == d.dw && dh == d.dh && d.buf != nil {
+		return
+	}
+	d.dw, d.dh = dw, dh
+	need := render.Stride(dw) * dh
+	if cap(d.buf) < need {
+		d.buf = make([]byte, max(need, 2*cap(d.buf)))
+		d.buffers++
+	}
+	d.buf = d.buf[:need]
+	if d.cv == nil {
+		d.cv = render.NewScaled(d.buf, render.Stride(dw), dw, dh, num, 120)
+	}
+	if d.mode != DrawRaster && d.rec == nil {
+		d.rec = render.NewRecorder(dw, dh, num, 120)
+	}
+	d.whole = true
+	if d.mode != DrawGPU {
+		return
+	}
+	for i, tg := range d.tg {
+		if tg != nil {
+			tg.Close()
+		}
+		var err error
+		if d.tg[i], err = d.dev.NewOffscreen(dw, dh); err != nil {
+			d.t.Fatalf("offscreen target %dx%d: %v", dw, dh, err)
+		}
+		d.drawn[i] = false
+		d.buffers++
+	}
 }
 
 // DeviceRect is r, in the window's logical pixels, on the device grid.
@@ -270,6 +329,11 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 		carry = append(carry, gpu.Carry{From: d.tg[1-d.cur], Rects: []image.Rectangle{image.Rect(0, 0, d.dw, d.dh)}})
 	}
 	var regions []render.Rect
+	if d.whole {
+		moves, rects = nil, []render.Rect{{W: d.w, H: d.h}}
+		d.whole = false
+	}
+	st.Buffers, d.buffers = d.buffers, 0
 	for _, m := range moves {
 		st.Moves++
 		view := render.MapRect(m.View, d.num, 120)

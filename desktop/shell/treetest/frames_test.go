@@ -71,3 +71,35 @@ func TestFramesRunAnimationsAndTimers(t *testing.T) {
 		t.Errorf("the timer fired %d times and the stopped one %d, want once and never", fired, stopped)
 	}
 }
+
+// A resize paints the whole window at its new size into the buffer it
+// holds while it fits, and a buffer grows only past what it holds; a
+// scale change paints the window whole at the new scale.
+func TestFramesResizeAndScalePaintTheWindowWhole(t *testing.T) {
+	Loop.Lock()
+	defer Loop.Unlock()
+	d, _, root := framesTree(t)
+	d.Resize(300, 150)
+	st := d.Frame(t)
+	if want := 300 * 150 * 9 / 4; st.Painted != want || st.Buffers != 0 {
+		t.Errorf("a shrink painted %d device px readying %d buffers, want the whole %d in the buffer held", st.Painted, st.Buffers, want)
+	}
+	if got := root.Bounds(); got.W != 300 || got.H != 150 {
+		t.Errorf("after the shrink the root lies at %v, want 300x150", got)
+	}
+	if st := d.Frame(t); st.Painted != 0 {
+		t.Errorf("the frame after a resize painted %d device px, want none", st.Painted)
+	}
+	d.Resize(401, 200)
+	if st := d.Frame(t); st.Buffers != 1 {
+		t.Errorf("growing past the buffer readied %d buffers, want 1", st.Buffers)
+	}
+	d.Resize(402, 201)
+	if st := d.Frame(t); st.Buffers != 0 {
+		t.Errorf("growing within the grown buffer readied %d buffers, want none", st.Buffers)
+	}
+	d.SetScale(120)
+	if st := d.Frame(t); st.Painted != 402*201 {
+		t.Errorf("a scale change painted %d device px, want the whole window %d", st.Painted, 402*201)
+	}
+}
