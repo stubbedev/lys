@@ -148,12 +148,20 @@ func wienerFilterH[P levels.Pixel](dst []uint16, left [][4]P, leftRow int, src [
 	if edges&HaveRight != 0 {
 		end = w
 	}
-	for x := start; x < end; x++ {
-		sum := 1<<(bd+6) + int(src[srcOff+x])*center
-		for i := range 7 {
-			sum += int(src[srcOff+x+i-3]) * int(fh[i])
+	if start < end {
+		f0, f1, f2, f3 := int(fh[0]), int(fh[1]), int(fh[2]), int(fh[3])
+		f4, f5, f6 := int(fh[4]), int(fh[5]), int(fh[6])
+		base := 1<<(bd+6) + roundingOffH
+		hi := clipLimit - 1
+		row := src[srcOff+start-3 : srcOff+end+3]
+		out := dst[start:end]
+		for x := range out {
+			win := row[x : x+7 : x+7]
+			sum := base + int(win[3])*(center+f3) +
+				int(win[0])*f0 + int(win[1])*f1 + int(win[2])*f2 +
+				int(win[4])*f4 + int(win[5])*f5 + int(win[6])*f6
+			out[x] = uint16(min(max(sum>>roundBitsH, 0), hi))
 		}
-		finish(x, sum)
 	}
 	for x := end; x < w; x++ {
 		sum := 1<<(bd+6) + int(src[srcOff+x])*center
@@ -173,34 +181,37 @@ func wienerRoundV(bitdepthMax int) (roundBitsV, roundingOffV, roundOffset int) {
 	return roundBitsV, 1 << (roundBitsV - 1), 1 << (bd + (roundBitsV - 1))
 }
 
-func wienerFilterV[P levels.Pixel](p []P, hor []uint16, ptrs *[7]int, fv *[8]int16, w, bitdepthMax int) {
+func wienerSumV[P levels.Pixel](p []P, hor []uint16, ptrs *[7]int, last []uint16, fv *[8]int16, w, bitdepthMax int) {
 	roundBitsV, roundingOffV, roundOffset := wienerRoundV(bitdepthMax)
-	for i := range w {
-		sum := -roundOffset
-		for k := range 6 {
-			sum += int(hor[ptrs[k]+i]) * int(fv[k])
-		}
-		sum += int(hor[ptrs[5]+i]) * int(fv[6])
-		p[i] = P(iclip((sum+roundingOffV)>>roundBitsV, 0, bitdepthMax))
+	out := p[:w]
+	r0 := hor[ptrs[0]:][:len(out)]
+	r1 := hor[ptrs[1]:][:len(out)]
+	r2 := hor[ptrs[2]:][:len(out)]
+	r3 := hor[ptrs[3]:][:len(out)]
+	r4 := hor[ptrs[4]:][:len(out)]
+	r5 := hor[ptrs[5]:][:len(out)]
+	r6 := last[:len(out)]
+	f0, f1, f2, f3 := int(fv[0]), int(fv[1]), int(fv[2]), int(fv[3])
+	f4, f5, f6 := int(fv[4]), int(fv[5]), int(fv[6])
+	base := roundingOffV - roundOffset
+	for i := range out {
+		sum := base + int(r0[i])*f0 + int(r1[i])*f1 + int(r2[i])*f2 + int(r3[i])*f3 +
+			int(r4[i])*f4 + int(r5[i])*f5 + int(r6[i])*f6
+		out[i] = P(min(max(sum>>roundBitsV, 0), bitdepthMax))
 	}
+}
+
+func wienerFilterV[P levels.Pixel](p []P, hor []uint16, ptrs *[7]int, fv *[8]int16, w, bitdepthMax int) {
+	wienerSumV(p, hor, ptrs, hor[ptrs[5]:], fv, w, bitdepthMax)
 	copy(ptrs[0:5], ptrs[1:6])
 }
 
 func wienerFilterHV[P levels.Pixel](p []P, hor []uint16, ptrs *[7]int, left [][4]P, leftRow int,
 	src []P, srcOff int, filter *[2][8]int16, w int, edges EdgeFlags, bitdepthMax int,
 ) {
-	roundBitsV, roundingOffV, roundOffset := wienerRoundV(bitdepthMax)
-	fv := &filter[1]
 	var tmp [restUnitStride]uint16
 	wienerFilterH(tmp[:], left, leftRow, src, srcOff, &filter[0], w, edges, bitdepthMax)
-	for i := range w {
-		sum := -roundOffset
-		for k := range 6 {
-			sum += int(hor[ptrs[k]+i]) * int(fv[k])
-		}
-		sum += int(tmp[i]) * int(fv[6])
-		p[i] = P(iclip((sum+roundingOffV)>>roundBitsV, 0, bitdepthMax))
-	}
+	wienerSumV(p, hor, ptrs, tmp[:], &filter[1], w, bitdepthMax)
 	copy(hor[ptrs[6]:ptrs[6]+restUnitStride], tmp[:])
 	copy(ptrs[0:6], ptrs[1:7])
 	ptrs[6] = ptrs[0]

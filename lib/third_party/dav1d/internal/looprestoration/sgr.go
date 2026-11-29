@@ -63,37 +63,49 @@ func edgePixel[P levels.Pixel](left [][4]P, leftRow, i int, src []P, srcOff int,
 }
 
 func sgrBox3RowH[P levels.Pixel](b sums, off int, left [][4]P, leftRow int, src []P, srcOff, w int, edges EdgeFlags) {
-	sumsq, sum := b.rowSq(off), b.rowS(off)
+	sumsq, sum := b.rowSq(off)[:w+2], b.rowS(off)[:w+2]
 	a := edgePixel(left, leftRow, -2, src, srcOff, edges)
 	bb := edgePixel(left, leftRow, -1, src, srcOff, edges)
-	for x := -1; x < w+1; x++ {
-		var c int
-		if x+1 < w || edges&HaveRight != 0 {
-			c = int(src[srcOff+x+1])
-		} else {
-			c = int(src[srcOff+w-1])
-		}
-		sum[x+1] = int32(a + bb + c)
-		sumsq[x+1] = int32(a*a + bb*bb + c*c)
+	n := w + 2
+	if edges&HaveRight == 0 {
+		n = w
+	}
+	row := src[srcOff : srcOff+n]
+	for x, v := range row {
+		c := int(v)
+		sum[x] = int32(a + bb + c)
+		sumsq[x] = int32(a*a + bb*bb + c*c)
+		a, bb = bb, c
+	}
+	c := int(src[srcOff+w-1])
+	for x := n; x < w+2; x++ {
+		sum[x] = int32(a + bb + c)
+		sumsq[x] = int32(a*a + bb*bb + c*c)
 		a, bb = bb, c
 	}
 }
 
 func sgrBox5RowH[P levels.Pixel](b sums, off int, left [][4]P, leftRow int, src []P, srcOff, w int, edges EdgeFlags) {
-	sumsq, sum := b.rowSq(off), b.rowS(off)
+	sumsq, sum := b.rowSq(off)[:w+2], b.rowS(off)[:w+2]
 	a := edgePixel(left, leftRow, -3, src, srcOff, edges)
 	bb := edgePixel(left, leftRow, -2, src, srcOff, edges)
 	c := edgePixel(left, leftRow, -1, src, srcOff, edges)
 	d := int(src[srcOff])
-	for x := -1; x < w+1; x++ {
-		var e int
-		if x+2 < w || edges&HaveRight != 0 {
-			e = int(src[srcOff+x+2])
-		} else {
-			e = int(src[srcOff+w-1])
-		}
-		sum[x+1] = int32(a + bb + c + d + e)
-		sumsq[x+1] = int32(a*a + bb*bb + c*c + d*d + e*e)
+	n := w + 2
+	if edges&HaveRight == 0 {
+		n = max(w-1, 0)
+	}
+	row := src[srcOff+1 : srcOff+1+n]
+	for x, v := range row {
+		e := int(v)
+		sum[x] = int32(a + bb + c + d + e)
+		sumsq[x] = int32(a*a + bb*bb + c*c + d*d + e*e)
+		a, bb, c, d = bb, c, d, e
+	}
+	e := int(src[srcOff+w-1])
+	for x := n; x < w+2; x++ {
+		sum[x] = int32(a + bb + c + d + e)
+		sumsq[x] = int32(a*a + bb*bb + c*c + d*d + e*e)
 		a, bb, c, d = bb, c, d, e
 	}
 }
@@ -105,23 +117,38 @@ func sgrBox35RowH[P levels.Pixel](b3 sums, off3 int, b5 sums, off5 int, left [][
 
 func sgrBoxRowV(b sums, ptrs []int, out sums, outOff, w int) {
 	outSq, outS := out.rowSq(outOff)[:w+2], out.rowS(outOff)[:w+2]
-	clear(outSq)
-	clear(outS)
-	for _, p := range ptrs {
-		sq, s := b.rowSq(p)[:w+2], b.rowS(p)[:w+2]
+	if len(ptrs) == 3 {
+		q0, q1, q2 := b.rowSq(ptrs[0])[:len(outSq)], b.rowSq(ptrs[1])[:len(outSq)], b.rowSq(ptrs[2])[:len(outSq)]
+		s0, s1, s2 := b.rowS(ptrs[0])[:len(outS)], b.rowS(ptrs[1])[:len(outS)], b.rowS(ptrs[2])[:len(outS)]
 		for x := range outSq {
-			outSq[x] += sq[x]
-			outS[x] += s[x]
+			outSq[x] = q0[x] + q1[x] + q2[x]
 		}
+		for x := range outS {
+			outS[x] = s0[x] + s1[x] + s2[x]
+		}
+		return
+	}
+	q0, q1, q2 := b.rowSq(ptrs[0])[:len(outSq)], b.rowSq(ptrs[1])[:len(outSq)], b.rowSq(ptrs[2])[:len(outSq)]
+	q3, q4 := b.rowSq(ptrs[3])[:len(outSq)], b.rowSq(ptrs[4])[:len(outSq)]
+	s0, s1, s2 := b.rowS(ptrs[0])[:len(outS)], b.rowS(ptrs[1])[:len(outS)], b.rowS(ptrs[2])[:len(outS)]
+	s3, s4 := b.rowS(ptrs[3])[:len(outS)], b.rowS(ptrs[4])[:len(outS)]
+	for x := range outSq {
+		outSq[x] = q0[x] + q1[x] + q2[x] + q3[x] + q4[x]
+	}
+	for x := range outS {
+		outS[x] = s0[x] + s1[x] + s2[x] + s3[x] + s4[x]
 	}
 }
 
 func sgrCalcRowAB(ab sums, off, w int, s uint32, bitdepthMax, n int, oneByX uint32) {
 	bitdepthMin8 := bitdepth(bitdepthMax) - 8
 	aa, bb := ab.rowSq(off)[:w+2], ab.rowS(off)[:w+2]
-	for i := range aa {
-		a := (int(aa[i]) + (1<<(2*bitdepthMin8))>>1) >> (2 * bitdepthMin8)
-		b := (int(bb[i]) + (1<<bitdepthMin8)>>1) >> bitdepthMin8
+	bb = bb[:len(aa)]
+	shA, shB := uint(2*bitdepthMin8), uint(bitdepthMin8)
+	rndA, rndB := (1<<shA)>>1, (1<<shB)>>1
+	for i, va := range aa {
+		a := (int(va) + rndA) >> shA
+		b := (int(bb[i]) + rndB) >> shB
 		p := uint32(max(a*n-b*b, 0))
 		z := (p*s + 1<<19) >> 20
 		x := uint32(sgrXByX[min(z, 255)])
@@ -150,51 +177,60 @@ func sgrBox3HV[P levels.Pixel](b sums, ptrs []int, ab sums, abOff int, left [][4
 }
 
 func sgrFinishFilterRow1[P levels.Pixel](tmp []int32, src []P, srcOff int, ab sums, ptrs []int, w int) {
-	a0, a1, a2 := ab.rowSq(ptrs[0]), ab.rowSq(ptrs[1]), ab.rowSq(ptrs[2])
-	b0, b1, b2 := ab.rowS(ptrs[0]), ab.rowS(ptrs[1]), ab.rowS(ptrs[2])
-	for i := range w {
-		j := i + 1
-		a := (b1[j]+b1[j-1]+b1[j+1]+b0[j]+b2[j])*4 + (b0[j-1]+b2[j-1]+b0[j+1]+b2[j+1])*3
-		b := (a1[j]+a1[j-1]+a1[j+1]+a0[j]+a2[j])*4 + (a0[j-1]+a2[j-1]+a0[j+1]+a2[j+1])*3
-		tmp[i] = (b - a*int32(src[srcOff+i]) + 1<<8) >> 9
+	out := tmp[:w]
+	px := src[srcOff:][:len(out)]
+	neighbours := func(r0, r1, r2 []int32, i int) int32 {
+		return (r1[i+1]+r1[i]+r1[i+2]+r0[i+1]+r2[i+1])*4 + (r0[i]+r2[i]+r0[i+2]+r2[i+2])*3
+	}
+	a0, a1, a2 := ab.rowSq(ptrs[0])[:w+2], ab.rowSq(ptrs[1])[:w+2], ab.rowSq(ptrs[2])[:w+2]
+	b0, b1, b2 := ab.rowS(ptrs[0])[:w+2], ab.rowS(ptrs[1])[:w+2], ab.rowS(ptrs[2])[:w+2]
+	for i := range out {
+		a := neighbours(b0, b1, b2, i)
+		b := neighbours(a0, a1, a2, i)
+		out[i] = (b - a*int32(px[i]) + 1<<8) >> 9
 	}
 }
 
 func sgrFinishFilter2[P levels.Pixel](tmp []int32, src []P, srcOff, stride int, ab sums, ptrs []int, w, h int) {
-	a0, a1 := ab.rowSq(ptrs[0]), ab.rowSq(ptrs[1])
-	b0, b1 := ab.rowS(ptrs[0]), ab.rowS(ptrs[1])
-	for i := range w {
-		j := i + 1
-		a := (b0[j]+b1[j])*6 + (b0[j-1]+b1[j-1]+b0[j+1]+b1[j+1])*5
-		b := (a0[j]+a1[j])*6 + (a0[j-1]+a1[j-1]+a0[j+1]+a1[j+1])*5
-		tmp[i] = (b - a*int32(src[srcOff+i]) + 1<<8) >> 9
+	a0, a1 := ab.rowSq(ptrs[0])[:w+2], ab.rowSq(ptrs[1])[:w+2]
+	b0, b1 := ab.rowS(ptrs[0])[:w+2], ab.rowS(ptrs[1])[:w+2]
+	six := func(r0, r1 []int32, i int) int32 {
+		return (r0[i+1]+r1[i+1])*6 + (r0[i]+r1[i]+r0[i+2]+r1[i+2])*5
+	}
+	out := tmp[:w]
+	px := src[srcOff:][:len(out)]
+	for i := range out {
+		a := six(b0, b1, i)
+		b := six(a0, a1, i)
+		out[i] = (b - a*int32(px[i]) + 1<<8) >> 9
 	}
 	if h <= 1 {
 		return
 	}
-	tmp = tmp[filterOutStride:]
-	srcOff += stride
-	for i := range w {
-		j := i + 1
-		a := b1[j]*6 + (b1[j-1]+b1[j+1])*5
-		b := a1[j]*6 + (a1[j-1]+a1[j+1])*5
-		tmp[i] = (b - a*int32(src[srcOff+i]) + 1<<7) >> 8
+	out = tmp[filterOutStride:][:w]
+	px = src[srcOff+stride:][:len(out)]
+	for i := range out {
+		a := b1[i+1]*6 + (b1[i]+b1[i+2])*5
+		b := a1[i+1]*6 + (a1[i]+a1[i+2])*5
+		out[i] = (b - a*int32(px[i]) + 1<<7) >> 8
 	}
 }
 
 func sgrWeightedRow1[P levels.Pixel](dst []P, t1 []int32, w, w1, bitdepthMax int) {
-	for i := range w {
-		v := w1 * int(t1[i])
-		dst[i] = P(iclip(int(dst[i])+(v+1<<10)>>11, 0, bitdepthMax))
+	out := dst[:w]
+	t := t1[:len(out)]
+	for i, v := range out {
+		out[i] = P(min(max(int(v)+(w1*int(t[i])+1<<10)>>11, 0), bitdepthMax))
 	}
 }
 
 func sgrWeighted2[P levels.Pixel](dst []P, dstOff, stride int, t1, t2 []int32, w, h, w0, w1, bitdepthMax int) {
 	for j := range h {
-		for i := range w {
-			v := w0*int(t1[j*filterOutStride+i]) + w1*int(t2[j*filterOutStride+i])
-			d := &dst[dstOff+j*stride+i]
-			*d = P(iclip(int(*d)+(v+1<<10)>>11, 0, bitdepthMax))
+		out := dst[dstOff+j*stride:][:w]
+		u := t1[j*filterOutStride:][:len(out)]
+		v := t2[j*filterOutStride:][:len(out)]
+		for i, d := range out {
+			out[i] = P(min(max(int(d)+(w0*int(u[i])+w1*int(v[i])+1<<10)>>11, 0), bitdepthMax))
 		}
 	}
 }
