@@ -165,6 +165,17 @@ func (t *Theme) SetConfig(cfg *config.Config) {
 	t.Reload()
 }
 
+// Follow keeps the theme on the snapshots subscribe delivers: each is
+// compiled as it arrives, off the loop, and applied on the loop through
+// invoke, so a config change costs the loop no parse. It returns the
+// subscription's cancel.
+func (t *Theme) Follow(subscribe func(func(old, next *config.Config)) func(), invoke func(func())) (stop func()) {
+	return subscribe(func(_, next *config.Config) {
+		t.Precompile(next)
+		invoke(func() { t.SetConfig(next) })
+	})
+}
+
 // Precompile compiles cfg's bundle off the loop, for the SetConfig to come.
 func (t *Theme) Precompile(cfg *config.Config) {
 	t.ready.Store(&readyBundle{cfg, Compile(cfg)})

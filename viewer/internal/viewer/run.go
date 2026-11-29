@@ -81,9 +81,7 @@ func Run(paths []string) error {
 	if err != nil {
 		return fmt.Errorf("viewer: window: %w", err)
 	}
-	stop := svc.Subscribe(func(_, next *config.Config) {
-		application.Invoke(func() { theme.SetConfig(next) })
-	})
+	stop := theme.Follow(svc.Subscribe, application.Invoke)
 	defer stop()
 	opens := newOpens(db)
 	show := func(paths []string) {

@@ -83,9 +83,7 @@ func Run(paths []string, service bool) error {
 	}
 	defer started.Close()
 	application, theme, typeface := started.App, started.Theme, started.Face
-	stop := svc.Subscribe(func(_, next *config.Config) {
-		application.Invoke(func() { theme.SetConfig(next) })
-	})
+	stop := theme.Follow(svc.Subscribe, application.Invoke)
 	defer stop()
 	home, err := os.UserHomeDir()
 	if err != nil {
