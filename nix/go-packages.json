@@ -120,6 +120,15 @@
       "testing"
     ]
   },
+  "desktop/cmd/animated-icons": {
+    "imports": [
+      "desktop/icons/animated"
+    ],
+    "external": [
+      "fmt",
+      "os"
+    ]
+  },
   "desktop/cmd/install-icons": {
     "imports": [
       "desktop/resources",
@@ -658,6 +667,35 @@
       "syscall",
       "testing",
       "time"
+    ]
+  },
+  "desktop/icons/animated": {
+    "imports": [
+      "desktop/config",
+      "desktop/resources",
+      "lib/atomicfile"
+    ],
+    "external": [
+      "bytes",
+      "encoding/xml",
+      "errors",
+      "fmt",
+      "io/fs",
+      "path",
+      "path/filepath",
+      "slices",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "lib/render"
+    ],
+    "testExternal": [
+      "image",
+      "os",
+      "testing",
+      "testing/fstest"
     ]
   },
   "desktop/icons/icontest": {

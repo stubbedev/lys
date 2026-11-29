@@ -1,0 +1,54 @@
+<svg xmlns='http://www.w3.org/2000/svg' xmlns:gpa='https://www.gtk.org/grappa'
+     width='16' height='16' viewBox='0 0 16 16' gpa:version='1'
+     gpa:state-names='low medium high' gpa:state='high'>
+  <path d='M10.67 8.00C10.67 9.47 9.47 10.67 8.00 10.67C6.53 10.67 5.33 9.47 5.33 8.00C5.33 6.53 6.53 5.33 8.00 5.33C9.47 5.33 10.67 6.53 10.67 8.00Z' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='low medium high'/>
+  <path d='M8.00 1.33L8.00 2.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='medium high'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:origin='1'/>
+  <path d='M13.33 8.00L14.67 8.00' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='medium high'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:transition-delay='35ms'/>
+  <path d='M8.00 13.33L8.00 14.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='medium high'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:transition-delay='70ms'/>
+  <path d='M1.33 8.00L2.67 8.00' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='medium high'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:transition-delay='105ms' gpa:origin='1'/>
+  <path d='M12.71 3.29L11.77 4.23' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='high'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:origin='1'/>
+  <path d='M11.77 11.77L12.71 12.71' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='high'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:transition-delay='35ms'/>
+  <path d='M4.23 11.77L3.29 12.71' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='high'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:transition-delay='70ms'/>
+  <path d='M3.29 3.29L4.23 4.23' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='high'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:transition-delay='105ms' gpa:origin='1'/>
+  <path d='M8.00 2.67L8.01 2.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='low'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'/>
+  <path d='M13.33 8.00L13.34 8.00' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='low'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'/>
+  <path d='M8.00 13.33L8.01 13.33' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='low'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'/>
+  <path d='M2.67 8.00L2.67 8.00' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='low'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'/>
+  <path d='M11.77 4.23L11.78 4.23' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='low medium'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'/>
+  <path d='M11.77 11.77L11.78 11.77' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='low medium'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'/>
+  <path d='M4.23 11.77L4.24 11.77' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='low medium'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'/>
+  <path d='M4.23 4.23L4.24 4.23' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='low medium'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'/>
+</svg>

@@ -52,6 +52,30 @@ A symbolic icon takes the stylesheet `color`, else the theme accent.
 colours unless a tint is pinned. Icons with the same tint share one
 raster.
 
+## Animated icons
+
+A GTK symbolic icon with states (`gpa:version='1'`, `gpa:state-names`,
+and per-path `gpa:states`, `gpa:transition-*` and `gpa:animation-*`)
+decodes as an animated icon. `SetIconState(name)` moves the widget to a
+state by name or number: paths leaving it play their out transitions,
+the change lands, then paths entering it play their in transitions and
+start their automatic animations, as GTK sequences them. `IconStates()`
+lists the states once the icon is decoded.
+
+| Behaviour | Rule |
+| --- | --- |
+| Cost | each path is rasterized once per size and scale; draw-on steps are cached; a frame only blends masks |
+| Frames | requested only while the icon is on screen and moving |
+| Reduced motion | the new state lands at once and loops rest whole |
+| Re-rasterization | a new scale or tint keeps the state and its timeline |
+| Name change | `SetThemeName` starts over in the new icon's initial state |
+| Plain icons | ignore the state |
+| Unknown state | surfaces through `Err` |
+| Not supported | `morph` transitions and `gpa:attach-to`, refused by name |
+
+lys-shell's bar icons are such icons: `just desktop::generate` builds
+them from Lucide's strokes, one per module.
+
 ## Theme changes
 
 An `Application` starts with `gtk-icon-theme-name` from GTK's

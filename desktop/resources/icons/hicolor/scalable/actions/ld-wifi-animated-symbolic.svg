@@ -1,0 +1,36 @@
+<svg xmlns='http://www.w3.org/2000/svg' xmlns:gpa='https://www.gtk.org/grappa'
+     width='16' height='16' viewBox='0 0 16 16' gpa:version='1'
+     gpa:state-names='disabled offline acquiring zero low high full' gpa:state='offline'>
+  <path d='M8.00 13.33L8.01 13.33' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00' stroke-opacity='0.35'
+        gpa:stroke='foreground' gpa:states='disabled offline acquiring zero low high full'/>
+  <path d='M5.67 10.95C6.96 9.68 9.04 9.68 10.33 10.95' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00' stroke-opacity='0.35'
+        gpa:stroke='foreground' gpa:states='disabled offline acquiring zero low high full'/>
+  <path d='M3.33 8.57C5.93 6.03 10.07 6.03 12.67 8.57' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00' stroke-opacity='0.35'
+        gpa:stroke='foreground' gpa:states='disabled offline acquiring zero low high full'/>
+  <path d='M1.33 5.88C5.13 2.48 10.87 2.48 14.67 5.88' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00' stroke-opacity='0.35'
+        gpa:stroke='foreground' gpa:states='disabled offline acquiring zero low high full'/>
+  <path d='M8.00 13.33L8.01 13.33' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='zero low high full'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'/>
+  <path d='M5.67 10.95C6.96 9.68 9.04 9.68 10.33 10.95' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='low high full'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:origin='0.5'/>
+  <path d='M3.33 8.57C5.93 6.03 10.07 6.03 12.67 8.57' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='high full'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:transition-delay='70ms' gpa:origin='0.5'/>
+  <path d='M1.33 5.88C5.13 2.48 10.87 2.48 14.67 5.88' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='full'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:transition-delay='140ms' gpa:origin='0.5'/>
+  <path d='M5.67 10.95C6.96 9.68 9.04 9.68 10.33 10.95' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='acquiring'
+        gpa:animation-type='automatic' gpa:animation-direction='in-out' gpa:animation-duration='550ms' gpa:animation-repeat='indefinite' gpa:animation-easing='ease-in-out'/>
+  <path d='M3.33 8.57C5.93 6.03 10.07 6.03 12.67 8.57' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='acquiring'
+        gpa:animation-type='automatic' gpa:animation-direction='in-out' gpa:animation-duration='550ms' gpa:animation-repeat='indefinite' gpa:animation-easing='ease-in-out'/>
+  <path d='M1.33 5.88C5.13 2.48 10.87 2.48 14.67 5.88' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='acquiring'
+        gpa:animation-type='automatic' gpa:animation-direction='in-out' gpa:animation-duration='550ms' gpa:animation-repeat='indefinite' gpa:animation-easing='ease-in-out'/>
+  <path d='M1.33 1.33L14.67 14.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='disabled'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out'/>
+</svg>

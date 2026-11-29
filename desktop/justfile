@@ -30,3 +30,7 @@ build:
 
 fmt:
     golangci-lint fmt
+
+# Regenerate the animated icons from the bundled Lucide icons' strokes.
+generate:
+    go generate ./icons/animated

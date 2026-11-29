@@ -58,6 +58,7 @@ func main() {
 | Layers | `Canvas.Layer`, `DrawLayer`, `Composite`, `CompositeProjective` |
 | Clip and opacity | `PushClip`, `PushAlpha`, `PushBrightness` |
 | Images | `LoadPNG`, `LoadJPEG`, `LoadSVG`, `IconFromImage` make an `Icon`; `DecodeImage` also returns an `Animation` for GIF and APNG |
+| Animated icons | `LoadStatefulSVG` makes an `Icon` whose `Stateful()` holds a GTK symbolic icon's states, transitions and animations; an `IconPlayer` draws its frames at explicit times (`IsStatefulSVG` tells such a file) |
 | Text | `LoadFont` makes a `Typeface`; `NewChain` falls back across faces; `Variation` sets variable-font axes; `WrapText`, `EllipsizeText` |
 | Damage | `Rect.Subtract`, `Rect.Union`, `UnionAll` |
 
