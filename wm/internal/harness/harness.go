@@ -450,6 +450,8 @@ func (h *Harness) AdvanceTo(at time.Duration) {
 func (h *Harness) advance(goal func(now time.Duration) (time.Duration, error)) {
 	h.t.Helper()
 	reached := make(chan struct{})
+	hang := time.NewTimer(testenv.HangLimit)
+	defer hang.Stop()
 	var to time.Duration
 	h.Do(func(*headless.Backend, *compositor.Compositor) error {
 		var err error
@@ -460,8 +462,6 @@ func (h *Harness) advance(goal func(now time.Duration) (time.Duration, error)) {
 		h.advances = append(h.advances, advance{to: to, reached: reached})
 		return nil
 	})
-	hang := time.NewTimer(testenv.HangLimit)
-	defer hang.Stop()
 	select {
 	case <-reached:
 	case <-hang.C:
@@ -495,6 +495,8 @@ func (h *Harness) Do(f func(b *headless.Backend, c *compositor.Compositor) error
 		panic("harness: Do called on the compositor loop, from inside a Do or Eventually function; it would wait on the loop it runs on forever")
 	}
 	started, result := make(chan struct{}), make(chan error, 1)
+	hang := time.NewTimer(testenv.HangLimit)
+	defer hang.Stop()
 	if err := h.loop.Post(func() error {
 		close(started)
 		result <- f(h.backend, h.compositor)
@@ -502,8 +504,6 @@ func (h *Harness) Do(f func(b *headless.Backend, c *compositor.Compositor) error
 	}); err != nil {
 		h.t.Fatalf("harness: post to the compositor loop: %v", err)
 	}
-	hang := time.NewTimer(testenv.HangLimit)
-	defer hang.Stop()
 	if err := h.awaitStart(started, hang.C); err != nil {
 		h.t.Fatal(err)
 	}
