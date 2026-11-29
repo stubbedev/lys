@@ -39,6 +39,13 @@ func (l *fakeLoop) invoke(fn func()) {
 	l.mu.Unlock()
 }
 
+// queued reports whether work waits for the loop.
+func (l *fakeLoop) queued() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.queue) > 0
+}
+
 func (l *fakeLoop) pump() {
 	for {
 		l.mu.Lock()

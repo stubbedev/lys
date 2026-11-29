@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -110,12 +111,7 @@ func typeKeys(t *testing.T, h *panelHarness, p *panel, d *treetest.Frames, text 
 	for i := range text {
 		typed := text[:i+1]
 		p.v.Entry.SetText(typed)
-		var st treetest.FrameStat
-		waited := measureLoop(&st, func() {
-			h.until("rows for "+typed, func() bool { return p.frame.Query == typed })
-		})
-		st.Layout = waited
-		apply.Frames = append(apply.Frames, st)
+		apply.Frames = append(apply.Frames, applyRows(h, p, typed))
 		first.Frames = append(first.Frames, d.Frame(t))
 		for range interval - 1 {
 			h.loop.pump()
@@ -125,16 +121,27 @@ func typeKeys(t *testing.T, h *panelHarness, p *panel, d *treetest.Frames, text 
 	return apply, first, after
 }
 
-// measureLoop runs f and adds its heap allocations to st.
-func measureLoop(st *treetest.FrameStat, f func()) time.Duration {
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	start := time.Now()
-	f()
-	took := time.Since(start)
-	runtime.ReadMemStats(&after)
-	st.Allocs, st.Bytes = after.Mallocs-before.Mallocs, after.TotalAlloc-before.TotalAlloc
-	return took
+// applyRows pumps the loop until it applied the rows for typed, and
+// returns the loop's own work as Layout and Allocs: the time and heap
+// allocations of the functions it ran, never the wait for the search
+// off the loop.
+func applyRows(h *panelHarness, p *panel, typed string) treetest.FrameStat {
+	h.t.Helper()
+	var st treetest.FrameStat
+	waittest.UntilShowing(h.t, func() bool {
+		if h.loop.queued() {
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			start := time.Now()
+			h.loop.pump()
+			st.Layout += time.Since(start)
+			runtime.ReadMemStats(&after)
+			st.Allocs += after.Mallocs - before.Mallocs
+			st.Bytes += after.TotalAlloc - before.TotalAlloc
+		}
+		return p.frame.Query == typed
+	}, "rows for "+typed, h.state)
+	return st
 }
 
 // wheelList turns the wheel over the list n times, a step every interval
@@ -183,12 +190,18 @@ func TestLauncherFrameCostReport(t *testing.T) {
 // new height repaint the panel, never the output it floats on (all of
 // it painted on every frame before), a spring frame only the band at
 // the panel's moving bottom edge (#497, the whole panel before), allocate within budget, and a
-// panel at rest paints nothing. It counts work, never time.
+// panel at rest paints nothing. The loop's work applying the rows a key's
+// search sent back allocates at most 16 times (#502). It counts work,
+// never time.
 func TestLauncherKeystrokeFramesPaintOnlyThePanel(t *testing.T) {
 	size := treetest.ReportSizes[0]
 	h, p, d := framePanel(t, treetest.DrawRecorded, size)
 	output := d.DeviceRect(p.v.root.Bounds())
-	_, first, after := typeKeys(t, h, p, d, "photo", 10)
+	apply, first, after := typeKeys(t, h, p, d, "photo", 10)
+	t.Logf("%s", apply)
+	if got, limit := treetest.Median(apply, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(16); testbuild.AllocBudgetsHold && got > limit {
+		t.Errorf("applying a keystroke's rows allocates %d times on the loop at the median, budget %d", got, limit)
+	}
 	for _, s := range []treetest.Scenario{first, after} {
 		painted := treetest.Median(s, func(f treetest.FrameStat) int { return f.Painted })
 		if limit := output.W * output.H / 4; painted > limit {
