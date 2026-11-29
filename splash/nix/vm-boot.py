@@ -7,7 +7,7 @@ def ask(m, prompt, keys):
     assert "virtio-keyboard" not in m.send_monitor_command("info qtree"), f"{m.name} types through QEMU's virtio keyboard, which drops keys while the guest probes it"
     unit = f"ask-{m.name}"
     m.succeed(f"systemd-run --no-ask-password --unit={unit} -p StandardOutput=file:/tmp/answer lys-splash ask-for-password --prompt='{prompt}'")
-    m.wait_until_succeeds(f"journalctl -b -o cat -u lys-splash-start -g 'msg=\"showing a prompt\" kind=password text=\"{prompt}\"'", timeout=seconds(300))
+    await_markers(m, "-u lys-splash-start", f'msg="showing a prompt" kind=password text="{prompt}"')
     m.send_chars(keys)
     m.wait_until_fails(f"systemctl is-active {unit}", timeout=seconds(10))
     return m.succeed("cat /tmp/answer")

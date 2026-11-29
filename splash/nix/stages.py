@@ -113,14 +113,21 @@ def no_quit_unit(m, when):
         assert state == "inactive", f"{unit} is {state} {when}"
 
 
-def held_still(unit):
-    return f"journalctl -b -o cat -u {unit} -g 'msg=\"the picture holds still\"' | wc -l"
+still_marker = 'msg="the picture holds still"'
+
+
+def markers(m, source, marker):
+    return sum(marker in line for line in m.succeed(f"journalctl -b -o cat --no-pager {source}").splitlines())
+
+
+def await_markers(m, source, marker, count=1):
+    await_until(300, lambda: (None, None if markers(m, source, marker) >= count else f"`journalctl {source}` has not logged {marker!r} {count} times"))
 
 
 def comes_to_rest(m, unit, *commands):
-    before = int(m.succeed(held_still(unit)))
+    before = markers(m, f"-u {unit}", still_marker)
     m.succeed(*commands)
-    m.wait_until_succeeds(f"test $({held_still(unit)}) -gt {before}", timeout=seconds(300))
+    await_markers(m, f"-u {unit}", still_marker, before + 1)
 
 
 def pause_still(m, unit):
@@ -312,7 +319,7 @@ def encrypt(m, disks):
 
 
 def await_passphrase_prompt(m):
-    m.wait_until_succeeds("journalctl -b -o cat -u lys-splash-start -g 'msg=\"showing a prompt\" kind=password '", timeout=seconds(300))
+    await_markers(m, "-u lys-splash-start", 'msg="showing a prompt" kind=password ')
 
 
 def type_passphrase(m):

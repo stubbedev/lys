@@ -10,9 +10,9 @@ with logs_on_failure(machine, greeter_logs):
         content(shot, (0, 0, 0))
 
     machine.succeed("touch /run/greeter-go")
-    machine.wait_until_succeeds("journalctl -b -u splash -g 'msg=quitting mode=boot retain=true'", timeout=seconds(300))
+    await_markers(machine, "-u splash", "msg=quitting mode=boot retain=true")
     for output in splash:
-        machine.wait_until_succeeds(f"journalctl -b -t lys-login -o cat | grep -qF \"greeter: the form faded in over the splash's frame on {output}\"", timeout=seconds(300))
+        await_markers(machine, "-t lys-login", f"greeter: the form faded in over the splash's frame on {output}")
 
     shots = [grab(machine, "/dev/dri/card0", "greeter0")]
     still = [output for output in splash if differences(shots[0][output], splash[output]) is None]
