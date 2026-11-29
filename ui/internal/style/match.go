@@ -317,26 +317,7 @@ func (sc *Scratch) collect(layers []Layer, n Node) {
 	}
 	clear(sc.metaByName)
 	n.StyleTarget(&sc.self)
-	for li, l := range layers {
-		s := l.Sheet
-		if s == nil || len(s.rules) == 0 {
-			continue
-		}
-		sc.bucket(s.universal, s, l.Priority, li, n)
-		if rules, ok := s.byElement[sc.self.Element]; ok {
-			sc.bucket(rules, s, l.Priority, li, n)
-		}
-		if sc.self.ID != "" {
-			if rules, ok := s.byID[sc.self.ID]; ok {
-				sc.bucket(rules, s, l.Priority, li, n)
-			}
-		}
-		for _, c := range sc.self.Classes {
-			if rules, ok := s.byClass[c]; ok {
-				sc.bucket(rules, s, l.Priority, li, n)
-			}
-		}
-	}
+	sc.buckets(layers, func(rules []int32, s *Sheet, prio, layer int) { sc.bucket(rules, s, prio, layer, n) })
 	if sc.pseudo == "" {
 		if b := sc.self.Inline; b != nil {
 			// Inline declarations match the node itself with no specificity,
@@ -347,6 +328,73 @@ func (sc *Scratch) collect(layers []Layer, n Node) {
 			}
 		}
 	}
+}
+
+// buckets visits, layer by layer, the buckets sc.self's facts file it
+// under: the universal one, its element's, its id's and its classes'.
+func (sc *Scratch) buckets(layers []Layer, visit func(rules []int32, s *Sheet, prio, layer int)) {
+	for li, l := range layers {
+		s := l.Sheet
+		if s == nil || len(s.rules) == 0 {
+			continue
+		}
+		visit(s.universal, s, l.Priority, li)
+		if rules, ok := s.byElement[sc.self.Element]; ok {
+			visit(rules, s, l.Priority, li)
+		}
+		if sc.self.ID != "" {
+			if rules, ok := s.byID[sc.self.ID]; ok {
+				visit(rules, s, l.Priority, li)
+			}
+		}
+		for _, c := range sc.self.Classes {
+			if rules, ok := s.byClass[c]; ok {
+				visit(rules, s, l.Priority, li)
+			}
+		}
+	}
+}
+
+// Revalidation is which of the rules a node's facts file it under
+// read more than those facts and its ancestors' (a position, a
+// sibling, the children) match it, one bit per such rule in bucket
+// order. Two nodes with equal facts, equal ancestries and equal
+// Revalidations match the same rules, so they cascade alike.
+type Revalidation struct {
+	bits [2]uint64
+}
+
+// maxRevalidation is how many revalidated rules a Revalidation holds.
+const maxRevalidation = 128
+
+// Revalidate matches n against the rules its facts file it under
+// whose selectors read beyond its ancestry. It reports false when
+// more such rules apply than a Revalidation holds, or one sits in a
+// @scope whose bounds read beyond ancestry, whose proximity the bits
+// do not carry.
+func (sc *Scratch) Revalidate(layers []Layer, n Node) (Revalidation, bool) {
+	var rv Revalidation
+	ok, i := true, 0
+	sc.pseudo = ""
+	sc.hasBudget = maxHasBudget
+	n.StyleTarget(&sc.self)
+	sc.buckets(layers, func(rules []int32, s *Sheet, _, _ int) {
+		for _, idx := range rules {
+			r := &s.rules[idx]
+			if r.reval == revalNone || !ok {
+				continue
+			}
+			if i == maxRevalidation || r.reval == revalScope {
+				ok = false
+				return
+			}
+			if sc.selectorMatches(&r.sel, n) {
+				rv.bits[i/64] |= 1 << (i % 64)
+			}
+			i++
+		}
+	})
+	return rv, ok
 }
 
 // bucket walks one bucket, fully matching each candidate rule and

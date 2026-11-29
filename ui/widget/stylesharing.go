@@ -1,0 +1,150 @@
+package widget
+
+import (
+	"slices"
+
+	"github.com/stubbedev/lys/ui/internal/style"
+)
+
+// matchClass stands for the nodes that match the same rules: equal
+// facts (element, id, classes, state, role, text, inline style), equal
+// revalidated rules (style.Revalidate) and, recursively, a parent of
+// the same class. Nodes of one class under the same parent style, the
+// same cascade and the same environment compute the same style, so the
+// first one's is kept for the rest, as a browser's style sharing hands
+// one row's style to its identical siblings and cousins.
+type matchClass struct {
+	// own marks a class no other node joins: one whose facts the key
+	// cannot hold (data attributes, attached stylesheets), which it
+	// keeps itself. It keeps no style.
+	own *ownFacts
+	// kept is the style the class last computed and the inputs beside
+	// the match it computed under.
+	kept      *style.Values
+	keptUnder sharedInputs
+}
+
+// sharedInputs is what a style computes from besides the matched rules.
+type sharedInputs struct {
+	parent  *style.Values
+	cascade *cascade
+	env     style.Env
+	gen     uint64
+}
+
+// matchKey is a matchClass's identity.
+type matchKey struct {
+	parent *matchClass
+	// root is the style root itself, which the environment and :root
+	// read; nil below it.
+	root       *node
+	element    string
+	id         string
+	role       string
+	classes    *classSet
+	state      style.State
+	hasText    bool
+	inline     *style.Block
+	inlinePrio int
+	reval      style.Revalidation
+}
+
+// ownFacts are the facts of an own class's node: while they hold, its
+// restyles keep the class, so its subtree's classes stay valid.
+type ownFacts struct {
+	key    matchKey
+	attrs  []style.Attr
+	sheets []*Stylesheet
+}
+
+// maxMatchClasses bounds one tree's table of classes; a full table
+// starts over.
+const maxMatchClasses = 4096
+
+// sharingOff reports a cascade whose matches read what a matchKey does
+// not hold: :has() reads descendants and counters chain siblings'
+// styles.
+func (s *sensitivity) sharingOff() bool {
+	return s.has || s.counters
+}
+
+// queriesUnder reports whether container queries or units of the
+// cascade c read the size of pn, the style parent, which a matchKey
+// does not hold either: nothing under a query container shares.
+func queriesUnder(c *cascade, pn *node) bool {
+	v := pn.settled
+	return c.sens.containers && v.Has(style.PropContainerType) && v.ContainerType != style.ContainerNormal
+}
+
+// matchClassOf returns n's class for a compute against layers, which
+// work.self points at n; nil when n shares with nothing nor lets its
+// subtree share. pn is n's style parent, nil at the style root; prev
+// is the class n's last restyle found.
+func (t *treeState) matchClassOf(c *cascade, n, pn *node, work *styleWork, layers []style.Layer, prev *matchClass) *matchClass {
+	if c.sens.sharingOff() {
+		return nil
+	}
+	if pn != nil && (pn.match == nil || pn.settled == nil || pn.animatesStyle() || queriesUnder(c, pn)) {
+		return nil
+	}
+	var tgt style.Target
+	work.self.StyleTarget(&tgt)
+	rv, ok := work.scratch.Revalidate(layers, &work.self)
+	if !ok {
+		return &matchClass{own: &ownFacts{}}
+	}
+	k := matchKey{
+		element: tgt.Element, id: tgt.ID, role: tgt.Role, classes: n.classes,
+		state: tgt.State, hasText: tgt.HasText, inline: tgt.Inline, inlinePrio: tgt.InlinePriority,
+		reval: rv,
+	}
+	if pn != nil {
+		k.parent = pn.match
+	} else {
+		k.root = n
+	}
+	if len(tgt.Attrs) > 0 || len(n.sheets) > 0 {
+		return ownClassOf(prev, k, tgt.Attrs, n.sheets)
+	}
+	if mc := t.matches[k]; mc != nil {
+		return mc
+	}
+	if t.matches == nil || len(t.matches) >= maxMatchClasses {
+		t.matches = make(map[matchKey]*matchClass, len(t.matches))
+	}
+	mc := new(matchClass)
+	t.matches[k] = mc
+	return mc
+}
+
+// ownClassOf is the own class of a node with key k, data attributes
+// attrs and attached sheets: prev while it holds those facts, else a
+// new one.
+func ownClassOf(prev *matchClass, k matchKey, attrs []style.Attr, sheets []*Stylesheet) *matchClass {
+	if prev != nil && prev.own != nil && prev.own.key == k && slices.Equal(prev.own.attrs, attrs) && slices.Equal(prev.own.sheets, sheets) {
+		return prev
+	}
+	return &matchClass{own: &ownFacts{key: k, attrs: slices.Clone(attrs), sheets: slices.Clone(sheets)}}
+}
+
+// shared returns the style mc keeps for in, nil when it keeps none
+// computed under in.
+func (mc *matchClass) shared(in sharedInputs) *style.Values {
+	if mc == nil || mc.own != nil || mc.kept == nil || mc.keptUnder != in {
+		return nil
+	}
+	return mc.kept
+}
+
+// keep stores v, a style computed under in that nothing writes
+// through, for the class's other nodes.
+func (mc *matchClass) keep(v *style.Values, in sharedInputs) {
+	if mc == nil || mc.own != nil {
+		return
+	}
+	mc.kept, mc.keptUnder = v, in
+}
+
+// animatesStyle reports a transition or animation running on the
+// node: what its children inherit moves from frame to frame.
+func (n *node) animatesStyle() bool { return n.trCancel != nil || n.anims != nil }

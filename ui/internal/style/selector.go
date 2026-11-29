@@ -2,6 +2,7 @@ package style
 
 import (
 	"math/bits"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -808,4 +809,43 @@ func parseNth(s string) (nth, bool) {
 		b = v
 	}
 	return nth{a: a, b: b}, true
+}
+
+// readsBeyondAncestry reports whether matching s reads anything but
+// the facts of its subject and of the subject's ancestors: a sibling
+// combinator, a position, children (:empty, :has()), at any depth of
+// its functional pseudo-classes and @scope limits.
+func (s *selector) readsBeyondAncestry() bool {
+	if slices.ContainsFunc(s.combs, func(c byte) bool { return c == '+' || c == '~' }) {
+		return true
+	}
+	for i := range s.parts {
+		if s.parts[i].readsBeyondAncestry() {
+			return true
+		}
+	}
+	return anyReadsBeyondAncestry(s.upper)
+}
+
+func (c *compound) readsBeyondAncestry() bool {
+	if positional(c) || len(c.has) > 0 {
+		return true
+	}
+	for _, lists := range [...][]isList{c.not, c.isLists} {
+		for i := range lists {
+			if anyReadsBeyondAncestry(lists[i].sels) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func anyReadsBeyondAncestry(sels []selector) bool {
+	for i := range sels {
+		if sels[i].readsBeyondAncestry() {
+			return true
+		}
+	}
+	return false
 }

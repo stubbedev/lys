@@ -2008,8 +2008,9 @@ func (n *node) restyle(w Widget) *style.Values {
 		markStyledAbove(n)
 	}
 	var parent *style.Values
+	var pn *node
 	if pw := styleParentOf(n); pw != nil {
-		if pn := nodeOf(pw); pn != nil {
+		if pn = nodeOf(pw); pn != nil {
 			// The chain above must be fresh before it inherits: a stale
 			// ancestor recomputes first, recursively. It runs before the
 			// layers are gathered, which share a buffer with its compute.
@@ -2030,11 +2031,26 @@ func (n *node) restyle(w Widget) *style.Values {
 	t.styleBusy = true
 	work := t.styleWork()
 	v := &work.next
+	var in sharedInputs
+	prevMatch := n.match
+	n.match = nil
+	computed := false
 	if layers := t.layersFor(c, n); len(layers) > 0 || n.inline != nil || inherits {
 		work.self.caches = true
 		work.self.point(n, w)
-		work.scratch.SetPrevCounters(prevCounters, srcCounters)
-		style.Compute(layers, &work.self, parent, n.lastStyle(), envFor(n, gen), &work.scratch, v)
+		in = sharedInputs{cascade: c, env: envFor(n, gen), gen: gen}
+		if pn != nil {
+			in.parent = pn.settled
+		}
+		n.match = t.matchClassOf(c, n, pn, work, layers, prevMatch)
+		if shared := n.match.shared(in); shared != nil {
+			*v = *shared
+		} else {
+			work.scratch.SetPrevCounters(prevCounters, srcCounters)
+			style.Compute(layers, &work.self, parent, n.lastStyle(), in.env, &work.scratch, v)
+			n.cascades++
+			computed = true
+		}
 		if c.sens.pseudo {
 			n.computePseudos(work, gen, layers, v)
 		}
@@ -2053,6 +2069,7 @@ func (n *node) restyle(w Widget) *style.Values {
 		n.requestPseudoImages(w)
 	}
 	if !firstStyle && n.trCancel == nil && n.anims == nil && n.lastStyle().Equal(v) {
+		n.shareSettled(v, computed, in)
 		t.endCompute()
 		return n.lastStyle()
 	}
@@ -2062,6 +2079,7 @@ func (n *node) restyle(w Widget) *style.Values {
 		old = &kept
 	}
 	n.settleStyle(v)
+	n.shareSettled(v, computed, in)
 	t.endCompute()
 	requestStyleImages(n.cs, w)
 	n.ink = inkOf(n.cs)
@@ -2098,6 +2116,26 @@ func (n *node) restyle(w Widget) *style.Values {
 		restyleCountersAfter(w)
 	}
 	return n.cs
+}
+
+// shareSettled records v, the cascade's result for n, as the style
+// n's children inherit from for sharing (settled), interned even while
+// a declared transition or animation gives n a style of its own, and
+// keeps it for the other nodes of n's match class when the restyle
+// computed it under in.
+func (n *node) shareSettled(v *style.Values, computed bool, in sharedInputs) {
+	if n.match == nil {
+		n.settled = nil
+		return
+	}
+	if n.cs != n.ownCS {
+		n.settled = n.cs
+	} else if n.settled == nil || !n.settled.Equal(v) {
+		n.settled = computedStyles().Intern(v)
+	}
+	if computed {
+		n.match.keep(n.settled, in)
+	}
 }
 
 var blankStyle style.Values

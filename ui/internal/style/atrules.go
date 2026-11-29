@@ -586,3 +586,9 @@ func joinLayer(path, name string) string {
 	}
 	return path + "." + name
 }
+
+// readsBeyondAncestry reports whether the scope's root or limit
+// selectors read more than ancestry facts (selector.readsBeyondAncestry).
+func (s *scopeCtx) readsBeyondAncestry() bool {
+	return anyReadsBeyondAncestry(s.root) || anyReadsBeyondAncestry(s.upper)
+}

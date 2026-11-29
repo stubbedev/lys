@@ -32,6 +32,7 @@ type treeState struct {
 	order       []int
 
 	layers    []style.Layer
+	matches   map[matchKey]*matchClass
 	root      *node
 	work      *styleWork
 	styleBusy bool

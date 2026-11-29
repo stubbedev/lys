@@ -304,6 +304,36 @@ type rule struct {
 	// start is the rule's @starting-style block, the entry
 	// transition's declarations; nil when the rule carries none.
 	start *Block
+	// reval is how the rule's match relates to the facts of its
+	// subject and of the subject's ancestors (Revalidate).
+	reval revalidation
+}
+
+// revalidation is whether a rule's match follows from the facts of its
+// subject and of the subject's ancestors.
+type revalidation uint8
+
+const (
+	// revalNone: those facts decide the match.
+	revalNone revalidation = iota
+	// revalMatch: the selector reads beyond them (a position, a
+	// sibling, the children), so nodes alike in them can differ in it.
+	revalMatch
+	// revalScope: the @scope bounds read beyond them, so the scoping
+	// proximity, which ranks the rule's declarations, can differ too.
+	revalScope
+)
+
+// revalidationOf classifies a rule of selector sel in scope (nil
+// outside @scope).
+func revalidationOf(sel *selector, scope *scopeCtx) revalidation {
+	switch {
+	case scope != nil && scope.readsBeyondAncestry():
+		return revalScope
+	case sel.readsBeyondAncestry():
+		return revalMatch
+	}
+	return revalNone
 }
 
 // Parse compiles css into a Sheet. Malformed declarations and rules are
@@ -1455,6 +1485,7 @@ func (p *parser) add(sel selector, block, start *Block) {
 		scope:  p.scope,
 		pseudo: sel.parts[len(sel.parts)-1].pseudo,
 		start:  start,
+		reval:  revalidationOf(&sel, p.scope),
 	}
 	if p.cq >= 0 {
 		r.cq = p.cq

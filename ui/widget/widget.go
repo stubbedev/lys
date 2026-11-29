@@ -185,8 +185,15 @@ type node struct {
 	// the tree. styleDirty is the fine-grained half: set by class, id,
 	// state, and inherited-value changes, it forces the next read to
 	// recompute and diff-invalidates the smallest correct region.
-	cs         *style.Values
-	ownCS      *style.Values
+	cs    *style.Values
+	ownCS *style.Values
+	// match is the class of nodes the last restyle matched alike with
+	// (stylesharing.go), nil when it shared with none, and settled the
+	// interned cascade result it shares; cascades counts the restyles
+	// that ran the cascade rather than share a style.
+	match      *matchClass
+	settled    *style.Values
+	cascades   int
 	csGen      uint64
 	styleSeen  uint64
 	styleDmg   uint64

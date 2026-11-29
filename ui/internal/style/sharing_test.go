@@ -1,6 +1,7 @@
 package style
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -60,5 +61,57 @@ func TestAVarValueReadingTheNodeParsesPerNode(t *testing.T) {
 		if want := int(2 * rem); v.Padding.Left != want {
 			t.Errorf("2rem at a %vpx rem is %d, want %d", rem, v.Padding.Left, want)
 		}
+	}
+}
+
+func TestRevalidateTellsPositionsApart(t *testing.T) {
+	s := parseOne(t, `
+		.row { padding: 1px; }
+		.row:first-child { margin-top: 2px; }
+		.row:nth-child(even) .name { color: #ff0000; }
+		.list > .row { opacity: 0.5; }
+	`)
+	layers := []Layer{{Sheet: s, Priority: PriorityApplication}}
+	list := el("box", "list")
+	var rows []*node
+	for range 4 {
+		rows = append(rows, list.add("box", "row"))
+	}
+	var names []*node
+	for _, r := range rows {
+		names = append(names, r.add("label", "name"))
+	}
+	var sc Scratch
+	rv := func(n *node) Revalidation {
+		got, ok := sc.Revalidate(layers, n)
+		if !ok {
+			t.Fatal("four rules overflowed a Revalidation")
+		}
+		return got
+	}
+	if rv(rows[0]) == rv(rows[1]) {
+		t.Error("the first row revalidates like the second")
+	}
+	if rv(rows[1]) != rv(rows[2]) {
+		t.Error("two middle rows revalidate apart, though no rule reads what tells them apart")
+	}
+	if rv(names[0]) == rv(names[1]) || rv(names[1]) == rv(names[2]) || rv(names[1]) != rv(names[3]) {
+		t.Error("names under rows of another parity revalidate alike")
+	}
+	if got := rv(list); got != (Revalidation{}) {
+		t.Errorf("a node no revalidated rule files under has bits %+v", got)
+	}
+}
+
+func TestRevalidateRefusesWhatItCannotHold(t *testing.T) {
+	s := parseOne(t, `@scope (.row:first-child) { .name { color: #ff0000; } }`)
+	n := el("box", "row").add("label", "name")
+	var sc Scratch
+	if _, ok := sc.Revalidate([]Layer{{Sheet: s}}, n); ok {
+		t.Error("a rule whose @scope root reads a position revalidated, though the bits do not carry its proximity")
+	}
+	css := strings.Repeat(".name:first-child { color: #ff0000; }\n", maxRevalidation+1)
+	if _, ok := sc.Revalidate([]Layer{{Sheet: parseOne(t, css)}}, n); ok {
+		t.Errorf("%d revalidated rules fit a Revalidation of %d", maxRevalidation+1, maxRevalidation)
 	}
 }
