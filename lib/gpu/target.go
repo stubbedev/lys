@@ -209,7 +209,9 @@ func (t *Target) clear(rgba [4]float32) error {
 // rest of the target already being up to date. From is read where it
 // stands, since it may still be on screen. A rect r takes From's pixels at r
 // moved by Offset, as scrolling does, and the part of r without a source stays
-// as it was. From may be the target itself when Offset is not zero: the pixels
+// as it was: From may be of another size, a window's last frame before a
+// resize, and only what both hold is copied. From may be the target itself
+// when Offset is not zero: the pixels
 // then go through a scratch surface, as one image's overlapping copies are
 // undefined.
 type Carry struct {
@@ -230,7 +232,7 @@ func (d *Device) checkCarry(dst *Target, c Carry) error {
 		return errors.New("gpu: Render carrying a target onto itself in place")
 	case src.s.d != d:
 		return errors.New("gpu: Render carrying across devices")
-	case dst.Size() != src.Size() || dst.s.vf != src.s.vf:
+	case dst.s.vf != src.s.vf:
 		return fmt.Errorf("gpu: Render carrying from %v %s onto %v %s", src.Size(), src.buf.Format, dst.Size(), dst.buf.Format)
 	case src.s.layout == vk.ImageLayoutUndefined:
 		return errors.New("gpu: Render carrying from a target never drawn")
@@ -265,8 +267,9 @@ func (f *frame) recordCarry(cb vk.CommandBuffer, carry Carry) {
 		d.cmds.CmdCopyImage(cb, src.s.image, srcLayout, dst.s.image, vk.ImageLayoutTransferDstOptimal, count(f.copies), &f.copies[0])
 		f.copies = f.copies[:0]
 	}
+	from := image.Rectangle{Max: src.Size()}.Sub(carry.Offset)
 	for _, r := range carry.Rects {
-		if r = r.Intersect(bounds).Intersect(bounds.Sub(carry.Offset)); r.Empty() {
+		if r = r.Intersect(bounds).Intersect(bounds.Sub(carry.Offset)).Intersect(from); r.Empty() {
 			continue
 		}
 		if f.overlapsCarried(r) {

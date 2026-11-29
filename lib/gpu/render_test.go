@@ -737,6 +737,44 @@ func TestRenderCarriesRectsBetweenTargets(t *testing.T) {
 	}
 }
 
+// A carry from a target of another size, as a window resized carries its
+// last frame, copies what both hold at their origin and leaves the rest
+// of the frame's target as it was.
+func TestRenderCarriesFromATargetOfAnotherSize(t *testing.T) {
+	d := openDevice(t)
+	fill := func(w, h int, col render.Color) *Target {
+		tg, err := d.NewOffscreen(w, h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(tg.Close)
+		rec := render.NewRecorder(w, h, 1, 1)
+		rec.Clear(rec.Rect(), col)
+		if err := d.Render(rec.Recording(), tg); err != nil {
+			t.Fatal(err)
+		}
+		return tg
+	}
+	small, big := fill(16, 8, render.RGBA(200, 0, 0, 255)), fill(32, 16, render.RGBA(0, 0, 200, 255))
+	empty := render.NewRecorder(32, 16, 1, 1)
+	if err := d.Render(empty.Recording(), big, Carry{From: small, Rects: []image.Rectangle{image.Rect(0, 0, 32, 16)}}); err != nil {
+		t.Fatal(err)
+	}
+	img, err := big.ReadPixels()
+	if err != nil {
+		t.Fatal(err)
+	}
+	red, blue := color.RGBA{200, 0, 0, 255}, color.RGBA{0, 0, 200, 255}
+	for _, c := range []struct {
+		x, y int
+		want color.RGBA
+	}{{0, 0, red}, {15, 7, red}, {16, 7, blue}, {15, 8, blue}, {31, 15, blue}} {
+		if got := img.RGBAAt(c.x, c.y); got != c.want {
+			t.Errorf("(%d,%d) = %v, want %v", c.x, c.y, got, c.want)
+		}
+	}
+}
+
 func scrollScene(rec *render.Canvas, w, scroll int) {
 	rec.Clear(rec.Rect(), render.RGB(240, 240, 240))
 	for row := range 40 {
