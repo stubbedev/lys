@@ -208,3 +208,62 @@ func TestARoundedMaskDrawsWithItsLayerInOnePass(t *testing.T) {
 		}
 	}
 }
+
+// twoGroupsFrame draws two opacity groups through scratch layers at
+// apart places, one after the other or one inside the other's life.
+func twoGroupsFrame(cv *render.Canvas, nested bool) {
+	cv.Clear(cv.Rect(), render.RGB(240, 240, 240))
+	a, b := render.Rect{X: 10, Y: 10, W: 60, H: 40}, render.Rect{X: 100, Y: 70, W: 50, H: 30}
+	la := cv.ScratchLayer(a)
+	la.Canvas().RoundedRect(a, 8, render.RGB(200, 40, 40))
+	if !nested {
+		cv.DrawLayer(la, a, render.BlendNormal)
+		la.Release()
+	}
+	lb := cv.ScratchLayer(b)
+	lb.Canvas().RoundedRect(b, 6, render.RGB(40, 40, 200))
+	prev := cv.PushAlpha(0.5)
+	cv.DrawLayer(lb, b, render.BlendNormal)
+	cv.PopAlpha(prev)
+	lb.Release()
+	if nested {
+		cv.DrawLayer(la, a, render.BlendNormal)
+		la.Release()
+	}
+}
+
+func TestScratchLayersApartShareOneSurfaceAndPass(t *testing.T) {
+	d := openDevice(t)
+	const w, h = 180, 120
+	tg := newTarget(t, d, w, h)
+	for _, nested := range []bool{false, true} {
+		for range 2 {
+			rec := render.NewRecorder(w, h, 1, 1)
+			twoGroupsFrame(rec, nested)
+			if err := d.Render(rec.Recording(), tg); err != nil {
+				t.Fatal(err)
+			}
+			rec.Recording().End()
+		}
+		got, err := tg.ReadPixels()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st := d.LastFrameStats(); st.Passes != 2 {
+			t.Errorf("nested %v: two scratch layers apart took %d render passes, want one surface's and the target's, 2", nested, st.Passes)
+		}
+		buf := make([]byte, render.Stride(w)*h)
+		twoGroupsFrame(render.New(buf, render.Stride(w), w, h), nested)
+		for y := range h {
+			for x := range w {
+				g := got.RGBAAt(x, y)
+				want := render.ColorFromBytes(buf[y*render.Stride(w)+x*4:]).Straight()
+				for i, ch := range [4]uint8{g.R, g.G, g.B, g.A} {
+					if d := int(ch) - int(want[i]); d > 1 || d < -1 {
+						t.Fatalf("nested %v: (%d,%d) is %v on the GPU, %v on the CPU", nested, x, y, g, want)
+					}
+				}
+			}
+		}
+	}
+}

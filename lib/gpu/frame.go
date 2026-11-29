@@ -150,6 +150,8 @@ func (d *Device) render(l *render.List, t *Target, explicit bool, carry []Carry)
 		return ErrBusy
 	}
 	d.freeDeadLayers()
+	clear(d.shares)
+	d.shares = d.shares[:0]
 	d.incomplete = false
 	if err := d.adoptStills(); err != nil {
 		return err
@@ -1276,7 +1278,7 @@ func (f *frame) readyLayer(l *render.Layer, region render.Rect, scratch bool) {
 			f.d.dropLayer(ls)
 		}
 		var err error
-		if ls, err = f.d.takeLayer(l, w, h, have, scratch); err != nil {
+		if ls, err = f.d.takeLayer(l, w, h, have, scratch, area); err != nil {
 			f.fail(err)
 			return
 		}
@@ -1307,7 +1309,7 @@ func (f *frame) Release(l *render.Layer) {
 		panic(fmt.Sprintf("gpu: Release of a layer backed by %T", l.Backing()))
 	}
 	ls.mask = heldMask{}
-	f.d.poolLayer(ls)
+	f.d.releaseScratch(ls)
 	l.SetBacking(nil)
 }
 

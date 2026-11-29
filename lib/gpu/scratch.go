@@ -84,6 +84,10 @@ type scratch struct {
 	scratchW, scratchH int
 	filterW, filterH   int
 	freeLayers         []*layerSurface
+	// shares are the scratch surfaces live scratch layers stand in, and
+	// guests the spare layer surfaces that stand in another's.
+	shares []*scratchShare
+	guests []*layerSurface
 	// layers are the live layer surfaces, pooled ones included, freed
 	// with the device.
 	layers map[*layerSurface]struct{}
@@ -249,11 +253,36 @@ type layerSurface struct {
 	w, h    int
 	area    render.Rect
 	cleanup runtime.Cleanup
+	// share is the frame's scratch surface this scratch layer stands
+	// in beside others, each in its own region; nil for a kept layer.
+	share *scratchShare
+	// own is the share a scratch layer's surface opens when it is taken
+	// for one, kept with it so a frame allocates none.
+	own scratchShare
 	// mask is a rounded-rect mask applied to the layer but not yet drawn
 	// into it (frame.ApplyPathMask): a draw of the layer inside its
 	// region samples through it instead, and any other use draws it in
 	// place first.
 	mask heldMask
+}
+
+// scratchShare is a scratch surface the frame's live scratch layers
+// share, each drawing only its own region of it, so their draws run in
+// the same render passes: the layer it was taken for (pooled once the
+// last leaves) and the regions in use.
+type scratchShare struct {
+	owner *layerSurface
+	live  []render.Rect
+}
+
+// room reports whether region lies apart from every region in use.
+func (sh *scratchShare) room(region render.Rect) bool {
+	for _, r := range sh.live {
+		if !r.Intersect(region).Empty() {
+			return false
+		}
+	}
+	return true
 }
 
 // heldMask is a rounded-rect mask held over a layer, when held: the
@@ -278,22 +307,35 @@ func (ls *layerSurface) Holds(w, h int, region render.Rect) bool {
 	return ls.s.memory != 0 && ls.w == w && ls.h == h && (region.Empty() || ls.area.Intersect(region) == region)
 }
 
-// takeLayer backs l with a surface of at least w x h: the smallest that
-// fits in the pool for a scratch layer, else a new one freed with l, 1.5
+// takeLayer backs l with a surface of at least w x h: for a scratch
+// layer, a live scratch surface with region free in it, else the
+// smallest that fits in the pool, the latest pooled of equals, so the
+// frame's scratch layers in turn draw into one surface; else a new one
+// freed with l, 1.5
 // times what have or the pool it replaces held along a side that grows,
 // so a resize makes a logarithmic number of them. Pooled surfaces that
 // no longer fit go: the new one serves all they served.
-func (d *Device) takeLayer(l *render.Layer, w, h int, have image.Point, scratch bool) (*layerSurface, error) {
+func (d *Device) takeLayer(l *render.Layer, w, h int, have image.Point, scratch bool, region render.Rect) (*layerSurface, error) {
 	if scratch {
+		for _, sh := range d.shares {
+			if sh.owner.s.w >= w && sh.owner.s.h >= h && sh.room(region) {
+				sh.live = append(sh.live, region)
+				ls := d.guest()
+				ls.s, ls.share = sh.owner.s, sh
+				l.SetBacking(ls)
+				return ls, nil
+			}
+		}
 		best := -1
 		for i, ls := range d.freeLayers {
-			if ls.s.w >= w && ls.s.h >= h && (best < 0 || ls.s.w*ls.s.h < d.freeLayers[best].s.w*d.freeLayers[best].s.h) {
+			if ls.s.w >= w && ls.s.h >= h && (best < 0 || ls.s.w*ls.s.h <= d.freeLayers[best].s.w*d.freeLayers[best].s.h) {
 				best = i
 			}
 		}
 		if best >= 0 {
 			ls := d.freeLayers[best]
 			d.freeLayers = slices.Delete(d.freeLayers, best, best+1)
+			d.share(ls, region)
 			l.SetBacking(ls)
 			return ls, nil
 		}
@@ -315,8 +357,53 @@ func (d *Device) takeLayer(l *render.Layer, w, h int, have image.Point, scratch 
 		d.layers = map[*layerSurface]struct{}{}
 	}
 	d.layers[ls] = struct{}{}
+	if scratch {
+		d.share(ls, region)
+	}
 	l.SetBacking(ls)
 	return ls, nil
+}
+
+// share opens ls's surface to the frame's other scratch layers, region
+// in use by ls.
+func (d *Device) share(ls *layerSurface, region render.Rect) {
+	ls.own.owner, ls.own.live = ls, append(ls.own.live[:0], region)
+	ls.share = &ls.own
+	d.shares = append(d.shares, ls.share)
+}
+
+// guest is a layer surface to stand in another's shared surface, kept
+// from the last frame's when it has one.
+func (d *Device) guest() *layerSurface {
+	if n := len(d.guests); n > 0 {
+		ls := d.guests[n-1]
+		d.guests = d.guests[:n-1]
+		return ls
+	}
+	return &layerSurface{}
+}
+
+// releaseScratch is a scratch layer leaving its shared surface: its
+// region frees, and the surface goes back to the pool with the last.
+func (d *Device) releaseScratch(ls *layerSurface) {
+	sh := ls.share
+	ls.share = nil
+	if sh == nil {
+		d.poolLayer(ls)
+		return
+	}
+	if i := slices.Index(sh.live, ls.area); i >= 0 {
+		sh.live = slices.Delete(sh.live, i, i+1)
+	}
+	if ls != sh.owner {
+		*ls = layerSurface{}
+		d.guests = append(d.guests, ls)
+	}
+	if len(sh.live) > 0 {
+		return
+	}
+	d.shares = slices.DeleteFunc(d.shares, func(o *scratchShare) bool { return o == sh })
+	d.poolLayer(sh.owner)
 }
 
 // poolLayer returns a released scratch layer's surface to the pool; a
