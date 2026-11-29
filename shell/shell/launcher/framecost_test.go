@@ -270,3 +270,35 @@ func TestLauncherQuickLookRepaintsOnlyItsCard(t *testing.T) {
 		t.Errorf("Quick Look open at rest painted %d device px in a frame, want at most the field's blinking caret, %d", got, caret)
 	}
 }
+
+// TestLauncherWheelStepsCopyTheResults is the regression gate of #496:
+// at the owner's laptop size through the GPU path's recording, every
+// frame of a wheel step over the results copies the rows on show and
+// paints only what the step exposed and what floats over the list,
+// never the list's whole view. It counts work, never time.
+func TestLauncherWheelStepsCopyTheResults(t *testing.T) {
+	size := treetest.ReportSizes[0]
+	h, p, d := framePanel(t, treetest.DrawRecorded, size)
+	h.typed(p, "e")
+	h.until("the applications", func() bool { return len(p.frame.Rows) >= 8 })
+	settleFrames(t, h, p, d)
+	view := d.DeviceRect(p.v.list.Bounds())
+	s := wheelList(t, h, p, d, "results wheel", 6, 4)
+	moving := 0
+	for i, f := range s.Frames {
+		if f.Moves == 0 {
+			continue
+		}
+		moving++
+		if f.Copied != f.Moves {
+			t.Errorf("frame %d copied %d of its %d moves, want the rows on show copied", i, f.Copied, f.Moves)
+		}
+		if limit := view.W * view.H / 3; f.Painted > limit {
+			t.Errorf("frame %d painted %d device px, want the strip it exposed, at most a third of the list's %d", i, f.Painted, view.W*view.H)
+		}
+	}
+	if moving == 0 {
+		t.Fatal("no frame of the wheel steps moved the list")
+	}
+	t.Logf("%s", s)
+}

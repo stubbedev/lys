@@ -238,9 +238,17 @@ type searchList struct {
 	// offset is the scroll position in pixels; scroll its spring.
 	offset float64
 	scroll *anim.Spring
-	pool   []*searchRow
-	shown  []widget.Widget
-	loader *iconLoader
+	// pool is every row made; bound holds those showing, by row index,
+	// so a row keeps its content while it scrolls.
+	pool  []*searchRow
+	bound map[int]*searchRow
+	shown []widget.Widget
+	// laid is the rect and the offset, on the device grid, the rows were
+	// last laid out at; laidRows whether rows have not changed since.
+	laid     render.Rect
+	laidOff  int
+	laidRows bool
+	loader   *iconLoader
 	// num and denom are the device scale icons are decoded for, its
 	// window's; num is 0 until the window exists.
 	num, denom int
@@ -252,12 +260,12 @@ type searchList struct {
 }
 
 func newSearchList(v *panelViews, cfg *config.Config, font render.Font, variants widget.VariantFunc, rowH, headerH, iconSize int) *searchList {
-	l := &searchList{v: v, font: font, variants: variants, rowH: rowH, headerH: headerH, margin: launcherview.RowMargin(launcherview.ScaledPx(cfg)), iconSize: iconSize, icons: cfg.Launcher.ShowIcons, selected: -1}
+	l := &searchList{v: v, font: font, variants: variants, rowH: rowH, headerH: headerH, margin: launcherview.RowMargin(launcherview.ScaledPx(cfg)), iconSize: iconSize, icons: cfg.Launcher.ShowIcons, selected: -1, bound: map[int]*searchRow{}}
 	l.SetElement("listview")
 	l.AddClass("launcher-search-list")
 	l.scroll = anim.NewSpring(l, anim.SpringParams{Response: 160 * time.Millisecond, Damping: 1}, []float64{0}, func(pos []float64) {
 		l.offset = pos[0]
-		l.InvalidateLayout()
+		l.follow()
 	})
 	l.scroll.SetPrecision(0.5)
 	l.SetOnScroll(func(e widget.ScrollEvent) bool {
@@ -314,6 +322,11 @@ func (l *searchList) scrollTo(y float64) {
 // list, except when the selected row stays in view.
 func (l *searchList) setRows(rows []search.Row, selected int) {
 	l.rows = rows
+	clear(l.bound)
+	for _, row := range l.pool {
+		row.index = -1
+	}
+	l.laidRows = false
 	l.selected = selected
 	l.scroll.Snap(0)
 	l.reveal(selected)
@@ -364,33 +377,118 @@ func (l *searchList) Measure(axis widget.Axis, _ int) widget.Sizes {
 	return widget.Sizes{}
 }
 
-// Arrange binds and lays the rows in view; the rest cost nothing.
+// Arrange binds and lays the rows in view; the rest cost nothing. A
+// scroll over the same rows moves the rows on show with their pixels,
+// at an offset on the device grid, and lays out only those coming in.
+// The view the pixels move in is the column the rows fill, inside their
+// side margins, clear of the panel's border and corners.
 func (l *searchList) Arrange(r render.Rect) {
 	l.ArrangeSelf(r)
-	l.shown = l.shown[:0]
+	l.SetScrollView(render.Rect{X: r.X + l.margin.Left, Y: r.Y, W: r.W - l.margin.Left - l.margin.Right, H: r.H})
+	if l.laidRows && r == l.laid {
+		l.follow()
+		l.layoutRows()
+		return
+	}
+	l.laid, l.laidOff, l.laidRows = r, l.gridOffset(), true
+	l.layoutRows()
+}
+
+// follow moves the rows laid out to the scroll offset: the rows on show
+// move with their pixels, and only those coming in are laid out. Rows
+// not yet laid out wait for the next layout.
+func (l *searchList) follow() {
+	if !l.laidRows {
+		l.InvalidateLayout()
+		return
+	}
+	off := l.gridOffset()
+	if off == l.laidOff {
+		return
+	}
+	dy := l.laidOff - off
+	l.laidOff = off
+	l.ScrollShift(0, dy, l.layoutRows)
+}
+
+// gridOffset is the scroll offset in whole logical pixels on the device
+// grid, the least step that is whole in device pixels too, so a scroll
+// can move the pixels on show; the end stays reachable.
+func (l *searchList) gridOffset() int {
 	off := int(math.Round(l.offset))
+	num, denom := widget.DeviceScaleOf(l)
+	if num <= 0 {
+		return off
+	}
+	a, b := num, denom
+	for b != 0 {
+		a, b = b, a%b
+	}
+	g := denom / a
+	end := max(l.contentH()-l.Bounds().H, 0)
+	if g == 1 || off >= end {
+		return min(off, end)
+	}
+	return (off + g/2) / g * g
+}
+
+// layoutRows binds the rows in view at laidOff, each to the pool row it
+// had while it stays in view, and lays them out.
+func (l *searchList) layoutRows() {
+	r, off := l.laid, l.laidOff
+	first, last := -1, -1
 	y := l.edge()
-	used := 0
+	for i := range l.rows {
+		h := l.heightOf(i)
+		if y+h > off && y < off+r.H {
+			if first < 0 {
+				first = i
+			}
+			last = i + 1
+		}
+		y += h
+	}
+	for i, row := range l.bound {
+		if i < first || i >= last {
+			delete(l.bound, i)
+			row.index = -1
+		}
+	}
+	l.shown = l.shown[:0]
+	y = l.edge()
 	number := 0
 	for i := range l.rows {
 		h := l.heightOf(i)
-		isItem := l.rows[i].Header == ""
-		if y+h > off && y < off+r.H {
-			if isItem {
+		if i >= first && i < last {
+			if l.rows[i].Header == "" {
 				number++
 			}
-			if used == len(l.pool) {
-				l.pool = append(l.pool, newSearchRow(l))
-			}
-			row := l.pool[used]
-			used++
+			row := l.rowFor(i)
 			row.bind(i, l.rows[i], i == l.selected, number)
+			widget.SetParents(l, row)
 			row.Arrange(l.margin.Shrink(render.Rect{X: r.X, Y: r.Y + y - off, W: r.W, H: h}))
 			l.shown = append(l.shown, row)
 		}
 		y += h
 	}
-	widget.SetParents(l, l.shown...)
+}
+
+// rowFor is the pool row bound to row index i, a free one bound now
+// when none is.
+func (l *searchList) rowFor(i int) *searchRow {
+	if row, ok := l.bound[i]; ok {
+		return row
+	}
+	for _, row := range l.pool {
+		if row.index < 0 {
+			l.bound[i] = row
+			return row
+		}
+	}
+	row := newSearchRow(l)
+	l.pool = append(l.pool, row)
+	l.bound[i] = row
+	return row
 }
 
 // ArrangeRoot mirrors Arrange for the root path.
@@ -398,11 +496,11 @@ func (l *searchList) ArrangeRoot(r render.Rect) { l.Arrange(r) }
 
 // Paint paints the rows in view.
 func (l *searchList) Paint(cv *render.Canvas) {
-	prev := cv.PushClip(l.Bounds())
-	for _, w := range l.shown {
-		widget.PaintChild(cv, w)
-	}
-	cv.PopClip(prev)
+	l.PaintView(cv, func(cv *render.Canvas) {
+		for _, w := range l.shown {
+			widget.PaintChild(cv, w)
+		}
+	})
 }
 
 // Children are the rows in view.

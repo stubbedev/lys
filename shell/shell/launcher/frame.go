@@ -38,8 +38,11 @@ type panelFrame struct {
 func newPanelFrame(d Deps, content *widget.Box, w, h int, win func() Window) *panelFrame {
 	f := &panelFrame{win: win, content: content}
 	f.box = launcherview.NewPanelBox()
-	f.box.Append(&panelStage{f: f}, true)
+	stage := &panelStage{f: f}
+	stage.SetPaintsOnlyChildren(true)
+	f.box.Append(stage, true)
 	f.root = &panelRoot{f: f}
+	f.root.SetPaintsOnlyChildren(true)
 	f.root.SetElement("window")
 	f.root.AddClass("launcher-window")
 	if d.Sheet != nil {
