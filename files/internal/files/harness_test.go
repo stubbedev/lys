@@ -100,9 +100,15 @@ func newHarness(t *testing.T) *harness {
 // newHarnessWith is newHarness with the browser's deps tweak changes.
 func newHarnessWith(t *testing.T, tweak func(*filebrowser.Deps)) *harness {
 	t.Helper()
-	conf := config.Defaults()
-	conf.Animations.Enabled = false
-	theme := apptheme.New(conf)
+	hs := newHost(t)
+	hs.start(tweak)
+	return hs
+}
+
+// newHost is a harness without its file manager: its tree, its bin and
+// its loop, for start to open the file manager in.
+func newHost(t *testing.T) *harness {
+	t.Helper()
 	data := filepath.Join(t.TempDir(), "data")
 	hs := &harness{
 		t: t, root: browsertest.Tree(t), clip: &clip{}, trash: filepath.Join(data, "Trash"),
@@ -120,10 +126,19 @@ func newHarnessWith(t *testing.T, tweak func(*filebrowser.Deps)) *harness {
 		}
 	}()
 	t.Cleanup(hs.end)
+	return hs
+}
+
+// start opens the file manager in hs over the test's deps as tweak
+// changes them; the test MIME database is written only when tweak
+// names none.
+func (hs *harness) start(tweak func(*filebrowser.Deps)) {
+	conf := config.Defaults()
+	conf.Animations.Enabled = false
+	theme := apptheme.New(conf)
 	deps := filebrowser.Deps{
 		Invoke:      hs.Invoke,
-		Font:        treetest.Font(t),
-		MIME:        browsertest.MIME(t),
+		Font:        treetest.Font(hs.t),
 		Home:        hs.root,
 		Places:      func() []filebrowser.Place { return nil },
 		Locations:   func() []filebrowser.Place { return nil },
@@ -135,8 +150,10 @@ func newHarnessWith(t *testing.T, tweak func(*filebrowser.Deps)) *harness {
 	if tweak != nil {
 		tweak(&deps)
 	}
+	if deps.MIME == nil {
+		deps.MIME = browsertest.MIME(hs.t)
+	}
 	hs.f = New(Config{Host: hs, Bin: hs.bin, KeySym: treetest.KeySym, Sheet: theme.Sheet, Browser: deps})
-	return hs
 }
 
 func (hs *harness) end() {

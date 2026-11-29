@@ -11,19 +11,53 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // The startup gate's home holds startupEntries entries. A launch after
 // the first may stat each once and make startupFileOverhead more
 // file-system syscalls to its first frame, and open startupOpened
-// files: 1.5 times the 1,050 and 57 measured (#492), before which it
-// listed the icon theme's 2,200 directories again (8,658 and 2,952 in
-// all) and read every USB interface in sysfs (456 opens).
+// files: 1.5 times the 487 and 24 measured over fixtures alone (#492).
+// Before #492 it listed the icon theme's every directory again and read
+// every USB interface in sysfs.
 const (
 	startupEntries      = 2000
-	startupFileOverhead = 1575
-	startupOpened       = 86
+	startupFileOverhead = 731
+	startupOpened       = 36
 )
+
+// The traced runs read only fixtures, named to them by these variables,
+// so the count is the same on every machine: the home, a data directory
+// holding the MIME database (XDG_DATA_DIRS), and an icon theme of
+// startupIconDirs directories, as a desktop's theme declares hundreds.
+const (
+	startupHomeEnv  = "LYS_FILES_STARTUP_HOME"
+	startupDataEnv  = "LYS_FILES_STARTUP_DATA"
+	startupIconsEnv = "LYS_FILES_STARTUP_ICONS"
+	startupIconDirs = 400
+)
+
+// startupData is a data directory whose MIME database names the types
+// of startupHome's entries, and their icons.
+func startupData(t *testing.T) string {
+	t.Helper()
+	data := t.TempDir()
+	dir := filepath.Join(data, "mime")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"globs2":        "50:image/png:*.png\n50:text/plain:*.txt\n",
+		"generic-icons": "image/png:image-x-generic\ntext/plain:text-x-generic\n",
+		"aliases":       "",
+		"subclasses":    "",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return data
+}
 
 // startupHome is a home folder of startupEntries entries, folders and
 // files of a few kinds.
@@ -52,10 +86,13 @@ func startupHome(t *testing.T) string {
 // MIME database, mount table, USB devices and icon theme, opening home
 // and drawing frames until its listing landed and showed: the frame
 // that reaches the screen first, before which Run lists no USB device.
-func startupWork(home string) func(t *testing.T) func() {
+func startupWork(home, icons string) func(t *testing.T) func() {
 	return func(t *testing.T) func() {
+		widget.SetIconSearchPaths([]string{icons})
+		t.Cleanup(func() { widget.SetIconSearchPaths(nil) })
+		hs := newHost(t)
 		return func() {
-			hs := newHarnessWith(t, func(d *filebrowser.Deps) {
+			hs.start(func(d *filebrowser.Deps) {
 				d.MIME = mime.System()
 				d.Home = home
 				d.Places = func() []filebrowser.Place { return userPlaces(home) }
@@ -81,13 +118,15 @@ func startupWork(home string) func(t *testing.T) func() {
 // budget of files. The total of all syscalls is logged, never gated: it
 // swings with the Go runtime. It counts work, never time.
 func TestStartupToTheFirstFrameReadsWithinBudget(t *testing.T) {
-	home := os.Getenv("LYS_FILES_STARTUP_HOME")
-	cache := os.Getenv("LYS_FILES_STARTUP_CACHE")
+	home, data, icons := os.Getenv(startupHomeEnv), os.Getenv(startupDataEnv), os.Getenv(startupIconsEnv)
 	if home == "" {
-		home, cache = startupHome(t), t.TempDir()
+		home, data, icons = startupHome(t), startupData(t), treetest.IconThemeFixture(t, startupIconDirs)
 	}
-	env := []string{"LYS_FILES_STARTUP_HOME=" + home, "LYS_FILES_STARTUP_CACHE=" + cache, "XDG_CACHE_HOME=" + cache}
-	runs, traced := treetest.Syscalls(t, env, 2, startupWork(home))
+	env := []string{
+		startupHomeEnv + "=" + home, startupDataEnv + "=" + data, startupIconsEnv + "=" + icons,
+		"XDG_CACHE_HOME=" + t.TempDir(), "XDG_DATA_DIRS=" + data, "XDG_CONFIG_DIRS=" + t.TempDir(),
+	}
+	runs, traced := treetest.Syscalls(t, env, 2, startupWork(home, icons))
 	if !traced {
 		return
 	}
