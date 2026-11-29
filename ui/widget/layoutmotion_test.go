@@ -231,3 +231,108 @@ func TestLayoutMotionShadowTracksTheShownEdge(t *testing.T) {
 		t.Errorf("settled at %v of %v, damage %d→%d; want the destination and an idle frame", ShownRect(card), card.Bounds(), dmg, DamageGeneration())
 	}
 }
+
+// redTop is the first row the scene paints red down its middle, -1
+// when none.
+func (s *motionScene) redTop() int {
+	for y := range 120 {
+		if s.red(y) {
+			return y
+		}
+	}
+	return -1
+}
+
+// springing reports whether w's layout motion is under way.
+func springing(w Widget) bool {
+	n := nodeOf(w)
+	return n.motion != nil && n.motion.spring.Running()
+}
+
+// A scroll step carries a widget with a layout motion along with the
+// rest of the content, shown where it is laid out on the step's frame,
+// with no spring started; a move within its parent there still springs.
+func TestLayoutMotionRidesAScrollStepAndSpringsOnlyWithinItsParent(t *testing.T) {
+	s := newMotionScene(t)
+	content := NewBox(Column, 0, 0)
+	mover := swatch("moving")
+	for i := range 8 {
+		if i == 2 {
+			content.Append(mover, false)
+			continue
+		}
+		content.Append(swatch(), false)
+	}
+	sc := NewScroll(content)
+	s.root.Append(sc, true)
+	s.frame()
+	if !s.red(50) {
+		t.Fatal("the swatch did not paint at its first rect")
+	}
+	for i, y := range []int{10, 20, 35} {
+		sc.SetOffset(0, y)
+		s.frame()
+		if springing(mover) || ShownRect(mover) != mover.Bounds() {
+			t.Fatalf("scroll step %d: shown at %v of %v, springing %v; want it carried to its laid-out rect at once", i, ShownRect(mover), mover.Bounds(), springing(mover))
+		}
+		s.step()
+	}
+	content.InsertAt(0, swatch("new"), false)
+	s.frame()
+	if !springing(mover) || ShownRect(mover) == mover.Bounds() {
+		t.Errorf("a sibling inserted above it left it shown at %v of %v, springing %v; want it springing down", ShownRect(mover), mover.Bounds(), springing(mover))
+	}
+}
+
+// A widget with a layout motion inside a parent that springs moves with
+// the parent's spring, starting none of its own; and an ancestor moved
+// by a resize, a centred column following the window's width, carries
+// it without a spring.
+func TestLayoutMotionRidesAnAncestorsMove(t *testing.T) {
+	t.Run("a springing parent", func(t *testing.T) {
+		s := newMotionScene(t)
+		outer := NewBox(Column, 0, 0)
+		outer.AddClass("moving")
+		inner := swatch("moving")
+		outer.Append(inner, false)
+		s.root.Append(outer, false)
+		s.frame()
+		s.root.InsertAt(0, swatch("new"), false)
+		s.frame()
+		if !springing(outer) {
+			t.Fatal("the parent does not spring after a sibling went in above it")
+		}
+		for i := range 30 {
+			s.step()
+			s.frame()
+			if springing(inner) {
+				t.Fatalf("frame %d of the parent's spring started the child's own", i)
+			}
+			if got, want := s.redTop(), ShownRect(outer).Y; got != want {
+				t.Fatalf("frame %d: the child paints from y %d, its springing parent is shown at %d; want it carried along", i, got, want)
+			}
+		}
+	})
+	t.Run("a resize", func(t *testing.T) {
+		s := newMotionScene(t)
+		column := NewBox(Column, 0, 0)
+		mover := NewBox(Column, 0, 0)
+		mover.AddClass("moving")
+		mover.SetSizeRequest(40, 20)
+		column.Append(mover, false)
+		s.root.AppendAligned(column, false, AlignCenter)
+		s.frame()
+		before := mover.Bounds()
+		s.root.Arrange(render.Rect{W: 80, H: 120})
+		AttachAnimations(&s.clock)
+		CollectDamage(s.root)
+		if mover.Bounds().X == before.X {
+			t.Fatal("the resize did not move the centred column")
+		}
+		s.cv.Clear(s.cv.Rect(), 0)
+		s.root.Paint(s.cv)
+		if springing(mover) || ShownRect(mover) != mover.Bounds() {
+			t.Errorf("after the resize it is shown at %v of %v, springing %v; want it carried with its column", ShownRect(mover), mover.Bounds(), springing(mover))
+		}
+	})
+}

@@ -46,8 +46,37 @@ func (n *node) LayoutMotion() LayoutMotion { return n.layoutMotion }
 type layoutMotionState struct {
 	spring *anim.Spring
 	// target is the laid-out rect it heads for, cur the rect it is
-	// shown at now.
+	// shown at now, both from the origin its parent lays it out from:
+	// a move of an ancestor, a scroll step among them, carries the
+	// widget along where it stands in its parent, and only a move
+	// within the parent springs.
 	target, cur render.Rect
+}
+
+// motionOrigin is the point n's parent lays it out from: the parent's
+// origin, less the offset a scroll arranged its child at.
+func (n *node) motionOrigin() (x, y int) {
+	pn := n.parentNode
+	if pn == nil {
+		return 0, 0
+	}
+	x, y = pn.bounds.X, pn.bounds.Y
+	if s, ok := n.parent.(*Scroll); ok {
+		x, y = x-s.arrOffX, y-s.arrOffY
+	}
+	return x, y
+}
+
+// fromOrigin is r in the coordinates n's parent lays it out in, and
+// toOrigin r back in the tree's.
+func (n *node) fromOrigin(r render.Rect) render.Rect {
+	x, y := n.motionOrigin()
+	return shifted(r, -x, -y)
+}
+
+func (n *node) toOrigin(r render.Rect) render.Rect {
+	x, y := n.motionOrigin()
+	return shifted(r, x, y)
 }
 
 // motionSpring maps a motion to its spring.
@@ -87,7 +116,7 @@ func (n *node) moving(w Widget) bool {
 		}
 		return false
 	}
-	b := n.bounds
+	b := n.fromOrigin(n.bounds)
 	if n.motion == nil {
 		start := b
 		if inserted {
@@ -97,7 +126,7 @@ func (n *node) moving(w Widget) bool {
 		mo := n.motion
 		mo.spring = anim.NewSpring(n, motionSpring(m), rectComps(start), func(pos []float64) {
 			next := compsRect(pos)
-			n.InvalidateRect(mo.cur.Union(next))
+			n.InvalidateRect(n.toOrigin(mo.cur.Union(next)))
 			shapeGen.Add(1)
 			mo.cur = next
 		})
@@ -135,7 +164,7 @@ func (n *node) parentShownBefore(walk uint64) bool {
 // destination, where it hit-tests. What does not fit the shown rect is
 // clipped to it, its ink kept.
 func (n *node) paintMoving(cv *render.Canvas, w Widget) {
-	t, c := n.bounds, n.motion.cur
+	t, c := n.bounds, n.toOrigin(n.motion.cur)
 	if c.Empty() {
 		return
 	}
@@ -152,7 +181,7 @@ func (n *node) paintMoving(cv *render.Canvas, w Widget) {
 // springs with the content.
 func ShownRect(w Widget) render.Rect {
 	if n := nodeOf(w); n != nil && n.motion != nil {
-		return n.motion.cur
+		return n.toOrigin(n.motion.cur)
 	}
 	if b, ok := w.(Boundser); ok {
 		return b.Bounds()
