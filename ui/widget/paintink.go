@@ -171,6 +171,23 @@ func (r *Revealer) paintsInSlot() bool {
 	return false
 }
 
+// ownInk of a rich label reaches as far as its runs, as its last
+// layout placed them, pass its box.
+func (l *RichLabel) ownInk() (Widget, render.Insets, bool) {
+	return l, reachPast(l.runsInk, l.bounds), true
+}
+
+// reachPast is how far r reaches past each edge of box.
+func reachPast(r, box render.Rect) render.Insets {
+	if r.Empty() {
+		return render.Insets{}
+	}
+	return render.Insets{
+		Top: max(0, box.Y-r.Y), Left: max(0, box.X-r.X),
+		Bottom: max(0, r.Y+r.H-box.Y-box.H), Right: max(0, r.X+r.W-box.X-box.W),
+	}
+}
+
 func (i *Icon) ownInk() (Widget, render.Insets, bool) {
 	v := i.style(i)
 	if v.Has(style.PropIconTransform) && v.IconXform.M != render.Identity {

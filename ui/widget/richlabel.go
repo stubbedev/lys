@@ -36,6 +36,9 @@ func BaseVariants(base *render.Typeface) VariantFunc {
 // OnLinkClick makes them clickable with a hand cursor.
 type RichLabel struct {
 	node
+	// runsInk is what Paint draws for the runs as Arrange last laid them
+	// out (inkExtent), for the label's ink.
+	runsInk  render.Rect
 	base     render.Font
 	faces    faceCache
 	variants VariantFunc
@@ -415,13 +418,45 @@ func (l *RichLabel) Arrange(r render.Rect) {
 		l.retext()
 	}
 	border, content := boxRects(boxOf(l.style(l), render.Insets{}), r)
-	l.node.Arrange(border)
 	l.content = content
 	if l.wrap {
 		l.reflow(content.W)
-		return
+	} else {
+		l.fit(content.W)
 	}
-	l.fit(content.W)
+	l.runsInk = l.inkExtent(border)
+	l.node.Arrange(border)
+}
+
+// inkExtent is what Paint draws for the runs laid out in border: each
+// run's glyph box at its shifted baseline, which its background fills,
+// grown by its size for overhanging glyphs and decorations, and the
+// selection bands across the border box's height.
+func (l *RichLabel) inkExtent(border render.Rect) render.Rect {
+	var ink render.Rect
+	line := func(runs []*richRun, lineX float64, baseline int) {
+		x := lineX
+		for _, r := range runs {
+			px := l.runPx(r.style)
+			y := baseline - int(math.Round(r.style.Shift*px))
+			top := y - int(math.Ceil(r.sh.Ascent()))
+			box := render.Rect{X: int(math.Round(x)), Y: top, W: int(math.Ceil(r.sh.Advance())), H: y + int(math.Ceil(r.sh.Descent())) - top}
+			ink = ink.Union(render.UniformInsets(int(math.Ceil(px))).Grow(box))
+			ink = ink.Union(render.Rect{X: box.X, Y: border.Y, W: box.W, H: border.H})
+			x += r.sh.Advance()
+		}
+	}
+	if l.wrap && l.lines != nil {
+		for i, ln := range l.lines {
+			x, baseline := l.rowGeom(i)
+			line(ln.runs, x, baseline)
+		}
+		return ink
+	}
+	if lineX, baseline, ok := l.lineGeom(); ok {
+		line(l.shaped, lineX, baseline)
+	}
+	return ink
 }
 
 // reflow lays the wrapped rows out to width w: the whole text on one

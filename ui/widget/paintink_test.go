@@ -194,6 +194,13 @@ func cullingTree(t *testing.T) (Widget, int, int) {
 	shown.SetRevealed(true)
 	root.Append(shown, false)
 	root.Append(NewSheet(NewLabel(face, 14, "panel", 0), NewLabel(face, 14, "under a closed sheet", 0), SheetBottom), false)
+	root.Append(NewRichLabel(face, 14, "rich <b>bold</b> <i>slanted</i> <span background='#ff0'>marked</span> <u>under</u> x<sup>2</sup>", 0), false)
+	tight := NewRichLabel(face, 14, "a rich label far wider than its slot <big>BIG</big>", 0)
+	tight.SetSizeRequest(40, 8)
+	squeezedRich := NewBox(Row, 0, 0)
+	squeezedRich.SetSizeRequest(40, 8)
+	squeezedRich.Append(tight, false)
+	root.Append(squeezedRich, false)
 	const w, h = 320, 1200
 	t.Cleanup(Host(root, new(anim.Clock)))
 	SizeWithin(root, Size{W: w, H: h})
@@ -360,7 +367,10 @@ func TestTheAuditedKitWidgetsAreBounded(t *testing.T) {
 		},
 		"segment indicator": func() Widget { return NewSegmentIndicator(4) },
 		"chip box":          func() Widget { return NewChipBox() },
-		"revealer at rest":  func() Widget { r := NewRevealer(NewLabel(face, 14, "shown", 0)); r.SetRevealed(true); return r },
+		"rich label": func() Widget {
+			return NewRichLabel(face, 14, "plain <b>bold</b> <span background='#ff0'>marked</span>", 0)
+		},
+		"revealer at rest": func() Widget { r := NewRevealer(NewLabel(face, 14, "shown", 0)); r.SetRevealed(true); return r },
 	} {
 		w := mk()
 		col := farColumn(t, w)
