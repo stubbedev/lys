@@ -261,8 +261,9 @@ func (db *Database) readPairs(path string, add func(a, b string)) {
 	}
 }
 
-// canonical resolves an alias.
-func (db *Database) canonical(mimeType string) string {
+// Canonical is mimeType with its alias resolved: the type itself when it
+// is no alias.
+func (db *Database) Canonical(mimeType string) string {
 	if c, ok := db.aliases[mimeType]; ok {
 		return c
 	}
@@ -274,7 +275,7 @@ func (db *Database) canonical(mimeType string) string {
 // is_subclass. Beyond the subclasses file every text/* is a
 // text/plain and every non-inode type an application/octet-stream.
 func (db *Database) IsA(mimeType, base string) bool {
-	mimeType, base = db.canonical(mimeType), db.canonical(base)
+	mimeType, base = db.Canonical(mimeType), db.Canonical(base)
 	seen := map[string]bool{}
 	var walk func(t string) bool
 	walk = func(t string) bool {
@@ -292,7 +293,7 @@ func (db *Database) IsA(mimeType, base string) bool {
 			return true
 		}
 		for _, p := range db.parents[t] {
-			if walk(db.canonical(p)) {
+			if walk(db.Canonical(p)) {
 				return true
 			}
 		}
@@ -310,7 +311,7 @@ func (db *Database) Comment(mimeType string) string { return db.CommentIn(mimeTy
 // translates it to, each tried as written ("pt_BR") and then as its
 // language alone ("pt"), else in English.
 func (db *Database) CommentIn(mimeType string, langs []string) string {
-	comments := db.commentsOf(db.canonical(mimeType))
+	comments := db.commentsOf(db.Canonical(mimeType))
 	for _, lang := range langs {
 		lang = strings.ReplaceAll(lang, "-", "_")
 		if c, ok := comments[lang]; ok {
@@ -379,10 +380,10 @@ func readComments(path string) (map[string]string, bool) {
 // types an app can open it as, most specific first. Unlike IsA it does
 // not end in Unknown, which every file is.
 func (db *Database) Lineage(mimeType string) []string {
-	lineage := []string{db.canonical(mimeType)}
+	lineage := []string{db.Canonical(mimeType)}
 	for i := 0; i < len(lineage); i++ {
 		for _, p := range db.parents[lineage[i]] {
-			if p = db.canonical(p); !slices.Contains(lineage, p) {
+			if p = db.Canonical(p); !slices.Contains(lineage, p) {
 				lineage = append(lineage, p)
 			}
 		}

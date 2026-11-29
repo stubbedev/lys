@@ -1,9 +1,10 @@
-// Package opener opens a file or URI with the user's default app: the
-// target's mimetype (x-scheme-handler/<scheme> for a URI, the
-// shared-mime-info glob and magic answer for a file), the default app the
-// mimeapps.list files name for it or its nearest parent type, launched
-// through its desktop entry. It is the opener behind lys's OpenURI
-// portal, and the shell's own links open through it.
+// Package opener is the one place lys decides which app opens what, and
+// opens it: the target's mimetype (x-scheme-handler/<scheme> for a URI,
+// the shared-mime-info glob and magic answer for a file), the app the
+// XDG mime-apps spec resolves for it (Resolver), launched through its
+// desktop entry. Every lys component that opens a file or URI, offers
+// the apps for one or names a default goes through it, and so does
+// lys's portal backend where it picks apps.
 package opener
 
 import (
@@ -14,7 +15,6 @@ import (
 	"github.com/stubbedev/lys/lib/fileuri"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
-	"github.com/stubbedev/lys/desktop/mime"
 )
 
 // Target is what Open opens: an absolute local path, or a URI with a
@@ -87,49 +87,31 @@ func (e *NoHandlerError) Error() string {
 	return fmt.Sprintf("opener: no application opens %s (%s)", e.Target, e.MIMEType)
 }
 
-// resolver picks the app a target opens with from one read of the
-// mimetype database, the installed apps and the mimeapps.list files.
-type resolver struct {
-	mime  *mime.Database
-	apps  []desktopentry.App
-	lists desktopentry.MimeApps
-}
-
-func systemResolver() resolver {
-	return resolver{
-		mime:  mime.System(),
-		apps:  desktopentry.AllApps(desktopentry.ApplicationDirs()),
-		lists: desktopentry.ReadMimeApps(desktopentry.MimeAppsLists()),
-	}
-}
-
 // mimeType is t's mimetype: x-scheme-handler/<scheme> for a URI, the
 // file's type for a path.
-func (r resolver) mimeType(t Target) (string, error) {
+func (r Resolver) mimeType(t Target) (string, error) {
 	if t.path == "" {
 		return "x-scheme-handler/" + t.scheme, nil
 	}
 	return r.mime.TypeOfFile(t.path)
 }
 
-// handler is the app t opens with and t's mimetype: the default for the
-// type, else for its nearest parent type; a *NoHandlerError when none
-// has one.
-func (r resolver) handler(t Target) (desktopentry.App, string, error) {
+// handler is the app t opens with, its mimetype's Default, and the
+// mimetype; a *NoHandlerError when it has none.
+func (r Resolver) handler(t Target) (desktopentry.App, string, error) {
 	mimeType, err := r.mimeType(t)
 	if err != nil {
 		return desktopentry.App{}, "", fmt.Errorf("opener: open %s: %w", t, err)
 	}
-	for _, candidate := range r.mime.Lineage(mimeType) {
-		if app, ok := r.lists.Default(r.apps, candidate); ok {
-			return app, mimeType, nil
-		}
+	app, ok := r.Default(mimeType)
+	if !ok {
+		return desktopentry.App{}, mimeType, &NoHandlerError{Target: t, MIMEType: mimeType}
 	}
-	return desktopentry.App{}, mimeType, &NoHandlerError{Target: t, MIMEType: mimeType}
+	return app, mimeType, nil
 }
 
 // open opens t with its handler in ctx.
-func (r resolver) open(t Target, ctx desktopentry.LaunchContext) error {
+func (r Resolver) open(t Target, ctx desktopentry.LaunchContext) error {
 	app, mimeType, err := r.handler(t)
 	if err != nil {
 		return err
@@ -147,5 +129,5 @@ func Open(target string, ctx desktopentry.LaunchContext) error {
 	if err != nil {
 		return err
 	}
-	return systemResolver().open(t, ctx)
+	return System().open(t, ctx)
 }

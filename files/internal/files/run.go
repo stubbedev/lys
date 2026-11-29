@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/vfs"
@@ -455,7 +456,7 @@ func (h *host) OpenTerminal(dir string) {
 }
 
 func (h *host) Apps(mimeType string) []desktopentry.App {
-	return slices.DeleteFunc(desktopentry.RecommendedFor(desktopentry.ApplicationDirs(), desktopentry.MimeAppsLists(), mimeType), func(a desktopentry.App) bool {
+	return slices.DeleteFunc(opener.System().Apps(mimeType), func(a desktopentry.App) bool {
 		return a.ID == desktopentry.FileID(AppID)
 	})
 }

@@ -4,51 +4,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
-
-// writeApp installs a desktop entry whose Exec is sh, which is on PATH.
-func writeApp(t *testing.T, dir, id, mimes string) {
-	t.Helper()
-	body := "[Desktop Entry]\nType=Application\nName=" + id + "\nExec=sh\nMimeType=" + mimes + "\n"
-	if err := os.WriteFile(filepath.Join(dir, id), []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func ids(apps []App) []string {
-	var out []string
-	for _, a := range apps {
-		out = append(out, a.ID)
-	}
-	return out
-}
-
-func TestRecommendedFor(t *testing.T) {
-	apps := t.TempDir()
-	writeApp(t, apps, "viewer.desktop", "image/png;")
-	writeApp(t, apps, "editor.desktop", "image/png;text/plain;")
-	writeApp(t, apps, "browser.desktop", "text/html;")
-	writeApp(t, apps, "hidden.desktop", "image/png;")
-	user, system := filepath.Join(t.TempDir(), "mimeapps.list"), filepath.Join(t.TempDir(), "mimeapps.list")
-	_ = os.WriteFile(user, []byte("[Default Applications]\nimage/png=gone.desktop;editor.desktop;\n[Removed Associations]\nimage/png=hidden.desktop;\n"), 0o600)
-	_ = os.WriteFile(system, []byte("[Added Associations]\nimage/png=browser.desktop;hidden.desktop;\n"), 0o600)
-
-	got := ids(RecommendedFor([]string{apps}, []string{user, system}, "image/png"))
-	// The installed default first, then the added browser, then the
-	// declarers; the removed one nowhere, the uninstalled default skipped.
-	if want := []string{"editor.desktop", "browser.desktop", "viewer.desktop"}; !slices.Equal(got, want) {
-		t.Errorf("recommended = %v, want %v", got, want)
-	}
-	if got := ids(RecommendedFor([]string{apps}, nil, "text/plain")); !slices.Equal(got, []string{"editor.desktop"}) {
-		t.Errorf("text/plain = %v", got)
-	}
-	if got := RecommendedFor([]string{apps}, nil, "video/mp4"); len(got) != 0 {
-		t.Errorf("an unhandled type = %v", ids(got))
-	}
-}
 
 func TestSetDefaultKeepsTheFile(t *testing.T) {
 	cfg := t.TempDir()
@@ -72,63 +30,6 @@ func TestSetDefaultKeepsTheFile(t *testing.T) {
 	data, _ = os.ReadFile(path)
 	if s := string(data); !strings.Contains(s, "[Default Applications]\nvideo/mp4=x.desktop;\n") || !strings.Contains(s, "[Added Associations]\nvideo/mp4=x.desktop;\n") {
 		t.Errorf("fresh file =\n%s", s)
-	}
-}
-
-func TestMimeAppsListsOrder(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", "/c")
-	t.Setenv("XDG_CONFIG_DIRS", "/etc/xdg")
-	t.Setenv("XDG_DATA_HOME", "/d")
-	t.Setenv("XDG_DATA_DIRS", "/usr/share")
-	t.Setenv("XDG_CURRENT_DESKTOP", "Hyprland")
-	got := MimeAppsLists()
-	want := []string{
-		"/c/hyprland-mimeapps.list", "/c/mimeapps.list",
-		"/etc/xdg/hyprland-mimeapps.list", "/etc/xdg/mimeapps.list",
-		"/d/applications/hyprland-mimeapps.list", "/d/applications/mimeapps.list",
-		"/usr/share/applications/hyprland-mimeapps.list", "/usr/share/applications/mimeapps.list",
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("lists = %v", got)
-	}
-}
-
-func TestDefaultAnswersAsXdgMimeQueryDefault(t *testing.T) {
-	root := t.TempDir()
-	home, sysCfg, data, sysData := filepath.Join(root, "home", ".config"), filepath.Join(root, "sys", "xdg"), filepath.Join(root, "data"), filepath.Join(root, "sysdata")
-	put := func(path, body string) {
-		t.Helper()
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, a := range []string{"firefox", "chromium", "evince", "okular", "imv"} {
-		put(filepath.Join(data, "applications", a+".desktop"), "[Desktop Entry]\nType=Application\nName="+a+"\nExec=sh\nMimeType=x-scheme-handler/https;application/pdf;image/png;\n")
-	}
-	put(filepath.Join(home, "mimeapps.list"), "[Default Applications]\nx-scheme-handler/https=gone.desktop;chromium.desktop;\napplication/pdf=okular.desktop\n")
-	put(filepath.Join(home, "lys-wm-mimeapps.list"), "[Default Applications]\nx-scheme-handler/https=firefox.desktop\n")
-	put(filepath.Join(sysCfg, "mimeapps.list"), "[Default Applications]\nimage/png=imv.desktop;\napplication/pdf=evince.desktop;\n")
-	put(filepath.Join(data, "applications", "mimeapps.list"), "[Default Applications]\nimage/png=evince.desktop;\n")
-	t.Setenv("HOME", filepath.Dir(home))
-	t.Setenv("XDG_CONFIG_HOME", home)
-	t.Setenv("XDG_CONFIG_DIRS", sysCfg)
-	t.Setenv("XDG_DATA_HOME", data)
-	t.Setenv("XDG_DATA_DIRS", sysData)
-	for _, c := range []struct{ desktop, mimeType, want string }{
-		{"", "x-scheme-handler/https", "chromium.desktop"},
-		{"", "application/pdf", "okular.desktop"},
-		{"", "image/png", "imv.desktop"},
-		{"lys-wm", "x-scheme-handler/https", "firefox.desktop"},
-		{"lys-wm", "application/pdf", "okular.desktop"},
-		{"lys-wm", "image/png", "imv.desktop"},
-	} {
-		t.Setenv("XDG_CURRENT_DESKTOP", c.desktop)
-		if got, ok := Default(ApplicationDirs(), MimeAppsLists(), c.mimeType); !ok || got.ID != c.want {
-			t.Errorf("%q %s: %q %v, want %s as xdg-mime query default answers", c.desktop, c.mimeType, got.ID, ok, c.want)
-		}
 	}
 }
 
@@ -173,49 +74,6 @@ func TestSetKeyReplacesOrAddsOneLine(t *testing.T) {
 	}
 	if got := string(SetKey(nil, "Desktop Entry", "Hidden", "true")); got != "[Desktop Entry]\nHidden=true\n" {
 		t.Errorf("new group: %q", got)
-	}
-}
-
-func TestDefaultFallsBackToAddedAssociationsBeforeDeclarers(t *testing.T) {
-	apps := t.TempDir()
-	writeApp(t, apps, "declarer.desktop", "image/png;")
-	writeApp(t, apps, "added.desktop", "")
-	writeApp(t, apps, "removed.desktop", "image/png;")
-	user, system := filepath.Join(t.TempDir(), "mimeapps.list"), filepath.Join(t.TempDir(), "mimeapps.list")
-	_ = os.WriteFile(user, []byte("[Default Applications]\nimage/png=gone.desktop;\n[Removed Associations]\nimage/png=removed.desktop;\n"), 0o600)
-	_ = os.WriteFile(system, []byte("[Added Associations]\nimage/png=removed.desktop;added.desktop;\n"), 0o600)
-	if got, ok := Default([]string{apps}, []string{user, system}, "image/png"); !ok || got.ID != "added.desktop" {
-		t.Errorf("default = %q %v, want the installed added association, the removed one skipped", got.ID, ok)
-	}
-	if got, ok := Default([]string{apps}, []string{user}, "image/png"); !ok || got.ID != "declarer.desktop" {
-		t.Errorf("default without an added association = %q %v, want the declaring app", got.ID, ok)
-	}
-	if got, ok := Default([]string{apps}, []string{user}, "video/mp4"); ok {
-		t.Errorf("an unhandled type = %q, want none", got.ID)
-	}
-}
-
-func TestMimeAppsListsIgnoreRelativeConfigDirs(t *testing.T) {
-	t.Setenv("HOME", "/home/u")
-	t.Setenv("XDG_CONFIG_HOME", "relative")
-	t.Setenv("XDG_CONFIG_DIRS", "/a:relative::/b")
-	t.Setenv("XDG_DATA_HOME", "/d")
-	t.Setenv("XDG_DATA_DIRS", "/usr/share")
-	t.Setenv("XDG_CURRENT_DESKTOP", "")
-	want := []string{
-		"/home/u/.config/mimeapps.list", "/a/mimeapps.list", "/b/mimeapps.list",
-		"/d/applications/mimeapps.list", "/usr/share/applications/mimeapps.list",
-	}
-	if got := MimeAppsLists(); !slices.Equal(got, want) {
-		t.Errorf("lists = %q, want %q", got, want)
-	}
-	t.Setenv("XDG_CONFIG_DIRS", "")
-	want = []string{
-		"/home/u/.config/mimeapps.list", "/etc/xdg/mimeapps.list",
-		"/d/applications/mimeapps.list", "/usr/share/applications/mimeapps.list",
-	}
-	if got := MimeAppsLists(); !slices.Equal(got, want) {
-		t.Errorf("lists without XDG_CONFIG_DIRS = %q, want %q", got, want)
 	}
 }
 

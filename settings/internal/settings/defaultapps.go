@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -55,17 +56,17 @@ func defaultAppsPage(*config.Config) pageSpec {
 var scanApps = desktopentry.AllApps
 
 type appIndex struct {
-	all    []desktopentry.App
-	byType map[string][]desktopentry.App
-	types  []string
-	mime   desktopentry.MimeApps
-	user   desktopentry.UserAssociations
-	names  map[string]string
+	all     []desktopentry.App
+	byType  map[string][]desktopentry.App
+	types   []string
+	resolve opener.Resolver
+	user    desktopentry.UserAssociations
+	names   map[string]string
 }
 
-func indexApps(dirs, lists []string, describe func(mimeType string) string) appIndex {
+func indexApps(dirs []string, describe func(mimeType string) string) appIndex {
 	all := scanApps(dirs)
-	ix := appIndex{byType: map[string][]desktopentry.App{}, mime: desktopentry.ReadMimeApps(lists), names: map[string]string{}}
+	ix := appIndex{byType: map[string][]desktopentry.App{}, names: map[string]string{}}
 	for _, a := range all {
 		if !a.ShouldShow() && len(a.MimeTypes()) == 0 {
 			continue
@@ -79,6 +80,7 @@ func indexApps(dirs, lists []string, describe func(mimeType string) string) appI
 		ix.types = append(ix.types, t)
 		ix.names[t] = cmp.Or(describe(t), t)
 	}
+	ix.resolve = opener.NewResolver(mime.System(), ix.all)
 	slices.SortFunc(ix.types, func(a, b string) int {
 		return cmp.Or(cmp.Compare(strings.ToLower(ix.names[a]), strings.ToLower(ix.names[b])), cmp.Compare(a, b))
 	})
@@ -96,10 +98,11 @@ func mimeDescriber() func(string) string {
 
 func (ix appIndex) candidates(types []string) []desktopentry.App {
 	var out []desktopentry.App
-	for _, a := range ix.all {
-		mimes := a.MimeTypes()
-		if slices.ContainsFunc(types, func(t string) bool { return slices.Contains(mimes, t) }) {
-			out = append(out, a)
+	for _, t := range types {
+		for _, a := range ix.resolve.Associated(t) {
+			if !slices.ContainsFunc(out, func(b desktopentry.App) bool { return b.ID == a.ID }) {
+				out = append(out, a)
+			}
 		}
 	}
 	slices.SortFunc(out, byDisplayName)
@@ -118,7 +121,7 @@ func (ix appIndex) terminals() []desktopentry.App {
 }
 
 func (ix appIndex) current(mimeType string) string {
-	if a, ok := ix.mime.Default(ix.all, mimeType); ok {
+	if a, ok := ix.resolve.Default(mimeType); ok {
 		return a.ID
 	}
 	return ""
@@ -173,8 +176,8 @@ func defaultAppsFooter(k *kit) widget.Widget {
 	d.filter.OnSearchChanged = func(string) { d.showTypes() }
 	d.types = widget.NewItemGroup(newInsetRow(d.filter))
 	d.Append(newSection(k, "settings-section-default-types", d.types), false)
-	dirs, lists := desktopentry.ApplicationDirs(), desktopentry.MimeAppsLists()
-	async(k, func() indexedApps { return withUserAssociations(indexApps(dirs, lists, mimeDescriber())) }, d.reread)
+	dirs := desktopentry.ApplicationDirs()
+	async(k, func() indexedApps { return withUserAssociations(indexApps(dirs, mimeDescriber())) }, d.reread)
 	return d
 }
 
@@ -193,7 +196,7 @@ func (d *defaultApps) write(change func() error) {
 		if err := change(); err != nil {
 			return indexedApps{ix, err}
 		}
-		ix.mime = desktopentry.ReadMimeApps(desktopentry.MimeAppsLists())
+		ix.resolve = opener.NewResolver(mime.System(), ix.all)
 		return withUserAssociations(ix)
 	}, d.reread)
 }

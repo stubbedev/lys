@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -139,7 +140,7 @@ func TestPickingABrowserWritesItsThreeKeysAtOnceFromOneScan(t *testing.T) {
 		t.Fatalf("the rest of the file changed: %q", got)
 	}
 	for _, mimeType := range []string{"x-scheme-handler/http", "x-scheme-handler/https", "text/html"} {
-		if a, ok := desktopentry.Default(desktopentry.ApplicationDirs(), desktopentry.MimeAppsLists(), mimeType); !ok || a.ID != "chromium.desktop" {
+		if a, ok := opener.System().Default(mimeType); !ok || a.ID != "chromium.desktop" {
 			t.Errorf("%s resolves to %q, want chromium.desktop", mimeType, a.ID)
 		}
 	}
@@ -272,11 +273,31 @@ func TestAMalformedUserListIsSaidAndOffersNoReset(t *testing.T) {
 	}
 }
 
+// A type's picker offers the apps associated with it: one the lists
+// add though it declares nothing, and not one they remove.
+func TestAPickerOffersTheAppsTheListsAssociate(t *testing.T) {
+	config := defaultAppsFixture(t)
+	data := os.Getenv("XDG_DATA_HOME")
+	put(t, filepath.Join(data, "applications", "okular.desktop"), "[Desktop Entry]\nType=Application\nName=Okular\nExec=true\n")
+	put(t, filepath.Join(config, "mimeapps.list"), "[Added Associations]\napplication/pdf=okular.desktop;\n[Removed Associations]\napplication/pdf=evince.desktop;\n")
+	ix := indexApps(desktopentry.ApplicationDirs(), mimeDescriber())
+	var got []string
+	for _, a := range ix.candidates([]string{"application/pdf"}) {
+		got = append(got, a.ID)
+	}
+	if !slices.Equal(got, []string{"okular.desktop"}) {
+		t.Errorf("the PDF picker offers %q, want the added okular alone", got)
+	}
+	if got := ix.current("application/pdf"); got != "okular.desktop" {
+		t.Errorf("PDFs open with %q, want the added association", got)
+	}
+}
+
 func TestAFileTypeReadsAsItsDescription(t *testing.T) {
 	defaultAppsFixture(t)
 	data := os.Getenv("XDG_DATA_HOME")
 	put(t, filepath.Join(data, "mime", "application", "pdf.xml"), `<mime-type type="application/pdf"><comment>PDF document</comment><comment xml:lang="zz">ZZ</comment></mime-type>`)
-	ix := indexApps(desktopentry.ApplicationDirs(), desktopentry.MimeAppsLists(), mimeDescriber())
+	ix := indexApps(desktopentry.ApplicationDirs(), mimeDescriber())
 	if got := ix.names["application/pdf"]; got != "PDF document" {
 		t.Fatalf("application/pdf reads %q", got)
 	}

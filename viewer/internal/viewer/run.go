@@ -150,7 +150,7 @@ func (h *host) OpenWith(anchor widget.Boundser, path string) {
 			log.Printf("viewer: the type of %s, taken from its name: %v", path, err)
 			mimeType = h.db.TypeByName(path)
 		}
-		apps := otherApps(desktopentry.ApplicationDirs(), desktopentry.MimeAppsLists(), mimeType)
+		apps := otherApps(opener.NewResolver(h.db, desktopentry.AllApps(desktopentry.ApplicationDirs())), mimeType)
 		h.Invoke(func() { h.openWithMenu(anchor, path, apps) })
 	})
 }

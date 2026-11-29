@@ -8,7 +8,9 @@ package desktopentry
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/lib/i18n"
@@ -77,6 +79,11 @@ func LoadKeyFile(path string) (*KeyFile, error) {
 func (kf *KeyFile) HasGroup(group string) bool {
 	_, ok := kf.groups[group]
 	return ok
+}
+
+// Keys is every key of the group, sorted.
+func (kf *KeyFile) Keys(group string) []string {
+	return slices.Sorted(maps.Keys(kf.groups[group]))
 }
 
 // Raw returns a key's value with no unescaping.

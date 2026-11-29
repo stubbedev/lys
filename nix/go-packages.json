@@ -305,6 +305,7 @@
       "errors",
       "fmt",
       "io/fs",
+      "maps",
       "os",
       "os/exec",
       "path/filepath",
@@ -1039,11 +1040,16 @@
     "imports": [
       "desktop/desktopentry",
       "desktop/mime",
-      "lib/fileuri"
+      "lib/fileuri",
+      "lib/xdg"
     ],
     "external": [
+      "errors",
       "fmt",
+      "io/fs",
+      "log",
       "path/filepath",
+      "slices",
       "strings"
     ],
     "testImports": [
@@ -1051,7 +1057,7 @@
       "lib/testhome"
     ],
     "testExternal": [
-      "errors",
+      "maps",
       "os",
       "testing"
     ]
@@ -3062,6 +3068,7 @@
       "desktop/fileops",
       "desktop/i18n",
       "desktop/mime",
+      "desktop/opener",
       "desktop/shell/apptheme",
       "desktop/shell/preview",
       "desktop/shell/widgets",
@@ -9972,6 +9979,7 @@
       "desktop/identity",
       "desktop/imagedecode",
       "desktop/logging",
+      "desktop/opener",
       "desktop/portal/permissions",
       "desktop/service/lyswm",
       "desktop/settingspage",
@@ -12325,6 +12333,7 @@
       "desktop/config",
       "desktop/desktopentry",
       "desktop/imagedecode",
+      "desktop/opener",
       "desktop/shell/layers",
       "desktop/shell/reveal",
       "desktop/shell/widgets",

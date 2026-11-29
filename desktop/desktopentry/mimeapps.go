@@ -14,138 +14,15 @@ import (
 
 // The mimeapps.list file name and groups (the XDG mime-apps spec).
 const (
-	mimeAppsList = "mimeapps.list"
+	MimeAppsList = "mimeapps.list"
 
-	groupDefault = "Default Applications"
-	groupAdded   = "Added Associations"
-	groupRemoved = "Removed Associations"
+	DefaultApplications = "Default Applications"
+	AddedAssociations   = "Added Associations"
+	RemovedAssociations = "Removed Associations"
 )
 
 // MimeTypes is the entry's MimeType list.
 func (a App) MimeTypes() []string { return a.file.List(DesktopGroup, "MimeType") }
-
-// MimeAppsLists is the mimeapps.list search order, highest priority
-// first: in each directory of the XDG configuration search path
-// ($XDG_CONFIG_HOME, then $XDG_CONFIG_DIRS), then each applications
-// directory, the current desktops' $desktop-mimeapps.list before the
-// plain mimeapps.list.
-func MimeAppsLists() []string {
-	dirs := append(xdg.OS.ConfigSearchPath(), ApplicationDirs()...)
-	desktops := CurrentDesktops()
-	lists := make([]string, 0, len(dirs)*(len(desktops)+1))
-	for _, d := range dirs {
-		for _, desktop := range desktops {
-			lists = append(lists, filepath.Join(d, strings.ToLower(desktop)+"-"+mimeAppsList))
-		}
-		lists = append(lists, filepath.Join(d, mimeAppsList))
-	}
-	return lists
-}
-
-// associations is what the lists say about one type.
-type associations struct {
-	defaults, added []string
-	removed         map[string]bool
-}
-
-// MimeApps is the mimeapps.list files that exist, read once, highest
-// priority first.
-type MimeApps struct{ files []*KeyFile }
-
-// ReadMimeApps reads the lists that exist, in order.
-func ReadMimeApps(lists []string) MimeApps {
-	var m MimeApps
-	for _, path := range lists {
-		if kf, err := LoadKeyFile(path); err == nil {
-			m.files = append(m.files, kf)
-		}
-	}
-	return m
-}
-
-// associations walks the lists, highest priority first. A removal
-// hides an association from its own list and every lower one, so it
-// is applied as the lists are read.
-func (m MimeApps) associations(mimeType string) associations {
-	as := associations{removed: map[string]bool{}}
-	for _, kf := range m.files {
-		for _, id := range kf.List(groupRemoved, mimeType) {
-			as.removed[id] = true
-		}
-		for _, id := range kf.List(groupDefault, mimeType) {
-			if !as.removed[id] && !slices.Contains(as.defaults, id) {
-				as.defaults = append(as.defaults, id)
-			}
-		}
-		for _, id := range kf.List(groupAdded, mimeType) {
-			if !as.removed[id] && !slices.Contains(as.added, id) {
-				as.added = append(as.added, id)
-			}
-		}
-	}
-	return as
-}
-
-// Default is the app mimeType opens with, by the mime-apps spec: the
-// first installed default the lists name, in their order and not removed
-// by a list above, else the first installed added association, else the
-// first installed app that declares the type and no list removed.
-func Default(dirs, lists []string, mimeType string) (App, bool) {
-	return ReadMimeApps(lists).Default(AllApps(dirs), mimeType)
-}
-
-// Default is the package Default over apps already listed and lists
-// already read, for a caller resolving many types from one scan.
-func (m MimeApps) Default(all []App, mimeType string) (App, bool) {
-	as := m.associations(mimeType)
-	for _, id := range slices.Concat(as.defaults, as.added) {
-		if i := slices.IndexFunc(all, func(a App) bool { return a.ID == id }); i >= 0 {
-			return all[i], true
-		}
-	}
-	for _, a := range all {
-		if !as.removed[a.ID] && slices.Contains(a.MimeTypes(), mimeType) {
-			return a, true
-		}
-	}
-	return App{}, false
-}
-
-// RecommendedFor is g_app_info_get_recommended_for_type: the installed
-// apps for mimeType - the default first, then the added associations,
-// then every app declaring the type - without the removed ones.
-func RecommendedFor(dirs, lists []string, mimeType string) []App {
-	as := ReadMimeApps(lists).associations(mimeType)
-	all := AllApps(dirs)
-	byID := make(map[string]App, len(all))
-	for _, a := range all {
-		byID[a.ID] = a
-	}
-	var out []App
-	seen := map[string]bool{}
-	add := func(id string) {
-		if a, ok := byID[id]; ok && !seen[id] && !as.removed[id] {
-			seen[id] = true
-			out = append(out, a)
-		}
-	}
-	// The default counts only when installed, as gio skips a stale one.
-	for _, id := range as.defaults {
-		if _, ok := byID[id]; ok {
-			add(id)
-			break
-		}
-	}
-	for _, id := range as.added {
-		add(id)
-	}
-	for _, a := range all {
-		if slices.Contains(a.MimeTypes(), mimeType) {
-			add(a.ID)
-		}
-	}
-	return out
-}
 
 // SetDefault is g_app_info_set_as_default_for_type: id becomes the
 // default for mimeType in the user's mimeapps.list and the first of
@@ -155,7 +32,7 @@ func SetDefault(id, mimeType string) error { return SetDefaults(id, []string{mim
 // SetDefaults makes id the default for every one of mimeTypes, as
 // SetDefault does for one, in one atomic replacement of the user's
 // mimeapps.list: other groups, keys and comments are kept byte for byte,
-// and a desktop-specific list is read by Default but never written. It
+// and a desktop-specific list is never written. It
 // is an error when the user has no configuration directory.
 func SetDefaults(id string, mimeTypes []string) error {
 	path, data, err := readUserList()
@@ -165,13 +42,13 @@ func SetDefaults(id string, mimeTypes []string) error {
 	lines := splitLines(data)
 	kf, parseErr := ParseKeyFile(data)
 	for _, mimeType := range mimeTypes {
-		lines = setListKey(lines, groupDefault, mimeType, []string{id})
+		lines = setListKey(lines, DefaultApplications, mimeType, []string{id})
 		var added []string
 		if parseErr == nil {
-			added = kf.List(groupAdded, mimeType)
+			added = kf.List(AddedAssociations, mimeType)
 		}
 		added = append([]string{id}, slices.DeleteFunc(added, func(s string) bool { return s == id })...)
-		lines = setListKey(lines, groupAdded, mimeType, added)
+		lines = setListKey(lines, AddedAssociations, mimeType, added)
 	}
 	return writeUserList(path, lines)
 }
@@ -199,7 +76,7 @@ func ResetTypeAssociations(mimeTypes []string) error {
 	return writeUserList(path, kept)
 }
 
-var userGroups = []string{groupDefault, groupAdded, groupRemoved}
+var userGroups = []string{DefaultApplications, AddedAssociations, RemovedAssociations}
 
 // UserAssociations is what the user's own mimeapps.list says about
 // types, read once.
@@ -212,12 +89,12 @@ func ReadUserAssociations() (UserAssociations, error) {
 	if !ok {
 		return UserAssociations{}, nil
 	}
-	kf, err := LoadKeyFile(filepath.Join(config, mimeAppsList))
+	kf, err := LoadKeyFile(filepath.Join(config, MimeAppsList))
 	switch {
 	case os.IsNotExist(err):
 		return UserAssociations{}, nil
 	case err != nil:
-		return UserAssociations{}, fmt.Errorf("desktopentry: reading the user's %s: %w", mimeAppsList, err)
+		return UserAssociations{}, fmt.Errorf("desktopentry: reading the user's %s: %w", MimeAppsList, err)
 	}
 	return UserAssociations{file: kf}, nil
 }
@@ -241,7 +118,7 @@ func readUserList() (string, []byte, error) {
 	if !ok {
 		return "", nil, errors.New("neither XDG_CONFIG_HOME nor HOME is an absolute path")
 	}
-	path := filepath.Join(config, mimeAppsList)
+	path := filepath.Join(config, MimeAppsList)
 	data, err := os.ReadFile(path) //nolint:gosec // the user's own mimeapps.list
 	if err != nil && !os.IsNotExist(err) {
 		return "", nil, err

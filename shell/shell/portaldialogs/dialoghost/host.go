@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -719,20 +720,20 @@ func (h *Dialogs) hide() {
 }
 
 // CandidateApps is the chooser's list: the given
-// app ids' entries, else the apps recommended for the type, else every app.
+// app ids' entries, else the apps that open the type, else every app.
 func CandidateApps(choices []string, contentType string) []desktopentry.App {
-	dirs := desktopentry.ApplicationDirs()
 	if len(choices) > 0 {
 		ids := make([]string, len(choices))
 		for i, id := range choices {
 			ids[i] = desktopentry.FileID(id)
 		}
-		return desktopentry.FindApps(dirs, ids)
+		return desktopentry.FindApps(desktopentry.ApplicationDirs(), ids)
 	}
+	r := opener.System()
 	if contentType != "" {
-		if rec := desktopentry.RecommendedFor(dirs, desktopentry.MimeAppsLists(), contentType); len(rec) > 0 {
-			return rec
+		if apps := r.Apps(contentType); len(apps) > 0 {
+			return apps
 		}
 	}
-	return desktopentry.AllApps(dirs)
+	return r.All()
 }

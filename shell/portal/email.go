@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -57,7 +58,7 @@ func composeEmail(options Vardict, token string) error {
 	if err != nil {
 		return err
 	}
-	app, ok := desktopentry.Default(desktopentry.ApplicationDirs(), desktopentry.MimeAppsLists(), mailtoType)
+	app, ok := opener.System().Default(mailtoType)
 	if !ok {
 		return errNoMailClient
 	}

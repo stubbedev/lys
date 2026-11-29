@@ -12,6 +12,8 @@ import (
 	"github.com/stubbedev/lys/desktop/argpaths"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/exif"
@@ -488,7 +490,7 @@ func TestOpenWithListsEveryOtherAppForTheType(t *testing.T) {
 	writeFile(t, filepath.Join(apps, "player.desktop"), []byte("[Desktop Entry]\nType=Application\nName=Player\nExec=player %f\nMimeType=video/mp4;\n"))
 	ids := func(mimeType string) []string {
 		var out []string
-		for _, a := range otherApps([]string{apps}, nil, mimeType) {
+		for _, a := range otherApps(opener.NewResolver(mime.Load(nil), desktopentry.AllApps([]string{apps})), mimeType) {
 			out = append(out, a.ID)
 		}
 		return out

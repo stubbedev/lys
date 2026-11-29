@@ -46,12 +46,8 @@ func (f fixture) ran(t *testing.T, name string) string {
 	return f.tools[name].Ran(t)
 }
 
-func testResolver() resolver {
-	return resolver{
-		mime:  mime.Load([]string{os.Getenv("XDG_DATA_HOME")}),
-		apps:  desktopentry.AllApps(desktopentry.ApplicationDirs()),
-		lists: desktopentry.ReadMimeApps(desktopentry.MimeAppsLists()),
-	}
+func testResolver() Resolver {
+	return NewResolver(mime.Load([]string{os.Getenv("XDG_DATA_HOME")}), desktopentry.AllApps(desktopentry.ApplicationDirs()))
 }
 
 func TestParseTarget(t *testing.T) {
