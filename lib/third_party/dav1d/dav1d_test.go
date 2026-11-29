@@ -170,11 +170,17 @@ func decodeWith(t *testing.T, data []byte, s Settings, ivf bool) []*Picture {
 	return pics
 }
 
-// raceFixtures are the streams the race detector decodes, which between
+// isRaceFixture reports the streams the race detector decodes, which between
 // them take every path that runs concurrently: tile columns in parallel,
 // and the pipelined deblocking, CDEF, superres and loop restoration at 8
 // and 16 bits. The plain run decodes every stream.
-var raceFixtures = map[string]bool{"tiles8.obu": true, "superres8.obu": true, "inter8.obu": true, "intra10.obu": true}
+func isRaceFixture(name string) bool {
+	switch name {
+	case "tiles8.obu", "superres8.obu", "inter8.obu", "intra10.obu":
+		return true
+	}
+	return false
+}
 
 // checkFixture decodes a stream on one goroutine and on four, and holds
 // both to dav1d's md5; under the race detector only on four.
@@ -206,7 +212,7 @@ func checkFixture(t *testing.T, dir string, fx fixture) {
 func TestBitExactWithDav1d(t *testing.T) {
 	for _, fx := range readFixtures(t, "md5.txt") {
 		t.Run(fx.desc, func(t *testing.T) {
-			if raceEnabled && !raceFixtures[fx.name] {
+			if raceEnabled && !isRaceFixture(fx.name) {
 				t.Skip("not one of the race fixtures")
 			}
 			checkFixture(t, "testdata", fx)
