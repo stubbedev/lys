@@ -311,12 +311,14 @@ type Browser struct {
 	// and pictures holds the pictures they decode.
 	previewLoader func(context.Context, preview.Request) preview.Content
 	pictures      *preview.Pictures
-	// thumbnailer makes the thumbnails; thumbs are the browse's, and
+	// thumbnailer makes the thumbnails; thumbs are the browse's,
 	// thumbWork the lookups running and the thumbnails they made that
-	// the loop has not taken yet.
+	// the loop has not taken yet, and spawnThumb what starts a lookup's
+	// worker.
 	thumbnailer *thumbnail.Thumbnailer
 	thumbs      *thumbSet
 	thumbWork   handoff.Handoffs
+	spawnThumb  func(func())
 	// kinds names the types the Kind column shows; items are the
 	// browse's folder counts the Size column shows, counted
 	// countWorkers at a time through countSlots.
@@ -339,6 +341,7 @@ func New(d Deps, setFocus func(widget.Widget) error) *Browser {
 		now: time.Now, kinds: newKindNamer(d.MIME), items: newItemSet(), countSlots: make(chan struct{}, countWorkers),
 	}
 	c.previewLoader = c.loadPreview
+	c.spawnThumb = c.offLoop.Go
 	if c.mounts == nil {
 		c.mounts = vfs.NewMounts()
 	}
@@ -963,8 +966,7 @@ type ui struct {
 	list               *widget.List
 	grid               *widget.GridView
 	listView, gridView *typeAhead
-	colHeader          *widget.Box
-	colRow             *columnRow
+	colHeader          *columnRow
 	sortButtons        [4]*widget.Button
 	sortLabels         [4]*widget.Label
 	columns            [3]widget.Widget
@@ -1165,9 +1167,7 @@ func (c *Browser) views(u *ui) widget.Widget {
 		grips[i], cols[i] = c.columnGrip(i), c.sortButton(u, intconv.Clamp[SortColumn](i+1))
 	}
 	u.columns = cols
-	u.colRow = newColumnRow(lead, cols, grips, c.columns, columnGap())
-	u.colHeader = rowBox("file-chooser-colheader", viewsInset()+th.Padding)
-	u.colHeader.Append(u.colRow, true)
+	u.colHeader = newColumnRow("file-chooser-colheader", rowShape{pad: viewsInset() + th.Padding, spacing: columnGap()}, nil, lead, cols, grips, c.columns)
 
 	u.list = widget.NewList[widget.Widget](rows{c, false}, ListRowH)
 	u.list.AddClass("file-chooser-list")
@@ -1272,16 +1272,6 @@ func (c *Browser) sortButton(u *ui, col SortColumn) *widget.Button {
 	return b
 }
 
-// rowBox is a row of the list view, or the header over them, inset by
-// pad on both sides: the header's pad adds the views' inset to the
-// rows', so both start their columns at one x.
-func rowBox(class string, pad int) *widget.Box {
-	b := widget.NewBox(widget.Row, 0, 0)
-	b.AddClass(class)
-	b.SetPadding(render.Insets{Left: pad, Right: pad})
-	return b
-}
-
 // cellAlignment aligns a column's header and cells as Finder does: the
 // sizes to the end, so their units line up, and the dates and the text
 // to the start, which keeps a date clear of the kind beside it.
@@ -1313,8 +1303,8 @@ func (c *Browser) columnGrip(i int) widget.Widget {
 	g.AddClass("file-chooser-col-grip")
 	g.onStart = func() { base = c.columns[i] }
 	g.onDrag = func(dx int) {
-		c.columns[i] = max(min(base-dx, maxColumnW, c.ui.colRow.room(i)), minColumnW)
-		c.ui.colRow.setWidths(c.columns)
+		c.columns[i] = max(min(base-dx, maxColumnW, c.ui.colHeader.room(i)), minColumnW)
+		c.ui.colHeader.setWidths(c.columns)
 	}
 	g.onEnd = func() { c.ui.list.Refresh() }
 	return g
@@ -1338,13 +1328,14 @@ func (m rows) Row(i int) widget.Widget {
 }
 
 // fileRow is the name (icon and label) with the size, modified and
-// kind cells under their column headers.
+// kind cells under their column headers, inset by the theme's padding:
+// the header's pad adds the views' inset to it, so both start their
+// columns at one x.
 func (c *Browser) fileRow(e Entry) widget.Widget {
 	th := widget.Current()
-	lead := widget.NewBox(widget.Row, th.Spacing, 0)
-	lead.Append(c.entryIcon(e, rowIconPx), false)
+	var lead widget.Widget
 	if r := c.renaming; r != nil && r.path == e.Path {
-		lead.AppendAligned(r.entry, true, widget.AlignCenter)
+		lead = r.entry
 	} else {
 		name := c.Label(c.s.displayName(e))
 		// A recursive match is a relative path: keep both ends in view.
@@ -1353,7 +1344,7 @@ func (c *Browser) fileRow(e Entry) widget.Widget {
 		} else {
 			name.SetEllipsize(widget.EllipsizeEnd)
 		}
-		lead.Append(name, true)
+		lead = name
 	}
 	var size string
 	if !e.IsDir {
@@ -1370,8 +1361,10 @@ func (c *Browser) fileRow(e Entry) widget.Widget {
 	if e.IsDir {
 		c.countItems(e, func(n int) { labels[0].SetText(itemsText(n)) })
 	}
-	row := rowBox("file-chooser-row", th.Padding)
-	row.Append(newColumnRow(lead, cells, [3]widget.Widget{}, c.columns, columnGap()), true)
+	shape := rowShape{pad: th.Padding, spacing: columnGap(), iconPx: rowIconPx, iconGap: th.Spacing}
+	var row *columnRow
+	icon := c.entryIcon(e, rowIconPx, func(w widget.Widget) { row.setIcon(w) })
+	row = newColumnRow("file-chooser-row", shape, icon, lead, cells, [3]widget.Widget{}, c.columns)
 	return row
 }
 
@@ -1381,7 +1374,10 @@ func (c *Browser) gridCell(e Entry) widget.Widget {
 	th := widget.Current()
 	cell := widget.NewBox(widget.Column, th.Spacing/2, th.Padding/2)
 	cell.AddClass("file-chooser-grid-cell")
-	cell.Append(widgets.Center(c.entryIcon(e, gridIconPx)), false)
+	cell.Append(widgets.Center(c.entryIcon(e, gridIconPx, func(w widget.Widget) {
+		cell.RemoveAt(0)
+		cell.InsertAt(0, widgets.Center(w), false)
+	})), false)
 	if r := c.renaming; r != nil && r.path == e.Path {
 		cell.Append(r.entry, false)
 		return cell
@@ -1396,30 +1392,30 @@ func (c *Browser) gridCell(e Entry) widget.Widget {
 }
 
 // entryIcon is the folder glyph, or a file's thumbnail (the cached
-// one any app made, or a raster image decoded) over its type's themed
-// icon until one is ready, or for good when there is none. A file on a
-// network location is thumbnailed from a copy fetched into Copies, only
-// when the cache holds no thumbnail of it, its type is one lys makes
-// thumbnails of and it is at most remoteThumbMax bytes; else it shows
-// its type's icon.
-func (c *Browser) entryIcon(e Entry, px int) widget.Widget {
+// one any app made, or a raster image decoded) once one is ready, its
+// type's themed icon until then, or for good when there is none: one
+// widget, which set replaces with the thumbnail when it lands later. A
+// file on a network location is thumbnailed from a copy fetched into
+// Copies, only when the cache holds no thumbnail of it, its type is one
+// lys makes thumbnails of and it is at most remoteThumbMax bytes; else
+// it shows its type's icon.
+func (c *Browser) entryIcon(e Entry, px int, set func(widget.Widget)) widget.Widget {
 	if e.IsDir {
 		return widget.NewThemeIcon("ld-folder-symbolic", px)
 	}
 	mimeType := c.d.MIME.TypeByName(e.Name())
-	fallback := widget.NewThemeIcon(c.d.MIME.FileIcon(mimeType), px)
 	if !vfs.IsRemote(e.Path) {
-		return c.thumb(e.Path, px, fallback, func(ctx context.Context, th *thumbnail.Thumbnailer) (thumbnail.Raster, error) {
+		return c.thumb(e.Path, px, c.d.MIME.FileIcon(mimeType), set, func(ctx context.Context, th *thumbnail.Thumbnailer) (thumbnail.Raster, error) {
 			return th.Square(ctx, e.Path, mimeType, 2*px)
 		})
 	}
 	if c.d.Copies == nil || e.Size > remoteThumbMax || !thumbnail.Makes(e.Path, mimeType) {
-		return fallback
+		return widget.NewThemeIcon(c.d.MIME.FileIcon(mimeType), px)
 	}
 	r := thumbnail.Remote{URI: vfs.URI(e.Path), Modified: e.Modified, Size: e.Size, Fetch: func(ctx context.Context) (string, error) {
 		return c.fetchCopy(ctx, e)
 	}}
-	return c.thumb(e.Path, px, fallback, func(ctx context.Context, th *thumbnail.Thumbnailer) (thumbnail.Raster, error) {
+	return c.thumb(e.Path, px, c.d.MIME.FileIcon(mimeType), set, func(ctx context.Context, th *thumbnail.Thumbnailer) (thumbnail.Raster, error) {
 		return th.SquareRemote(ctx, r, mimeType, 2*px)
 	})
 }
@@ -1438,53 +1434,48 @@ func (c *Browser) fetchCopy(ctx context.Context, e Entry) (string, error) {
 	return c.d.Copies.Fetch(ctx, fsys, e.Path, p, vfs.Info{Name: vfs.Base(e.Path), Size: e.Size, Modified: e.Modified})
 }
 
-// thumb is a px square showing fallback until one of the bounded
-// workers found the thumbnail of the file at path (make, at twice the
-// size, for HiDPI); each file is looked up once per browse however
-// often its row is rebuilt, and every row draws the one raster. A
-// lookup that ends after its request did lands nowhere: its raster is
-// freed at once.
-func (c *Browser) thumb(path string, px int, fallback widget.Widget, make func(context.Context, *thumbnail.Thumbnailer) (thumbnail.Raster, error)) widget.Widget {
-	slot := widget.NewBox(widget.Row, 0, 0)
-	slot.SetHAlign(widget.AlignCenter)
-	slot.SetVAlign(widget.AlignCenter)
-	show := func(done render.StillImage) {
-		img := widget.NewImage(done)
-		img.SetScale(widget.ImageCover)
-		img.AddClass("file-chooser-thumb")
-		slot.Clear()
-		slot.Append(widgets.Pin(img, px, px), false)
+// thumb is the file at path's thumbnail, a px square, when one of the
+// bounded workers found it (make, at twice the size, for HiDPI), else
+// the themed icon named fallback, which set replaces with the thumbnail
+// when it lands; each file is looked up once per browse however often
+// its row is rebuilt, and every row draws the one raster. A lookup that
+// ends after its request did lands nowhere: its raster is freed at
+// once.
+func (c *Browser) thumb(path string, px int, fallback string, set func(widget.Widget), make func(context.Context, *thumbnail.Thumbnailer) (thumbnail.Raster, error)) widget.Widget {
+	key := thumbKey{path, px}
+	ts := c.thumbs
+	if done, ok := ts.found[key]; ok && done != nil {
+		return thumbImage(done.Image, px)
 	}
-	set, key := c.thumbs, thumbKey{path, px}
-	if done, ok := set.found[key]; ok {
-		if done != nil {
-			show(done.Image)
-		} else {
-			slot.Append(fallback, false)
-		}
-		return slot
+	icon := widget.NewThemeIcon(fallback, px)
+	if _, ended := ts.found[key]; ended || ts.ctx.Err() != nil {
+		return icon
 	}
-	slot.Append(fallback, false)
-	if set.ctx.Err() != nil {
-		return slot
-	}
-	if _, pending := set.waiting[key]; !pending {
+	if _, pending := ts.waiting[key]; !pending {
 		th := c.thumbnailer
-		c.thumbWork.Go(c.offLoop.Go, func() {
-			done, err := make(set.ctx, th)
+		c.thumbWork.Go(c.spawnThumb, func() {
+			done, err := make(ts.ctx, th)
 			if err != nil {
-				c.d.Invoke(func() { c.landThumb(set, key, thumbnail.Raster{}, err) })
+				c.d.Invoke(func() { c.landThumb(ts, key, thumbnail.Raster{}, err) })
 				return
 			}
-			c.thumbWork.Deliver(c.d.Invoke, func() { c.landThumb(set, key, done, nil) }, func() {
+			c.thumbWork.Deliver(c.d.Invoke, func() { c.landThumb(ts, key, done, nil) }, func() {
 				if err := th.Free(done); err != nil {
 					log.Printf("file browser: freeing the thumbnail of %s that landed after shutdown: %v", key.path, err)
 				}
 			})
 		})
 	}
-	set.waiting[key] = append(set.waiting[key], show)
-	return slot
+	ts.waiting[key] = append(ts.waiting[key], func(done render.StillImage) { set(thumbImage(done, px)) })
+	return icon
+}
+
+// thumbImage is a px square showing the thumbnail done.
+func thumbImage(done render.StillImage, px int) widget.Widget {
+	img := widget.NewImage(done)
+	img.SetScale(widget.ImageCover)
+	img.AddClass("file-chooser-thumb")
+	return widgets.Pin(img, px, px)
 }
 
 // itemsText is a folder's item count as the Size column reads it.

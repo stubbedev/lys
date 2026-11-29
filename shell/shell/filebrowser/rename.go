@@ -31,6 +31,7 @@ func (c *Browser) Rename(path string, done func(name string)) bool {
 	name := filepath.Base(path)
 	entry := widget.NewEntry(c.d.Font, widgets.TextPx(styling.Body, 1), 0)
 	entry.AddClass("file-chooser-rename")
+	entry.SetVAlign(widget.AlignCenter)
 	entry.SetText(name)
 	entry.MoveHome()
 	entry.MoveCursorExtending(utf8.RuneCountInString(stem(name, c.s.entries[i].IsDir)))

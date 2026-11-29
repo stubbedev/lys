@@ -939,10 +939,53 @@ func (hs *harness) listRowCells(t *testing.T, i, w, h int) (widget.Widget, []wid
 		band := render.Rect{X: lb.X, Y: lb.Y + i*ListRowH, W: lb.W, H: ListRowH}
 		row.Arrange(band)
 		cells = treetest.WithClass(row, "file-chooser-cell")
-		icon = treetest.All[*columnRow](row)[0].lead.(*widget.Box).Children()[0]
+		icon = treetest.All[*columnRow](row)[0].icon
 	})
 	return icon, cells
 }
+
+// A row is one widget laying its cells out itself: its icon a
+// rowIconPx square centred on its height at its start, the name after
+// it a spacing on filling its height, and an inline rename's entry in
+// the name's place at its own height, centred; a row's icon is never
+// stretched to the row and an entry never to the band.
+func TestARowLaysItsIconAndNameOut(t *testing.T) {
+	hs := newHarness(t, "")
+	hs.open(t, openFiles)
+	target := filepath.Join(hs.root, "b.txt")
+	hs.do(func() {
+		lay(hs.cfg.Root, defaultW, defaultH)
+		if !hs.c.Rename(target, func(string) {}) {
+			t.Fatal("Rename of b.txt was refused")
+		}
+	})
+	hs.run(func() {
+		lb := hs.c.ui.list.Bounds()
+		band := render.Rect{X: lb.X, Y: lb.Y, W: lb.W, H: ListRowH}
+		laid := func(name string) *columnRow {
+			row := rows{hs.c, false}.Row(slices.Index(names(hs.c.s.entries), name)).(*columnRow)
+			widget.SetParents(hs.c.ui.list, row)
+			row.Arrange(band)
+			return row
+		}
+		centred := func(r render.Rect) bool { return abs(r.Y-band.Y-(band.Y+band.H-r.Y-r.H)) <= 1 }
+		row := laid("a.png")
+		icon, name := row.icon.(widget.Boundser).Bounds(), row.lead.(widget.Boundser).Bounds()
+		if icon.W != rowIconPx || icon.H != rowIconPx || !centred(icon) || icon.X != band.X+widget.Current().Padding {
+			t.Errorf("a row's icon lies at %v in its band %v, want a %d px square centred at its padding", icon, band, rowIconPx)
+		}
+		if name.X != icon.X+rowIconPx+widget.Current().Spacing || name.Y != band.Y || name.H != band.H {
+			t.Errorf("a row's name lies at %v after its icon at %v, want a spacing on at the band's full height %d", name, icon, band.H)
+		}
+		lead := laid("b.txt").lead
+		entry := lead.(widget.Boundser).Bounds()
+		if nat := min(lead.Measure(widget.Column, entry.W).Nat, band.H); entry.H != nat || !centred(entry) || entry.X != name.X {
+			t.Errorf("the rename's entry lies at %v in the band %v, want its own height %d centred in the name's place at x %d", entry, band, nat, name.X)
+		}
+	})
+}
+
+func abs(n int) int { return max(n, -n) }
 
 // A column that gave way paints nothing: a row laid out wide and then
 // at the name's floor paints its cells at the wide layout and nothing

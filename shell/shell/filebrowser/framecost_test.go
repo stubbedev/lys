@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -26,7 +27,13 @@ const framePictures = 200
 // thumbnail and text files beside them, interleaved by name.
 func frameFolder(t *testing.T, root string) string {
 	t.Helper()
-	dir := filepath.Join(root, "many")
+	return pictureFolder(t, filepath.Join(root, "many"), "holiday", framePictures)
+}
+
+// pictureFolder writes n pictures named stem and a number, each with a
+// text file of its name beside it, into dir.
+func pictureFolder(t *testing.T, dir, stem string, n int) string {
+	t.Helper()
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
@@ -40,10 +47,10 @@ func frameFolder(t *testing.T, root string) string {
 	if err := png.Encode(&pic, img); err != nil {
 		t.Fatal(err)
 	}
-	for i := range framePictures {
+	for i := range n {
 		for name, data := range map[string][]byte{
-			fmt.Sprintf("holiday %03d.png", i): pic.Bytes(),
-			fmt.Sprintf("holiday %03d.txt", i): []byte("notes\n"),
+			fmt.Sprintf("%s %03d.png", stem, i): pic.Bytes(),
+			fmt.Sprintf("%s %03d.txt", stem, i): []byte("notes\n"),
 		} {
 			if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
 				t.Fatal(err)
@@ -254,5 +261,113 @@ func TestGridWheelStepsOverWarmRowsCopyAndAllocateWithinBudget(t *testing.T) {
 	}
 	if got, limit := treetest.Median(s, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(2); testbuild.AllocBudgetsHold && got > limit {
 		t.Errorf("a wheel step over warm rows allocates %d times at the median, budget %d", got, limit)
+	}
+}
+
+// holdThumbs keeps every thumbnail lookup the browser starts from
+// running until the returned release (or the test's end), so a frame
+// measured meanwhile counts the loop's own work, not the workers
+// decoding pictures beside it.
+func (hs *harness) holdThumbs(t *testing.T) (release func()) {
+	t.Helper()
+	var held []func()
+	hs.run(func() { hs.c.spawnThumb = func(fn func()) { held = append(held, fn) } })
+	release = func() {
+		hs.run(func() {
+			hs.c.spawnThumb = hs.c.offLoop.Go
+			for _, fn := range held {
+				hs.c.offLoop.Go(fn)
+			}
+			held = nil
+		})
+	}
+	t.Cleanup(release)
+	return release
+}
+
+// rowNodes is the most widgets a row of the list is made of over the
+// active view's entries.
+func rowNodes(c *Browser) int {
+	most := 0
+	m := rows{c, false}
+	for i := range m.Len() {
+		n := 0
+		treetest.Walk(m.Row(i), func(widget.Widget) { n++ })
+		most = max(most, n)
+	}
+	return most
+}
+
+// enterFolder goes to dir and draws the frame showing its listing.
+func enterFolder(t *testing.T, hs *harness, d *treetest.Frames, dir string) treetest.FrameStat {
+	t.Helper()
+	hs.run(func() { hs.c.goTo(dir) })
+	hs.settle()
+	var f treetest.FrameStat
+	hs.run(func() { f = d.Frame(t) })
+	return f
+}
+
+// bigFolderRuns numbers the runs of TestEnteringABigFolderDrawsWithinBudget
+// in the process.
+var bigFolderRuns atomic.Int64
+
+// TestEnteringABigFolderDrawsWithinBudget is the gate of #502 for
+// entering a folder of 400 entries, half of them pictures, at the
+// owner's laptop size through the GPU path's recording: the frame that
+// shows its listing builds only the rows in view, each of at most six
+// widgets (nine before: the row box around the columns around the
+// name box around the icon box), and records and allocates on the
+// loop at most a budget a row more than entering an empty folder does:
+// 40 ops, which the name's, size's, date's and kind's glyphs take
+// nearly all of, and 88 allocations (95 to 97 before), the thumbnail
+// lookups it starts held until it is drawn, after a folder of a
+// picture and a text file warmed the process's caches of styles and
+// icons. Its names are new to the
+// process on every run, so their text is shaped as on a first visit.
+// It counts work, never time.
+func TestEnteringABigFolderDrawsWithinBudget(t *testing.T) {
+	size := treetest.ReportSizes[0]
+	treetest.PinFrameClock(t)
+	hs := newHarnessWith(t, filepath.Join(t.TempDir(), "view"), func(d *Deps) {
+		d.Animations = func() config.AnimationsConfig { return config.Defaults().Animations }
+	})
+	many := pictureFolder(t, filepath.Join(hs.root, "many"), fmt.Sprintf("trip %d", bigFolderRuns.Add(1)), framePictures)
+	warm := pictureFolder(t, filepath.Join(hs.root, "warm"), "warm", 1)
+	empty := filepath.Join(hs.root, "empty")
+	if err := os.Mkdir(empty, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	hs.open(t, Options{})
+	d := treetest.NewFrames(treetest.DrawRecorded)
+	hs.run(func() {
+		hs.cfg.Root.(interface {
+			AttachStylesheet(*widget.Stylesheet)
+		}).AttachStylesheet(hs.theme.Sheet)
+		d.Start(t, hs.cfg.Root, size.W/2, size.H*2/3, size.Num, hs.theme.RenderPalette().Surface)
+	})
+	hs.settle()
+	settleThumbs(t, hs, d)
+	enterFolder(t, hs, d, warm)
+	settleThumbs(t, hs, d)
+	bare := enterFolder(t, hs, d, empty)
+	hs.frames(t, d, 4)
+	release := hs.holdThumbs(t)
+	f := enterFolder(t, hs, d, many)
+	var rows, nodes int
+	hs.run(func() { rows, nodes = len(hs.c.activeView().Children()), rowNodes(hs.c) })
+	release()
+	t.Logf("entering the folder: layout %v, record %v, %d rows of at most %d widgets, %d ops (%d entering an empty one), %d allocs (%d), %d px painted", f.Layout, f.Record, rows, nodes, f.Ops, bare.Ops, f.Allocs, bare.Allocs, f.Painted)
+	if rows == 0 || rows > 2*framePictures/10 {
+		t.Fatalf("entering the folder realized %d rows, want those in view", rows)
+	}
+	if limit := 6; nodes > limit {
+		t.Errorf("a row is %d widgets, budget %d", nodes, limit)
+	}
+	if limit := bare.Ops + 40*rows; f.Ops > limit {
+		t.Errorf("entering the folder recorded %d ops for its %d rows, budget %d", f.Ops, rows, limit)
+	}
+	if limit := bare.Allocs + uint64(88*rows); testbuild.AllocBudgetsHold && f.Allocs > limit {
+		t.Errorf("entering the folder allocated %d times on the loop for its %d rows, budget %d", f.Allocs, rows, limit)
 	}
 }
