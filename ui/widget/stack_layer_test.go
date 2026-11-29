@@ -219,3 +219,22 @@ func TestAPageAddedOrDroppedOutOfSightRepaintsNothing(t *testing.T) {
 		t.Error("the page shown, dropped, owes nothing")
 	}
 }
+
+// What a page owes beyond the stack's bounds (a row far down it laid out
+// again) is not owed by the layer, which holds only what the stack shows.
+func TestAKeptLayerOwesOnlyWhatTheStackShows(t *testing.T) {
+	c := pinAnimClock(t)
+	s, _, b, frame := layeredStack(t, c)
+	switchTo(t, c, s, "b", frame)
+	b.InvalidateRect(render.Rect{X: 30, Y: 70, W: 5, H: 5})
+	frame()
+	if got := s.kept[1].owed; !got.Empty() {
+		t.Errorf("damage below the stack left its layer owing %v", got)
+	}
+	inside := render.Rect{X: 30, Y: 25, W: 5, H: 5}
+	b.InvalidateRect(inside)
+	frame()
+	if got := s.kept[1].owed; got != inside {
+		t.Errorf("damage inside the stack left its layer owing %v, want %v", got, inside)
+	}
+}

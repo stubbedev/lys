@@ -417,7 +417,7 @@ func (s *Stack) reuses(cv *render.Canvas, i int, page Widget, dev render.Rect) b
 	if k.page.damageStale {
 		rects, _ := s.walk.Collect(page)
 		for _, r := range rects {
-			k.owed = k.owed.Union(r)
+			k.owed = k.owed.Union(r.Intersect(s.bounds))
 		}
 	}
 	return true
@@ -480,8 +480,14 @@ func (s *Stack) drop(i int) {
 }
 
 // kidDamaged implements kidDamageWatcher: the layer holding the page
-// that owed damage owes it too.
+// that owed damage owes what of it the stack shows, never what lies
+// beyond its bounds (a row far down a page laid out again), which the
+// layer does not hold and which would only widen what it repaints.
 func (s *Stack) kidDamaged(kid Widget, owed render.Rect) {
+	owed = owed.Intersect(s.bounds)
+	if owed.Empty() {
+		return
+	}
 	for i := range s.kept {
 		if k := &s.kept[i]; k.page != nil && k.page == nodeOf(kid) {
 			k.owed = k.owed.Union(owed)
