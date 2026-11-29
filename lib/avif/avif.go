@@ -40,6 +40,9 @@ type Info struct {
 	// Frames is how many pictures it shows: those of its sequence, or
 	// 1 for a still image.
 	Frames int
+	// Streams is how many AV1 streams decoding it runs a decoder over:
+	// its item's, its grid's tiles' and its alpha's, or its tracks'.
+	Streams int
 	// ICC is the colour profile it names, nil without one.
 	ICC []byte
 }
@@ -56,12 +59,20 @@ func Probe(data []byte) (Info, error) {
 			return Info{}, fmt.Errorf("avif: %w", err)
 		}
 		w, h := s.show.size(s.width, s.height)
-		return Info{Width: w, Height: h, Depth: s.cfg.depth(), Alpha: s.alpha != nil, Frames: len(s.color), ICC: s.colour.icc}, nil
+		streams := 1
+		if s.alpha != nil {
+			streams++
+		}
+		return Info{Width: w, Height: h, Depth: s.cfg.depth(), Alpha: s.alpha != nil, Frames: len(s.color), Streams: streams, ICC: s.colour.icc}, nil
 	}
 	p, err := f.primaryPicture()
 	if err != nil {
 		return Info{}, fmt.Errorf("avif: %w", err)
 	}
 	w, h := p.show.size(p.color.width, p.color.height)
-	return Info{Width: w, Height: h, Depth: p.color.cfg.depth(), Alpha: p.alpha != nil, Frames: 1, ICC: p.colour.icc}, nil
+	streams := len(p.color.tiles)
+	if p.alpha != nil {
+		streams += len(p.alpha.tiles)
+	}
+	return Info{Width: w, Height: h, Depth: p.color.cfg.depth(), Alpha: p.alpha != nil, Frames: 1, Streams: streams, ICC: p.colour.icc}, nil
 }

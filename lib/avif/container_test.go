@@ -214,7 +214,13 @@ func TestFixturesResolve(t *testing.T) {
 		!slices.Equal(durations, []time.Duration{100 * time.Millisecond, 300 * time.Millisecond, 200 * time.Millisecond}) {
 		t.Errorf("the sequence has %d frames, %d alpha, loops %d, durations %v", len(s.color), len(s.alpha), s.loops(), durations)
 	}
-	if info, err := Probe(fixture(t, "animated.avif")); err != nil || info.Frames != 3 || !info.Alpha || info.Width != 32 {
+	if info, err := Probe(fixture(t, "grid.avif")); err != nil || info.Streams != 4 || info.Frames != 1 {
+		t.Errorf("grid.avif probes as %+v: %v", info, err)
+	}
+	if info, err := Probe(fixture(t, "alpha-420.avif")); err != nil || info.Streams != 2 {
+		t.Errorf("alpha-420.avif probes as %+v: %v", info, err)
+	}
+	if info, err := Probe(fixture(t, "animated.avif")); err != nil || info.Frames != 3 || info.Streams != 2 || !info.Alpha || info.Width != 32 {
 		t.Errorf("animated.avif probes as %+v: %v", info, err)
 	}
 }
