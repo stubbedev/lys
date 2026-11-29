@@ -484,3 +484,48 @@ func TestDropWithOneSegmentLeftLandsOnIt(t *testing.T) {
 		t.Error("the drop vanished")
 	}
 }
+
+// A scroll step carrying a row with its drop at rest moves their pixels:
+// the row owes no repaint of its own, the drop riding along where it
+// stands in the row.
+func TestDropRidesAScrollStep(t *testing.T) {
+	old := Current()
+	SetTheme(DarkTheme().WithAnimations(true))
+	t.Cleanup(func() { SetTheme(old) })
+	loadCSS(t, dropCSS)
+	clock := pinAnimClock(t)
+	segs := NewSegmentIndicator(3)
+	drop := segs.EnableDrop()
+	content := NewBox(Column, 0, 0)
+	content.Append(NewSpacer(10, 100), false)
+	content.AppendAligned(segs, false, AlignCenter)
+	content.Append(NewSpacer(10, 400), false)
+	sc := NewScroll(content)
+	root := NewBox(Column, 0, 0).Append(sc, true)
+	clock.host(t, root)
+	var damage DamageCollector
+	frame := func() ([]render.Rect, []ScrollMove) {
+		SizeWithin(root, Size{W: 200, H: 200})
+		root.Arrange(render.Rect{W: 200, H: 200})
+		AttachAnimations(&clock.clock)
+		rects, moves, _ := damage.CollectFrame(root)
+		return rects, moves
+	}
+	segs.SetActive(1)
+	frame()
+	before := drop.Bounds()
+	sc.SetOffset(0, 20)
+	rects, moves := frame()
+	if len(moves) != 1 {
+		t.Fatalf("the step moved %d views, want its view copied", len(moves))
+	}
+	row := segs.Bounds()
+	for _, r := range rects {
+		if r.Intersect(row) == row {
+			t.Errorf("the step owes %v, the whole row %v", r, row)
+		}
+	}
+	if got, want := drop.Bounds(), shifted(before, 0, -20); got != want {
+		t.Errorf("the drop stands at %v after the step, want %v", got, want)
+	}
+}

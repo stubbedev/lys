@@ -32,9 +32,12 @@ const (
 // or a theme without animations it lands on the target at once.
 type SegmentDrop struct {
 	stylePart
-	owner  *SegmentIndicator
-	edges  [4]*anim.Spring
-	rest   render.Rect
+	owner *SegmentIndicator
+	edges [4]*anim.Spring
+	rest  render.Rect
+	// shown is where the indicator stands in the row, its bounds less
+	// the row's origin.
+	shown  render.Rect
 	travel bool
 }
 
@@ -90,7 +93,7 @@ func (d *SegmentDrop) hide() {
 		e.Stop()
 	}
 	d.rest = render.Rect{}
-	d.bounds = render.Rect{}
+	d.bounds, d.shown = render.Rect{}, render.Rect{}
 	d.owner.Invalidate()
 }
 
@@ -136,15 +139,19 @@ func (d *SegmentDrop) shape(near, far int, to [4]float64) {
 	d.edges[trail].SetParams(dropTrail)
 }
 
+// place puts the indicator where its edges stand in the row, and owes
+// the row a repaint when that moved it within the row: a row moved
+// whole, a scroll step carrying it, carries the indicator along.
 func (d *SegmentDrop) place() {
 	at := d.owner.bounds
 	x0, x1 := d.span(dropLeft, dropRight)
 	y0, y1 := d.span(dropTop, dropBottom)
-	r := render.Rect{X: at.X + x0, Y: at.Y + y0, W: x1 - x0, H: y1 - y0}.Intersect(at)
-	if r == d.bounds {
+	r := render.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}.Intersect(render.Rect{W: at.W, H: at.H})
+	d.bounds = shifted(r, at.X, at.Y)
+	if r == d.shown {
 		return
 	}
-	d.bounds = r
+	d.shown = r
 	d.owner.Invalidate()
 }
 
