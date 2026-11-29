@@ -521,6 +521,15 @@ func gradientAt(stops []GradientStop, t float32) Color {
 // boxShadowRaster is BoxShadow's cached raster for the box r, the
 // box's device rect, the raster's core size, and the device rect the
 // shadow covers once the core is stretched to the box.
+// boxShadowSpan is the device rect BoxShadow paints for the box r: its
+// mask's span, worked out without building the mask.
+func (c *Canvas) boxShadowSpan(r Rect, radii Corners, s BoxShadow) Rect {
+	dev := c.MapRect(r)
+	kw, kh := shadowCore(dev, radii, s, c.num, c.denom)
+	g := shadowGeometryOf(kw, kh, radii, s, c.num, c.denom)
+	return Rect{X: dev.X + g.x0, Y: dev.Y + g.y0, W: g.w + dev.W - kw, H: g.h + dev.H - kh}
+}
+
 func (c *Canvas) boxShadowRaster(r Rect, radii Corners, s BoxShadow) (Rect, *ShadowMask, int, int, Rect) {
 	dev := c.MapRect(r)
 	kw, kh := shadowCore(dev, radii, s, c.num, c.denom)
@@ -658,61 +667,20 @@ var boxShadows rasterCache[boxShadowKey, *ShadowMask]
 // with sigma half the blur radius, evaluated per pixel from the
 // silhouette's signed distance.
 func buildBoxShadow(w, h int, radii Corners, s BoxShadow, num, denom int) *ShadowMask {
-	f := devScale(num, denom)
-	box := frect{0, 0, float32(w), float32(h)}
-	rc := clampRadii(box, fcorners{
-		max(0, float32(radii.TopLeft)*f),
-		max(0, float32(radii.TopRight)*f),
-		max(0, float32(radii.BottomRight)*f),
-		max(0, float32(radii.BottomLeft)*f),
-	})
-	ox, oy := float32(float32(s.X)*f), float32(float32(s.Y)*f)
-	spread := float32(s.Spread) * f
-	sigma := float32(s.Blur) * f / 2
-	shape := func(sign float32) (frect, fcorners) {
-		g := float32(spread * sign)
-		sb := frect{box.x0 + ox - g, box.y0 + oy - g, box.x1 + ox + g, box.y1 + oy + g}
-		var src fcorners
-		for i := range rc {
-			if rc[i] > 0 {
-				src[i] = max(0, rc[i]+g)
-			}
-		}
-		if sb.x1 < sb.x0 {
-			m := (sb.x0 + sb.x1) / 2
-			sb.x0, sb.x1 = m, m
-		}
-		if sb.y1 < sb.y0 {
-			m := (sb.y0 + sb.y1) / 2
-			sb.y0, sb.y1 = m, m
-		}
-		return sb, clampRadii(sb, src)
-	}
-	// blurCov is the coverage of a blurred silhouette at signed distance
-	// d: a Gaussian-convolved edge, 50% on the edge itself.
-	blurCov := func(d float32) float32 {
-		if sigma <= 0.5 {
-			return coverage(d)
-		}
-		return float32(0.5 * gomath.Erfc(float64(d)/(float64(sigma)*math.Sqrt2)))
-	}
-	reach := float32(3 * sigma)
-	span := box
-	if !s.Inset {
-		sb, _ := shape(1)
-		span = frect{sb.x0 - reach, sb.y0 - reach, sb.x1 + reach, sb.y1 + reach}
-	}
-	x0, y0 := int(math.Floor(float64(span.x0))), int(math.Floor(float64(span.y0)))
-	ras := &ShadowMask{x0: x0, y0: y0}
-	ras.w, ras.h = int(math.Ceil(float64(span.x1)))-x0, int(math.Ceil(float64(span.y1)))-y0
+	g := shadowGeometryOf(w, h, radii, s, num, denom)
+	ras := &ShadowMask{x0: g.x0, y0: g.y0}
+	ras.w, ras.h = g.w, g.h
 	ras.cov = make([]uint8, max(0, ras.w*ras.h))
+	x0, y0 := g.x0, g.y0
+	box, rc := g.box, g.rc
 	put := func(x, y int, cov float32) {
 		if cov > 0 {
 			ras.cov[(y-y0)*ras.w+(x-x0)] = uint8(min(cov255(cov), 255))
 		}
 	}
+	blur := newBlurEdge(g.sigma, g.reach)
 	if !s.Inset {
-		sb, src := shape(1)
+		sb, src := g.shape(1)
 		for y := y0; y < y0+ras.h; y++ {
 			py := float32(y) + 0.5
 			// The box's own solid run is fully covered: no shadow there.
@@ -723,15 +691,16 @@ func buildBoxShadow(w, h int, radii Corners, s BoxShadow, num, denom int) *Shado
 					continue
 				}
 				if outside := 1 - coverage(sdBox(px, py, box, rc)); outside > 0 {
-					put(x, y, blurCov(sdBox(px, py, sb, src))*outside)
+					put(x, y, blur.cov(sdBox(px, py, sb, src))*outside)
 				}
 			}
 		}
 		return ras
 	}
-	hole, hrc := shape(-1)
+	hole, hrc := g.shape(-1)
 	// Deeper than the blur's 3-sigma reach inside the hole, the shadow
 	// rounds to nothing: the hole shrunk by the reach is skipped whole.
+	reach := g.reach
 	deep := frect{hole.x0 + reach, hole.y0 + reach, hole.x1 - reach, hole.y1 - reach}
 	var drc fcorners
 	for i := range hrc {
@@ -748,11 +717,116 @@ func buildBoxShadow(w, h int, radii Corners, s BoxShadow, num, denom int) *Shado
 				continue
 			}
 			if inside := coverage(sdBox(px, py, box, rc)); inside > 0 {
-				put(x, y, (1-blurCov(sdBox(px, py, hole, hrc)))*inside)
+				put(x, y, (1-blur.cov(sdBox(px, py, hole, hrc)))*inside)
 			}
 		}
 	}
 	return ras
+}
+
+// shadowGeometry is a box-shadow layer's shapes for a w x h device box
+// at the origin: the box and its radii, the offset and spread, the
+// blur's sigma and 3-sigma reach, and the span its mask covers.
+type shadowGeometry struct {
+	box            frect
+	rc             fcorners
+	ox, oy, spread float32
+	sigma, reach   float32
+	x0, y0, w, h   int
+}
+
+func shadowGeometryOf(w, h int, radii Corners, s BoxShadow, num, denom int) shadowGeometry {
+	f := devScale(num, denom)
+	g := shadowGeometry{box: frect{0, 0, float32(w), float32(h)}}
+	g.rc = clampRadii(g.box, fcorners{
+		max(0, float32(radii.TopLeft)*f),
+		max(0, float32(radii.TopRight)*f),
+		max(0, float32(radii.BottomRight)*f),
+		max(0, float32(radii.BottomLeft)*f),
+	})
+	g.ox, g.oy = float32(float32(s.X)*f), float32(float32(s.Y)*f)
+	g.spread = float32(s.Spread) * f
+	g.sigma = float32(s.Blur) * f / 2
+	g.reach = float32(3 * g.sigma)
+	span := g.box
+	if !s.Inset {
+		sb, _ := g.shape(1)
+		span = frect{sb.x0 - g.reach, sb.y0 - g.reach, sb.x1 + g.reach, sb.y1 + g.reach}
+	}
+	g.x0, g.y0 = int(math.Floor(float64(span.x0))), int(math.Floor(float64(span.y0)))
+	g.w, g.h = int(math.Ceil(float64(span.x1)))-g.x0, int(math.Ceil(float64(span.y1)))-g.y0
+	return g
+}
+
+// shape is the silhouette the shadow blurs: the box offset and grown by
+// the spread (sign 1), or shrunk by it (-1, an inset shadow's hole),
+// with its radii.
+func (g shadowGeometry) shape(sign float32) (frect, fcorners) {
+	grow := float32(g.spread * sign)
+	sb := frect{g.box.x0 + g.ox - grow, g.box.y0 + g.oy - grow, g.box.x1 + g.ox + grow, g.box.y1 + g.oy + grow}
+	var src fcorners
+	for i := range g.rc {
+		if g.rc[i] > 0 {
+			src[i] = max(0, g.rc[i]+grow)
+		}
+	}
+	if sb.x1 < sb.x0 {
+		m := (sb.x0 + sb.x1) / 2
+		sb.x0, sb.x1 = m, m
+	}
+	if sb.y1 < sb.y0 {
+		m := (sb.y0 + sb.y1) / 2
+		sb.y0, sb.y1 = m, m
+	}
+	return sb, clampRadii(sb, src)
+}
+
+// blurEdgeStep is the distance, in device pixels, between a blur
+// edge's tabulated samples.
+const blurEdgeStep = 1.0 / 32
+
+// blurEdge is the coverage of a blurred silhouette by signed distance:
+// a Gaussian-convolved edge, 50% on the edge itself, tabulated once a
+// mask over the blur's reach and read by linear interpolation, a mask's
+// tens of thousands of pixels costing a few thousand erfc evaluations.
+// A blur under half a pixel is the plain antialiased edge.
+type blurEdge struct {
+	sharp bool
+	reach float32
+	table []float32
+}
+
+func newBlurEdge(sigma, reach float32) blurEdge {
+	if sigma <= 0.5 {
+		return blurEdge{sharp: true}
+	}
+	reach += 2
+	n := int(math.Ceil(float64(2*reach/blurEdgeStep))) + 2
+	e := blurEdge{reach: reach, table: make([]float32, n)}
+	scale := float64(sigma) * math.Sqrt2
+	for i := range e.table {
+		d := float64(float64(i)*blurEdgeStep) - float64(reach)
+		e.table[i] = float32(0.5 * gomath.Erfc(d/scale))
+	}
+	return e
+}
+
+// cov is the edge's coverage at signed distance d: full well inside,
+// none well outside.
+func (e blurEdge) cov(d float32) float32 {
+	if e.sharp {
+		return coverage(d)
+	}
+	if d <= -e.reach {
+		return 1
+	}
+	if d >= e.reach {
+		return 0
+	}
+	t := float32((d + e.reach) / blurEdgeStep)
+	i := int(t)
+	frac := t - float32(i)
+	return e.table[i] + float32((e.table[i+1]-e.table[i])*frac)
 }
 
 // PushBrightness multiplies the color channels of everything painted

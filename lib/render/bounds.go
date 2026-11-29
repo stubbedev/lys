@@ -29,8 +29,7 @@ func (c *Canvas) bounds(o *opArgs) Rect {
 	case opArc:
 		return c.arcSpan(o.f[0], o.f[1], o.f[2], o.f[3])
 	case opBoxShadow:
-		_, _, _, _, full := c.boxShadowRaster(o.r, o.radii, o.sh)
-		return full
+		return c.boxShadowSpan(o.r, o.radii, o.sh)
 	case opPath:
 		return o.path.bounds(devScale(c.num, c.denom))
 	case opGlyph:
