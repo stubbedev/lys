@@ -79,12 +79,12 @@ var windowRules = ruleKind{
 		"workspace": rulePlacement, "output": rulePlacement, "float": rulePlacement, "tile": rulePlacement,
 		"fullscreen": rulePlacement, "maximized": rulePlacement, "position": rulePlacement, "size": rulePlacement,
 		"min_size": rulePlacement, "max_size": rulePlacement, "keep_aspect": rulePlacement, "pin": rulePlacement, "group": rulePlacement,
-		"border": ruleAppearance, "rounding": ruleAppearance, "shadow": ruleAppearance, "opacity": ruleAppearance,
+		"remember": rulePlacement, "border": ruleAppearance, "rounding": ruleAppearance, "shadow": ruleAppearance, "opacity": ruleAppearance,
 		"blur": ruleAppearance, "blur_look": ruleAppearance, "mica": ruleAppearance, "dim_inactive": ruleAppearance,
 		"dim_around": ruleAppearance, "animation": ruleAppearance,
 		"focus": ruleBehaviour, "on_activate": ruleBehaviour, "suppress": ruleBehaviour, "idle_inhibit": ruleBehaviour,
 		"scroll_factor": ruleBehaviour, "touch_gestures": ruleBehaviour, "block_out_from": ruleBehaviour,
-		"vrr": rulePerformance, "tearing": rulePerformance, "content": rulePerformance,
+		"above_layers": ruleBehaviour, "vrr": rulePerformance, "tearing": rulePerformance, "content": rulePerformance,
 	},
 	match: func(w *wmBackend, item []string) []cardField {
 		app := cardField{key: appIDKey, label: wmKey(rulesLabels + "." + appIDKey), fill: true, editor: func(k *kit, s slot) control {

@@ -216,3 +216,35 @@ func TestALayerRuleCardSwitchesItsRuleOff(t *testing.T) {
 		t.Errorf("switching the bar's rule off wrote %q", got)
 	}
 }
+
+// A rule's remember and above_layers effects are switches under their
+// names, written as lys-wm takes them; without them the rule says
+// neither.
+func TestARuleRemembersItsPlaceAndShowsAboveLayersAsLysWMTakesThem(t *testing.T) {
+	k := lysWMKit(t, "rules:\n  - {app_id: viewer, float: true}\n")
+	runtime := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "lys-wm", "runtime.yaml")
+	c := fieldControl(k, k.wm, wmRules(windowRules)).(*cardList)
+	_, effects := openRule(t, c, 0)
+	for _, key := range []string{"remember", "above_layers"} {
+		if data, err := os.ReadFile(runtime); err == nil && strings.Contains(string(data), key) {
+			t.Fatalf("a rule without %s wrote it: %q", key, data)
+		}
+		if label := effectLabel(key); label == wmKey(rulesLabels+"."+key) {
+			t.Errorf("%s has no name", key)
+		}
+		effects.addEffect(key)
+	}
+	got := fileText(t, runtime)
+	for _, want := range []string{"remember: true", "above_layers: true", "app_id: viewer", "float: true"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the rule lys-wm took lacks %q: %q", want, got)
+		}
+	}
+	if !slices.Contains(effects.shown, "remember") || !slices.Contains(effects.shown, "above_layers") {
+		t.Errorf("the rule shows %v", effects.shown)
+	}
+	effects.removeEffect("above_layers")
+	if got := fileText(t, runtime); strings.Contains(got, "above_layers") || !strings.Contains(got, "remember: true") {
+		t.Errorf("removing above_layers wrote %q", got)
+	}
+}
