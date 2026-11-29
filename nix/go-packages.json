@@ -5222,6 +5222,11 @@
       "testing"
     ]
   },
+  "lib/third_party/dav1d/internal/levels": {
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/third_party/godbus": {
     "external": [
       "bufio",
