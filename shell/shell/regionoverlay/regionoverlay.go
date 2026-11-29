@@ -192,6 +192,7 @@ func (o *Overlay) surfaceRoot(a *area) widget.Widget {
 			legendItem{[]keyCap{{icon: "ld-arrow-left-right-symbolic"}, {icon: "ld-arrow-up-down-symbolic"}}, "region-overlay-nudge"},
 			legendItem{[]keyCap{{text: "Esc"}}, "region-overlay-cancel"})
 		a.legends = []widget.Widget{a.selecting, a.adjust}
+		a.placed = make([]placement, len(a.legends))
 		a.syncLegend()
 	}
 	return overlayRoot(a, o.sheet)
@@ -338,10 +339,19 @@ func (o *Overlay) release() {
 	o.redraw()
 }
 
+// redraw owes each surface the pixels the selection, its handles,
+// its label and the magnifier changed since its last redraw: the
+// wash where the hole grew or shrank, the bands around the old and the
+// new edges, and the old and the new chip and magnifier.
 func (o *Overlay) redraw() {
 	for _, a := range o.areas {
 		a.syncLegend()
-		a.Invalidate()
+		now := a.ink()
+		a.owed = a.inked.changed(now, a.owed[:0])
+		for _, r := range a.owed {
+			a.InvalidateRect(r)
+		}
+		a.inked = now
 	}
 }
 
@@ -398,6 +408,83 @@ type area struct {
 	// selection; legends both, or none without a font.
 	selecting, adjust *widget.Box
 	legends           []widget.Widget
+	// placed are the legends as last arranged.
+	placed []placement
+	// inked is what the surface was last owed painting of the selection
+	// and the magnifier; owed holds the rects a redraw owes, kept for
+	// the next.
+	inked ink
+	owed  []render.Rect
+}
+
+// ink is what a surface paints of the selection and the magnifier, in
+// its logical pixels: the selection (empty for none), whether its
+// handles show, the size label's chip, whose text the selection's size
+// is, and the magnifier's box, each empty when not painted.
+type ink struct {
+	sel     render.Rect
+	handles bool
+	label   render.Rect
+	loupe   render.Rect
+}
+
+// edgeReach is how far past a selection's edge its painting reaches:
+// half a handle, its backing ring and a pixel of anti-aliasing.
+const edgeReach = handleSize/2 + 2
+
+// changed appends to rs the logical rects whose pixels differ between
+// painting i and painting now: none when they paint alike.
+func (i ink) changed(now ink, rs []render.Rect) []render.Rect {
+	if i == now {
+		return rs
+	}
+	if i.sel != now.sel {
+		rs = append(rs, i.sel.Subtract(now.sel)...)
+		rs = append(rs, now.sel.Subtract(i.sel)...)
+	}
+	if i.sel != now.sel || i.handles != now.handles {
+		rs = appendEdgeBands(appendEdgeBands(rs, i.sel), now.sel)
+	}
+	if i.sel != now.sel || i.label != now.label {
+		rs = append(rs, i.label, now.label)
+	}
+	if i.loupe != now.loupe {
+		rs = append(rs, i.loupe, now.loupe)
+	}
+	return slices.DeleteFunc(rs, render.Rect.Empty)
+}
+
+// appendEdgeBands appends to rs the bands along sel's four edges its
+// border and handles paint in, none without a selection.
+func appendEdgeBands(rs []render.Rect, sel render.Rect) []render.Rect {
+	if sel.Empty() {
+		return rs
+	}
+	m := edgeReach
+	return append(rs,
+		render.Rect{X: sel.X - m, Y: sel.Y - m, W: sel.W + 2*m, H: 2 * m},
+		render.Rect{X: sel.X - m, Y: sel.Y + sel.H - m, W: sel.W + 2*m, H: 2 * m},
+		render.Rect{X: sel.X - m, Y: sel.Y + m, W: 2 * m, H: sel.H - 2*m},
+		render.Rect{X: sel.X + sel.W - m, Y: sel.Y + m, W: 2 * m, H: sel.H - 2*m},
+	)
+}
+
+// ink is what the surface paints of the selection and the magnifier
+// now.
+func (a *area) ink() ink {
+	ed := &a.o.ed
+	var i ink
+	if !ed.sel.Empty() {
+		i.sel = a.local(ed.sel)
+		i.handles = ed.adjusting()
+		if a.o.font != nil {
+			_, i.label = a.label(i.sel)
+		}
+	}
+	if a.magnifying() {
+		i.loupe = a.loupeBox()
+	}
+	return i
 }
 
 // syncLegend shows the legend for where the selection is, none while one
@@ -414,14 +501,28 @@ func (a *area) syncLegend() {
 // Children are the legends.
 func (a *area) Children() []widget.Widget { return a.legends }
 
-// Arrange lays each legend centred at the bottom of the surface.
+// Arrange lays each legend centred at the bottom of the surface. An
+// arrangement that moved, hid or showed a legend, as a press and a
+// release swap them, owes the whole surface, the legend's shadow
+// spanning the wash around it.
 func (a *area) Arrange(r render.Rect) {
 	a.ArrangeSelf(r)
 	widget.SetParents(a, a.legends...)
-	for _, l := range a.legends {
+	for i, l := range a.legends {
 		size := widget.SizeWithin(l, widget.Size{W: r.W, H: r.H})
-		l.Arrange(render.Rect{X: r.X + (r.W-size.W)/2, Y: r.Y + r.H - legendMargin - size.H, W: size.W, H: size.H})
+		at := render.Rect{X: r.X + (r.W-size.W)/2, Y: r.Y + r.H - legendMargin - size.H, W: size.W, H: size.H}
+		l.Arrange(at)
+		if now := (placement{at: at, shown: widget.IsVisible(l)}); a.placed[i] != now {
+			a.placed[i] = now
+			a.Invalidate()
+		}
 	}
+}
+
+// placement is where a legend was arranged and whether it showed.
+type placement struct {
+	at    render.Rect
+	shown bool
 }
 
 // frozen reports whether the area paints a frozen frame.
@@ -521,10 +622,20 @@ func (a *area) Paint(cv *render.Canvas) {
 		p := a.o.pointer
 		lx, ly := float64(p.X-a.mon.X), float64(p.Y-a.mon.Y)
 		cx, cy := loupe.SampleAt(a.frame.RGBA, a.mon.Width, a.mon.Height, lx, ly)
-		x0, y0 := loupe.Place(b, lx, ly, loupe.Size, loupe.Size)
-		cv.FillRect(render.Rect{X: x0 - 2, Y: y0 - 2, W: loupe.Size + 4, H: loupe.Size + 4}, labelBacking)
-		loupe.Draw(cv, a.frame.RGBA, cx, cy, x0, y0)
+		box := a.loupeBox()
+		cv.FillRect(box, labelBacking)
+		loupe.Draw(cv, a.frame.RGBA, cx, cy, box.X+loupeRing, box.Y+loupeRing)
 	}
+}
+
+// loupeRing is the dark ring around the magnifier's grid.
+const loupeRing = 2
+
+// loupeBox is the magnifier's box near the pointer, its ring included.
+func (a *area) loupeBox() render.Rect {
+	p := a.o.pointer
+	x0, y0 := loupe.Place(a.Bounds(), float64(p.X-a.mon.X), float64(p.Y-a.mon.Y), loupe.Size, loupe.Size)
+	return render.Rect{X: x0 - loupeRing, Y: y0 - loupeRing, W: loupe.Size + 2*loupeRing, H: loupe.Size + 2*loupeRing}
 }
 
 // magnifying reports whether this surface shows the magnifier: it has
@@ -564,9 +675,15 @@ func (a *area) paintBorderAndLabel(cv *render.Canvas, sel render.Rect) {
 	if a.o.font == nil {
 		return
 	}
+	p, box := a.label(sel)
+	p.paint(cv, box.X, box.Y, accent)
+}
+
+// label is the size label of sel and the chip's box it paints in.
+func (a *area) label(sel render.Rect) (pill, render.Rect) {
 	p := a.pill(labelText(sel.W, sel.H))
 	bx, by := labelOrigin(sel, p.h)
-	p.paint(cv, bx, by, accent)
+	return p, render.Rect{X: bx, Y: by, W: p.w, H: p.h}
 }
 
 // strokeAccent strokes the accent border around r, 2px centered on its

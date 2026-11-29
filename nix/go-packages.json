@@ -12425,6 +12425,7 @@
       "desktop/config",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
       "shell/internal/apptest",
