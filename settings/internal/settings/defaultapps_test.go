@@ -3,26 +3,89 @@ package settings
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/render"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
-func defaultAppsFixture(t *testing.T) (config string) {
+// fakeChoices is the permission store's OpenURI table: what the
+// portal remembers, by content type then requester; fail fails every
+// write.
+type fakeChoices struct {
+	mu      sync.Mutex
+	entries map[string]map[string][]string
+	fail    bool
+}
+
+func (f *fakeChoices) Lookup(table, id string) (map[string][]string, dbus.Variant, *dbus.Error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	perms, ok := f.entries[id]
+	if table != string(permissions.UsedApps) || !ok {
+		return nil, dbus.Variant{}, dbus.NewError("org.freedesktop.portal.Error.NotFound", []any{"no entry " + id})
+	}
+	return maps.Clone(perms), dbus.MakeVariant(map[string]dbus.Variant{}), nil
+}
+
+func (f *fakeChoices) SetPermission(table string, _ bool, id, app string, perms []string) *dbus.Error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.fail {
+		return dbusx.Failed("the store is read-only")
+	}
+	if f.entries[id] == nil {
+		f.entries[id] = map[string][]string{}
+	}
+	f.entries[id][app] = perms
+	return nil
+}
+
+func (f *fakeChoices) DeletePermission(table, id, app string) *dbus.Error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.fail {
+		return dbusx.Failed("the store is read-only")
+	}
+	delete(f.entries[id], app)
+	return nil
+}
+
+func (f *fakeChoices) remembered(contentType string) map[string][]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return maps.Clone(f.entries[contentType])
+}
+
+// defaultAppsFixture is a user with Firefox, Chromium and Evince, a
+// mimeapps.list of their own, and a session bus whose permission store
+// remembers no choice yet.
+func defaultAppsFixture(t *testing.T) (config string, choices *fakeChoices) {
 	t.Helper()
+	bus := dbustest.Start(t)
+	choices = &fakeChoices{entries: map[string]map[string][]string{}}
+	if _, err := dbusx.Serve(bus.Conn(t), dbusx.Service{Name: permissions.StoreName, Path: permissions.StorePath, Interface: permissions.StoreIface, Methods: choices}); err != nil {
+		t.Fatal(err)
+	}
+	bus.UseAsSessionBus(t)
 	root := t.TempDir()
 	data, config := filepath.Join(root, "data"), filepath.Join(root, "config")
 	app := func(id, name, mimes string) {
@@ -37,7 +100,7 @@ func defaultAppsFixture(t *testing.T) (config string) {
 	t.Setenv("XDG_CONFIG_HOME", config)
 	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "none"))
 	t.Setenv("XDG_CURRENT_DESKTOP", "lys-wm")
-	return config
+	return config, choices
 }
 
 func named[W widget.Widget](root widget.Widget, want string, name func(W) string) (W, bool) {
@@ -109,7 +172,7 @@ func pickFromTile(t *testing.T, w *window, f *fakePickers, title, app string) []
 }
 
 func TestPickingABrowserWritesItsThreeKeysAtOnceFromOneScan(t *testing.T) {
-	config := defaultAppsFixture(t)
+	config, _ := defaultAppsFixture(t)
 	scans := 0
 	before := scanApps
 	scanApps = func(dirs []string) []desktopentry.App { scans++; return before(dirs) }
@@ -228,7 +291,7 @@ func defaultAppsWindow(t *testing.T, config string) (*window, *fakePickers) {
 }
 
 func TestResetGivesACategoryBackToTheSystemDefault(t *testing.T) {
-	config := defaultAppsFixture(t)
+	config, _ := defaultAppsFixture(t)
 	w, _ := defaultAppsWindow(t, "")
 	if hasDefaultResetButton(w.page, "PDF documents") {
 		t.Fatal("a category the user never chose for offers a reset")
@@ -248,9 +311,9 @@ func TestResetGivesACategoryBackToTheSystemDefault(t *testing.T) {
 
 func TestAResetThatFailsIsSaid(t *testing.T) {
 	defaultAppsFixture(t)
-	before := resetAssociations
-	resetAssociations = func([]string) error { return errors.New("the list is read-only") }
-	t.Cleanup(func() { resetAssociations = before })
+	before := resetDefaults
+	resetDefaults = func([]string) error { return errors.New("the list is read-only") }
+	t.Cleanup(func() { resetDefaults = before })
 	w, _ := defaultAppsWindow(t, "")
 	defaultResetButton(t, w.page, "Web browser").OnClick()
 	if labels := strings.Join(treetest.Labels(w.page), "|"); !strings.Contains(labels, "the list is read-only") {
@@ -262,7 +325,7 @@ func TestAResetThatFailsIsSaid(t *testing.T) {
 }
 
 func TestAMalformedUserListIsSaidAndOffersNoReset(t *testing.T) {
-	config := defaultAppsFixture(t)
+	config, _ := defaultAppsFixture(t)
 	put(t, filepath.Join(config, "mimeapps.list"), "x-scheme-handler/https=firefox.desktop;\n")
 	w, _ := defaultAppsWindow(t, "")
 	if labels := strings.Join(treetest.Labels(w.page), "|"); !strings.Contains(labels, "mimeapps.list") {
@@ -276,7 +339,7 @@ func TestAMalformedUserListIsSaidAndOffersNoReset(t *testing.T) {
 // A type's picker offers the apps associated with it: one the lists
 // add though it declares nothing, and not one they remove.
 func TestAPickerOffersTheAppsTheListsAssociate(t *testing.T) {
-	config := defaultAppsFixture(t)
+	config, _ := defaultAppsFixture(t)
 	data := os.Getenv("XDG_DATA_HOME")
 	put(t, filepath.Join(data, "applications", "okular.desktop"), "[Desktop Entry]\nType=Application\nName=Okular\nExec=true\n")
 	put(t, filepath.Join(config, "mimeapps.list"), "[Added Associations]\napplication/pdf=okular.desktop;\n[Removed Associations]\napplication/pdf=evince.desktop;\n")
@@ -385,4 +448,40 @@ func automountToggle(t *testing.T, k *kit) *toggle {
 		t.Fatalf("drives.automount on the Default Apps page is %T, want a switch", ctl)
 	}
 	return c
+}
+
+// A browser picked becomes, for each of its types, the choice the
+// portal remembers for the host's apps, so what they open through it
+// opens there without asking; a reset forgets it again.
+func TestADefaultSetOrResetIsThePortalsChoiceToo(t *testing.T) {
+	_, choices := defaultAppsFixture(t)
+	w, f := defaultAppsWindow(t, "")
+	pickFromTile(t, w, f, "Web browser", "Chromium")
+	browser := []string{"x-scheme-handler/https", "x-scheme-handler/http", "text/html"}
+	for _, mimeType := range browser {
+		want := map[string][]string{permissions.HostApp: {"chromium", "3", "3"}}
+		if got := choices.remembered(mimeType); !maps.EqualFunc(got, want, slices.Equal) {
+			t.Errorf("after the pick the portal remembers %v for %s, want %v", got, mimeType, want)
+		}
+	}
+	defaultResetButton(t, w.page, "Web browser").OnClick()
+	for _, mimeType := range browser {
+		if got := choices.remembered(mimeType); len(got) != 0 {
+			t.Errorf("after the reset the portal remembers %v for %s", got, mimeType)
+		}
+	}
+}
+
+// A default the portal's store refuses is said, as one the list
+// refuses is.
+func TestADefaultThePortalRefusesIsSaid(t *testing.T) {
+	_, choices := defaultAppsFixture(t)
+	choices.mu.Lock()
+	choices.fail = true
+	choices.mu.Unlock()
+	w, f := defaultAppsWindow(t, "")
+	pickFromTile(t, w, f, "Web browser", "Chromium")
+	if labels := strings.Join(treetest.Labels(w.page), "|"); !strings.Contains(labels, "the store is read-only") {
+		t.Fatalf("a refused portal write left the page reading %q", labels)
+	}
 }

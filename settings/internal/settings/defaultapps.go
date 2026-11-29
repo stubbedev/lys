@@ -2,6 +2,7 @@ package settings
 
 import (
 	"cmp"
+	"context"
 	"slices"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -149,10 +151,29 @@ type defaultApps struct {
 }
 
 var (
-	setDefaults          = desktopentry.SetDefaults
-	resetAssociations    = desktopentry.ResetTypeAssociations
+	setDefaults = func(id string, types []string) error {
+		return withPortalChoices(func(ctx context.Context, s permissions.Store) error {
+			return opener.SetDefaults(ctx, s, id, types, permissions.HostApp)
+		})
+	}
+	resetDefaults = func(types []string) error {
+		return withPortalChoices(func(ctx context.Context, s permissions.Store) error { return opener.ResetDefaults(ctx, s, types) })
+	}
 	readUserAssociations = desktopentry.ReadUserAssociations
 )
+
+// withPortalChoices runs write with the session bus's permission store,
+// where the portal remembers the choices a default changes.
+func withPortalChoices(write func(context.Context, permissions.Store) error) error {
+	conn, err := dialSessionBus()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+	defer cancel()
+	return write(ctx, permissions.Store{Conn: conn})
+}
 
 type indexedApps struct {
 	ix  appIndex
@@ -264,7 +285,7 @@ func (d *defaultApps) typesReset(types []string) func() {
 	if !d.ix.user.Overrides(types) {
 		return nil
 	}
-	return func() { d.write(func() error { return resetAssociations(types) }) }
+	return func() { d.write(func() error { return resetDefaults(types) }) }
 }
 
 func (d *defaultApps) categoryTile(title string, types []string) *appTile {
