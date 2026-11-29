@@ -156,3 +156,55 @@ func TestOpacityGroupsInALayerTakeAConstantNumberOfPasses(t *testing.T) {
 		}
 	}
 }
+
+// maskedFrame paints a picture into a scratch layer, masks it to a
+// rounded rect and draws it back, as a settings preview's screen does.
+func maskedFrame(cv *render.Canvas, keepUsing bool) {
+	cv.Clear(cv.Rect(), render.RGB(240, 240, 240))
+	r := render.Rect{X: 20, Y: 10, W: 120, H: 80}
+	l := cv.ScratchLayer(r)
+	l.Canvas().FillRectDevice(r, render.RGB(30, 120, 200))
+	l.Canvas().FillRectDevice(render.Rect{X: 40, Y: 30, W: 60, H: 30}, render.RGBA(250, 200, 20, 200))
+	var shape render.Path
+	render.RoundedRectPath(&shape, r, render.UniformCorners(14))
+	l.ApplyPathMask(&shape, r)
+	cv.DrawLayer(l, r, render.BlendNormal)
+	if keepUsing {
+		cv.Composite(l, r, render.Translate(30, 20), 0.5)
+	}
+	l.Release()
+}
+
+func TestARoundedMaskDrawsWithItsLayerInOnePass(t *testing.T) {
+	d := openDevice(t)
+	const w, h = 200, 140
+	tg := newTarget(t, d, w, h)
+	for _, keep := range []bool{false, true} {
+		rec := render.NewRecorder(w, h, 1, 1)
+		maskedFrame(rec, keep)
+		if err := d.Render(rec.Recording(), tg); err != nil {
+			t.Fatal(err)
+		}
+		got, err := tg.ReadPixels()
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec.Recording().End()
+		if st := d.LastFrameStats(); !keep && st.Passes != 2 {
+			t.Errorf("a layer masked to a rounded rect and drawn back took %d render passes, want the layer's and the target's, 2", st.Passes)
+		}
+		buf := make([]byte, render.Stride(w)*h)
+		maskedFrame(render.New(buf, render.Stride(w), w, h), keep)
+		for y := range h {
+			for x := range w {
+				g := got.RGBAAt(x, y)
+				want := render.ColorFromBytes(buf[y*render.Stride(w)+x*4:]).Straight()
+				for i, ch := range [4]uint8{g.R, g.G, g.B, g.A} {
+					if d := int(ch) - int(want[i]); d > 1 || d < -1 {
+						t.Fatalf("keep %v: (%d,%d) is %v on the GPU, %v on the CPU", keep, x, y, g, want)
+					}
+				}
+			}
+		}
+	}
+}

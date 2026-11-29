@@ -98,6 +98,8 @@ type frame struct {
 	// sampledKnown (samples).
 	sampled      image.Rectangle
 	sampledKnown bool
+	// held are the layers holding a mask not yet drawn in.
+	held []*layerSurface
 	// page is the sprite page being packed: x, y and the shelf height.
 	px, py, shelf int
 	err           error
@@ -178,6 +180,7 @@ func (d *Device) render(l *render.List, t *Target, explicit bool, carry []Carry)
 		return f.err
 	}
 	f.stats.prims += len(f.prims)
+	f.drawHeldMasks()
 	err := f.flush(true)
 	f.stats.memoryAllocations = int(d.memoryAllocations.Load() - allocated)
 	if debug.Enabled {
@@ -273,8 +276,33 @@ func (f *frame) on(s render.State) *surface {
 	return f.layer(s.Layer)
 }
 
-// layer is the GPU surface backing the recorded l.
-func (f *frame) layer(l *render.Layer) *surface { return f.backing(l).s }
+// layer is the GPU surface backing the recorded l, any mask held over
+// it drawn in.
+func (f *frame) layer(l *render.Layer) *surface {
+	ls := f.backing(l)
+	f.drawMask(ls)
+	return ls.s
+}
+
+// drawMask draws the mask held over ls into it, in place.
+func (f *frame) drawMask(ls *layerSurface) {
+	m := ls.mask
+	if !m.held {
+		return
+	}
+	ls.mask = heldMask{}
+	f.inPlace(ls.s, m.region, nil, kindRRectMask, m.p)
+}
+
+// drawHeldMasks draws in the masks still held over the frame's layers,
+// as a frame ends: a kept layer holds its masked pixels for the next.
+func (f *frame) drawHeldMasks() {
+	for _, ls := range f.held {
+		f.drawMask(ls)
+	}
+	clear(f.held)
+	f.held = f.held[:0]
+}
 
 // reach is the device rect the recorded l holds pixels for: what any
 // call reading or reworking it keeps to, as a raster layer's canvas
@@ -1238,6 +1266,9 @@ func (f *frame) readyLayer(l *render.Layer, region render.Rect, scratch bool) {
 	if ls != nil && ls.s.d != f.d {
 		ls = nil
 	}
+	if ls != nil {
+		f.drawMask(ls)
+	}
 	if ls == nil || !ls.fits(w, h) {
 		var have image.Point
 		if ls != nil {
@@ -1275,6 +1306,7 @@ func (f *frame) Release(l *render.Layer) {
 	if !ok {
 		panic(fmt.Sprintf("gpu: Release of a layer backed by %T", l.Backing()))
 	}
+	ls.mask = heldMask{}
 	f.d.poolLayer(ls)
 	l.SetBacking(nil)
 }
@@ -1313,6 +1345,14 @@ func (f *frame) DrawLayer(s render.State, l *render.Layer, src render.Rect, mode
 	p := shaded(kindTexture, s, flagNoBright)
 	r := s.Bounds.Intersect(f.reach(l))
 	p.quad = quadOf(r)
+	if ls := f.backing(l); ls.mask.held && r.Intersect(ls.mask.region) == r {
+		p.info[0] = kindTextureRRect
+		p.box, p.radii = ls.mask.p.box, ls.mask.p.radii
+		dst := f.on(s)
+		f.samples(rectOf(r))
+		f.draw(dst, ls.s, pipeOver, p)
+		return
+	}
 	f.samples(rectOf(r))
 	f.draw(f.on(s), f.layer(l), pipeOver, p)
 }
@@ -1374,7 +1414,9 @@ func (f *frame) ApplyPathMask(l *render.Layer, path *render.Path, region render.
 	var p prim
 	if rr, radii, ok := path.RoundedRect(f.num, f.denom); ok {
 		p.box, p.radii = render.DeviceBox(rr, radii, f.num, f.denom)
-		f.inPlace(s, r, nil, kindRRectMask, p)
+		ls := f.backing(l)
+		ls.mask = heldMask{held: true, region: r, p: p}
+		f.held = append(f.held, ls)
 		return
 	}
 	if m, at, ok := render.PathCoverageMask(path, f.num, f.denom); ok {

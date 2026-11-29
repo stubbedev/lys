@@ -249,6 +249,19 @@ type layerSurface struct {
 	w, h    int
 	area    render.Rect
 	cleanup runtime.Cleanup
+	// mask is a rounded-rect mask applied to the layer but not yet drawn
+	// into it (frame.ApplyPathMask): a draw of the layer inside its
+	// region samples through it instead, and any other use draws it in
+	// place first.
+	mask heldMask
+}
+
+// heldMask is a rounded-rect mask held over a layer, when held: the
+// region it reworks and the kindRRectMask primitive that draws it there.
+type heldMask struct {
+	held   bool
+	region render.Rect
+	p      prim
 }
 
 func (ls *layerSurface) fits(w, h int) bool {

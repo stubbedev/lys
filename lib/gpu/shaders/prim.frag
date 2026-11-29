@@ -32,6 +32,7 @@ const uint kindGradientTiles = 25u;
 const uint kindBlend = 26u;
 const uint kindRefract = 27u;
 const uint kindRRectMask = 28u;
+const uint kindTextureRRect = 29u;
 
 // The info.w flags, gpu/prim.go's.
 const uint flagRaw = 1u;
@@ -775,6 +776,17 @@ void main() {
     }
     case kindRRectMask:
         c = masked(texel(ivec2(floor(px))), cov255(coverage(sdBox(px, p.box, p.radii))));
+        break;
+    case kindTextureRRect:
+        // a kindTexture draw of a layer through the rounded-rect mask
+        // held over it: kindRRectMask's texel, then kindTexture's.
+        c = masked(texel(ivec2(px - p.inner.xy)), cov255(coverage(sdBox(px, p.box, p.radii))));
+        if (c == uvec4(0u)) {
+            discard;
+        }
+        if ((flags & flagOpaqueStores) != 0u && c.x == 255u && alpha == 255u) {
+            flags |= flagRaw;
+        }
         break;
     case kindBoxH:
     case kindBoxV: {

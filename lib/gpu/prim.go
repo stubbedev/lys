@@ -51,6 +51,7 @@ const (
 	kindBlend
 	kindRefract
 	kindRRectMask
+	kindTextureRRect
 )
 
 // The primitive flags, prim.frag's.
