@@ -32,15 +32,17 @@ type frameBuffers struct {
 	smallRun int
 }
 
-// newFrameBuffers allocates a segment's buffers at their smallest.
+// newFrameBuffers allocates a segment's buffers: its primitives and
+// words as large as any segment's have needed, its staging at its
+// smallest.
 func (d *Device) newFrameBuffers() (*frameBuffers, error) {
 	set, err := d.allocateSet(d.primLayout)
 	if err != nil {
 		return nil, err
 	}
 	fb := &frameBuffers{set: set}
-	if fb.prims, err = d.newBuffer(stagingMin, vk.BufferUsageStorageBufferBit); err == nil {
-		if fb.words, err = d.newBuffer(stagingMin, vk.BufferUsageStorageBufferBit); err == nil {
+	if fb.prims, err = d.newBuffer(max(stagingMin, d.primBytes), vk.BufferUsageStorageBufferBit); err == nil {
+		if fb.words, err = d.newBuffer(max(stagingMin, d.wordBytes), vk.BufferUsageStorageBufferBit); err == nil {
 			fb.staging, err = d.newBuffer(stagingMin, vk.BufferUsageTransferSrcBit)
 		}
 	}

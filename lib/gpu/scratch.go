@@ -78,6 +78,11 @@ type scratch struct {
 	current           *frameBuffers
 	spareFrameBuffers []*frameBuffers
 	frameBufferCount  int
+	// primBytes and wordBytes are the most a segment's primitives and
+	// words have needed: a segment's buffers are made, or grow, to hold
+	// them at once, so a heavy frame on buffers that only held light
+	// ones since costs no allocation, or one, not one per doubling.
+	primBytes, wordBytes int
 	// readback holds the downloads of a segment, which is waited for
 	// before they are read.
 	readback           *buffer

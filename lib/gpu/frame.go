@@ -606,7 +606,8 @@ func (f *frame) roomFor(prims, words int) bool {
 	}
 	d, fb := f.d, f.d.current
 	if np+prims > cap(f.prims) {
-		grown, err := d.newBuffer(2*(np+prims)*primSize, vk.BufferUsageStorageBufferBit)
+		d.primBytes = max(d.primBytes, 2*(np+prims)*primSize)
+		grown, err := d.newBuffer(d.primBytes, vk.BufferUsageStorageBufferBit)
 		if err != nil {
 			f.fail(fmt.Errorf("gpu: a segment's %d primitives: %w", np+prims, err))
 			return false
@@ -616,7 +617,8 @@ func (f *frame) roomFor(prims, words int) bool {
 		fb.prims = grown
 	}
 	if nw+words > cap(f.words) {
-		grown, err := d.newBuffer(2*(nw+words)*4, vk.BufferUsageStorageBufferBit)
+		d.wordBytes = max(d.wordBytes, 2*(nw+words)*4)
+		grown, err := d.newBuffer(d.wordBytes, vk.BufferUsageStorageBufferBit)
 		if err != nil {
 			f.fail(fmt.Errorf("gpu: a segment's %d words: %w", nw+words, err))
 			return false
