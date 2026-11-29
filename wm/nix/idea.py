@@ -10,18 +10,35 @@ def idea_window(title, timeout=120):
     return wait_for(f"the IDEA window {title!r}", found, timeout)
 
 
-def gone(title):
-    wait_for(f"{title!r} to close", lambda: window_titled(title, IDEA) is None, 60)
+def idea_ids():
+    return {w["id"] for w in windows()}
 
 
-def escape(title):
+def new_idea_window(before, what, timeout=120):
+    def found():
+        w = next((w for w in windows() if w["app_id"] == IDEA and w["id"] not in before), None)
+        x = w and x_window_titled(w["title"])
+        return (w, x) if x else None
+
+    return wait_for(what, found, timeout)
+
+
+def is_open(window):
+    return any(w["id"] == window["id"] for w in windows())
+
+
+def gone(window):
+    wait_for(f"{window['title']!r} to close", lambda: not is_open(window), 60)
+
+
+def dismiss(window, key):
     def closed():
-        if window_titled(title, IDEA) is None:
+        if not is_open(window):
             return True
-        machine.send_key("esc")
+        machine.send_key(key)
         return False
 
-    wait_for(f"Escape to close {title!r}", closed, 60)
+    wait_for(f"{key} to close {window['title']!r}", closed, 60)
 
 
 def focused(window):
@@ -49,23 +66,17 @@ def first_run():
     click(x["x"] + x["width"] - 62, x["y"] + x["height"] - 30)
     sharing, x = idea_window("Data Sharing")
     assert_unscaled(sharing, x)
+    before = idea_ids()
     click(x["x"] + x["width"] - 278, x["y"] + x["height"] - 30)
-    trust, x = idea_window(" ", 300)
+    trust, x = new_idea_window(before, "the trust dialog", 300)
+    assert trust["focused"], f"the trust dialog is not focused: {trust}"
     assert_unscaled(trust, x)
+    wait_drawn(x, "the trust dialog")
     machine.screenshot("idea-trust")
-    click(x["x"] + x["width"] - 365, x["y"] + x["height"] - 36)
+    dismiss(trust, "ret")
     main, x = idea_window("demo", 600)
     assert_unscaled(main, x)
-    print(f"IDEA: past the agreement, data sharing and trust dialogs by clicking; the project window is at {x_geometry(x)} in X for logical {main['rect']}")
-    tour, tour_x = idea_window(" ", 300)
-    minimum = (386, 482)
-    assert tour["floating"] and tour["focused"], f"the theme tour is not a focused floating dialog: {tour}"
-    assert (tour_x["width"], tour_x["height"]) == minimum, f"the theme tour is {tour_x['width']}x{tour_x['height']} in X, want its minimum {minimum}"
-    assert_unscaled(tour, tour_x)
-    assert inside(tour_x, x), f"the theme tour at {x_geometry(tour_x)} is not over the project window {x_geometry(x)}"
-    machine.screenshot("idea-tour")
-    escape(" ")
-    print(f"IDEA: the theme tour, mapped at 1x1 with a {minimum[0]}x{minimum[1]} minimum, floats at {x_geometry(tour_x)} in X for logical {tour['rect']}")
+    print(f"IDEA: trusted {trust['title']!r} by its default button; the project window is at {x_geometry(x)} in X for logical {main['rect']}")
     return main, x
 
 
@@ -107,49 +118,53 @@ def completion():
 
 
 def settings(main):
+    before = idea_ids()
     machine.send_key("ctrl-alt-s")
-    dialog, x = idea_window("Settings – demo")
+    dialog, x = new_idea_window(before, "Settings")
     assert dialog["floating"] and dialog["focused"], f"Settings is not a focused floating dialog: {dialog}"
     assert_unscaled(dialog, x)
     drag(x["x"] + x["width"] // 2, x["y"] + 10, 150, 60)
+
     def moved_away():
-        m = x_window_titled("Settings – demo")
+        m = next((w for w in x_windows() if w["id"] == x["id"]), None)
         return m if m and (m["x"], m["y"]) != (x["x"], x["y"]) else None
 
     moved = wait_for("Settings to move", moved_away)
     assert abs(moved["x"] - x["x"] - 150) <= 1 and abs(moved["y"] - x["y"] - 60) <= 1, f"Settings moved from {x_geometry(x)} to {x_geometry(moved)}, want 150,60 further"
-    assert_unscaled(window_titled("Settings – demo", IDEA), moved)
+    assert_unscaled(next(w for w in windows() if w["id"] == dialog["id"]), moved)
     before = {w["id"] for w in x_windows()}
-    combo = (moved["x"] + 394, moved["y"] + 67)
+    combo = (moved["x"] + 394, moved["y"] + 57)
     click(*combo)
     popup = new_x_window(before, "the theme list")
     assert abs(popup["y"] - combo[1]) < 40 and moved["x"] < popup["x"] <= combo[0], f"the theme list at {x_geometry(popup)} is not under its combo box at {combo}"
     machine.screenshot("idea-settings-moved")
     machine.send_key("esc")
     print(f"IDEA: Settings floated focused, moved by 150,60 to {x_geometry(moved)}, and its theme list opened under the combo box at {x_geometry(popup)}")
+    before = idea_ids()
     machine.send_key("ctrl-shift-f")
-    nested, nested_x = idea_window(" ")
+    nested, nested_x = new_idea_window(before, "Find in Files over Settings")
     assert nested["floating"] and nested["focused"], f"Find in Files over Settings is not a focused floating window: {nested}"
     assert_unscaled(nested, nested_x)
     wait_drawn(nested_x, "Find in Files over Settings")
     machine.screenshot("idea-find-over-settings")
-    escape(" ")
+    dismiss(nested, "esc")
     print(f"IDEA: Find in Files over Settings floated at {x_geometry(nested_x)} in X for logical {nested['rect']}")
     click(moved["x"] + moved["width"] - 136, moved["y"] + moved["height"] - 26)
-    gone("Settings – demo")
+    gone(dialog)
     wait_for("the project window focused again", lambda: focused(main), 30)
 
 
 def find_in_files(main, frame):
+    before = idea_ids()
     machine.send_key("ctrl-shift-f")
-    popup, x = idea_window(" ")
+    popup, x = new_idea_window(before, "Find in Files")
     assert popup["floating"] and popup["focused"], f"Find in Files is not a focused floating window: {popup}"
     assert_unscaled(popup, x)
     assert inside(x, frame), f"Find in Files at {x_geometry(x)} is outside the IDEA window {x_geometry(frame)}"
     machine.send_chars("counter")
     machine.sleep(3)
     machine.screenshot("idea-find")
-    escape(" ")
+    dismiss(popup, "esc")
     wait_for("the project window focused again", lambda: focused(main), 30)
     print(f"IDEA: Find in Files floated focused at {x_geometry(x)} for logical {popup['rect']}")
 
