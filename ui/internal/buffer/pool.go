@@ -62,6 +62,10 @@ type Buffer struct {
 	Stale Region
 
 	busy bool
+	// pinned marks the last frame of a size a resize left: its storage
+	// stays while the first buffer of the new size copies its pixels,
+	// whatever the compositor releases meanwhile.
+	pinned bool
 	// used marks a buffer Acquire handed out since the pool's last
 	// Trim.
 	used bool
@@ -96,8 +100,8 @@ type Buffer struct {
 // dropped (resize, close, Cancel) has its deferred slot return now.
 func (b *Buffer) Release() {
 	b.busy = false
-	if !b.freed && b.pool != nil {
-		return // still in its pool's rotation
+	if b.pinned || !b.freed && b.pool != nil {
+		return // still in its pool's rotation, or pinned for a copy
 	}
 	b.closeTarget()
 	if b.arena != nil {
@@ -160,6 +164,12 @@ type Pool struct {
 	buffers  []*Buffer
 	// front is the buffer presented last: its content is the screen's.
 	front *Buffer
+
+	// prior is the buffer the last size presented last, pinned: the
+	// first buffer of the new size keeps its pixels at their origin
+	// (CopyForward) and repaints only the band the window grew by and
+	// what the frame damaged.
+	prior *Buffer
 
 	// retired holds buffers Resize or Close found still held by the
 	// compositor: at the previous size they can never be handed out
@@ -352,6 +362,10 @@ const (
 // Presented: a refused frame carried nothing. A nil result with b still
 // stale leaves the frame to paint it.
 func (p *Pool) CopyForward(b *Buffer) (carryFrom *Buffer) {
+	if p.front == nil && p.prior != nil {
+		p.keepPrior(b)
+		return nil
+	}
 	front := p.front
 	if b.Stale.Empty() || front == nil || front == b || front.Width != b.Width || front.Height != b.Height {
 		return nil
@@ -370,6 +384,45 @@ func (p *Pool) CopyForward(b *Buffer) (carryFrom *Buffer) {
 	return nil
 }
 
+// keepPrior copies the pixels the last size's front buffer and b share,
+// at their origin, from that buffer into b, a shared-memory buffer of the
+// new size, and leaves b stale only where the window grew. A GPU target
+// keeps nothing and repaints whole. Either way the prior buffer is
+// unpinned.
+func (p *Pool) keepPrior(b *Buffer) {
+	prior := p.prior
+	defer p.unpinPrior()
+	if b.Data == nil || prior.Data == nil {
+		return
+	}
+	prior.refresh()
+	b.refresh()
+	w, h := min(b.Width, prior.Width), min(b.Height, prior.Height)
+	for y := range h {
+		copy(b.Data[y*b.Stride:y*b.Stride+w*4], prior.Data[y*prior.Stride:y*prior.Stride+w*4])
+	}
+	p.copied += w * h
+	b.Stale.Clear()
+	b.Stale.Add(render.Rect{X: w, W: b.Width - w, H: b.Height})
+	b.Stale.Add(render.Rect{Y: h, W: w, H: b.Height - h})
+}
+
+// unpinPrior lets the last size's front buffer go: its storage returns
+// to the arena now if the compositor released it, else at its release.
+func (p *Pool) unpinPrior() {
+	prior := p.prior
+	if prior == nil {
+		return
+	}
+	p.prior = nil
+	prior.pinned = false
+	if prior.freed && !prior.busy {
+		prior.free()
+		p.dropRetired(prior)
+		prior.pool = nil
+	}
+}
+
 // CopiedPixels counts the pixels CopyForward copied on the CPU so far.
 func (p *Pool) CopiedPixels() int { return p.copied }
 
@@ -383,6 +436,10 @@ func (p *Pool) CopiedPixels() int { return p.copied }
 // arrives, and its slot stays reserved until the arena closes).
 func (p *Pool) Resize(create func() (*Buffer, error)) {
 	p.create = create
+	p.unpinPrior()
+	if p.front != nil && p.front.Data != nil {
+		p.prior, p.front.pinned = p.front, true
+	}
 	p.front = nil
 	for _, b := range p.buffers {
 		dispose(b) // free: fully gone; held: dropped, storage waits for release
@@ -398,6 +455,7 @@ func (p *Pool) Resize(create func() (*Buffer, error)) {
 // the arena now, held ones survive until the compositor releases them.
 func (p *Pool) Close() {
 	p.create = nil
+	p.unpinPrior()
 	p.front = nil
 	for _, b := range p.buffers {
 		dispose(b)
@@ -494,15 +552,21 @@ func dispose(b *Buffer) {
 		return
 	}
 	b.freed = true
-	if !b.busy {
-		b.closeTarget()
-		if b.WL != nil {
-			_ = b.WL.Destroy()
-			b.WL = nil
-		}
-		if b.arena != nil {
-			b.arena.retire(b)
-		}
+	if !b.busy && !b.pinned {
+		b.free()
+	}
+}
+
+// free returns a buffer nobody reads anymore: its target, its wayland
+// object and its arena slot.
+func (b *Buffer) free() {
+	b.closeTarget()
+	if b.WL != nil {
+		_ = b.WL.Destroy()
+		b.WL = nil
+	}
+	if b.arena != nil {
+		b.arena.retire(b)
 	}
 }
 

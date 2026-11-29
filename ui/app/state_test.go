@@ -101,10 +101,12 @@ func TestFullscreenConfigureRelayouts(t *testing.T) {
 	if !h.wnd.syncSize() {
 		t.Fatal("the restore-size configure was not picked up")
 	}
-	_, damage = h.frame()
-	if got := render.UnionAll(damage); got != (render.Rect{W: 420, H: 280}) {
-		t.Errorf("restore damage %+v, want the full 420x280", got)
+	wired := len(h.surf.damage)
+	h.frame()
+	if got := render.UnionAll(h.surf.damage[wired:]); got != (render.Rect{W: 420, H: 280}) {
+		t.Errorf("restore wire damage %+v, want the full 420x280", got)
 	}
+	h.wholePaint(t, "restored 420x280")
 }
 
 // TestStateOnlyConfigureDoesNotRelayout pins the confirmed-state model

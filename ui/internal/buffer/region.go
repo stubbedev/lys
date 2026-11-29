@@ -38,8 +38,10 @@ func (g *Region) Area() int {
 	return total
 }
 
-// Add covers r too, merging it with any rect worth merging, and at the
-// bound with whichever grows least.
+// Add covers r too, merging it with any rect worth merging, cutting
+// out of it what a rect it crosses but is not worth merging with holds,
+// and at the bound merging with whichever grows least: two bands that
+// cross at a window's corner cover their pixels, not the window.
 func (g *Region) Add(r render.Rect) {
 	if r.Empty() {
 		return
@@ -53,6 +55,22 @@ func (g *Region) Add(r render.Rect) {
 		}
 		i++
 	}
+	pieces := []render.Rect{r}
+	for _, o := range g.Rects() {
+		var cut []render.Rect
+		for _, piece := range pieces {
+			cut = append(cut, piece.Subtract(o)...)
+		}
+		pieces = cut
+	}
+	for _, piece := range pieces {
+		g.place(piece)
+	}
+}
+
+// place adds r, which crosses no rect of the region, as a rect of its
+// own, or at the bound merged with whichever grows least.
+func (g *Region) place(r render.Rect) {
 	if g.n == maxRegionRects {
 		at := 0
 		for i := 1; i < g.n; i++ {
@@ -83,5 +101,5 @@ func (g *Region) Remove(i int) {
 func rectArea(r render.Rect) int { return r.W * r.H }
 
 func worthMerging(a, b render.Rect) bool {
-	return !a.Intersect(b).Empty() || rectArea(a.Union(b)) <= 2*(rectArea(a)+rectArea(b))
+	return rectArea(a.Union(b)) <= 2*(rectArea(a)+rectArea(b))
 }

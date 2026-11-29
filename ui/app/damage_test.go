@@ -5,6 +5,7 @@
 package app
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"testing"
@@ -188,6 +189,36 @@ func (h *paintHarness) frame() (int, []render.Rect) {
 		b.Release()
 	}
 	return h.wnd.paintedPixels, h.wnd.lastDamage
+}
+
+// wholePaint fails t unless the buffer the last frame committed, the
+// one the compositor holds, shows what painting the window whole at its
+// size would: a frame that kept the last size's pixels must show what
+// one that painted all of it does.
+func (h *paintHarness) wholePaint(t *testing.T, name string) {
+	t.Helper()
+	var b *buffer.Buffer
+	for _, x := range h.bufs {
+		if x.Busy() {
+			b = x
+		}
+	}
+	if b == nil {
+		t.Fatalf("%s: no committed buffer", name)
+	}
+	want := make([]byte, len(b.Data))
+	ref := render.New(want, b.Stride, b.Width, b.Height)
+	ref.ClearDevice(ref.Rect(), h.wnd.cfg.background)
+	h.wnd.router.Root.Paint(ref)
+	diff := 0
+	for i := 0; i+4 <= len(want); i += 4 {
+		if !bytes.Equal(want[i:i+4], b.Data[i:i+4]) {
+			diff++
+		}
+	}
+	if diff != 0 {
+		t.Errorf("%s: the committed %dx%d buffer differs from a whole repaint in %d pixels", name, b.Width, b.Height, diff)
+	}
 }
 
 // warm rotates every pooled buffer through a present, so the frames

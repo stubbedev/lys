@@ -505,7 +505,6 @@ func TestRegionKeepsThinFarStripsApart(t *testing.T) {
 func TestRegionMergesNearRects(t *testing.T) {
 	for name, rects := range map[string][]render.Rect{
 		"overlapping": {{X: 0, W: 40, H: 30}, {X: 20, W: 40, H: 30}},
-		"cross":       {{X: 0, Y: 45, W: 100, H: 10}, {X: 45, Y: 0, W: 10, H: 100}},
 		"neighbours":  {{X: 0, W: 40, H: 30}, {X: 50, W: 40, H: 30}},
 	} {
 		var g Region
@@ -691,5 +690,91 @@ func TestPrepareHoldsThePendingSpareAheadOfTheFrame(t *testing.T) {
 	}
 	if front.busy && len(p.buffers) != 2 {
 		t.Errorf("pool holds %d buffers", len(p.buffers))
+	}
+}
+
+// The first buffer of a new size keeps the last frame's pixels at their
+// origin, copied from the buffer presented last, and is left stale only
+// in the bands the window grew by; a shrink leaves it stale nowhere.
+func TestAResizedBufferKeepsTheLastFramesPixels(t *testing.T) {
+	created := 0
+	p := New(countingCreate(&created, 100, 50), 2)
+	a, _ := p.Acquire()
+	for i := range a.Data {
+		a.Data[i] = 9
+	}
+	p.Presented(a, &Region{})
+	p.Resize(countingCreate(&created, 120, 60))
+	if !a.pinned || a.freed && a.arena != nil {
+		t.Fatal("the last frame's buffer was not kept for the copy")
+	}
+	b, err := p.Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if from := p.CopyForward(b); from != nil {
+		t.Fatalf("shared memory asked to carry from %p", from)
+	}
+	if b.Data[0] != 9 || b.Data[49*b.Stride+99*4] != 9 || b.Data[49*b.Stride+100*4] != 0 || b.Data[50*b.Stride] != 0 {
+		t.Error("the copy did not keep the old size's pixels at the origin alone")
+	}
+	stale := b.Stale.Rects()
+	if b.Stale.Area() != 120*60-100*50 || slices.ContainsFunc(stale, func(r render.Rect) bool { return !r.Intersect(render.Rect{W: 100, H: 50}).Empty() }) {
+		t.Errorf("stale %+v, want the bands past 100x50 alone", stale)
+	}
+	if a.pinned || p.prior != nil {
+		t.Error("the copy left the last frame's buffer pinned")
+	}
+
+	p.Presented(b, &Region{})
+	p.Resize(countingCreate(&created, 80, 40))
+	c, err := p.Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.CopyForward(c)
+	if !c.Stale.Empty() || c.Data[39*c.Stride+79*4] != 9 {
+		t.Errorf("a shrink left stale %+v, want nothing and the pixels kept", c.Stale.Rects())
+	}
+}
+
+// A buffer the compositor releases while it is pinned for the copy keeps
+// its storage until the copy is done, and then goes.
+func TestAPinnedBufferOutlivesItsRelease(t *testing.T) {
+	a := New(countingCreate(new(int), 10, 10), 2)
+	b, _ := a.Acquire()
+	a.Presented(b, &Region{})
+	a.Resize(countingCreate(new(int), 12, 12))
+	b.Release()
+	if b.Data == nil || !b.pinned {
+		t.Fatal("a release dropped the pinned buffer before the copy")
+	}
+	c, _ := a.Acquire()
+	a.CopyForward(c)
+	if b.pinned || slices.Contains(a.retired, b) {
+		t.Error("the copy left the released buffer pinned or retired")
+	}
+}
+
+// Two thin bands crossing, at a corner or in the middle, cover their own
+// pixels, not the box around them.
+func TestRegionKeepsCrossingBandsApart(t *testing.T) {
+	var g Region
+	right, bottom := render.Rect{X: 990, W: 10, H: 800}, render.Rect{Y: 790, W: 1000, H: 10}
+	g.Add(right)
+	g.Add(bottom)
+	if got, want := g.Area(), 10*800+990*10; got != want {
+		t.Errorf("crossing bands cover %d px, want their own %d", got, want)
+	}
+	var cross Region
+	cross.Add(render.Rect{Y: 45, W: 100, H: 10})
+	cross.Add(render.Rect{X: 45, W: 10, H: 100})
+	if got, want := cross.Area(), 100*10+2*45*10; got != want {
+		t.Errorf("a cross covers %d px in %v, want its own %d", got, cross.Rects(), want)
+	}
+	for _, p := range [][2]int{{995, 0}, {0, 795}, {995, 795}} {
+		if !slices.ContainsFunc(g.Rects(), func(r render.Rect) bool { return r.Contains(p[0], p[1]) }) {
+			t.Errorf("the region misses %v", p)
+		}
 	}
 }

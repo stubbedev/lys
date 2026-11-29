@@ -6,6 +6,7 @@
 package app
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -206,19 +207,17 @@ func TestConfigureRelayoutAtSeveralSizes(t *testing.T) {
 		if !h.wnd.dirty {
 			t.Fatalf("%dx%d: configure did not schedule a repaint", w, hgt)
 		}
-		commits := h.surf.commits
-		painted, damage := h.frame()
+		commits, wired := h.surf.commits, len(h.surf.damage)
+		h.frame()
 
-		if got := render.UnionAll(damage); got != (render.Rect{W: w, H: hgt}) {
-			t.Errorf("%dx%d: first frame damage %+v, want the full new size", w, hgt, got)
+		if got := render.UnionAll(h.surf.damage[wired:]); got != (render.Rect{W: w, H: hgt}) {
+			t.Errorf("%dx%d: first frame damages %+v on the wire, want the full new size", w, hgt, got)
 		}
 		last := h.bufs[len(h.bufs)-1]
 		if last.Width != w || last.Height != hgt {
 			t.Errorf("%dx%d: buffer = %dx%d, want the new size", w, hgt, last.Width, last.Height)
 		}
-		if painted < w*hgt*9/10 {
-			t.Errorf("%dx%d: first frame painted %d px, want a full repaint", w, hgt, painted)
-		}
+		h.wholePaint(t, fmt.Sprintf("%dx%d", w, hgt))
 		want := render.Rect{X: 8, Y: 8, W: w - 16, H: hgt - 16}
 		if got := progress.Bounds(); got != want {
 			t.Errorf("%dx%d: bar bounds %+v, want the re-arranged %+v", w, hgt, got, want)
@@ -307,10 +306,12 @@ func TestLayoutClampsToSizeLimits(t *testing.T) {
 	t.Run("inside the limits the configure wins", func(t *testing.T) {
 		wnd.host.(*fakeHost).resizeTo(500, 400)
 		wnd.syncSize()
-		_, damage := h.frame()
-		if got := render.UnionAll(damage); got != (render.Rect{W: 500, H: 400}) {
-			t.Errorf("damage %+v, want the configured 500x400", got)
+		wired := len(h.surf.damage)
+		h.frame()
+		if got := render.UnionAll(h.surf.damage[wired:]); got != (render.Rect{W: 500, H: 400}) {
+			t.Errorf("wire damage %+v, want the configured 500x400", got)
 		}
+		h.wholePaint(t, "500x400")
 	})
 }
 

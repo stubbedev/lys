@@ -8,9 +8,10 @@
 // (widget.CollectDamage) define the repaint region, painting is clipped
 // to it, and only that region goes out as wl_surface.damage_buffer. The
 // pool's stale bookkeeping keeps partial repaints correct when the
-// acquired buffer's content is older than the last frame; a fresh,
-// resized, or rescaled buffer is fully stale and falls back to a full
-// repaint.
+// acquired buffer's content is older than the last frame; a fresh or
+// rescaled buffer is fully stale and falls back to a full repaint, and a
+// resized shared-memory buffer keeps the last frame's pixels at their
+// origin, stale only in the band the window grew by.
 //
 // Coordinates: the widget tree lives in logical (surface) pixels end to
 // end - layout, input routing, popovers, IME rects. The device scale
@@ -143,8 +144,14 @@ type hostWindow struct {
 	tip                *tooltipCtl
 	// keyChain is the window's OnKey hook pre-chained with the
 	// application-wide one, so a key press allocates nothing.
-	keyChain           func(r *widget.Router, keycode uint32, mods wlsession.Mods)
-	lastW, lastH       int
+	keyChain     func(r *widget.Router, keycode uint32, mods wlsession.Mods)
+	lastW, lastH int
+	// resized marks a size the window has not committed a buffer at yet:
+	// its next frame commits one even when nothing in it changed, and
+	// damages the whole surface on the wire while painting only what
+	// the buffer of the new size does not keep of the last.
+	resized            bool
+	wholeDamage        []render.Rect
 	firstPresentQueued bool
 	whenPresented      []func()
 	presentOnFrame     []func()
@@ -738,9 +745,11 @@ func (w *hostWindow) syncMinSize(width int) error {
 // syncSize picks up a configure-driven size change: the pool resizes
 // (retiring the free buffers, keeping those the compositor still holds
 // until their release - Resize must run before the next Acquire) and a
-// full repaint schedules, so the FIRST frame at the new size is
-// already correct: Measure/Arrange run at the new size below, and the
-// fresh buffers' full staleness forces a full repaint. Run polls this
+// frame schedules that commits a buffer of the new size even with
+// nothing damaged, so the FIRST frame at the new size is already
+// correct: Measure/Arrange run at the new size below, the new buffer
+// keeps the last frame's pixels at their origin, and the frame repaints
+// what the layout changed and the band the window grew by. Run polls this
 // between events - a configure alone, with no widget damage pending,
 // must still repaint - and draw re-checks so direct callers keep the
 // guarantee. It reports whether the size changed.
@@ -750,6 +759,7 @@ func (w *hostWindow) syncSize() bool {
 		return false
 	}
 	w.lastW, w.lastH = bw, bh
+	w.resized = true
 	w.pool.Resize(w.allocator())
 	w.syncGeometry()
 	// A viewport's destination is the surface's logical size: it must
@@ -996,8 +1006,8 @@ func (w *hostWindow) draw() bool {
 	// new size and keeps the ones the compositor still holds until
 	// their release, so running it after Acquire would retire the very
 	// buffer the frame is about to attach. A late configure therefore
-	// also marks the frame dirty even without input, and the fresh
-	// buffers are fully stale, so the frame repaints everything.
+	// also marks the frame dirty even without input, and the frame
+	// commits a buffer of the new size whatever it damaged.
 	w.syncSize()
 	bw, bh := w.lastW, w.lastH
 	w.reportSize(bw, bh)
@@ -1057,7 +1067,7 @@ func (w *hostWindow) draw() bool {
 		w.damage.Full(bufBounds)
 	}
 	w.paintedPixels, w.lastDamage = 0, w.lastDamage[:0]
-	if w.damage.Empty() {
+	if w.damage.Empty() && !w.resized {
 		debug.Log("frame", "draw skipped: nothing damaged")
 		if w.stateOwed && w.pool.Front() != nil {
 			return w.commitState()
@@ -1089,7 +1099,8 @@ func (w *hostWindow) draw() bool {
 	// A buffer with stale content must repaint everything that changed
 	// since its content was last on screen, not just this frame's
 	// damage. Fresh buffers are fully stale: the full-repaint fallback
-	// for the first frame, after resizes, and after rescales.
+	// for the first frame and after rescales; a resized buffer is stale
+	// where it grew past the last frame's.
 	// Everything past this point is in device pixels.
 	rects, changed, regions := w.damage.Plan(b, w.devNum(), carryFrom != nil)
 	debug.Log("frame", "draw %dx%d at %d/120: %d damage rect(s), %d region(s)",
@@ -1136,7 +1147,12 @@ func (w *hostWindow) draw() bool {
 	if debug.Enabled {
 		debug.Log("frame", "surface %d attached", w.host.HostSurface().Id())
 	}
-	if err := w.surf.Damage(rects); err != nil {
+	wire := rects
+	if w.resized {
+		wire = append(w.wholeDamage[:0], render.Rect{W: b.Width, H: b.Height})
+		w.wholeDamage = wire
+	}
+	if err := w.surf.Damage(wire); err != nil {
 		w.drawErr = fmt.Errorf("app: damage: %w", err)
 		return false
 	}
@@ -1168,7 +1184,7 @@ func (w *hostWindow) draw() bool {
 	if pc != nil {
 		pc.Plan(frame)
 	}
-	w.stateOwed = false
+	w.stateOwed, w.resized = false, false
 	// The commit just went to the screen through b: b is current now,
 	// and every other pooled buffer lags by what changed here.
 	w.pool.Presented(b, changed)
