@@ -771,6 +771,23 @@ func (it *Item) SetOnActivate(fn func()) {
 // focus.
 func (it *Item) focusable() bool { return it.activate != nil }
 
+// Role is a button's for an activatable item, as GTK gives an
+// activatable AdwActionRow one, and none for a plain row, whose parts
+// speak for themselves.
+func (it *Item) Role() Role {
+	if it.activate == nil {
+		return RoleNone
+	}
+	return RoleButton
+}
+
+// An item is named by its title.
+func (it *Item) a11yName() string { return it.Title() }
+
+// An item is described by its description, the subtitle under the
+// title.
+func (it *Item) a11yDescription() string { return it.Description() }
+
 // HitTest resolves an activatable item to itself, but for its action
 // buttons; a plain item hits its parts.
 func (it *Item) HitTest(p Point) Widget {
