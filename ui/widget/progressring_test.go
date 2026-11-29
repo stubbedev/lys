@@ -70,3 +70,21 @@ func TestGoldenProgressRing(t *testing.T) {
 		})
 	}
 }
+
+// SetValueNow shows its value at once and starts no ease, ending one
+// under way; SetValue after it eases from there.
+func TestProgressRingSetValueNowShowsAtOnce(t *testing.T) {
+	r := NewProgressRing(0)
+	r.SetValue(0.8)
+	if r.cancel == nil || r.shown == 0.8 {
+		t.Fatalf("SetValue showed %v with no ease, want an ease toward 0.8", r.shown)
+	}
+	r.SetValueNow(0.3)
+	if r.shown != 0.3 || r.Value() != 0.3 || r.cancel != nil {
+		t.Errorf("SetValueNow left shown %v, value %v, ease %v; want 0.3 at once and no ease", r.shown, r.Value(), r.cancel != nil)
+	}
+	r.SetValue(0.6)
+	if r.cancel == nil || r.shown != 0.3 {
+		t.Errorf("SetValue after SetValueNow shows %v with ease %v, want an ease from 0.3", r.shown, r.cancel != nil)
+	}
+}

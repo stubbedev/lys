@@ -70,6 +70,21 @@ func (r *ProgressRing) SetValue(v float64) {
 	})
 }
 
+// SetValueNow shows v at once, clamped to [0, 1], ending any ease
+// under way: a first reading, which no earlier one eases from.
+func (r *ProgressRing) SetValueNow(v float64) {
+	v = math01(v)
+	if r.cancel != nil {
+		r.cancel()
+		r.cancel = nil
+	}
+	if v == r.value && v == r.shown {
+		return
+	}
+	r.value, r.shown = v, v
+	r.InvalidateRect(r.trough.bounds)
+}
+
 // SetChild centers w inside the ring; nil removes it.
 func (r *ProgressRing) SetChild(w Widget) {
 	if r.child == w {

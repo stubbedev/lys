@@ -148,10 +148,17 @@ func TestDropdownFrameCostReport(t *testing.T) {
 	}
 }
 
+// fadeOps is what a frame of a dropdown's fade records once its first
+// frame recorded the card: the card's layer composited (#501).
+const fadeOps = 2
+
 // TestDropdownFramesDoBoundedWork is the regression gate of #479 for
 // the bar's dropdowns, at the owner's scale through the GPU path's
 // recording: opening and closing the calendar, quick settings and
-// audio paint at most the card and allocate within budget; once the
+// audio paint at most the card and allocate within budget, every
+// opening frame after the first composites the card it recorded (quick
+// settings re-recorded it each frame while its rings eased to their
+// first readings, #501); once the
 // work an opening started is done and its animations ran out, quick
 // settings and audio rest painting nothing, and the calendar paints in
 // two frames of thirty, those its blinking separator's step spans. It
@@ -162,6 +169,11 @@ func TestDropdownFramesDoBoundedWork(t *testing.T) {
 		opening, rest := f.open(t)
 		closing := f.close(t)
 		card := onLoopOf(f.ctx, func() render.Rect { return f.d.DeviceRect(f.rev.Bounds()) })
+		for i, fr := range opening.Frames[1:] {
+			if fr.Ops > fadeOps {
+				t.Errorf("%s: opening frame %d records %d ops, want the fade compositing the card it recorded, at most %d", dd.name, i+1, fr.Ops, fadeOps)
+			}
+		}
 		for _, s := range []treetest.Scenario{opening, closing} {
 			if got, limit := treetest.Median(s, func(f treetest.FrameStat) int { return f.Painted }), card.W*card.H; got > limit {
 				t.Errorf("%s: a frame of its %s paints %d device px at the median, want at most its card's %d", dd.name, s.Name, got, limit)

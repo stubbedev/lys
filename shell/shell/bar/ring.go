@@ -14,6 +14,10 @@ import (
 type statRing struct {
 	ring  *widget.ProgressRing
 	value *widget.Label
+	// read is whether a reading was shown: the first takes its place
+	// at once, so a dropdown opening composites the card it recorded;
+	// later ones ease in.
+	read bool
 }
 
 func newStatRing(label func(string) *widget.Label, unit string) *statRing {
@@ -37,6 +41,11 @@ func newStatRing(label func(string) *widget.Label, unit string) *statRing {
 func (r *statRing) set(fraction float64, value string, color *config.ColorValue) {
 	tintGauge(r.ring, color)
 	r.value.SetText(value)
+	if !r.read {
+		r.read = true
+		r.ring.SetValueNow(fraction)
+		return
+	}
 	r.ring.SetValue(fraction)
 }
 
