@@ -21,7 +21,6 @@ type TextArea struct {
 	// blink is the caret's blink phase while focused.
 	blink       CaretBlink
 	face        render.Font
-	faces       faceCache
 	sizePx      float64
 	color       render.Color
 	dir         Direction
@@ -1017,7 +1016,7 @@ func (t *TextArea) px() float64 { return fontPx(t.style(t), t.sizePx) }
 
 // font is the face the text shapes with: the constructor face styled
 // by the cascade (letter-spacing, font-variation-settings, tnum).
-func (t *TextArea) font() render.Font { return t.faces.get(t.face, t.style(t), 0, int(t.px())) }
+func (t *TextArea) font() render.Font { return styledFaceOf(t.face, t.style(t), 0, int(t.px())) }
 
 // textPad is an unstyled area's padding.
 var textPad = render.Insets{Top: 8, Right: 12, Bottom: 8, Left: 12}

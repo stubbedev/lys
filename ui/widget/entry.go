@@ -15,7 +15,6 @@ import (
 type Entry struct {
 	node
 	face        render.Font
-	faces       faceCache
 	sizePx      float64
 	color       render.Color
 	dir         Direction
@@ -416,7 +415,7 @@ func (e *Entry) shape(s string) *render.ShapedText {
 
 // font is the face the text shapes with: the constructor face styled
 // by the cascade (letter-spacing, font-variation-settings, tnum).
-func (e *Entry) font() render.Font { return e.faces.get(e.face, e.style(e), 0, int(e.fontPx())) }
+func (e *Entry) font() render.Font { return styledFaceOf(e.face, e.style(e), 0, int(e.fontPx())) }
 
 // fontPx is the effective shaping size: the stylesheet's font-size
 // when matched, else the constructor's.

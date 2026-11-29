@@ -46,7 +46,6 @@ type Label struct {
 	node
 	face render.Font
 	// faces memoizes the cascade-styled face (styledFace).
-	faces  faceCache
 	text   string
 	sizePx float64
 	color  render.Color
@@ -340,7 +339,7 @@ func (l *Label) effStyleIn(v *style.Values) (render.Font, float64) {
 			face, weight = f, 0 // the resolver served the weight
 		}
 	}
-	return l.faces.get(face, v, weight, int(px)), px
+	return styledFaceOf(face, v, weight, int(px)), px
 }
 
 // effStyle is effStyleIn over the widget's current cascade.

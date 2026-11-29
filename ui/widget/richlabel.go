@@ -40,7 +40,6 @@ type RichLabel struct {
 	// out (inkExtent), for the label's ink.
 	runsInk  render.Rect
 	base     render.Font
-	faces    faceCache
 	variants VariantFunc
 	markup   string
 	sizePx   float64
@@ -226,7 +225,7 @@ func (l *RichLabel) faceFor(st TextStyle) render.Font {
 			f = v
 		}
 	}
-	return runFace(l.faces.get(f, l.style(l), st.Weight, int(l.runPx(st))), st)
+	return runFace(styledFaceOf(f, l.style(l), st.Weight, int(l.runPx(st))), st)
 }
 
 // runFace is f with a run's own letter spacing and OpenType features.

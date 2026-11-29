@@ -2,9 +2,11 @@ package widget
 
 import (
 	"fmt"
+	"runtime"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 
 	"github.com/stubbedev/lys/ui/anim"
 )
@@ -55,5 +57,23 @@ func TestAFreshPageIsLaidOutInOnePass(t *testing.T) {
 	page.Arrange(render.Rect{W: 900, H: 4000})
 	if LayoutPending(page) {
 		t.Error("a fresh page's first layout left a layout owed: its first styles and links invalidated what it had just measured")
+	}
+}
+
+func TestAFreshPageAllocatesWithinBudget(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	freshPage(t, 4)
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	page := freshPage(t, 40)
+	t.Cleanup(Host(page, new(anim.Clock)))
+	SizeWithin(page, Size{W: 900, H: 4000})
+	page.Arrange(render.Rect{W: 900, H: 4000})
+	runtime.ReadMemStats(&after)
+	got := after.Mallocs - before.Mallocs
+	const budget = 23400
+	if got > budget {
+		t.Errorf("a fresh page of 40 items allocated %d times to build and lay out, budget %d", got, budget)
 	}
 }

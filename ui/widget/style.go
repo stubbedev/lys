@@ -2799,14 +2799,21 @@ type faceKey struct {
 	features, variations string
 }
 
-// faceCache memoizes a widget's cascade-styled faces (styledFace) per
-// base face and the cascade values that shape them, so the measuring
-// and painting paths reuse one derived face without re-deriving it.
-type faceCache struct{ faces map[faceKey]render.Font }
+// styledFaces memoizes cascade-styled faces (styledFace) per base face
+// and the cascade values that shape them, for every widget at once: a
+// derived face is immutable, so the labels of a fresh page share theirs
+// instead of each deriving its own. It forgets everything past
+// maxStyledFaces, as a theme change leaves the old faces unused.
+var styledFaces struct {
+	sync.Mutex
+	of map[faceKey]render.Font
+}
 
-// get is base styled by v (weight: a font-weight the caller did not
-// already serve, 0 for none).
-func (c *faceCache) get(base render.Font, v *style.Values, weight, px int) render.Font {
+const maxStyledFaces = 512
+
+// styledFaceOf is base styled by v (weight: a font-weight the caller did
+// not already serve, 0 for none) at px.
+func styledFaceOf(base render.Font, v *style.Values, weight, px int) render.Font {
 	k := faceKey{base: base, weight: weight, px: px}
 	if v.Has(style.PropLetterSpacing) {
 		k.letter = v.LetterSpacing
@@ -2822,14 +2829,16 @@ func (c *faceCache) get(base render.Font, v *style.Values, weight, px int) rende
 	if v.Has(style.PropFontVariations) {
 		k.variations = v.Variations
 	}
-	if f, ok := c.faces[k]; ok {
+	styledFaces.Lock()
+	defer styledFaces.Unlock()
+	if f, ok := styledFaces.of[k]; ok {
 		return f
 	}
-	if c.faces == nil || len(c.faces) > 16 {
-		c.faces = map[faceKey]render.Font{}
+	if styledFaces.of == nil || len(styledFaces.of) >= maxStyledFaces {
+		styledFaces.of = map[faceKey]render.Font{}
 	}
 	f := styledFace(base, v, weight, px)
-	c.faces[k] = f
+	styledFaces.of[k] = f
 	return f
 }
 
