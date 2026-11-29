@@ -3,6 +3,7 @@ package files
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -980,5 +981,23 @@ func TestEveryMessageIsInTheCatalogue(t *testing.T) {
 				t.Errorf("%s names %s, which the catalogue lacks", f, id)
 			}
 		}
+	}
+}
+
+// A path to open is used as named when absolute and clean; a relative
+// one or one with dot segments is refused, said so, and never stated.
+func TestOpenRefusesAPathNotAbsoluteAndClean(t *testing.T) {
+	dir := t.TempDir()
+	found := locate([]string{dir, "relative/dir", dir + "/../" + filepath.Base(dir), filepath.Join(dir, "missing")})
+	if found[0].err != nil || !found[0].isDir || found[0].path != dir {
+		t.Errorf("an absolute folder located as %+v", found[0])
+	}
+	for _, l := range found[1:3] {
+		if !errors.Is(l.err, errNotAbsolute) {
+			t.Errorf("%q located as %+v, want refused as not absolute and clean", l.path, l)
+		}
+	}
+	if !errors.Is(found[3].err, fs.ErrNotExist) {
+		t.Errorf("a missing file located as %+v, want not found", found[3])
 	}
 }

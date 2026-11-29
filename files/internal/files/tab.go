@@ -2,7 +2,9 @@ package files
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/preview"
@@ -198,12 +200,33 @@ type location struct {
 	err   error
 }
 
+// errNotAbsolute is a path to open that is relative or not clean: every
+// caller hands absolute paths (argpaths resolves the command line's,
+// FileManager1 its URIs'), so one that is not came from a bug.
+var errNotAbsolute = errors.New("not an absolute, clean path")
+
+// target is p, a path a request names, checked to be absolute and
+// clean: a file the request means, never one a relative name or a dot
+// segment reaches.
+func target(p string) (string, error) {
+	clean := filepath.Clean(p)
+	if !filepath.IsAbs(clean) || clean != p {
+		return "", fmt.Errorf("open %q: %w", p, errNotAbsolute)
+	}
+	return clean, nil
+}
+
 // locate states each of paths; safe off the loop.
 func locate(paths []string) []location {
 	found := make([]location, 0, len(paths))
 	for _, p := range paths {
-		info, err := os.Stat(p)
-		found = append(found, location{path: p, isDir: err == nil && info.IsDir(), err: err})
+		path, err := target(p)
+		if err != nil {
+			found = append(found, location{path: p, err: err})
+			continue
+		}
+		info, err := os.Stat(path) //nolint:gosec // the file a user or FileManager1 asks to show, any path by design
+		found = append(found, location{path: path, isDir: err == nil && info.IsDir(), err: err})
 	}
 	return found
 }
