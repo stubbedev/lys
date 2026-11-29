@@ -682,8 +682,8 @@ func decodeFrame[P levels.Pixel](st *typedState[P]) error {
 	}
 	t.f = f
 	n := 0
-	if f.threads > 1 {
-		n = min(f.threads, f.frameHdr.Tiling.Cols) - 1
+	if f.threads > 2 {
+		n = min(f.threads-1, f.frameHdr.Tiling.Cols) - 1
 	}
 	for len(st.tiles) < n {
 		st.tiles = append(st.tiles, &taskContext[P]{})

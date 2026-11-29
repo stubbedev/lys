@@ -62,9 +62,10 @@ The default CDFs (`cdf.c`), the quantizer matrices (`qm.c`, after
 - `Settings.FrameSizeLimit` of 0 is 16384x16384 pixels (libavif's default
   image size limit) instead of dav1d's no limit, so no stream can make the
   decoder allocate without bound.
-- Threading (`Settings.Threads`, 0 for GOMAXPROCS): the tile columns of a
-  superblock row decode on as many goroutines, each with its own task
-  context, and each row's deblocking, CDEF, superres and loop restoration
+- Threading (`Settings.Threads`, 0 for GOMAXPROCS): with three or more,
+  the tile columns of a superblock row decode on up to Threads-1
+  goroutines, each with its own task context, and with two or more each
+  row's deblocking, CDEF, superres and loop restoration
   run on a goroutine of their own while the following rows decode. That is
   sound because a row's filters change only that row and the bottom of the
   row above, while decoding a row reads the pre-filter edge dav1d keeps in
@@ -80,4 +81,6 @@ CLI gives (`TestBitExactWithDav1d` and `TestAOMVectors` compare the md5
 dav1d's md5 muxer writes); `testdata/README` lists how each was made, and
 `testdata/aom` holds the small AOMedia test vectors libaom's test suite
 decodes, with the larger ones read from `LYS_DAV1D_AOM_VECTORS` when set.
-A 4000x3000 photograph (avifenc -s 6 -q 60) decodes bit-exactly too.
+A 4000x3000 photograph (avifenc -s 6 -q 60) decodes bit-exactly too, in
+0.65 s on one core and about 0.3 s on four (i5-10400F; dav1d 1.5.3 with its
+assembly takes 0.20 s on one core).
