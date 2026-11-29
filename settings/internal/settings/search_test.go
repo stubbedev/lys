@@ -43,7 +43,7 @@ func TestSettingIndexListsEveryRowOfEveryPage(t *testing.T) {
 func TestSearchFindsTheUsersPagesParts(t *testing.T) {
 	index := settingIndex(layout(config.Defaults(), bothParts))
 	for query, path := range map[string]string{"password": "users.password", "avatar": "users.picture", "fingerprint": "users.fingerprint", "full name": "users.name", "add user": "users.add"} {
-		hits := searchSettings(index, query)
+		hits := newSettingSearch(index).find(query)
 		if !slices.ContainsFunc(hits, func(e settingEntry) bool { return e.path == path && e.page == usersID }) {
 			t.Errorf("searching %q does not find %s", query, path)
 		}
@@ -72,7 +72,7 @@ func TestSearchRanksLabelsOverPlacesOverDescriptions(t *testing.T) {
 		{page: "c", label: "Background Opacity", place: "Bar › General", order: 2},
 		{page: "d", label: "Location", place: "Bar › General", order: 3},
 	}
-	got := searchSettings(index, "opacity")
+	got := newSettingSearch(index).find("opacity")
 	want := []string{"c", "a", "b"}
 	if len(got) != len(want) {
 		t.Fatalf("hits %v, want pages %v", got, want)
@@ -82,7 +82,7 @@ func TestSearchRanksLabelsOverPlacesOverDescriptions(t *testing.T) {
 			t.Errorf("hit %d is %s, want %s", i, h.page, want[i])
 		}
 	}
-	if got := searchSettings(index, "bar opacity"); len(got) != 2 || got[0].page != "c" {
+	if got := newSettingSearch(index).find("bar opacity"); len(got) != 2 || got[0].page != "c" {
 		t.Errorf("every word must match: %v", got)
 	}
 }
@@ -90,11 +90,11 @@ func TestSearchRanksLabelsOverPlacesOverDescriptions(t *testing.T) {
 func TestSearchWithoutAWordOrAMatchFindsNothing(t *testing.T) {
 	index := settingIndex(layout(config.Defaults(), bothParts))
 	for _, q := range []string{"", "   ", "zqxjv"} {
-		if got := searchSettings(index, q); len(got) != 0 {
+		if got := newSettingSearch(index).find(q); len(got) != 0 {
 			t.Errorf("%q found %d settings", q, len(got))
 		}
 	}
-	if got := searchSettings(index, "e"); len(got) != searchLimit {
+	if got := newSettingSearch(index).find("e"); len(got) != searchLimit {
 		t.Errorf("a one-letter search lists %d settings, want the cap %d", len(got), searchLimit)
 	}
 }
@@ -314,7 +314,7 @@ func TestARowCoversItsKeyItsParentAndItsChildren(t *testing.T) {
 func TestAPanelControlIsFoundAndOpensItsPage(t *testing.T) {
 	index := settingIndex(layout(config.Defaults(), bothParts))
 	for query, want := range map[string]string{"time zone": "date-time.time-zone", "24-hour": "date-time.24-hour", "paper": "region.lc-paper", "balance": "sound.balance"} {
-		hits := searchSettings(index, query)
+		hits := newSettingSearch(index).find(query)
 		if !slices.ContainsFunc(hits, func(e settingEntry) bool { return e.path == want }) {
 			t.Errorf("searching %q does not find %s", query, want)
 		}
@@ -359,4 +359,121 @@ func TestAWordFilterMatchesWhenEveryWordIsInOneOfTheTexts(t *testing.T) {
 			t.Errorf("%q over %q matches %v, want %v", c.query, c.texts, got, c.want)
 		}
 	}
+}
+
+// Typing a query a rune at a time, erasing it and typing another, the
+// search finds what a search of the whole index for each query finds:
+// a query narrowing the last one looks among the last one's matches,
+// any other looks through the index again.
+func TestTypingASearchFindsWhatSearchingAfreshFinds(t *testing.T) {
+	index := settingIndex(layout(config.Defaults(), bothParts))
+	s := newSettingSearch(index)
+	var queries []string
+	for _, typed := range []string{"display", "displ", "dis", "", "bar opacity", "bar o", "e", "e x", "zq", "z", "volume"} {
+		for i := 1; i <= len(typed); i++ {
+			queries = append(queries, typed[:i])
+		}
+		queries = append(queries, typed)
+	}
+	for _, q := range queries {
+		got, want := s.find(q), newSettingSearch(index).find(q)
+		if !slices.EqualFunc(got, want, func(a, b settingEntry) bool { return a.path == b.path && a.order == b.order }) {
+			t.Fatalf("typing %q finds %d settings, a fresh search %d", q, len(got), len(want))
+		}
+	}
+}
+
+func TestAQueryNarrowsOnlyWhenEachWordGrowsAtItsEnd(t *testing.T) {
+	for _, c := range []struct {
+		prev, next string
+		narrows    bool
+	}{
+		{"dis", "disp", true},
+		{"dis", "dis play", true},
+		{"bar o", "bar op", true},
+		{"disp", "dis", false},
+		{"bar op", "bar", false},
+		{"isp", "disp", false},
+		{"bar op", "baz op", false},
+	} {
+		if got := newWordFilter(c.next).narrows(newWordFilter(c.prev)); got != c.narrows {
+			t.Errorf("%q after %q narrows %v, want %v", c.next, c.prev, got, c.narrows)
+		}
+	}
+}
+
+// A key typed keeps the rows of the hits it keeps, in order, and builds
+// rows only for the hits new to the list; a hit leaving and coming back
+// while the search is open keeps its row, and closing the search drops
+// the rows it no longer lists.
+func TestTypingKeepsTheRowsOfTheHitsItKeeps(t *testing.T) {
+	k := testKit(t, "")
+	w := newWindow(k, k.store.svc.Config(), (&fakeAfter{}).after)
+	rowsOf := func() map[string]*settingRow {
+		out := map[string]*settingRow{}
+		for i, h := range w.results.hits {
+			out[h.path] = w.results.rows[i]
+		}
+		return out
+	}
+	w.search.SetText("disp")
+	before, built := rowsOf(), w.results.built
+	if built != len(before) {
+		t.Fatalf("the first query built %d rows for %d hits", built, len(before))
+	}
+	for _, q := range []string{"displ", "displa", "display"} {
+		w.search.SetText(q)
+		now := rowsOf()
+		fresh := 0
+		for path, row := range now {
+			switch old, ok := before[path]; {
+			case !ok:
+				fresh++
+			case old != row:
+				t.Errorf("typing %q built %s's row again", q, path)
+			}
+		}
+		if got := w.results.built - built; got != fresh {
+			t.Errorf("typing %q built %d rows for %d hits new to the list", q, got, fresh)
+		}
+		listed := listedRows(w.results)
+		if len(listed) != len(w.results.hits) {
+			t.Fatalf("typing %q lists %d rows for %d hits", q, len(listed), len(w.results.hits))
+		}
+		for i, h := range w.results.hits {
+			if listed[i] != w.results.rows[i] || listed[i].Title() != h.label {
+				t.Errorf("typing %q lists %q at %d, want %q", q, listed[i].Title(), i, h.label)
+			}
+		}
+		before, built = now, w.results.built
+	}
+	w.search.SetText("zqxjv")
+	if len(listedRows(w.results)) != 0 || !w.results.empty.Visible() || w.results.list.Visible() {
+		t.Fatalf("a query matching nothing lists %d rows", len(w.results.rows))
+	}
+	w.search.SetText("display")
+	if got := w.results.built - built; got != 0 {
+		t.Errorf("the hits listed again while the search is open built %d rows", got)
+	}
+	w.search.SetText("zqxjv")
+	w.search.SetText("")
+	if len(w.results.byPath) != 0 {
+		t.Errorf("the closed search keeps %d rows it no longer lists", len(w.results.byPath))
+	}
+	built = w.results.built
+	w.search.SetText("display")
+	if got := w.results.built - built; got != len(w.results.hits) {
+		t.Errorf("the hits listed after the search closed built %d rows for %d hits", got, len(w.results.hits))
+	}
+}
+
+// listedRows are the rows the results' group lists, in order.
+func listedRows(r *searchResults) []*settingRow {
+	var out []*settingRow
+	for _, kid := range r.group.Children()[0].(*widget.Box).Children() {
+		if row, ok := kid.(*settingRow); ok {
+			out = append(out, row)
+		}
+	}
+	return out
 }

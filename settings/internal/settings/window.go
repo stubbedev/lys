@@ -60,6 +60,7 @@ type window struct {
 	search      *widget.SearchEntry
 	results     *searchResults
 	index       []settingEntry
+	finder      *settingSearch
 	// focus moves the keyboard focus to a widget of the window; nil
 	// before the window maps.
 	focus func(widget.Widget)
@@ -77,6 +78,7 @@ func newWindow(k *kit, cfg *config.Config, after func(time.Duration, func())) *w
 	w := &window{k: k, sections: layout(cfg, k.parts), after: after, pages: map[string]*builtPage{}, live: map[string]bool{}}
 	k.nav, k.openPage = w.sections, w.openPage
 	w.index = settingIndex(w.sections)
+	w.finder = newSettingSearch(w.index)
 	w.stack = widget.NewStack()
 	w.stack.SetTransition(widget.StackCrossfade, pageTransition)
 	w.results = newSearchResults(k, w.jump)
@@ -267,12 +269,13 @@ func (w *window) navigate(id string) {
 // the page again once the query is empty.
 func (w *window) filter(query string) {
 	if strings.TrimSpace(query) == "" {
+		w.results.close()
 		if w.pageID != "" {
 			w.stack.Show(w.pageID)
 		}
 		return
 	}
-	w.results.show(searchSettings(w.index, query))
+	w.results.show(w.finder.find(query))
 	w.stack.Show(searchPage)
 }
 

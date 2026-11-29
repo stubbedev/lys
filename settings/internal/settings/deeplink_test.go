@@ -159,7 +159,7 @@ func TestSearchFindsARowByItsKeywords(t *testing.T) {
 		{page: "a", label: "Natural scroll", keywords: []string{"reverse scrolling"}, order: 0},
 		{page: "b", label: "Width", order: 1},
 	}
-	if got := searchSettings(index, "reverse"); len(got) != 1 || got[0].page != "a" {
+	if got := newSettingSearch(index).find("reverse"); len(got) != 1 || got[0].page != "a" {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -235,7 +235,7 @@ func TestANestedSettingIsListedAndOpensItsPage(t *testing.T) {
 		}
 		index := settingIndex(layout(config.Defaults(), bothParts))
 		hit, _ := findSetting(index, path)
-		if hits := searchSettings(index, hit.label); hit.label == "" || !slices.ContainsFunc(hits, func(e settingEntry) bool { return e.path == path }) {
+		if hits := newSettingSearch(index).find(hit.label); hit.label == "" || !slices.ContainsFunc(hits, func(e settingEntry) bool { return e.path == path }) {
 			t.Errorf("searching %q does not find %s", hit.label, path)
 		}
 	}

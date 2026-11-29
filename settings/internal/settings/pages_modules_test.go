@@ -152,11 +152,11 @@ func TestAModuleLinkToAPageNotInstalledIsLeftOut(t *testing.T) {
 
 func TestSearchFindsKeepAwakeByWhatItDoes(t *testing.T) {
 	index := settingIndex(layout(config.Defaults(), bothParts))
-	hits := searchSettings(index, "keep awake duration")
+	hits := newSettingSearch(index).find("keep awake duration")
 	if !slices.ContainsFunc(hits, func(e settingEntry) bool { return e.path == "modules.idle-inhibit.startup-duration" }) {
 		t.Errorf("searching keep awake does not find its duration: %v", hits)
 	}
-	if got := searchSettings(index, "idle inhibit"); slices.ContainsFunc(got, func(e settingEntry) bool { return e.page == "idle-inhibit" }) {
+	if got := newSettingSearch(index).find("idle inhibit"); slices.ContainsFunc(got, func(e settingEntry) bool { return e.page == "idle-inhibit" }) {
 		t.Errorf("the jargon still names the page: %v", got)
 	}
 }

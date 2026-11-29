@@ -206,6 +206,22 @@ func restOn(t *testing.T, d *frames, win *window, id string) scenario {
 	return s
 }
 
+// typeQuery types query's first rune into the search and settles on its
+// results, then types the rest a rune a frame.
+func typeQuery(t *testing.T, d *frames, win *window, query string) scenario {
+	t.Helper()
+	win.search.SetText("")
+	settle(t, d)
+	d.input(func() { win.search.SetText(query[:1]) })
+	settle(t, d)
+	s := scenario{name: "type " + query + " into the search"}
+	for i := 2; i <= len(query); i++ {
+		d.input(func() { win.search.SetText(query[:i]) })
+		s.frames = append(s.frames, d.frame(t))
+	}
+	return s
+}
+
 func wheelStep(s *widget.Scroll)    { s.ScrollBy(0, 1) }
 func touchpadStep(s *widget.Scroll) { s.ScrollPixels(0, 7.3) }
 
@@ -281,6 +297,20 @@ func TestScrollAndSwitchFramesDoBoundedWork(t *testing.T) {
 	if got, limit := first.frames[0].Ops, pageOps(t, d, win)+switchOps; got > limit {
 		t.Errorf("%s records %d ops, want the coming page and the composite, the leaving page taken from its layer, at most %d", first.name, got, limit)
 	}
+	built := win.results.built
+	typed := typeQuery(t, d, win, "display")
+	if got, limit := median(typed.frames, func(f frameStat) uint64 { return f.Allocs }), uint64(4096); testbuild.AllocBudgetsHold && got > limit {
+		t.Errorf("%s allocates %d times a key at the median, want no row of a hit kept built again, budget %d", typed.name, got, limit)
+	}
+	listed := map[string]bool{}
+	for i := range len("display") {
+		for _, h := range newSettingSearch(win.index).find("display"[:i+1]) {
+			listed[h.path] = true
+		}
+	}
+	if got, want := win.results.built-built, len(listed); got != want {
+		t.Errorf("%s built %d result rows, want one for each of the %d settings it listed", typed.name, got, want)
+	}
 }
 
 // shownOps is what showing the page first records, in a window of its
@@ -329,6 +359,7 @@ func TestFrameCostReport(t *testing.T) {
 			first, fade := switchTo(t, d, win, "osd", "bar -> osd, built ahead")
 			t.Log(tag, first)
 			t.Log(tag, fade)
+			t.Log(tag, typeQuery(t, d, win, "display"))
 		}
 	}
 }
