@@ -803,8 +803,14 @@ func emit[P levels.Pixel](d *Decoder, p *picture[P]) *Output {
 
 func planeCopy[P levels.Pixel](dst []uint16, dstStride int, src []P, srcStride, w, h int) {
 	for y := range h {
-		d := dst[y*dstStride : y*dstStride+w]
 		s := src[y*srcStride : y*srcStride+w]
+		d := dst[y*dstStride : y*dstStride+w]
+		d = d[:len(s)]
+		for len(s) >= 8 {
+			d[0], d[1], d[2], d[3] = uint16(s[0]), uint16(s[1]), uint16(s[2]), uint16(s[3])
+			d[4], d[5], d[6], d[7] = uint16(s[4]), uint16(s[5]), uint16(s[6]), uint16(s[7])
+			s, d = s[8:], d[8:]
+		}
 		for x, v := range s {
 			d[x] = uint16(v)
 		}

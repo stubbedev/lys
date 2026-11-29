@@ -84,7 +84,8 @@ func newPicture(o *decode.Output) *Picture {
 }
 
 // Decoder decodes a sequence of temporal units, as an animated AVIF's
-// samples, one at a time on the calling goroutine.
+// samples, one at a time. It is not safe for concurrent use; the pictures
+// it returns are independent of it and may be used and released anywhere.
 type Decoder struct {
 	d *decode.Decoder
 }
