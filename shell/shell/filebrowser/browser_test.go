@@ -349,7 +349,7 @@ func TestImageRowsGetThumbnails(t *testing.T) {
 	broken := filepath.Join(hs.root, "pics", "a.png")
 	hs.run(func() { row = rows{hs.c, false}.Row(slices.Index(names(hs.c.s.entries), "a.png")) })
 	hs.waitThumb(t, broken, rowIconPx)
-	if len(treetest.All[*widget.Image](row)) != 0 || len(treetest.All[*widget.Icon](row)) == 0 {
+	if len(treetest.All[*widget.Image](row)) != 0 || len(treetest.All[*thumbSlot](row)) == 0 {
 		t.Error("an undecodable image lost its icon")
 	}
 }

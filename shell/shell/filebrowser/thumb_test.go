@@ -156,7 +156,7 @@ func TestClosingCancelsThumbnailsInFlight(t *testing.T) {
 		t.Fatal(err)
 	}
 	hs.run(func() {
-		hs.c.landThumb(hs.c.thumbs, thumbKey{paths[0], gridIconPx}, late, nil)
+		hs.c.landThumb(hs.c.thumbs, &thumbJob{key: thumbKey{paths[0], gridIconPx}, stop: func() {}}, late, nil)
 		if len(hs.c.thumbs.found) != 0 {
 			t.Error("a thumbnail that finished after its dialog closed landed")
 		}

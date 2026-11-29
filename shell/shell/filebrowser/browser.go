@@ -77,29 +77,6 @@ const (
 // uriListMime is what a file drag offers.
 const uriListMime = transfer.MimeURIList
 
-type thumbKey struct {
-	path string
-	px   int
-}
-
-// thumbSet is one browse's thumbnails: found (nil for a file without
-// one), waiting the slots each lookup in flight fills, and the context
-// the lookups run under, cancelled when the browse ends.
-type thumbSet struct {
-	found   map[thumbKey]*thumbnail.Raster
-	waiting map[thumbKey][]func(render.StillImage)
-	ctx     context.Context
-	cancel  context.CancelFunc
-}
-
-func newThumbSet() *thumbSet {
-	ctx, cancel := context.WithCancel(context.Background())
-	return &thumbSet{
-		found: map[thumbKey]*thumbnail.Raster{}, waiting: map[thumbKey][]func(render.StillImage){},
-		ctx: ctx, cancel: cancel,
-	}
-}
-
 // itemKey is a folder as counted: its path and when it last changed,
 // so a folder changed since is counted again.
 type itemKey struct {
@@ -1405,8 +1382,8 @@ func (c *Browser) entryIcon(e Entry, px int, set func(widget.Widget)) widget.Wid
 	}
 	mimeType := c.d.MIME.TypeByName(e.Name())
 	if !vfs.IsRemote(e.Path) {
-		return c.thumb(e.Path, px, c.d.MIME.FileIcon(mimeType), set, func(ctx context.Context, th *thumbnail.Thumbnailer) (thumbnail.Raster, error) {
-			return th.Square(ctx, e.Path, mimeType, 2*px)
+		return c.thumb(e.Path, px, c.d.MIME.FileIcon(mimeType), set, func(ctx context.Context, th *thumbnail.Thumbnailer, px int) (thumbnail.Raster, error) {
+			return th.Square(ctx, e.Path, mimeType, px)
 		})
 	}
 	if c.d.Copies == nil || e.Size > remoteThumbMax || !thumbnail.Makes(e.Path, mimeType) {
@@ -1415,8 +1392,8 @@ func (c *Browser) entryIcon(e Entry, px int, set func(widget.Widget)) widget.Wid
 	r := thumbnail.Remote{URI: vfs.URI(e.Path), Modified: e.Modified, Size: e.Size, Fetch: func(ctx context.Context) (string, error) {
 		return c.fetchCopy(ctx, e)
 	}}
-	return c.thumb(e.Path, px, c.d.MIME.FileIcon(mimeType), set, func(ctx context.Context, th *thumbnail.Thumbnailer) (thumbnail.Raster, error) {
-		return th.SquareRemote(ctx, r, mimeType, 2*px)
+	return c.thumb(e.Path, px, c.d.MIME.FileIcon(mimeType), set, func(ctx context.Context, th *thumbnail.Thumbnailer, px int) (thumbnail.Raster, error) {
+		return th.SquareRemote(ctx, r, mimeType, px)
 	})
 }
 
@@ -1432,50 +1409,6 @@ func (c *Browser) fetchCopy(ctx context.Context, e Entry) (string, error) {
 		return "", err
 	}
 	return c.d.Copies.Fetch(ctx, fsys, e.Path, p, vfs.Info{Name: vfs.Base(e.Path), Size: e.Size, Modified: e.Modified})
-}
-
-// thumb is the file at path's thumbnail, a px square, when one of the
-// bounded workers found it (make, at twice the size, for HiDPI), else
-// the themed icon named fallback, which set replaces with the thumbnail
-// when it lands; each file is looked up once per browse however often
-// its row is rebuilt, and every row draws the one raster. A lookup that
-// ends after its request did lands nowhere: its raster is freed at
-// once.
-func (c *Browser) thumb(path string, px int, fallback string, set func(widget.Widget), make func(context.Context, *thumbnail.Thumbnailer) (thumbnail.Raster, error)) widget.Widget {
-	key := thumbKey{path, px}
-	ts := c.thumbs
-	if done, ok := ts.found[key]; ok && done != nil {
-		return thumbImage(done.Image, px)
-	}
-	icon := widget.NewThemeIcon(fallback, px)
-	if _, ended := ts.found[key]; ended || ts.ctx.Err() != nil {
-		return icon
-	}
-	if _, pending := ts.waiting[key]; !pending {
-		th := c.thumbnailer
-		c.thumbWork.Go(c.spawnThumb, func() {
-			done, err := make(ts.ctx, th)
-			if err != nil {
-				c.d.Invoke(func() { c.landThumb(ts, key, thumbnail.Raster{}, err) })
-				return
-			}
-			c.thumbWork.Deliver(c.d.Invoke, func() { c.landThumb(ts, key, done, nil) }, func() {
-				if err := th.Free(done); err != nil {
-					log.Printf("file browser: freeing the thumbnail of %s that landed after shutdown: %v", key.path, err)
-				}
-			})
-		})
-	}
-	ts.waiting[key] = append(ts.waiting[key], func(done render.StillImage) { set(thumbImage(done, px)) })
-	return icon
-}
-
-// thumbImage is a px square showing the thumbnail done.
-func thumbImage(done render.StillImage, px int) widget.Widget {
-	img := widget.NewImage(done)
-	img.SetScale(widget.ImageCover)
-	img.AddClass("file-chooser-thumb")
-	return widgets.Pin(img, px, px)
 }
 
 // itemsText is a folder's item count as the Size column reads it.
@@ -1567,30 +1500,6 @@ func (c *Browser) countFolders() {
 	}
 }
 
-// landThumb fills the slots waiting for key with the thumbnail done,
-// or with nothing when err, unless set's request ended.
-func (c *Browser) landThumb(set *thumbSet, key thumbKey, done thumbnail.Raster, err error) {
-	if err != nil {
-		if set.ctx.Err() == nil {
-			set.found[key] = nil
-			delete(set.waiting, key)
-		}
-		return
-	}
-	if set.ctx.Err() != nil {
-		if err := c.thumbnailer.Free(done); err != nil {
-			log.Printf("file browser: freeing the thumbnail of %s that landed after its browse: %v", key.path, err)
-		}
-		return
-	}
-	set.found[key] = &done
-	shows := set.waiting[key]
-	delete(set.waiting, key)
-	for _, show := range shows {
-		show(done.Image)
-	}
-}
-
 // Release ends the browse's thumbnail lookups and frees the
 // thumbnails it found, which nothing draws any more once its host
 // took its tree down: the renderer forgets their textures, and their
@@ -1606,7 +1515,7 @@ func (c *Browser) Release() {
 			rasters = append(rasters, *r)
 		}
 	}
-	set.found, set.waiting = map[thumbKey]*thumbnail.Raster{}, map[thumbKey][]func(render.StillImage){}
+	set.found, set.waiting, set.queue = map[thumbKey]*thumbnail.Raster{}, map[thumbKey]*thumbJob{}, nil
 	if len(rasters) == 0 {
 		return
 	}
