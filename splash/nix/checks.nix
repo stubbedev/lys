@@ -101,6 +101,7 @@
       };
       environment.systemPackages = [pkgs.cryptsetup];
       specialisation.luks.configuration = {
+        testing.initrdBackdoor = true;
         boot.kernelParams = ["systemd.journald.forward_to_console=1"];
         boot.initrd.luks.devices = lib.mkVMOverride (lib.listToAttrs (lib.imap0 (i: d: lib.nameValuePair "crypt${toString i}" {device = d;}) disks));
         virtualisation.rootDevice = "/dev/mapper/crypt0";

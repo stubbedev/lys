@@ -259,13 +259,15 @@ type daemon struct {
 	inactive bool
 	asker    ask.Asker
 	askedAt  time.Time
-	inbox    chan event
-	done     chan struct{}
-	quitted  bool
-	started  time.Time
-	previous time.Duration
-	switched bool
-	writable bool
+	// announced is the question last drawn, without the answer typed so far.
+	announced theme.Prompt
+	inbox     chan event
+	done      chan struct{}
+	quitted   bool
+	started   time.Time
+	previous  time.Duration
+	switched  bool
+	writable  bool
 	// reloads wait for the next theme load, reloading says one is running.
 	reloads   []*server.Call
 	reloading bool
@@ -498,6 +500,21 @@ func (d *daemon) showPrompt(p theme.Prompt) {
 	}
 }
 
+// announcePrompt logs each question once it is drawn, the moment keys typed
+// start to answer it.
+func (d *daemon) announcePrompt() {
+	asked := d.settled.Prompt
+	asked.Shown = ""
+	if asked == d.announced {
+		return
+	}
+	d.announced = asked
+	if asked.Kind == theme.NoPrompt {
+		return
+	}
+	d.cfg.Log.Info("showing a prompt", "kind", asked.Kind, "text", asked.Text, "retry", asked.Retry)
+}
+
 func (d *daemon) loop(ctx context.Context) error {
 	defer d.timer.Stop()
 	d.looping = true
@@ -566,6 +583,7 @@ func (d *daemon) loop(ctx context.Context) error {
 		if d.stale || d.state != d.settled {
 			err = errors.Join(err, d.redraw())
 		}
+		d.announcePrompt()
 		if reply != nil {
 			err = errors.Join(err, reply())
 		}

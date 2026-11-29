@@ -28,6 +28,19 @@ const (
 	QuestionPrompt
 )
 
+// String names the kind as the log shows it.
+func (k PromptKind) String() string {
+	switch k {
+	case NoPrompt:
+		return "none"
+	case PasswordPrompt:
+		return "password"
+	case QuestionPrompt:
+		return "question"
+	}
+	return "PromptKind(" + strconv.Itoa(int(k)) + ")"
+}
+
 // Prompt is the question on screen and what is shown of the answer typed so
 // far: one bullet per character for a password, the text for a question.
 type Prompt struct {

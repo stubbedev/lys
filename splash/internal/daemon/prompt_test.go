@@ -4,6 +4,7 @@ import (
 	"context"
 	"image"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -123,4 +124,50 @@ func TestBootProgressHoldsWhileAPromptWaits(t *testing.T) {
 	at("after answering", 20)
 	clock.advance(time.Second)
 	at("a second later", 30)
+}
+
+func TestEachQuestionIsLoggedOnceWhenItIsDrawn(t *testing.T) {
+	t.Parallel()
+	for name, screens := range map[string]int{"graphics": 1, "text": 0} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var logs lockedBuffer
+			r := start(t, setup{screens: screens, log: slog.New(slog.NewTextHandler(&logs, nil))})
+			r.call(t, protocol.PauseProgress{}, protocol.Ack{})
+			const (
+				password = `msg="showing a prompt" kind=password text=Disk: retry=false`
+				retry    = `msg="showing a prompt" kind=password text=Disk: retry=true`
+				question = `msg="showing a prompt" kind=question text=Go? retry=false`
+			)
+			shown := func(what string, want ...int) {
+				t.Helper()
+				out := logs.String()
+				for i, line := range []string{password, retry, question} {
+					if n := strings.Count(out, line); n != want[i] {
+						t.Errorf("%s: logged %s %d times, want %d; logged:\n%s", what, line, n, want[i], out)
+					}
+				}
+			}
+			shown("before any prompt", 0, 0, 0)
+			c := r.dial(t)
+			r.send(t, c, protocol.Password{Prompt: "Disk:"}, protocol.Ping{})
+			expect(t, c, protocol.Ack{})
+			shown("once the password prompt is drawn", 1, 0, 0)
+			r.typeKeys("ab")
+			r.call(t, protocol.Ping{}, protocol.Ack{})
+			shown("as the password is typed", 1, 0, 0)
+			r.typeKeys("\r")
+			expect(t, c, protocol.Answer{Data: []byte("ab")})
+			r.call(t, protocol.Ping{}, protocol.Ack{})
+			shown("after the answer", 1, 0, 0)
+			r.send(t, c, protocol.Password{Prompt: "Disk:"}, protocol.Ping{})
+			expect(t, c, protocol.Ack{})
+			shown("once the retry is drawn", 1, 1, 0)
+			r.typeKeys("cd\r")
+			expect(t, c, protocol.Answer{Data: []byte("cd")})
+			r.send(t, c, protocol.Question{Prompt: "Go?"}, protocol.Ping{})
+			expect(t, c, protocol.Ack{})
+			shown("once the question is drawn", 1, 1, 1)
+		})
+	}
 }

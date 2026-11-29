@@ -299,8 +299,7 @@ def encrypt(m, disks):
 
 
 def await_passphrase_prompt(m):
-    m.wait_for_console_text(r"Cryptography Setup for ", timeout=seconds(120))
-    time.sleep(3)
+    m.wait_until_succeeds("journalctl -b -o cat -u lys-splash-start -g 'msg=\"showing a prompt\" kind=password '", timeout=seconds(300))
 
 
 def type_passphrase(m):
@@ -309,6 +308,7 @@ def type_passphrase(m):
 
 
 def unlocked(m, mounts):
+    m.switch_root()
     m.wait_for_unit("lys-splash-read-write.service", timeout=seconds(120))
     table = m.succeed("mount")
     for device, at in mounts:
