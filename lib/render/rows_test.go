@@ -426,3 +426,50 @@ func BenchmarkCompositeScaled(b *testing.B) {
 		c.Composite(l, card, m, 0.7)
 	}
 }
+
+// A recording knows a region is clear from what it recorded: after a
+// transparent clear, or on a layer it readied, until something drawn
+// reaches it; never on a target it did not clear, nor after a clear to
+// a color. Whatever it calls clear, the raster painting the same calls
+// holds clear.
+func TestARecordingsClearInFollowsWhatItRecorded(t *testing.T) {
+	steps := []struct {
+		name string
+		do   func(cv *Canvas)
+		in   Rect
+		want bool
+	}{
+		{"a target it did not clear", func(*Canvas) {}, Rect{X: 2, Y: 2, W: 8, H: 8}, false},
+		{"after a transparent clear", func(cv *Canvas) { cv.ClearDevice(cv.Rect(), 0) }, Rect{X: 2, Y: 2, W: 8, H: 8}, true},
+		{"beside a fill", func(cv *Canvas) { cv.FillRect(Rect{X: 20, Y: 20, W: 6, H: 6}, RGB(200, 0, 0)) }, Rect{X: 2, Y: 2, W: 8, H: 8}, true},
+		{"under the fill", func(*Canvas) {}, Rect{X: 18, Y: 18, W: 4, H: 4}, false},
+		{"after a clear to a color", func(cv *Canvas) { cv.ClearDevice(Rect{W: 12, H: 12}, RGB(9, 9, 9)) }, Rect{X: 2, Y: 2, W: 8, H: 8}, false},
+	}
+	rec := NewRecorder(compositeW, compositeH, 120, 120)
+	raster := New(make([]byte, Stride(compositeW)*compositeH), Stride(compositeW), compositeW, compositeH)
+	raster.ClearDevice(raster.Rect(), RGB(1, 2, 3))
+	for _, s := range steps {
+		s.do(rec)
+		s.do(raster)
+		got := rec.ClearIn(s.in)
+		if got != s.want {
+			t.Errorf("%s: a recording reports clear %v, want %v", s.name, got, s.want)
+		}
+		if got && !raster.ClearIn(s.in) {
+			t.Errorf("%s: a recording reports clear what the raster holds painted", s.name)
+		}
+	}
+	l := rec.Layer(nil, Rect{X: 4, Y: 4, W: 30, H: 20})
+	lc := l.Canvas()
+	if !lc.ClearIn(Rect{X: 6, Y: 6, W: 10, H: 10}) {
+		t.Error("a layer just readied reports its region not clear")
+	}
+	lc.RoundedRect(Rect{X: 8, Y: 8, W: 6, H: 6}, 2, RGB(0, 90, 0))
+	if lc.ClearIn(Rect{X: 6, Y: 6, W: 10, H: 10}) {
+		t.Error("a layer reports clear under what was drawn on it")
+	}
+	if !lc.ClearIn(Rect{X: 20, Y: 6, W: 10, H: 10}) {
+		t.Error("a layer reports drawn a region nothing reached")
+	}
+	rec.Recording().End()
+}

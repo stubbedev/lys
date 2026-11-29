@@ -129,12 +129,14 @@ func crossFadeOverRow(dst, a, b []byte, w uint64, scale uint32) int {
 
 // ClearIn reports whether every pixel of the device rect r, clipped
 // to the canvas, is transparent: what a filter over it would leave as
-// it is. A recording holds no pixels yet and reports false.
+// it is. A recording answers from what it recorded: r is clear when
+// nothing it recorded onto this canvas since a transparent clear of r,
+// or since its layer was readied, reaches r.
 func (c *Canvas) ClearIn(r Rect) bool {
-	if c.rec != nil {
-		return false
-	}
 	r = r.Intersect(c.Rect())
+	if c.rec != nil {
+		return c.rec.clearIn(c.owner, r)
+	}
 	for y := r.Y; y < r.Y+r.H; y++ {
 		row := c.row(r.X, y, r.W)
 		o := 0
@@ -159,3 +161,47 @@ func (c *Canvas) row(x0, y, w int) []byte {
 // neutralBright reports whether c's brightness leaves colors as they
 // are.
 func (c *Canvas) neutralBright() bool { return c.bright == 0 || c.bright == 1 }
+
+// clearIn is ClearIn for a recording onto layer on (nil for the
+// target): walking back from the last op recorded, r is clear at an op
+// on on that clears all of r to transparent, or that readies on with r
+// in its region; it is not at any other op on on whose bounds reach r,
+// nor when the walk passes the List's start, as the target holds what
+// earlier frames left.
+func (l *List) clearIn(on *Layer, r Rect) bool {
+	if r.Empty() {
+		return true
+	}
+	for i := len(l.ops) - 1; i >= 0; i-- {
+		o := &l.ops[i]
+		switch o.kind {
+		case opGlyph:
+		case opLayer, opScratch:
+			if a := &l.args[o.args]; a.layer == on && on != nil {
+				return a.r.Intersect(r) == r
+			}
+			continue
+		case opSnapshot:
+			if a := &l.args[o.args]; a.layer == on && !a.r.Intersect(r).Empty() {
+				return false
+			}
+		case opRelease, opComposite, opProjective, opDrawLayer, opCrossFadeOver:
+		default:
+			if o.kind >= opLayer {
+				if a := &l.args[o.args]; a.layer == on && !o.bounds.Intersect(r).Empty() {
+					return false
+				}
+				continue
+			}
+		}
+		if l.states[o.state].layer != on || o.bounds.Intersect(r).Empty() {
+			continue
+		}
+		if o.kind == opClear {
+			a := &l.args[o.args]
+			return a.col == 0 && o.bounds.Intersect(r) == r
+		}
+		return false
+	}
+	return false
+}
