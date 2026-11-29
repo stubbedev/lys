@@ -38,7 +38,7 @@ A single file needs a name and gets the `cm-` prefix. In a folder, files already
 | --- | --- |
 | `icons list [--source tb] [--interactive]` | List installed icons, by prefix; `--interactive` searches them in the terminal and copies the picked name |
 | `icons remove tb-home-symbolic ...` | Remove icons by full name |
-| `icons sync [--dry-run]` | Install every CDN icon the config names that is missing |
+| `icons sync [--dry-run]` | Install every icon the config names that is missing: one lys bundles from the bundle, offline (the animated module icons exist only there), any other from its CDN |
 | `icons export <dir>` | Copy all installed icons to a folder |
 | `icons open` | Open the icons folder in the file manager |
 | `icons setup` | Install the bundled icons (needed for source builds) |
@@ -53,4 +53,4 @@ modules:
     icon-name: ld-clock-symbolic
 ```
 
-At startup and on every reload, the shell logs each icon the config names that is not installed, with the command that gets it: `icons sync` for a CDN icon, `icons import` for a `cm-` icon.
+At startup and on every reload, the shell logs each icon the config names that is not installed, with the command that gets it: `icons sync` for a bundled or CDN icon, `icons import` for a `cm-` icon.

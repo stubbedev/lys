@@ -1,9 +1,19 @@
 package icons
 
 import (
+	"bytes"
+	"context"
+	"io/fs"
 	"maps"
+	"os"
+	"path"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/desktop/icons/icontest"
+	"github.com/stubbedev/lys/desktop/resources"
 )
 
 func iconsIn(text string) []string {
@@ -49,17 +59,51 @@ func TestFindMissing(t *testing.T) {
 	referenced := map[string]bool{
 		"ld-bell-symbolic": true, "tb-alert-triangle-symbolic": true, "ld-power-symbolic": true,
 		"cm-offline-symbolic": true, "ld-arrow-left-symbolic": true,
+		"ld-wifi-animated-symbolic": true, "ld-not-bundled-symbolic": true,
 		"xy-foo-symbolic": true, "ld-bell": true,
 	}
 	installed := map[string]bool{"ld-bell-symbolic": true}
 	got := FindMissing(referenced, installed)
 	want := []MissingIcon{
-		{Name: "cm-offline-symbolic", Slug: "offline"}, // user-imported: no source
-		{Name: "ld-arrow-left-symbolic", Source: "lucide", Slug: "arrow-left"},
-		{Name: "ld-power-symbolic", Source: "lucide", Slug: "power"},
-		{Name: "tb-alert-triangle-symbolic", Source: "tabler", Slug: "alert-triangle"},
+		{Name: "cm-offline-symbolic", From: FromImport, Slug: "offline"},
+		{Name: "ld-arrow-left-symbolic", From: FromBundle, Slug: "arrow-left"},
+		{Name: "ld-not-bundled-symbolic", From: FromCDN, Source: "lucide", Slug: "not-bundled"},
+		{Name: "ld-power-symbolic", From: FromBundle, Slug: "power"},
+		{Name: "ld-wifi-animated-symbolic", From: FromBundle, Slug: "wifi-animated"},
+		{Name: "tb-alert-triangle-symbolic", From: FromCDN, Source: "tabler", Slug: "alert-triangle"},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("FindMissing =\n%+v\nwant\n%+v", got, want)
+	}
+}
+
+func TestInstallMissingCopiesBundledIconsOffline(t *testing.T) {
+	cdn := icontest.NewCDN(nil)
+	m := newTestManager(t, cdn)
+	missing := []MissingIcon{
+		{Name: "ld-wifi-animated-symbolic", From: FromBundle, Slug: "wifi-animated"},
+		{Name: "cm-offline-symbolic", From: FromImport, Slug: "offline"},
+	}
+	summary := InstallMissing(context.Background(), missing, m)
+	if !slices.Equal(summary.Installed, []string{"ld-wifi-animated-symbolic"}) || !slices.Equal(summary.Skipped, []string{"cm-offline-symbolic"}) || len(summary.Failed) != 0 {
+		t.Fatalf("summary = %+v", summary)
+	}
+	want, err := fs.ReadFile(resources.Icons, path.Join(resources.IconsDir, "ld-wifi-animated-symbolic.svg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(m.Registry().IconsDir(), "ld-wifi-animated-symbolic.svg"))
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("installed icon differs from the bundle (err %v)", err)
+	}
+	if n := len(cdn.Requested()); n != 0 {
+		t.Fatalf("a bundled icon made %d CDN requests", n)
+	}
+}
+
+func TestInstallBundledRejectsAnUnbundledName(t *testing.T) {
+	m := newTestManager(t, icontest.NewCDN(nil))
+	if err := m.InstallBundled("ld-not-bundled-symbolic"); err == nil || !strings.Contains(err.Error(), "ld-not-bundled-symbolic") {
+		t.Fatalf("err = %v, want the unbundled name refused", err)
 	}
 }

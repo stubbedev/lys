@@ -2,19 +2,39 @@ package icons
 
 import (
 	"context"
+	"io/fs"
 	"maps"
+	"path"
 	"slices"
 	"strings"
+
+	"github.com/stubbedev/lys/desktop/resources"
 )
 
 // This file finds every icon name a config references and
 // installs the ones missing on disk.
 
+// Provenance is where a missing icon is installed from.
+type Provenance uint8
+
+const (
+	// FromImport is a user-imported cm- icon: it exists only where it was
+	// imported, so it cannot be installed automatically.
+	FromImport Provenance = iota
+	// FromBundle is an icon lys bundles: it is copied from the bundle,
+	// offline and exactly as lys ships it. lys's animated icons exist
+	// nowhere else.
+	FromBundle
+	// FromCDN is fetched from its source's CDN and converted.
+	FromCDN
+)
+
 // MissingIcon is a referenced icon not on disk.
 type MissingIcon struct {
 	Name string
-	// Source is the CLI name of the source to fetch from; empty for a
-	// user-imported cm- icon, which cannot be fetched.
+	From Provenance
+	// Source is the CLI name of the CDN source to fetch from, set only
+	// for FromCDN.
 	Source string
 	Slug   string
 }
@@ -81,12 +101,23 @@ func classify(name string) (MissingIcon, bool) {
 	icon := MissingIcon{Name: name, Slug: slug}
 	for _, s := range Sources {
 		if s.Prefix == prefix {
-			icon.Source = s.CLIName
+			icon.From, icon.Source = FromCDN, s.CLIName
+			if Bundled(name) {
+				icon.From, icon.Source = FromBundle, ""
+			}
 			return icon, true
 		}
 	}
 	return icon, prefix == CustomPrefix
 }
+
+// Bundled reports whether lys bundles the icon name.
+func Bundled(name string) bool {
+	_, err := fs.Stat(resources.Icons, bundledPath(name))
+	return err == nil
+}
+
+func bundledPath(name string) string { return path.Join(resources.IconsDir, name+".svg") }
 
 // FindMissing is find_missing: the referenced names not installed that
 // classify, in name order.
@@ -103,17 +134,25 @@ func FindMissing(referenced, installed map[string]bool) []MissingIcon {
 	return out
 }
 
-// InstallMissing installs every fetchable icon, one batch per source in
-// source-name order; cm- icons are skipped.
+// InstallMissing installs every icon it can: bundled ones from the
+// bundle, the rest one batch per CDN source in source-name order; cm-
+// icons are skipped.
 func InstallMissing(ctx context.Context, missing []MissingIcon, m *Manager) SyncSummary {
 	var summary SyncSummary
 	bySource := map[string][]string{}
 	for _, icon := range missing {
-		if icon.Source == "" {
+		switch icon.From {
+		case FromImport:
 			summary.Skipped = append(summary.Skipped, icon.Name)
-			continue
+		case FromBundle:
+			if err := m.InstallBundled(icon.Name); err != nil {
+				summary.Failed = append(summary.Failed, SyncFailure{Name: "bundle/" + icon.Slug, Error: err.Error()})
+				continue
+			}
+			summary.Installed = append(summary.Installed, icon.Name)
+		case FromCDN:
+			bySource[icon.Source] = append(bySource[icon.Source], icon.Slug)
 		}
-		bySource[icon.Source] = append(bySource[icon.Source], icon.Slug)
 	}
 	for _, name := range slices.Sorted(maps.Keys(bySource)) {
 		slugs := bySource[name]

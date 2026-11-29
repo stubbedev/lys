@@ -15,7 +15,10 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/lib/atomicfile"
+
 	"github.com/stubbedev/lys/desktop/icons/usvg"
+	"github.com/stubbedev/lys/desktop/resources"
 )
 
 // This file installs icons from a CDN, removes, lists, and imports
@@ -128,6 +131,23 @@ func (m *Manager) fetchAndSave(ctx context.Context, source Source, slug, dir str
 		return "", &WriteError{Path: path, Err: err}
 	}
 	return name, nil
+}
+
+// InstallBundled copies the bundled icon name into the icons directory.
+func (m *Manager) InstallBundled(name string) error {
+	dir := m.registry.IconsDir()
+	if err := os.MkdirAll(dir, dirPerm); err != nil {
+		return &DirectoryError{Path: dir, Err: err}
+	}
+	data, err := fs.ReadFile(resources.Icons, bundledPath(name))
+	if err != nil {
+		return fmt.Errorf("read the bundled icon %s: %w", name, err)
+	}
+	target := filepath.Join(dir, name+".svg")
+	if err := atomicfile.WriteFile(target, data, filePerm); err != nil {
+		return &WriteError{Path: target, Err: err}
+	}
+	return nil
 }
 
 // Remove deletes <name>.svg from the icons directory.

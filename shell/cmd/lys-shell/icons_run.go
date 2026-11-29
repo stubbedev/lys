@@ -369,9 +369,12 @@ func iconsSync(m *cli.Matches) error {
 	if m.Flag("dry_run") {
 		fmt.Fprintf(out, "Would install %d icons:\n", len(missing))
 		for _, icon := range missing {
-			if icon.Source == "" {
+			switch icon.From {
+			case icons.FromImport:
 				fmt.Fprintf(out, "  %s (no auto-install: import manually)\n", icon.Name)
-			} else {
+			case icons.FromBundle:
+				fmt.Fprintf(out, "  %s (bundled)\n", icon.Name)
+			case icons.FromCDN:
 				fmt.Fprintf(out, "  %s (from %s)\n", icon.Name, icon.Source)
 			}
 		}

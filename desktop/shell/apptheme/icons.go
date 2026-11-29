@@ -78,10 +78,14 @@ func missingIconDiagnostics(cfg *config.Config, exists func(string) bool) []conf
 	out := make([]config.Diagnostic, 0, len(missing))
 	for _, icon := range missing {
 		d := config.Diagnostic{Kind: config.DiagnosticWarning, Title: "icon not found", Fields: [][2]string{{"Icon", icon.Name}}}
-		if icon.Source == "" {
+		switch icon.From {
+		case icons.FromImport:
 			d.Fields = append(d.Fields, [2]string{"Source", "user-imported"})
 			d.Hint = "lys-shell icons import <file.svg> " + icon.Slug
-		} else {
+		case icons.FromBundle:
+			d.Fields = append(d.Fields, [2]string{"Source", "bundled"})
+			d.Hint = "lys-shell icons sync"
+		case icons.FromCDN:
 			d.Fields = append(d.Fields, [2]string{"Source", icon.Source})
 			d.Hint = "lys-shell icons sync"
 		}
