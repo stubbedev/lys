@@ -53,6 +53,13 @@ def from_the_editor(key, what, attempts=6):
     raise AssertionError(f"{key} opened no {what} in {attempts} tries, each after Escape returned the focus to the editor")
 
 
+def indexed():
+    status, out = machine.execute(f"grep -E 'Automatically set Sdk|DumbServiceImpl - (enter|exit) dumb mode' {params['log']}")
+    assert status in (0, 1), f"reading IDEA's log {params['log']} failed with status {status}: {out}"
+    lines = out.splitlines()
+    return any("Automatically set Sdk" in line for line in lines) and "exit dumb mode" in lines[-1]
+
+
 def focused(window):
     return next(w for w in windows() if w["id"] == window["id"])["focused"]
 
@@ -101,9 +108,11 @@ def completion():
     wait_for("Go to Line to close", lambda: all(w["id"] != go_to["id"] for w in windows()), 60)
     machine.send_key("end")
     machine.send_key("ret")
+    wait_for("IDEA to index the project and its JDK", indexed, 900)
     popup = None
-    for _ in range(60):
-        machine.send_key("shift-home")
+    for _ in range(5):
+        machine.send_key("home")
+        machine.send_key("shift-end")
         machine.send_chars("incr")
         before = {w["id"] for w in x_windows()}
         machine.send_key("ctrl-spc")
@@ -121,7 +130,7 @@ def completion():
         if machine.execute("timeout 15 sh -c 'until grep -q increment\\(\\)\\; /home/alice/demo/src/Main.java; do sleep 1; done'")[0] == 0:
             break
         popup = None
-    assert popup, "no completion popup completed incr while IDEA analyzed the project"
+    assert popup, "no completion popup completed incr in 5 tries once IDEA had indexed the project"
     assert focused(main), "the IDEA window lost the focus to its completion popup"
     print(f"IDEA: Go to Line floated focused, the completion popup opened at {x_geometry(popup)} inside the editor, and its choice reached Main.java")
     return main, frame

@@ -24,6 +24,7 @@
       params = {
         inherit project;
         vmoptions = "/home/alice/.config/JetBrains/${ideaDir}/idea64.vmoptions";
+        log = "/home/alice/.cache/JetBrains/${ideaDir}/log/idea.log";
         launchers = {
           idea = launch "idea" "${pkgs.lib.getExe idea} /home/alice/demo";
           main-java = launch "main-java" "${pkgs.lib.getExe idea} /home/alice/demo/src/Main.java";
