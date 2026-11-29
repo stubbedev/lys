@@ -356,7 +356,9 @@ func (l *Label) styleRestyled(old, new style.Values) {
 		old.Has(style.PropWhiteSpace) != new.Has(style.PropWhiteSpace) || old.WhiteSpace != new.WhiteSpace ||
 		l.effDirection(&old) != l.effDirection(&new) {
 		l.retext()
-		l.InvalidateLayout()
+		if !l.unlaid() {
+			l.InvalidateLayout()
+		}
 	}
 }
 
@@ -403,7 +405,7 @@ func (l *Label) effDirection(v *style.Values) Direction {
 		return DirectionLTR
 	}
 	if v.Has(style.PropUnicodeBidi) && (v.UnicodeBidi == style.BidiOverride || v.UnicodeBidi == style.BidiIsolateOverride) {
-		if l.shaped != nil && l.shaped.RTL() {
+		if l.run().RTL() {
 			return DirectionRTL
 		}
 		return DirectionLTR
@@ -418,7 +420,7 @@ func (l *Label) alignOf(v *style.Values) render.Alignment {
 	if !v.Has(style.PropTextAlign) {
 		return l.align
 	}
-	rtl := l.shaped != nil && l.shaped.RTL()
+	rtl := l.run().RTL()
 	switch v.TextAlign {
 	case style.AlignEnd:
 		return render.AlignEnd
@@ -553,12 +555,25 @@ func (l *Label) indentOf(v *style.Values) float64 {
 // retext re-resolves and reshapes the run under the label's base
 // direction and refreshes the cached natural size.
 func (l *Label) retext() {
+	l.rows = wrapMemo{}
+	l.shaped = nil
+}
+
+// run is the text shaped as the label shows it now, shaped on first
+// need after a change: a label built and its text set before a
+// container parents it styles and shapes once, under the cascade it
+// will paint with, not once alone and again in place.
+func (l *Label) run() *render.ShapedText {
+	if l.shaped != nil && l.epoch == faceEpoch.Load() {
+		return l.shaped
+	}
 	face, px := l.effStyle()
 	shown := l.shown()
 	settleFaces(face, shown)
 	l.epoch = faceEpoch.Load()
 	l.rows = wrapMemo{}
 	l.shaped = face.ShapeDir(shown, px, l.effDirection(l.style(l)))
+	return l.shaped
 }
 
 func (l *Label) freshFaces() {
@@ -580,7 +595,7 @@ func (l *Label) lineBox(v *style.Values) int {
 	if lh := pickf(v, style.PropLineHeight, 0); lh > 0 {
 		return int(math.Ceil(lh))
 	}
-	return l.shaped.LineHeight()
+	return l.run().LineHeight()
 }
 
 // Measure reports the text's request inside the CSS box (padding,
@@ -618,7 +633,7 @@ func (l *Label) textRequest(axis Axis, forSize int) Sizes {
 	}
 	face, px := l.effStyle()
 	indent := l.indentOf(v)
-	natural := l.shaped.Advance() + indent
+	natural := l.run().Advance() + indent
 	if l.multiline(v) {
 		natural = 0
 		for i, ln := range l.wrapped(math.Inf(1)) {
@@ -848,7 +863,7 @@ func (l *Label) paintText(cv *render.Canvas, v *style.Values, content render.Rec
 	}
 	text := l.shown()
 	line := l.indented(content, l.indentOf(v))
-	if ell := l.ellOf(v); ell != EllipsizeNone && l.shaped.Advance() > float64(line.W) {
+	if ell := l.ellOf(v); ell != EllipsizeNone && l.run().Advance() > float64(line.W) {
 		text = render.EllipsizeText(tp.face, text, ell, float64(line.W), tp.px)
 	}
 	// The CSS line box, centered in the content box (or overflowing a
@@ -903,7 +918,7 @@ func (l *Label) indented(row render.Rect, indent float64) render.Rect {
 		return row
 	}
 	in := int(math.Round(indent))
-	if l.shaped == nil || !l.shaped.RTL() {
+	if !l.run().RTL() {
 		row.X += in
 	}
 	row.W -= in

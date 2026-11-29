@@ -248,7 +248,9 @@ func runFace(f render.Font, st TextStyle) render.Font {
 func (l *RichLabel) styleRestyled(old, new style.Values) {
 	if old.LetterSpacing != new.LetterSpacing || old.Variations != new.Variations || old.Features != new.Features || old.FontFamily != new.FontFamily {
 		l.retext()
-		l.InvalidateLayout()
+		if !l.unlaid() {
+			l.InvalidateLayout()
+		}
 	}
 }
 

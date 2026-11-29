@@ -36,8 +36,8 @@ func TestALabelWithAnUncoveredRuneRelayersOnceItsFaceLands(t *testing.T) {
 		l.Arrange(render.Rect{W: 200, H: 30})
 		paintOnce(l, 200, 30)
 	})
-	if l.shaped.Runs() != 1 {
-		t.Fatalf("before the answer the label shaped %d runs, want the primary alone", l.shaped.Runs())
+	if l.run().Runs() != 1 {
+		t.Fatalf("before the answer the label shaped %d runs, want the primary alone", l.run().Runs())
 	}
 	misses := l.measureMissCount()
 	close(release)
@@ -46,8 +46,8 @@ func TestALabelWithAnUncoveredRuneRelayersOnceItsFaceLands(t *testing.T) {
 	if l.measureMissCount() == misses {
 		t.Error("the answer left the label's measure standing")
 	}
-	if l.shaped.Runs() != 2 {
-		t.Errorf("after the answer the label shaped %d runs, want 2", l.shaped.Runs())
+	if l.run().Runs() != 2 {
+		t.Errorf("after the answer the label shaped %d runs, want 2", l.run().Runs())
 	}
 }
 
@@ -55,7 +55,7 @@ func TestAFallbackSettlesInlineWithoutALoop(t *testing.T) {
 	SetInvoker(nil)
 	primary, other := fallbackFaces(t)
 	chain := render.NewChain(primary).WithResolver(func(rune) *render.Typeface { return other }, FontFaceResolved)
-	if n := NewLabel(chain, 14, "a你", 0).shaped.Runs(); n != 2 {
+	if n := NewLabel(chain, 14, "a你", 0).run().Runs(); n != 2 {
 		t.Errorf("a label without a loop shaped %d runs, want its fallback's 2", n)
 	}
 	if n := NewRichLabel(chain, 14, "b好", 0).shaped[0].sh.Runs(); n != 2 {

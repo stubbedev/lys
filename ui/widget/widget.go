@@ -156,6 +156,9 @@ type node struct {
 	damageVolatile bool
 	damageIcons    uint64
 	restyles       int
+	// styledBelow is set once any descendant has computed a style, so a
+	// restyle walk skips subtrees nothing in has styled yet.
+	styledBelow bool
 
 	// relayout is set while the widget's own layout may have changed
 	// since it last laid its parts out whole (its measure or cascade went
@@ -827,19 +830,43 @@ func (n *node) setParent(p, self Widget) {
 		n.styleSeen = 0
 		n.styleDmg = 0
 		n.parent, n.parentNode = p, nodeOf(p)
-		// Measured before it had ancestors, the widget resolved no scoped
-		// stylesheet and inherited nothing: its cached size, and every
-		// container cache above it, may be wrong now.
-		n.InvalidateLayout()
+		styled := n.cs != nil || n.styledBelow
+		if styled {
+			markStyledAbove(n)
+		}
+		// Measured or styled before it had ancestors, the widget resolved
+		// no scoped stylesheet and inherited nothing: its cached size,
+		// and every container cache above it, may be wrong now; and a
+		// child new to a container laid out without it changes that
+		// layout. Neither holds for a child neither measured, arranged
+		// nor styled that is hidden, laid out as nothing, or linked by a
+		// container in its own first layout, nor for a plain style part,
+		// which its owner styles with itself and lays out as its own.
+		_, part := n.self.(*stylePart)
+		if pn := n.parentNode; !part && (n.cs != nil || !n.unlaid() || !n.hidden && (pn == nil || !pn.unlaid())) {
+			n.InvalidateLayout()
+		}
 		// So may every descendant styled meanwhile: its chain stopped
 		// here (a Paned arranges its panes before it is parented).
-		if n.self != nil {
+		if styled && n.self != nil {
 			restyleSubtree(n.self)
 		}
 		hasRelink(p)
 		return
 	}
 	n.parent, n.parentNode = p, nodeOf(p)
+}
+
+// unlaid reports a widget no layout has read yet: it holds no measured
+// size and was never arranged.
+func (n *node) unlaid() bool { return !n.measureFresh && n.arranges == 0 }
+
+// markStyledAbove records on n's ancestors that a widget below them has
+// a style.
+func markStyledAbove(n *node) {
+	for p := parentNodeOf(n); p != nil && !p.styledBelow; p = parentNodeOf(p) {
+		p.styledBelow = true
+	}
 }
 
 // hasRelink marks what a :has() match may have read wrong before a

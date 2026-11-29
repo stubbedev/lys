@@ -37,12 +37,9 @@ func lineBaseline(h int, sh *render.ShapedText) int {
 // raised or lowered by vertical-align (sub, super, a length, or a
 // percentage resolved against the line-height at compute time).
 func (l *Label) Baseline() (int, bool) {
-	if l.shaped == nil {
-		return 0, false
-	}
 	v := l.style(l)
 	lineBox := l.lineBox(v)
-	base := boxOf(v, render.Insets{}).outer().Top + lineBaseline(lineBox, l.shaped)
+	base := boxOf(v, render.Insets{}).outer().Top + lineBaseline(lineBox, l.run())
 	if v.Has(style.PropVerticalAlign) {
 		shift := v.VerticalAlignPx
 		if v.VerticalAlignPct {

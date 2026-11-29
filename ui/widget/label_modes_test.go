@@ -409,4 +409,4 @@ func TestLabelMaxLines(t *testing.T) {
 }
 
 // textWidth is l's text on one line, rounded up as its measure rounds.
-func textWidth(l *Label) int { return int(math.Ceil(l.shaped.Advance())) }
+func textWidth(l *Label) int { return int(math.Ceil(l.run().Advance())) }

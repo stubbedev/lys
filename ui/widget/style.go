@@ -1997,6 +1997,9 @@ func (n *node) restyle(w Widget) *style.Values {
 		n.self = w
 	}
 	firstStyle := n.styleSeen == 0
+	if n.cs == nil {
+		markStyledAbove(n)
+	}
 	var parent *style.Values
 	if pw := styleParentOf(n); pw != nil {
 		if pn := nodeOf(pw); pn != nil {
@@ -2064,8 +2067,10 @@ func (n *node) restyle(w Widget) *style.Values {
 	}
 	// A plain part's first style is one no frame and no layout read
 	// yet: its owner reads it as it paints or lays out, so it changes
-	// nothing already on screen or laid out.
-	unread := part && firstStyle
+	// nothing already on screen or laid out. Nor does any widget's first
+	// style while no layout has read the widget (the measure computing
+	// it reads it now) or while it is hidden, laid out as nothing.
+	unread := firstStyle && (part || n.unlaid() || n.hidden)
 	if !old.Equal(n.cs) {
 		if inv, ok := w.(interface{ Invalidate() }); ok && !unread {
 			inv.Invalidate()
@@ -2082,7 +2087,7 @@ func (n *node) restyle(w Widget) *style.Values {
 	if inheritedKey(n.cs) != inheritedKey(old) {
 		restyleSubtree(w)
 	}
-	if c.sens.counters && !n.cs.Counters.Equal(old.Counters) {
+	if c.sens.counters && !n.cs.Counters.Equal(old.Counters) && (!firstStyle || parent == nil || !n.cs.Counters.Equal(parent.Counters)) {
 		restyleCountersAfter(w)
 	}
 	return n.cs
@@ -2138,7 +2143,9 @@ func sameComputedStyle(a, b *style.Values) bool {
 // which inherits it, and everything after w in tree order — the
 // following siblings of w and of each ancestor, and their subtrees —
 // which inherits its values (css-lists-3 §4.4.1). The walk only moves
-// forward, so a chain of changed sets settles.
+// forward, so a chain of changed sets settles; what never styled reads
+// nothing yet. A widget styled for the first time with its parent's set
+// unchanged hands its followers what they had, so it starts no walk.
 func restyleCountersAfter(w Widget) {
 	restyleSubtree(w)
 	for cur := w; cur != nil; cur = parentOf(cur) {
@@ -2151,7 +2158,7 @@ func restyleCountersAfter(w Widget) {
 			continue
 		}
 		for _, k := range sib[idx+1:] {
-			if kn := nodeOf(k); kn != nil {
+			if kn := nodeOf(k); kn != nil && kn.cs != nil {
 				kn.markStyleDirty()
 			}
 			restyleSubtree(k)
@@ -2512,6 +2519,9 @@ func restyleBelow(s *kidStack, w Widget) {
 		n := nodeOf(k)
 		if n == nil {
 			restyleBelow(s, k)
+			return
+		}
+		if n.cs == nil && !n.styledBelow {
 			return
 		}
 		n.markStyleDirty()
