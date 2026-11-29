@@ -3,6 +3,7 @@ package bar
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -72,8 +73,11 @@ func TestBluetoothModuleLabel(t *testing.T) {
 	}
 }
 
-func TestBluetoothStateIcon(t *testing.T) {
-	cfg := config.Defaults()
+// bluetoothIconNames drives a bluetooth module on cfg through connected,
+// idle, searching and powered off, and returns the name its one icon
+// widget shows at each.
+func bluetoothIconNames(t *testing.T, cfg *config.Config) []string {
+	t.Helper()
 	style := computeStyle(cfg, styling.Default())
 	source := newFakeBluetooth(btState("Headset"))
 	m := &bluetoothModule{ctx: ModuleContext{Config: cfg, Font: testFont(t), Style: &style, gen: testGen(t)}, source: source}
@@ -83,29 +87,30 @@ func TestBluetoothStateIcon(t *testing.T) {
 		t.Fatal("the bluetooth icon defaults on")
 	}
 	icon := m.icon
-
-	// The connected state first.
-	m.refresh()
-	if got := icon.Name(); got != cfg.Bluetooth.ConnectedIcon {
-		t.Errorf("connected icon = %q", got)
-	}
-	// Idle, searching, and disabled follow the icon order.
-	source.setState(btState())
-	m.refresh()
-	if got := icon.Name(); got != cfg.Bluetooth.DisconnectedIcon {
-		t.Errorf("idle icon = %q", got)
-	}
 	searching := btState()
 	searching.Primary.Discovering = true
-	source.setState(searching)
-	m.refresh()
-	if got := icon.Name(); got != cfg.Bluetooth.SearchingIcon {
-		t.Errorf("searching icon = %q", got)
+	var names []string
+	for _, st := range []bluetooth.State{btState("Headset"), btState(), searching, {Available: true, Primary: &bluetooth.Adapter{}}} {
+		source.setState(st)
+		m.refresh()
+		if m.icon != icon {
+			t.Fatal("the bluetooth module rebuilt its icon")
+		}
+		names = append(names, icon.Name())
 	}
-	source.setState(bluetooth.State{Available: true, Primary: &bluetooth.Adapter{}})
-	m.refresh()
-	if got := icon.Name(); got != cfg.Bluetooth.DisabledIcon {
-		t.Errorf("disabled icon = %q", got)
+	return names
+}
+
+// Plain icons swap by state; the default animated icon stays the one
+// name while its state follows.
+func TestBluetoothStateIcon(t *testing.T) {
+	b := plainIcons().Bluetooth
+	want := []string{b.ConnectedIcon, b.DisconnectedIcon, b.SearchingIcon, b.DisabledIcon}
+	if got := bluetoothIconNames(t, plainIcons()); !slices.Equal(got, want) {
+		t.Errorf("plain icons show %q, want %q", got, want)
+	}
+	if got := bluetoothIconNames(t, config.Defaults()); slices.ContainsFunc(got, func(n string) bool { return n != config.BluetoothAnimatedIcon }) {
+		t.Errorf("the default icon shows %q, want %s throughout", got, config.BluetoothAnimatedIcon)
 	}
 }
 

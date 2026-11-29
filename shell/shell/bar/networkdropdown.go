@@ -7,9 +7,11 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -893,7 +895,7 @@ func newNetPasswordForm(v *networkView) *netPasswordForm {
 
 // show opens the form; the box takes the keyboard at once.
 func (f *netPasswordForm) show(ap apSnapshot, errMessage string) {
-	f.icon.SetThemeName(signalStrengthIcon(ap.strength))
+	barview.ShowIcon(f.icon, signalStrengthIcon(ap.strength))
 	f.head.SetTitle(ap.ssid)
 	f.head.SetDescription(securityLabel(ap.security))
 	f.secret.reset()
@@ -943,7 +945,7 @@ type netSecretField struct {
 
 func newNetSecretForm(v *networkView) *netSecretForm {
 	f := &netSecretForm{v: v}
-	f.formCard = newFormCard(v.font, v.px, "ld-lock-symbolic", i18n.T("dropdown-network-cancel"), f.cancel, "network-password-card", "network-secret-card")
+	f.formCard = newFormCard(v.font, v.px, config.IconChoice{Name: "ld-lock-symbolic"}, i18n.T("dropdown-network-cancel"), f.cancel, "network-password-card", "network-secret-card")
 	f.head.SetDescription(i18n.T("dropdown-network-secret-title"))
 	f.message = widget.NewLabel(v.font, v.px, "", 0)
 	f.message.AddClass("network-secret-message", css.DimLabel)

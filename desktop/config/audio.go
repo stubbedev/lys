@@ -31,6 +31,10 @@ type AudioConfig struct {
 	// The percentage is divided evenly among icons. With 3 icons:
 	// 1-33% uses speaker-icons\[0\], 34-66% uses speaker-icons\[1\],
 	// 67-100% uses speaker-icons\[2\].
+	//
+	// Every speaker icon is also put in the state of the level (`low`,
+	// `medium`, `high`) or `muted`; the default is one animated icon that
+	// declares them, and an icon without states ignores them.
 	SpeakerIcons []string `cfg:"speaker-icons"`
 	// Speaker icon shown while the output is muted.
 	SpeakerIconMuted string `cfg:"speaker-icon-muted"`
@@ -115,12 +119,8 @@ type AudioConfig struct {
 // DefaultsAudio returns the schema defaults.
 func DefaultsAudio() AudioConfig {
 	return AudioConfig{
-		SpeakerIcons: []string{
-			"ld-volume-symbolic",
-			"ld-volume-1-symbolic",
-			"ld-volume-2-symbolic",
-		},
-		SpeakerIconMuted:  "ld-volume-x-symbolic",
+		SpeakerIcons:      []string{SpeakerAnimatedIcon},
+		SpeakerIconMuted:  SpeakerAnimatedIcon,
 		MicIcon:           "ld-mic-symbolic",
 		MicIconMuted:      "ld-mic-off-symbolic",
 		MicHideWhenIdle:   false,

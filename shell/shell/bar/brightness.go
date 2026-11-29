@@ -6,6 +6,7 @@ import (
 	"log"
 	"math"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -147,11 +148,7 @@ func (m *brightnessModule) show() {
 	}
 	m.btn.SetLabel(label)
 	m.btn.SetDescription(brightnessDescription(m.control, label))
-	icon := cfg.LevelIcon(percent)
-	if m.control == brightness.ControlFollowing {
-		icon = brightnessAutoIcon
-	}
-	m.setIcon(icon)
+	m.setIcon(brightnessIcon(cfg, m.control, percent))
 	if ok {
 		m.btn.ApplyThresholds(percent, cfg.Thresholds)
 	}
@@ -170,9 +167,18 @@ func brightnessDescription(control brightness.Control, label string) string {
 	return ""
 }
 
-func (m *brightnessModule) setIcon(name string) {
-	if m.icon != nil && name != "" {
-		m.icon.SetThemeName(name)
+// brightnessIcon is the level icon at percent, the automatic icon while
+// automatic brightness follows.
+func brightnessIcon(cfg config.BrightnessConfig, control brightness.Control, percent float64) config.IconChoice {
+	if control == brightness.ControlFollowing {
+		return config.IconChoice{Name: brightnessAutoIcon}
+	}
+	return cfg.LevelIcon(percent)
+}
+
+func (m *brightnessModule) setIcon(choice config.IconChoice) {
+	if m.icon != nil && choice.Name != "" {
+		barview.ShowIcon(m.icon, choice)
 	}
 }
 

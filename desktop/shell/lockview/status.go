@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -124,13 +125,15 @@ type BatteryChip struct {
 	Label    *widget.Label
 }
 
-// NewBatteryChip is a hidden chip showing chargingIcon while charging.
+// NewBatteryChip is a hidden chip showing chargingIcon, in the battery's
+// charging state, while charging.
 func NewBatteryChip(font render.Font, chargingIcon string) *BatteryChip {
 	th := widget.Current()
 	b := &BatteryChip{
 		Charging: widget.NewThemeIcon(chargingIcon, batteryIconPx),
 		Label:    widget.NewLabel(font, widgets.TextPx(styling.Body, 1), "", 0),
 	}
+	b.Charging.SetIconState(string(config.BatteryCharging))
 	b.Charging.SetAccessibleName(i18n.T("lock-battery-charging"))
 	b.Label.AddClass(css.Numeric)
 	b.Root = widget.NewBox(widget.Row, th.Spacing/2, 0)

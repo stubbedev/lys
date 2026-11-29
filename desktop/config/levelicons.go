@@ -31,36 +31,59 @@ func SignalIndex(strength uint8, numIcons int) int {
 }
 
 // LevelIcon is the battery's icon discharging at percent: its level
-// list bucketed over the percentage, the alert icon without one.
-func (c BatteryConfig) LevelIcon(percent float64) string {
+// list bucketed over the percentage, in the level state BatteryLevels
+// buckets it into, the alert icon without a list.
+func (c BatteryConfig) LevelIcon(percent float64) IconChoice {
 	if len(c.LevelIcons) == 0 {
-		return c.AlertIcon
+		return c.AlertChoice()
 	}
-	return c.LevelIcons[levelIndexFloor(percent, len(c.LevelIcons))]
+	return IconChoice{
+		Name:  c.LevelIcons[levelIndexFloor(percent, len(c.LevelIcons))],
+		State: BatteryLevels[levelIndexFloor(percent, len(BatteryLevels))],
+	}
 }
 
-// LevelIcon is the backlight's icon at percent, "" without a level list.
-func (c BrightnessConfig) LevelIcon(percent float64) string {
-	if len(c.LevelIcons) == 0 {
-		return ""
+// AlertChoice is the battery's icon while it is absent or its state is
+// unknown.
+func (c BatteryConfig) AlertChoice() IconChoice {
+	return IconChoice{Name: c.AlertIcon, State: BatteryAlert}
+}
+
+// LevelIcon is the backlight's icon at percent, in the level state
+// BrightnessLevels buckets it into; its name is "" without a level list.
+func (c BrightnessConfig) LevelIcon(percent float64) IconChoice {
+	choice := IconChoice{State: BrightnessLevels[levelIndexFloor(percent, len(BrightnessLevels))]}
+	if len(c.LevelIcons) > 0 {
+		choice.Name = c.LevelIcons[levelIndexFloor(percent, len(c.LevelIcons))]
 	}
-	return c.LevelIcons[levelIndexFloor(percent, len(c.LevelIcons))]
+	return choice
 }
 
 // SpeakerIcon is the speaker's icon at percent: the muted icon while
-// muted or without a level list, else the level list spanned over it.
-func (c AudioConfig) SpeakerIcon(percent int, muted bool) string {
+// muted or without a level list, else the level list spanned over it,
+// in the level state SpeakerLevels spans it into.
+func (c AudioConfig) SpeakerIcon(percent int, muted bool) IconChoice {
 	if muted || len(c.SpeakerIcons) == 0 {
-		return c.SpeakerIconMuted
+		return IconChoice{Name: c.SpeakerIconMuted, State: SpeakerMuted}
 	}
-	return c.SpeakerIcons[levelIndexSpan(percent, len(c.SpeakerIcons))]
+	return IconChoice{
+		Name:  c.SpeakerIcons[levelIndexSpan(percent, len(c.SpeakerIcons))],
+		State: SpeakerLevels[levelIndexSpan(percent, len(SpeakerLevels))],
+	}
 }
 
 // WifiSignalIcon is a connected wifi's icon at strength: the signal list
-// bucketed over it, the connected icon without one.
-func (c NetworkConfig) WifiSignalIcon(strength uint8) string {
-	if len(c.WifiSignalIcons) == 0 {
-		return c.WifiConnectedIcon
+// bucketed over it, the connected icon without one, in the level state
+// WifiLevels buckets it into.
+func (c NetworkConfig) WifiSignalIcon(strength uint8) IconChoice {
+	choice := IconChoice{Name: c.WifiConnectedIcon, State: WifiLevels[SignalIndex(strength, len(WifiLevels))]}
+	if len(c.WifiSignalIcons) > 0 {
+		choice.Name = c.WifiSignalIcons[SignalIndex(strength, len(c.WifiSignalIcons))]
 	}
-	return c.WifiSignalIcons[SignalIndex(strength, len(c.WifiSignalIcons))]
+	return choice
+}
+
+// OfflineChoice is the network's icon without a connection.
+func (c NetworkConfig) OfflineChoice() IconChoice {
+	return IconChoice{Name: c.WifiOfflineIcon, State: WifiOffline}
 }

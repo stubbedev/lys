@@ -3,6 +3,11 @@ package config
 // BluetoothConfig configures the bluetooth module.
 //
 // Bluetooth connection status with a dropdown for pairing and managing devices.
+//
+// Each icon is also put in the state it stands for: `disabled`,
+// `disconnected`, `connected` or `searching`. The default is one
+// animated icon that declares them, so a change animates; an icon
+// without states ignores them.
 type BluetoothConfig struct {
 	// Icon when Bluetooth is disabled or unavailable.
 	DisabledIcon string `cfg:"disabled-icon"`
@@ -47,10 +52,10 @@ type BluetoothConfig struct {
 // DefaultsBluetooth returns the schema defaults.
 func DefaultsBluetooth() BluetoothConfig {
 	return BluetoothConfig{
-		DisabledIcon:     "ld-bluetooth-off-symbolic",
-		DisconnectedIcon: "ld-bluetooth-symbolic",
-		ConnectedIcon:    "ld-bluetooth-connected-symbolic",
-		SearchingIcon:    "ld-bluetooth-searching-symbolic",
+		DisabledIcon:     BluetoothAnimatedIcon,
+		DisconnectedIcon: BluetoothAnimatedIcon,
+		ConnectedIcon:    BluetoothAnimatedIcon,
+		SearchingIcon:    BluetoothAnimatedIcon,
 		BorderShow:       false,
 		BorderColor:      mustColor("blue"),
 		IconShow:         true,

@@ -57,27 +57,22 @@ func (m *battery) apply(dev powersupply.Device) {
 	label := batteryLabel(cfg.Format, dev.Percentage, dev.IsPresent)
 	m.btn.ApplyThresholds(dev.Percentage, m.ctx.Config.Thresholds.Battery)
 	m.btn.SetLabel(label)
-	m.setIcon(cfg, dev)
+	if m.icon != nil {
+		barview.ShowIcon(m.icon, batteryIcon(cfg, dev))
+	}
 }
 
-// setIcon picks the icon: alert when absent
-// or unknown, charging when charging, else the level list bucketed by
-// percentage, a battery held at its charge limit among them.
-func (m *battery) setIcon(cfg config.BatteryConfig, dev powersupply.Device) {
-	setter := m.icon
-	if setter == nil {
-		return
-	}
-	var name string
+// batteryIcon is the battery's icon: alert when absent or unknown,
+// charging when charging, else the level list bucketed by percentage, a
+// battery held at its charge limit among them.
+func batteryIcon(cfg config.BatteryConfig, dev powersupply.Device) config.IconChoice {
 	switch {
 	case !dev.IsPresent || dev.State == powersupply.StateUnknown:
-		name = cfg.AlertIcon
+		return cfg.AlertChoice()
 	case batteryCharging(dev.State):
-		name = cfg.ChargingIcon
-	default:
-		name = cfg.LevelIcon(dev.Percentage)
+		return config.IconChoice{Name: cfg.ChargingIcon, State: config.BatteryCharging}
 	}
-	setter.SetThemeName(name)
+	return cfg.LevelIcon(dev.Percentage)
 }
 
 func (m *battery) Root() widget.Widget { return m.btn }

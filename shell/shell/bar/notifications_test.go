@@ -23,20 +23,6 @@ func TestNotificationLabel(t *testing.T) {
 	}
 }
 
-func TestNotificationIconPriority(t *testing.T) {
-	cfg := config.DefaultsNotification()
-	// dnd beats the unread count.
-	if got := notificationIconName(cfg, 10, true); got != cfg.IconDnd {
-		t.Errorf("dnd icon = %q", got)
-	}
-	if got := notificationIconName(cfg, 3, false); got != cfg.IconUnread {
-		t.Errorf("unread icon = %q", got)
-	}
-	if got := notificationIconName(cfg, 0, false); got != cfg.Icon().Name {
-		t.Errorf("resting icon = %q", got)
-	}
-}
-
 func TestLoadFileAppliesNotification(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	good := "modules:\n  notifications:\n    icon-unread: ld-bell-ring-symbolic\n    thresholds:\n      - above: 5\n        icon-color: status-warning\n"

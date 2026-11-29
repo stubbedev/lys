@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/ui/widget"
@@ -25,7 +26,7 @@ type netHiddenForm struct {
 
 func newNetHiddenForm(v *networkView) *netHiddenForm {
 	f := &netHiddenForm{v: v}
-	f.formCard = newFormCard(v.font, v.px, hiddenNetworkIcon, i18n.T("dropdown-network-cancel"), f.cancel, "network-password-card", "network-hidden-card")
+	f.formCard = newFormCard(v.font, v.px, config.IconChoice{Name: hiddenNetworkIcon}, i18n.T("dropdown-network-cancel"), f.cancel, "network-password-card", "network-hidden-card")
 	f.head.SetTitle(i18n.T("dropdown-network-hidden-title"))
 	f.name = widget.NewEntry(v.font, v.px, 0)
 	f.name.AddClass("network-hidden-name")

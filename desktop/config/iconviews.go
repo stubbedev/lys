@@ -1,22 +1,28 @@
 package config
 
 // Icon views: each module's icon-show/icon-color with the icon a
-// module shows by default. Modules that swap icons by state build the
-// view for the state's icon with IconWith.
+// module shows by default. Modules whose icon follows a state build the
+// view for the state's icon choice with ChoiceIcon.
 
 import "github.com/stubbedev/lys/power/profile"
 
-// IconWith builds an icon view.
+// IconWith builds the view of an icon without states.
 func IconWith(show bool, name string, color ColorValue) IconConfig {
-	return IconConfig{Show: show, Name: name, Color: color}
+	return ChoiceIcon(show, IconChoice{Name: name}, color)
 }
 
-// Icon is the battery's fallback (alert) icon.
-func (c BatteryConfig) Icon() IconConfig { return IconWith(c.IconShow, c.AlertIcon, c.IconColor) }
+// ChoiceIcon builds the view of an icon put in a state.
+func ChoiceIcon(show bool, choice IconChoice, color ColorValue) IconConfig {
+	return IconConfig{Show: show, IconChoice: choice, Color: color}
+}
+
+// Icon is the battery's alert icon, the one it shows before the battery
+// reports.
+func (c BatteryConfig) Icon() IconConfig { return ChoiceIcon(c.IconShow, c.AlertChoice(), c.IconColor) }
 
 // Icon is the bluetooth disconnected icon.
 func (c BluetoothConfig) Icon() IconConfig {
-	return IconWith(c.IconShow, c.DisconnectedIcon, c.IconColor)
+	return ChoiceIcon(c.IconShow, IconChoice{Name: c.DisconnectedIcon, State: BluetoothDisconnected}, c.IconColor)
 }
 
 // Icon is the keybind-mode icon.
@@ -24,11 +30,13 @@ func (c KeybindModeConfig) Icon() IconConfig { return IconWith(c.IconShow, c.Ico
 
 // Icon is the network offline icon.
 func (c NetworkConfig) Icon() IconConfig {
-	return IconWith(c.IconShow, c.WifiOfflineIcon, c.IconColor)
+	return ChoiceIcon(c.IconShow, c.OfflineChoice(), c.IconColor)
 }
 
-// Icon is the notifications bell.
-func (c NotificationConfig) Icon() IconConfig { return IconWith(c.IconShow, c.IconName, c.IconColor) }
+// Icon is the resting notifications bell.
+func (c NotificationConfig) Icon() IconConfig {
+	return ChoiceIcon(c.IconShow, IconChoice{Name: c.IconName, State: NotificationIdle}, c.IconColor)
+}
 
 // Icon is the power icon; the power module always shows it.
 func (c PowerConfig) Icon() IconConfig { return IconWith(true, c.IconName, c.IconColor) }
@@ -75,23 +83,15 @@ func (c KeyboardInputConfig) Icon() IconConfig {
 }
 
 // Icon is the audio module's speaker icon at full level; the module
-// swaps the name by level and mute state.
+// follows the level and mute state.
 func (c AudioConfig) Icon() IconConfig {
-	name := c.SpeakerIconMuted
-	if n := len(c.SpeakerIcons); n > 0 {
-		name = c.SpeakerIcons[n-1]
-	}
-	return IconWith(c.IconShow, name, c.IconColor)
+	return ChoiceIcon(c.IconShow, c.SpeakerIcon(100, false), c.IconColor)
 }
 
 // Icon is the brightness module's lowest level icon, the one it shows
 // before the backlight reports.
 func (c BrightnessConfig) Icon() IconConfig {
-	name := ""
-	if len(c.LevelIcons) > 0 {
-		name = c.LevelIcons[0]
-	}
-	return IconWith(c.IconShow, name, c.IconColor)
+	return ChoiceIcon(c.IconShow, c.LevelIcon(0), c.IconColor)
 }
 
 // Icon is the idle-inhibit icon while nothing inhibits idle, the state

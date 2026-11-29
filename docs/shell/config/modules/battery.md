@@ -29,8 +29,8 @@ bar:
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `level-icons` | array of string | `[...]` | Icons for battery levels from empty to full. |
-| `charging-icon` | string | `"ld-battery-charging-symbolic"` | Icon shown when battery is charging. |
-| `alert-icon` | string | `"ld-battery-warning-symbolic"` | Icon shown when battery is not present or in an error state. |
+| `charging-icon` | string | `"ld-battery-animated-symbolic"` | Icon shown when battery is charging. |
+| `alert-icon` | string | `"ld-battery-animated-symbolic"` | Icon shown when battery is not present or in an error state. |
 | `border-show` | bool | `false` | Display border around button. |
 | `icon-show` | bool | `true` | Display module icon. |
 | `tooltip` | bool | `true` | Show the module's state in a tooltip on hover. |
@@ -45,6 +45,11 @@ bar:
 
 The percentage is divided evenly among icons. With 5 icons:
 0-20% uses icons\[0\], 21-40% uses icons\[1\], etc.
+
+Every battery icon is also put in the state of the charge (`empty`,
+`low`, `medium`, `full`), `charging` or `alert`; the default is one
+animated icon that declares them, and an icon without states
+ignores them.
 
 :::
 
@@ -106,12 +111,9 @@ Example: `{"org.mozilla.firefox": "never", "com.slack.Slack": "frozen"}`
 modules:
   battery:
     level-icons:
-      - ld-battery-symbolic
-      - ld-battery-low-symbolic
-      - ld-battery-medium-symbolic
-      - ld-battery-full-symbolic
-    charging-icon: ld-battery-charging-symbolic
-    alert-icon: ld-battery-warning-symbolic
+      - ld-battery-animated-symbolic
+    charging-icon: ld-battery-animated-symbolic
+    alert-icon: ld-battery-animated-symbolic
     border-show: false
     border-color: yellow
     icon-show: true

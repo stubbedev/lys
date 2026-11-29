@@ -48,21 +48,6 @@ func TestDeviceTypeKeyFromHintAndClass(t *testing.T) {
 	}
 }
 
-// A device's battery glyph steps through Lucide's battery in quarters,
-// as the battery module's default icons do.
-func TestBatteryLevelIcon(t *testing.T) {
-	for percent, want := range map[uint8]string{
-		0: "ld-battery-symbolic", 24: "ld-battery-symbolic",
-		25: "ld-battery-low-symbolic", 49: "ld-battery-low-symbolic",
-		50: "ld-battery-medium-symbolic", 74: "ld-battery-medium-symbolic",
-		75: "ld-battery-full-symbolic", 100: "ld-battery-full-symbolic", 255: "ld-battery-full-symbolic",
-	} {
-		if got := batteryLevelIcon(percent); got != want {
-			t.Errorf("%d%% = %q, want %q", percent, got, want)
-		}
-	}
-}
-
 func TestServiceNameKey(t *testing.T) {
 	for uuid, want := range map[string]string{
 		"0000110b-0000-1000-8000-00805f9b34fb": "audio-sink",

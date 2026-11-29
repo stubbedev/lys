@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -39,14 +38,6 @@ func btText(key string, args ...any) string {
 	}
 	return i18n.T(key, fluent...)
 }
-
-// defaultBattery is the battery module's default icons, a device
-// battery's glyphs among them.
-var defaultBattery = config.DefaultsBattery()
-
-// batteryLevelIcon is the glyph for a device's battery percentage, on
-// the steps the battery module maps its icons onto.
-func batteryLevelIcon(percent uint8) string { return defaultBattery.LevelIcon(float64(percent)) }
 
 // deviceTypeKey is the Fluent key naming the device's
 // kind.

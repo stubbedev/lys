@@ -9,6 +9,10 @@ outline: [2, 3]
 
 Notification center: icon in the bar, dropdown with history, DND toggle.
 
+Each bell icon is also put in the state it stands for: `idle`,
+`unread` or `dnd`. The default is one animated icon that declares
+them, so a change animates; an icon without states ignores them.
+
 Add it to your layout with `notifications`:
 
 ```yaml
@@ -23,9 +27,9 @@ bar:
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `enabled` | bool | `true` | Enable the notifications service and module. |
-| `icon-name` | string | `"ld-bell-symbolic"` | Icon shown when no notifications and DND is off. |
-| `icon-unread` | string | `"ld-bell-dot-symbolic"` | Icon shown when notifications exist. |
-| `icon-dnd` | string | `"ld-bell-off-symbolic"` | Icon shown when Do Not Disturb is active. |
+| `icon-name` | string | `"ld-bell-animated-symbolic"` | Icon shown when no notifications and DND is off. |
+| `icon-unread` | string | `"ld-bell-animated-symbolic"` | Icon shown when notifications exist. |
+| `icon-dnd` | string | `"ld-bell-animated-symbolic"` | Icon shown when Do Not Disturb is active. |
 | `border-show` | bool | `false` | Display border around button. |
 | `icon-show` | bool | `true` | Display module icon. |
 | `tooltip` | bool | `true` | Show the module's state in a tooltip on hover. |
@@ -137,9 +141,9 @@ modules:
 modules:
   notifications:
     enabled: true
-    icon-name: ld-bell-symbolic
-    icon-unread: ld-bell-dot-symbolic
-    icon-dnd: ld-bell-off-symbolic
+    icon-name: ld-bell-animated-symbolic
+    icon-unread: ld-bell-animated-symbolic
+    icon-dnd: ld-bell-animated-symbolic
     border-show: false
     border-color: green
     icon-show: true

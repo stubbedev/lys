@@ -3,6 +3,14 @@ package config
 // NetworkConfig configures the network module.
 //
 // Network connection status with a dropdown for switching connections.
+//
+// Each icon is also put in the state it stands for: a Wi-Fi icon in
+// `disabled`, `offline`, `acquiring` or the signal's `zero`, `low`,
+// `high` or `full`, a wired icon in `connected`, `acquiring` or
+// `disconnected`, and a VPN icon in `connected`, `connecting` or
+// `disconnected`. The defaults are one animated icon for each that
+// declares its states, so a change animates; an icon without states
+// ignores them.
 type NetworkConfig struct {
 	// Wi-Fi icon when disabled.
 	WifiDisabledIcon string `cfg:"wifi-disabled-icon"`
@@ -69,18 +77,14 @@ type NetworkConfig struct {
 // DefaultsNetwork returns the schema defaults.
 func DefaultsNetwork() NetworkConfig {
 	return NetworkConfig{
-		WifiDisabledIcon:  "ld-wifi-off-symbolic",
-		WifiAcquiringIcon: "ld-wifi-sync-symbolic",
-		WifiOfflineIcon:   "ld-wifi-off-symbolic",
-		WifiConnectedIcon: "ld-wifi-symbolic",
-		WifiSignalIcons: []string{
-			"ld-wifi-low-symbolic",
-			"ld-wifi-high-symbolic",
-			"ld-wifi-symbolic",
-		},
-		WiredConnectedIcon:    "ld-ethernet-port-symbolic",
-		WiredAcquiringIcon:    "ld-loader-circle-symbolic",
-		WiredDisconnectedIcon: "ld-unplug-symbolic",
+		WifiDisabledIcon:      WifiAnimatedIcon,
+		WifiAcquiringIcon:     WifiAnimatedIcon,
+		WifiOfflineIcon:       WifiAnimatedIcon,
+		WifiConnectedIcon:     WifiAnimatedIcon,
+		WifiSignalIcons:       []string{WifiAnimatedIcon},
+		WiredConnectedIcon:    WiredAnimatedIcon,
+		WiredAcquiringIcon:    WiredAnimatedIcon,
+		WiredDisconnectedIcon: WiredAnimatedIcon,
 		BorderShow:            false,
 		BorderColor:           mustColor("accent"),
 		IconShow:              true,
@@ -91,9 +95,9 @@ func DefaultsNetwork() NetworkConfig {
 		LabelColor:            mustColor("fg-default"),
 		LabelMaxLength:        15,
 		ButtonBgColor:         mustColor("bg-surface-elevated"),
-		VpnConnectedIcon:      "ld-lock-symbolic",
-		VpnConnectingIcon:     "ld-refresh-cw-symbolic",
-		VpnDisconnectedIcon:   "ld-unplug-symbolic",
+		VpnConnectedIcon:      VpnAnimatedIcon,
+		VpnConnectingIcon:     VpnAnimatedIcon,
+		VpnDisconnectedIcon:   VpnAnimatedIcon,
 		VpnShow:               VpnShowAuto,
 		LeftClick:             ParseClickAction("dropdown:network"),
 		RightClick:            ClickAction{},

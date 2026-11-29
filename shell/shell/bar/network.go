@@ -20,7 +20,7 @@ type vpnView struct {
 
 // networkDisplay is the link's icon and label, the VPN
 // icon taking the icon over while the VPN is shown.
-func networkDisplay(cfg config.NetworkConfig, snap network.Snapshot, vpn vpnView) (icon, label string) {
+func networkDisplay(cfg config.NetworkConfig, snap network.Snapshot, vpn vpnView) (icon config.IconChoice, label string) {
 	icon, label = linkDisplay(cfg, snap)
 	if v, ok := vpnIcon(cfg, vpn); ok {
 		icon = v
@@ -30,36 +30,36 @@ func networkDisplay(cfg config.NetworkConfig, snap network.Snapshot, vpn vpnView
 
 // vpnIcon is the VPN overlay icon; false when vpn-show hides it (auto
 // waits for a profile).
-func vpnIcon(cfg config.NetworkConfig, vpn vpnView) (string, bool) {
+func vpnIcon(cfg config.NetworkConfig, vpn vpnView) (config.IconChoice, bool) {
 	if cfg.VpnShow == config.VpnShowNever || cfg.VpnShow == config.VpnShowAuto && !vpn.configured {
-		return "", false
+		return config.IconChoice{}, false
 	}
 	switch vpn.state {
 	case network.VPNConnected:
-		return cfg.VpnConnectedIcon, true
+		return config.IconChoice{Name: cfg.VpnConnectedIcon, State: config.VpnConnected}, true
 	case network.VPNConnecting:
-		return cfg.VpnConnectingIcon, true
+		return config.IconChoice{Name: cfg.VpnConnectingIcon, State: config.VpnConnecting}, true
 	}
-	return cfg.VpnDisconnectedIcon, true
+	return config.IconChoice{Name: cfg.VpnDisconnectedIcon, State: config.VpnDisconnected}, true
 }
 
 // linkDisplay is the primary connection's device,
 // "No Wi-Fi"/"No Ethernet" when it has none, offline without a primary
 // connection, and otherwise wifi before wired.
-func linkDisplay(cfg config.NetworkConfig, snap network.Snapshot) (icon, label string) {
+func linkDisplay(cfg config.NetworkConfig, snap network.Snapshot) (icon config.IconChoice, label string) {
 	switch snap.Primary {
 	case network.ConnectionWifi:
 		if !snap.HasWifi {
-			return cfg.WifiOfflineIcon, i18n.T("bar-network-no-wifi")
+			return cfg.OfflineChoice(), i18n.T("bar-network-no-wifi")
 		}
 		return wifiIcon(cfg, snap), wifiLabel(snap)
 	case network.ConnectionWired:
 		if !snap.HasWired {
-			return cfg.WiredDisconnectedIcon, i18n.T("bar-network-no-ethernet")
+			return wiredIcon(cfg, network.StatusDisconnected), i18n.T("bar-network-no-ethernet")
 		}
 		return wiredIcon(cfg, snap.Wired), wiredLabel(snap.Wired)
 	case network.ConnectionNone:
-		return cfg.WifiOfflineIcon, i18n.T("bar-network-offline")
+		return cfg.OfflineChoice(), i18n.T("bar-network-offline")
 	}
 	switch {
 	case snap.HasWifi:
@@ -67,20 +67,20 @@ func linkDisplay(cfg config.NetworkConfig, snap network.Snapshot) (icon, label s
 	case snap.HasWired:
 		return wiredIcon(cfg, snap.Wired), wiredLabel(snap.Wired)
 	}
-	return cfg.WifiOfflineIcon, i18n.T("bar-network-offline")
+	return cfg.OfflineChoice(), i18n.T("bar-network-offline")
 }
 
 // wifiIcon is disabled, acquiring, offline, or
 // the signal list bucketed over the strength.
-func wifiIcon(cfg config.NetworkConfig, snap network.Snapshot) string {
+func wifiIcon(cfg config.NetworkConfig, snap network.Snapshot) config.IconChoice {
 	if !snap.WifiEnabled {
-		return cfg.WifiDisabledIcon
+		return config.IconChoice{Name: cfg.WifiDisabledIcon, State: config.WifiDisabled}
 	}
 	switch snap.Wifi {
 	case network.StatusConnecting:
-		return cfg.WifiAcquiringIcon
+		return config.IconChoice{Name: cfg.WifiAcquiringIcon, State: config.WifiAcquiring}
 	case network.StatusDisconnected:
-		return cfg.WifiOfflineIcon
+		return cfg.OfflineChoice()
 	}
 	return cfg.WifiSignalIcon(snap.WifiStrength)
 }
@@ -100,14 +100,14 @@ func wifiLabel(snap network.Snapshot) string {
 	return i18n.T("bar-network-disconnected")
 }
 
-func wiredIcon(cfg config.NetworkConfig, s network.Status) string {
+func wiredIcon(cfg config.NetworkConfig, s network.Status) config.IconChoice {
 	switch s {
 	case network.StatusConnected:
-		return cfg.WiredConnectedIcon
+		return config.IconChoice{Name: cfg.WiredConnectedIcon, State: config.WiredConnected}
 	case network.StatusConnecting:
-		return cfg.WiredAcquiringIcon
+		return config.IconChoice{Name: cfg.WiredAcquiringIcon, State: config.WiredAcquiring}
 	}
-	return cfg.WiredDisconnectedIcon
+	return config.IconChoice{Name: cfg.WiredDisconnectedIcon, State: config.WiredDisconnected}
 }
 
 func wiredLabel(s network.Status) string {
@@ -125,10 +125,11 @@ type networkModule struct {
 	ctx    ModuleContext
 	source network.Source
 	// vpn is the VPN service the icon overlays; nil without NM.
-	vpn                   *network.VPNService
-	btn                   *barButton
-	icon                  *widget.Icon
-	shownIcon, shownLabel string
+	vpn        *network.VPNService
+	btn        *barButton
+	icon       *widget.Icon
+	shownIcon  config.IconChoice
+	shownLabel string
 	firstRead
 }
 
@@ -179,7 +180,7 @@ func (m *networkModule) apply(r networkRead) {
 	m.shownIcon, m.shownLabel = icon, label
 	m.btn.SetLabel(label)
 	if m.icon != nil {
-		m.icon.SetThemeName(icon)
+		barview.ShowIcon(m.icon, icon)
 	}
 }
 

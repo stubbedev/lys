@@ -77,13 +77,17 @@ modules:
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `speaker-icons` | array of string | `[...]` | Speaker icons for volume levels from low to maximum. |
-| `speaker-icon-muted` | string | `"ld-volume-x-symbolic"` | Speaker icon shown while the output is muted. |
+| `speaker-icon-muted` | string | `"ld-volume-animated-symbolic"` | Speaker icon shown while the output is muted. |
 
 ::: details More about `speaker-icons`
 
 The percentage is divided evenly among icons. With 3 icons:
 1-33% uses speaker-icons\[0\], 34-66% uses speaker-icons\[1\],
 67-100% uses speaker-icons\[2\].
+
+Every speaker icon is also put in the state of the level (`low`,
+`medium`, `high`) or `muted`; the default is one animated icon that
+declares them, and an icon without states ignores them.
 
 :::
 
@@ -144,10 +148,8 @@ and `output-volume <level>` act on the speaker, `input-mute` and
 modules:
   audio:
     speaker-icons:
-      - ld-volume-symbolic
-      - ld-volume-1-symbolic
-      - ld-volume-2-symbolic
-    speaker-icon-muted: ld-volume-x-symbolic
+      - ld-volume-animated-symbolic
+    speaker-icon-muted: ld-volume-animated-symbolic
     mic-icon: ld-mic-symbolic
     mic-icon-muted: ld-mic-off-symbolic
     mic-hide-when-idle: false

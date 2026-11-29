@@ -645,17 +645,15 @@
         },
         "speaker-icon-muted": {
           "$ref": "#/$defs/string",
-          "default": "ld-volume-x-symbolic",
+          "default": "ld-volume-animated-symbolic",
           "description": "Speaker icon shown while the output is muted."
         },
         "speaker-icons": {
           "$ref": "#/$defs/Array_of_string",
           "default": [
-            "ld-volume-symbolic",
-            "ld-volume-1-symbolic",
-            "ld-volume-2-symbolic"
+            "ld-volume-animated-symbolic"
           ],
-          "description": "Speaker icons for volume levels from low to maximum.\n\nThe percentage is divided evenly among icons. With 3 icons:\n1-33% uses speaker-icons\\[0\\], 34-66% uses speaker-icons\\[1\\],\n67-100% uses speaker-icons\\[2\\]."
+          "description": "Speaker icons for volume levels from low to maximum.\n\nThe percentage is divided evenly among icons. With 3 icons:\n1-33% uses speaker-icons\\[0\\], 34-66% uses speaker-icons\\[1\\],\n67-100% uses speaker-icons\\[2\\].\n\nEvery speaker icon is also put in the state of the level (`low`,\n`medium`, `high`) or `muted`; the default is one animated icon that\ndeclares them, and an icon without states ignores them."
         },
         "thresholds": {
           "$ref": "#/$defs/Array_of_ThresholdEntry",
@@ -1280,7 +1278,7 @@
       "properties": {
         "alert-icon": {
           "$ref": "#/$defs/string",
-          "default": "ld-battery-warning-symbolic",
+          "default": "ld-battery-animated-symbolic",
           "description": "Icon shown when battery is not present or in an error state."
         },
         "app-nap": {
@@ -1305,7 +1303,7 @@
         },
         "charging-icon": {
           "$ref": "#/$defs/string",
-          "default": "ld-battery-charging-symbolic",
+          "default": "ld-battery-animated-symbolic",
           "description": "Icon shown when battery is charging."
         },
         "format": {
@@ -1359,12 +1357,9 @@
         "level-icons": {
           "$ref": "#/$defs/Array_of_string",
           "default": [
-            "ld-battery-symbolic",
-            "ld-battery-low-symbolic",
-            "ld-battery-medium-symbolic",
-            "ld-battery-full-symbolic"
+            "ld-battery-animated-symbolic"
           ],
-          "description": "Icons for battery levels from empty to full.\n\nThe percentage is divided evenly among icons. With 5 icons:\n0-20% uses icons\\[0\\], 21-40% uses icons\\[1\\], etc."
+          "description": "Icons for battery levels from empty to full.\n\nThe percentage is divided evenly among icons. With 5 icons:\n0-20% uses icons\\[0\\], 21-40% uses icons\\[1\\], etc.\n\nEvery battery icon is also put in the state of the charge (`empty`,\n`low`, `medium`, `full`), `charging` or `alert`; the default is one\nanimated icon that declares them, and an icon without states\nignores them."
         },
         "middle-click": {
           "$ref": "#/$defs/ClickAction",
@@ -1644,7 +1639,7 @@
       "type": "string"
     },
     "BluetoothConfig": {
-      "description": "Bluetooth connection status with a dropdown for pairing and managing devices.",
+      "description": "Bluetooth connection status with a dropdown for pairing and managing devices.\n\nEach icon is also put in the state it stands for: `disabled`,\n`disconnected`, `connected` or `searching`. The default is one\nanimated icon that declares them, so a change animates; an icon\nwithout states ignores them.",
       "properties": {
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -1663,17 +1658,17 @@
         },
         "connected-icon": {
           "$ref": "#/$defs/string",
-          "default": "ld-bluetooth-connected-symbolic",
+          "default": "ld-bluetooth-animated-symbolic",
           "description": "Icon when devices are connected."
         },
         "disabled-icon": {
           "$ref": "#/$defs/string",
-          "default": "ld-bluetooth-off-symbolic",
+          "default": "ld-bluetooth-animated-symbolic",
           "description": "Icon when Bluetooth is disabled or unavailable."
         },
         "disconnected-icon": {
           "$ref": "#/$defs/string",
-          "default": "ld-bluetooth-symbolic",
+          "default": "ld-bluetooth-animated-symbolic",
           "description": "Icon when Bluetooth is on but no devices connected."
         },
         "icon-bg-color": {
@@ -1733,7 +1728,7 @@
         },
         "searching-icon": {
           "$ref": "#/$defs/string",
-          "default": "ld-bluetooth-searching-symbolic",
+          "default": "ld-bluetooth-animated-symbolic",
           "description": "Icon when scanning for devices."
         },
         "tooltip": {
@@ -1853,11 +1848,9 @@
         "level-icons": {
           "$ref": "#/$defs/Array_of_string",
           "default": [
-            "ld-sun-dim-symbolic",
-            "ld-sun-medium-symbolic",
-            "ld-sun-symbolic"
+            "ld-brightness-animated-symbolic"
           ],
-          "description": "Icons for brightness levels from low to maximum.\n\nThe percentage is divided evenly among icons. With 3 icons:\n0-33% uses icons\\[0\\], 34-66% uses icons\\[1\\], 67-100% uses icons\\[2\\]."
+          "description": "Icons for brightness levels from low to maximum.\n\nThe percentage is divided evenly among icons. With 3 icons:\n0-33% uses icons\\[0\\], 34-66% uses icons\\[1\\], 67-100% uses icons\\[2\\].\n\nThe icon is also put in the state of the level (`low`, `medium`,\n`high`); the default is one animated icon that declares them, and an\nicon without states ignores them."
         },
         "middle-click": {
           "$ref": "#/$defs/ClickAction",
@@ -5840,11 +5833,9 @@
             "right-click": "",
             "scroll-down": "lys-shell audio output-volume -5",
             "scroll-up": "lys-shell audio output-volume +5",
-            "speaker-icon-muted": "ld-volume-x-symbolic",
+            "speaker-icon-muted": "ld-volume-animated-symbolic",
             "speaker-icons": [
-              "ld-volume-symbolic",
-              "ld-volume-1-symbolic",
-              "ld-volume-2-symbolic"
+              "ld-volume-animated-symbolic"
             ],
             "thresholds": [],
             "tooltip": true
@@ -5876,12 +5867,12 @@
         "battery": {
           "$ref": "#/$defs/BatteryConfig",
           "default": {
-            "alert-icon": "ld-battery-warning-symbolic",
+            "alert-icon": "ld-battery-animated-symbolic",
             "app-nap": {},
             "border-color": "yellow",
             "border-show": false,
             "button-bg-color": "bg-surface-elevated",
-            "charging-icon": "ld-battery-charging-symbolic",
+            "charging-icon": "ld-battery-animated-symbolic",
             "format": "{{ percent }}%",
             "icon-bg-color": "yellow",
             "icon-color": "auto",
@@ -5891,10 +5882,7 @@
             "label-show": true,
             "left-click": "dropdown:battery",
             "level-icons": [
-              "ld-battery-symbolic",
-              "ld-battery-low-symbolic",
-              "ld-battery-medium-symbolic",
-              "ld-battery-full-symbolic"
+              "ld-battery-animated-symbolic"
             ],
             "middle-click": "",
             "notify-charged-at": 0,
@@ -5965,9 +5953,9 @@
             "border-color": "blue",
             "border-show": false,
             "button-bg-color": "bg-surface-elevated",
-            "connected-icon": "ld-bluetooth-connected-symbolic",
-            "disabled-icon": "ld-bluetooth-off-symbolic",
-            "disconnected-icon": "ld-bluetooth-symbolic",
+            "connected-icon": "ld-bluetooth-animated-symbolic",
+            "disabled-icon": "ld-bluetooth-animated-symbolic",
+            "disconnected-icon": "ld-bluetooth-animated-symbolic",
             "icon-bg-color": "blue",
             "icon-color": "auto",
             "icon-show": true,
@@ -5979,7 +5967,7 @@
             "right-click": "",
             "scroll-down": "",
             "scroll-up": "",
-            "searching-icon": "ld-bluetooth-searching-symbolic",
+            "searching-icon": "ld-bluetooth-animated-symbolic",
             "tooltip": true
           },
           "description": "Bluetooth connection module."
@@ -6000,9 +5988,7 @@
             "label-show": true,
             "left-click": "dropdown:brightness",
             "level-icons": [
-              "ld-sun-dim-symbolic",
-              "ld-sun-medium-symbolic",
-              "ld-sun-symbolic"
+              "ld-brightness-animated-symbolic"
             ],
             "middle-click": "",
             "min-brightness": 5,
@@ -6312,22 +6298,20 @@
             "scroll-down": "",
             "scroll-up": "",
             "tooltip": true,
-            "vpn-connected-icon": "ld-lock-symbolic",
-            "vpn-connecting-icon": "ld-refresh-cw-symbolic",
-            "vpn-disconnected-icon": "ld-unplug-symbolic",
+            "vpn-connected-icon": "ld-vpn-animated-symbolic",
+            "vpn-connecting-icon": "ld-vpn-animated-symbolic",
+            "vpn-disconnected-icon": "ld-vpn-animated-symbolic",
             "vpn-show": "auto",
-            "wifi-acquiring-icon": "ld-wifi-sync-symbolic",
-            "wifi-connected-icon": "ld-wifi-symbolic",
-            "wifi-disabled-icon": "ld-wifi-off-symbolic",
-            "wifi-offline-icon": "ld-wifi-off-symbolic",
+            "wifi-acquiring-icon": "ld-wifi-animated-symbolic",
+            "wifi-connected-icon": "ld-wifi-animated-symbolic",
+            "wifi-disabled-icon": "ld-wifi-animated-symbolic",
+            "wifi-offline-icon": "ld-wifi-animated-symbolic",
             "wifi-signal-icons": [
-              "ld-wifi-low-symbolic",
-              "ld-wifi-high-symbolic",
-              "ld-wifi-symbolic"
+              "ld-wifi-animated-symbolic"
             ],
-            "wired-acquiring-icon": "ld-loader-circle-symbolic",
-            "wired-connected-icon": "ld-ethernet-port-symbolic",
-            "wired-disconnected-icon": "ld-unplug-symbolic"
+            "wired-acquiring-icon": "ld-ethernet-animated-symbolic",
+            "wired-connected-icon": "ld-ethernet-animated-symbolic",
+            "wired-disconnected-icon": "ld-ethernet-animated-symbolic"
           },
           "description": "Network connection module."
         },
@@ -6384,11 +6368,11 @@
             "history-stored": 10000,
             "icon-bg-color": "green",
             "icon-color": "auto",
-            "icon-dnd": "ld-bell-off-symbolic",
-            "icon-name": "ld-bell-symbolic",
+            "icon-dnd": "ld-bell-animated-symbolic",
+            "icon-name": "ld-bell-animated-symbolic",
             "icon-show": true,
             "icon-source": "automatic",
-            "icon-unread": "ld-bell-dot-symbolic",
+            "icon-unread": "ld-bell-animated-symbolic",
             "label-color": "fg-default",
             "label-max-length": 0,
             "label-show": true,
@@ -6997,7 +6981,7 @@
       "type": "object"
     },
     "NetworkConfig": {
-      "description": "Network connection status with a dropdown for switching connections.",
+      "description": "Network connection status with a dropdown for switching connections.\n\nEach icon is also put in the state it stands for: a Wi-Fi icon in\n`disabled`, `offline`, `acquiring` or the signal's `zero`, `low`,\n`high` or `full`, a wired icon in `connected`, `acquiring` or\n`disconnected`, and a VPN icon in `connected`, `connecting` or\n`disconnected`. The defaults are one animated icon for each that\ndeclares its states, so a change animates; an icon without states\nignores them.",
       "properties": {
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -7076,17 +7060,17 @@
         },
         "vpn-connected-icon": {
           "$ref": "#/$defs/string",
-          "default": "ld-lock-symbolic",
+          "default": "ld-vpn-animated-symbolic",
           "description": "Icon when a VPN is connected."
         },
         "vpn-connecting-icon": {
           "$ref": "#/$defs/string",
-          "default": "ld-refresh-cw-symbolic",
+          "default": "ld-vpn-animated-symbolic",
           "description": "Icon while a VPN connection is in flight."
         },
         "vpn-disconnected-icon": {
           "$ref": "#/$defs/string",
-          "default": "ld-unplug-symbolic",
+          "default": "ld-vpn-animated-symbolic",
           "description": "Icon when a VPN is configured but disconnected."
         },
         "vpn-show": {
@@ -7096,46 +7080,44 @@
         },
         "wifi-acquiring-icon": {
           "$ref": "#/$defs/string",
-          "default": "ld-wifi-sync-symbolic",
+          "default": "ld-wifi-animated-symbolic",
           "description": "Wi-Fi icon when connecting."
         },
         "wifi-connected-icon": {
           "$ref": "#/$defs/string",
-          "default": "ld-wifi-symbolic",
+          "default": "ld-wifi-animated-symbolic",
           "description": "Wi-Fi icon when connected but signal strength unavailable."
         },
         "wifi-disabled-icon": {
           "$ref": "#/$defs/string",
-          "default": "ld-wifi-off-symbolic",
+          "default": "ld-wifi-animated-symbolic",
           "description": "Wi-Fi icon when disabled."
         },
         "wifi-offline-icon": {
           "$ref": "#/$defs/string",
-          "default": "ld-wifi-off-symbolic",
+          "default": "ld-wifi-animated-symbolic",
           "description": "Wi-Fi icon when disconnected."
         },
         "wifi-signal-icons": {
           "$ref": "#/$defs/Array_of_string",
           "default": [
-            "ld-wifi-low-symbolic",
-            "ld-wifi-high-symbolic",
-            "ld-wifi-symbolic"
+            "ld-wifi-animated-symbolic"
           ],
           "description": "Wi-Fi signal strength icons from weak to excellent.\n\nThe signal percentage maps to the icons in equal steps: with three,\n0-32% uses icons\\[0\\], 33-65% uses icons\\[1\\] and the rest icons\\[2\\]."
         },
         "wired-acquiring-icon": {
           "$ref": "#/$defs/string",
-          "default": "ld-loader-circle-symbolic",
+          "default": "ld-ethernet-animated-symbolic",
           "description": "Wired icon when connecting."
         },
         "wired-connected-icon": {
           "$ref": "#/$defs/string",
-          "default": "ld-ethernet-port-symbolic",
+          "default": "ld-ethernet-animated-symbolic",
           "description": "Wired icon when connected."
         },
         "wired-disconnected-icon": {
           "$ref": "#/$defs/string",
-          "default": "ld-unplug-symbolic",
+          "default": "ld-ethernet-animated-symbolic",
           "description": "Wired icon when disconnected."
         }
       },
@@ -7353,7 +7335,7 @@
       "type": "number"
     },
     "NotificationConfig": {
-      "description": "Notification center: icon in the bar, dropdown with history, DND toggle.",
+      "description": "Notification center: icon in the bar, dropdown with history, DND toggle.\n\nEach bell icon is also put in the state it stands for: `idle`,\n`unread` or `dnd`. The default is one animated icon that declares\nthem, so a change animates; an icon without states ignores them.",
       "properties": {
         "blocklist": {
           "$ref": "#/$defs/Array_of_string",
@@ -7413,12 +7395,12 @@
         },
         "icon-dnd": {
           "$ref": "#/$defs/string",
-          "default": "ld-bell-off-symbolic",
+          "default": "ld-bell-animated-symbolic",
           "description": "Icon shown when Do Not Disturb is active."
         },
         "icon-name": {
           "$ref": "#/$defs/string",
-          "default": "ld-bell-symbolic",
+          "default": "ld-bell-animated-symbolic",
           "description": "Icon shown when no notifications and DND is off."
         },
         "icon-show": {
@@ -7433,7 +7415,7 @@
         },
         "icon-unread": {
           "$ref": "#/$defs/string",
-          "default": "ld-bell-dot-symbolic",
+          "default": "ld-bell-animated-symbolic",
           "description": "Icon shown when notifications exist."
         },
         "label-color": {
@@ -11744,11 +11726,9 @@
           "right-click": "",
           "scroll-down": "lys-shell audio output-volume -5",
           "scroll-up": "lys-shell audio output-volume +5",
-          "speaker-icon-muted": "ld-volume-x-symbolic",
+          "speaker-icon-muted": "ld-volume-animated-symbolic",
           "speaker-icons": [
-            "ld-volume-symbolic",
-            "ld-volume-1-symbolic",
-            "ld-volume-2-symbolic"
+            "ld-volume-animated-symbolic"
           ],
           "thresholds": [],
           "tooltip": true
@@ -11772,12 +11752,12 @@
           "tooltip": true
         },
         "battery": {
-          "alert-icon": "ld-battery-warning-symbolic",
+          "alert-icon": "ld-battery-animated-symbolic",
           "app-nap": {},
           "border-color": "yellow",
           "border-show": false,
           "button-bg-color": "bg-surface-elevated",
-          "charging-icon": "ld-battery-charging-symbolic",
+          "charging-icon": "ld-battery-animated-symbolic",
           "format": "{{ percent }}%",
           "icon-bg-color": "yellow",
           "icon-color": "auto",
@@ -11787,10 +11767,7 @@
           "label-show": true,
           "left-click": "dropdown:battery",
           "level-icons": [
-            "ld-battery-symbolic",
-            "ld-battery-low-symbolic",
-            "ld-battery-medium-symbolic",
-            "ld-battery-full-symbolic"
+            "ld-battery-animated-symbolic"
           ],
           "middle-click": "",
           "notify-charged-at": 0,
@@ -11853,9 +11830,9 @@
           "border-color": "blue",
           "border-show": false,
           "button-bg-color": "bg-surface-elevated",
-          "connected-icon": "ld-bluetooth-connected-symbolic",
-          "disabled-icon": "ld-bluetooth-off-symbolic",
-          "disconnected-icon": "ld-bluetooth-symbolic",
+          "connected-icon": "ld-bluetooth-animated-symbolic",
+          "disabled-icon": "ld-bluetooth-animated-symbolic",
+          "disconnected-icon": "ld-bluetooth-animated-symbolic",
           "icon-bg-color": "blue",
           "icon-color": "auto",
           "icon-show": true,
@@ -11867,7 +11844,7 @@
           "right-click": "",
           "scroll-down": "",
           "scroll-up": "",
-          "searching-icon": "ld-bluetooth-searching-symbolic",
+          "searching-icon": "ld-bluetooth-animated-symbolic",
           "tooltip": true
         },
         "brightness": {
@@ -11884,9 +11861,7 @@
           "label-show": true,
           "left-click": "dropdown:brightness",
           "level-icons": [
-            "ld-sun-dim-symbolic",
-            "ld-sun-medium-symbolic",
-            "ld-sun-symbolic"
+            "ld-brightness-animated-symbolic"
           ],
           "middle-click": "",
           "min-brightness": 5,
@@ -12144,22 +12119,20 @@
           "scroll-down": "",
           "scroll-up": "",
           "tooltip": true,
-          "vpn-connected-icon": "ld-lock-symbolic",
-          "vpn-connecting-icon": "ld-refresh-cw-symbolic",
-          "vpn-disconnected-icon": "ld-unplug-symbolic",
+          "vpn-connected-icon": "ld-vpn-animated-symbolic",
+          "vpn-connecting-icon": "ld-vpn-animated-symbolic",
+          "vpn-disconnected-icon": "ld-vpn-animated-symbolic",
           "vpn-show": "auto",
-          "wifi-acquiring-icon": "ld-wifi-sync-symbolic",
-          "wifi-connected-icon": "ld-wifi-symbolic",
-          "wifi-disabled-icon": "ld-wifi-off-symbolic",
-          "wifi-offline-icon": "ld-wifi-off-symbolic",
+          "wifi-acquiring-icon": "ld-wifi-animated-symbolic",
+          "wifi-connected-icon": "ld-wifi-animated-symbolic",
+          "wifi-disabled-icon": "ld-wifi-animated-symbolic",
+          "wifi-offline-icon": "ld-wifi-animated-symbolic",
           "wifi-signal-icons": [
-            "ld-wifi-low-symbolic",
-            "ld-wifi-high-symbolic",
-            "ld-wifi-symbolic"
+            "ld-wifi-animated-symbolic"
           ],
-          "wired-acquiring-icon": "ld-loader-circle-symbolic",
-          "wired-connected-icon": "ld-ethernet-port-symbolic",
-          "wired-disconnected-icon": "ld-unplug-symbolic"
+          "wired-acquiring-icon": "ld-ethernet-animated-symbolic",
+          "wired-connected-icon": "ld-ethernet-animated-symbolic",
+          "wired-disconnected-icon": "ld-ethernet-animated-symbolic"
         },
         "nightlight": {
           "auto-schedule": false,
@@ -12208,11 +12181,11 @@
           "history-stored": 10000,
           "icon-bg-color": "green",
           "icon-color": "auto",
-          "icon-dnd": "ld-bell-off-symbolic",
-          "icon-name": "ld-bell-symbolic",
+          "icon-dnd": "ld-bell-animated-symbolic",
+          "icon-name": "ld-bell-animated-symbolic",
           "icon-show": true,
           "icon-source": "automatic",
-          "icon-unread": "ld-bell-dot-symbolic",
+          "icon-unread": "ld-bell-animated-symbolic",
           "label-color": "fg-default",
           "label-max-length": 0,
           "label-show": true,

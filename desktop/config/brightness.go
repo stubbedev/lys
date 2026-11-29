@@ -8,6 +8,10 @@ type BrightnessConfig struct {
 	//
 	// The percentage is divided evenly among icons. With 3 icons:
 	// 0-33% uses icons\[0\], 34-66% uses icons\[1\], 67-100% uses icons\[2\].
+	//
+	// The icon is also put in the state of the level (`low`, `medium`,
+	// `high`); the default is one animated icon that declares them, and an
+	// icon without states ignores them.
 	LevelIcons []string `cfg:"level-icons"`
 	// Display border around button.
 	BorderShow bool `cfg:"border-show"`
@@ -82,11 +86,7 @@ type BrightnessConfig struct {
 // DefaultsBrightness returns the schema defaults.
 func DefaultsBrightness() BrightnessConfig {
 	return BrightnessConfig{
-		LevelIcons: []string{
-			"ld-sun-dim-symbolic",
-			"ld-sun-medium-symbolic",
-			"ld-sun-symbolic",
-		},
+		LevelIcons:     []string{BrightnessAnimatedIcon},
 		BorderShow:     false,
 		BorderColor:    mustColor("yellow"),
 		IconShow:       true,

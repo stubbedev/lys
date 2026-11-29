@@ -27,20 +27,19 @@ func bluetoothLabel(snap bluetooth.Snapshot) string {
 	}
 }
 
-// bluetoothIconName is disabled when the
-// adapter is absent or off, searching while discovering, then the
-// connected states.
-func bluetoothIconName(cfg config.BluetoothConfig, snap bluetooth.Snapshot) string {
+// bluetoothIcon is disabled when the adapter is absent or off,
+// searching while discovering, then the connected states.
+func bluetoothIcon(cfg config.BluetoothConfig, snap bluetooth.Snapshot) config.IconChoice {
 	if !snap.Available || !snap.Enabled {
-		return cfg.DisabledIcon
+		return config.IconChoice{Name: cfg.DisabledIcon, State: config.BluetoothDisabled}
 	}
 	if snap.Discovering {
-		return cfg.SearchingIcon
+		return config.IconChoice{Name: cfg.SearchingIcon, State: config.BluetoothSearching}
 	}
 	if len(snap.Connected) == 0 {
-		return cfg.DisconnectedIcon
+		return cfg.Icon().IconChoice
 	}
-	return cfg.ConnectedIcon
+	return config.IconChoice{Name: cfg.ConnectedIcon, State: config.BluetoothConnected}
 }
 
 // bluetooth is the module: the BlueZ status label.
@@ -75,8 +74,8 @@ func (m *bluetoothModule) refresh() {
 	cfg := m.ctx.Config.Bluetooth
 	label := bluetoothLabel(snap)
 	m.btn.SetLabel(label)
-	if setter := m.icon; setter != nil {
-		setter.SetThemeName(bluetoothIconName(cfg, snap))
+	if m.icon != nil {
+		barview.ShowIcon(m.icon, bluetoothIcon(cfg, snap))
 	}
 }
 

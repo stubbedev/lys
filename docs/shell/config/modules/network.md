@@ -9,6 +9,14 @@ outline: [2, 3]
 
 Network connection status with a dropdown for switching connections.
 
+Each icon is also put in the state it stands for: a Wi-Fi icon in
+`disabled`, `offline`, `acquiring` or the signal's `zero`, `low`,
+`high` or `full`, a wired icon in `connected`, `acquiring` or
+`disconnected`, and a VPN icon in `connected`, `connecting` or
+`disconnected`. The defaults are one animated icon for each that
+declares its states, so a change animates; an icon without states
+ignores them.
+
 Add it to your layout with `network`:
 
 ```yaml
@@ -22,22 +30,22 @@ bar:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `wifi-disabled-icon` | string | `"ld-wifi-off-symbolic"` | Wi-Fi icon when disabled. |
-| `wifi-acquiring-icon` | string | `"ld-wifi-sync-symbolic"` | Wi-Fi icon when connecting. |
-| `wifi-offline-icon` | string | `"ld-wifi-off-symbolic"` | Wi-Fi icon when disconnected. |
-| `wifi-connected-icon` | string | `"ld-wifi-symbolic"` | Wi-Fi icon when connected but signal strength unavailable. |
+| `wifi-disabled-icon` | string | `"ld-wifi-animated-symbolic"` | Wi-Fi icon when disabled. |
+| `wifi-acquiring-icon` | string | `"ld-wifi-animated-symbolic"` | Wi-Fi icon when connecting. |
+| `wifi-offline-icon` | string | `"ld-wifi-animated-symbolic"` | Wi-Fi icon when disconnected. |
+| `wifi-connected-icon` | string | `"ld-wifi-animated-symbolic"` | Wi-Fi icon when connected but signal strength unavailable. |
 | `wifi-signal-icons` | array of string | `[...]` | Wi-Fi signal strength icons from weak to excellent. |
-| `wired-connected-icon` | string | `"ld-ethernet-port-symbolic"` | Wired icon when connected. |
-| `wired-acquiring-icon` | string | `"ld-loader-circle-symbolic"` | Wired icon when connecting. |
-| `wired-disconnected-icon` | string | `"ld-unplug-symbolic"` | Wired icon when disconnected. |
+| `wired-connected-icon` | string | `"ld-ethernet-animated-symbolic"` | Wired icon when connected. |
+| `wired-acquiring-icon` | string | `"ld-ethernet-animated-symbolic"` | Wired icon when connecting. |
+| `wired-disconnected-icon` | string | `"ld-ethernet-animated-symbolic"` | Wired icon when disconnected. |
 | `border-show` | bool | `false` | Display border around button. |
 | `icon-show` | bool | `true` | Display module icon. |
 | `tooltip` | bool | `true` | Show the module's state in a tooltip on hover. |
 | `label-show` | bool | `true` | Display connection label (SSID for Wi-Fi, "Wired" for ethernet). |
 | `label-max-length` | u32 | `15` | Max label characters before truncation with ellipsis. Set to 0 to disable. |
-| `vpn-connected-icon` | string | `"ld-lock-symbolic"` | Icon when a VPN is connected. |
-| `vpn-connecting-icon` | string | `"ld-refresh-cw-symbolic"` | Icon while a VPN connection is in flight. |
-| `vpn-disconnected-icon` | string | `"ld-unplug-symbolic"` | Icon when a VPN is configured but disconnected. |
+| `vpn-connected-icon` | string | `"ld-vpn-animated-symbolic"` | Icon when a VPN is connected. |
+| `vpn-connecting-icon` | string | `"ld-vpn-animated-symbolic"` | Icon while a VPN connection is in flight. |
+| `vpn-disconnected-icon` | string | `"ld-vpn-animated-symbolic"` | Icon when a VPN is configured but disconnected. |
 | `vpn-show` | [`VpnShow`](/shell/config/types#vpn-show) | `"auto"` | When the VPN state replaces the Wi-Fi/wired icon. |
 
 ::: details More about `wifi-signal-icons`
@@ -79,17 +87,15 @@ the key changes nothing on a machine with no VPN.
 ```yaml
 modules:
   network:
-    wifi-disabled-icon: ld-wifi-off-symbolic
-    wifi-acquiring-icon: ld-wifi-sync-symbolic
-    wifi-offline-icon: ld-wifi-off-symbolic
-    wifi-connected-icon: ld-wifi-symbolic
+    wifi-disabled-icon: ld-wifi-animated-symbolic
+    wifi-acquiring-icon: ld-wifi-animated-symbolic
+    wifi-offline-icon: ld-wifi-animated-symbolic
+    wifi-connected-icon: ld-wifi-animated-symbolic
     wifi-signal-icons:
-      - ld-wifi-low-symbolic
-      - ld-wifi-high-symbolic
-      - ld-wifi-symbolic
-    wired-connected-icon: ld-ethernet-port-symbolic
-    wired-acquiring-icon: ld-loader-circle-symbolic
-    wired-disconnected-icon: ld-unplug-symbolic
+      - ld-wifi-animated-symbolic
+    wired-connected-icon: ld-ethernet-animated-symbolic
+    wired-acquiring-icon: ld-ethernet-animated-symbolic
+    wired-disconnected-icon: ld-ethernet-animated-symbolic
     border-show: false
     border-color: accent
     icon-show: true
@@ -100,9 +106,9 @@ modules:
     label-color: fg-default
     label-max-length: 15
     button-bg-color: bg-surface-elevated
-    vpn-connected-icon: ld-lock-symbolic
-    vpn-connecting-icon: ld-refresh-cw-symbolic
-    vpn-disconnected-icon: ld-unplug-symbolic
+    vpn-connected-icon: ld-vpn-animated-symbolic
+    vpn-connecting-icon: ld-vpn-animated-symbolic
+    vpn-disconnected-icon: ld-vpn-animated-symbolic
     vpn-show: auto
     left-click: dropdown:network
     right-click: ""

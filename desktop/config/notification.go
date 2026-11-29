@@ -8,6 +8,10 @@ import (
 // NotificationConfig configures the notification module.
 //
 // Notification center: icon in the bar, dropdown with history, DND toggle.
+//
+// Each bell icon is also put in the state it stands for: `idle`,
+// `unread` or `dnd`. The default is one animated icon that declares
+// them, so a change animates; an icon without states ignores them.
 type NotificationConfig struct {
 	// Enable the notifications service and module.
 	Enabled bool `cfg:"enabled"`
@@ -152,9 +156,9 @@ type NotificationConfig struct {
 func DefaultsNotification() NotificationConfig {
 	return NotificationConfig{
 		Enabled:            true,
-		IconName:           "ld-bell-symbolic",
-		IconUnread:         "ld-bell-dot-symbolic",
-		IconDnd:            "ld-bell-off-symbolic",
+		IconName:           NotificationAnimatedIcon,
+		IconUnread:         NotificationAnimatedIcon,
+		IconDnd:            NotificationAnimatedIcon,
 		BorderShow:         false,
 		BorderColor:        mustColor("green"),
 		IconShow:           true,

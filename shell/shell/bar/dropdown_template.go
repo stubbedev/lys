@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
@@ -148,13 +149,13 @@ type formCard struct {
 	body *widget.Box
 }
 
-func newFormCard(font render.Font, px float64, icon, closeLabel string, onClose func(), classes ...string) *formCard {
+func newFormCard(font render.Font, px float64, icon config.IconChoice, closeLabel string, onClose func(), classes ...string) *formCard {
 	f := &formCard{Box: widget.NewBox(widget.Column, 0, 0)}
 	f.AddClass(append([]string{css.Card}, classes...)...)
 	f.head = widget.NewItem(font, "", "")
 	f.head.SetSmall(true)
 	f.head.SetEllipsize(true)
-	f.icon = widget.NewThemeIcon(icon, itemIconPx)
+	f.icon = barview.ChoiceIcon(icon, itemIconPx)
 	f.head.SetMedia(f.icon, false)
 	closeBtn := iconButton(widget.NewThemeIcon("ld-x-symbolic", int(px)), closeLabel, onClose, css.Ghost, css.Icon, css.Small, "form-close")
 	f.head.AddAction(closeBtn)

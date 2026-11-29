@@ -4,20 +4,20 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/network"
 )
 
-// The dropdown's signal glyph climbs Lucide's wifi ladder in thirds,
-// the steps the network module puts its default icons on.
+// The dropdown's signal glyph is the network module's default icon in
+// the signal's state, on the steps the module puts it on.
 func TestSignalStrengthIcon(t *testing.T) {
-	for s, want := range map[uint8]string{
-		0: "ld-wifi-low-symbolic", 32: "ld-wifi-low-symbolic",
-		33: "ld-wifi-high-symbolic", 65: "ld-wifi-high-symbolic",
-		66: "ld-wifi-symbolic", 100: "ld-wifi-symbolic", 255: "ld-wifi-symbolic",
+	for s, want := range map[uint8]config.IconState{
+		0: config.WifiZero, 24: config.WifiZero, 25: config.WifiLow, 49: config.WifiLow,
+		50: config.WifiHigh, 74: config.WifiHigh, 75: config.WifiFull, 100: config.WifiFull, 255: config.WifiFull,
 	} {
-		if got := signalStrengthIcon(s); got != want {
-			t.Errorf("signalStrengthIcon(%d) = %q, want %q", s, got, want)
+		if got := signalStrengthIcon(s); got != (config.IconChoice{Name: config.WifiAnimatedIcon, State: want}) {
+			t.Errorf("signalStrengthIcon(%d) = %+v, want %s in %q", s, got, config.WifiAnimatedIcon, want)
 		}
 	}
 }

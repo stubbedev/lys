@@ -22,13 +22,13 @@ const (
 func (c *Config) SampleIcon(m BarModule) (IconConfig, bool) {
 	switch m {
 	case ModuleAudio:
-		return IconWith(c.Audio.IconShow, c.Audio.SpeakerIcon(sampleSpeakerPercent, false), c.Audio.IconColor), true
+		return ChoiceIcon(c.Audio.IconShow, c.Audio.SpeakerIcon(sampleSpeakerPercent, false), c.Audio.IconColor), true
 	case ModuleBattery:
-		return IconWith(c.Battery.IconShow, c.Battery.LevelIcon(sampleBatteryPercent), c.Battery.IconColor), true
+		return ChoiceIcon(c.Battery.IconShow, c.Battery.LevelIcon(sampleBatteryPercent), c.Battery.IconColor), true
 	case ModuleBrightness:
-		return IconWith(c.Brightness.IconShow, c.Brightness.LevelIcon(sampleBrightnessPercent), c.Brightness.IconColor), true
+		return ChoiceIcon(c.Brightness.IconShow, c.Brightness.LevelIcon(sampleBrightnessPercent), c.Brightness.IconColor), true
 	case ModuleNetwork:
-		return IconWith(c.Network.IconShow, c.Network.WifiSignalIcon(sampleWifiStrength), c.Network.IconColor), true
+		return ChoiceIcon(c.Network.IconShow, c.Network.WifiSignalIcon(sampleWifiStrength), c.Network.IconColor), true
 	case ModuleIdleInhibit:
 		return c.IdleInhibit.Icons()[IdleInhibitActive], true
 	case ModuleRecorder:

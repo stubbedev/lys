@@ -222,8 +222,11 @@ func TestBatteryModuleRendersAndRestyles(t *testing.T) {
 	}
 }
 
-func TestBatteryStateIcon(t *testing.T) {
-	cfg := config.Defaults()
+// batteryIconNames drives a battery module on cfg through discharging
+// at 75%, charging, held at the charge limit at 80% and absent, and
+// returns the name its one icon widget shows at each.
+func batteryIconNames(t *testing.T, cfg *config.Config) []string {
+	t.Helper()
 	source := newFakeBattery(powersupply.Device{Percentage: 75, State: powersupply.StateDischarging, IsPresent: true})
 	style := computeStyle(cfg, styling.Default())
 	ctx := ModuleContext{Config: cfg, Font: testFont(t), Style: &style, Battery: source, gen: testGen(t)}
@@ -234,38 +237,36 @@ func TestBatteryStateIcon(t *testing.T) {
 		t.Fatal("the battery icon defaults on")
 	}
 	icon := m.icon
+	var names []string
+	for _, step := range []func(d *powersupply.Device){
+		func(*powersupply.Device) {},
+		func(d *powersupply.Device) { d.State = powersupply.StateCharging },
+		func(d *powersupply.Device) { d.State, d.Percentage = powersupply.StatePendingCharge, 80 },
+		func(d *powersupply.Device) { d.State, d.Percentage, d.IsPresent = powersupply.StateUnknown, 0, false },
+	} {
+		source.update(step)
+		if err := readAndApply(m.source.Read, m.apply); err != nil {
+			t.Fatal(err)
+		}
+		if m.icon != icon {
+			t.Fatal("the battery rebuilt its icon")
+		}
+		names = append(names, icon.Name())
+	}
+	return names
+}
 
-	// Discharging: the level list bucketed over the percentage.
-	if err := readAndApply(m.source.Read, m.apply); err != nil {
-		t.Fatal(err)
+// Plain icons swap by state: the level list, charging over it, the level
+// list again at the charge limit, the alert icon absent. The default
+// animated icon stays the one name while its state follows.
+func TestBatteryStateIcon(t *testing.T) {
+	plain := plainIcons()
+	want := []string{"battery-full", plain.Battery.ChargingIcon, "battery-full", plain.Battery.AlertIcon}
+	if got := batteryIconNames(t, plain); !slices.Equal(got, want) {
+		t.Errorf("plain icons show %q, want %q", got, want)
 	}
-	if got := icon.Name(); got != "ld-battery-full-symbolic" {
-		t.Errorf("icon at 75%% = %q", got)
-	}
-	// Charging overrides the level list.
-	source.update(func(d *powersupply.Device) { d.State = powersupply.StateCharging })
-	if err := readAndApply(m.source.Read, m.apply); err != nil {
-		t.Fatal(err)
-	}
-	if got := icon.Name(); got != cfg.Battery.ChargingIcon {
-		t.Errorf("charging icon = %q", got)
-	}
-	// Held at the charge limit: plugged in, not charging, so the level
-	// list again.
-	source.update(func(d *powersupply.Device) { d.State, d.Percentage = powersupply.StatePendingCharge, 80 })
-	if err := readAndApply(m.source.Read, m.apply); err != nil {
-		t.Fatal(err)
-	}
-	if got := icon.Name(); got != "ld-battery-full-symbolic" {
-		t.Errorf("pending-charge icon at 80%% = %q, want the level icon", got)
-	}
-	// Absent falls back to the alert icon.
-	source.update(func(d *powersupply.Device) { d.State, d.Percentage, d.IsPresent = powersupply.StateUnknown, 0, false })
-	if err := readAndApply(m.source.Read, m.apply); err != nil {
-		t.Fatal(err)
-	}
-	if got := icon.Name(); got != cfg.Battery.AlertIcon {
-		t.Errorf("absent icon = %q", got)
+	if got := batteryIconNames(t, config.Defaults()); slices.ContainsFunc(got, func(n string) bool { return n != config.BatteryAnimatedIcon }) {
+		t.Errorf("the default icon shows %q, want %s throughout", got, config.BatteryAnimatedIcon)
 	}
 }
 

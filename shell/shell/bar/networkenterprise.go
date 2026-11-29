@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/eaptext"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -19,7 +21,7 @@ var certificatePatterns = []string{"*.pem", "*.crt", "*.cer", "*.der", "*.key", 
 // access point or a hidden network named in the hidden form.
 type eapTarget interface {
 	ssid() string
-	icon() string
+	icon() config.IconChoice
 	join(w wifiControl, eap network.EAPSettings) func(context.Context, func(network.DeviceState)) error
 }
 
@@ -31,7 +33,7 @@ type listedEAP struct {
 
 func (t listedEAP) ssid() string { return t.name }
 
-func (t listedEAP) icon() string { return signalStrengthIcon(t.strength) }
+func (t listedEAP) icon() config.IconChoice { return signalStrengthIcon(t.strength) }
 
 func (t listedEAP) join(w wifiControl, eap network.EAPSettings) func(context.Context, func(network.DeviceState)) error {
 	return func(ctx context.Context, progress func(network.DeviceState)) error {
@@ -43,7 +45,7 @@ type hiddenEAP struct{ net network.HiddenNetwork }
 
 func (t hiddenEAP) ssid() string { return t.net.Name() }
 
-func (t hiddenEAP) icon() string { return hiddenNetworkIcon }
+func (t hiddenEAP) icon() config.IconChoice { return config.IconChoice{Name: hiddenNetworkIcon} }
 
 func (t hiddenEAP) join(w wifiControl, eap network.EAPSettings) func(context.Context, func(network.DeviceState)) error {
 	return func(ctx context.Context, progress func(network.DeviceState)) error {
@@ -184,7 +186,7 @@ func (f *netEnterpriseForm) show(target eapTarget, errMessage string) {
 	}
 	f.target = target
 	f.resetSecrets()
-	f.icon.SetThemeName(target.icon())
+	barview.ShowIcon(f.icon, target.icon())
 	f.head.SetTitle(target.ssid())
 	f.head.SetDescription(securityLabel(network.SecurityEnterprise))
 	f.showError(errMessage)

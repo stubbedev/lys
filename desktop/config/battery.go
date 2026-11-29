@@ -40,6 +40,11 @@ type BatteryConfig struct {
 	//
 	// The percentage is divided evenly among icons. With 5 icons:
 	// 0-20% uses icons\[0\], 21-40% uses icons\[1\], etc.
+	//
+	// Every battery icon is also put in the state of the charge (`empty`,
+	// `low`, `medium`, `full`), `charging` or `alert`; the default is one
+	// animated icon that declares them, and an icon without states
+	// ignores them.
 	LevelIcons []string `cfg:"level-icons"`
 	// Icon shown when battery is charging.
 	ChargingIcon string `cfg:"charging-icon"`
@@ -107,14 +112,9 @@ type BatteryConfig struct {
 // DefaultsBattery returns the schema defaults.
 func DefaultsBattery() BatteryConfig {
 	return BatteryConfig{
-		LevelIcons: []string{
-			"ld-battery-symbolic",
-			"ld-battery-low-symbolic",
-			"ld-battery-medium-symbolic",
-			"ld-battery-full-symbolic",
-		},
-		ChargingIcon:   "ld-battery-charging-symbolic",
-		AlertIcon:      "ld-battery-warning-symbolic",
+		LevelIcons:     []string{BatteryAnimatedIcon},
+		ChargingIcon:   BatteryAnimatedIcon,
+		AlertIcon:      BatteryAnimatedIcon,
 		BorderShow:     false,
 		BorderColor:    mustColor("yellow"),
 		IconShow:       true,

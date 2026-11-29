@@ -53,7 +53,7 @@ func newTestNetworkModule(t *testing.T, cfg *config.Config, snap network.Snapsho
 // missing device says so, no primary connection is offline, and other
 // primaries prefer wifi to wired.
 func TestLinkDisplayFollowsThePrimaryConnection(t *testing.T) {
-	cfg := config.Defaults().Network
+	cfg := plainIcons().Network
 	wifiUp := network.Snapshot{WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnected, WifiSSID: "home", WifiStrength: 90}
 	wiredUp := network.Snapshot{HasWired: true, Wired: network.StatusConnected}
 	both := wifiUp
@@ -76,8 +76,8 @@ func TestLinkDisplayFollowsThePrimaryConnection(t *testing.T) {
 	} {
 		tc.snap.Primary = tc.primary
 		icon, label := linkDisplay(cfg, tc.snap)
-		if icon != tc.icon || label != tc.label {
-			t.Errorf("%s: %q %q, want %q %q", tc.name, icon, label, tc.icon, tc.label)
+		if icon.Name != tc.icon || label != tc.label {
+			t.Errorf("%s: %q %q, want %q %q", tc.name, icon.Name, label, tc.icon, tc.label)
 		}
 	}
 }
@@ -85,7 +85,7 @@ func TestLinkDisplayFollowsThePrimaryConnection(t *testing.T) {
 // The wifi icon and label over the radio and device states; a
 // disconnected card reads disconnected, never connecting.
 func TestWifiStates(t *testing.T) {
-	cfg := config.Defaults().Network
+	cfg := plainIcons().Network
 	for _, tc := range []struct {
 		name        string
 		snap        network.Snapshot
@@ -98,20 +98,20 @@ func TestWifiStates(t *testing.T) {
 	} {
 		tc.snap.Primary = network.ConnectionWifi
 		icon, label := linkDisplay(cfg, tc.snap)
-		if icon != tc.icon || label != tc.label {
-			t.Errorf("%s: %q %q, want %q %q", tc.name, icon, label, tc.icon, tc.label)
+		if icon.Name != tc.icon || label != tc.label {
+			t.Errorf("%s: %q %q, want %q %q", tc.name, icon.Name, label, tc.icon, tc.label)
 		}
 	}
 	cfg.WifiSignalIcons = nil
-	if got := wifiIcon(cfg, network.Snapshot{WifiEnabled: true, Wifi: network.StatusConnected}); got != cfg.WifiConnectedIcon {
-		t.Errorf("no signal icons: %q, want the connected icon", got)
+	if got := wifiIcon(cfg, network.Snapshot{WifiEnabled: true, Wifi: network.StatusConnected}); got.Name != cfg.WifiConnectedIcon {
+		t.Errorf("no signal icons: %q, want the connected icon", got.Name)
 	}
 }
 
 // The VPN icon takes the icon over per vpn-show (auto waits for a
 // profile); the label stays the link's.
 func TestVPNOverlaysTheIcon(t *testing.T) {
-	cfg := config.Defaults().Network
+	cfg := plainIcons().Network
 	snap := network.Snapshot{Primary: network.ConnectionWired, HasWired: true, Wired: network.StatusConnected}
 	for _, tc := range []struct {
 		show config.VpnShow
@@ -127,8 +127,8 @@ func TestVPNOverlaysTheIcon(t *testing.T) {
 	} {
 		cfg.VpnShow = tc.show
 		icon, label := networkDisplay(cfg, snap, tc.vpn)
-		if icon != tc.icon || label != i18n.T("bar-network-wired") {
-			t.Errorf("%s %+v: %q %q, want %q and the wired label", tc.show, tc.vpn, icon, label, tc.icon)
+		if icon.Name != tc.icon || label != i18n.T("bar-network-wired") {
+			t.Errorf("%s %+v: %q %q, want %q and the wired label", tc.show, tc.vpn, icon.Name, label, tc.icon)
 		}
 	}
 }

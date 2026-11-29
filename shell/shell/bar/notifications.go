@@ -20,16 +20,16 @@ func notificationLabel(count int) string {
 	return strconv.Itoa(count)
 }
 
-// notificationIconName picks the icon: dnd wins, then
-// the unread dot, then the resting bell.
-func notificationIconName(cfg config.NotificationConfig, count int, dnd bool) string {
+// notificationIcon picks the icon: dnd wins, then the unread dot, then
+// the resting bell.
+func notificationIcon(cfg config.NotificationConfig, count int, dnd bool) config.IconChoice {
 	if dnd {
-		return cfg.IconDnd
+		return config.IconChoice{Name: cfg.IconDnd, State: config.NotificationDnd}
 	}
 	if count > 0 {
-		return cfg.IconUnread
+		return config.IconChoice{Name: cfg.IconUnread, State: config.NotificationUnread}
 	}
-	return cfg.Icon().Name
+	return cfg.Icon().IconChoice
 }
 
 // notificationModule is the bell: count and dnd from the shared
@@ -65,8 +65,8 @@ func (m *notificationModule) refresh() {
 	text := notificationLabel(count)
 	m.btn.SetLabel(text)
 	m.btn.ApplyThresholds(float64(count), cfg.Thresholds)
-	if setter := m.icon; setter != nil {
-		setter.SetThemeName(notificationIconName(cfg, count, dnd))
+	if m.icon != nil {
+		barview.ShowIcon(m.icon, notificationIcon(cfg, count, dnd))
 	}
 	m.btn.SetDescription(focusText(m.src.Focus()))
 }

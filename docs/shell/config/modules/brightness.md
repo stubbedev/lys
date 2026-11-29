@@ -38,6 +38,10 @@ bar:
 The percentage is divided evenly among icons. With 3 icons:
 0-33% uses icons\[0\], 34-66% uses icons\[1\], 67-100% uses icons\[2\].
 
+The icon is also put in the state of the level (`low`, `medium`,
+`high`); the default is one animated icon that declares them, and an
+icon without states ignores them.
+
 :::
 
 ::: details More about `format`
@@ -114,9 +118,7 @@ modules:
 modules:
   brightness:
     level-icons:
-      - ld-sun-dim-symbolic
-      - ld-sun-medium-symbolic
-      - ld-sun-symbolic
+      - ld-brightness-animated-symbolic
     border-show: false
     border-color: yellow
     icon-show: true

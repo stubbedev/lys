@@ -29,7 +29,9 @@ var defaultNetwork = config.DefaultsNetwork()
 
 // signalStrengthIcon is the glyph for a signal percentage, on the steps
 // the network module maps its icons onto.
-func signalStrengthIcon(strength uint8) string { return defaultNetwork.WifiSignalIcon(strength) }
+func signalStrengthIcon(strength uint8) config.IconChoice {
+	return defaultNetwork.WifiSignalIcon(strength)
+}
 
 // frequencyBand is the band of mhz, "" when unknown.
 func frequencyBand(mhz uint32) string {

@@ -214,7 +214,7 @@ func device(volume float64, muted bool) *pulse.Device {
 func TestTheAudioFaceShowsTheSpeakerAndTheMicrophone(t *testing.T) {
 	cfg := config.DefaultsAudio()
 	f := audioFaceOf(cfg, audioRead{speaker: device(42, false), mic: device(80, false)})
-	if !f.visible || !f.speakerShown || f.speakerIcon != cfg.SpeakerIcons[1] || f.label != "42%" {
+	if !f.visible || !f.speakerShown || f.speakerIcon != (config.IconChoice{Name: config.SpeakerAnimatedIcon, State: config.SpeakerMedium}) || f.label != "42%" {
 		t.Errorf("live speaker: %+v", f)
 	}
 	if !f.micShown || f.micIcon != cfg.MicIcon || f.micCapturing {
@@ -225,7 +225,7 @@ func TestTheAudioFaceShowsTheSpeakerAndTheMicrophone(t *testing.T) {
 	}
 
 	f = audioFaceOf(cfg, audioRead{speaker: device(42, true), mic: device(80, true)})
-	if f.speakerIcon != cfg.SpeakerIconMuted || f.label != "42%" || f.micIcon != cfg.MicIconMuted || !f.micShown {
+	if f.speakerIcon != (config.IconChoice{Name: config.SpeakerAnimatedIcon, State: config.SpeakerMuted}) || f.label != "42%" || f.micIcon != cfg.MicIconMuted || !f.micShown {
 		t.Errorf("both muted: %+v", f)
 	}
 	want := i18n.T("bar-audio-speaker-muted", i18n.Str("level", "42%")) + ", " + i18n.T("bar-audio-mic-muted")
@@ -309,7 +309,7 @@ func TestTheAudioModuleFollowsTheServerAndWhatCaptures(t *testing.T) {
 	cfg := ctx.Config.Audio
 	m, chrome := newAudioOnHeadlessLoop(t, ctx)
 	waitHeadless(t, "the speaker and the microphone", func() bool {
-		return chrome.Visible() && m.btn.Label().Text() == "50%" && m.speaker.Visible() && m.speaker.Name() == cfg.SpeakerIcons[1] &&
+		return chrome.Visible() && m.btn.Label().Text() == "50%" && m.speaker.Visible() && m.speaker.Name() == cfg.SpeakerIcon(50, false).Name &&
 			m.mic.Visible() && m.mic.Name() == cfg.MicIcon
 	})
 	if onHeadlessLoop(func() bool { return lit(m.mic) || m.camera.Visible() || m.screen.Visible() }) {

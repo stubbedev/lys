@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/shell/vaultlogin"
@@ -26,7 +27,7 @@ type netSaveOffer struct {
 
 func newNetSaveOffer(v *networkView) *netSaveOffer {
 	f := &netSaveOffer{v: v}
-	f.formCard = newFormCard(v.font, v.px, "ld-shield-check-symbolic", i18n.T("dropdown-network-save-not-now"), f.dismiss, "network-save-card")
+	f.formCard = newFormCard(v.font, v.px, config.IconChoice{Name: "ld-shield-check-symbolic"}, i18n.T("dropdown-network-save-not-now"), f.dismiss, "network-save-card")
 	f.head.SetDescription(i18n.T("dropdown-network-save-title"))
 	f.body = widget.NewLabel(v.font, v.px, "", 0)
 	f.body.AddClass(css.DimLabel)

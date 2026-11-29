@@ -21,22 +21,22 @@ func TestNetworkDefaultWifiIconsAreMoreThanADot(t *testing.T) {
 			t.Errorf("default Wi-Fi icon %s is not bundled: %v", name, err)
 			continue
 		}
-		if shapes := strings.Count(string(svg), "gpa:fill="); shapes < 2 {
+		if shapes := strings.Count(string(svg), "<path "); shapes < 2 {
 			t.Errorf("default Wi-Fi icon %s draws %d shape, want at least 2", name, shapes)
 		}
 	}
 }
 
-// A connected Wi-Fi's default icon climbs one arc per step, weakest first.
+// A connected Wi-Fi's default icon climbs one arc per state, weakest
+// first, on the one animated icon.
 func TestNetworkDefaultSignalLadder(t *testing.T) {
 	d := DefaultsNetwork()
-	for s, want := range map[uint8]string{
-		0: "ld-wifi-low-symbolic", 32: "ld-wifi-low-symbolic",
-		33: "ld-wifi-high-symbolic", 65: "ld-wifi-high-symbolic",
-		66: "ld-wifi-symbolic", 100: "ld-wifi-symbolic", 255: "ld-wifi-symbolic",
+	for s, want := range map[uint8]IconState{
+		0: WifiZero, 24: WifiZero, 25: WifiLow, 49: WifiLow,
+		50: WifiHigh, 74: WifiHigh, 75: WifiFull, 100: WifiFull, 255: WifiFull,
 	} {
-		if got := d.WifiSignalIcon(s); got != want {
-			t.Errorf("WifiSignalIcon(%d) = %q, want %q", s, got, want)
+		if got := d.WifiSignalIcon(s); got != (IconChoice{Name: WifiAnimatedIcon, State: want}) {
+			t.Errorf("WifiSignalIcon(%d) = %+v, want %s in %q", s, got, WifiAnimatedIcon, want)
 		}
 	}
 }

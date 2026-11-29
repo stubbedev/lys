@@ -32,7 +32,7 @@ type audioRead struct {
 type audioFace struct {
 	visible      bool
 	speakerShown bool
-	speakerIcon  string
+	speakerIcon  config.IconChoice
 	label        string
 	// level is the speaker percentage the thresholds read; hasLevel is
 	// false without a speaker.
@@ -64,7 +64,7 @@ func audioFaceOf(cfg config.AudioConfig, r audioRead) audioFace {
 	if r.speaker != nil {
 		f.level, f.hasLevel = volumePercent(*r.speaker), true
 		f.speakerShown = cfg.IconShow
-		f.speakerIcon = speakerIconName(cfg, *r.speaker)
+		f.speakerIcon = speakerIcon(cfg, *r.speaker)
 		f.label = jinja.RenderOr(cfg.Format, audioVars(*r.speaker, r.mic))
 		level := strconv.Itoa(int(f.level)) + "%"
 		if r.speaker.Muted {
@@ -98,10 +98,10 @@ func audioVars(speaker pulse.Device, mic *pulse.Device) map[string]any {
 	return vars
 }
 
-// speakerIconName picks the speaker icon: the muted icon wins, then the
+// speakerIcon picks the speaker icon: the muted icon wins, then the
 // level list spans 1..100 across icons 0..n-1 (0% takes the first),
 // over the rounded average.
-func speakerIconName(cfg config.AudioConfig, dev pulse.Device) string {
+func speakerIcon(cfg config.AudioConfig, dev pulse.Device) config.IconChoice {
 	return cfg.SpeakerIcon(int(volumePercent(dev)), dev.Muted)
 }
 
@@ -143,16 +143,16 @@ func newAudioModule(ctx ModuleContext, source pulse.Source) *audioModule {
 	capture := "color: " + cfg.CaptureColor.ToCSS() + ";"
 	for _, slot := range []struct {
 		icon  **widget.Icon
-		name  string
+		face  config.IconChoice
 		class string
 		style string
 	}{
-		{&m.speaker, cfg.Icon().Name, "audio-speaker", ""},
-		{&m.mic, cfg.MicIcon, "audio-mic", ""},
-		{&m.camera, cfg.CaptureCameraIcon, "audio-capture-camera", capture},
-		{&m.screen, cfg.CaptureScreenIcon, "audio-capture-screen", capture},
+		{&m.speaker, cfg.Icon().IconChoice, "audio-speaker", ""},
+		{&m.mic, config.IconChoice{Name: cfg.MicIcon}, "audio-mic", ""},
+		{&m.camera, config.IconChoice{Name: cfg.CaptureCameraIcon}, "audio-capture-camera", capture},
+		{&m.screen, config.IconChoice{Name: cfg.CaptureScreenIcon}, "audio-capture-screen", capture},
 	} {
-		icon := widget.NewThemeIcon(slot.name, barview.IconPx)
+		icon := barview.ChoiceIcon(slot.face, barview.IconPx)
 		icon.AddClass("bar-button-icon", slot.class)
 		icon.SetInlineStyle(slot.style)
 		icon.SetVisible(false)
@@ -190,7 +190,7 @@ func (m *audioModule) apply(r audioRead) {
 	m.face, m.applied = f, true
 	m.speaker.SetVisible(f.speakerShown)
 	if f.speakerShown {
-		m.speaker.SetThemeName(f.speakerIcon)
+		barview.ShowIcon(m.speaker, f.speakerIcon)
 	}
 	m.mic.SetVisible(f.micShown)
 	m.mic.SetThemeName(f.micIcon)

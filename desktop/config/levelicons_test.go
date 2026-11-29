@@ -1,6 +1,15 @@
 package config
 
-import "testing"
+import (
+	"io/fs"
+	"path"
+	"slices"
+	"testing"
+
+	"github.com/stubbedev/lys/lib/render"
+
+	"github.com/stubbedev/lys/desktop/resources"
+)
 
 func TestLevelIndexFloor(t *testing.T) {
 	for _, tc := range []struct {
@@ -35,20 +44,265 @@ func TestSignalIndexBuckets(t *testing.T) {
 	}
 }
 
+func choice(name string, state IconState) IconChoice { return IconChoice{Name: name, State: state} }
+
 // A backlight's level icons split 0-100% into equal bands, the last
-// closing at 100%; none is "".
+// closing at 100%, and its state is bucketed over BrightnessLevels
+// however many icons the list holds; none names no icon but keeps the
+// state.
 func TestBrightnessLevelIconBands(t *testing.T) {
-	c := BrightnessConfig{LevelIcons: []string{"low", "mid", "high"}}
+	c := BrightnessConfig{LevelIcons: []string{"low", "high"}}
 	for _, tc := range []struct {
 		percent float64
-		want    string
-	}{{0, "low"}, {33, "low"}, {34, "mid"}, {66, "mid"}, {67, "high"}, {100, "high"}, {150, "high"}, {-5, "low"}} {
+		want    IconChoice
+	}{
+		{-5, choice("low", BrightnessLow)},
+		{0, choice("low", BrightnessLow)},
+		{33, choice("low", BrightnessLow)},
+		{34, choice("low", BrightnessMedium)},
+		{49, choice("low", BrightnessMedium)},
+		{50, choice("high", BrightnessMedium)},
+		{66, choice("high", BrightnessMedium)},
+		{67, choice("high", BrightnessHigh)},
+		{100, choice("high", BrightnessHigh)},
+		{150, choice("high", BrightnessHigh)},
+	} {
 		if got := c.LevelIcon(tc.percent); got != tc.want {
-			t.Errorf("%v%% = %q, want %q", tc.percent, got, tc.want)
+			t.Errorf("%v%% = %+v, want %+v", tc.percent, got, tc.want)
 		}
 	}
-	if got := (BrightnessConfig{}).LevelIcon(50); got != "" {
-		t.Errorf("no icons = %q", got)
+	if got := (BrightnessConfig{}).LevelIcon(50); got != choice("", BrightnessMedium) {
+		t.Errorf("no icons = %+v, want no name in the medium state", got)
+	}
+}
+
+// A battery's level list is bucketed by its own length and its state by
+// BatteryLevels; without a list it shows the alert icon in the alert
+// state, never a level.
+func TestBatteryLevelIconBuckets(t *testing.T) {
+	c := BatteryConfig{LevelIcons: []string{"b0", "b1", "b2", "b3", "b4"}, AlertIcon: "alert"}
+	for _, tc := range []struct {
+		percent float64
+		want    IconChoice
+	}{
+		{-5, choice("b0", BatteryEmpty)},
+		{0, choice("b0", BatteryEmpty)},
+		{19.9, choice("b0", BatteryEmpty)},
+		{20, choice("b1", BatteryEmpty)},
+		{24.9, choice("b1", BatteryEmpty)},
+		{25, choice("b1", BatteryLow)},
+		{49.9, choice("b2", BatteryLow)},
+		{50, choice("b2", BatteryMedium)},
+		{74.9, choice("b3", BatteryMedium)},
+		{75, choice("b3", BatteryFull)},
+		{80, choice("b4", BatteryFull)},
+		{100, choice("b4", BatteryFull)},
+		{150, choice("b4", BatteryFull)},
+	} {
+		if got := c.LevelIcon(tc.percent); got != tc.want {
+			t.Errorf("%v%% = %+v, want %+v", tc.percent, got, tc.want)
+		}
+	}
+	c.LevelIcons = nil
+	if got := c.LevelIcon(60); got != choice("alert", BatteryAlert) || got != c.AlertChoice() {
+		t.Errorf("no level list = %+v, want the alert icon in the alert state", got)
+	}
+}
+
+// The speaker's level list spans 1-100% by its own length and its state
+// by SpeakerLevels; muted, or without a list, it is the muted icon in
+// the muted state whatever the level.
+func TestSpeakerIconSpans(t *testing.T) {
+	c := AudioConfig{SpeakerIcons: []string{"quiet", "loud"}, SpeakerIconMuted: "muted"}
+	for _, tc := range []struct {
+		percent int
+		want    IconChoice
+	}{
+		{0, choice("quiet", SpeakerLow)},
+		{1, choice("quiet", SpeakerLow)},
+		{34, choice("quiet", SpeakerLow)},
+		{35, choice("quiet", SpeakerMedium)},
+		{50, choice("quiet", SpeakerMedium)},
+		{51, choice("loud", SpeakerMedium)},
+		{67, choice("loud", SpeakerMedium)},
+		{68, choice("loud", SpeakerHigh)},
+		{100, choice("loud", SpeakerHigh)},
+		{150, choice("loud", SpeakerHigh)},
+	} {
+		if got := c.SpeakerIcon(tc.percent, false); got != tc.want {
+			t.Errorf("%d%% = %+v, want %+v", tc.percent, got, tc.want)
+		}
+	}
+	for _, percent := range []int{0, 50, 100} {
+		if got := c.SpeakerIcon(percent, true); got != choice("muted", SpeakerMuted) {
+			t.Errorf("muted at %d%% = %+v, want the muted icon in the muted state", percent, got)
+		}
+	}
+	c.SpeakerIcons = nil
+	if got := c.SpeakerIcon(80, false); got != choice("muted", SpeakerMuted) {
+		t.Errorf("no level list = %+v, want the muted icon in the muted state", got)
+	}
+}
+
+// A connected wifi's signal list is bucketed by its own length and its
+// state by WifiLevels; without a list it is the connected icon, still in
+// the signal's state.
+func TestWifiSignalIconBuckets(t *testing.T) {
+	c := NetworkConfig{WifiSignalIcons: []string{"weak", "strong"}, WifiConnectedIcon: "connected"}
+	for _, tc := range []struct {
+		strength uint8
+		want     IconChoice
+	}{
+		{0, choice("weak", WifiZero)},
+		{24, choice("weak", WifiZero)},
+		{25, choice("weak", WifiLow)},
+		{49, choice("weak", WifiLow)},
+		{50, choice("strong", WifiHigh)},
+		{74, choice("strong", WifiHigh)},
+		{75, choice("strong", WifiFull)},
+		{100, choice("strong", WifiFull)},
+		{255, choice("strong", WifiFull)},
+	} {
+		if got := c.WifiSignalIcon(tc.strength); got != tc.want {
+			t.Errorf("%d%% = %+v, want %+v", tc.strength, got, tc.want)
+		}
+	}
+	c.WifiSignalIcons = nil
+	if got := c.WifiSignalIcon(60); got != choice("connected", WifiHigh) {
+		t.Errorf("no signal list = %+v, want the connected icon in the high state", got)
+	}
+}
+
+// A config written with lists of plain icons keeps the names it showed
+// before states existed, at every level.
+func TestPlainIconListsKeepTheirNames(t *testing.T) {
+	battery := BatteryConfig{LevelIcons: []string{"ld-battery-symbolic", "ld-battery-low-symbolic", "ld-battery-medium-symbolic", "ld-battery-full-symbolic"}}
+	brightness := BrightnessConfig{LevelIcons: []string{"ld-sun-dim-symbolic", "ld-sun-medium-symbolic", "ld-sun-symbolic"}}
+	audio := AudioConfig{SpeakerIcons: []string{"ld-volume-symbolic", "ld-volume-1-symbolic", "ld-volume-2-symbolic"}, SpeakerIconMuted: "ld-volume-x-symbolic"}
+	network := NetworkConfig{WifiSignalIcons: []string{"ld-wifi-low-symbolic", "ld-wifi-high-symbolic", "ld-wifi-symbolic"}}
+	for percent, want := range map[int]string{0: "ld-battery-symbolic", 24: "ld-battery-symbolic", 25: "ld-battery-low-symbolic", 50: "ld-battery-medium-symbolic", 75: "ld-battery-full-symbolic", 100: "ld-battery-full-symbolic"} {
+		if got := battery.LevelIcon(float64(percent)).Name; got != want {
+			t.Errorf("battery at %d%% = %q, want %q", percent, got, want)
+		}
+	}
+	for percent, want := range map[int]string{0: "ld-sun-dim-symbolic", 33: "ld-sun-dim-symbolic", 34: "ld-sun-medium-symbolic", 67: "ld-sun-symbolic"} {
+		if got := brightness.LevelIcon(float64(percent)).Name; got != want {
+			t.Errorf("backlight at %d%% = %q, want %q", percent, got, want)
+		}
+	}
+	for percent, want := range map[int]string{0: "ld-volume-symbolic", 34: "ld-volume-symbolic", 35: "ld-volume-1-symbolic", 67: "ld-volume-1-symbolic", 68: "ld-volume-2-symbolic"} {
+		if got := audio.SpeakerIcon(percent, false).Name; got != want {
+			t.Errorf("speaker at %d%% = %q, want %q", percent, got, want)
+		}
+	}
+	for strength, want := range map[uint8]string{0: "ld-wifi-low-symbolic", 32: "ld-wifi-low-symbolic", 33: "ld-wifi-high-symbolic", 65: "ld-wifi-high-symbolic", 66: "ld-wifi-symbolic", 255: "ld-wifi-symbolic"} {
+		if got := network.WifiSignalIcon(strength).Name; got != want {
+			t.Errorf("wifi at %d%% = %q, want %q", strength, got, want)
+		}
+	}
+}
+
+// On the defaults a level change keeps the one animated icon and moves
+// only its state; a list of plain icons swaps the name instead.
+func TestALevelChangeMovesTheDefaultIconsState(t *testing.T) {
+	d := Defaults()
+	for _, tc := range []struct {
+		module   string
+		icon     string
+		low, top IconChoice
+	}{
+		{"battery", BatteryAnimatedIcon, d.Battery.LevelIcon(10), d.Battery.LevelIcon(90)},
+		{"brightness", BrightnessAnimatedIcon, d.Brightness.LevelIcon(10), d.Brightness.LevelIcon(90)},
+		{"audio", SpeakerAnimatedIcon, d.Audio.SpeakerIcon(10, false), d.Audio.SpeakerIcon(90, false)},
+		{"network", WifiAnimatedIcon, d.Network.WifiSignalIcon(10), d.Network.WifiSignalIcon(90)},
+	} {
+		if tc.low.Name != tc.icon || tc.top.Name != tc.icon {
+			t.Errorf("%s: names %q and %q, want %q for both", tc.module, tc.low.Name, tc.top.Name, tc.icon)
+		}
+		if tc.low.State == tc.top.State {
+			t.Errorf("%s: 10%% and 90%% share the state %q", tc.module, tc.low.State)
+		}
+	}
+	d.Battery.LevelIcons = []string{"empty", "full"}
+	if low, top := d.Battery.LevelIcon(10), d.Battery.LevelIcon(90); low.Name == top.Name {
+		t.Errorf("a plain list keeps the name %q across levels", low.Name)
+	}
+}
+
+// The animated icons lys bundles declare exactly the states of their
+// module's vocabulary, so a state the bar picks always exists and the
+// icon has none the bar never picks.
+func TestTheBundledAnimatedIconsDeclareTheirVocabulary(t *testing.T) {
+	for icon, vocabulary := range map[string][]IconState{
+		WifiAnimatedIcon:         append([]IconState{WifiDisabled, WifiOffline, WifiAcquiring}, WifiLevels...),
+		WiredAnimatedIcon:        {WiredConnected, WiredAcquiring, WiredDisconnected},
+		VpnAnimatedIcon:          {VpnConnected, VpnConnecting, VpnDisconnected},
+		BatteryAnimatedIcon:      append([]IconState{BatteryCharging, BatteryAlert}, BatteryLevels...),
+		BrightnessAnimatedIcon:   BrightnessLevels,
+		SpeakerAnimatedIcon:      append([]IconState{SpeakerMuted}, SpeakerLevels...),
+		BluetoothAnimatedIcon:    {BluetoothDisabled, BluetoothDisconnected, BluetoothConnected, BluetoothSearching},
+		NotificationAnimatedIcon: {NotificationIdle, NotificationUnread, NotificationDnd},
+	} {
+		svg, err := fs.ReadFile(resources.Icons, path.Join(resources.IconsDir, icon+".svg"))
+		if err != nil {
+			t.Errorf("%s is not bundled: %v", icon, err)
+			continue
+		}
+		decoded, err := render.LoadStatefulSVG(svg, 16, 16)
+		if err != nil || decoded.Stateful() == nil {
+			t.Errorf("%s does not decode as a stateful icon: %v", icon, err)
+			continue
+		}
+		want := make([]string, len(vocabulary))
+		for i, s := range vocabulary {
+			want[i] = string(s)
+		}
+		got := slices.Clone(decoded.Stateful().States())
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s declares %v, its module's vocabulary is %v", icon, got, want)
+		}
+	}
+}
+
+// Every icon a module shows by default and every state those defaults
+// pick at any level is one the bundled animated icon declares.
+func TestEveryDefaultStateIsDeclared(t *testing.T) {
+	d := Defaults()
+	var choices []IconChoice
+	for percent := -5; percent <= 105; percent++ {
+		choices = append(choices,
+			d.Battery.LevelIcon(float64(percent)),
+			d.Brightness.LevelIcon(float64(percent)),
+			d.Audio.SpeakerIcon(percent, false),
+			d.Audio.SpeakerIcon(percent, true),
+			d.Network.WifiSignalIcon(uint8(max(percent, 0))),
+		)
+	}
+	for _, m := range []BarModule{ModuleAudio, ModuleBattery, ModuleBluetooth, ModuleBrightness, ModuleNetwork, ModuleNotifications} {
+		pre, _ := d.ModuleIcon(m)
+		sample, _ := d.SampleIcon(m)
+		choices = append(choices, pre.IconChoice, sample.IconChoice)
+	}
+	declared := map[string][]string{}
+	for _, c := range choices {
+		states, ok := declared[c.Name]
+		if !ok {
+			svg, err := fs.ReadFile(resources.Icons, path.Join(resources.IconsDir, c.Name+".svg"))
+			if err != nil {
+				t.Fatalf("default icon %s is not bundled: %v", c.Name, err)
+			}
+			decoded, err := render.LoadStatefulSVG(svg, 16, 16)
+			if err != nil {
+				t.Fatalf("default icon %s is not stateful: %v", c.Name, err)
+			}
+			states = decoded.Stateful().States()
+			declared[c.Name] = states
+		}
+		if !slices.Contains(states, string(c.State)) {
+			t.Errorf("%s is put in %q, which it does not declare (%v)", c.Name, c.State, states)
+		}
 	}
 }
 
@@ -58,22 +312,22 @@ func TestBrightnessLevelIconBands(t *testing.T) {
 // the state its label reads, from the same sampled values.
 func TestEverySampleIconIsItsSampledStatesIcon(t *testing.T) {
 	c := Defaults()
-	for m, want := range map[BarModule]string{
+	for m, want := range map[BarModule]IconChoice{
 		ModuleAudio:       c.Audio.SpeakerIcon(sampleSpeakerPercent, false),
 		ModuleBattery:     c.Battery.LevelIcon(sampleBatteryPercent),
 		ModuleBrightness:  c.Brightness.LevelIcon(sampleBrightnessPercent),
 		ModuleNetwork:     c.Network.WifiSignalIcon(sampleWifiStrength),
-		ModuleIdleInhibit: c.IdleInhibit.IconActive,
-		ModuleRecorder:    c.Recorder.IconRecording,
-		ModuleBitwarden:   c.Bitwarden.IconUnlocked,
-		ModuleNightlight:  c.Nightlight.IconOff,
+		ModuleIdleInhibit: {Name: c.IdleInhibit.IconActive},
+		ModuleRecorder:    {Name: c.Recorder.IconRecording},
+		ModuleBitwarden:   {Name: c.Bitwarden.IconUnlocked},
+		ModuleNightlight:  {Name: c.Nightlight.IconOff},
 	} {
 		icon, ok := c.SampleIcon(m)
-		if !ok || icon.Name != want {
-			t.Errorf("%s's sample shows %q, want %q", m, icon.Name, want)
+		if !ok || icon.IconChoice != want {
+			t.Errorf("%s's sample shows %+v, want %+v", m, icon.IconChoice, want)
 		}
-		if pre, _ := c.ModuleIcon(m); m != ModuleNightlight && pre.Name == icon.Name {
-			t.Errorf("%s's sample still shows its pre-report icon %q", m, pre.Name)
+		if pre, _ := c.ModuleIcon(m); m != ModuleNightlight && pre.IconChoice == icon.IconChoice {
+			t.Errorf("%s's sample still shows its pre-report icon %+v", m, pre.IconChoice)
 		}
 	}
 	samples := PlaceholderSamples("modules.battery.format")

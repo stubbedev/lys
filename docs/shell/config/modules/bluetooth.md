@@ -9,6 +9,11 @@ outline: [2, 3]
 
 Bluetooth connection status with a dropdown for pairing and managing devices.
 
+Each icon is also put in the state it stands for: `disabled`,
+`disconnected`, `connected` or `searching`. The default is one
+animated icon that declares them, so a change animates; an icon
+without states ignores them.
+
 Add it to your layout with `bluetooth`:
 
 ```yaml
@@ -22,10 +27,10 @@ bar:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `disabled-icon` | string | `"ld-bluetooth-off-symbolic"` | Icon when Bluetooth is disabled or unavailable. |
-| `disconnected-icon` | string | `"ld-bluetooth-symbolic"` | Icon when Bluetooth is on but no devices connected. |
-| `connected-icon` | string | `"ld-bluetooth-connected-symbolic"` | Icon when devices are connected. |
-| `searching-icon` | string | `"ld-bluetooth-searching-symbolic"` | Icon when scanning for devices. |
+| `disabled-icon` | string | `"ld-bluetooth-animated-symbolic"` | Icon when Bluetooth is disabled or unavailable. |
+| `disconnected-icon` | string | `"ld-bluetooth-animated-symbolic"` | Icon when Bluetooth is on but no devices connected. |
+| `connected-icon` | string | `"ld-bluetooth-animated-symbolic"` | Icon when devices are connected. |
+| `searching-icon` | string | `"ld-bluetooth-animated-symbolic"` | Icon when scanning for devices. |
 | `border-show` | bool | `false` | Display border around button. |
 | `icon-show` | bool | `true` | Display module icon. |
 | `tooltip` | bool | `true` | Show the module's state in a tooltip on hover. |
@@ -57,10 +62,10 @@ bar:
 ```yaml
 modules:
   bluetooth:
-    disabled-icon: ld-bluetooth-off-symbolic
-    disconnected-icon: ld-bluetooth-symbolic
-    connected-icon: ld-bluetooth-connected-symbolic
-    searching-icon: ld-bluetooth-searching-symbolic
+    disabled-icon: ld-bluetooth-animated-symbolic
+    disconnected-icon: ld-bluetooth-animated-symbolic
+    connected-icon: ld-bluetooth-animated-symbolic
+    searching-icon: ld-bluetooth-animated-symbolic
     border-show: false
     border-color: blue
     icon-show: true
