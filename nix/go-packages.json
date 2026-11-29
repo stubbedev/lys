@@ -5306,6 +5306,21 @@
       "testing"
     ]
   },
+  "lib/third_party/dav1d/internal/mc": {
+    "imports": [
+      "lib/third_party/dav1d/internal/levels"
+    ],
+    "external": [
+      "math/bits"
+    ],
+    "testImports": [
+      "lib/third_party/dav1d/internal/dsptest"
+    ],
+    "testExternal": [
+      "path/filepath",
+      "testing"
+    ]
+  },
   "lib/third_party/godbus": {
     "external": [
       "bufio",
