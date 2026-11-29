@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"hash/crc32"
 	"os"
@@ -699,5 +700,39 @@ func TestNoCacheDirectoryMeansNoIndexPath(t *testing.T) {
 	}
 	if got := indexPath(discardLogger{}, "/given"); got != filepath.Join("/given", fmt.Sprintf(cacheFilePattern, cacheFormatVersion)) {
 		t.Errorf("index path %q under a given directory", got)
+	}
+}
+
+// An index is checked by its directories alone: with every font file of
+// an unchanged directory grown in place, which changes each file's stamp
+// and not the directory's, the index is still served without a walk, so
+// a launch stats one path per directory and none per font.
+func TestAnIndexIsCheckedByItsDirectoriesAlone(t *testing.T) {
+	ft := newFontTree(t)
+	for i := range 20 {
+		ft.writeFont(fmt.Sprintf("extra%02d.ttf", i))
+	}
+	bumpMtime(t, ft.fonts, 1)
+	ft.refresh()
+	entries, err := os.ReadDir(ft.fonts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		f, err := os.OpenFile(filepath.Join(ft.fonts, e.Name()), os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, werr := f.Write([]byte{0})
+		if err := errors.Join(werr, f.Close()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	index, logger := ft.refresh()
+	if walked(logger) {
+		t.Fatalf("an unchanged directory was walked again: %v", logger.lines)
+	}
+	if len(index) != len(entries) {
+		t.Errorf("served %d fonts from the index, want the %d it holds", len(index), len(entries))
 	}
 }

@@ -369,19 +369,18 @@ type scanResult struct {
 }
 
 // isCurrent reports whether a scan of roots would find exactly this index,
-// by checking every directory walked and every font file, without opening
-// any of them. A file added, removed or renamed changes its directory.
+// by one stat of every directory walked, as fontconfig's cache checks its
+// directories: a font added, removed, renamed or replaced by a rename
+// (as package managers and editors write) changes its directory, and a
+// store's fonts change their directories' paths. A font rewritten in
+// place, under the same name, is found by the next scan something else
+// starts.
 func (s indexSnapshot) isCurrent(roots []string) bool {
 	if len(s.fonts) == 0 || !slices.Equal(s.roots, roots) {
 		return false
 	}
 	for _, dir := range s.dirs {
 		if statStamp(dir.path) != dir.stamp {
-			return false
-		}
-	}
-	for i := range s.fonts {
-		if statStamp(s.fonts[i].path) != s.fonts[i].stamp {
 			return false
 		}
 	}
