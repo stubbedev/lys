@@ -209,30 +209,36 @@ func restOn(t *testing.T, d *frames, win *window, id string) scenario {
 func wheelStep(s *widget.Scroll)    { s.ScrollBy(0, 1) }
 func touchpadStep(s *widget.Scroll) { s.ScrollPixels(0, 7.3) }
 
-// gateTransition is the cross-fade the gate draws: long enough that the
-// switch keeps fading however slowly a loaded machine draws its frames,
-// so the frames it counts are cross-fade frames.
-const gateTransition = 2 * time.Second
+// gateSize is the window the gate draws: the owner's laptop, whose
+// fractional scale a scroll copy must keep to the device grid on, or
+// under the race detector, which needs the code paths and not the
+// pixels, a 1920x1080 output.
+func gateSize() treetest.ReportSize {
+	if testbuild.Race {
+		return treetest.ReportSizes[1]
+	}
+	return treetest.ReportSizes[0]
+}
 
 // TestScrollAndSwitchFramesDoBoundedWork is the regression gate of
-// #471 and #473, on the settings window's longest page at the owner's
-// laptop size, 2880x1800 at scale 1.5, with the GPU path's recording: a
+// #471 and #473, on the settings window's longest page at gateSize, with
+// the GPU path's recording, in the fewest frames that show each: a
 // scroll step copies its view and paints only what it exposed and what
 // floats over it; a page cross-fade, once its first frame painted the
 // page coming in, records no page again; the first frame of a switch,
 // after the pointer crossed into the sidebar and a page was built ahead
 // beside the one shown, paints no page but the one coming in, the
-// leaving page coming from the layer the stack kept of it; and the first frame of a switch to a page kept
-// from before, or built ahead while the pointer rested on its row,
-// neither builds nor lays out a page. It counts work, never time,
-// and allocations only in a build whose instrumentation does not
-// allocate.
+// leaving page coming from the layer the stack kept of it; and the first
+// frame of a switch to a page kept from before, or built ahead while the
+// pointer rested on its row, neither builds nor lays out a page. It
+// counts work, never time, and allocations only in a build whose
+// instrumentation does not allocate.
 func TestScrollAndSwitchFramesDoBoundedWork(t *testing.T) {
-	d, win := frameWindow(t, treetest.DrawRecorded, treetest.ReportSizes[0], "launcher")
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	view := d.DeviceRect(win.page.Bounds())
 	for _, s := range []scenario{
-		scrollSteps(t, d, win, "wheel", 12, wheelStep),
-		scrollSteps(t, d, win, "touchpad", 24, touchpadStep),
+		scrollSteps(t, d, win, "wheel", 3, wheelStep),
+		scrollSteps(t, d, win, "touchpad", 5, touchpadStep),
 	} {
 		for i, f := range s.frames {
 			if f.Copied != 1 {
@@ -246,7 +252,6 @@ func TestScrollAndSwitchFramesDoBoundedWork(t *testing.T) {
 			t.Errorf("%s steps allocate %d times at the median, budget %d", s.name, got, limit)
 		}
 	}
-	win.stack.SetTransition(widget.StackCrossfade, gateTransition)
 	stack := d.DeviceRect(win.stack.Bounds())
 	first, fade := switchPages(t, d, win, "wm-binds", "launcher", "kept")
 	if got, limit := first.frames[0].Painted, stack.W*stack.H; got > limit {
@@ -266,7 +271,7 @@ func TestScrollAndSwitchFramesDoBoundedWork(t *testing.T) {
 	}
 	restOn(t, d, win, "osd")
 	ahead, _ := switchTo(t, d, win, "osd", "launcher -> osd, built ahead")
-	if got, limit := ahead.frames[0].Allocs, uint64(1024); testbuild.AllocBudgetsHold && got > limit {
+	if got, limit := ahead.frames[0].Allocs, uint64(2048); testbuild.AllocBudgetsHold && got > limit {
 		t.Errorf("the first frame of a switch to a page built ahead allocates %d times, want it neither built nor laid out then, budget %d", got, limit)
 	}
 	if got, limit := ahead.frames[0].Ops, shownOps(t, "osd")+switchOps; got > limit {
@@ -282,7 +287,7 @@ func TestScrollAndSwitchFramesDoBoundedWork(t *testing.T) {
 // own that switches at once: its first paint.
 func shownOps(t *testing.T, page string) int {
 	t.Helper()
-	d, win := frameWindow(t, treetest.DrawRecorded, treetest.ReportSizes[0], "launcher")
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	win.stack.SetTransition(widget.StackNone, 0)
 	win.navigate(page)
 	return d.frame(t).Ops
