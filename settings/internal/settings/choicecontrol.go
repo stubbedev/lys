@@ -7,7 +7,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -78,7 +77,7 @@ func newDropdownPick(k *kit, labels []string, selected int) *choicePick {
 func dropdownPick(k *kit, labels []string, selected int, live bool) *choicePick {
 	p := &choicePick{Box: widget.NewBox(widget.Row, 0, 0), k: k, drop: widget.NewDropdown(k.face, k.textPx(), nil, -1), live: live}
 	p.drop.OnSelect = p.picked
-	p.AppendAligned(p.drop, false, widget.AlignCenter)
+	p.AppendAligned(p.drop, true, widget.AlignCenter)
 	p.setLabels(labels, selected)
 	return p
 }
@@ -94,31 +93,24 @@ func (p *choicePick) picked(i int) {
 // value it shows rather than of its longest option: one long option
 // ("Ask the session manager…") made the page's control column that
 // wide around a three-letter value, squeezing every row's text. The
-// list still shows every option whole.
+// list still shows every option whole. A dropdown that fills takes the
+// width it is given; one that does not is capped at its value's, at
+// the start of it, the box laying it out once where it shows.
 func (p *choicePick) Measure(axis widget.Axis, forSize int) widget.Sizes {
+	if p.drop == nil {
+		return p.Box.Measure(axis, forSize)
+	}
+	limit := 0
+	if !p.fill {
+		limit = p.drop.SelectionWidth()
+	}
+	p.drop.SetMaximumSize(limit, 0)
 	s := p.Box.Measure(axis, forSize)
-	if axis != widget.Row || p.drop == nil {
+	if axis != widget.Row || !p.fill {
 		return s
 	}
 	s.Nat = max(s.Min, s.Nat-p.drop.Measure(widget.Row, forSize).Nat+p.drop.SelectionWidth())
 	return s
-}
-
-// Arrange lays the box out in r: a dropdown over r's width when it
-// fills, else as wide as the value it shows at r's start however much
-// room r leaves, its face never stretched past its value by the width of
-// its longest option.
-func (p *choicePick) Arrange(r render.Rect) {
-	p.Box.Arrange(r)
-	if p.drop == nil {
-		return
-	}
-	w := r.W
-	if !p.fill {
-		w = min(w, p.drop.SelectionWidth())
-	}
-	d := p.drop.Bounds()
-	p.drop.Arrange(render.Rect{X: r.X, Y: d.Y, W: w, H: d.H})
 }
 
 // SetAccessibleName names the segments or the dropdown.

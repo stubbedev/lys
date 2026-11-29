@@ -142,6 +142,8 @@ type mailQueryEditor struct {
 	tags    []choice
 	folders []choice
 	chips   *widget.ChipBox
+	// body holds the chips on their line, lowered to centre on add.
+	body    *widget.Box
 	add     *widget.Button
 	notice  *widget.Label
 	raw     *text
@@ -157,13 +159,15 @@ func newMailQueryEditor(k *kit, s slot, optional bool) *mailQueryEditor {
 	e.AddClass("mail-query-editor")
 	e.chips = widget.NewChipBox()
 	e.add = k.addButton("settings-mail-query-add", e.pickTerm)
-	line := &firstLineRow{Box: gapBox(widget.Row), body: e.chips, button: e.add, line: func() widget.Widget {
+	e.body = widget.NewBox(widget.Column, 0, 0)
+	e.body.Append(e.chips, false)
+	line := &firstLineRow{Box: gapBox(widget.Row), body: e.body, button: e.add, line: func() widget.Widget {
 		if e.chips.Len() > 0 {
 			return e.chips.ChipAt(0)
 		}
 		return e.chips
 	}}
-	line.AppendAligned(e.chips, true, widget.AlignStart)
+	line.AppendAligned(e.body, true, widget.AlignStart)
 	line.AppendAligned(e.add, false, widget.AlignStart)
 	e.notice = k.note(t.Get("settings-mail-query-handwritten"))
 	e.raw = newText(k, s, optional)
@@ -194,7 +198,7 @@ func (e *mailQueryEditor) refresh() {
 		chip.SetDismiss(chipRemoveName(locale.T()), func() { e.removeTerm(i) })
 		e.chips.Append(chip)
 	}
-	e.chips.SetVisible(ok)
+	e.body.SetVisible(ok)
 	e.add.SetVisible(ok)
 	e.notice.SetVisible(!ok)
 	e.toggle.SetVisible(ok)

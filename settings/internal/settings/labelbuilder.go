@@ -172,7 +172,7 @@ func (b *labelBuilder) Arrange(r render.Rect) { b.Box.Arrange(r) }
 // the title line above.
 func (b *labelBuilder) holdReset(reset *widget.Button) {
 	b.reset = reset
-	b.formatParts.InsertAligned(slices.Index(b.formatParts.Children(), widget.Widget(b.add)), reset, false, widget.AlignCenter)
+	b.formatParts.InsertAligned(slices.Index(b.formatParts.Children(), widget.Widget(b.add)), reset, false, widget.AlignStart)
 }
 
 // showReset gives the hidden reset no room on the parts' line, so the
@@ -342,54 +342,28 @@ func (b *formatParts) pickPart() {
 
 // firstLineRow is a row of chips beside a button (the add, a reset
 // before it): the body holding the chips, any line under them included,
-// sits lowered so its first line centres on the button, every other
-// child at the row's top, however many lines the chips take; the line
-// under them so stands one gap under their last line. Without a body it
-// is a plain row.
+// sits lowered by its top padding so its first line centres on the
+// button, the children beside it at the row's top, however many lines
+// the chips take; the line under them so stands one gap under their
+// last line. The row lays out once, the box placing every child, so a
+// frame finds nothing it moved to move back. Without a body it is a
+// plain row.
 type firstLineRow struct {
 	*widget.Box
-	body   widget.Widget
+	body   *widget.Box
 	line   func() widget.Widget
 	button widget.Widget
 }
 
 // lift is how far the body sits under the row's top.
 func (r *firstLineRow) lift() int {
-	if r.body == nil {
-		return 0
-	}
 	return max(0, (r.button.Measure(widget.Column, -1).Nat-r.line().Measure(widget.Column, -1).Nat)/2)
 }
 
 // Measure is the row's request, its body lowered by lift.
 func (r *firstLineRow) Measure(axis widget.Axis, forSize int) widget.Sizes {
-	s := r.Box.Measure(axis, forSize)
-	if axis != widget.Column || r.body == nil {
-		return s
+	if r.body != nil {
+		r.body.SetPadding(render.Insets{Top: r.lift()})
 	}
-	lowered := r.body.Measure(widget.Column, forSize).Nat + r.lift()
-	s.Nat, s.Min = max(s.Nat, lowered), max(s.Min, lowered)
-	return s
-}
-
-// Arrange lays the row out in rect, every child at its top but the
-// body, lowered by lift.
-func (r *firstLineRow) Arrange(rect render.Rect) {
-	r.Box.Arrange(rect)
-	if r.body == nil {
-		return
-	}
-	lift := r.lift()
-	for _, w := range r.Children() {
-		placed, ok := w.(widget.Boundser)
-		if !ok {
-			log.Panicf("settings: a %T on a chips' row has no bounds to place", w)
-		}
-		b := placed.Bounds()
-		y := rect.Y
-		if w == r.body {
-			y += lift
-		}
-		w.Arrange(render.Rect{X: b.X, Y: y, W: b.W, H: b.H})
-	}
+	return r.Box.Measure(axis, forSize)
 }

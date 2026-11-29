@@ -271,7 +271,7 @@ func TestAFormatRowsResetSitsBesideItsAdd(t *testing.T) {
 	k.store.unset("modules.clock.format")
 	r.refresh()
 	styledLayOut(k, root, 900)
-	if body := b.body.(widget.Boundser).Bounds(); r.reset.shown() || body.X+body.W+widget.Current().Spacing != b.add.Bounds().X {
+	if body := b.body.Bounds(); r.reset.shown() || body.X+body.W+widget.Current().Spacing != b.add.Bounds().X {
 		t.Errorf("with the reset hidden the parts end at %d, the add starts at %d", body.X+body.W, b.add.Bounds().X)
 	}
 }
@@ -311,4 +311,19 @@ func chipLines(b *labelBuilder) []int {
 		}
 	}
 	return tops
+}
+
+// A page holding format editors comes to rest: their parts' rows lay out
+// once, where moving the chips down after the row placed them moved them
+// back every frame, repainting them forever.
+func TestAPageOfFormatEditorsComesToRest(t *testing.T) {
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "audio")
+	if len(treetest.WithClass(win.page, "label-builder")) == 0 {
+		t.Fatal("the audio page holds no format editor")
+	}
+	for i := range 3 {
+		if f := d.frame(t); f.Painted != 0 {
+			t.Errorf("frame %d at rest paints %d device px, want none", i, f.Painted)
+		}
+	}
 }

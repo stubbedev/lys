@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
@@ -161,5 +162,28 @@ func TestTheSegmentRulePicksTheForm(t *testing.T) {
 	pickChoice(p, 3)
 	if !slices.Equal(heard, []int{3}) {
 		t.Errorf("heard %v, want the user's pick alone", heard)
+	}
+}
+
+// A page holding a dropdown laid out at another width than its own
+// request, one filling its row, comes to rest: the box lays the
+// dropdown out once where it shows, where resizing it after the box
+// placed it at its request resized it back every frame, repainting it
+// forever.
+func TestAPageWithAFillingDropdownComesToRest(t *testing.T) {
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "bluetooth")
+	resized := false
+	treetest.Walk(win.page, func(w widget.Widget) {
+		if p, ok := w.(*choicePick); ok && p.drop != nil && p.drop.Bounds().W != p.drop.Measure(widget.Row, -1).Nat {
+			resized = true
+		}
+	})
+	if !resized {
+		t.Fatal("the bluetooth page holds no dropdown laid out at another width than its request")
+	}
+	for i := range 3 {
+		if f := d.frame(t); f.Painted != 0 {
+			t.Errorf("frame %d at rest paints %d device px, want none", i, f.Painted)
+		}
 	}
 }
