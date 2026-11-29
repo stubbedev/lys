@@ -348,3 +348,37 @@ func TestListRingsTheDropRow(t *testing.T) {
 		t.Errorf("Reset kept the drop row %d", l.DropRow())
 	}
 }
+
+// Moving the drop ring damages the row it leaves and the row it
+// reaches, never the rest of the list; a ring set again where it is
+// damages nothing.
+func TestMovingTheDropRingDamagesOnlyItsRows(t *testing.T) {
+	l := NewList[*Box](boxModel{5}, 20)
+	frame := func() []render.Rect {
+		SizeWithin(l, Size{W: 100, H: 1 << 20})
+		l.Arrange(render.Rect{W: 100, H: 100})
+		rects, _ := CollectDamage(l)
+		return rects
+	}
+	frame()
+	frame()
+	row := func(i int) render.Rect { return render.Rect{Y: 20 * i, W: 100, H: 20} }
+	for _, step := range []struct {
+		to   int
+		want []render.Rect
+	}{{1, []render.Rect{row(1)}}, {3, []render.Rect{row(1), row(3)}}, {3, nil}, {-1, []render.Rect{row(3)}}} {
+		l.SetDropRow(step.to)
+		got := frame()
+		var whole, want render.Rect
+		area, wantArea := 0, 0
+		for _, r := range got {
+			whole, area = whole.Union(r), area+r.W*r.H
+		}
+		for _, r := range step.want {
+			want, wantArea = want.Union(r), wantArea+r.W*r.H
+		}
+		if whole != want || area > wantArea {
+			t.Errorf("ringing row %d damaged %v, want %v", step.to, got, step.want)
+		}
+	}
+}

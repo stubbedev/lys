@@ -65,11 +65,18 @@ func pictureFolder(t *testing.T, dir, stem string, n int) string {
 // scale num/120, every thumbnail in view landed.
 func frameBrowser(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize, grid bool) (*harness, *treetest.Frames) {
 	t.Helper()
+	return frameBrowserOver(t, mode, size, grid, Options{}, frameFolder)
+}
+
+// frameBrowserOver is frameBrowser over the folder folder writes under
+// the harness's root, browsed as o says.
+func frameBrowserOver(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize, grid bool, o Options, folder func(*testing.T, string) string) (*harness, *treetest.Frames) {
+	t.Helper()
 	treetest.PinFrameClock(t)
 	hs := newHarnessWith(t, filepath.Join(t.TempDir(), "view"), func(d *Deps) {
 		d.Animations = func() config.AnimationsConfig { return config.Defaults().Animations }
 	})
-	hs.open(t, in(Options{}, frameFolder(t, hs.root)))
+	hs.open(t, in(o, folder(t, hs.root)))
 	d := treetest.NewFrames(mode)
 	hs.run(func() {
 		if grid {

@@ -688,13 +688,22 @@ const dropRingW = 2
 
 // SetDropRow rings item i as the one a drag hovering the list would
 // drop into, the way GTK marks a drop target; -1 rings none. Reset
-// clears it.
+// clears it. Only the rows the ring leaves and reaches repaint.
 func (l *List) SetDropRow(i int) {
 	if i == l.dropRow {
 		return
 	}
+	l.invalidateRing(l.dropRow)
 	l.dropRow = i
-	l.Invalidate()
+	l.invalidateRing(i)
+}
+
+// invalidateRing repaints item i's row, where a ring over it lies,
+// when it is in view; a row out of view paints its ring as it comes.
+func (l *List) invalidateRing(i int) {
+	if r, ok := l.rows[i]; ok {
+		r.Invalidate()
+	}
 }
 
 // DropRow is the item SetDropRow rings, -1 for none.
