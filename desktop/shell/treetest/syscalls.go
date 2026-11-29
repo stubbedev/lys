@@ -2,6 +2,7 @@ package treetest
 
 import (
 	"bufio"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -151,4 +152,37 @@ func countSyscalls(trace string) (SyscallCount, error) {
 		opened(path, m[3])
 	}
 	return c, s.Err()
+}
+
+// IconThemeFixture writes, under a new directory it returns as an icon
+// base directory, a hicolor theme declaring dirs fixed-size directories
+// of one icon each, as a desktop's theme declares hundreds: what an icon
+// index build lists, for a startup gate to count. A traced child points
+// the icon lookups at it (widget.SetIconSearchPaths).
+func IconThemeFixture(t testing.TB, dirs int) string {
+	t.Helper()
+	base := t.TempDir()
+	theme := filepath.Join(base, "hicolor")
+	var index strings.Builder
+	index.WriteString("[Icon Theme]\nName=Hicolor\nDirectories=")
+	names := make([]string, dirs)
+	for i := range dirs {
+		names[i] = fmt.Sprintf("%dx%d/apps", 8+i, 8+i)
+	}
+	index.WriteString(strings.Join(names, ","))
+	index.WriteString("\n")
+	for i, name := range names {
+		fmt.Fprintf(&index, "\n[%s]\nSize=%d\nType=Fixed\n", name, 8+i)
+		dir := filepath.Join(theme, name)
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "fixture-"+strconv.Itoa(i)+".png"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(theme, "index.theme"), []byte(index.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return base
 }

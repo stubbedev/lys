@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/icons"
 )
 
 // The traced child counts the files its work opens, and only those: a
@@ -51,5 +53,18 @@ func TestSyscallsCountNothingForNoWork(t *testing.T) {
 	counts, traced := Syscalls(t, nil, 1, func(*testing.T) {})
 	if traced && counts[0].Opened != 0 {
 		t.Errorf("a work doing nothing opened %d files: %v", counts[0].Opened, counts[0].Paths)
+	}
+}
+
+// The fixture theme holds one icon in each directory it declares, at
+// that directory's size, and nothing else.
+func TestIconThemeFixtureDeclaresItsDirectories(t *testing.T) {
+	c := icons.New("hicolor")
+	c.SetSearchPaths([]string{IconThemeFixture(t, 3)})
+	if _, err := c.Lookup("fixture-2", 10, 120); err != nil {
+		t.Errorf("the fixture's third icon is not found at its size: %v", err)
+	}
+	if _, err := c.Lookup("fixture-3", 11, 120); err == nil {
+		t.Error("a fixture of three directories holds a fourth icon")
 	}
 }
