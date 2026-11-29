@@ -353,6 +353,7 @@ func (sc *Scratch) parse(d *decl, vars *Vars, cx *ctx) (*Values, bool) {
 	dep, usedRem := cx.dep, cx.usedRem
 	cx.dep, cx.usedRem = false, false
 	e.ok = d.parse(ts, cx, &e.v)
+	sc.parses++
 	if d.subs != nil && !cx.dep {
 		p := &varParse{toks: slices.Clone(ts), v: e.v, ok: e.ok}
 		if cx.usedRem {

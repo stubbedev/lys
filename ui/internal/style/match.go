@@ -239,6 +239,9 @@ type Scratch struct {
 	// subBuf is the var() substitution buffer the per-node parse
 	// reuses: a parse reads the substituted tokens and keeps none.
 	subBuf []token
+	// parses counts the declaration values the computes parsed, what
+	// the parse caches save.
+	parses int
 	// customBufs are the custom properties' substitution buffers, one
 	// per var() nesting depth: a reference resolves one depth deeper,
 	// so the buffers of the substitutions it runs inside stay intact.

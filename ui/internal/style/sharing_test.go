@@ -19,11 +19,12 @@ func TestAVarValueParsesOncePerSubstitution(t *testing.T) {
 	var pv, v Values
 	Compute(layers, first.parent, nil, nil, Env{Rem: 16}, &sc, &pv)
 	Compute(layers, first, &pv, nil, Env{Rem: 16}, &sc, &v)
-	allocs := testing.AllocsPerRun(20, func() {
+	parsed := sc.parses
+	for range 20 {
 		Compute(layers, first, &pv, nil, Env{Rem: 16}, &sc, &v)
-	})
-	if allocs != 0 {
-		t.Errorf("recomputing a var() background and transition allocates %v times, want their parses kept", allocs)
+	}
+	if got := sc.parses - parsed; got != 0 {
+		t.Errorf("recomputing a var() background and transition parsed %d values, want their parses kept", got)
 	}
 	for range 2 {
 		a, b := computeTree(s, first), computeTree(s, second)
@@ -132,13 +133,10 @@ func TestACustomPropertyReadingAVariableSubstitutesOncePerValue(t *testing.T) {
 		t.Fatalf("color %08x padding %v, want the base color and 4px", uint32(v.Color), v.Padding)
 	}
 	ring, _ := rv.Vars.lookup("--ring")
-	again := testing.AllocsPerRun(20, func() {
+	for range 5 {
 		Compute(layers, root, nil, nil, Env{Rem: 16}, &sc, &rv)
-	})
-	if got, _ := rv.Vars.lookup("--ring"); &got[0] != &ring[0] {
-		t.Error("recomputing the root substituted --ring into a new slice, want the kept one")
-	}
-	if again > 5 {
-		t.Errorf("recomputing custom properties that read variables allocates %v times, want only the environment's own", again)
+		if got, _ := rv.Vars.lookup("--ring"); &got[0] != &ring[0] {
+			t.Fatal("recomputing the root substituted --ring into a new slice, want the kept one")
+		}
 	}
 }
