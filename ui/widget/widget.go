@@ -950,17 +950,17 @@ func hasRelink(p Widget) {
 
 // LayoutPending reports whether w's cached measure is stale - a
 // descendant was parented, restyled or resized since - so a host that
-// just arranged it must measure and arrange again before painting.
+// just arranged it must measure and arrange again before painting. A
+// wrapper with no cache of its own, nodeless or defined outside the kit
+// on a Base whose cache flags its Measure never settles (the inspector
+// overlay), leaves it to what it holds.
 func LayoutPending(w Widget) bool {
-	if n := nodeOf(w); n != nil {
-		return n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load() || n.relayoutSeen != relayoutGen.Load() || n.scratch().varsSeen != varGen.Load()
+	n := nodeOf(w)
+	if _, outside := w.(uncachedMeasure); outside || n == nil {
+		c, ok := w.(childser)
+		return ok && slices.ContainsFunc(c.Children(), LayoutPending)
 	}
-	// A pass-through wrapper (the inspector overlay) owns no cache:
-	// what it wraps decides.
-	if c, ok := w.(childser); ok {
-		return slices.ContainsFunc(c.Children(), LayoutPending)
-	}
-	return false
+	return n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load() || n.relayoutSeen != relayoutGen.Load() || n.scratch().varsSeen != varGen.Load()
 }
 
 // parentOf returns w's parent, or nil.

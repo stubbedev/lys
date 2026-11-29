@@ -14,6 +14,12 @@ type Base struct {
 	scroll      baseScroll
 }
 
+// uncachedMeasure is a widget whose Measure answers without the kit's
+// measure cache, so its node's layout flags never settle.
+type uncachedMeasure interface{ measuresUncached() }
+
+func (*Base) measuresUncached() {}
+
 // NewBase returns a zero Base for embedding:
 //
 //	type ruler struct {

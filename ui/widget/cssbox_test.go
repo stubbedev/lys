@@ -641,6 +641,32 @@ func TestInvalidationClimbsPastAnUncachedWidget(t *testing.T) {
 	}
 }
 
+// A tree's top that is an uncached Base wrapper, as a window's
+// inspector overlay is, settles once what it holds is laid out: its own
+// flags, which its Measure never clears, keep no layout pending for
+// good; a change inside it still does.
+func TestLayoutPendingUnderAnUncachedTopSettles(t *testing.T) {
+	inner := NewBox(Column, 0, 0)
+	inner.Append(NewSpacer(10, 10), false)
+	top := &uncached{child: inner}
+	lay := func() {
+		SizeWithin(top, Size{W: 100, H: 100})
+		top.Arrange(render.Rect{W: 100, H: 100})
+	}
+	lay()
+	inner.Append(NewSpacer(10, 20), false)
+	if !LayoutPending(top) {
+		t.Fatal("a child appended under the wrapper left no layout pending")
+	}
+	for range 4 {
+		lay()
+		if !LayoutPending(top) {
+			return
+		}
+	}
+	t.Error("the wrapper still reports layout pending after four passes")
+}
+
 // TestEntryHonorsItsMargin pins the field inside the stylesheet's
 // margin: it measures the margin in and arranges its field (and hit
 // area) inside it, as every CSS box does. A save-name field styled
