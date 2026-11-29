@@ -3211,13 +3211,15 @@
   },
   "lib/avif": {
     "imports": [
-      "lib/intconv"
+      "lib/intconv",
+      "lib/third_party/dav1d"
     ],
     "external": [
       "encoding/binary",
       "errors",
       "fmt",
       "image",
+      "image/color",
       "math",
       "runtime",
       "slices",
@@ -3229,7 +3231,6 @@
       "bufio",
       "bytes",
       "compress/gzip",
-      "image/color",
       "image/png",
       "io",
       "os",
