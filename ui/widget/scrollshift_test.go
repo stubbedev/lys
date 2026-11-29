@@ -375,3 +375,43 @@ func TestAnOverlappingSiblingIsOwedWhereItStandsAndWhereTheMoveCarriedIt(t *test
 		t.Errorf("repainted %d px, want the strip and the sibling twice, at most %d", painted, limit)
 	}
 }
+
+// A restyle from above that changes nothing, after scroll steps left
+// rows out of view culled where the cull found them, lays those rows out
+// again without owing the view the places they were culled at: they
+// never painted there.
+func TestARestyleOverCulledRowsOwesTheViewNothing(t *testing.T) {
+	face := entryFace(t)
+	col := NewBox(Column, 0, 0)
+	for i := range 200 {
+		row := NewBox(Row, 4, 0)
+		row.Append(NewLabel(face, 14, fmt.Sprintf("row %d", i), 0), true)
+		row.Append(NewLabel(face, 14, "value", 0), false)
+		col.Append(row, false)
+	}
+	sc := NewScroll(col)
+	r := render.Rect{W: 400, H: 300}
+	root := NewBox(Column, 0, 0).Append(sc, true)
+	frame := func() []render.Rect {
+		for range 2 {
+			SizeWithin(root, Size{W: r.W, H: r.H})
+			root.Arrange(r)
+		}
+		rects, _, _ := (&DamageCollector{}).CollectFrame(root)
+		return rects
+	}
+	frame()
+	for range 40 {
+		sc.ScrollPixels(0, 20)
+		frame()
+	}
+	sc.SetOffset(0, 0)
+	frame()
+	if got := frame(); len(got) != 0 {
+		t.Fatalf("a settled scroll owes %v", got)
+	}
+	restyleSubtree(root)
+	if got := frame(); len(got) != 0 {
+		t.Errorf("a restyle that changed nothing owes %v", got)
+	}
+}

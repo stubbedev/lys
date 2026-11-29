@@ -57,8 +57,10 @@ type Label struct {
 	// pretty keeps a wrapped paragraph from ending in a lone word
 	// (SetPrettyWrap).
 	pretty bool
-	// flow narrows the first rows for a float beside them (setFlow).
-	flow labelFlow
+	// flow narrows the first rows for a float beside them (setFlow);
+	// flowShown is the flow the label was last arranged with, which a
+	// parent trying another flow on the way to the same one keeps.
+	flow, flowShown labelFlow
 	// maxChars caps the natural width at that many approximate
 	// character widths (GTK max-width-chars); 0 is uncapped.
 	maxChars int
@@ -106,7 +108,6 @@ func (l *Label) setFlow(f labelFlow) {
 	}
 	l.flow = f
 	l.dropMeasureCache()
-	l.Invalidate()
 }
 
 type wrapMemo struct {
@@ -763,6 +764,10 @@ func prettyRows(k wrapKey, lines []string) []string {
 func (l *Label) Arrange(r render.Rect) {
 	border, _ := boxRects(boxOf(l.style(l), render.Insets{}), r)
 	l.node.Arrange(border)
+	if l.flow != l.flowShown {
+		l.flowShown = l.flow
+		l.Invalidate()
+	}
 }
 
 // Paint draws the label's CSS layers (when the stylesheet gives it

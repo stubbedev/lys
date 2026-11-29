@@ -12,8 +12,12 @@ type treeState struct {
 	shift       shiftState
 	shiftBroken bool
 	culled      int
-	volatility  uint64
-	stickiness  uint64
+	// unculling counts the culled subtrees being arranged: their
+	// widgets' bounds are those of a cull that left them off the view,
+	// never painted there, so a move owes none of the old rects.
+	unculling  int
+	volatility uint64
+	stickiness uint64
 
 	boxShares   depthStack[int]
 	boxReqs     depthStack[Sizes]

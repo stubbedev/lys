@@ -77,8 +77,29 @@ func (s *Stack) Add(name string, w Widget) *Stack {
 	if s.visible == "" {
 		s.visible = name
 	}
-	s.InvalidateLayout()
+	s.pagesChanged(s.shows(name))
 	return s
+}
+
+// shows reports whether the page under name is on screen: the visible
+// one, or the one a switch is leaving.
+func (s *Stack) shows(name string) bool { return name == s.visible || name == s.prev }
+
+// pagesChanged owes the layout a change of a page: one that shows owes
+// the stack's pixels too, a hidden one only its measure, so adding or
+// dropping a page out of sight repaints nothing.
+func (s *Stack) pagesChanged(shown bool) {
+	if shown {
+		s.InvalidateLayout()
+		return
+	}
+	shapeGen.Add(1)
+	s.measureDirty, s.relayout = true, true
+	s.dropMeasureCache()
+	s.layout.dropExpand()
+	s.markBranchStale()
+	markDamage()
+	s.markSubLayout()
 }
 
 // Insert puts a child under name at position i of the page order
@@ -117,6 +138,7 @@ func (s *Stack) Remove(name string) bool {
 	}
 	notifyRemoved(w)
 	s.forget(w)
+	shown := s.shows(name)
 	delete(s.kids, name)
 	s.order = slices.DeleteFunc(s.order, func(n string) bool { return n == name })
 	if s.visible == name {
@@ -126,7 +148,7 @@ func (s *Stack) Remove(name string) bool {
 		s.prev = ""
 	}
 	clearParents(w)
-	s.InvalidateLayout()
+	s.pagesChanged(shown)
 	return true
 }
 

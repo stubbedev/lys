@@ -61,6 +61,11 @@ func arrangeAt(w Widget, v *style.Values, r render.Rect) {
 	}
 	if n != nil {
 		n.slot, n.slotSet = r, true
+		if n.culled {
+			t := n.scratch()
+			t.unculling++
+			defer func() { t.unculling-- }()
+		}
 	}
 	w.Arrange(r)
 }

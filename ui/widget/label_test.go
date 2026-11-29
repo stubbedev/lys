@@ -321,3 +321,30 @@ func TestAPrettyWrappedLabelEndsInNoLoneWord(t *testing.T) {
 		t.Errorf("pretty rows %q where the last row holds two words, want the plain %q", got, want)
 	}
 }
+
+// A parent trying another flow for a label on its way to the one it
+// had (an item measuring its description without the float, then with
+// it) owes no repaint; landing on another flow owes the label's.
+func TestALabelRepaintsOnlyForTheFlowItIsArrangedWith(t *testing.T) {
+	face := entryFace(t)
+	l := NewLabel(face, 14, "a description that wraps under the actions beside it and on", 0)
+	l.SetWrap(true)
+	r := render.Rect{W: 120, H: 200}
+	beside := labelFlow{cut: 40, rows: 1}
+	arrange := func(f labelFlow) []render.Rect {
+		l.setFlow(labelFlow{})
+		l.Measure(Column, r.W)
+		l.setFlow(f)
+		l.Measure(Column, r.W)
+		l.Arrange(r)
+		rects, _ := CollectDamage(l)
+		return rects
+	}
+	arrange(beside)
+	if got := arrange(beside); len(got) != 0 {
+		t.Errorf("laying the label out again with the flow it had owes %v", got)
+	}
+	if got := arrange(labelFlow{}); len(got) == 0 {
+		t.Error("a label arranged with another flow owes nothing")
+	}
+}

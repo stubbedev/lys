@@ -754,7 +754,9 @@ func (n *node) Arrange(r render.Rect) {
 		shapeGen.Add(1)
 	}
 	if !t.shift.shifted && !n.bounds.Empty() && r != n.bounds {
-		n.InvalidateRect(n.ink.Grow(n.bounds))
+		if t.unculling == 0 {
+			n.InvalidateRect(n.ink.Grow(n.bounds))
+		}
 		n.Invalidate()
 	}
 	// A resized query container's descendants recompute their

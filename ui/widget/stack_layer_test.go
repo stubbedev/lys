@@ -189,3 +189,33 @@ func TestAStackLetsItsKeptLayerGo(t *testing.T) {
 		}
 	})
 }
+
+func TestAPageAddedOrDroppedOutOfSightRepaintsNothing(t *testing.T) {
+	c := pinAnimClock(t)
+	s, _, _, frame := layeredStack(t, c)
+	var damage DamageCollector
+	owes := func() []render.Rect {
+		SizeWithin(s, Size{W: 80, H: 60})
+		s.Arrange(render.Rect{X: 20, Y: 20, W: 40, H: 20})
+		rects, _ := damage.Collect(s)
+		return rects
+	}
+	frame()
+	owes()
+	s.Add("c", &solidLeaf{sz: Size{W: 40, H: 20}})
+	if got := owes(); len(got) != 0 {
+		t.Errorf("a page added out of sight owes %v", got)
+	}
+	s.Remove("c")
+	if got := owes(); len(got) != 0 {
+		t.Errorf("a page dropped out of sight owes %v", got)
+	}
+	s.Add("a", &solidLeaf{sz: Size{W: 40, H: 20}})
+	if got := owes(); len(got) == 0 {
+		t.Error("the page shown, replaced, owes nothing")
+	}
+	s.Remove("a")
+	if got := owes(); len(got) == 0 {
+		t.Error("the page shown, dropped, owes nothing")
+	}
+}
