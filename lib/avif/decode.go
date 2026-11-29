@@ -224,7 +224,7 @@ func limitedToFull(v uint16, depth int) uint16 {
 // planes once the caller is done with them.
 func (s source) decode(what string) (planes, signal, func(), error) {
 	if s.rows == 0 {
-		pic, err := s.tiles[0].decode()
+		pic, err := s.tiles[0].decode(s, 0)
 		if err != nil {
 			return planes{}, signal{}, nil, fmt.Errorf("avif: %s item %d: %w", what, s.id, err)
 		}
@@ -264,7 +264,7 @@ func (s source) decode(what string) (planes, signal, func(), error) {
 // its own part of out, a subsampled grid's tiles being of even size.
 func (s source) decodeTile(out *planes, i int) (signal, error) {
 	t := s.tiles[i]
-	pic, err := t.decode()
+	pic, err := t.decode(s, 1)
 	if err != nil {
 		return signal{}, err
 	}
@@ -322,11 +322,26 @@ func (p *planes) paste(tile planes, x, y int) {
 	}
 }
 
+// frameSizeLimit is the most pixels a frame of c may have: its ispe's
+// area, or its source's for an alpha item without one, so a stream
+// claiming more fails before dav1d allocates for it.
+func (c coded) frameSizeLimit(s source) int {
+	if c.width != 0 {
+		return c.width * c.height
+	}
+	return s.width * s.height
+}
+
 // decode decodes one item's data as its a1op and lsel say: the first
 // picture of its operating point, or with a layer selected, every
 // layer's until the selected one's.
-func (c coded) decode() (*dav1d.Picture, error) {
-	settings := dav1d.Settings{OperatingPoint: c.layers.operatingPoint, AllLayers: c.layers.layer != noLayer}
+func (c coded) decode(s source, threads int) (*dav1d.Picture, error) {
+	settings := dav1d.Settings{
+		OperatingPoint: c.layers.operatingPoint,
+		AllLayers:      c.layers.layer != noLayer,
+		FrameSizeLimit: c.frameSizeLimit(s),
+		Threads:        threads,
+	}
 	if c.layers.layer == noLayer {
 		return dav1d.DecodeStill(c.data, settings)
 	}
@@ -347,10 +362,11 @@ func (c coded) decode() (*dav1d.Picture, error) {
 // yield until it returns false. An alpha sample that shows no frame
 // keeps the last alpha frame, as libavif keeps it.
 func (s sequence) decode(yield func(int, image.Image) bool) error {
-	color := dav1d.NewDecoder(dav1d.Settings{})
+	limit := dav1d.Settings{FrameSizeLimit: s.width * s.height}
+	color := dav1d.NewDecoder(limit)
 	var alpha *dav1d.Decoder
 	if s.alpha != nil {
-		alpha = dav1d.NewDecoder(dav1d.Settings{})
+		alpha = dav1d.NewDecoder(limit)
 	}
 	var lastAlpha *dav1d.Picture
 	defer func() {

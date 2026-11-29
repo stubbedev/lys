@@ -148,7 +148,8 @@ func codedItem(t *testing.T, name string, id uint32) []byte {
 }
 
 // A picture whose stream does not decode, or decodes unlike its
-// container says, fails with an error saying which item, and a
+// container says, fails with an error saying which item; a frame
+// larger than its ispe fails before dav1d allocates for it; and a
 // stream cut short fails without panicking.
 func TestUndecodablePicturesFail(t *testing.T) {
 	small := codedItem(t, "yuv420-8-bt601.avif", 1)
@@ -157,6 +158,7 @@ func TestUndecodablePicturesFail(t *testing.T) {
 		want string
 	}{
 		"a size unlike ispe": {heifFile(1, []testItem{{id: 1, typ: "av01", data: small, props: []testProp{ispeProp(64, 64), av1CProp}}}, nil), "ispe says 64x64"},
+		"a frame past ispe":  {heifFile(1, []testItem{{id: 1, typ: "av01", data: small, props: []testProp{ispeProp(16, 16), av1CProp}}}, nil), "exceeds the limit of 256 pixels"},
 		"a depth unlike av1C": {heifFile(1, []testItem{{id: 1, typ: "av01", data: small, props: []testProp{
 			ispeProp(37, 23), {box: mkbox("av1C", []byte{0x81, 0x00, 0x4c, 0x00}), essential: true},
 		}}}, nil), "av1C says 10 bits"},

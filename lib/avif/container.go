@@ -283,6 +283,9 @@ func (f *file) alphaSource(it *item, color source) (*source, bool, error) {
 		if err := checkAlphaTransforms(a, it); err != nil {
 			return nil, false, err
 		}
+		if s.width == 0 {
+			s.width, s.height = color.width, color.height
+		}
 		return &s, it.premBy == a.id, nil
 	}
 	if it.typ != "grid" {
