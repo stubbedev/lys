@@ -4926,6 +4926,18 @@ func ThemeIconFallback(name string, size int) *IconBuilder {
 	return b
 }
 
+// IconState calls (*widget.Icon).SetIconState.
+func (b *IconBuilder) IconState(name string) *IconBuilder {
+	b.do(func(s *Scope, w *widget.Icon) { w.SetIconState(name) })
+	return b
+}
+
+// WatchIconState re-applies SetIconState with get's value after every update.
+func (b *IconBuilder) WatchIconState(get func() string) *IconBuilder {
+	b.watch(func(w *widget.Icon) { w.SetIconState(get()) })
+	return b
+}
+
 // ThemeName calls (*widget.Icon).SetThemeName.
 func (b *IconBuilder) ThemeName(name string) *IconBuilder {
 	b.do(func(s *Scope, w *widget.Icon) { w.SetThemeName(name) })
