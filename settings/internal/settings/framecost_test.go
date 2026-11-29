@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -22,6 +24,7 @@ type frames struct {
 	timers  []windowTimer
 	owed    frameStat
 	pointer *widget.Router
+	theme   *apptheme.Theme
 }
 
 type windowTimer struct {
@@ -89,9 +92,9 @@ func frameWindow(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize,
 	cfg := k.store.svc.Config()
 	d := &frames{Frames: treetest.NewFrames(mode)}
 	win := newWindow(k, cfg, d.after)
-	theme := apptheme.New(cfg)
-	theme.Attach(win.root)
-	d.Start(t, win.root, size.W, size.H, size.Num, theme.RenderPalette().Surface)
+	d.theme = apptheme.New(cfg)
+	d.theme.Attach(win.root)
+	d.Start(t, win.root, size.W, size.H, size.Num, d.theme.RenderPalette().Surface)
 	d.pointer = &widget.Router{Root: win.root}
 	d.pointer.Move(widget.Point{X: size.W - 1, Y: size.H - 1})
 	win.navigate(page)
@@ -308,6 +311,67 @@ func TestScrollAndSwitchFramesDoBoundedWork(t *testing.T) {
 	}
 	if got, limit := win.results.rebound-rebound, len(typed.frames)*win.results.bound; got > limit {
 		t.Errorf("%s rebound %d result rows, want at most the %d in view a key", typed.name, got, limit)
+	}
+}
+
+// TestResizeFocusAndThemeFramesDoBoundedWork is the gate of the
+// interactions a window owes as much as a scroll: an edge drag, a frame
+// a configure, lays the page out once and readies its pixel buffer
+// only as it outgrows it, allocating little; a Tab step through the
+// sidebar repaints the two focus rings and nothing else; and an accent
+// change restyles the window in one frame and then rests. It counts
+// work, never time.
+func TestResizeFocusAndThemeFramesDoBoundedWork(t *testing.T) {
+	size := gateSize()
+	d, win := frameWindow(t, treetest.DrawRecorded, size, "launcher")
+	drag := scenario{name: "edge drag"}
+	buffers := 0
+	for i := range 60 {
+		step := min(i, 59-i) + 1
+		d.Resize(size.W-12*step, size.H-8*step)
+		f := d.frame(t)
+		drag.frames = append(drag.frames, f)
+		buffers += f.Buffers
+		if f.Arranges > 1 {
+			t.Errorf("resize frame %d arranged the root %d times, want once", i, f.Arranges)
+		}
+	}
+	if got, limit := median(drag.frames, func(f frameStat) uint64 { return f.Allocs }), uint64(128); testbuild.AllocBudgetsHold && got > limit {
+		t.Errorf("a resize frame allocates %d times at the median, budget %d", got, limit)
+	}
+	if buffers > 0 {
+		t.Errorf("a drag within the window's first size readied %d pixel buffers, want none", buffers)
+	}
+	d.Resize(size.W, size.H)
+	settle(t, d)
+	d.input(func() { d.pointer.SetFocus(win.search) })
+	settle(t, d)
+	for i := range 12 {
+		d.input(func() { d.pointer.FocusNext() })
+		f := d.frame(t)
+		focused, _ := d.pointer.Focused().(widget.Boundser)
+		if focused == nil {
+			t.Fatalf("Tab step %d focuses %T, which has no bounds", i, d.pointer.Focused())
+		}
+		ring := d.DeviceRect(render.Insets{Top: 4, Right: 4, Bottom: 4, Left: 4}.Grow(focused.Bounds()))
+		if got, limit := f.Painted, 2*ring.W*ring.H; got > limit {
+			t.Errorf("Tab step %d onto %T paints %d device px, want the two focus rings, at most %d", i, d.pointer.Focused(), got, limit)
+		}
+		if got, limit := f.Allocs, uint64(128); testbuild.AllocBudgetsHold && got > limit {
+			t.Errorf("Tab step %d allocates %d times, budget %d", i, got, limit)
+		}
+	}
+	settle(t, d)
+	next := *win.k.store.svc.Config()
+	next.Styling.Palette.Primary, _ = config.ParseHexColor("#ff8800")
+	d.input(func() { d.theme.SetConfig(&next) })
+	if f := d.frame(t); f.Arranges > 2 {
+		t.Errorf("the accent change arranged the root %d times, want at most twice", f.Arranges)
+	}
+	for i := range 3 {
+		if f := d.frame(t); f.Painted > d.DeviceRect(render.Rect{W: size.W, H: size.H}).W*8 {
+			t.Errorf("frame %d after the accent change still paints %d device px, want the window at rest", i+1, f.Painted)
+		}
 	}
 }
 

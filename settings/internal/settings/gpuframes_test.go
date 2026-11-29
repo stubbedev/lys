@@ -60,3 +60,34 @@ func TestGPUFramesDoBoundedWork(t *testing.T) {
 		}
 	}
 }
+
+// On the Vulkan path a window's edge drag allocates no device memory a
+// frame at the median, and moving back to a scale it showed before
+// uploads no texture and allocates nothing: its glyphs and icons at that
+// scale are still held.
+func TestGPUResizeAndScaleReuseWhatTheyHold(t *testing.T) {
+	if !gputest.Enabled() {
+		t.Skip("LYS_TEST_GPU names no device")
+	}
+	size := treetest.ReportSizes[0]
+	d, _ := frameWindow(t, treetest.DrawGPU, size, "launcher")
+	drag := scenario{name: "edge drag"}
+	for i := range 20 {
+		step := min(i, 19-i) + 1
+		d.Resize(size.W-12*step, size.H-8*step)
+		drag.frames = append(drag.frames, d.frame(t))
+	}
+	if got := median(drag.frames, func(f frameStat) int { return f.GPU.MemoryAllocations }); got != 0 {
+		t.Errorf("a resize frame allocates device memory %d times at the median, want none", got)
+	}
+	d.Resize(size.W, size.H)
+	for _, num := range []int{120, size.Num} {
+		d.SetScale(num)
+		d.frame(t)
+		settle(t, d)
+	}
+	d.SetScale(120)
+	if g := d.frame(t).GPU; g.TextureUploads != 0 || g.MemoryAllocations != 0 {
+		t.Errorf("moving back to scale 1 uploaded %d textures and allocated device memory %d times, want none: %+v", g.TextureUploads, g.MemoryAllocations, g)
+	}
+}
