@@ -22,6 +22,17 @@ let
     MimeType=${mimeType};
   '';
 
+  probeType = "application/x-lys-probe";
+  probeMime = pkgs.writeTextDir "share/mime/packages/lys-probe.xml" ''
+    <?xml version="1.0" encoding="UTF-8"?>
+    <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+      <mime-type type="${probeType}">
+        <comment>lys probe document</comment>
+        <glob pattern="*.lysprobe"/>
+      </mime-type>
+    </mime-info>
+  '';
+
   flatWallpaper =
     pkgs.runCommand "flat-wallpaper.png" { nativeBuildInputs = [ pkgs.imagemagick ]; }
       ''
@@ -64,6 +75,8 @@ in
   home.".local/share/applications/lys-probe-other.desktop" = probeEntry "other" "x-scheme-handler/https";
   home.".local/share/applications/lys-probe-a.desktop" = probeEntry "a" "x-scheme-handler/lysprobe";
   home.".local/share/applications/lys-probe-b.desktop" = probeEntry "b" "x-scheme-handler/lysprobe";
+  home.".local/share/applications/lys-probe-c.desktop" = probeEntry "c" probeType;
+  home.".local/share/applications/lys-probe-d.desktop" = probeEntry "d" probeType;
 
   home.".config/lys-shell/config.yaml" = builtins.toJSON {
     login.lock = {
@@ -131,6 +144,7 @@ in
       pkgs.grim
       pkgs.file
       pkgs.libnotify
+      probeMime
     ];
   };
 
@@ -595,6 +609,44 @@ in
         machine.send_key("esc")
         wait("the app chooser to close", lambda: not app_chooser_shown(), tries=30)
         machine.fail("test -e /tmp/lys/opened-a -o -e /tmp/lys/opened-b")
+
+        def dialogs_opened():
+            return sum(1 for e in events("layer") if e["namespace"] == "lys-shell-portal-dialog" and e["change"] == "open")
+
+        def opened_probe():
+            return [p for p in ("c", "d") if machine.execute(f"test -s /tmp/lys/opened-{p}")[0] == 0]
+
+        notes = "/tmp/lys/notes.lysprobe"
+        machine.succeed(f"printf lys > {notes}", f"chmod 0644 {notes}")
+        xdg_open(notes)
+        wait("lys-shell's app chooser for a file type with no default", app_chooser_shown, tries=30)
+        time.sleep(1)
+        shot("17-always-use-chooser")
+        # From the search: the list, its two rows, then "Always use";
+        # Space ticks it. Cancel, Open and the search wrap back to the
+        # list, whose Down selects the first app and Return opens it.
+        for key in ["tab"] * 4 + ["spc"] + ["tab"] * 4 + ["down", "ret"]:
+            machine.send_key(key)
+            time.sleep(0.3)
+        wait("the app picked with always use to open the file", lambda: len(opened_probe()) == 1, tries=30)
+        wait("the app chooser to close", lambda: not app_chooser_shown(), tries=30)
+        picked = opened_probe()[0]
+        target, launched_from = machine.succeed(f"cat /tmp/lys/opened-{picked}").strip().split("|")
+        print("always use:", picked, target, launched_from)
+        if not target.endswith(notes) or not launched_from.endswith(f"/lys-probe-{picked}.desktop"):
+            raise Exception(f"always use opened {target} from {launched_from!r}, want {notes} in lys-probe-{picked}")
+        machine.succeed(f"grep -qx '${probeType}=lys-probe-{picked}.desktop;' /home/${user}/.config/mimeapps.list")
+        machine.succeed(f"rm /tmp/lys/opened-{picked}")
+
+        asked = dialogs_opened()
+        xdg_open(notes)
+        wait("xdg-open to open the file in the app always used", lambda: len(opened_probe()) == 1, tries=30)
+        time.sleep(2)
+        shot("18-always-used-without-chooser")
+        if opened_probe() != [picked]:
+            raise Exception(f"xdg-open after always use opened {opened_probe()}, want lys-probe-{picked}")
+        if dialogs_opened() != asked:
+            raise Exception("xdg-open after always use showed the app chooser again")
 
     finally:
         logs()
