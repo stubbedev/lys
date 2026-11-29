@@ -201,11 +201,22 @@ func generateGrainUV444(buf, bufY []Grain, data *levels.FilmGrainData, uv, bitde
 	generateGrainUV(buf, bufY, data, uv, 0, 0, bitdepthMax)
 }
 
-func sampleLUT(grainLUT []Grain, offsets *[2][2]int, subx, suby, bx, by, x, y int) int {
-	randval := offsets[bx][by]
-	offx := 3 + (2>>subx)*(3+(randval>>4))
-	offy := 3 + (2>>suby)*(3+(randval&0xF))
-	return int(grainLUT[offy+y+(BlockSize>>suby)*by][offx+x+(BlockSize>>subx)*bx])
+type lutOrigins struct{ x, y [2][2]int }
+
+func newLUTOrigins(offsets *[2][2]int, subx, suby int) lutOrigins {
+	var o lutOrigins
+	for bx := range 2 {
+		for by := range 2 {
+			randval := offsets[bx][by]
+			o.x[bx][by] = 3 + (2>>subx)*(3+(randval>>4)) + (BlockSize>>subx)*bx
+			o.y[bx][by] = 3 + (2>>suby)*(3+(randval&0xF)) + (BlockSize>>suby)*by
+		}
+	}
+	return o
+}
+
+func (o *lutOrigins) sample(grainLUT []Grain, bx, by, x, y int) int {
+	return int(grainLUT[o.y[bx][by]+y][o.x[bx][by]+x])
 }
 
 func rowSeeds(data *levels.FilmGrainData, rowNum int) (seed [2]uint32, rows int) {
@@ -234,6 +245,7 @@ func fgy32x32xn[P levels.Pixel](dst, src []P, stride int, data *levels.FilmGrain
 		minValue, maxValue = 16<<bdm8, 235<<bdm8
 	}
 	scalingShift := uint(data.ScalingShift)
+	noiseRound := (1 << scalingShift) >> 1
 	w := &overlapWeights
 
 	var offsets [2][2]int
@@ -262,13 +274,20 @@ func fgy32x32xn[P levels.Pixel](dst, src []P, stride int, data *levels.FilmGrain
 			dst[i] = P(iclip(s+noise, minValue, maxValue))
 		}
 
+		o := newLUTOrigins(&offsets, 0, 0)
+		offx, offy := o.x[0][0], o.y[0][0]
 		for y := ystart; y < bh; y++ {
-			for x := xstart; x < bw; x++ {
-				addNoise(x, y, sampleLUT(grainLUT, &offsets, 0, 0, 0, 0, x, y))
+			grain := grainLUT[offy+y][offx+xstart : offx+bw]
+			s := src[y*stride+bx+xstart:][:len(grain)]
+			d := dst[y*stride+bx+xstart:][:len(grain)]
+			for x, g := range grain {
+				v := int(s[x])
+				noise := (int(scaling[v])*int(g) + noiseRound) >> scalingShift
+				d[x] = P(min(max(v+noise, minValue), maxValue))
 			}
 			for x := range xstart {
-				grain := sampleLUT(grainLUT, &offsets, 0, 0, 0, 0, x, y)
-				old := sampleLUT(grainLUT, &offsets, 0, 0, 1, 0, x, y)
+				grain := o.sample(grainLUT, 0, 0, x, y)
+				old := o.sample(grainLUT, 1, 0, x, y)
 				grain = round2(old*w[x][0]+grain*w[x][1], 5)
 				addNoise(x, y, iclip(grain, grainMin, grainMax))
 			}
@@ -276,19 +295,19 @@ func fgy32x32xn[P levels.Pixel](dst, src []P, stride int, data *levels.FilmGrain
 
 		for y := range ystart {
 			for x := xstart; x < bw; x++ {
-				grain := sampleLUT(grainLUT, &offsets, 0, 0, 0, 0, x, y)
-				old := sampleLUT(grainLUT, &offsets, 0, 0, 0, 1, x, y)
+				grain := o.sample(grainLUT, 0, 0, x, y)
+				old := o.sample(grainLUT, 0, 1, x, y)
 				grain = round2(old*w[y][0]+grain*w[y][1], 5)
 				addNoise(x, y, iclip(grain, grainMin, grainMax))
 			}
 			for x := range xstart {
-				top := sampleLUT(grainLUT, &offsets, 0, 0, 0, 1, x, y)
-				old := sampleLUT(grainLUT, &offsets, 0, 0, 1, 1, x, y)
+				top := o.sample(grainLUT, 0, 1, x, y)
+				old := o.sample(grainLUT, 1, 1, x, y)
 				top = round2(old*w[x][0]+top*w[x][1], 5)
 				top = iclip(top, grainMin, grainMax)
 
-				grain := sampleLUT(grainLUT, &offsets, 0, 0, 0, 0, x, y)
-				old = sampleLUT(grainLUT, &offsets, 0, 0, 1, 0, x, y)
+				grain := o.sample(grainLUT, 0, 0, x, y)
+				old = o.sample(grainLUT, 1, 0, x, y)
 				grain = round2(old*w[x][0]+grain*w[x][1], 5)
 				grain = iclip(grain, grainMin, grainMax)
 
@@ -319,6 +338,7 @@ func fguv32x32xn[P levels.Pixel](dst, src []P, stride int, data *levels.FilmGrai
 		}
 	}
 	scalingShift := uint(data.ScalingShift)
+	noiseRound := (1 << scalingShift) >> 1
 	w := &overlapWeightsUV
 	uvLumaMult, uvMult := data.UVLumaMult[uv], data.UVMult[uv]
 	uvOffset := data.UVOffset[uv] * (1 << bdm8)
@@ -361,13 +381,32 @@ func fguv32x32xn[P levels.Pixel](dst, src []P, stride int, data *levels.FilmGrai
 			dst[i] = P(iclip(s+noise, minValue, maxValue))
 		}
 
+		o := newLUTOrigins(&offsets, sx, sy)
+		offx, offy := o.x[0][0], o.y[0][0]
 		for y := ystart; y < bh; y++ {
-			for x := xstart; x < bw; x++ {
-				addNoise(x, y, sampleLUT(grainLUT, &offsets, sx, sy, 0, 0, x, y))
+			grain := grainLUT[offy+y][offx+xstart : offx+bw]
+			s := src[y*stride+bx+xstart:][:len(grain)]
+			d := dst[y*stride+bx+xstart:][:len(grain)]
+			l := luma[(y<<sy)*lumaStride+(bx+xstart)<<sx:]
+			for x, g := range grain {
+				var avg int
+				if sx != 0 {
+					lx := x << 1
+					avg = (int(l[lx]) + int(l[lx+1]) + 1) >> 1
+				} else {
+					avg = int(l[x])
+				}
+				v := int(s[x])
+				val := avg
+				if !data.ChromaScalingFromLuma {
+					val = min(max((avg*uvLumaMult+v*uvMult)>>6+uvOffset, 0), bitdepthMax)
+				}
+				noise := (int(scaling[val])*int(g) + noiseRound) >> scalingShift
+				d[x] = P(min(max(v+noise, minValue), maxValue))
 			}
 			for x := range xstart {
-				grain := sampleLUT(grainLUT, &offsets, sx, sy, 0, 0, x, y)
-				old := sampleLUT(grainLUT, &offsets, sx, sy, 1, 0, x, y)
+				grain := o.sample(grainLUT, 0, 0, x, y)
+				old := o.sample(grainLUT, 1, 0, x, y)
 				grain = round2(old*w[sx][x][0]+grain*w[sx][x][1], 5)
 				addNoise(x, y, iclip(grain, grainMin, grainMax))
 			}
@@ -375,19 +414,19 @@ func fguv32x32xn[P levels.Pixel](dst, src []P, stride int, data *levels.FilmGrai
 
 		for y := range ystart {
 			for x := xstart; x < bw; x++ {
-				grain := sampleLUT(grainLUT, &offsets, sx, sy, 0, 0, x, y)
-				old := sampleLUT(grainLUT, &offsets, sx, sy, 0, 1, x, y)
+				grain := o.sample(grainLUT, 0, 0, x, y)
+				old := o.sample(grainLUT, 0, 1, x, y)
 				grain = round2(old*w[sy][y][0]+grain*w[sy][y][1], 5)
 				addNoise(x, y, iclip(grain, grainMin, grainMax))
 			}
 			for x := range xstart {
-				top := sampleLUT(grainLUT, &offsets, sx, sy, 0, 1, x, y)
-				old := sampleLUT(grainLUT, &offsets, sx, sy, 1, 1, x, y)
+				top := o.sample(grainLUT, 0, 1, x, y)
+				old := o.sample(grainLUT, 1, 1, x, y)
 				top = round2(old*w[sx][x][0]+top*w[sx][x][1], 5)
 				top = iclip(top, grainMin, grainMax)
 
-				grain := sampleLUT(grainLUT, &offsets, sx, sy, 0, 0, x, y)
-				old = sampleLUT(grainLUT, &offsets, sx, sy, 1, 0, x, y)
+				grain := o.sample(grainLUT, 0, 0, x, y)
+				old = o.sample(grainLUT, 1, 0, x, y)
 				grain = round2(old*w[sx][x][0]+grain*w[sx][x][1], 5)
 				grain = iclip(grain, grainMin, grainMax)
 
