@@ -112,10 +112,11 @@ func TestSearchJumpsToTheSetting(t *testing.T) {
 	if !ok || hit.page != displaysID {
 		t.Fatalf("the best hit for tearing mode is %+v", hit)
 	}
-	if len(w.results.rows) != len(w.results.hits) || w.results.empty.Visible() {
-		t.Fatalf("%d result rows for %d hits", len(w.results.rows), len(w.results.hits))
+	w.root.Arrange(render.Rect{W: windowWidth, H: windowHeight})
+	if rows := w.results.rows(); len(rows) != len(w.results.hits) || w.results.empty.Visible() {
+		t.Fatalf("%d result rows for %d hits", len(rows), len(w.results.hits))
 	}
-	w.results.rows[0].ClickAt(widget.Point{})
+	w.results.rows()[0].ClickAt(widget.Point{})
 	if w.pageID != displaysID || w.stack.Visible() != displaysID || w.search.Text() != "" {
 		t.Fatalf("after the jump page %q shows %q, search %q", w.pageID, w.stack.Visible(), w.search.Text())
 	}
@@ -145,11 +146,22 @@ func TestSearchResultsAreSettingRows(t *testing.T) {
 	w.root.Arrange(render.Rect{W: sweepW, H: sweepH})
 	var met []string
 	checkRowsAreTheRowType(t, searchPage, w.results, func(row rowWidget) { met = append(met, row.asRow().Title()) })
-	if len(met) == 0 || len(met) != len(w.results.hits) {
+	if len(met) == 0 || len(met) > len(w.results.hits) {
 		t.Fatalf("%d result rows met for %d hits", len(met), len(w.results.hits))
 	}
+	for i, title := range met {
+		if want := w.results.hits[i].label; title != want {
+			t.Errorf("result row %d reads %q, want the hit %q", i, title, want)
+		}
+		if row := w.results.rows()[i].settingRow; !namedIn(row, title) || !widget.Describe(row).Focusable {
+			t.Errorf("result row %d gives assistive technology no %q, or takes no focus", i, title)
+		}
+	}
+	if view, last := w.results.Bounds(), w.results.rows()[len(met)-1].Bounds(); len(met) < len(w.results.hits) && last.Y < view.Y+view.H {
+		t.Errorf("the result rows end at %d, short of the view's bottom %d with hits left", last.Y+last.H, view.Y+view.H)
+	}
 	hit := w.results.hits[0]
-	w.results.rows[0].KeyAction(widget.KeyEnter, 0)
+	w.results.rows()[0].KeyAction(widget.KeyEnter, 0)
 	if w.pageID != hit.page || w.stack.Visible() == searchPage {
 		t.Fatalf("Enter on the first result shows %q on page %q, want %q", w.stack.Visible(), w.pageID, hit.page)
 	}
@@ -402,68 +414,92 @@ func TestAQueryNarrowsOnlyWhenEachWordGrowsAtItsEnd(t *testing.T) {
 	}
 }
 
-// A key typed keeps the rows of the hits it keeps, in order, and builds
-// rows only for the hits new to the list; a hit leaving and coming back
-// while the search is open keeps its row, and closing the search drops
-// the rows it no longer lists.
-func TestTypingKeepsTheRowsOfTheHitsItKeeps(t *testing.T) {
+// A key typed rebinds only the rows whose hit changed and builds a row
+// only where the view reaches past the rows it holds; closing the
+// search unbinds them.
+func TestTypingRebindsOnlyTheRowsWhoseHitChanged(t *testing.T) {
 	k := testKit(t, "")
 	w := newWindow(k, k.store.svc.Config(), (&fakeAfter{}).after)
-	rowsOf := func() map[string]*settingRow {
-		out := map[string]*settingRow{}
-		for i, h := range w.results.hits {
-			out[h.path] = w.results.rows[i]
+	w.stack.SetTransition(widget.StackNone, 0)
+	arrange := func() { w.root.Arrange(render.Rect{W: windowWidth, H: windowHeight}) }
+	w.search.SetText("d")
+	arrange()
+	shown := func() []string {
+		var out []string
+		for _, row := range listedRows(w.results) {
+			if shown(row) {
+				out = append(out, row.Title())
+			}
 		}
 		return out
 	}
-	w.search.SetText("disp")
-	before, built := rowsOf(), w.results.built
-	if built != len(before) {
-		t.Fatalf("the first query built %d rows for %d hits", built, len(before))
-	}
-	for _, q := range []string{"displ", "displa", "display"} {
+	for _, q := range []string{"di", "dis", "disp", "displ", "display"} {
+		before, built, rebound := slices.Clone(w.results.hits[:w.results.bound]), w.results.built, w.results.rebound
 		w.search.SetText(q)
-		now := rowsOf()
-		fresh := 0
-		for path, row := range now {
-			switch old, ok := before[path]; {
-			case !ok:
-				fresh++
-			case old != row:
-				t.Errorf("typing %q built %s's row again", q, path)
+		arrange()
+		changed := 0
+		for i, h := range w.results.hits[:min(len(before), w.results.bound)] {
+			if before[i].path != h.path {
+				changed++
 			}
 		}
-		if got := w.results.built - built; got != fresh {
-			t.Errorf("typing %q built %d rows for %d hits new to the list", q, got, fresh)
+		if got := w.results.rebound - rebound; got != changed {
+			t.Errorf("typing %q rebound %d rows, want the %d whose hit changed", q, got, changed)
 		}
-		listed := listedRows(w.results)
-		if len(listed) != len(w.results.hits) {
-			t.Fatalf("typing %q lists %d rows for %d hits", q, len(listed), len(w.results.hits))
+		if got, grown := w.results.built-built, max(0, w.results.bound-len(before)); got > grown {
+			t.Errorf("typing %q built %d rows, want at most the %d the view newly reaches", q, got, grown)
 		}
-		for i, h := range w.results.hits {
-			if listed[i] != w.results.rows[i] || listed[i].Title() != h.label {
-				t.Errorf("typing %q lists %q at %d, want %q", q, listed[i].Title(), i, h.label)
+		titles := shown()
+		if len(titles) != w.results.bound {
+			t.Fatalf("typing %q shows %d rows, %d bound", q, len(titles), w.results.bound)
+		}
+		for i, title := range titles {
+			if title != w.results.hits[i].label {
+				t.Errorf("typing %q shows %q at %d, want %q", q, title, i, w.results.hits[i].label)
 			}
 		}
-		before, built = now, w.results.built
 	}
-	w.search.SetText("zqxjv")
-	if len(listedRows(w.results)) != 0 || !w.results.empty.Visible() || w.results.list.Visible() {
-		t.Fatalf("a query matching nothing lists %d rows", len(w.results.rows))
-	}
-	w.search.SetText("display")
-	if got := w.results.built - built; got != 0 {
-		t.Errorf("the hits listed again while the search is open built %d rows", got)
-	}
-	w.search.SetText("zqxjv")
 	w.search.SetText("")
-	if len(w.results.byPath) != 0 {
-		t.Errorf("the closed search keeps %d rows it no longer lists", len(w.results.byPath))
+	if w.results.bound != 0 || len(shown()) != 0 {
+		t.Errorf("the closed search keeps %d rows bound", w.results.bound)
 	}
-	built = w.results.built
-	w.search.SetText("display")
-	if got := w.results.built - built; got != len(w.results.hits) {
-		t.Errorf("the hits listed after the search closed built %d rows for %d hits", got, len(w.results.hits))
+}
+
+// Of a long list of hits only the rows the view reaches exist, a
+// scroll binds the ones it brings into view, and keyboard focus moving
+// down past the last row in view scrolls and keeps moving, row by row,
+// to the last hit.
+func TestOnlyTheResultRowsInViewExistAndFocusScrollsThroughThem(t *testing.T) {
+	k := testKit(t, "")
+	w := newWindow(k, k.store.svc.Config(), (&fakeAfter{}).after)
+	w.stack.SetTransition(widget.StackNone, 0)
+	arrange := func() { w.root.Arrange(render.Rect{W: windowWidth, H: windowHeight}) }
+	w.search.SetText("e")
+	arrange()
+	r := w.results
+	if len(r.hits) != searchLimit || r.bound == 0 || r.bound >= len(r.hits) {
+		t.Fatalf("%d hits bind %d rows, want only those in view", len(r.hits), r.bound)
+	}
+	inView := r.bound
+	router := &widget.Router{Root: w.root}
+	if err := router.SetFocus(r.rows()[0].settingRow); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i < len(r.hits); i++ {
+		router.FocusNext()
+		arrange()
+		if got := router.Focused(); got != widget.Widget(r.pool[i].settingRow) {
+			t.Fatalf("moving down from result %d focuses %T, want result %d", i-1, got, i)
+		}
+		if view, row := r.Bounds(), r.pool[i].Bounds(); row.Y < view.Y || row.Y+row.H > view.Y+view.H {
+			t.Fatalf("focused result %d lies at %v, out of the view %v", i, row, view)
+		}
+		if r.pool[i].Title() != r.hits[i].label || !namedIn(r.pool[i].settingRow, r.hits[i].label) {
+			t.Fatalf("focused result %d reads %q, want %q to the eye and to assistive technology", i, r.pool[i].Title(), r.hits[i].label)
+		}
+	}
+	if r.bound != len(r.hits) || inView >= r.bound {
+		t.Errorf("after focus reached the last hit %d of %d rows are bound, %d at first", r.bound, len(r.hits), inView)
 	}
 }
 
@@ -476,4 +512,9 @@ func listedRows(r *searchResults) []*settingRow {
 		}
 	}
 	return out
+}
+
+// namedIn reports whether assistive technology reads name in w.
+func namedIn(w widget.Widget, name string) bool {
+	return slices.ContainsFunc(widget.DescribeTree(w), func(st widget.A11yState) bool { return st.Name == name })
 }

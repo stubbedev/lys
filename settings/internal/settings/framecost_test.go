@@ -136,10 +136,11 @@ func (s scenario) String() string {
 	for _, f := range s.frames {
 		copied, moves = copied+f.Copied, moves+f.Moves
 	}
-	return fmt.Sprintf("%-48s n=%3d  input %7.0f us  layout %7.0f us  paint %8.0f us  total %8.0f us (max %8.0f)  painted %8d px  ops %6d  allocs %6d  bytes %9d  copied %d/%d",
+	return fmt.Sprintf("%-48s n=%3d  input %7.0f us  layout %7.0f us  record %7.0f us  paint %8.0f us  total %8.0f us (max %8.0f)  painted %8d px  ops %6d  allocs %6d  bytes %9d  copied %d/%d",
 		s.name, len(s.frames),
 		us(median(s.frames, func(f frameStat) time.Duration { return f.Input })),
 		us(median(s.frames, func(f frameStat) time.Duration { return f.Layout })),
+		us(median(s.frames, func(f frameStat) time.Duration { return f.Record })),
 		us(median(s.frames, func(f frameStat) time.Duration { return f.Paint })),
 		us(median(s.frames, frameStat.total)), us(worst.total()),
 		median(s.frames, func(f frameStat) int { return f.Painted }),
@@ -297,19 +298,16 @@ func TestScrollAndSwitchFramesDoBoundedWork(t *testing.T) {
 	if got, limit := first.frames[0].Ops, pageOps(t, d, win)+switchOps; got > limit {
 		t.Errorf("%s records %d ops, want the coming page and the composite, the leaving page taken from its layer, at most %d", first.name, got, limit)
 	}
-	built := win.results.built
+	built, rebound := win.results.built, win.results.rebound
 	typed := typeQuery(t, d, win, "display")
-	if got, limit := median(typed.frames, func(f frameStat) uint64 { return f.Allocs }), uint64(3072); testbuild.AllocBudgetsHold && got > limit {
-		t.Errorf("%s allocates %d times a key at the median, want no row of a hit kept built again, budget %d", typed.name, got, limit)
+	if got, limit := median(typed.frames, func(f frameStat) uint64 { return f.Allocs }), uint64(1024); testbuild.AllocBudgetsHold && got > limit {
+		t.Errorf("%s allocates %d times a key at the median, want only the rows in view rebound, budget %d", typed.name, got, limit)
 	}
-	listed := map[string]bool{}
-	for i := range len("display") {
-		for _, h := range newSettingSearch(win.index).find("display"[:i+1]) {
-			listed[h.path] = true
-		}
+	if got, limit := win.results.built-built, win.results.bound; got > limit {
+		t.Errorf("%s built %d result rows, want at most the %d in view", typed.name, got, limit)
 	}
-	if got, want := win.results.built-built, len(listed); got != want {
-		t.Errorf("%s built %d result rows, want one for each of the %d settings it listed", typed.name, got, want)
+	if got, limit := win.results.rebound-rebound, len(typed.frames)*win.results.bound; got > limit {
+		t.Errorf("%s rebound %d result rows, want at most the %d in view a key", typed.name, got, limit)
 	}
 }
 

@@ -2,10 +2,10 @@ package settings
 
 import (
 	"cmp"
-	"maps"
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
@@ -223,9 +223,12 @@ func (s *settingSearch) score(i int, words []string) (int, bool) {
 }
 
 // searchResults is the page a search shows in the content area: one
-// activatable row per hit, opening its setting. A hit's row is built
-// once and kept while the hits hold it, so a key typed lays out only
-// the rows it adds.
+// activatable setting row per hit, opening its setting, in an item
+// group on a card. Only the rows the view reaches exist: the group
+// holds a pool of rows, the first bound to the first hits, and below
+// them a stand-in as tall as the rows not bound yet. A key rebinds the
+// rows whose hit changed, and a scroll binds the rows it brings into
+// view, so the page paints as the whole list would.
 type searchResults struct {
 	*widget.Scroll
 	k     *kit
@@ -234,18 +237,27 @@ type searchResults struct {
 	empty *widget.Label
 	open  func(settingEntry)
 	hits  []settingEntry
-	rows  []*settingRow
-	// paths are the settings of the rows listed, in order, byPath the
-	// rows of every hit since the search opened, and built counts the
-	// rows built.
-	paths  []string
-	byPath map[string]*settingRow
-	built  int
+	// pool are the rows in the group, the first bound of them showing
+	// the first hits; rest stands in below them for the hits not bound.
+	pool  []*resultRow
+	bound int
+	rest  *widget.DrawingArea
+	// built counts the rows built and rebound the rows bound to another
+	// hit than they showed.
+	built, rebound int
+}
+
+// resultRow is a pooled row and what it shows: the hit's setting path,
+// "" while it shows none.
+type resultRow struct {
+	*settingRow
+	detail *widget.Label
+	path   string
 }
 
 func newSearchResults(k *kit, open func(settingEntry)) *searchResults {
 	th := widget.Current()
-	r := &searchResults{k: k, open: open, group: widget.NewItemGroup(), byPath: map[string]*settingRow{}}
+	r := &searchResults{k: k, open: open, group: widget.NewItemGroup(), rest: widget.NewDrawingArea(0, 0)}
 	r.list = sectionGroup(r.group)
 	r.list.AddClass("search-results")
 	r.empty = k.label(locale.T().Get("settings-search-empty"), "search-empty", css.DimLabel)
@@ -255,54 +267,136 @@ func newSearchResults(k *kit, open func(settingEntry)) *searchResults {
 	content.Append(r.empty, false)
 	content.Append(r.list, false)
 	r.Scroll = k.pageScroll(content)
+	r.group.SetItems(r.rest)
 	return r
 }
 
-// show lists hits: the rows of hits still listed stay and move into
-// place, those of hits gone leave the list, and a hit new to the list
-// gets a row unless it was listed since the search opened.
+// show lists hits from the top: the rows bound keep showing the first
+// hits, rebound where a hit changed, and the next layout binds as many
+// as the view reaches.
 func (r *searchResults) show(hits []settingEntry) {
-	same := slices.EqualFunc(hits, r.hits, func(a, b settingEntry) bool { return a.path == b.path })
-	r.hits = hits
 	r.empty.SetVisible(len(hits) == 0)
 	r.list.SetVisible(len(hits) > 0)
-	if same {
+	if slices.EqualFunc(hits, r.hits, func(a, b settingEntry) bool { return a.path == b.path }) {
 		return
 	}
-	r.paths = r.paths[:0]
-	r.rows = r.rows[:0]
-	items := make([]widget.Widget, 0, len(hits))
-	for _, h := range hits {
-		row, ok := r.byPath[h.path]
-		if !ok {
-			row = r.row(h)
-			r.byPath[h.path] = row
-		}
-		r.paths = append(r.paths, h.path)
-		r.rows = append(r.rows, row)
-		items = append(items, row)
-	}
-	r.group.SetItems(items...)
+	r.hits = hits
+	r.bindTo(min(r.bound, len(hits)))
 	r.SetOffset(0, 0)
 }
 
-// close drops the rows of the hits no longer listed: the search closed.
+// close lets the rows go: the search closed.
 func (r *searchResults) close() {
-	maps.DeleteFunc(r.byPath, func(path string, _ *settingRow) bool { return !slices.Contains(r.paths, path) })
+	r.hits = nil
+	r.bindTo(0)
 }
 
-// row is the row of a hit.
-func (r *searchResults) row(h settingEntry) *settingRow {
-	r.built++
-	row := r.k.row(h.label, h.place)
-	if h.description != "" {
-		d := r.k.label(h.description, css.Caption, css.DimLabel)
-		d.SetEllipsize(widget.EllipsizeEnd)
-		row.AddDetail(d)
+// Arrange lays the page out, binding rows until one starts past the
+// view's bottom, so a key or a scroll shows the rows in view and focus
+// has a row to move to below them, then sizes the stand-in below the
+// rows for the hits left.
+func (r *searchResults) Arrange(rect render.Rect) {
+	r.Scroll.Arrange(rect)
+	for r.bound < len(r.hits) {
+		view := r.Bounds()
+		n := r.toReach(view.Y + view.H)
+		if n == 0 {
+			break
+		}
+		r.bindTo(r.bound + n)
+		r.Scroll.Arrange(rect)
 	}
-	row.SetOnActivate(func() { r.open(h) })
+	if h := r.restHeight(); r.rest.Visible() && h != r.rest.Bounds().H {
+		r.rest.SetContentSize(0, h)
+		r.Scroll.Arrange(rect)
+	}
+}
+
+// toReach is how many more rows it takes for one to start at y or
+// below, by the shortest pitch the rows laid out show: none when one
+// does already.
+func (r *searchResults) toReach(y int) int {
+	if r.bound == 0 {
+		return 1
+	}
+	last := r.pool[r.bound-1].Bounds()
+	if last.Y >= y {
+		return 0
+	}
+	pitch := last.H
+	for i := 1; i < r.bound; i++ {
+		pitch = min(pitch, r.pool[i].Bounds().Y-r.pool[i-1].Bounds().Y)
+	}
+	return min(len(r.hits)-r.bound, 1+max(0, y-last.Y-last.H)/max(1, pitch))
+}
+
+// restHeight is how tall the hits not bound would stand: their count at
+// the mean pitch of the rows laid out, less the separator above them,
+// which the group draws.
+func (r *searchResults) restHeight() int {
+	left := len(r.hits) - r.bound
+	if left == 0 || r.bound == 0 {
+		return 0
+	}
+	first, last := r.pool[0].Bounds(), r.pool[r.bound-1].Bounds()
+	pitch := (r.rest.Bounds().Y - first.Y) / r.bound
+	return max(0, left*pitch-(r.rest.Bounds().Y-last.Y-last.H))
+}
+
+// bindTo binds the first n rows to the first n hits and hides the rest,
+// growing the pool as it must.
+func (r *searchResults) bindTo(n int) {
+	if n > len(r.pool) {
+		for len(r.pool) < n {
+			r.pool = append(r.pool, r.newRow(len(r.pool)))
+		}
+		items := make([]widget.Widget, 0, len(r.pool)+1)
+		for _, row := range r.pool {
+			items = append(items, row.settingRow)
+		}
+		r.group.SetItems(append(items, r.rest)...)
+	}
+	for i, row := range r.pool {
+		if i >= n {
+			row.SetVisible(false)
+			row.path = ""
+			continue
+		}
+		r.bindRow(row, r.hits[i])
+		row.SetVisible(true)
+	}
+	r.bound = n
+	r.rest.SetVisible(len(r.hits) > n)
+}
+
+// bindRow shows h on row, unless it shows h already.
+func (r *searchResults) bindRow(row *resultRow, h settingEntry) {
+	if row.path == h.path {
+		return
+	}
+	if row.path != "" {
+		r.rebound++
+	}
+	row.path = h.path
+	row.SetTitle(h.label)
+	row.SetDescription(h.place)
+	row.detail.SetText(h.description)
+	row.detail.SetVisible(h.description != "")
+}
+
+// newRow is the pool's row i, opening the hit it shows.
+func (r *searchResults) newRow(i int) *resultRow {
+	r.built++
+	row := &resultRow{settingRow: r.k.row("", "")}
+	row.detail = r.k.label("", css.Caption, css.DimLabel)
+	row.detail.SetEllipsize(widget.EllipsizeEnd)
+	row.AddDetail(row.detail)
+	row.SetOnActivate(func() { r.open(r.hits[i]) })
 	return row
 }
+
+// rows are the rows showing hits, in the hits' order.
+func (r *searchResults) rows() []*resultRow { return r.pool[:r.bound] }
 
 // first is the best hit, false while there is none.
 func (r *searchResults) first() (settingEntry, bool) {
