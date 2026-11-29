@@ -152,6 +152,7 @@ func (d *Device) render(l *render.List, t *Target, explicit bool, carry []Carry)
 	f.mapSegment()
 	f.carries = append(f.carries[:0], carry...)
 	f.stats.reset()
+	allocated := d.memoryAllocations.Load()
 	d.framing = true
 	defer d.endFraming()
 	l.Play(f)
@@ -160,6 +161,7 @@ func (d *Device) render(l *render.List, t *Target, explicit bool, carry []Carry)
 	}
 	f.stats.prims += len(f.prims)
 	err := f.flush(true)
+	f.stats.memoryAllocations = int(d.memoryAllocations.Load() - allocated)
 	if debug.Enabled {
 		debug.Log("gpu", "frame %dx%d: %d prims, %d drawn, %d segments, %d readbacks, %d texture uploads, sprite pixels %v", t.s.w, t.s.h, f.stats.prims, f.stats.drawn, f.stats.segments, f.stats.readbacks, f.stats.textureUploads, f.stats.sprites)
 	}
@@ -172,7 +174,33 @@ func (d *Device) render(l *render.List, t *Target, explicit bool, carry []Carry)
 // pixels of CPU sprites per call.
 type frameStats struct {
 	prims, drawn, segments, readbacks, textureUploads, imageBytes, maskBytes, carryBarriers int
-	sprites                                                                                 map[string]int
+	// draws, passes, pipelineBinds and textureBinds are the commands
+	// its draws recorded; memoryAllocations the device memory it
+	// allocated.
+	draws, passes, pipelineBinds, textureBinds, memoryAllocations int
+	sprites                                                       map[string]int
+}
+
+// FrameStats is the work the last Render did for a frame: the
+// primitives it was handed and those its draws recorded once the hidden
+// were dropped, the instanced draw calls, render passes, pipeline binds
+// and texture descriptor binds they took, the submission segments, the
+// readbacks, the image textures and atlas masks uploaded and their
+// bytes, and the device memory allocations. A gate counts it.
+type FrameStats struct {
+	Prims, Drawn, Draws, Passes, PipelineBinds, TextureBinds int
+	Segments, Readbacks                                      int
+	TextureUploads, ImageBytes, MaskBytes, MemoryAllocations int
+}
+
+// LastFrameStats is what the last Render did.
+func (d *Device) LastFrameStats() FrameStats {
+	s := &d.frame.stats
+	return FrameStats{
+		Prims: s.prims, Drawn: s.drawn, Draws: s.draws, Passes: s.passes, PipelineBinds: s.pipelineBinds, TextureBinds: s.textureBinds,
+		Segments: s.segments, Readbacks: s.readbacks,
+		TextureUploads: s.textureUploads, ImageBytes: s.imageBytes, MaskBytes: s.maskBytes, MemoryAllocations: s.memoryAllocations,
+	}
 }
 
 // reset empties the stats for a new frame, keeping the map.
@@ -514,6 +542,10 @@ func (f *frame) record(cb vk.CommandBuffer, final bool) {
 	for _, u := range f.uploads {
 		u.dst.upload(cb, u.region, d.current.staging, u.offset, u.rowLength)
 	}
+	for _, u := range f.uploads {
+		u.dst.to(cb, vk.ImageLayoutShaderReadOnlyOptimal)
+	}
+	f.schedule()
 	var pass *surface
 	var pipe vk.Pipeline
 	var tex, tex2 *surface
@@ -556,6 +588,7 @@ func (f *frame) record(cb vk.CommandBuffer, final bool) {
 			}
 			if pass != st.dst {
 				end()
+				f.readyRun(cb, i)
 				f.begin(cb, st.dst, f.passArea(i))
 				pass, pipe, tex, tex2 = st.dst, 0, nil, nil
 			}
@@ -563,22 +596,64 @@ func (f *frame) record(cb vk.CommandBuffer, final bool) {
 			if pipe != want {
 				d.cmds.CmdBindPipeline(cb, vk.PipelineBindPointGraphics, want)
 				pipe = want
+				f.stats.pipelineBinds++
 			}
 			if tex != sampled {
 				d.cmds.CmdBindDescriptorSets(cb, vk.PipelineBindPointGraphics, d.layout, 1, 1, &sampled.set, 0, nil)
 				tex = sampled
+				f.stats.textureBinds++
 			}
 			if tex2 != sampled2 {
 				d.cmds.CmdBindDescriptorSets(cb, vk.PipelineBindPointGraphics, d.layout, 2, 1, &sampled2.set, 0, nil)
 				tex2 = sampled2
+				f.stats.textureBinds++
 			}
 			d.cmds.CmdDraw(cb, 4, st.count, 0, st.first)
+			f.stats.draws++
 			f.stats.drawn += int(st.count)
 		}
 	}
 	end()
 	if final {
 		f.target.release(cb)
+	}
+}
+
+// schedule moves each step into a surface other than the target, a
+// layer's draws or a copy into one, ahead of the target's steps before
+// it while neither reads or writes what the other writes, so the
+// target's draws run in one render pass rather than resuming after
+// every layer they composite. Downloads stay where they are.
+func (f *frame) schedule() {
+	t := &f.target.s
+	for i := range f.steps {
+		for k := i; k > 0 && f.steps[k].dst != t && f.steps[k].kind != stepDownload &&
+			f.steps[k-1].dst == t && f.steps[k-1].kind != stepDownload && commute(&f.steps[k-1], &f.steps[k]); k-- {
+			f.steps[k-1], f.steps[k] = f.steps[k], f.steps[k-1]
+		}
+	}
+}
+
+// commute reports whether steps a and b may run in either order: neither
+// touches the surface the other writes.
+func commute(a, b *step) bool { return !b.touches(a.dst) && !a.touches(b.dst) }
+
+// touches reports whether the step reads or writes x.
+func (s *step) touches(x *surface) bool {
+	return x != nil && (s.dst == x || s.src == x || s.tex == x || s.tex2 == x)
+}
+
+// readyRun moves every texture the draws from step i on into its
+// surface sample to the layout sampling wants, before their render pass
+// begins, so none ends the pass to change it.
+func (f *frame) readyRun(cb vk.CommandBuffer, i int) {
+	dst := f.steps[i].dst
+	for j := i; j < len(f.steps) && f.steps[j].kind == stepDraw && f.steps[j].dst == dst; j++ {
+		for _, t := range [2]*surface{f.steps[j].tex, f.steps[j].tex2} {
+			if t != nil && t != dst {
+				t.to(cb, vk.ImageLayoutShaderReadOnlyOptimal)
+			}
+		}
 	}
 }
 
@@ -600,6 +675,7 @@ func (f *frame) begin(cb vk.CommandBuffer, s *surface, area image.Rectangle) {
 	d.args.scissor = rect2D(area.Intersect(image.Rect(0, 0, s.w, s.h)))
 	d.args.passBegin = vk.RenderPassBeginInfo{SType: vk.StructureTypeRenderPassBeginInfo, RenderPass: d.pass, Framebuffer: s.fb, RenderArea: d.args.scissor}
 	d.cmds.CmdBeginRenderPass(cb, &d.args.passBegin, vk.SubpassContentsInline)
+	f.stats.passes++
 	d.args.viewport = vk.Viewport{Width: float32(s.w), Height: float32(s.h), MaxDepth: 1}
 	d.cmds.CmdSetViewport(cb, 0, 1, &d.args.viewport)
 	d.cmds.CmdSetScissor(cb, 0, 1, &d.args.scissor)

@@ -51,6 +51,9 @@ var exportExtensions = []string{
 
 // Device is a Vulkan device rendering into dmabufs.
 type Device struct {
+	// memoryAllocations counts the device memory allocations made, so
+	// a frame reports how many it made (FrameStats).
+	memoryAllocations atomic.Int64
 	// readBack counts the bytes read back to the host.
 	readBack int
 	cmds     *vk.Commands
@@ -581,6 +584,7 @@ func (d *Device) allocateIn(req vk.MemoryRequirements, want vk.MemoryPropertyFla
 	if err != nil {
 		return 0, 0, err
 	}
+	d.memoryAllocations.Add(1)
 	mai := vk.MemoryAllocateInfo{SType: vk.StructureTypeMemoryAllocateInfo, PNext: (*uintptr)(next), AllocationSize: req.Size, MemoryTypeIndex: mt}
 	var mem vk.DeviceMemory
 	if r := d.cmds.AllocateMemory(d.device, &mai, nil, &mem); r != vk.Success {
