@@ -9,6 +9,7 @@ package filebrowser
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"slices"
@@ -16,7 +17,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -39,6 +39,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/handoff"
 	"github.com/stubbedev/lys/shell/internal/statefile"
 	"github.com/stubbedev/lys/shell/service/udisks"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
 // ListRowH is a row of the list view's height.
@@ -140,12 +141,13 @@ type Deps struct {
 	// ForgetImage drops the renderer's copy of a thumbnail nothing
 	// draws any more (app.Application.ForgetImage).
 	ForgetImage func(render.ImageID)
+	// QuickLook is where Space opens Quick Look's window: the
+	// application's (quicklook.Of), or quicklook.None for a host that
+	// offers no Quick Look; New refuses a nil one.
+	QuickLook *quicklook.Windows
 	// OpenFile opens a file in its default app, from Quick Look's Open
 	// button; nil shows no button.
 	OpenFile func(path string)
-	// Animations is the [animations] config Quick Look enters and leaves
-	// with, as the launcher does (config.AnimLauncher).
-	Animations func() config.AnimationsConfig
 	// Documents opens a document for Quick Look to show whole
 	// (dochelper.Opener); nil shows a document's thumbnail.
 	Documents func(path string) *dochelper.Client
@@ -310,8 +312,13 @@ type Browser struct {
 }
 
 // New builds the browser; nothing shows until Begin. setFocus moves
-// the keyboard focus of the surface its host shows it on.
+// the keyboard focus of the surface its host shows it on. Deps without
+// QuickLook, or with Windows that cannot open (quicklook.Windows.Check),
+// panic: a host left unwired would drop Quick Look unseen.
 func New(d Deps, setFocus func(widget.Widget) error) *Browser {
+	if err := d.QuickLook.Check(); err != nil {
+		panic(fmt.Sprintf("filebrowser: Deps.QuickLook: %v", err))
+	}
 	c := &Browser{
 		d: d, setFocus: setFocus, view: defaultView, columns: defaultColumns, thumbnailer: thumbnail.New(thumbnail.Config{}), thumbs: newThumbSet(),
 		mounts: d.Mounts, viewFile: statefile.File{Path: d.ViewFile}, pictures: preview.NewPictures(preview.PictureBudget),
@@ -948,11 +955,11 @@ type ui struct {
 	sortLabels         [4]*widget.Label
 	columns            [3]widget.Widget
 	empty              *emptyState
-	// quicklook and preview are Quick Look's card and the preview
-	// pane, ql and pv what shows in them.
+	// ql is Quick Look, preview the preview pane and pv what shows in
+	// it.
 	preview         *widget.Box
-	quicklook       *quicklookFrame
-	ql, pv          *preview.View
+	ql              *quicklook.QuickLook
+	pv              *preview.View
 	viewToggle      *widget.Button
 	viewIcon        *widget.Box
 	previewToggle   *widget.ToggleButton
@@ -1165,13 +1172,12 @@ func (c *Browser) views(u *ui) widget.Widget {
 	}
 
 	u.empty = c.newEmptyState()
-	u.ql, u.quicklook = c.newQuicklook()
+	u.ql = c.newQuicklook()
 
 	stack := widget.NewOverlay()
 	stack.Append(u.listView)
 	stack.Append(u.gridView)
 	stack.AppendAligned(u.empty, widget.AlignCenter, widget.AlignCenter)
-	stack.Append(u.quicklook)
 
 	inset := widget.NewBox(widget.Column, 0, 0)
 	pad := viewsInset()

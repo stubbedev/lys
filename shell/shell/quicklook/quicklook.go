@@ -1,78 +1,182 @@
-// Package quicklook is Quick Look on a surface of its own: the shared
-// preview of one file in a card centered on an output, over everything
-// and holding the keyboard while it shows. Space, Escape or a press
-// outside the card closes it. The screenshot thumbnail and the
-// notifications show it, their own surfaces too small to preview on.
+// Package quicklook is Quick Look, as macOS has it: the shared preview
+// of one file at a time in a floating window of its own, which lys-wm
+// moves and resizes, shows over the launcher, and opens again where the
+// last one was left (wmipc.QuickLookAppID). It opens centred on its
+// host's output, fitted to what it shows within most of the output.
+// Space and Escape close it, the arrows step through its host's items,
+// and its title strip drags it. The file browser, the launcher, the
+// notifications and the screenshot thumbnail show it.
 package quicklook
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"image"
 	"log"
 	"math"
+	"slices"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/mime"
-	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
-	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/shell/shell/keys"
 )
 
-// The card's boxes, in logical pixels at scale 1: the picture's, the
-// text's and the icon's.
+// Share is the part of its output's logical size, along each axis,
+// Quick Look's window opens fitted into.
+const Share = 0.7
+
+// The window's sizes, in logical pixels at scale 1: the least it opens
+// at and resizes to (MinW by MinH), the most text and documents open
+// wide (PageW), and the size of what has no size of its own, an icon, a
+// folder or a message (PlainW by PlainH).
 const (
-	imageW, imageH = 800, 600
-	textH          = 480
-	iconPx         = 128
-	nameChars      = 56
+	MinW   = 360
+	MinH   = 240
+	PageW  = 760
+	PlainW = 480
+	PlainH = 360
 )
 
-// Window is the mapped layer surface (app.LayerWindow).
-type Window interface{ Close() }
+// The icon's size, the name's characters, and the class styling the
+// window.
+const (
+	iconPx       = 128
+	nameChars    = 56
+	contentClass = "quick-look"
+)
+
+// Patience is how long Quick Look waits for what it shows to load
+// before its window opens showing it loading.
+const Patience = 500 * time.Millisecond
+
+// Window is Quick Look's mapped toplevel (*app.Window).
+type Window interface {
+	Close()
+	SetTitle(title string)
+	BeginMove()
+}
+
+// Windows are where Quick Look opens its windows: an application's
+// (Of), or None for a host that offers no Quick Look. Every field is
+// set but None's.
+type Windows struct {
+	// Open maps a window (app.Application.NewWindow).
+	Open func(app.WindowConfig) (Window, error)
+	// KeySym reads a key code through the seat's keymap.
+	KeySym keys.Translator
+	// After runs fn on the loop once d passed, unless stop ran first.
+	After func(d time.Duration, fn func()) (stop func())
+	// Sheet styles the windows.
+	Sheet *widget.Stylesheet
+	// Output is the output the host shows on, which a window opens
+	// fitted to; nil when it shows on none yet, fitted to the least size.
+	Output func() *app.Output
+}
+
+// None is the Windows of a host that offers no Quick Look.
+var None = &Windows{}
+
+// Of are a's windows, styled by sheet, fitted to the output output
+// names.
+func Of(a *app.Application, sheet *widget.Stylesheet, output func() *app.Output) *Windows {
+	return &Windows{
+		Open:   func(cfg app.WindowConfig) (Window, error) { return a.NewWindow(cfg) },
+		KeySym: a.KeySym,
+		After: func(d time.Duration, fn func()) func() {
+			t := time.AfterFunc(d, func() { a.Invoke(fn) })
+			return func() { t.Stop() }
+		},
+		Sheet:  sheet,
+		Output: output,
+	}
+}
+
+// On is w fitting its windows to the output output names instead; None
+// stays None.
+func (w *Windows) On(output func() *app.Output) *Windows {
+	if w == None {
+		return None
+	}
+	on := *w
+	on.Output = output
+	return &on
+}
+
+// Offered reports a host with Quick Look: any Windows but None.
+func (w *Windows) Offered() bool { return w != None }
+
+// Check is why w cannot open Quick Look's windows, nil when it can or
+// is None.
+func (w *Windows) Check() error {
+	switch {
+	case w == nil:
+		return errors.New("quicklook: no Windows; pass quicklook.Of(app, sheet, output), or quicklook.None for a host without Quick Look")
+	case w == None:
+		return nil
+	case w.Open == nil, w.KeySym == nil, w.After == nil, w.Sheet == nil, w.Output == nil:
+		return fmt.Errorf("quicklook: Windows %+v leave Open, KeySym, After, Sheet or Output unset", *w)
+	}
+	return nil
+}
 
 // Deps are Quick Look's collaborators.
 type Deps struct {
-	// Open maps the layer surface.
-	Open func(app.LayerConfig) (Window, error)
-	// KeySym reads a key code through the seat's keymap.
-	KeySym keys.Translator
+	// Windows open its window; None offers no Quick Look.
+	Windows *Windows
 	// Invoke runs fn on the loop goroutine, Spawn off it.
 	Invoke, Spawn func(fn func())
-	// Font paints the card; Sheet styles it.
-	Font  render.Font
-	Sheet *widget.Stylesheet
-	// Scale is the styling scale the card's sizes follow.
+	// Font paints the window.
+	Font render.Font
+	// Scale is the styling scale the window's sizes follow.
 	Scale func() float64
-	// MIME names files' types; Thumbnails makes what a file that is
-	// neither picture, video nor text shows, nil showing its icon.
-	MIME       *mime.Database
+	// MIME names files' types.
+	MIME *mime.Database
+	// Load finds out what to show of a file, off the loop; nil loads it
+	// through preview.Load with MIME, Thumbnails and the pictures Quick
+	// Look holds.
+	Load func(context.Context, preview.Request) preview.Content
+	// Thumbnails makes what a file that is neither picture, video nor
+	// text shows, when Load is nil; nil shows its icon.
 	Thumbnails *thumbnail.Thumbnailer
+	// Pages shows a document whole, its pages one under another, as
+	// Load's Sources.Documents opens it.
+	Pages bool
 	// OpenFile opens the file shown in its default app, from the Open
 	// button; nil shows no button.
 	OpenFile func(path string)
 }
 
-// ForApp is Quick Look on a's surfaces, sized by scale, opening files
-// in their default apps through a; it shows pictures, videos, text and
-// folders, and any other file as its icon.
+// ForApp is Quick Look on a's windows, fitted to its first output,
+// sized by scale, opening files in their default apps through a; it
+// shows pictures, videos, text and folders, and any other file as its
+// icon.
 func ForApp(a *app.Application, font render.Font, sheet *widget.Stylesheet, scale func() float64) *QuickLook {
 	return New(Deps{
-		Open:     func(cfg app.LayerConfig) (Window, error) { return a.NewLayer(cfg) },
-		KeySym:   a.KeySym,
+		Windows:  Of(a, sheet, func() *app.Output { return FirstOutput(a.Session().Outputs()) }),
 		Invoke:   a.Invoke,
 		Spawn:    func(fn func()) { go fn() },
 		Font:     font,
-		Sheet:    sheet,
 		Scale:    scale,
 		MIME:     mime.System(),
 		OpenFile: Opener(a),
 	})
+}
+
+// FirstOutput is the first of outs, nil for none.
+func FirstOutput(outs []*app.Output) *app.Output {
+	if len(outs) == 0 {
+		return nil
+	}
+	return outs[0]
 }
 
 // Opener opens a file in its default app through a, raised by an
@@ -87,157 +191,244 @@ func Opener(a *app.Application) func(path string) {
 	}
 }
 
-// QuickLook shows one file at a time; its methods run on the loop
-// goroutine.
+// Item is what Quick Look shows: the file at Path, or the picture
+// Picture holds in memory.
+type Item struct {
+	Path    string
+	Picture *preview.Memory
+}
+
+// Look is one opening of Quick Look: Arrow, the host stepping to the
+// item before or after on an arrow key, then showing it through Show
+// (nil: the arrows do nothing), and Closed, run once when the window
+// went, however it went (nil: nothing).
+type Look struct {
+	Arrow  func(sym xkb.Keysym)
+	Closed func()
+}
+
+// QuickLook shows one item at a time; its methods run on the loop
+// goroutine. Its widgets are built once.
 type QuickLook struct {
 	d        Deps
 	pictures *preview.Pictures
-	cur      *look
+	view     *preview.View
+	cur      *opening
 }
 
-// look is one file shown: its surface and its preview.
-type look struct {
+// opening is one Look open: its window, nil while it awaits what it
+// shows, and the patience that wait has left.
+type opening struct {
+	Look
+	output *app.Output
 	win    Window
-	view   *preview.View
-	closed func()
+	wait   func()
 }
 
-// New builds Quick Look; nothing maps until Show.
+// New builds Quick Look; nothing opens until Open.
 func New(d Deps) *QuickLook {
-	return &QuickLook{d: d, pictures: preview.NewPictures(preview.PictureBudget)}
-}
-
-// Show replaces whatever Quick Look shows with the file at path, on out
-// (nil leaves the output to the compositor); closed runs once it no
-// longer shows it, however it closed.
-func (q *QuickLook) Show(path string, out *app.Output, closed func()) error {
-	q.Close()
-	l := &look{closed: closed}
-	px := scaled(q.d.Scale())
-	src := preview.Sources{MIME: q.d.MIME, Thumbnails: q.d.Thumbnails, Pictures: q.pictures}
-	cfg := preview.Config{
-		Font: q.d.Font, Class: "quicklook-card", NameChars: nameChars, Autoplay: true,
-		Image: image.Pt(px(imageW), px(imageH)), Text: image.Pt(px(imageW), px(textH)), IconPx: px(iconPx),
-		MIME: q.d.MIME, Invoke: q.d.Invoke, Spawn: q.d.Spawn,
-		Load:    func(ctx context.Context, req preview.Request) preview.Content { return preview.Load(ctx, src, req) },
-		OnClose: func() { q.closeLook(l) },
+	if err := d.Windows.Check(); err != nil {
+		panic(err)
 	}
-	if open := q.d.OpenFile; open != nil {
+	q := &QuickLook{d: d, pictures: preview.NewPictures(preview.PictureBudget)}
+	load := d.Load
+	if load == nil {
+		src := preview.Sources{MIME: d.MIME, Thumbnails: d.Thumbnails, Pictures: q.pictures}
+		load = func(ctx context.Context, req preview.Request) preview.Content { return preview.Load(ctx, src, req) }
+	}
+	cfg := preview.Config{
+		Font: d.Font, Class: contentClass, NameChars: nameChars, Autoplay: true, Bare: true, Fill: true, Pages: d.Pages,
+		IconPx: q.px(iconPx), MIME: d.MIME, Invoke: d.Invoke, Spawn: d.Spawn, Load: load,
+		OnClose: q.Close,
+		OnRender: func(preview.Renderer) {
+			if c := q.cur; c != nil && c.win == nil {
+				q.mapWindow(c)
+			}
+		},
+	}
+	if open := d.OpenFile; open != nil {
 		cfg.Open = func(path string) {
-			q.closeLook(l)
+			q.Close()
 			open(path)
 		}
 	}
-	l.view = preview.New(cfg)
-	l.view.Root().AddClass(css.Card)
-	r := &root{card: l.view.Root()}
-	if q.d.Sheet != nil {
-		r.AttachStylesheet(q.d.Sheet)
+	q.view = preview.New(cfg)
+	q.view.Root().SetElement("window")
+	if d.Windows.Sheet != nil {
+		q.view.Root().AttachStylesheet(d.Windows.Sheet)
 	}
-	win, err := q.d.Open(app.LayerConfig{
-		Output:        out,
-		Layer:         app.LayerOverlay,
-		Anchor:        app.AnchorTop | app.AnchorBottom | app.AnchorLeft | app.AnchorRight,
-		ExclusiveZone: -1,
-		Keyboard:      app.KeyboardExclusive,
-		Namespace:     layers.QuickLook.Name(),
-		Root:          r,
-		OnKey: keys.OnKey(q.d.KeySym, func(_ *widget.Router, sym xkb.Keysym, mods app.Mods) {
-			if sym == xkb.KeyEscape || mods == 0 {
-				l.view.Key(sym)
-			}
-		}),
-		OnPress: func(_ uint32, over widget.Widget) {
-			if over == widget.Widget(r) {
-				q.closeLook(l)
-			}
-		},
-		OnClosed: func() { q.closeLook(l) },
+	return q
+}
+
+// Offered reports Quick Look able to open: its Windows are not None.
+func (q *QuickLook) Offered() bool { return q.d.Windows.Offered() }
+
+// Open shows it on screen: in a new window opened for l, once what it
+// shows loaded or Patience passed, or, while a window is open, in that
+// one, as Show. It does nothing without Windows to open.
+func (q *QuickLook) Open(it Item, l Look) {
+	if !q.Offered() {
+		return
+	}
+	if q.cur != nil {
+		q.Show(it)
+		return
+	}
+	c := &opening{Look: l, output: q.d.Windows.Output()}
+	q.cur = c
+	box := q.box(c.output)
+	q.view.Fit(box, box)
+	q.show(it)
+	if q.view.Renderer() != preview.Loading {
+		q.mapWindow(c)
+		return
+	}
+	c.wait = q.d.Windows.After(Patience, func() {
+		if q.cur == c && c.win == nil {
+			q.mapWindow(c)
+		}
 	})
-	if err != nil {
-		l.view.Close()
-		closed()
-		return err
+}
+
+// Show shows it in the window open, as its host's selection moves;
+// nothing while none is.
+func (q *QuickLook) Show(it Item) {
+	if q.cur == nil {
+		return
 	}
-	l.win = win
-	q.cur = l
-	l.view.Show(path)
+	q.show(it)
+	if q.cur.win != nil {
+		q.cur.win.SetTitle(q.title())
+	}
+}
+
+func (q *QuickLook) show(it Item) {
+	if it.Picture != nil {
+		q.view.ShowPicture(*it.Picture)
+		return
+	}
+	q.view.Show(it.Path)
+}
+
+// Shown reports Quick Look open, from Open until its window went.
+func (q *QuickLook) Shown() bool { return q.cur != nil }
+
+// View is the preview Quick Look shows its item in.
+func (q *QuickLook) View() *preview.View { return q.view }
+
+// Look replaces whatever Quick Look shows with the file at path, in a
+// window of its own, closed running once it went: for a host with no
+// items to step through.
+func (q *QuickLook) Look(path string, closed func()) error {
+	q.Close()
+	q.Open(Item{Path: path}, Look{Closed: closed})
 	return nil
 }
 
-// Look shows the file at path on the compositor's choice of output:
-// Show for a host that names no output.
-func (q *QuickLook) Look(path string, closed func()) error { return q.Show(path, nil, closed) }
-
-// Shown is the file on screen, false when there is none.
-func (q *QuickLook) Shown() (string, bool) {
-	if q.cur == nil {
-		return "", false
-	}
-	return q.cur.view.Path(), true
-}
-
-// Close takes Quick Look down.
+// Close takes Quick Look down, its window and what it showed.
 func (q *QuickLook) Close() {
-	if q.cur != nil {
-		q.closeLook(q.cur)
-	}
-}
-
-// closeLook takes l down, unless it already went.
-func (q *QuickLook) closeLook(l *look) {
-	if q.cur != l {
+	c := q.cur
+	if c == nil {
 		return
 	}
 	q.cur = nil
-	l.view.Close()
-	l.win.Close()
-	l.closed()
-}
-
-func scaled(scale float64) func(int) int {
-	return func(n int) int { return int(math.Round(float64(n) * scale)) }
-}
-
-// Centered is w at its natural size, at most out's, centered in out.
-func Centered(out render.Rect, w widget.Widget) render.Rect {
-	width := min(w.Measure(widget.Row, widget.Unknown).Nat, out.W)
-	height := min(w.Measure(widget.Column, width).Nat, out.H)
-	return render.Rect{X: out.X + (out.W-width)/2, Y: out.Y + (out.H-height)/2, W: width, H: height}
-}
-
-// root covers the output, transparent, the card centered on it: a press
-// on the root itself is a press outside the card.
-type root struct {
-	widget.Base
-	card *widget.Box
-	kids [1]widget.Widget
-}
-
-// Measure wants nothing: the surface is the output.
-func (r *root) Measure(widget.Axis, int) widget.Sizes { return widget.Sizes{} }
-
-func (r *root) Arrange(rect render.Rect) {
-	r.ArrangeSelf(rect)
-	r.card.Arrange(Centered(rect, r.card))
-	widget.SetParents(r, r.Children()...)
-}
-
-// ArrangeRoot mirrors Arrange for the root path.
-func (r *root) ArrangeRoot(rect render.Rect) { r.Arrange(rect) }
-
-func (r *root) Paint(cv *render.Canvas) { widget.PaintChild(cv, r.card) }
-
-func (r *root) Children() []widget.Widget { r.kids[0] = r.card; return r.kids[:] }
-
-// BackdropRegion is the card's rounded box: what the compositor blurs.
-func (r *root) BackdropRegion() []render.Rect {
-	return render.RoundedRectRegion(r.card.Bounds(), widget.CornerRadii(r.card))
-}
-
-func (r *root) HitTest(p widget.Point) widget.Widget {
-	if hit := r.card.HitTest(p); hit != nil {
-		return hit
+	if c.wait != nil {
+		c.wait()
 	}
-	return r.HitLeaf(r, p)
+	q.view.Close()
+	if c.win != nil {
+		c.win.Close()
+	}
+	if c.Closed != nil {
+		c.Closed()
+	}
+}
+
+// mapWindow opens c's window, sized to what it shows.
+func (q *QuickLook) mapWindow(c *opening) {
+	if c.wait != nil {
+		c.wait()
+		c.wait = nil
+	}
+	size, least := q.size(c.output)
+	var win Window
+	win, err := q.d.Windows.Open(app.WindowConfig{
+		Title: q.title(), AppID: wmipc.QuickLookAppID,
+		Width: uint32(size.X), Height: uint32(size.Y), //nolint:gosec // sizes are positive and within an output
+		MinWidth: uint32(least.X), MinHeight: uint32(least.Y), //nolint:gosec // as above
+		Root:  q.view.Root(),
+		OnKey: keys.OnKey(q.d.Windows.KeySym, q.key),
+		OnPress: func(_ uint32, over widget.Widget) {
+			if q.cur == c && q.view.Drags(over) {
+				win.BeginMove()
+			}
+		},
+		OnClosed: func() {
+			if q.cur == c {
+				c.win = nil
+				q.Close()
+			}
+		},
+	})
+	if err != nil {
+		log.Printf("quick look: open the window for %q: %v", q.title(), err)
+		q.Close()
+		return
+	}
+	c.win = win
+}
+
+// key is what a key pressed in the window does: Space and Escape close
+// it, the arrows step through the host's items.
+func (q *QuickLook) key(_ *widget.Router, sym xkb.Keysym, mods app.Mods) {
+	if mods != 0 && sym != xkb.KeyEscape {
+		return
+	}
+	if q.view.Key(sym) {
+		return
+	}
+	if c := q.cur; c != nil && c.Arrow != nil && slices.Contains(arrows, sym) {
+		c.Arrow(sym)
+	}
+}
+
+var arrows = []xkb.Keysym{xkb.KeyUp, xkb.KeyDown, xkb.KeyLeft, xkb.KeyRight}
+
+// title is the window's title: the name of what shows.
+func (q *QuickLook) title() string { return q.view.Name() }
+
+func (q *QuickLook) px(n int) int { return int(math.Round(float64(n) * q.d.Scale())) }
+
+// outputSize is out's logical size, zero for none.
+func outputSize(out *app.Output) image.Point {
+	if out == nil {
+		return image.Point{}
+	}
+	return image.Pt(int(out.LogicalW), int(out.LogicalH))
+}
+
+// box is what Quick Look's content fits into on out: Share of it, at
+// least the least size; the least size without an output.
+func (q *QuickLook) box(out *app.Output) image.Point {
+	o := outputSize(out)
+	least := image.Pt(q.px(MinW), q.px(MinH))
+	return image.Pt(max(least.X, int(float64(o.X)*Share)), max(least.Y, int(float64(o.Y)*Share)))
+}
+
+// size is the window's size on out, fitted to what it shows within
+// box, its title strip on top, and the least it resizes to, neither
+// past the output.
+func (q *QuickLook) size(out *app.Output) (size, least image.Point) {
+	box := q.box(out)
+	content := q.view.Fitted(box, q.px(PageW))
+	if content == (image.Point{}) {
+		content = image.Pt(min(box.X, q.px(PlainW)), min(box.Y, q.px(PlainH)))
+	}
+	least = image.Pt(q.px(MinW), q.px(MinH))
+	size = q.view.Framed(content)
+	size = image.Pt(max(size.X, least.X), max(size.Y, least.Y))
+	if o := outputSize(out); o != (image.Point{}) {
+		size, least = image.Pt(min(size.X, o.X), min(size.Y, o.Y)), image.Pt(min(least.X, o.X), min(least.Y, o.Y))
+	}
+	return size, least
 }

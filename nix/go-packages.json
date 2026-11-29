@@ -3089,6 +3089,7 @@
       "shell/service/udisks",
       "shell/shell/filebrowser",
       "shell/shell/keys",
+      "shell/shell/quicklook",
       "ui/app",
       "ui/transfer",
       "ui/widget",
@@ -11913,7 +11914,6 @@
   },
   "shell/shell/filebrowser": {
     "imports": [
-      "desktop/config",
       "desktop/dochelper",
       "desktop/fileops",
       "desktop/fswatch",
@@ -11921,7 +11921,6 @@
       "desktop/i18n",
       "desktop/mime",
       "desktop/shell/preview",
-      "desktop/shell/reveal",
       "desktop/shell/widgets",
       "desktop/styling",
       "desktop/thumbnail",
@@ -11943,7 +11942,6 @@
       "shell/service/udisks",
       "shell/shell/keys",
       "shell/shell/quicklook",
-      "ui/anim",
       "ui/app",
       "ui/transfer",
       "ui/widget",
@@ -11973,6 +11971,7 @@
       "unsafe"
     ],
     "testImports": [
+      "desktop/config",
       "desktop/dochelper/dochelpertest",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
@@ -11983,6 +11982,7 @@
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
+      "lib/wmipc",
       "shell/service/udisks/udiskstest",
       "shell/shell/filebrowser/browsertest"
     ],
@@ -11993,6 +11993,7 @@
       "image/color",
       "image/jpeg",
       "image/png",
+      "math",
       "net",
       "net/http",
       "net/http/httptest",
@@ -12068,7 +12069,8 @@
       "shell/internal/apptest",
       "shell/internal/keytest",
       "shell/shell/dialogsurface/surfacetest",
-      "shell/shell/filebrowser/browsertest"
+      "shell/shell/filebrowser/browsertest",
+      "shell/shell/quicklook"
     ],
     "testExternal": [
       "strconv",
@@ -12147,6 +12149,7 @@
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
+      "lib/wmipc",
       "shell/internal/apptest",
       "shell/internal/keytest"
     ],
@@ -12476,30 +12479,42 @@
   "shell/shell/quicklook": {
     "imports": [
       "desktop/mime",
-      "desktop/shell/layers",
       "desktop/shell/preview",
       "desktop/thumbnail",
       "lib/render",
+      "lib/wmipc",
       "lib/xkb",
       "shell/shell/keys",
       "ui/app",
-      "ui/widget",
-      "ui/widget/css"
+      "ui/widget"
     ],
     "external": [
       "context",
+      "errors",
+      "fmt",
       "image",
       "log",
-      "math"
+      "math",
+      "slices",
+      "time"
     ],
     "testImports": [
+      "desktop/config",
+      "desktop/service/lyswm",
+      "desktop/service/lyswm/lyswmtest",
+      "desktop/shell/apptheme",
       "desktop/shell/treetest",
+      "lib/capture",
+      "lib/testhome",
+      "lib/vinput",
       "lib/waittest"
     ],
     "testExternal": [
+      "image/color",
+      "image/png",
       "os",
       "path/filepath",
-      "slices",
+      "strings",
       "sync",
       "testing"
     ]

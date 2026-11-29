@@ -1,0 +1,352 @@
+package quicklook
+
+import (
+	"errors"
+	"fmt"
+	"image"
+	"image/png"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/service/lyswm"
+	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
+	"github.com/stubbedev/lys/desktop/shell/apptheme"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/vinput"
+	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+// The evdev codes the test's virtual keyboard and pointer send.
+const (
+	evSpace, evRight = 57, 106
+	evButtonLeft     = 0x110
+)
+
+// liveLook is Quick Look on a real headless lys-wm: the application it
+// runs in, the window configs it asked for, and what its host heard.
+type liveLook struct {
+	t       *testing.T
+	a       *app.Application
+	q       *QuickLook
+	mu      sync.Mutex
+	asked   []app.WindowConfig
+	arrows  []xkb.Keysym
+	closed  int
+	shots   string
+	pointer *vinput.Device
+}
+
+func startLiveLook(t *testing.T) *liveLook {
+	t.Helper()
+	lyswmtest.Headless(t)
+	sess, err := app.Connect()
+	if err != nil {
+		t.Fatalf("connect to lys-wm: %v", err)
+	}
+	cfg := config.Defaults()
+	cfg.Animations.Enabled = false
+	widget.SetFaceResolver(apptheme.FontResolver)
+	t.Cleanup(func() { widget.SetFaceResolver(nil) })
+	a := app.NewApplication(sess)
+	l := &liveLook{t: t, a: a, shots: os.Getenv("LYS_SHELL_QUICKLOOK_SHOTS")}
+	font, err := app.Font("sans", 14)
+	if err != nil {
+		t.Fatal(err)
+	}
+	windows := Of(a, apptheme.New(cfg).Sheet, func() *app.Output { return FirstOutput(a.Session().Outputs()) })
+	open := windows.Open
+	windows.Open = func(c app.WindowConfig) (Window, error) {
+		l.mu.Lock()
+		l.asked = append(l.asked, c)
+		l.mu.Unlock()
+		return open(c)
+	}
+	l.q = New(Deps{Windows: windows, Invoke: a.Invoke, Spawn: func(fn func()) { go fn() }, Font: font, Scale: func() float64 { return 1 }, MIME: mime.System()})
+	release := a.Hold()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = a.Run()
+	}()
+	t.Cleanup(func() {
+		defer sess.Close()
+		a.Invoke(func() {
+			l.q.Close()
+			release()
+			a.Quit()
+		})
+		waittest.For(t, done, "the application to quit")
+	})
+	if l.pointer, err = vinput.Dial("", vinput.Options{Keyboard: true}); err != nil {
+		t.Fatalf("the virtual pointer and keyboard: %v", err)
+	}
+	t.Cleanup(l.pointer.Close)
+	return l
+}
+
+func (l *liveLook) open(path string) {
+	l.a.Invoke(func() {
+		l.q.Open(Item{Path: path}, Look{
+			Arrow:  func(sym xkb.Keysym) { l.mu.Lock(); l.arrows = append(l.arrows, sym); l.mu.Unlock() },
+			Closed: func() { l.mu.Lock(); l.closed++; l.mu.Unlock() },
+		})
+	})
+}
+
+// window waits for lys-wm to list Quick Look's window as cond wants it.
+func (l *liveLook) window(what string, cond func(wmipc.Window) bool) wmipc.Window {
+	l.t.Helper()
+	var got wmipc.Window
+	waittest.UntilShowing(l.t, func() bool {
+		windows, err := lyswm.Windows()
+		if err != nil {
+			return false
+		}
+		i := slices.IndexFunc(windows, func(w wmipc.Window) bool { return w.AppID == wmipc.QuickLookAppID })
+		if i < 0 {
+			got = wmipc.Window{}
+			return false
+		}
+		got = windows[i]
+		return cond(got)
+	}, what, func() string { return fmt.Sprintf("%+v", got) })
+	return got
+}
+
+func (l *liveLook) gone(what string) {
+	l.t.Helper()
+	waittest.Until(l.t, func() bool {
+		windows, err := lyswm.Windows()
+		return err == nil && !slices.ContainsFunc(windows, func(w wmipc.Window) bool { return w.AppID == wmipc.QuickLookAppID })
+	}, what)
+}
+
+// key presses and releases an evdev key on the virtual keyboard.
+func (l *liveLook) key(code uint32) {
+	l.t.Helper()
+	if err := errors.Join(l.pointer.Key(code, true), l.pointer.Key(code, false), l.pointer.Roundtrip()); err != nil {
+		l.t.Fatal(err)
+	}
+}
+
+// grab is lys-wm's output as it shows now.
+func (l *liveLook) grab() image.Image {
+	l.t.Helper()
+	time.Sleep(300 * time.Millisecond)
+	c, err := capture.Connect()
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	outs := c.Outputs()
+	if len(outs) == 0 {
+		l.t.Fatal("lys-wm has no output")
+	}
+	frame, err := c.CaptureOutput(outs[0], capture.Options{})
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	img, err := frame.Image()
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	return img
+}
+
+// shoot writes lys-wm's output as name.png where
+// LYS_SHELL_QUICKLOOK_SHOTS names a directory.
+func (l *liveLook) shoot(name string) {
+	l.t.Helper()
+	if l.shots == "" {
+		return
+	}
+	img := l.grab()
+	f, err := os.Create(filepath.Join(l.shots, name+".png"))
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if err := png.Encode(f, img); err != nil {
+		l.t.Fatal(err)
+	}
+}
+
+func rectOf(r wmipc.Rect) image.Rectangle { return image.Rect(r.X, r.Y, r.X+r.Width, r.Y+r.Height) }
+
+func centre(r image.Rectangle) image.Point { return r.Min.Add(r.Max).Div(2) }
+
+func near(a, b image.Point, slack int) bool {
+	d := a.Sub(b)
+	return max(d.X, -d.X) <= slack && max(d.Y, -d.Y) <= slack
+}
+
+// On a real lys-wm Quick Look is a floating window of its own, centred
+// on the output at the size it asked for, most of the output across for
+// a wide picture; its title strip drags it through lys-wm's interactive
+// move, lys-wm resizes it, its keys step the host and close it, and the
+// next Quick Look opens where and as large as the last was left.
+func TestQuickLookOnLysWM(t *testing.T) {
+	l := startLiveLook(t)
+	outs, err := lyswm.Outputs()
+	if err != nil || len(outs) == 0 {
+		t.Fatalf("lys-wm's outputs %v: %v", outs, err)
+	}
+	output := rectOf(outs[0].Rect)
+	path := filepath.Join(t.TempDir(), "wide.png")
+	img := image.NewGray(image.Rect(0, 0, 4000, 1000))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(i % 251)
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(png.Encode(f, img), f.Close()); err != nil {
+		t.Fatal(err)
+	}
+
+	l.open(path)
+	w := l.window("Quick Look floating", func(w wmipc.Window) bool { return w.Floating && w.Rect.Width > 0 })
+	l.mu.Lock()
+	asked := l.asked[0]
+	l.mu.Unlock()
+	opened := rectOf(w.Rect)
+	if !near(centre(opened), centre(output), 2) {
+		t.Errorf("Quick Look opened at %v, not centred on the output %v", opened, output)
+	}
+	if d := opened.Size().Sub(image.Pt(int(asked.Width), int(asked.Height))); d.X < 0 || d.Y < 0 || d.X > 16 || d.Y > 16 {
+		t.Errorf("Quick Look opened %v, want the %dx%d it asked for and lys-wm's border", opened.Size(), asked.Width, asked.Height)
+	}
+	if share := float64(asked.Width) / float64(output.Dx()); share < Share-0.05 || share > Share+0.05 {
+		t.Errorf("a wide picture opened %d wide on a %d-wide output, want about %.0f%%", asked.Width, output.Dx(), Share*100)
+	}
+	if !w.Focused {
+		t.Errorf("Quick Look opened without the keyboard: %+v", w)
+	}
+	l.shoot("1-open")
+
+	strips := make(chan image.Point, 1)
+	l.a.Invoke(func() {
+		b := treetest.WithClass(l.q.view.Root(), "preview-title")[0].(widget.Boundser).Bounds()
+		strips <- image.Pt(b.X+b.W/4, b.Y+b.H/2)
+	})
+	strip := waittest.For(t, strips, "the title strip's place")
+	content := opened.Min.Add(opened.Size().Sub(image.Pt(int(asked.Width), int(asked.Height))).Div(2))
+	at := content.Add(strip)
+	move := func(p image.Point) error {
+		return l.pointer.MotionAbsolute(uint32(p.X-output.Min.X), uint32(p.Y-output.Min.Y), uint32(output.Dx()), uint32(output.Dy()))
+	}
+	by := image.Pt(-120, -60)
+	if err := errors.Join(move(at), l.pointer.Button(evButtonLeft, true), l.pointer.Roundtrip()); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	for i := 1; i <= 4; i++ {
+		if err := errors.Join(move(at.Add(by.Mul(i).Div(4))), l.pointer.Roundtrip()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(l.pointer.Button(evButtonLeft, false), l.pointer.Roundtrip()); err != nil {
+		t.Fatal(err)
+	}
+	moved := opened.Add(by)
+	l.window("Quick Look moved by its title strip", func(w wmipc.Window) bool { return near(rectOf(w.Rect).Min, moved.Min, 2) })
+	if err := lyswm.Dispatch("resizeactive 160 90"); err != nil {
+		t.Fatal(err)
+	}
+	left := image.Rectangle{Min: moved.Min, Max: moved.Max.Add(image.Pt(160, 90))}
+	l.window("Quick Look resized by lys-wm", func(w wmipc.Window) bool {
+		return near(rectOf(w.Rect).Min, left.Min, 2) && near(rectOf(w.Rect).Max, left.Max, 2)
+	})
+	l.shoot("2-moved-and-resized")
+
+	l.key(evRight)
+	waittest.Until(t, func() bool {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		return slices.Equal(l.arrows, []xkb.Keysym{xkb.KeyRight})
+	}, "Right to step the host")
+	l.key(evSpace)
+	l.gone("Space to close Quick Look")
+	l.mu.Lock()
+	closed := l.closed
+	l.mu.Unlock()
+	if closed != 1 {
+		t.Errorf("Space closing Quick Look ran closed %d times", closed)
+	}
+
+	l.open(path)
+	again := l.window("the next Quick Look", func(w wmipc.Window) bool { return w.Floating && w.Rect.Width > 0 })
+	if got := rectOf(again.Rect); !near(got.Min, left.Min, 2) || !near(got.Max, left.Max, 2) {
+		t.Errorf("the next Quick Look opened at %v, want %v where the last was left", got, left)
+	}
+	l.shoot("3-reopened")
+	l.key(1)
+	l.gone("Escape to close Quick Look")
+}
+
+// Over a layer surface spanning the output that holds the keyboard, as
+// the launcher's does, Quick Look shows on top and the keys stay with
+// the layer: Space there does not close Quick Look, as the launcher
+// closes it itself.
+func TestQuickLookShowsOverTheLauncherOnLysWM(t *testing.T) {
+	l := startLiveLook(t)
+	outs, err := lyswm.Outputs()
+	if err != nil || len(outs) == 0 {
+		t.Fatalf("lys-wm's outputs %v: %v", outs, err)
+	}
+	output := rectOf(outs[0].Rect)
+	scrim := render.RGBA(0x20, 0xa0, 0x40, 0xff)
+	keys := make(chan struct{}, 8)
+	layers := make(chan error, 1)
+	l.a.Invoke(func() {
+		_, err := l.a.NewLayer(app.LayerConfig{
+			Layer: app.LayerOverlay, Anchor: app.AnchorTop | app.AnchorBottom | app.AnchorLeft | app.AnchorRight,
+			ExclusiveZone: -1, Keyboard: app.KeyboardExclusive, Namespace: "lys-shell-launcher",
+			Root: widget.NewBox(widget.Column, 0, 0), Background: scrim,
+			OnKey: func(*widget.Router, uint32, app.Mods) { keys <- struct{}{} },
+		})
+		layers <- err
+	})
+	if err := waittest.For(t, layers, "the launcher's layer"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(path, []byte("first line\nsecond line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l.open(path)
+	w := l.window("Quick Look floating over the launcher", func(w wmipc.Window) bool { return w.Floating && w.Rect.Width > 0 })
+	img := l.grab()
+	if l.shots != "" {
+		l.shoot("4-over-the-launcher")
+	}
+	at := func(p image.Point) render.Color {
+		r, g, b, _ := img.At(p.X-output.Min.X, p.Y-output.Min.Y).RGBA()
+		return render.RGBA(uint8(r>>8), uint8(g>>8), uint8(b>>8), 0xff)
+	}
+	inside := centre(rectOf(w.Rect))
+	if got := at(inside); got == scrim {
+		t.Errorf("the launcher's layer covers Quick Look at %v", inside)
+	}
+	if got := at(output.Min.Add(image.Pt(5, 5))); got != scrim {
+		t.Errorf("the launcher's corner shows %v, want its own %v", got, scrim)
+	}
+	l.key(evSpace)
+	waittest.For(t, keys, "Space at the launcher")
+	if windows, err := lyswm.Windows(); err != nil || !slices.ContainsFunc(windows, func(w wmipc.Window) bool { return w.AppID == wmipc.QuickLookAppID }) {
+		t.Errorf("Space with the launcher holding the keyboard closed Quick Look: %v %v", windows, err)
+	}
+}

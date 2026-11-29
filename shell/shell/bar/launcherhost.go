@@ -79,6 +79,7 @@ func startLauncher(application *app.Application, outputs func() []*app.Output, c
 		},
 		Type:        typetext.Type,
 		OpenFile:    quicklook.Opener(application),
+		QuickLook:   quicklook.Of(application, theme.Sheet, func() *app.Output { return quicklook.FirstOutput(outputs()) }),
 		OpenHistory: engine.OpenHistory,
 		OpenFrecency: func() (*search.Frecency, error) {
 			path, ok := search.FrecencyPath()

@@ -49,12 +49,11 @@ func (s *Surface) buildViews(a *active) *views {
 	if sheet, ok := look.Stylesheet(s.d.SheetPriority); ok {
 		v.root.AttachStylesheet(sheet)
 	}
-	v.ql = newQuickLook(s.d.Font, px, s.d.Invoke, s.work.Go, lookOpener(s.d.OpenFile, func() {
+	v.ql = newQuickLook(s.lookWindows, s.d.Font, float64(cfg.Styling.Scale), s.d.Invoke, s.work.Go, lookOpener(s.d.OpenFile, func() {
 		if s.cur == a {
 			s.end(&launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1})
 		}
-	}), v.overlayMoved)
-	v.overlay = v.ql.card
+	}))
 	v.target = v.targetIn
 	v.place = v.PlaceIn
 

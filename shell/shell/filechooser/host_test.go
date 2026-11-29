@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
 type fakeWindow struct {
@@ -98,11 +99,13 @@ type harness struct {
 	theme *apptheme.Theme
 	// forgotten are the thumbnails the renderer was told to forget.
 	forgotten []render.ImageID
-	queue     chan func()
-	qmu       sync.Mutex
-	stopped   bool
-	drained   chan struct{}
-	asks      sync.WaitGroup
+	// looks are Quick Look's windows, in order.
+	looks   []*lookWindow
+	queue   chan func()
+	qmu     sync.Mutex
+	stopped bool
+	drained chan struct{}
+	asks    sync.WaitGroup
 }
 
 func newHarness(t *testing.T, viewFile string, browse ...func(*filebrowser.Deps)) *harness {
@@ -138,7 +141,17 @@ func newHarness(t *testing.T, viewFile string, browse ...func(*filebrowser.Deps)
 		ForgetImage: func(id render.ImageID) {
 			hs.forgotten = append(hs.forgotten, id)
 		},
-		Animations: func() config.AnimationsConfig { return hs.conf.Animations },
+		QuickLook: &quicklook.Windows{
+			Open: func(cfg app.WindowConfig) (quicklook.Window, error) {
+				w := &lookWindow{cfg: cfg}
+				hs.looks = append(hs.looks, w)
+				return w, nil
+			},
+			KeySym: treetest.KeySym,
+			After:  func(time.Duration, func()) func() { return func() {} },
+			Sheet:  hs.theme.Sheet,
+			Output: func() *app.Output { return &app.Output{Name: "DP-1", LogicalW: 1920, LogicalH: 1080} },
+		},
 	}
 	for _, b := range browse {
 		b(&bd)
@@ -334,11 +347,25 @@ func (hs *harness) notice(t *testing.T) (string, bool) {
 	return text, shown
 }
 
-// quicklook reports whether Quick Look shows.
-func (hs *harness) quicklook(t *testing.T) bool {
+// lookWindow is a Quick Look window the chooser's browser opened.
+type lookWindow struct {
+	cfg    app.WindowConfig
+	closed bool
+}
+
+func (w *lookWindow) Close()          { w.closed = true }
+func (w *lookWindow) SetTitle(string) {}
+func (w *lookWindow) BeginMove()      {}
+
+// quicklookOpens reports whether Quick Look's window opened and still
+// shows, waiting for what it shows to land.
+func (hs *harness) quicklookOpens(t *testing.T) bool {
 	t.Helper()
-	var shown bool
-	hs.run(func() { shown = widget.IsVisible(classed(t, hs.cfg.Root, "file-chooser-quicklook").(widget.Widget)) })
+	var opened, shown bool
+	waittest.Until(t, func() bool {
+		hs.run(func() { opened, shown = len(hs.looks) > 0, len(hs.looks) > 0 && !hs.looks[len(hs.looks)-1].closed })
+		return opened
+	}, "Quick Look's window")
 	return shown
 }
 
@@ -417,7 +444,7 @@ func TestCancelEscapeAndQueueing(t *testing.T) {
 	// Escape closes quick look first, then the dialog.
 	hs.pick(t, "a.png")
 	hs.do(func() { hs.cfg.OnKey(&widget.Router{}, treetest.Code(xkb.KeySpace), 0) })
-	if !hs.quicklook(t) {
+	if !hs.quicklookOpens(t) {
 		t.Fatal("space did not open quick look")
 	}
 	hs.do(func() { hs.cfg.OnKey(&widget.Router{}, treetest.Code(xkb.KeyEscape), 0) })

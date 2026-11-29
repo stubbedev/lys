@@ -30,6 +30,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -134,7 +135,7 @@ func Run(paths []string, service bool) error {
 			RecentFile:    filebrowser.RecentFile(),
 			TrashDirs:     filebrowser.SystemTrashDirs(home),
 			ForgetImage:   application.ForgetImage,
-			Animations:    func() config.AnimationsConfig { return h.svc.Config().Animations },
+			QuickLook:     quicklook.Of(application, theme.Sheet, h.output),
 			Documents:     dochelper.Opener(""),
 			Mounts:        mounts,
 			Network:       network,
@@ -354,6 +355,14 @@ func (h *host) Invoke(fn func()) { h.app.Invoke(fn) }
 func (h *host) Spawn(fn func()) { h.work.Go(fn) }
 
 func (h *host) Focus(w widget.Widget) error { return h.win.SetFocus(w) }
+
+// output is the output the window shows on, nil before it maps.
+func (h *host) output() *app.Output {
+	if h.win == nil {
+		return nil
+	}
+	return quicklook.FirstOutput(h.win.Outputs())
+}
 
 func (h *host) SetTitle(title string) { h.win.SetTitle(title) }
 

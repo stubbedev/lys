@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"math"
 	"slices"
@@ -22,6 +23,7 @@ import (
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
 // dumpDebounce is how long -dump waits for the matches to settle.
@@ -97,6 +99,10 @@ type Deps struct {
 	Emoji func() []modes.Emoji
 	// FireHook runs a -on-* hook (engine.FireHook; a test seam).
 	FireHook func(command string, ctx engine.HookContext)
+	// QuickLook is where Quick Look opens its window
+	// (quicklook.Of), fitted to the output the session shows on;
+	// quicklook.None offers no Quick Look, and New refuses a nil one.
+	QuickLook *quicklook.Windows
 	// OpenFile opens a file in its default app (app.OpenPath), from Quick
 	// Look's Open button; nil shows no button.
 	OpenFile func(path string)
@@ -196,12 +202,17 @@ type Surface struct {
 	// and pictures holds the pictures the previews decode.
 	thumbs   *thumbnail.Thumbnailer
 	pictures *preview.Pictures
+	// lookWindows are where the sessions' Quick Look opens.
+	lookWindows *quicklook.Windows
 	// files is the index the files mode searches, kept between sessions.
 	files fileIndex
 }
 
 // New builds the surface over its collaborators.
 func New(d Deps) *Surface {
+	if err := d.QuickLook.Check(); err != nil {
+		panic(fmt.Sprintf("launcher: Deps.QuickLook: %v", err))
+	}
 	if d.FireHook == nil {
 		d.FireHook = engine.FireHook
 	}
@@ -216,6 +227,7 @@ func New(d Deps) *Surface {
 	}
 	s := &Surface{d: d, sel: -1, sources: search.NewSources(d.WatchFiles, time.Now), thumbs: thumbnail.New(thumbnail.Config{}), pictures: preview.NewPictures(preview.PictureBudget)}
 	s.spawn = s.work.Go
+	s.lookWindows = d.QuickLook.On(s.lookOutput)
 	s.files.open = d.OpenFileIndex
 	s.openFrecency = s.sources.Frecency(func() (*search.Frecency, error) { return s.d.OpenFrecency() })
 	return s
@@ -971,6 +983,29 @@ func (s *Surface) outputFor(name string) *app.Output {
 	}
 	log.Printf("launcher: no output named %q (launcher.monitor): using the focused one", name)
 	return nil
+}
+
+// lookOutput is the output a session shows on, which Quick Look's
+// window fits to: launcher.monitor's, else the compositor's focused
+// one, else the first.
+func (s *Surface) lookOutput() *app.Output {
+	if o := s.outputFor(s.d.Config().Launcher.Monitor); o != nil {
+		return o
+	}
+	if s.d.Outputs == nil {
+		return nil
+	}
+	outs := s.d.Outputs()
+	if s.d.FocusedOutput != nil {
+		if name, ok := s.d.FocusedOutput(); ok {
+			for _, o := range outs {
+				if o.Name == name {
+					return o
+				}
+			}
+		}
+	}
+	return quicklook.FirstOutput(outs)
 }
 
 // reveal maps the surface, focuses the entry and plays the panel's enter.

@@ -23,7 +23,7 @@ func TestQuicklookOpensTheFileThroughTheOpener(t *testing.T) {
 		writeFile(t, path, []byte("a note\n"))
 		hs.quicklookOn(t, dir, "note.txt")
 		var buttons []*widget.Button
-		hs.do(func() { buttons = treetest.All[*widget.Button](hs.c.ui.ql.Root()) })
+		hs.do(func() { buttons = treetest.All[*widget.Button](hs.c.ui.ql.View().Root()) })
 		if !opener {
 			if len(buttons) != 0 {
 				t.Errorf("without an opener Quick Look offers %d Open buttons", len(buttons))

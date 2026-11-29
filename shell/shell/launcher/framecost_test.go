@@ -16,7 +16,6 @@ import (
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/widget"
 )
 
 // frameApps are the words the frame cost panel's applications are named
@@ -175,8 +174,9 @@ func TestLauncherFrameCostReport(t *testing.T) {
 			t.Log(tag, wheelList(t, h, p, d, "results wheel, a step every 4 frames", 3, 4))
 			h.stop()
 			h, p, d, path := quickLookFrames(t, mode, size)
-			open, rest, closing := lookFrames(t, h, p, d, path)
+			open, first, rest, closing, _ := lookFrames(t, h, p, d, mode, size, path)
 			t.Log(tag, open)
+			t.Log(tag, first)
 			t.Log(tag, rest)
 			t.Log(tag, closing)
 			h.stop()
@@ -226,29 +226,54 @@ func TestLauncherKeystrokeFramesPaintOnlyThePanel(t *testing.T) {
 	}
 }
 
-// lookFrames opens Quick Look on the selected copied file and draws its
-// frames until it shows the text (open), the frames it draws at rest,
-// and the frame of its key closing it.
-func lookFrames(t *testing.T, h *panelHarness, p *panel, d *treetest.Frames, path string) (open, rest, closing treetest.Scenario) {
+// lookFrames opens Quick Look on the selected copied file and draws the
+// panel's frames until it shows the text (open) and the panel's frame
+// of the key closing it (closing); then it opens Quick Look again and
+// draws its window on a driver of its own at the size it opened at,
+// its first frame and its frames at rest (first, rest). The two drivers
+// never take turns, so neither's frames count the other's.
+func lookFrames(t *testing.T, h *panelHarness, p *panel, d *treetest.Frames, mode treetest.DrawMode, size treetest.ReportSize, path string) (open, first, rest, closing treetest.Scenario, look *treetest.Frames) {
 	t.Helper()
-	q := p.v.ql
-	open = treetest.Scenario{Name: "quick look, key to its content"}
-	if !h.key("Shift+space") {
-		t.Fatal("Shift+Space was not taken")
-	}
-	for range 120 {
-		h.loop.pump()
-		open.Frames = append(open.Frames, d.Frame(t))
-		if q.shows == quickLookFile && q.file.Path() == path && q.file.Renderer() == preview.Text {
-			break
-		}
-	}
-	rest = d.Run(t, "quick look, open at rest", 20, func(int) { h.loop.pump() })
+	open = lookOpen(t, h, p, d, path)
+	opened := lookShows(h, p, path)
 	if !h.key("Shift+space") {
 		t.Fatal("the second Shift+Space was not taken")
 	}
-	closing = d.Run(t, "quick look, its close", 1, nil)
-	return open, rest, closing
+	closing = d.Run(t, "quick look, the panel's frame of its close", 1, nil)
+	h.key("Shift+space")
+	h.until("Quick Look open again", opened)
+	w := h.look()
+	look = treetest.NewFrames(mode)
+	look.Start(t, w.cfg.Root, int(w.cfg.Width), int(w.cfg.Height), size.Num, apptheme.New(h.cfg).RenderPalette().Surface)
+	first = treetest.Scenario{Name: "quick look, its window's first frame"}
+	first.Frames = append(first.Frames, look.Frame(t))
+	rest = look.Run(t, "quick look, its window at rest", 20, func(int) { h.loop.pump() })
+	return open, first, rest, closing, look
+}
+
+// lookShows reports Quick Look's window open on path's text.
+func lookShows(h *panelHarness, p *panel, path string) func() bool {
+	return func() bool {
+		q := p.v.ql
+		v := q.look.View()
+		return q.shows == quickLookFile && v.Path() == path && v.Renderer() == preview.Text && h.look() != nil
+	}
+}
+
+// lookOpen presses Shift+Space on the selected copied file and draws
+// the panel's frames until Quick Look's window opens on its text.
+func lookOpen(t *testing.T, h *panelHarness, p *panel, d *treetest.Frames, path string) treetest.Scenario {
+	t.Helper()
+	opened := lookShows(h, p, path)
+	open := treetest.Scenario{Name: "quick look, the panel's frames from its key to its content"}
+	if !h.key("Shift+space") {
+		t.Fatal("Shift+Space was not taken")
+	}
+	h.until("Quick Look's window showing the text", func() bool {
+		open.Frames = append(open.Frames, d.Frame(t))
+		return opened()
+	})
+	return open
 }
 
 // quickLookFrames is a search panel over a copied file, hosted in a
@@ -266,26 +291,32 @@ func quickLookFrames(t *testing.T, mode treetest.DrawMode, size treetest.ReportS
 	return h, p, d, path
 }
 
-// TestLauncherQuickLookRepaintsOnlyItsCard is the regression gate of
-// #479 for the launcher's Quick Look, at the owner's laptop size
-// through the GPU path's recording: opening and closing it repaint the
-// card's rect, never the output the panel floats on (all of it before),
-// and open at rest only the field's caret blinks. It counts work, never
-// time.
-func TestLauncherQuickLookRepaintsOnlyItsCard(t *testing.T) {
+// TestLauncherQuickLookPaintsOnlyItsOwnWindow is the regression gate of
+// #479 and #518 for the launcher's Quick Look, at the owner's laptop
+// size through the GPU path's recording. Quick Look is a window of its
+// own over the launcher: opening and closing it paint nothing of the
+// launcher's surface but the field's blinking caret, its window's first
+// frame paints that window once within an allocation budget, and at
+// rest it paints nothing. It counts work, never time.
+func TestLauncherQuickLookPaintsOnlyItsOwnWindow(t *testing.T) {
 	size := treetest.ReportSizes[0]
 	h, p, d, path := quickLookFrames(t, treetest.DrawRecorded, size)
-	output := d.DeviceRect(p.v.root.Bounds())
-	open, rest, closing := lookFrames(t, h, p, d, path)
-	card := d.DeviceRect(widget.InkOutset(p.v.ql.card).Grow(p.v.ql.card.Bounds()))
+	open, first, rest, closing, look := lookFrames(t, h, p, d, treetest.DrawRecorded, size, path)
+	caret := d.DeviceRect(p.v.Entry.Bounds()).H * 4
 	for _, s := range []treetest.Scenario{open, closing} {
-		if got, limit := treetest.Max(s, func(f treetest.FrameStat) int { return f.Painted }), 2*card.W*card.H; got > limit {
-			t.Errorf("%s painted %d device px in a frame, want the card's, at most %d of the output's %d", s.Name, got, limit, output.W*output.H)
+		if got := treetest.Max(s, func(f treetest.FrameStat) int { return f.Painted }); got > caret {
+			t.Errorf("%s painted %d device px of the launcher in a frame, want at most the field's blinking caret, %d", s.Name, got, caret)
 		}
 	}
-	caret := d.DeviceRect(p.v.Entry.Bounds()).H * 4
-	if got := treetest.Max(rest, func(f treetest.FrameStat) int { return f.Painted }); got > caret {
-		t.Errorf("Quick Look open at rest painted %d device px in a frame, want at most the field's blinking caret, %d", got, caret)
+	window := look.DeviceRect(p.v.ql.look.View().Root().Bounds())
+	if got, limit := treetest.Max(first, func(f treetest.FrameStat) int { return f.Painted }), window.W*window.H; got == 0 || got > limit {
+		t.Errorf("Quick Look's first frame painted %d device px, want its window's %d once", got, limit)
+	}
+	if got, limit := treetest.Max(first, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(4000); testbuild.AllocBudgetsHold && got > limit {
+		t.Errorf("Quick Look's first frame allocates %d times, budget %d", got, limit)
+	}
+	if got := treetest.Max(rest, func(f treetest.FrameStat) int { return f.Painted }); got != 0 {
+		t.Errorf("Quick Look's window at rest painted %d device px in a frame, want none", got)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/ui/app"
@@ -17,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
 // The chooser's keys on a real compositor, read through the keymap the
@@ -89,8 +91,8 @@ func headlessChooser(t *testing.T, a *app.Application, home string) *Chooser {
 			Places: func() []filebrowser.Place {
 				return []filebrowser.Place{{Label: "Home", Path: home, Icon: "user-home-symbolic"}}
 			},
-			Locations:  func() []filebrowser.Place { return nil },
-			Animations: func() config.AnimationsConfig { return cfg.Animations },
+			Locations: func() []filebrowser.Place { return nil },
+			QuickLook: quicklook.Of(a, apptheme.New(cfg).Sheet, func() *app.Output { return nil }),
 		},
 	})
 }

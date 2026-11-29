@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
@@ -144,7 +145,7 @@ func (hs *harness) start(tweak func(*filebrowser.Deps)) {
 		Locations:   func() []filebrowser.Place { return nil },
 		TrashDirs:   func() []string { return []string{hs.trash} },
 		ForgetImage: func(render.ImageID) {},
-		Animations:  func() config.AnimationsConfig { return conf.Animations },
+		QuickLook:   quicklook.None,
 		Mounts:      hs.mounts,
 	}
 	if tweak != nil {

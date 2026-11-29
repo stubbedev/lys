@@ -66,8 +66,8 @@ func (hs *harness) untilDrawn(t *testing.T, page int) {
 	waittest.Until(t, func() bool {
 		var drawn bool
 		hs.do(func() {
-			lay(hs.cfg.Root, 1400, 1000)
-			drawn = hs.c.ui.ql.PageDrawn(page)
+			lay(hs.c.ui.ql.View().Root(), 1400, 1000)
+			drawn = hs.c.ui.ql.View().PageDrawn(page)
 		})
 		return drawn
 	}, "Quick Look to draw a page")
@@ -82,25 +82,25 @@ func TestQuicklookScrollsThroughAWholeDocument(t *testing.T) {
 	hs.quicklookOn(t, dir, "reading.pdf")
 	var shown preview.Renderer
 	var pages int
-	hs.do(func() { shown, pages = hs.c.ui.ql.Renderer(), hs.c.ui.ql.Pages() })
+	hs.do(func() { shown, pages = hs.c.ui.ql.View().Renderer(), hs.c.ui.ql.View().Pages() })
 	if shown != preview.Document || pages != 3 {
 		t.Fatalf("Quick Look shows reading.pdf as %v with %d pages, want its 3 pages", shown, pages)
 	}
 	hs.untilDrawn(t, 1)
 	var early bool
-	hs.do(func() { early = hs.c.ui.ql.PageDrawn(2) })
+	hs.do(func() { early = hs.c.ui.ql.View().PageDrawn(2) })
 	if early {
 		t.Error("the last page drew before it scrolled near")
 	}
 	var scroll *widget.Scroll
 	var slots []*widget.Image
 	hs.do(func() {
-		scroll = treetest.WithClass(hs.c.ui.ql.Root(), "preview-pages")[0].(*widget.Scroll)
+		scroll = treetest.WithClass(hs.c.ui.ql.View().Root(), "preview-pages")[0].(*widget.Scroll)
 		slots = treetest.All[*widget.Image](scroll)
 	})
 	for page, slot := range slots {
 		hs.do(func() {
-			lay(hs.cfg.Root, 1400, 1000)
+			lay(hs.c.ui.ql.View().Root(), 1400, 1000)
 			_, y := scroll.Offset()
 			scroll.SetOffset(0, y+slot.Bounds().Y-scroll.Bounds().Y)
 		})
@@ -117,7 +117,7 @@ func TestQuicklookShowsAnEPUBsPages(t *testing.T) {
 	hs.quicklookOn(t, dir, "blocks.epub")
 	var shown preview.Renderer
 	var pages int
-	hs.do(func() { shown, pages = hs.c.ui.ql.Renderer(), hs.c.ui.ql.Pages() })
+	hs.do(func() { shown, pages = hs.c.ui.ql.View().Renderer(), hs.c.ui.ql.View().Pages() })
 	if shown != preview.Document || pages == 0 {
 		t.Fatalf("Quick Look shows blocks.epub as %v with %d pages", shown, pages)
 	}
@@ -137,7 +137,7 @@ func TestQuicklookOnADocumentThatDoesNotOpenSaysWhy(t *testing.T) {
 		hs.quicklookOn(t, dir, name)
 		var shown preview.Renderer
 		var labels []string
-		hs.do(func() { shown, labels = hs.c.ui.ql.Renderer(), treetest.Labels(hs.c.ui.ql.Root()) })
+		hs.do(func() { shown, labels = hs.c.ui.ql.View().Renderer(), treetest.Labels(hs.c.ui.ql.View().Root()) })
 		if shown != preview.Icon || !slices.Contains(labels, i18n.T(id)) {
 			t.Errorf("%s shows as %v saying %q, want its icon and %q", name, shown, labels, i18n.T(id))
 		}

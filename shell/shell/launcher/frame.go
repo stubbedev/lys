@@ -12,8 +12,6 @@ import (
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
 // panelFrame is what every launcher session sits in: a surface covering
@@ -30,9 +28,6 @@ type panelFrame struct {
 	target func(out render.Rect) (w, h int)
 	// place is where a panel of a size goes in an output.
 	place func(out render.Rect, w, h int) render.Rect
-	// overlay is the card over the panel, centered on the output while it
-	// shows: Quick Look's; nil for a session without one.
-	overlay *widget.Box
 }
 
 func newPanelFrame(d Deps, content *widget.Box, w, h int, win func() Window) *panelFrame {
@@ -52,25 +47,10 @@ func newPanelFrame(d Deps, content *widget.Box, w, h int, win func() Window) *pa
 	return f
 }
 
-// overlayMoved repaints where the overlay last showed and where it
-// shows now, as it comes, goes or changes, never the output around
-// them: the root lays it out at the frame that follows.
-func (f *panelFrame) overlayMoved() {
-	o := f.overlay
-	f.root.InvalidateRect(widget.InkRect(o))
-	f.root.InvalidateRect(widget.InkOutset(o).Grow(quicklook.Centered(f.root.bounds(), o)))
-}
-
 // move lays the panel out again where the motion now puts it: a size
 // spring repaints the band at its moving bottom edge, never the panel's
-// rows nor the output around them, and the overlay too while the paint
-// carries the fade.
-func (f *panelFrame) move() {
-	widget.Rearrange(f.box)
-	if o := f.root.overlay(); o != nil && f.motion.paintAlpha() < 1 {
-		o.Invalidate()
-	}
-}
+// rows nor the output around them.
+func (f *panelFrame) move() { widget.Rearrange(f.box) }
 
 // retarget sends the panel toward its size for what it now shows.
 func (f *panelFrame) retarget() {
@@ -109,7 +89,7 @@ func panelLayer(translucent bool, output *app.Output, f *panelFrame, keys func(a
 type panelRoot struct {
 	widget.Base
 	f    *panelFrame
-	kids [2]widget.Widget
+	kids [1]widget.Widget
 }
 
 func (r *panelRoot) bounds() render.Rect { return r.Bounds() }
@@ -126,18 +106,7 @@ func (r *panelRoot) Arrange(rect render.Rect) {
 		r.f.motion.snapSize(r.f.target(rect))
 	}
 	r.f.box.Arrange(r.f.motion.shownRect(rect))
-	if o := r.overlay(); o != nil {
-		o.Arrange(quicklook.Centered(rect, o))
-	}
 	widget.SetParents(r, r.Children()...)
-}
-
-// overlay is the frame's overlay while it shows.
-func (r *panelRoot) overlay() *widget.Box {
-	if o := r.f.overlay; o != nil && o.Visible() {
-		return o
-	}
-	return nil
 }
 
 // ArrangeRoot mirrors Arrange for the root path.
@@ -148,49 +117,25 @@ func (r *panelRoot) ArrangeRoot(rect render.Rect) { r.Arrange(rect) }
 func (r *panelRoot) Paint(cv *render.Canvas) {
 	if alpha := r.f.motion.paintAlpha(); alpha < 1 {
 		prev := cv.PushAlpha(alpha)
-		r.paintChildren(cv)
+		widget.PaintChild(cv, r.f.box)
 		cv.PopAlpha(prev)
 		return
 	}
-	r.paintChildren(cv)
+	widget.PaintChild(cv, r.f.box)
 }
 
-func (r *panelRoot) paintChildren(cv *render.Canvas) {
-	for _, w := range r.Children() {
-		widget.PaintChild(cv, w)
-	}
-}
-
-// Children is the panel, and the overlay above it while it shows.
-func (r *panelRoot) Children() []widget.Widget {
-	r.kids[0] = r.f.box
-	if o := r.overlay(); o != nil {
-		r.kids[1] = o
-		return r.kids[:]
-	}
-	r.kids[1] = nil
-	return r.kids[:1]
-}
+// Children is the panel.
+func (r *panelRoot) Children() []widget.Widget { r.kids[0] = r.f.box; return r.kids[:] }
 
 // BackdropRegion is what the compositor blurs: the panel's rounded box as
-// it shows this frame, and the overlay's while it shows, never the
-// output around them.
+// it shows this frame, never the output around it.
 func (r *panelRoot) BackdropRegion() []render.Rect {
-	region := render.RoundedRectRegion(r.f.box.Bounds(), widget.CornerRadii(r.f.box))
-	if o := r.overlay(); o != nil {
-		region = append(region, render.RoundedRectRegion(o.Bounds(), widget.CornerRadii(o))...)
-	}
-	return region
+	return render.RoundedRectRegion(r.f.box.Bounds(), widget.CornerRadii(r.f.box))
 }
 
-// HitTest is the overlay's, else the panel's, else the root itself: a
-// press to dismiss with.
+// HitTest is the panel's, else the root itself: a press to dismiss
+// with.
 func (r *panelRoot) HitTest(p widget.Point) widget.Widget {
-	if o := r.overlay(); o != nil {
-		if hit := o.HitTest(p); hit != nil {
-			return hit
-		}
-	}
 	if hit := r.f.box.HitTest(p); hit != nil {
 		return hit
 	}

@@ -4,14 +4,11 @@
 }
 
 .portal-dialog-surface,
-.print-surface,
-.file-chooser-quicklook,
-.launcher-quicklook,
-.quicklook-card {
+.print-surface {
   box-shadow: var(--shadow);
 }
 
-.file-chooser-quicklook > .preview-title {
+.quick-look > .preview-title {
   border-bottom: 1px solid var(--border-subtle);
   margin-bottom: 8px;
 }

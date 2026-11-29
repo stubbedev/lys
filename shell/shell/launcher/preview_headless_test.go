@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/keytest"
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
 // previewCode is what the clipboard and the file hold in the shots.
@@ -86,6 +87,7 @@ func startHeadlessPreview(t *testing.T) *headlessPreview {
 		},
 		Font:      font,
 		Sheet:     sheet,
+		QuickLook: quicklook.Of(a, sheet, func() *app.Output { return nil }),
 		Clipboard: newLauncherClipboard(t, t.Cleanup, [2]string{"application/x-thing", "12345"}, [2]string{"text/plain", previewCode}),
 		Search: func() search.Deps {
 			return search.Deps{Env: search.Env{Spawn: func([]string) {}, SpawnShell: func(string) {}, Open: func(string) error { return nil }}}

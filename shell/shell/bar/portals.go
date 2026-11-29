@@ -108,7 +108,7 @@ func servePortalHosts(conn *dbus.Conn, application *app.Application, outputs fun
 			TrashDirs:     filebrowser.SystemTrashDirs(home),
 			ForgetImage:   application.ForgetImage,
 			OpenFile:      quicklook.Opener(application),
-			Animations:    func() config.AnimationsConfig { return current().Animations },
+			QuickLook:     quicklook.Of(application, sheet, func() *app.Output { return dialogOutput(outputs(), focused) }),
 			Documents:     dochelper.Opener(""),
 			Mounts:        net.mounts,
 			Network:       net.network,

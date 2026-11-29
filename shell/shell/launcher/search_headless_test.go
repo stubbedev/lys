@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
 type headlessWindows struct{ focused chan string }
@@ -76,8 +77,9 @@ func startHeadlessPanel(t *testing.T) *headlessPanel {
 			layers = append(layers, w)
 			return w, err
 		},
-		Font:  font,
-		Sheet: sheet,
+		Font:      font,
+		Sheet:     sheet,
+		QuickLook: quicklook.Of(a, sheet, func() *app.Output { return nil }),
 		Search: func() search.Deps {
 			return search.Deps{Env: search.Env{Spawn: func([]string) {}, SpawnShell: func(string) {}}, Windows: headlessWindows{focused: focused}}
 		},

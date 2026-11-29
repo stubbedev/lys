@@ -91,6 +91,7 @@ type Config struct {
 type View struct {
 	cfg     Config
 	root    *widget.Box
+	title   *widget.Box
 	visual  *widget.Box
 	name    *widget.Label
 	info    *widget.Label
@@ -195,7 +196,12 @@ func (v *View) frameBare() {
 		strip.Append(v.open, false)
 	}
 	v.visual.SetPadding(render.Insets{Right: th.Padding, Bottom: th.Padding, Left: th.Padding})
+	v.title = strip
 	v.root.Append(strip, false)
+	if v.cfg.Fill {
+		v.root.Append(v.visual, true)
+		return
+	}
 	v.root.Append(widgets.Center(v.visual), true)
 }
 
@@ -223,6 +229,51 @@ func (v *View) setDetail(text string) {
 
 // Root is the view's widget.
 func (v *View) Root() *widget.Box { return v.root }
+
+// Name is the name line: what shows, or the placeholder.
+func (v *View) Name() string { return v.name.Text() }
+
+// Drags reports a press on over, in a bare view, landing on its title
+// strip or the name in it, which drag a window that shows the view; a
+// press on the Open button does not.
+func (v *View) Drags(over widget.Widget) bool {
+	return v.title != nil && (over == widget.Widget(v.title) || over == widget.Widget(v.name))
+}
+
+// Framed is the size a bare view takes showing content of size
+// content: the title strip over it, the padding and the border around.
+func (v *View) Framed(content image.Point) image.Point {
+	pad, border := v.visual.Padding(), widget.CascadeBorder(v.root)
+	w := content.X + pad.Left + pad.Right + border.Left + border.Right
+	strip := 0
+	if v.title != nil {
+		strip = v.title.Measure(widget.Column, w).Nat
+	}
+	return image.Pt(w, content.Y+pad.Top+pad.Bottom+border.Top+border.Bottom+strip)
+}
+
+// Fitted is the size what the view shows takes fitted into box, its
+// title strip and padding aside: a picture's, a thumbnail's or a
+// video's own shape, text and a document the box, at most page wide,
+// and zero for what has no size of its own (a file's icon, a folder, a
+// message, or nothing loaded yet).
+func (v *View) Fitted(box image.Point, page int) image.Point {
+	switch v.renderer {
+	case Image, Thumbnail:
+		size := v.shown.picture.img.Bounds().Size()
+		if r := v.shown.picture.refine; r != nil {
+			size = r.stored
+		}
+		w, h := v.shown.picture.orient.Size(size.X, size.Y)
+		return thumbnail.FitSize(image.Rect(0, 0, w, h), box.X, box.Y)
+	case Video:
+		w, h := v.stream.Size()
+		return thumbnail.FitSize(image.Rect(0, 0, w, h), box.X, box.Y)
+	case Text, Markdown, Table, Archive, Font, Document:
+		return image.Pt(min(box.X, page), box.Y)
+	}
+	return image.Point{}
+}
 
 // Path is the file shown or loading, "" for none and for a picture
 // held in memory.

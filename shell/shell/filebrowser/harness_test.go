@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
@@ -17,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
 type fakeWindow struct {
@@ -79,10 +81,15 @@ type harness struct {
 	mounts *vfs.Mounts
 	// forgotten are the thumbnails the renderer was told to forget.
 	forgotten []render.ImageID
-	queue     chan func()
-	qmu       sync.Mutex
-	stopped   bool
-	drained   chan struct{}
+	// looks are Quick Look's windows, in order, fitted to lookOutput;
+	// waits are the patience Quick Look waited out, run by the test.
+	looks      []*lookWindow
+	lookOutput *app.Output
+	waits      []func()
+	queue      chan func()
+	qmu        sync.Mutex
+	stopped    bool
+	drained    chan struct{}
 }
 
 func newHarness(t *testing.T, viewFile string) *harness {
@@ -95,7 +102,7 @@ func newHarnessWith(t *testing.T, viewFile string, tweak func(*Deps)) *harness {
 	t.Helper()
 	conf := config.Defaults()
 	conf.Animations.Enabled = false
-	hs := &harness{t: t, root: browsertest.Tree(t), theme: apptheme.New(conf), mounts: vfs.NewMounts()}
+	hs := &harness{t: t, root: browsertest.Tree(t), theme: apptheme.New(conf), mounts: vfs.NewMounts(), lookOutput: &app.Output{Name: "DP-1", LogicalW: 1920, LogicalH: 1080}}
 	hs.queue = make(chan func(), 256)
 	hs.drained = make(chan struct{})
 	go func() {
@@ -109,15 +116,28 @@ func newHarnessWith(t *testing.T, viewFile string, tweak func(*Deps)) *harness {
 	// browser closes.
 	t.Cleanup(hs.end)
 	d := Deps{
-		Invoke:     hs.invoke,
-		Font:       treetest.Font(t),
-		MIME:       browsertest.MIME(t),
-		Home:       hs.root,
-		Places:     func() []Place { return []Place{{Label: "Home", Path: hs.root, Icon: "user-home-symbolic"}} },
-		Locations:  func() []Place { return []Place{{Label: "Computer", Path: "/", Icon: "drive-harddisk-symbolic"}} },
-		ViewFile:   viewFile,
-		Mounts:     hs.mounts,
-		Animations: func() config.AnimationsConfig { return conf.Animations },
+		Invoke:    hs.invoke,
+		Font:      treetest.Font(t),
+		MIME:      browsertest.MIME(t),
+		Home:      hs.root,
+		Places:    func() []Place { return []Place{{Label: "Home", Path: hs.root, Icon: "user-home-symbolic"}} },
+		Locations: func() []Place { return []Place{{Label: "Computer", Path: "/", Icon: "drive-harddisk-symbolic"}} },
+		ViewFile:  viewFile,
+		Mounts:    hs.mounts,
+		QuickLook: &quicklook.Windows{
+			Open: func(cfg app.WindowConfig) (quicklook.Window, error) {
+				w := &lookWindow{cfg: cfg, title: cfg.Title}
+				hs.looks = append(hs.looks, w)
+				return w, nil
+			},
+			KeySym: treetest.KeySym,
+			After: func(_ time.Duration, fn func()) func() {
+				hs.waits = append(hs.waits, fn)
+				return func() {}
+			},
+			Sheet:  hs.theme.Sheet,
+			Output: func() *app.Output { return hs.lookOutput },
+		},
 		ForgetImage: func(id render.ImageID) {
 			hs.forgotten = append(hs.forgotten, id)
 		},
@@ -143,6 +163,39 @@ func newHarnessWith(t *testing.T, viewFile string, tweak func(*Deps)) *harness {
 	})
 	hs.c = hs.s.Browser()
 	return hs
+}
+
+// lookWindow is a Quick Look window the browser opened.
+type lookWindow struct {
+	cfg    app.WindowConfig
+	title  string
+	moves  int
+	closed bool
+}
+
+func (w *lookWindow) Close()            { w.closed = true }
+func (w *lookWindow) SetTitle(t string) { w.title = t }
+func (w *lookWindow) BeginMove()        { w.moves++ }
+
+// look is the Quick Look window open, nil for none.
+func (hs *harness) look() *lookWindow {
+	var w *lookWindow
+	hs.run(func() {
+		if n := len(hs.looks); n > 0 && !hs.looks[n-1].closed {
+			w = hs.looks[n-1]
+		}
+	})
+	return w
+}
+
+// lookKey presses sym in Quick Look's window, as the loop does.
+func (hs *harness) lookKey(t *testing.T, sym xkb.Keysym) {
+	t.Helper()
+	w := hs.look()
+	if w == nil {
+		t.Fatal("no Quick Look window to press a key in")
+	}
+	hs.do(func() { w.cfg.OnKey(nil, treetest.Code(sym), 0) })
 }
 
 // endLoop ends the loop as Run returning does: what is queued runs

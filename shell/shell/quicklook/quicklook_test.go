@@ -1,29 +1,42 @@
 package quicklook
 
 import (
+	"context"
+	"errors"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/mime"
-	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
 type fakeWindow struct {
-	cfg    app.LayerConfig
+	cfg    app.WindowConfig
+	title  string
+	moves  int
 	closed bool
 }
 
-func (w *fakeWindow) Close() { w.closed = true }
+func (w *fakeWindow) Close()            { w.closed = true }
+func (w *fakeWindow) SetTitle(t string) { w.title = t }
+func (w *fakeWindow) BeginMove()        { w.moves++ }
+func (w *fakeWindow) key(sym xkb.Keysym, mods app.Mods) {
+	w.cfg.OnKey(nil, treetest.Code(sym), mods)
+}
 
 type harness struct {
 	t       *testing.T
@@ -31,21 +44,37 @@ type harness struct {
 	queue   []func()
 	work    sync.WaitGroup
 	q       *QuickLook
+	output  *app.Output
 	windows []*fakeWindow
+	waits   []func()
+	stopped int
 	opened  []string
 	closed  int
+	arrows  []xkb.Keysym
 }
 
-func newHarness(t *testing.T, opener bool) *harness {
+type options struct {
+	opener bool
+	load   func(context.Context, preview.Request) preview.Content
+}
+
+func newHarness(t *testing.T, o options) *harness {
 	t.Helper()
-	h := &harness{t: t}
+	h := &harness{t: t, output: &app.Output{Name: "DP-1", LogicalW: 1920, LogicalH: 1080}}
 	d := Deps{
-		Open: func(cfg app.LayerConfig) (Window, error) {
-			w := &fakeWindow{cfg: cfg}
-			h.windows = append(h.windows, w)
-			return w, nil
+		Windows: &Windows{
+			Open: func(cfg app.WindowConfig) (Window, error) {
+				w := &fakeWindow{cfg: cfg, title: cfg.Title}
+				h.windows = append(h.windows, w)
+				return w, nil
+			},
+			KeySym: treetest.KeySym,
+			After: func(time.Duration, func()) func() {
+				panic("set by the harness")
+			},
+			Sheet:  widget.NewStylesheet("", 0),
+			Output: func() *app.Output { return h.output },
 		},
-		KeySym: func(code uint32) xkb.Keysym { return xkb.Keysym(code) },
 		Invoke: func(fn func()) {
 			h.mu.Lock()
 			h.queue = append(h.queue, fn)
@@ -55,8 +84,13 @@ func newHarness(t *testing.T, opener bool) *harness {
 		Font:  treetest.Font(t),
 		Scale: func() float64 { return 1 },
 		MIME:  mime.System(),
+		Load:  o.load,
 	}
-	if opener {
+	d.Windows.After = func(_ time.Duration, fn func()) func() {
+		h.waits = append(h.waits, fn)
+		return func() { h.stopped++ }
+	}
+	if o.opener {
 		d.OpenFile = func(path string) { h.opened = append(h.opened, path) }
 	}
 	h.q = New(d)
@@ -83,110 +117,250 @@ func (h *harness) pump() {
 	}
 }
 
-func (h *harness) file() string {
+func (h *harness) write(name string, data []byte) string {
 	h.t.Helper()
-	path := filepath.Join(h.t.TempDir(), "notes.txt")
-	if err := os.WriteFile(path, []byte("first line\nsecond line\n"), 0o600); err != nil {
+	path := filepath.Join(h.t.TempDir(), name)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
 		h.t.Fatal(err)
 	}
 	return path
 }
 
-// show shows path and waits for its text to load.
-func (h *harness) show(path string) *fakeWindow {
+func (h *harness) text() string { return h.write("notes.txt", []byte("first line\nsecond line\n")) }
+
+func (h *harness) picture(w, ht int) string {
 	h.t.Helper()
-	if err := h.q.Show(path, nil, func() { h.closed++ }); err != nil {
+	img := image.NewNRGBA(image.Rect(0, 0, w, ht))
+	for i := range img.Pix {
+		img.Pix[i] = 0x80
+	}
+	img.Set(0, 0, color.NRGBA{A: 0xff})
+	path := filepath.Join(h.t.TempDir(), "wide.png")
+	f, err := os.Create(path)
+	if err != nil {
 		h.t.Fatal(err)
 	}
+	if err := errors.Join(png.Encode(f, img), f.Close()); err != nil {
+		h.t.Fatal(err)
+	}
+	return path
+}
+
+// open opens Quick Look on path and waits for its window.
+func (h *harness) open(path string) *fakeWindow {
+	h.t.Helper()
+	n := len(h.windows)
+	h.q.Open(Item{Path: path}, Look{Arrow: func(sym xkb.Keysym) { h.arrows = append(h.arrows, sym) }, Closed: func() { h.closed++ }})
 	waittest.UntilShowing(h.t, func() bool {
 		h.pump()
-		return h.q.cur != nil && h.q.cur.view.Renderer() == preview.Text
-	}, "the file's text", func() string { return "" })
+		return len(h.windows) > n
+	}, "Quick Look's window", func() string { return h.q.view.Renderer().String() })
 	return h.windows[len(h.windows)-1]
 }
 
-func (h *harness) key(w *fakeWindow, sym xkb.Keysym, mods app.Mods) {
-	w.cfg.OnKey(nil, uint32(sym), mods)
+func size(w *fakeWindow) image.Point { return image.Pt(int(w.cfg.Width), int(w.cfg.Height)) }
+
+// The window lys-wm floats is Quick Look's, sized to a wide picture's
+// shape within 70% of the output, its title the file's name, its least
+// size Quick Look's.
+func TestTheWindowFitsAPictureWithinMostOfTheOutput(t *testing.T) {
+	h := newHarness(t, options{})
+	path := h.picture(4000, 1000)
+	w := h.open(path)
+	if w.cfg.AppID != wmipc.QuickLookAppID || w.cfg.Title != "wide.png" || w.cfg.Root != widget.Widget(h.q.view.Root()) {
+		t.Errorf("the window is %+v", w.cfg)
+	}
+	if w.cfg.MinWidth != MinW || w.cfg.MinHeight != MinH {
+		t.Errorf("the window shrinks to %dx%d, want %dx%d", w.cfg.MinWidth, w.cfg.MinHeight, MinW, MinH)
+	}
+	box := image.Pt(1920*7/10, 1080*7/10)
+	picture := image.Pt(box.X, box.X/4)
+	if want := h.q.view.Framed(picture); size(w) != want {
+		t.Errorf("the window opens %v, want the picture fitted into %v framed, %v", size(w), box, want)
+	}
+	if size(w).X > 1920 || size(w).Y > 1080 || size(w).X <= picture.X || size(w).Y <= picture.Y {
+		t.Errorf("the window opens %v around a picture of %v on a 1920x1080 output", size(w), picture)
+	}
 }
 
-// Quick Look maps a surface over the output that holds the keyboard,
-// the file in a card centered on it, and Space closes it once.
-func TestQuickLookShowsTheFileAndSpaceClosesIt(t *testing.T) {
-	h := newHarness(t, false)
-	path := h.file()
-	w := h.show(path)
-	if w.cfg.Keyboard != app.KeyboardExclusive || w.cfg.Layer != app.LayerOverlay || w.cfg.Namespace != layers.QuickLook.Name() {
-		t.Errorf("the surface is %+v", w.cfg)
+// Text opens a page wide and the box tall; a file with nothing of its
+// own to size by opens at the plain size; on an output smaller than the
+// least size, neither the window nor its least size passes the output.
+func TestTheWindowFitsTextAndPlainFilesAndNeverPassesTheOutput(t *testing.T) {
+	h := newHarness(t, options{})
+	w := h.open(h.text())
+	if want := h.q.view.Framed(image.Pt(PageW, 1080*7/10)); size(w) != want {
+		t.Errorf("text opens %v, want a page of %dpx framed, %v", size(w), PageW, want)
 	}
-	if got, ok := h.q.Shown(); !ok || got != path {
-		t.Errorf("Quick Look shows %q %v, want %q", got, ok, path)
+	h.q.Close()
+
+	w = h.open(h.write("blob.unknownext", []byte{0, 1, 2, 3}))
+	if want := h.q.view.Framed(image.Pt(PlainW, PlainH)); size(w) != want {
+		t.Errorf("a plain file opens %v, want %v", size(w), want)
 	}
-	w.cfg.Root.Arrange(render.Rect{W: 1920, H: 1080})
-	card := h.q.cur.view.Root().Bounds()
-	if card.W == 0 || card.X != (1920-card.W)/2 || card.Y != (1080-card.H)/2 {
-		t.Errorf("the card lies at %+v, not centered", card)
+	h.q.Close()
+
+	h.output = &app.Output{Name: "tiny", LogicalW: 300, LogicalH: 200}
+	w = h.open(h.picture(4000, 1000))
+	if size(w).X > 300 || size(w).Y > 200 || w.cfg.MinWidth > 300 || w.cfg.MinHeight > 200 {
+		t.Errorf("on a 300x200 output the window opens %v, least %dx%d", size(w), w.cfg.MinWidth, w.cfg.MinHeight)
 	}
-	h.key(w, 'a', 0)
-	h.key(w, xkb.KeySpace, app.ModCtrl)
-	if w.closed || h.closed != 0 {
+	h.q.Close()
+
+	h.output = nil
+	w = h.open(h.picture(4000, 1000))
+	if size(w).X < MinW || size(w).Y < MinH || size(w).X > MinW+100 {
+		t.Errorf("with no output known the window opens %v, want about the least size", size(w))
+	}
+}
+
+// Space and Escape close the window once; other keys and Space with a
+// modifier do not; the arrows go to the host, and without one to step
+// they do nothing.
+func TestSpaceAndEscapeCloseAndTheArrowsStep(t *testing.T) {
+	h := newHarness(t, options{})
+	path := h.text()
+	w := h.open(path)
+	w.key('a', 0)
+	w.key(xkb.KeySpace, app.ModCtrl)
+	if w.closed || h.closed != 0 || !h.q.Shown() {
 		t.Fatal("a key that is not Quick Look's closed it")
 	}
-	h.key(w, xkb.KeySpace, 0)
-	if !w.closed || h.closed != 1 {
-		t.Fatalf("Space: window closed %v, closed ran %d times", w.closed, h.closed)
+	for _, sym := range []xkb.Keysym{xkb.KeyLeft, xkb.KeyDown} {
+		w.key(sym, 0)
 	}
-	if _, ok := h.q.Shown(); ok {
-		t.Error("Quick Look still shows after Space")
+	w.key(xkb.KeyRight, app.ModCtrl)
+	if !slices.Equal(h.arrows, []xkb.Keysym{xkb.KeyLeft, xkb.KeyDown}) {
+		t.Errorf("the host stepped %v, want Left and Down", h.arrows)
 	}
-	h.key(w, xkb.KeySpace, 0)
+	w.key(xkb.KeySpace, 0)
+	if !w.closed || h.closed != 1 || h.q.Shown() {
+		t.Fatalf("Space: window closed %v, closed ran %d times, shown %v", w.closed, h.closed, h.q.Shown())
+	}
+	w.key(xkb.KeySpace, 0)
 	if h.closed != 1 {
-		t.Error("closed ran again for a surface already gone")
+		t.Error("closed ran again for a window already gone")
 	}
-}
-
-// Escape closes, as does a press outside the card; a press on the card
-// does not.
-func TestEscapeAndAPressOutsideClose(t *testing.T) {
-	h := newHarness(t, false)
-	path := h.file()
-	w := h.show(path)
-	h.key(w, xkb.KeyEscape, app.ModShift)
-	if !w.closed || h.closed != 1 {
+	w = h.open(path)
+	w.key(xkb.KeyEscape, app.ModShift)
+	if !w.closed || h.closed != 2 {
 		t.Fatal("Escape did not close Quick Look")
 	}
-	w = h.show(path)
-	w.cfg.OnPress(0x110, h.q.cur.view.Root())
-	if w.closed {
-		t.Fatal("a press on the card closed Quick Look")
-	}
-	w.cfg.OnPress(0x110, w.cfg.Root)
-	if !w.closed || h.closed != 2 {
-		t.Fatal("a press outside the card did not close Quick Look")
+
+	h.q.Open(Item{Path: path}, Look{})
+	waittest.Until(t, func() bool { h.pump(); return len(h.windows) == 3 }, "the window of a Look without Arrow")
+	h.windows[2].key(xkb.KeyUp, 0)
+	if len(h.arrows) != 2 || !h.q.Shown() {
+		t.Errorf("an arrow without a host to step stepped %v or closed Quick Look", h.arrows)
 	}
 }
 
-// Showing another file closes the first; the compositor taking the
-// surface away closes it too.
-func TestAnotherShowReplacesTheFirst(t *testing.T) {
-	h := newHarness(t, false)
-	path := h.file()
-	first := h.show(path)
-	second := h.show(path)
-	if !first.closed || second.closed || h.closed != 1 {
-		t.Fatalf("first closed %v, second closed %v, closed ran %d", first.closed, second.closed, h.closed)
+// A press on the title strip or the name in it drags the window, as
+// lys-wm's own move does; a press on the Open button or the content
+// does not.
+func TestTheTitleStripDragsTheWindow(t *testing.T) {
+	h := newHarness(t, options{opener: true})
+	w := h.open(h.text())
+	strip := treetest.WithClass(w.cfg.Root, "preview-title")
+	name := treetest.LabelReading(t, w.cfg.Root, "notes.txt")
+	open := treetest.All[*widget.Button](w.cfg.Root)
+	if len(strip) != 1 || len(open) != 1 {
+		t.Fatalf("the window has %d title strips and %d buttons", len(strip), len(open))
 	}
-	second.cfg.OnClosed()
-	if h.closed != 2 {
-		t.Error("the surface going away did not close Quick Look")
+	w.cfg.OnPress(0x110, strip[0])
+	w.cfg.OnPress(0x110, name)
+	if w.moves != 2 {
+		t.Errorf("presses on the strip and the name began %d moves, want 2", w.moves)
+	}
+	w.cfg.OnPress(0x110, open[0])
+	w.cfg.OnPress(0x110, h.q.view.Root())
+	if w.moves != 2 {
+		t.Errorf("presses on the Open button and the content began moves, %d in all", w.moves)
+	}
+}
+
+// The window waits for what it shows: a load still running opens it
+// once Patience passes, and a load landing first opens it then, giving
+// up the patience.
+func TestTheWindowWaitsForWhatItShowsAtMostPatience(t *testing.T) {
+	release := make(chan struct{})
+	slow := func(ctx context.Context, req preview.Request) preview.Content {
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return preview.Load(ctx, preview.Sources{MIME: mime.System()}, req)
+	}
+	h := newHarness(t, options{load: slow})
+	path := h.text()
+	h.q.Open(Item{Path: path}, Look{})
+	h.pump()
+	if len(h.windows) != 0 || len(h.waits) != 1 {
+		t.Fatalf("a load under way opened %d windows, %d waits", len(h.windows), len(h.waits))
+	}
+	h.waits[0]()
+	if len(h.windows) != 1 || h.q.view.Renderer() != preview.Loading {
+		t.Fatalf("patience passed: %d windows showing %v", len(h.windows), h.q.view.Renderer())
+	}
+	close(release)
+	waittest.Until(t, func() bool { h.pump(); return h.q.view.Renderer() == preview.Text }, "the text to land")
+	if len(h.windows) != 1 {
+		t.Errorf("the text landing opened another window: %d", len(h.windows))
+	}
+	h.q.Close()
+
+	fast := newHarness(t, options{})
+	fast.open(fast.text())
+	if len(fast.waits) != 1 || fast.stopped != 1 {
+		t.Errorf("a load landing in time left %d waits, %d stopped", len(fast.waits), fast.stopped)
+	}
+	fast.waits[0]()
+	if len(fast.windows) != 1 {
+		t.Errorf("patience passing after the window opened opened %d windows", len(fast.windows))
+	}
+}
+
+// While open, Show and Open show another file in the same window,
+// titled for it; Look replaces whatever shows, its window and its
+// closed; the compositor taking the window away closes Quick Look once.
+func TestShowFollowsTheHostAndLookReplaces(t *testing.T) {
+	h := newHarness(t, options{})
+	first, second := h.text(), h.write("other.txt", []byte("other\n"))
+	w := h.open(first)
+	h.q.Show(Item{Path: second})
+	h.q.Open(Item{Path: second}, Look{})
+	h.pump()
+	if len(h.windows) != 1 || w.title != "other.txt" || h.q.view.Path() != second {
+		t.Fatalf("showing another file: %d windows, titled %q, showing %q", len(h.windows), w.title, h.q.view.Path())
+	}
+	looks := 0
+	if err := h.q.Look(first, func() { looks++ }); err != nil {
+		t.Fatal(err)
+	}
+	waittest.Until(t, func() bool { h.pump(); return len(h.windows) == 2 }, "Look's window")
+	if !w.closed || h.closed != 1 {
+		t.Fatalf("Look left the first window closed %v, its closed ran %d", w.closed, h.closed)
+	}
+	h.windows[1].cfg.OnClosed()
+	if looks != 1 || h.q.Shown() {
+		t.Fatalf("the compositor closing the window: closed ran %d, shown %v", looks, h.q.Shown())
+	}
+	h.q.Close()
+	if looks != 1 || h.windows[1].closed {
+		t.Error("Close after the compositor closed the window closed it again")
+	}
+	h.q.Show(Item{Path: first})
+	if len(h.windows) != 2 {
+		t.Error("Show with Quick Look closed opened a window")
 	}
 }
 
 // Open opens the file through the opener and closes Quick Look; without
 // an opener there is no Open.
 func TestOpenOpensThroughTheOpener(t *testing.T) {
-	h := newHarness(t, true)
-	path := h.file()
-	w := h.show(path)
+	h := newHarness(t, options{opener: true})
+	path := h.text()
+	w := h.open(path)
 	buttons := treetest.All[*widget.Button](w.cfg.Root)
 	if len(buttons) != 1 {
 		t.Fatalf("Quick Look offers %d buttons, want Open", len(buttons))
@@ -196,9 +370,47 @@ func TestOpenOpensThroughTheOpener(t *testing.T) {
 		t.Fatalf("opened %q, closed %v %d", h.opened, w.closed, h.closed)
 	}
 
-	none := newHarness(t, false)
-	w = none.show(none.file())
+	none := newHarness(t, options{})
+	w = none.open(none.text())
 	if n := len(treetest.All[*widget.Button](w.cfg.Root)); n != 0 {
 		t.Errorf("without an opener Quick Look offers %d buttons", n)
+	}
+}
+
+// None offers no Quick Look, and Open does nothing; Windows left unset,
+// or missing a field, are refused with what is missing.
+func TestNoneOffersNothingAndUnsetWindowsAreRefused(t *testing.T) {
+	q := New(Deps{Windows: None, Invoke: func(func()) {}, Spawn: func(func()) {}, Font: treetest.Font(t), Scale: func() float64 { return 1 }, MIME: mime.System()})
+	q.Open(Item{Path: "/nowhere"}, Look{})
+	if q.Offered() || q.Shown() {
+		t.Errorf("None: offered %v, shown %v", q.Offered(), q.Shown())
+	}
+	if err := None.Check(); err != nil {
+		t.Errorf("None is refused: %v", err)
+	}
+	var unset *Windows
+	if err := unset.Check(); err == nil || !strings.Contains(err.Error(), "quicklook.None") {
+		t.Errorf("nil Windows: %v", err)
+	}
+	if err := (&Windows{Open: func(app.WindowConfig) (Window, error) { return nil, nil }}).Check(); err == nil || !strings.Contains(err.Error(), "Output") {
+		t.Errorf("Windows missing fields: %v", err)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("New took nil Windows")
+		}
+	}()
+	New(Deps{})
+}
+
+// On fits the windows to another output; None stays None.
+func TestOnFitsToAnotherOutput(t *testing.T) {
+	out := &app.Output{Name: "HDMI-A-1"}
+	w := Of(nil, widget.NewStylesheet("", 0), func() *app.Output { return nil }).On(func() *app.Output { return out })
+	if w.Output() != out || w.Check() != nil {
+		t.Errorf("On: output %v, check %v", w.Output(), w.Check())
+	}
+	if None.On(func() *app.Output { return out }) != None {
+		t.Error("None.On is not None")
 	}
 }

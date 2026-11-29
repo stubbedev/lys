@@ -15,13 +15,14 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
 // lookedAtHistory is a text file to look at, and a clipboard history
@@ -79,7 +80,8 @@ func isFile(path string) func(search.Row) bool {
 func lookShowsFile(h *harness, q *quickLook, path string) {
 	h.t.Helper()
 	h.until("Quick Look showing "+path, func() bool {
-		return q.shows == quickLookFile && q.file.Path() == path && q.file.Renderer() == preview.Text
+		v := q.look.View()
+		return q.shows == quickLookFile && v.Path() == path && v.Renderer() == preview.Text && h.look() != nil
 	})
 }
 
@@ -89,15 +91,12 @@ func lookShowsFile(h *harness, q *quickLook, path string) {
 func lookShowsPicture(h *harness, q *quickLook) {
 	h.t.Helper()
 	h.until("Quick Look showing the picture", func() bool {
-		views := treetest.All[*widget.ImageView](q.card)
-		return q.shows == quickLookPicture && q.card.Visible() && q.file.Renderer() == preview.Image && q.file.Path() == "" &&
+		v := q.look.View()
+		views := treetest.All[*widget.ImageView](v.Root())
+		return q.shows == quickLookPicture && h.look() != nil && v.Renderer() == preview.Image && v.Path() == "" &&
 			len(views) == 1 && views[0].Measure(widget.Row, widget.Unknown).Nat == 4 && views[0].Measure(widget.Column, 4).Nat == 3 &&
-			slices.ContainsFunc(treetest.All[*widget.Label](q.card), func(l *widget.Label) bool { return strings.Contains(l.Text(), " · 4 × 3 · ") })
+			h.look().title == "" && v.Name() == ""
 	})
-}
-
-func overlaid(f *panelFrame) bool {
-	return slices.Contains(f.root.Children(), widget.Widget(f.overlay))
 }
 
 // Shift+Space opens Quick Look on the selected file over the panel,
@@ -121,18 +120,18 @@ func TestQuickLookOpensAndClosesByItsKey(t *testing.T) {
 		t.Fatal("Shift+Space was not taken")
 	}
 	lookShowsFile(h.harness, q, path)
-	if !overlaid(p.v.panelFrame) {
-		t.Error("Quick Look's card is not over the panel")
+	w := h.look()
+	if w.cfg.AppID != wmipc.QuickLookAppID || int(w.cfg.Width) <= p.v.pane.width || len(h.looks) != 1 {
+		t.Errorf("Quick Look opened %d windows, the last %+v, want its own wider than the %d-wide pane", len(h.looks), w.cfg, p.v.pane.width)
 	}
-	p.v.root.Arrange(render.Rect{W: 1920, H: 1080})
-	if b := q.card.Bounds(); b.W <= p.v.pane.width || b.X != (1920-b.W)/2 || b.Y != (1080-b.H)/2 {
-		t.Errorf("Quick Look lies at %+v, not centered or no larger than the %d-wide pane", b, p.v.pane.width)
+	if slices.Contains(treetest.All[widget.Widget](p.v.root), widget.Widget(q.look.View().Root())) {
+		t.Error("Quick Look shows inside the launcher's surface")
 	}
 	if !h.key("Shift+space") {
 		t.Fatal("a second Shift+Space was not taken")
 	}
-	if q.shown() || q.file.Renderer() != preview.Empty || overlaid(p.v.panelFrame) {
-		t.Fatalf("a second press left Quick Look showing %v", q.file.Renderer())
+	if q.shown() || q.look.View().Renderer() != preview.Empty || !w.closed {
+		t.Fatalf("a second press left Quick Look showing %v, its window closed %v", q.look.View().Renderer(), w.closed)
 	}
 
 	h.key("Shift+space")
@@ -237,7 +236,7 @@ func TestQuickLookOpensTheFileThroughTheOpener(t *testing.T) {
 		h.until("the copied file selected", func() bool { return isFile(path)(p.selectedRow()) })
 		h.key("Shift+space")
 		lookShowsFile(h.harness, p.v.ql, path)
-		buttons := treetest.All[*widget.Button](p.v.ql.card)
+		buttons := treetest.All[*widget.Button](p.v.ql.look.View().Root())
 		if !opener {
 			if len(buttons) != 0 {
 				t.Errorf("without an opener Quick Look offers %d buttons", len(buttons))
@@ -276,9 +275,6 @@ func TestARofiModeLooksByShiftSpaceAlone(t *testing.T) {
 		t.Fatal("Shift+Space was not taken")
 	}
 	lookShowsFile(h, q, path)
-	if !overlaid(a.views.panelFrame) {
-		t.Error("Quick Look's card is not over the panel")
-	}
 	if !h.key("Escape") || q.shown() {
 		t.Fatal("Escape did not close Quick Look")
 	}
@@ -350,7 +346,7 @@ func TestARofiModesQuickLookOpensTheFile(t *testing.T) {
 	q := h.s.cur.views.ql
 	h.key("Shift+space")
 	lookShowsFile(h, q, path)
-	buttons := treetest.All[*widget.Button](q.card)
+	buttons := treetest.All[*widget.Button](q.look.View().Root())
 	if len(buttons) != 1 {
 		t.Fatalf("Quick Look offers %d buttons, want Open", len(buttons))
 	}
@@ -376,9 +372,9 @@ func TestQuickLookSaysWhyACopiedPictureCannotShow(t *testing.T) {
 	h.until("the row", func() bool { return h.s.cur != nil && h.s.model.len() == 1 })
 	h.key("Shift+space")
 	q := h.s.cur.views.ql
-	h.until("Quick Look saying why", func() bool { return q.shown() && q.file.Renderer() == preview.Failed })
-	if !q.card.Visible() || len(treetest.All[*widget.ImageView](q.card)) != 0 {
-		t.Errorf("the undecodable picture leaves the card visible %v, showing %d image views", q.card.Visible(), len(treetest.All[*widget.ImageView](q.card)))
+	h.until("Quick Look saying why", func() bool { return q.shown() && q.look.View().Renderer() == preview.Failed })
+	if h.look() == nil || len(treetest.All[*widget.ImageView](q.look.View().Root())) != 0 {
+		t.Errorf("the undecodable picture leaves the window open %v, showing %d image views", h.look() != nil, len(treetest.All[*widget.ImageView](q.look.View().Root())))
 	}
 }
 
@@ -420,5 +416,64 @@ func TestTheFooterNamesTheQuickLookKeyOnARowItShows(t *testing.T) {
 		if !strings.Contains(p.v.Hints.Markup(), "Esc") {
 			t.Errorf("the quicklink's footer was not written: %q", p.v.Hints.Markup())
 		}
+	}
+}
+
+// Quick Look's window fits the output the launcher shows on: the one
+// launcher.monitor names, else the compositor's focused one, never just
+// the first; with no output known it opens at its least size.
+func TestQuickLookFitsTheOutputTheLauncherShowsOn(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		monitor string
+		focused string
+		want    image.Point
+	}{
+		{"focused", "", "HDMI-A-1", image.Pt(2560, 1440)},
+		{"monitor", "DP-1", "HDMI-A-1", image.Pt(1280, 800)},
+		{"none", "", "", image.Point{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, p, path := quickLookPanel(t)
+			if tc.want != (image.Point{}) {
+				outs := []*app.Output{{Name: "DP-1", LogicalW: 1280, LogicalH: 800}, {Name: "HDMI-A-1", LogicalW: 2560, LogicalH: 1440}}
+				h.s.d.Outputs = func() []*app.Output { return outs }
+				h.s.d.FocusedOutput = func() (string, bool) { return tc.focused, true }
+				h.cfg.Launcher.Monitor = tc.monitor
+			}
+			h.typed(p, "notes.txt")
+			h.until("the copied file selected", func() bool { return isFile(path)(p.selectedRow()) })
+			h.key("Shift+space")
+			lookShowsFile(h.harness, p.v.ql, path)
+			got := image.Pt(int(h.look().cfg.Width), int(h.look().cfg.Height))
+			box := image.Pt(tc.want.X*7/10, tc.want.Y*7/10)
+			if tc.want == (image.Point{}) {
+				box = image.Pt(quicklook.MinW, quicklook.MinH)
+			}
+			if got.X > max(box.X, quicklook.MinW)+64 || got.Y > max(box.Y, quicklook.MinH)+64 || got.Y < box.Y {
+				t.Errorf("on %v Quick Look opened %v, want text fitted into %v", tc.want, got, box)
+			}
+		})
+	}
+}
+
+// The compositor closing Quick Look's window hands the keys back to the
+// panel: Shift+Space opens it again rather than closing nothing.
+func TestTheCompositorClosingQuickLookHandsTheKeysBack(t *testing.T) {
+	h, p, path := quickLookPanel(t)
+	h.typed(p, "notes.txt")
+	h.until("the copied file selected", func() bool { return isFile(path)(p.selectedRow()) })
+	h.key("Shift+space")
+	lookShowsFile(h.harness, p.v.ql, path)
+	h.look().cfg.OnClosed()
+	if p.v.ql.shown() {
+		t.Fatal("Quick Look still counts as shown after the compositor closed its window")
+	}
+	if !h.key("Shift+space") {
+		t.Fatal("Shift+Space was not taken")
+	}
+	lookShowsFile(h.harness, p.v.ql, path)
+	if len(h.looks) != 2 {
+		t.Errorf("Shift+Space after the compositor closed Quick Look opened %d windows in all, want 2", len(h.looks))
 	}
 }

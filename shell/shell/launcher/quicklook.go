@@ -2,7 +2,6 @@ package launcher
 
 import (
 	"context"
-	"image"
 	"slices"
 	"sync/atomic"
 
@@ -11,20 +10,9 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/widget"
-	"github.com/stubbedev/lys/ui/widget/css"
 
 	engine "github.com/stubbedev/lys/shell/service/launcher"
-)
-
-// Quick Look's boxes, in logical pixels at scale 1: the picture's, the
-// text's, the icon's and the card's padding. They are twice the side
-// pane's, so Quick Look shows what the pane only suggests.
-const (
-	quickLookImageW, quickLookImageH = 720, 540
-	quickLookTextH                   = 480
-	quickLookIconSize                = 128
-	quickLookPad                     = 16
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
 // quickLookable reports a row Quick Look shows: a file, or a picture
@@ -56,57 +44,49 @@ const (
 )
 
 // quickLook is the launcher's Quick Look: the selected row's file, or
-// its picture held in memory, as the shared preview shows them, in a
-// card over the panel and larger than the side pane. The keys stay
-// with the panel, which steps its rows underneath the card. Its widgets
-// are built once.
+// its picture held in memory, as the shared preview shows them, in
+// Quick Look's window over the launcher. The keys stay with the panel,
+// which steps its rows underneath it.
 type quickLook struct {
-	card    *widget.Box
-	file    *preview.View
+	look    *quicklook.QuickLook
 	sources atomic.Pointer[preview.Sources]
-	// moved repaints where the card was and where it goes as it comes
-	// or goes.
-	moved func()
-	shows quickLookShows
+	shows   quickLookShows
 	// key is the row shown, as its session names rows.
 	key any
 }
 
-func newQuickLook(font render.Font, px func(int) int, invoke, spawn func(func()), open func(string), moved func()) *quickLook {
-	q := &quickLook{moved: moved}
-	fit := image.Pt(px(quickLookImageW), px(quickLookImageH))
-	q.file = preview.New(preview.Config{
-		Font: font, Class: "launcher-quicklook-file", Image: fit, Text: image.Pt(fit.X, px(quickLookTextH)),
-		IconPx: px(quickLookIconSize), NameChars: 48, Autoplay: true, MIME: mime.System(), Invoke: invoke, Spawn: spawn,
-		Open: open,
+// newQuickLook is Quick Look on windows, its sizes scaled by scale,
+// opening a file through open.
+func newQuickLook(windows *quicklook.Windows, font render.Font, scale float64, invoke, spawn func(func()), open func(string)) *quickLook {
+	q := &quickLook{}
+	q.look = quicklook.New(quicklook.Deps{
+		Windows: windows, Invoke: invoke, Spawn: spawn, Font: font, MIME: mime.System(), OpenFile: open,
+		Scale: func() float64 { return scale },
 		Load: func(ctx context.Context, req preview.Request) preview.Content {
 			return preview.Load(ctx, *q.sources.Load(), req)
 		},
 	})
-	q.card = widget.NewBox(widget.Column, 0, px(quickLookPad))
-	q.card.AddClass(css.Card, "launcher-quicklook")
-	q.card.SetVisible(false)
 	return q
 }
 
-// shown reports the card showing.
+// shown reports Quick Look showing.
 func (q *quickLook) shown() bool { return q.shows != quickLookClosed }
 
 // show shows the row key names, whose preview is p, through sources: a
-// file, or a picture it loads, each as the shared preview shows it. A
-// row Quick Look does not show closes the card, and show reports
-// false.
+// file, or a picture it loads, each as the shared preview shows them. A
+// row Quick Look does not show closes it, and show reports false.
 func (q *quickLook) show(_ context.Context, key any, p engine.Preview, sources preview.Sources) bool {
+	if !q.look.Offered() {
+		return false
+	}
 	switch {
 	case p.Path != "":
-		q.open(key, quickLookFile, sources)
-		q.file.Show(p.Path)
+		q.open(key, quickLookFile, sources, quicklook.Item{Path: p.Path})
 	case p.Load != nil && !p.LoadsText:
 		if q.shows == quickLookPicture && q.key == key {
 			return true
 		}
-		q.open(key, quickLookPicture, sources)
-		q.file.ShowPicture(preview.Memory{Read: p.Load})
+		q.open(key, quickLookPicture, sources, quicklook.Item{Picture: &preview.Memory{Read: p.Load}})
 	default:
 		q.close()
 		return false
@@ -114,40 +94,18 @@ func (q *quickLook) show(_ context.Context, key any, p engine.Preview, sources p
 	return true
 }
 
-// open makes the card show the row key names, as shows, through
-// sources.
-func (q *quickLook) open(key any, shows quickLookShows, sources preview.Sources) {
+// open shows it, the row key names, as shows, through sources.
+func (q *quickLook) open(key any, shows quickLookShows, sources preview.Sources, it quicklook.Item) {
 	q.sources.Store(&sources)
-	if q.shows == quickLookClosed {
-		q.card.Append(q.file.Root(), true)
-	}
 	q.shows, q.key = shows, key
-	q.reveal()
+	q.look.Open(it, quicklook.Look{Closed: q.closed})
 }
 
-// reveal shows the card if it was hidden.
-func (q *quickLook) reveal() {
-	if q.card.Visible() {
-		return
-	}
-	q.card.SetVisible(true)
-	q.moved()
-}
+// closed forgets the row shown once Quick Look's window went.
+func (q *quickLook) closed() { q.shows, q.key = quickLookClosed, nil }
 
-// close hides the card and lets go of what it showed: the preview
-// closes, its load giving up and its pixels going.
-func (q *quickLook) close() {
-	if q.shows != quickLookClosed {
-		q.file.Close()
-		q.card.Clear()
-		q.shows, q.key = quickLookClosed, nil
-	}
-	if !q.card.Visible() {
-		return
-	}
-	q.moved()
-	q.card.SetVisible(false)
-}
+// close takes Quick Look down and lets go of what it showed.
+func (q *quickLook) close() { q.look.Close() }
 
 // quickLookKey is what a key does while Quick Look shows.
 type quickLookKey uint8

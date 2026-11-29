@@ -147,7 +147,7 @@ func (s *Surface) openPanel(sess *launcheripc.Session) {
 // changed since or that panel's surface is still leaving.
 func (s *Surface) panelViewsFor(p *panel, cfg *config.Config) *panelViews {
 	if s.views == nil || s.views.cfg != cfg || s.views.p != nil {
-		s.views = newPanelViews(s.d, cfg, s.work.Go)
+		s.views = newPanelViews(s.d, s.lookWindows, cfg, s.work.Go)
 	}
 	s.views.bind(p, s.work.Go, s.d.Invoke)
 	return s.views

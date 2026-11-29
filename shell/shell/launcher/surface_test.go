@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
 // fakeLoop is the UI loop: Invoke queues, pump runs on the test
@@ -118,6 +119,29 @@ type harness struct {
 	// focusErr fails every opened window's SetFocus.
 	focusErr error
 	owned    []func()
+	// looks are Quick Look's windows, in order; lookWaits the patience
+	// Quick Look waited out, run by the test.
+	looks     []*lookWindow
+	lookWaits []func()
+}
+
+// lookWindow is a Quick Look window the launcher opened.
+type lookWindow struct {
+	cfg    app.WindowConfig
+	title  string
+	closed bool
+}
+
+func (w *lookWindow) Close()            { w.closed = true }
+func (w *lookWindow) SetTitle(t string) { w.title = t }
+func (w *lookWindow) BeginMove()        {}
+
+// look is the Quick Look window open, nil for none.
+func (h *harness) look() *lookWindow {
+	if n := len(h.looks); n > 0 && !h.looks[n-1].closed {
+		return h.looks[n-1]
+	}
+	return nil
 }
 
 func newHarness(t *testing.T) *harness {
@@ -136,6 +160,20 @@ func newHarness(t *testing.T) *harness {
 			return func() { tm.stopped = true }
 		},
 		Config: func() *config.Config { return h.cfg },
+		QuickLook: &quicklook.Windows{
+			Open: func(cfg app.WindowConfig) (quicklook.Window, error) {
+				w := &lookWindow{cfg: cfg, title: cfg.Title}
+				h.looks = append(h.looks, w)
+				return w, nil
+			},
+			KeySym: treetest.KeySym,
+			After: func(_ time.Duration, fn func()) func() {
+				h.lookWaits = append(h.lookWaits, fn)
+				return func() {}
+			},
+			Sheet:  widget.NewStylesheet("", 0),
+			Output: func() *app.Output { return nil },
+		},
 		Open: func(cfg app.LayerConfig) (Window, error) {
 			if h.openErr != nil {
 				return nil, h.openErr

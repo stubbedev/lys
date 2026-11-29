@@ -84,7 +84,7 @@ func TestKeptSourcesFollowTheSurfacesWatch(t *testing.T) {
 	h := newPanelHarness(t)
 	var watched [][]string
 	h.s = New(Deps{
-		Invoke: h.loop.invoke, After: h.s.d.After, Config: h.s.d.Config, Open: h.s.d.Open, Font: h.s.d.Font,
+		Invoke: h.loop.invoke, After: h.s.d.After, Config: h.s.d.Config, Open: h.s.d.Open, Font: h.s.d.Font, QuickLook: h.s.d.QuickLook,
 		Search: h.s.d.Search, MonitorWidth: h.s.d.MonitorWidth,
 		WatchFiles: func(paths []string, _ bool, _ func()) (func(), error) {
 			watched = append(watched, paths)

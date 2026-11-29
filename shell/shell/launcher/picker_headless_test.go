@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/keytest"
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
 // headlessWalls makes real thumbnails of real files; what it was told is
@@ -90,6 +91,7 @@ func TestHeadlessPickerPreviewsAndReadsItsThumbnailsBack(t *testing.T) {
 		},
 		Font:          font,
 		Sheet:         sheet,
+		QuickLook:     quicklook.Of(a, sheet, func() *app.Output { return nil }),
 		Wallpapers:    walls,
 		FocusedOutput: func() (string, bool) { return "HEADLESS-1", true },
 	})

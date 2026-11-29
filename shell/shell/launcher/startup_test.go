@@ -123,7 +123,7 @@ func TestFirstQuickLookReadsWithinBudget(t *testing.T) {
 	runs, traced := treetest.Syscalls(t, []string{"XDG_DATA_DIRS=" + t.TempDir()}, 2, func(t *testing.T) func() {
 		h, p, d, path := quickLookFrames(t, treetest.DrawRaster, treetest.ReportSizes[1])
 		return func() {
-			if open, _, _ := lookFrames(t, h, p, d, path); len(open.Frames) == 0 {
+			if open := lookOpen(t, h, p, d, path); len(open.Frames) == 0 {
 				t.Fatal("Quick Look drew no frame")
 			}
 		}

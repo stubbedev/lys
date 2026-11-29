@@ -16,6 +16,7 @@ import (
 
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
 // panelViews is the panel's widget tree, built once per config and
@@ -41,7 +42,7 @@ type panelViews struct {
 	withPreview bool
 }
 
-func newPanelViews(d Deps, cfg *config.Config, spawn func(func())) *panelViews {
+func newPanelViews(d Deps, windows *quicklook.Windows, cfg *config.Config, spawn func(func())) *panelViews {
 	scale := float64(cfg.Styling.Scale)
 	px := launcherview.ScaledPx(cfg)
 	v := &panelViews{
@@ -75,12 +76,11 @@ func newPanelViews(d Deps, cfg *config.Config, spawn func(func())) *panelViews {
 		}
 		return v.p.win
 	})
-	v.ql = newQuickLook(d.Font, px, d.Invoke, spawn, lookOpener(d.OpenFile, func() {
+	v.ql = newQuickLook(windows, d.Font, scale, d.Invoke, spawn, lookOpener(d.OpenFile, func() {
 		if p := v.p; p != nil {
 			p.finish(search.Cancel{})
 		}
-	}), v.overlayMoved)
-	v.overlay = v.ql.card
+	}))
 	v.target = func(render.Rect) (int, int) { return v.targetW(), v.targetH() }
 	v.place = func(out render.Rect, w, h int) render.Rect {
 		return launcherview.Place(out, w, h, config.LauncherCenter, 0, 0)

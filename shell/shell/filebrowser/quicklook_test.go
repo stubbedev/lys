@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,7 +19,6 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
@@ -76,7 +76,7 @@ func (hs *harness) waitPreview(t *testing.T, name string) {
 	waittest.Until(t, func() bool {
 		var done bool
 		hs.do(func() {
-			for _, v := range hs.c.openPreviews() {
+			for _, v := range []*preview.View{hs.c.ui.ql.View(), hs.c.ui.pv} {
 				done = done || filepath.Base(v.Path()) == name && v.Renderer() != preview.Loading
 			}
 		})
@@ -131,9 +131,9 @@ func TestQuicklookShowsTextHighlighted(t *testing.T) {
 	var code []*widgets.CodeView
 	var markup string
 	hs.run(func() {
-		lay(hs.cfg.Root, 1400, 1000)
-		code = treetest.All[*widgets.CodeView](hs.c.ui.ql.Root())
-		if lines := treetest.All[*widget.RichLabel](hs.c.ui.ql.Root()); len(lines) > 2 {
+		lay(hs.c.ui.ql.View().Root(), 1400, 1000)
+		code = treetest.All[*widgets.CodeView](hs.c.ui.ql.View().Root())
+		if lines := treetest.All[*widget.RichLabel](hs.c.ui.ql.View().Root()); len(lines) > 2 {
 			markup = lines[2].Markup()
 		}
 	})
@@ -149,8 +149,8 @@ func TestQuicklookShowsTextHighlighted(t *testing.T) {
 	hs.waitPreview(t, "blob.txt")
 	var shown preview.Renderer
 	hs.run(func() {
-		code = treetest.All[*widgets.CodeView](hs.c.ui.ql.Root())
-		shown = hs.c.ui.ql.Renderer()
+		code = treetest.All[*widgets.CodeView](hs.c.ui.ql.View().Root())
+		shown = hs.c.ui.ql.View().Renderer()
 	})
 	if len(code) != 0 || shown != preview.Icon {
 		t.Errorf("a binary file shows as %v with %d code views", shown, len(code))
@@ -184,14 +184,14 @@ func TestQuicklookShowsTheWholeImage(t *testing.T) {
 	hs.quicklookOn(t, dir, "pano.png")
 	var views []*widget.ImageView
 	hs.run(func() {
-		lay(hs.cfg.Root, 1400, 1000)
-		views = treetest.All[*widget.ImageView](hs.c.ui.ql.Root())
+		lay(hs.c.ui.ql.View().Root(), 1400, 1000)
+		views = treetest.All[*widget.ImageView](hs.c.ui.ql.View().Root())
 	})
 	if len(views) != 1 {
 		t.Fatalf("Quick Look on an image shows %d image views", len(views))
 	}
-	if b := views[0].Bounds(); max(b.W-4*b.H, 4*b.H-b.W) > 4 || b.W == 0 {
-		t.Errorf("the 4000x1000 image shows at %dx%d, want 4:1", b.W, b.H)
+	if b := shownPicture(views[0]); max(b.X-4*b.Y, 4*b.Y-b.X) > 4 || b.X == 0 {
+		t.Errorf("the 4000x1000 image shows at %v, want 4:1", b)
 	}
 	hs.key(xkb.KeyEscape, 0, nil)
 	hs.do(func() { hs.c.ui.previewToggle.SetActive(true) })
@@ -224,7 +224,7 @@ func TestQuicklookReadsAtMost64KiB(t *testing.T) {
 	w := watchLoads(t, hs)
 	hs.quicklookOn(t, filepath.Dir(path), "huge.txt")
 	var text int
-	hs.run(func() { text = len(treetest.All[*widgets.CodeView](hs.c.ui.ql.Root())[0].Text()) })
+	hs.run(func() { text = len(treetest.All[*widgets.CodeView](hs.c.ui.ql.View().Root())[0].Text()) })
 	w.mu.Lock()
 	started, onLoop := w.started, w.onLoop
 	w.mu.Unlock()
@@ -302,7 +302,7 @@ func TestQuicklookStepsThroughTheFiles(t *testing.T) {
 	hs.key(xkb.KeySpace, 0, nil)
 	var open bool
 	var path string
-	hs.do(func() { open, path = hs.c.ui.quicklook.shown, hs.c.ui.ql.Path() })
+	hs.do(func() { open, path = hs.c.ui.ql.Shown(), hs.c.ui.ql.View().Path() })
 	if open || path != "" {
 		t.Errorf("Space left Quick Look open %v, showing %q", open, path)
 	}
@@ -329,14 +329,14 @@ func TestQuicklookShowsAThumbnailerPage(t *testing.T) {
 	hs.quicklookOn(t, filepath.Dir(doc), "paper.pdf")
 	var views []*widget.ImageView
 	hs.run(func() {
-		lay(hs.cfg.Root, 1400, 1000)
-		views = treetest.All[*widget.ImageView](hs.c.ui.ql.Root())
+		lay(hs.c.ui.ql.View().Root(), 1400, 1000)
+		views = treetest.All[*widget.ImageView](hs.c.ui.ql.View().Root())
 	})
 	if len(views) != 1 {
 		t.Fatalf("Quick Look on a PDF shows %d image views", len(views))
 	}
-	if b := views[0].Bounds(); 3*b.W != 2*b.H {
-		t.Errorf("the 200x300 page shows at %dx%d, want 2:3", b.W, b.H)
+	if b := shownPicture(views[0]); max(3*b.X-2*b.Y, 2*b.Y-3*b.X) > 6 || b.X == 0 {
+		t.Errorf("the 200x300 page shows at %v, want 2:3", b)
 	}
 	hs.hide()
 }
@@ -363,8 +363,8 @@ func (hs *harness) quicklookIndex(t *testing.T) int {
 	waittest.Until(t, func() bool {
 		var ready bool
 		hs.do(func() {
-			ready = hs.c.ui.ql.Renderer() != preview.Loading
-			i = slices.Index(names(hs.c.s.entries), filepath.Base(hs.c.ui.ql.Path()))
+			ready = hs.c.ui.ql.View().Renderer() != preview.Loading
+			i = slices.Index(names(hs.c.s.entries), filepath.Base(hs.c.ui.ql.View().Path()))
 		})
 		return ready
 	}, "Quick Look to show its file")
@@ -444,13 +444,13 @@ func TestQuicklookIsTheBarePreview(t *testing.T) {
 	var buttons []*widget.Button
 	var names []*widget.Label
 	hs.run(func() {
-		root := hs.c.ui.ql.Root()
-		lay(hs.cfg.Root, 1400, 1000)
+		root := hs.c.ui.ql.View().Root()
+		lay(hs.c.ui.ql.View().Root(), 1400, 1000)
 		labels = treetest.Labels(root)
 		buttons = treetest.All[*widget.Button](root)
 		names = treetest.All[*widget.Label](root)
 	})
-	if d := detailOf(hs.c.ui.ql.Root()); d != "" {
+	if d := detailOf(hs.c.ui.ql.View().Root()); d != "" {
 		t.Errorf("Quick Look shows the detail line %q", d)
 	}
 	if !slices.Contains(labels, "note.txt") {
@@ -466,7 +466,7 @@ func TestQuicklookIsTheBarePreview(t *testing.T) {
 		}
 	}
 	var visual []*widgets.CodeView
-	hs.run(func() { visual = treetest.All[*widgets.CodeView](hs.c.ui.ql.Root()) })
+	hs.run(func() { visual = treetest.All[*widgets.CodeView](hs.c.ui.ql.View().Root()) })
 	if title == nil || len(visual) != 1 || title.Bounds().Y >= visual[0].Bounds().Y {
 		t.Errorf("the name does not sit in a strip over the content")
 	}
@@ -481,8 +481,8 @@ func TestQuicklookIsTheBarePreview(t *testing.T) {
 	hs.hide()
 }
 
-// Quick Look's content fits the views' area: a picture grows with a
-// larger window and keeps its aspect.
+// Quick Look's picture fills its window: it grows as the window is
+// resized larger and keeps its aspect.
 func TestQuicklookFitsTheWindow(t *testing.T) {
 	hs := newHarness(t, "")
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
@@ -496,21 +496,29 @@ func TestQuicklookFitsTheWindow(t *testing.T) {
 	}
 	_ = f.Close()
 	hs.quicklookOn(t, dir, "wide.png")
-	size := func(w, h int) render.Rect {
-		var b render.Rect
+	size := func(w, h int) image.Point {
+		var b image.Point
 		hs.run(func() {
-			lay(hs.cfg.Root, w, h)
-			lay(hs.cfg.Root, w, h)
-			b = treetest.All[*widget.ImageView](hs.c.ui.ql.Root())[0].Bounds()
+			lay(hs.c.ui.ql.View().Root(), w, h)
+			lay(hs.c.ui.ql.View().Root(), w, h)
+			b = shownPicture(treetest.All[*widget.ImageView](hs.c.ui.ql.View().Root())[0])
 		})
 		return b
 	}
 	small, large := size(900, 700), size(1800, 1300)
-	if max(small.W-2*small.H, 2*small.H-small.W) > 2 || max(large.W-2*large.H, 2*large.H-large.W) > 2 {
-		t.Errorf("the 2:1 picture shows at %dx%d and %dx%d", small.W, small.H, large.W, large.H)
+	if max(small.X-2*small.Y, 2*small.Y-small.X) > 2 || max(large.X-2*large.Y, 2*large.Y-large.X) > 2 {
+		t.Errorf("the 2:1 picture shows at %v and %v", small, large)
 	}
-	if large.W <= small.W || small.W < 400 {
-		t.Errorf("the picture shows %d wide in a 900 window and %d in an 1800 one, want it to fill the larger", small.W, large.W)
+	if large.X <= small.X || small.X < 800 {
+		t.Errorf("the picture shows %d wide in a 900 window and %d in an 1800 one, want it to fill the window", small.X, large.X)
 	}
 	hs.hide()
+}
+
+// shownPicture is the size the picture v shows takes in it: v fits it
+// centred, so its top left corner is as far in as its bottom right.
+func shownPicture(v *widget.ImageView) image.Point {
+	b := v.Bounds()
+	x, y := v.ViewAt(0, 0)
+	return image.Pt(b.W-2*int(math.Round(x-float64(b.X))), b.H-2*int(math.Round(y-float64(b.Y))))
 }

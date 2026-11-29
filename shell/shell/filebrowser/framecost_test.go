@@ -11,7 +11,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
@@ -73,9 +72,7 @@ func frameBrowser(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize
 func frameBrowserOver(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize, grid bool, o Options, folder func(*testing.T, string) string) (*harness, *treetest.Frames) {
 	t.Helper()
 	treetest.PinFrameClock(t)
-	hs := newHarnessWith(t, filepath.Join(t.TempDir(), "view"), func(d *Deps) {
-		d.Animations = func() config.AnimationsConfig { return config.Defaults().Animations }
-	})
+	hs := newHarnessWith(t, filepath.Join(t.TempDir(), "view"), nil)
 	hs.open(t, in(o, folder(t, hs.root)))
 	d := treetest.NewFrames(mode)
 	hs.run(func() {
@@ -138,31 +135,33 @@ func scrollView(t *testing.T, hs *harness, d *treetest.Frames, name string, n, i
 }
 
 // openQuicklook selects name and opens Quick Look on it as Space does:
-// the frame the key draws while the content loads (load), then, the
-// content loaded, the frames of its enter, and the frames it then draws
-// at rest. The content loads off the frames, so the enter starts at the
-// same frame however long the load takes.
-func openQuicklook(t *testing.T, hs *harness, d *treetest.Frames, name string) (load, enter, rest treetest.Scenario) {
+// the browser's frame the key draws (key), then, its content loaded,
+// the first frame of Quick Look's window drawn on its own driver at
+// the size it opened at (first), the frames that window draws at rest
+// and the browser's frames at rest under it (rest, under).
+func openQuicklook(t *testing.T, hs *harness, d *treetest.Frames, mode treetest.DrawMode, size treetest.ReportSize, name string) (key, first, rest, under treetest.Scenario, look *treetest.Frames) {
 	t.Helper()
 	hs.pick(t, name)
 	hs.frames(t, d, 4)
 	hs.run(hs.c.toggleQuicklook)
-	load = treetest.Scenario{Name: "quick look, key to its content"}
-	hs.run(func() { load.Frames = append(load.Frames, d.Frame(t)) })
+	key = treetest.Scenario{Name: "quick look, the browser's frame of its key"}
+	hs.run(func() { key.Frames = append(key.Frames, d.Frame(t)) })
 	hs.waitPreview(t, name)
-	enter = treetest.Scenario{Name: "quick look, its enter"}
-	for range 240 {
-		var landed bool
-		hs.run(func() {
-			enter.Frames = append(enter.Frames, d.Frame(t))
-			landed = hs.c.ui.quicklook.rev.Progress() >= 1
-		})
-		if landed {
-			break
-		}
+	w := hs.look()
+	if w == nil {
+		t.Fatal("Quick Look opened no window once its content landed")
 	}
-	hs.run(func() { rest = d.Run(t, "quick look, open at rest", 30, nil) })
-	return load, enter, rest
+	look = treetest.NewFrames(mode)
+	first = treetest.Scenario{Name: "quick look, its window's first frame"}
+	hs.run(func() {
+		look.Start(t, w.cfg.Root, int(w.cfg.Width), int(w.cfg.Height), size.Num, hs.theme.RenderPalette().Surface)
+		first.Frames = append(first.Frames, look.Frame(t))
+	})
+	hs.run(func() {
+		rest = look.Run(t, "quick look, its window at rest", 30, nil)
+		under = d.Run(t, "quick look, the browser at rest under it", 30, nil)
+	})
+	return key, first, rest, under, look
 }
 
 func wheelStep(l *widget.List)    { l.ScrollBy(0, 1) }
@@ -187,57 +186,51 @@ func TestBrowserFrameCostReport(t *testing.T) {
 				t.Log(tag, scrollView(t, hs, d, view+" wheel, a step every 2 frames", 20, 2, wheelStep))
 				t.Log(tag, scrollView(t, hs, d, view+" touchpad 7.3 px", 60, 1, touchpadStep))
 				if !grid {
-					load, enter, rest := openQuicklook(t, hs, d, "holiday 003.png")
-					t.Log(tag, load)
-					t.Log(tag, enter)
+					key, first, rest, under, _ := openQuicklook(t, hs, d, mode, size, "holiday 003.png")
+					t.Log(tag, key)
+					t.Log(tag, first)
 					t.Log(tag, rest)
+					t.Log(tag, under)
+					hs.run(hs.c.closeQuicklook)
 				}
 			}
 		}
 	}
 }
 
-// TestQuicklookOpensRepaintingOnlyItsCard is the regression gate of
-// #479 for Quick Look, at the owner's laptop size through the GPU
-// path's recording: the key that opens it repaints the card's rect,
-// never the views it lies over (all of them before), its enter paints
-// at most the card, and open at rest it paints nothing. Closed, it
-// lies over nothing: a touchpad step on the list under it copies the
-// view and paints only the strip it exposed. It counts work, never
-// time.
-func TestQuicklookOpensRepaintingOnlyItsCard(t *testing.T) {
-	hs, d := frameBrowser(t, treetest.DrawRecorded, treetest.ReportSizes[0], false)
-	var view render.Rect
-	hs.run(func() { view = d.DeviceRect(hs.c.activeView().Bounds()) })
-	load, enter, rest := openQuicklook(t, hs, d, "holiday 003.png")
-	var card render.Rect
-	hs.run(func() { card = d.DeviceRect(hs.c.ui.quicklook.rev.Bounds()) })
-	if got, limit := treetest.Max(load, func(f treetest.FrameStat) int { return f.Painted }), card.W*card.H; got > limit {
-		t.Errorf("the key opening Quick Look painted %d device px, want at most its card's %d of the views' %d", got, limit, view.W*view.H)
+// TestQuicklookOpensWithoutRepaintingTheBrowser is the regression gate
+// of #479 and #518 for Quick Look, at the owner's laptop size through
+// the GPU path's recording. Quick Look is a window of its own: the key
+// that opens it, and the browser at rest under it, paint none of the
+// browser, nor does the key closing it; its window's first frame paints
+// that window once, within an allocation budget, and at rest nothing.
+// It counts work, never time.
+func TestQuicklookOpensWithoutRepaintingTheBrowser(t *testing.T) {
+	size := treetest.ReportSizes[0]
+	hs, d := frameBrowser(t, treetest.DrawRecorded, size, false)
+	key, first, rest, under, look := openQuicklook(t, hs, d, treetest.DrawRecorded, size, "holiday 003.png")
+	for _, s := range []treetest.Scenario{key, under} {
+		if got := treetest.Max(s, func(f treetest.FrameStat) int { return f.Painted }); got != 0 {
+			t.Errorf("%s painted %d device px of the browser, want none", s.Name, got)
+		}
 	}
-	if got, limit := treetest.Median(enter, func(f treetest.FrameStat) int { return f.Painted }), card.W*card.H; got > limit {
-		t.Errorf("Quick Look's enter paints %d device px at the median, want at most its card's %d", got, limit)
+	w := hs.look()
+	var window render.Rect
+	hs.run(func() { window = look.DeviceRect(w.cfg.Root.(widget.Boundser).Bounds()) })
+	if got, limit := treetest.Max(first, func(f treetest.FrameStat) int { return f.Painted }), window.W*window.H; got == 0 || got > limit {
+		t.Errorf("Quick Look's first frame painted %d device px, want its window's %d once", got, limit)
+	}
+	if got, limit := treetest.Max(first, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(4000); testbuild.AllocBudgetsHold && got > limit {
+		t.Errorf("Quick Look's first frame allocates %d times, budget %d", got, limit)
 	}
 	if got := treetest.Max(rest, func(f treetest.FrameStat) int { return f.Painted }); got != 0 {
-		t.Errorf("Quick Look open at rest painted %d device px in a frame, want none", got)
+		t.Errorf("Quick Look's window at rest painted %d device px in a frame, want none", got)
 	}
 	hs.run(hs.c.closeQuicklook)
-	hs.frames(t, d, 60)
-	hs.run(func() {
-		if hs.c.ui.quicklook.shown {
-			t.Fatal("Quick Look is still up after its exit")
-		}
-	})
-	s := scrollView(t, hs, d, "touchpad under closed Quick Look", 12, 1, func(l *widget.List) { l.ScrollPixels(0, 8) })
-	copied := 0
-	for _, f := range s.Frames {
-		copied += f.Copied
-	}
-	if copied == 0 {
-		t.Error("no touchpad step under closed Quick Look copied the list")
-	}
-	if got, limit := treetest.Median(s, func(f treetest.FrameStat) int { return f.Painted }), view.W*view.H/6; got > limit {
-		t.Errorf("touchpad steps under closed Quick Look paint %d device px at the median, want the exposed strip, at most %d", got, limit)
+	closing := treetest.Scenario{Name: "quick look closing, the browser's frame"}
+	hs.run(func() { closing.Frames = append(closing.Frames, d.Frame(t)) })
+	if got := treetest.Max(closing, func(f treetest.FrameStat) int { return f.Painted }); got != 0 || hs.c.quicklookOpen() {
+		t.Errorf("closing Quick Look painted %d device px of the browser (open %v), want none", got, hs.c.quicklookOpen())
 	}
 }
 
@@ -336,9 +329,7 @@ var bigFolderRuns atomic.Int64
 func TestEnteringABigFolderDrawsWithinBudget(t *testing.T) {
 	size := treetest.ReportSizes[0]
 	treetest.PinFrameClock(t)
-	hs := newHarnessWith(t, filepath.Join(t.TempDir(), "view"), func(d *Deps) {
-		d.Animations = func() config.AnimationsConfig { return config.Defaults().Animations }
-	})
+	hs := newHarnessWith(t, filepath.Join(t.TempDir(), "view"), nil)
 	many := pictureFolder(t, filepath.Join(hs.root, "many"), fmt.Sprintf("trip %d", bigFolderRuns.Add(1)), framePictures)
 	warm := pictureFolder(t, filepath.Join(hs.root, "warm"), "warm", 1)
 	empty := filepath.Join(hs.root, "empty")
