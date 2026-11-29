@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"encoding/binary"
 	"image"
 	"testing"
 	"time"
@@ -63,4 +64,22 @@ func TestANewXWindowThatNeverAnswersShowsAtTheBound(t *testing.T) {
 	}
 	h.Freeze()
 	h.Eventually("the X window shown anyway", showing(150, 90, greenColor))
+}
+
+func TestANewFloatingXDialogShowsWithoutWaiting(t *testing.T) {
+	t.Parallel()
+	h := StartXwaylandWith(t, func(cfg *compositor.Config) { cfg.HoldBound = time.Hour }, xReport(t), small)
+	xc := xDial(t, h)
+	parent := xc.window(image.Rect(0, 0, 90, 70), 0x00ff00, false, map[string][]byte{"WM_CLASS": []byte("parent\x00XTest\x00")})
+	h.Eventually("the parent on its tile", showing(150, 90, greenColor))
+	opened := h.holds().Landed
+	xc.window(image.Rect(0, 0, 40, 30), 0x0000ff, false, map[string][]byte{
+		"WM_CLASS":         []byte("dialog\x00XTest\x00"),
+		"WM_TRANSIENT_FOR": binary.LittleEndian.AppendUint32(nil, uint32(parent)),
+	})
+	h.Eventually("the transient dialog over its parent", showing(80, 50, blueColor))
+	h.stillShows("the parent around it", 150, 90, greenColor)
+	if s := h.holds(); s.Landed != opened || s.Expired != 0 {
+		t.Errorf("holds %+v, want none for a dialog that floats at its own size", s)
+	}
 }
