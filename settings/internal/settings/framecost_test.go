@@ -316,12 +316,14 @@ func TestScrollAndSwitchFramesDoBoundedWork(t *testing.T) {
 
 // TestResizeFocusAndThemeFramesDoBoundedWork is the gate of the
 // interactions a window owes as much as a scroll: an edge drag, a frame
-// a configure, lays the page out once and readies its pixel buffer
-// only as it outgrows it, allocating little; a Tab step through the
+// a configure, lays the page out once, readies its pixel buffer only as
+// it outgrows it, moves the centred page column by whole device pixels
+// and repaints what the size changed, the window then showing what
+// painting it whole would, allocating little; a Tab step through the
 // window, from its first stop on, repaints the two focus rings and
 // nothing else; and an accent change restyles the window in one frame
-// and then rests. It counts
-// work, never time.
+// within its allocation budget and then rests. It counts work, never
+// time.
 func TestResizeFocusAndThemeFramesDoBoundedWork(t *testing.T) {
 	size := gateSize()
 	d, win := frameWindow(t, treetest.DrawRecorded, size, "launcher")
@@ -336,9 +338,19 @@ func TestResizeFocusAndThemeFramesDoBoundedWork(t *testing.T) {
 		if f.Arranges > 1 {
 			t.Errorf("resize frame %d arranged the root %d times, want once", i, f.Arranges)
 		}
+		if i%15 == 0 {
+			d.CheckWhole(t)
+		}
 	}
 	if got, limit := median(drag.frames, func(f frameStat) uint64 { return f.Allocs }), uint64(128); testbuild.AllocBudgetsHold && got > limit {
 		t.Errorf("a resize frame allocates %d times at the median, budget %d", got, limit)
+	}
+	window := d.DeviceRect(render.Rect{W: size.W, H: size.H})
+	if got, limit := median(drag.frames, func(f frameStat) int { return f.Painted }), window.W*window.H/20; got > limit {
+		t.Errorf("a corner drag frame paints %d device px at the median, want the bands the size changed and the strip the page column left, at most %d", got, limit)
+	}
+	if got := median(drag.frames, func(f frameStat) int { return f.Copied }); got != 1 {
+		t.Errorf("a corner drag frame copies %d moves at the median, want the page column moved by whole device pixels", got)
 	}
 	if buffers > 0 {
 		t.Errorf("a drag within the window's first size readied %d pixel buffers, want none", buffers)
@@ -385,9 +397,21 @@ func TestResizeFocusAndThemeFramesDoBoundedWork(t *testing.T) {
 	settle(t, d)
 	next := *win.k.store.svc.Config()
 	next.Styling.Palette.Primary, _ = config.ParseHexColor("#ff8800")
+	d.theme.Precompile(&next)
+	cascades := widget.CascadeCount(win.root)
 	d.input(func() { d.theme.SetConfig(&next) })
-	if f := d.frame(t); f.Arranges > 2 {
+	f := d.frame(t)
+	if f.Arranges > 2 {
 		t.Errorf("the accent change arranged the root %d times, want at most twice", f.Arranges)
+	}
+	if got, limit := widget.CascadeCount(win.root)-cascades, 400; got > limit {
+		t.Errorf("the accent change ran %d cascades, budget %d", got, limit)
+	}
+	if got, limit := f.Painted, 2_100_000; got > limit {
+		t.Errorf("the accent change's frame paints %d device px, want what reads the theme, at most %d", got, limit)
+	}
+	if got, limit := f.Allocs, uint64(2400); testbuild.AllocBudgetsHold && got > limit {
+		t.Errorf("the accent change's frame allocates %d times, budget %d", got, limit)
 	}
 	for i := range 3 {
 		if f := d.frame(t); f.Painted > d.DeviceRect(render.Rect{W: size.W, H: size.H}).W*8 {

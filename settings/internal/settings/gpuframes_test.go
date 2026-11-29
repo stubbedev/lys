@@ -80,7 +80,7 @@ func TestGPUResizeAndScaleReuseWhatTheyHold(t *testing.T) {
 	if got := median(drag.frames, func(f frameStat) int { return f.GPU.MemoryAllocations }); got != 0 {
 		t.Errorf("a resize frame allocates device memory %d times at the median, want none", got)
 	}
-	d.Resize(size.W, size.H)
+	d, _ = frameWindow(t, treetest.DrawGPU, size, "launcher")
 	for _, num := range []int{120, size.Num} {
 		d.SetScale(num)
 		d.frame(t)

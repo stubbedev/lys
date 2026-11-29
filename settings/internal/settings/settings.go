@@ -185,6 +185,7 @@ func openSettingsWindow(application *app.Application, outputs func() []*app.Outp
 	}
 	w.onResetAll = func() { confirmResetAll(application, win, k) }
 	stop = k.store.svc.Subscribe(func(_, next *config.Config) {
+		theme.Precompile(next)
 		application.Invoke(func() {
 			theme.SetConfig(next)
 			w.refresh()
