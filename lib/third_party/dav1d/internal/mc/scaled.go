@@ -2,6 +2,38 @@ package mc
 
 import "github.com/stubbedev/lys/lib/third_party/dav1d/internal/levels"
 
+// sample is what a filter reads: picture samples or intermediates.
+type sample interface {
+	~uint8 | ~uint16 | ~int16
+}
+
+// dot is FILTER_8TAP over eight consecutive samples.
+func dot[T sample](s []T, f *taps) int {
+	s = s[:8]
+	return f[0]*int(s[0]) + f[1]*int(s[1]) + f[2]*int(s[2]) + f[3]*int(s[3]) +
+		f[4]*int(s[4]) + f[5]*int(s[5]) + f[6]*int(s[6]) + f[7]*int(s[7])
+}
+
+// rows8 is the eight rows a vertical filter reads.
+type rows8[T sample] [8][]T
+
+func (r *rows8[T]) dot(x int, f *taps) int {
+	return f[0]*int(r[0][x]) + f[1]*int(r[1][x]) + f[2]*int(r[2][x]) + f[3]*int(r[3][x]) +
+		f[4]*int(r[4][x]) + f[5]*int(r[5][x]) + f[6]*int(r[6][x]) + f[7]*int(r[7][x])
+}
+
+// midRing is a vertical filter's window over intermediate rows: row y of
+// the block's support lives in ring[y&7].
+type midRing [8][midStride]int16
+
+func (m *midRing) rows(y, w int) rows8[int16] {
+	var r rows8[int16]
+	for k := range r {
+		r[k] = m[(y+k)&7][:w:w]
+	}
+	return r
+}
+
 // scaledRow is the horizontal pass of the scaled 8-tap filters: the w
 // samples of the source row at off, stepping dx from mx in 1/1024 pixels.
 func scaledRow[P levels.Pixel](dst []int16, src []P, off, mx, dx, ft, ib int) {

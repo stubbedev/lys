@@ -5,11 +5,6 @@ import "github.com/stubbedev/lys/lib/third_party/dav1d/internal/levels"
 // midStride is the row stride of dav1d's intermediates: the widest block.
 const midStride = 128
 
-// sample is what a filter reads: picture samples or intermediates.
-type sample interface {
-	~uint8 | ~uint16 | ~int16
-}
-
 // taps is a filter's coefficients, widened once per block.
 type taps [8]int
 
@@ -28,100 +23,130 @@ func subpelTaps(m, size, typ int) taps {
 	return t
 }
 
-// dot is FILTER_8TAP over eight consecutive samples.
-func dot[T sample](s []T, f *taps) int {
-	s = s[:8]
-	return f[0]*int(s[0]) + f[1]*int(s[1]) + f[2]*int(s[2]) + f[3]*int(s[3]) +
-		f[4]*int(s[4]) + f[5]*int(s[5]) + f[6]*int(s[6]) + f[7]*int(s[7])
-}
-
-// rows8 is the eight rows a vertical filter reads, each len w.
-type rows8[T sample] [8][]T
-
-func (r *rows8[T]) dot(x int, f *taps) int {
-	return f[0]*int(r[0][x]) + f[1]*int(r[1][x]) + f[2]*int(r[2][x]) + f[3]*int(r[3][x]) +
-		f[4]*int(r[4][x]) + f[5]*int(r[5][x]) + f[6]*int(r[6][x]) + f[7]*int(r[7][x])
-}
-
-// srcRows are the eight rows of src around row off, from three above.
-func srcRows[P levels.Pixel](src []P, off, stride, w int) rows8[P] {
-	var r rows8[P]
-	off -= 3 * stride
-	for k := range r {
-		r[k] = src[off : off+w : off+w]
-		off += stride
+// filter8tap runs the 8-tap filter of the w×h block at (mx, my) of src
+// into out: the horizontal sums of the rows, plus rndH, shifted by shH
+// into intermediates and filtered vertically with rndV, or the sums of
+// either filter alone, plus rnd1.
+func filter8tap[P levels.Pixel](out *sink[P], src []P, srcOff, srcStride, w, h, mx, my, ft, rndH int, shH uint, rndV, rnd1 int) {
+	switch {
+	case my == 0:
+		fh := subpelTaps(mx, w, ft&3)
+		ph := pairTapsOf(&fh)
+		var buf [midStride / 2]uint64
+		row := buf[:w/2]
+		for y := range h {
+			hSums(row, src[srcOff-3:], &ph, rnd1)
+			out.row(y, row)
+			srcOff += srcStride
+		}
+	case mx == 0 || w <= narrow:
+		filter8tapColumns(out, src, srcOff, srcStride, w, h, mx, my, ft, rndH, shH, rndV, rnd1)
+	case w <= 16:
+		var buf [9 * 8]uint64
+		filter8tapRows(buf[:], out, src, srcOff, srcStride, w, h, mx, my, ft, rndH, shH, rndV)
+	default:
+		var buf [9 * midStride / 2]uint64
+		filter8tapRows(buf[:], out, src, srcOff, srcStride, w, h, mx, my, ft, rndH, shH, rndV)
 	}
-	return r
 }
 
-// midRing is a vertical filter's window over intermediate rows: row y of
-// the block's support lives in ring[y&7].
-type midRing [8][midStride]int16
+// narrow is the widest block whose two-dimensional filter runs by columns:
+// the rows of a wider one are long enough to share the packing of their
+// samples between outputs. The vertical filter alone always runs by
+// columns.
+const narrow = 8
 
-func (m *midRing) rows(y, w int) rows8[int16] {
-	var r rows8[int16]
-	for k := range r {
-		r[k] = m[(y+k)&7][:w:w]
+// filter8tapColumns is filter8tap for a vertical filter, alone or after
+// the horizontal one: two columns at a time, the vertical window in
+// registers.
+func filter8tapColumns[P levels.Pixel](out *sink[P], src []P, srcOff, srcStride, w, h, mx, my, ft, rndH int, shH uint, rndV, rnd1 int) {
+	fv := subpelTaps(my, h, ft>>2)
+	pv := pairTapsOf(&fv)
+	v0, v1, v2, v3, v4, v5, v6, v7 := pv[0], pv[1], pv[2], pv[3], pv[4], pv[5], pv[6], pv[7]
+	var col [midStride]uint64
+	sums := col[:h]
+	if mx == 0 {
+		rv := uint64(rnd1) * lanes
+		for i := range w / 2 {
+			off := srcOff - 3*srcStride + 2*i
+			m0, m1, m2, m3 := packAt(src, off), packAt(src, off+srcStride), packAt(src, off+2*srcStride), packAt(src, off+3*srcStride)
+			m4, m5, m6 := packAt(src, off+4*srcStride), packAt(src, off+5*srcStride), packAt(src, off+6*srcStride)
+			off += 7 * srcStride
+			for y := range sums {
+				m7 := packAt(src, off)
+				off += srcStride
+				sums[y] = v0*m0 + v1*m1 + v2*m2 + v3*m3 + v4*m4 + v5*m5 + v6*m6 + v7*m7 + rv
+				m0, m1, m2, m3, m4, m5, m6 = m1, m2, m3, m4, m5, m6, m7
+			}
+			out.column(i, sums)
+		}
+		return
 	}
-	return r
+	fh := subpelTaps(mx, w, ft&3)
+	ph := pairTapsOf(&fh)
+	h0, h1, h2, h3, h4, h5, h6, h7 := ph[0], ph[1], ph[2], ph[3], ph[4], ph[5], ph[6], ph[7]
+	rh, rv := uint64(rndH)*lanes, uint64(rndV)*lanes
+	sh := shH & 63
+	for i := range w / 2 {
+		off := srcOff - 3*srcStride - 3 + 2*i
+		var m0, m1, m2, m3, m4, m5, m6 uint64
+		for y := range h + 7 {
+			p := src[off : off+9 : off+9]
+			off += srcStride
+			a0, a1, a2, a3, a4 := uint64(p[0]), uint64(p[1]), uint64(p[2]), uint64(p[3]), uint64(p[4])
+			a5, a6, a7, a8 := uint64(p[5]), uint64(p[6]), uint64(p[7]), uint64(p[8])
+			lo, hi := unpack(h0*(a0|a1<<32) + h1*(a1|a2<<32) + h2*(a2|a3<<32) + h3*(a3|a4<<32) +
+				h4*(a4|a5<<32) + h5*(a5|a6<<32) + h6*(a6|a7<<32) + h7*(a7|a8<<32) + rh)
+			m7 := pack(int(int16(lo>>sh)), int(int16(hi>>sh)))
+			if y >= 7 {
+				sums[y-7] = v0*m0 + v1*m1 + v2*m2 + v3*m3 + v4*m4 + v5*m5 + v6*m6 + v7*m7 + rv
+			}
+			m0, m1, m2, m3, m4, m5, m6 = m1, m2, m3, m4, m5, m6, m7
+		}
+		out.column(i, sums)
+	}
 }
 
-// hRow filters the w samples of src from off horizontally into dst, rounded
-// and shifted by sh.
-func hRow[P levels.Pixel](dst []int16, src []P, off int, f *taps, sh int) {
-	rnd := (1 << sh) >> 1
-	s := src[off-3 : off+len(dst)+4]
-	for x := range dst {
-		dst[x] = int16((dot(s[x:], f) + rnd) >> sh)
+// filter8tapRows is filter8tap's two-dimensional filter by rows, buf
+// holding nine rows of w/2 pairs: the window of eight rows of
+// intermediates and the output row. Narrower blocks get a smaller buf, so
+// that clearing it costs them little.
+func filter8tapRows[P levels.Pixel](buf []uint64, out *sink[P], src []P, srcOff, srcStride, w, h, mx, my, ft, rndH int, shH uint, rndV int) {
+	n := w / 2
+	ring := pairRing{buf: buf[:8*n], n: n}
+	row := buf[8*n : 9*n]
+	fh, fv := subpelTaps(mx, w, ft&3), subpelTaps(my, h, ft>>2)
+	ph, pv := pairTapsOf(&fh), pairTapsOf(&fv)
+	off := srcOff - 3*srcStride - 3
+	for y := range h + 7 {
+		m := ring.row(y)
+		hSums(m, src[off:], &ph, rndH)
+		sumsToMid(m, shH)
+		off += srcStride
+		if y >= 7 {
+			r := ring.rows(y - 7)
+			vSums(row, &r, &pv, rndV)
+			out.row(y-7, row)
+		}
 	}
 }
 
 func put8tap[P levels.Pixel](dst []P, dstStride int, src []P, srcOff, srcStride, w, h, mx, my, ft, bitdepthMax int) {
-	ib := intermediateBits[P](bitdepthMax)
-	switch {
-	case mx != 0 && my != 0:
-		fh, fv := subpelTaps(mx, w, ft&3), subpelTaps(my, h, ft>>2)
-		var mid midRing
-		off := srcOff - 3*srcStride
-		for y := range 7 {
-			hRow(mid[y][:w], src, off, &fh, 6-ib)
-			off += srcStride
-		}
-		sh := 6 + ib
-		rnd := (1 << sh) >> 1
-		for y := range h {
-			hRow(mid[(y+7)&7][:w], src, off, &fh, 6-ib)
-			off += srcStride
-			r := mid.rows(y, w)
-			d := dst[y*dstStride : y*dstStride+w]
-			for x := range d {
-				d[x] = clipPixel[P]((r.dot(x, &fv)+rnd)>>sh, bitdepthMax)
-			}
-		}
-	case mx != 0:
-		fh := subpelTaps(mx, w, ft&3)
-		rnd := 32 + ((1 << (6 - ib)) >> 1)
-		for y := range h {
-			s := src[srcOff-3 : srcOff+w+4]
-			d := dst[y*dstStride : y*dstStride+w]
-			for x := range d {
-				d[x] = clipPixel[P]((dot(s[x:], &fh)+rnd)>>6, bitdepthMax)
-			}
-			srcOff += srcStride
-		}
-	case my != 0:
-		fv := subpelTaps(my, h, ft>>2)
-		for y := range h {
-			r := srcRows(src, srcOff, srcStride, w)
-			d := dst[y*dstStride : y*dstStride+w]
-			for x := range d {
-				d[x] = clipPixel[P]((r.dot(x, &fv)+32)>>6, bitdepthMax)
-			}
-			srcOff += srcStride
-		}
-	default:
+	if mx == 0 && my == 0 {
 		putCopy(dst, dstStride, src, srcOff, srcStride, w, h)
+		return
 	}
+	ib := intermediateBits[P](bitdepthMax)
+	shH, shV := uint(6-ib), uint(6+ib)
+	out := sink[P]{dst: dst, dstStride: dstStride, sh: 6, bitdepthMax: bitdepthMax}
+	rnd1 := 32
+	switch {
+	case my == 0:
+		rnd1 += (1 << (6 - ib)) >> 1
+	case mx != 0:
+		out.sh = shV
+	}
+	filter8tap(&out, src, srcOff, srcStride, w, h, mx, my, ft, (1<<shH)>>1, shH, (1<<shV)>>1, rnd1)
 }
 
 func putCopy[P levels.Pixel](dst []P, dstStride int, src []P, srcOff, srcStride, w, h int) {
@@ -134,51 +159,16 @@ func putCopy[P levels.Pixel](dst []P, dstStride int, src []P, srcOff, srcStride,
 func prep8tap[P levels.Pixel](tmp []int16, src []P, srcOff, srcStride, w, h, mx, my, ft, bitdepthMax int) {
 	ib := intermediateBits[P](bitdepthMax)
 	bias := prepBias[P]()
-	switch {
-	case mx != 0 && my != 0:
-		fh, fv := subpelTaps(mx, w, ft&3), subpelTaps(my, h, ft>>2)
-		var mid midRing
-		off := srcOff - 3*srcStride
-		for y := range 7 {
-			hRow(mid[y][:w], src, off, &fh, 6-ib)
-			off += srcStride
-		}
-		for y := range h {
-			hRow(mid[(y+7)&7][:w], src, off, &fh, 6-ib)
-			off += srcStride
-			r := mid.rows(y, w)
-			t := tmp[y*w : y*w+w]
-			for x := range t {
-				t[x] = int16((r.dot(x, &fv)+32)>>6 - bias)
-			}
-		}
-	case mx != 0:
-		fh := subpelTaps(mx, w, ft&3)
-		sh := 6 - ib
-		rnd := (1 << sh) >> 1
-		for y := range h {
-			s := src[srcOff-3 : srcOff+w+4]
-			t := tmp[y*w : y*w+w]
-			for x := range t {
-				t[x] = int16((dot(s[x:], &fh)+rnd)>>sh - bias)
-			}
-			srcOff += srcStride
-		}
-	case my != 0:
-		fv := subpelTaps(my, h, ft>>2)
-		sh := 6 - ib
-		rnd := (1 << sh) >> 1
-		for y := range h {
-			r := srcRows(src, srcOff, srcStride, w)
-			t := tmp[y*w : y*w+w]
-			for x := range t {
-				t[x] = int16((r.dot(x, &fv)+rnd)>>sh - bias)
-			}
-			srcOff += srcStride
-		}
-	default:
+	if mx == 0 && my == 0 {
 		prepCopy(tmp, src, srcOff, srcStride, w, h, ib, bias)
+		return
 	}
+	sh1 := uint(6 - ib)
+	out := sink[P]{tmp: tmp, w: w, sh: sh1, bias: bias}
+	if mx != 0 && my != 0 {
+		out.sh = 6
+	}
+	filter8tap(&out, src, srcOff, srcStride, w, h, mx, my, ft, (1<<sh1)>>1, sh1, 32, (1<<sh1)>>1)
 }
 
 func prepCopy[P levels.Pixel](tmp []int16, src []P, srcOff, srcStride, w, h, ib, bias int) {

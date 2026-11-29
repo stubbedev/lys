@@ -17,7 +17,8 @@ import (
 )
 
 // MCFn is dav1d's mc_fn: it predicts the w×h block at sub-pixel position
-// (mx, my), in 1/16 pixels, of src into dst.
+// (mx, my), in 1/16 pixels, of src into dst. w is even, as the width of
+// every AV1 block and of its chroma is.
 type MCFn[P levels.Pixel] func(dst []P, dstStride int, src []P, srcOff, srcStride, w, h, mx, my, bitdepthMax int)
 
 // MCScaledFn is dav1d's mc_scaled_fn: MCFn against a scaled reference, whose
