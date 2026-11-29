@@ -28,6 +28,7 @@ type captureRenderer interface {
 	ImportTarget(b gpu.DMABUF) (render.ReadTarget, error)
 	RenderableModifiers(format fourcc.Format) ([]fourcc.Modifier, error)
 	MainDevice() (uint64, error)
+	RenderNode() (string, error)
 	Finish() error
 	NativeFences() bool
 	SyncFile() (int, error)

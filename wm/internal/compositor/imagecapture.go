@@ -85,6 +85,17 @@ func captureOffer(r render.Renderer) (*dmabufOffer, error) {
 	if !ok {
 		return &dmabufOffer{}, nil
 	}
+	return offerFrom(cr)
+}
+
+func offerFrom(cr captureRenderer) (*dmabufOffer, error) {
+	_, err := cr.RenderNode()
+	if errors.Is(err, gpu.ErrUnsupported) {
+		return &dmabufOffer{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("image capture: %w", err)
+	}
 	dev, err := cr.MainDevice()
 	if errors.Is(err, gpu.ErrUnsupported) {
 		return &dmabufOffer{}, nil
