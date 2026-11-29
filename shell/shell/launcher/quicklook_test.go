@@ -477,3 +477,30 @@ func TestTheCompositorClosingQuickLookHandsTheKeysBack(t *testing.T) {
 		t.Errorf("Shift+Space after the compositor closed Quick Look opened %d windows in all, want 2", len(h.looks))
 	}
 }
+
+// In a rofi mode, the compositor closing Quick Look's window ends the
+// wish for it: moving the selection does not open it again.
+func TestARofiModesQuickLookClosedByTheCompositorStaysClosed(t *testing.T) {
+	h := newHarness(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(path, []byte("first line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.s.d.Vault = func() engine.Mode { return &filedMode{path: path} }
+	h.open(launcheripc.SessionOptions{Modes: []string{VaultModeName}}, false)
+	h.until("the rows", func() bool { return h.s.cur != nil && h.s.model.len() == 2 })
+	a := h.s.cur
+	h.key("Shift+space")
+	lookShowsFile(h, a.views.ql, path)
+	h.look().cfg.OnClosed()
+	if a.lookWanted || a.views.ql.shown() {
+		t.Fatalf("after the compositor closed Quick Look: wanted %v, shown %v", a.lookWanted, a.views.ql.shown())
+	}
+	h.key("Down")
+	h.key("Up")
+	h.loop.pump()
+	if len(h.looks) != 1 {
+		t.Errorf("moving the selection after the compositor closed Quick Look opened %d windows in all, want the one", len(h.looks))
+	}
+}

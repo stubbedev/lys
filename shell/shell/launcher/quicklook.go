@@ -53,6 +53,9 @@ type quickLook struct {
 	shows   quickLookShows
 	// key is the row shown, as its session names rows.
 	key any
+	// gone runs once Quick Look's window went, however it went; nil
+	// tells nobody.
+	gone func()
 }
 
 // newQuickLook is Quick Look on windows, its sizes scaled by scale,
@@ -101,8 +104,14 @@ func (q *quickLook) open(key any, shows quickLookShows, sources preview.Sources,
 	q.look.Open(it, quicklook.Look{Closed: q.closed})
 }
 
-// closed forgets the row shown once Quick Look's window went.
-func (q *quickLook) closed() { q.shows, q.key = quickLookClosed, nil }
+// closed forgets the row shown once Quick Look's window went, and says
+// so.
+func (q *quickLook) closed() {
+	q.shows, q.key = quickLookClosed, nil
+	if q.gone != nil {
+		q.gone()
+	}
+}
 
 // close takes Quick Look down and lets go of what it showed.
 func (q *quickLook) close() { q.look.Close() }

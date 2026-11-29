@@ -54,6 +54,7 @@ func (s *Surface) buildViews(a *active) *views {
 			s.end(&launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1})
 		}
 	}))
+	v.ql.gone = func() { a.lookWanted = false }
 	v.target = v.targetIn
 	v.place = v.PlaceIn
 
