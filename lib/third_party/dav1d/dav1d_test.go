@@ -170,14 +170,24 @@ func decodeWith(t *testing.T, data []byte, s Settings, ivf bool) []*Picture {
 	return pics
 }
 
+// raceFixtures are the streams the race detector decodes, which between
+// them take every path that runs concurrently: tile columns in parallel,
+// and the pipelined deblocking, CDEF, superres and loop restoration at 8
+// and 16 bits. The plain run decodes every stream.
+var raceFixtures = map[string]bool{"tiles8.obu": true, "superres8.obu": true, "inter8.obu": true, "intra10.obu": true}
+
 // checkFixture decodes a stream on one goroutine and on four, and holds
-// both to dav1d's md5.
+// both to dav1d's md5; under the race detector only on four.
 func checkFixture(t *testing.T, dir string, fx fixture) {
 	data, err := os.ReadFile(filepath.Join(dir, fx.name))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, threads := range []int{1, 4} {
+	threadCounts := []int{1, 4}
+	if raceEnabled {
+		threadCounts = threadCounts[1:]
+	}
+	for _, threads := range threadCounts {
 		s := fx.settings
 		s.Threads = threads
 		pics := decodeWith(t, data, s, strings.HasSuffix(fx.name, ".ivf"))
@@ -195,7 +205,12 @@ func checkFixture(t *testing.T, dir string, fx fixture) {
 
 func TestBitExactWithDav1d(t *testing.T) {
 	for _, fx := range readFixtures(t, "md5.txt") {
-		t.Run(fx.desc, func(t *testing.T) { checkFixture(t, "testdata", fx) })
+		t.Run(fx.desc, func(t *testing.T) {
+			if raceEnabled && !raceFixtures[fx.name] {
+				t.Skip("not one of the race fixtures")
+			}
+			checkFixture(t, "testdata", fx)
+		})
 	}
 }
 
@@ -203,6 +218,9 @@ func TestBitExactWithDav1d(t *testing.T) {
 // decodes, to dav1d's output. The small ones are in testdata/aom; the
 // others are read from the directory LYS_DAV1D_AOM_VECTORS names.
 func TestAOMVectors(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the race fixtures of TestBitExactWithDav1d take every concurrent path")
+	}
 	ext := os.Getenv("LYS_DAV1D_AOM_VECTORS")
 	for _, fx := range readFixtures(t, "aom.txt") {
 		t.Run(fx.desc, func(t *testing.T) {

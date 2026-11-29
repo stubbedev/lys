@@ -141,6 +141,9 @@ func TestFrameSizeLimit(t *testing.T) {
 }
 
 func TestCorruptStreamsNeverPanic(t *testing.T) {
+	if raceEnabled {
+		t.Skip("decoding thousands of corrupt streams is too slow under the race detector")
+	}
 	for _, name := range []string{"intra8.obu", "screen8.obu", "inter8.obu", "tiles8.obu", "grain10.obu"} {
 		data := readTestdata(t, name)
 		for i := 0; i < len(data); i += 1 + len(data)/97 {

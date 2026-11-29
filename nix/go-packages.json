@@ -5475,6 +5475,7 @@
       "lib/testbuild"
     ],
     "testExternal": [
+      "math/rand/v2",
       "testing"
     ]
   },

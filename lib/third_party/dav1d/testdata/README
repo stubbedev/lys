@@ -41,6 +41,7 @@ comp8        96 64 8 8 420 warp      aomenc --cpu-used=0 --end-usage=q --cq-leve
 screeninter8 96 64 4 8 420 text      aomenc --cpu-used=3 --end-usage=q --cq-level=34 --tune-content=screen
 ibc8b        160 96 1 8 420 text     aomenc --allintra --cpu-used=2 --end-usage=q --cq-level=30 --tune-content=screen --enable-intrabc=1
 fint8        96 64 4 8 420 text      aomenc --cpu-used=1 --end-usage=q --cq-level=30 --tune-content=screen --force-video-mode=1
+short8       160 96 6 8 420 pan      aomenc --rt --cpu-used=9 --end-usage=cbr --target-bitrate=300 --enable-ref-frame-mvs=0 --lag-in-frames=0 (realtime speed 9 without ref frame mvs is where libaom signals frame_refs_short_signaling)
 
 AOMedia test vectors (aom.txt, testdata/aom): the streams libaom's test
 suite decodes (libaom 3.15.2 test/test_vectors.cc), from
