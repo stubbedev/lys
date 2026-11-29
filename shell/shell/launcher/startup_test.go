@@ -3,6 +3,7 @@ package launcher
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -60,6 +61,48 @@ func TestFirstOpenReadsWithinBudget(t *testing.T) {
 	})
 	if traced {
 		firstOpen.within(t, "the panel's first open", runs)
+	}
+}
+
+// TestASecondOpenReadsNoDesktopEntry is the launcher's gate on what it
+// keeps between sessions (#492): over 240 installed applications, once
+// a first session listed them and closed, a second session's open and
+// first key list the applications without a file-system syscall, no
+// desktop entry read again: the rows are kept, invalidated by the watch on the application
+// directories the shell's surface sets (here one that never fires). It
+// counts work, never time.
+func TestASecondOpenReadsNoDesktopEntry(t *testing.T) {
+	runs, traced := treetest.Syscalls(t, []string{"PATH=" + programsDir(t)}, 1, func(t *testing.T) func() {
+		size := treetest.ReportSizes[1]
+		h, d := frameApps240(t, treetest.DrawRaster, size)
+		deps := h.s.d
+		deps.WatchFiles = func([]string, bool, func()) (func(), error) { return func() {}, nil }
+		h.s = New(deps)
+		openAndType := func() {
+			p, _ := h.openPanel()
+			p.v.list.setScale(size.Num, 120)
+			settleFrames(t, h, p, d)
+			h.typed(p, "e")
+			h.until("the applications", func() bool { return len(p.frame.Rows) >= 8 })
+			settleFrames(t, h, p, d)
+		}
+		openAndType()
+		if !h.key("Escape") {
+			t.Fatal("Escape was not taken")
+		}
+		h.until("the panel closed", func() bool { return h.s.panel == nil })
+		return openAndType
+	})
+	if !traced {
+		return
+	}
+	c := runs[0]
+	t.Logf("the second open: %d syscalls, %d on files, %d files opened", c.Total, c.Files, c.Opened)
+	if entries := slices.DeleteFunc(slices.Clone(c.Paths), func(p string) bool { return !strings.HasSuffix(p, ".desktop") }); len(entries) != 0 {
+		t.Errorf("the second open read %d desktop entries again: %v", len(entries), slices.Compact(entries))
+	}
+	if c.Files != 0 {
+		t.Errorf("the second open made %d file-system syscalls, want none: %v", c.Files, slices.Compact(c.Paths))
 	}
 }
 
