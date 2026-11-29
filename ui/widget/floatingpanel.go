@@ -19,19 +19,20 @@ type InputRegioner interface {
 // InputRegioner down from root through wrappers of a single child (a
 // Revealer, a Clamp, a one-child Box), and false when there is none.
 func InputRegionOf(root Widget) ([]render.Rect, bool) {
+	kids := new([]Widget)
+	if n := nodeOf(root); n != nil {
+		kids = &n.scratch().regionKids
+	}
+	defer func() { clear(*kids) }()
 	for w := root; w != nil; {
 		if ir, ok := w.(InputRegioner); ok {
 			return ir.InputRegion(), true
 		}
-		c, ok := w.(childser)
-		if !ok {
+		*kids = appendKids(w, (*kids)[:0])
+		if len(*kids) != 1 {
 			break
 		}
-		kids := c.Children()
-		if len(kids) != 1 {
-			break
-		}
-		w = kids[0]
+		w = (*kids)[0]
 	}
 	return nil, false
 }

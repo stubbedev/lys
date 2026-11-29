@@ -30,6 +30,8 @@ type treeState struct {
 	gridCells   depthStack[uint64]
 	gridCursors depthStack[int]
 	order       []int
+	// regionKids is InputRegionOf's walk, the tree's every frame.
+	regionKids []Widget
 
 	layers  []style.Layer
 	matches map[matchKey]*matchClass

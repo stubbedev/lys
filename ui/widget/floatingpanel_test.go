@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // newTestPanel is a panel with a header holding a title and a close
@@ -235,6 +236,22 @@ func TestInputRegionOfLooksThroughWrappers(t *testing.T) {
 	two.Append(NewSpacer(1, 1), false)
 	if _, ok := InputRegionOf(two); ok {
 		t.Error("a region found under a container of two")
+	}
+}
+
+// A window looks for its input region every frame: the walk down a
+// box, a scroll and a revealer to a tree without one allocates nothing.
+func TestInputRegionOfWalksWithoutAllocating(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	rev := NewRevealer(NewSpacer(10, 10))
+	rev.SetRevealed(true)
+	root := NewBox(Column, 0, 0).Append(NewScroll(NewBox(Column, 0, 0).Append(rev, false)), true)
+	arrangeTree(t, root, 800, 600)
+	if _, ok := InputRegionOf(root); ok {
+		t.Fatal("a region found where nothing declares one")
+	}
+	if allocs := testing.AllocsPerRun(100, func() { InputRegionOf(root) }); allocs != 0 {
+		t.Errorf("the walk allocates %v times, want none", allocs)
 	}
 }
 
