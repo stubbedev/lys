@@ -31,21 +31,16 @@ const FrameSizeLimit = 16384 * 16384
 // refPicture is a reference slot's picture of either pixel type.
 type refPicture interface {
 	header() *obu.FrameHeader
-	dims() (w, h int, layout levels.PixelLayout, bpc int)
 	release()
-	isShowable() bool
 	clearShowable()
 	share() refPicture
 }
 
 func (p *picture[P]) header() *obu.FrameHeader { return p.frameHdr }
-func (p *picture[P]) dims() (int, int, levels.PixelLayout, int) {
-	return p.w, p.h, p.layout, p.bpc
-}
-func (p *picture[P]) release()          { p.unref() }
-func (p *picture[P]) isShowable() bool  { return p.showable }
-func (p *picture[P]) clearShowable()    { p.showable = false }
-func (p *picture[P]) share() refPicture { return p.ref() }
+func (p *picture[P]) release()                 { p.unref() }
+func (p *picture[P]) isShowable() bool         { return p.showable }
+func (p *picture[P]) clearShowable()           { p.showable = false }
+func (p *picture[P]) share() refPicture        { return p.ref() }
 
 type refSlot struct {
 	p        refPicture

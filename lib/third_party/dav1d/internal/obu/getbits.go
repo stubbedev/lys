@@ -17,9 +17,6 @@ func (c *GetBits) Init(data []byte) {
 	*c = GetBits{data: data}
 }
 
-// Remaining is the unread bytes once the reader is byte aligned.
-func (c *GetBits) Remaining() []byte { return c.data[c.pos:] }
-
 // SetEnd shortens the readable data to n bytes from the current byte.
 func (c *GetBits) SetEnd(n int) { c.data = c.data[:c.pos+n] }
 
@@ -28,9 +25,6 @@ func (c *GetBits) BytePos() int { return c.pos }
 
 // Len is the length of the readable data.
 func (c *GetBits) Len() int { return len(c.data) }
-
-// BitPos is dav1d_get_bits_pos: the bit position from the start.
-func (c *GetBits) BitPos() int { return c.pos*8 - c.bitsLeft }
 
 // Bit is dav1d_get_bit.
 func (c *GetBits) Bit() bool { return c.bit() != 0 }
@@ -189,6 +183,3 @@ func (c *GetBits) ByteAlign() {
 	c.bitsLeft = 0
 	c.state = 0
 }
-
-// Aligned reports whether no bits of a started byte remain unread.
-func (c *GetBits) Aligned() bool { return c.bitsLeft == 0 }

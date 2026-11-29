@@ -28,3 +28,16 @@ screen8      160 96 1 8 444 none     aomenc --cpu-used=2 --end-usage=q --cq-leve
 superres8    160 96 1 8 420 none     aomenc --cpu-used=4 --end-usage=q --cq-level=30 --superres-mode=1 --superres-denominator=13 --superres-kf-denominator=13 --enable-restoration=1
 grain8       128 80 1 8 420 none     aomenc --cpu-used=4 --end-usage=q --cq-level=30 --film-grain-test=1
 grain10      128 80 1 10 420 none    aomenc --cpu-used=4 --end-usage=q --cq-level=30 --film-grain-test=2 --bit-depth=10 --input-bit-depth=10
+inter8       128 96 8 8 420 pan      aomenc --cpu-used=2 --end-usage=q --cq-level=36 --lag-in-frames=8 --enable-obmc=1 --enable-warped-motion=1 --enable-global-motion=1
+warp8        128 96 8 8 420 warp     aomenc --cpu-used=1 --end-usage=q --cq-level=36 --lag-in-frames=8 --enable-warped-motion=1 --enable-global-motion=1
+scaled8      128 96 6 8 420 pan      aomenc --cpu-used=3 --end-usage=q --cq-level=36 --resize-mode=1 --resize-denominator=12 --resize-kf-denominator=8
+inter10      128 96 6 10 420 pan     aomenc --cpu-used=3 --end-usage=q --cq-level=36 --bit-depth=10 --input-bit-depth=10
+segaq8       128 96 6 8 420 pan      aomenc --cpu-used=3 --end-usage=q --cq-level=36 --aq-mode=1 --deltaq-mode=1 --enable-tpl-model=1 --delta-lf-mode=1
+tiles8       256 160 2 8 420 pan     aomenc --cpu-used=4 --end-usage=q --cq-level=40 --sb-size=128 --tile-columns=1 --tile-rows=1 --enable-restoration=1 --num-tile-groups=2
+qm8          128 80 1 8 420 none     aomenc --cpu-used=4 --end-usage=q --cq-level=30 --enable-qm=1 --qm-min=0 --qm-max=8
+arf8         96 64 10 8 420 pan      aomenc --cpu-used=4 --end-usage=q --cq-level=40 --lag-in-frames=16 --auto-alt-ref=1
+sframe8      96 64 6 8 420 pan       aomenc --cpu-used=4 --end-usage=q --cq-level=40 --sframe-dist=3 --error-resilient=1
+comp8        96 64 8 8 420 warp      aomenc --cpu-used=0 --end-usage=q --cq-level=34 --lag-in-frames=8 --enable-dist-wtd-comp=1 --enable-masked-comp=1 --enable-interintra-comp=1 --enable-diff-wtd-comp=1 --enable-interinter-wedge=1 --enable-interintra-wedge=1
+screeninter8 96 64 4 8 420 text      aomenc --cpu-used=3 --end-usage=q --cq-level=34 --tune-content=screen
+ibc8b        160 96 1 8 420 text     aomenc --allintra --cpu-used=2 --end-usage=q --cq-level=30 --tune-content=screen --enable-intrabc=1
+fint8        96 64 4 8 420 text      aomenc --cpu-used=1 --end-usage=q --cq-level=30 --tune-content=screen --force-video-mode=1

@@ -43,6 +43,13 @@ def main():
 
 def sample(pl, x, y, t, w, h, motion, noise, glyphs):
     dx, dy, ang, zoom = 0.0, 0.0, 0.0, 1.0
+    if motion == "text":
+        gx, gy = (x + 3 * t) % 8, y % 10
+        g = glyphs[((x + 3 * t) // 8 + y // 10 * 7) % 10]
+        ink = gx < 6 and gy < 8 and g[gy][gx]
+        if pl == 0:
+            return 0.15 if ink else 0.92
+        return 0.3 if ink and pl == 1 else 0.5
     if motion == "pan":
         dx, dy = 1.75 * t, 0.5 * t
     elif motion == "warp":

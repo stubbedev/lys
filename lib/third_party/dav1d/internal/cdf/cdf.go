@@ -90,7 +90,7 @@ func Update(dst, src *Context, keyOrIntra bool) {
 	reset2(co.EobBin1024[:], 10)
 	for t := range co.EobBaseTok {
 		for i := range 2 {
-			reset2(co.EobBaseTok[t][i][:], 3)
+			reset2(co.EobBaseTok[t][i][:], 2)
 			reset2(co.BaseTok[t][i][:], 3)
 			reset2(co.EobHiBit[t][i][:], 1)
 		}
