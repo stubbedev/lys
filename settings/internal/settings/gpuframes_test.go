@@ -9,8 +9,9 @@ import (
 
 // The Vulkan path's limits on the settings window at the owner's laptop
 // size: a page's first frame takes at most gpuFirstFramePasses render
-// passes, a scroll step at most gpuScrollPasses and no device memory,
-// and a window at rest draws, uploads and allocates nothing. A scroll
+// passes, a scroll step at most gpuScrollPasses and no device memory, a
+// cross-fade back to a page kept from before one pass a frame, and a
+// window at rest draws, uploads and allocates nothing. A scroll
 // step measures up to 4 passes on lavapipe: the page layer's exposed
 // strip takes two passes over one region and the scrollbar's thumb a
 // third where one would do (#495), whose fix brings the limit to 2.
@@ -23,7 +24,8 @@ const (
 // TestGPUFramesDoBoundedWork is the settings window's gate on the
 // Vulkan path, run where LYS_TEST_GPU names a device (lavapipe in CI):
 // what the GPU did for a page switch's first frame, for each wheel and
-// touchpad step, and for the frames of a page at rest. It counts work,
+// touchpad step, for a cross-fade back to a kept page after scrolling
+// it, and for the frames of a page at rest. It counts work,
 // never time.
 func TestGPUFramesDoBoundedWork(t *testing.T) {
 	if !gputest.Enabled() {
@@ -42,6 +44,15 @@ func TestGPUFramesDoBoundedWork(t *testing.T) {
 			if f.GPU.Passes > gpuScrollPasses || f.GPU.MemoryAllocations != 0 {
 				t.Errorf("%s step %d took %d render passes and %d device allocations, want at most %d and none: %+v", s.name, i, f.GPU.Passes, f.GPU.MemoryAllocations, gpuScrollPasses, f.GPU)
 			}
+		}
+	}
+	_, fade := switchPages(t, d, win, "wm-binds", "launcher", "kept")
+	if len(fade.frames) == 0 {
+		t.Fatalf("%s drew no frame", fade.name)
+	}
+	for i, f := range fade.frames {
+		if f.GPU.Passes != 1 {
+			t.Errorf("%s frame %d took %d render passes, want the composite of the layers it kept alone, 1: %+v", fade.name, i, f.GPU.Passes, f.GPU)
 		}
 	}
 	settle(t, d)
