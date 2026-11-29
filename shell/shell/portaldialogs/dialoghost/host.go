@@ -565,7 +565,9 @@ func (h *Dialogs) accept(text string, onClick func()) *widget.Button {
 
 // chooser lists the request's apps in a ListBox of icon + name rows,
 // the last choice selected; activating one answers its app id. The
-// search hides the rows whose name lacks the query.
+// search hides the rows whose name lacks the query; it has the keyboard
+// once the chooser maps, so typing searches and Escape cancels even
+// when the app that asked has no window of its own (xdg-open).
 func (h *Dialogs) chooser(answer func(bool, string), ac *appChooser) *widget.Card {
 	contentType := ac.req.ContentType
 	list := widget.NewListBox()
@@ -608,6 +610,7 @@ func (h *Dialogs) chooser(answer func(bool, string), ac *appChooser) *widget.Car
 	// The list filters on search-changed, after the default delay.
 	search := widget.NewSearchEntry(h.d.Font, widgets.TextPx(styling.Body, 1), "Search applications…")
 	search.AddClass("portal-dialog-search")
+	h.focus = search
 	search.OnSearchChanged = func(q string) {
 		query = strings.ToLower(q)
 		list.InvalidateFilter()

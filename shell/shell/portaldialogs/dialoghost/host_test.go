@@ -324,6 +324,15 @@ func TestAppChooserFiltersAndPicks(t *testing.T) {
 	if search == nil || remember == nil {
 		t.Fatal("no search entry or remember box")
 	}
+	if c.Keyboard != app.KeyboardExclusive {
+		t.Errorf("the chooser maps with keyboard %v, want it exclusive so a key reaches it without a click", c.Keyboard)
+	}
+	hs.mu.Lock()
+	focused := hs.windows[0].focused
+	hs.mu.Unlock()
+	if focused != search {
+		t.Errorf("the chooser focused %T, want its search", focused)
+	}
 	if l, ok := remember.Child().(*widget.Label); !ok || l.Text() != "Always use for this file type" || !widget.HasClass(remember, "portal-dialog-remember") {
 		t.Errorf("remember %v, want the labeled .portal-dialog-remember checkbutton", remember.Child())
 	}
@@ -373,6 +382,20 @@ func TestAppChooserCancelAndNoType(t *testing.T) {
 	hs.do(func() { treetest.Button(t, c.Root, "Cancel").OnClick() })
 	if id := <-got; id != "" {
 		t.Errorf("cancel picked %q", id)
+	}
+}
+
+// Escape cancels the chooser: it picks nothing.
+func TestAppChooserEscapeCancels(t *testing.T) {
+	hs := newHarness(t, []desktopentry.App{installApp(t, t.TempDir(), "org.example.Viewer.desktop", "Image Viewer")})
+	got := make(chan string, 1)
+	go func() {
+		got <- hs.h.ChooseApplication(portaldialogs.Caller{Handle: "/r/test"}, portaldialogs.ChooserRequest{ContentType: "image/png"})
+	}()
+	c := hs.open(t)
+	hs.do(func() { c.OnKey(nil, treetest.Code(xkb.KeyEscape), 0) })
+	if id := waittest.For(t, got, "the chooser's answer"); id != "" {
+		t.Errorf("Escape picked %q", id)
 	}
 }
 
