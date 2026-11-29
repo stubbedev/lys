@@ -69,16 +69,11 @@ func (c *Canvas) DrawLayer(l *Layer, src Rect, mode BlendMode) {
 // CompositeCrossFade draws from cross-faded into to by t over the device
 // region onto c: what Composite through Identity at full alpha draws of
 // a scratch layer holding from (DrawLayer) with to cross-faded into it
-// (CrossFade). A recording records just that; a raster canvas blends
-// the three in one pass, with no scratch layer. from and to are the
-// size of c.
+// (CrossFade), blended in one pass with no scratch layer. from and to
+// are the size of c.
 func (c *Canvas) CompositeCrossFade(from, to *Layer, region Rect, t float64) {
 	if c.rec != nil {
-		mix := c.ScratchLayer(region)
-		mix.Canvas().DrawLayer(from, region, BlendNormal)
-		mix.CrossFade(to, region, t)
-		c.Composite(mix, region, Identity, 1)
-		mix.Release()
+		c.record(opArgs{kind: opCrossFadeOver, layer: from, other: to, r: region, f: [6]float64{t}})
 		return
 	}
 	for _, l := range [2]*Layer{from, to} {

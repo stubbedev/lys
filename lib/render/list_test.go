@@ -109,6 +109,12 @@ func (s *listScene) paint(cv *Canvas) {
 	f.Append(FilterOp{Kind: FilterSepia, Amount: 0.6})
 	ApplyFilters(a, area, &f, FilterShape{Box: Rect{X: 2, Y: 100, W: 60, H: 30}, Radii: UniformCorners(4)})
 	cv.DrawLayer(a, area, BlendMultiply)
+	fa, fb := cv.ScratchLayer(area), cv.ScratchLayer(area)
+	fa.Canvas().FillRect(Rect{X: 2, Y: 100, W: 30, H: 30}, blue)
+	fb.Canvas().RoundedRect(Rect{X: 20, Y: 104, W: 40, H: 22}, 6, RGBA(200, 40, 40, 220))
+	cv.CompositeCrossFade(fa, fb, area, 0.6)
+	fb.Release()
+	fa.Release()
 	mask.Release()
 	b.Release()
 	a.Release()
@@ -169,7 +175,7 @@ func TestListBoundsHoldEveryPixel(t *testing.T) {
 				}
 				before := bytes.Clone(target.data)
 				(&List{ops: l.ops[i : i+1], states: l.states, args: l.args, glyphs: l.glyphs}).Play(rasterPlayer{dst: dst})
-				if o.kind >= opLayer && o.kind != opComposite && o.kind != opProjective && o.kind != opDrawLayer {
+				if o.kind >= opLayer && o.kind != opComposite && o.kind != opProjective && o.kind != opDrawLayer && o.kind != opCrossFadeOver {
 					continue
 				}
 				for y := target.area.Y; y < target.area.Y+target.area.H; y++ {

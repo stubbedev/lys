@@ -1072,3 +1072,35 @@ func TestRenderSnapshotOfASmallerLayerCopiesWhatItHolds(t *testing.T) {
 		cv.DrawLayer(snap, wide, render.BlendNormal)
 	})
 }
+
+// A page cross-fade draws in one pass, under the canvas's clip,
+// opacity and brightness, the pixels the CPU blends.
+func TestRenderCompositeCrossFadeMatchesTheCPUInOnePass(t *testing.T) {
+	d := openDevice(t)
+	pages := map[bool][2]*render.Layer{}
+	parity(t, d, 160, 120, 3, 2, 3, func(cv *render.Canvas, frame int) {
+		recorded := cv.Recording() != nil
+		cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
+		whole := cv.Rect()
+		ps := pages[recorded]
+		if frame == 0 {
+			for i, col := range [2]render.Color{render.RGBA(220, 40, 50, 255), render.RGBA(30, 90, 220, 180)} {
+				ps[i] = cv.Layer(ps[i], whole)
+				pc := ps[i].Canvas()
+				pc.RoundedRect(render.Rect{X: 8 + 20*i, Y: 10, W: 70, H: 50}, 9, col)
+				pc.FillRect(render.Rect{X: 4, Y: 64, W: 90, H: 12}, render.RGBA(240, 240, 240, 255))
+			}
+			pages[recorded] = ps
+		}
+		prevClip := cv.PushClip(render.Rect{X: 2, Y: 4, W: 96, H: 70})
+		prevAlpha := cv.PushAlpha([]float64{1, 0.7, 0.4}[frame])
+		prevBright := cv.PushBrightness([]float64{1, 1.2, 0.8}[frame])
+		cv.CompositeCrossFade(ps[0], ps[1], whole, []float64{0.25, 0.5, 0.9}[frame])
+		cv.PopBrightness(prevBright)
+		cv.PopAlpha(prevAlpha)
+		cv.PopClip(prevClip)
+	})
+	if st := d.LastFrameStats(); st.Passes != 1 {
+		t.Errorf("a cross-fade frame over kept pages took %d passes, want 1", st.Passes)
+	}
+}

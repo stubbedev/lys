@@ -93,6 +93,9 @@ type Player interface {
 	Composite(s State, l *Layer, src Rect, m Affine, alpha float64)
 	CompositeProjective(s State, l *Layer, src Rect, m M3, alpha float64)
 	DrawLayer(s State, l *Layer, src Rect, mode BlendMode)
+	// CompositeCrossFade draws from cross-faded into to by t over the
+	// region of the canvas s names, as Canvas.CompositeCrossFade.
+	CompositeCrossFade(s State, from, to *Layer, region Rect, t float64)
 	CrossFade(l, other *Layer, region Rect, t float64)
 	ApplyMaskLayer(l, mask *Layer, region Rect, luminance bool)
 	ApplyPathMask(l *Layer, p *Path, region Rect)
@@ -134,6 +137,7 @@ const (
 	opComposite
 	opProjective
 	opDrawLayer
+	opCrossFadeOver
 	opCrossFade
 	opMaskLayer
 	opPathMask
@@ -417,6 +421,8 @@ func (l *List) Play(p Player) {
 			p.CompositeProjective(s, a.layer, a.r, a.m3, a.f[0])
 		case opDrawLayer:
 			p.DrawLayer(s, a.layer, a.r, a.mode)
+		case opCrossFadeOver:
+			p.CompositeCrossFade(s, a.layer, a.other, a.r, a.f[0])
 		case opCrossFade:
 			p.CrossFade(a.layer, a.other, a.r, a.f[0])
 		case opMaskLayer:
@@ -577,6 +583,10 @@ func (p rasterPlayer) CompositeProjective(s State, l *Layer, src Rect, m M3, alp
 
 func (p rasterPlayer) DrawLayer(s State, l *Layer, src Rect, mode BlendMode) {
 	p.on(s).DrawLayer(rasterOf(l), src, mode)
+}
+
+func (p rasterPlayer) CompositeCrossFade(s State, from, to *Layer, region Rect, t float64) {
+	p.on(s).CompositeCrossFade(rasterOf(from), rasterOf(to), region, t)
 }
 
 func (p rasterPlayer) CrossFade(l, other *Layer, region Rect, t float64) {

@@ -93,6 +93,11 @@ func (l *List) cull() {
 			o.bounds = o.bounds.Intersect(on.wanted())
 			o.skip = o.bounds.Empty()
 			a.layer.want(o.bounds)
+		case opCrossFadeOver:
+			o.bounds = o.bounds.Intersect(on.wanted())
+			o.skip = o.bounds.Empty()
+			a.layer.want(o.bounds)
+			a.other.want(o.bounds)
 		case opCrossFade, opMaskLayer:
 			a.r = a.r.Intersect(a.layer.wanted())
 			o.skip = a.r.Empty()

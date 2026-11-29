@@ -52,6 +52,7 @@ const (
 	kindRefract
 	kindRRectMask
 	kindTextureRRect
+	kindCrossFadeOver
 )
 
 // The primitive flags, prim.frag's.

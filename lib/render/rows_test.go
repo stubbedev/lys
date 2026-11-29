@@ -234,7 +234,7 @@ func TestRowPassesMatchThePerPixelPasses(t *testing.T) {
 	}
 }
 
-func TestCompositeCrossFadeRecordsTheScratchLayerPasses(t *testing.T) {
+func TestCompositeCrossFadeRecordsOneOpThatPlaysAsTheRasterOne(t *testing.T) {
 	rec := NewRecorder(compositeW, compositeH, 120, 120)
 	whole := rec.Rect()
 	from, to := rec.Layer(nil, whole), rec.Layer(nil, whole)
@@ -247,9 +247,8 @@ func TestCompositeCrossFadeRecordsTheScratchLayerPasses(t *testing.T) {
 	for _, o := range l.ops {
 		kinds = append(kinds, o.kind)
 	}
-	want := []opKind{opScratch, opDrawLayer, opCrossFade, opComposite, opRelease}
-	if len(kinds) < len(want) || !slices.Equal(kinds[len(kinds)-len(want):], want) {
-		t.Fatalf("recorded %v, want it to end in the scratch layer passes %v", kinds, want)
+	if n := len(kinds); n == 0 || kinds[n-1] != opCrossFadeOver || slices.Contains(kinds, opScratch) {
+		t.Fatalf("recorded %v, want it to end in one cross-fade over and hold no scratch layer", kinds)
 	}
 	got := New(make([]byte, Stride(compositeW)*compositeH), Stride(compositeW), compositeW, compositeH)
 	l.Paint(got)

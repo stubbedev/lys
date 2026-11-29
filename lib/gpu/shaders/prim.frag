@@ -33,6 +33,7 @@ const uint kindBlend = 26u;
 const uint kindRefract = 27u;
 const uint kindRRectMask = 28u;
 const uint kindTextureRRect = 29u;
+const uint kindCrossFadeOver = 30u;
 
 // The info.w flags, gpu/prim.go's.
 const uint flagRaw = 1u;
@@ -738,6 +739,19 @@ void main() {
             rgb[i] = uint(clamp(floor(x + 0.5), 0.0, 255.0));
         }
         c = uvec4(o.w, rgb);
+        break;
+    }
+    case kindCrossFadeOver: {
+        // render.Canvas.CompositeCrossFade: kindCrossFade's mix of the
+        // two layers' texels, drawn over as a composite draws it.
+        ivec2 at = ivec2(floor(px));
+        uvec4 a = texel(at);
+        uvec4 b = texel2(at);
+        uint w = p.cols.x;
+        c = a == b ? a : (a * (255u - w) + b * w + 127u) / 255u;
+        if (c == uvec4(0u)) {
+            discard;
+        }
         break;
     }
     case kindCrossFade: {

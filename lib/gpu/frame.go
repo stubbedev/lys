@@ -1395,10 +1395,26 @@ func (f *frame) blendLayer(s render.State, l *render.Layer, src render.Rect, mod
 	f.inPlace(dst, r, ls, kindBlend, p)
 }
 
+func (f *frame) CompositeCrossFade(s render.State, from, to *render.Layer, region render.Rect, t float64) {
+	a, b := f.layer(from), f.layer(to)
+	r := s.Bounds.Intersect(region).Intersect(f.bounds()).Intersect(f.reach(from)).Intersect(f.reach(to))
+	if f.err != nil || r.Empty() || alphaScale(s.Alpha) == 0 {
+		return
+	}
+	p := shaded(kindCrossFadeOver, s, 0)
+	p.quad, p.cols[0] = quadOf(r), fadeWeight(t)
+	f.samples(rectOf(r))
+	f.draw2(f.on(s), a, b, pipeOver, p)
+}
+
+// fadeWeight is the 0..255 weight a cross-fade at t gives the layer it
+// fades in, render's.
+func fadeWeight(t float64) uint32 { return uint32(math.Round(min(1, max(0, t)) * 255)) }
+
 func (f *frame) CrossFade(l, other *render.Layer, region render.Rect, t float64) {
 	o := f.layer(other)
 	var p prim
-	p.cols[0] = uint32(math.Round(min(1, max(0, t)) * 255))
+	p.cols[0] = fadeWeight(t)
 	f.inPlace(f.layer(l), region.Intersect(f.bounds()).Intersect(f.reach(l)).Intersect(f.reach(other)), o, kindCrossFade, p)
 }
 
