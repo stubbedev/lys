@@ -246,7 +246,16 @@ type Scratch struct {
 	// per var() nesting depth: a reference resolves one depth deeper,
 	// so the buffers of the substitutions it runs inside stay intact.
 	customBufs [maxVarDepth + 1][]token
-	cx         ctx
+	// reads is the bloom of the variables the compute read or declared
+	// (VarReads).
+	reads VarBloom
+	// RefreshVars makes a compute whose node declares the same custom
+	// properties under the same parent environment as before write
+	// their new values into its previous environment instead of a new
+	// one: every node inheriting that environment then reads them
+	// without restyling, as a change of variables' values alone wants.
+	RefreshVars bool
+	cx          ctx
 	// layers is the compute's cascade input, kept for the define
 	// fallback of var() lookups.
 	layers []Layer

@@ -178,6 +178,14 @@ type Sheet struct {
 	// node's inherited custom properties (Scratch.lookup).
 	defines map[string][]token
 
+	// vars are the sheet's custom-property declarations and defines in
+	// source order, and shape a hash of the rest of its source: two
+	// sheets of one shape differ in those values alone
+	// (VariablesChanged). An @import leaves the sheet unshaped.
+	vars   []sheetVar
+	shape  uint64
+	shaped bool
+
 	sens Sensitivity
 }
 
@@ -370,8 +378,10 @@ func ParseImporting(css, base string, resolve ImportResolver) (*Sheet, []string)
 
 func parseSheet(css, base string, resolve ImportResolver, warn func(string)) *Sheet {
 	p := parser{src: css, warn: warn, resolve: resolve, base: base, layerPath: "", cq: -1}
-	p.stylesheet(tokenize(css))
+	ts := tokenize(css)
+	p.stylesheet(ts)
 	s := &p.sheet
+	s.shape, s.shaped = shapeOf(ts, p.varSpans), !p.imported
 	s.orderLayers()
 	for i := range s.rules {
 		r := &s.rules[i]
@@ -400,6 +410,11 @@ func (p *parser) keep(ts []token) []token {
 // parser walks the token stream once.
 type parser struct {
 	src string
+	// varSpans are the source spans of the custom-property and define
+	// values, which a sheet's shape leaves out; imported reports an
+	// @import, whose source the shape does not cover.
+	varSpans [][2]int
+	imported bool
 	// kept holds the value tokens the sheet outlives the parse with, so the
 	// token stream itself, selectors and whitespace included, dies with it.
 	kept  []token
@@ -570,7 +585,9 @@ func (p *parser) defineColor(ts []token, i int) int {
 		p.sheet.defines = make(map[string][]token)
 	}
 	if p.dead == 0 {
-		p.sheet.defines["--"+body[0].s] = p.keep(val)
+		kept := p.keep(val)
+		p.sheet.defines["--"+body[0].s] = kept
+		p.noteVar("--"+body[0].s, kept)
 	}
 	return next
 }
@@ -989,6 +1006,7 @@ found:
 		p.warnf("@import %s skipped: bad query", ref)
 		return j + 1
 	}
+	p.imported = true
 	resolve := p.resolve
 	if resolve == nil {
 		resolve = FileImport
@@ -1350,6 +1368,7 @@ func (p *parser) declaration(ts []token) (decl, bool) {
 	p.noteUnits(val)
 	d := decl{name: name, val: val, hasVar: containsVar(val), wide: wideOf(val), important: imp, order: p.order}
 	if strings.HasPrefix(name, "--") {
+		p.noteVar(name, val)
 		d.custom = true
 		if d.hasVar {
 			d.subs = new(varParses)

@@ -50,6 +50,7 @@ const maxVarDepth = 32
 // environment keeps its old pointer so equality stays cheap.
 func Compute(layers []Layer, n Node, parent, old *Values, env Env, sc *Scratch, v *Values) {
 	sc.pseudo = ""
+	sc.reads = 0
 	sc.computeAll(layers, n, parent, old, env, v)
 }
 
@@ -93,7 +94,12 @@ func (sc *Scratch) computeAll(layers []Layer, n Node, parent, old *Values, env E
 		pv = &Values{}
 	}
 	v.Vars = sc.resolveVars(pv.Vars)
-	if old != nil && old.Vars != v.Vars && v.Vars.equalOwn(old.Vars) {
+	switch {
+	case old == nil || old.Vars == v.Vars || old.Vars == nil || v.Vars == nil:
+	case v.Vars.equalOwn(old.Vars):
+		v.Vars = old.Vars
+	case sc.RefreshVars && old.Vars.parent == v.Vars.parent && v.Vars.sameNames(old.Vars):
+		old.Vars.own = v.Vars.own
 		v.Vars = old.Vars
 	}
 
@@ -167,6 +173,9 @@ func (sc *Scratch) computeAll(layers []Layer, n Node, parent, old *Values, env E
 	sc.prevCounters, sc.srcCounters = nil, nil
 	v.Animation = v.Anim.animations(layers)
 	sc.computeStarting(v, cx)
+	if cx.system {
+		sc.reads |= SystemColorsVar
+	}
 }
 
 // computeStarting parses the winning @starting-style declarations
@@ -767,6 +776,7 @@ func (cx *ctx) counterValue(name, sep string) string {
 // properties first, then the @define-color defines, then the @property
 // registrations' initial values, of the compute's layers.
 func (sc *Scratch) lookup(vs *Vars, name string) ([]token, bool) {
+	sc.reads |= varBit(name)
 	if ts, ok := vs.lookup(name); ok {
 		return ts, true
 	}
@@ -808,6 +818,7 @@ func (sc *Scratch) registration(name string) *PropertyReg {
 // (the later layer on a tie), its own references substituted against
 // the defines - defines name colors, never a node's properties.
 func (sc *Scratch) define(name string, depth int) ([]token, bool) {
+	sc.reads |= varBit(name)
 	var ts []token
 	best := -1
 	for i, l := range sc.layers {
@@ -845,6 +856,7 @@ func (sc *Scratch) resolveVars(parent *Vars) *Vars {
 	state := make(map[string]uint8, len(sc.customs))
 	var resolve func(name string, depth int) ([]token, bool)
 	resolve = func(name string, depth int) ([]token, bool) {
+		sc.reads |= varBit(name)
 		i, mine := sc.byName[name]
 		if !mine {
 			return sc.lookup(parent, name)

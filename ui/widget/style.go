@@ -266,14 +266,19 @@ func ParseStylesheet(css string) *ParsedStylesheet {
 // LoadParsed is Load with the parse already done: installing p costs no
 // parse, and restyles exactly what Load of the same text would.
 func (s *Stylesheet) LoadParsed(p *ParsedStylesheet) {
-	s.sheet.Store(p.rules())
+	prev := s.sheet.Swap(p.rules())
 	unwatch(s)
 	cascadeMu.Lock()
+	inUse := s.live || s.attached > 0
 	if !s.live && !s.scoped && s.attached == 0 {
 		s.live = true
 		sheets = append(sheets, s)
 	}
 	cascadeMu.Unlock()
+	if changed, ok := style.VariablesChanged(prev, p.sheet); ok && inUse {
+		revar(changed)
+		return
+	}
 	relayer()
 }
 
@@ -2044,25 +2049,32 @@ func (n *node) restyle(w Widget) *style.Values {
 	if layers := t.layersFor(c, n); len(layers) > 0 || n.inline != nil || inherits {
 		work.self.caches = true
 		work.self.point(n, w)
-		in = sharedInputs{cascade: c, env: envFor(n, gen), gen: gen}
+		in = sharedInputs{cascade: c, env: envFor(n, gen), gen: gen, vars: varGen.Load()}
 		if pn != nil {
 			in.parent = pn.settled
 		}
 		n.match = t.matchClassOf(c, n, pn, work, layers, prevMatch)
-		if shared := n.match.shared(in); shared != nil {
+		if shared := n.match.shared(in); shared != nil && !t.refreshing {
 			*v = *shared
+			n.varReads = n.match.keptReads
 		} else {
 			work.scratch.SetPrevCounters(prevCounters, srcCounters)
+			work.scratch.RefreshVars = t.refreshing
 			style.Compute(layers, &work.self, parent, n.lastStyle(), in.env, &work.scratch, v)
+			work.scratch.RefreshVars = false
 			n.cascades++
 			computed = true
 		}
 		if c.sens.pseudo {
 			n.computePseudos(work, gen, layers, v)
 		}
+		if computed {
+			n.varReads = work.scratch.VarReads()
+		}
 		work.self.forget()
 	} else {
 		*v = style.Values{}
+		n.varReads = 0
 		if n.pseudoGen != gen {
 			n.pseudo = nil
 			n.pseudoGen = gen
@@ -2143,7 +2155,7 @@ func (n *node) shareSettled(v *style.Values, computed bool, in sharedInputs) {
 		n.settled = computedStyles().Intern(v)
 	}
 	if computed {
-		n.match.keep(n.settled, in)
+		n.match.keep(n.settled, n.varReads, in)
 	}
 }
 

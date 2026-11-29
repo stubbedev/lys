@@ -95,6 +95,9 @@ type ctx struct {
 	weight int
 	color  render.Color
 	dep    bool
+	// system records a system color read: the theme's palette decides
+	// it (SystemColorsVar).
+	system bool
 	// self is the node being computed, the attr() of a content value
 	// reads its attributes from; nil at parse-time validation.
 	self *Target

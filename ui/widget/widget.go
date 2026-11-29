@@ -201,9 +201,12 @@ type node struct {
 	// (stylesharing.go), nil when it shared with none, and settled the
 	// interned cascade result it shares; cascades counts the restyles
 	// that ran the cascade rather than share a style.
-	match      *matchClass
-	settled    *style.Values
-	cascades   int
+	match    *matchClass
+	settled  *style.Values
+	cascades int
+	// varReads is the bloom of the variables the last cascade read or
+	// declared, which a variable-only change restyles it for.
+	varReads   style.VarBloom
 	csGen      uint64
 	styleSeen  uint64
 	styleDmg   uint64
@@ -706,6 +709,9 @@ func (n *node) measureHit(axis Axis, forSize int) (Sizes, bool) {
 	if n.styleSeen != styleGen.Load() {
 		n.scratch().settleStyles()
 	}
+	if t := n.scratch(); t.varsSeen != varGen.Load() {
+		t.settleVars()
+	}
 	if !n.measureFresh || n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load() || n.relayoutSeen != relayoutGen.Load() {
 		n.measureMiss(axis, forSize)
 		// Every entry predates the invalidation: none may come back
@@ -947,7 +953,7 @@ func hasRelink(p Widget) {
 // just arranged it must measure and arrange again before painting.
 func LayoutPending(w Widget) bool {
 	if n := nodeOf(w); n != nil {
-		return n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load() || n.relayoutSeen != relayoutGen.Load()
+		return n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load() || n.relayoutSeen != relayoutGen.Load() || n.scratch().varsSeen != varGen.Load()
 	}
 	// A pass-through wrapper (the inspector overlay) owns no cache:
 	// what it wraps decides.

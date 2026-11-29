@@ -47,11 +47,18 @@ func ensureThemeSheet() {
 func installTheme(p *PreparedTheme) {
 	themeSheetMu.Lock()
 	defer themeSheetMu.Unlock()
+	prev := *environ()
 	changeEnviron(func(e *environment) bool {
 		*e = themedEnvironment(*e, p.theme)
 		return true
 	})
 	themeChangedLocked(p.layer)
+	switch next := environ(); {
+	case prev.dark != next.dark:
+		bumpStyleGen("theme polarity")
+	case prev.system != next.system:
+		oweVars(style.SystemColorsVar)
+	}
 }
 
 func refreshTheme() {

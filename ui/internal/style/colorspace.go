@@ -862,7 +862,7 @@ var defaultSystemColors = SystemColors{
 // sysColor resolves one system color keyword, marking the node
 // dependence.
 func (cx *ctx) sysColor(name string) (render.Color, bool) {
-	cx.dep = true
+	cx.dep, cx.system = true, true
 	sysColors := cx.sys
 	if sysColors == nil {
 		sysColors = &defaultSystemColors

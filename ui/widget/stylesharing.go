@@ -21,6 +21,7 @@ type matchClass struct {
 	// kept is the style the class last computed and the inputs beside
 	// the match it computed under.
 	kept      *style.Values
+	keptReads style.VarBloom
 	keptUnder sharedInputs
 }
 
@@ -30,6 +31,7 @@ type sharedInputs struct {
 	cascade *cascade
 	env     style.Env
 	gen     uint64
+	vars    uint64
 }
 
 // matchKey is a matchClass's identity.
@@ -138,11 +140,11 @@ func (mc *matchClass) shared(in sharedInputs) *style.Values {
 
 // keep stores v, a style computed under in that nothing writes
 // through, for the class's other nodes.
-func (mc *matchClass) keep(v *style.Values, in sharedInputs) {
+func (mc *matchClass) keep(v *style.Values, reads style.VarBloom, in sharedInputs) {
 	if mc == nil || mc.own != nil {
 		return
 	}
-	mc.kept, mc.keptUnder = v, in
+	mc.kept, mc.keptReads, mc.keptUnder = v, reads, in
 }
 
 // animatesStyle reports a transition or animation running on the

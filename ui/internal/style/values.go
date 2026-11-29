@@ -1142,6 +1142,19 @@ type Vars struct {
 	own    map[string][]token
 }
 
+// sameNames reports whether vs declares the names o does.
+func (vs *Vars) sameNames(o *Vars) bool {
+	if len(vs.own) != len(o.own) {
+		return false
+	}
+	for name := range vs.own {
+		if _, ok := o.own[name]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
 // lookup finds name, own declarations first, then up the chain.
 func (vs *Vars) lookup(name string) ([]token, bool) {
 	for ; vs != nil; vs = vs.parent {

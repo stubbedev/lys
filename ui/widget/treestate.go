@@ -39,6 +39,10 @@ type treeState struct {
 	// walk restyles next anyway.
 	settledGen uint64
 	settling   bool
+	// varsSeen is the variable generation the tree last restyled for,
+	// and refreshing is set while settleVars restyles it.
+	varsSeen   uint64
+	refreshing bool
 	root       *node
 	work       *styleWork
 	styleBusy  bool
@@ -84,7 +88,7 @@ func (n *node) scratch() *treeState {
 	for p := parentNodeOf(root); p != nil; p = parentNodeOf(p) {
 		root = p
 	}
-	root.tree = &treeState{root: root}
+	root.tree = &treeState{root: root, varsSeen: varGen.Load()}
 	return n.knownTree()
 }
 
@@ -174,7 +178,7 @@ func (t *treeState) settleStyles() {
 	if t.settledGen == gen || t.root == nil || t.root.self == nil || t.styling > 0 {
 		return
 	}
-	t.settledGen, t.settling = gen, true
+	t.settledGen, t.settling, t.varsSeen = gen, true, varGen.Load()
 	withKidStack(func(s *kidStack) { settleBelow(s, t.root.self, gen) })
 	t.settling = false
 }
