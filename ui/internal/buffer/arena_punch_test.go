@@ -66,6 +66,7 @@ func TestResizeStepsPunchNothing(t *testing.T) {
 	if a.punches != 0 {
 		t.Errorf("50 resize steps made %d fallocate calls, want 0", a.punches)
 	}
+	p.Close()
 	if !a.reclaimable() {
 		t.Error("the freed slots are not left for Trim")
 	}
@@ -81,11 +82,12 @@ func TestReusedPunchedSlotIsZeroAndUsable(t *testing.T) {
 	w := unix.Getpagesize() / 4
 	Cancel(filled(t, a, w, 8))
 	a.Trim()
+	size := a.Size()
 	b, err := a.Acquire(w, 8, 1)
 	if err != nil {
 		t.Fatalf("reacquire: %v", err)
 	}
-	if b.slot.offset != 0 || a.Size() != 8*unix.Getpagesize() {
+	if b.slot.offset != 0 || a.Size() != size {
 		t.Fatalf("reacquire took offset %d with pool size %d, want the punched slot reused", b.slot.offset, a.Size())
 	}
 	for i, v := range b.Data {

@@ -804,3 +804,154 @@ func TestMovesAfterAResizeCopyWithinTheKeptBuffer(t *testing.T) {
 		t.Errorf("after a present moves copy from %p, want the front %p", got, b)
 	}
 }
+
+// dragWindow drives a pool over a session arena as a window's frames do
+// through an edge drag: a configure resizes the pool, the frame takes a
+// buffer, keeps what the last frame showed and commits it, readying a
+// spare when it animates, and the compositor hands a buffer back once it
+// holds hold newer ones.
+type dragWindow struct {
+	a     *Arena
+	p     *Pool
+	held  []*Buffer
+	hold  int
+	spare bool
+	w, h  int
+	most  int
+}
+
+func (d *dragWindow) frame(t *testing.T, w, h int) (resizes int) {
+	t.Helper()
+	before := d.a.Resizes()
+	if w != d.w || h != d.h {
+		d.p.Resize(arenaBuffer(d.a, w, h))
+		d.w, d.h = w, h
+	}
+	b, err := d.p.Acquire()
+	if err != nil {
+		t.Fatalf("acquire at %dx%d: %v", w, h, err)
+	}
+	d.most = max(d.most, b.Stride*b.Height)
+	d.p.CopyForward(b)
+	d.held = append(d.held, b)
+	for len(d.held) > d.hold {
+		d.held[0].Release()
+		d.held = d.held[1:]
+	}
+	d.p.Presented(b, &Region{})
+	if d.spare {
+		if err := d.p.Prepare(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return d.a.Resizes() - before
+}
+
+// An edge drag within the sizes a window has held grows its session pool
+// by not one wl_shm_pool.resize, whether the compositor hands buffers
+// back at once or holds them a frame or two; a drag past them grows it
+// geometrically, a couple of times for more than twice the pixels, and
+// the pool stays within twice what the drag holds at once.
+func TestAnEdgeDragResizesThePoolOnlyPastTheSizesItHeld(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		hold  int
+		spare bool
+	}{
+		{"released at once", 0, false},
+		{"held a frame", 1, false},
+		{"held a frame beside a spare", 1, true},
+		{"held two frames", 2, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := NewArena(nil)
+			t.Cleanup(func() { _ = a.Close() })
+			d := &dragWindow{a: a, p: New(arenaBuffer(a, 2880, 1800), 3), hold: tc.hold, spare: tc.spare, w: 2880, h: 1800}
+			for range 3 {
+				d.frame(t, 2880, 1800)
+			}
+			within := func(name string, w, h int) {
+				t.Helper()
+				for i := range 60 {
+					step := min(i, 59-i) + 1
+					if n := d.frame(t, w-24*step, h-16*step); n != 0 {
+						t.Errorf("%s frame %d at %dx%d resized the pool %d times, want none", name, i, d.w, d.h, n)
+					}
+				}
+			}
+			within("a drag within the first size", 2880, 1800)
+			grown := 0
+			for i := range 60 {
+				grown += d.frame(t, 2880+24*i, 1800+16*i)
+			}
+			if grown < 1 || grown > 2 {
+				t.Errorf("a drag to %dx%d resized the pool %d times, want once or twice", d.w, d.h, grown)
+			}
+			within("a drag within the grown size", d.w, d.h)
+			if limit := 2 * (tc.hold + 2) * d.most; a.Size() > limit {
+				t.Errorf("the pool holds %d bytes, want at most %d: twice the %d buffers of %d bytes the drag holds at once", a.Size(), limit, tc.hold+2, d.most)
+			}
+		})
+	}
+}
+
+// The first buffer of a window's new size fits in its session pool beside
+// the one the resize keeps, though that was the only buffer the window
+// had drawn.
+func TestTheFirstBufferOfANewSizeFitsBesideTheLastOne(t *testing.T) {
+	a := NewArena(nil)
+	t.Cleanup(func() { _ = a.Close() })
+	p := New(arenaBuffer(a, 1902, 1062), 2)
+	b, err := p.Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Presented(b, &Region{})
+	p.Resize(arenaBuffer(a, 946, 1062))
+	c, err := p.Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.CopyForward(c)
+	if n := a.Resizes(); n != 0 {
+		t.Errorf("the first buffer of the new size resized the pool %d times, want none", n)
+	}
+}
+
+// The buffer a resize keeps gives its slot back to the session pool once
+// the first buffer of the new size has copied it: then, if the compositor
+// released it already, else at its release.
+func TestAKeptBufferGivesItsSlotBackOnceCopied(t *testing.T) {
+	for _, released := range []bool{true, false} {
+		a := NewArena(nil)
+		p := New(arenaBuffer(a, 100, 50), 2)
+		b, err := p.Acquire()
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Presented(b, &Region{})
+		if released {
+			b.Release()
+		}
+		p.Resize(arenaBuffer(a, 120, 60))
+		c, err := p.Acquire()
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.CopyForward(c)
+		want := 1
+		if !released {
+			want = 2
+		}
+		if got := a.Live(); got != want {
+			t.Errorf("released %v: %d slots live once the copy is done, want %d", released, got, want)
+		}
+		if !released {
+			b.Release()
+			if got := a.Live(); got != 1 {
+				t.Errorf("%d slots live once the compositor released the kept buffer, want 1", got)
+			}
+		}
+		_ = a.Close()
+	}
+}

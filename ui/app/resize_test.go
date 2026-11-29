@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/wayland/xdg"
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/window"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -450,5 +451,46 @@ func TestAWindowWithoutAMarginTakesInputEverywhere(t *testing.T) {
 	}
 	if e := h.wnd.resizeEdgeAt(2, 2); e != xdg.ToplevelResizeEdgeTop|xdg.ToplevelResizeEdgeLeft {
 		t.Errorf("resize edge at the surface's corner = %d, want top-left", e)
+	}
+}
+
+// TestAnEdgeDragResizesNoShmPool is the pool's share of the drag gates:
+// an edge drag within the size a window opened at, its frames drawn
+// into the session's shm pool, grows the pool by no wl_shm_pool.resize,
+// each frame's buffer of a new size taking a slot the drag's last
+// buffers left; the window growing past that size grows the pool.
+func TestAnEdgeDragResizesNoShmPool(t *testing.T) {
+	root := widget.NewBox(widget.Column, 8, 8)
+	root.Append(widget.NewProgressBar(0), true)
+	h := newPaintHarness(root, 1440, 900)
+	arena := buffer.NewArena(nil)
+	t.Cleanup(func() { _ = arena.Close() })
+	h.wnd.newBuffer = func() (*buffer.Buffer, error) {
+		bw, bh := h.wnd.layoutSize()
+		b, err := arena.Acquire(bw, bh, 1)
+		if err == nil {
+			h.bufs = append(h.bufs, b)
+		}
+		return b, err
+	}
+	h.wnd.pool = buffer.New(h.wnd.allocator(), 3)
+	host := h.wnd.host.(*fakeHost)
+	for range 3 {
+		h.frame()
+	}
+	for i := range 60 {
+		step := min(i, 59-i) + 1
+		host.resizeTo(1440-12*step, 900-8*step)
+		before := arena.Resizes()
+		h.frame()
+		if n := arena.Resizes() - before; n != 0 {
+			t.Errorf("drag frame %d at %dx%d resized the shm pool %d times, want none", i, 1440-12*step, 900-8*step, n)
+		}
+	}
+	before := arena.Resizes()
+	host.resizeTo(2880, 1800)
+	h.frame()
+	if arena.Resizes() == before {
+		t.Error("the window grew past every size it held without the shm pool growing")
 	}
 }

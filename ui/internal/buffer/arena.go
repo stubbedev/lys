@@ -49,6 +49,7 @@ type Arena struct {
 	free    []slot // free slots sorted by offset, adjacent ones merged
 	live    int    // sub-allocations handed out and not yet retired
 	punches int
+	resizes int // growths of the pool once created: wl_shm_pool.resize and a remap each
 
 	// lastFormat is the shm format the most recent wire buffer creation
 	// advertised (buffer.Format); an inspection point for the format
@@ -171,11 +172,15 @@ func (a *Arena) Acquire(bufW, bufH, scale int) (*Buffer, error) {
 }
 
 // take returns a free slot of at least need bytes: the tightest fit, so
-// big freed slots stay available for big buffers. The found slot is
-// split when it is strictly bigger, keeping the remainder free. Growing
-// is the fallback: the pool file truncates to twice its size (or the
-// first fit for need), the wl_shm_pool follows, and the mapping is
-// redone - no fd is ever opened twice.
+// big freed slots stay available for big buffers. The found slot is split
+// only when its remainder could hold another buffer of this size: a
+// window resizing step by step takes back the slot its last buffer left
+// whole, which still fits when the window grows again, instead of
+// stranding a sliver beside the buffer it then holds. Growing is the
+// fallback: the pool file truncates to twice its size, or to room for
+// two buffers of need past it, so the first buffer of a new size fits
+// beside the last one a resize keeps; the wl_shm_pool follows, and the
+// mapping is redone - no fd is ever opened twice.
 func (a *Arena) take(need int) (slot, error) {
 	best := -1
 	for i, s := range a.free {
@@ -189,7 +194,7 @@ func (a *Arena) take(need int) (slot, error) {
 	if best >= 0 {
 		s := a.free[best]
 		a.free = append(a.free[:best], a.free[best+1:]...)
-		if s.bytes > need {
+		if s.bytes >= 2*need {
 			a.put(slot{offset: s.offset + need, bytes: s.bytes - need, resident: s.resident})
 			s.bytes = need
 			s.resident = false
@@ -197,8 +202,10 @@ func (a *Arena) take(need int) (slot, error) {
 		return s, nil
 	}
 
-	grow := 2 * a.size
-	grow = max(grow, a.size+need)
+	grow := max(2*a.size, a.size+2*need)
+	if limit := math.MaxInt32 &^ (unix.Getpagesize() - 1); grow > limit {
+		grow = max(limit, a.size+need)
+	}
 	oldSize := a.size
 	if err := a.ensure(grow); err != nil {
 		return slot{}, err
@@ -233,6 +240,8 @@ func (a *Arena) ensure(size int) error {
 		}
 	} else if err := a.file.Truncate(int64(size)); err != nil {
 		return fmt.Errorf("buffer: truncate: %w", err)
+	} else {
+		a.resizes++
 	}
 	data, err := wlos.Mmap(int(a.file.Fd()), 0, size, wlos.ProtRead|wlos.ProtWrite, wlos.MapShared)
 	if err != nil {
@@ -369,6 +378,10 @@ func (a *Arena) Live() int { return a.live }
 // Size reports the pool's current byte size: the high-water mark of the
 // session's buffer demand.
 func (a *Arena) Size() int { return a.size }
+
+// Resizes counts the times the pool grew once created, each a
+// wl_shm_pool.resize, a truncate and a remap.
+func (a *Arena) Resizes() int { return a.resizes }
 
 // Close destroys the pool proxy, unmaps, and closes the fd. Buffers
 // still referencing the arena are detached; their slots are gone with
