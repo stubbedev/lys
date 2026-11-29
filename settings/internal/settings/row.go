@@ -52,9 +52,14 @@ type kit struct {
 	// the toast whose Undo puts the latest removal back (offerUndo).
 	toast   func(text string, life time.Duration) (*widget.Toast, error)
 	undoing *widget.Toast
-	// wm is lys-wm's config once a page of it was opened; onWMChange
-	// refreshes the window when a change to it settled.
+	// wm is lys-wm's config once a page of it was opened, read again
+	// once per page build: builds counts the builds begun, wmReadIn the
+	// one it was read in. onWMChange refreshes the window when a change
+	// to it settled.
 	wm         *wmBackend
+	installed  *installedCache
+	builds     int
+	wmReadIn   int
 	onWMChange func()
 	// background runs blocking work off the loop (a D-Bus query);
 	// nil runs it in place, the tests' synchronous loop.

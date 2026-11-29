@@ -2343,6 +2343,9 @@
       "sync/atomic",
       "testing",
       "time"
+    ],
+    "testImports": [
+      "lib/icons"
     ]
   },
   "desktop/shell/vaultlogin": {
@@ -3042,6 +3045,7 @@
   },
   "files/internal/files": {
     "imports": [
+      "desktop/argpaths",
       "desktop/config",
       "desktop/desktopentry",
       "desktop/dochelper",
@@ -8733,6 +8737,7 @@
       "golang.org/x/image/draw",
       "golang.org/x/text/language",
       "golang.org/x/text/language/display",
+      "hash/maphash",
       "image",
       "image/jpeg",
       "image/png",
@@ -8772,6 +8777,7 @@
       "lib/fdtest",
       "lib/glibclocale/glibclocaletest",
       "lib/golden",
+      "lib/gputest",
       "lib/logind/logindtest",
       "lib/logtest",
       "lib/pulse/pulsetest",
@@ -8863,6 +8869,7 @@
       "errors",
       "fmt",
       "go.yaml.in/yaml/v3",
+      "hash/maphash",
       "io/fs",
       "maps",
       "os",
@@ -11449,6 +11456,7 @@
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
       "lib/fdtest",
+      "lib/gputest",
       "lib/logind/logindtest",
       "lib/logtest",
       "lib/pulse/native",
@@ -11831,6 +11839,7 @@
       "desktop/shell/treetest",
       "desktop/thumbnail/thumbnailtest",
       "lib/capture",
+      "lib/fdtest",
       "lib/logtest",
       "lib/motion",
       "lib/testbuild",
@@ -14545,6 +14554,7 @@
   },
   "viewer/internal/viewer": {
     "imports": [
+      "desktop/argpaths",
       "desktop/config",
       "desktop/desktopentry",
       "desktop/dochelper",
@@ -14601,6 +14611,7 @@
       "image/color",
       "image/color/palette",
       "image/gif",
+      "image/jpeg",
       "image/png",
       "io/fs",
       "path",

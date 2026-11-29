@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -31,7 +32,7 @@ func (h host) zonePlaces() ([]zonePlace, error) {
 		out = append(out, zonePlace{zone: z.Name(), place: geo.NewPlace(zoneCity(z.Name()), z.Coordinates())})
 	}
 	slices.SortFunc(out, func(a, b zonePlace) int {
-		return strings.Compare(a.place.Name()+"\x00"+a.zone, b.place.Name()+"\x00"+b.zone)
+		return cmp.Or(strings.Compare(a.place.Name(), b.place.Name()), strings.Compare(a.zone, b.zone))
 	})
 	return out, nil
 }

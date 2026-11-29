@@ -145,34 +145,78 @@ func bindChord(m map[string]any) chordIdentity {
 	return identifyChord(chord)
 }
 
-// bindDefault is the built-in bind that bind i of items goes back to: the
-// one it repeats with other flags or description, else the one doing its
-// action on a chord no bind holds, else the one on its chord. A bind that
-// is built in, or has none to go back to, has no default.
-func bindDefault(items []map[string]any, i int, defaults []any) (map[string]any, bool) {
-	own := normalBind(items[i])
-	builtIn := make([]map[string]any, 0, len(defaults))
+// bindDefaults are the built-in binds a bind can go back to, each read
+// once with its meaning beside it, chord and action, so going through a
+// list of binds reads each built-in once, not once for every bind.
+type bindDefaults struct {
+	builtIn []map[string]any
+	normal  []map[string]any
+	chords  []chordIdentity
+	actions []string
+	// held is the chords the binds asked about hold, and identities the
+	// chords written read as, both kept between asks.
+	held       map[chordIdentity]bool
+	identities map[string]chordIdentity
+}
+
+func newBindDefaults(defaults []any) *bindDefaults {
+	b := &bindDefaults{held: map[chordIdentity]bool{}, identities: map[string]chordIdentity{}}
 	for _, d := range defaults {
-		if m, ok := d.(map[string]any); ok {
-			builtIn = append(builtIn, m)
+		m, ok := d.(map[string]any)
+		if !ok {
+			continue
+		}
+		b.builtIn = append(b.builtIn, m)
+		b.normal = append(b.normal, normalBind(m))
+		b.chords = append(b.chords, bindChord(m))
+		b.actions = append(b.actions, bindAction(m))
+	}
+	return b
+}
+
+// chordOf is the bind's chord as the clash check reads it, each chord
+// written read once.
+func (b *bindDefaults) chordOf(m map[string]any) chordIdentity {
+	chord, _ := m[chordKey].(string)
+	id, ok := b.identities[chord]
+	if !ok {
+		id = identifyChord(chord)
+		b.identities[chord] = id
+	}
+	return id
+}
+
+// of is the built-in bind that bind i of items goes back to: the one it
+// repeats with other flags or description, else the one doing its action
+// on a chord no bind holds, else the one on its chord. A bind that is
+// built in, or has none to go back to, has no default.
+func (b *bindDefaults) of(items []map[string]any, i int) (map[string]any, bool) {
+	chord, action := b.chordOf(items[i]), bindAction(items[i])
+	var own map[string]any
+	for j, d := range b.normal {
+		if b.chords[j] != chord || b.actions[j] != action {
+			continue
+		}
+		if own == nil {
+			own = normalBind(items[i])
+		}
+		if reflect.DeepEqual(d, own) {
+			return nil, false
 		}
 	}
-	if slices.ContainsFunc(builtIn, func(d map[string]any) bool { return reflect.DeepEqual(normalBind(d), own) }) {
-		return nil, false
-	}
-	held := make(map[chordIdentity]bool, len(items))
+	clear(b.held)
 	for _, m := range items {
-		held[bindChord(m)] = true
+		b.held[b.chordOf(m)] = true
 	}
-	sameChord := func(d map[string]any) bool { return bindChord(d) == bindChord(items[i]) }
-	sameAction := func(d map[string]any) bool { return bindAction(d) == bindAction(items[i]) }
-	for _, match := range []func(d map[string]any) bool{
-		func(d map[string]any) bool { return sameChord(d) && sameAction(d) },
-		func(d map[string]any) bool { return sameAction(d) && !held[bindChord(d)] },
-		sameChord,
+	for _, match := range []func(j int) bool{
+		func(j int) bool { return b.chords[j] == chord && b.actions[j] == action },
+		func(j int) bool { return b.actions[j] == action && !b.held[b.chords[j]] },
+		func(j int) bool { return b.chords[j] == chord },
 	} {
-		if j := slices.IndexFunc(builtIn, match); j >= 0 {
-			return maps.Clone(builtIn[j]), true
+		for j := range b.builtIn {
+			if match(j) {
+				return maps.Clone(b.builtIn[j]), true
+			}
 		}
 	}
 	return nil, false

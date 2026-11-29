@@ -332,3 +332,57 @@ func TestFrameCostReport(t *testing.T) {
 		}
 	}
 }
+
+// buildCost is what building a page costs in allocations, and the
+// parses of lys-wm's files and scans of the installed apps it ran.
+func buildCost(k *kit, spec pageSpec) (allocs uint64, parses, scans int) {
+	parsed, scanned := 0, 0
+	if k.wm != nil {
+		parsed = k.wm.parses
+	}
+	if k.installed != nil {
+		scanned = k.installed.scans
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	p := buildPage(k, spec)
+	runtime.ReadMemStats(&after)
+	p.close()
+	if k.wm != nil {
+		parses = k.wm.parses - parsed
+	}
+	if k.installed != nil {
+		scans = k.installed.scans - scanned
+	}
+	return after.Mallocs - before.Mallocs, parses, scans
+}
+
+// TestAFreshPageBuildReadsNothingShared gates what building a page
+// again costs, on the heaviest pages: lys-wm's schema asked for once a
+// window, its files parsed and the installed apps scanned once a change,
+// not again for each page or row, and the build's allocations.
+func TestAFreshPageBuildReadsNothingShared(t *testing.T) {
+	k := testKit(t, "")
+	sections := layout(k.store.svc.Config(), k.parts)
+	for _, page := range []struct {
+		id     string
+		allocs uint64
+	}{{"launcher", 18000}, {"wm-binds", 26000}, {"theme", 8700}, {"wm-outputs", 6800}} {
+		spec, ok := pageByID(sections, page.id)
+		if !ok {
+			t.Fatalf("no %s page", page.id)
+		}
+		buildCost(k, spec)
+		wm := k.wm
+		allocs, parses, scans := buildCost(k, spec)
+		if testbuild.AllocBudgetsHold && allocs > page.allocs {
+			t.Errorf("building %s again allocates %d times, budget %d", page.id, allocs, page.allocs)
+		}
+		if k.wm != wm {
+			t.Errorf("building %s again asked lys-wm for its schema again", page.id)
+		}
+		if parses != 0 || scans != 0 {
+			t.Errorf("building %s again parsed lys-wm's files %d times and scanned the installed apps %d times, want neither", page.id, parses, scans)
+		}
+	}
+}

@@ -661,6 +661,14 @@ func (k *kit) foldedCard(header, body *widget.Box, class string, fill func()) (*
 	return root, d
 }
 
+// retitleAll retitles every card: what names them changed, not what they
+// hold.
+func (c *cardList) retitleAll() {
+	for i := range c.cards {
+		c.retitle(i)
+	}
+}
+
 func (c *cardList) retitle(i int) {
 	if i >= len(c.cards) {
 		return

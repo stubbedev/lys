@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"io/fs"
 	"maps"
 	"os"
@@ -161,6 +162,44 @@ func (f *File) Schema() (*Schema, error) {
 
 // Read is the config file's keys; false when there is no file.
 func (f *File) Read() (map[string]any, bool, error) { return readTree(f.path) }
+
+// Stamp tells one state of the config and override files from another:
+// what Read and Overrides read is the same while the stamp is. It is
+// their contents' hash, which a write the clock's granularity hides from
+// a file's times still moves.
+type Stamp struct{ config, runtime fileStamp }
+
+// fileStamp is a file's contents' hash, or that it is missing.
+type fileStamp struct {
+	exists bool
+	sum    uint64
+}
+
+var stampSeed = maphash.MakeSeed()
+
+// Stamp stamps the config and override files as they stand.
+func (f *File) Stamp() (Stamp, error) {
+	c, err := stampOf(f.path)
+	if err != nil {
+		return Stamp{}, err
+	}
+	r, err := stampOf(f.runtime)
+	if err != nil {
+		return Stamp{}, err
+	}
+	return Stamp{config: c, runtime: r}, nil
+}
+
+func stampOf(path string) (fileStamp, error) {
+	data, err := os.ReadFile(path) //nolint:gosec // lys-wm's config and override files, as lys-wm names them
+	if errors.Is(err, fs.ErrNotExist) {
+		return fileStamp{}, nil
+	}
+	if err != nil {
+		return fileStamp{}, fmt.Errorf("wmconfig: read %s: %w", path, err)
+	}
+	return fileStamp{exists: true, sum: maphash.Bytes(stampSeed, data)}, nil
+}
 
 func (f *File) Overrides() (map[string]any, error) {
 	tree, exists, err := readTree(f.runtime)
@@ -396,6 +435,26 @@ func Lookup(tree map[string]any, path []string) (any, bool) {
 		}
 	}
 	return node, true
+}
+
+// Copy is v, a decoded value, with its mappings and lists made anew, so
+// whoever holds the copy may change it.
+func Copy(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, x := range t {
+			out[k] = Copy(x)
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, x := range t {
+			out[i] = Copy(x)
+		}
+		return out
+	}
+	return v
 }
 
 func Merge(base, over map[string]any) map[string]any {

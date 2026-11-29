@@ -351,6 +351,7 @@ const wmUnreachableIcon = "ld-app-window-symbolic"
 
 // buildPage lays out a page.
 func buildPage(k *kit, spec pageSpec) *settingsPage {
+	k.builds++
 	k.spins = newSpinWidths()
 	defer func() { k.spins = nil }()
 	t := locale.T()

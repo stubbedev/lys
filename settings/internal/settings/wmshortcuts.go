@@ -188,11 +188,9 @@ func newShortcutTable(k *kit, binds slot) *shortcutTable {
 	main := tb.bindCards(tb.names, []string{bindsKey, wmconfig.Each}, func(items []any) func() error { return check(items) }, func() []clashOwner { return submapOwners(k.wm, tb.inMode) })
 	main.group = tb.names.group
 	main.resetKey = "wm-binds-reset"
-	main.reset = func(items []map[string]any, i int) (map[string]any, bool) {
-		builtIn, _ := k.wm.defaultOf(bindsKey)
-		defaults, _ := builtIn.([]any)
-		return bindDefault(items, i, defaults)
-	}
+	builtIn, _ := k.wm.defaultOf(bindsKey)
+	defaults, _ := builtIn.([]any)
+	main.reset = newBindDefaults(defaults).of
 	main.addKey = "settings-binds-add"
 	tb.main = newCardList(k, binds, main)
 	tb.Append(tb.main, false)
@@ -209,9 +207,9 @@ func newShortcutTable(k *kit, binds slot) *shortcutTable {
 	k.withInstalledApps(func(ix installedApps) {
 		launches := launchNames(ix)
 		tb.names.launches, tb.inMode.launches = launches, launches
-		tb.main.rebuild()
+		tb.main.retitleAll()
 		for _, g := range tb.group {
-			g.list.rebuild()
+			g.list.retitleAll()
 		}
 		tb.applyFilter()
 	})

@@ -35,8 +35,24 @@ type wmBackend struct {
 	tree      map[string]any
 	exists    bool
 	overrides map[string]any
-	pending   []wmconfig.Edit
-	busy      bool
+	// merged is the overrides over the config, as lys-wm reads it, and
+	// normals its keys' values as their editors expect them, kept until
+	// the files change; read is the files' stamp they were read at,
+	// parses how many times they were, and readOnly why the overrides
+	// cannot be written then.
+	merged  map[string]any
+	normals map[string]any
+	// baseNormals are the keys' values under the overrides, and
+	// defaults their defaults, as their editors expect them: the one kept
+	// until the files change, the other for good.
+	baseNormals map[string]any
+	defaults    map[string]any
+	read        wmconfig.Stamp
+	readOK      bool
+	parses      int
+	readOnly    error
+	pending     []wmconfig.Edit
+	busy        bool
 	// notice is what the status line says.
 	notice wmNotice
 }
@@ -65,16 +81,23 @@ func (n wmNotice) showOn(s *stateParts) {
 	}
 }
 
+// wmBackend is lys-wm's config, asked for once per process: its schema
+// and built-in config come from the lys-wm installed, which does not
+// change under a running window. The files are read again once per page
+// build, and parsed only when they changed since.
 func (k *kit) wmBackend() (*wmBackend, error) {
 	if k.wm != nil {
-		k.wm.reread()
+		if k.wmReadIn != k.builds {
+			k.wm.reread()
+			k.wmReadIn = k.builds
+		}
 		return k.wm, nil
 	}
 	w, err := openWM(k, wmconfig.Exec)
 	if err != nil {
 		return nil, err
 	}
-	k.wm = w
+	k.wm, k.wmReadIn = w, k.builds
 	return w, nil
 }
 
@@ -95,28 +118,39 @@ func openWM(k *kit, run wmconfig.Runner) (*wmBackend, error) {
 	if err != nil {
 		return nil, fmt.Errorf("lys-wm's built-in config: %w", err)
 	}
-	w := &wmBackend{k: k, file: file, run: run, schema: schema, builtIn: builtIn}
+	w := &wmBackend{k: k, file: file, run: run, schema: schema, builtIn: builtIn, normals: map[string]any{}, baseNormals: map[string]any{}, defaults: map[string]any{}}
 	w.reread()
 	return w, nil
 }
 
 func wmPath(path string) []string { return strings.Split(path, ".") }
 
+// reread reads the config and override files again, parsing them only
+// when their stamp moved since they were last read.
 func (w *wmBackend) reread() {
 	t := locale.T()
-	tree, exists, err := w.file.Read()
-	if err != nil {
-		w.show(wmNotice{kind: stateError, summary: t.Get("wm-status-unreadable"), err: err})
-		return
+	stamp, stamped := w.file.Stamp()
+	if stamped != nil || !w.readOK || stamp != w.read {
+		tree, exists, err := w.file.Read()
+		if err != nil {
+			w.show(wmNotice{kind: stateError, summary: t.Get("wm-status-unreadable"), err: err})
+			return
+		}
+		overrides, err := w.file.Overrides()
+		if err != nil {
+			w.show(wmNotice{kind: stateError, summary: t.Get("wm-status-unreadable"), err: err})
+			return
+		}
+		w.tree, w.exists, w.overrides = tree, exists, overrides
+		w.merged = wmconfig.Merge(w.base(), w.overrides)
+		clear(w.normals)
+		clear(w.baseNormals)
+		w.read, w.readOK = stamp, stamped == nil
+		w.readOnly = w.file.Writable()
+		w.parses++
 	}
-	overrides, err := w.file.Overrides()
-	if err != nil {
-		w.show(wmNotice{kind: stateError, summary: t.Get("wm-status-unreadable"), err: err})
-		return
-	}
-	w.tree, w.exists, w.overrides = tree, exists, overrides
-	if err := w.file.Writable(); err != nil {
-		w.show(wmNotice{kind: stateUnavailable, summary: t.Get("wm-status-read-only"), err: err})
+	if w.readOnly != nil {
+		w.show(wmNotice{kind: stateUnavailable, summary: t.Get("wm-status-read-only"), err: w.readOnly})
 	}
 }
 
@@ -260,19 +294,31 @@ func (w *wmBackend) value(path string) any { return w.valueAt(wmPath(path)) }
 // valueAt is the key at keys as lys-wm reads it once the edits still
 // queued land.
 func (w *wmBackend) valueAt(keys []string) any {
-	tree := wmconfig.Merge(w.base(), w.overrides)
 	for _, e := range slices.Backward(w.pending) {
 		if slices.Equal(e.Path, keys) {
 			if !e.Unset {
 				return w.normal(keys, e.Value)
 			}
-			tree = w.base()
-			break
+			if v, ok := wmconfig.Lookup(w.base(), keys); ok {
+				return w.normal(keys, v)
+			}
+			return w.fallback(keys)
 		}
 	}
-	if v, ok := wmconfig.Lookup(tree, keys); ok {
-		return w.normal(keys, v)
+	key := strings.Join(keys, ".")
+	if v, ok := w.normals[key]; ok {
+		return wmconfig.Copy(v)
 	}
+	if v, ok := wmconfig.Lookup(w.merged, keys); ok {
+		n := w.normal(keys, v)
+		w.normals[key] = n
+		return wmconfig.Copy(n)
+	}
+	return w.fallback(keys)
+}
+
+// fallback is the key's schema default when no file sets it.
+func (w *wmBackend) fallback(keys []string) any {
 	if f, ok := w.schema.Field(keys); ok && f.HasDefault {
 		return f.Default
 	}
@@ -367,21 +413,52 @@ func (w *wmBackend) clear(s slot, path string) { clearIn(w, s, path) }
 // default.
 func (w *wmBackend) baseIsDefault(path string) bool {
 	keys := wmPath(path)
-	v, ok := wmconfig.Lookup(w.base(), keys)
+	v, ok := w.normalBase(keys)
 	if !ok {
 		return true
 	}
-	d, _ := w.defaultOf(path)
-	return reflect.DeepEqual(w.normal(keys, v), w.normal(keys, d))
+	d, _ := w.normalDefault(keys)
+	return reflect.DeepEqual(v, d)
+}
+
+// normalBase is the key's value under the overrides as its editor
+// expects it; false when no file sets it.
+func (w *wmBackend) normalBase(keys []string) (any, bool) {
+	key := strings.Join(keys, ".")
+	if v, ok := w.baseNormals[key]; ok {
+		return v, true
+	}
+	v, ok := wmconfig.Lookup(w.base(), keys)
+	if !ok {
+		return nil, false
+	}
+	n := w.normal(keys, v)
+	w.baseNormals[key] = n
+	return n, true
+}
+
+// normalDefault is the key's default as its editor expects it.
+func (w *wmBackend) normalDefault(keys []string) (any, bool) {
+	key := strings.Join(keys, ".")
+	if v, ok := w.defaults[key]; ok {
+		return v, true
+	}
+	d, ok := w.defaultAt(keys)
+	if !ok {
+		return nil, false
+	}
+	n := w.normal(keys, d)
+	w.defaults[key] = n
+	return n, true
 }
 
 // isDefault reports whether the key holds its default.
 func (w *wmBackend) isDefault(path string) bool {
-	d, ok := w.defaultOf(path)
+	d, ok := w.normalDefault(wmPath(path))
 	if !ok {
 		return w.value(path) == nil
 	}
-	return reflect.DeepEqual(w.value(path), w.normal(wmPath(path), d))
+	return reflect.DeepEqual(w.value(path), d)
 }
 
 func (k *kit) resetAll() {
@@ -438,7 +515,7 @@ func (w *wmBackend) badgeAt(keys []string) sourceInfo {
 	if !inConfig {
 		return sourceInfo{}
 	}
-	if d, ok := w.defaultAt(keys); ok && reflect.DeepEqual(w.normal(keys, v), w.normal(keys, d)) {
+	if d, ok := w.normalDefault(keys); ok && reflect.DeepEqual(w.normal(keys, v), d) {
 		return sourceInfo{}
 	}
 	t := locale.T()

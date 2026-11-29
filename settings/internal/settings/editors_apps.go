@@ -3,9 +3,13 @@ package settings
 import (
 	"cmp"
 	"fmt"
+	"hash/maphash"
 	"log"
+	"os"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/shlex"
@@ -35,11 +39,79 @@ func scanInstalled(dirs []string) installedApps {
 	return ix
 }
 
-// withInstalledApps scans the installed apps off the loop, then hands
-// them to use on it.
+// withInstalledApps hands the installed apps to use on the loop: those
+// scanned last while the application directories stand as they did, else
+// scanned anew off the loop.
 func (k *kit) withInstalledApps(use func(installedApps)) {
 	dirs := desktopentry.ApplicationDirs()
-	async(k, func() installedApps { return scanInstalled(dirs) }, use)
+	if k.installed == nil {
+		k.installed = &installedCache{}
+	}
+	c := k.installed
+	async(k, func() installedApps { return c.get(dirs) }, use)
+}
+
+// installedCache is the installed apps last scanned, the application
+// directories' state they were scanned at, and how many scans it ran.
+type installedCache struct {
+	mu    sync.Mutex
+	stamp []dirStamp
+	apps  installedApps
+	ok    bool
+	scans int
+}
+
+// dirStamp is a directory's entries' names and its last change, or that
+// it is missing: an app installed or removed changes it, even within a
+// tick of the clock its times keep.
+type dirStamp struct {
+	exists bool
+	names  uint64
+	mod    time.Time
+}
+
+// get is the installed apps under dirs, scanned again only when a
+// directory's stamp moved.
+func (c *installedCache) get(dirs []string) installedApps {
+	stamp := stampDirs(dirs)
+	c.mu.Lock()
+	if c.ok && slices.Equal(c.stamp, stamp) {
+		apps := c.apps
+		c.mu.Unlock()
+		return apps
+	}
+	c.mu.Unlock()
+	apps := scanInstalled(dirs)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.stamp, c.apps, c.ok = stamp, apps, true
+	c.scans++
+	return apps
+}
+
+var dirStampSeed = maphash.MakeSeed()
+
+func stampDirs(dirs []string) []dirStamp {
+	out := make([]dirStamp, len(dirs))
+	var h maphash.Hash
+	h.SetSeed(dirStampSeed)
+	for i, dir := range dirs {
+		info, err := os.Stat(dir)
+		if err != nil {
+			continue
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		h.Reset()
+		for _, e := range entries {
+			_, _ = h.WriteString(e.Name())
+			_ = h.WriteByte(0)
+		}
+		out[i] = dirStamp{exists: true, names: h.Sum64(), mod: info.ModTime()}
+	}
+	return out
 }
 
 func isTerminal(a desktopentry.App) bool {

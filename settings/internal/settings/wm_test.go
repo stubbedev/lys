@@ -701,21 +701,66 @@ func TestChangesMadeWhileOneIsOnItsWayLandAsOneLatest(t *testing.T) {
 	}
 }
 
-func TestAChangeBesideTheAppIsRead(t *testing.T) {
+// buildWMPage builds a page of a lys-wm row, as opening it does.
+func buildWMPage(t *testing.T, k *kit) {
+	t.Helper()
+	spec := pageSpec{id: "gaps", wm: true, sections: []sectionSpec{{title: "settings-section-gaps", rows: []rowSpec{field("gaps.inner", withKey("settings-gaps-inner"))}}}}
+	buildPage(k, spec).close()
+}
+
+func TestAChangeBesideTheAppIsReadByTheNextPage(t *testing.T) {
 	k, w, _, files := wmKit(t, "gaps:\n  inner: 1\n")
 	writeFile(t, files.config, "gaps:\n  inner: 7\n")
-	if _, err := k.wmBackend(); err != nil {
-		t.Fatal(err)
-	}
+	buildWMPage(t, k)
 	if got := w.value("gaps.inner"); got != int64(7) {
 		t.Fatalf("%v", got)
 	}
 	writeFile(t, files.runtime, "gaps:\n  inner: 2\n")
-	if _, err := k.wmBackend(); err != nil {
-		t.Fatal(err)
-	}
+	buildWMPage(t, k)
 	if got := w.value("gaps.inner"); got != int64(2) {
 		t.Fatalf("an override beside the app: %v", got)
+	}
+}
+
+// lys-wm's files are parsed once per change: building pages, asking
+// for the backend and reading keys again parse nothing more until a
+// file changes, and then once.
+func TestTheWMFilesAreParsedOncePerChange(t *testing.T) {
+	k, w, _, files := wmKit(t, "gaps:\n  inner: 1\n")
+	buildWMPage(t, k)
+	parsed := w.parses
+	for range 3 {
+		buildWMPage(t, k)
+		if _, err := k.wmBackend(); err != nil {
+			t.Fatal(err)
+		}
+		w.value("gaps.inner")
+	}
+	if got := w.parses - parsed; got != 0 {
+		t.Errorf("pages built over unchanged files parsed them %d times more", got)
+	}
+	writeFile(t, files.config, "gaps:\n  inner: 9\n")
+	buildWMPage(t, k)
+	buildWMPage(t, k)
+	if got := w.parses - parsed; got != 1 {
+		t.Errorf("a changed file was parsed %d times over two pages, want once", got)
+	}
+	if got := w.value("gaps.inner"); got != int64(9) {
+		t.Errorf("after the change gaps.inner reads %v", got)
+	}
+}
+
+// A key's value read twice is the same, whatever the first reader did
+// to what it got.
+func TestAWMValueIsTheReadersOwn(t *testing.T) {
+	_, w, _, _ := wmKit(t, "workspaces:\n  names: [a, b]\n")
+	first, ok := w.value("workspaces.names").([]any)
+	if !ok || len(first) != 2 {
+		t.Fatalf("workspaces.names reads %#v", w.value("workspaces.names"))
+	}
+	first[0] = "changed"
+	if again := w.value("workspaces.names").([]any); again[0] != "a" {
+		t.Errorf("a reader's change reached the next read: %v", again)
 	}
 }
 

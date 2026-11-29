@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -320,5 +321,37 @@ func TestAnAppPickerWithNoAppSaysNoneIsInstalled(t *testing.T) {
 	p := openAppPicker(k, k.entry(), nil, func(desktopentry.App) {})
 	if want := locale.T().Get("settings-apps-none-installed"); !p.none.Visible() || p.none.Text() != want {
 		t.Errorf("the empty app picker says %q (shown %v), want %q", p.none.Text(), p.none.Visible(), want)
+	}
+}
+
+// The installed apps are scanned once while the application directories
+// stand still, and again once an app is installed.
+func TestInstalledAppsAreScannedOncePerChange(t *testing.T) {
+	k := testKit(t, "")
+	data := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv("XDG_DATA_DIRS", t.TempDir())
+	apps := filepath.Join(data, "applications")
+	writeDesktop := func(name string) {
+		if err := os.MkdirAll(apps, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		entry := "[Desktop Entry]\nType=Application\nName=" + name + "\nExec=true\n"
+		if err := os.WriteFile(filepath.Join(apps, name+".desktop"), []byte(entry), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeDesktop("first")
+	var got []int
+	for range 3 {
+		k.withInstalledApps(func(ix installedApps) { got = append(got, len(ix.byID)) })
+	}
+	if k.installed.scans != 1 || !slices.Equal(got, []int{1, 1, 1}) {
+		t.Fatalf("three asks scanned %d times and saw %v apps", k.installed.scans, got)
+	}
+	writeDesktop("second")
+	k.withInstalledApps(func(ix installedApps) { got = append(got, len(ix.byID)) })
+	if k.installed.scans != 2 || got[len(got)-1] != 2 {
+		t.Errorf("after an app was installed: %d scans, %d apps", k.installed.scans, got[len(got)-1])
 	}
 }

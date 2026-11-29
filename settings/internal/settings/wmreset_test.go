@@ -28,7 +28,7 @@ func TestAChangedBindGoesBackToTheBuiltInOne(t *testing.T) {
 		{"one of two chords moved", []map[string]any{bind("SUPER + B", "focus left"), bind("SUPER + Left", "focus left")}, bind("SUPER + H", "focus left")},
 		{"a dropped description", []map[string]any{bind("ALT + Tab", "switcher  next")}, defaults[3].(map[string]any)},
 	} {
-		got, ok := bindDefault(tc.items, 0, defaults)
+		got, ok := newBindDefaults(defaults).of(tc.items, 0)
 		if !ok || !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: goes back to %v (%v), want %v", tc.name, got, ok, tc.want)
 		}
@@ -42,7 +42,7 @@ func TestAChangedBindGoesBackToTheBuiltInOne(t *testing.T) {
 		{"a bind of the user's own", []map[string]any{bind("SUPER + E", "exec thunar")}},
 		{"an action whose built-in chords are all held", []map[string]any{bind("SUPER + B", "focus left"), bind("SUPER + H", "focus left"), bind("SUPER + Left", "focus left")}},
 	} {
-		if got, ok := bindDefault(tc.items, 0, defaults); ok {
+		if got, ok := newBindDefaults(defaults).of(tc.items, 0); ok {
 			t.Errorf("%s: offers to go back to %v", tc.name, got)
 		}
 	}
