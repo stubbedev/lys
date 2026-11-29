@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/desktop/vfs"
@@ -154,12 +156,53 @@ func (c Content) Renderer() Renderer { return c.renderer }
 
 // picture is a decoded image, stored in its file's orientation, and the
 // source's pixel size as shown (zero for a thumbnail, whose source size
-// is not known); free lets its pixels and budget go.
+// is not known); free lets its pixels and budget go. refine is, for a
+// stand-in, the picture itself decoding.
 type picture struct {
 	img    image.Image
 	orient exif.Orientation
 	size   image.Point
 	free   func()
+	refine *refinement
+}
+
+// refinement is the picture a stand-in stands for: decode decodes it
+// off the loop, stored is its stored size, and full, once decode gave
+// it, is freed with the content, or at once when the content went
+// first.
+type refinement struct {
+	decode func() (imagedecode.Decoded, error)
+	stored image.Point
+	mu     sync.Mutex
+	full   imagedecode.Decoded
+	gone   bool
+}
+
+// land keeps full, the picture decode gave, false when the content went
+// first and full was freed instead.
+func (r *refinement) land(full imagedecode.Decoded) bool {
+	r.mu.Lock()
+	gone := r.gone
+	if !gone {
+		r.full = full
+	}
+	r.mu.Unlock()
+	if gone {
+		if err := full.Free(); err != nil {
+			log.Printf("preview: freeing a picture its preview let go of: %v", err)
+		}
+	}
+	return !gone
+}
+
+// release frees the picture decode gave, and anything it gives later.
+func (r *refinement) release() error {
+	r.mu.Lock()
+	r.gone = true
+	full := r.full
+	r.full = imagedecode.Decoded{}
+	r.mu.Unlock()
+	return full.Free()
 }
 
 // folderStats is a folder's count of items and the bytes of the
@@ -224,7 +267,7 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 		return Content{info: info, renderer: Folder, folder: stats}
 	case Image:
 		if !src.MIME.IsA(info.Type, svgType) {
-			return loadPicture(ctx, src.Pictures, req.Path, info)
+			return loadPicture(ctx, src.Pictures, req.Path, req.Fit, info)
 		}
 		if c, ok := loadSVG(ctx, src.Pictures, req, info); ok {
 			return c

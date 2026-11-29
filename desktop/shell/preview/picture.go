@@ -3,6 +3,7 @@ package preview
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"log"
@@ -29,7 +30,7 @@ const anyPicture = "image/*"
 // loadPicture decodes the picture at path whole within the budget, an
 // animated GIF or APNG as every frame of its animation, in the
 // orientation its file records.
-func loadPicture(ctx context.Context, p *Pictures, path string, info Info) Content {
+func loadPicture(ctx context.Context, p *Pictures, path string, fit image.Point, info Info) Content {
 	orient := func() exif.Orientation { return imagedecode.Orientation(path) }
 	need, animated, err := fileAnimationBytes(path)
 	if err != nil {
@@ -47,9 +48,45 @@ func loadPicture(ctx context.Context, p *Pictures, path string, info Info) Conte
 	if need, err = imagedecode.DecodeBytes(path); err != nil {
 		return failed(info, Undecodable, err)
 	}
-	return p.hold(ctx, info, path, need, orient, func() (imagedecode.Decoded, error) {
-		return imagedecode.OpenOffHeap(&p.mem, path)
-	})
+	full := func() (imagedecode.Decoded, error) { return imagedecode.OpenOffHeap(&p.mem, path) }
+	if c, ok := p.holdStandIn(ctx, info, path, need, fit, orient, full); ok {
+		return c
+	}
+	return p.hold(ctx, info, path, need, orient, full)
+}
+
+// holdStandIn shows the picture at path first as a quick downscaled
+// decode (imagedecode.OpenStandIn) for a view fitting it into fit,
+// full decoding the picture itself once the stand-in shows; the budget
+// holds both. false when the picture has no quicker decode, or its
+// stand-in failed, and hold decodes it whole.
+func (p *Pictures) holdStandIn(ctx context.Context, info Info, name string, need int64, fit image.Point, orient func() exif.Orientation, full func() (imagedecode.Decoded, error)) (Content, bool) {
+	need += need / 4
+	if need > p.budget.Total() {
+		return Content{}, false
+	}
+	release, err := p.budget.Acquire(ctx, need)
+	if err != nil {
+		return failed(info, Unreadable, err), true
+	}
+	stand, ok, err := imagedecode.OpenStandIn(&p.mem, name, fit)
+	if err != nil || !ok {
+		if err != nil {
+			log.Printf("preview: a quick decode of %s: %v", name, err)
+		}
+		release()
+		return Content{}, false
+	}
+	o := orient()
+	w, h := o.Size(stand.Size.X, stand.Size.Y)
+	r := &refinement{decode: full, stored: stand.Size}
+	free := func() {
+		if err := errors.Join(stand.Free(), r.release()); err != nil {
+			log.Printf("preview: freeing the picture of %s: %v", name, err)
+		}
+		release()
+	}
+	return Content{info: info, renderer: Image, picture: picture{img: stand.Image, orient: o, size: image.Pt(w, h), free: free, refine: r}}, true
 }
 
 // loadMemory decodes the picture m holds as loadPicture decodes a file,

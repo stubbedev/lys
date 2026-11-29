@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"image/gif"
+	"image/jpeg"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -266,5 +267,79 @@ func TestHEIFAndJPEGXLPicturesShow(t *testing.T) {
 	h.show(v, writeFile(t, filepath.Join(t.TempDir(), "cut.heic"), data[:len(data)/2]))
 	if v.Renderer() != Failed || v.shown.failure != Undecodable {
 		t.Errorf("a HEIF picture cut short shows as %v (%v)", v.Renderer(), v.shown.failure)
+	}
+}
+
+// jpegOf is a w x h baseline JPEG of a gradient.
+func jpegOf(t *testing.T, w, h int) []byte {
+	t.Helper()
+	img := image.NewYCbCr(image.Rect(0, 0, w, h), image.YCbCrSubsampleRatio420)
+	for y := range h {
+		for x := range w {
+			img.Y[y*img.YStride+x] = uint8((x + y) / 20)
+		}
+	}
+	for i := range img.Cb {
+		img.Cb[i], img.Cr[i] = uint8(i/97), 128
+	}
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, img, &jpeg.Options{Quality: 85}); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// A 24-megapixel JPEG, as a camera writes, shows first as a stand-in
+// its coefficients decode at an eighth of each side, the first frame
+// decoding a sixty-fourth of its pixels (750x500 of 6000x4000), sized
+// and described as the picture; the picture itself then
+// decodes off the loop and takes the stand-in's place, holding both
+// within the budget until the view lets them go. It counts work, never
+// time.
+func TestALargeJPEGShowsAStandInFirst(t *testing.T) {
+	h := newHarness(t)
+	path := writeFile(t, filepath.Join(t.TempDir(), "photo.jpg"), jpegOf(t, 6000, 4000))
+	v := h.view(nil)
+	hosted(t, v)
+	v.Show(path)
+	h.until("the stand-in", func() bool { return v.Renderer() != Loading })
+	c := v.shown.picture
+	if c.refine == nil {
+		t.Fatal("the large JPEG showed without a stand-in")
+	}
+	if got, most := c.img.Bounds().Dx()*c.img.Bounds().Dy(), 6000*4000/64; got > most {
+		t.Errorf("the first frame decoded %d pixels, want at most %d", got, most)
+	}
+	if c.size != image.Pt(6000, 4000) || !strings.Contains(v.info.Text(), "6000 × 4000") {
+		t.Errorf("the stand-in shows as a %v picture, detail %q, want the picture's 6000 × 4000", c.size, v.info.Text())
+	}
+	h.until("the picture itself", func() bool {
+		c.refine.mu.Lock()
+		defer c.refine.mu.Unlock()
+		return c.refine.full.Image != nil
+	})
+	h.drain()
+	if b := c.refine.full.Image.Bounds(); b.Dx() != 6000 || b.Dy() != 4000 {
+		t.Errorf("the picture decoded at %v", b)
+	}
+	if h.src.Pictures.Held() == 0 {
+		t.Error("the stand-in and the picture show without holding their bytes")
+	}
+	note := writeFile(t, filepath.Join(t.TempDir(), "note.txt"), []byte("note"))
+	h.show(v, note)
+	if held := h.src.Pictures.Held(); held != 0 {
+		t.Errorf("after another file showed, the picture holds %d bytes", held)
+	}
+}
+
+// A JPEG too small to scale down for the view decodes whole at once.
+func TestASmallJPEGShowsWhole(t *testing.T) {
+	h := newHarness(t)
+	path := writeFile(t, filepath.Join(t.TempDir(), "small.jpg"), jpegOf(t, 200, 120))
+	v := h.view(nil)
+	hosted(t, v)
+	h.show(v, path)
+	if c := v.shown.picture; c.refine != nil || c.img.Bounds().Dx() != 200 {
+		t.Errorf("a 200x120 JPEG showed %v with a stand-in %v", c.img.Bounds(), c.refine != nil)
 	}
 }

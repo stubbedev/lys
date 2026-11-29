@@ -376,7 +376,12 @@ func (v *View) apply(c Content) {
 	v.renderer, v.shown = c.renderer, c
 	switch c.renderer {
 	case Image, Thumbnail:
-		v.picture.SetImage(c.picture.img, c.picture.orient)
+		if r := c.picture.refine; r != nil {
+			v.picture.SetStandIn(c.picture.img, r.stored, c.picture.orient)
+			v.refine(r)
+		} else {
+			v.picture.SetImage(c.picture.img, c.picture.orient)
+		}
 		v.fitPicture()
 	case Video:
 		v.playVideo(c, name)
@@ -555,8 +560,11 @@ func (v *View) pagesSize() image.Point { return image.Pt(v.pages.width, v.cfg.Im
 
 // fitPicture fits the picture shown into the Image box.
 func (v *View) fitPicture() {
-	b := v.shown.picture.img.Bounds()
-	w, h := v.shown.picture.orient.Size(b.Dx(), b.Dy())
+	size := v.shown.picture.img.Bounds().Size()
+	if r := v.shown.picture.refine; r != nil {
+		size = r.stored
+	}
+	w, h := v.shown.picture.orient.Size(size.X, size.Y)
 	v.fit(v.picture, thumbnail.FitSize(image.Rect(0, 0, w, h), v.cfg.Image.X, v.cfg.Image.Y))
 }
 
@@ -584,6 +592,28 @@ func (v *View) fillAs(a widget.Align) {
 	if v.cfg.Fill {
 		v.visual.SetVAlign(a)
 	}
+}
+
+// refine decodes the picture a stand-in stands for, off the loop, and
+// swaps it in while the stand-in still shows; a picture that fails to
+// decode leaves the stand-in, and one the view let go of meanwhile goes.
+func (v *View) refine(r *refinement) {
+	invoke := v.cfg.Invoke
+	v.cfg.Spawn(func() {
+		full, err := r.decode()
+		if err != nil {
+			log.Printf("preview: decoding the picture its stand-in shows: %v", err)
+			return
+		}
+		if !r.land(full) {
+			return
+		}
+		invoke(func() {
+			if v.shown.picture.refine == r {
+				v.picture.Refine(full.Image)
+			}
+		})
+	})
 }
 
 // drop gives up the load running and lets go of what was shown.
