@@ -67,6 +67,7 @@ func (v *captureView) Stopped(*ceic.ExtImageCopyCaptureSessionV1) error {
 
 type capturedFrame struct {
 	ready, failed bool
+	verdicts      int
 	reason        ceic.ExtImageCopyCaptureFrameV1FailureReason
 	damage        image.Rectangle
 }
@@ -86,11 +87,13 @@ func (f *capturedFrame) PresentationTime(*ceic.ExtImageCopyCaptureFrameV1, uint3
 
 func (f *capturedFrame) Ready(*ceic.ExtImageCopyCaptureFrameV1) error {
 	f.ready = true
+	f.verdicts++
 	return nil
 }
 
 func (f *capturedFrame) Failed(_ *ceic.ExtImageCopyCaptureFrameV1, reason ceic.ExtImageCopyCaptureFrameV1FailureReason) error {
 	f.failed, f.reason = true, reason
+	f.verdicts++
 	return nil
 }
 
@@ -1082,6 +1085,78 @@ func TestANewCursorSizeFailsTheFrameWaitingInTheOldSize(t *testing.T) {
 	c.DispatchUntil("a frame of the grown cursor", func() bool { return g.ready || g.failed })
 	if g.failed || rgbAt(pix, 24*4, 20, 20) != [3]byte{0, 0, 0xff} {
 		t.Fatalf("the grown cursor's frame %+v shows %v", *g, rgbAt(pix, 24*4, 20, 20))
+	}
+}
+
+func TestAFrameReadBackAcrossANewSizeFailsOnceAndTheSessionCarriesOn(t *testing.T) {
+	t.Parallel()
+	onEachGPURenderer(t, testAFrameReadBackAcrossANewSizeFailsOnceAndTheSessionCarriesOn)
+}
+
+func testAFrameReadBackAcrossANewSizeFailsOnceAndTheSessionCarriesOn(t *testing.T, start gpuStarter) {
+	h := start(t, func(*compositor.Config) {}, small)
+	async := false
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		r, ok := b.Renderer().(render.AsyncReader)
+		async = ok && r.AsyncReads()
+		return nil
+	})
+	if !async {
+		t.Skip("this renderer reads captures back synchronously")
+	}
+	c := testclient.Connect(t, h.Socket())
+	_, in := c.Seat()
+	w := c.Window("pointed", testclient.Fill(0x40, 0x40, 0x40))
+	c.DispatchUntil("the window to map", w.Mapped)
+	c.DispatchUntil("the pointer to enter", func() bool { return in.Serial != 0 })
+	quiesce(t, h, c, w)
+	setCursor := func(side int) error {
+		s := c.Surface()
+		size := image.Pt(side, side)
+		return errors.Join(in.Pointer.SetCursor(in.Serial, s, int32(side/2), int32(side/2)), s.Attach(c.Buffer(size, 1, testclient.Fill(0xff, 0, 0)), 0, 0), s.Damage(0, 0, int32(side), int32(side)), s.Commit())
+	}
+	if err := errors.Join(setCursor(16), c.Display.Flush()); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, h)
+	r := newCaptureRig(t, h, c)
+	src, err := r.outputs.CreateSource(c.Outputs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := r.mgr.CreatePointerCursorSession(&cursorWatch{}, src, in.Pointer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := &captureView{}
+	session, err := k.GetCaptureSession(view)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.DispatchUntil("the cursor image constraints", func() bool { return view.done })
+	settle(t, h)
+
+	wl, _ := c.Target(view.size)
+	f, frame := requestCapture(t, session, wl, view.size)
+	if err := errors.Join(setCursor(24), c.Display.Flush()); err != nil {
+		t.Fatal(err)
+	}
+	c.DispatchUntil("the read-back frame's verdict", func() bool { return f.verdicts > 0 })
+	settle(t, h)
+	c.Sync()
+	if f.verdicts != 1 || !f.failed || f.reason != ceic.ExtImageCopyCaptureFrameV1FailureReasonBufferConstraints {
+		t.Fatalf("a frame read back while the cursor grew: %+v; want one verdict, failed on its constraints", *f)
+	}
+	if view.stopped || !view.done || view.size != image.Pt(24, 24) {
+		t.Fatalf("the grown cursor's session: %+v", *view)
+	}
+	if err := frame.Destroy(); err != nil {
+		t.Fatal(err)
+	}
+	g, _, pix := grab(t, c, session, view.size)
+	c.DispatchUntil("a frame of the grown cursor", func() bool { return g.verdicts > 0 })
+	if g.failed || rgbAt(pix, 24*4, 12, 12) != [3]byte{0, 0, 0xff} {
+		t.Fatalf("the grown cursor's frame %+v shows %v", *g, rgbAt(pix, 24*4, 12, 12))
 	}
 }
 

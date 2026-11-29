@@ -178,7 +178,7 @@ func (l *frameLife) start(k *capture) {
 
 func (l *frameLife) finish() (alive bool) {
 	l.pending = nil
-	if l.state == frameGone {
+	if l.state == frameDone || l.state == frameGone {
 		return false
 	}
 	l.state = frameDone
