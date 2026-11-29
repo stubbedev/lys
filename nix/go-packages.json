@@ -3105,6 +3105,7 @@
       "desktop/vfs/vfstest",
       "lib/dbustest",
       "lib/render",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
       "shell/shell/filebrowser/browsertest"
@@ -3112,6 +3113,7 @@
     "testExternal": [
       "path",
       "regexp",
+      "runtime",
       "sync/atomic",
       "testing"
     ]
@@ -14079,7 +14081,9 @@
       "ui/anim"
     ],
     "external": [
+      "encoding/binary",
       "fmt",
+      "hash/maphash",
       "iter",
       "maps",
       "math",
@@ -14610,6 +14614,7 @@
       "desktop/resources",
       "desktop/shell/treetest",
       "lib/fdtest",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -14623,6 +14628,7 @@
       "io/fs",
       "path",
       "regexp",
+      "runtime",
       "testing"
     ]
   },
