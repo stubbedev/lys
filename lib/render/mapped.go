@@ -2,6 +2,7 @@ package render
 
 import (
 	"encoding/binary"
+	"image"
 	"math"
 )
 
@@ -52,11 +53,13 @@ func (m *Mapped) At(x, y int) (float32, float32, bool) {
 	return sx, sy, true
 }
 
-// texels is what a mapped composite samples: a raster canvas's pixels,
-// read in place, or another source's through at.
+// texels is what a mapped composite samples: a raster canvas's pixels
+// or an *image.RGBA's, counted from its top-left corner, read in place,
+// or another source's through at.
 type texels struct {
-	cv *Canvas
-	at func(px, py int) Color
+	cv  *Canvas
+	img *image.RGBA
+	at  func(px, py int) Color
 }
 
 // tap is the texel at (px, py), transparent outside src.
@@ -64,10 +67,44 @@ func (t texels) tap(src Rect, px, py int) Color {
 	if px < src.X || py < src.Y || px >= src.X+src.W || py >= src.Y+src.H {
 		return 0
 	}
-	if t.cv != nil {
+	switch {
+	case t.cv != nil:
 		return t.cv.get(px, py)
+	case t.img != nil:
+		return rgbaColor(t.img, t.img.Rect.Min.X+px, t.img.Rect.Min.Y+py)
 	}
 	return t.at(px, py)
+}
+
+// row is texel row ty's bytes from its first texel, and whether they are
+// an *image.RGBA's, R, G, B, A, rather than a canvas's Colors; nil for
+// a source read through at.
+func (t texels) row(ty int) ([]byte, bool) {
+	switch {
+	case t.cv != nil:
+		return t.cv.data[(ty-t.cv.area.Y)*t.cv.stride:], false
+	case t.img != nil:
+		return t.img.Pix[t.img.PixOffset(t.img.Rect.Min.X, t.img.Rect.Min.Y+ty):], true
+	}
+	return nil, false
+}
+
+// firstTexel is the byte offset of texel column 0 in a row of t.
+func (t texels) firstTexel() int {
+	if t.cv != nil {
+		return -t.cv.area.X * 4
+	}
+	return 0
+}
+
+// texelAt is the texel at byte offset o of a row of texels, RGBA bytes
+// when rgba.
+func texelAt(row []byte, o int, rgba bool) Color {
+	v := binary.LittleEndian.Uint32(row[o:])
+	if rgba {
+		return Color(v&0xff00ff00 | v&0xff<<16 | v>>16&0xff)
+	}
+	return Color(v)
 }
 
 // bilinear is the bilinear blend of the four texels around (x, y) in
@@ -172,9 +209,7 @@ func (c *Canvas) blendAxis(dst, src Rect, m *Mapped, t texels) {
 		ix, fx, ok := axisSample(m.Inv[0], float32(dst.X+i)+0.5, 0)
 		col := axisCol{ix: ix, fx: fx, gx: 1 - fx, in: ok && ix >= src.X-1 && ix < src.X+src.W}
 		col.left, col.right = col.in && ix >= src.X, col.in && ix+1 < src.X+src.W
-		if t.cv != nil {
-			col.at = (ix - t.cv.area.X) * 4
-		}
+		col.at = t.firstTexel() + ix*4
 		cols[i] = col
 	}
 	top, bottom := c.axisRows[0][:dst.W], c.axisRows[1][:dst.W]
@@ -237,10 +272,7 @@ func blendTexelRow(out []texelRow, cols []axisCol, src Rect, ty int, t texels) {
 		clear(out)
 		return
 	}
-	var row []byte
-	if t.cv != nil {
-		row = t.cv.data[(ty-t.cv.area.Y)*t.cv.stride:]
-	}
+	row, rgba := t.row(ty)
 	for i := range cols {
 		col := &cols[i]
 		if !col.in {
@@ -250,10 +282,10 @@ func blendTexelRow(out []texelRow, cols []axisCol, src Rect, ty int, t texels) {
 		switch {
 		case row != nil:
 			if col.left {
-				l = Color(binary.LittleEndian.Uint32(row[col.at:]))
+				l = texelAt(row, col.at, rgba)
 			}
 			if col.right {
-				r = Color(binary.LittleEndian.Uint32(row[col.at+4:]))
+				r = texelAt(row, col.at+4, rgba)
 			}
 		default:
 			l, r = t.tap(src, col.ix, ty), t.tap(src, col.ix+1, ty)

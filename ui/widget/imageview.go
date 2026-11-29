@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/draw"
 	"math"
 
 	"github.com/stubbedev/lys/lib/exif"
@@ -16,6 +17,7 @@ import (
 
 const (
 	imageViewTile      = 256
+	imageViewPad       = 2
 	imageViewMaxZoom   = 32.0
 	imageViewZoomStep  = 1.25
 	imageViewMinBudget = 4
@@ -36,11 +38,13 @@ var imageViewPixels memory.Shared
 // plays at any zoom.
 //
 // The view never copies its source whole. It paints tiles of the part
-// on show, resampled for the device pixels they cover, from the source
-// itself once a source pixel covers more than half a device pixel, and
+// on show, each a raster of a mip level at the level's own size, drawn
+// through the zoom and pan sampled bilinearly: from the source itself
+// once a source pixel covers more than half a device pixel, and
 // otherwise from one copy of the source downsampled by a power of two,
 // the finest the budget (SetBudget) holds, which it builds again finer
-// as the zoom goes in. A source of any size, its pixels off the Go heap
+// as the zoom goes in. A zoom within a level and a pan draw the rasters
+// it already holds, and a GPU renderer the textures it keeps of them. A source of any size, its pixels off the Go heap
 // as a decoder within its own budget left them, shows within the
 // view's.
 type ImageView struct {
@@ -519,7 +523,7 @@ func wantedShrink(zd float64) int {
 	if zd >= 1 {
 		return 0
 	}
-	return int(math.Floor(gomath.Log2(1 / zd)))
+	return max(0, int(math.Floor(gomath.Log2(1/zd)+0.5)))
 }
 
 func (v *ImageView) shrinkFor(zd float64) int {
@@ -555,36 +559,32 @@ func (v *ImageView) levelFor(shrink int) (*image.RGBA, error) {
 	return img, nil
 }
 
+// viewAxis places one axis of a level's tiles on the device: n level
+// pixels across, scale device pixels to a level pixel and the level's
+// first pixel at origin, in tiles of imageViewTile pixels.
 type viewAxis struct {
 	n      int
 	scale  float64
 	origin int
-	block  int
-	pad    int
 }
 
-func newViewAxis(n int, scale float64, origin int) viewAxis {
-	return viewAxis{
-		n:      n,
-		scale:  scale,
-		origin: origin,
-		block:  max(1, int(math.Round(imageViewTile/scale))),
-		pad:    int(math.Ceil(2/min(scale, 1))) + 1,
-	}
-}
-
+// edge is the device pixel level pixel x starts at, rounded: two tiles
+// meeting at x share it, so their pixels partition the picture's.
 func (a viewAxis) edge(x int) int { return a.origin + int(math.Round(float64(x)*a.scale)) }
 
-func (a viewAxis) tiles() int { return (a.n + a.block - 1) / a.block }
+// at is the device position of level pixel x, unrounded.
+func (a viewAxis) at(x int) float64 { return float64(a.origin) + float64(float64(x)*a.scale) }
 
-func (a viewAxis) tile(i int) (lo, hi int) { return i * a.block, min((i+1)*a.block, a.n) }
+func (a viewAxis) tiles() int { return (a.n + imageViewTile - 1) / imageViewTile }
+
+func (a viewAxis) tile(i int) (lo, hi int) { return i * imageViewTile, min((i+1)*imageViewTile, a.n) }
 
 func (a viewAxis) visible(lo, hi int) (first, last int) {
 	if hi <= lo || a.n == 0 {
 		return 0, -1
 	}
 	px := int(math.Floor(float64(lo-a.origin) / a.scale))
-	first = min(max(px/a.block-1, 0), a.tiles()-1)
+	first = min(max(px/imageViewTile-1, 0), a.tiles()-1)
 	for first < a.tiles()-1 {
 		if _, h := a.tile(first); a.edge(h) > lo {
 			break
@@ -634,8 +634,8 @@ func (v *ImageView) Paint(cv *render.Canvas) {
 	w, h := v.shownSize()
 	cx := float64(float64(2*v.bounds.X+v.bounds.W) * scale / 2)
 	cy := float64(float64(2*v.bounds.Y+v.bounds.H) * scale / 2)
-	ax := newViewAxis(lw, float64(w*zd)/float64(lw), int(math.Round(cx-float64(s.cx*zd))))
-	ay := newViewAxis(lh, float64(h*zd)/float64(lh), int(math.Round(cy-float64(s.cy*zd))))
+	ax := viewAxis{n: lw, scale: float64(w*zd) / float64(lw), origin: int(math.Round(cx - float64(s.cx*zd)))}
+	ay := viewAxis{n: lh, scale: float64(h*zd) / float64(lh), origin: int(math.Round(cy - float64(s.cy*zd)))}
 	x0, x1 := ax.visible(clip.X, clip.X+clip.W)
 	y0, y1 := ay.visible(clip.Y, clip.Y+clip.H)
 	key := v.tileKey(shrink)
@@ -646,32 +646,79 @@ func (v *ImageView) Paint(cv *render.Canvas) {
 	}
 }
 
+// paintTile draws tile i, j of base, the level shown in orientation o,
+// within the device pixels it covers: its raster, the tile at the
+// level's own size and imageViewPad pixels past it, sampled through the
+// map onto the device. The raster does not depend on the zoom, so a
+// zoom or a pan draws the rasters it already holds (and a GPU renderer
+// the textures it keeps of them) through a new map.
 func (v *ImageView) paintTile(cv *render.Canvas, base image.Image, o exif.Orientation, key string, frame int, ax, ay viewAxis, i, j int) {
 	tx0, tx1 := ax.tile(i)
 	ty0, ty1 := ay.tile(j)
-	padded := image.Rect(max(tx0-ax.pad, 0), max(ty0-ay.pad, 0), min(tx1+ax.pad, ax.n), min(ty1+ay.pad, ay.n))
-	px, py := ax.edge(padded.Min.X), ay.edge(padded.Min.Y)
-	pw, ph := ax.edge(padded.Max.X)-px, ay.edge(padded.Max.Y)-py
-	dx, dy := ax.edge(tx0), ay.edge(ty0)
-	crop := image.Rect(dx-px, dy-py, ax.edge(tx1)-px, ay.edge(ty1)-py)
-	if pw <= 0 || ph <= 0 || crop.Empty() {
+	covers := render.Rect{X: ax.edge(tx0), Y: ay.edge(ty0), W: ax.edge(tx1) - ax.edge(tx0), H: ay.edge(ty1) - ay.edge(ty0)}
+	if covers.Empty() {
 		return
 	}
-	bb := base.Bounds()
-	stored := o.StoredRect(padded, bb.Dx(), bb.Dy()).Add(bb.Min)
-	raster, err := imgcache.Default().Raster(imgcache.RasterKey{Source: key, Frame: frame, Src: padded, W: pw, H: ph}, func(dst *image.RGBA) error {
-		if o == exif.TopLeft {
-			return render.ResampleTo(dst, base, stored)
-		}
-		sw, sh := pw, ph
-		if o.Transposed() {
-			sw, sh = ph, pw
-		}
-		return o.Draw(dst, render.Resample(base, stored, sw, sh))
+	padded := image.Rect(tx0, ty0, tx1, ty1).Inset(-imageViewPad)
+	raster, err := imgcache.Default().Raster(imgcache.RasterKey{Source: key, Frame: frame, Src: padded, W: padded.Dx(), H: padded.Dy()}, func(dst *image.RGBA) error {
+		return fillTile(dst, base, o, padded, image.Rect(0, 0, ax.n, ay.n))
 	})
 	if err != nil {
 		imageWarn(err)
 		return
 	}
-	cv.DrawImageDevice(raster.SubImage(crop), dx, dy)
+	m := render.Translate(ax.at(padded.Min.X), ay.at(padded.Min.Y)).Mul(render.Scale(ax.scale, ay.scale))
+	prev := cv.PushClipDevice(covers)
+	cv.DrawImageMapped(raster, render.Rect{W: padded.Dx(), H: padded.Dy()}, m)
+	cv.PopClip(prev)
+}
+
+// fillTile fills dst with the padded rect of base shown in orientation
+// o, at its own size, where shown is the level's rect as shown: the
+// pixels past the picture's edge repeat the edge, so sampling a tile's
+// border reads the picture, never a transparent fringe.
+func fillTile(dst *image.RGBA, base image.Image, o exif.Orientation, padded, shown image.Rectangle) error {
+	inner := padded.Intersect(shown)
+	sub, ok := dst.SubImage(inner.Sub(padded.Min)).(*image.RGBA)
+	if !ok || inner.Empty() {
+		return fmt.Errorf("widget: ImageView: a tile %v off its %v level", padded, shown)
+	}
+	bb := base.Bounds()
+	stored := o.StoredRect(inner, bb.Dx(), bb.Dy()).Add(bb.Min)
+	if o == exif.TopLeft {
+		draw.Draw(sub, sub.Rect, base, stored.Min, draw.Src)
+	} else {
+		turned := image.NewRGBA(image.Rect(0, 0, stored.Dx(), stored.Dy()))
+		draw.Draw(turned, turned.Rect, base, stored.Min, draw.Src)
+		if err := o.Draw(sub, turned); err != nil {
+			return err
+		}
+	}
+	repeatEdges(dst, inner.Sub(padded.Min))
+	return nil
+}
+
+// repeatEdges fills dst's pixels outside inner with inner's nearest.
+func repeatEdges(dst *image.RGBA, inner image.Rectangle) {
+	r := dst.Rect
+	for y := inner.Min.Y; y < inner.Max.Y; y++ {
+		row := dst.Pix[dst.PixOffset(r.Min.X, y) : dst.PixOffset(r.Min.X, y)+4*r.Dx()]
+		first, last := 4*(inner.Min.X-r.Min.X), 4*(inner.Max.X-1-r.Min.X)
+		for x := 0; x < first; x += 4 {
+			copy(row[x:x+4], row[first:first+4])
+		}
+		for x := last + 4; x < len(row); x += 4 {
+			copy(row[x:x+4], row[last:last+4])
+		}
+	}
+	width := 4 * r.Dx()
+	top, bottom := dst.PixOffset(r.Min.X, inner.Min.Y), dst.PixOffset(r.Min.X, inner.Max.Y-1)
+	for y := r.Min.Y; y < inner.Min.Y; y++ {
+		at := dst.PixOffset(r.Min.X, y)
+		copy(dst.Pix[at:at+width], dst.Pix[top:top+width])
+	}
+	for y := inner.Max.Y; y < r.Max.Y; y++ {
+		at := dst.PixOffset(r.Min.X, y)
+		copy(dst.Pix[at:at+width], dst.Pix[bottom:bottom+width])
+	}
 }

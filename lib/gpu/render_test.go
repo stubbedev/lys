@@ -1104,3 +1104,31 @@ func TestRenderCompositeCrossFadeMatchesTheCPUInOnePass(t *testing.T) {
 		t.Errorf("a cross-fade frame over kept pages took %d passes, want 1", st.Passes)
 	}
 }
+
+// A still picture drawn through a map, scaled and moved, turned, from a
+// sub-image with its own origin and under an opacity, matches the CPU,
+// and its texture uploads once: the frames after draw it again without
+// an upload.
+func TestRenderImageMappedMatchesTheCPUAndUploadsOnce(t *testing.T) {
+	d := openDevice(t)
+	rgba := image.NewRGBA(image.Rect(0, 0, 48, 36))
+	for y := range 36 {
+		for x := range 48 {
+			a := uint8(255 - 3*x)
+			rgba.SetRGBA(x, y, color.RGBA{R: uint8(5*x) / 2 * a / 255, G: uint8(7*y) * a / 255, B: uint8(x*y) * a / 255, A: a})
+		}
+	}
+	still := render.NewStillImage(rgba)
+	sub := still.SubImage(image.Rect(8, 6, 40, 30))
+	parity(t, d, 160, 120, 3, 2, 3, func(cv *render.Canvas, frame int) {
+		cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
+		z := []float64{1, 1.37, 0.71}[frame]
+		cv.DrawImageMapped(still, render.Rect{W: 48, H: 36}, render.Translate(10.5, 6).Mul(render.Scale(z, z)))
+		prev := cv.PushAlpha(0.6)
+		cv.DrawImageMapped(sub, render.Rect{X: 8, Y: 6, W: 32, H: 24}, render.Translate(120, 40).Mul(render.Rotate(15)).Mul(render.Scale(z, z*1.2)))
+		cv.PopAlpha(prev)
+	})
+	if st := d.LastFrameStats(); st.TextureUploads != 0 {
+		t.Errorf("a frame zooming a kept picture uploaded %d textures, want none", st.TextureUploads)
+	}
+}

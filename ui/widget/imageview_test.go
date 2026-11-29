@@ -393,3 +393,30 @@ func TestImageViewAnimationPlaysWhileZoomed(t *testing.T) {
 		t.Error("reduced motion animated")
 	}
 }
+
+// Zooming within a mip level draws the tile rasters the view already
+// holds through a new map: past the first paint at actual size, zooming
+// in makes no raster, and a zoom that crosses to a coarser level makes
+// that level's. It counts work, never time.
+func TestImageViewZoomsFromTheTilesItHolds(t *testing.T) {
+	imgcache.Default().Reset()
+	t.Cleanup(imgcache.Default().Reset)
+	v := NewImageView(largeGray(2400, 1800), exif.TopLeft)
+	v.ZoomActualSize()
+	paintView(t, v, 400, 300)
+	v.ZoomActualSize()
+	paintView(t, v, 400, 300)
+	_, before := imgcache.Default().Stats()
+	for range 4 {
+		v.InsertRune('+')
+		paintView(t, v, 400, 300)
+	}
+	if _, after := imgcache.Default().Stats(); after != before {
+		t.Errorf("zooming in from actual size made %d tile rasters, want none", after-before)
+	}
+	v.SetZoom(0.4)
+	paintView(t, v, 400, 300)
+	if _, after := imgcache.Default().Stats(); after == before {
+		t.Error("zooming out to a coarser level made no rasters of it")
+	}
+}

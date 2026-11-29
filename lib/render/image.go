@@ -241,6 +241,47 @@ func (c *Canvas) DrawImageRect(img image.Image, r Rect) {
 	c.blendSampled(img, full, dst)
 }
 
+// DrawImageMapped blends the pixels of img within src, a rect in img's
+// own coordinates, through m (img's pixels to device pixels), sampled
+// bilinearly as Composite samples a layer: each covered pixel's center
+// inverse-maps into img, half a texel back, and blends the four texels
+// around it, those outside src transparent. A picture zoomed and panned
+// draws its rasters through it without resampling them, and a GPU
+// renderer from the texture it keeps for a still image.
+func (c *Canvas) DrawImageMapped(img image.Image, src Rect, m Affine) {
+	if c.rec != nil {
+		c.record(opArgs{kind: opImageMapped, img: img, r: src, aff: m})
+		return
+	}
+	b := img.Bounds()
+	src = src.Intersect(Rect{X: b.Min.X, Y: b.Min.Y, W: b.Dx(), H: b.Dy()})
+	if src.Empty() || c.alphaScale == 0 {
+		return
+	}
+	dst := m.MapBounds(src).Intersect(c.clip).Intersect(c.Rect())
+	if dst.Empty() {
+		return
+	}
+	mp, ok := ImageMap(img, m)
+	if !ok {
+		return
+	}
+	local := Rect{X: src.X - b.Min.X, Y: src.Y - b.Min.Y, W: src.W, H: src.H}
+	if rgba := rgbaOf(img); rgba != nil {
+		c.blendMapped(dst, local, &mp, texels{img: rgba})
+		return
+	}
+	c.blendMapped(dst, local, &mp, texels{at: func(px, py int) Color { return pixelColor(img, nil, b.Min.X+px, b.Min.Y+py) }})
+}
+
+// ImageMap is the map DrawImageMapped samples img through for m: from
+// device pixels into img's pixels counted from its top-left corner,
+// where a renderer's texture of it starts.
+func ImageMap(img image.Image, m Affine) (Mapped, bool) {
+	at := img.Bounds().Min
+	return MappedOf(Affine3(m.Mul(Translate(float64(at.X), float64(at.Y)))))
+}
+
 // ImageID is a raster's identity, independent of the memory its pixels
 // live in: NewImageID never hands out the same one twice in a process.
 // A GPU renderer keys the texture or atlas slot it keeps for a raster

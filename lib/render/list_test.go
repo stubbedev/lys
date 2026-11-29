@@ -56,6 +56,7 @@ func (s *listScene) paint(cv *Canvas) {
 	cv.DrawImageCover(s.img, Rect{X: 82, Y: 2, W: 20, H: 16}, UniformCorners(4))
 	cv.DrawImageDevice(s.img, 104, 2)
 	cv.DrawImageRect(s.img, Rect{X: 112, Y: 2, W: 14, H: 9})
+	cv.DrawImageMapped(s.img, Rect{X: 1, Y: 1, W: 5, H: 4}, Translate(float64(cv.MapRect(Rect{X: 100, Y: 20}).X)+0.25, float64(cv.MapRect(Rect{X: 100, Y: 20}).Y)).Mul(Scale(1.6, 1.3)))
 	s.icon.DrawRotated(cv, 104, 12, 30)
 	cv.Arc(20, 50, 10, 3, 20, 250, red)
 	cv.BoxShadow(Rect{X: 36, Y: 40, W: 24, H: 16}, UniformCorners(4), BoxShadow{X: 2, Y: 3, Blur: 6, Spread: 1, Color: RGBA(0, 0, 0, 160)})

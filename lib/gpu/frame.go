@@ -1003,6 +1003,25 @@ func (f *frame) DrawImageRect(s render.State, img image.Image, r render.Rect) {
 	f.scaledImage(s, img, render.MapRect(r, f.num, f.denom), func(cv *render.Canvas) { cv.DrawImageRect(img, r) })
 }
 
+func (f *frame) DrawImageMapped(s render.State, img image.Image, src render.Rect, m render.Affine) {
+	tex, ok := f.texture(img)
+	if !ok {
+		f.sprite(s, "DrawImageMapped", func(cv *render.Canvas) { cv.DrawImageMapped(img, src, m) })
+		return
+	}
+	mp, invertible := render.ImageMap(img, m)
+	b := img.Bounds()
+	local := src.Intersect(render.Rect{X: b.Min.X, Y: b.Min.Y, W: b.Dx(), H: b.Dy()})
+	if tex == nil || !invertible || local.Empty() {
+		return
+	}
+	local.X, local.Y = local.X-b.Min.X, local.Y-b.Min.Y
+	p := shaded(kindComposite, s, 0)
+	p.quad, p.inner = quadOf(s.Bounds), quadOf(local)
+	p.m0, p.m1, p.m2, p.widths = mappedRows(&mp)
+	f.draw(f.on(s), tex, pipeOver, p)
+}
+
 func (f *frame) DrawIcon(s render.State, ic *render.Icon, x, y int, m render.Affine) {
 	mp, invertible := render.MappedOf(ic.Xform(x, y, m, f.num, f.denom))
 	img := ic.Still()

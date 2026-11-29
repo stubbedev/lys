@@ -69,6 +69,9 @@ type Player interface {
 	DrawImageCover(s State, img image.Image, r Rect, radii Corners)
 	DrawImageDevice(s State, img image.Image, x, y int)
 	DrawImageRect(s State, img image.Image, r Rect)
+	// DrawImageMapped draws img's src through m, as
+	// Canvas.DrawImageMapped.
+	DrawImageMapped(s State, img image.Image, src Rect, m Affine)
 	DrawIcon(s State, ic *Icon, x, y int, m Affine)
 	Arc(s State, cx, cy, radius, width, start, sweep float64, col Color)
 	BoxShadow(s State, r Rect, radii Corners, sh BoxShadow)
@@ -117,6 +120,7 @@ const (
 	opImageCover
 	opImageDevice
 	opImageRect
+	opImageMapped
 	opIcon
 	opArc
 	opBoxShadow
@@ -386,6 +390,8 @@ func (l *List) Play(p Player) {
 			p.DrawImageDevice(s, a.img, a.i[0], a.i[1])
 		case opImageRect:
 			p.DrawImageRect(s, a.img, a.r)
+		case opImageMapped:
+			p.DrawImageMapped(s, a.img, a.r, a.aff)
 		case opIcon:
 			p.DrawIcon(s, a.icon, a.i[0], a.i[1], a.aff)
 		case opArc:
@@ -505,6 +511,10 @@ func (p rasterPlayer) DrawImageDevice(s State, img image.Image, x, y int) {
 
 func (p rasterPlayer) DrawImageRect(s State, img image.Image, r Rect) {
 	p.on(s).DrawImageRect(img, r)
+}
+
+func (p rasterPlayer) DrawImageMapped(s State, img image.Image, src Rect, m Affine) {
+	p.on(s).DrawImageMapped(img, src, m)
 }
 
 func (p rasterPlayer) DrawIcon(s State, ic *Icon, x, y int, m Affine) {
