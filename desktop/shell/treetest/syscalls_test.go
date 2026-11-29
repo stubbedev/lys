@@ -3,6 +3,7 @@ package treetest
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -71,5 +72,29 @@ func TestIconThemeFixtureDeclaresItsDirectories(t *testing.T) {
 	}
 	if _, err := c.Lookup("fixture-3", 11, 120); err == nil {
 		t.Error("a fixture of three directories holds a fourth icon")
+	}
+}
+
+// A file the kernel serves is counted apart from the files a budget
+// counts, opened or stat'ed; /dev/shm, a test's own, is not one.
+func TestSyscallsCountKernelFilesApart(t *testing.T) {
+	counts, traced := Syscalls(t, nil, 1, func(t *testing.T) func() {
+		return func() {
+			if _, err := os.ReadFile("/proc/self/stat"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat("/dev/null"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat("/dev/shm"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	if !traced {
+		return
+	}
+	if c := counts[0]; c.Kernel < 2 || c.Files < 1 || c.Opened != 0 || slices.ContainsFunc(c.Paths, kernelFile) || kernelFile("/dev/shm/lys-test/x") {
+		t.Errorf("reading /proc and stat'ing /dev counted %d kernel calls, %d opens: %v", c.Kernel, c.Opened, c.Paths)
 	}
 }

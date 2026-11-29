@@ -34,9 +34,24 @@ var fileSyscalls = map[string]bool{
 
 // SyscallCount is what a traced run of work did: every syscall, those
 // a file-system budget counts, the files it opened and their paths.
+// Files and Opened leave out the files the kernel serves (under /proc,
+// /sys and /dev but /dev/shm), counted in Kernel: what they hold is the machine's
+// hardware, and how many there are follows the machine.
 type SyscallCount struct {
-	Total, Files, Opened int
-	Paths                []string
+	Total, Files, Opened, Kernel int
+	Paths                        []string
+}
+
+// kernelFile reports whether path is a file the kernel serves: under
+// /proc, /sys or /dev, but not /dev/shm, where files are a test's own.
+func kernelFile(path string) bool {
+	switch {
+	case strings.HasPrefix(path, "/dev/shm/"):
+		return false
+	case strings.HasPrefix(path, "/proc/"), strings.HasPrefix(path, "/sys/"), strings.HasPrefix(path, "/dev/"):
+		return true
+	}
+	return false
 }
 
 // Syscalls runs a test's work in a child of this test binary under
@@ -139,13 +154,17 @@ func countSyscalls(trace string) (SyscallCount, error) {
 		if !fileSyscalls[m[2]] {
 			continue
 		}
-		c.Files++
-		if !isOpen(m[2]) {
-			continue
-		}
 		path := ""
 		if q := strings.SplitN(m[3], `"`, 3); len(q) == 3 {
 			path = q[1]
+		}
+		if kernelFile(path) {
+			c.Kernel++
+			continue
+		}
+		c.Files++
+		if !isOpen(m[2]) {
+			continue
 		}
 		if strings.HasSuffix(line, "<unfinished ...>") {
 			pending[m[1]] = path
@@ -155,6 +174,9 @@ func countSyscalls(trace string) (SyscallCount, error) {
 	}
 	return c, s.Err()
 }
+
+// fixtureIcon is the icon in each directory of IconThemeFixture.
+var fixtureIcon = []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"/></svg>`)
 
 // IconThemeFixture writes, under a new directory it returns as an icon
 // base directory, a hicolor theme declaring dirs fixed-size directories
@@ -179,7 +201,7 @@ func IconThemeFixture(t testing.TB, dirs int) string {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "fixture-"+strconv.Itoa(i)+".png"), nil, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "fixture-"+strconv.Itoa(i)+".svg"), fixtureIcon, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

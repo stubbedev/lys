@@ -43,8 +43,14 @@ type frameDropdown struct {
 func newFrameDropdown(t *testing.T, mode treetest.DrawMode, num int, name string, build func(ModuleContext) widget.Widget) *frameDropdown {
 	t.Helper()
 	treetest.PinFrameClock(t)
-	cfg := config.Defaults()
-	ctx := styledContext(t, cfg)
+	return buildFrameDropdown(t, styledContext(t, config.Defaults()), mode, num, name, build)
+}
+
+// buildFrameDropdown builds the dropdown in ctx, a bar styled over its
+// config, and hosts it closed in a frame driver, as newFrameDropdown.
+func buildFrameDropdown(t *testing.T, ctx ModuleContext, mode treetest.DrawMode, num int, name string, build func(ModuleContext) widget.Widget) *frameDropdown {
+	t.Helper()
+	cfg := ctx.Config
 	f := &frameDropdown{ctx: ctx, d: treetest.NewFrames(mode)}
 	host := onLoopOf(ctx, func() *widget.Box {
 		f.content = dropdownPanel(name, cfg, build(ctx))
