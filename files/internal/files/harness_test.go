@@ -94,6 +94,12 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
+	return newHarnessWith(t, nil)
+}
+
+// newHarnessWith is newHarness with the browser's deps tweak changes.
+func newHarnessWith(t *testing.T, tweak func(*filebrowser.Deps)) *harness {
+	t.Helper()
 	conf := config.Defaults()
 	conf.Animations.Enabled = false
 	theme := apptheme.New(conf)
@@ -114,21 +120,22 @@ func newHarness(t *testing.T) *harness {
 		}
 	}()
 	t.Cleanup(hs.end)
-	hs.f = New(Config{
-		Host: hs, Bin: hs.bin, KeySym: treetest.KeySym, Sheet: theme.Sheet,
-		Browser: filebrowser.Deps{
-			Invoke:      hs.Invoke,
-			Font:        treetest.Font(t),
-			MIME:        browsertest.MIME(t),
-			Home:        hs.root,
-			Places:      func() []filebrowser.Place { return nil },
-			Locations:   func() []filebrowser.Place { return nil },
-			TrashDirs:   func() []string { return []string{hs.trash} },
-			ForgetImage: func(render.ImageID) {},
-			Animations:  func() config.AnimationsConfig { return conf.Animations },
-			Mounts:      hs.mounts,
-		},
-	})
+	deps := filebrowser.Deps{
+		Invoke:      hs.Invoke,
+		Font:        treetest.Font(t),
+		MIME:        browsertest.MIME(t),
+		Home:        hs.root,
+		Places:      func() []filebrowser.Place { return nil },
+		Locations:   func() []filebrowser.Place { return nil },
+		TrashDirs:   func() []string { return []string{hs.trash} },
+		ForgetImage: func(render.ImageID) {},
+		Animations:  func() config.AnimationsConfig { return conf.Animations },
+		Mounts:      hs.mounts,
+	}
+	if tweak != nil {
+		tweak(&deps)
+	}
+	hs.f = New(Config{Host: hs, Bin: hs.bin, KeySym: treetest.KeySym, Sheet: theme.Sheet, Browser: deps})
 	return hs
 }
 

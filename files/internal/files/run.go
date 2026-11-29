@@ -111,7 +111,8 @@ func Run(paths []string, service bool) error {
 	defer network.Close()
 	h := &host{app: application, db: mime.System(), svc: svc}
 	defer h.work.Wait()
-	w := &window{app: application, theme: theme, host: h}
+	shown := make(chan struct{})
+	w := &window{app: application, theme: theme, host: h, shown: shown, presented: sync.OnceFunc(func() { close(shown) })}
 	w.cfg = Config{
 		Host: h, Bin: bin, KeySym: application.KeySym, Sheet: theme.Sheet, FetchDir: fetchDir(),
 		Browser: filebrowser.Deps{
@@ -137,7 +138,7 @@ func Run(paths []string, service bool) error {
 			Documents:     dochelper.Opener(""),
 			Mounts:        mounts,
 			Network:       network,
-			Devices:       usbDevices{},
+			Devices:       usbDevices{shown: w.shown},
 			Copies:        copies(),
 		},
 	}
@@ -167,14 +168,17 @@ func Run(paths []string, service bool) error {
 	return app.Ended(application.Run())
 }
 
-// window is the one window a run shows, mapped once asked to.
+// window is the one window a run shows, mapped once asked to; shown
+// closes, through presented, once its first frame reached the screen.
 type window struct {
-	app     *app.Application
-	theme   *apptheme.Theme
-	host    *host
-	cfg     Config
-	files   *Files
-	release func()
+	app       *app.Application
+	theme     *apptheme.Theme
+	host      *host
+	cfg       Config
+	files     *Files
+	release   func()
+	shown     <-chan struct{}
+	presented func()
 }
 
 // show maps the window when it is not yet, then does what it was asked
@@ -185,7 +189,7 @@ func (w *window) show(do func(*Files), token string) error {
 		win, err := w.app.NewWindow(app.WindowConfig{
 			Title: locale.T().Get("files-title"), AppID: AppID, Width: windowWidth, Height: windowHeight,
 			Root: f.Root(), Background: w.theme.RenderPalette().Surface,
-			OnKey: f.OnKey(), OnPress: f.OnPress,
+			OnKey: f.OnKey(), OnPress: f.OnPress, OnPresented: w.presented,
 		})
 		if err != nil {
 			return fmt.Errorf("files: window: %w", err)

@@ -11,11 +11,21 @@ import (
 )
 
 // usbDevices are the phones and cameras plugged in over USB, through
-// mtpfs, as the browser's Locations lists them.
-type usbDevices struct{}
+// mtpfs, as the browser's Locations lists them. Finding them reads
+// every USB interface in sysfs, hundreds of files, which the window's
+// first frame does not need: until shown closes, as that frame reached
+// the screen, the list is empty, and Watch reports a change then.
+type usbDevices struct {
+	shown <-chan struct{}
+}
 
 // List implements filebrowser.Devices.
-func (usbDevices) List(ctx context.Context) ([]filebrowser.Device, error) {
+func (d usbDevices) List(ctx context.Context) ([]filebrowser.Device, error) {
+	select {
+	case <-d.shown:
+	default:
+		return nil, nil
+	}
 	found, err := mtpfs.Devices(ctx)
 	devices := make([]filebrowser.Device, len(found))
 	for i, d := range found {
@@ -28,11 +38,17 @@ func (usbDevices) List(ctx context.Context) ([]filebrowser.Device, error) {
 }
 
 // Watch implements filebrowser.Devices.
-func (usbDevices) Watch(changed func()) (stop func()) {
+func (d usbDevices) Watch(changed func()) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		select {
+		case <-d.shown:
+			changed()
+		case <-ctx.Done():
+			return
+		}
 		if err := mtpfs.Watch(ctx, changed); err != nil && !errors.Is(err, context.Canceled) {
 			log.Printf("files: devices: %v", err)
 		}
