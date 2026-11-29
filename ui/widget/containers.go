@@ -672,17 +672,17 @@ type Scroll struct {
 	dragStartOffX int
 	dragStartOffY int
 
-	// auto-hide: bar alpha 0..1, the time of the last scroll or hover
-	// change, and the running fade's Cancel so a fresh fade replaces
-	// the previous one mid-flight. fadeTarget is the target the running
-	// fade aims at: a second request for the same target would restart
-	// the same animation, so the wheel path (one fadeTo per tick)
-	// skips it.
+	// auto-hide: bar alpha 0..1, the running fade's Cancel so a fresh
+	// fade replaces the previous one mid-flight, and cancelHide the
+	// dwell after the last scroll or hover that ends in the fade out.
+	// fadeTarget is the target the running fade aims at: a second
+	// request for the same target would restart the same animation, so
+	// the wheel path (one fadeTo per tick) skips it.
 	alpha      float64
 	fadeTarget float64
 	hovered    bool
-	lastInput  time.Time
 	cancelFade anim.Cancel
+	cancelHide anim.Cancel
 
 	// watchers hear every range change (WatchRange); ranges is the
 	// pair they last heard, so an unchanged relayout stays silent.
@@ -835,14 +835,31 @@ func (s *Scroll) notifyRange() {
 	}
 }
 
-// ShowBarsOnce marks the bars visible now and schedules their fade-out:
-// called on scroll and hover activity.
+// showBars shows the bars and starts the dwell they fade out after,
+// again: called on scroll and hover activity.
 func (s *Scroll) showBars() {
 	if !s.ShowBars {
 		return
 	}
-	s.lastInput = time.Now()
 	s.fadeTo(1)
+	s.hideLater()
+}
+
+// hideLater fades the bars out barDwell from now on the scroll's
+// animation clock, the dwell running before replaced; a hovered scroll
+// keeps its bars until the pointer leaves.
+func (s *Scroll) hideLater() {
+	if s.cancelHide != nil {
+		s.cancelHide()
+		s.cancelHide = nil
+	}
+	if s.hovered || !s.ShowBars {
+		return
+	}
+	s.cancelHide = anim.Play(s, anim.Delay(barDwell), anim.Animate(0, func(float64) {
+		s.cancelHide = nil
+		s.fadeTo(0)
+	}))
 }
 
 // fadeTo animates the bar alpha toward to, canceling any fade still
@@ -877,7 +894,9 @@ func (s *Scroll) SetHovered(on bool) {
 	s.restyleState(style.Hover)
 	if on {
 		s.showBars()
+		return
 	}
+	s.hideLater()
 }
 
 // invalidateBars schedules a repaint of just the scrollbar strips -
@@ -1109,7 +1128,6 @@ func (s *Scroll) Paint(cv *render.Canvas) {
 	s.paintGlow(cv)
 	if s.ShowBars && s.alpha > 0 {
 		spec := barSpecOf(v)
-		s.tickFade()
 		if track, handle := s.vBarGeometry(); track.W > 0 {
 			paintScrollbar(cv, track, handle, s.alpha, spec)
 		}
@@ -1118,15 +1136,6 @@ func (s *Scroll) Paint(cv *render.Canvas) {
 		}
 	}
 	cv.PopClip(prev)
-}
-
-// tickFade runs the dwell: with the pointer away and the last scroll
-// older than the dwell, it fades the bars out.
-func (s *Scroll) tickFade() {
-	if s.hovered || time.Since(s.lastInput) < barDwell {
-		return
-	}
-	s.fadeTo(0)
 }
 
 // Role implements Roleer.
