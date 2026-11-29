@@ -22,6 +22,14 @@ under `testdata/` are the standard library's, plus
   a memory-go allocation, and the planes it was converted from are
   freed at once; `image/internal/imageutil.DrawYCbCr` becomes
   `image/draw.Draw`, which takes the same fast path.
+- `DecodeScaled(r, mem, shift)` decodes at 1/2, 1/4 or 1/8 straight
+  from the coefficients (`reconstructBlock`, `idctScaled`): each block
+  reconstructs into its mean over 2, 4 or 8 pixels a side (the DC alone
+  at 1/8, a block of only a DC flat), the planes and the image rect
+  scaled, a flex-mode component keeping the detail its expansion would
+  have spent, and a scaled RGB image decoding in flex mode so its
+  converted channels keep theirs. `scaled_test.go` holds it to the full
+  decode averaged over each block, channel by channel.
 - On any error every allocation is freed.
 - The encoder, the deprecated `Reader` interface and the config-only
   decode are gone, and golangci-lint's modernize fixes are applied.

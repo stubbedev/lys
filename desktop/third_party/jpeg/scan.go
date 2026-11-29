@@ -13,13 +13,14 @@ import (
 
 // makeImg allocates and initializes the destination image in d.mem.
 func (d *decoder) makeImg(mxx, myy int) error {
+	n := d.blockSide()
 	if d.nComp == 1 {
-		w, h := 8*mxx, 8*myy
+		w, h := n*mxx, n*myy
 		pix, err := d.planes(w * h)
 		if err != nil {
 			return err
 		}
-		d.img1 = &image.Gray{Pix: pix, Stride: w, Rect: image.Rect(0, 0, d.width, d.height)}
+		d.img1 = &image.Gray{Pix: pix, Stride: w, Rect: d.bounds()}
 		return nil
 	}
 
@@ -28,9 +29,13 @@ func (d *decoder) makeImg(mxx, myy int) error {
 	// - Cb and Cr have different sampling factors, or
 	// - The Y component doesn't have the maximum sampling factors, or
 	// - The ratio doesn't match any standard YCbCrSubsampleRatio.
+	// A scaled decode of an RGB image keeps every channel at the scaled
+	// size in flex mode: converted to RGBA, a channel scaled down at its
+	// own subsampling would lose the detail its pixels show.
 	subsampleRatio := image.YCbCrSubsampleRatio444
 	if d.comp[1].h != d.comp[2].h || d.comp[1].v != d.comp[2].v ||
-		d.maxH != d.comp[0].h || d.maxV != d.comp[0].v {
+		d.maxH != d.comp[0].h || d.maxV != d.comp[0].v ||
+		d.shift > 0 && d.nComp == 3 && d.isRGB() {
 		d.flex = true
 	} else {
 		hRatio := d.maxH / d.comp[1].h
@@ -53,11 +58,11 @@ func (d *decoder) makeImg(mxx, myy int) error {
 		}
 	}
 
-	w, h := 8*d.maxH*mxx, 8*d.maxV*myy
+	w, h := n*d.maxH*mxx, n*d.maxV*myy
 	cw, ch := chromaSize(w, h, subsampleRatio)
 	black := 0
 	if d.nComp == 4 {
-		black = 8 * d.comp[3].h * mxx * 8 * d.comp[3].v * myy
+		black = n * d.comp[3].h * mxx * n * d.comp[3].v * myy
 	}
 	i0 := w * h
 	i1 := i0 + cw*ch
@@ -73,14 +78,24 @@ func (d *decoder) makeImg(mxx, myy int) error {
 		SubsampleRatio: subsampleRatio,
 		YStride:        w,
 		CStride:        cw,
-		Rect:           image.Rect(0, 0, d.width, d.height),
+		Rect:           d.bounds(),
 	}
 
 	if d.nComp == 4 {
 		d.blackPix = b[i2:]
-		d.blackStride = 8 * d.comp[3].h * mxx
+		d.blackStride = n * d.comp[3].h * mxx
 	}
 	return nil
+}
+
+// blockSide is the side of the pixel block an 8x8 coefficient block
+// reconstructs into at the decode's scale.
+func (d *decoder) blockSide() int { return 8 >> d.shift }
+
+// bounds is the decoded image's rect at the decode's scale.
+func (d *decoder) bounds() image.Rectangle {
+	s := 1 << d.shift
+	return image.Rect(0, 0, (d.width+s-1)/s, (d.height+s-1)/s)
 }
 
 // chromaSize is the size of each chroma plane of a w x h image at
@@ -532,44 +547,58 @@ func (d *decoder) reconstructBlock(b *block, bx, by, compIndex int) error {
 	for zig := range blockSize {
 		b[unzig[zig]] *= qt[zig]
 	}
-	idct(b)
 
-	var h, v int
+	// A block reconstructs into nx x ny pixels, each expanded to ex x ey:
+	// an 8x8 block at full scale, or the scale's n x n one; in flex mode
+	// a component sampled below the most expands by its share, and scaled
+	// down it keeps the detail the expansion would have spent.
+	n := d.blockSide()
+	nx, ny, ex, ey := n, n, 1, 1
 	if d.flex {
-		// Flex mode: scale bx and by according to the component's sampling factors.
-		h = d.comp[compIndex].expandH
-		v = d.comp[compIndex].expandV
-		bx, by = bx*h, by*v
+		cw, ch := (8*d.comp[compIndex].expandH)>>d.shift, (8*d.comp[compIndex].expandV)>>d.shift
+		nx, ny = min(8, cw), min(8, ch)
+		ex, ey = cw/nx, ch/ny
+		if ex*nx != cw || ey*ny != ch {
+			return UnsupportedError("a scaled decode of this sampling")
+		}
+		bx, by = bx*cw, by*ch
+	} else {
+		bx, by = bx*n, by*n
+	}
+	if nx == 8 && ny == 8 {
+		idct(b)
+	} else {
+		idctScaled(b, nx, ny)
 	}
 
 	dst, stride := []byte(nil), 0
 	if d.nComp == 1 {
-		dst, stride = d.img1.Pix[8*(by*d.img1.Stride+bx):], d.img1.Stride
+		dst, stride = d.img1.Pix[by*d.img1.Stride+bx:], d.img1.Stride
 	} else {
 		switch compIndex {
 		case 0:
-			dst, stride = d.img3.Y[8*(by*d.img3.YStride+bx):], d.img3.YStride
+			dst, stride = d.img3.Y[by*d.img3.YStride+bx:], d.img3.YStride
 		case 1:
-			dst, stride = d.img3.Cb[8*(by*d.img3.CStride+bx):], d.img3.CStride
+			dst, stride = d.img3.Cb[by*d.img3.CStride+bx:], d.img3.CStride
 		case 2:
-			dst, stride = d.img3.Cr[8*(by*d.img3.CStride+bx):], d.img3.CStride
+			dst, stride = d.img3.Cr[by*d.img3.CStride+bx:], d.img3.CStride
 		case 3:
-			dst, stride = d.blackPix[8*(by*d.blackStride+bx):], d.blackStride
+			dst, stride = d.blackPix[by*d.blackStride+bx:], d.blackStride
 		default:
 			return UnsupportedError("too many components")
 		}
 	}
 
-	if d.flex {
-		// Flex mode: expand each source pixel to h×v destination pixels.
-		for y := range 8 {
+	if ex > 1 || ey > 1 {
+		// Expand each reconstructed pixel to ex×ey destination pixels.
+		for y := range ny {
 			y8 := y * 8
-			yv := y * v
-			for x := range 8 {
+			yv := y * ey
+			for x := range nx {
 				val := uint8(max(0, min(255, b[y8+x]+128)))
-				xh := x * h
-				for yy := range v {
-					for xx := range h {
+				xh := x * ex
+				for yy := range ey {
+					for xx := range ex {
 						dst[(yv+yy)*stride+xh+xx] = val
 					}
 				}
@@ -579,10 +608,10 @@ func (d *decoder) reconstructBlock(b *block, bx, by, compIndex int) error {
 	}
 
 	// Level shift by +128, clip to [0, 255], and write to dst.
-	for y := range 8 {
+	for y := range ny {
 		y8 := y * 8
 		yStride := y * stride
-		for x := range 8 {
+		for x := range nx {
 			dst[yStride+x] = uint8(max(0, min(255, b[y8+x]+128)))
 		}
 	}

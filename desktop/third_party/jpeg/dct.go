@@ -4,6 +4,10 @@
 
 package jpeg
 
+import (
+	mbits "math/bits"
+)
+
 // Discrete Cosine Transformation (DCT) implementations using the algorithm from
 // Christoph Loeffler, Adriaan Lightenberg, and George S. Mostchytz,
 // “Practical Fast 1-D DCT Algorithms with 11 Multiplications,” ICASSP 1989.
@@ -335,4 +339,56 @@ func idctCols(b *block) {
 		b[6*8+i] = x6
 		b[7*8+i] = x7
 	}
+}
+
+// idctScaled replaces the dequantized coefficients b with the nx x ny
+// pixels (each of 1, 2, 4 or 8) of the block scaled down by 8/nx across
+// and 8/ny down, in b's top left corner at a row stride of 8, before the
+// level shift: each the mean of the inverse DCT's pixels it stands for,
+// rounded half up. A block of the DC alone, as most of a photo's are,
+// is flat, and one pixel is the DC alone whatever the rest, every other
+// frequency averaging to nothing over a whole block.
+func idctScaled(b *block, nx, ny int) {
+	if nx == 1 && ny == 1 || acZero(b) {
+		dc := (b[0] + 4) >> 3
+		for y := range ny {
+			for x := range nx {
+				b[y*8+x] = dc
+			}
+		}
+		return
+	}
+	idct(b)
+	sx, sy := 8/nx, 8/ny
+	if sx == 2 && sy == 2 {
+		for y := range ny {
+			r0, r1 := b[16*y:16*y+8:16*y+8], b[16*y+8:16*y+16:16*y+16]
+			for x := range nx {
+				b[y*8+x] = (r0[2*x] + r0[2*x+1] + r1[2*x] + r1[2*x+1] + 2) >> 2
+			}
+		}
+		return
+	}
+	shift := uint(mbits.TrailingZeros(uint(sx * sy)))
+	half := int32(sx*sy) / 2
+	for y := range ny {
+		for x := range nx {
+			var sum int32
+			for yy := y * sy; yy < (y+1)*sy; yy++ {
+				for xx := x * sx; xx < (x+1)*sx; xx++ {
+					sum += b[yy*8+xx]
+				}
+			}
+			b[y*8+x] = (sum + half) >> shift
+		}
+	}
+}
+
+// acZero reports a block whose every frequency but the DC is zero.
+func acZero(b *block) bool {
+	var or int32
+	for _, c := range b[1:] {
+		or |= c
+	}
+	return or == 0
 }

@@ -123,6 +123,9 @@ type decoder struct {
 		nUnreadable int
 	}
 	width, height int
+	// shift scales the decode down by 1<<shift (0 to 3): each 8x8 block
+	// reconstructs into blockSide x blockSide pixels.
+	shift uint
 
 	img1        *image.Gray
 	img3        *image.YCbCr
@@ -765,6 +768,9 @@ func (d *decoder) convertToRGB() (image.Image, error) {
 	}
 
 	cScale := h0 / h1
+	if d.flex {
+		cScale = 1
+	}
 	bounds := d.img3.Bounds()
 	img, pix, err := d.converted(bounds)
 	if err != nil {
@@ -844,7 +850,25 @@ func (d *decoder) release(withPix bool) error {
 // coefficients the decode needs are freed before it returns, and on an
 // error nothing stays allocated.
 func Decode(r io.Reader, mem *memory.Shared) (image.Image, memory.Slice[byte], error) {
-	d := decoder{mem: mem}
+	return DecodeScaled(r, mem, 0)
+}
+
+// MaxShift is the largest scale-down DecodeScaled takes: 1/8, one pixel
+// a block.
+const MaxShift = 3
+
+// DecodeScaled is Decode scaled down by 1<<shift, 0 to MaxShift, straight
+// from the coefficients: each 8x8 block reconstructs into an n x n one
+// (n = 8>>shift) through the inverse DCT of its lowest n x n
+// frequencies, so the image is ceil(width/2^shift) x
+// ceil(height/2^shift) and costs the entropy decode and a fraction of
+// the transform. The pixels are those of the full decode averaged over
+// each block of 2^shift x 2^shift, within the transform's tolerance.
+func DecodeScaled(r io.Reader, mem *memory.Shared, shift uint) (image.Image, memory.Slice[byte], error) {
+	if shift > MaxShift {
+		return nil, memory.Slice[byte]{}, fmt.Errorf("jpeg: a scale-down by %d, past 1/%d", 1<<shift, 1<<MaxShift)
+	}
+	d := decoder{mem: mem, shift: shift}
 	img, err := d.decode(r)
 	if err != nil {
 		return nil, memory.Slice[byte]{}, errors.Join(err, d.release(true))
