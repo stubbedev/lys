@@ -126,3 +126,29 @@ func TestATreeWithoutAScaleAsksForNothing(t *testing.T) {
 		t.Errorf("an unscaled arrange queued %d decodes", queued)
 	}
 }
+
+// A hidden container's icons decode nothing when the tree learns its
+// scale, and decode for it as the container is first shown and
+// arranged, ahead of their paint.
+func TestAHiddenContainersIconsDecodeWhenFirstShown(t *testing.T) {
+	f := newFakeInvoker(t)
+	onLoop, _ := countDecodesOnLoop(t)
+	tree := newScaledIcons(t)
+	tree.root.SetVisible(false)
+	SetDeviceScale(tree.root, 5, 4)
+	assets.mu.Lock()
+	queued := len(assets.jobs)
+	assets.mu.Unlock()
+	if queued != 0 {
+		t.Fatalf("a hidden tree queued %d decodes as it learned its scale", queued)
+	}
+	tree.root.SetVisible(true)
+	SizeWithin(tree.root, Size{W: 64, H: 16})
+	tree.root.Arrange(render.Rect{W: 64, H: 16})
+	settleAssets(t, f)
+	tree.paint(5, 4)
+	tree.assertExact(t, 5, 4)
+	if n := onLoop.Load(); n != 0 {
+		t.Errorf("%d decodes on the loop", n)
+	}
+}

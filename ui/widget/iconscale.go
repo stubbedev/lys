@@ -3,11 +3,13 @@ package widget
 import "github.com/stubbedev/lys/lib/icons"
 
 // SetDeviceScale records that root's tree presents at num device pixels
-// per denom logical ones, and has every dynamic Icon in it decode for
-// that scale off the loop ahead of its paint; an Icon arranged into the
-// tree later does the same. The application calls it as a window learns
-// its scale, before the first frame, and on every change, while the
-// rasters on show stay until their replacements are decoded.
+// per denom logical ones, and has every dynamic Icon it shows decode for
+// that scale off the loop ahead of its paint; an Icon under a hidden
+// container, and one arranged into the tree later, does the same when it
+// is first arranged, so a control the window never shows reads nothing.
+// The application calls it as a window learns its scale, before the
+// first frame, and on every change, while the rasters on show stay until
+// their replacements are decoded.
 func SetDeviceScale(root Widget, num, denom int) {
 	n := nodeOf(root)
 	frac := fracOf(num, denom)
@@ -18,11 +20,21 @@ func SetDeviceScale(root Widget, num, denom int) {
 	if frac == 0 {
 		return
 	}
-	walkOwned(root, func(w Widget) {
-		if p, ok := w.(scalePreparer); ok {
-			p.prepare(frac, n)
-		}
-	})
+	prepareShown(root, frac, n)
+}
+
+// prepareShown prepares the icons of w's tree for frac, leaving out every
+// subtree that is hidden.
+func prepareShown(w Widget, frac uint32, root *node) {
+	if !ownVisible(w) {
+		return
+	}
+	if p, ok := w.(scalePreparer); ok {
+		p.prepare(frac, root)
+	}
+	for _, k := range styleKids(w) {
+		prepareShown(k, frac, root)
+	}
 }
 
 // DeviceScaleOf returns the device scale w's tree presents at, num

@@ -22,12 +22,15 @@ const (
 	startupPhoto  = "LYS_VIEWER_STARTUP_PHOTO"
 )
 
-// The budgets of opening it to its first frame, 1.5 times the 60
-// file-system syscalls and 23 opens measured (#492): the picture, its
-// folder for its neighbours, the icon theme and the controls' icons.
+// The budgets of opening it to its first frame, 1.5 times the 47
+// file-system syscalls and 17 opens measured (#492): the picture, its
+// folder for its neighbours, the icon theme and the shown controls'
+// icons. The hidden document toolbar's, search bar's and loop button's
+// icons are read when they are first shown, not before (59 and 23 when
+// they were).
 const (
-	startupFiles  = 90
-	startupOpened = 35
+	startupFiles  = 71
+	startupOpened = 26
 )
 
 // startupJPEG writes the gate's picture: a gradient, so the encoder
