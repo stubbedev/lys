@@ -106,12 +106,12 @@ var eventLoops perLoop[eventLoop]
 // goroutines that build and run the application. A goroutine with no
 // invoker settles its loads where it asks for them. Nil removes the
 // calling goroutine's. The returned function ends this loop: its loads
-// that have not started are dropped, and a later install on the
-// goroutine stays in place.
+// that have not started are dropped, it waits for those that have, and
+// a later install on the goroutine stays in place.
 func SetInvoker(fn func(func())) (remove func()) {
 	if fn == nil {
 		if l := eventLoops.unbindCurrent(); l != nil {
-			assets.forget(l)
+			assets.end(l)
 		}
 		return func() {}
 	}
@@ -119,7 +119,7 @@ func SetInvoker(fn func(func())) (remove func()) {
 	id := eventLoops.bind(l)
 	return sync.OnceFunc(func() {
 		eventLoops.unbind(id, l)
-		assets.forget(l)
+		assets.end(l)
 	})
 }
 

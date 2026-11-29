@@ -84,6 +84,7 @@ func (q *assetQueue) run() {
 		j.load()
 		q.mu.Lock()
 		delete(q.jobs, j.key)
+		q.idle.Broadcast()
 		q.mu.Unlock()
 		answer(j)
 		q.mu.Lock()
@@ -110,7 +111,10 @@ func answer(j *assetJob) {
 	}
 }
 
-func (q *assetQueue) forget(l *eventLoop) {
+// end drops l's loads that have not started and waits for those that
+// have: a loop that ended leaves nothing it asked for still reading or
+// writing (an icon index keeping its listings in the cache directory).
+func (q *assetQueue) end(l *eventLoop) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.queue = slices.DeleteFunc(q.queue, func(j *assetJob) bool {
@@ -121,6 +125,19 @@ func (q *assetQueue) forget(l *eventLoop) {
 		delete(q.jobs, j.key)
 		return true
 	})
+	for q.awaitedBy(l) {
+		q.idle.Wait()
+	}
+}
+
+// awaitedBy reports whether a load l waits on is still running.
+func (q *assetQueue) awaitedBy(l *eventLoop) bool {
+	for _, j := range q.jobs {
+		if slices.ContainsFunc(j.waiters, func(w assetWaiter) bool { return w.loop == l }) {
+			return true
+		}
+	}
+	return false
 }
 
 func (q *assetQueue) wait() {
