@@ -62,9 +62,10 @@ func TestGPUFramesDoBoundedWork(t *testing.T) {
 }
 
 // On the Vulkan path a window's edge drag allocates no device memory a
-// frame at the median, and moving back to a scale it showed before
-// uploads no texture and allocates nothing: its glyphs and icons at that
-// scale are still held.
+// frame at the median, and moving back, after the drag, to a scale it
+// showed before uploads no texture and allocates nothing: its glyphs and
+// icons at that scale are still held, and the buffers of the segments the
+// drag's light frames rotated through already hold a whole window's.
 func TestGPUResizeAndScaleReuseWhatTheyHold(t *testing.T) {
 	if !gputest.Enabled() {
 		t.Skip("LYS_TEST_GPU names no device")
@@ -80,7 +81,7 @@ func TestGPUResizeAndScaleReuseWhatTheyHold(t *testing.T) {
 	if got := median(drag.frames, func(f frameStat) int { return f.GPU.MemoryAllocations }); got != 0 {
 		t.Errorf("a resize frame allocates device memory %d times at the median, want none", got)
 	}
-	d, _ = frameWindow(t, treetest.DrawGPU, size, "launcher")
+	d.Resize(size.W, size.H)
 	for _, num := range []int{120, size.Num} {
 		d.SetScale(num)
 		d.frame(t)
