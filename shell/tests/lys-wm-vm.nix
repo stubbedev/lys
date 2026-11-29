@@ -11,6 +11,17 @@ let
 
   inherit (import ./vm-tools.nix { inherit pkgs self; }) vmclick portalClient testApp;
 
+  openProbe = pkgs.writeShellScript "lys-open-probe" ''
+    printf '%s|%s\n' "$2" "''${GIO_LAUNCHED_DESKTOP_FILE:-}" > "/tmp/lys/opened-$1"
+  '';
+  probeEntry = name: mimeType: ''
+    [Desktop Entry]
+    Type=Application
+    Name=Probe ${name}
+    Exec=${openProbe} ${name} %u
+    MimeType=${mimeType};
+  '';
+
   flatWallpaper =
     pkgs.runCommand "flat-wallpaper.png" { nativeBuildInputs = [ pkgs.imagemagick ]; }
       ''
@@ -44,6 +55,15 @@ in
       }
     ];
   };
+
+  home.".config/mimeapps.list" = ''
+    [Default Applications]
+    x-scheme-handler/https=lys-probe-browser.desktop;
+  '';
+  home.".local/share/applications/lys-probe-browser.desktop" = probeEntry "browser" "x-scheme-handler/https";
+  home.".local/share/applications/lys-probe-other.desktop" = probeEntry "other" "x-scheme-handler/https";
+  home.".local/share/applications/lys-probe-a.desktop" = probeEntry "a" "x-scheme-handler/lysprobe";
+  home.".local/share/applications/lys-probe-b.desktop" = probeEntry "b" "x-scheme-handler/lysprobe";
 
   home.".config/lys-shell/config.yaml" = builtins.toJSON {
     login.lock = {
@@ -541,6 +561,35 @@ in
         if answer["code"] != 1:
             raise Exception(f"Esc in the file chooser answered {answer}, want cancelled")
         wait("the file chooser to close", lambda: not chooser_shown(), tries=30)
+
+        session_env = run("systemctl --user show-environment").splitlines()
+        if "NIXOS_XDG_OPEN_USE_PORTAL=1" not in session_env:
+            raise Exception(f"the session environment lacks NIXOS_XDG_OPEN_USE_PORTAL=1: {session_env}")
+
+        def xdg_open(target):
+            run(f"systemd-run --user --wait --collect --quiet ${pkgs.xdg-utils}/bin/xdg-open {target}")
+
+        xdg_open("https://lys.invalid/probe")
+        wait("xdg-open to open the https default", lambda: machine.execute("test -s /tmp/lys/opened-browser")[0] == 0, tries=30)
+        uri, launched_from = machine.succeed("cat /tmp/lys/opened-browser").strip().split("|")
+        print("xdg-open https:", uri, launched_from)
+        if uri != "https://lys.invalid/probe" or not launched_from.endswith("/lys-probe-browser.desktop"):
+            raise Exception(f"xdg-open opened {uri} from {launched_from!r}, want the link in the default browser through the portal")
+        machine.fail("test -e /tmp/lys/opened-other")
+
+        calm = calm_capture("before-app-chooser")
+
+        def app_chooser_shown():
+            box = changed_box(calm, capture("app-chooser", out))
+            return box is not None and box[2] - box[0] > 200 and box[3] - box[1] > 150
+
+        xdg_open("lysprobe:pick")
+        wait("lys-shell's app chooser for a scheme with no default", app_chooser_shown, tries=30)
+        time.sleep(1)
+        shot("16-xdg-open-app-chooser")
+        machine.send_key("esc")
+        wait("the app chooser to close", lambda: not app_chooser_shown(), tries=30)
+        machine.fail("test -e /tmp/lys/opened-a -o -e /tmp/lys/opened-b")
 
     finally:
         logs()

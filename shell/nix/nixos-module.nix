@@ -90,7 +90,12 @@ in
           `extraPortals`, routes everything to it via `xdg.portal.config.common`
           (with `mkDefault`, so your own routing wins), and defines the
           `xdg-desktop-portal-lys-shell` user service the frontend activates. No
-          xdg-desktop-portal-gtk needed.
+          xdg-desktop-portal-gtk needed. It also turns on
+          `xdg.portal.xdgOpenUsePortal` (with `mkDefault`): xdg-utils' `xdg-open`
+          knows no lys desktop, so without it it guesses an app from
+          `[Default Applications]` alone and never asks; through the portal it
+          opens with the default the mime-apps lists name, and lys-shell's app
+          chooser asks when there is none.
         '';
       };
     };
@@ -141,6 +146,7 @@ in
           config.common = lib.mkDefault {
             default = [ "lys-shell" ];
           };
+          xdgOpenUsePortal = lib.mkDefault true;
         };
 
         # The frontend D-Bus-activates this via the .portal's DBusName /
