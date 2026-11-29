@@ -61,12 +61,17 @@ func effectsHeavy(v *style.Values) bool {
 	return v.Has(style.PropIsolation) && v.Isolate
 }
 
-// effectsClippedOut reports whether v's offscreen work lands wholly outside
-// cv's clip: a layer the subtree renders into, or a backdrop it blurs, whose
-// result nothing would see. A repaint elsewhere in the window skips them. A
-// subtree without either paints by the clip as it goes, so it is not
-// clipped out here: what it costs is what it draws.
-func effectsClippedOut(cv *render.Canvas, v *style.Values, bounds render.Rect) bool {
+// effectsUnseen reports whether nothing v's subtree paints would be seen:
+// the subtree is at opacity 0, or its offscreen work lands wholly outside
+// cv's clip, a layer the subtree renders into or a backdrop it blurs. A
+// repaint skips such a subtree rather than painting it into a layer
+// composited at no opacity, or out of sight. A subtree without offscreen
+// work paints by the clip as it goes, so it is not clipped out here: what
+// it costs is what it draws.
+func effectsUnseen(cv *render.Canvas, v *style.Values, bounds render.Rect) bool {
+	if v.Has(style.PropOpacity) && v.Opacity == 0 {
+		return true
+	}
 	if v.Has(style.PropTransform) {
 		return false
 	}
