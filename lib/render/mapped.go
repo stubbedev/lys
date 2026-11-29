@@ -1,6 +1,9 @@
 package render
 
-import "math"
+import (
+	"encoding/binary"
+	"math"
+)
 
 // Mapped is a projective map from canvas device pixels to a source's,
 // held and evaluated in float32 in a fixed operation order, each
@@ -128,11 +131,15 @@ func (m *Mapped) axisAligned() bool {
 }
 
 // axisCol is one canvas column's sample: the texel column left of it,
-// its weight and its complement, and whether the column samples src.
+// its weight and its complement, whether the column samples src at all
+// and whether each of its two texels lies inside it, and, over a raster
+// source, the left texel's byte offset in a source row.
 type axisCol struct {
-	ix     int
-	fx, gx float32
-	in     bool
+	ix          int
+	fx, gx      float32
+	in          bool
+	left, right bool
+	at          int
 }
 
 // texelRow is a texel row's horizontal blend at each column, per
@@ -163,7 +170,12 @@ func (c *Canvas) blendAxis(dst, src Rect, m *Mapped, t texels) {
 	cols := c.axisCols[:dst.W]
 	for i := range cols {
 		ix, fx, ok := axisSample(m.Inv[0], float32(dst.X+i)+0.5, 0)
-		cols[i] = axisCol{ix: ix, fx: fx, gx: 1 - fx, in: ok && ix >= src.X-1 && ix < src.X+src.W}
+		col := axisCol{ix: ix, fx: fx, gx: 1 - fx, in: ok && ix >= src.X-1 && ix < src.X+src.W}
+		col.left, col.right = col.in && ix >= src.X, col.in && ix+1 < src.X+src.W
+		if t.cv != nil {
+			col.at = (ix - t.cv.area.X) * 4
+		}
+		cols[i] = col
 	}
 	top, bottom := c.axisRows[0][:dst.W], c.axisRows[1][:dst.W]
 	have, held := 0, false
@@ -176,48 +188,85 @@ func (c *Canvas) blendAxis(dst, src Rect, m *Mapped, t texels) {
 		case held && iy == have:
 		case held && iy == have+1:
 			top, bottom = bottom, top
-			c.blendTexelRow(bottom, cols, src, iy+1, t)
+			blendTexelRow(bottom, cols, src, iy+1, t)
 		default:
-			c.blendTexelRow(top, cols, src, iy, t)
-			c.blendTexelRow(bottom, cols, src, iy+1, t)
+			blendTexelRow(top, cols, src, iy, t)
+			blendTexelRow(bottom, cols, src, iy+1, t)
 		}
 		have, held = iy, true
-		gy := 1 - fy
-		for i, col := range cols {
-			if !col.in {
-				continue
-			}
-			tp, bt := &top[i], &bottom[i]
-			if *tp == (texelRow{}) && *bt == (texelRow{}) {
-				continue
-			}
-			var out uint32
-			for ch := range 4 {
-				v := float32(tp[ch]*gy) + float32(bt[ch]*fy)
-				out |= min(255, uint32(v+0.5)) << (24 - 8*ch)
-			}
-			if out != 0 {
-				c.blend(dst.X+i, y, Color(out))
-			}
+		c.blendAxisRow(dst.X, y, cols, top, bottom, fy)
+	}
+}
+
+// blendAxisRow blends composite row y, from x0 on, of the vertical blend
+// by fy between the texel rows above and below each column.
+func (c *Canvas) blendAxisRow(x0, y int, cols []axisCol, top, bottom []texelRow, fy float32) {
+	gy := 1 - fy
+	row := c.data[c.at(x0, y):]
+	top, bottom = top[:len(cols)], bottom[:len(cols)]
+	for i := range cols {
+		if !cols[i].in {
+			continue
 		}
+		tp, bt := &top[i], &bottom[i]
+		if *tp == (texelRow{}) && *bt == (texelRow{}) {
+			continue
+		}
+		out := min(255, uint32(float32(tp[0]*gy)+float32(bt[0]*fy)+0.5))<<24 |
+			min(255, uint32(float32(tp[1]*gy)+float32(bt[1]*fy)+0.5))<<16 |
+			min(255, uint32(float32(tp[2]*gy)+float32(bt[2]*fy)+0.5))<<8 |
+			min(255, uint32(float32(tp[3]*gy)+float32(bt[3]*fy)+0.5))
+		if out == 0 {
+			continue
+		}
+		src, ok := c.shade(Color(out))
+		if !ok {
+			return
+		}
+		px := row[i*4 : i*4+4]
+		binary.LittleEndian.PutUint32(px, uint32(src.overClamped(Color(binary.LittleEndian.Uint32(px)))))
+		c.touched++
 	}
 }
 
 // blendTexelRow fills out with texel row ty's horizontal blend at each
 // column: transparent outside src.
-func (c *Canvas) blendTexelRow(out []texelRow, cols []axisCol, src Rect, ty int, t texels) {
-	for i, col := range cols {
+func blendTexelRow(out []texelRow, cols []axisCol, src Rect, ty int, t texels) {
+	out = out[:len(cols)]
+	if ty < src.Y || ty >= src.Y+src.H {
+		clear(out)
+		return
+	}
+	var row []byte
+	if t.cv != nil {
+		row = t.cv.data[(ty-t.cv.area.Y)*t.cv.stride:]
+	}
+	for i := range cols {
+		col := &cols[i]
 		if !col.in {
 			continue
 		}
-		l, r := t.tap(src, col.ix, ty), t.tap(src, col.ix+1, ty)
+		var l, r Color
+		switch {
+		case row != nil:
+			if col.left {
+				l = Color(binary.LittleEndian.Uint32(row[col.at:]))
+			}
+			if col.right {
+				r = Color(binary.LittleEndian.Uint32(row[col.at+4:]))
+			}
+		default:
+			l, r = t.tap(src, col.ix, ty), t.tap(src, col.ix+1, ty)
+		}
 		if l|r == 0 {
 			out[i] = texelRow{}
 			continue
 		}
-		for ch := range 4 {
-			shift := uint(24 - 8*ch)
-			out[i][ch] = float32(float32(l>>shift&0xff)*col.gx) + float32(float32(r>>shift&0xff)*col.fx)
+		out[i] = texelRow{
+			float32(float32(l>>24)*col.gx) + float32(float32(r>>24)*col.fx),
+			float32(float32(l>>16&0xff)*col.gx) + float32(float32(r>>16&0xff)*col.fx),
+			float32(float32(l>>8&0xff)*col.gx) + float32(float32(r>>8&0xff)*col.fx),
+			float32(float32(l&0xff)*col.gx) + float32(float32(r&0xff)*col.fx),
 		}
 	}
 }
