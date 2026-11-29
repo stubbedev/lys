@@ -94,13 +94,15 @@ type frameTimer struct {
 }
 
 // FrameStat is what one frame cost: the CPU time of its phases (Paint
-// covers recording and handing the List to the GPU), the device pixels
+// covers recording and handing the List to its player; Record, of it,
+// the recording alone, the GPU path's own paint), the device pixels
 // it painted, the List ops it recorded, its heap allocations, the
 // scroll moves it copied of those it found, the times it arranged the
 // root (once, unless arranging left layout pending), and in DrawGPU the
 // work the GPU did for it.
 type FrameStat struct {
 	Layout, Collect, Paint time.Duration
+	Record                 time.Duration
 	Painted, Ops, Arranges int
 	Allocs, Bytes          uint64
 	Moves, Copied          int
@@ -302,6 +304,7 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 		st.Painted += region.W * region.H
 	}
 	if d.mode != DrawRaster {
+		st.Record = time.Since(collected)
 		l := cv.Recording()
 		st.Ops = l.Len()
 		st.GPU = d.play(t, l, carry)
@@ -402,16 +405,19 @@ func (s Scenario) String() string {
 	for _, f := range s.Frames {
 		copied, moves = copied+f.Copied, moves+f.Moves
 	}
-	return fmt.Sprintf("%-40s n=%3d  layout %7.0f us  paint %8.0f us  total %8.0f us (max %8.0f)  painted %8d px  ops %6d  allocs %6d  bytes %9d  copied %d/%d",
+	return fmt.Sprintf("%-40s n=%3d  layout %7.0f us  paint %8.0f us  record %7.0f us  total %8.0f us (max %8.0f)  painted %8d px  ops %6d  allocs %6d  bytes %9d  copied %d/%d  passes %d (max %d)",
 		s.Name, len(s.Frames),
 		us(Median(s, func(f FrameStat) time.Duration { return f.Layout })),
 		us(Median(s, func(f FrameStat) time.Duration { return f.Paint })),
+		us(Median(s, func(f FrameStat) time.Duration { return f.Record })),
 		us(Median(s, FrameStat.Total)), us(Max(s, FrameStat.Total)),
 		Median(s, func(f FrameStat) int { return f.Painted }),
 		Median(s, func(f FrameStat) int { return f.Ops }),
 		Median(s, func(f FrameStat) uint64 { return f.Allocs }),
 		Median(s, func(f FrameStat) uint64 { return f.Bytes }),
-		copied, moves)
+		copied, moves,
+		Median(s, func(f FrameStat) int { return f.GPU.Passes }),
+		Max(s, func(f FrameStat) int { return f.GPU.Passes }))
 }
 
 // Run draws n frames, calling step before each when it is not nil.
