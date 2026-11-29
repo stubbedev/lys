@@ -11,6 +11,7 @@ type Base struct {
 	node
 	inkReach    render.Insets
 	inkDeclared bool
+	scroll      baseScroll
 }
 
 // NewBase returns a zero Base for embedding:
