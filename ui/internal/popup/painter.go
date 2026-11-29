@@ -275,12 +275,12 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 		return false, false, err
 	}
 	start := time.Now()
-	front := pc.pool.Front()
+	front := pc.pool.MoveSource(b)
 	pc.damage.PlanBlits(b, front, int(pc.frac120))
 	pc.damage.DropCovered(b, int(pc.frac120))
 	carryFrom := pc.pool.CopyForward(b)
 	carry := pc.damage.Blit(b, front, carryFrom)
-	rects, changed, regions := pc.damage.Plan(b, int(pc.frac120), carryFrom != nil)
+	rects, changed, regions := pc.damage.Plan(b, int(pc.frac120), buffer.Carried(b, carryFrom))
 	outcome, err := pc.paint(b, carry, regions)
 	if err != nil {
 		return false, false, err

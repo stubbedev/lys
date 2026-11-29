@@ -1090,7 +1090,7 @@ func (w *hostWindow) draw() bool {
 		w.drawErr = fmt.Errorf("app: acquire buffer: %w", err)
 		return false
 	}
-	front := w.pool.Front()
+	front := w.pool.MoveSource(b)
 	w.damage.PlanBlits(b, front, w.devNum())
 	w.damage.DropCovered(b, w.devNum())
 	carryFrom := w.pool.CopyForward(b)
@@ -1102,7 +1102,7 @@ func (w *hostWindow) draw() bool {
 	// for the first frame and after rescales; a resized buffer is stale
 	// where it grew past the last frame's.
 	// Everything past this point is in device pixels.
-	rects, changed, regions := w.damage.Plan(b, w.devNum(), carryFrom != nil)
+	rects, changed, regions := w.damage.Plan(b, w.devNum(), buffer.Carried(b, carryFrom))
 	debug.Log("frame", "draw %dx%d at %d/120: %d damage rect(s), %d region(s)",
 		bw, bh, w.frac120, len(rects), len(regions))
 
@@ -1297,7 +1297,7 @@ func (w *hostWindow) paintTree(cv *render.Canvas, region render.Rect) {
 		cv.MarkFocus(widget.FocusRingOwner(f), func(cv *render.Canvas) { widget.PaintFocusRing(cv, f) })
 	}
 	cv.BeginOverlays()
-	w.router.Root.Paint(cv)
+	widget.PaintRoot(cv, w.router.Root)
 	cv.FlushOverlays()
 	cv.FinishFocus()
 	cv.PopClip(prev)

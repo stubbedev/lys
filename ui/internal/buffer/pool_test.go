@@ -778,3 +778,29 @@ func TestRegionKeepsCrossingBandsApart(t *testing.T) {
 		}
 	}
 }
+
+// After a resize the moves a shared-memory frame makes copy within its
+// own buffer, which keeps the last size's pixels; before any frame they
+// have nothing to copy from, and once one is presented, the front.
+func TestMovesAfterAResizeCopyWithinTheKeptBuffer(t *testing.T) {
+	p := New(countingCreate(new(int), 40, 30), 2)
+	a, _ := p.Acquire()
+	if got := p.MoveSource(a); got != nil {
+		t.Errorf("before any present moves copy from %p, want nothing", got)
+	}
+	p.Presented(a, &Region{})
+	p.Resize(countingCreate(new(int), 50, 30))
+	b, _ := p.Acquire()
+	if got := p.MoveSource(b); got != b {
+		t.Errorf("after a resize moves copy from %p, want the new buffer %p", got, b)
+	}
+	if got := Carried(b, a); got != (render.Rect{W: 40, H: 30}) {
+		t.Errorf("a carry from the last size holds %v, want 40x30", got)
+	}
+	p.CopyForward(b)
+	p.Presented(b, &Region{})
+	c, _ := p.Acquire()
+	if got := p.MoveSource(c); got != b {
+		t.Errorf("after a present moves copy from %p, want the front %p", got, b)
+	}
+}

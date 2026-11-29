@@ -311,11 +311,11 @@ func TestAScrolledViewBeneathAToastRepaintsWhole(t *testing.T) {
 		var r repaint.Region
 		b := &buffer.Buffer{Width: w, Height: h}
 		collectWindowDamage(&r, l, win)
-		r.Plan(b, scale.Denom, false)
+		r.Plan(b, scale.Denom, render.Rect{})
 		sc.SetOffset(0, step)
 		l.Arrange(win)
 		collectWindowDamage(&r, l, win)
-		rects, _, _ := r.Plan(b, scale.Denom, false)
+		rects, _, _ := r.Plan(b, scale.Denom, render.Rect{})
 		toast := l.slots[0].Bounds()
 		if over == toast.Intersect(sc.Bounds()).Empty() {
 			t.Fatalf("toast at %v, view at %v: the toast is over the view %v, want %v", toast, sc.Bounds(), !over, over)

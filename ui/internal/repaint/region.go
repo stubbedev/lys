@@ -114,8 +114,8 @@ func (r *Region) demote(bounds render.Rect) {
 // after them.
 func (r *Region) PlanBlits(b, front *buffer.Buffer, num int) {
 	r.blits, r.moved, r.blitted = r.blits[:0], r.moved[:0], r.blitted[:0]
-	copies := front != nil && front.Width == b.Width && front.Height == b.Height &&
-		(b.Data != nil && front.Data != nil || b.Target != nil && front.Target != nil)
+	copies := front != nil && (b.Data != nil && front.Data != nil && front.Width == b.Width && front.Height == b.Height ||
+		b.Target != nil && front.Target != nil)
 	for _, m := range r.moves {
 		if !copies || m.DX*num%scale.Denom != 0 || m.DY*num%scale.Denom != 0 {
 			r.pending = append(r.pending, m.View)
@@ -216,9 +216,10 @@ func (r *Region) Empty() bool { return len(r.pending) == 0 && len(r.moves) == 0 
 // but changes nothing the screen did not already show, so the pool
 // must not count it against the other buffers (buffer.Pool.Presented).
 // regions covers rects, the clips the frame paints in. All three are
-// reused by the next Plan. carrying says the frame copies b's staleness
-// forward (buffer.Pool.CopyForward), so it paints none of it.
-func (r *Region) Plan(b *buffer.Buffer, num int, carrying bool) (rects []render.Rect, changed *buffer.Region, regions []render.Rect) {
+// reused by the next Plan. carried is the part of b the frame copies its
+// staleness forward in (buffer.Pool.CopyForward, buffer.Carried), so it
+// paints none of it there.
+func (r *Region) Plan(b *buffer.Buffer, num int, carried render.Rect) (rects []render.Rect, changed *buffer.Region, regions []render.Rect) {
 	bounds := render.Rect{W: b.Width, H: b.Height}
 	rects = r.dev[:0]
 	r.changed.Clear()
@@ -235,11 +236,11 @@ func (r *Region) Plan(b *buffer.Buffer, num int, carrying bool) (rects []render.
 		r.changed.Add(d)
 	}
 	r.moved = r.moved[:0]
-	if !carrying {
-		for _, stale := range b.Stale.Rects() {
-			if stale = stale.Intersect(bounds); !stale.Empty() {
-				rects = append(rects, stale)
-				r.regions.Add(stale)
+	for _, stale := range b.Stale.Rects() {
+		for _, s := range stale.Intersect(bounds).Subtract(carried) {
+			if !s.Empty() {
+				rects = append(rects, s)
+				r.regions.Add(s)
 			}
 		}
 	}

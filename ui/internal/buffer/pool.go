@@ -170,6 +170,9 @@ type Pool struct {
 	// (CopyForward) and repaints only the band the window grew by and
 	// what the frame damaged.
 	prior *Buffer
+	// priorFrames counts down the presents a GPU frame carrying from
+	// prior may still read it through.
+	priorFrames int
 
 	// retired holds buffers Resize or Close found still held by the
 	// compositor: at the previous size they can never be handed out
@@ -273,6 +276,11 @@ func (p *Pool) dropRetired(b *Buffer) {
 // since its content was on screen. Retired buffers are skipped: they
 // were replaced by a resize and will never be shown again.
 func (p *Pool) Presented(b *Buffer, changed *Region) {
+	if p.priorFrames > 0 {
+		if p.priorFrames--; p.priorFrames == 0 {
+			p.unpinPrior()
+		}
+	}
 	// b was just repainted to match the screen, whatever it owed before.
 	b.Stale.Clear()
 	p.front = b
@@ -363,8 +371,7 @@ const (
 // stale leaves the frame to paint it.
 func (p *Pool) CopyForward(b *Buffer) (carryFrom *Buffer) {
 	if p.front == nil && p.prior != nil {
-		p.keepPrior(b)
-		return nil
+		return p.keepPrior(b)
 	}
 	front := p.front
 	if b.Stale.Empty() || front == nil || front == b || front.Width != b.Width || front.Height != b.Height {
@@ -386,14 +393,19 @@ func (p *Pool) CopyForward(b *Buffer) (carryFrom *Buffer) {
 
 // keepPrior copies the pixels the last size's front buffer and b share,
 // at their origin, from that buffer into b, a shared-memory buffer of the
-// new size, and leaves b stale only where the window grew. A GPU target
-// keeps nothing and repaints whole. Either way the prior buffer is
-// unpinned.
-func (p *Pool) keepPrior(b *Buffer) {
+// new size, leaving b stale only where the window grew, and unpins it. A
+// GPU target copies them inside the submission that draws it: the last
+// size's buffer comes back to carry from (Carried says where) and stays
+// pinned for the two presents its copy can still be reading it in.
+func (p *Pool) keepPrior(b *Buffer) (carryFrom *Buffer) {
 	prior := p.prior
+	if b.Target != nil && prior.Target != nil {
+		p.priorFrames = 2
+		return prior
+	}
 	defer p.unpinPrior()
 	if b.Data == nil || prior.Data == nil {
-		return
+		return nil
 	}
 	prior.refresh()
 	b.refresh()
@@ -405,6 +417,7 @@ func (p *Pool) keepPrior(b *Buffer) {
 	b.Stale.Clear()
 	b.Stale.Add(render.Rect{X: w, W: b.Width - w, H: b.Height})
 	b.Stale.Add(render.Rect{Y: h, W: w, H: b.Height - h})
+	return nil
 }
 
 // unpinPrior lets the last size's front buffer go: its storage returns
@@ -414,13 +427,40 @@ func (p *Pool) unpinPrior() {
 	if prior == nil {
 		return
 	}
-	p.prior = nil
+	p.prior, p.priorFrames = nil, 0
 	prior.pinned = false
 	if prior.freed && !prior.busy {
 		prior.free()
 		p.dropRetired(prior)
 		prior.pool = nil
 	}
+}
+
+// Carried is the part of b a frame copies from from (CopyForward), where
+// it paints none of b's staleness: what both hold at their origin,
+// nothing when from is nil.
+func Carried(b, from *Buffer) render.Rect {
+	if from == nil {
+		return render.Rect{}
+	}
+	return render.Rect{W: min(b.Width, from.Width), H: min(b.Height, from.Height)}
+}
+
+// MoveSource is the buffer the moves a frame drawn into b makes copy
+// from: the front buffer, else after a resize the last size's on the GPU,
+// whose target a frame copies from at another size, and b itself in
+// shared memory, which holds the last size's pixels once CopyForward
+// kept them.
+func (p *Pool) MoveSource(b *Buffer) *Buffer {
+	switch {
+	case p.front != nil:
+		return p.front
+	case p.prior == nil:
+		return nil
+	case b.Target != nil:
+		return p.prior
+	}
+	return b
 }
 
 // CopiedPixels counts the pixels CopyForward copied on the CPU so far.

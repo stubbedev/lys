@@ -134,7 +134,7 @@ func TestPopupFrameTheGPURefusedStaysOwedOnTheGPU(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, regions := pc.damage.Plan(b, scale.Denom, false)
+	_, _, regions := pc.damage.Plan(b, scale.Denom, render.Rect{})
 	outcome, err := pc.paint(b, nil, regions)
 	if outcome != buffer.FrameRefused || err != nil {
 		t.Fatalf("refused frame reported %v, %v", outcome, err)
@@ -165,7 +165,7 @@ func TestAnIncompletePopupFrameStaysOwedAfterItsCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, changed, regions := pc.damage.Plan(b, scale.Denom, false)
+	_, changed, regions := pc.damage.Plan(b, scale.Denom, render.Rect{})
 	outcome, err := pc.paint(b, nil, regions)
 	if outcome != buffer.FrameIncomplete || err != nil {
 		t.Fatalf("incomplete frame reported %v, %v", outcome, err)
