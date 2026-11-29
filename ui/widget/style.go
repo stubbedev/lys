@@ -2612,20 +2612,34 @@ func restyleChildren(w Widget, at ...int) {
 	markDamage()
 }
 
+// settledVisible reports w shown by what it last settled, computing no
+// style: its own Visible, its hidden flag and its last cascade's
+// display.
+func settledVisible(w Widget) bool {
+	if v, ok := w.(interface{ Visible() bool }); ok && !v.Visible() {
+		return false
+	}
+	n := nodeOf(w)
+	return n == nil || !n.inkHidden()
+}
+
 // movedSiblings keeps, in place, the shown kids whose structural match
 // a change at each index of at may move, by their positions among the
-// shown kids, as structural selectors count them.
+// shown kids, as structural selectors count them. It reads a kid's
+// shown state as it last settled (settledVisible): computing a style
+// here would run the restyle a change owes once a change instead of
+// once a frame.
 func movedSiblings(kids []Widget, at []int, sens *sensitivity) []Widget {
 	shown := 0
 	for _, k := range kids {
-		if ownVisible(k) {
+		if settledVisible(k) {
 			shown++
 		}
 	}
 	var pos [2]int
 	for j, a := range at[:min(len(at), len(pos))] {
 		for _, k := range kids[:min(max(a, 0), len(kids))] {
-			if ownVisible(k) {
+			if settledVisible(k) {
 				pos[j]++
 			}
 		}
@@ -2646,7 +2660,7 @@ func movedSiblings(kids []Widget, at []int, sens *sensitivity) []Widget {
 	}
 	out, q := kids[:0], 0
 	for _, k := range kids {
-		if !ownVisible(k) {
+		if !settledVisible(k) {
 			continue
 		}
 		if moved(q) {

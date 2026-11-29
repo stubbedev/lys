@@ -187,3 +187,37 @@ func TestItemGroupSetItemsReordersWithoutDetaching(t *testing.T) {
 		t.Errorf("an empty set leaves %d widgets and %d items", len(g.box.Children()), g.items)
 	}
 }
+
+// A run of structural changes between two frames computes no style: the
+// siblings they move restyle once, at the next layout, not once a
+// change.
+func TestStructuralChangesRestyleLazily(t *testing.T) {
+	loadCSS(t, structuralCSS)
+	list, rows := structuralRows(40, func(i int) bool { return i%5 == 0 })
+	styleSnapshot(list)
+	before := map[*node]int{}
+	walkTree(list, func(w Widget, _ int) {
+		if n := nodeOf(w); n != nil {
+			before[n] = n.restyles
+		}
+	})
+	for i := range 10 {
+		list.Move(i, 39-i)
+	}
+	list.Remove(rows[7])
+	extra, _ := structuralRows(1, func(int) bool { return true })
+	added := extra.Children()[0]
+	extra.Remove(added)
+	list.InsertAt(3, added, false)
+	for n, r := range before {
+		if n.restyles != r {
+			t.Fatalf("the changes computed a %T's style %d times before the frame, want none", n.self, n.restyles-r)
+		}
+	}
+	styleSnapshot(list)
+	walkTree(list, func(w Widget, _ int) {
+		if n := nodeOf(w); n != nil && n.restyles-before[n] > 1 {
+			t.Errorf("a %T restyled %d times for one frame", w, n.restyles-before[n])
+		}
+	})
+}
