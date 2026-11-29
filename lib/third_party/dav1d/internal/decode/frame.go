@@ -6,6 +6,7 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/cdf"
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/levels"
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/loopfilter"
+	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/looprestoration"
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/obu"
 )
 
@@ -72,6 +73,7 @@ type frameContext[P levels.Pixel] struct {
 	cdefLrBak        [2][3][8][2]P
 	lrBorder         [2][128 + 8][4]P
 	lfMaskScratch    [3]uint32
+	lrParams         looprestoration.Params
 	topPreCdefToggle int
 	threads          int
 	tileTasks        []*taskContext[P]

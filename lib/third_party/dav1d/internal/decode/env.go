@@ -280,81 +280,94 @@ func refCtx3(cnt0, cnt1 int) int {
 	}
 }
 
-type refCounter func(cnt *[4]int, ref int8)
+// refCount is which references countRefs counts, and in which bins.
+type refCount uint8
 
-func countRefs(a, l *blockContext, yb4, xb4 int, haveTop, haveLeft bool, add refCounter) [4]int {
+const (
+	countFwdBwd refCount = iota
+	countFwd
+	countLast
+	countLast3Gold
+	countBwd
+	countLast2Gold
+)
+
+func (k refCount) add(cnt *[4]int, r int8) {
+	switch k {
+	case countFwdBwd:
+		cnt[b2i(r >= 4)]++
+	case countFwd:
+		if r < 4 {
+			cnt[r]++
+		}
+	case countLast:
+		if r < 2 {
+			cnt[r]++
+		}
+	case countLast3Gold:
+		if uint32(int32(r))^2 < 2 {
+			cnt[r-2]++
+		}
+	case countBwd:
+		if r >= 4 {
+			cnt[r-4]++
+		}
+	case countLast2Gold:
+		if uint32(int32(r)-1) < 3 {
+			cnt[r-1]++
+		}
+	}
+}
+
+func countRefs(a, l *blockContext, yb4, xb4 int, haveTop, haveLeft bool, k refCount) [4]int {
 	var cnt [4]int
 	if haveTop && a.intra[xb4] == 0 {
-		add(&cnt, a.ref[0][xb4])
+		k.add(&cnt, a.ref[0][xb4])
 		if a.compType[xb4] != 0 {
-			add(&cnt, a.ref[1][xb4])
+			k.add(&cnt, a.ref[1][xb4])
 		}
 	}
 	if haveLeft && l.intra[yb4] == 0 {
-		add(&cnt, l.ref[0][yb4])
+		k.add(&cnt, l.ref[0][yb4])
 		if l.compType[yb4] != 0 {
-			add(&cnt, l.ref[1][yb4])
+			k.add(&cnt, l.ref[1][yb4])
 		}
 	}
 	return cnt
 }
 
 func getRefCtx(a, l *blockContext, yb4, xb4 int, haveTop, haveLeft bool) int {
-	cnt := countRefs(a, l, yb4, xb4, haveTop, haveLeft, func(c *[4]int, r int8) { c[b2i(r >= 4)]++ })
+	cnt := countRefs(a, l, yb4, xb4, haveTop, haveLeft, countFwdBwd)
 	return refCtx3(cnt[0], cnt[1])
 }
 
 func getFwdRefCtx(a, l *blockContext, yb4, xb4 int, haveTop, haveLeft bool) int {
-	cnt := countRefs(a, l, yb4, xb4, haveTop, haveLeft, func(c *[4]int, r int8) {
-		if r < 4 {
-			c[r]++
-		}
-	})
+	cnt := countRefs(a, l, yb4, xb4, haveTop, haveLeft, countFwd)
 	return refCtx3(cnt[0]+cnt[1], cnt[2]+cnt[3])
 }
 
 func getFwdRef1Ctx(a, l *blockContext, yb4, xb4 int, haveTop, haveLeft bool) int {
-	cnt := countRefs(a, l, yb4, xb4, haveTop, haveLeft, func(c *[4]int, r int8) {
-		if r < 2 {
-			c[r]++
-		}
-	})
+	cnt := countRefs(a, l, yb4, xb4, haveTop, haveLeft, countLast)
 	return refCtx3(cnt[0], cnt[1])
 }
 
 func getFwdRef2Ctx(a, l *blockContext, yb4, xb4 int, haveTop, haveLeft bool) int {
-	cnt := countRefs(a, l, yb4, xb4, haveTop, haveLeft, func(c *[4]int, r int8) {
-		if uint32(int32(r))^2 < 2 {
-			c[r-2]++
-		}
-	})
+	cnt := countRefs(a, l, yb4, xb4, haveTop, haveLeft, countLast3Gold)
 	return refCtx3(cnt[0], cnt[1])
 }
 
 func getBwdRefCtx(a, l *blockContext, yb4, xb4 int, haveTop, haveLeft bool) int {
-	cnt := countRefs(a, l, yb4, xb4, haveTop, haveLeft, func(c *[4]int, r int8) {
-		if r >= 4 {
-			c[r-4]++
-		}
-	})
+	cnt := countRefs(a, l, yb4, xb4, haveTop, haveLeft, countBwd)
 	return refCtx3(cnt[0]+cnt[1], cnt[2])
 }
 
 func getBwdRef1Ctx(a, l *blockContext, yb4, xb4 int, haveTop, haveLeft bool) int {
-	cnt := countRefs(a, l, yb4, xb4, haveTop, haveLeft, func(c *[4]int, r int8) {
-		if r >= 4 {
-			c[r-4]++
-		}
-	})
+	cnt := countRefs(a, l, yb4, xb4, haveTop, haveLeft, countBwd)
 	return refCtx3(cnt[0], cnt[1])
 }
 
 func getUniP1Ctx(a, l *blockContext, yb4, xb4 int, haveTop, haveLeft bool) int {
-	cnt := countRefs(a, l, yb4, xb4, haveTop, haveLeft, func(c *[4]int, r int8) {
-		if uint32(int32(r)-1) < 3 {
-			c[r-1]++
-		}
-	})
+	cnt := countRefs(a, l, yb4, xb4, haveTop, haveLeft, countLast2Gold)
 	return refCtx3(cnt[0], cnt[1]+cnt[2])
 }
 

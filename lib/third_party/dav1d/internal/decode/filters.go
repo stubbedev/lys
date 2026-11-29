@@ -571,7 +571,8 @@ func (f *frameContext[P]) lrStripe(pl int, pOff int, left [][4]P, x, y, unitW, r
 	sby := yy >> (6 - ssVer + sb128)
 	lpfOff := linePad + x
 	stripeH := min((64-8*b2i(y == 0))>>ssVer, rowH-y)
-	var params looprestoration.Params
+	params := &f.lrParams
+	*params = looprestoration.Params{}
 	var fn looprestoration.Func[P]
 	if levels.RestorationType(lr.typ) == levels.RestorationWiener {
 		fl := &params.Filter
@@ -603,7 +604,7 @@ func (f *frameContext[P]) lrStripe(pl int, pOff int, left [][4]P, x, y, unitW, r
 		} else {
 			edges &^= looprestoration.HaveBottom
 		}
-		fn(data[pOff:], stride, left, f.lf.lrLpfLine[pl], lpfOff, unitW, stripeH, &params, edges, f.bitdepthMax)
+		fn(data[pOff:], stride, left, f.lf.lrLpfLine[pl], lpfOff, unitW, stripeH, params, edges, f.bitdepthMax)
 		left = left[stripeH:]
 		y += stripeH
 		pOff += stripeH * stride
