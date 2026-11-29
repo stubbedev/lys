@@ -115,3 +115,30 @@ func TestRevalidateRefusesWhatItCannotHold(t *testing.T) {
 		t.Errorf("%d revalidated rules fit a Revalidation of %d", maxRevalidation+1, maxRevalidation)
 	}
 }
+
+func TestACustomPropertyReadingAVariableSubstitutesOncePerValue(t *testing.T) {
+	s := parseOne(t, `
+		window { --base: #102030; --ring: var(--base); --pad: calc(var(--gap, 2px) * 2); }
+		label { color: var(--ring); padding: var(--pad); }
+	`)
+	layers := []Layer{{Sheet: s, Priority: PriorityApplication}}
+	root := el("window")
+	lbl := root.add("label")
+	var sc Scratch
+	var rv, v Values
+	Compute(layers, root, nil, nil, Env{Rem: 16}, &sc, &rv)
+	Compute(layers, lbl, &rv, nil, Env{Rem: 16}, &sc, &v)
+	if v.Color != render.RGB(0x10, 0x20, 0x30) || v.Padding.Top != 4 {
+		t.Fatalf("color %08x padding %v, want the base color and 4px", uint32(v.Color), v.Padding)
+	}
+	ring, _ := rv.Vars.lookup("--ring")
+	again := testing.AllocsPerRun(20, func() {
+		Compute(layers, root, nil, nil, Env{Rem: 16}, &sc, &rv)
+	})
+	if got, _ := rv.Vars.lookup("--ring"); &got[0] != &ring[0] {
+		t.Error("recomputing the root substituted --ring into a new slice, want the kept one")
+	}
+	if again > 5 {
+		t.Errorf("recomputing custom properties that read variables allocates %v times, want only the environment's own", again)
+	}
+}

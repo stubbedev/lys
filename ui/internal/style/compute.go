@@ -404,6 +404,21 @@ func (c *varParses) add(p *varParse) {
 	c.ways[(c.next.Add(1)-1)%varParseWays].Store(p)
 }
 
+// tokens returns a kept copy of the substituted tokens ts, which the
+// caller's buffer holds: a custom property substituting alike keeps one
+// copy, shared by every environment holding it.
+func (c *varParses) tokens(ts []token) []token {
+	if p := c.find(ts, 0); p != nil {
+		return p.toks
+	}
+	p := &varParse{toks: slices.Clone(ts)}
+	if p.toks == nil {
+		p.toks = []token{}
+	}
+	c.add(p)
+	return p.toks
+}
+
 // applyMeta resolves the winning content/counter-reset/
 // counter-increment declarations — the meta declarations, which
 // cascade outside the longhand table. The counter set follows
@@ -855,8 +870,12 @@ func (sc *Scratch) resolveVars(parent *Vars) *Vars {
 		default:
 			ts = d.val
 			if d.hasVar {
-				ts, ok = substitute(nil, d.val, func(n string) ([]token, bool) { return resolve(n, depth+1) }, depth)
-				ts = trimWS(ts)
+				buf := &sc.customBufs[depth]
+				ts, ok = substitute((*buf)[:0], d.val, func(n string) ([]token, bool) { return resolve(n, depth+1) }, depth)
+				if ok {
+					*buf = ts[:0]
+					ts = d.subs.tokens(trimWS(ts))
+				}
 			}
 			// A registered property's value must match its syntax; one
 			// that does not is invalid at computed-value time and acts

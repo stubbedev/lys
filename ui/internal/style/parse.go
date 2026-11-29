@@ -96,7 +96,9 @@ type decl struct {
 	preRem float64
 	// subs caches the parses of a var() value by the tokens its
 	// substitution produced: nodes whose variables resolve alike parse
-	// it once. Nil for a var-free value.
+	// it once; a custom property's caches the substituted tokens
+	// themselves, which every environment resolving alike shares. Nil
+	// for a var-free value.
 	subs *varParses
 }
 
@@ -1349,6 +1351,9 @@ func (p *parser) declaration(ts []token) (decl, bool) {
 	d := decl{name: name, val: val, hasVar: containsVar(val), wide: wideOf(val), important: imp, order: p.order}
 	if strings.HasPrefix(name, "--") {
 		d.custom = true
+		if d.hasVar {
+			d.subs = new(varParses)
+		}
 		return d, true
 	}
 	lname := strings.ToLower(name)
