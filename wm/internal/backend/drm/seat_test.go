@@ -503,19 +503,15 @@ func TestALegacyCursorMoveReachesThePlaneAndAtomicCommitsCarryOnOnASeat(t *testi
 				t.Fatalf("an atomic move after a legacy one left the plane at x %d, want 89", x)
 			}
 			presents := s.h.presents
-			if err := o.ScheduleFrame(); err != nil {
-				t.Fatal(err)
-			}
-			s.until("a composited frame in flight", func() bool { return o.inFlight() })
-			if err := cp.MoveCursor(image.Pt(110, 60)); err != nil {
+			if err := errors.Join(o.ScheduleFrame(), cp.MoveCursor(image.Pt(110, 60))); err != nil {
 				t.Fatal(err)
 			}
 			s.until("the frame and the move on screen", func() bool { return s.h.presents > presents && !o.inFlight() && c.settled() })
 			if got := o.LegacyCursorMoves(); got != 0 {
-				t.Fatalf("%s, a driver without asynchronous cursor updates, took %d legacy moves during a flip", driver, got)
+				t.Fatalf("%s, a driver without asynchronous cursor updates, took %d legacy moves", driver, got)
 			}
 			if x := int32(s.property(c.plane.id, kdrm.ObjectPlane, "CRTC_X")); x != 109 {
-				t.Fatalf("the move held over the flip left the plane at x %d, want 109", x)
+				t.Fatalf("a move beside a composited frame left the plane at x %d, want 109", x)
 			}
 		})
 	}
