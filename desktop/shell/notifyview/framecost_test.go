@@ -92,10 +92,9 @@ func TestPopupFrameCostReport(t *testing.T) {
 // a notification popup, at the owner's scale through the GPU path's
 // recording: a frame of the card sliding in or out paints at most the
 // popup's surface and records and allocates within the budgets of its
-// direction, 1.2 times what it measured (the enter re-records the
-// card, about 100 ops and 9 allocations; the exit composites the kept
-// layer in 2 ops and 3), and the card resting shown paints nothing. It
-// counts work, never time.
+// direction, 1.2 times what it measured (either way the card records
+// once and its frames composite it, in 2 ops and 3 allocations), and
+// the card resting shown paints nothing. It counts work, never time.
 func TestPopupSlideFramesDoBoundedWork(t *testing.T) {
 	d, rev, anims := framePopup(t, treetest.DrawRecorded, treetest.ReportSizes[0].Num)
 	surface := d.DeviceRect(rev.Parent().(widget.Boundser).Bounds())
@@ -106,7 +105,7 @@ func TestPopupSlideFramesDoBoundedWork(t *testing.T) {
 		s      treetest.Scenario
 		ops    int
 		allocs uint64
-	}{{in, 122, 11}, {out, 3, 4}} {
+	}{{in, 3, 4}, {out, 3, 4}} {
 		s := c.s
 		if treetest.Max(s, func(f treetest.FrameStat) int { return f.Painted }) == 0 {
 			t.Errorf("%s painted nothing in %d frames: no transition played", s.Name, len(s.Frames))

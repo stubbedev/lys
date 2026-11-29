@@ -311,13 +311,18 @@ func TestRevealerCollapsingSlideGrowsWithItsProgress(t *testing.T) {
 	if sz.W != 40 || sz.H < 6 || sz.H > 14 {
 		t.Fatalf("mid-slide measures %v, want about half the child's 20px height", sz)
 	}
-	// Entering from above: the child's bottom rides the slot's bottom.
-	if want := (render.Rect{X: 20, Y: 20 + sz.H - 20, W: 40, H: 20}); leaf.bounds != want {
+	// The child rests at the slot's start, full size, so it records
+	// once; entering from above, its bottom rides the slot's bottom in
+	// paint.
+	if want := (render.Rect{X: 20, Y: 20, W: 40, H: 20}); leaf.bounds != want {
 		t.Errorf("child arranged at %v, want %v", leaf.bounds, want)
 	}
 	cv := paintReveal(r)
 	if redAt(cv, 30, 20+sz.H-1) != 255 {
 		t.Error("the slot's last row is not drawn")
+	}
+	if got := lit(cv, render.Rect{X: 20, Y: 20 + sz.H, W: 40, H: 20}); got != 0 {
+		t.Errorf("%d px drawn below the slot; the child is clipped to it", got)
 	}
 	if got := lit(cv, render.Rect{X: 20, Y: 0, W: 40, H: 20}); got != 0 {
 		t.Errorf("%d px drawn above the slot; the child is clipped to it", got)
@@ -337,26 +342,70 @@ func TestRevealerCollapsingSlideGrowsWithItsProgress(t *testing.T) {
 	}
 }
 
-func TestRevealerCollapsingSlidesPlaceTheirLeadingEdge(t *testing.T) {
+// halvesLeaf is a 40x20 child whose first half along its slide is red
+// and its second blue, so a slot that shows part of it shows which.
+type halvesLeaf struct {
+	solidLeaf
+	vertical bool
+}
+
+func (h *halvesLeaf) Paint(cv *render.Canvas) {
+	h.paints++
+	first, second := h.bounds, h.bounds
+	if h.vertical {
+		first.H /= 2
+		second.Y, second.H = first.Y+first.H, h.bounds.H-first.H
+	} else {
+		first.W /= 2
+		second.X, second.W = first.X+first.W, h.bounds.W-first.W
+	}
+	cv.FillRect(first, render.RGB(255, 0, 0))
+	cv.FillRect(second, render.RGB(0, 0, 255))
+}
+
+// A collapsing slide shows its leading edge in the growing slot: from
+// above or the left the child's far half, from below or the right its
+// near half, drawn from the child it recorded once, at rest in the
+// slot's start, while it slides.
+func TestRevealerCollapsingSlidesShowTheirLeadingEdge(t *testing.T) {
 	c := pinAnimClock(t)
 	for _, tc := range []struct {
-		tr   RevealTransition
-		want func(sz Size) render.Rect
+		tr  RevealTransition
+		red bool
 	}{
-		{RevealSlideUp, func(sz Size) render.Rect { return render.Rect{X: 20, Y: 20, W: 40, H: 20} }},
-		{RevealSlideRight, func(sz Size) render.Rect { return render.Rect{X: 20 + sz.W - 40, Y: 20, W: 40, H: 20} }},
-		{RevealSlideLeft, func(sz Size) render.Rect { return render.Rect{X: 20, Y: 20, W: 40, H: 20} }},
+		{RevealSlideUp, true},
+		{RevealSlideDown, false},
+		{RevealSlideLeft, true},
+		{RevealSlideRight, false},
 	} {
-		r, leaf := collapsingAt(t, c, tc.tr)
+		leaf := &halvesLeaf{vertical: tc.tr == RevealSlideUp || tc.tr == RevealSlideDown}
+		leaf.sz = Size{W: 40, H: 20}
+		r := NewRevealer(leaf)
+		c.host(t, r)
+		r.SetTransition(tc.tr)
+		r.SetDuration(100 * time.Millisecond)
+		r.SetCollapse(true)
+		relayout(r)
 		r.SetRevealed(true)
-		advance(c, 50*time.Millisecond)
-		sz := relayout(r)
-		horizontal := tc.tr != RevealSlideUp
-		if horizontal && (sz.H != 20 || sz.W < 12 || sz.W > 28) || !horizontal && (sz.W != 40 || sz.H < 6 || sz.H > 14) {
-			t.Errorf("transition %d mid-slide measures %v", tc.tr, sz)
+		frames := 0
+		for _, d := range []time.Duration{40, 20, 20} {
+			advance(c, d*time.Millisecond)
+			relayout(r)
+			paintReveal(r)
+			frames++
 		}
-		if want := tc.want(sz); leaf.bounds != want {
-			t.Errorf("transition %d child at %v, want %v", tc.tr, leaf.bounds, want)
+		sz := relayout(r)
+		cv := paintReveal(r)
+		if leaf.bounds != (render.Rect{X: 20, Y: 20, W: 40, H: 20}) {
+			t.Errorf("transition %d: child arranged at %v, want its rest in the slot", tc.tr, leaf.bounds)
+		}
+		mid := render.Rect{X: 20, Y: 20, W: sz.W, H: sz.H}
+		x, y := mid.X+mid.W/2, mid.Y+mid.H/2
+		if got := redAt(cv, x, y) == 255; got != tc.red {
+			t.Errorf("transition %d: the slot %v shows red %v at its middle, want %v", tc.tr, mid, got, tc.red)
+		}
+		if leaf.paints != 1 {
+			t.Errorf("transition %d: the child painted %d times over %d frames of its slide, want once", tc.tr, leaf.paints, frames+1)
 		}
 		c.drive()
 	}
@@ -472,7 +521,9 @@ func TestRevealerFadeAtItsSurfaceRootPaintsNoChild(t *testing.T) {
 	}
 }
 
-func TestRevealerFadeWithoutSurfaceAlphaPaintsTheChild(t *testing.T) {
+// A fade the surface does not take paints through its frames from the
+// child it recorded once, composited at the fade's opacity.
+func TestRevealerFadeWithoutSurfaceAlphaCompositesTheChildItRecorded(t *testing.T) {
 	c := pinAnimClock(t)
 	r, leaf := revealerAt(t, c, RevealFade)
 	SetSurfaceFade(func(Widget, float64) bool { return false })
@@ -488,8 +539,8 @@ func TestRevealerFadeWithoutSurfaceAlphaPaintsTheChild(t *testing.T) {
 	if red := redAt(paintReveal(r), 30, 30); red < 100 || red > 160 {
 		t.Errorf("half-faded red = %d, want about half", red)
 	}
-	if frames := driveFrames(c, r); leaf.paints < frames {
-		t.Errorf("a fade without surface alpha painted the child %d times over %d frames", leaf.paints, frames)
+	if frames := driveFrames(c, r); leaf.paints != 1 {
+		t.Errorf("a fade without surface alpha painted the child %d times over %d frames, want once", leaf.paints, frames+1)
 	}
 }
 

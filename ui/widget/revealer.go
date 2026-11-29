@@ -388,9 +388,23 @@ func (r *Revealer) Arrange(rect render.Rect) {
 		if r.vertical() {
 			r.full.H = measureChild(r, r.child, Column, rect.W).Nat
 		}
-		rect = r.childRect(rect)
+		rect = r.restRect(rect)
 	}
 	arrangeChild(r.child, rect)
+}
+
+// restRect is where a collapsing slide's child lies in slot: at the
+// slot's start, its full size along the slide. The slide moves its
+// paint to childRect, never its layout, so the child records once and
+// its frames composite it.
+func (r *Revealer) restRect(slot render.Rect) render.Rect {
+	c := slot
+	if r.vertical() {
+		c.H = max(r.full.H, slot.H)
+	} else {
+		c.W = max(r.full.W, slot.W)
+	}
+	return c
 }
 
 // childRect places a collapsing slide's child in slot: entering from
@@ -429,9 +443,10 @@ func (r *Revealer) Paint(cv *render.Canvas) {
 		fadeSurface(r, 1)
 		r.surfaceAlpha = false
 	}
-	// Only a transformed frame keeps the layer, a full-canvas buffer:
-	// at rest, hidden or fading, the child paints directly, but for the
-	// frame a transform lands on, which composites the layer once more.
+	// Only a transformed, faded or slid frame keeps the layer, a
+	// full-canvas buffer: at rest or hidden the child paints directly,
+	// but for the frame a transition lands on, which composites the
+	// layer once more.
 	layer := r.layer
 	r.layer = nil
 	defer func() {
@@ -461,17 +476,8 @@ func (r *Revealer) Paint(cv *render.Canvas) {
 		r.painted = r.bounds
 		r.drawnOpaque = true
 		return
-	case r.shownTransition() == RevealFade:
-		prev := cv.PushAlpha(p)
-		PaintChild(cv, r.child)
-		cv.PopAlpha(prev)
-		r.painted = r.bounds
-		return
 	case r.collapses():
-		// The arrangement already slid the child: clip it to the slot.
-		prev := cv.PushClip(r.bounds)
-		PaintChild(cv, r.child)
-		cv.PopClip(prev)
+		r.paintSlid(cv, layer)
 		r.painted = r.bounds
 		return
 	}
@@ -495,7 +501,29 @@ func (r *Revealer) Paint(cv *render.Canvas) {
 		return
 	}
 	cv.Composite(r.layer, dev, m, alpha)
-	r.painted = r.logical(cv, m.MapBounds(dev))
+	r.painted = r.bounds
+	if m != render.Identity {
+		r.painted = r.logical(cv, m.MapBounds(dev))
+	}
+}
+
+// paintSlid draws a collapsing slide's frame: the child, recorded into
+// the layer at its rest rect when the layer no longer holds it,
+// composited at whole device pixels where the slide has it, clipped to
+// the slot.
+func (r *Revealer) paintSlid(cv *render.Canvas, layer *render.Layer) {
+	rest := cv.MapRect(r.restRect(r.bounds))
+	at := cv.MapRect(r.childRect(r.bounds))
+	if r.reuses(cv, layer, rest) {
+		r.layer = layer
+	} else {
+		r.subDamaged, r.stamp = false, layerStampOf(cv, rest)
+		r.layer = cv.Layer(layer, rest)
+		r.child.Paint(r.layer.Canvas())
+	}
+	prev := cv.PushClipDevice(cv.MapRect(r.bounds))
+	cv.Composite(r.layer, rest, render.Translate(float64(at.X-rest.X), float64(at.Y-rest.Y)), 1)
+	cv.PopClip(prev)
 }
 
 // logical maps a device rect back to logical pixels, rounded outward.

@@ -709,14 +709,15 @@ func TestOsdFadesAsSurfaceOpacity(t *testing.T) {
 }
 
 // Where the compositor cannot fade the surface the OSD still fades, by
-// painting the card through each frame's alpha.
+// drawing each frame itself: the card it recorded composited at the
+// frame's alpha.
 func TestOsdFadesByPaintingWithoutSurfaceOpacity(t *testing.T) {
-	h, leaf, fades, frame := fadeHarness(t, false, config.AnimationFade)
+	h, _, fades, frame := fadeHarness(t, false, config.AnimationFade)
 	h.osd.face.view.Root().Finish()
-	frame()
-	if leaf.paints == 0 {
-		t.Error("a fade without surface opacity never repainted the card")
+	if _, any := widget.CollectDamage(h.opened[0].cfg.Root); !any {
+		t.Error("a fade without surface opacity drew no frame of the card")
 	}
+	frame()
 	if len(*fades) != 0 {
 		t.Errorf("surface opacities %v without a compositor to take them", *fades)
 	}
