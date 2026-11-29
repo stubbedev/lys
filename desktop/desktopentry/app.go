@@ -94,15 +94,39 @@ func walk(dirs []string) []entryFile {
 // Hidden, when its TryExec or its Exec program is not installed, or
 // when its Exec does not parse - gio's load_from_keyfile rules, so a
 // remnant of an uninstalled package does not show.
-func AllApps(dirs []string) []App {
-	var apps []App
+func AllApps(dirs []string) []App { return Installed(dirs).Apps }
+
+// Entries are what the application dirs install: the apps AllApps
+// lists, and the Type=Link entries gio's app list skips, which a
+// launcher shows too.
+type Entries struct {
+	Apps  []App
+	Links []Link
+}
+
+// Installed is every app and link of the application dirs, each file
+// read once, earlier dirs winning a desktop id. A link is a top-level
+// entry of its dir with a name and a URL, neither NoDisplay nor Hidden.
+func Installed(dirs []string) Entries {
+	var out Entries
 	onPath := pathPrograms()
 	for _, f := range walk(dirs) {
-		if app, ok := loadApp(f.id, f.path, onPath); ok {
-			apps = append(apps, app)
+		kf, err := LoadKeyFile(f.path)
+		if err != nil || !kf.HasGroup(DesktopGroup) {
+			continue
+		}
+		switch t, _ := kf.String(DesktopGroup, "Type"); t {
+		case "Application":
+			if app, ok := appOf(f.id, f.path, kf, onPath); ok {
+				out.Apps = append(out.Apps, app)
+			}
+		case "Link":
+			if link, ok := linkOf(f, kf); ok {
+				out.Links = append(out.Links, link)
+			}
 		}
 	}
-	return apps
+	return out
 }
 
 // FindApp looks one desktop id up in the application dirs.
@@ -146,6 +170,12 @@ func loadApp(id, path string, onPath func(program string) bool) (App, bool) {
 	if t, _ := kf.String(DesktopGroup, "Type"); t != "Application" {
 		return App{}, false
 	}
+	return appOf(id, path, kf, onPath)
+}
+
+// appOf is the Type=Application entry kf, read from path, when gio's
+// load rules let it load.
+func appOf(id, path string, kf *KeyFile, onPath func(program string) bool) (App, bool) {
 	if kf.Bool(DesktopGroup, "Hidden") {
 		return App{}, false
 	}
@@ -643,56 +673,26 @@ func (a App) activate(method string, args []any, activationToken string) error {
 // App does not model.
 func (a App) String(key string) (string, bool) { return a.file.String(DesktopGroup, key) }
 
-// Links lists the Type=Link entries gio's app list skips, earlier dirs
-// winning a desktop id; NoDisplay and Hidden ones are left out, and an
-// entry without a name or URL is not a link.
-func Links(dirs []string) []Link {
-	var out []Link
-	for _, f := range walkFlat(dirs) {
-		kf, err := LoadKeyFile(f.path)
-		if err != nil {
-			continue
-		}
-		if t, _ := kf.String(DesktopGroup, "Type"); t != "Link" {
-			continue
-		}
-		if kf.Bool(DesktopGroup, "NoDisplay") || kf.Bool(DesktopGroup, "Hidden") {
-			continue
-		}
-		name, ok := kf.LocaleString(DesktopGroup, "Name")
-		if !ok {
-			continue
-		}
-		url, ok := kf.String(DesktopGroup, "URL")
-		if !ok {
-			continue
-		}
-		icon, _ := kf.String(DesktopGroup, "Icon")
-		out = append(out, Link{ID: f.id, Name: name, URL: url, Icon: icon})
+// linkOf is the Type=Link entry kf of f, when it is a link a launcher
+// shows: top-level in its dir, named, with a URL, and neither NoDisplay
+// nor Hidden.
+func linkOf(f entryFile, kf *KeyFile) (Link, bool) {
+	if filepath.Base(f.path) != f.id {
+		return Link{}, false
 	}
-	return out
-}
-
-// walkFlat lists the top-level .desktop files of each dir, without
-// recursing, the earlier dir winning a file name.
-func walkFlat(dirs []string) []entryFile {
-	seen := map[string]bool{}
-	var out []entryFile
-	for _, dir := range dirs {
-		names, err := dirNames(dir)
-		if err != nil {
-			continue
-		}
-		slices.Sort(names)
-		for _, name := range names {
-			if filepath.Ext(name) != ".desktop" || seen[name] {
-				continue
-			}
-			seen[name] = true
-			out = append(out, entryFile{id: name, path: filepath.Join(dir, name)})
-		}
+	if kf.Bool(DesktopGroup, "NoDisplay") || kf.Bool(DesktopGroup, "Hidden") {
+		return Link{}, false
 	}
-	return out
+	name, ok := kf.LocaleString(DesktopGroup, "Name")
+	if !ok {
+		return Link{}, false
+	}
+	url, ok := kf.String(DesktopGroup, "URL")
+	if !ok {
+		return Link{}, false
+	}
+	icon, _ := kf.String(DesktopGroup, "Icon")
+	return Link{ID: f.id, Name: name, URL: url, Icon: icon}, true
 }
 
 // Describe names the app a desktop-portal request comes from, for the

@@ -32,6 +32,22 @@ var frameIcons = []string{"ld-search-symbolic", "ld-calculator-symbolic", "ld-gl
 // num/120 and settled open.
 func framePanel(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize) (*panelHarness, *panel, *treetest.Frames) {
 	t.Helper()
+	h, d := frameApps240(t, mode, size)
+	p, _ := h.openPanel()
+	p.v.list.setScale(size.Num, 120)
+	h.typed(p, "e")
+	h.until("the applications", func() bool { return len(p.frame.Rows) >= 8 })
+	settleFrames(t, h, p, d)
+	h.typed(p, "")
+	settleFrames(t, h, p, d)
+	return h, p, d
+}
+
+// frameApps240 is a launcher over 240 installed applications, the
+// owner's animations on, whose panel opens in a frame driver at w x h
+// and scale num/120.
+func frameApps240(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize) (*panelHarness, *treetest.Frames) {
+	t.Helper()
 	treetest.PinFrameClock(t)
 	useBundledIcons(t)
 	h := newPanelHarness(t)
@@ -55,15 +71,7 @@ func framePanel(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize) 
 	h.cfg.Launcher.Search.Previews = false
 	h.cfg.Launcher.Lines = 5
 	h.s.d.Sheet = apptheme.New(h.cfg).Sheet
-	d := hostFrames(t, h, mode, size)
-	p, _ := h.openPanel()
-	p.v.list.setScale(size.Num, 120)
-	h.typed(p, "e")
-	h.until("the applications", func() bool { return len(p.frame.Rows) >= 8 })
-	settleFrames(t, h, p, d)
-	h.typed(p, "")
-	settleFrames(t, h, p, d)
-	return h, p, d
+	return h, hostFrames(t, h, mode, size)
 }
 
 // hostFrames hosts the surface h opens next in a frame driver at w x h

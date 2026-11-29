@@ -51,8 +51,8 @@ func (*Apps) Whole() {}
 
 // Load implements Provider.
 func (a *Apps) Load(_ context.Context, publish func([]Entry)) {
-	apps := desktopentry.AllApps(a.dirs)
-	links := desktopentry.Links(a.dirs)
+	installed := desktopentry.Installed(a.dirs)
+	apps, links := installed.Apps, installed.Links
 	entries := make([]Entry, 0, len(apps)+len(links))
 	for i := range apps {
 		app := &apps[i]

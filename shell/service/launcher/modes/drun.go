@@ -132,8 +132,8 @@ func (d *Drun) Load(context.Context) launcher.ModeState {
 	if d.history != nil {
 		frecency, _ = d.history.Frecency("drun")
 	}
-	rows := d.collectApps()
-	rows = append(rows, d.collectLinks()...)
+	installed := desktopentry.Installed(d.dirs)
+	rows := append(d.appRows(installed.Apps), d.linkRows(installed.Links)...)
 	slices.SortStableFunc(rows, func(a, b drunRow) int {
 		wa, wb := frecency[a.entry.desktopID], frecency[b.entry.desktopID]
 		if wa != wb {
@@ -209,9 +209,9 @@ func categoryAllowed(categories string, cfg DrunConfig) bool {
 	return false
 }
 
-func (d *Drun) collectApps() []drunRow {
+func (d *Drun) appRows(apps []desktopentry.App) []drunRow {
 	var rows []drunRow
-	for _, app := range desktopentry.AllApps(d.dirs) {
+	for _, app := range apps {
 		if !app.ShouldShow() || !categoryAllowed(app.Categories(), d.cfg) {
 			continue
 		}
@@ -276,11 +276,11 @@ func iconSource(raw string) launcher.Icon {
 	return launcher.IconName(raw)
 }
 
-// collectLinks lists Type=Link entries, which rofi shows and opens with
+// linkRows are the Type=Link entries, which rofi shows and opens with
 // -drun-url-launcher.
-func (d *Drun) collectLinks() []drunRow {
+func (d *Drun) linkRows(links []desktopentry.Link) []drunRow {
 	var rows []drunRow
-	for _, l := range desktopentry.Links(d.dirs) {
+	for _, l := range links {
 		item := launcher.Item{
 			Display:   launcher.Render(d.cfg.DisplayFormat, launcher.Values(map[string]string{"name": pango.Escape(l.Name)})),
 			MatchText: l.Name + " " + l.URL,

@@ -334,11 +334,20 @@ func TestActions(t *testing.T) {
 	}
 }
 
-func TestLinks(t *testing.T) {
+// Installed lists the apps AllApps does and the top-level links a
+// launcher shows; a nested link, a hidden one and one without a URL are
+// not.
+func TestInstalledListsAppsAndLinks(t *testing.T) {
 	dir, _ := appsFixture(t)
-	links := Links([]string{dir})
-	if len(links) != 1 || links[0].URL != "https://example.com" || links[0].ID != "link.desktop" {
-		t.Errorf("links = %+v", links)
+	write(t, dir, "kde/nested.desktop", "[Desktop Entry]\nType=Link\nName=Nested\nURL=https://nested.example\n")
+	write(t, dir, "hiddenlink.desktop", "[Desktop Entry]\nType=Link\nName=Hidden\nHidden=true\nURL=https://hidden.example\n")
+	write(t, dir, "nourl.desktop", "[Desktop Entry]\nType=Link\nName=No URL\n")
+	got := Installed([]string{dir})
+	if len(got.Links) != 1 || got.Links[0].URL != "https://example.com" || got.Links[0].ID != "link.desktop" || got.Links[0].Name != "Example" {
+		t.Errorf("links = %+v, want the one top-level link", got.Links)
+	}
+	if apps := AllApps([]string{dir}); len(got.Apps) != len(apps) {
+		t.Errorf("Installed lists %d apps, AllApps %d", len(got.Apps), len(apps))
 	}
 }
 
