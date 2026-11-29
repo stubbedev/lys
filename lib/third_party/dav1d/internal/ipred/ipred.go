@@ -584,11 +584,8 @@ func ipredFilter[P levels.Pixel](dst []P, stride int, tlIn []P, off, width, heig
 	for y := 0; y < height; y += 2 {
 		for x := 0; x < width; x += 4 {
 			var p0, p5, p6 int
-			var top []P
-			switch {
-			case y == 0:
-				top = tlIn[off+1+x : off+5+x]
-			default:
+			top := tlIn[off+1+x : off+5+x]
+			if y > 0 {
 				top = dst[(y-1)*stride+x : (y-1)*stride+x+4]
 			}
 			switch {

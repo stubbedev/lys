@@ -2,6 +2,7 @@ package ipred
 
 import (
 	"fmt"
+	"strconv"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/dsptest"
@@ -112,7 +113,7 @@ func runPredLines[P levels.Pixel](t *testing.T, lines []dsptest.Line) map[[2]str
 
 func checkCoverage(t *testing.T, kind string, fns []bool, modes map[[2]string]bool) {
 	for m, ok := range fns {
-		if ok && !modes[[2]string{kind, fmt.Sprint(m)}] {
+		if ok && !modes[[2]string{kind, strconv.Itoa(m)}] {
 			t.Errorf("%s mode %d has no golden vectors", kind, m)
 		}
 	}

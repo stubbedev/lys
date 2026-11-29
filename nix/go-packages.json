@@ -5311,6 +5311,7 @@
     ],
     "testExternal": [
       "fmt",
+      "strconv",
       "testing"
     ]
   },
