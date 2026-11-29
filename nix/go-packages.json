@@ -5251,6 +5251,27 @@
       "testing"
     ]
   },
+  "lib/third_party/dav1d": {
+    "imports": [
+      "lib/third_party/dav1d/internal/decode",
+      "lib/third_party/dav1d/internal/levels"
+    ],
+    "external": [
+      "fmt"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "bytes",
+      "crypto/md5",
+      "encoding/binary",
+      "encoding/hex",
+      "os",
+      "path/filepath",
+      "testing"
+    ]
+  },
   "lib/third_party/dav1d/internal/cdef": {
     "imports": [
       "lib/third_party/dav1d/internal/levels"
@@ -5265,6 +5286,43 @@
     "testExternal": [
       "fmt",
       "slices",
+      "testing"
+    ]
+  },
+  "lib/third_party/dav1d/internal/cdf": {
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/third_party/dav1d/internal/decode": {
+    "imports": [
+      "lib/third_party/dav1d/internal/cdef",
+      "lib/third_party/dav1d/internal/cdf",
+      "lib/third_party/dav1d/internal/filmgrain",
+      "lib/third_party/dav1d/internal/ipred",
+      "lib/third_party/dav1d/internal/itx",
+      "lib/third_party/dav1d/internal/levels",
+      "lib/third_party/dav1d/internal/loopfilter",
+      "lib/third_party/dav1d/internal/looprestoration",
+      "lib/third_party/dav1d/internal/mc",
+      "lib/third_party/dav1d/internal/msac",
+      "lib/third_party/dav1d/internal/obu",
+      "lib/third_party/dav1d/internal/warpmv",
+      "lib/third_party/dav1d/internal/wedge"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "math/bits",
+      "sync"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -5380,6 +5438,34 @@
     "testExternal": [
       "fmt",
       "path/filepath",
+      "testing"
+    ]
+  },
+  "lib/third_party/dav1d/internal/msac": {
+    "external": [
+      "math/bits"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/third_party/dav1d/internal/obu": {
+    "imports": [
+      "lib/third_party/dav1d/internal/levels"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "math",
+      "math/bits"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
       "testing"
     ]
   },

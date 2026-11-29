@@ -1,0 +1,30 @@
+AV1 streams and the md5 the dav1d 1.5.3 CLI computes over their decoded
+pictures (md5.txt; `dav1d --muxer md5` hashes each plane's rows, 16-bit
+little-endian samples above 8 bits). The tools are nixpkgs' libaom 3.15.2
+(aomenc), libavif 1.4.2 (avifenc) and dav1d 1.5.3 built with its tools
+(`dav1d.override { withTools = true; }`).
+
+Source pictures are synthetic: gen_y4m.py W H FRAMES DEPTH CHROMA MOTION
+draws gradients, sinusoidal textures, noise, glyph-like patterns and a
+moving rectangle, panned ("pan"), rotated and zoomed ("warp") or still
+("none") from frame to frame. The script is in this directory.
+
+aomenc streams: `aomenc --obu --limit=FRAMES -o NAME.obu ARGS SRC.y4m`
+avifenc streams: `avifenc -c aom ARGS SRC.y4m NAME.avif`, then the mdat
+box's payload (the AV1 sequence header and frame OBUs) as NAME.obu.
+Reference: `dav1d -q --strict 0 --filmgrain 1 -i NAME.obu -o NAME.md5`
+(with `--demuxer section5` for the avifenc ones).
+
+name         source (W H FRAMES DEPTH CHROMA MOTION)  encoder arguments
+intra8       160 96 1 8 420 none     aomenc --cpu-used=4 --end-usage=q --cq-level=30
+intra10      160 96 1 10 420 none    aomenc --cpu-used=4 --end-usage=q --cq-level=30 --bit-depth=10 --input-bit-depth=10
+intra12_420  128 80 1 12 420 none    aomenc --cpu-used=4 --end-usage=q --cq-level=30 --profile=2 --bit-depth=12 --input-bit-depth=12
+intra12_444  128 80 1 12 444 none    avifenc -s 6 -q 60
+intra8_444   128 80 1 8 444 none     aomenc --cpu-used=4 --end-usage=q --cq-level=30 --profile=1 --i444
+intra10_422  128 80 1 10 422 none    aomenc --cpu-used=4 --end-usage=q --cq-level=30 --profile=2 --bit-depth=10 --input-bit-depth=10 --i422
+mono8        128 80 1 8 420 none     aomenc --cpu-used=4 --end-usage=q --cq-level=30 --monochrome
+lossless8    96 64 1 8 420 none      aomenc --cpu-used=4 --lossless=1
+screen8      160 96 1 8 444 none     aomenc --cpu-used=2 --end-usage=q --cq-level=20 --profile=1 --tune-content=screen --enable-palette=1 --enable-intrabc=1
+superres8    160 96 1 8 420 none     aomenc --cpu-used=4 --end-usage=q --cq-level=30 --superres-mode=1 --superres-denominator=13 --superres-kf-denominator=13 --enable-restoration=1
+grain8       128 80 1 8 420 none     aomenc --cpu-used=4 --end-usage=q --cq-level=30 --film-grain-test=1
+grain10      128 80 1 10 420 none    aomenc --cpu-used=4 --end-usage=q --cq-level=30 --film-grain-test=2 --bit-depth=10 --input-bit-depth=10
