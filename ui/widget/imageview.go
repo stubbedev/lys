@@ -1,12 +1,12 @@
 package widget
 
 import (
-	"errors"
 	"fmt"
 	"image"
 	"image/draw"
 	"iter"
 	"math"
+	"sync/atomic"
 
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
@@ -64,10 +64,10 @@ type ImageView struct {
 	tileKeys []string
 	level    *imageViewLevel
 	// shown is the level the view last drew whole, -1 before its first
-	// paint and shownStandIn while it draws a stand-in; preparing, that a
-	// goroutine is making a new level's tiles.
-	shown     int
-	preparing bool
+	// paint and shownStandIn while it draws a stand-in; job, the goroutine
+	// making a new level's tiles, nil when none does.
+	shown int
+	job   *imageViewJob
 	// size is the stored picture's size, whatever src is; standIn, a
 	// downscaled copy src stood for until Refine, kept while the
 	// picture's own tiles come, its tiles keyed standInKey.
@@ -81,11 +81,55 @@ type ImageView struct {
 	pinch   imageViewPinch
 }
 
+// imageViewLevel is a copy of the source downsampled by 1<<shrink, its
+// pixels off the Go heap, freed when the last of its holders, the view
+// and the goroutines reading it, releases it.
 type imageViewLevel struct {
 	shrink int
 	img    *image.RGBA
 	mem    memory.Slice[byte]
+	refs   atomic.Int32
 }
+
+// newImageViewLevel returns an unfilled level shrink of a source of
+// bounds b, held once by its caller.
+func newImageViewLevel(shrink int, b image.Rectangle) (*imageViewLevel, error) {
+	w, h := levelSize(b, shrink)
+	mem, err := memory.MakeSlice[byte](&imageViewPixels, 4*w*h)
+	if err != nil {
+		return nil, fmt.Errorf("widget: ImageView: a %dx%d level: %w", w, h, err)
+	}
+	l := &imageViewLevel{shrink: shrink, img: &image.RGBA{Pix: mem.Elems(), Stride: 4 * w, Rect: image.Rect(0, 0, w, h)}, mem: mem}
+	l.refs.Store(1)
+	return l, nil
+}
+
+// hold holds l once more, for a holder that already holds it to hand on.
+func (l *imageViewLevel) hold() *imageViewLevel {
+	l.refs.Add(1)
+	return l
+}
+
+// release lets go of one hold on l, freeing its pixels with the last.
+func (l *imageViewLevel) release() {
+	n := l.refs.Add(-1)
+	switch {
+	case n > 0:
+		return
+	case n < 0:
+		panic(fmt.Sprintf("widget: ImageView: a level shrunk %d released once more than held", l.shrink))
+	}
+	if err := memory.FreeSlice(&imageViewPixels, l.mem); err != nil {
+		panic(fmt.Sprintf("widget: ImageView: freeing a %d byte level: %v", l.mem.Len(), err))
+	}
+	if err := imageViewPixels.Trim(); err != nil {
+		imageWarn(fmt.Errorf("widget: ImageView: returning a freed level's pages: %w", err))
+	}
+}
+
+// imageViewJob is a goroutine making a level's tiles off the loop; stop
+// tells it the view let go of them, so it makes no more.
+type imageViewJob struct{ stop atomic.Bool }
 
 type imageViewState struct {
 	fit    bool
@@ -109,8 +153,10 @@ type imageViewPinch struct {
 // NewImageView returns a view of img, stored in orientation o (what
 // exif.Read says of its file, exif.TopLeft for a picture without one),
 // fitted into its box. The view reads img until SetImage replaces it or
-// the view leaves the screen for good; treat it as read-only. A nil img
-// shows nothing.
+// the view leaves the screen for good, and the goroutines making its
+// tiles until they end, which render.Retire waits for: free memory img
+// holds off the Go heap through render.Retire. Treat it as read-only. A
+// nil img shows nothing.
 func NewImageView(img image.Image, o exif.Orientation) *ImageView {
 	v := &ImageView{budget: DefaultImageViewBudget}
 	v.SetElement("imageview")
@@ -568,6 +614,10 @@ func (v *ImageView) levelKey(shrink int) string {
 }
 
 func (v *ImageView) dropTiles() {
+	if v.job != nil {
+		v.job.stop.Store(true)
+		v.job = nil
+	}
 	for _, k := range v.tileKeys {
 		imgcache.Default().InvalidateSource(k)
 	}
@@ -580,18 +630,7 @@ func (v *ImageView) freeLevel() {
 	}
 	level := v.level
 	v.level = nil
-	v.freeLevelOf(level)
-}
-
-// freeLevelOf returns level's pixels.
-func (v *ImageView) freeLevelOf(level *imageViewLevel) {
-	mem := level.mem
-	if err := memory.FreeSlice(&imageViewPixels, mem); err != nil {
-		panic(fmt.Sprintf("widget: ImageView: freeing a %d byte level: %v", mem.Len(), err))
-	}
-	if err := imageViewPixels.Trim(); err != nil {
-		imageWarn(fmt.Errorf("widget: ImageView: returning a freed level's pages: %w", err))
-	}
+	level.release()
 }
 
 func (v *ImageView) tileKey(shrink int) string {
@@ -633,17 +672,16 @@ func (v *ImageView) levelFor(shrink int) (*image.RGBA, error) {
 		return v.level.img, nil
 	}
 	v.freeLevel()
-	w, h := levelSize(v.src.Bounds(), shrink)
-	mem, err := memory.MakeSlice[byte](&imageViewPixels, 4*w*h)
+	level, err := newImageViewLevel(shrink, v.src.Bounds())
 	if err != nil {
-		return nil, fmt.Errorf("widget: ImageView: a %dx%d level: %w", w, h, err)
+		return nil, err
 	}
-	img := &image.RGBA{Pix: mem.Elems(), Stride: 4 * w, Rect: image.Rect(0, 0, w, h)}
-	if err := render.ResampleTo(img, v.src, v.src.Bounds()); err != nil {
-		return nil, errors.Join(fmt.Errorf("widget: ImageView: resampling a %dx%d level: %w", w, h, err), memory.FreeSlice(&imageViewPixels, mem))
+	if err := render.ResampleTo(level.img, v.src, v.src.Bounds()); err != nil {
+		level.release()
+		return nil, fmt.Errorf("widget: ImageView: resampling a %v level: %w", level.img.Rect.Size(), err)
 	}
-	v.level = &imageViewLevel{shrink: shrink, img: img, mem: mem}
-	return img, nil
+	v.level = level
+	return level.img, nil
 }
 
 // viewAxis places one axis of a level's tiles on the device: n level
@@ -792,10 +830,12 @@ const imageViewChunk = 16
 // each chunk landing in a frame of its own. A new level that is a copy
 // the view does not hold is made off the loop too when the old one is
 // the source itself, so the view never holds two copies; a crossing
-// between two copies makes the new one on the loop, as a first paint.
+// between two copies makes the new one on the loop, as a first paint,
+// holding the old one until the frame has drawn from it.
 func (v *ImageView) paintCrossing(cv *render.Canvas, clip render.Rect, place placement, shrink int, old, frame image.Image, index int, l *eventLoop) {
 	base, ready := v.readyLevel(shrink, frame)
 	if !ready && v.shown != 0 && v.shown != shownStandIn {
+		defer v.level.hold().release()
 		lvl, err := v.levelFor(shrink)
 		if err != nil {
 			imageWarn(err)
@@ -831,29 +871,36 @@ func (v *ImageView) paintCrossing(cv *render.Canvas, clip render.Rect, place pla
 		v.dropStandIn()
 		return
 	}
-	if !v.preparing {
-		v.preparing = true
+	if v.job == nil {
 		v.prepare(l, shrink, base, key, index, place, clip)
 	}
 }
 
 // prepare makes off the loop the tiles of level shrink, base, that the
 // clip shows, and the level first when base is nil, telling the loop to
-// draw again after each chunk.
+// draw again after each chunk. The goroutine holds what it reads, the
+// level and, through render.Hold, the source, until it ends, and stops
+// making tiles once the view lets go of them (dropTiles); the loop then
+// drops those it made.
 func (v *ImageView) prepare(l *eventLoop, shrink int, base image.Image, key string, index int, place placement, clip render.Rect) {
 	gen, src := v.gen, v.src
 	var level *imageViewLevel
-	if base == nil {
-		w, h := levelSize(src.Bounds(), shrink)
-		mem, err := memory.MakeSlice[byte](&imageViewPixels, 4*w*h)
+	fresh := base == nil
+	switch {
+	case fresh:
+		lvl, err := newImageViewLevel(shrink, src.Bounds())
 		if err != nil {
-			v.preparing = false
-			imageWarn(fmt.Errorf("widget: ImageView: a %dx%d level: %w", w, h, err))
+			imageWarn(err)
 			return
 		}
-		level = &imageViewLevel{shrink: shrink, img: &image.RGBA{Pix: mem.Elems(), Stride: 4 * w, Rect: image.Rect(0, 0, w, h)}, mem: mem}
+		level = lvl
+	case v.level != nil && base == image.Image(v.level.img):
+		level = v.level.hold()
 	}
+	job := &imageViewJob{}
+	v.job = job
 	settle := owe(styleRootOf(&v.node))
+	unhold := render.Hold()
 	redraw := func() {
 		if gen == v.gen {
 			v.Invalidate()
@@ -862,7 +909,11 @@ func (v *ImageView) prepare(l *eventLoop, shrink int, base image.Image, key stri
 	finish := func(err error) {
 		l.invoke(func() {
 			settle()
-			v.preparing = false
+			if v.job == job {
+				v.job = nil
+			} else {
+				imgcache.Default().InvalidateSource(key)
+			}
 			if err != nil {
 				imageWarn(err)
 			}
@@ -870,24 +921,32 @@ func (v *ImageView) prepare(l *eventLoop, shrink int, base image.Image, key stri
 		})
 	}
 	imageViewWork(func() {
+		defer unhold()
 		if level != nil {
+			defer level.release()
+		}
+		if fresh {
 			if err := render.ResampleTo(level.img, src, src.Bounds()); err != nil {
-				finish(errors.Join(fmt.Errorf("widget: ImageView: resampling a level: %w", err), memory.FreeSlice(&imageViewPixels, level.mem)))
+				finish(fmt.Errorf("widget: ImageView: resampling a %v level: %w", level.img.Rect.Size(), err))
 				return
 			}
+			adopted := level.hold()
 			l.invoke(func() {
 				if gen != v.gen {
-					v.freeLevelOf(level)
+					adopted.release()
 					return
 				}
 				v.freeLevel()
-				v.level = level
+				v.level = adopted
 			})
 			base = level.img
 		}
 		ax, ay := place.axes(base)
 		n := 0
 		for t := range ax.covering(ay, clip) {
+			if job.stop.Load() {
+				break
+			}
 			if _, err := tileRaster(base, place.o, key, index, ax, ay, t); err != nil {
 				finish(err)
 				return

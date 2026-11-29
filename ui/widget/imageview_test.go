@@ -6,7 +6,6 @@ import (
 	"image/color"
 	"math"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/exif"
@@ -431,28 +430,7 @@ func TestImageViewZoomsFromTheTilesItHolds(t *testing.T) {
 func TestImageViewMakesANewLevelOffTheLoop(t *testing.T) {
 	imgcache.Default().Reset()
 	t.Cleanup(imgcache.Default().Reset)
-	var queued []func()
-	var mu sync.Mutex
-	t.Cleanup(func() { SetInvoker(nil) })
-	SetInvoker(func(fn func()) {
-		mu.Lock()
-		queued = append(queued, fn)
-		mu.Unlock()
-	})
-	drain := func() int {
-		mu.Lock()
-		run := queued
-		queued = nil
-		mu.Unlock()
-		for _, fn := range run {
-			fn()
-		}
-		return len(run)
-	}
-	var work []func()
-	prevWork := imageViewWork
-	t.Cleanup(func() { imageViewWork = prevWork })
-	imageViewWork = func(f func()) { work = append(work, f) }
+	loop := newImageViewLoop(t)
 	src := largeGray(2400, 1800)
 	v := NewImageView(src, exif.TopLeft)
 	paintView(t, v, 400, 300)
@@ -468,12 +446,13 @@ func TestImageViewMakesANewLevelOffTheLoop(t *testing.T) {
 	if crossing.NRGBAAt(200, 150).A == 0 {
 		t.Error("the crossing frame left the picture blank under the tiles it lacked")
 	}
+	work := loop.takeWork()
 	if len(work) != 1 {
 		t.Fatalf("the crossing frame started %d pieces of work, want 1", len(work))
 	}
 	work[0]()
-	invokes := drain()
-	if v.preparing {
+	invokes := loop.drain()
+	if v.job != nil {
 		t.Fatal("the work's end did not reach the loop")
 	}
 	if invokes < 1 {
@@ -501,13 +480,7 @@ func TestImageViewMakesANewLevelOffTheLoop(t *testing.T) {
 func TestImageViewRefinesAStandInWithoutAJump(t *testing.T) {
 	imgcache.Default().Reset()
 	t.Cleanup(imgcache.Default().Reset)
-	var queued []func()
-	t.Cleanup(func() { SetInvoker(nil) })
-	SetInvoker(func(fn func()) { queued = append(queued, fn) })
-	var work []func()
-	prevWork := imageViewWork
-	t.Cleanup(func() { imageViewWork = prevWork })
-	imageViewWork = func(f func()) { work = append(work, f) }
+	loop := newImageViewLoop(t)
 
 	src := largeGray(2400, 1800)
 	small := largeGray(300, 225)
@@ -528,16 +501,7 @@ func TestImageViewRefinesAStandInWithoutAJump(t *testing.T) {
 	if !bytes.Equal(crossing.Pix, standing.Pix) {
 		t.Error("the frame after Refine, its tiles not made yet, differs from the stand-in's")
 	}
-	for len(work) > 0 {
-		w := work[0]
-		work = work[1:]
-		w()
-		for len(queued) > 0 {
-			q := queued[0]
-			queued = queued[1:]
-			q()
-		}
-	}
+	loop.settle()
 	landed := paintView(t, v, 400, 300)
 	if v.standIn != nil {
 		t.Error("the stand-in stayed once the picture drew whole")
