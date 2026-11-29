@@ -1,0 +1,137 @@
+package portal
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/portaldialogs"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
+)
+
+const lystestType = "application/x-lystest"
+
+// openDesktop is the frontend's data home for an OpenURI test: two
+// https apps, org.a.App and org.chosen.App, of which mimeapps.list
+// makes org.chosen.App the default; the same two for the lystest
+// scheme, org.a.App its default; lystestType, *.lystest, opened by
+// org.only.App alone. Each app records "<its id> <its %u>" in the file
+// opened names; GIO hands a local file over by its path.
+func openDesktop(t *testing.T) (data, opened string) {
+	t.Helper()
+	data = t.TempDir()
+	opened = filepath.Join(t.TempDir(), "opened")
+	script := filepath.Join(t.TempDir(), "open")
+	fdtest.WriteExecutable(t, script, []byte("#!/bin/sh\nprintf '%s %s' \"$1\" \"$2\" > '"+opened+"'\n"))
+	apps := filepath.Join(data, "applications")
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, types := range map[string]string{
+		"org.a.App":      "x-scheme-handler/https;x-scheme-handler/lystest;",
+		"org.chosen.App": "x-scheme-handler/https;x-scheme-handler/lystest;" + lystestType + ";",
+		"org.only.App":   lystestType + ";",
+	} {
+		write(filepath.Join(apps, id+".desktop"), "[Desktop Entry]\nType=Application\nName="+id+"\nExec="+script+" "+id+" %u\nMimeType="+types+"\n")
+	}
+	// GIO looks handlers up in mimeinfo.cache, never in the entries.
+	write(filepath.Join(apps, "mimeinfo.cache"), "[MIME Cache]\n"+
+		"x-scheme-handler/https=org.a.App.desktop;org.chosen.App.desktop;\n"+
+		"x-scheme-handler/lystest=org.a.App.desktop;org.chosen.App.desktop;\n"+
+		lystestType+"=org.only.App.desktop;\n")
+	write(filepath.Join(apps, "mimeapps.list"), "[Default Applications]\nx-scheme-handler/https=org.chosen.App.desktop;\nx-scheme-handler/lystest=org.a.App.desktop;\n")
+	write(filepath.Join(data, "mime", "globs2"), "50:"+lystestType+":*.lystest\n")
+	return data, opened
+}
+
+func openedBy(t *testing.T, opened, want string) {
+	t.Helper()
+	var got string
+	waittest.Until(t, func() bool {
+		b, err := os.ReadFile(opened)
+		got = string(b)
+		return err == nil && got != ""
+	}, "an app to open "+want)
+	if got != want {
+		t.Errorf("opened %q, want %q", got, want)
+	}
+	if err := os.Remove(opened); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// What an app on the session opens through the portal opens as
+// xdg-desktop-portal decides, in front of lys-shell's app chooser: an
+// https link in its default without asking, a file whose type one app
+// opens in that app, and with ask the chooser offering the type's apps
+// and launching the one picked. A type with a default and another app
+// asks anyway, the default preselected: the frontend skips the chooser
+// on a default only for web, mail and calendar schemes and folders.
+func TestFrontendOpensInTheDefaultAppOrAsks(t *testing.T) {
+	r := newRig(t, nil)
+	d := serveDialogs(t, r, true)
+	data, opened := openDesktop(t)
+	f := startFrontend(t, r, data)
+	doc := filepath.Join(t.TempDir(), "notes.lystest")
+	if err := os.WriteFile(doc, []byte("lys"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := filepath.EvalSymlinks(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	openFile := func(ask bool) uint32 {
+		file, err := os.Open(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer file.Close()
+		code, _ := f.request(t, "org.freedesktop.portal.OpenURI.OpenFile", "", dbus.UnixFD(file.Fd()), Vardict{"ask": dbus.MakeVariant(ask)})
+		return code
+	}
+	asked := func() []any { return d.asked.Load() }
+
+	if code, _ := f.request(t, "org.freedesktop.portal.OpenURI.OpenURI", "", "https://example.com/", Vardict{}); code != ResponseSuccess {
+		t.Fatalf("OpenURI https = %d", code)
+	}
+	openedBy(t, opened, "org.chosen.App https://example.com/")
+	if len(asked()) != 0 {
+		t.Errorf("an https link with a default asked %v", asked())
+	}
+
+	if code := openFile(false); code != ResponseSuccess {
+		t.Fatalf("OpenFile = %d", code)
+	}
+	openedBy(t, opened, "org.only.App "+doc)
+	if len(asked()) != 0 {
+		t.Errorf("a file one app opens asked %v", asked())
+	}
+
+	if code := openFile(true); code != ResponseSuccess {
+		t.Fatalf("OpenFile with ask = %d", code)
+	}
+	req, _ := asked()[0].(portaldialogs.ChooserRequest)
+	if req.ContentType != lystestType || req.Target != filepath.Base(doc) || !slices.Equal(req.Choices, []string{"org.only.App"}) {
+		t.Errorf("OpenFile with ask showed the chooser %+v", req)
+	}
+	openedBy(t, opened, "org.chosen.App "+doc)
+
+	d.asked.Store(nil)
+	if code, _ := f.request(t, "org.freedesktop.portal.OpenURI.OpenURI", "", "lystest:x", Vardict{"ask": dbus.MakeVariant(false)}); code != ResponseSuccess {
+		t.Fatalf("OpenURI lystest = %d", code)
+	}
+	req, _ = asked()[0].(portaldialogs.ChooserRequest)
+	if req.LastChoice != "org.a.App" || req.ContentType != "x-scheme-handler/lystest" {
+		t.Errorf("a scheme with a default and another app showed the chooser %+v, want the default preselected", req)
+	}
+	openedBy(t, opened, "org.chosen.App lystest:x")
+}

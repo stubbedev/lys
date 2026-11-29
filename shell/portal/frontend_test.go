@@ -87,6 +87,7 @@ func startFrontend(t *testing.T, r *rig, dataHome string) *frontend {
 		"XDG_DATA_HOME="+dataHome,
 		"XDG_DATA_DIRS="+t.TempDir(),
 		"XDG_CONFIG_HOME="+t.TempDir(),
+		"XDG_CONFIG_DIRS="+t.TempDir(),
 	)
 	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Start(); err != nil {
