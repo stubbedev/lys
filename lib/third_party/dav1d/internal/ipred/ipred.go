@@ -124,11 +124,9 @@ func cflPred[P levels.Pixel](dst []P, stride, width, height, dc int, ac []int16,
 		a := ac[y*width : y*width+width]
 		for x := range row {
 			diff := alpha * int(a[x])
-			m := (abs(diff) + 32) >> 6
-			if diff < 0 {
-				m = -m
-			}
-			row[x] = clipPixel[P](dc+m, pxMax)
+			sign := diff >> 63
+			m := ((diff ^ sign) - sign + 32) >> 6
+			row[x] = clipPixel[P](dc+(m^sign)-sign, pxMax)
 		}
 	}
 }
@@ -370,10 +368,16 @@ func filterEdge[P levels.Pixel](out []P, sz, limFrom, limTo int, in []P, inOff, 
 	for ; i < min(sz, limFrom); i++ {
 		out[i] = in[inOff+iclip(i, from, to-1)]
 	}
+	k0, k1, k2, k3, k4 := kernel[0], kernel[1], kernel[2], kernel[3], kernel[4]
 	for ; i < min(limTo, sz); i++ {
-		s := 0
-		for j, k := range kernel {
-			s += int(in[inOff+iclip(i-2+j, from, to-1)]) * k
+		var s int
+		if i-2 >= from && i+2 <= to-1 {
+			p := in[inOff+i-2 : inOff+i+3]
+			s = int(p[0])*k0 + int(p[1])*k1 + int(p[2])*k2 + int(p[3])*k3 + int(p[4])*k4
+		} else {
+			for j, k := range kernel {
+				s += int(in[inOff+iclip(i-2+j, from, to-1)]) * k
+			}
 		}
 		out[i] = P((s + 8) >> 4)
 	}
@@ -615,35 +619,43 @@ func ipredFilter[P levels.Pixel](dst []P, stride int, tlIn []P, off, width, heig
 }
 
 func cflAc[P levels.Pixel](ac []int16, ypx []P, stride, wPad, hPad, width, height int, ssHor, ssVer bool) {
-	sh, sv := 0, 0
-	if ssHor {
-		sh = 1
-	}
-	if ssVer {
-		sv = 1
-	}
-	shift := uint(1 + (1 - sv) + (1 - sh))
 	ac = ac[:width*height]
+	rowStride := stride
+	if ssVer {
+		rowStride <<= 1
+	}
+	visW := width - 4*wPad
 	y := 0
 	for ; y < height-4*hPad; y++ {
 		row := ac[y*width : y*width+width]
-		yo := y * (stride << sv)
-		x := 0
-		for ; x < width-4*wPad; x++ {
-			sum := int(ypx[yo+x<<sh])
-			if ssHor {
-				sum += int(ypx[yo+x*2+1])
+		yo := y * rowStride
+		switch {
+		case ssHor && ssVer:
+			y0 := ypx[yo : yo+2*visW]
+			y1 := ypx[yo+stride : yo+stride+2*visW]
+			for x := range row[:visW] {
+				row[x] = int16((int(y0[2*x]) + int(y0[2*x+1]) + int(y1[2*x]) + int(y1[2*x+1])) << 1)
 			}
-			if ssVer {
-				sum += int(ypx[yo+x<<sh+stride])
-				if ssHor {
-					sum += int(ypx[yo+x*2+1+stride])
-				}
+		case ssHor:
+			y0 := ypx[yo : yo+2*visW]
+			for x := range row[:visW] {
+				row[x] = int16((int(y0[2*x]) + int(y0[2*x+1])) << 2)
 			}
-			row[x] = int16(sum << shift)
+		case ssVer:
+			y0 := ypx[yo : yo+visW]
+			y1 := ypx[yo+stride : yo+stride+visW]
+			for x := range row[:visW] {
+				row[x] = int16((int(y0[x]) + int(y1[x])) << 2)
+			}
+		default:
+			y0 := ypx[yo : yo+visW]
+			for x := range row[:visW] {
+				row[x] = int16(int(y0[x]) << 3)
+			}
 		}
-		for ; x < width; x++ {
-			row[x] = row[x-1]
+		last := row[visW-1]
+		for x := visW; x < width; x++ {
+			row[x] = last
 		}
 	}
 	for ; y < height; y++ {
@@ -655,9 +667,9 @@ func cflAc[P levels.Pixel](ac []int16, ypx []P, stride, wPad, hPad, width, heigh
 	for _, v := range ac {
 		sum += int(v)
 	}
-	sum >>= log2sz
+	dc := int16(sum >> log2sz)
 	for i := range ac {
-		ac[i] -= int16(sum)
+		ac[i] -= dc
 	}
 }
 
