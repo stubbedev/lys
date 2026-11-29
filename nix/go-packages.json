@@ -5019,6 +5019,7 @@
       "golang.org/x/image/font/gofont/goitalic",
       "golang.org/x/image/font/gofont/gomono",
       "golang.org/x/image/font/gofont/goregular",
+      "maps",
       "math/rand/v2",
       "os",
       "path/filepath",
