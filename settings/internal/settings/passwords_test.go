@@ -30,10 +30,15 @@ import (
 )
 
 type callMonitor struct {
-	mu    sync.Mutex
-	calls map[string]int
+	mu     sync.Mutex
+	calls  map[string]int
+	marker *dbus.Conn
+	marks  chan struct{}
 }
 
+// monitorCalls counts the method calls on bus by member. The daemon
+// hands a monitor the calls in the order it routes them, so seen reads
+// the counts only once a ping of its own has come through after them.
 func monitorCalls(t *testing.T, bus *dbustest.Bus) *callMonitor {
 	t.Helper()
 	conn, err := dbus.Connect(bus.Address)
@@ -41,7 +46,8 @@ func monitorCalls(t *testing.T, bus *dbustest.Bus) *callMonitor {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	m := &callMonitor{calls: map[string]int{}}
+	m := &callMonitor{calls: map[string]int{}, marker: bus.Conn(t), marks: make(chan struct{})}
+	marker := m.marker.Names()[0]
 	if err := conn.BusObject().Call("org.freedesktop.DBus.Monitoring.BecomeMonitor", 0, []string{"type='method_call'"}, uint32(0)).Err; err != nil {
 		t.Fatal(err)
 	}
@@ -50,6 +56,10 @@ func monitorCalls(t *testing.T, bus *dbustest.Bus) *callMonitor {
 	go func() {
 		for msg := range ch {
 			if msg.Type != dbus.TypeMethodCall {
+				continue
+			}
+			if sender, _ := msg.Headers[dbus.FieldSender].Value().(string); sender == marker {
+				m.marks <- struct{}{}
 				continue
 			}
 			member, _ := msg.Headers[dbus.FieldMember].Value().(string)
@@ -61,10 +71,15 @@ func monitorCalls(t *testing.T, bus *dbustest.Bus) *callMonitor {
 	return m
 }
 
-func (m *callMonitor) count(member string) int {
+func (m *callMonitor) seen(t *testing.T) map[string]int {
+	t.Helper()
+	if err := m.marker.BusObject().Call("org.freedesktop.DBus.Peer.Ping", 0).Err; err != nil {
+		t.Fatal(err)
+	}
+	waittest.For(t, m.marks, "the monitor catching up with the calls made before it is read")
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.calls[member]
+	return maps.Clone(m.calls)
 }
 
 type passwordsRig struct {
@@ -186,15 +201,15 @@ func TestChangePasswordRekeysThroughOnePrompt(t *testing.T) {
 func TestTheItemsLoadWithOneSearchAndOneGetAllAPage(t *testing.T) {
 	r := startPasswords(t, itemsPerPage+3)
 	r.l.settle()
-	if r.mon.count("SearchItems") != 1 || r.mon.count("GetAll") != itemsPerPage+1 {
-		t.Fatalf("SearchItems %d, GetAll %d; want one search and a GetAll for each of the first %d items plus the collection", r.mon.count("SearchItems"), r.mon.count("GetAll"), itemsPerPage)
+	if calls := r.mon.seen(t); calls["SearchItems"] != 1 || calls["GetAll"] != itemsPerPage+1 {
+		t.Fatalf("SearchItems %d, GetAll %d; want one search and a GetAll for each of the first %d items plus the collection", calls["SearchItems"], calls["GetAll"], itemsPerPage)
 	}
 	if len(r.itemRows()) != itemsPerPage {
 		t.Fatalf("%d rows on the first page", len(r.itemRows()))
 	}
 	treetest.Button(t, r.p, "Show More").OnClick()
-	if r.mon.count("SearchItems") != 1 || r.mon.count("GetAll") != itemsPerPage+4 || len(r.itemRows()) != itemsPerPage+3 {
-		t.Fatalf("after Show More: SearchItems %d, GetAll %d, rows %d", r.mon.count("SearchItems"), r.mon.count("GetAll"), len(r.itemRows()))
+	if calls := r.mon.seen(t); calls["SearchItems"] != 1 || calls["GetAll"] != itemsPerPage+4 || len(r.itemRows()) != itemsPerPage+3 {
+		t.Fatalf("after Show More: SearchItems %d, GetAll %d, rows %d", calls["SearchItems"], calls["GetAll"], len(r.itemRows()))
 	}
 }
 
