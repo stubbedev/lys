@@ -55,13 +55,14 @@ func (g *Region) Add(r render.Rect) {
 		}
 		i++
 	}
-	pieces := []render.Rect{r}
+	var bufs [2][4 * maxRegionRects]render.Rect
+	pieces, spare := append(bufs[0][:0], r), bufs[1][:0]
 	for _, o := range g.Rects() {
-		var cut []render.Rect
+		cut := spare[:0]
 		for _, piece := range pieces {
-			cut = append(cut, piece.Subtract(o)...)
+			cut = piece.AppendSubtract(cut, o)
 		}
-		pieces = cut
+		pieces, spare = cut, pieces
 	}
 	for _, piece := range pieces {
 		g.place(piece)

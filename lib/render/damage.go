@@ -54,25 +54,28 @@ func (r Rect) Union(o Rect) Rect {
 // Subtract returns r with o cut out, as up to four non-overlapping rects
 // that tile the remainder exactly. Order is unspecified. A non-intersecting
 // or empty o yields [r]; an o that covers r yields nil.
-func (r Rect) Subtract(o Rect) []Rect {
+func (r Rect) Subtract(o Rect) []Rect { return r.AppendSubtract(nil, o) }
+
+// AppendSubtract appends to dst what Subtract returns, so a caller
+// cutting many rects reuses one buffer.
+func (r Rect) AppendSubtract(dst []Rect, o Rect) []Rect {
 	clip := r.Intersect(o)
 	if clip.Empty() {
-		return []Rect{r}
+		return append(dst, r)
 	}
-	var out []Rect
 	if clip.Y > r.Y {
-		out = append(out, Rect{X: r.X, Y: r.Y, W: r.W, H: clip.Y - r.Y})
+		dst = append(dst, Rect{X: r.X, Y: r.Y, W: r.W, H: clip.Y - r.Y})
 	}
 	if clip.X > r.X {
-		out = append(out, Rect{X: r.X, Y: clip.Y, W: clip.X - r.X, H: clip.H})
+		dst = append(dst, Rect{X: r.X, Y: clip.Y, W: clip.X - r.X, H: clip.H})
 	}
 	if r.X+r.W > clip.X+clip.W {
-		out = append(out, Rect{X: clip.X + clip.W, Y: clip.Y, W: r.X + r.W - clip.X - clip.W, H: clip.H})
+		dst = append(dst, Rect{X: clip.X + clip.W, Y: clip.Y, W: r.X + r.W - clip.X - clip.W, H: clip.H})
 	}
 	if r.Y+r.H > clip.Y+clip.H {
-		out = append(out, Rect{X: r.X, Y: clip.Y + clip.H, W: r.W, H: r.Y + r.H - clip.Y - clip.H})
+		dst = append(dst, Rect{X: r.X, Y: clip.Y + clip.H, W: r.W, H: r.Y + r.H - clip.Y - clip.H})
 	}
-	return out
+	return dst
 }
 
 // UnionAll returns the bounding box of all rects. Nil and empty inputs

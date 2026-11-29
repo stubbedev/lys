@@ -5272,11 +5272,8 @@
       "crypto/md5",
       "encoding/binary",
       "encoding/hex",
-      "errors",
       "os",
       "path/filepath",
-      "strconv",
-      "strings",
       "testing"
     ]
   },
@@ -5325,7 +5322,6 @@
       "errors",
       "fmt",
       "math/bits",
-      "runtime",
       "sync"
     ],
     "testImports": [
@@ -13938,7 +13934,8 @@
       "time"
     ],
     "testImports": [
-      "lib/fdtest"
+      "lib/fdtest",
+      "lib/testbuild"
     ],
     "testExternal": [
       "strings",

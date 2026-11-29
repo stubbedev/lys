@@ -100,6 +100,17 @@ type Frames struct {
 	retired   []*gpu.Target
 	lastFrame *gpu.Target
 	t         testing.TB
+	// scratch is the frame's own buffers, kept so the driver allocates
+	// nothing a frame: what a frame allocates is the tree's.
+	scratch frameScratch
+}
+
+// frameScratch is the buffers a frame reuses: its regions, the GPU
+// carries and the rects they copy, and disjoint's pieces.
+type frameScratch struct {
+	regions, out, pieces, cut []render.Rect
+	carry                     []gpu.Carry
+	carried                   []image.Rectangle
 }
 
 type frameTimer struct {
@@ -416,13 +427,22 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 		last, kept = d.lastFrame, image.Rectangle{Max: d.lastFrame.Size()}.Intersect(kept)
 	}
 	carries := d.mode == DrawGPU && (d.drawn[1-d.cur] || d.lastFrame != nil)
-	var carry []gpu.Carry
-	if carries {
-		carry = append(carry, gpu.Carry{From: last, Rects: []image.Rectangle{kept}})
+	sc := &d.scratch
+	carry, carried := sc.carry[:0], sc.carried[:0]
+	if need := 1 + len(moves); cap(carried) < need {
+		carried = make([]image.Rectangle, 0, 2*need)
 	}
-	var regions []render.Rect
+	carryRect := func(r image.Rectangle) []image.Rectangle {
+		carried = append(carried, r)
+		return carried[len(carried)-1 : len(carried) : len(carried)]
+	}
+	if carries {
+		carry = append(carry, gpu.Carry{From: last, Rects: carryRect(kept)})
+	}
+	regions := sc.regions[:0]
 	if d.whole {
-		moves, rects = nil, []render.Rect{{W: d.w, H: d.h}}
+		moves, rects = nil, nil
+		regions = append(regions, render.Rect{W: d.dw, H: d.dh})
 		d.whole = false
 	}
 	regions = append(regions, d.exposed...)
@@ -439,7 +459,7 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 		dx, dy := m.DX*d.num/120, m.DY*d.num/120
 		if d.mode == DrawGPU {
 			to := render.Rect{X: view.X + dx, Y: view.Y + dy, W: view.W, H: view.H}.Intersect(view)
-			carry = append(carry, gpu.Carry{From: last, Rects: []image.Rectangle{image.Rect(to.X, to.Y, to.X+to.W, to.Y+to.H)}, Offset: image.Pt(-dx, -dy)})
+			carry = append(carry, gpu.Carry{From: last, Rects: carryRect(image.Rect(to.X, to.Y, to.X+to.W, to.Y+to.H)), Offset: image.Pt(-dx, -dy)})
 			continue
 		}
 		moveRect(d.buf, render.Stride(d.dw), view, dx, dy)
@@ -447,7 +467,8 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 	for _, x := range rects {
 		regions = append(regions, render.MapRect(x, d.num, 120).Intersect(full))
 	}
-	regions = disjoint(regions)
+	sc.regions, sc.carry, sc.carried = regions, carry, carried
+	regions = sc.disjoint(regions)
 	cv := d.cv.Reset(d.buf, render.Stride(d.dw), d.dw, d.dh, d.num, 120)
 	if d.mode != DrawRaster {
 		cv = d.rec.ResetRecorder(d.dw, d.dh, d.num, 120)
@@ -528,9 +549,9 @@ func moveRect(buf []byte, stride int, area render.Rect, dx, dy int) {
 // does: two worth merging (the box around them hardly bigger) merge, and
 // of two that cross but are not, the later is cut around the earlier, so
 // two thin bands crossing at a corner paint their pixels, not the box
-// around them.
-func disjoint(rs []render.Rect) []render.Rect {
-	var out []render.Rect
+// around them. The result is valid until the next call.
+func (sc *frameScratch) disjoint(rs []render.Rect) []render.Rect {
+	out := sc.out[:0]
 	for _, r := range rs {
 		for merged := true; merged && !r.Empty(); {
 			merged = false
@@ -543,16 +564,19 @@ func disjoint(rs []render.Rect) []render.Rect {
 				}
 			}
 		}
-		pieces := []render.Rect{r}
+		pieces := append(sc.pieces[:0], r)
 		for _, o := range out {
-			var cut []render.Rect
+			cut := sc.cut[:0]
 			for _, p := range pieces {
-				cut = append(cut, p.Subtract(o)...)
+				cut = p.AppendSubtract(cut, o)
 			}
+			sc.pieces, sc.cut = cut, pieces
 			pieces = cut
 		}
+		sc.pieces = pieces
 		out = append(out, slices.DeleteFunc(pieces, render.Rect.Empty)...)
 	}
+	sc.out = out
 	return out
 }
 
