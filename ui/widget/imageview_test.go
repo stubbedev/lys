@@ -492,3 +492,72 @@ func TestImageViewMakesANewLevelOffTheLoop(t *testing.T) {
 		t.Error("the frame after the tiles landed differs from a view drawing the level whole")
 	}
 }
+
+// A stand-in shows a picture before it decodes whole: the view fits and
+// zooms the stand-in as the picture of its size, and Refine swaps the
+// picture in keeping the zoom and centre, the stand-in drawn under the
+// picture's tiles until they come off the loop, after which the frame
+// is the picture's own and the stand-in goes.
+func TestImageViewRefinesAStandInWithoutAJump(t *testing.T) {
+	imgcache.Default().Reset()
+	t.Cleanup(imgcache.Default().Reset)
+	var queued []func()
+	t.Cleanup(func() { SetInvoker(nil) })
+	SetInvoker(func(fn func()) { queued = append(queued, fn) })
+	var work []func()
+	prevWork := imageViewWork
+	t.Cleanup(func() { imageViewWork = prevWork })
+	imageViewWork = func(f func()) { work = append(work, f) }
+
+	src := largeGray(2400, 1800)
+	small := largeGray(300, 225)
+	v := NewImageView(nil, exif.TopLeft)
+	v.SetStandIn(small, image.Pt(2400, 1800), exif.TopLeft)
+	paintView(t, v, 400, 300)
+	v.SetZoom(0.5)
+	before := v.current()
+	standing := paintView(t, v, 400, 300)
+	if standing.NRGBAAt(200, 150).A == 0 {
+		t.Fatal("the stand-in drew nothing")
+	}
+	v.Refine(src)
+	if v.current() != before {
+		t.Errorf("Refine moved the view from %+v to %+v", before, v.current())
+	}
+	crossing := paintView(t, v, 400, 300)
+	if !bytes.Equal(crossing.Pix, standing.Pix) {
+		t.Error("the frame after Refine, its tiles not made yet, differs from the stand-in's")
+	}
+	for len(work) > 0 {
+		w := work[0]
+		work = work[1:]
+		w()
+		for len(queued) > 0 {
+			q := queued[0]
+			queued = queued[1:]
+			q()
+		}
+	}
+	landed := paintView(t, v, 400, 300)
+	if v.standIn != nil {
+		t.Error("the stand-in stayed once the picture drew whole")
+	}
+	SetInvoker(nil)
+	whole := NewImageView(src, exif.TopLeft)
+	paintView(t, whole, 400, 300)
+	whole.SetZoom(0.5)
+	if want := paintView(t, whole, 400, 300); !bytes.Equal(landed.Pix, want.Pix) {
+		t.Error("the refined view differs from one that showed the picture all along")
+	}
+}
+
+func TestImageViewRefineRefusesAPictureOfAnotherSize(t *testing.T) {
+	v := NewImageView(nil, exif.TopLeft)
+	v.SetStandIn(largeGray(30, 20), image.Pt(240, 160), exif.TopLeft)
+	defer func() {
+		if recover() == nil {
+			t.Error("Refine took a picture of another size")
+		}
+	}()
+	v.Refine(largeGray(120, 80))
+}

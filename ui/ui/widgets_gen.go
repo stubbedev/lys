@@ -5085,6 +5085,12 @@ func (b *ImageViewBuilder) Image(img image.Image, o exif.Orientation) *ImageView
 	return b
 }
 
+// StandIn calls (*widget.ImageView).SetStandIn.
+func (b *ImageViewBuilder) StandIn(standIn image.Image, size image.Point, o exif.Orientation) *ImageViewBuilder {
+	b.do(func(s *Scope, w *widget.ImageView) { w.SetStandIn(standIn, size, o) })
+	return b
+}
+
 // Zoom calls (*widget.ImageView).SetZoom.
 func (b *ImageViewBuilder) Zoom(zoom float64) *ImageViewBuilder {
 	b.do(func(s *Scope, w *widget.ImageView) { w.SetZoom(zoom) })

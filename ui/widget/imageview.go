@@ -64,9 +64,16 @@ type ImageView struct {
 	tileKeys []string
 	level    *imageViewLevel
 	// shown is the level the view last drew whole, -1 before its first
-	// paint; preparing, that a goroutine is making a new level's tiles.
+	// paint and shownStandIn while it draws a stand-in; preparing, that a
+	// goroutine is making a new level's tiles.
 	shown     int
 	preparing bool
+	// size is the stored picture's size, whatever src is; standIn, a
+	// downscaled copy src stood for until Refine, kept while the
+	// picture's own tiles come, its tiles keyed standInKey.
+	size       image.Point
+	standIn    image.Image
+	standInKey string
 
 	play    imagePlayback
 	pointer Point
@@ -114,11 +121,52 @@ func NewImageView(img image.Image, o exif.Orientation) *ImageView {
 // SetImage shows img, stored in orientation o, fitted and unturned, in
 // place of the current picture, as NewImageView does.
 func (v *ImageView) SetImage(img image.Image, o exif.Orientation) {
+	var size image.Point
+	if img != nil {
+		size = img.Bounds().Size()
+	}
+	v.show(img, nil, size, o)
+}
+
+// SetStandIn shows standIn, a downscaled copy of a picture of size,
+// stored in orientation o, as SetImage would show the picture, until
+// Refine hands it the picture itself: a viewer shows what a quick
+// decode gives while the full one runs. The view reads standIn until
+// Refine's picture has drawn whole in its place.
+func (v *ImageView) SetStandIn(standIn image.Image, size image.Point, o exif.Orientation) {
+	if standIn == nil || size.X <= 0 || size.Y <= 0 {
+		panic(fmt.Sprintf("widget: ImageView.SetStandIn: a stand-in for a %v picture", size))
+	}
+	v.show(standIn, standIn, size, o)
+}
+
+// Refine replaces the stand-in SetStandIn showed with img, the picture
+// itself, keeping the view's zoom, centre and turns: the picture's own
+// tiles replace the stand-in's as they come, with no jump.
+func (v *ImageView) Refine(img image.Image) {
+	if v.standIn == nil || v.src != v.standIn {
+		panic("widget: ImageView.Refine: no stand-in shows")
+	}
+	if img == nil || img.Bounds().Size() != v.size {
+		panic(fmt.Sprintf("widget: ImageView.Refine: a picture of %v for a stand-in of a %v one", img.Bounds().Size(), v.size))
+	}
+	v.src = img
+	v.shown = shownStandIn
+	v.Invalidate()
+}
+
+// shownStandIn is shown while the view draws its stand-in.
+const shownStandIn = -2
+
+// show shows img standing for a picture of size, standIn when it is a
+// stand-in, as SetImage and SetStandIn do.
+func (v *ImageView) show(img, standIn image.Image, size image.Point, o exif.Orientation) {
 	if img != nil && !o.Valid() {
 		panic(fmt.Sprintf("widget: ImageView.SetImage: orientation %d is not one of 1-8", o))
 	}
 	v.dropRasters()
 	v.src, v.stored, v.turned = img, o, exif.TopLeft
+	v.standIn, v.size = standIn, size
 	v.gen++
 	v.shown = -1
 	v.key = memKey()
@@ -222,8 +270,7 @@ func (v *ImageView) shownSize() (float64, float64) {
 	if v.src == nil {
 		return 0, 0
 	}
-	b := v.src.Bounds()
-	w, h := v.Orientation().Size(b.Dx(), b.Dy())
+	w, h := v.Orientation().Size(v.size.X, v.size.Y)
 	return float64(w), float64(h)
 }
 
@@ -490,6 +537,34 @@ func (v *ImageView) dropRasters() {
 	}
 	v.dropTiles()
 	v.freeLevel()
+	v.dropStandIn()
+}
+
+// dropStandIn lets go of the stand-in and its tiles: the picture drew
+// whole without them, or another replaces it.
+func (v *ImageView) dropStandIn() {
+	v.standIn = nil
+	if v.standInKey != "" {
+		imgcache.Default().InvalidateSource(v.standInKey)
+		v.standInKey = ""
+	}
+}
+
+// standInKeyed is the key of the stand-in's tiles.
+func (v *ImageView) standInKeyed() string {
+	if v.standInKey == "" {
+		v.standInKey = memKey()
+	}
+	return v.standInKey
+}
+
+// levelKey is the key of level shrink's tiles, the stand-in's for
+// shownStandIn.
+func (v *ImageView) levelKey(shrink int) string {
+	if shrink == shownStandIn {
+		return v.standInKeyed()
+	}
+	return v.tileKey(shrink)
 }
 
 func (v *ImageView) dropTiles() {
@@ -543,7 +618,7 @@ func (v *ImageView) shrinkFor(zd float64) int {
 	if k == 0 || animationOf(v.src) != nil {
 		return 0
 	}
-	b := v.src.Bounds()
+	b := image.Rectangle{Max: v.size}
 	for {
 		w, h := levelSize(b, k)
 		if 4*w*h <= v.budget || w == 1 && h == 1 {
@@ -632,7 +707,15 @@ func (v *ImageView) Paint(cv *render.Canvas) {
 	shrink := v.shrinkFor(zd)
 	frame, index := frameOf(v.src, v.play.frame)
 	place := v.placement(s, scale, zd)
-	if l := currentLoop(); l != nil && v.shown >= 0 && v.shown != shrink && animationOf(v.src) == nil {
+	if v.src == v.standIn {
+		key := v.standInKeyed()
+		ax, ay := place.axes(v.standIn)
+		for t := range ax.covering(ay, clip) {
+			v.paintTile(cv, v.standIn, key, 0, ax, ay, t)
+		}
+		return
+	}
+	if l := currentLoop(); l != nil && v.shown != -1 && v.shown != shrink && animationOf(v.src) == nil {
 		if old, ok := v.readyLevel(v.shown, frame); ok {
 			v.paintCrossing(cv, clip, place, shrink, old, frame, index, l)
 			return
@@ -648,6 +731,7 @@ func (v *ImageView) Paint(cv *render.Canvas) {
 		base = lvl
 	}
 	v.shown = shrink
+	v.dropStandIn()
 	key := v.tileKey(shrink)
 	ax, ay := place.axes(base)
 	for t := range ax.covering(ay, clip) {
@@ -686,6 +770,9 @@ func (p placement) axes(base image.Image) (viewAxis, viewAxis) {
 // readyLevel is the image of level shrink when the view holds it now:
 // the frame itself for 0.
 func (v *ImageView) readyLevel(shrink int, frame image.Image) (image.Image, bool) {
+	if shrink == shownStandIn {
+		return v.standIn, v.standIn != nil
+	}
 	if shrink == 0 {
 		return frame, true
 	}
@@ -708,7 +795,7 @@ const imageViewChunk = 16
 // between two copies makes the new one on the loop, as a first paint.
 func (v *ImageView) paintCrossing(cv *render.Canvas, clip render.Rect, place placement, shrink int, old, frame image.Image, index int, l *eventLoop) {
 	base, ready := v.readyLevel(shrink, frame)
-	if !ready && v.shown != 0 {
+	if !ready && v.shown != 0 && v.shown != shownStandIn {
 		lvl, err := v.levelFor(shrink)
 		if err != nil {
 			imageWarn(err)
@@ -717,7 +804,7 @@ func (v *ImageView) paintCrossing(cv *render.Canvas, clip render.Rect, place pla
 		base, ready = lvl, true
 	}
 	oax, oay := place.axes(old)
-	okey, key := v.tileKey(v.shown), v.tileKey(shrink)
+	okey, key := v.levelKey(v.shown), v.tileKey(shrink)
 	lacks := false
 	if ready {
 		ax, ay := place.axes(base)
@@ -741,6 +828,7 @@ func (v *ImageView) paintCrossing(cv *render.Canvas, clip render.Rect, place pla
 	}
 	if !lacks {
 		v.shown = shrink
+		v.dropStandIn()
 		return
 	}
 	if !v.preparing {
