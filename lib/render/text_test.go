@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/text"
 )
 
@@ -478,5 +479,45 @@ func TestShapedTextDrawAtAlternatingPhasesAllocatesNothing(t *testing.T) {
 	}
 	if allocs := testing.AllocsPerRun(100, draw); allocs != 0 {
 		t.Fatalf("Draw at alternating subpixel phases allocates %v per call, want 0", allocs)
+	}
+}
+
+func TestEllipsizingAllocatesOnlyItsResult(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	tf := testTypeface(t)
+	const px = 14.0
+	for _, mode := range []EllipsizeMode{EllipsizeStart, EllipsizeMiddle, EllipsizeEnd} {
+		text := "holiday pictures from the trip along the coast in spring.jpg"
+		got := EllipsizeText(tf, text, mode, 120, px)
+		if a := tf.Shape(got, px).Advance(); a > 120 || !strings.Contains(got, Ellipsis) {
+			t.Fatalf("mode %d: %q advances %v, want an ellipsized fit within 120", mode, got, a)
+		}
+		allocs := testing.AllocsPerRun(20, func() { EllipsizeText(tf, text, mode, 120, px) })
+		if allocs > 1 {
+			t.Errorf("mode %d: ellipsizing a shaped label allocates %v times, want only its result string", mode, allocs)
+		}
+	}
+}
+
+func TestEllipsizingKeepsTheRunesThatFit(t *testing.T) {
+	tf := testTypeface(t)
+	const px = 14.0
+	text := "abcdefghijklmnopqrstuvwxyz"
+	for w := 20.0; w <= 200; w += 7 {
+		for _, mode := range []EllipsizeMode{EllipsizeStart, EllipsizeMiddle, EllipsizeEnd} {
+			got := EllipsizeText(tf, text, mode, w, px)
+			if tf.Shape(got, px).Advance() > w && got != Ellipsis {
+				t.Errorf("mode %d at %v: %q overflows", mode, w, got)
+			}
+			if got == text {
+				continue
+			}
+			kept := len([]rune(got)) - 1
+			head, tail := keptSplit(mode, kept+1)
+			longer := text[:head] + Ellipsis + text[len(text)-tail:]
+			if tf.Shape(longer, px).Advance() <= w {
+				t.Errorf("mode %d at %v: %q keeps fewer runes than %q, which fits", mode, w, got, longer)
+			}
+		}
 	}
 }

@@ -1069,47 +1069,96 @@ const (
 const Ellipsis = "…"
 
 // ellipsizeText is the shaper-agnostic body of Ellipsize and
-// EllipsizeText. Fitting text is returned unchanged; otherwise a binary
-// search over the kept-rune count finds the longest truncation whose
-// advance still fits maxWidth - the kept prefix and suffix only ever
-// grow with the count, so the search is monotone. EllipsizeNone cuts
-// from the end, the common default, so a stray None never silently
+// EllipsizeText. Fitting text is returned unchanged; otherwise the text
+// is shaped once and a binary search over the kept-rune count finds the
+// longest truncation whose kept runes' advances plus the ellipsis' fit
+// maxWidth - the kept prefix and suffix only ever grow with the count,
+// so the search is monotone. The one candidate built is shaped to
+// confirm it fits, since a cut can change kerning or a ligature at the
+// seam, and gives up a rune while it does not. EllipsizeNone cuts from
+// the end, the common default, so a stray None never silently
 // overflows.
 func ellipsizeText(s textShaper, text string, mode EllipsizeMode, maxWidth, px float64) string {
-	if s.Shape(text, px).Advance() <= maxWidth {
+	full := s.Shape(text, px)
+	if full.Advance() <= maxWidth {
 		return text
 	}
-	const ell = Ellipsis
-	runes := []rune(text)
-	fits := func(cand string) bool { return s.Shape(cand, px).Advance() <= maxWidth }
-	// longest returns the largest keep whose built candidate fits.
-	longest := func(build func(keep int) string) int {
-		lo, hi := 0, len(runes)
-		for lo < hi {
-			mid := (lo + hi + 1) / 2
-			if fits(build(mid)) {
-				lo = mid
-				continue
-			}
-			hi = mid - 1
+	n := len(full.carets) - 1
+	room := maxWidth - s.Shape(Ellipsis, px).Advance()
+	lo, hi := 0, n
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		if keptAdvance(full, mode, mid, n) <= room {
+			lo = mid
+			continue
 		}
-		return lo
+		hi = mid - 1
 	}
+	for keep := lo; ; keep-- {
+		cand := ellipsized(text, mode, keep, n)
+		if keep == 0 || s.Shape(cand, px).Advance() <= maxWidth {
+			return cand
+		}
+	}
+}
+
+// keptSplit is how many of the keep runes an ellipsis at mode keeps at
+// the head; the rest come from the tail.
+func keptSplit(mode EllipsizeMode, keep int) (head, tail int) {
 	switch mode {
 	case EllipsizeStart:
-		keep := longest(func(k int) string { return ell + string(runes[len(runes)-k:]) })
-		return ell + string(runes[len(runes)-keep:])
+		return 0, keep
 	case EllipsizeMiddle:
-		keep := longest(func(k int) string {
-			head := k - k/2 // the head keeps the odd rune
-			return string(runes[:head]) + ell + string(runes[len(runes)-(k-head):])
-		})
-		head := keep - keep/2
-		return string(runes[:head]) + ell + string(runes[len(runes)-(keep-head):])
-	default: // EllipsizeEnd, and EllipsizeNone as the safe reading
-		keep := longest(func(k int) string { return string(runes[:k]) + ell })
-		return string(runes[:keep]) + ell
+		head = keep - keep/2 // the head keeps the odd rune
+		return head, keep - head
 	}
+	return keep, 0 // EllipsizeEnd, and EllipsizeNone as the safe reading
+}
+
+// keptAdvance is the advance the runes an ellipsis at mode keeps of
+// full's n runes take in full.
+func keptAdvance(full *ShapedText, mode EllipsizeMode, keep, n int) float64 {
+	head, tail := keptSplit(mode, keep)
+	return full.runeSpanAdvance(0, head) + full.runeSpanAdvance(n-tail, n)
+}
+
+// ellipsized builds text with keep of its n runes kept around the
+// ellipsis at mode.
+func ellipsized(text string, mode EllipsizeMode, keep, n int) string {
+	head, tail := keptSplit(mode, keep)
+	return text[:runeOffset(text, head)] + Ellipsis + text[runeOffset(text, n-tail):]
+}
+
+// runeOffset is the byte offset of rune index i in s.
+func runeOffset(s string, i int) int {
+	off := 0
+	for ; i > 0 && off < len(s); i-- {
+		_, size := utf8.DecodeRuneInString(s[off:])
+		off += size
+	}
+	return off
+}
+
+// runeSpanAdvance sums the advances of the glyphs whose clusters start
+// at a rune in [lo, hi), in either direction.
+func (s *ShapedText) runeSpanAdvance(lo, hi int) float64 {
+	if lo >= hi {
+		return 0
+	}
+	adv := 0.0
+	for i := range s.runs {
+		r := &s.runs[i]
+		if r.end <= lo || r.start >= hi {
+			continue
+		}
+		for j := range r.out.Glyphs {
+			g := &r.out.Glyphs[j]
+			if ti := r.start + g.TextIndex(); ti >= lo && ti < hi {
+				adv += f64(g.Advance)
+			}
+		}
+	}
+	return adv
 }
 
 // EllipsizeText shortens text so its advance fits maxWidth, cutting at
