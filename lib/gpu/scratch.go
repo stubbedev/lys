@@ -237,13 +237,17 @@ func (d *Device) scratchCanvas(i, w, h, num, denom int) (*scratchCanvas, error) 
 	return sc, nil
 }
 
-// layerSurface is a recorded layer's GPU surface, at least the w x h of
-// the target it last served: a resize reuses it until it outgrows it. A
-// kept layer's is freed when the layer is collected; a scratch layer's
-// goes back to the pool on Release.
+// layerSurface is a recorded layer's GPU surface for a w x h target: a
+// kept layer's the size of the region it last held, area, standing
+// where area does; a scratch layer's the target's, where its draws of
+// one frame stand apart, so they share its passes. A region that moves
+// or a resize reuses it until it outgrows it. A kept layer's is freed
+// when the layer is collected; a scratch layer's goes back to the pool
+// on Release.
 type layerSurface struct {
 	s       *surface
 	w, h    int
+	area    render.Rect
 	cleanup runtime.Cleanup
 }
 
@@ -253,10 +257,12 @@ func (ls *layerSurface) fits(w, h int) bool {
 }
 
 // Holds reports whether the surface still holds what its layer last
-// drew for a w x h target, for render.Canvas.ReuseLayer: not freed with
-// its device, nor readied since for another size.
-func (ls *layerSurface) Holds(w, h int) bool {
-	return ls.s.memory != 0 && ls.w == w && ls.h == h
+// drew of region for a w x h target, for render.Canvas.ReuseLayer: not
+// freed with its device, nor readied since for another size or a region
+// that leaves part of this one out.
+func (ls *layerSurface) Holds(w, h int, region render.Rect) bool {
+	region = region.Intersect(render.Rect{W: w, H: h})
+	return ls.s.memory != 0 && ls.w == w && ls.h == h && (region.Empty() || ls.area.Intersect(region) == region)
 }
 
 // takeLayer backs l with a surface of at least w x h: the smallest that
@@ -323,6 +329,24 @@ func (d *Device) trimLayers() {
 		d.dropLayer(ls)
 	}
 	d.freeLayers = nil
+}
+
+// Free hands a kept layer's surface back once nothing in flight reads
+// it, for render.Layer.Free: its layer is done with it before a
+// collection would find it.
+func (ls *layerSurface) Free() {
+	ls.cleanup.Stop()
+	ls.s.d.buryLayer(ls)
+}
+
+// LayerBytes is what the surfaces of the layers the device holds, kept
+// or pooled, take: four bytes a texel.
+func (d *Device) LayerBytes() int {
+	n := 0
+	for ls := range d.layers {
+		n += 4 * ls.s.w * ls.s.h
+	}
+	return n
 }
 
 // dropLayer frees a surface its layer outgrew.

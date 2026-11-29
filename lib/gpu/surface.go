@@ -24,6 +24,12 @@ type surface struct {
 	image  vk.Image
 	memory vk.DeviceMemory
 	w, h   int
+	// origin is the device pixel the surface's first texel holds: a
+	// layer's region's, which the layer's surface is sized to; 0 for a
+	// target, a filter temp or an upload page. Steps name device pixels
+	// and keep the origin they were recorded at, which recording
+	// subtracts.
+	origin image.Point
 	vf     vk.Format
 	// layout is the image's current layout, which a recording picks up
 	// and leaves the image in.
@@ -36,6 +42,11 @@ type surface struct {
 	// batched is the submission that carries the newest command using
 	// the surface recorded into the open batch.
 	batched uint64
+}
+
+// extent is the device rect the surface's texels stand for.
+func (s *surface) extent() image.Rectangle {
+	return image.Rectangle{Min: s.origin, Max: s.origin.Add(image.Pt(s.w, s.h))}
 }
 
 // newSurface allocates a w x h device-local surface in surfaceFormat.

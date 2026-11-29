@@ -133,7 +133,7 @@ type Layer struct {
 type layerGeom struct{ w, h, num, denom int }
 
 type heldBacking interface {
-	Holds(w, h int) bool
+	Holds(w, h int, region Rect) bool
 }
 
 // Layer returns a layer of c's size and scale whose region (device
@@ -211,7 +211,7 @@ func (l *Layer) holds(g layerGeom, region Rect) bool {
 	case *Layer:
 		return b.buf != nil && b.cv.geom() == g && covers(b.cv.area, region.Intersect(Rect{W: g.w, H: g.h}))
 	case heldBacking:
-		return b.Holds(g.w, g.h)
+		return b.Holds(g.w, g.h, region)
 	}
 	return false
 }
@@ -253,10 +253,10 @@ func freeLayerPixels(s memory.Slice[byte]) {
 // (a transition that landed): l must not be used after. Off the Go heap
 // a dropped layer's buffer otherwise waits for a collection, which its
 // own size no longer brings on. A layer over a canvas's pixels has none
-// to free; a recorded layer drops its backing, a raster one freed with
-// it.
+// to free; a recorded layer frees its backing with it, a raster layer or
+// what a player keeps that can be freed.
 func (l *Layer) Free() {
-	if b, ok := l.backing.(*Layer); ok {
+	if b, ok := l.backing.(interface{ Free() }); ok {
 		b.Free()
 	}
 	l.backing, l.ready = nil, layerGeom{}

@@ -51,13 +51,13 @@ uvec4 unpack(uint c) {
 }
 
 uvec4 texel(ivec2 at) {
-    vec4 t = texelFetch(tex, at, 0);
+    vec4 t = texelFetch(tex, at - ivec2(frame.texOrigin), 0);
     uvec4 c = uvec4(floor(t * 255.0 + 0.5));
     return uvec4(c.a, c.r, c.g, c.b);
 }
 
 uvec4 texel2(ivec2 at) {
-    vec4 t = texelFetch(tex2, at, 0);
+    vec4 t = texelFetch(tex2, at - ivec2(frame.tex2Origin), 0);
     uvec4 c = uvec4(floor(t * 255.0 + 0.5));
     return uvec4(c.a, c.r, c.g, c.b);
 }
@@ -585,7 +585,7 @@ float mappedRow(vec3 r, vec2 q) {
 
 void main() {
     Prim p = prims[vPrim];
-    vec2 px = gl_FragCoord.xy;
+    vec2 px = gl_FragCoord.xy + frame.origin;
     uint kind = p.info.x;
     uint alpha = p.info.y;
     float bright = uintBitsToFloat(p.info.z);

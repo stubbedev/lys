@@ -24,6 +24,12 @@ layout(std430, set = 0, binding = 1) readonly buffer Words {
     uint words[];
 };
 
+// The surface drawn into: its size, and the device pixel its first
+// texel holds, as each bound texture's origin is too; a surface sized
+// to a layer's region sits where the region does, the others at 0.
 layout(push_constant) uniform Frame {
     vec2 size;
+    vec2 origin;
+    vec2 texOrigin;
+    vec2 tex2Origin;
 } frame;

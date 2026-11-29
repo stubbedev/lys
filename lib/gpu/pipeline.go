@@ -89,9 +89,11 @@ func (d *Device) createLayouts() error {
 	return nil
 }
 
-// frameConstants is the push constant block, prim.glsl's Frame.
+// frameConstants is the push constant block, prim.glsl's Frame: the
+// size of the surface drawn into, and the device origins of it and of
+// the two textures bound.
 type frameConstants struct {
-	w, h float32
+	w, h, ox, oy, t1x, t1y, t2x, t2y float32
 }
 
 func (d *Device) createDescriptors() error {

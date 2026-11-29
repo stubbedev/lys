@@ -43,12 +43,21 @@ type step struct {
 	// readsKnown; otherwise they may sample anywhere.
 	reads      image.Rectangle
 	readsKnown bool
+	// at, srcAt, texAt and tex2At are the device origins dst, src, tex
+	// and tex2 stood at when the step was recorded: the regions name
+	// device pixels, and a kept layer's surface, sized to its region,
+	// holds them from its origin, which the layer readied again for
+	// another region moves.
+	at, srcAt, texAt, tex2At image.Point
 }
 
 // upload copies staged bytes into a surface region. A segment's
 // uploads run before its steps: their bytes never depend on drawing.
 type upload struct {
-	dst       *surface
+	dst *surface
+	// at is dst's device origin when the upload was staged; region
+	// names device pixels.
+	at        image.Point
 	region    image.Rectangle
 	offset    int
 	rowLength int
@@ -265,7 +274,14 @@ func (f *frame) on(s render.State) *surface {
 }
 
 // layer is the GPU surface backing the recorded l.
-func (f *frame) layer(l *render.Layer) *surface {
+func (f *frame) layer(l *render.Layer) *surface { return f.backing(l).s }
+
+// reach is the device rect the recorded l holds pixels for: what any
+// call reading or reworking it keeps to, as a raster layer's canvas
+// does.
+func (f *frame) reach(l *render.Layer) render.Rect { return f.backing(l).area }
+
+func (f *frame) backing(l *render.Layer) *layerSurface {
 	s, ok := l.Backing().(*layerSurface)
 	if !ok {
 		panic(fmt.Sprintf("gpu: a recorded layer backed by %T, not a GPU surface", l.Backing()))
@@ -273,7 +289,7 @@ func (f *frame) layer(l *render.Layer) *surface {
 	if s.s.d != f.d {
 		panic("gpu: a recorded layer backed by another device's surface")
 	}
-	return s.s
+	return s
 }
 
 // draw adds p, drawn into dst sampling tex (nil for none) through the
@@ -301,7 +317,7 @@ func (f *frame) draw2(dst, tex, tex2 *surface, pp pipe, p prim) {
 		}
 	}
 	area := image.Rect(int(p.quad[0]), int(p.quad[1]), int(p.quad[2]), int(p.quad[3]))
-	if area.Intersect(image.Rect(0, 0, dst.w, dst.h)).Empty() {
+	if area.Intersect(dst.extent()).Empty() {
 		return
 	}
 	if !f.roomFor(1, 0) {
@@ -311,7 +327,8 @@ func (f *frame) draw2(dst, tex, tex2 *surface, pp pipe, p prim) {
 	covers := dst == &f.target.s && p.covers(pp, dst.w, dst.h)
 	if n := len(f.steps); n > 0 && !covers {
 		last := &f.steps[n-1]
-		if last.kind == stepDraw && last.dst == dst && last.pipe == pp && samplesJoin(last.tex, tex) && samplesJoin(last.tex2, tex2) {
+		if last.kind == stepDraw && last.dst == dst && last.at == dst.origin && last.pipe == pp && samplesJoin(last.tex, last.texAt, tex) && samplesJoin(last.tex2, last.tex2At, tex2) {
+			last.texAt, last.tex2At = originOr(last.tex, last.texAt, tex), originOr(last.tex2, last.tex2At, tex2)
 			last.tex, last.tex2 = cmp.Or(last.tex, tex), cmp.Or(last.tex2, tex2)
 			last.region = last.region.Union(area)
 			last.reads, last.readsKnown = last.reads.Union(reads), last.readsKnown && known
@@ -319,7 +336,21 @@ func (f *frame) draw2(dst, tex, tex2 *surface, pp pipe, p prim) {
 			return
 		}
 	}
-	f.steps = append(f.steps, step{kind: stepDraw, dst: dst, tex: tex, tex2: tex2, pipe: pp, first: count(f.prims) - 1, count: 1, region: area, covers: covers, reads: reads, readsKnown: known})
+	f.steps = append(f.steps, step{kind: stepDraw, dst: dst, tex: tex, tex2: tex2, pipe: pp, first: count(f.prims) - 1, count: 1, region: area, covers: covers, reads: reads, readsKnown: known, at: dst.origin, texAt: originOr(nil, image.Point{}, tex), tex2At: originOr(nil, image.Point{}, tex2)})
+}
+
+// copyStep copies the device rect r of src into dst.
+func (f *frame) copyStep(src, dst *surface, r image.Rectangle) {
+	f.steps = append(f.steps, step{kind: stepCopy, src: src, dst: dst, region: r, at: dst.origin, srcAt: src.origin})
+}
+
+// originOr is the origin of the texture a step joining a texture bound
+// as a, at aAt, with one b, binds: a's where it has one, else b's.
+func originOr(a *surface, aAt image.Point, b *surface) image.Point {
+	if a != nil || b == nil {
+		return aAt
+	}
+	return b.origin
 }
 
 // samples tells the next draw the part of its textures it samples, so
@@ -337,9 +368,11 @@ func (f *frame) targetReach(st *step) reach {
 	return elsewhere
 }
 
-// samplesJoin reports whether draws sampling a and b can share a binding:
-// nil is a kind of primitive that reads no texture.
-func samplesJoin(a, b *surface) bool { return a == b || a == nil || b == nil }
+// samplesJoin reports whether draws sampling a, standing at aAt, and b
+// can share a binding: nil is a kind of primitive that reads no texture.
+func samplesJoin(a *surface, aAt image.Point, b *surface) bool {
+	return a == nil || b == nil || a == b && aAt == b.origin
+}
 
 // sprite rasterizes one call on the CPU, within s's bounds, and draws
 // the result: exact for the source-over calls, whose pixels blended
@@ -410,6 +443,10 @@ func (f *frame) place(w, h int) (image.Point, bool) {
 // written region back.
 func (f *frame) cpu(region render.Rect, surfaces []*surface, fn func(cvs []*render.Canvas)) {
 	region = region.Intersect(f.bounds())
+	for _, s := range surfaces {
+		e := s.extent()
+		region = region.Intersect(render.Rect{X: e.Min.X, Y: e.Min.Y, W: e.Dx(), H: e.Dy()})
+	}
 	if f.err != nil || region.Empty() {
 		return
 	}
@@ -417,7 +454,7 @@ func (f *frame) cpu(region render.Rect, surfaces []*surface, fn func(cvs []*rend
 	var offsets [2]int
 	for i, s := range surfaces {
 		offsets[i] = f.downloads
-		f.steps = append(f.steps, step{kind: stepDownload, dst: s, region: r, offset: f.downloads})
+		f.steps = append(f.steps, step{kind: stepDownload, dst: s, region: r, offset: f.downloads, at: s.origin})
 		f.downloads += r.Dx() * r.Dy() * 4
 	}
 	f.stats.readbacks++
@@ -446,7 +483,7 @@ func (f *frame) cpu(region render.Rect, surfaces []*surface, fn func(cvs []*rend
 	if out == nil {
 		return
 	}
-	f.uploads = append(f.uploads, upload{dst: surfaces[0], region: r, offset: off, rowLength: r.Dx()})
+	f.uploads = append(f.uploads, upload{dst: surfaces[0], at: surfaces[0].origin, region: r, offset: off, rowLength: r.Dx()})
 	f.d.scratches[0].take(out, region)
 	for _, sc := range f.d.scratches[1:len(surfaces)] {
 		sc.clear(region)
@@ -556,7 +593,7 @@ func (f *frame) record(cb vk.CommandBuffer, final bool) {
 	clear(f.carries)
 	f.carries = f.carries[:0]
 	for _, u := range f.uploads {
-		u.dst.upload(cb, u.region, d.current.staging, u.offset, u.rowLength)
+		u.dst.upload(cb, u.region.Sub(u.at), d.current.staging, u.offset, u.rowLength)
 	}
 	for _, u := range f.uploads {
 		u.dst.to(cb, vk.ImageLayoutShaderReadOnlyOptimal)
@@ -579,15 +616,14 @@ func (f *frame) record(cb vk.CommandBuffer, final bool) {
 			st.src.to(cb, vk.ImageLayoutTransferSrcOptimal)
 			st.dst.to(cb, vk.ImageLayoutTransferDstOptimal)
 			layers := vk.ImageSubresourceLayers{AspectMask: vk.ImageAspectFlags(vk.ImageAspectColorBit), LayerCount: 1}
-			at := offset3D(st.region.Min)
 			d.args.copy = vk.ImageCopy{
-				SrcSubresource: layers, SrcOffset: at, DstSubresource: layers, DstOffset: at,
+				SrcSubresource: layers, SrcOffset: offset3D(st.region.Min.Sub(st.srcAt)), DstSubresource: layers, DstOffset: offset3D(st.region.Min.Sub(st.at)),
 				Extent: extent3D(st.region.Dx(), st.region.Dy()),
 			}
 			d.cmds.CmdCopyImage(cb, st.src.image, vk.ImageLayoutTransferSrcOptimal, st.dst.image, vk.ImageLayoutTransferDstOptimal, 1, &d.args.copy)
 		case stepDownload:
 			end()
-			st.dst.download(cb, st.region, d.readback, st.offset)
+			st.dst.download(cb, st.region.Sub(st.at), d.readback, st.offset)
 		case stepDraw:
 			sampled, sampled2 := st.tex, st.tex2
 			if sampled == nil {
@@ -623,6 +659,10 @@ func (f *frame) record(cb vk.CommandBuffer, final bool) {
 				d.cmds.CmdBindDescriptorSets(cb, vk.PipelineBindPointGraphics, d.layout, 2, 1, &sampled2.set, 0, nil)
 				tex2 = sampled2
 				f.stats.textureBinds++
+			}
+			if at := st.constants(); at != d.args.frame {
+				d.args.frame = at
+				f.pushFrame(cb)
 			}
 			d.cmds.CmdDraw(cb, 4, st.count, 0, st.first)
 			f.stats.draws++
@@ -686,9 +726,9 @@ func commute(a, b *step) bool { return !clash(a, b, a.dst) && !clash(b, a, b.dst
 
 // clash reports whether b touches the part of x that a writes there.
 func clash(a, b *step, x *surface) bool {
-	ra, _ := a.area(x)
-	rb, touches := b.area(x)
-	return touches && rb.Overlaps(ra)
+	ra, oa, _ := a.area(x)
+	rb, ob, touches := b.area(x)
+	return touches && (oa != ob || rb.Overlaps(ra))
 }
 
 // everywhere is a part of a surface that overlaps every other.
@@ -697,23 +737,28 @@ var everywhere = image.Rectangle{Min: image.Point{X: math.MinInt32, Y: math.MinI
 // area is the part of x the step reads or writes, and whether it touches
 // x at all: its region where it draws or copies, what it samples where
 // that is known, all of x where not.
-func (s *step) area(x *surface) (image.Rectangle, bool) {
+func (s *step) area(x *surface) (r image.Rectangle, at image.Point, touches bool) {
 	if x == nil {
-		return image.Rectangle{}, false
+		return image.Rectangle{}, image.Point{}, false
 	}
-	var r image.Rectangle
-	touches := false
-	if s.dst == x || s.src == x {
-		r, touches = s.region, true
+	switch {
+	case s.dst == x:
+		r, at, touches = s.region, s.at, true
+	case s.src == x:
+		r, at, touches = s.region, s.srcAt, true
 	}
 	if s.tex == x || s.tex2 == x {
 		reads := everywhere
 		if s.readsKnown {
 			reads = s.reads
 		}
+		at = s.texAt
+		if s.tex != x {
+			at = s.tex2At
+		}
 		r, touches = r.Union(reads), true
 	}
-	return r, touches
+	return r, at, touches
 }
 
 // readyRun moves every texture the draws from step i on into its
@@ -730,12 +775,13 @@ func (f *frame) readyRun(cb vk.CommandBuffer, i int) {
 	}
 }
 
-// passArea is what the draws from step i on into its surface touch.
+// passArea is what the draws from step i on into its surface touch, in
+// the surface's texels.
 func (f *frame) passArea(i int) image.Rectangle {
 	dst := f.steps[i].dst
-	area := f.steps[i].region
+	area := f.steps[i].region.Sub(f.steps[i].at)
 	for j := i + 1; j < len(f.steps) && f.steps[j].kind == stepDraw && f.steps[j].dst == dst; j++ {
-		area = area.Union(f.steps[j].region)
+		area = area.Union(f.steps[j].region.Sub(f.steps[j].at))
 	}
 	return area
 }
@@ -753,7 +799,24 @@ func (f *frame) begin(cb vk.CommandBuffer, s *surface, area image.Rectangle) {
 	d.cmds.CmdSetViewport(cb, 0, 1, &d.args.viewport)
 	d.cmds.CmdSetScissor(cb, 0, 1, &d.args.scissor)
 	d.cmds.CmdBindDescriptorSets(cb, vk.PipelineBindPointGraphics, d.layout, 0, 1, &d.current.set, 0, nil)
-	d.args.frame = frameConstants{w: float32(s.w), h: float32(s.h)}
+	d.args.frame = frameConstants{}
+}
+
+// constants are the frame constants the draw step st runs under: its
+// surface's size and the device origins its surface and textures stood
+// at when it was recorded.
+func (st *step) constants() frameConstants {
+	return frameConstants{
+		w: float32(st.dst.w), h: float32(st.dst.h),
+		ox: float32(st.at.X), oy: float32(st.at.Y),
+		t1x: float32(st.texAt.X), t1y: float32(st.texAt.Y),
+		t2x: float32(st.tex2At.X), t2y: float32(st.tex2At.Y),
+	}
+}
+
+// pushFrame hands the shaders the frame constants as they stand.
+func (f *frame) pushFrame(cb vk.CommandBuffer) {
+	d := f.d
 	d.cmds.CmdPushConstants(cb, d.layout, vk.ShaderStageFlags(vk.ShaderStageVertexBit|vk.ShaderStageFragmentBit), 0, uint32(unsafe.Sizeof(d.args.frame)), unsafe.Pointer(&d.args.frame))
 }
 
@@ -777,7 +840,9 @@ func (f *frame) DrawCanvasDevice(s render.State, src *render.Canvas, x, y int) {
 
 func (f *frame) DrawLayerAt(s render.State, src *render.Layer, x, y int) {
 	p := shaded(kindTexture, s, flagOpaqueStores)
-	p.quad, p.inner = quadOf(s.Bounds), [4]float32{float32(x), float32(y)}
+	reach := f.reach(src)
+	reach.X, reach.Y = reach.X+x, reach.Y+y
+	p.quad, p.inner = quadOf(s.Bounds.Intersect(reach)), [4]float32{float32(x), float32(y)}
 	f.draw(f.on(s), f.layer(src), pipeOver, p)
 }
 
@@ -1154,16 +1219,21 @@ func (f *frame) ScratchLayer(s render.State, l *render.Layer, region render.Rect
 	f.readyLayer(l, region, true)
 }
 
-// readyLayer backs l with a surface at least target-sized, its own when
-// it fits, else a pooled one (scratch) or a new one, and clears region;
-// a kept layer new to this target size clears whole, as a new raster
-// layer starts, while a scratch layer's region is all that reads it
-// (List.Play trims it to that). A surface another device made is that device's to free.
+// readyLayer backs l with a surface, its own when it fits, else a
+// pooled one (scratch) or a new one, and clears region: a kept layer's
+// is the size of region and stands where region does; a scratch layer's
+// is the target's, where the frame's scratch layers stand apart in one
+// surface and share its passes. A surface another device made is that
+// device's to free.
 func (f *frame) readyLayer(l *render.Layer, region render.Rect, scratch bool) {
 	if f.err != nil {
 		return
 	}
-	w, h := f.target.s.w, f.target.s.h
+	area := region.Intersect(f.bounds())
+	at, w, h := image.Pt(area.X, area.Y), max(area.W, 1), max(area.H, 1)
+	if scratch {
+		at, w, h = image.Point{}, f.target.s.w, f.target.s.h
+	}
 	ls, _ := l.Backing().(*layerSurface)
 	if ls != nil && ls.s.d != f.d {
 		ls = nil
@@ -1180,27 +1250,24 @@ func (f *frame) readyLayer(l *render.Layer, region render.Rect, scratch bool) {
 			return
 		}
 	}
-	if !scratch && (ls.w != w || ls.h != h) {
-		region = render.Rect{W: w, H: h}
-	}
-	ls.w, ls.h = w, h
+	ls.w, ls.h, ls.area = f.target.s.w, f.target.s.h, area
+	ls.s.origin = at
 	if err := ls.s.ready(); err != nil {
 		f.fail(err)
 		return
 	}
-	clear := region.Intersect(f.bounds())
-	if clear.Empty() {
+	if area.Empty() {
 		return
 	}
-	f.draw(ls.s, nil, pipeReplace, prim{quad: quadOf(clear), info: [4]uint32{kindRect, 255, 0, flagRaw}})
+	f.draw(ls.s, nil, pipeReplace, prim{quad: quadOf(area), info: [4]uint32{kindRect, 255, 0, flagRaw}})
 }
 
 func (f *frame) Snapshot(s render.State, l *render.Layer, region render.Rect) {
-	r := region.Intersect(f.bounds())
+	r := region.Intersect(f.bounds()).Intersect(f.reach(l))
 	if f.err != nil || r.Empty() {
 		return
 	}
-	f.steps = append(f.steps, step{kind: stepCopy, src: f.on(s), dst: f.layer(l), region: rectOf(r)})
+	f.copyStep(f.on(s), f.layer(l), rectOf(r))
 }
 
 func (f *frame) Release(l *render.Layer) {
@@ -1224,7 +1291,7 @@ func (f *frame) CompositeProjective(s render.State, l *render.Layer, src render.
 // inverse-maps into src and samples it bilinearly.
 func (f *frame) composite(s render.State, l *render.Layer, src render.Rect, m render.M3, alpha float64) {
 	ls := f.layer(l)
-	src = src.Intersect(f.bounds())
+	src = src.Intersect(f.bounds()).Intersect(f.reach(l))
 	mp, ok := render.MappedOf(m)
 	a := s.Alpha * min(1, max(0, alpha))
 	if src.Empty() || !ok || alphaScale(a) == 0 {
@@ -1244,8 +1311,9 @@ func (f *frame) DrawLayer(s render.State, l *render.Layer, src render.Rect, mode
 		return
 	}
 	p := shaded(kindTexture, s, flagNoBright)
-	p.quad = quadOf(s.Bounds)
-	f.samples(rectOf(s.Bounds))
+	r := s.Bounds.Intersect(f.reach(l))
+	p.quad = quadOf(r)
+	f.samples(rectOf(r))
 	f.draw(f.on(s), f.layer(l), pipeOver, p)
 }
 
@@ -1255,7 +1323,7 @@ func (f *frame) DrawLayer(s render.State, l *render.Layer, src render.Rect, mode
 // filter surfaces' reach blends on the CPU.
 func (f *frame) blendLayer(s render.State, l *render.Layer, src render.Rect, mode render.BlendMode) {
 	dst, ls := f.on(s), f.layer(l)
-	r := s.Bounds.Intersect(src).Intersect(f.bounds())
+	r := s.Bounds.Intersect(src).Intersect(f.bounds()).Intersect(f.reach(l))
 	a := alphaScale(s.Alpha)
 	if r.Empty() || a == 0 || f.err != nil {
 		return
@@ -1285,7 +1353,7 @@ func (f *frame) CrossFade(l, other *render.Layer, region render.Rect, t float64)
 	o := f.layer(other)
 	var p prim
 	p.cols[0] = uint32(math.Round(min(1, max(0, t)) * 255))
-	f.inPlace(f.layer(l), region.Intersect(f.bounds()), o, kindCrossFade, p)
+	f.inPlace(f.layer(l), region.Intersect(f.bounds()).Intersect(f.reach(l)).Intersect(f.reach(other)), o, kindCrossFade, p)
 }
 
 func (f *frame) ApplyMaskLayer(l, mask *render.Layer, region render.Rect, luminance bool) {
@@ -1294,12 +1362,12 @@ func (f *frame) ApplyMaskLayer(l, mask *render.Layer, region render.Rect, lumina
 	if luminance {
 		p.cols[0] = 1
 	}
-	f.inPlace(f.layer(l), region.Intersect(f.bounds()), m, kindMaskLayer, p)
+	f.inPlace(f.layer(l), region.Intersect(f.bounds()).Intersect(f.reach(l)).Intersect(f.reach(mask)), m, kindMaskLayer, p)
 }
 
 func (f *frame) ApplyPathMask(l *render.Layer, path *render.Path, region render.Rect) {
 	s := f.layer(l)
-	r := region.Intersect(f.bounds())
+	r := region.Intersect(f.bounds()).Intersect(f.reach(l))
 	if f.err != nil || r.Empty() {
 		return
 	}
@@ -1330,7 +1398,7 @@ func (f *frame) ApplyPathMask(l *render.Layer, path *render.Path, region render.
 
 func (f *frame) ApplyFilters(l *render.Layer, region render.Rect, fl *render.Filters, shape render.FilterShape) {
 	s := f.layer(l)
-	region = region.Intersect(f.bounds())
+	region = region.Intersect(f.bounds()).Intersect(f.reach(l))
 	f.filterSteps = fl.Steps(f.filterSteps[:0], shape, f.num, f.denom)
 	if f.gpuSteps(f.filterSteps, region) {
 		for i := range f.filterSteps {
@@ -1430,7 +1498,7 @@ func (f *frame) blur(s *surface, region render.Rect, pl render.BlurPlan) {
 	t1, t2 := f.d.filterTemp, f.d.filterTemp2
 	work := r
 	if pl.D == 1 {
-		f.steps = append(f.steps, step{kind: stepCopy, src: s, dst: t1, region: rectOf(r)})
+		f.copyStep(s, t1, rectOf(r))
 	} else {
 		work = render.Rect{X: r.X, Y: r.Y, W: (r.W + pl.D - 1) / pl.D, H: (r.H + pl.D - 1) / pl.D}
 		p := prim{quad: quadOf(work), box: quadOf(r), info: [4]uint32{kindDownsample, 255, 0, flagRaw}}
@@ -1439,7 +1507,7 @@ func (f *frame) blur(s *surface, region render.Rect, pl render.BlurPlan) {
 	}
 	f.boxPasses(t1, t2, work, pl.Boxes)
 	if pl.D == 1 {
-		f.steps = append(f.steps, step{kind: stepCopy, src: t1, dst: s, region: rectOf(r)})
+		f.copyStep(t1, s, rectOf(r))
 		return
 	}
 	p := prim{quad: quadOf(r), box: quadOf(work), info: [4]uint32{kindUpsample, 255, 0, flagRaw}}
@@ -1511,7 +1579,7 @@ func (f *frame) inPlace(s *surface, r render.Rect, tex2 *surface, kind uint32, p
 	if f.err != nil || r.Empty() {
 		return
 	}
-	f.steps = append(f.steps, step{kind: stepCopy, src: s, dst: f.d.filterTemp, region: rectOf(r)})
+	f.copyStep(s, f.d.filterTemp, rectOf(r))
 	p.quad, p.info = quadOf(r), [4]uint32{kind, 255, 0, flagRaw}
 	f.samples(rectOf(r))
 	f.draw2(s, f.d.filterTemp, tex2, pipeReplace, p)
