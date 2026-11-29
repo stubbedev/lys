@@ -404,13 +404,13 @@ func TestResizeFocusAndThemeFramesDoBoundedWork(t *testing.T) {
 	if f.Arranges > 2 {
 		t.Errorf("the accent change arranged the root %d times, want at most twice", f.Arranges)
 	}
-	if got, limit := widget.CascadeCount(win.root)-cascades, 400; got > limit {
+	if got, limit := widget.CascadeCount(win.root)-cascades, 150; got > limit {
 		t.Errorf("the accent change ran %d cascades, budget %d", got, limit)
 	}
 	if got, limit := f.Painted, 2_100_000; got > limit {
 		t.Errorf("the accent change's frame paints %d device px, want what reads the theme, at most %d", got, limit)
 	}
-	if got, limit := f.Allocs, uint64(2400); testbuild.AllocBudgetsHold && got > limit {
+	if got, limit := f.Allocs, uint64(1100); testbuild.AllocBudgetsHold && got > limit {
 		t.Errorf("the accent change's frame allocates %d times, budget %d", got, limit)
 	}
 	for i := range 3 {
