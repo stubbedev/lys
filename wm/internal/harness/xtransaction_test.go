@@ -84,6 +84,8 @@ func TestAnXWindowWithASyncCounterIsWaitedFor(t *testing.T) {
 	h := StartXwaylandWith(t, heldForever, xReport(t), small)
 	xc := xDial(t, h)
 	_, counter := xc.syncedWindow(image.Rect(0, 0, 90, 70), 0x00ff00)
+	first := xc.syncRequest()
+	xsync.SetCounter(xc.x, counter, first)
 	h.Eventually("the X window drawn whole", xTiled(1))
 	h.Eventually("the X window drawn whole", showing(150, 50, greenColor))
 

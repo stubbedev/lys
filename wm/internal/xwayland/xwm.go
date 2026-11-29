@@ -19,7 +19,6 @@ import (
 )
 
 type Listener interface {
-	XWindowPlacement(w *Window) (image.Rectangle, error)
 	XWindowMapped(w *Window) error
 	XWindowUnmapped(w *Window) error
 	XWindowChanged(w *Window) error
@@ -137,7 +136,6 @@ type Window struct {
 	override bool
 	rect     image.Rectangle
 	mapped   bool
-	placed   bool
 	serial   uint64
 	surface  *surface.Surface
 	raw      rawProps
@@ -287,7 +285,10 @@ func (w *Window) Apply(s State) error {
 				return err
 			}
 		}
-		w.configure(s.Rect)
+		w.rect = s.Rect
+		xproto.ConfigureWindow(w.wm.x, w.id, xproto.ConfigWindowX|xproto.ConfigWindowY|xproto.ConfigWindowWidth|xproto.ConfigWindowHeight|xproto.ConfigWindowBorderWidth,
+			[]uint32{uint32(int32(s.Rect.Min.X)), uint32(int32(s.Rect.Min.Y)), uint32(s.Rect.Dx()), uint32(s.Rect.Dy()), 0}) //nolint:gosec // X geometry is 16-bit and travels as 32-bit words
+		w.wm.notifyGeometry(w)
 	}
 	if s.Fullscreen != prev.Fullscreen {
 		w.setState(s.Fullscreen, atomNetWMStateFullscreen)
@@ -310,13 +311,6 @@ func (w *Window) Apply(s State) error {
 		}
 	}
 	return nil
-}
-
-func (w *Window) configure(r image.Rectangle) {
-	w.rect = r
-	xproto.ConfigureWindow(w.wm.x, w.id, xproto.ConfigWindowX|xproto.ConfigWindowY|xproto.ConfigWindowWidth|xproto.ConfigWindowHeight|xproto.ConfigWindowBorderWidth,
-		[]uint32{uint32(int32(r.Min.X)), uint32(int32(r.Min.Y)), uint32(r.Dx()), uint32(r.Dy()), 0}) //nolint:gosec // X geometry is 16-bit and travels as 32-bit words
-	w.wm.notifyGeometry(w)
 }
 
 func (w *Window) requestSync() error {
@@ -544,23 +538,7 @@ func (m *wm) mapRequested(id xproto.Window, raw rawProps) error {
 	w.managed = true
 	m.changeAtoms(id, m.atoms[atomWMState], m.atoms[atomWMState], []xproto.Atom{icccmNormalState, 0})
 	m.frameless(id)
-	err := m.place(w, w.rect)
 	xproto.MapWindow(m.x, id)
-	return err
-}
-
-func (m *wm) place(w *Window, asked image.Rectangle) error {
-	w.placed, w.rect = true, asked
-	r, err := m.listener.XWindowPlacement(w)
-	if r.Empty() {
-		r = asked
-	} else {
-		w.applied.Rect = r
-	}
-	w.configure(r)
-	if err != nil {
-		return fmt.Errorf("xwayland: place window %#x, which asks for %v, before it maps: %w", w.id, asked, err)
-	}
 	return nil
 }
 
@@ -582,9 +560,7 @@ func (m *wm) unmapped(id xproto.Window) error {
 	if w.managed {
 		m.changeAtoms(id, m.atoms[atomWMState], m.atoms[atomWMState], []xproto.Atom{0, 0})
 	}
-	err := m.hide(w)
-	w.placed, w.applied = false, State{}
-	return err
+	return m.hide(w)
 }
 
 func (m *wm) configured(id xproto.Window, rect image.Rectangle) error {
@@ -605,10 +581,9 @@ func (m *wm) configureRequested(id xproto.Window, rect image.Rectangle, mask uin
 		if mask&(xproto.ConfigWindowX|xproto.ConfigWindowY) == 0 {
 			rect = image.Rectangle{Min: w.rect.Min, Max: w.rect.Min.Add(rect.Size())}
 		}
-		if w.placed {
-			return m.place(w, rect)
-		}
-		w.configure(rect)
+		w.rect = rect
+		xproto.ConfigureWindow(m.x, id, xproto.ConfigWindowX|xproto.ConfigWindowY|xproto.ConfigWindowWidth|xproto.ConfigWindowHeight,
+			[]uint32{uint32(int32(rect.Min.X)), uint32(int32(rect.Min.Y)), uint32(rect.Dx()), uint32(rect.Dy())}) //nolint:gosec // X geometry is 16-bit and travels as 32-bit words
 		return nil
 	}
 	if err := m.listener.XWindowRequest(w, Configure{Rect: rect}); err != nil {

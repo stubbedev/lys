@@ -1064,8 +1064,9 @@ that lists a 60 Hz timing drops to it), and its `hdr: true` acts as
 hold_opening: true
 ```
 
-Default `false`: a new window shows at once and resized neighbours are
-stretched until they redraw. `true` waits up to 100 ms for them first.
+Default `false`: a new window shows as soon as it has drawn at its placement,
+and resized neighbours are stretched until they redraw. `true` waits up to
+100 ms for them first.
 
 ## lid_action {#lid_action}
 

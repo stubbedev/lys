@@ -331,9 +331,13 @@ Keyboard focus and `activated` do not wait.
 - **Who is waited for**: a visible, non-minimized window on an output whose new
   size differs from both what it was last asked for and what it has drawn. No
   such window: the change installs in the same call, no timer, no hook.
-- **Mapping is not held**: a new window fades in on its first frame;
-  neighbours that have not drawn their new size are stretched.
-  `Config.HoldOpening` restores the hold.
+- **Mapping waits only for the new window**: a new window fades in on its
+  first frame at its placement; neighbours that have not drawn their new size
+  are stretched. A new window not yet drawn at its placement is the change's
+  only member (#510): an X window maps at the size it was created with and is
+  configured to its tile only then, so it stays unshown until Xwayland commits
+  a buffer at the tile, or the bound passes, the X counterpart of xdg's initial
+  configure. `Config.HoldOpening` waits for the neighbours too.
 - **Barrier**: a commit answering the configure is parked by a
   `surface.Barrier` at the end of its gates, so it counts as ready only once its
   fence, FIFO and commit-timing gates are open. Its frame callback is parked
@@ -744,10 +748,6 @@ commit to it fails with `EBUSY` (#436).
   on its own goroutine and reaches state only through the loop.
 - `xwayland_shell_v1` is visible only to Xwayland and maps each window's
   `WL_SURFACE_SERIAL` to its `wl_surface`.
-- A managed X window is configured to its first placement, from the hints it
-  has at its `MapRequest`, before lys-wm maps it (#510), as an X window manager
-  does: its first buffer is drawn at its tile, never stretched to it. A
-  `ConfigureRequest` before its surface shows is placed the same way.
 
 Zero scaling: Xwayland sees each output in physical pixels at scale 1, placed
 at its layout position times the largest output scale, so outputs never

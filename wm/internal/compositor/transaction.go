@@ -68,6 +68,13 @@ func (c *Compositor) opening(a wm.Arrangement) bool {
 	return false
 }
 
+func (c *Compositor) heldFor(a wm.Arrangement, awaited []*window) []*window {
+	if c.holdOpening || !c.opening(a) {
+		return awaited
+	}
+	return slices.DeleteFunc(awaited, func(w *window) bool { return w.appeared })
+}
+
 func (c *Compositor) noteFirstShown(shown []*surface.Surface) {
 	for _, w := range c.windows {
 		if w.firstShown {

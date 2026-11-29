@@ -3,110 +3,64 @@ package harness
 import (
 	"image"
 	"testing"
+	"time"
 
-	"github.com/stubbedev/lys/lib/wmipc"
-
-	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
+	"github.com/stubbedev/lys/wm/internal/xsync"
 )
 
-func (c *xclient) watchedWindow(rect image.Rectangle, props map[string][]byte) xproto.Window {
-	c.t.Helper()
-	return c.create(rect, xproto.CwBackPixel|xproto.CwEventMask, []uint32{0x00ff00, xproto.EventMaskStructureNotify}, props)
-}
+var backgroundColor = [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
 
-func (c *xclient) mappedAt(win xproto.Window, created image.Rectangle) image.Rectangle {
-	c.t.Helper()
-	at := created
-	for {
-		ev, open := c.event()
-		if !open {
-			c.t.Fatal("the X connection closed before the window mapped")
-		}
-		switch e := ev.(type) {
-		case xproto.ConfigureNotifyEvent:
-			if e.Window == win {
-				at = image.Rect(int(e.X), int(e.Y), int(e.X)+int(e.Width), int(e.Y)+int(e.Height))
-			}
-		case xproto.MapNotifyEvent:
-			if e.Window == win {
-				return at
-			}
-		}
+func TestANewXWindowIsNotShownUntilItAnswersItsTile(t *testing.T) {
+	t.Parallel()
+	h := StartXwaylandWith(t, func(cfg *compositor.Config) { cfg.HoldBound = time.Hour }, xReport(t), small)
+	xc := xDial(t, h)
+	_, counter := xc.syncedWindow(image.Rect(0, 0, 90, 70), 0x00ff00)
+	value := xc.syncRequest()
+	h.Eventually("the opening held for the X window", holding)
+	h.Advance(50 * time.Millisecond)
+	if !h.compositorHolding() {
+		t.Fatal("the opening landed before the X window said it had drawn its tile")
+	}
+	h.stillShows("nothing where the X window was created", 40, 30, backgroundColor)
+	h.stillShows("nothing where its tile reaches", 150, 90, backgroundColor)
+	xsync.SetCounter(xc.x, counter, value)
+	h.Eventually("the answer landed the opening", xTiled(1))
+	h.Eventually("the X window on its tile", showing(150, 90, greenColor))
+	h.stillShows("and where it was created", 40, 30, greenColor)
+	if s := h.holds(); s.Landed != 1 || s.Expired != 0 {
+		t.Errorf("holds %+v, want the opening landed on its answer", s)
 	}
 }
 
-func xRectOf(r wmipc.Rect) image.Rectangle {
-	return image.Rect(r.X, r.Y, r.X+r.Width, r.Y+r.Height)
+func TestANewXWindowShowsOnItsFirstBufferAtItsTile(t *testing.T) {
+	t.Parallel()
+	h := StartXwaylandWith(t, func(cfg *compositor.Config) { cfg.HoldBound = time.Hour }, xReport(t), small)
+	xc := xDial(t, h)
+	xc.window(image.Rect(0, 0, 90, 70), 0x00ff00, false, map[string][]byte{"WM_CLASS": []byte("plain\x00XTest\x00")})
+	h.Eventually("the X window opened", xTiled(1))
+	h.Eventually("the X window on its tile", showing(150, 90, greenColor))
+	if s := h.holds(); s.Landed != 1 || s.Expired != 0 {
+		t.Errorf("holds %+v, want the opening held for the X window's buffer at its tile and landed on it", s)
+	}
 }
 
-func (c *xclient) settledAt(h *Harness, win xproto.Window, floating bool) image.Rectangle {
-	c.t.Helper()
-	var placed image.Rectangle
-	h.Eventually("the X window settled", func(_ *headless.Backend, cm *compositor.Compositor) bool {
-		ws := windowsOf(cm)
-		if len(ws) != 1 || ws[0].Floating != floating || cm.Holding() {
-			return false
-		}
-		placed = xRectOf(ws[0].Rect)
-		return c.geometry(win) == placed
-	})
-	return placed
-}
-
-func TestATiledXWindowMapsAtItsTile(t *testing.T) {
+func TestANewXWindowThatNeverAnswersShowsAtTheBound(t *testing.T) {
 	t.Parallel()
 	h := StartXwayland(t, xReport(t), small)
+	held := h.Hold()
 	xc := xDial(t, h)
-	created := image.Rect(10, 10, 100, 80)
-	win := xc.watchedWindow(created, map[string][]byte{"WM_CLASS": []byte("tiled\x00XTest\x00")})
-	at := xc.mappedAt(win, created)
-	if at == created {
-		t.Fatalf("the X window mapped at its own geometry %v, before lys-wm placed it", at)
+	_, _ = xc.syncedWindow(image.Rect(0, 0, 90, 70), 0x00ff00)
+	_ = xc.syncRequest()
+	h.Eventually("the opening held for the X window", holding)
+	h.AdvanceTo(held + compositor.DefaultHoldBound - time.Millisecond)
+	if !h.compositorHolding() {
+		t.Fatalf("holds %+v: the opening landed before its bound with nobody answering", h.holds())
 	}
-	if placed := xc.settledAt(h, win, false); at != placed {
-		t.Errorf("the X window mapped at %v and was then moved to its tile %v", at, placed)
+	h.AdvanceTo(held + compositor.DefaultHoldBound)
+	if s := h.holds(); s.Landed != 1 || s.Expired != 1 || s.Last != compositor.DefaultHoldBound {
+		t.Fatalf("holds %+v, want the opening expired at its bound of %v", s, compositor.DefaultHoldBound)
 	}
-}
-
-func TestAFloatingXWindowMapsAtItsPlaceWithItsOwnSize(t *testing.T) {
-	t.Parallel()
-	h := StartXwayland(t, xReport(t), small)
-	xc := xDial(t, h)
-	created := image.Rect(0, 0, 40, 30)
-	win := xc.watchedWindow(created, map[string][]byte{
-		"WM_CLASS":            []byte("dialog\x00XTest\x00"),
-		"_NET_WM_WINDOW_TYPE": xc.atom("_NET_WM_WINDOW_TYPE_DIALOG"),
-	})
-	at := xc.mappedAt(win, created)
-	if at.Size() != created.Size() {
-		t.Errorf("the dialog mapped at %v, want its own size %v", at, created.Size())
-	}
-	if at.Min == created.Min {
-		t.Errorf("the dialog mapped where it was created, %v, before lys-wm placed it", at)
-	}
-	if placed := xc.settledAt(h, win, true); at != placed {
-		t.Errorf("the dialog mapped at %v and was then moved to %v", at, placed)
-	}
-}
-
-func TestATiledXWindowThatAsksForItsSizeAsItMapsKeepsItsTile(t *testing.T) {
-	t.Parallel()
-	h := StartXwayland(t, xReport(t), small)
-	xc := xDial(t, h)
-	created := image.Rect(0, 0, 90, 70)
-	win := xc.watchedWindow(created, map[string][]byte{"WM_CLASS": []byte("asking\x00XTest\x00")})
-	ask := uint16(xproto.ConfigWindowWidth | xproto.ConfigWindowHeight)
-	if err := xproto.ConfigureWindowChecked(xc.x, win, ask, []uint32{90, 70}).Check(); err != nil {
-		t.Fatal(err)
-	}
-	at := xc.mappedAt(win, created)
-	placed := xc.settledAt(h, win, false)
-	if at != placed {
-		t.Errorf("the X window mapped at %v and was then moved to its tile %v", at, placed)
-	}
-	if placed.Size() == created.Size() {
-		t.Errorf("the X window settled at the %v it asked for, not at its tile", placed)
-	}
+	h.Freeze()
+	h.Eventually("the X window shown anyway", showing(150, 90, greenColor))
 }

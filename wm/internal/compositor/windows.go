@@ -258,10 +258,11 @@ func (c *Compositor) reconcile() error {
 	held := c.txn != nil
 	awaited, sent := c.sendGoal(a)
 	err = errors.Join(err, sent)
+	awaited = c.heldFor(a, awaited)
 	placed := false
 	switch {
 	case held:
-	case len(awaited) > 0 && c.holdable() && (c.holdOpening || !c.opening(a)):
+	case len(awaited) > 0 && c.holdable():
 		err = errors.Join(err, c.begin(x, awaited))
 	default:
 		placed = true
@@ -413,25 +414,17 @@ func fixedSize(minimum, maximum image.Point) bool {
 
 func (c *Compositor) ToplevelInitialCommit(st *shell.Toplevel) error {
 	t := xdgToplevel{st}
-	first, err := c.firstWant(t)
-	if err != nil {
-		return err
-	}
-	return t.apply(first)
-}
-
-func (c *Compositor) firstWant(t toplevel) (want, error) {
 	s, err := c.mapped(t, c.nextWindow, false)
 	if err != nil {
-		return want{}, err
+		return err
 	}
 	for _, p := range s.Arrange(c.spacing()).Windows {
 		if p.ID == c.nextWindow {
 			d, _ := c.ruled(t)
-			return c.wanted(c.insets(t, &d, p.Look, p.Layer).content(p.Rect), p, true), nil
+			return t.apply(c.wanted(c.insets(t, &d, p.Look, p.Layer).content(p.Rect), p, true))
 		}
 	}
-	return want{}, fmt.Errorf("compositor: the window manager did not place new window %d", c.nextWindow)
+	return fmt.Errorf("compositor: the window manager did not place new window %d", c.nextWindow)
 }
 
 func (c *Compositor) mapped(t toplevel, id wm.WindowID, swallow bool) (wm.State, error) {
