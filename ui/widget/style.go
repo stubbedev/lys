@@ -1222,7 +1222,7 @@ func (n *node) AddClass(names ...string) {
 		if name == "" || n.hasClass(name) {
 			continue
 		}
-		n.classes = append(n.classes, name)
+		n.classes = n.classes.with(name)
 		changed = append(changed, name)
 	}
 	if len(changed) > 0 {
@@ -1235,17 +1235,16 @@ func (n *node) AddClass(names ...string) {
 func (n *node) RemoveClass(names ...string) {
 	var changed []string
 	for _, name := range names {
-		for i, c := range n.classes {
-			if c == name {
-				n.classes = append(n.classes[:i], n.classes[i+1:]...)
-				changed = append(changed, name)
-				break
-			}
+		if n.hasClass(name) && !slices.Contains(changed, name) {
+			changed = append(changed, name)
 		}
 	}
-	if len(changed) > 0 {
-		n.invalidateClasses(changed)
+	if len(changed) == 0 {
+		return
 	}
+	kept := slices.DeleteFunc(n.Classes(), func(c string) bool { return slices.Contains(changed, c) })
+	n.classes = classSetOf(kept)
+	n.invalidateClasses(changed)
 }
 
 // SetClass adds the class name when on and removes it otherwise.
@@ -1268,32 +1267,30 @@ func (n *node) SetClasses(names ...string) {
 		}
 	}
 	var changed []string
-	for _, c := range n.classes {
+	for _, c := range n.classes.list() {
 		if !slices.Contains(next, c) {
 			changed = append(changed, c)
 		}
 	}
 	for _, c := range next {
-		if !slices.Contains(n.classes, c) {
+		if !n.hasClass(c) {
 			changed = append(changed, c)
 		}
 	}
 	if len(changed) == 0 {
 		return
 	}
-	n.classes = next
+	n.classes = classSetOf(next)
 	n.invalidateClasses(changed)
 }
 
 // Classes returns a copy of the widget's classes.
-func (n *node) Classes() []string { return slices.Clone(n.classes) }
+func (n *node) Classes() []string { return slices.Clone(n.classes.list()) }
 
 // HasClass reports whether the widget carries the style class.
 func (n *node) HasClass(name string) bool { return n.hasClass(name) }
 
-func (n *node) hasClass(name string) bool {
-	return slices.Contains(n.classes, name)
-}
+func (n *node) hasClass(name string) bool { return n.classes.has(name) }
 
 // HasClass reports whether w carries the style class — the read side
 // for tests and accessibility tooling.
@@ -1737,7 +1734,7 @@ func visibleSiblings(n *node, w Widget) ([]Widget, int) {
 func (n *node) fillTarget(t *style.Target, w Widget) {
 	t.Element = n.elementOf(w)
 	t.ID = n.id
-	t.Classes = n.classes
+	t.Classes = n.classes.list()
 	t.State = n.styleState(w)
 	t.Role = roleAttr(w)
 	t.Attrs = n.attrs

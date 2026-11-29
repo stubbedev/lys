@@ -121,10 +121,10 @@ func TestAHiddenSubtreeTakesNoPartInAFrame(t *testing.T) {
 	for i, w := range tree.nodes {
 		n := nodeOf(w)
 		if got := (counts{n.arrangeCount(), n.restyleCount(), n.measureMissCount()}); got != before[i] {
-			t.Fatalf("hidden %T %v: arranges, restyles, measures went from %+v to %+v over frames that hid and showed its sibling", w, n.classes, before[i], got)
+			t.Fatalf("hidden %T %v: arranges, restyles, measures went from %+v to %+v over frames that hid and showed its sibling", w, n.classes.list(), before[i], got)
 		}
 		if !n.bounds.Empty() {
-			t.Fatalf("hidden %T %v has bounds %v", w, n.classes, n.bounds)
+			t.Fatalf("hidden %T %v has bounds %v", w, n.classes.list(), n.bounds)
 		}
 	}
 }
@@ -149,7 +149,7 @@ func TestShowingAHiddenSubtreeLaysItOutAndHidingItAgainRepaintsWhereItWas(t *tes
 	}
 	for _, w := range tree.nodes {
 		if nodeOf(w).bounds.Empty() {
-			t.Fatalf("shown %T %v has no bounds", w, nodeOf(w).classes)
+			t.Fatalf("shown %T %v has no bounds", w, nodeOf(w).classes.list())
 		}
 	}
 	if paintedIn(data, area) == 0 {
@@ -167,7 +167,7 @@ func TestShowingAHiddenSubtreeLaysItOutAndHidingItAgainRepaintsWhereItWas(t *tes
 	}
 	for _, w := range tree.nodes {
 		if !nodeOf(w).bounds.Empty() {
-			t.Fatalf("hidden again, %T %v keeps bounds %v", w, nodeOf(w).classes, nodeOf(w).bounds)
+			t.Fatalf("hidden again, %T %v keeps bounds %v", w, nodeOf(w).classes.list(), nodeOf(w).bounds)
 		}
 	}
 }

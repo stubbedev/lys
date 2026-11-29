@@ -225,7 +225,7 @@ type node struct {
 	element  string
 	elemName string
 	id       string
-	classes  []string
+	classes  *classSet
 	attrs    []style.Attr
 	// focused is the router's focus bit for :focus matching; hover and
 	// press stay in each widget's own fields, which the router already

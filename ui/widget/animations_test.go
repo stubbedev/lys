@@ -87,7 +87,7 @@ func TestCSSAnimationDroppedDuringItsFrameCheck(t *testing.T) {
 	root.Append(b, false)
 	c.frame(t, root, 50, 50)
 	c.step()
-	b.classes = append(b.classes, "still")
+	b.classes = b.classes.with("still")
 	b.styleDirty = true
 	for range 3 {
 		c.step()

@@ -103,12 +103,12 @@ func TestClassAPI(t *testing.T) {
 	}
 	b.AddClass("a", "b")
 	b.AddClass("a") // duplicate is a no-op
-	if !b.HasClass("a") || !HasClass(b, "b") || len(b.classes) != 2 {
-		t.Fatalf("classes = %v", b.classes)
+	if !b.HasClass("a") || !HasClass(b, "b") || len(b.Classes()) != 2 {
+		t.Fatalf("classes = %v", b.Classes())
 	}
 	b.RemoveClass("a", "missing")
 	if b.HasClass("a") || !b.HasClass("b") {
-		t.Fatalf("classes after remove = %v", b.classes)
+		t.Fatalf("classes after remove = %v", b.Classes())
 	}
 	b.SetID("save-button")
 	if b.ID() != "save-button" {
