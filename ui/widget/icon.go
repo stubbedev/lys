@@ -3,11 +3,14 @@ package widget
 import (
 	"image"
 	"path/filepath"
+	"time"
 
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 
+	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
@@ -72,6 +75,8 @@ type Icon struct {
 
 	base        *render.Icon
 	retint      iconRetint
+	stateName   string
+	play        iconPlay
 	decoded     iconDecoded
 	prepared    iconBox
 	preparedGen uint64
@@ -107,15 +112,40 @@ type iconRetint struct {
 }
 
 func (r *iconRetint) fill(base *render.Icon, tint Color) {
-	src := base.Image()
-	if r.img == nil || r.img.Rect != src.Rect {
-		r.img = image.NewRGBA(src.Rect)
+	icons.TintInto(r.target(base.Image().Rect), base.Image(), tint)
+	r.commit()
+}
+
+func (r *iconRetint) target(rect image.Rectangle) *image.RGBA {
+	if r.img == nil || r.img.Rect != rect {
+		r.img = image.NewRGBA(rect)
 		r.id = render.NewImageID()
 	}
-	icons.TintInto(r.img, src, tint)
+	return r.img
+}
+
+func (r *iconRetint) commit() {
 	r.version++
 	r.drawn = render.VersionedImage{RGBA: r.img, ID: r.id, Version: r.version}
 	r.active = true
+}
+
+type iconPlay struct {
+	icon   *render.StatefulIcon
+	player *render.IconPlayer
+	epoch  time.Time
+	gen    uint64
+	moving bool
+	cancel anim.Cancel
+}
+
+func (p *iconPlay) now() time.Duration { return animclock.Now().Sub(p.epoch) }
+
+func (p *iconPlay) stop() {
+	if p.cancel != nil {
+		p.cancel()
+	}
+	*p = iconPlay{}
 }
 
 func (r *iconRetint) draw(cv *render.Canvas, base *render.Icon, frac uint32, x, y int) {
@@ -261,7 +291,60 @@ func (i *Icon) SetThemeName(name string) {
 	}
 	i.name = name
 	i.err = nil
+	i.play.stop()
 	i.expire()
+}
+
+// SetIconState moves an icon loaded from a stateful GTK symbolic icon to the
+// state name picks (a state name, or a number from 0 to 63): paths
+// leaving it play their out transitions, then paths entering it play
+// their in transitions and start their animations, while the icon is on
+// screen and reduced motion is off. An icon without states draws as it
+// is; an unknown state surfaces through Err.
+func (i *Icon) SetIconState(name string) {
+	if i.stateName == name {
+		return
+	}
+	i.stateName = name
+	if i.play.icon == nil {
+		return
+	}
+	i.enterState()
+	i.Invalidate()
+}
+
+// IconStates are the states the icon declares once it is decoded from a
+// stateful GTK symbolic icon, in order; nil for any other icon and
+// before the decode.
+func (i *Icon) IconStates() []string {
+	if i.play.icon == nil {
+		return nil
+	}
+	return i.play.icon.States()
+}
+
+func (i *Icon) enterState() {
+	if state, ok := i.namedState(); ok {
+		i.play.player.SetState(i.play.icon, state, i.play.now())
+	}
+}
+
+func (i *Icon) restInState() {
+	if state, ok := i.namedState(); ok {
+		i.play.player.Rest(state, i.play.now())
+	}
+}
+
+func (i *Icon) namedState() (int, bool) {
+	if i.stateName == "" {
+		return 0, false
+	}
+	state, err := i.play.icon.StateNamed(i.stateName)
+	if err != nil {
+		i.err = err
+		return 0, false
+	}
+	return state, true
 }
 
 // Err returns the resolution failure of a dynamic icon: an unknown
@@ -332,7 +415,11 @@ func (i *Icon) Paint(cv *render.Canvas) {
 	content := b.padding.Shrink(b.border.Shrink(i.bounds))
 	nat := i.natural()
 	x, y := content.X+(content.W-nat.W)/2, content.Y+(content.H-nat.H)/2
-	if v.Has(style.PropIconTransform) && v.IconXform.M != render.Identity {
+	if i.play.icon != nil {
+		i.paintState(cv, x, y, v)
+		return
+	}
+	if xformed(v) {
 		if i.retint.active {
 			i.ic, i.retint.active = i.base.Tint(i.resolvedTint), false
 		}
@@ -344,6 +431,36 @@ func (i *Icon) Paint(cv *render.Canvas) {
 		return
 	}
 	i.ic.Draw(cv, x, y)
+}
+
+func xformed(v *style.Values) bool {
+	return v.Has(style.PropIconTransform) && v.IconXform.M != render.Identity
+}
+
+func (i *Icon) paintState(cv *render.Canvas, x, y int, v *style.Values) {
+	i.play.player.Settle(anim.Instant())
+	dst := i.retint.target(i.base.Image().Rect)
+	i.play.moving = i.play.player.Draw(i.play.icon, dst, i.play.now(), i.resolvedTint)
+	i.retint.commit()
+	if i.play.moving && i.play.cancel == nil {
+		i.play.cancel = anim.Drive(nodeOf(i), func(time.Time) bool {
+			if !i.play.moving || !onScreen(i) {
+				i.play.cancel = nil
+				return false
+			}
+			i.Invalidate()
+			return true
+		})
+	}
+	if xformed(v) {
+		frame, err := render.IconFromImage(dst, dst.Rect.Dx(), dst.Rect.Dy())
+		if err != nil {
+			panic(err)
+		}
+		frame.AtScale(int(i.resolvedFrac), iconScaleDenom).DrawXformed(cv, x, y, v.IconXform.M)
+		return
+	}
+	i.retint.draw(cv, i.base, i.resolvedFrac, x, y)
 }
 
 // HitTest returns the icon when p is inside its bounds.
@@ -461,6 +578,11 @@ func (i *Icon) themeName(name string) (string, bool) {
 // recolor the first time a themed raster is tinted, and the widget's own
 // reused one for every other recolor.
 func (i *Icon) apply(src icons.Raster, tint Color) {
+	if st := src.Icon.Stateful(); st != nil {
+		i.applyStateful(src.Icon, st)
+		return
+	}
+	i.play.stop()
 	switch mask := i.tint != 0 || src.Symbolic; {
 	case !mask:
 		i.ic, i.retint.active = src.Icon, false
@@ -471,6 +593,23 @@ func (i *Icon) apply(src icons.Raster, tint Color) {
 		i.retint.fill(src.Icon, tint)
 	}
 	i.base = src.Icon
+}
+
+func (i *Icon) applyStateful(base *render.Icon, st *render.StatefulIcon) {
+	i.ic, i.retint.active, i.base = nil, false, base
+	fresh := i.play.player == nil || i.play.gen != i.resolvedGen
+	if fresh {
+		i.play.stop()
+		i.play.gen = i.resolvedGen
+		i.play.epoch = animclock.Now()
+		i.play.player = render.NewIconPlayer(st, 0)
+	}
+	i.play.icon = st
+	i.retint.target(base.Image().Rect)
+	i.retint.commit()
+	if fresh {
+		i.restInState()
+	}
 }
 
 // peek returns the source decoded for box if it is, reading nothing.

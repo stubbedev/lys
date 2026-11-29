@@ -5013,6 +5013,7 @@
   "lib/render": {
     "imports": [
       "lib/intconv",
+      "lib/motion",
       "lib/render/internal/autofit",
       "lib/text",
       "lib/third_party/gomath",
@@ -14825,7 +14826,8 @@
       "lib/media/demux",
       "lib/testbuild",
       "lib/testhome",
-      "lib/waittest"
+      "lib/waittest",
+      "ui/anim/animtest"
     ],
     "testExternal": [
       "encoding/binary",

@@ -45,6 +45,9 @@ func DecodeImage(data []byte, fileName string, w, h int) (*render.Icon, error) {
 	if ext == ".jpg" || ext == ".jpeg" || hasJPEGMagic(data) {
 		return render.LoadJPEG(data, w, h)
 	}
+	if render.IsStatefulSVG(data) {
+		return render.LoadStatefulSVG(data, w, h)
+	}
 	if symbolic {
 		return render.LoadSymbolicSVG(data, w, h)
 	}
@@ -92,14 +95,14 @@ func hasJPEGMagic(data []byte) bool {
 }
 
 // IsSymbolic reports whether an icon is symbolic and should follow the
-// theme accent: its file stem carries -symbolic, or the SVG paints with
-// currentColor.
+// theme accent: its file stem carries -symbolic, the SVG paints with
+// currentColor, or it is a stateful GTK symbolic icon.
 func IsSymbolic(fileName string, data []byte) bool {
 	stem := strings.TrimSuffix(fileName, filepath.Ext(fileName))
 	if strings.Contains(stem, symbolicSuffix) {
 		return true
 	}
-	return bytes.Contains(data, []byte(currentColor))
+	return bytes.Contains(data, []byte(currentColor)) || render.IsStatefulSVG(data)
 }
 
 // pngMagic is the first bytes of every PNG file.

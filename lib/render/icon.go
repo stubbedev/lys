@@ -24,6 +24,7 @@ type Icon struct {
 	// num and denom are the device scale the raster was made at, num
 	// device pixels per denom logical ones; zero for logical pixels.
 	num, denom int
+	states     *StatefulIcon
 }
 
 func stillIcon(rgba *image.RGBA, num, denom int) *Icon {
@@ -41,8 +42,12 @@ func (i *Icon) AtScale(num, denom int) *Icon {
 	if num <= 0 || denom <= 0 {
 		panic(fmt.Sprintf("render: invalid icon scale %d/%d", num, denom))
 	}
-	return &Icon{img: i.img, drawn: i.drawn, num: num, denom: denom}
+	return &Icon{img: i.img, drawn: i.drawn, num: num, denom: denom, states: i.states}
 }
+
+// Stateful is the icon's states and motion when it was loaded from a
+// stateful GTK symbolic icon (LoadStatefulSVG), nil otherwise.
+func (i *Icon) Stateful() *StatefulIcon { return i.states }
 
 // LogicalSize returns the size the icon covers in logical pixels: its
 // pixel size, scaled down by the scale it was rasterized at. A raster
@@ -235,7 +240,9 @@ func (i *Icon) Tint(tint Color) *Icon {
 			out.Pix[o+3] = uint8(min(ta*a/255, 255))
 		}
 	}
-	return stillIcon(out, i.num, i.denom)
+	tinted := stillIcon(out, i.num, i.denom)
+	tinted.states = i.states
+	return tinted
 }
 
 // Image is the icon's raster, premultiplied, shared by every draw:
