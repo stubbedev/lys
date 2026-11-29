@@ -57,6 +57,7 @@ func TestAVariableOnlyChangeRestylesOnlyWhatReadsIt(t *testing.T) {
 	if misses != 0 {
 		t.Errorf("a variable change measured %d widgets anew, want none", misses)
 	}
+	restyled := treeRestyles(root) - before
 	green := render.RGB(0, 0xff, 0)
 	for _, l := range append(readers, inheritors...) {
 		if got := l.style(l).Color; got != green {
@@ -68,7 +69,6 @@ func TestAVariableOnlyChangeRestylesOnlyWhatReadsIt(t *testing.T) {
 			t.Fatalf("a plain label is %v, want its own grey", got)
 		}
 	}
-	restyled := treeRestyles(root) - before
 	if limit := 1 + len(readers) + 2*len(inheritors); restyled > limit {
 		t.Errorf("the variable change restyled %d widgets of %d, want at most the %d that read or inherit it", restyled, 1+rows*3+len(inheritors)*2, limit)
 	}

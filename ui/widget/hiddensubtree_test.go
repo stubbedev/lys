@@ -129,6 +129,26 @@ func TestAHiddenSubtreeTakesNoPartInAFrame(t *testing.T) {
 	}
 }
 
+// TestASubtreeHiddenBeforeItsFirstLayoutIsNotLaidOut is the gate of a
+// page whose collapsed rows hold most of its widgets: a subtree hidden
+// from the start costs the first frame no style and no arrange of its
+// widgets until it shows, yet each is linked to the tree, as a focus
+// grab right after showing it needs.
+func TestASubtreeHiddenBeforeItsFirstLayoutIsNotLaidOut(t *testing.T) {
+	LoadStylesheet(hiddenSubtreeCSS)
+	t.Cleanup(func() { LoadStylesheet("") })
+	tree := newHiddenFrameTree(t, true)
+	arrangeTree(t, tree.root, hiddenFrameW, hiddenFrameH)
+	for _, w := range tree.nodes {
+		if n := nodeOf(w); n.arrangeCount() != 0 || n.restyleCount() != 0 {
+			t.Fatalf("%T %v of a subtree hidden before its first layout arranged %d times and restyled %d, want neither", w, n.classes.list(), n.arrangeCount(), n.restyleCount())
+		}
+		if !inSubtree(w, tree.root) {
+			t.Fatalf("%T %v of a subtree hidden before its first layout is not linked to its root", w, nodeOf(w).classes.list())
+		}
+	}
+}
+
 func TestShowingAHiddenSubtreeLaysItOutAndHidingItAgainRepaintsWhereItWas(t *testing.T) {
 	LoadStylesheet(hiddenSubtreeCSS)
 	t.Cleanup(func() { LoadStylesheet("") })

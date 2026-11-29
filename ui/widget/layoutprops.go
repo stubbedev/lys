@@ -255,15 +255,35 @@ func insetsAlong(m render.Insets, axis Axis) int {
 	return m.Top + m.Bottom
 }
 
+// arrangeGone takes a hidden child out of the layout, once, until it
+// shows: one laid out before is arranged empty, its subtree with it,
+// giving up the rects it held; one never laid out only links its
+// subtree to its containers, which a focus grab or a host lookup made
+// before its first layout follows, its widgets neither styled nor
+// arranged until it shows.
 func arrangeGone(w Widget) {
 	n := nodeOf(w)
 	if n != nil && n.gone {
+		return
+	}
+	if n != nil && n.unlaid() {
+		n.gone = true
+		withKidStack(func(s *kidStack) { linkBelow(s, w) })
 		return
 	}
 	w.Arrange(render.Rect{})
 	if n != nil {
 		n.gone = true
 	}
+}
+
+// linkBelow records each widget of w's subtree as its container's child,
+// as arranging them would.
+func linkBelow(s *kidStack, w Widget) {
+	s.each(func(kids []Widget) []Widget { return appendKids(w, kids) }, func(k Widget) {
+		setParents(w, k)
+		linkBelow(s, k)
+	})
 }
 
 // arrangeChild arranges a container's child inside r with its margin
@@ -273,7 +293,7 @@ func arrangeGone(w Widget) {
 // placed against its containing block from r's corner (its static
 // position), a sized one holds r to its sizes against the parent's
 // content box, and a relative or sticky one shifts by its offsets. A
-// hidden child is arranged empty, once, its subtree left as it was.
+// hidden child leaves the layout as arrangeGone takes it out.
 func arrangeChild(w Widget, r render.Rect) {
 	if !ownVisible(w) {
 		arrangeGone(w)
