@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/draw"
+	"iter"
 	"math"
 
 	"github.com/stubbedev/lys/lib/exif"
@@ -62,6 +63,10 @@ type ImageView struct {
 	key      string
 	tileKeys []string
 	level    *imageViewLevel
+	// shown is the level the view last drew whole, -1 before its first
+	// paint; preparing, that a goroutine is making a new level's tiles.
+	shown     int
+	preparing bool
 
 	play    imagePlayback
 	pointer Point
@@ -115,6 +120,7 @@ func (v *ImageView) SetImage(img image.Image, o exif.Orientation) {
 	v.dropRasters()
 	v.src, v.stored, v.turned = img, o, exif.TopLeft
 	v.gen++
+	v.shown = -1
 	v.key = memKey()
 	v.fit, v.zoom, v.cx, v.cy = true, 0, 0, 0
 	v.grab, v.pinch = imageViewGrab{}, imageViewPinch{}
@@ -497,8 +503,14 @@ func (v *ImageView) freeLevel() {
 	if v.level == nil {
 		return
 	}
-	mem := v.level.mem
+	level := v.level
 	v.level = nil
+	v.freeLevelOf(level)
+}
+
+// freeLevelOf returns level's pixels.
+func (v *ImageView) freeLevelOf(level *imageViewLevel) {
+	mem := level.mem
 	if err := memory.FreeSlice(&imageViewPixels, mem); err != nil {
 		panic(fmt.Sprintf("widget: ImageView: freeing a %d byte level: %v", mem.Len(), err))
 	}
@@ -619,6 +631,13 @@ func (v *ImageView) Paint(cv *render.Canvas) {
 	zd := s.zoom * scale
 	shrink := v.shrinkFor(zd)
 	frame, index := frameOf(v.src, v.play.frame)
+	place := v.placement(s, scale, zd)
+	if l := currentLoop(); l != nil && v.shown >= 0 && v.shown != shrink && animationOf(v.src) == nil {
+		if old, ok := v.readyLevel(v.shown, frame); ok {
+			v.paintCrossing(cv, clip, place, shrink, old, frame, index, l)
+			return
+		}
+	}
 	base := frame
 	if shrink > 0 {
 		lvl, err := v.levelFor(shrink)
@@ -628,48 +647,231 @@ func (v *ImageView) Paint(cv *render.Canvas) {
 		}
 		base = lvl
 	}
-	o := v.Orientation()
-	bb := base.Bounds()
-	lw, lh := o.Size(bb.Dx(), bb.Dy())
-	w, h := v.shownSize()
-	cx := float64(float64(2*v.bounds.X+v.bounds.W) * scale / 2)
-	cy := float64(float64(2*v.bounds.Y+v.bounds.H) * scale / 2)
-	ax := viewAxis{n: lw, scale: float64(w*zd) / float64(lw), origin: int(math.Round(cx - float64(s.cx*zd)))}
-	ay := viewAxis{n: lh, scale: float64(h*zd) / float64(lh), origin: int(math.Round(cy - float64(s.cy*zd)))}
-	x0, x1 := ax.visible(clip.X, clip.X+clip.W)
-	y0, y1 := ay.visible(clip.Y, clip.Y+clip.H)
+	v.shown = shrink
 	key := v.tileKey(shrink)
-	for j := y0; j <= y1; j++ {
-		for i := x0; i <= x1; i++ {
-			v.paintTile(cv, base, o, key, index, ax, ay, i, j)
+	ax, ay := place.axes(base)
+	for t := range ax.covering(ay, clip) {
+		v.paintTile(cv, base, key, index, ax, ay, t)
+	}
+}
+
+// placement is where the view's picture lies on the device: its
+// orientation and shown size, the box's centre and the view's centre
+// and zoom, in device pixels.
+type placement struct {
+	o      exif.Orientation
+	w, h   float64
+	cx, cy float64
+	at     imageViewState
+	zd     float64
+}
+
+func (v *ImageView) placement(s imageViewState, scale, zd float64) placement {
+	w, h := v.shownSize()
+	return placement{
+		o: v.Orientation(), w: w, h: h, at: s, zd: zd,
+		cx: float64(float64(2*v.bounds.X+v.bounds.W) * scale / 2),
+		cy: float64(float64(2*v.bounds.Y+v.bounds.H) * scale / 2),
+	}
+}
+
+// axes place base, a level of the picture, on the device.
+func (p placement) axes(base image.Image) (viewAxis, viewAxis) {
+	bb := base.Bounds()
+	lw, lh := p.o.Size(bb.Dx(), bb.Dy())
+	return viewAxis{n: lw, scale: float64(p.w*p.zd) / float64(lw), origin: int(math.Round(p.cx - float64(p.at.cx*p.zd)))},
+		viewAxis{n: lh, scale: float64(p.h*p.zd) / float64(lh), origin: int(math.Round(p.cy - float64(p.at.cy*p.zd)))}
+}
+
+// readyLevel is the image of level shrink when the view holds it now:
+// the frame itself for 0.
+func (v *ImageView) readyLevel(shrink int, frame image.Image) (image.Image, bool) {
+	if shrink == 0 {
+		return frame, true
+	}
+	if v.level != nil && v.level.shrink == shrink {
+		return v.level.img, true
+	}
+	return nil, false
+}
+
+// imageViewChunk is how many tiles a preparing goroutine makes before
+// the loop draws what it has, so a level's uploads spread over frames.
+const imageViewChunk = 16
+
+// paintCrossing draws a frame whose zoom crossed from the level shown to
+// level shrink: the new level's tiles it holds, and under each it does
+// not the old level's, while a goroutine makes the rest off the loop,
+// each chunk landing in a frame of its own. A new level that is a copy
+// the view does not hold is made off the loop too when the old one is
+// the source itself, so the view never holds two copies; a crossing
+// between two copies makes the new one on the loop, as a first paint.
+func (v *ImageView) paintCrossing(cv *render.Canvas, clip render.Rect, place placement, shrink int, old, frame image.Image, index int, l *eventLoop) {
+	base, ready := v.readyLevel(shrink, frame)
+	if !ready && v.shown != 0 {
+		lvl, err := v.levelFor(shrink)
+		if err != nil {
+			imageWarn(err)
+			return
+		}
+		base, ready = lvl, true
+	}
+	oax, oay := place.axes(old)
+	okey, key := v.tileKey(v.shown), v.tileKey(shrink)
+	lacks := false
+	if ready {
+		ax, ay := place.axes(base)
+		for t := range ax.covering(ay, clip) {
+			if imgcache.Default().HasRaster(t.rasterKey(key, index)) {
+				v.paintTile(cv, base, key, index, ax, ay, t)
+				continue
+			}
+			lacks = true
+			prev := cv.PushClipDevice(t.covers)
+			for u := range oax.covering(oay, t.covers) {
+				v.paintTile(cv, old, okey, index, oax, oay, u)
+			}
+			cv.PopClip(prev)
+		}
+	} else {
+		lacks = true
+		for u := range oax.covering(oay, clip) {
+			v.paintTile(cv, old, okey, index, oax, oay, u)
+		}
+	}
+	if !lacks {
+		v.shown = shrink
+		return
+	}
+	if !v.preparing {
+		v.preparing = true
+		v.prepare(l, shrink, base, key, index, place, clip)
+	}
+}
+
+// prepare makes off the loop the tiles of level shrink, base, that the
+// clip shows, and the level first when base is nil, telling the loop to
+// draw again after each chunk.
+func (v *ImageView) prepare(l *eventLoop, shrink int, base image.Image, key string, index int, place placement, clip render.Rect) {
+	gen, src := v.gen, v.src
+	var level *imageViewLevel
+	if base == nil {
+		w, h := levelSize(src.Bounds(), shrink)
+		mem, err := memory.MakeSlice[byte](&imageViewPixels, 4*w*h)
+		if err != nil {
+			v.preparing = false
+			imageWarn(fmt.Errorf("widget: ImageView: a %dx%d level: %w", w, h, err))
+			return
+		}
+		level = &imageViewLevel{shrink: shrink, img: &image.RGBA{Pix: mem.Elems(), Stride: 4 * w, Rect: image.Rect(0, 0, w, h)}, mem: mem}
+	}
+	settle := owe(styleRootOf(&v.node))
+	redraw := func() {
+		if gen == v.gen {
+			v.Invalidate()
+		}
+	}
+	finish := func(err error) {
+		l.invoke(func() {
+			settle()
+			v.preparing = false
+			if err != nil {
+				imageWarn(err)
+			}
+			redraw()
+		})
+	}
+	imageViewWork(func() {
+		if level != nil {
+			if err := render.ResampleTo(level.img, src, src.Bounds()); err != nil {
+				finish(errors.Join(fmt.Errorf("widget: ImageView: resampling a level: %w", err), memory.FreeSlice(&imageViewPixels, level.mem)))
+				return
+			}
+			l.invoke(func() {
+				if gen != v.gen {
+					v.freeLevelOf(level)
+					return
+				}
+				v.freeLevel()
+				v.level = level
+			})
+			base = level.img
+		}
+		ax, ay := place.axes(base)
+		n := 0
+		for t := range ax.covering(ay, clip) {
+			if _, err := tileRaster(base, place.o, key, index, ax, ay, t); err != nil {
+				finish(err)
+				return
+			}
+			if n++; n%imageViewChunk == 0 {
+				l.invoke(redraw)
+			}
+		}
+		finish(nil)
+	})
+}
+
+// imageViewWork runs a view's off-loop work.
+var imageViewWork = func(work func()) { go work() }
+
+// viewTile is one tile of a level on the device: its level pixels and
+// imageViewPad past them, and the device pixels it covers.
+type viewTile struct {
+	padded image.Rectangle
+	covers render.Rect
+}
+
+// rasterKey is the cache key of the tile's raster in the level keyed
+// key, of frame index.
+func (t viewTile) rasterKey(key string, index int) imgcache.RasterKey {
+	return imgcache.RasterKey{Source: key, Frame: index, Src: t.padded, W: t.padded.Dx(), H: t.padded.Dy()}
+}
+
+// covering are the level's tiles that cover device pixels within clip.
+func (a viewAxis) covering(ay viewAxis, clip render.Rect) iter.Seq[viewTile] {
+	return func(yield func(viewTile) bool) {
+		x0, x1 := a.visible(clip.X, clip.X+clip.W)
+		y0, y1 := ay.visible(clip.Y, clip.Y+clip.H)
+		for j := y0; j <= y1; j++ {
+			ty0, ty1 := ay.tile(j)
+			for i := x0; i <= x1; i++ {
+				tx0, tx1 := a.tile(i)
+				covers := render.Rect{X: a.edge(tx0), Y: ay.edge(ty0), W: a.edge(tx1) - a.edge(tx0), H: ay.edge(ty1) - ay.edge(ty0)}
+				if covers.Empty() {
+					continue
+				}
+				if !yield(viewTile{padded: image.Rect(tx0, ty0, tx1, ty1).Inset(-imageViewPad), covers: covers}) {
+					return
+				}
+			}
 		}
 	}
 }
 
-// paintTile draws tile i, j of base, the level shown in orientation o,
-// within the device pixels it covers: its raster, the tile at the
-// level's own size and imageViewPad pixels past it, sampled through the
-// map onto the device. The raster does not depend on the zoom, so a
-// zoom or a pan draws the rasters it already holds (and a GPU renderer
-// the textures it keeps of them) through a new map.
-func (v *ImageView) paintTile(cv *render.Canvas, base image.Image, o exif.Orientation, key string, frame int, ax, ay viewAxis, i, j int) {
-	tx0, tx1 := ax.tile(i)
-	ty0, ty1 := ay.tile(j)
-	covers := render.Rect{X: ax.edge(tx0), Y: ay.edge(ty0), W: ax.edge(tx1) - ax.edge(tx0), H: ay.edge(ty1) - ay.edge(ty0)}
-	if covers.Empty() {
-		return
-	}
-	padded := image.Rect(tx0, ty0, tx1, ty1).Inset(-imageViewPad)
-	raster, err := imgcache.Default().Raster(imgcache.RasterKey{Source: key, Frame: frame, Src: padded, W: padded.Dx(), H: padded.Dy()}, func(dst *image.RGBA) error {
-		return fillTile(dst, base, o, padded, image.Rect(0, 0, ax.n, ay.n))
+// tileRaster is the tile's raster, made from base, the level shown in
+// orientation o, on a miss.
+func tileRaster(base image.Image, o exif.Orientation, key string, index int, ax, ay viewAxis, t viewTile) (render.StillImage, error) {
+	return imgcache.Default().Raster(t.rasterKey(key, index), func(dst *image.RGBA) error {
+		return fillTile(dst, base, o, t.padded, image.Rect(0, 0, ax.n, ay.n))
 	})
+}
+
+// paintTile draws the tile within the device pixels it covers: its
+// raster, the tile at the level's own size and imageViewPad pixels past
+// it, sampled through the map onto the device. The raster does not
+// depend on the zoom, so a zoom or a pan draws the rasters it already
+// holds (and a GPU renderer the textures it keeps of them) through a new
+// map.
+func (v *ImageView) paintTile(cv *render.Canvas, base image.Image, key string, index int, ax, ay viewAxis, t viewTile) {
+	raster, err := tileRaster(base, v.Orientation(), key, index, ax, ay, t)
 	if err != nil {
 		imageWarn(err)
 		return
 	}
-	m := render.Translate(ax.at(padded.Min.X), ay.at(padded.Min.Y)).Mul(render.Scale(ax.scale, ay.scale))
-	prev := cv.PushClipDevice(covers)
-	cv.DrawImageMapped(raster, render.Rect{W: padded.Dx(), H: padded.Dy()}, m)
+	m := render.Translate(ax.at(t.padded.Min.X), ay.at(t.padded.Min.Y)).Mul(render.Scale(ax.scale, ay.scale))
+	prev := cv.PushClipDevice(t.covers)
+	cv.DrawImageMapped(raster, render.Rect{W: t.padded.Dx(), H: t.padded.Dy()}, m)
 	cv.PopClip(prev)
 }
 

@@ -1,10 +1,12 @@
 package widget
 
 import (
+	"bytes"
 	"image"
 	"image/color"
 	"math"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/exif"
@@ -418,5 +420,75 @@ func TestImageViewZoomsFromTheTilesItHolds(t *testing.T) {
 	paintView(t, v, 400, 300)
 	if _, after := imgcache.Default().Stats(); after == before {
 		t.Error("zooming out to a coarser level made no rasters of it")
+	}
+}
+
+// A zoom crossing to a finer level draws, on the loop, the level it was
+// showing under the tiles it lacks and makes those off the loop, a
+// chunk at a time, each chunk asking for a frame: the crossing frame
+// makes no raster on the loop, and once the goroutine lands the frame
+// shows what a view drawing the new level whole shows.
+func TestImageViewMakesANewLevelOffTheLoop(t *testing.T) {
+	imgcache.Default().Reset()
+	t.Cleanup(imgcache.Default().Reset)
+	var queued []func()
+	var mu sync.Mutex
+	t.Cleanup(func() { SetInvoker(nil) })
+	SetInvoker(func(fn func()) {
+		mu.Lock()
+		queued = append(queued, fn)
+		mu.Unlock()
+	})
+	drain := func() int {
+		mu.Lock()
+		run := queued
+		queued = nil
+		mu.Unlock()
+		for _, fn := range run {
+			fn()
+		}
+		return len(run)
+	}
+	var work []func()
+	prevWork := imageViewWork
+	t.Cleanup(func() { imageViewWork = prevWork })
+	imageViewWork = func(f func()) { work = append(work, f) }
+	src := largeGray(2400, 1800)
+	v := NewImageView(src, exif.TopLeft)
+	paintView(t, v, 400, 300)
+	if v.shown != v.shrinkFor(v.current().zoom) || v.shown == 0 {
+		t.Fatalf("the fitted view shows level %d", v.shown)
+	}
+	v.ZoomActualSize()
+	_, before := imgcache.Default().Stats()
+	crossing := paintView(t, v, 400, 300)
+	if _, after := imgcache.Default().Stats(); after != before {
+		t.Errorf("the crossing frame made %d rasters on the loop, want none", after-before)
+	}
+	if crossing.NRGBAAt(200, 150).A == 0 {
+		t.Error("the crossing frame left the picture blank under the tiles it lacked")
+	}
+	if len(work) != 1 {
+		t.Fatalf("the crossing frame started %d pieces of work, want 1", len(work))
+	}
+	work[0]()
+	invokes := drain()
+	if v.preparing {
+		t.Fatal("the work's end did not reach the loop")
+	}
+	if invokes < 1 {
+		t.Error("the work's end asked for no frame")
+	}
+	landed := paintView(t, v, 400, 300)
+	if v.shown != 0 {
+		t.Errorf("after the tiles landed the view shows level %d, want the source", v.shown)
+	}
+	SetInvoker(nil)
+	whole := NewImageView(src, exif.TopLeft)
+	paintView(t, whole, 400, 300)
+	whole.ZoomActualSize()
+	want := paintView(t, whole, 400, 300)
+	if !bytes.Equal(landed.Pix, want.Pix) {
+		t.Error("the frame after the tiles landed differs from a view drawing the level whole")
 	}
 }
