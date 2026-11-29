@@ -81,9 +81,10 @@ func (d *frames) frame(t *testing.T) frameStat {
 }
 
 // frameWindow is the settings window over a test kit, drawn in mode at
-// size, the pointer in its sidebar, settled on page.
+// size, the pointer over its page, settled on page.
 func frameWindow(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize, page string) (*frames, *window) {
 	t.Helper()
+	treetest.PinFrameClock(t)
 	k := testKit(t, "")
 	cfg := k.store.svc.Config()
 	d := &frames{Frames: treetest.NewFrames(mode)}
@@ -92,7 +93,7 @@ func frameWindow(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize,
 	theme.Attach(win.root)
 	d.Start(t, win.root, size.W, size.H, size.Num, theme.RenderPalette().Surface)
 	d.pointer = &widget.Router{Root: win.root}
-	d.pointer.Move(widget.Point{X: 1, Y: 1})
+	d.pointer.Move(widget.Point{X: size.W - 1, Y: size.H - 1})
 	win.navigate(page)
 	settle(t, d)
 	return d, win
@@ -103,7 +104,7 @@ func frameWindow(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize,
 func settle(t *testing.T, d *frames) {
 	t.Helper()
 	for range 10 * 120 {
-		if d.frame(t).Painted == 0 && len(d.timers) == 0 {
+		if d.frame(t).Painted == 0 && len(d.timers) == 0 && !d.Busy() {
 			return
 		}
 	}
@@ -218,10 +219,10 @@ const gateTransition = 2 * time.Second
 // laptop size, 2880x1800 at scale 1.5, with the GPU path's recording: a
 // scroll step copies its view and paints only what it exposed and what
 // floats over it; a page cross-fade, once its first frame painted the
-// page coming in, records no page again; the first frame of a switch
-// from a page that owed nothing since it showed paints no page but the
-// one coming in, the leaving page coming from the layer the stack kept
-// of it; and the first frame of a switch to a page kept
+// page coming in, records no page again; the first frame of a switch,
+// after the pointer crossed into the sidebar and a page was built ahead
+// beside the one shown, paints no page but the one coming in, the
+// leaving page coming from the layer the stack kept of it; and the first frame of a switch to a page kept
 // from before, or built ahead while the pointer rested on its row,
 // neither builds nor lays out a page. It counts work, never time,
 // and allocations only in a build whose instrumentation does not
@@ -268,10 +269,23 @@ func TestScrollAndSwitchFramesDoBoundedWork(t *testing.T) {
 	if got, limit := ahead.frames[0].Allocs, uint64(1024); testbuild.AllocBudgetsHold && got > limit {
 		t.Errorf("the first frame of a switch to a page built ahead allocates %d times, want it neither built nor laid out then, budget %d", got, limit)
 	}
+	if got, limit := ahead.frames[0].Ops, shownOps(t, "osd")+switchOps; got > limit {
+		t.Errorf("%s records %d ops, want the coming page's first paint and the composite, the leaving page taken from its layer, at most %d", ahead.name, got, limit)
+	}
 	win.navigate("launcher")
 	if got, limit := first.frames[0].Ops, pageOps(t, d, win)+switchOps; got > limit {
 		t.Errorf("%s records %d ops, want the coming page and the composite, the leaving page taken from its layer, at most %d", first.name, got, limit)
 	}
+}
+
+// shownOps is what showing the page first records, in a window of its
+// own that switches at once: its first paint.
+func shownOps(t *testing.T, page string) int {
+	t.Helper()
+	d, win := frameWindow(t, treetest.DrawRecorded, treetest.ReportSizes[0], "launcher")
+	win.stack.SetTransition(widget.StackNone, 0)
+	win.navigate(page)
+	return d.frame(t).Ops
 }
 
 // switchOps bounds what a switch's first frame records besides the page
