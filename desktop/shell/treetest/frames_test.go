@@ -1,6 +1,7 @@
 package treetest
 
 import (
+	"bytes"
 	"testing"
 	"time"
 
@@ -72,20 +73,33 @@ func TestFramesRunAnimationsAndTimers(t *testing.T) {
 	}
 }
 
-// A resize paints the whole window at its new size into the buffer it
-// holds while it fits, and a buffer grows only past what it holds; a
-// scale change paints the window whole at the new scale.
-func TestFramesResizeAndScalePaintTheWindowWhole(t *testing.T) {
+// A resize keeps the last frame's pixels at their origin and paints what
+// the new size changed, the window then showing what painting it whole
+// would, in the buffer it holds while it fits; a buffer grows only past
+// what it holds; a scale change paints the window whole.
+func TestFramesResizeKeepsPixelsAndScalePaintsTheWindowWhole(t *testing.T) {
 	Loop.Lock()
 	defer Loop.Unlock()
 	d, _, root := framesTree(t)
-	d.Resize(300, 150)
-	st := d.Frame(t)
-	if want := 300 * 150 * 9 / 4; st.Painted != want || st.Buffers != 0 {
-		t.Errorf("a shrink painted %d device px readying %d buffers, want the whole %d in the buffer held", st.Painted, st.Buffers, want)
+	whole := func() []byte {
+		ref := make([]byte, len(d.buf))
+		cv := render.NewScaled(ref, render.Stride(d.dw), d.dw, d.dh, d.num, 120)
+		cv.ClearDevice(cv.Rect(), d.bg)
+		root.Paint(cv)
+		return ref
 	}
-	if got := root.Bounds(); got.W != 300 || got.H != 150 {
-		t.Errorf("after the shrink the root lies at %v, want 300x150", got)
+	for _, size := range [][2]int{{300, 150}, {360, 190}} {
+		d.Resize(size[0], size[1])
+		st := d.Frame(t)
+		if all := size[0] * size[1] * 9 / 4; st.Painted >= all || st.Buffers != 0 {
+			t.Errorf("a resize to %v painted %d of %d device px readying %d buffers, want less than the whole in the buffer held", size, st.Painted, all, st.Buffers)
+		}
+		if !bytes.Equal(d.buf, whole()) {
+			t.Errorf("after a resize to %v the window differs from painting it whole", size)
+		}
+	}
+	if got := root.Bounds(); got.W != 360 || got.H != 190 {
+		t.Errorf("after the resizes the root lies at %v, want 360x190", got)
 	}
 	if st := d.Frame(t); st.Painted != 0 {
 		t.Errorf("the frame after a resize painted %d device px, want none", st.Painted)

@@ -87,11 +87,18 @@ type Frames struct {
 	cur   int
 
 	// whole asks the next frame to paint the whole window, as a window
-	// does into the buffer of a new size; buffers counts the pixel
-	// buffers and GPU targets readied since the last frame.
+	// at a new scale does; exposed are the device bands a resize grew
+	// the window by, which the next frame paints; buffers counts the
+	// pixel buffers and GPU targets readied since the last frame.
 	whole   bool
+	exposed []render.Rect
 	buffers int
-	t       testing.TB
+	// retired are the GPU targets of the last size, closed once the next
+	// frame drew; lastFrame is the one of them holding the last frame,
+	// which the next frame carries over from.
+	retired   []*gpu.Target
+	lastFrame *gpu.Target
+	t         testing.TB
 }
 
 type frameTimer struct {
@@ -188,7 +195,7 @@ func (d *Frames) Start(t testing.TB, root widget.Widget, w, h, num int, bg rende
 		t.Cleanup(dev.Close)
 		d.dev = dev
 		t.Cleanup(func() {
-			for _, tg := range d.tg {
+			for _, tg := range append(d.retired, d.tg[:]...) {
 				if tg != nil {
 					tg.Close()
 				}
@@ -196,61 +203,97 @@ func (d *Frames) Start(t testing.TB, root widget.Widget, w, h, num int, bg rende
 		})
 	}
 	d.size(w, h, num)
-	d.buffers = 0
+	d.buffers, d.exposed = 0, nil
 	t.Cleanup(widget.Host(root, d.clock))
 	widget.SetDeviceScale(root, num, 120)
 }
 
 // Resize makes the window w x h logical pixels, as a compositor's
 // configure during an edge drag does: the next frame lays the tree out
-// at the new size and paints all of it into a buffer of that size.
+// at the new size into a buffer that keeps the last frame's pixels at
+// their origin, as a window's does, and paints what the layout damaged
+// and the band the window grew by.
 func (d *Frames) Resize(w, h int) { d.size(w, h, d.num) }
 
 // SetScale moves the window to device scale num/120, as entering an
-// output of another scale does.
+// output of another scale does: the next frame paints all of it.
 func (d *Frames) SetScale(num int) {
 	d.size(d.w, d.h, num)
+	d.whole, d.lastFrame = true, nil
 	widget.SetDeviceScale(d.root, num, 120)
 }
 
 // size readies the window's buffers for w x h at num/120 as a window's
 // pool does: the pixel buffer grows geometrically and is reused while
-// it holds the size, a GPU target is made for each size, and the next
-// frame paints the whole window, copying nothing from the last.
+// it holds the size, its pixels kept at their origin, and a GPU target
+// is made for each size, the next frame carrying the last one's pixels
+// over.
 func (d *Frames) size(w, h, num int) {
 	d.t.Helper()
+	ow, oh, os := d.dw, d.dh, render.Stride(d.dw)
 	d.w, d.h, d.num = w, h, num
 	dw, dh := w*num/120, h*num/120
-	if dw == d.dw && dh == d.dh && d.buf != nil {
+	if dw == ow && dh == oh && d.buf != nil {
 		return
 	}
 	d.dw, d.dh = dw, dh
-	need := render.Stride(dw) * dh
+	ns := render.Stride(dw)
+	need := ns * dh
+	old := d.buf
 	if cap(d.buf) < need {
 		d.buf = make([]byte, max(need, 2*cap(d.buf)))
 		d.buffers++
 	}
 	d.buf = d.buf[:need]
+	keepRows(d.buf, ns, old, os, min(ow, dw), min(oh, dh))
+	if dw > ow {
+		d.exposed = append(d.exposed, render.Rect{X: ow, W: dw - ow, H: dh})
+	}
+	if dh > oh {
+		d.exposed = append(d.exposed, render.Rect{Y: oh, W: dw, H: dh - oh})
+	}
 	if d.cv == nil {
-		d.cv = render.NewScaled(d.buf, render.Stride(dw), dw, dh, num, 120)
+		d.cv = render.NewScaled(d.buf, ns, dw, dh, num, 120)
 	}
 	if d.mode != DrawRaster && d.rec == nil {
 		d.rec = render.NewRecorder(dw, dh, num, 120)
 	}
-	d.whole = true
 	if d.mode != DrawGPU {
 		return
 	}
+	if d.drawn[1-d.cur] {
+		d.lastFrame = d.tg[1-d.cur]
+	}
 	for i, tg := range d.tg {
-		if tg != nil {
-			tg.Close()
-		}
-		var err error
-		if d.tg[i], err = d.dev.NewOffscreen(dw, dh); err != nil {
+		next, err := d.dev.NewOffscreen(dw, dh)
+		if err != nil {
 			d.t.Fatalf("offscreen target %dx%d: %v", dw, dh, err)
 		}
-		d.drawn[i] = false
+		if tg != nil {
+			d.retired = append(d.retired, tg)
+		}
+		d.tg[i] = next
 		d.buffers++
+	}
+	d.drawn = [2]bool{}
+}
+
+// keepRows moves the w x h pixels at the origin of src, rows src stride
+// apart, to the origin of dst, rows stride apart: the buffer of the last
+// size into the buffer of this one, which may be the same memory.
+func keepRows(dst []byte, stride int, src []byte, srcStride, w, h int) {
+	if w <= 0 || h <= 0 || src == nil {
+		return
+	}
+	row := func(y int) { copy(dst[y*stride:y*stride+w*4], src[y*srcStride:y*srcStride+w*4]) }
+	if stride > srcStride {
+		for y := h - 1; y >= 0; y-- {
+			row(y)
+		}
+		return
+	}
+	for y := range h {
+		row(y)
 	}
 }
 
@@ -323,16 +366,22 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 	rects, moves, _ := d.damage.CollectFrame(d.root)
 	collected := time.Now()
 	full := render.Rect{W: d.dw, H: d.dh}
-	carries := d.mode == DrawGPU && d.drawn[1-d.cur]
+	last, kept := d.tg[1-d.cur], image.Rect(0, 0, d.dw, d.dh)
+	if d.lastFrame != nil {
+		last, kept = d.lastFrame, image.Rectangle{Max: d.lastFrame.Size()}.Intersect(kept)
+	}
+	carries := d.mode == DrawGPU && (d.drawn[1-d.cur] || d.lastFrame != nil)
 	var carry []gpu.Carry
 	if carries {
-		carry = append(carry, gpu.Carry{From: d.tg[1-d.cur], Rects: []image.Rectangle{image.Rect(0, 0, d.dw, d.dh)}})
+		carry = append(carry, gpu.Carry{From: last, Rects: []image.Rectangle{kept}})
 	}
 	var regions []render.Rect
 	if d.whole {
 		moves, rects = nil, []render.Rect{{W: d.w, H: d.h}}
 		d.whole = false
 	}
+	regions = append(regions, d.exposed...)
+	d.exposed = d.exposed[:0]
 	st.Buffers, d.buffers = d.buffers, 0
 	for _, m := range moves {
 		st.Moves++
@@ -345,7 +394,7 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 		dy := m.DY * d.num / 120
 		if d.mode == DrawGPU {
 			to := render.Rect{X: view.X, Y: view.Y + dy, W: view.W, H: view.H}.Intersect(view)
-			carry = append(carry, gpu.Carry{From: d.tg[1-d.cur], Rects: []image.Rectangle{image.Rect(to.X, to.Y, to.X+to.W, to.Y+to.H)}, Offset: image.Pt(0, -dy)})
+			carry = append(carry, gpu.Carry{From: last, Rects: []image.Rectangle{image.Rect(to.X, to.Y, to.X+to.W, to.Y+to.H)}, Offset: image.Pt(0, -dy)})
 			continue
 		}
 		moveRows(d.buf, render.Stride(d.dw), view, dy)
@@ -373,6 +422,10 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 		st.Ops = l.Len()
 		st.GPU = d.play(t, l, carry)
 		l.End()
+		for _, tg := range d.retired {
+			tg.Close()
+		}
+		d.retired, d.lastFrame = d.retired[:0], nil
 	}
 	painted := time.Now()
 	widget.AttachAnimations(d.clock)
@@ -421,22 +474,39 @@ func moveRows(buf []byte, stride int, area render.Rect, dy int) {
 	}
 }
 
-// disjoint merges overlapping regions, so none paints twice.
+// disjoint makes the regions paint no pixel twice as a window's region
+// does: two worth merging (the box around them hardly bigger) merge, and
+// of two that cross but are not, the later is cut around the earlier, so
+// two thin bands crossing at a corner paint their pixels, not the box
+// around them.
 func disjoint(rs []render.Rect) []render.Rect {
-	for merged := true; merged; {
-		merged = false
-		for i := 0; i < len(rs); i++ {
-			for j := i + 1; j < len(rs); j++ {
-				if !rs[i].Intersect(rs[j]).Empty() {
-					rs[i] = rs[i].Union(rs[j])
-					rs = slices.Delete(rs, j, j+1)
-					merged, j = true, j-1
+	var out []render.Rect
+	for _, r := range rs {
+		for merged := true; merged && !r.Empty(); {
+			merged = false
+			for i, o := range out {
+				if area(r.Union(o)) <= 2*(area(r)+area(o)) {
+					r = r.Union(o)
+					out = slices.Delete(out, i, i+1)
+					merged = true
+					break
 				}
 			}
 		}
+		pieces := []render.Rect{r}
+		for _, o := range out {
+			var cut []render.Rect
+			for _, p := range pieces {
+				cut = append(cut, p.Subtract(o)...)
+			}
+			pieces = cut
+		}
+		out = append(out, slices.DeleteFunc(pieces, render.Rect.Empty)...)
 	}
-	return slices.DeleteFunc(rs, func(r render.Rect) bool { return r.Empty() })
+	return out
 }
+
+func area(r render.Rect) int { return r.W * r.H }
 
 // Scenario is one interaction's frames.
 type Scenario struct {
