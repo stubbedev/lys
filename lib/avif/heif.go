@@ -52,6 +52,19 @@ func (c av1C) depth() int {
 	return 8
 }
 
+// layout is the chroma sampling the configuration says.
+func (c av1C) layout() layout {
+	switch {
+	case c.monochrome:
+		return layout400
+	case c.subsamplingX == 1 && c.subsamplingY == 1:
+		return layout420
+	case c.subsamplingX == 1:
+		return layout422
+	}
+	return layout444
+}
+
 // sameStream reports whether c and o describe streams of one format,
 // as the tiles of a grid must (MIAF 7.3.11.4.1).
 func (c av1C) sameStream(o av1C) bool {

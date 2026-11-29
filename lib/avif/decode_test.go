@@ -159,7 +159,7 @@ func TestUndecodablePicturesFail(t *testing.T) {
 		"a size unlike ispe": {heifFile(1, []testItem{{id: 1, typ: "av01", data: small, props: []testProp{ispeProp(64, 64), av1CProp}}}, nil), "ispe says 64x64"},
 		"a depth unlike av1C": {heifFile(1, []testItem{{id: 1, typ: "av01", data: small, props: []testProp{
 			ispeProp(37, 23), {box: mkbox("av1C", []byte{0x81, 0x00, 0x4c, 0x00}), essential: true},
-		}}}, nil), "av1C says 10"},
+		}}}, nil), "av1C says 10 bits"},
 		"garbage": {heifFile(1, []testItem{{id: 1, typ: "av01", data: []byte("not an AV1 stream"), props: []testProp{ispeProp(37, 23), av1CProp}}}, nil), "item 1"},
 	} {
 		_, err := Decode(c.data)

@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"runtime"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/stubbedev/lys/lib/intconv"
@@ -232,29 +235,46 @@ func (s source) decode(what string) (planes, signal, func(), error) {
 		}
 		return p, sig, pic.Release, nil
 	}
-	var out planes
-	var sig signal
-	for i, t := range s.tiles {
-		pic, err := t.decode()
+	out := newPlanes(s.width, s.height, s.cfg.depth(), s.cfg.layout())
+	sigs := make([]signal, len(s.tiles))
+	errs := make([]error, len(s.tiles))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), len(s.tiles)) {
+		wg.Go(func() {
+			for i := int(next.Add(1) - 1); i < len(s.tiles); i = int(next.Add(1) - 1) {
+				sigs[i], errs[i] = s.decodeTile(&out, i)
+			}
+		})
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err == nil && sigs[i] != sigs[0] {
+			err = malformed("coded as %+v, tile %d as %+v", sigs[i], s.tiles[0].id, sigs[0])
+		}
 		if err != nil {
-			return planes{}, signal{}, nil, fmt.Errorf("avif: %s grid %d: tile %d: %w", what, s.id, t.id, err)
-		}
-		p, tileSig := streamPlanes(pic)
-		err = s.check(p, t)
-		if err == nil && i == 0 {
-			out, sig = newPlanes(s.width, s.height, p.depth, p.layout), tileSig
-		} else if err == nil && (p.depth != out.depth || p.layout != out.layout || tileSig != sig) {
-			err = malformed("tile coded at %d bits %s %+v, tile %d at %d bits %s %+v", p.depth, p.layout, tileSig, s.tiles[0].id, out.depth, out.layout, sig)
-		}
-		if err == nil {
-			out.paste(p, i%s.cols*t.width, i/s.cols*t.height)
-		}
-		pic.Release()
-		if err != nil {
-			return planes{}, signal{}, nil, fmt.Errorf("avif: %s grid %d: tile %d: %w", what, s.id, t.id, err)
+			return planes{}, signal{}, nil, fmt.Errorf("avif: %s grid %d: tile %d: %w", what, s.id, s.tiles[i].id, err)
 		}
 	}
-	return out, sig, func() {}, nil
+	return out, sigs[0], func() {}, nil
+}
+
+// decodeTile decodes tile i of a grid into its place in out. Tiles
+// decode on as many goroutines as GOMAXPROCS allows; each writes only
+// its own part of out, a subsampled grid's tiles being of even size.
+func (s source) decodeTile(out *planes, i int) (signal, error) {
+	t := s.tiles[i]
+	pic, err := t.decode()
+	if err != nil {
+		return signal{}, err
+	}
+	defer pic.Release()
+	p, sig := streamPlanes(pic)
+	if err := s.check(p, t); err != nil {
+		return signal{}, err
+	}
+	out.paste(p, i%s.cols*t.width, i/s.cols*t.height)
+	return sig, nil
 }
 
 // check holds a decoded picture to its item: the size its ispe gives
@@ -263,8 +283,8 @@ func (s source) check(p planes, t coded) error {
 	if t.width != 0 && (p.width != t.width || p.height != t.height) {
 		return malformed("decodes to %dx%d, its ispe says %dx%d", p.width, p.height, t.width, t.height)
 	}
-	if p.depth != s.cfg.depth() {
-		return malformed("decodes at %d bits, its av1C says %d", p.depth, s.cfg.depth())
+	if p.depth != s.cfg.depth() || p.layout != s.cfg.layout() {
+		return malformed("decodes at %d bits in %s, its av1C says %d bits in %s", p.depth, p.layout, s.cfg.depth(), s.cfg.layout())
 	}
 	return nil
 }
