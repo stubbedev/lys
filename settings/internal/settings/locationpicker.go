@@ -71,13 +71,15 @@ func newLocationPicker(k *kit, s slot, choice locationChoice, places func() ([]z
 	p.latitude.SetAccessibleName(t.Get("settings-location-latitude"))
 	p.longitude = newNumber(k, p.coordinate(false), -180, 180, locationStep, locationDigits)
 	p.longitude.SetAccessibleName(t.Get("settings-location-longitude"))
-	coords := gapBox(widget.Row)
+	coords := newReflow(widget.Current().Spacing)
 	for _, part := range []struct {
 		key string
 		n   *number
 	}{{"settings-location-latitude", p.latitude}, {"settings-location-longitude", p.longitude}} {
-		coords.AppendAligned(k.label(t.Get(part.key), css.DimLabel), false, widget.AlignCenter)
-		coords.AppendAligned(part.n, false, widget.AlignCenter)
+		pair := gapBox(widget.Row)
+		pair.AppendAligned(k.label(t.Get(part.key), css.DimLabel), false, widget.AlignCenter)
+		pair.AppendAligned(part.n, false, widget.AlignCenter)
+		coords.add(pair, false, widget.AlignCenter)
 	}
 	p.manual = gapBox(widget.Column)
 	p.manual.Append(p.city, false)

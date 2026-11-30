@@ -21,9 +21,11 @@ const overviewID = "overview"
 const (
 	overviewColumns   = 3
 	overviewReadLimit = 5 * time.Second
-	// overviewTileChars is every tile's description width, in characters,
-	// so every tile asks one natural width and a line of tiles splits
-	// evenly, at the same place on every line.
+	// overviewTileChars caps every tile's description width, in
+	// characters; the tiles share their widest one's width, so every tile
+	// asks one natural width and a line of tiles splits evenly, at the
+	// same place on every line, and a narrow window wraps the
+	// descriptions rather than cutting the tiles.
 	overviewTileChars = 40
 )
 
@@ -55,7 +57,7 @@ func overviewTiles(k *kit) widget.Widget {
 	grid.SetMaxChildrenPerLine(overviewColumns)
 	grid.SetJustify(widget.JustifyFill)
 	grid.SetSelectionMode(widget.SelectionNone)
-	heights := widget.NewSizeGroup(widget.SizeGroupVertical)
+	sizes := widget.NewSizeGroup(widget.SizeGroupBoth)
 	for _, s := range k.nav {
 		if s.key == "settings-nav-home" || len(s.pages) == 0 {
 			continue
@@ -66,7 +68,6 @@ func overviewTiles(k *kit) widget.Widget {
 		face.AppendAligned(k.icon(s.tileIcon(), "settings-overview-icon"), false, widget.AlignStart)
 		face.Append(k.label(t.Get(s.key), "settings-overview-title", css.Heading), false)
 		desc := k.note(t.Attr(s.key, "description"), "settings-overview-description")
-		desc.SetWidthChars(overviewTileChars)
 		desc.SetMaxWidthChars(overviewTileChars)
 		face.Append(desc, false)
 		if status, ok := k.statuses[s.key]; ok {
@@ -74,7 +75,7 @@ func overviewTiles(k *kit) widget.Widget {
 		}
 		tile := k.roleButton(roleTile, face, func() { k.openPage(first) })
 		tile.SetAccessibleName(t.Get(s.key))
-		grid.Append(heights.Add(tile))
+		grid.Append(sizes.Add(tile))
 	}
 	return grid
 }

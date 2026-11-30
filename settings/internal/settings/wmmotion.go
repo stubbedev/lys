@@ -405,7 +405,7 @@ func wmEventsRow() rowSpec {
 var eventColumns = []string{"wm-anim-column-enabled", "wm-anim-column-curve", "wm-anim-column-duration", "wm-anim-column-style"}
 
 type eventTable struct {
-	*widget.Grid
+	*foldTable
 	k    *kit
 	rows map[string]*eventRow
 }
@@ -423,17 +423,14 @@ func newEventTable(k *kit, s slot) *eventTable {
 	if !ok || len(f.Events) == 0 {
 		log.Panicf("settings: lys-wm publishes no animation events on %s", eventsPath)
 	}
-	g := &eventTable{Grid: widget.NewGrid(choiceCardGap*2, choiceCardGap), k: k, rows: make(map[string]*eventRow, len(f.Events))}
+	heading := func(c int) aligned { return k.label(t.Get(eventColumns[c]), css.Caption, css.DimLabel) }
+	g := &eventTable{foldTable: newFoldTable(len(eventColumns), heading, choiceCardGap*2, choiceCardGap, true), k: k, rows: make(map[string]*eventRow, len(f.Events))}
 	g.AddClass("cell-grid", "event-table")
-	for c, key := range eventColumns {
-		g.Attach(k.label(t.Get(key), css.Caption, css.DimLabel), c, 0, 1, 1)
-	}
 	enabled := wmLeafEditor(k.wm, wmPath(eventsPath+"."+wmconfig.Each+".enabled"))
 	duration := wmLeafEditor(k.wm, wmPath(eventsPath+"."+wmconfig.Each+".duration"))
 	depth := eventDepths(f.Events)
 	th := widget.Current()
-	for i, e := range f.Events {
-		line := 1 + 2*i
+	for _, e := range f.Events {
 		key := func(field string) slot { return nestedSlot(s, []string{e.Name, field}) }
 		r := &eventRow{
 			name:     widget.NewBox(widget.Row, 0, 0),
@@ -443,14 +440,12 @@ func newEventTable(k *kit, s slot) *eventTable {
 		}
 		r.name.SetPadding(render.Insets{Left: depth[e.Name] * 2 * th.Padding})
 		r.name.Append(k.label(eventLabel(e.Name)), true)
-		g.Attach(r.name, 0, line, len(eventColumns), 1)
-		g.Attach(r.on, 0, line+1, 1, 1)
-		g.Attach(r.curve, 1, line+1, 1, 1)
-		g.Attach(r.duration, 2, line+1, 1, 1)
+		cells := []aligned{alignedOf(r.on), r.curve, alignedOf(r.duration), nil}
 		if len(e.Styles) > 0 {
 			r.style = newChoiceEditor(k, key("style"), choiceSpec{list: fixedChoices(styleChoices(e.Styles)), unset: unsetInherited, known: styleListed(e.Styles)})
-			g.Attach(r.style, 3, line+1, 1, 1)
+			cells[3] = r.style
 		}
+		g.addRow(r.name, cells)
 		g.rows[e.Name] = r
 	}
 	return g

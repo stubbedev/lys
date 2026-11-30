@@ -239,6 +239,12 @@ func visibleLiteral(text string) string {
 	return b.String()
 }
 
+func (b *formatParts) tokenChip(text string) *widget.Chip {
+	chip := widget.NewChip(b.k.face, text)
+	chip.SetContent(wrapped(b.k.label(text)))
+	return chip
+}
+
 // literalChip is the chip of a format's text: the text plain, its
 // whitespace marks dimmed.
 func (b *formatParts) literalChip(text string) *widget.Chip {
@@ -264,7 +270,7 @@ func (b *formatParts) refresh() {
 	b.segs = parseTemplate(b.slot.text(), b.tokens(), b.kind.escapes)
 	b.chips.Clear()
 	for i, s := range b.segs {
-		chip := widget.NewChip(b.k.face, b.chipText(s))
+		chip := b.tokenChip(b.chipText(s))
 		if s.token == "" {
 			chip = b.literalChip(s.text)
 		}

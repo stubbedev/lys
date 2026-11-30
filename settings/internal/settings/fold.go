@@ -1,0 +1,305 @@
+package settings
+
+import (
+	"log"
+
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+type aligned interface {
+	widget.Widget
+	SetHAlign(widget.Align)
+	SetVAlign(widget.Align)
+	SetVisible(bool)
+}
+
+func alignedOf(w widget.Widget) aligned {
+	a, ok := w.(aligned)
+	if !ok {
+		log.Panicf("settings: %T takes no alignment", w)
+	}
+	return a
+}
+
+type reflowPart struct {
+	w      aligned
+	expand bool
+	align  widget.Align
+}
+
+type reflow struct {
+	*widget.Box
+	parts   []reflowPart
+	stacked bool
+	even    bool
+}
+
+func newReflow(gap int) *reflow { return &reflow{Box: widget.NewBox(widget.Row, gap, 0)} }
+
+func (f *reflow) add(w aligned, expand bool, align widget.Align) *reflow {
+	p := reflowPart{w: w, expand: expand, align: align}
+	f.parts = append(f.parts, p)
+	f.Append(w, expand)
+	p.place(f.stacked)
+	return f
+}
+
+func (f *reflow) setEven() {
+	f.even = true
+	f.SetHomogeneous(!f.stacked)
+}
+
+func (f *reflow) clear() {
+	f.parts = f.parts[:0]
+	f.Clear()
+}
+
+func (p reflowPart) place(stacked bool) {
+	if !stacked {
+		p.w.SetHAlign(widget.AlignFill)
+		p.w.SetVAlign(p.align)
+		return
+	}
+	h := widget.AlignStart
+	if p.expand {
+		h = widget.AlignFill
+	}
+	p.w.SetHAlign(h)
+	p.w.SetVAlign(widget.AlignFill)
+}
+
+func (f *reflow) sizes() (beside, widest widget.Sizes) {
+	shown := 0
+	for _, p := range f.parts {
+		if !shownPart(p.w) {
+			continue
+		}
+		s := widget.MeasureAsChild(p.w, widget.Row, widget.Unknown)
+		beside = widget.Sizes{Min: beside.Min + s.Min, Nat: beside.Nat + s.Nat}
+		widest = widestOf(widest, s)
+		shown++
+	}
+	if f.even {
+		beside = widget.Sizes{Min: widest.Min * shown, Nat: widest.Nat * shown}
+	}
+	gaps := f.Spacing() * max(0, shown-1)
+	return widget.Sizes{Min: beside.Min + gaps, Nat: beside.Nat + gaps}, widest
+}
+
+func (f *reflow) requests() (beside, stacked widget.Sizes) {
+	beside, widest := f.sizes()
+	own := beside
+	if f.stacked {
+		own = widest
+	}
+	pad := f.Box.Measure(widget.Row, widget.Unknown).Nat - own.Nat
+	return widget.Sizes{Min: beside.Min + pad, Nat: beside.Nat + pad}, widget.Sizes{Min: widest.Min + pad, Nat: widest.Nat + pad}
+}
+
+func (f *reflow) Measure(axis widget.Axis, forSize int) widget.Sizes {
+	if axis != widget.Row {
+		return f.Box.Measure(axis, forSize)
+	}
+	beside, stacked := f.requests()
+	return widget.Sizes{Min: stacked.Min, Nat: beside.Nat}
+}
+
+func (f *reflow) Arrange(r render.Rect) {
+	beside, _ := f.requests()
+	f.stack(r.W < beside.Min)
+	f.Box.Arrange(r)
+}
+
+func (f *reflow) stack(on bool) {
+	if f.stacked == on {
+		return
+	}
+	f.stacked = on
+	f.SetAxis(widget.Row)
+	if on {
+		f.SetAxis(widget.Column)
+	}
+	f.SetHomogeneous(f.even && !on)
+	for _, p := range f.parts {
+		p.place(on)
+	}
+}
+
+func shownPart(w widget.Widget) bool {
+	v, ok := w.(interface{ Visible() bool })
+	return !ok || v.Visible()
+}
+
+type foldTable struct {
+	*widget.Box
+	header   *widget.Box
+	headings *widget.Box
+	heading  func(c int) aligned
+	columns  []foldColumn
+	rows     []*foldRow
+	above    bool
+	gap      int
+	folded   bool
+}
+
+type foldColumn struct {
+	heading, member widget.Widget
+	width           *widget.SizeGroup
+}
+
+type foldRow struct {
+	line  *widget.Box
+	head  widget.Widget
+	tiles []foldTile
+	row   *widget.Box
+	flow  *widget.FlowBox
+}
+
+type foldTile struct {
+	cell, caption, member aligned
+}
+
+func newFoldTable(columns int, heading func(c int) aligned, gap, rowGap int, above bool) *foldTable {
+	t := &foldTable{Box: widget.NewBox(widget.Column, rowGap, 0), header: widget.NewBox(widget.Row, gap, 0), headings: widget.NewBox(widget.Row, gap, 0), heading: heading, above: above, gap: gap}
+	if !above {
+		t.header.Append(widget.NewBox(widget.Row, 0, 0), true)
+	}
+	t.header.Append(t.headings, false)
+	t.Append(t.header, false)
+	for c := range columns {
+		h := heading(c)
+		width := widget.NewSizeGroup(widget.SizeGroupHorizontal)
+		t.columns = append(t.columns, foldColumn{heading: h, member: width.Add(h), width: width})
+	}
+	t.placeHeader()
+	return t
+}
+
+func (t *foldTable) addRow(head widget.Widget, cells []aligned) {
+	if len(cells) != len(t.columns) {
+		log.Panicf("settings: a folding table's row has %d cells for %d columns", len(cells), len(t.columns))
+	}
+	r := &foldRow{line: widget.NewBox(widget.Row, t.gap, 0), head: head, row: widget.NewBox(widget.Row, t.gap, 0), flow: widget.NewWrapBox(t.gap, t.gap, widget.JustifyStart)}
+	for c, cell := range cells {
+		body := aligned(widget.NewBox(widget.Row, 0, 0))
+		if cell != nil {
+			body = cell
+		}
+		caption := t.heading(c)
+		member := alignedOf(t.columns[c].width.Add(captionTile(caption, body)))
+		member.SetVAlign(widget.AlignCenter)
+		r.tiles = append(r.tiles, foldTile{cell: cell, caption: caption, member: member})
+	}
+	t.rows = append(t.rows, r)
+	t.Append(r.line, false)
+	t.placeRow(r)
+}
+
+func (t *foldTable) removeColumn(c int) {
+	t.columns = append(t.columns[:c:c], t.columns[c+1:]...)
+	for _, r := range t.rows {
+		r.tiles = append(r.tiles[:c:c], r.tiles[c+1:]...)
+	}
+	t.place()
+}
+
+func (t *foldTable) fold(on bool) {
+	if t.folded == on {
+		return
+	}
+	t.folded = on
+	t.place()
+}
+
+func (t *foldTable) place() {
+	t.placeHeader()
+	for _, r := range t.rows {
+		t.placeRow(r)
+	}
+}
+
+func (t *foldTable) placeHeader() {
+	t.header.SetVisible(!t.folded)
+	t.headings.Clear()
+	for _, c := range t.columns {
+		t.headings.AppendAligned(c.member, false, widget.AlignCenter)
+	}
+}
+
+func (t *foldTable) placeRow(r *foldRow) {
+	r.line.Clear()
+	r.row.Clear()
+	r.flow.Clear()
+	stacked := t.above || t.folded
+	r.line.SetAxis(widget.Row)
+	if stacked {
+		r.line.SetAxis(widget.Column)
+	}
+	align := widget.AlignCenter
+	if stacked {
+		align = widget.AlignFill
+	}
+	r.line.AppendAligned(r.head, !stacked, align)
+	for _, tile := range r.tiles {
+		tile.caption.SetVisible(t.folded && tile.cell != nil)
+		tile.member.SetVisible(!t.folded || tile.cell != nil)
+		if t.folded {
+			r.flow.Append(tile.member)
+		} else {
+			r.row.Append(tile.member, false)
+		}
+	}
+	if t.folded {
+		r.line.Append(r.flow, false)
+		return
+	}
+	if stacked {
+		align = widget.AlignStart
+	}
+	r.line.AppendAligned(r.row, false, align)
+}
+
+func (t *foldTable) sizes() (standing, folded widget.Sizes) {
+	var heads, cols widget.Sizes
+	for _, r := range t.rows {
+		heads = widestOf(heads, widget.MeasureAsChild(r.head, widget.Row, widget.Unknown))
+	}
+	folded = heads
+	for c, col := range t.columns {
+		s := widget.MeasureAsChild(col.heading, widget.Row, widget.Unknown)
+		for _, r := range t.rows {
+			tile := r.tiles[c]
+			if tile.cell == nil {
+				continue
+			}
+			s = widestOf(s, widget.MeasureAsChild(tile.cell, widget.Row, widget.Unknown))
+			folded = widestOf(folded, widestOf(s, widget.MeasureAsChild(tile.caption, widget.Row, widget.Unknown)))
+		}
+		cols = widget.Sizes{Min: cols.Min + s.Min, Nat: cols.Nat + s.Nat}
+	}
+	gaps := t.gap * max(0, len(t.columns)-1)
+	cols = widget.Sizes{Min: cols.Min + gaps, Nat: cols.Nat + gaps}
+	if t.above {
+		return widestOf(heads, cols), folded
+	}
+	return widget.Sizes{Min: heads.Min + t.gap + cols.Min, Nat: heads.Nat + t.gap + cols.Nat}, folded
+}
+
+func widestOf(a, b widget.Sizes) widget.Sizes {
+	return widget.Sizes{Min: max(a.Min, b.Min), Nat: max(a.Nat, b.Nat)}
+}
+
+func (t *foldTable) Measure(axis widget.Axis, forSize int) widget.Sizes {
+	if axis != widget.Row {
+		return t.Box.Measure(axis, forSize)
+	}
+	standing, folded := t.sizes()
+	return widget.Sizes{Min: folded.Min, Nat: standing.Nat}
+}
+
+func (t *foldTable) Arrange(r render.Rect) {
+	standing, _ := t.sizes()
+	t.fold(r.W < standing.Min)
+	t.Box.Arrange(r)
+}

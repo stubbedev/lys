@@ -290,9 +290,9 @@ func effectLabel(key string) string { return locale.T().Get(wmKey(rulesLabels + 
 
 // fieldRows lays out fields over the item whose key slots field gives,
 // their labels sized alike, and answers the controls they hold.
-func fieldRows(k *kit, box *widget.Box, fields []cardField, grid formGrid, field func(key string) slot) ([]control, []*widget.Box) {
+func fieldRows(k *kit, box *widget.Box, fields []cardField, grid formGrid, field func(key string) slot) ([]control, []*reflow) {
 	controls := make([]control, 0, len(fields))
-	rows := make([]*widget.Box, 0, len(fields))
+	rows := make([]*reflow, 0, len(fields))
 	for _, f := range fields {
 		ctl := f.build(k, field)
 		row := grid.row(grid.label(locale.T().Get(f.label)), ctl, f.fill)
@@ -428,7 +428,7 @@ func (r *ruleEffects) rebuild() {
 			r.controls = append(r.controls, ctls...)
 			remove := r.k.removeButton("wm-rules-remove-effect", func() { r.removeEffect(key) })
 			remove.SetAccessibleName(t.Get("wm-rules-remove-effect") + ": " + effectLabel(key))
-			rows[0].AppendAligned(remove, false, widget.AlignCenter)
+			rows[0].add(remove, false, widget.AlignCenter)
 		}
 		r.body.Append(group, false)
 	}

@@ -444,7 +444,8 @@ func overflow(t *testing.T, win *window, width int) []string {
 
 // At styling scale 2 a page wider than the window, built ahead and
 // hidden, leaves the narrow page open inside the window: the page stack
-// is as wide as the page it shows, not as its widest.
+// is as wide as the page it shows, not as its widest. The window is as
+// narrow as the open page allows, which the bar page needs more than.
 func TestAWidePageBuiltAheadLeavesANarrowOpenPageInsideTheWindow(t *testing.T) {
 	win := styledWindowOn(t, desktop{}, "styling:\n  scale: 2\n")
 	win.show("osd")
@@ -454,14 +455,41 @@ func TestAWidePageBuiltAheadLeavesANarrowOpenPageInsideTheWindow(t *testing.T) {
 	if !ok {
 		t.Fatal("the bar page was not built ahead")
 	}
-	if got, room := wide.Measure(widget.Row, widget.Unknown).Min, windowWidth-win.stack.Bounds().X; got <= room {
-		t.Fatalf("the bar page needs %dpx at scale 2, want it wider than the %dpx the window gives its pages", got, room)
+	width := win.stack.Bounds().X + win.page.Measure(widget.Row, widget.Unknown).Min
+	layOut(win, width)
+	if got, room := wide.Measure(widget.Row, widget.Unknown).Min, width-win.stack.Bounds().X; got <= room {
+		t.Fatalf("the bar page needs %dpx at scale 2, want it wider than the %dpx a %dpx window gives its pages", got, room, width)
 	}
-	if b := win.stack.Bounds(); b.X+b.W > windowWidth {
-		t.Errorf("the page stack spans %v, past the %dpx window", b, windowWidth)
+	if b := win.stack.Bounds(); b.X+b.W > width {
+		t.Errorf("the page stack spans %v, past the %dpx window", b, width)
 	}
-	if past := overflow(t, win, windowWidth); len(past) > 0 {
-		t.Errorf("osd at %dpx: these reach past the window: %v", windowWidth, past)
+	if past := overflow(t, win, width); len(past) > 0 {
+		t.Errorf("osd at %dpx: these reach past the window: %v", width, past)
+	}
+}
+
+func TestEveryPageFitsTheWindowAtStylingScaleTwo(t *testing.T) {
+	registerAppShortcuts(t, recorderShortcuts)
+	win := styledWindowOn(t, desktop{}, geometryYAML+"styling:\n  scale: 2\n")
+	pages := 0
+	for _, sec := range win.sections {
+		for _, p := range sec.pages {
+			win.show(p.id)
+			for _, d := range win.page.advanced {
+				d.setOpen(true)
+			}
+			layOut(win, windowWidth)
+			pages++
+			if need, room := win.page.Measure(widget.Row, widget.Unknown).Min, windowWidth-win.stack.Bounds().X; need > room {
+				t.Errorf("%s needs %dpx at scale 2, past the %dpx the window gives its pages", p.id, need, room)
+			}
+			if past := overflow(t, win, windowWidth); len(past) > 0 {
+				t.Errorf("%s at %dpx: these reach past the window: %v", p.id, windowWidth, past)
+			}
+		}
+	}
+	if pages == 0 {
+		t.Fatal("the window shows no page")
 	}
 }
 
@@ -598,7 +626,7 @@ func choicesFollowTheSegmentRule() pageCheck {
 			}
 		}
 		for _, d := range treetest.All[*widget.Dropdown](w.page) {
-			if !live[d] && fitsSegments(d.Items()) {
+			if shown(d) && !live[d] && fitsSegments(d.Items()) {
 				t.Errorf("%s: the dropdown of %q fits segments", w.pageID, d.Items())
 			}
 		}

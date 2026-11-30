@@ -239,8 +239,14 @@ func TestTheBatteryColumnLeavesWithoutABattery(t *testing.T) {
 		if battery != c.shown || slices.Contains(labels, idleOnBattery.name()) != c.shown {
 			t.Errorf("%s: the battery column shown %v (heading %v), want %v", name, battery, slices.Contains(labels, idleOnBattery.name()), c.shown)
 		}
-		if columns := len(g.cells) / len(idleStages); len(g.Children()) != columns+len(idleStages)+len(g.cells) {
-			t.Errorf("%s: %d widgets left in the table for %d cells", name, len(g.Children()), len(g.cells))
+		columns := len(g.cells) / len(idleStages)
+		if len(g.columns) != columns || len(treetest.All[*idleCell](g)) != len(g.cells) {
+			t.Errorf("%s: %d columns and %d cells left in the table for %d cells", name, len(g.columns), len(treetest.All[*idleCell](g)), len(g.cells))
+		}
+		for i, r := range g.rows {
+			if len(r.tiles) != columns {
+				t.Errorf("%s: stage %d holds %d cells, want %d", name, i, len(r.tiles), columns)
+			}
 		}
 	}
 }

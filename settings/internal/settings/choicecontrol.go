@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -35,14 +36,17 @@ func fitsSegments(labels []string) bool {
 
 // choicePick is the window's one closed choice over labels, one of them
 // selected: lys-ui's segmented control when fitsSegments holds for the
-// labels it is built with, its dropdown otherwise. It keeps its form
-// when its labels are replaced. OnSelect hears the user's picks, never a
-// selection shown from code.
+// labels it is built with, its dropdown otherwise. Segments given less
+// width than they take show the dropdown in their place, so a choice
+// never reaches past its row. It keeps its form when its labels are
+// replaced. OnSelect hears the user's picks, never a selection shown
+// from code.
 type choicePick struct {
 	*widget.Box
-	// segments is the segmented control, nil for a dropdown.
+	// segments is the segmented control, nil for a dropdown alone.
 	segments *widget.ToggleGroup
-	// drop is the dropdown, nil for segments.
+	// drop is the dropdown, shown in the segments' place while they do
+	// not fit.
 	drop   *widget.Dropdown
 	k      *kit
 	labels []string
@@ -56,14 +60,16 @@ type choicePick struct {
 
 // newChoicePick is the choice over labels, selected the one shown.
 func newChoicePick(k *kit, labels []string, selected int) *choicePick {
-	if fitsSegments(labels) {
-		p := &choicePick{Box: widget.NewBox(widget.Row, 0, 0), k: k, segments: widget.NewToggleGroup()}
-		p.segments.OnChanged = p.picked
-		p.Append(p.segments, false)
-		p.setLabels(labels, selected)
+	p := dropdownPick(k, labels, selected, false)
+	if !fitsSegments(labels) {
 		return p
 	}
-	return dropdownPick(k, labels, selected, false)
+	p.segments = widget.NewToggleGroup()
+	p.segments.OnChanged = p.picked
+	p.Append(p.segments, false)
+	p.drop.SetVisible(false)
+	p.setLabels(labels, selected)
+	return p
 }
 
 // newDropdownPick is the choice over labels as a dropdown whatever their
@@ -82,9 +88,15 @@ func dropdownPick(k *kit, labels []string, selected int, live bool) *choicePick 
 	return p
 }
 
+// picked hears a pick in the segments or the dropdown, and shows it in
+// the other.
 func (p *choicePick) picked(i int) {
 	p.InvalidateLayout()
-	if !p.showing && p.OnSelect != nil {
+	if p.showing {
+		return
+	}
+	p.show(i)
+	if p.OnSelect != nil {
 		p.OnSelect(i)
 	}
 }
@@ -95,16 +107,21 @@ func (p *choicePick) picked(i int) {
 // wide around a three-letter value, squeezing every row's text. The
 // list still shows every option whole. A dropdown that fills takes the
 // width it is given; one that does not is capped at its value's, at
-// the start of it, the box laying it out once where it shows.
+// the start of it, the box laying it out once where it shows. Segments
+// ask for their own width, and need no more than their dropdown does.
 func (p *choicePick) Measure(axis widget.Axis, forSize int) widget.Sizes {
-	if p.drop == nil {
-		return p.Box.Measure(axis, forSize)
-	}
 	limit := 0
 	if !p.fill {
 		limit = p.drop.SelectionWidth()
 	}
 	p.drop.SetMaximumSize(limit, 0)
+	if p.segments != nil {
+		if axis != widget.Row {
+			return p.Box.Measure(axis, forSize)
+		}
+		seg := p.segments.Measure(widget.Row, widget.Unknown)
+		return widget.Sizes{Min: min(seg.Min, p.drop.Measure(widget.Row, widget.Unknown).Min), Nat: seg.Nat}
+	}
 	s := p.Box.Measure(axis, forSize)
 	if axis != widget.Row || !p.fill {
 		return s
@@ -113,22 +130,27 @@ func (p *choicePick) Measure(axis widget.Axis, forSize int) widget.Sizes {
 	return s
 }
 
-// SetAccessibleName names the segments or the dropdown.
-func (p *choicePick) SetAccessibleName(name string) {
-	if p.drop != nil {
-		p.drop.SetAccessibleName(name)
-		return
+// Arrange shows the segments where r holds them and the dropdown in
+// their place where it does not, and lays the shown one out.
+func (p *choicePick) Arrange(r render.Rect) {
+	if p.segments != nil {
+		fits := r.W >= p.segments.Measure(widget.Row, widget.Unknown).Min
+		p.segments.SetVisible(fits)
+		p.drop.SetVisible(!fits)
 	}
-	p.segments.SetAccessibleName(name)
+	p.Box.Arrange(r)
+}
+
+// SetAccessibleName names the segments and the dropdown.
+func (p *choicePick) SetAccessibleName(name string) {
+	p.drop.SetAccessibleName(name)
+	if p.segments != nil {
+		p.segments.SetAccessibleName(name)
+	}
 }
 
 // Selected is the selected label's index.
-func (p *choicePick) Selected() int {
-	if p.drop != nil {
-		return p.drop.Selected()
-	}
-	return p.segments.Active()
-}
+func (p *choicePick) Selected() int { return p.drop.Selected() }
 
 // Items are the labels, in order.
 func (p *choicePick) Items() []string { return slices.Clone(p.labels) }
@@ -141,12 +163,11 @@ func (p *choicePick) show(i int) {
 	}
 	p.showing = true
 	defer func() { p.showing = false }()
-	if p.drop != nil {
-		p.drop.SetSelected(i)
-		p.InvalidateLayout()
-		return
+	p.drop.SetSelected(i)
+	p.InvalidateLayout()
+	if p.segments != nil {
+		p.segments.SetActive(i)
 	}
-	p.segments.SetActive(i)
 }
 
 // setLabels replaces the labels, selected the one shown, without
@@ -154,9 +175,8 @@ func (p *choicePick) show(i int) {
 func (p *choicePick) setLabels(labels []string, selected int) {
 	p.labels = slices.Clone(labels)
 	p.showing = true
-	if p.drop != nil {
-		p.drop.SetItems(labels, -1)
-	} else {
+	p.drop.SetItems(labels, -1)
+	if p.segments != nil {
 		p.segments.Clear()
 		for _, l := range labels {
 			p.segments.Append(p.k.label(l))

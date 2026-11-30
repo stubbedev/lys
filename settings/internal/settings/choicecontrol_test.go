@@ -17,11 +17,11 @@ import (
 // pickChoice picks label i of p as the user does: a click on its
 // segment, or its row of the dropdown.
 func pickChoice(p *choicePick, i int) {
-	if p.drop != nil {
-		p.drop.SetSelected(i)
+	if p.segments != nil {
+		p.segments.SetActive(i)
 		return
 	}
-	p.segments.SetActive(i)
+	p.drop.SetSelected(i)
 }
 
 // shownValues are the values a choice control shows, in order.
@@ -143,12 +143,12 @@ func TestTheSegmentRulePicksTheForm(t *testing.T) {
 		{[]string{"only"}, false},
 		{[]string{"a very long first label", "a second one"}, false},
 	} {
-		if p := newChoicePick(k, tc.labels, 0); (p.segments != nil) != tc.segments || (p.drop != nil) == tc.segments {
+		if p := newChoicePick(k, tc.labels, 0); (p.segments != nil) != tc.segments {
 			t.Errorf("%q: segments %v, want %v", tc.labels, p.segments != nil, tc.segments)
 		}
 	}
 	live := newDropdownPick(k, []string{"On", "Off"}, 1)
-	if live.drop == nil || live.Selected() != 1 {
+	if live.segments != nil || live.Selected() != 1 {
 		t.Error("a live list of two is not a dropdown")
 	}
 	p := newChoicePick(k, []string{"On", "Off"}, 0)
@@ -174,7 +174,7 @@ func TestAPageWithAFillingDropdownComesToRest(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "bluetooth")
 	resized := false
 	treetest.Walk(win.page, func(w widget.Widget) {
-		if p, ok := w.(*choicePick); ok && p.drop != nil && p.drop.Bounds().W != p.drop.Measure(widget.Row, -1).Nat {
+		if p, ok := w.(*choicePick); ok && shown(p.drop) && p.drop.Bounds().W != p.drop.Measure(widget.Row, -1).Nat {
 			resized = true
 		}
 	})

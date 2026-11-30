@@ -134,7 +134,7 @@ type columnPresets struct {
 	slot    slot
 	cards   *widget.FlowBox
 	problem *inlineState
-	adder   *widget.Box
+	adder   *reflow
 	unit    *choicePick
 	amount  *widget.SpinButton
 	add     *widget.Button
@@ -158,10 +158,10 @@ func newColumnPresets(k *kit, s slot) *columnPresets {
 	c.unit.OnSelect = func(int) { c.unitChanged() }
 	c.amount.OnValueChanged = func(float64) { c.showAddable() }
 	c.add = k.listAddButton("wm-scroll-presets-add", c.addWidth)
-	c.adder = gapBox(widget.Row)
-	c.adder.Append(c.unit, false)
-	c.adder.Append(c.amount, false)
-	c.adder.Append(c.add, false)
+	c.adder = newReflow(widget.Current().Spacing)
+	c.adder.add(c.unit, false, widget.AlignFill)
+	c.adder.add(c.amount, false, widget.AlignFill)
+	c.adder.add(c.add, false, widget.AlignFill)
 	c.Append(c.cards, false)
 	c.Append(c.problem, false)
 	c.Append(c.adder, false)

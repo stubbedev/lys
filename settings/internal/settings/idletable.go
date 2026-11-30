@@ -213,33 +213,26 @@ func (c *idleCell) showTimes(times map[idleStage]idleTime, err error) {
 const idleStageGap = choiceCardGap * 3
 
 type idleTable struct {
-	*widget.Grid
-	cells   []*idleCell
-	battery []widget.Widget
+	*foldTable
+	cells []*idleCell
 }
 
 func newIdleTable(k *kit) *idleTable {
-	g := &idleTable{Grid: widget.NewGrid(choiceCardGap*2, idleStageGap)}
-	g.AddClass("cell-grid")
-	for c, source := range idleSources {
+	g := &idleTable{foldTable: newFoldTable(len(idleSources), func(c int) aligned {
 		head := gapBox(widget.Row)
-		head.AppendAligned(k.icon(source.icon()), false, widget.AlignCenter)
-		head.AppendAligned(k.label(source.name(), css.Caption, css.DimLabel), false, widget.AlignCenter)
-		g.Attach(head, c+1, 0, 1, 1)
-		if source == idleOnBattery {
-			g.battery = append(g.battery, head)
-		}
-	}
-	for r, stage := range idleStages {
-		g.Attach(k.label(stage.name()), 0, r+1, 1, 1)
+		head.AppendAligned(k.icon(idleSources[c].icon()), false, widget.AlignCenter)
+		head.AppendAligned(k.label(idleSources[c].name(), css.Caption, css.DimLabel), false, widget.AlignCenter)
+		return head
+	}, choiceCardGap*2, idleStageGap, false)}
+	g.AddClass("cell-grid")
+	for _, stage := range idleStages {
+		cells := make([]aligned, len(idleSources))
 		for c, source := range idleSources {
 			cell := newIdleCell(g, k, stage, source)
-			g.Attach(cell, c+1, r+1, 1, 1)
+			cells[c] = cell
 			g.cells = append(g.cells, cell)
-			if source == idleOnBattery {
-				g.battery = append(g.battery, cell)
-			}
 		}
+		g.addRow(k.label(stage.name()), cells)
 	}
 	k.whenBatteryKnown(g.showBattery)
 	return g
@@ -249,10 +242,7 @@ func (g *idleTable) showBattery(present bool) {
 	if present {
 		return
 	}
-	for _, w := range g.battery {
-		g.Remove(w)
-	}
-	g.battery = nil
+	g.removeColumn(slices.Index(idleSources, idleOnBattery))
 	g.cells = slices.DeleteFunc(g.cells, func(c *idleCell) bool { return c.source == idleOnBattery })
 }
 

@@ -250,7 +250,7 @@ func TestWarningLevelCardsShareOneControlColumn(t *testing.T) {
 		edges, spins := columnEdges{}, columnEdges{}
 		labels := map[int]bool{}
 		for i, row := range treetest.WithClass(body, "threshold-row") {
-			kids := row.(*widget.Box).Children()
+			kids := row.(*reflow).Children()
 			if spin, ok := spinIn(kids[1]); ok {
 				spins[fmt.Sprintf("spin %d", i)] = spin
 			} else {

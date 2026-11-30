@@ -94,72 +94,77 @@ func (g *cellGrid) control(k *kit, spec rowSpec) control {
 const stripHeadingChars = 12
 
 // strip lays the cells out in columns of one width, a picture card's or
-// the widest cell's or heading's past it, packed at the
-// start of the line: two icon pickers stand side by side as the colours
-// of a colour strip do, not spread over the card's width, and strips of
-// as many columns start them at one x on every page.
+// the widest cell's or heading's past it, each column its heading over
+// its cells, packed at the start of the line and wrapping onto the next
+// where the line runs out: two icon pickers stand side by side as the
+// colours of a colour strip do, not spread over the card's width, and
+// strips of as many columns start them at one x on every page.
 func (g *cellGrid) strip(k *kit, columns []string, rows []gridRow) {
-	grid := widget.NewGrid(choiceCardGap*2, choiceCardGap)
+	tiles := widget.NewWrapBox(choiceCardGap*2, choiceCardGap, widget.JustifyStart)
+	tiles.SetMaxChildrenPerLine(len(columns))
 	width := widget.NewSizeGroup(widget.SizeGroupHorizontal)
+	headingHeight := widget.NewSizeGroup(widget.SizeGroupVertical)
+	heights := make([]*widget.SizeGroup, len(rows))
+	for i := range rows {
+		heights[i] = widget.NewSizeGroup(widget.SizeGroupVertical)
+	}
 	for c, key := range columns {
 		heading := wrapped(columnHeading(k, key))
 		heading.SetMaxWidthChars(stripHeadingChars)
 		heading.SetSizeRequest(choiceCardW, 0)
-		grid.Attach(width.Add(heading), c, 0, 1, 1)
-	}
-	for i, r := range rows {
-		for c, spec := range r.cells {
-			if spec.path != "" {
-				grid.Attach(width.Add(g.control(k, spec)), c, i+1, 1, 1)
+		tile := widget.NewBox(widget.Column, choiceCardGap, 0)
+		tile.Append(headingHeight.Add(heading), false)
+		for i, r := range rows {
+			cell := widget.Widget(widget.NewBox(widget.Row, 0, 0))
+			if spec := r.cells[c]; spec.path != "" {
+				cell = g.control(k, spec)
 			}
+			tile.Append(heights[i].Add(cell), false)
 		}
+		tiles.Append(width.Add(tile))
 	}
-	g.AppendAligned(grid, false, widget.AlignStart)
+	g.Append(tiles, false)
 }
 
-// table lays each row out as its heading, then its cells packed at the
-// end, each column as wide as its widest cell, its heading and a
-// narrower cell (an icon picker beside a column of dropdowns) centred in
-// it; a column of sizes ends its heading where their fields end, over
-// the field rather than the Scale or Pixels choice before it.
+// table lays the rows out as a foldTable: each row its heading, then
+// its cells packed at the end, each column as wide as its widest cell,
+// its heading and a narrower cell (an icon picker beside a column of
+// dropdowns) centred in it; a column of sizes ends its heading where
+// their fields end, over the field rather than the Scale or Pixels
+// choice before it. A folded row's cells carry their column's heading
+// as their caption.
 func (g *cellGrid) table(k *kit, columns []string, rows []gridRow) {
-	widths := make([]*widget.SizeGroup, len(columns))
-	for c := range widths {
-		widths[c] = widget.NewSizeGroup(widget.SizeGroupHorizontal)
-	}
-	line := func(head widget.Widget, cell func(c int) widget.Widget) {
-		row := widget.NewBox(widget.Row, choiceCardGap, 0)
-		row.AppendAligned(head, true, widget.AlignCenter)
-		for c := range columns {
-			row.AppendAligned(widths[c].Add(cell(c)), false, widget.AlignCenter)
+	sized := make([]bool, len(columns))
+	cells := make([][]aligned, len(rows))
+	for i, r := range rows {
+		cells[i] = make([]aligned, len(columns))
+		for c, spec := range r.cells {
+			if spec.path == "" {
+				continue
+			}
+			cell := alignedOf(g.control(k, spec))
+			cell.SetHAlign(widget.AlignCenter)
+			_, isSize := cell.(*sizeEditor)
+			sized[c] = sized[c] || isSize
+			cells[i][c] = cell
 		}
-		g.Append(row, false)
 	}
-	headings := make([]*widget.Label, len(columns))
-	line(widget.NewBox(widget.Row, 0, 0), func(c int) widget.Widget {
-		headings[c] = columnHeading(k, columns[c])
-		headings[c].SetAlignment(render.AlignCenter)
-		return headings[c]
-	})
-	for _, r := range rows {
+	t := newFoldTable(len(columns), func(c int) aligned {
+		l := columnHeading(k, columns[c])
+		l.SetAlignment(render.AlignCenter)
+		if sized[c] {
+			l.SetAlignment(render.AlignEnd)
+		}
+		return l
+	}, choiceCardGap, choiceCardGap, false)
+	for i, r := range rows {
 		head := widget.Widget(widget.NewBox(widget.Row, 0, 0))
 		if r.withHeader() {
 			head = rowHeading(k, locale.T().Get(r.key))
 		}
-		line(head, func(c int) widget.Widget {
-			if r.cells[c].path == "" {
-				return widget.NewBox(widget.Row, 0, 0)
-			}
-			cell := g.control(k, r.cells[c])
-			if a, ok := cell.(interface{ SetHAlign(widget.Align) }); ok {
-				a.SetHAlign(widget.AlignCenter)
-			}
-			if _, sized := cell.(*sizeEditor); sized {
-				headings[c].SetAlignment(render.AlignEnd)
-			}
-			return cell
-		})
+		t.addRow(head, cells[i])
 	}
+	g.Append(t, false)
 }
 
 // rowHeading is a table row's heading: it wraps between words, and a

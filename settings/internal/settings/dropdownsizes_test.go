@@ -105,7 +105,7 @@ func TestPanelSizesFieldsAreOneWidthUnderTheirHeadings(t *testing.T) {
 	}
 	var width *widget.Label
 	for _, l := range treetest.All[*widget.Label](g) {
-		if l.Text() == tr.Get("settings-dropdown-width") {
+		if l.Text() == tr.Get("settings-dropdown-width") && shown(l) {
 			width = l
 		}
 	}

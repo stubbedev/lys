@@ -45,7 +45,7 @@ type layoutEditor struct {
 	at      int
 	header  *widget.Box
 	preview *livePreview
-	body    *widget.Box
+	body    *reflow
 	layouts []config.BarLayout
 	zones   map[*widget.ChipBox]zoneRef
 }
@@ -74,9 +74,9 @@ func newLayoutEditor(k *kit, s slot) *layoutEditor {
 	c.preview = newLivePreview(k, "settings-bar-preview", func(k *kit, cfg *config.Config, font render.Font) widget.Widget {
 		return drawBarOnScreen(k, cfg, font, c.shownMonitor())
 	})
-	c.body = gapBox(widget.Row)
+	c.body = newReflow(widget.Current().Spacing)
 	c.body.AddClass("layout-card-body")
-	c.body.SetHomogeneous(true)
+	c.body.setEven()
 	c.Append(tabRow, false)
 	c.Append(c.header, false)
 	c.Append(c.preview, false)
@@ -154,7 +154,7 @@ func (c *layoutEditor) show(i int) {
 
 func (c *layoutEditor) showCard() {
 	c.header.Clear()
-	c.body.Clear()
+	c.body.clear()
 	c.zones = map[*widget.ChipBox]zoneRef{}
 	if len(c.layouts) == 0 {
 		return
@@ -209,11 +209,11 @@ func (c *layoutEditor) fillBody(i int) {
 	if !c.layouts[i].Show {
 		hidden := c.k.label(locale.T().Get("settings-layout-hidden"), "layout-hidden-label", css.DimLabel)
 		hidden.SetAlignment(render.AlignCenter)
-		c.body.Append(hidden, true)
+		c.body.add(hidden, true, widget.AlignFill)
 		return
 	}
 	for z := range zoneCount {
-		c.body.Append(c.zoneColumn(zoneRef{i, z}), true)
+		c.body.add(c.zoneColumn(zoneRef{i, z}), true, widget.AlignFill)
 	}
 }
 
@@ -282,7 +282,7 @@ func (c *layoutEditor) choiceDropdown(choices []choice, current string, set func
 	return d
 }
 
-func (c *layoutEditor) zoneColumn(at zoneRef) widget.Widget {
+func (c *layoutEditor) zoneColumn(at zoneRef) *widget.Box {
 	t := locale.T()
 	column := gapBox(widget.Column)
 	column.AddClass("layout-zone")
@@ -324,7 +324,9 @@ func (c *layoutEditor) chip(item config.BarItem) *widget.Chip {
 		return chip
 	}
 	chip := widget.NewChip(c.k.face, item.Group.Name)
-	content := gapBox(widget.Row)
+	gap := widget.Current().Spacing
+	content := widget.NewWrapBox(gap, gap, widget.JustifyStart)
+	content.SetMaxChildrenPerLine(len(item.Group.Modules) + 2)
 	name := c.k.entry()
 	name.AddClass("group-name-entry")
 	name.SetWidthChars(groupNameChars, groupNameMaxChars)
@@ -336,11 +338,15 @@ func (c *layoutEditor) chip(item config.BarItem) *widget.Chip {
 			c.commit()
 		}
 	}
-	content.AppendAligned(name, false, widget.AlignCenter)
+	appendCentred := func(w aligned) {
+		w.SetVAlign(widget.AlignCenter)
+		content.Append(w)
+	}
+	appendCentred(name)
 	for m, mod := range item.Group.Modules {
 		sub := c.moduleChip(mod.Module)
 		sub.SetDismiss(chipRemoveName(locale.T()), func() { c.removeGroupModule(chip, m) })
-		content.AppendAligned(sub, false, widget.AlignCenter)
+		appendCentred(sub)
 	}
 	var add *widget.Button
 	add = c.k.addButton("settings-layout-add-module", func() {
@@ -351,7 +357,7 @@ func (c *layoutEditor) chip(item config.BarItem) *widget.Chip {
 			c.showCard()
 		})
 	})
-	content.AppendAligned(add, false, widget.AlignCenter)
+	appendCentred(add)
 	chip.SetContent(content)
 	chip.SetDismiss(chipRemoveName(locale.T()), func() { c.removeItem(chip) })
 	return chip

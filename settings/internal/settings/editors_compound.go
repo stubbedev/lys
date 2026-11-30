@@ -94,7 +94,7 @@ const (
 // spin. Switching the mode converts the value through the base (a
 // scale of base rem), so the size stays put.
 type sizeEditor struct {
-	*widget.Box
+	*reflow
 	k      *kit
 	slot   slot
 	basePx float64
@@ -120,8 +120,8 @@ type sizeEditor struct {
 
 func newSizeEditor(k *kit, s slot, baseRem float64) *sizeEditor {
 	c := newSizeParts(k, s, baseRem)
-	c.AppendAligned(c.mode, false, widget.AlignCenter)
-	c.AppendAligned(c.field, false, widget.AlignCenter)
+	c.add(c.mode, false, widget.AlignCenter)
+	c.add(c.field, false, widget.AlignCenter)
 	c.refresh()
 	return c
 }
@@ -141,8 +141,8 @@ func newSizeSliderEditor(k *kit, s slot, baseRem, loPx, hiPx float64) *sizeEdito
 		c.spin.SetValue(v)
 		c.commit()
 	}
-	c.AppendAligned(c.mode, false, widget.AlignCenter)
-	c.Append(c.slide, true)
+	c.add(c.mode, false, widget.AlignCenter)
+	c.add(c.slide, true, widget.AlignFill)
 	c.refresh()
 	return c
 }
@@ -151,7 +151,7 @@ func newSizeSliderEditor(k *kit, s slot, baseRem, loPx, hiPx float64) *sizeEdito
 // placed.
 func newSizeParts(k *kit, s slot, baseRem float64) *sizeEditor {
 	t := locale.T()
-	c := &sizeEditor{Box: gapBox(widget.Row), k: k, slot: s, basePx: baseRem * remBasePx}
+	c := &sizeEditor{reflow: newReflow(widget.Current().Spacing), k: k, slot: s, basePx: baseRem * remBasePx}
 	c.mode = newChoicePick(k, []string{t.Get("settings-size-scale"), t.Get("settings-size-px")}, sizeScale)
 	c.spin = widget.NewSpinButton(k.face, k.textPx(), 0, 0, maxPixels, 0.05, 2)
 	c.unit = k.label("")

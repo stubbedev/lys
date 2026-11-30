@@ -38,7 +38,7 @@ func hotCornersRow() rowSpec {
 }
 
 type hotCorners struct {
-	*widget.Box
+	*reflow
 	k        *kit
 	paths    []string
 	slots    []slot
@@ -55,12 +55,12 @@ type hotCorners struct {
 // under them. The screen stands a section's gap off the side, so its
 // right-hand corners never touch the name.
 func newHotCorners(k *kit, paths []string, slots []slot) *hotCorners {
-	h := &hotCorners{Box: widget.NewBox(widget.Row, sectionGap(), 0), k: k, paths: paths, slots: slots}
+	h := &hotCorners{reflow: newReflow(sectionGap()), k: k, paths: paths, slots: slots}
 	h.AddClass("hot-corners")
 	h.screen = newCornerScreen(h)
 	h.editor = gapBox(widget.Column)
-	h.AppendAligned(h.screen, false, widget.AlignStart)
-	h.AppendAligned(h.editor, true, widget.AlignStart)
+	h.add(h.screen, false, widget.AlignStart)
+	h.add(h.editor, true, widget.AlignStart)
 	h.choose(0)
 	return h
 }

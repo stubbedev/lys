@@ -688,10 +688,12 @@ const itemTitle = "title"
 
 // row is a field: label (from label) then ctl, which takes the spare
 // width with fill and otherwise sits at the row's end, in the field
-// column when controlFit holds it there; more follow ctl.
-func (g formGrid) row(label widget.Widget, ctl widget.Widget, fill bool, more ...widget.Widget) *widget.Box {
-	row := gapBox(widget.Row)
-	row.AppendAligned(label, !fill, widget.AlignCenter)
+// column when controlFit holds it there; more follow ctl. A row too
+// narrow for them side by side stacks them, the label over the
+// control.
+func (g formGrid) row(label widget.Widget, ctl widget.Widget, fill bool, more ...widget.Widget) *reflow {
+	row := newReflow(widget.Current().Spacing)
+	row.add(alignedOf(label), !fill, widget.AlignCenter)
 	g.k.spinOf(ctl)
 	if !fill {
 		if controlFit(ctl) == widget.ItemControlColumn {
@@ -699,9 +701,9 @@ func (g formGrid) row(label widget.Widget, ctl widget.Widget, fill bool, more ..
 		}
 		ctl = g.heights.Add(ctl)
 	}
-	row.AppendAligned(ctl, fill, widget.AlignCenter)
+	row.add(alignedOf(ctl), fill, widget.AlignCenter)
 	for _, w := range more {
-		row.AppendAligned(w, false, widget.AlignCenter)
+		row.add(alignedOf(w), false, widget.AlignCenter)
 	}
 	return row
 }
