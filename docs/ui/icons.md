@@ -71,7 +71,8 @@ lists the states once the icon is decoded.
 | Name change | `SetThemeName` starts over in the new icon's initial state |
 | Plain icons | ignore the state |
 | Unknown state | surfaces through `Err` |
-| Not supported | `morph` transitions and `gpa:attach-to`, refused by name |
+| Morph | `gpa:transition-type='morph'` plays GTK's blur-and-threshold filter, its steps cached like draw-on steps |
+| Attachments | a path with `gpa:attach-to` rides its target's drawn end at `gpa:attach-pos`, turned along it; a missing or ambiguous id fails the decode by name |
 
 lys-shell's bar icons are such icons: `just desktop::generate` builds
 them from Lucide's strokes, one per module.

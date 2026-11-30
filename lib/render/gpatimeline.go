@@ -56,13 +56,60 @@ func (p gpaPath) motion() gpaMotion {
 	return gpaMotion{}
 }
 
+func (p gpaPath) movingPoints(attach float64) []float64 {
+	o, s := p.origin, p.animation.segment
+	switch p.animation.direction {
+	case gpaDirectionNormal:
+		return []float64{o, attach}
+	case gpaDirectionAlternate:
+		return []float64{o, attach, o}
+	case gpaDirectionReverse:
+		return []float64{attach, o}
+	case gpaDirectionReverseAlternate:
+		return []float64{attach, o, attach}
+	case gpaDirectionInOut:
+		return []float64{o, attach, 1}
+	case gpaDirectionInOutReverse:
+		return []float64{1, attach, o}
+	case gpaDirectionInOutAlternate:
+		return []float64{o, attach, 1, attach, o}
+	case gpaDirectionSegment:
+		return []float64{attach * s, 1 + float64(attach*s)}
+	case gpaDirectionSegmentAlternate:
+		return []float64{attach * s, (1 - s) + float64(attach*s), attach * s}
+	}
+	return nil
+}
+
+func (a *gpaAttachment) offset(target gpaPath, f gpaPathFrame) float64 {
+	drawsOn := target.transitions() && target.transition.kind == gpaTransitionAnimate
+	switch {
+	case f.kind == gpaMaskTransition && drawsOn:
+		return target.origin + float64((a.pos-target.origin)*float64(f.step))/gpaSteps
+	case f.kind == gpaMaskAnimation:
+		segs := len(a.moving) - 1
+		i, e := gpaSpan(float64(f.step)/float64(segs*gpaSteps), segs, target.animation.easing)
+		v := a.moving[i] + float64((a.moving[i+1]-a.moving[i])*e)
+		if v < 0 || v > 1 {
+			v -= math.Floor(v)
+		}
+		return v
+	case f.opacity == 0 && drawsOn:
+		return target.origin
+	}
+	return a.pos
+}
+
 func (m gpaMotion) steps() int { return (len(m.frames) - 1) * gpaSteps }
 
-func (m gpaMotion) at(t float64, easing gpaEasing) gpaKeyframe {
-	segs := len(m.frames) - 1
+func gpaSpan(t float64, segs int, easing gpaEasing) (int, float64) {
 	pos := float64(min(max(t, 0), 1) * float64(segs))
 	i := min(int(pos), segs-1)
-	f := easing.at(pos - float64(i))
+	return i, easing.at(pos - float64(i))
+}
+
+func (m gpaMotion) at(t float64, easing gpaEasing) gpaKeyframe {
+	i, f := gpaSpan(t, len(m.frames)-1, easing)
 	a, b := m.frames[i], m.frames[i+1]
 	dash := make([]float64, len(a.dash))
 	for k := range dash {
@@ -265,7 +312,7 @@ func (p gpaPath) transitionFrame(v float64) gpaPathFrame {
 	switch p.transition.kind {
 	case gpaTransitionFade:
 		return gpaPathFrame{opacity: v}
-	case gpaTransitionAnimate:
+	case gpaTransitionAnimate, gpaTransitionMorph:
 		return gpaPathFrame{opacity: 1, kind: gpaMaskTransition, step: int(math.Round(v * gpaSteps))}
 	}
 	return gpaPathFrame{opacity: 1}
