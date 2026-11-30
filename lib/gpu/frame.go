@@ -85,10 +85,6 @@ type frame struct {
 	syncFile    int
 	cpuCanvases []*render.Canvas
 	pathScratch render.PathScratch
-	copies      []vk.ImageCopy
-	selfCopies  []vk.ImageCopy
-	selfRects   []image.Rectangle
-	carried     []image.Rectangle
 	// staged is how many bytes of the segment's staging buffer its
 	// uploads fill.
 	staged int
@@ -138,10 +134,8 @@ func (d *Device) render(l *render.List, t *Target, explicit bool, carry []Carry)
 	if t.s.vf != surfaceFormat {
 		return fmt.Errorf("gpu: Render draws into ARGB8888 and XRGB8888 targets, not %s", t.buf.Format)
 	}
-	for _, c := range carry {
-		if err := d.checkCarry(t, c); err != nil {
-			return err
-		}
+	if err := d.checkCarries(t, carry); err != nil {
+		return err
 	}
 	d.reap(false)
 	d.adoptTargets()
@@ -645,10 +639,11 @@ func (f *frame) clear() {
 func (f *frame) record(cb vk.CommandBuffer, final bool) {
 	d := f.d
 	f.target.acquire(cb, dmabuf.Write)
-	f.carried = f.carried[:0]
+	d.carrier.start(d, f.target)
 	for _, c := range f.carries {
-		f.recordCarry(cb, c)
+		d.carrier.record(cb, c)
 	}
+	f.stats.carryBarriers += d.carrier.barriers
 	clear(f.carries)
 	f.carries = f.carries[:0]
 	for _, u := range f.uploads {

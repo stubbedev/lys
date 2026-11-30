@@ -111,10 +111,13 @@ type Device struct {
 	timing
 	// uploads tracks the free part of upload.
 	uploads stagingRing
-	// reused, passOps and passRects are the storage of the open pass.
+	// reused, passOps, passCarries and passRects are the storage of the
+	// open pass; carrier records the carries of a pass or a frame.
 	reused      Pass
 	passOps     []passOp
 	passForeign []*Texture
+	passCarries []Carry
+	carrier     carrier
 	prep        preparer
 	cacheUUID   [16]uint8
 	preparedTargets

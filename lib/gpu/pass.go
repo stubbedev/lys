@@ -28,9 +28,12 @@ type Pass struct {
 	t      *Target
 	ct     *compTarget
 	damage []image.Rectangle
-	ops    []passOp
-	err    error
-	ended  bool
+	// carries are copied into t before the draws, in the pass's
+	// submission.
+	carries []Carry
+	ops     []passOp
+	err     error
+	ended   bool
 	// color is what SetColor last set; colorSet holds it for the shaders.
 	color    *ColorTransform
 	colorSet vk.DescriptorSet
@@ -92,8 +95,11 @@ type passOp struct {
 }
 
 // Begin starts a pass drawing into t, where only damage, clipped to t,
-// changes. One pass at a time is open on a device.
-func (d *Device) Begin(t *Target, damage []image.Rectangle) (*Pass, error) {
+// changes. One pass at a time is open on a device. carry is copied into t
+// first, as Render's is, in the pass's own submission: what a frame keeps
+// of the one shown before without drawing it again. Its rects stay the
+// caller's and unchanged until End.
+func (d *Device) Begin(t *Target, damage []image.Rectangle, carry ...Carry) (*Pass, error) {
 	switch {
 	case t == nil || t.closed:
 		return nil, errors.New("gpu: Begin on a closed target")
@@ -114,10 +120,13 @@ func (d *Device) Begin(t *Target, damage []image.Rectangle) (*Pass, error) {
 	if err := t.s.ready(); err != nil {
 		return nil, err
 	}
+	if err := d.checkCarries(t, carry); err != nil {
+		return nil, err
+	}
 	d.settleColors()
 	d.settleCuts()
 	p := &d.reused
-	*p = Pass{d: d, t: t, ct: ct, damage: d.passRects.disjoint(damage, image.Rectangle{Max: t.Size()}), ops: d.passOps[:0]}
+	*p = Pass{d: d, t: t, ct: ct, damage: d.passRects.disjoint(damage, image.Rectangle{Max: t.Size()}), carries: append(d.passCarries[:0], carry...), ops: d.passOps[:0]}
 	d.active = p
 	return p, nil
 }
@@ -583,7 +592,9 @@ func (p *Pass) End() error {
 	p.d.active = nil
 	err := p.submit()
 	clear(p.ops)
+	clear(p.carries)
 	p.d.passOps, p.ops = p.ops[:0], nil
+	p.d.passCarries, p.carries = p.carries[:0], nil
 	return err
 }
 
@@ -600,7 +611,15 @@ func (p *Pass) submit() error {
 			return errors.New("gpu: a pass drew a texture closed before End")
 		}
 	}
-	if len(p.ops) == 0 || len(p.damage) == 0 {
+	for _, c := range p.carries {
+		if c.From.closed {
+			return errors.New("gpu: a pass carried from a target closed before End")
+		}
+	}
+	if len(p.damage) == 0 {
+		p.ops = p.ops[:0]
+	}
+	if len(p.ops) == 0 && len(p.carries) == 0 {
 		return nil
 	}
 	p.ops = occlude(p.ops, p.hides, func(*passOp) reach { return writesSurface })
@@ -608,15 +627,28 @@ func (p *Pass) submit() error {
 }
 
 func (p *Pass) record(cb vk.CommandBuffer) {
-	d, s, ct := p.d, &p.t.s, p.ct
+	d, s := p.d, &p.t.s
 	s.batched = d.nextSubmission()
 	p.t.acquire(cb, dmabuf.Write)
+	d.passWork = passWork{}
+	d.carrier.start(d, p.t)
+	for _, c := range p.carries {
+		d.carrier.record(cb, c)
+	}
+	if len(p.ops) > 0 {
+		p.recordDraws(cb)
+	}
+	d.holdTarget(p.t)
+}
+
+// recordDraws records the pass's draws, in one render pass over its damage.
+func (p *Pass) recordDraws(cb vk.CommandBuffer) {
+	d, s, ct := p.d, &p.t.s, p.ct
 	foreign := d.passForeign[:0]
 	var bounds image.Rectangle
 	for _, r := range p.damage {
 		bounds = bounds.Union(r)
 	}
-	d.passWork = passWork{}
 	ops, pass := p.ops, ct.pass
 	if p.overwritten() {
 		pass = ct.discard
@@ -722,7 +754,6 @@ func (p *Pass) record(cb vk.CommandBuffer) {
 	}
 	clear(foreign)
 	d.passForeign = foreign[:0]
-	d.holdTarget(p.t)
 }
 
 func (p *Pass) overwritten() bool {
