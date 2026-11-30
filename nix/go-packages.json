@@ -811,7 +811,8 @@
     ],
     "testImports": [
       "desktop/ipcsock/ipcsocktest",
-      "lib/sockdir"
+      "lib/sockdir",
+      "lib/testhome"
     ],
     "testExternal": [
       "errors",
@@ -5273,16 +5274,21 @@
   },
   "lib/sockdir": {
     "external": [
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix",
       "os",
+      "path/filepath",
+      "strings",
       "testing"
     ],
     "testImports": [
-      "lib/testbuild"
+      "lib/testbuild",
+      "lib/testhome"
     ],
     "testExternal": [
       "net",
-      "path/filepath",
-      "strings"
+      "strconv"
     ]
   },
   "lib/srcroot": {
@@ -6777,9 +6783,13 @@
       "time"
     ],
     "testImports": [
-      "lib/sockdir"
+      "lib/sockdir",
+      "lib/testhome"
     ],
     "testExternal": [
+      "os",
+      "os/exec",
+      "slices",
       "strings",
       "testing"
     ]
@@ -7348,6 +7358,7 @@
     ],
     "testImports": [
       "lib/sockdir",
+      "lib/testhome",
       "lib/waittest",
       "polkit/internal/helper/helpertest"
     ],
@@ -8432,6 +8443,7 @@
       "lib/logind/logindtest",
       "lib/portaldialogs",
       "lib/sockdir",
+      "lib/testhome",
       "lib/waittest",
       "secrets/internal/dialogtest"
     ],
@@ -8465,7 +8477,8 @@
       "time"
     ],
     "testImports": [
-      "lib/sockdir"
+      "lib/sockdir",
+      "lib/testhome"
     ],
     "testExternal": [
       "path/filepath",
@@ -8722,6 +8735,7 @@
     "testImports": [
       "lib/dbustest",
       "lib/sockdir",
+      "lib/testhome",
       "lib/waittest",
       "secrets/internal/keyring",
       "secrets/internal/service"
@@ -8751,7 +8765,8 @@
       "time"
     ],
     "testImports": [
-      "lib/sockdir"
+      "lib/sockdir",
+      "lib/testhome"
     ],
     "testExternal": [
       "io",
@@ -9873,7 +9888,8 @@
     ],
     "testImports": [
       "lib/sockdir",
-      "lib/testbuild"
+      "lib/testbuild",
+      "lib/testhome"
     ],
     "testExternal": [
       "crypto/ecdsa",
@@ -9939,6 +9955,7 @@
     "testImports": [
       "desktop/ipcsock/ipcsocktest",
       "lib/sockdir",
+      "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
@@ -10156,6 +10173,7 @@
     ],
     "testImports": [
       "lib/sockdir",
+      "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
@@ -10926,6 +10944,7 @@
       "lib/fileuri",
       "lib/logtest",
       "lib/sockdir",
+      "lib/testhome",
       "shell/service/launcher/launchertest"
     ],
     "testExternal": [
@@ -11637,6 +11656,7 @@
     "testImports": [
       "lib/fdtest",
       "lib/sockdir",
+      "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
