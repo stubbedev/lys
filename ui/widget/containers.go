@@ -763,8 +763,9 @@ func NewScroll(child Widget) *Scroll {
 // SetChild replaces the wrapped child. The old child detaches like any
 // removal — parent link cleared, removal hook fired — and the scroll
 // forgets the old content's position: offsets reset to the top-left
-// (new content keeps no memory of the old scroll) and any bar drag
-// ends. Re-setting the current child is a no-op. nil clears the
+// (new content keeps no memory of the old scroll), any bar drag ends,
+// and the watchers hear the new content's first range however like the
+// old content's it is. Re-setting the current child is a no-op. nil clears the
 // content: an empty scroll measures empty, paints nothing, and hit
 // tests as itself.
 func (s *Scroll) SetChild(child Widget) {
@@ -781,6 +782,7 @@ func (s *Scroll) SetChild(child Widget) {
 	s.dragV, s.dragH = false, false
 	s.stopSmooth()
 	s.nat = Size{}
+	s.ranges = [2]ScrollRange{}
 	clearParents(old)
 	s.InvalidateLayout()
 }

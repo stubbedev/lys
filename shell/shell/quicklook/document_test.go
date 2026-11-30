@@ -1,0 +1,143 @@
+package quicklook
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"testing"
+
+	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
+	"github.com/stubbedev/lys/desktop/shell/preview"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/gputest"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
+)
+
+// bands is how many documents the document tests show, each a letter
+// page blank but for one black band across it, the band its own.
+const bands = 5
+
+// bandPDF is a one-page letter PDF black across the band'th of bands
+// horizontal bands, counted from the top, and white elsewhere.
+func bandPDF(band int) []byte {
+	const w, h = 612, 792
+	bh := h / bands
+	content := fmt.Sprintf("0 0 0 rg 0 %d %d %d re f\n", h-(band+1)*bh, w, bh)
+	var b bytes.Buffer
+	var offsets []int
+	obj := func(body string) {
+		offsets = append(offsets, b.Len())
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", len(offsets), body)
+	}
+	b.WriteString("%PDF-1.4\n")
+	obj("<< /Type /Catalog /Pages 2 0 R >>")
+	obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+	obj(fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Contents 4 0 R >>", w, h))
+	obj(fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream", len(content), content))
+	xref := b.Len()
+	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(offsets)+1)
+	for _, o := range offsets {
+		fmt.Fprintf(&b, "%010d 00000 n \n", o)
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(offsets)+1, xref)
+	return b.Bytes()
+}
+
+// documentHarness is Quick Look showing documents' pages, read through
+// the test binary as lys-docthumb, as the file browser's does.
+func documentHarness(t *testing.T) *harness {
+	t.Helper()
+	src := preview.Sources{MIME: browsertest.MIME(t), Pictures: preview.NewPictures(preview.PictureBudget), Documents: dochelper.Opener(dochelpertest.Installed(t))}
+	return newHarness(t, options{pages: true, load: func(ctx context.Context, req preview.Request) preview.Content {
+		return preview.Load(ctx, src, req)
+	}})
+}
+
+// drawn hosts w's root in a window drawn in mode at the size Quick Look
+// opened it.
+func drawn(t *testing.T, w *fakeWindow, mode treetest.DrawMode) *treetest.Frames {
+	t.Helper()
+	d := treetest.NewFrames(mode)
+	d.Start(t, w.cfg.Root, int(w.cfg.Width), int(w.cfg.Height), 120, render.Color(0xff1e1e2e))
+	return d
+}
+
+// settle draws d's frames, with what Quick Look spawned and invoked run
+// between them, until a frame paints nothing and nothing is left to
+// run.
+func (h *harness) settle(d *treetest.Frames) {
+	h.t.Helper()
+	for range 400 {
+		h.work.Wait()
+		h.mu.Lock()
+		idle := len(h.queue) == 0
+		h.mu.Unlock()
+		h.pump()
+		if st := d.Frame(h.t); idle && st.Painted == 0 && !d.Busy() {
+			return
+		}
+	}
+	h.t.Fatal("Quick Look still draws after 400 frames")
+}
+
+// checkBand fails unless the first page Quick Look shows is drawn as
+// the band'th document: its band black and the others white, sampled at
+// the middle of each band.
+func (h *harness) checkBand(d *treetest.Frames, name string, band int) {
+	h.t.Helper()
+	v := h.q.View()
+	if v.Renderer() != preview.Document || !v.PageDrawn(0) {
+		h.t.Errorf("%s shows as %v with its first page drawn %v, want the page drawn", name, v.Renderer(), v.PageDrawn(0))
+		return
+	}
+	slot := treetest.WithClass(v.Root(), "preview-page")[0].(*widget.Image)
+	img := d.Shown(h.t, slot.Bounds())
+	b := img.Bounds()
+	for i := range bands {
+		at := img.RGBAAt(b.Min.X+b.Dx()/2, b.Min.Y+(2*i+1)*b.Dy()/(2*bands))
+		dark := at.R < 64 && at.G < 64 && at.B < 64
+		white := at.R > 240 && at.G > 240 && at.B > 240
+		if i == band && !dark || i != band && !white {
+			h.t.Errorf("%s's page shows %v in the middle of band %d of %d over %v, want its band %d black and the rest white", name, at, i+1, bands, b, band+1)
+		}
+	}
+}
+
+// Quick Look draws every document it shows: stepping through PDFs of
+// one page size in one window, each shows its own page, and a PDF
+// opened again after them, in a window of its own, shows its page
+// again. Each page's slot laid out as the last document's did, so the
+// scroll's range did not move and the page waited white for a range
+// change that never came.
+func TestQuicklookDrawsEachDocumentItShows(t *testing.T) {
+	modes := []treetest.DrawMode{treetest.DrawRaster}
+	if gputest.Enabled() {
+		modes = append(modes, treetest.DrawGPU)
+	}
+	for _, mode := range modes {
+		t.Run(mode.String(), func(t *testing.T) {
+			h := documentHarness(t)
+			paths := make([]string, bands)
+			for i := range paths {
+				paths[i] = h.write(fmt.Sprintf("band%d.pdf", i+1), bandPDF(i))
+			}
+			d := drawn(t, h.open(paths[0]), mode)
+			h.settle(d)
+			h.checkBand(d, "band1.pdf", 0)
+			for i := 1; i < bands; i++ {
+				h.q.Show(Item{Path: paths[i]})
+				h.settle(d)
+				h.checkBand(d, fmt.Sprintf("band%d.pdf stepped to", i+1), i)
+			}
+			h.q.Close()
+			h.pump()
+			d = drawn(t, h.open(paths[0]), mode)
+			h.settle(d)
+			h.checkBand(d, "band1.pdf opened again", 0)
+		})
+	}
+}

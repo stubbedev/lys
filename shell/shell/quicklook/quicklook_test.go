@@ -58,6 +58,7 @@ type harness struct {
 
 type options struct {
 	opener bool
+	pages  bool
 	load   func(context.Context, preview.Request) preview.Content
 }
 
@@ -100,6 +101,7 @@ func newHarness(t *testing.T, o options) *harness {
 		Scale: func() float64 { return 1 },
 		MIME:  h.db,
 		Load:  o.load,
+		Pages: o.pages,
 	}
 	d.Windows.After = func(_ time.Duration, fn func()) func() {
 		h.waits = append(h.waits, fn)

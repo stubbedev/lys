@@ -56,12 +56,12 @@ type pages struct {
 }
 
 func newPages(invoke, spawn func(func())) *pages {
-	p := &pages{invoke: invoke, spawn: spawn, drawing: -1}
-	p.column = widget.NewBox(widget.Column, pageGapPx, 0)
-	p.scroll = widget.NewScroll(p.column)
+	p := &pages{invoke: invoke, spawn: spawn}
+	p.scroll = widget.NewScroll(nil)
 	p.scroll.AddClass("preview-pages")
 	p.scroll.ShowBars, p.scroll.VerticalOnly = true, true
 	p.scroll.WatchRange(p.refresh)
+	p.clear()
 	return p
 }
 
@@ -88,29 +88,38 @@ func (p *pages) fit(box image.Point) {
 	first := p.doc.info.Sizes[0]
 	p.box = box
 	p.outer = max(1, min(box.X, int(math.Round(float64(box.Y)*first.W/first.H))))
-	p.width = max(1, p.outer-p.kept)
+	if width := max(1, p.outer-p.kept); width != p.width {
+		p.width = width
+		clear(p.drawn)
+		clear(p.failed)
+		for _, s := range p.slots {
+			s.SetImage(nil)
+		}
+	}
 	for i, s := range p.slots {
 		h := p.height(i)
 		s.SetSizeRequest(p.width, h)
 		s.SetMaximumSize(p.width, h)
 	}
-	clear(p.drawn)
-	clear(p.failed)
-	for _, s := range p.slots {
-		s.SetImage(nil)
-	}
 	p.scroll.SetSizeRequest(p.outer, box.Y)
 	p.scroll.SetMaximumSize(box.X, box.Y)
 }
 
-// clear drops the document shown: what it drew goes, and a page it is
-// drawing lands nowhere.
+// clear drops the document shown: what it drew goes, a page it is
+// drawing lands nowhere, and its pages leave the scroll with their
+// column. The next document's pages lay out in a column new to the
+// scroll, whose first layout tells refresh its range however like the
+// last document's it is.
 func (p *pages) clear() {
 	p.gen++
-	p.doc, p.slots, p.drawing = document{}, nil, -1
+	replace := p.column == nil || len(p.slots) > 0
+	p.doc, p.slots, p.drawing, p.width = document{}, nil, -1, 0
 	p.drawn, p.failed = map[int]bool{}, map[int]bool{}
-	p.column.Clear()
-	p.scroll.SetOffset(0, 0)
+	if !replace {
+		return
+	}
+	p.column = widget.NewBox(widget.Column, pageGapPx, 0)
+	p.scroll.SetChild(p.column)
 }
 
 // Pages is how many pages show, and Drawn whether page (from zero)

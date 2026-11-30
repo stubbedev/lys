@@ -358,6 +358,31 @@ func (d *Frames) CheckWhole(t testing.TB) {
 	}
 }
 
+// Shown is what the window shows in r, in its logical pixels, as the
+// last frame drawn left it: premultiplied RGBA in an image whose bounds
+// are r on the device grid, read back from the GPU in DrawGPU.
+func (d *Frames) Shown(t testing.TB, r render.Rect) *image.RGBA {
+	t.Helper()
+	dr := d.DeviceRect(r).Intersect(render.Rect{W: d.dw, H: d.dh})
+	box := image.Rect(dr.X, dr.Y, dr.X+dr.W, dr.Y+dr.H)
+	if d.mode == DrawGPU {
+		img, err := d.tg[1-d.cur].ReadRect(box)
+		if err != nil {
+			t.Fatalf("read %v back from the GPU: %v", box, err)
+		}
+		return img
+	}
+	img := image.NewRGBA(box)
+	stride := render.Stride(d.dw)
+	for y := box.Min.Y; y < box.Max.Y; y++ {
+		for x := box.Min.X; x < box.Max.X; x++ {
+			src, dst := d.buf[y*stride+x*4:y*stride+x*4+4], img.Pix[img.PixOffset(x, y):img.PixOffset(x, y)+4]
+			dst[0], dst[1], dst[2], dst[3] = src[2], src[1], src[0], src[3]
+		}
+	}
+	return img
+}
+
 // DeviceRect is r, in the window's logical pixels, on the device grid.
 func (d *Frames) DeviceRect(r render.Rect) render.Rect { return render.MapRect(r, d.num, 120) }
 

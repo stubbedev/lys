@@ -12578,17 +12578,21 @@
     ],
     "testImports": [
       "desktop/config",
+      "desktop/dochelper",
+      "desktop/dochelper/dochelpertest",
       "desktop/service/lyswm",
       "desktop/service/lyswm/lyswmtest",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "lib/capture",
+      "lib/gputest",
       "lib/testhome",
       "lib/vinput",
       "lib/waittest",
       "shell/shell/filebrowser/browsertest"
     ],
     "testExternal": [
+      "bytes",
       "image/color",
       "image/png",
       "os",

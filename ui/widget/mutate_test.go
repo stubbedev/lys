@@ -392,6 +392,33 @@ func TestScrollSetChild(t *testing.T) {
 		}
 	})
 
+	t.Run("the watchers hear new content's range however like the old's", func(t *testing.T) {
+		s := NewScroll(newStub(60, 200))
+		heard := 0
+		s.WatchRange(func() { heard++ })
+		lay := func() {
+			SizeWithin(s, Size{W: 60, H: 60})
+			s.Arrange(render.Rect{W: 60, H: 60})
+		}
+		lay()
+		lay()
+		if heard != 1 {
+			t.Fatalf("the first content's layouts told the watchers %d times, want once", heard)
+		}
+		s.SetChild(newStub(60, 200))
+		lay()
+		if heard != 2 {
+			t.Errorf("content of the old content's size told the watchers %d times over its first layout, want once", heard-1)
+		}
+		before := heard
+		lay()
+		s.SetChild(s.child)
+		lay()
+		if heard != before {
+			t.Errorf("relaying out the same content, and setting it again, told the watchers %d more times, want none", heard-before)
+		}
+	})
+
 	t.Run("re-setting the same child is a no-op", func(t *testing.T) {
 		cur := newStub(60, 100)
 		s := NewScroll(cur)
