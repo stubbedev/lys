@@ -28,7 +28,7 @@ func TestBundledIconsAreLucideOrBrands(t *testing.T) {
 	}
 	for _, e := range entries {
 		name := strings.TrimSuffix(e.Name(), path.Ext(e.Name()))
-		if strings.HasPrefix(name, "ld-") || strings.HasPrefix(name, "si-") || slices.Contains(brandIcons, name) {
+		if strings.HasPrefix(name, "ld-") || isBrand(name) {
 			continue
 		}
 		t.Errorf("%s is neither Lucide nor a brand logo", name)
@@ -81,13 +81,34 @@ func TestBundledSymbolicIconsCarryTheCurrentFormat(t *testing.T) {
 	}
 }
 
-func TestTheAccessibilityIconIsAStrokeSourcedConversion(t *testing.T) {
-	svg := bundledIcon(t, "ld-accessibility-symbolic")
-	if !strings.HasPrefix(svg, formatMarker()) {
-		t.Errorf("ld-accessibility-symbolic does not start with %q", formatMarker())
-	}
+func isBrand(name string) bool {
+	return strings.HasPrefix(name, "si-") || slices.Contains(brandIcons, name)
+}
+
+func strokeSourced(svg string) bool {
 	_, source, ok := strings.Cut(svg, "<metadata>")
-	if !ok || !strings.Contains(source, "</metadata>") || !strings.Contains(source, "stroke-width=") {
-		t.Error("ld-accessibility-symbolic carries no stroke source to snap its strokes from")
+	return ok && strings.Contains(source, "</metadata>") && strings.Contains(source, "stroke-width=")
+}
+
+// Lucide draws every glyph with strokes, so each of its conversions
+// carries the stroke source its strokes snap from; brand logos are
+// filled outlines by design and carry none.
+func TestBundledLucideIconsCarryTheirStrokeSourceAndBrandsAreFillOnly(t *testing.T) {
+	entries, err := fs.ReadDir(resources.Icons, resources.IconsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		name := strings.TrimSuffix(e.Name(), path.Ext(e.Name()))
+		svg := bundledIcon(t, name)
+		if render.IsStatefulSVG([]byte(svg)) {
+			continue
+		}
+		switch sourced := strokeSourced(svg); {
+		case isBrand(name) && sourced:
+			t.Errorf("%s is a brand logo, filled by design, yet carries a stroke source", name)
+		case !isBrand(name) && !sourced:
+			t.Errorf("%s is a Lucide glyph without the stroke source to snap its strokes from", name)
+		}
 	}
 }
