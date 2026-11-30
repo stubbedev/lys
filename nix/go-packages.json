@@ -780,7 +780,8 @@
       "time"
     ],
     "testImports": [
-      "desktop/imagedecode/imagedecodetest"
+      "desktop/imagedecode/imagedecodetest",
+      "lib/testbuild"
     ],
     "testExternal": [
       "github.com/kettek/apng",
@@ -1364,13 +1365,13 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
       "os/exec",
       "os/signal",
-      "runtime",
       "syscall",
       "testing"
     ]
@@ -2032,7 +2033,6 @@
     ],
     "testExternal": [
       "errors",
-      "runtime",
       "testing"
     ]
   },
@@ -2214,6 +2214,7 @@
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "lib/srcroot",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -2385,6 +2386,7 @@
       "lib/gpu",
       "lib/gputest",
       "lib/render",
+      "lib/testbuild",
       "lib/waittest",
       "lib/xkb",
       "ui/anim",
@@ -2602,6 +2604,9 @@
       "math",
       "slices"
     ],
+    "testImports": [
+      "lib/testbuild"
+    ],
     "testExternal": [
       "encoding/binary",
       "encoding/json",
@@ -2652,6 +2657,9 @@
       "image/draw",
       "io",
       "math/bits"
+    ],
+    "testImports": [
+      "lib/testbuild"
     ],
     "testExternal": [
       "bytes",
@@ -3166,6 +3174,7 @@
       "time"
     ],
     "testImports": [
+      "desktop/icons",
       "desktop/resources",
       "desktop/shell/treetest",
       "desktop/vfs/vfstest",
@@ -3179,7 +3188,6 @@
     "testExternal": [
       "path",
       "regexp",
-      "runtime",
       "sync/atomic",
       "testing"
     ]
@@ -4408,7 +4416,6 @@
       "hash/crc32",
       "os/exec",
       "path/filepath",
-      "runtime",
       "strconv",
       "testing"
     ]
@@ -4756,6 +4763,7 @@
       "lib/fdtest",
       "lib/pipewire/pwtest",
       "lib/sockdir",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -5257,12 +5265,12 @@
       "runtime",
       "strconv",
       "strings",
+      "sync",
       "testing",
       "time"
     ],
     "testExternal": [
       "errors",
-      "sync",
       "sync/atomic"
     ]
   },
@@ -6793,6 +6801,7 @@
     ],
     "testImports": [
       "lib/sockdir",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -8731,8 +8740,10 @@
       "io",
       "math/big"
     ],
+    "testImports": [
+      "lib/testbuild"
+    ],
     "testExternal": [
-      "runtime",
       "strconv",
       "strings",
       "testing"
@@ -9145,6 +9156,7 @@
     "testImports": [
       "desktop/fakeclock",
       "desktop/feed",
+      "desktop/icons",
       "desktop/resources",
       "desktop/service/backlight",
       "desktop/service/lyswm/lyswmtest",
@@ -9795,7 +9807,8 @@
       "time"
     ],
     "testImports": [
-      "lib/sockdir"
+      "lib/sockdir",
+      "lib/testbuild"
     ],
     "testExternal": [
       "crypto/ecdsa",
@@ -9805,7 +9818,6 @@
       "math/big",
       "net/http/httptest",
       "reflect",
-      "runtime",
       "testing"
     ]
   },
@@ -11867,6 +11879,7 @@
     "testImports": [
       "desktop/fakeclock",
       "desktop/i18n/locales/shell",
+      "desktop/icons",
       "desktop/resources",
       "desktop/service/clipboard/historybudget",
       "desktop/service/lyswm/lyswmtest",
@@ -15051,6 +15064,7 @@
     ],
     "testImports": [
       "desktop/dochelper/dochelpertest",
+      "desktop/icons",
       "desktop/resources",
       "desktop/shell/treetest",
       "lib/fdtest",
@@ -15067,8 +15081,6 @@
       "image/png",
       "io/fs",
       "path",
-      "regexp",
-      "runtime",
       "testing"
     ]
   },
