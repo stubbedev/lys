@@ -14,10 +14,6 @@ struct Prim {
     uvec4 info;
 };
 
-layout(std430, set = 0, binding = 0) readonly buffer Prims {
-    Prim prims[];
-};
-
 // The primitives' variable-length data: gradient stops, a position
 // (float bits) and a color word each.
 layout(std430, set = 0, binding = 1) readonly buffer Words {

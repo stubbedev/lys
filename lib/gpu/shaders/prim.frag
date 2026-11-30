@@ -43,7 +43,7 @@ const uint flagNoBright = 4u;
 layout(set = 1, binding = 0) uniform sampler2D tex;
 layout(set = 2, binding = 0) uniform sampler2D tex2;
 
-layout(location = 0) flat in uint vPrim;
+layout(location = 0) flat in Prim vPrim;
 layout(location = 0) out vec4 outColor;
 
 // Colors are uvec4(a, r, g, b) in 0..255, premultiplied, as the CPU
@@ -586,7 +586,7 @@ float mappedRow(vec3 r, vec2 q) {
 }
 
 void main() {
-    Prim p = prims[vPrim];
+    Prim p = vPrim;
     vec2 px = gl_FragCoord.xy + frame.origin;
     uint kind = p.info.x;
     uint alpha = p.info.y;

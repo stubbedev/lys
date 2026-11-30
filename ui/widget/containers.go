@@ -46,6 +46,12 @@ type Stack struct {
 	// to date by its damage, to be the leaving page's layer at the next
 	// switch.
 	kept [2]keptPage
+	// fade is what of the root a cross-fade changes, the tiles where its
+	// layers differ, once fadeKnown: each frame of it owes only those.
+	// fadeDev is the same in device pixels, its storage kept.
+	fade      []render.Rect
+	fadeDev   []render.Rect
+	fadeKnown bool
 	// walk drains the damage of a page the window's walk passes by.
 	walk DamageCollector
 	// heterogeneous sizes the stack to its visible page instead of its
@@ -264,17 +270,30 @@ func (s *Stack) Show(name string) {
 		s.prev = ""
 		return
 	}
-	s.prev, s.progress = prev, 0
+	s.prev, s.progress, s.fadeKnown = prev, 0, false
 	s.cancel = anim.Play(s, anim.Animate(s.duration, func(t float64) {
 		s.progress = t
 		if t >= 1 {
 			s.prev, s.cancel = "", nil
 		}
-		s.Invalidate()
+		s.invalidateSwitch()
 		if s.heterogeneous && s.interpolate {
 			s.InvalidateLayout()
 		}
 	}).Easing(anim.EaseOutCubic))
+}
+
+// invalidateSwitch owes what a step of the switch changes: where a
+// cross-fade's pages differ, once its first frame found them, else the
+// whole stack.
+func (s *Stack) invalidateSwitch() {
+	if !s.fadeKnown || s.shownTransition() != StackCrossfade {
+		s.Invalidate()
+		return
+	}
+	for _, r := range s.fade {
+		s.InvalidateRect(r)
+	}
 }
 
 // shownTransition is the transition drawn: under the desktop's
@@ -360,7 +379,20 @@ func (s *Stack) Paint(cv *render.Canvas) {
 		cv.Composite(s.layers[1], dev, render.Translate(dir*(float64(dev.W)-off), 0), 1)
 		cv.PopClip(prev)
 	default:
+		if !s.fadeKnown {
+			s.findFade(cv, dev)
+		}
 		cv.CompositeCrossFade(s.layers[0], s.layers[1], dev, s.progress)
+	}
+}
+
+// findFade finds what of dev the cross-fade between the kept layers
+// changes, in root coordinates.
+func (s *Stack) findFade(cv *render.Canvas, dev render.Rect) {
+	s.fadeDev, s.fadeKnown = s.layers[0].Differences(s.layers[1], dev, s.fadeDev[:0])
+	s.fade = s.fade[:0]
+	for _, r := range s.fadeDev {
+		s.fade = append(s.fade, cv.UnmapRect(r))
 	}
 }
 
@@ -432,6 +464,7 @@ func (s *Stack) update(cv *render.Canvas, i int, page Widget, dev render.Rect) {
 	if owed.Empty() {
 		return
 	}
+	s.fadeKnown = false
 	lc := s.layers[i].Canvas()
 	prev := lc.PushClipDevice(owed)
 	lc.ClearDevice(owed, 0)
@@ -451,6 +484,7 @@ func (s *Stack) keepLayer(cv *render.Canvas, i int, page Widget, dev render.Rect
 		return
 	}
 	s.layers[i] = cv.Layer(s.layers[i], dev)
+	s.fadeKnown = false
 	page.Paint(s.layers[i].Canvas())
 	s.kept[i] = keptPage{page: nodeOf(page), stamp: layerStampOf(cv, dev), landing: true}
 }

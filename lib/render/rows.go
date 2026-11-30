@@ -97,16 +97,23 @@ func crossFadeRow(a, b []byte, w uint64) int {
 
 // crossFadeOverRow blends the cross-fade of a into b at weight w over
 // dst, scaled by scale/255: crossFadeRow into a scratch row, then
-// overRow of it, in one pass. Two opaque pixels the rows share store as
-// one word at full opacity. It reports how many pixels it wrote.
+// overRow of it, in one pass. At full opacity a transparent pair of
+// pixels the rows share writes nothing, an opaque one stores as one
+// word, and an opaque fade replaces dst without reading it. It reports
+// how many pixels it wrote.
 func crossFadeOverRow(dst, a, b []byte, w uint64, scale uint32) int {
+	if scale != 255 {
+		return crossFadeOverRowScaled(dst, a, b, w, scale)
+	}
 	a, b = a[:len(dst)], b[:len(dst)]
 	n := 0
 	for o := 0; o < len(dst); o += 4 {
-		if o&4 == 0 && o+8 <= len(dst) && scale == 255 {
-			if p := pairAt(a, o); p&opaquePair == opaquePair && p == pairAt(b, o) {
-				putPair(dst, o, p)
-				n += 2
+		if o&4 == 0 && o+8 <= len(dst) {
+			if p := pairAt(a, o); p == pairAt(b, o) && (p == 0 || p&opaquePair == opaquePair) {
+				if p != 0 {
+					putPair(dst, o, p)
+					n += 2
+				}
 				o += 4
 				continue
 			}
@@ -115,14 +122,33 @@ func crossFadeOverRow(dst, a, b []byte, w uint64, scale uint32) int {
 		if pb := pixelAt(b, o); s != pb {
 			s = mix(s, pb, w)
 		}
+		switch {
+		case s == 0:
+			continue
+		case s.A() == 255:
+			putPixel(dst, o, s)
+		default:
+			putPixel(dst, o, s.overClamped(pixelAt(dst, o)))
+		}
+		n++
+	}
+	return n
+}
+
+// crossFadeOverRowScaled is crossFadeOverRow below full opacity.
+func crossFadeOverRowScaled(dst, a, b []byte, w uint64, scale uint32) int {
+	a, b = a[:len(dst)], b[:len(dst)]
+	n := 0
+	for o := 0; o < len(dst); o += 4 {
+		s := pixelAt(a, o)
+		if pb := pixelAt(b, o); s != pb {
+			s = mix(s, pb, w)
+		}
 		if s == 0 {
 			continue
 		}
 		n++
-		if scale != 255 {
-			s = modulate(s, scale)
-		}
-		putPixel(dst, o, s.overClamped(pixelAt(dst, o)))
+		putPixel(dst, o, modulate(s, scale).overClamped(pixelAt(dst, o)))
 	}
 	return n
 }
