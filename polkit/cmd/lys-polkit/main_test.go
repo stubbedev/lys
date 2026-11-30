@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	libpolkit "github.com/stubbedev/lys/lib/polkit"
 	"github.com/stubbedev/lys/lib/polkit/polkittest"
+	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -31,8 +32,10 @@ func TestMain(m *testing.M) {
 		main()
 		os.Exit(0)
 	}
-	os.Exit(m.Run())
+	testhome.Run(m)
 }
+
+func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
 
 func next(t *testing.T, a *polkittest.Authority) polkittest.Event {
 	t.Helper()
