@@ -267,3 +267,30 @@ func TestListBoxPlaceholderWhenEmpty(t *testing.T) {
 		t.Fatalf("hit test over the placeholder: %v", l.HitTest(Point{X: 5, Y: 5}))
 	}
 }
+
+func TestListBoxFilteredRowIsNoTabStop(t *testing.T) {
+	l, _ := listBoxRows(3, 40, 20)
+	arrangeTree(t, l, 100, 60)
+	r := &Router{Root: l}
+	tab := func(when string, want *ListBoxRow) {
+		t.Helper()
+		if err := r.SetFocus(l); err != nil {
+			t.Fatalf("%s: focusing the list: %v", when, err)
+		}
+		r.FocusNext()
+		if r.Focused() != Widget(want) {
+			t.Fatalf("%s: Tab from the list focused %v, want row %d", when, r.Focused(), want.Index())
+		}
+	}
+	tab("unfiltered", l.RowAt(0))
+	l.SetFilterFunc(func(row *ListBoxRow) bool { return row.Index() != 0 })
+	tab("row 0 filtered out", l.RowAt(1))
+	if IsVisible(l.RowAt(0)) || !IsVisible(l.RowAt(1)) {
+		t.Fatalf("visibility %v %v, want the filtered row alone hidden", IsVisible(l.RowAt(0)), IsVisible(l.RowAt(1)))
+	}
+	if err := r.SetFocus(l.RowAt(0)); err == nil {
+		t.Fatal("a filtered row took focus")
+	}
+	l.SetFilterFunc(nil)
+	tab("filtered back in", l.RowAt(0))
+}

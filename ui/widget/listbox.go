@@ -498,6 +498,8 @@ func (r *ListBoxRow) ChildVisible() bool {
 	return i < 0 || !r.box.hidden[i]
 }
 
+func (r *ListBoxRow) Visible() bool { return r.node.Visible() && r.ChildVisible() }
+
 // SetSelectable toggles whether the row responds to selection
 // gestures.
 func (r *ListBoxRow) SetSelectable(on bool) { r.selectable = on }
