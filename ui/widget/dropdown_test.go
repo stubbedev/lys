@@ -754,6 +754,68 @@ func TestADropdownsIconlessRowsLineUpInTheListAndTakeNoSlotOnTheFace(t *testing.
 	}
 }
 
+// A dropdown's face icon is linked and laid out with the dropdown, not
+// first in its paint (#537): the first paint of a face showing a swatch
+// owes its tree no layout and no repaint, so a scroll that first brings
+// it into view can still move the view's pixels; a selection moving to
+// another swatch row shows that row's icon at the label's start, owing
+// paint only, and an iconless row shows none.
+func TestADropdownsFaceIconIsLaidOutWhereTheDropdownArranges(t *testing.T) {
+	swatch := func(c render.Color) func() Widget { return func() Widget { return NewColorSwatch(c) } }
+	d := NewDropdownRows(entryFace(t), 14, []DropdownRow{
+		{Label: "Red", Leading: swatch(render.RGB(0xff, 0, 0))},
+		{Label: "Blue", Leading: swatch(render.RGB(0, 0, 0xff))},
+		{Label: "None"},
+	}, 0)
+	root := NewBox(Column, 0, 0)
+	root.Append(d, false)
+	arrangeTree(t, root, 300, 100)
+	inFace := func() {
+		t.Helper()
+		ic := d.selectedIcon()
+		if ic == nil {
+			t.Fatal("an icon row shows no icon on the face")
+		}
+		f, b := d.Bounds(), boundsOf(ic)
+		if parentOf(ic) != Widget(d) || b.Empty() || b.X != f.X+dropdownLabelX || b.Y < f.Y || b.Y+b.H > f.Y+f.H {
+			t.Errorf("face icon at %v under %T, want it laid at the label's start inside the face %v", b, parentOf(ic), f)
+		}
+	}
+	inFace()
+	paintOnce(root, 300, 100)
+	if LayoutPending(root) {
+		t.Error("painting the face dropped the tree's layout")
+	}
+	if rects, any := CollectDamage(root); any {
+		t.Errorf("painting the face owed %v", rects)
+	}
+
+	first := d.selectedIcon()
+	d.SetSelected(1)
+	if d.selectedIcon() == first {
+		t.Error("the face kept the old row's icon")
+	}
+	inFace()
+	if LayoutPending(root) {
+		t.Error("a selection moving between icon rows dropped the tree's layout")
+	}
+	if _, any := CollectDamage(root); !any {
+		t.Error("a selection moving between icon rows owed no repaint")
+	}
+	paintOnce(root, 300, 100)
+	if LayoutPending(root) {
+		t.Error("painting the new selection dropped the tree's layout")
+	}
+
+	d.SetSelected(2)
+	if ic := d.selectedIcon(); ic != nil {
+		t.Errorf("an iconless row shows %T on the face", ic)
+	}
+	if _, lx, _, _ := d.faceLayout(); lx != d.Bounds().X+dropdownLabelX {
+		t.Errorf("an iconless face starts its label at %d, want %d", lx, d.Bounds().X+dropdownLabelX)
+	}
+}
+
 // A dropdown sized to its value asks for its selection's width: the
 // short value's face is narrower than the widest item's, as wide as the
 // widest's when that is selected, and never under the least width with

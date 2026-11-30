@@ -38,16 +38,14 @@ type Dropdown struct {
 	dir      Direction
 	items    []string
 	selected int
-	// entries are the rich rows (their labels mirrored in items);
-	// faceIcon is the selected row's icon on the face, built for
-	// faceFor.
-	entries  []DropdownRow
-	faceIcon Widget
-	faceFor  int
+	// entries are the rich rows (their labels mirrored in items).
+	entries []DropdownRow
 	// rowIcons are the rows' icons, by row, nil for a row without one,
-	// that the face and the list's leading column are measured over,
-	// built once per row set (nil until then): a factory's widget is
-	// fresh, and styling one each measure restyled the app.
+	// built and linked under the dropdown once per row set (nil until
+	// then): the face measures over them and shows the selected one,
+	// and the list's leading column is as wide as the widest. A
+	// factory's widget is fresh, and styling one each measure restyled
+	// the app; linking one first in a paint dropped the layout.
 	rowIcons []Widget
 
 	// list is the open popover's item list and closeList what closes
@@ -103,7 +101,7 @@ func NewDropdownRows(face render.Font, sizePx float64, items []DropdownRow, sele
 }
 
 func buildDropdown(ctor string, face render.Font, sizePx float64, entries []DropdownRow, selected int) *Dropdown {
-	d := &Dropdown{face: requireFace(ctor, face), sizePx: sizePx, entries: entries, selected: -1, faceFor: -1}
+	d := &Dropdown{face: requireFace(ctor, face), sizePx: sizePx, entries: entries, selected: -1}
 	d.faceBtn.SetElement("button")
 	d.faceArrow.SetElement("arrow")
 	setParents(d, &d.faceBtn)
@@ -138,7 +136,7 @@ func (d *Dropdown) SetRows(rows []DropdownRow, selected int) {
 	for i, e := range rows {
 		d.items[i] = e.Label
 	}
-	d.faceIcon, d.faceFor = nil, -1
+	clearParents(d.rowIcons...)
 	d.rowIcons = nil
 	d.selected = -1
 	if len(rows) > 0 {
@@ -214,6 +212,7 @@ func (d *Dropdown) selectIndex(i int) {
 		return
 	}
 	d.selected = i
+	d.arrangeFace()
 	d.Invalidate()
 	if d.OnSelect != nil {
 		d.OnSelect(i)
@@ -400,7 +399,6 @@ func (d *Dropdown) Paint(cv *render.Canvas) {
 	radii := radiusOr(bv, t.Radius)
 	fx := pushEffects(cv, bv, d.bounds, radii)
 	cv = fx.cv
-	d.faceBtn.Arrange(d.bounds)
 	paintBoxBehind(cv, bv, d.bounds, radii, borderOf(bv), pickc(0, bv, style.PropBackgroundColor, bg))
 	paintOutline(cv, bv, d.bounds, radii)
 	fx.pop()
@@ -433,16 +431,32 @@ func (d *Dropdown) Paint(cv *render.Canvas) {
 	paintSymbol(cv, SymbolChevronDown, render.Rect{X: slot, Y: d.bounds.Y, W: dropdownArrowSize, H: d.bounds.H}, dropdownArrowSize, chev)
 }
 
-// faceLayout arranges the face's icon, nil without one, and returns
-// it with the label's start and end and the selection ellipsized into
-// the span between them, before the chevron, which always shows whole.
+// Arrange places the face and its parts: the button node over it and
+// the selected row's icon at the label's start.
+func (d *Dropdown) Arrange(r render.Rect) {
+	d.node.Arrange(r)
+	d.faceBtn.Arrange(r)
+	d.arrangeFace()
+}
+
+// arrangeFace places the selected row's icon, linked and measured when
+// its row set was, at the label's start, centred across the face.
+func (d *Dropdown) arrangeFace() {
+	ic := d.selectedIcon()
+	if ic == nil {
+		return
+	}
+	sz := SizeWithin(ic, Size{W: d.bounds.W, H: d.bounds.H})
+	ic.Arrange(render.Rect{X: d.bounds.X + dropdownLabelX, Y: d.bounds.Y + (d.bounds.H-sz.H)/2, W: sz.W, H: sz.H})
+}
+
+// faceLayout returns the face's icon, nil without one, with the
+// label's start and end and the selection ellipsized into the span
+// between them, before the chevron, which always shows whole.
 func (d *Dropdown) faceLayout() (ic Widget, lx, end int, label string) {
 	lx = d.bounds.X + dropdownLabelX
 	if ic = d.selectedIcon(); ic != nil {
-		setParents(d, ic)
-		sz := SizeWithin(ic, Size{W: d.bounds.W, H: d.bounds.H})
-		ic.Arrange(render.Rect{X: lx, Y: d.bounds.Y + (d.bounds.H-sz.H)/2, W: sz.W, H: sz.H})
-		lx += sz.W + dropdownIconGap
+		lx += boundsOf(ic).W + dropdownIconGap
 	}
 	end = d.bounds.X + d.bounds.W - dropdownChevronW
 	label = render.EllipsizeText(d.face, d.Selection(), render.EllipsizeEnd, float64(end-lx), d.sizePx)
@@ -563,20 +577,18 @@ func (d *DropdownOf[T]) Value() T {
 // dropdownIconGap separates a row's icon from its label on the face.
 const dropdownIconGap = 6
 
-// selectedIcon is the face's icon for the selected row, rebuilt when
-// the selection moves; nil for a row without one.
+// selectedIcon is the face's icon, the selected row's; nil for a row
+// without one.
 func (d *Dropdown) selectedIcon() Widget {
-	if d.selected < 0 || d.selected >= len(d.entries) || d.entries[d.selected].Leading == nil {
-		d.faceIcon, d.faceFor = nil, -1
+	if d.selected < 0 || d.selected >= len(d.entries) {
 		return nil
 	}
-	if d.faceFor != d.selected || d.faceIcon == nil {
-		d.faceIcon, d.faceFor = d.entries[d.selected].Leading(), d.selected
-	}
-	return d.faceIcon
+	return d.icons()[d.selected]
 }
 
-// icons are the rows' icons by row, built on first use.
+// icons are the rows' icons by row, built and linked under the
+// dropdown on first use, a measure: linked before the dropdown's first
+// layout, they owe it none.
 func (d *Dropdown) icons() []Widget {
 	if d.rowIcons == nil {
 		d.rowIcons = make([]Widget, len(d.entries))
@@ -585,6 +597,7 @@ func (d *Dropdown) icons() []Widget {
 				d.rowIcons[i] = e.Leading()
 			}
 		}
+		setParents(d, d.rowIcons...)
 	}
 	return d.rowIcons
 }
@@ -616,12 +629,14 @@ func (d *Dropdown) leadingColumn() int {
 	return max(d.iconSlot()-dropdownIconGap, 0)
 }
 
-// appendStyleKids is the button (its arrow below) and the face's icon
-// (styleKids).
+// appendStyleKids is the button (its arrow below) and the rows' icons
+// (styleKids), the face's among them.
 func (d *Dropdown) appendStyleKids(buf []Widget) []Widget {
 	buf = append(buf, &d.faceBtn)
-	if d.faceIcon != nil {
-		buf = append(buf, d.faceIcon)
+	for _, ic := range d.rowIcons {
+		if ic != nil {
+			buf = append(buf, ic)
+		}
 	}
 	return buf
 }
