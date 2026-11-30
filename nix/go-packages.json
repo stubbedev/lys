@@ -6428,8 +6428,12 @@
   "lib/waittest": {
     "external": [
       "runtime",
+      "sync",
       "testing",
       "time"
+    ],
+    "testImports": [
+      "lib/testbuild"
     ],
     "testExternal": [
       "fmt",
