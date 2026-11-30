@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/glibclocale"
 	"golang.org/x/text/language"
 	"golang.org/x/text/language/display"
 
@@ -42,19 +43,42 @@ func localeLabel(namer display.Namer, name string) string {
 	return label
 }
 
-func localeLabels(names []string) (sorted, labels []string) {
+// installedLocales are the locales the system has, in the order of
+// their labels, the names they read as in the interface's language.
+type installedLocales struct {
+	names, labels, normalized []string
+}
+
+// readInstalledLocales lists and labels the system's locales, work for
+// the background: each label is a lookup in the language display tables.
+func readInstalledLocales() (installedLocales, error) {
+	names, err := listLocales()
+	if err != nil {
+		return installedLocales{}, err
+	}
+	return labelLocales(names), nil
+}
+
+func labelLocales(names []string) installedLocales {
 	namer := display.Tags(interfaceLanguage())
-	type entry struct{ name, label string }
+	type entry struct{ name, label, key string }
 	entries := make([]entry, len(names))
 	for i, n := range names {
-		entries[i] = entry{n, localeLabel(namer, n)}
+		label := localeLabel(namer, n)
+		entries[i] = entry{n, label, strings.ToLower(label)}
 	}
 	slices.SortStableFunc(entries, func(a, b entry) int {
-		return cmp.Or(cmp.Compare(strings.ToLower(a.label), strings.ToLower(b.label)), cmp.Compare(a.name, b.name))
+		return cmp.Or(cmp.Compare(a.key, b.key), cmp.Compare(a.name, b.name))
 	})
-	sorted, labels = make([]string, len(entries)), make([]string, len(entries))
+	l := installedLocales{names: make([]string, len(entries)), labels: make([]string, len(entries)), normalized: make([]string, len(entries))}
 	for i, e := range entries {
-		sorted[i], labels[i] = e.name, e.label
+		l.names[i], l.labels[i], l.normalized[i] = e.name, e.label, glibclocale.Normalize(e.name)
 	}
-	return sorted, labels
+	return l
+}
+
+// index is where the locale name is listed, whatever its codeset is
+// spelled as, -1 when it is not.
+func (l installedLocales) index(name string) int {
+	return slices.Index(l.normalized, glibclocale.Normalize(name))
 }

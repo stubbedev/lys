@@ -576,11 +576,6 @@ func listLocales() ([]string, error) {
 	}), nil
 }
 
-func localeIndex(names []string, name string) int {
-	want := glibclocale.Normalize(name)
-	return slices.IndexFunc(names, func(n string) bool { return glibclocale.Normalize(n) == want })
-}
-
 type formatsPreview struct{ date, number, price, units string }
 
 type formatLocales struct{ time, numeric, monetary, measurement, paper string }
@@ -745,8 +740,8 @@ func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 		units.SetText(pv.units)
 	}
 	async(k, func() localesListing {
-		names, err := listLocales()
-		return localesListing{names, err}
+		locales, err := readInstalledLocales()
+		return localesListing{locales, err}
 	}, func(l localesListing) {
 		if l.err != nil {
 			state.Unavailable("ld-globe-symbolic", t.Get("settings-region-locales-unreadable"), l.err)
@@ -756,16 +751,14 @@ func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 		if err != nil {
 			state.Unavailable("ld-globe-symbolic", t.Get("settings-region-formats-unreadable"), err)
 		}
-		names, shown := localeLabels(l.names)
-		l.names = names
-		labels := append([]string{t.Get("settings-region-same")}, shown...)
+		labels := append([]string{t.Get("settings-region-same")}, l.locales.labels...)
 		for _, key := range userFormats {
-			dd := widget.NewDropdown(k.face, k.textPx(), labels, max(localeIndex(l.names, values[key])+1, 0))
+			dd := widget.NewDropdown(k.face, k.textPx(), labels, l.locales.index(values[key])+1)
 			dd.SetAccessibleName(key)
 			dd.OnSelect = func(i int) {
 				value := ""
 				if i > 0 {
-					value = l.names[i-1]
+					value = l.locales.names[i-1]
 				}
 				formatsProblem.Result(t.Get("settings-region-format-not-saved"), writeLocaleConf(conf, key, value))
 				showPreview()
@@ -790,18 +783,17 @@ func regionFooter(k *kit) widget.Widget {
 	}
 	formats, showPreview := regionFormats(k, lang)
 	p.open(func(context.Context, sysService) (any, error) {
-		names, err := listLocales()
-		return regionLists{names: names, keymaps: systemHost.consoleKeymaps()}, err
+		locales, err := readInstalledLocales()
+		return regionLists{locales: locales, keymaps: systemHost.consoleKeymaps()}, err
 	}, func(extra any) {
 		lists, _ := extra.(regionLists)
-		names, shown := localeLabels(lists.names)
-		keymaps := lists.keymaps
-		language := widget.NewDropdown(k.face, k.textPx(), shown, max(localeIndex(names, lang()), 0))
+		locales, keymaps := lists.locales, lists.keymaps
+		language := widget.NewDropdown(k.face, k.textPx(), locales.labels, max(locales.index(lang()), 0))
 		language.SetAccessibleName(t.Get("settings-region-language"))
 		syncing := false
 		language.OnSelect = func(i int) {
-			if !syncing && i >= 0 && i < len(names) {
-				p.do("SetLocale", []string{"LANG=" + names[i]}, interactive)
+			if !syncing && i >= 0 && i < len(locales.names) {
+				p.do("SetLocale", []string{"LANG=" + locales.names[i]}, interactive)
 			}
 		}
 		keymap := newChoiceEditor(k, slot{
@@ -826,7 +818,7 @@ func regionFooter(k *kit) widget.Widget {
 		refresh := func() {
 			syncing = true
 			defer func() { syncing = false }()
-			if i := localeIndex(names, lang()); i >= 0 && language.Selected() != i {
+			if i := locales.index(lang()); i >= 0 && language.Selected() != i {
 				language.SetSelected(i)
 			}
 			keymap.refresh()
@@ -844,13 +836,13 @@ func regionFooter(k *kit) widget.Widget {
 }
 
 type regionLists struct {
-	names   []string
+	locales installedLocales
 	keymaps []choice
 }
 
 type localesListing struct {
-	names []string
-	err   error
+	locales installedLocales
+	err     error
 }
 
 type keyboardNames struct{ layout, model, variant, options string }
