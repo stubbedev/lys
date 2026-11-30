@@ -231,7 +231,7 @@ func TestBoxTransform(t *testing.T) {
 	c := pinAnimClock(t)
 	face := goldenFace(t)
 	root := NewBox(Column, 0, 0)
-	root.AttachStylesheet(NewStylesheet(`
+	attachSheet(t, root, NewStylesheet(`
 		.swatch { background-color: #ff0000; padding: 5px; }
 		.swatch:hover { transform: scale(2); transition: transform 100ms; }
 	`, StylePriorityUser))

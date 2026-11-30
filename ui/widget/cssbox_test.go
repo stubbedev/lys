@@ -553,7 +553,7 @@ func TestOnHoverWithinFollowsTheChain(t *testing.T) {
 func TestFirstLayoutResolvesScopedStyles(t *testing.T) {
 	face := goldenFace(t)
 	root := NewBox(Column, 0, 0)
-	root.AttachStylesheet(NewStylesheet(`label { font-size: 40px; }`, StylePriorityUser))
+	attachSheet(t, root, NewStylesheet(`label { font-size: 40px; }`, StylePriorityUser))
 	label := NewLabel(face, 10, "Big", render.RGBA(0, 0, 0, 255))
 	root.Append(label, false)
 	con := Size{W: 400, H: 400}
@@ -589,7 +589,7 @@ func TestLayoutPendingSeesThroughWrappers(t *testing.T) {
 	SizeWithin(wrapped, Size{W: 100, H: 100})
 	wrapped.Arrange(render.Rect{W: 100, H: 100})
 	// A style change inside makes layout pending.
-	root.AttachStylesheet(NewStylesheet(`box { padding: 3px; }`, StylePriorityUser))
+	attachSheet(t, root, NewStylesheet(`box { padding: 3px; }`, StylePriorityUser))
 	if !LayoutPending(wrapped) {
 		t.Fatal("a wrapper hid its root's pending layout")
 	}

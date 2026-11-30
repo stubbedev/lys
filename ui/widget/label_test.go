@@ -245,7 +245,7 @@ func TestLabelLineHeight(t *testing.T) {
 	con := Size{W: 400, H: 400}
 
 	root := NewBox(Column, 0, 0)
-	root.AttachStylesheet(NewStylesheet(`label { line-height: 2; }`, StylePriorityUser))
+	attachSheet(t, root, NewStylesheet(`label { line-height: 2; }`, StylePriorityUser))
 	l := NewLabel(face, px, "Hamburgefonstiv", render.RGBA(0, 0, 0, 255))
 	root.Append(l, false)
 	got := SizeWithin(root, con)
@@ -259,7 +259,7 @@ func TestLabelLineHeight(t *testing.T) {
 	// The wrapped row pitch: two rows stand at one line box apart.
 	wrapped := NewLabel(face, px, "one two three four five six", render.RGBA(0, 0, 0, 255))
 	wrapped.SetWrap(true)
-	wrapped.AttachStylesheet(NewStylesheet(`label { line-height: 40px; }`, StylePriorityUser))
+	attachSheet(t, wrapped, NewStylesheet(`label { line-height: 40px; }`, StylePriorityUser))
 	sz := SizeWithin(wrapped, Size{W: 60, H: 400})
 	rows := len(wrapped.wrapped(60))
 	if rows < 2 {
@@ -281,7 +281,7 @@ func TestLabelLineHeight(t *testing.T) {
 func TestLabelTabularFeature(t *testing.T) {
 	face := goldenFace(t)
 	root := NewBox(Column, 0, 0)
-	root.AttachStylesheet(NewStylesheet(`label { font-feature-settings: "tnum"; }`, StylePriorityUser))
+	attachSheet(t, root, NewStylesheet(`label { font-feature-settings: "tnum"; }`, StylePriorityUser))
 	l := NewLabel(face, 14, "0123456789", render.RGBA(0, 0, 0, 255))
 	root.Append(l, false)
 	SizeWithin(root, Size{W: 400, H: 400})

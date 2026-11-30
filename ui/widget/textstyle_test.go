@@ -43,7 +43,7 @@ func TestGoldenTextStyle(t *testing.T) {
 	}
 	th := DarkTheme()
 	root := NewBox(Column, 6, 0)
-	root.AttachStylesheet(NewStylesheet(`
+	attachSheet(t, root, NewStylesheet(`
 		.wide  { letter-spacing: 3px; text-decoration: underline; }
 		.wavy  { text-decoration: wavy underline #f38ba8; }
 		.strike { text-decoration: line-through; }

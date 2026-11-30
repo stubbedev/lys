@@ -148,7 +148,7 @@ func TestFloatingPanelGripInsideRoundedBorder(t *testing.T) {
 			f := NewFloatingPanel(nil, NewSpacer(200, 100))
 			root := NewBox(Column, 0, 0)
 			root.Append(f, true)
-			root.AttachStylesheet(NewStylesheet(fmt.Sprintf("floatingpanel > panel { border: %dpx solid red; border-radius: %dpx; }", border, radius), StylePriorityUser))
+			attachSheet(t, root, NewStylesheet(fmt.Sprintf("floatingpanel > panel { border: %dpx solid red; border-radius: %dpx; }", border, radius), StylePriorityUser))
 			arrangeTree(t, root, 800, 600)
 			const w, h = 800, 600
 			data := make([]byte, render.Stride(w)*h)
@@ -179,6 +179,14 @@ func TestFloatingPanelGripInsideRoundedBorder(t *testing.T) {
 // Outside the panel, presses pass through (an input region of the
 // panel alone) until OnOutside takes them.
 func TestFloatingPanelOutside(t *testing.T) {
+	t.Run("plain", pressOutsidePanel)
+	t.Run("under pseudo-elements and container queries", func(t *testing.T) {
+		loadCSS(t, `button::before { content: "+"; } @container (min-width: 1px) { label { color: #010203; } }`)
+		pressOutsidePanel(t)
+	})
+}
+
+func pressOutsidePanel(t *testing.T) {
 	f, _, r := newTestPanel(t)
 	out := Point{X: 5, Y: 5}
 	if f.HitTest(out) != nil {

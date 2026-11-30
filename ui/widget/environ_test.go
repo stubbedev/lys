@@ -11,10 +11,10 @@ import (
 const envProbeCSS = `.env { background-color: Canvas; border: 4px solid light-dark(#101010, #efefef); }
 	@media (min-width: 500px) { .env { border-style: dashed; } }`
 
-func envProbe() *boxLayersLeaf {
+func envProbe(t *testing.T) *boxLayersLeaf {
 	w := &boxLayersLeaf{}
 	w.AddClass("env")
-	w.AttachStylesheet(NewStylesheet(envProbeCSS, StylePriorityApplication))
+	attachSheet(t, w, NewStylesheet(envProbeCSS, StylePriorityApplication))
 	return w
 }
 
@@ -50,7 +50,7 @@ func TestAThemeSwapRacesNoTreeRestylingAndPaintingAtOnce(t *testing.T) {
 			}
 			return nil
 		}
-		probe := envProbe()
+		probe := envProbe(t)
 		var errs []error
 		for i := range rounds {
 			bg, border := envProbePaint(probe)
@@ -66,7 +66,7 @@ func TestAThemeSwapRacesNoTreeRestylingAndPaintingAtOnce(t *testing.T) {
 		return errors.Join(errs...)
 	})
 
-	probe := envProbe()
+	probe := envProbe(t)
 	for _, th := range themes {
 		SetTheme(th)
 		if bg, border := envProbePaint(probe); bg != th.Bg || border != borders[th.Bg] {

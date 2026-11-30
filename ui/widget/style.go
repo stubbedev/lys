@@ -1677,6 +1677,19 @@ func (s *styleTargeter) StyleContainers(buf []style.Container) []style.Container
 	return buf
 }
 
+func settleStyleAncestors(n *node) {
+	pw := styleParentOf(n)
+	if pw == nil {
+		return
+	}
+	pn := nodeOf(pw)
+	if pn == nil {
+		return
+	}
+	settleStyleAncestors(pn)
+	pn.style(pw)
+}
+
 // modelPositioner is a virtualized item whose structural position is
 // its place in the model, not among the few items materialized beside
 // it: a List row counts as the model's row, so row:nth-child(even)
@@ -2018,6 +2031,7 @@ func (n *node) restyle(w Widget) *style.Values {
 	if n.cs == nil {
 		markStyledAbove(n)
 	}
+	c := cascadeOf()
 	var parent *style.Values
 	var pn *node
 	if pw := styleParentOf(n); pw != nil {
@@ -2025,13 +2039,15 @@ func (n *node) restyle(w Widget) *style.Values {
 			// The chain above must be fresh before it inherits: a stale
 			// ancestor recomputes first, recursively. It runs before the
 			// layers are gathered, which share a buffer with its compute.
+			if c.sens.containers {
+				settleStyleAncestors(pn)
+			}
 			parent = pn.style(pw)
 		}
 	}
 	inherits := parent != nil && (!parent.Set.Empty() || parent.Vars != nil)
 	// The counter inputs read other widgets' styles, so they resolve
 	// before the layers and the shared adapter are taken.
-	c := cascadeOf()
 	var prevCounters, srcCounters *style.CounterScope
 	if c.sens.counters {
 		prevCounters, srcCounters = prevCountersOf(n, w)

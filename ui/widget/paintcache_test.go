@@ -31,7 +31,7 @@ func TestTwoTreesPaintOneStylesheetImageAtOnce(t *testing.T) {
 		sheet := NewStylesheet(bytesReplaceOne(css, paths[0]), StylePriorityApplication)
 		w := &boxLayersLeaf{}
 		w.AddClass("i")
-		w.AttachStylesheet(sheet)
+		attachSheet(t, w, sheet)
 		var errs []error
 		for i, path := range paths {
 			sheet.Load(bytesReplaceOne(css, path))

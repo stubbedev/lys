@@ -143,7 +143,7 @@ func TestRichLabelPaintsTheCascadeColor(t *testing.T) {
 	ink := render.RGB(0x10, 0xc0, 0x20)
 	paint := func(color render.Color) bool {
 		root := NewBox(Column, 0, 0)
-		root.AttachStylesheet(NewStylesheet(".body { color: #10c020; }", StylePriorityUser))
+		attachSheet(t, root, NewStylesheet(".body { color: #10c020; }", StylePriorityUser))
 		l := NewRichLabel(entryFace(t), 14, "inked text", color)
 		l.AddClass("body")
 		root.Append(l, false)
@@ -220,7 +220,7 @@ func TestRichLabelTakesTheCascadeFontFamily(t *testing.T) {
 	SetFaceResolver(func(family string, _ int) (render.Font, bool) { return other, family == "Other" })
 	t.Cleanup(func() { SetFaceResolver(nil) })
 	root := NewBox(Column, 0, 0)
-	root.AttachStylesheet(NewStylesheet(".other { font-family: Other; }", StylePriorityUser))
+	attachSheet(t, root, NewStylesheet(".other { font-family: Other; }", StylePriorityUser))
 	styled := NewRichLabel(entryFace(t), 14, "Wide words <b>here</b>", 0)
 	styled.AddClass("other")
 	plain := NewRichLabel(entryFace(t), 14, "Wide words <b>here</b>", 0)

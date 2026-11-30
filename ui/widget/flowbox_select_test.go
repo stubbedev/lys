@@ -104,7 +104,7 @@ func TestGoldenFlowBoxSelection(t *testing.T) {
 	f.toggle(1)
 	f.toggle(3)
 	root := NewBox(Column, 0, 0)
-	root.AttachStylesheet(NewStylesheet(`flowboxchild.pad { padding: 4px 8px; }`, StylePriorityUser))
+	attachSheet(t, root, NewStylesheet(`flowboxchild.pad { padding: 4px 8px; }`, StylePriorityUser))
 	root.Append(f, false)
 	NewGolden(t, root, "flowbox-selection", goldenTheme(th), goldenFrame(200, 70))
 }

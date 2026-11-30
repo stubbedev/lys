@@ -71,7 +71,7 @@ func TestLevelBarPaintsFromTheCascade(t *testing.T) {
 func TestCascadeReaders(t *testing.T) {
 	face := goldenFace(t)
 	root := NewBox(Column, 0, 0)
-	root.AttachStylesheet(NewStylesheet(`
+	attachSheet(t, root, NewStylesheet(`
 		.ring { border: 3px solid transparent; color: #00aaff; }
 		.ring.error { color: #ff0044; }
 	`, StylePriorityUser))
@@ -98,7 +98,7 @@ func TestCascadeReaders(t *testing.T) {
 // hovered.
 func TestPaintBoxLayers(t *testing.T) {
 	root := NewBox(Column, 0, 0)
-	root.AttachStylesheet(NewStylesheet(`
+	attachSheet(t, root, NewStylesheet(`
 		.row { background: #202030; }
 		.row.available:hover { background: #00ff00; }
 	`, StylePriorityUser))

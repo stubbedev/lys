@@ -249,7 +249,7 @@ func TestPanedPanesTakeTheStylesheetAbove(t *testing.T) {
 	side := NewBox(Column, 0, 0)
 	side.Append(hdr, false)
 	root.Append(NewPaned(Row, side, NewBox(Row, 0, 0)), true)
-	root.AttachStylesheet(NewStylesheet(".x { padding: 20px; }", StylePriorityUser))
+	attachSheet(t, root, NewStylesheet(".x { padding: 20px; }", StylePriorityUser))
 	for range 2 {
 		SizeWithin(root, Size{W: 900, H: 650})
 		root.Arrange(render.Rect{W: 900, H: 650})

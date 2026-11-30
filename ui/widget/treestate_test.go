@@ -43,7 +43,7 @@ func newLaidTree(t *testing.T, at render.Rect, pads [2]int) *laidTree {
 	root := NewBox(Column, 0, 0).Append(sc, true)
 	root.AddClass("pad")
 	sheet := NewStylesheet(padSheet(pads[0]), StylePriorityApplication)
-	root.AttachStylesheet(sheet)
+	attachSheet(t, root, sheet)
 	tr := &laidTree{at: at, root: root, sc: sc, rows: rows, sheet: sheet, pads: pads}
 	var damage DamageCollector
 	tr.pass(&damage)

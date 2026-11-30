@@ -149,7 +149,7 @@ func TestAttachStylesheetRestylesOnlyItsSubtree(t *testing.T) {
 	CollectDamage(root)
 	gen := styleGen.Load()
 
-	inner.AttachStylesheet(NewStylesheet(`label { color: #ff0000; }`, StylePriorityUser))
+	attachSheet(t, inner, NewStylesheet(`label { color: #ff0000; }`, StylePriorityUser))
 	if styleGen.Load() != gen {
 		t.Error("attaching a sheet to one subtree bumped the style generation")
 	}
@@ -162,7 +162,7 @@ func TestAttachStylesheetRestylesOnlyItsSubtree(t *testing.T) {
 
 	fresh := NewBox(Column, 0, 0)
 	fresh.Append(NewLabel(face, 14, "unstyled", 0), false)
-	fresh.AttachStylesheet(NewStylesheet(`label { color: #00ff00; }`, StylePriorityUser))
+	attachSheet(t, fresh, NewStylesheet(`label { color: #00ff00; }`, StylePriorityUser))
 	if styleGen.Load() != gen {
 		t.Error("attaching a sheet to a root never styled bumped the style generation")
 	}
@@ -214,7 +214,7 @@ func TestAttachStylesheetReachesHiddenPages(t *testing.T) {
 	arrangeTree(t, root, 200, 40)
 	hidden.style(hidden)
 
-	root.AttachStylesheet(NewStylesheet(`label { color: #ff0000; }`, StylePriorityUser))
+	attachSheet(t, root, NewStylesheet(`label { color: #ff0000; }`, StylePriorityUser))
 	if got := hidden.style(hidden).Color; got != render.RGB(0xff, 0, 0) {
 		t.Errorf("the hidden page's label is %v, want the attached sheet's red", got)
 	}

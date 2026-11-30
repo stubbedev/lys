@@ -30,7 +30,7 @@ func TestListBoxChildren(t *testing.T) {
 		t.Errorf("walk found %v, want the rows' labels", found)
 	}
 	root := NewBox(Column, 0, 0)
-	root.AttachStylesheet(NewStylesheet("list label { color: #102030; }", StylePriorityUser))
+	attachSheet(t, root, NewStylesheet("list label { color: #102030; }", StylePriorityUser))
 	root.Append(l, false)
 	SetStyleRoot(root)
 	SizeWithin(root, Size{W: 200, H: 200})

@@ -15,7 +15,7 @@ func cssSwatch(c string) *Box {
 // conic, and the three repeating forms.
 func TestGoldenGradientForms(t *testing.T) {
 	root := NewBox(Column, 6, 0)
-	root.AttachStylesheet(NewStylesheet(`
+	attachSheet(t, root, NewStylesheet(`
 		.lin  { background-image: linear-gradient(45deg, #1e66f5, #f5c2e7 50%, #a6e3a1); border-radius: 8px; }
 		.rad  { background-image: radial-gradient(#f9e2af, #fab387 60%, #1e1e2e); }
 		.circ { background-image: radial-gradient(circle closest-side at 30% 40%, #ffffff, #89b4fa 70%, #11111b); }

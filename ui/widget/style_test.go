@@ -22,6 +22,17 @@ func loadCSS(t *testing.T, css string) {
 	t.Cleanup(func() { LoadStylesheet("") })
 }
 
+type styleScope interface {
+	AttachStylesheet(s *Stylesheet)
+	DetachStylesheet(s *Stylesheet)
+}
+
+func attachSheet(t *testing.T, w styleScope, s *Stylesheet) {
+	t.Helper()
+	w.AttachStylesheet(s)
+	t.Cleanup(func() { w.DetachStylesheet(s) })
+}
+
 // bareTheme empties the theme layer for one test, so a widget shows
 // the fallback it paints with no stylesheet at all, and restores the
 // theme afterwards.
@@ -517,7 +528,7 @@ func TestNewStylesheetFile(t *testing.T) {
 	inside := NewButton(NewLabel(face, 14, "in", 0), 4, 4)
 	outside := NewButton(NewLabel(face, 14, "out", 0), 4, 4)
 	scope := NewBox(Row, 0, 0).Append(inside, false)
-	scope.AttachStylesheet(sheet)
+	attachSheet(t, scope, sheet)
 	root := NewBox(Row, 0, 0).Append(scope, false).Append(outside, false)
 	arrangeTree(t, root, 200, 40)
 	radius := func(b *Button) int { return b.style(b).Radius.TopLeft }

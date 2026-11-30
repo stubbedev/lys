@@ -52,7 +52,7 @@ func TestCSSVariableWeight(t *testing.T) {
 func TestGoldenVariableWeights(t *testing.T) {
 	vf := loadVF(t)
 	root := NewBox(Column, 4, 0)
-	root.AttachStylesheet(NewStylesheet(`.w3 { font-weight: 300; } .w4 { font-weight: 400; } .w7 { font-variation-settings: "wght" 700; }`, StylePriorityUser))
+	attachSheet(t, root, NewStylesheet(`.w3 { font-weight: 300; } .w4 { font-weight: 400; } .w7 { font-variation-settings: "wght" 700; }`, StylePriorityUser))
 	for _, c := range []string{"w3", "w4", "w7"} {
 		l := NewLabel(vf, 20, "Variable "+c, DarkTheme().Text)
 		l.AddClass(c)

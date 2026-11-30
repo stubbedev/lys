@@ -32,7 +32,7 @@ demos-package:
 # the GPU frame gates of the settings window and the bar's dropdowns,
 # which draw through lys-ui. The renderer's own tests run in lys-lib.
 gpu:
-    LYS_TEST_GPU=lavapipe go test -count=1 ./widget
+    LYS_TEST_GPU=lavapipe go test -count=2 ./widget
     LYS_TEST_GPU=lavapipe go test -count=1 -run GPU ./app
     LYS_TEST_GPU=lavapipe go test -count=1 -run GPU ./media
     LYS_TEST_GPU=lavapipe go test -count=1 -run '^(TestGPUFramesDoBoundedWork|TestDropdownGPUFramesDoBoundedWork)$' ../settings/internal/settings ../shell/shell/bar

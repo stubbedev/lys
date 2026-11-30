@@ -41,7 +41,7 @@ func newStyledScene(t *testing.T, sheet *Stylesheet) styledScene {
 		sc.root.Append(c, false)
 		sc.cards = append(sc.cards, c)
 	}
-	sc.root.AttachStylesheet(sheet)
+	attachSheet(t, sc.root, sheet)
 	SizeWithin(sc.root, Size{W: 40, H: 60})
 	sc.root.Arrange(render.Rect{W: 40, H: 60})
 	paintTree(sc.root, 40, 60)

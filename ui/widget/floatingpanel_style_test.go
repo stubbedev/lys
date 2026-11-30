@@ -18,7 +18,7 @@ func TestFloatingPanelContentIsStyledOnTheFirstLayout(t *testing.T) {
 	panel := NewFloatingPanel(header, NewBox(Column, 0, 0))
 	root := NewBox(Column, 0, 0)
 	root.Append(panel, true)
-	root.AttachStylesheet(NewStylesheet(`button.small { padding: 0 12px; } .hdr button.small { padding: 0; }`, StylePriorityUser))
+	attachSheet(t, root, NewStylesheet(`button.small { padding: 0 12px; } .hdr button.small { padding: 0; }`, StylePriorityUser))
 	SetStyleRoot(root)
 	SizeWithin(root, Size{W: 400, H: 300})
 	root.Arrange(render.Rect{W: 400, H: 300})
