@@ -176,8 +176,9 @@ func launcherModes(k *kit) lister {
 
 var mainDesktopCategories = []string{"AudioVideo", "Audio", "Video", "Development", "Education", "Game", "Graphics", "Network", "Office", "Science", "Settings", "System", "Utility"}
 
-func desktopCategories(*kit) lister {
+func desktopCategories(k *kit) lister {
 	dirs := desktopentry.ApplicationDirs()
+	installed := k.installedApps()
 	return func() []choice {
 		t := locale.T()
 		out := make([]choice, 0, len(mainDesktopCategories))
@@ -185,7 +186,7 @@ func desktopCategories(*kit) lister {
 			out = append(out, choice{value: c, label: t.Get("settings-desktop-category-" + strings.ToLower(c))})
 		}
 		var found []string
-		for _, a := range scanInstalled(dirs).shown {
+		for _, a := range installed.get(dirs).shown {
 			for c := range strings.SplitSeq(a.Categories(), ";") {
 				if c = strings.TrimSpace(c); c != "" && !slices.Contains(mainDesktopCategories, c) && !slices.Contains(found, c) {
 					found = append(found, c)

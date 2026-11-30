@@ -44,11 +44,17 @@ func scanInstalled(dirs []string) installedApps {
 // scanned anew off the loop.
 func (k *kit) withInstalledApps(use func(installedApps)) {
 	dirs := desktopentry.ApplicationDirs()
+	c := k.installedApps()
+	async(k, func() installedApps { return c.get(dirs) }, use)
+}
+
+// installedApps is the window's one cache of the installed apps, which
+// every editor listing them reads.
+func (k *kit) installedApps() *installedCache {
 	if k.installed == nil {
 		k.installed = &installedCache{}
 	}
-	c := k.installed
-	async(k, func() installedApps { return c.get(dirs) }, use)
+	return k.installed
 }
 
 // installedCache is the installed apps last scanned, the application

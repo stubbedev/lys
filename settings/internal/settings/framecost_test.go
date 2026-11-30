@@ -3,6 +3,7 @@ package settings
 import (
 	"fmt"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,11 +17,17 @@ import (
 
 // frames draws the settings window's frames on the shared frame driver,
 // charging each frame with what the loop handled before it: the input it
-// answers (a pick in the sidebar) and the window's timers that came due
-// (a page built ahead), whose time and allocations it delays.
+// answers (a pick in the sidebar), the window's timers that came due (a
+// page built ahead) and what work off the loop handed back to it, whose
+// time and allocations it delays. The work a page begins off the loop (a
+// scan, a query) runs after the frame, as the window's other threads run
+// it beside the loop, charged to no frame.
 type frames struct {
 	*treetest.Frames
 	timers  []windowTimer
+	jobs    []func()
+	mu      sync.Mutex
+	posted  []func()
 	owed    frameStat
 	pointer *widget.Router
 	theme   *apptheme.Theme
@@ -59,8 +66,46 @@ func (d *frames) input(fn func()) {
 	d.owed.Bytes += a.Bytes
 }
 
-// fire runs the window's timers that came due.
+// background begins work off the loop, the kit's background.
+func (d *frames) background(fn func()) { d.jobs = append(d.jobs, fn) }
+
+// post hands fn to the loop for the next frame, the kit's invoke, which
+// work off the loop and the window's clocks call from their goroutines.
+func (d *frames) post(fn func()) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.posted = append(d.posted, fn)
+}
+
+// work runs the work begun off the loop, and what it begins in turn.
+func (d *frames) work() {
+	for len(d.jobs) > 0 {
+		jobs := d.jobs
+		d.jobs = nil
+		for _, fn := range jobs {
+			fn()
+		}
+	}
+}
+
+// owing reports whether work off the loop is left to run, or has handed
+// the loop what it has not run yet.
+func (d *frames) owing() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return len(d.jobs) > 0 || len(d.posted) > 0
+}
+
+// fire runs what work off the loop handed back to it, and the window's
+// timers that came due.
 func (d *frames) fire() {
+	d.mu.Lock()
+	posted := d.posted
+	d.posted = nil
+	d.mu.Unlock()
+	for _, fn := range posted {
+		fn()
+	}
 	due := d.timers
 	d.timers = nil
 	for _, tm := range due {
@@ -78,6 +123,7 @@ func (d *frames) frame(t *testing.T) frameStat {
 	st := d.owed
 	d.owed = frameStat{}
 	f := d.Frame(t)
+	d.work()
 	f.Allocs += st.Allocs
 	f.Bytes += st.Bytes
 	return frameStat{FrameStat: f, Input: st.Input}
@@ -91,6 +137,7 @@ func frameWindow(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize,
 	k := testKit(t, "")
 	cfg := k.store.svc.Config()
 	d := &frames{Frames: treetest.NewFrames(mode)}
+	k.background, k.invoke = d.background, d.post
 	win := newWindow(k, cfg, d.after)
 	d.theme = apptheme.New(cfg)
 	d.theme.Attach(win.root)
@@ -115,9 +162,10 @@ func settle(t *testing.T, d *frames) {
 }
 
 // settled reports whether the window, after drawing f, owes nothing:
-// f painted nothing, its timers ran and its animations ended.
+// f painted nothing, its timers ran, its work off the loop landed and its
+// animations ended.
 func (d *frames) settled(f frameStat) bool {
-	return f.Painted == 0 && len(d.timers) == 0 && !d.Busy()
+	return f.Painted == 0 && len(d.timers) == 0 && !d.owing() && !d.Busy()
 }
 
 // scenario is one interaction's frames.
@@ -396,6 +444,22 @@ func keyPick(t *testing.T, d *frames, win *window, id string) func() {
 	}
 }
 
+// quickClick moves the pointer onto the sidebar row of the page id,
+// draws the frame its hover paints, and returns the click on it, too
+// soon after for the rest on the row to have built the page ahead.
+func quickClick(t *testing.T, d *frames, win *window, id string) func() {
+	t.Helper()
+	settle(t, d)
+	b := sidebarRow(t, win, id).Bounds()
+	at := widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+	d.input(func() { d.pointer.Move(at) })
+	d.frame(t)
+	return func() {
+		d.pointer.Press(widget.BTNLeft, at, 0)
+		d.pointer.Release(widget.BTNLeft, at)
+	}
+}
+
 // searchJump types query into the search, which rests on its hits,
 // and returns Enter's jump to the first.
 func searchJump(t *testing.T, d *frames, win *window, query string) func() {
@@ -632,7 +696,8 @@ func pageOps(t *testing.T, d *frames, win *window) int {
 
 // TestFrameCostReport measures scrolling the longest page, switching
 // between heavy pages, to one shown before, to one built ahead and to
-// each of reportPages built for the switch, at
+// each of reportPages built for the switch, picked in code and by a
+// click too quick for the rest on its row to build it ahead, at
 // the owner's laptop size and at 1920x1080, on the CPU renderer and on
 // Vulkan when LYS_TEST_GPU names a device (the numbers
 // ui/bench/baseline.md records). It runs only when LYS_FRAMECOST is set:
@@ -661,6 +726,15 @@ func TestFrameCostReport(t *testing.T) {
 				win.drop(page)
 				first, _ := switchTo(t, d, win, page, "osd -> "+page+", new")
 				t.Log(tag, first)
+			}
+			for _, page := range reportPages {
+				win.navigate("osd")
+				settle(t, d)
+				win.drop(page)
+				first, fade := switchBy(t, d, win, quickClick(t, d, win, page), "osd -> "+page+", quick click")
+				t.Log(tag, first)
+				t.Log(tag, fade)
+				pointAway(d.pointer)
 			}
 			for _, page := range reportPages {
 				previous, next := neighbours(win.sections, page)

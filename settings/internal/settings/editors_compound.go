@@ -6,6 +6,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -330,7 +331,9 @@ func sizeSlider(rem, loPx, hiPx float64) rowOpt {
 
 const motionPageID = "motion"
 
-func animationSurfaces() []string {
+// animationSurfaces are the config's animated surfaces, the
+// animations leaves with an enter duration, listed once.
+var animationSurfaces = sync.OnceValue(func() []string {
 	var surfaces []string
 	for _, p := range config.LeafPaths() {
 		if !strings.HasPrefix(p, "animations.") {
@@ -341,7 +344,7 @@ func animationSurfaces() []string {
 		}
 	}
 	return surfaces
-}
+})
 
 func surfaceAnimationTable() rowSpec {
 	surfaces := animationSurfaces()

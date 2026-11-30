@@ -355,3 +355,31 @@ func TestInstalledAppsAreScannedOncePerChange(t *testing.T) {
 		t.Errorf("after an app was installed: %d scans, %d apps", k.installed.scans, got[len(got)-1])
 	}
 }
+
+// The launcher's category lists read the installed apps from the
+// window's one scan: the launcher-modes page, built and built again,
+// scans them once, not once a list a build; an app installed meanwhile
+// is scanned for again.
+func TestTheCategoryListsShareTheWindowsScanOfTheApps(t *testing.T) {
+	dockAppsFixture(t)
+	scans := 0
+	before := scanApps
+	scanApps = func(dirs []string) []desktopentry.App { scans++; return before(dirs) }
+	t.Cleanup(func() { scanApps = before })
+	k := testKit(t, "")
+	spec, ok := pageByID(layout(k.store.svc.Config(), k.parts), "launcher-modes")
+	if !ok {
+		t.Fatal("no launcher-modes page")
+	}
+	for range 2 {
+		buildPage(k, spec).close()
+	}
+	if scans != 1 {
+		t.Errorf("building the launcher-modes page twice scanned the apps %d times, want once", scans)
+	}
+	put(t, filepath.Join(os.Getenv("XDG_DATA_HOME"), "applications", "gimp.desktop"), "[Desktop Entry]\nType=Application\nExec=true\nName=GIMP\nCategories=Graphics;Photography;\n")
+	buildPage(k, spec).close()
+	if scans != 2 {
+		t.Errorf("a build after an app was installed scanned the apps %d times in all, want a second scan", scans)
+	}
+}
