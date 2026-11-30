@@ -46,7 +46,7 @@ type SyscallCount struct {
 // /proc, /sys or /dev, but not /dev/shm, where files are a test's own.
 func kernelFile(path string) bool {
 	switch {
-	case strings.HasPrefix(path, "/dev/shm/"):
+	case path == "/dev/shm", strings.HasPrefix(path, "/dev/shm/"):
 		return false
 	case strings.HasPrefix(path, "/proc/"), strings.HasPrefix(path, "/sys/"), strings.HasPrefix(path, "/dev/"):
 		return true
@@ -83,7 +83,7 @@ func Syscalls(t *testing.T, env []string, runs int, setup func(t *testing.T) (wo
 	counts := make([]SyscallCount, 0, runs)
 	for i := range runs {
 		trace := filepath.Join(t.TempDir(), "strace-"+strconv.Itoa(i)+".txt")
-		cmd := exec.Command(strace, "-f", "-qq", "-o", trace, os.Args[0], "-test.run="+strings.Join(parts, "/"), "-test.count=1") //nolint:gosec // this test binary, under strace
+		cmd := exec.Command(strace, "-f", "-qq", "-y", "-o", trace, os.Args[0], "-test.run="+strings.Join(parts, "/"), "-test.count=1") //nolint:gosec // this test binary, under strace
 		cmd.Env = append(append(os.Environ(), syscallsChild+"="+t.Name()), env...)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("traced run %d of %s failed: %v\n%s", i, t.Name(), err, out)
@@ -106,7 +106,23 @@ func mark(path string) {
 var (
 	traceLine   = regexp.MustCompile(`^(\d+)\s+([a-z0-9_]+)\((.*)$`)
 	resumedLine = regexp.MustCompile(`^(\d+)\s+<\.\.\. (open|openat|openat2) resumed>(.*)$`)
+	fdArg       = regexp.MustCompile(`^(?:\d+|AT_FDCWD)<([^>]*)>`)
 )
+
+func syscallPath(args string) string {
+	dir := ""
+	if m := fdArg.FindStringSubmatch(args); m != nil {
+		dir = m[1]
+	}
+	q := strings.SplitN(args, `"`, 3)
+	if len(q) != 3 {
+		return dir
+	}
+	if path := q[1]; filepath.IsAbs(path) || dir == "" {
+		return path
+	}
+	return filepath.Join(dir, q[1])
+}
 
 func isOpen(name string) bool { return name == "open" || name == "openat" || name == "openat2" }
 
@@ -154,10 +170,7 @@ func countSyscalls(trace string) (SyscallCount, error) {
 		if !fileSyscalls[m[2]] {
 			continue
 		}
-		path := ""
-		if q := strings.SplitN(m[3], `"`, 3); len(q) == 3 {
-			path = q[1]
-		}
+		path := syscallPath(m[3])
 		if kernelFile(path) {
 			c.Kernel++
 			continue

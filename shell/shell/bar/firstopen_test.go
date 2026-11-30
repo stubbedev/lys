@@ -14,12 +14,12 @@ import (
 // building it to its card landed and its opening's work done: file-system
 // syscalls (openat, getdents64, the stat family, readlink, access) and
 // files opened, 1.5 times what was measured (#492): the calendar reads
-// the time zone (1 and 1), quick settings stats what it shows (13, no
-// open), audio reads nothing. The hardware quick settings reads from
-// /proc and /sys is the machine's, logged and not counted.
+// the time zone (1 and 1), quick settings and audio read nothing. The
+// hardware quick settings reads and lists from /proc and /sys is the
+// machine's, logged and not counted.
 var firstOpenBudgets = map[string]struct{ files, opened int }{
 	"calendar":  {files: 2, opened: 2},
-	"dashboard": {files: 20, opened: 0},
+	"dashboard": {files: 0, opened: 0},
 	"audio":     {files: 0, opened: 0},
 }
 
