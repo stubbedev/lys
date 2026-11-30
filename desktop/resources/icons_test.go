@@ -1,6 +1,7 @@
 package resources_test
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -8,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // brandIcons are the bundled logos that are no Lucide glyph: Simple
@@ -46,5 +49,44 @@ func TestBundledLicencesMatchTheSets(t *testing.T) {
 	}
 	if want := []string{"LUCIDE-LICENSE", "SIMPLE-ICONS-LICENSE"}; !slices.Equal(licences, want) {
 		t.Errorf("licences = %v, want %v", licences, want)
+	}
+}
+
+func bundledIcon(t *testing.T, name string) string {
+	t.Helper()
+	data, err := fs.ReadFile(resources.Icons, path.Join(resources.IconsDir, name+".svg"))
+	if err != nil {
+		t.Fatalf("the bundle holds no %s: %v", name, err)
+	}
+	return string(data)
+}
+
+func formatMarker() string { return fmt.Sprintf("<?lys-format %d?>\n", icons.FormatVersion) }
+
+func TestBundledSymbolicIconsCarryTheCurrentFormat(t *testing.T) {
+	entries, err := fs.ReadDir(resources.Icons, resources.IconsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		name := strings.TrimSuffix(e.Name(), path.Ext(e.Name()))
+		svg := bundledIcon(t, name)
+		if render.IsStatefulSVG([]byte(svg)) {
+			continue
+		}
+		if !strings.HasPrefix(svg, formatMarker()) || !strings.Contains(svg, "gpa:version='1'") {
+			t.Errorf("%s is no conversion in lys's format %d at gpa:version 1", name, icons.FormatVersion)
+		}
+	}
+}
+
+func TestTheAccessibilityIconIsAStrokeSourcedConversion(t *testing.T) {
+	svg := bundledIcon(t, "ld-accessibility-symbolic")
+	if !strings.HasPrefix(svg, formatMarker()) {
+		t.Errorf("ld-accessibility-symbolic does not start with %q", formatMarker())
+	}
+	_, source, ok := strings.Cut(svg, "<metadata>")
+	if !ok || !strings.Contains(source, "</metadata>") || !strings.Contains(source, "stroke-width=") {
+		t.Error("ld-accessibility-symbolic carries no stroke source to snap its strokes from")
 	}
 }

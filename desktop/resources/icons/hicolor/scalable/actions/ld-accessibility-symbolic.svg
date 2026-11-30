@@ -1,6 +1,16 @@
+<?lys-format 4?>
 <svg width='16' height='16'
      xmlns:gpa='https://www.gtk.org/grappa'
-     gpa:version='2'>
+     gpa:version='1'>
+  <metadata>
+    <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'>
+      <path d='M11.33 2.67C11.33 3.03 11.03 3.33 10.67 3.33C10.30 3.33 10.00 3.03 10.00 2.67C10.00 2.30 10.30 2.00 10.67 2.00C11.03 2.00 11.33 2.30 11.33 2.67Z' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M12.00 12.67L12.67 8.00L8.67 8.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M3.33 5.33L5.33 3.33L9.00 5.33L7.43 7.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M2.83 9.67C2.44 10.92 2.83 12.29 3.82 13.15C4.81 14.02 6.22 14.22 7.41 13.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M9.17 11.67C9.56 10.41 9.17 9.04 8.18 8.18C7.19 7.32 5.78 7.11 4.59 7.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+    </svg>
+  </metadata>
   <path d='M12.00 2.67Q12.00 3.22 11.61 3.61Q11.22 4.00 10.67 4.00Q10.11 4.00 9.72 3.61Q9.33 3.22 9.33 2.67Q9.33 2.11 9.72 1.72Q10.11 1.33 10.67 1.33Q11.22 1.33 11.61 1.72Q12.00 2.11 12.00 2.67ZM10.67 2.67L10.67 2.67L10.67 2.67L10.67 2.67L10.67 2.67Z'
 stroke='none'
 fill='rgb(0,0,0)'

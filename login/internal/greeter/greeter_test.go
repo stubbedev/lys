@@ -1,8 +1,10 @@
 package greeter
 
 import (
+	"bytes"
 	"errors"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -11,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/desktop/useraccount"
@@ -541,28 +544,31 @@ func TestResolveCursor(t *testing.T) {
 	}
 }
 
-// The embedded glyphs land in the icon directory under their theme
-// names, so the widgets load them by name.
+// The bundled glyphs land in the icon directory under their theme
+// names, so the widgets load them by name: every theme icon the greeter
+// draws, the accessibility button's included, is the shared bundle's.
 func TestWriteIcons(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "icons")
 	if err := writeIcons(dir); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range themeIcons() {
-		if _, err := os.Stat(filepath.Join(dir, name+".svg")); err != nil {
+	names := themeIcons()
+	if !slices.Contains(names, accessibilityIcon) {
+		t.Fatalf("the greeter draws %v, not the %s button", names, accessibilityIcon)
+	}
+	for _, name := range names {
+		got, err := os.ReadFile(filepath.Join(dir, name+".svg"))
+		if err != nil {
 			t.Errorf("%s: %v", name, err)
+			continue
 		}
-	}
-}
-
-func TestEveryEmbeddedGlyphIsAThemeIcon(t *testing.T) {
-	entries, err := embeddedIcons.ReadDir("assets")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range entries {
-		if !slices.Contains(themeIcons(), strings.TrimSuffix(e.Name(), ".svg")) {
-			t.Errorf("assets/%s is embedded but no theme icon draws it", e.Name())
+		want, err := resources.Icons.ReadFile(path.Join(resources.IconsDir, name+".svg"))
+		if err != nil {
+			t.Errorf("%s is not in the shared bundle: %v", name, err)
+			continue
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("%s is written otherwise than the shared bundle holds it", name)
 		}
 	}
 }

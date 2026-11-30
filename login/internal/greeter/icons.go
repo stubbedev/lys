@@ -1,7 +1,6 @@
 package greeter
 
 import (
-	"embed"
 	"errors"
 	"fmt"
 	"log"
@@ -19,15 +18,10 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// embeddedIcons holds the glyph the shared bundle does not.
-//
-//go:embed assets/*.svg
-var embeddedIcons embed.FS
-
 const accessibilityIcon = "ld-accessibility-symbolic"
 
 // themeIcons are the theme icons the greeter draws, each from the shared
-// bundle or assets/<name>.svg: pre-login there is no icon theme to rely on.
+// bundle: pre-login there is no icon theme to rely on.
 func themeIcons() []string {
 	return slices.Concat(buttonIcons(), lockview.Icons())
 }
@@ -83,7 +77,7 @@ func iconsDir(env xdg.Env) (string, error) {
 	return dir, nil
 }
 
-// installIcons is install_icons: the embedded glyphs written to
+// installIcons is install_icons: the bundled glyphs written to
 // iconsDir and that directory put first on the icon search path, so the
 // widgets load them by name and recolor them as symbolic.
 func installIcons() error {
@@ -99,13 +93,6 @@ func installIcons() error {
 	return nil
 }
 
-func iconSVG(name, file string) ([]byte, error) {
-	if name == accessibilityIcon {
-		return embeddedIcons.ReadFile("assets/" + file)
-	}
-	return resources.Icons.ReadFile(path.Join(resources.IconsDir, file))
-}
-
 // writeIcons materializes the glyph of every theme icon into dir.
 func writeIcons(dir string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -113,9 +100,9 @@ func writeIcons(dir string) error {
 	}
 	for _, name := range themeIcons() {
 		file := name + ".svg"
-		data, err := iconSVG(name, file)
+		data, err := resources.Icons.ReadFile(path.Join(resources.IconsDir, file))
 		if err != nil {
-			return fmt.Errorf("greeter: embedded icon %s: %w", name, err)
+			return fmt.Errorf("greeter: bundled icon %s: %w", name, err)
 		}
 		if err := atomicfile.WriteFile(filepath.Join(dir, file), data, 0o600); err != nil {
 			return fmt.Errorf("greeter: icon %s: %w", file, err)
