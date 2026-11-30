@@ -86,6 +86,7 @@ func newWindow(k *kit, cfg *config.Config, after func(time.Duration, func())) *w
 	w.finder = newSettingSearch(w.index)
 	w.stack = widget.NewStack()
 	w.stack.SetTransition(widget.StackCrossfade, pageTransition)
+	w.stack.SetHomogeneous(false)
 	w.results = newSearchResults(k, w.jump)
 	w.stack.Add(searchPage, w.results)
 	first := firstPage(w.sections)

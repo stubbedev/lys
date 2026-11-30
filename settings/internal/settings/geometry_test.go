@@ -359,16 +359,11 @@ func styledWindowOn(t *testing.T, d desktop, configYAML string) *window {
 }
 
 // styledWindowOf is styledWindowOn over the kit k. Its timers run at
-// once, a switch's cleanup and a rest's build ahead, but for the pages
-// beside the open one, built once the window is idle, which no layout
-// it checks waits for.
+// once: a switch's cleanup, a rest's build ahead and the pages beside the
+// open one, built ahead once the window is idle.
 func styledWindowOf(k *kit) *window {
 	cfg := k.store.svc.Config()
-	win := newWindow(k, cfg, func(d time.Duration, fn func()) {
-		if d < aheadIdle {
-			fn()
-		}
-	})
+	win := newWindow(k, cfg, func(_ time.Duration, fn func()) { fn() })
 	win.stack.SetTransition(widget.StackNone, 0)
 	apptheme.New(cfg).Attach(win.root)
 	return win
@@ -417,7 +412,7 @@ func TestPathFieldsShareOneWidthAndTheirPagesFitANarrowWindow(t *testing.T) {
 						}
 					}
 				}
-				if past := overflow(t, win); len(past) > 0 {
+				if past := overflow(t, win, narrowWindowWidth); len(past) > 0 {
 					t.Errorf("%s at %dpx: these reach past the window: %v", id, narrowWindowWidth, past)
 				}
 			}
@@ -425,9 +420,9 @@ func TestPathFieldsShareOneWidthAndTheirPagesFitANarrowWindow(t *testing.T) {
 	}
 }
 
-// overflow is the controls on win's page, laid out narrowWindowWidth
-// wide, reaching past the window's right edge.
-func overflow(t *testing.T, win *window) []string {
+// overflow is the controls on win's page, laid out width wide, reaching
+// past the window's right edge.
+func overflow(t *testing.T, win *window, width int) []string {
 	t.Helper()
 	id := win.pageID
 	var out []string
@@ -437,7 +432,7 @@ func overflow(t *testing.T, win *window) []string {
 			return
 		}
 		controls++
-		if b := x.(widget.Boundser).Bounds(); b.X+b.W > narrowWindowWidth {
+		if b := x.(widget.Boundser).Bounds(); b.X+b.W > width {
 			out = append(out, fmt.Sprintf("%T at %v", x, b))
 		}
 	})
@@ -445,6 +440,29 @@ func overflow(t *testing.T, win *window) []string {
 		t.Fatalf("the %s page laid out no control", id)
 	}
 	return out
+}
+
+// At styling scale 2 a page wider than the window, built ahead and
+// hidden, leaves the narrow page open inside the window: the page stack
+// is as wide as the page it shows, not as its widest.
+func TestAWidePageBuiltAheadLeavesANarrowOpenPageInsideTheWindow(t *testing.T) {
+	win := styledWindowOn(t, desktop{}, "styling:\n  scale: 2\n")
+	win.show("osd")
+	win.buildAhead(aheadPointed, "bar")
+	layOut(win, windowWidth)
+	wide, ok := win.pages["bar"]
+	if !ok {
+		t.Fatal("the bar page was not built ahead")
+	}
+	if got, room := wide.Measure(widget.Row, widget.Unknown).Min, windowWidth-win.stack.Bounds().X; got <= room {
+		t.Fatalf("the bar page needs %dpx at scale 2, want it wider than the %dpx the window gives its pages", got, room)
+	}
+	if b := win.stack.Bounds(); b.X+b.W > windowWidth {
+		t.Errorf("the page stack spans %v, past the %dpx window", b, windowWidth)
+	}
+	if past := overflow(t, win, windowWidth); len(past) > 0 {
+		t.Errorf("osd at %dpx: these reach past the window: %v", windowWidth, past)
+	}
 }
 
 // cutTitles are the shown row titles under page narrower than their

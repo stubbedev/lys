@@ -3,6 +3,8 @@ package widget
 import (
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/render"
 )
 
 func sizedStack() *Stack {
@@ -96,5 +98,53 @@ func TestStackSizeSettingsReadBack(t *testing.T) {
 	s.SetInterpolateSize(true)
 	if s.Homogeneous() || !s.InterpolateSize() {
 		t.Errorf("set: homogeneous %v interpolate %v, want false/true", s.Homogeneous(), s.InterpolateSize())
+	}
+}
+
+// shownPagesFrame lays root out in a 500x500 window the way its frame
+// does: measured across the window's width, then arranged in it.
+func shownPagesFrame(root Widget) {
+	root.Measure(Row, Unknown)
+	root.Measure(Column, 500)
+	root.Arrange(render.Rect{W: 500, H: 500})
+}
+
+// TestAStackSizedToItsPageMeasuresAHiddenPageAhead pins the hidden
+// page's layout under homogeneous off: a page laid out hidden is
+// measured as it would show, so the switch to it measures nothing anew,
+// yet only the visible page sizes the stack; a page that changes while
+// hidden is measured again before it shows.
+func TestAStackSizedToItsPageMeasuresAHiddenPageAhead(t *testing.T) {
+	wide := NewBox(Row, 0, 0).Append(newStub(400, 30), false)
+	s := NewStack().Add("narrow", newStub(100, 30)).Add("wide", wide)
+	s.SetHomogeneous(false)
+	root := NewBox(Column, 0, 0).Append(s, true)
+	arrangeTree(t, root, 500, 500)
+	shownPagesFrame(root)
+	if got := s.Measure(Row, Unknown).Nat; got != 100 {
+		t.Errorf("the stack showing the narrow page requests %d px across, want its 100, the wide page hidden", got)
+	}
+	measured := MeasureCount(wide)
+	if measured == 0 {
+		t.Error("the hidden page was never measured")
+	}
+	s.Show("wide")
+	shownPagesFrame(root)
+	if got := s.Measure(Row, Unknown).Nat; got != 400 {
+		t.Errorf("the stack showing the wide page requests %d px across, want its 400", got)
+	}
+	if got := MeasureCount(wide) - measured; got != 0 {
+		t.Errorf("the switch to the page laid out hidden measured it %d times anew, want none", got)
+	}
+	s.Show("narrow")
+	shownPagesFrame(root)
+	measured = MeasureCount(wide)
+	wide.Append(newStub(50, 30), false)
+	shownPagesFrame(root)
+	if MeasureCount(wide) == measured {
+		t.Error("a hidden page that changed was not measured again before it shows")
+	}
+	if got := s.Measure(Row, Unknown).Nat; got != 100 {
+		t.Errorf("the hidden page's change sized the stack to %d px across, want the narrow page's 100", got)
 	}
 }

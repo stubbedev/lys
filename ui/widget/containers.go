@@ -316,21 +316,23 @@ func (s *Stack) Visible() string {
 // Measure reports the widest request of its children - or, sized to
 // its visible page, that page's, tweened from the page leaving while an
 // interpolating switch runs - inside the stack's CSS box (GtkStack's
-// padding, border and min sizes).
+// padding, border and min sizes). Every page is measured either way, as
+// every page is arranged: a hidden page is laid out as it would show, so
+// a switch to it measures nothing anew.
 func (s *Stack) Measure(axis Axis, forSize int) Sizes {
 	if sz, ok := s.measureHit(axis, forSize); ok {
 		return sz
 	}
 	v := s.style(s)
 	return s.measureStore(axis, forSize, measureBox(v, boxOf(v, render.Insets{}), axis, forSize, func(axis Axis, forSize int) Sizes {
+		var widest Sizes
+		for _, name := range s.order {
+			widest = widest.widest(measureChild(s, s.kids[name], axis, forSize))
+		}
 		if s.heterogeneous {
 			return s.visibleRequest(axis, forSize)
 		}
-		var req Sizes
-		for _, name := range s.order {
-			req = req.widest(measureChild(s, s.kids[name], axis, forSize))
-		}
-		return req
+		return widest
 	}))
 }
 
