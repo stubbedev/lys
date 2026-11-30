@@ -117,6 +117,23 @@ func (d *Device) retireFrameBuffers(fb *frameBuffers) {
 	d.spareFrameBuffers = append(d.spareFrameBuffers, fb)
 }
 
+// AwaitRoom blocks on the oldest submissions' fences until Render has
+// room for another frame, and returns at once when it has: the wait a
+// window makes for its frame callback, for a caller with none to wait
+// on after ErrBusy.
+func (d *Device) AwaitRoom() error {
+	d.reap(false)
+	for d.framesBusy() {
+		if len(d.inflight) == 0 {
+			return fmt.Errorf("gpu: frames are at their bound (%d segments, %d spare) with none in flight", d.frameBufferCount, len(d.spareFrameBuffers))
+		}
+		if err := d.waitOldest(); err != nil {
+			return err
+		}
+	}
+	return d.checkLost()
+}
+
 func (d *Device) framesBusy() bool {
 	inUse := d.frameBufferCount - len(d.spareFrameBuffers)
 	if d.current != nil {

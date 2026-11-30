@@ -154,7 +154,7 @@ func TestFramesInFlightKeepTheirOwnMemory(t *testing.T) {
 		rec.PaintGradient(render.Rect{X: 8, Y: 8, W: 8, H: 8}, render.Corners{}, render.Gradient{Stops: []render.GradientStop{{Pos: 0, Color: stop}, {Pos: 1, Color: stop}}})
 		err = d.Render(rec.Recording(), tg)
 		for errors.Is(err, ErrBusy) {
-			if err := d.waitOldest(); err != nil {
+			if err := d.AwaitRoom(); err != nil {
 				t.Fatal(err)
 			}
 			err = d.Render(rec.Recording(), tg)

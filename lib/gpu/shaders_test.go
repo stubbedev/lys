@@ -43,4 +43,18 @@ func TestShadersAreCurrent(t *testing.T) {
 			t.Errorf("shaders/%s.color.frag.spv is stale: run go generate ./gpu", name)
 		}
 	}
+	for macro, kind := range map[string]uint32{"kindRect": kindRect, "kindTexture": kindTexture, "kindCrossFade": kindCrossFade, "kindCrossFadeOver": kindCrossFadeOver} {
+		out := filepath.Join(t.TempDir(), macro+".spv")
+		cmd := exec.Command("glslangValidator", "-V", "--quiet", "-Os", "-DKIND="+macro, "-o", out, filepath.Join("shaders", "prim.frag"))
+		if msg, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("compiling prim.frag for %s: %v\n%s", macro, err, msg)
+		}
+		got, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, primFragCode(kind)) {
+			t.Errorf("the prim.frag SPIR-V of %s is stale: run go generate ./gpu", macro)
+		}
+	}
 }

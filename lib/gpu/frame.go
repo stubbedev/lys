@@ -31,10 +31,13 @@ const (
 
 // step is one GPU operation of a frame, recorded in order.
 type step struct {
-	kind         stepKind
-	dst, src     *surface
-	tex, tex2    *surface
-	pipe         pipe
+	kind      stepKind
+	dst, src  *surface
+	tex, tex2 *surface
+	pipe      pipe
+	// only is the kind of every prim the draw holds, kindAny for
+	// several.
+	only         uint32
 	first, count uint32
 	offset       int
 	region       image.Rectangle
@@ -346,8 +349,8 @@ func (f *frame) drawOn2(s render.State, tex, tex2 *surface, pp pipe, p prim) {
 }
 
 // drawRounded adds p, drawn into dst sampling tex and tex2 (nil for
-// none) through the pipeline pp under the rounded clip round, to the
-// frame, joining the previous draw when it shares all of them.
+// none) through the pipe pp under the rounded clip round, to the frame,
+// joining the previous draw when it shares all of them.
 func (f *frame) drawRounded(dst *surface, round render.RoundedClip, tex, tex2 *surface, pp pipe, p prim) {
 	reads, known := f.sampled, f.sampledKnown || tex == nil && tex2 == nil
 	f.sampled, f.sampledKnown = image.Rectangle{}, false
@@ -374,17 +377,31 @@ func (f *frame) drawRounded(dst *surface, round render.RoundedClip, tex, tex2 *s
 	covers := dst == &f.target.s && !round.Active() && p.covers(pp, dst.w, dst.h)
 	if n := len(f.steps); n > 0 && !covers {
 		last := &f.steps[n-1]
-		if last.kind == stepDraw && last.dst == dst && last.at == dst.origin && last.pipe == pp && last.round == round && samplesJoin(last.tex, last.texAt, tex) && samplesJoin(last.tex2, last.tex2At, tex2) {
+		if last.kind == stepDraw && last.dst == dst && last.at == dst.origin && last.pipe == pp && last.round == round && kindsJoin(last.only, p.info[0]) && samplesJoin(last.tex, last.texAt, tex) && samplesJoin(last.tex2, last.tex2At, tex2) {
 			last.texAt, last.tex2At = originOr(last.tex, last.texAt, tex), originOr(last.tex2, last.tex2At, tex2)
 			last.tex, last.tex2 = cmp.Or(last.tex, tex), cmp.Or(last.tex2, tex2)
 			last.region = last.region.Union(area)
 			last.reads, last.readsKnown = last.reads.Union(reads), last.readsKnown && known
 			last.count++
+			if last.only != p.info[0] {
+				last.only = kindAny
+			}
 			return
 		}
 	}
-	f.steps = append(f.steps, step{kind: stepDraw, dst: dst, round: round, tex: tex, tex2: tex2, pipe: pp, first: count(f.prims) - 1, count: 1, region: area, covers: covers, reads: reads, readsKnown: known, at: dst.origin, texAt: originOr(nil, image.Point{}, tex), tex2At: originOr(nil, image.Point{}, tex2)})
+	f.steps = append(f.steps, step{kind: stepDraw, dst: dst, round: round, tex: tex, tex2: tex2, pipe: pp, only: p.info[0], first: count(f.prims) - 1, count: 1, region: area, covers: covers, reads: reads, readsKnown: known, at: dst.origin, texAt: originOr(nil, image.Point{}, tex), tex2At: originOr(nil, image.Point{}, tex2)})
 }
+
+// kindsJoin reports whether a prim of kind joins a draw of only (kindAny
+// for several kinds): any kind joins one but a cross-fade, which blends
+// two layers over the whole of a page and so draws alone, through the
+// pipeline of its kind.
+func kindsJoin(only, kind uint32) bool {
+	return only == kind || !crossFade(only) && !crossFade(kind)
+}
+
+// crossFade reports whether kind is one of the cross-fades.
+func crossFade(kind uint32) bool { return kind == kindCrossFade || kind == kindCrossFadeOver }
 
 // copyStep copies the device rect r of src into dst, as far as both
 // hold it: a surface stands only over its own extent.
@@ -698,7 +715,7 @@ func (f *frame) record(cb vk.CommandBuffer, final bool) {
 				f.begin(cb, st.dst, f.passArea(i))
 				pass, pipe, tex, tex2 = st.dst, 0, nil, nil
 			}
-			want := d.pipelineOf(st.pipe)
+			want := d.primPipeline(st.pipe, st.only)
 			if pipe != want {
 				d.cmds.CmdBindPipeline(cb, vk.PipelineBindPointGraphics, want)
 				pipe = want

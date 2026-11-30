@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"image"
 	"os"
-	"runtime"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -564,7 +563,9 @@ func (d *Frames) play(t testing.TB, l *render.List, carry []gpu.Carry) (gpu.Fram
 		err := d.dev.Render(l, d.tg[d.cur], carry...)
 		submit = time.Since(began)
 		if errors.Is(err, gpu.ErrBusy) {
-			runtime.Gosched()
+			if err := d.dev.AwaitRoom(); err != nil {
+				t.Fatalf("wait for the GPU to take a frame: %v", err)
+			}
 			continue
 		}
 		if err != nil {

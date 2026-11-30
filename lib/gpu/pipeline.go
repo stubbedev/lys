@@ -2,7 +2,9 @@ package gpu
 
 import (
 	"fmt"
+	"math"
 	"runtime"
+	"slices"
 	"unsafe"
 
 	"github.com/stubbedev/lys/lib/third_party/vk"
@@ -14,17 +16,17 @@ const maxSurfaces = 1024
 
 // pipelines are what drawing primitives needs, made once per device:
 // the render pass every surface draws in, the primitive pipelines
-// (source-over and replace), and the descriptor plumbing.
+// (primSpecs'), and the descriptor plumbing.
 type pipelines struct {
-	pass        vk.RenderPass
-	primLayout  vk.DescriptorSetLayout
-	texLayout   vk.DescriptorSetLayout
-	layout      vk.PipelineLayout
-	over        vk.Pipeline
-	replace     vk.Pipeline
-	sampler     vk.Sampler
-	descPool    vk.DescriptorPool
-	primModules [2]vk.ShaderModule
+	pass       vk.RenderPass
+	primLayout vk.DescriptorSetLayout
+	texLayout  vk.DescriptorSetLayout
+	layout     vk.PipelineLayout
+	prim       [len(primSpecs)]vk.Pipeline
+	sampler    vk.Sampler
+	descPool   vk.DescriptorPool
+	primVert   vk.ShaderModule
+	primFrags  [len(primKinds)]vk.ShaderModule
 }
 
 func (d *Device) createPipelines() error {
@@ -174,20 +176,28 @@ func (d *Device) shaderModule(spv []byte) (vk.ShaderModule, error) {
 	return m, nil
 }
 
-// createPrimPipelines makes the primitive pipelines (pipe).
+// createPrimPipelines makes the primitive pipelines (primSpecs).
 func (d *Device) createPrimPipelines() error {
 	var err error
-	if d.primModules[0], err = d.shaderModule(primVert); err != nil {
+	if d.primVert, err = d.shaderModule(primVert); err != nil {
 		return err
 	}
-	if d.primModules[1], err = d.shaderModule(primFrag); err != nil {
-		return err
+	for i, kind := range primKinds {
+		if d.primFrags[i], err = d.shaderModule(primFragCode(kind)); err != nil {
+			return err
+		}
 	}
-	if d.over, err = d.graphicsPipeline(d.primModules, d.layout, d.pass, blendOver); err != nil {
-		return err
+	for i, spec := range primSpecs {
+		blend := blendOver
+		if spec.pipe == pipeReplace {
+			blend = blendNone
+		}
+		frag := d.primFrags[slices.Index(primKinds[:], spec.kind)]
+		if d.prim[i], err = d.graphicsPipeline([2]vk.ShaderModule{d.primVert, frag}, d.layout, d.pass, blend); err != nil {
+			return err
+		}
 	}
-	d.replace, err = d.graphicsPipeline(d.primModules, d.layout, d.pass, blendNone)
-	return err
+	return nil
 }
 
 const rgbaMask = vk.ColorComponentFlags(vk.ColorComponentRBit | vk.ColorComponentGBit | vk.ColorComponentBBit | vk.ColorComponentABit)
@@ -238,8 +248,7 @@ func (d *Device) specializedPipeline(modules [2]vk.ShaderModule, layout vk.Pipel
 	return p, nil
 }
 
-// pipe names a primitive pipeline: how a prim's color meets the
-// surface's.
+// pipe names how a prim's color meets the surface's.
 type pipe uint8
 
 const (
@@ -249,22 +258,82 @@ const (
 	pipeReplace
 )
 
-// pipelineOf is pp's pipeline.
-func (d *Device) pipelineOf(pp pipe) vk.Pipeline {
-	if pp == pipeReplace {
-		return d.replace
+// kindAny stands for every kind: a draw of several, and the fragment
+// shader that draws them all.
+const kindAny = math.MaxUint32
+
+// primKinds are the kinds the primitive fragment shader is compiled
+// for: prim.frag as it is for kindAny, and with KIND, optimized, for
+// each other (shaders.go). A shader of one kind holds only that kind's
+// code, where a CPU driver such as lavapipe runs every kind's on each
+// pixel it shades: there a clear of a whole 2880x1800 surface costs a
+// quarter of what it does through the shader of every kind, and the
+// pipeline compiles in a thirtieth of the time. The kinds with shaders
+// of their own are those a draw spreads over a whole surface alone:
+// clears and fills, layers and pages composited, and cross-fades.
+var primKinds = [...]uint32{kindAny, kindRect, kindTexture, kindCrossFade, kindCrossFadeOver}
+
+// primFragCode is the fragment shader for kind, one of primKinds.
+func primFragCode(kind uint32) []byte {
+	switch kind {
+	case kindAny:
+		return primFrag
+	case kindRect:
+		return primRectFrag
+	case kindTexture:
+		return primTextureFrag
+	case kindCrossFade:
+		return primCrossFadeFrag
+	case kindCrossFadeOver:
+		return primCrossFadeOverFrag
 	}
-	return d.over
+	panic(fmt.Sprintf("gpu: no primitive fragment shader for kind %d", kind))
+}
+
+// primSpecs are the primitive pipelines: each pipe's of every kind, and
+// for a draw whose prims are all of one of primKinds, the pipe's of it.
+var primSpecs = [...]struct {
+	pipe pipe
+	kind uint32
+}{
+	{pipeOver, kindAny},
+	{pipeReplace, kindAny},
+	{pipeOver, kindRect},
+	{pipeReplace, kindRect},
+	{pipeOver, kindTexture},
+	{pipeReplace, kindTexture},
+	{pipeOver, kindCrossFadeOver},
+	{pipeReplace, kindCrossFade},
+}
+
+// primPipeline is the pipeline that draws prims through pp: the one of
+// kind where there is one, else pp's of every kind. kind is kindAny for
+// a draw of several kinds.
+func (d *Device) primPipeline(pp pipe, kind uint32) vk.Pipeline {
+	return d.prim[primSpec(pp, kind)]
+}
+
+// primSpec is primPipeline's index in primSpecs.
+func primSpec(pp pipe, kind uint32) int {
+	for i, spec := range primSpecs {
+		if spec.pipe == pp && spec.kind == kind {
+			return i
+		}
+	}
+	if kind == kindAny {
+		panic(fmt.Sprintf("gpu: no primitive pipeline of every kind for pipe %d", pp))
+	}
+	return primSpec(pp, kindAny)
 }
 
 func (d *Device) destroyPipelines() {
 	c, dev := d.cmds, d.device
-	for _, p := range []vk.Pipeline{d.over, d.replace} {
+	for _, p := range d.prim {
 		if p != 0 {
 			c.DestroyPipeline(dev, p, nil)
 		}
 	}
-	for _, m := range d.primModules {
+	for _, m := range append(d.primFrags[:], d.primVert) {
 		if m != 0 {
 			c.DestroyShaderModule(dev, m, nil)
 		}

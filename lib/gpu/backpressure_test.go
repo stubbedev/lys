@@ -188,3 +188,64 @@ func TestTheProcessCPUTimeAdvancesWithTheWorkTheProcessDoes(t *testing.T) {
 		}
 	}
 }
+
+// AwaitRoom waits for the oldest submissions until Render takes a frame
+// again, and no further: a frame at the bound waits once a submission
+// it can retire is in flight, and none at all once there is room.
+func TestAwaitRoomWaitsUntilRenderTakesAFrame(t *testing.T) {
+	d := openDevice(t)
+	tg := newTarget(t, d, 16, 16)
+	rec := render.NewRecorder(16, 16, 1, 1)
+	if err := d.Render(rec.Recording(), tg); err != nil {
+		t.Fatal(err)
+	}
+	count := d.frameBufferCount
+	d.frameBufferCount += maxFrameBuffers
+	if !d.framesBusy() {
+		t.Fatalf("%d segments with %d spare and %d submissions in flight are not at the bound", d.frameBufferCount, len(d.spareFrameBuffers), len(d.inflight))
+	}
+	err := d.AwaitRoom()
+	d.frameBufferCount = count
+	if err == nil {
+		t.Error("AwaitRoom with frames at their bound and none it can retire returned no error")
+	}
+	if err := d.Finish(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := d.Render(rec.Recording(), tg); err != nil {
+		t.Fatal(err)
+	}
+	count = d.frameBufferCount
+	inUse := d.frameBufferCount - len(d.spareFrameBuffers)
+	if d.current != nil {
+		inUse--
+	}
+	d.frameBufferCount += maxFrameBuffers - frameReserve + 1 - inUse
+	if !d.framesBusy() || len(d.inflight) == 0 {
+		t.Fatalf("%d segments with %d spare and %d submissions in flight are not at the bound", d.frameBufferCount, len(d.spareFrameBuffers), len(d.inflight))
+	}
+	waits := d.BlockingWaits()
+	err = d.AwaitRoom()
+	busy := d.framesBusy()
+	d.frameBufferCount = count
+	if err != nil {
+		t.Fatal(err)
+	}
+	if busy {
+		t.Error("AwaitRoom returned with Render still at its bound")
+	}
+	if n := d.BlockingWaits() - waits; n > 1 {
+		t.Errorf("AwaitRoom waited %d times for one submission", n)
+	}
+	waits = d.BlockingWaits()
+	if err := d.AwaitRoom(); err != nil {
+		t.Fatal(err)
+	}
+	if n := d.BlockingWaits() - waits; n != 0 {
+		t.Errorf("AwaitRoom with room waited %d times", n)
+	}
+	if err := d.Render(rec.Recording(), tg); err != nil {
+		t.Errorf("Render after AwaitRoom: %v", err)
+	}
+}

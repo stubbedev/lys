@@ -588,7 +588,13 @@ float mappedRow(vec3 r, vec2 q) {
 void main() {
     Prim p = vPrim;
     vec2 px = gl_FragCoord.xy + frame.origin;
+#ifdef KIND
+    // Compiled for one kind (gpu's primKinds): the optimizer keeps
+    // only its case.
+    const uint kind = KIND;
+#else
     uint kind = p.info.x;
+#endif
     uint alpha = p.info.y;
     float bright = uintBitsToFloat(p.info.z);
     uint flags = p.info.w;

@@ -64,7 +64,7 @@ func renderBench(b *testing.B, d *Device, rec *render.Canvas, tg *Target) {
 		if !errors.Is(err, ErrBusy) {
 			b.Fatal(err)
 		}
-		if err := d.Finish(); err != nil {
+		if err := d.AwaitRoom(); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -220,3 +220,59 @@ func BenchmarkCompositorFrameFourUploads(b *testing.B) { benchCompositor(b, 6, 4
 // BenchmarkCompositorFrameRetires releases three surfaces a frame, each
 // taking a sync_file as a linux-drm-syncobj release point does.
 func BenchmarkCompositorFrameRetires(b *testing.B) { benchCompositor(b, 6, 1, 3) }
+
+// benchFade is a page cross-fade frame at the owner's laptop size,
+// 2880x1800: the two kept pages, cards and rows over transparency,
+// blended over the window background at t.
+func benchFade(b *testing.B) func(cv *render.Canvas, t float64) {
+	b.Helper()
+	paint := benchScene(b)
+	var pages [2]*render.Layer
+	return func(cv *render.Canvas, t float64) {
+		whole := cv.Rect()
+		cv.Clear(whole, render.RGBA(16, 18, 24, 255))
+		for i := range pages {
+			if cv.ReuseLayer(pages[i], whole) {
+				continue
+			}
+			pages[i] = cv.Layer(pages[i], whole)
+			pc := pages[i].Canvas()
+			paint(pc)
+			pc.RoundedRect(render.Rect{X: 200 + 900*i, Y: 300, W: 1200, H: 1100}, 24, render.RGBA(40, 120, 200, 255))
+		}
+		cv.CompositeCrossFade(pages[0], pages[1], whole, t)
+	}
+}
+
+const fadeW, fadeH = 2880, 1800
+
+func BenchmarkCrossFadeGPU(b *testing.B) {
+	d := openDevice(b)
+	fade := benchFade(b)
+	tg, err := d.NewOffscreen(fadeW, fadeH)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer tg.Close()
+	rec := render.NewRecorder(fadeW, fadeH, 1, 1)
+	step := 0
+	for b.Loop() {
+		rec.ResetRecorder(fadeW, fadeH, 1, 1)
+		fade(rec, float64(step%16+1)/17)
+		step++
+		renderBench(b, d, rec, tg)
+		if err := d.Finish(); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkCrossFadeCPU(b *testing.B) {
+	fade := benchFade(b)
+	cv := render.New(make([]byte, render.Stride(fadeW)*fadeH), render.Stride(fadeW), fadeW, fadeH)
+	step := 0
+	for b.Loop() {
+		fade(cv, float64(step%16+1)/17)
+		step++
+	}
+}

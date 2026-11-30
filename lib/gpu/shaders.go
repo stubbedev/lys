@@ -26,12 +26,28 @@ import _ "embed" // the compiled shaders below
 //go:generate glslangValidator -V --quiet -DCUT -o shaders/glass.cut.frag.spv shaders/glass.frag
 //go:generate glslangValidator -V --quiet -DCUT -DCOLOR -o shaders/glass.cut.color.frag.spv shaders/glass.frag
 //go:generate glslangValidator -V --quiet -DCUT -o shaders/fill.cut.frag.spv shaders/fill.frag
+//go:generate glslangValidator -V --quiet -Os -DKIND=kindRect -o shaders/prim.rect.frag.spv shaders/prim.frag
+//go:generate glslangValidator -V --quiet -Os -DKIND=kindTexture -o shaders/prim.texture.frag.spv shaders/prim.frag
+//go:generate glslangValidator -V --quiet -Os -DKIND=kindCrossFade -o shaders/prim.crossfade.frag.spv shaders/prim.frag
+//go:generate glslangValidator -V --quiet -Os -DKIND=kindCrossFadeOver -o shaders/prim.crossfadeover.frag.spv shaders/prim.frag
 
 //go:embed shaders/prim.vert.spv
 var primVert []byte
 
 //go:embed shaders/prim.frag.spv
 var primFrag []byte
+
+//go:embed shaders/prim.rect.frag.spv
+var primRectFrag []byte
+
+//go:embed shaders/prim.texture.frag.spv
+var primTextureFrag []byte
+
+//go:embed shaders/prim.crossfade.frag.spv
+var primCrossFadeFrag []byte
+
+//go:embed shaders/prim.crossfadeover.frag.spv
+var primCrossFadeOverFrag []byte
 
 //go:embed shaders/nv12.comp.spv
 var nv12Comp []byte

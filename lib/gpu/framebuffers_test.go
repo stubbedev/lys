@@ -2,7 +2,6 @@ package gpu
 
 import (
 	"errors"
-	"runtime"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -39,7 +38,9 @@ func TestASegmentsBuffersHoldTheHeaviestFrameAtOnce(t *testing.T) {
 	for range 2 * maxFrameBuffers {
 		err := d.Render(heavy(), tg)
 		for errors.Is(err, ErrBusy) {
-			runtime.Gosched()
+			if err := d.AwaitRoom(); err != nil {
+				t.Fatal(err)
+			}
 			err = d.Render(heavy(), tg)
 		}
 		if err != nil {
