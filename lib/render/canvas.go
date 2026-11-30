@@ -182,6 +182,15 @@ func MapRect(r Rect, num, denom int) Rect {
 // MapRect maps the logical rect r into device pixels on this canvas.
 func (c *Canvas) MapRect(r Rect) Rect { return MapRect(r, c.num, c.denom) }
 
+func (c *Canvas) MapBox(r Rect) Rect {
+	return Rect{
+		X: divFloor(r.X*c.num, c.denom),
+		Y: divFloor(r.Y*c.num, c.denom),
+		W: divCeil(r.W*c.num, c.denom),
+		H: divCeil(r.H*c.num, c.denom),
+	}
+}
+
 // Rect returns the device rect the canvas holds pixels for: the whole
 // canvas, or a layer's bounds within it, which is all that can be drawn
 // onto or read from it.

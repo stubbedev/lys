@@ -365,3 +365,33 @@ func TestDrawPNGRoundTrip(t *testing.T) {
 		t.Errorf("png pixel = %v, want RGB(200,100,50)", got)
 	}
 }
+
+func TestMapBoxKeepsALogicalSizeOneDeviceSizeWhereverItLies(t *testing.T) {
+	for _, s := range [][2]int{{120, 120}, {150, 120}, {180, 120}, {210, 120}, {240, 120}} {
+		cv := NewScaled(nil, 0, 0, 0, s[0], s[1])
+		for _, size := range []int{1, 7, 33, 48} {
+			want := (size*s[0] + s[1] - 1) / s[1]
+			for x := -5; x <= 13; x++ {
+				r := Rect{X: x, Y: x + 1, W: size, H: size}
+				box, cover := cv.MapBox(r), cv.MapRect(r)
+				if box.W != want || box.H != want {
+					t.Errorf("scale %d/%d: %v boxes to %dx%d, want %d", s[0], s[1], r, box.W, box.H, want)
+				}
+				if box.X != cover.X || box.Y != cover.Y || box.X+box.W > cover.X+cover.W || box.Y+box.H > cover.Y+cover.H {
+					t.Errorf("scale %d/%d: box %v of %v leaves the device rect %v it covers", s[0], s[1], box, r, cover)
+				}
+			}
+		}
+	}
+}
+
+func TestMapBoxIsNarrowerThanMapRectOnlyOffTheDeviceGrid(t *testing.T) {
+	cv := NewScaled(nil, 0, 0, 0, 3, 2)
+	if box, cover := cv.MapBox(Rect{X: 2, Y: 2, W: 48, H: 48}), cv.MapRect(Rect{X: 2, Y: 2, W: 48, H: 48}); box != cover {
+		t.Errorf("an origin on the device grid boxes to %v, want MapRect's %v", box, cover)
+	}
+	box, cover := cv.MapBox(Rect{X: 1, Y: 1, W: 48, H: 48}), cv.MapRect(Rect{X: 1, Y: 1, W: 48, H: 48})
+	if box.W != 72 || cover.W != 73 {
+		t.Errorf("off the grid: box %v, cover %v, want 72 inside 73", box, cover)
+	}
+}

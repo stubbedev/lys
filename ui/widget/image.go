@@ -303,7 +303,7 @@ func pictureRequest(nat Size, axis Axis, forSize int) Sizes {
 // while an async load is in flight, nothing after a failure, and
 // otherwise the cached resample for the device rect the policy picked.
 func (im *Image) Paint(cv *render.Canvas) {
-	box := cv.MapRect(im.bounds)
+	box := cv.MapBox(im.bounds)
 	fit, pos := im.placement(cv, box)
 	im.ensureSettled(box, fit)
 	if im.img == nil {
