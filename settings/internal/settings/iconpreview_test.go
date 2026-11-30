@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"bytes"
 	"io/fs"
 	"os"
 	"path"
@@ -78,16 +79,32 @@ func newHostedPreview(t *testing.T, name string) *hostedPreview {
 }
 
 // paint lays the tree out and paints it, as a frame does.
-func (h *hostedPreview) paint() {
+func (h *hostedPreview) paint() []byte { return paintPreviewTree(h.root) }
+
+func paintPreviewTree(root widget.Widget) []byte {
 	const side = 2 * iconPreviewPx
-	h.root.Arrange(render.Rect{W: side, H: side})
-	h.root.Paint(render.New(make([]byte, render.Stride(side)*side), render.Stride(side), side, side))
+	px := make([]byte, render.Stride(side)*side)
+	root.Arrange(render.Rect{W: side, H: side})
+	root.Paint(render.New(px, render.Stride(side), side, side))
+	return px
 }
 
 // wait moves the clock on by d and ticks it.
 func (h *hostedPreview) wait(d time.Duration) {
 	h.now = h.now.Add(d)
 	h.clock.Tick(h.now)
+}
+
+// initial is the index of the preview's icon's initial state among its
+// states, failing t unless the icon declares it by name.
+func (h *hostedPreview) initial(t *testing.T) (at int, states []string) {
+	t.Helper()
+	states = h.p.IconStates()
+	at = slices.Index(states, h.p.InitialIconState())
+	if len(states) < 2 || at < 0 {
+		t.Fatalf("%s declares the states %v and the initial state %q", h.p.Name(), states, h.p.InitialIconState())
+	}
+	return at, states
 }
 
 // The picker offers the bundled animated icons, and searching for
@@ -116,51 +133,50 @@ func TestThePickerOffersTheAnimatedIcons(t *testing.T) {
 }
 
 // A preview of a stateful icon steps through its states one period
-// apart while it is painted, stops while it is hidden, and resumes once
-// it is painted again.
+// apart from the state after its initial one while it is painted, stops
+// while it is hidden, and resumes once it is painted again.
 func TestAStatefulIconPreviewStepsThroughItsStatesWhileShown(t *testing.T) {
 	bundledIcons(t)
 	h := newHostedPreview(t, config.WifiAnimatedIcon)
 	h.paint()
-	states := h.p.IconStates()
-	if len(states) < 2 {
-		t.Fatalf("the animated wifi icon declares the states %v", states)
-	}
+	initial, states := h.initial(t)
+	n := len(states)
 	h.wait(iconStatePeriod - time.Millisecond)
 	if h.p.at != -1 {
 		t.Fatalf("the preview stepped to state %d before a period passed", h.p.at)
 	}
 	h.wait(time.Millisecond)
-	if h.p.at != 0 {
-		t.Fatalf("a period on, the preview is at state %d, want 0", h.p.at)
+	if want := (initial + 1) % n; h.p.at != want {
+		t.Fatalf("a period on, the preview is at state %d, want %d, the one after the initial %d", h.p.at, want, initial)
 	}
 	h.paint()
 	h.wait(iconStatePeriod)
-	if h.p.at != 1 || h.p.Err() != nil {
-		t.Fatalf("two periods on, the preview is at state %d (%v), want 1", h.p.at, h.p.Err())
+	if want := (initial + 2) % n; h.p.at != want || h.p.Err() != nil {
+		t.Fatalf("two periods on, the preview is at state %d (%v), want %d", h.p.at, h.p.Err(), want)
 	}
 	h.p.SetVisible(false)
 	h.paint()
 	h.wait(3 * iconStatePeriod)
-	if h.p.at != 1 || h.p.pending != nil {
-		t.Fatalf("hidden, the preview moved on to state %d (step pending %v)", h.p.at, h.p.pending != nil)
+	if want := (initial + 2) % n; h.p.at != want || h.p.pending != nil {
+		t.Fatalf("hidden, the preview moved on to state %d (step pending %v), want %d", h.p.at, h.p.pending != nil, want)
 	}
 	h.p.SetVisible(true)
 	h.paint()
 	h.wait(iconStatePeriod)
-	if h.p.at != 2 {
-		t.Fatalf("shown again, the preview is at state %d, want 2", h.p.at)
+	if want := (initial + 3) % n; h.p.at != want {
+		t.Fatalf("shown again, the preview is at state %d, want %d", h.p.at, want)
 	}
-	for range len(states) - 2 {
+	for range n - 3 {
 		h.paint()
 		h.wait(iconStatePeriod)
 	}
-	if h.p.at != 0 {
-		t.Errorf("past its last state, the preview is at state %d, want it back at 0", h.p.at)
+	if h.p.at != initial {
+		t.Errorf("a whole tour on, the preview is at state %d, want it back at the initial %d", h.p.at, initial)
 	}
 }
 
-// A preview swapped to another icon starts that icon's tour over.
+// A preview swapped to another icon starts that icon's tour over from
+// that icon's initial state.
 func TestAnIconPreviewStartsOverWithANewIcon(t *testing.T) {
 	bundledIcons(t)
 	h := newHostedPreview(t, config.WifiAnimatedIcon)
@@ -171,9 +187,10 @@ func TestAnIconPreviewStartsOverWithANewIcon(t *testing.T) {
 		t.Fatalf("a new icon kept the tour at state %d (step pending %v)", h.p.at, h.p.pending != nil)
 	}
 	h.paint()
+	initial, states := h.initial(t)
 	h.wait(iconStatePeriod)
-	if h.p.at != 0 {
-		t.Errorf("the new icon's tour is at state %d, want 0", h.p.at)
+	if want := (initial + 1) % len(states); h.p.at != want || h.p.Err() != nil {
+		t.Errorf("the new icon's tour is at state %d (%v), want %d, the one after its initial %d", h.p.at, h.p.Err(), want, initial)
 	}
 }
 
@@ -196,6 +213,49 @@ func TestAStatefulIconPreviewHoldsUnderReducedMotion(t *testing.T) {
 	}
 }
 
+// Reduced motion turned on while a preview tours returns it to the
+// icon's initial state, drawn as a preview started under reduced motion
+// draws it, and it steps no more.
+func TestAStatefulIconPreviewReturnsToItsInitialStateWhenMotionIsReduced(t *testing.T) {
+	bundledIcons(t)
+	t.Cleanup(func() { anim.SetReduced(false) })
+	h := newHostedPreview(t, config.WifiAnimatedIcon)
+	h.paint()
+	initial, _ := h.initial(t)
+	for range 2 {
+		h.wait(iconStatePeriod)
+		h.paint()
+	}
+	if h.p.at == -1 || h.p.at == initial {
+		t.Fatalf("two periods on, the preview is at state %d, want it away from the initial %d", h.p.at, initial)
+	}
+	h.wait(iconStatePeriod)
+	toured := h.paint()
+	anim.SetReduced(true)
+	h.paint()
+	got := h.paint()
+	if h.p.at != -1 || h.p.pending != nil {
+		t.Fatalf("under reduced motion the preview stays at state %d (step pending %v)", h.p.at, h.p.pending != nil)
+	}
+	fresh := newIconPreview(config.WifiAnimatedIcon, iconPreviewPx)
+	root := widget.NewBox(widget.Column, 0, 0)
+	root.Append(fresh, false)
+	t.Cleanup(widget.Host(root, h.clock))
+	paintPreviewTree(root)
+	want := paintPreviewTree(root)
+	if !bytes.Equal(got, want) {
+		t.Error("returned to rest, the preview draws otherwise than one started under reduced motion")
+	}
+	if bytes.Equal(toured, want) {
+		t.Error("the toured state draws as the initial one, so the test proves nothing")
+	}
+	h.wait(3 * iconStatePeriod)
+	h.paint()
+	if h.p.at != -1 {
+		t.Errorf("under reduced motion the preview stepped on to state %d", h.p.at)
+	}
+}
+
 // A plain icon's preview is never moved to a state.
 func TestAPlainIconPreviewNeverSteps(t *testing.T) {
 	bundledIcons(t)
@@ -204,8 +264,8 @@ func TestAPlainIconPreviewNeverSteps(t *testing.T) {
 		h.paint()
 		h.wait(iconStatePeriod)
 	}
-	if h.p.IconStates() != nil || h.p.Err() != nil {
-		t.Fatalf("the plain wifi icon has the states %v (%v)", h.p.IconStates(), h.p.Err())
+	if h.p.IconStates() != nil || h.p.InitialIconState() != "" || h.p.Err() != nil {
+		t.Fatalf("the plain wifi icon has the states %v, initial %q (%v)", h.p.IconStates(), h.p.InitialIconState(), h.p.Err())
 	}
 	if h.p.at != -1 || h.p.pending != nil {
 		t.Errorf("a plain icon's preview stepped to state %d (step pending %v)", h.p.at, h.p.pending != nil)

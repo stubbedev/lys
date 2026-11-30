@@ -3,6 +3,7 @@ package widget
 import (
 	"image"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/stubbedev/lys/lib/icons"
@@ -321,6 +322,17 @@ func (i *Icon) IconStates() []string {
 		return nil
 	}
 	return i.play.icon.States()
+}
+
+func (i *Icon) InitialIconState() string {
+	if i.play.icon == nil {
+		return ""
+	}
+	n := i.play.icon.Initial()
+	if names := i.play.icon.States(); n < len(names) {
+		return names[n]
+	}
+	return strconv.Itoa(n)
 }
 
 func (i *Icon) enterState() {
