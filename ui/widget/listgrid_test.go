@@ -60,8 +60,8 @@ func TestListOffsetsKeepToTheDeviceGrid(t *testing.T) {
 		}
 	}
 	l.setOffset(1 << 20)
-	if want := l.scrollMax(); l.offY != want {
-		t.Errorf("scrolled to the end at %d, want the content's end %d whatever grid it falls on", l.offY, want)
+	if want := l.scrollMax(); l.offY != want || l.offY%2 != 0 {
+		t.Errorf("scrolled to the end at %d, want the scrolled extent's end %d on the device grid", l.offY, want)
 	}
 	SetDeviceScale(l, 120, 120)
 	l.setOffset(37)

@@ -319,6 +319,58 @@ func TestScrollAndSwitchFramesDoBoundedWork(t *testing.T) {
 	}
 }
 
+// wheelToEnd scrolls the page open in win from its top to its end a
+// wheel step a frame, the first pass over its rows, drawing each step.
+func wheelToEnd(t *testing.T, d *frames, win *window) scenario {
+	t.Helper()
+	s := scenario{name: "wheel to the end"}
+	for range 400 {
+		_, before := win.page.Offset()
+		wheelStep(win.page.Scroll)
+		if _, y := win.page.Offset(); y == before {
+			return s
+		}
+		s.frames = append(s.frames, d.frame(t))
+	}
+	t.Fatal("the page still scrolls after 400 wheel steps")
+	return s
+}
+
+// everyStepCopies fails each step of s that repainted the page's view
+// rather than copying it.
+func everyStepCopies(t *testing.T, page string, s scenario) {
+	t.Helper()
+	if len(s.frames) == 0 {
+		t.Fatalf("%s does not scroll", page)
+	}
+	for i, f := range s.frames {
+		if f.Copied != 1 {
+			t.Errorf("%s wheel step %d of %d copied %d of %d moves and painted %d device px, want its view copied", page, i+1, len(s.frames), f.Copied, f.Moves, f.Painted)
+		}
+	}
+}
+
+// The first scroll through a page of dropdowns showing a swatch copies
+// every step (#537): a dropdown's face icon is laid out with the page,
+// so painting a dropdown as it comes into view drops no layout.
+func TestTheFirstScrollOverFaceIconsCopiesEveryStep(t *testing.T) {
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "wm-windows")
+	everyStepCopies(t, "wm-windows", wheelToEnd(t, d, win))
+}
+
+// A wheel step reaching the end of a page whose end falls between
+// device pixels at the owner's scale copies its view (#538), as every
+// step before it does.
+func TestAScrollOntoAPagesEndCopiesItsLastStep(t *testing.T) {
+	for _, page := range []string{"osd", "lock", "dock"} {
+		d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), page)
+		wheelToEnd(t, d, win)
+		win.page.SetOffset(0, 0)
+		settle(t, d)
+		everyStepCopies(t, page, wheelToEnd(t, d, win))
+	}
+}
+
 // TestResizeFocusAndThemeFramesDoBoundedWork is the gate of the
 // interactions a window owes as much as a scroll: an edge drag, a frame
 // a configure, lays the page out once, readies its pixel buffer only as

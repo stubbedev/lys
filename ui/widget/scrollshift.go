@@ -28,13 +28,19 @@ func deviceGridOf(w Widget) int {
 	return denom / a
 }
 
-// onGrid is v at the nearest multiple of g, but limit, the offset's
-// end, which stays reachable wherever it falls.
+// onGrid is v at the nearest multiple of g, at most limit, the
+// offset's end, which scrollSpan keeps on the grid.
 func onGrid(v, g, limit int) int {
-	if g == 1 || v == limit {
-		return v
-	}
 	return min(limit, (v+g/2)/g*g)
+}
+
+// scrollSpan is how far content scrolls past view, rounded up onto the
+// grid g: the offset showing the content's end is then a step a frame
+// can copy, the content ending less than g px short of the view's end,
+// where an end between device pixels moved every pixel of the view by
+// a fraction of one.
+func scrollSpan(content, view, g int) int {
+	return (max(0, content-view) + g - 1) / g * g
 }
 
 // ScrollMove is a viewport whose pixels moved by DX, DY as they stand:
@@ -485,15 +491,16 @@ func (s *Scroll) drainScroll(c *DamageCollector) {
 	s.takeShift(c, &s.shift, s.view, area, blit)
 }
 
-func (s *Scroll) damageClip() (render.Rect, bool) { return s.view, true }
+func (s *Scroll) damageClip() (render.Rect, bool, bool) { return s.view, true, !s.escapes }
 
-func (l *List) damageClip() (render.Rect, bool) { return l.view, true }
+func (l *List) damageClip() (render.Rect, bool, bool) { return l.view, true, !l.escapes }
 
-func (b *Box) damageClip() (render.Rect, bool) {
+func (b *Box) damageClip() (render.Rect, bool, bool) {
 	if !b.inkClips {
-		return render.Rect{}, false
+		return render.Rect{}, false, false
 	}
-	return b.overflowClip(b.style(b))
+	clip, clips := b.overflowClip(b.style(b))
+	return clip, clips, false
 }
 
 func (l *List) drainScroll(c *DamageCollector) {

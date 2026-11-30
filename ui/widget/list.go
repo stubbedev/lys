@@ -940,9 +940,9 @@ func (l *List) stopAutoScroll() {
 	l.scrollDir = 0
 }
 
-// scrollMax is the largest viewport offset.
+// scrollMax is the largest viewport offset, on the device grid.
 func (l *List) scrollMax() int {
-	return max(0, l.contentH(l.lines(l.model.len()))-l.view.H)
+	return scrollSpan(l.contentH(l.lines(l.model.len())), l.view.H, l.deviceGrid())
 }
 
 // updateAutoScroll runs or stops the edge auto-scroll for the current
@@ -1323,8 +1323,12 @@ func (l *List) focusGroup() {}
 // model.
 func (r *listRow) modelPosition() (int, int) { return r.idx + 1, r.list.model.len() }
 
-// appendStyleKids is the row widget, inheriting through the proxy.
-func (r *listRow) appendStyleKids(buf []Widget) []Widget { return append(buf, r.row) }
+// Children is the row widget, which the proxy lays out in its content
+// box: the walks reach it through the proxy, the damage walk taking
+// what changed inside a row rather than the whole row.
+func (r *listRow) Children() []Widget { return r.appendChildren(nil) }
+
+func (r *listRow) appendChildren(buf []Widget) []Widget { return append(buf, r.row) }
 
 // SetSingleClickActivate makes a plain click activate the row
 // (OnActivate) as well as select it, GTK's single-click-activate: a

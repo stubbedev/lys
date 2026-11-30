@@ -776,9 +776,25 @@ func (s *Scroll) Offset() (int, int) {
 	return s.offX, s.offY
 }
 
-// scrollMax reports the scrollable range per axis.
+// scrollMax reports the scrollable range per axis, on the device grid.
 func (s *Scroll) scrollMax() (int, int) {
-	return max(0, s.nat.W-s.viewW), max(0, s.nat.H-s.viewH)
+	g := s.deviceGrid()
+	return scrollSpan(s.nat.W, s.viewW, g), scrollSpan(s.nat.H, s.viewH, g)
+}
+
+// extent is the content's extent the offsets range over: its natural
+// size, or along an axis it overflows the view and the scrollable
+// range, which the device grid may round past the natural size.
+func (s *Scroll) extent() Size {
+	maxX, maxY := s.scrollMax()
+	e := s.nat
+	if maxX > 0 {
+		e.W = s.viewW + maxX
+	}
+	if maxY > 0 {
+		e.H = s.viewH + maxY
+	}
+	return e
 }
 
 // SetOffset scrolls to x, y, clamped so the child never leaves the
@@ -805,10 +821,11 @@ func (s *Scroll) SetOffset(x, y int) {
 // AxisRange implements Adjustable: the offset, the visible extent, and
 // the content's extent along axis.
 func (s *Scroll) AxisRange(axis Axis) ScrollRange {
+	e := s.extent()
 	if axis == Row {
-		return ScrollRange{Offset: s.offX, Page: s.viewW, Total: s.nat.W}
+		return ScrollRange{Offset: s.offX, Page: s.viewW, Total: e.W}
 	}
-	return ScrollRange{Offset: s.offY, Page: s.viewH, Total: s.nat.H}
+	return ScrollRange{Offset: s.offY, Page: s.viewH, Total: e.H}
 }
 
 // SetAxisOffset implements Adjustable.
@@ -1072,7 +1089,8 @@ func (s *Scroll) Arrange(r render.Rect) {
 		s.Invalidate()
 	}
 
-	childW, childH := s.nat.W, s.nat.H
+	ext := s.extent()
+	childW, childH := ext.W, ext.H
 	if s.VerticalOnly {
 		childW = s.viewW
 	}

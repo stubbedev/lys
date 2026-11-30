@@ -126,7 +126,7 @@ func TestInlineStyleCustomPropertiesAndPriority(t *testing.T) {
 	if got := lbl.style(lbl).Color; got != render.RGB(0x0d, 0x0e, 0x0f) {
 		t.Errorf("var change did not restyle the child: %08x", uint32(got))
 	}
-	if !slices.Contains(rects, lbl.Bounds()) {
+	if !covered(rects, lbl.Bounds()) {
 		t.Errorf("the child did not repaint: %v", rects)
 	}
 	if box.InlineStyle() != "--tint: #0d0e0f" {

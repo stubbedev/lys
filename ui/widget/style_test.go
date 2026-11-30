@@ -299,7 +299,7 @@ func TestClassToggleInvalidatesSmallestSubtree(t *testing.T) {
 	if !any {
 		t.Fatal("inherited toggle produced no damage")
 	}
-	if !slices.Contains(rects, lbl.Bounds()) {
+	if !covered(rects, lbl.Bounds()) {
 		t.Errorf("inherited restyle did not repaint the child: %v", rects)
 	}
 	// The cascade value inherits; the label's own programmatic color

@@ -21,8 +21,11 @@ import (
 // rects than this stops paying for itself.
 const maxDamageRects = 32
 
+// damageClipper is a container whose paint clips its children to clip
+// when clips holds; holds reports that its last paint deferred nothing
+// of theirs past the clip, so every child's damage may be cut to it.
 type damageClipper interface {
-	damageClip() (render.Rect, bool)
+	damageClip() (clip render.Rect, clips, holds bool)
 }
 
 // damageNoder is node's drain hook; every widget that embeds node has it.
@@ -104,12 +107,18 @@ type DamageCollector struct {
 	kids         kidStack
 	backdrop     []render.Rect
 	carriedRects []render.Rect
-	icons        uint64
-	takesMoves   bool
-	clip         render.Rect
-	clipped      bool
-	shift        viewShift
-	shiftNext    viewShift
+	// covers are the bounds the widgets above the one being walked owe
+	// whole: a rect inside one is repainted already.
+	covers []render.Rect
+	// held is the clip cutting every widget's damage, whatever its own
+	// ink, a clipping container's that defers nothing past it.
+	held       bool
+	icons      uint64
+	takesMoves bool
+	clip       render.Rect
+	clipped    bool
+	shift      viewShift
+	shiftNext  viewShift
 }
 
 // CollectDamage drains every pending invalidation in the tree with a
@@ -152,7 +161,8 @@ func (c *DamageCollector) collect(root Widget) {
 	damageWalks.Add(1)
 	c.backdrop = c.backdrop[:0]
 	c.icons = icons.Default().Generation()
-	c.clip, c.clipped, c.shift, c.shiftNext = render.Rect{}, false, viewShift{}, viewShift{}
+	c.clip, c.clipped, c.held, c.shift, c.shiftNext = render.Rect{}, false, false, viewShift{}, viewShift{}
+	c.covers = c.covers[:0]
 	bbox := c.collectInto(root)
 	bbox = bbox.Union(c.widenForBackdrops())
 	if len(c.rects) > maxDamageRects && !c.dropCovered() {
@@ -229,10 +239,13 @@ func (c *DamageCollector) collectInto(w Widget) render.Rect {
 			}
 		}
 	}
-	savedClip, savedClipped, savedShift := c.clip, c.clipped, c.shift
-	defer func() { c.clip, c.clipped, c.shift = savedClip, savedClipped, savedShift }()
+	savedClip, savedClipped, savedHeld, savedShift, covers := c.clip, c.clipped, c.held, c.shift, len(c.covers)
+	defer func() {
+		c.clip, c.clipped, c.held, c.shift = savedClip, savedClipped, savedHeld, savedShift
+		c.covers = c.covers[:covers]
+	}()
 	n := nodeOf(w)
-	clip := c.clipped && n != nil && n.ownInkBounded(w)
+	clip := c.clipped && n != nil && (c.held || n.ownInkBounded(w))
 	if sd, ok := w.(scrollDrainer); ok {
 		sd.drainScroll(c)
 	}
@@ -243,11 +256,11 @@ func (c *DamageCollector) collectInto(w Widget) render.Rect {
 		c.shiftNext = viewShift{}
 	}
 	if dc, ok := w.(damageClipper); ok {
-		if clip, clips := dc.damageClip(); clips {
+		if clip, clips, holds := dc.damageClip(); clips {
 			if c.clipped {
 				clip = clip.Intersect(c.clip)
 			}
-			c.clip, c.clipped = clip, true
+			c.clip, c.clipped, c.held = clip, true, holds
 		}
 	}
 	if n != nil && n.culled {
@@ -290,9 +303,9 @@ func (c *DamageCollector) drain(w Widget, clip bool) render.Rect {
 	if debug.Enabled && !bounds.Empty() {
 		noteDamage(w, bounds, why)
 	}
-	bbox := c.emit(bounds, clip)
+	bbox := c.emit(bounds, clip, true)
 	for _, r := range extras {
-		bbox = bbox.Union(c.emit(r, clip))
+		bbox = bbox.Union(c.emit(r, clip, false))
 	}
 	return bbox
 }
@@ -314,15 +327,24 @@ func (c *DamageCollector) drainGone(w Widget) render.Rect {
 	return bbox
 }
 
-func (c *DamageCollector) emit(r render.Rect, clip bool) render.Rect {
+// emit owes r, and where a moved view carried it, clipped when clip
+// holds; a rect inside bounds an ancestor owes whole is repainted
+// already and is not owed again. A widget's own bounds, whole, cover
+// what its descendants owe.
+func (c *DamageCollector) emit(r render.Rect, clip, whole bool) render.Rect {
 	box := render.Rect{}
 	for _, d := range [2]render.Rect{r, shifted(r, c.shift.dx, c.shift.dy)} {
 		if clip {
 			d = d.Intersect(c.clip)
 		}
 		if !d.Empty() {
-			c.rects = append(c.rects, d)
 			box = box.Union(d)
+			if !slices.ContainsFunc(c.covers, func(k render.Rect) bool { return k.Intersect(d) == d }) {
+				c.rects = append(c.rects, d)
+				if whole {
+					c.covers = append(c.covers, d)
+				}
+			}
 		}
 		if !c.shift.moved() {
 			break

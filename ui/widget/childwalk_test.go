@@ -55,10 +55,14 @@ func TestChildWalkMatchesChildren(t *testing.T) {
 
 		elevation := NewElevation(label("e"))
 
+		list := NewList[Widget](staticRows{label("r1"), label("r2")}, 20)
+		SizeWithin(list, Size{W: 100, H: 60})
+		list.Arrange(render.Rect{W: 100, H: 60})
+
 		return []Widget{
 			box, stack, overlay, grid, notebook, paned,
 			expanded, closed, scrolled, empty,
-			cal, chooser, elevation,
+			cal, chooser, elevation, list, list.Children()[0],
 		}
 	}
 

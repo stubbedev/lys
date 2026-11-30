@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -639,5 +640,71 @@ func TestAListPaintsItsRoundedBorderedBox(t *testing.T) {
 	data = paintTree(l, w, h)
 	if c := at(0, 0); c != 0xff0000 {
 		t.Errorf("unrounded corner %#06x, want the red background", uint32(c))
+	}
+}
+
+// labelRows is a list of rows each holding a wide spacer and then a
+// label, the label the last widget of its row.
+func labelRows(t *testing.T, n int) (*List, []*Label) {
+	t.Helper()
+	face := entryFace(t)
+	labels := make([]*Label, n)
+	rows := make(staticRows, n)
+	for i := range rows {
+		labels[i] = NewLabel(face, 14, fmt.Sprintf("file %d", i), 0)
+		rows[i] = NewBox(Row, 4, 2).Append(NewSpacer(200, 0), false).Append(labels[i], false)
+	}
+	l := NewList[Widget](rows, 24)
+	arrangeTree(t, l, 400, 120)
+	return l, labels
+}
+
+// owedUnion is what the tree owes now, merged, and whether it owes
+// anything.
+func owedUnion(root Widget) (render.Rect, bool) {
+	rects, any := CollectDamage(root)
+	var u render.Rect
+	for _, r := range rects {
+		u = u.Union(r)
+	}
+	return u, any
+}
+
+// A change inside a realized row owes the pixels it changed, not the
+// whole row (#519): the damage walk reaches the row widget through its
+// proxy. A change to the row itself, its selection, still owes the row,
+// and a change inside a row off screen owes nothing.
+func TestAChangeInsideAListRowOwesItsOwnBounds(t *testing.T) {
+	l, labels := labelRows(t, 40)
+	row := l.rows[2]
+	label := labels[2]
+	start := label.Bounds().X
+
+	label.Invalidate()
+	owed, any := owedUnion(l)
+	if !any || owed != label.Bounds() {
+		t.Errorf("a repaint of a row's label owed %v, want the label's bounds %v, not its row's %v", owed, label.Bounds(), row.Bounds())
+	}
+
+	label.SetText("file 2, renamed")
+	SizeWithin(l, Size{W: 400, H: 120})
+	l.Arrange(render.Rect{W: 400, H: 120})
+	owed, any = owedUnion(l)
+	if !any || owed.X < start || owed.Y < row.Bounds().Y || owed.Y+owed.H > row.Bounds().Y+row.Bounds().H {
+		t.Errorf("a row's label taking a longer text owed %v, want only the label's old and new place right of x=%d inside the row %v", owed, start, row.Bounds())
+	}
+
+	CollectDamage(l)
+	l.Select(2)
+	if owed, _ := owedUnion(l); owed.Intersect(row.Bounds()) != row.Bounds() {
+		t.Errorf("selecting a row owed %v, want its whole row %v", owed, row.Bounds())
+	}
+
+	if _, shown := l.rows[30]; shown {
+		t.Fatal("row 30 is on screen; the list is too tall for the off-screen case")
+	}
+	labels[30].Invalidate()
+	if rects, any := CollectDamage(l); any {
+		t.Errorf("a change inside a row off screen owed %v", rects)
 	}
 }
