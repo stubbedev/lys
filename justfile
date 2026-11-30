@@ -1,6 +1,7 @@
 # lys: every component's recipes as a module (`just login::check`), and the
 # recipes that act on the repository as a whole.
 
+set unstable
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 mod lib

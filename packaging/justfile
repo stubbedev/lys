@@ -1,6 +1,7 @@
 # The Debian and Fedora packages every packaged component builds the same way:
 # from its release archive, with its packaging/debian and packaging/rpm.
 
+set unstable
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 maintainer := env("DEBFULLNAME", "Alexander Bugge Stage") + " <" + env("DEBEMAIL", "abs@stubbe.dev") + ">"

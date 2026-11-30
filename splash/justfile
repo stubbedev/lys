@@ -1,5 +1,7 @@
 # lys-splash dev tasks.
 
+set unstable
+
 # List all recipes with their descriptions.
 default:
     @just --list

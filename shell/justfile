@@ -1,3 +1,4 @@
+set unstable
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # The flake dev shell (nix/shell.nix, loaded by direnv through .envrc)

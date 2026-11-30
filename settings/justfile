@@ -1,5 +1,6 @@
 # lys-settings dev tasks.
 
+set unstable
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # List all recipes with their descriptions.
