@@ -52,6 +52,15 @@ def type_into_focused(text):
     machine.succeed(as_alice(f"WAYLAND_DISPLAY={display} wtype -k Return"))
 
 
+def flips():
+    return sum(o["flips"] for o in json.loads(machine.succeed(wmctl("flips"))) if o["output"] == "Virtual-1")
+
+
+def kms_errors():
+    journal = machine.succeed("journalctl -b --no-pager -t lys-wm -o cat")
+    return sum(1 for line in journal.splitlines() if "invalid argument" in line or "dropping frames" in line)
+
+
 def check_kept(before, why):
     after = windows()
     assert layout(after) == layout(before), f"{why}: layout {layout(after)}, was {layout(before)}"
@@ -108,6 +117,25 @@ try:
     assert after_screen == before_screen, "the screen changed across the upgrade"
     type_into_focused("afterupgrade")
     typed_contains("afterupgrade")
+
+    machine.succeed("cp -L /tmp/lys-wm-next /tmp/lys-wm-fails && chmod a+rx /tmp/lys-wm-fails")
+    for stage, wrapper in sorted(params["fails_at"].items()):
+        before = windows()
+        running = worker()
+        errors = kms_errors()
+        status, output = machine.execute(wmctl(f"upgrade {wrapper}") + " 2>&1")
+        print(output)
+        assert status != 0 and "keeps running" in output and f"killed the new lys-wm at {stage}" in output, f"{stage}: {output}"
+        machine.wait_until_fails("pgrep -x lys-wm-fails", timeout=30)
+        assert worker() == running, f"{stage}: the worker changed on a failed upgrade"
+        check_kept(before, f"the upgrade killed at {stage}")
+        flipped = flips()
+        shown = screen_hash()
+        type_into_focused(f"after{stage}")
+        typed_contains(f"after{stage}")
+        retry(lambda _: flips() > flipped, timeout=dt.timedelta(seconds=30))
+        retry(lambda _: screen_hash() != shown, timeout=dt.timedelta(seconds=30))
+        assert kms_errors() == errors, f"{stage}: the kept compositor's commits fail:\n" + machine.succeed("journalctl -b --no-pager -t lys-wm | tail -40")
 
     machine.send_key("meta_l-ret")
     machine.wait_until_succeeds(wmctl("windows") + " | jq -e 'length == 3'", timeout=60)

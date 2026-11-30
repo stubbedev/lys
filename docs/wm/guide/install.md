@@ -6,7 +6,7 @@ packages, tarball and Nix modules hold and need.
 Every install provides:
 
 - `lys-wm` and `lys-wmctl`
-- the `lys-wm` display manager session (`lys-wm --systemd`; the Debian and
+- the `lys-wm` display manager session (`lys-wm --systemd --holder`; the Debian and
   Fedora packages start it through `lys-session`, see [xdg-open](#xdg-open))
 - the `lys-wm-session.target` systemd user unit
 - `lys-wm-portals.conf`, the [portal routing](../config#session)
@@ -22,6 +22,15 @@ set `programs.lys-wm.enable = true`.
 | --- | --- | --- |
 | `programs.lys-wm.enable` | `false` | Install lys-wm, register the session, the user unit and portal config, set the login limits, enable `foot` and the NixOS Wayland session defaults (polkit, portals) |
 | `programs.lys-wm.package` | the flake's build | The lys-wm package |
+| `programs.lys-wm.clients` | `{}` | User units of the session's clients and the packages they run, restarted onto a new build only once the session runs the new lys-wm; lys-shell's modules fill it in |
+
+The user unit `lys-wm-upgrade.service` runs with the session. A switch to a
+generation with another lys-wm restarts it, and it
+[upgrades the session in place](./upgrade#following-the-system) to that
+lys-wm. Your windows and clients stay. lys-shell, through
+`programs.lys-wm.clients`, restarts on its new build only after that. If the
+upgrade is refused, a red notice on every output says why, and the shell stays
+on the build that matches the running compositor.
 
 Set `programs.foot.enable = false` to leave out `foot`. lys-shell, which the
 portal config prefers, is not included. GPU drivers come from
@@ -31,9 +40,11 @@ portal config prefers, is not included. GPU drivers come from
 
 Import `lys.homeModules.lys-wm` and set
 `programs.lys-wm.enable = true` (same `package` option). It installs lys-wm
-and `foot`, and links `lys-wm-session.target` into `~/.config/systemd/user`.
+and `foot`, links `lys-wm-session.target` into `~/.config/systemd/user`, and
+adds `lys-wm-upgrade.service`, which moves a running session to the lys-wm
+of each new generation as on NixOS.
 The display manager, portals, login limits and GPU drivers stay the host's:
-point the display manager at `lys-wm --systemd` yourself.
+point the display manager at `lys-wm --systemd --holder` yourself.
 [NixOS](/install/nixos#packages-only) shows how to try lys-wm nested with
 `nix run`, without installing it.
 
@@ -72,7 +83,7 @@ rules: a Markdown file typed by libmagic as plain text, only the first
 `[Default Applications]` entry, never lys-shell's app chooser. The Debian and
 Fedora packages ship lys's own `xdg-open` at `/usr/libexec/lys/bin/xdg-open`
 and leave the distribution's in place: the session file starts the compositor
-as `/usr/libexec/lys/lys-session lys-wm --systemd`, and `lys-session` puts
+as `/usr/libexec/lys/lys-session lys-wm --systemd --holder`, and `lys-session` puts
 `/usr/libexec/lys/bin` first on `PATH`. lys-wm hands that `PATH` to the
 systemd user manager and D-Bus activation, so every app the session starts
 finds lys's `xdg-open` first. A login shell whose profile sets `PATH` anew,

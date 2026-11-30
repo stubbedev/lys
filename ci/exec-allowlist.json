@@ -69,6 +69,8 @@
     {"file": "splash/nix/module.nix", "program": "${agent systemd}", "class": "integration", "reason": "systemd-tty-ask-password-agent bridges systemd's ask-password files to lys-splash's plymouth protocol; the #409 audit left replacing it as a judgement call and no issue is filed."},
     {"file": "splash/nix/module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-splash."},
     {"file": "splash/units/lys-splash-ask-password.service", "program": "systemd-tty-ask-password-agent", "class": "integration", "reason": "systemd-tty-ask-password-agent bridges systemd's ask-password files to lys-splash's plymouth protocol; the #409 audit left replacing it as a judgement call and no issue is filed."},
-    {"file": "wm/nix/module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-wm."}
+    {"file": "wm/nix/module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-wm."},
+    {"file": "wm/nix/module.nix", "program": "unit.exec", "class": "own", "reason": "The lys-wm-upgrade unit runs lys-wmctl upgrade --notice with the package's own lys-wm, moving the session to it after a switch."},
+    {"file": "wm/nix/module.nix", "program": "unit.clients", "class": "own", "reason": "After the session follows the system, the lys-wm-upgrade unit restarts the session's client units (programs.lys-wm.clients) whose process runs another package than their unit names, through systemctl --user."}
   ]
 }

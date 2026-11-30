@@ -2743,6 +2743,24 @@ func (b *Backend) Unpark() error {
 	return b.src.Modify(loop.Readable)
 }
 
+func (b *Backend) Reclaim() error {
+	if err := b.Unpark(); err != nil {
+		return err
+	}
+	r := &b.req
+	r.Reset()
+	for _, p := range b.planes {
+		if !p.taken {
+			p.set(r, "FB_ID", 0)
+			p.set(r, "CRTC_ID", 0)
+		}
+	}
+	if err := b.dev.Commit(r, kdrm.AtomicAllowModeset, 0); err != nil {
+		b.report(fmt.Errorf("drm: turn off the planes another lys-wm may have left on: %w", err))
+	}
+	return b.Resume()
+}
+
 func (b *Backend) Flipping() string {
 	for _, o := range b.outputs {
 		if why := o.inflight.String(); why != "" {

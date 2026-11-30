@@ -117,7 +117,7 @@ func (c *Compositor) HandoverState(t *handover.FDs, skip func(*server.Client) bo
 	layout := c.wm
 	out := &HandoverState{Display: st, Seat: c.seat.HandoverState(), NextWindow: c.nextWindow, Cursor: c.cursor.pixel()}
 	for _, o := range c.outputs {
-		if c.blanked[o] {
+		if !c.Powered(o) {
 			out.Off = append(out.Off, o.Backend().Name())
 		}
 	}
@@ -242,16 +242,22 @@ func (c *Compositor) FinishAdoption() error {
 	return c.scheduleAll()
 }
 
-func (c *Compositor) AdoptionShown() bool {
+func (c *Compositor) AdoptionUnshown() []string {
 	if c.adopting == nil {
-		return false
+		return []string{"the adoption"}
 	}
+	var unshown []string
 	for _, o := range c.outputs {
-		if !c.blanked[o] && !c.adopting.shown[o] {
-			return false
+		if !c.Powered(o) || c.adopting.shown[o] {
+			continue
 		}
+		name := o.Backend().Name()
+		if c.inherited[o] != nil {
+			name += " (it keeps the frame it inherited until a client draws there)"
+		}
+		unshown = append(unshown, name)
 	}
-	return true
+	return unshown
 }
 
 func (c *Compositor) CompleteAdoption() error {

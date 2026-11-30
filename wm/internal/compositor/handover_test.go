@@ -2,6 +2,7 @@ package compositor
 
 import (
 	"errors"
+	"image"
 	"os"
 	"slices"
 	"testing"
@@ -10,10 +11,13 @@ import (
 
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/handover"
+	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
+	cxo "github.com/stubbedev/lys/wm/internal/protocol/client/xdgoutput"
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/testenv"
+	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
 type inputDevice backend.Capability
@@ -58,6 +62,11 @@ func (touchCancelled) Cancel(*cw.WlTouch) error { return nil }
 
 func (r *rig) handOver() *rig {
 	r.t.Helper()
+	return r.handOverChecking(func(*rig, *HandoverState) {})
+}
+
+func (r *rig) handOverChecking(adopted func(next *rig, st *HandoverState)) *rig {
+	r.t.Helper()
 	var pair [2]int
 	var err error
 	if pair, err = unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0); err != nil {
@@ -87,15 +96,20 @@ func (r *rig) handOver() *rig {
 	}
 	next := boot(r.t, func(l *loop.Loop, opts server.Options) (*server.Display, error) {
 		return server.Adopt(l, opts, st.Display, fds)
-	}, func(_ *loop.Loop, s *spyRenderer) backend.Backend { return fakeBackend{s} }, func(*Config) {})
+	}, func(_ *loop.Loop, s *spyRenderer) backend.Backend { return fakeBackend{s} }, r.configure)
 	var release func() error
 	next.on(func() { release, err = next.comp.AdoptHandover(st, fds) })
 	if err != nil {
 		r.t.Fatal(err)
 	}
 	next.plug()
+	next.on(func() { err = next.comp.FinishAdoption() })
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	adopted(next, st)
 	next.on(func() {
-		err = errors.Join(next.comp.FinishAdoption(), release(), next.comp.CompleteAdoption())
+		err = errors.Join(release(), next.comp.CompleteAdoption())
 		next.comp.display.TakeOver()
 	})
 	if err != nil {
@@ -173,5 +187,134 @@ func TestTheOldDisplayClosingLeavesTheNextCompositorsSocketAccepting(t *testing.
 	next.roundtrip()
 	if _, ok := next.globals["wl_compositor"]; !ok {
 		t.Fatalf("a client connecting after the old display closed saw globals %v", next.globals)
+	}
+}
+
+type xdgOutputEvents struct{}
+
+func (xdgOutputEvents) LogicalPosition(*cxo.ZxdgOutputV1, int32, int32) error { return nil }
+func (xdgOutputEvents) LogicalSize(*cxo.ZxdgOutputV1, int32, int32) error     { return nil }
+func (xdgOutputEvents) Done(*cxo.ZxdgOutputV1) error                          { return nil }
+func (xdgOutputEvents) Name(*cxo.ZxdgOutputV1, string) error                  { return nil }
+func (xdgOutputEvents) Description(*cxo.ZxdgOutputV1, string) error           { return nil }
+
+type outputEvents struct{}
+
+func (outputEvents) Geometry(*cw.WlOutput, int32, int32, int32, int32, cw.WlOutputSubpixel, string, string, cw.WlOutputTransform) error {
+	return nil
+}
+func (outputEvents) Mode(*cw.WlOutput, cw.WlOutputMode, int32, int32, int32) error { return nil }
+func (outputEvents) Done(*cw.WlOutput) error                                       { return nil }
+func (outputEvents) Scale(*cw.WlOutput, int32) error                               { return nil }
+func (outputEvents) Name(*cw.WlOutput, string) error                               { return nil }
+func (outputEvents) Description(*cw.WlOutput, string) error                        { return nil }
+
+func TestAnUpgradeKeepsAnXdgOutputOfAnOutputThatWentAway(t *testing.T) {
+	dir := testenv.SocketDir(t)
+	old := boot(t, func(l *loop.Loop, opts server.Options) (*server.Display, error) {
+		opts.RuntimeDir = dir
+		return server.New(l, opts)
+	}, func(_ *loop.Loop, s *spyRenderer) backend.Backend { return fakeBackend{s} }, func(*Config) {})
+	old.on(func() { old.comp.display.KeepHandoverJournal() })
+	old.connect()
+	var created ipc.CreatedOutput
+	var err error
+	old.on(func() {
+		created, err = old.comp.CreateOutput(ipc.OutputSpec{Size: image.Pt(640, 480), RefreshMHz: 60000})
+	})
+	must(t, err)
+	old.roundtrip()
+	out, err := cw.NewWlOutput(old.client, 4, outputEvents{})
+	must(t, err, old.registry.Bind(old.globals["wl_output"], out))
+	manager, err := cxo.NewZxdgOutputManagerV1(old.client, 3)
+	must(t, err, old.registry.Bind(old.globals["zxdg_output_manager_v1"], manager))
+	xdgOutput, err := manager.GetXdgOutput(xdgOutputEvents{}, out)
+	must(t, err)
+	old.on(func() { err = old.comp.RemoveOutput(created.Name) })
+	must(t, err)
+	old.roundtrip()
+
+	next := old.handOver()
+	old.roundtrip()
+	var kept []string
+	next.on(func() {
+		for _, o := range next.comp.display.Clients()[0].Objects() {
+			kept = append(kept, o.Base().Interface().Name)
+		}
+	})
+	if !slices.Contains(kept, "zxdg_output_v1") || !slices.Contains(kept, "zxdg_output_manager_v1") {
+		t.Fatalf("the next compositor rebuilt %v, without the xdg-output of the output that went away", kept)
+	}
+	must(t, xdgOutput.Destroy(), manager.Destroy(), out.Release())
+	old.roundtrip()
+}
+
+func TestAnUpgradeKeepsAPoweredOffOutputOffAndWaitsForNoFrameThere(t *testing.T) {
+	dir := testenv.SocketDir(t)
+	withScreen := func(cfg *Config) {
+		cfg.VirtualOutputs = []VirtualOutput{{Name: "HEADLESS-SCREEN", Size: image.Pt(640, 480), RefreshMHz: 60000}}
+	}
+	old := boot(t, func(l *loop.Loop, opts server.Options) (*server.Display, error) {
+		opts.RuntimeDir = dir
+		return server.New(l, opts)
+	}, func(_ *loop.Loop, s *spyRenderer) backend.Backend { return fakeBackend{s} }, withScreen)
+	old.on(func() { old.comp.display.KeepHandoverJournal() })
+	var err error
+	old.on(func() { err = old.comp.dpms(wm.DPMSAction{Mode: wm.SwitchOff, Output: "HEADLESS-SCREEN"}) })
+	must(t, err)
+
+	var off []string
+	var lit, waits []string
+	old.handOverChecking(func(next *rig, st *HandoverState) {
+		off = st.Off
+		next.on(func() {
+			for _, o := range next.comp.outputs {
+				if next.comp.Powered(o) {
+					lit = append(lit, o.Backend().Name())
+				}
+			}
+			waits = next.comp.AdoptionUnshown()
+		})
+	})
+	if !slices.Equal(off, []string{"HEADLESS-SCREEN"}) {
+		t.Fatalf("the handover says outputs %v are off, want the one switched off", off)
+	}
+	if len(lit) != 0 {
+		t.Fatalf("the next compositor lit %v, which the old one had switched off", lit)
+	}
+	if len(waits) != 0 {
+		t.Fatalf("the next compositor waits for a frame on %v, which is off", waits)
+	}
+}
+
+func TestAnUpgradeAfterALockHasComeAndGoneKeepsEveryOutputLit(t *testing.T) {
+	dir := testenv.SocketDir(t)
+	withScreen := func(cfg *Config) {
+		cfg.VirtualOutputs = []VirtualOutput{{Name: "HEADLESS-SCREEN", Size: image.Pt(640, 480), RefreshMHz: 60000}}
+	}
+	old := boot(t, func(l *loop.Loop, opts server.Options) (*server.Display, error) {
+		opts.RuntimeDir = dir
+		return server.New(l, opts)
+	}, func(_ *loop.Loop, s *spyRenderer) backend.Backend { return fakeBackend{s} }, withScreen)
+	old.on(func() {
+		old.comp.display.KeepHandoverJournal()
+		for _, o := range old.comp.outputs {
+			old.comp.blanked[o] = true
+		}
+	})
+
+	var off, lit []string
+	old.handOverChecking(func(next *rig, st *HandoverState) {
+		off = st.Off
+		next.on(func() {
+			for _, o := range next.comp.outputs {
+				if next.comp.Powered(o) {
+					lit = append(lit, o.Backend().Name())
+				}
+			}
+		})
+	})
+	if len(off) != 0 || !slices.Equal(lit, []string{"HEADLESS-SCREEN"}) {
+		t.Fatalf("after a lock the handover says %v are off and the next compositor lights %v, want nothing off and the screen lit", off, lit)
 	}
 }

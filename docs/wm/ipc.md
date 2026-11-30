@@ -39,7 +39,7 @@ response line, and the server closes the connection (except `watch` and
 | --- | --- |
 | `dispatch` | `action` (a string) or `actions` (a list), exactly one |
 | `icon` | `window` (ID), `size` (pixels, above 0) |
-| `upgrade` | `binary` (absolute path), optional `drop_x11` |
+| `upgrade` | `binary` (absolute path), optional `drop_x11` and `notice` |
 | `createoutput` | `mode` (`width`, `height`, `refresh_mhz`), optional `name`, `scale` |
 | `removeoutput` | `name` |
 | `watch` | optional `snapshot` |
@@ -187,7 +187,10 @@ Escape cancels with an error; so does closing the connection. One pick at a
 time; the client waits up to 2 minutes.
 
 **`upgrade`**: `{"pid":...,"binary":...,"clients":...,"windows":...}` for the
-new compositor process.
+new compositor process. If the session already runs `binary`, the same file
+under any path, nothing happens. The answer is then the running process's,
+with `"unchanged":true`. With `notice`, a failure also shows as a notice on
+every output until it is dismissed, and an unchanged answer clears it.
 
 **`version`**: `1`.
 

@@ -1102,3 +1102,102 @@ func TestAnUpgradeStartedDuringAFlipWaitsForItThenParks(t *testing.T) {
 		t.Fatalf("compositor parked %v, card parked %v, parked with a flip in flight %v, a buffer owed %v", comp.parked, card.parked, card.parkedInFlight, comp.owed)
 	}
 }
+
+func TestUpgradeToTheFileTheSessionRunsChangesNothing(t *testing.T) {
+	built := buildLysWM(t)
+	for name, start := range map[string]func(t *testing.T, binary, config string, extra ...string) *running{
+		"with a holder":    startProcess,
+		"without a holder": startBare,
+	} {
+		binary := buildCopy(t, built)
+		link := filepath.Join(t.TempDir(), "lys-wm")
+		if err := os.Symlink(binary, link); err != nil {
+			t.Fatal(err)
+		}
+		s := start(t, binary, "")
+		c := testclient.Connect(t, s.waylandSocket())
+		w := c.Window("kept", testclient.Fill(0xff, 0, 0))
+		c.DispatchUntil(name+": the window to map", w.Mapped)
+		c.Sync()
+		before := stable(s.windows())
+		var pids []int
+		for _, target := range []string{binary, link} {
+			result, err := s.upgrade(target)
+			if err != nil {
+				t.Fatalf("%s: an upgrade to %s, which it runs: %v\n%s", name, target, err, s.log())
+			}
+			if !result.Unchanged || result.Binary != target || result.Windows != 1 || result.Clients != 1 {
+				t.Fatalf("%s: an upgrade to %s, which it runs: %+v", name, target, result)
+			}
+			exe, err := os.Readlink(filepathProcExe(result.PID))
+			if err != nil || exe != binary {
+				t.Fatalf("%s: pid %d runs %q, %v; want %s", name, result.PID, exe, err, binary)
+			}
+			pids = append(pids, result.PID)
+		}
+		if pids[0] != pids[1] {
+			t.Fatalf("%s: answered from pids %v", name, pids)
+		}
+		if after := stable(s.windows()); len(after) != 1 || after[0].ID != before[0].ID || after[0].Rect != before[0].Rect {
+			t.Fatalf("%s: windows %+v, were %+v", name, after, before)
+		}
+		frames := w.Frames
+		if err := w.Redraw(); err != nil {
+			t.Fatal(err)
+		}
+		c.DispatchUntil(name+": a frame from the same compositor", func() bool { return w.Frames > frames })
+	}
+}
+
+func (s *running) noticeUpgrade(binary string) (ipc.UpgradeResult, error) {
+	raw, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindUpgrade, Binary: binary, Notice: true})
+	if err != nil {
+		return ipc.UpgradeResult{}, err
+	}
+	var result ipc.UpgradeResult
+	return result, json.Unmarshal(raw, &result)
+}
+
+func TestAFailedUpgradeShowsOnScreenOnlyWhenAskedUntilTheSessionRunsTheBinary(t *testing.T) {
+	binary := buildLysWM(t)
+	s := startProcess(t, binary, "")
+	c := testclient.Connect(t, s.waylandSocket())
+	red := [3]byte{0xb0, 0x20, 0x20}
+	top, second := image.Pt(5, 5), image.Pt(5, 30)
+	shows := func(p image.Point, want bool) func() bool {
+		return func() bool { return (pixelAt(t, c, p) == red) == want }
+	}
+	background := pixelAt(t, c, top)
+	if background == red {
+		t.Fatalf("the screen starts red at %v", top)
+	}
+	broken := script(t, answersHandoverInfo()+"echo it broke >&2\nexit 3\n")
+
+	if _, err := s.upgrade(broken); err == nil || !strings.Contains(err.Error(), "it broke") {
+		t.Fatalf("an upgrade to a binary that exits: %v", err)
+	}
+	c.Sync()
+	if got := pixelAt(t, c, top); got != background {
+		t.Fatalf("a failed upgrade without a notice changed the screen at %v to %v", top, got)
+	}
+
+	if _, err := s.noticeUpgrade(broken); err == nil || !strings.Contains(err.Error(), "it broke") {
+		t.Fatalf("an upgrade with a notice to a binary that exits: %v", err)
+	}
+	waittest.Until(t, shows(top, true), "the notice's first line")
+	waittest.Until(t, shows(second, true), "the notice's reason under it")
+
+	if _, err := s.upgrade(binary); err != nil {
+		t.Fatalf("an upgrade without a notice to the running binary: %v", err)
+	}
+	c.Sync()
+	if pixelAt(t, c, top) != red {
+		t.Fatal("an upgrade without a notice cleared the notice")
+	}
+
+	result, err := s.noticeUpgrade(binary)
+	if err != nil || !result.Unchanged {
+		t.Fatalf("an upgrade with a notice to the running binary: %+v, %v", result, err)
+	}
+	waittest.Until(t, shows(top, false), "the notice to go once the session runs the binary asked for")
+}

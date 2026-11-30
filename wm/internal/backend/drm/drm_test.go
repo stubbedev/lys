@@ -3330,3 +3330,51 @@ func TestAPanelOrientationNoEnumeratorNamesStopsTheOutput(t *testing.T) {
 		t.Fatalf("starting on a panel orientation of 9: %v", err)
 	}
 }
+
+func TestAReclaimedCardRestatesItsModeAndTurnsOffThePlanesItDoesNotHold(t *testing.T) {
+	r := start(t)
+	o := r.b.Outputs()[0]
+	for i := range 2 {
+		before := len(r.dev.commits)
+		if err := o.ScheduleFrame(); err != nil {
+			t.Fatal(err)
+		}
+		r.committedSince("a frame", o, before)
+		r.dev.flip(t, 10, uint32(i+1))
+		r.until("its flip", func() bool { return !o.inFlight() })
+	}
+	if last := r.dev.commits[len(r.dev.commits)-1]; last.flags&kdrm.AtomicAllowModeset != 0 {
+		t.Fatalf("the second frame was a modeset: %+v", last)
+	}
+	if err := r.b.Park(); err != nil {
+		t.Fatal(err)
+	}
+	r.dev.commits = nil
+	if err := r.b.Reclaim(); err != nil {
+		t.Fatal(err)
+	}
+	r.until("the planes turned off and the restated frame", func() bool { return len(r.dev.commits) >= 2 })
+	off, frame := r.dev.commits[0], r.dev.commits[1]
+	var free []uint32
+	for _, p := range r.b.planes {
+		if !p.taken {
+			free = append(free, p.id)
+		}
+	}
+	if len(free) == 0 {
+		t.Fatal("the fake card has no plane the output does not hold")
+	}
+	for _, id := range free {
+		fb, hasFB := off.values[[2]uint32{id, propFB}]
+		crtc, hasCRTC := off.values[[2]uint32{id, propPlaneCRTC}]
+		if !hasFB || !hasCRTC || fb != 0 || crtc != 0 {
+			t.Fatalf("plane %d after the reclaim: %+v", id, off)
+		}
+	}
+	if _, held := off.values[[2]uint32{o.primary.id, propFB}]; held {
+		t.Fatalf("the reclaim turned off the primary plane it holds: %+v", off)
+	}
+	if frame.flags&kdrm.AtomicAllowModeset == 0 || frame.values[[2]uint32{o.primary.id, propPlaneCRTC}] != uint64(o.crtc.id) || frame.values[[2]uint32{o.crtc.id, propActive}] != 1 {
+		t.Fatalf("the first frame after the reclaim restates neither the mode nor the plane: %+v", frame)
+	}
+}

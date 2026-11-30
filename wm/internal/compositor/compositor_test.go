@@ -87,15 +87,16 @@ func (r *releases) Release(*cw.WlBuffer) error {
 }
 
 type rig struct {
-	t        *testing.T
-	loop     *loop.Loop
-	comp     *Compositor
-	renderer *spyRenderer
-	client   *wlclient.Display
-	shm      *cw.WlShm
-	wlComp   *cw.WlCompositor
-	registry *cw.WlRegistry
-	globals  registry
+	t         *testing.T
+	configure func(*Config)
+	loop      *loop.Loop
+	comp      *Compositor
+	renderer  *spyRenderer
+	client    *wlclient.Display
+	shm       *cw.WlShm
+	wlComp    *cw.WlCompositor
+	registry  *cw.WlRegistry
+	globals   registry
 }
 
 func setup(t *testing.T) *rig {
@@ -120,7 +121,7 @@ func boot(t *testing.T, open func(*loop.Loop, server.Options) (*server.Display, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &rig{t: t, loop: l, renderer: &spyRenderer{Renderer: soft.New()}}
+	r := &rig{t: t, loop: l, renderer: &spyRenderer{Renderer: soft.New()}, configure: configure}
 	disp, err := open(l, server.Options{Report: func(err error) { t.Error(err) }})
 	if err != nil {
 		t.Fatal(err)

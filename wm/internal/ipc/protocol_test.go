@@ -34,6 +34,9 @@ func TestParseRequest(t *testing.T) {
 	if r, err := parseRequest([]byte(`{"request":"removeoutput","name":"VIRT-2"}`)); err != nil || r.output.Name != "VIRT-2" {
 		t.Fatalf("removeoutput parsed to %+v, %v", r, err)
 	}
+	if r, err := parseRequest([]byte(`{"request":"upgrade","binary":"/run/lys-wm","drop_x11":true,"notice":true}`)); err != nil || r.upgrade != (UpgradeRequest{Binary: "/run/lys-wm", DropX11: true, Notice: true}) {
+		t.Fatalf("upgrade parsed to %+v, %v", r, err)
+	}
 	for text, want := range map[string]string{
 		`{"request":"submap","action":"resize"}`:   "only dispatch takes an action",
 		`{"request":"teleport"}`:                   `unknown request "teleport" (known: version, outputs,`,
@@ -56,7 +59,10 @@ func TestParseRequest(t *testing.T) {
 		`{"request":"removeoutput","name":"VIRT-1","scale":2}`:                "removeoutput takes the name",
 		`{"request":"outputs","name":"VIRT-1"}`:                               "only createoutput and removeoutput take a name",
 		`{"request":"outputs","mode":{"width":1,"height":1,"refresh_mhz":1}}`: "only createoutput and removeoutput take a name",
-		`not json`: "invalid character",
+		`{"request":"upgrade","notice":true}`:                                 "only upgrade takes a binary",
+		`{"request":"windows","notice":true}`:                                 "only upgrade takes drop_x11 and notice",
+		`{"request":"windows","drop_x11":true}`:                               "only upgrade takes drop_x11 and notice",
+		`not json`:                                                            "invalid character",
 	} {
 		_, err := parseRequest([]byte(text))
 		if !errors.Is(err, ErrBadRequest) || !strings.Contains(err.Error(), want) {

@@ -3,6 +3,7 @@ package server
 import (
 	sedc "github.com/stubbedev/lys/wm/internal/protocol/server/extdatacontrol"
 	sftl "github.com/stubbedev/lys/wm/internal/protocol/server/extforeigntoplevellist"
+	sics "github.com/stubbedev/lys/wm/internal/protocol/server/extimagecapturesource"
 	sicc "github.com/stubbedev/lys/wm/internal/protocol/server/extimagecopycapture"
 	sws "github.com/stubbedev/lys/wm/internal/protocol/server/extworkspace"
 	shfg "github.com/stubbedev/lys/wm/internal/protocol/server/hyprlandfocusgrab"
@@ -19,6 +20,7 @@ import (
 	swop "github.com/stubbedev/lys/wm/internal/protocol/server/wlroutputpower"
 	swsc "github.com/stubbedev/lys/wm/internal/protocol/server/wlrscreencopy"
 	sxa "github.com/stubbedev/lys/wm/internal/protocol/server/xdgactivation"
+	sxo "github.com/stubbedev/lys/wm/internal/protocol/server/xdgoutput"
 	sxdg "github.com/stubbedev/lys/wm/internal/protocol/server/xdgshell"
 	sxtd "github.com/stubbedev/lys/wm/internal/protocol/server/xdgtopleveldrag"
 	sxh "github.com/stubbedev/lys/wm/internal/protocol/server/xxhotkey"
@@ -30,13 +32,15 @@ var inertInterfaces = func() map[string]*wire.Interface {
 	for _, iface := range []*wire.Interface{
 		sedc.ExtDataControlOfferV1Interface, sedc.ExtDataControlSourceV1Interface,
 		sftl.ExtForeignToplevelHandleV1Interface,
+		sics.ExtImageCaptureSourceV1Interface,
 		sicc.ExtImageCopyCaptureCursorSessionV1Interface, sicc.ExtImageCopyCaptureFrameV1Interface, sicc.ExtImageCopyCaptureSessionV1Interface,
 		sws.ExtWorkspaceGroupHandleV1Interface, sws.ExtWorkspaceHandleV1Interface,
 		shfg.HyprlandFocusGrabV1Interface,
 		shte.HyprlandToplevelExportFrameV1Interface,
-		sw.WlDataOfferInterface, sw.WlDataSourceInterface,
+		sw.WlDataOfferInterface, sw.WlDataSourceInterface, sw.WlOutputInterface,
 		sxa.XdgActivationTokenV1Interface,
 		sxdg.XdgPopupInterface, sxdg.XdgSurfaceInterface,
+		sxo.ZxdgOutputV1Interface,
 		sxtd.XdgToplevelDragV1Interface,
 		sxh.XxHotkeyManagerV1Interface, sxh.XxHotkeyV1Interface,
 		swdc.ZwlrDataControlOfferV1Interface, swdc.ZwlrDataControlSourceV1Interface,

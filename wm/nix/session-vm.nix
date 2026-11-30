@@ -26,6 +26,7 @@
       framedCursors = [];
       backgroundOnly = true;
       machineConfig = {};
+      next = null;
       params = {};
       scripts = [];
       unplug = null;
@@ -77,20 +78,25 @@ in
         };
         environment.systemPackages = [pkgs.grim pkgs.jq];
 
-        specialisation = lib.listToAttrs (map (s:
-          lib.nameValuePair s.name {
-            configuration = {config, ...}: {
-              imports = [s.machineConfig];
-              services.greetd = {
-                enable = true;
-                settings = {
-                  initial_session = session config s.lysWMArgs;
-                  default_session = session config s.lysWMArgs;
+        specialisation = let
+          generation = s: name: modules:
+            lib.nameValuePair name {
+              configuration = {config, ...}: {
+                imports = modules;
+                services.greetd = {
+                  enable = true;
+                  settings = {
+                    initial_session = session config s.lysWMArgs;
+                    default_session = session config s.lysWMArgs;
+                  };
                 };
               };
             };
-          })
-        all);
+        in
+          lib.listToAttrs (lib.concatMap (s:
+            [(generation s s.name [s.machineConfig])]
+            ++ lib.optional (s.next != null) (generation s "${s.name}-next" [s.machineConfig s.next]))
+          all);
       };
 
       testScript = {nodes, ...}: ''

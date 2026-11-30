@@ -42,7 +42,7 @@ install -D -m 0755 lys-session %{buildroot}%{_libexecdir}/lys/lys-session
 install -D -m 0755 xdg-open %{buildroot}%{_libexecdir}/lys/bin/xdg-open
 install -d %{buildroot}%{_datadir}/wayland-sessions
 sed 's|^Exec=lys-wm |Exec=%{_libexecdir}/lys/lys-session lys-wm |' lys-wm.desktop >%{buildroot}%{_datadir}/wayland-sessions/lys-wm.desktop
-grep -qx 'Exec=%{_libexecdir}/lys/lys-session lys-wm --systemd' %{buildroot}%{_datadir}/wayland-sessions/lys-wm.desktop
+grep -qx 'Exec=%{_libexecdir}/lys/lys-session lys-wm --systemd --holder' %{buildroot}%{_datadir}/wayland-sessions/lys-wm.desktop
 install -D -m 0644 90-lys-wm.conf %{buildroot}%{_sysconfdir}/security/limits.d/90-lys-wm.conf
 
 %files

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -70,6 +71,7 @@ type upgrader struct {
 	opened  opened
 	held    []*os.File
 	running bool
+	spawned bool
 	dropX11 bool
 }
 
@@ -126,7 +128,24 @@ func (u *upgrader) skipClient(c *server.Client) bool {
 	return u.dropX11 && u.xw != nil && u.xw.IsClient(c)
 }
 
-func (u *upgrader) start(binary string, dropX11 bool, conn *os.File, done func(ipc.UpgradeResult, error)) {
+func (u *upgrader) start(req ipc.UpgradeRequest, conn *os.File, done func(ipc.UpgradeResult, error)) {
+	binary := req.Binary
+	if req.Notice {
+		done = u.noticed(binary, done)
+	}
+	if !filepath.IsAbs(binary) {
+		done(ipc.UpgradeResult{}, fmt.Errorf("the binary %q is not an absolute path", binary))
+		return
+	}
+	same, err := runsBinary(binary)
+	if err != nil {
+		done(ipc.UpgradeResult{}, err)
+		return
+	}
+	if same {
+		done(ipc.UpgradeResult{PID: os.Getpid(), Binary: binary, Clients: len(u.display.Clients()), Windows: len(u.comp.Snapshot().Windows), Unchanged: true}, nil)
+		return
+	}
 	if u.holder == nil {
 		done(ipc.UpgradeResult{}, errNoHolder)
 		return
@@ -135,11 +154,7 @@ func (u *upgrader) start(binary string, dropX11 bool, conn *os.File, done func(i
 		done(ipc.UpgradeResult{}, errors.New("an upgrade is already running"))
 		return
 	}
-	if !filepath.IsAbs(binary) {
-		done(ipc.UpgradeResult{}, fmt.Errorf("the binary %q is not an absolute path", binary))
-		return
-	}
-	u.running, u.dropX11 = true, dropX11
+	u.running, u.dropX11 = true, req.DropX11
 	finish := func(err error) {
 		u.running = false
 		done(ipc.UpgradeResult{}, err)
@@ -160,12 +175,39 @@ func (u *upgrader) start(binary string, dropX11 bool, conn *os.File, done func(i
 	}()
 }
 
+func (u *upgrader) noticed(binary string, done func(ipc.UpgradeResult, error)) func(ipc.UpgradeResult, error) {
+	return func(result ipc.UpgradeResult, err error) {
+		failure := compositor.UpgradeFailure{}
+		if err != nil {
+			failure = compositor.UpgradeFailure{Binary: binary, Reason: err.Error()}
+		}
+		u.comp.ShowUpgradeFailure(failure)
+		done(result, err)
+	}
+}
+
+func runsBinary(binary string) (bool, error) {
+	self, err := os.Stat("/proc/self/exe")
+	if err != nil {
+		return false, fmt.Errorf("find the binary this lys-wm runs: %w", err)
+	}
+	next, err := os.Stat(binary)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read %s: %w", binary, err)
+	}
+	return os.SameFile(self, next), nil
+}
+
 func (u *upgrader) quiesce(binary string, conn *os.File, finish func(error)) {
 	resume := func(cause error) {
 		var unpark error
 		if u.opened.native != nil {
-			unpark = u.opened.native.unpark()
+			unpark = u.opened.native.unpark(u.spawned)
 		}
+		u.spawned = false
 		for _, f := range u.held {
 			_ = f.Close()
 		}
@@ -354,6 +396,7 @@ func (u *upgrader) spawn(binary string, conn *os.File, resume func(error)) {
 	}
 	peer := &handoverPeer{fd: pair[0]}
 	end := &handoverEnd{resume: resume}
+	u.spawned = true
 	pid, err := u.holder.Spawn(binary, u.args, pair[1], stderrPipe[1], func() {
 		peer.shutdown()
 		end.exit()
@@ -549,18 +592,26 @@ func (a *adopted) watch() error {
 	var timer *loop.Timer
 	var err error
 	settled := false
+	waits := ""
+	wait := func(why string) error {
+		if why != waits {
+			waits = why
+			fmt.Fprintln(os.Stderr, "lys-wm: taking over waits for "+why)
+		}
+		return timer.Arm(quiesceStep)
+	}
 	timer, err = a.loop.AddTimer(func() error {
 		if !settled {
-			if a.comp.Busy() != "" {
-				return timer.Arm(quiesceStep)
+			if why := a.comp.Busy(); why != "" {
+				return wait(why)
 			}
 			if err := a.comp.FinishAdoption(); err != nil {
 				return err
 			}
 			settled = true
 		}
-		if !a.comp.AdoptionShown() {
-			return timer.Arm(quiesceStep)
+		if unshown := a.comp.AdoptionUnshown(); len(unshown) > 0 {
+			return wait("a frame on " + strings.Join(unshown, ", "))
 		}
 		if err := timer.Remove(); err != nil {
 			return err

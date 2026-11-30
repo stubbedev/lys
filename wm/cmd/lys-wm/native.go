@@ -525,9 +525,13 @@ func (n *native) displayDevices() []displayDevice {
 	return devices
 }
 
-func (n *native) unpark() error {
+func (n *native) unpark(touched bool) error {
 	var errs []error
 	for _, c := range n.cards {
+		if touched {
+			errs = append(errs, c.backend.Reclaim())
+			continue
+		}
 		errs = append(errs, c.backend.Unpark())
 	}
 	if n.input != nil {

@@ -8,6 +8,14 @@ pkgs: let
     sleep 1
     kill -SEGV $$
   '';
+  interpose = pkgs.runCommandCC "handover-interpose" {} ''
+    mkdir -p "$out/bin"
+    "$CC" -std=gnu11 -O2 -Wall -Wextra -Werror -o "$out/bin/handover-interpose" ${./handover-interpose.c}
+  '';
+  failsAt = stage:
+    pkgs.writeShellScript "lys-wm-fails-at-${stage}" ''
+      exec ${interpose}/bin/handover-interpose ${stage} /tmp/lys-wm-fails "$@"
+    '';
   headless = pkgs.writeShellScript "headless-session" ''
     set -euo pipefail
     install -d -m 0700 /tmp/headless
@@ -35,6 +43,11 @@ in {
   };
   params = {
     bad = "${bad}";
+    fails_at = {
+      state = "${failsAt "state"}";
+      ready = "${failsAt "ready"}";
+      commit = "${failsAt "commit"}";
+    };
     headless = "${headless}";
     headless_foot = "${headlessFoot}";
     typed = launch "typed" "${pkgs.foot}/bin/foot --app-id typed ${pkgs.bash}/bin/bash -c 'cat > /tmp/typed'";

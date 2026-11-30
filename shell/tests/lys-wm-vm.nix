@@ -11,6 +11,38 @@ let
 
   inherit (import ./vm-tools.nix { inherit pkgs self; }) vmclick portalClient testApp;
 
+  packages = self.packages.${pkgs.stdenv.hostPlatform.system};
+  nextBuild =
+    package: finish:
+    pkgs.runCommand package.name
+      {
+        inherit (package) meta;
+        passthru = pkgs.lib.optionalAttrs (package ? providedSessions) {
+          inherit (package) providedSessions;
+        };
+      }
+      ''
+        old=${package}
+        [ "''${#old}" -eq "''${#out}" ] || { echo "$out is not as long as $old" >&2; exit 1; }
+        cp -a "$old" "$out"
+        chmod -R u+w "$out"
+        export LC_ALL=C
+        find "$out" -type f -exec sed -i "s|$old|$out|g" {} +
+        find "$out" -type l -print0 | while IFS= read -r -d "" link; do
+          target=$(readlink "$link")
+          case $target in
+            "$old"*) ln -sfn "$out''${target#"$old"}" "$link" ;;
+          esac
+        done
+        if grep -rqF "$old" "$out"; then
+          echo "$out still names $old" >&2
+          exit 1
+        fi
+        ${finish}
+      '';
+  nextWM = nextBuild packages.lys-wm ''printf '%s' "$out" >> "$out/bin/lys-wm"'';
+  nextShell = nextBuild packages.lys-shell "";
+
   openProbe = pkgs.writeShellScript "lys-open-probe" ''
     printf '%s|%s\n' "$2" "''${GIO_LAUNCHED_DESKTOP_FILE:-}" > "/tmp/lys/opened-$1"
   '';
@@ -46,6 +78,11 @@ in
     "Virtual-2"
   ];
   backgroundOnly = false;
+  lysWMArgs = "--holder";
+  next = {
+    programs.lys-wm.package = nextWM;
+    programs.lys-shell.package = nextShell;
+  };
 
   lysWMConfig = builtins.toJSON {
     input.keyboard = {
@@ -128,7 +165,10 @@ in
       "input"
     ];
 
-    services.pipewire.enable = true;
+    services.pipewire = {
+      enable = true;
+      extraConfig.pipewire."90-no-x11-bell"."context.properties"."module.x11.bell" = false;
+    };
 
     security.auditd.enable = true;
     security.audit.enable = true;
@@ -647,6 +687,80 @@ in
             raise Exception(f"xdg-open after always use opened {opened_probe()}, want lys-probe-{picked}")
         if dialogs_opened() != asked:
             raise Exception("xdg-open after always use showed the app chooser again")
+
+        switch = BASE + "/specialisation/{}/bin/switch-to-configuration test"
+        holder = int(machine.succeed("pgrep -x -o -u ${user} lys-wm").strip())
+
+        def compositor():
+            return int(machine.succeed(f"pgrep -x -P {holder} lys-wm").strip())
+
+        def exe(pid):
+            return machine.succeed(f"readlink /proc/{pid}/exe").strip()
+
+        def shell_pid():
+            return int(run("systemctl --user show -P MainPID lys-shell.service").strip())
+
+        def layout():
+            return [(w["id"], w["app_id"], w["workspace"], w["output"], w["rect"]) for w in sorted(windows(), key=lambda w: w["id"])]
+
+        def upgrade_unit():
+            return run("systemctl --user show -P ActiveState lys-wm-upgrade.service").strip()
+
+        def notice_shown():
+            r = first["rect"]
+            return " b0 20 20" in run(f"grim -t ppm -g \"{r['x']},{r['y'] + 5} {r['width']}x1\" - | tail -n +4 | od -An -v -tx1 -w3 | sort -u")
+
+        def agree(wm, shell, why):
+            wait(f"{why}: the shell to run", lambda: shell_state() == "active" and shell_pid() != 0, tries=60)
+            got = (exe(compositor()), exe(shell_pid()))
+            print(f"{why}: the compositor runs {got[0]}, the shell {got[1]}")
+            if not got[0].startswith(wm + "/") or not got[1].startswith(shell + "/"):
+                raise Exception(f"{why}: the compositor runs {got[0]} and the shell {got[1]}, want both from {wm} and {shell}")
+
+        def survived(before, why):
+            if layout() != before:
+                raise Exception(f"{why}: windows {layout()}, were {before}")
+            for w in windows():
+                machine.succeed(f"kill -0 {w['pid']}")
+            if int(machine.succeed("pgrep -x -o -u ${user} lys-wm").strip()) != holder:
+                raise Exception(f"{why}: the session's holder changed")
+            for o in (first, second):
+                wait(f"{why}: the bar on {o['name']}", lambda o=o: colors(*bar_strip(o)) > 2)
+
+        agree("${packages.lys-wm}", "${packages.lys-shell}", "the login")
+        if upgrade_unit() != "active":
+            raise Exception(f"the upgrade unit is {upgrade_unit()} at the login, where the session runs the system's lys-wm")
+        before = layout()
+        print("windows before the switches:", before)
+
+        machine.succeed(switch.format("lys-shell-next"))
+        agree("${nextWM}", "${nextShell}", "the switch to the next generation")
+        survived(before, "the switch to the next generation")
+        if upgrade_unit() != "active":
+            raise Exception(f"the upgrade unit is {upgrade_unit()} after the handover")
+        if notice_shown():
+            raise Exception("a notice shows after the handover")
+        shot("19-switched-to-the-next-generation")
+
+        virtual = json.loads(run("lys-wmctl output create 640x480"))["name"]
+        code, out = machine.execute(switch.format("lys-shell") + " 2>&1")
+        print(out)
+        wait("the refused upgrade to fail its unit", lambda: upgrade_unit() == "failed", tries=30)
+        reason = run("journalctl --user -u lys-wm-upgrade.service -o cat --no-pager")
+        if f"virtual output {virtual} cannot move to another binary" not in reason:
+            raise Exception(f"the upgrade unit's journal does not say why the handover was refused:\n{reason}")
+        agree("${nextWM}", "${nextShell}", "the refused switch back")
+        wait("the notice of the refused upgrade", notice_shown, tries=30)
+        shot("20-refused-upgrade-notice")
+        run(f"lys-wmctl output remove {virtual}")
+
+        run("systemctl --user restart lys-wm-upgrade.service")
+        agree("${packages.lys-wm}", "${packages.lys-shell}", "the retried upgrade once nothing refuses it")
+        survived(before, "the retried upgrade")
+        if upgrade_unit() != "active":
+            raise Exception(f"the upgrade unit is {upgrade_unit()} after the retried handover")
+        wait("the notice to go with the compositor that showed it", lambda: not notice_shown(), tries=30)
+        shot("21-switched-back")
 
     finally:
         logs()

@@ -805,7 +805,7 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name:    "dismissconfignotice",
-		Summary: "Hide the notice on screen about config problems; `lys-wmctl configproblems` still lists them, and the next reload shows what it finds.",
+		Summary: "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds.",
 		parse:   bare(DismissConfigNoticeAction{}),
 	},
 	{

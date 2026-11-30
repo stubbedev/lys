@@ -460,6 +460,7 @@ type Compositor struct {
 	shownWorkspace     map[string]wm.WorkspaceID
 	shaders            map[string]*screenShader
 	configProblems     ConfigProblems
+	upgradeFailure     UpgradeFailure
 	parked             bool
 	adopting           *adoption
 	noticeDismissed    bool

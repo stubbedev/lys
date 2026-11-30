@@ -32,6 +32,7 @@ type Request struct {
 	Size     int         `json:"size,omitempty"`
 	Binary   string      `json:"binary,omitempty"`
 	DropX11  bool        `json:"drop_x11,omitempty"`
+	Notice   bool        `json:"notice,omitempty"`
 	Name     string      `json:"name,omitempty"`
 	Mode     *wmipc.Mode `json:"mode,omitempty"`
 	Scale    float64     `json:"scale,omitempty"`
@@ -48,11 +49,18 @@ type CreatedOutput struct {
 	Name string `json:"name"`
 }
 
+type UpgradeRequest struct {
+	Binary  string
+	DropX11 bool
+	Notice  bool
+}
+
 type UpgradeResult struct {
-	PID     int    `json:"pid"`
-	Binary  string `json:"binary"`
-	Clients int    `json:"clients"`
-	Windows int    `json:"windows"`
+	PID       int    `json:"pid"`
+	Binary    string `json:"binary"`
+	Clients   int    `json:"clients"`
+	Windows   int    `json:"windows"`
+	Unchanged bool   `json:"unchanged,omitempty"`
 }
 
 var ErrBadRequest = errors.New("ipc: bad request")
@@ -67,8 +75,7 @@ type request struct {
 	actions  []wm.Action
 	snapshot bool
 	icon     iconRequest
-	binary   string
-	dropX11  bool
+	upgrade  UpgradeRequest
 	output   OutputSpec
 }
 
@@ -95,11 +102,14 @@ func parseRequest(line []byte) (request, error) {
 	if (raw.Request == wmipc.KindUpgrade) != (raw.Binary != "") {
 		return request{}, fmt.Errorf("%w: only upgrade takes a binary, and it needs one", ErrBadRequest)
 	}
+	if raw.Request != wmipc.KindUpgrade && (raw.DropX11 || raw.Notice) {
+		return request{}, fmt.Errorf("%w: only upgrade takes drop_x11 and notice", ErrBadRequest)
+	}
 	output, err := parseOutput(raw)
 	if err != nil {
 		return request{}, err
 	}
-	r := request{kind: raw.Request, snapshot: raw.Snapshot, icon: iconRequest{window: raw.Window, size: raw.Size}, binary: raw.Binary, dropX11: raw.DropX11, output: output}
+	r := request{kind: raw.Request, snapshot: raw.Snapshot, icon: iconRequest{window: raw.Window, size: raw.Size}, upgrade: UpgradeRequest{Binary: raw.Binary, DropX11: raw.DropX11, Notice: raw.Notice}, output: output}
 	if raw.Request != wmipc.KindDispatch {
 		return r, nil
 	}

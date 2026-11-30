@@ -7,7 +7,7 @@ to `foot`; install it or [change the bind](#configure).
 
 | From | Run |
 | --- | --- |
-| A display manager | Pick the `lys-wm` session (runs `lys-wm --systemd`) |
+| A display manager | Pick the `lys-wm` session (runs `lys-wm --systemd --holder`) |
 | A text console | `lys-wm --systemd` |
 | Another Wayland session | `lys-wm` (opens a nested window) |
 

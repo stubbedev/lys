@@ -3,6 +3,7 @@ package compositor
 import (
 	"fmt"
 	"image"
+	"strings"
 
 	"github.com/stubbedev/lys/wm/internal/output"
 	"github.com/stubbedev/lys/wm/internal/render"
@@ -24,11 +25,26 @@ type ConfigProblems struct {
 	Messages []string
 }
 
+type UpgradeFailure struct {
+	Binary string
+	Reason string
+}
+
 func (c *Compositor) ShowConfigProblems(p ConfigProblems) {
 	c.configProblems, c.noticeDismissed = p, false
 	c.stateChanged()
 	if err := c.scheduleAll(); err != nil {
 		c.report(fmt.Errorf("compositor: show the config problems: %w", err))
+	}
+}
+
+func (c *Compositor) ShowUpgradeFailure(f UpgradeFailure) {
+	if f == (UpgradeFailure{}) && c.upgradeFailure == f {
+		return
+	}
+	c.upgradeFailure, c.noticeDismissed = f, false
+	if err := c.scheduleAll(); err != nil {
+		c.report(fmt.Errorf("compositor: show the failed upgrade: %w", err))
 	}
 }
 
@@ -39,7 +55,14 @@ func (c *Compositor) dismissConfigNotice() {
 	}
 }
 
-func (p ConfigProblems) noticeLines() []string {
+func (f UpgradeFailure) noticeLines() []string {
+	if f == (UpgradeFailure{}) {
+		return nil
+	}
+	return []string{"lys-wm upgrade: this session still runs its old lys-wm, not " + f.Binary + "; log out and in to run it", strings.ReplaceAll(f.Reason, "\n", "; ")}
+}
+
+func (p ConfigProblems) noticeLines(room int) []string {
 	if len(p.Messages) == 0 {
 		return nil
 	}
@@ -48,11 +71,16 @@ func (p ConfigProblems) noticeLines() []string {
 		head = "lys-wm config: rejected, the previous config is still running"
 	}
 	lines := append([]string{head}, p.Messages...)
-	if len(lines) > noticeMaxLines {
-		more := len(lines) - noticeMaxLines + 1
-		lines = append(lines[:noticeMaxLines-1:noticeMaxLines-1], fmt.Sprintf("and %d more: lys-wmctl configproblems", more))
+	if len(lines) > room {
+		more := len(lines) - room + 1
+		lines = append(lines[:room-1:room-1], fmt.Sprintf("and %d more: lys-wmctl configproblems", more))
 	}
 	return lines
+}
+
+func (c *Compositor) noticeLines() []string {
+	upgrade := c.upgradeFailure.noticeLines()
+	return append(upgrade, c.configProblems.noticeLines(noticeMaxLines-len(upgrade))...)
 }
 
 func (c *Compositor) drawConfigNotice(pass *frame, o *output.Output) error {
@@ -62,7 +90,7 @@ func (c *Compositor) drawConfigNotice(pass *frame, o *output.Output) error {
 	s := o.Scale()
 	width := o.PixelSize().X
 	height, px := s.ToDevice(noticeLineHeight), s.ToDevice(noticeTextPx)
-	for i, line := range c.configProblems.noticeLines() {
+	for i, line := range c.noticeLines() {
 		tex := c.label(o, labelKey{text: line, size: image.Pt(width, height), px: px, colors: noticeColors}, labelSlot{notice: i + 1})
 		if tex == nil {
 			pass.FillRect(image.Rect(0, i*height, width, (i+1)*height), noticeColors.Background)

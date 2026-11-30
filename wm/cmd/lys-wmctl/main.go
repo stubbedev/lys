@@ -29,7 +29,11 @@ const usage = `usage: lys-wmctl [--socket <path>] <command>
   batch <action>...            run each argument as an action, in order and at once,
                                stopping at the first that fails
   reload                       read the config file again; prints what it did not apply
-  upgrade [--drop-x11] <path>  move this session to the lys-wm at path, keeping its clients; refused and unchanged if any client cannot be kept
+  upgrade [--drop-x11] [--notice] <path>
+                               move this session to the lys-wm at path, keeping its clients;
+                               refused and unchanged if any client cannot be kept, and
+                               nothing to do if the session runs that file already; with
+                               --notice a failure also shows on every output until dismissed
   configproblems               print what the last load of the config did not apply as JSON
   outputs                      print the outputs as JSON
   workspaces                   print the open workspaces as JSON
@@ -174,14 +178,17 @@ func parseCreateOutput(args []string) (ipc.Request, error) {
 
 func parseUpgrade(args []string) (ipc.Request, error) {
 	req := ipc.Request{Request: wmipc.KindUpgrade}
-	if len(args) > 0 && args[0] == "--drop-x11" {
-		req.DropX11 = true
-		args = args[1:]
+	flags := flag.NewFlagSet("upgrade", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	flags.BoolVar(&req.DropX11, "drop-x11", false, "")
+	flags.BoolVar(&req.Notice, "notice", false, "")
+	if err := flags.Parse(args); err != nil {
+		return ipc.Request{}, fmt.Errorf("%w: upgrade: %w", errUsage, err)
 	}
-	if len(args) != 1 {
+	if flags.NArg() != 1 {
 		return ipc.Request{}, fmt.Errorf("%w: upgrade takes the path of the new lys-wm", errUsage)
 	}
-	path, err := exec.LookPath(args[0])
+	path, err := exec.LookPath(flags.Arg(0))
 	if err != nil {
 		return ipc.Request{}, fmt.Errorf("find the new lys-wm: %w", err)
 	}

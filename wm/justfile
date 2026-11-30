@@ -413,7 +413,7 @@ smoke-test package:
     for file in "${session}" "${helper}"; do
         [[ -x ${file} ]] || fail "${file} is missing or not executable"
     done
-    grep -qxF "Exec=${session} lys-wm --systemd" /usr/share/wayland-sessions/lys-wm.desktop ||
+    grep -qxF "Exec=${session} lys-wm --systemd --holder" /usr/share/wayland-sessions/lys-wm.desktop ||
         fail "the lys-wm session does not start lys-wm through ${session}"
 
     status=0

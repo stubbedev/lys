@@ -889,9 +889,22 @@ none of this runs. [Upgrade](./guide/upgrade) is the user guide.
   (popup dismissed, head closed, source cancelled, capture failed). What cannot
   be retired refuses the upgrade up front, naming client and reason: a session
   lock, a sandbox listener, an exported window, Xwayland unless `--drop-x11`.
+- **Following the system**: the display manager session starts with
+  `--holder`, and the NixOS and home-manager modules add
+  `lys-wm-upgrade.service` to `lys-wm-session.target`. It runs
+  `lys-wmctl upgrade --notice` with the package's own lys-wm, so a switch that
+  changes the package restarts it. The session's client units
+  (`programs.lys-wm.clients`) are restarted by that unit, after the handover
+  and only when they run another package than their unit names, never by the
+  switch itself; so a switch never leaves the compositor on an older build
+  than its clients, and a failed upgrade leaves both on the old one. An upgrade to the file the session already runs changes
+  nothing, which makes the unit a no-op at login. With `notice`, a refusal or
+  failure shows as a red notice on every output until it is dismissed.
 - **Commit point**: the old compositor stays parked until the new one has
-  rebuilt every client and presented on every lit output; any earlier failure
-  resumes the old one unchanged. Both share the holder's DRM file. Client
+  rebuilt every client and presented on every lit output; outputs switched
+  off stay off and need no frame. Any earlier failure resumes the old one,
+  which restates every output's mode and planes and turns off the planes it
+  does not hold, since the new process may have changed them. Both share the holder's DRM file. Client
   connections and listening sockets pass as fds (`handover`), so
   `WAYLAND_DISPLAY` and `DISPLAY` stay valid.
 

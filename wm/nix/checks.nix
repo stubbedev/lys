@@ -134,22 +134,37 @@
         inherit (self'.packages) lys-wm;
       };
       module = let
-        machine = inputs.nixpkgs.lib.nixosSystem {
-          modules = [
-            module
+        system' = extra:
+          inputs.nixpkgs.lib.nixosSystem {
+            modules =
+              [
+                module
+                {
+                  nixpkgs.hostPlatform = system;
+                  programs.lys-wm.enable = true;
+                  services.greetd.enable = true;
+                  boot.loader.grub.enable = false;
+                  fileSystems."/" = {
+                    device = "nodev";
+                    fsType = "tmpfs";
+                  };
+                  system.stateVersion = "25.11";
+                }
+              ]
+              ++ extra;
+          };
+        machine = system' [];
+        withShell =
+          (system' [
+            self.nixosModules.lys-shell
             {
-              nixpkgs.hostPlatform = system;
-              programs.lys-wm.enable = true;
-              services.greetd.enable = true;
-              boot.loader.grub.enable = false;
-              fileSystems."/" = {
-                device = "nodev";
-                fsType = "tmpfs";
+              programs.lys-shell = {
+                enable = true;
+                systemd.enable = true;
               };
-              system.stateVersion = "25.11";
             }
-          ];
-        };
+          ]).config.systemd.user.services;
+        shellPackage = self'.packages.lys-shell;
         sessions = machine.config.services.displayManager.sessionData.desktops;
       in
         assert builtins.elem self'.packages.lys-wm machine.config.xdg.portal.configPackages;
@@ -159,8 +174,14 @@
         assert !machine.config.xdg.portal.wlr.enable;
         assert !builtins.elem pkgs.xdg-desktop-portal-gtk machine.config.xdg.portal.extraPortals;
         assert builtins.elem "lys-wm" machine.config.services.displayManager.sessionData.sessionNames;
+        assert machine.config.systemd.user.services.lys-wm-upgrade.serviceConfig.ExecStart == "${self'.packages.lys-wm}/bin/lys-wmctl upgrade --notice ${self'.packages.lys-wm}/bin/lys-wm";
+        assert machine.config.systemd.user.services.lys-wm-upgrade.wantedBy == ["lys-wm-session.target"];
+        assert !(machine.config.systemd.user.services.lys-wm-upgrade.serviceConfig ? ExecStartPost);
+        assert !withShell.lys-shell.restartIfChanged && !withShell.xdg-desktop-portal-lys-shell.restartIfChanged;
+        assert builtins.elem shellPackage withShell.lys-wm-upgrade.restartTriggers;
+        assert builtins.match ".* lys-shell.service xdg-desktop-portal-lys-shell.service" (builtins.head withShell.lys-wm-upgrade.serviceConfig.ExecStartPost) != null;
           pkgs.runCommand "lys-wm-module" {} ''
-            grep -q "^Exec=${self'.packages.lys-wm}/bin/lys-wm --systemd$" ${sessions}/share/wayland-sessions/lys-wm.desktop
+            grep -q "^Exec=${self'.packages.lys-wm}/bin/lys-wm --systemd --holder$" ${sessions}/share/wayland-sessions/lys-wm.desktop
             touch $out
           '';
     };

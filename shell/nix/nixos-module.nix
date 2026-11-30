@@ -1,12 +1,17 @@
 self:
 {
   config,
+  options,
   lib,
   pkgs,
   ...
 }:
 let
   cfg = config.programs.lys-shell;
+  followsLysWm = options.programs ? lys-wm && config.programs.lys-wm.enable;
+  units =
+    lib.optionalAttrs cfg.systemd.enable { "lys-shell.service" = cfg.package; }
+    // lib.optionalAttrs cfg.portal.enable { "xdg-desktop-portal-lys-shell.service" = cfg.package; };
 in
 {
   imports = [
@@ -105,7 +110,10 @@ in
   config = lib.mkIf cfg.enable (
     lib.mkMerge [
       {
-        environment.systemPackages = [ cfg.package ] ++ lib.optional cfg.settingsApp.enable cfg.settingsApp.package;
+        environment.systemPackages = [
+          cfg.package
+        ]
+        ++ lib.optional cfg.settingsApp.enable cfg.settingsApp.package;
         services.userdbd.enable = true;
 
         systemd.user.services.lys-shell = lib.mkIf cfg.systemd.enable {
@@ -127,6 +135,7 @@ in
           # NixOS gives a unit a PATH of its own; the shell starts programs
           # from the system profile, `lys-login lock` among them.
           path = [ "/run/current-system/sw" ];
+          restartIfChanged = !followsLysWm;
           serviceConfig = {
             ExecStart = "${lib.getExe cfg.package} shell";
             Restart = "on-failure";
@@ -160,6 +169,7 @@ in
         # frontend fails. graphical-session.target ordering is enough.
         systemd.user.services.xdg-desktop-portal-lys-shell = {
           description = "lys-shell xdg-desktop-portal backend";
+          restartIfChanged = !followsLysWm;
           partOf = [ "graphical-session.target" ];
           after = [ "graphical-session.target" ];
           serviceConfig = {
@@ -171,6 +181,10 @@ in
             Slice = "session.slice";
           };
         };
+      })
+
+      (lib.optionalAttrs (options.programs ? lys-wm) {
+        programs.lys-wm.clients = lib.mkIf config.programs.lys-wm.enable units;
       })
 
       (lib.mkIf cfg.autoInstallDependencies {

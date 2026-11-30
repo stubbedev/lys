@@ -50,7 +50,7 @@ type Handler interface {
 	PickWindow(answer func(*wm.WindowID, error)) (cancel func(), err error)
 }
 
-type Upgrader func(binary string, dropX11 bool, conn *os.File, done func(UpgradeResult, error))
+type Upgrader func(req UpgradeRequest, conn *os.File, done func(UpgradeResult, error))
 
 type watcher struct {
 	lines chan []byte
@@ -205,7 +205,7 @@ func (s *Server) OnUpgrade(u Upgrader) {
 	s.upgrade = u
 }
 
-func (s *Server) runUpgrade(conn *net.UnixConn, binary string, dropX11 bool) {
+func (s *Server) runUpgrade(conn *net.UnixConn, req UpgradeRequest) {
 	file, err := conn.File()
 	if err != nil {
 		s.reply(conn, nil, fmt.Errorf("ipc: keep the upgrade's connection: %w", err))
@@ -221,7 +221,7 @@ func (s *Server) runUpgrade(conn *net.UnixConn, binary string, dropX11 bool) {
 		if s.upgrade == nil {
 			return struct{}{}, errors.New("this lys-wm cannot upgrade")
 		}
-		s.upgrade(binary, dropX11, file, func(r UpgradeResult, err error) { ch <- outcome{r, err} })
+		s.upgrade(req, file, func(r UpgradeResult, err error) { ch <- outcome{r, err} })
 		return struct{}{}, nil
 	}); err != nil {
 		s.reply(conn, nil, err)
@@ -379,7 +379,7 @@ func (s *Server) serve(conn *net.UnixConn) {
 		return
 	}
 	if req.kind == wmipc.KindUpgrade {
-		s.runUpgrade(conn, req.binary, req.dropX11)
+		s.runUpgrade(conn, req.upgrade)
 		return
 	}
 	if req.kind == wmipc.KindCapture {

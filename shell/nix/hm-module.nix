@@ -1,18 +1,23 @@
 self:
 {
   config,
+  options,
   lib,
   pkgs,
   ...
 }:
 let
   cfg = config.programs.lys-shell;
+  followsLysWm = options.programs ? lys-wm && config.programs.lys-wm.enable;
+  units =
+    lib.optionalAttrs cfg.systemd.enable { "lys-shell.service" = cfg.package; }
+    // lib.optionalAttrs cfg.portal.enable { "xdg-desktop-portal-lys-shell.service" = cfg.package; };
   busActivated = [
     "org.freedesktop.impl.portal.desktop.lys.service"
   ]
-  ++ builtins.filter (
-    name: lib.hasPrefix "dev.stubbe.lys." name && lib.hasSuffix ".service" name
-  ) (builtins.attrNames (builtins.readDir ../resources));
+  ++ builtins.filter (name: lib.hasPrefix "dev.stubbe.lys." name && lib.hasSuffix ".service" name) (
+    builtins.attrNames (builtins.readDir ../resources)
+  );
   yamlFormat = pkgs.formats.yaml { };
 
   pkgIfPresent = name: lib.optional (builtins.hasAttr name pkgs) (builtins.getAttr name pkgs);
@@ -162,97 +167,105 @@ in
 
   };
 
-  config = lib.mkIf cfg.enable {
-    assertions = lib.mapAttrsToList (key: moved: {
-      assertion = !(bitwardenSettings ? ${key});
-      message = ''
-        programs.lys-shell.settings.modules.bitwarden.${key} is gone: the
-        Bitwarden vault moved to lys-secrets (github:stubbedev/lys-secrets).
-        Set ${moved} instead.
-      '';
-    }) vaultMoved;
+  config = lib.mkIf cfg.enable (
+    lib.optionalAttrs (options.programs ? lys-wm) {
+      programs.lys-wm.clients = lib.mkIf config.programs.lys-wm.enable units;
+    }
+    // {
+      assertions = lib.mapAttrsToList (key: moved: {
+        assertion = !(bitwardenSettings ? ${key});
+        message = ''
+          programs.lys-shell.settings.modules.bitwarden.${key} is gone: the
+          Bitwarden vault moved to lys-secrets (github:stubbedev/lys-secrets).
+          Set ${moved} instead.
+        '';
+      }) vaultMoved;
 
-    home.packages =
-      [ cfg.package ]
+      home.packages = [
+        cfg.package
+      ]
       ++ lib.optional cfg.settingsApp.enable cfg.settingsApp.package
       ++ lib.optionals cfg.autoInstallDependencies softDeps;
 
-    xdg.configFile."lys-shell/config.yaml" = lib.mkIf (cfg.settings != { }) {
-      source = yamlFormat.generate "lys-shell-config.yaml" cfg.settings;
-    };
+      xdg.configFile."lys-shell/config.yaml" = lib.mkIf (cfg.settings != { }) {
+        source = yamlFormat.generate "lys-shell-config.yaml" cfg.settings;
+      };
 
-    systemd.user.services.lys-shell = lib.mkIf cfg.systemd.enable {
-      Unit = {
-        Description = "lys-shell desktop shell";
-        PartOf = [ cfg.systemd.target ];
-        # D-Bus activation (a Notify before the shell is up) must not start
-        # the shell outside the session: with no compositor it exits, and
-        # Restart= would loop it. Requisite fails that start at once.
-        Requisite = [ cfg.systemd.target ];
-        # The recorder captures via the xdg-desktop-portal ScreenCast interface
-        # over PipeWire; order after (and weakly want) both so they're up when
-        # the shell starts. Wants is weak: a missing unit just logs, never
-        # blocks the shell.
-        After = [
-          cfg.systemd.target
-          "pipewire.service"
-          "xdg-desktop-portal.service"
-        ];
-        Wants = [
-          "pipewire.service"
-          "xdg-desktop-portal.service"
-        ];
+      systemd.user.services.lys-shell = lib.mkIf cfg.systemd.enable {
+        Unit = {
+          Description = "lys-shell desktop shell";
+          PartOf = [ cfg.systemd.target ];
+          # D-Bus activation (a Notify before the shell is up) must not start
+          # the shell outside the session: with no compositor it exits, and
+          # Restart= would loop it. Requisite fails that start at once.
+          Requisite = [ cfg.systemd.target ];
+          X-RestartIfChanged = lib.mkIf followsLysWm false;
+          # The recorder captures via the xdg-desktop-portal ScreenCast interface
+          # over PipeWire; order after (and weakly want) both so they're up when
+          # the shell starts. Wants is weak: a missing unit just logs, never
+          # blocks the shell.
+          After = [
+            cfg.systemd.target
+            "pipewire.service"
+            "xdg-desktop-portal.service"
+          ];
+          Wants = [
+            "pipewire.service"
+            "xdg-desktop-portal.service"
+          ];
+        };
+        Service = {
+          ExecStart = "${lib.getExe cfg.package} shell";
+          Restart = "on-failure";
+          RestartSec = 3;
+          Slice = "session.slice";
+        };
+        Install.WantedBy = [ cfg.systemd.target ];
       };
-      Service = {
-        ExecStart = "${lib.getExe cfg.package} shell";
-        Restart = "on-failure";
-        RestartSec = 3;
-        Slice = "session.slice";
-      };
-      Install.WantedBy = [ cfg.systemd.target ];
-    };
 
-    # User-level xdg-desktop-portal backend: discovery (.portal), D-Bus
-    # activation, routing, and the activated service. The frontend reads these
-    # from $XDG_DATA_HOME / $XDG_CONFIG_HOME.
-    xdg.dataFile = lib.mkIf cfg.portal.enable (
-      lib.genAttrs
-        (
-          [
-            "xdg-desktop-portal/portals/lys-shell.portal"
-            "xdg-desktop-portal/portals/lys-shell-lys-wm.portal"
-          ]
-          ++ map (name: "dbus-1/services/${name}") busActivated
-        )
-        (path: {
-          source = "${cfg.package}/share/${path}";
-        })
-    );
-    # Generic fallback config (read when no <desktop>-portals.conf matches).
-    xdg.configFile."xdg-desktop-portal/portals.conf" = lib.mkIf cfg.portal.enable {
-      source = "${cfg.package}/share/lys-shell/lys-shell-portals.conf";
-    };
+      # User-level xdg-desktop-portal backend: discovery (.portal), D-Bus
+      # activation, routing, and the activated service. The frontend reads these
+      # from $XDG_DATA_HOME / $XDG_CONFIG_HOME.
+      xdg.dataFile = lib.mkIf cfg.portal.enable (
+        lib.genAttrs
+          (
+            [
+              "xdg-desktop-portal/portals/lys-shell.portal"
+              "xdg-desktop-portal/portals/lys-shell-lys-wm.portal"
+            ]
+            ++ map (name: "dbus-1/services/${name}") busActivated
+          )
+          (path: {
+            source = "${cfg.package}/share/${path}";
+          })
+      );
+      # Generic fallback config (read when no <desktop>-portals.conf matches).
+      xdg.configFile."xdg-desktop-portal/portals.conf" = lib.mkIf cfg.portal.enable {
+        source = "${cfg.package}/share/lys-shell/lys-shell-portals.conf";
+      };
 
-    systemd.user.services.xdg-desktop-portal-lys-shell = lib.mkIf cfg.portal.enable {
-      Unit = {
-        Description = "lys-shell xdg-desktop-portal backend";
-        PartOf = [ cfg.systemd.target ];
-        # MUST NOT be After/Requires xdg-desktop-portal.service: the frontend
-        # activates this backend (StartServiceByName) while still activating
-        # itself, so ordering the backend after the frontend deadlocks both
-        # until 25s D-Bus timeouts break it and the frontend fails. The session
-        # target ordering is enough.
-        After = [ cfg.systemd.target ];
+      systemd.user.services.xdg-desktop-portal-lys-shell = lib.mkIf cfg.portal.enable {
+        Unit = {
+          Description = "lys-shell xdg-desktop-portal backend";
+          PartOf = [ cfg.systemd.target ];
+          # MUST NOT be After/Requires xdg-desktop-portal.service: the frontend
+          # activates this backend (StartServiceByName) while still activating
+          # itself, so ordering the backend after the frontend deadlocks both
+          # until 25s D-Bus timeouts break it and the frontend fails. The session
+          # target ordering is enough.
+          After = [ cfg.systemd.target ];
+          X-RestartIfChanged = lib.mkIf followsLysWm false;
+        };
+        # D-Bus-activated by the frontend via the .portal's DBusName; no WantedBy.
+        Service = {
+          Type = "dbus";
+          BusName = "org.freedesktop.impl.portal.desktop.lys";
+          ExecStart = "${lib.getExe cfg.package} portal";
+          Restart = "on-failure";
+          RestartSec = 3;
+          Slice = "session.slice";
+        };
       };
-      # D-Bus-activated by the frontend via the .portal's DBusName; no WantedBy.
-      Service = {
-        Type = "dbus";
-        BusName = "org.freedesktop.impl.portal.desktop.lys";
-        ExecStart = "${lib.getExe cfg.package} portal";
-        Restart = "on-failure";
-        RestartSec = 3;
-        Slice = "session.slice";
-      };
-    };
-  };
+    }
+  );
 }
