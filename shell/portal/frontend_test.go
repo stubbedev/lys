@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -63,9 +64,8 @@ func (l *lockedBuffer) String() string {
 // startFrontend runs $XDG_DESKTOP_PORTAL (the dev shell names
 // nixpkgs' xdg-desktop-portal) on r's bus with lys-shell.portal and
 // lys-shell-portals.conf as its only configuration and dataHome as its
-// XDG data home, with the Nix profiles nixpkgs' GIO reads applications
-// from by path and account name hidden, and waits for it to own its
-// name. Its log is shown when the test fails.
+// XDG data home, and waits for it to own its name. Its log is shown
+// when the test fails.
 func startFrontend(t *testing.T, r *rig, dataHome string) *frontend {
 	t.Helper()
 	bin := os.Getenv("XDG_DESKTOP_PORTAL")
@@ -79,8 +79,8 @@ func startFrontend(t *testing.T, r *rig, dataHome string) *frontend {
 		}
 	}
 	log := &lockedBuffer{}
-	cmd := withoutHostProfiles(t, bin, "--verbose")
-	cmd.Env = append(cmd.Environ(),
+	cmd := exec.Command(bin, "--verbose")
+	cmd.Env = append(os.Environ(),
 		"DBUS_SESSION_BUS_ADDRESS="+r.bus.Address,
 		"XDG_DESKTOP_PORTAL_DIR="+portals,
 		"XDG_CURRENT_DESKTOP=lys-shell",
