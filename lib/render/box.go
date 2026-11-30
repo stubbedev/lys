@@ -738,7 +738,7 @@ type shadowGeometry struct {
 // blurReach is how far a CSS blur radius of blur logical pixels reaches
 // in device pixels at scale f: the blur radius itself, two sigmas, where
 // BoxShadow.Extent says the shadow ends.
-func blurReach(blur int, f float32) float32 { return float32(blur) * f }
+func blurReach(blur int, f float32) float32 { return float32(float32(blur) * f) }
 
 func shadowGeometryOf(w, h int, radii Corners, s BoxShadow, num, denom int) shadowGeometry {
 	f := devScale(num, denom)
@@ -811,10 +811,10 @@ func newBlurEdge(reach float32) blurEdge {
 	n := int(math.Ceil(float64(2*reach/blurEdgeStep))) + 2
 	e := blurEdge{reach: reach, table: make([]float32, n)}
 	scale := sigma * math.Sqrt2
-	cut := 0.5 * gomath.Erfc(float64(reach)/scale)
+	cut := float64(0.5 * gomath.Erfc(float64(reach)/scale))
 	for i := range e.table {
 		d := min(float64(float64(i)*blurEdgeStep)-float64(reach), float64(reach))
-		e.table[i] = float32(min(1, max(0, (0.5*gomath.Erfc(d/scale)-cut)/(1-2*cut))))
+		e.table[i] = float32(min(1, max(0, (float64(0.5*gomath.Erfc(d/scale))-cut)/(1-float64(2*cut)))))
 	}
 	return e
 }
