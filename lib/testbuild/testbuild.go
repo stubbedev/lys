@@ -36,10 +36,19 @@ var measuring sync.Mutex
 // Allocated is what f allocates, counted on one P after the goroutines
 // already waiting for it ran, so no other goroutine allocates meanwhile.
 // Measurements take turns, so each restores the GOMAXPROCS it found.
-func Allocated(f func()) Allocation {
+func Allocated(f func()) Allocation { return AllocatedAfter(func() {}, f) }
+
+// AllocatedAfter is what f allocates, as Allocated counts it, once warm
+// has run uncounted on the same P. A measurement runs on the P that
+// GOMAXPROCS(1) leaves, whose per-P caches, sync.Pool private slots and
+// the runtime's sudog, goroutine and defer caches, start cold when the
+// work warmed up on another P: warm is the steady state's first round,
+// run where the counted rounds run.
+func AllocatedAfter(warm, f func()) Allocation {
 	measuring.Lock()
 	defer measuring.Unlock()
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	warm()
 	runtime.Gosched()
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)

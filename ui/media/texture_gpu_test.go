@@ -79,33 +79,11 @@ func wantShownDecoded(t *testing.T, s *Stream) {
 	}
 }
 
-// frameWait bounds stepFrame's wait for a frame to decode, and
-// framePoll is how often it looks.
-const (
-	frameWait = 10 * time.Second
-	framePoll = time.Millisecond
-)
-
-// stepFrame advances s at now every framePoll, the first a framePoll
-// in, until the next frame has decoded, then advances s a fixture step
-// past now and returns that time. Sleeping allocates only the first
-// time a goroutine sleeps, so once a playback has stepped a frame the
-// count of the frames after is the stream's alone.
+// stepFrame advances s at now until the next frame has decoded, then
+// a fixture step past now, and returns that time.
 func stepFrame(t *testing.T, s *Stream, now time.Time) time.Time {
 	t.Helper()
-	deadline := time.Now().Add(frameWait)
-	for time.Sleep(framePoll); ; time.Sleep(framePoll) {
-		s.advance(now)
-		if nextFrameDecoded(t, s) {
-			break
-		}
-		if err := s.Err(); err != nil {
-			t.Fatalf("waiting for the next frame to decode: %v", err)
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("waited %v for the next frame to decode", frameWait)
-		}
-	}
+	until(t, s, now, "the next frame decoded", func() bool { return nextFrameDecoded(t, s) })
 	now = now.Add(fixtureStep)
 	s.advance(now)
 	return now
@@ -214,17 +192,15 @@ func TestFilesDecodeOnTheGPU(t *testing.T) {
 				}
 				step++
 			}
-			warm := testbuild.Mallocs(func() {
+			allocs := testbuild.AllocatedAfter(func() {
 				for step < 10 && !s.Ended() {
 					play()
 				}
-			})
-			t.Logf("%d heap allocations over the first %d frames", warm, step)
-			allocs := testbuild.Mallocs(func() {
+			}, func() {
 				for !s.Ended() {
 					play()
 				}
-			})
+			}).Mallocs
 			if waited := dev.BlockingWaits() - waits; waited != 0 {
 				t.Errorf("playback waited for the GPU %d times, want never", waited)
 			}

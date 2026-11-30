@@ -5,6 +5,7 @@ package waittest
 
 import (
 	"runtime"
+	"sync"
 	"testing"
 	"time"
 )
@@ -46,8 +47,8 @@ func within[T any](t testing.TB, ch <-chan T, d time.Duration, what string) T {
 
 func receive[T any](t testing.TB, ch <-chan T, d time.Duration, what string) (T, bool) {
 	t.Helper()
-	timeout := time.NewTimer(d)
-	defer timeout.Stop()
+	timeout := idle.take(d)
+	defer idle.give(timeout)
 	select {
 	case v, ok := <-ch:
 		return v, ok
@@ -91,18 +92,47 @@ func held(cond func() bool, d time.Duration) bool {
 	if cond() {
 		return true
 	}
-	poll := time.NewTicker(pollInterval)
-	defer poll.Stop()
-	timeout := time.NewTimer(d)
-	defer timeout.Stop()
-	for !cond() {
-		select {
-		case <-poll.C:
-		case <-timeout.C:
+	deadline := time.Now().Add(d)
+	poll := idle.take(pollInterval)
+	defer idle.give(poll)
+	for {
+		<-poll.C
+		if cond() {
+			return true
+		}
+		if !time.Now().Before(deadline) {
 			return false
 		}
+		poll.Reset(pollInterval)
 	}
-	return true
+}
+
+type timers struct {
+	sync.Mutex
+	stopped []*time.Timer
+}
+
+var idle timers
+
+func (ts *timers) take(d time.Duration) *time.Timer {
+	ts.Lock()
+	n := len(ts.stopped)
+	if n == 0 {
+		ts.Unlock()
+		return time.NewTimer(d)
+	}
+	t := ts.stopped[n-1]
+	ts.stopped = ts.stopped[:n-1]
+	ts.Unlock()
+	t.Reset(d)
+	return t
+}
+
+func (ts *timers) give(t *time.Timer) {
+	t.Stop()
+	ts.Lock()
+	ts.stopped = append(ts.stopped, t)
+	ts.Unlock()
 }
 
 func stacks() []byte {

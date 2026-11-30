@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 type fatalRecorder struct {
@@ -134,5 +136,43 @@ func TestReceiveFailsNamingWhatNeverArrived(t *testing.T) {
 	got := failureOf(t, func(tb testing.TB) { Receive(tb, make(chan int), "the event") })
 	if want := "waited 10ms for the event"; got != want {
 		t.Errorf("failure %q, want %q", got, want)
+	}
+}
+
+func TestUntilWaitingAllocatesNothingOnceWarm(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	polls := 0
+	third := func() bool { polls++; return polls%3 == 0 }
+	wait := func() { Until(t, third, "the third poll") }
+	if n := testbuild.AllocatedAfter(wait, wait).Mallocs; n != 0 {
+		t.Errorf("a wait over three polls allocated %d times, want none", n)
+	}
+	if polls != 6 {
+		t.Errorf("the two waits polled %d times, want three each", polls)
+	}
+}
+
+func sendAfterAPoll(start <-chan struct{}, out chan<- int) {
+	for range start {
+		time.Sleep(pollInterval)
+		out <- 7
+	}
+}
+
+func TestForWaitingAllocatesNothingOnceWarm(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	start, out := make(chan struct{}), make(chan int)
+	defer close(start)
+	go sendAfterAPoll(start, out)
+	got := 0
+	wait := func() {
+		start <- struct{}{}
+		got += For(t, out, "the value sent a poll later")
+	}
+	if n := testbuild.AllocatedAfter(wait, wait).Mallocs; n != 0 {
+		t.Errorf("a wait for a value sent a poll later allocated %d times, want none", n)
+	}
+	if got != 14 {
+		t.Errorf("the two waits received %d in all, want 7 each", got)
 	}
 }

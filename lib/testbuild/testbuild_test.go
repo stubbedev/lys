@@ -101,3 +101,56 @@ func TestOverlappingMeasurementsTakeTurns(t *testing.T) {
 		t.Errorf("GOMAXPROCS is %d after two overlapping measurements, want %d back", got, procs)
 	}
 }
+
+var (
+	pooled  sync.Pool
+	counted [3]*[64]byte
+)
+
+func cycle() {
+	b, _ := pooled.Get().(*[64]byte)
+	if b == nil {
+		b = new([64]byte)
+	}
+	pooled.Put(b)
+}
+
+func drainPool() {
+	Allocated(func() {
+		for pooled.Get() != nil {
+		}
+	})
+}
+
+func TestAllocatedCountsAPoolColdOnItsP(t *testing.T) {
+	SkipAllocBudget(t)
+	drainPool()
+	if n := Mallocs(cycle); n != 1 {
+		t.Errorf("a pool holding nothing on the measured P counted %d allocations, want the one it makes", n)
+	}
+}
+
+func TestAllocatedAfterCountsAPoolItsWarmUpFilledOnTheSameP(t *testing.T) {
+	SkipAllocBudget(t)
+	drainPool()
+	if n := AllocatedAfter(cycle, cycle).Mallocs; n != 0 {
+		t.Errorf("a pool the warm-up filled counted %d allocations, want none", n)
+	}
+}
+
+func TestAllocatedAfterLeavesOutTheWarmUpsAllocations(t *testing.T) {
+	SkipAllocBudget(t)
+	a := AllocatedAfter(func() {
+		for range 5 {
+			sink = append(sink[:0], new([64]byte))
+		}
+	}, func() {
+		for i := range counted {
+			counted[i] = new([64]byte)
+		}
+	})
+	sink, counted = nil, [3]*[64]byte{}
+	if a.Mallocs != 3 || a.Bytes != 3*64 {
+		t.Errorf("three counted 64-byte allocations after five warm ones counted %d objects and %d bytes, want 3 and %d", a.Mallocs, a.Bytes, 3*64)
+	}
+}
