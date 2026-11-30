@@ -12448,7 +12448,9 @@
       "lib/xkb",
       "shell/internal/apptest",
       "shell/internal/keytest",
-      "shell/shell/dialogsurface/surfacetest"
+      "shell/shell/dialogsurface/surfacetest",
+      "ui/anim",
+      "ui/anim/animtest"
     ],
     "testExternal": [
       "bytes",
