@@ -106,7 +106,10 @@ func Run(session *dbus.Conn) error {
 // is on while the desktop or the shell's config asks for it: the
 // application follows only the desktop, and without a portal that is
 // never. Under lys-wm the compositor's setting replaces the key's here.
+// Stopping puts back the reduced motion in effect before.
 func followMotion(application *app.Application, cfg *config.Config, svc *config.Service) (stop func()) {
+	before := anim.Reduced()
+	restore := func() { widget.SetReducedMotion(before) }
 	application.SetSurfaceMotion(false)
 	apply := func(c *config.Config) {
 		widget.SetReducedMotion(application.ReducedMotion() || c.Animations.Reduced())
@@ -114,7 +117,7 @@ func followMotion(application *app.Application, cfg *config.Config, svc *config.
 	}
 	apply(cfg)
 	if svc == nil {
-		return func() {}
+		return restore
 	}
 	offDesktop := application.OnReducedMotionChange(func(bool) { apply(svc.Config()) })
 	offConfig := svc.Subscribe(func(_, next *config.Config) {
@@ -129,6 +132,7 @@ func followMotion(application *app.Application, cfg *config.Config, svc *config.
 		stopFollow()
 		offConfig()
 		offDesktop()
+		restore()
 	}
 }
 
