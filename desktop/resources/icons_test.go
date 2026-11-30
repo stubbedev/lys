@@ -19,6 +19,58 @@ import (
 // Icons' brands, and the distro logos Simple Icons lacks.
 var brandIcons = []string{"cm-cachyos-symbolic", "cm-nobara-symbolic"}
 
+// composedIcons are the bundled ld- glyphs lys composed from Lucide's
+// parts, which Lucide does not publish.
+var composedIcons = []string{"ld-circle-skip-forward-symbolic"}
+
+const lucideCatalog = "testdata/lucide-icons.txt"
+
+func lucideSlugs(t *testing.T) (string, map[string]bool) {
+	t.Helper()
+	raw, err := os.ReadFile(lucideCatalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, list, ok := strings.Cut(string(raw), "\n")
+	if !ok || !strings.HasPrefix(release, "lucide-static ") {
+		t.Fatalf("%s starts with %q, want the lucide-static release it lists", lucideCatalog, release)
+	}
+	slugs := map[string]bool{}
+	for slug := range strings.FieldsSeq(list) {
+		slugs[slug] = true
+	}
+	return release, slugs
+}
+
+// Every bundled Lucide glyph is one Lucide publishes, so the source's
+// URL serves it and installing it from Lucide succeeds: the catalog is
+// the icon list of a lucide-static release, and lys's animated icons and
+// its composed glyphs exist nowhere else.
+func TestBundledLucideIconsResolveAtLucide(t *testing.T) {
+	release, slugs := lucideSlugs(t)
+	entries, err := fs.ReadDir(resources.Icons, resources.IconsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		name := strings.TrimSuffix(e.Name(), path.Ext(e.Name()))
+		slug, ok := strings.CutPrefix(strings.TrimSuffix(name, "-symbolic"), icons.Lucide.Prefix+"-")
+		if !ok || slices.Contains(composedIcons, name) || render.IsStatefulSVG([]byte(bundledIcon(t, name))) {
+			continue
+		}
+		if !slugs[slug] {
+			t.Errorf("%s is no icon of %s, so %s serves none: re-source it, or refresh %s from https://unpkg.com/lucide-static@latest/icons/?meta if a newer Lucide has it", name, release, icons.Lucide.CDNURL(slug), lucideCatalog)
+		}
+	}
+	for _, name := range composedIcons {
+		slug := strings.TrimSuffix(strings.TrimPrefix(name, icons.Lucide.Prefix+"-"), "-symbolic")
+		if slugs[slug] {
+			t.Errorf("%s is listed as composed by lys, yet %s publishes it", name, release)
+		}
+		bundledIcon(t, name)
+	}
+}
+
 // The bundle is Lucide's UI glyphs and brand logos only: Lucide has no
 // brands, so those are Simple Icons' and the distro logos it lacks.
 func TestBundledIconsAreLucideOrBrands(t *testing.T) {

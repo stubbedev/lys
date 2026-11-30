@@ -40,7 +40,7 @@ var WindowTitleBuiltinIcons = []IconMapping{
 	{"*webcord*", "si-discord-symbolic"},
 	{"*element*", "si-element-symbolic"},
 	{"*signal*", "si-signal-symbolic"},
-	{"*slack*", "ld-slack-symbolic"},
+	{"*slack*", "si-slack-symbolic"},
 	{"*telegram*", "si-telegram-symbolic"},
 	{"*thunderbird*", "si-thunderbird-symbolic"},
 	{"*dolphin*", "ld-folder-symbolic"},

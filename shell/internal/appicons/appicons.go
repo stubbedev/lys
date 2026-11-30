@@ -104,7 +104,7 @@ var Default = []Entry{
 	{"*session*", "si-session-symbolic"},
 	{"signal", "si-signal-symbolic"},
 	{"*skype*", "ld-message-circle-symbolic"},
-	{"Slack", "ld-slack-symbolic"},
+	{"Slack", "si-slack-symbolic"},
 	{"*teams*", "ld-message-circle-symbolic"},
 	{"org.telegram.desktop", "si-telegram-symbolic"},
 	{"*thunderbird*", "si-thunderbird-symbolic"},
