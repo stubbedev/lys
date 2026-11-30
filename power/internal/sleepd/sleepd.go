@@ -1,7 +1,7 @@
 // Package sleepd runs lys-power's sleep report: it holds a logind delay
 // inhibitor so it can snapshot the machine as it goes to sleep, snapshots
-// it again as it wakes, takes the snapshot lys-power-sleep-hook kept when
-// the sleep went on to hibernate, keeps the judged report with the last
+// it again as it wakes, takes the snapshots lys-power-sleep-hook kept when
+// the sleep went on to hibernate, keeps the judged reports with the last
 // few and publishes them on the system bus.
 package sleepd
 
@@ -31,7 +31,7 @@ type Prober interface {
 	Snapshot(at time.Time) (sleepcheck.Snapshot, error)
 }
 
-// Files are where sleepd keeps the reports and finds the snapshot taken
+// Files are where sleepd keeps the reports and finds the snapshots taken
 // as the system hibernated.
 type Files struct {
 	Reports     string
@@ -146,7 +146,7 @@ func (s *state) woke(ctx context.Context) {
 			s.log.Error("the next sleep goes unmeasured", "err", err)
 		}
 	}()
-	hibernating, err := sleepcheck.TakeHibernating(s.files.Hibernating)
+	hibernation, err := sleepcheck.TakeHibernation(s.files.Hibernating)
 	if err != nil {
 		s.log.Error("the sleep is judged without its hibernation", "err", err)
 	}
@@ -160,9 +160,11 @@ func (s *state) woke(ctx context.Context) {
 		s.log.Error("measuring the machine after it woke", "err", err)
 		return
 	}
-	r := sleepcheck.Assess(before, hibernating, after)
-	s.log.Info("slept", "for", r.Asleep(), "depth", r.Depth, "deep_share", r.DeepShare, "blockers", r.Blockers, "woken_by", r.WokenBy, "hibernated", r.Hibernated)
-	reports, err := sleepcheck.Record(s.files.Reports, s.reports, r)
+	judged := sleepcheck.Judge(before, hibernation, after)
+	for _, r := range judged {
+		s.log.Info("slept", "for", r.Asleep(), "depth", r.Depth, "deep_share", r.DeepShare, "blockers", r.Blockers, "woken_by", r.WokenBy, "hibernated", r.Hibernated)
+	}
+	reports, err := sleepcheck.Record(s.files.Reports, s.reports, judged...)
 	if err != nil {
 		s.log.Error("keeping the sleep report", "err", err)
 		return

@@ -58,7 +58,7 @@
       grep -qxF "Restart=on-failure" $unit
       grep -qxF "RestartSec=10s" $unit
       grep -qxF "ProtectSystem=strict" $unit
-      grep -qxF "ReadWritePaths=-/run/battery-charge -/sys/module/pcie_aspm/parameters/policy -/sys/module/snd_hda_intel/parameters/power_save -/sys/firmware/acpi/platform_profile" $unit
+      grep -qxF "ReadWritePaths=-/run/battery-charge -/sys/module/pcie_aspm/parameters/policy -/sys/module/snd_hda_intel/parameters/power_save -/sys/firmware/acpi/platform_profile -/sys/module/intel_pmc_core/parameters/warn_on_s0ix_failures" $unit
       grep -qxF "ReadOnlyPaths=/proc/sys -/proc/sysrq-trigger -/proc/acpi -/proc/fs -/proc/irq -/sys/kernel -/sys/module -/sys/power -/sys/firmware -/sys/fs" $unit
       if grep -qx "ProtectKernelTunables=.*" $unit; then echo "lys-power.service sets ProtectKernelTunables, which makes the charge thresholds read-only" >&2; exit 1; fi
       grep -qxF "d /run/battery-charge 0775 root users -" ${pkg}/lib/tmpfiles.d/lys-power.conf

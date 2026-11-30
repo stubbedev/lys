@@ -8064,6 +8064,7 @@
       "power/sleep"
     ],
     "external": [
+      "bytes",
       "cmp",
       "encoding/json",
       "errors",
@@ -8074,6 +8075,7 @@
       "slices",
       "strconv",
       "strings",
+      "syscall",
       "time"
     ],
     "testExternal": [

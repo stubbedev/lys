@@ -23,9 +23,13 @@ func TestTheHookKeepsTheSnapshotWhereTheDaemonTakesIt(t *testing.T) {
 	if err := run([]string{"pre", "suspend-then-hibernate"}, "hibernate", paths, at); err != nil {
 		t.Fatal(err)
 	}
-	got, err := sleepcheck.TakeHibernating(paths.HibernatingPath())
-	if err != nil || got == nil || !got.At.Equal(at) {
-		t.Errorf("the daemon takes %+v, %v; want the snapshot from %s", got, err, at)
+	again := at.Add(time.Minute)
+	if err := run([]string{"pre", "suspend-then-hibernate"}, "suspend-after-failed-hibernate", paths, again); err != nil {
+		t.Fatal(err)
+	}
+	got, err := sleepcheck.TakeHibernation(paths.HibernatingPath())
+	if err != nil || got == nil || !got.Hibernating.At.Equal(at) || got.Resuspended == nil || !got.Resuspended.At.Equal(again) {
+		t.Errorf("the daemon takes %+v, %v; want the snapshots from %s and %s", got, err, at, again)
 	}
 	if err := run([]string{"pre"}, "hibernate", paths, at); err == nil {
 		t.Error("a call without the sleep operation succeeded")

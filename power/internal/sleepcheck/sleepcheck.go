@@ -1,9 +1,11 @@
 // Package sleepcheck judges a sleep from snapshots of the machine, one as
-// it goes to sleep, one as it wakes and, when it went on to hibernate, one
-// a systemd-sleep hook took as it did: the platform's deepest-state
-// residency counter, the battery's energy, the kernel's wakeup sources and
-// the platform's S0ix blocker counters. Assess is pure; Probe reads the
-// snapshots from sysfs and debugfs under an injected root.
+// it goes to sleep, one as it wakes and, when it went on to hibernate,
+// those a systemd-sleep hook took as it did and as it suspended again
+// after a failed hibernation: the platform's deepest-state residency
+// counter, the battery's energy, the kernel's wakeup sources, and the
+// platform's S0ix blocker counters or the failed S0ix attempts the kernel
+// logged. Assess and Judge are pure; Probe reads the snapshots from sysfs,
+// debugfs and the kernel log under injected paths.
 package sleepcheck
 
 import (
@@ -37,35 +39,59 @@ type Residency struct {
 // where the platform has no such counter; Energy is in µWh. Wakeups maps
 // each wakeup source to its wakeup count, S0ixBlocks each element the
 // platform counts S0ix blocks of to the times it kept the platform out of
-// S0ix; S0ixBlocks is nil where the platform keeps no such count.
+// S0ix; S0ixBlocks is nil where the platform keeps no such count. Where it
+// does not, S0ixFailures are the failed S0ix attempts the kernel log
+// holds, oldest first, nil where the kernel logs none.
 type Snapshot struct {
-	At         time.Time
-	OnBattery  bool
-	Residency  *Residency
-	Energy     *uint64
-	Wakeups    map[string]uint64
-	S0ixBlocks map[string]uint64
+	At           time.Time
+	OnBattery    bool
+	Residency    *Residency
+	Energy       *uint64
+	Wakeups      map[string]uint64
+	S0ixBlocks   map[string]uint64
+	S0ixFailures []S0ixFailure
 }
 
-// Assess judges the sleep from before to after. When hibernating, taken
-// between them, says the sleep went on to hibernate, the sleep is judged
-// up to hibernating and the rest of it is the time hibernated; a
-// hibernating snapshot from outside the sleep is from another one.
-func Assess(before Snapshot, hibernating *Snapshot, after Snapshot) sleep.Report {
-	if hibernating == nil || hibernating.At.Before(before.At) || hibernating.At.After(after.At) {
-		return assess(before, after)
+// Hibernation is what the systemd-sleep hook kept of a sleep that went on
+// to hibernate: the machine as it was about to hibernate and, when the
+// hibernation failed and the system suspended again, as it did.
+type Hibernation struct {
+	Hibernating Snapshot
+	Resuspended *Snapshot
+}
+
+// Judge reports the sleep from before to after. When h, taken between
+// them, says the sleep went on to hibernate, the sleep is judged up to
+// hibernating and the rest of it is the time hibernated; when that
+// hibernation failed, the suspend after it is a sleep of its own, from
+// resuspending to after, and the failed attempt between them is in
+// neither. A hibernation from outside the sleep is from another one.
+func Judge(before Snapshot, h *Hibernation, after Snapshot) []sleep.Report {
+	if h == nil || h.Hibernating.At.Before(before.At) || h.end().After(after.At) {
+		return []sleep.Report{Assess(before, after)}
 	}
-	r := assess(before, *hibernating)
-	r.Hibernated = after.At.Sub(hibernating.At).Truncate(time.Microsecond)
-	return r
+	r := Assess(before, h.Hibernating)
+	if h.Resuspended != nil {
+		return []sleep.Report{r, Assess(*h.Resuspended, after)}
+	}
+	r.Hibernated = after.At.Sub(h.Hibernating.At).Truncate(time.Microsecond)
+	return []sleep.Report{r}
 }
 
-func assess(before, after Snapshot) sleep.Report {
+func (h *Hibernation) end() time.Time {
+	if h.Resuspended != nil {
+		return h.Resuspended.At
+	}
+	return h.Hibernating.At
+}
+
+// Assess judges one stretch of sleep, from before to after.
+func Assess(before, after Snapshot) sleep.Report {
 	r := sleep.Report{
 		Slept:    before.At.UTC().Truncate(time.Microsecond),
 		Woke:     after.At.UTC().Truncate(time.Microsecond),
 		Depth:    sleep.DepthUnmeasured,
-		Blockers: risen(before.S0ixBlocks, after.S0ixBlocks),
+		Blockers: blockers(before, after),
 		WokenBy:  risen(before.Wakeups, after.Wakeups),
 	}
 	asleep := r.Asleep()
@@ -95,6 +121,35 @@ func deepShare(before, after *Residency, asleep time.Duration) (float64, bool) {
 
 func drainMilliwatts(microwattHours uint64, asleep time.Duration) uint64 {
 	return microwattHours * uint64(time.Hour/time.Millisecond) / intconv.Must[uint64](asleep.Milliseconds()) / 1000
+}
+
+func blockers(before, after Snapshot) []string {
+	if before.S0ixBlocks != nil {
+		return risen(before.S0ixBlocks, after.S0ixBlocks)
+	}
+	return failedSince(before.S0ixFailures, after.S0ixFailures)
+}
+
+func failedSince(before, after []S0ixFailure) []string {
+	if before == nil {
+		return nil
+	}
+	fresh := after
+	if n := len(before); n > 0 {
+		last := before[n-1].Seq
+		i := slices.IndexFunc(after, func(f S0ixFailure) bool { return f.Seq > last })
+		if i < 0 {
+			return nil
+		}
+		fresh = after[i:]
+	}
+	counts := map[string]uint64{}
+	for _, f := range fresh {
+		for _, b := range f.Blockers {
+			counts[b]++
+		}
+	}
+	return risen(map[string]uint64{}, counts)
 }
 
 func risen(before, after map[string]uint64) []string {

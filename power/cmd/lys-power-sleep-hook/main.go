@@ -1,7 +1,8 @@
 // Command lys-power-sleep-hook is lys-power's systemd-sleep hook: systemd
 // runs it before and after each phase of a sleep, and as the system is
-// about to hibernate it keeps a snapshot of the machine, so lys-power
-// judges a suspend-then-hibernate's suspend apart from its hibernation.
+// about to hibernate, and as it suspends again when that failed, it keeps
+// a snapshot of the machine, so lys-power judges a suspend-then-hibernate's
+// suspend apart from its hibernation and from the suspend after a failed one.
 package main
 
 import (
@@ -26,6 +27,6 @@ func run(args []string, action string, paths config.Paths, now time.Time) error 
 	if err != nil {
 		return err
 	}
-	probe := sleepcheck.Probe{Sys: paths.SysDir, Supply: supply.Supply{Dir: paths.SupplyDir}}
+	probe := sleepcheck.Probe{Sys: paths.SysDir, Kmsg: paths.KmsgPath(), Supply: supply.Supply{Dir: paths.SupplyDir}}
 	return sleepcheck.Hook(step, probe, paths.HibernatingPath(), now)
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 
 	"github.com/stubbedev/lys/power/internal/statefile"
 	"github.com/stubbedev/lys/power/sleep"
@@ -34,10 +35,11 @@ func Load(path string) ([]sleep.Report, error) {
 	return out, nil
 }
 
-// Record appends r to reports, keeps the last sleep.Kept, writes them to
+// Record appends rs to reports, keeps the last sleep.Kept, writes them to
 // path and returns them.
-func Record(path string, reports []sleep.Report, r sleep.Report) ([]sleep.Report, error) {
-	kept := append(reports[max(0, len(reports)+1-sleep.Kept):len(reports):len(reports)], r)
+func Record(path string, reports []sleep.Report, rs ...sleep.Report) ([]sleep.Report, error) {
+	all := slices.Concat(reports, rs)
+	kept := all[max(0, len(all)-sleep.Kept):]
 	wires := make([]sleep.Wire, len(kept))
 	for i, k := range kept {
 		wires[i] = sleep.ToWire(k)

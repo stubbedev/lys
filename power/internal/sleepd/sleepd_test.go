@@ -129,7 +129,7 @@ func TestAWakeWithoutASleepBeforeItReportsNothing(t *testing.T) {
 
 func TestTheKeptSleepsAreServedFromTheStart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sleeps")
-	r := sleepcheck.Assess(reading(0, 50_000_000), nil, reading(1, 49_000_000))
+	r := sleepcheck.Assess(reading(0, 50_000_000), reading(1, 49_000_000))
 	if _, err := sleepcheck.Record(path, nil, r); err != nil {
 		t.Fatal(err)
 	}
@@ -157,10 +157,14 @@ func (d *daemon) sleep(t *testing.T, until time.Time) {
 	d.clock.set(until)
 }
 
-func (d *daemon) hibernate(t *testing.T, at time.Time, s sleepcheck.Snapshot) {
+func (d *daemon) hibernate(t *testing.T, at time.Time, s sleepcheck.Snapshot, resuspended ...sleepcheck.Snapshot) {
 	t.Helper()
 	s.At = at
-	raw, err := json.Marshal(s)
+	h := sleepcheck.Hibernation{Hibernating: s}
+	if len(resuspended) > 0 {
+		h.Resuspended = &resuspended[0]
+	}
+	raw, err := json.Marshal(h)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,5 +197,26 @@ func TestAHibernationFromAnEarlierSleepIsNotThisOnes(t *testing.T) {
 	got := d.sleeps(t, 1)[0]
 	if mw, ok := got.Drained(); !ok || mw != 2400 || got.Asleep() != time.Hour || got.Hibernated != 0 {
 		t.Errorf("the sleep reads %+v, want the whole hour drawing 2400 mW and no hibernation", got)
+	}
+}
+
+func TestTheSuspendAfterAFailedHibernationIsReportedApart(t *testing.T) {
+	probe := &script{shots: []sleepcheck.Snapshot{reading(0, 50_000_000), reading(uint64((2 * time.Hour).Microseconds()), 46_800_000)}}
+	d := start(t, probe)
+	d.sleep(t, slept.Add(time.Hour+2*time.Minute+2*time.Hour))
+	again := reading(0, 47_000_000)
+	again.At = slept.Add(time.Hour + 2*time.Minute)
+	d.hibernate(t, slept.Add(time.Hour), reading(0, 47_600_000), again)
+	d.fake.PrepareForSleep(t, false)
+	got := d.sleeps(t, 2)
+	if mw, ok := got[0].Drained(); !ok || mw != 2400 || got[0].Asleep() != time.Hour || got[0].Hibernated != 0 {
+		t.Errorf("the first sleep reads %+v, want the hour shallow drawing 2400 mW, nothing hibernated", got[0])
+	}
+	if !got[1].Slept.Equal(again.At) || got[1].Asleep() != 2*time.Hour || got[1].Depth != sleep.DepthDeep || got[1].Hibernated != 0 {
+		t.Errorf("the second sleep reads %+v, want the deep two hours from %s", got[1], again.At)
+	}
+	kept, err := sleepcheck.Load(d.files.Reports)
+	if err != nil || len(kept) != 2 {
+		t.Errorf("kept %+v, %v; want both sleeps", kept, err)
 	}
 }

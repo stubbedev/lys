@@ -239,7 +239,10 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() 
 		sleepCtx, stopSleep := context.WithCancel(ctx)
 		go func() {
 			defer close(sleepDone)
-			probe := sleepcheck.Probe{Sys: cfg.SysDir, Supply: supply.Supply{Dir: cfg.SupplyDir}}
+			probe := sleepcheck.Probe{Sys: cfg.SysDir, Kmsg: cfg.KmsgPath(), Supply: supply.Supply{Dir: cfg.SupplyDir}}
+			if err := probe.LogS0ixFailures(); err != nil {
+				log.Warn("sleep reports name no S0ix blockers the kernel logs", "err", err)
+			}
 			if err := sleepd.Run(sleepCtx, conn, probe, sleepd.Files{Reports: cfg.SleepsPath(), Hibernating: cfg.HibernatingPath()}, log); err != nil {
 				log.Error("sleep reports stopped", "err", err)
 			}

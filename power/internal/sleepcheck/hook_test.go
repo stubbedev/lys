@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/power/internal/supply"
 )
@@ -67,19 +68,19 @@ func TestTheSnapshotAsTheMachineHibernatesIsKeptForTheReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := TakeHibernating(path)
-	if err != nil || got == nil || !got.At.Equal(want.At) {
-		t.Fatalf("TakeHibernating = %+v, %v; want %+v", got, err, want)
+	got, err := TakeHibernation(path)
+	if err != nil || got == nil || !got.Hibernating.At.Equal(want.At) {
+		t.Fatalf("TakeHibernation = %+v, %v; want %+v", got, err, want)
 	}
-	if got.At = want.At; !reflect.DeepEqual(*got, want) {
-		t.Errorf("TakeHibernating = %+v, want %+v", *got, want)
+	if got.Hibernating.At = want.At; !reflect.DeepEqual(*got, Hibernation{Hibernating: want}) {
+		t.Errorf("TakeHibernation = %+v, want %+v", *got, want)
 	}
-	if got, err := TakeHibernating(path); got != nil || err != nil {
-		t.Errorf("a second TakeHibernating = %+v, %v; want the snapshot taken once", got, err)
+	if got, err := TakeHibernation(path); got != nil || err != nil {
+		t.Errorf("a second TakeHibernation = %+v, %v; want the snapshot taken once", got, err)
 	}
 }
 
-func TestAFailedHibernationOrAnyOtherStepKeepsNoSnapshot(t *testing.T) {
+func TestAFailedHibernationKeepsTheSnapshotAsTheSystemSuspendsAgain(t *testing.T) {
 	probe := hookProbe(t)
 	path := filepath.Join(t.TempDir(), "hibernating")
 	if err := Hook(HookNothing, probe, path, slept); err != nil {
@@ -88,17 +89,25 @@ func TestAFailedHibernationOrAnyOtherStepKeepsNoSnapshot(t *testing.T) {
 	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a suspend kept a snapshot: %v", err)
 	}
+	if err := Hook(HookHibernationFailed, probe, path, slept); err == nil {
+		t.Error("a failed hibernation with no snapshot of its start succeeded")
+	}
+	resuspended := slept.Add(time.Minute)
 	if err := Hook(HookHibernating, probe, path, slept); err != nil {
 		t.Fatal(err)
 	}
-	if err := Hook(HookHibernationFailed, probe, path, slept); err != nil {
+	if err := Hook(HookHibernationFailed, probe, path, resuspended); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := TakeHibernating(path); got != nil || err != nil {
-		t.Errorf("after a failed hibernation TakeHibernating = %+v, %v; want nothing", got, err)
+	if err := Hook(HookHibernationFailed, probe, path, resuspended.Add(time.Minute)); err == nil {
+		t.Error("a second failed hibernation of one sleep succeeded")
 	}
-	if err := Hook(HookHibernationFailed, probe, path, slept); err != nil {
-		t.Errorf("a failed hibernation with no snapshot kept = %v", err)
+	got, err := TakeHibernation(path)
+	if err != nil || got == nil || !got.Hibernating.At.Equal(slept) || got.Resuspended == nil || !got.Resuspended.At.Equal(resuspended) {
+		t.Fatalf("after a failed hibernation TakeHibernation = %+v, %v; want the snapshots from %s and %s", got, err, slept, resuspended)
+	}
+	if got.Resuspended.Energy == nil || *got.Resuspended.Energy != 47_600_000 {
+		t.Errorf("the snapshot as the system suspended again reads %+v, want the machine's", got.Resuspended)
 	}
 	if err := Hook(0, probe, path, slept); err == nil {
 		t.Error("Hook of no step succeeded")
@@ -107,12 +116,19 @@ func TestAFailedHibernationOrAnyOtherStepKeepsNoSnapshot(t *testing.T) {
 
 func TestASnapshotThatCannotBeReadIsAnErrorAndDropped(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hibernating")
-	for _, bad := range []string{"{", `{"Residency":{"Counter":9,"Micros":1}}`} {
+	for _, bad := range []string{
+		"{",
+		`{"Hibernating":{"At":"2026-11-20T23:00:00Z","Residency":{"Counter":9,"Micros":1}}}`,
+		`{"At":"2026-11-20T23:00:00Z"}`,
+		`{"Hibernating":{}}`,
+		`{"Hibernating":{"At":"2026-11-20T23:00:00Z"},"Resuspended":{"At":"2026-11-20T22:00:00Z"}}`,
+		`{"Hibernating":{"At":"2026-11-20T23:00:00Z"},"Resuspended":{"At":"2026-11-20T23:01:00Z","Residency":{"Counter":9,"Micros":1}}}`,
+	} {
 		if err := os.WriteFile(path, []byte(bad), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := TakeHibernating(path); err == nil || !strings.Contains(err.Error(), path) {
-			t.Errorf("TakeHibernating of %q = %+v, %v; want an error naming %s", bad, got, err, path)
+		if got, err := TakeHibernation(path); err == nil || !strings.Contains(err.Error(), path) {
+			t.Errorf("TakeHibernation of %q = %+v, %v; want an error naming %s", bad, got, err, path)
 		}
 		if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("an unreadable snapshot %q is left to fail the next sleep too: %v", bad, err)

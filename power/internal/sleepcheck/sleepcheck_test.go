@@ -24,7 +24,7 @@ func TestADeepSleepIsDeepWithItsDrainAndNothingToReport(t *testing.T) {
 	woke := slept.Add(8 * time.Hour)
 	before := snap(slept, 1_000_000, 50_000_000)
 	after := snap(woke, 1_000_000+uint64((7*time.Hour+50*time.Minute).Microseconds()), 49_200_000)
-	r := Assess(before, nil, after)
+	r := Assess(before, after)
 	if r.Depth != sleep.DepthDeep {
 		t.Fatalf("a sleep 98%% in the deepest state is %s", r.Depth)
 	}
@@ -46,7 +46,7 @@ func TestAShallowSleepOnBatteryIsReportedWithItsDrainRate(t *testing.T) {
 	after.Wakeups = map[string]uint64{"PNP0C0D:00": 4, "0000:00:14.0": 13, "ACPI0003:00": 1, "rtc0": 1}
 	before.S0ixBlocks = map[string]uint64{"XHCI_D3_STS": 40, "USB3_PLL_OFF_STS": 7, "CSE_PGD0_PG_STS": 3}
 	after.S0ixBlocks = map[string]uint64{"XHCI_D3_STS": 52, "USB3_PLL_OFF_STS": 7, "CSE_PGD0_PG_STS": 4, "pmc1/XHCI_D3_STS": 2}
-	r := Assess(before, nil, after)
+	r := Assess(before, after)
 	if r.Depth != sleep.DepthShallow || r.DeepShare != 0.25 {
 		t.Fatalf("a sleep a quarter in the deepest state is %s at %v", r.Depth, r.DeepShare)
 	}
@@ -76,7 +76,7 @@ func TestOnlyBlocksCountedAcrossTheSleepAreBlockers(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			before, after := snap(slept, 0, 50_000_000), snap(long, 0, 49_000_000)
 			before.S0ixBlocks, after.S0ixBlocks = tc.before, tc.after
-			if r := Assess(before, nil, after); r.Blockers != nil {
+			if r := Assess(before, after); r.Blockers != nil {
 				t.Errorf("kept shallow by %v, want nothing", r.Blockers)
 			}
 		})
@@ -95,7 +95,11 @@ func TestASuspendThenHibernateIsJudgedUpToTheHibernation(t *testing.T) {
 	after.Wakeups = map[string]uint64{"alarmtimer.0.auto": 1, "PNP0C0C:00": 1}
 	after.S0ixBlocks = map[string]uint64{}
 
-	r := Assess(before, &hibernating, after)
+	rs := Judge(before, &Hibernation{Hibernating: hibernating}, after)
+	if len(rs) != 1 {
+		t.Fatalf("a suspend-then-hibernate is %d sleeps, want one", len(rs))
+	}
+	r := rs[0]
 	if !r.Slept.Equal(slept) || !r.Woke.Equal(hibernated) || r.Asleep() != time.Hour || r.Hibernated != 160*time.Minute {
 		t.Errorf("slept %s to %s, then hibernated %s; want the hour of suspend, then 160 min hibernated", r.Slept, r.Woke, r.Hibernated)
 	}
@@ -106,16 +110,52 @@ func TestASuspendThenHibernateIsJudgedUpToTheHibernation(t *testing.T) {
 		t.Errorf("woken by %v, kept shallow by %v; want the suspend's", r.WokenBy, r.Blockers)
 	}
 
-	plain := Assess(before, nil, after)
-	if plain.Asleep() != woke.Sub(slept) || plain.Hibernated != 0 {
-		t.Errorf("without a hibernation the sleep lasts %s, hibernated %s; want the whole span and none", plain.Asleep(), plain.Hibernated)
+	plain := []sleep.Report{Assess(before, after)}
+	if got := Judge(before, nil, after); !reflect.DeepEqual(got, plain) || plain[0].Asleep() != woke.Sub(slept) || plain[0].Hibernated != 0 {
+		t.Errorf("without a hibernation the sleep is %+v; want the whole span and none hibernated", got)
 	}
 	for name, at := range map[string]time.Time{"before the sleep": slept.Add(-time.Hour), "after it": woke.Add(time.Minute)} {
 		stale := hibernating
 		stale.At = at
-		if r := Assess(before, &stale, after); !reflect.DeepEqual(r, plain) {
-			t.Errorf("a hibernation %s changes the report to %+v, want %+v", name, r, plain)
+		if got := Judge(before, &Hibernation{Hibernating: stale}, after); !reflect.DeepEqual(got, plain) {
+			t.Errorf("a hibernation %s changes the report to %+v, want %+v", name, got, plain)
 		}
+	}
+}
+
+func TestTheSuspendAfterAFailedHibernationIsASleepOfItsOwn(t *testing.T) {
+	hibernated := slept.Add(time.Hour)
+	resuspended := hibernated.Add(2 * time.Minute)
+	woke := resuspended.Add(2 * time.Hour)
+	before := snap(slept, 0, 50_000_000)
+	hibernating := snap(hibernated, 0, 47_600_000)
+	again := snap(resuspended, 0, 47_000_000)
+	again.Wakeups = map[string]uint64{"alarmtimer.0.auto": 1}
+	after := snap(woke, uint64((2 * time.Hour).Microseconds()), 46_800_000)
+	after.Wakeups = map[string]uint64{"alarmtimer.0.auto": 1, "PNP0C0D:00": 1}
+
+	rs := Judge(before, &Hibernation{Hibernating: hibernating, Resuspended: &again}, after)
+	if len(rs) != 2 {
+		t.Fatalf("a suspend-then-hibernate whose hibernation failed is %d sleeps, want the suspend and the one after", len(rs))
+	}
+	first, second := rs[0], rs[1]
+	if !first.Slept.Equal(slept) || !first.Woke.Equal(hibernated) || first.Hibernated != 0 {
+		t.Errorf("the first sleep is %s to %s, hibernated %s; want the hour up to the failed hibernation, none hibernated", first.Slept, first.Woke, first.Hibernated)
+	}
+	if mw, ok := first.Drained(); !ok || mw != 2400 {
+		t.Errorf("the first sleep drained %d mW (%v), want its own 2.4 Wh over its hour", mw, ok)
+	}
+	if !second.Slept.Equal(resuspended) || !second.Woke.Equal(woke) || second.Hibernated != 0 || second.Depth != sleep.DepthDeep {
+		t.Errorf("the second sleep is %s to %s at %s, hibernated %s; want the deep two hours after the failed attempt", second.Slept, second.Woke, second.Depth, second.Hibernated)
+	}
+	if mw, ok := second.Drain.Milliwatts(); !ok || mw != 100 || !slices.Equal(second.WokenBy, []string{"PNP0C0D:00"}) {
+		t.Errorf("the second sleep drew %d mW (%v), woken by %v; want 200 mWh over two hours and the lid alone", mw, ok, second.WokenBy)
+	}
+
+	late := again
+	late.At = woke.Add(time.Minute)
+	if got, want := Judge(before, &Hibernation{Hibernating: hibernating, Resuspended: &late}, after), []sleep.Report{Assess(before, after)}; !reflect.DeepEqual(got, want) {
+		t.Errorf("a resuspend after the wake changes the report to %+v, want %+v", got, want)
 	}
 }
 
@@ -142,7 +182,7 @@ func TestWhatCannotBeJudgedIsNeverReported(t *testing.T) {
 		{"woke before it slept", snap(slept, 0, 50_000_000), snap(slept.Add(-time.Hour), shallow, 40_000_000), sleep.DepthUnmeasured, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := Assess(tc.before, nil, tc.after)
+			r := Assess(tc.before, tc.after)
 			if r.Depth != tc.depth {
 				t.Errorf("depth %s, want %s", r.Depth, tc.depth)
 			}
@@ -275,7 +315,7 @@ func TestTheHistoryKeepsTheLastFewSleeps(t *testing.T) {
 	}
 	var kept []sleep.Report
 	for i := range sleep.Kept + 3 {
-		r := Assess(snap(slept.Add(time.Duration(i)*24*time.Hour), 0, 50_000_000), nil, snap(slept.Add(time.Duration(i)*24*time.Hour+time.Hour), 1000, 49_000_000))
+		r := Assess(snap(slept.Add(time.Duration(i)*24*time.Hour), 0, 50_000_000), snap(slept.Add(time.Duration(i)*24*time.Hour+time.Hour), 1000, 49_000_000))
 		if kept, err = Record(path, kept, r); err != nil {
 			t.Fatal(err)
 		}
@@ -292,5 +332,30 @@ func TestTheHistoryKeepsTheLastFewSleeps(t *testing.T) {
 	}
 	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), `"sound"`) {
 		t.Errorf("a report of no known depth = %v", err)
+	}
+}
+
+func TestTheSleepsOfOneWakeAreRecordedTogether(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sleeps")
+	var kept []sleep.Report
+	day := func(i int) sleep.Report {
+		at := slept.Add(time.Duration(i) * 24 * time.Hour)
+		return Assess(snap(at, 0, 50_000_000), snap(at.Add(time.Hour), 0, 49_000_000))
+	}
+	for i := range sleep.Kept {
+		var err error
+		if kept, err = Record(path, kept, day(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept, err := Record(path, kept, day(sleep.Kept), day(sleep.Kept+1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(kept) != sleep.Kept || !kept[0].Slept.Equal(day(2).Slept) || !kept[len(kept)-1].Slept.Equal(day(sleep.Kept+1).Slept) {
+		t.Errorf("kept %d sleeps from %s to %s, want the last %d, both new ones among them", len(kept), kept[0].Slept, kept[len(kept)-1].Slept, sleep.Kept)
+	}
+	if loaded, err := Load(path); err != nil || !reflect.DeepEqual(loaded, kept) {
+		t.Errorf("Load = %+v, %v; want %+v", loaded, err, kept)
 	}
 }

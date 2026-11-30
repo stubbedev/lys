@@ -32,9 +32,10 @@ var counterPaths = [...]struct {
 }
 
 // Probe reads snapshots from the sysfs mounted at Sys, debugfs at its
-// kernel/debug, and the power supplies of Supply.
+// kernel/debug, the kernel log at Kmsg, and the power supplies of Supply.
 type Probe struct {
 	Sys    string
+	Kmsg   string
 	Supply supply.Supply
 }
 
@@ -52,6 +53,12 @@ func (p Probe) Snapshot(at time.Time) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	if s.S0ixBlocks, err = p.s0ixBlocks(); err != nil {
+		return Snapshot{}, err
+	}
+	if s.S0ixBlocks != nil {
+		return s, nil
+	}
+	if s.S0ixFailures, err = p.s0ixFailures(); err != nil {
 		return Snapshot{}, err
 	}
 	return s, nil

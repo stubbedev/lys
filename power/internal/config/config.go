@@ -134,7 +134,7 @@ type Paths struct {
 	StateDir   string
 	RuntimeDir string
 	// IIODir lists the IIO devices an ambient light sensor is looked for
-	// among, and DevDir holds the camera nodes.
+	// among, and DevDir holds the camera nodes and the kernel log.
 	IIODir      string
 	DevDir      string
 	CgroupDir   string
@@ -253,8 +253,15 @@ func (p Paths) SleepsPath() string {
 	return filepath.Join(p.StateDir, "sleeps")
 }
 
-// HibernatingPath holds the snapshot lys-power-sleep-hook took as the
-// system went on to hibernate, until the sleep's report takes it.
+// KmsgPath is the kernel log, read for the failed S0ix attempts the
+// kernel records there.
+func (p Paths) KmsgPath() string {
+	return filepath.Join(p.DevDir, "kmsg")
+}
+
+// HibernatingPath holds the snapshots lys-power-sleep-hook took as the
+// system went on to hibernate and, when that failed, suspended again,
+// until the sleep's report takes them.
 func (p Paths) HibernatingPath() string {
 	return filepath.Join(p.StateDir, "hibernating")
 }
