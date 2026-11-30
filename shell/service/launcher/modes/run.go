@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/pango"
+	"github.com/stubbedev/lys/desktop/terminal"
 
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -32,7 +33,7 @@ func failed(state launcher.ModeState, summary string, err error) launcher.Action
 // err kept from running or opening: no terminal to run it in, or a
 // failure.
 func RanFailed(what string, err error) string {
-	if _, ok := errors.AsType[*launcher.NoTerminalError](err); ok {
+	if _, ok := errors.AsType[*terminal.NotFoundError](err); ok {
 		return i18n.T("launcher-no-terminal", i18n.Str("what", what))
 	}
 	return i18n.T("launcher-failed", i18n.Str("what", what))

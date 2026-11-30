@@ -11,8 +11,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/terminal"
 
-	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/launchertest"
 )
 
@@ -27,13 +27,13 @@ func runAction(t *testing.T, actions []Action, title string) Outcome {
 
 func wantNoTerminalNotice(t *testing.T, o Outcome, what string, ran *spawned) {
 	t.Helper()
-	_, err := launcher.DetectTerminal("")
-	none, ok := errors.AsType[*launcher.NoTerminalError](err)
+	_, err := terminal.Detect("")
+	none, ok := errors.AsType[*terminal.NotFoundError](err)
 	if !ok {
 		t.Fatalf("the test's environment has a terminal: %v", err)
 	}
 	f, ok := o.(Failed)
-	_, noTerminal := errors.AsType[*launcher.NoTerminalError](f.Err)
+	_, noTerminal := errors.AsType[*terminal.NotFoundError](f.Err)
 	if !ok || !noTerminal || f.Summary != i18n.T("launcher-no-terminal", i18n.Str("what", what)) || strings.Contains(f.Summary, none.Error()) {
 		t.Errorf("outcome = %#v, want the panel kept open saying %s has no terminal to run in, the error apart", o, what)
 	}
@@ -86,7 +86,7 @@ func TestATerminalActionRunsInTheConfiguredTerminal(t *testing.T) {
 }
 
 func TestAFailedOpenStaysAndSaysWhy(t *testing.T) {
-	refused := &launcher.NoTerminalError{Candidates: []string{"foot"}}
+	refused := &terminal.NotFoundError{Candidates: []string{"foot"}}
 	var opened []string
 	env := Env{Open: func(target string) error {
 		opened = append(opened, target)

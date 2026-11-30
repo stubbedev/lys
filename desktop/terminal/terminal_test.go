@@ -1,0 +1,60 @@
+package terminal
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func onlyOnPath(t *testing.T, programs ...string) {
+	t.Helper()
+	bin := t.TempDir()
+	for _, name := range programs {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("TERMINAL", "")
+}
+
+func TestDetectTakesTheConfiguredOneThenTheEnvironmentThenThePath(t *testing.T) {
+	onlyOnPath(t, "konsole", "kitty")
+	if got, err := Detect(""); err != nil || got != "kitty" {
+		t.Errorf("on the path = %q, %v; want kitty, the first of the known terminals installed", got, err)
+	}
+	t.Setenv("TERMINAL", " myterm ")
+	if got, err := Detect(""); err != nil || got != "myterm" {
+		t.Errorf("with $TERMINAL = %q, %v; want myterm", got, err)
+	}
+	if got, err := Detect("configured --flag"); err != nil || got != "configured --flag" {
+		t.Errorf("configured = %q, %v; want the configured command", got, err)
+	}
+}
+
+func TestNoTerminalIsAnErrorNamingWhatWasLookedFor(t *testing.T) {
+	onlyOnPath(t, "not-a-terminal")
+	got, err := Detect(" ")
+	none, ok := errors.AsType[*NotFoundError](err)
+	if !ok || got != "" {
+		t.Fatalf("with no terminal = %q, %v; want a NotFoundError and no command", got, err)
+	}
+	if !slices.Equal(none.Candidates, Fallbacks) {
+		t.Errorf("candidates = %q, want the terminals looked for", none.Candidates)
+	}
+	for _, want := range []string{"launcher.terminal", "$TERMINAL", "foot", "xterm", "$PATH"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("message %q does not name %s", err, want)
+		}
+	}
+	onlyOnPath(t, "xterm")
+	if err := os.Mkdir(filepath.Join(os.Getenv("PATH"), "foot"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Detect(""); err != nil || got != "xterm" {
+		t.Errorf("with xterm installed = %q, %v; want xterm, the directory named foot passed over", got, err)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -15,9 +16,12 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/portalrequest"
+	"github.com/stubbedev/lys/lib/systemd1"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -38,6 +42,7 @@ func untouched(t *testing.T) session {
 			t.Error("the terminal was asked")
 			return "", errors.New("no terminal")
 		},
+		settle: func() { t.Error("a started app was waited for") },
 		portal: func(string) error {
 			t.Error("the portal was asked")
 			return nil
@@ -129,6 +134,7 @@ func newDesktop(t *testing.T) *desktop {
 			t.Error("the terminal was asked")
 			return "", errors.New("no terminal")
 		},
+		settle: spawn.Settle,
 		portal: func(uri string) error {
 			d.portaled = append(d.portaled, uri)
 			return nil
@@ -252,29 +258,29 @@ type fakePortal struct {
 func startFakePortal(t *testing.T, code uint32, leave bool) *fakePortal {
 	t.Helper()
 	p := &fakePortal{t: t, conn: dbustest.SessionConn(t), code: code, leave: leave}
-	if err := p.conn.Export(p, portalPath, "org.freedesktop.portal.OpenURI"); err != nil {
+	if err := p.conn.Export(p, portalrequest.Path, "org.freedesktop.portal.OpenURI"); err != nil {
 		t.Fatal(err)
 	}
-	if reply, err := p.conn.RequestName(portalName, 0); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
-		t.Fatalf("own %s: %v %v", portalName, reply, err)
+	if reply, err := p.conn.RequestName(portalrequest.Name, 0); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		t.Fatalf("own %s: %v %v", portalrequest.Name, reply, err)
 	}
 	return p
 }
 
 func (p *fakePortal) OpenURI(sender dbus.Sender, parent, uri string, opts map[string]dbus.Variant) (dbus.ObjectPath, *dbus.Error) {
 	token, _ := opts["handle_token"].Value().(string)
-	handle := dbus.ObjectPath(requestPrefix + strings.NewReplacer(":", "", ".", "_").Replace(string(sender)) + "/" + token)
+	handle := dbus.ObjectPath("/org/freedesktop/portal/desktop/request/" + strings.NewReplacer(":", "", ".", "_").Replace(string(sender)) + "/" + token)
 	p.mu.Lock()
 	p.asked = append(p.asked, parent+"|"+uri)
 	p.mu.Unlock()
 	go func() {
 		if p.leave {
-			if _, err := p.conn.ReleaseName(portalName); err != nil {
+			if _, err := p.conn.ReleaseName(portalrequest.Name); err != nil {
 				p.t.Error(err)
 			}
 			return
 		}
-		if err := p.conn.Emit(handle, requestIface+".Response", p.code, map[string]dbus.Variant{}); err != nil {
+		if err := p.conn.Emit(handle, portalrequest.Interface+".Response", p.code, map[string]dbus.Variant{}); err != nil {
 			p.t.Error(err)
 		}
 	}()
@@ -290,7 +296,7 @@ func TestThePortalIsAskedAndItsVerdictIsTheStatus(t *testing.T) {
 		says  string
 	}{
 		{"picked", 0, false, statusOK, ""},
-		{"cancelled", 1, false, statusFailed, "the portal's chooser was cancelled"},
+		{"cancelled", 1, false, statusFailed, portalrequest.ErrCancelled.Error()},
 		{"ended", 2, false, statusFailed, "the portal ended the request (response 2)"},
 		{"left", 0, true, statusFailed, "the portal left the bus before it answered"},
 	} {
@@ -325,4 +331,64 @@ func TestNoPortalIsAMissingTool(t *testing.T) {
 	if code != statusNoTool || !strings.Contains(stderr, errNoPortal.Error()) {
 		t.Errorf("xdg-open without a session bus = %d, stderr %q; want 3 saying %q", code, stderr, errNoPortal)
 	}
+}
+
+// fakeManager is the systemd user manager on the test's session bus:
+// it holds every StartTransientUnit until released, then records the
+// unit.
+type fakeManager struct {
+	entered chan struct{}
+	hold    chan struct{}
+	mu      sync.Mutex
+	units   []string
+}
+
+type unitProperty struct {
+	Name  string
+	Value dbus.Variant
+}
+
+type auxUnit struct {
+	Name  string
+	Props []unitProperty
+}
+
+func (m *fakeManager) StartTransientUnit(name, _ string, _ []unitProperty, _ []auxUnit) (dbus.ObjectPath, *dbus.Error) {
+	m.entered <- struct{}{}
+	<-m.hold
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.units = append(m.units, name)
+	return "/org/freedesktop/systemd1/job/1", nil
+}
+
+func TestTheOpenedAppIsInAScopeOfItsOwnBeforeXdgOpenExits(t *testing.T) {
+	d := newDesktop(t)
+	m := &fakeManager{entered: make(chan struct{}, 1), hold: make(chan struct{})}
+	conn := dbustest.SessionConn(t)
+	if err := conn.Export(m, systemd1.Path, systemd1.ManagerInterface); err != nil {
+		t.Fatal(err)
+	}
+	if reply, err := conn.RequestName(systemd1.BusName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		t.Fatalf("own %s: %v %v", systemd1.BusName, reply, err)
+	}
+	reader := d.Handler(t, "reader", "text/markdown")
+	d.Write(t, "config/mimeapps.list", "[Default Applications]\ntext/markdown=reader.desktop;\n")
+	path := d.Write(t, "notes.md", "# notes\n")
+	go func() {
+		<-m.entered
+		close(m.hold)
+	}()
+
+	stderr, code := d.run(t, path)
+	if code != statusOK || stderr != "" {
+		t.Fatalf("xdg-open %s = %d, stderr %q; want 0", path, code, stderr)
+	}
+	m.mu.Lock()
+	units := slices.Clone(m.units)
+	m.mu.Unlock()
+	if len(units) != 1 || !strings.HasPrefix(units[0], `app-lys\x2dshell-reader-`) {
+		t.Errorf("xdg-open exited with scopes %q made, want the reader's", units)
+	}
+	reader.Ran(t)
 }

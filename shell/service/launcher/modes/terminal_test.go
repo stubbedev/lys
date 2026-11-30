@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/desktop/pango"
+	"github.com/stubbedev/lys/desktop/terminal"
 
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/launchertest"
@@ -20,8 +21,8 @@ import (
 // text is the log's.
 func wantNoTerminalMessage(t *testing.T, a launcher.Action, what string) {
 	t.Helper()
-	_, err := launcher.DetectTerminal("")
-	none, ok := errors.AsType[*launcher.NoTerminalError](err)
+	_, err := terminal.Detect("")
+	none, ok := errors.AsType[*terminal.NotFoundError](err)
 	if !ok {
 		t.Fatalf("the test's environment has a terminal: %v", err)
 	}

@@ -36,6 +36,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/lockclient"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/lib/render"
@@ -52,7 +53,6 @@ import (
 	"github.com/stubbedev/lys/shell/internal/widgetipc"
 	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
-	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/lyrics"
 	"github.com/stubbedev/lys/shell/service/nightlight"
 	"github.com/stubbedev/lys/shell/service/notifications"
@@ -174,13 +174,13 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 	}
 	defer sess.Close()
 
-	terminal := func() (string, error) {
+	term := func() (string, error) {
 		if svc != nil {
-			return engine.DetectTerminal(svc.Config().Launcher.Terminal)
+			return terminal.Detect(svc.Config().Launcher.Terminal)
 		}
-		return engine.DetectTerminal(cfg.Launcher.Terminal)
+		return terminal.Detect(cfg.Launcher.Terminal)
 	}
-	opts := []app.Option{app.WithOpener(opener.Opener(opener.System, terminal))}
+	opts := []app.Option{app.WithOpener(opener.Opener(opener.System, term))}
 	if session != nil {
 		opts = append(opts, app.WithSessionBus(session))
 	}

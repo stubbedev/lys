@@ -2,14 +2,13 @@ package launcher
 
 import (
 	"log"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/desktop/terminal"
 )
 
 // RunShell spawns `sh -c command`, detached.
@@ -34,54 +33,18 @@ func RunArgv(argv []string) {
 	}
 }
 
-// terminalFallbacks are tried in order when neither the config nor
-// $TERMINAL names a terminal.
-var terminalFallbacks = []string{
-	"foot", "kitty", "alacritty", "wezterm", "ghostty", "gnome-terminal", "konsole", "xterm",
-}
-
-// NoTerminalError is no terminal emulator to run a command in: the
-// launcher's terminal setting names none, $TERMINAL is unset, and none of
-// Candidates is on $PATH.
-type NoTerminalError struct {
-	Candidates []string
-}
-
-func (e *NoTerminalError) Error() string {
-	return "launcher: no terminal emulator: launcher.terminal names none, $TERMINAL is unset, and none of " +
-		strings.Join(e.Candidates, ", ") + " is on $PATH"
-}
-
-// DetectTerminal resolves the terminal emulator: the configured one,
-// then $TERMINAL, then the first fallback on $PATH; a *NoTerminalError
-// when there is none.
-func DetectTerminal(configured string) (string, error) {
-	if t := strings.TrimSpace(configured); t != "" {
-		return t, nil
-	}
-	if t := strings.TrimSpace(os.Getenv("TERMINAL")); t != "" {
-		return t, nil
-	}
-	for _, candidate := range terminalFallbacks {
-		if InPath(candidate) {
-			return candidate, nil
-		}
-	}
-	return "", &NoTerminalError{Candidates: terminalFallbacks}
-}
-
-// InTerminal is argv run inside the terminal DetectTerminal resolves
+// InTerminal is argv run inside the terminal terminal.Detect resolves
 // from configured, as `<terminal> -e <argv>`.
 func InTerminal(configured string, argv ...string) ([]string, error) {
-	terminal, err := DetectTerminal(configured)
+	term, err := terminal.Detect(configured)
 	if err != nil {
 		return nil, err
 	}
-	return append([]string{terminal, "-e"}, argv...), nil
+	return append([]string{term, "-e"}, argv...), nil
 }
 
 // RenderInTerminal renders template with values, and with {terminal} as
-// DetectTerminal resolves it from configured. The terminal is resolved
+// terminal.Detect resolves it from configured. The terminal is resolved
 // only when the template names it: a template that names a terminal of
 // its own needs none found.
 func RenderInTerminal(template, configured string, values map[string]string) (string, error) {
@@ -90,12 +53,12 @@ func RenderInTerminal(template, configured string, values map[string]string) (st
 		if key != "terminal" {
 			return Values(values)(key)
 		}
-		terminal, err := DetectTerminal(configured)
+		term, err := terminal.Detect(configured)
 		if err != nil {
 			missing = err
 			return "", false
 		}
-		return terminal, true
+		return term, true
 	})
 	if missing != nil {
 		return "", missing
@@ -103,32 +66,22 @@ func RenderInTerminal(template, configured string, values map[string]string) (st
 	return rendered, nil
 }
 
-// InPath reports whether program is a regular file in some $PATH
-// directory.
-func InPath(program string) bool {
-	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if st, err := os.Stat(filepath.Join(dir, program)); err == nil && st.Mode().IsRegular() { //nolint:gosec // a PATH lookup
-			return true
-		}
-	}
-	return false
-}
-
 // Open opens target, an absolute path or a URI, with the user's default
 // app for its mimetype, handing the app token to raise its window ("" hands
-// none). A Terminal=true app runs inside terminal as DetectTerminal
-// resolves it, which is asked only for such an app: with no terminal the
-// error wraps its *NoTerminalError.
-func Open(target, terminal, token string) error {
-	return opener.System().Open(target, AppContext(terminal, token))
+// none). A Terminal=true app runs inside the terminal terminal.Detect
+// resolves from configured, which is asked only for such an app: with no terminal the
+// error wraps its *terminal.NotFoundError.
+func Open(target, configured, token string) error {
+	return opener.System().Open(target, AppContext(configured, token))
 }
 
 // AppContext is what the shell starts a desktop entry with: token raises
 // its window ("" hands none), and a Terminal=true entry runs inside
-// terminal as DetectTerminal resolves it, asked only for such an entry.
-func AppContext(terminal, token string) desktopentry.LaunchContext {
+// the terminal terminal.Detect resolves from configured, asked only for
+// such an entry.
+func AppContext(configured, token string) desktopentry.LaunchContext {
 	return desktopentry.LaunchContext{
 		ActivationToken: token,
-		Terminal:        func() (string, error) { return DetectTerminal(terminal) },
+		Terminal:        func() (string, error) { return terminal.Detect(configured) },
 	}
 }

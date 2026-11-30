@@ -4,64 +4,34 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/debug"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 const (
-	portalName          = "org.freedesktop.portal.Desktop"
-	portalPath          = dbus.ObjectPath("/org/freedesktop/portal/desktop")
-	portalRequestIface  = "org.freedesktop.portal.Request"
-	portalRequestPrefix = "/org/freedesktop/portal/desktop/request/"
-	portalClose         = portalRequestIface + ".Close"
+	portalName  = portalrequest.Name
+	portalPath  = portalrequest.Path
+	portalClose = portalrequest.Interface + ".Close"
 
 	portalRequestTimeout = 30 * time.Second
 )
 
-var (
-	errPortalTimeout = errors.New("app: portal request timed out")
-	errPortalClosed  = errors.New("app: the portal connection closed")
-)
+var errPortalClosed = errors.New("app: the portal connection closed")
 
 // ErrPortalUnavailable reports that no xdg-desktop-portal answered on
 // the session bus, or that the running one has no backend for the
 // interface asked for.
-var ErrPortalUnavailable = errors.New("app: no xdg-desktop-portal provides this interface")
-
-var portalAbsentErrors = []string{
-	"org.freedesktop.DBus.Error.ServiceUnknown",
-	"org.freedesktop.DBus.Error.NameHasNoOwner",
-	"org.freedesktop.DBus.Error.UnknownInterface",
-	"org.freedesktop.DBus.Error.UnknownObject",
-	"org.freedesktop.DBus.Error.UnknownMethod",
-}
-
-func portalCallError(method string, err error) error {
-	var de dbus.Error
-	if errors.As(err, &de) && slices.Contains(portalAbsentErrors, de.Name) {
-		return fmt.Errorf("app: portal %s: %w: %w", method, ErrPortalUnavailable, err)
-	}
-	return fmt.Errorf("app: portal %s: %w", method, err)
-}
+var ErrPortalUnavailable = portalrequest.ErrUnavailable
 
 type portalResponseData struct {
 	code    uint32
 	results map[string]dbus.Variant
 }
-
-// requestResponse is what a Request's Response carries.
-type requestResponse struct {
-	Code    uint32                  `dbus:"response"`
-	Results map[string]dbus.Variant `dbus:"results"`
-}
-
-var requestResponded = dbusx.NewSignal[requestResponse](portalRequestIface, "Response")
 
 // portalClient is one session-bus connection to xdg-desktop-portal:
 // the Request/Response handshake every interactive portal call uses,
@@ -153,19 +123,11 @@ func (c *portalClient) token(kind tokenKind) string {
 	return fmt.Sprintf("lysui_%c%d", kind, c.nextReq)
 }
 
-// requestPath is where the portal puts the Request for the handle
-// token on conn: the spec's path, so the Response is watched for before
-// the call that makes it.
-func requestPath(conn *dbus.Conn, token string) dbus.ObjectPath {
-	return dbus.ObjectPath(portalRequestPrefix + strings.NewReplacer(":", "", ".", "_").Replace(conn.Names()[0]) + "/" + token)
-}
-
 // request issues a portal method whose verdict arrives as a Response
-// on its request handle and waits for it. opts may carry entries; the
-// handle token is added here. It returns the handle too, for calls
-// whose effect lasts until the handle is closed (Inhibit). No portal
-// call here takes a descriptor, so those the results carry are closed;
-// a Response that does not read as one is an error.
+// on its request handle and waits for it, portalRequestTimeout at most.
+// opts may carry entries; the handle token is added here. It returns the
+// handle too, for calls whose effect lasts until the handle is closed
+// (Inhibit).
 func (c *portalClient) request(method string, opts map[string]dbus.Variant, args ...any) (portalResponseData, dbus.ObjectPath, error) {
 	if err := c.connect(); err != nil {
 		return portalResponseData{}, "", err
@@ -177,64 +139,13 @@ func (c *portalClient) request(method string, opts map[string]dbus.Variant, args
 	if conn == nil {
 		return portalResponseData{}, "", fmt.Errorf("app: portal %s: %w", method, errPortalClosed)
 	}
-	opts["handle_token"] = dbus.MakeVariant(token)
 	ctx, cancel := context.WithTimeout(conn.Context(), portalRequestTimeout)
 	defer cancel()
-	responses, unreadable := make(chan portalResponseData, 1), make(chan error, 1)
-	var watches []*dbusx.Watch
-	defer func() {
-		for _, w := range watches {
-			_ = w.Stop()
-		}
-	}()
-	watch := func(at dbus.ObjectPath) error {
-		w, err := dbusx.WatchSignals(ctx, conn, dbusx.FromOwner(portalName),
-			func(err error) {
-				select {
-				case unreadable <- err:
-				default:
-				}
-			},
-			dbusx.On(requestResponded, at, func(r requestResponse, _ dbus.Sequence) error {
-				select {
-				case responses <- portalResponseData{code: r.Code, results: r.Results}:
-				default:
-				}
-				return dbus.CloseFDs([]any{r.Results})
-			}))
-		if err != nil {
-			if conn.Context().Err() != nil {
-				return fmt.Errorf("app: portal %s: %w", method, errPortalClosed)
-			}
-			return fmt.Errorf("app: portal %s: %w", method, err)
-		}
-		watches = append(watches, w)
-		return nil
+	resp, handle, err := portalrequest.Call(ctx, conn, method, token, opts, args...)
+	if err != nil {
+		return portalResponseData{}, "", fmt.Errorf("app: %w", err)
 	}
-	predicted := requestPath(conn, token)
-	if err := watch(predicted); err != nil {
-		return portalResponseData{}, "", err
-	}
-	var handle dbus.ObjectPath
-	if err := conn.Object(portalName, portalPath).CallWithContext(ctx, method, 0, append(append([]any{}, args...), opts)...).Store(&handle); err != nil {
-		return portalResponseData{}, "", portalCallError(method, err)
-	}
-	if handle != predicted {
-		if err := watch(handle); err != nil {
-			return portalResponseData{}, "", err
-		}
-	}
-	select {
-	case resp := <-responses:
-		return resp, handle, nil
-	case err := <-unreadable:
-		return portalResponseData{}, "", fmt.Errorf("app: portal %s: %w", method, err)
-	case <-ctx.Done():
-		if conn.Context().Err() != nil {
-			return portalResponseData{}, "", fmt.Errorf("app: portal %s: %w", method, errPortalClosed)
-		}
-		return portalResponseData{}, "", fmt.Errorf("app: portal %s: %w", method, errPortalTimeout)
-	}
+	return portalResponseData{code: resp.Code, results: resp.Results}, handle, nil
 }
 
 // callPlain issues a portal method with no Request handshake.
@@ -248,7 +159,7 @@ func (c *portalClient) callPlain(method string, args ...any) error {
 	ctx, cancel := context.WithTimeout(conn.Context(), portalRequestTimeout)
 	defer cancel()
 	if err := conn.Object(portalName, portalPath).CallWithContext(ctx, method, 0, args...).Err; err != nil {
-		return portalCallError(method, err)
+		return fmt.Errorf("app: %w", portalrequest.CallError(method, err))
 	}
 	return nil
 }

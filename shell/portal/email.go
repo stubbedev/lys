@@ -8,11 +8,10 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
-	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
 // email is org.freedesktop.impl.portal.Email: the user's default mail
@@ -68,7 +67,7 @@ func composeEmail(options Vardict, token string) error {
 	}
 	ctx := desktopentry.LaunchContext{
 		ActivationToken: token,
-		Terminal:        func() (string, error) { return launcher.DetectTerminal("") },
+		Terminal:        func() (string, error) { return terminal.Detect("") },
 	}
 	if err := l.start(app, ctx); err != nil {
 		return fmt.Errorf("compose with %s: %w", app.ID, err)

@@ -49,6 +49,11 @@ func Scoped(cmd *exec.Cmd, name string) error {
 	return nil
 }
 
+// Settle waits for the scope moves of every command started so far to
+// end, each within its own deadline: for a program that exits once it
+// started them, so they are in scopes of their own before it ends.
+func Settle() { scopes.moves.Wait() }
+
 type scopeMover struct {
 	timeout time.Duration
 	moves   sync.WaitGroup

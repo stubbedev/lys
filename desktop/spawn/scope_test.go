@@ -202,3 +202,23 @@ func TestScopeName(t *testing.T) {
 		}
 	}
 }
+
+func TestSettleReturnsOnceEveryStartedCommandIsInItsScope(t *testing.T) {
+	m := &fakeManager{scopes: map[string]map[string]dbus.Variant{}, hold: make(chan struct{}), entered: make(chan struct{}, 1)}
+	onBus(t, m)
+	release := sync.OnceFunc(func() { close(m.hold) })
+	t.Cleanup(release)
+	cmd := exec.Command("sleep", "30")
+	if err := Detached(cmd, "held"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	go func() {
+		<-m.entered
+		release()
+	}()
+	Settle()
+	if _, ok := m.scope(ScopeName("held", cmd.Process.Pid)); !ok {
+		t.Error("Settle returned before the scope of the started command was made")
+	}
+}

@@ -18,9 +18,9 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/buildinfo"
-
-	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
 // status is what xdg-open exits with, as xdg-utils documents it.
@@ -77,11 +77,13 @@ EXIT CODES
 `
 
 // session is what xdg-open opens with: the opener's resolver, the
-// terminal a Terminal=true app runs in, the OpenURI portal, and the
-// working directory a relative path is taken under.
+// terminal a Terminal=true app runs in, the wait for a started app to
+// reach a systemd scope of its own, the OpenURI portal, and the working
+// directory a relative path is taken under.
 type session struct {
 	resolve  func() opener.Resolver
 	terminal func() (string, error)
+	settle   func()
 	portal   func(uri string) error
 	dir      func() (string, error)
 }
@@ -90,19 +92,20 @@ func main() {
 	os.Exit(int(run(os.Args[1:], os.Stdout, os.Stderr, session{
 		resolve:  opener.System,
 		terminal: configuredTerminal,
+		settle:   spawn.Settle,
 		portal:   func(uri string) error { return portalOpen(context.Background(), uri) },
 		dir:      os.Getwd,
 	})))
 }
 
 // configuredTerminal is the terminal the desktop config's launcher
-// names, found as the launcher finds it.
+// names, found as every lys component finds it.
 func configuredTerminal() (string, error) {
 	dir, err := config.Dir()
 	if err != nil {
 		return "", err
 	}
-	return launcher.DetectTerminal(config.Load(dir, config.StderrDiagnostics).Config().Launcher.Terminal)
+	return terminal.Detect(config.Load(dir, config.StderrDiagnostics).Config().Launcher.Terminal)
 }
 
 // run is xdg-open with args, having said on stderr what went wrong.
@@ -186,7 +189,9 @@ func open(args []string, s session) *failure {
 	if err != nil {
 		return fail(statusFailed, err)
 	}
-	if err := app.Open(target.URI(), desktopentry.LaunchContext{Terminal: s.terminal}); err != nil {
+	err = app.Open(target.URI(), desktopentry.LaunchContext{Terminal: s.terminal})
+	s.settle()
+	if err != nil {
 		return fail(statusFailed, fmt.Errorf("open %s (%s) with %s: %w", target, mimeType, app.ID, err))
 	}
 	return nil

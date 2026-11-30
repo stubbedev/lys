@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/localcopy"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -27,7 +28,6 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
-	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
@@ -79,8 +79,8 @@ func Run(paths []string, service bool) error {
 		return fmt.Errorf("files: load the desktop config: %w", err)
 	}
 	defer svc.Close()
-	terminal := func() (string, error) { return launcher.DetectTerminal(svc.Config().Launcher.Terminal) }
-	started, err := apptheme.Start("lys-files", svc.Config(), fontPx, app.WithOpener(opener.Opener(opener.System, terminal)))
+	term := func() (string, error) { return terminal.Detect(svc.Config().Launcher.Terminal) }
+	started, err := apptheme.Start("lys-files", svc.Config(), fontPx, app.WithOpener(opener.Opener(opener.System, term)))
 	if err != nil {
 		return fmt.Errorf("files: %w", err)
 	}
@@ -427,8 +427,8 @@ func (h *host) Launch(a desktopentry.App, paths []string) {
 		if err != nil {
 			log.Printf("files: open in %s without an activation token: %v", a.ID, err)
 		}
-		terminal := h.svc.Config().Launcher.Terminal
-		ctx := desktopentry.LaunchContext{ActivationToken: token, Terminal: func() (string, error) { return launcher.DetectTerminal(terminal) }}
+		configured := h.svc.Config().Launcher.Terminal
+		ctx := desktopentry.LaunchContext{ActivationToken: token, Terminal: func() (string, error) { return terminal.Detect(configured) }}
 		uris := make([]string, len(paths))
 		for i, p := range paths {
 			uris[i] = fileuri.FromPath(p)
@@ -445,7 +445,7 @@ func (h *host) Launch(a desktopentry.App, paths []string) {
 }
 
 func (h *host) OpenTerminal(dir string) {
-	terminal, err := launcher.DetectTerminal(h.svc.Config().Launcher.Terminal)
+	term, err := terminal.Detect(h.svc.Config().Launcher.Terminal)
 	if err != nil {
 		log.Printf("files: open a terminal in %s: %v", dir, err)
 		h.Toast(locale.T().Get("files-terminal-failed"), nil)
@@ -453,13 +453,13 @@ func (h *host) OpenTerminal(dir string) {
 	}
 	h.app.RequestActivationToken(func(token string, err error) {
 		if err != nil {
-			log.Printf("files: open %s without an activation token: %v", terminal, err)
+			log.Printf("files: open %s without an activation token: %v", term, err)
 		}
-		cmd := exec.Command(terminal)
+		cmd := exec.Command(term)
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "XDG_ACTIVATION_TOKEN="+token)
-		if err := spawn.Detached(cmd, terminal); err != nil {
-			log.Printf("files: open %s in %s: %v", terminal, dir, err)
+		if err := spawn.Detached(cmd, term); err != nil {
+			log.Printf("files: open %s in %s: %v", term, dir, err)
 			h.Toast(locale.T().Get("files-terminal-failed"), nil)
 		}
 	})
