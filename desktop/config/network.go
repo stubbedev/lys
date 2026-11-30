@@ -7,10 +7,9 @@ package config
 // Each icon is also put in the state it stands for: a Wi-Fi icon in
 // `disabled`, `offline`, `acquiring` or the signal's `zero`, `low`,
 // `high` or `full`, a wired icon in `connected`, `acquiring` or
-// `disconnected`, and a VPN icon in `connected`, `connecting` or
-// `disconnected`. The defaults are one animated icon for each that
-// declares its states, so a change animates; an icon without states
-// ignores them.
+// `disconnected`, and a VPN icon in `connected` or `connecting`. The
+// defaults are one animated icon for each that declares its states, so
+// a change animates; an icon without states ignores them.
 type NetworkConfig struct {
 	// Wi-Fi icon when disabled.
 	WifiDisabledIcon string `cfg:"wifi-disabled-icon"`
@@ -51,16 +50,15 @@ type NetworkConfig struct {
 	LabelMaxLength uint32 `cfg:"label-max-length"`
 	// Button background color token.
 	ButtonBgColor ColorValue `cfg:"button-bg-color"`
-	// Icon when a VPN is connected.
+	// VPN icon beside the connection icon while a VPN is connected.
 	VpnConnectedIcon string `cfg:"vpn-connected-icon"`
-	// Icon while a VPN connection is in flight.
+	// VPN icon beside the connection icon while a VPN connection is in flight.
 	VpnConnectingIcon string `cfg:"vpn-connecting-icon"`
-	// Icon when a VPN is configured but disconnected.
-	VpnDisconnectedIcon string `cfg:"vpn-disconnected-icon"`
-	// When the VPN state replaces the Wi-Fi/wired icon.
+	// Whether a VPN icon shows beside the Wi-Fi/wired icon.
 	//
-	// `auto` shows it only once NetworkManager holds a VPN profile, so adding
-	// the key changes nothing on a machine with no VPN.
+	// The connection icon always shows. `auto` adds the VPN icon while a
+	// VPN connects or is connected and draws nothing while every VPN is
+	// off, so a machine with no VPN looks as it would without the key.
 	VpnShow VpnShow `cfg:"vpn-show"`
 	// Action on left click.
 	LeftClick ClickAction `cfg:"left-click"`
@@ -91,13 +89,12 @@ func DefaultsNetwork() NetworkConfig {
 		Tooltip:               true,
 		IconColor:             mustColor("auto"),
 		IconBgColor:           mustColor("accent"),
-		LabelShow:             true,
+		LabelShow:             false,
 		LabelColor:            mustColor("fg-default"),
 		LabelMaxLength:        15,
 		ButtonBgColor:         mustColor("bg-surface-elevated"),
 		VpnConnectedIcon:      VpnAnimatedIcon,
 		VpnConnectingIcon:     VpnAnimatedIcon,
-		VpnDisconnectedIcon:   VpnAnimatedIcon,
 		VpnShow:               VpnShowAuto,
 		LeftClick:             ParseClickAction("dropdown:network"),
 		RightClick:            ClickAction{},
@@ -119,12 +116,10 @@ type VpnShow string
 
 // VpnShow values.
 const (
-	// Show the VPN state only once NetworkManager holds a VPN profile.
+	// Show the VPN icon while a VPN connects or is connected.
 	VpnShowAuto VpnShow = "auto"
-	// Always overlay the VPN state on the network icon.
-	VpnShowAlways VpnShow = "always"
 	// Never show it; the dropdown still lists VPNs.
 	VpnShowNever VpnShow = "never"
 )
 
-var _ = registerEnum(VpnShowAuto, VpnShowAlways, VpnShowNever)
+var _ = registerEnum(VpnShowAuto, VpnShowNever)

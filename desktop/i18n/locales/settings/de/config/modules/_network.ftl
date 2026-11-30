@@ -32,9 +32,6 @@ settings-modules-network-vpn-connected-icon = Symbol für VPN verbunden
 settings-modules-network-vpn-connecting-icon = Symbol für VPN-Verbindungsaufbau
     .description = Symbol, während eine VPN-Verbindung aufgebaut wird
 
-settings-modules-network-vpn-disconnected-icon = Symbol für VPN getrennt
-    .description = Symbol, wenn ein VPN eingerichtet, aber getrennt ist
-
 settings-modules-network-vpn-show = VPN-Zustand anzeigen
     .description = Wann der VPN-Zustand das WLAN-/Kabelsymbol ersetzt
 
@@ -85,5 +82,4 @@ settings-modules-network-scroll-down = Nach unten scrollen
     .description = Shell-Befehl beim Scrollen nach unten
 
 enum-vpn-show-auto = Wenn eingerichtet
-enum-vpn-show-always = Immer
 enum-vpn-show-never = Nie

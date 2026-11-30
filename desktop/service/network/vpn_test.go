@@ -124,8 +124,8 @@ func TestTheVPNListIsWhateverNetworkManagerHolds(t *testing.T) {
 
 	fx.nm.removeProfile(added)
 	waittest.Until(t, func() bool { _, ok := fx.svc.VPN.Get("office"); return !ok }, "the removed profile to go")
-	if fx.svc.VPN.IsEmpty() {
-		t.Error("the list emptied with two VPNs left")
+	if n := len(fx.svc.VPN.Entries()); n != 2 {
+		t.Errorf("%d VPNs listed after removing the third, want 2", n)
 	}
 }
 

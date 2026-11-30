@@ -25,6 +25,8 @@ const previewsAreLys = "removed: lys renders previews and thumbnails itself and 
 // textReadingIsLys is why the screenshot's OCR languages left.
 const textReadingIsLys = "removed: lys reads screen text itself, matching the fonts it is drawn in, and takes no language list"
 
+const offVPNDrawsNothing = "removed: the VPN icon sits beside the connection icon only while a VPN connects or is connected, so an off VPN draws nothing"
+
 // removedKeys are, by section path, the keys the section no longer
 // reads. Setting one is an error diagnostic naming where it went, so a
 // setting is never dropped without a word.
@@ -49,6 +51,7 @@ var removedKeys = map[string][]removedKey{
 		{"lock-after", vaultMoved, "lys-secrets --vault-lock-after (services.lys-secrets.vault.lockAfter)"},
 		{"sync-interval", vaultMoved, "lys-secrets --vault-sync-interval (services.lys-secrets.vault.syncInterval)"},
 	},
+	"modules.network":    {{"vpn-disconnected-icon", offVPNDrawsNothing, "delete modules.network.vpn-disconnected-icon"}},
 	"modules.screenshot": {{"ocr-languages", textReadingIsLys, "delete modules.screenshot.ocr-languages: `lys-shell screenshot text` reads Latin script in the UI's fonts and the installed sans-serif, serif and monospace ones"}},
 }
 

@@ -19,7 +19,7 @@ func plainIcons() *config.Config {
 	n.WifiDisabledIcon, n.WifiAcquiringIcon, n.WifiOfflineIcon, n.WifiConnectedIcon = "wifi-disabled", "wifi-acquiring", "wifi-offline", "wifi-connected"
 	n.WifiSignalIcons = []string{"wifi-weak", "wifi-mid", "wifi-strong"}
 	n.WiredConnectedIcon, n.WiredAcquiringIcon, n.WiredDisconnectedIcon = "wired-connected", "wired-acquiring", "wired-disconnected"
-	n.VpnConnectedIcon, n.VpnConnectingIcon, n.VpnDisconnectedIcon = "vpn-connected", "vpn-connecting", "vpn-disconnected"
+	n.VpnConnectedIcon, n.VpnConnectingIcon = "vpn-connected", "vpn-connecting"
 	cfg.Battery.LevelIcons = []string{"battery-empty", "battery-low", "battery-medium", "battery-full"}
 	cfg.Battery.ChargingIcon, cfg.Battery.AlertIcon = "battery-charging", "battery-alert"
 	cfg.Brightness.LevelIcons = []string{"sun-dim", "sun-medium", "sun"}
@@ -169,32 +169,27 @@ func TestNetworkIconChoices(t *testing.T) {
 	connected := func(strength uint8) network.Snapshot {
 		return wifi(network.Snapshot{WifiEnabled: true, Wifi: network.StatusConnected, WifiStrength: strength})
 	}
-	type read struct {
-		snap network.Snapshot
-		vpn  vpnView
-	}
 	checkChoices(t, config.WifiAnimatedIcon, []struct {
 		name  string
-		in    read
+		in    network.Snapshot
 		plain string
 		state config.IconState
 	}{
-		{"radio off", read{snap: wifi(network.Snapshot{Wifi: network.StatusConnected})}, "wifi-disabled", config.WifiDisabled},
-		{"disconnected", read{snap: wifi(network.Snapshot{WifiEnabled: true})}, "wifi-offline", config.WifiOffline},
-		{"connecting", read{snap: wifi(network.Snapshot{WifiEnabled: true, Wifi: network.StatusConnecting})}, "wifi-acquiring", config.WifiAcquiring},
-		{"no primary", read{snap: network.Snapshot{Primary: network.ConnectionNone}}, "wifi-offline", config.WifiOffline},
-		{"no card", read{snap: network.Snapshot{Primary: network.ConnectionWifi}}, "wifi-offline", config.WifiOffline},
-		{"0%", read{snap: connected(0)}, "wifi-weak", config.WifiZero},
-		{"24%", read{snap: connected(24)}, "wifi-weak", config.WifiZero},
-		{"25%", read{snap: connected(25)}, "wifi-weak", config.WifiLow},
-		{"33%", read{snap: connected(33)}, "wifi-mid", config.WifiLow},
-		{"50%", read{snap: connected(50)}, "wifi-mid", config.WifiHigh},
-		{"66%", read{snap: connected(66)}, "wifi-strong", config.WifiHigh},
-		{"75%", read{snap: connected(75)}, "wifi-strong", config.WifiFull},
-		{"100%", read{snap: connected(100)}, "wifi-strong", config.WifiFull},
-	}, func(c *config.Config, r read) config.IconChoice {
-		icon, _ := networkDisplay(c.Network, r.snap, r.vpn)
-		return icon
+		{"radio off", wifi(network.Snapshot{Wifi: network.StatusConnected}), "wifi-disabled", config.WifiDisabled},
+		{"disconnected", wifi(network.Snapshot{WifiEnabled: true}), "wifi-offline", config.WifiOffline},
+		{"connecting", wifi(network.Snapshot{WifiEnabled: true, Wifi: network.StatusConnecting}), "wifi-acquiring", config.WifiAcquiring},
+		{"no primary", network.Snapshot{Primary: network.ConnectionNone}, "wifi-offline", config.WifiOffline},
+		{"no card", network.Snapshot{Primary: network.ConnectionWifi}, "wifi-offline", config.WifiOffline},
+		{"0%", connected(0), "wifi-weak", config.WifiZero},
+		{"24%", connected(24), "wifi-weak", config.WifiZero},
+		{"25%", connected(25), "wifi-weak", config.WifiLow},
+		{"33%", connected(33), "wifi-mid", config.WifiLow},
+		{"50%", connected(50), "wifi-mid", config.WifiHigh},
+		{"66%", connected(66), "wifi-strong", config.WifiHigh},
+		{"75%", connected(75), "wifi-strong", config.WifiFull},
+		{"100%", connected(100), "wifi-strong", config.WifiFull},
+	}, func(c *config.Config, s network.Snapshot) config.IconChoice {
+		return networkDisplay(c.Network, s, network.VPNDisconnected).link
 	})
 	checkChoices(t, config.WiredAnimatedIcon, []struct {
 		name  string
@@ -207,8 +202,7 @@ func TestNetworkIconChoices(t *testing.T) {
 		{"disconnected", wired(network.StatusDisconnected), "wired-disconnected", config.WiredDisconnected},
 		{"no port", network.Snapshot{Primary: network.ConnectionWired}, "wired-disconnected", config.WiredDisconnected},
 	}, func(c *config.Config, s network.Snapshot) config.IconChoice {
-		icon, _ := networkDisplay(c.Network, s, vpnView{})
-		return icon
+		return networkDisplay(c.Network, s, network.VPNDisconnected).link
 	})
 	checkChoices(t, config.VpnAnimatedIcon, []struct {
 		name  string
@@ -218,10 +212,7 @@ func TestNetworkIconChoices(t *testing.T) {
 	}{
 		{"connected", network.VPNConnected, "vpn-connected", config.VpnConnected},
 		{"connecting", network.VPNConnecting, "vpn-connecting", config.VpnConnecting},
-		{"disconnected", network.VPNDisconnected, "vpn-disconnected", config.VpnDisconnected},
-		{"failed", network.VPNFailed, "vpn-disconnected", config.VpnDisconnected},
 	}, func(c *config.Config, s network.VPNState) config.IconChoice {
-		icon, _ := networkDisplay(c.Network, wired(network.StatusConnected), vpnView{configured: true, state: s})
-		return icon
+		return networkDisplay(c.Network, wired(network.StatusConnected), s).vpn
 	})
 }

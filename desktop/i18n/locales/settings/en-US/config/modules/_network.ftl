@@ -32,9 +32,6 @@ settings-modules-network-vpn-connected-icon = VPN Connected Icon
 settings-modules-network-vpn-connecting-icon = VPN Connecting Icon
     .description = Icon while a VPN connection is in flight
 
-settings-modules-network-vpn-disconnected-icon = VPN Disconnected Icon
-    .description = Icon when a VPN is configured but disconnected
-
 settings-modules-network-vpn-show = Show VPN State
     .description = When the VPN state replaces the Wi-Fi/wired icon
 
@@ -85,5 +82,4 @@ settings-modules-network-scroll-down = Scroll Down
     .description = Shell command on scroll down
 
 enum-vpn-show-auto = When set up
-enum-vpn-show-always = Always
 enum-vpn-show-never = Never

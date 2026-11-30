@@ -141,3 +141,25 @@ func TestTheRemovedOCRLanguagesAreRefusedAndTheSectionStillApplies(t *testing.T)
 		t.Errorf("a screenshot section without removed keys = %v", err)
 	}
 }
+
+func TestTheRemovedVPNDisconnectedIconIsRefusedAndTheSectionStillApplies(t *testing.T) {
+	cfg, err := LoadFile(writeFile(t, t.TempDir(), "config.yaml", "modules:\n  network:\n    vpn-disconnected-icon: ld-vpn-animated-symbolic\n    label-show: true\n"))
+	var diags []Diagnostic
+	for _, e := range unwrapJoined(err) {
+		if d, ok := errors.AsType[Diagnostic](e); ok && d.Title == "removed config key" {
+			diags = append(diags, d)
+		}
+	}
+	if len(diags) != 1 {
+		t.Fatalf("removed-key diagnostics %+v from %v", diags, err)
+	}
+	if d := diags[0]; d.Kind != DiagnosticError || d.Field("Field") != "modules.network.vpn-disconnected-icon" || d.Field("Reason") != offVPNDrawsNothing {
+		t.Errorf("diagnostic = %+v", d)
+	}
+	if !cfg.Network.LabelShow {
+		t.Error("the section's other keys did not apply: label-show stayed off")
+	}
+	if _, err := LoadFile(writeFile(t, t.TempDir(), "config.yaml", "modules:\n  network:\n    label-show: true\n")); err != nil {
+		t.Errorf("a network section without removed keys = %v", err)
+	}
+}

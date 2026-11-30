@@ -17,7 +17,7 @@ func TestTheNetworkIconsAreAGridOfConnectionsByState(t *testing.T) {
 	k := testKit(t, "")
 	spec := pageRow(t, "network", m+".wifi-disabled-icon")
 	want := []string{
-		m + ".wifi-offline-icon", m + ".wired-disconnected-icon", m + ".vpn-disconnected-icon",
+		m + ".wifi-offline-icon", m + ".wired-disconnected-icon",
 		m + ".wifi-acquiring-icon", m + ".wired-acquiring-icon", m + ".vpn-connecting-icon",
 		m + ".wifi-connected-icon", m + ".wired-connected-icon", m + ".vpn-connected-icon",
 	}

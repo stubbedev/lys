@@ -1731,8 +1731,7 @@ Whether the VPN indicator is part of the network module.
 
 | Value | Meaning |
 |---|---|
-| `"auto"` | Show the VPN state only once NetworkManager holds a VPN profile. |
-| `"always"` | Always overlay the VPN state on the network icon. |
+| `"auto"` | Show the VPN icon while a VPN connects or is connected. |
 | `"never"` | Never show it; the dropdown still lists VPNs. |
 
 ## WallustBackend {#wallust-backend}

@@ -11,36 +11,37 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// vpnView is what the module shows of the VPNs: whether NM holds any
-// profile, and their aggregate state.
-type vpnView struct {
-	configured bool
-	state      network.VPNState
+// networkFace is what the module shows: the link's icon and label, and
+// the VPN icon beside them while vpnShown.
+type networkFace struct {
+	link     config.IconChoice
+	label    string
+	vpn      config.IconChoice
+	vpnShown bool
 }
 
-// networkDisplay is the link's icon and label, the VPN
-// icon taking the icon over while the VPN is shown.
-func networkDisplay(cfg config.NetworkConfig, snap network.Snapshot, vpn vpnView) (icon config.IconChoice, label string) {
-	icon, label = linkDisplay(cfg, snap)
-	if v, ok := vpnIcon(cfg, vpn); ok {
-		icon = v
-	}
-	return icon, label
+// networkDisplay is the link's icon and label with the VPN icon beside
+// them; the VPN never takes the link's icon over.
+func networkDisplay(cfg config.NetworkConfig, snap network.Snapshot, vpn network.VPNState) networkFace {
+	link, label := linkDisplay(cfg, snap)
+	face := networkFace{link: link, label: label}
+	face.vpn, face.vpnShown = vpnIcon(cfg, vpn)
+	return face
 }
 
-// vpnIcon is the VPN overlay icon; false when vpn-show hides it (auto
-// waits for a profile).
-func vpnIcon(cfg config.NetworkConfig, vpn vpnView) (config.IconChoice, bool) {
-	if cfg.VpnShow == config.VpnShowNever || cfg.VpnShow == config.VpnShowAuto && !vpn.configured {
+// vpnIcon is the VPN icon while a VPN connects or is connected; false
+// while every VPN is off or vpn-show hides it.
+func vpnIcon(cfg config.NetworkConfig, vpn network.VPNState) (config.IconChoice, bool) {
+	if cfg.VpnShow == config.VpnShowNever {
 		return config.IconChoice{}, false
 	}
-	switch vpn.state {
+	switch vpn {
 	case network.VPNConnected:
 		return config.IconChoice{Name: cfg.VpnConnectedIcon, State: config.VpnConnected}, true
 	case network.VPNConnecting:
 		return config.IconChoice{Name: cfg.VpnConnectingIcon, State: config.VpnConnecting}, true
 	}
-	return config.IconChoice{Name: cfg.VpnDisconnectedIcon, State: config.VpnDisconnected}, true
+	return config.IconChoice{}, false
 }
 
 // linkDisplay is the primary connection's device,
@@ -120,22 +121,24 @@ func wiredLabel(s network.Status) string {
 	return i18n.T("bar-network-disconnected")
 }
 
-// network is the module: the wifi/wired label.
+// networkModule is the module: the link's icon, the VPN icon beside it
+// while a VPN is up, and the wifi/wired label.
 type networkModule struct {
 	ctx    ModuleContext
 	source network.Source
-	// vpn is the VPN service the icon overlays; nil without NM.
-	vpn        *network.VPNService
-	btn        *barButton
-	icon       *widget.Icon
-	shownIcon  config.IconChoice
-	shownLabel string
+	// vpn is the VPN service the VPN icon follows; nil without NM.
+	vpn *network.VPNService
+	btn *barButton
+	// icon is the link's icon, nil with icon-show off; vpnIcon the VPN's
+	// beside it, nil also with vpn-show never.
+	icon, vpnIcon *widget.Icon
+	shown         networkFace
 	firstRead
 }
 
 type networkRead struct {
 	snap network.Snapshot
-	vpn  vpnView
+	vpn  network.VPNState
 }
 
 func newNetwork(ctx ModuleContext) (Module, error) {
@@ -145,17 +148,38 @@ func newNetwork(ctx ModuleContext) (Module, error) {
 	if ctx.Network == nil {
 		return nil, errors.New("network: no NetworkManager source available")
 	}
-	m := &networkModule{ctx: ctx, source: ctx.Network}
+	m := newNetworkModule(ctx, ctx.Network)
 	if ctx.Networking != nil {
 		m.vpn = ctx.Networking.VPN
 	}
-	m.icon = barview.Icon(ctx.Config.Network.Icon())
-	m.btn = newBarButton(ctx, m.icon, "")
 	reads := followReads(ctx, "network", &m.firstRead, ctx.Network.Subscribe, m.read, m.apply)
 	if m.vpn != nil {
 		reads.on(m.vpn.Changes(ctx.Life()), nil)
 	}
 	return m, nil
+}
+
+// newNetworkModule builds the button around source, before any read:
+// the link's icon alone, or beside it the VPN icon, hidden until a VPN
+// comes up, unless vpn-show never; no icon with icon-show off.
+func newNetworkModule(ctx ModuleContext, source network.Source) *networkModule {
+	cfg := ctx.Config.Network
+	m := &networkModule{ctx: ctx, source: source}
+	m.icon = barview.Icon(cfg.Icon())
+	if m.icon == nil || cfg.VpnShow == config.VpnShowNever {
+		m.btn = newBarButton(ctx, m.icon, "")
+		return m
+	}
+	m.vpnIcon = barview.ChoiceIcon(config.IconChoice{Name: cfg.VpnConnectedIcon, State: config.VpnConnected}, barview.IconPx)
+	m.vpnIcon.SetVisible(false)
+	m.icon.AddClass("bar-button-icon", "network-link")
+	m.vpnIcon.AddClass("bar-button-icon", "network-vpn")
+	icons := widget.NewBox(widget.Row, 2, 0)
+	icons.AddClass("network-icons")
+	icons.Append(m.icon, false)
+	icons.Append(m.vpnIcon, false)
+	m.btn = newBarButtonAround(ctx, icons)
+	return m
 }
 
 func (m *networkModule) read(ctx context.Context) (networkRead, error) {
@@ -165,22 +189,30 @@ func (m *networkModule) read(ctx context.Context) (networkRead, error) {
 	}
 	r := networkRead{snap: snap}
 	if m.vpn != nil {
-		r.vpn = vpnView{configured: !m.vpn.IsEmpty(), state: m.vpn.Aggregate()}
+		r.vpn = m.vpn.Aggregate()
 	}
 	return r, nil
 }
 
-// apply restyles the label and state icon; the same display touches nothing.
+// apply restyles the label, the link's icon and the VPN icon; the same
+// display touches nothing, and the VPN icon showing or hiding leaves
+// the link's icon as it is.
 func (m *networkModule) apply(r networkRead) {
-	cfg := m.ctx.Config.Network
-	icon, label := networkDisplay(cfg, r.snap, r.vpn)
-	if icon == m.shownIcon && label == m.shownLabel {
+	face := networkDisplay(m.ctx.Config.Network, r.snap, r.vpn)
+	if face == m.shown {
 		return
 	}
-	m.shownIcon, m.shownLabel = icon, label
-	m.btn.SetLabel(label)
+	m.shown = face
+	m.btn.SetLabel(face.label)
 	if m.icon != nil {
-		barview.ShowIcon(m.icon, icon)
+		barview.ShowIcon(m.icon, face.link)
+	}
+	if m.vpnIcon == nil {
+		return
+	}
+	m.vpnIcon.SetVisible(face.vpnShown)
+	if face.vpnShown {
+		barview.ShowIcon(m.vpnIcon, face.vpn)
 	}
 }
 

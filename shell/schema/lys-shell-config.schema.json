@@ -6291,7 +6291,7 @@
             "icon-show": true,
             "label-color": "fg-default",
             "label-max-length": 15,
-            "label-show": true,
+            "label-show": false,
             "left-click": "dropdown:network",
             "middle-click": "",
             "right-click": "",
@@ -6300,7 +6300,6 @@
             "tooltip": true,
             "vpn-connected-icon": "ld-vpn-animated-symbolic",
             "vpn-connecting-icon": "ld-vpn-animated-symbolic",
-            "vpn-disconnected-icon": "ld-vpn-animated-symbolic",
             "vpn-show": "auto",
             "wifi-acquiring-icon": "ld-wifi-animated-symbolic",
             "wifi-connected-icon": "ld-wifi-animated-symbolic",
@@ -6981,7 +6980,7 @@
       "type": "object"
     },
     "NetworkConfig": {
-      "description": "Network connection status with a dropdown for switching connections.\n\nEach icon is also put in the state it stands for: a Wi-Fi icon in\n`disabled`, `offline`, `acquiring` or the signal's `zero`, `low`,\n`high` or `full`, a wired icon in `connected`, `acquiring` or\n`disconnected`, and a VPN icon in `connected`, `connecting` or\n`disconnected`. The defaults are one animated icon for each that\ndeclares its states, so a change animates; an icon without states\nignores them.",
+      "description": "Network connection status with a dropdown for switching connections.\n\nEach icon is also put in the state it stands for: a Wi-Fi icon in\n`disabled`, `offline`, `acquiring` or the signal's `zero`, `low`,\n`high` or `full`, a wired icon in `connected`, `acquiring` or\n`disconnected`, and a VPN icon in `connected` or `connecting`. The\ndefaults are one animated icon for each that declares its states, so\na change animates; an icon without states ignores them.",
       "properties": {
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -7025,7 +7024,7 @@
         },
         "label-show": {
           "$ref": "#/$defs/boolean",
-          "default": true,
+          "default": false,
           "description": "Display connection label (SSID for Wi-Fi, \"Wired\" for ethernet)."
         },
         "left-click": {
@@ -7061,22 +7060,17 @@
         "vpn-connected-icon": {
           "$ref": "#/$defs/string",
           "default": "ld-vpn-animated-symbolic",
-          "description": "Icon when a VPN is connected."
+          "description": "VPN icon beside the connection icon while a VPN is connected."
         },
         "vpn-connecting-icon": {
           "$ref": "#/$defs/string",
           "default": "ld-vpn-animated-symbolic",
-          "description": "Icon while a VPN connection is in flight."
-        },
-        "vpn-disconnected-icon": {
-          "$ref": "#/$defs/string",
-          "default": "ld-vpn-animated-symbolic",
-          "description": "Icon when a VPN is configured but disconnected."
+          "description": "VPN icon beside the connection icon while a VPN connection is in flight."
         },
         "vpn-show": {
           "$ref": "#/$defs/VpnShow",
           "default": "auto",
-          "description": "When the VPN state replaces the Wi-Fi/wired icon.\n\n`auto` shows it only once NetworkManager holds a VPN profile, so adding\nthe key changes nothing on a machine with no VPN."
+          "description": "Whether a VPN icon shows beside the Wi-Fi/wired icon.\n\nThe connection icon always shows. `auto` adds the VPN icon while a\nVPN connects or is connected and draws nothing while every VPN is\noff, so a machine with no VPN looks as it would without the key."
         },
         "wifi-acquiring-icon": {
           "$ref": "#/$defs/string",
@@ -10190,12 +10184,7 @@
       "oneOf": [
         {
           "const": "auto",
-          "description": "Show the VPN state only once NetworkManager holds a VPN profile.",
-          "type": "string"
-        },
-        {
-          "const": "always",
-          "description": "Always overlay the VPN state on the network icon.",
+          "description": "Show the VPN icon while a VPN connects or is connected.",
           "type": "string"
         },
         {
@@ -12112,7 +12101,7 @@
           "icon-show": true,
           "label-color": "fg-default",
           "label-max-length": 15,
-          "label-show": true,
+          "label-show": false,
           "left-click": "dropdown:network",
           "middle-click": "",
           "right-click": "",
@@ -12121,7 +12110,6 @@
           "tooltip": true,
           "vpn-connected-icon": "ld-vpn-animated-symbolic",
           "vpn-connecting-icon": "ld-vpn-animated-symbolic",
-          "vpn-disconnected-icon": "ld-vpn-animated-symbolic",
           "vpn-show": "auto",
           "wifi-acquiring-icon": "ld-wifi-animated-symbolic",
           "wifi-connected-icon": "ld-wifi-animated-symbolic",

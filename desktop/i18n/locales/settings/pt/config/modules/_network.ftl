@@ -28,9 +28,6 @@ settings-modules-network-vpn-connected-icon = Ícone de VPN ligada
 settings-modules-network-vpn-connecting-icon = Ícone de VPN a ligar
     .description = Ícone enquanto uma ligação VPN está em curso
 
-settings-modules-network-vpn-disconnected-icon = Ícone de VPN desligada
-    .description = Ícone quando uma VPN está configurada mas desligada
-
 settings-modules-network-vpn-show = Mostrar estado da VPN
     .description = Quando o estado da VPN substitui o ícone de Wi-Fi/rede com fios
 
@@ -80,5 +77,4 @@ settings-modules-network-scroll-down = Deslocar para baixo
     .description = Comando da shell ao deslocar para baixo
 
 enum-vpn-show-auto = Se configurada
-enum-vpn-show-always = Sempre
 enum-vpn-show-never = Nunca

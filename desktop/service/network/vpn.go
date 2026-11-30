@@ -249,13 +249,6 @@ func (s *VPNService) Get(uuid string) (VPN, bool) {
 	return VPN{}, false
 }
 
-// IsEmpty reports whether NM knows of no VPN at all (vpn-show = auto).
-func (s *VPNService) IsEmpty() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return len(s.entries) == 0
-}
-
 // Aggregate is the state the module icon shows: connected beats
 // connecting beats failed beats disconnected, so one connected VPN
 // lights the indicator while another negotiates.

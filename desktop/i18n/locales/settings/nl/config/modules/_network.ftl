@@ -28,9 +28,6 @@ settings-modules-network-vpn-connected-icon = Pictogram VPN verbonden
 settings-modules-network-vpn-connecting-icon = Pictogram VPN verbinden
     .description = Pictogram terwijl een VPN-verbinding wordt opgezet
 
-settings-modules-network-vpn-disconnected-icon = Pictogram VPN niet verbonden
-    .description = Pictogram als een VPN is geconfigureerd maar niet verbonden
-
 settings-modules-network-vpn-show = VPN-status tonen
     .description = Wanneer de VPN-status het Wi-Fi-/bekabeld-pictogram vervangt
 
@@ -80,5 +77,4 @@ settings-modules-network-scroll-down = Omlaag scrollen
     .description = Shell-opdracht bij omlaag scrollen
 
 enum-vpn-show-auto = Indien ingesteld
-enum-vpn-show-always = Altijd
 enum-vpn-show-never = Nooit
