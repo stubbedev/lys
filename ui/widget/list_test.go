@@ -708,3 +708,36 @@ func TestAChangeInsideAListRowOwesItsOwnBounds(t *testing.T) {
 		t.Errorf("a change inside a row off screen owed %v", rects)
 	}
 }
+
+// A list builds the rows meeting its view and no more (#569): a view
+// whose bottom lands exactly on a row's top edge stops short of that
+// row, which lies wholly below it, while one whose bottom lands inside
+// a row builds it.
+func TestAListBuildsNoRowBelowAViewEndingOnARowEdge(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		offset       int
+		first, built int
+	}{
+		{"the view at the top ending on row 3's edge", 0, 0, 3},
+		{"the view ending on row 5's edge", 40, 2, 3},
+		{"the view ending inside row 5", 50, 2, 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			model := newCountingModel(10000)
+			l := NewList(model, 20)
+			SizeWithin(l, Size{W: 200, H: 60})
+			l.Arrange(render.Rect{W: 200, H: 60})
+			l.setOffset(tc.offset)
+			clear(model.called)
+			l.Arrange(render.Rect{W: 200, H: 60})
+			first, last := l.visible()
+			if first != tc.first || last-first != tc.built {
+				t.Errorf("at offset %d the list holds rows from %d up to %d, want %d rows from %d", l.offY, first, last, tc.built, tc.first)
+			}
+			if below := tc.first + tc.built; len(l.rows) != tc.built || model.called[below] != 0 {
+				t.Errorf("at offset %d the list bound %d rows and asked the model for row %d, below the view, %d times: want %d rows bound and that one never asked", l.offY, len(l.rows), below, model.called[below], tc.built)
+			}
+		})
+	}
+}

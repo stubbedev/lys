@@ -130,3 +130,19 @@ func TestAScrollAtAWholeScaleEndsAtItsContent(t *testing.T) {
 		t.Errorf("at scale 1 the content ends at %d, want the view's end 300", b.Y+b.H)
 	}
 }
+
+// The device grid is the least whole logical step that is whole in
+// device pixels too at the tree's scale (#564): one at a whole scale and
+// while the scale is unknown, two at 1.5, four at 1.25, three at 1⅓.
+func TestTheDeviceGridIsTheLeastWholeStepInDevicePixels(t *testing.T) {
+	if got := DeviceGrid(NewBox(Column, 0, 0)); got != 1 {
+		t.Errorf("a tree of unknown scale steps %d px, want 1", got)
+	}
+	for _, tc := range []struct{ num, want int }{{120, 1}, {240, 1}, {180, 2}, {150, 4}, {160, 3}, {210, 4}} {
+		b := NewBox(Column, 0, 0)
+		SetDeviceScale(b, tc.num, 120)
+		if got := DeviceGrid(b); got != tc.want {
+			t.Errorf("scale %d/120 steps %d px, want %d", tc.num, got, tc.want)
+		}
+	}
+}

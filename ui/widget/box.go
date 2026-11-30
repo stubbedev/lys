@@ -943,18 +943,43 @@ func (b *Box) paintTransformed(cv *render.Canvas, v *style.Values) {
 func (b *Box) HitTest(p Point) Widget {
 	v := b.style(b)
 	if clip, ok := b.overflowClip(v); !ok || clip.Contains(p.X, p.Y) {
-		for k := range slices.Backward(b.child) {
-			c := b.child[b.stackAt(k)]
-			if heldBack(c.w) {
-				continue
-			}
-			if hit := HitChild(c.w, p); hit != nil {
-				return hit
-			}
+		if hit := b.hitKids(p); hit != nil {
+			return hit
 		}
 	}
 	if displayContents(v) {
 		return nil
 	}
 	return b.HitLeaf(b, p)
+}
+
+// hitKids is the deepest child under p, topmost in stacking order
+// first: of the span's run holding p along the axis when the span can
+// say which kids those are, else of every child.
+func (b *Box) hitKids(p Point) Widget {
+	if b.span.culls() {
+		at := p.X
+		if b.span.axis != Row {
+			at = p.Y
+		}
+		for _, i := range slices.Backward(b.spanRun(nil, at, at+1)) {
+			if hit := b.hitKid(i, p); hit != nil {
+				return hit
+			}
+		}
+		return nil
+	}
+	for k := range slices.Backward(b.child) {
+		if hit := b.hitKid(b.stackAt(k), p); hit != nil {
+			return hit
+		}
+	}
+	return nil
+}
+
+func (b *Box) hitKid(i int, p Point) Widget {
+	if w := b.child[i].w; !heldBack(w) {
+		return HitChild(w, p)
+	}
+	return nil
 }

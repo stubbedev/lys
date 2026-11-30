@@ -268,7 +268,7 @@ func (c *DamageCollector) collectInto(w Widget) render.Rect {
 		c.clip, c.clipped = render.Rect{}, true
 	}
 	watcher, watches := w.(kidDamageWatcher)
-	c.kids.each(func(kids []Widget) []Widget { return appendKids(w, kids) }, func(k Widget) {
+	c.kids.each(func(kids []Widget) []Widget { return c.appendKids(w, kids) }, func(k Widget) {
 		if k != nil {
 			markUnlinked(w, k)
 			moved := len(c.moves)
@@ -286,6 +286,21 @@ func (c *DamageCollector) collectInto(w Widget) render.Rect {
 		}
 	})
 	return bbox
+}
+
+// damageSpanner is a container that finds the children whose damage
+// a clip lets through without visiting the rest (a Box's span).
+type damageSpanner interface {
+	appendDamageKids(buf []Widget, clip render.Rect) []Widget
+}
+
+// appendKids appends the children of w the walk visits: under a clip,
+// only those whose damage it lets through when w can say which.
+func (c *DamageCollector) appendKids(w Widget, kids []Widget) []Widget {
+	if ds, ok := w.(damageSpanner); ok && c.clipped {
+		return ds.appendDamageKids(kids, c.clip)
+	}
+	return appendKids(w, kids)
 }
 
 func (c *DamageCollector) drain(w Widget, clip bool) render.Rect {
@@ -328,10 +343,12 @@ func (c *DamageCollector) drainGone(w Widget) render.Rect {
 	return bbox
 }
 
-// emit owes r, and where a moved view carried it, clipped when clip
-// holds; a rect inside bounds an ancestor owes whole is repainted
-// already and is not owed again. A widget's own bounds, whole, cover
-// what its descendants owe.
+// emit owes r, clipped when clip holds; a rect inside bounds an
+// ancestor owes whole is repainted already and is not owed again. A
+// widget's own bounds, whole, read where the move placed it, and cover
+// what its descendants owe. Any other rect may have been marked before
+// a moved view's move, which carried its pixels, so it is owed there
+// too.
 func (c *DamageCollector) emit(r render.Rect, clip, whole bool) render.Rect {
 	box := render.Rect{}
 	for _, d := range [2]render.Rect{r, shifted(r, c.shift.dx, c.shift.dy)} {
@@ -347,7 +364,7 @@ func (c *DamageCollector) emit(r render.Rect, clip, whole bool) render.Rect {
 				}
 			}
 		}
-		if !c.shift.moved() {
+		if whole || !c.shift.moved() {
 			break
 		}
 	}

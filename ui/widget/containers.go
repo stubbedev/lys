@@ -794,7 +794,7 @@ func (s *Scroll) Offset() (int, int) {
 
 // scrollMax reports the scrollable range per axis, on the device grid.
 func (s *Scroll) scrollMax() (int, int) {
-	g := s.deviceGrid()
+	g := DeviceGrid(s)
 	return scrollSpan(s.nat.W, s.viewW, g), scrollSpan(s.nat.H, s.viewH, g)
 }
 
@@ -818,7 +818,7 @@ func (s *Scroll) extent() Size {
 // pinned at 0. The next Arrange moves the content and owes the damage.
 func (s *Scroll) SetOffset(x, y int) {
 	maxX, maxY := s.scrollMax()
-	g := s.deviceGrid()
+	g := DeviceGrid(s)
 	x = onGrid(min(max(0, x), maxX), g, maxX)
 	y = onGrid(min(max(0, y), maxY), g, maxY)
 	if x == s.offX && y == s.offY {
@@ -1381,7 +1381,7 @@ func (s *Scroll) ScrollEnd() {
 func (s *Scroll) movePixels(dx, dy float64) bool {
 	s.pxFrac[0] += dx
 	s.pxFrac[1] += dy
-	g := s.deviceGrid()
+	g := DeviceGrid(s)
 	wx, wy := int(s.pxFrac[0])/g*g, int(s.pxFrac[1])/g*g
 	s.pxFrac[0] -= float64(wx)
 	s.pxFrac[1] -= float64(wy)

@@ -115,16 +115,16 @@ func TestTypedListRecyclesRows(t *testing.T) {
 	l.Arrange(render.Rect{W: 200, H: 60})
 	cv := render.New(make([]uint8, 200*60*4), 200*4, 200, 60)
 	l.Paint(cv)
-	if spy.setups != 4 || spy.binds != 4 || spy.unbinds != 0 {
+	if spy.setups != 3 || spy.binds != 3 || spy.unbinds != 0 {
 		t.Fatalf("first paint: %d setups, %d binds, %d unbinds", spy.setups, spy.binds, spy.unbinds)
 	}
-	if len(l.core.rows.live) != 4 {
-		t.Fatalf("%d rows live, want the 4 visible", len(l.core.rows.live))
+	if len(l.core.rows.live) != 3 {
+		t.Fatalf("%d rows live, want the 3 visible", len(l.core.rows.live))
 	}
 
 	l.setOffset(40)
 	l.Paint(cv)
-	if spy.setups != 4 || spy.binds != 6 || spy.unbinds != 2 {
+	if spy.setups != 3 || spy.binds != 5 || spy.unbinds != 2 {
 		t.Fatalf("after a scroll: %d setups, %d binds, %d unbinds", spy.setups, spy.binds, spy.unbinds)
 	}
 
@@ -133,8 +133,8 @@ func TestTypedListRecyclesRows(t *testing.T) {
 	if spy.setups > 8 || spy.binds != spy.setups+spy.unbinds {
 		t.Fatalf("deep scroll: %d setups, %d binds, %d unbinds", spy.setups, spy.binds, spy.unbinds)
 	}
-	if len(l.core.rows.live) != 4 {
-		t.Fatalf("%d rows live after scrolling, want 4", len(l.core.rows.live))
+	if len(l.core.rows.live) != 3 {
+		t.Fatalf("%d rows live after scrolling, want 3", len(l.core.rows.live))
 	}
 	if spy.binds <= spy.setups {
 		t.Fatalf("rows were not reused: %d binds over %d setups", spy.binds, spy.setups)

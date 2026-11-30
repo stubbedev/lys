@@ -55,9 +55,10 @@ func TestListGridVirtualizesByLine(t *testing.T) {
 	SizeWithin(l, Size{W: 160, H: 1 << 20})
 	l.Arrange(render.Rect{X: 0, Y: 0, W: 160, H: 40})
 	l.Paint(render.New(make([]uint8, 160*40*4), 160*4, 160, 40))
-	// Two visible lines plus one partial, three cells each.
-	if got := model.distinct(); got != 9 {
-		t.Errorf("painting 2 lines requested %d items, want 9", got)
+	// Two visible lines, three cells each: the view ends on the third's
+	// top edge.
+	if got := model.distinct(); got != 6 {
+		t.Errorf("painting 2 lines requested %d items, want 6", got)
 	}
 }
 

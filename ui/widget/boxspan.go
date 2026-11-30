@@ -24,6 +24,11 @@ type boxSpan struct {
 	// at least; open is a kid whose ink is unbounded.
 	reach int
 	open  bool
+	// drained: a damage walk visited every child since the arrange that
+	// recorded the span. An arrange that moved a child leaves it owing
+	// its old place, which may lie anywhere, so the first walk after
+	// one visits them all.
+	drained bool
 }
 
 // rectSpan is r's start and end on axis.
@@ -39,7 +44,7 @@ func rectSpan(r render.Rect, axis Axis) (lo, hi int) {
 func (b *Box) settleSpan(mode layoutMode, inner render.Rect) {
 	s := &b.span
 	s.kids = s.kids[:0]
-	s.axis, s.reach, s.open = b.axis, 0, false
+	s.axis, s.reach, s.open, s.drained = b.axis, 0, false, false
 	s.ordered = mode == modeBox && !inner.Empty() && b.shiftable && len(b.stack) == 0 && (b.axis != Row || b.dir != DirectionRTL)
 	if !s.ordered {
 		return
@@ -95,21 +100,53 @@ func noteKidInk(p Widget, kid *node) {
 	}
 }
 
+// culls reports whether the span can say which kids meet a run along
+// its axis; without it every child is visited.
+func (s *boxSpan) culls() bool { return s.ordered && !s.open && cullInk }
+
+// spanRun is the run of the span's kids whose slots, where b's lag puts
+// them, grown by the reach and mapped by cv when it is not nil (into its
+// device pixels), meet lo to hi along the axis.
+func (b *Box) spanRun(cv *render.Canvas, lo, hi int) []int {
+	s := &b.span
+	reach := render.UniformInsets(s.reach)
+	extent := func(k int) (int, int) {
+		r := reach.Grow(b.trueSlot(nodeOf(b.child[s.kids[k]].w)))
+		if cv != nil {
+			r = cv.MapRect(r)
+		}
+		return rectSpan(r, s.axis)
+	}
+	from := sort.Search(len(s.kids), func(k int) bool { _, end := extent(k); return end > lo })
+	to := from + sort.Search(len(s.kids)-from, func(k int) bool { start, _ := extent(from + k); return start >= hi })
+	return s.kids[from:to]
+}
+
 // within is the run of the span's kids whose slots, grown by the reach,
 // meet cv's clip along the axis; false when the span cannot say, and
 // every child is visited.
 func (s *boxSpan) within(cv *render.Canvas, b *Box) (kids []int, ok bool) {
-	if !s.ordered || s.open || !cullInk {
+	if !s.culls() {
 		return nil, false
 	}
 	clip := cv.PushClipDevice(render.Rect{})
 	cv.PopClip(clip)
-	clipLo, clipHi := rectSpan(clip, s.axis)
-	reach := render.UniformInsets(s.reach)
-	extent := func(k int) (int, int) {
-		return rectSpan(cv.MapRect(reach.Grow(b.trueSlot(nodeOf(b.child[s.kids[k]].w)))), s.axis)
+	lo, hi := rectSpan(clip, s.axis)
+	return b.spanRun(cv, lo, hi), true
+}
+
+// appendDamageKids appends the children a damage walk under clip
+// visits: the run of the span's kids meeting it, whose damage alone the
+// clip lets through; every child when the span cannot say or an arrange
+// since the last full walk may have left any child owing its old place.
+func (b *Box) appendDamageKids(buf []Widget, clip render.Rect) []Widget {
+	if !b.span.culls() || !b.span.drained {
+		b.span.drained = b.span.ordered
+		return b.appendChildren(buf)
 	}
-	lo := sort.Search(len(s.kids), func(k int) bool { _, hi := extent(k); return hi > clipLo })
-	hi := lo + sort.Search(len(s.kids)-lo, func(k int) bool { start, _ := extent(lo + k); return start >= clipHi })
-	return s.kids[lo:hi], true
+	lo, hi := rectSpan(clip, b.span.axis)
+	for _, i := range b.spanRun(nil, lo, hi) {
+		buf = append(buf, b.child[i].w)
+	}
+	return buf
 }

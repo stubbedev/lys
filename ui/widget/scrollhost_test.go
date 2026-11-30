@@ -13,14 +13,29 @@ import (
 // window draws it: each move at a whole device step copied in place,
 // any other owed whole, and the owed rects repainted. It fails unless
 // that frame matches root painted whole afresh, and returns the moves
-// and the device pixels it repainted.
+// and the device pixels it repainted, each once however many owed
+// rects hold it, as a window paints their disjoint region.
 func movedFrame(t *testing.T, root Widget, w, h, num int, change func()) ([]ScrollMove, int) {
+	t.Helper()
+	f := movedFrames(t, root, w, h, num, change)[0]
+	return f.moves, f.painted
+}
+
+// movedFrameStat is what one frame movedFrames drew moved and repainted.
+type movedFrameStat struct {
+	moves   []ScrollMove
+	painted int
+}
+
+// movedFrames is movedFrame drawing one frame after each change in
+// turn, each matching root painted whole afresh, and returns each
+// frame's moves and the device pixels it repainted.
+func movedFrames(t *testing.T, root Widget, w, h, num int, changes ...func()) []movedFrameStat {
 	t.Helper()
 	dw, dh := w*num/120, h*num/120
 	stride := render.Stride(dw)
 	bg := Current().Bg
-	paint := func(cv *render.Canvas, regions []render.Rect) int {
-		painted := 0
+	paint := func(cv *render.Canvas, regions []render.Rect) {
 		for _, region := range regions {
 			prev := cv.PushClipDevice(region)
 			cv.ClearDevice(region, bg)
@@ -28,9 +43,7 @@ func movedFrame(t *testing.T, root Widget, w, h, num int, change func()) ([]Scro
 			root.Paint(cv)
 			cv.FlushOverlays()
 			cv.PopClip(prev)
-			painted += region.W * region.H
 		}
-		return painted
 	}
 	layout := func() {
 		SetDeviceScale(root, num, 120)
@@ -47,37 +60,60 @@ func movedFrame(t *testing.T, root Widget, w, h, num int, change func()) ([]Scro
 	damage.CollectFrame(root)
 	paint(cv, full)
 
-	change()
-	layout()
-	rects, moves, _ := damage.CollectFrame(root)
-	moves = append([]ScrollMove(nil), moves...)
-	var owed []render.Rect
-	for _, m := range moves {
-		view := render.MapRect(m.View, num, 120)
-		if m.DX*num%120 != 0 || m.DY*num%120 != 0 {
-			owed = append(owed, view)
-			continue
-		}
-		moveDevice(buf, stride, view, m.DX*num/120, m.DY*num/120)
-	}
-	for _, r := range rects {
-		if d := render.MapRect(r, num, 120).Intersect(full[0]); !d.Empty() {
-			owed = append(owed, d)
-		}
-	}
-	painted := paint(cv, owed)
-
 	want := make([]byte, stride*dh)
-	paint(render.NewScaled(want, stride, dw, dh, num, 120), full)
-	if !bytes.Equal(buf, want) {
-		for i := range buf {
-			if buf[i] != want[i] {
-				px := i / 4
-				t.Fatalf("the moved frame differs from a whole repaint first at device (%d, %d); moves %+v, owed %+v", px%dw, px/dw, moves, owed)
+	stats := make([]movedFrameStat, 0, len(changes))
+	for _, change := range changes {
+		change()
+		layout()
+		rects, frameMoves, _ := damage.CollectFrame(root)
+		moves := append([]ScrollMove(nil), frameMoves...)
+		var owed []render.Rect
+		for _, m := range moves {
+			view := render.MapRect(m.View, num, 120)
+			if m.DX*num%120 != 0 || m.DY*num%120 != 0 {
+				owed = append(owed, view)
+				continue
+			}
+			moveDevice(buf, stride, view, m.DX*num/120, m.DY*num/120)
+		}
+		for _, r := range rects {
+			if d := render.MapRect(r, num, 120).Intersect(full[0]); !d.Empty() {
+				owed = append(owed, d)
+			}
+		}
+		paint(cv, owed)
+		stats = append(stats, movedFrameStat{moves: moves, painted: coveredArea(owed, dw, dh)})
+
+		clear(want)
+		paint(render.NewScaled(want, stride, dw, dh, num, 120), full)
+		if !bytes.Equal(buf, want) {
+			for i := range buf {
+				if buf[i] != want[i] {
+					px := i / 4
+					t.Fatalf("the moved frame differs from a whole repaint first at device (%d, %d); moves %+v, owed %+v", px%dw, px/dw, moves, owed)
+				}
 			}
 		}
 	}
-	return moves, painted
+	return stats
+}
+
+// coveredArea is how many of a w x h frame's pixels the rects cover.
+func coveredArea(rects []render.Rect, w, h int) int {
+	covered := make([]bool, w*h)
+	n := 0
+	for _, r := range rects {
+		r = r.Intersect(render.Rect{W: w, H: h})
+		for y := r.Y; y < r.Y+r.H; y++ {
+			for x := r.X; x < r.X+r.W; x++ {
+				if !covered[y*w+x] {
+					covered[y*w+x] = true
+					n++
+				}
+			}
+		}
+	}
+	return n
 }
 
 // moveDevice copies area's pixels in buf by dx, dy, dropping what falls

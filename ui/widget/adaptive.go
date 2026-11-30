@@ -74,7 +74,7 @@ func (c *Clamp) Arrange(r render.Rect) {
 	if c.max > 0 {
 		w = min(w, c.max)
 	}
-	g := deviceGridOf(c)
+	g := DeviceGrid(c)
 	slot := render.Rect{X: r.X + (r.W-w)/2/g*g, Y: r.Y, W: w, H: r.H}
 	prev, grid := c.slot, c.grid
 	c.slot, c.grid = slot, g

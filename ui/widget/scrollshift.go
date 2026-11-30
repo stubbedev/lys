@@ -1,8 +1,6 @@
 package widget
 
 import (
-	"sort"
-
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/internal/style"
@@ -10,15 +8,12 @@ import (
 
 const scrollOverscan = 64
 
-// deviceGrid is the step a scroll offset moves in, in logical pixels:
+// DeviceGrid is the step a scroll offset moves in, in logical pixels:
 // the least whole logical distance that is whole in device pixels too at
-// the tree's device scale, so every step can move pixels rather than
-// repaint the view (two at 1.5, four at 1.25, one at a whole scale).
-func (s *Scroll) deviceGrid() int { return deviceGridOf(s) }
-
-func (l *List) deviceGrid() int { return deviceGridOf(l) }
-
-func deviceGridOf(w Widget) int {
+// the device scale w's tree presents at, so every step can move pixels
+// rather than repaint the view (two at 1.5, four at 1.25, one at a whole
+// scale or while the scale is unknown).
+func DeviceGrid(w Widget) int {
 	num, denom := DeviceScaleOf(w)
 	if num <= 0 {
 		return 1
@@ -275,8 +270,8 @@ func (b *Box) shiftTo(t *treeState, r render.Rect) {
 	border, _ := boxRects(b.box(b.style(b)), r)
 	b.ArrangeRoot(border)
 	b.addLag(dx, dy)
-	if lo, hi, ok := b.shiftRun(t); ok {
-		for _, i := range b.span.kids[lo:hi] {
+	if kids, ok := b.shiftRun(t); ok {
+		for _, i := range kids {
 			c := b.child[i]
 			n := nodeOf(c.w)
 			n.shifts++
@@ -313,19 +308,12 @@ func (b *Box) shiftTo(t *treeState, r render.Rect) {
 // lag puts them and grown by the span's reach, meet the cull along the
 // axis; false when the move does not cull or the span cannot say, and
 // every child is visited.
-func (b *Box) shiftRun(t *treeState) (lo, hi int, ok bool) {
-	s := &b.span
-	if !t.shift.culling || !s.ordered || s.open || !cullInk {
-		return 0, 0, false
+func (b *Box) shiftRun(t *treeState) (kids []int, ok bool) {
+	if !t.shift.culling || !b.span.culls() {
+		return nil, false
 	}
-	cullLo, cullHi := rectSpan(t.shift.cull, s.axis)
-	reach := render.UniformInsets(s.reach)
-	extent := func(k int) (int, int) {
-		return rectSpan(reach.Grow(b.trueSlot(nodeOf(b.child[s.kids[k]].w))), s.axis)
-	}
-	lo = sort.Search(len(s.kids), func(k int) bool { _, end := extent(k); return end > cullLo })
-	hi = lo + sort.Search(len(s.kids)-lo, func(k int) bool { start, _ := extent(lo + k); return start >= cullHi })
-	return lo, hi, true
+	lo, hi := rectSpan(t.shift.cull, b.span.axis)
+	return b.spanRun(nil, lo, hi), true
 }
 
 // keepInk keeps the ink the box held before a move that visited only

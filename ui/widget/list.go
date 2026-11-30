@@ -443,7 +443,7 @@ func (l *List) scrollTo(i int) {
 func (l *List) setOffset(y int) {
 	from := l.offY
 	end := l.scrollMax()
-	l.offY = onGrid(min(max(0, y), end), l.deviceGrid(), end)
+	l.offY = onGrid(min(max(0, y), end), DeviceGrid(l), end)
 	if l.offY == from {
 		return
 	}
@@ -568,7 +568,7 @@ func (l *List) Arrange(r render.Rect) {
 func (l *List) visible() (first, last int) {
 	n, c := l.model.len(), l.columns()
 	first = min(l.offY/l.pitch()*c, max(0, n-1))
-	last = min(n, ((l.offY+l.view.H)/l.pitch()+1)*c)
+	last = min(n, (l.offY+l.view.H+l.pitch()-1)/l.pitch()*c)
 	for i, r := range l.rows {
 		if i < first || i >= last {
 			l.parkOrEvict(i, r, first, last)
@@ -942,7 +942,7 @@ func (l *List) stopAutoScroll() {
 
 // scrollMax is the largest viewport offset, on the device grid.
 func (l *List) scrollMax() int {
-	return scrollSpan(l.contentH(l.lines(l.model.len())), l.view.H, l.deviceGrid())
+	return scrollSpan(l.contentH(l.lines(l.model.len())), l.view.H, DeviceGrid(l))
 }
 
 // updateAutoScroll runs or stops the edge auto-scroll for the current
@@ -1357,7 +1357,7 @@ func (l *List) ScrollEnd() {
 // at an end).
 func (l *List) movePixels(dy float64) bool {
 	l.pxFrac += dy
-	g := l.deviceGrid()
+	g := DeviceGrid(l)
 	w := int(l.pxFrac) / g * g
 	l.pxFrac -= float64(w)
 	if w == 0 {

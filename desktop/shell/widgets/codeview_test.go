@@ -225,9 +225,9 @@ func boundLines(c *CodeView) (first, n int) {
 // The first frame of a 5,000-line file highlights its first screen
 // alone; each wheel, touchpad and page step down and back up after it
 // moves the pixels on show, highlights at most the lines it brings into
-// view and paints no more than the strip it exposes and those lines (the
-// cost of a Base scroll view's step), the window then showing what
-// painting it whole would.
+// view and paints no more than the strip it exposes (the cost of a Base
+// scroll view's step, #567), the window then showing what painting it
+// whole would.
 func TestAScrollStepBindsAndPaintsOnlyWhatItExposes(t *testing.T) {
 	d, c, first := codeFrames(t, longSource(5000), 360, 300)
 	if _, n := boundLines(c); n == 0 || n > 40 || c.highlighted != n || first.Painted == 0 {
@@ -265,8 +265,8 @@ func TestAScrollStepBindsAndPaintsOnlyWhatItExposes(t *testing.T) {
 			if st.Moves != 1 || st.Copied != 1 {
 				t.Errorf("%s step %d copied %d of %d moves, want the one it made", s.name, i, st.Copied, st.Moves)
 			}
-			if strip := ((s.px+exposed*c.lineH)*180/120 + 2) * viewW; st.Painted == 0 || st.Painted > strip {
-				t.Errorf("%s step %d painted %d device px, want the strip it exposed and the %d lines coming in, at most %d", s.name, i, st.Painted, exposed, strip)
+			if strip := (s.px*180/120 + 2) * viewW; st.Painted == 0 || st.Painted > strip {
+				t.Errorf("%s step %d painted %d device px bringing %d lines into view, want the strip it exposed, at most %d", s.name, i, st.Painted, exposed, strip)
 			}
 			d.CheckWhole(t)
 		}
@@ -308,8 +308,8 @@ func TestAScrollStopsAtTheTextsEnds(t *testing.T) {
 	if last.line != 59 {
 		t.Fatalf("paging down ended on line %d, want the last, 59", last.line+1)
 	}
-	if gap := c.view.Y + c.view.H - (last.code.Bounds().Y + last.code.Bounds().H); gap < 0 || gap >= c.grid() {
-		t.Errorf("the last line ends %d px above the view's end, want within a grid step, %d", gap, c.grid())
+	if gap := c.view.Y + c.view.H - (last.code.Bounds().Y + last.code.Bounds().H); gap < 0 || gap >= widget.DeviceGrid(c) {
+		t.Errorf("the last line ends %d px above the view's end, want within a grid step, %d", gap, widget.DeviceGrid(c))
 	}
 	still("a page down at the end", func() { c.PageDown() })
 	still("a wheel notch down at the end", func() { c.ScrollBy(0, 1) })

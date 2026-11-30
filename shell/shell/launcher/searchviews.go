@@ -416,15 +416,7 @@ func (l *searchList) follow() {
 // can move the pixels on show; the end stays reachable.
 func (l *searchList) gridOffset() int {
 	off := int(math.Round(l.offset))
-	num, denom := widget.DeviceScaleOf(l)
-	if num <= 0 {
-		return off
-	}
-	a, b := num, denom
-	for b != 0 {
-		a, b = b, a%b
-	}
-	g := denom / a
+	g := widget.DeviceGrid(l)
 	end := max(l.contentH()-l.Bounds().H, 0)
 	if g == 1 || off >= end {
 		return min(off, end)

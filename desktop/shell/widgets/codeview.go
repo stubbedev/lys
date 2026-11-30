@@ -441,27 +441,12 @@ func (c *CodeView) backOff(top, into int) (int, int, int) {
 	for i := top; y < c.view.H && c.item(i) != codeNone; i++ {
 		y += c.heightAt(i)
 	}
-	g := c.grid()
+	g := widget.DeviceGrid(c)
 	short := (c.view.H - y) / g * g
 	if short <= 0 {
 		return top, into, 0
 	}
 	return c.advance(top, into, -short)
-}
-
-// grid is the step a scroll moves in, in logical pixels: the least
-// whole logical distance that is whole in device pixels too, so every
-// step can move the pixels on show rather than repaint them.
-func (c *CodeView) grid() int {
-	num, denom := widget.DeviceScaleOf(c)
-	if num <= 0 {
-		return 1
-	}
-	a, b := num, denom
-	for b != 0 {
-		a, b = b, a%b
-	}
-	return denom / a
 }
 
 // scrollBy scrolls dy logical pixels on, down the text for a positive
@@ -472,7 +457,7 @@ func (c *CodeView) scrollBy(dy int) bool {
 	if c.lineH <= 0 || c.text == "" || c.view.H <= 0 {
 		return false
 	}
-	g := c.grid()
+	g := widget.DeviceGrid(c)
 	dy = max(-c.view.H, min(c.view.H, dy)) / g * g
 	if dy == 0 {
 		return false
@@ -496,7 +481,7 @@ func (c *CodeView) ScrollBy(_, dy int) { c.scrollBy(dy * codeWheelLines * c.line
 // grid step kept for the next.
 func (c *CodeView) ScrollPixels(_, dy float64) {
 	c.pxFrac += dy
-	g := c.grid()
+	g := widget.DeviceGrid(c)
 	step := int(c.pxFrac) / g * g
 	c.pxFrac -= float64(step)
 	c.scrollBy(step)
