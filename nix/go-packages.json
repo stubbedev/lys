@@ -5260,7 +5260,9 @@
       "time"
     ],
     "testExternal": [
-      "errors"
+      "errors",
+      "sync",
+      "sync/atomic"
     ]
   },
   "lib/testhome": {
@@ -17160,6 +17162,7 @@
     ],
     "external": [
       "encoding/binary",
+      "errors",
       "fmt",
       "image",
       "math",
