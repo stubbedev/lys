@@ -19,6 +19,9 @@ type offsetRows struct {
 	offset int
 	// view is whether it opts in as a scrolled view.
 	view bool
+	// painted are the device clips its paints ran in since the last
+	// frame began: the regions the frame repainted over it.
+	painted []render.Rect
 }
 
 func (o *offsetRows) Measure(widget.Axis, int) widget.Sizes { return widget.Sizes{} }
@@ -47,6 +50,9 @@ func (o *offsetRows) scrollTo(y int) {
 }
 
 func (o *offsetRows) Paint(cv *render.Canvas) {
+	clip := cv.PushClipDevice(cv.Rect())
+	cv.PopClip(clip)
+	o.painted = append(o.painted, clip)
 	o.PaintView(cv, func(cv *render.Canvas) {
 		for _, l := range o.Children() {
 			widget.PaintChild(cv, l)
@@ -90,18 +96,36 @@ func TestABaseScrollViewCopiesItsStep(t *testing.T) {
 			for step, d := range []int{10, 20, 4, -6, 40, -30} {
 				y += d
 				view.scrollTo(y)
-				painted, _ := h.frame()
-				strip := 400 * (max(d, -d) + 2*view.rowH)
+				view.painted = view.painted[:0]
+				h.frame()
+				painted := repaintedArea(t, view.painted)
+				strip := 400 * max(d, -d)
 				switch {
-				case opted && painted > strip:
-					t.Errorf("step %d of %d px painted %d px, want the strip it exposed and the rows coming in, at most %d", step, d, painted, strip)
-				case !opted && painted < 400*300:
-					t.Errorf("step %d of a view that did not opt in painted %d px, want the whole view", step, painted)
+				case opted && painted != strip:
+					t.Errorf("step %d of %d px repainted %d px, want the strip it exposed, %d", step, d, painted, strip)
+				case !opted && painted != 400*300:
+					t.Errorf("step %d of a view that did not opt in repainted %d px, want the whole view, %d", step, painted, 400*300)
 				}
 				assertShowsWholePaint(t, h, step)
 			}
 		})
 	}
+}
+
+// repaintedArea is the device pixels regions cover, failing t when two
+// of them overlap: a frame paints no pixel twice.
+func repaintedArea(t *testing.T, regions []render.Rect) int {
+	t.Helper()
+	area := 0
+	for i, r := range regions {
+		for _, o := range regions[:i] {
+			if x := r.Intersect(o); !x.Empty() {
+				t.Errorf("the frame repainted %+v twice, in %+v and %+v", x, o, r)
+			}
+		}
+		area += r.W * r.H
+	}
+	return area
 }
 
 // paintsChildren is a root defined outside the kit that paints only its
