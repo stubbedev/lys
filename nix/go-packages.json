@@ -17,6 +17,7 @@
       "maps",
       "os",
       "os/exec",
+      "path",
       "path/filepath",
       "reflect",
       "regexp",
@@ -361,6 +362,7 @@
       "runtime/debug",
       "slices",
       "strconv",
+      "strings",
       "sync",
       "sync/atomic",
       "syscall",
@@ -378,7 +380,6 @@
     "testExternal": [
       "image/color",
       "reflect",
-      "strings",
       "testing"
     ]
   },
@@ -2648,6 +2649,18 @@
       "syscall"
     ]
   },
+  "desktop/terminal": {
+    "external": [
+      "os",
+      "path/filepath",
+      "strings"
+    ],
+    "testExternal": [
+      "errors",
+      "slices",
+      "testing"
+    ]
+  },
   "desktop/third_party/jpeg": {
     "external": [
       "errors",
@@ -3136,6 +3149,7 @@
       "desktop/shell/widgets",
       "desktop/spawn",
       "desktop/styling",
+      "desktop/terminal",
       "desktop/vfs",
       "desktop/vfs/localcopy",
       "desktop/vfs/mtpfs",
@@ -3147,7 +3161,6 @@
       "lib/xdg",
       "lib/xkb",
       "secrets/client",
-      "shell/service/launcher",
       "shell/service/udisks",
       "shell/shell/filebrowser",
       "shell/shell/keys",
@@ -3855,6 +3868,7 @@
       "lib/dmabuf",
       "lib/drm",
       "lib/fourcc",
+      "lib/gpu/vkenv",
       "lib/intconv",
       "lib/internal/av1",
       "lib/internal/nal",
@@ -3947,13 +3961,29 @@
       "lib/gpu/testdata/fragment_test.frag.spv"
     ]
   },
+  "lib/gpu/vkenv": {
+    "testExternal": [
+      "slices",
+      "testing"
+    ]
+  },
   "lib/gputest": {
+    "imports": [
+      "lib/gpu/vkenv",
+      "lib/third_party/vk"
+    ],
     "external": [
       "errors",
       "fmt",
       "os",
       "path/filepath",
+      "slices",
+      "strings",
+      "sync",
       "testing"
+    ],
+    "testImports": [
+      "lib/gpu"
     ]
   },
   "lib/hibernate": {
@@ -4882,6 +4912,27 @@
       "strings",
       "testing",
       "time"
+    ]
+  },
+  "lib/portalrequest": {
+    "imports": [
+      "lib/dbusx",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "lib/portalsettings": {
@@ -9492,10 +9543,12 @@
       "desktop/config",
       "desktop/desktopentry",
       "desktop/opener",
+      "desktop/spawn",
+      "desktop/terminal",
       "lib/buildinfo",
       "lib/dbusx",
-      "lib/third_party/godbus",
-      "shell/service/launcher"
+      "lib/portalrequest",
+      "lib/third_party/godbus"
     ],
     "external": [
       "context",
@@ -9504,20 +9557,22 @@
       "io",
       "io/fs",
       "os",
-      "slices",
-      "strings",
-      "time"
+      "slices"
     ],
     "testImports": [
       "desktop/mime",
       "desktop/opener/openertest",
       "lib/dbustest",
       "lib/fileuri",
+      "lib/srcroot",
+      "lib/systemd1",
       "lib/testhome"
     ],
     "testExternal": [
       "bytes",
+      "go/build",
       "path/filepath",
+      "strings",
       "sync",
       "testing"
     ]
@@ -10113,6 +10168,7 @@
       "desktop/service/lyswm",
       "desktop/settingspage",
       "desktop/styling",
+      "desktop/terminal",
       "desktop/useraccount",
       "lib/atomicfile",
       "lib/capture",
@@ -10138,7 +10194,6 @@
       "secrets/vault",
       "shell/internal/toplevels",
       "shell/service/idleinhibit",
-      "shell/service/launcher",
       "shell/service/notifications",
       "shell/service/screenshare",
       "shell/service/wallpaper",
@@ -10686,6 +10741,7 @@
       "desktop/opener",
       "desktop/shlex",
       "desktop/spawn",
+      "desktop/terminal",
       "desktop/thumbnail",
       "lib/dbusx",
       "lib/fileuri",
@@ -10811,6 +10867,7 @@
       "desktop/service/niri",
       "desktop/service/sway",
       "desktop/shlex",
+      "desktop/terminal",
       "lib/i18n",
       "lib/intconv",
       "lib/third_party/gomath",
@@ -10929,6 +10986,7 @@
       "desktop/feed",
       "desktop/i18n/locales/shell",
       "desktop/service/clipboard/historybudget",
+      "desktop/terminal",
       "lib/fdtest",
       "lib/logtest",
       "lib/waittest",
@@ -11745,6 +11803,7 @@
       "desktop/spawn",
       "desktop/strftime",
       "desktop/styling",
+      "desktop/terminal",
       "desktop/tzdb",
       "desktop/useraccount",
       "desktop/vfs",
@@ -13325,6 +13384,7 @@
       "lib/icons",
       "lib/intconv",
       "lib/logutil",
+      "lib/portalrequest",
       "lib/portalsettings",
       "lib/render",
       "lib/third_party/godbus",
