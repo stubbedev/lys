@@ -1,0 +1,28 @@
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -250,10 +250,21 @@
+ 
+ 		if (pollfds[EVENT_LOOP_WAYLAND].revents & POLLIN) {
+ 			logprint(TRACE, "event-loop: got wayland event");
+-			ret = wl_display_dispatch(state.wl_display);
+-			if (ret < 0) {
+-				logprint(ERROR, "wl_display_dispatch failed: %s", strerror(errno));
+-				goto error;
++			if (wl_display_prepare_read(state.wl_display) == 0) {
++				struct pollfd wayland = {
++					.fd = wl_display_get_fd(state.wl_display),
++					.events = POLLIN,
++				};
++				if (poll(&wayland, 1, 0) > 0 && (wayland.revents & POLLIN)) {
++					ret = wl_display_read_events(state.wl_display);
++				} else {
++					wl_display_cancel_read(state.wl_display);
++					ret = 0;
++				}
++				if (ret < 0) {
++					logprint(ERROR, "wl_display_read_events failed: %s", strerror(errno));
++					goto error;
++				}
+ 			}
+ 		}
+ 

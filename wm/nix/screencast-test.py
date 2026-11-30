@@ -212,9 +212,9 @@ def answer(label, ran, done, confirm):
         machine.sleep(1)
 
 
-def capture(name, source, cursor, label, shows="", pointer=None):
+def capture(name, source, cursor, label, shows="", pointer=None, pending=None):
     ran = choose(label)
-    extra = (f" --shows {shows}" if shows else "") + (f" --pointer {pointer[0]} {pointer[1]}" if pointer else "")
+    extra = (f" --shows {shows}" if shows else "") + (f" --pointer {pointer[0]} {pointer[1]}" if pointer else "") + (f" --pending-wayland {pending[0]} {pending[1]}" if pending else "")
     machine.succeed(as_alice(f"{params['background']} {name} {params['screencast']} capture {source} {cursor} 10 /tmp/{name}{extra}"))
     try:
         answer(label, ran, lambda: machine.execute(f"test -s /tmp/{name}.status")[0] == 0, None)
@@ -269,6 +269,28 @@ def capture_virtual(window_id):
     [moved] = [w for w in windows() if w["id"] == window_id]
     machine.succeed(as_alice(f"lys-wmctl dispatch workspace {moved['workspace']}"))
     machine.wait_until_succeeds(as_alice("lys-wmctl workspaces") + f" | jq -e 'any(.[]; .id == {moved['workspace']} and .visible)'", timeout=30)
+
+
+POLL_SYSCALLS = {"7", "271"}
+
+
+def portal_polls_one_fd(pid):
+    fields = machine.succeed(f"cat /proc/{pid}/syscall").split()
+    return fields[0] in POLL_SYSCALLS and int(fields[2], 16) == 1
+
+
+def capture_with_wayland_pending():
+    portal = machine.succeed(as_alice("systemctl --user show -P MainPID xdg-desktop-portal-wlr")).strip()
+    launch("flower")
+    machine.wait_until_succeeds(as_alice("lys-wmctl windows") + " | jq -e 'any(.[]; .title == \"Flower\")'", timeout=30)
+    [flower] = [w for w in windows() if w["title"] == "Flower"]
+    try:
+        capture("wayland-pending", "window", "hidden", WINDOW, pending=(portal, flower["pid"]))
+    except Exception as e:
+        if portal_polls_one_fd(portal):
+            raise AssertionError(f"xdg-desktop-portal-wlr (pid {portal}) sits in a poll of its Wayland socket alone after starting a stream with Wayland events pending, so it never reads the format PipeWire gives the stream") from e
+        raise
+    machine.wait_until_fails(f"kill -0 {flower['pid']}", timeout=60)
 
 
 CAST_SOURCE_CLASS = re.compile(r"^(Video/Source|Stream/Output/Video)$")
@@ -402,6 +424,7 @@ capture("window-embedded", "window", "embedded", WINDOW)
 check_cursor("window-hidden", "window-embedded", {**around, "x": around["x"] - rect["x"], "y": around["y"] - rect["y"]}, POINTER_REST[0] - rect["x"], POINTER_REST[1] - rect["y"])
 
 if params["portal"] == "wlr":
+    capture_with_wayland_pending()
     capture_virtual(animation["id"])
 
 machine.succeed(as_alice(f"mkdir -p /tmp/firefox && cp {params['firefox_prefs']} /tmp/firefox/user.js"))

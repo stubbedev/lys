@@ -1,4 +1,6 @@
 import argparse
+import os
+import signal
 import subprocess
 import sys
 
@@ -21,9 +23,16 @@ DIMMED_SHARE = 0.8
 NOT_DIMMED = 3
 MAP_COLUMNS = 64
 MAP_ROWS = 20
+PENDING_POLL_MS = 50
 
 
-def start_cast(source, cursor_mode):
+def queued_peers(pid):
+    sockets = [line.split() for line in subprocess.run(["ss", "-xpnH"], check=True, capture_output=True, text=True).stdout.splitlines()]
+    paths = {fields[5]: fields[4] for fields in sockets}
+    return {os.path.basename(paths.get(fields[7], "")) for fields in sockets if f"pid={pid}," in fields[-1] and int(fields[2]) > 0}
+
+
+def start_cast(source, cursor_mode, pending):
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
     portal = bus.get_object("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop")
@@ -60,8 +69,25 @@ def start_cast(source, cursor_mode):
         outcome["node"] = int(streams[0][0])
         loop.quit()
 
-    def selected(_):
+    def start():
         request("Start", started, outcome["session"], "", dbus.Dictionary({}, signature="sv"))
+
+    def resume_when_queued(pid):
+        peers = queued_peers(pid)
+        if "bus" not in peers or not any(p.startswith("wayland-") for p in peers):
+            return True
+        os.kill(pid, signal.SIGCONT)
+        return False
+
+    def selected(_):
+        if pending is None:
+            start()
+            return
+        pid, closing = pending
+        os.kill(pid, signal.SIGSTOP)
+        os.kill(closing, signal.SIGTERM)
+        start()
+        GLib.timeout_add(PENDING_POLL_MS, resume_when_queued, pid)
 
     def created(results):
         outcome["session"] = results["session_handle"]
@@ -96,7 +122,8 @@ def background_share(frame, width, height):
 
 
 def capture(args):
-    remote, node = start_cast(args.source, args.cursor)
+    pending = tuple(args.pending_wayland) if args.pending_wayland else None
+    remote, node = start_cast(args.source, args.cursor, pending)
     result = subprocess.run(
         ["pw-frames", str(remote), str(node), str(FRAMES_WHILE_THE_PICKER_CLOSES), str(args.frames), args.path],
         timeout=120,
@@ -225,6 +252,7 @@ def main():
     cap.add_argument("path")
     cap.add_argument("--shows", choices=["desktop", "window", "anything"])
     cap.add_argument("--pointer", type=int, nargs=2)
+    cap.add_argument("--pending-wayland", type=int, nargs=2, metavar=("PORTAL_PID", "CLOSING_PID"))
     cap.set_defaults(run=capture)
     cur = commands.add_parser("cursor")
     cur.add_argument("hidden")

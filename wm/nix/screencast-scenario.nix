@@ -44,6 +44,9 @@
           set -euo pipefail
           ${pkgs.gnugrep}/bin/grep -m1 -F -- "$(${pkgs.coreutils}/bin/cat /tmp/share-pick)"
         '';
+        xdpw = pkgs.xdg-desktop-portal-wlr.overrideAttrs (old: {
+          patches = (old.patches or []) ++ [./xdpw-nonblocking-wayland-read.patch];
+        });
       in {
         xdg.portal.wlr.enable = true;
         xdg.portal.config.lys-wm = {
@@ -56,7 +59,7 @@
         };
         systemd.user.services.xdg-desktop-portal-wlr.serviceConfig.ExecStart = pkgs.lib.mkForce [
           ""
-          "${pkgs.xdg-desktop-portal-wlr}/libexec/xdg-desktop-portal-wlr --loglevel=DEBUG --config=${(pkgs.formats.ini {}).generate "xdg-desktop-portal-wlr.ini" config.xdg.portal.wlr.settings}"
+          "${xdpw}/libexec/xdg-desktop-portal-wlr --loglevel=DEBUG --config=${(pkgs.formats.ini {}).generate "xdg-desktop-portal-wlr.ini" config.xdg.portal.wlr.settings}"
         ];
       };
     };
@@ -84,6 +87,7 @@
   chosen = portals.${portal};
   launchers = builtins.mapAttrs launch {
     animation = "${pkgs.weston}/bin/weston-presentation-shm";
+    flower = "${pkgs.weston}/bin/weston-flower";
     firefox = "${pkgs.firefox}/bin/firefox --no-remote --profile /tmp/firefox '${page}'";
     chromium = "${pkgs.chromium}/bin/chromium --enable-logging=stderr --v=1 --no-first-run --user-data-dir=/tmp/chromium '${page}'";
     tabs = "${pkgs.chromium}/bin/chromium --ozone-platform=wayland --enable-logging=stderr --vmodule=wayland_window_drag_controller=3,tab_drag_controller=3,wayland_data_drag_controller=3 --no-first-run --user-data-dir=/tmp/chromium-tabs file:///tmp/tab-one.html file:///tmp/tab-two.html";
@@ -94,12 +98,13 @@ in {
   lysWMConfig = ''
     rules:
       - {title: ^presentation-shm:, tile: true}
+      - {title: ^Flower$, float: true}
       - {app_id: ^firefox$, suppress: [maximize]}
   '';
   machineConfig = {
     imports = [chosen.machineConfig];
     services.pipewire.enable = true;
-    environment.systemPackages = [python frames pkgs.wayland-utils];
+    environment.systemPackages = [python frames pkgs.wayland-utils pkgs.iproute2];
   };
   params = {
     screencast = "${python}/bin/python3 ${./screencast.py}";
