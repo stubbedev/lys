@@ -285,12 +285,14 @@ func (i *Icon) Name() string { return i.name }
 // SetThemeName swaps a theme-resolved icon's name - the state-icon
 // pattern (battery, volume, network): one widget, the glyph follows
 // the state. A non-theme icon ignores the call; the next paint
-// rasterizes the new glyph.
+// rasterizes the new glyph, a stateful one in its own initial state
+// whatever state the old icon was moved to.
 func (i *Icon) SetThemeName(name string) {
 	if i.kind != iconTheme || i.name == name {
 		return
 	}
 	i.name = name
+	i.stateName = ""
 	i.err = nil
 	i.play.stop()
 	i.expire()

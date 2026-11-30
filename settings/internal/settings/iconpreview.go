@@ -55,7 +55,6 @@ func (p *iconPreview) SetThemeName(name string) {
 	}
 	p.cancelStep()
 	p.at = -1
-	p.SetIconState("")
 	p.Icon.SetThemeName(name)
 }
 
