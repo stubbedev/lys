@@ -453,7 +453,7 @@ func (p *videoView) Paint(cv *render.Canvas) {
 		return
 	}
 	seq := p.stream.FrameSeq()
-	box := cv.MapRect(p.bounds)
+	box := cv.MapBox(p.bounds)
 	b := frame.Rect
 	srcRect, dst := render.PlaceImage(b.Dx(), b.Dy(), box.W, box.H, p.scale, render.ImageCentered)
 	if dst.Empty() {

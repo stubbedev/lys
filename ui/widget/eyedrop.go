@@ -51,7 +51,7 @@ func (s *ScreenPick) Arrange(r render.Rect) { s.node.Arrange(r) }
 // Paint draws the image scaled to fit, letterboxed inside the bounds.
 func (s *ScreenPick) Paint(cv *render.Canvas) {
 	b := s.img.Bounds()
-	box := cv.MapRect(s.bounds)
+	box := cv.MapBox(s.bounds)
 	src, dst := render.PlaceImage(b.Dx(), b.Dy(), box.W, box.H, ImageFit, render.ImageCentered)
 	if dst.Empty() {
 		return

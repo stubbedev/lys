@@ -731,7 +731,7 @@ func (v *ImageView) Paint(cv *render.Canvas) {
 	if v.src == nil {
 		return
 	}
-	box := cv.MapRect(v.bounds)
+	box := cv.MapBox(v.bounds)
 	prev := cv.PushClipDevice(box)
 	defer cv.PopClip(prev)
 	clip := prev.Intersect(box)
@@ -744,7 +744,7 @@ func (v *ImageView) Paint(cv *render.Canvas) {
 	zd := s.zoom * scale
 	shrink := v.shrinkFor(zd)
 	frame, index := frameOf(v.src, v.play.frame)
-	place := v.placement(s, scale, zd)
+	place := v.placement(s, box, zd)
 	if v.src == v.standIn {
 		key := v.standInKeyed()
 		ax, ay := place.axes(v.standIn)
@@ -788,12 +788,12 @@ type placement struct {
 	zd     float64
 }
 
-func (v *ImageView) placement(s imageViewState, scale, zd float64) placement {
+func (v *ImageView) placement(s imageViewState, box render.Rect, zd float64) placement {
 	w, h := v.shownSize()
 	return placement{
 		o: v.Orientation(), w: w, h: h, at: s, zd: zd,
-		cx: float64(float64(2*v.bounds.X+v.bounds.W) * scale / 2),
-		cy: float64(float64(2*v.bounds.Y+v.bounds.H) * scale / 2),
+		cx: float64(2*box.X+box.W) / 2,
+		cy: float64(2*box.Y+box.H) / 2,
 	}
 }
 
