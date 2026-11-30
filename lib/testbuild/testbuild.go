@@ -22,6 +22,19 @@ func SkipAllocBudget(t testing.TB) {
 	}
 }
 
+// Mallocs is how many heap objects f allocates, counted on one P after
+// the goroutines already waiting for it ran, so no other goroutine
+// allocates meanwhile.
+func Mallocs(f func()) uint64 {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	runtime.Gosched()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	f()
+	runtime.ReadMemStats(&after)
+	return after.Mallocs - before.Mallocs
+}
+
 // GoroutineID is the calling goroutine's id, parsed from its stack header.
 func GoroutineID() uint64 {
 	buf := make([]byte, 64)

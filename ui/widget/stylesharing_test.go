@@ -51,7 +51,7 @@ func sharingRows(t *testing.T, n int) *Box {
 // laidOutRows hosts rows under the sharing sheet and lays them out.
 func laidOutRows(t *testing.T, col *Box) {
 	t.Helper()
-	col.AttachStylesheet(NewStylesheet(sharingCSS, StylePriorityApplication))
+	attachSheet(t, col, NewStylesheet(sharingCSS, StylePriorityApplication))
 	t.Cleanup(Host(col, new(anim.Clock)))
 	SizeWithin(col, Size{W: 600, H: 4000})
 	col.Arrange(render.Rect{W: 600, H: 4000})
@@ -71,14 +71,10 @@ func TestIdenticalNewRowsComputeTheirStylesOnce(t *testing.T) {
 
 func TestIdenticalNewRowsAllocateWithinBudget(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
-	laidOutRows(t, sharingRows(t, 4))
+	laidOutRows(t, sharingRows(t, 50))
 	cost := func(n int) uint64 {
-		var before, after runtime.MemStats
 		runtime.GC()
-		runtime.ReadMemStats(&before)
-		laidOutRows(t, sharingRows(t, n))
-		runtime.ReadMemStats(&after)
-		return after.Mallocs - before.Mallocs
+		return testbuild.Mallocs(func() { laidOutRows(t, sharingRows(t, n)) })
 	}
 	small, big := cost(10), cost(50)
 	const budget = 40
@@ -169,7 +165,7 @@ func TestRowsUnderQueryContainersOfTwoSizesTakeEachTheirOwnStyle(t *testing.T) {
 		outer.Append(col, false)
 		cols = append(cols, col)
 	}
-	outer.AttachStylesheet(NewStylesheet(`
+	attachSheet(t, outer, NewStylesheet(`
 		.col { container-type: inline-size; }
 		.name { color: #0000ff; }
 		@container (min-width: 300px) { .name { color: #ff0000; } }
@@ -189,7 +185,7 @@ func TestRowsUnderQueryContainersOfTwoSizesTakeEachTheirOwnStyle(t *testing.T) {
 
 func TestSharedRowsKeepTheirOwnPseudoElements(t *testing.T) {
 	col := sharingRows(t, 4)
-	col.AttachStylesheet(NewStylesheet(`.row:nth-child(even)::before { content: "even"; } .row::after { content: "row"; }`, StylePriorityApplication))
+	attachSheet(t, col, NewStylesheet(`.row:nth-child(even)::before { content: "even"; } .row::after { content: "row"; }`, StylePriorityApplication))
 	laidOutRows(t, col)
 	for i, r := range col.Children() {
 		want := ""

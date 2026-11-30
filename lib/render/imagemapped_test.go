@@ -5,7 +5,6 @@ import (
 	"image"
 	"image/color"
 	"math/rand/v2"
-	"runtime"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/testbuild"
@@ -109,13 +108,12 @@ func TestAGrowingMappedCompositeAllocatesOnce(t *testing.T) {
 	l := cv.Layer(nil, card)
 	l.Canvas().FillRect(card, RGB(255, 255, 255))
 	cv.Composite(l, card, Scale(1.5, 1), 1)
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	for i := 2; i <= 7; i++ {
-		cv.Composite(l, card, Scale(float64(i), 1), 1)
-	}
-	runtime.ReadMemStats(&after)
-	if n := after.Mallocs - before.Mallocs; n != 0 {
+	n := testbuild.Mallocs(func() {
+		for i := 2; i <= 7; i++ {
+			cv.Composite(l, card, Scale(float64(i), 1), 1)
+		}
+	})
+	if n != 0 {
 		t.Errorf("six mapped composites, each wider than the last, allocated %d times, want none", n)
 	}
 }
