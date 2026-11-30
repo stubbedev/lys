@@ -62,8 +62,8 @@ static void checker(const xcb_setup_t *setup, uint8_t depth, uint8_t *pixels) {
 }
 
 int main(int argc, char **argv) {
-	if (argc != 2) {
-		die("usage: x-checker <class>");
+	if (argc != 3) {
+		die("usage: x-checker <class> <drawn-property>");
 	}
 	const char *class = argv[1];
 	xcb_connection_t *x = xcb_connect(NULL, NULL);
@@ -101,6 +101,7 @@ int main(int argc, char **argv) {
 		die("map the window: X error %u", err->error_code);
 	}
 
+	xcb_atom_t drawn = intern(x, argv[2]);
 	int width = SIZE, height = SIZE;
 	xcb_generic_event_t *ev;
 	while ((ev = xcb_wait_for_event(x)) != NULL) {
@@ -115,9 +116,12 @@ int main(int argc, char **argv) {
 		}
 		case XCB_EXPOSE:
 			if (((xcb_expose_event_t *)ev)->count == 0) {
+				xcb_clear_area(x, 0, win, 0, 0, 0, 0);
 				xcb_put_image(x, XCB_IMAGE_FORMAT_Z_PIXMAP, win, gc, SIZE, SIZE, (int16_t)((width - SIZE) / 2), (int16_t)((height - SIZE) / 2), 0,
 					screen->root_depth, sizeof(pixels), pixels);
-				xcb_flush(x);
+				char size[32];
+				int n = snprintf(size, sizeof(size), "%dx%d", width, height);
+				put(x, win, drawn, XCB_ATOM_STRING, 8, (uint32_t)n, size);
 			}
 			break;
 		case 0:

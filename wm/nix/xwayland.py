@@ -30,6 +30,12 @@ def flips(output):
     return next(o["flips"] for o in json.loads(machine.succeed(as_alice("lys-wmctl flips"))) if o["output"] == output)
 
 
+def drawn_size(x_window):
+    prop = params["drawnProperty"]
+    found = re.fullmatch(rf'{re.escape(prop)} = "(\d+)x(\d+)"', machine.succeed(in_x(f"{params['xprop']} -id {x_window['id']} -notype {prop}")).strip())
+    return (int(found[1]), int(found[2])) if found else None
+
+
 def settled(output, window_id):
     seen = []
 
@@ -38,11 +44,13 @@ def settled(output, window_id):
         x_window = next((w for w in x_windows() if w["class"] == window["app_id"]), None)
         if x_window is None:
             return None
-        seen.append((window["rect"], x_geometry(x_window), flips(output)))
+        size = drawn_size(x_window)
+        seen.append((window["rect"], x_geometry(x_window), size, flips(output)))
         placed = x_geometry(x_window) == to_x(window["rect"])
-        return (window, x_window) if placed and len(seen) > 1 and seen[-1] == seen[-2] else None
+        drawn = size == (x_window["width"], x_window["height"])
+        return (window, x_window) if placed and drawn and len(seen) > 1 and seen[-1] == seen[-2] else None
 
-    return wait_for(f"the checker on {output} placed, with no frame flipped for a second", still)
+    return wait_for(f"the checker on {output} placed and drawn at its size, with no frame flipped for a second", still)
 
 
 def centre(output, x_window, largest):

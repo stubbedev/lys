@@ -6,7 +6,8 @@ pkgs: let
     libraries = [pkgs.libxcb];
     modules = ["xcb"];
   };
-  launcher = name: launch name "${checker}/bin/x-checker ${name}";
+  drawnProperty = "_LYS_CHECKER_DRAWN";
+  launcher = name: launch name "${checker}/bin/x-checker ${name} ${drawnProperty}";
 in {
   name = "xwayland";
   outputs = ["Virtual-1" "Virtual-2"];
@@ -19,6 +20,8 @@ in {
   params = {
     xwindows = import ./xwindows.nix pkgs;
     wlrctl = pkgs.lib.getExe pkgs.wlrctl;
+    xprop = "${pkgs.xprop}/bin/xprop";
+    inherit drawnProperty;
     heads = {
       Virtual-1 = "gpu0";
       Virtual-2 = "gpu1";
