@@ -310,7 +310,7 @@ func TestTheArrangementsActionsSitInsetInItsCard(t *testing.T) {
 	if r.p.status.Visible() {
 		t.Fatalf("the arrangement says %q", r.p.status.Text())
 	}
-	actions := r.p.identify.Parent().(*widget.Box)
+	actions := r.p.identify.Parent().(*reflow)
 	column := actions.Parent().(*widget.Box).Bounds()
 	canvas, row := r.p.canvas.Bounds(), actions.Bounds()
 	identify, apply := r.p.identify.Bounds(), r.p.apply.Bounds()
