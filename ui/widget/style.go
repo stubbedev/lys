@@ -23,6 +23,7 @@ import (
 	"hash/maphash"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,6 +31,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	"weak"
 
 	"github.com/stubbedev/lys/lib/assetfile"
 	"github.com/stubbedev/lys/lib/intern"
@@ -69,8 +71,10 @@ type Stylesheet struct {
 	// scoped marks a NewStylesheet sheet: it styles only the subtrees it
 	// is attached to and is never installed process-wide.
 	scoped bool
-	// attached counts the widgets the sheet is attached to.
-	attached int
+	// holders are the widgets the sheet is attached to, held weakly: a
+	// widget dropped without a detach lets go of the sheet once it is
+	// collected, its cleanup removed by a detach.
+	holders map[weak.Pointer[node]]runtime.Cleanup
 	// files are the file the sheet was loaded from and the files its
 	// @import rules loaded, for hot reload; nil for a
 	// string-loaded sheet. Guarded by watchMu.
@@ -83,7 +87,7 @@ type Stylesheet struct {
 // inline style has named so far: inline blocks die with their widgets
 // unannounced, so it only grows, and a later resize costs an unneeded
 // restyle at worst. cascadeMu guards them and every Stylesheet's live
-// and attached; the cascade reads only the snapshot cascadeNow holds,
+// and holders; the cascade reads only the snapshot cascadeNow holds,
 // rebuilt from them on every change, so trees restyling on any
 // goroutine see one consistent set.
 var (
@@ -269,8 +273,8 @@ func (s *Stylesheet) LoadParsed(p *ParsedStylesheet) {
 	prev := s.sheet.Swap(p.rules())
 	unwatch(s)
 	cascadeMu.Lock()
-	inUse := s.live || s.attached > 0
-	if !s.live && !s.scoped && s.attached == 0 {
+	inUse := s.live || len(s.holders) > 0
+	if !s.live && !s.scoped && len(s.holders) == 0 {
 		s.live = true
 		sheets = append(sheets, s)
 	}
@@ -395,14 +399,7 @@ func (n *node) AttachStylesheet(s *Stylesheet) {
 		return
 	}
 	n.sheets = append(n.sheets, s)
-	cascadeMu.Lock()
-	s.attached++
-	first := s.attached == 1
-	if first {
-		scopedSheets = append(scopedSheets, s)
-	}
-	cascadeMu.Unlock()
-	if first {
+	if s.hold(n) {
 		resensitize()
 	}
 	n.restyleTree()
@@ -417,17 +414,67 @@ func (n *node) DetachStylesheet(s *Stylesheet) {
 		return
 	}
 	n.sheets = slices.Delete(n.sheets, i, i+1)
+	h := sheetHolder{sheet: s, node: weak.Make(n)}
 	cascadeMu.Lock()
-	s.attached--
-	last := s.attached == 0
-	if last {
-		scopedSheets = slices.DeleteFunc(scopedSheets, func(o *Stylesheet) bool { return o == s })
-	}
+	last := h.release()
 	cascadeMu.Unlock()
 	if last {
 		resensitize()
 	}
 	n.restyleTree()
+}
+
+// sheetHolder is one widget a stylesheet is attached to.
+type sheetHolder struct {
+	sheet *Stylesheet
+	node  weak.Pointer[node]
+}
+
+// hold records n as holding s, and reports whether s was attached
+// nowhere before: when its selectors join the cascade.
+func (s *Stylesheet) hold(n *node) bool {
+	h := sheetHolder{sheet: s, node: weak.Make(n)}
+	cascadeMu.Lock()
+	defer cascadeMu.Unlock()
+	if s.holders == nil {
+		s.holders = make(map[weak.Pointer[node]]runtime.Cleanup)
+	}
+	s.holders[h.node] = runtime.AddCleanup(n, dropSheetHolder, h)
+	if len(s.holders) > 1 {
+		return false
+	}
+	scopedSheets = append(scopedSheets, s)
+	return true
+}
+
+// release forgets the holder and cancels its cleanup, under cascadeMu,
+// and reports whether the sheet is attached nowhere now: when its
+// selectors leave the cascade.
+func (h sheetHolder) release() bool {
+	s := h.sheet
+	c, ok := s.holders[h.node]
+	if !ok {
+		return false
+	}
+	c.Stop()
+	delete(s.holders, h.node)
+	if len(s.holders) > 0 {
+		return false
+	}
+	scopedSheets = slices.DeleteFunc(scopedSheets, func(o *Stylesheet) bool { return o == s })
+	return true
+}
+
+// dropSheetHolder runs once a widget holding a stylesheet is collected
+// without a detach: the tree it styled is gone, and so are its
+// selectors from the cascade when no other tree holds the sheet.
+func dropSheetHolder(h sheetHolder) {
+	cascadeMu.Lock()
+	last := h.release()
+	cascadeMu.Unlock()
+	if last {
+		publishCascade()
+	}
 }
 
 // restyleTree restyles n and its subtree, after a change only they
