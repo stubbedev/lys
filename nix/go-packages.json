@@ -2437,7 +2437,8 @@
       "lib/portaldialogs",
       "lib/render",
       "ui/highlight",
-      "ui/widget"
+      "ui/widget",
+      "ui/widget/css"
     ],
     "external": [
       "errors",
@@ -2456,8 +2457,7 @@
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "lib/testhome",
-      "lib/waittest",
-      "ui/widget/css"
+      "lib/waittest"
     ],
     "testExternal": [
       "golang.org/x/sys/unix",
