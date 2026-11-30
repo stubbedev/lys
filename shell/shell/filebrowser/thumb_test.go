@@ -40,14 +40,55 @@ func photoFolder(t *testing.T, hs *harness, n int) (string, []string) {
 	return dir, paths
 }
 
-// scrollGrid builds every grid cell, as scrolling through them does.
-func (hs *harness) scrollGrid() {
+// showGrid turns the browse to the grid and lays its window out, as
+// its next frame does: the cells in view ask for their thumbnails.
+func (hs *harness) showGrid() {
 	hs.do(func() {
-		grid := rows{hs.c, true}
-		for i := range grid.Len() {
-			grid.Row(i)
-		}
+		hs.c.SetGrid(true)
+		lay(hs.cfg.Root, defaultW, defaultH)
 	})
+}
+
+// scrollThrough draws the window a frame at a time from where the
+// active view stands to its last row, half a view further each frame,
+// as scrolling through it does; on each frame until (waittest.Until,
+// or UntilSlow for slow lookups) waits for the thumbnail lookups the
+// rows in view asked for to end.
+func (hs *harness) scrollThrough(t *testing.T, until func(testing.TB, func() bool, string)) {
+	t.Helper()
+	var last thumbKey
+	for {
+		hs.frame(defaultW, defaultH)
+		var shown []thumbKey
+		var end string
+		hs.run(func() {
+			shown = hs.c.shownThumbs()
+			if n := len(hs.c.s.entries); n > 0 {
+				end = hs.c.s.entries[n-1].Path
+			}
+		})
+		if len(shown) == 0 || shown[len(shown)-1] == last {
+			t.Fatalf("scrolling through the view stopped at %v, short of %q", last, end)
+		}
+		until(t, func() bool {
+			var asked bool
+			hs.do(func() {
+				asked = slices.ContainsFunc(shown, func(k thumbKey) bool {
+					_, ok := hs.c.thumbs.waiting[k]
+					return ok
+				})
+			})
+			return !asked
+		}, "the thumbnail lookups of the rows in view to end")
+		last = shown[len(shown)-1]
+		if last.path == end {
+			return
+		}
+		hs.run(func() {
+			view := hs.c.activeView()
+			view.ScrollPixels(0, float64(view.Bounds().H/2))
+		})
+	}
 }
 
 // thumbIDs are the identities of the request's thumbnails found.
@@ -72,9 +113,8 @@ func TestClosingFreesEveryThumbnailAndReopeningMakesThemAgain(t *testing.T) {
 	dir, paths := photoFolder(t, hs, 3)
 	open := func() []render.ImageID {
 		hs.open(t, in(openFile, dir))
-		hs.scrollGrid()
 		for _, p := range paths {
-			hs.waitThumb(t, p, gridIconPx)
+			hs.waitThumb(t, p, rowIconPx)
 		}
 		ids := hs.thumbIDs()
 		if len(ids) != len(paths) {
@@ -110,19 +150,19 @@ func TestClosingFreesEveryThumbnailAndReopeningMakesThemAgain(t *testing.T) {
 	if slices.ContainsFunc(again, func(id render.ImageID) bool { return slices.Contains(first, id) }) {
 		t.Errorf("the reopened dialog draws the freed thumbnails %v again", first)
 	}
-	cells := 0
+	drawn := 0
 	hs.run(func() {
-		grid := rows{hs.c, true}
-		for i := range grid.Len() {
-			for _, img := range treetest.All[*widget.Image](grid.Row(i)) {
+		list := rows{hs.c, false}
+		for i := range list.Len() {
+			for _, img := range treetest.All[*widget.Image](list.Row(i)) {
 				if img.Loaded() {
-					cells++
+					drawn++
 				}
 			}
 		}
 	})
-	if cells != len(paths) {
-		t.Errorf("%d cells draw a thumbnail after reopening, want %d", cells, len(paths))
+	if drawn != len(paths) {
+		t.Errorf("%d rows draw a thumbnail after reopening, want %d", drawn, len(paths))
 	}
 	closeDialog(again)
 }
@@ -135,7 +175,6 @@ func TestClosingCancelsThumbnailsInFlight(t *testing.T) {
 	budget, release := holdBudget(t, hs)
 	th := hs.c.thumbnailer
 	hs.open(t, in(openFile, dir))
-	hs.scrollGrid()
 	waittest.Until(t, func() bool { return budget.Waiting() == len(paths) }, "every lookup to wait for the budget")
 	hs.hide()
 	waittest.Until(t, func() bool { return budget.Waiting() == 0 }, "the lookups to stop waiting")
@@ -151,12 +190,12 @@ func TestClosingCancelsThumbnailsInFlight(t *testing.T) {
 		}
 	})
 
-	late, err := th.Square(context.Background(), paths[0], "", 2*gridIconPx)
+	late, err := th.Square(context.Background(), paths[0], "", 2*rowIconPx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	hs.run(func() {
-		hs.c.landThumb(hs.c.thumbs, &thumbJob{key: thumbKey{paths[0], gridIconPx}, stop: func() {}}, late, nil)
+		hs.c.landThumb(hs.c.thumbs, &thumbJob{key: thumbKey{paths[0], rowIconPx}, stop: func() {}}, late, nil)
 		if len(hs.c.thumbs.found) != 0 {
 			t.Error("a thumbnail that finished after its dialog closed landed")
 		}
@@ -174,7 +213,6 @@ func TestCloseFreesThumbnailsMadeAfterTheLoopEnded(t *testing.T) {
 	budget, release := holdBudget(t, hs)
 	th := hs.c.thumbnailer
 	hs.open(t, in(openFile, dir))
-	hs.scrollGrid()
 	waittest.Until(t, func() bool { return budget.Waiting() == len(paths) }, "every lookup to wait for the budget")
 	hs.endLoop()
 	release()

@@ -158,7 +158,7 @@ func (hs *harness) previewOf(t *testing.T, name string) (preview.Renderer, strin
 func TestARemoteFolderShowsThumbnailsCountsAndPreviews(t *testing.T) {
 	hs := newHarnessWith(t, "", withCopies(t))
 	remotePics(t, hs)
-	hs.scrollGrid()
+	hs.showGrid()
 	hs.waitThumb(t, "sftp://bob@nas/pics/a.png", gridIconPx)
 	var thumb, textThumb bool
 	hs.run(func() {
@@ -202,7 +202,7 @@ func TestARemoteFolderShowsThumbnailsCountsAndPreviews(t *testing.T) {
 func TestWithoutCopiesRemoteFilesAreNotFetched(t *testing.T) {
 	hs := newHarness(t, "")
 	remotePics(t, hs)
-	hs.scrollGrid()
+	hs.showGrid()
 	hs.settle()
 	var looked bool
 	hs.run(func() { _, looked = hs.c.thumbs.found[thumbKey{"sftp://bob@nas/pics/a.png", gridIconPx}] })

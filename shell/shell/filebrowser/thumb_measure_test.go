@@ -60,16 +60,8 @@ func TestMeasureThumbnailScroll(t *testing.T) {
 		}
 	}()
 	start := time.Now()
-	hs.do(func() {
-		grid := rows{hs.c, true}
-		for i := range grid.Len() {
-			grid.Row(i)
-		}
-	})
-	for i := range count {
-		path := filepath.Join(dir, fmt.Sprintf("%03d.jpg", i))
-		waittest.UntilSlow(t, hs.thumbEnded(path, gridIconPx), "the thumbnail lookup for "+path+" to end")
-	}
+	hs.showGrid()
+	hs.scrollThrough(t, waittest.UntilSlow)
 	took := time.Since(start)
 	close(stop)
 	<-sampled

@@ -272,8 +272,9 @@ func (hs *harness) settle() {
 }
 
 // open shows a browse as o says, in the tree's root unless o names a
-// folder, lays it out as its window does once mapped, and waits for its
-// listing.
+// folder, lays it out as its window does once mapped, waits for its
+// listing and lays out the rows it listed, as the window's next frame
+// does.
 func (hs *harness) open(t *testing.T, o Options) {
 	t.Helper()
 	if o.Folder == "" {
@@ -284,6 +285,8 @@ func (hs *harness) open(t *testing.T, o Options) {
 	if err != nil {
 		t.Fatalf("show the browser: %v", err)
 	}
+	hs.run(func() { lay(hs.cfg.Root, defaultW, defaultH) })
+	hs.settle()
 	hs.run(func() { lay(hs.cfg.Root, defaultW, defaultH) })
 	hs.settle()
 }

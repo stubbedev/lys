@@ -333,10 +333,8 @@ func TestImageRowsGetThumbnails(t *testing.T) {
 	}
 	_ = f.Close()
 	hs.open(t, in(openFile, filepath.Join(hs.root, "pics")))
-	var row widget.Widget
-	hs.run(func() { row = rows{hs.c, false}.Row(slices.Index(names(hs.c.s.entries), "real.png")) })
 	hs.waitThumb(t, real, rowIconPx)
-	if thumbs := treetest.All[*widget.Image](row); len(thumbs) != 1 || !thumbs[0].Loaded() {
+	if thumbs := treetest.All[*widget.Image](hs.viewRow(t, "real.png")); len(thumbs) != 1 || !thumbs[0].Loaded() {
 		t.Errorf("the waiting row holds %d images, want its filled thumbnail", len(thumbs))
 	}
 	hs.do(func() {
@@ -345,13 +343,41 @@ func TestImageRowsGetThumbnails(t *testing.T) {
 			t.Error("a rebuilt row looked the thumbnail up again")
 		}
 	})
-	// The empty a.png cannot decode: its row keeps the icon.
+	// The empty a.png cannot decode: its row keeps the icon, and a
+	// rebuilt one shows the icon without looking it up again.
 	broken := filepath.Join(hs.root, "pics", "a.png")
-	hs.run(func() { row = rows{hs.c, false}.Row(slices.Index(names(hs.c.s.entries), "a.png")) })
 	hs.waitThumb(t, broken, rowIconPx)
-	if len(treetest.All[*widget.Image](row)) != 0 || len(treetest.All[*thumbSlot](row)) == 0 {
-		t.Error("an undecodable image lost its icon")
+	if row := hs.viewRow(t, "a.png"); len(treetest.All[*widget.Image](row)) != 0 || len(treetest.All[*thumbSlot](row)) != 1 {
+		t.Error("the undecodable image's waiting row lost its icon")
 	}
+	hs.do(func() {
+		again := rows{hs.c, false}.Row(slices.Index(names(hs.c.s.entries), "a.png"))
+		if len(treetest.All[*widget.Image](again)) != 0 || len(treetest.All[*widget.Icon](again)) == 0 || len(treetest.All[*thumbSlot](again)) != 0 {
+			t.Error("a rebuilt row of an undecodable image does not show its plain icon")
+		}
+		if _, asked := hs.c.thumbs.waiting[thumbKey{broken, rowIconPx}]; asked {
+			t.Error("a rebuilt row of an undecodable image looked it up again")
+		}
+	})
+}
+
+// viewRow is the row of the active view on screen that shows name.
+func (hs *harness) viewRow(t *testing.T, name string) widget.Widget {
+	t.Helper()
+	var row widget.Widget
+	hs.run(func() {
+		view := hs.c.activeView()
+		i := slices.Index(names(hs.c.s.entries), name)
+		for _, r := range view.Children() {
+			if i >= 0 && view.IndexAt(center(r.(widget.Boundser))) == i {
+				row = r
+			}
+		}
+	})
+	if row == nil {
+		t.Fatalf("no row on screen shows %s", name)
+	}
+	return row
 }
 
 // A column's grip resizes it by its left edge through the pointer,

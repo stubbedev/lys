@@ -31,16 +31,6 @@ func goroutineID() int64 {
 	return id
 }
 
-// buildRows builds every row of the list, as scrolling through it does.
-func (hs *harness) buildRows() {
-	hs.do(func() {
-		list := rows{hs.c, false}
-		for i := range list.Len() {
-			list.Row(i)
-		}
-	})
-}
-
 // countFound waits for the lookups of paths to end and reports how
 // many found a thumbnail.
 func (hs *harness) countFound(t *testing.T, paths []string) int {
@@ -57,21 +47,23 @@ func (hs *harness) countFound(t *testing.T, paths []string) int {
 	return found
 }
 
-// openRows opens dir and builds every row, waiting for the lookups of
-// paths to end, then cancels; it reports how many found a thumbnail.
+// openRows opens dir and scrolls through its rows, waiting for the
+// lookups of paths to end, then cancels; it reports how many found a
+// thumbnail.
 func (hs *harness) openRows(t *testing.T, dir string, paths []string) int {
 	t.Helper()
 	hs.open(t, in(openFile, dir))
-	hs.buildRows()
+	hs.scrollThrough(t, waittest.Until)
 	found := hs.countFound(t, paths)
 	hs.hide()
 	return found
 }
 
-// A folder of photos is decoded once, off the loop: the rows build
-// while no decode may run, the thumbnails go to the freedesktop cache
-// once one may, fitted to its normal size, and the second opening reads
-// them back without writing any again.
+// A folder of photos is decoded once, off the loop: the rows in view
+// build while no decode may run, those below it waiting until they are
+// scrolled to, the thumbnails go to the freedesktop cache once one may
+// and the rows scroll through, fitted to its normal size, and the
+// second opening reads them back without writing any again.
 func TestDecodedThumbnailsAreCached(t *testing.T) {
 	hs := newHarness(t, "")
 	cache := t.TempDir()
@@ -99,12 +91,20 @@ func TestDecodedThumbnailsAreCached(t *testing.T) {
 	}
 	budget, release := holdBudget(t, hs)
 	hs.open(t, in(openFile, dir))
-	hs.buildRows()
 	waittest.Until(t, func() bool { return budget.Waiting() == thumbnail.Workers }, "the workers to wait for the budget")
 	if _, err := os.Stat(filepath.Join(cache, "thumbnails")); err == nil {
 		t.Error("a thumbnail was written while no decode could run")
 	}
+	hs.run(func() {
+		below := thumbKey{paths[len(paths)-1], rowIconPx}
+		_, waiting := hs.c.thumbs.waiting[below]
+		_, found := hs.c.thumbs.found[below]
+		if waiting || found {
+			t.Errorf("the last photo, below the view, was looked up (waiting %v, found %v)", waiting, found)
+		}
+	})
 	release()
+	hs.scrollThrough(t, waittest.Until)
 	if found := hs.countFound(t, paths); found != 20 {
 		t.Errorf("%d photos got a thumbnail, want 20", found)
 	}
