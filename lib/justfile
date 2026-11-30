@@ -91,13 +91,21 @@ gpu:
 # lavapipe has no video encoder and no compositor-side dmabuf import.
 # It runs twice: on the shell's drivers, then on the newer Mesa of
 # $LYS_GPU_HOST_MESA (nixpkgs-mesa in flake.nix), so a driver release
-# fails here before it reaches a desktop.
+# fails here before it reaches a desktop. Where the system's drivers are
+# in /run/opengl-driver the first run drops the software pins the default
+# shell sets; a Mesa without a driver for this GPU (NVIDIA) says so and
+# is not counted as a failure.
 gpu-host:
     #!/usr/bin/env bash
     set -uo pipefail
+    shopt -s nullglob
     run() (
         echo "gpu-host: on $1 (VK_DRIVER_FILES=${VK_DRIVER_FILES:-unset})"
         if ! out=$(LYS_TEST_GPU=host go test -count=1 -run '^TestDeviceCloseClosesTargets$' ./gpu 2>&1); then
+            if [[ $1 == "$LYS_GPU_HOST_MESA" && $out == *"finds only devices on the CPU"* ]]; then
+                echo "gpu-host: $1 drives no GPU on this machine (only CPU devices): not run."
+                exit 0
+            fi
             printf '%s\n' "$out" | grep -E 'GPU device|vkCreate|Vulkan' | head -n 3
             echo "gpu-host: Vulkan opens no device that exports dmabufs on $1."
             echo "Off NixOS the dev shell points the loader at nixpkgs' Mesa (AMD, Intel); NVIDIA's driver needs nixGL."
@@ -114,7 +122,12 @@ gpu-host:
         exit $rc
     )
     rc=0
-    run "the shell's drivers" || rc=1
+    system_icds=(/run/opengl-driver/share/vulkan/icd.d/*.json)
+    if (( ${#system_icds[@]} )); then
+        (unset VK_DRIVER_FILES __EGL_VENDOR_LIBRARY_DIRS LIBGL_ALWAYS_SOFTWARE GBM_BACKENDS_PATH; run "the system's drivers") || rc=1
+    else
+        run "the shell's drivers" || rc=1
+    fi
     eval "$(lys-gpu-driver-env "$LYS_GPU_HOST_MESA")"
     run "$LYS_GPU_HOST_MESA" || rc=1
     exit $rc

@@ -69,7 +69,7 @@ Importable by the tests of every lys component.
 | Package | Purpose |
 | --- | --- |
 | `golden` | Compares pixels against committed PNG goldens, exact by default. A missing golden fails. `Reference` compares against another renderer's output within a `Tolerance`. `UPDATE_GOLDEN=1` rewrites goldens |
-| `gputest` | Selects the GPU tests' Vulkan driver from `LYS_TEST_GPU`: `lavapipe` for Mesa's CPU driver, any other value for the host's device; unset runs where a device exists and skips elsewhere |
+| `gputest` | Selects the GPU tests' Vulkan driver from `LYS_TEST_GPU`: `lavapipe` for Mesa's CPU driver, `host` for the host's GPU (failing, with the devices it found, when the loader offers only CPU devices); any other value is an error; unset runs where a device exists and skips elsewhere |
 | `wltest` | Private runtime dir, loopback display for wire-level tests, fake linux-dmabuf feedback, and a client that shows solid-colour surfaces on the headless compositor (`LYS_TEST_HEADLESS`) |
 | `pipewire/pwtest` | Private PipeWire daemon and libpipewire reference consumers |
 | `eis/eistest` | libei reference client for EIS servers |

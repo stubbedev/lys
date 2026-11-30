@@ -6,25 +6,11 @@ import (
 	"path/filepath"
 
 	"github.com/stubbedev/lys/lib/debug"
+	"github.com/stubbedev/lys/lib/gpu/vkenv"
 )
 
-// driversSelect is the loader variable that limits which Vulkan
-// drivers (ICD manifests, by file name glob) an instance loads.
-const driversSelect = "VK_LOADER_DRIVERS_SELECT"
-
-// driverChoices are the loader variables through which a user or a
-// test already picks the drivers; any of them set, the process
-// instance loads what they say.
-var driverChoices = []string{
-	driversSelect,
-	"VK_LOADER_DRIVERS_DISABLE",
-	"VK_DRIVER_FILES",
-	"VK_ICD_FILENAMES",
-	"VK_ADD_DRIVER_FILES",
-}
-
 // driverManifests are the manifests of the Vulkan drivers that drive a
-// DRM node of a kernel driver, as driversSelect globs; "" for a driver
+// DRM node of a kernel driver, as vkenv.DriversSelect globs; "" for a driver
 // it knows none for, which loads them all.
 func driverManifests(driver string) string {
 	switch driver {
@@ -67,10 +53,10 @@ func kernelDriver(root string, node drmNode) (string, error) {
 }
 
 // cpuManifests are the manifests of the Vulkan drivers that run on the
-// CPU, as a driversSelect glob: lavapipe's.
+// CPU, as a vkenv.DriversSelect glob: lavapipe's.
 const cpuManifests = "lvp_*"
 
-// driverGlob is the driversSelect value that loads only the Vulkan
+// driverGlob is the vkenv.DriversSelect value that loads only the Vulkan
 // drivers sel can open, "" to load them all: neither a node nor the
 // CPU named, a choice already in the environment, or a node whose
 // kernel driver is not mapped.
@@ -78,10 +64,8 @@ func driverGlob(root string, sel selection, getenv func(string) string) string {
 	if !sel.named() {
 		return ""
 	}
-	for _, v := range driverChoices {
-		if getenv(v) != "" {
-			return ""
-		}
+	if len(vkenv.Chosen(getenv)) > 0 {
+		return ""
 	}
 	if sel.cpu {
 		return cpuManifests
@@ -101,9 +85,9 @@ func selectDrivers(glob string, create func() error) error {
 	if glob == "" {
 		return create()
 	}
-	if err := os.Setenv(driversSelect, glob); err != nil {
-		return fmt.Errorf("gpu: set %s=%s: %w", driversSelect, glob, err)
+	if err := os.Setenv(vkenv.DriversSelect, glob); err != nil {
+		return fmt.Errorf("gpu: set %s=%s: %w", vkenv.DriversSelect, glob, err)
 	}
-	defer os.Unsetenv(driversSelect) //nolint:errcheck // Unsetenv fails only on a key with '=' or NUL
+	defer os.Unsetenv(vkenv.DriversSelect) //nolint:errcheck // Unsetenv fails only on a key with '=' or NUL
 	return create()
 }

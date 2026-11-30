@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/gpu/vkenv"
 )
 
 // fakeSysfs links node 226:128 to a device driven by driver under a
@@ -65,19 +67,19 @@ func TestDriverGlob(t *testing.T) {
 // The selection holds while the instance is made and is gone after, so
 // processes started later choose their own drivers.
 func TestSelectDriversRestoresTheEnvironment(t *testing.T) {
-	t.Setenv(driversSelect, "")
-	os.Unsetenv(driversSelect)
+	t.Setenv(vkenv.DriversSelect, "")
+	os.Unsetenv(vkenv.DriversSelect)
 	var during string
 	if err := selectDrivers("nvidia_*", func() error {
-		during = os.Getenv(driversSelect)
+		during = os.Getenv(vkenv.DriversSelect)
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if during != "nvidia_*" {
-		t.Errorf("the loader saw %s=%q, want nvidia_*", driversSelect, during)
+		t.Errorf("the loader saw %s=%q, want nvidia_*", vkenv.DriversSelect, during)
 	}
-	if v, ok := os.LookupEnv(driversSelect); ok {
-		t.Errorf("%s=%q outlived the instance creation", driversSelect, v)
+	if v, ok := os.LookupEnv(vkenv.DriversSelect); ok {
+		t.Errorf("%s=%q outlived the instance creation", vkenv.DriversSelect, v)
 	}
 }

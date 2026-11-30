@@ -41,9 +41,21 @@ gpu:
 # The same on this host's own GPU, under the validation layer, after a
 # preflight that opens one device through lys-lib's own test: for AMD
 # and Intel machines, which CI's lavapipe cannot stand in for. lys-lib's
-# gpu-host covers the renderer, encoder and capture paths.
+# gpu-host covers the renderer, encoder and capture paths. Where the
+# system's drivers are in /run/opengl-driver (NixOS, `just docker`), it
+# drops the software pins the repository's default shell sets
+# (wm/nix/test-env.nix), which would leave the loader only lavapipe;
+# elsewhere the dev shell's VK_DRIVER_FILES names the GPU's Mesa driver
+# and stays. Host mode fails when the loader still offers only a CPU
+# device.
 gpu-host:
-    #!/bin/sh
+    #!/usr/bin/env bash
+    set -uo pipefail
+    shopt -s nullglob
+    system_icds=(/run/opengl-driver/share/vulkan/icd.d/*.json)
+    if (( ${#system_icds[@]} )); then
+        unset VK_DRIVER_FILES __EGL_VENDOR_LIBRARY_DIRS LIBGL_ALWAYS_SOFTWARE GBM_BACKENDS_PATH
+    fi
     if ! out=$(LYS_TEST_GPU=host go test -count=1 -run '^TestDeviceCloseClosesTargets$' github.com/stubbedev/lys/lib/gpu 2>&1); then
         printf '%s\n' "$out" | grep -E 'GPU device|vkCreate|Vulkan' | head -n 3
         echo "gpu-host: Vulkan opens no device that exports dmabufs here (VK_DRIVER_FILES=${VK_DRIVER_FILES:-unset})."

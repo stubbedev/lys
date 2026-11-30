@@ -27,6 +27,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/gpu/vkenv"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/third_party/vk"
@@ -210,7 +211,7 @@ func heldInstance(glob string) (processVulkan, error) {
 	}
 	p := processVulkan{instance: instance, cmds: *cmds}
 	if glob != "" && physicalDeviceCount(cmds, instance) == 0 {
-		debug.Log("gpu", "no Vulkan device under %s=%s: loading every driver", driversSelect, glob)
+		debug.Log("gpu", "no Vulkan device under %s=%s: loading every driver", vkenv.DriversSelect, glob)
 		cmds.DestroyInstance(instance, nil)
 		if p, err = heldInstance(""); err != nil {
 			return processVulkan{}, err
