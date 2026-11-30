@@ -26,8 +26,26 @@ func TestLevelIndexFloor(t *testing.T) {
 // speaker-icons doc says, and two icons split at 50%.
 func TestLevelIndexSpan(t *testing.T) {
 	for _, tc := range []struct{ percent, n, want int }{
-		{-5, 3, 0}, {0, 3, 0}, {1, 3, 0}, {33, 3, 0}, {34, 3, 1}, {35, 3, 1}, {66, 3, 1}, {67, 3, 2}, {100, 3, 2}, {150, 3, 2},
-		{50, 2, 0}, {51, 2, 1}, {100, 2, 1}, {1, 1, 0}, {100, 1, 0}, {25, 4, 0}, {26, 4, 1}, {75, 4, 2}, {76, 4, 3}, {5, 0, 0},
+		{-5, 3, 0},
+		{0, 3, 0},
+		{1, 3, 0},
+		{33, 3, 0},
+		{34, 3, 1},
+		{35, 3, 1},
+		{66, 3, 1},
+		{67, 3, 2},
+		{100, 3, 2},
+		{150, 3, 2},
+		{50, 2, 0},
+		{51, 2, 1},
+		{100, 2, 1},
+		{1, 1, 0},
+		{100, 1, 0},
+		{25, 4, 0},
+		{26, 4, 1},
+		{75, 4, 2},
+		{76, 4, 3},
+		{5, 0, 0},
 	} {
 		if got := levelIndexSpan(tc.percent, tc.n); got != tc.want {
 			t.Errorf("levelIndexSpan(%d, %d) = %d, want %d", tc.percent, tc.n, got, tc.want)

@@ -4,6 +4,7 @@ import (
 	"image"
 	"math"
 
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 	"github.com/stubbedev/lys/lib/third_party/rasterx"
 )
 
@@ -96,7 +97,7 @@ func gaussKernel(sigma float64) []float32 {
 	sum := 0.0
 	for i := range weights {
 		d := float64(i - reach)
-		weights[i] = math.Exp(-float64(d*d) / float64(2*sigma*sigma))
+		weights[i] = gomath.Exp(-float64(d*d) / float64(2*sigma*sigma))
 		sum += weights[i]
 	}
 	k := make([]float32, len(weights))

@@ -324,6 +324,9 @@ func (i *Icon) IconStates() []string {
 	return i.play.icon.States()
 }
 
+// InitialIconState is the decoded icon's initial state in the form
+// SetIconState takes: its name, or its number when the file names none;
+// empty for a plain icon or before the icon decodes.
 func (i *Icon) InitialIconState() string {
 	if i.play.icon == nil {
 		return ""

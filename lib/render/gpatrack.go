@@ -47,7 +47,7 @@ func (t *pathTrack) at(offset float64) (x, y, angle float64) {
 	}
 	s := t.segments[lo]
 	u := min(max(d-s.start, 0), s.length)
-	return s.x + float64(s.dx*u), s.y + float64(s.dy*u), math.Atan2(s.dy, s.dx)
+	return s.x + float64(s.dx*u), s.y + float64(s.dy*u), gomath.Atan2(s.dy, s.dx)
 }
 
 func (t *pathTrack) hasArea() bool { return t.maxX > t.minX && t.maxY > t.minY }

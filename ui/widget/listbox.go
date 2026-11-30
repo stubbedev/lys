@@ -498,6 +498,8 @@ func (r *ListBoxRow) ChildVisible() bool {
 	return i < 0 || !r.box.hidden[i]
 }
 
+// Visible reports whether the row shows: its own visibility and whether
+// the list's filter shows it.
 func (r *ListBoxRow) Visible() bool { return r.node.Visible() && r.ChildVisible() }
 
 // SetSelectable toggles whether the row responds to selection

@@ -182,6 +182,9 @@ func MapRect(r Rect, num, denom int) Rect {
 // MapRect maps the logical rect r into device pixels on this canvas.
 func (c *Canvas) MapRect(r Rect) Rect { return MapRect(r, c.num, c.denom) }
 
+// MapBox maps the logical rect r to a device box of its logical size
+// alone, ceil(W*s) by ceil(H*s), from its origin floored once, so a
+// raster made at that size draws 1:1 wherever r lies.
 func (c *Canvas) MapBox(r Rect) Rect {
 	return Rect{
 		X: divFloor(r.X*c.num, c.denom),

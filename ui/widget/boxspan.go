@@ -40,7 +40,7 @@ func (b *Box) settleSpan(mode layoutMode, inner render.Rect) {
 	s := &b.span
 	s.kids = s.kids[:0]
 	s.axis, s.reach, s.open = b.axis, 0, false
-	s.ordered = mode == modeBox && !inner.Empty() && b.shiftable && len(b.stack) == 0 && !(b.axis == Row && b.dir == DirectionRTL)
+	s.ordered = mode == modeBox && !inner.Empty() && b.shiftable && len(b.stack) == 0 && (b.axis != Row || b.dir != DirectionRTL)
 	if !s.ordered {
 		return
 	}

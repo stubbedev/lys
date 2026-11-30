@@ -495,6 +495,7 @@ func (s *Scroll) damageClip() (render.Rect, bool, bool) { return s.view, true, !
 
 func (l *List) damageClip() (render.Rect, bool, bool) { return l.view, true, !l.escapes }
 
+//nolint:unparam
 func (b *Box) damageClip() (render.Rect, bool, bool) {
 	if !b.inkClips {
 		return render.Rect{}, false, false

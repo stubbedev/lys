@@ -290,7 +290,7 @@ func (p *IconPlayer) placement(icon *StatefulIcon, a *gpaAttachment, now time.Du
 }
 
 func (s *StatefulIcon) blendPlaced(dst *image.RGBA, mask *image.Alpha, opacity uint32, x, y, angle float64) {
-	sin, cos := math.Sincos(angle)
+	sin, cos := gomath.Sincos(angle)
 	m00, m01 := cos, float64(sin*s.fit.A)/s.fit.D
 	m10, m11 := -float64(sin*s.fit.D)/s.fit.A, cos
 	cx, cy := float64(s.w)-0.5, float64(s.h)-0.5
