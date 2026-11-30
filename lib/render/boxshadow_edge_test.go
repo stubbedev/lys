@@ -8,20 +8,36 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
-// The tabulated blur edge is the Gaussian edge within a level of 255
-// everywhere, and a plain antialiased edge for a blur under a pixel.
-func TestTheTabulatedBlurEdgeIsTheGaussianOne(t *testing.T) {
-	for _, sigma := range []float32{0.75, 2, 7.5, 24, 60} {
-		e := newBlurEdge(sigma, 3*sigma)
-		for d := -3*sigma - 4; d <= 3*sigma+4; d += 0.013 {
-			want := float32(0.5 * gomath.Erfc(float64(d)/(float64(sigma)*math.Sqrt2)))
+// The tabulated blur edge is the Gaussian edge truncated at the reach
+// within a level of 255 everywhere: full from the reach inside, nothing
+// from the reach outside, and a plain antialiased edge for a blur under
+// a pixel.
+func TestTheTabulatedBlurEdgeIsTheTruncatedGaussianOne(t *testing.T) {
+	for _, reach := range []float32{1.5, 4, 15, 48, 120} {
+		e := newBlurEdge(reach)
+		scale := float64(reach) / 2 * math.Sqrt2
+		cut := 0.5 * gomath.Erfc(float64(reach)/scale)
+		for d := -reach - 4; d <= reach+4; d += 0.013 {
+			want := float32(min(1, max(0, (0.5*gomath.Erfc(float64(d)/scale)-cut)/(1-2*cut))))
+			if d <= -reach {
+				want = 1
+			}
+			if d >= reach {
+				want = 0
+			}
 			if got := e.cov(d); math.Abs(float64(got-want)) > 0.5/255 {
-				t.Fatalf("sigma %v at %v: %v, the Gaussian edge %v", sigma, d, got, want)
+				t.Fatalf("reach %v at %v: %v, the truncated Gaussian edge %v", reach, d, got, want)
 			}
 		}
+		if e.cov(reach) != 0 || e.cov(reach-0.01) == 0 {
+			t.Errorf("reach %v: the edge does not end at its reach", reach)
+		}
+		if e.cov(-reach) != 1 || e.cov(-reach+0.01) == 1 {
+			t.Errorf("reach %v: the edge does not fill from its reach in", reach)
+		}
 	}
-	if e := newBlurEdge(0.4, 1.2); e.cov(0.2) != coverage(0.2) {
-		t.Error("a blur under half a pixel is not the antialiased edge")
+	if e := newBlurEdge(0.8); e.cov(0.2) != coverage(0.2) {
+		t.Error("a blur under half a pixel of sigma is not the antialiased edge")
 	}
 }
 

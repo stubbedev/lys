@@ -65,8 +65,8 @@ type GradientStop struct {
 }
 
 // BoxShadow is one CSS box-shadow layer: an offset, a blur radius (the
-// Gaussian spans two sigmas of it, CSS's convention), a spread, and
-// whether it paints inside the box instead of outside.
+// Gaussian spans two sigmas of it, CSS's convention, and ends there), a
+// spread, and whether it paints inside the box instead of outside.
 type BoxShadow struct {
 	X, Y, Blur, Spread int
 	Color              Color
@@ -614,7 +614,7 @@ func shadowCore(dev Rect, radii Corners, s BoxShadow, num, denom int) (w, h int)
 	if tl+tr > float32(dev.W) || bl+br > float32(dev.W) || tl+bl > float32(dev.H) || tr+br > float32(dev.H) {
 		return dev.W, dev.H
 	}
-	reach := max(tl, tr, br, bl) + float32(float32(max(abs(s.X), abs(s.Y))+abs(s.Spread))*f) + float32(1.5*float32(s.Blur)*f)
+	reach := max(tl, tr, br, bl) + float32(float32(max(abs(s.X), abs(s.Y))+abs(s.Spread))*f) + blurReach(s.Blur, f)
 	core := 2*(int(math.Ceil(float64(reach)))+2) + 1
 	return min(dev.W, core), min(dev.H, core)
 }
@@ -678,7 +678,7 @@ func buildBoxShadow(w, h int, radii Corners, s BoxShadow, num, denom int) *Shado
 			ras.cov[(y-y0)*ras.w+(x-x0)] = uint8(min(cov255(cov), 255))
 		}
 	}
-	blur := newBlurEdge(g.sigma, g.reach)
+	blur := newBlurEdge(g.reach)
 	if !s.Inset {
 		sb, src := g.shape(1)
 		for y := y0; y < y0+ras.h; y++ {
@@ -698,8 +698,8 @@ func buildBoxShadow(w, h int, radii Corners, s BoxShadow, num, denom int) *Shado
 		return ras
 	}
 	hole, hrc := g.shape(-1)
-	// Deeper than the blur's 3-sigma reach inside the hole, the shadow
-	// rounds to nothing: the hole shrunk by the reach is skipped whole.
+	// Deeper than the blur's reach inside the hole, the shadow is
+	// nothing: the hole shrunk by the reach is skipped whole.
 	reach := g.reach
 	deep := frect{hole.x0 + reach, hole.y0 + reach, hole.x1 - reach, hole.y1 - reach}
 	var drc fcorners
@@ -726,14 +726,19 @@ func buildBoxShadow(w, h int, radii Corners, s BoxShadow, num, denom int) *Shado
 
 // shadowGeometry is a box-shadow layer's shapes for a w x h device box
 // at the origin: the box and its radii, the offset and spread, the
-// blur's sigma and 3-sigma reach, and the span its mask covers.
+// blur's reach, and the span its mask covers.
 type shadowGeometry struct {
 	box            frect
 	rc             fcorners
 	ox, oy, spread float32
-	sigma, reach   float32
+	reach          float32
 	x0, y0, w, h   int
 }
+
+// blurReach is how far a CSS blur radius of blur logical pixels reaches
+// in device pixels at scale f: the blur radius itself, two sigmas, where
+// BoxShadow.Extent says the shadow ends.
+func blurReach(blur int, f float32) float32 { return float32(blur) * f }
 
 func shadowGeometryOf(w, h int, radii Corners, s BoxShadow, num, denom int) shadowGeometry {
 	f := devScale(num, denom)
@@ -746,8 +751,7 @@ func shadowGeometryOf(w, h int, radii Corners, s BoxShadow, num, denom int) shad
 	})
 	g.ox, g.oy = float32(float32(s.X)*f), float32(float32(s.Y)*f)
 	g.spread = float32(s.Spread) * f
-	g.sigma = float32(s.Blur) * f / 2
-	g.reach = float32(3 * g.sigma)
+	g.reach = blurReach(s.Blur, f)
 	span := g.box
 	if !s.Inset {
 		sb, _ := g.shape(1)
@@ -786,33 +790,37 @@ func (g shadowGeometry) shape(sign float32) (frect, fcorners) {
 const blurEdgeStep = 1.0 / 32
 
 // blurEdge is the coverage of a blurred silhouette by signed distance:
-// a Gaussian-convolved edge, 50% on the edge itself, tabulated once a
-// mask over the blur's reach and read by linear interpolation, a mask's
-// tens of thousands of pixels costing a few thousand erfc evaluations.
-// A blur under half a pixel is the plain antialiased edge.
+// the edge convolved with a Gaussian of sigma half the reach, truncated
+// at the reach and renormalized (shadowTail's kernel, continuous), so
+// 50% on the edge itself, full from the reach inside and nothing from
+// the reach outside. It is tabulated once a mask over the reach and read
+// by linear interpolation, a mask's tens of thousands of pixels costing
+// a few thousand erfc evaluations. A blur under half a pixel of sigma is
+// the plain antialiased edge.
 type blurEdge struct {
 	sharp bool
 	reach float32
 	table []float32
 }
 
-func newBlurEdge(sigma, reach float32) blurEdge {
+func newBlurEdge(reach float32) blurEdge {
+	sigma := float64(reach) / 2
 	if sigma <= 0.5 {
 		return blurEdge{sharp: true}
 	}
-	reach += 2
 	n := int(math.Ceil(float64(2*reach/blurEdgeStep))) + 2
 	e := blurEdge{reach: reach, table: make([]float32, n)}
-	scale := float64(sigma) * math.Sqrt2
+	scale := sigma * math.Sqrt2
+	cut := 0.5 * gomath.Erfc(float64(reach)/scale)
 	for i := range e.table {
-		d := float64(float64(i)*blurEdgeStep) - float64(reach)
-		e.table[i] = float32(0.5 * gomath.Erfc(d/scale))
+		d := min(float64(float64(i)*blurEdgeStep)-float64(reach), float64(reach))
+		e.table[i] = float32(min(1, max(0, (0.5*gomath.Erfc(d/scale)-cut)/(1-2*cut))))
 	}
 	return e
 }
 
-// cov is the edge's coverage at signed distance d: full well inside,
-// none well outside.
+// cov is the edge's coverage at signed distance d: full from the reach
+// inside, none from the reach outside.
 func (e blurEdge) cov(d float32) float32 {
 	if e.sharp {
 		return coverage(d)
