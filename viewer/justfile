@@ -37,9 +37,11 @@ race:
 build:
     go build -o /dev/null ./...
 
-# Build the release binary into dist/, as the archive and the packages ship it.
+# Build the release binary into dist/, with the document helper its reader
+# runs, as the archive and the packages ship them.
 dist:
     just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-viewer
+    just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build-in ../desktop/dochelper/goenv.json dist ../desktop/cmd/lys-docthumb
     go tool install-icons dist/icons/hicolor/scalable/actions $(cat resources/icons.txt)
 
 # Run the viewer on the files given.
@@ -58,7 +60,7 @@ archive version arch=arch() dist="dist":
     staging="lys-viewer-{{ version }}-{{ arch }}-linux"
     rm -rf "${staging}"
     mkdir -p "${staging}/icons"
-    cp "{{ dist }}/lys-viewer" LICENSE \
+    cp "{{ dist }}/lys-viewer" "{{ dist }}/lys-docthumb" LICENSE \
         resources/dev.stubbe.lys.viewer.desktop \
         resources/lys-viewer.svg \
         "${staging}/"
@@ -92,5 +94,6 @@ smoke-test package:
     status=0
     lys-viewer >/dev/null 2>&1 || status=$?
     [[ ${status} -eq 2 ]] || fail "lys-viewer without a file exited ${status}, want 2"
+    just --justfile ../packaging/justfile docthumb-check /usr/libexec/lys-viewer/lys-docthumb
 
     echo "smoke test: {{ package }} installs and runs"

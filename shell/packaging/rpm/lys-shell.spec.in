@@ -42,6 +42,7 @@ lys-shell is a compositor-agnostic Wayland desktop shell: bar, dropdowns, launch
 %install
 install -d %{buildroot}%{_bindir}
 install -m 0755 lys-shell lys-lock %{buildroot}%{_bindir}/
+install -D -m 0755 lys-docthumb %{buildroot}%{_libexecdir}/lys-shell/lys-docthumb
 
 install -d %{buildroot}%{_userunitdir}
 install -m 0644 lys-shell.service xdg-desktop-portal-lys-shell.service %{buildroot}%{_userunitdir}/
@@ -77,6 +78,8 @@ install -m 0644 completions/lys-shell.fish %{buildroot}%{_datadir}/fish/vendor_c
 %license LICENSE eff_large_wordlist.NOTICE
 %{_bindir}/lys-shell
 %{_bindir}/lys-lock
+%dir %{_libexecdir}/lys-shell
+%{_libexecdir}/lys-shell/lys-docthumb
 %{_userunitdir}/lys-shell.service
 %{_userunitdir}/xdg-desktop-portal-lys-shell.service
 %{_datadir}/xdg-desktop-portal/portals/lys-shell.portal

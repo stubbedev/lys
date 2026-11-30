@@ -21,6 +21,29 @@ go-build out +packages:
     shift
     CGO_ENABLED=0 "${go}" build -trimpath -ldflags "-s -w" -o "${out}/" "$@"
 
+# go-build in the environment the JSON object env names, string by string
+# ({"GOEXPERIMENT": "nogreenteagc"}), relative to the working directory: what a
+# package whose Nix build sets an env builds in. From a component:
+# `just --justfile ../packaging/justfile --working-directory . go-build-in ../desktop/dochelper/goenv.json dist ../desktop/cmd/lys-docthumb`.
+[positional-arguments]
+[script("bash")]
+go-build-in env out +packages:
+    set -euo pipefail
+    file="$1"
+    shift
+    object="$(<"${file}")"
+    object="${object//$'\n'/ }"
+    pair='^[[:space:]]*"([A-Z][A-Z0-9_]*)"[[:space:]]*:[[:space:]]*"([^"\\]*)"[[:space:]]*(,|$)(.*)$'
+    [[ ${object} =~ ^[[:space:]]*\{(.*)\}[[:space:]]*$ ]] || { echo "go-build-in: ${file} is no JSON object" >&2; exit 1; }
+    rest="${BASH_REMATCH[1]}"
+    vars=()
+    while [[ ${rest} =~ ${pair} ]]; do
+        vars+=("${BASH_REMATCH[1]}=${BASH_REMATCH[2]}")
+        rest="${BASH_REMATCH[4]}"
+    done
+    [[ ${rest} =~ ^[[:space:]]*$ && ${#vars[@]} -gt 0 ]] || { echo "go-build-in: ${file} is not an object of environment variables and their string values, at ${rest@Q}" >&2; exit 1; }
+    env "${vars[@]}" just --justfile "{{ source_file() }}" --working-directory . go-build "$@"
+
 # Fail when a release archive, .deb or .rpm holds no ELF file, or holds a file
 # naming a /nix/store path, which exists only on NixOS: print each such file
 # with the store paths it names.
@@ -189,3 +212,40 @@ install package:
     *.rpm) dnf -y --setopt=install_weak_deps=False install "${package}" ;;
     *) echo "not a .deb or .rpm: ${package}" >&2; exit 1 ;;
     esac
+
+# Check that the installed lys-docthumb at helper starts and draws: the
+# first page of a one-page PDF as a PNG, the smoke test of every package
+# that ships the document helper.
+[script("bash")]
+docthumb-check helper:
+    set -euo pipefail
+    export LC_ALL=C
+    helper="{{ helper }}"
+    fail() {
+        echo "docthumb-check: $*" >&2
+        exit 1
+    }
+    [[ -x ${helper} ]] || fail "${helper} is missing or not executable"
+    work="$(mktemp -d)"
+    trap 'rm -rf "${work}"' EXIT
+    objects=('<< /Type /Catalog /Pages 2 0 R >>' '<< /Type /Pages /Kids [3 0 R] /Count 1 >>' '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] >>')
+    pdf=$'%PDF-1.4\n'
+    offsets=()
+    for i in "${!objects[@]}"; do
+        offsets+=("${#pdf}")
+        pdf+="$((i + 1)) 0 obj"$'\n'"${objects[i]}"$'\nendobj\n'
+    done
+    xref="${#pdf}"
+    pdf+="xref"$'\n'"0 $((${#objects[@]} + 1))"$'\n0000000000 65535 f \n'
+    for offset in "${offsets[@]}"; do
+        pdf+="$(printf '%010d 00000 n ' "${offset}")"$'\n'
+    done
+    pdf+="trailer"$'\n'"<< /Size $((${#objects[@]} + 1)) /Root 1 0 R >>"$'\nstartxref\n'"${xref}"$'\n%%EOF\n'
+    printf '%s' "${pdf}" >"${work}/page.pdf"
+
+    status=0
+    out="$("${helper}" 2>&1)" || status=$?
+    [[ ${status} -eq 1 && ${out} == "lys-docthumb: want an input and an output"* ]] || fail "${helper} without a document exited ${status}: ${out@Q}"
+    out="$("${helper}" -size 64 -memory $((256 << 20)) "${work}/page.pdf" "${work}/page.png" 2>&1)" || fail "${helper} failed to draw a one-page PDF: ${out@Q}"
+    [[ "$(head -c 8 "${work}/page.png" | od -An -tx1 | tr -d ' \n')" == 89504e470d0a1a0a ]] || fail "${helper} wrote no PNG for a one-page PDF"
+    echo "docthumb-check: ${helper} draws a PDF's first page"

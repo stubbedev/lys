@@ -38,9 +38,11 @@ race:
 build:
     go build -o /dev/null ./...
 
-# Build the release binary into dist/, as the archive and the packages ship it.
+# Build the release binaries into dist/, with the document helper its
+# thumbnails and previews run, as the archive and the packages ship them.
 dist:
     just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-files ../desktop/cmd/lys-mtp-probe
+    just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build-in ../desktop/dochelper/goenv.json dist ../desktop/cmd/lys-docthumb
     go tool install-icons dist/icons/hicolor/scalable/actions $(cat resources/icons.txt)
 
 # Run the file manager on the paths given.
@@ -59,7 +61,7 @@ archive version arch=arch() dist="dist":
     staging="lys-files-{{ version }}-{{ arch }}-linux"
     rm -rf "${staging}"
     mkdir -p "${staging}/icons"
-    cp "{{ dist }}/lys-files" "{{ dist }}/lys-mtp-probe" LICENSE \
+    cp "{{ dist }}/lys-files" "{{ dist }}/lys-mtp-probe" "{{ dist }}/lys-docthumb" LICENSE \
         ../desktop/cmd/lys-mtp-probe/69-lys-mtp.rules \
         resources/dev.stubbe.lys.files.desktop \
         resources/org.freedesktop.FileManager1.service \
@@ -96,6 +98,7 @@ smoke-test package:
     status=0
     /usr/lib/udev/lys-mtp-probe >/dev/null 2>&1 || status=$?
     [[ ${status} -eq 2 ]] || fail "lys-mtp-probe without a device exited ${status}, want 2"
+    just --justfile ../packaging/justfile docthumb-check /usr/libexec/lys-files/lys-docthumb
 
     version="$(lys-files --version)"
     [[ ${version} == "lys-files "* ]] || fail "--version printed ${version@Q}"

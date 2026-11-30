@@ -29,6 +29,7 @@ lys-files browses folders in tabs with previews and Quick Look, copies, moves, r
 %install
 install -d %{buildroot}%{_bindir}
 install -m 0755 lys-files %{buildroot}%{_bindir}/
+install -D -m 0755 lys-docthumb %{buildroot}%{_libexecdir}/lys-files/lys-docthumb
 install -D -m 0755 lys-mtp-probe %{buildroot}%{_prefix}/lib/udev/lys-mtp-probe
 install -D -m 0644 69-lys-mtp.rules %{buildroot}%{_prefix}/lib/udev/rules.d/69-lys-mtp.rules
 install -D -m 0644 dev.stubbe.lys.files.desktop %{buildroot}%{_datadir}/applications/dev.stubbe.lys.files.desktop
@@ -41,6 +42,8 @@ install -m 0644 icons/hicolor/scalable/actions/*.svg %{buildroot}%{_datadir}/lys
 %files
 %license LICENSE
 %{_bindir}/lys-files
+%dir %{_libexecdir}/lys-files
+%{_libexecdir}/lys-files/lys-docthumb
 %{_prefix}/lib/udev/lys-mtp-probe
 %{_prefix}/lib/udev/rules.d/69-lys-mtp.rules
 %{_datadir}/applications/dev.stubbe.lys.files.desktop

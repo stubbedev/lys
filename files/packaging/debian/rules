@@ -13,6 +13,7 @@ override_dh_strip:
 override_dh_auto_install:
 	install -d debian/lys-files/usr/bin
 	install -m 0755 lys-files debian/lys-files/usr/bin/
+	install -D -m 0755 lys-docthumb debian/lys-files/usr/libexec/lys-files/lys-docthumb
 	install -D -m 0755 lys-mtp-probe debian/lys-files/usr/lib/udev/lys-mtp-probe
 	install -D -m 0644 69-lys-mtp.rules debian/lys-files/usr/lib/udev/rules.d/69-lys-mtp.rules
 

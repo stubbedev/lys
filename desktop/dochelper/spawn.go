@@ -2,11 +2,13 @@ package dochelper
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -17,8 +19,8 @@ import (
 // killed or exited before Wait gives up on it.
 const waitDelay = time.Second
 
-// Locate is lys-docthumb at path, or the one next to the running
-// program for "". A path that is not absolute, whose file is not called
+// Locate is lys-docthumb at path, or for "" the running program's own
+// (Beside). A path that is not absolute, whose file is not called
 // Program, or that is not there, is an error: nothing else is ever run.
 func Locate(path string) (string, error) {
 	if path == "" {
@@ -26,7 +28,7 @@ func Locate(path string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("finding the running program: %w", err)
 		}
-		path = filepath.Join(filepath.Dir(exe), Program)
+		return Beside(exe)
 	}
 	if !filepath.IsAbs(path) || filepath.Base(path) != Program {
 		return "", fmt.Errorf("the document helper %q is not an absolute path to %s", path, Program)
@@ -35,6 +37,28 @@ func Locate(path string) (string, error) {
 		return "", err
 	}
 	return path, nil
+}
+
+// Beside is the lys-docthumb of the program at exe: next to it, as the
+// Nix packages link it, or else in the program's own libexec directory,
+// <prefix>/libexec/<program>/lys-docthumb for a program in <prefix>/bin,
+// as the Debian and Fedora packages install it. Neither there is an
+// error naming both.
+func Beside(exe string) (string, error) {
+	dir := filepath.Dir(exe)
+	tried := []string{
+		filepath.Join(dir, Program),
+		filepath.Join(filepath.Dir(dir), "libexec", filepath.Base(exe), Program),
+	}
+	errs := make([]error, 0, len(tried))
+	for _, path := range tried {
+		_, err := exec.LookPath(path)
+		if err == nil {
+			return path, nil
+		}
+		errs = append(errs, err)
+	}
+	return "", fmt.Errorf("no %s for %s at %s: %w", Program, exe, strings.Join(tried, " or "), errors.Join(errs...))
 }
 
 // FontDirs are the directories lys finds fonts in, for the helper to

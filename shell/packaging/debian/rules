@@ -16,6 +16,7 @@ override_dh_strip:
 override_dh_auto_install:
 	install -d debian/lys-shell/usr/bin
 	install -m 0755 lys-shell lys-lock debian/lys-shell/usr/bin/
+	install -D -m 0755 lys-docthumb debian/lys-shell/usr/libexec/lys-shell/lys-docthumb
 
 	install -d debian/lys-shell/usr/lib/systemd/user
 	install -m 0644 lys-shell.service xdg-desktop-portal-lys-shell.service debian/lys-shell/usr/lib/systemd/user/

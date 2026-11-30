@@ -591,3 +591,38 @@ func TestOnlyLysDocthumbIsLocated(t *testing.T) {
 		}
 	}
 }
+
+// installAt puts an executable called lys-docthumb at path.
+func installAt(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A program's helper is the one next to it, else the one in its own
+// libexec directory, and with neither the error names both.
+func TestTheHelperBesideAProgramIsNextToItThenInItsLibexec(t *testing.T) {
+	prefix := t.TempDir()
+	exe := filepath.Join(prefix, "bin", "lys-files")
+	next, private := filepath.Join(prefix, "bin", Program), filepath.Join(prefix, "libexec", "lys-files", Program)
+	installAt(t, filepath.Join(prefix, "libexec", "lys-shell", Program))
+
+	_, err := Beside(exe)
+	for _, want := range []string{next, private} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("Beside(%s) with no helper of its own = %v, want an error naming %s", exe, err, want)
+		}
+	}
+	installAt(t, private)
+	if got, err := Beside(exe); err != nil || got != private {
+		t.Errorf("Beside(%s) with a libexec helper = %q, %v; want %s", exe, got, err, private)
+	}
+	installAt(t, next)
+	if got, err := Beside(exe); err != nil || got != next {
+		t.Errorf("Beside(%s) with a helper next to it = %q, %v; want %s", exe, got, err, next)
+	}
+}
