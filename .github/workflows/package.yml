@@ -60,9 +60,7 @@ jobs:
           just packaging::store-check "${PWD}/${COMPONENT}/lys-${COMPONENT}-${VERSION}-$(uname -m)-linux.tar.gz" "${PWD}/${COMPONENT}/debbuild/DEBS/${DEB_ARCH}/"*.deb
       - name: Install and run the Debian package
         run: |
-          if just --justfile "${COMPONENT}/justfile" --show smoke-test >/dev/null 2>&1; then
-            sudo env "PATH=${PATH}" just --justfile "${COMPONENT}/justfile" smoke-test "${PWD}/${COMPONENT}/debbuild/DEBS/${DEB_ARCH}/"*.deb
-          fi
+          sudo env "PATH=${PATH}" just --justfile "${COMPONENT}/justfile" smoke-test "${PWD}/${COMPONENT}/debbuild/DEBS/${DEB_ARCH}/"*.deb
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ inputs.component }}-archive-${{ matrix.arch }}
@@ -112,9 +110,7 @@ jobs:
         run: just --justfile packaging/justfile store-check "${PWD}/${COMPONENT}/rpmbuild/RPMS/${ARCH}/"*.rpm
       - name: Install and run the RPM package
         run: |
-          if just --justfile "${COMPONENT}/justfile" --show smoke-test >/dev/null 2>&1; then
-            just --justfile "${COMPONENT}/justfile" smoke-test "${PWD}/${COMPONENT}/rpmbuild/RPMS/${ARCH}/"*.rpm
-          fi
+          just --justfile "${COMPONENT}/justfile" smoke-test "${PWD}/${COMPONENT}/rpmbuild/RPMS/${ARCH}/"*.rpm
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ inputs.component }}-rpm-${{ matrix.arch }}
