@@ -17,11 +17,6 @@ import (
 	"github.com/stubbedev/lys/polkit/internal/helper/helpertest"
 )
 
-func TestMain(m *testing.M) {
-	helpertest.MaybeRun()
-	os.Exit(m.Run())
-}
-
 type transport struct {
 	name string
 	make func(*testing.T, *helpertest.Fake) helper.Transport
