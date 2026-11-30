@@ -4,7 +4,6 @@ import (
 	"errors"
 	"image"
 	"image/color"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -171,15 +170,9 @@ func TestFilesDecodeOnTheGPU(t *testing.T) {
 			until(t, s, now, "the frame at 0", func() bool { return s.curGen == s.gen })
 			s.Play()
 			waits := dev.BlockingWaits()
-			var (
-				shown  = append(make([]time.Duration, 0, 64), s.Texture().PTS())
-				allocs uint64
-				m0, m1 runtime.MemStats
-			)
-			for step := 0; !s.Ended(); step++ {
-				if step == 10 {
-					runtime.ReadMemStats(&m0)
-				}
+			shown := append(make([]time.Duration, 0, 64), s.Texture().PTS())
+			step := 0
+			play := func() {
 				until(t, s, now, "the next frame decoded", func() bool { return nextFrameDecoded(t, s) })
 				now = now.Add(fixtureStep)
 				s.advance(now)
@@ -189,9 +182,16 @@ func TestFilesDecodeOnTheGPU(t *testing.T) {
 				if step > 40 {
 					t.Fatalf("still playing after %d steps of %v", step, fixtureStep)
 				}
+				step++
 			}
-			runtime.ReadMemStats(&m1)
-			allocs = m1.Mallocs - m0.Mallocs
+			for step < 10 && !s.Ended() {
+				play()
+			}
+			allocs := testbuild.Mallocs(func() {
+				for !s.Ended() {
+					play()
+				}
+			})
 			if waited := dev.BlockingWaits() - waits; waited != 0 {
 				t.Errorf("playback waited for the GPU %d times, want never", waited)
 			}

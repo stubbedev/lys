@@ -1,7 +1,6 @@
 package viewer
 
 import (
-	"runtime"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -33,11 +32,7 @@ func TestAConfigChangeAppliesABundleCompiledOffTheLoop(t *testing.T) {
 	if len(onLoop) != 1 {
 		t.Fatalf("a config change queued %d functions on the loop, want 1", len(onLoop))
 	}
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	onLoop[0]()
-	runtime.ReadMemStats(&after)
-	if got := after.Mallocs - before.Mallocs; testbuild.AllocBudgetsHold && got > applyBudget {
+	if got := testbuild.Mallocs(onLoop[0]); testbuild.AllocBudgetsHold && got > applyBudget {
 		t.Errorf("applying the config change allocated %d times on the loop, budget %d: its bundle compiled there", got, applyBudget)
 	}
 	if got := widget.Current().Accent; got != render.RGB(0xff, 0x88, 0x00) {

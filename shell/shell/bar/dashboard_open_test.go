@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -20,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -175,24 +175,24 @@ func (r *dashboardRig) open() {
 
 func (r *dashboardRig) measureOpen(reads int64) (uint64, time.Duration) {
 	r.t.Helper()
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	start := time.Now()
-	r.open()
-	apptest.Until(r.t, r.a, "the dashboard is arranged", func() bool {
-		content := r.content()
-		if content == nil {
-			return false
+	var elapsed time.Duration
+	allocs := testbuild.Mallocs(func() {
+		start := time.Now()
+		r.open()
+		apptest.Until(r.t, r.a, "the dashboard is arranged", func() bool {
+			content := r.content()
+			if content == nil {
+				return false
+			}
+			b, ok := findByClass(content, "quick-actions").(widget.Boundser)
+			return ok && b.Bounds().W > 0 && widget.TreeAssetsOwed(content) == 0
+		})
+		if reads > 0 {
+			r.awaitReads(reads)
 		}
-		b, ok := findByClass(content, "quick-actions").(widget.Boundser)
-		return ok && b.Bounds().W > 0 && widget.TreeAssetsOwed(content) == 0
+		elapsed = time.Since(start)
 	})
-	if reads > 0 {
-		r.awaitReads(reads)
-	}
-	elapsed := time.Since(start)
-	runtime.ReadMemStats(&after)
-	return after.Mallocs - before.Mallocs, elapsed
+	return allocs, elapsed
 }
 
 func (r *dashboardRig) close() {

@@ -63,15 +63,13 @@ func TestAFreshPageIsLaidOutInOnePass(t *testing.T) {
 func TestAFreshPageAllocatesWithinBudget(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	freshPage(t, 4)
-	var before, after runtime.MemStats
 	runtime.GC()
-	runtime.ReadMemStats(&before)
-	page := freshPage(t, 40)
-	t.Cleanup(Host(page, new(anim.Clock)))
-	SizeWithin(page, Size{W: 900, H: 4000})
-	page.Arrange(render.Rect{W: 900, H: 4000})
-	runtime.ReadMemStats(&after)
-	got := after.Mallocs - before.Mallocs
+	got := testbuild.Mallocs(func() {
+		page := freshPage(t, 40)
+		t.Cleanup(Host(page, new(anim.Clock)))
+		SizeWithin(page, Size{W: 900, H: 4000})
+		page.Arrange(render.Rect{W: 900, H: 4000})
+	})
 	const budget = 23400
 	if got > budget {
 		t.Errorf("a fresh page of 40 items allocated %d times to build and lay out, budget %d", got, budget)

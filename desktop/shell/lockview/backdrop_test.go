@@ -10,9 +10,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/memory-go"
-
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 )
 
 // photo is a w x h opaque test picture with detail at every scale:
@@ -155,7 +154,7 @@ func TestBackdropAllocationIsBoundedByTheOutput(t *testing.T) {
 	raster := 4 * 480 * 320
 	var mem memory.Shared
 	var bg Backdrop
-	heap := treetest.HeapBytes(func() { bg = newBackdrop(t, &mem, src, 20, out) })
+	heap := testbuild.Allocated(func() { bg = newBackdrop(t, &mem, src, 20, out) }).Bytes
 	if heap > uint64(raster/4) {
 		t.Errorf("the Go heap took %d bytes, more than a quarter of the %d-byte output raster", heap, raster)
 	}

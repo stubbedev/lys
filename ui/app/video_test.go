@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"runtime"
 	"runtime/debug"
 	"slices"
 	"sync"
@@ -341,11 +340,7 @@ func TestVideoPlaysOnAYUVSubsurface(t *testing.T) {
 		defer debug.SetGCPercent(debug.SetGCPercent(-1))
 		c.awaitVideoCommits(t, c.counts().videoCommits+10)
 		before = c.counts()
-		var m0, m1 runtime.MemStats
-		runtime.ReadMemStats(&m0)
-		c.awaitVideoCommits(t, before.videoCommits+steady)
-		runtime.ReadMemStats(&m1)
-		allocs = m1.Mallocs - m0.Mallocs
+		allocs = testbuild.Mallocs(func() { c.awaitVideoCommits(t, before.videoCommits+steady) })
 	}()
 	after := c.counts()
 	frames := after.videoCommits - before.videoCommits

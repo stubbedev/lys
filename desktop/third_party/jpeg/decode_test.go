@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/memory-go"
 )
 
@@ -108,12 +109,8 @@ func TestDecodeFailsWhereTheStandardLibraryFailsAndHoldsNothing(t *testing.T) {
 }
 
 func heapBytes(fn func()) uint64 {
-	var before, after runtime.MemStats
 	runtime.GC()
-	runtime.ReadMemStats(&before)
-	fn()
-	runtime.ReadMemStats(&after)
-	return after.TotalAlloc - before.TotalAlloc
+	return testbuild.Allocated(fn).Bytes
 }
 
 func TestDecodeKeepsAProgressiveImageOffTheHeap(t *testing.T) {

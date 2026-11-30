@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/login/internal/auth"
@@ -68,10 +69,10 @@ func TestGreeterBackgroundAllocationIsBoundedByTheOutput(t *testing.T) {
 	data := make([]byte, render.Stride(out.X)*out.Y)
 	greet := func(src image.Image) (*rig, uint64) {
 		var r *rig
-		heap := treetest.HeapBytes(func() {
+		heap := testbuild.Allocated(func() {
 			r = imageRig(t, src, out)
 			paintInto(r.s.root, out, data)
-		})
+		}).Bytes
 		return r, heap
 	}
 	greet(jpegPhoto(480, 320))

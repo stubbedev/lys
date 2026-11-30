@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	xdraw "golang.org/x/image/draw"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // wallpaper is a 3840x2880 4:2:0 YCbCr gradient, the shape a decoded
@@ -30,13 +32,11 @@ func wallpaper() *image.YCbCr {
 // temporary, 177 MB a call, which every output and re-raster repeated.
 func TestResampleOfAPhotoIsMemoryBounded(t *testing.T) {
 	src := wallpaper()
-	var before, after runtime.MemStats
 	runtime.GC()
-	runtime.ReadMemStats(&before)
-	dst := Resample(src, src.Bounds(), 2560, 1440)
-	runtime.ReadMemStats(&after)
+	var dst *image.RGBA
+	allocated := testbuild.Allocated(func() { dst = Resample(src, src.Bounds(), 2560, 1440) })
 	out := uint64(len(dst.Pix))
-	if got := after.TotalAlloc - before.TotalAlloc; got > out+4<<20 {
+	if got := allocated.Bytes; got > out+4<<20 {
 		t.Errorf("resampling allocated %d MB beyond its %d MB output, want under 4 MB", (got-out)>>20, out>>20)
 	}
 	if allocs := testing.AllocsPerRun(1, func() { Resample(src, src.Bounds(), 2560, 1440) }); allocs > 3000 {

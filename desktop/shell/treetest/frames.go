@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/anim/animtest"
 	"github.com/stubbedev/lys/ui/app"
@@ -432,8 +433,14 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 	t.Helper()
 	d.tick()
 	var st FrameStat
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
+	a := testbuild.Allocated(func() { d.frame(t, &st) })
+	st.Allocs, st.Bytes = a.Mallocs, a.Bytes
+	return st
+}
+
+// frame draws the frame Frame counts into st.
+func (d *Frames) frame(t testing.TB, st *FrameStat) {
+	t.Helper()
 	start := time.Now()
 	r := render.Rect{W: d.w, H: d.h}
 	d.root.Arrange(r)
@@ -500,14 +507,11 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 	sc.regions, sc.carry, sc.carried = regions, carry, carried
 	regions = sc.disjoint(regions)
 	if len(regions) > 0 || st.Copied > 0 || d.lastFrame != nil {
-		d.draw(t, &st, regions, carry, collected)
+		d.draw(t, st, regions, carry, collected)
 	}
 	painted := time.Now()
 	widget.AttachAnimations(d.clock)
-	runtime.ReadMemStats(&after)
 	st.Layout, st.Collect, st.Paint = laid.Sub(start), collected.Sub(laid), painted.Sub(collected)
-	st.Allocs, st.Bytes = after.Mallocs-before.Mallocs, after.TotalAlloc-before.TotalAlloc
-	return st
 }
 
 // draw paints the frame's regions over the window background and, on

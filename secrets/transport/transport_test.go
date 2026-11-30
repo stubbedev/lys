@@ -5,10 +5,11 @@ import (
 	"crypto/aes"
 	"crypto/rand"
 	"math/big"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func TestAnAESSessionRoundTripsAndRefusesBadPadding(t *testing.T) {
@@ -53,14 +54,12 @@ func TestAnOversizedSecretIsRefusedWithoutAllocatingIt(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			var before, after runtime.MemStats
-			runtime.ReadMemStats(&before)
-			err := tc.call()
-			runtime.ReadMemStats(&after)
+			var err error
+			a := testbuild.Allocated(func() { err = tc.call() })
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want one with %q", err, tc.want)
 			}
-			if allocated := after.TotalAlloc - before.TotalAlloc; allocated >= MaxSecretLen/2 {
+			if allocated := a.Bytes; allocated >= MaxSecretLen/2 {
 				t.Errorf("refusing allocated %d bytes", allocated)
 			}
 		})

@@ -3,9 +3,10 @@ package harness
 import (
 	"errors"
 	"image"
-	"runtime"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -221,15 +222,10 @@ func TestPointerMotionDoesNotAllocate(t *testing.T) {
 }
 
 func allocsPerRun(runs uint64, prepare, frame func()) uint64 {
-	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
-	var before, after runtime.MemStats
 	var total uint64
 	for range runs {
 		prepare()
-		runtime.ReadMemStats(&before)
-		frame()
-		runtime.ReadMemStats(&after)
-		total += after.Mallocs - before.Mallocs
+		total += testbuild.Mallocs(frame)
 	}
 	return total / runs
 }

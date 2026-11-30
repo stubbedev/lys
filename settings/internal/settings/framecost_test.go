@@ -2,7 +2,6 @@ package settings
 
 import (
 	"fmt"
-	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -51,14 +50,13 @@ func (d *frames) after(dur time.Duration, fn func()) {
 // input runs fn as the loop handles an event, its cost owed by the next
 // frame.
 func (d *frames) input(fn func()) {
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	start := time.Now()
-	fn()
-	d.owed.Input += time.Since(start)
-	runtime.ReadMemStats(&after)
-	d.owed.Allocs += after.Mallocs - before.Mallocs
-	d.owed.Bytes += after.TotalAlloc - before.TotalAlloc
+	a := testbuild.Allocated(func() {
+		start := time.Now()
+		fn()
+		d.owed.Input += time.Since(start)
+	})
+	d.owed.Allocs += a.Mallocs
+	d.owed.Bytes += a.Bytes
 }
 
 // fire runs the window's timers that came due.
@@ -109,11 +107,17 @@ func frameWindow(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize,
 func settle(t *testing.T, d *frames) {
 	t.Helper()
 	for range 10 * 120 {
-		if d.frame(t).Painted == 0 && len(d.timers) == 0 && !d.Busy() {
+		if d.settled(d.frame(t)) {
 			return
 		}
 	}
 	t.Fatal("the window still paints after ten seconds of frames")
+}
+
+// settled reports whether the window, after drawing f, owes nothing:
+// f painted nothing, its timers ran and its animations ended.
+func (d *frames) settled(f frameStat) bool {
+	return f.Painted == 0 && len(d.timers) == 0 && !d.Busy()
 }
 
 // scenario is one interaction's frames.
@@ -199,19 +203,22 @@ func switchTo(t *testing.T, d *frames, win *window, to, name string) (first, fad
 }
 
 // restOn rests the pointer on the sidebar row of the page id and draws
-// the frames up to the one that builds the page ahead and lays it out.
+// the frames that build the page ahead and lay it out, through the idle
+// frames its lazy columns lay the rest out in, up to the window owing
+// nothing.
 func restOn(t *testing.T, d *frames, win *window, id string) scenario {
 	t.Helper()
 	settle(t, d)
 	d.input(func() { pointAt(t, d.pointer, win, id) })
 	s := scenario{name: "rest on the row of " + id}
 	for range 10 * 120 {
-		s.frames = append(s.frames, d.frame(t))
-		if win.ahead == id {
+		f := d.frame(t)
+		s.frames = append(s.frames, f)
+		if win.ahead == id && d.settled(f) {
 			return s
 		}
 	}
-	t.Fatalf("resting on the row of %q built %q ahead", id, win.ahead)
+	t.Fatalf("resting on the row of %q for ten seconds of frames left %q built ahead and the window still owing work", id, win.ahead)
 	return s
 }
 
@@ -581,10 +588,8 @@ func buildCost(k *kit, spec pageSpec) (allocs uint64, parses, scans int) {
 	if k.installed != nil {
 		scanned = k.installed.scans
 	}
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	p := buildPage(k, spec)
-	runtime.ReadMemStats(&after)
+	var p *settingsPage
+	allocs = testbuild.Mallocs(func() { p = buildPage(k, spec) })
 	p.close()
 	if k.wm != nil {
 		parses = k.wm.parses - parsed
@@ -592,7 +597,7 @@ func buildCost(k *kit, spec pageSpec) (allocs uint64, parses, scans int) {
 	if k.installed != nil {
 		scans = k.installed.scans - scanned
 	}
-	return after.Mallocs - before.Mallocs, parses, scans
+	return allocs, parses, scans
 }
 
 // TestAFreshPageBuildReadsNothingShared gates what building a page

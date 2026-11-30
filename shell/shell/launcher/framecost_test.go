@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -129,14 +128,13 @@ func applyRows(h *panelHarness, p *panel, typed string) treetest.FrameStat {
 	var st treetest.FrameStat
 	waittest.UntilShowing(h.t, func() bool {
 		if h.loop.queued() {
-			var before, after runtime.MemStats
-			runtime.ReadMemStats(&before)
-			start := time.Now()
-			h.loop.pump()
-			st.Layout += time.Since(start)
-			runtime.ReadMemStats(&after)
-			st.Allocs += after.Mallocs - before.Mallocs
-			st.Bytes += after.TotalAlloc - before.TotalAlloc
+			a := testbuild.Allocated(func() {
+				start := time.Now()
+				h.loop.pump()
+				st.Layout += time.Since(start)
+			})
+			st.Allocs += a.Mallocs
+			st.Bytes += a.Bytes
 		}
 		return p.frame.Query == typed
 	}, "rows for "+typed, h.state)

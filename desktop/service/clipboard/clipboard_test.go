@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"runtime"
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
 
@@ -601,15 +601,6 @@ func selection(n int) []byte {
 	return b
 }
 
-// heapAllocated is the Go-heap bytes fn allocates.
-func heapAllocated(fn func()) uint64 {
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	fn()
-	runtime.ReadMemStats(&after)
-	return after.TotalAlloc - before.TotalAlloc
-}
-
 // storedBytes is the one entry the history holds, byte for byte.
 func storedBytes(t *testing.T, h *History) (string, []byte) {
 	t.Helper()
@@ -632,10 +623,10 @@ func TestAReceivedSelectionNeverLandsOnTheGoHeap(t *testing.T) {
 		_, dev := newTestClipboard(t, h)
 		data := selection(size)
 		offer := &fakeOffer{mimes: []string{mime}}
-		heap := heapAllocated(func() {
+		heap := testbuild.Allocated(func() {
 			dev.announce(offer)
 			offer.stream(data)
-		})
+		}).Bytes
 		t.Logf("%s: %d Go-heap bytes for a %d-byte selection", mime, heap, size)
 		if heap >= size/16 {
 			t.Errorf("%s: %d Go-heap bytes for a %d-byte selection", mime, heap, size)

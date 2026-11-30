@@ -24,9 +24,12 @@ linters:
     - whitespace
   settings:
     forbidigo:
+      analyze-types: true
       forbid:
         - pattern: ^math\.(Sin|Cos|Sincos|Tan|Atan|Atan2|Asin|Acos|Exp|Exp2|Log|Log2|Log10|Pow|Cbrt|Hypot|Erf|Erfc)$
           msg: its result depends on the architecture; use lys-lib's third_party/gomath
+        - pattern: ^runtime\.MemStats\.(Mallocs|TotalAlloc|Frees)$
+          msg: a MemStats delta counts every goroutine's allocations; measure with lys-lib's testbuild.Allocated
     errcheck:
       check-type-assertions: true
       exclude-functions:
@@ -52,9 +55,17 @@ linters:
       - path: _test\.go
         linters:
           - forbidigo
+        text: gomath
+      - path: _test\.go
+        linters:
           - errcheck
           - gosec
           - unparam
+      # frametrace reports the compositor's allocations to a trace.
+      - path: ^internal/frametrace/frametrace\.go$
+        linters:
+          - forbidigo
+        text: testbuild\.Allocated
       - path: internal/(wire|render/soft)/
         linters:
           - gosec

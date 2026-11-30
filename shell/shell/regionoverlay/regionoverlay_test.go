@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -376,7 +377,7 @@ func TestPaintFrozenFromTheFrame(t *testing.T) {
 			}
 		}
 		a, cv, data := surface(frame)
-		if got := treetest.HeapBytes(func() { a.Paint(cv) }); got >= uint64(len(frame.Pix))/4 {
+		if got := testbuild.Allocated(func() { a.Paint(cv) }).Bytes; got >= uint64(len(frame.Pix))/4 {
 			t.Errorf("scale %d: painting allocated %d bytes, a copy of the %d-byte frame", scale, got, len(frame.Pix))
 		}
 		at := func(x, y int) render.Color { return render.ColorFromBytes(data[y*render.Stride(w)+x*4:]) }

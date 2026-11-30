@@ -11,12 +11,12 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/sockdir"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func TestMessageRoundTrips(t *testing.T) {
@@ -240,15 +240,12 @@ func valueOfLength(n int) []byte {
 }
 
 func allocatedPerCall(f func()) uint64 {
-	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	const calls = 64
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	for range calls {
-		f()
-	}
-	runtime.ReadMemStats(&after)
-	return (after.TotalAlloc - before.TotalAlloc) / calls
+	return testbuild.Allocated(func() {
+		for range calls {
+			f()
+		}
+	}).Bytes / calls
 }
 
 func TestAnOversizedLengthIsRefusedWithoutAllocating(t *testing.T) {

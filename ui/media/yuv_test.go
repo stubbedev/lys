@@ -213,16 +213,15 @@ func TestStreamSteadyYUVFramesAllocateNothing(t *testing.T) {
 		seq := s.FrameSeq()
 		runtime.GC()
 		defer debug.SetGCPercent(debug.SetGCPercent(-1))
-		var before, after runtime.MemStats
-		runtime.ReadMemStats(&before)
-		for range frames {
-			hs.step(40 * time.Millisecond)
-		}
-		runtime.ReadMemStats(&after)
+		n := testbuild.Mallocs(func() {
+			for range frames {
+				hs.step(40 * time.Millisecond)
+			}
+		})
 		if shown := s.FrameSeq() - seq; shown < frames*9/10 {
 			t.Fatalf("%d frames shown in %d steps", shown, frames)
 		}
-		if n := after.Mallocs - before.Mallocs; n/frames > 0 {
+		if n/frames > 0 {
 			t.Errorf("%d heap allocations over %d steady frames, want none per frame", n, frames)
 		}
 	})

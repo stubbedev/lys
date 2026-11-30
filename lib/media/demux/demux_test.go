@@ -9,13 +9,13 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/lib/internal/matroska"
 	"github.com/stubbedev/lys/lib/media/mux"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 const (
@@ -381,14 +381,11 @@ func TestHugeCountsFailWithoutAllocating(t *testing.T) {
 			t.Fatalf("%s: no %q", c.ext, c.at)
 		}
 		copy(b[i+len(c.at):], c.patch)
-		var before, after runtime.MemStats
-		runtime.ReadMemStats(&before)
-		_, err = Open(bytes.NewReader(b), int64(len(b)), "x")
-		runtime.ReadMemStats(&after)
+		a := testbuild.Allocated(func() { _, err = Open(bytes.NewReader(b), int64(len(b)), "x") })
 		if !errors.Is(err, ErrMalformed) {
 			t.Errorf("%s: error %v, want ErrMalformed", c.ext, err)
 		}
-		if n := after.TotalAlloc - before.TotalAlloc; n > 1<<20 {
+		if n := a.Bytes; n > 1<<20 {
 			t.Errorf("%s: %d bytes allocated before failing", c.ext, n)
 		}
 	}

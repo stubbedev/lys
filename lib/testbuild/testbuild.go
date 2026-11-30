@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/debug"
@@ -22,18 +23,33 @@ func SkipAllocBudget(t testing.TB) {
 	}
 }
 
-// Mallocs is how many heap objects f allocates, counted on one P after
-// the goroutines already waiting for it ran, so no other goroutine
-// allocates meanwhile.
-func Mallocs(f func()) uint64 {
+// Allocation is what a measured function allocated on the heap.
+type Allocation struct {
+	// Mallocs is the number of heap objects allocated.
+	Mallocs uint64
+	// Bytes is the number of bytes those objects took.
+	Bytes uint64
+}
+
+var measuring sync.Mutex
+
+// Allocated is what f allocates, counted on one P after the goroutines
+// already waiting for it ran, so no other goroutine allocates meanwhile.
+// Measurements take turns, so each restores the GOMAXPROCS it found.
+func Allocated(f func()) Allocation {
+	measuring.Lock()
+	defer measuring.Unlock()
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	runtime.Gosched()
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	f()
 	runtime.ReadMemStats(&after)
-	return after.Mallocs - before.Mallocs
+	return Allocation{Mallocs: after.Mallocs - before.Mallocs, Bytes: after.TotalAlloc - before.TotalAlloc}
 }
+
+// Mallocs is how many heap objects f allocates, as Allocated counts them.
+func Mallocs(f func()) uint64 { return Allocated(f).Mallocs }
 
 // GoroutineID is the calling goroutine's id, parsed from its stack header.
 func GoroutineID() uint64 {

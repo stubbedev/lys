@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/srcroot"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/imagedecode"
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 )
 
 // progressivePhoto is the large progressive JPEG desktop's jpeg decoder
@@ -26,22 +26,22 @@ func progressivePhoto(t *testing.T) string {
 
 func TestLoadBackdropFreesTheDecodedJPEG(t *testing.T) {
 	photo := progressivePhoto(t)
-	onHeap := treetest.HeapBytes(func() {
+	onHeap := testbuild.Allocated(func() {
 		if _, err := imagedecode.Open(photo); err != nil {
 			t.Fatal(err)
 		}
-	})
+	}).Bytes
 	if onHeap < 15<<20 {
 		t.Fatalf("decoding onto the heap took only %d bytes: the photo no longer measures anything", onHeap)
 	}
 	var mem memory.Shared
 	var bg *Backdrop
-	heap := treetest.HeapBytes(func() {
+	heap := testbuild.Allocated(func() {
 		var err error
 		if bg, err = LoadBackdrop(&mem, imagedecode.OpenOffHeap, photo, 4, []image.Point{{256, 144}}); err != nil {
 			t.Fatal(err)
 		}
-	})
+	}).Bytes
 	if heap > 1<<20 {
 		t.Errorf("loading the backdrop took %d bytes of Go heap, want at most 1 MiB (the decode alone takes %d on the heap)", heap, onHeap)
 	}

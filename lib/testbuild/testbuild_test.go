@@ -54,3 +54,50 @@ func TestMallocsLeavesOutAnotherGoroutinesAllocations(t *testing.T) {
 		t.Errorf("GOMAXPROCS is %d after counting, want %d back", got, procs)
 	}
 }
+
+func TestAllocatedCountsTheBytesTheWorkAllocates(t *testing.T) {
+	SkipAllocBudget(t)
+	a := Allocated(func() {
+		for range 4 {
+			sink = append(sink[:0], new([64]byte))
+		}
+	})
+	if a.Mallocs < 4 || a.Bytes < 4*64 {
+		t.Errorf("four escaping 64-byte allocations counted %d objects and %d bytes", a.Mallocs, a.Bytes)
+	}
+	sink = nil
+	if a := Allocated(func() {}); a.Mallocs != 0 || a.Bytes != 0 {
+		t.Errorf("work that allocates nothing counted %d objects and %d bytes", a.Mallocs, a.Bytes)
+	}
+}
+
+func TestOverlappingMeasurementsTakeTurns(t *testing.T) {
+	procs := runtime.GOMAXPROCS(0)
+	if procs < 2 {
+		t.Skip("a measurement restoring the wrong GOMAXPROCS shows only with two Ps")
+	}
+	firstRunning := make(chan struct{})
+	var secondRan, secondRanDuringFirst atomic.Bool
+	var done sync.WaitGroup
+	done.Go(func() {
+		<-firstRunning
+		Allocated(func() { secondRan.Store(true) })
+	})
+	Allocated(func() {
+		close(firstRunning)
+		for range 1000 {
+			runtime.Gosched()
+			if secondRan.Load() {
+				secondRanDuringFirst.Store(true)
+				return
+			}
+		}
+	})
+	done.Wait()
+	if secondRanDuringFirst.Load() {
+		t.Error("a second measurement ran inside the first")
+	}
+	if got := runtime.GOMAXPROCS(0); got != procs {
+		t.Errorf("GOMAXPROCS is %d after two overlapping measurements, want %d back", got, procs)
+	}
+}

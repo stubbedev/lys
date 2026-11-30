@@ -3,11 +3,12 @@ package pipewire
 import (
 	"encoding/binary"
 	"errors"
-	"runtime"
 	"testing"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // shared is zeroed memory standing in for a mapping the server shares,
@@ -119,7 +120,7 @@ func TestACycleAllocatesNothing(t *testing.T) {
 	fewest := ^uint64(0)
 	for range 5 {
 		r = newCycleRig(t, src)
-		fewest = min(fewest, mallocs(func() {
+		fewest = min(fewest, testbuild.Mallocs(func() {
 			for range 200 {
 				r.run(t)
 			}
@@ -151,15 +152,6 @@ func (r *cycleRig) version0() {
 
 // mallocs counts the heap allocations fn makes, its first call
 // included (testing.AllocsPerRun discards a warm-up run).
-func mallocs(fn func()) uint64 {
-	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	fn()
-	runtime.ReadMemStats(&after)
-	return after.Mallocs - before.Mallocs
-}
-
 func BenchmarkCycle(b *testing.B) {
 	r := newCycleRig(b, solid{1})
 	b.ReportAllocs()

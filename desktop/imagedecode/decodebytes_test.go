@@ -11,19 +11,20 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // allocated is how many bytes open allocates on the heap.
 func allocated(t *testing.T, open func() error) int64 {
 	t.Helper()
 	runtime.GC()
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	if err := open(); err != nil {
+	var err error
+	a := testbuild.Allocated(func() { err = open() })
+	if err != nil {
 		t.Fatal(err)
 	}
-	runtime.ReadMemStats(&after)
-	return int64(after.TotalAlloc - before.TotalAlloc)
+	return int64(a.Bytes)
 }
 
 // DecodeBytes covers what decoding the file allocates, up to the

@@ -1,10 +1,10 @@
 package widget
 
 import (
-	"runtime"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // Widgets with a subtree effect share pooled scratch layers: the first
@@ -22,11 +22,7 @@ func TestSubtreeEffectsShareScratchLayers(t *testing.T) {
 	paintAt := func(w, h int) uint64 {
 		cv := render.New(make([]byte, render.Stride(w)*h), render.Stride(w), w, h)
 		arrangeTree(t, col, w, h)
-		var before, after runtime.MemStats
-		runtime.ReadMemStats(&before)
-		col.Paint(cv)
-		runtime.ReadMemStats(&after)
-		return after.TotalAlloc - before.TotalAlloc
+		return testbuild.Allocated(func() { col.Paint(cv) }).Bytes
 	}
 	paintAt(400, 900)
 	const w, h = 420, 900

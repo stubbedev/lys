@@ -7,10 +7,11 @@ import (
 	"errors"
 	"math"
 	"net"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // The server half speaks to the client half: a login through a prompt,
@@ -120,14 +121,12 @@ func TestAnOversizedGreetdFrameIsNeverWritten(t *testing.T) {
 
 func TestAnOversizedGreetdLengthIsRefusedWithoutAllocatingIt(t *testing.T) {
 	head := binary.NativeEndian.AppendUint32(nil, math.MaxUint32)
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	err := readGreetdFrame(bytes.NewReader(head), new(json.RawMessage))
-	runtime.ReadMemStats(&after)
+	var err error
+	a := testbuild.Allocated(func() { err = readGreetdFrame(bytes.NewReader(head), new(json.RawMessage)) })
 	if !errors.Is(err, errGreetdFrameTooLarge) {
 		t.Fatalf("a %d-byte length = %v, want %v", uint32(math.MaxUint32), err, errGreetdFrameTooLarge)
 	}
-	if grew := after.TotalAlloc - before.TotalAlloc; grew >= maxGreetdFrame {
+	if grew := a.Bytes; grew >= maxGreetdFrame {
 		t.Errorf("refusing the length allocated %d bytes", grew)
 	}
 }

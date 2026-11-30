@@ -4,6 +4,8 @@ import (
 	"image"
 	"runtime"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func pattern(w, h int) *image.RGBA {
@@ -22,12 +24,9 @@ func pattern(w, h int) *image.RGBA {
 func extractAllocs(img *image.RGBA) (allocs float64, bytes uint64) {
 	run := func() { NewScheme(Score(Quantize(Sample(img, 128), 128))[0], TonalSpot, true, 0) }
 	run()
-	var before, after runtime.MemStats
 	runtime.GC()
-	runtime.ReadMemStats(&before)
-	run()
-	runtime.ReadMemStats(&after)
-	return testing.AllocsPerRun(3, run), after.TotalAlloc - before.TotalAlloc
+	bytes = testbuild.Allocated(run).Bytes
+	return testing.AllocsPerRun(3, run), bytes
 }
 
 func TestExtractionAllocationsDoNotGrowWithTheWallpaper(t *testing.T) {

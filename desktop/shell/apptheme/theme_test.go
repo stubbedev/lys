@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -222,11 +221,7 @@ func TestAChangedBundleInstallsWithNoParseOnTheLoop(t *testing.T) {
 		installs++
 		install(p)
 	}
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	theme.Apply(b)
-	runtime.ReadMemStats(&after)
-	if got, limit := after.Mallocs-before.Mallocs, uint64(400); testbuild.AllocBudgetsHold && got > limit {
+	if got, limit := testbuild.Mallocs(func() { theme.Apply(b) }), uint64(400); testbuild.AllocBudgetsHold && got > limit {
 		t.Errorf("applying a compiled bundle allocates %d times on the loop, budget %d: lys-ui's theme layer parses there", got, limit)
 	}
 	if got := parses.Load(); got != 1 {
