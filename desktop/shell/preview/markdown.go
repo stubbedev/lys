@@ -33,6 +33,24 @@ type mdBlock struct {
 	markup string
 }
 
+type mdHead struct {
+	blocks []mdBlock
+	more   bool
+}
+
+func markdownHead(text string, cut bool) mdHead {
+	if !cut {
+		return mdHead{blocks: markdownBlocks(text)}
+	}
+	text = text[:max(strings.LastIndexByte(text, '\n'), 0)]
+	blocks := markdownBlocks(text)
+	last := text[strings.LastIndexByte(text, '\n')+1:]
+	if n := len(blocks); n > 0 && (blocks[n-1].kind == mdParagraph || blocks[n-1].kind == mdQuote) && strings.TrimSpace(last) != "" {
+		blocks = blocks[:n-1]
+	}
+	return mdHead{blocks: blocks, more: true}
+}
+
 var (
 	mdHeadingLine = regexp.MustCompile(`^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$`)
 	mdFence       = regexp.MustCompile("^ {0,3}(```+|~~~+)")

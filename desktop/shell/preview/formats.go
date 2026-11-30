@@ -180,17 +180,17 @@ func readText(path string, info Info) (text string, cut, ok bool, err error) {
 	return text, cut, ok, nil
 }
 
-// loadMarkdown lays out the Markdown at path, false when it does not
-// read as text.
+// loadMarkdown lays out the Markdown at path as far as its first
+// TextBytes, false when they do not read as text.
 func loadMarkdown(path string, info Info) (Content, bool) {
-	text, _, ok, err := readText(path, info)
+	text, cut, ok, err := readText(path, info)
 	switch {
 	case err != nil:
 		return failed(info, Unreadable, err), true
 	case !ok:
 		return Content{}, false
 	}
-	return Content{info: info, renderer: Markdown, markdown: markdownBlocks(text)}, true
+	return Content{info: info, renderer: Markdown, markdown: markdownHead(text, cut)}, true
 }
 
 // loadTable reads the CSV or TSV table at path, its first row the

@@ -146,6 +146,58 @@ func TestAMarkdownFileShowsRendered(t *testing.T) {
 	}
 }
 
+// A cut Markdown head ends at its last whole block: the line cut short
+// goes, and so does a paragraph or quote that may go on; code lines,
+// headings, items and a paragraph closed by a blank line stay. A head
+// read whole keeps every block.
+func TestAMarkdownHeadCutsOnABlock(t *testing.T) {
+	for _, c := range []struct {
+		name, src string
+		cut       bool
+		want      []mdBlock
+	}{
+		{"open paragraph", "# A\n\npara one\npara go", true, []mdBlock{{kind: mdHeading, level: 1, markup: "A"}}},
+		{"paragraph past a whole line", "# A\n\npara one\n", true, []mdBlock{{kind: mdHeading, level: 1, markup: "A"}}},
+		{"open quote", "- x\n> q\n> r", true, []mdBlock{{kind: mdItem, marker: "•", markup: "x"}}},
+		{"closed paragraph", "para one\n\n# Hea", true, []mdBlock{{kind: mdParagraph, markup: "para one"}}},
+		{"code", "```\nline one\nline t", true, []mdBlock{{kind: mdCode, markup: "line one"}}},
+		{"one line cut short", "# Heading cut sh", true, nil},
+		{"whole", "# A\n\npara one\npara go", false, []mdBlock{{kind: mdHeading, level: 1, markup: "A"}, {kind: mdParagraph, markup: "para one para go"}}},
+	} {
+		got := markdownHead(c.src, c.cut)
+		if !slices.Equal(got.blocks, c.want) || got.more != c.cut {
+			t.Errorf("%s: %q cut %v lays out as %+v more %v, want %+v more %v", c.name, c.src, c.cut, got.blocks, got.more, c.want, c.cut)
+		}
+	}
+}
+
+// A Markdown file past TextBytes says, after its last block, that only
+// its head shows, and ends on a whole block; one read whole says nothing
+// of the kind.
+func TestACutMarkdownFileSaysSo(t *testing.T) {
+	h := newHarness(t)
+	v := h.view(nil)
+	more := i18n.T("preview-text-more", i18n.Str("size", ByteSize(TextBytes)))
+	para := strings.Repeat("word ", 20)
+	long := []byte("# Notes\n\n" + strings.Repeat(para+"\n\n", TextBytes/len(para)) + "LAST")
+	showIn(t, h, v, "long.md", long)
+	if v.Renderer() != Markdown {
+		t.Fatalf("long.md shows as %v", v.Renderer())
+	}
+	labels := treetest.All[*widget.Label](v.markdown.column)
+	if len(labels) == 0 || labels[len(labels)-1].Text() != more {
+		t.Fatalf("a Markdown file cut at %d bytes does not end saying %q", TextBytes, more)
+	}
+	rich := treetest.All[*widget.RichLabel](v.markdown.column)
+	if last := rich[len(rich)-1].Markup(); last != strings.TrimSpace(para) {
+		t.Errorf("the cut file's last block is %q, want a whole paragraph", last)
+	}
+	showIn(t, h, v, "short.md", []byte("# Notes\n\n"+para+"\n"))
+	if v.Renderer() != Markdown || shows(v, more) {
+		t.Errorf("a Markdown file read whole shows as %v, saying %q %v", v.Renderer(), more, shows(v, more))
+	}
+}
+
 // cells are the texts of a table's header and of its rows' cells.
 func cells(t *testing.T, v *View) []string {
 	t.Helper()

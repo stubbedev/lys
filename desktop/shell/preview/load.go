@@ -140,7 +140,7 @@ type Content struct {
 	renderer Renderer
 	picture  picture
 	text     textHead
-	markdown []mdBlock
+	markdown mdHead
 	table    table
 	font     *render.Typeface
 	video    media.Source

@@ -460,10 +460,10 @@ func (v *View) apply(c Content) {
 		if v.code.Text() != c.text.body || v.code.Name() != name {
 			v.code.SetText(c.text.body, name)
 		}
-		v.code.SetMore(textMore(c.text))
+		v.code.SetMore(cutNote(c.text.more))
 		v.fit(v.code, v.cfg.Text)
 	case Markdown:
-		v.markdown.showMarkdown(v.cfg.Font, widgets.TextPx(styling.Body, 1), c.markdown)
+		v.markdown.showMarkdown(v.cfg.Font, widgets.TextPx(styling.Body, 1), c.markdown.blocks, cutNote(c.markdown.more))
 		v.fit(v.markdown.scroll, v.cfg.Text)
 	case Table, Archive:
 		expand := -1
@@ -532,10 +532,11 @@ func (v *View) fail(f Failure, err error) {
 	v.visual.Append(v.message, false)
 }
 
-// textMore is what a view says after the last line of a text file it
-// shows only the head of, "" for one it shows whole.
-func textMore(t textHead) string {
-	if !t.more {
+// cutNote is what a view says after the last line or block of a text or
+// Markdown file it shows only the head of (more), "" for one it shows
+// whole.
+func cutNote(more bool) string {
+	if !more {
 		return ""
 	}
 	return i18n.T("preview-text-more", i18n.Str("size", ByteSize(TextBytes)))

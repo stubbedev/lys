@@ -57,8 +57,9 @@ func (s scrolled) reset() {
 }
 
 // showMarkdown lays blocks out in s, text in font at px, its bold and
-// italics in the family's own faces.
-func (s scrolled) showMarkdown(font render.Font, px float64, blocks []mdBlock) {
+// italics in the family's own faces, and note after the last block
+// unless it is "".
+func (s scrolled) showMarkdown(font render.Font, px float64, blocks []mdBlock, note string) {
 	s.reset()
 	variants := app.FontVariantsOf(font)
 	for i := 0; i < len(blocks); i++ {
@@ -79,6 +80,13 @@ func (s scrolled) showMarkdown(font render.Font, px float64, blocks []mdBlock) {
 		i--
 		s.column.Append(code, false)
 	}
+	if note == "" {
+		return
+	}
+	more := widget.NewLabel(font, px, note, 0)
+	more.AddClass(css.Caption, css.DimLabel)
+	more.SetWrap(true)
+	s.column.Append(more, false)
 }
 
 // markdownBlock is the widget block b shows as, text in font at px,
