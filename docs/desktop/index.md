@@ -73,9 +73,13 @@ usual system ones) are passed in by path. A failed thumbnail is recorded in the
 freedesktop cache's `fail/` directory, so it is not tried again until the file
 changes.
 
-The helper is looked up next to the running program, so lys-shell and
-lys-viewer install it beside their binaries; a path to it that is not an
-absolute one to a file called `lys-docthumb` is refused. Where it is missing,
+The helper is looked up next to the running program, where the Nix packages
+link it, and then in the program's own libexec directory,
+`<prefix>/libexec/<program>/lys-docthumb` for a program in `<prefix>/bin`
+(`dochelper.Beside`): the Debian and Fedora packages of lys-shell, lys-files and
+lys-viewer each install a private copy at `/usr/libexec/lys-shell/`,
+`/usr/libexec/lys-files/` and `/usr/libexec/lys-viewer/`. A path to it that is
+not an absolute one to a file called `lys-docthumb` is refused. Where it is missing,
 documents have no thumbnail (`thumbnail.ErrNoHelper`) and keep their icon, and
 the thumbnailer logs why once.
 

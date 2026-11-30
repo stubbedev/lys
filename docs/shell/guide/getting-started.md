@@ -12,7 +12,7 @@ lys-shell is a Wayland desktop shell written in Go on [lys-ui](/ui/). It runs on
 
 ## Install
 
-[Install](/install/) covers the packages, the tarball and the flake; [NixOS](/shell/guide/getting-started-nixos) has the module options. lys-shell's packages install the binaries, the systemd user units, the portal and D-Bus files, the icons and shell completions.
+[Install](/install/) covers the packages, the tarball and the flake; [NixOS](/shell/guide/getting-started-nixos) has the module options. lys-shell's packages install the binaries, the systemd user units, the portal and D-Bus files, the icons and shell completions, and the document thumbnailer `lys-docthumb` at `/usr/libexec/lys-shell/lys-docthumb`.
 
 ### Build from source
 
@@ -22,9 +22,14 @@ The build needs Go. The binaries use no cgo. `go.mod` names the Go version; any 
 git clone https://github.com/stubbedev/lys
 cd lys
 CGO_ENABLED=0 go build -o dist/ ./shell/cmd/...
+CGO_ENABLED=0 GOEXPERIMENT=nogreenteagc go build -o dist/ ./desktop/cmd/lys-docthumb
 sudo install -Dm755 dist/lys-shell dist/lys-lock -t /usr/local/bin
+sudo install -Dm755 dist/lys-docthumb -t /usr/local/libexec/lys-shell
 lys-shell icons setup
 ```
+
+lys-shell finds `lys-docthumb`, which draws documents' thumbnails, next to its
+binary or in `<prefix>/libexec/lys-shell/`; without it documents keep their icon.
 
 `lys-shell icons setup` copies the bundled icons into `~/.local/share/lys-shell/icons`. The packages install them system-wide instead.
 

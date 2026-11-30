@@ -79,11 +79,12 @@ type Raster struct {
 }
 
 // Config is what a Thumbnailer shares, how long lys-docthumb runs (and
-// a video's frame decodes on the GPU) and where it is installed. A nil Budget is one of DecodeBudget bytes of
-// its own, a zero RunTimeout DefaultRunTimeout, and an empty
-// DocumentHelper the lys-docthumb next to the running program; a
-// DocumentHelper must be an absolute path to a file called
-// dochelper.Program.
+// a video's frame decodes on the GPU) and where it is installed. A nil
+// Budget is one of DecodeBudget bytes of its own, a zero RunTimeout
+// DefaultRunTimeout, and an empty DocumentHelper the running program's
+// lys-docthumb as dochelper.Beside finds it, next to the program or in
+// <prefix>/libexec/<program>/; a DocumentHelper must be an absolute
+// path to a file called dochelper.Program.
 type Config struct {
 	Budget         *Budget
 	RunTimeout     time.Duration
