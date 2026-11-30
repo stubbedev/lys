@@ -20,6 +20,8 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/anim/animtest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -303,6 +305,28 @@ func TestWallpaperPreviewShowsTheImage(t *testing.T) {
 	}
 }
 
+// hostedSearch lays root out and hosts it on an animation clock the
+// test drives, with search settling after delay, and returns what moves
+// the clock on.
+func hostedSearch(t *testing.T, hs *harness, root widget.Widget, search *widget.SearchEntry, delay time.Duration) (wait func(d time.Duration)) {
+	t.Helper()
+	now := time.Unix(1000, 0)
+	animtest.PinClock(t, func() time.Time { return now })
+	clock := new(anim.Clock)
+	hs.do(func() {
+		search.SetDelay(delay)
+		size := widget.SizeWithin(root, widget.Size{W: 640, H: 480})
+		root.Arrange(render.Rect{W: size.W, H: size.H})
+		t.Cleanup(widget.Host(root, clock))
+	})
+	return func(d time.Duration) {
+		hs.do(func() {
+			now = now.Add(d)
+			clock.Tick(now)
+		})
+	}
+}
+
 // installApp writes a loadable entry and loads it.
 func installApp(t *testing.T, dir, id, name string) desktopentry.App {
 	t.Helper()
@@ -326,9 +350,6 @@ func TestAppChooserFiltersAndPicks(t *testing.T) {
 		got <- hs.h.ChooseApplication(portaldialogs.Caller{Handle: "/r/test", AppID: "org.example.Asker"}, portaldialogs.ChooserRequest{ContentType: "image/png"})
 	}()
 	c := hs.open(t)
-	// The search is a search entry; its search-changed delay runs
-	// instantly here.
-	defer widget.SetAnimationsInstant(true)()
 	var search *widget.SearchEntry
 	var remember *widget.CheckButton
 	treetest.Walk(c.Root, func(w widget.Widget) {
@@ -362,11 +383,19 @@ func TestAppChooserFiltersAndPicks(t *testing.T) {
 		t.Errorf("%d .portal-dialog-app-icon, want one per row", len(icons))
 	}
 	viewer, editor := list.RowAt(0), list.RowAt(1)
+	const delay = 150 * time.Millisecond
+	wait := hostedSearch(t, hs, c.Root, search, delay)
 	hs.do(func() { search.SetText("text") })
+	wait(delay - time.Millisecond)
+	if !viewer.ChildVisible() {
+		t.Error("the list filtered before the typing settled")
+	}
+	wait(time.Millisecond)
 	if viewer.ChildVisible() || !editor.ChildVisible() {
 		t.Errorf("filter: viewer %v editor %v", viewer.ChildVisible(), editor.ChildVisible())
 	}
 	hs.do(func() { search.SetText("") })
+	wait(delay)
 	if !viewer.ChildVisible() {
 		t.Error("clearing the search kept a row hidden")
 	}

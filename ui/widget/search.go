@@ -85,11 +85,7 @@ func (s *SearchEntry) fireChanged() {
 		})
 		return
 	}
-	s.cancel = anim.Start(s, s.delay, func(t float64) {
-		if t >= 1 {
-			s.settled()
-		}
-	})
+	s.cancel = anim.Play(s, anim.Delay(s.delay), anim.Animate(0, func(float64) { s.settled() }))
 }
 
 func (s *SearchEntry) settled() {

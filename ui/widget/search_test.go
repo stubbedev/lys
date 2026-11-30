@@ -148,12 +148,12 @@ func TestEntryCompletionClickPick(t *testing.T) {
 
 // TestSearchEntry pins the search preset: leading icon and clear
 // button presence, Esc clearing once then passing on, and the delayed
-// signal firing once typing settles (instant clock in tests).
+// signal firing once typing settles for its delay.
 func TestSearchEntry(t *testing.T) {
-	defer anim.SetInstant(true)()
-	anim.SetInstant(true)
 	face := searchFace(t)
 	s := NewSearchEntry(face, 14, "find")
+	wait := hostSearch(t, s)
+	settle := func() { wait(searchDelay) }
 	if s.leading == nil {
 		t.Error("the search icon is missing")
 	}
@@ -161,6 +161,7 @@ func TestSearchEntry(t *testing.T) {
 	s.OnSearchChanged = func(string) { fired++ }
 
 	s.SetText("query")
+	settle()
 	if fired != 1 {
 		t.Errorf("settled signal fired %d times, want 1", fired)
 	}
@@ -168,17 +169,17 @@ func TestSearchEntry(t *testing.T) {
 		t.Error("the clear button did not appear")
 	}
 
-	// Esc clears once, then passes on.
 	s.KeyAction(KeyDismiss, 0)
+	settle()
 	if s.Text() != "" || fired != 2 {
 		t.Errorf("after Esc: text=%q fired=%d", s.Text(), fired)
 	}
 	s.KeyAction(KeyDismiss, 0)
+	settle()
 	if fired != 2 {
 		t.Error("Esc on an empty field still consumed and fired")
 	}
 
-	// Typing again re-shows the clear button; clearing hides it.
 	s.SetText("x")
 	if s.trailing == nil {
 		t.Error("the clear button did not return")
@@ -186,6 +187,47 @@ func TestSearchEntry(t *testing.T) {
 	s.trailingClick(Point{})
 	if s.Text() != "" || s.trailing != nil {
 		t.Errorf("clear click: text=%q trailing=%v", s.Text(), s.trailing)
+	}
+}
+
+// hostSearch hosts s on a clock the test drives and returns what moves
+// the clock on by d and ticks it.
+func hostSearch(t *testing.T, s *SearchEntry) (wait func(d time.Duration)) {
+	t.Helper()
+	now := pinnedClock(t)
+	clock := new(anim.Clock)
+	t.Cleanup(Host(s, clock))
+	return func(d time.Duration) {
+		*now = now.Add(d)
+		clock.Tick(*now)
+	}
+}
+
+func TestADelayedSearchWaitsItsDelayUnderInstantMotion(t *testing.T) {
+	defer anim.SetInstant(true)()
+	s := NewSearchEntry(searchFace(t), 14, "find")
+	wait := hostSearch(t, s)
+	var seen []string
+	s.OnSearchChanged = func(text string) { seen = append(seen, text) }
+
+	for _, r := range "abc" {
+		s.InsertRune(r)
+		wait(searchDelay / 3)
+	}
+	if len(seen) != 0 {
+		t.Fatalf("under instant motion the search ran per key: %q", seen)
+	}
+	wait(searchDelay - searchDelay/3 - time.Millisecond)
+	if len(seen) != 0 {
+		t.Fatalf("the search ran before the typing settled for its delay: %q", seen)
+	}
+	wait(time.Millisecond)
+	if !slices.Equal(seen, []string{"abc"}) {
+		t.Fatalf("three keys under instant motion searched %q, want once for abc after the delay", seen)
+	}
+	wait(searchDelay)
+	if len(seen) != 1 {
+		t.Fatalf("a settled search ran again: %q", seen)
 	}
 }
 
