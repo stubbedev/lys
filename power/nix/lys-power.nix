@@ -5,7 +5,7 @@
 lysGo.build {
   pname = "lys-power";
 
-  subPackages = ["power/cmd/lys-power"];
+  subPackages = ["power/cmd/lys-power" "power/cmd/lys-power-sleep-hook"];
 
   resources = ["power/dist/lys-power.service" "power/dist/lys-power-brightness.service" "power/dist/lys-power-attention.service" "power/dist/dev.stubbe.lys.Attention1.service" "power/dist/lys-power.tmpfiles" "power/dist/dev.stubbe.lys.Energy1.conf" "power/dist/dev.stubbe.lys.Pause1.conf" "power/dist/dev.stubbe.lys.Charge1.conf" "power/dist/dev.stubbe.lys.Profile1.conf" "power/dist/dev.stubbe.lys.power.policy" "power/dist/dev.stubbe.lys.Nap1.conf" "power/dist/dev.stubbe.lys.Sleep1.conf"];
 
@@ -16,7 +16,8 @@ lysGo.build {
   doCheck = false;
 
   postInstall = ''
-    install -d $out/lib/systemd/system $out/lib/systemd/user $out/lib/tmpfiles.d
+    install -d $out/lib/systemd/system $out/lib/systemd/user $out/lib/systemd/system-sleep $out/lib/tmpfiles.d
+    mv $out/bin/lys-power-sleep-hook $out/lib/systemd/system-sleep/lys-power
     substitute power/dist/lys-power.service $out/lib/systemd/system/lys-power.service \
       --replace-fail /usr/bin/lys-power "$out/bin/lys-power"
     substitute power/dist/lys-power-brightness.service $out/lib/systemd/user/lys-power-brightness.service \
@@ -40,6 +41,8 @@ lysGo.build {
   installCheckPhase = ''
     runHook preInstallCheck
     $out/bin/lys-power version | grep -qxF "lys-power $version"
+    test ! -e $out/bin/lys-power-sleep-hook
+    if $out/lib/systemd/system-sleep/lys-power pre 2>/dev/null; then exit 1; fi
     grep -qxF "ExecStart=$out/bin/lys-power run" $out/lib/systemd/system/lys-power.service
     grep -qxF "ExecStart=$out/bin/lys-power brightness" $out/lib/systemd/user/lys-power-brightness.service
     grep -qxF "ExecStart=$out/bin/lys-power attention" $out/lib/systemd/user/lys-power-attention.service

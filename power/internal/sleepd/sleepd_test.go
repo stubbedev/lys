@@ -2,8 +2,12 @@ package sleepd
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -57,7 +61,7 @@ type daemon struct {
 	fake   *logindtest.Logind
 	client *sleep.Client
 	clock  *clock
-	path   string
+	files  Files
 	done   chan error
 	cancel context.CancelFunc
 }
@@ -65,12 +69,14 @@ type daemon struct {
 func start(t *testing.T, probe Prober) *daemon {
 	t.Helper()
 	fake := logindtest.Start(t, logindtest.Config{})
-	d := &daemon{fake: fake, client: sleep.NewClient(fake.Bus.Conn(t)), clock: &clock{at: slept}, path: filepath.Join(t.TempDir(), "sleeps"), done: make(chan error, 1)}
+	dir := t.TempDir()
+	files := Files{Reports: filepath.Join(dir, "sleeps"), Hibernating: filepath.Join(dir, "hibernating")}
+	d := &daemon{fake: fake, client: sleep.NewClient(fake.Bus.Conn(t)), clock: &clock{at: slept}, files: files, done: make(chan error, 1)}
 	ctx, cancel := context.WithCancel(context.Background())
 	d.cancel = cancel
 	conn := fake.Bus.Conn(t)
 	go func() {
-		d.done <- run(ctx, conn, probe, d.path, slog.New(slog.NewTextHandler(io.Discard, nil)), d.clock.now)
+		d.done <- run(ctx, conn, probe, d.files, slog.New(slog.NewTextHandler(io.Discard, nil)), d.clock.now)
 	}()
 	t.Cleanup(func() {
 		cancel()
@@ -96,16 +102,14 @@ func (d *daemon) sleeps(t *testing.T, n int) []sleep.Report {
 func TestAShallowSleepIsMeasuredAcrossItAndKept(t *testing.T) {
 	probe := &script{shots: []sleepcheck.Snapshot{reading(0, 50_000_000), reading(uint64(time.Hour.Microseconds()), 44_000_000)}}
 	d := start(t, probe)
-	d.fake.PrepareForSleep(t, true)
-	waittest.Until(t, func() bool { return d.fake.Inhibitors.Load() == 0 }, "the inhibitor released for the sleep")
-	d.clock.set(slept.Add(4 * time.Hour))
+	d.sleep(t, slept.Add(4*time.Hour))
 	d.fake.PrepareForSleep(t, false)
 	got := d.sleeps(t, 1)
 	if mw, ok := got[0].Drained(); !ok || mw != 1500 || !got[0].Slept.Equal(slept) {
 		t.Errorf("the sleep reads %+v, want a shallow one drawing 1500 mW", got[0])
 	}
 	waittest.Until(t, func() bool { return d.fake.Inhibitors.Load() == 1 }, "the inhibitor taken again for the next sleep")
-	kept, err := sleepcheck.Load(d.path)
+	kept, err := sleepcheck.Load(d.files.Reports)
 	if err != nil || len(kept) != 1 || kept[0].Depth != sleep.DepthShallow {
 		t.Errorf("kept %+v, %v", kept, err)
 	}
@@ -115,9 +119,7 @@ func TestAWakeWithoutASleepBeforeItReportsNothing(t *testing.T) {
 	probe := &script{shots: []sleepcheck.Snapshot{reading(0, 50_000_000), reading(1, 50_000_000)}}
 	d := start(t, probe)
 	d.fake.PrepareForSleep(t, false)
-	d.fake.PrepareForSleep(t, true)
-	waittest.Until(t, func() bool { return d.fake.Inhibitors.Load() == 0 }, "the inhibitor released for the sleep")
-	d.clock.set(slept.Add(time.Hour))
+	d.sleep(t, slept.Add(time.Hour))
 	d.fake.PrepareForSleep(t, false)
 	got := d.sleeps(t, 1)
 	if !got[0].Slept.Equal(slept) || got[0].Asleep() != time.Hour {
@@ -127,7 +129,7 @@ func TestAWakeWithoutASleepBeforeItReportsNothing(t *testing.T) {
 
 func TestTheKeptSleepsAreServedFromTheStart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sleeps")
-	r := sleepcheck.Assess(reading(0, 50_000_000), reading(1, 49_000_000))
+	r := sleepcheck.Assess(reading(0, 50_000_000), nil, reading(1, 49_000_000))
 	if _, err := sleepcheck.Record(path, nil, r); err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +137,7 @@ func TestTheKeptSleepsAreServedFromTheStart(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- run(ctx, fake.Bus.Conn(t), &script{}, path, slog.New(slog.NewTextHandler(io.Discard, nil)), time.Now)
+		done <- run(ctx, fake.Bus.Conn(t), &script{}, Files{Reports: path, Hibernating: filepath.Join(t.TempDir(), "hibernating")}, slog.New(slog.NewTextHandler(io.Discard, nil)), time.Now)
 	}()
 	client := sleep.NewClient(fake.Bus.Conn(t))
 	waittest.Until(t, func() bool {
@@ -145,5 +147,51 @@ func TestTheKeptSleepsAreServedFromTheStart(t *testing.T) {
 	cancel()
 	if err := waittest.For(t, done, "sleepd to end"); err != nil {
 		t.Errorf("sleepd ended with %v", err)
+	}
+}
+
+func (d *daemon) sleep(t *testing.T, until time.Time) {
+	t.Helper()
+	d.fake.PrepareForSleep(t, true)
+	waittest.Until(t, func() bool { return d.fake.Inhibitors.Load() == 0 }, "the inhibitor released for the sleep")
+	d.clock.set(until)
+}
+
+func (d *daemon) hibernate(t *testing.T, at time.Time, s sleepcheck.Snapshot) {
+	t.Helper()
+	s.At = at
+	raw, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(d.files.Hibernating, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestASuspendThenHibernateIsReportedUpToTheHibernation(t *testing.T) {
+	probe := &script{shots: []sleepcheck.Snapshot{reading(0, 50_000_000), reading(0, 47_500_000)}}
+	d := start(t, probe)
+	d.sleep(t, slept.Add(220*time.Minute))
+	d.hibernate(t, slept.Add(time.Hour), reading(0, 47_600_000))
+	d.fake.PrepareForSleep(t, false)
+	got := d.sleeps(t, 1)[0]
+	if mw, ok := got.Drained(); !ok || mw != 2400 || got.Asleep() != time.Hour || got.Hibernated != 160*time.Minute {
+		t.Errorf("the sleep reads %+v, want an hour shallow drawing 2400 mW, then 160 min hibernated", got)
+	}
+	if _, err := os.Stat(d.files.Hibernating); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the hibernation's snapshot is left behind for the next sleep: %v", err)
+	}
+}
+
+func TestAHibernationFromAnEarlierSleepIsNotThisOnes(t *testing.T) {
+	probe := &script{shots: []sleepcheck.Snapshot{reading(0, 50_000_000), reading(0, 47_600_000)}}
+	d := start(t, probe)
+	d.hibernate(t, slept.Add(-time.Hour), reading(0, 49_000_000))
+	d.sleep(t, slept.Add(time.Hour))
+	d.fake.PrepareForSleep(t, false)
+	got := d.sleeps(t, 1)[0]
+	if mw, ok := got.Drained(); !ok || mw != 2400 || got.Asleep() != time.Hour || got.Hibernated != 0 {
+		t.Errorf("the sleep reads %+v, want the whole hour drawing 2400 mW and no hibernation", got)
 	}
 }

@@ -33,6 +33,9 @@ func appendSleep(out []byte, r sleep.Report, loc *time.Location) []byte {
 	if mw, ok := r.Drain.Milliwatts(); ok {
 		out = fmt.Appendf(out, ", drew %d mW", mw)
 	}
+	if r.Hibernated > 0 {
+		out = fmt.Appendf(out, ", then hibernated for %s", r.Hibernated.Round(time.Minute))
+	}
 	out = append(out, '\n')
 	if len(r.Blockers) > 0 {
 		out = fmt.Appendf(out, "    kept shallow by %s\n", strings.Join(r.Blockers, ", "))

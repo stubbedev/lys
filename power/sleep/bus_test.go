@@ -2,6 +2,7 @@ package sleep_test
 
 import (
 	"context"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -20,7 +21,7 @@ var slept = time.Date(2026, 11, 20, 23, 0, 0, 0, time.UTC)
 func shallow() sleep.Report {
 	return sleep.Report{
 		Slept: slept, Woke: slept.Add(6 * time.Hour), Depth: sleep.DepthShallow, DeepShare: 0.3,
-		Drain: sleep.Drew(1400), Blockers: []string{"USB2PLL_OFF_STS"}, WokenBy: []string{"PNP0C0D:00"},
+		Drain: sleep.Drew(1400), Blockers: []string{"USB2PLL_OFF_STS"}, WokenBy: []string{"PNP0C0D:00"}, Hibernated: 150 * time.Minute,
 	}
 }
 
@@ -72,6 +73,8 @@ func TestAReportThatContradictsItselfIsRefused(t *testing.T) {
 		"unknown depth":        {Depth: "sound"},
 		"share above one":      {Depth: "deep", DeepShare: 1.5},
 		"an unknown drain":     {Depth: "deep", DrainMilliwatts: 300},
+		"hibernated backwards": {Depth: "deep", Hibernated: -1},
+		"hibernated for ages":  {Depth: "deep", Hibernated: math.MaxInt64},
 	} {
 		if r, err := sleep.FromWire(w); err == nil {
 			t.Errorf("%s: FromWire = %+v, want an error", name, r)

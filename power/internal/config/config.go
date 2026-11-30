@@ -253,6 +253,12 @@ func (p Paths) SleepsPath() string {
 	return filepath.Join(p.StateDir, "sleeps")
 }
 
+// HibernatingPath holds the snapshot lys-power-sleep-hook took as the
+// system went on to hibernate, until the sleep's report takes it.
+func (p Paths) HibernatingPath() string {
+	return filepath.Join(p.StateDir, "hibernating")
+}
+
 // FullNowPath is the charge-to-full request flag.
 func (p Paths) FullNowPath() string {
 	return filepath.Join(p.RuntimeDir, "full-now")

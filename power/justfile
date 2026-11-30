@@ -33,7 +33,7 @@ build:
 # Build the release binary into dist/, as the archive and the Debian and RPM
 # packages ship it.
 dist:
-    just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-power
+    just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-power ./cmd/lys-power-sleep-hook
 
 # Format every Go source in place (gofumpt and gci via golangci-lint).
 fmt:
@@ -47,7 +47,7 @@ archive version arch=arch() dist="dist":
     staging="lys-power-{{ version }}-{{ arch }}-linux"
     rm -rf "${staging}"
     mkdir -p "${staging}"
-    cp "{{ dist }}/lys-power" LICENSE \
+    cp "{{ dist }}/lys-power" "{{ dist }}/lys-power-sleep-hook" LICENSE \
         dist/lys-power.service \
         dist/lys-power-brightness.service \
         dist/lys-power-attention.service \
@@ -103,5 +103,11 @@ smoke-test package:
 
     [[ ! -e /etc/systemd/system/graphical.target.wants/lys-power.service ]] || fail "installing enabled lys-power.service"
     [[ ! -e /etc/systemd/user/graphical-session.target.wants/lys-power-brightness.service ]] || fail "installing enabled lys-power-brightness.service"
+
+    [[ -x /usr/lib/systemd/system-sleep/lys-power ]] || fail "the systemd-sleep hook /usr/lib/systemd/system-sleep/lys-power is missing"
+    status=0
+    out="$(/usr/lib/systemd/system-sleep/lys-power pre 2>&1)" || status=$?
+    [[ ${status} -eq 1 && ${out} == *"want pre or post and the sleep operation"* ]] ||
+        fail "the systemd-sleep hook called without its operation exited ${status}: ${out@Q}"
 
     echo "smoke test: {{ package }} installs and runs"

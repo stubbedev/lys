@@ -7542,6 +7542,23 @@
       "testing"
     ]
   },
+  "power/cmd/lys-power-sleep-hook": {
+    "imports": [
+      "power/internal/config",
+      "power/internal/sleepcheck",
+      "power/internal/supply"
+    ],
+    "external": [
+      "fmt",
+      "os",
+      "time"
+    ],
+    "testExternal": [
+      "errors",
+      "io/fs",
+      "testing"
+    ]
+  },
   "power/energy": {
     "imports": [
       "lib/dbusx",
@@ -8053,6 +8070,7 @@
       "os",
       "path/filepath",
       "slices",
+      "strconv",
       "strings",
       "time"
     ],
@@ -8082,7 +8100,9 @@
       "lib/waittest"
     ],
     "testExternal": [
+      "encoding/json",
       "io",
+      "io/fs",
       "path/filepath",
       "sync",
       "testing"
@@ -8239,6 +8259,7 @@
     "external": [
       "context",
       "fmt",
+      "math",
       "slices",
       "sync",
       "time"

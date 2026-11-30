@@ -1,8 +1,9 @@
-// Package sleepcheck judges a sleep from two snapshots of the machine, one
-// as it goes to sleep and one as it wakes: the platform's deepest-state
-// residency counter, the battery's energy and the kernel's wakeup sources.
-// Assess is pure; Probe reads the snapshots from sysfs and debugfs under
-// an injected root.
+// Package sleepcheck judges a sleep from snapshots of the machine, one as
+// it goes to sleep, one as it wakes and, when it went on to hibernate, one
+// a systemd-sleep hook took as it did: the platform's deepest-state
+// residency counter, the battery's energy, the kernel's wakeup sources and
+// the platform's S0ix blocker counters. Assess is pure; Probe reads the
+// snapshots from sysfs and debugfs under an injected root.
 package sleepcheck
 
 import (
@@ -34,25 +35,38 @@ type Residency struct {
 
 // Snapshot is the machine at one moment. Residency and Energy are nil
 // where the platform has no such counter; Energy is in µWh. Wakeups maps
-// each wakeup source to its wakeup count. Blockers are the deepest
-// state's requirements the platform reports unmet.
+// each wakeup source to its wakeup count, S0ixBlocks each element the
+// platform counts S0ix blocks of to the times it kept the platform out of
+// S0ix; S0ixBlocks is nil where the platform keeps no such count.
 type Snapshot struct {
-	At        time.Time
-	OnBattery bool
-	Residency *Residency
-	Energy    *uint64
-	Wakeups   map[string]uint64
-	Blockers  []string
+	At         time.Time
+	OnBattery  bool
+	Residency  *Residency
+	Energy     *uint64
+	Wakeups    map[string]uint64
+	S0ixBlocks map[string]uint64
 }
 
-// Assess judges the sleep between before and after.
-func Assess(before, after Snapshot) sleep.Report {
+// Assess judges the sleep from before to after. When hibernating, taken
+// between them, says the sleep went on to hibernate, the sleep is judged
+// up to hibernating and the rest of it is the time hibernated; a
+// hibernating snapshot from outside the sleep is from another one.
+func Assess(before Snapshot, hibernating *Snapshot, after Snapshot) sleep.Report {
+	if hibernating == nil || hibernating.At.Before(before.At) || hibernating.At.After(after.At) {
+		return assess(before, after)
+	}
+	r := assess(before, *hibernating)
+	r.Hibernated = after.At.Sub(hibernating.At).Truncate(time.Microsecond)
+	return r
+}
+
+func assess(before, after Snapshot) sleep.Report {
 	r := sleep.Report{
 		Slept:    before.At.UTC().Truncate(time.Microsecond),
 		Woke:     after.At.UTC().Truncate(time.Microsecond),
 		Depth:    sleep.DepthUnmeasured,
-		Blockers: after.Blockers,
-		WokenBy:  wokenBy(before.Wakeups, after.Wakeups),
+		Blockers: risen(before.S0ixBlocks, after.S0ixBlocks),
+		WokenBy:  risen(before.Wakeups, after.Wakeups),
 	}
 	asleep := r.Asleep()
 	if asleep < sleep.MinSleep {
@@ -83,7 +97,10 @@ func drainMilliwatts(microwattHours uint64, asleep time.Duration) uint64 {
 	return microwattHours * uint64(time.Hour/time.Millisecond) / intconv.Must[uint64](asleep.Milliseconds()) / 1000
 }
 
-func wokenBy(before, after map[string]uint64) []string {
+func risen(before, after map[string]uint64) []string {
+	if before == nil {
+		return nil
+	}
 	type fired struct {
 		name  string
 		times uint64

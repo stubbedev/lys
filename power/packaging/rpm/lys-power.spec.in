@@ -30,6 +30,7 @@ The package enables nothing: start the system service with systemctl enable --no
 %install
 install -d %{buildroot}%{_bindir}
 install -m 0755 lys-power %{buildroot}%{_bindir}/
+install -D -m 0755 lys-power-sleep-hook %{buildroot}%{_systemd_util_dir}/system-sleep/lys-power
 
 install -d %{buildroot}%{_unitdir}
 install -m 0644 lys-power.service %{buildroot}%{_unitdir}/
@@ -63,6 +64,7 @@ install -D -m 0644 dev.stubbe.lys.Sleep1.conf %{buildroot}%{_datadir}/dbus-1/sys
 %files
 %license LICENSE
 %{_bindir}/lys-power
+%{_systemd_util_dir}/system-sleep/lys-power
 %{_unitdir}/lys-power.service
 %{_userunitdir}/lys-power-brightness.service
 %{_userunitdir}/lys-power-attention.service

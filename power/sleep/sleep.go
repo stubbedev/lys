@@ -1,12 +1,13 @@
 // Package sleep is lys-power's report on each sleep the system took: how
 // much of it was spent in the platform's deepest idle state, the battery it
-// drained, the devices that kept it shallow and those that woke it, and the
-// system-bus contract that publishes the last few reports as the Sleeps
+// drained, the devices that kept it shallow and those that woke it, how long
+// it then hibernated, and the system-bus contract that publishes the last few reports as the Sleeps
 // property of dev.stubbe.lys.Sleep1, with its PropertiesChanged.
 package sleep
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"time"
 
@@ -36,8 +37,7 @@ const (
 type Depth uint8
 
 // The depths. DepthUnmeasured is a sleep too short to judge, on a platform
-// without a residency counter, or one whose counter started over, as
-// after a hibernation.
+// without a residency counter, or one whose counter started over.
 const (
 	DepthUnmeasured Depth = iota + 1
 	DepthDeep
@@ -75,21 +75,24 @@ func Drew(milliwatts uint64) Drain { return Drain{milliwatts: milliwatts, known:
 // Milliwatts is the drain, and whether it is known.
 func (d Drain) Milliwatts() (uint64, bool) { return d.milliwatts, d.known }
 
-// Report is one sleep. DeepShare is the share of it spent in the deepest
-// idle state, meaningful unless Depth is DepthUnmeasured. Blockers are
-// the platform's requirements for that state left unmet, WokenBy the
-// wakeup sources that fired during it, most first.
+// Report is one sleep, from Slept until Woke, when the system woke or
+// went on to hibernate. DeepShare is the share of it spent in the deepest
+// idle state, meaningful unless Depth is DepthUnmeasured. Blockers are the
+// elements that kept the platform out of that state during it, WokenBy the
+// wakeup sources that fired during it, most first. Hibernated is how long
+// the system then stayed hibernated, none after a sleep that woke.
 type Report struct {
-	Slept     time.Time
-	Woke      time.Time
-	Depth     Depth
-	DeepShare float64
-	Drain     Drain
-	Blockers  []string
-	WokenBy   []string
+	Slept      time.Time
+	Woke       time.Time
+	Depth      Depth
+	DeepShare  float64
+	Drain      Drain
+	Blockers   []string
+	WokenBy    []string
+	Hibernated time.Duration
 }
 
-// Asleep is how long the sleep lasted.
+// Asleep is how long the sleep lasted, the hibernation after it left out.
 func (r Report) Asleep() time.Duration { return r.Woke.Sub(r.Slept) }
 
 // Drained is the drain of a sleep worth telling the user about: one that
@@ -99,7 +102,8 @@ func (r Report) Drained() (milliwatts uint64, ok bool) {
 	return mw, known && r.Depth == DepthShallow
 }
 
-// Wire is a report as it travels on the bus and is kept on disk.
+// Wire is a report as it travels on the bus and is kept on disk, its
+// times in microseconds.
 type Wire struct {
 	Slept           int64
 	Woke            int64
@@ -109,6 +113,7 @@ type Wire struct {
 	DrainKnown      bool
 	Blockers        []string
 	WokenBy         []string
+	Hibernated      int64
 }
 
 // ToWire is r on the wire.
@@ -117,6 +122,7 @@ func ToWire(r Report) Wire {
 	return Wire{
 		Slept: r.Slept.UnixMicro(), Woke: r.Woke.UnixMicro(), Depth: r.Depth.String(), DeepShare: r.DeepShare,
 		DrainMilliwatts: mw, DrainKnown: known, Blockers: nonNil(r.Blockers), WokenBy: nonNil(r.WokenBy),
+		Hibernated: r.Hibernated.Microseconds(),
 	}
 }
 
@@ -136,7 +142,13 @@ func FromWire(w Wire) (Report, error) {
 	if !w.DrainKnown && w.DrainMilliwatts != 0 {
 		return Report{}, fmt.Errorf("sleep from %s: a drain of %d mW marked unknown", slept, w.DrainMilliwatts)
 	}
-	r := Report{Slept: slept, Woke: woke, Depth: depth, DeepShare: w.DeepShare, Blockers: orNil(w.Blockers), WokenBy: orNil(w.WokenBy)}
+	if w.Hibernated < 0 || w.Hibernated > time.Duration(math.MaxInt64).Microseconds() {
+		return Report{}, fmt.Errorf("sleep from %s: hibernated for %d µs, not a duration", slept, w.Hibernated)
+	}
+	r := Report{
+		Slept: slept, Woke: woke, Depth: depth, DeepShare: w.DeepShare, Blockers: orNil(w.Blockers), WokenBy: orNil(w.WokenBy),
+		Hibernated: time.Duration(w.Hibernated) * time.Microsecond,
+	}
 	if w.DrainKnown {
 		r.Drain = Drew(w.DrainMilliwatts)
 	}

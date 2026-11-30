@@ -240,7 +240,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() 
 		go func() {
 			defer close(sleepDone)
 			probe := sleepcheck.Probe{Sys: cfg.SysDir, Supply: supply.Supply{Dir: cfg.SupplyDir}}
-			if err := sleepd.Run(sleepCtx, conn, probe, cfg.SleepsPath(), log); err != nil {
+			if err := sleepd.Run(sleepCtx, conn, probe, sleepd.Files{Reports: cfg.SleepsPath(), Hibernating: cfg.HibernatingPath()}, log); err != nil {
 				log.Error("sleep reports stopped", "err", err)
 			}
 		}()

@@ -66,6 +66,7 @@ in {
       environment.systemPackages = [cfg.package];
       systemd.packages = [cfg.package];
       systemd.tmpfiles.packages = [cfg.package];
+      environment.etc."systemd/system-sleep/lys-power".source = "${cfg.package}/lib/systemd/system-sleep/lys-power";
       services.dbus.packages = [cfg.package];
       security.polkit.enable = lib.mkDefault true;
       systemd.services.lys-power = {

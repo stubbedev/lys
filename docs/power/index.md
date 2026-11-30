@@ -307,10 +307,21 @@ system wakes. A sleep of at least ten minutes that spent less than 90% of its
 time in the deepest state is shallow; one that started and ended on battery
 has its drain, the energy it used divided by the time asleep. The devices that
 woke the system are the wakeup sources that fired during the sleep, the most
-often first; on Intel platforms the elements `pmc_core`'s
-`substate_requirements` reports required and unmet are what kept it shallow.
-A sleep that resumed from hibernation, whose counter started over, or a
-platform without a counter, is not judged.
+often first; on Intel platforms that have `pmc_core`'s `s0ix_blocker`
+counters (Lunar Lake and later), the elements whose counters rose during the
+sleep are what kept it shallow, the most often first. `substate_requirements`
+is not read for this: its Status column latches on every Package C10 entry,
+awake ones after resume included, so it cannot say what was unmet while
+asleep. The notification names the first three and counts the rest;
+`lys-power status` lists them all.
+
+A suspend-then-hibernate is judged up to the hibernation: lys-power's
+systemd-sleep hook (`/usr/lib/systemd/system-sleep/lys-power`, or
+`/etc/systemd/system-sleep/lys-power` on NixOS) snapshots the battery and
+residency just before the machine hibernates, so the report's duration,
+share and drain are the s2idle phase's, and the time spent hibernated is
+reported beside them, never averaged in. A sleep whose counter started over,
+or a platform without a counter, is not judged.
 
 The last ten sleeps are kept in `/var/lib/lys-power/sleeps`, printed by
 `lys-power status`, and published as the `Sleeps` property of
@@ -520,7 +531,8 @@ file in place; the check starts it only once lys-shell's `attention` is on.
 
 The `.deb` and `.rpm` on the
 [latest release](https://github.com/stubbedev/lys/releases/latest) install
-`/usr/bin/lys-power`, the unit `lys-power.service`, the user units
+`/usr/bin/lys-power`, the systemd-sleep hook
+`/usr/lib/systemd/system-sleep/lys-power`, the unit `lys-power.service`, the user units
 `lys-power-brightness.service` and `lys-power-attention.service` with its
 session bus activation file `dev.stubbe.lys.Attention1.service`, the tmpfiles rule `lys-power.conf`, the
 system bus policies `dev.stubbe.lys.Energy1.conf` and
@@ -535,7 +547,8 @@ systemctl --user enable --now lys-power-brightness   # automatic brightness, opt
 ```
 
 The tarball `lys-power-<version>-<arch>-linux.tar.gz` holds the same files.
-Install the binary as `/usr/bin/lys-power`, the unit under
+Install the binary as `/usr/bin/lys-power`, `lys-power-sleep-hook` as
+`/usr/lib/systemd/system-sleep/lys-power`, the unit under
 `/usr/lib/systemd/system/`, `lys-power-brightness.service` under
 `/usr/lib/systemd/user/`, `lys-power.tmpfiles` as
 `/usr/lib/tmpfiles.d/lys-power.conf`, `dev.stubbe.lys.Energy1.conf`,

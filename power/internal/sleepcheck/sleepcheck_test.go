@@ -1,6 +1,7 @@
 package sleepcheck
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -23,7 +24,7 @@ func TestADeepSleepIsDeepWithItsDrainAndNothingToReport(t *testing.T) {
 	woke := slept.Add(8 * time.Hour)
 	before := snap(slept, 1_000_000, 50_000_000)
 	after := snap(woke, 1_000_000+uint64((7*time.Hour+50*time.Minute).Microseconds()), 49_200_000)
-	r := Assess(before, after)
+	r := Assess(before, nil, after)
 	if r.Depth != sleep.DepthDeep {
 		t.Fatalf("a sleep 98%% in the deepest state is %s", r.Depth)
 	}
@@ -43,8 +44,9 @@ func TestAShallowSleepOnBatteryIsReportedWithItsDrainRate(t *testing.T) {
 	before.Wakeups = map[string]uint64{"PNP0C0D:00": 3, "0000:00:14.0": 10, "ACPI0003:00": 1}
 	after := snap(slept.Add(4*time.Hour), 5_000_000+uint64(time.Hour.Microseconds()), 44_000_000)
 	after.Wakeups = map[string]uint64{"PNP0C0D:00": 4, "0000:00:14.0": 13, "ACPI0003:00": 1, "rtc0": 1}
-	after.Blockers = []string{"USB2PLL_OFF_STS"}
-	r := Assess(before, after)
+	before.S0ixBlocks = map[string]uint64{"XHCI_D3_STS": 40, "USB3_PLL_OFF_STS": 7, "CSE_PGD0_PG_STS": 3}
+	after.S0ixBlocks = map[string]uint64{"XHCI_D3_STS": 52, "USB3_PLL_OFF_STS": 7, "CSE_PGD0_PG_STS": 4, "pmc1/XHCI_D3_STS": 2}
+	r := Assess(before, nil, after)
 	if r.Depth != sleep.DepthShallow || r.DeepShare != 0.25 {
 		t.Fatalf("a sleep a quarter in the deepest state is %s at %v", r.Depth, r.DeepShare)
 	}
@@ -54,8 +56,66 @@ func TestAShallowSleepOnBatteryIsReportedWithItsDrainRate(t *testing.T) {
 	if want := []string{"0000:00:14.0", "PNP0C0D:00", "rtc0"}; !slices.Equal(r.WokenBy, want) {
 		t.Errorf("woken by %v, want %v, the most often first", r.WokenBy, want)
 	}
-	if !slices.Equal(r.Blockers, after.Blockers) {
-		t.Errorf("blockers %v", r.Blockers)
+	if want := []string{"XHCI_D3_STS", "pmc1/XHCI_D3_STS", "CSE_PGD0_PG_STS"}; !slices.Equal(r.Blockers, want) {
+		t.Errorf("kept shallow by %v, want %v: the elements that blocked S0ix during the sleep, the most often first", r.Blockers, want)
+	}
+}
+
+func TestOnlyBlocksCountedAcrossTheSleepAreBlockers(t *testing.T) {
+	long := slept.Add(4 * time.Hour)
+	blocked := map[string]uint64{"XHCI_D3_STS": 9, "AON3_OFF_STS": 2}
+	for _, tc := range []struct {
+		name          string
+		before, after map[string]uint64
+	}{
+		{"read only after waking", nil, blocked},
+		{"no counter on the platform", nil, nil},
+		{"nothing blocked during the sleep", blocked, blocked},
+		{"the counters started over", map[string]uint64{"XHCI_D3_STS": 90, "AON3_OFF_STS": 20}, blocked},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before, after := snap(slept, 0, 50_000_000), snap(long, 0, 49_000_000)
+			before.S0ixBlocks, after.S0ixBlocks = tc.before, tc.after
+			if r := Assess(before, nil, after); r.Blockers != nil {
+				t.Errorf("kept shallow by %v, want nothing", r.Blockers)
+			}
+		})
+	}
+}
+
+func TestASuspendThenHibernateIsJudgedUpToTheHibernation(t *testing.T) {
+	hibernated := slept.Add(time.Hour)
+	woke := hibernated.Add(160 * time.Minute)
+	before := snap(slept, 0, 50_000_000)
+	before.S0ixBlocks = map[string]uint64{"XHCI_D3_STS": 1}
+	hibernating := snap(hibernated, 0, 47_600_000)
+	hibernating.Wakeups = map[string]uint64{"alarmtimer.0.auto": 1}
+	hibernating.S0ixBlocks = map[string]uint64{"XHCI_D3_STS": 30}
+	after := snap(woke, 0, 47_500_000)
+	after.Wakeups = map[string]uint64{"alarmtimer.0.auto": 1, "PNP0C0C:00": 1}
+	after.S0ixBlocks = map[string]uint64{}
+
+	r := Assess(before, &hibernating, after)
+	if !r.Slept.Equal(slept) || !r.Woke.Equal(hibernated) || r.Asleep() != time.Hour || r.Hibernated != 160*time.Minute {
+		t.Errorf("slept %s to %s, then hibernated %s; want the hour of suspend, then 160 min hibernated", r.Slept, r.Woke, r.Hibernated)
+	}
+	if mw, ok := r.Drained(); !ok || mw != 2400 || r.Depth != sleep.DepthShallow || r.DeepShare != 0 {
+		t.Errorf("drained %d mW (%v) at %s, %v; want the suspend's 2.4 Wh over its hour, shallow", mw, ok, r.Depth, r.DeepShare)
+	}
+	if !slices.Equal(r.WokenBy, []string{"alarmtimer.0.auto"}) || !slices.Equal(r.Blockers, []string{"XHCI_D3_STS"}) {
+		t.Errorf("woken by %v, kept shallow by %v; want the suspend's", r.WokenBy, r.Blockers)
+	}
+
+	plain := Assess(before, nil, after)
+	if plain.Asleep() != woke.Sub(slept) || plain.Hibernated != 0 {
+		t.Errorf("without a hibernation the sleep lasts %s, hibernated %s; want the whole span and none", plain.Asleep(), plain.Hibernated)
+	}
+	for name, at := range map[string]time.Time{"before the sleep": slept.Add(-time.Hour), "after it": woke.Add(time.Minute)} {
+		stale := hibernating
+		stale.At = at
+		if r := Assess(before, &stale, after); !reflect.DeepEqual(r, plain) {
+			t.Errorf("a hibernation %s changes the report to %+v, want %+v", name, r, plain)
+		}
 	}
 }
 
@@ -82,7 +142,7 @@ func TestWhatCannotBeJudgedIsNeverReported(t *testing.T) {
 		{"woke before it slept", snap(slept, 0, 50_000_000), snap(slept.Add(-time.Hour), shallow, 40_000_000), sleep.DepthUnmeasured, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := Assess(tc.before, tc.after)
+			r := Assess(tc.before, nil, tc.after)
 			if r.Depth != tc.depth {
 				t.Errorf("depth %s, want %s", r.Depth, tc.depth)
 			}
@@ -96,26 +156,44 @@ func TestWhatCannotBeJudgedIsNeverReported(t *testing.T) {
 	}
 }
 
-const tigerLakeSubstates = `                         Element |    S0i2.0 |    S0i3.0 |    S0i2.1 |    S0i3.1 |    S0i3.2 |    Status |
-                 USB2PLL_OFF_STS |  Required |  Required |  Required |  Required |  Required |       Yes |
-     PCIe/USB3.1_Gen2PLL_OFF_STS |  Required |  Required |  Required |  Required |  Required |           |
-          PCIe_Gen3PLL_OFF_STS |  Required |  Required |  Required |  Required |  Required |       Yes |
-                  OPIOPLL_OFF_STS |  Required |  Required |  Required |  Required |  Required |       Yes |
-                      MAIN_PG_STS |           |           |           |           |           |           |
-                   ISH_VNNAON_REQ |           |  Required |           |  Required |  Required |           |
-`
+const s0ixBlockerLine = "PMC%d:%-30s %-30d\n"
 
-func TestTheBlockersAreTheRequiredElementsLeftUnmet(t *testing.T) {
-	got, err := ParseSubstateRequirements(tigerLakeSubstates)
+func lunarLakeS0ixBlocker(counts ...int32) string {
+	elements := []string{"XHCI_PGD0_PG_STS", "Memory", "PSF0", "XHCI_D3_STS", "USB3_PLL_OFF_STS", "D2D_NOC_DISP_EDP_QACTIVE_REQ_STS_31", "Int_Timer_SS_Wake5_STS"}
+	var b strings.Builder
+	for i, e := range elements {
+		fmt.Fprintf(&b, s0ixBlockerLine, 0, e, counts[i])
+	}
+	return b.String()
+}
+
+func TestTheS0ixBlocksAreReadPerElementWithCleanNames(t *testing.T) {
+	got, err := ParseS0ixBlocks(lunarLakeS0ixBlocker(0, 3, 0, 1200, 7, 0, -2) + fmt.Sprintf(s0ixBlockerLine, 2, "XHCI_D3_STS", 5))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"PCIe/USB3.1_Gen2PLL_OFF_STS", "ISH_VNNAON_REQ"}; !slices.Equal(got, want) {
-		t.Errorf("blockers %v, want %v", got, want)
+	want := map[string]uint64{
+		"XHCI_PGD0_PG_STS": 0, "Memory": 3, "PSF0": 0, "XHCI_D3_STS": 1200, "USB3_PLL_OFF_STS": 7,
+		"D2D_NOC_DISP_EDP_QACTIVE_REQ_STS_31": 0, "Int_Timer_SS_Wake5_STS": 1<<32 - 2, "pmc2/XHCI_D3_STS": 5,
 	}
-	for _, bad := range []string{"", "Name | S0i3.0 |\n", "Element | S0i3.0 | Status |\nX | Required |\n"} {
-		if got, err := ParseSubstateRequirements(bad); err == nil {
-			t.Errorf("ParseSubstateRequirements(%q) = %v, want an error", bad, got)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ParseS0ixBlocks = %v, want %v", got, want)
+	}
+	if got, err := ParseS0ixBlocks(""); err != nil || len(got) != 0 {
+		t.Errorf("an empty s0ix_blocker = %v, %v; want no elements", got, err)
+	}
+	for _, bad := range []string{
+		"PMC0:XHCI_D3_STS\n",
+		"XHCI_D3_STS 3\n",
+		"PMC0: 3\n",
+		"PMCx:XHCI_D3_STS 3\n",
+		"PMC0:XHCI_D3_STS many\n",
+		"PMC0:XHCI_D3_STS 4294967295\n",
+		"PMC0:XHCI_D3_STS 3\n\n",
+		"PMC0:XHCI_D3_STS 3\nPMC0:XHCI_D3_STS 4\n",
+	} {
+		if got, err := ParseS0ixBlocks(bad); err == nil {
+			t.Errorf("ParseS0ixBlocks(%q) = %v, want an error", bad, got)
 		}
 	}
 }
@@ -138,7 +216,7 @@ func TestProbeReadsTheCountersTheMachineHas(t *testing.T) {
 	write(t, sys, map[string]string{
 		lpitPath:                            "123456\n",
 		slpS0Path:                           "999\n",
-		substatesPath:                       tigerLakeSubstates,
+		s0ixBlockPath:                       lunarLakeS0ixBlocker(0, 3, 0, 1200, 7, 0, 0),
 		"class/wakeup/wakeup0/name":         "PNP0C0D:00\n",
 		"class/wakeup/wakeup0/wakeup_count": "2\n",
 		"class/wakeup/wakeup1/name":         "0000:00:14.0\n",
@@ -151,8 +229,11 @@ func TestProbeReadsTheCountersTheMachineHas(t *testing.T) {
 	}
 	want := Snapshot{
 		At: slept, OnBattery: true, Residency: &Residency{CounterLPIT, 123456}, Energy: new(uint64(41000000)),
-		Wakeups:  map[string]uint64{"PNP0C0D:00": 2, "0000:00:14.0": 7},
-		Blockers: []string{"PCIe/USB3.1_Gen2PLL_OFF_STS", "ISH_VNNAON_REQ"},
+		Wakeups: map[string]uint64{"PNP0C0D:00": 2, "0000:00:14.0": 7},
+		S0ixBlocks: map[string]uint64{
+			"XHCI_PGD0_PG_STS": 0, "Memory": 3, "PSF0": 0, "XHCI_D3_STS": 1200, "USB3_PLL_OFF_STS": 7,
+			"D2D_NOC_DISP_EDP_QACTIVE_REQ_STS_31": 0, "Int_Timer_SS_Wake5_STS": 0,
+		},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Snapshot = %+v, want %+v", got, want)
@@ -173,7 +254,7 @@ func TestProbeOnAMachineWithoutCountersMeasuresNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Residency != nil || got.Energy != nil || got.OnBattery || len(got.Wakeups) != 0 || got.Blockers != nil {
+	if got.Residency != nil || got.Energy != nil || got.OnBattery || len(got.Wakeups) != 0 || got.S0ixBlocks != nil {
 		t.Errorf("a desktop without counters reads %+v", got)
 	}
 }
@@ -194,7 +275,7 @@ func TestTheHistoryKeepsTheLastFewSleeps(t *testing.T) {
 	}
 	var kept []sleep.Report
 	for i := range sleep.Kept + 3 {
-		r := Assess(snap(slept.Add(time.Duration(i)*24*time.Hour), 0, 50_000_000), snap(slept.Add(time.Duration(i)*24*time.Hour+time.Hour), 1000, 49_000_000))
+		r := Assess(snap(slept.Add(time.Duration(i)*24*time.Hour), 0, 50_000_000), nil, snap(slept.Add(time.Duration(i)*24*time.Hour+time.Hour), 1000, 49_000_000))
 		if kept, err = Record(path, kept, r); err != nil {
 			t.Fatal(err)
 		}
