@@ -164,6 +164,14 @@ type node struct {
 	// styledBelow is set once any descendant has computed a style, so a
 	// restyle walk skips subtrees nothing in has styled yet.
 	styledBelow bool
+	// lazyKid is where a lazy column's child stands (lazy.go).
+	lazyKid lazyState
+	// lags is set on a box whose children lag behind its moves,
+	// shiftSeen is the box's lag a child last took in, and shifts counts
+	// the moves a box visited the child for (scrollshift.go).
+	lags      bool
+	shiftSeen viewShift
+	shifts    int
 
 	// relayout is set while the widget's own layout may have changed
 	// since it last laid its parts out whole (its measure or cascade went
@@ -774,13 +782,27 @@ func (n *node) arrangeCount() int { return n.arranges }
 // answer: the layout work a frame gate counts, read before and after
 // the frame.
 func MeasureCount(root Widget) int {
-	n := 0
+	return sumNodes(root, func(n *node) int { return n.measureMisses })
+}
+
+// RestyleCount is how many times root's widgets computed their style,
+// shared or cascaded: the styling work a frame gate counts, read before
+// and after the frame.
+func RestyleCount(root Widget) int { return sumNodes(root, func(n *node) int { return n.restyles }) }
+
+// ArrangeCount is how many times root's widgets were arranged: the
+// layout work a frame gate counts, read before and after the frame.
+func ArrangeCount(root Widget) int { return sumNodes(root, func(n *node) int { return n.arranges }) }
+
+// sumNodes adds up count over the nodes of root's tree.
+func sumNodes(root Widget, count func(*node) int) int {
+	sum := 0
 	walkTree(root, func(w Widget, _ int) {
-		if wn := nodeOf(w); wn != nil {
-			n += wn.measureMisses
+		if n := nodeOf(w); n != nil {
+			sum += count(n)
 		}
 	})
-	return n
+	return sum
 }
 
 func (n *node) restyleCount() int { return n.restyles }
@@ -1105,7 +1127,7 @@ func HitChild(w Widget, p Point) Widget {
 	if w == nil || !ownVisible(w) {
 		return nil
 	}
-	if n := nodeOf(w); n != nil && n.culled {
+	if n := nodeOf(w); n != nil && (n.settleLag() || n.culled) {
 		n.settleCulled()
 	}
 	return w.HitTest(p)
@@ -1134,7 +1156,7 @@ func PaintChild(cv *render.Canvas, w Widget) {
 		n.shownWalk = damageWalks.Load()
 		return
 	}
-	if n != nil && n.culled {
+	if n != nil && (n.settleLag() || n.culled) {
 		n.settleCulled()
 	}
 	if n != nil && n.layout.maximum != (Size{}) {

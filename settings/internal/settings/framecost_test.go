@@ -319,6 +319,38 @@ func TestScrollAndSwitchFramesDoBoundedWork(t *testing.T) {
 	}
 }
 
+// The first frame of a switch to a page built for it styles and
+// arranges what its view shows, not the whole page (#523): the page's
+// lazy columns hold back what lies past the view, which the frames
+// after lay out, leaving no shown row without its place once the window
+// settles. Budgets are 1.2x the counts measured at the owner's laptop
+// size, where the whole pages took 1,071 and 1,071 (wm-binds) and 1,717
+// and 1,029 (bar).
+func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
+	for _, page := range []struct {
+		id                 string
+		restyles, arranges int
+	}{{"wm-binds", 582, 576}, {"bar", 1254, 448}} {
+		d.input(func() { win.navigate(page.id) })
+		d.frame(t)
+		if got := widget.RestyleCount(win.page); got > page.restyles {
+			t.Errorf("the first frame of %s styled %d widgets, want what its view shows, at most %d", page.id, got, page.restyles)
+		}
+		if got := widget.ArrangeCount(win.page); got > page.arranges {
+			t.Errorf("the first frame of %s arranged %d widgets, want what its view shows, at most %d", page.id, got, page.arranges)
+		}
+		settle(t, d)
+		for _, r := range win.page.rows {
+			if widget.IsVisible(r) && r.Bounds().Empty() {
+				t.Errorf("%s's row %s has no place once the window settled", page.id, r.path)
+			}
+		}
+		win.navigate("launcher")
+		settle(t, d)
+	}
+}
+
 // wheelToEnd scrolls the page open in win from its top to its end a
 // wheel step a frame, the first pass over its rows, drawing each step.
 func wheelToEnd(t *testing.T, d *frames, win *window) scenario {
@@ -501,7 +533,8 @@ func pageOps(t *testing.T, d *frames, win *window) int {
 }
 
 // TestFrameCostReport measures scrolling the longest page, switching
-// between heavy pages, to one shown before and to one built ahead, at
+// between heavy pages, to one shown before, to one built ahead and to
+// each of reportPages built for the switch, at
 // the owner's laptop size and at 1920x1080, on the CPU renderer and on
 // Vulkan when LYS_TEST_GPU names a device (the numbers
 // ui/bench/baseline.md records). It runs only when LYS_FRAMECOST is set:
@@ -524,9 +557,19 @@ func TestFrameCostReport(t *testing.T) {
 			t.Log(tag, first)
 			t.Log(tag, fade)
 			t.Log(tag, typeQuery(t, d, win, "display"))
+			for _, page := range reportPages {
+				win.navigate("osd")
+				settle(t, d)
+				win.drop(page)
+				first, _ := switchTo(t, d, win, page, "osd -> "+page+", new")
+				t.Log(tag, first)
+			}
 		}
 	}
 }
+
+// reportPages are the pages whose first frames cost the most (#523).
+var reportPages = []string{"bar", "thresholds", "launcher", "motion", "wm-pointer", "wm-keyboard", "wm-windows", "launcher-modes", "wm-binds"}
 
 // buildCost is what building a page costs in allocations, and the
 // parses of lys-wm's files and scans of the installed apps it ran.

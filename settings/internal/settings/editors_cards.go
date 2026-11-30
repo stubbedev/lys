@@ -231,6 +231,7 @@ func newCardList(k *kit, s slot, spec cardSpec) *cardList {
 	}
 	c.list = gapBox(widget.Column)
 	c.list.AddClass(spec.look().list)
+	c.list.SetLazy(true)
 	c.Append(c.list, false)
 	c.draft = k.inlineState()
 	addKey := cmp.Or(spec.addKey, "settings-list-add")

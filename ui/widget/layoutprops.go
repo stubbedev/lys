@@ -177,7 +177,7 @@ func computeExpand(s *kidStack, w Widget, set expandSetting, axis Axis) bool {
 	}
 	wants := false
 	s.each(func(kids []Widget) []Widget { return appendKids(w, kids) }, func(c Widget) {
-		if wants || !IsVisible(c) {
+		if wants || heldBack(c) || !IsVisible(c) {
 			return
 		}
 		l := layoutOf(c)

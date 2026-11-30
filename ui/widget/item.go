@@ -930,6 +930,10 @@ func NewItemGroup(items ...Widget) *ItemGroup {
 	return g
 }
 
+// SetLazy lays out only the items through its scroll's view at first,
+// the rest over the frames that follow (Box.SetLazy).
+func (g *ItemGroup) SetLazy(on bool) { g.box.SetLazy(on) }
+
 // Append adds w at the end, after a separator when the group already
 // holds an item.
 func (g *ItemGroup) Append(w Widget) {

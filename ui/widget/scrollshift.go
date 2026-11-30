@@ -1,6 +1,8 @@
 package widget
 
 import (
+	"sort"
+
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/internal/style"
@@ -55,6 +57,98 @@ type viewShift struct{ dx, dy int }
 
 func (s viewShift) moved() bool { return s.dx != 0 || s.dy != 0 }
 
+func (s viewShift) minus(o viewShift) viewShift { return viewShift{s.dx - o.dx, s.dy - o.dy} }
+
+// addLag moves the box's children by dx, dy as far as their fields know:
+// each stands its lag, the box's less what it last took in, from where
+// they say (lag). A box lagging counts among its tree's culled, so a
+// bounds read settles.
+func (b *Box) addLag(dx, dy int) {
+	b.lag.dx += dx
+	b.lag.dy += dy
+	if !b.lag.moved() || b.lags {
+		return
+	}
+	b.lags = true
+	b.scratch().culled++
+}
+
+// endLag drops the box's lag once an arrange placed every child anew.
+func (b *Box) endLag() {
+	b.lag = viewShift{}
+	if b.lags {
+		b.lags = false
+		b.scratch().culled--
+	}
+}
+
+// trueSlot is where the child n of b stands: its slot moved by its lag.
+func (b *Box) trueSlot(n *node) render.Rect {
+	d := b.lag.minus(n.shiftSeen)
+	return shifted(n.slot, d.dx, d.dy)
+}
+
+// lagHost is a container whose children may lag behind its moves: a
+// Box, or a type embedding one.
+type lagHost interface{ shiftBox() *Box }
+
+func (b *Box) shiftBox() *Box { return b }
+
+// lag is how far n's box moved it since n last took a move in, and
+// that box; zero when n stands where its fields say.
+func (n *node) lag() (viewShift, *Box) {
+	pn := n.parentNode
+	if pn == nil || !pn.lags || !n.slotSet {
+		return viewShift{}, nil
+	}
+	h, ok := n.parent.(lagHost)
+	if !ok {
+		return viewShift{}, nil
+	}
+	b := h.shiftBox()
+	return b.lag.minus(n.shiftSeen), b
+}
+
+// settleLag takes n's lag in as a cull takes a move: its slot, bounds
+// and ink move, its subtree waiting for a read to place it. It reports
+// whether n lagged.
+func (n *node) settleLag() bool {
+	d, b := n.lag()
+	if !d.moved() {
+		return false
+	}
+	n.slot = shifted(n.slot, d.dx, d.dy)
+	n.shiftSeen = b.lag
+	n.cullBy(d.dx, d.dy)
+	return true
+}
+
+// dropLags settles every child lagging behind n, a box leaving its tree,
+// whose count of culled it leaves.
+func (n *node) dropLags(old *treeState) {
+	if !n.lags {
+		return
+	}
+	if h, ok := n.self.(lagHost); ok {
+		h.shiftBox().settleKids()
+	}
+	n.lags = false
+	old.culled--
+}
+
+// settleKids takes every child's lag in, as an arrange placing them all
+// again needs: where their fields say is where they stand.
+func (b *Box) settleKids() {
+	if !b.lags {
+		return
+	}
+	for _, c := range b.child {
+		if n := nodeOf(c.w); n != nil {
+			n.settleLag()
+		}
+	}
+}
+
 func (t *treeState) beginShift(view render.Rect, culling bool) shiftState {
 	st := t.shift
 	t.shift.shifted, t.shiftBroken = true, false
@@ -95,6 +189,7 @@ func (n *node) cullBy(dx, dy int) {
 func (n *node) settleCulled() {
 	var top *node
 	for a := n; a != nil; a = parentNodeOf(a) {
+		a.settleLag()
 		if a.culled {
 			top = a
 		}
@@ -119,13 +214,18 @@ func (n *node) settleCulled() {
 // so a move leaves them where they are.
 func (b *Box) settleShiftable(inner render.Rect) {
 	b.shiftable = len(b.departing) == 0
+	b.endLag()
 	for _, c := range b.child {
 		n := nodeOf(c.w)
+		if n != nil {
+			n.shiftSeen = viewShift{}
+		}
 		switch {
 		case n == nil:
 			b.shiftable = false
 		case !ownVisible(c.w):
 			n.slotSet = false
+		case n.lazyKid == lazyDeferred:
 		case flowOf(c.w) == flowOut:
 			b.shiftable = false
 		case inner.Empty():
@@ -163,28 +263,82 @@ func (b *Box) canShift() bool {
 	return !b.relayout && b.shiftable && !s.volatile && s.style == styleGen.Load() && s.theme == themeGen.Load()
 }
 
+// shiftTo moves the box and what it laid out by where r moved it from
+// its last rect. The children move by the box's lag, which grows by the
+// move: one placed again or culled takes it in, and with an ordered span
+// under a culling move only the run meeting the cull is visited, the
+// rest lagging (lag) at no cost until a read settles them.
 func (b *Box) shiftTo(t *treeState, r render.Rect) {
 	dx, dy := r.X-b.arranged.rect.X, r.Y-b.arranged.rect.Y
 	b.arranged.rect = r
+	ink, solid, closed := b.inkBox, b.solidBox, b.inkClosed
 	border, _ := boxRects(b.box(b.style(b)), r)
 	b.ArrangeRoot(border)
+	b.addLag(dx, dy)
+	if lo, hi, ok := b.shiftRun(t); ok {
+		for _, i := range b.span.kids[lo:hi] {
+			c := b.child[i]
+			n := nodeOf(c.w)
+			n.shifts++
+			n.slot = b.trueSlot(n)
+			n.shiftSeen = b.lag
+			c.w.Arrange(n.slot)
+		}
+		b.keepInk(ink, solid, closed, dx, dy)
+		return
+	}
 	for _, c := range b.child {
 		n := nodeOf(c.w)
 		if !n.slotSet {
 			continue
 		}
+		n.shifts++
+		d := b.lag.minus(n.shiftSeen)
+		n.shiftSeen = b.lag
 		if n.sticky {
-			restick(c.w, n, dx, dy)
+			restick(c.w, n, d.dx, d.dy)
 			continue
 		}
-		n.slot = shifted(n.slot, dx, dy)
-		if t.shift.culling && n.inkClosed && shifted(n.inkBox, dx, dy).Intersect(t.shift.cull).Empty() {
-			n.cullBy(dx, dy)
+		n.slot = shifted(n.slot, d.dx, d.dy)
+		if t.shift.culling && n.inkClosed && shifted(n.inkBox, d.dx, d.dy).Intersect(t.shift.cull).Empty() {
+			n.cullBy(d.dx, d.dy)
 			n.bubbleInk()
 			continue
 		}
 		c.w.Arrange(n.slot)
 	}
+}
+
+// shiftRun is the run of the span's kids whose slots, where the box's
+// lag puts them and grown by the span's reach, meet the cull along the
+// axis; false when the move does not cull or the span cannot say, and
+// every child is visited.
+func (b *Box) shiftRun(t *treeState) (lo, hi int, ok bool) {
+	s := &b.span
+	if !t.shift.culling || !s.ordered || s.open || !cullInk {
+		return 0, 0, false
+	}
+	cullLo, cullHi := rectSpan(t.shift.cull, s.axis)
+	reach := render.UniformInsets(s.reach)
+	extent := func(k int) (int, int) {
+		return rectSpan(reach.Grow(b.trueSlot(nodeOf(b.child[s.kids[k]].w))), s.axis)
+	}
+	lo = sort.Search(len(s.kids), func(k int) bool { _, end := extent(k); return end > cullLo })
+	hi = lo + sort.Search(len(s.kids)-lo, func(k int) bool { start, _ := extent(lo + k); return start >= cullHi })
+	return lo, hi, true
+}
+
+// keepInk keeps the ink the box held before a move that visited only
+// the run meeting the cull, moved with it: the children left lagging
+// carry theirs up no more, and everything the box laid out moved alike.
+func (b *Box) keepInk(ink, solid render.Rect, closed bool, dx, dy int) {
+	if !closed {
+		b.inkClosed = false
+	} else if b.inkClosed && !b.inkClips {
+		b.inkBox = b.inkBox.Union(shifted(ink, dx, dy))
+		b.solidBox = b.solidBox.Union(shifted(solid, dx, dy))
+	}
+	b.bubbleInk()
 }
 
 // restick places a sticky widget again after its parent moved by dx, dy:
@@ -368,6 +522,7 @@ func coverSibling(c *DamageCollector, k Widget, area render.Rect) bool {
 	if n == nil {
 		return false
 	}
+	n.settleLag()
 	box := n.coverBox()
 	if cover := box.Intersect(area); !cover.Empty() {
 		c.carriedRects = append(c.carriedRects, cover)

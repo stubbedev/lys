@@ -1116,6 +1116,18 @@ func (b *BoxBuilder) WatchHomogeneous(get func() bool) *BoxBuilder {
 	return b
 }
 
+// Lazy calls (*widget.Box).SetLazy.
+func (b *BoxBuilder) Lazy(on bool) *BoxBuilder {
+	b.do(func(s *Scope, w *widget.Box) { w.SetLazy(on) })
+	return b
+}
+
+// WatchLazy re-applies SetLazy with get's value after every update.
+func (b *BoxBuilder) WatchLazy(get func() bool) *BoxBuilder {
+	b.watch(func(w *widget.Box) { w.SetLazy(get()) })
+	return b
+}
+
 // Padding calls (*widget.Box).SetPadding.
 func (b *BoxBuilder) Padding(p render.Insets) *BoxBuilder {
 	b.do(func(s *Scope, w *widget.Box) { w.SetPadding(p) })
@@ -5457,6 +5469,18 @@ func (b *ItemGroupBuilder) Append(child Node) *ItemGroupBuilder {
 // Items calls (*widget.ItemGroup).SetItems.
 func (b *ItemGroupBuilder) Items(ws ...Node) *ItemGroupBuilder {
 	b.do(func(s *Scope, w *widget.ItemGroup) { w.SetItems(buildAll(s, ws)...) })
+	return b
+}
+
+// Lazy calls (*widget.ItemGroup).SetLazy.
+func (b *ItemGroupBuilder) Lazy(on bool) *ItemGroupBuilder {
+	b.do(func(s *Scope, w *widget.ItemGroup) { w.SetLazy(on) })
+	return b
+}
+
+// WatchLazy re-applies SetLazy with get's value after every update.
+func (b *ItemGroupBuilder) WatchLazy(get func() bool) *ItemGroupBuilder {
+	b.watch(func(w *widget.ItemGroup) { w.SetLazy(get()) })
 	return b
 }
 

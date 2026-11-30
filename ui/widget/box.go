@@ -100,6 +100,17 @@ type Box struct {
 	shiftable bool
 	// span finds the children a paint's clip meets (boxspan.go).
 	span boxSpan
+	// lazy holds back the children past the scroll's reach; deferred
+	// counts those held back, estimate is the height each stands in at,
+	// and lazyNoted is the scroll whose next frame the box waits on
+	// (lazy.go).
+	lazy      bool
+	deferred  int
+	estimate  int
+	lazyNoted *Scroll
+	// lag is how far the box moved since it last placed every child,
+	// which a child it did not visit has yet to take in (scrollshift.go).
+	lag viewShift
 }
 
 type arrangeStamp struct {
@@ -194,6 +205,7 @@ func (b *Box) Append(w Widget, expand bool) *Box {
 func (b *Box) detachChild(i int) {
 	w := b.child[i].w
 	notifyRemoved(w)
+	b.forget(w)
 	b.child = slices.Delete(b.child, i, i+1)
 	b.dropSpan()
 	if !b.depart(w) {
@@ -240,6 +252,7 @@ func (b *Box) Clear() {
 	}
 	for _, w := range ws {
 		notifyRemoved(w)
+		b.forget(w)
 	}
 	b.child = nil
 	b.dropSpan()
@@ -315,6 +328,9 @@ func (b *Box) Measure(axis Axis, forSize int) Sizes {
 		return sz
 	}
 	v := b.style(b)
+	if !b.holdsBack() {
+		b.layAll()
+	}
 	if mode := layoutModeOf(v); mode != modeBox {
 		return b.measureStore(axis, forSize, measureBox(v, b.box(v), axis, forSize, func(axis Axis, forSize int) Sizes {
 			return b.cssMeasure(v, mode, axis, forSize)
@@ -334,15 +350,23 @@ func (b *Box) mainRequest(v *style.Values, cross int) Sizes {
 	t := b.scratch()
 	kinds := b.flows(t)
 	defer t.boxFlows.pop()
+	hold := b.holdsBack()
+	p := b.passOf(t)
+	gap := b.gap(v)
 	var sum, largest Sizes
-	shown := 0
+	shown, laid := 0, 0
 	for i, c := range b.child {
 		if kinds[i] != flowIn {
 			continue
 		}
-		r := measureOuter(c.w, b.axis, cross, indefiniteSize)
-		sum, largest = sum.plus(r), largest.widest(r)
+		at := sum.Nat + gap*shown
 		shown++
+		if hold && b.decide(p, c.w, shown == 1, at) {
+			continue
+		}
+		r := p.at(at, func() Sizes { return measureOuter(c.w, b.axis, cross, indefiniteSize) })
+		sum, largest = sum.plus(r), largest.widest(r)
+		laid++
 	}
 	if shown == 0 {
 		return Sizes{}
@@ -350,7 +374,11 @@ func (b *Box) mainRequest(v *style.Values, cross int) Sizes {
 	if b.homogeneous {
 		sum = Sizes{Min: largest.Min * shown, Nat: largest.Nat * shown}
 	}
-	return sum.grow(b.gap(v) * (shown - 1))
+	if held := shown - laid; held > 0 {
+		b.estimate = sum.Nat / laid
+		sum = sum.grow(b.estimate * held)
+	}
+	return sum.grow(gap * (shown - 1))
 }
 
 // crossRequest is the content's request across at main, its extent
@@ -364,10 +392,11 @@ func (b *Box) crossRequest(v *style.Values, main int) Sizes {
 	defer t.boxShares.pop()
 	b.split(v, main, Unknown, kinds, shares)
 	cross := otherAxis(b.axis)
+	p := b.passOf(t)
 	var req Sizes
 	above, below, grouped := 0, 0, false
 	for i, c := range b.child {
-		if kinds[i] != flowIn {
+		if kinds[i] != flowIn || !b.laid(p, c.w) {
 			continue
 		}
 		r := measureOuter(c.w, cross, shares[i], indefiniteSize)
@@ -429,13 +458,18 @@ func (b *Box) split(v *style.Values, main, cross int, kinds []flow, out []int) {
 	defer t.boxExpands.pop()
 	shares := t.boxShares.push(shown)
 	defer t.boxShares.pop()
+	p := b.passOf(t)
 	k := 0
 	for i, c := range b.child {
-		if kinds[i] == flowIn {
-			reqs[k] = measureOuter(c.w, b.axis, cross, indefiniteSize)
-			expand[k] = b.expands(c)
-			k++
+		if kinds[i] != flowIn {
+			continue
 		}
+		if b.laid(p, c.w) {
+			reqs[k], expand[k] = measureOuter(c.w, b.axis, cross, indefiniteSize), b.expands(c)
+		} else {
+			reqs[k], expand[k] = FixedSizes(b.estimate), c.expand
+		}
+		k++
 	}
 	t.allocate(reqs, expand, avail, shares)
 	k = 0
@@ -472,8 +506,9 @@ func (b *Box) crossExtents(v *style.Values, main int, kinds []flow, out []int) {
 	shares := t.boxShares.push(len(b.child))
 	defer t.boxShares.pop()
 	b.split(v, main, Unknown, kinds, shares)
+	p := b.passOf(t)
 	for i, c := range b.child {
-		if kinds[i] == flowIn {
+		if kinds[i] == flowIn && b.laid(p, c.w) {
 			out[i] = measureOuter(c.w, otherAxis(b.axis), shares[i], indefiniteSize).Nat
 		}
 	}
@@ -623,6 +658,10 @@ func (b *Box) Arrange(r render.Rect) {
 		b.arranged.sticky = t.stickiness != stickiness
 	}()
 	v := b.style(b)
+	if !b.holdsBack() {
+		b.layAll()
+	}
+	b.settleKids()
 	border, inner := boxRects(b.box(v), r)
 	b.ArrangeRoot(border)
 	mode := layoutModeOf(v)
@@ -638,7 +677,9 @@ func (b *Box) Arrange(r render.Rect) {
 			case flowGone:
 				arrangeGone(c.w)
 			default:
-				c.w.Arrange(render.Rect{})
+				if !heldBack(c.w) {
+					c.w.Arrange(render.Rect{})
+				}
 			}
 		}
 	case mode != modeBox:
@@ -678,6 +719,7 @@ func (b *Box) arrangeBox(v *style.Values, inner render.Rect) {
 		}
 	}
 
+	p := b.passOf(t)
 	pos := 0
 	rtl := b.axis == Row && b.dir == DirectionRTL
 	above, below, grouped := b.baselineGroup(kinds, tall)
@@ -718,6 +760,11 @@ func (b *Box) arrangeBox(v *style.Values, inner render.Rect) {
 				rect = alignRect(rect, natural, AlignFill, al)
 			}
 		} else {
+			if !b.laid(p, c.w) {
+				b.holdBack(c.w, nodeOf(c.w))
+				pos += size + spacing
+				continue
+			}
 			rect = render.Rect{X: inner.X, Y: inner.Y + pos, W: inner.W, H: size}
 			if al := c.crossAlign(); al != AlignFill {
 				rect = alignRect(rect, Size{W: min(measureOuter(c.w, Row, size, indefiniteSize).Nat, inner.W), H: size}, al, AlignFill)
@@ -785,7 +832,7 @@ func (b *Box) paintChildren(cv *render.Canvas) {
 		return
 	}
 	for k := range b.child {
-		if c := b.child[b.stackAt(k)]; ownVisible(c.w) {
+		if c := b.child[b.stackAt(k)]; ownVisible(c.w) && !heldBack(c.w) {
 			PaintChild(cv, c.w)
 		}
 	}
@@ -898,6 +945,9 @@ func (b *Box) HitTest(p Point) Widget {
 	if clip, ok := b.overflowClip(v); !ok || clip.Contains(p.X, p.Y) {
 		for k := range slices.Backward(b.child) {
 			c := b.child[b.stackAt(k)]
+			if heldBack(c.w) {
+				continue
+			}
 			if hit := HitChild(c.w, p); hit != nil {
 				return hit
 			}

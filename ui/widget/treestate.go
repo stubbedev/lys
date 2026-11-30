@@ -18,6 +18,9 @@ type treeState struct {
 	unculling  int
 	volatility uint64
 	stickiness uint64
+	// lazy is the pass of the Scroll laying its content out, which lazy
+	// columns hold their children back past (lazy.go).
+	lazy *lazyPass
 
 	boxShares   depthStack[int]
 	boxReqs     depthStack[Sizes]
@@ -132,6 +135,7 @@ func (n *node) leaveTree() {
 	if old == nil {
 		return
 	}
+	n.dropLags(old)
 	n.tree = nil
 	if old.root == n && !old.styleBusy {
 		old.releaseWork()
@@ -152,6 +156,7 @@ func leaveTreeBelow(s *kidStack, w Widget, old *treeState) {
 		if kn == nil || kn.tree != old {
 			return
 		}
+		kn.dropLags(old)
 		kn.tree = nil
 		if kn.culled {
 			kn.culled = false
@@ -173,8 +178,9 @@ func withKidStack(walk func(s *kidStack)) {
 // before any of it answers a measure from its cache: a stylesheet or
 // environment change then relayouts and repaints only what the restyle
 // changed (restyle's diff invalidates it), instead of every widget by
-// stamp. A hidden subtree waits: its nodes keep their stale stamps, and
-// measure and paint anew once shown.
+// stamp. A hidden subtree waits, as a lazy column's child not laid out
+// yet does: its nodes keep their stale stamps, and measure and paint
+// anew once shown.
 func (t *treeState) settleStyles() {
 	gen := styleGen.Load()
 	if t.settledGen == gen || t.root == nil || t.root.self == nil || t.styling > 0 {
@@ -196,5 +202,12 @@ func settleBelow(s *kidStack, w Widget, gen uint64) {
 			n.styleDmg = gen
 		}
 	}
-	s.each(func(kids []Widget) []Widget { return appendStyleKids(w, kids) }, func(k Widget) { settleBelow(s, k, gen) })
+	b, lazy := w.(*Box)
+	lazy = lazy && b.holdsBack()
+	s.each(func(kids []Widget) []Widget { return appendStyleKids(w, kids) }, func(k Widget) {
+		if lazy && !b.laidOut(k) {
+			return
+		}
+		settleBelow(s, k, gen)
+	})
 }

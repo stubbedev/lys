@@ -697,6 +697,18 @@ type Scroll struct {
 	cancelGlow anim.Cancel
 	// cancelScroll stops the scroll-behavior: smooth tween.
 	cancelScroll anim.Cancel
+
+	// The lazy columns of the content (lazy.go): pass is the reach of
+	// the layout running, reached the furthest an arrange reached,
+	// idleReach how far the frames after it lay out, lazyBoxes the
+	// columns those frames lay out further, cancelLazy stops them, and
+	// revealing is a widget they hold, revealed once laid out.
+	pass       lazyPass
+	reached    int
+	idleReach  int
+	lazyBoxes  []*Box
+	cancelLazy anim.Cancel
+	revealing  Widget
 }
 
 // gutter is the scrollbar strip width reserved inside the viewport.
@@ -763,6 +775,8 @@ func (s *Scroll) SetChild(child Widget) {
 	notifyRemoved(old)
 	s.child = child
 	s.offX, s.offY = 0, 0
+	s.reached, s.idleReach, s.revealing = 0, 0, nil
+	s.relayLazy()
 	s.viewAt, s.childAt, s.shift = render.Rect{}, render.Rect{}, viewShift{}
 	s.dragV, s.dragH = false, false
 	s.stopSmooth()
@@ -944,6 +958,9 @@ func (s *Scroll) Measure(axis Axis, forSize int) Sizes {
 		return sz
 	}
 	v := s.style(s)
+	t := s.scratch()
+	prev := s.beginLazy(t, s.view.H, false)
+	defer func() { t.lazy = prev }()
 	return s.measureStore(axis, forSize, measureBox(v, boxOf(v, render.Insets{}), axis, forSize, s.measureContent))
 }
 
@@ -1043,6 +1060,16 @@ func (s *Scroll) Arrange(r render.Rect) {
 	s.ArrangeRoot(border)
 	s.view = inner
 	r = inner
+	t := s.scratch()
+	prev := s.beginLazy(t, r.H, true)
+	defer func() {
+		t.lazy = prev
+		s.awaitLazy()
+		if w := s.revealing; w != nil {
+			s.revealing = nil
+			RevealRect(w, boundsOf(w))
+		}
+	}()
 	stable, both := s.gutterStable()
 	s.nat = Size{}
 	if s.child != nil {

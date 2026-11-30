@@ -107,7 +107,7 @@ func (s *boxSpan) within(cv *render.Canvas, b *Box) (kids []int, ok bool) {
 	clipLo, clipHi := rectSpan(clip, s.axis)
 	reach := render.UniformInsets(s.reach)
 	extent := func(k int) (int, int) {
-		return rectSpan(cv.MapRect(reach.Grow(nodeOf(b.child[s.kids[k]].w).slot)), s.axis)
+		return rectSpan(cv.MapRect(reach.Grow(b.trueSlot(nodeOf(b.child[s.kids[k]].w)))), s.axis)
 	}
 	lo := sort.Search(len(s.kids), func(k int) bool { _, hi := extent(k); return hi > clipLo })
 	hi := lo + sort.Search(len(s.kids)-lo, func(k int) bool { start, _ := extent(lo + k); return start >= clipHi })

@@ -139,12 +139,13 @@ func TestCulledRowsAnswerWhereTheyAre(t *testing.T) {
 	for i, l := range inner {
 		start[i] = l.Bounds()
 	}
+	far := ArrangeCount(rows[300])
 	for step := 1; step <= 30; step++ {
 		sc.SetOffset(0, step*17)
 		sc.Arrange(r)
 		CollectDamage(sc)
 	}
-	if rows[300].culled == false {
+	if ArrangeCount(rows[300]) != far {
 		t.Fatal("a row far below the view was arranged")
 	}
 	for _, i := range []int{0, 5, 200, 399} {

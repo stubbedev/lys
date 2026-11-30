@@ -358,6 +358,7 @@ func buildPage(k *kit, spec pageSpec) *settingsPage {
 	th := widget.Current()
 	content := widget.NewBox(widget.Column, sectionGap(), 3*th.Padding)
 	content.AddClass("settings-page")
+	content.SetLazy(true)
 	header := widget.NewBox(widget.Column, th.Spacing/2, 0)
 	header.AddClass("settings-page-header")
 	header.Append(k.label(t.Get(spec.section), "settings-breadcrumb", css.Caption, css.DimLabel), false)
@@ -397,6 +398,7 @@ func buildPage(k *kit, spec pageSpec) *settingsPage {
 	for _, s := range spec.sections {
 		rows := widget.NewItemGroup()
 		rows.SetWidths(widths)
+		rows.SetLazy(true)
 		var section, group *widget.Box
 		var fold *disclosure
 		if s.advanced {

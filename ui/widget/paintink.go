@@ -386,6 +386,9 @@ func (n *node) foldKidsInk() {
 	withKidStack(func(s *kidStack) {
 		s.each(func(kids []Widget) []Widget { return appendKids(self, kids) }, func(k Widget) {
 			kn := nodeOf(k)
+			if kn != nil {
+				kn.settleLag()
+			}
 			switch {
 			case !n.inkClosed || kn == nil || kn == n || kn.inkHidden():
 			case !kn.inkClosed:

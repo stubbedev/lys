@@ -81,3 +81,57 @@ func TestAScrollStepPaintsOnlyTheRowsItMeets(t *testing.T) {
 		t.Errorf("a column with a moving child made %d visits a step, want every one of its %d rows walked", most, rows)
 	}
 }
+
+// shiftVisits is how many times sc's column's moves visited its rows.
+func shiftVisits(col *Box) int {
+	n := 0
+	for _, c := range col.child {
+		n += nodeOf(c.w).shifts
+	}
+	return n
+}
+
+// A scroll step over a long column moves the rows meeting the view and
+// leaves the rest lagging behind its move, not the column (#522): a
+// 2,000-row column's step visits about a view of rows. Every row still
+// reads where it stands, as a column laid out at that offset places it.
+// A column whose children move on a layout motion visits every child.
+func TestAScrollStepShiftsOnlyTheRowsItMeets(t *testing.T) {
+	const rows = 2000
+	sc, col, _ := visitedColumn(t, rows)
+	rowH := col.child[0].w.(*visitedRow).Bounds().H
+	limit := 2 * (600/rowH + 12)
+	for i := range 40 {
+		before := shiftVisits(col)
+		sc.ScrollBy(0, 1)
+		SizeWithin(sc, Size{W: 800, H: 600})
+		sc.Arrange(render.Rect{W: 800, H: 600})
+		CollectDamage(sc)
+		if got := shiftVisits(col) - before; got == 0 || got > limit {
+			t.Fatalf("wheel step %d visited %d rows to move them, want some and at most %d: a view of rows, not the %d", i, got, limit, rows)
+		}
+	}
+	_, y := sc.Offset()
+	fresh, freshCol, _ := visitedColumn(t, rows)
+	fresh.SetOffset(0, y)
+	SizeWithin(fresh, Size{W: 800, H: 600})
+	fresh.Arrange(render.Rect{W: 800, H: 600})
+	for _, i := range []int{0, 10, 30, 31, 500, rows - 1} {
+		if got, want := col.child[i].w.(*visitedRow).Bounds(), freshCol.child[i].w.(*visitedRow).Bounds(); got != want {
+			t.Errorf("row %d reads %+v after the steps, want %+v as a column laid out at offset %d places it", i, got, want, y)
+		}
+	}
+
+	moving, movingCol, _ := visitedColumn(t, rows)
+	movingCol.child[rows/2].w.(*visitedRow).SetLayoutMotion(LayoutMotionSmooth)
+	SizeWithin(moving, Size{W: 800, H: 600})
+	moving.Arrange(render.Rect{W: 800, H: 600})
+	CollectDamage(moving)
+	before := shiftVisits(movingCol)
+	moving.ScrollBy(0, 1)
+	SizeWithin(moving, Size{W: 800, H: 600})
+	moving.Arrange(render.Rect{W: 800, H: 600})
+	if got := shiftVisits(movingCol) - before; got < rows {
+		t.Errorf("a column with a moving child visited %d rows to move them, want every one of its %d", got, rows)
+	}
+}

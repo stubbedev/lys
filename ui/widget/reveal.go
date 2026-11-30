@@ -11,7 +11,15 @@ import "github.com/stubbedev/lys/lib/render"
 // innermost scroll moves first and the outer ones reveal where r then
 // sits, the way GTK's viewports scroll a focused widget into view.
 // The scrolls re-lay out within the frame.
-func RevealRect(w Widget, r render.Rect) { reveal(w, expandScrollMargin(w, r), true) }
+//
+// A widget a lazy column has not laid out yet is laid out first, with
+// the next layout, which then reveals its bounds.
+func RevealRect(w Widget, r render.Rect) {
+	if revealLaid(w) {
+		return
+	}
+	reveal(w, expandScrollMargin(w, r), true)
+}
 
 // reveal scrolls the Scrolls above w toward r: every one, or the
 // nearest alone.
