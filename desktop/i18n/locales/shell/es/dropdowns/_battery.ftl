@@ -83,6 +83,7 @@ battery-offer-low-power-action = Activar
 battery-sleep-drained = El último reposo gastó más batería de la debida
 battery-sleep-drained-body = Consumió { $watts } W durante { $hours } h de reposo, solo el { $percent } % en el estado de reposo más profundo.
 battery-sleep-blocked = Impidió el reposo profundo: { $devices }
+battery-sleep-blocked-more = Impidió el reposo profundo: { $devices } y { $more } más; lys-power status los muestra todos
 battery-sleep-woken = Lo despertó: { $devices }
 battery-paused = En pausa con batería
 battery-paused-body = En pausa hasta que lo conectes a la corriente: { $units }

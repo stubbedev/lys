@@ -83,6 +83,7 @@ battery-offer-low-power-action = Turn On
 battery-sleep-drained = The last sleep used more battery than it should
 battery-sleep-drained-body = It drew { $watts } W over { $hours } h asleep, only { $percent }% of it in the deepest sleep state.
 battery-sleep-blocked = Kept from deep sleep by { $devices }
+battery-sleep-blocked-more = Kept from deep sleep by { $devices } and { $more } more; lys-power status lists them all
 battery-sleep-woken = Woken by { $devices }
 battery-paused = Paused on battery
 battery-paused-body = Paused until you plug in: { $units }

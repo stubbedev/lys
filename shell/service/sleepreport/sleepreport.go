@@ -64,6 +64,8 @@ func (s Seen) Step(reports []sleep.Report) (Seen, sleep.Report, bool) {
 	return next, newest, drained
 }
 
+const shownBlockers = 3
+
 // Message is the notification on r, a sleep that drained the battery.
 func Message(r sleep.Report) (summary, body string) {
 	mw, _ := r.Drained()
@@ -71,7 +73,12 @@ func Message(r sleep.Report) (summary, body string) {
 		i18n.Str("watts", strconv.FormatFloat(float64(mw)/1000, 'f', 1, 64)),
 		i18n.Str("hours", strconv.FormatFloat(r.Asleep().Hours(), 'f', 1, 64)),
 		i18n.Str("percent", strconv.FormatFloat(r.DeepShare*100, 'f', 0, 64)))}
-	if len(r.Blockers) > 0 {
+	switch n := len(r.Blockers); {
+	case n > shownBlockers:
+		lines = append(lines, i18n.T("battery-sleep-blocked-more",
+			i18n.Str("devices", strings.Join(r.Blockers[:shownBlockers], ", ")),
+			i18n.Str("more", strconv.Itoa(n-shownBlockers))))
+	case n > 0:
 		lines = append(lines, i18n.T("battery-sleep-blocked", i18n.Str("devices", strings.Join(r.Blockers, ", "))))
 	}
 	if len(r.WokenBy) > 0 {

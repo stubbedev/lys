@@ -83,6 +83,7 @@ battery-offer-low-power-action = Attiva
 battery-sleep-drained = L’ultima sospensione ha consumato più batteria del dovuto
 battery-sleep-drained-body = Ha assorbito { $watts } W in { $hours } h di sospensione, solo il { $percent }% nello stato più profondo.
 battery-sleep-blocked = Tenuta fuori dal sonno profondo da { $devices }
+battery-sleep-blocked-more = Tenuta fuori dal sonno profondo da { $devices } e altri { $more }; lys-power status li elenca tutti
 battery-sleep-woken = Risvegliata da { $devices }
 battery-paused = In pausa a batteria
 battery-paused-body = In pausa finché non colleghi la corrente: { $units }

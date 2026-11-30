@@ -2,6 +2,7 @@ package sleepreport_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -145,5 +146,19 @@ func TestTheFirstReportsAreNotNews(t *testing.T) {
 	empty, _, _ = empty.Step(nil)
 	if _, _, tell := empty.Step([]sleep.Report{later}); !tell {
 		t.Error("the first sleep after an empty list was not told of")
+	}
+}
+
+func TestManyBlockersAreBoundedAndCounted(t *testing.T) {
+	r := night(0, sleep.DepthShallow, sleep.Drew(1400))
+	r.Blockers = []string{"XHCI_D3_STS", "USB3_PLL_OFF_STS", "CSE_PGD0_PG_STS", "AON3_OFF_STS", "PSF0"}
+	_, body := sleepreport.Message(r)
+	want := i18n.T("battery-sleep-blocked-more", i18n.Str("devices", "XHCI_D3_STS, USB3_PLL_OFF_STS, CSE_PGD0_PG_STS"), i18n.Str("more", "2"))
+	if !strings.HasSuffix(body, want) || strings.Contains(body, "AON3_OFF_STS") {
+		t.Errorf("body %q, want it to end with %q and name no blocker past the third", body, want)
+	}
+	r.Blockers = r.Blockers[:3]
+	if _, body := sleepreport.Message(r); !strings.HasSuffix(body, i18n.T("battery-sleep-blocked", i18n.Str("devices", "XHCI_D3_STS, USB3_PLL_OFF_STS, CSE_PGD0_PG_STS"))) {
+		t.Errorf("three blockers read %q, want all named with no count", body)
 	}
 }

@@ -83,6 +83,7 @@ battery-offer-low-power-action = Einschalten
 battery-sleep-drained = Der letzte Schlaf hat mehr Akku verbraucht, als er sollte
 battery-sleep-drained-body = Er zog { $watts } W über { $hours } h Schlaf, davon nur { $percent } % im tiefsten Schlafzustand.
 battery-sleep-blocked = Vom Tiefschlaf abgehalten durch { $devices }
+battery-sleep-blocked-more = Vom Tiefschlaf abgehalten durch { $devices } und { $more } weitere; lys-power status listet alle auf
 battery-sleep-woken = Geweckt durch { $devices }
 battery-paused = Im Akkubetrieb pausiert
 battery-paused-body = Pausiert, bis Sie den Netzstecker einstecken: { $units }
