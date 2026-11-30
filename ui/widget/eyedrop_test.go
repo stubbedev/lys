@@ -1,7 +1,9 @@
 package widget
 
 import (
+	"bytes"
 	"image"
+	"image/draw"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -69,5 +71,48 @@ func TestAClickBeforeTheEyedropperDrawsPicksNothing(t *testing.T) {
 	s := NewScreenPick(patternRGBA(4, 4))
 	if got, ok := pickAt(t, s, Point{X: 1, Y: 1}); ok {
 		t.Errorf("a click on an undrawn eyedropper picked %v", got)
+	}
+}
+
+func offsetCapture(w, h int, at image.Point) (*image.RGBA, *image.RGBA) {
+	whole := patternRGBA(at.X+w+5, at.Y+h+5)
+	capture := whole.SubImage(image.Rectangle{Min: at, Max: at.Add(image.Pt(w, h))}).(*image.RGBA)
+	zeroBased := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(zeroBased, zeroBased.Rect, capture, capture.Rect.Min, draw.Src)
+	return capture, zeroBased
+}
+
+func TestTheEyedropperDrawsACaptureWhoseBoundsStartPastTheOrigin(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		w, h int
+	}{
+		{"one to one", gridDev, gridDev},
+		{"scaled to fit", 2 * gridDev, gridDev},
+	} {
+		capture, zeroBased := offsetCapture(tc.w, tc.h, image.Pt(13, 7))
+		at := [2]int{7, 10}
+		s := NewScreenPick(capture)
+		got := paintBoxAt(s, s.Paint, at[0], at[1])
+		ref := NewScreenPick(zeroBased)
+		if want := paintBoxAt(ref, ref.Paint, at[0], at[1]); !bytes.Equal(got, want) {
+			t.Errorf("%s: a capture at %v drew other pixels than the same capture at 0,0", tc.name, capture.Rect.Min)
+		}
+	}
+}
+
+func TestTheEyedropperPicksTheShownPixelOfACaptureWhoseBoundsStartPastTheOrigin(t *testing.T) {
+	capture, _ := offsetCapture(gridDev, gridDev, image.Pt(13, 7))
+	s := NewScreenPick(capture)
+	data := paintBoxAt(s, s.Paint, 0, 0)
+	for _, p := range []Point{{X: 0, Y: 0}, {X: 31, Y: 17}, {X: gridSide - 1, Y: gridSide - 1}} {
+		got, ok := pickAt(t, s, p)
+		x, y := capture.Rect.Min.X+devCentre(p.X), capture.Rect.Min.Y+devCentre(p.Y)
+		if want := srcColor(capture, x, y); !ok || got != want {
+			t.Errorf("a click at %v picked %v (%v), want capture pixel %d,%d's %v", p, got, ok, x, y, want)
+		}
+		if shown := px(data, gridCanvas, devCentre(p.X), devCentre(p.Y)); got != shown {
+			t.Errorf("a click at %v picked %v, but %v is drawn under it", p, got, shown)
+		}
 	}
 }

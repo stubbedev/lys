@@ -59,15 +59,16 @@ func (s *ScreenPick) Arrange(r render.Rect) { s.node.Arrange(r) }
 func (s *ScreenPick) Paint(cv *render.Canvas) {
 	b := s.img.Bounds()
 	box := cv.MapBox(s.bounds)
-	src, dst := render.PlaceImage(b.Dx(), b.Dy(), box.W, box.H, ImageFit, render.ImageCentered)
+	placedSrc, dst := render.PlaceImage(b.Dx(), b.Dy(), box.W, box.H, ImageFit, render.ImageCentered)
 	if dst.Empty() {
 		s.placed = screenPlacement{}
 		return
 	}
+	src := placedSrc.Add(b.Min)
 	dw, dh := dst.W, dst.H
 	fit := render.Rect{X: box.X + dst.X, Y: box.Y + dst.Y, W: dw, H: dh}
 	num, denom := cv.DeviceScale()
-	s.placed = screenPlacement{src: src.Add(b.Min), dst: fit, num: num, denom: denom}
+	s.placed = screenPlacement{src: src, dst: fit, num: num, denom: denom}
 	if sub, ok := s.img.(interface {
 		SubImage(r image.Rectangle) image.Image
 	}); ok && src.Dx() == dw && src.Dy() == dh {
