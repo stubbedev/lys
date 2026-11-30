@@ -47,7 +47,7 @@ func (c *Compositor) SetPower(o *output.Output, on bool) error {
 		c.sceneOf(o).invalidate()
 		err = c.schedule(o)
 	} else {
-		err = errors.Join(c.fifo.Latched(nil), c.confirmLock(), c.throttleDark(o), c.noteSeen())
+		err = errors.Join(c.fifo.Latched(nil), c.confirmLock(), c.throttleDark(o), c.noteSeen(), c.dropCaptures(o, errOutputDark(o)))
 	}
 	return errors.Join(err, c.power.Changed(o))
 }

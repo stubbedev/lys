@@ -194,8 +194,11 @@ func (l *frameLife) end(c *Compositor) {
 }
 
 func (c *Compositor) queueCapture(k *capture, waitForDamage bool) error {
-	if !c.outputLive(k.output) {
+	switch {
+	case !c.outputLive(k.output):
 		return k.done(0, errOutputGone(k.output))
+	case !c.Powered(k.output):
+		return k.done(0, errOutputDark(k.output))
 	}
 	if c.sceneOf(k.output).replayable() && !waitForDamage {
 		return c.runCapture(k)
@@ -244,20 +247,27 @@ func addDamage(dst, frame *region.Set, area image.Rectangle) {
 	}
 }
 
-func (c *Compositor) dropCaptures(o *output.Output) error {
+func (c *Compositor) dropCaptures(o *output.Output, why error) error {
 	pending := c.captures[o]
 	delete(c.captures, o)
 	errs := make([]error, 0, len(pending))
 	for _, k := range pending {
-		errs = append(errs, k.done(0, errOutputGone(o)))
+		errs = append(errs, k.done(0, why))
 	}
 	return errors.Join(errs...)
 }
 
-var errCaptureGone = errors.New("the capture's source or frame went away")
+var (
+	errCaptureGone = errors.New("the capture's source or frame went away")
+	errCaptureDark = errors.New("the capture's output is powered off and draws no frames")
+)
 
 func errOutputGone(o *output.Output) error {
 	return fmt.Errorf("compositor: %s: %w", o.Backend().Name(), errCaptureGone)
+}
+
+func errOutputDark(o *output.Output) error {
+	return fmt.Errorf("compositor: %s: %w", o.Backend().Name(), errCaptureDark)
 }
 
 func (c *Compositor) cancelCapture(k *capture) {

@@ -262,7 +262,7 @@ func (f *copyFrame) copy(wl *sw.WlBuffer, waitForDamage bool) error {
 	}
 	k.done = func(at time.Duration, err error) error {
 		if err != nil {
-			if !errors.Is(err, errCaptureGone) {
+			if !errors.Is(err, errCaptureGone) && !errors.Is(err, errCaptureDark) {
 				f.c.report(fmt.Errorf("compositor: copy a frame of %s: %w", o.Backend().Name(), err))
 			}
 			if !f.finish() {

@@ -485,7 +485,7 @@ func (c *Compositor) disable(o *output.Output) error {
 	errs = append(errs, c.dropHDRSwitch(o.Backend()))
 	delete(c.profiles, o.Backend())
 	delete(c.blanked, o)
-	errs = append(errs, c.fill(o, nil, nil), c.dropCaptures(o), c.closeLayers(o), o.Remove())
+	errs = append(errs, c.fill(o, nil, nil), c.dropCaptures(o, errOutputGone(o)), c.closeLayers(o), o.Remove())
 	delete(c.usable, o)
 	if sc, ok := c.scenes[o]; ok {
 		errs = append(errs, sc.blurs.drop(), sc.dropImage(), sc.dropWorking())

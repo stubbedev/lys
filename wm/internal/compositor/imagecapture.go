@@ -595,9 +595,12 @@ func (f *captureFrame) run() error {
 			return f.ready(at, damage)
 		}
 		s.captured = false
-		if errors.Is(err, errCaptureGone) {
+		switch {
+		case errors.Is(err, errCaptureGone):
 			err = f.fail(seic.ExtImageCopyCaptureFrameV1FailureReasonStopped)
-		} else {
+		case errors.Is(err, errCaptureDark):
+			err = f.fail(seic.ExtImageCopyCaptureFrameV1FailureReasonUnknown)
+		default:
 			err = f.broke(err)
 		}
 		return errors.Join(err, s.c.wakeCaptures(o))
