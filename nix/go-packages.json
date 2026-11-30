@@ -2407,7 +2407,6 @@
       "os/exec",
       "path/filepath",
       "regexp",
-      "runtime",
       "slices",
       "strconv",
       "strings",
