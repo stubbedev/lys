@@ -26,11 +26,6 @@ const (
 	why = "Measures how deeply the system sleeps"
 )
 
-// Prober snapshots the machine.
-type Prober interface {
-	Snapshot(at time.Time) (sleepcheck.Snapshot, error)
-}
-
 // Files are where sleepd keeps the reports and finds the snapshots taken
 // as the system hibernated.
 type Files struct {
@@ -40,7 +35,7 @@ type Files struct {
 
 type state struct {
 	manager logind.Manager
-	probe   Prober
+	probe   sleepcheck.Prober
 	files   Files
 	server  *sleep.Server
 	log     *slog.Logger
@@ -51,11 +46,11 @@ type state struct {
 }
 
 // Run reports every sleep until ctx ends.
-func Run(ctx context.Context, conn *dbus.Conn, probe Prober, files Files, log *slog.Logger) error {
+func Run(ctx context.Context, conn *dbus.Conn, probe sleepcheck.Prober, files Files, log *slog.Logger) error {
 	return run(ctx, conn, probe, files, log, time.Now)
 }
 
-func run(ctx context.Context, conn *dbus.Conn, probe Prober, files Files, log *slog.Logger, now func() time.Time) error {
+func run(ctx context.Context, conn *dbus.Conn, probe sleepcheck.Prober, files Files, log *slog.Logger, now func() time.Time) error {
 	reports, err := sleepcheck.Load(files.Reports)
 	if err != nil {
 		return err

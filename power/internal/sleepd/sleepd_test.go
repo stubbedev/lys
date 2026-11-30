@@ -2,7 +2,6 @@ package sleepd
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -66,7 +65,7 @@ type daemon struct {
 	cancel context.CancelFunc
 }
 
-func start(t *testing.T, probe Prober) *daemon {
+func start(t *testing.T, probe sleepcheck.Prober) *daemon {
 	t.Helper()
 	fake := logindtest.Start(t, logindtest.Config{})
 	dir := t.TempDir()
@@ -157,19 +156,18 @@ func (d *daemon) sleep(t *testing.T, until time.Time) {
 	d.clock.set(until)
 }
 
-func (d *daemon) hibernate(t *testing.T, at time.Time, s sleepcheck.Snapshot, resuspended ...sleepcheck.Snapshot) {
+func (d *daemon) hibernate(t *testing.T, at time.Time, s sleepcheck.Snapshot, held time.Duration, resuspended ...sleepcheck.Snapshot) {
 	t.Helper()
-	s.At = at
-	h := sleepcheck.Hibernation{Hibernating: s}
-	if len(resuspended) > 0 {
-		h.Resuspended = &resuspended[0]
+	hook := func(step sleepcheck.HookStep, shots []sleepcheck.Snapshot, now time.Time, suspended time.Duration) {
+		t.Helper()
+		if err := sleepcheck.Hook(step, &script{shots: shots}, d.files.Hibernating, now, suspended); err != nil {
+			t.Fatal(err)
+		}
 	}
-	raw, err := json.Marshal(h)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(d.files.Hibernating, raw, 0o600); err != nil {
-		t.Fatal(err)
+	hook(sleepcheck.HookHibernating, []sleepcheck.Snapshot{s}, at, time.Minute)
+	hook(sleepcheck.HookHibernated, nil, at, time.Minute+held)
+	for _, r := range resuspended {
+		hook(sleepcheck.HookHibernationFailed, []sleepcheck.Snapshot{r}, r.At, time.Minute+held)
 	}
 }
 
@@ -177,7 +175,7 @@ func TestASuspendThenHibernateIsReportedUpToTheHibernation(t *testing.T) {
 	probe := &script{shots: []sleepcheck.Snapshot{reading(0, 50_000_000), reading(0, 47_500_000)}}
 	d := start(t, probe)
 	d.sleep(t, slept.Add(220*time.Minute))
-	d.hibernate(t, slept.Add(time.Hour), reading(0, 47_600_000))
+	d.hibernate(t, slept.Add(time.Hour), reading(0, 47_600_000), 160*time.Minute)
 	d.fake.PrepareForSleep(t, false)
 	got := d.sleeps(t, 1)[0]
 	if mw, ok := got.Drained(); !ok || mw != 2400 || got.Asleep() != time.Hour || got.Hibernated != 160*time.Minute {
@@ -191,12 +189,24 @@ func TestASuspendThenHibernateIsReportedUpToTheHibernation(t *testing.T) {
 func TestAHibernationFromAnEarlierSleepIsNotThisOnes(t *testing.T) {
 	probe := &script{shots: []sleepcheck.Snapshot{reading(0, 50_000_000), reading(0, 47_600_000)}}
 	d := start(t, probe)
-	d.hibernate(t, slept.Add(-time.Hour), reading(0, 49_000_000))
+	d.hibernate(t, slept.Add(-time.Hour), reading(0, 49_000_000), 160*time.Minute)
 	d.sleep(t, slept.Add(time.Hour))
 	d.fake.PrepareForSleep(t, false)
 	got := d.sleeps(t, 1)[0]
 	if mw, ok := got.Drained(); !ok || mw != 2400 || got.Asleep() != time.Hour || got.Hibernated != 0 {
 		t.Errorf("the sleep reads %+v, want the whole hour drawing 2400 mW and no hibernation", got)
+	}
+}
+
+func TestAHibernationThatFailedIsReportedAsNone(t *testing.T) {
+	probe := &script{shots: []sleepcheck.Snapshot{reading(0, 50_000_000), reading(0, 49_990_000)}}
+	d := start(t, probe)
+	d.sleep(t, slept.Add(20*time.Second))
+	d.hibernate(t, slept.Add(time.Second), reading(0, 50_000_000), 400*time.Millisecond)
+	d.fake.PrepareForSleep(t, false)
+	got := d.sleeps(t, 1)[0]
+	if !got.Slept.Equal(slept) || got.Asleep() != 20*time.Second || got.Hibernated != 0 {
+		t.Errorf("the sleep reads %+v, want the 20 s from %s and nothing hibernated", got, slept)
 	}
 }
 
@@ -206,7 +216,7 @@ func TestTheSuspendAfterAFailedHibernationIsReportedApart(t *testing.T) {
 	d.sleep(t, slept.Add(time.Hour+2*time.Minute+2*time.Hour))
 	again := reading(0, 47_000_000)
 	again.At = slept.Add(time.Hour + 2*time.Minute)
-	d.hibernate(t, slept.Add(time.Hour), reading(0, 47_600_000), again)
+	d.hibernate(t, slept.Add(time.Hour), reading(0, 47_600_000), 0, again)
 	d.fake.PrepareForSleep(t, false)
 	got := d.sleeps(t, 2)
 	if mw, ok := got[0].Drained(); !ok || mw != 2400 || got[0].Asleep() != time.Hour || got[0].Hibernated != 0 {

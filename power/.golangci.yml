@@ -11,6 +11,7 @@ linters:
     - copyloopvar
     - depguard
     - errorlint
+    - forbidigo
     - gosec
     - intrange
     - misspell
@@ -23,6 +24,11 @@ linters:
     - usestdlibvars
     - whitespace
   settings:
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^runtime\.MemStats\.(Mallocs|TotalAlloc|Frees)$
+          msg: a MemStats delta counts every goroutine's allocations; measure with lys-lib's testbuild.Allocated
     depguard:
       rules:
         apps:

@@ -95,7 +95,7 @@ func TestASuspendThenHibernateIsJudgedUpToTheHibernation(t *testing.T) {
 	after.Wakeups = map[string]uint64{"alarmtimer.0.auto": 1, "PNP0C0C:00": 1}
 	after.S0ixBlocks = map[string]uint64{}
 
-	rs := Judge(before, &Hibernation{Hibernating: hibernating}, after)
+	rs := Judge(before, &Hibernation{Hibernating: hibernating, Held: 160 * time.Minute}, after)
 	if len(rs) != 1 {
 		t.Fatalf("a suspend-then-hibernate is %d sleeps, want one", len(rs))
 	}
@@ -117,9 +117,28 @@ func TestASuspendThenHibernateIsJudgedUpToTheHibernation(t *testing.T) {
 	for name, at := range map[string]time.Time{"before the sleep": slept.Add(-time.Hour), "after it": woke.Add(time.Minute)} {
 		stale := hibernating
 		stale.At = at
-		if got := Judge(before, &Hibernation{Hibernating: stale}, after); !reflect.DeepEqual(got, plain) {
+		if got := Judge(before, &Hibernation{Hibernating: stale, Held: 160 * time.Minute}, after); !reflect.DeepEqual(got, plain) {
 			t.Errorf("a hibernation %s changes the report to %+v, want %+v", name, got, plain)
 		}
+	}
+}
+
+func TestAHibernationThatFailedAndWokeIsNoneHibernated(t *testing.T) {
+	hibernated := slept.Add(time.Hour)
+	woke := hibernated.Add(20 * time.Second)
+	before := snap(slept, 0, 50_000_000)
+	hibernating := snap(hibernated, 0, 47_600_000)
+	after := snap(woke, 0, 47_550_000)
+	plain := []sleep.Report{Assess(before, after)}
+	for _, held := range []time.Duration{0, 1500 * time.Millisecond, minHibernation - time.Microsecond} {
+		got := Judge(before, &Hibernation{Hibernating: hibernating, Held: held}, after)
+		if !reflect.DeepEqual(got, plain) || got[0].Hibernated != 0 {
+			t.Errorf("a hibernation that held the kernel suspended %s reads %+v; want the whole sleep, none hibernated", held, got)
+		}
+	}
+	got := Judge(before, &Hibernation{Hibernating: hibernating, Held: minHibernation}, after)
+	if len(got) != 1 || !got[0].Woke.Equal(hibernated) || got[0].Hibernated != minHibernation {
+		t.Errorf("a hibernation that held the kernel suspended %s reads %+v; want the hour up to it, then that long hibernated", minHibernation, got)
 	}
 }
 

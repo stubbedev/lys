@@ -53,28 +53,42 @@ type Snapshot struct {
 }
 
 // Hibernation is what the systemd-sleep hook kept of a sleep that went on
-// to hibernate: the machine as it was about to hibernate and, when the
-// hibernation failed and the system suspended again, as it did.
+// to hibernate: the machine as it was about to hibernate, how long the
+// attempt held the kernel suspended and, when the hibernation failed and
+// the system suspended again, the machine as it did.
 type Hibernation struct {
 	Hibernating Snapshot
+	Held        time.Duration
 	Resuspended *Snapshot
 }
 
+// minHibernation is the least time a hibernation holds the kernel
+// suspended: the time it is held covers writing the image, powering off,
+// the firmware starting the machine again, booting a kernel and reading
+// the image back. A failed attempt holds it for no more than the copy of
+// memory into the image, or not at all.
+const minHibernation = 10 * time.Second
+
 // Judge reports the sleep from before to after. When h, taken between
 // them, says the sleep went on to hibernate, the sleep is judged up to
-// hibernating and the rest of it is the time hibernated; when that
-// hibernation failed, the suspend after it is a sleep of its own, from
-// resuspending to after, and the failed attempt between them is in
-// neither. A hibernation from outside the sleep is from another one.
+// hibernating and the time the kernel was held suspended is the time
+// hibernated; when that hibernation failed and the system suspended
+// again, the suspend after it is a sleep of its own, from resuspending to
+// after, and the failed attempt between them is in neither; when it
+// failed and the system woke, the sleep is judged whole, none of it
+// hibernated. A hibernation from outside the sleep is from another one.
 func Judge(before Snapshot, h *Hibernation, after Snapshot) []sleep.Report {
 	if h == nil || h.Hibernating.At.Before(before.At) || h.end().After(after.At) {
 		return []sleep.Report{Assess(before, after)}
 	}
-	r := Assess(before, h.Hibernating)
 	if h.Resuspended != nil {
-		return []sleep.Report{r, Assess(*h.Resuspended, after)}
+		return []sleep.Report{Assess(before, h.Hibernating), Assess(*h.Resuspended, after)}
 	}
-	r.Hibernated = after.At.Sub(h.Hibernating.At).Truncate(time.Microsecond)
+	if h.Held < minHibernation {
+		return []sleep.Report{Assess(before, after)}
+	}
+	r := Assess(before, h.Hibernating)
+	r.Hibernated = h.Held.Truncate(time.Microsecond)
 	return []sleep.Report{r}
 }
 

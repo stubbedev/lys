@@ -334,9 +334,18 @@ systemd-sleep hook (`/usr/lib/systemd/system-sleep/lys-power`, or
 `/etc/systemd/system-sleep/lys-power` on NixOS) snapshots the battery and
 residency just before the machine hibernates, so the report's duration,
 share and drain are the s2idle phase's, and the time spent hibernated is
-reported beside them, never averaged in. When the hibernation fails and the
-system suspends again, the hook snapshots it again, and that suspend is a
-sleep report of its own: the failed attempt between the two is in neither. A
+reported beside them, never averaged in. systemd-sleep calls the hook after
+the attempt with the same arguments whether it hibernated or failed, and the
+kernel offers no record of a hibernation's success, so the hook reads how
+long the attempt held the kernel suspended, the growth of `CLOCK_BOOTTIME`
+over `CLOCK_MONOTONIC`, and that is the time hibernated. A hibernation holds
+it through writing the image, powering off, the firmware's restart and the
+boot that reads the image back; a failed one at most for the copy of memory
+into the image. One held for less than ten seconds failed: a plain
+`systemctl hibernate` that fails is reported as the sleep it was, none of it
+hibernated. When the hibernation fails and the system suspends again, the
+hook snapshots it again, and that suspend is a sleep report of its own: the
+failed attempt between the two is in neither. A
 sleep whose counter started over, or a platform without a counter, is not
 judged.
 
