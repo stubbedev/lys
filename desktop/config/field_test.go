@@ -9,6 +9,24 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 )
 
+// A settings page asks for its rows' fields with every build: Field
+// works a type's kind and range out of its schema once, not again for
+// each row of the type, which generated the whole schema of a struct
+// leaf (a color, a size) per call.
+func TestFieldReadsATypesSchemaOnce(t *testing.T) {
+	for _, path := range []string{"bar.border-color", "bar.button-gap", "osd.position", "osd.presets"} {
+		Field(path)
+		if got, limit := testing.AllocsPerRun(20, func() { Field(path) }), 8.0; got > limit {
+			t.Errorf("Field(%s) allocates %.0f times once its type was described, want at most %.0f", path, got, limit)
+		}
+	}
+	first, _ := Field("bar.border-color")
+	again, _ := Field("bar.border-color")
+	if !reflect.DeepEqual(first, again) {
+		t.Errorf("Field(bar.border-color) = %+v, then %+v", first, again)
+	}
+}
+
 func TestFieldPicksTheEditorFromTheType(t *testing.T) {
 	for path, want := range map[string]FieldMeta{
 		"osd.enabled":                         {Kind: FieldBool, Type: "boolean"},

@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -112,8 +113,21 @@ func ItemI18nKey[T any](key string) (string, bool) {
 // fields of a list's items, which have no path of their own.
 func MetaOf[T any]() FieldMeta { return describe(typeOf[T]()) }
 
-// describe is the FieldMeta of a field type.
+var describedCache sync.Map // reflect.Type -> FieldMeta
+
+// describe is the FieldMeta of a field type, worked out once a type:
+// its kind and range come from the type's schema.
 func describe(t reflect.Type) FieldMeta {
+	if cached, ok := describedCache.Load(t); ok {
+		m, _ := cached.(FieldMeta)
+		return m
+	}
+	m := describeType(t)
+	describedCache.Store(t, m)
+	return m
+}
+
+func describeType(t reflect.Type) FieldMeta {
 	m := FieldMeta{}
 	if t.Kind() == reflect.Pointer {
 		m.Optional, t = true, t.Elem()
