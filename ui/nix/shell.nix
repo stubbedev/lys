@@ -75,16 +75,11 @@
         # the loaders find the host's drivers (/run/opengl-driver on
         # NixOS).
         LD_LIBRARY_PATH = lib.makeLibraryPath gpuDrivers.libraries;
-        # Mesa's lavapipe, a CPU Vulkan driver: the GPU tests force it
-        # (VK_DRIVER_FILES) to run without a GPU, as CI does.
-        LYS_TEST_LAVAPIPE = "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.${pkgs.stdenv.hostPlatform.parsed.cpu.name}.json";
-        # The Khronos validation layer: the GPU tests run under it, and
-        # any error it finds stops the test.
-        LYS_TEST_VULKAN_LAYERS = "${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d";
         # Off NixOS the shell points the Vulkan loader, EGL, GBM and VA
         # at nixpkgs' drivers for the GPUs present: lys-lib's
         # gpuDriverEnv, the one hook every lys shell uses.
         inherit (gpuDrivers) shellHook;
-      });
+      }
+      // gpuDrivers.testEnv);
   };
 }

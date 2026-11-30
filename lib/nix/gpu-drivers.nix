@@ -5,6 +5,11 @@
 # - libraries: the loaders the package dlopens, for LD_LIBRARY_PATH.
 # - driverEnv: lys-gpu-driver-env MESA, the exports for one Mesa's
 #   drivers, which the shellHook and `just gpu-host` share.
+# - testEnv: what the GPU tests (lib/gputest) read, for every shell
+#   whose component has them: lavapipe, Mesa's CPU Vulkan driver, which
+#   LYS_TEST_GPU=lavapipe runs them on without a GPU, as CI does, and
+#   the Khronos validation layer they run under, any error it finds
+#   stopping the test. nix/shell.nix's check holds every such shell to it.
 # - shellHook: off NixOS there are no drivers in /run/opengl-driver,
 #   and the host's own Mesa cannot load into processes linked against
 #   nixpkgs' glibc: the Vulkan loader, sway's EGL and GBM, and libva
@@ -59,6 +64,10 @@ in {
     pkgs.vulkan-loader
     pkgs.libva
   ];
+  testEnv = {
+    LYS_TEST_LAVAPIPE = "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.${pkgs.stdenv.hostPlatform.parsed.cpu.name}.json";
+    LYS_TEST_VULKAN_LAYERS = "${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d";
+  };
   shellHook = ''
     if ! ls /run/opengl-driver/share/vulkan/icd.d/*.json >/dev/null 2>&1; then
       eval "$(${driverEnv}/bin/lys-gpu-driver-env ${pkgs.mesa})"

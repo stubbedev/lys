@@ -113,12 +113,6 @@
         LYS_XKB_KEYSYMS_H = "${pkgs.libxkbcommon.dev}/include/xkbcommon/xkbcommon-keysyms.h";
         # The PNP ID registry the edid package's vendor table comes from.
         LYS_HWDATA_PNP_IDS = "${pkgs.hwdata}/share/hwdata/pnp.ids";
-        # Mesa's lavapipe, a CPU Vulkan driver: the GPU tests force it
-        # (VK_DRIVER_FILES) to run without a GPU, as CI does.
-        LYS_TEST_LAVAPIPE = "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.${pkgs.stdenv.hostPlatform.parsed.cpu.name}.json";
-        # The Khronos validation layer: the GPU tests run under it, and
-        # any error it finds stops the test.
-        LYS_TEST_VULKAN_LAYERS = "${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d";
         # Off NixOS the shell points the Vulkan loader, EGL, GBM and VA
         # at nixpkgs' drivers for the GPUs present (nix/gpu-drivers.nix,
         # which the lys family's other shells take from this flake).
@@ -126,6 +120,7 @@
         # The Mesa `just gpu-host` runs against after the shell's own:
         # nixpkgs-mesa's, locked apart from the shell (flake.nix).
         LYS_GPU_HOST_MESA = "${inputs.nixpkgs-mesa.legacyPackages.${pkgs.stdenv.hostPlatform.system}.mesa}";
-      });
+      }
+      // gpuDrivers.testEnv);
   };
 }

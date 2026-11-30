@@ -91,6 +91,12 @@
       ));
     };
 
+  componentsImporting = target:
+    lib.unique (map (dir: lib.head (lib.splitString "/" dir)) (lib.filter (
+        dir: lib.elem target (importClosure dir ([dir] ++ (goPackage dir dir).testImports or []))
+      )
+      goPackageDirs));
+
   isStandard = path: !lib.hasInfix "." (lib.head (lib.splitString "/" path));
   entryImports = entry: (entry.external or []) ++ (entry.testExternal or []);
   moduleImports = lib.sort lib.lessThan (lib.unique (
@@ -224,7 +230,12 @@ in {
       modules = buildCacheLayer {
         name = "modules${suffix}";
         version = lib.substring 0 8 (builtins.hashString "sha256" (lib.concatLines modulePackages));
-        config = modules // {inherit env; src = modulesSource;};
+        config =
+          modules
+          // {
+            inherit env;
+            src = modulesSource;
+          };
         packages = modulePackages;
         seeds = [std];
       };
@@ -241,7 +252,7 @@ in {
         fontDirectories = [pkgs.dejavu_fonts pkgs.noto-fonts-color-emoji];
       };
       lysGo = {
-        inherit src;
+        inherit src componentsImporting;
         build = args:
           if args ? postConfigure
           then throw "lysGo: ${args.pname} sets postConfigure, which lysGo.build uses to seed the Go build cache"
