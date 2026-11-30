@@ -79,6 +79,38 @@ func wantShownDecoded(t *testing.T, s *Stream) {
 	}
 }
 
+// frameWait bounds stepFrame's wait for a frame to decode, and
+// framePoll is how often it looks.
+const (
+	frameWait = 10 * time.Second
+	framePoll = time.Millisecond
+)
+
+// stepFrame advances s at now every framePoll, the first a framePoll
+// in, until the next frame has decoded, then advances s a fixture step
+// past now and returns that time. Sleeping allocates only the first
+// time a goroutine sleeps, so once a playback has stepped a frame the
+// count of the frames after is the stream's alone.
+func stepFrame(t *testing.T, s *Stream, now time.Time) time.Time {
+	t.Helper()
+	deadline := time.Now().Add(frameWait)
+	for time.Sleep(framePoll); ; time.Sleep(framePoll) {
+		s.advance(now)
+		if nextFrameDecoded(t, s) {
+			break
+		}
+		if err := s.Err(); err != nil {
+			t.Fatalf("waiting for the next frame to decode: %v", err)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("waited %v for the next frame to decode", frameWait)
+		}
+	}
+	now = now.Add(fixtureStep)
+	s.advance(now)
+	return now
+}
+
 func nextFrameDecoded(t *testing.T, s *Stream) bool {
 	t.Helper()
 	if len(s.tex.queue) == 0 {
@@ -173,9 +205,7 @@ func TestFilesDecodeOnTheGPU(t *testing.T) {
 			shown := append(make([]time.Duration, 0, 64), s.Texture().PTS())
 			step := 0
 			play := func() {
-				until(t, s, now, "the next frame decoded", func() bool { return nextFrameDecoded(t, s) })
-				now = now.Add(fixtureStep)
-				s.advance(now)
+				now = stepFrame(t, s, now)
 				if f := s.Texture(); len(shown) == 0 || shown[len(shown)-1] != f.PTS() {
 					shown = append(shown, f.PTS())
 				}
@@ -184,9 +214,12 @@ func TestFilesDecodeOnTheGPU(t *testing.T) {
 				}
 				step++
 			}
-			for step < 10 && !s.Ended() {
-				play()
-			}
+			warm := testbuild.Mallocs(func() {
+				for step < 10 && !s.Ended() {
+					play()
+				}
+			})
+			t.Logf("%d heap allocations over the first %d frames", warm, step)
 			allocs := testbuild.Mallocs(func() {
 				for !s.Ended() {
 					play()
@@ -278,9 +311,7 @@ func TestAStreamResumesAtItsPositionOnANewGPUDevice(t *testing.T) {
 			s.Play()
 			shown := []time.Duration{f.PTS()}
 			for step := 0; !s.Ended(); step++ {
-				until(t, s, now, "the next frame decoded", func() bool { return nextFrameDecoded(t, s) })
-				now = now.Add(fixtureStep)
-				s.advance(now)
+				now = stepFrame(t, s, now)
 				if f := s.Texture(); shown[len(shown)-1] != f.PTS() {
 					shown = append(shown, f.PTS())
 				}
