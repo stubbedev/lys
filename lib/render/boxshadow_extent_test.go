@@ -6,12 +6,14 @@ import (
 	"testing"
 )
 
-var extentShadows = []BoxShadow{
-	{Y: 8, Blur: 32, Color: RGB(0, 0, 0)},
-	{X: -3, Y: 2, Blur: 6, Spread: 4, Color: RGB(0, 0, 0)},
-	{X: 12, Y: -5, Blur: 3, Color: RGB(0, 0, 0)},
-	{Spread: 2, Color: RGB(0, 0, 0)},
-	{X: 2, Y: 3, Blur: 10, Spread: -3, Inset: true, Color: RGB(0, 0, 0)},
+func extentShadows() []BoxShadow {
+	return []BoxShadow{
+		{Y: 8, Blur: 32, Color: RGB(0, 0, 0)},
+		{X: -3, Y: 2, Blur: 6, Spread: 4, Color: RGB(0, 0, 0)},
+		{X: 12, Y: -5, Blur: 3, Color: RGB(0, 0, 0)},
+		{Spread: 2, Color: RGB(0, 0, 0)},
+		{X: 2, Y: 3, Blur: 10, Spread: -3, Inset: true, Color: RGB(0, 0, 0)},
+	}
 }
 
 var extentScales = []int{120, 240, 360}
@@ -77,7 +79,7 @@ func TestABoxShadowPaintsNothingPastItsExtent(t *testing.T) {
 	for _, num := range extentScales {
 		c := extentCanvas(num)
 		for _, radii := range []Corners{{}, UniformCorners(12)} {
-			for _, s := range extentShadows {
+			for _, s := range extentShadows() {
 				name := fmt.Sprintf("%d/120 %+v r%d", num, s, radii.TopLeft)
 				declared := declaredInk(c, box, s)
 				for _, b := range bands(declared, s.Extent(), 16, true) {
@@ -109,7 +111,7 @@ func TestADamagedBoxShadowRepaintsAsWhole(t *testing.T) {
 	radii := UniformCorners(12)
 	for _, num := range extentScales {
 		got, want := extentCanvas(num), extentCanvas(num)
-		for _, s := range extentShadows {
+		for _, s := range extentShadows() {
 			name := fmt.Sprintf("%d/120 %+v", num, s)
 			got.ClearDevice(got.Rect(), 0)
 			got.BoxShadow(from, radii, s)
