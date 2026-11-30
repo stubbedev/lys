@@ -482,3 +482,24 @@ func TestIconPlayerRestLandsWithoutATransition(t *testing.T) {
 		t.Fatalf("sweep at rest in connecting = %+v, want its animation running from the rest", frames[wifiSweep])
 	}
 }
+
+func TestParseGPASkippedElementsLeaveDepthAsItWas(t *testing.T) {
+	const root = `<svg xmlns:gpa='https://www.gtk.org/grappa' gpa:version='1'>`
+	for _, tc := range []struct{ name, skipped string }{
+		{"metadata with a stroke source", `<metadata><svg viewBox='0 0 16 16'><path d='M1 1h4' stroke='black'/></svg></metadata>`},
+		{"clipPath", `<clipPath id='c'><rect width='4' height='4'/></clipPath>`},
+		{"empty metadata", `<metadata/>`},
+	} {
+		skipped := tc.skipped
+		t.Run(tc.name, func(t *testing.T) {
+			doc := mustParseGPA(t, root+skipped+`<path d='M2 2h4' stroke='black'/><g><path d='M3 3h4' stroke='black'/></g></svg>`)
+			if len(doc.paths) != 2 {
+				t.Fatalf("paths = %d, want the 2 shapes after the skipped element", len(doc.paths))
+			}
+			_, err := parseGPA([]byte(root + skipped + `</svg><path d='M2 2h4' stroke='black'/>`))
+			if err == nil || !strings.Contains(err.Error(), "root is <path>, not <svg>") {
+				t.Fatalf("a second top-level element after the root closes: err = %v, want it read as a root", err)
+			}
+		})
+	}
+}

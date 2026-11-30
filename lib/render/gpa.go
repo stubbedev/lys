@@ -192,6 +192,7 @@ type gpaPendingAttachment struct {
 
 type gpaParser struct {
 	doc     *gpaDoc
+	depth   int
 	defs    int
 	ids     map[string]int
 	pending []gpaPendingAttachment
@@ -201,7 +202,6 @@ func parseGPA(data []byte) (*gpaDoc, error) {
 	d := xml.NewDecoder(bytes.NewReader(data))
 	d.Strict = false
 	ps := &gpaParser{doc: &gpaDoc{}, ids: make(map[string]int)}
-	depth := 0
 	for {
 		tok, err := d.Token()
 		if errors.Is(err, io.EOF) {
@@ -212,13 +212,13 @@ func parseGPA(data []byte) (*gpaDoc, error) {
 		}
 		switch t := tok.(type) {
 		case xml.EndElement:
-			depth--
+			ps.depth--
 			if t.Name.Local == "defs" {
 				ps.defs--
 			}
 		case xml.StartElement:
-			depth++
-			if err := ps.enter(d, t, depth); err != nil {
+			ps.depth++
+			if err := ps.enter(d, t); err != nil {
 				return nil, err
 			}
 		}
@@ -232,16 +232,16 @@ func parseGPA(data []byte) (*gpaDoc, error) {
 	return ps.doc, nil
 }
 
-func (ps *gpaParser) enter(d *xml.Decoder, t xml.StartElement, depth int) error {
+func (ps *gpaParser) enter(d *xml.Decoder, t xml.StartElement) error {
 	doc := ps.doc
 	name := t.Name.Local
-	shape := depth > 1 && ps.defs == 0 && svgShape(name)
+	shape := ps.depth > 1 && ps.defs == 0 && svgShape(name)
 	ps.recordID(t.Attr, shape)
 	switch {
-	case depth == 1:
+	case ps.depth == 1:
 		return doc.readRoot(t)
 	case name == "metadata" || name == "clipPath":
-		return d.Skip()
+		return ps.skip(d, name)
 	case name == "use":
 		return errors.New("render: parse gpa: <use> is not supported in a stateful icon")
 	case name == "defs":
@@ -256,6 +256,14 @@ func (ps *gpaParser) enter(d *xml.Decoder, t xml.StartElement, depth int) error 
 		}
 		doc.paths = append(doc.paths, p)
 	}
+	return nil
+}
+
+func (ps *gpaParser) skip(d *xml.Decoder, name string) error {
+	if err := d.Skip(); err != nil {
+		return fmt.Errorf("render: parse gpa: skip <%s>: %w", name, err)
+	}
+	ps.depth--
 	return nil
 }
 
