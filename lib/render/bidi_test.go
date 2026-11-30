@@ -232,3 +232,41 @@ func TestBidiPiecesSliceTheLineOnce(t *testing.T) {
 		t.Errorf("mixed pieces %v, want %v", mixed, want)
 	}
 }
+
+// TestShapeKeepsEveryParagraph shapes multi-paragraph text whole: the
+// runs of the typeface and the chain cover every rune past the first
+// separator once, each paragraph in its own direction.
+func TestShapeKeepsEveryParagraph(t *testing.T) {
+	c := testChain(t)
+	for _, tc := range []struct {
+		name string
+		s    *ShapedText
+		want []bool
+	}{
+		{"typeface LF", testTypeface(t).Shape("a\nb", 14), []bool{false, false, false}},
+		{"chain CRLF", c.Shape("a\r\nb", 14), []bool{false, false, false, false}},
+		{"chain mixed", c.Shape("abc\nאבג", 14), []bool{false, false, false, false, true, true, true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := make([]bool, len(tc.want))
+			seen := make([]int, len(tc.want))
+			for _, r := range tc.s.runs {
+				if r.end > len(got) {
+					t.Fatalf("run [%d, %d) past the text's %d runes", r.start, r.end, len(got))
+				}
+				for i := r.start; i < r.end; i++ {
+					got[i] = r.rtl
+					seen[i]++
+				}
+			}
+			for i, n := range seen {
+				if n != 1 {
+					t.Fatalf("rune %d of %q shaped %d times, want once", i, tc.s.Text(), n)
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("per-rune RTL %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

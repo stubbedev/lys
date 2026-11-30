@@ -166,13 +166,17 @@ func TestBidiRunsAutoDetect(t *testing.T) {
 	}{
 		{"hello", false},
 		{"אבג", true},
-		{"123 - 456", false}, // neutrals only: rule P3 defaults LTR
-		{"... !!!", false},   // neutrals only
-		{"      אבג", true},  // leading whitespace skipped
-		{"אבג hello", true},  // first strong wins
-		{"hello אבג", false}, // first strong wins
-		{"aאb", false},       // first strong character decides
-		{"", false},          // empty: LTR, no runs
+		{"123 - 456", false},           // neutrals only: rule P3 defaults LTR
+		{"... !!!", false},             // neutrals only
+		{"      אבג", true},            // leading whitespace skipped
+		{"אבג hello", true},            // first strong wins
+		{"hello אבג", false},           // first strong wins
+		{"aאb", false},                 // first strong character decides
+		{"\u2067אבג\u2069 abc", false}, // isolated letters skipped (P2)
+		{"\u2066abc\u2069 אבג", true},  // isolated letters skipped (P2)
+		{"\u2067אבג", false},           // an unmatched isolate runs to the end
+		{"\u2067abc\nאבג", true},       // an isolate closes at its paragraph's end
+		{"", false},                    // empty: LTR, no runs
 	}
 	for _, c := range cases {
 		if got := RTL(c.text, DirectionAuto); got != c.want {
@@ -194,6 +198,101 @@ func TestBidiRunsAutoDetect(t *testing.T) {
 	if runs := BidiRuns("", DirectionAuto); len(runs) != 0 {
 		t.Errorf("empty text runs = %v, want none", runs)
 	}
+}
+
+// TestBidiRunsResolvesEachParagraph holds multi-paragraph text to rule
+// P1: every paragraph resolves as it would alone, offset to its place,
+// its separator (CR LF as one) at the paragraph embedding level, no
+// rune dropped and each paragraph's runs in its own visual order.
+func TestBidiRunsResolvesEachParagraph(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		s    string
+		d    Direction
+		want []Run
+	}{
+		{"two LTR paragraphs", "a\nb", DirectionAuto, []Run{{0, 2, 0, false}, {2, 3, 0, false}}},
+		{"mixed directions", "abc אבג\nאבג abc", DirectionAuto, []Run{
+			{0, 4, 0, false},
+			{4, 7, 1, true},
+			{7, 8, 0, false},
+			{12, 15, 2, false},
+			{8, 12, 1, true},
+		}},
+		{"RTL paragraph then LTR", "אבג\nabc", DirectionAuto, []Run{{0, 4, 1, true}, {4, 7, 0, false}}},
+		{"forced RTL", "abc\nאבג", DirectionRTL, []Run{
+			{3, 4, 1, true}, {0, 3, 2, false}, {4, 7, 1, true},
+		}},
+		{"lone separator", "\n", DirectionAuto, []Run{{0, 1, 0, false}}},
+		{"lone separator forced RTL", "\n", DirectionRTL, []Run{{0, 1, 1, true}}},
+		{"empty paragraphs", "\n\n", DirectionAuto, []Run{{0, 1, 0, false}, {1, 2, 0, false}}},
+		{"CRLF is one separator", "a\r\nb", DirectionAuto, []Run{{0, 3, 0, false}, {3, 4, 0, false}}},
+		{"CR CR is two", "\r\r", DirectionAuto, []Run{{0, 1, 0, false}, {1, 2, 0, false}}},
+		{"LF CR is two", "a\n\rb", DirectionAuto, []Run{{0, 2, 0, false}, {2, 3, 0, false}, {3, 4, 0, false}}},
+		{"trailing separator", "אבג\u2029", DirectionAuto, []Run{{0, 4, 1, true}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := BidiRuns(tc.s, tc.d); !slices.Equal(got, tc.want) {
+				t.Errorf("BidiRuns(%q, %d) = %v, want %v", tc.s, tc.d, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestBidiRunsParagraphsMatchTheResolver checks each paragraph of
+// multi-paragraph text against the resolver run over that paragraph
+// alone: the same per-rune levels, every rune covered once.
+func TestBidiRunsParagraphsMatchTheResolver(t *testing.T) {
+	paragraphs := []string{"abc אבג 123", "אבג (abc) ١٢٣", "", "12.5% אבג", "\u2067אבג\u2069 def", "plain"}
+	for _, sep := range []string{"\n", "\r\n", "\r", "\u2029", "\u0085", "\u001c"} {
+		for _, d := range []Direction{DirectionAuto, DirectionLTR, DirectionRTL} {
+			s := strings.Join(paragraphs, sep)
+			got := runLevels(t, s, BidiRuns(s, d))
+			at := 0
+			for i, para := range paragraphs {
+				n := utf8.RuneCountInString(para)
+				want := runLevels(t, para, resolveUncached(para, d).runs)
+				if !slices.Equal(got[at:at+n], want) {
+					t.Errorf("sep %q dir %d paragraph %q: levels %v, alone %v", sep, d, para, got[at:at+n], want)
+				}
+				at += n
+				if i == len(paragraphs)-1 {
+					break
+				}
+				lvl := 0
+				if firstStrongRTL(para, d) {
+					lvl = 1
+				}
+				for k := range utf8.RuneCountInString(sep) {
+					if got[at+k] != lvl {
+						t.Errorf("sep %q dir %d after %q: level %d, want the paragraph's %d", sep, d, para, got[at+k], lvl)
+					}
+				}
+				at += utf8.RuneCountInString(sep)
+			}
+		}
+	}
+}
+
+// runLevels expands runs over s into per-rune levels, failing on a rune
+// covered twice or not at all.
+func runLevels(t *testing.T, s string, runs []Run) []int {
+	t.Helper()
+	levels := make([]int, utf8.RuneCountInString(s))
+	seen := make([]bool, len(levels))
+	for _, r := range runs {
+		for i := r.Start; i < r.End; i++ {
+			if seen[i] {
+				t.Fatalf("%q: rune %d covered twice by %v", s, i, runs)
+			}
+			seen[i] = true
+			levels[i] = r.Level
+		}
+	}
+	if i := slices.Index(seen, false); i >= 0 {
+		t.Fatalf("%q: rune %d dropped by %v", s, i, runs)
+	}
+	return levels
 }
 
 // TestBidiRunsMatchesXText cross-checks the per-rune level parity

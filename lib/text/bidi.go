@@ -102,11 +102,11 @@ func BidiRuns(s string, d Direction) []Run {
 // at level 0 without running UAX #9: s is not empty, d is not
 // DirectionRTL, and s holds no character that could open a right-to-left
 // level (R, AL, AN), no explicit formatting character and no paragraph
-// separator, which the resolver ends the paragraph at. Every other class
-// resolves to the level-0 paragraph embedding: European numbers and
-// terminators to L by W7, neutrals between L and the L sos and eos by
-// N1, marks and boundary neutrals to their neighbours. The scan
-// allocates nothing.
+// separator, after which the resolver starts a new paragraph. Every
+// other class resolves to the level-0 paragraph embedding: European
+// numbers and terminators to L by W7, neutrals between L and the L sos
+// and eos by N1, marks and boundary neutrals to their neighbours. The
+// scan allocates nothing.
 func plainLTR(s string, d Direction) bool {
 	if s == "" || d == DirectionRTL {
 		return false
@@ -135,32 +135,99 @@ func resolve(s string, d Direction) resolution {
 	return r
 }
 
-// resolveUncached runs UAX #9 over s. The resolver returns runs of
+// resolveUncached runs UAX #9 over s, one paragraph at a time: rule
+// P1 splits s after each paragraph separator (CR LF counting as one),
+// and each paragraph resolves on its own, its separator taking the
+// paragraph embedding level by rule L1. The resolver returns runs of
 // constant level in logical order; L2 reorders them into visual order
 // by reversing, from the highest level down to the lowest odd one,
 // each contiguous span at that level or higher. Runs are single-level,
 // so reversing their order is the character-level reversal's
 // run-atomic equivalent — each RTL run's glyphs come back visually
-// ordered from the shaper, once.
+// ordered from the shaper, once. Paragraphs follow one another in
+// logical order, each reordered within itself.
 func resolveUncached(s string, d Direction) resolution {
-	if s == "" {
-		return resolution{rtl: firstStrongRTL(s, d)}
-	}
+	r := resolution{rtl: firstStrongRTL(s, d)}
 	var p tsbidi.Paragraph
-	runs := p.SegmentString(s, d.tsDirection())
-	r := resolution{runs: make([]Run, 0, runs.NumRuns())}
+	base := 0
+	for s != "" {
+		para := nextParagraph(s)
+		first := len(r.runs)
+		r.runs = appendParagraph(r.runs, &p, s[:para.contentEnd], base, d)
+		base += para.contentRunes
+		if sep := para.sepRunes; sep > 0 {
+			r.runs = appendSeparator(r.runs, first, base, sep, firstStrongRTL(s[:para.contentEnd], d))
+			base += sep
+		}
+		reorder(r.runs[first:])
+		s = s[para.end:]
+	}
+	return r
+}
+
+// paragraph locates the first paragraph of a text: its content ends at
+// byte contentEnd, its separator at end, and the two hold contentRunes
+// and sepRunes runes.
+type paragraph struct {
+	contentEnd, end        int
+	contentRunes, sepRunes int
+}
+
+// nextParagraph finds the first paragraph of s by rule P1: everything
+// up to and including the first paragraph separator, CR LF being one.
+func nextParagraph(s string) paragraph {
+	runes := 0
+	for i := 0; i < len(s); {
+		p, n := bidi.LookupString(s[i:])
+		if p.Class() != bidi.B {
+			i += n
+			runes++
+			continue
+		}
+		if s[i] == '\r' && i+1 < len(s) && s[i+1] == '\n' {
+			return paragraph{contentEnd: i, end: i + 2, contentRunes: runes, sepRunes: 2}
+		}
+		return paragraph{contentEnd: i, end: i + n, contentRunes: runes, sepRunes: 1}
+	}
+	return paragraph{contentEnd: len(s), end: len(s), contentRunes: runes}
+}
+
+// appendParagraph resolves content, one paragraph without its
+// separator, and appends its runs in logical order, offset by base
+// runes.
+func appendParagraph(dst []Run, p *tsbidi.Paragraph, content string, base int, d Direction) []Run {
+	if content == "" {
+		return dst
+	}
+	runs := p.SegmentString(content, d.tsDirection())
+	dst = slices.Grow(dst, runs.NumRuns())
 	for i := range runs.NumRuns() {
 		run := runs.Run(i)
-		r.runs = append(r.runs, Run{
-			Start: run.Start,
-			End:   run.End,
+		dst = append(dst, Run{
+			Start: base + run.Start,
+			End:   base + run.End,
 			Level: int(run.Level),
 			RTL:   run.Level%2 != 0,
 		})
 	}
-	reorder(r.runs)
-	r.rtl = firstStrongRTL(s, d)
-	return r
+	return dst
+}
+
+// appendSeparator appends the sep-rune paragraph separator starting at
+// rune at to dst, whose runs from first on are its paragraph's, in
+// logical order. The separator takes the paragraph embedding level,
+// rtl's, and extends the paragraph's last run when that run already
+// sits there.
+func appendSeparator(dst []Run, first, at, sep int, rtl bool) []Run {
+	lvl := 0
+	if rtl {
+		lvl = 1
+	}
+	if last := len(dst) - 1; last >= first && dst[last].Level == lvl {
+		dst[last].End += sep
+		return dst
+	}
+	return append(dst, Run{Start: at, End: at + sep, Level: lvl, RTL: rtl})
 }
 
 // reorder is rule L2 at run granularity, in place.
@@ -187,7 +254,8 @@ func reorder(runs []Run) {
 
 // firstStrongRTL reports the base direction d resolves to: forced
 // directions answer directly, auto scans for the first strong class
-// (x/text's UCD tables), defaulting left to right like rule P3.
+// (x/text's UCD tables) outside isolates, which close at their PDI or
+// the paragraph's end (rule P2), defaulting left to right like rule P3.
 func firstStrongRTL(s string, d Direction) bool {
 	switch d {
 	case DirectionRTL:
@@ -195,13 +263,24 @@ func firstStrongRTL(s string, d Direction) bool {
 	case DirectionLTR:
 		return false
 	}
+	isolates := 0
 	for _, r := range s {
 		p, _ := bidi.LookupRune(r)
 		switch p.Class() {
+		case bidi.LRI, bidi.RLI, bidi.FSI:
+			isolates++
+		case bidi.PDI:
+			isolates = max(isolates-1, 0)
+		case bidi.B:
+			isolates = 0
 		case bidi.R, bidi.AL:
-			return true
+			if isolates == 0 {
+				return true
+			}
 		case bidi.L:
-			return false
+			if isolates == 0 {
+				return false
+			}
 		}
 	}
 	return false
