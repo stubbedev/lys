@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+if (($# == 0)); then
+    echo "usage: lys-session COMMAND [ARGUMENT]..." >&2
+    exit 2
+fi
+bin=/usr/libexec/lys/bin
+path=":${PATH-}:"
+while [[ ${path} == *":${bin}:"* ]]; do
+    path="${path//":${bin}:"/:}"
+done
+path="${path#:}"
+path="${path%:}"
+export PATH="${bin}${path:+:${path}}"
+exec "$@"

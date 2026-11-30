@@ -9474,6 +9474,41 @@
       "testing"
     ]
   },
+  "shell/cmd/xdg-open": {
+    "imports": [
+      "desktop/config",
+      "desktop/desktopentry",
+      "desktop/opener",
+      "lib/buildinfo",
+      "lib/dbusx",
+      "lib/third_party/godbus",
+      "shell/service/launcher"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "io",
+      "io/fs",
+      "os",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "desktop/mime",
+      "desktop/opener/openertest",
+      "lib/dbustest",
+      "lib/fileuri",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "bytes",
+      "path/filepath",
+      "sync",
+      "testing"
+    ]
+  },
   "shell/internal/appicons": {
     "imports": [
       "desktop/glob"

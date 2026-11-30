@@ -73,6 +73,62 @@ func TestParseTarget(t *testing.T) {
 	}
 }
 
+func TestParseTargetInTakesARelativePathUnderTheDirectory(t *testing.T) {
+	asked := 0
+	dir := func() (string, error) {
+		asked++
+		return "/home/u/docs", nil
+	}
+	for in, want := range map[string]Target{
+		"notes.md":                 {path: "/home/u/docs/notes.md"},
+		"sub/../a b.txt":           {path: "/home/u/docs/a b.txt"},
+		"/etc/hosts":               {path: "/etc/hosts"},
+		"file:///home/u/a%20b.txt": {path: "/home/u/a b.txt"},
+		"https://example.com/":     {uri: "https://example.com/", scheme: "https"},
+		"a:b.txt":                  {uri: "a:b.txt", scheme: "a"},
+	} {
+		got, err := ParseTargetIn(in, dir)
+		if err != nil || got != want {
+			t.Errorf("ParseTargetIn(%q) = %+v %v, want %+v", in, got, err, want)
+		}
+	}
+	if asked != 2 {
+		t.Errorf("the directory was asked for %d times, want once for each of the 2 relative paths", asked)
+	}
+}
+
+func TestParseTargetInRefusesWhatNamesNoTarget(t *testing.T) {
+	gone := errors.New("getwd: no such file or directory")
+	for _, c := range []struct {
+		in   string
+		dir  func() (string, error)
+		want string
+	}{
+		{"", func() (string, error) { t.Error("the directory was asked for an empty target"); return "/", nil }, "neither an absolute path nor a URI"},
+		{"file://host", func() (string, error) { return "/", nil }, "names no path"},
+		{"notes.md", func() (string, error) { return "", gone }, gone.Error()},
+		{"notes.md", func() (string, error) { return "docs", nil }, `"docs" is not an absolute directory`},
+	} {
+		got, err := ParseTargetIn(c.in, c.dir)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("ParseTargetIn(%q) = %+v %v, want an error saying %q", c.in, got, err, c.want)
+		}
+	}
+}
+
+func TestURIIsAPathsFileURIOrTheURIAsGiven(t *testing.T) {
+	for in, want := range map[string]string{
+		"/home/u/a b.txt":          "file:///home/u/a%20b.txt",
+		"file:///home/u/a%20b.txt": "file:///home/u/a%20b.txt",
+		"HTTPS://EXAMPLE.COM/x":    "HTTPS://EXAMPLE.COM/x",
+	} {
+		target, err := ParseTarget(in)
+		if err != nil || target.URI() != want {
+			t.Errorf("ParseTarget(%q).URI() = %q %v, want %q", in, target.URI(), err, want)
+		}
+	}
+}
+
 func TestHandlerFollowsTheListsAndTheTypeLineage(t *testing.T) {
 	f := newFixture(t)
 	dir := filepath.Join(f.Root, "some dir")
@@ -91,13 +147,13 @@ func TestHandlerFollowsTheListsAndTheTypeLineage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		app, mimeType, err := r.handler(tgt)
+		app, mimeType, err := r.Handler(tgt)
 		if err != nil || app.ID != want.app || mimeType != want.mime {
 			t.Errorf("handler(%s) = %s %s %v, want %s %s", target, app.ID, mimeType, err, want.app, want.mime)
 		}
 	}
 	t.Setenv("XDG_CURRENT_DESKTOP", "")
-	if app, _, err := testResolver().handler(Target{uri: "https://example.com", scheme: "https"}); err != nil || app.ID != "browser.desktop" {
+	if app, _, err := testResolver().Handler(Target{uri: "https://example.com", scheme: "https"}); err != nil || app.ID != "browser.desktop" {
 		t.Errorf("outside lys-wm https = %s %v, want the plain mimeapps.list default", app.ID, err)
 	}
 }
@@ -112,7 +168,7 @@ func TestNoHandlerNamesTheTargetAndItsType(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, _, err = testResolver().handler(tgt)
+		_, _, err = testResolver().Handler(tgt)
 		var none *NoHandlerError
 		if mimeType == "" {
 			if err == nil || errors.As(err, &none) || !strings.Contains(err.Error(), target) {

@@ -46,6 +46,26 @@ func ParseTarget(s string) (Target, error) {
 	return Target{path: path}, nil
 }
 
+// ParseTargetIn reads s as ParseTarget does, except that a relative
+// path is the path under the absolute directory dir returns, which is
+// asked only for one.
+func ParseTargetIn(s string, dir func() (string, error)) (Target, error) {
+	if s == "" || filepath.IsAbs(s) {
+		return ParseTarget(s)
+	}
+	if _, ok := scheme(s); ok {
+		return ParseTarget(s)
+	}
+	base, err := dir()
+	if err != nil {
+		return Target{}, fmt.Errorf("opener: resolve the relative path %q: %w", s, err)
+	}
+	if !filepath.IsAbs(base) {
+		return Target{}, fmt.Errorf("opener: resolve the relative path %q: %q is not an absolute directory", s, base)
+	}
+	return Target{path: filepath.Join(base, s)}, nil
+}
+
 // String is the target as it was given: the path or the URI.
 func (t Target) String() string {
 	if t.path != "" {
@@ -54,7 +74,8 @@ func (t Target) String() string {
 	return t.uri
 }
 
-func (t Target) launchURI() string {
+// URI is the target as a URI: a path as its file:// URI.
+func (t Target) URI() string {
 	if t.path != "" {
 		return fileuri.FromPath(t.path)
 	}
@@ -97,9 +118,9 @@ func (r Resolver) mimeType(t Target) (string, error) {
 	return r.mime.TypeOfFile(t.path)
 }
 
-// handler is the app t opens with, its mimetype's Default, and the
+// Handler is the app t opens with, its mimetype's Default, and the
 // mimetype; a *NoHandlerError when it has none.
-func (r Resolver) handler(t Target) (desktopentry.App, string, error) {
+func (r Resolver) Handler(t Target) (desktopentry.App, string, error) {
 	mimeType, err := r.mimeType(t)
 	if err != nil {
 		return desktopentry.App{}, "", fmt.Errorf("opener: open %s: %w", t, err)
@@ -118,11 +139,11 @@ func (r Resolver) Open(target string, ctx desktopentry.LaunchContext) error {
 	if err != nil {
 		return err
 	}
-	app, mimeType, err := r.handler(t)
+	app, mimeType, err := r.Handler(t)
 	if err != nil {
 		return err
 	}
-	if err := app.Open(t.launchURI(), ctx); err != nil {
+	if err := app.Open(t.URI(), ctx); err != nil {
 		return fmt.Errorf("opener: open %s (%s) with %s: %w", t, mimeType, app.ID, err)
 	}
 	return nil

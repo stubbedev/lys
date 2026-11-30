@@ -6,7 +6,8 @@ packages, tarball and Nix modules hold and need.
 Every install provides:
 
 - `lys-wm` and `lys-wmctl`
-- the `lys-wm` display manager session (`lys-wm --systemd`)
+- the `lys-wm` display manager session (`lys-wm --systemd`; the Debian and
+  Fedora packages start it through `lys-session`, see [xdg-open](#xdg-open))
 - the `lys-wm-session.target` systemd user unit
 - `lys-wm-portals.conf`, the [portal routing](../config#session)
 - login limits (`rtprio 1`, `nice -10`) so the compositor thread can run
@@ -42,7 +43,8 @@ point the display manager at `lys-wm --systemd` yourself.
 sudo apt install ./lys-wm_<version>_amd64.deb    # _arm64.deb on aarch64
 ```
 
-- Depends: `libgbm1`, `libinput10`, `libvulkan1`, `xkb-data`.
+- Depends: `libgbm1`, `libinput10`, `libvulkan1`, `shared-mime-info`,
+  `xkb-data`.
 - Recommends: `xwayland`, `xdg-desktop-portal`, `lys-shell`, `foot`,
   `mesa-vulkan-drivers`.
 
@@ -56,16 +58,41 @@ session's only portal backend: without it, no portal answers.
 sudo dnf install ./lys-wm-<version>-1.fc<release>.x86_64.rpm    # .aarch64.rpm on aarch64
 ```
 
-- Requires: `mesa-libgbm`, `libinput`, `vulkan-loader`, `xkeyboard-config`.
+- Requires: `mesa-libgbm`, `libinput`, `vulkan-loader`, `shared-mime-info`,
+  `xkeyboard-config`.
 - Recommends: `xorg-x11-server-Xwayland`, `xdg-desktop-portal`, `lys-shell`,
   `foot`, `mesa-vulkan-drivers`.
 
 The lys-shell and portal notes above apply.
 
+## xdg-open
+
+xdg-utils' `xdg-open` knows no lys desktop, so it opens with its own generic
+rules: a Markdown file typed by libmagic as plain text, only the first
+`[Default Applications]` entry, never lys-shell's app chooser. The Debian and
+Fedora packages ship lys's own `xdg-open` at `/usr/libexec/lys/bin/xdg-open`
+and leave the distribution's in place: the session file starts the compositor
+as `/usr/libexec/lys/lys-session lys-wm --systemd`, and `lys-session` puts
+`/usr/libexec/lys/bin` first on `PATH`. lys-wm hands that `PATH` to the
+systemd user manager and D-Bus activation, so every app the session starts
+finds lys's `xdg-open` first. A login shell whose profile sets `PATH` anew,
+as Debian's `/etc/profile` does, drops it.
+
+It takes xdg-utils' command line (one file or URL; `--help`, `--manual`,
+`--version`) and exit statuses (0 success, 1 syntax, 2 a missing file, 3 no
+OpenURI portal, 4 the action failed). It opens with the app the mime-apps lists
+name the default, as every lys app does, and asks the OpenURI portal, whose
+lys-shell backend shows the app chooser, for a type no app is the default for.
+
+On NixOS the lys-shell module sets `xdg.portal.xdgOpenUsePortal`, so nixpkgs'
+`xdg-open` asks the portal for everything; the tarball and home-manager
+installs keep the distribution's `xdg-open`.
+
 ## Tarball
 
 The tarball holds the binaries, session file, user unit, portal config,
-limits file and licences. `<arch>` is `x86_64` or `aarch64`:
+limits file and licences, and the [xdg-open](#xdg-open) helper and
+`lys-session`, which this install leaves out. `<arch>` is `x86_64` or `aarch64`:
 
 ```sh
 tar xzf lys-wm-<version>-<arch>-linux.tar.gz

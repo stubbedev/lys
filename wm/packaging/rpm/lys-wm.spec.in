@@ -15,6 +15,7 @@ Requires:       libinput
 Requires:       vulkan-loader
 Requires:       xkeyboard-config
 Requires:       mesa-libgbm
+Requires:       shared-mime-info
 Recommends:     xorg-x11-server-Xwayland
 Recommends:     xdg-desktop-portal
 Recommends:     lys-shell
@@ -24,7 +25,7 @@ Recommends:     mesa-vulkan-drivers
 %description
 lys-wm is the lys desktop's compositor: a tiling Wayland compositor on DRM/KMS through logind and libinput, with Xwayland for X11 clients.
 
-It installs a lys-wm session for display managers, the lys-wm-session.target user unit the session starts, and the portal configuration that routes every portal to lys-shell. lys-wmctl queries and drives a running lys-wm over its IPC socket.
+It installs a lys-wm session for display managers, the lys-wm-session.target user unit the session starts, and the portal configuration that routes every portal to lys-shell. The session puts lys's xdg-open first on PATH, which opens with lys's default apps and asks the OpenURI portal for a type no app is the default for. lys-wmctl queries and drives a running lys-wm over its IPC socket.
 
 %prep
 %setup -q -n lys-wm-%{version}-%{_arch}-linux
@@ -37,7 +38,11 @@ install -m 0755 lys-wm lys-wmctl %{buildroot}%{_bindir}/
 
 install -D -m 0644 lys-wm-session.target %{buildroot}%{_userunitdir}/lys-wm-session.target
 install -D -m 0644 lys-wm-portals.conf %{buildroot}%{_datadir}/xdg-desktop-portal/lys-wm-portals.conf
-install -D -m 0644 lys-wm.desktop %{buildroot}%{_datadir}/wayland-sessions/lys-wm.desktop
+install -D -m 0755 lys-session %{buildroot}%{_libexecdir}/lys/lys-session
+install -D -m 0755 xdg-open %{buildroot}%{_libexecdir}/lys/bin/xdg-open
+install -d %{buildroot}%{_datadir}/wayland-sessions
+sed 's|^Exec=lys-wm |Exec=%{_libexecdir}/lys/lys-session lys-wm |' lys-wm.desktop >%{buildroot}%{_datadir}/wayland-sessions/lys-wm.desktop
+grep -qx 'Exec=%{_libexecdir}/lys/lys-session lys-wm --systemd' %{buildroot}%{_datadir}/wayland-sessions/lys-wm.desktop
 install -D -m 0644 90-lys-wm.conf %{buildroot}%{_sysconfdir}/security/limits.d/90-lys-wm.conf
 
 %files
@@ -45,6 +50,10 @@ install -D -m 0644 90-lys-wm.conf %{buildroot}%{_sysconfdir}/security/limits.d/9
 %doc THIRD_PARTY.md
 %{_bindir}/lys-wm
 %{_bindir}/lys-wmctl
+%dir %{_libexecdir}/lys
+%dir %{_libexecdir}/lys/bin
+%{_libexecdir}/lys/lys-session
+%{_libexecdir}/lys/bin/xdg-open
 %{_userunitdir}/lys-wm-session.target
 %{_datadir}/xdg-desktop-portal/lys-wm-portals.conf
 %{_datadir}/wayland-sessions/lys-wm.desktop

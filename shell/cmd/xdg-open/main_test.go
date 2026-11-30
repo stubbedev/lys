@@ -1,0 +1,328 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/opener/openertest"
+	"github.com/stubbedev/lys/lib/buildinfo"
+	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/testhome"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+)
+
+func TestMain(m *testing.M) { testhome.Run(m) }
+
+func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
+
+// untouched is a session every use of which fails the test: what a run
+// that ends at its command line must not reach.
+func untouched(t *testing.T) session {
+	return session{
+		resolve: func() opener.Resolver {
+			t.Error("the opener was asked")
+			return opener.Resolver{}
+		},
+		terminal: func() (string, error) {
+			t.Error("the terminal was asked")
+			return "", errors.New("no terminal")
+		},
+		portal: func(string) error {
+			t.Error("the portal was asked")
+			return nil
+		},
+		dir: func() (string, error) {
+			t.Error("the working directory was asked")
+			return "/", nil
+		},
+	}
+}
+
+func runCaptured(args []string, s session) (stdout, stderr string, code status) {
+	var out, errOut bytes.Buffer
+	code = run(args, &out, &errOut, s)
+	return out.String(), errOut.String(), code
+}
+
+func TestTheCommonOptionsPrintAndSucceedBeforeAnythingElse(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--help"}, usage},
+		{[]string{"--manual"}, manual},
+		{[]string{"--version"}, "xdg-open (lys) " + buildinfo.Version() + "\n"},
+		{[]string{"/a", "/b", "--version", "--help"}, "xdg-open (lys) " + buildinfo.Version() + "\n"},
+		{[]string{"-x", "--help"}, usage},
+	} {
+		stdout, stderr, code := runCaptured(c.args, untouched(t))
+		if code != statusOK || stdout != c.want || stderr != "" {
+			t.Errorf("xdg-open %q = %d, stdout %q, stderr %q; want 0 and stdout %q", c.args, code, stdout, stderr, c.want)
+		}
+	}
+}
+
+func TestABadCommandLineIsASyntaxError(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "xdg-open: file or URL argument missing\n"},
+		{[]string{""}, "xdg-open: file or URL argument missing\n"},
+		{[]string{"-v"}, "xdg-open: unexpected option '-v'\n"},
+		{[]string{"/a", "--new-window"}, "xdg-open: unexpected option '--new-window'\n"},
+		{[]string{"/a", "/b"}, "xdg-open: unexpected argument '/b'\n"},
+	} {
+		stdout, stderr, code := runCaptured(c.args, untouched(t))
+		want := c.want + "Try 'xdg-open --help' for more information.\n"
+		if code != statusSyntax || stdout != "" || stderr != want {
+			t.Errorf("xdg-open %q = %d, stdout %q, stderr %q; want 1 and stderr %q", c.args, code, stdout, stderr, want)
+		}
+	}
+}
+
+func TestATargetThatNamesNothingIsASyntaxError(t *testing.T) {
+	s := untouched(t)
+	s.dir = func() (string, error) { return "", errors.New("getwd: no such file or directory") }
+	for args, want := range map[string]string{
+		"file://host": "names no path",
+		"notes.md":    "getwd: no such file or directory",
+	} {
+		_, stderr, code := runCaptured([]string{args}, s)
+		if code != statusSyntax || !strings.Contains(stderr, want) {
+			t.Errorf("xdg-open %q = %d, stderr %q; want 1 saying %q", args, code, stderr, want)
+		}
+	}
+}
+
+// desktop is a scratch desktop with a private session bus: Markdown
+// typed by its glob as a kind of plain text, a plain text editor, and
+// the session xdg-open runs in there.
+type desktop struct {
+	openertest.Desktop
+	session  session
+	portaled []string
+}
+
+func newDesktop(t *testing.T) *desktop {
+	t.Helper()
+	d := &desktop{Desktop: openertest.New(t)}
+	t.Setenv("XDG_CURRENT_DESKTOP", "lys-wm")
+	d.Write(t, "data/mime/globs2", "50:text/markdown:*.md\n50:text/plain:*.txt\n")
+	d.Write(t, "data/mime/subclasses", "text/markdown text/plain\n")
+	d.session = session{
+		resolve: func() opener.Resolver {
+			return opener.NewResolver(mime.Load([]string{os.Getenv("XDG_DATA_HOME")}), desktopentry.AllApps(desktopentry.ApplicationDirs()))
+		},
+		terminal: func() (string, error) {
+			t.Error("the terminal was asked")
+			return "", errors.New("no terminal")
+		},
+		portal: func(uri string) error {
+			d.portaled = append(d.portaled, uri)
+			return nil
+		},
+		dir: func() (string, error) { return d.Root, nil },
+	}
+	return d
+}
+
+func (d *desktop) run(t *testing.T, args ...string) (string, status) {
+	t.Helper()
+	stdout, stderr, code := runCaptured(args, d.session)
+	if stdout != "" {
+		t.Errorf("xdg-open %q printed %q on stdout", args, stdout)
+	}
+	return stderr, code
+}
+
+func TestTheDefaultAppOpensARelativePathTypedByItsGlob(t *testing.T) {
+	d := newDesktop(t)
+	reader := d.Handler(t, "reader", "text/markdown")
+	editor := d.Handler(t, "editor", "text/plain")
+	d.Write(t, "config/mimeapps.list", "[Default Applications]\ntext/markdown=reader.desktop;\ntext/plain=editor.desktop;\n")
+	path := d.Write(t, "docs/notes.md", "# notes\n")
+
+	stderr, code := d.run(t, "docs/notes.md")
+	if code != statusOK || stderr != "" {
+		t.Fatalf("xdg-open docs/notes.md = %d, stderr %q; want 0", code, stderr)
+	}
+	if got, want := reader.Ran(t), fileuri.FromPath(path)+"|"; got != want {
+		t.Errorf("reader ran with %q, want %q", got, want)
+	}
+	if editor.HasRun() || len(d.portaled) > 0 {
+		t.Errorf("the plain text editor ran (%v) or the portal was asked (%q) for a file with a default", editor.HasRun(), d.portaled)
+	}
+}
+
+func TestAURLOpensWithItsSchemesDefault(t *testing.T) {
+	d := newDesktop(t)
+	browser := d.Handler(t, "browser", "x-scheme-handler/https")
+	stderr, code := d.run(t, "https://example.com/a?b=c")
+	if code != statusOK || stderr != "" {
+		t.Fatalf("xdg-open a URL = %d, stderr %q; want 0", code, stderr)
+	}
+	if got := browser.Ran(t); got != "https://example.com/a?b=c|" {
+		t.Errorf("browser ran with %q", got)
+	}
+}
+
+func TestATerminalAppRunsInTheConfiguredTerminal(t *testing.T) {
+	d := newDesktop(t)
+	term := d.Tool(t, "term")
+	d.Tool(t, "pager")
+	d.Write(t, "data/applications/pager.desktop", "[Desktop Entry]\nType=Application\nName=pager\nExec=pager %f\nTerminal=true\nMimeType=text/plain;\n")
+	path := d.Write(t, "a.txt", "text\n")
+	d.session.terminal = func() (string, error) { return "term", nil }
+
+	stderr, code := d.run(t, path)
+	if code != statusOK || stderr != "" {
+		t.Fatalf("xdg-open %s = %d, stderr %q; want 0", path, code, stderr)
+	}
+	if got, want := term.Ran(t), "-e pager "+path+"|"; got != want {
+		t.Errorf("the terminal ran with %q, want %q", got, want)
+	}
+}
+
+func TestATypeWithNoDefaultGoesToThePortal(t *testing.T) {
+	d := newDesktop(t)
+	path := d.Write(t, "notes.md", "# notes\n")
+	for _, target := range []string{path, "lys-test:thing"} {
+		stderr, code := d.run(t, target)
+		if code != statusOK || stderr != "" {
+			t.Errorf("xdg-open %s = %d, stderr %q; want 0", target, code, stderr)
+		}
+	}
+	if want := []string{fileuri.FromPath(path), "lys-test:thing"}; strings.Join(d.portaled, " ") != strings.Join(want, " ") {
+		t.Errorf("the portal was asked for %q, want %q", d.portaled, want)
+	}
+}
+
+func TestAMissingFileIsItsOwnStatus(t *testing.T) {
+	d := newDesktop(t)
+	d.Handler(t, "reader", "text/markdown")
+	stderr, code := d.run(t, "gone.md")
+	want := "xdg-open: file '" + filepath.Join(d.Root, "gone.md") + "' does not exist"
+	if code != statusMissingFile || !strings.HasPrefix(stderr, want) {
+		t.Errorf("xdg-open gone.md = %d, stderr %q; want 2 and %q", code, stderr, want)
+	}
+	if len(d.portaled) > 0 {
+		t.Errorf("the portal was asked for a missing file: %q", d.portaled)
+	}
+}
+
+func TestAnAppThatFailsToStartIsAFailedActionNotAMissingFile(t *testing.T) {
+	d := newDesktop(t)
+	d.Tool(t, "pager")
+	d.Write(t, "data/applications/pager.desktop", "[Desktop Entry]\nType=Application\nName=pager\nExec=pager %f\nTerminal=true\nMimeType=text/plain;\n")
+	d.session.terminal = func() (string, error) { return "", fmt.Errorf("read the terminal setting: %w", fs.ErrNotExist) }
+	path := d.Write(t, "a.txt", "text\n")
+	stderr, code := d.run(t, path)
+	if code != statusFailed || !strings.Contains(stderr, "with pager.desktop") {
+		t.Errorf("xdg-open with a default app that does not start = %d, stderr %q; want 4", code, stderr)
+	}
+	if len(d.portaled) > 0 {
+		t.Errorf("the portal was asked for a file with a default: %q", d.portaled)
+	}
+}
+
+// fakePortal is an OpenURI portal on the test's session bus that
+// answers every request with code, or leaves the bus instead when
+// leave is set.
+type fakePortal struct {
+	t     *testing.T
+	conn  *dbus.Conn
+	code  uint32
+	leave bool
+	mu    sync.Mutex
+	asked []string
+}
+
+func startFakePortal(t *testing.T, code uint32, leave bool) *fakePortal {
+	t.Helper()
+	p := &fakePortal{t: t, conn: dbustest.SessionConn(t), code: code, leave: leave}
+	if err := p.conn.Export(p, portalPath, "org.freedesktop.portal.OpenURI"); err != nil {
+		t.Fatal(err)
+	}
+	if reply, err := p.conn.RequestName(portalName, 0); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		t.Fatalf("own %s: %v %v", portalName, reply, err)
+	}
+	return p
+}
+
+func (p *fakePortal) OpenURI(sender dbus.Sender, parent, uri string, opts map[string]dbus.Variant) (dbus.ObjectPath, *dbus.Error) {
+	token, _ := opts["handle_token"].Value().(string)
+	handle := dbus.ObjectPath(requestPrefix + strings.NewReplacer(":", "", ".", "_").Replace(string(sender)) + "/" + token)
+	p.mu.Lock()
+	p.asked = append(p.asked, parent+"|"+uri)
+	p.mu.Unlock()
+	go func() {
+		if p.leave {
+			if _, err := p.conn.ReleaseName(portalName); err != nil {
+				p.t.Error(err)
+			}
+			return
+		}
+		if err := p.conn.Emit(handle, requestIface+".Response", p.code, map[string]dbus.Variant{}); err != nil {
+			p.t.Error(err)
+		}
+	}()
+	return handle, nil
+}
+
+func TestThePortalIsAskedAndItsVerdictIsTheStatus(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		code  uint32
+		leave bool
+		want  status
+		says  string
+	}{
+		{"picked", 0, false, statusOK, ""},
+		{"cancelled", 1, false, statusFailed, "the portal's chooser was cancelled"},
+		{"ended", 2, false, statusFailed, "the portal ended the request (response 2)"},
+		{"left", 0, true, statusFailed, "the portal left the bus before it answered"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := newDesktop(t)
+			p := startFakePortal(t, c.code, c.leave)
+			d.session.portal = func(uri string) error { return portalOpen(t.Context(), uri) }
+			path := d.Write(t, "notes.md", "# notes\n")
+			stderr, code := d.run(t, path)
+			if code != c.want || !strings.Contains(stderr, c.says) {
+				t.Errorf("xdg-open %s = %d, stderr %q; want %d saying %q", path, code, stderr, c.want, c.says)
+			}
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if want := "|" + fileuri.FromPath(path); len(p.asked) != 1 || p.asked[0] != want {
+				t.Errorf("the portal was asked %q, want once for %q", p.asked, want)
+			}
+		})
+	}
+}
+
+func TestNoPortalIsAMissingTool(t *testing.T) {
+	d := newDesktop(t)
+	d.session.portal = func(uri string) error { return portalOpen(t.Context(), uri) }
+	stderr, code := d.run(t, "lys-test:thing")
+	if code != statusNoTool || !strings.Contains(stderr, errNoPortal.Error()) {
+		t.Errorf("xdg-open without a portal = %d, stderr %q; want 3 saying %q", code, stderr, errNoPortal)
+	}
+
+	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+filepath.Join(d.Root, "no-such-bus"))
+	stderr, code = d.run(t, "lys-test:thing")
+	if code != statusNoTool || !strings.Contains(stderr, errNoPortal.Error()) {
+		t.Errorf("xdg-open without a session bus = %d, stderr %q; want 3 saying %q", code, stderr, errNoPortal)
+	}
+}

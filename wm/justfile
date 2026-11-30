@@ -310,9 +310,10 @@ build:
 
 # Build the release binaries into dist/, as the archive and the Debian and
 # RPM packages ship them (the GPU, input and keymap libraries load at runtime
-# through purego by soname).
+# through purego by soname), with the xdg-open the packaged session puts
+# first on PATH.
 dist:
-    just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-wm ./cmd/lys-wmctl
+    just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-wm ./cmd/lys-wmctl ../shell/cmd/xdg-open
 
 # Regenerate the protocol bindings from lys-lib's protocols.
 generate:
@@ -359,7 +360,8 @@ archive version arch=arch() dist="dist":
     staging="lys-wm-{{ version }}-{{ arch }}-linux"
     rm -rf "${staging}"
     mkdir -p "${staging}"
-    cp "{{ dist }}/lys-wm" "{{ dist }}/lys-wmctl" LICENSE THIRD_PARTY.md \
+    cp "{{ dist }}/lys-wm" "{{ dist }}/lys-wmctl" "{{ dist }}/xdg-open" LICENSE THIRD_PARTY.md \
+        packaging/session/lys-session \
         packaging/systemd/lys-wm-session.target \
         packaging/xdg-desktop-portal/lys-wm-portals.conf \
         packaging/wayland-sessions/lys-wm.desktop \
@@ -403,5 +405,83 @@ smoke-test package:
 
     expect_error 'unknown backend "none"' lys-wm -backend none
     expect_error 'no command' lys-wmctl
+
+    session=/usr/libexec/lys/lys-session
+    helper=/usr/libexec/lys/bin/xdg-open
+    for file in "${session}" "${helper}"; do
+        [[ -x ${file} ]] || fail "${file} is missing or not executable"
+    done
+    grep -qxF "Exec=${session} lys-wm --systemd" /usr/share/wayland-sessions/lys-wm.desktop ||
+        fail "the lys-wm session does not start lys-wm through ${session}"
+
+    status=0
+    out="$("${session}" 2>&1)" || status=$?
+    [[ ${status} -eq 2 && ${out} == "usage: lys-session COMMAND"* ]] || fail "${session} without a command exited ${status}: ${out@Q}"
+    out="$(env -i PATH=/usr/bin:/bin "${session}" "${session}" /bin/sh -c 'printf %s "${PATH}"')"
+    [[ ${out} == "/usr/libexec/lys/bin:/usr/bin:/bin" ]] || fail "the session's PATH is ${out@Q}, want /usr/libexec/lys/bin first, once"
+    out="$(env -i PATH=/usr/bin:/bin "${session}" /bin/sh -c 'command -v xdg-open')"
+    [[ ${out} == "${helper}" ]] || fail "xdg-open in the session is ${out@Q}, want ${helper}"
+
+    case "{{ package }}" in
+    *.deb) apt-get install -y --no-install-recommends dbus-daemon dbus-bin ;;
+    *.rpm) dnf -y --setopt=install_weak_deps=False install dbus-daemon dbus-tools ;;
+    esac
+    work="$(mktemp -d)"
+    pids=()
+    cleanup() {
+        if ((${#pids[@]} > 0)); then
+            kill "${pids[@]}" 2>/dev/null || true
+            wait "${pids[@]}" 2>/dev/null || true
+        fi
+        rm -rf "${work}"
+    }
+    trap cleanup EXIT
+    within() {
+        local what="$1" i
+        shift
+        for i in $(seq 100); do
+            "$@" && return 0
+            sleep 0.1
+        done
+        fail "${what} did not happen within ${i} tries"
+    }
+    mkdir -p "${work}/home" "${work}/config" "${work}/data/applications" "${work}/docs"
+    cat >"${work}/reader" <<READER
+    #!/bin/sh
+    printf '%s\n' "\$*" >"${work}/opened.part"
+    mv "${work}/opened.part" "${work}/opened"
+    READER
+    chmod 0755 "${work}/reader"
+    printf '[Desktop Entry]\nType=Application\nName=Smoke reader\nExec=%s/reader %%f\nMimeType=text/markdown;\n' "${work}" >"${work}/data/applications/lys-smoke-reader.desktop"
+    printf '[Default Applications]\ntext/markdown=lys-smoke-reader.desktop;\n' >"${work}/config/mimeapps.list"
+    echo '# notes' >"${work}/docs/notes.md"
+    in_session() {
+        env -i HOME="${work}/home" XDG_CONFIG_HOME="${work}/config" XDG_CONFIG_DIRS=/etc/xdg \
+            XDG_DATA_HOME="${work}/data" XDG_DATA_DIRS=/usr/local/share:/usr/share XDG_CURRENT_DESKTOP=lys-wm \
+            PATH=/usr/local/bin:/usr/bin:/bin "$@" "${session}" xdg-open "${target}"
+    }
+
+    target=notes.md
+    out="$(cd "${work}/docs" && in_session 2>&1)" || fail "xdg-open ${target} in the session failed: ${out@Q}"
+    within "xdg-open ${target} opening its mimeapps.list default" test -e "${work}/opened"
+    out="$(<"${work}/opened")"
+    [[ ${out} == "${work}/docs/notes.md" ]] || fail "the default for text/markdown opened ${out@Q}, want ${work}/docs/notes.md"
+
+    printf '<busconfig><type>session</type><listen>unix:path=%s/bus</listen><auth>EXTERNAL</auth><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>\n' "${work}" >"${work}/bus.conf"
+    dbus-daemon --config-file="${work}/bus.conf" --nofork --nopidfile &
+    pids+=("$!")
+    bus="unix:path=${work}/bus"
+    within "the private session bus starting" test -S "${work}/bus"
+    dbus-monitor --address "${bus}" "type='method_call',interface='org.freedesktop.portal.OpenURI'" >"${work}/monitor" 2>&1 &
+    pids+=("$!")
+    within "dbus-monitor watching the private session bus" grep -q NameAcquired "${work}/monitor"
+
+    target=lys-smoke-test:nothing-opens-this
+    status=0
+    out="$(in_session DBUS_SESSION_BUS_ADDRESS="${bus}" 2>&1)" || status=$?
+    [[ ${status} -eq 3 && ${out} == *"no OpenURI portal answers on the session bus"* ]] ||
+        fail "xdg-open ${target} with no default and no portal exited ${status}: ${out@Q}, want 3"
+    within "xdg-open ${target} asking the OpenURI portal" grep -qF "string \"${target}\"" "${work}/monitor"
+    grep -q 'member=OpenURI' "${work}/monitor" || fail "the portal was asked, but not through OpenURI: $(<"${work}/monitor")"
 
     echo "smoke test: {{ package }} installs and runs"
