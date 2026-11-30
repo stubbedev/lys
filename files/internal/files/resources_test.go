@@ -5,12 +5,12 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/resources"
 
 	"github.com/stubbedev/lys/files/internal/filemanager1"
@@ -74,7 +74,6 @@ func TestEveryIconTheFileManagerShowsIsOneItShips(t *testing.T) {
 		t.Fatal(err)
 	}
 	sources = append(append(sources, browser...), filepath.Join(repo, "desktop", "shell", "preview", "view.go"), filepath.Join(repo, "desktop", "mime", "mime.go"))
-	name := regexp.MustCompile(`"((?:ld|si|tb|md|cm)-[a-z0-9-]+-symbolic)"`)
 	named := map[string]bool{}
 	for _, f := range sources {
 		if strings.HasSuffix(f, "_test.go") {
@@ -84,8 +83,7 @@ func TestEveryIconTheFileManagerShowsIsOneItShips(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, m := range name.FindAllSubmatch(data, -1) {
-			icon := string(m[1])
+		for _, icon := range icons.QuotedNames(string(data)) {
 			named[icon] = true
 			if !slices.Contains(listed, icon) {
 				t.Errorf("%s names %s, which resources/icons.txt does not list", f, icon)

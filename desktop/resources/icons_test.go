@@ -15,9 +15,9 @@ import (
 	"github.com/stubbedev/lys/desktop/resources"
 )
 
-// brandIcons are the bundled logos that are no Lucide glyph: Simple
-// Icons' brands, and the logos Simple Icons lacks.
-var brandIcons = []string{"cm-cachyos-symbolic", "cm-nobara-symbolic", "lys-fastmail-symbolic"}
+// brandIcons are the bundled logos Simple Icons lacks, which lys draws
+// itself.
+var brandIcons = []string{"lys-fastmail-symbolic"}
 
 // catalog is the slug list of one release of a source, pinned in
 // testdata: the release on its first line, a slug per line after.

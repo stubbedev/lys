@@ -56,12 +56,32 @@ type SyncSummary struct {
 // on characters that cannot be in an icon name and each chunk shaped
 // like <known-prefix>-<slug>-symbolic is kept (scan_string).
 func ScanStrings(text string, into map[string]bool) {
-	chunks := strings.FieldsFunc(text, func(r rune) bool { return !isIconNameChar(r) })
+	chunks := strings.FieldsFunc(text, notIconNameChar)
 	for _, chunk := range chunks {
 		if _, ok := classify(chunk); ok {
 			into[chunk] = true
 		}
 	}
+}
+
+// QuotedNames are the icon names text holds as whole double-quoted
+// strings, shaped like <known-prefix>-<slug>-symbolic, in the order they
+// appear.
+func QuotedNames(text string) []string {
+	parts := strings.Split(text, `"`)
+	if len(parts) < 3 {
+		return nil
+	}
+	var names []string
+	for _, part := range parts[1 : len(parts)-1] {
+		if strings.ContainsFunc(part, notIconNameChar) {
+			continue
+		}
+		if _, ok := classify(part); ok {
+			names = append(names, part)
+		}
+	}
+	return names
 }
 
 // ScanValue walks a config value in the parsed shape (config.Service
@@ -82,8 +102,8 @@ func ScanValue(v any, into map[string]bool) {
 	}
 }
 
-func isIconNameChar(r rune) bool {
-	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_'
+func notIconNameChar(r rune) bool {
+	return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '-' && r != '_'
 }
 
 // classify parses <prefix>-<slug>-symbolic with a

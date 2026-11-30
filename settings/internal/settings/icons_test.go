@@ -5,11 +5,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/resources"
 )
 
@@ -28,7 +28,6 @@ func TestEveryIconTheAppNamesIsOneItShips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := regexp.MustCompile(`"((?:ld|si|tb|md|cm)-[a-z0-9-]+-symbolic)"`)
 	seen := 0
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
@@ -38,13 +37,13 @@ func TestEveryIconTheAppNamesIsOneItShips(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, m := range name.FindAllSubmatch(data, -1) {
+		for _, icon := range icons.QuotedNames(string(data)) {
 			seen++
-			if !slices.Contains(listed, string(m[1])) {
-				t.Errorf("%s names %s, which resources/icons.txt does not list", f, m[1])
+			if !slices.Contains(listed, icon) {
+				t.Errorf("%s names %s, which resources/icons.txt does not list", f, icon)
 			}
-			if _, err := fs.Stat(resources.Icons, path.Join(resources.IconsDir, string(m[1])+".svg")); err != nil {
-				t.Errorf("%s names %s, which the bundle does not hold", f, m[1])
+			if _, err := fs.Stat(resources.Icons, path.Join(resources.IconsDir, icon+".svg")); err != nil {
+				t.Errorf("%s names %s, which the bundle does not hold", f, icon)
 			}
 		}
 	}

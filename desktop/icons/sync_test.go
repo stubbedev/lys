@@ -41,6 +41,49 @@ func TestScanStrings(t *testing.T) {
 	}
 }
 
+func TestQuotedNames(t *testing.T) {
+	for text, want := range map[string][]string{
+		`{"ld-bell-symbolic", "si-cachyos-symbolic"}`:                       {"ld-bell-symbolic", "si-cachyos-symbolic"},
+		`"tb-x-symbolic" "tbf-circle-symbolic" "md-home_app-symbolic"`:      {"tb-x-symbolic", "tbf-circle-symbolic", "md-home_app-symbolic"},
+		`icon := "lys-fastmail-symbolic"; mine := "cm-offline-symbolic"`:    {"lys-fastmail-symbolic", "cm-offline-symbolic"},
+		`// ld-bell-symbolic and ld-bell-symbolic" unbalanced`:              nil,
+		`"xy-foo-symbolic" "ld-bell" "ld--symbolic" "ld-bell-symbolic.svg"`: nil,
+		`"ld-bell-symbolic is no name" "a/ld-bell-symbolic"`:                nil,
+		`"ld-bell-symbolic`: nil,
+		``:                  nil,
+	} {
+		if got := QuotedNames(text); !slices.Equal(got, want) {
+			t.Errorf("QuotedNames(%q) = %v, want %v", text, got, want)
+		}
+	}
+}
+
+// Every icon lys bundles is installed from the bundle when a config
+// names it: none carries the prefix of user imports, which sync skips.
+func TestSyncInstallsEveryBundledIconFromTheBundle(t *testing.T) {
+	entries, err := fs.ReadDir(resources.Icons, resources.IconsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	referenced := map[string]bool{}
+	for _, e := range entries {
+		referenced[strings.TrimSuffix(e.Name(), path.Ext(e.Name()))] = true
+	}
+	missing := FindMissing(referenced, nil)
+	if len(missing) != len(referenced) {
+		t.Fatalf("%d of %d bundled icons classify as icon names", len(missing), len(referenced))
+	}
+	for _, icon := range missing {
+		if icon.From != FromBundle {
+			t.Errorf("the bundled %s syncs as provenance %d, not from the bundle", icon.Name, icon.From)
+		}
+	}
+	summary := InstallMissing(context.Background(), missing, newTestManager(t, icontest.NewCDN(nil)))
+	if len(summary.Installed) != len(referenced) || len(summary.Failed) != 0 || len(summary.Skipped) != 0 {
+		t.Errorf("sync of the bundle installed %d of %d, failed %v, skipped %v", len(summary.Installed), len(referenced), summary.Failed, summary.Skipped)
+	}
+}
+
 func TestScanValueWalksNestedTables(t *testing.T) {
 	v := map[string]any{
 		"modules": map[string]any{

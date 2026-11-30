@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/ui/widget"
@@ -57,6 +58,25 @@ func TestDashboardIconOrder(t *testing.T) {
 	} {
 		if got := dashboardIcon(tc.override, tc.distro, tc.exists); got != tc.want {
 			t.Errorf("%s: icon = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Every distro logo the dashboard maps is one lys bundles, so
+// `lys-shell icons sync` installs it from the bundle; a name outside
+// the bundle, or under the prefix of user imports, would never install.
+func TestBundledDistroIconsSyncFromTheBundle(t *testing.T) {
+	referenced := map[string]bool{}
+	for _, icon := range bundledDistroIcons {
+		referenced[icon] = true
+	}
+	missing := icons.FindMissing(referenced, nil)
+	if len(missing) != len(referenced) {
+		t.Fatalf("%d of %d distro icons classify as icon names", len(missing), len(referenced))
+	}
+	for _, icon := range missing {
+		if icon.From != icons.FromBundle || !icons.Bundled(icon.Name) {
+			t.Errorf("%s is no bundled icon sync installs from the bundle (provenance %d)", icon.Name, icon.From)
 		}
 	}
 }
