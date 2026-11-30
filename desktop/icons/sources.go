@@ -5,6 +5,10 @@ import "strings"
 // CustomPrefix marks user-imported icons.
 const CustomPrefix = "cm"
 
+// OwnPrefix marks the icons lys draws itself, which no source
+// publishes: they are installed from lys's bundle only.
+const OwnPrefix = "lys"
+
 // Source is one icon CDN.
 type Source struct {
 	DisplayName string
@@ -12,11 +16,26 @@ type Source struct {
 	Prefix      string
 	Description string
 	Website     string
-	urlPattern  string // with %s for the slug
+	urlPattern  string
+	pinned      map[string]string
+}
+
+// PinnedRelease is the source release slug is fetched from when the
+// latest release dropped it: the last release that has it. ok is false
+// for a slug fetched from the latest release.
+func (s Source) PinnedRelease(slug string) (release string, ok bool) {
+	release, ok = s.pinned[slug]
+	return release, ok
 }
 
 // CDNURL is the icon's download URL.
-func (s Source) CDNURL(slug string) string { return strings.Replace(s.urlPattern, "%s", slug, 1) }
+func (s Source) CDNURL(slug string) string {
+	release, ok := s.PinnedRelease(slug)
+	if !ok {
+		release = "latest"
+	}
+	return strings.NewReplacer("{release}", release, "{slug}", slug).Replace(s.urlPattern)
+}
 
 // IconName is "<prefix>-<slug>".
 func (s Source) IconName(slug string) string { return s.Prefix + "-" + slug }
@@ -31,31 +50,32 @@ var (
 		DisplayName: "Tabler Icons (Outline)", CLIName: "tabler", Prefix: "tb",
 		Description: "UI icons with outline/stroke style (home, settings, bell)",
 		Website:     "https://tabler.io/icons",
-		urlPattern:  "https://unpkg.com/@tabler/icons@latest/icons/outline/%s.svg",
+		urlPattern:  "https://unpkg.com/@tabler/icons@{release}/icons/outline/{slug}.svg",
 	}
 	TablerFilled = Source{
 		DisplayName: "Tabler Icons (Filled)", CLIName: "tabler-filled", Prefix: "tbf",
 		Description: "UI icons with solid/filled style (home, settings, bell)",
 		Website:     "https://tabler.io/icons",
-		urlPattern:  "https://unpkg.com/@tabler/icons@latest/icons/filled/%s.svg",
+		urlPattern:  "https://unpkg.com/@tabler/icons@{release}/icons/filled/{slug}.svg",
 	}
 	SimpleIcons = Source{
 		DisplayName: "Simple Icons", CLIName: "simple-icons", Prefix: "si",
 		Description: "Brand and app logos (firefox, spotify, github)",
 		Website:     "https://simpleicons.org",
-		urlPattern:  "https://unpkg.com/simple-icons@latest/icons/%s.svg",
+		urlPattern:  "https://unpkg.com/simple-icons@{release}/icons/{slug}.svg",
+		pinned:      map[string]string{"microsoftoutlook": "12.4.0", "slack": "15.22.0", "yahoo": "9.21.0"},
 	}
 	Material = Source{
 		DisplayName: "Material Design", CLIName: "material", Prefix: "md",
 		Description: "Google Material Design icons",
 		Website:     "https://fonts.google.com/icons",
-		urlPattern:  "https://cdn.jsdelivr.net/npm/@material-symbols/svg-400/outlined/%s.svg",
+		urlPattern:  "https://cdn.jsdelivr.net/npm/@material-symbols/svg-400/outlined/{slug}.svg",
 	}
 	Lucide = Source{
 		DisplayName: "Lucide Icons", CLIName: "lucide", Prefix: "ld",
 		Description: "Alternative UI icons, Feather fork (home, settings, bell)",
 		Website:     "https://lucide.dev/icons",
-		urlPattern:  "https://unpkg.com/lucide-static@latest/icons/%s.svg",
+		urlPattern:  "https://unpkg.com/lucide-static@{release}/icons/{slug}.svg",
 	}
 )
 
@@ -76,11 +96,11 @@ func SourceByCLIName(name string) (Source, error) {
 	return Source{}, &InvalidSourceError{Name: name, Available: strings.Join(names, ", ")}
 }
 
-// AllPrefixes are the source prefixes plus the custom one.
+// AllPrefixes are the source prefixes, then lys's own and the custom one.
 func AllPrefixes() []string {
-	out := make([]string, 0, len(Sources)+1)
+	out := make([]string, 0, len(Sources)+2)
 	for _, s := range Sources {
 		out = append(out, s.Prefix)
 	}
-	return append(out, CustomPrefix)
+	return append(out, OwnPrefix, CustomPrefix)
 }

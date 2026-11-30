@@ -224,8 +224,11 @@ func TestSources(t *testing.T) {
 		if got := tc.source.InstalledName("home"); got != tc.install {
 			t.Errorf("%s installed name = %q", tc.source.CLIName, got)
 		}
+		if release, ok := tc.source.PinnedRelease("home"); ok {
+			t.Errorf("%s pins home to %s, which its latest release has", tc.source.CLIName, release)
+		}
 	}
-	if got := AllPrefixes(); !slices.Equal(got, []string{"tb", "tbf", "si", "md", "ld", "cm"}) {
+	if got := AllPrefixes(); !slices.Equal(got, []string{"tb", "tbf", "si", "md", "ld", "lys", "cm"}) {
 		t.Errorf("AllPrefixes = %v", got)
 	}
 }
@@ -277,5 +280,23 @@ func TestSystemIconPathsAreTheExistingAbsoluteRoots(t *testing.T) {
 		if !filepath.IsAbs(root) || !exists(root) {
 			t.Errorf("SystemIconPaths lists %q, which is relative or missing", root)
 		}
+	}
+}
+
+func TestADroppedSlugIsFetchedFromTheLastReleaseWithIt(t *testing.T) {
+	for slug, url := range map[string]string{
+		"microsoftoutlook": "https://unpkg.com/simple-icons@12.4.0/icons/microsoftoutlook.svg",
+		"slack":            "https://unpkg.com/simple-icons@15.22.0/icons/slack.svg",
+		"yahoo":            "https://unpkg.com/simple-icons@9.21.0/icons/yahoo.svg",
+	} {
+		if got := SimpleIcons.CDNURL(slug); got != url {
+			t.Errorf("%s url = %q, want %q", slug, got, url)
+		}
+		if got := SimpleIcons.InstalledName(slug); got != "si-"+slug+"-symbolic" {
+			t.Errorf("%s installs as %q", slug, got)
+		}
+	}
+	if got, want := Lucide.CDNURL("slack"), "https://unpkg.com/lucide-static@latest/icons/slack.svg"; got != want {
+		t.Errorf("a pin of Simple Icons reached Lucide: %q, want %q", got, want)
 	}
 }

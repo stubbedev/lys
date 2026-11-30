@@ -1,6 +1,10 @@
 package config
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/desktop/icons"
+)
 
 func TestMailAccountResolvedIcon(t *testing.T) {
 	custom, empty := "my-icon", ""
@@ -21,20 +25,23 @@ func TestMailAccountResolvedIcon(t *testing.T) {
 }
 
 // TestMailProviderDefaultIcons pins the default icon for
-// every provider: the brand glyph its slug installs, the generic one
-// for the rest.
+// every provider: the brand glyph lys bundles, the generic one for the
+// rest.
 func TestMailProviderDefaultIcons(t *testing.T) {
 	for p, want := range map[MailProvider]string{
 		MailProviderGmail:    "si-gmail-symbolic",
 		MailProviderOutlook:  "si-microsoftoutlook-symbolic",
 		MailProviderIcloud:   "si-icloud-symbolic",
 		MailProviderProton:   "si-protonmail-symbolic",
-		MailProviderFastmail: "si-fastmail-symbolic",
+		MailProviderFastmail: "lys-fastmail-symbolic",
 		MailProviderYahoo:    "si-yahoo-symbolic",
 		MailProviderGeneric:  "ld-mail-symbolic",
 	} {
 		if got := p.DefaultIcon(); got != want {
 			t.Errorf("%v: %q, want %q", p, got, want)
+		}
+		if !icons.Bundled(want) {
+			t.Errorf("%v draws %s, which lys does not bundle", p, want)
 		}
 	}
 }

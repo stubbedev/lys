@@ -15,7 +15,6 @@ ld-chevron-right-symbolic
 ld-chevron-up-symbolic
 ld-circle-pause-symbolic
 ld-circle-play-symbolic
-ld-circle-skip-forward-symbolic
 ld-clock-symbolic
 ld-cloud-sun-symbolic
 ld-code-symbolic
@@ -104,3 +103,4 @@ ld-wifi-symbolic
 ld-x-circle-symbolic
 ld-x-symbolic
 ld-zap-symbolic
+lys-circle-skip-forward-symbolic

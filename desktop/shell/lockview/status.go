@@ -19,7 +19,7 @@ const (
 	batteryIconPx  = 16
 	playIcon       = "ld-circle-play-symbolic"
 	pauseIcon      = "ld-circle-pause-symbolic"
-	nextIcon       = "ld-circle-skip-forward-symbolic"
+	nextIcon       = "lys-circle-skip-forward-symbolic"
 )
 
 // MediaIcons are the theme icons the media row draws.

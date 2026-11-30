@@ -24,7 +24,7 @@ func TestTheMediaRowShowsATrackAndHidesWithoutOne(t *testing.T) {
 	if got := m.playIcon.Name(); got != "ld-circle-pause-symbolic" {
 		t.Errorf("a playing track's button draws %s, want the circled pause, whose bars read as no 00", got)
 	}
-	if got := m.Next.Children()[0].(*widget.Icon).Name(); got != "ld-circle-skip-forward-symbolic" {
+	if got := m.Next.Children()[0].(*widget.Icon).Name(); got != "lys-circle-skip-forward-symbolic" {
 		t.Errorf("the next button draws %s, want the circled skip of the circled play and pause (#375)", got)
 	}
 	if m.Next.TooltipText() != i18n.T("lock-media-next") {

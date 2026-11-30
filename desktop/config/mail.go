@@ -185,7 +185,7 @@ func (p MailProvider) DefaultIcon() string {
 	case MailProviderProton:
 		return "si-protonmail-symbolic"
 	case MailProviderFastmail:
-		return "si-fastmail-symbolic"
+		return "lys-fastmail-symbolic"
 	case MailProviderYahoo:
 		return "si-yahoo-symbolic"
 	}

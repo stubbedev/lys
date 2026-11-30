@@ -22,8 +22,8 @@ const (
 	// imported, so it cannot be installed automatically.
 	FromImport Provenance = iota
 	// FromBundle is an icon lys bundles: it is copied from the bundle,
-	// offline and exactly as lys ships it. lys's animated icons exist
-	// nowhere else.
+	// offline and exactly as lys ships it. lys's animated icons and its
+	// own lys- icons exist nowhere else.
 	FromBundle
 	// FromCDN is fetched from its source's CDN and converted.
 	FromCDN
@@ -87,7 +87,8 @@ func isIconNameChar(r rune) bool {
 }
 
 // classify parses <prefix>-<slug>-symbolic with a
-// non-empty slug and a known prefix; Source is empty for the custom
+// non-empty slug and a known prefix; Source is empty for lys's own
+// prefix, whose icons only exist in its bundle, and for the custom
 // prefix, whose icons only exist where they were imported.
 func classify(name string) (MissingIcon, bool) {
 	stripped, ok := strings.CutSuffix(name, "-symbolic")
@@ -99,6 +100,10 @@ func classify(name string) (MissingIcon, bool) {
 		return MissingIcon{}, false
 	}
 	icon := MissingIcon{Name: name, Slug: slug}
+	if prefix == OwnPrefix {
+		icon.From = FromBundle
+		return icon, true
+	}
 	for _, s := range Sources {
 		if s.Prefix == prefix {
 			icon.From, icon.Source = FromCDN, s.CLIName

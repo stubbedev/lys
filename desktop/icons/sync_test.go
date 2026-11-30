@@ -27,6 +27,7 @@ func TestScanStrings(t *testing.T) {
 		"use ld-bell-symbolic and tb-alert-triangle-symbolic together": {"ld-bell-symbolic", "tb-alert-triangle-symbolic"},
 		"ld-alert-triangle-symbolic":                                   {"ld-alert-triangle-symbolic"},
 		"tbf-circle-symbolic":                                          {"tbf-circle-symbolic"},
+		"lys-circle-skip-forward-symbolic":                             {"lys-circle-skip-forward-symbolic"},
 		"cm-offline-symbolic,si-gmail-symbolic;md-home_app-symbolic":   {"cm-offline-symbolic", "md-home_app-symbolic", "si-gmail-symbolic"},
 		"xy-foo-symbolic":                                              nil, // unknown prefix
 		"ld-bell ld-home":                                              nil, // no -symbolic
@@ -61,6 +62,7 @@ func TestFindMissing(t *testing.T) {
 		"cm-offline-symbolic": true, "ld-arrow-left-symbolic": true,
 		"ld-wifi-animated-symbolic": true, "ld-not-bundled-symbolic": true,
 		"xy-foo-symbolic": true, "ld-bell": true,
+		"lys-circle-skip-forward-symbolic": true, "lys-not-bundled-symbolic": true,
 	}
 	installed := map[string]bool{"ld-bell-symbolic": true}
 	got := FindMissing(referenced, installed)
@@ -70,6 +72,8 @@ func TestFindMissing(t *testing.T) {
 		{Name: "ld-not-bundled-symbolic", From: FromCDN, Source: "lucide", Slug: "not-bundled"},
 		{Name: "ld-power-symbolic", From: FromBundle, Slug: "power"},
 		{Name: "ld-wifi-animated-symbolic", From: FromBundle, Slug: "wifi-animated"},
+		{Name: "lys-circle-skip-forward-symbolic", From: FromBundle, Slug: "circle-skip-forward"},
+		{Name: "lys-not-bundled-symbolic", From: FromBundle, Slug: "not-bundled"},
 		{Name: "tb-alert-triangle-symbolic", From: FromCDN, Source: "tabler", Slug: "alert-triangle"},
 	}
 	if !slices.Equal(got, want) {
@@ -105,5 +109,18 @@ func TestInstallBundledRejectsAnUnbundledName(t *testing.T) {
 	m := newTestManager(t, icontest.NewCDN(nil))
 	if err := m.InstallBundled("ld-not-bundled-symbolic"); err == nil || !strings.Contains(err.Error(), "ld-not-bundled-symbolic") {
 		t.Fatalf("err = %v, want the unbundled name refused", err)
+	}
+}
+
+func TestInstallMissingTakesLysOwnIconsFromTheBundleOnly(t *testing.T) {
+	cdn := icontest.NewCDN(nil)
+	m := newTestManager(t, cdn)
+	missing := FindMissing(map[string]bool{"lys-circle-skip-forward-symbolic": true, "lys-not-bundled-symbolic": true}, nil)
+	summary := InstallMissing(context.Background(), missing, m)
+	if !slices.Equal(summary.Installed, []string{"lys-circle-skip-forward-symbolic"}) || len(summary.Failed) != 1 || summary.Failed[0].Name != "bundle/not-bundled" {
+		t.Fatalf("summary = %+v, want the bundled lys- icon installed and the unbundled one failed", summary)
+	}
+	if n := len(cdn.Requested()); n != 0 {
+		t.Fatalf("lys's own icons made %d CDN requests", n)
 	}
 }

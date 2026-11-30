@@ -2,7 +2,7 @@
 
 Icon fields such as `icon-name: tb-home-symbolic` resolve against lys-shell's icon theme in `~/.local/share/lys-shell/icons/` (`$XDG_DATA_HOME`), then `lys-shell/icons` under each `$XDG_DATA_DIRS` entry and `/usr/share/lys-shell/icons`. Icons installed while the shell runs resolve without a restart.
 
-The bundled icons are [Lucide](https://lucide.dev/icons) (`ld-`) and [Simple Icons](https://simpleicons.org) (`si-`). Everything else is installed with `lys-shell icons`.
+The bundled icons are [Lucide](https://lucide.dev/icons) (`ld-`), [Simple Icons](https://simpleicons.org) (`si-`) and lys's own (`lys-`), which no source publishes. Everything else is installed with `lys-shell icons`.
 
 ## Sources
 
@@ -15,6 +15,8 @@ The bundled icons are [Lucide](https://lucide.dev/icons) (`ld-`) and [Simple Ico
 | `simple-icons` | `si-` | Brand logos | [simpleicons.org](https://simpleicons.org) |
 | `material` | `md-` | Material Symbols (outlined) | [fonts.google.com/icons](https://fonts.google.com/icons) |
 | `lucide` | `ld-` | UI icons | [lucide.dev/icons](https://lucide.dev/icons) |
+
+A brand lys bundles that Simple Icons' latest release dropped installs from the last release that had it.
 
 An installed icon is named `<prefix>-<slug>-symbolic`:
 
@@ -30,7 +32,7 @@ lys-shell icons import ~/Downloads/my-logo.svg my-logo   # cm-my-logo-symbolic
 lys-shell icons import ~/exported-icons/                  # every SVG in the folder
 ```
 
-A single file needs a name and gets the `cm-` prefix. In a folder, files already named with a known prefix (`tb-`, `tbf-`, `si-`, `md-`, `ld-`, `cm-`) keep their name; the rest get `cm-`. Imported SVGs are converted to symbolic icons so they take the theme's colors.
+A single file needs a name and gets the `cm-` prefix. In a folder, files already named with a known prefix (`tb-`, `tbf-`, `si-`, `md-`, `ld-`, `lys-`, `cm-`) keep their name; the rest get `cm-`. Imported SVGs are converted to symbolic icons so they take the theme's colors.
 
 ## Managing
 
