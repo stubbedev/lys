@@ -80,6 +80,7 @@ func TestMountMakesNoBlockingBusCallOnTheLoop(t *testing.T) {
 	}
 	session, system := dial(sessionBus), dial(systemBus)
 	t.Cleanup(func() { _ = session.Close() })
+	restoreWidgetTheme(t)
 	a := apptest.Run(t)
 	s := newShellStart(a, a.Session(), config.Defaults(), nil, session, testWall(t))
 	s.startServices(system)

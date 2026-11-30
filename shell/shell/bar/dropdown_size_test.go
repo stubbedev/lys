@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -117,7 +116,7 @@ func TestDropdownCardIsItsContent(t *testing.T) {
 	s := widget.NewStack().Add("short", widget.NewSpacer(10, 100))
 	p := newPanelBox(s, 382, 512)
 	root := dropdownTree(p, cfg)
-	apptheme.New(cfg).Attach(root)
+	newAppTheme(t, cfg).Attach(root)
 	sz := widget.SizeWithinAsChild(root, widget.Size{W: 382, H: 2000})
 	if sz != (widget.Size{W: 382, H: 100 + 2*popoverBorder}) {
 		t.Fatalf("card %+v, want the 382px width and the 100px content inside the border", sz)
@@ -133,7 +132,7 @@ func TestDropdownCardIsItsContent(t *testing.T) {
 	wide := widget.NewBox(widget.Row, 0, 0)
 	wide.Append(widget.NewSpacer(500, 20), false)
 	root = dropdownTree(newPanelBox(wide, 382, 0), cfg)
-	apptheme.New(cfg).Attach(root)
+	newAppTheme(t, cfg).Attach(root)
 	if sz := widget.SizeWithinAsChild(root, widget.Size{W: 2000, H: 2000}); sz.W != 500+2*popoverBorder {
 		t.Errorf("card width %d, want the 500px content plus the popover's border", sz.W)
 	}
@@ -252,12 +251,12 @@ func TestGrowingDropdownScrollAsksForItsContent(t *testing.T) {
 	con := widget.Size{W: 2000, H: 2000}
 	list := func() widget.Widget { return widget.NewSpacer(10, 700) }
 	grown := dropdownTree(newPanelBox(growingScroll(dropdownScroll(list(), "")), 380, 0), cfg)
-	apptheme.New(cfg).Attach(grown)
+	newAppTheme(t, cfg).Attach(grown)
 	if sz := widget.SizeWithinAsChild(grown, con); sz.H < 700 {
 		t.Errorf("a growing dropdown over a 700px scroll is %dpx tall, want its content's height", sz.H)
 	}
 	plain := dropdownTree(newPanelBox(dropdownScroll(list(), ""), 380, 0), cfg)
-	apptheme.New(cfg).Attach(plain)
+	newAppTheme(t, cfg).Attach(plain)
 	if sz := widget.SizeWithinAsChild(plain, con); sz.H >= 700 {
 		t.Errorf("a plain dropdown scroll asked for %dpx, want none of its content's height", sz.H)
 	}

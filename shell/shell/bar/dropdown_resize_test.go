@@ -8,7 +8,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -36,7 +35,7 @@ func sizedCard(t *testing.T, width, height int) (*panelBox, *widget.Revealer) {
 	panel := newPanelBox(col, width, height)
 	panel.clamp(1080)
 	card := dropdownTree(panel, cfg)
-	apptheme.New(cfg).Attach(card)
+	newAppTheme(t, cfg).Attach(card)
 	layoutCard(card, widget.Size{W: width, H: 1000})
 	return panel, card
 }

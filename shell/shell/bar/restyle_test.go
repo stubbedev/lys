@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/styling"
 )
 
@@ -26,7 +25,7 @@ func withBg(t *testing.T, cfg *config.Config, hex string) *config.Config {
 func TestReloadRecompilesTheThemeAndUpdatesTheSharedPalette(t *testing.T) {
 	isolateConfigDir(t)
 	cfg := config.Defaults()
-	rt := &barRuntime{theme: apptheme.New(cfg), palette: new(styling.Palette)}
+	rt := &barRuntime{theme: newAppTheme(t, cfg), palette: new(styling.Palette)}
 	if err := rt.derive(cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +54,7 @@ func TestReloadRecompilesTheThemeAndUpdatesTheSharedPalette(t *testing.T) {
 	}
 
 	// Without setConfig the theme keeps compiling the old snapshot.
-	stale := &barRuntime{theme: apptheme.New(cfg), palette: new(styling.Palette)}
+	stale := &barRuntime{theme: newAppTheme(t, cfg), palette: new(styling.Palette)}
 	if err := stale.derive(next); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +68,7 @@ func TestReloadRecompilesTheThemeAndUpdatesTheSharedPalette(t *testing.T) {
 func TestMountGivesModulesTheUnsetInk(t *testing.T) {
 	isolateConfigDir(t)
 	cfg := config.Defaults()
-	rt := &barRuntime{theme: apptheme.New(cfg), palette: new(styling.Palette)}
+	rt := &barRuntime{theme: newAppTheme(t, cfg), palette: new(styling.Palette)}
 	if err := rt.derive(cfg); err != nil {
 		t.Fatal(err)
 	}

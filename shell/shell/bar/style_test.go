@@ -114,8 +114,38 @@ func styledContext(t *testing.T, cfg *config.Config) ModuleContext {
 	t.Helper()
 	isolateConfigDir(t)
 	ctx := newTestContext(t, cfg)
-	ctx.Theme = apptheme.New(cfg)
+	ctx.Theme = newAppTheme(t, cfg)
 	return ctx
+}
+
+func newAppTheme(t *testing.T, cfg *config.Config) *apptheme.Theme {
+	t.Helper()
+	restoreWidgetTheme(t)
+	return apptheme.New(cfg)
+}
+
+func restoreWidgetTheme(t *testing.T) {
+	t.Cleanup(func() {
+		widget.SetTheme(nil)
+		widget.SetMediaContrast(false)
+	})
+}
+
+func TestAThemeATestBuildsLeavesWithTheTest(t *testing.T) {
+	still := config.Defaults()
+	still.Animations.Enabled = false
+	t.Run("still", func(t *testing.T) {
+		newAppTheme(t, still)
+		if widget.Current().Moves() {
+			t.Fatal("a theme built with animations off moves")
+		}
+	})
+	if *widget.Current() != *widget.DarkTheme() {
+		t.Errorf("the still theme outlived its test: %+v", *widget.Current())
+	}
+	if !widget.Current().Moves() {
+		t.Error("after a test with animations off, the default theme does not move")
+	}
 }
 
 // paintBar builds, lays out, and paints one bar root at width w,
