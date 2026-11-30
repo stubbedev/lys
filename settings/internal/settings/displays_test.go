@@ -310,7 +310,15 @@ func TestTheArrangementsActionsSitInsetInItsCard(t *testing.T) {
 	if r.p.status.Visible() {
 		t.Fatalf("the arrangement says %q", r.p.status.Text())
 	}
-	actions := r.p.identify.Parent().(*reflow)
+	var actions *reflow
+	for _, w := range ancestors(r.p, r.p.identify) {
+		if a, ok := w.(*reflow); ok {
+			actions = a
+		}
+	}
+	if actions == nil {
+		t.Fatal("Identify sits in no reflowing actions row")
+	}
 	column := actions.Parent().(*widget.Box).Bounds()
 	canvas, row := r.p.canvas.Bounds(), actions.Bounds()
 	identify, apply := r.p.identify.Bounds(), r.p.apply.Bounds()
