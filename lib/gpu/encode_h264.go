@@ -235,6 +235,28 @@ func (c *h264Codec) parameters(cfg EncoderConfig, coded [2]int) (create, get uns
 	return unsafe.Pointer(&c.create), unsafe.Pointer(&c.get), 2, nil
 }
 
+func (c *h264Codec) adopt(sets [][]byte) error {
+	var sps nal.H264SPS
+	var pps nal.H264PPS
+	var byID [32]*nal.H264SPS
+	rbsp, err := parameterRBSP(H264, sets[0], 1, nal.H264Type, nal.H264NALSPS)
+	if err != nil {
+		return err
+	}
+	if err := sps.Parse(rbsp); err != nil {
+		return fmt.Errorf("gpu: reading the device's H.264 SPS: %w", err)
+	}
+	byID[sps.ID] = &sps
+	if rbsp, err = parameterRBSP(H264, sets[1], 1, nal.H264Type, nal.H264NALPPS); err != nil {
+		return err
+	}
+	if err := pps.Parse(rbsp, &byID); err != nil {
+		return fmt.Errorf("gpu: reading the device's H.264 PPS: %w", err)
+	}
+	c.header.CABAC, c.header.Transform8x8, c.header.InitQP = pps.EntropyCodingMode, pps.Transform8x8Mode, 26+int(pps.PicInitQpMinus26)
+	return nil
+}
+
 func (c *h264Codec) rateControl(cfg EncoderConfig) unsafe.Pointer {
 	c.rc = vk.VideoEncodeH264RateControlInfoKHR{
 		SType:         vk.StructureTypeVideoEncodeH264RateControlInfoKhr,

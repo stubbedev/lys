@@ -8,6 +8,7 @@ import (
 	"unsafe"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/internal/nal"
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
 
@@ -223,6 +224,10 @@ type videoCodec interface {
 	// the session parameters' create and get chains, and how many NAL
 	// units the device writes for them.
 	parameters(cfg EncoderConfig, coded [2]int) (create, get unsafe.Pointer, nals int, err error)
+	// adopt makes the codec's header say what the device's parameter
+	// sets, as it wrote them, say of the picture parameter set: a driver
+	// may override the parameters it was given.
+	adopt(sets [][]byte) error
 	// rateControl is the codec's rate control structure for cfg.
 	rateControl(cfg EncoderConfig) unsafe.Pointer
 	// picture lays out frame sinceIDR of its key interval, numbered
@@ -381,7 +386,18 @@ func (vb *vulkanBackend) createParameters() error {
 	if len(vb.paramSets) != nals {
 		return fmt.Errorf("gpu: the device wrote %d %s parameter set NAL units, want %d", len(vb.paramSets), vb.cfg.Codec, nals)
 	}
-	return nil
+	return vb.codec.adopt(vb.paramSets)
+}
+
+// parameterRBSP is the payload, emulation prevention removed, of unit,
+// one of the parameter sets the device wrote for codec c, which must be
+// a NAL unit of type want (as typ reads it) with a header of headerLen
+// bytes.
+func parameterRBSP(c Codec, unit []byte, headerLen int, typ func([]byte) uint8, want uint8) ([]byte, error) {
+	if len(unit) <= headerLen || typ(unit) != want {
+		return nil, fmt.Errorf("gpu: the device wrote %x where its %s parameter sets hold a NAL unit of type %d", unit, c, want)
+	}
+	return nal.Unescape(nil, unit[headerLen:]), nil
 }
 
 // createImages makes each slot's source picture and the DPB.

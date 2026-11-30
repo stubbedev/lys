@@ -733,7 +733,7 @@ func TestEncoderHeadersMatchTheDrivers(t *testing.T) {
 			"max_transform_hierarchy_depth_inter", "max_transform_hierarchy_depth_intra", "amp_enabled_flag",
 			"sample_adaptive_offset_enabled_flag", "sps_temporal_mvp_enabled_flag", "num_short_term_ref_pic_sets",
 			"video_full_range_flag", "colour_primaries", "transfer_characteristics", "matrix_coefficients",
-			"num_ref_idx_l0_default_active_minus1", "init_qp_minus26", "cu_qp_delta_enabled_flag", "sign_data_hiding_enabled_flag",
+			"num_ref_idx_l0_default_active_minus1", "init_qp_minus26", "cu_qp_delta_enabled_flag", "diff_cu_qp_delta_depth", "sign_data_hiding_enabled_flag",
 			"transform_skip_enabled_flag", "pps_loop_filter_across_slices_enabled_flag",
 		}},
 	} {

@@ -274,6 +274,28 @@ func (c *h265Codec) parameters(cfg EncoderConfig, coded [2]int) (create, get uns
 	return unsafe.Pointer(&c.create), unsafe.Pointer(&c.get), 3, nil
 }
 
+func (c *h265Codec) adopt(sets [][]byte) error {
+	var sps nal.HEVCSPS
+	var pps nal.HEVCPPS
+	var byID [16]*nal.HEVCSPS
+	rbsp, err := parameterRBSP(H265, sets[1], 2, nal.HEVCType, nal.HEVCNALSPS)
+	if err != nil {
+		return err
+	}
+	if err := sps.Parse(rbsp); err != nil {
+		return fmt.Errorf("gpu: reading the device's H.265 SPS: %w", err)
+	}
+	byID[sps.ID] = &sps
+	if rbsp, err = parameterRBSP(H265, sets[2], 2, nal.HEVCType, nal.HEVCNALPPS); err != nil {
+		return err
+	}
+	if err := pps.Parse(rbsp, &byID); err != nil {
+		return fmt.Errorf("gpu: reading the device's H.265 PPS: %w", err)
+	}
+	c.header.InitQP, c.header.CuQPDelta = 26+int(pps.InitQpMinus26), pps.CuQpDeltaEnabled
+	return nil
+}
+
 func (c *h265Codec) rateControl(cfg EncoderConfig) unsafe.Pointer {
 	c.rc = vk.VideoEncodeH265RateControlInfoKHR{
 		SType:         vk.StructureTypeVideoEncodeH265RateControlInfoKhr,
