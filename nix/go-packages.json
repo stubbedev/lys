@@ -15773,6 +15773,7 @@
       "wm/internal/protocol/client/linuxdrmsyncobj",
       "wm/internal/protocol/client/wayland",
       "wm/internal/protocol/client/xdgdecoration",
+      "wm/internal/protocol/client/xdgoutput",
       "wm/internal/protocol/client/xdgshell",
       "wm/internal/testenv",
       "wm/internal/wlclient"
@@ -17526,6 +17527,7 @@
       "wm/internal/loop",
       "wm/internal/protocol/server/extdatacontrol",
       "wm/internal/protocol/server/extforeigntoplevellist",
+      "wm/internal/protocol/server/extimagecapturesource",
       "wm/internal/protocol/server/extimagecopycapture",
       "wm/internal/protocol/server/extworkspace",
       "wm/internal/protocol/server/hyprlandfocusgrab",
@@ -17542,6 +17544,7 @@
       "wm/internal/protocol/server/wlroutputpower",
       "wm/internal/protocol/server/wlrscreencopy",
       "wm/internal/protocol/server/xdgactivation",
+      "wm/internal/protocol/server/xdgoutput",
       "wm/internal/protocol/server/xdgshell",
       "wm/internal/protocol/server/xdgtopleveldrag",
       "wm/internal/protocol/server/xxhotkey",
