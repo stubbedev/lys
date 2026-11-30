@@ -368,9 +368,9 @@ func (v *View) Close() {
 }
 
 // Key handles a key pressed without modifiers while the view shows a
-// file: Space and Escape close it, the arrows move to the previous
-// (Left, Up) or next (Right, Down) item, each when the host handles
-// it. It reports whether it handled the key.
+// file: Space and Escape close it when the host handles that, and Page
+// Up and Page Down scroll a text file a page. It reports whether it
+// handled the key.
 func (v *View) Key(sym xkb.Keysym) bool {
 	if v.renderer == Empty {
 		return false
@@ -381,10 +381,33 @@ func (v *View) Key(sym xkb.Keysym) bool {
 			return false
 		}
 		v.cfg.OnClose()
+	case xkb.KeyPageUp:
+		if v.renderer != Text {
+			return false
+		}
+		v.PageText(-1)
+	case xkb.KeyPageDown:
+		if v.renderer != Text {
+			return false
+		}
+		v.PageText(1)
 	default:
 		return false
 	}
 	return true
+}
+
+// PageText scrolls the text file shown a page down for a positive
+// delta, up for a negative one, and reports whether it moved: false for
+// no text shown, a zero delta, and at the text's end it heads for.
+func (v *View) PageText(delta int) bool {
+	switch {
+	case v.renderer != Text || delta == 0:
+		return false
+	case delta < 0:
+		return v.code.PageUp()
+	}
+	return v.code.PageDown()
 }
 
 // start loads the file the view last asked for, off the loop, unless
@@ -434,9 +457,10 @@ func (v *View) apply(c Content) {
 		v.rendered()
 		return
 	case Text:
-		if v.code.Text() != c.text || v.code.Name() != name {
-			v.code.SetText(c.text, name)
+		if v.code.Text() != c.text.body || v.code.Name() != name {
+			v.code.SetText(c.text.body, name)
 		}
+		v.code.SetMore(textMore(c.text))
 		v.fit(v.code, v.cfg.Text)
 	case Markdown:
 		v.markdown.showMarkdown(v.cfg.Font, widgets.TextPx(styling.Body, 1), c.markdown)
@@ -506,6 +530,15 @@ func (v *View) fail(f Failure, err error) {
 	v.fillAs(widget.AlignCenter)
 	v.visual.Append(widgets.Center(widget.NewThemeIcon(v.iconOf(v.shown.info), v.cfg.IconPx)), false)
 	v.visual.Append(v.message, false)
+}
+
+// textMore is what a view says after the last line of a text file it
+// shows only the head of, "" for one it shows whole.
+func textMore(t textHead) string {
+	if !t.more {
+		return ""
+	}
+	return i18n.T("preview-text-more", i18n.Str("size", ByteSize(TextBytes)))
 }
 
 // message is what a view says of a file that fails so.

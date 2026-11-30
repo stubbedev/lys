@@ -28,3 +28,4 @@ preview-table-rows = { $count ->
    *[other] { $shown } rijen
 }
 preview-table-rows-capped = { $shown }+ rijen
+preview-text-more = Alleen de eerste { $size } van dit bestand worden getoond.

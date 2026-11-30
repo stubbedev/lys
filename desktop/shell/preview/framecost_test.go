@@ -10,11 +10,13 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 )
@@ -221,5 +223,74 @@ func TestAScrolledDocumentShowsEachPageOnePixelForOne(t *testing.T) {
 	}
 	if got := treetest.Max(s, func(fr treetest.FrameStat) uint64 { return fr.Bytes }); testbuild.AllocBudgetsHold && got > 1<<20 {
 		t.Errorf("a scrolling frame allocates up to %d bytes, budget 1 MiB: no page's raster", got)
+	}
+}
+
+// longSource is Go source of n short lines: past TextBytes at 5,000.
+func longSource(n int) []byte {
+	var b bytes.Buffer
+	for i := range n {
+		fmt.Fprintf(&b, "x := %d // line\n", i)
+	}
+	return b.Bytes()
+}
+
+// shows reports whether a label in the view reads text.
+func shows(v *View, text string) bool {
+	for _, l := range treetest.All[*widget.Label](v.Root()) {
+		if l.Text() == text {
+			return true
+		}
+	}
+	return false
+}
+
+// TestQuicklookScrollsALongTextFile is the gate for a text file in Quick
+// Look at the owner's laptop size: a 5,000-line file scrolls with the
+// wheel and with Page Down, each step moving the pixels on show and
+// painting no more than a quarter of the view, and paged to its end it
+// says only the first TextBytes of it show. A file read whole says
+// nothing of the kind. It counts work, never time.
+func TestQuicklookScrollsALongTextFile(t *testing.T) {
+	dir := t.TempDir()
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[0], writeFile(t, filepath.Join(dir, "long.go"), longSource(5000)))
+	if got := f.v.Renderer(); got != Text {
+		t.Fatalf("a long Go file shows as %v", got)
+	}
+	view := f.d.DeviceRect(f.v.code.Bounds())
+	check := func(name string, i int, st treetest.FrameStat) {
+		t.Helper()
+		if st.Moves != 1 || st.Copied != 1 || st.Painted == 0 || st.Painted > view.W*view.H/4 {
+			t.Errorf("%s step %d copied %d of %d moves and painted %d device px, want the move copied and at most a quarter of the %v view painted", name, i, st.Copied, st.Moves, st.Painted, view)
+		}
+	}
+	for i, st := range f.d.Run(t, "wheel", 20, func(int) { f.v.code.ScrollBy(0, 1) }).Frames {
+		check("wheel", i, st)
+	}
+	more := i18n.T("preview-text-more", i18n.Str("size", ByteSize(TextBytes)))
+	for i := range 200 {
+		if shows(f.v, more) {
+			break
+		}
+		if !f.v.Key(xkb.KeyPageDown) {
+			t.Fatal("Page Down is not the text's")
+		}
+		st := f.d.Frame(t)
+		if st.Moves != 1 || st.Copied != 1 {
+			t.Errorf("page %d copied %d of %d moves, want the move copied", i, st.Copied, st.Moves)
+		}
+	}
+	if !shows(f.v, more) {
+		t.Fatalf("paged to its end, the file cut at %d bytes does not say %q", TextBytes, more)
+	}
+	f.d.CheckWhole(t)
+
+	whole := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[0], writeFile(t, filepath.Join(dir, "short.go"), longSource(200)))
+	for range 20 {
+		whole.v.Key(xkb.KeyPageDown)
+		whole.d.Frame(t)
+	}
+	if shows(whole.v, more) {
+		t.Errorf("a file read whole says %q", more)
 	}
 }

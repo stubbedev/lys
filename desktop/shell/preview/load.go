@@ -139,7 +139,7 @@ type Content struct {
 	info     Info
 	renderer Renderer
 	picture  picture
-	text     string
+	text     textHead
 	markdown []mdBlock
 	table    table
 	font     *render.Typeface
@@ -153,6 +153,13 @@ type Content struct {
 
 // Renderer is what the content shows as.
 func (c Content) Renderer() Renderer { return c.renderer }
+
+// textHead is a text file as far as a preview reads it, its first
+// TextBytes, and whether the file goes on past them.
+type textHead struct {
+	body string
+	more bool
+}
 
 // picture is a decoded image, stored in its file's orientation, and the
 // source's pixel size as shown (zero for a thumbnail, whose source size
@@ -388,7 +395,7 @@ func loadText(db *mime.Database, path string, info Info) (Content, bool) {
 			text = formatted
 		}
 	}
-	return Content{info: info, renderer: Text, text: text}, true
+	return Content{info: info, renderer: Text, text: textHead{body: text, more: cut}}, true
 }
 
 // readHead reads the first n bytes of path, and no more.

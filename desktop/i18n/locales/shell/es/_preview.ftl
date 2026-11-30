@@ -28,3 +28,4 @@ preview-table-rows = { $count ->
    *[other] { $shown } filas
 }
 preview-table-rows-capped = Más de { $shown } filas
+preview-text-more = Solo se muestran los primeros { $size } de este archivo.

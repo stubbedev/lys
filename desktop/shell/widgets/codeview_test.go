@@ -36,13 +36,22 @@ func paletteOf(t *testing.T, cfg *config.Config) *styling.Palette {
 	return p
 }
 
+// rowOf is the row showing line i.
+func rowOf(t *testing.T, c *CodeView, i int) *codeRow {
+	t.Helper()
+	for _, r := range c.bound {
+		if r.line == i {
+			return r
+		}
+	}
+	t.Fatalf("line %d is not shown", i)
+	return nil
+}
+
 // lineMarkup is the markup line i of the view was bound with.
 func lineMarkup(t *testing.T, c *CodeView, i int) string {
 	t.Helper()
-	if i >= len(c.rows) || c.rows[i].line != i {
-		t.Fatalf("line %d is not shown", i)
-	}
-	return c.rows[i].code.Markup()
+	return rowOf(t, c, i).code.Markup()
 }
 
 // spanOf is the span tag the markup opens before word.
@@ -87,8 +96,8 @@ func TestTokensTakeThePalettesColors(t *testing.T) {
 func TestALanguageIsFoundByNameShebangOrNotAtAll(t *testing.T) {
 	cfg := config.Defaults()
 	_, plain := codeOn(t, cfg, "just some words\nand more", "", 360, 400)
-	if m := lineMarkup(t, plain, 0); strings.Contains(m, "<span") || plain.rows[1].num.Text() != "2" {
-		t.Errorf("plain text: %q, gutter %q", m, plain.rows[1].num.Text())
+	if m, num := lineMarkup(t, plain, 0), rowOf(t, plain, 1).num.Text(); strings.Contains(m, "<span") || num != "2" {
+		t.Errorf("plain text: %q, gutter %q", m, num)
 	}
 	_, copied := codeOn(t, cfg, "package main\n\nfunc main() {}\n", "", 360, 400)
 	if tag := spanOf(lineMarkup(t, copied, 2), "func"); !strings.Contains(tag, HexColor(paletteOf(t, cfg).Primary)) {
@@ -104,12 +113,8 @@ func TestALanguageIsFoundByNameShebangOrNotAtAll(t *testing.T) {
 // costs the pane's height, laying it out again costs nothing, and a
 // taller pane highlights only the lines it adds.
 func TestOnlyTheLinesThatFitAreHighlighted(t *testing.T) {
-	var b strings.Builder
-	for i := range 5000 {
-		b.WriteString("x := " + strconv.Itoa(i) + " // line\n")
-	}
-	root, c := codeOn(t, config.Defaults(), b.String(), "big.go", 360, 300)
-	shown := len(c.shown) / 2
+	root, c := codeOn(t, config.Defaults(), longSource(5000), "big.go", 360, 300)
+	shown := len(c.bound)
 	if shown == 0 || shown > 40 {
 		t.Fatalf("%d lines shown in 300px", shown)
 	}
@@ -127,7 +132,7 @@ func TestOnlyTheLinesThatFitAreHighlighted(t *testing.T) {
 		t.Errorf("laying the same text out again allocates %.0f times", allocs)
 	}
 	layoutAt(root, 360, 600)
-	taller := len(c.shown) / 2
+	taller := len(c.bound)
 	if taller <= shown || c.highlighted != taller {
 		t.Errorf("a taller pane shows %d lines and highlighted %d in all", taller, c.highlighted)
 	}
@@ -148,10 +153,10 @@ func TestALineShownLaterCarriesTheStateAbove(t *testing.T) {
 // and markup in the text stays text.
 func TestLinesAreShownAsTheyRead(t *testing.T) {
 	_, c := codeOn(t, config.Defaults(), "\ta\tb\r\n<i>x</i> & y\n", "", 360, 400)
-	if got := c.rows[0].code.Text(); got != "    a   b" {
+	if got := rowOf(t, c, 0).code.Text(); got != "    a   b" {
 		t.Errorf("line 1 reads %q", got)
 	}
-	if got := c.rows[1].code.Text(); got != "<i>x</i> & y" {
+	if got := rowOf(t, c, 1).code.Text(); got != "<i>x</i> & y" {
 		t.Errorf("line 2 reads %q", got)
 	}
 }
@@ -160,7 +165,7 @@ func TestLinesAreShownAsTheyRead(t *testing.T) {
 // lays out a bounded amount.
 func TestAHugeLineIsCut(t *testing.T) {
 	_, c := codeOn(t, config.Defaults(), strings.Repeat("é", codeLineBytes), "", 360, 400)
-	if got := len(c.rows[0].code.Text()); got > codeLineBytes {
+	if got := len(rowOf(t, c, 0).code.Text()); got > codeLineBytes {
 		t.Errorf("the line holds %d bytes, want at most %d", got, codeLineBytes)
 	}
 }
@@ -171,8 +176,8 @@ func TestLinesAreMonospaced(t *testing.T) {
 	widget.SetFaceResolver(apptheme.FontResolver)
 	t.Cleanup(func() { widget.SetFaceResolver(nil) })
 	_, c := codeOn(t, config.Defaults(), "iiii\nMMMM\n", "", 360, 400)
-	narrow := c.rows[0].code.Measure(widget.Row, -1).Nat
-	wide := c.rows[1].code.Measure(widget.Row, -1).Nat
+	narrow := rowOf(t, c, 0).code.Measure(widget.Row, -1).Nat
+	wide := rowOf(t, c, 1).code.Measure(widget.Row, -1).Nat
 	if narrow != wide {
 		t.Errorf("iiii is %dpx and MMMM %dpx: the lines are not monospaced", narrow, wide)
 	}
@@ -182,4 +187,163 @@ func TestLinesAreMonospaced(t *testing.T) {
 func layoutAt(root widget.Widget, w, h int) {
 	widget.SizeWithin(root, widget.Size{W: w, H: h})
 	root.Arrange(render.Rect{W: w, H: h})
+}
+
+// longSource is Go source of n short lines.
+func longSource(n int) string {
+	var b strings.Builder
+	for i := range n {
+		b.WriteString("x := " + strconv.Itoa(i) + " // line\n")
+	}
+	return b.String()
+}
+
+// codeFrames is a code view of text under the shell's stylesheet,
+// hosted w x h at scale 1.5 in a frame driver drawing on the CPU, and
+// its first frame.
+func codeFrames(t *testing.T, text string, w, h int) (*treetest.Frames, *CodeView, treetest.FrameStat) {
+	t.Helper()
+	treetest.PinFrameClock(t)
+	c := NewCodeView(treetest.Font(t), 13)
+	root := widget.NewBox(widget.Column, 0, 0)
+	root.Append(c, true)
+	root.AttachStylesheet(apptheme.New(config.Defaults()).Sheet)
+	c.SetText(text, "big.go")
+	d := treetest.NewFrames(treetest.DrawRaster)
+	d.Start(t, root, w, h, 180, render.Color(0xff1e1e2e))
+	return d, c, d.Frame(t)
+}
+
+// boundLines is the first line on show and how many are.
+func boundLines(c *CodeView) (first, n int) {
+	if len(c.bound) == 0 {
+		return 0, 0
+	}
+	return c.bound[0].line, len(c.bound)
+}
+
+// The first frame of a 5,000-line file highlights its first screen
+// alone; each wheel, touchpad and page step down and back up after it
+// moves the pixels on show, highlights at most the lines it brings into
+// view and paints no more than the strip it exposes and those lines (the
+// cost of a Base scroll view's step), the window then showing what
+// painting it whole would.
+func TestAScrollStepBindsAndPaintsOnlyWhatItExposes(t *testing.T) {
+	d, c, first := codeFrames(t, longSource(5000), 360, 300)
+	if _, n := boundLines(c); n == 0 || n > 40 || c.highlighted != n || first.Painted == 0 {
+		t.Fatalf("the first frame shows %d lines, highlighted %d and painted %d device px: want the first screen's alone", n, c.highlighted, first.Painted)
+	}
+	wheel, page := codeWheelLines*c.lineH, c.page()
+	viewW := d.DeviceRect(c.view).W
+	for _, s := range []struct {
+		name  string
+		n, px int
+		step  func()
+	}{
+		{"wheel down", 12, wheel, func() { c.ScrollBy(0, 1) }},
+		{"touchpad down", 12, 8, func() { c.ScrollPixels(0, 7.3) }},
+		{"page down", 6, page, func() { c.PageDown() }},
+		{"touchpad up", 12, 8, func() { c.ScrollPixels(0, -7.3) }},
+		{"wheel up", 12, wheel, func() { c.ScrollBy(0, -1) }},
+		{"page up", 3, page, func() { c.PageUp() }},
+	} {
+		for i := range s.n {
+			from, n := boundLines(c)
+			before := c.highlighted
+			s.step()
+			st := d.Frame(t)
+			to, m := boundLines(c)
+			exposed := 0
+			for line := to; line < to+m; line++ {
+				if line < from || line >= from+n {
+					exposed++
+				}
+			}
+			if got := c.highlighted - before; got > exposed {
+				t.Errorf("%s step %d highlighted %d lines bringing %d into view", s.name, i, got, exposed)
+			}
+			if st.Moves != 1 || st.Copied != 1 {
+				t.Errorf("%s step %d copied %d of %d moves, want the one it made", s.name, i, st.Copied, st.Moves)
+			}
+			if strip := ((s.px+exposed*c.lineH)*180/120 + 2) * viewW; st.Painted == 0 || st.Painted > strip {
+				t.Errorf("%s step %d painted %d device px, want the strip it exposed and the %d lines coming in, at most %d", s.name, i, st.Painted, exposed, strip)
+			}
+			d.CheckWhole(t)
+		}
+	}
+	if from, _ := boundLines(c); from == 0 {
+		t.Error("the steps left the text at its start: the test proves nothing about scrolling back")
+	}
+}
+
+// A scroll stops at the text's ends: back past the first line, and on
+// past the last once its end stands at the view's, to within a device
+// grid step, nothing moves, is highlighted or painted; a text shorter
+// than its view does not scroll at all; touchpad motion short of a grid
+// step waits for the next.
+func TestAScrollStopsAtTheTextsEnds(t *testing.T) {
+	d, c, _ := codeFrames(t, longSource(60), 360, 300)
+	still := func(name string, step func()) {
+		t.Helper()
+		before, top, into := c.highlighted, c.top, c.into
+		step()
+		if st := d.Frame(t); st.Painted != 0 || st.Moves != 0 || c.highlighted != before || c.top != top || c.into != into {
+			t.Errorf("%s moved %d,%d to %d,%d, painted %d device px in %d moves and highlighted %d lines: want nothing", name, top, into, c.top, c.into, st.Painted, st.Moves, c.highlighted-before)
+		}
+	}
+	still("a wheel notch up at the start", func() { c.ScrollBy(0, -1) })
+	still("a page up at the start", func() { c.PageUp() })
+	still("a touchpad's 1.5 px", func() { c.ScrollPixels(0, 1.5) })
+	c.ScrollPixels(0, 1.5)
+	if st := d.Frame(t); st.Moves != 1 || c.into != 2 {
+		t.Errorf("the touchpad's next 1.5 px moved %d times to %d px into the first line, want once to the grid step 2", st.Moves, c.into)
+	}
+	for range 100 {
+		if !c.PageDown() {
+			break
+		}
+		d.Frame(t)
+	}
+	last := c.bound[len(c.bound)-1]
+	if last.line != 59 {
+		t.Fatalf("paging down ended on line %d, want the last, 59", last.line+1)
+	}
+	if gap := c.view.Y + c.view.H - (last.code.Bounds().Y + last.code.Bounds().H); gap < 0 || gap >= c.grid() {
+		t.Errorf("the last line ends %d px above the view's end, want within a grid step, %d", gap, c.grid())
+	}
+	still("a page down at the end", func() { c.PageDown() })
+	still("a wheel notch down at the end", func() { c.ScrollBy(0, 1) })
+	d.CheckWhole(t)
+
+	short, cs, _ := codeFrames(t, longSource(3), 360, 300)
+	if cs.PageDown() || cs.scrollBy(40) {
+		t.Error("a text shorter than its view scrolled")
+	}
+	if st := short.Frame(t); st.Painted != 0 {
+		t.Errorf("a text shorter than its view painted %d device px for a scroll", st.Painted)
+	}
+}
+
+// A view told the text goes on shows its note after the last line, which
+// the scroll reaches; without one the last line ends the text.
+func TestTheNoteOnMoreFollowsTheLastLine(t *testing.T) {
+	d, c, _ := codeFrames(t, longSource(60), 360, 300)
+	c.SetMore("the file goes on")
+	d.Frame(t)
+	for c.PageDown() {
+		d.Frame(t)
+	}
+	if got := c.shown[len(c.shown)-1]; got != widget.Widget(c.more) {
+		t.Fatalf("the view ends on %T, want the note", got)
+	}
+	note, line := c.more.Bounds(), c.bound[len(c.bound)-1]
+	if line.line != 59 || note.Y < line.code.Bounds().Y+line.code.Bounds().H || note.Y+note.H > c.view.Y+c.view.H {
+		t.Errorf("the note lies at %v after line %d at %v in the view %v, want under the last line, in view", note, line.line+1, line.code.Bounds(), c.view)
+	}
+	d.CheckWhole(t)
+	c.SetMore("")
+	d.Frame(t)
+	if got := c.shown[len(c.shown)-1]; got == widget.Widget(c.more) {
+		t.Error("the note still shows after it was taken away")
+	}
 }

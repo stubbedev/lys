@@ -30,8 +30,8 @@ func TestARemoteFileLoadsThroughItsCopy(t *testing.T) {
 		return Fetched{}, refused
 	}}
 	ctx := context.Background()
-	if c := Load(ctx, src, Request{Path: "sftp://h/notes.txt"}); c.Renderer() != Text || c.text != "hello\n" {
-		t.Errorf("a remote text file loads as %v %q", c.Renderer(), c.text)
+	if c := Load(ctx, src, Request{Path: "sftp://h/notes.txt"}); c.Renderer() != Text || c.text.body != "hello\n" {
+		t.Errorf("a remote text file loads as %v %q", c.Renderer(), c.text.body)
 	}
 	c := Load(ctx, src, Request{Path: "sftp://h/dir"})
 	if c.Renderer() != Folder || c.folder != (folderStats{items: 3, bytes: 10, bytesMore: true}) || !c.info.Dir || !c.info.Modified.Equal(modified) {

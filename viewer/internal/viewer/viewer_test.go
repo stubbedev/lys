@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/argpaths"
@@ -392,6 +393,47 @@ func TestTheKeysPlayAVideoAndStepPastAPicture(t *testing.T) {
 	h.press(v, "Home")
 	if v.View().Stream() == nil || !v.loop.Active() || !v.View().Stream().Loop() {
 		t.Error("a video shown again does not loop as the toggle says")
+	}
+}
+
+// Page Down and Page Up scroll a text file a page at a time, and step
+// to the next or previous file only once the text has no more to show
+// that way; a picture steps at once.
+func TestPageKeysScrollATextFileBeforeSteppingPastIt(t *testing.T) {
+	h := newHarness(t)
+	dir := t.TempDir()
+	var text bytes.Buffer
+	for i := range 400 {
+		text.WriteString("line " + strconv.Itoa(i+1) + "\n")
+	}
+	first := writeFile(t, filepath.Join(dir, "a.png"), pngData(t, 4, 4))
+	notes := writeFile(t, filepath.Join(dir, "b.txt"), text.Bytes())
+	last := writeFile(t, filepath.Join(dir, "c.png"), pngData(t, 4, 4))
+	v := h.viewer()
+	h.open(v, first, notes, last)
+	layOut(v)
+	if !h.press(v, "Next") || current(t, v) != "b.txt" || v.View().Renderer() != preview.Text {
+		t.Fatalf("Next on a picture showed %s as %v, want b.txt as text", current(t, v), v.View().Renderer())
+	}
+	for _, walk := range []struct {
+		key, from, to string
+	}{{"Next", "b.txt", "c.png"}, {"Prior", "b.txt", "a.png"}} {
+		if walk.key == "Prior" {
+			h.press(v, "Prior")
+		}
+		pages := 0
+		for layOut(v); current(t, v) == walk.from; layOut(v) {
+			if pages > 100 {
+				t.Fatalf("%s paged b.txt 100 times without leaving it", walk.key)
+			}
+			if !h.press(v, walk.key) {
+				t.Fatalf("%s was not handled on b.txt", walk.key)
+			}
+			pages++
+		}
+		if current(t, v) != walk.to || pages < 4 {
+			t.Errorf("%s left b.txt for %s after %d presses, want it paged through first, then %s", walk.key, current(t, v), pages, walk.to)
+		}
 	}
 }
 
