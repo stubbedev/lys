@@ -2,9 +2,12 @@ package treetest
 
 import (
 	"bytes"
+	"image"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/gpu"
+	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
@@ -14,11 +17,17 @@ import (
 // and scale 1.5, settled.
 func framesTree(t *testing.T) (*Frames, *widget.Label, *widget.Box) {
 	t.Helper()
+	return framesTreeIn(t, DrawRecorded)
+}
+
+// framesTreeIn is framesTree drawn in mode.
+func framesTreeIn(t *testing.T, mode DrawMode) (*Frames, *widget.Label, *widget.Box) {
+	t.Helper()
 	root := widget.NewBox(widget.Column, 0, 0)
 	top := widget.NewLabel(Font(t), 14, "top", 0)
 	root.Append(top, false)
 	root.Append(widget.NewLabel(Font(t), 14, "bottom", 0), false)
-	d := NewFrames(DrawRecorded)
+	d := NewFrames(mode)
 	d.Start(t, root, 400, 200, 180, render.Color(0xff202020))
 	d.Settle(t, 2)
 	return d, top, root
@@ -115,5 +124,47 @@ func TestFramesResizeKeepsPixelsAndScalePaintsTheWindowWhole(t *testing.T) {
 	d.SetScale(120)
 	if st := d.Frame(t); st.Painted != 402*201 {
 		t.Errorf("a scale change painted %d device px, want the whole window %d", st.Painted, 402*201)
+	}
+}
+
+// On Vulkan a frame the tree owes nothing hands the GPU nothing, as a
+// window then skips acquire and commit: no pass, no draw, no submit.
+// A frame owing a region still renders, carrying the rest over from
+// the last frame drawn however many frames were skipped between, so the
+// label left alone keeps its pixels.
+func TestGPUFramesOwingNothingRenderNothing(t *testing.T) {
+	if !gputest.Enabled() {
+		t.Skip("LYS_TEST_GPU names no device")
+	}
+	Loop.Lock()
+	defer Loop.Unlock()
+	d, top, root := framesTreeIn(t, DrawGPU)
+	bottom := root.Children()[1].(*widget.Label)
+	front := func() *gpu.Target { return d.tg[1-d.cur] }
+	read := func(r render.Rect) []byte {
+		t.Helper()
+		r = d.DeviceRect(r)
+		img, err := front().ReadRect(image.Rect(r.X, r.Y, r.X+r.W, r.Y+r.H))
+		if err != nil {
+			t.Fatalf("read %v back: %v", r, err)
+		}
+		return img.Pix
+	}
+	top.SetText("changed")
+	if st := d.Frame(t); st.Painted == 0 || st.GPU.Passes == 0 {
+		t.Fatalf("a changed label painted %d device px in %d render passes, want its rect in at least one", st.Painted, st.GPU.Passes)
+	}
+	kept := read(top.Bounds())
+	for i := range 3 {
+		if st := d.Frame(t); st.Painted != 0 || st.Ops != 0 || st.Submit != 0 || st.GPU != (gpu.FrameStats{}) {
+			t.Errorf("idle frame %d painted %d device px, recorded %d ops and submitted for %v, the GPU doing %+v: want nothing", i, st.Painted, st.Ops, st.Submit, st.GPU)
+		}
+	}
+	bottom.SetText("moved on")
+	if st := d.Frame(t); st.Painted == 0 || st.GPU.Passes == 0 {
+		t.Fatalf("a changed label after idle frames painted %d device px in %d render passes, want its rect in at least one", st.Painted, st.GPU.Passes)
+	}
+	if !bytes.Equal(read(top.Bounds()), kept) {
+		t.Error("the label left alone lost its pixels across the idle frames: the frame carried from a target older than the last drawn")
 	}
 }

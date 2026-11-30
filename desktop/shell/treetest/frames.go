@@ -474,6 +474,24 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 	}
 	sc.regions, sc.carry, sc.carried = regions, carry, carried
 	regions = sc.disjoint(regions)
+	if len(regions) > 0 || st.Copied > 0 || d.lastFrame != nil {
+		d.draw(t, &st, regions, carry, collected)
+	}
+	painted := time.Now()
+	widget.AttachAnimations(d.clock)
+	runtime.ReadMemStats(&after)
+	st.Layout, st.Collect, st.Paint = laid.Sub(start), collected.Sub(laid), painted.Sub(collected)
+	st.Allocs, st.Bytes = after.Mallocs-before.Mallocs, after.TotalAlloc-before.TotalAlloc
+	return st
+}
+
+// draw paints the frame's regions over the window background and, on
+// the recorded paths, hands the List and carry to its player, the frame
+// owing a region, a copied move or the carry into a new size's target:
+// a frame owing none of them draws nothing, as a window then skips
+// acquiring and committing a buffer.
+func (d *Frames) draw(t testing.TB, st *FrameStat, regions []render.Rect, carry []gpu.Carry, collected time.Time) {
+	t.Helper()
 	cv := d.cv.Reset(d.buf, render.Stride(d.dw), d.dw, d.dh, d.num, 120)
 	if d.mode != DrawRaster {
 		cv = d.rec.ResetRecorder(d.dw, d.dh, d.num, 120)
@@ -487,23 +505,18 @@ func (d *Frames) Frame(t testing.TB) FrameStat {
 		cv.PopClip(prev)
 		st.Painted += region.W * region.H
 	}
-	if d.mode != DrawRaster {
-		st.Record = time.Since(collected)
-		l := cv.Recording()
-		st.Ops = l.Len()
-		st.GPU, st.Submit = d.play(t, l, carry)
-		l.End()
-		for _, tg := range d.retired {
-			tg.Close()
-		}
-		d.retired, d.lastFrame = d.retired[:0], nil
+	if d.mode == DrawRaster {
+		return
 	}
-	painted := time.Now()
-	widget.AttachAnimations(d.clock)
-	runtime.ReadMemStats(&after)
-	st.Layout, st.Collect, st.Paint = laid.Sub(start), collected.Sub(laid), painted.Sub(collected)
-	st.Allocs, st.Bytes = after.Mallocs-before.Mallocs, after.TotalAlloc-before.TotalAlloc
-	return st
+	st.Record = time.Since(collected)
+	l := cv.Recording()
+	st.Ops = l.Len()
+	st.GPU, st.Submit = d.play(t, l, carry)
+	l.End()
+	for _, tg := range d.retired {
+		tg.Close()
+	}
+	d.retired, d.lastFrame = d.retired[:0], nil
 }
 
 // play hands the frame's List to its player: the raster canvas, or the
