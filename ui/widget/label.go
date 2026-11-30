@@ -68,6 +68,9 @@ type Label struct {
 	// maxLines caps a wrapping, ellipsizing label at that many rows
 	// (GTK lines); 0 is uncapped.
 	maxLines int
+	// reserved are texts the label measures at least as wide as
+	// (SetReservedTexts).
+	reserved []string
 	shaped   *render.ShapedText
 	epoch    uint64
 	// rows are the label's last two wraps, the latest first: an item
@@ -138,7 +141,10 @@ func NewLabel(face render.Font, sizePx float64, text string, color render.Color)
 	return l
 }
 
-// SetText replaces the label text and invalidates the label's bounds.
+// SetText replaces the label text and repaints it. A single line whose
+// every cached measure answers the same for the new text (a reading
+// held to its reserved width, digits of one width) owes paint alone;
+// any other change lays the label's branch out again.
 func (l *Label) SetText(text string) {
 	if l.text == text {
 		return
@@ -146,15 +152,36 @@ func (l *Label) SetText(text string) {
 	if l.retexted.sh == nil {
 		l.retexted, _ = l.plainLine()
 	}
+	oneLine := l.measuredAlongBoth() && !l.multiline(l.style(l))
 	l.text = text
 	l.retext()
-	if l.retexted.sh != nil {
+	if oneLine && l.measuresHold() {
+		l.resettleInk()
+	} else {
 		l.dropLayout()
+	}
+	if l.retexted.sh != nil {
 		l.markStale()
 	} else {
-		l.InvalidateLayout()
+		l.Invalidate()
 	}
 	liveTextChanged(l, text)
+}
+
+// measuresHold reports whether the label, one line, answers every
+// measure it cached as it did: no layout above it reads another size.
+func (l *Label) measuresHold() bool {
+	l.freshFaces()
+	v := l.style(l)
+	if l.multiline(v) {
+		return false
+	}
+	for _, e := range l.measures {
+		if e.ok && l.request(v, e.axis, e.forSize) != e.out {
+			return false
+		}
+	}
+	return true
 }
 
 // takeDamage owes, for a text change that left the line where it was,
@@ -392,6 +419,19 @@ func (l *Label) SetWidthChars(n int) {
 // WidthChars returns the natural-width floor in characters, 0 when
 // unset.
 func (l *Label) WidthChars() int { return l.widthChars }
+
+// SetReservedTexts makes the label measure at least as wide as each of
+// texts would in its face and size: a reading reserving the widest
+// value it shows holds its width as the value changes, so a change
+// within them lays nothing out again. None restores the text's own
+// width.
+func (l *Label) SetReservedTexts(texts ...string) {
+	if slices.Equal(l.reserved, texts) {
+		return
+	}
+	l.reserved = slices.Clone(texts)
+	l.InvalidateLayout()
+}
 
 // approxCharSample stands in for pango's per-language sample text: the
 // approximate character width is its mean advance.
@@ -713,7 +753,13 @@ func (l *Label) Measure(axis Axis, forSize int) Sizes {
 	}
 	l.freshFaces()
 	v := l.style(l)
-	return l.measureStore(axis, forSize, measureBox(v, boxOf(v, render.Insets{}), axis, forSize, l.textRequest))
+	return l.measureStore(axis, forSize, l.request(v, axis, forSize))
+}
+
+// request is the label's measure along axis at forSize under v, past
+// the cache.
+func (l *Label) request(v *style.Values, axis Axis, forSize int) Sizes {
+	return measureBox(v, boxOf(v, render.Insets{}), axis, forSize, l.textRequest)
 }
 
 // textRequest is the content box's request along axis at forSize.
@@ -758,6 +804,9 @@ func (l *Label) textRequest(axis Axis, forSize int) Sizes {
 	}
 	if l.widthChars > 0 {
 		req = req.atLeast(l.charsWidth(l.widthChars))
+	}
+	for _, t := range l.reserved {
+		req = req.atLeast(int(math.Ceil(face.Shape(t, px).Advance() + indent)))
 	}
 	return req
 }

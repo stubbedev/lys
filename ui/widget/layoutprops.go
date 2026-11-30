@@ -148,33 +148,48 @@ func WantsExpand(w Widget, axis Axis) bool {
 		return false
 	}
 	if !l.expandValid {
-		l.expandH = computeExpand(w, l.hexpand, Row)
-		l.expandV = computeExpand(w, l.vexpand, Column)
-		l.expandValid = true
+		withKidStack(func(s *kidStack) { settleExpand(s, w, l) })
 	}
+	return l.expands(axis)
+}
+
+func (l *layoutProps) expands(axis Axis) bool {
 	if axis == Row {
 		return l.expandH
 	}
 	return l.expandV
 }
 
-func computeExpand(w Widget, s expandSetting, axis Axis) bool {
-	switch s {
+// settleExpand computes w's expand along both axes into l, w's layout,
+// walking its children through s, the buffers of one walk.
+func settleExpand(s *kidStack, w Widget, l *layoutProps) {
+	l.expandH = computeExpand(s, w, l.hexpand, Row)
+	l.expandV = computeExpand(s, w, l.vexpand, Column)
+	l.expandValid = true
+}
+
+func computeExpand(s *kidStack, w Widget, set expandSetting, axis Axis) bool {
+	switch set {
 	case expandOn:
 		return true
 	case expandOff:
 		return false
 	}
-	p, ok := w.(interface{ Children() []Widget })
-	if !ok {
-		return false
-	}
-	for _, c := range p.Children() {
-		if IsVisible(c) && WantsExpand(c, axis) {
-			return true
+	wants := false
+	s.each(func(kids []Widget) []Widget { return appendKids(w, kids) }, func(c Widget) {
+		if wants || !IsVisible(c) {
+			return
 		}
-	}
-	return false
+		l := layoutOf(c)
+		if l == nil {
+			return
+		}
+		if !l.expandValid {
+			settleExpand(s, c, l)
+		}
+		wants = l.expands(axis)
+	})
+	return wants
 }
 
 func (l *layoutProps) dropExpand() { l.expandValid = false }

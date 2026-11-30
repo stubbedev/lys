@@ -5622,6 +5622,12 @@ func (b *LabelBuilder) WatchPrettyWrap(get func() bool) *LabelBuilder {
 	return b
 }
 
+// ReservedTexts calls (*widget.Label).SetReservedTexts.
+func (b *LabelBuilder) ReservedTexts(texts ...string) *LabelBuilder {
+	b.do(func(s *Scope, w *widget.Label) { w.SetReservedTexts(texts...) })
+	return b
+}
+
 // SizePx calls (*widget.Label).SetSizePx.
 func (b *LabelBuilder) SizePx(px float64) *LabelBuilder {
 	b.do(func(s *Scope, w *widget.Label) { w.SetSizePx(px) })

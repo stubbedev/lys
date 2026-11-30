@@ -73,6 +73,8 @@ type panelBox struct {
 	height int
 	// maxH caps the card (the monitor less 100); <= 0 leaves it to the host.
 	maxH int
+	// cappedRoom is the room the wrapping labels were last capped to.
+	cappedRoom int
 }
 
 func newPanelBox(child widget.Widget, width, height int) *panelBox {
@@ -158,18 +160,25 @@ func (p *panelBox) clamp(monH int) {
 	})
 }
 
-// capWrapping gives every wrapping label in content, every page
-// included, the max-width-chars that holds its natural width to the
-// panel's width less the content's insets, so wrapped text asks for no
-// more than the panel's width (GTK apps cap a wrapping label's natural
-// width the same way). Labels added later are capped on the next
-// measure. A panel with no width leaves its labels uncapped.
-func capWrapping(content widget.Widget, width int) {
-	if width <= 0 {
+// capWrapping gives every wrapping label in the panel's content, every
+// page included, the max-width-chars that holds its natural width to
+// the panel's width less the content's insets, so wrapped text asks for
+// no more than the panel's width (GTK apps cap a wrapping label's
+// natural width the same way). It walks the content again only when
+// that room changed or the content's layout is pending, as a label
+// joining or a stylesheet loading leaves it: a measure over content
+// laid out as it stands walks nothing. A panel with no width leaves its
+// labels uncapped.
+func (p *panelBox) capWrapping() {
+	if p.width <= 0 {
 		return
 	}
-	room := width - 2*dropdownInset()
-	walkPages(content, func(w widget.Widget) {
+	room := p.width - 2*dropdownInset()
+	if room == p.cappedRoom && !widget.LayoutPending(p.child) {
+		return
+	}
+	p.cappedRoom = room
+	walkPages(p.child, func(w widget.Widget) {
 		switch l := w.(type) {
 		case *widget.Label:
 			if l.Wrap() {
@@ -210,7 +219,7 @@ func walkPages(w widget.Widget, visit func(widget.Widget)) {
 func (p *panelBox) Measure(axis widget.Axis, forSize int) widget.Sizes {
 	widget.SetParents(p, p.child)
 	if axis == widget.Row {
-		capWrapping(p.child, p.width)
+		p.capWrapping()
 		req := p.child.Measure(widget.Row, widget.Unknown)
 		return widget.Sizes{Min: req.Min, Nat: max(p.width, req.Nat)}
 	}

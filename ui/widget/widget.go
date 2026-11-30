@@ -616,7 +616,7 @@ func (n *node) markBranchStale() {
 
 // markSub flags ancestors that some descendant needs a repaint, so
 // the damage collector notices through widgets that hide their
-// children from it (a composite, a Button, a virtualized List): the
+// children from it (a composite, a Button): the
 // collector descends only through Children, so every ancestor without
 // it is flagged, all the way to the root. A Children container above
 // a hiding one does not stop the walk, and neither does an ancestor
@@ -712,7 +712,7 @@ func (n *node) measureHit(axis Axis, forSize int) (Sizes, bool) {
 	if t := n.scratch(); t.varsSeen != varGen.Load() {
 		t.settleVars()
 	}
-	if !n.measureFresh || n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load() || n.relayoutSeen != relayoutGen.Load() {
+	if n.measuresStale() {
 		n.measureMiss(axis, forSize)
 		// Every entry predates the invalidation: none may come back
 		// once the recompute below stamps the cache fresh.
@@ -734,6 +734,26 @@ func (n *node) measureHit(axis Axis, forSize int) (Sizes, bool) {
 	return Sizes{}, false
 }
 
+// measuresStale reports a measure cache none of whose entries may
+// answer: dropped, or stamped before the cascade or the shaping moved.
+func (n *node) measuresStale() bool {
+	return !n.measureFresh || n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load() || n.relayoutSeen != relayoutGen.Load()
+}
+
+// measuredAlongBoth reports a fresh measure cache holding an entry
+// along each axis.
+func (n *node) measuredAlongBoth() bool {
+	if n.measuresStale() || n.subStyle {
+		return false
+	}
+	row, col := false, false
+	for _, e := range n.measures {
+		row = row || e.ok && e.axis == Row
+		col = col || e.ok && e.axis == Column
+	}
+	return row && col
+}
+
 // measureMiss counts a measure the cache could not answer, and names it
 // in a lysdebug build.
 func (n *node) measureMiss(axis Axis, forSize int) {
@@ -749,6 +769,19 @@ func (n *node) measureMiss(axis Axis, forSize int) {
 func (n *node) measureMissCount() int { return n.measureMisses }
 
 func (n *node) arrangeCount() int { return n.arranges }
+
+// MeasureCount is how many measures in root's tree its caches could not
+// answer: the layout work a frame gate counts, read before and after
+// the frame.
+func MeasureCount(root Widget) int {
+	n := 0
+	walkTree(root, func(w Widget, _ int) {
+		if wn := nodeOf(w); wn != nil {
+			n += wn.measureMisses
+		}
+	})
+	return n
+}
 
 func (n *node) restyleCount() int { return n.restyles }
 

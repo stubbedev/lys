@@ -171,6 +171,55 @@ func TestPanelWidthIsRequestOrContentWidth(t *testing.T) {
 	}
 }
 
+// walkedBox is a column counting the walks that list its children.
+type walkedBox struct {
+	*widget.Box
+	walks int
+}
+
+func (b *walkedBox) Children() []widget.Widget {
+	b.walks++
+	return b.Box.Children()
+}
+
+// A panel caps its wrapping labels when a label joins it or its width
+// changes, and walks nothing for a measure over content laid out as it
+// stands (#528): such a measure lists no child, a label joining a
+// laid-out panel wraps within it from its next measure, and a width
+// change caps every label to the new room.
+func TestAPanelCapsItsWrappingLabelsAsTheyJoin(t *testing.T) {
+	face := treetest.Font(t)
+	long := strings.Repeat("worktree daemon ", 8)
+	wrapping := func() *widget.Label {
+		l := widget.NewLabel(face, 13, long, 0)
+		l.SetWrap(true)
+		return l
+	}
+	col := &walkedBox{Box: widget.NewBox(widget.Column, 0, 0)}
+	col.Append(wrapping(), false)
+	p := newPanelBox(col, 300, 0)
+	con := widget.Size{W: 2000, H: 2000}
+	panelLayout(p)
+
+	walks := col.walks
+	panelLayout(p)
+	if col.walks != walks {
+		t.Errorf("measuring a panel laid out as it stands walked its content %d times, want none", col.walks-walks)
+	}
+
+	joined := wrapping()
+	col.Append(joined, false)
+	if w := widget.SizeWithin(p, con).W; w != 300 || joined.MaxWidthChars() == 0 {
+		t.Errorf("a wrapping label joining the panel widened it to %d with max-width-chars %d, want it capped to the 300px width", w, joined.MaxWidthChars())
+	}
+	capped := joined.MaxWidthChars()
+
+	p.setSize(500, 0)
+	if w := widget.SizeWithin(p, con).W; w != 500 || joined.MaxWidthChars() <= capped {
+		t.Errorf("a panel widened to 500 is %d wide with max-width-chars %d, want them capped past the %d of 300px", w, joined.MaxWidthChars(), capped)
+	}
+}
+
 // The panel's height is its content's at the width it is laid out at:
 // text that wraps narrower than the panel's width never leaves the
 // card taller than the lines it shows. At a narrower width the same

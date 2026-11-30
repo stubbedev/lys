@@ -369,7 +369,7 @@ func TestTheValueLabelReservesTheWidestEndsMeasuredWidth(t *testing.T) {
 
 // A format whose ends differ in width still holds one column as the
 // value moves: the reading keeps the widest end's width and the knob
-// its end, and a class reaches the ends with the label.
+// its end.
 func TestTheValueColumnHoldsStillAsTheValueChanges(t *testing.T) {
 	font := testFont(t)
 	d := NewRangedSlider(0, 1000, 0, font, 12, 0, func(fn func()) { fn() }, fakeclock.New())
@@ -382,12 +382,6 @@ func TestTheValueColumnHoldsStillAsTheValueChanges(t *testing.T) {
 		d.Set(v)
 		if got, end := reading(d); got != want || end != knobEnd {
 			t.Errorf("at %v the reading is %v and the knob ends at %d, want %v and %d", v, got, end, want, knobEnd)
-		}
-	}
-	d.ValueLabel().AddClass("brightness-slider-value")
-	for _, l := range d.label.ends {
-		if !l.HasClass("brightness-slider-value") {
-			t.Errorf("the end %q missed the class the label took", l.Text())
 		}
 	}
 	d.SetRange(0, 50)
@@ -438,4 +432,33 @@ func TestAPlacedReadingTakesItsGroupsWidth(t *testing.T) {
 		}
 	}()
 	NewUnlabeledSlider(0, func(fn func()) { fn() }, fakeclock.New()).PlaceReading(group.Add)
+}
+
+// A value within the range's ends changes the reading's paint alone
+// (#528): the label holds the width the ends reserve, so a drag lays
+// out nothing around it; a format that widens past the width it held
+// lays the slider out again.
+func TestANewValueWithinTheEndsLaysNothingOut(t *testing.T) {
+	font := testFont(t)
+	d := NewRangedSlider(0, 100, 50, font, 12, 0, func(fn func()) { fn() }, fakeclock.New())
+	before, _ := reading(d)
+	for _, v := range []float64{7, 100, 0, 42} {
+		d.Set(v)
+		if widget.LayoutPending(d) {
+			t.Errorf("the value %v left the slider's layout pending", v)
+		}
+		if got := d.ValueLabel().Text(); got != d.format(v) {
+			t.Errorf("the value %v reads %q", v, got)
+		}
+	}
+	if got, _ := reading(d); got != before {
+		t.Errorf("the reading moved from %v to %v", before, got)
+	}
+	d.SetFormat(func(v float64) string { return strconv.FormatFloat(v, 'f', 0, 64) + " percent" })
+	if !widget.LayoutPending(d) {
+		t.Error("a wider format left the slider laid out at the old reading's width")
+	}
+	if got, _ := reading(d); got.W != measured(font, "100 percent") {
+		t.Errorf("the wider format reads in %dpx, want 100 percent's %dpx", got.W, measured(font, "100 percent"))
+	}
 }

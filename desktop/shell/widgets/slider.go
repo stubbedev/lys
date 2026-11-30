@@ -121,7 +121,7 @@ func NewRangedSlider(min, max, value float64, font render.Font, px float64, colo
 	d.format = func(v float64) string { return strconv.FormatFloat(v, 'f', 0, 64) + "%" }
 	d.label = newValueText(font, px, color)
 	d.label.show(d.format(value), d.ends())
-	d.read(d.label.stack)
+	d.read(d.label.shown)
 	return d
 }
 
@@ -196,50 +196,29 @@ func (d *DebouncedSlider) ends() [2]string {
 	return [2]string{d.format(lo), d.format(hi)}
 }
 
-// ValueText is a slider's value label over the range's two ends,
-// rendered alike and never shown: it is as wide as the widest of them
-// in the face and size the label shows in, so its column holds still
-// as the value changes. A class goes on all three.
+// ValueText is a slider's value label, reserving the range's two ends
+// as it renders them: it is as wide as the widest of them in the face
+// and size it shows in, so its column holds still as the value changes
+// and a new value within them owes its paint alone.
 type ValueText struct {
-	stack *widget.Stack
 	shown *widget.Label
-	ends  [2]*widget.Label
 }
 
-// The pages of a value label's stack.
-const (
-	valueShown = "value"
-	valueMin   = "min"
-	valueMax   = "max"
-)
-
 func newValueText(font render.Font, px float64, color render.Color) *ValueText {
-	v := &ValueText{stack: widget.NewStack(), shown: widget.NewLabel(font, px, "", color)}
+	v := &ValueText{shown: widget.NewLabel(font, px, "", color)}
 	v.shown.SetAlignment(render.AlignEnd)
-	v.stack.Add(valueShown, v.shown)
-	for i, name := range [...]string{valueMin, valueMax} {
-		v.ends[i] = widget.NewLabel(font, px, "", color)
-		v.stack.Add(name, v.ends[i])
-	}
 	return v
 }
 
-// show renders text with the range's ends rendered as ends.
+// show renders text, reserving the range's ends rendered as ends.
 func (v *ValueText) show(text string, ends [2]string) {
+	v.shown.SetReservedTexts(ends[:]...)
 	v.shown.SetText(text)
-	for i, l := range v.ends {
-		l.SetText(ends[i])
-	}
 }
 
 // AddClass classes the label, for the caller's stylesheet to name it
 // (audio-slider-value, brightness-slider-value, ...).
-func (v *ValueText) AddClass(names ...string) {
-	v.shown.AddClass(names...)
-	for _, l := range v.ends {
-		l.AddClass(names...)
-	}
-}
+func (v *ValueText) AddClass(names ...string) { v.shown.AddClass(names...) }
 
 // Text is the value shown.
 func (v *ValueText) Text() string { return v.shown.Text() }

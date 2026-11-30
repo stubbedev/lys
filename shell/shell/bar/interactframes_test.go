@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -108,8 +109,9 @@ func (f *frameDropdown) fit(t *testing.T) {
 
 // drag presses knob a quarter along and drags it right a step a frame,
 // through a router over the popover as the window routes the pointer,
-// and returns the drag's frames, the press's own frame not among them.
-func (f *frameDropdown) drag(t *testing.T, name string, knob sliderKnob) treetest.Scenario {
+// and returns the drag's frames, the press's own frame not among them,
+// and the measures the popover's caches could not answer over them.
+func (f *frameDropdown) drag(t *testing.T, name string, knob sliderKnob) (treetest.Scenario, int) {
 	t.Helper()
 	var r *widget.Router
 	var p widget.Point
@@ -121,6 +123,8 @@ func (f *frameDropdown) drag(t *testing.T, name string, knob sliderKnob) treetes
 		r.Press(widget.BTNLeft, p, 0)
 	})
 	f.frame(t)
+	measures := func() int { return onLoopOf(f.ctx, func() int { return widget.MeasureCount(f.host) }) }
+	before := measures()
 	s := treetest.Scenario{Name: name}
 	for range sliderDragSteps {
 		doOnLoopOf(f.ctx, func() {
@@ -129,8 +133,9 @@ func (f *frameDropdown) drag(t *testing.T, name string, knob sliderKnob) treetes
 		})
 		s.Frames = append(s.Frames, f.frame(t))
 	}
+	measured := measures() - before
 	doOnLoopOf(f.ctx, func() { r.Release(widget.BTNLeft, p) })
-	return s
+	return s, measured
 }
 
 // notifFrameDropdown is the notification centre over notifScrollCount
@@ -208,7 +213,8 @@ func TestInteractionFrameCostReport(t *testing.T) {
 		for _, size := range treetest.ReportSizes {
 			for i, dd := range sliderDropdowns {
 				f := sliderFrameDropdown(t, mode, size.Num, i)
-				t.Log(size.Tag(mode), f.drag(t, dd.name+" drag", dd.knob(f)))
+				s, measured := f.drag(t, dd.name+" drag", dd.knob(f))
+				t.Log(size.Tag(mode), s, " measures", measured)
 			}
 			f := notifFrameDropdown(t, mode, size.Num)
 			t.Log(size.Tag(mode), f.wheel(t))
@@ -264,15 +270,28 @@ func TestNotificationCentreScrollCopiesItsView(t *testing.T) {
 // knob's blurred shadow paints a device row past the reach
 // render.BoxShadow.Extent declares, which no damage owes, so the frames
 // are not checked whole here; ui/widget's slider tests check a knob's
-// shadow without a blur.
+// shadow without a blur. A drag lays nothing out (#528): the reading
+// holds the width its range's ends reserve, so no value it shows
+// measures anything again, where every value relaid the whole popover
+// out, allocating 26 to 59 times a frame.
 func TestSliderDragsPaintOnlyTheirSlider(t *testing.T) {
 	for i, dd := range sliderDropdowns {
 		f := sliderFrameDropdown(t, treetest.DrawRecorded, treetest.ReportSizes[0].Num, i)
 		knob := dd.knob(f)
 		row := onLoopOf(f.ctx, func() render.Rect { return f.d.DeviceRect(knob.Parent().(widget.Boundser).Bounds()) })
-		s := f.drag(t, dd.name+" drag", knob)
+		s, measured := f.drag(t, dd.name+" drag", knob)
 		if got, limit := treetest.Median(s, func(f treetest.FrameStat) int { return f.Painted }), row.W*row.H/4; got == 0 || got > limit {
 			t.Errorf("%s: a frame of the drag paints %d device px at the median, want some and at most a quarter of the slider's row, %d", dd.name, got, limit)
 		}
+		if measured != 0 {
+			t.Errorf("%s: the drag measured %d times past the caches, want its values to lay nothing out", dd.name, measured)
+		}
+		if got, limit := treetest.Median(s, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(sliderDragAllocs); testbuild.AllocBudgetsHold && got > limit {
+			t.Errorf("%s: a frame of the drag allocates %d times at the median, budget %d", dd.name, got, limit)
+		}
 	}
 }
+
+// sliderDragAllocs is a drag frame's allocation budget: the knob's and
+// the reading's paint, no layout.
+const sliderDragAllocs = 16

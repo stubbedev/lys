@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"golang.org/x/image/font/gofont/goregular"
 )
 
@@ -346,5 +347,93 @@ func TestALabelRepaintsOnlyForTheFlowItIsArrangedWith(t *testing.T) {
 	}
 	if got := arrange(labelFlow{}); len(got) == 0 {
 		t.Error("a label arranged with another flow owes nothing")
+	}
+}
+
+// A text change that leaves every measure a laid-out single line
+// cached as it was owes the label's paint alone (#528): a reading held
+// to the width its reserved texts take lays nothing out as its value
+// moves. A text past that width, and a wrapping label, lay their branch
+// out again, and a label no layout measured yet is not styled by it.
+func TestALabelTextChangeWithinItsSizeLaysNothingOut(t *testing.T) {
+	face := testFace(t)
+	reading := NewLabel(face, 14, "42%", 0)
+	reading.SetReservedTexts("0%", "100%")
+	wrapping := NewLabel(face, 14, "a few words", 0)
+	wrapping.SetWrap(true)
+	root := NewBox(Row, 0, 0).Append(reading, false).Append(wrapping, true)
+	arrangeTree(t, root, 300, 200)
+	held := reading.Bounds()
+	if want := int(math.Ceil(face.Shape("100%", 14).Advance())); held.W != want {
+		t.Fatalf("the reading is %dpx wide, want the reserved 100%%'s %dpx", held.W, want)
+	}
+
+	for _, text := range []string{"7%", "100%", "0%", "99%"} {
+		reading.SetText(text)
+		if LayoutPending(root) {
+			t.Errorf("the reading turning to %q left the layout pending", text)
+		}
+		rects, any := CollectDamage(root)
+		if !any {
+			t.Errorf("the reading turning to %q owed no paint", text)
+		}
+		for _, r := range rects {
+			if r.Intersect(held) != r {
+				t.Errorf("the reading turning to %q owed %v, outside its bounds %v", text, r, held)
+			}
+		}
+	}
+
+	reading.SetText("1000000%")
+	if !LayoutPending(root) {
+		t.Error("a reading wider than its reserved texts left the layout as it was")
+	}
+	SizeWithin(root, Size{W: 300, H: 200})
+	root.Arrange(render.Rect{W: 300, H: 200})
+	if reading.Bounds().W <= held.W {
+		t.Errorf("the wider reading is %dpx wide, want past the %dpx it held", reading.Bounds().W, held.W)
+	}
+
+	wrapping.SetText("a few other")
+	if !LayoutPending(root) {
+		t.Error("a wrapping label's text change left the layout as it was")
+	}
+
+	fresh := NewLabel(face, 14, "x", 0)
+	fresh.SetText("y")
+	if fresh.cs != nil {
+		t.Error("a text change styled a label no layout has measured")
+	}
+}
+
+// Settling whether a container wants to expand walks its children
+// without a fresh slice for each one (#528).
+func TestWantsExpandWalksWithoutAllocating(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	face := testFace(t)
+	root := NewBox(Column, 0, 0)
+	for range 8 {
+		row := NewBox(Row, 0, 0)
+		for range 4 {
+			row.Append(NewLabel(face, 12, "cell", 0), false)
+		}
+		root.Append(row, false)
+	}
+	tail := NewLabel(face, 12, "tail", 0)
+	tail.SetVExpand(true)
+	root.Append(tail, false)
+	settle := func() {
+		walkTree(root, func(w Widget, _ int) {
+			if l := layoutOf(w); l != nil {
+				l.dropExpand()
+			}
+		})
+		if !WantsExpand(root, Column) || WantsExpand(root, Row) {
+			t.Fatal("the column's expand does not follow its expanding tail alone")
+		}
+	}
+	settle()
+	if allocs := testing.AllocsPerRun(50, settle); allocs > 0 {
+		t.Errorf("settling the expand of a column of rows allocates %v times, want none", allocs)
 	}
 }
