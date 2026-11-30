@@ -38,7 +38,7 @@ func (c *Compositor) liveFrame(o *output.Output) error {
 }
 
 type tally struct {
-	thumbs, filterPx, repaintPx, copied uint64
+	thumbs, filterPx, repaintPx, carriedPx, copied uint64
 }
 
 func (c *Compositor) kawase(p render.Pass, from render.Texture, dst image.Rectangle, damage render.Region, offset float32, up bool) {
@@ -62,6 +62,7 @@ func (c *Compositor) frameCost(o *output.Output) frametrace.Cost {
 		Targets:     now.Targets - c.tracedCounts.Targets,
 		FilterPx:    c.tallied.filterPx - c.traced.filterPx,
 		RepaintPx:   c.tallied.repaintPx - c.traced.repaintPx,
+		CarriedPx:   c.tallied.carriedPx - c.traced.carriedPx,
 		Copied:      copied - c.traced.copied,
 		Overview:    c.OverviewProgress(c.frameTime),
 	}
@@ -263,7 +264,8 @@ func (c *Compositor) render(o *output.Output) error {
 		view := zoomView(bounds.Max, z.focus, z.factor(c.frameTime))
 		viewMoved, z.shown = view != z.shown, view
 	}
-	damage := sc.diff(bounds)
+	hdr := c.hdr[o.Backend()] != nil
+	damage := sc.diff(bounds, shading == nil && sc.zoom == nil && c.debugDraw == nil && !hdr && sc.carrySource && !sc.targetStale && !sc.prev.overlaid() && !sc.cur.overlaid())
 	if c.debugDraw != nil {
 		c.debugDraw.draw(sc)
 	}
@@ -312,6 +314,7 @@ func (c *Compositor) render(o *output.Output) error {
 		return err
 	}
 	sc.presented()
+	sc.carrySource = !hdr
 	return errors.Join(c.lockBlanked(o), c.runCaptures(o))
 }
 

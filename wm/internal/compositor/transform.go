@@ -18,17 +18,22 @@ func (c *Compositor) beginFrame(o *output.Output, sc *scene) (backend.Frame, err
 	if err != nil || !c.composedApart(o) {
 		return f, err
 	}
-	size, age := o.PixelSize(), 1
+	size := o.PixelSize()
 	if sc.composed == nil || sc.composed.Size() != size {
 		t, err := c.newSceneTarget(o, size)
 		if err = errors.Join(err, sc.dropComposed()); err != nil {
 			o.Backend().AbortFrame()
 			return backend.Frame{}, err
 		}
-		sc.composed, age = t, 0
+		sc.composed = t
 	}
 	sc.real = f
-	return backend.Frame{Renderer: f.Renderer, Target: sc.composed, Age: age}, nil
+	holds := sc.composedHolds
+	sc.composedHolds = false
+	if !holds {
+		return backend.Frame{Renderer: f.Renderer, Target: sc.composed}, nil
+	}
+	return backend.Frame{Renderer: f.Renderer, Target: sc.composed, Age: 1, Previous: sc.composed}, nil
 }
 
 func (c *Compositor) present(o *output.Output, sc *scene, repaint render.Region) (bool, error) {
@@ -64,6 +69,7 @@ func (c *Compositor) present(o *output.Output, sc *scene, repaint render.Region)
 	if !shown {
 		return false, err
 	}
+	sc.composedHolds = true
 	return true, errors.Join(err, c.scheduleMirrorsOf(o))
 }
 
@@ -81,6 +87,6 @@ func (sc *scene) dropComposed() error {
 		return nil
 	}
 	t := sc.composed
-	sc.composed = nil
+	sc.composed, sc.composedHolds = nil, false
 	return t.Destroy()
 }

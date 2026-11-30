@@ -74,7 +74,7 @@ func (s *Set) AddExcept(r image.Rectangle, except []image.Rectangle) {
 	for _, e := range except {
 		s.keptNext = s.keptNext[:0]
 		for _, p := range s.kept {
-			s.keptNext = minus(p, e, s.keptNext)
+			s.keptNext = Minus(p, e, s.keptNext)
 		}
 		s.kept, s.keptNext = s.keptNext, s.kept
 	}

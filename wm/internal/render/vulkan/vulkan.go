@@ -49,6 +49,7 @@ type Renderer struct {
 	targets   map[*Target]struct{}
 	linears   map[*linearCopy]struct{}
 	shaders   map[*screenShader]struct{}
+	carried   []lgpu.Carry
 }
 
 type source struct {
@@ -826,12 +827,30 @@ func (r *Renderer) target(target render.Target) (*Target, error) {
 	return t, nil
 }
 
-func (r *Renderer) Begin(target render.Target, damage render.Region) (render.Pass, error) {
+func (r *Renderer) Begin(target render.Target, damage render.Region, carry ...render.Carry) (render.Pass, error) {
 	r.counts.Passes++
-	return r.begin(target, damage)
+	return r.begin(target, damage, carry)
 }
 
-func (r *Renderer) begin(target render.Target, damage render.Region) (render.Pass, error) {
+func (r *Renderer) carries(target render.Target, carry []render.Carry) error {
+	r.carried = r.carried[:0]
+	for _, c := range carry {
+		if err := render.CheckCarry(target, c); err != nil {
+			return err
+		}
+		from, err := r.target(c.From)
+		if err != nil {
+			return fmt.Errorf("vulkan: a carry: %w", err)
+		}
+		if _, live := r.targets[from]; !live {
+			return errors.New("vulkan: a carry from a destroyed target")
+		}
+		r.carried = append(r.carried, lgpu.Carry{From: from.t, Rects: c.Rects, Offset: c.Offset})
+	}
+	return nil
+}
+
+func (r *Renderer) begin(target render.Target, damage render.Region, carry []render.Carry) (render.Pass, error) {
 	t, err := r.target(target)
 	if err != nil {
 		return nil, err
@@ -842,10 +861,14 @@ func (r *Renderer) begin(target render.Target, damage render.Region) (render.Pas
 	if _, live := r.targets[t]; !live {
 		return nil, errors.New("vulkan: Begin on a destroyed target")
 	}
+	if err := r.carries(target, carry); err != nil {
+		return nil, err
+	}
 	if r.lost != nil {
 		return render.LostPass{}, nil
 	}
-	p, err := r.d.Begin(t.t, damage)
+	p, err := r.d.Begin(t.t, damage, r.carried...)
+	clear(r.carried)
 	if err != nil {
 		return nil, r.note(err)
 	}

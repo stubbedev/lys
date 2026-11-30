@@ -215,18 +215,33 @@ func (r *Renderer) NewTextureTarget(size image.Point) (render.TextureTarget, err
 	return &TextureTarget{Buffer: b, tex: &texture{owner: r, pix: b.Pix, stride: b.Stride, size: size, format: render.ARGB8888, drawn: b}}, nil
 }
 
-func (r *Renderer) Begin(target render.Target, damage render.Region) (render.Pass, error) {
-	r.counts.Passes++
+func bufferOf(target render.Target) (*Buffer, bool) {
+	if tt, ok := target.(*TextureTarget); ok {
+		return tt.Buffer, true
+	}
 	buf, ok := target.(*Buffer)
-	if tt, isTT := target.(*TextureTarget); isTT {
-		buf, ok = tt.Buffer, true
-	}
+	return buf, ok
+}
+
+func (r *Renderer) Begin(target render.Target, damage render.Region, carry ...render.Carry) (render.Pass, error) {
+	r.counts.Passes++
+	buf, ok := bufferOf(target)
 	work, isWork := target.(*workingTarget)
-	if !ok && !isWork {
+	switch {
+	case !ok && !isWork:
 		return nil, fmt.Errorf("soft: cannot render into %T", target)
-	}
-	if r.pass.active {
+	case r.pass.active:
 		return nil, errors.New("soft: Begin while a pass is active")
+	case isWork && len(carry) > 0:
+		return nil, errors.New("soft: a carry into a working target")
+	}
+	for _, c := range carry {
+		if err := render.CheckCarry(target, c); err != nil {
+			return nil, err
+		}
+		if _, ok := bufferOf(c.From); !ok {
+			return nil, fmt.Errorf("soft: cannot carry from %T", c.From)
+		}
 	}
 	p := &r.pass
 	p.active, p.buf, p.work, p.color, p.cut, p.err = true, buf, work, nil, nil, nil
@@ -234,22 +249,91 @@ func (r *Renderer) Begin(target render.Target, damage render.Region) (render.Pas
 		damage.ClipInto(&p.damage, work.bounds())
 		return p, nil
 	}
+	for _, c := range carry {
+		p.carry(c)
+	}
 	damage.ClipInto(&p.damage, buf.bounds())
 	return p, nil
 }
 
+func (p *pass) carry(c render.Carry) {
+	src, _ := bufferOf(c.From)
+	p.carried = p.carried[:0]
+	for _, r := range c.Rects {
+		if r = c.Clip(r, p.buf.Size()); !r.Empty() {
+			p.carried = append(p.carried, r)
+		}
+	}
+	if src != p.buf {
+		for _, r := range p.carried {
+			copyRect(p.buf, r, src, r.Min.Add(c.Offset))
+		}
+		return
+	}
+	disjoint := true
+	for i, r := range p.carried {
+		for _, o := range p.carried[:i] {
+			disjoint = disjoint && !r.Overlaps(o)
+		}
+	}
+	if disjoint {
+		p.moveWithin(p.carried, c.Offset)
+		return
+	}
+	for i := range p.carried {
+		p.moveWithin(p.carried[i:i+1], c.Offset)
+	}
+}
+
+func (p *pass) moveWithin(rects []image.Rectangle, offset image.Point) {
+	need := 0
+	for _, r := range rects {
+		need += r.Dx() * r.Dy() * 4
+	}
+	if cap(p.stage) < need {
+		p.stage = make([]byte, need)
+	}
+	at := 0
+	for _, r := range rects {
+		staged := p.staged(at, r)
+		copyRect(&staged, image.Rectangle{Max: r.Size()}, p.buf, r.Min.Add(offset))
+		at += len(staged.Pix)
+	}
+	at = 0
+	for _, r := range rects {
+		staged := p.staged(at, r)
+		copyRect(p.buf, r, &staged, image.Point{})
+		at += len(staged.Pix)
+	}
+}
+
+func (p *pass) staged(at int, r image.Rectangle) Buffer {
+	return Buffer{Pix: p.stage[at : at+r.Dx()*r.Dy()*4], Stride: r.Dx() * 4, W: r.Dx(), H: r.Dy()}
+}
+
+func copyRect(dst *Buffer, r image.Rectangle, src *Buffer, from image.Point) {
+	n := r.Dx() * 4
+	for y := range r.Dy() {
+		d := (r.Min.Y+y)*dst.Stride + r.Min.X*4
+		s := (from.Y+y)*src.Stride + from.X*4
+		copy(dst.Pix[d:d+n], src.Pix[s:s+n])
+	}
+}
+
 type pass struct {
-	owner  *Renderer
-	active bool
-	buf    *Buffer
-	work   *workingTarget
-	color  *render.ColorTransform
-	cut    *texture
-	cutU   lgpu.CutUniforms
-	damage region.Set
-	err    error
-	cols   []int
-	rows   []int
+	owner   *Renderer
+	active  bool
+	buf     *Buffer
+	work    *workingTarget
+	color   *render.ColorTransform
+	cut     *texture
+	cutU    lgpu.CutUniforms
+	damage  region.Set
+	err     error
+	cols    []int
+	rows    []int
+	carried []image.Rectangle
+	stage   []byte
 }
 
 func (p *pass) fail(err error) {

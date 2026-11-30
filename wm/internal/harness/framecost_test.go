@@ -145,11 +145,12 @@ func costMax[T uint64 | time.Duration](r costRun, f func(frametrace.Frame) T) T 
 
 func (r costRun) String() string {
 	ms := func(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
-	return fmt.Sprintf("%-26s frames %3d  cpu %6.2f ms (max %6.2f)  repaint %8d px  damage rects %2d  draws %4d  uploads %2d  allocs %4d  file io %2d  passes %2d",
+	return fmt.Sprintf("%-26s frames %3d  cpu %6.2f ms (max %6.2f)  repaint %8d px  carried %8d px  damage rects %2d  draws %4d  uploads %2d  allocs %4d  file io %2d  passes %2d",
 		r.name, len(r.frames),
 		ms(costMedian(r, func(f frametrace.Frame) time.Duration { return f.CPU })),
 		ms(costMax(r, func(f frametrace.Frame) time.Duration { return f.CPU })),
 		costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.RepaintPx }),
+		costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.CarriedPx }),
 		costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.DamageRects }),
 		costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.Draws }),
 		costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.Uploads }),
@@ -278,6 +279,8 @@ func TestInteractionFrameCostReport(t *testing.T) {
 // costBudget is what one interaction may cost: at most frames
 // composited frames, and per frame at the median at most repaint
 // device pixels, uploads uploads and allocs heap allocations.
+const costSwitchSkew = 4
+
 type costBudget struct {
 	frames  int
 	repaint uint64
@@ -302,9 +305,11 @@ func TestPointerMotionOverACursorPlaneComposesNothing(t *testing.T) {
 // repaints the window it moves and uploads nothing it did not get, an
 // animation composites only the frames that change a pixel (an
 // overview's spring tail composited 17 more frames of the whole output
-// whose fades changed by less than a step of an 8-bit channel), and no
-// interaction allocates per frame beyond its budget. It counts work,
-// never time.
+// whose fades changed by less than a step of an 8-bit channel), a
+// workspace switch carries what slid from the frame before and repaints
+// at most a sixteenth of the output a frame, either way within
+// costSwitchSkew times of the other (#525), and no interaction allocates
+// per frame beyond its budget. It counts work, never time.
 func TestInteractionsComposeBoundedWork(t *testing.T) {
 	onEachCostRenderer(t, false, func(t *testing.T, start gpuStarter) {
 		s := newCostScene(t, start)
@@ -317,16 +322,18 @@ func TestInteractionsComposeBoundedWork(t *testing.T) {
 			"drag move":       {frames: costDragSteps + 12, repaint: 2 * window},
 			"drag resize":     {frames: costDragSteps + 12, repaint: 2 * window, uploads: 4},
 			"window close":    {frames: 16, repaint: output, allocs: 8},
-			"workspace there": {frames: 18, repaint: output, allocs: 8},
-			"workspace back":  {frames: 22, repaint: output, allocs: 8},
+			"workspace there": {frames: 18, repaint: output / 16, allocs: 8},
+			"workspace back":  {frames: 22, repaint: output / 16, allocs: 8},
 			"overview open":   {frames: 30, repaint: output, allocs: 8},
 			"overview close":  {frames: 30, repaint: output, allocs: 8},
 		}
+		repaints := map[string]uint64{}
 		for _, r := range costInteractions(t, s) {
 			b, ok := budgets[r.name]
 			if !ok {
 				t.Fatalf("no budget for %s", r.name)
 			}
+			repaints[r.name] = costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.RepaintPx })
 			if len(r.frames) == 0 || len(r.frames) > b.frames {
 				t.Errorf("%s composited %d frames, want 1 to %d", r.name, len(r.frames), b.frames)
 			}
@@ -339,6 +346,10 @@ func TestInteractionsComposeBoundedWork(t *testing.T) {
 			if got := costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.Allocs }); testbuild.AllocBudgetsHold && got > b.allocs {
 				t.Errorf("%s allocates %d times a frame at the median, budget %d", r.name, got, b.allocs)
 			}
+		}
+		there, back := repaints["workspace there"], repaints["workspace back"]
+		if max(there, back) > costSwitchSkew*min(there, back) {
+			t.Errorf("a workspace switch repaints %d px a frame at the median there and %d back, more than %d times apart", there, back, costSwitchSkew)
 		}
 	})
 }

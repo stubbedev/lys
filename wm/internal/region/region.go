@@ -96,7 +96,7 @@ func appendUncovered(rects []image.Rectangle, r image.Rectangle, pieces, scratch
 	for _, existing := range rects {
 		*scratch = (*scratch)[:0]
 		for _, p := range *pieces {
-			*scratch = minus(p, existing, *scratch)
+			*scratch = Minus(p, existing, *scratch)
 		}
 		*pieces, *scratch = *scratch, *pieces
 		if len(*pieces) == 0 {
@@ -106,7 +106,7 @@ func appendUncovered(rects []image.Rectangle, r image.Rectangle, pieces, scratch
 	return append(rects, *pieces...)
 }
 
-func minus(a, b image.Rectangle, out []image.Rectangle) []image.Rectangle {
+func Minus(a, b image.Rectangle, out []image.Rectangle) []image.Rectangle {
 	cut := a.Intersect(b)
 	if cut.Empty() {
 		return append(out, a)
@@ -136,7 +136,7 @@ func (g Region) Subtract(r image.Rectangle) Region {
 	}
 	var out []image.Rectangle
 	for _, existing := range g.rects {
-		out = minus(existing, r, out)
+		out = Minus(existing, r, out)
 	}
 	return Region{rects: out}
 }

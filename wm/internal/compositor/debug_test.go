@@ -18,7 +18,7 @@ func TestTheDamageOverlayFillsEachDamageRectAndFadesToNoDamage(t *testing.T) {
 	frame := func(ops ...drawOp) (real, fills, damaged int) {
 		t.Helper()
 		sc.frameWith(ops...)
-		real = len(sc.diff(bounds).Rects())
+		real = len(sc.diff(bounds, false).Rects())
 		before := len(sc.cur.ops)
 		d.draw(sc)
 		fills, damaged = len(sc.cur.ops)-before, len(sc.damage.Rects())
@@ -63,11 +63,11 @@ func TestTheOpaqueOverlayDamagesOnlyWhenItChanges(t *testing.T) {
 	d := &debugOverlays{opaque: true}
 	sc := newScene()
 	sc.frameWith(drawOp{fill: true, color: Background, dst: bounds})
-	sc.diff(bounds)
+	sc.diff(bounds, false)
 	d.draw(sc)
 	sc.presented()
 	sc.frameWith(drawOp{fill: true, color: Background, dst: bounds})
-	sc.diff(bounds)
+	sc.diff(bounds, false)
 	d.draw(sc)
 	if !sc.damage.Empty() {
 		t.Fatalf("an unchanged opaque overlay damaged %v", sc.damage.Rects())

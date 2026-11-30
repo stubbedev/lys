@@ -84,13 +84,13 @@ func (r *fakeRenderer) ImportTexture(b gpu.DMABUF) (render.Texture, error) {
 	return tex, err
 }
 
-func (r *fakeRenderer) Begin(target render.Target, damage render.Region) (render.Pass, error) {
+func (r *fakeRenderer) Begin(target render.Target, damage render.Region, carry ...render.Carry) (render.Pass, error) {
 	for _, s := range r.imported {
 		if err := s.tex.Update(image.Rectangle{Max: s.tex.Size()}, s.buf.Stride, s.buf.Pix); err != nil {
 			return nil, err
 		}
 	}
-	return r.Renderer.Begin(target, damage)
+	return r.Renderer.Begin(target, damage, carry...)
 }
 
 func (r *fakeRenderer) MainDevice() (uint64, error) { return 0, r.mainError }

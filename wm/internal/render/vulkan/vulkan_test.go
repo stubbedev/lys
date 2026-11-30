@@ -445,3 +445,31 @@ func TestOnceItsPipelinesAreBuiltTheFirstFrameIntoANewTargetIsComplete(t *testin
 		t.Errorf("the first frame into a new target left realtime %d times, skipped draws in %d passes and built %d pipelines", n, got.Incomplete-before.Incomplete, got.Programs-before.Programs)
 	}
 }
+
+func TestACarriedSlideEqualsTheSlideDrawnWhole(t *testing.T) {
+	r := testenv.Vulkan(t)
+	t.Run("offscreen", func(t *testing.T) {
+		rendertest.Carries(t, r, func() render.ReadTarget { return target(t, r, rendertest.CarrySize) })
+	})
+	if !r.Device().Exports() {
+		return
+	}
+	modifiers, err := r.ExportModifiers(sharedFormat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("exported", func(t *testing.T) {
+		rendertest.Carries(t, r, func() render.ReadTarget {
+			tg, shared, err := r.NewExportedTarget(rendertest.CarrySize, sharedFormat, modifiers)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := errors.Join(tg.Destroy(), shared.Close()); err != nil {
+					t.Error(err)
+				}
+			})
+			return tg
+		})
+	})
+}

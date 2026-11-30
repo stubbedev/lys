@@ -59,7 +59,7 @@ func (o *Occluders) Visible(r image.Rectangle, out []image.Rectangle) []image.Re
 		}
 		o.scratch = o.scratch[:0]
 		for _, p := range out[start:] {
-			o.scratch = minus(p, have, o.scratch)
+			o.scratch = Minus(p, have, o.scratch)
 		}
 		out = append(out[:start], o.scratch...)
 		if len(out) == start {

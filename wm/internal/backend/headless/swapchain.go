@@ -86,6 +86,13 @@ func (o *Output) age(i int) int {
 	return int(o.renders - p + 1) //nolint:gosec // a few buffers apart
 }
 
+func (o *Output) previous() render.Target {
+	if s := &o.slots[o.latest]; s.presented != 0 && s.presented == o.renders {
+		return s.target
+	}
+	return nil
+}
+
 func (o *Output) drawn() {
 	o.renders++
 	s := &o.slots[o.drawing]

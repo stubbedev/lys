@@ -223,15 +223,14 @@ func (o *Output) BeginFrame() (backend.Frame, error) {
 		return backend.Frame{}, backend.Broken("virtual: %s already has a frame in progress", o.name)
 	}
 	o.inFrame = true
-	age := 0
-	if o.drawn {
-		age = 1
+	if !o.drawn {
+		return backend.Frame{Renderer: o.renderer, Target: o.target}, nil
 	}
-	return backend.Frame{Renderer: o.renderer, Target: o.target, Age: age}, nil
+	return backend.Frame{Renderer: o.renderer, Target: o.target, Age: 1, Previous: o.target}, nil
 }
 
 func (o *Output) AbortFrame() {
-	o.inFrame = false
+	o.inFrame, o.drawn = false, false
 }
 
 func (o *Output) Present(render.Region) error {

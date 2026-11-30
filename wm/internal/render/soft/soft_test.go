@@ -513,3 +513,20 @@ func TestAlphaCuts(t *testing.T) {
 	size := rendertest.CutTargetSize()
 	rendertest.AlphaCuts(t, soft.New(), soft.NewBuffer(size.X, size.Y))
 }
+
+func TestACarriedSlideEqualsTheSlideDrawnWhole(t *testing.T) {
+	rendertest.Carries(t, soft.New(), func() render.ReadTarget { return soft.NewBuffer(rendertest.CarrySize.X, rendertest.CarrySize.Y) })
+}
+
+func TestACarryIntoAWorkingTargetIsRefused(t *testing.T) {
+	r := soft.New()
+	work, err := r.NewWorkingTarget(rendertest.CarrySize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := soft.NewBuffer(rendertest.CarrySize.X, rendertest.CarrySize.Y)
+	if p, err := r.Begin(work, render.Region{{Max: rendertest.CarrySize}}, render.Carry{From: from, Rects: []image.Rectangle{{Max: rendertest.CarrySize}}}); err == nil {
+		_ = p.End()
+		t.Error("a carry into a working target began")
+	}
+}

@@ -118,7 +118,7 @@ func TestPartialRepaintsMatchAFullRepaint(t *testing.T) {
 			}
 			sc.cur.ops = append([]drawOp(nil), full...)
 			sc.cur.clip()
-			if !sc.diff(bounds).Empty() {
+			if !sc.diff(bounds, false).Empty() {
 				var target *modelBuffer
 				for _, b := range buffers {
 					if b != front {

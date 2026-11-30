@@ -570,7 +570,7 @@ func (o *Output) BeginFrame() (backend.Frame, error) {
 		o.backend.renderer.LoseDevice()
 	}
 	o.drawing = o.nextSlot()
-	return backend.Frame{Renderer: o.backend.renderer, Target: o.slots[o.drawing].target, Age: o.age(o.drawing)}, nil
+	return backend.Frame{Renderer: o.backend.renderer, Target: o.slots[o.drawing].target, Age: o.age(o.drawing), Previous: o.previous()}, nil
 }
 
 func (o *Output) AbortFrame() {

@@ -65,6 +65,7 @@ type CostSummary struct {
 	Targets     CostStat `json:"targets"`
 	FilterPx    CostStat `json:"filter_pixels"`
 	RepaintPx   CostStat `json:"repaint_pixels"`
+	CarriedPx   CostStat `json:"carried_pixels"`
 	Copied      CostStat `json:"copied_bytes"`
 }
 
@@ -118,6 +119,7 @@ func summarizeCost(runs [][]Frame) CostSummary {
 		Targets:     costStat(runs, func(c *Cost) uint64 { return c.Targets }),
 		FilterPx:    costStat(runs, func(c *Cost) uint64 { return c.FilterPx }),
 		RepaintPx:   costStat(runs, func(c *Cost) uint64 { return c.RepaintPx }),
+		CarriedPx:   costStat(runs, func(c *Cost) uint64 { return c.CarriedPx }),
 		Copied:      costStat(runs, func(c *Cost) uint64 { return c.Copied }),
 	}
 }

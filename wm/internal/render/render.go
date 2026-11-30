@@ -4,6 +4,7 @@ package render
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	"math"
@@ -335,6 +336,27 @@ type Target interface {
 	Size() image.Point
 }
 
+type Carry struct {
+	From   Target
+	Rects  []image.Rectangle
+	Offset image.Point
+}
+
+func (c Carry) Clip(r image.Rectangle, target image.Point) image.Rectangle {
+	bounds := image.Rectangle{Max: target}
+	return r.Intersect(bounds).Intersect(bounds.Sub(c.Offset)).Intersect(image.Rectangle{Max: c.From.Size()}.Sub(c.Offset))
+}
+
+func CheckCarry(target Target, c Carry) error {
+	switch {
+	case c.From == nil:
+		return errors.New("render: a carry from no target")
+	case c.From == target && c.Offset == (image.Point{}):
+		return errors.New("render: a carry of a target onto itself in place")
+	}
+	return nil
+}
+
 type ReadTarget interface {
 	Target
 	Read(pix []byte, stride int) error
@@ -421,7 +443,7 @@ type Renderer interface {
 	NewTextureTarget(size image.Point) (TextureTarget, error)
 	NewScreenShader(p *shader.Program) (ScreenShader, error)
 	NewWorkingTarget(size image.Point) (TextureTarget, error)
-	Begin(target Target, damage Region) (Pass, error)
+	Begin(target Target, damage Region, carry ...Carry) (Pass, error)
 	Lost() error
 	Recover() error
 	LoseDevice()

@@ -28,26 +28,26 @@ func TestSceneDiffAndBufferAge(t *testing.T) {
 	}
 	sc := newScene()
 	sc.frameWith(bg, box(0))
-	if d := sc.diff(bounds); d.Area() != 100*100 {
+	if d := sc.diff(bounds, false); d.Area() != 100*100 {
 		t.Fatalf("the first frame damaged %v", d.Rects())
 	}
 	sc.presented()
 	sc.frameWith(bg, box(0))
-	if d := sc.diff(bounds); !d.Empty() {
+	if d := sc.diff(bounds, false); !d.Empty() {
 		t.Fatalf("an identical frame damaged %v", d.Rects())
 	}
 	sc.begin().FillRect(image.Rect(60, 60, 70, 70), render.Color{A: 0xff})
 	sc.frameWith(bg, box(0))
-	if d := sc.diff(bounds); !d.Empty() {
+	if d := sc.diff(bounds, false); !d.Empty() {
 		t.Fatalf("an abandoned frame left ops behind: %v", d.Rects())
 	}
 	sc.frameWith(bg, box(20))
-	if d := sc.diff(bounds); d.Area() != 200 {
+	if d := sc.diff(bounds, false); d.Area() != 200 {
 		t.Fatalf("moving a box damaged %v", d.Rects())
 	}
 	sc.presented()
 	sc.frameWith(bg, box(40))
-	sc.diff(bounds)
+	sc.diff(bounds, false)
 	cases := []struct {
 		age  int
 		area int
@@ -203,10 +203,10 @@ func TestManyDamageRectsStayAtTheCapWithoutCollapsing(t *testing.T) {
 	} {
 		sc := newScene()
 		sc.frameWith(bg)
-		sc.diff(bounds)
+		sc.diff(bounds, false)
 		sc.presented()
 		sc.frameWith(boxes(tc.n)...)
-		if d := sc.diff(bounds); len(d.Rects()) != tc.rects || d.Area() != tc.area {
+		if d := sc.diff(bounds, false); len(d.Rects()) != tc.rects || d.Area() != tc.area {
 			t.Fatalf("%d boxes damaged %d rects of area %d, want %d of %d", tc.n, len(d.Rects()), d.Area(), tc.rects, tc.area)
 		}
 	}
@@ -217,7 +217,7 @@ func diffOf(prev, cur []drawOp, bounds image.Rectangle) *region.Set {
 	sc.prev.ops, sc.cur.ops = prev, cur
 	sc.prev.cursorFrom, sc.cur.cursorFrom = len(prev), len(cur)
 	sc.drawn = true
-	return sc.diff(bounds)
+	return sc.diff(bounds, false)
 }
 
 func TestAnInsertedOpDamagesOnlyItself(t *testing.T) {
@@ -320,7 +320,7 @@ func TestPartialRepaintsOfSplitOpsMatchAFullRepaint(t *testing.T) {
 				t.Fatal(err)
 			}
 			sc.cur.clip()
-			if !sc.diff(bounds).Empty() {
+			if !sc.diff(bounds, false).Empty() {
 				p, err := r.Begin(target, render.Region(sc.repaintFor(backend.Frame{Age: 1}, bounds).Rects()))
 				if err != nil {
 					t.Fatal(err)
@@ -346,8 +346,8 @@ func TestADiffOfAnInsertAllocatesNothingOnceWarm(t *testing.T) {
 	sc := newScene()
 	sc.prev.ops, sc.cur.ops = a, b
 	sc.drawn = true
-	sc.diff(bounds)
-	if allocs := testing.AllocsPerRun(100, func() { sc.diff(bounds) }); allocs != 0 {
+	sc.diff(bounds, false)
+	if allocs := testing.AllocsPerRun(100, func() { sc.diff(bounds, false) }); allocs != 0 {
 		t.Fatalf("%v allocations per diff", allocs)
 	}
 }
@@ -364,11 +364,11 @@ func TestACommitHiddenByAnOpaqueOpDamagesNothing(t *testing.T) {
 	sc.prev.ops, sc.cur.ops = slices.Clone(f.ops), slices.Clone(f.ops)
 	sc.drawn = true
 	sc.damaged(s, []image.Rectangle{image.Rect(300, 300, 400, 400)})
-	if d := sc.diff(bounds); !d.Empty() {
+	if d := sc.diff(bounds, false); !d.Empty() {
 		t.Fatalf("a commit under an opaque op damaged %v", d.Rects())
 	}
 	sc.damaged(s, []image.Rectangle{image.Rect(100, 300, 400, 400)})
-	if d := sc.diff(bounds); d.Area() != 100*100 {
+	if d := sc.diff(bounds, false); d.Area() != 100*100 {
 		t.Fatalf("a commit half under an opaque op damaged %v, want only the 100x100 outside it", d.Rects())
 	}
 }
@@ -414,11 +414,11 @@ func TestAScanoutKeepsTheDiffBaseAndAComposedFrameAfterItRepaintsEverything(t *t
 	bg := drawOp{fill: true, color: Background, dst: bounds}
 	sc := newScene()
 	sc.frameWith(bg)
-	sc.diff(bounds)
+	sc.diff(bounds, false)
 	sc.presented()
 	sc.targetStale = true
 	sc.frameWith(bg)
-	if d := sc.diff(bounds); !d.Empty() {
+	if d := sc.diff(bounds, false); !d.Empty() {
 		t.Fatalf("an unchanged frame after a scanout damaged %v, so it would commit the same framebuffer again", d.Rects())
 	}
 }

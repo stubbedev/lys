@@ -526,6 +526,14 @@ Lists are aligned (common prefix and suffix, then a bounded look-ahead); only
 unmatched ops damage. Surface damage is clipped by opaque ops above it. Above
 `maxDamageRects` (32) rectangles, the pair costing the least area merges.
 
+A frame whose only change in a region is a whole-pixel translation of what
+was on screen (a workspace slide, a window drag) copies that region from the
+buffer holding the last presented frame (`Frame.Previous`) inside the frame's
+own pass, and repaints only what the move exposed and what changed besides.
+The full changed region still goes to the backend and the buffer-age history.
+HDR, screen shaders, zoom, debug overlays, overlay planes in either frame and
+a frame after direct scanout repaint instead.
+
 ### Masks and effects
 
 - Every draw takes a coverage mask: a rounded rectangle to keep and one to cut,

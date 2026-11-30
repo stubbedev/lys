@@ -161,6 +161,7 @@ type Frame struct {
 	Renderer render.Renderer
 	Target   render.Target
 	Age      int
+	Previous render.Target
 }
 
 type Presentation struct {

@@ -241,7 +241,7 @@ docker recipe="gates" memory="10g":
     if [[ -d /etc/egl/egl_external_platform.d ]]; then
         host+=(-v "$(readlink -f /etc/egl/egl_external_platform.d):/etc/egl/egl_external_platform.d:ro")
     fi
-    for var in LYS_TEST_ARGS LYS_TEST_PACKAGES; do
+    for var in LYS_TEST_ARGS LYS_TEST_PACKAGES LYS_FRAMECOST; do
         [[ -v $var ]] && host+=(-e "$var")
     done
     docker run --rm --init --user "$(id -u):$(id -g)" --cap-add SYS_PTRACE --device /dev/kvm "${host[@]}" \

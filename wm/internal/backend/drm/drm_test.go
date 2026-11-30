@@ -3048,11 +3048,18 @@ func (r *rig) copiesOffLoop(p *asyncPrimary) {
 
 func (p *asyncPrimary) AsyncReads() bool { return true }
 
-func (p *asyncPrimary) Begin(target render.Target, damage render.Region) (render.Pass, error) {
-	if t, ok := target.(*asyncTarget); ok {
-		target = t.ReadTarget
+func (p *asyncPrimary) Begin(target render.Target, damage render.Region, carry ...render.Carry) (render.Pass, error) {
+	unwrap := func(t render.Target) render.Target {
+		if a, ok := t.(*asyncTarget); ok {
+			return a.ReadTarget
+		}
+		return t
 	}
-	return p.Renderer.Begin(target, damage)
+	carry = slices.Clone(carry)
+	for i := range carry {
+		carry[i].From = unwrap(carry[i].From)
+	}
+	return p.Renderer.Begin(unwrap(target), damage, carry...)
 }
 
 func (p *asyncPrimary) NewAsyncTarget(size image.Point) (render.AsyncReadTarget, error) {

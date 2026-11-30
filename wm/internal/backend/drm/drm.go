@@ -1874,7 +1874,14 @@ func (o *Output) BeginFrame() (backend.Frame, error) {
 	if s.presented != 0 {
 		age = int(o.presented - s.presented + 1) //nolint:gosec // a couple of buffers apart
 	}
-	return backend.Frame{Renderer: o.b.alloc.renderer(), Target: s.target, Age: age}, nil
+	return backend.Frame{Renderer: o.b.alloc.renderer(), Target: s.target, Age: age, Previous: o.previous()}, nil
+}
+
+func (o *Output) previous() render.Target {
+	if f := o.front; o.queued == nil && f != nil && f.client == nil && f.presented != 0 && f.presented == o.presented {
+		return f.target
+	}
+	return nil
 }
 
 func (o *Output) AbortFrame() {

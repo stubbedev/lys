@@ -83,15 +83,19 @@ func (c *Compositor) surfaceSpace(s *surface.Surface) *colorspace.Description {
 func (c *Compositor) paintFrame(o *output.Output, sc *scene, f backend.Frame, bounds image.Rectangle) (render.Region, error) {
 	hc := c.hdr[o.Backend()]
 	if hc == nil {
-		repaint := render.Region(sc.repaintFor(f, bounds).Rects())
-		c.tallied.repaintPx += uint64(repaint.Area()) //nolint:gosec // an area is not negative
-		p, err := f.Renderer.Begin(f.Target, repaint)
+		changed := sc.repaintFor(f, bounds)
+		paint, carry := sc.carry.into(f, changed)
+		c.tallied.repaintPx += uint64(paint.Area())       //nolint:gosec // an area is not negative
+		c.tallied.carriedPx += uint64(carriedArea(carry)) //nolint:gosec // an area is not negative
+		p, err := f.Renderer.Begin(f.Target, paint, carry...)
 		if err != nil {
 			return nil, err
 		}
 		sc.cur.replayOnPrimary(p, c.sdrOut(o), &c.holes)
 		c.tintComposited(p, bounds)
-		return repaint, p.End()
+		err = p.End()
+		sc.carry.drop()
+		return render.Region(changed.Rects()), err
 	}
 	if err := c.ensureWorking(o, sc, bounds); err != nil {
 		return nil, err

@@ -506,7 +506,16 @@ func (o *Output) BeginFrame() (backend.Frame, error) {
 	if buf.presented != 0 {
 		age = int(o.presented - buf.presented + 1) //nolint:gosec // a handful of buffers apart
 	}
-	return backend.Frame{Renderer: o.backend.chain.renderer(), Target: buf.target, Age: age}, nil
+	return backend.Frame{Renderer: o.backend.chain.renderer(), Target: buf.target, Age: age, Previous: o.previous()}, nil
+}
+
+func (o *Output) previous() render.Target {
+	for _, buf := range o.buffers {
+		if buf.presented != 0 && buf.presented == o.presented {
+			return buf.target
+		}
+	}
+	return nil
 }
 
 func (o *Output) CursorPlane() (backend.CursorPlane, error) {
@@ -514,6 +523,9 @@ func (o *Output) CursorPlane() (backend.CursorPlane, error) {
 }
 
 func (o *Output) AbortFrame() {
+	if o.drawing != nil {
+		o.drawing.presented = 0
+	}
 	o.drawing = nil
 }
 

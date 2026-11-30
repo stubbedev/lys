@@ -184,11 +184,18 @@ func (p *countingPrimary) NewTarget(size image.Point) (render.ReadTarget, error)
 	return &countingTarget{ReadTarget: t, p: p}, nil
 }
 
-func (p *countingPrimary) Begin(target render.Target, damage render.Region) (render.Pass, error) {
-	if t, ok := target.(*countingTarget); ok {
-		target = t.ReadTarget
+func (p *countingPrimary) Begin(target render.Target, damage render.Region, carry ...render.Carry) (render.Pass, error) {
+	unwrap := func(t render.Target) render.Target {
+		if c, ok := t.(*countingTarget); ok {
+			return c.ReadTarget
+		}
+		return t
 	}
-	return p.Renderer.Begin(target, damage)
+	carry = slices.Clone(carry)
+	for i := range carry {
+		carry[i].From = unwrap(carry[i].From)
+	}
+	return p.Renderer.Begin(unwrap(target), damage, carry...)
 }
 
 type countingTarget struct {

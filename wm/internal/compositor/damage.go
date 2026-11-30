@@ -516,42 +516,45 @@ func (f *frame) bounds() image.Rectangle {
 }
 
 type scene struct {
-	prev, cur   frame
-	covered     region.Set
-	shown       []*surface.Surface
-	content     map[*surface.Surface]*region.Set
-	damage      region.Set
-	occluded    region.Occluders
-	visible     []image.Rectangle
-	prevRects   []image.Rectangle
-	curRects    []image.Rectangle
-	repaint     region.Set
-	history     [maxBufferAge]region.Set
-	head        int
-	drawn       bool
-	stale       bool
-	targetStale bool
-	animated    bool
-	last        backend.Presentation
-	flips       uint64
-	blurs       blurCaches
-	shader      *screenShader
-	image       render.TextureTarget
-	working     render.TextureTarget
-	zoom        *outputZoom
-	whole       [1]image.Rectangle
-	culled      map[*surface.Surface]bool
-	zeroCopy    [1 + backend.MaxOverlayPlanes]*surface.Surface
-	blurClean   bool
-	changed     []*surface.Surface
-	blurDamage  region.Set
-	blurScratch region.Set
-	cursorOnly  bool
-	contentCap  int
-	debug       debugDamage
-	composed    render.TextureTarget
-	real        backend.Frame
-	blit        render.Region
+	prev, cur     frame
+	covered       region.Set
+	shown         []*surface.Surface
+	content       map[*surface.Surface]*region.Set
+	damage        region.Set
+	occluded      region.Occluders
+	visible       []image.Rectangle
+	prevRects     []image.Rectangle
+	curRects      []image.Rectangle
+	repaint       region.Set
+	history       [maxBufferAge]region.Set
+	head          int
+	drawn         bool
+	stale         bool
+	targetStale   bool
+	animated      bool
+	last          backend.Presentation
+	flips         uint64
+	blurs         blurCaches
+	shader        *screenShader
+	image         render.TextureTarget
+	working       render.TextureTarget
+	zoom          *outputZoom
+	whole         [1]image.Rectangle
+	culled        map[*surface.Surface]bool
+	zeroCopy      [1 + backend.MaxOverlayPlanes]*surface.Surface
+	blurClean     bool
+	changed       []*surface.Surface
+	blurDamage    region.Set
+	blurScratch   region.Set
+	cursorOnly    bool
+	contentCap    int
+	debug         debugDamage
+	composed      render.TextureTarget
+	real          backend.Frame
+	blit          render.Region
+	carry         carryPlan
+	carrySource   bool
+	composedHolds bool
 }
 
 func newScene() *scene {
@@ -562,6 +565,7 @@ func newScene() *scene {
 		repaint:     region.Capped(maxDamageRects),
 		blurDamage:  region.Capped(maxDamageRects),
 		blurScratch: region.Capped(maxDamageRects),
+		carry:       newCarryPlan(),
 	}
 }
 
@@ -628,14 +632,22 @@ func (op *drawOp) deviceDamage(r image.Rectangle) image.Rectangle {
 	).Intersect(op.dst)
 }
 
-func (sc *scene) diff(bounds image.Rectangle) *region.Set {
+func (sc *scene) diff(bounds image.Rectangle, carries bool) *region.Set {
 	sc.damage.Reset()
+	sc.carry.reset()
 	sc.cursorOnly = sc.drawn && sc.onlyCursorChanged()
 	sc.blurClean = sc.blurDamage.Empty()
 	if sc.drawn {
-		sc.diffOps()
+		start, prevEnd, curEnd := sc.diffOps()
 		sc.addContentDamage()
 		sc.damage.AddSet(&sc.blurDamage)
+		if carries && start < max(prevEnd, curEnd) && sc.carry.plan(sc.prev.sceneOps(), sc.cur.sceneOps(), start, prevEnd, curEnd, bounds) {
+			sc.contentDamage(sc.cur.ops, bounds, sc.carry.unsafeAdd)
+			for _, r := range sc.blurDamage.Rects() {
+				sc.carry.unsafeAdd(r)
+			}
+			sc.carry.settle()
+		}
 	} else {
 		sc.damage.Add(bounds)
 	}
@@ -658,19 +670,19 @@ func (sc *scene) onlyCursorChanged() bool {
 		!sc.contentPending() && sc.blurDamage.Empty()
 }
 
-func (sc *scene) diffOps() {
+func (sc *scene) diffOps() (start, prevEnd, curEnd int) {
 	prev, cur := sc.prev.sceneOps(), sc.cur.sceneOps()
-	start, shared := 0, min(len(prev), len(cur))
+	shared := min(len(prev), len(cur))
 	for start < shared && prev[start] == cur[start] {
 		start++
 	}
-	prevEnd, curEnd := len(prev), len(cur)
+	prevEnd, curEnd = len(prev), len(cur)
 	for prevEnd > start && curEnd > start && prev[prevEnd-1] == cur[curEnd-1] {
 		prevEnd--
 		curEnd--
 	}
 	if start == prevEnd && start == curEnd {
-		return
+		return start, prevEnd, curEnd
 	}
 	prev, cur = prev[start:prevEnd], cur[start:curEnd]
 	sc.prev.groups = appendGroups(sc.prev.groups[:0], prev)
@@ -692,6 +704,7 @@ func (sc *scene) diffOps() {
 	}
 	sc.addGroups(prev, pg[i:])
 	sc.addGroups(cur, cg[j:])
+	return start, prevEnd, curEnd
 }
 
 const (
@@ -793,7 +806,16 @@ func (sc *scene) presented() {
 
 func (sc *scene) presentedWithoutPrimary() {
 	sc.prev, sc.cur = sc.cur, sc.prev
-	sc.drawn, sc.stale = true, false
+	sc.drawn, sc.stale, sc.carrySource = true, false, false
+}
+
+func (f *frame) overlaid() bool {
+	for i := range f.ops {
+		if f.ops[i].overlay {
+			return true
+		}
+	}
+	return false
 }
 
 func (sc *scene) replayable() bool {

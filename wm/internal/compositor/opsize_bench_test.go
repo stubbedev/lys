@@ -28,6 +28,6 @@ func BenchmarkClipAndDiffOf100Ops(b *testing.B) {
 	sc.drawn = true
 	for b.Loop() {
 		build(&sc.cur, 4)
-		sc.diff(bounds)
+		sc.diff(bounds, false)
 	}
 }

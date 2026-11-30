@@ -76,6 +76,7 @@ type Cost struct {
 	Targets     uint64  `json:"targets"`
 	FilterPx    uint64  `json:"filter_pixels"`
 	RepaintPx   uint64  `json:"repaint_pixels"`
+	CarriedPx   uint64  `json:"carried_pixels"`
 	Copied      uint64  `json:"copied_bytes"`
 	Overview    float64 `json:"overview"`
 }
@@ -365,6 +366,7 @@ func (t *track) carry(cost Cost) Cost {
 	cost.Targets += t.carried.Targets
 	cost.FilterPx += t.carried.FilterPx
 	cost.RepaintPx += t.carried.RepaintPx
+	cost.CarriedPx += t.carried.CarriedPx
 	cost.Copied += t.carried.Copied
 	if t.frame.Kind == Composited {
 		t.carried = Cost{}
