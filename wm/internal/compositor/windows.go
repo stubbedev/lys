@@ -458,9 +458,9 @@ func (c *Compositor) mapped(t toplevel, id wm.WindowID, swallow bool) (wm.State,
 		o.Output, o.Workspace, o.Scratchpad, o.Swallow, o.Rect = name, 0, "", 0, rect
 		return c.wm.Open(id, o)
 	}
-	if float && o.Workspace == 0 && o.Output == "" && o.Scratchpad == "" && o.Swallow == 0 && c.windowOf(t.parent()) == nil {
-		if out := c.outputAt(c.cursor); out != nil {
-			o.Output = out.Backend().Name()
+	if float && o.Workspace == 0 && o.Output == "" && o.Scratchpad == "" && o.Swallow == 0 {
+		if err := c.openBesideParent(t, &o); err != nil {
+			return wm.State{}, fmt.Errorf("compositor: open window %d: %w", id, err)
 		}
 	}
 	if float {
@@ -496,7 +496,29 @@ func (c *Compositor) outputMatching(m wm.OutputMatch) *output.Output {
 	return nil
 }
 
+func (c *Compositor) openBesideParent(t toplevel, o *wm.Opening) error {
+	p := c.windowOf(t.parent())
+	if p == nil {
+		if out := c.outputAt(c.cursor); out != nil {
+			o.Output = out.Backend().Name()
+		}
+		return nil
+	}
+	id, ok := c.wm.WorkspaceOf(p.id)
+	if !ok {
+		return fmt.Errorf("parent window %d is on no workspace", p.id)
+	}
+	ws, _ := c.wm.Workspace(id)
+	o.Workspace, o.Silent = id, !c.wm.Shown(ws)
+	return nil
+}
+
 func (c *Compositor) openingArea(t toplevel, o wm.Opening) image.Rectangle {
+	if p := c.windowOf(t.parent()); p != nil {
+		if id, ok := c.wm.WorkspaceOf(p.id); ok && id == o.Workspace {
+			return p.tile
+		}
+	}
 	name := o.Output
 	if o.Workspace != 0 {
 		if ws, ok := c.wm.Workspace(o.Workspace); ok {

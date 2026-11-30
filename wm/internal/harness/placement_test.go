@@ -120,6 +120,50 @@ func TestANewFloatingWindowOpensOnTheWorkspaceOfTheOutputItIsCentredOn(t *testin
 	}, "there")
 }
 
+func dialogOf(parent *testclient.Window, size image.Point) func(*testclient.Window) error {
+	return func(w *testclient.Window) error {
+		return errors.Join(w.Toplevel.SetParent(parent.Toplevel), fixedSize(size)(w))
+	}
+}
+
+func TestANewDialogOpensOnItsParentsWorkspaceAndOutputOverItsParent(t *testing.T) {
+	t.Parallel()
+	first, second := wm.OutputMatch{Name: "HEADLESS-1"}, wm.OutputMatch{Name: "HEADLESS-2"}
+	h := StartWith(t, ruled(titled("parent", wm.Decision{Output: &second}), titled("base", wm.Decision{Output: &first})), small, small)
+	c := testclient.Connect(t, h.Socket())
+	parent := c.Window("parent", fillGreen)
+	c.DispatchUntil("parent to map", parent.Mapped)
+	var on ipc.Window
+	h.settled(c, "parent on the second output", func(w ipc.Window) bool { on = w; return w.Output == "HEADLESS-2" && w.Stack != nil }, "parent")
+	c.DispatchUntil("base to map", c.Window("base", fillGreen).Mapped)
+	h.settled(c, "base focused on the first output", func(w ipc.Window) bool { return w.Output == "HEADLESS-1" && w.Focused }, "base")
+
+	size := image.Pt(60, 40)
+	dialog := c.WindowWith("dialog", testclient.Fill(0xff, 0, 0), dialogOf(parent, size))
+	c.DispatchUntil("dialog to map", dialog.Mapped)
+	over := ipc.RectOf(wm.Centered(image.Rect(160, 0, 320, 100), size))
+	h.settled(c, "dialog over its parent, on its parent's workspace and output, focused", func(w ipc.Window) bool {
+		return w.Floating && w.Rect == over && w.Output == "HEADLESS-2" && w.Workspace == on.Workspace && w.Focused && w.Stack != nil
+	}, "dialog")
+	h.Eventually("dialog drawn over its parent on the second output", showingOn(1, 80, 50, blueColor))
+	h.Eventually("its parent around it", showingOn(1, 10, 10, greenColor))
+}
+
+func TestANewDialogOfAWindowOnAHiddenWorkspaceOpensThereSilently(t *testing.T) {
+	t.Parallel()
+	h := StartWith(t, ruled(titled("parent", wm.Decision{Workspace: &wm.WorkspacePlacement{ID: 4, Silent: true}})), small, small)
+	c := testclient.Connect(t, h.Socket())
+	c.DispatchUntil("base to map", c.Window("base", fillGreen).Mapped)
+	parent := c.Window("parent", fillGreen)
+	c.DispatchUntil("parent to map", parent.Mapped)
+	h.settled(c, "parent on workspace 4, hidden", func(w ipc.Window) bool { return w.Workspace == 4 && w.Stack == nil }, "parent")
+
+	dialog := c.WindowWith("dialog", testclient.Fill(0, 0, 0xff), dialogOf(parent, image.Pt(60, 40)))
+	c.DispatchUntil("dialog to map", dialog.Mapped)
+	h.settled(c, "dialog on workspace 4 with its parent, hidden", func(w ipc.Window) bool { return w.Floating && w.Workspace == 4 && w.Stack == nil }, "dialog")
+	h.settled(c, "base still focused and shown", func(w ipc.Window) bool { return w.Focused && w.Stack != nil }, "base")
+}
+
 func TestAFocusFalseRuleOpensTheWindowBehindTheFocusedOne(t *testing.T) {
 	t.Parallel()
 	no := false
