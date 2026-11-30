@@ -8,11 +8,14 @@ package text
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/bidi"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // expand repeats each run's direction over its span: the per-rune
@@ -445,5 +448,100 @@ func TestBidiCache(t *testing.T) {
 	}
 	if other := BidiRuns("hello אבג 456", DirectionAuto); &other[0] == &first[0] {
 		t.Error("a text change must not serve the cached resolution")
+	}
+}
+
+// TestPlainLTRTextResolvesAsTheResolverDoes holds the fast path to the
+// resolver over every code point, at a paragraph's start, middle and
+// end: text the scan passes resolves to one level-0 run spanning it,
+// the run BidiRuns hands back without resolving.
+func TestPlainLTRTextResolvesAsTheResolverDoes(t *testing.T) {
+	passed := 0
+	for r := rune(0); r <= utf8.MaxRune; r++ {
+		if !utf8.ValidRune(r) {
+			continue
+		}
+		s := string(r) + "a" + string(r) + " 1." + string(r)
+		for _, d := range []Direction{DirectionAuto, DirectionLTR} {
+			if !plainLTR(s, d) {
+				continue
+			}
+			passed++
+			want := resolveUncached(s, d)
+			got := BidiRuns(s, d)
+			if want.rtl || !slices.Equal(got, want.runs) {
+				t.Fatalf("U+%04X under %d: fast path %v, resolver %v (rtl %v)", r, d, got, want.runs, want.rtl)
+			}
+			if RTL(s, d) {
+				t.Fatalf("U+%04X under %d: RTL true for plain left-to-right text", r, d)
+			}
+		}
+	}
+	if passed == 0 {
+		t.Fatal("no code point took the fast path")
+	}
+}
+
+// TestPlainLTRRejectsWhatOpensAnotherLevel names the classes the fast
+// path leaves to the resolver: right-to-left letters, Arabic digits,
+// explicit formatting characters, paragraph separators, a forced
+// right-to-left base and the empty paragraph.
+func TestPlainLTRRejectsWhatOpensAnotherLevel(t *testing.T) {
+	for _, tc := range []struct {
+		s string
+		d Direction
+	}{
+		{"abc אבג", DirectionAuto},
+		{"abc مرحبا", DirectionLTR},
+		{"abc ١٢٣", DirectionAuto},
+		{"abc \u200f", DirectionAuto},
+		{"abc \u202b def", DirectionAuto},
+		{"abc \u2067 def \u2069", DirectionAuto},
+		{"abc\ndef", DirectionAuto},
+		{"abc", DirectionRTL},
+		{"", DirectionAuto},
+	} {
+		if plainLTR(tc.s, tc.d) {
+			t.Errorf("plainLTR(%q, %d) = true, want the resolver", tc.s, tc.d)
+		}
+	}
+	if !plainLTR("Region & language: 12.5% (en_US)", DirectionAuto) {
+		t.Error("plain Latin text left the fast path")
+	}
+}
+
+// TestResolvingLTRTextAllocatesOnlyItsRun gates the per-string cost of
+// fresh left-to-right labels, the bulk of a page's text: BidiRuns
+// allocates its one run and nothing else, RTL nothing at all. Mixed
+// text still pays the full resolution.
+func TestResolvingLTRTextAllocatesOnlyItsRun(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	const n = 64
+	ltr := make([]string, n)
+	mixed := make([]string, n)
+	for i := range n {
+		ltr[i] = "Label number " + strconv.Itoa(i) + ", plain text"
+		mixed[i] = "Label " + strconv.Itoa(i) + " שלום עולם"
+	}
+	if got := testbuild.Mallocs(func() {
+		for _, s := range ltr {
+			BidiRuns(s, DirectionAuto)
+		}
+	}); got > n {
+		t.Errorf("BidiRuns over %d fresh LTR strings allocated %d times, want at most one each", n, got)
+	}
+	if got := testbuild.Mallocs(func() {
+		for _, s := range ltr {
+			RTL(s, DirectionAuto)
+		}
+	}); got != 0 {
+		t.Errorf("RTL over %d fresh LTR strings allocated %d times, want none", n, got)
+	}
+	if got := testbuild.Mallocs(func() {
+		for _, s := range mixed {
+			BidiRuns(s, DirectionAuto)
+		}
+	}); got <= 2*n {
+		t.Errorf("BidiRuns over %d fresh mixed strings allocated %d times, want the resolver's full cost", n, got)
 	}
 }

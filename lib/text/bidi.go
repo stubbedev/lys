@@ -25,6 +25,7 @@ import (
 	"container/list"
 	"slices"
 	"sync"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/bidi"
 
@@ -80,6 +81,9 @@ type resolution struct {
 // left to right, so a direction never flips content without a strong
 // character asking for it. Start and end alignment mirror off this.
 func RTL(s string, d Direction) bool {
+	if plainLTR(s, d) {
+		return false
+	}
 	return resolve(s, d).rtl
 }
 
@@ -88,7 +92,36 @@ func RTL(s string, d Direction) bool {
 // in. Cached by (s, d): the second resolution of the same paragraph is
 // a lookup, shared with every reader of the text.
 func BidiRuns(s string, d Direction) []Run {
+	if plainLTR(s, d) {
+		return []Run{{End: utf8.RuneCountInString(s)}}
+	}
 	return resolve(s, d).runs
+}
+
+// plainLTR reports whether s under d resolves to one left-to-right run
+// at level 0 without running UAX #9: s is not empty, d is not
+// DirectionRTL, and s holds no character that could open a right-to-left
+// level (R, AL, AN), no explicit formatting character and no paragraph
+// separator, which the resolver ends the paragraph at. Every other class
+// resolves to the level-0 paragraph embedding: European numbers and
+// terminators to L by W7, neutrals between L and the L sos and eos by
+// N1, marks and boundary neutrals to their neighbours. The scan
+// allocates nothing.
+func plainLTR(s string, d Direction) bool {
+	if s == "" || d == DirectionRTL {
+		return false
+	}
+	for i := 0; i < len(s); {
+		p, n := bidi.LookupString(s[i:])
+		switch p.Class() {
+		case bidi.R, bidi.AL, bidi.AN, bidi.B,
+			bidi.LRO, bidi.RLO, bidi.LRE, bidi.RLE, bidi.PDF,
+			bidi.LRI, bidi.RLI, bidi.FSI, bidi.PDI:
+			return false
+		}
+		i += n
+	}
+	return true
 }
 
 // resolve computes or serves the resolution of s under d.

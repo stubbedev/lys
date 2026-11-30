@@ -8,8 +8,11 @@ package render
 
 import (
 	"math"
+	"slices"
+	"strconv"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/text"
 )
 
@@ -191,4 +194,41 @@ func TestGoldenBidiLine(t *testing.T) {
 		rtl.Draw(cv, 8, 48, col)
 		c.DrawAlignedDir(cv, "start-aligned RTL", Rect{X: 8, Y: 60, W: 244, H: 28}, 15, col, AlignStart, text.DirectionRTL)
 	})
+}
+
+// TestBidiPiecesSliceTheLineOnce gates the rune round trip the shaper
+// paid per run: a fresh left-to-right line converts to runes once and
+// takes its one run, the pieces of a mixed line are subslices of that
+// one conversion, in visual order.
+func TestBidiPiecesSliceTheLineOnce(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	const n = 64
+	lines := make([]string, n)
+	for i := range n {
+		lines[i] = "Plain label " + strconv.Itoa(i)
+	}
+	pieces := 0
+	got := testbuild.Mallocs(func() {
+		for _, s := range lines {
+			bidiPieces(s, text.DirectionAuto, func([]rune, int, bool) { pieces++ })
+		}
+	})
+	if pieces != n {
+		t.Errorf("%d LTR lines yielded %d pieces, want one each", n, pieces)
+	}
+	if got > 2*n {
+		t.Errorf("bidiPieces over %d fresh LTR lines allocated %d times, want at most the runes and the run each", n, got)
+	}
+	type piece struct {
+		s     string
+		start int
+		rtl   bool
+	}
+	var mixed []piece
+	bidiPieces("abc אבג def", text.DirectionAuto, func(p []rune, start int, rtl bool) {
+		mixed = append(mixed, piece{string(p), start, rtl})
+	})
+	if want := []piece{{"abc ", 0, false}, {"אבג", 4, true}, {" def", 7, false}}; !slices.Equal(mixed, want) {
+		t.Errorf("mixed pieces %v, want %v", mixed, want)
+	}
 }

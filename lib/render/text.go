@@ -349,10 +349,10 @@ func (t *Typeface) ShapeDirRunes(rs []rune, px float64, d text.Direction) *Shape
 // shapeUncached does the actual shaping work, bypassing the cache.
 func (t *Typeface) shapeUncached(s string, px float64, d text.Direction) *ShapedText {
 	if s == "" {
-		return newShapedText(s, px, text.RTL(s, d), []shapedRun{t.shapeRun(s, px, 0, false, t.letter, t.word)})
+		return newShapedText(s, px, text.RTL(s, d), []shapedRun{t.shapeRun(nil, px, 0, false, t.letter, t.word)})
 	}
-	var runs []shapedRun
-	bidiPieces(s, d, func(piece string, start int, rtl bool) {
+	runs := make([]shapedRun, 0, 1)
+	bidiPieces(s, d, func(piece []rune, start int, rtl bool) {
 		runs = append(runs, t.shapeRun(piece, px, start, rtl, t.letter, t.word))
 	})
 	return newShapedText(s, px, text.RTL(s, d), runs)
@@ -360,14 +360,13 @@ func (t *Typeface) shapeUncached(s string, px float64, d text.Direction) *Shaped
 
 // bidiPieces walks s's directional runs - internal/text.BidiRuns, the
 // one resolution every text path shares - in visual order, yielding
-// each as a piece with its rune start and direction for the shaper to
-// consume. Runs never split a grapheme cluster, so piece boundaries
-// are caret boundaries too.
-func bidiPieces(s string, d text.Direction, yield func(piece string, start int, rtl bool)) {
-	runs := text.BidiRuns(s, d)
+// each as a subslice of s's runes, converted once, with its rune start
+// and direction for the shaper to consume. Runs never split a grapheme
+// cluster, so piece boundaries are caret boundaries too.
+func bidiPieces(s string, d text.Direction, yield func(piece []rune, start int, rtl bool)) {
 	rs := []rune(s)
-	for _, r := range runs {
-		yield(string(rs[r.Start:r.End]), r.Start, r.RTL)
+	for _, r := range text.BidiRuns(s, d) {
+		yield(rs[r.Start:r.End], r.Start, r.RTL)
 	}
 }
 
@@ -378,12 +377,11 @@ func newShapedText(text string, px float64, rtl bool, runs []shapedRun) *ShapedT
 	return s
 }
 
-// shapeRun shapes text as one run positioned at rune indexes
+// shapeRun shapes runes as one run positioned at rune indexes
 // [start, end) of the line, shaped right to left when rtl, with letter
 // px of spacing added after every cluster and word px after every
 // word separator.
-func (t *Typeface) shapeRun(text string, px float64, start int, rtl bool, letter, word float64) shapedRun {
-	runes := []rune(text)
+func (t *Typeface) shapeRun(runes []rune, px float64, start int, rtl bool, letter, word float64) shapedRun {
 	dir := di.DirectionLTR
 	if rtl {
 		dir = di.DirectionRTL
@@ -1453,18 +1451,17 @@ func (c *Chain) ShapeDirRunes(rs []rune, px float64, d text.Direction) *ShapedTe
 // own embedding direction.
 func (c *Chain) shapeUncached(s string, px float64, d text.Direction) *ShapedText {
 	if s == "" {
-		return newShapedText(s, px, text.RTL(s, d), []shapedRun{c.primary.shapeRun(s, px, 0, false, c.letter, c.word)})
+		return newShapedText(s, px, text.RTL(s, d), []shapedRun{c.primary.shapeRun(nil, px, 0, false, c.letter, c.word)})
 	}
-	var runs []shapedRun
-	bidiPieces(s, d, func(piece string, start int, rtl bool) {
-		runes := []rune(piece)
-		for i := 0; i < len(runes); {
-			f := c.faceFor(runes[i])
+	runs := make([]shapedRun, 0, 1)
+	bidiPieces(s, d, func(piece []rune, start int, rtl bool) {
+		for i := 0; i < len(piece); {
+			f := c.faceFor(piece[i])
 			j := i + 1
-			for j < len(runes) && c.faceFor(runes[j]) == f {
+			for j < len(piece) && c.faceFor(piece[j]) == f {
 				j++
 			}
-			runs = append(runs, f.shapeRun(string(runes[i:j]), px, start+i, rtl, c.letter, c.word))
+			runs = append(runs, f.shapeRun(piece[i:j], px, start+i, rtl, c.letter, c.word))
 			i = j
 		}
 	})
