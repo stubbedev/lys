@@ -85,8 +85,9 @@ func openedBy(t *testing.T, opened, want string) {
 // What an app on the session opens through the portal opens as
 // xdg-desktop-portal decides, in front of lys-shell's app chooser: an
 // https link in its default without asking, a file whose type one app
-// opens in that app, and with ask the chooser offering the type's apps
-// and launching the one picked. A type with a default and another app
+// opens in that app, and with ask the chooser offering the type's apps,
+// the ones the test installed and no app of the host's profiles, and
+// launching the one picked. A type with a default and another app
 // asks anyway, the default preselected: the frontend skips the chooser
 // on a default only for web, mail and calendar schemes and folders.
 func TestFrontendOpensInTheDefaultAppOrAsks(t *testing.T) {
@@ -121,6 +122,16 @@ func TestFrontendOpensInTheDefaultAppOrAsks(t *testing.T) {
 		t.Errorf("an https link with a default asked %v", asked())
 	}
 
+	if code, _ := f.request(t, "org.freedesktop.portal.OpenURI.OpenURI", "", "https://example.com/", Vardict{"ask": dbus.MakeVariant(true)}); code != ResponseSuccess {
+		t.Fatalf("OpenURI https with ask = %d", code)
+	}
+	req, _ := asked()[0].(portaldialogs.ChooserRequest)
+	if got, want := slices.Sorted(slices.Values(req.Choices)), []string{"org.a.App", "org.chosen.App"}; !slices.Equal(got, want) {
+		t.Errorf("an https link with ask offered %q, want only the apps the test installed, %q", got, want)
+	}
+	openedBy(t, opened, "org.chosen.App https://example.com/")
+	d.asked.Store(nil)
+
 	if code := openFile(false); code != ResponseSuccess {
 		t.Fatalf("OpenFile = %d", code)
 	}
@@ -132,7 +143,7 @@ func TestFrontendOpensInTheDefaultAppOrAsks(t *testing.T) {
 	if code := openFile(true); code != ResponseSuccess {
 		t.Fatalf("OpenFile with ask = %d", code)
 	}
-	req, _ := asked()[0].(portaldialogs.ChooserRequest)
+	req, _ = asked()[0].(portaldialogs.ChooserRequest)
 	if req.ContentType != lystestType || req.Target != filepath.Base(doc) || !slices.Equal(req.Choices, []string{"org.only.App"}) {
 		t.Errorf("OpenFile with ask showed the chooser %+v", req)
 	}

@@ -11,6 +11,7 @@ import (
 // TestMain shortens the wait for an absent shell, which most tests that
 // run without one only pass through.
 func TestMain(m *testing.M) {
+	execHidingIfAsked()
 	shellAppearBound = 200 * time.Millisecond
 	os.Exit(testhome.Main(m.Run))
 }
