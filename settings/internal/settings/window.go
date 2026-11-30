@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -27,9 +28,14 @@ const (
 	// keptPages is how many pages the window keeps built: the open one
 	// and those shown last, which show again without being built again.
 	keptPages = 4
-	// aheadDwell is how long the pointer rests on a sidebar row before
-	// the page it opens is built, ahead of the click.
+	// aheadDwell is how long the pointer rests on a sidebar row, or a
+	// search on its hits, before the page a pick there opens is built,
+	// ahead of the pick.
 	aheadDwell = 80 * time.Millisecond
+	// aheadIdle is how long after a switch's cleanup, and between the
+	// two, the pages beside the open one in the sidebar are built, once
+	// the window is idle.
+	aheadIdle = 250 * time.Millisecond
 	// maxSidebarRem caps the sidebar drag (MAX_SIDEBAR_REM).
 	maxSidebarRem   = 25.0
 	basePxPerRem    = 16.0
@@ -47,14 +53,13 @@ type window struct {
 	page     *settingsPage
 	pageID   string
 	// pages are the pages built, each in the stack under its id; shown
-	// are the ids of those shown, the open one last. ahead is a page
-	// built for the sidebar row highlighted, the one the pointer or the
-	// keys rest on, before it shows; live are the pages that hold what
-	// runs while they show (a feed, a device), which no page but the
-	// open one keeps.
+	// are the ids of those shown, the open one last. ahead are the pages
+	// built before they show, one for each likely next pick; live are the
+	// pages that hold what runs while they show (a feed, a device), which
+	// no page but the open one keeps, nor holds built ahead.
 	pages       map[string]*builtPage
 	shown       []string
-	ahead       string
+	ahead       [aheadSlots]string
 	highlighted string
 	live        map[string]bool
 	search      *widget.SearchEntry
@@ -137,9 +142,27 @@ type builtPage struct {
 	stale bool
 }
 
-// show cross-fades to the page (show_page): the one kept, read again
-// when the config changed meanwhile, else built now. The pages past
-// keeping are dropped once the transition ended.
+// aheadSlot is a likely next pick a page is built ahead for.
+type aheadSlot uint8
+
+const (
+	// aheadPointed is the sidebar row the pointer or the keys rest on.
+	aheadPointed aheadSlot = iota
+	// aheadSearched is the first hit of the search shown, which Enter
+	// opens.
+	aheadSearched
+	// aheadNext and aheadPrevious are the pages below and above the open
+	// one in the sidebar, a key step away.
+	aheadNext
+	aheadPrevious
+	aheadSlots
+)
+
+// show cross-fades to the page (show_page): the one kept or built
+// ahead, read again when the config changed meanwhile, else built now.
+// Once the transition ended the pages past keeping are dropped, and
+// once the window is idle the pages beside it in the sidebar are built
+// ahead.
 func (w *window) show(id string) {
 	if id == w.pageID {
 		return
@@ -152,13 +175,54 @@ func (w *window) show(id string) {
 		p.refresh()
 		p.stale = false
 	}
-	if w.ahead == id {
-		w.ahead = ""
-	}
 	w.page, w.pageID = p.settingsPage, id
 	w.shown = append(slices.DeleteFunc(w.shown, func(s string) bool { return s == id }), id)
 	w.stack.Show(id)
-	w.after(pageCleanup, w.dropPastKeeping)
+	w.after(pageCleanup, func() {
+		w.dropPastKeeping()
+		w.buildNeighbours(id)
+	})
+}
+
+// buildNeighbours builds the pages beside the open page id in the
+// sidebar ahead, one an idle step after the other, while id stays open.
+func (w *window) buildNeighbours(id string) {
+	previous, next := neighbours(w.sections, id)
+	w.after(aheadIdle, func() {
+		if w.pageID != id {
+			return
+		}
+		w.buildAhead(aheadNext, next)
+		w.after(aheadIdle, func() {
+			if w.pageID == id {
+				w.buildAhead(aheadPrevious, previous)
+			}
+		})
+	})
+}
+
+// neighbours are the listed pages above and below id in the sidebar,
+// "" past either end.
+func neighbours(sections []navSection, id string) (previous, next string) {
+	var listed []string
+	for _, s := range sections {
+		for _, p := range s.pages {
+			if !p.unlisted || p.id == id {
+				listed = append(listed, p.id)
+			}
+		}
+	}
+	i := slices.Index(listed, id)
+	if i < 0 {
+		return "", ""
+	}
+	if i > 0 {
+		previous = listed[i-1]
+	}
+	if i+1 < len(listed) {
+		next = listed[i+1]
+	}
+	return previous, next
 }
 
 // built is the page with this id, built and in the stack, hidden while
@@ -185,29 +249,26 @@ func (w *window) build(spec pageSpec) *builtPage {
 	return &builtPage{settingsPage: buildPage(w.k, spec), scale: w.k.store.svc.Config().Styling.Scale}
 }
 
-// dropPastKeeping drops every page but the open one, the page built
+// dropPastKeeping drops every page but the open one, the pages built
 // ahead and the keptPages - 1 shown before, and the pages live among
 // those but the one a running switch is leaving, which a later cleanup
 // drops.
 func (w *window) dropPastKeeping() {
-	kept := w.shown[max(len(w.shown)-keptPages, 0):]
-	for _, id := range w.shown[:len(w.shown)-len(kept)] {
-		w.drop(id)
-	}
+	kept := slices.Clone(w.shown[max(len(w.shown)-keptPages, 0):])
 	leaving := ""
 	if n := len(kept); n > 1 && w.stack.Switching() {
 		leaving = kept[n-2]
 	}
-	w.shown = slices.DeleteFunc(slices.Clone(kept), func(id string) bool {
-		if id == w.pageID || id == leaving || !w.live[id] {
-			return false
+	for _, id := range slices.Sorted(maps.Keys(w.pages)) {
+		if id == w.pageID || id == leaving || slices.Contains(w.ahead[:], id) || slices.Contains(kept, id) && !w.live[id] {
+			continue
 		}
 		w.drop(id)
-		return true
-	})
+	}
 }
 
-// drop removes the page from the stack and closes it.
+// drop removes the page from the stack and from the pages shown and
+// built ahead, and closes it.
 func (w *window) drop(id string) {
 	p, ok := w.pages[id]
 	if !ok {
@@ -216,8 +277,11 @@ func (w *window) drop(id string) {
 	w.stack.Remove(id)
 	p.close()
 	delete(w.pages, id)
-	if w.ahead == id {
-		w.ahead = ""
+	w.shown = slices.DeleteFunc(w.shown, func(s string) bool { return s == id })
+	for i, a := range w.ahead {
+		if a == id {
+			w.ahead[i] = ""
+		}
 	}
 }
 
@@ -234,29 +298,23 @@ func (w *window) highlight(id string, on bool) {
 	w.highlighted = id
 	w.after(aheadDwell, func() {
 		if w.highlighted == id {
-			w.buildAhead(id)
+			w.buildAhead(aheadPointed, id)
 		}
 	})
 }
 
-// buildAhead builds the page ahead of its pick, in place of the page
-// built ahead before; a page that is open, kept or live is not.
-func (w *window) buildAhead(id string) {
-	if _, kept := w.pages[id]; kept || w.live[id] {
-		return
+// buildAhead builds the page id for the pick slot stands for, laid out
+// hidden with the next frame, so the pick only switches to it. The page
+// slot held before is dropped unless the window keeps it otherwise; a
+// live page is not built ahead, nor kept for it. "" builds nothing.
+func (w *window) buildAhead(slot aheadSlot, id string) {
+	w.ahead[slot] = ""
+	if id != "" && !w.live[id] {
+		if p, ok := w.built(id); ok && !p.live {
+			w.ahead[slot] = id
+		}
 	}
-	if w.ahead != "" {
-		w.drop(w.ahead)
-	}
-	p, ok := w.built(id)
-	if !ok {
-		return
-	}
-	if p.live {
-		w.drop(id)
-		return
-	}
-	w.ahead = id
+	w.dropPastKeeping()
 }
 
 // navigate is a sidebar pick: it ends a search and shows the page.
@@ -269,6 +327,7 @@ func (w *window) navigate(id string) {
 // the page again once the query is empty.
 func (w *window) filter(query string) {
 	if strings.TrimSpace(query) == "" {
+		w.ahead[aheadSearched] = ""
 		w.results.close()
 		if w.pageID != "" {
 			w.stack.Show(w.pageID)
@@ -277,6 +336,11 @@ func (w *window) filter(query string) {
 	}
 	w.results.show(w.finder.find(query))
 	w.stack.Show(searchPage)
+	w.after(aheadDwell, func() {
+		if hit, ok := w.results.first(); ok && w.search.Text() == query {
+			w.buildAhead(aheadSearched, hit.page)
+		}
+	})
 }
 
 // jump opens the page a search hit is on, scrolls its row into view and
@@ -355,7 +419,6 @@ func (w *window) refresh() {
 			p.refresh()
 		case p.scale != scale:
 			w.drop(id)
-			w.shown = slices.DeleteFunc(w.shown, func(s string) bool { return s == id })
 		default:
 			p.stale = true
 		}

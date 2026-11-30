@@ -358,10 +358,17 @@ func styledWindowOn(t *testing.T, d desktop, configYAML string) *window {
 	return styledWindowOf(k)
 }
 
-// styledWindowOf is styledWindowOn over the kit k.
+// styledWindowOf is styledWindowOn over the kit k. Its timers run at
+// once, a switch's cleanup and a rest's build ahead, but for the pages
+// beside the open one, built once the window is idle, which no layout
+// it checks waits for.
 func styledWindowOf(k *kit) *window {
 	cfg := k.store.svc.Config()
-	win := newWindow(k, cfg, func(_ time.Duration, fn func()) { fn() })
+	win := newWindow(k, cfg, func(d time.Duration, fn func()) {
+		if d < aheadIdle {
+			fn()
+		}
+	})
 	win.stack.SetTransition(widget.StackNone, 0)
 	apptheme.New(cfg).Attach(win.root)
 	return win

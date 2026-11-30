@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -233,7 +234,7 @@ func TestAPageTheKeysRestOnInTheSidebarIsBuiltBeforeThePick(t *testing.T) {
 		}
 	}
 	f.run()
-	if w.pages[ids[0]] != nil || w.pages[ids[1]] == nil || w.ahead != ids[1] {
+	if w.pages[ids[0]] != nil || w.pages[ids[1]] == nil || w.ahead[aheadPointed] != ids[1] {
 		t.Errorf("the keys passing %q and resting on %q built %q ahead, want only %q", ids[0], ids[1], w.ahead, ids[1])
 	}
 }
@@ -257,7 +258,7 @@ func TestOnlyOnePageIsBuiltAheadAndNoLiveOne(t *testing.T) {
 		pointAt(t, r, w, id)
 		f.run()
 	}
-	if w.pages[ids[0]] != nil || w.pages[ids[1]] == nil || w.ahead != ids[1] {
+	if w.pages[ids[0]] != nil || w.pages[ids[1]] == nil || w.ahead[aheadPointed] != ids[1] {
 		t.Errorf("after resting on %v the pages %v are built ahead, want only the last", ids, w.ahead)
 	}
 	live := pagesOf(t, w, 1, true)[0]
@@ -325,5 +326,149 @@ func TestTheOpenPageFollowsAStylingScaleChangeAndKeepsTheKeys(t *testing.T) {
 	w.refresh()
 	if w.page != page {
 		t.Error("a change that leaves the scale built the open page again")
+	}
+}
+
+// idle runs the window's timers, and those they start, until none is
+// left: the window settled and idle.
+func idle(t *testing.T, f *fakeAfter) {
+	t.Helper()
+	for range 100 {
+		if len(f.queued) == 0 {
+			return
+		}
+		f.run()
+	}
+	t.Fatal("the window's timers still start timers after 100 rounds")
+}
+
+// listedPage is a listed page whose neighbours in the sidebar are both
+// there and live when live is set, or both quiet; quiet itself.
+func listedPage(t *testing.T, w *window, live bool) (id, previous, next string) {
+	t.Helper()
+	isLive := map[string]bool{}
+	for _, s := range w.sections {
+		for _, spec := range s.pages {
+			p := buildPage(w.k, spec)
+			isLive[spec.id] = p.live
+			p.close()
+		}
+	}
+	for _, s := range w.sections {
+		for _, spec := range s.pages {
+			previous, next := neighbours(w.sections, spec.id)
+			if spec.unlisted || isLive[spec.id] || spec.id == w.pageID || previous == "" || next == "" {
+				continue
+			}
+			if isLive[previous] == live && isLive[next] == live {
+				return spec.id, previous, next
+			}
+		}
+	}
+	t.Fatalf("no listed quiet page has neighbours with live %v", live)
+	return "", "", ""
+}
+
+// Once the window is idle after a switch, the pages above and below the
+// open one in the sidebar are built (#577), so a key step and a pick
+// switches to a page built ahead; not before the switch settled, and
+// those of a page left are dropped, the window holding no more than the
+// pages it keeps and one for each likely pick.
+func TestThePagesBesideTheOpenOneAreBuiltOnceTheWindowIsIdle(t *testing.T) {
+	w, f := testWindow(t)
+	id, previous, next := listedPage(t, w, false)
+	w.show(id)
+	f.run()
+	if w.pages[previous] != nil || w.pages[next] != nil {
+		t.Fatalf("the pages beside %q were built as the switch to it ended, want them built once the window is idle", id)
+	}
+	idle(t, f)
+	for _, nb := range []string{previous, next} {
+		if p := w.pages[nb]; p == nil || w.stack.Page(nb) != p {
+			t.Fatalf("the page %q beside the open %q is not built ahead in the stack", nb, id)
+		}
+	}
+	if w.pageID != id || w.stack.Visible() != id {
+		t.Fatalf("building ahead showed %q, want %q open", w.stack.Visible(), id)
+	}
+	ahead := w.pages[next].settingsPage
+	builds := w.k.builds
+	w.navigate(next)
+	if w.page != ahead || w.k.builds != builds {
+		t.Errorf("picking %q, built ahead, built %d pages, want the page built ahead shown", next, w.k.builds-builds)
+	}
+	idle(t, f)
+	for _, far := range pagesOf(t, w, keptPages+2, false) {
+		w.navigate(far)
+		idle(t, f)
+		if limit := keptPages + int(aheadSlots); len(w.pages) > limit {
+			t.Errorf("on %q the window holds %d pages, want at most the %d kept and built ahead", far, len(w.pages), limit)
+		}
+		before, after := neighbours(w.sections, far)
+		for built := range w.pages {
+			if built != before && built != after && !slices.Contains(w.shown, built) {
+				t.Errorf("on %q the page %q is built, neither shown nor beside it", far, built)
+			}
+		}
+	}
+}
+
+// A live page beside the open one is not kept built ahead: what it runs
+// must not run while it is hidden.
+func TestALivePageBesideTheOpenOneIsNotBuiltAhead(t *testing.T) {
+	w, f := testWindow(t)
+	id, previous, next := listedPage(t, w, true)
+	w.show(id)
+	idle(t, f)
+	for _, nb := range []string{previous, next} {
+		if w.pages[nb] != nil || w.stack.Page(nb) != nil || slices.Contains(w.ahead[:], nb) {
+			t.Errorf("the live page %q beside %q is kept built ahead", nb, id)
+		}
+	}
+}
+
+// The page of a search's first hit is built once the search rests on
+// it, so Enter jumps to a page built ahead; a hit the query typed on
+// left is not, and closing the search lets it go.
+func TestTheFirstSearchHitsPageIsBuiltBeforeEnter(t *testing.T) {
+	w, f := testWindow(t)
+	idle(t, f)
+	searchFor(t, w.search, "launcher")
+	passed, _ := w.results.first()
+	searchFor(t, w.search, "tearing")
+	searchFor(t, w.search, "focus")
+	hit, ok := w.results.first()
+	if !ok || hit.page == passed.page {
+		t.Fatalf("the first hits of launcher and focus are %q and %q, want two pages", passed.page, hit.page)
+	}
+	if w.pages[hit.page] != nil {
+		t.Fatalf("the page %q was built before the search rested on it", hit.page)
+	}
+	f.run()
+	if w.pages[passed.page] != nil {
+		t.Errorf("the first hit %q of a query typed on is built", passed.page)
+	}
+	ahead := w.pages[hit.page]
+	if ahead == nil || w.ahead[aheadSearched] != hit.page {
+		t.Fatalf("the first hit's page %q is not built once the search rested on it", hit.page)
+	}
+	builds := w.k.builds
+	w.search.OnActivate(w.search.Text())
+	if w.pageID != hit.page || w.page != ahead.settingsPage || w.k.builds != builds {
+		t.Errorf("Enter opened %q building %d pages, want %q built ahead", w.pageID, w.k.builds-builds, hit.page)
+	}
+	searchFor(t, w.search, "launcher")
+	f.run()
+	searched := w.ahead[aheadSearched]
+	if searched == "" {
+		t.Fatal("searching for launcher built no page ahead")
+	}
+	searchFor(t, w.search, "")
+	w.dropPastKeeping()
+	if w.ahead[aheadSearched] != "" {
+		t.Errorf("the closed search still holds %q built ahead", w.ahead[aheadSearched])
+	}
+	if w.pages[searched] != nil && !slices.Contains(w.ahead[:], searched) && !slices.Contains(w.shown, searched) {
+		t.Errorf("closing the search keeps the page %q of its first hit built", searched)
 	}
 }

@@ -188,7 +188,13 @@ func switchPages(t *testing.T, d *frames, win *window, from, to, kind string) (f
 // one it ends on, which paints the page at rest.
 func switchTo(t *testing.T, d *frames, win *window, to, name string) (first, fade scenario) {
 	t.Helper()
-	d.input(func() { win.navigate(to) })
+	return switchBy(t, d, win, func() { win.navigate(to) }, name)
+}
+
+// switchBy draws the switch pick makes, as switchTo does.
+func switchBy(t *testing.T, d *frames, win *window, pick func(), name string) (first, fade scenario) {
+	t.Helper()
+	d.input(pick)
 	first = scenario{name: "switch " + name + ", first frame", frames: []frameStat{d.frame(t)}}
 	fade = scenario{name: "switch " + name + ", cross-fade"}
 	for range 10 * 120 {
@@ -214,11 +220,11 @@ func restOn(t *testing.T, d *frames, win *window, id string) scenario {
 	for range 10 * 120 {
 		f := d.frame(t)
 		s.frames = append(s.frames, f)
-		if win.ahead == id && d.settled(f) {
+		if win.ahead[aheadPointed] == id && d.settled(f) {
 			return s
 		}
 	}
-	t.Fatalf("resting on the row of %q for ten seconds of frames left %q built ahead and the window still owing work", id, win.ahead)
+	t.Fatalf("resting on the row of %q for ten seconds of frames left %q built ahead and the window still owing work", id, win.ahead[aheadPointed])
 	return s
 }
 
@@ -357,6 +363,91 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 		settle(t, d)
 	}
 }
+
+// pickFirstFrame draws the first frame of the switch pick makes, and
+// counts what it does to the page coming in: the pages built, and the
+// widgets of the page open after it styled and arranged.
+func pickFirstFrame(t *testing.T, d *frames, win *window, pick func()) (built, restyles, arranges int) {
+	t.Helper()
+	builds := win.k.builds
+	restyled, arranged := map[*settingsPage]int{}, map[*settingsPage]int{}
+	for _, p := range win.pages {
+		restyled[p.settingsPage], arranged[p.settingsPage] = widget.RestyleCount(p), widget.ArrangeCount(p)
+	}
+	d.input(pick)
+	d.frame(t)
+	return win.k.builds - builds, widget.RestyleCount(win.page) - restyled[win.page], widget.ArrangeCount(win.page) - arranged[win.page]
+}
+
+// keyPick moves the keys onto the sidebar row of the page id and picks
+// it with Enter, at once: no rest on the row builds it.
+func keyPick(t *testing.T, d *frames, win *window, id string) func() {
+	t.Helper()
+	spec, ok := pageByID(win.sections, id)
+	if !ok {
+		t.Fatalf("no page %q", id)
+	}
+	row := sidebarItem(t, win, spec.navKey)
+	return func() {
+		if err := d.pointer.SetFocus(row); err != nil {
+			t.Fatal(err)
+		}
+		d.pointer.KeyAction(widget.KeyEnter, 0)
+	}
+}
+
+// searchJump types query into the search, which rests on its hits,
+// and returns Enter's jump to the first.
+func searchJump(t *testing.T, d *frames, win *window, query string) func() {
+	t.Helper()
+	d.input(func() { win.search.SetText(query) })
+	settle(t, d)
+	return func() { win.search.OnActivate(win.search.Text()) }
+}
+
+// The first frame of a key pick of the page below the open one, and of
+// a search's jump to its first hit, switches to a page built ahead once
+// the window was idle (#577): it builds no page, and styles and arranges
+// as little of the page coming in as a switch to a page shown before,
+// where a page built for the switch styles and arranges its view, at
+// least the hundreds TestTheFirstFrameOfANewPageLaysOutItsView bounds.
+func TestAKeyPickOrSearchJumpSwitchesToAPageBuiltAhead(t *testing.T) {
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
+	_, next := neighbours(win.sections, "launcher")
+	for _, sw := range []struct {
+		name string
+		pick func() func()
+		page func() string
+	}{
+		{"a key pick of " + next, func() func() { return keyPick(t, d, win, next) }, func() string { return next }},
+		{"a search jump", func() func() { return searchJump(t, d, win, "focus") }, func() string { hit, _ := win.results.first(); return hit.page }},
+	} {
+		pick := sw.pick()
+		want := sw.page()
+		built, restyles, arranges := pickFirstFrame(t, d, win, pick)
+		if win.pageID != want {
+			t.Fatalf("%s opened %q, want %q", sw.name, win.pageID, want)
+		}
+		if built != 0 {
+			t.Errorf("the first frame of %s built %d pages, want the one built ahead shown", sw.name, built)
+		}
+		if limit := aheadSwitchWork; restyles > limit || arranges > limit {
+			t.Errorf("the first frame of %s styled %d and arranged %d of the page's widgets, want at most %d each", sw.name, restyles, arranges, limit)
+		}
+		settle(t, d)
+	}
+	win.navigate("launcher")
+	settle(t, d)
+	win.drop(next)
+	built, restyles, _ := pickFirstFrame(t, d, win, keyPick(t, d, win, next))
+	if built != 1 || restyles <= aheadSwitchWork {
+		t.Errorf("a key pick of %q, not built ahead, built %d pages and styled %d widgets in its first frame, want it built and its view styled", next, built, restyles)
+	}
+}
+
+// aheadSwitchWork bounds the widgets of a page built ahead that the
+// first frame of a switch to it styles, and arranges.
+const aheadSwitchWork = 64
 
 // wheelToEnd scrolls the page open in win from its top to its end a
 // wheel step a frame, the first pass over its rows, drawing each step.
@@ -569,6 +660,23 @@ func TestFrameCostReport(t *testing.T) {
 				settle(t, d)
 				win.drop(page)
 				first, _ := switchTo(t, d, win, page, "osd -> "+page+", new")
+				t.Log(tag, first)
+			}
+			for _, page := range reportPages {
+				previous, next := neighbours(win.sections, page)
+				win.navigate(page)
+				settle(t, d)
+				for _, nb := range []string{next, previous} {
+					first, _ := switchBy(t, d, win, keyPick(t, d, win, nb), page+" -> "+nb+", key pick")
+					t.Log(tag, first)
+					win.navigate(page)
+					settle(t, d)
+				}
+			}
+			for _, query := range []string{"focus", "dock", "repeat", "accent"} {
+				win.navigate("osd")
+				settle(t, d)
+				first, _ := switchBy(t, d, win, searchJump(t, d, win, query), "osd -> search "+query+" jump")
 				t.Log(tag, first)
 			}
 		}
