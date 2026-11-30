@@ -943,3 +943,78 @@ func TestValidateRefusesAJobCoveringNoOtherComponent(t *testing.T) {
 		}
 	}
 }
+
+func TestTheDistRecipeNamesWhatAComponentsPackagesAreBuiltFrom(t *testing.T) {
+	justfile := "build:\n    go build ./...\n\n# The release binaries.\ndist:\n" +
+		"    just --justfile ../packaging/justfile --working-directory \"{{ justfile_directory() }}\" go-build {{ dist }} ./cmd/lys-wm ../shell/cmd/xdg-open\n" +
+		"    just --justfile ../packaging/justfile --working-directory \"{{ justfile_directory() }}\" go-build-in ../desktop/dochelper/goenv.json dist ../desktop/cmd/lys-docthumb\n" +
+		"    go tool install-icons dist/icons\n" +
+		"archive:\n    just --justfile ../packaging/justfile go-build dist ./cmd/elsewhere\n"
+	got, err := distPaths("wm", justfile)
+	want := []string{"desktop/cmd/lys-docthumb/", "desktop/dochelper/goenv.json", "shell/cmd/xdg-open/", "wm/cmd/lys-wm/"}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("distPaths = %q, %v; want %q", got, err, want)
+	}
+}
+
+func TestADistRecipeThatBuildsNoPackageOrBuildsOutsideIsRefused(t *testing.T) {
+	for justfile, want := range map[string]string{
+		"build:\n    go build ./...\n":                             "has no dist recipe",
+		"dist:\n    go tool install-icons dist\n":                  "builds no Go package through go-build or go-build-in",
+		"dist:\n    just go-build dist\n":                          "runs go-build with no package",
+		"dist:\n    just go-build-in\n":                            "runs go-build-in with no environment file",
+		"dist:\n    just go-build dist cmd/x\n":                    `builds "cmd/x", which is no path relative to wm/`,
+		"dist:\n    just go-build dist ../../elsewhere/cmd/x\n":    "outside the repository",
+		"dist:\n    just go-build-in /etc/env.json dist ./cmd/x\n": `builds "/etc/env.json"`,
+	} {
+		if _, err := distPaths("wm", justfile); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("distPaths(%q) = %v, want an error saying %s", justfile, err, want)
+		}
+	}
+}
+
+func TestDistInputsReadEveryPackagedComponentsJustfileAndCheckThePathsExist(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"a/justfile":      "dist:\n    just go-build dist ./cmd/a ../b/cmd/tool\n",
+		"a/cmd/a/a.go":    "package main\n",
+		"b/cmd/tool/t.go": "package main\n",
+		"c/justfile":      "dist:\n    just go-build dist ./cmd/gone\n",
+	})
+	cfg := Config{Components: map[string]Component{"a": {Package: true}, "b": {}}}
+	got, err := distInputs(root, cfg)
+	if err != nil || !reflect.DeepEqual(got, map[string][]string{"a": {"a/cmd/a/", "b/cmd/tool/"}}) {
+		t.Errorf("distInputs = %q, %v", got, err)
+	}
+	cfg.Components["c"] = Component{Package: true}
+	cfg.Components["d"] = Component{Package: true}
+	_, err = distInputs(root, cfg)
+	wantErrors(t, err, []string{"c/justfile's dist recipe builds from c/cmd/gone/", "d is packaged, but its justfile does not read"})
+}
+
+// A change to a binary a package ships reruns that package's jobs, the
+// binary's own component's or not; a change to a package the binary
+// only imports does not.
+func TestTheRepositorysPackagesRebuildForTheBinariesTheyShip(t *testing.T) {
+	cfg, err := load(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := slices.Sorted(maps.Keys(cfg.Components))
+	for _, tc := range []struct {
+		changed string
+		want    []string
+	}{
+		{"shell/cmd/xdg-open/main.go", []string{"wm"}},
+		{"desktop/cmd/lys-mtp-probe/main.go", []string{"files"}},
+		{"desktop/cmd/lys-mtp-probe/69-lys-mtp.rules", []string{"files"}},
+		{"desktop/cmd/lys-docthumb/main.go", []string{"files", "shell", "viewer"}},
+		{"desktop/dochelper/goenv.json", []string{"files", "shell", "viewer"}},
+		{"wm/cmd/lys-wm/main.go", []string{"wm"}},
+		{"desktop/opener/opener.go", []string{}},
+		{"shell/cmd/xdg-open-helper/main.go", []string{}},
+	} {
+		if got := plan(cfg, names, []string{tc.changed}).Packages; !slices.Equal(got, tc.want) {
+			t.Errorf("a change to %s packages %v, want %v", tc.changed, got, tc.want)
+		}
+	}
+}

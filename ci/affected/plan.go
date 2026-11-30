@@ -96,9 +96,15 @@ type Config struct {
 	StaticGates  []string              `json:"static-gates"`
 	GoJobs       map[Runner][][]Target `json:"go-jobs"`
 	// PackageInputs are the paths a packaged component's archive and
-	// packages are built from, {component} standing for its name: its
-	// package jobs run only when a change touches one of them.
+	// packages are built from, {component} standing for its name, past
+	// what its dist recipe builds: its package jobs run only when a
+	// change touches one of them or of those.
 	PackageInputs []string `json:"package-inputs"`
+	// dist is what each packaged component's dist recipe builds from
+	// beyond PackageInputs, as distInputs derives it: the Go packages
+	// its binaries are, with their slash, and the environment files
+	// they build in.
+	dist map[string][]string
 }
 
 const componentPlaceholder = "{component}"
@@ -664,7 +670,8 @@ func (cfg Config) packaged(name string, changed []string) bool {
 	if !cfg.Components[name].Package {
 		return false
 	}
-	return slices.ContainsFunc(cfg.PackageInputs, func(input string) bool {
+	inputs := slices.Concat(cfg.dist[name], cfg.PackageInputs)
+	return slices.ContainsFunc(inputs, func(input string) bool {
 		path := strings.ReplaceAll(input, componentPlaceholder, name)
 		return slices.ContainsFunc(changed, func(file string) bool { return matches(path, file) })
 	})

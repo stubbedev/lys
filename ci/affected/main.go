@@ -73,6 +73,9 @@ func load(root string) (Config, error) {
 	if err := errors.Join(validate(cfg), checkTree(root, cfg)); err != nil {
 		return Config{}, fmt.Errorf("%s: %w", path, err)
 	}
+	if cfg.dist, err = distInputs(root, cfg); err != nil {
+		return Config{}, fmt.Errorf("%s: %w", path, err)
+	}
 	return cfg, nil
 }
 
