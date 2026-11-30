@@ -9295,12 +9295,14 @@
     ],
     "testImports": [
       "lib/polkit/polkittest",
-      "lib/sockdir"
+      "lib/sockdir",
+      "lib/testhome"
     ],
     "testExternal": [
       "encoding/xml",
       "image",
       "image/png",
+      "os/exec",
       "slices",
       "sync",
       "testing"
@@ -9351,6 +9353,7 @@
       "time"
     ],
     "testImports": [
+      "lib/testhome",
       "settings/internal/wmtest"
     ],
     "testExternal": [
