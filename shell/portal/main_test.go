@@ -8,9 +8,12 @@ import (
 	"github.com/stubbedev/lys/lib/testhome"
 )
 
-// TestMain shortens the wait for an absent shell, which most tests that
-// run without one only pass through.
+// TestMain runs the tests where the host's Nix profiles are empty, for
+// the xdg-desktop-portal they start lists the applications in them, and
+// shortens the wait for an absent shell, which most tests that run
+// without one only pass through.
 func TestMain(m *testing.M) {
+	runWithoutHostProfiles()
 	shellAppearBound = 200 * time.Millisecond
 	os.Exit(testhome.Main(m.Run))
 }
