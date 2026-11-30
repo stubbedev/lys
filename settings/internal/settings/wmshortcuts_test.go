@@ -262,18 +262,18 @@ func TestDeletingAModeOnlyTheOverridesHoldDropsItsKey(t *testing.T) {
 
 func TestTheSearchFindsABindInAModeAndHidesModesWithoutOne(t *testing.T) {
 	tb, _, _, _ := shortcutTableOf(t, modesConfig)
-	tb.filter.SetText("firefox")
+	searchFor(t, tb.filter, "firefox")
 	if tb.group[1].root.Visible() || !tb.group[0].root.Visible() {
 		t.Fatalf("searching a mode's bind shows apps %v, resize %v", tb.group[0].root.Visible(), tb.group[1].root.Visible())
 	}
 	if tb.main.anyShown() {
 		t.Fatal("a bind outside the modes matches firefox")
 	}
-	tb.filter.SetText("resize")
+	searchFor(t, tb.filter, "resize")
 	if !tb.group[1].root.Visible() || !tb.group[1].list.cards[0].root.Visible() {
 		t.Fatal("the mode's name does not find its binds")
 	}
-	tb.filter.SetText("")
+	searchFor(t, tb.filter, "")
 	if !tb.group[0].root.Visible() || !tb.group[1].root.Visible() {
 		t.Fatal("an empty search hides a mode")
 	}

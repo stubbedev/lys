@@ -76,16 +76,16 @@ func TestBindsAreGroupedByWhatTheyAreForAndFoundByWhatTheyDo(t *testing.T) {
 		"frob":    {1},
 		"nothing": nil,
 	} {
-		c.filter.SetText(query)
+		searchFor(t, c.filter, query)
 		if got := shown(); !slices.Equal(got, want) {
 			t.Errorf("%q shows binds %v, want %v", query, got, want)
 		}
 	}
-	c.filter.SetText("close")
+	searchFor(t, c.filter, "close")
 	if got := groupTitles(c); !slices.Equal(got, []string{"Windows"}) {
 		t.Fatalf("filtered, the groups read %q; want only the one with a bind shown", got)
 	}
-	c.filter.SetText("")
+	searchFor(t, c.filter, "")
 	openCard(c, 3)
 	if err := c.fieldSlot(3, "action").set("workspace 2"); err != nil {
 		t.Fatal(err)

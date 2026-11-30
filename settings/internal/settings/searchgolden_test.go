@@ -24,7 +24,7 @@ func searchShot(t *testing.T, size treetest.ReportSize, scroll int, queries ...s
 	w.stack.SetTransition(widget.StackNone, 0)
 	apptheme.New(cfg).Attach(w.root)
 	for _, query := range queries {
-		w.search.SetText(query)
+		searchFor(t, w.search, query)
 		for range 3 {
 			w.root.Arrange(render.Rect{W: size.W, H: size.H})
 		}

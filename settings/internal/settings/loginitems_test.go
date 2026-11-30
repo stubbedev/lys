@@ -630,18 +630,15 @@ func TestEachServiceShowsAStatusDotAndTheFilterNarrowsThemByNameOrDescription(t 
 	if !page.(*loginItems).filterRow.Visible() {
 		t.Fatal("the filter is hidden with three services")
 	}
-	filter.SetText("SYNC")
-	filter.OnSearchChanged("SYNC")
+	searchFor(t, filter, "SYNC")
 	if got := serviceNames(page); !slices.Equal(got, []string{"Syncthing=" + failed}) {
 		t.Fatalf("filtering by description shows %q", got)
 	}
-	filter.SetText("mpd.service")
-	filter.OnSearchChanged("mpd.service")
+	searchFor(t, filter, "mpd.service")
 	if got := serviceNames(page); !slices.Equal(got, []string{"Music Player Daemon=" + running}) {
 		t.Fatalf("filtering by unit name shows %q", got)
 	}
-	filter.SetText("bluetooth")
-	filter.OnSearchChanged("bluetooth")
+	searchFor(t, filter, "bluetooth")
 	if got := serviceNames(page); len(got) != 0 || !slices.Contains(treetest.Labels(page), locale.T().Get("settings-login-services-no-match")) {
 		t.Fatalf("a filter matching nothing shows %q and says %q", got, treetest.Labels(page))
 	}

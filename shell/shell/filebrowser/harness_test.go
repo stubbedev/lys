@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -26,9 +27,13 @@ type fakeWindow struct {
 	focus  widget.Widget
 	// refuse fails every SetFocus, as a window whose surface is gone.
 	refuse error
+	unhost func()
 }
 
-func (w *fakeWindow) Close() { w.closed = true }
+func (w *fakeWindow) Close() {
+	w.closed = true
+	w.unhost()
+}
 
 func (w *fakeWindow) SetFocus(f widget.Widget) error {
 	if w.refuse != nil {
@@ -86,6 +91,7 @@ type harness struct {
 	looks      []*lookWindow
 	lookOutput *app.Output
 	waits      []func()
+	clock      *anim.Clock
 	queue      chan func()
 	qmu        sync.Mutex
 	stopped    bool
@@ -102,7 +108,7 @@ func newHarnessWith(t *testing.T, viewFile string, tweak func(*Deps)) *harness {
 	t.Helper()
 	conf := config.Defaults()
 	conf.Animations.Enabled = false
-	hs := &harness{t: t, root: browsertest.Tree(t), theme: apptheme.New(conf), mounts: vfs.NewMounts(), lookOutput: &app.Output{Name: "DP-1", LogicalW: 1920, LogicalH: 1080}}
+	hs := &harness{t: t, root: browsertest.Tree(t), theme: apptheme.New(conf), mounts: vfs.NewMounts(), lookOutput: &app.Output{Name: "DP-1", LogicalW: 1920, LogicalH: 1080}, clock: new(anim.Clock)}
 	hs.queue = make(chan func(), 256)
 	hs.drained = make(chan struct{})
 	go func() {
@@ -153,7 +159,7 @@ func newHarnessWith(t *testing.T, viewFile string, tweak func(*Deps)) *harness {
 			if hs.openErr != nil {
 				return nil, hs.openErr
 			}
-			w := &fakeWindow{refuse: hs.focusErr}
+			w := &fakeWindow{refuse: hs.focusErr, unhost: widget.Host(s.Root, hs.clock)}
 			hs.windows = append(hs.windows, w)
 			hs.cfg = s
 			return w, nil
@@ -247,10 +253,16 @@ func (hs *harness) do(fn func()) {
 	hs.settle()
 }
 
-// settle waits until no listing is being read and no folder counted,
-// and the loop ran what that queued.
+// settle starts what the laid-out tree launched and ticks the window's
+// animation clock, as a frame does, then
+// waits until no listing is being read and no folder counted, and the
+// loop ran what that queued.
 func (hs *harness) settle() {
 	hs.t.Helper()
+	hs.run(func() {
+		widget.AttachAnimations(hs.clock)
+		hs.clock.Tick(time.Now())
+	})
 	waittest.Until(hs.t, func() bool {
 		var busy bool
 		hs.run(func() { busy = hs.c.Busy() || hs.c.counting > 0 })
@@ -260,7 +272,8 @@ func (hs *harness) settle() {
 }
 
 // open shows a browse as o says, in the tree's root unless o names a
-// folder, and waits for its listing.
+// folder, lays it out as its window does once mapped, and waits for its
+// listing.
 func (hs *harness) open(t *testing.T, o Options) {
 	t.Helper()
 	if o.Folder == "" {
@@ -271,6 +284,7 @@ func (hs *harness) open(t *testing.T, o Options) {
 	if err != nil {
 		t.Fatalf("show the browser: %v", err)
 	}
+	hs.run(func() { lay(hs.cfg.Root, defaultW, defaultH) })
 	hs.settle()
 }
 

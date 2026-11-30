@@ -220,8 +220,7 @@ func TestPickingABrowserWritesItsThreeKeysAtOnceFromOneScan(t *testing.T) {
 		t.Errorf("a category no app opens reads %q, enabled %v", tile.app.Text(), widget.IsEnabled(tile.button))
 	}
 	filter := treetest.First[*widget.SearchEntry](t, w.page)
-	filter.SetText("pdf")
-	filter.OnSearchChanged("pdf")
+	searchFor(t, filter, "pdf")
 	var types []string
 	for _, dd := range treetest.All[*widget.Dropdown](w.page) {
 		if strings.Contains(dd.AccessibleName(), "/") {

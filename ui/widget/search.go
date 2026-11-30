@@ -21,7 +21,7 @@ const searchDelay = 150 * time.Millisecond
 // a clear button while text exists, Esc clearing (an empty field
 // passes Esc on), and OnSearchChanged - the delayed search-changed
 // signal, fired once typing settles for the delay (SetDelay tunes it,
-// zero fires synchronously). The entry's whole public surface rides
+// zero settles on the next frame). The entry's whole public surface rides
 // along through the embedded field; wire the app's search to
 // OnSearchChanged, not OnChanged.
 type SearchEntry struct {
@@ -53,8 +53,9 @@ func NewSearchEntry(face render.Font, sizePx float64, placeholder string) *Searc
 	return s
 }
 
-// SetDelay tunes the search-changed settle time; zero fires
-// synchronously with every change.
+// SetDelay tunes the search-changed settle time; zero settles on the
+// animation clock's next tick, before layout, once however many
+// changes the frame took.
 func (s *SearchEntry) SetDelay(d time.Duration) {
 	s.delay = max(0, d)
 }
@@ -68,27 +69,33 @@ func (s *SearchEntry) textChanged(text string) {
 	} else if s.trailing == nil {
 		s.SetTrailingIcon("edit-clear", s.fontPx(), func() { s.SetText("") })
 	}
-	s.fireChanged(text)
+	s.fireChanged()
 }
 
-// fireChanged delivers the settled signal: immediately for a zero
-// delay, otherwise on the animation clock's completion tick.
-func (s *SearchEntry) fireChanged(text string) {
+// fireChanged schedules the settled signal on the animation clock: the
+// next tick for a zero delay, the delay's completion tick otherwise.
+func (s *SearchEntry) fireChanged() {
 	if s.cancel != nil {
 		s.cancel()
-		s.cancel = nil
 	}
 	if s.delay == 0 {
-		if s.OnSearchChanged != nil {
-			s.OnSearchChanged(text)
-		}
+		s.cancel = anim.Drive(s, func(time.Time) bool {
+			s.settled()
+			return false
+		})
 		return
 	}
 	s.cancel = anim.Start(s, s.delay, func(t float64) {
-		if t >= 1 && s.OnSearchChanged != nil {
-			s.OnSearchChanged(s.Text())
+		if t >= 1 {
+			s.settled()
 		}
 	})
+}
+
+func (s *SearchEntry) settled() {
+	if s.OnSearchChanged != nil {
+		s.OnSearchChanged(s.Text())
+	}
 }
 
 // SearchBar is the slide-down search container: a SearchEntry (the

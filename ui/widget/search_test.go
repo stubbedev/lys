@@ -1,8 +1,10 @@
 package widget
 
 import (
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 	"golang.org/x/image/font/gofont/goregular"
@@ -184,6 +186,46 @@ func TestSearchEntry(t *testing.T) {
 	s.trailingClick(Point{})
 	if s.Text() != "" || s.trailing != nil {
 		t.Errorf("clear click: text=%q trailing=%v", s.Text(), s.trailing)
+	}
+}
+
+func TestZeroDelaySearchSettlesOncePerFrame(t *testing.T) {
+	s := NewSearchEntry(searchFace(t), 14, "find")
+	s.SetDelay(0)
+	clock := new(anim.Clock)
+	t.Cleanup(Host(s, clock))
+	var seen []string
+	s.OnSearchChanged = func(text string) { seen = append(seen, text) }
+	frame := func() { clock.Tick(time.Now()) }
+
+	s.InsertRune('a')
+	s.InsertRune('b')
+	s.InsertRune('c')
+	if len(seen) != 0 {
+		t.Fatalf("the search ran before the frame: %q", seen)
+	}
+	frame()
+	if !slices.Equal(seen, []string{"abc"}) {
+		t.Fatalf("three keys in one frame searched %q, want once for abc", seen)
+	}
+	frame()
+	if len(seen) != 1 {
+		t.Fatalf("a frame without a change searched again: %q", seen)
+	}
+
+	s.KeyAction(KeyLeft, 0)
+	s.KeyAction(KeyHome, ModShift)
+	s.KeyAction(KeyEnd, 0)
+	s.SelectAll()
+	frame()
+	if len(seen) != 1 {
+		t.Fatalf("caret and selection moves searched: %q", seen)
+	}
+
+	s.InsertRune('d')
+	frame()
+	if !slices.Equal(seen, []string{"abc", "d"}) {
+		t.Fatalf("typing over the selection searched %q, want abc then d", seen)
 	}
 }
 

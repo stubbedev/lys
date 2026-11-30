@@ -4,15 +4,25 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
+
+func searchFor(t *testing.T, s *widget.SearchEntry, text string) {
+	t.Helper()
+	clock := new(anim.Clock)
+	defer widget.Host(widget.RootOf(s), clock)()
+	s.SetText(text)
+	clock.Tick(time.Now())
+}
 
 func TestSettingIndexListsEveryRowOfEveryPage(t *testing.T) {
 	sections := layout(config.Defaults(), bothParts)
@@ -104,7 +114,7 @@ func TestSearchJumpsToTheSetting(t *testing.T) {
 	w := newWindow(k, k.store.svc.Config(), (&fakeAfter{}).after)
 	var focused widget.Widget
 	w.focus = func(target widget.Widget) { focused = target }
-	w.search.SetText("tearing mode")
+	searchFor(t, w.search, "tearing mode")
 	if w.stack.Visible() != searchPage {
 		t.Fatalf("typing shows %q, want the results", w.stack.Visible())
 	}
@@ -142,7 +152,7 @@ func TestSearchResultsAreSettingRows(t *testing.T) {
 	w := newWindow(k, cfg, (&fakeAfter{}).after)
 	w.stack.SetTransition(widget.StackNone, 0)
 	apptheme.New(cfg).Attach(w.root)
-	w.search.SetText("scale")
+	searchFor(t, w.search, "scale")
 	w.root.Arrange(render.Rect{W: sweepW, H: sweepH})
 	var met []string
 	checkRowsAreTheRowType(t, searchPage, w.results, func(row rowWidget) { met = append(met, row.asRow().Title()) })
@@ -171,7 +181,7 @@ func TestSearchShowsItsEmptyStateAndEndsOnNavigation(t *testing.T) {
 	k := testKit(t, "")
 	w := newWindow(k, k.store.svc.Config(), (&fakeAfter{}).after)
 	start := w.stack.Visible()
-	w.search.SetText("zqxjv")
+	searchFor(t, w.search, "zqxjv")
 	if !w.results.empty.Visible() || w.results.list.Visible() {
 		t.Fatal("a search without hits shows no empty state")
 	}
@@ -179,11 +189,11 @@ func TestSearchShowsItsEmptyStateAndEndsOnNavigation(t *testing.T) {
 	if w.stack.Visible() != searchPage {
 		t.Fatal("Enter without a hit left the results")
 	}
-	w.search.SetText("")
+	searchFor(t, w.search, "")
 	if w.stack.Visible() != start {
 		t.Fatalf("clearing shows %q, want the page %q", w.stack.Visible(), start)
 	}
-	w.search.SetText("scale")
+	searchFor(t, w.search, "scale")
 	second := otherPage(w, w.pageID)
 	sidebarItem(t, w, second.navKey).ClickAt(widget.Point{})
 	if w.search.Text() != "" || w.pageID != second.id || w.stack.Visible() == searchPage {
@@ -422,7 +432,7 @@ func TestTypingRebindsOnlyTheRowsWhoseHitChanged(t *testing.T) {
 	w := newWindow(k, k.store.svc.Config(), (&fakeAfter{}).after)
 	w.stack.SetTransition(widget.StackNone, 0)
 	arrange := func() { w.root.Arrange(render.Rect{W: windowWidth, H: windowHeight}) }
-	w.search.SetText("d")
+	searchFor(t, w.search, "d")
 	arrange()
 	shown := func() []string {
 		var out []string
@@ -435,7 +445,7 @@ func TestTypingRebindsOnlyTheRowsWhoseHitChanged(t *testing.T) {
 	}
 	for _, q := range []string{"di", "dis", "disp", "displ", "display"} {
 		before, built, rebound := slices.Clone(w.results.hits[:w.results.bound]), w.results.built, w.results.rebound
-		w.search.SetText(q)
+		searchFor(t, w.search, q)
 		arrange()
 		changed := 0
 		for i, h := range w.results.hits[:min(len(before), w.results.bound)] {
@@ -459,7 +469,7 @@ func TestTypingRebindsOnlyTheRowsWhoseHitChanged(t *testing.T) {
 			}
 		}
 	}
-	w.search.SetText("")
+	searchFor(t, w.search, "")
 	if w.results.bound != 0 || len(shown()) != 0 {
 		t.Errorf("the closed search keeps %d rows bound", w.results.bound)
 	}
@@ -474,7 +484,7 @@ func TestOnlyTheResultRowsInViewExistAndFocusScrollsThroughThem(t *testing.T) {
 	w := newWindow(k, k.store.svc.Config(), (&fakeAfter{}).after)
 	w.stack.SetTransition(widget.StackNone, 0)
 	arrange := func() { w.root.Arrange(render.Rect{W: windowWidth, H: windowHeight}) }
-	w.search.SetText("e")
+	searchFor(t, w.search, "e")
 	arrange()
 	r := w.results
 	if len(r.hits) != searchLimit || r.bound == 0 || r.bound >= len(r.hits) {

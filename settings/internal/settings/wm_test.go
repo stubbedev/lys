@@ -522,15 +522,15 @@ func TestBindsAreCardsWithAFilter(t *testing.T) {
 	if len(c.cards) != 2 || c.cards[1].title.Text() != "fullscreen" {
 		t.Fatalf("%d cards, the second titled %q", len(c.cards), c.cards[1].title.Text())
 	}
-	c.filter.SetText("full")
+	searchFor(t, c.filter, "full")
 	if c.cards[0].root.Visible() || !c.cards[1].root.Visible() {
 		t.Fatal("the filter shows the kill bind or hides the fullscreen one")
 	}
-	c.filter.SetText("locked super")
+	searchFor(t, c.filter, "locked super")
 	if c.cards[0].root.Visible() || !c.cards[1].root.Visible() {
 		t.Fatal("every word must match some value, a flag included")
 	}
-	c.filter.SetText("")
+	searchFor(t, c.filter, "")
 	if !c.cards[0].root.Visible() {
 		t.Fatal("an empty filter hides cards")
 	}
