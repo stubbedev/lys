@@ -131,22 +131,76 @@ func TestAGoodOrUnjudgedSleepRaisesNothing(t *testing.T) {
 func TestTheFirstReportsAreNotNews(t *testing.T) {
 	var seen sleepreport.Seen
 	bad := night(0, sleep.DepthShallow, sleep.Drew(1400))
-	seen, _, tell := seen.Step([]sleep.Report{bad})
-	if tell {
-		t.Fatal("a sleep from before the shell started was told of")
+	seen, told := seen.Step([]sleep.Report{bad})
+	if len(told) != 0 {
+		t.Fatalf("a sleep from before the shell started was told of: %+v", told)
 	}
-	if _, _, tell := seen.Step([]sleep.Report{bad}); tell {
-		t.Error("the same sleep was told of again")
+	if _, told := seen.Step([]sleep.Report{bad}); len(told) != 0 {
+		t.Errorf("the same sleep was told of again: %+v", told)
 	}
 	later := night(1, sleep.DepthShallow, sleep.Drew(1400))
-	if _, r, tell := seen.Step([]sleep.Report{bad, later}); !tell || !r.Slept.Equal(later.Slept) {
-		t.Errorf("a new sleep that drained is told: %v %+v", tell, r)
+	if _, told := seen.Step([]sleep.Report{bad, later}); len(told) != 1 || !told[0].Slept.Equal(later.Slept) {
+		t.Errorf("a new sleep that drained is told alone: %+v", told)
 	}
 	var empty sleepreport.Seen
-	empty, _, _ = empty.Step(nil)
-	if _, _, tell := empty.Step([]sleep.Report{later}); !tell {
-		t.Error("the first sleep after an empty list was not told of")
+	empty, _ = empty.Step(nil)
+	if _, told := empty.Step([]sleep.Report{later}); len(told) != 1 {
+		t.Errorf("the first sleep after an empty list was told as %+v", told)
 	}
+}
+
+func split(day int, first, second sleep.Report) (sleep.Report, sleep.Report) {
+	from := slept.Add(time.Duration(day) * 24 * time.Hour)
+	first.Slept, first.Woke = from, from.Add(6*time.Hour)
+	second.Slept, second.Woke = from.Add(6*time.Hour+time.Minute), from.Add(8*time.Hour)
+	return first, second
+}
+
+func TestEveryReportPublishedTogetherIsJudgedOnItsOwn(t *testing.T) {
+	old := night(0, sleep.DepthDeep, sleep.Drew(90))
+	var seen sleepreport.Seen
+	seen, _ = seen.Step([]sleep.Report{old})
+	cases := []struct {
+		name          string
+		first, second sleep.Report
+		want          int
+	}{
+		{"the long first stretch drained", night(0, sleep.DepthShallow, sleep.Drew(1400)), night(0, sleep.DepthDeep, sleep.Drew(90)), 1},
+		{"both drained", night(0, sleep.DepthShallow, sleep.Drew(1400)), night(0, sleep.DepthShallow, sleep.Drew(1200)), 2},
+		{"neither drained", night(0, sleep.DepthDeep, sleep.Drew(90)), night(0, sleep.DepthShallow, sleep.Drain{}), 0},
+	}
+	for _, c := range cases {
+		first, second := split(1, c.first, c.second)
+		next, told := seen.Step([]sleep.Report{old, first, second})
+		if len(told) != c.want {
+			t.Errorf("%s: told %d, want %d: %+v", c.name, len(told), c.want, told)
+		}
+		if len(told) > 0 && !told[0].Slept.Equal(first.Slept) {
+			t.Errorf("%s: first told %+v, want the first stretch", c.name, told[0])
+		}
+		if _, again := next.Step([]sleep.Report{old, first, second}); len(again) != 0 {
+			t.Errorf("%s: told again %+v", c.name, again)
+		}
+	}
+}
+
+func TestAFailedHibernationsTwoReportsAreBothToldOfOnce(t *testing.T) {
+	old := night(0, sleep.DepthDeep, sleep.Drew(90))
+	r, m := start(t, []sleep.Report{old})
+	first, second := split(1, night(0, sleep.DepthShallow, sleep.Drew(1400)), night(0, sleep.DepthShallow, sleep.Drew(1200)))
+	r.publish(t, []sleep.Report{old, first, second})
+	for _, want := range []sleep.Report{first, second} {
+		got := waittest.For(t, r.n.sent, "a notification")
+		_, body := sleepreport.Message(want)
+		if got.body != body {
+			t.Errorf("body %q, want %q", got.body, body)
+		}
+	}
+	r.release()
+	waittest.Until(t, func() bool { _, running := m.Value(); return !running }, "lys-power gone")
+	r.serve(t, []sleep.Report{old, first, second})
+	waittest.Until(t, func() bool { v, running := m.Value(); return running && len(v) == 3 }, "lys-power back")
+	noSend(t, r.n)
 }
 
 func TestManyBlockersAreBoundedAndCounted(t *testing.T) {

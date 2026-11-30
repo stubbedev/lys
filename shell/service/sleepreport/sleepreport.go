@@ -44,24 +44,33 @@ type Seen struct {
 	known bool
 }
 
-// Step is what was seen after reports, oldest first, and the newest
-// sleep, when it is new and drained the battery. The first list only
-// marks what was seen: a sleep from before the shell started, or
-// before lys-power restarted, is not news.
-func (s Seen) Step(reports []sleep.Report) (Seen, sleep.Report, bool) {
+// Step is what was seen after reports, oldest first, and every sleep
+// published since the last one seen that drained the battery, oldest
+// first, each judged on its own. The first list only marks what was
+// seen: a sleep from before the shell started, or before lys-power
+// restarted, is not news.
+func (s Seen) Step(reports []sleep.Report) (Seen, []sleep.Report) {
 	if len(reports) == 0 {
-		return Seen{woke: s.woke, known: true}, sleep.Report{}, false
+		return Seen{woke: s.woke, known: true}, nil
 	}
 	newest := reports[len(reports)-1]
 	if s.known && !newest.Woke.After(s.woke) {
-		return s, sleep.Report{}, false
+		return s, nil
 	}
 	next := Seen{woke: newest.Woke, known: true}
 	if !s.known {
-		return next, sleep.Report{}, false
+		return next, nil
 	}
-	_, drained := newest.Drained()
-	return next, newest, drained
+	var drained []sleep.Report
+	for _, r := range reports {
+		if !r.Woke.After(s.woke) {
+			continue
+		}
+		if _, ok := r.Drained(); ok {
+			drained = append(drained, r)
+		}
+	}
+	return next, drained
 }
 
 const shownBlockers = 3
@@ -114,7 +123,7 @@ func announcing(m *Monitor) *announcer {
 	a := &announcer{m: m}
 	a.ticks, a.stop = m.Subscribe()
 	if reports, running := m.Value(); running {
-		a.seen, _, _ = a.seen.Step(reports)
+		a.seen, _ = a.seen.Step(reports)
 	}
 	return a
 }
@@ -131,16 +140,19 @@ func (a *announcer) run(ctx context.Context, n Notifier) {
 		if !running {
 			continue
 		}
-		next, r, tell := a.seen.Step(reports)
+		next, drained := a.seen.Step(reports)
 		a.seen = next
-		if !tell {
-			continue
+		for _, r := range drained {
+			a.tell(ctx, n, r)
 		}
-		summary, body := Message(r)
-		call, cancel := context.WithTimeout(ctx, callTimeout)
-		if _, err := n.Send(call, appName, summary, body, icon); err != nil {
-			log.Printf("sleep report: tell of the sleep from %s: %v", r.Slept, err)
-		}
-		cancel()
+	}
+}
+
+func (a *announcer) tell(ctx context.Context, n Notifier, r sleep.Report) {
+	summary, body := Message(r)
+	call, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	if _, err := n.Send(call, appName, summary, body, icon); err != nil {
+		log.Printf("sleep report: tell of the sleep from %s: %v", r.Slept, err)
 	}
 }
