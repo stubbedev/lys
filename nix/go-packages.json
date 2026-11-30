@@ -2798,6 +2798,7 @@
     ],
     "testImports": [
       "lib/logtest",
+      "lib/testhome",
       "lib/userdb/userdbtest"
     ],
     "testExternal": [
@@ -6320,6 +6321,7 @@
     ],
     "testImports": [
       "lib/testbuild",
+      "lib/testhome",
       "lib/userdb/userdbtest"
     ],
     "testExternal": [
@@ -7298,6 +7300,7 @@
       "lib/logind",
       "lib/logind/logindtest",
       "lib/polkit/polkittest",
+      "lib/testhome",
       "lib/userdb/userdbtest",
       "lib/waittest"
     ],
@@ -7329,11 +7332,11 @@
     "testImports": [
       "lib/dbustest",
       "lib/polkit/polkittest",
+      "lib/testhome",
       "lib/waittest",
       "polkit/internal/helper/helpertest"
     ],
     "testExternal": [
-      "os",
       "reflect",
       "strings",
       "sync/atomic",
@@ -7427,6 +7430,7 @@
       "lib/dbustest",
       "lib/logind/logindtest",
       "lib/polkit/polkittest",
+      "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
@@ -7466,6 +7470,7 @@
       "lib/dbustest",
       "lib/polkit",
       "lib/polkit/polkittest",
+      "lib/testhome",
       "lib/third_party/godbus",
       "lib/waittest",
       "polkit/internal/polkit"
@@ -7542,6 +7547,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
@@ -7663,6 +7669,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
@@ -7862,6 +7869,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
@@ -7928,6 +7936,7 @@
     "testImports": [
       "lib/dbustest",
       "lib/dbusx",
+      "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
@@ -8272,7 +8281,8 @@
       "time"
     ],
     "testImports": [
-      "lib/dbustest"
+      "lib/dbustest",
+      "lib/testhome"
     ],
     "testExternal": [
       "errors",
@@ -8349,6 +8359,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
@@ -8391,6 +8402,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/testhome",
       "lib/waittest",
       "secrets/secretstest"
     ],
@@ -8532,6 +8544,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/testhome",
       "lib/waittest",
       "secrets/client",
       "secrets/secretstest"
@@ -8636,6 +8649,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/testhome",
       "secrets/internal/dialogtest"
     ],
     "testExternal": [
@@ -8680,6 +8694,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/testhome",
       "lib/waittest",
       "secrets/client"
     ],
@@ -8793,6 +8808,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/testhome",
       "secrets/client"
     ],
     "testExternal": [
@@ -8845,6 +8861,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
