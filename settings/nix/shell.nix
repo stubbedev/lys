@@ -12,6 +12,8 @@
     devShells.settings = pkgs.mkShell ({
         inputsFrom = [self'.packages.lys-settings];
 
+        shellHook = self.lib.cgoShellHook pkgs;
+
         packages = with pkgs; [
           gopls
           golangci-lint

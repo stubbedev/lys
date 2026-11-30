@@ -12,6 +12,8 @@
     devShells.files = pkgs.mkShell ({
         inputsFrom = [self'.packages.lys-files];
 
+        shellHook = self.lib.cgoShellHook pkgs;
+
         packages = with pkgs; [
           gopls
           golangci-lint

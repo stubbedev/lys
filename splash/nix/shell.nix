@@ -11,6 +11,8 @@
     devShells.splash = pkgs.mkShell {
       inputsFrom = [self'.packages.lys-splash];
 
+      shellHook = self.lib.cgoShellHook pkgs;
+
       packages = with pkgs; [
         gopls
         golangci-lint

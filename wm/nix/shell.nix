@@ -12,6 +12,8 @@
     devShells.wm = pkgs.mkShell {
       inputsFrom = [self'.packages.lys-wm];
 
+      shellHook = self.lib.cgoShellHook pkgs;
+
       packages = with pkgs;
         [
           gopls

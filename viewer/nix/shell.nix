@@ -12,6 +12,8 @@
     devShells.viewer = pkgs.mkShell ({
         inputsFrom = [self'.packages.lys-viewer];
 
+        shellHook = self.lib.cgoShellHook pkgs;
+
         packages = with pkgs; [
           gopls
           golangci-lint

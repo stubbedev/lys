@@ -14,7 +14,15 @@
     gpuTestEnv = (self.lib.gpuDriverEnv pkgs).testEnv;
     gpuTesting = lysGo.componentsImporting "lib/gputest";
     lackingGpuTestEnv = lib.filter (c: lib.any (name: (self'.devShells.${c}.${name} or null) != gpuTestEnv.${name}) (lib.attrNames gpuTestEnv)) gpuTesting;
+    withoutContext = builtins.unsafeDiscardStringContext;
+    cgoShellHook = withoutContext (self.lib.cgoShellHook pkgs);
+    compiling = lib.filter (name: self'.devShells.${name}.stdenv.hasCC) (lib.attrNames self'.devShells);
+    lackingCgoShellHook = lib.filter (name: !lib.hasInfix cgoShellHook (withoutContext (self'.devShells.${name}.shellHook or ""))) compiling;
   in {
+    checks.repository-cgo-shells =
+      if lackingCgoShellHook != []
+      then throw "repository-cgo-shells: the dev shells of ${toString lackingCgoShellHook} have a C compiler but lack nix/cgo-shell-hook.nix's shellHook (self.lib.cgoShellHook), so the go command keys its cgo cache entries on a bare compiler name and reuses objects that load a C library the shell no longer has"
+      else pkgs.writeText "repository-cgo-shells" (lib.concatLines compiling);
     checks.repository-gpu-test-shells =
       if lackingGpuTestEnv != []
       then throw "repository-gpu-test-shells: the dev shells of ${toString lackingGpuTestEnv}, whose tests reach lib/gputest, lack lib/nix/gpu-drivers.nix's testEnv (${toString (lib.attrNames gpuTestEnv)})"

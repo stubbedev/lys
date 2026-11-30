@@ -116,6 +116,7 @@
               EOF
               export FONTCONFIG_FILE="$fontconf"
             ''
+            + self.lib.cgoShellHook pkgs
             + gpuDrivers.shellHook;
         }
         // gpuDrivers.testEnv

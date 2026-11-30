@@ -87,6 +87,7 @@
       ];
       flake.lib = {
         gpuDriverEnv = import ./lib/nix/gpu-drivers.nix;
+        cgoShellHook = import ./nix/cgo-shell-hook.nix;
       };
     };
 }

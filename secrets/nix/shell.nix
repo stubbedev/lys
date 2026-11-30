@@ -1,4 +1,4 @@
-{
+{self, ...}: {
   perSystem = {
     pkgs,
     self',
@@ -6,6 +6,8 @@
   }: {
     devShells.secrets = pkgs.mkShell {
       inputsFrom = [self'.packages.lys-secrets];
+
+      shellHook = self.lib.cgoShellHook pkgs;
 
       packages = with pkgs; [
         gopls
