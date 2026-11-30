@@ -98,6 +98,8 @@ type Box struct {
 	departing []*departure
 	arranged  arrangeStamp
 	shiftable bool
+	// span finds the children a paint's clip meets (boxspan.go).
+	span boxSpan
 }
 
 type arrangeStamp struct {
@@ -179,6 +181,7 @@ func NewBox(axis Axis, spacing, padding int) *Box {
 // box's measure cache drops so the next frame sees the new child.
 func (b *Box) Append(w Widget, expand bool) *Box {
 	b.child = append(b.child, &childEntry{w: w, expand: expand})
+	b.dropSpan()
 	b.InvalidateLayout()
 	restyleChildren(b, len(b.child)-1)
 	return b
@@ -192,6 +195,7 @@ func (b *Box) detachChild(i int) {
 	w := b.child[i].w
 	notifyRemoved(w)
 	b.child = slices.Delete(b.child, i, i+1)
+	b.dropSpan()
 	if !b.depart(w) {
 		clearParents(w)
 	}
@@ -238,6 +242,7 @@ func (b *Box) Clear() {
 		notifyRemoved(w)
 	}
 	b.child = nil
+	b.dropSpan()
 	b.endDepartures()
 	clearParents(ws...)
 	b.InvalidateLayout()
@@ -249,6 +254,7 @@ func (b *Box) Clear() {
 // start, center or end.
 func (b *Box) AppendAligned(w Widget, expand bool, cross Align) *Box {
 	b.child = append(b.child, &childEntry{w: w, expand: expand, cross: cross})
+	b.dropSpan()
 	b.InvalidateLayout()
 	restyleChildren(b, len(b.child)-1)
 	return b
@@ -263,6 +269,7 @@ func (b *Box) InsertAt(i int, w Widget, expand bool) { b.InsertAligned(i, w, exp
 func (b *Box) InsertAligned(i int, w Widget, expand bool, cross Align) {
 	i = min(max(i, 0), len(b.child))
 	b.child = slices.Insert(b.child, i, &childEntry{w: w, expand: expand, cross: cross})
+	b.dropSpan()
 	b.InvalidateLayout()
 	restyleChildren(b, i)
 }
@@ -279,6 +286,7 @@ func (b *Box) Move(from, to int) {
 	}
 	c := b.child[from]
 	b.child = slices.Insert(slices.Delete(b.child, from, from+1), to, c)
+	b.dropSpan()
 	b.InvalidateLayout()
 	restyleChildren(b, min(from, to), max(from, to))
 }
@@ -640,6 +648,7 @@ func (b *Box) Arrange(r render.Rect) {
 	}
 	b.restack(mode)
 	b.settleShiftable(inner)
+	b.settleSpan(mode, inner)
 }
 
 // arrangeBox is the programmatic box layout: the children split the
@@ -767,6 +776,14 @@ func (b *Box) paintBox(cv *render.Canvas, v *style.Values, radii render.Corners)
 
 // paintChildren paints the visible children in stacking order.
 func (b *Box) paintChildren(cv *render.Canvas) {
+	if kids, ok := b.span.within(cv, b); ok {
+		for _, i := range kids {
+			if c := b.child[i]; ownVisible(c.w) {
+				PaintChild(cv, c.w)
+			}
+		}
+		return
+	}
 	for k := range b.child {
 		if c := b.child[b.stackAt(k)]; ownVisible(c.w) {
 			PaintChild(cv, c.w)

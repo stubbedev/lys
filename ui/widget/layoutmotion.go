@@ -36,6 +36,9 @@ const layoutMotionPrecision = 0.1
 // inserted into an already shown parent grows in from no height.
 func (n *node) SetLayoutMotion(m LayoutMotion) {
 	n.layoutMotion = m
+	if b, ok := n.parent.(interface{ dropSpan() }); ok {
+		b.dropSpan()
+	}
 	n.Invalidate()
 }
 

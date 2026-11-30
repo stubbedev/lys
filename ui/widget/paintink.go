@@ -403,6 +403,7 @@ func (n *node) bubbleInk() {
 		return
 	}
 	box, solid, closed := n.inkBox, n.solidBox, n.inkClosed
+	noteKidInk(n.parent, n)
 	for p := n.parent; p != nil; p = parentOf(p) {
 		pn := nodeOf(p)
 		switch {
@@ -413,11 +414,13 @@ func (n *node) bubbleInk() {
 			return
 		case !closed:
 			pn.inkClosed = false
+			noteKidInk(parentOf(p), pn)
 		case pn.inkClips || !pn.inkClosed || (box.Intersect(pn.inkBox) == box && solid.Intersect(pn.solidBox) == solid):
 			return
 		default:
 			pn.inkBox = pn.inkBox.Union(box)
 			pn.solidBox = pn.solidBox.Union(solid)
+			noteKidInk(parentOf(p), pn)
 		}
 	}
 }
