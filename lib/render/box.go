@@ -77,7 +77,14 @@ type BoxShadow struct {
 // side; an inset shadow never paints outside. Callers owe these pixels
 // damage.
 func (s BoxShadow) Extent() Insets {
-	if s.Inset || s.Color.A() == 0 {
+	if s.Color.A() == 0 {
+		return Insets{}
+	}
+	return s.reach()
+}
+
+func (s BoxShadow) reach() Insets {
+	if s.Inset {
 		return Insets{}
 	}
 	reach := s.Spread + s.Blur
@@ -757,8 +764,12 @@ func shadowGeometryOf(w, h int, radii Corners, s BoxShadow, num, denom int) shad
 		sb, _ := g.shape(1)
 		span = frect{sb.x0 - g.reach, sb.y0 - g.reach, sb.x1 + g.reach, sb.y1 + g.reach}
 	}
-	g.x0, g.y0 = int(math.Floor(float64(span.x0))), int(math.Floor(float64(span.y0)))
-	g.w, g.h = int(math.Ceil(float64(span.x1)))-g.x0, int(math.Ceil(float64(span.y1)))-g.y0
+	ext := s.reach()
+	x0 := max(int(math.Floor(float64(span.x0))), -divFloor(ext.Left*num, denom))
+	y0 := max(int(math.Floor(float64(span.y0))), -divFloor(ext.Top*num, denom))
+	x1 := max(x0, min(int(math.Ceil(float64(span.x1))), w+divFloor(ext.Right*num, denom)))
+	y1 := max(y0, min(int(math.Ceil(float64(span.y1))), h+divFloor(ext.Bottom*num, denom)))
+	g.x0, g.y0, g.w, g.h = x0, y0, x1-x0, y1-y0
 	return g
 }
 
