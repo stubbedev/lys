@@ -111,10 +111,10 @@ func TestSpeakerIconChoices(t *testing.T) {
 		state config.IconState
 	}{
 		{"0%", speaker{0, false}, "volume", config.SpeakerLow},
-		{"34%", speaker{34, false}, "volume", config.SpeakerLow},
-		{"35%", speaker{35, false}, "volume-1", config.SpeakerMedium},
-		{"67%", speaker{67, false}, "volume-1", config.SpeakerMedium},
-		{"68%", speaker{68, false}, "volume-2", config.SpeakerHigh},
+		{"33%", speaker{33, false}, "volume", config.SpeakerLow},
+		{"34%", speaker{34, false}, "volume-1", config.SpeakerMedium},
+		{"66%", speaker{66, false}, "volume-1", config.SpeakerMedium},
+		{"67%", speaker{67, false}, "volume-2", config.SpeakerHigh},
 		{"100%", speaker{100, false}, "volume-2", config.SpeakerHigh},
 		{"muted", speaker{80, true}, "volume-x", config.SpeakerMuted},
 	}, func(c *config.Config, s speaker) config.IconChoice {

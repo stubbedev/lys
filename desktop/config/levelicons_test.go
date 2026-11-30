@@ -22,9 +22,12 @@ func TestLevelIndexFloor(t *testing.T) {
 	}
 }
 
+// The volume spans 1-33%, 34-66% and 67-100% over three icons, as the
+// speaker-icons doc says, and two icons split at 50%.
 func TestLevelIndexSpan(t *testing.T) {
 	for _, tc := range []struct{ percent, n, want int }{
-		{0, 3, 0}, {1, 3, 0}, {15, 3, 0}, {33, 3, 0}, {34, 3, 0}, {50, 3, 1}, {67, 3, 1}, {68, 3, 2}, {100, 3, 2}, {100, 2, 1}, {5, 0, 0},
+		{-5, 3, 0}, {0, 3, 0}, {1, 3, 0}, {33, 3, 0}, {34, 3, 1}, {35, 3, 1}, {66, 3, 1}, {67, 3, 2}, {100, 3, 2}, {150, 3, 2},
+		{50, 2, 0}, {51, 2, 1}, {100, 2, 1}, {1, 1, 0}, {100, 1, 0}, {25, 4, 0}, {26, 4, 1}, {75, 4, 2}, {76, 4, 3}, {5, 0, 0},
 	} {
 		if got := levelIndexSpan(tc.percent, tc.n); got != tc.want {
 			t.Errorf("levelIndexSpan(%d, %d) = %d, want %d", tc.percent, tc.n, got, tc.want)
@@ -120,12 +123,12 @@ func TestSpeakerIconSpans(t *testing.T) {
 	}{
 		{0, choice("quiet", SpeakerLow)},
 		{1, choice("quiet", SpeakerLow)},
-		{34, choice("quiet", SpeakerLow)},
-		{35, choice("quiet", SpeakerMedium)},
+		{33, choice("quiet", SpeakerLow)},
+		{34, choice("quiet", SpeakerMedium)},
 		{50, choice("quiet", SpeakerMedium)},
 		{51, choice("loud", SpeakerMedium)},
-		{67, choice("loud", SpeakerMedium)},
-		{68, choice("loud", SpeakerHigh)},
+		{66, choice("loud", SpeakerMedium)},
+		{67, choice("loud", SpeakerHigh)},
 		{100, choice("loud", SpeakerHigh)},
 		{150, choice("loud", SpeakerHigh)},
 	} {
@@ -190,7 +193,7 @@ func TestPlainIconListsKeepTheirNames(t *testing.T) {
 			t.Errorf("backlight at %d%% = %q, want %q", percent, got, want)
 		}
 	}
-	for percent, want := range map[int]string{0: "ld-volume-symbolic", 34: "ld-volume-symbolic", 35: "ld-volume-1-symbolic", 67: "ld-volume-1-symbolic", 68: "ld-volume-2-symbolic"} {
+	for percent, want := range map[int]string{0: "ld-volume-symbolic", 33: "ld-volume-symbolic", 34: "ld-volume-1-symbolic", 66: "ld-volume-1-symbolic", 67: "ld-volume-2-symbolic"} {
 		if got := audio.SpeakerIcon(percent, false).Name; got != want {
 			t.Errorf("speaker at %d%% = %q, want %q", percent, got, want)
 		}

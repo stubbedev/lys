@@ -9,15 +9,16 @@ func levelIndexFloor(percent float64, n int) int {
 	return max(0, min(int(percent/100*float64(n)), n-1))
 }
 
-// levelIndexSpan is the volume's level math: with n icons, 0% takes the
-// first and 1..100% divide the rest evenly, so with n=3 1-33% lands on
-// the first, 34-66% on the second and 67-100% on the third.
+// levelIndexSpan is the volume's level math: 1..100% divide evenly
+// among n icons, icon i taking the percentages up to ceil(100(i+1)/n),
+// so with n=3 1-33% lands on the first, 34-66% on the second and
+// 67-100% on the third; 0% and below take the first, above 100% the
+// last.
 func levelIndexSpan(percent int, n int) int {
 	if n <= 0 || percent <= 0 {
 		return 0
 	}
-	step := 100.0 / float64(n)
-	return min(int((float64(percent)-1)/step), n-1)
+	return (min(percent, 100)*n+99)/100 - 1
 }
 
 // SignalIndex is which of numIcons a signal strength percentage takes,
