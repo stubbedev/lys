@@ -458,6 +458,11 @@ func (c *Compositor) mapped(t toplevel, id wm.WindowID, swallow bool) (wm.State,
 		o.Output, o.Workspace, o.Scratchpad, o.Swallow, o.Rect = name, 0, "", 0, rect
 		return c.wm.Open(id, o)
 	}
+	if float && o.Workspace == 0 && o.Output == "" && o.Scratchpad == "" && o.Swallow == 0 && c.windowOf(t.parent()) == nil {
+		if out := c.outputAt(c.cursor); out != nil {
+			o.Output = out.Backend().Name()
+		}
+	}
 	if float {
 		opened, err := c.wm.Open(id, o)
 		if err != nil {

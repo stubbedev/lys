@@ -76,6 +76,50 @@ func TestAnOutputRuleOpensTheWindowOnThatOutput(t *testing.T) {
 	h.settled(c, "side on the second output, focused", func(w ipc.Window) bool { return w.Output == "HEADLESS-2" && w.Focused && w.Stack != nil }, "side")
 }
 
+func (h *Harness) pointerOnOutput(i int) {
+	h.t.Helper()
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		p := b.Pointer()
+		return errors.Join(p.MoveTo(b.Outputs()[i], 0.1, 0.1), p.Frame())
+	})
+}
+
+func TestANewFloatingWindowOpensOnTheWorkspaceOfTheOutputItIsCentredOn(t *testing.T) {
+	t.Parallel()
+	h := StartWith(t, ruled(), small, small)
+	c := testclient.Connect(t, h.Socket())
+	c.DispatchUntil("base to map", c.Window("base", fillGreen).Mapped)
+	h.settled(c, "base focused on the first output", func(w ipc.Window) bool { return w.Output == "HEADLESS-1" && w.Focused }, "base")
+	size := image.Pt(60, 40)
+	second := ipc.RectOf(wm.Centered(image.Rect(160, 0, 320, 100), size))
+	first := ipc.RectOf(wm.Centered(image.Rect(0, 0, 160, 100), size))
+
+	h.pointerOnOutput(1)
+	there := c.WindowWith("there", testclient.Fill(0, 0, 0xff), fixedSize(size))
+	c.DispatchUntil("there to map", there.Mapped)
+	var on ipc.Window
+	h.settled(c, "there centred on the second output, on its workspace, focused", func(w ipc.Window) bool {
+		on = w
+		return w.Floating && w.Rect == second && w.Output == "HEADLESS-2" && w.Focused && w.Stack != nil
+	}, "there")
+	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
+		if b, ok := windowNamed(comp, "base"); !ok || b.Workspace == on.Workspace {
+			t.Errorf("there joined workspace %d, the first output's %d", on.Workspace, b.Workspace)
+		}
+		return nil
+	})
+
+	h.pointerOnOutput(0)
+	here := c.WindowWith("here", testclient.Fill(0, 0, 0xff), fixedSize(size))
+	c.DispatchUntil("here to map", here.Mapped)
+	h.settled(c, "here centred on the first output, on its workspace", func(w ipc.Window) bool {
+		return w.Floating && w.Rect == first && w.Output == "HEADLESS-1" && w.Focused && w.Stack != nil
+	}, "here")
+	h.settled(c, "there left on the second output", func(w ipc.Window) bool {
+		return w.Output == "HEADLESS-2" && w.Workspace == on.Workspace && w.Stack != nil
+	}, "there")
+}
+
 func TestAFocusFalseRuleOpensTheWindowBehindTheFocusedOne(t *testing.T) {
 	t.Parallel()
 	no := false
