@@ -5386,6 +5386,7 @@
     ],
     "testExternal": [
       "reflect",
+      "strconv",
       "strings",
       "testing"
     ]
