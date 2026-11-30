@@ -84,3 +84,27 @@ func TestEntryOnChanged(t *testing.T) {
 		}
 	})
 }
+
+// An entry or a spin button given its text before any layout styles
+// and measures nothing for it (#577): a settings page builds hundreds
+// of them, and the pan to the caret waits for the bounds the first
+// arrange gives, which then shows the caret at the end of a text wider
+// than the field.
+func TestAnEntryGivenTextBeforeLayoutStylesNothing(t *testing.T) {
+	face := entryFace(t)
+	e := NewEntry(face, 13, render.RGB(255, 255, 255))
+	e.SetTrailingIcon("edit-clear-symbolic", 13, func() {})
+	e.SetText("a text far wider than the field it is shown in")
+	spin := NewSpinButton(face, 13, render.RGB(255, 255, 255), 0, 1000, 1, 2)
+	spin.SetValue(512)
+	for _, w := range []Widget{e, spin} {
+		if got := RestyleCount(w); got != 0 {
+			t.Errorf("%T given its text before a layout styled %d widgets, want none", w, got)
+		}
+	}
+	SizeWithin(e, Size{W: 80, H: 30})
+	e.Arrange(render.Rect{W: 80, H: 30})
+	if e.ScrollX() == 0 {
+		t.Error("the entry laid out narrower than its text keeps its start in view, want it panned to the caret at the end")
+	}
+}

@@ -1017,6 +1017,10 @@ func (e *Entry) panToCaret() {
 	if e.face == nil {
 		return
 	}
+	if e.bounds.W <= 0 {
+		e.scrollX = 0
+		return
+	}
 	avail := e.innerRect().W
 	if avail <= 0 {
 		e.scrollX = 0
