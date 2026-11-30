@@ -252,6 +252,7 @@
     ],
     "testImports": [
       "desktop/config/internal/schemadoc",
+      "desktop/icons",
       "desktop/resources",
       "lib/logtest",
       "lib/testhome",
@@ -7552,6 +7553,7 @@
     ],
     "external": [
       "fmt",
+      "golang.org/x/sys/unix",
       "os",
       "time"
     ],
@@ -8104,7 +8106,6 @@
       "lib/waittest"
     ],
     "testExternal": [
-      "encoding/json",
       "io",
       "io/fs",
       "path/filepath",
@@ -9516,6 +9517,9 @@
     "external": [
       "sort",
       "strings"
+    ],
+    "testImports": [
+      "desktop/icons"
     ],
     "testExternal": [
       "testing"
