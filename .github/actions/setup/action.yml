@@ -75,7 +75,7 @@ runs:
       shell: bash
       run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
-    - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+    - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       with:
         github_access_token: ${{ inputs.github-token }}
         extra_nix_config: |
@@ -84,7 +84,7 @@ runs:
           always-allow-substitutes = true
           max-jobs = ${{ inputs.substitute-only == 'true' && '0' || 'auto' }}
 
-    - uses: stubbedev/xilo@b48c60917a4472a527f463995ad62e9ea0addf18 # v2.0.0
+    - uses: stubbedev/xilo@e23c96316500d2e4b668f20313ef3c76e103b5d9 # v2.0.2
       with:
         url: https://xilos.dev
         cache: stubbedev/main

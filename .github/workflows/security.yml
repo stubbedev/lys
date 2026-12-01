@@ -24,6 +24,6 @@ jobs:
       contents: read
       pull-requests: read
       security-events: write
-    uses: stubbedev/lys-ci/.github/workflows/security.yml@ef230c6c7cb569cac3cb55dc727a45d496f727d4
+    uses: stubbedev/lys-ci/.github/workflows/security.yml@da3b6d13484c3cb7245cd58544216beb4d72ea08
     with:
       bounded-timeouts: true
