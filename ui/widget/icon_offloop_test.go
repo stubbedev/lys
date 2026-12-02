@@ -305,3 +305,42 @@ func TestRetintReadsNothingAndAllocatesLittle(t *testing.T) {
 		})
 	}
 }
+
+func paintTreeAt(w Widget, size, num, denom int) {
+	dev := (size*num + denom - 1) / denom
+	cv := render.NewScaled(make([]byte, render.Stride(dev)*dev), render.Stride(dev), dev, dev, num, denom)
+	SizeWithin(w, Size{W: size, H: size})
+	w.Arrange(render.Rect{W: size, H: size})
+	w.Paint(cv)
+}
+
+func TestAStyleAnchoredTreeOwesItsOwnIcons(t *testing.T) {
+	f := newFakeInvoker(t)
+	iconTree(t)
+	window := NewBox(Column, 0, 0)
+	anchor := NewBox(Column, 0, 0)
+	window.Append(anchor, false)
+	SetStyleRoot(window)
+	content := NewBox(Column, 0, 0)
+	content.Append(NewThemeIcon("flag", 16), false)
+	SetStyleAnchor(content, anchor)
+
+	paintTreeAt(content, 16, 3, 2)
+	if owed := TreeAssetsOwed(content); owed != 1 {
+		t.Errorf("the anchored tree owes %d icons while its icon decodes, want 1", owed)
+	}
+	if owed := TreeAssetsOwed(window); owed != 0 {
+		t.Errorf("the tree it is anchored to owes %d icons for it, want 0", owed)
+	}
+	settleAssets(t, f)
+	if a, b := TreeAssetsOwed(content), TreeAssetsOwed(window); a != 0 || b != 0 {
+		t.Errorf("once the icon landed the anchored tree owes %d and its anchor's %d, want none", a, b)
+	}
+
+	anchor.Append(NewThemeIcon("flag", 16), false)
+	paintTreeAt(window, 16, 5, 4)
+	if a, b := TreeAssetsOwed(window), TreeAssetsOwed(content); a != 1 || b != 0 {
+		t.Errorf("an icon of the window's own tree is owed %d by the window and %d by the anchored tree, want 1 and 0", a, b)
+	}
+	settleAssets(t, f)
+}

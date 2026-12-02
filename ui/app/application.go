@@ -1153,6 +1153,7 @@ func (a *Application) tick(step func() error, now time.Time) error {
 	}
 	for _, op := range a.openPopovers {
 		consider(op.tip.next())
+		consider(op.firstFrameDeadline())
 		consider(op.painter.Deadline())
 		if op.tip.painter != nil {
 			consider(op.tip.painter.Deadline())

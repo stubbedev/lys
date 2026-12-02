@@ -1352,7 +1352,7 @@ const (
 	firstFrameAssetLimit = time.Second
 )
 
-// firstFrameHold is a window's wait for its first frame's assets: when
+// firstFrameHold is a surface's wait for its first frame's assets: when
 // the first usable pass came, how many assets the tree owed at the last
 // pass, and when the wait ends unless another lands.
 type firstFrameHold struct {
@@ -1361,11 +1361,17 @@ type firstFrameHold struct {
 }
 
 func (w *hostWindow) holdsFirstFrame(now time.Time) bool {
+	return !w.shown && w.firstFrame.holds(now, w.assetsOwed())
+}
+
+func (w *hostWindow) firstFrameDeadline() (time.Time, bool) {
 	if w.shown {
-		return false
+		return time.Time{}, false
 	}
-	owed := w.assetsOwed()
-	h := &w.firstFrame
+	return w.firstFrame.deadline(w.assetsOwed())
+}
+
+func (h *firstFrameHold) holds(now time.Time, owed int) bool {
 	switch {
 	case h.since.IsZero():
 		h.since, h.until = now, now.Add(firstFrameStall)
@@ -1379,11 +1385,11 @@ func (w *hostWindow) holdsFirstFrame(now time.Time) bool {
 	return owed > 0 && now.Before(h.until)
 }
 
-func (w *hostWindow) firstFrameDeadline() (time.Time, bool) {
-	if w.shown || w.firstFrame.since.IsZero() || w.assetsOwed() == 0 {
+func (h *firstFrameHold) deadline(owed int) (time.Time, bool) {
+	if h.since.IsZero() || owed == 0 {
 		return time.Time{}, false
 	}
-	return w.firstFrame.until, true
+	return h.until, true
 }
 
 func (w *hostWindow) assetsOwed() int {

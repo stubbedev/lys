@@ -37,6 +37,7 @@ func (f *fakePopSurface) Side() Gravity     { return f.side }
 func (f *fakePopSurface) CatchAll(on bool)  { f.catchAll = on }
 
 func (f *fakePopSurface) Destroyed() bool            { return f.destroyed }
+func (f *fakePopSurface) EnsureUsable() error        { return nil }
 func (f *fakePopSurface) Dismissed() bool            { return f.dismissed }
 func (f *fakePopSurface) MarkFrame()                 { f.frames++ }
 func (f *fakePopSurface) RequestedSize() (int, int)  { return f.w, f.h }
@@ -68,6 +69,7 @@ func (f *fakePopPainter) Pass(time.Time) (bool, error)    { f.passes++; return t
 func (f *fakePopPainter) Deadline() (time.Time, bool)     { return time.Time{}, false }
 func (f *fakePopPainter) TakeFrame() (uint32, bool, bool) { return 0, false, false }
 func (f *fakePopPainter) Close()                          { f.closes++ }
+func (f *fakePopPainter) Shown() bool                     { return false }
 func (f *fakePopPainter) SetContentFade(alpha float64) bool {
 	if f.canFade {
 		f.fades = append(f.fades, alpha)

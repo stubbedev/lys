@@ -224,6 +224,7 @@ func (pc *Painter) Pass(now time.Time) (bool, error) {
 		pc.w, pc.h = w, h
 		pc.damage.Full(render.Rect{W: w, H: h})
 	}
+	pc.p.enterIfDue()
 	committed, live, err := pc.frame()
 	if !committed || err != nil {
 		return live, err
@@ -473,6 +474,9 @@ func (pc *Painter) paint(b *buffer.Buffer, carry []gpu.Carry, regions []render.R
 	}
 	return outcome, nil
 }
+
+// Shown reports whether the popup has committed its first frame.
+func (pc *Painter) Shown() bool { return pc.mapped }
 
 // Deadline is when a frame the pacer holds starts, false while none is
 // held.

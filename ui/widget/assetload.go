@@ -159,6 +159,20 @@ func owe(root *node) (settle func()) {
 	return func() { root.owedAssets-- }
 }
 
+// assetRootOf is the root whose count n's assets land on: its style
+// root, short of any style anchor, so a tree anchored to another
+// window's widget (a popover's) owes its assets itself.
+func assetRootOf(n *node) *node {
+	for n.parent != nil {
+		p := styleParentNodeOf(n)
+		if p == nil {
+			return n
+		}
+		n = p
+	}
+	return n
+}
+
 // TreeAssetsOwed reports how many icons and images widgets in root's
 // tree have asked for whose answers have yet to land on the loop.
 func TreeAssetsOwed(root Widget) int {

@@ -433,7 +433,7 @@ func TestDetachReachesTheDestroyedSurface(t *testing.T) {
 	}
 }
 
-func TestFirstConfigureStartsTheEnter(t *testing.T) {
+func TestTheFirstFrameStartsTheEnter(t *testing.T) {
 	base := time.Unix(1750000000, 0)
 	t.Cleanup(animclock.SetClock(func() time.Time { return base }))
 	var clock anim.Clock
@@ -454,6 +454,7 @@ func TestFirstConfigureStartsTheEnter(t *testing.T) {
 	if !painter.Owes() {
 		t.Error("the frame a pending popup owes was spent")
 	}
+	p.enterIfDue()
 	if clock.Active() {
 		t.Error("the enter tween started before the configure")
 	}
@@ -462,8 +463,12 @@ func TestFirstConfigureStartsTheEnter(t *testing.T) {
 	if err := p.EnsureUsable(); err != nil {
 		t.Errorf("after the configure: %v", err)
 	}
+	if clock.Active() {
+		t.Fatal("the configure started the enter before the first frame")
+	}
+	p.enterIfDue()
 	if !clock.Active() {
-		t.Fatal("the first configure did not start the enter")
+		t.Fatal("the first frame did not start the enter")
 	}
 	if reveal, _ := p.fx.Visual(); reveal != 0 {
 		t.Errorf("reveal %v at the first frame, want 0", reveal)
@@ -473,15 +478,16 @@ func TestFirstConfigureStartsTheEnter(t *testing.T) {
 		t.Fatal("the enter did not land")
 	}
 	p.HandleSurfaceConfigure(xdg.SurfaceConfigureEvent{Serial: 2})
+	p.enterIfDue()
 	if clock.Active() {
-		t.Error("a later configure restarted the enter")
+		t.Error("a later configure or frame restarted the enter")
 	}
 }
 
-// A popover style of zero duration has the popup at rest at its first
-// configure, before its first frame paints; a long one has it already
-// showing at its From there, still rising; KindStill ignores the style.
-func TestFirstConfigureFollowsThePopoverStyle(t *testing.T) {
+// A popover style of zero duration has the popup at rest as its first
+// frame paints; a long one has it showing at its From there, rising;
+// KindStill ignores the style.
+func TestFirstFrameFollowsThePopoverStyle(t *testing.T) {
 	base := time.Unix(1750000000, 0)
 	t.Cleanup(animclock.SetClock(func() time.Time { return base }))
 	configured := func(kind surfx.Kind, style surfx.Style) (*Popup, *anim.Clock) {
@@ -491,15 +497,16 @@ func TestFirstConfigureFollowsThePopoverStyle(t *testing.T) {
 		p := &Popup{clock: clock}
 		p.fx = surfx.NewCoordinator(clock, kind, p, func() bool { return true })
 		p.HandleSurfaceConfigure(xdg.SurfaceConfigureEvent{Serial: 1})
+		p.enterIfDue()
 		return p, clock
 	}
 	if p, clock := configured(surfx.KindMenu, surfx.Style{From: 0.4}); p.Reveal() != 1 || clock.Active() {
-		t.Errorf("instant popover: reveal %v, tween running %v at the first configure; want rest", p.Reveal(), clock.Active())
+		t.Errorf("instant popover: reveal %v, tween running %v at the first frame; want rest", p.Reveal(), clock.Active())
 	}
 	long := surfx.Style{Enter: surfx.Spec{Duration: time.Hour, Visual: anim.VisualGrow}, From: 0.4}
 	p, clock := configured(surfx.KindMenu, long)
 	if p.Reveal() != 0.4 || !clock.Active() {
-		t.Errorf("long popover: reveal %v, tween running %v at the first configure; want 0.4, rising", p.Reveal(), clock.Active())
+		t.Errorf("long popover: reveal %v, tween running %v at the first frame; want 0.4, rising", p.Reveal(), clock.Active())
 	}
 	clock.Tick(base.Add(30 * time.Minute))
 	if r := p.Reveal(); r <= 0.4 || r >= 1 {

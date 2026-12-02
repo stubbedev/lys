@@ -402,7 +402,7 @@ func (i *Icon) Arrange(r render.Rect) {
 	border, _ := boxRects(boxOf(i.style(i), render.Insets{}), r)
 	i.node.Arrange(border)
 	if root := styleRootOf(&i.node); root.deviceScale != 0 {
-		i.prepare(root.deviceScale, root)
+		i.prepare(root.deviceScale, assetRootOf(&i.node))
 	}
 }
 
@@ -556,7 +556,7 @@ func (i *Icon) resolve(frac uint32, tint Color) {
 	}
 	src, ok := i.peek(box)
 	if !ok {
-		i.request(box, styleRootOf(&i.node))
+		i.request(box, assetRootOf(&i.node))
 		if src, ok = i.peek(box); !ok {
 			i.showNearest(box, tint)
 			return

@@ -899,7 +899,7 @@ func (v *ImageView) prepare(l *eventLoop, shrink int, base image.Image, key stri
 	}
 	job := &imageViewJob{}
 	v.job = job
-	settle := owe(styleRootOf(&v.node))
+	settle := owe(assetRootOf(&v.node))
 	unhold := render.Hold()
 	redraw := func() {
 		if gen == v.gen {

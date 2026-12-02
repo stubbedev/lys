@@ -59,6 +59,7 @@ type Popup struct {
 	h          int32
 	x, y       int32 // the placed position, relative to the parent
 	configured bool
+	entered    bool
 
 	// fx is the dismissal state machine: Dismarking the popup dismissed
 	// seals input and fires OnClosed exactly once, the exit tween keeps
@@ -425,18 +426,27 @@ func (p *Popup) Position() (x, y int, ok bool) {
 func (p *Popup) Gutter() int { return p.gutter }
 
 // HandleSurfaceConfigure completes the configure round. The first one
-// ends the pending state and starts the enter tween mapped-at-progress-0:
-// ApplyVisual(0) lands synchronously here, so the first paint is the
-// hidden or offset first frame, never a flash of the finished surface.
-// Reduced motion collapses the tween and lands at rest inside this call.
+// ends the pending state; the enter starts with the first frame
+// (enterIfDue).
 func (p *Popup) HandleSurfaceConfigure(ev xdg.SurfaceConfigureEvent) {
-	first := !p.configured
 	p.configured = true
 	if p.XdgSurface != nil {
 		_ = p.XdgSurface.AckConfigure(ev.Serial)
 	}
 	p.dirty.Store(true)
-	if first && !p.cfg.NoEnter {
+}
+
+// enterIfDue starts the enter tween as the first frame paints, as a
+// window's does: ApplyVisual lands synchronously, so the first frame
+// is the hidden or offset one, never a flash of the finished surface,
+// and the whole enter plays on screen however long the configure or a
+// held first frame took. Reduced motion lands at rest inside this call.
+func (p *Popup) enterIfDue() {
+	if p.entered || !p.configured {
+		return
+	}
+	p.entered = true
+	if !p.cfg.NoEnter {
 		p.fx.Enter()
 	}
 }
@@ -499,8 +509,8 @@ func (p *Popup) Dismissed() bool { return p != nil && p.fx.Dismissed() }
 // Destroyed reports whether the wire teardown happened.
 func (p *Popup) Destroyed() bool { return p != nil && p.fx.Destroyed() }
 
-// Reveal is how far the popup has entered: 0 until its first
-// configure starts the enter, 1 at rest.
+// Reveal is how far the popup has entered: 0 until its first frame
+// starts the enter, 1 at rest.
 func (p *Popup) Reveal() float64 { return p.fx.Reveal() }
 
 // Size returns the placed popup size.

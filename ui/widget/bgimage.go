@@ -84,7 +84,7 @@ func requestCSSImage(path string, w Widget) {
 	l := currentLoop()
 	var owed func()
 	if n := nodeOf(w); n != nil && l != nil {
-		owed = owe(styleRootOf(n))
+		owed = owe(assetRootOf(n))
 	}
 	loadCSSImage(path, w, l, owed)
 }

@@ -427,7 +427,7 @@ func (im *Image) PasteImage(data []byte, mime string) {
 		return
 	}
 	im.loading = true
-	settle := owe(styleRootOf(&im.node))
+	settle := owe(assetRootOf(&im.node))
 	go func() {
 		img, err := decodeImageData(data, "pasted "+mime)
 		l.invoke(func() {
@@ -481,7 +481,7 @@ func (im *Image) ensureSettled(box render.Rect, fit render.ImageScale) {
 		return
 	}
 	im.loading = true
-	settle := owe(styleRootOf(&im.node))
+	settle := owe(assetRootOf(&im.node))
 	go func() {
 		res := loadImage(src, box, fit)
 		l.invoke(func() {

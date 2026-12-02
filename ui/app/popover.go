@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/lib/xkb"
 
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/popup"
 	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/surfx"
@@ -91,13 +92,16 @@ type PopoverConfig struct {
 	Dismissal PopoverDismissal
 	// Exit, when set, plays the popover's way out whatever closes it
 	// (Esc, a click away, Dismiss): its input and keyboard go at once,
-	// and the surface stays up until Exit calls done. Nil closes through
-	// the popup's own exit tween.
+	// and the surface stays up until Exit calls done. A popover closed
+	// before its first frame closes at once, without Exit. Nil closes
+	// through the popup's own exit tween.
 	Exit func(done func())
 	// OwnMotion is a popover whose content plays its own enter and exit
 	// (Exit), so the toolkit adds none, whatever SetPopoverMotion says:
 	// the surface maps at rest and closes at once. Content must be a
-	// Revealer around the card, so the card moves whole.
+	// Revealer around the card, so the card moves whole. Like every
+	// popover's content motion, it starts with the first frame the
+	// popover commits, after any wait for its icons.
 	OwnMotion bool
 	// MaxWidth and MaxHeight cap the content when measured, in place
 	// of the default ceiling, the largest output's size - a list held
@@ -340,8 +344,8 @@ func (p *Popover) dropCatchers() {
 	}
 }
 
-// Reveal is how far the popover has entered: 0 until the compositor
-// placed it, 1 at rest, between while its enter plays
+// Reveal is how far the popover has entered: 0 until its first frame,
+// 1 at rest, between while its enter plays
 // (SetPopoverMotion). Loop goroutine only.
 func (p *Popover) Reveal() float64 { return p.pop.Reveal() }
 
@@ -721,21 +725,12 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 	// fires, and the surface runs its exit tween before the wire
 	// teardown.
 	p.closeFn = pop.Dismiss
+	var op *openPopover
 	if cfg.Exit != nil {
-		p.closeFn = func() {
-			if !p.taking() {
-				return
-			}
-			p.exiting = true
-			p.dropCatchers()
-			restoreKeys()
-			pop.SealInput()
-			cfg.Exit(pop.Close)
-		}
+		p.closeFn = p.exitThrough(cfg.Exit, pop, restoreKeys, func() bool { return op != nil && op.painter.Shown() })
 	}
 	p.teardown = pop.Close
 	p.pop = pop
-	var op *openPopover
 	fireClosed := func() {
 		if op != nil {
 			op.tip.close()
@@ -774,7 +769,6 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 		painter:    pop.NewPainter(a.sess, a.popupRenderer(), p.frac, keyRoot, widget.Current().Surface),
 		router:     router,
 		keyRoot:    keyRoot,
-		unhost:     widget.Host(cfg.Content, &a.anim),
 		popover:    p,
 		fireClosed: fireClosed,
 		unanchor:   unanchor,
@@ -797,6 +791,31 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 	})
 	a.openPopovers = append(a.openPopovers, op)
 	return p, nil
+}
+
+type exitingSurface interface {
+	SealInput()
+	Close()
+}
+
+// exitThrough is the close of a popover whose content plays its own
+// way out: once shown, input and keyboard go at once and exit plays
+// before surf closes; before its first frame, surf closes at once.
+func (p *Popover) exitThrough(exit func(done func()), surf exitingSurface, restoreKeys func(), shown func() bool) func() {
+	return func() {
+		if !p.taking() {
+			return
+		}
+		if !shown() {
+			surf.Close()
+			return
+		}
+		p.exiting = true
+		p.dropCatchers()
+		restoreKeys()
+		surf.SealInput()
+		exit(surf.Close)
+	}
 }
 
 // fracFor returns host's current 120-based device scale, so popups and
@@ -836,6 +855,7 @@ func (l *LayerWindow) LayerPopupSurface() *wlr.ZwlrLayerSurfaceV1 {
 type popSurface interface {
 	Destroyed() bool
 	Dismissed() bool
+	EnsureUsable() error
 	MarkFrame()
 	// RequestedSize, Gutter and Resize fit the surface to its content.
 	RequestedSize() (int, int)
@@ -861,6 +881,7 @@ type popPainter interface {
 	// SetContentFade hands the compositor the content's own fade,
 	// false where it cannot fade the surface.
 	SetContentFade(alpha float64) bool
+	Shown() bool
 	Close()
 }
 
@@ -886,8 +907,9 @@ type openPopover struct {
 	// origin is where the popup's surface sits in its toplevel's
 	// coordinates, placed once the compositor placed it and its parent
 	// is placed too (shared-element morphs cross surfaces through it).
-	origin widget.Point
-	placed bool
+	origin     widget.Point
+	placed     bool
+	firstFrame firstFrameHold
 }
 
 // popoverAt is the open popover whose content is root, nil when root
@@ -940,8 +962,38 @@ func (op *openPopover) release() {
 	op.painter.Close()
 	op.detach()
 	op.unanchor()
-	op.unhost()
+	if op.unhost != nil {
+		op.unhost()
+	}
 	widget.Detach(op.keyRoot)
+}
+
+// holdsFirstFrame reports whether the popover's first frame waits for
+// the assets its content owes, under a window's rule (firstFrameHold).
+func (op *openPopover) holdsFirstFrame(now time.Time) bool {
+	if op.painter.Shown() || op.pop.EnsureUsable() != nil {
+		return false
+	}
+	return op.firstFrame.holds(now, widget.TreeAssetsOwed(op.keyRoot.content))
+}
+
+func (op *openPopover) firstFrameDeadline() (time.Time, bool) {
+	if op.painter.Shown() {
+		return time.Time{}, false
+	}
+	return op.firstFrame.deadline(widget.TreeAssetsOwed(op.keyRoot.content))
+}
+
+// hostForFirstFrame hosts the content's tree as its first frame is
+// due, as a window hosts its tree as it draws: what the content
+// launched before (its Revealer's enter) starts with that frame, so the
+// whole motion plays on screen however long the configure or a held
+// first frame took.
+func (op *openPopover) hostForFirstFrame(clock *anim.Clock) {
+	if op.unhost != nil || op.pop.EnsureUsable() != nil {
+		return
+	}
+	op.unhost = widget.Host(op.keyRoot.content, clock)
 }
 
 // drivePopovers runs one loop pass over the open popovers: a destroyed
@@ -993,7 +1045,8 @@ func (a *Application) drivePopovers(now time.Time) error {
 			op.fitContent(a.outputs())
 			op.pop.MarkFrame()
 		}
-		if !a.stalled {
+		if !a.stalled && !op.holdsFirstFrame(now) {
+			op.hostForFirstFrame(&a.anim)
 			if _, err := op.painter.Pass(now); err != nil {
 				return fmt.Errorf("app: popover paint: %w", err)
 			}
