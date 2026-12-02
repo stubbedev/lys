@@ -29,8 +29,8 @@ settings-modules-battery-icon-color = Icon Color
 settings-modules-battery-icon-bg-color = Icon Background
     .description = Icon container background color
 
-settings-modules-battery-label-show = Show Label
-    .description = Display percentage label
+settings-modules-battery-label = Label
+    .description = When the label shows beside the icon: always, on hover, or never
 
 settings-modules-battery-label-color = Label Color
     .description = Label text color

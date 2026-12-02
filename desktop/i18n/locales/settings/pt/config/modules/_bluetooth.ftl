@@ -28,8 +28,8 @@ settings-modules-bluetooth-icon-color = Cor do ícone
 settings-modules-bluetooth-icon-bg-color = Fundo do ícone
     .description = Cor de fundo do contentor do ícone
 
-settings-modules-bluetooth-label-show = Mostrar etiqueta
-    .description = Mostrar etiqueta da ligação
+settings-modules-bluetooth-label = Etiqueta
+    .description = Quando a etiqueta aparece junto ao ícone: sempre, ao passar o ponteiro ou nunca
 
 settings-modules-bluetooth-label-color = Cor da etiqueta
     .description = Cor do texto da etiqueta

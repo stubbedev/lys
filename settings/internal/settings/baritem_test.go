@@ -20,14 +20,39 @@ func barItemPaths(s sectionSpec) []string {
 
 func TestTheBarItemSectionHoldsOnlyTheKeysAModuleHas(t *testing.T) {
 	battery := barItemPaths(barItemSection(config.ModuleBattery))
-	for _, want := range []string{"modules.battery.icon-show", "modules.battery.tooltip", "modules.battery.icon-color", "modules.battery.border-color", "modules.battery.left-click", "modules.battery.scroll-down"} {
+	for _, want := range []string{"modules.battery.icon-show", "modules.battery.label", "modules.battery.tooltip", "modules.battery.icon-color", "modules.battery.border-color", "modules.battery.left-click", "modules.battery.scroll-down"} {
 		if !slices.Contains(battery, want) {
 			t.Errorf("battery's bar item lacks %s", want)
 		}
 	}
+	if slices.Contains(battery, "modules.battery.label-show") {
+		t.Error("the battery's bar item edits label-show, which moved to label")
+	}
+	clock := barItemPaths(barItemSection(config.ModuleClock))
+	if !slices.Contains(clock, "modules.clock.label-show") || slices.Contains(clock, "modules.clock.label") {
+		t.Errorf("the clock's bar item holds %v, want its label-show switch and no label mode", clock)
+	}
 	separator := barItemPaths(barItemSection(config.ModuleSeparator))
 	if !slices.Equal(separator, []string{"modules.separator.color"}) {
 		t.Errorf("the separator's bar item holds %v, want its colour alone", separator)
+	}
+}
+
+// A status module's label mode is picked from its three modes and
+// written as the picked one; the default reads hover.
+func TestAStatusModulesLabelModeIsPickedFromItsModes(t *testing.T) {
+	k := testKit(t, "")
+	c, ok := fieldControl(k, k.store, field("modules.battery.label")).(*choiceControl)
+	if !ok {
+		t.Fatal("the battery's label mode is not picked from a list")
+	}
+	values := shownValues(c)
+	if !slices.Equal(values, []string{"always", "hover", "never"}) || values[c.pick.Selected()] != "hover" {
+		t.Fatalf("offers %q with %q selected, want the three modes with hover", values, values[c.pick.Selected()])
+	}
+	pickChoice(c.pick, slices.Index(values, "never"))
+	if v, _ := runtimeValue(t, k, "modules.battery.label"); v != "never" {
+		t.Errorf("picking never wrote %v", v)
 	}
 }
 

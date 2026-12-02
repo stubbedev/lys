@@ -20,8 +20,8 @@ settings-bar-padding = Marge intérieure
 settings-bar-padding-ends = Marge intérieure des extrémités
     .description = Espacement interne aux extrémités de la barre
 
-settings-bar-module-gap = Écart entre modules
-    .description = Espace entre les modules et les groupes sur la barre
+settings-bar-group-spacing = Écart entre groupes
+    .description = Espace entre les éléments de la barre : groupes et modules isolés
 
 settings-bar-location = Position
     .description = Position de la barre sur le bord de l'écran (haut, bas, gauche, droite)
@@ -70,8 +70,8 @@ settings-bar-button-label-weight = Graisse du libellé du bouton
 settings-bar-button-label-padding = Marge intérieure du libellé du bouton
     .description = Marge intérieure autour des libellés des boutons
 
-settings-bar-button-gap = Écart du bouton
-    .description = Espace entre l'icône et le libellé dans les boutons
+settings-bar-module-spacing = Écart entre modules
+    .description = Espace entre les modules d'un groupe, et entre l'icône et le libellé d'un module
 
 settings-bar-button-icon-position = Position de l'icône du bouton
     .description = Placement de l'icône par rapport au libellé (début ou fin)
@@ -92,9 +92,6 @@ settings-bar-button-group-border-width = Épaisseur de la bordure du groupe
 
 settings-bar-button-group-padding = Marge intérieure du groupe
     .description = Marge intérieure au sein des groupes de boutons
-
-settings-bar-group-module-gap = Écart entre modules du groupe
-    .description = Espace entre les modules au sein d'un groupe
 
 settings-bar-button-group-background = Arrière-plan du groupe
     .description = Couleur d'arrière-plan des groupes de boutons
@@ -131,9 +128,6 @@ settings-bar-button-variant = Variante du bouton
 settings-bar-button-rounding = Arrondis du bouton
     .description = Arrondi des coins des boutons de la barre
 
-settings-bar-button-group-module-gap = Écart entre modules du groupe
-    .description = Espace entre les modules au sein d'un groupe
-
 settings-bar-button-group-rounding = Arrondis du groupe
     .description = Arrondi des coins des groupes de boutons
 
@@ -149,6 +143,11 @@ enum-bar-auto-hide-never = Jamais
 enum-bar-auto-hide-always = Toujours
 enum-bar-auto-hide-windows-overlap = Quand des fenêtres la chevauchent
 enum-bar-auto-hide-fullscreen = En plein écran
+
+## LabelMode variants
+enum-label-mode-always = Toujours
+enum-label-mode-hover = Au survol
+enum-label-mode-never = Jamais
 enum-shadow-preset-none = Aucune
 enum-shadow-preset-drop = Portée
 enum-shadow-preset-floating = Flottante

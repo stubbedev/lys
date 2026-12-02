@@ -23,8 +23,8 @@ settings-modules-brightness-icon-color = Icon Color
 settings-modules-brightness-icon-bg-color = Icon Background
     .description = Icon container background color
 
-settings-modules-brightness-label-show = Show Label
-    .description = Display percentage label
+settings-modules-brightness-label = Label
+    .description = When the label shows beside the icon: always, on hover, or never
 
 settings-modules-brightness-label-color = Label Color
     .description = Label text color

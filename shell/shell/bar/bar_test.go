@@ -67,13 +67,13 @@ func TestBarEdgeRejectsAnUnknownLocation(t *testing.T) {
 	barview.Edge("sideways")
 }
 
-// The zone spaces its items by module-gap and a group its modules by
-// the group module gap: box gaps between the items, whatever either
-// is set to.
-func TestZonesSpaceItemsByTheModuleGap(t *testing.T) {
+// The zone spaces its items by the group spacing and a group its
+// modules by the module spacing: box gaps between the items, whatever
+// either is set to.
+func TestZonesSpaceItemsByTheGroupSpacing(t *testing.T) {
 	cfg := config.Defaults()
-	cfg.Bar.ModuleGap = config.Size{Value: 20, Unit: config.SizePixels}
-	cfg.Bar.ButtonGroupModuleGap = config.Size{Value: 3, Unit: config.SizePixels}
+	cfg.Bar.GroupSpacing = config.Size{Value: 20, Unit: config.SizePixels}
+	cfg.Bar.ModuleSpacing = config.Size{Value: 3, Unit: config.SizePixels}
 	layout := config.BarLayout{Monitor: "*", Left: []config.BarItem{
 		{Module: "clock"},
 		{Group: &config.BarGroup{Name: "g", Modules: []config.BarItem{{Module: "clock"}, {Module: "clock"}}}},
@@ -85,11 +85,11 @@ func TestZonesSpaceItemsByTheModuleGap(t *testing.T) {
 		t.Fatalf("start zone holds %d items, want 2", len(items))
 	}
 	if gap := items[1].(*widget.Box).Bounds().X - right(items[0]); gap != 20 {
-		t.Errorf("the items sit %dpx apart, want the 20px module gap", gap)
+		t.Errorf("the items sit %dpx apart, want the 20px group spacing", gap)
 	}
 	modules := items[1].(*widget.Box).Children()
 	if gap := modules[1].(*widget.Box).Bounds().X - right(modules[0]); gap != 3 {
-		t.Errorf("the grouped modules sit %dpx apart, want the 3px group gap", gap)
+		t.Errorf("the grouped modules sit %dpx apart, want the 3px module spacing", gap)
 	}
 }
 

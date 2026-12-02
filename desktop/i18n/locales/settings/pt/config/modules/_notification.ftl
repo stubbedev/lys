@@ -28,8 +28,8 @@ settings-modules-notifications-icon-color = Cor do ícone
 settings-modules-notifications-icon-bg-color = Fundo do ícone
     .description = Cor de fundo do contentor do ícone
 
-settings-modules-notifications-label-show = Mostrar etiqueta
-    .description = Mostrar a etiqueta com o número de notificações
+settings-modules-notifications-label = Etiqueta
+    .description = Quando a etiqueta aparece junto ao ícone: sempre, ao passar o ponteiro ou nunca
 
 settings-modules-notifications-label-color = Cor da etiqueta
     .description = Cor do texto da etiqueta

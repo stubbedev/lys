@@ -32,9 +32,6 @@ func TestComputeStyleDefaults(t *testing.T) {
 	if s.fg != palette.Fg {
 		t.Errorf("fg = %#08x, want fg-default", s.fg)
 	}
-	if s.moduleGap != 8 { // 0.5 * 16 * 1.0
-		t.Errorf("module-gap = %d, want 8", s.moduleGap)
-	}
 	if s.labelPx != 1.04*styling.RemBase {
 		t.Errorf("label px = %v, want the 1.04rem base at multiplier 1.0", s.labelPx)
 	}
@@ -372,11 +369,11 @@ func TestBarPaddingInsetsTheZones(t *testing.T) {
 	}
 }
 
-// button-gap is exactly the gap between the icon and the label, wider
-// or narrower than lys-ui's own, on whichever side button-icon-position
-// puts the icon; the block-prefix variant pads its label instead and
-// keeps no gap.
-func TestBarButtonGapSeparatesIconAndLabel(t *testing.T) {
+// module-spacing is exactly the gap between the icon and the label,
+// wider or narrower than lys-ui's own, on whichever side
+// button-icon-position puts the icon; the block-prefix variant pads its
+// label instead and keeps no gap.
+func TestModuleSpacingSeparatesIconAndLabel(t *testing.T) {
 	for _, tc := range []struct {
 		variant config.BarButtonVariant
 		at      config.IconPosition
@@ -394,7 +391,7 @@ func TestBarButtonGapSeparatesIconAndLabel(t *testing.T) {
 		cfg.Bar = config.PlainBar()
 		cfg.Bar.ButtonVariant = tc.variant
 		cfg.Bar.ButtonIconPosition = tc.at
-		cfg.Bar.ButtonGap = config.Size{Value: tc.gap, Unit: config.SizePixels}
+		cfg.Bar.ModuleSpacing = config.Size{Value: tc.gap, Unit: config.SizePixels}
 		layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: "clock"}}}
 		bar := buildRootOnHeadlessLoop(styledContext(t, cfg), layout, "DP-1")
 		settleBar(bar, widget.Size{W: 1000, H: 1000})
@@ -405,7 +402,7 @@ func TestBarButtonGapSeparatesIconAndLabel(t *testing.T) {
 			gap = icon.X - (label.X + label.W)
 		}
 		if gap != tc.want {
-			t.Errorf("%s, icon %s, button-gap %vpx: icon and label %dpx apart, want %d", tc.variant, tc.at, tc.gap, gap, tc.want)
+			t.Errorf("%s, icon %s, module-spacing %vpx: icon and label %dpx apart, want %d", tc.variant, tc.at, tc.gap, gap, tc.want)
 		}
 	}
 }

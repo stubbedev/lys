@@ -54,11 +54,15 @@ func TestTheBarPagePreviewsTheBarItsDraftDraws(t *testing.T) {
 	if bar.Edge() != widget.BarTop {
 		t.Errorf("the default bar previews on the %v edge, want the top", bar.Edge())
 	}
-	if b := previewedButton(t, bar, "battery"); b.HasClass("icon-only") {
-		t.Fatalf("the default battery previews icon-only: %v", b.Classes())
+	if b := previewedButton(t, bar, "battery"); !b.HasClass("icon-only") || b.LabelShown() {
+		t.Fatalf("the default battery previews %v, label shown %v: want its icon alone at rest", b.Classes(), b.LabelShown())
+	}
+	set(t, k, p, "modules.battery.label", "always")
+	if b := previewedButton(t, previewedBar(t, p), "battery"); b.HasClass("icon-only") || !b.LabelShown() {
+		t.Fatalf("label always previews the battery as %v, label shown %v", b.Classes(), b.LabelShown())
 	}
 	set(t, k, p, "bar.location", "left")
-	set(t, k, p, "modules.battery.label-show", false)
+	set(t, k, p, "modules.battery.label", "never")
 	set(t, k, p, "bar.button-variant", "block-prefix")
 	bar = previewedBar(t, p)
 	if bar.Edge() != widget.BarLeft {
@@ -66,7 +70,7 @@ func TestTheBarPagePreviewsTheBarItsDraftDraws(t *testing.T) {
 	}
 	b := previewedButton(t, bar, "battery")
 	if !b.HasClass("icon-only") || !b.HasClass("block-prefix") {
-		t.Errorf("label-show off under block-prefix previews the battery as %v", b.Classes())
+		t.Errorf("label never under block-prefix previews the battery as %v", b.Classes())
 	}
 }
 

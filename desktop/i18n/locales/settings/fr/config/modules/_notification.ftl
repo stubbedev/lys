@@ -32,8 +32,8 @@ settings-modules-notifications-icon-color = Couleur de l'icône
 settings-modules-notifications-icon-bg-color = Arrière-plan de l'icône
     .description = Couleur d'arrière-plan du conteneur d'icône
 
-settings-modules-notifications-label-show = Afficher le libellé
-    .description = Afficher le libellé du nombre de notifications
+settings-modules-notifications-label = Libellé
+    .description = Quand le libellé s'affiche à côté de l'icône : toujours, au survol ou jamais
 
 settings-modules-notifications-label-color = Couleur du libellé
     .description = Couleur du texte du libellé

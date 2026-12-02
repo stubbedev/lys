@@ -32,8 +32,8 @@ settings-modules-bluetooth-icon-color = Icon Color
 settings-modules-bluetooth-icon-bg-color = Icon Background
     .description = Icon container background color
 
-settings-modules-bluetooth-label-show = Show Label
-    .description = Display connection label
+settings-modules-bluetooth-label = Label
+    .description = When the label shows beside the icon: always, on hover, or never
 
 settings-modules-bluetooth-label-color = Label Color
     .description = Label text color

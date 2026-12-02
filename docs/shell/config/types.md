@@ -674,6 +674,16 @@ Idle timeouts on AC and on battery.
 | `ac` | Timeout on AC power. |
 | `battery` | Timeout on battery. |
 
+## LabelMode {#label-mode}
+
+When a bar module shows its label beside its icon.
+
+| Value | Meaning |
+|---|---|
+| `"always"` | The label always shows beside the icon. |
+| `"hover"` | The icon alone at rest; the label grows out beside it while the pointer is on the module. |
+| `"never"` | The icon alone; the label never shows. |
+
 ## LabelStrategy {#label-strategy}
 
 What identifies each workspace's label.

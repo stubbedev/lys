@@ -32,8 +32,8 @@ settings-modules-notifications-icon-color = Icon Color
 settings-modules-notifications-icon-bg-color = Icon Background
     .description = Icon container background color
 
-settings-modules-notifications-label-show = Show Label
-    .description = Display notification count label
+settings-modules-notifications-label = Label
+    .description = When the label shows beside the icon: always, on hover, or never
 
 settings-modules-notifications-label-color = Label Color
     .description = Label text color

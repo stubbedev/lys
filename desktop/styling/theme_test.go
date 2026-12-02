@@ -51,7 +51,6 @@ func TestThemeCSSMatchesTheGoldens(t *testing.T) {
 	px := d.Bar
 	px.ButtonIconSize = config.Size{Value: 24, Unit: config.SizePixels}
 	px.ButtonLabelPadding = config.Size{Value: 3.5, Unit: config.SizePixels}
-	px.ButtonGap = config.Size{Value: 1.25, Unit: config.SizeMultiplier}
 	px.Scale = 1.3
 
 	rounding := d.Bar

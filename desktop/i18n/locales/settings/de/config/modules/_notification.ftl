@@ -32,8 +32,8 @@ settings-modules-notifications-icon-color = Symbolfarbe
 settings-modules-notifications-icon-bg-color = Symbolhintergrund
     .description = Hintergrundfarbe des Symbolcontainers
 
-settings-modules-notifications-label-show = Beschriftung anzeigen
-    .description = Beschriftung mit der Anzahl der Benachrichtigungen anzeigen
+settings-modules-notifications-label = Beschriftung
+    .description = Wann die Beschriftung neben dem Symbol erscheint: immer, beim Überfahren oder nie
 
 settings-modules-notifications-label-color = Beschriftungsfarbe
     .description = Textfarbe der Beschriftung

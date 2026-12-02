@@ -2,7 +2,9 @@ package config
 
 import "log"
 
-func migrate(tree any) any { return migrateNightlightCoordinates(migrateLogin(tree)) }
+func migrate(tree any) any {
+	return migrateMovedKeys(migrateNightlightCoordinates(migrateLogin(tree)))
+}
 
 const nightlightPath = "modules.nightlight"
 

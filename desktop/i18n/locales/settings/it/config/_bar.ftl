@@ -20,8 +20,8 @@ settings-bar-padding = Spaziatura interna
 settings-bar-padding-ends = Spaziatura alle estremità
     .description = Spaziatura interna alle estremità della barra
 
-settings-bar-module-gap = Distanza tra moduli
-    .description = Distanza tra moduli e gruppi nella barra
+settings-bar-group-spacing = Distanza tra gruppi
+    .description = Distanza tra gli elementi della barra: gruppi e moduli singoli
 
 settings-bar-location = Posizione
     .description = Posizione della barra sul bordo dello schermo (alto, basso, sinistra, destra)
@@ -82,8 +82,8 @@ settings-bar-button-label-weight = Spessore delle etichette dei pulsanti
 settings-bar-button-label-padding = Spaziatura delle etichette dei pulsanti
     .description = Spaziatura attorno alle etichette dei pulsanti
 
-settings-bar-button-gap = Distanza nei pulsanti
-    .description = Distanza tra icona ed etichetta nei pulsanti
+settings-bar-module-spacing = Distanza tra moduli
+    .description = Distanza tra i moduli di un gruppo e tra icona ed etichetta di un modulo
 
 settings-bar-button-icon-position = Posizione dell'icona dei pulsanti
     .description = Posizione dell'icona rispetto all'etichetta (inizio o fine)
@@ -104,9 +104,6 @@ settings-bar-button-group-border-width = Spessore del bordo dei gruppi
 
 settings-bar-button-group-padding = Spaziatura dei gruppi
     .description = Spaziatura interna dei gruppi di pulsanti
-
-settings-bar-group-module-gap = Distanza tra moduli del gruppo
-    .description = Distanza tra i moduli all'interno di un gruppo
 
 settings-bar-button-group-background = Sfondo dei gruppi
     .description = Colore di sfondo dei gruppi di pulsanti
@@ -143,9 +140,6 @@ settings-bar-button-variant = Variante dei pulsanti
 settings-bar-button-rounding = Arrotondamento dei pulsanti
     .description = Arrotondamento degli angoli dei pulsanti della barra
 
-settings-bar-button-group-module-gap = Distanza tra moduli del gruppo
-    .description = Distanza tra i moduli all'interno di un gruppo
-
 settings-bar-button-group-rounding = Arrotondamento dei gruppi
     .description = Arrotondamento degli angoli dei gruppi di pulsanti
 
@@ -161,6 +155,11 @@ enum-bar-auto-hide-never = Mai
 enum-bar-auto-hide-always = Sempre
 enum-bar-auto-hide-windows-overlap = Quando le finestre si sovrappongono
 enum-bar-auto-hide-fullscreen = A schermo intero
+
+## LabelMode variants
+enum-label-mode-always = Sempre
+enum-label-mode-hover = Al passaggio del puntatore
+enum-label-mode-never = Mai
 
 ## ShadowPreset variants
 enum-shadow-preset-none = Nessuna

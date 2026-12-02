@@ -54,8 +54,8 @@ settings-modules-network-icon-color = Couleur de l'icône
 settings-modules-network-icon-bg-color = Arrière-plan de l'icône
     .description = Couleur d'arrière-plan du conteneur d'icône
 
-settings-modules-network-label-show = Afficher le libellé
-    .description = Afficher le libellé de connexion
+settings-modules-network-label = Libellé
+    .description = Quand le libellé s'affiche à côté de l'icône : toujours, au survol ou jamais
 
 settings-modules-network-label-color = Couleur du libellé
     .description = Couleur du texte du libellé

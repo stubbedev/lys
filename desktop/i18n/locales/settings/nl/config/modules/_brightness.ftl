@@ -19,8 +19,8 @@ settings-modules-brightness-icon-color = Pictogramkleur
 settings-modules-brightness-icon-bg-color = Pictogramachtergrond
     .description = Achtergrondkleur van de pictogramhouder
 
-settings-modules-brightness-label-show = Label tonen
-    .description = Percentagelabel tonen
+settings-modules-brightness-label = Label
+    .description = Wanneer het label naast het pictogram verschijnt: altijd, bij aanwijzen of nooit
 
 settings-modules-brightness-label-color = Labelkleur
     .description = Tekstkleur van het label

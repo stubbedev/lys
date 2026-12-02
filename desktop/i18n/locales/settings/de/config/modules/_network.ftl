@@ -54,8 +54,8 @@ settings-modules-network-icon-color = Symbolfarbe
 settings-modules-network-icon-bg-color = Symbolhintergrund
     .description = Hintergrundfarbe des Symbolcontainers
 
-settings-modules-network-label-show = Beschriftung anzeigen
-    .description = Verbindungsbeschriftung anzeigen
+settings-modules-network-label = Beschriftung
+    .description = Wann die Beschriftung neben dem Symbol erscheint: immer, beim Überfahren oder nie
 
 settings-modules-network-label-color = Beschriftungsfarbe
     .description = Textfarbe der Beschriftung

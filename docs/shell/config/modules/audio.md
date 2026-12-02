@@ -32,7 +32,7 @@ bar:
 | `border-show` | bool | `false` | Display border around button. |
 | `icon-show` | bool | `true` | Display the speaker icon. |
 | `tooltip` | bool | `true` | Show the module's state in a tooltip on hover. |
-| `label-show` | bool | `true` | Display the label. |
+| `label` | [`LabelMode`](/shell/config/types#label-mode) | `"hover"` | When the label beside the icon shows the volume; `hover` grows it out while the pointer is on the module. |
 | `format` | string | `"{{ percent }}%"` | Format string for the label. |
 | `label-max-length` | u32 | `0` | Max label characters before truncation with ellipsis. Set to 0 to disable. |
 | `thresholds` | array of [`ThresholdEntry`](/shell/config/types#threshold-entry) | `[]` | Dynamic color thresholds based on the speaker volume percentage. |
@@ -162,7 +162,7 @@ modules:
     tooltip: true
     icon-color: auto
     icon-bg-color: red
-    label-show: true
+    label: hover
     label-color: fg-default
     format: '{{ percent }}%'
     label-max-length: 0

@@ -151,6 +151,8 @@ type BarButton struct {
 	icon     Widget
 	iconAt   IconPosition
 	label    *Label
+	holder   LabelHolder
+	holding  func() bool
 	badge    *Badge
 	vertical bool
 	popover  func() Widget
@@ -167,11 +169,12 @@ const (
 )
 
 // NewBarButton returns a bar button of icon (nil for none) and label
-// (empty for none) in face. Its parts sit border-spacing apart, a
-// theme rule a stylesheet sets either way.
+// (empty for none) in face. Its parts sit border-spacing apart in its
+// box.bar-button-content, a theme rule a stylesheet sets either way.
 func NewBarButton(face render.Font, icon Widget, label string) *BarButton {
 	face = requireFace("widget.NewBarButton", face)
 	row := NewBox(Row, 0, 0)
+	row.AddClass("bar-button-content")
 	b := &BarButton{Button: *NewButton(row, 0, 0), face: face, row: row, icon: icon}
 	b.label = NewLabel(face, Current().TextSize, label, 0)
 	b.AddClass("bar-button")
@@ -202,6 +205,36 @@ func (b *BarButton) SetLabel(s string) {
 // Label is the button's label, for its text, classes and limits.
 func (b *BarButton) Label() *Label { return b.label }
 
+// LabelHolder is a widget built around a BarButton's label that stands
+// in the label's place in the row, a revealer easing it in and out.
+type LabelHolder interface {
+	Widget
+	SetVisible(on bool)
+}
+
+// SetLabelHolder puts holder in the label's place in the row; nil puts
+// the bare label back. The holder shows while the label does and holding
+// reports it having any of the label in view (nil: always), so a holder
+// with nothing in view takes no gap in the row either; SyncLabelHolder
+// follows a change of what holding reports.
+func (b *BarButton) SetLabelHolder(holder LabelHolder, holding func() bool) {
+	b.holder, b.holding = holder, holding
+	b.restack()
+}
+
+// SyncLabelHolder shows the label holder or hides it once its Holding
+// changed.
+func (b *BarButton) SyncLabelHolder() { b.syncLabel() }
+
+// labelPart is what stands in the label's place in the row: the holder,
+// else the label.
+func (b *BarButton) labelPart() Widget {
+	if b.holder != nil {
+		return b.holder
+	}
+	return b.label
+}
+
 // SetBadge shows text in a badge after the label; empty removes it.
 func (b *BarButton) SetBadge(text string) {
 	switch {
@@ -220,9 +253,9 @@ func (b *BarButton) SetBadge(text string) {
 // label, then the badge.
 func (b *BarButton) restack() {
 	b.row.Clear()
-	parts := []Widget{b.icon, b.label}
+	parts := []Widget{b.icon, b.labelPart()}
 	if b.iconAt == IconEnd {
-		parts[0], parts[1] = b.label, b.icon
+		parts[0], parts[1] = parts[1], parts[0]
 	}
 	for _, w := range append(parts, b.badgeWidget()) {
 		if w != nil {
@@ -261,9 +294,13 @@ func (b *BarButton) toggle() {
 }
 
 // syncLabel shows the label unless it is empty or the bar is vertical
-// with an icon to show instead.
+// with an icon to show instead, and its holder while that holds it.
 func (b *BarButton) syncLabel() {
-	b.label.SetVisible(b.label.Text() != "" && (!b.vertical || b.icon == nil))
+	shown := b.label.Text() != "" && (!b.vertical || b.icon == nil)
+	b.label.SetVisible(shown)
+	if b.holder != nil {
+		b.holder.SetVisible(shown && (b.holding == nil || b.holding()))
+	}
 }
 
 // Arrange follows the bar's orientation, then lays the button out.

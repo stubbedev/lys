@@ -40,8 +40,11 @@ type BarConfig struct {
 	//
 	// - **Orientation**: Left/right (horizontal bar), top/bottom (vertical bar)
 	PaddingEnds Size `cfg:"padding-ends"`
-	// Gap between modules and groups on the bar.
-	ModuleGap Size `cfg:"module-gap"`
+	// Gap between the items of a bar section: groups, and modules on their own.
+	GroupSpacing Size `cfg:"group-spacing"`
+	// Gap between the modules of a group, and between a module's icon and its
+	// label.
+	ModuleSpacing Size `cfg:"module-spacing"`
 	// Bar position on screen edge.
 	Location Location `cfg:"location"`
 	// Reserve screen space for the bar.
@@ -92,8 +95,6 @@ type BarConfig struct {
 	ButtonLabelPadding Size `cfg:"button-label-padding"`
 	// Corner rounding level for the buttons in the bar.
 	ButtonRounding RoundingLevel `cfg:"button-rounding"`
-	// Gap between button icon and label. Accepts a scale multiplier or pixels (e.g. `"4px"`).
-	ButtonGap Size `cfg:"button-gap"`
 	// Icon position relative to label in bar buttons.
 	ButtonIconPosition IconPosition `cfg:"button-icon-position"`
 	// Border placement for bar buttons.
@@ -106,8 +107,6 @@ type BarConfig struct {
 	ButtonGroupBorderWidth uint8 `cfg:"button-group-border-width"`
 	// Internal padding for button groups.
 	ButtonGroupPadding Size `cfg:"button-group-padding"`
-	// Gap between modules within a group.
-	ButtonGroupModuleGap Size `cfg:"button-group-module-gap"`
 	// Background color for button groups.
 	ButtonGroupBackground ColorValue `cfg:"button-group-background"`
 	// Button group opacity (0-100).
@@ -158,7 +157,8 @@ func PlainBar() BarConfig {
 		InsetEnds:                 Scale(0),
 		Padding:                   Scale(0.35),
 		PaddingEnds:               Scale(0.5),
-		ModuleGap:                 Scale(0.5),
+		GroupSpacing:              Scale(0.5),
+		ModuleSpacing:             Scale(0.25),
 		Location:                  LocationTop,
 		Exclusive:                 true,
 		AutoHide:                  AutoHideNever,
@@ -180,14 +180,12 @@ func PlainBar() BarConfig {
 		ButtonLabelWeight:         WeightSemibold,
 		ButtonLabelPadding:        Scale(1),
 		ButtonRounding:            RoundingSm,
-		ButtonGap:                 Scale(1),
 		ButtonIconPosition:        IconStart,
 		ButtonBorderLocation:      BorderAll,
 		ButtonBorderWidth:         1,
 		ButtonGroupBorderLocation: BorderNone,
 		ButtonGroupBorderWidth:    1,
 		ButtonGroupPadding:        Scale(0),
-		ButtonGroupModuleGap:      Scale(0.25),
 		ButtonGroupBackground:     mustColor("bg-elevated"),
 		ButtonGroupOpacity:        100,
 		ButtonGroupBorderColor:    mustColor("border-accent"),

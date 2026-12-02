@@ -143,7 +143,7 @@ func TestTheRemovedOCRLanguagesAreRefusedAndTheSectionStillApplies(t *testing.T)
 }
 
 func TestTheRemovedVPNDisconnectedIconIsRefusedAndTheSectionStillApplies(t *testing.T) {
-	cfg, err := LoadFile(writeFile(t, t.TempDir(), "config.yaml", "modules:\n  network:\n    vpn-disconnected-icon: ld-vpn-animated-symbolic\n    label-show: true\n"))
+	cfg, err := LoadFile(writeFile(t, t.TempDir(), "config.yaml", "modules:\n  network:\n    vpn-disconnected-icon: ld-vpn-animated-symbolic\n    label: always\n"))
 	var diags []Diagnostic
 	for _, e := range unwrapJoined(err) {
 		if d, ok := errors.AsType[Diagnostic](e); ok && d.Title == "removed config key" {
@@ -156,10 +156,10 @@ func TestTheRemovedVPNDisconnectedIconIsRefusedAndTheSectionStillApplies(t *test
 	if d := diags[0]; d.Kind != DiagnosticError || d.Field("Field") != "modules.network.vpn-disconnected-icon" || d.Field("Reason") != offVPNDrawsNothing {
 		t.Errorf("diagnostic = %+v", d)
 	}
-	if !cfg.Network.LabelShow {
-		t.Error("the section's other keys did not apply: label-show stayed off")
+	if cfg.Network.Label != LabelAlways {
+		t.Errorf("the section's other keys did not apply: label is %q", cfg.Network.Label)
 	}
-	if _, err := LoadFile(writeFile(t, t.TempDir(), "config.yaml", "modules:\n  network:\n    label-show: true\n")); err != nil {
+	if _, err := LoadFile(writeFile(t, t.TempDir(), "config.yaml", "modules:\n  network:\n    label: always\n")); err != nil {
 		t.Errorf("a network section without removed keys = %v", err)
 	}
 }

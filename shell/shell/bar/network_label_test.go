@@ -46,18 +46,19 @@ func configuredNetworkModule(t *testing.T, cfg *config.Config, snap network.Snap
 	return m
 }
 
-// By default the module shows no label, and its tooltip and accessible
-// name still name the connection at every state: the SSID on wifi,
-// wired on ethernet, offline without a connection.
+// By default the module shows its icon alone at rest, holding the
+// connection's label for the pointer to grow out, and its tooltip and
+// accessible name still name the connection at every state: the SSID on
+// wifi, wired on ethernet, offline without a connection.
 func TestNetworkDefaultHidesTheLabelAndTheTooltipNamesTheConnection(t *testing.T) {
 	cfg := config.Defaults()
-	if cfg.Network.LabelShow {
-		t.Fatal("label-show defaults on")
+	if cfg.Network.Label != config.LabelHover {
+		t.Fatalf("label defaults to %q, want hover", cfg.Network.Label)
 	}
 	for _, tc := range networkLinkStates() {
 		m := configuredNetworkModule(t, cfg, tc.snap)
-		if got := m.btn.Label().Text(); got != "" {
-			t.Errorf("%s: default label %q, want none", tc.name, got)
+		if got := m.btn.Label().Text(); got != tc.label || m.btn.LabelShown() {
+			t.Errorf("%s: default label %q shown %v, want %q held hidden at rest", tc.name, got, m.btn.LabelShown(), tc.label)
 		}
 		want := i18n.T("bar-module-network") + ", " + tc.label
 		if got := m.btn.TooltipText(); got != want {
@@ -73,11 +74,11 @@ func TestNetworkDefaultHidesTheLabelAndTheTooltipNamesTheConnection(t *testing.T
 	}
 }
 
-// With label-show on, the label is linkDisplay's at every state, in the
+// With the label always shown, the label is linkDisplay's at every state, in the
 // stylesheet's ink, capped at label-max-length with an ellipsis.
-func TestNetworkLabelShowShowsTheLinkLabel(t *testing.T) {
+func TestNetworkLabelAlwaysShowsTheLinkLabel(t *testing.T) {
 	cfg := config.Defaults()
-	cfg.Network.LabelShow = true
+	cfg.Network.Label = config.LabelAlways
 	for _, tc := range networkLinkStates() {
 		m := configuredNetworkModule(t, cfg, tc.snap)
 		l := m.btn.Label()

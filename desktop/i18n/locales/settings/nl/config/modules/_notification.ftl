@@ -28,8 +28,8 @@ settings-modules-notifications-icon-color = Pictogramkleur
 settings-modules-notifications-icon-bg-color = Pictogramachtergrond
     .description = Achtergrondkleur van de pictogramhouder
 
-settings-modules-notifications-label-show = Label tonen
-    .description = Label met het aantal meldingen tonen
+settings-modules-notifications-label = Label
+    .description = Wanneer het label naast het pictogram verschijnt: altijd, bij aanwijzen of nooit
 
 settings-modules-notifications-label-color = Labelkleur
     .description = Tekstkleur van het label

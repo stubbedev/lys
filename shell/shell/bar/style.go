@@ -18,11 +18,8 @@ type barStyle struct {
 
 	// fg is the default ink. Bar modules get a copy with fg zero (unset,
 	// so the stylesheet's --bar-btn-label-color applies).
-	fg render.Color
-	// moduleGap spaces the items of a bar zone, groupGap the modules
-	// of a group.
-	moduleGap, groupGap int
-	labelPx             float64
+	fg      render.Color
+	labelPx float64
 }
 
 // forModules is the modules' copy: their ink is left to the
@@ -38,11 +35,9 @@ func (s barStyle) forModules() barStyle {
 func computeStyle(cfg *config.Config, palette *styling.Palette) barStyle {
 	fg, _ := styling.ResolveColor(mustToken(config.TokenFgDefault), palette)
 	return barStyle{
-		palette:   palette,
-		fg:        fg,
-		moduleGap: barview.ModuleGap(cfg),
-		groupGap:  barview.GroupGap(cfg),
-		labelPx:   barview.LabelPx(cfg),
+		palette: palette,
+		fg:      fg,
+		labelPx: barview.LabelPx(cfg),
 	}
 }
 

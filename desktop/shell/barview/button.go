@@ -8,8 +8,10 @@ package barview
 
 import (
 	"strings"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -23,13 +25,19 @@ import (
 //	button.bar-button.<variant>[.icon-only][.label-only][.vertical][.border-*][.icon-end]
 //	└ box
 //	  ├ image.bar-button-icon
-//	  └ label.bar-button-label
+//	  └ revealer (the label's width)
+//	    └ revealer (the label's opacity)
+//	      └ box.bar-button-value
+//	        └ label.bar-button-label
 //
 // (the label first with button-icon-position end), with the module's
 // colors injected as the per-button custom properties
 // (styling.ButtonCSS) on the button. The module writes its label
-// through SetLabel, which the button shows unless label-show is off,
-// the text is blank or the label is frozen.
+// through SetLabel, which the button shows as its label mode says
+// (config.LabelMode): always, never, or while the pointer is on the
+// button or its dropdown is open, growing out beside the icon, its
+// width and opacity easing together. A blank text shows nothing, and a
+// frozen label keeps the text it shows.
 type Button struct {
 	*widget.BarButton
 	labelFloor int
@@ -46,6 +54,11 @@ type Button struct {
 	button     config.ButtonConfig
 	thresholds config.ThresholdColors
 	ownClasses []string
+
+	// width reveals the label's slot beside the icon, opacity its ink:
+	// one transition each, run together.
+	width, opacity *widget.Revealer
+	open           bool
 }
 
 // NewButton builds a module's button of its icon (nil for none) and its
@@ -72,13 +85,99 @@ func NewButtonAround(cfg *config.Config, font render.Font, content widget.Widget
 func newButtonOf(cfg *config.Config, font render.Font, lead widget.Widget) *Button {
 	b := &Button{cfg: cfg, BarButton: widget.NewBarButton(font, lead, "")}
 	b.Label().AddClass("bar-button-label")
+	b.holdLabel()
 	if cfg != nil {
-		b.button = config.ButtonConfig{IconShow: true, LabelShow: true, Tooltip: true, AutoIconColor: config.TokenFgDefault}
+		b.button = config.ButtonConfig{IconShow: true, Label: config.LabelAlways, Tooltip: true, AutoIconColor: config.TokenFgDefault}
 		if cfg.Bar.ButtonIconPosition == config.IconEnd {
 			b.SetIconPosition(widget.IconEnd)
 		}
 	}
 	return b
+}
+
+// holdLabel puts the label in its value slot, behind the revealers that
+// show it: hidden, it takes no width, so an icon at rest keeps one
+// width whatever the label says.
+func (b *Button) holdLabel() {
+	slot := widget.NewBox(widget.Row, 0, 0)
+	slot.AddClass(ValueClass)
+	slot.AppendAligned(b.Label(), false, widget.AlignCenter)
+	b.opacity = widget.NewRevealer(slot)
+	b.width = widget.NewRevealer(b.opacity)
+	b.width.SetCollapse(true)
+	b.width.SetTransition(widget.RevealNone)
+	b.width.SetOnTransitionDone(func(revealed bool) {
+		if !revealed {
+			b.width.SetTransition(widget.RevealNone)
+		}
+		b.SyncLabelHolder()
+	})
+	b.SetLabelHolder(b.width, b.valueInView)
+}
+
+// valueInView reports whether any of the label is in view: revealed, or
+// on its way out.
+func (b *Button) valueInView() bool { return b.width.Revealed() || b.width.Progress() > 0 }
+
+// IconOnlyClass marks a button while its label mode keeps the label
+// hidden.
+const IconOnlyClass = "icon-only"
+
+// ValueClass marks the box holding a module's label, which carries the
+// gap between the label and the icon.
+const ValueClass = "bar-button-value"
+
+// LabelShown reports whether the label is shown or on its way in.
+func (b *Button) LabelShown() bool { return b.width.Revealed() && b.Label().Visible() }
+
+// ValueRevealers are the revealers easing the label's width and its
+// opacity.
+func (b *Button) ValueRevealers() (width, opacity *widget.Revealer) { return b.width, b.opacity }
+
+// revealLabel shows the label or hides it as the label mode says for
+// the pointer and the dropdown now. Moved by the pointer or the
+// dropdown (eased), the label grows out beside the icon and fades in
+// together, or back; otherwise, and under reduced motion, it lands at
+// once.
+func (b *Button) revealLabel(eased bool) {
+	reveal := b.button.Label.Shows(b.Hovered || b.open)
+	if b.cfg != nil {
+		b.SetClass(IconOnlyClass, !reveal)
+	}
+	if reveal == b.width.Revealed() {
+		return
+	}
+	duration, transition := time.Duration(0), widget.RevealNone
+	if eased && b.cfg != nil && !anim.Reduced() {
+		duration = time.Duration(b.cfg.Animations.InteractionDurationMs()) * time.Millisecond
+		transition = widget.RevealSlideLeft
+		if b.cfg.Bar.ButtonIconPosition == config.IconEnd {
+			transition = widget.RevealSlideRight
+		}
+	}
+	for _, r := range []*widget.Revealer{b.width, b.opacity} {
+		r.SetDuration(duration)
+	}
+	b.width.SetTransition(transition)
+	b.width.SetRevealed(reveal)
+	b.opacity.SetRevealed(reveal)
+	b.SyncLabelHolder()
+}
+
+// SetHovered follows the pointer onto the button and off it: under the
+// hover label mode the label grows out beside the icon and back.
+func (b *Button) SetHovered(on bool) {
+	b.BarButton.SetHovered(on)
+	b.revealLabel(true)
+}
+
+// HitTest keeps the button the hit leaf, so the router hands it the
+// pointer's hover.
+func (b *Button) HitTest(p widget.Point) widget.Widget {
+	if b.BarButton.HitTest(p) != nil {
+		return b
+	}
+	return nil
 }
 
 // SetLabel is the module's label text: shown at once, or on thaw while
@@ -170,7 +269,7 @@ func (b *Button) showLabel() {
 	if strings.TrimSpace(shown) == "" && b.failure != "" {
 		shown = i18n.T("bar-module-failed")
 	}
-	if !b.button.LabelShow || strings.TrimSpace(shown) == "" {
+	if b.button.Label == config.LabelNever || strings.TrimSpace(shown) == "" {
 		shown = ""
 	}
 	b.BarButton.SetLabel(shown)
@@ -211,17 +310,22 @@ func (b *Button) showIcon() {
 }
 
 // HoldOpen marks the button while its dropdown is open: :checked, as a
-// BarButton stays while its own popover is, and with freezeLabel
+// BarButton stays while its own popover is, its label shown under the
+// hover label mode as under the pointer, and with freezeLabel
 // (dropdown-freeze-label) its label held still so the popover stays
-// anchored. The returned func ends both, showing what the module set
-// meanwhile.
+// anchored. The returned func ends all three, showing what the module
+// set meanwhile.
 func (b *Button) HoldOpen(freezeLabel bool) func() {
 	b.SetState(widget.StateChecked, true)
 	b.frozen = freezeLabel
+	b.open = true
+	b.revealLabel(true)
 	return func() {
 		b.SetState(widget.StateChecked, false)
 		b.frozen = false
+		b.open = false
 		b.showLabel()
+		b.revealLabel(true)
 	}
 }
 
@@ -258,6 +362,7 @@ func (b *Button) ApplyThresholds(value float64, entries []config.ThresholdEntry)
 func (b *Button) refresh() {
 	b.showIcon()
 	b.showLabel()
+	b.revealLabel(false)
 	if b.cfg == nil {
 		return
 	}
@@ -301,9 +406,6 @@ func Restyle(w widget.Widget, cfg *config.Config) {
 func (b *Button) classes() []string {
 	bar := b.cfg.Bar
 	out := []string{bar.ButtonVariant.CSSClass()}
-	if !b.button.LabelShow {
-		out = append(out, "icon-only")
-	}
 	if !b.button.IconShow {
 		out = append(out, "label-only")
 	}

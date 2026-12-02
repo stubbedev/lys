@@ -125,7 +125,7 @@ func TestNewBluetoothRequiresSource(t *testing.T) {
 
 func TestLoadFileAppliesBluetooth(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	content := "modules:\n  bluetooth:\n    label-show: false\n"
+	content := "modules:\n  bluetooth:\n    label: never\n"
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestLoadFileAppliesBluetooth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadFile: %v", err)
 	}
-	if c.Bluetooth.LabelShow {
+	if c.Bluetooth.Label != config.LabelNever {
 		t.Errorf("config = %+v", c.Bluetooth)
 	}
 }

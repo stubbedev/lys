@@ -23,8 +23,8 @@ settings-modules-brightness-icon-color = Symbolfarbe
 settings-modules-brightness-icon-bg-color = Symbolhintergrund
     .description = Hintergrundfarbe des Symbolcontainers
 
-settings-modules-brightness-label-show = Beschriftung anzeigen
-    .description = Prozentbeschriftung anzeigen
+settings-modules-brightness-label = Beschriftung
+    .description = Wann die Beschriftung neben dem Symbol erscheint: immer, beim Überfahren oder nie
 
 settings-modules-brightness-label-color = Beschriftungsfarbe
     .description = Textfarbe der Beschriftung

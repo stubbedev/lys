@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -218,7 +219,7 @@ func TestBarButtonTreeAndClasses(t *testing.T) {
 	cfg.Bar.ButtonVariant = config.ButtonBlockPrefix
 	cfg.Bar.ButtonIconPosition = config.IconEnd
 	bc := batteryButton(cfg)
-	bc.LabelShow, bc.IconShow, bc.BorderShow = false, false, true
+	bc.Label, bc.IconShow, bc.BorderShow = config.LabelNever, false, true
 	v := newBarButton(newTestContext(t, cfg), widget.NewThemeIcon("x", 16), "x")
 	v.configure("", bc, config.ClickConfig{}, nil)
 	for _, c := range []string{"block-prefix", "icon-only", "label-only", "icon-end", "border-all"} {
@@ -249,7 +250,7 @@ func TestBarButtonIconPosition(t *testing.T) {
 	}
 }
 
-// icon-show and label-show drop the icon and the label from the button;
+// icon-show and label never drop the icon and the label from the button;
 // a blank label shows none either, and a label with text shows again.
 func TestBarButtonShowsOnlyWhatTheConfigShows(t *testing.T) {
 	cfg := config.Defaults()
@@ -267,14 +268,14 @@ func TestBarButtonShowsOnlyWhatTheConfigShows(t *testing.T) {
 		t.Error("icon-show on dropped the icon")
 	}
 	hidden := batteryButton(cfg)
-	hidden.IconShow, hidden.LabelShow = false, false
+	hidden.IconShow, hidden.Label = false, config.LabelNever
 	b.configure("", hidden, config.ClickConfig{}, nil)
 	if shownIcon(b) != nil || b.Label().Visible() {
-		t.Errorf("icon-show and label-show off: icon shown %v, label visible %v", shownIcon(b) != nil, b.Label().Visible())
+		t.Errorf("icon-show off and label never: icon shown %v, label visible %v", shownIcon(b) != nil, b.Label().Visible())
 	}
 	b.configure("", batteryButton(cfg), config.ClickConfig{}, nil)
 	if shownIcon(b) != icon || b.Label().Text() != "50%" {
-		t.Error("turning icon-show and label-show back on did not restore the icon and the label")
+		t.Error("turning icon-show back on and the label to always did not restore the icon and the label")
 	}
 	bare := newBarButton(newTestContext(t, cfg), nil, "x")
 	if shownIcon(bare) != nil {
@@ -368,9 +369,11 @@ func TestBarButtonRoutesThroughTheRouter(t *testing.T) {
 	}
 }
 
-// batteryButton is the battery module's bar-button view.
+// batteryButton is the battery module's bar-button view with its label
+// always shown, so the label these tests read lays out at rest.
 func batteryButton(cfg *config.Config) config.ButtonConfig {
 	b, _ := cfg.ModuleButton("battery")
+	b.Label = config.LabelAlways
 	return b
 }
 
@@ -380,11 +383,11 @@ func TestBarButtonKeepsTheModulesClasses(t *testing.T) {
 	cfg := config.Defaults()
 	b := newBarButton(newTestContext(t, cfg), widget.NewThemeIcon("x", 16), "x")
 	b.AddClass("media-disc")
-	b.configure("", config.ButtonConfig{IconShow: true, LabelShow: false}, config.ClickConfig{}, nil)
+	b.configure("", config.ButtonConfig{IconShow: true, Label: config.LabelNever}, config.ClickConfig{}, nil)
 	if !b.HasClass("media-disc") || !b.HasClass("bar-button") || !b.HasClass("icon-only") {
 		t.Fatalf("after configure: %v", b.Classes())
 	}
-	b.configure("", config.ButtonConfig{IconShow: true, LabelShow: true}, config.ClickConfig{}, nil)
+	b.configure("", config.ButtonConfig{IconShow: true, Label: config.LabelAlways}, config.ClickConfig{}, nil)
 	if b.HasClass("icon-only") {
 		t.Error("a stale derived class survived the refresh")
 	}
@@ -448,7 +451,7 @@ func TestBarButtonHoldsOpenWhileItsDropdownIs(t *testing.T) {
 func TestADigitChangeDamagesTheLabelAlone(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
 	button := newBarButton(ctx, nil, "99%")
-	button.configure("", config.ButtonConfig{IconShow: true, LabelShow: true}, config.ClickConfig{}, nil)
+	button.configure("", config.ButtonConfig{IconShow: true, Label: config.LabelAlways}, config.ClickConfig{}, nil)
 	beside := widget.NewLabel(ctx.Font, 14, "beside", 0)
 	root := widget.NewBox(widget.Row, 4, 0)
 	ctx.Theme.Attach(root)
@@ -481,5 +484,39 @@ func TestADigitChangeDamagesTheLabelAlone(t *testing.T) {
 	}
 	if got := button.LabelFloor(); got != 0 {
 		t.Errorf("a label without digits keeps a floor of %d", got)
+	}
+}
+
+// A status module's live button, under its default hover label mode,
+// shows its icon alone at rest, grows its label out under the routed
+// pointer and hides it once the pointer leaves; a module labelled always
+// shows it throughout.
+func TestALiveStatusButtonShowsItsLabelUnderThePointer(t *testing.T) {
+	anim.SetReduced(true)
+	defer anim.SetReduced(false)
+	for _, mode := range []config.LabelMode{config.LabelHover, config.LabelAlways} {
+		cfg := config.Defaults()
+		bc, _ := cfg.ModuleButton("battery")
+		if bc.Label != config.LabelHover {
+			t.Fatalf("the battery's label defaults to %q, want hover", bc.Label)
+		}
+		bc.Label = mode
+		b := newBarButton(newTestContext(t, cfg), widget.NewThemeIcon("x", 16), "42%")
+		b.configure("Battery", bc, config.ClickConfig{}, nil)
+		size := widget.SizeWithin(b, widget.Size{W: 400, H: 40})
+		b.Arrange(render.Rect{W: size.W, H: size.H})
+		always := mode == config.LabelAlways
+		if b.LabelShown() != always {
+			t.Errorf("%s at rest shows its label %v", mode, b.LabelShown())
+		}
+		router := &widget.Router{Root: b}
+		router.Move(widget.Point{X: size.W / 2, Y: size.H / 2})
+		if !b.LabelShown() {
+			t.Errorf("%s under the pointer hides its label", mode)
+		}
+		router.Leave()
+		if b.LabelShown() != always {
+			t.Errorf("%s after the pointer left shows its label %v", mode, b.LabelShown())
+		}
 	}
 }

@@ -32,8 +32,8 @@ settings-modules-notifications-icon-color = Colore dell'icona
 settings-modules-notifications-icon-bg-color = Sfondo dell'icona
     .description = Colore di sfondo del contenitore dell'icona
 
-settings-modules-notifications-label-show = Mostra l'etichetta
-    .description = Mostra l'etichetta con il numero di notifiche
+settings-modules-notifications-label = Etichetta
+    .description = Quando l'etichetta appare accanto all'icona: sempre, al passaggio del puntatore o mai
 
 settings-modules-notifications-label-color = Colore dell'etichetta
     .description = Colore del testo dell'etichetta

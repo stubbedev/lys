@@ -44,8 +44,8 @@ settings-modules-audio-icon-color = Cor do ícone
 settings-modules-audio-icon-bg-color = Fundo do ícone
     .description = Cor de fundo do contentor do ícone
 
-settings-modules-audio-label-show = Mostrar etiqueta
-    .description = Mostrar a etiqueta
+settings-modules-audio-label = Etiqueta
+    .description = Quando a etiqueta aparece junto ao ícone: sempre, ao passar o ponteiro ou nunca
 
 settings-modules-audio-label-color = Cor da etiqueta
     .description = Cor do texto da etiqueta

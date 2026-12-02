@@ -17,7 +17,7 @@ var mouseButtons = []string{"left-click", "middle-click", "right-click", "scroll
 
 var barItemColors = []string{"color", "icon-color", "label-color", "icon-bg-color", "button-bg-color", "border-color"}
 
-var barItemToggles = []string{"icon-show", "label-show", "label-max-length", "border-show", "tooltip"}
+var barItemToggles = []string{"icon-show", "label", "label-show", "label-max-length", "border-show", "tooltip"}
 
 func hasKey(path string) bool {
 	_, _, ok := config.LeafPath(path)

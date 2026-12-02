@@ -49,8 +49,8 @@ settings-modules-network-icon-color = Pictogramkleur
 settings-modules-network-icon-bg-color = Pictogramachtergrond
     .description = Achtergrondkleur van de pictogramhouder
 
-settings-modules-network-label-show = Label tonen
-    .description = Verbindingslabel tonen
+settings-modules-network-label = Label
+    .description = Wanneer het label naast het pictogram verschijnt: altijd, bij aanwijzen of nooit
 
 settings-modules-network-label-color = Labelkleur
     .description = Tekstkleur van het label

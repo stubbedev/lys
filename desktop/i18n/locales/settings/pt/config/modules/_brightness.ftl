@@ -19,8 +19,8 @@ settings-modules-brightness-icon-color = Cor do ícone
 settings-modules-brightness-icon-bg-color = Fundo do ícone
     .description = Cor de fundo do contentor do ícone
 
-settings-modules-brightness-label-show = Mostrar etiqueta
-    .description = Mostrar etiqueta de percentagem
+settings-modules-brightness-label = Etiqueta
+    .description = Quando a etiqueta aparece junto ao ícone: sempre, ao passar o ponteiro ou nunca
 
 settings-modules-brightness-label-color = Cor da etiqueta
     .description = Cor do texto da etiqueta

@@ -32,8 +32,8 @@ settings-modules-bluetooth-icon-color = Colore dell'icona
 settings-modules-bluetooth-icon-bg-color = Sfondo dell'icona
     .description = Colore di sfondo del contenitore dell'icona
 
-settings-modules-bluetooth-label-show = Mostra l'etichetta
-    .description = Mostra l'etichetta della connessione
+settings-modules-bluetooth-label = Etichetta
+    .description = Quando l'etichetta appare accanto all'icona: sempre, al passaggio del puntatore o mai
 
 settings-modules-bluetooth-label-color = Colore dell'etichetta
     .description = Colore del testo dell'etichetta

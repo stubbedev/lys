@@ -234,13 +234,8 @@ func TestACustomModuleCardEditsTheKeysABuiltInBarItemDoes(t *testing.T) {
 		t.Fatal("the card's label switch is not the bar item's toggle")
 	}
 	cardToggle.Toggle()
-	toggled := fieldControl(k, k.store, field("modules.battery.label-show")).(*toggle)
-	toggled.Toggle()
 	if got := written("label-show"); got != false {
 		t.Errorf("the card's label switch wrote %v to label-show", got)
-	}
-	if v, _ := runtimeValue(t, k, "modules.battery.label-show"); v != false {
-		t.Errorf("the battery's label switch wrote %v to label-show", v)
 	}
 }
 

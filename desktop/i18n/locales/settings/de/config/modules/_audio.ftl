@@ -44,8 +44,8 @@ settings-modules-audio-icon-color = Symbolfarbe
 settings-modules-audio-icon-bg-color = Symbolhintergrund
     .description = Hintergrundfarbe des Symbolcontainers
 
-settings-modules-audio-label-show = Beschriftung anzeigen
-    .description = Die Beschriftung anzeigen
+settings-modules-audio-label = Beschriftung
+    .description = Wann die Beschriftung neben dem Symbol erscheint: immer, beim Überfahren oder nie
 
 settings-modules-audio-label-color = Beschriftungsfarbe
     .description = Textfarbe der Beschriftung

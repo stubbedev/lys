@@ -588,6 +588,11 @@
           "default": true,
           "description": "Display the speaker icon."
         },
+        "label": {
+          "$ref": "#/$defs/LabelMode",
+          "default": "hover",
+          "description": "When the label beside the icon shows the volume; `hover` grows it out\nwhile the pointer is on the module."
+        },
         "label-color": {
           "$ref": "#/$defs/ColorValue",
           "default": "fg-default",
@@ -597,11 +602,6 @@
           "$ref": "#/$defs/uint32",
           "default": 0,
           "description": "Max label characters before truncation with ellipsis. Set to 0 to disable."
-        },
-        "label-show": {
-          "$ref": "#/$defs/boolean",
-          "default": true,
-          "description": "Display the label."
         },
         "left-click": {
           "$ref": "#/$defs/ClickAction",
@@ -914,11 +914,6 @@
           "default": 1,
           "description": "Border width for bar buttons (pixels)."
         },
-        "button-gap": {
-          "$ref": "#/$defs/Size",
-          "default": 1.0,
-          "description": "Gap between button icon and label. Accepts a scale multiplier or pixels (e.g. `\"4px\"`)."
-        },
         "button-group-background": {
           "$ref": "#/$defs/ColorValue",
           "default": "bg-elevated",
@@ -938,11 +933,6 @@
           "$ref": "#/$defs/uint8",
           "default": 1,
           "description": "Border width for button groups (pixels)."
-        },
-        "button-group-module-gap": {
-          "$ref": "#/$defs/Size",
-          "default": 0.25,
-          "description": "Gap between modules within a group."
         },
         "button-group-opacity": {
           "$ref": "#/$defs/Percentage",
@@ -1029,6 +1019,11 @@
           "default": true,
           "description": "Reserve screen space for the bar.\n\nWhen disabled, windows may overlap the bar and the bar draws over them.\nAn auto-hiding bar never reserves space."
         },
+        "group-spacing": {
+          "$ref": "#/$defs/Size",
+          "default": 0.5,
+          "description": "Gap between the items of a bar section: groups, and modules on their own."
+        },
         "inset-edge": {
           "$ref": "#/$defs/Size",
           "default": 0.5,
@@ -1078,10 +1073,10 @@
           "default": "top",
           "description": "Bar position on screen edge."
         },
-        "module-gap": {
+        "module-spacing": {
           "$ref": "#/$defs/Size",
-          "default": 0.5,
-          "description": "Gap between modules and groups on the bar."
+          "default": 0.25,
+          "description": "Gap between the modules of a group, and between a module's icon and its\nlabel."
         },
         "padding": {
           "$ref": "#/$defs/Size",
@@ -1334,6 +1329,11 @@
           "default": true,
           "description": "Display module icon."
         },
+        "label": {
+          "$ref": "#/$defs/LabelMode",
+          "default": "hover",
+          "description": "When the label beside the icon shows the charge percentage; `hover` grows\nit out while the pointer is on the module."
+        },
         "label-color": {
           "$ref": "#/$defs/ColorValue",
           "default": "fg-default",
@@ -1343,11 +1343,6 @@
           "$ref": "#/$defs/uint32",
           "default": 0,
           "description": "Max label characters before truncation with ellipsis. Set to 0 to disable."
-        },
-        "label-show": {
-          "$ref": "#/$defs/boolean",
-          "default": true,
-          "description": "Display percentage label."
         },
         "left-click": {
           "$ref": "#/$defs/ClickAction",
@@ -1686,6 +1681,11 @@
           "default": true,
           "description": "Display module icon."
         },
+        "label": {
+          "$ref": "#/$defs/LabelMode",
+          "default": "hover",
+          "description": "When the label beside the icon shows the connected device name or count;\n`hover` grows it out while the pointer is on the module."
+        },
         "label-color": {
           "$ref": "#/$defs/ColorValue",
           "default": "fg-default",
@@ -1695,11 +1695,6 @@
           "$ref": "#/$defs/uint32",
           "default": 15,
           "description": "Max label characters before truncation with ellipsis. Set to 0 to disable."
-        },
-        "label-show": {
-          "$ref": "#/$defs/boolean",
-          "default": true,
-          "description": "Display connection label (device name or count)."
         },
         "left-click": {
           "$ref": "#/$defs/ClickAction",
@@ -1825,6 +1820,11 @@
           "default": true,
           "description": "Display module icon."
         },
+        "label": {
+          "$ref": "#/$defs/LabelMode",
+          "default": "hover",
+          "description": "When the label beside the icon shows the brightness percentage; `hover`\ngrows it out while the pointer is on the module."
+        },
         "label-color": {
           "$ref": "#/$defs/ColorValue",
           "default": "fg-default",
@@ -1834,11 +1834,6 @@
           "$ref": "#/$defs/uint32",
           "default": 0,
           "description": "Max label characters before truncation with ellipsis. Set to 0 to disable."
-        },
-        "label-show": {
-          "$ref": "#/$defs/boolean",
-          "default": true,
-          "description": "Display percentage label."
         },
         "left-click": {
           "$ref": "#/$defs/ClickAction",
@@ -3883,6 +3878,26 @@
       },
       "type": "object"
     },
+    "LabelMode": {
+      "description": "When a bar module shows its label beside its icon.",
+      "oneOf": [
+        {
+          "const": "always",
+          "description": "The label always shows beside the icon.",
+          "type": "string"
+        },
+        {
+          "const": "hover",
+          "description": "The icon alone at rest; the label grows out beside it while the pointer is on the module.",
+          "type": "string"
+        },
+        {
+          "const": "never",
+          "description": "The icon alone; the label never shows.",
+          "type": "string"
+        }
+      ]
+    },
     "LabelStrategy": {
       "description": "What identifies each workspace's label.",
       "oneOf": [
@@ -5822,9 +5837,9 @@
             "icon-bg-color": "red",
             "icon-color": "auto",
             "icon-show": true,
+            "label": "hover",
             "label-color": "fg-default",
             "label-max-length": 0,
-            "label-show": true,
             "left-click": "dropdown:audio",
             "mic-hide-when-idle": false,
             "mic-icon": "ld-mic-symbolic",
@@ -5877,9 +5892,9 @@
             "icon-bg-color": "yellow",
             "icon-color": "auto",
             "icon-show": true,
+            "label": "hover",
             "label-color": "fg-default",
             "label-max-length": 0,
-            "label-show": true,
             "left-click": "dropdown:battery",
             "level-icons": [
               "ld-battery-animated-symbolic"
@@ -5959,9 +5974,9 @@
             "icon-bg-color": "blue",
             "icon-color": "auto",
             "icon-show": true,
+            "label": "hover",
             "label-color": "fg-default",
             "label-max-length": 15,
-            "label-show": true,
             "left-click": "dropdown:bluetooth",
             "middle-click": "",
             "right-click": "",
@@ -5983,9 +5998,9 @@
             "icon-bg-color": "yellow",
             "icon-color": "auto",
             "icon-show": true,
+            "label": "hover",
             "label-color": "fg-default",
             "label-max-length": 0,
-            "label-show": true,
             "left-click": "dropdown:brightness",
             "level-icons": [
               "ld-brightness-animated-symbolic"
@@ -6289,9 +6304,9 @@
             "icon-bg-color": "accent",
             "icon-color": "auto",
             "icon-show": true,
+            "label": "hover",
             "label-color": "fg-default",
             "label-max-length": 15,
-            "label-show": false,
             "left-click": "dropdown:network",
             "middle-click": "",
             "right-click": "",
@@ -6372,9 +6387,9 @@
             "icon-show": true,
             "icon-source": "automatic",
             "icon-unread": "ld-bell-animated-symbolic",
+            "label": "hover",
             "label-color": "fg-default",
             "label-max-length": 0,
-            "label-show": true,
             "left-click": "dropdown:notification",
             "middle-click": "",
             "popup-close-behavior": "dismiss",
@@ -7012,6 +7027,11 @@
           "default": true,
           "description": "Display module icon."
         },
+        "label": {
+          "$ref": "#/$defs/LabelMode",
+          "default": "hover",
+          "description": "When the label beside the icon shows the network name (SSID for Wi-Fi,\n\"Wired\" for ethernet); `hover` grows it out while the pointer is on the\nmodule."
+        },
         "label-color": {
           "$ref": "#/$defs/ColorValue",
           "default": "fg-default",
@@ -7021,11 +7041,6 @@
           "$ref": "#/$defs/uint32",
           "default": 15,
           "description": "Max label characters before truncation with ellipsis. Set to 0 to disable."
-        },
-        "label-show": {
-          "$ref": "#/$defs/boolean",
-          "default": false,
-          "description": "Display connection label (SSID for Wi-Fi, \"Wired\" for ethernet)."
         },
         "left-click": {
           "$ref": "#/$defs/ClickAction",
@@ -7412,6 +7427,11 @@
           "default": "ld-bell-animated-symbolic",
           "description": "Icon shown when notifications exist."
         },
+        "label": {
+          "$ref": "#/$defs/LabelMode",
+          "default": "hover",
+          "description": "When the label beside the icon shows the unread notification count;\n`hover` grows it out while the pointer is on the module."
+        },
         "label-color": {
           "$ref": "#/$defs/ColorValue",
           "default": "fg-default",
@@ -7421,11 +7441,6 @@
           "$ref": "#/$defs/uint32",
           "default": 0,
           "description": "Max label characters before truncation with ellipsis. Set to 0 to disable."
-        },
-        "label-show": {
-          "$ref": "#/$defs/boolean",
-          "default": true,
-          "description": "Display notification count label."
         },
         "left-click": {
           "$ref": "#/$defs/ClickAction",
@@ -11320,12 +11335,10 @@
         "button-bg-opacity": 0,
         "button-border-location": "all",
         "button-border-width": 1,
-        "button-gap": 1.0,
         "button-group-background": "bg-elevated",
         "button-group-border-color": "border-accent",
         "button-group-border-location": "none",
         "button-group-border-width": 1,
-        "button-group-module-gap": 0.25,
         "button-group-opacity": 100,
         "button-group-padding": 0.0,
         "button-group-rounding": "sm",
@@ -11343,6 +11356,7 @@
         "dropdown-opacity": 75,
         "dropdown-shadow": true,
         "exclusive": true,
+        "group-spacing": 0.5,
         "inset-edge": 0.5,
         "inset-ends": 0.5,
         "layer": "top",
@@ -11372,7 +11386,7 @@
           }
         ],
         "location": "top",
-        "module-gap": 0.5,
+        "module-spacing": 0.25,
         "padding": 0.3499999940395355,
         "padding-ends": 0.5,
         "rounding": "default",
@@ -11704,9 +11718,9 @@
           "icon-bg-color": "red",
           "icon-color": "auto",
           "icon-show": true,
+          "label": "hover",
           "label-color": "fg-default",
           "label-max-length": 0,
-          "label-show": true,
           "left-click": "dropdown:audio",
           "mic-hide-when-idle": false,
           "mic-icon": "ld-mic-symbolic",
@@ -11751,9 +11765,9 @@
           "icon-bg-color": "yellow",
           "icon-color": "auto",
           "icon-show": true,
+          "label": "hover",
           "label-color": "fg-default",
           "label-max-length": 0,
-          "label-show": true,
           "left-click": "dropdown:battery",
           "level-icons": [
             "ld-battery-animated-symbolic"
@@ -11825,9 +11839,9 @@
           "icon-bg-color": "blue",
           "icon-color": "auto",
           "icon-show": true,
+          "label": "hover",
           "label-color": "fg-default",
           "label-max-length": 15,
-          "label-show": true,
           "left-click": "dropdown:bluetooth",
           "middle-click": "",
           "right-click": "",
@@ -11845,9 +11859,9 @@
           "icon-bg-color": "yellow",
           "icon-color": "auto",
           "icon-show": true,
+          "label": "hover",
           "label-color": "fg-default",
           "label-max-length": 0,
-          "label-show": true,
           "left-click": "dropdown:brightness",
           "level-icons": [
             "ld-brightness-animated-symbolic"
@@ -12099,9 +12113,9 @@
           "icon-bg-color": "accent",
           "icon-color": "auto",
           "icon-show": true,
+          "label": "hover",
           "label-color": "fg-default",
           "label-max-length": 15,
-          "label-show": false,
           "left-click": "dropdown:network",
           "middle-click": "",
           "right-click": "",
@@ -12174,9 +12188,9 @@
           "icon-show": true,
           "icon-source": "automatic",
           "icon-unread": "ld-bell-animated-symbolic",
+          "label": "hover",
           "label-color": "fg-default",
           "label-max-length": 0,
-          "label-show": true,
           "left-click": "dropdown:notification",
           "middle-click": "",
           "popup-close-behavior": "dismiss",

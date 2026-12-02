@@ -134,7 +134,7 @@ func TestBarStylingKeysDefaultsAndDecode(t *testing.T) {
 	d := Defaults().Bar
 	if d.Shadow != ShadowNone || d.ButtonVariant != ButtonBasic || d.ButtonOpacity != 100 ||
 		d.ButtonIconSize != (Size{1, SizeMultiplier}) || d.ButtonLabelWeight != WeightSemibold ||
-		d.ButtonGap != (Size{1, SizeMultiplier}) || d.ButtonIconPosition != IconStart ||
+		d.ModuleSpacing != (Size{0.25, SizeMultiplier}) || d.GroupSpacing != (Size{0.5, SizeMultiplier}) || d.ButtonIconPosition != IconStart ||
 		!d.DropdownShadow || d.DropdownOpacity != 75 {
 		t.Errorf("bar styling defaults = %+v", d)
 	}
@@ -146,7 +146,7 @@ bar:
   button-bg-opacity: 50
   button-icon-size: 20px
   button-label-weight: bold
-  button-gap: 2
+  module-spacing: 2
   button-icon-position: end
   dropdown-shadow: false
   dropdown-opacity: 85
@@ -158,7 +158,7 @@ bar:
 	b := cfg.Bar
 	if b.Shadow != ShadowDrop || b.ButtonVariant != ButtonIconSquare || b.ButtonOpacity != 80 ||
 		b.ButtonBGOpacity != 50 || b.ButtonIconSize != (Size{20, SizePixels}) || b.ButtonLabelWeight != WeightBold ||
-		b.ButtonGap != (Size{2, SizeMultiplier}) || b.ButtonIconPosition != IconEnd ||
+		b.ModuleSpacing != (Size{2, SizeMultiplier}) || b.ButtonIconPosition != IconEnd ||
 		b.DropdownShadow || b.DropdownOpacity != 85 {
 		t.Errorf("decoded bar styling = %+v", b)
 	}
@@ -192,11 +192,11 @@ func TestIconOnlyModuleButtons(t *testing.T) {
 	cfg := Defaults()
 	for _, name := range []string{"power", "dashboard"} {
 		b, ok := cfg.ModuleButton(name)
-		if !ok || b.LabelShow || !b.IconShow || b.Colors.Label != mustColor("fg-default") || b.Colors.ButtonBg != mustColor("bg-surface-elevated") {
+		if !ok || b.Label != LabelNever || !b.IconShow || b.Colors.Label != mustColor("fg-default") || b.Colors.ButtonBg != mustColor("bg-surface-elevated") {
 			t.Errorf("%s button view = %+v, want icon-only on bg-surface-elevated with fg-default", name, b)
 		}
 	}
-	if b, _ := cfg.ModuleButton("clock"); !b.LabelShow {
-		t.Error("the clock lost its label")
+	if b, _ := cfg.ModuleButton("clock"); b.Label != LabelAlways {
+		t.Errorf("the clock's label is %q, want always: its label-show is on", b.Label)
 	}
 }

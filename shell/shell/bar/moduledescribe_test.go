@@ -85,7 +85,7 @@ func TestABarButtonIsNamedByItsTitleAndState(t *testing.T) {
 	cfg := config.Defaults()
 	b := newBarButton(newTestContext(t, cfg), widget.NewThemeIcon("battery-symbolic", 16), "")
 	button := batteryButton(cfg)
-	button.LabelShow = false
+	button.Label = config.LabelNever
 	b.configure("Battery", button, config.ClickConfig{}, nil)
 	name := func() string { return onHeadlessLoop(func() string { return widget.Describe(b).Name }) }
 	if got := name(); got != "Battery" {

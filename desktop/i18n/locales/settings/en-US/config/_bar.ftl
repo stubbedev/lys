@@ -20,8 +20,8 @@ settings-bar-padding = Padding
 settings-bar-padding-ends = End Padding
     .description = Internal spacing at bar ends
 
-settings-bar-module-gap = Module Gap
-    .description = Gap between modules and groups on the bar
+settings-bar-group-spacing = Group Spacing
+    .description = Gap between the items of the bar: groups, and modules on their own
 
 settings-bar-location = Location
     .description = Bar position on screen edge (top, bottom, left, right)
@@ -82,8 +82,8 @@ settings-bar-button-label-weight = Button Label Weight
 settings-bar-button-label-padding = Button Label Padding
     .description = Padding around button labels
 
-settings-bar-button-gap = Button Gap
-    .description = Gap between icon and label in buttons
+settings-bar-module-spacing = Module Spacing
+    .description = Gap between the modules of a group, and between a module's icon and its label
 
 settings-bar-button-icon-position = Button Icon Position
     .description = Icon placement relative to label (start or end)
@@ -104,9 +104,6 @@ settings-bar-button-group-border-width = Group Border Width
 
 settings-bar-button-group-padding = Group Padding
     .description = Internal padding within button groups
-
-settings-bar-group-module-gap = Group Module Gap
-    .description = Gap between modules within a group
 
 settings-bar-button-group-background = Group Background
     .description = Background color for button groups
@@ -143,9 +140,6 @@ settings-bar-button-variant = Button Variant
 settings-bar-button-rounding = Button Rounding
     .description = Corner rounding for bar buttons
 
-settings-bar-button-group-module-gap = Group Module Gap
-    .description = Gap between modules within a group
-
 settings-bar-button-group-rounding = Group Rounding
     .description = Corner rounding for button groups
 
@@ -161,6 +155,11 @@ enum-bar-auto-hide-never = Never
 enum-bar-auto-hide-always = Always
 enum-bar-auto-hide-windows-overlap = When Windows Overlap
 enum-bar-auto-hide-fullscreen = In Full Screen
+
+## LabelMode variants
+enum-label-mode-always = Always
+enum-label-mode-hover = On hover
+enum-label-mode-never = Never
 
 ## ShadowPreset variants
 enum-shadow-preset-none = None

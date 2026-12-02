@@ -315,10 +315,10 @@ func TestClampedNewtypesWarnAndClamp(t *testing.T) {
 // default instead of falling back to a 1.0 multiplier. Inside a value
 // struct the error names the struct's field.
 func TestSizeTakesAMultiplierOrPixels(t *testing.T) {
-	path := writeFile(t, t.TempDir(), "config.yaml", "bar:\n  padding: 24px\n  module-gap: 1.5\n")
+	path := writeFile(t, t.TempDir(), "config.yaml", "bar:\n  padding: 24px\n  group-spacing: 1.5\n")
 	cfg, err := LoadFile(path)
-	if err != nil || cfg.Bar.Padding != Px(24) || cfg.Bar.ModuleGap != Scale(1.5) {
-		t.Fatalf("padding %+v module-gap %+v: %v, want 24px and 1.5", cfg.Bar.Padding, cfg.Bar.ModuleGap, err)
+	if err != nil || cfg.Bar.Padding != Px(24) || cfg.Bar.GroupSpacing != Scale(1.5) {
+		t.Fatalf("padding %+v group-spacing %+v: %v, want 24px and 1.5", cfg.Bar.Padding, cfg.Bar.GroupSpacing, err)
 	}
 	const want = "invalid value: string \"nope\", expected a scale multiplier like 1.5 or a pixel length like \"24px\""
 	defaults := Defaults()

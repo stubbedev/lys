@@ -44,8 +44,8 @@ settings-modules-audio-icon-color = Couleur de l'icône
 settings-modules-audio-icon-bg-color = Arrière-plan de l'icône
     .description = Couleur d'arrière-plan du conteneur d'icône
 
-settings-modules-audio-label-show = Afficher le libellé
-    .description = Afficher le libellé
+settings-modules-audio-label = Libellé
+    .description = Quand le libellé s'affiche à côté de l'icône : toujours, au survol ou jamais
 
 settings-modules-audio-label-color = Couleur du libellé
     .description = Couleur du texte du libellé

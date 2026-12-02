@@ -54,8 +54,8 @@ settings-modules-network-icon-color = Icon Color
 settings-modules-network-icon-bg-color = Icon Background
     .description = Icon container background color
 
-settings-modules-network-label-show = Show Label
-    .description = Display connection label
+settings-modules-network-label = Label
+    .description = When the label shows beside the icon: always, on hover, or never
 
 settings-modules-network-label-color = Label Color
     .description = Label text color

@@ -25,8 +25,8 @@ settings-modules-battery-icon-color = Cor do ícone
 settings-modules-battery-icon-bg-color = Fundo do ícone
     .description = Cor de fundo do contentor do ícone
 
-settings-modules-battery-label-show = Mostrar etiqueta
-    .description = Mostrar etiqueta de percentagem
+settings-modules-battery-label = Etiqueta
+    .description = Quando a etiqueta aparece junto ao ícone: sempre, ao passar o ponteiro ou nunca
 
 settings-modules-battery-label-color = Cor da etiqueta
     .description = Cor do texto da etiqueta

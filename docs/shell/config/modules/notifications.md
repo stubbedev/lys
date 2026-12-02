@@ -33,7 +33,7 @@ bar:
 | `border-show` | bool | `false` | Display border around button. |
 | `icon-show` | bool | `true` | Display module icon. |
 | `tooltip` | bool | `true` | Show the module's state in a tooltip on hover. |
-| `label-show` | bool | `true` | Display notification count label. |
+| `label` | [`LabelMode`](/shell/config/types#label-mode) | `"hover"` | When the label beside the icon shows the unread notification count; `hover` grows it out while the pointer is on the module. |
 | `label-max-length` | u32 | `0` | Max label characters before truncation with ellipsis. Set to 0 to disable. |
 | `blocklist` | array of string | `[]` | Glob patterns for app names whose notifications are blocked entirely. |
 | `dnd` | [`NotificationDndConfig`](/shell/config/types#notification-dnd-config) | `{...}` | Do-not-disturb rules: critical and allowed apps through, a schedule, and turning it on while sharing the screen or in fullscreen. |
@@ -150,7 +150,7 @@ modules:
     tooltip: true
     icon-color: auto
     icon-bg-color: green
-    label-show: true
+    label: hover
     label-color: fg-default
     label-max-length: 0
     button-bg-color: bg-surface-elevated

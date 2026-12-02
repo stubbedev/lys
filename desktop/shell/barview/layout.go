@@ -110,7 +110,7 @@ type ModuleAppender func(row *widget.Box, item config.BarItem)
 //
 // The bar's CSS margins carry the insets and the shadow margin, its
 // border, background and padding the bar chrome; each zone spaces its
-// items by the module gap. An empty connector adds no class.
+// items by the group spacing. An empty connector adds no class.
 func NewBar(cfg *config.Config, layout config.BarLayout, connector string, module ModuleAppender) *widget.Bar {
 	bar := widget.NewBar(Edge(cfg.Bar.Location))
 	if connector != "" {
@@ -138,20 +138,21 @@ func Fill(bar *widget.Bar, cfg *config.Config, layout config.BarLayout, module M
 // FillZone builds every item of one layout section into a bar zone:
 // one box.bar-item per layout item, a group's carrying the bar-group
 // class and the group name as its id, module adding each module inside.
-// The zone spaces its items by the module gap and a group its modules
-// by the group module gap: box gaps, not margins.
+// The zone spaces its items by the group spacing and a group its modules
+// by the module spacing: box gaps, not margins. A module on its own sits
+// in its item box alone, spaced from its neighbours by the zone.
 func FillZone(zone *widget.Box, cfg *config.Config, items []config.BarItem, module ModuleAppender) {
 	axis := widget.Row
 	if cfg.Bar.Location.IsVertical() {
 		axis = widget.Column
 	}
-	zone.SetSpacing(ModuleGap(cfg))
+	zone.SetSpacing(GroupSpacing(cfg))
 	for _, item := range items {
 		box := widget.NewBox(axis, 0, 0)
 		box.AddClass("bar-item")
 		modules := []config.BarItem{item}
 		if item.IsGroup() {
-			box.SetSpacing(GroupGap(cfg))
+			box.SetSpacing(ModuleSpacing(cfg))
 			box.AddClass("bar-group")
 			box.SetID(item.Group.Name)
 			modules = item.Group.Modules
@@ -210,7 +211,7 @@ func ModuleButton(name string, cfg *config.Config) config.ButtonConfig {
 			return def.Button()
 		}
 	}
-	return config.ButtonConfig{IconShow: true, LabelShow: true, Tooltip: true}
+	return config.ButtonConfig{IconShow: true, Label: config.LabelAlways, Tooltip: true}
 }
 
 // ModuleTitle is the name a module's button gives assistive technology
@@ -224,14 +225,15 @@ func ModuleTitle(name string, cfg *config.Config) string {
 	return i18n.T("bar-module-" + name)
 }
 
-// ModuleGap spaces the items of a bar zone, in pixels.
-func ModuleGap(cfg *config.Config) int {
-	return int(math.Round(cfg.Bar.ModuleGap.ResolvePx(styling.RemBase, float64(cfg.Bar.Scale))))
-}
+// GroupSpacing spaces the items of a bar zone, in pixels.
+func GroupSpacing(cfg *config.Config) int { return barPx(cfg, cfg.Bar.GroupSpacing) }
 
-// GroupGap spaces the modules of a group, in pixels.
-func GroupGap(cfg *config.Config) int {
-	return int(math.Round(cfg.Bar.ButtonGroupModuleGap.ResolvePx(styling.RemBase, float64(cfg.Bar.Scale))))
+// ModuleSpacing spaces the modules of a group, in pixels.
+func ModuleSpacing(cfg *config.Config) int { return barPx(cfg, cfg.Bar.ModuleSpacing) }
+
+// barPx is size in whole pixels at the bar's scale.
+func barPx(cfg *config.Config, size config.Size) int {
+	return int(math.Round(size.ResolvePx(styling.RemBase, float64(cfg.Bar.Scale))))
 }
 
 // LabelPx is the module label size: pixels are literal; multipliers

@@ -1,5 +1,5 @@
-button.bar-button.block-prefix > box {
-  border-spacing: 0;
+button.bar-button.block-prefix .bar-button-value {
+  padding: 0;
 }
 button.bar-button.block-prefix .bar-button-icon {
   align-self: stretch;

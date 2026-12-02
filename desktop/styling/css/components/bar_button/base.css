@@ -12,8 +12,18 @@ button.bar-button {
   background-color: color-mix(in srgb, var(--bar-btn-bg) var(--bar-button-bg-opacity), transparent);
   border-radius: var(--bar-button-rounding-element);
 }
-button.bar-button > box {
-  border-spacing: var(--bar-btn-gap);
+button.bar-button .bar-button-content {
+  border-spacing: 0;
+}
+button.bar-button .bar-button-value {
+  padding-left: calc(var(--bar-module-spacing-px) * 1px);
+}
+button.bar-button.icon-end .bar-button-value {
+  padding-left: 0;
+  padding-right: calc(var(--bar-module-spacing-px) * 1px);
+}
+button.bar-button.label-only .bar-button-value {
+  padding: 0;
 }
 button.bar-button .bar-button-label {
   font-variant-numeric: tabular-nums;

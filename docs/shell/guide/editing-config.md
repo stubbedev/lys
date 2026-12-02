@@ -40,7 +40,7 @@ Every size field takes either a scale multiplier (a number; on the bar it is mul
 ```yaml
 bar:
   button-icon-size: "20px"   # pixels, ignores bar.scale
-  button-gap: 1.5            # multiplier
+  group-spacing: 1.5         # multiplier
 ```
 
 Logical pixels are scaled for HiDPI outputs.

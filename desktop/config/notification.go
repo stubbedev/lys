@@ -33,8 +33,9 @@ type NotificationConfig struct {
 	IconColor ColorValue `cfg:"icon-color"`
 	// Icon container background color token.
 	IconBgColor ColorValue `cfg:"icon-bg-color"`
-	// Display notification count label.
-	LabelShow bool `cfg:"label-show"`
+	// When the label beside the icon shows the unread notification count;
+	// `hover` grows it out while the pointer is on the module.
+	Label LabelMode `cfg:"label"`
 	// Label text color token.
 	LabelColor ColorValue `cfg:"label-color"`
 	// Max label characters before truncation with ellipsis. Set to 0 to disable.
@@ -165,7 +166,7 @@ func DefaultsNotification() NotificationConfig {
 		Tooltip:            true,
 		IconColor:          mustColor("auto"),
 		IconBgColor:        mustColor("green"),
-		LabelShow:          true,
+		Label:              LabelHover,
 		LabelColor:         mustColor("fg-default"),
 		LabelMaxLength:     0,
 		ButtonBgColor:      mustColor("bg-surface-elevated"),

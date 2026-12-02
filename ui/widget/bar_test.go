@@ -138,14 +138,63 @@ func TestBarButtonIconPositionAndGap(t *testing.T) {
 	if gap := b.label.Bounds().X - (icon.Bounds().X + icon.Bounds().W); gap != 6 {
 		t.Errorf("theme gap %d, want 6", gap)
 	}
+	if !b.row.HasClass("bar-button-content") {
+		t.Errorf("the button's row carries %v, want bar-button-content for a stylesheet to space it", b.row.Classes())
+	}
 	b.SetIconPosition(IconEnd)
-	loadCSS(t, `button.bar-button > box { border-spacing: 2px; }`)
+	loadCSS(t, `button.bar-button .bar-button-content { border-spacing: 2px; }`)
 	arrangeTree(t, NewBox(Row, 0, 0).Append(b, false), 300, 40)
 	if gap := icon.Bounds().X - (b.label.Bounds().X + b.label.Bounds().W); gap != 2 {
 		t.Errorf("icon at end %v after label %v, gap %d; want the stylesheet's 2", icon.Bounds(), b.label.Bounds(), gap)
 	}
 	if b.Label() != b.label || b.Label().Text() != "42%" {
 		t.Error("the label is not reachable")
+	}
+}
+
+// A label holder stands in the label's place on either side of the
+// icon and shows while it holds the label and the label shows: hidden
+// while it holds nothing in view, so it takes no gap in the row, while
+// the label is empty and in a vertical bar, the bare label back once it
+// is dropped.
+func TestBarButtonLabelHolderTakesTheLabelsPlace(t *testing.T) {
+	face := goldenFace(t)
+	icon := NewSymbol(SymbolCheck, 16)
+	b := NewBarButton(face, icon, "42%")
+	holder, holding := NewBox(Row, 0, 0), true
+	holder.Append(b.Label(), false)
+	b.SetLabelHolder(holder, func() bool { return holding })
+	if kids := b.row.Children(); len(kids) != 2 || kids[0] != icon || kids[1] != holder {
+		t.Fatalf("row %v, want the icon then the holder", kids)
+	}
+	b.SetIconPosition(IconEnd)
+	if kids := b.row.Children(); len(kids) != 2 || kids[0] != holder || kids[1] != icon {
+		t.Errorf("icon at end: row %v, want the holder then the icon", kids)
+	}
+	if !holder.Visible() {
+		t.Error("the holder of a shown label is hidden")
+	}
+	holding = false
+	b.SyncLabelHolder()
+	if holder.Visible() || !b.Label().Visible() {
+		t.Errorf("a holder holding nothing shows %v, its label %v: want the holder hidden, the label kept", holder.Visible(), b.Label().Visible())
+	}
+	holding = true
+	b.SyncLabelHolder()
+	b.SetLabel("")
+	if holder.Visible() {
+		t.Error("the holder of an empty label shows")
+	}
+	b.SetLabel("7%")
+	bar := NewBar(BarLeft)
+	bar.End().Append(b, false)
+	arrangeTree(t, bar, 60, 800)
+	if holder.Visible() {
+		t.Error("the holder shows in a vertical bar beside the icon")
+	}
+	b.SetLabelHolder(nil, nil)
+	if kids := b.row.Children(); len(kids) != 2 || kids[0] != b.Label() {
+		t.Errorf("without a holder the row is %v, want the bare label back", kids)
 	}
 }
 

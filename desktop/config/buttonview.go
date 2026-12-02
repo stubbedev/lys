@@ -26,7 +26,8 @@ type ButtonColors struct {
 type ButtonConfig struct {
 	BorderShow bool
 	IconShow   bool
-	LabelShow  bool
+	// Label is when the label shows beside the icon.
+	Label LabelMode
 	// Tooltip shows the module's state on hover.
 	Tooltip        bool
 	LabelMaxLength int
@@ -51,8 +52,8 @@ type ContainerConfig struct {
 // ModuleButton is the bar-button view of the [modules.<name>] section
 // named by its schema key; ok is false for an unknown module. A key
 // the section lacks reads as off for border-show and as shown for
-// icon-show and label-show (a module without the key always shows
-// that part).
+// icon-show, and a section with neither label nor label-show always
+// shows its label (a module without the key always shows that part).
 func (m *ModulesConfig) ModuleButton(name string) (ButtonConfig, bool) {
 	cur, def, ok := moduleSection(m, name)
 	if !ok {
@@ -72,7 +73,7 @@ func buttonView(cur, def reflect.Value, module string) ButtonConfig {
 	b := ButtonConfig{
 		BorderShow:     keyBool(cur, "border-show", false),
 		IconShow:       keyBool(cur, "icon-show", true),
-		LabelShow:      keyBool(cur, "label-show", true),
+		Label:          keyLabel(cur),
 		Tooltip:        keyBool(cur, "tooltip", true),
 		LabelMaxLength: keyInt(cur, "label-max-length"),
 		Colors:         buttonColorsOf(cur),
@@ -80,7 +81,7 @@ func buttonView(cur, def reflect.Value, module string) ButtonConfig {
 		AutoIconColor:  autoIconColor(module),
 	}
 	if iconOnlyModules[module] {
-		b.IconShow, b.LabelShow = true, false
+		b.IconShow, b.Label = true, LabelNever
 		for _, c := range []*ButtonColors{&b.Colors, &b.Defaults} {
 			c.Label, c.ButtonBg = mustColor("fg-default"), mustColor("bg-surface-elevated")
 		}
@@ -141,6 +142,17 @@ func keyBool(section reflect.Value, key string, missing bool) bool {
 		return f.Bool()
 	}
 	return missing
+}
+
+// keyLabel is a section's label mode: its label key, else what its
+// label-show switch means.
+func keyLabel(section reflect.Value) LabelMode {
+	if f, ok := keyField(section, "label"); ok {
+		if mode, ok := reflect.TypeAssert[LabelMode](f); ok {
+			return mode
+		}
+	}
+	return labelModeOf(keyBool(section, "label-show", true))
 }
 
 func keyInt(section reflect.Value, key string) int {

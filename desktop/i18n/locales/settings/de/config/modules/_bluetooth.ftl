@@ -32,8 +32,8 @@ settings-modules-bluetooth-icon-color = Symbolfarbe
 settings-modules-bluetooth-icon-bg-color = Symbolhintergrund
     .description = Hintergrundfarbe des Symbolcontainers
 
-settings-modules-bluetooth-label-show = Beschriftung anzeigen
-    .description = Verbindungsbeschriftung anzeigen
+settings-modules-bluetooth-label = Beschriftung
+    .description = Wann die Beschriftung neben dem Symbol erscheint: immer, beim Überfahren oder nie
 
 settings-modules-bluetooth-label-color = Beschriftungsfarbe
     .description = Textfarbe der Beschriftung

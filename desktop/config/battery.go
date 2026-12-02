@@ -62,8 +62,9 @@ type BatteryConfig struct {
 	IconColor ColorValue `cfg:"icon-color"`
 	// Icon container background color token.
 	IconBgColor ColorValue `cfg:"icon-bg-color"`
-	// Display percentage label.
-	LabelShow bool `cfg:"label-show"`
+	// When the label beside the icon shows the charge percentage; `hover` grows
+	// it out while the pointer is on the module.
+	Label LabelMode `cfg:"label"`
 	// Label text color token.
 	LabelColor ColorValue `cfg:"label-color"`
 	// Format string for the label.
@@ -121,7 +122,7 @@ func DefaultsBattery() BatteryConfig {
 		Tooltip:        true,
 		IconColor:      mustColor("auto"),
 		IconBgColor:    mustColor("yellow"),
-		LabelShow:      true,
+		Label:          LabelHover,
 		LabelColor:     mustColor("fg-default"),
 		Format:         "{{ percent }}%",
 		LabelMaxLength: 0,

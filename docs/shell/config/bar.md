@@ -19,7 +19,8 @@ Bar chrome: per-monitor layout, spacing, colors, and button styling.
 | `inset-ends` | [`Size`](/shell/config/types#size) | `0.5` | Gap at the bar's ends. |
 | `padding` | [`Size`](/shell/config/types#size) | `0.35` | Internal spacing along bar thickness. |
 | `padding-ends` | [`Size`](/shell/config/types#size) | `0.5` | Internal spacing at bar ends. |
-| `module-gap` | [`Size`](/shell/config/types#size) | `0.5` | Gap between modules and groups on the bar. |
+| `group-spacing` | [`Size`](/shell/config/types#size) | `0.5` | Gap between the items of a bar section: groups, and modules on their own. |
+| `module-spacing` | [`Size`](/shell/config/types#size) | `0.25` | Gap between the modules of a group, and between a module's icon and its label. |
 | `location` | [`Location`](/shell/config/types#location) | `"top"` | Bar position on screen edge. |
 | `exclusive` | bool | `true` | Reserve screen space for the bar. |
 | `auto-hide` | [`BarAutoHide2`](/shell/config/types#bar-auto-hide2) | `"never"` | When the bar hides, leaving a thin strip at its edge that reveals it under the pointer. A layout entry's `auto-hide` overrides it for its monitors. |
@@ -102,14 +103,12 @@ An auto-hiding bar never reserves space.
 | `button-label-weight` | [`FontWeightClass`](/shell/config/types#font-weight-class) | `"semibold"` | Button label font weight. |
 | `button-label-padding` | [`Size`](/shell/config/types#size) | `1` | Button label container padding. Accepts a scale multiplier or pixels (e.g. `"8px"`). |
 | `button-rounding` | [`RoundingLevel`](/shell/config/types#rounding-level) | `"sm"` | Corner rounding level for the buttons in the bar. |
-| `button-gap` | [`Size`](/shell/config/types#size) | `1` | Gap between button icon and label. Accepts a scale multiplier or pixels (e.g. `"4px"`). |
 | `button-icon-position` | [`IconPosition`](/shell/config/types#icon-position) | `"start"` | Icon position relative to label in bar buttons. |
 | `button-border-location` | [`BorderLocation`](/shell/config/types#border-location) | `"all"` | Border placement for bar buttons. |
 | `button-border-width` | u8 | `1` | Border width for bar buttons (pixels). |
 | `button-group-border-location` | [`BorderLocation`](/shell/config/types#border-location) | `"none"` | Border placement for button groups. |
 | `button-group-border-width` | u8 | `1` | Border width for button groups (pixels). |
 | `button-group-padding` | [`Size`](/shell/config/types#size) | `0` | Internal padding for button groups. |
-| `button-group-module-gap` | [`Size`](/shell/config/types#size) | `0.25` | Gap between modules within a group. |
 | `button-group-opacity` | [`Percentage`](/shell/config/types#percentage) | `100` | Button group opacity (0-100). |
 | `button-group-rounding` | [`RoundingLevel`](/shell/config/types#rounding-level) | `"sm"` | Corner rounding level for button groups. |
 
@@ -149,7 +148,8 @@ bar:
   inset-ends: 0.5
   padding: 0.3499999940395355
   padding-ends: 0.5
-  module-gap: 0.5
+  group-spacing: 0.5
+  module-spacing: 0.25
   location: top
   exclusive: true
   auto-hide: never
@@ -171,14 +171,12 @@ bar:
   button-label-weight: semibold
   button-label-padding: 1.0
   button-rounding: sm
-  button-gap: 1.0
   button-icon-position: start
   button-border-location: all
   button-border-width: 1
   button-group-border-location: none
   button-group-border-width: 1
   button-group-padding: 0.0
-  button-group-module-gap: 0.25
   button-group-background: bg-elevated
   button-group-opacity: 100
   button-group-border-color: border-accent

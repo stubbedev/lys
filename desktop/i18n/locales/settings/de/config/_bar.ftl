@@ -20,8 +20,8 @@ settings-bar-padding = Innenabstand
 settings-bar-padding-ends = Innenabstand an den Enden
     .description = Innerer Abstand an den Enden der Leiste
 
-settings-bar-module-gap = Modulabstand
-    .description = Abstand zwischen Modulen und Gruppen auf der Leiste
+settings-bar-group-spacing = Gruppenabstand
+    .description = Abstand zwischen den Elementen der Leiste: Gruppen und einzelne Module
 
 settings-bar-location = Position
     .description = Position der Leiste am Bildschirmrand (oben, unten, links, rechts)
@@ -82,8 +82,8 @@ settings-bar-button-label-weight = Schriftstärke der Schaltflächen
 settings-bar-button-label-padding = Beschriftungsabstand der Schaltflächen
     .description = Abstand um Schaltflächenbeschriftungen
 
-settings-bar-button-gap = Schaltflächenabstand
-    .description = Abstand zwischen Symbol und Beschriftung in Schaltflächen
+settings-bar-module-spacing = Modulabstand
+    .description = Abstand zwischen den Modulen einer Gruppe und zwischen Symbol und Beschriftung eines Moduls
 
 settings-bar-button-icon-position = Symbolposition der Schaltflächen
     .description = Platzierung des Symbols relativ zur Beschriftung (Anfang oder Ende)
@@ -104,9 +104,6 @@ settings-bar-button-group-border-width = Rahmenbreite der Gruppe
 
 settings-bar-button-group-padding = Innenabstand der Gruppe
     .description = Innerer Abstand in Schaltflächengruppen
-
-settings-bar-group-module-gap = Modulabstand in der Gruppe
-    .description = Abstand zwischen Modulen innerhalb einer Gruppe
 
 settings-bar-button-group-background = Gruppenhintergrund
     .description = Hintergrundfarbe der Schaltflächengruppen
@@ -143,9 +140,6 @@ settings-bar-button-variant = Schaltflächenvariante
 settings-bar-button-rounding = Schaltflächenabrundung
     .description = Eckenabrundung der Leistenschaltflächen
 
-settings-bar-button-group-module-gap = Modulabstand in der Gruppe
-    .description = Abstand zwischen Modulen innerhalb einer Gruppe
-
 settings-bar-button-group-rounding = Gruppenabrundung
     .description = Eckenabrundung der Schaltflächengruppen
 
@@ -161,6 +155,11 @@ enum-bar-auto-hide-never = Nie
 enum-bar-auto-hide-always = Immer
 enum-bar-auto-hide-windows-overlap = Wenn Fenster überlappen
 enum-bar-auto-hide-fullscreen = Im Vollbild
+
+## LabelMode variants
+enum-label-mode-always = Immer
+enum-label-mode-hover = Beim Überfahren
+enum-label-mode-never = Nie
 
 ## ShadowPreset variants
 enum-shadow-preset-none = Keiner

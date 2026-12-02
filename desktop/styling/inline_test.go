@@ -41,9 +41,9 @@ func TestBarCSSDefaults(t *testing.T) {
 	want := ".bar { --bar-scale: 1; --bar-bg: var(--bg-surface); --bar-opacity: 100%; " +
 		"--bar-border-color: var(--border-accent); --bar-border-top: 0; --bar-border-bottom: 0; " +
 		"--bar-border-left: 0; --bar-border-right: 0; --bar-inset-edge-px: 0; --bar-inset-ends-px: 0; " +
-		"--bar-padding-px: 6; --bar-padding-ends-px: 8; --bar-module-gap-px: 8; --bar-button-opacity: 1; " +
+		"--bar-padding-px: 6; --bar-padding-ends-px: 8; --bar-group-spacing-px: 8; --bar-button-opacity: 1; " +
 		"--bar-button-bg-opacity: 100%; --bar-btn-label-weight: var(--weight-semibold); " +
-		"--bar-group-module-gap-px: 4; --bar-group-padding-px: 0; --bar-group-bg: var(--bg-elevated); " +
+		"--bar-module-spacing-px: 4; --bar-group-padding-px: 0; --bar-group-bg: var(--bg-elevated); " +
 		"--bar-group-opacity: 100%; --bar-group-border-color: var(--border-accent); " +
 		"--bar-group-border-top: 0; --bar-group-border-bottom: 0; --bar-group-border-left: 0; " +
 		"--bar-group-border-right: 0; --bar-shadow: none; --bar-shadow-margin: 0; }"
@@ -72,9 +72,9 @@ func TestBarCSSConfigured(t *testing.T) {
 	want := ".bar { --bar-scale: 1.25; --bar-bg: var(--bg-surface); --bar-opacity: 90%; " +
 		"--bar-border-color: var(--red); --bar-border-top: 0; --bar-border-bottom: 0; " +
 		"--bar-border-left: 2; --bar-border-right: 0; --bar-inset-edge-px: 4; --bar-inset-ends-px: 20; " +
-		"--bar-padding-px: 7; --bar-padding-ends-px: 3; --bar-module-gap-px: 10; --bar-button-opacity: 0.85; " +
+		"--bar-padding-px: 7; --bar-padding-ends-px: 3; --bar-group-spacing-px: 10; --bar-button-opacity: 0.85; " +
 		"--bar-button-bg-opacity: 40%; --bar-btn-label-weight: var(--weight-bold); " +
-		"--bar-group-module-gap-px: 5; --bar-group-padding-px: 10; --bar-group-bg: var(--bg-elevated); " +
+		"--bar-module-spacing-px: 5; --bar-group-padding-px: 10; --bar-group-bg: var(--bg-elevated); " +
 		"--bar-group-opacity: 100%; --bar-group-border-color: var(--border-accent); " +
 		"--bar-group-border-top: 3; --bar-group-border-bottom: 3; --bar-group-border-left: 3; " +
 		"--bar-group-border-right: 3; --bar-shadow: 0 -1px 2px 1px rgba(0, 0, 0, 0.25); --bar-shadow-margin: 4; }"

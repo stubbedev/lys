@@ -24,7 +24,7 @@ func barPage(*config.Config) pageSpec {
 			field("bar.rounding", roundingChoice),
 			field("bar.shadow", pictureChoice(shadowPictures)),
 		}},
-		{title: "settings-section-bar-size", advanced: true, rows: fields("bar.scale", "bar.layer", "bar.inset-edge", "bar.inset-ends", "bar.padding", "bar.padding-ends", "bar.module-gap")},
+		{title: "settings-section-bar-size", advanced: true, rows: fields("bar.scale", "bar.layer", "bar.inset-edge", "bar.inset-ends", "bar.padding", "bar.padding-ends")},
 		{title: "settings-section-border", advanced: true, rows: bordered("bar.border-location", field("bar.border-width", borderWidth), field("bar.border-color"))},
 
 		{title: "settings-section-buttons", rows: []rowSpec{
@@ -32,7 +32,8 @@ func barPage(*config.Config) pageSpec {
 			field("bar.button-opacity"),
 			field("bar.button-bg-opacity"),
 			field("bar.button-rounding", roundingChoice),
-			field("bar.button-gap"),
+			field("bar.group-spacing"),
+			field("bar.module-spacing"),
 			field("bar.button-icon-position", pictureChoice(iconPositionPictures)),
 			field("bar.button-icon-size"),
 			field("bar.button-icon-padding", shownWhen("bar.button-variant", valueIn(string(config.ButtonBlockPrefix), string(config.ButtonIconSquare)))),
@@ -45,7 +46,6 @@ func barPage(*config.Config) pageSpec {
 			field("bar.button-group-opacity"),
 			field("bar.button-group-rounding", roundingChoice),
 			field("bar.button-group-padding"),
-			field("bar.button-group-module-gap"),
 			field("bar.button-group-background"),
 		}, bordered("bar.button-group-border-location", field("bar.button-group-border-width", borderWidth), field("bar.button-group-border-color"))...)},
 		{title: "settings-section-dropdowns", rows: []rowSpec{

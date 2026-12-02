@@ -16,8 +16,8 @@ settings-bar-padding = Preenchimento
 settings-bar-padding-ends = Preenchimento das extremidades
     .description = Espaçamento interno nas extremidades da barra
 
-settings-bar-module-gap = Espaço entre módulos
-    .description = Espaço entre módulos e grupos na barra
+settings-bar-group-spacing = Espaço entre grupos
+    .description = Espaço entre os elementos da barra: grupos e módulos isolados
 
 settings-bar-location = Localização
     .description = Posição da barra na margem do ecrã (topo, fundo, esquerda, direita)
@@ -76,8 +76,8 @@ settings-bar-button-label-weight = Peso das etiquetas dos botões
 settings-bar-button-label-padding = Preenchimento das etiquetas dos botões
     .description = Preenchimento à volta das etiquetas dos botões
 
-settings-bar-button-gap = Espaço nos botões
-    .description = Espaço entre o ícone e a etiqueta nos botões
+settings-bar-module-spacing = Espaço entre módulos
+    .description = Espaço entre os módulos de um grupo e entre o ícone e a etiqueta de um módulo
 
 settings-bar-button-icon-position = Posição do ícone dos botões
     .description = Posição do ícone em relação à etiqueta (início ou fim)
@@ -96,9 +96,6 @@ settings-bar-button-group-border-width = Largura da margem dos grupos
 
 settings-bar-button-group-padding = Preenchimento dos grupos
     .description = Preenchimento interno dos grupos de botões
-
-settings-bar-group-module-gap = Espaço entre módulos do grupo
-    .description = Espaço entre módulos dentro de um grupo
 
 settings-bar-button-group-background = Fundo dos grupos
     .description = Cor de fundo dos grupos de botões
@@ -133,9 +130,6 @@ settings-bar-button-variant = Variante dos botões
 settings-bar-button-rounding = Arredondamento dos botões
     .description = Arredondamento dos cantos dos botões da barra
 
-settings-bar-button-group-module-gap = Espaço entre módulos do grupo
-    .description = Espaço entre módulos dentro de um grupo
-
 settings-bar-button-group-rounding = Arredondamento dos grupos
     .description = Arredondamento dos cantos dos grupos de botões
 
@@ -149,6 +143,11 @@ enum-bar-auto-hide-never = Nunca
 enum-bar-auto-hide-always = Sempre
 enum-bar-auto-hide-windows-overlap = Quando há janelas sobrepostas
 enum-bar-auto-hide-fullscreen = Em ecrã inteiro
+
+## LabelMode variants
+enum-label-mode-always = Sempre
+enum-label-mode-hover = Ao passar o ponteiro
+enum-label-mode-never = Nunca
 
 enum-shadow-preset-none = Nenhuma
 enum-shadow-preset-drop = Projetada

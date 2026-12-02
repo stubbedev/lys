@@ -290,7 +290,7 @@ func TestLoadFileAppliesBattery(t *testing.T) {
 modules:
   battery:
     format: "Bat {{ percent }}"
-    label-show: false
+    label: never
 thresholds:
   battery:
     - below: 15
@@ -305,8 +305,8 @@ thresholds:
 	if err != nil {
 		t.Fatalf("LoadFile: %v", err)
 	}
-	if c.Battery.Format != "Bat {{ percent }}" || c.Battery.LabelShow {
-		t.Errorf("format/label-show = %q/%v", c.Battery.Format, c.Battery.LabelShow)
+	if c.Battery.Format != "Bat {{ percent }}" || c.Battery.Label != config.LabelNever {
+		t.Errorf("format/label = %q/%q", c.Battery.Format, c.Battery.Label)
 	}
 	if len(c.Thresholds.Battery) != 2 {
 		t.Fatalf("thresholds = %+v, want 2", c.Thresholds.Battery)

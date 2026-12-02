@@ -40,7 +40,7 @@ bar:
 | `border-show` | bool | `false` | Display border around button. |
 | `icon-show` | bool | `true` | Display module icon. |
 | `tooltip` | bool | `true` | Show the module's state in a tooltip on hover. |
-| `label-show` | bool | `false` | Display connection label (SSID for Wi-Fi, "Wired" for ethernet). |
+| `label` | [`LabelMode`](/shell/config/types#label-mode) | `"hover"` | When the label beside the icon shows the network name (SSID for Wi-Fi, "Wired" for ethernet); `hover` grows it out while the pointer is on the module. |
 | `label-max-length` | u32 | `15` | Max label characters before truncation with ellipsis. Set to 0 to disable. |
 | `vpn-connected-icon` | string | `"ld-vpn-animated-symbolic"` | VPN icon beside the connection icon while a VPN is connected. |
 | `vpn-connecting-icon` | string | `"ld-vpn-animated-symbolic"` | VPN icon beside the connection icon while a VPN connection is in flight. |
@@ -101,7 +101,7 @@ modules:
     tooltip: true
     icon-color: auto
     icon-bg-color: accent
-    label-show: false
+    label: hover
     label-color: fg-default
     label-max-length: 15
     button-bg-color: bg-surface-elevated

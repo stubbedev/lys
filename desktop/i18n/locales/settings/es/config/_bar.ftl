@@ -20,8 +20,8 @@ settings-bar-padding = Relleno
 settings-bar-padding-ends = Relleno de los extremos
     .description = Espaciado interno en los extremos de la barra
 
-settings-bar-module-gap = Separación entre módulos
-    .description = Separación entre los módulos y grupos de la barra
+settings-bar-group-spacing = Separación entre grupos
+    .description = Separación entre los elementos de la barra: grupos y módulos sueltos
 
 settings-bar-location = Ubicación
     .description = Posición de la barra en el borde de la pantalla (arriba, abajo, izquierda, derecha)
@@ -82,8 +82,8 @@ settings-bar-button-label-weight = Peso de las etiquetas de los botones
 settings-bar-button-label-padding = Relleno de las etiquetas de los botones
     .description = Relleno alrededor de las etiquetas de los botones
 
-settings-bar-button-gap = Separación en los botones
-    .description = Separación entre el icono y la etiqueta en los botones
+settings-bar-module-spacing = Separación entre módulos
+    .description = Separación entre los módulos de un grupo y entre el icono y la etiqueta de un módulo
 
 settings-bar-button-icon-position = Posición del icono de los botones
     .description = Colocación del icono respecto a la etiqueta (inicio o final)
@@ -104,9 +104,6 @@ settings-bar-button-group-border-width = Anchura del borde de los grupos
 
 settings-bar-button-group-padding = Relleno de los grupos
     .description = Relleno interno de los grupos de botones
-
-settings-bar-group-module-gap = Separación entre módulos del grupo
-    .description = Separación entre los módulos de un grupo
 
 settings-bar-button-group-background = Fondo de los grupos
     .description = Color de fondo de los grupos de botones
@@ -143,9 +140,6 @@ settings-bar-button-variant = Variante de los botones
 settings-bar-button-rounding = Redondeo de los botones
     .description = Redondeo de las esquinas de los botones de la barra
 
-settings-bar-button-group-module-gap = Separación entre módulos del grupo
-    .description = Separación entre los módulos de un grupo
-
 settings-bar-button-group-rounding = Redondeo de los grupos
     .description = Redondeo de las esquinas de los grupos de botones
 
@@ -161,6 +155,11 @@ enum-bar-auto-hide-never = Nunca
 enum-bar-auto-hide-always = Siempre
 enum-bar-auto-hide-windows-overlap = Cuando las ventanas se superponen
 enum-bar-auto-hide-fullscreen = A pantalla completa
+
+## LabelMode variants
+enum-label-mode-always = Siempre
+enum-label-mode-hover = Al pasar el puntero
+enum-label-mode-never = Nunca
 
 ## ShadowPreset variants
 enum-shadow-preset-none = Ninguna

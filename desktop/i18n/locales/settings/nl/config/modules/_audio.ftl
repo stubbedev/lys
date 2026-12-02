@@ -44,8 +44,8 @@ settings-modules-audio-icon-color = Pictogramkleur
 settings-modules-audio-icon-bg-color = Pictogramachtergrond
     .description = Achtergrondkleur van de pictogramhouder
 
-settings-modules-audio-label-show = Label tonen
-    .description = Het label tonen
+settings-modules-audio-label = Label
+    .description = Wanneer het label naast het pictogram verschijnt: altijd, bij aanwijzen of nooit
 
 settings-modules-audio-label-color = Labelkleur
     .description = Tekstkleur van het label

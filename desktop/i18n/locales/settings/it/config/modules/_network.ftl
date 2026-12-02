@@ -54,8 +54,8 @@ settings-modules-network-icon-color = Colore dell'icona
 settings-modules-network-icon-bg-color = Sfondo dell'icona
     .description = Colore di sfondo del contenitore dell'icona
 
-settings-modules-network-label-show = Mostra l'etichetta
-    .description = Mostra l'etichetta della connessione
+settings-modules-network-label = Etichetta
+    .description = Quando l'etichetta appare accanto all'icona: sempre, al passaggio del puntatore o mai
 
 settings-modules-network-label-color = Colore dell'etichetta
     .description = Colore del testo dell'etichetta

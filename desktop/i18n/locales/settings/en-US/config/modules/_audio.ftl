@@ -44,8 +44,8 @@ settings-modules-audio-icon-color = Icon Color
 settings-modules-audio-icon-bg-color = Icon Background
     .description = Icon container background color
 
-settings-modules-audio-label-show = Show Label
-    .description = Display the label
+settings-modules-audio-label = Label
+    .description = When the label shows beside the icon: always, on hover, or never
 
 settings-modules-audio-label-color = Label Color
     .description = Label text color

@@ -42,8 +42,10 @@ type NetworkConfig struct {
 	IconColor ColorValue `cfg:"icon-color"`
 	// Icon container background color token.
 	IconBgColor ColorValue `cfg:"icon-bg-color"`
-	// Display connection label (SSID for Wi-Fi, "Wired" for ethernet).
-	LabelShow bool `cfg:"label-show"`
+	// When the label beside the icon shows the network name (SSID for Wi-Fi,
+	// "Wired" for ethernet); `hover` grows it out while the pointer is on the
+	// module.
+	Label LabelMode `cfg:"label"`
 	// Label text color token.
 	LabelColor ColorValue `cfg:"label-color"`
 	// Max label characters before truncation with ellipsis. Set to 0 to disable.
@@ -89,7 +91,7 @@ func DefaultsNetwork() NetworkConfig {
 		Tooltip:               true,
 		IconColor:             mustColor("auto"),
 		IconBgColor:           mustColor("accent"),
-		LabelShow:             false,
+		Label:                 LabelHover,
 		LabelColor:            mustColor("fg-default"),
 		LabelMaxLength:        15,
 		ButtonBgColor:         mustColor("bg-surface-elevated"),

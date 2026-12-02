@@ -29,8 +29,8 @@ settings-modules-battery-icon-color = Symbolfarbe
 settings-modules-battery-icon-bg-color = Symbolhintergrund
     .description = Hintergrundfarbe des Symbolcontainers
 
-settings-modules-battery-label-show = Beschriftung anzeigen
-    .description = Prozentbeschriftung anzeigen
+settings-modules-battery-label = Beschriftung
+    .description = Wann die Beschriftung neben dem Symbol erscheint: immer, beim Überfahren oder nie
 
 settings-modules-battery-label-color = Beschriftungsfarbe
     .description = Textfarbe der Beschriftung

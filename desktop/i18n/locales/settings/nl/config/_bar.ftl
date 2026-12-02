@@ -16,8 +16,8 @@ settings-bar-padding = Opvulling
 settings-bar-padding-ends = Opvulling uiteinden
     .description = Interne ruimte aan de uiteinden van de balk
 
-settings-bar-module-gap = Moduleafstand
-    .description = Ruimte tussen modules en groepen op de balk
+settings-bar-group-spacing = Groepsafstand
+    .description = Ruimte tussen de onderdelen van de balk: groepen en losse modules
 
 settings-bar-location = Locatie
     .description = Positie van de balk aan de schermrand (boven, onder, links, rechts)
@@ -76,8 +76,8 @@ settings-bar-button-label-weight = Gewicht knoplabel
 settings-bar-button-label-padding = Opvulling knoplabel
     .description = Opvulling rond knoplabels
 
-settings-bar-button-gap = Knopafstand
-    .description = Ruimte tussen pictogram en label in knoppen
+settings-bar-module-spacing = Moduleafstand
+    .description = Ruimte tussen de modules van een groep en tussen pictogram en label van een module
 
 settings-bar-button-icon-position = Positie knoppictogram
     .description = Plaatsing van het pictogram ten opzichte van het label (begin of eind)
@@ -96,9 +96,6 @@ settings-bar-button-group-border-width = Randbreedte groep
 
 settings-bar-button-group-padding = Groepsopvulling
     .description = Interne opvulling binnen knopgroepen
-
-settings-bar-group-module-gap = Moduleafstand in groep
-    .description = Ruimte tussen modules binnen een groep
 
 settings-bar-button-group-background = Groepsachtergrond
     .description = Achtergrondkleur van knopgroepen
@@ -133,9 +130,6 @@ settings-bar-button-variant = Knopvariant
 settings-bar-button-rounding = Knopafronding
     .description = Hoekafronding van balkknoppen
 
-settings-bar-button-group-module-gap = Moduleafstand in groep
-    .description = Ruimte tussen modules binnen een groep
-
 settings-bar-button-group-rounding = Groepsafronding
     .description = Hoekafronding van knopgroepen
 
@@ -149,6 +143,11 @@ enum-bar-auto-hide-never = Nooit
 enum-bar-auto-hide-always = Altijd
 enum-bar-auto-hide-windows-overlap = Als vensters overlappen
 enum-bar-auto-hide-fullscreen = In schermvullende weergave
+
+## LabelMode variants
+enum-label-mode-always = Altijd
+enum-label-mode-hover = Bij aanwijzen
+enum-label-mode-never = Nooit
 
 enum-shadow-preset-none = Geen
 enum-shadow-preset-drop = Slagschaduw

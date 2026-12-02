@@ -51,7 +51,6 @@
   --bar-btn-icon-padding: var( --bar-btn-icon-padding-override, calc(0.5rem * var(--bar-scale) * var(--bar-btn-icon-padding-scale)) );
   --bar-btn-label-size: var( --bar-btn-label-size-override, calc(var(--bar-text-body) * var(--bar-btn-label-scale)) );
   --bar-btn-label-padding: var( --bar-btn-label-padding-override, calc(0.5rem * var(--bar-scale) * var(--bar-btn-label-padding-scale)) );
-  --bar-btn-gap: var( --bar-btn-gap-override, calc(0.5rem * var(--bar-scale) * var(--bar-btn-gap-scale)) );
   --bar-icon-xs: calc(0.75rem * var(--bar-scale));
   --bar-icon-sm: calc(1rem * var(--bar-scale));
   --bar-icon-md: calc(1.25rem * var(--bar-scale));

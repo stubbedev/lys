@@ -74,16 +74,21 @@ func TestThePreviewDrawsEveryItemOfTheLayout(t *testing.T) {
 func TestThePreviewFollowsTheConfig(t *testing.T) {
 	cfg := config.Defaults()
 	before, _ := Preview(cfg, treetest.Font(t), AllMonitors, compositor.Niri)
-	if b := sampleButton(t, before, "battery"); b.HasClass("icon-only") || !b.Label().Visible() || before.Edge() != widget.BarTop {
-		t.Fatalf("the default battery is icon-only %v with its label shown %v on edge %v", b.HasClass("icon-only"), b.Label().Visible(), before.Edge())
+	if b := sampleButton(t, before, "battery"); !b.HasClass("icon-only") || b.LabelShown() || before.Edge() != widget.BarTop {
+		t.Fatalf("the default battery is icon-only %v with its label shown %v on edge %v, want its icon alone at rest on top", b.HasClass("icon-only"), b.LabelShown(), before.Edge())
 	}
-	cfg.Battery.LabelShow = false
+	cfg.Battery.Label = config.LabelAlways
+	always, _ := Preview(cfg, treetest.Font(t), AllMonitors, compositor.Niri)
+	if b := sampleButton(t, always, "battery"); b.HasClass("icon-only") || !b.LabelShown() {
+		t.Fatalf("label always: icon-only %v, label shown %v", b.HasClass("icon-only"), b.LabelShown())
+	}
+	cfg.Battery.Label = config.LabelNever
 	cfg.Bar.ButtonVariant = config.ButtonBlockPrefix
 	cfg.Bar.Location = config.LocationLeft
 	after, _ := Preview(cfg, treetest.Font(t), AllMonitors, compositor.Niri)
 	b := sampleButton(t, after, "battery")
-	if !b.HasClass("icon-only") || b.Label().Visible() {
-		t.Errorf("label-show off: icon-only %v, label shown %v", b.HasClass("icon-only"), b.Label().Visible())
+	if !b.HasClass("icon-only") || b.LabelShown() {
+		t.Errorf("label never: icon-only %v, label shown %v", b.HasClass("icon-only"), b.LabelShown())
 	}
 	if !b.HasClass(config.ButtonBlockPrefix.CSSClass()) || after.Edge() != widget.BarLeft {
 		t.Errorf("the block-prefix variant on the left: classes %v, edge %v", b.Classes(), after.Edge())

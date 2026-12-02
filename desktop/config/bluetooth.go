@@ -29,8 +29,9 @@ type BluetoothConfig struct {
 	IconColor ColorValue `cfg:"icon-color"`
 	// Icon container background color token.
 	IconBgColor ColorValue `cfg:"icon-bg-color"`
-	// Display connection label (device name or count).
-	LabelShow bool `cfg:"label-show"`
+	// When the label beside the icon shows the connected device name or count;
+	// `hover` grows it out while the pointer is on the module.
+	Label LabelMode `cfg:"label"`
 	// Label text color token.
 	LabelColor ColorValue `cfg:"label-color"`
 	// Max label characters before truncation with ellipsis. Set to 0 to disable.
@@ -62,7 +63,7 @@ func DefaultsBluetooth() BluetoothConfig {
 		Tooltip:          true,
 		IconColor:        mustColor("auto"),
 		IconBgColor:      mustColor("blue"),
-		LabelShow:        true,
+		Label:            LabelHover,
 		LabelColor:       mustColor("fg-default"),
 		LabelMaxLength:   15,
 		ButtonBgColor:    mustColor("bg-surface-elevated"),

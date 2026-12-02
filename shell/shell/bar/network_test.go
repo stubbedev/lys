@@ -215,7 +215,7 @@ func TestNewNetworkRequiresSource(t *testing.T) {
 
 func TestLoadFileAppliesNetwork(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	content := "modules:\n  network:\n    label-show: true\n    wifi-offline-icon: wifi-x\n    wired-connected-icon: lan\n"
+	content := "modules:\n  network:\n    label: always\n    wifi-offline-icon: wifi-x\n    wired-connected-icon: lan\n"
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestLoadFileAppliesNetwork(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadFile: %v", err)
 	}
-	if !c.Network.LabelShow || c.Network.WifiOfflineIcon != "wifi-x" || c.Network.WiredConnectedIcon != "lan" {
+	if c.Network.Label != config.LabelAlways || c.Network.WifiOfflineIcon != "wifi-x" || c.Network.WiredConnectedIcon != "lan" {
 		t.Errorf("config = %+v", c.Network)
 	}
 }
