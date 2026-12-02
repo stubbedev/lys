@@ -1,291 +1,394 @@
 package preview
 
 import (
-	"regexp"
+	"bytes"
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
+
+	uidoc "github.com/stubbedev/lys/ui/document"
+	"github.com/yuin/goldmark"
+	gast "github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	east "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
 )
 
-// mdKind is what a block of Markdown is.
-type mdKind uint8
-
-// The blocks: a heading (its level 1 to 6), a paragraph, a quote, a
-// list item (its level the depth it nests at, from 0), a line of code
-// or of a table, kept as written, and a rule.
-const (
-	mdHeading mdKind = iota + 1
-	mdParagraph
-	mdQuote
-	mdItem
-	mdCode
-	mdRule
-)
-
-// mdBlock is one block of Markdown as it shows: its kind, its level,
-// and its text as rich-label markup (a code line's as written, escaped;
-// a list item's marker apart, in marker).
-type mdBlock struct {
-	kind   mdKind
-	level  int
-	marker string
-	markup string
-}
-
+// mdHead is the head of a Markdown file as it shows: its blocks, whether
+// the file goes on past them, and the document they make with the note
+// saying so, ready to show.
 type mdHead struct {
-	blocks []mdBlock
+	blocks []uidoc.Block
 	more   bool
+	doc    *uidoc.Document
 }
 
-func markdownHead(text string, cut bool) mdHead {
-	if !cut {
-		return mdHead{blocks: markdownBlocks(text)}
+// markdownParser reads CommonMark with the GitHub extensions people
+// write: tables, strikethrough, task lists and bare links. Only its
+// parser is used: nothing is rendered to HTML, fetched or run, and raw
+// HTML maps to text. It is safe for concurrent use.
+var markdownParser = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.TaskList, extension.Linkify)).Parser()
+
+// markdownHead lays src out as blocks and builds the document they
+// make, note after them unless it is "". A text cut short (cut) is read
+// to its last whole line, and its last block goes when the cut may have
+// fallen inside it, so no half a block shows as though it were whole.
+func markdownHead(src string, cut bool, note string) mdHead {
+	blocks, _ := markdownBlocks(src, cut)
+	shown := blocks
+	if note != "" {
+		shown = append(slices.Clip(blocks), uidoc.Note{Text: note})
 	}
-	text = text[:max(strings.LastIndexByte(text, '\n'), 0)]
-	blocks := markdownBlocks(text)
-	last := text[strings.LastIndexByte(text, '\n')+1:]
-	if n := len(blocks); n > 0 && (blocks[n-1].kind == mdParagraph || blocks[n-1].kind == mdQuote) && strings.TrimSpace(last) != "" {
-		blocks = blocks[:n-1]
-	}
-	return mdHead{blocks: blocks, more: true}
+	return mdHead{blocks: blocks, more: cut, doc: uidoc.Build(shown)}
 }
 
-var (
-	mdHeadingLine = regexp.MustCompile(`^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$`)
-	mdFence       = regexp.MustCompile("^ {0,3}(```+|~~~+)")
-	mdRuleLine    = regexp.MustCompile(`^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$`)
-	mdItemLine    = regexp.MustCompile(`^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$`)
-	mdQuoteLine   = regexp.MustCompile(`^ {0,3}>[ \t]?(.*)$`)
-	mdTableLine   = regexp.MustCompile(`^ {0,3}\|`)
-)
-
-// markdownBlocks lays src out as the blocks of CommonMark it shows:
-// ATX headings, fenced code, rules, quotes, bulleted and numbered
-// items, pipe tables kept as written, and paragraphs, each paragraph's
-// lines joined. Inline emphasis, code spans, links and images become
-// markup.
-func markdownBlocks(src string) []mdBlock {
-	var blocks []mdBlock
-	var para []string
-	var paraKind mdKind
-	flush := func() {
-		if len(para) == 0 {
-			return
+// markdownBlocks lays src out as blocks, a leading block of front
+// matter as YAML code, and names the kinds of node it met and does not
+// know, each shown as its source text. A text cut short loses its last
+// line and any last block that line may have gone on.
+func markdownBlocks(src string, cut bool) (blocks []uidoc.Block, unknown []string) {
+	if cut {
+		src = src[:strings.LastIndexByte(src, '\n')+1]
+	}
+	if yaml, rest, ok := frontMatter(src); ok {
+		blocks = append(blocks, uidoc.Code{Text: yaml, Language: "yaml"})
+		src = rest
+	}
+	m := mdMapper{src: []byte(src)}
+	root := markdownParser.Parse(text.NewReader(m.src))
+	for n := root.FirstChild(); n != nil; n = n.NextSibling() {
+		if cut && n.NextSibling() == nil && !closedBlock(n, m.src) {
+			break
 		}
-		blocks = append(blocks, mdBlock{kind: paraKind, markup: inlineMarkup(strings.Join(para, " "))})
-		para = nil
+		blocks = m.appendBlock(blocks, n)
 	}
-	lines := strings.Split(strings.ReplaceAll(src, "\r\n", "\n"), "\n")
-	for i := 0; i < len(lines); i++ {
-		line := lines[i]
-		if m := mdFence.FindStringSubmatch(line); m != nil {
-			flush()
-			fence := m[1]
-			for i++; i < len(lines) && !strings.HasPrefix(strings.TrimLeft(lines[i], " "), fence); i++ {
-				blocks = append(blocks, mdBlock{kind: mdCode, markup: escapeMarkup(expandTabs(lines[i]))})
-			}
-			continue
+	return blocks, m.unknown
+}
+
+// frontMatter splits a leading block of YAML front matter, a line of
+// "---" to the next of "---" or "...", from the Markdown after it.
+func frontMatter(text string) (yaml, rest string, ok bool) {
+	first, body, found := strings.Cut(text, "\n")
+	if !found || strings.TrimRight(first, " \t\r") != "---" {
+		return "", text, false
+	}
+	for at := 0; at < len(body); {
+		line, next := body[at:], len(body)
+		if i := strings.IndexByte(line, '\n'); i >= 0 {
+			line, next = line[:i], at+i+1
 		}
-		switch {
-		case strings.TrimSpace(line) == "":
-			flush()
-		case mdHeadingLine.MatchString(line):
-			flush()
-			m := mdHeadingLine.FindStringSubmatch(line)
-			blocks = append(blocks, mdBlock{kind: mdHeading, level: len(m[1]), markup: inlineMarkup(m[2])})
-		case mdRuleLine.MatchString(line):
-			flush()
-			blocks = append(blocks, mdBlock{kind: mdRule})
-		case mdTableLine.MatchString(line):
-			flush()
-			blocks = append(blocks, mdBlock{kind: mdCode, markup: escapeMarkup(strings.TrimSpace(line))})
-		case mdItemLine.MatchString(line):
-			flush()
-			m := mdItemLine.FindStringSubmatch(line)
-			marker := "•"
-			if m[2][0] >= '0' && m[2][0] <= '9' {
-				marker = m[2]
-			}
-			blocks = append(blocks, mdBlock{kind: mdItem, level: len(expandTabs(m[1])) / 2, marker: marker, markup: inlineMarkup(m[3])})
-		case mdQuoteLine.MatchString(line):
-			if paraKind != mdQuote {
-				flush()
-			}
-			paraKind = mdQuote
-			para = append(para, mdQuoteLine.FindStringSubmatch(line)[1])
-		default:
-			if paraKind != mdParagraph {
-				flush()
-			}
-			paraKind = mdParagraph
-			para = append(para, strings.TrimSpace(line))
+		if l := strings.TrimRight(line, " \t\r"); l == "---" || l == "..." {
+			return body[:at], body[next:], true
 		}
+		at = next
 	}
-	flush()
-	return blocks
+	return "", text, false
 }
 
-// expandTabs is line with each tab as four spaces.
-func expandTabs(line string) string { return strings.ReplaceAll(line, "\t", "    ") }
-
-// markupEscaper escapes the characters rich-label markup reads.
-var markupEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
-
-func escapeMarkup(s string) string { return markupEscaper.Replace(s) }
-
-// inline is a span of Markdown being turned into markup: the markup so
-// far and the tags open in it, innermost last.
-type inline struct {
-	out  strings.Builder
-	open []string
+// closedBlock reports whether n, the last block of src, a text cut at a
+// line's end, is whole: a heading or rule always, a fence when its
+// closing fence is in src, an HTML block when its closing line is, a
+// paragraph, quote or table when a blank line ends src. A list or an
+// indented code block may go on past a blank line and is never whole.
+func closedBlock(n gast.Node, src []byte) bool {
+	switch n := n.(type) {
+	case *gast.Heading, *gast.ThematicBreak, *gast.LinkReferenceDefinition:
+		return true
+	case *gast.FencedCodeBlock:
+		return fenceClosed(n.Pos(), src)
+	case *gast.HTMLBlock:
+		return n.HasClosure() || n.HTMLBlockType >= gast.HTMLBlockType6 && endsBlank(src)
+	case *gast.List, *gast.CodeBlock:
+		return false
+	}
+	return endsBlank(src)
 }
 
-// toggle opens tag, or closes it if it is open, closing and opening
-// again the tags opened inside it so the markup stays nested.
-func (in *inline) toggle(tag string) {
-	at := -1
-	for i, t := range in.open {
-		if t == tag {
-			at = i
-		}
-	}
-	if at < 0 {
-		in.out.WriteString("<" + tag + ">")
-		in.open = append(in.open, tag)
-		return
-	}
-	inner := in.open[at+1:]
-	for i := len(in.open) - 1; i >= at; i-- {
-		in.out.WriteString("</" + in.open[i] + ">")
-	}
-	for _, t := range inner {
-		in.out.WriteString("<" + t + ">")
-	}
-	in.open = append(in.open[:at], inner...)
+// endsBlank reports whether src's last line is blank.
+func endsBlank(src []byte) bool {
+	s := bytes.TrimSuffix(src, []byte("\n"))
+	return len(bytes.TrimSpace(s[bytes.LastIndexByte(s, '\n')+1:])) == 0
 }
 
-// close closes every tag still open.
-func (in *inline) close() string {
-	for _, t := range slices.Backward(in.open) {
-		in.out.WriteString("</" + t + ">")
+// fenceClosed reports whether the fence opening at pos in src has a
+// closing fence after it: a line of at least as many of its characters
+// and only blanks after them, indented less than four spaces.
+func fenceClosed(pos int, src []byte) bool {
+	if pos < 0 || pos >= len(src) {
+		return false
 	}
-	in.open = nil
-	return in.out.String()
-}
-
-// inlineMarkup is the markup of a span of Markdown: **strong** and
-// __strong__ bold, *emphasis* and _emphasis_ italic, ~~deleted~~
-// struck, `code` monospace, a link's text underlined and an image's
-// description in italics, a backslash escaping the punctuation after
-// it, and everything else as written. An emphasis left open closes at
-// the span's end.
-func inlineMarkup(s string) string {
-	var in inline
-	for i := 0; i < len(s); {
-		c := s[i]
-		switch {
-		case c == '\\' && i+1 < len(s) && isASCIIPunct(s[i+1]):
-			in.out.WriteString(escapeMarkup(s[i+1 : i+2]))
-			i += 2
-		case c == '`':
-			n := run(s, i, '`')
-			end := strings.Index(s[i+n:], s[i:i+n])
-			if end < 0 {
-				in.out.WriteString(s[i : i+n])
-				i += n
-				continue
-			}
-			in.out.WriteString("<tt>" + escapeMarkup(strings.TrimSpace(s[i+n:i+n+end])) + "</tt>")
-			i += 2*n + end
-		case c == '!' && i+1 < len(s) && s[i+1] == '[':
-			if text, next, ok := link(s, i+1); ok {
-				in.out.WriteString("<i>" + escapeMarkup(text) + "</i>")
-				i = next
-				continue
-			}
-			in.out.WriteByte('!')
-			i++
-		case c == '[':
-			if text, next, ok := link(s, i); ok {
-				in.out.WriteString("<u>" + inlineMarkup(text) + "</u>")
-				i = next
-				continue
-			}
-			in.out.WriteByte('[')
-			i++
-		case c == '~' && run(s, i, '~') == 2:
-			in.toggle("s")
-			i += 2
-		case c == '*' || c == '_':
-			n := run(s, i, c)
-			if c == '_' && flanked(s, i, n) {
-				in.out.WriteString(s[i : i+n])
-				i += n
-				continue
-			}
-			if n >= 2 {
-				in.toggle("b")
-				n -= 2
-				i += 2
-			}
-			if n == 1 {
-				in.toggle("i")
-				i++
-			}
-		default:
-			r, size := utf8.DecodeRuneInString(s[i:])
-			in.out.WriteString(escapeMarkup(string(r)))
-			i += size
-		}
-	}
-	return in.close()
-}
-
-// run is how many times c repeats in s from i.
-func run(s string, i int, c byte) int {
+	char := src[pos]
 	n := 0
-	for i+n < len(s) && s[i+n] == c {
+	for pos+n < len(src) && src[pos+n] == char {
 		n++
 	}
-	return n
-}
-
-// flanked reports underscores at i, n of them, inside a word: a_b_c
-// stays as written.
-func flanked(s string, i, n int) bool {
-	before, _ := utf8.DecodeLastRuneInString(s[:i])
-	after, _ := utf8.DecodeRuneInString(s[i+n:])
-	word := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
-	return i > 0 && i+n < len(s) && word(before) && word(after)
-}
-
-// link reads the link [text](target) starting at the bracket at i: its
-// text and where it ends, false when no link starts there.
-func link(s string, i int) (text string, next int, ok bool) {
-	depth := 0
-	for j := i; j < len(s); j++ {
-		switch s[j] {
-		case '[':
-			depth++
-		case ']':
-			depth--
-			if depth > 0 {
-				continue
-			}
-			if j+1 >= len(s) || s[j+1] != '(' {
-				return "", 0, false
-			}
-			end := strings.IndexByte(s[j+2:], ')')
-			if end < 0 {
-				return "", 0, false
-			}
-			return s[i+1 : j], j + 3 + end, true
+	at := bytes.IndexByte(src[pos:], '\n')
+	if at < 0 {
+		return false
+	}
+	for rest := src[pos+at+1:]; len(rest) > 0; {
+		line := rest
+		if i := bytes.IndexByte(rest, '\n'); i >= 0 {
+			line, rest = rest[:i], rest[i+1:]
+		} else {
+			rest = nil
+		}
+		trimmed := bytes.TrimLeft(line, " ")
+		if len(line)-len(trimmed) > 3 {
+			continue
+		}
+		k := 0
+		for k < len(trimmed) && trimmed[k] == char {
+			k++
+		}
+		if k >= n && util.IsBlank(trimmed[k:]) {
+			return true
 		}
 	}
-	return "", 0, false
+	return false
 }
 
-func isASCIIPunct(c byte) bool {
-	return c < utf8.RuneSelf && unicode.IsPunct(rune(c)) || strings.IndexByte("$+<=>^`|~", c) >= 0
+// mdMapper maps goldmark's tree over src onto document blocks, noting
+// the node kinds it does not know.
+type mdMapper struct {
+	src     []byte
+	unknown []string
+}
+
+// appendBlock appends the block n maps to: none for a link definition,
+// its source text as a paragraph for a kind not known.
+func (m *mdMapper) appendBlock(out []uidoc.Block, n gast.Node) []uidoc.Block {
+	switch n := n.(type) {
+	case *gast.Heading:
+		return append(out, uidoc.Heading{Level: n.Level, Text: m.inline(n)})
+	case *gast.Paragraph, *gast.TextBlock:
+		return append(out, uidoc.Paragraph{Text: m.inline(n)})
+	case *gast.Blockquote:
+		return append(out, uidoc.Quote{Blocks: m.blocks(n)})
+	case *gast.List:
+		l := uidoc.List{Ordered: n.IsOrdered(), Tight: n.IsTight}
+		if l.Ordered {
+			l.Start = n.Start
+		}
+		for it := n.FirstChild(); it != nil; it = it.NextSibling() {
+			l.Items = append(l.Items, uidoc.Item{Task: taskOf(it), Blocks: m.blocks(it)})
+		}
+		return append(out, l)
+	case *gast.FencedCodeBlock:
+		return append(out, uidoc.Code{Text: string(n.Lines().Value(m.src)), Language: plainText(n.Language(m.src))})
+	case *gast.CodeBlock:
+		return append(out, uidoc.Code{Text: string(n.Lines().Value(m.src))})
+	case *gast.HTMLBlock:
+		code := n.Lines().Value(m.src)
+		if n.HasClosure() {
+			code = append(code, n.ClosureLine.Value(m.src)...)
+		}
+		return append(out, uidoc.Code{Text: string(code), Language: "html"})
+	case *gast.ThematicBreak:
+		return append(out, uidoc.Rule{})
+	case *east.Table:
+		return append(out, m.table(n))
+	case *gast.LinkReferenceDefinition:
+		return out
+	}
+	m.unknown = append(m.unknown, n.Kind().String())
+	var src []byte
+	if n.Type() == gast.TypeBlock {
+		src = n.Lines().Value(m.src)
+	}
+	return append(out, uidoc.Paragraph{Text: uidoc.Inline{{Text: string(src)}}})
+}
+
+// blocks are the blocks n's children map to.
+func (m *mdMapper) blocks(n gast.Node) []uidoc.Block {
+	var out []uidoc.Block
+	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+		out = m.appendBlock(out, c)
+	}
+	return out
+}
+
+// taskOf is a list item's check box: the one its first block starts
+// with, if any.
+func taskOf(item gast.Node) uidoc.Task {
+	first := item.FirstChild()
+	if first == nil {
+		return uidoc.NoTask
+	}
+	box, ok := first.FirstChild().(*east.TaskCheckBox)
+	switch {
+	case !ok:
+		return uidoc.NoTask
+	case box.IsChecked:
+		return uidoc.TaskDone
+	}
+	return uidoc.TaskOpen
+}
+
+// table maps a table: its columns' alignments, its header and its rows.
+func (m *mdMapper) table(n *east.Table) uidoc.Table {
+	t := uidoc.Table{Align: make([]uidoc.Align, len(n.Alignments))}
+	for i, a := range n.Alignments {
+		switch a {
+		case east.AlignCenter:
+			t.Align[i] = uidoc.AlignCenter
+		case east.AlignRight:
+			t.Align[i] = uidoc.AlignEnd
+		}
+	}
+	for row := n.FirstChild(); row != nil; row = row.NextSibling() {
+		var cells []uidoc.Inline
+		for c := row.FirstChild(); c != nil; c = c.NextSibling() {
+			cells = append(cells, m.inline(c))
+		}
+		if _, header := row.(*east.TableHeader); header {
+			t.Header = cells
+			continue
+		}
+		t.Rows = append(t.Rows, cells)
+	}
+	return t
+}
+
+// inline is the runs of n's inline children, alike runs joined.
+func (m *mdMapper) inline(n gast.Node) uidoc.Inline {
+	return m.appendInline(nil, n, 0, nil).Joined()
+}
+
+// appendInline appends the runs of n's children in style st, standing
+// for target: text with its escapes and references resolved, a soft
+// break a space and a hard one a newline.
+func (m *mdMapper) appendInline(out uidoc.Inline, n gast.Node, st uidoc.Style, target uidoc.Target) uidoc.Inline {
+	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+		switch c := c.(type) {
+		case *gast.Text:
+			v := c.Value(m.src)
+			if c.IsRaw() {
+				out = appendRun(out, string(v), st, target)
+			} else {
+				out = appendRun(out, plainText(v), st, target)
+			}
+			switch {
+			case c.HardLineBreak():
+				out = appendRun(out, "\n", st, target)
+			case c.SoftLineBreak():
+				out = appendRun(out, " ", st, target)
+			}
+		case *gast.String:
+			out = appendRun(out, string(c.Value), st, target)
+		case *gast.CodeSpan:
+			out = appendRun(out, m.codeSpan(c), st|uidoc.CodeSpan, target)
+		case *gast.Emphasis:
+			s := uidoc.Emphasis
+			if c.Level >= 2 {
+				s = uidoc.Strong
+			}
+			out = m.appendInline(out, c, st|s, target)
+		case *east.Strikethrough:
+			out = m.appendInline(out, c, st|uidoc.Strike, target)
+		case *gast.Link:
+			out = m.appendInline(out, c, st, uidoc.Link{Destination: plainText(c.Destination)})
+		case *gast.Image:
+			out = m.appendInline(out, c, st, uidoc.Image{Destination: plainText(c.Destination)})
+		case *gast.AutoLink:
+			dest := string(c.URL(m.src))
+			if c.AutoLinkType == gast.AutoLinkEmail && !strings.HasPrefix(strings.ToLower(dest), "mailto:") {
+				dest = "mailto:" + dest
+			}
+			out = appendRun(out, string(c.Label(m.src)), st, uidoc.Link{Destination: dest})
+		case *gast.RawHTML:
+			for i := range c.Segments.Len() {
+				seg := c.Segments.At(i)
+				out = appendRun(out, string(seg.Value(m.src)), st, target)
+			}
+		case *east.TaskCheckBox:
+		default:
+			m.unknown = append(m.unknown, c.Kind().String())
+			out = m.appendInline(out, c, st, target)
+		}
+	}
+	return out
+}
+
+// codeSpan is a code span's text as written, a line ending in it a
+// space.
+func (m *mdMapper) codeSpan(n *gast.CodeSpan) string {
+	var b []byte
+	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+		switch c := c.(type) {
+		case *gast.Text:
+			v := c.Segment.Value(m.src)
+			if l := len(v); l > 0 && v[l-1] == '\n' {
+				b = append(append(b, v[:l-1]...), ' ')
+				continue
+			}
+			b = append(b, v...)
+		case *gast.String:
+			b = append(b, c.Value...)
+		}
+	}
+	return string(b)
+}
+
+// appendRun appends text in style st standing for target, unless it is
+// empty.
+func appendRun(out uidoc.Inline, text string, st uidoc.Style, target uidoc.Target) uidoc.Inline {
+	if text == "" {
+		return out
+	}
+	return append(out, uidoc.Run{Text: text, Style: st, Target: target})
+}
+
+// referenceMax bounds the bytes an entity or numeric reference spans,
+// "&CounterClockwiseContourIntegral;" the longest.
+const referenceMax = 40
+
+// plainText is Markdown text as it reads: a backslash before
+// punctuation dropped, entity and numeric references resolved, and a
+// NUL the replacement character, in one pass, so what one resolves is
+// not read again.
+func plainText(b []byte) string {
+	out := make([]byte, 0, len(b))
+	for i := 0; i < len(b); i++ {
+		c := b[i]
+		switch {
+		case c == '\\' && i+1 < len(b) && util.IsPunct(b[i+1]):
+			out = append(out, b[i+1])
+			i++
+		case c == '&':
+			r, n := reference(b[i:])
+			if n == 0 {
+				out = append(out, c)
+				continue
+			}
+			out = append(out, r...)
+			i += n - 1
+		case c == 0:
+			out = utf8.AppendRune(out, utf8.RuneError)
+		default:
+			out = append(out, c)
+		}
+	}
+	return string(out)
+}
+
+// reference resolves the entity or numeric reference b starts with: its
+// text and how many bytes it spans, 0 for none.
+func reference(b []byte) ([]byte, int) {
+	end := bytes.IndexByte(b[:min(len(b), referenceMax)], ';')
+	if end < 2 {
+		return nil, 0
+	}
+	ref := b[:end+1]
+	if ref[1] == '#' {
+		if r := util.ResolveNumericReferences(ref); !bytes.Equal(r, ref) {
+			return r, len(ref)
+		}
+		return nil, 0
+	}
+	if e, ok := util.LookUpHTML5EntityByName(string(ref[1:end])); ok {
+		return e.Characters, len(ref)
+	}
+	return nil, 0
 }

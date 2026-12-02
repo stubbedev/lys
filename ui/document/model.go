@@ -1,0 +1,160 @@
+// Package document shows a long flowing document - headings,
+// paragraphs, lists, quotes, rules, code blocks and tables - in one
+// scrolling view whose cost follows what the window shows, not the
+// document's length. The model here knows nothing of any markup
+// language: a caller maps its source onto Blocks (the desktop preview
+// maps Markdown) and Build makes them ready to show, off the loop.
+package document
+
+// Block is one block of a document: a Heading, a Paragraph, a Quote, a
+// List, a Code block, a Rule, a Table or a Note.
+type Block interface{ block() }
+
+// Heading is a heading of Level 1 (the largest) to 6.
+type Heading struct {
+	Level int
+	Text  Inline
+}
+
+// Paragraph is a paragraph of running text.
+type Paragraph struct {
+	Text Inline
+}
+
+// Quote is a block quotation holding blocks of its own.
+type Quote struct {
+	Blocks []Block
+}
+
+// List is a bulleted list, or a numbered one counting from Start;
+// a Tight list sets its items without space between them.
+type List struct {
+	Ordered bool
+	Start   int
+	Tight   bool
+	Items   []Item
+}
+
+// Item is one item of a List: its blocks, and its check box, if a task
+// list's.
+type Item struct {
+	Task   Task
+	Blocks []Block
+}
+
+// Task is a list item's check box.
+type Task uint8
+
+// An item has no check box, an open one, or a checked one.
+const (
+	NoTask Task = iota
+	TaskOpen
+	TaskDone
+)
+
+// Code is a block of code: its text as written and the language it is
+// in, "" for none named.
+type Code struct {
+	Text     string
+	Language string
+}
+
+// Rule is a thematic break, a line across the page.
+type Rule struct{}
+
+// Table is a table: its columns' alignments, its header row's cells and
+// its rows of cells. A row may hold fewer cells than there are columns.
+type Table struct {
+	Align  []Align
+	Header []Inline
+	Rows   [][]Inline
+}
+
+// Align is how a table column sets its cells.
+type Align uint8
+
+// A column's cells sit at its start, centered, or at its end.
+const (
+	AlignStart Align = iota
+	AlignCenter
+	AlignEnd
+)
+
+// Note is a dim line after the document's last block, as a preview's
+// saying only the head of a file shows.
+type Note struct {
+	Text string
+}
+
+func (Heading) block()   {}
+func (Paragraph) block() {}
+func (Quote) block()     {}
+func (List) block()      {}
+func (Code) block()      {}
+func (Rule) block()      {}
+func (Table) block()     {}
+func (Note) block()      {}
+
+// Inline is a run of styled text, its runs in reading order.
+type Inline []Run
+
+// Run is a stretch of text in one style, linked or an image's
+// description when its Target says so. A newline in Text breaks the
+// line there.
+type Run struct {
+	Text   string
+	Style  Style
+	Target Target
+}
+
+// Style is how a run's text sets: any of strong, emphasized, struck
+// through and code.
+type Style uint8
+
+// The styles a run combines.
+const (
+	Strong Style = 1 << iota
+	Emphasis
+	Strike
+	CodeSpan
+)
+
+// Has reports whether s holds every style of o.
+func (s Style) Has(o Style) bool { return s&o == o }
+
+// Target is what a run stands for beyond its text: a Link or an Image;
+// nil for plain text.
+type Target interface{ target() }
+
+// Link is a run that links to Destination.
+type Link struct {
+	Destination string
+}
+
+// Image is a run that is an image's description, the image at
+// Destination.
+type Image struct {
+	Destination string
+}
+
+func (Link) target()  {}
+func (Image) target() {}
+
+// Text is the inline content's text, its runs joined.
+func (in Inline) Text() string {
+	n := 0
+	for _, r := range in {
+		n += len(r.Text)
+	}
+	b := make([]byte, 0, n)
+	for _, r := range in {
+		b = append(b, r.Text...)
+	}
+	return string(b)
+}
+
+// Joined is in with each stretch of runs of one style and target joined
+// into one run, in time linear in their text. It reuses in's array.
+func (in Inline) Joined() Inline {
+	return joined(in, func(a, b Run) bool { return a.Style == b.Style && a.Target == b.Target }, func(r *Run) *string { return &r.Text })
+}

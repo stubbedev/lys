@@ -2313,6 +2313,7 @@
       "lib/woff2",
       "lib/xkb",
       "ui/app",
+      "ui/document",
       "ui/media",
       "ui/widget",
       "ui/widget/css"
@@ -2334,6 +2335,12 @@
       "github.com/stubbedev/memory-go",
       "github.com/ulikunitz/xz",
       "github.com/ulikunitz/xz/lzma",
+      "github.com/yuin/goldmark",
+      "github.com/yuin/goldmark/ast",
+      "github.com/yuin/goldmark/extension",
+      "github.com/yuin/goldmark/extension/ast",
+      "github.com/yuin/goldmark/text",
+      "github.com/yuin/goldmark/util",
       "image",
       "io",
       "io/fs",
@@ -2341,13 +2348,11 @@
       "math",
       "os",
       "path/filepath",
-      "regexp",
       "slices",
       "strconv",
       "strings",
       "sync",
       "time",
-      "unicode",
       "unicode/utf8"
     ],
     "testImports": [
@@ -2372,6 +2377,7 @@
       "image/gif",
       "image/jpeg",
       "image/png",
+      "reflect",
       "testing"
     ]
   },
@@ -14083,6 +14089,28 @@
       "sync"
     ]
   },
+  "ui/document": {
+    "imports": [
+      "lib/render",
+      "ui/highlight",
+      "ui/widget",
+      "ui/widget/css"
+    ],
+    "external": [
+      "math",
+      "slices",
+      "strconv",
+      "strings",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "golang.org/x/image/font/gofont/goregular",
+      "testing"
+    ]
+  },
   "ui/gtksettings": {
     "imports": [
       "lib/xdg"
@@ -16189,6 +16217,7 @@
       "wm/internal/protocol/client/hyprlandtoplevelexport",
       "wm/internal/protocol/client/idleinhibit",
       "wm/internal/protocol/client/inputmethod",
+      "wm/internal/protocol/client/kdeserverdecoration",
       "wm/internal/protocol/client/keyboardshortcutsinhibit",
       "wm/internal/protocol/client/linuxdmabuf",
       "wm/internal/protocol/client/lyscapturehint",
