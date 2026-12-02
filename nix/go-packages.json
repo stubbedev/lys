@@ -2387,6 +2387,7 @@
     "imports": [
       "lib/gpu",
       "lib/gputest",
+      "lib/intconv",
       "lib/render",
       "lib/testbuild",
       "lib/waittest",
@@ -2399,20 +2400,24 @@
     "external": [
       "bufio",
       "bytes",
+      "context",
       "errors",
       "fmt",
       "golang.org/x/image/font/gofont/goregular",
+      "golang.org/x/sys/unix",
       "image",
       "math",
       "os",
       "os/exec",
       "path/filepath",
       "regexp",
+      "runtime",
       "slices",
       "strconv",
       "strings",
       "sync",
       "sync/atomic",
+      "syscall",
       "testing",
       "time"
     ],
@@ -5482,6 +5487,7 @@
     ],
     "testExternal": [
       "bytes",
+      "math",
       "path/filepath"
     ]
   },
@@ -13386,6 +13392,7 @@
   "ui/anim": {
     "imports": [
       "lib/motion",
+      "lib/third_party/gomath",
       "ui/internal/animclock"
     ],
     "external": [
@@ -15446,6 +15453,7 @@
       "path/filepath",
       "slices",
       "strconv",
+      "strings",
       "sync",
       "time"
     ],
@@ -15458,7 +15466,6 @@
     ],
     "testExternal": [
       "runtime",
-      "strings",
       "sync/atomic",
       "testing"
     ]
