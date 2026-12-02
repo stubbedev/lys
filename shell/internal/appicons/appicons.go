@@ -63,6 +63,7 @@ var Default = []Entry{
 	// Code Editors & IDEs
 	{"*android-studio*", "si-androidstudio-symbolic"},
 	{"*atom*", "ld-code-symbolic"},
+	{"Claude Code", "si-claudecode-symbolic"},
 	{"*clion*", "si-clion-symbolic"},
 	{"code", "ld-code-symbolic"},
 	{"codium", "si-vscodium-symbolic"},
