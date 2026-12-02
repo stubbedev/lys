@@ -128,6 +128,7 @@ type fakeDevice struct {
 	refuseModesets     bool
 	modes              []kdrm.Mode
 	connectors         []uint32
+	deadRoutes         map[uint32]uint32
 	nonDesktop         map[uint32]bool
 	links              bool
 	linkBad            bool
@@ -297,7 +298,7 @@ func (f *fakeDevice) Connector(id uint32) (kdrm.Connector, error) {
 		return kdrm.Connector{}, unix.ENOENT
 	}
 	c := kdrm.Connector{ID: id, Type: cmp.Or(f.connectorType, 10), TypeID: id - 19, Encoders: []uint32{30}, Connection: kdrm.Disconnected}
-	if f.connected {
+	if _, dead := f.deadRoutes[id]; f.connected && !dead {
 		c.Connection, c.Modes = kdrm.Connected, modes
 		if f.modes != nil {
 			c.Modes = f.modes
@@ -381,6 +382,9 @@ func (f *fakeDevice) Properties(object, kind uint32) (map[string]kdrm.Property, 
 		var routed uint64
 		if f.splash != nil {
 			routed = uint64(f.splash.crtc)
+		}
+		if crtc, dead := f.deadRoutes[object]; dead {
+			routed = uint64(crtc)
 		}
 		props := map[string]kdrm.Property{"CRTC_ID": {ID: propConnCRTC, Value: routed}}
 		if f.links {
@@ -591,8 +595,15 @@ func (f *fakeDevice) Commit(r *kdrm.Request, flags uint32, userData uint64) erro
 	if f.overlayBudget > 0 && overlaysOn(c) > f.overlayBudget {
 		return unix.EINVAL
 	}
-	if f.refusesModeset(c) {
+	if f.refusesModeset(c) || f.conflictsWithDeadRoute(c) {
 		return unix.EINVAL
+	}
+	if flags&kdrm.AtomicTestOnly == 0 {
+		for conn := range f.deadRoutes {
+			if v, ok := c.values[[2]uint32{conn, propConnCRTC}]; ok && v == 0 {
+				delete(f.deadRoutes, conn)
+			}
+		}
 	}
 	if _, bpc := c.values[[2]uint32{20, propMaxBPCID}]; bpc && f.refuseBPC {
 		return unix.EINVAL
@@ -647,6 +658,20 @@ func scales(c commit) bool {
 		srcW, ok := c.values[[2]uint32{plane, propSrcW}]
 		if ok && (srcW>>16 != c.values[[2]uint32{plane, propCRTCW}] || c.values[[2]uint32{plane, propSrcH}]>>16 != c.values[[2]uint32{plane, propCRTCH}]) {
 			return true
+		}
+	}
+	return false
+}
+
+func (f *fakeDevice) conflictsWithDeadRoute(c commit) bool {
+	for dead, crtc := range f.deadRoutes {
+		if v, ok := c.values[[2]uint32{dead, propConnCRTC}]; ok && v == 0 {
+			continue
+		}
+		for k, v := range c.values {
+			if k[1] == propConnCRTC && k[0] != dead && v == uint64(crtc) {
+				return true
+			}
 		}
 	}
 	return false

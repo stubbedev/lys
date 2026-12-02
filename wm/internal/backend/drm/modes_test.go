@@ -333,3 +333,24 @@ func TestACommitFindsItsModeWhetherOrNotItSaysPreferred(t *testing.T) {
 		t.Fatalf("committing a mode the connector lacks gave %v", err)
 	}
 }
+
+func TestADisconnectedConnectorStillHoldingACRTCIsUnroutedBeforeAnotherLightsOnIt(t *testing.T) {
+	r := rigged(t, func(d *fakeDevice) allocator {
+		d.connectors = []uint32{20, 21}
+		d.deadRoutes = map[uint32]uint32{21: 10}
+		return &fakeAlloc{soft: soft.New()}
+	}, HoldsMaster)
+	if err := r.b.Start(r.rec); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.b.Outputs()) != 1 || r.b.Outputs()[0].crtc.id != 10 || len(r.dev.deadRoutes) != 0 {
+		t.Fatalf("outputs %v, dead routes %v, reports %v", r.rec.log, r.dev.deadRoutes, r.reports)
+	}
+	release := r.dev.commits[0]
+	if release.flags != kdrm.AtomicAllowModeset || release.values[[2]uint32{21, propConnCRTC}] != 0 || release.values[[2]uint32{10, propActive}] != 0 {
+		t.Fatalf("first commit %+v does not release CRTC 10 from the disconnected connector", release)
+	}
+	if _, ok := release.values[[2]uint32{10, propActive}]; !ok {
+		t.Fatalf("first commit %+v leaves CRTC 10 active", release)
+	}
+}

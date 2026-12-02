@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -475,8 +476,9 @@ func (b *Backend) scan() error {
 }
 
 type probedConnector struct {
-	c   kdrm.Connector
-	err error
+	c      kdrm.Connector
+	routed kmsObject
+	err    error
 }
 
 type connectorProbe struct {
@@ -493,7 +495,15 @@ func probeConnectors(dev device) connectorProbe {
 	p := connectorProbe{ids: res.Connectors, connectors: make(map[uint32]probedConnector, len(res.Connectors))}
 	for _, id := range res.Connectors {
 		c, err := dev.Connector(id)
-		p.connectors[id] = probedConnector{c: c, err: err}
+		probed := probedConnector{c: c, err: err}
+		if err == nil && c.Connection != kdrm.Connected {
+			props, err := dev.Properties(id, kdrm.ObjectConnector)
+			if err != nil {
+				err = fmt.Errorf("drm: read which CRTC %s still drives: %w", c.Name(), err)
+			}
+			probed.routed, probed.err = kmsObject{id, props}, err
+		}
+		p.connectors[id] = probed
 	}
 	return p
 }
@@ -541,7 +551,8 @@ func (b *Backend) applyProbe(p connectorProbe) error {
 	}
 	groups, err := b.tileGroups(connected)
 	errs := []error{err}
-	for _, o := range slices.Clone(b.outputs) {
+	before := slices.Clone(b.outputs)
+	for _, o := range before {
 		if !slices.Contains(p.ids, o.conn.ID) {
 			errs = append(errs, b.remove(o))
 			continue
@@ -560,6 +571,7 @@ func (b *Backend) applyProbe(p connectorProbe) error {
 			errs = append(errs, o.recheckLink(c))
 		}
 	}
+	errs = append(errs, b.unrouteDisconnected(p, before))
 	for _, id := range p.ids {
 		if slices.ContainsFunc(b.outputs, func(o *Output) bool { return o.ownsConnector(id) }) {
 			continue
@@ -590,6 +602,51 @@ func (b *Backend) applyProbe(p connectorProbe) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func (b *Backend) unrouteDisconnected(p connectorProbe, released []*Output) error {
+	if b.paused {
+		return nil
+	}
+	r := &b.req
+	r.Reset()
+	var names []string
+	for _, id := range p.ids {
+		probed := p.connectors[id]
+		if probed.err != nil || probed.routed.props["CRTC_ID"].Value == 0 || slices.ContainsFunc(released, func(o *Output) bool { return o.ownsConnector(id) }) {
+			continue
+		}
+		routed := uint32(probed.routed.props["CRTC_ID"].Value) //nolint:gosec // KMS object IDs are 32-bit
+		i := slices.IndexFunc(b.crtcs, func(cr *crtc) bool { return cr.id == routed })
+		if i < 0 {
+			continue
+		}
+		names = append(names, probed.c.Name())
+		probed.routed.set(r, "CRTC_ID", 0)
+		cr := b.crtcs[i]
+		if cr.output != nil {
+			continue
+		}
+		cr.set(r, "ACTIVE", 0)
+		cr.set(r, "MODE_ID", 0)
+		for _, pl := range b.planes {
+			on, err := b.scanning(pl)
+			if err != nil {
+				return err
+			}
+			if !pl.taken && on == cr.id {
+				pl.set(r, "FB_ID", 0)
+				pl.set(r, "CRTC_ID", 0)
+			}
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	if err := b.dev.Commit(r, kdrm.AtomicAllowModeset, 0); err != nil {
+		return fmt.Errorf("drm: release the CRTCs the disconnected %s still hold: %w", strings.Join(names, ", "), err)
+	}
+	return nil
 }
 
 func groupOf(groups map[uint32]*tileGroup, id uint32) *tileGroup {
