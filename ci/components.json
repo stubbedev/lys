@@ -378,7 +378,8 @@
       ["ui/1:gates", "ui/2:gates"]
     ],
     "aarch64": [
-      ["shell", "ui"],
+      ["shell"],
+      ["ui"],
       ["lib", "wm", "polkit", "splash"],
       ["settings", "login", "secrets", "power", "desktop", "viewer", "files"]
     ]
