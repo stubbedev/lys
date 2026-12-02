@@ -903,7 +903,7 @@ var vendors = [...]vendor{
 	{"GTM", "Garnet System Company Ltd"},
 	{"GTS", "Geotest Marvin Test Systems Inc"},
 	{"GTT", "General Touch Technology Co., Ltd."},
-	{"GUD", "Guntermann & Drunck GmbH"},
+	{"GUD", "Panoptec Europe GmbH"},
 	{"GUP", "GoUp Co.,Ltd"},
 	{"GUZ", "Guzik Technical Enterprises"},
 	{"GVC", "GVC Corporation"},
