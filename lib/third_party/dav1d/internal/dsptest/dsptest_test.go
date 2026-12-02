@@ -3,8 +3,10 @@ package dsptest
 import (
 	"bytes"
 	"compress/gzip"
+	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -92,6 +94,25 @@ func (r *recorder) Errorf(format string, args ...any) {
 
 func (r *recorder) Fatalf(format string, args ...any) {
 	r.fatals = append(r.fatals, format)
+}
+
+func TestIntHoldsEveryIntAndRefusesOnePast(t *testing.T) {
+	maxInt := strconv.Itoa(math.MaxInt)
+	minInt := strconv.Itoa(math.MinInt)
+	l := Line{Fields: []string{"k", maxInt, minInt, maxInt + "0", "x"}, Where: "f:1"}
+	if got := l.Int(t, 1); got != math.MaxInt {
+		t.Fatalf("Int(%s) = %d", maxInt, got)
+	}
+	if got := l.Int(t, 2); got != math.MinInt {
+		t.Fatalf("Int(%s) = %d", minInt, got)
+	}
+	for _, i := range []int{3, 4} {
+		r := &recorder{TB: t}
+		l.Int(r, i)
+		if len(r.fatals) != 1 {
+			t.Fatalf("Int(%q) gave fatals %v, want one", l.Fields[i], r.fatals)
+		}
+	}
 }
 
 func TestCheckNamesTheFailure(t *testing.T) {

@@ -135,7 +135,7 @@ const (
 func readInterface(dir string) (Interface, Protocol, bool, error) {
 	var attrs [4]uint8
 	for i, name := range []string{"bInterfaceClass", "bInterfaceSubClass", "bInterfaceProtocol", "bInterfaceNumber"} {
-		v, err := readUint[uint8](dir, name, 16)
+		v, err := readAttr(dir, name, parseHexByte)
 		if err != nil {
 			return Interface{}, 0, false, err
 		}
@@ -183,11 +183,11 @@ func readEndpoints(dir string) (Interface, error) {
 			continue
 		}
 		ep := filepath.Join(dir, e.Name())
-		addr, err := readUint[uint8](ep, "bEndpointAddress", 16)
+		addr, err := readAttr(ep, "bEndpointAddress", parseHexByte)
 		if err != nil {
 			return Interface{}, err
 		}
-		attr, err := readUint[uint8](ep, "bmAttributes", 16)
+		attr, err := readAttr(ep, "bmAttributes", parseHexByte)
 		if err != nil {
 			return Interface{}, err
 		}
@@ -207,16 +207,16 @@ func readEndpoints(dir string) (Interface, error) {
 func readDevice(dir string) (Device, error) {
 	var d Device
 	var err error
-	if d.Bus, err = readUint[int](dir, "busnum", 10); err != nil {
+	if d.Bus, err = readAttr(dir, "busnum", parseCount); err != nil {
 		return Device{}, err
 	}
-	if d.Address, err = readUint[int](dir, "devnum", 10); err != nil {
+	if d.Address, err = readAttr(dir, "devnum", parseCount); err != nil {
 		return Device{}, err
 	}
-	if d.VendorID, err = readUint[uint16](dir, "idVendor", 16); err != nil {
+	if d.VendorID, err = readAttr(dir, "idVendor", parseHexWord); err != nil {
 		return Device{}, err
 	}
-	if d.ProductID, err = readUint[uint16](dir, "idProduct", 16); err != nil {
+	if d.ProductID, err = readAttr(dir, "idProduct", parseHexWord); err != nil {
 		return Device{}, err
 	}
 	for _, f := range []struct {
@@ -249,18 +249,39 @@ func readOptional(dir, name string) (string, error) {
 	return s, err
 }
 
-func readUint[T intconv.Integer](dir, name string, base int) (T, error) {
+func readAttr[T any](dir, name string, parse func(string) (T, error)) (T, error) {
+	var zero T
 	s, err := readString(dir, name)
+	if err != nil {
+		return zero, err
+	}
+	v, err := parse(s)
+	if err != nil {
+		return zero, fmt.Errorf("usb: %s: %w", filepath.Join(dir, name), err)
+	}
+	return v, nil
+}
+
+func parseHexByte(s string) (uint8, error) {
+	v, err := strconv.ParseUint(s, 16, 8)
 	if err != nil {
 		return 0, err
 	}
-	v, err := strconv.ParseUint(s, base, 64)
+	return uint8(v), nil
+}
+
+func parseHexWord(s string) (uint16, error) {
+	v, err := strconv.ParseUint(s, 16, 16)
 	if err != nil {
-		return 0, fmt.Errorf("usb: %s: %w", filepath.Join(dir, name), err)
+		return 0, err
 	}
-	n, err := intconv.Exact[T](v)
+	return uint16(v), nil
+}
+
+func parseCount(s string) (int, error) {
+	v, err := strconv.ParseUint(s, 10, 64)
 	if err != nil {
-		return 0, fmt.Errorf("usb: %s: %w", filepath.Join(dir, name), err)
+		return 0, err
 	}
-	return n, nil
+	return intconv.Exact[int](v)
 }

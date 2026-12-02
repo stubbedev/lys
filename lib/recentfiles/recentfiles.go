@@ -100,10 +100,7 @@ func Marshal(entries []Entry, owner string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("recentfiles: encode %d entries: %w", len(entries), err)
 	}
-	out := make([]byte, 0, len(xml.Header)+len(data)+1)
-	out = append(out, xml.Header...)
-	out = append(out, data...)
-	return append(out, '\n'), nil
+	return slices.Concat([]byte(xml.Header), data, []byte{'\n'}), nil
 }
 
 // xbel is the document; only the fields lys reads and writes are

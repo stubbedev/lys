@@ -126,6 +126,16 @@ func TestConnectDiscoversEverything(t *testing.T) {
 	}
 }
 
+func TestStreamPIDIsAPositivePIDOrUnset(t *testing.T) {
+	for raw, want := range map[string]uint32{"1": 1, "2147483647": 2147483647, "2147483648": 0, "4294967295": 0, "-1": 0} {
+		info := playback(40, 1)
+		info.Props = native.PropList{"application.process.id": raw}
+		if got := fromStream(info, StreamPlayback).PID; got != want {
+			t.Errorf("application.process.id %q read as PID %d, want %d", raw, got, want)
+		}
+	}
+}
+
 func TestSnapshotsDoNotAliasState(t *testing.T) {
 	s := connect(t, fixture(t))
 	d, _ := s.OutputDevice(1)

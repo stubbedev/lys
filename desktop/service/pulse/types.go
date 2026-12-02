@@ -336,7 +336,7 @@ func fromStream[I, D ~uint32](s native.StreamInfo[I, D], t StreamType) AudioStre
 	}
 	var pid uint32
 	if raw, ok := s.Props["application.process.id"]; ok {
-		if v, err := strconv.ParseUint(raw, 10, 32); err == nil {
+		if v, err := strconv.ParseUint(raw, 10, 31); err == nil {
 			pid = uint32(v)
 		}
 	}

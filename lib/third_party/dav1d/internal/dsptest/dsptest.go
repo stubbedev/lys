@@ -90,11 +90,11 @@ type Line struct {
 // Int parses field i as a decimal integer.
 func (l Line) Int(t testing.TB, i int) int {
 	t.Helper()
-	v, err := strconv.ParseInt(l.field(t, i), 10, 64)
+	v, err := strconv.Atoi(l.field(t, i))
 	if err != nil {
 		t.Fatalf("%s: field %d: %v", l.Where, i, err)
 	}
-	return int(v)
+	return v
 }
 
 // Uint64 parses field i as a decimal uint64, as seeds are written.

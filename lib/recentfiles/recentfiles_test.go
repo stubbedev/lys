@@ -1,6 +1,7 @@
 package recentfiles
 
 import (
+	"encoding/xml"
 	"errors"
 	"os"
 	"path/filepath"
@@ -80,7 +81,7 @@ func TestMarshalRoundTripsThroughLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(data), "<?xml") || !strings.Contains(string(data), `href="file:///tmp/new%20file%20%231.txt"`) {
+	if !strings.HasPrefix(string(data), xml.Header+"<xbel") || !strings.HasSuffix(string(data), "</xbel>\n") || !strings.Contains(string(data), `href="file:///tmp/new%20file%20%231.txt"`) {
 		t.Errorf("document = %s", data)
 	}
 	out, err := Load(write(t, string(data)))

@@ -1,9 +1,11 @@
 package usb
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -102,6 +104,42 @@ func TestScanRefusesAMalformedAttribute(t *testing.T) {
 	}
 	if _, err := Scan(root); err == nil || !strings.Contains(err.Error(), "bInterfaceClass") {
 		t.Fatalf("Scan of a malformed class answered %v", err)
+	}
+}
+
+func TestScanReadsAnInterfaceNumberAsTheByteItIs(t *testing.T) {
+	t.Parallel()
+	root := copyTree(t)
+	if err := os.WriteFile(filepath.Join(root, "1-2:1.0", "bInterfaceNumber"), []byte("ff\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := Lookup(root, "1-2")
+	if err != nil || !ok || got.Interface.Number != 0xff {
+		t.Fatalf("Lookup(1-2) with interface ff = %+v, %t, %v", got, ok, err)
+	}
+}
+
+func TestScanRefusesAnInterfaceNumberPastAByte(t *testing.T) {
+	t.Parallel()
+	root := copyTree(t)
+	if err := os.WriteFile(filepath.Join(root, "1-2:1.0", "bInterfaceNumber"), []byte("100\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Scan(root)
+	if !errors.Is(err, strconv.ErrRange) || !strings.Contains(err.Error(), "bInterfaceNumber") {
+		t.Fatalf("Scan of interface number 100 answered %v, want a range error naming bInterfaceNumber", err)
+	}
+}
+
+func TestScanRefusesAVendorIDPastSixteenBits(t *testing.T) {
+	t.Parallel()
+	root := copyTree(t)
+	if err := os.WriteFile(filepath.Join(root, "1-2", "idVendor"), []byte("10000\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Scan(root)
+	if !errors.Is(err, strconv.ErrRange) || !strings.Contains(err.Error(), "idVendor") {
+		t.Fatalf("Scan of vendor 10000 answered %v, want a range error naming idVendor", err)
 	}
 }
 
