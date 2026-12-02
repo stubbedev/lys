@@ -16,18 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 )
-
-// goldenText is the tolerance a shot of w by h pixels of text carries.
-// The same bytes render identically on a machine, but text rasterizes a
-// level or two differently between runners whose font configuration
-// differs, which moves a few glyph pixels and nothing else: at most a
-// hundredth of the shot may differ, and a line that moved, a colour
-// that changed or a block that vanished is thousands of pixels past it.
-func goldenText(w, h int) golden.Tolerance {
-	return golden.Tolerance{ChannelDiff: 255, MaxMismatch: w * h / 100}
-}
 
 // goldenPad is the margin around the view in a shot.
 const goldenPad = 8
@@ -111,13 +100,6 @@ func goldenShot(t *testing.T, name string, appearance config.Appearance, edit fu
 	t.Helper()
 	prev := widget.Current()
 	t.Cleanup(func() { widget.SetTheme(prev) })
-	// The shot pins every face it draws: the stylesheet asks for Inter and
-	// JetBrains Mono by name, and a runner's installed fonts make that a
-	// different choice of face, hence different advances and a different
-	// layout. The bold and italic faces come from goldenVariants.
-	regular := treetest.Font(t)
-	widget.SetFaceResolver(func(string, int) (render.Font, bool) { return regular, true })
-	t.Cleanup(func() { widget.SetFaceResolver(nil) })
 	cfg := config.Defaults()
 	cfg.Styling.PaletteBaseTheme, cfg.Styling.Appearance = "catppuccin-mocha", appearance
 	sheet := apptheme.New(cfg).Sheet
@@ -137,7 +119,7 @@ func goldenShot(t *testing.T, name string, appearance config.Appearance, edit fu
 	cv := render.New(buf, stride, w, hgt)
 	cv.Clear(cv.Rect(), widget.Current().Bg)
 	root.Paint(cv)
-	golden.Check(t, filepath.Join("testdata", "golden"), name, render.NRGBA(buf, stride, w, hgt), goldenText(w, hgt))
+	golden.Check(t, filepath.Join("testdata", "golden"), name, render.NRGBA(buf, stride, w, hgt), golden.Tolerance{})
 }
 
 // Each renderer's view under the shell's stylesheet, in the dark and
