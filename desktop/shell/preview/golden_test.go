@@ -10,6 +10,9 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
+	"golang.org/x/image/font/gofont/gobold"
+	"golang.org/x/image/font/gofont/gobolditalic"
+	"golang.org/x/image/font/gofont/goitalic"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
@@ -56,6 +59,34 @@ const goldenMarkdown = "# Notes\n\n" +
 	"```sh\nif [ -n \"$HOME\" ]; then echo $HOME; fi # home\n```\n\n" +
 	"```\nplain text, no language\n```\n"
 
+// goldenVariants shapes strong and emphasized text in the Go family's
+// own bold and italic faces. The preview resolves a family's faces
+// through the installed fonts, which a runner's font set makes a
+// different choice of; a shot that pinned the look would then differ by
+// the heading's glyphs alone.
+func goldenVariants(t *testing.T) widget.VariantFunc {
+	t.Helper()
+	faces := make([]*render.Typeface, 3)
+	for i, data := range [][]byte{gobold.TTF, goitalic.TTF, gobolditalic.TTF} {
+		f, err := render.LoadFont(data)
+		if err != nil {
+			t.Fatalf("golden variant face: %v", err)
+		}
+		faces[i] = f
+	}
+	return func(bold, italic bool) *render.Typeface {
+		switch {
+		case bold && italic:
+			return faces[2]
+		case bold:
+			return faces[0]
+		case italic:
+			return faces[1]
+		}
+		return nil
+	}
+}
+
 // goldenPalettes are the dark and light variants of the palette the
 // goldens show.
 var goldenPalettes = []struct {
@@ -74,6 +105,7 @@ func goldenShot(t *testing.T, name string, appearance config.Appearance, edit fu
 	sheet := apptheme.New(cfg).Sheet
 	h := newHarness(t)
 	v := h.view(edit)
+	v.markdown.SetVariants(goldenVariants(t))
 	root := v.Root()
 	root.AttachStylesheet(sheet)
 	h.show(v, path)
