@@ -2,14 +2,22 @@ package treetest
 
 import (
 	"bufio"
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/lib/intconv"
+	"golang.org/x/sys/unix"
 )
 
 // syscallsChild names the test a child of this binary runs traced.
@@ -72,21 +80,15 @@ func Syscalls(t *testing.T, env []string, runs int, setup func(t *testing.T) (wo
 		mark(syscallEnd)
 		return nil, false
 	}
-	strace, err := exec.LookPath("strace")
-	if err != nil {
-		t.Skip("strace is not on PATH: run in the component's dev shell, which carries it")
-	}
-	parts := strings.Split(t.Name(), "/")
-	for i, p := range parts {
-		parts[i] = "^" + regexp.QuoteMeta(p) + "$"
-	}
+	strace := lookStrace(t)
+	testDeadline, hasDeadline := t.Deadline()
+	ctx, cancel := context.WithDeadline(context.Background(), tracedRunsDeadline(time.Now(), testDeadline, hasDeadline))
+	defer cancel()
 	counts := make([]SyscallCount, 0, runs)
 	for i := range runs {
 		trace := filepath.Join(t.TempDir(), "strace-"+strconv.Itoa(i)+".txt")
-		cmd := exec.Command(strace, "-f", "-qq", "-y", "-o", trace, os.Args[0], "-test.run="+strings.Join(parts, "/"), "-test.count=1") //nolint:gosec // this test binary, under strace
-		cmd.Env = append(append(os.Environ(), syscallsChild+"="+t.Name()), env...)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("traced run %d of %s failed: %v\n%s", i, t.Name(), err, out)
+		if err := traceRun(ctx, strace, t.Name(), trace, env); err != nil {
+			t.Fatalf("traced run %d of %s failed: %v", i, t.Name(), err)
 		}
 		count, err := countSyscalls(trace)
 		if err != nil {
@@ -95,6 +97,139 @@ func Syscalls(t *testing.T, env []string, runs int, setup func(t *testing.T) (wo
 		counts = append(counts, count)
 	}
 	return counts, true
+}
+
+func lookStrace(t *testing.T) string {
+	t.Helper()
+	strace, err := exec.LookPath("strace")
+	if err != nil {
+		t.Skip("strace is not on PATH: run in the component's dev shell, which carries it")
+	}
+	return strace
+}
+
+const (
+	tracedRunsLimit = 3 * time.Minute
+	deadlineGrace   = 10 * time.Second
+)
+
+func tracedRunsDeadline(now, testDeadline time.Time, hasDeadline bool) time.Time {
+	limit := now.Add(tracedRunsLimit)
+	if beforeTheTests := testDeadline.Add(-deadlineGrace); hasDeadline && beforeTheTests.Before(limit) {
+		return beforeTheTests
+	}
+	return limit
+}
+
+func testRunPattern(name string) string {
+	parts := strings.Split(name, "/")
+	for i, p := range parts {
+		parts[i] = "^" + regexp.QuoteMeta(p) + "$"
+	}
+	return strings.Join(parts, "/")
+}
+
+func traceRun(ctx context.Context, strace, name, trace string, env []string) error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	output, err := os.Create(trace + ".out") //nolint:gosec // beside the test's own trace
+	if err != nil {
+		return err
+	}
+	defer func() { _ = output.Close() }()
+	cmd := exec.CommandContext(ctx, strace, "--kill-on-exit", "-f", "-qq", "-y", "-o", trace, os.Args[0], "-test.run="+testRunPattern(name), "-test.count=1") //nolint:gosec // this test binary, under strace
+	cmd.Env = append(append(os.Environ(), syscallsChild+"="+name), env...)
+	cmd.Stdout, cmd.Stderr = output, output
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
+	cmd.Cancel = func() error { return killGroup(cmd.Process.Pid) }
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	waitErr := cmd.Wait()
+	if err := endGroup(cmd.Process.Pid); err != nil {
+		return errors.Join(waitErr, err)
+	}
+	if waitErr == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		waitErr = fmt.Errorf("killed strace and the traced child, which had not ended: %w", context.Cause(ctx))
+	}
+	out, err := os.ReadFile(output.Name())
+	if err != nil {
+		return errors.Join(waitErr, err)
+	}
+	return fmt.Errorf("%w\n%s", waitErr, out)
+}
+
+func killGroup(pgid int) error {
+	if err := syscall.Kill(-pgid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+		return fmt.Errorf("kill process group %d: %w", pgid, err)
+	}
+	return nil
+}
+
+func endGroup(pgid int) error {
+	if err := killGroup(pgid); err != nil {
+		return err
+	}
+	members, err := groupMembers(pgid)
+	if err != nil {
+		return err
+	}
+	for _, pid := range members {
+		if err := awaitExit(context.Background(), pid); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func groupMembers(pgid int) ([]int, error) {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil, err
+	}
+	var members []int
+	for _, e := range entries {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil {
+			continue
+		}
+		if group, err := unix.Getpgid(pid); err == nil && group == pgid {
+			members = append(members, pid)
+		}
+	}
+	return members, nil
+}
+
+func awaitExit(ctx context.Context, pid int) error {
+	fd, err := unix.PidfdOpen(pid, 0)
+	if errors.Is(err, unix.ESRCH) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("open a pidfd of process %d: %w", pid, err)
+	}
+	defer func() { _ = unix.Close(fd) }()
+	fds := []unix.PollFd{{Fd: intconv.Must[int32](fd), Events: unix.POLLIN}}
+	for {
+		timeout := -1
+		if deadline, ok := ctx.Deadline(); ok {
+			timeout = max(0, intconv.Clamp[int](time.Until(deadline).Milliseconds()))
+		}
+		n, err := unix.Poll(fds, timeout)
+		switch {
+		case errors.Is(err, unix.EINTR):
+			continue
+		case err != nil:
+			return fmt.Errorf("poll the pidfd of process %d: %w", pid, err)
+		case n > 0:
+			return nil
+		case timeout == 0:
+			return fmt.Errorf("process %d still runs: %w", pid, context.DeadlineExceeded)
+		}
+	}
 }
 
 func mark(path string) {

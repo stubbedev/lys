@@ -1,15 +1,212 @@
 package treetest
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/icons"
+	"github.com/stubbedev/lys/lib/waittest"
+	"golang.org/x/sys/unix"
 )
+
+const (
+	tracedReportEnv = "LYS_TREETEST_SYSCALLS_REPORT"
+	tracedParentEnv = "LYS_TREETEST_SYSCALLS_PARENT"
+)
+
+type tracedProcess struct{ pid, group int }
+
+func reportTracedProcess(t *testing.T) {
+	t.Helper()
+	report, err := os.OpenFile(os.Getenv(tracedReportEnv), os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = report.Close() }()
+	if _, err := fmt.Fprintf(report, "%d %d\n", os.Getpid(), syscall.Getpgrp()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func blockForever() { time.Sleep(time.Duration(math.MaxInt64)) }
+
+func tracedProcessReports(t *testing.T) (string, <-chan tracedProcess) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "report")
+	if err := unix.Mkfifo(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	report, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = report.Close() })
+	reports := make(chan tracedProcess, 1)
+	go func() {
+		defer close(reports)
+		var p tracedProcess
+		if _, err := fmt.Fscan(report, &p.pid, &p.group); err == nil {
+			reports <- p
+		}
+	}()
+	return path, reports
+}
+
+func receiveReport(t *testing.T, reports <-chan tracedProcess) tracedProcess {
+	t.Helper()
+	p, ok := waittest.Receive(t, reports, "the traced child's pid")
+	if !ok {
+		t.Fatal("the traced child ended without reporting its pid")
+	}
+	if p.group == syscall.Getpgrp() {
+		t.Fatalf("the traced child, process %d, runs in this test's own process group %d, which no kill of its run's group could spare", p.pid, p.group)
+	}
+	return p
+}
+
+func terminated(pid int) bool {
+	now, cancel := context.WithDeadline(context.Background(), time.Time{})
+	defer cancel()
+	return awaitExit(now, pid) == nil
+}
+
+func requireGone(t *testing.T, p tracedProcess) {
+	t.Helper()
+	if !terminated(p.group) {
+		t.Errorf("strace, process %d, still runs after its traced run returned", p.group)
+	}
+	if !terminated(p.pid) {
+		t.Errorf("the traced child, process %d, still runs after its traced run returned", p.pid)
+	}
+	members, err := groupMembers(p.group)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pid := range members {
+		if !terminated(pid) {
+			t.Errorf("process %d of the traced run's group %d still runs after it returned", pid, p.group)
+		}
+	}
+}
+
+func TestATracedRunThatEndsLeavesNoProcess(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		fails bool
+	}{{"passes", false}, {"fails", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			if os.Getenv(syscallsChild) == t.Name() {
+				reportTracedProcess(t)
+				if tc.fails {
+					t.Fatal("the traced work failed")
+				}
+				return
+			}
+			strace := lookStrace(t)
+			report, reports := tracedProcessReports(t)
+			ctx, cancel := context.WithTimeout(context.Background(), tracedRunsLimit)
+			defer cancel()
+			err := traceRun(ctx, strace, t.Name(), filepath.Join(t.TempDir(), "trace"), []string{tracedReportEnv + "=" + report})
+			switch {
+			case tc.fails && (err == nil || !strings.Contains(err.Error(), "the traced work failed")):
+				t.Errorf("a traced run whose work failed returned %v, want its failure", err)
+			case !tc.fails && err != nil:
+				t.Errorf("a traced run whose work passed returned %v", err)
+			}
+			requireGone(t, receiveReport(t, reports))
+		})
+	}
+}
+
+func TestATracedRunCancelledMidWorkLeavesNoProcess(t *testing.T) {
+	if os.Getenv(syscallsChild) == t.Name() {
+		reportTracedProcess(t)
+		blockForever()
+	}
+	strace := lookStrace(t)
+	report, reports := tracedProcessReports(t)
+	ctx, cancel := context.WithTimeout(context.Background(), tracedRunsLimit)
+	defer cancel()
+	reported := make(chan tracedProcess, 1)
+	go func() {
+		if p, ok := <-reports; ok {
+			reported <- p
+			cancel()
+		}
+	}()
+	err := traceRun(ctx, strace, t.Name(), filepath.Join(t.TempDir(), "trace"), []string{tracedReportEnv + "=" + report})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("a traced run cancelled while its work ran returned %v, want it cancelled", err)
+	}
+	requireGone(t, receiveReport(t, reported))
+}
+
+func TestATracedRunOutlivesNoKilledParent(t *testing.T) {
+	if os.Getenv(syscallsChild) == t.Name() {
+		reportTracedProcess(t)
+		blockForever()
+	}
+	strace := lookStrace(t)
+	if os.Getenv(tracedParentEnv) == t.Name() {
+		err := traceRun(context.Background(), strace, t.Name(), filepath.Join(t.TempDir(), "trace"), nil)
+		t.Fatalf("a traced run whose work never ends returned %v", err)
+	}
+	report, reports := tracedProcessReports(t)
+	parent := exec.Command(os.Args[0], "-test.run="+testRunPattern(t.Name()), "-test.count=1")
+	parent.Env = append(os.Environ(), tracedParentEnv+"="+t.Name(), tracedReportEnv+"="+report)
+	if err := parent.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = parent.Process.Kill(); _ = parent.Wait() })
+	p := receiveReport(t, reports)
+	t.Cleanup(func() { _ = killGroup(p.group) })
+	if err := parent.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = parent.Wait()
+	ctx, cancel := context.WithTimeout(context.Background(), tracedRunsLimit)
+	defer cancel()
+	if err := awaitExit(ctx, p.group); err != nil {
+		t.Errorf("strace outlived the test process that started it: %v", err)
+	}
+	if err := awaitExit(ctx, p.pid); err != nil {
+		t.Errorf("the traced child outlived the test process that started it: %v", err)
+	}
+}
+
+func TestTracedRunsEndBeforeTheTestsDeadline(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	for _, tc := range []struct {
+		testDeadline time.Time
+		hasDeadline  bool
+		want         time.Time
+	}{
+		{time.Time{}, false, now.Add(tracedRunsLimit)},
+		{now.Add(time.Hour), true, now.Add(tracedRunsLimit)},
+		{now.Add(time.Minute), true, now.Add(time.Minute - deadlineGrace)},
+	} {
+		if got := tracedRunsDeadline(now, tc.testDeadline, tc.hasDeadline); !got.Equal(tc.want) {
+			t.Errorf("traced runs under a test deadline %v (%v) end at %v, want %v", tc.testDeadline, tc.hasDeadline, got, tc.want)
+		}
+	}
+}
+
+func TestTheTracedRunPatternRunsOnlyTheTestItNames(t *testing.T) {
+	if got, want := testRunPattern("TestA/b.c"), `^TestA$/^b\.c$`; got != want {
+		t.Errorf("the run pattern of TestA/b.c is %q, want %q", got, want)
+	}
+}
 
 // The traced child counts the files its work opens, and only those: a
 // work that writes three files and reads them back opened six under
