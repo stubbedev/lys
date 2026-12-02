@@ -42,6 +42,7 @@ type Toplevel struct {
 	current         State
 	configures      configures[State]
 	decoration      *sxd.ZxdgToplevelDecorationV1
+	decorationMode  DecorationMode
 	dialog          bool
 	modal           bool
 	icon            *Icon

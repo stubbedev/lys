@@ -376,6 +376,12 @@ One typed `wm.Action` set and one `wm.Dispatch`. Keybinds,
 `lys-wmctl dispatch`, the IPC socket and protocol requests such as
 foreign-toplevel activate all call it. Nothing else mutates WM state.
 
+The requested decoration mode is honoured: a toplevel that asks
+`xdg-decoration` or the KDE protocol for client-side decorations (or KDE's
+none) is answered with that mode and gets no lys-wm title bar. Answering
+server-side regardless made Firefox, which asks again on every answer that is
+not the one it asked for, ping-pong `request_mode` with lys-wm without end.
+
 ## Input objects
 
 - A tablet tool is in proximity of a surface only through a tool object whose

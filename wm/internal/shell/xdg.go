@@ -106,11 +106,11 @@ type Shell struct {
 	exports     map[string]*export
 	toplevels   []*Toplevel
 	iconSerial  uint64
-	kdeDecor    map[*surface.Surface]struct{}
+	kdeDecor    map[*surface.Surface]DecorationMode
 }
 
 func New(d *server.Display, l *loop.Loop, listener Listener) (*Shell, error) {
-	sh := &Shell{display: d, loop: l, listener: listener, subRoles: map[*surface.Surface]string{}, pingTimeout: PingTimeout, exports: map[string]*export{}, kdeDecor: map[*surface.Surface]struct{}{}}
+	sh := &Shell{display: d, loop: l, listener: listener, subRoles: map[*surface.Surface]string{}, pingTimeout: PingTimeout, exports: map[string]*export{}, kdeDecor: map[*surface.Surface]DecorationMode{}}
 	if _, err := d.AddGlobal(sxdg.XdgWmBaseInterface, wmBaseVersion, sh.bind); err != nil {
 		return nil, err
 	}

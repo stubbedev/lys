@@ -18,21 +18,37 @@ func (d *decorationEvents) Configure(_ *cxd.ZxdgToplevelDecorationV1, mode cxd.Z
 	return nil
 }
 
-func TestDecorationsAreAlwaysServerSide(t *testing.T) {
-	c := setup(t).connect(6)
+func TestXdgDecorationsAnswerTheModeAsked(t *testing.T) {
+	e := setup(t)
+	c := e.connect(6)
 	w := c.window()
 	ev := &decorationEvents{}
 	deco, err := c.deco.GetToplevelDecoration(ev, w.top)
 	must(t, err, deco.SetMode(cxd.ZxdgToplevelDecorationV1ModeClientSide), w.surf.Commit())
 	c.roundtrip()
-	server := cxd.ZxdgToplevelDecorationV1ModeServerSide
-	if !slices.Equal(ev.modes, []cxd.ZxdgToplevelDecorationV1Mode{server, server}) || len(w.xsE.serials) != 1 {
-		t.Fatalf("modes %v, xdg_surface configures %v: server-side before the initial commit and one configure after it", ev.modes, w.xsE.serials)
+	server, client := cxd.ZxdgToplevelDecorationV1ModeServerSide, cxd.ZxdgToplevelDecorationV1ModeClientSide
+	if !slices.Equal(ev.modes, []cxd.ZxdgToplevelDecorationV1Mode{server, client}) || len(w.xsE.serials) != 1 {
+		t.Fatalf("modes %v, xdg_surface configures %v: server-side until asked, client-side once asked, one configure after the initial commit", ev.modes, w.xsE.serials)
+	}
+	decorated := func() (on bool, mode DecorationMode) {
+		e.on(func() { on, mode = e.rec.toplevels[0].ServerDecorated(), e.rec.toplevels[0].RequestedDecoration() })
+		return on, mode
+	}
+	if on, mode := decorated(); on || mode != DecorationClientSide {
+		t.Fatalf("a toplevel asking for client-side decorations: server-decorated %v, requested %v", on, mode)
 	}
 	must(t, w.xs.AckConfigure(w.lastSerial()), w.surf.Attach(c.buffer(10, 10), 0, 0), w.surf.Commit(), deco.UnsetMode())
 	c.roundtrip()
 	if len(ev.modes) != 3 || ev.modes[2] != server || len(w.xsE.serials) != 2 {
-		t.Fatalf("modes %v, configures %v: a mode change on a mapped window is configured again", ev.modes, w.xsE.serials)
+		t.Fatalf("modes %v, configures %v: unsetting the mode on a mapped window leaves it to lys-wm, server-side, and configures again", ev.modes, w.xsE.serials)
+	}
+	if on, mode := decorated(); !on || mode != DecorationUnstated {
+		t.Fatalf("a toplevel that unset its mode: server-decorated %v, requested %v", on, mode)
+	}
+	must(t, deco.SetMode(server))
+	c.roundtrip()
+	if on, mode := decorated(); !on || mode != DecorationServerSide || ev.modes[len(ev.modes)-1] != server {
+		t.Fatalf("a toplevel asking for server-side decorations: server-decorated %v, requested %v, modes %v", on, mode, ev.modes)
 	}
 }
 
@@ -83,15 +99,22 @@ func (k *kdeManagerEvents) DefaultMode(_ *ckd.OrgKdeKwinServerDecorationManager,
 	return nil
 }
 
-type kdeDecorationEvents struct{ modes []uint32 }
-
-func (k *kdeDecorationEvents) Mode(_ *ckd.OrgKdeKwinServerDecoration, mode uint32) error {
-	k.modes = append(k.modes, mode)
-	return nil
+type kdeInsisting struct {
+	wants uint32
+	modes []uint32
+	deco  *ckd.OrgKdeKwinServerDecoration
 }
 
-func TestKDEDecorationsAreAlwaysServerSide(t *testing.T) {
-	c := setup(t).connect(6)
+func (k *kdeInsisting) Mode(_ *ckd.OrgKdeKwinServerDecoration, mode uint32) error {
+	k.modes = append(k.modes, mode)
+	if mode == k.wants || k.deco == nil {
+		return nil
+	}
+	return k.deco.RequestMode(k.wants)
+}
+
+func kdeManager(t *testing.T, c *client) (*ckd.OrgKdeKwinServerDecorationManager, *kdeManagerEvents) {
+	t.Helper()
 	globals := registry{}
 	reg, err := c.d.WlDisplay().GetRegistry(globals)
 	must(t, err)
@@ -100,16 +123,47 @@ func TestKDEDecorationsAreAlwaysServerSide(t *testing.T) {
 	m, err := ckd.NewOrgKdeKwinServerDecorationManager(c.d, 1, mev)
 	must(t, err, reg.Bind(globals["org_kde_kwin_server_decoration_manager"], m))
 	c.roundtrip()
-	server := uint32(ckd.OrgKdeKwinServerDecorationManagerModeServer)
-	if !slices.Equal(mev.defaults, []uint32{server}) {
-		t.Fatalf("default modes %v, want server-side", mev.defaults)
-	}
-	w := c.window()
-	dev := &kdeDecorationEvents{}
-	deco, err := m.Create(dev, w.surf)
-	must(t, err, deco.RequestMode(uint32(ckd.OrgKdeKwinServerDecorationModeClient)))
-	c.roundtrip()
-	if !slices.Equal(dev.modes, []uint32{server, server}) {
-		t.Fatalf("modes %v, want server-side on creation and after asking for client-side", dev.modes)
+	return m, mev
+}
+
+func TestKDEDecorationsAcknowledgeTheModeAsked(t *testing.T) {
+	server := uint32(ckd.OrgKdeKwinServerDecorationModeServer)
+	for name, c := range map[string]struct {
+		wants     uint32
+		modes     []uint32
+		decorated bool
+		requested DecorationMode
+	}{
+		"client-side": {uint32(ckd.OrgKdeKwinServerDecorationModeClient), []uint32{server, uint32(ckd.OrgKdeKwinServerDecorationModeClient)}, false, DecorationClientSide},
+		"none":        {uint32(ckd.OrgKdeKwinServerDecorationModeNone), []uint32{server, uint32(ckd.OrgKdeKwinServerDecorationModeNone)}, false, DecorationNone},
+		"server-side": {server, []uint32{server}, true, DecorationUnstated},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := setup(t)
+			cl := e.connect(6)
+			m, mev := kdeManager(t, cl)
+			if !slices.Equal(mev.defaults, []uint32{server}) {
+				t.Fatalf("default modes %v, want server-side", mev.defaults)
+			}
+			w := cl.window()
+			dev := &kdeInsisting{wants: c.wants}
+			deco, err := m.Create(dev, w.surf)
+			dev.deco = deco
+			must(t, err, w.surf.Commit())
+			for range 8 {
+				cl.roundtrip()
+			}
+			if !slices.Equal(dev.modes, c.modes) {
+				t.Fatalf("modes %v over eight roundtrips of a client that asks again until it is answered, want %v: one acknowledgement, no ping-pong", dev.modes, c.modes)
+			}
+			var decorated bool
+			var requested DecorationMode
+			e.on(func() {
+				decorated, requested = e.rec.toplevels[0].ServerDecorated(), e.rec.toplevels[0].RequestedDecoration()
+			})
+			if decorated != c.decorated || requested != c.requested {
+				t.Fatalf("server-decorated %v, requested %v; want %v, %v", decorated, requested, c.decorated, c.requested)
+			}
+		})
 	}
 }

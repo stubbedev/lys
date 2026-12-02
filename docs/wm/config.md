@@ -689,7 +689,10 @@ Tabs at least four icons wide show the window's `xdg_toplevel_icon_v1` icon.
 
 An optional title bar, off by default, on floating windows that let lys-wm
 decorate them (`xdg-decoration`, KDE server decoration, X11
-`_MOTIF_WM_HINTS`): the window buttons as coloured dots, the title centred, in
+`_MOTIF_WM_HINTS`). A window that asks either Wayland protocol for client-side
+decorations, or KDE's for none, is told it has them and gets no bar; one that
+asks for server-side decorations, or leaves the choice to lys-wm, gets one. The
+bar shows the window buttons as coloured dots, the title centred, in
 the `tabs` font. The default colours are lys-shell's default surface, text and status colours; they do not follow
 its theme. Hovering a button shows the glyphs on all of them. An unfocused
 window's dots take the `inactive` text colour.

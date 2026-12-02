@@ -18,6 +18,47 @@ const (
 	kdeDecorationVersion = 1
 )
 
+type DecorationMode uint8
+
+const (
+	DecorationUnstated DecorationMode = iota
+	DecorationNone
+	DecorationClientSide
+	DecorationServerSide
+)
+
+var xdgDecorationModes = map[sxd.ZxdgToplevelDecorationV1Mode]DecorationMode{
+	sxd.ZxdgToplevelDecorationV1ModeClientSide: DecorationClientSide,
+	sxd.ZxdgToplevelDecorationV1ModeServerSide: DecorationServerSide,
+}
+
+var kdeDecorationModes = map[skd.OrgKdeKwinServerDecorationMode]DecorationMode{
+	skd.OrgKdeKwinServerDecorationModeNone:   DecorationNone,
+	skd.OrgKdeKwinServerDecorationModeClient: DecorationClientSide,
+	skd.OrgKdeKwinServerDecorationModeServer: DecorationServerSide,
+}
+
+func (m DecorationMode) serverSide() bool {
+	return m != DecorationClientSide && m != DecorationNone
+}
+
+func (m DecorationMode) xdg() sxd.ZxdgToplevelDecorationV1Mode {
+	if m.serverSide() {
+		return sxd.ZxdgToplevelDecorationV1ModeServerSide
+	}
+	return sxd.ZxdgToplevelDecorationV1ModeClientSide
+}
+
+func (m DecorationMode) kde() skd.OrgKdeKwinServerDecorationMode {
+	switch m {
+	case DecorationNone:
+		return skd.OrgKdeKwinServerDecorationModeNone
+	case DecorationClientSide:
+		return skd.OrgKdeKwinServerDecorationModeClient
+	}
+	return skd.OrgKdeKwinServerDecorationModeServer
+}
+
 func (sh *Shell) bindDecoration(c *server.Client, id wire.ObjectID, version uint32) error {
 	_, err := sxd.NewZxdgDecorationManagerV1(c, id, version, decorationManager{})
 	return err
@@ -45,7 +86,7 @@ func (decorationManager) GetToplevelDecoration(_ *sxd.ZxdgDecorationManagerV1, r
 		return nil, err
 	}
 	server.OnDestroy(res, func() error {
-		return sh.redecorate(t.xs.surface, func() { t.decoration = nil })
+		return sh.redecorate(t.xs.surface, func() { t.decoration, t.decorationMode = nil, DecorationUnstated })
 	})
 	d := decoration{t}
 	return d, d.configure()
@@ -55,7 +96,7 @@ type decoration struct{ t *Toplevel }
 
 func (d decoration) configure() error {
 	t := d.t
-	if err := t.decoration.SendConfigure(sxd.ZxdgToplevelDecorationV1ModeServerSide); err != nil {
+	if err := t.decoration.SendConfigure(t.decorationMode.xdg()); err != nil {
 		return err
 	}
 	if !t.xs.life.initialSent() {
@@ -70,13 +111,22 @@ func (decoration) Destroy(*sxd.ZxdgToplevelDecorationV1) error {
 }
 
 func (d decoration) SetMode(obj *sxd.ZxdgToplevelDecorationV1, mode sxd.ZxdgToplevelDecorationV1Mode) error {
-	if mode != sxd.ZxdgToplevelDecorationV1ModeClientSide && mode != sxd.ZxdgToplevelDecorationV1ModeServerSide {
+	wanted, ok := xdgDecorationModes[mode]
+	if !ok {
 		return obj.ProtocolError(sxd.ZxdgToplevelDecorationV1ErrorInvalidMode, "mode %d", mode)
 	}
-	return d.configure()
+	return d.request(wanted)
 }
 
 func (d decoration) UnsetMode(*sxd.ZxdgToplevelDecorationV1) error {
+	return d.request(DecorationUnstated)
+}
+
+func (d decoration) request(mode DecorationMode) error {
+	t := d.t
+	if err := t.xs.base.shell.redecorate(t.xs.surface, func() { t.decorationMode = mode }); err != nil {
+		return err
+	}
 	return d.configure()
 }
 
@@ -95,13 +145,13 @@ func (m kdeDecorationManager) Create(_ *skd.OrgKdeKwinServerDecorationManager, r
 	if err != nil {
 		return nil, err
 	}
-	if err := m.sh.redecorate(s, func() { m.sh.kdeDecor[s] = struct{}{} }); err != nil {
+	if err := m.sh.redecorate(s, func() { m.sh.kdeDecor[s] = DecorationUnstated }); err != nil {
 		return nil, err
 	}
 	server.OnDestroy(res, func() error {
 		return m.sh.redecorate(s, func() { delete(m.sh.kdeDecor, s) })
 	})
-	return kdeDecoration{}, res.SendMode(uint32(skd.OrgKdeKwinServerDecorationModeServer))
+	return kdeDecoration{m.sh, s}, res.SendMode(uint32(DecorationUnstated.kde()))
 }
 
 func (sh *Shell) redecorate(s *surface.Surface, change func()) error {
@@ -111,9 +161,9 @@ func (sh *Shell) redecorate(s *surface.Surface, change func()) error {
 		return nil
 	}
 	t := sh.toplevels[i]
-	was := t.ServerDecorated()
+	decorated, requested := t.ServerDecorated(), t.RequestedDecoration()
 	change()
-	if t.ServerDecorated() == was {
+	if t.ServerDecorated() == decorated && t.RequestedDecoration() == requested {
 		return nil
 	}
 	return sh.listener.ToplevelChanged(t, ChangedDecoration)
@@ -121,13 +171,28 @@ func (sh *Shell) redecorate(s *surface.Surface, change func()) error {
 
 func (t *Toplevel) ServerDecorated() bool {
 	_, kde := t.xs.base.shell.kdeDecor[t.xs.surface]
-	return t.decoration != nil || kde
+	return (t.decoration != nil || kde) && t.RequestedDecoration().serverSide()
 }
 
-type kdeDecoration struct{}
+func (t *Toplevel) RequestedDecoration() DecorationMode {
+	if t.decoration != nil {
+		return t.decorationMode
+	}
+	return t.xs.base.shell.kdeDecor[t.xs.surface]
+}
+
+type kdeDecoration struct {
+	sh      *Shell
+	surface *surface.Surface
+}
 
 func (kdeDecoration) Release(*skd.OrgKdeKwinServerDecoration) error { return nil }
 
-func (kdeDecoration) RequestMode(obj *skd.OrgKdeKwinServerDecoration, _ uint32) error {
-	return obj.SendMode(uint32(skd.OrgKdeKwinServerDecorationModeServer))
+func (d kdeDecoration) RequestMode(obj *skd.OrgKdeKwinServerDecoration, mode uint32) error {
+	if wanted, ok := kdeDecorationModes[skd.OrgKdeKwinServerDecorationMode(mode)]; ok {
+		if err := d.sh.redecorate(d.surface, func() { d.sh.kdeDecor[d.surface] = wanted }); err != nil {
+			return err
+		}
+	}
+	return obj.SendMode(uint32(d.sh.kdeDecor[d.surface].kde()))
 }
