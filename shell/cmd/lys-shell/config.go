@@ -44,7 +44,7 @@ func configCommand() *cli.Command {
 				Name:  "reset",
 				About: "Reset a configuration path to its default value",
 				Args: []*cli.Arg{
-					{ID: "path", Required: true, Help: `The configuration path to reset (e.g., "bar.button_gap")`},
+					{ID: "path", Required: true, Help: `The configuration path to reset (e.g., "bar.module-spacing")`},
 				},
 				Run: withConfigDir(func(m *cli.Matches, dir string) error {
 					path, _ := cli.Value[string](m, "path")

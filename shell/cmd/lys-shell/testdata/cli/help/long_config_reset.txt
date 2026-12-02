@@ -3,7 +3,7 @@ Reset a configuration path to its default value
 Usage: lys-shell config reset <PATH>
 
 Arguments:
-  <PATH>  The configuration path to reset (e.g., "bar.button_gap")
+  <PATH>  The configuration path to reset (e.g., "bar.module-spacing")
 
 Options:
   -h, --help  Print help

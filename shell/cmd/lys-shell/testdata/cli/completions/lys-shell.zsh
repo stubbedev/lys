@@ -180,7 +180,7 @@ _arguments "${_arguments_options[@]}" : \
 _arguments "${_arguments_options[@]}" : \
 '-h[Print help]' \
 '--help[Print help]' \
-':path -- The configuration path to reset (e.g., "bar.button_gap"):_default' \
+':path -- The configuration path to reset (e.g., "bar.module-spacing"):_default' \
 && ret=0
 ;;
 (schema)
