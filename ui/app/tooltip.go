@@ -242,7 +242,8 @@ func openTooltip(sess *wlsession.Session, clock *anim.Clock, gpu popup.Renderer,
 	box := widget.NewTooltipCard(face, text, markup)
 	maxW, maxH := opts.maxSize()
 	size := widget.SizeWithin(box, widget.Size{W: maxW, H: maxH})
-	gutter := widget.InkOutset(box).Max()
+	widget.ArrangeAsChild(box, render.Rect{W: size.W, H: size.H})
+	gutter := popup.MotionOutset(surfx.KindTooltip, popup.GravityBottom, size, widget.PaintReach(box)).Max()
 	anchor := tooltipAnchor(hover, pointerX, pointerY, render.Rect{W: parent.w, H: parent.h})
 	tp, err := popup.New(sess, clock, popup.Config{
 		Parent:       parent.xdg,

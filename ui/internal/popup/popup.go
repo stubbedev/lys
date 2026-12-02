@@ -196,9 +196,6 @@ func New(sess *wlsession.Session, clock *anim.Clock, cfg Config) (*Popup, error)
 		return nil, fmt.Errorf("popup: create positioner: %w", err)
 	}
 	defer func() { _ = positioner.Destroy() }()
-	if err := positioner.SetSize(intconv.Clamp[int32](cfg.Width), intconv.Clamp[int32](cfg.Height)); err != nil {
-		return nil, err
-	}
 	if err := place(positioner, cfg); err != nil {
 		return nil, err
 	}
@@ -235,6 +232,9 @@ func New(sess *wlsession.Session, clock *anim.Clock, cfg Config) (*Popup, error)
 		}
 	}
 	p.XdgSurface, p.XdgPopup = xdgSurf, pop
+	if err := p.setGeometry(cfg.Width, cfg.Height); err != nil {
+		return nil, fmt.Errorf("popup: window geometry: %w", err)
+	}
 	debug.Log("input", "popup xdg_surface %d xdg_popup %d", xdgSurf.Id(), pop.Id())
 	xdgSurf.AddConfigureHandler(p)
 	pop.AddConfigureHandler(p)
@@ -279,6 +279,14 @@ func (p *Popup) sealGutter(w, h int) {
 	}
 }
 
+// setGeometry makes the content inside the gutter of a w by h surface
+// the window geometry the compositor places, constrains and configures.
+func (p *Popup) setGeometry(w, h int) error {
+	g := max(0, p.gutter)
+	content := contentConfig(Config{Width: w, Height: h, Gutter: g})
+	return p.XdgSurface.SetWindowGeometry(intconv.Clamp[int32](g), intconv.Clamp[int32](g), intconv.Clamp[int32](content.Width), intconv.Clamp[int32](content.Height))
+}
+
 // Resize re-places the popup at a new size against its original
 // anchor (xdg_popup.reposition, xdg_wm_base 3 and later): the
 // compositor answers with a configure carrying the new geometry, which
@@ -303,7 +311,7 @@ func (p *Popup) reposition(cfg Config) bool {
 		return false
 	}
 	defer func() { _ = positioner.Destroy() }()
-	if positioner.SetSize(intconv.Clamp[int32](cfg.Width), intconv.Clamp[int32](cfg.Height)) != nil || place(positioner, cfg) != nil {
+	if place(positioner, cfg) != nil || p.setGeometry(cfg.Width, cfg.Height) != nil {
 		return false
 	}
 	p.repositions++
@@ -433,12 +441,21 @@ func (p *Popup) HandleSurfaceConfigure(ev xdg.SurfaceConfigureEvent) {
 	}
 }
 
-// HandlePopupConfigure records the placed geometry.
+// HandlePopupConfigure records the placed geometry: the compositor
+// configures the window geometry, the content, which the gutter grows
+// back to the surface on every side.
 func (p *Popup) HandlePopupConfigure(ev xdg.PopupConfigureEvent) {
+	g := intconv.Clamp[int32](max(0, p.gutter))
+	if ev.Height != 0 {
+		ev.Height += 2 * g
+	}
+	if ev.Width != 0 {
+		ev.Width += 2 * g
+	}
 	if p.side == sideTrying && p.checkSide(ev.Height) {
 		return
 	}
-	p.x, p.y = ev.X, ev.Y
+	p.x, p.y = ev.X-g, ev.Y-g
 	if ev.Width != 0 {
 		p.w = ev.Width
 	}

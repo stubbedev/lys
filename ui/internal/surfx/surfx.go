@@ -101,6 +101,41 @@ type Style struct {
 	From        float64
 }
 
+// easingSamples is how many points of an easing curve Reach reads for
+// its extremes.
+const easingSamples = 64
+
+// Reach is what the style draws a surface with: its enter and exit
+// visuals, and the furthest past rest (reveal 1) it carries the
+// surface - a spring's overshoot, or a tween's easing leaving [0, 1],
+// from the reveal the enter starts at - so the surface can reserve
+// room for every frame.
+func (s Style) Reach() (visuals [2]anim.Visual, peak float64) {
+	peak = 1
+	switch {
+	case s.Enter.Spring != nil:
+		peak = 1 + float64((1-s.From)*s.Enter.Spring.Overshoot())
+	case s.Enter.Easing != nil:
+		high, _ := easingRange(s.Enter.Easing)
+		peak = max(peak, s.From+float64((1-s.From)*high))
+	}
+	if s.Exit.Easing != nil {
+		_, low := easingRange(s.Exit.Easing)
+		peak = max(peak, float64(peak*(1-low)))
+	}
+	return [2]anim.Visual{s.Enter.Visual, s.Exit.Visual}, peak
+}
+
+// easingRange is the highest and lowest value curve takes over [0, 1].
+func easingRange(curve anim.Easing) (high, low float64) {
+	high, low = 1, 0
+	for i := range easingSamples + 1 {
+		v := curve(float64(i) / easingSamples)
+		high, low = max(high, v), min(low, v)
+	}
+	return high, low
+}
+
 // Defaults are the per-kind profiles. Menus and popovers morph out of
 // their anchor on a snappy spring, toasts on a bouncy one, dialogs and
 // overlays (launchers, panel reveals) on a smooth one; tooltips stay a

@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -49,6 +50,16 @@ func originOf(g Gravity) (float64, float64) {
 	default:
 		return 0.5, 0
 	}
+}
+
+// MotionOutset is the room a popup of kind opening along g reserves
+// around content of size whose paint reaches ink outside it: the reach
+// of its enter and exit at full motion, so no frame of either meets
+// the surface's edge.
+func MotionOutset(kind surfx.Kind, g Gravity, size widget.Size, ink render.Insets) render.Insets {
+	visuals, peak := surfx.Plan(kind, true).Reach()
+	fx, fy := originOf(g)
+	return widget.MorphOutset(size, ink, fx, fy, peak, visuals[:]...)
 }
 
 // setProgress applies one motion frame.

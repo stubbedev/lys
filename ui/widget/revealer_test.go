@@ -27,6 +27,40 @@ func (s *solidLeaf) Paint(cv *render.Canvas) {
 }
 func (s *solidLeaf) HitTest(p Point) Widget { return s.HitLeaf(s, p) }
 
+// outsetLeaf fills its rect and a margin around it, the way a card's
+// box shadow paints outside the card.
+type outsetLeaf struct {
+	node
+	sz     Size
+	outset int
+}
+
+func (o *outsetLeaf) Measure(axis Axis, forSize int) Sizes { return FixedSizes(o.sz.Along(axis)) }
+func (o *outsetLeaf) Arrange(r render.Rect)                { o.node.Arrange(r) }
+func (o *outsetLeaf) Paint(cv *render.Canvas) {
+	cv.FillRect(render.UniformInsets(o.outset).Grow(o.bounds), revealFill)
+}
+func (o *outsetLeaf) HitTest(p Point) Widget   { return o.HitLeaf(o, p) }
+func (o *outsetLeaf) paintExtent() render.Rect { return render.UniformInsets(o.outset).Grow(o.bounds) }
+
+// A transformed transition records the child's whole paint, its
+// elevation included: halfway through a zoom the margin the child
+// paints outside its bounds still shows, rather than dropping at the
+// first transformed frame.
+func TestATransformKeepsTheChildsPaintOutsideItsBounds(t *testing.T) {
+	c := pinAnimClock(t)
+	leaf := &outsetLeaf{sz: Size{W: 40, H: 20}, outset: 6}
+	r := NewRevealer(leaf)
+	c.host(t, r)
+	r.SetTransition(RevealZoom)
+	SizeWithin(r, Size{W: 80, H: 60})
+	r.Arrange(render.Rect{X: 20, Y: 20, W: 40, H: 20})
+	r.setProgress(0.5)
+	if got := lit(paintReveal(r), render.Rect{X: 27, Y: 28, W: 2, H: 4}); got == 0 {
+		t.Fatal("mid-zoom the child painted outside its bounds was dropped")
+	}
+}
+
 var (
 	revealBG   = render.RGB(0, 0, 0)
 	revealFill = render.RGB(255, 255, 255)

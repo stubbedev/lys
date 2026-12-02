@@ -70,9 +70,10 @@ func ringFor(r render.Rect, blur int) render.Rect {
 
 // ShadowGutter reports how much room a surface must reserve around its
 // content for the theme's shadow: the blur when shadows paint, else
-// zero. Popups grow their surface by it on every side and dialogs
-// inset their card by it; content size, placement, and hit-testing
-// stay on the un-guttered logical rect.
+// zero. Popups and dialogs reserve at least this on every side, more
+// where their content paints or moves further (PaintReach); content
+// size, placement, and hit-testing stay on the un-guttered logical
+// rect.
 func (t *Theme) ShadowGutter() int {
 	_, blur := t.shadowPaint()
 	return blur
@@ -179,6 +180,14 @@ func (e *Elevation) Paint(cv *render.Canvas) {
 // HitTest resolves through the child alone: the shadow gutter is never
 // a hit, so clicks just outside the card pass through.
 func (e *Elevation) HitTest(p Point) Widget { return HitChild(e.child, p) }
+
+// paintExtent is the card with the shadow ring its Paint draws around
+// it, which the stylesheet's ink alone does not see when the shadow is
+// the theme's.
+func (e *Elevation) paintExtent() render.Rect {
+	_, blur := effShadow(e, Current())
+	return e.bounds.Union(ringFor(e.bounds, blur))
+}
 
 // Children exposes the child for the damage collector, focus
 // traversal, and the accessibility walk.

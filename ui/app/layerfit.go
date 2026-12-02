@@ -1,10 +1,12 @@
 package app
 
 import (
+	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/internal/layersurface"
+	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -105,21 +107,73 @@ func fittedSize(root widget.Widget, fit fitAxes, width, height uint32, cur [2]in
 }
 
 // refit runs before each frame of a layer surface with content-sized
-// axes: when the content's natural size moved, the surface asks for
-// the new size, which lands with this frame's commit; the compositor's
-// configure then resizes the buffers. It reports whether it asked, so
-// the frame commits even with nothing damaged.
-func (l *LayerWindow) refit(root widget.Widget) bool {
+// axes: when the content's natural size or its paint gutter moved, the
+// surface asks for the new size and margins, which land with this
+// frame's commit; the compositor's configure then resizes the buffers.
+// It reports whether it asked, so the frame commits even with nothing
+// damaged.
+func (l *LayerWindow) refit(root widget.Widget, morph *widget.Morph) bool {
 	if !l.fit.any() || l.ls.Closed() {
 		return false
 	}
 	sc := l.ls.Config()
-	w, h := l.ls.Size()
-	nw, nh := fittedSize(root, l.fit, sc.Width, sc.Height, [2]int{w, h}, l.cfg.Output, l.app.sess.Outputs(), measureOnly)
-	if nw == sc.Width && nh == sc.Height {
-		return false
+	nw, nh, gutter := l.contentFit(root, l.fit, sc.Width, sc.Height, measureOnly)
+	moved := gutter != l.gutter
+	if moved {
+		l.gutter = gutter
+		setGutter(morph, gutter)
+		if err := l.ls.SetMargin(l.shiftedMargin()); err != nil {
+			debug.Log("frame", "layer gutter margins: %v", err)
+		}
 	}
-	return l.ls.SetSize(nw, nh) == nil
+	if nw == sc.Width && nh == sc.Height {
+		return moved
+	}
+	return l.ls.SetSize(nw, nh) == nil || moved
+}
+
+// contentFit resolves the requested size against the content as
+// fittedSize does, then grows it by the content's paint gutter, which
+// it reports too.
+func (l *LayerWindow) contentFit(root widget.Widget, fit fitAxes, width, height uint32, measure func(widget.Widget, widget.Size, bool) widget.Size) (uint32, uint32, int) {
+	w, h := l.ls.Size()
+	cur := [2]int{w - 2*l.gutter, h - 2*l.gutter}
+	width, height = fittedSize(root, fit, width, height, cur, l.cfg.Output, l.app.sess.Outputs(), measure)
+	gutter := paintGutter(root, widget.Size{W: int(width), H: int(height)}, fit, l.cfg)
+	grow := intconv.Clamp[uint32](2 * gutter)
+	return width + grow, height + grow, gutter
+}
+
+// paintGutter is the room a layer surface sized to its content on both
+// axes reserves around content of size: what the content paints
+// outside itself, through every frame of its own transitions and of the
+// surface's enter and exit, so neither the elevation nor the motion
+// meets the surface's edge. A surface stretched along an axis, holding
+// an exclusive zone, or playing its own motion keeps its content edge
+// to edge.
+func paintGutter(root widget.Widget, size widget.Size, fit fitAxes, cfg LayerConfig) int {
+	if !fit.w || !fit.h || cfg.ExclusiveZone > 0 || cfg.OwnMotion {
+		return 0
+	}
+	visuals, peak := surfx.Plan(layerMotion(cfg), true).Reach()
+	return widget.MorphOutset(size, widget.PaintReach(root), 0.5, 0.5, peak, visuals[:]...).Max()
+}
+
+// setGutter insets the content gutter px inside the morph that draws
+// the surface, which then measures and arranges it there.
+func setGutter(morph *widget.Morph, px int) {
+	if morph != nil {
+		morph.SetPlate(px, nil)
+	}
+}
+
+// shiftedMargin is the margin the app asked for less the paint gutter,
+// so the content, not the gutter around it, keeps that distance from
+// the anchored edges.
+func (l *LayerWindow) shiftedMargin() layersurface.Margins {
+	g := intconv.Clamp[int32](l.gutter)
+	m := l.cfg.Margin
+	return layersurface.Margins{Top: m.Top - g, Right: m.Right - g, Bottom: m.Bottom - g, Left: m.Left - g}
 }
 
 // defaultSize resolves a toplevel's initial size: each zero axis takes

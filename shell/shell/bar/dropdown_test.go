@@ -1,6 +1,7 @@
 package bar
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -41,6 +42,29 @@ func TestDropdownBuildersCoverRegistryNames(t *testing.T) {
 	// Power is a menu overlay, not a dropdown.
 	if _, ok := r.builders["power"]; ok {
 		t.Error("a power dropdown is registered")
+	}
+}
+
+// A dropdown's card reserves room for every transition it plays, its
+// exit included before the exit starts: under the default lift exit
+// its reach grows past its shadow by the lift's growth on every side,
+// and with a fade exit, which never grows, it is the shadow alone.
+func TestADropdownReservesRoomForItsExit(t *testing.T) {
+	network := dropdownFixtures()[slices.IndexFunc(dropdownFixtures(), func(f dropdownFixture) bool { return f.name == "network" })]
+	reach := func(exit config.AnimationType) (render.Insets, int) {
+		ctx := fixtureContext(t)
+		ctx.Config.Animations.Exit = &exit
+		_, _, h, root := paintPreview(ctx, network.build(t, &ctx), network.dropdown)
+		return widget.PaintReach(root), h
+	}
+	faded, h := reach(config.AnimationFade)
+	if faded.Bottom == 0 || faded.Bottom <= faded.Top {
+		t.Errorf("a fading dropdown reserves %+v, want its shadow, offset down", faded)
+	}
+	lifted, _ := reach(config.AnimationLift)
+	growth := int((widget.LiftScale - 1) / 2 * float64(h))
+	if lifted.Top < faded.Top+growth || lifted.Bottom < faded.Bottom+growth {
+		t.Errorf("a lifting dropdown %dpx tall reserves %+v, want its shadow %+v grown by the %dpx its lift adds", h, lifted, faded, growth)
 	}
 }
 

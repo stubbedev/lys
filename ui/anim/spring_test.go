@@ -56,6 +56,26 @@ func TestSpringSettles(t *testing.T) {
 	}
 }
 
+// Overshoot is the peak a spring from rest swings past its target to:
+// the simulated motion's peak for one that bounces, none for one that
+// settles without passing it.
+func TestSpringOvershootIsTheSimulatedPeak(t *testing.T) {
+	for _, p := range []SpringParams{SpringBouncy, SpringSnappy, SpringSmooth, {Response: 300 * time.Millisecond, Damping: 1.6}} {
+		w := springOmega(p)
+		x, v, peak := -1.0, 0.0, 0.0
+		for range 20000 {
+			x, v = motion.SpringStep(w, p.Damping, x, v, 0.0001)
+			peak = max(peak, x)
+		}
+		if got := p.Overshoot(); math.Abs(got-peak) > 1e-4 {
+			t.Errorf("%+v: overshoot %v, the simulated spring peaks %v past its target", p, got, peak)
+		}
+	}
+	if got := SpringSmooth.Overshoot(); got != 0 {
+		t.Errorf("a critically damped spring overshoots %v, want 0", got)
+	}
+}
+
 // The closed form is exact: one 120ms step lands where twelve 10ms
 // steps do, for every damping regime.
 func TestSpringStepIsExact(t *testing.T) {

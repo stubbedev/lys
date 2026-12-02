@@ -23,14 +23,14 @@ func TestPlacementForAPoint(t *testing.T) {
 
 // A rect anchors edge-aligned on the gravity side and may flip across
 // the anchor on that axis (a top bar's dropdown with no room below
-// opens above, never over the bar) and slide along the other; the
-// gutter offset keeps the content edge on the anchor edge.
+// opens above, never over the bar) and slide along the other; only the
+// content is placed, so its edge lands the gap off the anchor edge.
 func TestPlacementForARect(t *testing.T) {
 	rect := render.Rect{X: 400, Y: 300, W: 180, H: 42}
 	const g, gap = 10, 4
 	flipY := uint32(xdg.PositionerConstraintAdjustmentSlideX | xdg.PositionerConstraintAdjustmentFlipY | xdg.PositionerConstraintAdjustmentResizeY)
 	flipX := uint32(xdg.PositionerConstraintAdjustmentSlideY | xdg.PositionerConstraintAdjustmentFlipX | xdg.PositionerConstraintAdjustmentResizeX)
-	const w, h = 120 + 2*g, 80 + 2*g
+	const w, h = 120, 80
 	for _, tc := range []struct {
 		gravity      Gravity
 		anchor, grow uint32
@@ -45,12 +45,12 @@ func TestPlacementForARect(t *testing.T) {
 	}{
 		// Centered on the anchor across the opening axis, as GtkPopover
 		// places itself.
-		{GravityBottom, xdg.PositionerAnchorBottom, xdg.PositionerGravityBottom, flipY, func(_, y int32) int32 { return y + g }, 300 + 42 + gap, 300 - gap},
-		{GravityTop, xdg.PositionerAnchorTop, xdg.PositionerGravityTop, flipY, func(_, y int32) int32 { return y + h - g }, 300 - gap, 300 + 42 + gap},
-		{GravityRight, xdg.PositionerAnchorRight, xdg.PositionerGravityRight, flipX, func(x, _ int32) int32 { return x + g }, 400 + 180 + gap, 400 - gap},
-		{GravityLeft, xdg.PositionerAnchorLeft, xdg.PositionerGravityLeft, flipX, func(x, _ int32) int32 { return x + w - g }, 400 - gap, 400 + 180 + gap},
+		{GravityBottom, xdg.PositionerAnchorBottom, xdg.PositionerGravityBottom, flipY, func(_, y int32) int32 { return y }, 300 + 42 + gap, 300 - gap},
+		{GravityTop, xdg.PositionerAnchorTop, xdg.PositionerGravityTop, flipY, func(_, y int32) int32 { return y + h }, 300 - gap, 300 + 42 + gap},
+		{GravityRight, xdg.PositionerAnchorRight, xdg.PositionerGravityRight, flipX, func(x, _ int32) int32 { return x }, 400 + 180 + gap, 400 - gap},
+		{GravityLeft, xdg.PositionerAnchorLeft, xdg.PositionerGravityLeft, flipX, func(x, _ int32) int32 { return x + w }, 400 - gap, 400 + 180 + gap},
 	} {
-		p := placementFor(Config{AnchorRect: rect, Gravity: tc.gravity, Gutter: g, Gap: gap, X: 999, Y: 999})
+		p := placementFor(contentConfig(Config{AnchorRect: rect, Gravity: tc.gravity, Gutter: g, Gap: gap, X: 999, Y: 999, Width: w + 2*g, Height: h + 2*g}))
 		if p.anchor != tc.anchor || p.gravity != tc.grow || p.adjust != tc.adjust {
 			t.Errorf("gravity %d: anchor %d grow %d adjust %b, want %d %d %b", tc.gravity, p.anchor, p.gravity, p.adjust, tc.anchor, tc.grow, tc.adjust)
 		}
@@ -63,27 +63,50 @@ func TestPlacementForARect(t *testing.T) {
 		var got int32
 		switch tc.gravity {
 		case GravityBottom:
-			got = fy + h - g
+			got = fy + h
 		case GravityTop:
-			got = fy + g
+			got = fy
 		case GravityRight:
-			got = fx + w - g
+			got = fx + w
 		default:
-			got = fx + g
+			got = fx
 		}
 		if got != tc.flipped {
 			t.Errorf("gravity %d flipped across the anchor: content edge at %d, want %d, the gap off its other side (#362)", tc.gravity, got, tc.flipped)
 		}
 	}
-	// An anchor too short to take the gutter in keeps the content the
-	// gap off it, the rest of the gutter in the offset.
+	// A short anchor keeps the content the gap off it too.
 	short := render.Rect{X: 400, Y: 300, W: 24, H: 12}
-	if _, y := placedAt(placementFor(Config{AnchorRect: short, Gutter: g, Gap: gap}), w, h); y+g != 300+12+gap {
-		t.Errorf("under a 12px anchor the content starts at %d, want %d", y+g, 300+12+gap)
+	if _, y := placedContent(Config{AnchorRect: short, Gutter: g, Gap: gap, Width: w + 2*g, Height: h + 2*g}); y != 300+12+gap {
+		t.Errorf("under a 12px anchor the content starts at %d, want %d", y, 300+12+gap)
 	}
-	// No gutter, no offset.
-	if p := placementFor(Config{AnchorRect: rect}); p.offsetX != 0 || p.offsetY != 0 || p.rect != rect {
-		t.Errorf("gutterless placement %+v, want the anchor as it is", p)
+	// No gap, no offset, whatever the gutter.
+	if p := placementFor(contentConfig(Config{AnchorRect: rect, Gutter: g})); p.offsetX != 0 || p.offsetY != 0 || p.rect != rect {
+		t.Errorf("gapless placement %+v, want the anchor as it is", p)
+	}
+}
+
+// placedContent is where a compositor puts the content of a popup by
+// cfg: the window geometry, placed at its own size.
+func placedContent(cfg Config) (x, y int32) {
+	content := contentConfig(cfg)
+	return placedAt(placementFor(content), int32(content.Width), int32(content.Height))
+}
+
+// The positioner places the content: the surface less its gutter on
+// every side, a held edge moved in to the content's.
+func TestContentConfigIsTheWindowGeometry(t *testing.T) {
+	cfg := Config{Width: 340, Height: 220, Gutter: 20, Hold: HoldEnd, HoldAt: 700}
+	got := contentConfig(cfg)
+	if got.Width != 300 || got.Height != 180 || got.Gutter != 0 || got.HoldAt != 680 {
+		t.Errorf("content %dx%d gutter %d held at %d, want 300x180, none, 680", got.Width, got.Height, got.Gutter, got.HoldAt)
+	}
+	cfg.Hold = HoldStart
+	if got := contentConfig(cfg); got.HoldAt != 720 {
+		t.Errorf("a held start at %d, want 720", got.HoldAt)
+	}
+	if got := contentConfig(Config{Width: 30, Height: 30, Gutter: 20}); got.Width != 1 || got.Height != 1 {
+		t.Errorf("a surface smaller than its gutters is %dx%d, want the 1x1 the protocol allows", got.Width, got.Height)
 	}
 }
 
@@ -285,14 +308,14 @@ func TestAStartAlignedPopupLinesItsContentUpWithTheAnchor(t *testing.T) {
 		{GravityLeft, 120 + 2*g, 260 + 2*g, 400 - gap - 120, 300},
 	} {
 		cfg := Config{AnchorRect: rect, Gravity: tc.gravity, Gutter: g, Gap: gap, Align: AlignStart, Width: int(tc.w), Height: int(tc.h)}
-		x, y := placedAt(placementFor(cfg), tc.w, tc.h)
-		if x+g != tc.wantX || y+g != tc.want {
-			t.Errorf("gravity %d, %dx%d: content at %d,%d, want %d,%d", tc.gravity, tc.w, tc.h, x+g, y+g, tc.wantX, tc.want)
+		x, y := placedContent(cfg)
+		if x != tc.wantX || y != tc.want {
+			t.Errorf("gravity %d, %dx%d: content at %d,%d, want %d,%d", tc.gravity, tc.w, tc.h, x, y, tc.wantX, tc.want)
 		}
 	}
 	centred := Config{AnchorRect: rect, Gutter: g, Gap: gap, Width: 260 + 2*g, Height: 140}
-	if x, _ := placedAt(placementFor(centred), 260+2*g, 140); x+g != 400+90-130 {
-		t.Errorf("a centred popup's content starts at %d, want %d", x+g, 400+90-130)
+	if x, _ := placedContent(centred); x != 400+90-130 {
+		t.Errorf("a centred popup's content starts at %d, want %d", x, 400+90-130)
 	}
 }
 
@@ -327,9 +350,9 @@ func TestAnEndAlignedPopupLinesItsContentEndUpWithTheAnchor(t *testing.T) {
 		{GravityLeft, 120 + 2*g, 260 + 2*g, 400 - gap, 300 + 36 - 260},
 	} {
 		cfg := Config{AnchorRect: rect, Gravity: tc.gravity, Gutter: g, Gap: gap, Align: AlignEnd, Width: int(tc.w), Height: int(tc.h)}
-		x, y := placedAt(placementFor(cfg), tc.w, tc.h)
-		if end := x + tc.w - g; end != tc.wantEnd || y+g != tc.wantY {
-			t.Errorf("gravity %d, %dx%d: content ends at x=%d, top y=%d, want %d, %d", tc.gravity, tc.w, tc.h, end, y+g, tc.wantEnd, tc.wantY)
+		x, y := placedContent(cfg)
+		if end := x + tc.w - 2*g; end != tc.wantEnd || y != tc.wantY {
+			t.Errorf("gravity %d, %dx%d: content ends at x=%d, top y=%d, want %d, %d", tc.gravity, tc.w, tc.h, end, y, tc.wantEnd, tc.wantY)
 		}
 	}
 }

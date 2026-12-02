@@ -538,7 +538,12 @@ type LayerConfig struct {
 	Layer layersurface.Layer
 	// Anchor selects the anchored edges.
 	Anchor layersurface.Anchor
-	// Margin distances the surface from the anchored edges.
+	// Margin distances the surface from the anchored edges. A surface
+	// sized to its content on both axes with no exclusive zone, playing
+	// the toolkit's motion, grows past the content by what the content
+	// paints outside itself through every frame of its motion, and its
+	// margins shrink by as much: the content keeps Margin, and its
+	// shadow and transitions are never clipped.
 	Margin layersurface.Margins
 	// Width and Height: the surface size in logical pixels (the device
 	// scale is applied once at the buffer boundary). A zero axis is
@@ -729,17 +734,21 @@ func (a *Application) openLayer(l *LayerWindow, cfg LayerConfig) (*hostWindow, e
 	}
 	l.req = [2]uint32{cfg.Width, cfg.Height}
 	l.fit = contentAxes(cfg.Width, cfg.Height, cfg.Anchor)
+	l.gutter = 0
 	width, height := cfg.Width, cfg.Height
 	if l.fit.any() {
 		widget.SetStyleRoot(cfg.Root)
 		width, height = fittedSize(cfg.Root, l.fit, width, height, [2]int{}, cfg.Output, a.sess.Outputs(), naturalSize)
+		l.gutter = paintGutter(cfg.Root, widget.Size{W: int(width), H: int(height)}, l.fit, cfg)
+		grow := intconv.Clamp[uint32](2 * l.gutter)
+		width, height = width+grow, height+grow
 	}
 	ls, err := layersurface.New(a.sess, surf, outputWire(cfg.Output), layersurface.Config{
 		Layer:         cfg.Layer,
 		Anchor:        cfg.Anchor,
 		Width:         width,
 		Height:        height,
-		Margin:        cfg.Margin,
+		Margin:        l.shiftedMargin(),
 		ExclusiveZone: cfg.ExclusiveZone,
 		Keyboard:      cfg.Keyboard,
 		Namespace:     cfg.Namespace,
@@ -760,6 +769,7 @@ func (a *Application) openLayer(l *LayerWindow, cfg LayerConfig) (*hostWindow, e
 		onPresented: cfg.OnPresented,
 	}, cfg.OnClosed, layerMotion(cfg))
 	hw.layer = l
+	setGutter(hw.morph, l.gutter)
 	// A rotated output's transform must be published before the first
 	// commit so the compositor maps the buffers correctly.
 	if cfg.Output != nil && cfg.Output.Transform != 0 && hw.sc != nil {
@@ -1659,6 +1669,10 @@ type LayerWindow struct {
 	// which of its axes follow the content.
 	req [2]uint32
 	fit fitAxes
+	// gutter is the room around the content for what it paints outside
+	// itself (paintGutter): the surface is that much larger on every
+	// side and its margins that much smaller.
+	gutter int
 }
 
 // Close closes the layer surface from the client side: the exit tween
@@ -1710,23 +1724,35 @@ func (l *LayerWindow) SetAnchor(a layersurface.Anchor) error { return l.reshape(
 func (l *LayerWindow) reshape(a layersurface.Anchor, req [2]uint32) error {
 	fit := contentAxes(req[0], req[1], a)
 	width, height := req[0], req[1]
+	gutter := 0
 	if fit.any() {
 		root := l.cfg.Root
 		if hw := l.app.hostWindowOf(l); hw != nil && hw.styleRoot != nil {
 			root = hw.styleRoot
 		}
-		w, h := l.ls.Size()
-		width, height = fittedSize(root, fit, width, height, [2]int{w, h}, l.cfg.Output, l.app.sess.Outputs(), measureOnly)
+		width, height, gutter = l.contentFit(root, fit, width, height, measureOnly)
 	}
 	if err := l.ls.Reshape(a, width, height); err != nil {
 		return err
 	}
 	l.req, l.fit = req, fit
+	if gutter != l.gutter {
+		l.gutter = gutter
+		if hw := l.app.hostWindowOf(l); hw != nil {
+			setGutter(hw.morph, gutter)
+		}
+		if err := l.ls.SetMargin(l.shiftedMargin()); err != nil {
+			return err
+		}
+	}
 	return l.commit(nil)
 }
 
 // SetMargin changes the distances from the anchored edges.
-func (l *LayerWindow) SetMargin(m layersurface.Margins) error { return l.commit(l.ls.SetMargin(m)) }
+func (l *LayerWindow) SetMargin(m layersurface.Margins) error {
+	l.cfg.Margin = m
+	return l.commit(l.ls.SetMargin(l.shiftedMargin()))
+}
 
 // SetExclusiveZone changes the reserved space along the anchored edge
 // - an auto-hiding bar handing its zone back.

@@ -107,6 +107,11 @@ type Revealer struct {
 	drawnOpaque  bool
 	fadeFrom     float64
 	stamp        layerStamp
+	// reserved are transitions the revealer may play later
+	// (ReserveTransitions).
+	reserved []RevealTransition
+	// walk measures the child's subtree each transition frame.
+	walk reachWalk
 }
 
 type layerStamp struct {
@@ -482,29 +487,27 @@ func (r *Revealer) Paint(cv *render.Canvas) {
 		return
 	}
 	dev := cv.MapRect(r.bounds)
+	region := cv.MapRect(r.paintRegion())
 	m, alpha, clip := r.transform(dev, p)
 	if r.surfaceAlpha {
 		alpha = 1
 	}
-	if r.reuses(cv, layer, dev) {
+	if r.reuses(cv, layer, region) {
 		r.layer = layer
 	} else {
-		r.subDamaged, r.stamp = false, layerStampOf(cv, dev)
-		r.layer = cv.Layer(layer, dev)
+		r.subDamaged, r.stamp = false, layerStampOf(cv, region)
+		r.layer = cv.Layer(layer, region)
 		r.child.Paint(r.layer.Canvas())
 	}
 	if clip {
 		prev := cv.PushClipDevice(dev)
-		cv.Composite(r.layer, dev, m, alpha)
+		cv.Composite(r.layer, region, m, alpha)
 		cv.PopClip(prev)
 		r.painted = r.bounds
 		return
 	}
-	cv.Composite(r.layer, dev, m, alpha)
-	r.painted = r.bounds
-	if m != render.Identity {
-		r.painted = r.logical(cv, m.MapBounds(dev))
-	}
+	cv.Composite(r.layer, region, m, alpha)
+	r.painted = r.logical(cv, m.MapBounds(region))
 }
 
 // paintSlid draws a collapsing slide's frame: the child, recorded into
@@ -532,31 +535,71 @@ func (r *Revealer) logical(cv *render.Canvas, d render.Rect) render.Rect {
 	return render.MapRect(d, denom, num)
 }
 
-// ink is the logical rect the current progress draws into, for damage.
+// ink is the logical rect the current progress draws into, for damage:
+// mid-transition the child's subtree as the layer composites it, at
+// rest the bounds, the child's own ink being the child's to report.
 func (r *Revealer) ink() render.Rect {
 	if r.bounds.Empty() || !r.shows() {
 		return render.Rect{}
 	}
 	switch r.shownTransition() {
-	case RevealNone, RevealFade, RevealSlideUp, RevealSlideDown, RevealSlideLeft, RevealSlideRight:
+	case RevealNone, RevealSlideUp, RevealSlideDown, RevealSlideLeft, RevealSlideRight:
+		return r.bounds
+	}
+	if r.progress >= 1 {
 		return r.bounds
 	}
 	m, _, _ := r.transform(r.bounds, r.progress)
-	return m.MapBounds(r.bounds)
+	return m.MapBounds(r.paintRegion())
+}
+
+// paintRegion is the logical rect the child's subtree paints over: its
+// bounds grown by what it paints outside them, a box shadow, an outline
+// or a nested transition, so a transition records the whole card,
+// elevation included.
+func (r *Revealer) paintRegion() render.Rect {
+	if r.child == nil {
+		return r.bounds
+	}
+	return r.bounds.Union(r.walk.reach(r.child, render.Rect{}, false))
+}
+
+// ReserveTransitions names the transitions the revealer may play besides
+// the one set now, the exit a surface arms as it closes, so PaintReach
+// counts their reach before they start.
+func (r *Revealer) ReserveTransitions(ts ...RevealTransition) {
+	r.reserved = append(r.reserved[:0], ts...)
+}
+
+// motionReach is the logical rect the revealer's subtree paints over
+// through any frame of the transition set now or a reserved one.
+func (r *Revealer) motionReach() render.Rect {
+	region := r.paintRegion()
+	reach := transitionReach(r.transition, r.edge, r.bounds, region)
+	for _, tr := range r.reserved {
+		reach = reach.Union(transitionReach(tr, r.edge, r.bounds, region))
+	}
+	return reach
 }
 
 // transform is the map, opacity and slot clip that draw the child of
 // rect b at progress p (the WayleRevealer snapshot: slides translate
 // within a clip, the rest transform about a pivot while fading).
 func (r *Revealer) transform(b render.Rect, p float64) (m render.Affine, alpha float64, clip bool) {
+	return transitionTransform(r.shownTransition(), r.edge, b, p)
+}
+
+// transitionTransform is transform for one transition, drawn from edge
+// for a genie.
+func transitionTransform(tr RevealTransition, edge Edge, b render.Rect, p float64) (m render.Affine, alpha float64, clip bool) {
 	x, y, w, h := float64(b.X), float64(b.Y), float64(b.W), float64(b.H)
 	cx, cy := x+float64(w/2), y+float64(h/2)
-	t := anim.EaseInOutCubic(p)
-	switch r.shownTransition() {
+	e := anim.EaseInOutCubic(p)
+	switch tr {
 	case RevealSlideUp, RevealSlideDown, RevealSlideLeft, RevealSlideRight:
-		d := 1 - t
+		d := 1 - e
 		var dx, dy float64
-		switch r.shownTransition() {
+		switch tr {
 		case RevealSlideUp:
 			dy = d * h
 		case RevealSlideDown:
@@ -572,18 +615,18 @@ func (r *Revealer) transform(b render.Rect, p float64) (m render.Affine, alpha f
 		s := easeOutBackUnclamped(p)
 		return render.Scale(s, s).About(cx, cy), p, false
 	case RevealZoom:
-		return render.Scale(t, t).About(cx, cy), p, false
+		return render.Scale(e, e).About(cx, cy), p, false
 	case RevealLift:
-		s := LiftScale + float64((1-LiftScale)*t)
+		s := LiftScale + float64((1-LiftScale)*e)
 		return render.Scale(s, s).About(cx, cy), p, false
 	case RevealRotate:
-		s := 0.3 + float64(0.7*t)
-		return render.Rotate((1-t)*180).Mul(render.Scale(s, s)).About(cx, cy), p, false
+		s := 0.3 + float64(0.7*e)
+		return render.Rotate((1-e)*180).Mul(render.Scale(s, s)).About(cx, cy), p, false
 	case RevealFlip:
-		return render.Scale(max(t, 0.001), 1).About(cx, cy), p, false
+		return render.Scale(max(e, 0.001), 1).About(cx, cy), p, false
 	case RevealSwingUp, RevealSwingDown, RevealSwingLeft, RevealSwingRight:
-		angle := (1 - t) * 90
-		switch r.shownTransition() {
+		angle := (1 - e) * 90
+		switch tr {
 		case RevealSwingUp:
 			return render.Rotate(-angle).About(cx, y+h), p, false
 		case RevealSwingDown:
@@ -594,19 +637,38 @@ func (r *Revealer) transform(b render.Rect, p float64) (m render.Affine, alpha f
 			return render.Rotate(-angle).About(x, cy), p, false
 		}
 	case RevealGenie:
-		narrow := 0.15 + float64(0.85*t)
-		switch r.edge {
+		narrow := 0.15 + float64(0.85*e)
+		switch edge {
 		case EdgeTop:
-			return render.Scale(max(narrow, 0.001), max(t, 0.001)).About(cx, y), p, false
+			return render.Scale(max(narrow, 0.001), max(e, 0.001)).About(cx, y), p, false
 		case EdgeLeft:
-			return render.Scale(max(t, 0.001), max(narrow, 0.001)).About(x, cy), p, false
+			return render.Scale(max(e, 0.001), max(narrow, 0.001)).About(x, cy), p, false
 		case EdgeRight:
-			return render.Scale(max(t, 0.001), max(narrow, 0.001)).About(x+w, cy), p, false
+			return render.Scale(max(e, 0.001), max(narrow, 0.001)).About(x+w, cy), p, false
 		default:
-			return render.Scale(max(narrow, 0.001), max(t, 0.001)).About(cx, y+h), p, false
+			return render.Scale(max(narrow, 0.001), max(e, 0.001)).About(cx, y+h), p, false
 		}
 	}
 	return render.Identity, p, false
+}
+
+// outsetSamples is how many points across a motion its reach samples.
+const outsetSamples = 64
+
+// transitionReach is the rect region, painted by a child of rect b,
+// covers through every frame of transition tr. A slide clips to b and
+// reaches no further than the region at rest.
+func transitionReach(tr RevealTransition, edge Edge, b, region render.Rect) render.Rect {
+	switch tr {
+	case RevealNone, RevealFade, RevealSlideUp, RevealSlideDown, RevealSlideLeft, RevealSlideRight:
+		return region
+	}
+	reach := region
+	for i := range outsetSamples + 1 {
+		m, _, _ := transitionTransform(tr, edge, b, float64(i)/outsetSamples)
+		reach = reach.Union(m.MapBounds(region))
+	}
+	return reach
 }
 
 // easeOutBackUnclamped is the back-ease overshoot without anim's
@@ -686,11 +748,11 @@ func (r *Revealer) reuses(cv *render.Canvas, layer *render.Layer, dev render.Rec
 // retires the layer once the List compositing it has ended. It reports
 // false, drawing nothing, when the layer no longer holds the child.
 func (r *Revealer) landLayer(cv *render.Canvas, layer *render.Layer) bool {
-	dev := cv.MapRect(r.bounds)
-	if !r.reuses(cv, layer, dev) {
+	region := cv.MapRect(r.paintRegion())
+	if !r.reuses(cv, layer, region) {
 		return false
 	}
-	cv.Composite(layer, dev, render.Identity, 1)
+	cv.Composite(layer, region, render.Identity, 1)
 	render.Retire(layer.Free)
 	return true
 }

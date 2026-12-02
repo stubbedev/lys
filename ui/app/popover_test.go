@@ -2,14 +2,18 @@ package app
 
 import (
 	"errors"
+	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/third_party/wayland/xdg"
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/internal/window"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
@@ -25,6 +29,35 @@ func (f *fakePopoverHost) EnsureUsable() error      { return nil }
 func (f *fakePopoverHost) Closed() bool             { return false }
 func (f *fakePopoverHost) Size() (int, int)         { return 400, 300 }
 func (f *fakePopoverHost) HostSurface() *wl.Surface { return &f.surf }
+
+// A popover reserves room for every frame of the motion around its
+// card - the transitions a Revealer around the card plays, its exit
+// reserved before it starts, and the popover's own enter and exit - so
+// an exit that grows past the resting card never meets the surface's
+// edge; a card that only fades reserves its shadow alone.
+func TestAPopoverReservesRoomForItsMotion(t *testing.T) {
+	size := widget.Size{W: 300, H: 600}
+	lift := int(math.Ceil((widget.LiftScale - 1) / 2 * float64(size.H)))
+	owned := func(reserved ...widget.RevealTransition) PopoverConfig {
+		rev := widget.NewRevealer(widget.NewSpacer(size.W, size.H))
+		rev.ReserveTransitions(reserved...)
+		return PopoverConfig{Content: rev, OwnMotion: true}
+	}
+	if got := popoverGutter(owned(widget.RevealFade), size); got >= lift {
+		t.Errorf("a fading card reserves %d, want less than the %d a lift needs", got, lift)
+	}
+	if got := popoverGutter(owned(widget.RevealFade, widget.RevealLift), size); got < lift {
+		t.Errorf("a card reserving a lift exit reserves %d, want at least %d", got, lift)
+	}
+	menu := PopoverConfig{Content: widget.NewSpacer(size.W, size.H)}
+	if got := popoverGutter(menu, size); got >= lift {
+		t.Errorf("a growing popover reserves %d, want less than the %d a lift needs", got, lift)
+	}
+	t.Cleanup(surfx.SetStyle(surfx.KindMenu, surfx.Style{Exit: surfx.Spec{Duration: time.Second, Visual: anim.VisualLift}}))
+	if got := popoverGutter(menu, size); got < lift {
+		t.Errorf("a popover lifting away reserves %d, want at least %d", got, lift)
+	}
+}
 
 // TestPopoverRegistry pins the re-anchor rule: opening a second
 // popover on the same host closes the first; a different host is

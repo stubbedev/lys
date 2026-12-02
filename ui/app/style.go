@@ -3,6 +3,7 @@ package app
 import (
 	"github.com/stubbedev/lys/lib/render"
 
+	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -35,6 +36,10 @@ type dialogFrame struct {
 	root       widget.Widget
 	background render.Color
 	margin     int
+	// card is the floating card and pad the margin box around it, both
+	// nil when the content runs edge to edge.
+	card *widget.Elevation
+	pad  *widget.Box
 }
 
 // dialogCard builds the dialog's card from its content box: with client
@@ -53,8 +58,31 @@ func dialogCard(root *widget.Box) dialogFrame {
 		nameSurfaceElement(card, elemDialog)
 		margin := widget.NewBox(widget.Column, 0, gutter)
 		margin.Append(card, true)
-		return dialogFrame{root: margin, margin: gutter}
+		return dialogFrame{root: margin, margin: gutter, card: card, pad: margin}
 	}
 	nameSurfaceElement(root, elemDialog)
 	return dialogFrame{root: root, background: background}
+}
+
+// fitMargin widens a floating card's margin to what the card paints
+// outside itself in a window width wide (zero: its natural width) - a
+// stylesheet's box-shadow with its offset included - through every
+// frame of the dialog's enter and exit, so neither the elevation nor
+// the motion meets the window's edge. Run once the card is styled.
+func (f *dialogFrame) fitMargin(width int) {
+	if f.card == nil {
+		return
+	}
+	avail := widget.Size{W: unboundedFit, H: unboundedFit}
+	if width > 0 {
+		avail.W = width
+	}
+	widget.SetStyleRoot(f.pad)
+	naturalSize(f.pad, avail, false)
+	card := f.card.Bounds()
+	size := widget.Size{W: card.W, H: card.H}
+	visuals, peak := surfx.Plan(surfx.KindDialog, true).Reach()
+	reach := widget.MorphOutset(size, widget.PaintReach(f.card), 0.5, 0.5, peak, visuals[:]...)
+	f.margin = max(f.margin, reach.Max())
+	f.pad.SetPadding(render.UniformInsets(f.margin))
 }

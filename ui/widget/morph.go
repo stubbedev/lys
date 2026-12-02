@@ -301,10 +301,42 @@ func keepOrFree(taken *render.Layer, kept **render.Layer) {
 // scales up from morphScale about the origin; a lifting one shows
 // whole and scales down from LiftScale about its center.
 func (m *Morph) motionAt(b render.Rect) (clip render.Rect, scale, fx, fy float64) {
+	scale, fx, fy = morphScaleAt(m.visual, m.reveal, m.originX, m.originY)
 	if m.visual == anim.VisualLift {
-		return b, LiftScale + float64((1-LiftScale)*m.reveal), 0.5, 0.5
+		return b, scale, fx, fy
 	}
-	return m.clipAt(b, m.reveal), morphScale + float64((1-morphScale)*m.reveal), m.originX, m.originY
+	return m.clipAt(b, m.reveal), scale, fx, fy
+}
+
+// morphScaleAt is the scale a morph growing from (originX, originY)
+// draws its content at for reveal as visual says, and the point, as
+// fractions of the content, it scales about.
+func morphScaleAt(visual anim.Visual, reveal, originX, originY float64) (scale, fx, fy float64) {
+	switch visual {
+	case anim.VisualFade:
+		return 1, originX, originY
+	case anim.VisualLift:
+		return LiftScale + float64((1-LiftScale)*reveal), 0.5, 0.5
+	}
+	return morphScale + float64((1-morphScale)*reveal), originX, originY
+}
+
+// MorphOutset is how far a Morph growing from (originX, originY) draws
+// past content of size whose paint reaches ink outside it, at any
+// reveal up to peak in any of visuals: the room the surface around the
+// content reserves so no frame of the motion meets its edge.
+func MorphOutset(size Size, ink render.Insets, originX, originY, peak float64, visuals ...anim.Visual) render.Insets {
+	b := render.Rect{W: size.W, H: size.H}
+	region := ink.Grow(b)
+	reach := region
+	for _, visual := range visuals {
+		for i := range outsetSamples + 1 {
+			s, fx, fy := morphScaleAt(visual, float64(peak*float64(i))/outsetSamples, originX, originY)
+			about := render.Scale(s, s).About(float64(fx*float64(b.W)), float64(fy*float64(b.H)))
+			reach = reach.Union(about.MapBounds(region))
+		}
+	}
+	return overhang(b, reach)
 }
 
 // clipAt is the unrolled clip of the content rect b at reveal r: cut

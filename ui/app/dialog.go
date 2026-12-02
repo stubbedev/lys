@@ -206,6 +206,7 @@ func (a *Application) NewDialog(parent DialogParent, cfg DialogConfig) (*Dialog,
 	if pw != nil {
 		inheritStylesheets(frame.root, pw.cfg.Root)
 	}
+	frame.fitMargin(int(cfg.Width))
 	if cfg.Height == 0 {
 		cfg.Height = intconv.Clamp[uint32](frame.root.Measure(widget.Column, int(cfg.Width)).Within(dialogMaxHeight))
 	}

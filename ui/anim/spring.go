@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/motion"
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 
 	"github.com/stubbedev/lys/ui/internal/animclock"
 )
@@ -172,6 +173,17 @@ func (s *Spring) advance(dt float64) bool {
 		s.pos[i], s.vel[i] = s.target[i]+x, v
 	}
 	return all
+}
+
+// Overshoot is how far past its target a spring starting at rest swings,
+// as a fraction of the distance it travels: its step response's first
+// peak. A critically damped or creeping spring never passes its target.
+func (p SpringParams) Overshoot() float64 {
+	if p.Damping >= 1 {
+		return 0
+	}
+	zeta := max(p.Damping, 0)
+	return gomath.Exp(-float64(zeta*math.Pi) / math.Sqrt(1-float64(zeta*zeta)))
 }
 
 // springOmega is the spring's undamped angular frequency.

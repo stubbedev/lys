@@ -521,6 +521,18 @@ func popoverMotion(cfg PopoverConfig) surfx.Kind {
 	return surfx.KindMenu
 }
 
+// popoverGutter is the room a popover reserves around its content of
+// size: the theme's shadow under the plate, and the reach of the
+// content's own paint (a stylesheet box-shadow with its offset, the
+// transitions a Revealer around the card plays) through every frame of
+// the popover's enter and exit, so neither the elevation nor the
+// motion meets the surface's edge.
+func popoverGutter(cfg PopoverConfig, size widget.Size) int {
+	widget.ArrangeAsChild(cfg.Content, render.Rect{W: size.W, H: size.H})
+	reach := popup.MotionOutset(popoverMotion(cfg), cfg.Gravity, size, widget.PaintReach(cfg.Content))
+	return max(widget.Current().ShadowGutter(), reach.Max())
+}
+
 // OpenPopover opens content beside anchor on the given host, on the
 // side gravity asks for, flipping inside the host when the anchor sits
 // near an edge. Opening a second popover on the same host re-anchors:
@@ -579,14 +591,14 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 		}
 	}
 	size := widget.SizeWithinAsChild(cfg.Content, popoverCeiling(a.outputs(), cfg.MaxWidth, cfg.MaxHeight))
+	gutter := popoverGutter(cfg, size)
 	// The positioner anchors to the anchor widget's rect on the gravity
 	// side and the compositor flips or slides it against the output (a
-	// bar is never tall enough to judge room by). The shadow gutter rides
-	// on the surface: it grows the popup on every side and the
-	// positioner offset keeps the CONTENT (not the gutter) aligned. The theme can
-	// turn it off (ShadowGutter 0), collapsing to the exact pre-shadow
-	// geometry.
-	gutter := widget.Current().ShadowGutter()
+	// bar is never tall enough to judge room by). The gutter rides on
+	// the surface outside its window geometry: the compositor places
+	// and constrains the content alone, so only the output's edge cuts
+	// the gutter. With the theme's shadow off and content that does not
+	// move past itself, it collapses to the exact pre-shadow geometry.
 	debug.Log("input", "popover anchor %+v size %dx%d gravity %d gutter %d", anchor, size.W, size.H, cfg.Gravity, gutter)
 
 	noGrab := cfg.Dismissal != PopoverGrabs

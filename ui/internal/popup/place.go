@@ -17,7 +17,8 @@ type placement struct {
 	offsetX, offsetY int32
 }
 
-// placementFor maps a Config onto the positioner. A point (menus) is
+// placementFor maps the content's Config (contentConfig) onto the
+// positioner. A point (menus) is
 // a 1x1 rect the popup grows down and right of, sliding on both axes
 // and flipping up. A rect (popovers, tooltips) opens on the Gravity
 // side centered on the anchor along the other axis, as GtkPopover
@@ -26,13 +27,13 @@ type placement struct {
 // the other, so a bar's dropdown that has no room below the screen
 // edge opens above the bar instead of over it; with room on neither
 // side it shrinks on that axis (GtkPopover's resize), its content
-// giving way, rather than leave the output. The shadow gutter rides
-// on every side, so only the opening axis needs an offset to put the
-// content, not the gutter, the Gap away from the anchor. AlignStart
+// giving way, rather than leave the output. Only the content is
+// placed (contentConfig), so the opening axis needs an offset only for
+// the Gap. AlignStart
 // hangs the popup from the anchor's start corner instead, growing away
-// from it along the other axis, its gutter offset on that axis too, so
-// the content's start edge, not the shadow's, lines up with the
-// anchor's; AlignEnd hangs it from the end corner, growing back.
+// from it along the other axis, so the content's start edge lines up
+// with the anchor's; AlignEnd hangs it from the end corner, growing
+// back.
 func placementFor(cfg Config) placement {
 	const (
 		slideX  = xdg.PositionerConstraintAdjustmentSlideX
@@ -62,7 +63,7 @@ func placementFor(cfg Config) placement {
 		p.adjust = slideY | flipX | resizeX
 	}
 	var rest int32
-	p.rect, rest = gutterRect(p.rect, cfg.Gutter-cfg.Gap, vertical)
+	p.rect, rest = gutterRect(p.rect, -cfg.Gap, vertical)
 	switch cfg.Gravity {
 	case GravityTop:
 		p.offsetY = rest
@@ -72,17 +73,6 @@ func placementFor(cfg Config) placement {
 		p.offsetX = rest
 	default:
 		p.offsetY = -rest
-	}
-	if cfg.Align != AlignCenter {
-		cross := intconv.Clamp[int32](-cfg.Gutter)
-		if cfg.Align == AlignEnd {
-			cross = -cross
-		}
-		if vertical {
-			p.offsetX = cross
-		} else {
-			p.offsetY = cross
-		}
 	}
 	if cfg.Hold == HoldNone {
 		return p
@@ -97,14 +87,27 @@ func placementFor(cfg Config) placement {
 	return p
 }
 
-// gutterRect is the anchor rect r a popup's content opens the Gap off
-// once its shadow gutter rides outside it: r shrunk on the opening axis
-// by g, the gutter less the Gap, on both sides (grown where the Gap is
-// the larger), so a compositor flipping the popup across the anchor
-// keeps the content the Gap away on the other side too, which an
-// offset, which a flip leaves as it is, would not. An anchor too short
-// to shrink by g keeps a 1px rect at its middle, and rest is the part
-// of g left to the offset.
+// contentConfig is cfg for the content inside the gutter: the size and
+// held edge of the window geometry, with no gutter left to offset.
+func contentConfig(cfg Config) Config {
+	g := max(0, cfg.Gutter)
+	cfg.Width, cfg.Height = max(1, cfg.Width-2*g), max(1, cfg.Height-2*g)
+	switch cfg.Hold {
+	case HoldStart:
+		cfg.HoldAt += g
+	case HoldEnd:
+		cfg.HoldAt -= g
+	}
+	cfg.Gutter = 0
+	return cfg
+}
+
+// gutterRect is the anchor rect r the content opens the Gap off: r
+// grown on the opening axis by the Gap (g is its negation) on both
+// sides, so a compositor flipping the popup across the anchor keeps
+// the content the Gap away on the other side too, which an offset,
+// which a flip leaves as it is, would not. rest is what is left of g
+// to the offset.
 func gutterRect(r render.Rect, g int, vertical bool) (render.Rect, int32) {
 	at, span := &r.X, &r.W
 	if vertical {
@@ -235,9 +238,17 @@ func sideOf(cfg Config, x, y, w, h int) Gravity {
 	return GravityRight
 }
 
-// place applies the placement to a positioner.
+// place sizes a positioner to the popup's content and applies the
+// placement. The compositor places and constrains the window geometry,
+// which is the content (setGeometry): the gutter around it never
+// counts against the room beside the anchor, and only the output's
+// edge can cut it.
 func place(pos *xdg.Positioner, cfg Config) error {
-	p := placementFor(cfg)
+	content := contentConfig(cfg)
+	if err := pos.SetSize(intconv.Clamp[int32](content.Width), intconv.Clamp[int32](content.Height)); err != nil {
+		return err
+	}
+	p := placementFor(content)
 	r := p.rect
 	if err := pos.SetAnchorRect(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y), intconv.Clamp[int32](r.W), intconv.Clamp[int32](r.H)); err != nil {
 		return err

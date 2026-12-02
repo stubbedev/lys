@@ -541,6 +541,12 @@ func (w *hostWindow) wantedInputRegion() ([]render.Rect, bool) {
 		return want, true
 	}
 	m := w.margin()
+	if w.layer != nil {
+		m = w.layer.gutter
+		if m == 0 {
+			return nil, w.regionSet
+		}
+	}
 	if m == 0 {
 		return nil, false
 	}
@@ -1001,7 +1007,7 @@ func (w *hostWindow) blurActive() bool { return w.blur.Active() }
 // failure.
 func (w *hostWindow) draw() bool {
 	frame := w.pacing.Pacer.Begin(animclock.Now())
-	refitted := w.layer != nil && w.styleRoot != nil && w.layer.refit(w.styleRoot)
+	refitted := w.layer != nil && w.styleRoot != nil && w.layer.refit(w.styleRoot, w.morph)
 	// Resize before acquiring: Resize retires the free buffers at the
 	// new size and keeps the ones the compositor still holds until
 	// their release, so running it after Acquire would retire the very

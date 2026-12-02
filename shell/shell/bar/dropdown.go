@@ -697,5 +697,6 @@ func dropdownTree(content widget.Widget, cfg *config.Config) *widget.Revealer {
 	rev := widget.NewRevealer(popoverCard(content, cfg.Bar.DropdownShadow))
 	rev.SetFadeFrom(reveal.FadeFrom)
 	rev.SetGenieEdge(dropdownGenieEdge(cfg.Bar.Location))
+	reveal.Reserve(rev, cfg.Animations, config.AnimDropdown)
 	return rev
 }

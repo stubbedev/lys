@@ -16,6 +16,29 @@ import (
 	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
+// A style's reach is the furthest past rest it carries a surface: a
+// bouncing spring's overshoot from where the enter starts, an easing
+// that leaves [0, 1], and rest itself for motion that never passes it.
+func TestStyleReachIsItsPeak(t *testing.T) {
+	bouncy := Style{Enter: Spec{Spring: &anim.SpringBouncy, Visual: anim.VisualGrow}, Exit: Spec{Visual: anim.VisualLift}, From: 0.4}
+	visuals, peak := bouncy.Reach()
+	if want := 1 + 0.6*anim.SpringBouncy.Overshoot(); peak != want || visuals != [2]anim.Visual{anim.VisualGrow, anim.VisualLift} {
+		t.Errorf("a bouncy enter reaches %v with %v, want %v with grow and lift", peak, visuals, want)
+	}
+	if _, peak := (Style{Enter: Spec{Duration: time.Second, Easing: anim.EaseOutBack}}).Reach(); peak <= 1 {
+		t.Errorf("an overshooting easing reaches %v, want past rest", peak)
+	}
+	for name, still := range map[string]Style{
+		"smooth spring": {Enter: Spec{Spring: &anim.SpringSmooth}},
+		"linear tween":  {Enter: Spec{Duration: time.Second, Easing: anim.Linear}, Exit: Spec{Duration: time.Second, Easing: anim.Linear}},
+		"no motion":     {},
+	} {
+		if _, peak := still.Reach(); peak != 1 {
+			t.Errorf("a %s reaches %v, want rest", name, peak)
+		}
+	}
+}
+
 // recDriver is a fake Driver recording the call order, so tests can
 // assert that sealing precedes the first exit frame and that the
 // destroy follows the last.
