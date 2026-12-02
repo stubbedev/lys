@@ -276,6 +276,7 @@ func TestDashboardOpenDoesNotWaitForAService(t *testing.T) {
 		}
 	})
 	rig.measureOpen(0)
+	apptest.Until(t, rig.a, "the network read is in flight", func() bool { return rig.network.reads.Load() >= 1 })
 	select {
 	case <-release:
 		t.Fatal("the dashboard opened only after the stalled read gave up")
