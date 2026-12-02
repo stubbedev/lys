@@ -2048,6 +2048,7 @@
       "desktop/strftime",
       "desktop/styling",
       "lib/render",
+      "ui/anim",
       "ui/app",
       "ui/widget"
     ],
@@ -2063,9 +2064,12 @@
     ],
     "testImports": [
       "desktop/i18n/locales/shell",
+      "desktop/resources",
       "desktop/shell/treetest"
     ],
     "testExternal": [
+      "io/fs",
+      "path",
       "reflect",
       "testing"
     ]
@@ -3066,7 +3070,7 @@
       "context",
       "errors",
       "fmt",
-      "github.com/hirochachacha/go-smb2",
+      "github.com/cloudsoda/go-smb2",
       "io",
       "io/fs",
       "os",

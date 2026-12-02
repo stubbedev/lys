@@ -11,24 +11,54 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/hirochachacha/go-smb2"
+	"github.com/cloudsoda/go-smb2"
 
 	"github.com/stubbedev/lys/desktop/vfs"
 )
 
 // No pure-Go SMB server exists to test against: these tests cover what
 // the client does before and around a session, against a fake server
-// that speaks just enough SMB2 to negotiate and refuse a login, and the
-// paths and errors a session maps.
+// that speaks just enough SMB2 to negotiate, refuse or accept a login
+// and list one folder, and the paths and errors a session maps.
 
-// The SMB2 commands the fake answers.
 const (
-	cmdNegotiate    = 0
-	cmdSessionSetup = 1
+	cmdNegotiate      = 0
+	cmdSessionSetup   = 1
+	cmdLogoff         = 2
+	cmdTreeConnect    = 3
+	cmdTreeDisconnect = 4
+	cmdCreate         = 5
+	cmdClose          = 6
+	cmdQueryDirectory = 14
 )
 
-// statusMoreProcessing asks the client for the next leg of its login.
-const statusMoreProcessing = 0xC0000016
+const (
+	statusSuccess        = 0
+	statusMoreProcessing = 0xC0000016
+	statusNoMoreFiles    = 0x80000006
+)
+
+const (
+	dirEntryHeader      = 104
+	attributeDirectory  = 0x10
+	oversizedNextOffset = 0xfffffff0
+)
+
+func dirEntry(name string, next uint32) []byte {
+	entry := make([]byte, dirEntryHeader, dirEntryHeader+2*len(name))
+	binary.LittleEndian.PutUint32(entry[0:], next)
+	binary.LittleEndian.PutUint32(entry[60:], uint32(2*len(name)))
+	for _, r := range name {
+		entry = binary.LittleEndian.AppendUint16(entry, uint16(r))
+	}
+	return entry
+}
+
+func structure(size uint16, length int) []byte {
+	body := make([]byte, length)
+	binary.LittleEndian.PutUint16(body, size)
+	return body
+}
 
 // challengeBody is a session setup response whose SPNEGO token carries
 // an NTLM challenge, the login's first leg as a server answers it.
@@ -59,9 +89,14 @@ func challengeBody() []byte {
 	return append(body, spnego...)
 }
 
-// fakeServer negotiates SMB 2.1 and answers every session setup with
-// status, until the test ends; it reports the logins it refused.
-func fakeServer(t *testing.T, status uint32) (vfs.Server, <-chan struct{}) {
+type fake struct {
+	login   uint32
+	listing []byte
+}
+
+// fakeServer negotiates SMB 2.1 and answers every session setup as f
+// says, until the test ends; it reports the logins it refused.
+func fakeServer(t *testing.T, f fake) (vfs.Server, <-chan struct{}) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -76,7 +111,7 @@ func fakeServer(t *testing.T, status uint32) (vfs.Server, <-chan struct{}) {
 			if err != nil {
 				return
 			}
-			go answer(c, status, refused)
+			go f.answer(c, refused)
 		}
 	}()
 	t.Cleanup(func() {
@@ -88,9 +123,10 @@ func fakeServer(t *testing.T, status uint32) (vfs.Server, <-chan struct{}) {
 	return vfs.Server{Scheme: vfs.SMB, User: "ann", Host: host, Port: uint16(n)}, refused
 }
 
-func answer(c net.Conn, status uint32, refused chan<- struct{}) {
+func (f fake) answer(c net.Conn, refused chan<- struct{}) {
 	defer func() { _ = c.Close() }()
 	legs := 0
+	listed := false
 	for {
 		var frame [4]byte
 		if _, err := io.ReadFull(c, frame[:]); err != nil {
@@ -105,8 +141,7 @@ func answer(c net.Conn, status uint32, refused chan<- struct{}) {
 		var st uint32
 		switch cmd {
 		case cmdNegotiate:
-			body = make([]byte, 65)
-			binary.LittleEndian.PutUint16(body[0:], 65)
+			body = structure(65, 65)
 			binary.LittleEndian.PutUint16(body[2:], 1)
 			binary.LittleEndian.PutUint16(body[4:], 0x0210)
 			for _, at := range []int{28, 32, 36} {
@@ -119,10 +154,31 @@ func answer(c net.Conn, status uint32, refused chan<- struct{}) {
 				body, st = challengeBody(), statusMoreProcessing
 				break
 			}
-			body = make([]byte, 9)
-			binary.LittleEndian.PutUint16(body[0:], 9)
-			st = status
-			refused <- struct{}{}
+			body = structure(9, 9)
+			st = f.login
+			if st != statusSuccess {
+				refused <- struct{}{}
+			}
+		case cmdTreeConnect:
+			body = structure(16, 16)
+			body[2] = 1
+		case cmdCreate:
+			body = structure(89, 88)
+			binary.LittleEndian.PutUint32(body[56:], attributeDirectory)
+			listed = false
+		case cmdQueryDirectory:
+			if listed {
+				body, st = structure(9, 9), statusNoMoreFiles
+				break
+			}
+			listed = true
+			body = append(structure(9, 8), f.listing...)
+			binary.LittleEndian.PutUint16(body[2:], 64+8)
+			binary.LittleEndian.PutUint32(body[4:], uint32(len(f.listing)))
+		case cmdClose:
+			body = structure(60, 60)
+		case cmdLogoff, cmdTreeDisconnect:
+			body = structure(4, 4)
 		default:
 			return
 		}
@@ -134,7 +190,10 @@ func answer(c net.Conn, status uint32, refused chan<- struct{}) {
 		binary.LittleEndian.PutUint16(resp[12:], cmd)
 		binary.LittleEndian.PutUint16(resp[14:], 64)
 		binary.LittleEndian.PutUint32(resp[16:], 1)
-		copy(resp[24:32], req[24:32])
+		copy(resp[24:48], req[24:48])
+		if cmd == cmdTreeConnect {
+			binary.LittleEndian.PutUint32(resp[36:], 1)
+		}
 		resp = append(resp, body...)
 		binary.BigEndian.PutUint32(frame[:], uint32(len(resp)))
 		if _, err := c.Write(append(frame[:], resp...)); err != nil {
@@ -147,7 +206,7 @@ func answer(c net.Conn, status uint32, refused chan<- struct{}) {
 // it gives; one that is no SMB server is not.
 func TestARefusedLoginIsAnAuthError(t *testing.T) {
 	for _, status := range []uint32{statusLogonFailure, statusAccountDisabled, statusPasswordExpired} {
-		srv, refused := fakeServer(t, status)
+		srv, refused := fakeServer(t, fake{login: status})
 		_, err := Dial(context.Background(), srv, vfs.Credentials{Password: "wrong"})
 		if !errors.Is(err, vfs.ErrAuth) {
 			t.Errorf("a login refused with %#x: %v, want %v", status, err, vfs.ErrAuth)
@@ -158,7 +217,7 @@ func TestARefusedLoginIsAnAuthError(t *testing.T) {
 			t.Errorf("the login refused with %#x never reached the server", status)
 		}
 	}
-	srv, _ := fakeServer(t, 0xC0000001)
+	srv, _ := fakeServer(t, fake{login: 0xC0000001})
 	if _, err := Dial(context.Background(), srv, vfs.Credentials{Password: "pw"}); err == nil || errors.Is(err, vfs.ErrAuth) {
 		t.Errorf("a server failing the setup otherwise: %v, want an error that is no auth error", err)
 	}
@@ -167,7 +226,7 @@ func TestARefusedLoginIsAnAuthError(t *testing.T) {
 // No user is vfs.ErrAuth before anything is sent; a server nothing
 // listens for, or one that hangs up, is unreachable.
 func TestNoUserAndNoServer(t *testing.T) {
-	srv, refused := fakeServer(t, statusLogonFailure)
+	srv, refused := fakeServer(t, fake{login: statusLogonFailure})
 	srv.User = ""
 	if _, err := Dial(context.Background(), srv, vfs.Credentials{}); !errors.Is(err, vfs.ErrAuth) {
 		t.Errorf("no user: %v, want %v", err, vfs.ErrAuth)
@@ -217,5 +276,32 @@ func TestPathsAndErrorsMapOntoShares(t *testing.T) {
 	c := &conn{}
 	if _, err := c.Open(context.Background(), "/"); !errors.Is(err, vfs.ErrUnsupported) {
 		t.Errorf("opening the server's root: %v", err)
+	}
+}
+
+func dialFake(t *testing.T, listing []byte) vfs.Conn {
+	t.Helper()
+	srv, _ := fakeServer(t, fake{login: statusSuccess, listing: listing})
+	c, err := Dial(t.Context(), srv, vfs.Credentials{Password: "pw"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	return c
+}
+
+func TestReadDirListsAFolder(t *testing.T) {
+	c := dialFake(t, dirEntry("notes.txt", 0))
+	infos, err := c.ReadDir(t.Context(), "/docs/sub")
+	if err != nil || len(infos) != 1 || infos[0].Name != "notes.txt" || infos[0].IsDir {
+		t.Fatalf("ReadDir = %+v, %v; want notes.txt", infos, err)
+	}
+}
+
+func TestReadDirRefusesAnEntryOffsetPastTheResponse(t *testing.T) {
+	c := dialFake(t, dirEntry("notes.txt", oversizedNextOffset))
+	infos, err := c.ReadDir(t.Context(), "/docs/sub")
+	if _, ok := errors.AsType[*smb2.InvalidResponseError](err); !ok || infos != nil {
+		t.Fatalf("ReadDir of an entry pointing past the response = %+v, %v; want an invalid response error", infos, err)
 	}
 }

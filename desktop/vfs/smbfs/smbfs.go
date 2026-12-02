@@ -1,5 +1,5 @@
 // Package smbfs is a network location over SMB 2 and 3 (smb://) through
-// github.com/hirochachacha/go-smb2, behind vfs.FS. The location's root
+// github.com/cloudsoda/go-smb2, behind vfs.FS. The location's root
 // is the server: its shares are the root's folders, each mounted the
 // first time a path below it is used.
 package smbfs
@@ -15,7 +15,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hirochachacha/go-smb2"
+	"github.com/cloudsoda/go-smb2"
 
 	"github.com/stubbedev/lys/desktop/vfs"
 )
@@ -44,7 +44,7 @@ func Dial(ctx context.Context, srv vfs.Server, cred vfs.Credentials) (vfs.Conn, 
 		return nil, err
 	}
 	d := &smb2.Dialer{Initiator: &smb2.NTLMInitiator{User: user, Password: cred.Password, Domain: cmpOr(cred.Domain, srv.Domain)}}
-	s, err := d.DialContext(ctx, tcp)
+	s, err := d.DialConn(ctx, tcp, tcp.RemoteAddr().String())
 	if err != nil {
 		_ = tcp.Close()
 		return nil, sessionError(srv, err)
