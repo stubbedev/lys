@@ -2,10 +2,11 @@
 // of one file at a time in a floating window of its own, which lys-wm
 // moves and resizes, shows over the launcher, and opens again where the
 // last one was left (wmipc.QuickLookAppID). It opens centred on its
-// host's output, fitted to what it shows within most of the output.
-// Space and Escape close it, the arrows step through its host's items,
-// and its title strip drags it. The file browser, the launcher, the
-// notifications and the screenshot thumbnail show it.
+// host's output, fitted to what it shows within most of the output, and
+// every item it steps to takes a window of its own shape around the
+// window's centre. Space and Escape close it, the arrows step through
+// its host's items, and its title strip drags it. The file browser, the
+// launcher, the notifications and the screenshot thumbnail show it.
 package quicklook
 
 import (
@@ -63,6 +64,15 @@ type Window interface {
 	Close()
 	SetTitle(title string)
 	BeginMove()
+}
+
+// Resizer is a Window that asks its compositor for a size of the
+// client's choosing, as a floating window's first commit does: the
+// window keeps its centre where it is, and follows where the
+// compositor puts it. A Window that is no Resizer keeps the size it
+// has.
+type Resizer interface {
+	SetSize(width, height int)
 }
 
 // Windows are where Quick Look opens its windows: an application's
@@ -218,8 +228,10 @@ type QuickLook struct {
 
 // opening is one Look open: the output it fits, its window, nil while
 // it awaits what it shows, and that wait: the patience left (wait),
-// whether it ran out (patient), and the shape the file's header gave
-// before it loaded (probed), nil until it did.
+// whether it ran out (patient), the shape the file's header gave
+// before it loaded (probed), nil until it did, and the size the window
+// was last asked to take for what it shows (sized), zero while that is
+// still to come.
 type opening struct {
 	Look
 	output  *app.Output
@@ -227,6 +239,7 @@ type opening struct {
 	wait    func()
 	patient bool
 	probed  *preview.Shape
+	sized   image.Point
 }
 
 // New builds Quick Look; nothing opens until Open.
@@ -285,6 +298,19 @@ func (q *QuickLook) Open(it Item, l Look) {
 	box := q.box(c.output)
 	q.view.Fit(box, box)
 	q.show(it)
+	q.await(c, it)
+}
+
+// await takes c's item as the one to size its window for: settled now
+// when it shows already, else once it loads or Patience passes with
+// the shape its header gave. Until then the window keeps its size, so
+// stepping through items does not flicker through sizes.
+func (q *QuickLook) await(c *opening, it Item) {
+	if c.wait != nil {
+		c.wait()
+		c.wait = nil
+	}
+	c.patient, c.probed, c.sized = false, nil, image.Point{}
 	if q.view.Renderer() != preview.Loading {
 		q.settle(c)
 		return
@@ -318,13 +344,12 @@ func (q *QuickLook) probe(c *opening, path string) {
 	})
 }
 
-// settle opens c's window once its size is known: what it shows has
-// loaded, or Patience passed and the file's header gave the size. A
-// probed picture of unknown size waits for its load.
+// settle sizes c's window for what it shows once that is known: what
+// it shows has loaded, or Patience passed and the file's header gave
+// the size. A probed picture of unknown size waits for its load. The
+// window opens at that size, or, already open, takes it around the
+// centre it kept.
 func (q *QuickLook) settle(c *opening) {
-	if c.win != nil {
-		return
-	}
 	shape := q.view.Shape()
 	loading := shape.Renderer == preview.Loading
 	if loading {
@@ -337,11 +362,36 @@ func (q *QuickLook) settle(c *opening) {
 	if !known && loading {
 		return
 	}
+	if c.win != nil {
+		q.reframe(c, content)
+		return
+	}
 	q.mapWindow(c, content)
 }
 
-// Show shows it in the window open, as its host's selection moves;
-// nothing while none is.
+// reframe takes c's open window to the size size gives for what it
+// shows now, unless it has it already: a size the user dragged the
+// window to applies to the item shown, never to the next one.
+func (q *QuickLook) reframe(c *opening, content image.Point) {
+	r, ok := c.win.(Resizer)
+	if !ok {
+		return
+	}
+	size, _ := q.size(c.output, content)
+	if size == c.sized {
+		return
+	}
+	if c.wait != nil {
+		c.wait()
+		c.wait = nil
+	}
+	c.sized = size
+	r.SetSize(size.X, size.Y)
+}
+
+// Show shows it in the window open, as its host's selection moves,
+// reframing that window around its centre once the item's shape is
+// known; nothing while no window is open.
 func (q *QuickLook) Show(it Item) {
 	c := q.cur
 	if c == nil {
@@ -350,13 +400,8 @@ func (q *QuickLook) Show(it Item) {
 	q.show(it)
 	if c.win != nil {
 		c.win.SetTitle(q.title())
-		return
 	}
-	c.probed = nil
-	if it.Path != "" {
-		q.probe(c, it.Path)
-	}
-	q.settle(c)
+	q.await(c, it)
 }
 
 func (q *QuickLook) show(it Item) {
@@ -434,6 +479,7 @@ func (q *QuickLook) mapWindow(c *opening, content image.Point) {
 		return
 	}
 	c.win = win
+	c.sized = size
 }
 
 // key is what a key pressed in the window does: Space and Escape close

@@ -9,6 +9,32 @@ import (
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 )
 
+// SetSize picks the window's size for the next frame, keeps it for a
+// rebuild, and schedules the frame; a closed window or a side of zero
+// picks nothing.
+func TestSetSizePicksTheWindowSize(t *testing.T) {
+	a := accelApp()
+	w := &Window{app: a, win: &window.Window{}}
+	hw := &hostWindow{win: w}
+	a.windows = []*hostWindow{hw}
+	w.SetSize(760, 520)
+	if gotW, gotH := w.win.Size(); gotW != 760 || gotH != 520 {
+		t.Errorf("the window takes %dx%d, want 760x520", gotW, gotH)
+	}
+	if w.cfg.Width != 760 || w.cfg.Height != 520 {
+		t.Errorf("a rebuild reopens it %dx%d, want 760x520", w.cfg.Width, w.cfg.Height)
+	}
+	if !hw.dirty {
+		t.Error("the frame is not scheduled")
+	}
+	w.SetSize(0, 300)
+	w.closed = true
+	w.SetSize(300, 200)
+	if gotW, gotH := w.win.Size(); gotW != 760 || gotH != 520 {
+		t.Errorf("a zero side or a closed window took %dx%d, want 760x520 kept", gotW, gotH)
+	}
+}
+
 func TestBeginMoveUsesTheLatestInputSerial(t *testing.T) {
 	a := accelApp()
 	a.sess = &wlsession.Session{}

@@ -31,11 +31,18 @@ type fakeWindow struct {
 	title  string
 	moves  int
 	closed bool
+	size   image.Point
+	sizes  []image.Point
 }
 
 func (w *fakeWindow) Close()            { w.closed = true }
 func (w *fakeWindow) SetTitle(t string) { w.title = t }
 func (w *fakeWindow) BeginMove()        { w.moves++ }
+func (w *fakeWindow) SetSize(width, height int) {
+	w.size = image.Pt(width, height)
+	w.sizes = append(w.sizes, w.size)
+}
+
 func (w *fakeWindow) key(sym xkb.Keysym, mods app.Mods) {
 	w.cfg.OnKey(nil, treetest.Code(sym), mods)
 }
@@ -80,7 +87,7 @@ func newHarness(t *testing.T, o options) *harness {
 	d := Deps{
 		Windows: &Windows{
 			Open: func(cfg app.WindowConfig) (Window, error) {
-				w := &fakeWindow{cfg: cfg, title: cfg.Title}
+				w := &fakeWindow{cfg: cfg, title: cfg.Title, size: image.Pt(int(cfg.Width), int(cfg.Height))}
 				h.windows = append(h.windows, w)
 				return w, nil
 			},
@@ -145,14 +152,16 @@ func (h *harness) write(name string, data []byte) string {
 
 func (h *harness) text() string { return h.write("notes.txt", []byte("first line\nsecond line\n")) }
 
-func (h *harness) picture(w, ht int) string {
+func (h *harness) picture(w, ht int) string { return h.pictureNamed("wide.png", w, ht) }
+
+func (h *harness) pictureNamed(name string, w, ht int) string {
 	h.t.Helper()
 	img := image.NewNRGBA(image.Rect(0, 0, w, ht))
 	for i := range img.Pix {
 		img.Pix[i] = 0x80
 	}
 	img.Set(0, 0, color.NRGBA{A: 0xff})
-	path := filepath.Join(h.t.TempDir(), "wide.png")
+	path := filepath.Join(h.t.TempDir(), name)
 	f, err := os.Create(path)
 	if err != nil {
 		h.t.Fatal(err)
@@ -176,6 +185,13 @@ func (h *harness) open(path string) *fakeWindow {
 }
 
 func size(w *fakeWindow) image.Point { return image.Pt(int(w.cfg.Width), int(w.cfg.Height)) }
+
+// framed is the size Quick Look gives its window for what it shows now.
+func (h *harness) framed() image.Point {
+	content, _ := h.q.view.Shape().Fitted(h.q.box(h.output), h.q.px(PageW))
+	size, _ := h.q.size(h.output, content)
+	return size
+}
 
 // The window lys-wm floats is Quick Look's, sized to a wide picture's
 // shape within 70% of the output, its title the file's name, its least
@@ -372,6 +388,90 @@ func TestTheWindowOpensAtItsFinalSizeOnceThatIsKnown(t *testing.T) {
 	}
 	for name, run := range map[string]func(*testing.T){"text": text, "picture": picture, "unknown": unknown, "fast": fast} {
 		t.Run(name, run)
+	}
+}
+
+// Every item Show steps to gives the open window its own size, as the
+// wide picture it opened on, the tall one and the text each take the
+// one size gives for them, without another window.
+func TestEveryItemFramesTheWindowForItself(t *testing.T) {
+	h := newHarness(t, options{})
+	w := h.open(h.pictureNamed("wide.png", 4000, 1000))
+	steps := []string{h.pictureNamed("tall.png", 1000, 4000), h.text()}
+	seen := map[image.Point]bool{size(w): true}
+	for _, path := range steps {
+		n := len(w.sizes)
+		h.q.Show(Item{Path: path})
+		waittest.Until(t, func() bool { h.pump(); return len(w.sizes) > n }, "the window to take the item's size")
+		want := h.framed()
+		if got := w.sizes[n]; got != want {
+			t.Errorf("showing %s sized the window %v, want %v", filepath.Base(path), got, want)
+		}
+		if seen[want] {
+			t.Errorf("%s got a size another item had, %v", filepath.Base(path), want)
+		}
+		seen[want] = true
+		if len(h.windows) != 1 || w.title != filepath.Base(path) || w.closed {
+			t.Errorf("showing %s: %d windows, titled %q, closed %v", filepath.Base(path), len(h.windows), w.title, w.closed)
+		}
+	}
+}
+
+// A size the user dragged the window to applies to the item shown: the
+// next item sizes the window for itself.
+func TestAHandResizeIsDroppedAtTheNextItem(t *testing.T) {
+	h := newHarness(t, options{})
+	w := h.open(h.pictureNamed("wide.png", 4000, 1000))
+	dragged := image.Pt(999, 777)
+	w.size = dragged
+	n := len(w.sizes)
+	h.q.Show(Item{Path: h.text()})
+	waittest.Until(t, func() bool { h.pump(); return len(w.sizes) > n }, "the next item's size")
+	if got, want := w.sizes[n], h.framed(); got != want {
+		t.Errorf("after a hand resize the next item sized the window %v, want %v", got, want)
+	}
+	if w.sizes[n] == dragged {
+		t.Errorf("the next item kept the dragged size %v", dragged)
+	}
+}
+
+// Stepping to an item whose shape is not known yet keeps the window's
+// size until it is; an item that fails to load takes the plain size.
+func TestAnUnknownShapeKeepsTheSizeAndAFailureTakesThePlainSize(t *testing.T) {
+	broken := filepath.Join(t.TempDir(), "broken.png")
+	if err := os.WriteFile(broken, []byte("not a picture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	db := browsertest.MIME(t)
+	src := preview.Sources{MIME: db, Pictures: preview.NewPictures(preview.PictureBudget)}
+	h := newHarness(t, options{load: func(ctx context.Context, req preview.Request) preview.Content {
+		if req.Path == broken {
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+		}
+		return preview.Load(ctx, src, req)
+	}})
+	w := h.open(h.text())
+	before := w.size
+	n := len(w.sizes)
+	h.q.Show(Item{Path: broken})
+	waittest.Until(t, func() bool { h.pump(); return h.q.cur.probed != nil }, "the broken picture's shape")
+	h.waits[len(h.waits)-1]()
+	h.pump()
+	if len(w.sizes) != n || w.size != before {
+		t.Errorf("a picture of unknown size resized the window %v, want %v kept", w.sizes[n:], before)
+	}
+	close(release)
+	waittest.Until(t, func() bool {
+		h.pump()
+		return h.q.view.Renderer() == preview.Failed && len(w.sizes) > n
+	}, "the plain size once the picture failed")
+	want, _ := h.q.size(h.output, image.Point{})
+	if got := w.sizes[n]; got != want {
+		t.Errorf("a picture that failed to load sized the window %v, want the plain %v", got, want)
 	}
 }
 

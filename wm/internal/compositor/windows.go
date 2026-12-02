@@ -7,6 +7,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/lib/wmipc"
+
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/output"
 	"github.com/stubbedev/lys/wm/internal/render"
@@ -646,6 +648,33 @@ func (c *Compositor) recentred(s wm.State, w *window, was image.Rectangle) (wm.S
 	return s, nil
 }
 
+// refitContent resizes the floating Quick Look window to the size its
+// client drew at, keeping the centre where it was: a floating window
+// without a ruled size picks its own, at its first commit and again
+// whenever what it shows takes another shape, and Quick Look does on
+// every item. The window stays on its output, inside it.
+func (c *Compositor) refitContent(t toplevel) error {
+	if t.AppID() != wmipc.QuickLookAppID {
+		return nil
+	}
+	w := c.windowOf(t)
+	if w == nil || w.output == nil {
+		return nil
+	}
+	was, floats := c.wm.FloatingRect(w.id)
+	if !floats {
+		return nil
+	}
+	shown := t.Geometry().Size()
+	if shown.X <= 0 || shown.Y <= 0 || shown == w.framed.content(was).Size() {
+		return nil
+	}
+	size := w.framed.frameSize(shown)
+	at := was.Min.Add(was.Size().Sub(size).Div(2))
+	rect := clampInto(image.Rectangle{Min: at, Max: at.Add(size)}, c.usable[w.output].Add(w.output.Position()))
+	return c.update(c.wm.SetFloatingRect(w.id, rect))
+}
+
 func (c *Compositor) redecide(t toplevel) error {
 	w := c.windowOf(t)
 	if w == nil {
@@ -771,6 +800,8 @@ func (c *Compositor) ToplevelChanged(t *shell.Toplevel, change shell.Change) err
 	switch change {
 	case shell.ChangedSizeLimits, shell.ChangedDecoration:
 		return errors.Join(c.refreshFrame(xdgToplevel{t}), c.redecide(xdgToplevel{t}))
+	case shell.ChangedGeometry:
+		return c.refitContent(xdgToplevel{t})
 	case shell.ChangedTitle:
 		return errors.Join(c.redecide(xdgToplevel{t}), c.syncForeign(), c.scheduleAll())
 	case shell.ChangedAppID, shell.ChangedTag, shell.ChangedParent:

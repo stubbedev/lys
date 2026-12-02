@@ -1599,6 +1599,25 @@ func (w *Window) SetMaxSize(width, height uint32) {
 	}
 }
 
+// SetSize makes the window width by height logical pixels, the size
+// the client picks for itself rather than one a configure gave it: the
+// next frame lays out and commits at that size, and a compositor that
+// leaves a floating window its own size (lys-wm) follows it, keeping
+// the window's centre where it is. A compositor that sizes windows
+// itself configures the window back to its own size.
+func (w *Window) SetSize(width, height int) {
+	if w.win == nil || w.closed || width <= 0 || height <= 0 {
+		return
+	}
+	w.win.SetContentSize(width, height)
+	// A rebuild on a new connection starts from cfg: it opens at the
+	// size the window last took.
+	w.cfg.Width, w.cfg.Height = intconv.Clamp[uint32](width), intconv.Clamp[uint32](height)
+	if hw := w.app.hostWindowOf(w); hw != nil {
+		hw.dirty = true
+	}
+}
+
 // Maximize asks the compositor to maximize the window. Like every
 // state request it is a hint: the compositor may refuse it, and the
 // visible truth is whatever a later configure confirms - read that

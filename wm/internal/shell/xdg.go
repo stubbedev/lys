@@ -71,6 +71,7 @@ const (
 	ChangedSizeLimits
 	ChangedTag
 	ChangedDecoration
+	ChangedGeometry
 )
 
 type Listener interface {
@@ -423,6 +424,7 @@ func (xs *XdgSurface) Committed(s *surface.Surface) error {
 	if r.inert() {
 		return nil
 	}
+	was := xs.geometry
 	xs.geometry = s.TreeBounds()
 	if xs.geometrySet && !xs.geometry.Empty() {
 		xs.geometry = xs.pendingGeometry
@@ -441,6 +443,11 @@ func (xs *XdgSurface) Committed(s *surface.Surface) error {
 		return xs.unmapped()
 	case stepMap:
 		return r.mapped()
+	}
+	if xs.geometry != was {
+		if t, ok := r.(*Toplevel); ok {
+			return xs.base.shell.listener.ToplevelChanged(t, ChangedGeometry)
+		}
 	}
 	return nil
 }

@@ -590,6 +590,19 @@ func (w *Window) Size() (int, int) {
 	return int(w.width), int(w.height)
 }
 
+// SetContentSize gives the window the size its client picks, as its
+// first commit does: the next frame lays out and commits a buffer of
+// this size, and a compositor that leaves a floating window its own
+// size (a zero configure, as lys-wm does) resizes it to match. A
+// compositor that sizes the window itself configures it back.
+func (w *Window) SetContentSize(width, height int) {
+	if width <= 0 || height <= 0 {
+		return
+	}
+	w.width, w.height = intconv.Clamp[uint32](width), intconv.Clamp[uint32](height)
+	w.floatW, w.floatH = w.width, w.height
+}
+
 // HostSurface returns the underlying wl_surface.
 func (w *Window) HostSurface() *wl.Surface { return w.WLSurface }
 

@@ -43,10 +43,26 @@ type liveLook struct {
 	q       *QuickLook
 	mu      sync.Mutex
 	asked   []app.WindowConfig
+	sizes   []image.Point
 	arrows  []xkb.Keysym
 	closed  int
 	shots   string
 	pointer *vinput.Device
+}
+
+// sizedWindow records the size Quick Look asks its window for.
+type sizedWindow struct {
+	Window
+	l *liveLook
+}
+
+func (w sizedWindow) SetSize(width, height int) {
+	w.l.mu.Lock()
+	w.l.sizes = append(w.l.sizes, image.Pt(width, height))
+	w.l.mu.Unlock()
+	if r, ok := w.Window.(Resizer); ok {
+		r.SetSize(width, height)
+	}
 }
 
 func startLiveLook(t *testing.T) *liveLook {
@@ -72,7 +88,11 @@ func startLiveLook(t *testing.T) *liveLook {
 		l.mu.Lock()
 		l.asked = append(l.asked, c)
 		l.mu.Unlock()
-		return open(c)
+		w, err := open(c)
+		if err != nil {
+			return nil, err
+		}
+		return sizedWindow{Window: w, l: l}, nil
 	}
 	l.q = New(Deps{Windows: windows, Invoke: a.Invoke, Spawn: func(fn func()) { go fn() }, Font: font, Scale: func() float64 { return 1 }, MIME: browsertest.MIME(t)})
 	release := a.Hold()
@@ -349,5 +369,82 @@ func TestQuickLookShowsOverTheLauncherOnLysWM(t *testing.T) {
 	waittest.For(t, keys, "Space at the launcher")
 	if windows, err := lyswm.Windows(); err != nil || !slices.ContainsFunc(windows, func(w wmipc.Window) bool { return w.AppID == wmipc.QuickLookAppID }) {
 		t.Errorf("Space with the launcher holding the keyboard closed Quick Look: %v %v", windows, err)
+	}
+}
+
+// Every item Quick Look steps to on a real lys-wm takes a window of the
+// size Quick Look gives it around the centre the window already had, on
+// its output.
+func TestQuickLookFramesEachItemItStepsToOnLysWM(t *testing.T) {
+	l := startLiveLook(t)
+	outs, err := lyswm.Outputs()
+	if err != nil || len(outs) == 0 {
+		t.Fatalf("lys-wm's outputs %v: %v", outs, err)
+	}
+	output := rectOf(outs[0].Rect)
+	picture := func(name string, w, h int) string {
+		img := image.NewGray(image.Rect(0, 0, w, h))
+		for i := range img.Pix {
+			img.Pix[i] = uint8(i % 251)
+		}
+		path := filepath.Join(t.TempDir(), name)
+		f, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(png.Encode(f, img), f.Close()); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	text := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(text, []byte("first line\nsecond line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	items := []Item{{Path: picture("wide.png", 4000, 1000)}, {Path: picture("tall.png", 1000, 4000)}, {Path: text}}
+	next := 0
+	l.a.Invoke(func() {
+		l.q.Open(items[0], Look{Arrow: func(sym xkb.Keysym) {
+			if sym != xkb.KeyRight || next+1 >= len(items) {
+				return
+			}
+			next++
+			l.q.Show(items[next])
+		}})
+	})
+	w := l.window("Quick Look floating", func(w wmipc.Window) bool { return w.Floating && w.Rect.Width > 0 })
+	opened := rectOf(w.Rect)
+	l.mu.Lock()
+	asked := l.asked[0]
+	l.mu.Unlock()
+	frame := opened.Size().Sub(image.Pt(int(asked.Width), int(asked.Height)))
+	for i := 1; i < len(items); i++ {
+		l.mu.Lock()
+		before := len(l.sizes)
+		l.mu.Unlock()
+		l.key(evRight)
+		var want image.Point
+		waittest.Until(t, func() bool {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			if len(l.sizes) == before {
+				return false
+			}
+			want = l.sizes[len(l.sizes)-1]
+			return true
+		}, "the next item's size")
+		w = l.window("Quick Look framed for the next item", func(w wmipc.Window) bool {
+			return rectOf(w.Rect).Size() == want.Add(frame)
+		})
+		got := rectOf(w.Rect)
+		if !near(centre(got), centre(opened), 1) {
+			t.Errorf("item %d moved Quick Look's centre to %v from %v", i, centre(got), centre(opened))
+		}
+		if !got.In(output) {
+			t.Errorf("item %d left Quick Look at %v, past its output %v", i, got, output)
+		}
+		if got.Size() == opened.Size() {
+			t.Errorf("item %d kept the first item's size %v", i, opened.Size())
+		}
 	}
 }

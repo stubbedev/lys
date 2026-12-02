@@ -7,6 +7,27 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/wayland/xdg"
 )
 
+// SetContentSize picks the window's own size for the next frame, what
+// a zero configure returns to after a dictated state, and ignores a
+// size with no area.
+func TestSetContentSize(t *testing.T) {
+	w := &Window{}
+	w.HandleToplevelConfigure(xdg.ToplevelConfigureEvent{Width: 320, Height: 200})
+	w.SetContentSize(760, 520)
+	if gotW, gotH := w.Size(); gotW != 760 || gotH != 520 {
+		t.Errorf("size = %dx%d, want the 760x520 chosen", gotW, gotH)
+	}
+	w.HandleToplevelConfigure(xdg.ToplevelConfigureEvent{Width: 1280, Height: 800, States: []int32{xdg.ToplevelStateMaximized}})
+	w.HandleToplevelConfigure(xdg.ToplevelConfigureEvent{})
+	if gotW, gotH := w.Size(); gotW != 760 || gotH != 520 {
+		t.Errorf("after the maximized state = %dx%d, want 760x520", gotW, gotH)
+	}
+	w.SetContentSize(0, 400)
+	if gotW, gotH := w.Size(); gotW != 760 || gotH != 520 {
+		t.Errorf("a size with no width took %dx%d, want 760x520 kept", gotW, gotH)
+	}
+}
+
 func TestConfigureHandshake(t *testing.T) {
 	t.Run("surface configure marks configured and records nothing alone", func(t *testing.T) {
 		w := &Window{}
