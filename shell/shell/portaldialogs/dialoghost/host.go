@@ -114,8 +114,9 @@ type Dialogs struct {
 	// (the entry it types into, else its default button): its surface
 	// takes the keyboard and focuses it. Dialogs without one take the
 	// keyboard only when clicked, unless grab is set.
-	focus widget.Widget
-	grab  bool
+	focus     widget.Widget
+	grab      bool
+	accepting *widget.Button
 	// escape is what Escape does in the dialog showing.
 	escape func()
 	// armedAt is when the granting button of the consent showing
@@ -599,7 +600,16 @@ func (h *Dialogs) cancel(text string, answer func(bool, string)) *widget.Button 
 
 // accept is the suggested action that confirms.
 func (h *Dialogs) accept(text string, onClick func()) *widget.Button {
-	return widgets.DialogButton(h.d.Font, text, "portal-dialog-confirm", css.SuggestedAction, onClick)
+	h.accepting = widgets.DialogButton(h.d.Font, text, "portal-dialog-confirm", css.SuggestedAction, onClick)
+	return h.accepting
+}
+
+func logAcceptPlacement(accepting *widget.Button) {
+	if accepting == nil {
+		return
+	}
+	b := accepting.Bounds()
+	log.Printf("portal dialogs: confirm at (%d,%d)", b.X+b.W/2, b.Y+b.H/2)
 }
 
 // chooser lists the request's apps in a ListBox of icon + name rows,
@@ -708,8 +718,8 @@ func (h *Dialogs) show(caller portaldialogs.Caller, card *widget.Card) {
 		h.win.Close()
 		h.win, h.closing = nil, false
 	}
-	focus, grab := h.focus, h.grab
-	h.focus, h.grab = nil, false
+	focus, grab, accepting := h.focus, h.grab, h.accepting
+	h.focus, h.grab, h.accepting = nil, false, nil
 	h.armedAt = h.d.Now().Add(consentArming)
 	keyboard := app.KeyboardOnDemand
 	if focus != nil || grab {
@@ -729,6 +739,7 @@ func (h *Dialogs) show(caller portaldialogs.Caller, card *widget.Card) {
 			Keyboard:      keyboard,
 			Namespace:     layers.PortalDialog.Name(),
 			OnKey:         keys.OnEscape(h.d.KeySym, func() { h.escape() }),
+			OnPresented:   func() { logAcceptPlacement(accepting) },
 		},
 		Failed: func() { h.finish(false, "") },
 	})

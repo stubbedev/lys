@@ -142,16 +142,25 @@ func TestLysUIHelloMenu(t *testing.T) {
 	h.click(0, 1024, 560, btnRight)
 	hello.Expect(t, "demo: menu open at (1024,560)")
 	var menu *shell.Popup
+	anchor := image.Rect(1024, 560, 1025, 561)
 	h.Eventually("the menu mapped with the keyboard", func(_ *headless.Backend, c *compositor.Compositor) bool {
 		top := c.Toplevels()[0]
 		i := slices.IndexFunc(top.Popups(), func(p *shell.Popup) bool {
-			return p.Mapped() && c.Seat().Focus() == p.Surface() && image.Pt(1024, 560).In(p.Box().Add(top.Geometry().Min))
+			return p.Mapped() && c.Seat().Focus() == p.Surface()
 		})
 		if i >= 0 {
 			menu = top.Popups()[i]
 		}
 		return i >= 0
 	})
+	var placed image.Rectangle
+	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
+		placed = menu.Box().Add(c.Toplevels()[0].Geometry().Min)
+		return nil
+	})
+	if want := image.Pt(anchor.Min.X+anchor.Dx()/2-placed.Dx()/2, anchor.Max.Y); placed.Min != want || placed.Empty() {
+		t.Errorf("the menu's content is placed at %v, want it hanging from the anchor %v's bottom edge, centred on it, at %v", placed, anchor, want)
+	}
 	h.click(1, 640, 400, btnLeft)
 	h.Eventually("the menu dismissed", func(*headless.Backend, *compositor.Compositor) bool { return !menu.Mapped() })
 	h.Eventually("the keyboard back on the window", func(_ *headless.Backend, c *compositor.Compositor) bool {

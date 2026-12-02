@@ -192,6 +192,7 @@ in
     (pkgs.writeText "lys-shell.py" ''
     import json
     import os
+    import re
     import time
 
     machine.succeed("install -d -m 0777 /tmp/lys", "echo ${user}:${password} | chpasswd")
@@ -531,8 +532,12 @@ in
             wait("the portal dialogs to leave the screen", lambda: not layers_open("lys-shell-portal-dialog"), tries=30)
             return capture(name, out)
 
+        def confirm_points():
+            return re.findall(r"portal dialogs: confirm at \((-?\d+),(-?\d+)\)", shell_log())
+
         def allow(mode, log, name, by_key=False):
             calm = calm_capture("before-" + name)
+            shown = len(confirm_points())
             machine.succeed(f"su - ${user} -c '{env} portal-client {mode} > /tmp/lys/{log} 2>&1 &'")
 
             def dialog_shown():
@@ -548,7 +553,10 @@ in
                 machine.send_key("tab")
                 machine.send_key("ret")
             else:
-                click(out["rect"]["x"] + box[2] - 60, out["rect"]["y"] + box[3] - 32)
+                wait(f"the {mode} dialog's confirm button on screen", lambda: len(confirm_points()) > shown)
+                x, y = map(int, confirm_points()[-1])
+                dialog = [l for l in wmctl("layers") if l["namespace"] == "lys-shell-portal-dialog"][0]["rect"]
+                click(dialog["x"] + x, dialog["y"] + y)
 
         portals = "/run/current-system/sw/share/xdg-desktop-portal/portals"
         installed = sorted(machine.succeed(f"ls {portals}").split())

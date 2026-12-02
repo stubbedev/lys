@@ -3,8 +3,10 @@ package dialoghost
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1291,4 +1293,66 @@ func TestConsentsDeclineByDefaultAndArmTheirGrant(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestADialogLogsWhereItsConfirmButtonShows(t *testing.T) {
+	var logged bytes.Buffer
+	flags, out := log.Flags(), log.Writer()
+	log.SetFlags(0)
+	log.SetOutput(&logged)
+	t.Cleanup(func() {
+		log.SetFlags(flags)
+		log.SetOutput(out)
+	})
+	hs := newHarness(t, nil)
+	inset := render.Rect{X: 37, Y: 23}
+	present := func(c app.LayerConfig) {
+		hs.do(func() {
+			size := widget.SizeWithin(c.Root, widget.Size{W: 1000, H: 1000})
+			c.Root.Arrange(render.Rect{X: inset.X, Y: inset.Y, W: size.W, H: size.H})
+		})
+		logged.Reset()
+		hs.do(c.OnPresented)
+	}
+	centre := func(b *widget.Button) string {
+		r := b.Bounds()
+		return fmt.Sprintf("portal dialogs: confirm at (%d,%d)\n", r.X+r.W/2, r.Y+r.H/2)
+	}
+
+	got := make(chan bool, 1)
+	go func() {
+		ok, _ := hs.h.Access(portaldialogs.Caller{Handle: "/r/access"}, portaldialogs.AccessRequest{Title: "Camera", GrantLabel: "Allow", DenyLabel: "Deny"})
+		got <- ok
+	}()
+	access := hs.open(t)
+	present(access)
+	if c := treetest.Button(t, access.Root, "Allow").Bounds(); c.X < inset.X || c.Y < inset.Y {
+		t.Fatalf("the dialog is laid out at %v, before the inset %v", c, inset)
+	}
+	if want := centre(treetest.Button(t, access.Root, "Allow")); logged.String() != want {
+		t.Errorf("the presented access dialog logged %q, want %q", logged.String(), want)
+	}
+	if decline := centre(treetest.Button(t, access.Root, "Deny")); logged.String() == decline {
+		t.Errorf("the access dialog logged its declining button: %q", decline)
+	}
+	hs.advance(consentArming)
+	hs.do(func() { treetest.Button(t, access.Root, "Allow").OnClick() })
+	<-got
+
+	logged.Reset()
+	saved := make(chan bool, 1)
+	go func() {
+		ok, _ := hs.h.BindShortcuts(portaldialogs.Caller{Handle: "/r/keys"}, portaldialogs.ShortcutsRequest{Title: "Global shortcuts", Rows: []portaldialogs.ShortcutRow{{ID: "shot", Description: "Take a screenshot", Trigger: "Ctrl+Alt+P"}}})
+		saved <- ok
+	}()
+	shortcuts := hs.open(t)
+	if logged.Len() != 0 {
+		t.Errorf("a dialog not yet presented logged %q", logged.String())
+	}
+	present(shortcuts)
+	if want := centre(treetest.Button(t, shortcuts.Root, "Save")); logged.String() != want {
+		t.Errorf("the presented shortcut editor logged %q, want its Save button's %q", logged.String(), want)
+	}
+	hs.do(func() { treetest.Button(t, shortcuts.Root, "Save").OnClick() })
+	<-saved
 }

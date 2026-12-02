@@ -143,6 +143,7 @@ pkgs.testers.nixosTest {
 
   testScript = ''
     import json
+    import re
     import time
 
     ${ui.testScript}
@@ -268,18 +269,27 @@ pkgs.testers.nixosTest {
                             return found
             raise Exception(f"no {namespace} layer")
 
+        def confirm_points():
+            return re.findall(r"portal dialogs: confirm at \((-?\d+),(-?\d+)\)", machine.execute("cat /tmp/lys/shell.log")[1])
+
+        def click_confirm(shown):
+            wait("the dialog's confirm button on screen", lambda: len(confirm_points()) > shown)
+            x, y = map(int, confirm_points()[-1])
+            dialog = layer("lys-shell-portal-dialog")
+            click(dialog["x"] + x, dialog["y"] + y)
+
         click(640, 22)
         time.sleep(2)
         machine.screenshot("06b-calendar-dropdown")
         click(1100, 700)
         time.sleep(1)
 
+        shown = len(confirm_points())
         machine.succeed(f"su - ${user} -c '{env} portal-client screenshot > /tmp/lys/shot.json 2>&1 &'")
         wait("the screenshot consent dialog", lambda: "lys-shell-portal-dialog" in namespaces())
         time.sleep(1)
         machine.screenshot("06c-screenshot-consent")
-        dialog = layer("lys-shell-portal-dialog")
-        click(dialog["x"] + dialog["w"] - 60, dialog["y"] + dialog["h"] - 32)
+        click_confirm(shown)
         wait("the screenshot answer", lambda: machine.execute("grep -q code /tmp/lys/shot.json")[0] == 0, tries=30)
         shot = json.loads(machine.succeed("cat /tmp/lys/shot.json"))
         uri = shot["results"]["uri"]
@@ -343,12 +353,12 @@ pkgs.testers.nixosTest {
         if picked["code"] != 0 or not color or len(color) != 3:
             raise Exception(f"PickColor answered {picked}")
 
+        shown = len(confirm_points())
         machine.succeed(f"su - ${user} -c '{env} portal-client globalshortcuts > /tmp/lys/shortcuts.json 2>&1 &'")
         wait("the shortcut consent dialog", lambda: "lys-shell-portal-dialog" in namespaces())
         time.sleep(1)
         machine.screenshot("06g-shortcut-consent")
-        dialog = layer("lys-shell-portal-dialog")
-        click(dialog["x"] + dialog["w"] - 60, dialog["y"] + dialog["h"] - 32)
+        click_confirm(shown)
         wait("the bound shortcut", lambda: machine.execute("grep -q bound /tmp/lys/shortcuts.json")[0] == 0, tries=30)
         bound = json.loads(machine.succeed("head -n1 /tmp/lys/shortcuts.json"))
         if bound["bound"] != 0:
