@@ -59,7 +59,7 @@ func combiOverFiles(t *testing.T) (*harness, string) {
 	h.cfg.Launcher.Combi.Modes = []string{"window"}
 	mode := "combi"
 	h.open(launcheripc.SessionOptions{Mode: &mode}, false)
-	h.until("the file index", func() bool { return h.s.files.index != nil && h.s.files.index.Snapshot().Ready })
+	h.untilSlow("the file index", func() bool { return h.s.files.index != nil && h.s.files.index.Snapshot().Ready })
 	return h, root
 }
 
@@ -116,7 +116,7 @@ func TestThePanelAndCombiShareOneLiveFileIndex(t *testing.T) {
 	h.cfg.Launcher.Search.FileRoots = []string{root}
 	h.cfg.Launcher.Search.Providers = []config.LauncherSearchProvider{config.SearchFiles}
 	p, _ := h.openPanel()
-	h.until("the file index", func() bool { return h.s.files.index != nil && h.s.files.index.Snapshot().Ready })
+	h.untilSlow("the file index", func() bool { return h.s.files.index != nil && h.s.files.index.Snapshot().Ready })
 	h.typed(p, "report")
 	h.waitTitles(p, "old-report.txt")
 	h.key("Escape")
@@ -125,7 +125,7 @@ func TestThePanelAndCombiShareOneLiveFileIndex(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "new-report.txt"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h.until("the index to see the new file", func() bool {
+	h.untilSlow("the index to see the new file", func() bool {
 		for _, f := range h.s.files.index.Snapshot().Files {
 			if f.Name == "new-report.txt" {
 				return true
@@ -135,7 +135,7 @@ func TestThePanelAndCombiShareOneLiveFileIndex(t *testing.T) {
 	})
 	p, _ = h.openPanel()
 	h.typed(p, "report")
-	h.until("both files", func() bool {
+	h.untilSlow("both files", func() bool {
 		got := p.rowTitles()
 		slices.Sort(got)
 		return slices.Equal(got, []string{"new-report.txt", "old-report.txt"})

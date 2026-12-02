@@ -269,6 +269,18 @@ func (h *harness) until(what string, cond func() bool) {
 	}, what, h.state)
 }
 
+// untilSlow is until for a wait that follows another goroutine's slow
+// work, the file index's walk and watch the case here. The ordinary
+// limit stops a hang; a machine running a whole gate at once takes
+// longer than that without hanging.
+func (h *harness) untilSlow(what string, cond func() bool) {
+	h.t.Helper()
+	waittest.UntilShowingSlow(h.t, func() bool {
+		h.loop.pump()
+		return cond()
+	}, what, h.state)
+}
+
 func (h *harness) state() string {
 	var b strings.Builder
 	h.loop.mu.Lock()
@@ -281,6 +293,13 @@ func (h *harness) state() string {
 	}
 	fmt.Fprintf(&b, "panel: field %q, sent edit %d, depth %d, selected %d, moved %v, accept armed %v, closing %v, notice %q\n",
 		p.v.Entry.Text(), p.querySeq, p.depth, p.sel, p.moved, p.acceptArmed, p.closing, p.notice)
+	if ix := h.s.files.index; ix != nil {
+		snap := ix.Snapshot()
+		fmt.Fprintf(&b, "index: ready %v, %d files\n", snap.Ready, len(snap.Files))
+		for _, f := range snap.Files {
+			fmt.Fprintf(&b, "  %s\n", f.Path())
+		}
+	}
 	f := p.frame
 	fmt.Fprintf(&b, "frame: query %q, edit %d, depth %d, late %v, %d rows\n", f.Query, f.QuerySeq, f.Depth, f.Late, len(f.Rows))
 	for i, r := range f.Rows {

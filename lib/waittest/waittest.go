@@ -76,8 +76,20 @@ func UntilSlow(t testing.TB, cond func() bool, what string) {
 // the stack of every goroutine.
 func UntilShowing(t testing.TB, cond func() bool, what string, state func() string) {
 	t.Helper()
-	if !held(cond, limit) {
-		t.Fatalf("waited %v for %s; saw:\n%s\ngoroutines:\n%s", limit, what, state(), stacks())
+	showing(t, cond, limit, what, state)
+}
+
+// UntilShowingSlow is UntilShowing for slow work, with the longer slow
+// limit and the same account of what it saw.
+func UntilShowingSlow(t testing.TB, cond func() bool, what string, state func() string) {
+	t.Helper()
+	showing(t, cond, slowLimit, what, state)
+}
+
+func showing(t testing.TB, cond func() bool, d time.Duration, what string, state func() string) {
+	t.Helper()
+	if !held(cond, d) {
+		t.Fatalf("waited %v for %s; saw:\n%s\ngoroutines:\n%s", d, what, state(), stacks())
 	}
 }
 
