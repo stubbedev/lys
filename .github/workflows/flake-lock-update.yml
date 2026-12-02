@@ -1,17 +1,14 @@
 name: flake-lock-update
 
 # Keeps flake.lock current with the inputs this flake declares.
-# Runs weekly and on demand. Pushes the update to its own branch, runs ci on
-# it, and fast-forwards main to it once ci passed.
+# Runs weekly and on demand. Pushes the update to its own branch and starts ci
+# on it; ci's own land job fast-forwards main to it once every planned job
+# passed.
 
 on:
   schedule:
     - cron: "0 6 * * 1" # Monday 06:00 UTC
   workflow_dispatch:
-  workflow_run:
-    workflows: [ci]
-    types: [completed]
-    branches: [flake-lock-update]
 
 permissions:
   contents: read
@@ -25,7 +22,6 @@ env:
 
 jobs:
   update:
-    if: github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -70,41 +66,4 @@ jobs:
           git commit -m 'chore: weekly flake.lock update'
           git push --force origin "HEAD:refs/heads/$UPDATE_BRANCH"
           gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$UPDATE_BRANCH"
-          echo "Pushed $(git rev-parse HEAD) to $UPDATE_BRANCH and started ci on it; main fast-forwards to it once ci passes." >> "$GITHUB_STEP_SUMMARY"
-
-  land:
-    if: >-
-      github.event_name == 'workflow_run'
-      && github.event.workflow_run.event == 'workflow_dispatch'
-      && github.event.workflow_run.head_repository.full_name == github.repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: main
-          fetch-depth: 0
-      - name: Fast-forward main to the update ci passed on
-        env:
-          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
-          CHECKED: ${{ github.event.workflow_run.head_sha }}
-          RUN_URL: ${{ github.event.workflow_run.html_url }}
-        run: |
-          set -euo pipefail
-          git fetch origin "refs/heads/$UPDATE_BRANCH"
-          if [ "$(git rev-parse FETCH_HEAD)" != "$CHECKED" ]; then
-            echo "$UPDATE_BRANCH moved past $CHECKED, which ci checked; the ci run of its new head lands it."
-            exit 0
-          fi
-          if [ "$CONCLUSION" != success ]; then
-            echo "::error::ci concluded $CONCLUSION on $UPDATE_BRANCH ($RUN_URL), so main keeps its flake.lock."
-            exit 1
-          fi
-          if ! git merge-base --is-ancestor HEAD "$CHECKED"; then
-            echo "::error::main moved past the base of $CHECKED; run flake-lock-update again to update from the new main."
-            exit 1
-          fi
-          git push origin "$CHECKED:refs/heads/main"
-          git push origin --delete "$UPDATE_BRANCH"
+          echo "Pushed $(git rev-parse HEAD) to $UPDATE_BRANCH and started ci on it; ci's land job fast-forwards main to it once every planned job passed." >> "$GITHUB_STEP_SUMMARY"

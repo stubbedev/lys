@@ -147,12 +147,15 @@ The weekly `flake-lock-update` workflow never commits to `main` unchecked.
 It runs `nix flake update`, pushes the new `flake.lock` to the
 `flake-lock-update` branch and starts `ci` on it by `workflow_dispatch`, which
 plans every component, so a generated file that follows nixpkgs (hwdata's
-`lib/edid/pnp_gen.go`) fails on the update itself. When that run passes, the
-workflow fast-forwards `main` to the commit it checked; when it fails, `main`
-keeps its `flake.lock` and the workflow's run fails. It dispatches `ci` rather
-than opening a pull request because the repository does not let GitHub
-Actions create pull requests, and a push or pull request made with the
-workflow's token starts no workflow, while a `workflow_dispatch` does.
+`lib/edid/pnp_gen.go`) fails on the update itself. `ci`'s own `land` job, which
+runs only on that branch, fast-forwards `main` to the commit the run checked
+once every planned job passed; a failing run lands nothing, and `main` keeps
+its `flake.lock`. The workflow dispatches `ci` rather than opening a pull
+request because the repository does not let GitHub Actions create pull
+requests, and a push or pull request made with the workflow's token starts no
+workflow, while a `workflow_dispatch` does. `ci` lands the update rather than
+a second workflow reacting to it, because GitHub starts no workflow of its own
+on a run that a workflow's token dispatched.
 
 The repository job also runs `ci/execsites`, which holds every process lys
 starts at runtime to `ci/exec-allowlist.json`. It parses, with `go/parser`

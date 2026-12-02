@@ -149,3 +149,32 @@ jobs:
               *) echo "a planned job ended $result"; exit 1 ;;
             esac
           done
+
+  land:
+    needs: ci
+    if: github.ref == 'refs/heads/flake-lock-update' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Fast-forward main to the lock update this run passed on
+        env:
+          CHECKED: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ "$(git rev-parse HEAD)" = "$CHECKED" ]; then
+            echo "::error::main is already $CHECKED, so flake-lock-update has nothing to land."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD "$CHECKED"; then
+            echo "::error::main moved past the base of $CHECKED ($RUN_URL); run flake-lock-update again to update from the new main."
+            exit 1
+          fi
+          git push origin "$CHECKED:refs/heads/main"
+          git push origin --delete flake-lock-update
