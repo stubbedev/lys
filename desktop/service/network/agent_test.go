@@ -138,6 +138,8 @@ type agentFixture struct {
 	name   string
 	signIn *fakeSignIn
 	states *profileStates
+	// stop withdraws the agent as the service's shutdown does.
+	stop func() error
 }
 
 // profileStates are the active connections' states by profile UUID, as
@@ -175,9 +177,17 @@ func serveFixtureWith(t *testing.T, budget time.Duration, vault Vault) *agentFix
 	states := &profileStates{m: map[string]ActiveState{}}
 	stopAgent, err := serveAgent(t.Context(), conn, &agentObject{agent: agent, signIn: signIn, vault: vault, active: states.read, budget: budget})
 	must(t, err)
-	t.Cleanup(func() { must(t, stopAgent()) })
+	stopped := false
+	stop := func() error {
+		if stopped {
+			return nil
+		}
+		stopped = true
+		return stopAgent()
+	}
+	t.Cleanup(func() { must(t, stop()) })
 	f.registered(t)
-	return &agentFixture{nm: f, agent: agent, name: conn.Names()[0], signIn: signIn, states: states}
+	return &agentFixture{nm: f, agent: agent, name: conn.Names()[0], signIn: signIn, states: states, stop: stop}
 }
 
 type answer struct {
@@ -245,6 +255,33 @@ func TestAgentReregistersWhenNetworkManagerComesBack(t *testing.T) {
 	got := fx.nm.registered(t)
 	if got.id != AgentID {
 		t.Errorf("re-registered as %q", got.id)
+	}
+}
+
+// An NM that goes while the agent withdraws its registration, or that
+// answers as it stops, has nothing left to withdraw: the agent's stop
+// reports no failure. This is the answer NM gives a call that reached
+// it as it exited, and the one a gate on a loaded machine met.
+func TestStoppingWithdrawsNothingFromAnNMThatIsGoing(t *testing.T) {
+	fx := serveFixture(t, RequestBudget)
+	fx.nm.mu.Lock()
+	fx.nm.onUnregister = func() *dbus.Error { return errStopping }
+	fx.nm.mu.Unlock()
+	if err := fx.stop(); err != nil {
+		t.Fatalf("stop = %v, want none: the NM is not there to be withdrawn from", err)
+	}
+}
+
+// An NM that answers the withdrawal with a failure of its own is still
+// a failure the service reports.
+func TestStoppingReportsAnNMThatRefusesTheWithdrawal(t *testing.T) {
+	fx := serveFixture(t, RequestBudget)
+	fx.nm.mu.Lock()
+	fx.nm.onUnregister = func() *dbus.Error { return dbusx.Failed("no such caller") }
+	fx.nm.mu.Unlock()
+	err := fx.stop()
+	if err == nil || !strings.Contains(err.Error(), "unregister the secret agent") {
+		t.Fatalf("stop = %v, want the withdrawal's failure", err)
 	}
 }
 

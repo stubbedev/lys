@@ -688,7 +688,8 @@ func (r *agentRegistration) register(ctx context.Context, appeared dbus.Sequence
 const unregisterTimeout = 5 * time.Second
 
 // unregister withdraws any registration NM may hold, bounded by
-// unregisterTimeout.
+// unregisterTimeout. An NM that is not there, or that answers while it
+// stops, has no registration left to withdraw.
 func (r *agentRegistration) unregister() error {
 	if !r.asked.Swap(false) {
 		return nil
@@ -696,10 +697,10 @@ func (r *agentRegistration) unregister() error {
 	ctx, cancel := context.WithTimeout(context.Background(), unregisterTimeout)
 	defer cancel()
 	err := r.conn.Object(BusName, agentManagerPath).CallWithContext(ctx, agentManagerIface+".Unregister", 0).Err
-	if err == nil || errors.Is(err, dbus.ErrClosed) {
+	if err == nil || errors.Is(err, dbus.ErrClosed) || dbusx.Gone(err) {
 		return nil
 	}
-	if dbusErr, ok := errors.AsType[dbus.Error](err); ok && (dbusErr.Name == errAgentNotRegistered || dbusErr.Name == dbusx.ErrServiceUnknown) {
+	if dbusErr, ok := errors.AsType[dbus.Error](err); ok && dbusErr.Name == errAgentNotRegistered {
 		return nil
 	}
 	return fmt.Errorf("network: unregister the secret agent: %w", err)

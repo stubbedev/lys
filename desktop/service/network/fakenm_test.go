@@ -29,7 +29,10 @@ type fakeNM struct {
 	unmanagedRadio bool
 	registrations  []registration
 	// onRegister, when set, runs as an agent registers, before NM answers.
-	onRegister    func()
+	onRegister func()
+	// onUnregister, when set, runs as an agent withdraws, and is what NM
+	// answers instead of withdrawing.
+	onUnregister  func() *dbus.Error
 	order         []dbus.ObjectPath
 	profiles      map[dbus.ObjectPath]ConnectionDict
 	active        map[dbus.ObjectPath]*fakeActive
@@ -563,6 +566,12 @@ func (a fakeAgentManager) RegisterWithCapabilities(sender dbus.Sender, id string
 }
 
 func (a fakeAgentManager) Unregister(sender dbus.Sender) *dbus.Error {
+	a.f.mu.Lock()
+	onUnregister := a.f.onUnregister
+	a.f.mu.Unlock()
+	if onUnregister != nil {
+		return onUnregister()
+	}
 	a.f.mu.Lock()
 	defer a.f.mu.Unlock()
 	kept := slices.DeleteFunc(slices.Clone(a.f.registrations), func(r registration) bool { return r.sender == string(sender) })

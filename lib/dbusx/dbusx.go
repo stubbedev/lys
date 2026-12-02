@@ -28,6 +28,7 @@ const (
 	ErrUnknownIface    = "org.freedesktop.DBus.Error.UnknownInterface"
 	ErrPropertyRO      = "org.freedesktop.DBus.Error.PropertyReadOnly"
 	ErrServiceUnknown  = "org.freedesktop.DBus.Error.ServiceUnknown"
+	ErrNoReply         = "org.freedesktop.DBus.Error.NoReply"
 )
 
 // ErrNameTaken is what Own and Serve wrap when another connection
@@ -48,6 +49,18 @@ const (
 func Unowned(err error) bool {
 	de, ok := errors.AsType[dbus.Error](err)
 	return ok && (de.Name == ErrServiceUnknown || de.Name == errNameHasNoOwner)
+}
+
+// Gone reports a call that failed because its destination is not there:
+// nobody owns the name, or its owner went away before answering. A call
+// whose only effect is to take back what the destination held has
+// nothing left to do then.
+func Gone(err error) bool {
+	if Unowned(err) {
+		return true
+	}
+	de, ok := errors.AsType[dbus.Error](err)
+	return ok && de.Name == ErrNoReply
 }
 
 // Failed is fdo::Error::Failed(msg).
