@@ -32,6 +32,9 @@ func TestTheBarItemSectionHoldsOnlyTheKeysAModuleHas(t *testing.T) {
 	if !slices.Contains(clock, "modules.clock.label-show") || slices.Contains(clock, "modules.clock.label") {
 		t.Errorf("the clock's bar item holds %v, want its label-show switch and no label mode", clock)
 	}
+	if screenshot := barItemPaths(barItemSection(config.ModuleScreenshot)); slices.Contains(screenshot, "modules.screenshot.label") {
+		t.Error("the screenshot's bar item edits its label text as a label mode")
+	}
 	separator := barItemPaths(barItemSection(config.ModuleSeparator))
 	if !slices.Equal(separator, []string{"modules.separator.color"}) {
 		t.Errorf("the separator's bar item holds %v, want its colour alone", separator)

@@ -17,7 +17,7 @@ var mouseButtons = []string{"left-click", "middle-click", "right-click", "scroll
 
 var barItemColors = []string{"color", "icon-color", "label-color", "icon-bg-color", "button-bg-color", "border-color"}
 
-var barItemToggles = []string{"icon-show", "label", "label-show", "label-max-length", "border-show", "tooltip"}
+var barItemToggles = []string{"icon-show", labelModeKey, "label-show", "label-max-length", "border-show", "tooltip"}
 
 func hasKey(path string) bool {
 	_, _, ok := config.LeafPath(path)
@@ -31,10 +31,21 @@ type barItemKeys struct {
 	label func(key string) string
 }
 
-// moduleKeys are the keys of a built-in module, under its config section.
+// labelModeKey is a status module's label mode; under another module
+// the label key is the label's own text, which its page edits.
+const labelModeKey = "label"
+
+// moduleKeys are the keys of a built-in module, under its config
+// section: its label key only as a label mode.
 func moduleKeys(section string) barItemKeys {
 	return barItemKeys{
-		has: func(key string) bool { return hasKey(section + "." + key) },
+		has: func(key string) bool {
+			if key == labelModeKey {
+				meta, ok := config.Field(section + "." + key)
+				return ok && meta.Type == config.MetaOf[config.LabelMode]().Type
+			}
+			return hasKey(section + "." + key)
+		},
 		label: func(key string) string {
 			l, _ := config.I18nKey(section + "." + key)
 			return l
