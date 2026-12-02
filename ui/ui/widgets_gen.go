@@ -928,6 +928,12 @@ func (b *BarButtonBuilder) WatchLabel(get func() string) *BarButtonBuilder {
 	return b
 }
 
+// LabelHolder calls (*widget.BarButton).SetLabelHolder.
+func (b *BarButtonBuilder) LabelHolder(holder widget.LabelHolder, holding func() bool) *BarButtonBuilder {
+	b.do(func(s *Scope, w *widget.BarButton) { w.SetLabelHolder(holder, holding) })
+	return b
+}
+
 // Popover calls (*widget.BarButton).SetPopover.
 func (b *BarButtonBuilder) Popover(build func() widget.Widget) *BarButtonBuilder {
 	b.do(func(s *Scope, w *widget.BarButton) { w.SetPopover(build) })
