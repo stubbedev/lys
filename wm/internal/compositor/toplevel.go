@@ -51,6 +51,7 @@ type toplevel interface {
 	close() error
 	ping() error
 	decorated() bool
+	requestedDecoration() shell.DecorationMode
 }
 
 func (t xdgToplevel) decorated() bool {

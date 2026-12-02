@@ -965,6 +965,10 @@
     "floating": {
       "type": "object",
       "properties": {
+        "popup_windows": {
+          "type": "boolean",
+          "default": true
+        },
         "step": {
           "type": "integer",
           "minimum": 1,

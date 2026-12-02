@@ -62,6 +62,10 @@ func (t *Toplevel) Geometry() image.Rectangle {
 	return t.xs.geometry
 }
 
+func (t *Toplevel) Configured() bool {
+	return t.xs.life.initialSent()
+}
+
 func (t *Toplevel) Mapped() bool {
 	return t.xs.life.mapped()
 }
@@ -241,6 +245,10 @@ func (t *Toplevel) inert() bool {
 
 func (t *Toplevel) Popups() []*Popup {
 	return t.xs.Popups()
+}
+
+func (sh *Shell) Toplevels() []*Toplevel {
+	return slices.Clone(sh.toplevels)
 }
 
 func (t *Toplevel) destroy() error {

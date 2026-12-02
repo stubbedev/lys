@@ -335,6 +335,8 @@ type Window struct {
 	Translucent  bool
 	Answer       Answer
 	Configures   int
+	Geometry     func(logical image.Point) image.Rectangle
+	unanswered   uint32
 }
 
 type Answer uint8
@@ -352,6 +354,18 @@ func (w *Window) Stop() {
 
 func (w *Window) Redraw() error {
 	return w.draw()
+}
+
+func (w *Window) AnswerLatest() error {
+	if w.unanswered == 0 {
+		return errors.New("testclient: no configure is waiting for an answer")
+	}
+	serial := w.unanswered
+	w.unanswered, w.Answer = 0, AnswerByDrawing
+	if err := w.XdgSurface.AckConfigure(serial); err != nil {
+		return err
+	}
+	return w.configured()
 }
 
 func (c *Client) Window(title string, paint Painter) *Window {
@@ -529,6 +543,10 @@ func (w *Window) draw() error {
 	}
 	w.frame, w.framePending = cb, true
 	errs := make([]error, 0, len(damage)+2)
+	if w.Geometry != nil {
+		g := w.Geometry(w.Logical)
+		errs = append(errs, w.XdgSurface.SetWindowGeometry(int32(g.Min.X), int32(g.Min.Y), int32(g.Dx()), int32(g.Dy()))) //nolint:gosec // test sizes are small
+	}
 	errs = append(errs, w.Surface.Attach(b.wl, 0, 0))
 	for _, r := range damage {
 		errs = append(errs, w.Surface.DamageBuffer(int32(r.Min.X), int32(r.Min.Y), int32(r.Dx()), int32(r.Dy()))) //nolint:gosec // test buffers are small
@@ -587,6 +605,7 @@ func (e xdgSurfaceEvents) Configure(xs *cxdg.XdgSurface, serial uint32) error {
 	e.w.Configures++
 	switch e.w.Answer {
 	case AnswerNever:
+		e.w.unanswered = serial
 		return nil
 	case AnswerAckOnly:
 		return xs.AckConfigure(serial)

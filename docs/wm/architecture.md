@@ -376,11 +376,30 @@ One typed `wm.Action` set and one `wm.Dispatch`. Keybinds,
 `lys-wmctl dispatch`, the IPC socket and protocol requests such as
 foreign-toplevel activate all call it. Nothing else mutates WM state.
 
-The requested decoration mode is honoured: a toplevel that asks
-`xdg-decoration` or the KDE protocol for client-side decorations (or KDE's
-none) is answered with that mode and gets no lys-wm title bar. Answering
-server-side regardless made Firefox, which asks again on every answer that is
-not the one it asked for, ping-pong `request_mode` with lys-wm without end.
+## Opening floating
+
+A new toplevel floats when a rule says so, or, unless a rule tiles it, when it
+has a parent, a fixed size (min equals max), is an X11 modal or dialog, or is
+a popup window (`compositor/popupwindows.go`). No protocol marks a browser's
+`window.open` popup: Chromium and Firefox send no parent, the same app ID and
+a placeholder title, and never state the size the page asked for. What sets
+them apart on the wire is the decoration mode: both ask for client-side
+decorations on the windows they draw a tab strip on and for server-side ones
+on popups, and Electron's frameless windows ask for client-side ones beside
+framed main windows. So a toplevel whose requested mode differs from that of
+its client's first open window that requested one is a popup window. The
+verdict is taken when the toplevel first commits, so its initial configure is
+0x0 and the client picks its size, and kept after map, so a popup does not
+tile when its opener closes. A client's first window is never one; a client
+that asks the same mode everywhere (a browser with its own title bar turned
+off) tiles as before. The placement is centred over the opener and clamped to
+the output.
+
+The requested mode is honoured: a toplevel that asks `xdg-decoration` or the
+KDE protocol for client-side decorations (or KDE's none) is answered with that
+mode and gets no lys-wm title bar. Answering server-side regardless made
+Firefox, which asks again on every answer that is not the one it asked for,
+ping-pong `request_mode` with lys-wm without end.
 
 ## Input objects
 

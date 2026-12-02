@@ -161,6 +161,15 @@ func TestExampleConfig(t *testing.T) {
 	if _, err := Parse("t.yaml", []byte("floating:\n  step: 0\n")); err == nil || !strings.Contains(err.Error(), "t.yaml:2: floating.step") {
 		t.Errorf("floating.step 0: %v", err)
 	}
+	if c, err := Parse("t.yaml", nil); err != nil || !c.WM.FloatPopupWindows {
+		t.Errorf("floating.popup_windows defaults to %v, %v; want on", c.WM.FloatPopupWindows, err)
+	}
+	if c, err := Parse("t.yaml", []byte("floating:\n  popup_windows: false\n")); err != nil || c.WM.FloatPopupWindows {
+		t.Errorf("floating.popup_windows: false gives %v, %v", c.WM.FloatPopupWindows, err)
+	}
+	if _, err := Parse("t.yaml", []byte("floating:\n  popup_windows: sometimes\n")); err == nil || !strings.Contains(err.Error(), "line 2: cannot unmarshal") {
+		t.Errorf("floating.popup_windows: sometimes: %v", err)
+	}
 	if cfg.WM.Gaps != (wm.Gaps{Inner: 6, Outer: wm.Insets{Top: 12, Right: 8, Bottom: 12, Left: 8}}) {
 		t.Errorf("gaps %+v", cfg.WM.Gaps)
 	}

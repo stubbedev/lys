@@ -100,16 +100,17 @@ func emit(s State, e Effect) (State, []Effect, error) {
 }
 
 type Settings struct {
-	Collapse     CollapsePolicy
-	Autotile     Autotile
-	Gaps         Gaps
-	Focus        FocusSettings
-	NewOverCover CoverPolicy
-	Scratchpads  map[ScratchpadName]ScratchpadSpec
-	Peek         int
-	FloatStep    int
-	Scroll       Scrolling
-	Layout       LayoutKind
+	Collapse          CollapsePolicy
+	Autotile          Autotile
+	Gaps              Gaps
+	Focus             FocusSettings
+	NewOverCover      CoverPolicy
+	Scratchpads       map[ScratchpadName]ScratchpadSpec
+	Peek              int
+	FloatStep         int
+	FloatPopupWindows bool
+	Scroll            Scrolling
+	Layout            LayoutKind
 }
 
 type WorkspaceTarget interface {

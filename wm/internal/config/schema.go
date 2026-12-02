@@ -296,6 +296,7 @@ func annotations() map[string]annotation {
 		"drag_preview.drag_switch.width":         atLeastAnn(1, d.DragPreview.Switch.Width),
 		"drag_preview.drag_switch.frames":        atLeastAnn(1, d.DragPreview.Switch.Frames),
 		"floating.step":                          atLeastAnn(1, s.FloatStep),
+		"floating.popup_windows":                 {def: s.FloatPopupWindows},
 		"animations.enabled":                     {def: true},
 		"animations.reduced_motion":              {def: false},
 		"overview.blur":                          {def: look.Overview.Blur},

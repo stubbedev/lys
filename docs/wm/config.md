@@ -429,6 +429,7 @@ background tab raises it.
 | Key | Value | Default |
 | --- | --- | --- |
 | `step` | Logical pixels `move <dir>` moves a floating window, 1 or more | 40 |
+| `popup_windows` | `true` opens [popup windows](#rules) floating | `true` |
 
 At the usable area's edge the window crosses to the next output. For `place`
 see [actions](./actions.md).
@@ -994,8 +995,17 @@ Properties, held while the rule matches:
 | `block_out_from` | `screencast`: black in screencasts but not screenshots; `capture`: black in every capture |
 | `above_layers` | `true`: a floating window is drawn, and takes the pointer, over every layer surface but the overlay surfaces that do not span their output (notifications, OSDs); the lock screen stays over it |
 
-Without a rule a window floats when it has a parent or a fixed size, or is an
-X11 modal or dialog-type window. lys's Quick Look (app ID
+Without a rule a window floats when it has a parent or a fixed size, is an
+X11 modal or dialog-type window, or is a popup window. A popup window asks for
+another decoration mode (client-side, server-side or KDE's none) than the
+first open window of its client that asked for one: browsers draw their own
+title bar on their main windows and ask lys-wm to decorate the popups a page
+opens with `window.open` (a sign-in, a passkey selector, an extension's
+window), and a frameless Electron window asks for client-side decorations
+beside its framed main window. A client's first window never is one. A popup
+window opens centred over that first window, clamped to its output, at the
+size it chooses: a window geometry set before its first buffer is no size.
+`floating.popup_windows: false` turns this off; a `tile` rule tiles one. lys's Quick Look (app ID
 `dev.stubbe.lys.QuickLook`) floats with `remember` and `above_layers`, so it
 shows over the launcher it opens from; a rule of the config overrides either. An `xdg_dialog_v1` counts only on a window
 with a parent, as the protocol defines; GTK 4 attaches one to every window.

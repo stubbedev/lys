@@ -148,12 +148,13 @@ var SlowerSpeeds = [...]render.Speed{render.CPUDriver, render.Software}
 
 func PlainSettings() wm.Settings {
 	return wm.Settings{
-		Collapse:  wm.CollapseEmptySplits,
-		Autotile:  wm.Autotile{Enabled: true, Ephemeral: true, MinTrigger: 400, Divisor: 3},
-		Peek:      wm.DefaultPeek,
-		FloatStep: wm.DefaultFloatStep,
-		Scroll:    wm.DefaultScrolling(),
-		Layout:    wm.TreeLayout,
+		Collapse:          wm.CollapseEmptySplits,
+		Autotile:          wm.Autotile{Enabled: true, Ephemeral: true, MinTrigger: 400, Divisor: 3},
+		Peek:              wm.DefaultPeek,
+		FloatStep:         wm.DefaultFloatStep,
+		FloatPopupWindows: true,
+		Scroll:            wm.DefaultScrolling(),
+		Layout:            wm.TreeLayout,
 	}
 }
 

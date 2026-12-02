@@ -212,7 +212,8 @@ type rawSwallow struct {
 }
 
 type rawFloating struct {
-	Step *At[int] `yaml:"step"`
+	Step         *At[int] `yaml:"step"`
+	PopupWindows *bool    `yaml:"popup_windows"`
 }
 
 type rawShowDesktop struct {
@@ -2057,6 +2058,9 @@ func ParseLayers(accent render.Color, layers ...Layer) (Config, error) {
 	}
 	cfg.WM.Scroll = p.scroll(raw.Scroll, cfg.WM.Scroll)
 	cfg.WM.FloatStep = p.positive(raw.Floating.Step, "floating.step", cfg.WM.FloatStep)
+	if raw.Floating.PopupWindows != nil {
+		cfg.WM.FloatPopupWindows = *raw.Floating.PopupWindows
+	}
 	if v := raw.ShowDesktop.Peek; v != nil {
 		if v.V < 1 || v.V > 50 {
 			p.fail(v.Line, "showdesktop.peek", "%d is not a percentage from 1 to 50", v.V)

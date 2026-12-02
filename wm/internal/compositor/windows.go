@@ -36,6 +36,7 @@ type window struct {
 	hung          bool
 	scale         output.Scale
 	floated       bool
+	popupWindow   bool
 	motion        anim.RectMotion
 	fade          anim.Tween[float64]
 	appeared      bool
@@ -399,7 +400,7 @@ func (c *Compositor) settle(w *window, goal want) error {
 }
 
 func (c *Compositor) ruled(t toplevel) (wm.Decision, bool) {
-	wants := t.parent() != nil || t.prefersFloating() || fixedSize(t.sizeLimits())
+	wants := t.parent() != nil || t.prefersFloating() || fixedSize(t.sizeLimits()) || c.popupWindow(t)
 	s := subjectOf(t, wants)
 	if w := c.windowOf(t); w != nil {
 		s.InitialAppID, s.InitialTitle = w.initialAppID, w.initialTitle
@@ -414,17 +415,37 @@ func fixedSize(minimum, maximum image.Point) bool {
 
 func (c *Compositor) ToplevelInitialCommit(st *shell.Toplevel) error {
 	t := xdgToplevel{st}
-	s, err := c.mapped(t, c.nextWindow, false)
+	goal, err := c.initialWant(t)
 	if err != nil {
 		return err
+	}
+	return t.apply(goal)
+}
+
+func (c *Compositor) initialWant(t xdgToplevel) (want, error) {
+	s, err := c.mapped(t, c.nextWindow, false)
+	if err != nil {
+		return want{}, err
 	}
 	for _, p := range s.Arrange(c.spacing()).Windows {
 		if p.ID == c.nextWindow {
 			d, _ := c.ruled(t)
-			return t.apply(c.wanted(c.insets(t, &d, p.Look, p.Layer).content(p.Rect), p, true))
+			return c.wanted(c.insets(t, &d, p.Look, p.Layer).content(p.Rect), p, true), nil
 		}
 	}
-	return fmt.Errorf("compositor: the window manager did not place new window %d", c.nextWindow)
+	return want{}, fmt.Errorf("compositor: the window manager did not place new window %d", c.nextWindow)
+}
+
+func (c *Compositor) reconfigureUnmapped(t toplevel) error {
+	x, ok := t.(xdgToplevel)
+	if !ok || x.Mapped() || !x.Configured() {
+		return nil
+	}
+	goal, err := c.initialWant(x)
+	if err != nil || x.settled(goal) {
+		return err
+	}
+	return x.apply(goal)
 }
 
 func (c *Compositor) mapped(t toplevel, id wm.WindowID, swallow bool) (wm.State, error) {
@@ -497,7 +518,7 @@ func (c *Compositor) outputMatching(m wm.OutputMatch) *output.Output {
 }
 
 func (c *Compositor) openBesideParent(t toplevel, o *wm.Opening) error {
-	p := c.windowOf(t.parent())
+	p := c.anchorOf(t)
 	if p == nil {
 		if out := c.outputAt(c.cursor); out != nil {
 			o.Output = out.Backend().Name()
@@ -514,7 +535,7 @@ func (c *Compositor) openBesideParent(t toplevel, o *wm.Opening) error {
 }
 
 func (c *Compositor) openingArea(t toplevel, o wm.Opening) image.Rectangle {
-	if p := c.windowOf(t.parent()); p != nil {
+	if p := c.anchorOf(t); p != nil {
 		if id, ok := c.wm.WorkspaceOf(p.id); ok && id == o.Workspace {
 			return p.tile
 		}
@@ -543,11 +564,19 @@ func (c *Compositor) floatRect(t toplevel, d wm.Decision, insets frameInsets, ar
 		at := area.Min.Add(image.Pt(d.Position.X.Of(area.Dx()), d.Position.Y.Of(area.Dy())))
 		return image.Rectangle{Min: at, Max: at.Add(size)}
 	}
-	return wm.Centered(area, size)
+	return c.centredOn(area, size)
+}
+
+func (c *Compositor) centredOn(area image.Rectangle, size image.Point) image.Rectangle {
+	r := wm.Centered(area, size)
+	if o := c.outputAtRect(area); o != nil {
+		return clampInto(r, c.usable[o].Add(o.Position()))
+	}
+	return r
 }
 
 func (c *Compositor) floatArea(t toplevel) image.Rectangle {
-	if p := c.windowOf(t.parent()); p != nil {
+	if p := c.anchorOf(t); p != nil {
 		return p.tile
 	}
 	if o := c.outputAt(c.cursor); o != nil {
@@ -611,8 +640,8 @@ func (c *Compositor) reframed(s wm.State, w *window) (wm.State, error) {
 
 func (c *Compositor) recentred(s wm.State, w *window, was image.Rectangle) (wm.State, error) {
 	now, _ := s.FloatingRect(w.id)
-	if over := c.floatArea(w.top); now != was && was == wm.Centered(over, was.Size()) {
-		return s.SetFloatingRect(w.id, wm.Centered(over, now.Size()))
+	if over := c.floatArea(w.top); now != was && was == c.centredOn(over, was.Size()) {
+		return s.SetFloatingRect(w.id, c.centredOn(over, now.Size()))
 	}
 	return s, nil
 }
@@ -620,7 +649,7 @@ func (c *Compositor) recentred(s wm.State, w *window, was image.Rectangle) (wm.S
 func (c *Compositor) redecide(t toplevel) error {
 	w := c.windowOf(t)
 	if w == nil {
-		return nil
+		return c.reconfigureUnmapped(t)
 	}
 	if err := c.restate(w); err != nil || c.wm.Minimized(w.id) || c.wm.Floats(w.id) != w.floated {
 		return err
@@ -673,6 +702,7 @@ func (c *Compositor) mapToplevel(t toplevel) error {
 	} else {
 		c.nextWindow++
 	}
+	w.popupWindow = c.popupWindow(t)
 	_, w.floated = c.ruled(t)
 	w.stated = *c.decision(w)
 	s, err := c.mapped(t, w.id, true)

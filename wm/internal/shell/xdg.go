@@ -423,7 +423,8 @@ func (xs *XdgSurface) Committed(s *surface.Surface) error {
 	if r.inert() {
 		return nil
 	}
-	if xs.geometrySet {
+	xs.geometry = s.TreeBounds()
+	if xs.geometrySet && !xs.geometry.Empty() {
 		xs.geometry = xs.pendingGeometry
 	}
 	if err := r.applyPending(); err != nil {
@@ -432,9 +433,6 @@ func (xs *XdgSurface) Committed(s *surface.Surface) error {
 	step, configured := xs.life.commit(s.Buffer() != nil)
 	if !configured {
 		return xs.resource.ProtocolError(sxdg.XdgSurfaceErrorUnconfiguredBuffer, "a buffer was attached before the first configure was acked")
-	}
-	if !xs.geometrySet {
-		xs.geometry = s.TreeBounds()
 	}
 	switch step {
 	case stepInitial:

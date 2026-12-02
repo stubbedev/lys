@@ -248,12 +248,12 @@ func TestAFloatingWindowIsConfiguredAtTheSizeItAskedForWithOrWithoutATitlebar(t 
 	} {
 		for titling, bar := range map[string]int{"with a titlebar": floatBar, "without a titlebar": 0} {
 			for source, c := range map[string]struct {
-				appID                 string
-				geometry, fixed, want image.Point
+				appID                        string
+				geometry, fixed, first, want image.Point
 			}{
-				"its own geometry": {"floater", image.Pt(500, 400), image.Point{}, image.Pt(500, 400)},
-				"a rule's size":    {"sized", image.Point{}, image.Point{}, image.Pt(640, 480)},
-				"its fixed size":   {"floater", image.Point{}, image.Pt(300, 200), image.Pt(300, 200)},
+				"what it draws, a geometry set before a buffer saying nothing": {"floater", image.Pt(500, 400), image.Point{}, image.Point{}, image.Pt(500, 400)},
+				"a rule's size":  {"sized", image.Point{}, image.Point{}, image.Pt(640, 480), image.Pt(640, 480)},
+				"its fixed size": {"floater", image.Point{}, image.Pt(300, 200), image.Pt(300, 200), image.Pt(300, 200)},
 			} {
 				t.Run(bordering+" "+titling+" sized by "+source, func(t *testing.T) {
 					r, base := floatingRig(t, b.configure...)
@@ -270,8 +270,8 @@ func TestAFloatingWindowIsConfiguredAtTheSizeItAskedForWithOrWithoutATitlebar(t 
 						}
 						return err
 					})
-					if got := f.initial(); got != c.want {
-						t.Fatalf("the initial configure is %v, want the %v asked for", got, c.want)
+					if got := f.initial(); got != c.first {
+						t.Fatalf("the initial configure is %v, want %v", got, c.first)
 					}
 					f.draw(c.want)
 					f.settles(t, "mapped", c.want, b.border, bar)
@@ -283,7 +283,7 @@ func TestAFloatingWindowIsConfiguredAtTheSizeItAskedForWithOrWithoutATitlebar(t 
 
 func TestAFloatingWindowsKnownSizeKeepsWithinItsLimits(t *testing.T) {
 	for name, c := range map[string]struct {
-		geometry, minimum, maximum, want image.Point
+		size, minimum, maximum, want image.Point
 	}{
 		"below its minimum":                    {image.Pt(200, 100), image.Pt(480, 320), image.Point{}, image.Pt(480, 320)},
 		"above its maximum":                    {image.Pt(900, 700), image.Point{}, image.Pt(800, 600), image.Pt(800, 600)},
@@ -291,16 +291,18 @@ func TestAFloatingWindowsKnownSizeKeepsWithinItsLimits(t *testing.T) {
 		"a minimum width and a maximum height": {image.Pt(300, 600), image.Pt(480, 0), image.Pt(0, 500), image.Pt(480, 500)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r, base := floatingRig(t)
+			r, base := floatingRig(t, func(cfg *Config) {
+				cfg.Rules = append(cfg.Rules, wm.Rule{Match: wm.Match{AppID: regexp.MustCompile(`^limited$`)}, Mode: wm.RuleFloat, Size: wm.Px(c.size.X, c.size.Y)})
+			})
 			f := r.floater(base, func(f *floater) error {
 				return errors.Join(
-					f.xdg.SetWindowGeometry(0, 0, int32(c.geometry.X), int32(c.geometry.Y)),
+					f.top.SetAppID("limited"),
 					f.top.SetMinSize(int32(c.minimum.X), int32(c.minimum.Y)),
 					f.top.SetMaxSize(int32(c.maximum.X), int32(c.maximum.Y)),
 				)
 			})
 			if got := f.initial(); got != c.want {
-				t.Fatalf("a window of %v with limits %v-%v is first configured to %v, want %v", c.geometry, c.minimum, c.maximum, got, c.want)
+				t.Fatalf("a window ruled to %v with limits %v-%v is first configured to %v, want %v", c.size, c.minimum, c.maximum, got, c.want)
 			}
 		})
 	}
