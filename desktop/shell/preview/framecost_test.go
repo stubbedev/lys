@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xkb"
+	uidoc "github.com/stubbedev/lys/ui/document"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -100,6 +101,14 @@ func (f *frameLook) idle() {
 
 func newFrameLook(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize, path string) *frameLook {
 	t.Helper()
+	f := openFrameLook(t, mode, size, path)
+	f.settle(t)
+	return f
+}
+
+// openFrameLook is newFrameLook up to its first frame, not drawn yet.
+func openFrameLook(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize, path string) *frameLook {
+	t.Helper()
 	treetest.PinFrameClock(t)
 	h := newHarness(t)
 	h.src.Documents = dochelper.Opener(dochelpertest.Installed(t))
@@ -119,7 +128,6 @@ func newFrameLook(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize
 	}
 	natural := widget.SizeWithinAsChild(root, widget.Size{W: size.W, H: size.H})
 	f.d.Start(t, root, natural.W, natural.H, size.Num, render.Color(0xff1e1e2e))
-	f.settle(t)
 	return f
 }
 
@@ -143,7 +151,7 @@ func (f *frameLook) scroller(t *testing.T) *widget.Scroll {
 	case Document:
 		return f.v.pages.scroll
 	case Markdown:
-		return f.v.markdown.scroll
+		return f.v.markdown.Scroll()
 	}
 	t.Fatalf("Quick Look shows %v, which does not scroll", f.v.Renderer())
 	return nil
@@ -292,5 +300,179 @@ func TestQuicklookScrollsALongTextFile(t *testing.T) {
 	}
 	if shows(whole.v, more) {
 		t.Errorf("a file read whole says %q", more)
+	}
+}
+
+// codeMarkdown is Markdown of a heading over one Go block of n lines.
+func codeMarkdown(n int) []byte {
+	var b bytes.Buffer
+	b.WriteString("# Code\n\n```go\n")
+	for i := range n {
+		fmt.Fprintf(&b, "x%d := \"line\" // %d\n", i, i)
+	}
+	b.WriteString("```\n")
+	return b.Bytes()
+}
+
+// codeHeavyMarkdown is a Markdown document of the TextBytes a preview
+// reads, of sections of a heading, a line of text and a Go block.
+func codeHeavyMarkdown() []byte {
+	var b bytes.Buffer
+	for i := 0; b.Len() < TextBytes; i++ {
+		fmt.Fprintf(&b, "## Section %d\n\nThe code of section %d:\n\n```go\nfunc section%d() {\n", i+1, i+1, i+1)
+		for l := range 24 {
+			fmt.Fprintf(&b, "\tx := %d // a line of the block\n", l)
+		}
+		b.WriteString("}\n```\n\n")
+	}
+	return b.Bytes()
+}
+
+// TestQuicklookShowsAMarkdownFileAtTheViewsCost is the gate for a
+// Markdown file in Quick Look at the owner's laptop size: showing the 64
+// KiB document lays out as many rows as showing its first tenth, the
+// rows its view reaches and a small part of the file, and its first
+// frame allocates within a fixed budget either way, so no part of it
+// follows the file's length. It counts work, never time.
+func TestQuicklookShowsAMarkdownFileAtTheViewsCost(t *testing.T) {
+	dir := t.TempDir()
+	long := longMarkdown()
+	tenth := long[:len(long)/10+bytes.Index(long[len(long)/10:], []byte("## "))]
+	// The first frame of the first document a process shows pays the
+	// stylesheet's and the font's own setup, which both files would
+	// otherwise be measured with: one document's is drawn and forgotten
+	// first.
+	warm := openFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[0], writeFile(t, filepath.Join(dir, "warm.md"), long[:300]))
+	warm.d.Frame(t)
+	type opened struct {
+		laid, rows int
+		first      treetest.FrameStat
+	}
+	open := func(name string, data []byte) opened {
+		f := openFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[0], writeFile(t, filepath.Join(dir, name), data))
+		first := f.d.Frame(t)
+		f.settle(t)
+		return opened{laid: f.v.markdown.Laid(), rows: f.v.markdown.Document().Rows(), first: first}
+	}
+	big, small := open("long.md", long), open("tenth.md", tenth)
+	if big.laid != small.laid || big.laid == 0 || big.laid > big.rows/4 {
+		t.Errorf("showing %d rows laid out %d and its tenth of %d rows laid out %d, want as many, at most a quarter of the file's", big.rows, big.laid, small.rows, small.laid)
+	}
+	for _, o := range []struct {
+		name string
+		doc  opened
+	}{{"the 64 KiB file", big}, {"its tenth", small}} {
+		if testbuild.AllocBudgetsHold && o.doc.first.Bytes > firstFrameBudget {
+			t.Errorf("%s's first frame allocates %d bytes over a budget of %d", o.name, o.doc.first.Bytes, firstFrameBudget)
+		}
+	}
+}
+
+// firstFrameBudget is the most the first frame of a Markdown document's
+// head may allocate, whatever the head's length.
+const firstFrameBudget = 4 << 20
+
+// TestQuicklookScrollsALongMarkdownFile is the gate for scrolling a long
+// Markdown file, text or code heavy, in Quick Look at the owner's laptop
+// size: every wheel step moves the view, and a step that lays no row out
+// copies the pixels on show and paints but a fraction of the view, while
+// one that lays the next rows out paints no more than the view; over the
+// twenty steps the two together paint a fraction of the twenty views a
+// repaint each would. Paged to its end it has shown every row of the
+// head it holds and says, after the last, that only that head shows. It
+// counts work, never time.
+func TestQuicklookScrollsALongMarkdownFile(t *testing.T) {
+	dir := t.TempDir()
+	more := i18n.T("preview-text-more", i18n.Str("size", ByteSize(TextBytes)))
+	for name, data := range map[string][]byte{"long.md": longMarkdown(), "code.md": codeHeavyMarkdown()} {
+		f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[0], writeFile(t, filepath.Join(dir, name), data))
+		if got := f.v.Renderer(); got != Markdown {
+			t.Fatalf("%s shows as %v", name, got)
+		}
+		rows := f.v.markdown.Document().Rows()
+		seen := make([]bool, rows)
+		mark := func() {
+			from, to := f.v.markdown.Shown()
+			for i := from; i < to; i++ {
+				seen[i] = true
+			}
+		}
+		mark()
+		view := f.d.DeviceRect(f.v.markdown.Scroll().Bounds())
+		area := view.W * view.H
+		painted := 0
+		s := f.v.markdown.Scroll()
+		for i := range 20 {
+			_, before := s.Offset()
+			s.ScrollBy(0, 1)
+			st := f.d.Frame(t)
+			if _, after := s.Offset(); after == before {
+				t.Errorf("%s: wheel step %d does not move the view", name, i)
+			}
+			if st.Painted > area {
+				t.Errorf("%s: wheel step %d painted %d device px, more than the %v view", name, i, st.Painted, view)
+			}
+			// A step copies the pixels on show when the rows the last one
+			// laid out left its next frame free to; either way it paints
+			// but the strip it exposed, and a copied move always does.
+			if st.Copied == 1 && (st.Painted == 0 || st.Painted > area/5) {
+				t.Errorf("%s: wheel step %d copied its move and painted %d device px, want under a fifth of the %v view", name, i, st.Painted, view)
+			}
+			if painted += st.Painted; painted > 12*area {
+				t.Errorf("%s: 20 wheel steps painted %d device px, over the 12 %v views a repaint each would have", name, painted, view)
+				break
+			}
+			mark()
+		}
+		for range 2000 {
+			mark()
+			if !f.v.Key(xkb.KeyPageDown) {
+				break
+			}
+			f.d.Frame(t)
+		}
+		f.settle(t)
+		mark()
+		for i, ok := range seen {
+			if !ok {
+				t.Errorf("%s: paged to its end, row %d of %d never showed", name, i, rows)
+				break
+			}
+		}
+		_, to := f.v.markdown.Shown()
+		blocks := f.v.markdown.Document().Blocks()
+		r := f.v.markdown.Scroll().AxisRange(widget.Column)
+		if note, ok := blocks[len(blocks)-1].(uidoc.Note); !ok || note.Text != more || to != rows || r.Offset != r.Total-r.Page {
+			t.Errorf("%s: paged to its end it shows rows to %d of %d from %d of %d, its last block %#v, want the note %q", name, to, rows, r.Offset, r.Total-r.Page, blocks[len(blocks)-1], more)
+		}
+	}
+}
+
+// TestQuicklookShowsALongCodeBlockAtTheViewsCost is the gate for a code
+// block in a Markdown file: its first frame shapes the lines in view, as
+// many for 2,000 lines as for 200, and paging through it shapes each
+// line once and hands its highlighter each line about once, not every
+// line above on each frame. It counts work, never time.
+func TestQuicklookShowsALongCodeBlockAtTheViewsCost(t *testing.T) {
+	dir := t.TempDir()
+	open := func(n int) *frameLook {
+		return newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[0], writeFile(t, filepath.Join(dir, fmt.Sprintf("code%d.md", n)), codeMarkdown(n)))
+	}
+	short, long := open(200), open(2000)
+	shortShaped, _ := short.v.markdown.CodeWork()
+	shaped, lexed := long.v.markdown.CodeWork()
+	if shaped != shortShaped || shaped == 0 || shaped >= 200 || lexed > shaped {
+		t.Errorf("2,000 lines shaped %d and lexed %d, 200 lines shaped %d; want as many shaped, the lines in view", shaped, lexed, shortShaped)
+	}
+	for range 200 {
+		if !long.v.Key(xkb.KeyPageDown) {
+			break
+		}
+		long.d.Frame(t)
+	}
+	long.settle(t)
+	shaped, lexed = long.v.markdown.CodeWork()
+	if shaped < 1900 || shaped > 2100 || lexed > shaped+64 {
+		t.Errorf("paging through 2,000 lines shaped %d and lexed %d, want each line shaped and lexed about once", shaped, lexed)
 	}
 }

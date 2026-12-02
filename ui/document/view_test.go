@@ -1,0 +1,356 @@
+package document
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/stubbedev/lys/lib/render"
+	"golang.org/x/image/font/gofont/goregular"
+
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+// The view the tests show documents in: its size and its text's.
+const (
+	viewW  = 600
+	viewH  = 400
+	textPx = 14
+)
+
+func testFace(t *testing.T) *render.Typeface {
+	t.Helper()
+	face, err := render.LoadFont(goregular.TTF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return face
+}
+
+// sections is a document of n sections, each a heading, a paragraph
+// long enough to wrap and a list of two points, as a long README is.
+func sections(n int) []Block {
+	var bs []Block
+	for i := range n {
+		bs = append(bs,
+			Heading{Level: 2, Text: text("Section " + strconv.Itoa(i+1))},
+			Paragraph{Text: Inline{
+				{Text: "A paragraph of running text in section " + strconv.Itoa(i+1) + ", long enough to wrap over the width the view gives it, with "},
+				{Text: "some emphasis", Style: Emphasis},
+				{Text: " and "},
+				{Text: "some strength", Style: Strong},
+				{Text: "."},
+			}},
+			List{Tight: true, Items: []Item{{Blocks: []Block{para("the first point")}}, {Blocks: []Block{para("the second point")}}}},
+		)
+	}
+	return bs
+}
+
+// shown is a document shown in a view of viewW by viewH.
+type shown struct {
+	t *testing.T
+	v *View
+	p *page
+}
+
+func show(t *testing.T, blocks []Block) *shown {
+	t.Helper()
+	v := New(testFace(t), textPx, "doc")
+	v.SetDocument(Build(blocks))
+	s := &shown{t: t, v: v, p: v.page}
+	s.frame()
+	return s
+}
+
+// frame lays the view out as a frame does.
+func (s *shown) frame() {
+	s.v.Widget().Arrange(render.Rect{W: viewW, H: viewH})
+}
+
+// settle lays the view out until a frame changes nothing more.
+func (s *shown) settle() {
+	s.t.Helper()
+	for range 8 {
+		before, off := s.v.Laid(), s.offset()
+		s.frame()
+		if s.v.Laid() == before && s.offset() == off && s.p.pending < 0 {
+			return
+		}
+	}
+	s.t.Fatal("the view still lays out after 8 frames")
+}
+
+func (s *shown) offset() int { return s.v.Scroll().AxisRange(widget.Column).Offset }
+
+func (s *shown) scrollTo(y int) {
+	x, _ := s.v.Scroll().Offset()
+	s.v.Scroll().SetOffset(x, y)
+}
+
+// view is the height the view shows.
+func (s *shown) view() int { return s.v.Scroll().AxisRange(widget.Column).Page }
+
+// laidOut reports whether row i holds a layout.
+func (s *shown) laidOut(i int) bool { return s.p.layouts[i] != nil }
+
+// requireViewLaidOut fails unless every row the view shows is laid out.
+func (s *shown) requireViewLaidOut(when string) {
+	s.t.Helper()
+	off := s.offset()
+	for i := s.p.heights.at(off); i < s.p.heights.len() && s.p.heights.top(i) < off+s.view(); i++ {
+		if !s.laidOut(i) {
+			s.t.Errorf("%s: row %d shows at %d in the view from %d, not laid out", when, i, s.p.heights.top(i), off)
+		}
+	}
+}
+
+// Showing a document lays out the rows the view and its overscan reach
+// and no others: as many for a document ten times as long, a small part
+// of either.
+func TestShowingADocumentLaysOutWhatTheViewReaches(t *testing.T) {
+	short, long := show(t, sections(34)), show(t, sections(340))
+	short.settle()
+	long.settle()
+	short.requireViewLaidOut("the short document")
+	long.requireViewLaidOut("the long document")
+	if a, b := short.v.Laid(), long.v.Laid(); a != b || b == 0 || b > long.p.heights.len()/10 {
+		t.Errorf("showing %d rows lays out %d and %d rows lays out %d, want as many, at most a tenth of the long one's", short.p.heights.len(), a, long.p.heights.len(), b)
+	}
+	if long.v.Held() != long.v.Laid() {
+		t.Errorf("%d rows hold a layout of the %d laid out", long.v.Held(), long.v.Laid())
+	}
+}
+
+// Scrolling a view down lays out only the rows that came within reach:
+// each one laid out since stands past what the view reached before.
+func TestScrollingAViewLaysOutWhatCameIntoReach(t *testing.T) {
+	s := show(t, sections(340))
+	s.settle()
+	before := make([]bool, len(s.p.layouts))
+	for i := range before {
+		before[i] = s.laidOut(i)
+	}
+	oldReach := s.offset() + s.view() + overscan(s.view())
+	laid := s.v.Laid()
+	if !s.v.PageDown() {
+		t.Fatal("Page Down does not move the view")
+	}
+	s.settle()
+	s.requireViewLaidOut("a page down")
+	newReach := s.offset() + s.view() + overscan(s.view())
+	fresh := 0
+	for i := range before {
+		if before[i] || !s.laidOut(i) {
+			continue
+		}
+		fresh++
+		if top, bottom := s.p.heights.top(i), s.p.heights.top(i)+s.p.heights.height(i); bottom <= oldReach || top >= newReach {
+			t.Errorf("row %d at %d to %d was laid out, outside the reach from %d to %d that came into view", i, top, bottom, oldReach, newReach)
+		}
+	}
+	if fresh == 0 || s.v.Laid()-laid != fresh {
+		t.Errorf("a page down laid out %d rows, %d of them new, want some, all new", s.v.Laid()-laid, fresh)
+	}
+}
+
+// End shows the document's last row with the view's offset at the
+// extent's end, laid out from the bottom up, and the frame after it
+// lands corrects nothing.
+func TestEndLandsOnTheLastRow(t *testing.T) {
+	s := show(t, append(sections(340), Note{Text: "only the head shows"}))
+	s.settle()
+	if !s.v.End() {
+		t.Fatal("End does not move the view")
+	}
+	s.frame()
+	s.frame()
+	last := s.p.heights.len() - 1
+	r := s.v.Scroll().AxisRange(widget.Column)
+	if !s.laidOut(last) || r.Offset != r.Total-r.Page || r.Total != s.p.heights.total() {
+		t.Fatalf("End shows from %d of %d (page %d), the rows total %d and the note laid out %v", r.Offset, r.Total, r.Page, s.p.heights.total(), s.laidOut(last))
+	}
+	s.requireViewLaidOut("at the end")
+	laid, off := s.v.Laid(), s.offset()
+	s.frame()
+	if s.v.Laid() != laid || s.offset() != off {
+		t.Errorf("the frame after End landed laid out %d rows and moved from %d to %d", s.v.Laid()-laid, off, s.offset())
+	}
+	if s.v.End() {
+		t.Error("End at the end moves the view")
+	}
+}
+
+// A jump into rows that were estimates corrects the heights above what
+// it shows, and what it shows stays where the jump put it, to the
+// pixel: the row at the view's top, as far into it, on the frame that
+// corrects and on the next.
+func TestACorrectionAboveTheViewMovesNothingRead(t *testing.T) {
+	var wide []Block
+	for range 400 {
+		wide = append(wide, para(strings.Repeat("WWWWWWW ", 40)))
+	}
+	s := show(t, wide)
+	s.settle()
+	target := s.p.heights.total() / 2
+	anchor := s.p.heights.at(target)
+	within := target - s.p.heights.top(anchor)
+	estimatedTop := s.p.heights.top(anchor)
+	s.scrollTo(target)
+	for frame := range 3 {
+		s.frame()
+		if got := s.p.origin + s.p.heights.top(anchor) - s.v.Scroll().Bounds().Y; got != -within {
+			t.Errorf("frame %d: the row the jump landed on stands at %d in the view, want %d", frame, got, -within)
+		}
+		if l := s.p.layouts[anchor]; l == nil || l.parts[0].w.(interface{ Bounds() render.Rect }).Bounds().Y != s.p.rowRect(s.v.Scroll().Bounds(), anchor).Y {
+			t.Errorf("frame %d: the row the jump landed on is not placed at its slot", frame)
+		}
+	}
+	if s.p.heights.top(anchor) == estimatedTop {
+		t.Fatal("no row above the view was corrected, so nothing was tested")
+	}
+}
+
+// A new width lays out again only the rows near the view, and the row
+// at the view's top stays the first one shown.
+func TestANewWidthLaysOutAgainNearTheView(t *testing.T) {
+	s := show(t, sections(340))
+	s.settle()
+	s.scrollTo(s.p.heights.total() / 3)
+	s.settle()
+	first := s.p.heights.at(s.offset())
+	laid, width := s.v.Laid(), s.p.width
+	s.v.Widget().Arrange(render.Rect{W: viewW / 2, H: viewH})
+	for range 4 {
+		s.v.Widget().Arrange(render.Rect{W: viewW / 2, H: viewH})
+	}
+	if got := s.p.heights.at(s.offset()); got != first {
+		t.Errorf("at half the width the view shows row %d first, want %d", got, first)
+	}
+	if again := s.v.Laid() - laid; again == 0 || again > 2*laid {
+		t.Errorf("half the width laid out %d rows again, want those near the view, as the %d laid out before", again, laid)
+	}
+	if s.p.width >= width || s.p.width > viewW/2 {
+		t.Errorf("the layouts hold for %d px after %d, want at most %d", s.p.width, width, viewW/2)
+	}
+}
+
+// Scrolling through a long document keeps a bounded number of layouts:
+// those far from the view let theirs go.
+func TestScrollingThroughHoldsBoundedLayouts(t *testing.T) {
+	s := show(t, sections(340))
+	s.settle()
+	for step := 0; s.v.PageDown(); step++ {
+		s.settle()
+		if held := s.v.Held(); held > heldBudget+(s.p.shownTo-s.p.shownFrom) {
+			t.Fatalf("step %d: %d rows hold a layout, past the budget of %d", step, held, heldBudget)
+		}
+	}
+	if s.v.Laid() <= heldBudget {
+		t.Fatalf("scrolling through laid out %d rows, fewer than the budget lets go of", s.v.Laid())
+	}
+}
+
+// An empty document shows nothing and scrolls nowhere.
+func TestAnEmptyDocumentScrollsNowhere(t *testing.T) {
+	for _, blocks := range [][]Block{nil, {}} {
+		s := show(t, blocks)
+		s.v.Scroll().ScrollBy(0, 5)
+		s.settle()
+		if s.v.Laid() != 0 || s.offset() != 0 || s.v.Scroll().AxisRange(widget.Column).Total > viewH || s.v.PageDown() || s.v.End() {
+			t.Errorf("an empty document lays out %d rows and scrolls to %d", s.v.Laid(), s.offset())
+		}
+	}
+	s := show(t, sections(3))
+	s.v.SetDocument(nil)
+	s.settle()
+	if s.v.Laid() != 0 || len(s.p.AccessibleChildren()) != 0 {
+		t.Errorf("a view whose document went lays out %d rows", s.v.Laid())
+	}
+}
+
+// A block taller than the view scrolls within itself: one code block of
+// many lines lays out once, and the view moves through it.
+func TestABlockTallerThanTheViewScrollsWithinIt(t *testing.T) {
+	s := show(t, []Block{Code{Text: strings.Repeat("line\n", 500)}})
+	s.settle()
+	for range 5 {
+		if !s.v.PageDown() {
+			t.Fatal("Page Down does not move through the block")
+		}
+		s.settle()
+	}
+	if s.v.Laid() != 1 || s.offset() == 0 || s.p.heights.at(s.offset()) != 0 {
+		t.Errorf("five pages into a 500-line block, %d rows were laid out and the view stands at %d", s.v.Laid(), s.offset())
+	}
+}
+
+// One paragraph of a megabyte, no block boundaries in it, still lays
+// out only what the view reaches: it is laid out in stretches.
+func TestOneLongParagraphLaysOutAStretchAtATime(t *testing.T) {
+	s := show(t, []Block{para(strings.Repeat("word ", 200_000))})
+	s.settle()
+	s.requireViewLaidOut("the paragraph's head")
+	if laid, rows := s.v.Laid(), s.p.heights.len(); laid == 0 || laid > 4 || rows < 400 {
+		t.Errorf("a megabyte paragraph laid out %d of %d stretches", laid, rows)
+	}
+}
+
+// A link reports its destination to OnLinkClick; without one links do
+// nothing.
+func TestALinkReportsItsDestination(t *testing.T) {
+	s := show(t, []Block{Paragraph{Text: Inline{{Text: "see "}, {Text: "here", Target: Link{Destination: "https://x.org"}}}}})
+	s.settle()
+	label := s.p.layouts[0].parts[0].w.(*widget.RichLabel)
+	label.OnLinkClick("https://x.org")
+	var got string
+	s.v.OnLinkClick(func(d string) { got = d })
+	label.OnLinkClick("https://x.org")
+	if got != "https://x.org" {
+		t.Errorf("clicking the link reports %q", got)
+	}
+}
+
+// The document reads to assistive technology as headings, paragraphs
+// and lists of items, nested as they nest; the markers read as nothing.
+func TestTheDocumentReadsAsADocument(t *testing.T) {
+	s := show(t, []Block{
+		Heading{Level: 2, Text: text("Title")},
+		para("Body"),
+		List{Items: []Item{
+			{Blocks: []Block{para("a"), List{Items: []Item{{Blocks: []Block{para("b")}}}}}},
+			{Blocks: []Block{para("c")}},
+		}},
+	})
+	s.settle()
+	if widget.RoleOf(s.p) != widget.RoleDocument {
+		t.Errorf("the page reads as %v", widget.RoleOf(s.p))
+	}
+	var walk func(w widget.Widget) string
+	walk = func(w widget.Widget) string {
+		st := widget.Describe(w)
+		out := st.Role.String()
+		if st.Level > 0 {
+			out += strconv.Itoa(st.Level)
+		}
+		if st.Text != "" {
+			out += ":" + st.Text
+		}
+		if p, ok := w.(widget.AccessibleParent); ok {
+			var kids []string
+			for _, k := range p.AccessibleChildren() {
+				kids = append(kids, walk(k))
+			}
+			out += "[" + strings.Join(kids, " ") + "]"
+		}
+		return out
+	}
+	want := "document[heading2:Title paragraph:Body list[list-item[paragraph:a list[list-item[paragraph:b]]] list-item[paragraph:c]]]"
+	if got := walk(s.p); got != want {
+		t.Errorf("the document reads as\n%s\nwant\n%s", got, want)
+	}
+	first := s.p.AccessibleChildren()[2]
+	if again := s.p.AccessibleChildren()[2]; again != first || first.(*a11yGroup).Bounds().Empty() {
+		t.Error("the list is a new object on each read, or has no bounds")
+	}
+}

@@ -1,6 +1,7 @@
 package preview
 
 import (
+	"image"
 	"os"
 	"path/filepath"
 	"testing"
@@ -36,42 +37,78 @@ func goldenFiles(t *testing.T) map[string]string {
 		"text":     writeFile(t, filepath.Join(dir, "main.go"), []byte("package main\n\nimport \"fmt\"\n\n// main greets.\nfunc main() {\n\tfmt.Println(\"hello\", 42)\n}\n")),
 		"folder":   folder,
 		"fallback": writeFile(t, filepath.Join(dir, "notes.thing"), make([]byte, 700)),
+		"markdown": writeFile(t, filepath.Join(dir, "README.md"), []byte(goldenMarkdown)),
 	}
+}
+
+// goldenMarkdown uses every construct a Markdown preview shows: headings
+// of three levels, emphasis, strong, struck, code and linked text, an
+// image's description, a nested and a numbered and a task list, a
+// quote holding a list, a rule, a table, and fences tagged go, json and
+// sh and none.
+const goldenMarkdown = "# Notes\n\n" +
+	"Text with *emphasis*, **strength**, ~~a strike~~, `code` and a [link](https://x.org), ![a picture](cat.png).\n\n" +
+	"## Lists\n\n- one\n  - nested\n- two\n\n3. three\n4. four\n\n- [ ] open\n- [x] done\n\n" +
+	"> A quote\n>\n> - with a point\n\n---\n\n" +
+	"### A table\n\n| name | size |\n|:-----|-----:|\n| a.go | 12 |\n| b.go | 3,400 |\n\n" +
+	"```go\nfunc main() {\n\tfmt.Println(\"hello\", 42) // greet\n}\n```\n\n" +
+	"```json\n{\"name\": \"lys\", \"size\": 3, \"ok\": true}\n```\n\n" +
+	"```sh\nif [ -n \"$HOME\" ]; then echo $HOME; fi # home\n```\n\n" +
+	"```\nplain text, no language\n```\n"
+
+// goldenPalettes are the dark and light variants of the palette the
+// goldens show.
+var goldenPalettes = []struct {
+	name       string
+	appearance config.Appearance
+}{{"dark", config.AppearanceDark}, {"light", config.AppearanceLight}}
+
+// goldenShot checks the view showing path, edited by edit, under the
+// shell's stylesheet in appearance against the golden name.
+func goldenShot(t *testing.T, name string, appearance config.Appearance, edit func(*Config), path string) {
+	t.Helper()
+	prev := widget.Current()
+	t.Cleanup(func() { widget.SetTheme(prev) })
+	cfg := config.Defaults()
+	cfg.Styling.PaletteBaseTheme, cfg.Styling.Appearance = "catppuccin-mocha", appearance
+	sheet := apptheme.New(cfg).Sheet
+	h := newHarness(t)
+	v := h.view(edit)
+	root := v.Root()
+	root.AttachStylesheet(sheet)
+	h.show(v, path)
+	size := widget.SizeWithin(root, widget.Size{W: 1200, H: 1600})
+	for range 4 {
+		root.Arrange(render.Rect{X: goldenPad, Y: goldenPad, W: size.W, H: size.H})
+	}
+	w, hgt := size.W+2*goldenPad, size.H+2*goldenPad
+	stride := render.Stride(w)
+	buf := make([]byte, stride*hgt)
+	cv := render.New(buf, stride, w, hgt)
+	cv.Clear(cv.Rect(), widget.Current().Bg)
+	root.Paint(cv)
+	golden.Check(t, filepath.Join("testdata", "golden"), name, render.NRGBA(buf, stride, w, hgt), golden.Tolerance{})
 }
 
 // Each renderer's view under the shell's stylesheet, in the dark and
 // the light variant of its palette, as the goldens show it: the
-// picture fitted, the code highlighted, the folder counted, and a file
-// nothing renders as its icon over its name and detail line.
+// picture fitted, the code highlighted, the folder counted, a file
+// nothing renders as its icon over its name and detail line, and a
+// Markdown file laid out whole in a text box that holds it, its code
+// colored as the code view colors code.
 func TestTheRenderersInEitherTheme(t *testing.T) {
 	t.Cleanup(anim.SetInstant(true))
 	files := goldenFiles(t)
-	for _, renderer := range []string{"image", "text", "folder", "fallback"} {
-		for _, palette := range []struct {
-			name       string
-			appearance config.Appearance
-		}{{"dark", config.AppearanceDark}, {"light", config.AppearanceLight}} {
+	tall := func(c *Config) { c.Text = image.Pt(560, 1400) }
+	for _, renderer := range []string{"image", "text", "folder", "fallback", "markdown"} {
+		for _, palette := range goldenPalettes {
 			name := renderer + "-" + palette.name
 			t.Run(name, func(t *testing.T) {
-				prev := widget.Current()
-				t.Cleanup(func() { widget.SetTheme(prev) })
-				cfg := config.Defaults()
-				cfg.Styling.PaletteBaseTheme, cfg.Styling.Appearance = "catppuccin-mocha", palette.appearance
-				sheet := apptheme.New(cfg).Sheet
-				h := newHarness(t)
-				v := h.view(nil)
-				root := v.Root()
-				root.AttachStylesheet(sheet)
-				h.show(v, files[renderer])
-				size := widget.SizeWithin(root, widget.Size{W: 1200, H: 900})
-				root.Arrange(render.Rect{X: goldenPad, Y: goldenPad, W: size.W, H: size.H})
-				w, hgt := size.W+2*goldenPad, size.H+2*goldenPad
-				stride := render.Stride(w)
-				buf := make([]byte, stride*hgt)
-				cv := render.New(buf, stride, w, hgt)
-				cv.Clear(cv.Rect(), widget.Current().Bg)
-				root.Paint(cv)
-				golden.Check(t, filepath.Join("testdata", "golden"), name, render.NRGBA(buf, stride, w, hgt), golden.Tolerance{})
+				var edit func(*Config)
+				if renderer == "markdown" {
+					edit = tall
+				}
+				goldenShot(t, name, palette.appearance, edit, files[renderer])
 			})
 		}
 	}

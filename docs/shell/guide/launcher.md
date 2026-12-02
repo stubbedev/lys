@@ -97,6 +97,8 @@ Once the selection rests, a pane beside the list previews it:
 
 Text is shown with line numbers and syntax highlighting in the theme's colors. The language comes from the file name, the `#!` line, the first line, or a vim or Emacs modeline. Known: C, C++, C#, CSS, diff, Dockerfile, Go, HTML, INI and systemd units, Java, JavaScript, JSON, Lua, make, Markdown, Nix, Python, Ruby, Rust, shell, SQL, TOML, TypeScript, XML, YAML. Only the visible lines are read.
 
+A Markdown file is shown laid out, as CommonMark with GitHub's tables, strikethrough, task lists and bare links. Front matter shows as YAML, a code block is highlighted in the language its fence names (or that its text gives away) and scrolls sideways rather than wrap, and raw HTML shows as written. Links do not open. Only the blocks near what shows are laid out, so a long file opens as fast as a short one.
+
 The window and clipboard modes (`-show window`, `-show clipboard`) show the same pane. `launcher.search.previews: false` turns it off.
 
 <img src="/launcher-preview-window-mode.png" alt="The window mode previewing a window: its picture, title, app and workspace">

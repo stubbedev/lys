@@ -11,6 +11,8 @@ import (
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/app"
+	uidoc "github.com/stubbedev/lys/ui/document"
 	"github.com/stubbedev/lys/ui/media"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -98,13 +100,14 @@ type View struct {
 	message *widget.Label
 	open    *widget.Button
 	code    *widgets.CodeView
-	// markdown and specimen show Markdown and a font's specimen, table
-	// a table's or an archive's rows, nil while none shows.
-	markdown, specimen scrolled
-	table              *widget.ColumnView[[]string]
-	picture            *widget.ImageView
-	video              *widget.Video
-	pages              *pages
+	// markdown shows Markdown, specimen a font's specimen, table a
+	// table's or an archive's rows, nil while none shows.
+	markdown *uidoc.View
+	specimen scrolled
+	table    *widget.ColumnView[[]string]
+	picture  *widget.ImageView
+	video    *widget.Video
+	pages    *pages
 
 	path     string
 	memory   *Memory
@@ -120,7 +123,7 @@ type View struct {
 func New(cfg Config) *View {
 	th := widget.Current()
 	small := smallPx()
-	v := &View{cfg: cfg, markdown: newScrolled("preview-markdown", th.Spacing), specimen: newScrolled("preview-font", th.Spacing)}
+	v := &View{cfg: cfg, markdown: newMarkdown(cfg.Font), specimen: newScrolled("preview-font", th.Spacing)}
 	v.visual = widget.NewBox(widget.Column, th.Spacing, 0)
 	v.visual.AddClass("preview-visual")
 	v.name = widget.NewLabel(cfg.Font, widgets.TextPx(styling.Body, 1), cfg.Placeholder, 0)
@@ -143,6 +146,18 @@ func New(cfg Config) *View {
 	}
 	v.root.AddClass(cfg.Class)
 	return v
+}
+
+// newMarkdown is the view Markdown shows in: its text in font at the
+// body size, bold and italics in the family's own faces, and its code
+// colored as the code view colors code. Its links are inert.
+func newMarkdown(font render.Font) *uidoc.View {
+	md := uidoc.New(font, widgets.TextPx(styling.Body, 1), "preview-markdown")
+	md.SetVariants(app.FontVariantsOf(font))
+	scheme := widgets.NewCodeScheme()
+	md.SetCodeScheme(scheme.Widget(), scheme.Read)
+	md.SetCodeClass(widgets.CodeLineClass)
+	return md
 }
 
 // smallPx is the size of the detail line, the message, code and a
@@ -369,8 +384,8 @@ func (v *View) Close() {
 
 // Key handles a key pressed without modifiers while the view shows a
 // file: Space and Escape close it when the host handles that, and Page
-// Up and Page Down scroll a text file a page. It reports whether it
-// handled the key.
+// Up and Page Down scroll a text or Markdown file a page. It reports
+// whether it handled the key.
 func (v *View) Key(sym xkb.Keysym) bool {
 	if v.renderer == Empty {
 		return false
@@ -382,12 +397,12 @@ func (v *View) Key(sym xkb.Keysym) bool {
 		}
 		v.cfg.OnClose()
 	case xkb.KeyPageUp:
-		if v.renderer != Text {
+		if v.renderer != Text && v.renderer != Markdown {
 			return false
 		}
 		v.PageText(-1)
 	case xkb.KeyPageDown:
-		if v.renderer != Text {
+		if v.renderer != Text && v.renderer != Markdown {
 			return false
 		}
 		v.PageText(1)
@@ -397,12 +412,19 @@ func (v *View) Key(sym xkb.Keysym) bool {
 	return true
 }
 
-// PageText scrolls the text file shown a page down for a positive
-// delta, up for a negative one, and reports whether it moved: false for
-// no text shown, a zero delta, and at the text's end it heads for.
+// PageText scrolls the text or Markdown file shown a page down for a
+// positive delta, up for a negative one, and reports whether it moved:
+// false for no text shown, a zero delta, and at the text's end it heads
+// for.
 func (v *View) PageText(delta int) bool {
 	switch {
-	case v.renderer != Text || delta == 0:
+	case delta == 0:
+		return false
+	case v.renderer == Markdown && delta < 0:
+		return v.markdown.PageUp()
+	case v.renderer == Markdown:
+		return v.markdown.PageDown()
+	case v.renderer != Text:
 		return false
 	case delta < 0:
 		return v.code.PageUp()
@@ -463,8 +485,9 @@ func (v *View) apply(c Content) {
 		v.code.SetMore(cutNote(c.text.more))
 		v.fit(v.code, v.cfg.Text)
 	case Markdown:
-		v.markdown.showMarkdown(v.cfg.Font, widgets.TextPx(styling.Body, 1), c.markdown.blocks, cutNote(c.markdown.more))
-		v.fit(v.markdown.scroll, v.cfg.Text)
+		v.markdown.SetDocument(c.markdown.doc)
+		v.markdown.SetNaturalWidth(v.cfg.Text.X)
+		v.fit(v.markdown.Widget(), v.cfg.Text)
 	case Table, Archive:
 		expand := -1
 		if c.renderer == Archive {
@@ -613,6 +636,7 @@ func (v *View) Fit(img, text image.Point) {
 	case Video:
 		v.fitVideo()
 	case Text, Markdown, Table, Archive, Font:
+		v.markdown.SetNaturalWidth(v.cfg.Text.X)
 		v.fit(v.textual(), v.cfg.Text)
 	case Document:
 		v.pages.fit(v.cfg.Image)
@@ -625,7 +649,7 @@ func (v *View) Fit(img, text image.Point) {
 func (v *View) textual() widget.Widget {
 	switch v.renderer {
 	case Markdown:
-		return v.markdown.scroll
+		return v.markdown.Widget()
 	case Table, Archive:
 		return v.table
 	case Font:
@@ -707,7 +731,7 @@ func (v *View) drop() {
 		v.picture.SetImage(nil, exif.TopLeft)
 	}
 	v.pages.clear()
-	v.markdown.reset()
+	v.markdown.SetDocument(nil)
 	v.specimen.reset()
 	v.table = nil
 	v.discard(v.shown)

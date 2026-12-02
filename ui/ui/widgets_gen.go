@@ -2067,6 +2067,50 @@ func (b *ClampBuilder) WatchMaximum(get func() int) *ClampBuilder {
 	return b
 }
 
+// CodeLinesBuilder builds a widget.CodeLines.
+type CodeLinesBuilder struct {
+	base[*widget.CodeLines, *CodeLinesBuilder]
+	face render.Font
+	size float64
+}
+
+// CodeLines builds a widget.CodeLines with widget.NewCodeLines.
+func CodeLines(px float64, text *widget.CodeText) *CodeLinesBuilder {
+	b := &CodeLinesBuilder{}
+	b.init(b, func(s *Scope) *widget.CodeLines { return widget.NewCodeLines(s.face(b.face), px, text) })
+	return b
+}
+
+// Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
+func (b *CodeLinesBuilder) Font(face render.Font, sizePx float64) *CodeLinesBuilder {
+	b.face, b.size = face, sizePx
+	return b
+}
+
+// Scheme calls (*widget.CodeLines).SetScheme.
+func (b *CodeLinesBuilder) Scheme(scheme widget.TextScheme) *CodeLinesBuilder {
+	b.do(func(s *Scope, w *widget.CodeLines) { w.SetScheme(scheme) })
+	return b
+}
+
+// WatchScheme re-applies SetScheme with get's value after every update.
+func (b *CodeLinesBuilder) WatchScheme(get func() widget.TextScheme) *CodeLinesBuilder {
+	b.watch(func(w *widget.CodeLines) { w.SetScheme(get()) })
+	return b
+}
+
+// Text calls (*widget.CodeLines).SetText.
+func (b *CodeLinesBuilder) Text(text *widget.CodeText) *CodeLinesBuilder {
+	b.do(func(s *Scope, w *widget.CodeLines) { w.SetText(text) })
+	return b
+}
+
+// WatchText re-applies SetText with get's value after every update.
+func (b *CodeLinesBuilder) WatchText(get func() *widget.CodeText) *CodeLinesBuilder {
+	b.watch(func(w *widget.CodeLines) { w.SetText(get()) })
+	return b
+}
+
 // ColorButtonBuilder builds a widget.ColorButton.
 type ColorButtonBuilder struct {
 	base[*widget.ColorButton, *ColorButtonBuilder]
@@ -6932,6 +6976,12 @@ func (b *RichLabelBuilder) Ink(c render.Color) *RichLabelBuilder {
 	return b
 }
 
+// AccessibleRole calls (*widget.RichLabel).SetAccessibleRole.
+func (b *RichLabelBuilder) AccessibleRole(role widget.Role, level int) *RichLabelBuilder {
+	b.do(func(s *Scope, w *widget.RichLabel) { w.SetAccessibleRole(role, level) })
+	return b
+}
+
 // Alignment calls (*widget.RichLabel).SetAlignment.
 func (b *RichLabelBuilder) Alignment(a render.Alignment) *RichLabelBuilder {
 	b.do(func(s *Scope, w *widget.RichLabel) { w.SetAlignment(a) })
@@ -7001,6 +7051,18 @@ func (b *RichLabelBuilder) MaxWidthChars(n int) *RichLabelBuilder {
 // WatchMaxWidthChars re-applies SetMaxWidthChars with get's value after every update.
 func (b *RichLabelBuilder) WatchMaxWidthChars(get func() int) *RichLabelBuilder {
 	b.watch(func(w *widget.RichLabel) { w.SetMaxWidthChars(get()) })
+	return b
+}
+
+// Runs calls (*widget.RichLabel).SetRuns.
+func (b *RichLabelBuilder) Runs(runs []widget.MarkupRun) *RichLabelBuilder {
+	b.do(func(s *Scope, w *widget.RichLabel) { w.SetRuns(runs) })
+	return b
+}
+
+// WatchRuns re-applies SetRuns with get's value after every update.
+func (b *RichLabelBuilder) WatchRuns(get func() []widget.MarkupRun) *RichLabelBuilder {
+	b.watch(func(w *widget.RichLabel) { w.SetRuns(get()) })
 	return b
 }
 

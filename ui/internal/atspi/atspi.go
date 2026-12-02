@@ -55,6 +55,10 @@ const (
 	roleLabel        uint32 = 29
 	roleLevelBar     uint32 = 103
 	roleList         uint32 = 31
+	roleListItem     uint32 = 32
+	roleParagraph    uint32 = 73
+	roleHeading      uint32 = 83
+	roleDocumentText uint32 = 94
 	roleMenu         uint32 = 33
 	roleNotification uint32 = 101
 	roleChart        uint32 = 80
@@ -122,6 +126,10 @@ var atspiRoles = [...]atspiRoleInfo{
 	widget.RoleChart:        {roleChart, "chart"},
 	widget.RoleRadio:        {roleRadioButton, "radio button"},
 	widget.RoleImage:        {roleImage, "image"},
+	widget.RoleDocument:     {roleDocumentText, "document text"},
+	widget.RoleHeading:      {roleHeading, "heading"},
+	widget.RoleParagraph:    {roleParagraph, "paragraph"},
+	widget.RoleListItem:     {roleListItem, "list item"},
 }
 
 // atspiRoleOf is r's AT-SPI role: its table entry, FILLER for RoleNone.
@@ -619,16 +627,26 @@ func (b *Bridge) buildFrom(w widget.Widget, parent *anode, index int, tr *tree) 
 	st := widget.Describe(w)
 	n := tr.newNode()
 	n.id, n.parent, n.index, n.st, n.w = id, parent, index, st, w
-	n.text = st.Role == widget.RoleLabel || st.Role == widget.RoleEntry || st.Role == widget.RoleTextArea
+	n.text = st.Role == widget.RoleLabel || st.Role == widget.RoleEntry || st.Role == widget.RoleTextArea || st.Role == widget.RoleHeading || st.Role == widget.RoleParagraph
 	n.action = st.Role == widget.RoleButton || st.Role == widget.RoleToggleButton || st.Role == widget.RoleSwitch || st.Role == widget.RoleCheckBox || st.Role == widget.RoleRadio
 	n.value = st.Role == widget.RoleSlider || st.Role == widget.RoleProgressBar
 	tr.nodes[id] = n
-	if c, ok := w.(childser); ok {
-		for i, k := range c.Children() {
-			n.children = append(n.children, b.buildFrom(k, n, i, tr))
-		}
+	for i, k := range accessibleChildren(w) {
+		n.children = append(n.children, b.buildFrom(k, n, i, tr))
 	}
 	return n
+}
+
+// accessibleChildren are w's children as assistive technology reads
+// them: those it stands up for it, else its children in the tree.
+func accessibleChildren(w widget.Widget) []widget.Widget {
+	if p, ok := w.(widget.AccessibleParent); ok {
+		return p.AccessibleChildren()
+	}
+	if c, ok := w.(childser); ok {
+		return c.Children()
+	}
+	return nil
 }
 
 // exportNew collects the nodes of nt that have no tables yet.

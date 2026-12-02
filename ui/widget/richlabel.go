@@ -42,7 +42,10 @@ type RichLabel struct {
 	base     render.Font
 	variants VariantFunc
 	markup   string
-	sizePx   float64
+	// given are the runs SetRuns set, which stand for the markup while
+	// they are not nil.
+	given  []MarkupRun
+	sizePx float64
 	// shapedPx is the font size the runs were shaped at: the cascade's,
 	// else sizePx. Measure re-shapes when the cascade moved it.
 	shapedPx float64
@@ -82,6 +85,11 @@ type RichLabel struct {
 
 	// OnLinkClick fires when a press-release lands on a link run.
 	OnLinkClick func(href string)
+
+	// role and level are what assistive technology reads the label as,
+	// RoleNone for a label (SetAccessibleRole).
+	role  Role
+	level int
 
 	// ell is the truncation mode; fitW the width the shaped runs were
 	// last fitted to, -1 while they hold the whole line.
@@ -138,10 +146,23 @@ func (l *RichLabel) SetVariants(v VariantFunc) {
 // SetMarkup replaces the label markup and invalidates its bounds.
 // Markup ParseMarkup rejects renders literally.
 func (l *RichLabel) SetMarkup(markup string) {
-	if l.markup == markup {
+	if l.markup == markup && l.given == nil {
 		return
 	}
-	l.markup = markup
+	l.markup, l.given = markup, nil
+	l.retext()
+	l.InvalidateLayout()
+}
+
+// SetRuns replaces the label's text with runs, styled text built by the
+// caller rather than markup: nothing is escaped or parsed, and a run with
+// an Href is a link as a markup link is. The label keeps runs, which the
+// caller must not change after; Markup then reads "".
+func (l *RichLabel) SetRuns(runs []MarkupRun) {
+	if runs == nil {
+		runs = []MarkupRun{}
+	}
+	l.markup, l.given = "", runs
 	l.retext()
 	l.InvalidateLayout()
 }
@@ -261,9 +282,13 @@ func (l *RichLabel) styleRestyled(old, new style.Values) {
 // so the pieces' slice is already the visual order. Runs rejected by
 // the parser render literally.
 func (l *RichLabel) retext() {
-	spans, ok := ParseMarkup(l.markup)
-	if !ok {
-		spans = []MarkupRun{{Text: l.markup}}
+	spans := l.given
+	if spans == nil {
+		parsed, ok := ParseMarkup(l.markup)
+		if !ok {
+			parsed = []MarkupRun{{Text: l.markup}}
+		}
+		spans = parsed
 	}
 	l.runs = spans
 	l.fitW = -1
@@ -715,7 +740,7 @@ func (l *RichLabel) measureText(axis Axis, forSize int) Sizes {
 		if width == Unknown {
 			width = l.measureText(Row, Unknown).Nat
 		}
-		if !l.wrap || l.markup == "" || width >= l.natural.W {
+		if !l.wrap || l.text == "" || width >= l.natural.W {
 			return FixedSizes(lineH)
 		}
 		l.reflow(width)
@@ -1179,8 +1204,29 @@ func (l *RichLabel) CursorName() string {
 	return ""
 }
 
-// Role implements Roleer.
-func (l *RichLabel) Role() Role { return RoleLabel }
+// Role implements Roleer: a label, unless SetAccessibleRole named
+// another.
+func (l *RichLabel) Role() Role {
+	if l.role != RoleNone {
+		return l.role
+	}
+	return RoleLabel
+}
+
+// SetAccessibleRole makes the label read to assistive technology as
+// role at level (a heading of a document at its level, a paragraph at
+// 0) rather than as a label; RoleNone restores the label.
+func (l *RichLabel) SetAccessibleRole(role Role, level int) {
+	if l.role == role && l.level == level {
+		return
+	}
+	l.role, l.level = role, level
+	MarkA11yChanged()
+}
+
+// AccessibleLevel implements AccessibleLeveler: the level
+// SetAccessibleRole gave.
+func (l *RichLabel) AccessibleLevel() int { return l.level }
 
 // HitTest returns the label when p is inside its bounds.
 func (l *RichLabel) HitTest(p Point) Widget {

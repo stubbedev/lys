@@ -190,7 +190,7 @@ func loadMarkdown(path string, info Info) (Content, bool) {
 	case !ok:
 		return Content{}, false
 	}
-	return Content{info: info, renderer: Markdown, markdown: markdownHead(text, cut)}, true
+	return Content{info: info, renderer: Markdown, markdown: markdownHead(text, cut, cutNote(cut))}, true
 }
 
 // loadTable reads the CSV or TSV table at path, its first row the

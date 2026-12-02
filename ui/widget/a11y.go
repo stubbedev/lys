@@ -51,6 +51,16 @@ const (
 	RoleRadio
 	// RoleImage is a picture that shows content, named by what it shows.
 	RoleImage
+	// RoleDocument is a document read in place, its headings,
+	// paragraphs and lists its accessible children.
+	RoleDocument
+	// RoleHeading is a heading of a document; A11yState.Level carries
+	// its level.
+	RoleHeading
+	// RoleParagraph is a paragraph of a document.
+	RoleParagraph
+	// RoleListItem is an item of a RoleList.
+	RoleListItem
 )
 
 // String returns the lowercase role name.
@@ -102,6 +112,14 @@ func (r Role) String() string {
 		return "radio-button"
 	case RoleImage:
 		return "image"
+	case RoleDocument:
+		return "document"
+	case RoleHeading:
+		return "heading"
+	case RoleParagraph:
+		return "paragraph"
+	case RoleListItem:
+		return "list-item"
 	default:
 		return "none"
 	}
@@ -158,6 +176,20 @@ func RoleOf(w Widget) Role {
 	return RoleNone
 }
 
+// AccessibleLeveler is a widget with a level assistive technology
+// reads: a heading's, 1 to 6.
+type AccessibleLeveler interface {
+	AccessibleLevel() int
+}
+
+// AccessibleParent is a widget whose children, as assistive technology
+// reads them, are not the children of its tree: a view that paints its
+// content itself and stands up the structure it shows (a document's
+// lists and items) for assistive technology alone.
+type AccessibleParent interface {
+	AccessibleChildren() []Widget
+}
+
 // Expansion is what a disclosure trigger reports of the content it
 // shows and hides: ExpansionNone for a widget that discloses nothing.
 type Expansion uint8
@@ -204,6 +236,8 @@ type A11yState struct {
 	Pressed bool
 	// Expansion is a disclosure trigger's state.
 	Expansion Expansion
+	// Level is a heading's level, 1 to 6; 0 for anything else.
+	Level int
 	// Min, Max, and Value carry the ranged roles (slider, progress
 	// bar); Step is the keyboard increment (slider only, 0 when the
 	// slider divides the range itself).
@@ -261,6 +295,9 @@ func Describe(w Widget) A11yState {
 	if d, ok := w.(a11yDescriber); ok {
 		st.Description = d.a11yDescription()
 	}
+	if l, ok := w.(AccessibleLeveler); ok {
+		st.Level = l.AccessibleLevel()
+	}
 	switch v := w.(type) {
 	case *Label:
 		st.Text = v.Text()
@@ -276,6 +313,9 @@ func Describe(w Widget) A11yState {
 		st.Multiline = true
 		st.Text = v.Text()
 		st.Caret, st.SelStart, st.SelEnd, st.HasSelection = textAreaOffsets(v)
+	case *CodeLines:
+		st.Multiline = true
+		st.Text = v.Text().Text()
 	case *InputOTP:
 		st.Editable = IsEnabled(v)
 		st.Text = v.Code()

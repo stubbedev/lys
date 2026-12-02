@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 	lysinter "github.com/stubbedev/lys/lib/inter"
 	"github.com/stubbedev/lys/lib/render"
+	uidoc "github.com/stubbedev/lys/ui/document"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/ulikunitz/xz"
 	"github.com/ulikunitz/xz/lzma"
@@ -89,84 +91,60 @@ func TestAnSVGDrawingShowsDrawn(t *testing.T) {
 	}
 }
 
-// Markdown's blocks: headings by level, paragraphs joined, items with
-// their markers and nesting, quotes, code and tables as written, rules,
-// and inline emphasis, code, links and images as markup.
-func TestMarkdownLaysOutItsBlocks(t *testing.T) {
-	src := "# Title *one*\n\nSome **bold** and _it_ text\nwrapped `a<b` here.\n\n" +
-		"- first\n  - nested [link](https://x.org)\n3. third\n\n> quoted\n> on\n\n---\n\n```go\nfunc main() {}\n```\n" +
-		"| a | b |\n|---|---|\n\n![a cat](cat.png) snake_case_name ~~gone~~ \\*kept\\* **open"
-	want := []mdBlock{
-		{kind: mdHeading, level: 1, markup: "Title <i>one</i>"},
-		{kind: mdParagraph, markup: "Some <b>bold</b> and <i>it</i> text wrapped <tt>a&lt;b</tt> here."},
-		{kind: mdItem, marker: "•", markup: "first"},
-		{kind: mdItem, level: 1, marker: "•", markup: "nested <u>link</u>"},
-		{kind: mdItem, marker: "3.", markup: "third"},
-		{kind: mdQuote, markup: "quoted on"},
-		{kind: mdRule},
-		{kind: mdCode, markup: "func main() {}"},
-		{kind: mdCode, markup: "| a | b |"},
-		{kind: mdCode, markup: "|---|---|"},
-		{kind: mdParagraph, markup: "<i>a cat</i> snake_case_name <s>gone</s> *kept* <b>open</b>"},
-	}
-	if got := markdownBlocks(src); !slices.Equal(got, want) {
-		t.Errorf("the blocks are\n%+v\nwant\n%+v", got, want)
-	}
-	for _, s := range []string{"**a *b** c*", "[unclosed](", "`open", "*"} {
-		for _, b := range markdownBlocks(s) {
-			if _, ok := widget.ParseMarkup(b.markup); !ok {
-				t.Errorf("%q gives markup %q that does not parse", s, b.markup)
-			}
-		}
-	}
-}
-
-// A Markdown file shows laid out: its heading bold and larger, its
-// items and its code; one that is not text shows its icon.
+// A Markdown file shows in the document view, filling the text box
+// from its top: its heading, paragraph, list and code as blocks. One
+// that is not text shows its icon.
 func TestAMarkdownFileShowsRendered(t *testing.T) {
 	h := newHarness(t)
 	v := h.view(nil)
 	showIn(t, h, v, "README.md", []byte("# Notes\n\nA **strong** point.\n\n- one\n\n```\ncode\n```\n"))
-	labels := treetest.All[*widget.RichLabel](v.Root())
-	if v.Renderer() != Markdown || len(labels) != 4 {
-		t.Fatalf("README.md shows as %v with %d rich labels", v.Renderer(), len(labels))
+	if v.Renderer() != Markdown || v.markdown.Document() == nil {
+		t.Fatalf("README.md shows as %v", v.Renderer())
 	}
-	if labels[0].Markup() != "<b>Notes</b>" || labels[0].Bounds().H <= labels[1].Bounds().H {
-		t.Errorf("the heading shows as %q at %v, want bold and taller than the text at %v", labels[0].Markup(), labels[0].Bounds(), labels[1].Bounds())
+	want := []uidoc.Block{
+		uidoc.Heading{Level: 1, Text: uidoc.Inline{{Text: "Notes"}}},
+		uidoc.Paragraph{Text: uidoc.Inline{{Text: "A "}, {Text: "strong", Style: uidoc.Strong}, {Text: " point."}}},
+		uidoc.List{Tight: true, Items: []uidoc.Item{{Blocks: []uidoc.Block{uidoc.Paragraph{Text: uidoc.Inline{{Text: "one"}}}}}}},
+		uidoc.Code{Text: "code\n"},
 	}
-	if labels[3].Markup() != "<tt>code</tt>" {
-		t.Errorf("the code shows as %q", labels[3].Markup())
+	if got := v.markdown.Document().Blocks(); !reflect.DeepEqual(got, want) {
+		t.Errorf("README.md shows\n%#v\nwant\n%#v", got, want)
 	}
-	if b := v.markdown.scroll.Bounds(); b.W != 320 || b.H != 200 || labels[0].Bounds().Y != b.Y {
-		t.Errorf("the Markdown shows in %v from %v, want the text box from its top", b, labels[0].Bounds())
+	if b := v.markdown.Scroll().Bounds(); b.W != 320 || b.H != 200 || v.markdown.Laid() == 0 {
+		t.Errorf("the Markdown shows in %v, %d rows laid out, want the text box filled", b, v.markdown.Laid())
 	}
 	showIn(t, h, v, "blob.md", []byte("\x00\x01binary"))
-	if v.Renderer() != Icon || len(treetest.All[*widget.RichLabel](v.Root())) != 0 {
+	if v.Renderer() != Icon || v.markdown.Document() != nil {
 		t.Errorf("a binary .md shows as %v", v.Renderer())
 	}
 }
 
 // A cut Markdown head ends at its last whole block: the line cut short
-// goes, and so does a paragraph or quote that may go on; code lines,
-// headings, items and a paragraph closed by a blank line stay. A head
+// goes, and so does a last block the cut may have fallen inside (a
+// paragraph or quote not closed by a blank line, an open fence, a list,
+// a table); headings, closed fences and closed paragraphs stay. A head
 // read whole keeps every block.
 func TestAMarkdownHeadCutsOnABlock(t *testing.T) {
+	heading := uidoc.Heading{Level: 1, Text: uidoc.Inline{{Text: "A"}}}
 	for _, c := range []struct {
 		name, src string
 		cut       bool
-		want      []mdBlock
+		want      []uidoc.Block
 	}{
-		{"open paragraph", "# A\n\npara one\npara go", true, []mdBlock{{kind: mdHeading, level: 1, markup: "A"}}},
-		{"paragraph past a whole line", "# A\n\npara one\n", true, []mdBlock{{kind: mdHeading, level: 1, markup: "A"}}},
-		{"open quote", "- x\n> q\n> r", true, []mdBlock{{kind: mdItem, marker: "•", markup: "x"}}},
-		{"closed paragraph", "para one\n\n# Hea", true, []mdBlock{{kind: mdParagraph, markup: "para one"}}},
-		{"code", "```\nline one\nline t", true, []mdBlock{{kind: mdCode, markup: "line one"}}},
+		{"open paragraph", "# A\n\npara one\npara go", true, []uidoc.Block{heading}},
+		{"paragraph past a whole line", "# A\n\npara one\n", true, []uidoc.Block{heading}},
+		{"open quote", "# A\n> q\n> r", true, []uidoc.Block{heading}},
+		{"closed paragraph", "para one\n\n# Hea", true, []uidoc.Block{uidoc.Paragraph{Text: uidoc.Inline{{Text: "para one"}}}}},
+		{"open fence", "# A\n```\nline one\nline t", true, []uidoc.Block{heading}},
+		{"closed fence", "```\nline one\n```\nnext li", true, []uidoc.Block{uidoc.Code{Text: "line one\n"}}},
+		{"list", "# A\n\n- one\n- two\n\nmore", true, []uidoc.Block{heading}},
+		{"table", "# A\n\n| a |\n| - |\n| 1 |\n| 2", true, []uidoc.Block{heading}},
 		{"one line cut short", "# Heading cut sh", true, nil},
-		{"whole", "# A\n\npara one\npara go", false, []mdBlock{{kind: mdHeading, level: 1, markup: "A"}, {kind: mdParagraph, markup: "para one para go"}}},
+		{"whole", "# A\n\npara one\npara go", false, []uidoc.Block{heading, uidoc.Paragraph{Text: uidoc.Inline{{Text: "para one para go"}}}}},
 	} {
-		got := markdownHead(c.src, c.cut)
-		if !slices.Equal(got.blocks, c.want) || got.more != c.cut {
-			t.Errorf("%s: %q cut %v lays out as %+v more %v, want %+v more %v", c.name, c.src, c.cut, got.blocks, got.more, c.want, c.cut)
+		got, unknown := markdownBlocks(c.src, c.cut)
+		if !reflect.DeepEqual(got, c.want) || len(unknown) != 0 {
+			t.Errorf("%s: %q cut %v lays out as %#v (unknown %v), want %#v", c.name, c.src, c.cut, got, unknown, c.want)
 		}
 	}
 }
@@ -184,17 +162,18 @@ func TestACutMarkdownFileSaysSo(t *testing.T) {
 	if v.Renderer() != Markdown {
 		t.Fatalf("long.md shows as %v", v.Renderer())
 	}
-	labels := treetest.All[*widget.Label](v.markdown.column)
-	if len(labels) == 0 || labels[len(labels)-1].Text() != more {
+	blocks := v.markdown.Document().Blocks()
+	if n := len(blocks); n < 2 || !reflect.DeepEqual(blocks[n-1], uidoc.Note{Text: more}) {
 		t.Fatalf("a Markdown file cut at %d bytes does not end saying %q", TextBytes, more)
 	}
-	rich := treetest.All[*widget.RichLabel](v.markdown.column)
-	if last := rich[len(rich)-1].Markup(); last != strings.TrimSpace(para) {
-		t.Errorf("the cut file's last block is %q, want a whole paragraph", last)
+	if last := blocks[len(blocks)-2]; !reflect.DeepEqual(last, uidoc.Paragraph{Text: uidoc.Inline{{Text: strings.TrimSpace(para)}}}) {
+		t.Errorf("the cut file's last block is %#v, want a whole paragraph", last)
 	}
 	showIn(t, h, v, "short.md", []byte("# Notes\n\n"+para+"\n"))
-	if v.Renderer() != Markdown || shows(v, more) {
-		t.Errorf("a Markdown file read whole shows as %v, saying %q %v", v.Renderer(), more, shows(v, more))
+	for _, b := range v.markdown.Document().Blocks() {
+		if _, ok := b.(uidoc.Note); ok || v.Renderer() != Markdown {
+			t.Errorf("a Markdown file read whole shows as %v, saying %#v", v.Renderer(), b)
+		}
 	}
 }
 

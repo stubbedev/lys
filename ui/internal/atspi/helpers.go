@@ -7,6 +7,7 @@ package atspi
 import (
 	"runtime/debug"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/stubbedev/lys/lib/intconv"
@@ -37,6 +38,15 @@ func (b *Bridge) node(id int32) *anode {
 	c := *n
 	c.parent, c.children = nil, nil
 	return &c
+}
+
+// attributesOf is the object's AT-SPI attributes: a heading's level.
+func (b *Bridge) attributesOf(id int32) map[string]string {
+	attrs := map[string]string{}
+	if n := b.node(id); n != nil && n.st.Level > 0 {
+		attrs["level"] = strconv.Itoa(n.st.Level)
+	}
+	return attrs
 }
 
 // childAt returns the index-th child's reference, or the null

@@ -109,7 +109,7 @@ func (o *accessibleIface) GetRole() uint32                    { return o.b.roleO
 func (o *accessibleIface) GetRoleName() string                { return o.b.roleNameOf(o.id) }
 func (o *accessibleIface) GetLocalizedRoleName() string       { return o.b.roleNameOf(o.id) }
 func (o *accessibleIface) GetState() []uint32                 { return o.b.stateOf(o.id) }
-func (o *accessibleIface) GetAttributes() map[string]string   { return map[string]string{} }
+func (o *accessibleIface) GetAttributes() map[string]string   { return o.b.attributesOf(o.id) }
 func (o *accessibleIface) GetApplication() objRef {
 	return objRef{Name: o.b.name, Path: proto.RootPath}
 }

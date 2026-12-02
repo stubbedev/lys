@@ -4,22 +4,15 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 )
 
-// headingScale is how much larger than the text a heading of each
-// level (from 1) sets.
-var headingScale = [...]float64{1.6, 1.4, 1.2, 1.1, 1, 1}
-
-// What a rendered file sets: a list item's indent per level, how many
-// rows of a table its columns' widths are measured over, and the
-// fewest and most characters a column is wide.
+// What a table sets: how many of its rows its columns' widths are
+// measured over, and the fewest and most characters a column is wide.
 const (
-	itemIndentPx    = 16
 	tableMeasured   = 200
 	columnMinChars  = 4
 	columnMaxChars  = 32
@@ -54,69 +47,6 @@ func newScrolled(class string, spacing int) scrolled {
 func (s scrolled) reset() {
 	s.column.Clear()
 	s.scroll.SetOffset(0, 0)
-}
-
-// showMarkdown lays blocks out in s, text in font at px, its bold and
-// italics in the family's own faces, and note after the last block
-// unless it is "".
-func (s scrolled) showMarkdown(font render.Font, px float64, blocks []mdBlock, note string) {
-	s.reset()
-	variants := app.FontVariantsOf(font)
-	for i := 0; i < len(blocks); i++ {
-		b := blocks[i]
-		if b.kind != mdCode {
-			s.column.Append(markdownBlock(font, px, variants, b), false)
-			continue
-		}
-		code := widget.NewBox(widget.Column, 0, 0)
-		code.AddClass("preview-markdown-code")
-		for ; i < len(blocks) && blocks[i].kind == mdCode; i++ {
-			line := blocks[i].markup
-			if line == "" {
-				line = " "
-			}
-			code.Append(widget.NewRichLabel(font, px, "<tt>"+line+"</tt>", 0), false)
-		}
-		i--
-		s.column.Append(code, false)
-	}
-	if note == "" {
-		return
-	}
-	more := widget.NewLabel(font, px, note, 0)
-	more.AddClass(css.Caption, css.DimLabel)
-	more.SetWrap(true)
-	s.column.Append(more, false)
-}
-
-// markdownBlock is the widget block b shows as, text in font at px,
-// bold and italics in variants.
-func markdownBlock(font render.Font, px float64, variants widget.VariantFunc, b mdBlock) widget.Widget {
-	text := func(markup string, size float64) *widget.RichLabel {
-		l := widget.NewRichLabel(font, size, markup, 0)
-		l.SetVariants(variants)
-		l.SetWrap(true)
-		return l
-	}
-	switch b.kind {
-	case mdHeading:
-		l := text("<b>"+b.markup+"</b>", px*headingScale[b.level-1])
-		l.AddClass("preview-markdown-heading")
-		return l
-	case mdQuote:
-		l := text("<i>"+b.markup+"</i>", px)
-		l.AddClass("preview-markdown-quote", css.DimLabel)
-		return l
-	case mdItem:
-		row := widget.NewBox(widget.Row, int(px/2), 0)
-		row.SetPadding(render.Insets{Left: b.level * itemIndentPx})
-		row.Append(widget.NewLabel(font, px, b.marker, 0), false)
-		row.Append(text(b.markup, px), true)
-		return row
-	case mdRule:
-		return widget.NewSeparator(widget.Horizontal)
-	}
-	return text(b.markup, px)
 }
 
 // showSpecimen sets the font face's specimen in s: its family's name in
