@@ -165,6 +165,19 @@ func (b *Button) click() {
 	}
 }
 
+// hoverState is the :hover and :active a button's own fields declare,
+// read through hoverStateTeller wherever a widget embeds it.
+func (b *Button) hoverState() style.State {
+	var s style.State
+	if b.Hovered {
+		s |= style.Hover
+	}
+	if b.Pressed {
+		s |= style.Active
+	}
+	return s
+}
+
 // SetHovered implements HoverSetter; the hover shade repaints.
 func (b *Button) SetHovered(on bool) {
 	if b.Hovered == on {

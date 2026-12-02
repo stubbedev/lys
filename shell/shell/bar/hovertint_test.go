@@ -36,6 +36,12 @@ func tintBar(t *testing.T, ctx ModuleContext) (*widget.Bar, *trayEntry) {
 	return nil, nil
 }
 
+// settleRoot lays root out at a roomy box so its styles resolve.
+func settleRoot(root widget.Widget) {
+	size := widget.SizeWithin(root, widget.Size{W: tintBarW, H: tintBarH})
+	root.Arrange(render.Rect{W: size.W, H: size.H})
+}
+
 // tintLimit is the most a hover or a press may close of what a bar
 // pixel leaves see-through: a quarter, so the wallpaper still shows.
 func tintLimit(bar render.Color) int { return (255 - int(bar.A())) / 4 }
@@ -122,13 +128,17 @@ func TestBarItemsShareOneHoverAndPressedTint(t *testing.T) {
 
 	task := newTaskButton(ctx, 24, "task-item")
 	taskRoot := widget.NewBox(widget.Row, 0, 0)
+	widget.SetStyleRoot(taskRoot)
 	ctx.Theme.Attach(taskRoot)
 	taskRoot.Append(task, false)
+	settleRoot(taskRoot)
 
 	rig := newDockRigIn(t, ctx, cfg.Dock)
 	dockRoot := widget.NewBox(widget.Row, 0, 0)
+	widget.SetStyleRoot(dockRoot)
 	ctx.Theme.Attach(dockRoot)
 	dockRoot.Append(rig.d.surface, true)
+	settleRoot(dockRoot)
 	entry, ok := rig.d.entries["a"]
 	if !ok {
 		t.Fatal("the dock shows no entry for the pinned app")
