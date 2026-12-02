@@ -1,3 +1,8 @@
+:root {
+  --bar-item-bg-hover: color-mix(in srgb, var(--fg-default) 10%, transparent);
+  --bar-item-bg-pressed: color-mix(in srgb, var(--fg-default) 16%, transparent);
+}
+
 .bar-item {
   opacity: var(--bar-button-opacity);
 }
@@ -30,11 +35,11 @@ button.bar-button:checked {
   filter: brightness(0.95);
 }
 button.bar-button.basic:hover {
-  background-color: color-mix(in srgb, var(--fg-default) 10%, transparent);
+  background-color: var(--bar-item-bg-hover);
   filter: none;
 }
 button.bar-button.basic:checked {
-  background-color: color-mix(in srgb, var(--fg-default) 16%, transparent);
+  background-color: var(--bar-item-bg-pressed);
   filter: none;
 }
 button.bar-button:focus-visible {

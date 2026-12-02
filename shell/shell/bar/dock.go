@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/dockview"
 	"github.com/stubbedev/lys/desktop/shell/layers"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -228,9 +227,6 @@ func newDock(ctx ModuleContext, cfg config.DockConfig, output *app.Output, after
 		},
 	}
 	d.panel = &arrangedBox{Box: dockview.NewPanel(cfg, ctx.Config), arranged: d.arranged}
-	if ctx.Style != nil {
-		d.panel.SetInlineStyle(dockItemShades(*ctx.Style))
-	}
 	d.reveal = widget.NewDrawingArea(revealPx, revealPx)
 	d.reveal.AddClass("dock-reveal")
 	d.reveal.SetVisible(false)
@@ -502,12 +498,6 @@ func dockSlide(edge config.DockEdge) widget.RevealTransition {
 		return widget.RevealSlideLeft
 	}
 	panic(fmt.Sprintf("dock: edge %q has no slide", edge))
-}
-
-// dockItemShades is the panel's inline style naming the hover and
-// pressed backgrounds its entries fade to, the bar buttons' shades.
-func dockItemShades(s barStyle) string {
-	return "--dock-item-bg-hover: " + styling.HexRGBA(s.buttonBgHover) + "; --dock-item-bg-active: " + styling.HexRGBA(s.buttonBgActive) + ";"
 }
 
 // hoverEntry zooms around the app whose entry the pointer entered, and

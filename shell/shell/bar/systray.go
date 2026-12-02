@@ -580,10 +580,6 @@ func (m *systrayModule) newEntry(it sni.Item) *trayEntry {
 	e.slot = widget.NewBox(widget.Row, 0, 0)
 	e.button = widget.NewButton(widgets.Center(widgets.Pin(e.slot, px, px)), 0, 0)
 	e.button.AddClass("systray-item")
-	if m.ctx.Style != nil {
-		e.button.BgHover = m.ctx.Style.buttonBgHover
-		e.button.BgPressed = m.ctx.Style.buttonBgActive
-	}
 	key := it.Key()
 	e.button.OnClick = func() { m.leftClick(key) }
 	e.button.SetOnPointer(func(ev widget.PointerEvent) bool {

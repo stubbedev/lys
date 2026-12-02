@@ -1,6 +1,12 @@
 .systray-item {
   all: unset;
 }
+.systray-item:hover {
+  background-color: var(--bar-item-bg-hover);
+}
+.systray-item:active {
+  background-color: var(--bar-item-bg-pressed);
+}
 .systray-item:not(:first-child) {
   margin-left: calc(var(--systray-item-gap-px) * 1px);
 }

@@ -10,8 +10,6 @@
   border-radius: var(--radius-xl);
   padding: var(--space-xs);
   margin: var(--space-sm);
-  --dock-item-bg-hover: color-mix(in srgb, var(--fg-default) 10%, transparent);
-  --dock-item-bg-active: color-mix(in srgb, var(--fg-default) 16%, transparent);
 }
 
 .dock-item.minimized image {
@@ -23,10 +21,10 @@
   transition: background-color var(--duration-fast);
 }
 
-.dock-item:hover {
-  background-color: var(--dock-item-bg-hover);
+.task-item:hover {
+  background-color: var(--bar-item-bg-hover);
 }
 
-.dock-item:active {
-  background-color: var(--dock-item-bg-active);
+.task-item:active {
+  background-color: var(--bar-item-bg-pressed);
 }

@@ -9,8 +9,9 @@ import (
 
 // barStyle is what the Go-painted surfaces (the dropdown panels, the
 // workspace buttons, the popups) read to match the bar: the resolved
-// palette, the text ink and size, and the dropdown button shades. The
-// bar itself is styled by the app stylesheet (apptheme.Theme); nothing
+// palette and the text ink and size. The bar itself is styled by the
+// app stylesheet (apptheme.Theme), the hover and pressed tints of its
+// buttons, tray items, task entries and dock entries included; nothing
 // here re-derives its cascade.
 type barStyle struct {
 	palette *styling.Palette
@@ -22,9 +23,6 @@ type barStyle struct {
 	// of a group.
 	moduleGap, groupGap int
 	labelPx             float64
-
-	buttonBgHover  render.Color
-	buttonBgActive render.Color
 }
 
 // forModules is the modules' copy: their ink is left to the
@@ -38,29 +36,13 @@ func (s barStyle) forModules() barStyle {
 // pixels (rem base times bar scale, pixels literal) and colors through
 // the token table.
 func computeStyle(cfg *config.Config, palette *styling.Palette) barStyle {
-	bar := cfg.Bar
-	resolve := func(cv config.ColorValue) render.Color {
-		color, ok := styling.ResolveColor(cv, palette)
-		if !ok {
-			return render.Color(0)
-		}
-		return color
-	}
-
-	// The dropdown buttons' hover and active shades deepen the group
-	// background at the button bg opacity.
-	buttonBase := resolve(bar.ButtonGroupBackground)
-	buttonBg := styling.ColorMix(buttonBase, transparentColor, int(bar.ButtonBGOpacity))
-	hoverBase, activeBase := buttonBase, buttonBase
-
+	fg, _ := styling.ResolveColor(mustToken(config.TokenFgDefault), palette)
 	return barStyle{
-		palette:        palette,
-		fg:             resolve(mustToken(config.TokenFgDefault)),
-		moduleGap:      barview.ModuleGap(cfg),
-		groupGap:       barview.GroupGap(cfg),
-		labelPx:        barview.LabelPx(cfg),
-		buttonBgHover:  styling.ColorMix(hoverBase, buttonBg, 50),
-		buttonBgActive: styling.ColorMix(activeBase, buttonBg, 80),
+		palette:   palette,
+		fg:        fg,
+		moduleGap: barview.ModuleGap(cfg),
+		groupGap:  barview.GroupGap(cfg),
+		labelPx:   barview.LabelPx(cfg),
 	}
 }
 
@@ -69,5 +51,3 @@ func computeStyle(cfg *config.Config, palette *styling.Palette) barStyle {
 func mustToken(t config.CssToken) config.ColorValue {
 	return config.ColorValue{Kind: config.ColorToken, Token: t}
 }
-
-var transparentColor = render.Color(0)

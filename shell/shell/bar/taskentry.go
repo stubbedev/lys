@@ -54,18 +54,10 @@ func (h *taskHub) windowTooltip(w taskWindow) string {
 	return h.appName(w.AppID())
 }
 
-// newTaskButton is an entry of px icons in the bar's button colors.
+// newTaskButton is an entry of px icons, tinted under the pointer by
+// the stylesheet as the bar's buttons are.
 func newTaskButton(ctx ModuleContext, px int, class string, marks ...widget.Widget) *dockview.TaskButton {
-	return styledTask(ctx, dockview.NewTaskButton(px, class, ctx.Invoke, marks...))
-}
-
-// styledTask gives b the bar's button hover and press colors.
-func styledTask(ctx ModuleContext, b *dockview.TaskButton) *dockview.TaskButton {
-	if ctx.Style != nil {
-		b.BgHover = ctx.Style.buttonBgHover
-		b.BgPressed = ctx.Style.buttonBgActive
-	}
-	return b
+	return dockview.NewTaskButton(px, class, ctx.Invoke, marks...)
 }
 
 // arrangedBox is a box that hears each layout once its children have

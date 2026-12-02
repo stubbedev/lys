@@ -31,6 +31,14 @@ The class goes on the module's box; its button is `button.bar-button` inside it.
 
 Classes work on any slot, including modules inside groups. A group is addressed by its name as an ID (`#status`).
 
+The basic bar buttons, the tray items, the task entries and the dock entries all tint under the pointer with `--bar-item-bg-hover` and while pressed with `--bar-item-bg-pressed`, translucent shades of the foreground. Override them on `:root` to change every one of those at once:
+
+```css
+:root {
+  --bar-item-bg-hover: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+```
+
 ## Finding selectors
 
 The built-in rules are in lys-desktop's [`styling/css`](https://github.com/stubbedev/lys/tree/main/desktop/styling/css), grouped into tokens, base, primitives, components and modules. They read colors, sizes and spacing from variables; overriding a variable under a narrower selector is the most robust change.
