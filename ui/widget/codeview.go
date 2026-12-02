@@ -1,10 +1,14 @@
 package widget
 
 import (
+	"math"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/stubbedev/lys/lib/render"
+
+	"github.com/stubbedev/lys/ui/internal/style"
 )
 
 // The TextArea's code-view features, GtkSourceView's: a line-number
@@ -227,34 +231,23 @@ func (t *TextArea) drawRow(cv *render.Canvas, r visualRow, line []rune, sh *rend
 		sh.Draw(cv, rowX, baseline, textCol)
 		return
 	}
-	at := r.startCol
-	segment := func(to int, st SchemeStyle) {
-		if to <= at {
-			return
+	spanRow{
+		line: line, from: r.startCol, to: r.endCol, spans: t.hl[r.line].spans, scheme: t.scheme,
+		shaped: sh, x: rowX, baseline: baseline, color: textCol, fade: fade,
+		face: t.schemeFace, px: t.px(), dir: t.dir,
+	}.draw(cv)
+}
+
+// schemeFace is the face a scheme style draws in: its bold or italic
+// variant styled by the cascade when SetVariants gave them, else the
+// text's own.
+func (t *TextArea) schemeFace(st SchemeStyle) render.Font {
+	if (st.Bold || st.Italic) && t.variants != nil {
+		if f := t.variants(st.Bold, st.Italic); f != nil {
+			return styledFaceOf(f, t.style(t), 0, 0)
 		}
-		col := textCol
-		if st.Color != 0 {
-			col = fade(st.Color)
-		}
-		face := t.font()
-		if (st.Bold || st.Italic) && t.variants != nil {
-			if f := t.variants(st.Bold, st.Italic); f != nil {
-				face = styledFaceOf(f, t.style(t), 0, 0)
-			}
-		}
-		x := rowX + int(sh.CaretX(at-r.startCol)+0.5)
-		face.ShapeDir(string(line[at:to]), t.px(), t.dir).Draw(cv, x, baseline, col)
-		at = to
 	}
-	for _, sp := range t.hl[r.line].spans {
-		if sp.End <= r.startCol || sp.Start >= r.endCol {
-			continue
-		}
-		segment(max(sp.Start, r.startCol), SchemeStyle{})
-		st, _ := t.scheme.Style(sp.Class)
-		segment(min(sp.End, r.endCol), st)
-	}
-	segment(r.endCol, SchemeStyle{})
+	return t.font()
 }
 
 // enterIndent is what Enter adds after the newline: the current line's
@@ -290,3 +283,433 @@ func (t *TextArea) revealCaret() {
 
 // appendStyleKids is the text node (styleKids).
 func (t *TextArea) appendStyleKids(buf []Widget) []Widget { return append(buf, &t.text) }
+
+// spanRow is a row of highlighted text to draw: runes [from, to) of
+// line, shaped whole as shaped and drawn from x on baseline, span by
+// span in the scheme's styles and faces, the runes no span styles in
+// color.
+type spanRow struct {
+	line        []rune
+	from, to    int
+	spans       []TextSpan
+	scheme      TextScheme
+	shaped      *render.ShapedText
+	x, baseline int
+	color       render.Color
+	fade        func(render.Color) render.Color
+	face        func(SchemeStyle) render.Font
+	px          float64
+	dir         Direction
+}
+
+func (r spanRow) draw(cv *render.Canvas) {
+	at := r.from
+	segment := func(to int, st SchemeStyle) {
+		if to <= at {
+			return
+		}
+		col := r.color
+		if st.Color != 0 {
+			col = r.fade(st.Color)
+		}
+		x := r.x + int(r.shaped.CaretX(at-r.from)+0.5)
+		r.face(st).ShapeDir(string(r.line[at:to]), r.px, r.dir).Draw(cv, x, r.baseline, col)
+		at = to
+	}
+	for _, sp := range r.spans {
+		if sp.End <= r.from || sp.Start >= r.to {
+			continue
+		}
+		segment(max(sp.Start, r.from), SchemeStyle{})
+		st, _ := r.scheme.Style(sp.Class)
+		segment(min(sp.End, r.to), st)
+	}
+	segment(r.to, SchemeStyle{})
+}
+
+// CodeTabWidth is the columns a tab in code advances to the next stop
+// of.
+const CodeTabWidth = 4
+
+// codeStateEvery is how many lines apart a CodeText keeps its
+// highlighter's state.
+const codeStateEvery = 64
+
+// ExpandTabs appends s to dst as runes, each tab filled with spaces to
+// the next stop of width columns, the columns counted from dst's length
+// on entry.
+func ExpandTabs(dst []rune, s string, width int) []rune {
+	start := len(dst)
+	for _, r := range s {
+		if r != '\t' {
+			dst = append(dst, r)
+			continue
+		}
+		for n := width - (len(dst)-start)%width; n > 0; n-- {
+			dst = append(dst, ' ')
+		}
+	}
+	return dst
+}
+
+// CodeText is a block of code made ready to show, off the loop: its
+// lines found (a newline ending the text ends its last line, and no
+// text is one empty line), the widest line's columns, and, with a
+// highlighter, the state it stands in at every codeStateEvery-th line,
+// so a view styles any line by running the highlighter over fewer than
+// codeStateEvery lines before it.
+type CodeText struct {
+	text string
+	// starts are each line's first byte, and one past the text's end
+	// plus one: line i is text[starts[i] : starts[i+1]-1].
+	starts  []int
+	columns int
+	hl      Highlighter
+	states  []int
+}
+
+// NewCodeText reads text as lines styled by hl, nil for plain text.
+func NewCodeText(text string, hl Highlighter) *CodeText {
+	text = strings.TrimSuffix(text, "\n")
+	c := &CodeText{text: text, hl: hl, starts: []int{0}}
+	for i := range len(text) {
+		if text[i] == '\n' {
+			c.starts = append(c.starts, i+1)
+		}
+	}
+	c.starts = append(c.starts, len(text)+1)
+	var rs []rune
+	state := 0
+	for i := range c.Lines() {
+		rs = c.appendLine(rs[:0], i)
+		c.columns = max(c.columns, len(rs))
+		if hl == nil {
+			continue
+		}
+		if i%codeStateEvery == 0 {
+			c.states = append(c.states, state)
+		}
+		_, state = hl.Highlight(rs, state)
+	}
+	return c
+}
+
+// Lines is how many lines the text has, at least one.
+func (c *CodeText) Lines() int { return len(c.starts) - 1 }
+
+// Columns is the widest line's length in columns, tabs expanded.
+func (c *CodeText) Columns() int { return c.columns }
+
+// Text is the text as given, a newline ending it dropped.
+func (c *CodeText) Text() string { return c.text }
+
+// appendLine appends line i to dst as runes, a carriage return ending
+// it dropped and its tabs expanded.
+func (c *CodeText) appendLine(dst []rune, i int) []rune {
+	return ExpandTabs(dst, strings.TrimSuffix(c.text[c.starts[i]:c.starts[i+1]-1], "\r"), CodeTabWidth)
+}
+
+// codeHeld caps the shaped lines a CodeLines keeps between paints.
+const codeHeld = 256
+
+// codePanStep is how far a wheel step pans a CodeLines sideways.
+const codePanStep = 40
+
+// heldLine is one line a CodeLines shaped: its runes, the highlighter's
+// spans over them, and the line shaped whole in face at px.
+type heldLine struct {
+	line   int
+	runes  []rune
+	spans  []TextSpan
+	shaped *render.ShapedText
+	face   render.Font
+	px     float64
+}
+
+// CodeLines shows a CodeText read-only, as a block of code in a page
+// shows: a line a row in the monospace family (the stylesheet's
+// font-family, else monospace), never wrapping, styled through a
+// TextScheme. Its height is its lines' and is known without shaping
+// one; a paint shapes and highlights only the lines it reaches, so a
+// block of thousands of lines costs what its visible lines cost. It
+// asks for no width: a line wider than the block pans sideways under a
+// horizontal wheel or touchpad, a bar along its foot while the pointer
+// is over it, and up-and-down scrolling goes on to what scrolls the
+// block.
+type CodeLines struct {
+	node
+	face     render.Font
+	sizePx   float64
+	text     *CodeText
+	scheme   TextScheme
+	panX     int
+	panFrac  float64
+	hovered  bool
+	held     []heldLine
+	lexLine  int
+	lexState int
+	runes    []rune
+	// shapes and lexes count the lines shaped and the lines handed to
+	// the highlighter: the work a paint does, which tests gate.
+	shapes, lexes int
+}
+
+// NewCodeLines shows text at px in face's monospace family.
+func NewCodeLines(face render.Font, px float64, text *CodeText) *CodeLines {
+	c := &CodeLines{face: requireFace("widget.NewCodeLines", face), sizePx: px}
+	c.SetText(text)
+	return c
+}
+
+// SetText shows text, nil for one empty line, panned back to its start.
+func (c *CodeLines) SetText(text *CodeText) {
+	if text == nil {
+		text = NewCodeText("", nil)
+	}
+	c.text, c.held, c.panX, c.panFrac = text, c.held[:0], 0, 0
+	c.lexLine, c.lexState = 0, 0
+	c.InvalidateLayout()
+}
+
+// Text is the text shown.
+func (c *CodeLines) Text() *CodeText { return c.text }
+
+// SetScheme colors the highlighter's spans through scheme.
+func (c *CodeLines) SetScheme(scheme TextScheme) {
+	c.scheme = scheme
+	c.Invalidate()
+}
+
+// Shaped is how many lines the view has shaped, and Lexed how many it
+// has handed its highlighter, since it was made.
+func (c *CodeLines) Shaped() int { return c.shapes }
+
+// Lexed is how many lines the view has handed its highlighter.
+func (c *CodeLines) Lexed() int { return c.lexes }
+
+// Pan is how far the lines are panned sideways.
+func (c *CodeLines) Pan() int { return c.panX }
+
+func (c *CodeLines) px() float64 { return fontPx(c.style(c), c.sizePx) }
+
+// family is the family the lines set in: the one the stylesheet
+// declares for the block itself, else monospace, whatever family the
+// text around it inherits.
+func (c *CodeLines) family() string {
+	if v := c.style(c); v.Declares(style.PropFontFamily) {
+		return v.FontFamily
+	}
+	return "monospace"
+}
+
+// faceAt is the family's face at weight, styled by the cascade; the
+// constructor's face when the family resolves to none.
+func (c *CodeLines) faceAt(weight int) render.Font {
+	f := c.face
+	if rf, ok := resolveFace(c.family(), weight, c.face); ok {
+		f = rf
+	}
+	return styledFaceOf(f, c.style(c), weight, int(c.px()))
+}
+
+// schemeFace is the face a scheme style sets in: the family's bold for
+// a bold style, its regular face else.
+func (c *CodeLines) schemeFace(st SchemeStyle) render.Font {
+	if st.Bold {
+		return c.faceAt(weightBold)
+	}
+	return c.faceAt(0)
+}
+
+func (c *CodeLines) lineHeight() int { return c.faceAt(0).Shape("lg", c.px()).LineHeight() }
+
+// Measure asks for no width and for every line's height.
+func (c *CodeLines) Measure(axis Axis, forSize int) Sizes {
+	if s, ok := c.measureHit(axis, forSize); ok {
+		return s
+	}
+	v := c.style(c)
+	return c.measureStore(axis, forSize, measureBox(v, boxOf(v, render.Insets{}), axis, forSize, func(axis Axis, _ int) Sizes {
+		if axis == Row {
+			return Sizes{}
+		}
+		return FixedSizes(c.text.Lines() * c.lineHeight())
+	}))
+}
+
+// Arrange records the block's rect, its pan held within its widest
+// line.
+func (c *CodeLines) Arrange(r render.Rect) {
+	border, _ := boxRects(boxOf(c.style(c), render.Insets{}), r)
+	c.node.Arrange(border)
+	c.panX = min(c.panX, c.panMax())
+}
+
+// content is the box the lines set in.
+func (c *CodeLines) content() render.Rect {
+	b := boxOf(c.style(c), render.Insets{})
+	return b.padding.Shrink(b.border.Shrink(c.bounds))
+}
+
+// panMax is how far the widest line pans: its columns at the width of
+// a digit, less the block's width.
+func (c *CodeLines) panMax() int {
+	col := c.faceAt(0).Shape("0", c.px()).Advance()
+	return max(0, int(math.Ceil(float64(c.text.Columns())*col))-c.content().W)
+}
+
+// line is line i shaped and highlighted, from what the last paints kept
+// when it still holds.
+func (c *CodeLines) line(i int, face render.Font, px float64) *heldLine {
+	for k := range c.held {
+		if h := &c.held[k]; h.line == i && h.face == face && h.px == px {
+			return h
+		}
+	}
+	if len(c.held) >= codeHeld {
+		c.held = append(c.held[:0], c.held[codeHeld/2:]...)
+	}
+	rs := c.text.appendLine(nil, i)
+	c.shapes++
+	c.held = append(c.held, heldLine{line: i, runes: rs, spans: c.spansOf(i, rs), shaped: face.ShapeDirRunes(rs, px, DirectionLTR), face: face, px: px})
+	return &c.held[len(c.held)-1]
+}
+
+// spansOf is line i's spans: the highlighter runs on from where it
+// stands, or from the nearest state kept at or before i when that is
+// nearer.
+func (c *CodeLines) spansOf(i int, rs []rune) []TextSpan {
+	t := c.text
+	if t.hl == nil {
+		return nil
+	}
+	if k := i / codeStateEvery; c.lexLine > i || k*codeStateEvery > c.lexLine {
+		c.lexLine, c.lexState = k*codeStateEvery, t.states[k]
+	}
+	for c.lexLine < i {
+		c.runes = t.appendLine(c.runes[:0], c.lexLine)
+		c.lexes++
+		_, c.lexState = t.hl.Highlight(c.runes, c.lexState)
+		c.lexLine++
+	}
+	c.lexes++
+	spans, end := t.hl.Highlight(rs, c.lexState)
+	c.lexLine, c.lexState = i+1, end
+	return spans
+}
+
+// Paint draws the lines the canvas's clip reaches, panned, and the pan
+// bar while the pointer is over a block that pans.
+func (c *CodeLines) Paint(cv *render.Canvas) {
+	v := c.style(c)
+	if pickc(0, v, style.PropBackgroundColor, 0) != 0 || hasBoxLayers(v) {
+		paintBoxBehind(cv, v, c.bounds, radiusOr(v, 0), borderOf(v), pickc(0, v, style.PropBackgroundColor, 0))
+	}
+	box := c.content()
+	prev := cv.PushClip(box)
+	defer cv.PopClip(prev)
+	shown := cv.UnmapRect(prev.Intersect(cv.MapRect(box)))
+	lineH := c.lineHeight()
+	if lineH <= 0 || shown.Empty() {
+		return
+	}
+	color := textInk(0, v)
+	if st, ok := c.scheme["text"]; ok && st.Color != 0 {
+		color = st.Color
+	}
+	face, px := c.faceAt(0), c.px()
+	first := max(0, (shown.Y-1-box.Y)/lineH)
+	last := min(c.text.Lines()-1, (shown.Y+shown.H+1-box.Y)/lineH)
+	for i := first; i <= last; i++ {
+		h := c.line(i, face, px)
+		y := box.Y + i*lineH
+		baseline := y + int(math.Round(float64(lineH-h.shaped.LineHeight())/2)) + int(math.Round(h.shaped.Ascent()))
+		spanRow{
+			line: h.runes, from: 0, to: len(h.runes), spans: h.spans, scheme: c.scheme,
+			shaped: h.shaped, x: box.X - c.panX, baseline: baseline, color: color,
+			fade: func(col render.Color) render.Color { return col }, face: c.schemeFace, px: px,
+		}.draw(cv)
+	}
+	if most := c.panMax(); c.hovered && most > 0 {
+		track := render.Rect{X: box.X, Y: box.Y + box.H - codeBarPx, W: box.W, H: codeBarPx}
+		thumbW := max(box.W*box.W/(box.W+most), codeBarPx*4)
+		thumbX := track.X + (track.W-thumbW)*c.panX/most
+		cv.RoundedRect(render.Rect{X: thumbX, Y: track.Y, W: thumbW, H: track.H}, codeBarPx/2, scaleAlpha(color, codeBarAlpha))
+	}
+}
+
+// The pan bar: its thickness and how strongly it shows the text color.
+const (
+	codeBarPx    = 4
+	codeBarAlpha = 0.5
+)
+
+// panBy pans the lines dx pixels on, within the widest line.
+func (c *CodeLines) panBy(dx int) {
+	to := min(max(c.panX+dx, 0), c.panMax())
+	if to == c.panX {
+		return
+	}
+	c.panX = to
+	c.Invalidate()
+}
+
+// outer is the nearest widget above the block that scrolls, which takes
+// the up-and-down scrolling.
+func (c *CodeLines) outer() Widget {
+	for p := parentOf(c); p != nil; p = parentOf(p) {
+		if _, ok := p.(ScrollHandler); ok {
+			return p
+		}
+	}
+	return nil
+}
+
+// ScrollBy pans the lines by horizontal wheel steps and hands vertical
+// ones to what scrolls the block.
+func (c *CodeLines) ScrollBy(dx, dy int) {
+	c.panBy(dx * codePanStep)
+	if o, ok := c.outer().(ScrollHandler); ok && dy != 0 {
+		o.ScrollBy(0, dy)
+	}
+}
+
+// ScrollPixels pans the lines by a touchpad's horizontal pixels and
+// hands the vertical ones to what scrolls the block.
+func (c *CodeLines) ScrollPixels(dx, dy float64) {
+	c.panFrac += dx
+	step := int(c.panFrac)
+	c.panFrac -= float64(step)
+	c.panBy(step)
+	if dy == 0 {
+		return
+	}
+	switch o := c.outer().(type) {
+	case PixelScroller:
+		o.ScrollPixels(0, dy)
+	case ScrollHandler:
+		o.ScrollBy(0, int(dy/scrollStepPx))
+	}
+}
+
+// ScrollEnd hands the end of a finger scroll to what scrolls the block,
+// which glides on.
+func (c *CodeLines) ScrollEnd() {
+	if o, ok := c.outer().(ScrollEnder); ok {
+		o.ScrollEnd()
+	}
+}
+
+// SetHovered shows the pan bar while the pointer is over the block.
+func (c *CodeLines) SetHovered(on bool) {
+	if c.hovered != on {
+		c.hovered = on
+		c.Invalidate()
+	}
+}
+
+// HitTest makes the block the leaf the pointer lands on.
+func (c *CodeLines) HitTest(p Point) Widget { return c.HitLeaf(c, p) }
+
+// Role implements Roleer: read-only text of many lines.
+func (c *CodeLines) Role() Role { return RoleTextArea }

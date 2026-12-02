@@ -12,9 +12,11 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
+// CodeLineClass is the class a line of code sets under: the
+// stylesheet's code font.
+const CodeLineClass = "code-view-line"
+
 const (
-	// codeTabWidth is the columns a tab advances to the next stop of.
-	codeTabWidth = 4
 	// codeLineBytes cuts a line longer than this: a pane shows a few
 	// hundred characters of one, and a minified file is one line.
 	codeLineBytes = 4096
@@ -87,14 +89,12 @@ type CodeView struct {
 	bound, fresh, free, spare []*codeRow
 	shown                     []widget.Widget
 	kids                      []widget.Widget
-	// probes carry the roles' classes, so the stylesheet colors them,
-	// gutter measures the gutter's digits, and more says, after the last
-	// line, that the text goes on past what it holds.
-	probes [len(codeRoles)]*widget.Box
+	// scheme reads the roles' colors from the stylesheet, gutter
+	// measures the gutter's digits, and more says, after the last line,
+	// that the text goes on past what it holds.
+	scheme *CodeScheme
 	gutter *widget.Label
 	more   *widget.Label
-	colors [len(codeRoles)]render.Color
-	scheme widget.TextScheme
 	// highlighted counts the lines handed to the highlighter: the work the
 	// tests gate.
 	highlighted int
@@ -114,11 +114,7 @@ type codeRow struct {
 func NewCodeView(font render.Font, px float64) *CodeView {
 	c := &CodeView{font: font, px: px, next: -1}
 	c.AddClass("code-view")
-	for i, r := range codeRoles {
-		c.probes[i] = widget.NewBox(widget.Row, 0, 0)
-		c.probes[i].AddClass(r.class)
-		c.probes[i].SetVisible(false)
-	}
+	c.scheme = NewCodeScheme()
 	c.gutter = widget.NewLabel(font, px, "", 0)
 	c.gutter.AddClass("code-view-gutter")
 	c.gutter.SetVisible(false)
@@ -197,16 +193,7 @@ func (c *CodeView) lineRunes(i int) []rune {
 	if len(s) > codeLineBytes {
 		s = strings.ToValidUTF8(s[:codeLineBytes], "")
 	}
-	c.runes = c.runes[:0]
-	for _, r := range s {
-		if r != '\t' {
-			c.runes = append(c.runes, r)
-			continue
-		}
-		for n := codeTabWidth - len(c.runes)%codeTabWidth; n > 0; n-- {
-			c.runes = append(c.runes, ' ')
-		}
-	}
+	c.runes = widget.ExpandTabs(c.runes[:0], s, widget.CodeTabWidth)
 	return c.runes
 }
 
@@ -231,22 +218,11 @@ func (c *CodeView) lineSpans(i int) ([]rune, []widget.TextSpan) {
 	return rs, spans
 }
 
-// restyle reads the roles' colors from the stylesheet and rebuilds the
-// scheme when the palette changed; true when it did.
+// restyle reads the roles' colors from the stylesheet; true when the
+// palette changed, which binds every row again.
 func (c *CodeView) restyle() bool {
-	var colors [len(codeRoles)]render.Color
-	for i, p := range c.probes {
-		colors[i] = widget.CascadeColor(p)
-	}
-	if colors == c.colors && c.scheme != nil {
+	if _, changed := c.scheme.Read(); !changed {
 		return false
-	}
-	c.colors = colors
-	c.scheme = widget.TextScheme{"def:emphasis": {Italic: true}, "def:strong-emphasis": {Bold: true}}
-	for i, r := range codeRoles {
-		for _, id := range r.ids {
-			c.scheme[id] = widget.SchemeStyle{Color: colors[i], Bold: r.bold && id == r.ids[0], Italic: r.italic}
-		}
 	}
 	c.gen++
 	return true
@@ -277,7 +253,7 @@ func (c *CodeView) appendMarkup(dst []byte, rs []rune, spans []widget.TextSpan) 
 	}
 	for _, sp := range spans {
 		plain(sp.Start)
-		st, ok := c.scheme.Style(sp.Class)
+		st, ok := c.scheme.scheme.Style(sp.Class)
 		if !ok {
 			plain(sp.End)
 			continue
@@ -328,7 +304,7 @@ func (c *CodeView) newRow() *codeRow {
 	r.num.AddClass("code-view-gutter")
 	r.num.SetAlignment(render.AlignEnd)
 	r.code = widget.NewRichLabel(c.font, c.px, "", 0)
-	r.code.AddClass("code-view-line")
+	r.code.AddClass(CodeLineClass)
 	r.code.SetWrap(true)
 	widget.SetParents(c, r.num, r.code)
 	return r
@@ -560,14 +536,11 @@ func (c *CodeView) layoutRows() {
 	c.setKids()
 }
 
-// setKids makes the rows shown and the style probes the view's children:
-// every widget the cascade reaches.
+// setKids makes the rows shown, the scheme's probes and the gutter's
+// measure the view's children: every widget the cascade reaches.
 func (c *CodeView) setKids() {
 	c.kids = append(c.kids[:0], c.shown...)
-	for _, p := range c.probes {
-		c.kids = append(c.kids, p)
-	}
-	c.kids = append(c.kids, c.gutter)
+	c.kids = append(c.kids, c.scheme.Widget(), c.gutter)
 	widget.SetParents(c, c.kids...)
 }
 
@@ -587,8 +560,66 @@ func (c *CodeView) Paint(cv *render.Canvas) {
 	})
 }
 
-// Children are the rows shown and the style probes.
+// Children are the rows shown, the scheme's probes and the gutter's
+// measure.
 func (c *CodeView) Children() []widget.Widget { return c.kids }
 
 // HitTest makes the view the leaf the pointer lands on.
 func (c *CodeView) HitTest(p widget.Point) widget.Widget { return c.HitLeaf(c, p) }
+
+// CodeScheme reads the palette's highlighting roles from the stylesheet
+// into the TextScheme code is colored through: hidden probes carrying
+// each role's class under a code-view node, which the cascade reaches
+// once its widget stands in a tree under the stylesheet. A code view and
+// any other code shown under the same stylesheet color alike through it.
+type CodeScheme struct {
+	box    *widget.Box
+	probes [len(codeRoles)]*widget.Box
+	linked bool
+	colors [len(codeRoles)]render.Color
+	scheme widget.TextScheme
+}
+
+// NewCodeScheme is a scheme not read yet.
+func NewCodeScheme() *CodeScheme {
+	s := &CodeScheme{box: widget.NewBox(widget.Row, 0, 0)}
+	s.box.AddClass("code-view")
+	for i, r := range codeRoles {
+		s.probes[i] = widget.NewBox(widget.Row, 0, 0)
+		s.probes[i].AddClass(r.class)
+		s.probes[i].SetVisible(false)
+		s.box.Append(s.probes[i], false)
+	}
+	return s
+}
+
+// Widget is what to place in the tree for the stylesheet to reach the
+// probes: it shows nothing and takes no room. Hidden itself, it would
+// hide them from the cascade.
+func (s *CodeScheme) Widget() widget.Widget { return s.box }
+
+// Read is the scheme the stylesheet gives now, and whether it changed
+// since the last read.
+func (s *CodeScheme) Read() (widget.TextScheme, bool) {
+	if !s.linked {
+		for _, p := range s.probes {
+			widget.SetParents(s.box, p)
+		}
+		s.linked = true
+	}
+	var colors [len(codeRoles)]render.Color
+	for i, p := range s.probes {
+		colors[i] = widget.CascadeColor(p)
+	}
+	if colors == s.colors && s.scheme != nil {
+		return s.scheme, false
+	}
+	s.colors = colors
+	s.scheme = widget.TextScheme{"def:emphasis": {Italic: true}, "def:strong-emphasis": {Bold: true}}
+	for i, r := range codeRoles {
+		for _, id := range r.ids {
+			s.scheme[id] = widget.SchemeStyle{Color: colors[i], Bold: r.bold && id == r.ids[0], Italic: r.italic}
+		}
+	}
+	return s.scheme, true
+}
