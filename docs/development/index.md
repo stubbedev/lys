@@ -143,6 +143,17 @@ directories and their importers, since those entries decide what their Nix
 packages build from. A regeneration that changes no component's entry plans
 only the repository job.
 
+The weekly `flake-lock-update` workflow never commits to `main` unchecked.
+It runs `nix flake update`, pushes the new `flake.lock` to the
+`flake-lock-update` branch and starts `ci` on it by `workflow_dispatch`, which
+plans every component, so a generated file that follows nixpkgs (hwdata's
+`lib/edid/pnp_gen.go`) fails on the update itself. When that run passes, the
+workflow fast-forwards `main` to the commit it checked; when it fails, `main`
+keeps its `flake.lock` and the workflow's run fails. It dispatches `ci` rather
+than opening a pull request because the repository does not let GitHub
+Actions create pull requests, and a push or pull request made with the
+workflow's token starts no workflow, while a `workflow_dispatch` does.
+
 The repository job also runs `ci/execsites`, which holds every process lys
 starts at runtime to `ci/exec-allowlist.json`. It parses, with `go/parser`
 alone, the Go packages the flake's packages ship (the import closure, from

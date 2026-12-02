@@ -685,6 +685,19 @@ func TestTheRepositorysComponentsAreValid(t *testing.T) {
 	}
 }
 
+func TestAFlakeChangeAffectsEveryComponentOfTheRepository(t *testing.T) {
+	cfg, err := load(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := slices.Sorted(maps.Keys(cfg.Components))
+	for _, changed := range [][]string{{"flake.lock"}, {"flake.nix"}} {
+		if got := affected(cfg.Components, nil, changed, nil); !slices.Equal(got, want) {
+			t.Errorf("affected(%v) = %v, want every component %v, whose dev shells and generated files follow the flake's inputs", changed, got, want)
+		}
+	}
+}
+
 func TestTheRecipeBodyIsTheIndentedLinesUnderItsHeader(t *testing.T) {
 	justfile := "test:\n    go test ./...\n\n    echo done\n# race\nrace:\n    go test -race $X\nbuild:\n    go build\n"
 	if got, want := recipeBody(justfile, "race"), "    go test -race $X\n"; got != want {
