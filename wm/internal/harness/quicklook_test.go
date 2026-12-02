@@ -104,10 +104,10 @@ func TestQuickLookFloatsCentredAboveTheLauncherAndMovesAndResizesThere(t *testin
 	h.Eventually("Quick Look closed", showing(100, 60, launcherColor))
 	again := quickLook(c, "again")
 	c.DispatchUntil("the next Quick Look to map", again.Mapped)
-	if again.Logical != image.Pt(74, 69) {
-		t.Fatalf("the next Quick Look was sized %v, want the 74x69 the last one was left at", again.Logical)
+	if again.Logical != image.Pt(64, 64) {
+		t.Fatalf("the next Quick Look was sized %v, want the 64x64 its client asks for: the size a window was resized to never carries to the next item", again.Logical)
 	}
-	h.Eventually("the next Quick Look where the last one was left", floatingAt("again", image.Rect(68, 28, 142, 97)))
+	h.Eventually("the next Quick Look centred where the last one was left", floatingAt("again", image.Rect(73, 30, 137, 94)))
 	h.Eventually("the next Quick Look over the launcher", showing(100, 60, quickLookColor))
 }
 

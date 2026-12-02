@@ -217,7 +217,7 @@ func near(a, b image.Point, slack int) bool {
 // on the output at the size it asked for, most of the output across for
 // a wide picture; its title strip drags it through lys-wm's interactive
 // move, lys-wm resizes it, its keys step the host and close it, and the
-// next Quick Look opens where and as large as the last was left.
+// next Quick Look frames the item for itself where the last was left.
 func TestQuickLookOnLysWM(t *testing.T) {
 	l := startLiveLook(t)
 	outs, err := lyswm.Outputs()
@@ -309,9 +309,14 @@ func TestQuickLookOnLysWM(t *testing.T) {
 	}
 
 	l.open(path)
-	again := l.window("the next Quick Look", func(w wmipc.Window) bool { return w.Floating && w.Rect.Width > 0 })
-	if got := rectOf(again.Rect); !near(got.Min, left.Min, 2) || !near(got.Max, left.Max, 2) {
-		t.Errorf("the next Quick Look opened at %v, want %v where the last was left", got, left)
+	askedSize := image.Pt(int(asked.Width), int(asked.Height))
+	fitted := func(w wmipc.Window) bool {
+		d := rectOf(w.Rect).Size().Sub(askedSize)
+		return d.X >= 0 && d.Y >= 0 && d.X <= 16 && d.Y <= 16
+	}
+	again := l.window("the next Quick Look", func(w wmipc.Window) bool { return w.Floating && fitted(w) })
+	if got := rectOf(again.Rect); !near(centre(got), centre(left), 2) {
+		t.Errorf("the next Quick Look sits centred at %v, want %v where the last was left", centre(got), centre(left))
 	}
 	l.shoot("3-reopened")
 	l.key(1)

@@ -479,6 +479,20 @@ func (c *Compositor) mapped(t toplevel, id wm.WindowID, swallow bool) (wm.State,
 	}
 	if name, rect, ok := c.recalled(t, d); float && ok {
 		o.Output, o.Workspace, o.Scratchpad, o.Swallow, o.Rect = name, 0, "", 0, rect
+		if t.AppID() != wmipc.QuickLookAppID {
+			return c.wm.Open(id, o)
+		}
+		// Quick Look frames each item for itself: of the remembered
+		// rect only the place carries over, as the centre the last one
+		// was left at, so the client is never configured to the size the
+		// previous item took.
+		opened, err := c.wm.Open(id, o)
+		if err != nil {
+			return wm.State{}, err
+		}
+		size := c.insets(t, &d, opened.LookOf(id), wm.LayerFloating).frameSize(floatSize(t, d.Size.In(c.openingArea(t, o).Size())))
+		at := rect.Min.Add(rect.Size().Sub(size).Div(2))
+		o.Rect = clampInto(image.Rectangle{Min: at, Max: at.Add(size)}, c.usableArea(name))
 		return c.wm.Open(id, o)
 	}
 	if float && o.Workspace == 0 && o.Output == "" && o.Scratchpad == "" && o.Swallow == 0 {
@@ -567,6 +581,17 @@ func (c *Compositor) floatRect(t toplevel, d wm.Decision, insets frameInsets, ar
 		return image.Rectangle{Min: at, Max: at.Add(size)}
 	}
 	return c.centredOn(area, size)
+}
+
+// usableArea is the room a window may take on the output named name,
+// and nothing when that output is gone.
+func (c *Compositor) usableArea(name string) image.Rectangle {
+	for _, o := range c.outputs {
+		if o.Backend().Name() == name {
+			return c.usable[o].Add(o.Position())
+		}
+	}
+	return image.Rectangle{}
 }
 
 func (c *Compositor) centredOn(area image.Rectangle, size image.Point) image.Rectangle {
