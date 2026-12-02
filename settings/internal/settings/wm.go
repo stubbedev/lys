@@ -712,7 +712,7 @@ func wmWindowsPage() pageSpec {
 			wmField("decoration.dim_inactive"), wmField("decoration.dim_strength", fraction, enabledBy("decoration.dim_inactive")),
 		}},
 		sectionSpec{title: "wm-section-focus", rows: wmFields("focus.follows_mouse", "focus.raise_on_hover", "focus.warp_pointer", "focus.on_close", "focus.on_activate")},
-		sectionSpec{title: "wm-section-window-behavior", rows: wmFields("fullscreen.new_window", "hold_opening", "floating.step")},
+		sectionSpec{title: "wm-section-window-behavior", rows: wmFields("fullscreen.new_window", "hold_opening", "floating.step", "floating.popup_windows")},
 		sectionSpec{title: "wm-section-swallow", rows: wmSwallowRows()},
 		sectionSpec{title: "wm-section-titlebars", rows: switchedBy("titlebars.floating", append([]rowSpec{wmField("titlebars.height", softPixels(16, 48)), wmField("titlebars.side", pictureChoice(titlebarSidePictures)), wmField("titlebars.double_click"), wmListRow("titlebars.buttons")},
 			wmFields("titlebars.active.background", "titlebars.active.text", "titlebars.inactive.background", "titlebars.inactive.text",
