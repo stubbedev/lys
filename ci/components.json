@@ -255,6 +255,7 @@
         ["wm-vms-share"],
         ["wm-vms-gpus"],
         ["wm-vms-desktop"],
+        ["wm-vms-desktop-maintenance"],
         ["wm-vms-vkms"],
         ["wm-vms-apps"],
         ["wm-vms-go-tests"]

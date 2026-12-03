@@ -68,6 +68,8 @@
           };
           scripts = [./rtkit.py];
         }
+      ];
+      vms-desktop-maintenance = desktop "desktop-maintenance" [
         (import ./autostart.nix pkgs)
         (import ./upgrade.nix pkgs)
       ];
