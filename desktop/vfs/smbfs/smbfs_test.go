@@ -355,8 +355,8 @@ func TestCloseEndsTheSession(t *testing.T) {
 // however much of the teardown that bound cuts short, and leaves the
 // connection closed.
 func TestCloseGivesUpOnAServerThatStopsAnswering(t *testing.T) {
-	defer func(bound time.Duration) { closeTimeout = bound }(closeTimeout)
-	closeTimeout = 100 * time.Millisecond
+	defer func(bound time.Duration) { vfs.CloseTimeout = bound }(vfs.CloseTimeout)
+	vfs.CloseTimeout = 100 * time.Millisecond
 	for _, stalling := range []struct {
 		name  string
 		cmd   uint16

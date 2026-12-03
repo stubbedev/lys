@@ -23,6 +23,33 @@ type Credentials struct {
 // DialTimeout bounds reaching a server.
 const DialTimeout = 15 * time.Second
 
+// CloseTimeout bounds a connection's teardown, so a server or a device
+// that stops answering holds up nobody closing it. A test shortens it
+// rather than wait it out.
+var CloseTimeout = 5 * time.Second
+
+// CloseWithin runs teardown under CloseTimeout and closes transport
+// once that bound passes, so a connection gives up on a teardown that
+// does not answer, within the bound and with its transport gone. A nil
+// transport is one teardown ends itself, its own bound the only one it
+// needs. The error is teardown's, or context.DeadlineExceeded joined
+// with transport's when the bound came first.
+func CloseWithin(teardown func(context.Context) error, transport func() error) error {
+	ctx, cancel := context.WithTimeout(context.Background(), CloseTimeout)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- teardown(ctx) }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		if transport == nil {
+			return ctx.Err()
+		}
+		return errors.Join(ctx.Err(), transport())
+	}
+}
+
 // Dial reaches addr over TCP within DialTimeout; a server that cannot
 // be reached is an *UnreachableError.
 func Dial(ctx context.Context, addr string) (net.Conn, error) {
