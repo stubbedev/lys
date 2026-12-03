@@ -59,8 +59,13 @@ func lockedError(err error) error {
 // conn is a device's session.
 type conn struct{ s session }
 
-// Close ends the session and releases the device.
-func (c *conn) Close() error { return c.s.Close() }
+// Close ends the session and releases the device, within
+// vfs.CloseTimeout: the session releases the device itself, within its
+// own bound, so the one that stops answering holds up nobody closing
+// it.
+func (c *conn) Close() error {
+	return vfs.CloseWithin(func(context.Context) error { return c.s.Close() }, nil)
+}
 
 // storeName is how a store shows as a folder of the root: its
 // description, else its label, else its number.

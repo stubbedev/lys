@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -108,5 +109,56 @@ func TestADeviceNamesItself(t *testing.T) {
 		if d.Label() != tc.label || d.Camera() != tc.camera || d.Server() != (vfs.Server{Scheme: vfs.MTP, Host: tc.d.Name}) {
 			t.Errorf("%+v names itself %q, camera %v, at %v", tc.d, d.Label(), d.Camera(), d.Server())
 		}
+	}
+}
+
+// hangGuard stops a test waiting on an event the code should have
+// caused.
+const hangGuard = 10 * time.Second
+
+// Close ends the session and releases the device while it answers.
+func TestCloseReleasesTheDevice(t *testing.T) {
+	d, _, c := device(t, ptptest.Options{})
+	if err := c.Close(); err != nil {
+		t.Fatalf("Close = %v, want nil", err)
+	}
+	if !d.Closed() {
+		t.Error("the closed session left the device held")
+	}
+}
+
+// stalling is a session whose teardown never answers.
+type stalling struct {
+	session
+	ran     atomic.Int32
+	started chan struct{}
+	release chan struct{}
+}
+
+func (s *stalling) Close() error {
+	s.ran.Add(1)
+	s.started <- struct{}{}
+	<-s.release
+	return nil
+}
+
+// Close gives up on a session that never answers, within its bound and
+// however much of the release that bound cuts short, one attempt made.
+func TestCloseGivesUpOnASessionThatNeverAnswers(t *testing.T) {
+	defer func(bound time.Duration) { vfs.CloseTimeout = bound }(vfs.CloseTimeout)
+	vfs.CloseTimeout = 100 * time.Millisecond
+	s := &stalling{started: make(chan struct{}, 1), release: make(chan struct{})}
+	defer close(s.release)
+	c := &conn{s: s}
+	if err := c.Close(); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Close of a session that never answers = %v, want %v", err, context.DeadlineExceeded)
+	}
+	select {
+	case <-s.started:
+	case <-time.After(hangGuard):
+		t.Fatal("the session's teardown never ran")
+	}
+	if n := s.ran.Load(); n != 1 {
+		t.Errorf("the session was ended %d times, want once", n)
 	}
 }

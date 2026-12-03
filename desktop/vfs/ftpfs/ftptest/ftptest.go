@@ -33,6 +33,9 @@ type Server struct {
 	tls            *tls.Config
 	ln             net.Listener
 	wg             sync.WaitGroup
+	// quits reports each QUIT a control connection read, and ended each
+	// control connection served to its end.
+	quits, ended chan struct{}
 }
 
 // Start serves root over FTP to user with password on 127.0.0.1 until
@@ -40,7 +43,7 @@ type Server struct {
 // go over TLS once PROT P asks it.
 func Start(t testing.TB, root, user, password string, withTLS bool) *Server {
 	t.Helper()
-	s := &Server{root: root, user: user, password: password}
+	s := &Server{root: root, user: user, password: password, quits: make(chan struct{}, 1), ended: make(chan struct{}, 1)}
 	if withTLS {
 		cert := httptest.NewUnstartedServer(nil)
 		cert.StartTLS()
@@ -70,6 +73,23 @@ func Start(t testing.TB, root, user, password string, withTLS bool) *Server {
 	return s
 }
 
+// nonblocking reports on ch, nil reporting nothing.
+func nonblocking(ch chan struct{}) {
+	if ch == nil {
+		return
+	}
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
+}
+
+// QUITs reports each QUIT the server read.
+func (s *Server) QUITs() <-chan struct{} { return s.quits }
+
+// Ended reports each control connection served to its end.
+func (s *Server) Ended() <-chan struct{} { return s.ended }
+
 // Server is the vfs server that reaches s as user.
 func (s *Server) Server(scheme vfs.Scheme, user string) vfs.Server {
 	host, port, _ := net.SplitHostPort(s.Addr)
@@ -96,6 +116,7 @@ func (s *Server) serve(c net.Conn) {
 		if ss.pasv != nil {
 			_ = ss.pasv.Close()
 		}
+		nonblocking(s.ended)
 	}()
 	ss.reply(220, "ready")
 	for {
@@ -145,6 +166,7 @@ func (ss *session) handle(cmd, arg string) bool {
 		ss.reply(230, "logged in")
 		return true
 	case "QUIT":
+		nonblocking(ss.s.quits)
 		ss.reply(221, "bye")
 		return false
 	}

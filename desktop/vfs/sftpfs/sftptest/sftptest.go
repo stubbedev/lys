@@ -27,9 +27,11 @@ type Server struct {
 	wg   sync.WaitGroup
 	mu   sync.Mutex
 	// logins counts the logins that passed; conns are the connections
-	// open, closed when the test ends.
+	// open, closed when the test ends; ended reports each connection
+	// served to its end.
 	logins int
 	conns  map[net.Conn]bool
+	ended  chan struct{}
 }
 
 // Start serves SFTP to user with password on 127.0.0.1 until the test
@@ -44,7 +46,7 @@ func Start(t testing.TB, user, password string) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{Key: signer.PublicKey(), conns: map[net.Conn]bool{}}
+	s := &Server{Key: signer.PublicKey(), conns: map[net.Conn]bool{}, ended: make(chan struct{}, 1)}
 	config := &ssh.ServerConfig{
 		PasswordCallback: func(meta ssh.ConnMetadata, pw []byte) (*ssh.Permissions, error) {
 			if meta.User() == user && string(pw) == password {
@@ -75,6 +77,7 @@ func Start(t testing.TB, user, password string) *Server {
 				serve(c, config)
 				s.mu.Lock()
 				delete(s.conns, c)
+				nonblocking(s.ended)
 				s.mu.Unlock()
 			})
 		}
@@ -90,6 +93,20 @@ func Start(t testing.TB, user, password string) *Server {
 	})
 	return s
 }
+
+// nonblocking reports on ch, nil reporting nothing.
+func nonblocking(ch chan struct{}) {
+	if ch == nil {
+		return
+	}
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
+}
+
+// Ended reports each connection served to its end.
+func (s *Server) Ended() <-chan struct{} { return s.ended }
 
 // Logins is how many logins passed.
 func (s *Server) Logins() int {

@@ -58,25 +58,56 @@ type conn struct {
 	tls            *tls.Config
 	slots          chan struct{}
 	mu             sync.Mutex
-	idle           []*ftp.ServerConn
+	idle           []control
 	closed         bool
 }
 
+// control is one logged-in control connection and the socket under it,
+// c.tls having wrapped that when the server speaks TLS.
+type control struct {
+	sc  *ftp.ServerConn
+	tcp net.Conn
+}
+
+// quit says goodbye to a control connection, QUIT and its socket's
+// close; a test stalls it rather than a server.
+var quit = func(ctl control) error { return ctl.sc.Quit() }
+
 // dial opens and logs in one control connection.
-func (c *conn) dial(ctx context.Context) (*ftp.ServerConn, error) {
-	opts := []ftp.DialOption{ftp.DialWithContext(ctx), ftp.DialWithDialer(net.Dialer{Timeout: vfs.DialTimeout})}
+func (c *conn) dial(ctx context.Context) (control, error) {
+	dialer := net.Dialer{Timeout: vfs.DialTimeout}
+	// The library keeps its sockets to itself and dials the control
+	// connection plain, TLS only once AUTH TLS answers: the first
+	// connection a dial makes is the control one, and the only one
+	// kept, for a teardown that gives up to close.
+	var tcp net.Conn
+	dial := func(network, address string) (net.Conn, error) {
+		nc, err := dialer.DialContext(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		if tcp == nil {
+			tcp = nc
+			return nc, nil
+		}
+		if c.tls != nil {
+			return tls.Client(nc, c.tls), nil
+		}
+		return nc, nil
+	}
+	opts := []ftp.DialOption{ftp.DialWithContext(ctx), ftp.DialWithDialFunc(dial)}
 	if c.tls != nil {
 		opts = append(opts, ftp.DialWithExplicitTLS(c.tls))
 	}
 	sc, err := vfs.Call(ctx, func() (*ftp.ServerConn, error) { return ftp.Dial(c.srv.Address(), opts...) })
 	if err != nil {
-		return nil, c.connectError(err)
+		return control{}, c.connectError(err)
 	}
 	if _, err := vfs.Call(ctx, func() (struct{}, error) { return struct{}{}, sc.Login(c.user, c.password) }); err != nil {
 		_ = sc.Quit()
-		return nil, c.connectError(err)
+		return control{}, c.connectError(err)
 	}
-	return sc, nil
+	return control{sc: sc, tcp: tcp}, nil
 }
 
 // connectError is why connecting failed, typed.
@@ -97,41 +128,41 @@ func (c *conn) connectError(err error) error {
 
 // get is a control connection to use alone, an idle one or a new one
 // once fewer than maxConns are out.
-func (c *conn) get(ctx context.Context) (*ftp.ServerConn, error) {
+func (c *conn) get(ctx context.Context) (control, error) {
 	select {
 	case c.slots <- struct{}{}:
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return control{}, ctx.Err()
 	}
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
 		<-c.slots
-		return nil, fs.ErrClosed
+		return control{}, fs.ErrClosed
 	}
 	if n := len(c.idle); n > 0 {
-		sc := c.idle[n-1]
+		ctl := c.idle[n-1]
 		c.idle = c.idle[:n-1]
 		c.mu.Unlock()
-		return sc, nil
+		return ctl, nil
 	}
 	c.mu.Unlock()
-	sc, err := c.dial(ctx)
+	ctl, err := c.dial(ctx)
 	if err != nil {
 		<-c.slots
-		return nil, err
+		return control{}, err
 	}
-	return sc, nil
+	return ctl, nil
 }
 
 // put hands a control connection back.
-func (c *conn) put(sc *ftp.ServerConn) {
+func (c *conn) put(ctl control) {
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
-		_ = sc.Quit()
+		_ = quit(ctl)
 	} else {
-		c.idle = append(c.idle, sc)
+		c.idle = append(c.idle, ctl)
 		c.mu.Unlock()
 	}
 	<-c.slots
@@ -139,21 +170,21 @@ func (c *conn) put(sc *ftp.ServerConn) {
 
 // drop lets go of a control connection a failure left in a state
 // nothing can trust.
-func (c *conn) drop(sc *ftp.ServerConn) {
-	_ = sc.Quit()
+func (c *conn) drop(ctl control) {
+	_ = quit(ctl)
 	<-c.slots
 }
 
-// attempt runs fn on sc under ctx: false when ctx ended first, and sc
+// attempt runs fn on ctl under ctx: false when ctx ended first, and ctl
 // is no longer the caller's, dropped once fn is done with it.
-func attempt[T any](ctx context.Context, c *conn, sc *ftp.ServerConn, fn func(*ftp.ServerConn) (T, error)) (T, bool, error) {
+func attempt[T any](ctx context.Context, c *conn, ctl control, fn func(control) (T, error)) (T, bool, error) {
 	type result struct {
 		v   T
 		err error
 	}
 	done := make(chan result, 1)
 	go func() {
-		v, err := fn(sc)
+		v, err := fn(ctl)
 		done <- result{v, err}
 	}()
 	select {
@@ -162,7 +193,7 @@ func attempt[T any](ctx context.Context, c *conn, sc *ftp.ServerConn, fn func(*f
 	case <-ctx.Done():
 		go func() {
 			<-done
-			c.drop(sc)
+			c.drop(ctl)
 		}()
 		var zero T
 		return zero, false, ctx.Err()
@@ -170,31 +201,41 @@ func attempt[T any](ctx context.Context, c *conn, sc *ftp.ServerConn, fn func(*f
 }
 
 // with runs fn on a control connection of its own, under ctx.
-func with[T any](ctx context.Context, c *conn, fn func(*ftp.ServerConn) (T, error)) (T, error) {
-	sc, err := c.get(ctx)
+func with[T any](ctx context.Context, c *conn, fn func(control) (T, error)) (T, error) {
+	ctl, err := c.get(ctx)
 	if err != nil {
 		var zero T
 		return zero, err
 	}
-	v, ours, err := attempt(ctx, c, sc, fn)
+	v, ours, err := attempt(ctx, c, ctl, fn)
 	if ours {
-		c.put(sc)
+		c.put(ctl)
 	}
 	return v, err
 }
 
-// Close quits every control connection.
+// Close quits every idle control connection, within vfs.CloseTimeout:
+// the connections are closed when the bound passes, whether or not the
+// server said goodbye.
 func (c *conn) Close() error {
 	c.mu.Lock()
 	c.closed = true
 	idle := c.idle
 	c.idle = nil
 	c.mu.Unlock()
-	var errs []error
-	for _, sc := range idle {
-		errs = append(errs, sc.Quit())
-	}
-	return errors.Join(errs...)
+	return vfs.CloseWithin(func(context.Context) error {
+		var errs []error
+		for _, ctl := range idle {
+			errs = append(errs, quit(ctl))
+		}
+		return errors.Join(errs...)
+	}, func() error {
+		var errs []error
+		for _, ctl := range idle {
+			errs = append(errs, ctl.tcp.Close())
+		}
+		return errors.Join(errs...)
+	})
 }
 
 // pathErr types what the server answered of op on p.
@@ -230,11 +271,11 @@ func list(sc *ftp.ServerConn, dir string) ([]vfs.Info, error) {
 
 // ReadDir implements vfs.FS.
 func (c *conn) ReadDir(ctx context.Context, dir string) ([]vfs.Info, error) {
-	return with(ctx, c, func(sc *ftp.ServerConn) ([]vfs.Info, error) {
-		if _, err := stat(sc, dir); err != nil {
+	return with(ctx, c, func(ctl control) ([]vfs.Info, error) {
+		if _, err := stat(ctl.sc, dir); err != nil {
 			return nil, pathErr("readdir", dir, err)
 		}
-		infos, err := list(sc, dir)
+		infos, err := list(ctl.sc, dir)
 		return infos, pathErr("readdir", dir, err)
 	})
 }
@@ -259,8 +300,8 @@ func stat(sc *ftp.ServerConn, p string) (vfs.Info, error) {
 
 // Stat implements vfs.FS.
 func (c *conn) Stat(ctx context.Context, p string) (vfs.Info, error) {
-	return with(ctx, c, func(sc *ftp.ServerConn) (vfs.Info, error) {
-		info, err := stat(sc, p)
+	return with(ctx, c, func(ctl control) (vfs.Info, error) {
+		info, err := stat(ctl.sc, p)
 		return info, pathErr("stat", p, err)
 	})
 }
@@ -268,28 +309,28 @@ func (c *conn) Stat(ctx context.Context, p string) (vfs.Info, error) {
 // Open implements vfs.FS: the file read as it comes, holding a control
 // connection until it is closed.
 func (c *conn) Open(ctx context.Context, p string) (vfs.File, error) {
-	sc, err := c.get(ctx)
+	ctl, err := c.get(ctx)
 	if err != nil {
 		return nil, err
 	}
-	resp, ours, err := attempt(ctx, c, sc, func(sc *ftp.ServerConn) (*ftp.Response, error) {
-		if info, err := stat(sc, p); err != nil || info.IsDir {
+	resp, ours, err := attempt(ctx, c, ctl, func(ctl control) (*ftp.Response, error) {
+		if info, err := stat(ctl.sc, p); err != nil || info.IsDir {
 			return nil, errors.Join(err, errors.New("not a file"))
 		}
-		return sc.Retr(p)
+		return ctl.sc.Retr(p)
 	})
 	if err != nil {
 		if ours {
-			c.put(sc)
+			c.put(ctl)
 		}
 		return nil, pathErr("open", p, err)
 	}
-	return &download{c: c, sc: sc, resp: resp}, nil
+	return &download{c: c, ctl: ctl, resp: resp}, nil
 }
 
 type download struct {
 	c    *conn
-	sc   *ftp.ServerConn
+	ctl  control
 	resp *ftp.Response
 	once sync.Once
 	// whole is set once the file was read to its end.
@@ -312,11 +353,11 @@ func (d *download) Close() error {
 		err = d.resp.Close()
 		switch {
 		case err == nil:
-			d.c.put(d.sc)
+			d.c.put(d.ctl)
 		case d.whole:
-			d.c.drop(d.sc)
+			d.c.drop(d.ctl)
 		default:
-			d.c.drop(d.sc)
+			d.c.drop(d.ctl)
 			err = nil
 		}
 	})
@@ -326,25 +367,25 @@ func (d *download) Close() error {
 // Create implements vfs.FS: what is written streams to the server,
 // holding a control connection until it is closed.
 func (c *conn) Create(ctx context.Context, p string) (io.WriteCloser, error) {
-	sc, err := c.get(ctx)
+	ctl, err := c.get(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if _, ours, err := attempt(ctx, c, sc, func(sc *ftp.ServerConn) (struct{}, error) { return struct{}{}, c.free(sc, p) }); err != nil {
+	if _, ours, err := attempt(ctx, c, ctl, func(ctl control) (struct{}, error) { return struct{}{}, c.free(ctl.sc, p) }); err != nil {
 		if ours {
-			c.put(sc)
+			c.put(ctl)
 		}
 		return nil, pathErr("create", p, err)
 	}
 	pr, pw := io.Pipe()
 	u := &upload{pw: pw, done: make(chan error, 1)}
 	go func() {
-		err := sc.Stor(p, pr)
+		err := ctl.sc.Stor(p, pr)
 		_ = pr.CloseWithError(err)
 		if err != nil {
-			c.drop(sc)
+			c.drop(ctl)
 		} else {
-			c.put(sc)
+			c.put(ctl)
 		}
 		u.done <- pathErr("create", p, err)
 	}()
@@ -378,40 +419,40 @@ func (u *upload) Close() error {
 
 // Mkdir implements vfs.FS.
 func (c *conn) Mkdir(ctx context.Context, p string) error {
-	_, err := with(ctx, c, func(sc *ftp.ServerConn) (struct{}, error) {
-		if err := c.free(sc, p); err != nil {
+	_, err := with(ctx, c, func(ctl control) (struct{}, error) {
+		if err := c.free(ctl.sc, p); err != nil {
 			return struct{}{}, pathErr("mkdir", p, err)
 		}
-		return struct{}{}, pathErr("mkdir", p, sc.MakeDir(p))
+		return struct{}{}, pathErr("mkdir", p, ctl.sc.MakeDir(p))
 	})
 	return err
 }
 
 // Rename implements vfs.FS: RNFR and RNTO, once nothing is at to.
 func (c *conn) Rename(ctx context.Context, from, to string) error {
-	_, err := with(ctx, c, func(sc *ftp.ServerConn) (struct{}, error) {
-		if err := c.free(sc, to); err != nil {
+	_, err := with(ctx, c, func(ctl control) (struct{}, error) {
+		if err := c.free(ctl.sc, to); err != nil {
 			return struct{}{}, pathErr("rename", to, err)
 		}
-		return struct{}{}, pathErr("rename", from, sc.Rename(from, to))
+		return struct{}{}, pathErr("rename", from, ctl.sc.Rename(from, to))
 	})
 	return err
 }
 
 // Remove implements vfs.FS.
 func (c *conn) Remove(ctx context.Context, p string) error {
-	_, err := with(ctx, c, func(sc *ftp.ServerConn) (struct{}, error) {
-		info, err := stat(sc, p)
+	_, err := with(ctx, c, func(ctl control) (struct{}, error) {
+		info, err := stat(ctl.sc, p)
 		if err != nil {
 			return struct{}{}, pathErr("remove", p, err)
 		}
 		if info.IsDir {
-			if held, err := list(sc, p); err != nil || len(held) > 0 {
+			if held, err := list(ctl.sc, p); err != nil || len(held) > 0 {
 				return struct{}{}, pathErr("remove", p, errors.Join(err, errors.New("directory not empty")))
 			}
-			return struct{}{}, pathErr("remove", p, sc.RemoveDir(p))
+			return struct{}{}, pathErr("remove", p, ctl.sc.RemoveDir(p))
 		}
-		return struct{}{}, pathErr("remove", p, sc.Delete(p))
+		return struct{}{}, pathErr("remove", p, ctl.sc.Delete(p))
 	})
 	return err
 }

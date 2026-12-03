@@ -86,7 +86,7 @@ func Dial(ctx context.Context, srv vfs.Server, cred vfs.Credentials, trust *vfs.
 		_ = client.Close()
 		return nil, fmt.Errorf("start SFTP on %s: %w", srv, err)
 	}
-	return &conn{ssh: client, c: sf}, nil
+	return &conn{ssh: client, c: sf, tcp: tcp}, nil
 }
 
 func cmpOr(a, b string) string {
@@ -139,14 +139,24 @@ func hostKeyCallback(file string) (ssh.HostKeyCallback, error) {
 	}, nil
 }
 
-// conn is an SFTP session over its SSH connection.
+// conn is an SFTP session over its SSH connection and the connection
+// under that.
 type conn struct {
 	ssh *ssh.Client
 	c   *sftp.Client
+	tcp net.Conn
 }
 
-// Close ends the SFTP session and the SSH connection.
-func (c *conn) Close() error { return errors.Join(c.c.Close(), c.ssh.Close()) }
+// endSession ends the SFTP session and the SSH connection under it; a
+// test stalls it rather than a server.
+var endSession = func(c *sftp.Client, s *ssh.Client) error { return errors.Join(c.Close(), s.Close()) }
+
+// Close ends the SFTP session and the SSH connection, within
+// vfs.CloseTimeout: the connection is closed when the bound passes,
+// whether or not the session let go of it.
+func (c *conn) Close() error {
+	return vfs.CloseWithin(func(context.Context) error { return endSession(c.c, c.ssh) }, c.tcp.Close)
+}
 
 func pathErr(op, p string, err error) error {
 	if err == nil {
