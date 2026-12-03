@@ -10,6 +10,7 @@ import (
 	"net"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/cloudsoda/go-smb2"
 
@@ -43,6 +44,9 @@ const (
 	attributeDirectory  = 0x10
 	oversizedNextOffset = 0xfffffff0
 )
+
+// hangGuard stops a test waiting on an event the code should have caused.
+const hangGuard = 10 * time.Second
 
 func dirEntry(name string, next uint32) []byte {
 	entry := make([]byte, dirEntryHeader, dirEntryHeader+2*len(name))
@@ -92,11 +96,27 @@ func challengeBody() []byte {
 type fake struct {
 	login   uint32
 	listing []byte
+	// stall is a command the server reads and never answers, 0 for none.
+	stall uint16
+	// seen reports each command the server stalled on, and ended each
+	// connection the client closed; nil reports nothing.
+	seen, ended chan struct{}
+}
+
+// notify reports on ch, nil reporting nothing.
+func notify(ch chan struct{}) {
+	if ch == nil {
+		return
+	}
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
 }
 
 // fakeServer negotiates SMB 2.1 and answers every session setup as f
 // says, until the test ends; it reports the logins it refused.
-func fakeServer(t *testing.T, f fake) (vfs.Server, <-chan struct{}) {
+func fakeServer(t *testing.T, f *fake) (vfs.Server, <-chan struct{}) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -123,8 +143,11 @@ func fakeServer(t *testing.T, f fake) (vfs.Server, <-chan struct{}) {
 	return vfs.Server{Scheme: vfs.SMB, User: "ann", Host: host, Port: uint16(n)}, refused
 }
 
-func (f fake) answer(c net.Conn, refused chan<- struct{}) {
-	defer func() { _ = c.Close() }()
+func (f *fake) answer(c net.Conn, refused chan<- struct{}) {
+	defer func() {
+		_ = c.Close()
+		notify(f.ended)
+	}()
 	legs := 0
 	listed := false
 	for {
@@ -178,6 +201,10 @@ func (f fake) answer(c net.Conn, refused chan<- struct{}) {
 		case cmdClose:
 			body = structure(60, 60)
 		case cmdLogoff, cmdTreeDisconnect:
+			if cmd == f.stall {
+				notify(f.seen)
+				continue
+			}
 			body = structure(4, 4)
 		default:
 			return
@@ -206,7 +233,7 @@ func (f fake) answer(c net.Conn, refused chan<- struct{}) {
 // it gives; one that is no SMB server is not.
 func TestARefusedLoginIsAnAuthError(t *testing.T) {
 	for _, status := range []uint32{statusLogonFailure, statusAccountDisabled, statusPasswordExpired} {
-		srv, refused := fakeServer(t, fake{login: status})
+		srv, refused := fakeServer(t, &fake{login: status})
 		_, err := Dial(context.Background(), srv, vfs.Credentials{Password: "wrong"})
 		if !errors.Is(err, vfs.ErrAuth) {
 			t.Errorf("a login refused with %#x: %v, want %v", status, err, vfs.ErrAuth)
@@ -217,7 +244,7 @@ func TestARefusedLoginIsAnAuthError(t *testing.T) {
 			t.Errorf("the login refused with %#x never reached the server", status)
 		}
 	}
-	srv, _ := fakeServer(t, fake{login: 0xC0000001})
+	srv, _ := fakeServer(t, &fake{login: 0xC0000001})
 	if _, err := Dial(context.Background(), srv, vfs.Credentials{Password: "pw"}); err == nil || errors.Is(err, vfs.ErrAuth) {
 		t.Errorf("a server failing the setup otherwise: %v, want an error that is no auth error", err)
 	}
@@ -226,7 +253,7 @@ func TestARefusedLoginIsAnAuthError(t *testing.T) {
 // No user is vfs.ErrAuth before anything is sent; a server nothing
 // listens for, or one that hangs up, is unreachable.
 func TestNoUserAndNoServer(t *testing.T) {
-	srv, refused := fakeServer(t, fake{login: statusLogonFailure})
+	srv, refused := fakeServer(t, &fake{login: statusLogonFailure})
 	srv.User = ""
 	if _, err := Dial(context.Background(), srv, vfs.Credentials{}); !errors.Is(err, vfs.ErrAuth) {
 		t.Errorf("no user: %v, want %v", err, vfs.ErrAuth)
@@ -281,7 +308,7 @@ func TestPathsAndErrorsMapOntoShares(t *testing.T) {
 
 func dialFake(t *testing.T, listing []byte) vfs.Conn {
 	t.Helper()
-	srv, _ := fakeServer(t, fake{login: statusSuccess, listing: listing})
+	srv, _ := fakeServer(t, &fake{login: statusSuccess, listing: listing})
 	c, err := Dial(t.Context(), srv, vfs.Credentials{Password: "pw"})
 	if err != nil {
 		t.Fatal(err)
@@ -303,5 +330,71 @@ func TestReadDirRefusesAnEntryOffsetPastTheResponse(t *testing.T) {
 	infos, err := c.ReadDir(t.Context(), "/docs/sub")
 	if _, ok := errors.AsType[*smb2.InvalidResponseError](err); !ok || infos != nil {
 		t.Fatalf("ReadDir of an entry pointing past the response = %+v, %v; want an invalid response error", infos, err)
+	}
+}
+
+// Close ends the session and its connection while the server answers.
+func TestCloseEndsTheSession(t *testing.T) {
+	f := &fake{login: statusSuccess, ended: make(chan struct{}, 1)}
+	srv, _ := fakeServer(t, f)
+	c, err := Dial(t.Context(), srv, vfs.Credentials{Password: "pw"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Close(); err != nil {
+		t.Fatalf("Close = %v, want nil", err)
+	}
+	select {
+	case <-f.ended:
+	case <-time.After(hangGuard):
+		t.Fatal("the closed session left its connection open")
+	}
+}
+
+// Close gives up on a server that stops answering, within its bound and
+// however much of the teardown that bound cuts short, and leaves the
+// connection closed.
+func TestCloseGivesUpOnAServerThatStopsAnswering(t *testing.T) {
+	defer func(bound time.Duration) { closeTimeout = bound }(closeTimeout)
+	closeTimeout = 100 * time.Millisecond
+	for _, stalling := range []struct {
+		name  string
+		cmd   uint16
+		mount bool
+	}{
+		{"logoff", cmdLogoff, false},
+		{"unmount", cmdTreeDisconnect, true},
+	} {
+		t.Run(stalling.name, func(t *testing.T) {
+			f := &fake{login: statusSuccess, listing: dirEntry("notes.txt", 0), stall: stalling.cmd, seen: make(chan struct{}, 1), ended: make(chan struct{}, 1)}
+			srv, _ := fakeServer(t, f)
+			c, err := Dial(t.Context(), srv, vfs.Credentials{Password: "pw"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stalling.mount {
+				if _, err := c.ReadDir(t.Context(), "/docs"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := c.Close(); !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("Close against a server stalling the %s = %v, want %v", stalling.name, err, context.DeadlineExceeded)
+			}
+			select {
+			case <-f.seen:
+			default:
+				t.Errorf("the server never read the %s", stalling.name)
+			}
+			select {
+			case <-f.seen:
+				t.Errorf("Close sent the %s more than once", stalling.name)
+			default:
+			}
+			select {
+			case <-f.ended:
+			case <-time.After(hangGuard):
+				t.Errorf("Close gave up on the %s but left the connection open", stalling.name)
+			}
+		})
 	}
 }

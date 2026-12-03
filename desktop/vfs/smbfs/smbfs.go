@@ -14,6 +14,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/cloudsoda/go-smb2"
 
@@ -76,6 +77,11 @@ func sessionError(srv vfs.Server, err error) error {
 	return fmt.Errorf("connect to %s: %w", srv, err)
 }
 
+// closeTimeout bounds a connection's teardown, the shares' unmount and
+// the session's logoff, so a server that stops answering holds up
+// nobody closing it. A test shortens it rather than wait it out.
+var closeTimeout = 5 * time.Second
+
 // conn is an SMB session and the shares mounted on it.
 type conn struct {
 	s      *smb2.Session
@@ -83,17 +89,21 @@ type conn struct {
 	shares map[string]*smb2.Share
 }
 
-// Close unmounts the shares and logs off.
+// Close unmounts the shares and logs off, within closeTimeout: the
+// session's TCP connection is closed when the bound passes, whether or
+// not the server answered.
 func (c *conn) Close() error {
+	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
+	defer cancel()
 	c.mu.Lock()
 	shares := c.shares
 	c.shares = map[string]*smb2.Share{}
 	c.mu.Unlock()
 	var errs []error
 	for _, sh := range shares {
-		errs = append(errs, sh.Umount())
+		errs = append(errs, sh.WithContext(ctx).Umount())
 	}
-	return errors.Join(append(errs, c.s.Logoff())...)
+	return errors.Join(append(errs, c.s.WithContext(ctx).Logoff())...)
 }
 
 // split cuts a path into its share and the path within it, "" for the
