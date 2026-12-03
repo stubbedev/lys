@@ -70,21 +70,54 @@ type mount struct {
 	fuse    string
 }
 
-// Start runs the fake monitors and the mount tracker on a private bus.
+// Start runs the fake monitors and the mount tracker on a private bus,
+// each monitor under the name current gvfs gives it.
 func Start(t *testing.T) *GVfs {
 	t.Helper()
-	g := &GVfs{Bus: dbustest.Start(t), FuseRoot: t.TempDir(), monitors: map[string]*monitor{}, refused: map[string]*dbus.Error{}}
-	for _, m := range gvfs.Monitors {
-		mon := &monitor{t: t, gvfs: g, conn: g.Bus.Conn(t), bus: m.BusName}
-		if err := mon.conn.Export(mon, gvfs.MonitorPath, gvfs.MonitorIface); err != nil {
-			t.Fatalf("gvfstest: export %s: %v", m.BusName, err)
-		}
-		if reply, err := mon.conn.RequestName(m.BusName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
-			t.Fatalf("gvfstest: own %s: %v (%v)", m.BusName, reply, err)
-		}
-		g.monitors[m.BusName] = mon
+	exports := make([][]string, len(gvfs.Monitors))
+	for i, m := range gvfs.Monitors {
+		exports[i] = m.BusNames[:1]
 	}
-	conn := g.monitors[gvfs.MTPMonitor].conn
+	return start(t, exports)
+}
+
+// StartNamed runs the fake monitors under the given bus names instead,
+// by kind: a kind answers to the names among them, and a kind with none
+// runs no monitor.
+func StartNamed(t *testing.T, names ...string) *GVfs {
+	t.Helper()
+	exports := make([][]string, len(gvfs.Monitors))
+	for i, m := range gvfs.Monitors {
+		for _, name := range names {
+			if slices.Contains(m.BusNames, name) {
+				exports[i] = append(exports[i], name)
+			}
+		}
+	}
+	return start(t, exports)
+}
+
+// start runs the fake monitors under the bus names exports gives each
+// kind, and the mount tracker beside them.
+func start(t *testing.T, exports [][]string) *GVfs {
+	t.Helper()
+	g := &GVfs{Bus: dbustest.Start(t), FuseRoot: t.TempDir(), monitors: map[string]*monitor{}, refused: map[string]*dbus.Error{}}
+	for _, names := range exports {
+		if len(names) == 0 {
+			continue
+		}
+		mon := &monitor{t: t, gvfs: g, conn: g.Bus.Conn(t), bus: names[0]}
+		if err := mon.conn.Export(mon, gvfs.MonitorPath, gvfs.MonitorIface); err != nil {
+			t.Fatalf("gvfstest: export %s: %v", names[0], err)
+		}
+		for _, name := range names {
+			if reply, err := mon.conn.RequestName(name, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+				t.Fatalf("gvfstest: own %s: %v (%v)", name, reply, err)
+			}
+			g.monitors[name] = mon
+		}
+	}
+	conn := g.Bus.Conn(t)
 	if err := conn.Export(tracker{g}, gvfs.TrackerPath, gvfs.TrackerIface); err != nil {
 		t.Fatalf("gvfstest: export the mount tracker: %v", err)
 	}

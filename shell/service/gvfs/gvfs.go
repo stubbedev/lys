@@ -32,6 +32,10 @@ const (
 	MTPMonitor     = "org.gtk.vfs.MTPVolumeMonitor"
 	GPhoto2Monitor = "org.gtk.vfs.GPhoto2VolumeMonitor"
 
+	// The same monitors as gvfs before its 1.50 rename exported them.
+	MTPMonitorLegacy     = "org.gtk.Private.MTPVolumeMonitor"
+	GPhoto2MonitorLegacy = "org.gtk.Private.GPhoto2VolumeMonitor"
+
 	TrackerName  = "org.gtk.vfs.MountTracker"
 	TrackerPath  = dbus.ObjectPath("/org/gtk/vfs/mounttracker")
 	TrackerIface = TrackerName
@@ -42,21 +46,27 @@ const (
 	ErrFailed = MonitorIface + ".Failed"
 )
 
-// Monitor is one of gvfs's volume monitors, and what its devices are.
+// Monitor is one kind of gvfs volume monitor and the bus names it is
+// exported under, the name current gvfs gives it first.
 type Monitor struct {
-	BusName string
-	Camera  bool
+	BusNames []string
+	Camera   bool
 }
 
 // Monitors are the monitors this package hears: MTP for phones and MTP
 // players, gPhoto2 for cameras.
-var Monitors = []Monitor{{BusName: MTPMonitor}, {BusName: GPhoto2Monitor, Camera: true}}
+var Monitors = []Monitor{
+	{BusNames: []string{MTPMonitor, MTPMonitorLegacy}},
+	{BusNames: []string{GPhoto2Monitor, GPhoto2MonitorLegacy}, Camera: true},
+}
 
 // Volume is one phone or camera a monitor lists: its id in the
-// monitor, its name, and the URI gvfs mounts it as. A mounted volume
-// names the mount, and where gvfsd-fuse put it.
+// monitor, the bus name the monitor answered on, its name, and the URI
+// gvfs mounts it as. A mounted volume names the mount, and where
+// gvfsd-fuse put it.
 type Volume struct {
 	Monitor  Monitor
+	BusName  string
 	ID       string
 	Name     string
 	URI      string
@@ -184,18 +194,40 @@ func New(conn *dbus.Conn) *Client { return &Client{conn: conn} }
 func (c *Client) Volumes(ctx context.Context) ([]Volume, error) {
 	var vols []Volume
 	for _, m := range Monitors {
-		list, err := c.list(ctx, m)
+		name, ok, err := c.busName(ctx, m)
+		if err != nil {
+			return nil, fmt.Errorf("gvfs: finding %s: %w", m.BusNames[0], err)
+		}
+		if !ok {
+			continue
+		}
+		list, err := c.list(ctx, m, name)
 		if err != nil {
 			if dbusx.Unowned(err) {
 				continue
 			}
-			return nil, fmt.Errorf("gvfs: listing %s: %w", m.BusName, err)
+			return nil, fmt.Errorf("gvfs: listing %s: %w", name, err)
 		}
 		vols = append(vols, list...)
 	}
 	slices.SortFunc(vols, func(a, b Volume) int { return strings.Compare(a.Name, b.Name) })
 	c.fusePaths(ctx, vols)
 	return vols, nil
+}
+
+// busName is the first of a monitor's names the bus has an owner for,
+// and whether it has one at all.
+func (c *Client) busName(ctx context.Context, m Monitor) (string, bool, error) {
+	for _, name := range m.BusNames {
+		var owned bool
+		if err := c.conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, name).Store(&owned); err != nil {
+			return "", false, err
+		}
+		if owned {
+			return name, true, nil
+		}
+	}
+	return "", false, nil
 }
 
 // fusePaths fills where the mounted volumes among vols are in the FUSE
@@ -216,13 +248,13 @@ func (c *Client) fusePaths(ctx context.Context, vols []Volume) {
 	}
 }
 
-// list is what one monitor lists: its volumes, each mounted one with
-// its mount.
-func (c *Client) list(ctx context.Context, m Monitor) ([]Volume, error) {
+// list is what the monitor answering on name lists: its volumes, each
+// mounted one with its mount.
+func (c *Client) list(ctx context.Context, m Monitor, name string) ([]Volume, error) {
 	var drives []RemoteDrive
 	var remoteVolumes []RemoteVolume
 	var mounts []RemoteMount
-	if err := c.conn.Object(m.BusName, MonitorPath).CallWithContext(ctx, MonitorIface+".List", 0).Store(&drives, &remoteVolumes, &mounts); err != nil {
+	if err := c.conn.Object(name, MonitorPath).CallWithContext(ctx, MonitorIface+".List", 0).Store(&drives, &remoteVolumes, &mounts); err != nil {
 		return nil, err
 	}
 	vols := make([]Volume, 0, len(remoteVolumes))
@@ -230,7 +262,7 @@ func (c *Client) list(ctx context.Context, m Monitor) ([]Volume, error) {
 		if rv.URI == "" {
 			continue
 		}
-		v := Volume{Monitor: m, ID: rv.ID, Name: rv.Name, URI: rv.URI}
+		v := Volume{Monitor: m, BusName: name, ID: rv.ID, Name: rv.Name, URI: rv.URI}
 		if i := slices.IndexFunc(mounts, func(rm RemoteMount) bool { return rm.VolumeID == rv.ID }); i >= 0 {
 			v.Mounted, v.MountID = true, mounts[i].ID
 		}
@@ -245,7 +277,17 @@ func (c *Client) list(ctx context.Context, m Monitor) ([]Volume, error) {
 func (c *Client) Watch(changed func()) (stop func(), err error) {
 	var stops []func()
 	for _, m := range Monitors {
-		watch, err := c.watch(m, changed)
+		name, ok, err := c.busName(context.Background(), m)
+		if err != nil {
+			for _, stop := range stops {
+				stop()
+			}
+			return nil, fmt.Errorf("gvfs: finding %s: %w", m.BusNames[0], err)
+		}
+		if !ok {
+			name = m.BusNames[0]
+		}
+		watch, err := c.watch(name, changed)
 		if err != nil {
 			for _, stop := range stops {
 				stop()
@@ -261,20 +303,20 @@ func (c *Client) Watch(changed func()) (stop func(), err error) {
 	}, nil
 }
 
-// watch hears one monitor until the returned stop.
-func (c *Client) watch(m Monitor, changed func()) (stop func(), err error) {
-	watch, err := dbusx.WatchSignals(context.Background(), c.conn, dbusx.FromOwner(m.BusName),
-		func(err error) { log.Printf("gvfs: %s: %v", m.BusName, err) },
+// watch hears the monitor answering on name until the returned stop.
+func (c *Client) watch(name string, changed func()) (stop func(), err error) {
+	watch, err := dbusx.WatchSignals(context.Background(), c.conn, dbusx.FromOwner(name),
+		func(err error) { log.Printf("gvfs: %s: %v", name, err) },
 		dbusx.On(VolumeAdded, MonitorPath, func(VolumeSignal, dbus.Sequence) error { changed(); return nil }),
 		dbusx.On(VolumeRemoved, MonitorPath, func(VolumeSignal, dbus.Sequence) error { changed(); return nil }),
 		dbusx.On(MountAdded, MonitorPath, func(MountSignal, dbus.Sequence) error { changed(); return nil }),
 		dbusx.On(MountRemoved, MonitorPath, func(MountSignal, dbus.Sequence) error { changed(); return nil }))
 	if err != nil {
-		return nil, fmt.Errorf("gvfs: watching %s: %w", m.BusName, err)
+		return nil, fmt.Errorf("gvfs: watching %s: %w", name, err)
 	}
 	return func() {
 		if err := watch.Stop(); err != nil {
-			log.Printf("gvfs: stop watching %s: %v", m.BusName, err)
+			log.Printf("gvfs: stop watching %s: %v", name, err)
 		}
 	}, nil
 }
@@ -284,7 +326,7 @@ func (c *Client) watch(m Monitor, changed func()) (stop func(), err error) {
 // its files until it is unlocked and allowed access is vfs.ErrLocked.
 func (c *Client) Mount(ctx context.Context, v Volume) (string, error) {
 	if !v.Mounted {
-		err := c.conn.Object(v.Monitor.BusName, MonitorPath).CallWithContext(ctx, MonitorIface+".VolumeMount", 0, v.ID, "", uint32(0), "").Err
+		err := c.conn.Object(v.BusName, MonitorPath).CallWithContext(ctx, MonitorIface+".VolumeMount", 0, v.ID, "", uint32(0), "").Err
 		if err != nil {
 			return "", mountError(v, err)
 		}
@@ -377,7 +419,7 @@ func (c *Client) Unmount(ctx context.Context, v Volume) error {
 	if !v.Mounted {
 		return nil
 	}
-	err := c.conn.Object(v.Monitor.BusName, MonitorPath).CallWithContext(ctx, MonitorIface+".MountUnmount", 0, v.MountID, "", uint32(0), "").Err
+	err := c.conn.Object(v.BusName, MonitorPath).CallWithContext(ctx, MonitorIface+".MountUnmount", 0, v.MountID, "", uint32(0), "").Err
 	if err != nil && !dbusx.Gone(err) {
 		return fmt.Errorf("gvfs: unmounting %s: %w", v.Name, err)
 	}

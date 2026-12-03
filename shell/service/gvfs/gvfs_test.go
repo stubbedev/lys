@@ -55,6 +55,14 @@ func byName(t *testing.T, vols []gvfs.Volume, name string) gvfs.Volume {
 	return vols[i]
 }
 
+// monitorName is the pre-rename bus name of v's kind.
+func monitorName(v gvfs.Volume) string {
+	if v.Camera() {
+		return gvfs.GPhoto2MonitorLegacy
+	}
+	return gvfs.MTPMonitorLegacy
+}
+
 // A phone and a camera are listed, each with the server gvfs mounts it
 // as; a bus whose monitors nobody runs lists nothing.
 func TestVolumesListsThePhonesAndCameras(t *testing.T) {
@@ -81,6 +89,72 @@ func TestVolumesWithoutMonitorsListsNothing(t *testing.T) {
 	vols, err := c.Volumes(t.Context())
 	if err != nil || len(vols) != 0 {
 		t.Errorf("without a monitor: %v, %v", vols, err)
+	}
+}
+
+// An older gvfs exports its monitors under their pre-rename names, and
+// the phone and camera on it are listed and mounted all the same.
+func TestVolumesListsPreRenameMonitors(t *testing.T) {
+	g := gvfstest.StartNamed(t, gvfs.MTPMonitorLegacy, gvfs.GPhoto2MonitorLegacy)
+	g.Add(t, gvfs.MTPMonitorLegacy, phoneName, phone)
+	g.Add(t, gvfs.GPhoto2MonitorLegacy, camName, camera)
+	c := gvfs.New(g.Client(t))
+	vols := volumes(t, c)
+	if len(vols) != 2 {
+		t.Fatalf("listed %v, want the phone and the camera", vols)
+	}
+	p, cam := byName(t, vols, phoneName), byName(t, vols, camName)
+	if p.Camera() || !cam.Camera() {
+		t.Errorf("camera flags: %s %v, %s %v", p.Name, p.Camera(), cam.Name, cam.Camera())
+	}
+	for _, v := range vols {
+		if want := monitorName(v); v.BusName != want {
+			t.Errorf("%s answers on %s, want %s", v.Name, v.BusName, want)
+		}
+	}
+	if at, err := c.Mount(t.Context(), p); err != nil || !strings.HasPrefix(at, g.FuseRoot) {
+		t.Errorf("mounting a phone of an older gvfs: %q, %v", at, err)
+	}
+}
+
+// A bus exporting both names of a monitor lists its device once.
+func TestVolumesUsesOneNameWhenBothAreExported(t *testing.T) {
+	g := gvfstest.StartNamed(t,
+		gvfs.MTPMonitor, gvfs.MTPMonitorLegacy,
+		gvfs.GPhoto2Monitor, gvfs.GPhoto2MonitorLegacy)
+	g.Add(t, gvfs.MTPMonitor, phoneName, phone)
+	g.Add(t, gvfs.GPhoto2Monitor, camName, camera)
+	vols := volumes(t, gvfs.New(g.Client(t)))
+	if len(vols) != 2 {
+		t.Fatalf("listed %v, want the phone and the camera once each", vols)
+	}
+	if got, want := byName(t, vols, phoneName).BusName, gvfs.MTPMonitor; got != want {
+		t.Errorf("the phone answers on %s, want %s", got, want)
+	}
+	if got, want := byName(t, vols, camName).BusName, gvfs.GPhoto2Monitor; got != want {
+		t.Errorf("the camera answers on %s, want %s", got, want)
+	}
+}
+
+// A bus exporting neither name of a monitor lists nothing, and watches
+// nothing, without failing.
+func TestVolumesWithoutEitherMonitorNameListsNothing(t *testing.T) {
+	g := gvfstest.StartNamed(t)
+	c := gvfs.New(g.Client(t))
+	vols, err := c.Volumes(t.Context())
+	if err != nil || len(vols) != 0 {
+		t.Errorf("without a monitor name: %v, %v", vols, err)
+	}
+	changed := make(chan struct{}, 1)
+	stop, err := c.Watch(func() { changed <- struct{}{} })
+	if err != nil {
+		t.Fatalf("watch: %v", err)
+	}
+	defer stop()
+	select {
+	case <-changed:
+		t.Error("a bus exporting neither monitor name reported a change")
+	case <-time.After(quietWindow):
 	}
 }
 
