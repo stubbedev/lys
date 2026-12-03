@@ -212,6 +212,18 @@ func TestASleepThePlatformNeverEnteredDeepInSaysSo(t *testing.T) {
 	}
 }
 
+func TestASleepOnAMachineWithNoIdleDriverSaysWhyItCouldNotGoDeep(t *testing.T) {
+	r := night(0, sleep.NoIdleDriver(), sleep.Drew(1400))
+	_, body := sleepreport.Message(r)
+	want := i18n.T("battery-sleep-no-idle-body", i18n.Str("watts", "1.4"), i18n.Str("hours", "8.0"))
+	if body != want {
+		t.Errorf("body %q, want %q: a machine whose CPUs have no idle driver did not fail to go deep", body, want)
+	}
+	if body == i18n.T("battery-sleep-never-deep-body", i18n.Str("watts", "1.4"), i18n.Str("hours", "8.0")) {
+		t.Error("a machine with no idle driver is reported as one that tried and failed")
+	}
+}
+
 func TestAWakeNoSourceAccountsForIsToldOf(t *testing.T) {
 	named := night(0, sleep.Measured(0.4), sleep.Drew(1400))
 	named.Wake = sleep.Woken("PNP0C0D:00")

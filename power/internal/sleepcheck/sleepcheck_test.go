@@ -420,6 +420,42 @@ func TestAWakeNoEventAndNoSourceAccountsForIsSaidSo(t *testing.T) {
 	}
 }
 
+func TestASleepOnMachinesWithNoIdleDriverSaysSo(t *testing.T) {
+	before := snap(slept, 0, 50_000_000)
+	before.Idle = &Idle{Driver: "none"}
+	after := snap(slept.Add(3*time.Hour), 0, 49_990_000)
+	after.Idle = &Idle{Driver: "none"}
+	r := Assess(before, after)
+	if r.Depth.Kind() != sleep.DepthNoIdleDriver {
+		t.Fatalf("a sleep on a machine whose CPUs have no idle driver reads %s, want no idle driver", r.Depth)
+	}
+	if share, measured := r.Depth.Share(); measured || share != 0 {
+		t.Errorf("the verdict reads a share of %v (%v), want none", share, measured)
+	}
+}
+
+func TestASleepOnMachinesWithAnIdleDriverIsJudgedByItsCounters(t *testing.T) {
+	before := snap(slept, 0, 50_000_000)
+	before.Idle = &Idle{Driver: "intel_idle", States: 4}
+	after := snap(slept.Add(3*time.Hour), 0, 49_990_000)
+	after.Idle = &Idle{Driver: "intel_idle", States: 4}
+	if r := Assess(before, after); r.Depth.Kind() != sleep.DepthNeverDeep {
+		t.Errorf("a sleep on a machine with an idle driver reads %s, want never deep", r.Depth)
+	}
+	moved := snap(slept.Add(3*time.Hour), uint64((3 * time.Hour).Microseconds()), 49_990_000)
+	moved.Idle = &Idle{Driver: "intel_idle", States: 4}
+	if r := Assess(before, moved); r.Depth.Kind() != sleep.DepthDeep {
+		t.Errorf("a deep sleep on a machine with an idle driver reads %s, want deep", r.Depth)
+	}
+}
+
+func TestASleepWhoseIdleDriverWasNotReadIsJudgedByItsCounters(t *testing.T) {
+	r := Assess(snap(slept, 0, 50_000_000), snap(slept.Add(3*time.Hour), 0, 49_990_000))
+	if r.Depth.Kind() == sleep.DepthNoIdleDriver {
+		t.Errorf("a sleep with no idle reading reads %s, want a verdict its counters alone decide", r.Depth)
+	}
+}
+
 func TestAWakeWithNoSourceBeforeItsCountersWereReadIsNotAccountedFor(t *testing.T) {
 	before := snap(slept, 0, 50_000_000)
 	before.Wakeups = nil
@@ -646,20 +682,21 @@ func TestProbeReadsTheSubstatesBesideTheCounters(t *testing.T) {
 func TestProbeReadsTheCountersTheMachineHas(t *testing.T) {
 	sys, supplies := t.TempDir(), t.TempDir()
 	write(t, sys, map[string]string{
-		lpitPath:                             "123456\n",
-		slpS0Path:                            "999\n",
-		s0ixBlockPath:                        lunarLakeS0ixBlocker(0, 3, 0, 1200, 7, 0, 0),
-		"class/wakeup/wakeup0/name":          "PNP0C0D:00\n",
-		"class/wakeup/wakeup0/wakeup_count":  "2\n",
-		"class/wakeup/wakeup1/name":          "0000:00:14.0\n",
-		"class/wakeup/wakeup1/wakeup_count":  "7\n",
-		"firmware/acpi/interrupts/gpe6D":     "      12      12         disabled     unmasked\n",
-		"firmware/acpi/interrupts/gpe6E":     " 582311  582311  EN     enabled      unmasked\n",
-		"firmware/acpi/interrupts/gpe6F":     "       1       1         disabled     unmasked\n",
-		"firmware/acpi/interrupts/gpe_all":   " 582326  582326\n",
-		"firmware/acpi/interrupts/sci":       " 582326  582326\n",
-		"firmware/acpi/interrupts/sci_not":   "    272     272\n",
-		"firmware/acpi/interrupts/ff_rt_clk": "      5       5     STS disabled     unmasked\n",
+		lpitPath:                                    "123456\n",
+		slpS0Path:                                   "999\n",
+		s0ixBlockPath:                               lunarLakeS0ixBlocker(0, 3, 0, 1200, 7, 0, 0),
+		"class/wakeup/wakeup0/name":                 "PNP0C0D:00\n",
+		"class/wakeup/wakeup0/wakeup_count":         "2\n",
+		"class/wakeup/wakeup1/name":                 "0000:00:14.0\n",
+		"class/wakeup/wakeup1/wakeup_count":         "7\n",
+		"firmware/acpi/interrupts/gpe6D":            "      12      12         disabled     unmasked\n",
+		"firmware/acpi/interrupts/gpe6E":            " 582311  582311  EN     enabled      unmasked\n",
+		"firmware/acpi/interrupts/gpe6F":            "       1       1         disabled     unmasked\n",
+		"firmware/acpi/interrupts/gpe_all":          " 582326  582326\n",
+		"firmware/acpi/interrupts/sci":              " 582326  582326\n",
+		"firmware/acpi/interrupts/sci_not":          "    272     272\n",
+		"firmware/acpi/interrupts/ff_rt_clk":        "      5       5     STS disabled     unmasked\n",
+		"devices/system/cpu/cpuidle/current_driver": "none\n",
 	})
 	write(t, supplies, map[string]string{"BAT0/type": "Battery", "BAT0/energy_now": "41000000\n", "AC/type": "Mains", "AC/online": "0\n"})
 	got, err := Probe{Sys: sys, Supply: supply.Supply{Dir: supplies}}.Snapshot(slept)
@@ -670,6 +707,7 @@ func TestProbeReadsTheCountersTheMachineHas(t *testing.T) {
 		At: slept, OnBattery: true, Residency: &Residency{CounterLPIT, 123456}, Energy: new(uint64(41000000)),
 		Wakeups: map[string]uint64{"PNP0C0D:00": 2, "0000:00:14.0": 7},
 		GPEs:    map[string]uint64{"gpe6D": 12, "gpe6E": 582311, "gpe6F": 1},
+		Idle:    &Idle{Driver: "none"},
 		S0ixBlocks: map[string]uint64{
 			"XHCI_PGD0_PG_STS": 0, "Memory": 3, "PSF0": 0, "XHCI_D3_STS": 1200, "USB3_PLL_OFF_STS": 7,
 			"D2D_NOC_DISP_EDP_QACTIVE_REQ_STS_31": 0, "Int_Timer_SS_Wake5_STS": 0,

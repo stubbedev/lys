@@ -85,6 +85,7 @@ battery-sleep-drained-body = It drew { $watts } W over { $hours } h asleep, only
 battery-sleep-blocked = Kept from deep sleep by { $sources }
 battery-sleep-blocked-more = Kept from deep sleep by { $sources } and { $more } more; lys-power status lists them all
 battery-sleep-never-deep-body = It drew { $watts } W over { $hours } h asleep without ever entering the deepest sleep state.
+battery-sleep-no-idle-body = It drew { $watts } W over { $hours } h asleep, and could not have gone deeper: the CPUs have no idle state below hlt, so the processor never reaches a deep state until a kernel with an idle driver for it boots.
 battery-sleep-woken = Woken by { $sources }
 battery-sleep-woken-unaccounted = It woke with no accounted wakeup source
 battery-paused = Paused on battery

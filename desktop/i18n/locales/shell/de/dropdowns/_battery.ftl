@@ -85,6 +85,7 @@ battery-sleep-drained-body = Er zog { $watts } W über { $hours } h Schlaf, davo
 battery-sleep-blocked = Vom Tiefschlaf abgehalten durch { $sources }
 battery-sleep-blocked-more = Vom Tiefschlaf abgehalten durch { $sources } und { $more } weitere; lys-power status listet alle auf
 battery-sleep-never-deep-body = Er zog { $watts } W über { $hours } h Schlaf, ohne je den tiefsten Schlafzustand zu erreichen.
+battery-sleep-no-idle-body = Er zog { $watts } W über { $hours } h Schlaf und hätte nicht tiefer gehen können: Die CPUs haben keinen Ruhezustand unterhalb von hlt, der Prozessor erreicht also keinen tiefen Zustand, bis ein Kernel mit einem passenden Idle-Treiber startet.
 battery-sleep-woken = Geweckt durch { $sources }
 battery-sleep-woken-unaccounted = Geweckt, ohne dass eine gezählte Quelle es erklärt
 battery-paused = Im Akkubetrieb pausiert

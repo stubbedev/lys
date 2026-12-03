@@ -45,9 +45,10 @@ const (
 	DepthNeverDeep
 	DepthShallow
 	DepthDeep
+	DepthNoIdleDriver
 )
 
-var depthNames = [...]string{DepthUnmeasured: "unmeasured", DepthNeverDeep: "never deep", DepthShallow: "shallow", DepthDeep: "deep"}
+var depthNames = [...]string{DepthUnmeasured: "unmeasured", DepthNeverDeep: "never deep", DepthShallow: "shallow", DepthDeep: "deep", DepthNoIdleDriver: "no idle driver"}
 
 func (k DepthKind) String() string {
 	if int(k) >= len(depthNames) {
@@ -94,12 +95,23 @@ func NeverDeep(substates ...string) Depth {
 	return Depth{kind: DepthNeverDeep, substates: orNil(slices.Clone(substates))}
 }
 
+// NoIdleDriver is the depth of a sleep on a machine whose CPUs have no idle
+// driver: they never enter a state deeper than hlt, so the package cannot
+// reach a deep state and the platform can never enter S0ix. That is not a
+// platform that tried and failed, and it is not an unmeasured sleep either:
+// nothing can go deep until an idle driver registers, which is a firmware
+// setting rather than anything a sleep can change.
+func NoIdleDriver() Depth { return Depth{kind: DepthNoIdleDriver} }
+
 // Kind is the depth's verdict.
 func (d Depth) Kind() DepthKind { return d.kind }
 
 // Share is the share of the sleep spent in the deepest state, and whether
-// the sleep was measured at all.
-func (d Depth) Share() (float64, bool) { return d.share, d.kind != DepthUnmeasured }
+// the sleep was measured at all: a machine with no idle driver has no share
+// to give, since nothing could have gone deep however long it slept.
+func (d Depth) Share() (float64, bool) {
+	return d.share, d.kind != DepthUnmeasured && d.kind != DepthNoIdleDriver
+}
 
 // Substates are the deep substates the platform tried during a never-deep
 // sleep and reached none of, and none where it names none: the system
@@ -119,9 +131,12 @@ func ParseDepth(name string, share float64, substates []string) (Depth, error) {
 		}
 		return Unmeasured(), nil
 	}
-	for _, k := range []DepthKind{DepthNeverDeep, DepthShallow, DepthDeep} {
+	for _, k := range []DepthKind{DepthNeverDeep, DepthShallow, DepthDeep, DepthNoIdleDriver} {
 		if name != k.String() {
 			continue
+		}
+		if k == DepthNoIdleDriver {
+			return NoIdleDriver(), nil
 		}
 		d := Measured(share)
 		if k == DepthNeverDeep {

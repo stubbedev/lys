@@ -74,6 +74,7 @@ battery-sleep-drained-body = Hij verbruikte { $watts } W gedurende { $hours } u 
 battery-sleep-blocked = Uit de diepe slaap gehouden door { $sources }
 battery-sleep-blocked-more = Uit de diepe slaap gehouden door { $sources } en { $more } andere; lys-power status toont ze allemaal
 battery-sleep-never-deep-body = Hij verbruikte { $watts } W gedurende { $hours } u slaap zonder ooit de diepste slaapstand te bereiken.
+battery-sleep-no-idle-body = Hij verbruikte { $watts } W gedurende { $hours } u slaap en kon niet dieper: de CPU's hebben geen slaapstand onder hlt, dus de processor bereikt pas een diepe stand als een kernel met een idle-stuurprogramma start.
 battery-sleep-woken = Gewekt door { $sources }
 battery-sleep-woken-unaccounted = Werd wakker zonder een getelde bron die het verklaart
 battery-paused = Gepauzeerd op batterij

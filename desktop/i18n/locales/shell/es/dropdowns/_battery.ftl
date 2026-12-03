@@ -85,6 +85,7 @@ battery-sleep-drained-body = Consumió { $watts } W durante { $hours } h de repo
 battery-sleep-blocked = Impidió el reposo profundo: { $sources }
 battery-sleep-blocked-more = Impidió el reposo profundo: { $sources } y { $more } más; lys-power status los muestra todos
 battery-sleep-never-deep-body = Consumió { $watts } W durante { $hours } h de reposo sin llegar nunca al estado de reposo más profundo.
+battery-sleep-no-idle-body = Consumió { $watts } W durante { $hours } h de reposo y no podía ir más allá: las CPU no tienen un estado de reposo por debajo de hlt, así que el procesador no alcanza un estado profundo hasta arrancar con un controlador de inactividad.
 battery-sleep-woken = Lo despertó: { $sources }
 battery-sleep-woken-unaccounted = Se despertó sin ninguna fuente contabilizada que lo explique
 battery-paused = En pausa con batería

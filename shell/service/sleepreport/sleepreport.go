@@ -104,8 +104,11 @@ func drained(r sleep.Report, milliwatts uint64) string {
 		i18n.Str("hours", strconv.FormatFloat(r.Asleep().Hours(), 'f', 1, 64)),
 	}
 	share, _ := r.Depth.Share()
-	if r.Depth.Kind() == sleep.DepthNeverDeep {
+	switch r.Depth.Kind() {
+	case sleep.DepthNeverDeep:
 		return i18n.T("battery-sleep-never-deep-body", args...)
+	case sleep.DepthNoIdleDriver:
+		return i18n.T("battery-sleep-no-idle-body", args...)
 	}
 	return i18n.T("battery-sleep-drained-body", append(args, i18n.Str("percent", strconv.FormatFloat(share*100, 'f', 0, 64)))...)
 }

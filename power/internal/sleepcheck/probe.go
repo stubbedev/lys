@@ -26,6 +26,8 @@ const (
 	lpmStatusPath   = "kernel/debug/pmc_core/substate_status_registers"
 	wakeupClassDir  = "class/wakeup"
 	acpiGPEDir      = "firmware/acpi/interrupts"
+	cpuidleDir      = "devices/system/cpu/cpuidle"
+	cpuidleCPUDir   = "devices/system/cpu/cpu0/cpuidle"
 )
 
 // acpiGPECollective are the rows of the ACPI GPE listing that count every
@@ -63,6 +65,9 @@ func (p Probe) Snapshot(at time.Time) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	if s.GPEs, err = p.gpes(); err != nil {
+		return Snapshot{}, err
+	}
+	if s.Idle, err = p.idle(); err != nil {
 		return Snapshot{}, err
 	}
 	if s.Substates, err = p.substates(); err != nil {
@@ -133,6 +138,22 @@ func (p Probe) wakeups() (map[string]uint64, error) {
 		counts[strings.TrimSpace(string(name))] += n
 	}
 	return counts, nil
+}
+
+func (p Probe) idle() (*Idle, error) {
+	dir := filepath.Join(p.Sys, cpuidleDir)
+	raw, err := os.ReadFile(filepath.Join(dir, "current_driver"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", filepath.Join(dir, "current_driver"), err)
+	}
+	states, err := os.ReadDir(filepath.Join(p.Sys, cpuidleCPUDir))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("reading %s: %w", filepath.Join(p.Sys, cpuidleCPUDir), err)
+	}
+	return &Idle{Driver: strings.TrimSpace(string(raw)), States: len(states)}, nil
 }
 
 func (p Probe) gpes() (map[string]uint64, error) {

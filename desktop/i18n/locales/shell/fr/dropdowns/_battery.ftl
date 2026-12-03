@@ -85,6 +85,7 @@ battery-sleep-drained-body = Elle a tiré { $watts } W pendant { $hours } h de v
 battery-sleep-blocked = Empêchée de dormir profondément par { $sources }
 battery-sleep-blocked-more = Empêchée de dormir profondément par { $sources } et { $more } autres ; lys-power status les liste tous
 battery-sleep-never-deep-body = Elle a tiré { $watts } W pendant { $hours } h de veille sans jamais atteindre l’état de veille le plus profond.
+battery-sleep-no-idle-body = Elle a tiré { $watts } W pendant { $hours } h de veille et n’aurait pas pu descendre plus bas : les processeurs n’ont aucun état d’inactivité sous hlt, donc le processeur n’atteint un état profond qu’une fois démarré avec un pilote d’inactivité.
 battery-sleep-woken = Réveillée par { $sources }
 battery-sleep-woken-unaccounted = Réveillée sans aucune source comptée pour l’expliquer
 battery-paused = En pause sur batterie

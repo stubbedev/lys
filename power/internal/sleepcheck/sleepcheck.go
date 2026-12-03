@@ -57,6 +57,16 @@ type LPMStatus struct {
 	Set   []string
 }
 
+// Idle is what the CPUs' idle driver offers: the driver the kernel
+// registered, which is "none" where nothing registered, and the number of
+// idle states the first CPU offers, which is none without a driver.
+// Without one, cores never go deeper than hlt, the package never reaches a
+// deep state and the platform cannot enter S0ix at all.
+type Idle struct {
+	Driver string
+	States int
+}
+
 // Snapshot is the machine at one moment. Residency and Energy are nil
 // where the platform has no such counter; Energy is in µWh. Wakeups maps
 // each wakeup source to its wakeup count, GPEs each ACPI general purpose
@@ -74,6 +84,7 @@ type Snapshot struct {
 	Energy       *uint64
 	Wakeups      map[string]uint64
 	GPEs         map[string]uint64
+	Idle         *Idle
 	Substates    *Substates
 	S0ixBlocks   map[string]uint64
 	S0ixFailures []S0ixFailure
@@ -211,6 +222,9 @@ func depthOf(before, after Snapshot, asleep time.Duration) (sleep.Depth, bool) {
 	if measured && share > 0 {
 		return sleep.Measured(share), true
 	}
+	if noIdleDriver(before.Idle, after.Idle) {
+		return sleep.NoIdleDriver(), true
+	}
 	if depth, judged := substateDepth(before.Substates, after.Substates, asleep); judged {
 		return depth, true
 	}
@@ -218,6 +232,16 @@ func depthOf(before, after Snapshot, asleep time.Duration) (sleep.Depth, bool) {
 		return sleep.Measured(0), true
 	}
 	return sleep.Unmeasured(), false
+}
+
+// noIdleDriver is whether neither snapshot's kernel had an idle driver for
+// its CPUs: with none, a core never leaves hlt, so the package cannot reach
+// a deep state however long the machine sleeps and the sleep is not one the
+// platform failed to go deep in. An idle driver that appeared or went away
+// across the sleep judges nothing, and so does a machine that publishes no
+// cpuidle state at all.
+func noIdleDriver(before, after *Idle) bool {
+	return before != nil && after != nil && before.Driver == "none" && after.Driver == "none"
 }
 
 // substateCounters is whether the platform publishes substate residencies in
