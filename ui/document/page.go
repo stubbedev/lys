@@ -1,6 +1,7 @@
 package document
 
 import (
+	"image"
 	"math"
 	"strconv"
 
@@ -251,9 +252,9 @@ func scaleOf(kind textKind) float64 {
 }
 
 // estimate is row r's height at content width w before it is laid out:
-// a code block's and a rule's exactly, text's from its runes at the mean
-// character width, a table row's from its fullest cell in its narrowest
-// column.
+// a code block's and a rule's exactly, a picture's from its pixels'
+// size, text's from its runes at the mean character width, a table
+// row's from its fullest cell in its narrowest column.
 func (m metrics) estimate(r row, w int) int {
 	cw := float64(max(1, w-m.left(r)))
 	lines := func(runes int, width, scale float64) int {
@@ -268,6 +269,12 @@ func (m metrics) estimate(r row, w int) int {
 		h = m.codeFirst + (c.text.Lines()-1)*m.codeLine
 	case ruleRow:
 		h = m.lineH
+	case pictureRow:
+		if c.image != nil {
+			h = pictureHeight(c.size, cw)
+			break
+		}
+		h = lines(r.runes, cw, 1) * m.lineH
 	case tableRow:
 		narrowest := 1.0
 		for _, s := range c.columns.shares {
@@ -277,6 +284,15 @@ func (m metrics) estimate(r row, w int) int {
 		h = lines(r.runes, float64(max(1, int(narrowest*cw)-pad)), 1)*m.lineH + pad
 	}
 	return m.gap(r) + h
+}
+
+// pictureHeight is how tall a picture of size shows at width, its
+// aspect ratio kept.
+func pictureHeight(size image.Point, width float64) int {
+	if size.X <= 0 || size.Y <= 0 {
+		return 1
+	}
+	return max(1, int(math.Round(width*float64(size.Y)/float64(size.X))))
 }
 
 // estimateTotal is the document's estimated height at width w.
@@ -488,6 +504,8 @@ func (p *page) layoutRow(i int) {
 		l.a11y = append(l.a11y, l.code)
 	case ruleRow:
 		l.height = m.lineH
+	case pictureRow:
+		p.layoutPicture(l, c, x0, cw)
 	case tableRow:
 		p.layoutCells(l, c, x0, cw)
 	}
@@ -527,14 +545,41 @@ func (p *page) layoutCells(l *layout, c tableRow, x0, cw int) {
 	l.height = max(l.height, p.m.lineH+2*pad)
 }
 
-// markerText is a list item's marker, and cellText a table cell's; they
-// lay out as text rows do but are no rows of their own.
+// layoutPicture lays a picture out across cw from x0: its pixels at the
+// width with their aspect ratio, named to assistive technology by its
+// description, or its description alone when it could not be loaded.
+func (p *page) layoutPicture(l *layout, c pictureRow, x0, cw int) {
+	if c.image == nil {
+		lab := p.label(c.text, pictureText{}, false)
+		l.height = lab.Measure(widget.Column, cw).Nat
+		l.parts = append(l.parts, part{w: lab, at: render.Rect{X: x0, W: cw, H: l.height}})
+		l.a11y = append(l.a11y, lab)
+		return
+	}
+	h := pictureHeight(c.size, float64(cw))
+	im := widget.NewImage(c.image)
+	im.SetScale(widget.ImageFit)
+	if c.description != "" {
+		im.SetAccessibleName(c.description)
+	}
+	widget.SetParents(p, im)
+	l.height = h
+	l.parts = append(l.parts, part{w: im, at: render.Rect{X: x0, W: cw, H: h}})
+	l.a11y = append(l.a11y, im)
+}
+
+// markerText is a list item's marker, cellText a table cell's and
+// pictureText a picture's description's; they lay out as text rows do
+// but are no rows of their own.
 type markerText struct{}
 
 type cellText struct{ header bool }
 
-func (markerText) textKind() {}
-func (cellText) textKind()   {}
+type pictureText struct{}
+
+func (markerText) textKind()  {}
+func (cellText) textKind()    {}
+func (pictureText) textKind() {}
 
 // label is a wrapping label of runs styled as kind, dim in a quote,
 // parented at once so the stylesheet reaches it before it measures. A
@@ -547,6 +592,9 @@ func (p *page) label(runs []widget.MarkupRun, kind textKind, quoted bool) *widge
 		l.AddClass(p.class+"-heading", p.class+"-h"+strconv.Itoa(k.level))
 		l.SetAccessibleRole(widget.RoleHeading, k.level)
 	case paragraphText:
+		l.AddClass(p.class + "-paragraph")
+		l.SetAccessibleRole(widget.RoleParagraph, 0)
+	case pictureText:
 		l.AddClass(p.class + "-paragraph")
 		l.SetAccessibleRole(widget.RoleParagraph, 0)
 	case noteText:

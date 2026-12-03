@@ -767,7 +767,9 @@ func (v *View) discard(c Content) {
 			log.Printf("preview: closing an unshown video: %v", err)
 		}
 	}
-	if free := c.picture.free; free != nil {
-		render.Retire(free)
+	for _, free := range []func(){c.picture.free, c.markdown.free} {
+		if free != nil {
+			render.Retire(free)
+		}
 	}
 }

@@ -7,9 +7,15 @@ import (
 	"fmt"
 	"image"
 	"log"
+	"net/url"
 	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/stubbedev/lys/lib/exif"
+	"github.com/stubbedev/lys/lib/render"
+	uidoc "github.com/stubbedev/lys/ui/document"
 
 	"github.com/stubbedev/lys/desktop/imagedecode"
 )
@@ -25,6 +31,93 @@ type Memory struct {
 // anyPicture is the type of a picture whose format is not known yet,
 // which names the picture icon.
 const anyPicture = "image/*"
+
+// markdownPictures decodes the pictures a Markdown file shows, from the
+// folder the file is in, within the pictures' budget: one off the loop
+// with the file itself, so the document it makes holds them.
+type markdownPictures struct {
+	ctx  context.Context
+	dir  string
+	pics *Pictures
+	free []func()
+}
+
+// resolve fills in the pixels of the pictures in blocks, in place,
+// those of the blocks the quotes and lists in them hold too, leaving a
+// picture it cannot have its description alone.
+func (m *markdownPictures) resolve(blocks []uidoc.Block) {
+	for i, b := range blocks {
+		switch b := b.(type) {
+		case uidoc.Picture:
+			b.Image, b.Size = m.load(b.Destination)
+			blocks[i] = b
+		case uidoc.Quote:
+			m.resolve(b.Blocks)
+		case uidoc.List:
+			for _, item := range b.Items {
+				m.resolve(item.Blocks)
+			}
+		}
+	}
+}
+
+// load decodes the picture destination names in the folder the Markdown
+// file is in: nil and no size for one this preview does not read (a
+// destination with a scheme, which it never fetches) and for one that
+// does not decode.
+func (m *markdownPictures) load(destination string) (image.Image, image.Point) {
+	path := localPicture(m.dir, destination)
+	if path == "" {
+		return nil, image.Point{}
+	}
+	need, err := imagedecode.DecodeBytes(path)
+	if err != nil {
+		return nil, image.Point{}
+	}
+	c := m.pics.hold(m.ctx, Info{Type: anyPicture}, path, need, func() exif.Orientation { return imagedecode.Orientation(path) }, func() (imagedecode.Decoded, error) {
+		return imagedecode.OpenOffHeap(&m.pics.mem, path)
+	})
+	if c.renderer != Image || c.picture.img == nil {
+		return nil, image.Point{}
+	}
+	if c.picture.free != nil {
+		m.free = append(m.free, c.picture.free)
+	}
+	return c.picture.img, c.picture.size
+}
+
+// release lets go of the pictures decoded, once nothing draws them.
+func (m *markdownPictures) release() {
+	release := slices.Clip(m.free)
+	m.free = nil
+	render.Retire(func() {
+		for _, free := range release {
+			free()
+		}
+	})
+}
+
+// localPicture is the path destination names in the folder dir, "" for
+// a destination that is no local file: one with a scheme (an http or
+// data URL, say), which a preview never fetches.
+func localPicture(dir, destination string) string {
+	if destination == "" || strings.HasPrefix(destination, "//") {
+		return ""
+	}
+	path := destination
+	if u, err := url.Parse(destination); err == nil {
+		if u.Scheme != "" {
+			return ""
+		}
+		if u.Path != "" {
+			path = u.Path
+		}
+	}
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(dir, path)
+}
 
 // loadPicture decodes the picture at path whole within the budget, an
 // animated GIF, APNG or AVIF as every frame of its animation, in the

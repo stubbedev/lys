@@ -1,6 +1,10 @@
 package preview
 
 import (
+	"fmt"
+	"image"
+	"math"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -11,6 +15,8 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 	gast "github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/text"
+
+	"github.com/stubbedev/lys/desktop/shell/treetest"
 )
 
 // in is inline content of plain text.
@@ -50,7 +56,12 @@ func TestMarkdownMapsOntoTheDocument(t *testing.T) {
 		{"a link", "[text](https://x.org)\n", []uidoc.Block{uidoc.Paragraph{Text: uidoc.Inline{link("text", "https://x.org")}}}},
 		{"an autolink", "<https://a.org> <me@x.org>\n", []uidoc.Block{uidoc.Paragraph{Text: uidoc.Inline{link("https://a.org", "https://a.org"), {Text: " "}, link("me@x.org", "mailto:me@x.org")}}}},
 		{"a bare link", "see https://b.org now\n", []uidoc.Block{uidoc.Paragraph{Text: uidoc.Inline{{Text: "see "}, link("https://b.org", "https://b.org"), {Text: " now"}}}}},
-		{"an image", "![a cat](cat.png)\n", []uidoc.Block{uidoc.Paragraph{Text: uidoc.Inline{{Text: "a cat", Target: uidoc.Image{Destination: "cat.png"}}}}}},
+		{"an image", "![a cat](cat.png)\n", []uidoc.Block{uidoc.Picture{Destination: "cat.png", Text: uidoc.Inline{{Text: "a cat"}}}}},
+		{"an image in a line", "see ![a cat](cat.png) here\n", []uidoc.Block{uidoc.Paragraph{Text: uidoc.Inline{
+			{Text: "see "}, {Text: "a cat", Target: uidoc.Image{Destination: "cat.png"}}, {Text: " here"},
+		}}}},
+		{"an image described in emphasis", "![*a cat*](cat.png)\n", []uidoc.Block{uidoc.Picture{Destination: "cat.png", Text: uidoc.Inline{{Text: "a cat", Style: uidoc.Emphasis}}}}},
+		{"an image in a quote", "> ![a cat](cat.png)\n", []uidoc.Block{uidoc.Quote{Blocks: []uidoc.Block{uidoc.Picture{Destination: "cat.png", Text: uidoc.Inline{{Text: "a cat"}}}}}}},
 		{"a quote", "> said\n", []uidoc.Block{uidoc.Quote{Blocks: []uidoc.Block{para("said")}}}},
 		{"a rule", "a\n\n***\n", []uidoc.Block{para("a"), uidoc.Rule{}}},
 		{"an indented code block", "    code\n    more\n", []uidoc.Block{uidoc.Code{Text: "code\nmore\n"}}},
@@ -242,6 +253,8 @@ func textsOf(dst []string, bs []uidoc.Block) []string {
 			inline(b.Text)
 		case uidoc.Paragraph:
 			inline(b.Text)
+		case uidoc.Picture:
+			inline(b.Text)
 		case uidoc.Quote:
 			dst = textsOf(dst, b.Blocks)
 		case uidoc.List:
@@ -295,4 +308,152 @@ func FuzzMarkdownMaps(f *testing.F) {
 			}
 		}
 	})
+}
+
+// markdownFiles writes files beside one another in a folder of their
+// own, a Markdown file among them, and shows it: pictures a Markdown
+// file names are read from the folder the file is in.
+func showMarkdownDir(t *testing.T, h *harness, v *View, doc string, files map[string][]byte) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, data := range files {
+		writeFile(t, filepath.Join(dir, name), data)
+	}
+	path := writeFile(t, filepath.Join(dir, "README.md"), []byte(doc))
+	h.show(v, path)
+	lay(v.Root())
+	return path
+}
+
+// A Markdown picture shows the picture itself: decoded through the
+// pictures' budget, laid out at the page's width with its aspect ratio,
+// its description its alt text. An image within a line keeps its
+// description there, and one whose file is missing, unreadable or past
+// the budget shows its description alone.
+func TestAMarkdownPictureShowsThePicture(t *testing.T) {
+	h := newHarness(t)
+	v := h.view(nil)
+	showMarkdownDir(t, h, v, "# Notes\n\n![a cat](cat.png)\n", map[string][]byte{"cat.png": pngData(t, gradient(160, 90))})
+	blocks := v.markdown.Document().Blocks()
+	if n := len(blocks); n != 2 {
+		t.Fatalf("the Markdown lays out as %#v", blocks)
+	}
+	pic, ok := blocks[1].(uidoc.Picture)
+	if !ok || pic.Image == nil || pic.Size != image.Pt(160, 90) || pic.Destination != "cat.png" {
+		t.Fatalf("a picture maps to %#v, want its pixels and their size", blocks[1])
+	}
+	images := treetest.All[*widget.Image](v.markdown.Widget())
+	if len(images) != 1 {
+		t.Fatalf("the document shows %d pictures, want the one", len(images))
+	}
+	box := v.markdown.Scroll().AxisRange(widget.Column).Page
+	b := images[0].Bounds()
+	if b.W < v.cfg.Text.X-16 || b.H != int(math.Round(float64(b.W)*90.0/160.0)) {
+		t.Errorf("a 160x90 picture shows at %v, want the page's width and its aspect ratio", b)
+	}
+	if st := widget.Describe(images[0]); st.Role != widget.RoleImage || st.Name != "a cat" {
+		t.Errorf("the picture reads as %#v, want an image named by its description", st)
+	}
+	if box < 180 {
+		t.Errorf("the view is %d px tall, too tall to tell the picture fits it", box)
+	}
+	for _, l := range allRichLabels(v) {
+		if strings.Contains(l.Text(), "a cat") {
+			t.Errorf("the description shows %q where the picture should be", l.Text())
+		}
+	}
+
+	// A picture taller than the view scrolls with the document.
+	v.Close()
+	showMarkdownDir(t, h, v, "![a tower](tower.png)\n", map[string][]byte{"tower.png": pngData(t, gradient(100, 400))})
+	if images := treetest.All[*widget.Image](v.markdown.Widget()); len(images) != 1 || images[0].Bounds().H <= v.cfg.Text.Y {
+		t.Fatalf("a 100x400 picture shows as %v, want it taller than the %d px view", images, v.cfg.Text.Y)
+	}
+	before := treetest.All[*widget.Image](v.markdown.Widget())[0].Bounds().Y
+	if !v.markdown.PageDown() {
+		t.Error("a document of a picture taller than its view does not scroll")
+	}
+	lay(v.Root())
+	if after := treetest.All[*widget.Image](v.markdown.Widget())[0].Bounds().Y; after >= before {
+		t.Errorf("scrolling moved the picture from y=%d to y=%d, want it up with the document", before, after)
+	}
+
+	// An image within a line keeps its description where it stands.
+	v.Close()
+	showMarkdownDir(t, h, v, "see ![a cat](cat.png) here\n", map[string][]byte{"cat.png": pngData(t, gradient(160, 90))})
+	if _, ok := v.markdown.Document().Blocks()[0].(uidoc.Paragraph); !ok || len(treetest.All[*widget.Image](v.markdown.Widget())) != 0 {
+		t.Errorf("an image within a line maps to %#v, want the description in its text", v.markdown.Document().Blocks())
+	}
+	if held := h.src.Pictures.Held(); held != 0 {
+		t.Errorf("the pictures no longer shown hold %d bytes", held)
+	}
+}
+
+// A Markdown picture the preview cannot have shows its description and
+// nothing else: one on a remote URL, which is never fetched, one whose
+// file is missing, one that does not decode, and one past the budget.
+func TestAMarkdownPictureThatCannotShowIsItsDescription(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		doc   string
+		files map[string][]byte
+		fail  bool
+	}{
+		{name: "remote", doc: "![a cat](https://example.org/cat.png)\n"},
+		{name: "missing", doc: "![a cat](gone.png)\n"},
+		{name: "undecodable", doc: "![a cat](cat.png)\n", files: map[string][]byte{"cat.png": []byte("not a picture at all")}},
+		{name: "past the budget", doc: "![a cat](cat.png)\n", files: map[string][]byte{"cat.png": pngData(t, gradient(400, 400))}, fail: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t)
+			if c.fail {
+				h.src.Pictures = NewPictures(1 << 10)
+			}
+			v := h.view(nil)
+			showMarkdownDir(t, h, v, c.doc, c.files)
+			if v.Renderer() != Markdown {
+				t.Fatalf("%s shows as %v", c.name, v.Renderer())
+			}
+			pic, ok := v.markdown.Document().Blocks()[0].(uidoc.Picture)
+			if !ok || pic.Image != nil {
+				t.Fatalf("%s maps to %#v, want the picture without pixels", c.name, pic)
+			}
+			if images := treetest.All[*widget.Image](v.markdown.Widget()); len(images) != 0 {
+				t.Errorf("%s shows %d pictures", c.name, len(images))
+			}
+			var texts []string
+			for _, l := range allRichLabels(v) {
+				texts = append(texts, l.Text())
+			}
+			if !strings.Contains(strings.Join(texts, "|"), "a cat") {
+				t.Errorf("%s shows %q, want its description", c.name, texts)
+			}
+		})
+	}
+}
+
+// A Markdown file of many pictures opens at the view's cost: the rows it
+// lays out are those near the view, not one per picture, and the
+// pictures it decoded go when the view lets the file go.
+func TestAMarkdownFileOfPicturesOpensAtTheViewsCost(t *testing.T) {
+	h := newHarness(t)
+	v := h.view(nil)
+	var b strings.Builder
+	for i := range 100 {
+		fmt.Fprintf(&b, "![picture %d](cat.png)\n\n", i)
+	}
+	showMarkdownDir(t, h, v, b.String(), map[string][]byte{"cat.png": pngData(t, gradient(160, 90))})
+	if v.Renderer() != Markdown {
+		t.Fatalf("a file of pictures shows as %v", v.Renderer())
+	}
+	if rows, laid := v.markdown.Document().Rows(), v.markdown.Laid(); laid == 0 || laid > rows/4 {
+		t.Errorf("the document lays %d rows out of %d, want those near the view", laid, rows)
+	}
+	if held := h.src.Pictures.Held(); held == 0 {
+		t.Error("the pictures the document shows hold no bytes")
+	}
+	v.Close()
+	if held := h.src.Pictures.Held(); held != 0 {
+		t.Errorf("the pictures hold %d bytes once the view lets them go", held)
+	}
 }

@@ -1,6 +1,8 @@
 package document
 
 import (
+	"image"
+	"image/color"
 	"strconv"
 	"strings"
 	"testing"
@@ -352,5 +354,62 @@ func TestTheDocumentReadsAsADocument(t *testing.T) {
 	first := s.p.AccessibleChildren()[2]
 	if again := s.p.AccessibleChildren()[2]; again != first || first.(*a11yGroup).Bounds().Empty() {
 		t.Error("the list is a new object on each read, or has no bounds")
+	}
+}
+
+// picture is a w x h picture shading left to right.
+func picture(w, h int) image.Image {
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			img.Set(x, y, color.NRGBA{R: uint8(255 * x / max(w-1, 1)), G: 96, B: uint8(255 * y / max(h-1, 1)), A: 255})
+		}
+	}
+	return img
+}
+
+// A picture lays out at the page's width with its aspect ratio, its
+// description its alt text, as one row the view lays out near itself
+// however far down the document it stands; one without pixels is its
+// description alone, laid out as text.
+func TestAPictureLaysOutAtThePagesWidth(t *testing.T) {
+	var blocks []Block
+	for range 40 {
+		blocks = append(blocks, para(strings.Repeat("word ", 20)))
+	}
+	blocks = append(blocks, Picture{Destination: "wide.png", Text: text("a wide picture"), Image: picture(200, 100), Size: image.Pt(200, 100)})
+	s := show(t, blocks)
+	s.settle()
+	last := s.p.heights.len() - 1
+	if s.laidOut(last) {
+		t.Fatalf("a picture far below the view was laid out with the rows near it")
+	}
+	if off := s.p.heights.top(last) - s.offset(); off >= s.view() {
+		s.scrollTo(s.p.heights.total() - s.p.heights.height(last))
+		s.settle()
+	}
+	at := s.p.layouts[last].parts[0].at
+	im, ok := s.p.layouts[last].parts[0].w.(*widget.Image)
+	if !ok {
+		t.Fatalf("the picture lays out as %T", s.p.layouts[last].parts[0].w)
+	}
+	if b := im.Bounds(); b.W != at.W || b.H != at.W/2 || at.W < viewW/2 {
+		t.Errorf("a 200x100 picture lays out at %v in a %d px row, want the page's width and half of it", b, at.W)
+	}
+	if st := widget.Describe(im); st.Role != widget.RoleImage || st.Name != "a wide picture" {
+		t.Errorf("the picture reads as %#v, want an image named by its description", st)
+	}
+	if height, want := s.p.heights.height(last)-s.p.m.gap(s.p.doc.rows[last]), at.H; height != want {
+		t.Errorf("the picture's row is %d tall, want its layout's %d", height, want)
+	}
+
+	bare := show(t, []Block{Picture{Text: text("a picture its file lost"), Size: image.Pt(200, 100)}})
+	bare.settle()
+	if bare.v.Laid() != 1 || len(bare.p.layouts[0].parts) != 1 {
+		t.Fatalf("a picture without pixels lays out as %#v", bare.p.layouts[0])
+	}
+	label, ok := bare.p.layouts[0].parts[0].w.(*widget.RichLabel)
+	if !ok || label.Text() != "a picture its file lost" {
+		t.Errorf("a picture without pixels shows %#v, want its description", bare.p.layouts[0].parts[0].w)
 	}
 }

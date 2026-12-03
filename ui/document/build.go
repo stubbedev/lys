@@ -1,6 +1,7 @@
 package document
 
 import (
+	"image"
 	"slices"
 	"strconv"
 	"strings"
@@ -88,8 +89,8 @@ func (r row) quoted() bool {
 	return false
 }
 
-// rowContent is what a row shows: text, a code block, a rule or a table
-// row.
+// rowContent is what a row shows: text, a code block, a rule, a table
+// row or a picture.
 type rowContent interface{ rowContent() }
 
 // textRow is a row of running text: a paragraph's (or a piece of one),
@@ -135,10 +136,22 @@ type tableColumns struct {
 	shares []float64
 }
 
-func (textRow) rowContent()  {}
-func (codeRow) rowContent()  {}
-func (ruleRow) rowContent()  {}
-func (tableRow) rowContent() {}
+// pictureRow is a picture standing on its own: its pixels and the size
+// they set at (nil and zero for one that could not be loaded, which is
+// its description alone), its description as the label's runs, and that
+// description's text, which names the picture to assistive technology.
+type pictureRow struct {
+	image       image.Image
+	size        image.Point
+	text        []widget.MarkupRun
+	description string
+}
+
+func (textRow) rowContent()    {}
+func (codeRow) rowContent()    {}
+func (ruleRow) rowContent()    {}
+func (tableRow) rowContent()   {}
+func (pictureRow) rowContent() {}
 
 // flattener lays blocks out flat into a document's rows.
 type flattener struct {
@@ -200,6 +213,8 @@ func (f *flattener) block(b Block, frames []frame, spaced bool) {
 		f.add(ruleRow{}, frames, spaced, 0)
 	case Table:
 		f.table(b, frames, spaced)
+	case Picture:
+		f.picture(b, frames, spaced)
 	}
 }
 
@@ -432,6 +447,28 @@ func (f *flattener) table(t Table, frames []frame, spaced bool) {
 		body, runes := row(r, false)
 		f.add(body, frames, false, runes)
 	}
+}
+
+// picture lays a picture out as one row: its description's runs in
+// italic, as an image's description sets inline, and its pixels at the
+// size their file gives them.
+func (f *flattener) picture(p Picture, frames []frame, spaced bool) {
+	text := markupRuns(p.Text, widget.TextStyle{Italic: true})
+	size := p.Size
+	if size == (image.Point{}) && p.Image != nil {
+		size = p.Image.Bounds().Size()
+	}
+	description := runesOf(text)
+	f.add(pictureRow{image: p.Image, size: size, text: text, description: description}, frames, spaced, utf8.RuneCountInString(description))
+}
+
+// runesOf is runs' text joined.
+func runesOf(runs []widget.MarkupRun) string {
+	var b strings.Builder
+	for _, r := range runs {
+		b.WriteString(r.Text)
+	}
+	return b.String()
 }
 
 // highlighterFor is the highlighter a code block colors with: the

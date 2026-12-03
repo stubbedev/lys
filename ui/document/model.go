@@ -6,8 +6,10 @@
 // maps Markdown) and Build makes them ready to show, off the loop.
 package document
 
+import "image"
+
 // Block is one block of a document: a Heading, a Paragraph, a Quote, a
-// List, a Code block, a Rule, a Table or a Note.
+// List, a Code block, a Rule, a Table, a Picture or a Note.
 type Block interface{ block() }
 
 // Heading is a heading of Level 1 (the largest) to 6.
@@ -80,6 +82,19 @@ const (
 	AlignEnd
 )
 
+// Picture is a picture standing on its own in the document: its
+// description, which is its alt text, where it is, and its pixels,
+// which the caller decodes. Size is the size the pixels set at, as
+// their file records their orientation. A Picture without pixels is
+// its description alone, which is what a picture that cannot be
+// loaded shows.
+type Picture struct {
+	Destination string
+	Text        Inline
+	Image       image.Image
+	Size        image.Point
+}
+
 // Note is a dim line after the document's last block, as a preview's
 // saying only the head of a file shows.
 type Note struct {
@@ -93,6 +108,7 @@ func (List) block()      {}
 func (Code) block()      {}
 func (Rule) block()      {}
 func (Table) block()     {}
+func (Picture) block()   {}
 func (Note) block()      {}
 
 // Inline is a run of styled text, its runs in reading order.

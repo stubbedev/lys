@@ -27,6 +27,7 @@ func goldenFiles(t *testing.T) map[string]string {
 	t.Helper()
 	dir := t.TempDir()
 	picture := pngData(t, gradient(160, 90))
+	writeFile(t, filepath.Join(dir, "cat.png"), picture)
 	picture = append(picture, make([]byte, 32<<10-len(picture))...)
 	folder := filepath.Join(dir, "Holiday")
 	for i, size := range []int{1500, 2500, 4096} {
@@ -45,12 +46,13 @@ func goldenFiles(t *testing.T) map[string]string {
 }
 
 // goldenMarkdown uses every construct a Markdown preview shows: headings
-// of three levels, emphasis, strong, struck, code and linked text, an
-// image's description, a nested and a numbered and a task list, a
-// quote holding a list, a rule, a table, and fences tagged go, json and
-// sh and none.
+// of three levels, emphasis, strong, struck, code and linked text, a
+// picture of its own and an image's description within a line, a nested
+// and a numbered and a task list, a quote holding a list, a rule, a
+// table, and fences tagged go, json and sh and none.
 const goldenMarkdown = "# Notes\n\n" +
 	"Text with *emphasis*, **strength**, ~~a strike~~, `code` and a [link](https://x.org), ![a picture](cat.png).\n\n" +
+	"![A gradient](cat.png)\n\n" +
 	"## Lists\n\n- one\n  - nested\n- two\n\n3. three\n4. four\n\n- [ ] open\n- [x] done\n\n" +
 	"> A quote\n>\n> - with a point\n\n---\n\n" +
 	"### A table\n\n| name | size |\n|:-----|-----:|\n| a.go | 12 |\n| b.go | 3,400 |\n\n" +

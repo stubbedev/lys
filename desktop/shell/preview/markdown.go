@@ -16,12 +16,14 @@ import (
 )
 
 // mdHead is the head of a Markdown file as it shows: its blocks, whether
-// the file goes on past them, and the document they make with the note
-// saying so, ready to show.
+// the file goes on past them, the document they make with the note
+// saying so, ready to show, and free, which lets go of the pictures
+// their blocks hold (nil for none).
 type mdHead struct {
 	blocks []uidoc.Block
 	more   bool
 	doc    *uidoc.Document
+	free   func()
 }
 
 // markdownParser reads CommonMark with the GitHub extensions people
@@ -31,16 +33,24 @@ type mdHead struct {
 var markdownParser = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.TaskList, extension.Linkify)).Parser()
 
 // markdownHead lays src out as blocks and builds the document they
-// make, note after them unless it is "". A text cut short (cut) is read
-// to its last whole line, and its last block goes when the cut may have
-// fallen inside it, so no half a block shows as though it were whole.
-func markdownHead(src string, cut bool, note string) mdHead {
+// make, note after them unless it is "", the pictures its blocks stand
+// on decoded by pictures when it is not nil. A text cut short (cut) is
+// read to its last whole line, and its last block goes when the cut may
+// have fallen inside it, so no half a block shows as though it were
+// whole.
+func markdownHead(src string, cut bool, note string, pictures *markdownPictures) mdHead {
 	blocks, _ := markdownBlocks(src, cut)
+	head := mdHead{blocks: blocks, more: cut}
+	if pictures != nil {
+		pictures.resolve(blocks)
+		head.free = pictures.release
+	}
 	shown := blocks
 	if note != "" {
 		shown = append(slices.Clip(blocks), uidoc.Note{Text: note})
 	}
-	return mdHead{blocks: blocks, more: cut, doc: uidoc.Build(shown)}
+	head.doc = uidoc.Build(shown)
+	return head
 }
 
 // markdownBlocks lays src out as blocks, a leading block of front
@@ -163,6 +173,9 @@ func (m *mdMapper) appendBlock(out []uidoc.Block, n gast.Node) []uidoc.Block {
 	case *gast.Heading:
 		return append(out, uidoc.Heading{Level: n.Level, Text: m.inline(n)})
 	case *gast.Paragraph, *gast.TextBlock:
+		if img, ok := soleImage(n); ok {
+			return append(out, uidoc.Picture{Destination: plainText(img.Destination), Text: m.inline(img)})
+		}
 		return append(out, uidoc.Paragraph{Text: m.inline(n)})
 	case *gast.Blockquote:
 		return append(out, uidoc.Quote{Blocks: m.blocks(n)})
@@ -198,6 +211,18 @@ func (m *mdMapper) appendBlock(out []uidoc.Block, n gast.Node) []uidoc.Block {
 		src = n.Lines().Value(m.src)
 	}
 	return append(out, uidoc.Paragraph{Text: uidoc.Inline{{Text: string(src)}}})
+}
+
+// soleImage is the image n holds and nothing else, false when n holds
+// text or another node beside it: a picture standing on its own shows
+// as one, where an image within a line keeps its description there.
+func soleImage(n gast.Node) (*gast.Image, bool) {
+	first := n.FirstChild()
+	if first == nil || first.NextSibling() != nil {
+		return nil, false
+	}
+	img, ok := first.(*gast.Image)
+	return img, ok
 }
 
 // blocks are the blocks n's children map to.

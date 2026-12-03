@@ -17,6 +17,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -181,8 +182,9 @@ func readText(path string, info Info) (text string, cut, ok bool, err error) {
 }
 
 // loadMarkdown lays out the Markdown at path as far as its first
-// TextBytes, false when they do not read as text.
-func loadMarkdown(path string, info Info) (Content, bool) {
+// TextBytes, its pictures decoded from the folder it is in, false when
+// they do not read as text.
+func loadMarkdown(ctx context.Context, src Sources, path string, info Info) (Content, bool) {
 	text, cut, ok, err := readText(path, info)
 	switch {
 	case err != nil:
@@ -190,7 +192,11 @@ func loadMarkdown(path string, info Info) (Content, bool) {
 	case !ok:
 		return Content{}, false
 	}
-	return Content{info: info, renderer: Markdown, markdown: markdownHead(text, cut, cutNote(cut))}, true
+	var pictures *markdownPictures
+	if src.Pictures != nil {
+		pictures = &markdownPictures{ctx: ctx, dir: filepath.Dir(path), pics: src.Pictures}
+	}
+	return Content{info: info, renderer: Markdown, markdown: markdownHead(text, cut, cutNote(cut), pictures)}, true
 }
 
 // loadTable reads the CSV or TSV table at path, its first row the

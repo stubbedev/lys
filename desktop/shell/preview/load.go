@@ -285,7 +285,7 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 			return c
 		}
 	case Markdown:
-		if c, ok := loadMarkdown(req.Path, info); ok {
+		if c, ok := loadMarkdown(ctx, src, req.Path, info); ok {
 			return c
 		}
 	case Table:
