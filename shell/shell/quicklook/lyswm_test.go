@@ -259,10 +259,26 @@ func TestQuickLookOnLysWM(t *testing.T) {
 	l.shoot("1-open")
 
 	strips := make(chan image.Point, 1)
-	l.a.Invoke(func() {
-		b := treetest.WithClass(l.q.view.Root(), "preview-title")[0].(widget.Boundser).Bounds()
-		strips <- image.Pt(b.X+b.W/4, b.Y+b.H/2)
-	})
+	// The strip's bounds say where the pointer must press to drag, and a
+	// tree answers them only once it has been arranged: before the first
+	// arrange they are all zero and the press lands outside the window.
+	waittest.Until(t, func() bool {
+		l.a.Invoke(func() {
+			titles := treetest.WithClass(l.q.view.Root(), "preview-title")
+			if len(titles) == 0 {
+				return
+			}
+			b := titles[0].(widget.Boundser).Bounds()
+			if b.W == 0 || b.H == 0 {
+				return
+			}
+			select {
+			case strips <- image.Pt(b.X+b.W/4, b.Y+b.H/2):
+			default:
+			}
+		})
+		return len(strips) > 0
+	}, "the title strip to be laid out")
 	strip := waittest.For(t, strips, "the title strip's place")
 	content := opened.Min.Add(opened.Size().Sub(image.Pt(int(asked.Width), int(asked.Height))).Div(2))
 	at := content.Add(strip)
