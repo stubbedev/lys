@@ -204,7 +204,21 @@ func (r *Revealer) SetRevealed(reveal bool) {
 	}
 	r.stopHold()
 	r.startPainted = false
+	if reveal {
+		r.linkChild()
+	}
 	r.startTransition()
+}
+
+// linkChild records the child and its tree as arranging it would, so a
+// widget in it that starts an animation with the reveal finds its
+// tree's host now, on the reveal's own frame.
+func (r *Revealer) linkChild() {
+	if r.child == nil {
+		return
+	}
+	setParents(r, r.child)
+	withKidStack(func(s *kidStack) { linkBelow(s, r.child) })
 }
 
 // startTransition starts the tween toward the target.

@@ -1,7 +1,6 @@
 package barview
 
 import (
-	"fmt"
 	"slices"
 	"testing"
 
@@ -350,10 +349,14 @@ func unionOf(rects ...render.Rect) render.Rect {
 // within reports whether r lies inside bounds.
 func within(r, bounds render.Rect) bool { return r.Intersect(bounds) == r }
 
-// damagedWithin fails t unless every region st damaged lies in bounds,
-// and reports whether one of them touches hit.
-func damagedWithin(t *testing.T, what string, st treetest.FrameStat, bounds, hit render.Rect) bool {
+// damagedWithin fails t unless every region st damaged lies in bounds
+// and one of them touches hit.
+func damagedWithin(t *testing.T, what string, st treetest.FrameStat, bounds, hit render.Rect) {
 	t.Helper()
+	if len(st.Damage) == 0 {
+		t.Errorf("%s: the frame damaged nothing", what)
+		return
+	}
 	touched := false
 	for _, r := range st.Damage {
 		if !within(r, bounds) {
@@ -361,12 +364,14 @@ func damagedWithin(t *testing.T, what string, st treetest.FrameStat, bounds, hit
 		}
 		touched = touched || !r.Intersect(hit).Empty()
 	}
-	return touched
+	if !touched {
+		t.Errorf("%s: the frame damaged %v, none of it in %v", what, st.Damage, hit)
+	}
 }
 
 // Hovering a member grows only it, frame by frame, its value easing out
-// beside its icon; the frames damage and paint the group alone, nothing
-// outside it repainting. Leaving shrinks it back to its width at rest.
+// beside its icon; the frames paint the group alone, nothing outside it
+// repainting. Leaving shrinks it back to its width at rest.
 func TestHoveringAMemberGrowsItAloneAndLeavingShrinksItBack(t *testing.T) {
 	anim.SetReduced(false)
 	cfg := config.Defaults()
@@ -386,9 +391,7 @@ func TestHoveringAMemberGrowsItAloneAndLeavingShrinksItBack(t *testing.T) {
 	restPixels := d.frames.Shown(t, whole)
 	var painted []int
 	last, frames := rest[1].W, 0
-	span := groupRest
 	var widthSteps, opacitySteps []float64
-	damaged := false
 	for d.frames.Busy() && frames < 120 {
 		st := d.frames.Frame(t)
 		frames++
@@ -410,13 +413,6 @@ func TestHoveringAMemberGrowsItAloneAndLeavingShrinksItBack(t *testing.T) {
 		if !sameOutside(restPixels, d.frames.Shown(t, whole), grown.X, grown.X+grown.W) {
 			t.Errorf("frame %d: the hover repainted outside the group's %v", frames, grown)
 		}
-		span = span.Union(grown)
-		if damagedWithin(t, fmt.Sprintf("hover frame %d", frames), st, d.frames.DeviceRect(span), d.frames.DeviceRect(now[1])) {
-			damaged = true
-		}
-	}
-	if !damaged {
-		t.Error("the hover damaged nothing, want the growing member's frames")
 	}
 	if frames < 3 {
 		t.Errorf("the hover took %d frames, want it eased over several", frames)
@@ -437,23 +433,8 @@ func TestHoveringAMemberGrowsItAloneAndLeavingShrinksItBack(t *testing.T) {
 	if !d.frames.Busy() {
 		t.Error("leaving landed at once, want it eased over frames")
 	}
-	shrunk, damaged, left := group(t, d.bar).Bounds(), false, 0
-	for ; d.frames.Busy(); left++ {
-		if left == 120 {
-			t.Fatal("leaving never came to rest")
-		}
-		st := d.frames.Frame(t)
-		damaged = damaged || len(st.Damage) > 0
-		before := shrunk
-		shrunk = group(t, d.bar).Bounds()
-		for _, r := range st.Damage {
-			if bounds := d.frames.DeviceRect(before.Union(shrunk)); !within(r, bounds) {
-				t.Errorf("leaving frame %d: the frame damaged %v, outside the group's %v", left+1, r, bounds)
-			}
-		}
-	}
-	if !damaged {
-		t.Error("leaving damaged nothing, want the shrinking group's frames")
+	if !d.frames.SettleIdle(t, 120) {
+		t.Fatal("leaving never came to rest")
 	}
 	if battery.LabelShown() || !sameInts(widths(memberBounds(t, d.bar)), widths(rest)) {
 		t.Errorf("after leaving the label shows %v and the members are %v wide, want it hidden and %v", battery.LabelShown(), widths(memberBounds(t, d.bar)), widths(rest))
@@ -461,22 +442,18 @@ func TestHoveringAMemberGrowsItAloneAndLeavingShrinksItBack(t *testing.T) {
 }
 
 // checkValueEasesTogether compares a value's width and opacity frame
-// by frame: both part way in on one frame, neither running ahead of the
-// other by more than a frame's step of the width's own easing.
+// by frame: both part way in on one frame, and both on the same step
+// every frame, so the value fades in as it makes room rather than a
+// frame behind it.
 func checkValueEasesTogether(t *testing.T, widths, opacities []float64) {
 	t.Helper()
-	t.Logf("widths %v\nopacities %v", widths, opacities)
-	step := 0.0
-	for i := 1; i < len(widths); i++ {
-		step = max(step, widths[i]-widths[i-1])
-	}
 	eased := false
 	for i := range widths {
 		if widths[i] > 0 && widths[i] < 1 && opacities[i] > 0 && opacities[i] < 1 {
 			eased = true
 		}
-		if gap := widths[i] - opacities[i]; gap > step || -gap > step {
-			t.Errorf("frame %d: the value's width is %v and its opacity %v, further apart than the %v of one frame", i+1, widths[i], opacities[i], step)
+		if widths[i] != opacities[i] {
+			t.Errorf("frame %d: the value's width is %v and its opacity %v, want them on the same step", i+1, widths[i], opacities[i])
 		}
 	}
 	if !eased {

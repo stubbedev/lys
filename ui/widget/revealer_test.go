@@ -1032,3 +1032,67 @@ func TestRevealerMovingTransitionsFadeThroughTheirSurface(t *testing.T) {
 		})
 	}
 }
+
+// nestedRevealers hosts on c a row that lays nothing out, holding a
+// hidden collapsing slide it never arranges: the slide is linked to the
+// row, the fade inside it is not, as a bar button's hidden label holder
+// leaves its label.
+func nestedRevealers(t *testing.T, c *animClock) (outer, inner *Revealer) {
+	t.Helper()
+	inner = NewRevealer(&solidLeaf{sz: Size{W: 40, H: 20}, col: revealFill})
+	inner.SetTransition(RevealFade)
+	inner.SetDuration(100 * time.Millisecond)
+	outer = NewRevealer(inner)
+	outer.SetTransition(RevealSlideLeft)
+	outer.SetCollapse(true)
+	outer.SetDuration(100 * time.Millisecond)
+	outer.SetVisible(false)
+	row := NewBox(Row, 0, 0)
+	row.Append(outer, false)
+	c.host(t, row)
+	row.Arrange(render.Rect{})
+	return outer, inner
+}
+
+// A revealer nested inside one that is starting with it takes its first
+// step on the same frame, however hidden the two were before.
+func TestANestedRevealerStepsWithTheOneAroundIt(t *testing.T) {
+	c := pinAnimClock(t)
+	outer, inner := nestedRevealers(t, c)
+	outer.SetRevealed(true)
+	inner.SetRevealed(true)
+	if !c.step() {
+		t.Fatal("the reveal scheduled no frame")
+	}
+	if outer.Progress() == 0 {
+		t.Fatal("one frame in the reveal has not moved")
+	}
+	if inner.Progress() != outer.Progress() {
+		t.Errorf("one frame in the reveal's slide is at %v and the fade inside it at %v, want the same step", outer.Progress(), inner.Progress())
+	}
+}
+
+// One started a frame later trails the one that started first by exactly
+// that frame.
+func TestANestedRevealerStartedLaterTrailsByAFrame(t *testing.T) {
+	c := pinAnimClock(t)
+	outer, inner := nestedRevealers(t, c)
+	outer.SetRevealed(true)
+	if inner.Progress() != 0 {
+		t.Fatalf("the fade inside a slide it has not started with is at %v, want hidden", inner.Progress())
+	}
+	if !c.step() {
+		t.Fatal("the reveal scheduled no frame")
+	}
+	first := outer.Progress()
+	inner.SetRevealed(true)
+	if !c.step() {
+		t.Fatal("the nested reveal scheduled no frame")
+	}
+	if inner.Progress() != first {
+		t.Errorf("the nested reveal's first step is %v, want the %v of the frame its parent took first", inner.Progress(), first)
+	}
+	if outer.Progress() == first {
+		t.Errorf("the parent held at %v while the nested reveal began", first)
+	}
+}

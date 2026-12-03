@@ -101,9 +101,10 @@ func TestAModulesIconChangeStaysInsideItsModule(t *testing.T) {
 			st := frames.Frame(t)
 			module := frames.DeviceRect(button.Bounds())
 			what := fmt.Sprintf("reduced motion %v, frame %d", reduced, frame)
-			if !damagedWithin(t, what, st, module, module) && want {
-				t.Errorf("%s: the icon's change damaged %v, none of it the module's %v", what, st.Damage, module)
+			if len(st.Damage) == 0 && !want {
+				return
 			}
+			damagedWithin(t, what, st, module, module)
 		}
 		draw(0, true)
 		if icon.Err() != nil {
