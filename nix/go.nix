@@ -153,7 +153,7 @@ in {
     modules =
       goEnv
       // {
-        vendorHash = "sha256-8iIfJjAUhoHahlCoEkuFuRxYVtusvxkSB6AvMHodTyw=";
+        vendorHash = "sha256-7WmJM1aq/QWKQf0nN6pFAb1WiAKMSYjrnh1FODgFGks=";
         overrideModAttrs = _: {
           name = "lys-go-modules";
           src = modulesSource;
