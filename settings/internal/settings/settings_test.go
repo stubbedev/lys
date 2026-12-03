@@ -2014,17 +2014,17 @@ func TestLayoutEditorChipsMoveByDrag(t *testing.T) {
 	k, c := newTestLayout(t)
 	root, _ := hosted(c)
 	card := c.body.Children()[0]
-	right := zoneChips(t, root, c, 0, zoneRight)
-	dragChip(t, right.ChipAt(1), right, leftHalf(right.ChipAt(0)))
-	if got := modules(storedLayouts(k)[0].Right); !slices.Equal(got, []string{"audio", "battery"}) {
-		t.Errorf("right after the reorder: %v", got)
+	left := zoneChips(t, root, c, 0, zoneLeft)
+	dragChip(t, left.ChipAt(1), left, leftHalf(left.ChipAt(0)))
+	if got := modules(storedLayouts(k)[0].Left); !slices.Equal(got, []string{"group", "clock"}) {
+		t.Errorf("left after the reorder: %v", got)
 	}
-	if got := texts(right); !slices.Equal(got, []string{"Audio", "Battery"}) {
+	if got := texts(left); !slices.Equal(got, []string{"sys", "Clock"}) {
 		t.Errorf("the zone shows %v after the reorder", got)
 	}
-	left := zoneChips(t, root, c, 0, zoneLeft)
+	right := zoneChips(t, root, c, 0, zoneRight)
 	center := zoneChips(t, root, c, 0, zoneCenter)
-	group := left.ChipAt(1)
+	group := left.ChipAt(0)
 	dragChip(t, group, center, widget.Point{X: center.Bounds().X + 1, Y: center.Bounds().Y + 1})
 	if l := storedLayouts(k)[0]; !slices.Equal(modules(l.Left), []string{"clock"}) || !slices.Equal(modules(l.Center), []string{"group"}) {
 		t.Errorf("after moving the group to the center: left %v, center %v", modules(l.Left), modules(l.Center))
@@ -2066,6 +2066,113 @@ func TestLayoutEditorLeavesSnapshotsAlone(t *testing.T) {
 	click(root, treetest.Button(t, left, chipRemoveName(locale.T())("Clock")))
 	if l := snap.Bar.Layout[0].Left; l[0].Module != "clock" || l[1].Group.Name != "sys" {
 		t.Errorf("the old snapshot changed: %+v %+v", l[0], l[1].Group)
+	}
+}
+
+// The layout editor shows a run of adjacent status modules as the one
+// status group the bar forms of it, named status — or the next free
+// status-2 where the layout names a group status — and keeps a named
+// group and a status module on its own as chips of their own.
+func TestTheLayoutEditorShowsTheStatusGroupTheBarForms(t *testing.T) {
+	k := testKit(t, `bar:
+  layout:
+    - monitor: "*"
+      show: true
+      left: [clock, battery, audio]
+      center: [battery]
+      right: [battery, network, {name: status, modules: [audio]}, battery, audio]
+`)
+	c := fieldControl(k, k.store, field("bar.layout", layoutRow)).(*layoutEditor)
+	root, _ := hosted(c)
+	for _, tc := range []struct {
+		name string
+		zone int
+		want []string
+	}{
+		{"a run beside a named group", zoneRight, []string{"status-2", "status", "status-3"}},
+		{"a run of its own", zoneLeft, []string{"Clock", "status"}},
+		{"a status module on its own", zoneCenter, []string{"Battery"}},
+	} {
+		if got := texts(zoneChips(t, root, c, 0, tc.zone)); !slices.Equal(got, tc.want) {
+			t.Errorf("%s shows %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	right := zoneChips(t, root, c, 0, zoneRight)
+	if entries := treetest.All[*widget.Entry](right.ChipAt(0)); len(entries) != 0 {
+		t.Error("the status group the bar forms offers its name for editing")
+	}
+	if entries := treetest.All[*widget.Entry](right.ChipAt(1)); len(entries) != 1 {
+		t.Error("a group the layout names lost its name entry")
+	}
+	for i, it := range k.store.svc.Config().Bar.Layout[0].Right {
+		if it.Group != nil && it.Group.Name != "status" {
+			t.Errorf("showing the layout wrote the group %+v at %d", it.Group, i)
+		}
+	}
+}
+
+// The status group chip is the presentation of the run, not a group in
+// the config: moving another chip writes no group, moving the chip moves
+// the run's items, and removing a member or the chip edits those same
+// items, each undone at its place.
+func TestTheStatusGroupChipEditsTheRunsOwnItems(t *testing.T) {
+	k := testKit(t, `bar:
+  layout:
+    - monitor: "*"
+      show: true
+      left: [workspaces]
+      center: []
+      right: [battery, network, clock]
+`)
+	shown := undoToasts(k)
+	c := fieldControl(k, k.store, field("bar.layout", layoutRow)).(*layoutEditor)
+	root, _ := hosted(c)
+	right := zoneChips(t, root, c, 0, zoneRight)
+	if got, want := texts(right), []string{"status", "Clock"}; !slices.Equal(got, want) {
+		t.Fatalf("the right zone shows %q, want %q", got, want)
+	}
+	dragChip(t, right.ChipAt(1), right, leftHalf(right.ChipAt(0)))
+	if got, want := modules(storedLayouts(k)[0].Right), []string{"clock", "battery", "network"}; !slices.Equal(got, want) {
+		t.Errorf("moving the clock stored %v, want %v", got, want)
+	}
+	for i, it := range storedLayouts(k)[0].Right[1:] {
+		if it.Group != nil {
+			t.Errorf("moving another chip wrote the group %+v at %d", it.Group, i+1)
+		}
+	}
+	if got, want := texts(right), []string{"Clock", "status"}; !slices.Equal(got, want) {
+		t.Errorf("the zone shows %q after the move, want %q", got, want)
+	}
+	click(root, treetest.Button(t, right.ChipAt(1), chipRemoveName(locale.T())("Network")))
+	if got, want := modules(storedLayouts(k)[0].Right), []string{"clock", "battery"}; !slices.Equal(got, want) {
+		t.Errorf("removing Network from the group stored %v, want %v", got, want)
+	}
+	pressUndo(t, lastUndo(t, shown))
+	if got, want := modules(storedLayouts(k)[0].Right), []string{"clock", "battery", "network"}; !slices.Equal(got, want) {
+		t.Errorf("undoing the member stored %v, want %v", got, want)
+	}
+	right = zoneChips(t, root, c, 0, zoneRight)
+	left := zoneChips(t, root, c, 0, zoneLeft)
+	dragChip(t, right.ChipAt(1), left, leftHalf(left.ChipAt(0)))
+	if l := storedLayouts(k)[0]; !slices.Equal(modules(l.Left), []string{"battery", "network", "workspaces"}) || !slices.Equal(modules(l.Right), []string{"clock"}) {
+		t.Errorf("moving the group to the left zone left %v and %v", modules(l.Left), modules(l.Right))
+	}
+	for i, it := range storedLayouts(k)[0].Left {
+		if it.Group != nil {
+			t.Errorf("moving the group to another zone wrote the group %+v at %d", it.Group, i)
+		}
+	}
+	left = zoneChips(t, root, c, 0, zoneLeft)
+	if got, want := texts(left), []string{"status", "Workspaces"}; !slices.Equal(got, want) {
+		t.Errorf("the left zone shows %q, want %q", got, want)
+	}
+	click(root, treetest.Button(t, left.ChipAt(0), chipRemoveName(locale.T())("status")))
+	if got, want := modules(storedLayouts(k)[0].Left), []string{"workspaces"}; !slices.Equal(got, want) {
+		t.Errorf("removing the status group stored %v, want %v", got, want)
+	}
+	pressUndo(t, lastUndo(t, shown))
+	if got, want := modules(storedLayouts(k)[0].Left), []string{"battery", "network", "workspaces"}; !slices.Equal(got, want) {
+		t.Errorf("undoing the group stored %v, want %v", got, want)
 	}
 }
 
@@ -2399,7 +2506,7 @@ func TestALayoutChipAndThePickerNameModulesReadably(t *testing.T) {
 	}
 	_, c := newTestLayout(t)
 	root, _ := hosted(c)
-	if got := texts(zoneChips(t, root, c, 0, zoneRight)); !slices.Equal(got, []string{"Battery", "Audio"}) {
+	if got := texts(zoneChips(t, root, c, 0, zoneRight)); !slices.Equal(got, []string{"status"}) {
 		t.Fatalf("the right zone shows %q", got)
 	}
 	p := c.pickModule(nil, func(config.BarModule) {})

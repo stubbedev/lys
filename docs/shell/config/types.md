@@ -178,6 +178,8 @@ Three shapes are accepted, all interchangeable in the same list:
 - A module with a CSS class for per-instance styling: `{module: clock, class: primary}`
 - A named group that wraps several modules in a shared container, addressable by CSS ID
 
+The status modules — `brightness`, `battery`, `audio`, `bluetooth`, `network` and `notifications` — that a section puts next to each other form one status group by default, sharing its box, its background and the module spacing between its members, under the CSS ID `status` (`status-2` when the layout already names a group `status`). The layout still writes them as the separate module names it holds; a status module set apart from the others keeps its own spacing.
+
 ### Examples
 
 ```yaml
@@ -197,8 +199,13 @@ bar:
       right:
         - {name: status, modules: [battery, network, audio]}
 
-    # Groups can hold classed modules too
+    # Status modules side by side form one status group by default
+    # (the CSS ID `status`, or `status-2` when the name is taken)
     - monitor: DP-2
+      right: [brightness, battery, audio]
+
+    # Groups can hold classed modules too
+    - monitor: DP-3
       left:
         - name: clocks
           modules:
@@ -241,6 +248,11 @@ bar:
             - {module: clock, class: local}
             - {module: world-clock, class: remote}
 
+    # Status modules side by side form one status group by default, under
+    # the CSS ID `status`, or `status-2` when the name is taken
+    - monitor: DP-4
+      right: [brightness, battery, audio]
+
     # Inherit from another layout
     - monitor: "*"
       left: [dashboard]
@@ -254,6 +266,8 @@ bar:
     - monitor: HDMI-2
       show: false
 ```
+
+The status modules that a section puts next to each other form one status group by default, with the module spacing between its members. The layout still writes them as the separate module names it holds, a group the layout names keeps its name and members, and a status module set apart from the others keeps its own spacing.
 
 | Field | Description |
 |---|---|

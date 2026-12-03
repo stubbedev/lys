@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -48,9 +49,61 @@ type layoutEditor struct {
 	body    *reflow
 	layouts []config.BarLayout
 	zones   map[*widget.ChipBox]zoneRef
+	spans   map[*widget.ChipBox][]zoneSpan
 }
 
 type zoneRef struct{ card, zone int }
+
+// zoneSpan is the config items one chip of a zone stands for: one item,
+// or the run of adjacent status modules the bar forms into one status
+// group. status marks the latter, whose members the config holds as
+// separate items, and name is the ID the bar gives the group.
+type zoneSpan struct {
+	from, count int
+	status      bool
+	name        string
+}
+
+// layoutChip is one chip of a zone: the item shown, whether its group is
+// the status group the bar forms of a run of status modules, and how many
+// config items it stands for.
+type layoutChip struct {
+	item   config.BarItem
+	status bool
+	count  int
+}
+
+// name is the ID the bar gives the chip's group, "" for a module.
+func (lc layoutChip) name() string {
+	if lc.item.IsGroup() {
+		return lc.item.Group.Name
+	}
+	return ""
+}
+
+// layoutChips is what a zone shows: its items as the bar lays them out,
+// each run of adjacent status modules collapsed into the one status group
+// the bar forms of it (barview.StatusGroupItems), so a status module the
+// section sets apart stays a chip of its own.
+func layoutChips(items []config.BarItem) []layoutChip {
+	named := make(map[*config.BarGroup]bool, len(items))
+	for _, item := range items {
+		if item.IsGroup() {
+			named[item.Group] = true
+		}
+	}
+	shown := barview.StatusGroupItems(items)
+	out := make([]layoutChip, 0, len(shown))
+	for _, item := range shown {
+		chip := layoutChip{item: item, count: 1}
+		if item.IsGroup() && !named[item.Group] {
+			chip.status = true
+			chip.count = len(item.Group.Modules)
+		}
+		out = append(out, chip)
+	}
+	return out
+}
 
 // barLayoutTabs styles the tabs switching between the bar's layouts.
 const barLayoutTabs = "bar-layout-tabs"
@@ -156,6 +209,7 @@ func (c *layoutEditor) showCard() {
 	c.header.Clear()
 	c.body.clear()
 	c.zones = map[*widget.ChipBox]zoneRef{}
+	c.spans = map[*widget.ChipBox][]zoneSpan{}
 	if len(c.layouts) == 0 {
 		return
 	}
@@ -288,8 +342,13 @@ func (c *layoutEditor) zoneColumn(at zoneRef) *widget.Box {
 	column.AddClass("layout-zone")
 	chips := widget.NewChipBox()
 	c.zones[chips] = at
-	for _, item := range *c.zone(at.card, at.zone) {
-		chips.Append(c.chip(item))
+	shown := layoutChips(*c.zone(at.card, at.zone))
+	c.spans[chips] = make([]zoneSpan, len(shown))
+	from := 0
+	for i, lc := range shown {
+		c.spans[chips][i] = zoneSpan{from: from, count: lc.count, status: lc.status, name: lc.name()}
+		from += lc.count
+		chips.Append(c.chip(lc))
 	}
 	chips.OnMoved = func(src *widget.ChipBox, from, to int) { c.moved(src, from, chips, to) }
 	chips.AddClass("layout-zone-items")
@@ -317,7 +376,8 @@ func (c *layoutEditor) zoneColumn(at zoneRef) *widget.Box {
 	return column
 }
 
-func (c *layoutEditor) chip(item config.BarItem) *widget.Chip {
+func (c *layoutEditor) chip(lc layoutChip) *widget.Chip {
+	item := lc.item
 	if item.Group == nil {
 		chip := c.moduleChip(item.Module)
 		chip.SetDismiss(chipRemoveName(locale.T()), func() { c.removeItem(chip) })
@@ -326,23 +386,29 @@ func (c *layoutEditor) chip(item config.BarItem) *widget.Chip {
 	chip := widget.NewChip(c.k.face, item.Group.Name)
 	gap := widget.Current().Spacing
 	content := widget.NewWrapBox(gap, gap, widget.JustifyStart)
-	content.SetMaxChildrenPerLine(len(item.Group.Modules) + 2)
-	name := c.k.entry()
-	name.AddClass("group-name-entry")
-	name.SetWidthChars(groupNameChars, groupNameMaxChars)
-	name.SetText(item.Group.Name)
-	name.OnChanged = func(text string) {
-		if g := c.group(chip); g.Name != text {
-			g.Name = text
-			chip.SetText(text)
-			c.commit()
-		}
+	perLine := len(item.Group.Modules) + 1
+	if !lc.status {
+		perLine++
 	}
+	content.SetMaxChildrenPerLine(perLine)
 	appendCentred := func(w aligned) {
 		w.SetVAlign(widget.AlignCenter)
 		content.Append(w)
 	}
-	appendCentred(name)
+	if !lc.status {
+		name := c.k.entry()
+		name.AddClass("group-name-entry")
+		name.SetWidthChars(groupNameChars, groupNameMaxChars)
+		name.SetText(item.Group.Name)
+		name.OnChanged = func(text string) {
+			if g := c.group(chip); g.Name != text {
+				g.Name = text
+				chip.SetText(text)
+				c.commit()
+			}
+		}
+		appendCentred(name)
+	}
 	for m, mod := range item.Group.Modules {
 		sub := c.moduleChip(mod.Module)
 		sub.SetDismiss(chipRemoveName(locale.T()), func() { c.removeGroupModule(chip, m) })
@@ -350,12 +416,7 @@ func (c *layoutEditor) chip(item config.BarItem) *widget.Chip {
 	}
 	var add *widget.Button
 	add = c.k.addButton("settings-layout-add-module", func() {
-		c.pickModule(add, func(mod config.BarModule) {
-			g := c.group(chip)
-			g.Modules = append(g.Modules, config.BarItem{Module: mod})
-			c.commit()
-			c.showCard()
-		})
+		c.pickModule(add, func(mod config.BarModule) { c.addGroupModule(chip, mod) })
 	})
 	appendCentred(add)
 	chip.SetContent(content)
@@ -363,18 +424,36 @@ func (c *layoutEditor) chip(item config.BarItem) *widget.Chip {
 	return chip
 }
 
-func (c *layoutEditor) locate(chip *widget.Chip) (zoneRef, int) {
+// locate is the chip's zone and the config items it stands for.
+func (c *layoutEditor) locate(chip *widget.Chip) (zoneRef, zoneSpan) {
 	for box, at := range c.zones {
 		if i := box.IndexOf(chip); i >= 0 {
-			return at, i
+			return at, c.spans[box][i]
 		}
 	}
 	panic(fmt.Sprintf("settings: layout chip %q is in no zone", chip.Text()))
 }
 
 func (c *layoutEditor) group(chip *widget.Chip) *config.BarGroup {
-	at, i := c.locate(chip)
-	return (*c.zone(at.card, at.zone))[i].Group
+	at, span := c.locate(chip)
+	return (*c.zone(at.card, at.zone))[span.from].Group
+}
+
+// addGroupModule puts module mod at the end of chip's group: in the
+// group's own modules, or after the run of status modules it is the
+// status group of, where a status module joins the run and any other
+// module follows it as an item of its own.
+func (c *layoutEditor) addGroupModule(chip *widget.Chip, mod config.BarModule) {
+	at, span := c.locate(chip)
+	items := c.zone(at.card, at.zone)
+	if span.status {
+		*items = slices.Insert(*items, span.from+span.count, config.BarItem{Module: mod})
+	} else {
+		g := (*items)[span.from].Group
+		g.Modules = append(g.Modules, config.BarItem{Module: mod})
+	}
+	c.commit()
+	c.showCard()
 }
 
 // removeLayout takes layout i away, its Undo putting it back where it
@@ -393,33 +472,24 @@ func (c *layoutEditor) removeLayout(i int) {
 }
 
 func (c *layoutEditor) removeItem(chip *widget.Chip) {
-	at, i := c.locate(chip)
+	at, span := c.locate(chip)
 	items := c.zone(at.card, at.zone)
-	item := (*items)[i]
-	*items = slices.Delete(*items, i, i+1)
+	gone := slices.Clone((*items)[span.from : span.from+span.count])
+	*items = slices.Delete(*items, span.from, span.from+span.count)
 	c.commit()
 	c.showCard()
-	c.k.offerUndo(itemName(item), func() { c.restoreItem(at, i, item) })
+	c.k.offerUndo(chip.Text(), func() { c.restoreItem(at, span.from, gone...) })
 }
 
-// itemName is what a bar item is called: its group's name, else its
-// module's title.
-func itemName(item config.BarItem) string {
-	if item.Group != nil {
-		return item.Group.Name
-	}
-	return moduleTitle(item.Module)
-}
-
-// restoreItem puts item back at i of the zone at, while its layout is
+// restoreItem puts items back at i of the zone at, while its layout is
 // still there.
-func (c *layoutEditor) restoreItem(at zoneRef, i int, item config.BarItem) {
+func (c *layoutEditor) restoreItem(at zoneRef, i int, items ...config.BarItem) {
 	if at.card >= len(c.layouts) {
 		log.Printf("settings: undo the bar item at %v: layout %d is gone", at, at.card)
 		return
 	}
-	items := c.zone(at.card, at.zone)
-	*items = insertAt(*items, i, item)
+	zone := c.zone(at.card, at.zone)
+	*zone = slices.Insert(*zone, i, items...)
 	c.commit()
 	c.showCard()
 }
@@ -427,7 +497,16 @@ func (c *layoutEditor) restoreItem(at zoneRef, i int, item config.BarItem) {
 // removeGroupModule takes module m out of chip's group, its Undo putting
 // it back while the group is still there.
 func (c *layoutEditor) removeGroupModule(chip *widget.Chip, m int) {
-	at, i := c.locate(chip)
+	at, span := c.locate(chip)
+	if span.status {
+		items := c.zone(at.card, at.zone)
+		mod := (*items)[span.from+m]
+		*items = slices.Delete(*items, span.from+m, span.from+m+1)
+		c.commit()
+		c.showCard()
+		c.k.offerUndo(moduleTitle(mod.Module), func() { c.restoreItem(at, span.from+m, mod) })
+		return
+	}
 	g := c.group(chip)
 	mod := g.Modules[m]
 	g.Modules = slices.Delete(g.Modules, m, m+1)
@@ -436,12 +515,12 @@ func (c *layoutEditor) removeGroupModule(chip *widget.Chip, m int) {
 	c.k.offerUndo(moduleTitle(mod.Module), func() {
 		var g *config.BarGroup
 		if at.card < len(c.layouts) {
-			if items := *c.zone(at.card, at.zone); i < len(items) {
-				g = items[i].Group
+			if items := *c.zone(at.card, at.zone); span.from < len(items) {
+				g = items[span.from].Group
 			}
 		}
 		if g == nil {
-			log.Printf("settings: undo the module %s of the group at %v %d: the group is gone", mod.Module, at, i)
+			log.Printf("settings: undo the module %s of the group at %v %d: the group is gone", mod.Module, at, span.from)
 			return
 		}
 		g.Modules = insertAt(g.Modules, m, mod)
@@ -450,18 +529,66 @@ func (c *layoutEditor) removeGroupModule(chip *widget.Chip, m int) {
 	})
 }
 
+// moved puts the config items of the chip at from of src where the drop
+// landed in dst: a chip's whole run moves as one, and the config keeps
+// writing the status modules as the separate items it holds.
 func (c *layoutEditor) moved(src *widget.ChipBox, from int, dst *widget.ChipBox, to int) {
 	srcAt, ok := c.zones[src]
 	if !ok {
 		panic("settings: a chip moved in from a box no layout zone holds")
 	}
 	dstAt := c.zones[dst]
+	srcSpan := c.spans[src][from]
+	at, chips := 0, 0
+	for i, span := range c.spans[dst] {
+		if src == dst && i == from {
+			continue
+		}
+		if chips == to {
+			break
+		}
+		at += span.count
+		chips++
+	}
+	c.spans[src] = slices.Delete(c.spans[src], from, from+1)
+	c.spans[dst] = slices.Insert(c.spans[dst], to, srcSpan)
 	items := c.zone(srcAt.card, srcAt.zone)
-	item := (*items)[from]
-	*items = slices.Delete(*items, from, from+1)
-	items = c.zone(dstAt.card, dstAt.zone)
-	*items = slices.Insert(*items, to, item)
+	moved := slices.Clone((*items)[srcSpan.from : srcSpan.from+srcSpan.count])
+	*items = slices.Delete(*items, srcSpan.from, srcSpan.from+srcSpan.count)
+	target := c.zone(dstAt.card, dstAt.zone)
+	*target = slices.Insert(*target, at, moved...)
+	renumberSpans(c.spans[src])
+	renumberSpans(c.spans[dst])
 	c.commit()
+	if !c.showsWhatItHolds(src, srcAt) || src != dst && !c.showsWhatItHolds(dst, dstAt) {
+		c.showCard()
+	}
+}
+
+// showsWhatItHolds reports whether box's chips are still the layout's,
+// the runs of status modules it forms and the IDs it gives them.
+func (c *layoutEditor) showsWhatItHolds(box *widget.ChipBox, at zoneRef) bool {
+	shown := layoutChips(*c.zone(at.card, at.zone))
+	spans := c.spans[box]
+	if len(shown) != len(spans) {
+		return false
+	}
+	for i, lc := range shown {
+		if lc.count != spans[i].count || lc.status != spans[i].status || lc.name() != spans[i].name {
+			return false
+		}
+	}
+	return true
+}
+
+// renumberSpans puts each span's first item back at the offset the items
+// before it end at.
+func renumberSpans(spans []zoneSpan) {
+	from := 0
+	for i := range spans {
+		spans[i].from = from
+		from += spans[i].count
+	}
 }
 
 func (c *layoutEditor) moduleNames() []string {
