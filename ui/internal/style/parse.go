@@ -107,11 +107,17 @@ type decl struct {
 type Block struct {
 	decls []decl
 	units UnitReads
+	flows bool
 }
 
 // Units reports which size-relative units an inline block's values
 // name, var() fallbacks and custom properties included.
 func (b *Block) Units() UnitReads { return b.units }
+
+// Flows reports whether the block declares display or position, the
+// Sensitivity's Flows for one widget's inline style. Nil is a block
+// that declares neither.
+func (b *Block) Flows() bool { return b != nil && b.flows }
 
 // Len returns the number of valid declarations.
 func (b *Block) Len() int {
@@ -127,7 +133,14 @@ func (b *Block) Len() int {
 func ParseDeclarations(css string) *Block {
 	p := parser{src: css}
 	decls := p.declarations(tokenize(css))
-	return &Block{decls: decls, units: p.sheet.sens.Units}
+	flows := false
+	for i := range decls {
+		if n := decls[i].name; n == "display" || n == "position" {
+			flows = true
+			break
+		}
+	}
+	return &Block{decls: decls, units: p.sheet.sens.Units, flows: flows}
 }
 
 // Sheet is a parsed stylesheet: the rules in source order plus the
@@ -253,6 +266,11 @@ type Sensitivity struct {
 	// Revert reports a revert or revert-layer value: the cascade then
 	// records every declaration, the chain the two roll back along.
 	Revert bool
+	// Flows reports a display or position declaration: a widget's place
+	// in its container's flow then comes from the cascade, not from its
+	// own Visible alone, so a pass that would skip a widget's cascade
+	// cannot tell how it flows without it.
+	Flows bool
 }
 
 // UnitReads names the sizes a value depends on through its units: a
@@ -1539,7 +1557,11 @@ func (p *parser) add(sel selector, block, start *Block) {
 	key := bucketKeyOf(right)
 	s.noteSelector(&sel, readSelf, key)
 	for i := range block.decls {
-		if d := &block.decls[i]; d.meta {
+		d := &block.decls[i]
+		if d.name == "display" || d.name == "position" {
+			s.sens.Flows = true
+		}
+		if d.meta {
 			if d.name == "counter-reset" || d.name == "counter-increment" || counterContent(d.val) {
 				s.sens.Counters = true
 			}

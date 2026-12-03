@@ -148,6 +148,11 @@ type sensitivity struct {
 	// counters reports counter-reset/counter-increment in play: restyle
 	// then chains the previous sibling's counter scope.
 	counters bool
+	// flows reports a display or position declaration in a loaded sheet:
+	// a widget's flow through its container then comes from the cascade,
+	// so a lazy column holding a child back cannot tell how it flows
+	// without computing its style.
+	flows bool
 }
 
 // factSet is the state bits and classes some selector reads in one
@@ -363,6 +368,7 @@ func publishCascade() (missing []*style.FontFace) {
 		c.sens.has = c.sens.has || sn.HasRelational
 		c.sens.pseudo = c.sens.pseudo || sn.Pseudo
 		c.sens.counters = c.sens.counters || sn.Counters
+		c.sens.flows = c.sens.flows || sn.Flows
 		for _, f := range sheet.FontFaces() {
 			tf, ok := sysfont.PeekFaceFile(f.Src)
 			if !ok {

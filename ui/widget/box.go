@@ -351,20 +351,37 @@ func (b *Box) Measure(axis Axis, forSize int) Sizes {
 // extent across: the flowing children end to end with the spacing.
 func (b *Box) mainRequest(v *style.Values, cross int) Sizes {
 	t := b.scratch()
-	kinds := b.flows(t)
+	kinds := t.boxFlows.push(len(b.child))
 	defer t.boxFlows.pop()
 	hold := b.holdsBack()
 	p := b.passOf(t)
 	gap := b.gap(v)
 	var sum, largest Sizes
 	shown, laid := 0, 0
+	held := false
 	for i, c := range b.child {
+		setParents(b, c.w)
+		at := sum.Nat + gap*shown
+		if hold && !b.laidOut(c.w) && (held || b.mayHold(p, c.w, shown == 0, at)) {
+			// Past the reach: the child is held back without a cascade
+			// read, and counts as the row the estimate gives it.
+			kinds[i] = heldFlow(c.w)
+			if kinds[i] != flowIn {
+				continue
+			}
+			n := nodeOf(c.w)
+			b.holdBack(c.w, n)
+			p.note(b)
+			shown, held = shown+1, true
+			continue
+		}
+		kinds[i] = flowOf(c.w)
 		if kinds[i] != flowIn {
 			continue
 		}
-		at := sum.Nat + gap*shown
 		shown++
 		if hold && b.decide(p, c.w, shown == 1, at) {
+			held = true
 			continue
 		}
 		r := p.at(at, func() Sizes { return measureOuter(c.w, b.axis, cross, indefiniteSize) })
@@ -418,8 +435,13 @@ func (b *Box) crossRequest(v *style.Values, main int) Sizes {
 
 func (b *Box) flows(t *treeState) []flow {
 	kinds := t.boxFlows.push(len(b.child))
+	p := b.passOf(t)
 	for i, c := range b.child {
 		setParents(b, c.w)
+		if p != nil && !b.laidOut(c.w) {
+			kinds[i] = heldFlow(c.w)
+			continue
+		}
 		kinds[i] = flowOf(c.w)
 	}
 	return kinds
@@ -828,14 +850,14 @@ func (b *Box) paintBox(cv *render.Canvas, v *style.Values, radii render.Corners)
 func (b *Box) paintChildren(cv *render.Canvas) {
 	if kids, ok := b.span.within(cv, b); ok {
 		for _, i := range kids {
-			if c := b.child[i]; ownVisible(c.w) {
+			if c := b.child[i]; !heldBack(c.w) && ownVisible(c.w) {
 				PaintChild(cv, c.w)
 			}
 		}
 		return
 	}
 	for k := range b.child {
-		if c := b.child[b.stackAt(k)]; ownVisible(c.w) && !heldBack(c.w) {
+		if c := b.child[b.stackAt(k)]; !heldBack(c.w) && ownVisible(c.w) {
 			PaintChild(cv, c.w)
 		}
 	}

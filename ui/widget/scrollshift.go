@@ -218,9 +218,11 @@ func (b *Box) settleShiftable(inner render.Rect) {
 		switch {
 		case n == nil:
 			b.shiftable = false
+		case n.lazyKid == lazyDeferred:
+			// A child held back past the reach paints nothing and
+			// holds no slot: it reads no style until a layout lays it.
 		case !ownVisible(c.w):
 			n.slotSet = false
-		case n.lazyKid == lazyDeferred:
 		case flowOf(c.w) == flowOut:
 			b.shiftable = false
 		case inner.Empty():

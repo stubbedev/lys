@@ -240,10 +240,11 @@ type stackKey struct {
 }
 
 // stackKeyOf computes w's key inside a container laying out in mode; a
-// hidden w paints nothing and keeps tree order.
+// hidden w paints nothing and keeps tree order, and so does one a lazy
+// column holds back past its reach, which has no bounds to paint in.
 func stackKeyOf(w Widget, mode layoutMode) stackKey {
 	n := nodeOf(w)
-	if n == nil || !ownVisible(w) {
+	if n == nil || heldBack(w) || !ownVisible(w) {
 		return stackKey{}
 	}
 	v := n.style(w)

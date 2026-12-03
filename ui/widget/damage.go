@@ -217,7 +217,7 @@ func (c *DamageCollector) collectInto(w Widget) render.Rect {
 		reach := len(c.backdrop)
 		defer func() { n.damageVolatile = len(c.backdrop) != reach }()
 	}
-	if !ownVisible(w) || heldBack(w) {
+	if heldBack(w) || !ownVisible(w) {
 		return c.drainGone(w)
 	}
 	// A style-marked widget recomputes before it drains: pre-order, so

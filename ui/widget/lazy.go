@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/internal/style"
 )
 
 // lazyState is where a lazy column's child stands: not yet placed by a
@@ -117,14 +118,47 @@ func (b *Box) decide(p *lazyPass, w Widget, first bool, at int) bool {
 	if n == nil || n.lazyKid == lazyLaid {
 		return false
 	}
-	if p == nil || first || at < p.reach || n.lazyKid == lazyUndecided && !n.unlaid() {
-		b.lay(n, w)
+	if b.mayHold(p, w, first, at) {
+		b.holdBack(w, n)
 		p.note(b)
+		return true
+	}
+	b.lay(n, w)
+	p.note(b)
+	return false
+}
+
+// mayHold reports whether a pass may hold the child w back at at: the
+// decision decide takes, before any style read, so a pass holding a
+// child back computes no cascade for a widget no layout reaches.
+func (b *Box) mayHold(p *lazyPass, w Widget, first bool, at int) bool {
+	n := nodeOf(w)
+	if n == nil || n.lazyKid == lazyLaid {
 		return false
 	}
-	b.holdBack(w, n)
-	p.note(b)
-	return true
+	return p != nil && !first && at >= p.reach && (n.lazyKid != lazyUndecided || n.unlaid())
+}
+
+// heldFlow is flowOf for a child of a lazy column's the pass holds back
+// or has yet to reach: no layout lays it out, so nothing reads its
+// cascade for the flow it takes. Without a display or position
+// declaration in a loaded sheet or in the child's own inline style, that
+// flow is the child's Visible() alone — and a child styled before this
+// pass answers display: none from what it holds.
+func heldFlow(w Widget) flow {
+	n := nodeOf(w)
+	if n != nil && (cascadeOf().sens.flows || n.inline.Flows()) {
+		return flowOf(w)
+	}
+	if v, ok := w.(interface{ Visible() bool }); ok && !v.Visible() {
+		return flowGone
+	}
+	if n != nil {
+		if v := n.lastStyle(); v.Has(style.PropDisplay) && v.Layout.Display == style.DisplayNone {
+			return flowGone
+		}
+	}
+	return flowIn
 }
 
 // laid reports whether the child w takes part in the box's layout as a

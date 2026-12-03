@@ -1074,6 +1074,12 @@ func (b *BoxBuilder) AppendAligned(child Node, expand bool, cross widget.Align) 
 	return b
 }
 
+// AppendDeferred calls (*widget.Box).AppendDeferred.
+func (b *BoxBuilder) AppendDeferred(build func() widget.Widget) *BoxBuilder {
+	b.do(func(s *Scope, w *widget.Box) { w.AppendDeferred(build) })
+	return b
+}
+
 // InsertAligned calls (*widget.Box).InsertAligned.
 func (b *BoxBuilder) InsertAligned(i int, child Node, expand bool, cross widget.Align) *BoxBuilder {
 	b.do(func(s *Scope, w *widget.Box) { w.InsertAligned(i, build(s, child), expand, cross) })
@@ -3115,6 +3121,120 @@ func (b *DatePickerBuilder) OnRange(fn func(from widget.Date, to widget.Date)) *
 // OnTime sets the widget's OnTime field.
 func (b *DatePickerBuilder) OnTime(fn func(widget.TimeOfDay)) *DatePickerBuilder {
 	b.do(func(_ *Scope, w *widget.DatePicker) { w.OnTime = fn })
+	return b
+}
+
+// DeferredBuilder builds a widget.Deferred.
+type DeferredBuilder struct {
+	base[*widget.Deferred, *DeferredBuilder]
+}
+
+// Deferred builds a widget.Deferred with widget.NewDeferred.
+func Deferred(build func() widget.Widget) *DeferredBuilder {
+	b := &DeferredBuilder{}
+	b.init(b, func(s *Scope) *widget.Deferred { return widget.NewDeferred(build) })
+	return b
+}
+
+// Append calls (*widget.Deferred).Append.
+func (b *DeferredBuilder) Append(child Node, expand bool) *DeferredBuilder {
+	b.do(func(s *Scope, w *widget.Deferred) { w.Append(build(s, child), expand) })
+	return b
+}
+
+// AppendAligned calls (*widget.Deferred).AppendAligned.
+func (b *DeferredBuilder) AppendAligned(child Node, expand bool, cross widget.Align) *DeferredBuilder {
+	b.do(func(s *Scope, w *widget.Deferred) { w.AppendAligned(build(s, child), expand, cross) })
+	return b
+}
+
+// AppendDeferred calls (*widget.Deferred).AppendDeferred.
+func (b *DeferredBuilder) AppendDeferred(build func() widget.Widget) *DeferredBuilder {
+	b.do(func(s *Scope, w *widget.Deferred) { w.AppendDeferred(build) })
+	return b
+}
+
+// InsertAligned calls (*widget.Deferred).InsertAligned.
+func (b *DeferredBuilder) InsertAligned(i int, child Node, expand bool, cross widget.Align) *DeferredBuilder {
+	b.do(func(s *Scope, w *widget.Deferred) { w.InsertAligned(i, build(s, child), expand, cross) })
+	return b
+}
+
+// InsertAt calls (*widget.Deferred).InsertAt.
+func (b *DeferredBuilder) InsertAt(i int, child Node, expand bool) *DeferredBuilder {
+	b.do(func(s *Scope, w *widget.Deferred) { w.InsertAt(i, build(s, child), expand) })
+	return b
+}
+
+// Axis calls (*widget.Deferred).SetAxis.
+func (b *DeferredBuilder) Axis(a widget.Axis) *DeferredBuilder {
+	b.do(func(s *Scope, w *widget.Deferred) { w.SetAxis(a) })
+	return b
+}
+
+// WatchAxis re-applies SetAxis with get's value after every update.
+func (b *DeferredBuilder) WatchAxis(get func() widget.Axis) *DeferredBuilder {
+	b.watch(func(w *widget.Deferred) { w.SetAxis(get()) })
+	return b
+}
+
+// Direction calls (*widget.Deferred).SetDirection.
+func (b *DeferredBuilder) Direction(d widget.Direction) *DeferredBuilder {
+	b.do(func(s *Scope, w *widget.Deferred) { w.SetDirection(d) })
+	return b
+}
+
+// WatchDirection re-applies SetDirection with get's value after every update.
+func (b *DeferredBuilder) WatchDirection(get func() widget.Direction) *DeferredBuilder {
+	b.watch(func(w *widget.Deferred) { w.SetDirection(get()) })
+	return b
+}
+
+// Homogeneous calls (*widget.Deferred).SetHomogeneous.
+func (b *DeferredBuilder) Homogeneous(on bool) *DeferredBuilder {
+	b.do(func(s *Scope, w *widget.Deferred) { w.SetHomogeneous(on) })
+	return b
+}
+
+// WatchHomogeneous re-applies SetHomogeneous with get's value after every update.
+func (b *DeferredBuilder) WatchHomogeneous(get func() bool) *DeferredBuilder {
+	b.watch(func(w *widget.Deferred) { w.SetHomogeneous(get()) })
+	return b
+}
+
+// Lazy calls (*widget.Deferred).SetLazy.
+func (b *DeferredBuilder) Lazy(on bool) *DeferredBuilder {
+	b.do(func(s *Scope, w *widget.Deferred) { w.SetLazy(on) })
+	return b
+}
+
+// WatchLazy re-applies SetLazy with get's value after every update.
+func (b *DeferredBuilder) WatchLazy(get func() bool) *DeferredBuilder {
+	b.watch(func(w *widget.Deferred) { w.SetLazy(get()) })
+	return b
+}
+
+// Padding calls (*widget.Deferred).SetPadding.
+func (b *DeferredBuilder) Padding(p render.Insets) *DeferredBuilder {
+	b.do(func(s *Scope, w *widget.Deferred) { w.SetPadding(p) })
+	return b
+}
+
+// WatchPadding re-applies SetPadding with get's value after every update.
+func (b *DeferredBuilder) WatchPadding(get func() render.Insets) *DeferredBuilder {
+	b.watch(func(w *widget.Deferred) { w.SetPadding(get()) })
+	return b
+}
+
+// Spacing calls (*widget.Deferred).SetSpacing.
+func (b *DeferredBuilder) Spacing(spacing int) *DeferredBuilder {
+	b.do(func(s *Scope, w *widget.Deferred) { w.SetSpacing(spacing) })
+	return b
+}
+
+// WatchSpacing re-applies SetSpacing with get's value after every update.
+func (b *DeferredBuilder) WatchSpacing(get func() int) *DeferredBuilder {
+	b.watch(func(w *widget.Deferred) { w.SetSpacing(get()) })
 	return b
 }
 
@@ -5531,6 +5651,12 @@ func ItemGroup(items ...Node) *ItemGroupBuilder {
 // Append calls (*widget.ItemGroup).Append.
 func (b *ItemGroupBuilder) Append(child Node) *ItemGroupBuilder {
 	b.do(func(s *Scope, w *widget.ItemGroup) { w.Append(build(s, child)) })
+	return b
+}
+
+// AppendDeferred calls (*widget.ItemGroup).AppendDeferred.
+func (b *ItemGroupBuilder) AppendDeferred(build func() widget.Widget) *ItemGroupBuilder {
+	b.do(func(s *Scope, w *widget.ItemGroup) { w.AppendDeferred(build) })
 	return b
 }
 
