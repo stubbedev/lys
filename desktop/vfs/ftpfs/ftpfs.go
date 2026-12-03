@@ -160,7 +160,7 @@ func (c *conn) put(ctl control) {
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
-		_ = quit(ctl)
+		_ = sayGoodbye(ctl)
 	} else {
 		c.idle = append(c.idle, ctl)
 		c.mu.Unlock()
@@ -168,10 +168,18 @@ func (c *conn) put(ctl control) {
 	<-c.slots
 }
 
+// sayGoodbye quits one control connection within vfs.CloseTimeout, its
+// socket closed when the bound passes: a server that stops answering
+// holds up neither the close that dropped the connection nor a
+// cancelled operation that no longer trusts it.
+func sayGoodbye(ctl control) error {
+	return vfs.CloseWithin(func(context.Context) error { return quit(ctl) }, ctl.tcp.Close)
+}
+
 // drop lets go of a control connection a failure left in a state
 // nothing can trust.
 func (c *conn) drop(ctl control) {
-	_ = quit(ctl)
+	_ = sayGoodbye(ctl)
 	<-c.slots
 }
 

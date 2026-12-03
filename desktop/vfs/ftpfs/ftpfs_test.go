@@ -127,3 +127,32 @@ func TestCloseGivesUpOnATeardownThatNeverAnswers(t *testing.T) {
 		t.Error("Close gave up on the goodbye but left the control connection open")
 	}
 }
+
+// A control connection dropped once its close has run, and one a
+// cancelled operation no longer trusts, say goodbye within the same
+// bound: a server that stopped answering holds up neither.
+func TestADroppedControlConnectionGivesUpWithinItsBound(t *testing.T) {
+	defer func(bound time.Duration) { vfs.CloseTimeout = bound }(vfs.CloseTimeout)
+	vfs.CloseTimeout = 100 * time.Millisecond
+	release := make(chan struct{})
+	defer close(release)
+	var ran atomic.Int32
+	defer func(teardown func(control) error) { quit = teardown }(quit)
+	quit = func(control) error {
+		ran.Add(1)
+		<-release
+		return nil
+	}
+	tcp, peer := net.Pipe()
+	defer peer.Close()
+	ctl := control{tcp: tcp}
+	if err := sayGoodbye(ctl); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a goodbye that never answers = %v, want %v", err, context.DeadlineExceeded)
+	}
+	if n := ran.Load(); n != 1 {
+		t.Errorf("the goodbye ran %d times, want once", n)
+	}
+	if _, err := tcp.Write([]byte("QUIT\r\n")); err == nil {
+		t.Error("the goodbye gave up but left the control connection open")
+	}
+}
