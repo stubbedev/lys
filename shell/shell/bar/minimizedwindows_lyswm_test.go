@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -174,6 +175,9 @@ func TestTheMinimizedWindowsModuleOnLysWM(t *testing.T) {
 			return nil
 		})
 	})
+	if probe.exited() {
+		t.Fatal("the probe exited before its window was clicked closed")
+	}
 	shell.Invoke(func() {
 		b := m.entries[m.shown[0]].Bounds()
 		r := &widget.Router{Root: m.root}
@@ -181,14 +185,7 @@ func TestTheMinimizedWindowsModuleOnLysWM(t *testing.T) {
 		r.Move(p)
 		r.Press(widget.BTNMiddle, p, 0)
 	})
-	untilNil(t, "the probe closed", func() error {
-		select {
-		case <-probe:
-			return nil
-		default:
-			return errors.New("still open")
-		}
-	})
+	waitProbeExit(t, probe, probeID)
 	if sent := onLiveLoop(shell, func() int { return rects }); sent > 8 {
 		t.Errorf("%d rectangles sent over two minimizes, want a handful", sent)
 	}
@@ -201,10 +198,38 @@ const (
 	probeTitleEnv = "LYS_SHELL_TEST_PROBE_TITLE"
 )
 
+// probeProcess is the window's own process, as a real app is: done
+// closes when it ends, which the compositor closing its window makes it
+// do.
+type probeProcess struct {
+	cmd  *exec.Cmd
+	done chan struct{}
+	// err is how the process ended; it is written before done closes.
+	err error
+}
+
+// exited reports whether the process has ended.
+func (p *probeProcess) exited() bool {
+	select {
+	case <-p.done:
+		return true
+	default:
+		return false
+	}
+}
+
+// seen is what a wait on the exit was watching.
+func (p *probeProcess) seen() string {
+	if !p.exited() {
+		return fmt.Sprintf("probe process %d still running", p.cmd.Process.Pid)
+	}
+	return fmt.Sprintf("probe process %d exited: %v", p.cmd.Process.Pid, p.err)
+}
+
 // startProbeProcess maps a window under appID from a process of its
-// own, as a real app is, and returns a channel closed when that process
+// own, as a real app is, and returns it; done closes when that process
 // ends, which it does when the compositor closes the window.
-func startProbeProcess(t *testing.T, appID, title string) <-chan struct{} {
+func startProbeProcess(t *testing.T, appID, title string) *probeProcess {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^TestProbeWindow$")
 	cmd.Env = append(os.Environ(), probeEnv+"="+appID, probeTitleEnv+"="+title)
@@ -212,16 +237,35 @@ func startProbeProcess(t *testing.T, appID, title string) <-chan struct{} {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan struct{})
+	probe := &probeProcess{cmd: cmd, done: make(chan struct{})}
 	go func() {
-		_ = cmd.Wait()
-		close(done)
+		probe.err = cmd.Wait()
+		close(probe.done)
 	}()
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()
-		<-done
+		<-probe.done
 	})
-	return done
+	return probe
+}
+
+// waitProbeExit waits for the probe's own process to end, which its
+// closed window makes it do, and names what it saw when it does not: the
+// process is the event, and the slow limit only stops a hang, since the
+// probe is another process on a machine running a whole gate.
+func waitProbeExit(t testing.TB, probe *probeProcess, appID string) {
+	t.Helper()
+	waittest.UntilShowingSlow(t, probe.exited, "the probe to exit once its window closed", func() string {
+		var b strings.Builder
+		b.WriteString(probe.seen())
+		b.WriteByte('\n')
+		if w, err := lysWMWindow(appID); err == nil {
+			fmt.Fprintf(&b, "lys-wm still lists %s: %+v\n", appID, w)
+		} else {
+			fmt.Fprintf(&b, "lys-wm: %v\n", err)
+		}
+		return b.String()
+	})
 }
 
 // TestProbeWindow is the probe startProbeProcess runs: one window until

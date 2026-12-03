@@ -50,6 +50,13 @@ func (*Files) Spec() Spec {
 	return Spec{Section: SectionFiles, MinQuery: 2, Weight: -8}
 }
 
+// Stamp implements Stamped: the rows are the index snapshot they were
+// built from, and a snapshot is never written again, so the index
+// holding another one says they have moved on. It is read from the
+// index rather than remembered, so a session's own provider names the
+// same version as the one that loaded them.
+func (f *Files) Stamp() any { return f.cfg.Index.Snapshot() }
+
 // Load implements Provider.
 func (f *Files) Load(ctx context.Context, publish func([]Entry)) { f.LoadStaged(ctx, publish) }
 

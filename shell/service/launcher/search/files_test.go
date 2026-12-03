@@ -20,6 +20,9 @@ type fakeIndex struct {
 	mu    sync.Mutex
 	snap  *fileindex.Snapshot
 	ticks feed.Tick
+	// mute moves the snapshot without ticking, as an index whose tick
+	// its follower has not read yet has.
+	mute bool
 }
 
 func newFakeIndex(s *fileindex.Snapshot) *fakeIndex { return &fakeIndex{snap: s} }
@@ -35,8 +38,11 @@ func (f *fakeIndex) Changes() (<-chan struct{}, func()) { return f.ticks.Subscri
 func (f *fakeIndex) publish(s *fileindex.Snapshot) {
 	f.mu.Lock()
 	f.snap = s
+	muted := f.mute
 	f.mu.Unlock()
-	feed.Notify(&f.ticks)
+	if !muted {
+		feed.Notify(&f.ticks)
+	}
 }
 
 func indexed(folder, name string, dir bool) fileindex.File {
@@ -143,6 +149,30 @@ func TestFilesTheSessionLeftBeforeTheWalkAreNotKept(t *testing.T) {
 	}
 }
 
+// The index's own version says more than its tick: rows kept while it
+// held one snapshot are stale as soon as it holds another, even when the
+// tick has not reached the keeper, the next load carries the new file,
+// and an index that stood still leaves them current.
+func TestTheKeptFilesGoStaleOnTheIndexesVersionNotItsTick(t *testing.T) {
+	idx := newFakeIndex(readyWith("a.txt"))
+	p, keptRows := keptOver(idx)
+	p.Load(context.Background(), func([]Entry) {})
+	if _, has, fresh := keptRows(); !has || !fresh {
+		t.Fatalf("after a load the rows are kept %v, current %v; want both", has, fresh)
+	}
+	idx.mu.Lock()
+	idx.mute = true
+	idx.mu.Unlock()
+	idx.publish(readyWith("a.txt", "b.txt")) // no tick: the keeper's goroutine has not run
+	if got, _, fresh := keptRows(); fresh {
+		t.Fatalf("the rows kept as %q are current after the index moved on unheard", got)
+	}
+	p.Load(context.Background(), func([]Entry) {})
+	if got, _, fresh := keptRows(); !fresh || !slices.Equal(got, []string{"recent.txt", "a.txt", "b.txt"}) {
+		t.Errorf("the next load kept %v (current %v), want the new snapshot", got, fresh)
+	}
+}
+
 func TestTheKeptFilesGoStaleWhenTheIndexPublishes(t *testing.T) {
 	idx := newFakeIndex(readyWith("a.txt"))
 	p, keptRows := keptOver(idx)
@@ -155,6 +185,32 @@ func TestTheKeptFilesGoStaleWhenTheIndexPublishes(t *testing.T) {
 	p.Load(context.Background(), func([]Entry) {})
 	if got, _, fresh := keptRows(); !fresh || !slices.Equal(got, []string{"recent.txt", "a.txt", "b.txt"}) {
 		t.Errorf("the next load kept %v (current %v), want the new snapshot", got, fresh)
+	}
+}
+
+// A panel opened after the index moved on shows its file, even when the
+// tick announcing it has not reached the keeper: the rows the keeper
+// holds are the earlier index's, and its version says so at once.
+func TestAPanelOpenedAfterTheIndexMovedOnShowsItsFile(t *testing.T) {
+	idx := newFakeIndex(readyWith("a.txt"))
+	sources := NewSources(nil, time.Now)
+	p := sources.keep("files", stagedSource(NewFiles(Env{}, FilesConfig{Index: idx, Home: "/home/x"})), keepSpec{changes: idx.Changes})
+	panel := func() *Level { return &Level{Providers: []Provider{p}, Query: "txt"} }
+	first := &sink{}
+	startLevel(t, first, panel(), nil)
+	waittest.Until(t, func() bool {
+		got := titles(first.last())
+		return slices.Contains(got, "recent.txt") && slices.Contains(got, "a.txt")
+	}, "the first panel's rows")
+	idx.mu.Lock()
+	idx.mute = true
+	idx.mu.Unlock()
+	idx.publish(readyWith("a.txt", "b.txt"))
+	second := &sink{}
+	startLevel(t, second, panel(), nil)
+	waittest.Until(t, func() bool { return slices.Contains(titles(second.last()), "b.txt") }, "the panel's rows to carry the new file")
+	if got := titles(second.last()); !slices.Contains(got, "a.txt") {
+		t.Errorf("the rows are %v, want both files", got)
 	}
 }
 

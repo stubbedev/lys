@@ -47,6 +47,20 @@ func (s *Sources) Frecency(open func() (*Frecency, error)) func() (*Frecency, er
 	}
 }
 
+// Stamped is a source whose rows come from a version of it, the token
+// its rows are as current as: the files source's is the index snapshot
+// they were built from. A Stamp compares with ==, and no two states of
+// the source share one.
+//
+// A source that follows its own changes needs it: the tick that change
+// announces reaches the keeper on another goroutine, so rows loaded
+// just before a change would look current until that goroutine ran.
+// The source's own version says so at once.
+type Stamped interface {
+	// Stamp is the source's version now.
+	Stamp() any
+}
+
 // keepSpec says when a kept source is stale: something under paths
 // changed, or for a source that follows its own changes what changes
 // subscribes to ticked instead; or it is older than maxAge. None of
@@ -68,6 +82,11 @@ type keptRows struct {
 	gen, loaded uint64
 	at          time.Time
 	maxAge      time.Duration
+	// version is the source's version the rows were loaded at, and stamp
+	// names its version now; a Stamped source's rows are current only
+	// while the two are the same.
+	version any
+	stamp   func() any
 	// unwatched is a source whose files cannot be watched: stale in every
 	// session.
 	unwatched bool
@@ -84,9 +103,17 @@ func (k *keptRows) invalidate() {
 // still current.
 func (k *keptRows) snapshot(now time.Time) (entries []Entry, has, fresh bool) {
 	k.mu.Lock()
-	defer k.mu.Unlock()
-	fresh = k.has && !k.unwatched && k.loaded == k.gen && (k.maxAge == 0 || now.Sub(k.at) < k.maxAge)
-	return k.entries, k.has, fresh
+	entries, has = k.entries, k.has
+	fresh = has && !k.unwatched && (k.maxAge == 0 || now.Sub(k.at) < k.maxAge)
+	stamp, version, loaded, gen := k.stamp, k.version, k.loaded, k.gen
+	k.mu.Unlock()
+	if !fresh {
+		return entries, has, false
+	}
+	if stamp != nil {
+		return entries, has, version != nil && version == stamp()
+	}
+	return entries, has, loaded == gen
 }
 
 func (k *keptRows) begin() uint64 {
@@ -95,10 +122,10 @@ func (k *keptRows) begin() uint64 {
 	return k.gen
 }
 
-func (k *keptRows) store(gen uint64, entries []Entry, at time.Time) {
+func (k *keptRows) store(gen uint64, entries []Entry, at time.Time, version any) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.entries, k.has, k.loaded, k.at = entries, true, gen, at
+	k.entries, k.has, k.loaded, k.at, k.version = entries, true, gen, at, version
 }
 
 // source is a provider a Sources keeps: loadWhole is its Load, reporting
@@ -153,6 +180,11 @@ func (s *Sources) keep(key string, p source, spec keepSpec) Provider {
 		}
 		s.kept[key] = k
 	}
+	if st, ok := p.Provider.(Stamped); ok {
+		k.mu.Lock()
+		k.stamp = st.Stamp
+		k.mu.Unlock()
+	}
 	return &kept{source: p, rows: k, now: s.now}
 }
 
@@ -183,6 +215,10 @@ type kept struct {
 // Load implements Provider.
 func (k *kept) Load(ctx context.Context, publish func([]Entry)) {
 	gen := k.rows.begin()
+	// The version is read before the source is: what it publishes is at
+	// least this new, and a source that moved while it was read leaves
+	// the rows merely stale, never current.
+	version := k.version()
 	var last []Entry
 	got := false
 	whole := k.loadWhole(ctx, func(entries []Entry) {
@@ -190,8 +226,16 @@ func (k *kept) Load(ctx context.Context, publish func([]Entry)) {
 		publish(entries)
 	})
 	if got && whole {
-		k.rows.store(gen, last, k.now())
+		k.rows.store(gen, last, k.now(), version)
 	}
+}
+
+// version is the source's version now, nil for one that names none.
+func (k *kept) version() any {
+	if st, ok := k.Provider.(Stamped); ok {
+		return st.Stamp()
+	}
+	return nil
 }
 
 // Answer implements Answerer for a provider that answers.
