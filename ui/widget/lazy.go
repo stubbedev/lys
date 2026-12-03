@@ -71,26 +71,28 @@ func (b *Box) relay() {
 	b.arrangeStale = true
 }
 
-// layAll lays every child held back out with the next layout: the box
-// no longer holds any back.
+// layAll lays every child held back out with the next layout, building
+// the places among them: the box no longer holds any back.
 func (b *Box) layAll() {
 	if b.deferred == 0 {
 		return
 	}
 	for _, c := range b.child {
 		if n := nodeOf(c.w); n != nil && n.lazyKid == lazyDeferred {
-			n.lazyKid = lazyLaid
+			b.lay(n, c.w)
 		}
 	}
 	b.deferred = 0
 }
 
-// lay marks the child laid out from now on.
-func (b *Box) lay(n *node) {
+// lay marks the child w laid out from now on, building it when it is a
+// place the layout has yet to reach.
+func (b *Box) lay(n *node, w Widget) {
 	if n.lazyKid == lazyDeferred {
 		b.deferred--
 	}
 	n.lazyKid = lazyLaid
+	landPlace(w)
 }
 
 // holdBack marks the child held back, linking its subtree to its
@@ -116,7 +118,7 @@ func (b *Box) decide(p *lazyPass, w Widget, first bool, at int) bool {
 		return false
 	}
 	if p == nil || first || at < p.reach || n.lazyKid == lazyUndecided && !n.unlaid() {
-		b.lay(n)
+		b.lay(n, w)
 		p.note(b)
 		return false
 	}
@@ -134,7 +136,7 @@ func (b *Box) laid(p *lazyPass, w Widget) bool {
 		return true
 	}
 	if p == nil || b.laidOut(w) {
-		b.lay(n)
+		b.lay(n, w)
 		return true
 	}
 	return false
@@ -289,7 +291,7 @@ func (b *Box) layThrough(k Widget) bool {
 	for _, c := range b.child {
 		if n := nodeOf(c.w); n != nil && n.lazyKid != lazyLaid {
 			changed = changed || n.lazyKid == lazyDeferred || n.unlaid()
-			b.lay(n)
+			b.lay(n, c.w)
 		}
 		if c.w == k {
 			break

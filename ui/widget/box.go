@@ -191,6 +191,7 @@ func NewBox(axis Axis, spacing, padding int) *Box {
 // into leftover main-axis space. It returns the box for chaining. The
 // box's measure cache drops so the next frame sees the new child.
 func (b *Box) Append(w Widget, expand bool) *Box {
+	b.notePlace(w)
 	b.child = append(b.child, &childEntry{w: w, expand: expand})
 	b.dropSpan()
 	b.InvalidateLayout()
@@ -266,6 +267,7 @@ func (b *Box) Clear() {
 // (Append), the others keep its natural cross size pinned to the
 // start, center or end.
 func (b *Box) AppendAligned(w Widget, expand bool, cross Align) *Box {
+	b.notePlace(w)
 	b.child = append(b.child, &childEntry{w: w, expand: expand, cross: cross})
 	b.dropSpan()
 	b.InvalidateLayout()
@@ -281,6 +283,7 @@ func (b *Box) InsertAt(i int, w Widget, expand bool) { b.InsertAligned(i, w, exp
 // InsertAligned is InsertAt with AppendAligned's cross placement.
 func (b *Box) InsertAligned(i int, w Widget, expand bool, cross Align) {
 	i = min(max(i, 0), len(b.child))
+	b.notePlace(w)
 	b.child = slices.Insert(b.child, i, &childEntry{w: w, expand: expand, cross: cross})
 	b.dropSpan()
 	b.InvalidateLayout()

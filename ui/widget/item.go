@@ -579,8 +579,18 @@ func (it *Item) gutter() int {
 // the column its controls share.
 func (it *Item) item() *Item { return it }
 
-// itemOf is the Item w is or is built on, nil for another widget.
+// itemOf is the Item w is or is built on, nil for another widget: the
+// item a deferred place holds, once a layout built it, or an embedding
+// row's own.
 func itemOf(w Widget) *Item {
+	if d, ok := w.(*Deferred); ok {
+		for _, kid := range d.Children() {
+			if it := itemOf(kid); it != nil {
+				return it
+			}
+		}
+		return nil
+	}
 	if r, ok := w.(interface{ item() *Item }); ok {
 		return r.item()
 	}
@@ -937,11 +947,37 @@ func (g *ItemGroup) SetLazy(on bool) { g.box.SetLazy(on) }
 // Append adds w at the end, after a separator when the group already
 // holds an item.
 func (g *ItemGroup) Append(w Widget) {
+	g.separate()
+	g.box.Append(w, false)
+	g.items++
+	g.join(w)
+}
+
+// AppendDeferred adds build's widget at the end the first time a layout
+// lays it out, after a separator when the group already holds an item,
+// as Append does. The widget joins the group, and the widths it shares
+// with the other groups, once it is built.
+func (g *ItemGroup) AppendDeferred(build func() Widget) *Deferred {
+	g.separate()
+	d := g.box.AppendDeferred(func() Widget {
+		w := build()
+		g.join(w)
+		return w
+	})
+	g.items++
+	return d
+}
+
+// separate puts the separator before a new item when the group already
+// holds one.
+func (g *ItemGroup) separate() {
 	if g.items > 0 {
 		g.box.Append(NewSeparator(Horizontal), false)
 	}
-	g.box.Append(w, false)
-	g.items++
+}
+
+// join makes w, an item the group holds, share the group's widths.
+func (g *ItemGroup) join(w Widget) {
 	if it := itemOf(w); it != nil {
 		it.group = g
 		g.relaySlots()
