@@ -1460,7 +1460,7 @@ var schemaDocs = map[string]string{
 	"SystrayConfig.ButtonBgColor":                    "Container background color token.",
 	"SystrayConfig.IconScale":                        "Tray item icon size. Accepts a scale multiplier or pixels (e.g. `\"20px\"`).",
 	"SystrayConfig.InternalPadding":                  "Padding at the ends of the container. Accepts a scale multiplier or pixels (e.g. `\"8px\"`).\n\nApplies to left/right edges for horizontal bars, or top/bottom edges\nfor vertical bars.",
-	"SystrayConfig.ItemGap":                          "Gap between tray items. Accepts a scale multiplier or pixels (e.g. `\"4px\"`).",
+	"SystrayConfig.ItemGap":                          "Gap between the task list's and the dock's entries; the tray's own entries follow the bar's module spacing. Accepts a scale multiplier or pixels (e.g. `\"6px\"`).",
 	"SystrayConfig.Overrides":                        "Custom icon and color overrides.\n\nFirst matching override wins. Supports glob patterns.\n\n```yaml\nmodules:\n  systray:\n    overrides:\n      - name: \"*discord*\"\n        icon: si-discord-symbolic\n        color: blue\n```",
 	"TemperatureUnit":                                "Temperature unit for display.",
 	"TemperatureUnit=imperial":                       "Fahrenheit (imperial).",

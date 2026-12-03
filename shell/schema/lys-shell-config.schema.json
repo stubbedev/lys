@@ -9661,7 +9661,7 @@
         "item-gap": {
           "$ref": "#/$defs/Size",
           "default": 0.25,
-          "description": "Gap between tray items. Accepts a scale multiplier or pixels (e.g. `\"4px\"`)."
+          "description": "Gap between the task list's and the dock's entries; the tray's own entries follow the bar's module spacing. Accepts a scale multiplier or pixels (e.g. `\"6px\"`)."
         },
         "overrides": {
           "$ref": "#/$defs/Array_of_TrayItemOverride",

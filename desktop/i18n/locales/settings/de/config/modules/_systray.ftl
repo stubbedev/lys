@@ -7,7 +7,7 @@ settings-modules-systray-icon-scale = Symbolskalierung
     .description-pixels = Größe der Symbole der Leisteneinträge in Pixeln
 
 settings-modules-systray-item-gap = Eintragsabstand
-    .description = Abstand zwischen den Einträgen der Systemleiste
+    .description = Abstand zwischen den Einträgen der Aufgabenliste und des Docks; die Einträge der Systemleiste folgen dem Modulabstand der Leiste
 
 settings-modules-systray-internal-padding = Innenabstand an den Enden
     .description = Abstand an den Enden des Containers (links/rechts bei waagerecht, oben/unten bei senkrecht)

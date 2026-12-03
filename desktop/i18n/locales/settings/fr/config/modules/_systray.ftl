@@ -7,7 +7,7 @@ settings-modules-systray-icon-scale = Échelle des icônes
     .description-pixels = Taille des icônes de la zone de notification en pixels
 
 settings-modules-systray-item-gap = Écart entre éléments
-    .description = Espace entre les éléments de la zone de notification
+    .description = Espace entre les éléments de la liste des tâches et du dock ; les éléments de la zone de notification suivent l'espacement des modules de la barre
 
 settings-modules-systray-internal-padding = Marge intérieure des extrémités
     .description = Marge intérieure aux extrémités du conteneur (gauche/droite en horizontal, haut/bas en vertical)

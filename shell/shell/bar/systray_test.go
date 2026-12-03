@@ -482,16 +482,22 @@ func TestSystrayTooltipFallsBackToTitleThenID(t *testing.T) {
 	}
 	it := &sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "app", Title: "App"}
 	m, _, store := newTrayForTest(t, config.Defaults(), it)
-	tooltip := func() string {
+	title := func() (tip, name, label string) {
 		e, ok := m.entries[it.Key()]
 		if !ok {
-			return ""
+			return "", "", ""
 		}
-		return e.button.TooltipText()
+		return e.button.TooltipText(), e.button.AccessibleName(), e.button.Label().Text()
 	}
-	waitHeadless(t, "the title as the tooltip", func() bool { return tooltip() == "App" })
+	waitHeadless(t, "the title as the tooltip", func() bool {
+		tip, name, label := title()
+		return tip == "App" && name == "App" && label == ""
+	})
 	store.Put(&sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "app", Title: "App", Tooltip: sni.Tooltip{Title: "3 unread"}})
-	waitHeadless(t, "the tooltip's title", func() bool { return tooltip() == "3 unread" })
+	waitHeadless(t, "the tooltip's title", func() bool {
+		tip, name, label := title()
+		return tip == "3 unread" && name == "3 unread" && label == ""
+	})
 }
 
 // A wheel step on an item scrolls it, one Scroll per axis with KDE's

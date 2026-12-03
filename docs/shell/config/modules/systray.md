@@ -23,7 +23,7 @@ bar:
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `icon-scale` | [`Size`](/shell/config/types#size) | `1` | Tray item icon size. Accepts a scale multiplier or pixels (e.g. `"20px"`). |
-| `item-gap` | [`Size`](/shell/config/types#size) | `0.25` | Gap between tray items. Accepts a scale multiplier or pixels (e.g. `"4px"`). |
+| `item-gap` | [`Size`](/shell/config/types#size) | `0.25` | Gap between the task list's and the dock's entries; the tray's own entries follow the bar's module spacing. Accepts a scale multiplier or pixels (e.g. `"6px"`). |
 | `internal-padding` | [`Size`](/shell/config/types#size) | `0.5` | Padding at the ends of the container. Accepts a scale multiplier or pixels (e.g. `"8px"`). |
 | `blacklist` | array of string | `[]` | Glob patterns for tray items to hide. |
 | `overrides` | array of [`TrayItemOverride`](/shell/config/types#tray-item-override) | `[]` | Custom icon and color overrides. |

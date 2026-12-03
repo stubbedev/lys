@@ -7,7 +7,7 @@ settings-modules-systray-icon-scale = Icon Scale
     .description-pixels = Size of tray item icons in pixels
 
 settings-modules-systray-item-gap = Item Gap
-    .description = Gap between tray items
+    .description = Gap between the task list's and the dock's entries; the tray's own entries follow the bar's module spacing
 
 settings-modules-systray-internal-padding = End Padding
     .description = Padding at container ends (left/right for horizontal, top/bottom for vertical)

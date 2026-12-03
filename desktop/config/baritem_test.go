@@ -43,3 +43,23 @@ func TestUpdatesInABarLayoutIsRefused(t *testing.T) {
 		t.Errorf("a layout without updates = %v", err)
 	}
 }
+
+// The status modules are the ones the bar shows as status icons: their
+// icons alone at rest, a value on hover and a dropdown on click. The
+// tray, the clock and the other modules are not among them.
+func TestTheStatusModulesAreTheBarsStatusIcons(t *testing.T) {
+	want := []BarModule{ModuleBrightness, ModuleBattery, ModuleAudio, ModuleBluetooth, ModuleNetwork, ModuleNotifications}
+	if !slices.Equal(StatusModules, want) {
+		t.Errorf("the status modules are %v, want %v", StatusModules, want)
+	}
+	for _, m := range want {
+		if !m.IsStatus() {
+			t.Errorf("%s is no status module, want one", m)
+		}
+	}
+	for _, m := range []BarModule{ModuleClock, ModuleSystray, ModulePower, ModuleBackgroundApps, ModuleSeparator, CustomModule("gpu")} {
+		if m.IsStatus() {
+			t.Errorf("%s is a status module, want none", m)
+		}
+	}
+}

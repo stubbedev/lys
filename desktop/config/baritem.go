@@ -223,6 +223,19 @@ var BuiltinModules = []BarModule{
 	ModuleWindowTitle, ModuleWorkspaces, ModuleWorldClock,
 }
 
+// StatusModules are the modules the bar shows as status icons: one
+// icon, its value on hover, its dropdown on click. Next to each other
+// in one layout section they form one status group; a status module
+// set apart from them (alone, beside another module, in a group of its
+// own) keeps its own spacing.
+var StatusModules = []BarModule{
+	ModuleBrightness, ModuleBattery, ModuleAudio,
+	ModuleBluetooth, ModuleNetwork, ModuleNotifications,
+}
+
+// IsStatus reports whether the bar shows the module as a status icon.
+func (m BarModule) IsStatus() bool { return slices.Contains(StatusModules, m) }
+
 // renamedModules maps a module's former layout name to its current one;
 // a layout naming the old one still loads, with a warning.
 var renamedModules = map[string]BarModule{

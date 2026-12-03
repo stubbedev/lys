@@ -3,7 +3,7 @@ settings-modules-systray-icon-scale = Escala dos ícones
     .description-pixels = Tamanho dos ícones dos itens da bandeja em píxeis
 
 settings-modules-systray-item-gap = Espaço entre itens
-    .description = Espaço entre itens da bandeja
+    .description = Espaço entre os itens da lista de tarefas e da doca; os itens da bandeja seguem o espaçamento de módulos da barra
 
 settings-modules-systray-internal-padding = Preenchimento das extremidades
     .description = Preenchimento nas extremidades do contentor (esquerda/direita na horizontal, topo/fundo na vertical)

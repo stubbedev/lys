@@ -140,14 +140,16 @@ func Fill(bar *widget.Bar, cfg *config.Config, layout config.BarLayout, module M
 // class and the group name as its id, module adding each module inside.
 // The zone spaces its items by the group spacing and a group its modules
 // by the module spacing: box gaps, not margins. A module on its own sits
-// in its item box alone, spaced from its neighbours by the zone.
+// in its item box alone, spaced from its neighbours by the zone. Status
+// modules the section puts next to each other form one status group
+// (StatusGroupItems), so they share its box instead of each having one.
 func FillZone(zone *widget.Box, cfg *config.Config, items []config.BarItem, module ModuleAppender) {
 	axis := widget.Row
 	if cfg.Bar.Location.IsVertical() {
 		axis = widget.Column
 	}
 	zone.SetSpacing(GroupSpacing(cfg))
-	for _, item := range items {
+	for _, item := range StatusGroupItems(items) {
 		box := widget.NewBox(axis, 0, 0)
 		box.AddClass("bar-item")
 		modules := []config.BarItem{item}

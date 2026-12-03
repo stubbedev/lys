@@ -3,7 +3,7 @@ settings-modules-systray-icon-scale = Pictogramschaal
     .description-pixels = Grootte van pictogrammen in het systeemvak in pixels
 
 settings-modules-systray-item-gap = Itemafstand
-    .description = Ruimte tussen items in het systeemvak
+    .description = Ruimte tussen de items van de takenlijst en het dock; de items in het systeemvak volgen de moduleafstand van de balk
 
 settings-modules-systray-internal-padding = Opvulling uiteinden
     .description = Opvulling aan de uiteinden van de houder (links/rechts voor horizontaal, boven/onder voor verticaal)

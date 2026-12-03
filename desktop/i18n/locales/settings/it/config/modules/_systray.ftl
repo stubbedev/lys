@@ -7,7 +7,7 @@ settings-modules-systray-icon-scale = Scala delle icone
     .description-pixels = Dimensione delle icone degli elementi dell'area di notifica in pixel
 
 settings-modules-systray-item-gap = Distanza tra gli elementi
-    .description = Distanza tra gli elementi dell'area di notifica
+    .description = Distanza tra gli elementi dell'elenco delle attività e del dock; gli elementi dell'area di notifica seguono la spaziatura dei moduli della barra
 
 settings-modules-systray-internal-padding = Spaziatura alle estremità
     .description = Spaziatura alle estremità del contenitore (sinistra/destra se orizzontale, alto/basso se verticale)

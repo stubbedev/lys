@@ -329,16 +329,34 @@ func (g *trayPixmap) draw(cv *render.Canvas, area render.Rect) {
 	g.ic.Draw(cv, area.X+(area.W-w)/2, area.Y+(area.H-h)/2)
 }
 
+// trayEntryButton is one tray entry's button config: the item's icon
+// alone, its title in the tooltip and its accessible name. A tray entry
+// shows no label, the title being the tooltip's: a row of titles would
+// widen every entry instead of the one under the pointer.
+var trayEntryButton = config.ButtonConfig{IconShow: true, Label: config.LabelNever, Tooltip: true}
+
 // trayEntry is one rendered item.
 type trayEntry struct {
 	item   sni.Item
-	button *widget.Button
+	button *barview.Button
 	slot   *widget.Box
 	icon   trayGlyph
 	// overlay is the glyph composited over icon's bottom-right quarter,
 	// nil without one.
 	overlay trayGlyph
 	look    trayLook
+	// title is the item's title the button was last titled with.
+	title string
+}
+
+// setTitle titles the entry's button after the item: what its tooltip
+// and its accessible name say, applied when the title changed.
+func (e *trayEntry) setTitle(title string) {
+	if e.title == title {
+		return
+	}
+	e.title = title
+	e.button.Configure(title, trayEntryButton)
 }
 
 // retireIcon drops the entry's glyphs, forgetting their pixmap rasters.
@@ -392,6 +410,19 @@ type trayMenu struct {
 	pop   *app.MenuPopover
 	items []widget.MenuItem
 	stop  func()
+	// release ends the item's held button state (:checked), which marks
+	// the entry while its menu is open as a dropdown marks its module.
+	release func()
+}
+
+// releaseHeld ends the held button state, once, whether the menu closed
+// by a click outside it or by closeMenu.
+func (o *trayMenu) releaseHeld() {
+	if o.release == nil {
+		return
+	}
+	o.release()
+	o.release = nil
 }
 
 // accelBinder is the application accelerator table the tray menu's
@@ -405,12 +436,14 @@ func newSystray(ctx ModuleContext) (Module, error) {
 	if ctx.SNI == nil {
 		return nil, errSystrayNoStore
 	}
+	// The tray spaces its entries as a status group spaces its members:
+	// the bar's module spacing.
 	m := &systrayModule{
 		ctx:     ctx,
 		store:   ctx.SNI,
 		tray:    ctx.Tray,
 		entries: make(map[string]*trayEntry),
-		root:    widget.NewBox(widget.Row, barview.TrayItemGapPx(ctx.Config), 0),
+		root:    widget.NewBox(widget.Row, barview.ModuleSpacing(ctx.Config), 0),
 		scale:   deviceScale{1, 1},
 	}
 	m.root.AddClass("systray")
@@ -538,7 +571,7 @@ func (m *systrayModule) apply(views []trayView) {
 			m.entries[key] = e
 		}
 		e.item = v.item
-		e.button.SetTooltip(trayTooltip(v.item))
+		e.setTitle(trayTooltip(v.item))
 		m.updateIcon(e, v.look)
 		order = append(order, e)
 	}
@@ -573,13 +606,17 @@ func (m *systrayModule) setChrome(c moduleChrome) {
 	m.showChrome()
 }
 
-// newEntry builds one item's button and wires its clicks.
+// newEntry builds one item's button and wires its clicks. The entry is
+// a status icon button (barview.Button) like the bar's own: its icon
+// alone at rest at the button's one width, the pointer's hover tint and
+// the open menu's held state from the same stylesheet.
 func (m *systrayModule) newEntry(it sni.Item) *trayEntry {
 	e := &trayEntry{item: it}
 	px := m.iconPx()
 	e.slot = widget.NewBox(widget.Row, 0, 0)
-	e.button = widget.NewButton(widgets.Center(widgets.Pin(e.slot, px, px)), 0, 0)
-	e.button.AddClass("systray-item")
+	e.button = barview.NewButtonAround(m.ctx.Config, m.ctx.Font, widgets.Center(widgets.Pin(e.slot, px, px)))
+	e.title = trayTooltip(it)
+	e.button.Configure(e.title, trayEntryButton)
 	key := it.Key()
 	e.button.OnClick = func() { m.leftClick(key) }
 	e.button.SetOnPointer(func(ev widget.PointerEvent) bool {
@@ -765,6 +802,7 @@ func (m *systrayModule) showMenu(open *trayMenu, menu sni.MenuItem, err error) {
 		pop, err := m.ctx.App.OpenMenuPopover(m.host, trayMenuConfig(e.button, font, px, open.items, func() {
 			open.stop()
 			m.unbindAccels()
+			open.releaseHeld()
 		}))
 		if err != nil {
 			open.stop()
@@ -774,6 +812,7 @@ func (m *systrayModule) showMenu(open *trayMenu, menu sni.MenuItem, err error) {
 		open.pop = pop
 	}
 	m.menu = open
+	open.release = e.button.HoldOpen(false)
 	m.bindAccels(it, menu.Children)
 }
 
@@ -847,6 +886,7 @@ func (m *systrayModule) closeMenu() {
 		m.menu.pop.Dismiss()
 	}
 	m.menu.stop()
+	m.menu.releaseHeld()
 	m.menu = nil
 }
 

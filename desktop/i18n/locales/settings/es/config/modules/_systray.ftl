@@ -7,7 +7,7 @@ settings-modules-systray-icon-scale = Escala de los iconos
     .description-pixels = Tamaño de los iconos de la bandeja en píxeles
 
 settings-modules-systray-item-gap = Separación entre elementos
-    .description = Separación entre los elementos de la bandeja
+    .description = Separación entre los elementos de la lista de tareas y del dock; los elementos de la bandeja siguen la separación de módulos de la barra
 
 settings-modules-systray-internal-padding = Relleno de los extremos
     .description = Relleno en los extremos del contenedor (izquierda/derecha en horizontal, arriba/abajo en vertical)

@@ -8,7 +8,7 @@ import "github.com/stubbedev/lys/desktop/glob"
 type SystrayConfig struct {
 	// Tray item icon size. Accepts a scale multiplier or pixels (e.g. `"20px"`).
 	IconScale Size `cfg:"icon-scale"`
-	// Gap between tray items. Accepts a scale multiplier or pixels (e.g. `"4px"`).
+	// Gap between the task list's and the dock's entries; the tray's own entries follow the bar's module spacing. Accepts a scale multiplier or pixels (e.g. `"6px"`).
 	ItemGap Size `cfg:"item-gap"`
 	// Padding at the ends of the container. Accepts a scale multiplier or pixels (e.g. `"8px"`).
 	//

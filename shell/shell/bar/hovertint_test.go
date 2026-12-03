@@ -49,8 +49,9 @@ func tintLimit(bar render.Color) int { return (255 - int(bar.A())) / 4 }
 
 // A hovered tray item tints the translucent bar under it: the bar and
 // the wallpaper behind it still show through, and the tint covers the
-// item's box and nothing beside it. A pressed item tints deeper, still
-// translucent; an item the pointer left paints no fill again.
+// item's box and nothing beside it. An item whose menu is open tints
+// deeper, still translucent; an item the pointer left paints no fill
+// again.
 func TestATrayItemTintsTheTranslucentBar(t *testing.T) {
 	cfg := config.Defaults()
 	if cfg.Bar.BackgroundOpacity >= 100 {
@@ -96,20 +97,31 @@ func TestATrayItemTintsTheTranslucentBar(t *testing.T) {
 		t.Errorf("above the hovered tray item the bar paints %#08x, want its rest %#08x", uint32(got), uint32(restAbove))
 	}
 
+	// A bar button takes no deeper fill under a press: its open dropdown
+	// is what marks it, as the tray entry's open menu marks the entry.
 	onHeadlessLoop(func() bool { e.button.SetPressed(true); return true })
 	pressed := paint(inside)
-	pressStep := int(pressed.A()) - int(rest.A())
-	if pressStep <= hoverStep {
-		t.Errorf("pressing raises the bar's alpha by %d, no more than hovering's %d", pressStep, hoverStep)
-	}
-	if pressStep > tintLimit(rest) || pressed.A() == 0xff {
-		t.Errorf("the pressed tray item paints %#08x over the bar's %#08x, more than a tint", uint32(pressed), uint32(rest))
-	}
 	onHeadlessLoop(func() bool { e.button.SetPressed(false); return true })
+	if pressed != hovered {
+		t.Errorf("the pressed tray item paints %#08x, want the hovered one's %#08x", uint32(pressed), uint32(hovered))
+	}
 
 	router.Move(widget.Point{X: tintBarW - 1, Y: tintBarH - 1})
 	if left := paint(inside); left != rest {
 		t.Errorf("after the pointer left the tray item paints %#08x, want the bar's %#08x", uint32(left), uint32(rest))
+	}
+	release := onHeadlessLoop(func() func() { return e.button.HoldOpen(false) })
+	open := paint(inside)
+	openStep := int(open.A()) - int(rest.A())
+	if openStep <= hoverStep {
+		t.Errorf("the open tray item raises the bar's alpha by %d, no more than hovering's %d", openStep, hoverStep)
+	}
+	if openStep > tintLimit(rest) || open.A() == 0xff {
+		t.Errorf("the open tray item paints %#08x over the bar's %#08x, more than a tint", uint32(open), uint32(rest))
+	}
+	onHeadlessLoop(func() bool { release(); return true })
+	if back := paint(inside); back != rest {
+		t.Errorf("the closed menu leaves the entry painting %#08x, want the bar's %#08x", uint32(back), uint32(rest))
 	}
 }
 
@@ -154,7 +166,6 @@ func TestBarItemsShareOneHoverAndPressedTint(t *testing.T) {
 	if tray.button.BgHover != 0 || tray.button.BgPressed != 0 {
 		t.Errorf("the tray item carries programmatic fills %#08x and %#08x over the stylesheet's", uint32(tray.button.BgHover), uint32(tray.button.BgPressed))
 	}
-	buttons["tray item"] = tray.button
 
 	hover := onHeadlessLoop(func() render.Color {
 		module.SetHovered(true)
@@ -195,5 +206,31 @@ func TestBarItemsShareOneHoverAndPressedTint(t *testing.T) {
 		if held != pressed {
 			t.Errorf("the pressed %s fills %#08x, want the module buttons' %#08x", name, uint32(held), uint32(pressed))
 		}
+	}
+
+	// The tray entry is a bar button too: the pointer fills it as it
+	// fills the module buttons, a press adds nothing, and the open menu
+	// marks it as an open dropdown marks its button.
+	entryFills := onHeadlessLoop(func() [3]render.Color {
+		var out [3]render.Color
+		tray.button.SetHovered(true)
+		out[0] = widget.StyleBackground(tray.button)
+		tray.button.SetPressed(true)
+		out[1] = widget.StyleBackground(tray.button)
+		tray.button.SetPressed(false)
+		tray.button.SetHovered(false)
+		release := tray.button.HoldOpen(false)
+		out[2] = widget.StyleBackground(tray.button)
+		release()
+		return out
+	})
+	if entryFills[0] != hover {
+		t.Errorf("the hovered tray item fills %#08x, want the module buttons' %#08x", uint32(entryFills[0]), uint32(hover))
+	}
+	if entryFills[1] != hover {
+		t.Errorf("the pressed tray item fills %#08x, want the hover fill %#08x", uint32(entryFills[1]), uint32(hover))
+	}
+	if entryFills[2] != pressed {
+		t.Errorf("the tray item whose menu is open fills %#08x, want the open module buttons' %#08x", uint32(entryFills[2]), uint32(pressed))
 	}
 }
