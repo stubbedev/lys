@@ -229,7 +229,10 @@ type settingsPage struct {
 	releases  []func()
 	// live says a release stops what runs while the page shows (a feed,
 	// a device, a tick), which must not run on while it is hidden.
-	live      bool
+	live bool
+	// closed says the page was released: the work off the loop it began
+	// no longer writes into it.
+	closed    bool
 	k         *kit
 	sections  []*sectionCondition
 	advanced  []*foldedSection
@@ -394,6 +397,7 @@ func buildPageIn(k *kit, spec pageSpec, across bool) *settingsPage {
 	content.Append(header, false)
 	content.Append(widget.NewSeparator(widget.Horizontal), false)
 	p := &settingsPage{k: k, widths: widget.NewItemWidths(), spins: k.spins}
+	defer buildingPage(k, p)()
 	var be backend = k.store
 	if spec.wm || spec.wmLead {
 		w, err := k.wmBackend()
@@ -869,8 +873,18 @@ func (p *settingsPage) own(w widget.Widget) widget.Widget {
 }
 
 func (p *settingsPage) close() {
+	p.closed = true
 	for _, release := range p.releases {
 		release()
 	}
 	p.releases = nil
+}
+
+// buildingPage makes p the page the work off the loop begun now belongs
+// to until the returned restore, so that its release stops the work from
+// writing into it.
+func buildingPage(k *kit, p *settingsPage) (restore func()) {
+	prev := k.page
+	k.page = p
+	return func() { k.page = prev }
 }

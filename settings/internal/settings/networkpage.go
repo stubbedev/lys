@@ -415,7 +415,7 @@ func newNetworkPanel(k *kit) *networkPanel {
 		state netState
 		err   error
 	}
-	async(k, func() opened {
+	asyncAlways(k, func() opened {
 		ctl, err := k.network()
 		if err != nil {
 			return opened{err: err}
@@ -426,12 +426,14 @@ func newNetworkPanel(k *kit) *networkPanel {
 		}
 		return opened{ctl: ctl, state: st}
 	}, func(o opened) {
-		if o.err != nil {
-			p.unavailable(o.err)
+		if p.closed {
+			if o.ctl != nil {
+				_ = o.ctl.close()
+			}
 			return
 		}
-		if p.closed {
-			_ = o.ctl.close()
+		if o.err != nil {
+			p.unavailable(o.err)
 			return
 		}
 		p.ctl, p.state = o.ctl, o.state

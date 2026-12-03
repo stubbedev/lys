@@ -71,7 +71,7 @@ func newShellSwitch[S any](k *kit, spec switchSpec[S]) *shellSwitch[S] {
 		state S
 		err   error
 	}
-	async(k, func() opened {
+	asyncAlways(k, func() opened {
 		ctl, err := spec.open(k)
 		if err != nil {
 			return opened{err: err}
@@ -82,13 +82,15 @@ func newShellSwitch[S any](k *kit, spec switchSpec[S]) *shellSwitch[S] {
 		}
 		return opened{ctl: ctl, state: st}
 	}, func(o opened) {
+		if p.closed {
+			if o.ctl != nil {
+				_ = o.ctl.close()
+			}
+			return
+		}
 		if o.err != nil {
 			log.Printf("settings: %s: %v", spec.label, o.err)
 			p.status.Unavailable("", t.Get(spec.unavailable), o.err)
-			return
-		}
-		if p.closed {
-			_ = o.ctl.close()
 			return
 		}
 		p.ctl = o.ctl

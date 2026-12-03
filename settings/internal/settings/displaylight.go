@@ -76,7 +76,7 @@ func (p *displaysPanel) readBrightness() {
 		names[i] = h.Name
 	}
 	ctl := p.light.ctl
-	async(p.k, func() lightRead {
+	asyncAlways(p.k, func() lightRead {
 		if ctl == nil {
 			opened, err := p.k.brightness()
 			if err != nil {

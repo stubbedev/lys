@@ -176,7 +176,7 @@ func newVaultAccount(k *kit) widget.Widget {
 		st  vault.Status
 		err error
 	}
-	async(k, func() opened {
+	asyncAlways(k, func() opened {
 		ctl, err := k.vault()
 		if err != nil {
 			return opened{err: err}
@@ -187,12 +187,14 @@ func newVaultAccount(k *kit) widget.Widget {
 		}
 		return opened{ctl: ctl, st: st}
 	}, func(o opened) {
-		if o.err != nil {
-			a.notice.Unavailable("ld-key-round-symbolic", t.Get("settings-vault-unavailable"), o.err)
+		if a.closed {
+			if o.ctl != nil {
+				_ = o.ctl.close()
+			}
 			return
 		}
-		if a.closed {
-			_ = o.ctl.close()
+		if o.err != nil {
+			a.notice.Unavailable("ld-key-round-symbolic", t.Get("settings-vault-unavailable"), o.err)
 			return
 		}
 		a.ctl = o.ctl

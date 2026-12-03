@@ -118,14 +118,35 @@ type kit struct {
 	// spins makes the spins of the page being built one width; nil
 	// outside a page.
 	spins *spinWidths
+	// page is the page whose build or layout began the work off the loop
+	// now running, whose release stops it from writing into the page;
+	// nil outside a page's build.
+	page *settingsPage
 	// forgetImage drops a raster's GPU copy before its pixels are freed.
 	forgetImage func(render.ImageID)
 	lockBg      *lockBackdrop
 	backdrop    *previewBackdrop
 }
 
-// async runs work off the loop and hands its result to done on it.
+// async runs work off the loop and hands its result to done on it,
+// unless the page whose build began it was released meanwhile: a result
+// a dropped page would append to and write into belongs to no one.
 func async[T any](k *kit, work func() T, done func(T)) {
+	if page := k.page; page != nil {
+		land := done
+		done = func(v T) {
+			if !page.closed {
+				land(v)
+			}
+		}
+	}
+	asyncAlways(k, work, done)
+}
+
+// asyncAlways runs work off the loop and hands its result to done on it
+// whatever became of the page that began it: done releases what work
+// opened when the part that asked for it was dropped.
+func asyncAlways[T any](k *kit, work func() T, done func(T)) {
 	if k.background == nil {
 		done(work())
 		return

@@ -502,6 +502,39 @@ func TestWithoutAHomeTheLoginAppsSayWhyAndReadNoRelativeDirectory(t *testing.T) 
 	}
 }
 
+// heldLoginPage is the login items page over a kit whose work off the
+// loop waits for the returned run, so a test releases the page first.
+func heldLoginPage(t *testing.T) (*settingsPage, func()) {
+	t.Helper()
+	d, root := autostartFixture(t)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Dir(d.user))
+	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
+	before := openUserManager
+	openUserManager = func() (userManager, func(), error) { return &staticManager{}, func() {}, nil }
+	t.Cleanup(func() { openUserManager = before })
+	k := testKit(t, "")
+	run := holdAsync(k)
+	return buildPage(k, loginItemsPage(nil)), run
+}
+
+func TestTheLoginPageListsNothingOnceItIsReleasedBeforeItsEntriesAreRead(t *testing.T) {
+	page, run := heldLoginPage(t)
+	page.close()
+	run()
+	if rows := treetest.WithClass(page, "login-item"); len(rows) != 0 {
+		t.Fatalf("the released page listed %d login items", len(rows))
+	}
+}
+
+func TestTheLoginPageListsItsEntriesWhenTheyAreReadWhileItIsOpen(t *testing.T) {
+	page, run := heldLoginPage(t)
+	t.Cleanup(page.close)
+	run()
+	if rows := treetest.WithClass(page, "login-item"); len(rows) == 0 {
+		t.Fatal("the open page listed no login items")
+	}
+}
+
 func TestANixUnitShowsALockAndTheCommandsFoldAwayAfterTheApps(t *testing.T) {
 	d, root := autostartFixture(t)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Dir(d.user))

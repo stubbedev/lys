@@ -34,20 +34,22 @@ func newDeviceLevel(k *kit) *deviceLevel {
 	d.meter.SetAccessibleName(t.Get("settings-device-level"))
 	d.meter.SetTooltip(t.Get("settings-device-level"))
 	d.Append(d.meter, false)
-	async(k, func() soundConnection {
+	asyncAlways(k, func() soundConnection {
 		ctx, cancel := context.WithTimeout(context.Background(), soundTimeout)
 		defer cancel()
 		svc, err := openPulse(ctx)
 		return soundConnection{svc, err}
 	}, func(c soundConnection) {
+		if d.closed {
+			if c.svc != nil {
+				_ = c.svc.Close()
+			}
+			return
+		}
 		if c.err != nil {
 			log.Printf("settings: device level: %v", c.err)
 			d.meter.SetVisible(false)
 			d.state.Unavailable("ld-mic-off-symbolic", t.Get("settings-sound-unreachable"), c.err)
-			return
-		}
-		if d.closed {
-			_ = c.svc.Close()
 			return
 		}
 		d.svc = c.svc

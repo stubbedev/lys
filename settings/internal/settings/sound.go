@@ -105,19 +105,21 @@ func soundLead(k *kit) widget.Widget {
 }
 
 func (p *soundPanel) connect() {
-	async(p.k, func() soundConnection {
+	asyncAlways(p.k, func() soundConnection {
 		ctx, cancel := context.WithTimeout(context.Background(), soundTimeout)
 		defer cancel()
 		svc, err := openPulse(ctx)
 		return soundConnection{svc, err}
 	}, func(c soundConnection) {
+		if p.closed {
+			if c.svc != nil {
+				_ = c.svc.Close()
+			}
+			return
+		}
 		if c.err != nil {
 			log.Printf("settings: sound: %v", c.err)
 			p.output.state.Unavailable("ld-volume-x-symbolic", locale.T().Get("settings-sound-unreachable"), c.err)
-			return
-		}
-		if p.closed {
-			_ = c.svc.Close()
 			return
 		}
 		p.svc = c.svc

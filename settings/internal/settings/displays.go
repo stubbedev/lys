@@ -219,17 +219,19 @@ func (p *displaysPanel) addExtra(row *settingRow) {
 }
 
 func (p *displaysPanel) connect() {
-	async(p.k, func() displaysConnection {
+	asyncAlways(p.k, func() displaysConnection {
 		mgr, err := connectDisplays(func(heads []displays.Head) { p.k.invoke(func() { p.showHeads(heads) }) })
 		return displaysConnection{mgr, err}
 	}, func(c displaysConnection) {
+		if p.closed {
+			if c.mgr != nil {
+				c.mgr.Close()
+			}
+			return
+		}
 		if c.err != nil {
 			log.Printf("settings: displays: %v", c.err)
 			p.state.Unavailable("ld-monitor-symbolic", locale.T().Get("settings-displays-unavailable"), c.err)
-			return
-		}
-		if p.closed {
-			c.mgr.Close()
 			return
 		}
 		p.mgr = c.mgr

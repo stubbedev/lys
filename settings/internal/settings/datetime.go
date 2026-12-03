@@ -181,7 +181,7 @@ type sysOpened struct {
 }
 
 func (p *sysPanel) open(extra func(context.Context, sysService) (any, error), show func(any)) {
-	async(p.k, func() sysOpened {
+	asyncAlways(p.k, func() sysOpened {
 		conn, err := p.k.systemBus()
 		if err != nil {
 			return sysOpened{err: err}
@@ -202,6 +202,12 @@ func (p *sysPanel) open(extra func(context.Context, sysService) (any, error), sh
 		}
 		return sysOpened{conn: conn, props: props, extra: more}
 	}, func(o sysOpened) {
+		if p.closed {
+			if o.conn != nil {
+				_ = o.conn.Close()
+			}
+			return
+		}
 		if o.err != nil {
 			log.Printf("settings: %s: %v", p.svc.name, o.err)
 			p.body.Clear()
@@ -209,10 +215,6 @@ func (p *sysPanel) open(extra func(context.Context, sysService) (any, error), sh
 			return
 		}
 		p.state.Clear()
-		if p.closed {
-			_ = o.conn.Close()
-			return
-		}
 		p.conn, p.svc.conn, p.props = o.conn, o.conn, o.props
 		watch, err := p.svc.watch(func(changed sysProps) {
 			p.k.invoke(func() { p.changed(changed) })

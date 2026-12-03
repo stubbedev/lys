@@ -197,7 +197,7 @@ type tileFeed struct {
 
 func watchTiles(k *kit, show func([]monitorTile)) *tileFeed {
 	f := &tileFeed{}
-	async(k, func() displaysConnection {
+	asyncAlways(k, func() displaysConnection {
 		mgr, err := connectDisplays(func(heads []displays.Head) {
 			k.invoke(func() {
 				if !f.closed {

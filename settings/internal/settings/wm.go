@@ -543,7 +543,7 @@ func (w *wmBackend) flush() {
 		reload wmconfig.Reload
 		err    error
 	}
-	async(w.k, func() applied {
+	asyncAlways(w.k, func() applied {
 		reload, err := w.file.Apply(batch)
 		return applied{reload, err}
 	}, func(r applied) {

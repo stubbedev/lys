@@ -122,7 +122,7 @@ func newInUseStrip(l *grantsList) *inUseStrip {
 	s := &inUseStrip{l: l, group: widget.NewItemGroup(), state: k.cardState()}
 	s.Box = newSection(k, "settings-section-privacy-in-use", s.group)
 	s.render()
-	async(k, func() captureSources { return openCaptureSources(k) }, s.opened)
+	asyncAlways(k, func() captureSources { return openCaptureSources(k) }, s.opened)
 	return s
 }
 

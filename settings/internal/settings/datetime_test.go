@@ -283,6 +283,43 @@ func TestTheRegionPageListsTheInstalledLocalesOnce(t *testing.T) {
 	}
 }
 
+// heldRegionPage is the region page whose work off the loop waits for
+// the returned run, so a test releases the page before it lands.
+func heldRegionPage(t *testing.T) (*settingsPage, func()) {
+	t.Helper()
+	useLocales(t, glibclocale.NewSource("", glibclocaletest.Dirs(t)))
+	useHostRoot(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	k := testKit(t, "")
+	k.nav = layout(k.store.svc.Config(), bothParts)
+	run := holdAsync(k)
+	return buildPage(k, regionPage(nil)), run
+}
+
+func TestTheRegionPageAppendsNothingOnceItIsReleasedBeforeItsLocalesLand(t *testing.T) {
+	page, run := heldRegionPage(t)
+	page.close()
+	run()
+	if got := len(treetest.All[*widget.Dropdown](page)); got != 0 {
+		t.Fatalf("the released page appended %d dropdowns", got)
+	}
+	if labels := treetest.Labels(page); slices.ContainsFunc(labels, func(l string) bool { return strings.Contains(l, " · ") }) {
+		t.Fatalf("the released page wrote its preview: %q", labels)
+	}
+}
+
+func TestTheRegionPageAppendsItsFormatsWhenTheyLandWhileItIsOpen(t *testing.T) {
+	page, run := heldRegionPage(t)
+	t.Cleanup(page.close)
+	run()
+	if got := len(treetest.All[*widget.Dropdown](page)); got != len(userFormats) {
+		t.Fatalf("the open page appended %d dropdowns, want one per format, %d", got, len(userFormats))
+	}
+	if labels := treetest.Labels(page); !slices.ContainsFunc(labels, func(l string) bool { return strings.Contains(l, " · ") }) {
+		t.Fatalf("the open page wrote no preview: %q", labels)
+	}
+}
+
 func TestTheFormatsWriteLocaleConfAndChangeThePreview(t *testing.T) {
 	bus := dbustest.Start(t)
 	lc := &fakeSys{props: map[string]any{"Locale": []string{"LANG=en_US.UTF-8"}, "VConsoleKeymap": "us", "X11Layout": "us", "X11Model": "", "X11Variant": "", "X11Options": ""}}

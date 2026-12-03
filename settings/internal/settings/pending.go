@@ -19,7 +19,7 @@ type pagePlace struct {
 
 func newPlace(build func(box *widget.Box)) *pagePlace {
 	place := &pagePlace{Box: widget.NewBox(widget.Column, 0, 0), build: build}
-	place.Measure(widget.Column, widget.Unknown)
+	place.Box.Measure(widget.Column, widget.Unknown)
 	return place
 }
 
@@ -53,6 +53,7 @@ func (p *pagePlace) fill() {
 func (p *settingsPage) place(build func(box *widget.Box)) *pagePlace {
 	place := newPlace(func(box *widget.Box) {
 		defer p.k.buildingOn(p.spins)()
+		defer buildingPage(p.k, p)()
 		build(box)
 		p.unbuilt--
 		p.finish()

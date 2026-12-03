@@ -69,6 +69,23 @@ func testKit(t *testing.T, configYAML string) *kit {
 	}}
 }
 
+// holdAsync keeps the kit's work off the loop until the returned run
+// hands it back to it, as the window's other threads hand it back, so a
+// test can release a page before what it read lands.
+func holdAsync(k *kit) (run func()) {
+	var held []func()
+	k.background = func(fn func()) { held = append(held, fn) }
+	return func() {
+		for len(held) > 0 {
+			work := held
+			held = nil
+			for _, fn := range work {
+				fn()
+			}
+		}
+	}
+}
+
 var testUID = userdb.UID(intconv.Must[uint32](os.Getuid()))
 
 // fakeCurrentAccount is the test's own account, "tester", as a fake
