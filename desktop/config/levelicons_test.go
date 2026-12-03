@@ -250,6 +250,32 @@ func TestALevelChangeMovesTheDefaultIconsState(t *testing.T) {
 	}
 }
 
+// The microphone shows one icon in two states: the live icon in the on
+// state while the input is live, the muted icon in the off state while
+// it is muted, so the default animated icon draws the change.
+func TestMicIconChoices(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		muted bool
+		shown string
+		state IconState
+	}{
+		{"live", false, MicAnimatedIcon, MicOn},
+		{"muted", true, MicAnimatedIcon, MicOff},
+	} {
+		if got := DefaultsAudio().MicIconChoice(tc.muted); got != (IconChoice{Name: tc.shown, State: tc.state}) {
+			t.Errorf("%s = %+v, want %s in the %s state", tc.name, got, tc.shown, tc.state)
+		}
+	}
+	plain := AudioConfig{MicIcon: "mic", MicIconMuted: "mic-off"}
+	if got := plain.MicIconChoice(false); got != choice("mic", MicOn) {
+		t.Errorf("a plain live icon = %+v, want mic in the on state", got)
+	}
+	if got := plain.MicIconChoice(true); got != choice("mic-off", MicOff) {
+		t.Errorf("a plain muted icon = %+v, want mic-off in the off state", got)
+	}
+}
+
 // The animated icons lys bundles declare exactly the states of their
 // module's vocabulary, so a state the bar picks always exists and the
 // icon has none the bar never picks.
@@ -261,6 +287,7 @@ func TestTheBundledAnimatedIconsDeclareTheirVocabulary(t *testing.T) {
 		BatteryAnimatedIcon:      append([]IconState{BatteryCharging, BatteryAlert}, BatteryLevels...),
 		BrightnessAnimatedIcon:   BrightnessLevels,
 		SpeakerAnimatedIcon:      append([]IconState{SpeakerMuted}, SpeakerLevels...),
+		MicAnimatedIcon:          {MicOn, MicOff},
 		BluetoothAnimatedIcon:    {BluetoothDisabled, BluetoothDisconnected, BluetoothConnected, BluetoothSearching},
 		NotificationAnimatedIcon: {NotificationIdle, NotificationUnread, NotificationDnd},
 	} {
@@ -298,6 +325,8 @@ func TestEveryDefaultStateIsDeclared(t *testing.T) {
 			d.Brightness.LevelIcon(float64(percent)),
 			d.Audio.SpeakerIcon(percent, false),
 			d.Audio.SpeakerIcon(percent, true),
+			d.Audio.MicIconChoice(false),
+			d.Audio.MicIconChoice(true),
 			d.Network.WifiSignalIcon(uint8(max(percent, 0))),
 		)
 	}

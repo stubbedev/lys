@@ -217,7 +217,7 @@ func TestTheAudioFaceShowsTheSpeakerAndTheMicrophone(t *testing.T) {
 	if !f.visible || !f.speakerShown || f.speakerIcon != (config.IconChoice{Name: config.SpeakerAnimatedIcon, State: config.SpeakerMedium}) || f.label != "42%" {
 		t.Errorf("live speaker: %+v", f)
 	}
-	if !f.micShown || f.micIcon != cfg.MicIcon || f.micCapturing {
+	if !f.micShown || f.micIcon != cfg.MicIconChoice(false) || f.micCapturing {
 		t.Errorf("live microphone: %+v", f)
 	}
 	if f.description != "42%" {
@@ -225,7 +225,7 @@ func TestTheAudioFaceShowsTheSpeakerAndTheMicrophone(t *testing.T) {
 	}
 
 	f = audioFaceOf(cfg, audioRead{speaker: device(42, true), mic: device(80, true)})
-	if f.speakerIcon != (config.IconChoice{Name: config.SpeakerAnimatedIcon, State: config.SpeakerMuted}) || f.label != "42%" || f.micIcon != cfg.MicIconMuted || !f.micShown {
+	if f.speakerIcon != (config.IconChoice{Name: config.SpeakerAnimatedIcon, State: config.SpeakerMuted}) || f.label != "42%" || f.micIcon != cfg.MicIconChoice(true) || !f.micShown {
 		t.Errorf("both muted: %+v", f)
 	}
 	want := i18n.T("bar-audio-speaker-muted", i18n.Str("level", "42%")) + ", " + i18n.T("bar-audio-mic-muted")
@@ -310,7 +310,7 @@ func TestTheAudioModuleFollowsTheServerAndWhatCaptures(t *testing.T) {
 	m, chrome := newAudioOnHeadlessLoop(t, ctx)
 	waitHeadless(t, "the speaker and the microphone", func() bool {
 		return chrome.Visible() && m.btn.Label().Text() == "50%" && m.speaker.Visible() && m.speaker.Name() == cfg.SpeakerIcon(50, false).Name &&
-			m.mic.Visible() && m.mic.Name() == cfg.MicIcon
+			m.mic.Visible() && m.mic.Name() == cfg.MicIconChoice(false).Name && m.face.micIcon == cfg.MicIconChoice(false)
 	})
 	if onHeadlessLoop(func() bool { return lit(m.mic) || m.camera.Visible() || m.screen.Visible() }) {
 		t.Fatal("the capture indicator lights with nothing capturing")
@@ -341,7 +341,9 @@ func TestTheAudioModuleFollowsTheServerAndWhatCaptures(t *testing.T) {
 	if err := applyAudioBuiltin(context.Background(), ctx.Pulse, audioBuiltin{target: audioMic}); err != nil {
 		t.Fatal(err)
 	}
-	waitHeadless(t, "the microphone muted", func() bool { return m.mic.Name() == cfg.MicIconMuted })
+	waitHeadless(t, "the microphone muted", func() bool {
+		return m.mic.Name() == cfg.MicIconChoice(true).Name && m.face.micIcon == cfg.MicIconChoice(true) && m.mic.Err() == nil
+	})
 
 	srv.RemoveSink(1)
 	srv.RemoveSource(3)

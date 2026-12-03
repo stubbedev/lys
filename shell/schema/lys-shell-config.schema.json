@@ -615,13 +615,13 @@
         },
         "mic-icon": {
           "$ref": "#/$defs/string",
-          "default": "ld-mic-symbolic",
-          "description": "Microphone icon shown while the input is live (unmuted)."
+          "default": "ld-mic-animated-symbolic",
+          "description": "Microphone icon shown while the input is live (unmuted); it is put\nin the state `on`, and an icon without states ignores it."
         },
         "mic-icon-muted": {
           "$ref": "#/$defs/string",
-          "default": "ld-mic-off-symbolic",
-          "description": "Microphone icon shown while the input is muted."
+          "default": "ld-mic-animated-symbolic",
+          "description": "Microphone icon shown while the input is muted, put in the state\n`off`."
         },
         "middle-click": {
           "$ref": "#/$defs/ClickAction",
@@ -5842,8 +5842,8 @@
             "label-max-length": 0,
             "left-click": "dropdown:audio",
             "mic-hide-when-idle": false,
-            "mic-icon": "ld-mic-symbolic",
-            "mic-icon-muted": "ld-mic-off-symbolic",
+            "mic-icon": "ld-mic-animated-symbolic",
+            "mic-icon-muted": "ld-mic-animated-symbolic",
             "middle-click": "lys-shell audio output-mute",
             "right-click": "",
             "scroll-down": "lys-shell audio output-volume -5",
@@ -11723,8 +11723,8 @@
           "label-max-length": 0,
           "left-click": "dropdown:audio",
           "mic-hide-when-idle": false,
-          "mic-icon": "ld-mic-symbolic",
-          "mic-icon-muted": "ld-mic-off-symbolic",
+          "mic-icon": "ld-mic-animated-symbolic",
+          "mic-icon-muted": "ld-mic-animated-symbolic",
           "middle-click": "lys-shell audio output-mute",
           "right-click": "",
           "scroll-down": "lys-shell audio output-volume -5",

@@ -38,9 +38,11 @@ type AudioConfig struct {
 	SpeakerIcons []string `cfg:"speaker-icons"`
 	// Speaker icon shown while the output is muted.
 	SpeakerIconMuted string `cfg:"speaker-icon-muted"`
-	// Microphone icon shown while the input is live (unmuted).
+	// Microphone icon shown while the input is live (unmuted); it is put
+	// in the state `on`, and an icon without states ignores it.
 	MicIcon string `cfg:"mic-icon"`
-	// Microphone icon shown while the input is muted.
+	// Microphone icon shown while the input is muted, put in the state
+	// `off`.
 	MicIconMuted string `cfg:"mic-icon-muted"`
 	// Show the microphone icon only while an app records the microphone.
 	MicHideWhenIdle bool `cfg:"mic-hide-when-idle"`
@@ -122,8 +124,8 @@ func DefaultsAudio() AudioConfig {
 	return AudioConfig{
 		SpeakerIcons:      []string{SpeakerAnimatedIcon},
 		SpeakerIconMuted:  SpeakerAnimatedIcon,
-		MicIcon:           "ld-mic-symbolic",
-		MicIconMuted:      "ld-mic-off-symbolic",
+		MicIcon:           MicAnimatedIcon,
+		MicIconMuted:      MicAnimatedIcon,
 		MicHideWhenIdle:   false,
 		CaptureCameraIcon: "ld-webcam-symbolic",
 		CaptureScreenIcon: "ld-monitor-symbolic",

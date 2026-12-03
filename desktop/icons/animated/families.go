@@ -39,7 +39,7 @@ func looping(stroke Stroke, in states, l *Loop) Layer {
 
 // Families are the animated icons lys bundles, one per module.
 func Families() []Family {
-	return []Family{wifi(), wired(), vpn(), battery(), brightness(), speaker(), bluetooth(), notifications()}
+	return []Family{wifi(), wired(), vpn(), battery(), brightness(), speaker(), microphone(), bluetooth(), notifications()}
 }
 
 func wifi() Family {
@@ -205,6 +205,29 @@ func speaker() Family {
 			track(far, states{low, medium, high}),
 			lit(s("volume-x", 1), states{muted}, drawn(FromStart, 0)),
 			lit(s("volume-x", 2), states{muted}, drawn(FromStart, stagger)),
+		},
+	}
+}
+
+func microphone() Family {
+	const (
+		on  = config.MicOn
+		off = config.MicOff
+	)
+	stem := s("mic", 0)
+	return Family{
+		Name:    config.MicAnimatedIcon,
+		States:  states{on, off},
+		Initial: on,
+		Layers: []Layer{
+			cut(stem, states{on, off}),
+			lit(s("mic", 1), states{on}, Motion{}),
+			lit(s("mic", 2), states{on}, Motion{}),
+			lit(s("mic-off", 1), states{off}, Motion{}),
+			lit(s("mic-off", 2), states{off}, Motion{}),
+			lit(s("mic-off", 3), states{off}, Motion{}),
+			lit(s("mic-off", 5), states{off}, Motion{}),
+			lit(s("mic-off", 4), states{off}, drawn(FromStart, 0)),
 		},
 	}
 }

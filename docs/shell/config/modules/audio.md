@@ -95,8 +95,8 @@ declares them, and an icon without states ignores them.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `mic-icon` | string | `"ld-mic-symbolic"` | Microphone icon shown while the input is live (unmuted). |
-| `mic-icon-muted` | string | `"ld-mic-off-symbolic"` | Microphone icon shown while the input is muted. |
+| `mic-icon` | string | `"ld-mic-animated-symbolic"` | Microphone icon shown while the input is live (unmuted); it is put in the state `on`, and an icon without states ignores it. |
+| `mic-icon-muted` | string | `"ld-mic-animated-symbolic"` | Microphone icon shown while the input is muted, put in the state `off`. |
 | `mic-hide-when-idle` | bool | `false` | Show the microphone icon only while an app records the microphone. |
 
 ## Capture indicator
@@ -150,8 +150,8 @@ modules:
     speaker-icons:
       - ld-volume-animated-symbolic
     speaker-icon-muted: ld-volume-animated-symbolic
-    mic-icon: ld-mic-symbolic
-    mic-icon-muted: ld-mic-off-symbolic
+    mic-icon: ld-mic-animated-symbolic
+    mic-icon-muted: ld-mic-animated-symbolic
     mic-hide-when-idle: false
     capture-camera-icon: ld-webcam-symbolic
     capture-screen-icon: ld-monitor-symbolic

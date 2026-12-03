@@ -39,7 +39,7 @@ type audioFace struct {
 	level    float64
 	hasLevel bool
 	micShown bool
-	micIcon  string
+	micIcon  config.IconChoice
 	// micCapturing lights the microphone icon: an app records it.
 	micCapturing bool
 	cameraShown  bool
@@ -56,10 +56,7 @@ func audioFaceOf(cfg config.AudioConfig, r audioRead) audioFace {
 		screenShown:  len(r.capture.shares) > 0,
 	}
 	var state []string
-	f.micIcon = cfg.MicIcon
-	if r.mic != nil && r.mic.Muted {
-		f.micIcon = cfg.MicIconMuted
-	}
+	f.micIcon = cfg.MicIconChoice(r.mic != nil && r.mic.Muted)
 	f.micShown = f.micCapturing || (r.mic != nil && !cfg.MicHideWhenIdle)
 	if r.speaker != nil {
 		f.level, f.hasLevel = volumePercent(*r.speaker), true
@@ -148,7 +145,7 @@ func newAudioModule(ctx ModuleContext, source pulse.Source) *audioModule {
 		style string
 	}{
 		{&m.speaker, cfg.Icon().IconChoice, "audio-speaker", ""},
-		{&m.mic, config.IconChoice{Name: cfg.MicIcon}, "audio-mic", ""},
+		{&m.mic, cfg.MicIconChoice(false), "audio-mic", ""},
 		{&m.camera, config.IconChoice{Name: cfg.CaptureCameraIcon}, "audio-capture-camera", capture},
 		{&m.screen, config.IconChoice{Name: cfg.CaptureScreenIcon}, "audio-capture-screen", capture},
 	} {
@@ -193,7 +190,7 @@ func (m *audioModule) apply(r audioRead) {
 		barview.ShowIcon(m.speaker, f.speakerIcon)
 	}
 	m.mic.SetVisible(f.micShown)
-	m.mic.SetThemeName(f.micIcon)
+	barview.ShowIcon(m.mic, f.micIcon)
 	if f.micCapturing {
 		m.mic.AddClass("capturing")
 		m.mic.SetInlineStyle("color: " + cfg.CaptureColor.ToCSS() + ";")

@@ -1,8 +1,6 @@
 package barview
 
 import (
-	"io/fs"
-	"path"
 	"slices"
 	"testing"
 
@@ -12,7 +10,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/resources"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 )
 
@@ -350,8 +347,8 @@ func unionOf(rects ...render.Rect) render.Rect {
 }
 
 // Hovering a member grows only it, frame by frame, its value easing out
-// beside its icon; the frames paint the group alone and the bar left of
-// it never. Leaving shrinks it back to its width at rest.
+// beside its icon; the frames paint the group alone, nothing outside it
+// repainting. Leaving shrinks it back to its width at rest.
 func TestHoveringAMemberGrowsItAloneAndLeavingShrinksItBack(t *testing.T) {
 	anim.SetReduced(false)
 	cfg := config.Defaults()
@@ -367,12 +364,18 @@ func TestHoveringAMemberGrowsItAloneAndLeavingShrinksItBack(t *testing.T) {
 	if !d.frames.Busy() {
 		t.Fatal("the hover landed at once, want it eased over frames")
 	}
+	whole := render.Rect{W: statusBarWidth, H: statusBarHeight}
+	restPixels := d.frames.Shown(t, whole)
 	var painted []int
 	last, frames := rest[1].W, 0
+	var widthSteps, opacitySteps []float64
 	for d.frames.Busy() && frames < 120 {
 		st := d.frames.Frame(t)
 		frames++
 		painted = append(painted, st.Painted)
+		width, opacity := battery.ValueRevealers()
+		widthSteps = append(widthSteps, width.Progress())
+		opacitySteps = append(opacitySteps, opacity.Progress())
 		now := memberBounds(t, d.bar)
 		if now[1].W < last {
 			t.Errorf("frame %d: the battery shrank from %d to %dpx while growing", frames, last, now[1].W)
@@ -383,10 +386,15 @@ func TestHoveringAMemberGrowsItAloneAndLeavingShrinksItBack(t *testing.T) {
 				t.Errorf("frame %d: member %d is %dpx wide, want its %dpx at rest: only the hovered one grows", frames, i, now[i].W, rest[i].W)
 			}
 		}
+		grown := group(t, d.bar).Bounds()
+		if !sameOutside(restPixels, d.frames.Shown(t, whole), grown.X, grown.X+grown.W) {
+			t.Errorf("frame %d: the hover repainted outside the group's %v", frames, grown)
+		}
 	}
 	if frames < 3 {
 		t.Errorf("the hover took %d frames, want it eased over several", frames)
 	}
+	checkValueEasesTogether(t, widthSteps, opacitySteps)
 	grown := memberBounds(t, d.bar)
 	if grown[1].W <= rest[1].W {
 		t.Fatalf("the hovered battery is %dpx wide, want wider than its %dpx at rest", grown[1].W, rest[1].W)
@@ -407,6 +415,29 @@ func TestHoveringAMemberGrowsItAloneAndLeavingShrinksItBack(t *testing.T) {
 	}
 	if battery.LabelShown() || !sameInts(widths(memberBounds(t, d.bar)), widths(rest)) {
 		t.Errorf("after leaving the label shows %v and the members are %v wide, want it hidden and %v", battery.LabelShown(), widths(memberBounds(t, d.bar)), widths(rest))
+	}
+}
+
+// checkValueEasesTogether compares a value's width and opacity frame
+// by frame: both part way in on one frame, neither running ahead of the
+// other by more than a frame's step of the width's own easing.
+func checkValueEasesTogether(t *testing.T, widths, opacities []float64) {
+	t.Helper()
+	step := 0.0
+	for i := 1; i < len(widths); i++ {
+		step = max(step, widths[i]-widths[i-1])
+	}
+	eased := false
+	for i := range widths {
+		if widths[i] > 0 && widths[i] < 1 && opacities[i] > 0 && opacities[i] < 1 {
+			eased = true
+		}
+		if gap := widths[i] - opacities[i]; gap > step || -gap > step {
+			t.Errorf("frame %d: the value's width is %v and its opacity %v, further apart than the %v of one frame", i+1, widths[i], opacities[i], step)
+		}
+	}
+	if !eased {
+		t.Error("no frame caught both the value's width and its opacity part way in")
 	}
 }
 
@@ -492,6 +523,8 @@ var statusIconSteps = []iconStep{
 	{config.BatteryAnimatedIcon, config.BatteryMedium, config.BatteryCharging},
 	{config.SpeakerAnimatedIcon, config.SpeakerLow, config.SpeakerHigh},
 	{config.SpeakerAnimatedIcon, config.SpeakerHigh, config.SpeakerMuted},
+	{config.MicAnimatedIcon, config.MicOn, config.MicOff},
+	{config.MicAnimatedIcon, config.MicOff, config.MicOn},
 	{config.BluetoothAnimatedIcon, config.BluetoothDisconnected, config.BluetoothConnected},
 	{config.WifiAnimatedIcon, config.WifiOffline, config.WifiAcquiring},
 	{config.WifiAnimatedIcon, config.WifiLow, config.WifiFull},
@@ -503,12 +536,7 @@ var statusIconSteps = []iconStep{
 // the move scheduled frames.
 func stepIcon(t *testing.T, step iconStep) bool {
 	t.Helper()
-	svg, err := fs.ReadFile(resources.Icons, path.Join(resources.IconsDir, step.icon+".svg"))
-	if err != nil {
-		t.Fatalf("%s is not bundled: %v", step.icon, err)
-	}
-	icon := widget.NewSVGIcon(svg, IconPx)
-	ShowIcon(icon, config.IconChoice{Name: step.icon, State: step.from})
+	icon := bundledIcon(t, step.icon, step.from)
 	frames := treetest.NewFrames(treetest.DrawRaster)
 	frames.Start(t, icon, IconPx, IconPx, 120, render.RGB(0, 0, 0))
 	frames.Frame(t)

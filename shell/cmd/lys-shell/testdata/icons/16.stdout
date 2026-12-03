@@ -1,4 +1,4 @@
-Would install 45 icons:
+Would install 44 icons:
   cm-gone-symbolic (no auto-install: import manually)
   ld-activity-symbolic (bundled)
   ld-alert-triangle-symbolic (bundled)
@@ -26,8 +26,7 @@ Would install 45 icons:
   ld-lock-symbolic (bundled)
   ld-mail-symbolic (bundled)
   ld-memory-stick-symbolic (bundled)
-  ld-mic-off-symbolic (bundled)
-  ld-mic-symbolic (bundled)
+  ld-mic-animated-symbolic (bundled)
   ld-minus-symbolic (bundled)
   ld-monitor-symbolic (bundled)
   ld-moon-symbolic (bundled)

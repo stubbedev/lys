@@ -23,6 +23,7 @@ const (
 	BatteryAnimatedIcon      = "ld-battery-animated-symbolic"
 	BrightnessAnimatedIcon   = "ld-brightness-animated-symbolic"
 	SpeakerAnimatedIcon      = "ld-volume-animated-symbolic"
+	MicAnimatedIcon          = "ld-mic-animated-symbolic"
 	BluetoothAnimatedIcon    = "ld-bluetooth-animated-symbolic"
 	NotificationAnimatedIcon = "ld-bell-animated-symbolic"
 )
@@ -88,6 +89,12 @@ const (
 
 // SpeakerLevels are the speaker's volume states, quietest first.
 var SpeakerLevels = []IconState{SpeakerLow, SpeakerMedium, SpeakerHigh}
+
+// The microphone icon's states.
+const (
+	MicOn  IconState = "on"
+	MicOff IconState = "off"
+)
 
 // The bluetooth icon's states.
 const (
