@@ -138,8 +138,24 @@ func (l *LayerWindow) refit(root widget.Widget, morph *widget.Morph) bool {
 func (l *LayerWindow) contentFit(root widget.Widget, fit fitAxes, width, height uint32, measure func(widget.Widget, widget.Size, bool) widget.Size) (uint32, uint32, int) {
 	w, h := l.ls.Size()
 	cur := [2]int{w - 2*l.gutter, h - 2*l.gutter}
-	width, height = fittedSize(root, fit, width, height, cur, l.cfg.Output, l.app.sess.Outputs(), measure)
-	gutter := paintGutter(root, widget.Size{W: int(width), H: int(height)}, fit, l.cfg)
+	return fitLayer(root, fit, [2]uint32{width, height}, cur, l.gutter, l.cfg, l.cfg.Output, l.app.sess.Outputs(), measure)
+}
+
+// fitLayer is a layer surface's size and paint gutter from root: the
+// requested size, each fitting axis resolved to the content's natural
+// extent, grown by paintGutter on both axes. The gutter is measured
+// with the content arranged at its own size, where the frame places it
+// inside the room around it: measured on the frame's arrangement, the
+// box the last gutter grew reaches into the room this one is sized
+// from, and a surface that resizes as its content changes (a stack of
+// notifications opening under the pointer) never settles.
+func fitLayer(root widget.Widget, fit fitAxes, req [2]uint32, cur [2]int, gutter int, cfg LayerConfig, out *wlsession.Output, all []*wlsession.Output, measure func(widget.Widget, widget.Size, bool) widget.Size) (uint32, uint32, int) {
+	width, height := fittedSize(root, fit, req[0], req[1], cur, out, all, measure)
+	content := widget.Size{W: int(width), H: int(height)}
+	if fit.w && fit.h {
+		root.Arrange(render.Rect{X: gutter, Y: gutter, W: content.W, H: content.H})
+	}
+	gutter = paintGutter(root, content, fit, cfg)
 	grow := intconv.Clamp[uint32](2 * gutter)
 	return width + grow, height + grow, gutter
 }

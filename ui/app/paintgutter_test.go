@@ -45,6 +45,38 @@ func TestALayerReservesRoomForItsContentsMotion(t *testing.T) {
 	}
 }
 
+// A content-sized surface whose content changes shape must not reserve
+// room from the room it already has: the reach is measured with the
+// content arranged at its own size, so a frame drawn in a surface of
+// another size reserves the same room. Measured on the frame's own
+// arrangement, the box the last gutter grew reaches into the reach, and
+// the surface chases its own size frame after frame - the jitter a
+// notification stack settled while the pointer rested on it.
+func TestAGuttersReachIsMeasuredOnTheContentNotTheSurface(t *testing.T) {
+	rev, _ := liftedCard()
+	root := widget.NewBox(widget.Column, 0, 0)
+	root.Append(rev, true)
+	fit := fitAxes{w: true, h: true}
+	cfg := LayerConfig{Root: root}
+	// Creation measures the tree as it settles; every frame after it
+	// measures the tree the frame before left arranged.
+	_, _, gutter := fitLayer(root, fit, [2]uint32{}, [2]int{}, 0, cfg, nil, nil, naturalSize)
+	if gutter <= 0 {
+		t.Fatalf("a lifting card reserves %d around itself, want its motion's room", gutter)
+	}
+	sw, sh, want := fitLayer(root, fit, [2]uint32{}, [2]int{}, gutter, cfg, nil, nil, measureOnly)
+	for _, delta := range []int{-6, 4, 12, 40} {
+		root.Arrange(render.Rect{X: want + delta, Y: want + delta, W: int(sw) + 2*delta, H: int(sh) + 2*delta})
+		gw, gh, got := fitLayer(root, fit, [2]uint32{}, [2]int{}, want, cfg, nil, nil, measureOnly)
+		if got != want {
+			t.Errorf("a content drawn %+d inside its surface reserves %d, want the %d its own size asks for", delta, got, want)
+		}
+		if gw != sw || gh != sh {
+			t.Errorf("a content drawn %+d inside its surface sizes to %dx%d, want %dx%d", delta, gw, gh, sw, sh)
+		}
+	}
+}
+
 // The gutter rides outside the margins the app asked for: the content
 // keeps its distance from the anchored edges.
 func TestALayersGutterComesOffItsMargins(t *testing.T) {

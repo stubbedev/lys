@@ -738,10 +738,8 @@ func (a *Application) openLayer(l *LayerWindow, cfg LayerConfig) (*hostWindow, e
 	width, height := cfg.Width, cfg.Height
 	if l.fit.any() {
 		widget.SetStyleRoot(cfg.Root)
-		width, height = fittedSize(cfg.Root, l.fit, width, height, [2]int{}, cfg.Output, a.sess.Outputs(), naturalSize)
-		l.gutter = paintGutter(cfg.Root, widget.Size{W: int(width), H: int(height)}, l.fit, cfg)
-		grow := intconv.Clamp[uint32](2 * l.gutter)
-		width, height = width+grow, height+grow
+		w, h, gutter := fitLayer(cfg.Root, l.fit, l.req, [2]int{}, 0, cfg, cfg.Output, a.sess.Outputs(), naturalSize)
+		width, height, l.gutter = w, h, gutter
 	}
 	ls, err := layersurface.New(a.sess, surf, outputWire(cfg.Output), layersurface.Config{
 		Layer:         cfg.Layer,
