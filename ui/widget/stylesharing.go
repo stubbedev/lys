@@ -105,8 +105,8 @@ func (t *treeState) matchClassOf(c *cascade, n, pn *node, work *styleWork, layer
 	} else {
 		k.root = n
 	}
-	if len(tgt.Attrs) > 0 || len(n.sheets) > 0 {
-		return ownClassOf(prev, k, tgt.Attrs, n.sheets)
+	if len(tgt.Attrs) > 0 || len(n.sheetsOf()) > 0 {
+		return ownClassOf(prev, k, tgt.Attrs, n.sheetsOf())
 	}
 	if mc := t.matches[k]; mc != nil {
 		return mc

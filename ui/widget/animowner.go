@@ -183,12 +183,13 @@ func (n *node) ScheduleAnimation(l *anim.Launch) {
 			return
 		}
 	}
-	if len(n.awaiting) == 0 {
+	if n.rare == nil || len(n.rare.awaiting) == 0 {
 		t = ensureTop(key)
 		t.waiting = append(t.waiting, weak.Make(n))
 		t.pending.Add(1)
 	}
-	n.awaiting = append(slices.DeleteFunc(n.awaiting, (*anim.Launch).Cancelled), l)
+	st := n.rareState()
+	st.awaiting = append(slices.DeleteFunc(st.awaiting, (*anim.Launch).Cancelled), l)
 }
 
 // AttachAnimations starts what widgets launched while no hosted tree held
@@ -213,8 +214,11 @@ func (t *treeTop) settle(startOn *anim.Clock) {
 		if n == nil {
 			continue
 		}
-		n.awaiting = slices.DeleteFunc(n.awaiting, (*anim.Launch).Cancelled)
-		if len(n.awaiting) == 0 {
+		if n.rare == nil {
+			continue
+		}
+		n.rare.awaiting = slices.DeleteFunc(n.rare.awaiting, (*anim.Launch).Cancelled)
+		if len(n.rare.awaiting) == 0 {
 			continue
 		}
 		if key := topKey(n); key != t.key {
@@ -227,10 +231,10 @@ func (t *treeTop) settle(startOn *anim.Clock) {
 			kept = append(kept, wp)
 			continue
 		}
-		for _, l := range n.awaiting {
+		for _, l := range n.rare.awaiting {
 			l.Start(startOn)
 		}
-		n.awaiting = nil
+		n.rare.awaiting = nil
 	}
 	clear(t.waiting[len(kept):])
 	t.waiting = kept

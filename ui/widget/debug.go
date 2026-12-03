@@ -26,11 +26,19 @@ type DebugNamer interface {
 // instead of "*widget.Button #3". Names are plain data: nothing in the
 // toolkit reads them, and text or state updates never touch them.
 func (n *node) SetDebugName(name string) {
-	n.debugName = name
+	if name == "" && n.rare == nil {
+		return
+	}
+	n.rareState().debugName = name
 }
 
 // DebugName returns the widget's debug name, empty when none is set.
-func (n *node) DebugName() string { return n.debugName }
+func (n *node) DebugName() string {
+	if n.rare == nil {
+		return ""
+	}
+	return n.rare.debugName
+}
 
 // NodeInfo is one live snapshot row of the widget tree: identity
 // (type, debug name), the accessibility summary (role, tooltip name,

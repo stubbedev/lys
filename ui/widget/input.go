@@ -774,12 +774,12 @@ func setFocusStyle(old, new Widget, visible bool) {
 	}
 	if off != nil {
 		shiftFocusWithin(old, -1)
-		if off.onFocus != nil {
-			off.onFocus(false)
+		if off.rare != nil && off.rare.onFocus != nil {
+			off.rare.onFocus(false)
 		}
 	}
-	if on != nil && on.onFocus != nil {
-		on.onFocus(true)
+	if on != nil && on.rare != nil && on.rare.onFocus != nil {
+		on.rare.onFocus(true)
 	}
 	notifyFocusObservers(old, new)
 }

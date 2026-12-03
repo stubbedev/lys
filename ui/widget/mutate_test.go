@@ -266,8 +266,8 @@ func TestMutationRecomputesBounds(t *testing.T) {
 		t.Errorf("stale-bounds zombie: Bounds() = %v, arranged %v", y.Bounds(), y.rect)
 	}
 	old := render.Rect{X: 10, Y: 0, W: 10, H: 20}
-	if !slices.Contains(y.extras, old) {
-		t.Errorf("moved child owed no repaint of its old rect %v (extras %v)", old, y.extras)
+	if !slices.Contains(y.rare.extras, old) {
+		t.Errorf("moved child owed no repaint of its old rect %v (extras %v)", old, y.rare.extras)
 	}
 }
 

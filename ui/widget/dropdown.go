@@ -47,6 +47,10 @@ type Dropdown struct {
 	// factory's widget is fresh, and styling one each measure restyled
 	// the app; linking one first in a paint dropped the layout.
 	rowIcons []Widget
+	// labelSets counts how often SetRows replaced the rows, since the
+	// dropdown was built: the gate reads it to prove a segmented choice
+	// applies its labels once per build.
+	labelSets int
 
 	// list is the open popover's item list and closeList what closes
 	// it; both are nil while the list is closed.
@@ -119,7 +123,10 @@ func buildDropdown(ctor string, face render.Font, sizePx float64, entries []Drop
 // SetItems replaces the items (GTK's DropDown.set_model) and selects
 // selected, clamped as the constructor clamps it. It fires no
 // OnSelect: the caller is choosing what shows, not the user. An open
-// list closes at once.
+// list closes at once. Items the dropdown already holds as plain rows
+// only move the selection: a choice that shows segments fills its
+// dropdown before they exist and again once they do, and the second
+// fill has nothing to rebuild.
 func (d *Dropdown) SetItems(items []string, selected int) {
 	rows := make([]DropdownRow, len(items))
 	for i, label := range items {
@@ -131,18 +138,37 @@ func (d *Dropdown) SetItems(items []string, selected int) {
 // SetRows is SetItems over rich rows.
 func (d *Dropdown) SetRows(rows []DropdownRow, selected int) {
 	d.Close()
-	d.entries = rows
-	d.items = make([]string, len(rows))
-	for i, e := range rows {
-		d.items[i] = e.Label
+	if !d.sameRows(rows) {
+		d.entries = rows
+		d.items = make([]string, len(rows))
+		for i, e := range rows {
+			d.items[i] = e.Label
+		}
+		clearParents(d.rowIcons...)
+		d.rowIcons = nil
+		d.labelSets++
 	}
-	clearParents(d.rowIcons...)
-	d.rowIcons = nil
 	d.selected = -1
 	if len(rows) > 0 {
 		d.selected = d.selectableFrom(min(max(selected, 0), len(rows)-1))
 	}
 	d.InvalidateLayout()
+}
+
+// sameRows reports whether rows are the plain label rows the dropdown
+// already holds: no leading widget either side that a rebuild would
+// re-make, and the same labels and headers in the same order.
+func (d *Dropdown) sameRows(rows []DropdownRow) bool {
+	if len(rows) != len(d.entries) {
+		return false
+	}
+	for i, r := range rows {
+		was := d.entries[i]
+		if r.Leading != nil || was.Leading != nil || r.Label != was.Label || r.Header != was.Header {
+			return false
+		}
+	}
+	return true
 }
 
 // selectableFrom is the first non-header row at or after i, else the

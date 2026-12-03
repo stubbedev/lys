@@ -56,7 +56,7 @@ func (b *Box) settleSpan(mode layoutMode, inner render.Rect) {
 			continue
 		}
 		lo, hi := rectSpan(n.slot, s.axis)
-		if n.sticky || n.effLayoutMotion(c.w) != LayoutMotionNone || len(s.kids) > 0 && lo < end {
+		if n.rare != nil && n.rare.sticky || n.effLayoutMotion(c.w) != LayoutMotionNone || len(s.kids) > 0 && lo < end {
 			s.ordered = false
 			return
 		}

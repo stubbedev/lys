@@ -206,7 +206,8 @@ func (l *Label) takeDamage() (render.Rect, []render.Rect, bool) {
 // owe adds r, in root coordinates, to the damage the walk takes.
 func (l *Label) owe(r render.Rect) {
 	if !r.Empty() {
-		l.extras = append(l.extras, r)
+		st := l.rareState()
+		st.extras = append(st.extras, r)
 	}
 }
 

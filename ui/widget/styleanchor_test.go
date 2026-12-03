@@ -90,8 +90,8 @@ func TestReanchoringLeavesTheOldAnchor(t *testing.T) {
 	arrangeTree(t, other, 10, 10)
 	SetStyleAnchor(f.pop, f.item)
 	SetStyleAnchor(f.pop, other)
-	if n := nodeOf(f.item); len(n.anchored) != 0 {
-		t.Errorf("the old anchor still lists %d anchored trees", len(n.anchored))
+	if n := nodeOf(f.item); len(n.anchoredOf()) != 0 {
+		t.Errorf("the old anchor still lists %d anchored trees", len(n.anchoredOf()))
 	}
 	if got := CascadeColor(f.label); got == render.RGB(0xff, 0, 0) {
 		t.Error("the label still inherits from the old anchor's window")

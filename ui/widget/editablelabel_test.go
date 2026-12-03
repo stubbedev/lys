@@ -39,7 +39,7 @@ func TestEditableLabel(t *testing.T) {
 
 	l.StartEditing()
 	l.InsertRune('Q')
-	l.onFocus(false)
+	l.rare.onFocus(false)
 	if l.Editing() || l.Text() != "Q" || len(changes) != 2 {
 		t.Errorf("blur: editing=%v text=%q changes=%v", l.Editing(), l.Text(), changes)
 	}

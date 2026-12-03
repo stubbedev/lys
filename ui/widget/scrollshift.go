@@ -290,7 +290,7 @@ func (b *Box) shiftTo(t *treeState, r render.Rect) {
 		n.shifts++
 		d := b.lag.minus(n.shiftSeen)
 		n.shiftSeen = b.lag
-		if n.sticky {
+		if n.rare != nil && n.rare.sticky {
 			restick(c.w, n, d.dx, d.dy)
 			continue
 		}
@@ -336,7 +336,7 @@ func (b *Box) keepInk(ink, solid render.Rect, closed bool, dx, dy int) {
 func restick(w Widget, n *node, dx, dy int) {
 	before := n.bounds
 	n.scratch().stickiness++
-	arrangeAt(w, n.style(w), shifted(n.stickyFlow, dx, dy))
+	arrangeAt(w, n.style(w), shifted(n.rare.stickyFlow, dx, dy))
 	if n.bounds == shifted(before, dx, dy) {
 		return
 	}
@@ -350,29 +350,30 @@ func (n *node) drainShift(c *DamageCollector, sh *viewShift, view, area render.R
 	if !moved.moved() || n.invalid {
 		return
 	}
+	st := n.rareState()
 	if !blit || !c.takesMoves || max(moved.dx, -moved.dx) >= area.W || max(moved.dy, -moved.dy) >= area.H {
-		n.extras = append(n.extras, view)
+		st.extras = append(st.extras, view)
 		return
 	}
 	c.moves = append(c.moves, ScrollMove{View: area, DX: moved.dx, DY: moved.dy})
 	c.shiftNext = moved
 	switch {
 	case moved.dy < 0:
-		n.extras = append(n.extras, render.Rect{X: area.X, Y: area.Y + area.H + moved.dy, W: area.W, H: -moved.dy})
+		st.extras = append(st.extras, render.Rect{X: area.X, Y: area.Y + area.H + moved.dy, W: area.W, H: -moved.dy})
 	case moved.dy > 0:
-		n.extras = append(n.extras, render.Rect{X: area.X, Y: area.Y, W: area.W, H: moved.dy})
+		st.extras = append(st.extras, render.Rect{X: area.X, Y: area.Y, W: area.W, H: moved.dy})
 	}
 	switch {
 	case moved.dx < 0:
-		n.extras = append(n.extras, render.Rect{X: area.X + area.W + moved.dx, Y: area.Y, W: -moved.dx, H: area.H})
+		st.extras = append(st.extras, render.Rect{X: area.X + area.W + moved.dx, Y: area.Y, W: -moved.dx, H: area.H})
 	case moved.dx > 0:
-		n.extras = append(n.extras, render.Rect{X: area.X, Y: area.Y, W: moved.dx, H: area.H})
+		st.extras = append(st.extras, render.Rect{X: area.X, Y: area.Y, W: moved.dx, H: area.H})
 	}
 	if side := view.W - area.W; side > 0 {
-		n.extras = append(n.extras, render.Rect{X: area.X + area.W, Y: view.Y, W: side, H: view.H})
+		st.extras = append(st.extras, render.Rect{X: area.X + area.W, Y: view.Y, W: side, H: view.H})
 	}
 	if below := view.H - area.H; below > 0 {
-		n.extras = append(n.extras, render.Rect{X: view.X, Y: area.Y + area.H, W: view.W, H: below})
+		st.extras = append(st.extras, render.Rect{X: view.X, Y: area.Y + area.H, W: view.W, H: below})
 	}
 }
 
@@ -384,10 +385,11 @@ func (n *node) takeShift(c *DamageCollector, sh *viewShift, view, area render.Re
 	if !blit || !moved.moved() {
 		return
 	}
+	st := n.rareState()
 	for _, cover := range c.carriedRects {
-		n.extras = append(n.extras, cover)
+		st.extras = append(st.extras, cover)
 		if to := shifted(cover, moved.dx, moved.dy).Intersect(area); !to.Empty() {
-			n.extras = append(n.extras, to)
+			st.extras = append(st.extras, to)
 		}
 	}
 	c.carriedRects = c.carriedRects[:0]
@@ -426,7 +428,7 @@ func flatBehind(n *node, w Widget, area render.Rect) bool {
 // it, and no motion, transition or effect is under way on it.
 func flatPaint(n *node, w Widget) bool {
 	v := n.style(w)
-	if n.sharedTag != "" || n.motion != nil || n.anims != nil || n.trCancel != nil || n.pseudo != nil {
+	if n.sharedTagOf() != "" || n.motion != nil || n.anims != nil || n.trCancel != nil || n.pseudo != nil {
 		return false
 	}
 	if effectsHeavy(v) || v.Has(style.PropTransform) || v.Has(style.PropBackdropFilter) || v.Bg.Painted() || borderImagePainted(v) {

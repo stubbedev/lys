@@ -44,8 +44,8 @@ func insetOf(v *style.Values, side int, basis int) (int, bool) {
 // v is w's computed style, nil for a widget without a node.
 func arrangeAt(w Widget, v *style.Values, r render.Rect) {
 	n := nodeOf(w)
-	if n != nil {
-		n.sticky = false
+	if n != nil && n.rare != nil {
+		n.rare.sticky = false
 	}
 	if v != nil && v.Has(style.PropPosition) {
 		switch v.Layout.Position {
@@ -54,7 +54,8 @@ func arrangeAt(w Widget, v *style.Values, r render.Rect) {
 		case style.PositionSticky:
 			if n != nil {
 				n.scratch().stickiness++
-				n.stickyFlow, n.sticky = r, true
+				st := n.rareState()
+				st.stickyFlow, st.sticky = r, true
 			}
 			r = stickyRect(w, v, r)
 		}

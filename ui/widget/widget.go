@@ -110,26 +110,21 @@ type node struct {
 	// departingFrom is the box the widget is painting its way out of
 	// after a removal (departure.go), nil otherwise.
 	departingFrom *Box
-	// sharedTag is the shared-element tag (SetSharedElement) and shared
-	// the morph running into this widget.
-	sharedTag string
-	shared    *sharedTransition
-	tooltip   string
-	// tooltipMarkup holds the markup when the tooltip was set as
-	// markup; tooltip then holds its plain text.
-	tooltipMarkup string
-	// debugName labels the widget for the inspector's dump and
-	// overlay; plain data the toolkit itself never reads.
-	debugName string
+	// shared the morph running into this widget.
+	shared  *sharedTransition
+	tooltip string
+
+	// rare is the state most widgets never need (nodeRare), nil until
+	// something first sets one of its fields: the base struct every
+	// widget allocates stays small (TestBaseStructBudget).
+	rare *nodeRare
 
 	// paint damage: invalid marks the bounds as needing a repaint;
-	// extras are additional rects (in root coordinates) a widget owes a
-	// repaint for; subInvalid mirrors that somewhere below this widget
-	// in the tree is dirty, so containers that do not expose children
-	// still join the damage union.
+	// subInvalid mirrors that somewhere below this widget in the tree is
+	// dirty, so containers that do not expose children still join the
+	// damage union.
 	invalid    bool
 	subInvalid bool
-	extras     []render.Rect
 
 	// measure cache: the requests answered since the cache was last
 	// fresh, most recently used first, keyed by axis and forSize. Four
@@ -236,25 +231,18 @@ type node struct {
 	// (SetSurfaceHost): set on a surface's root.
 	surfaceHost SurfaceHost
 	// styleAnchor continues a parentless tree's style chain at another
-	// widget (SetStyleAnchor); anchored lists the trees anchored here,
-	// which inherit from this node like its children.
+	// widget (SetStyleAnchor).
 	styleAnchor Widget
-	anchored    []Widget
-	// viewport is the @media viewport a style root's window reported
-	// (SetMediaViewportFor); zero falls back to the global one.
-	viewport    struct{ w, h int }
 	deviceScale uint32
 	owedAssets  int
 
 	// style identity: the element name (a constructor-set override and
-	// the type-derived default, resolved once), the `#id`, the classes
-	// `.name` selectors match, and the app-set data attributes [name]
-	// selectors test.
+	// the type-derived default, resolved once) and the `#id` and classes
+	// `.name` selectors match.
 	element  string
 	elemName string
 	id       string
 	classes  *classSet
-	attrs    []style.Attr
 	// focused is the router's focus bit for :focus matching; hover and
 	// press stay in each widget's own fields, which the router already
 	// drives. focusVisible marks a focus that arrived by keyboard
@@ -265,14 +253,6 @@ type node struct {
 	focusVisible bool
 	focusWithin  int
 	hoverChain   bool
-	// onHoverWithin hears hoverChain flip (SetOnHoverWithin).
-	onHoverWithin func(on bool)
-	// onFocus hears the widget gain or lose keyboard focus
-	// (SetOnFocusChanged).
-	onFocus func(focused bool)
-	// onClickWithin hears clicks on non-clicking descendants
-	// (SetOnClickWithin).
-	onClickWithin func()
 	// onPointer and onScroll see presses and wheel steps first
 	// (SetOnPointer, SetOnScroll).
 	onPointer func(e PointerEvent) bool
@@ -284,8 +264,6 @@ type node struct {
 	inline     *style.Block
 	inlineSrc  string
 	inlinePrio int
-	// sheets are the stylesheets attached to this subtree.
-	sheets []*Stylesheet
 	// cursorName is the hover pointer shape (SetCursorName), empty for
 	// the widget default.
 	cursorName string
@@ -297,20 +275,15 @@ type node struct {
 	trCancel anim.Cancel
 	// anims is the CSS animation state (animations.go), nil while the
 	// node runs no animation.
-	anims    *nodeAnim
-	awaiting []*anim.Launch
+	anims *nodeAnim
 	// top is the animation owner of the tree this node roots, nil for
 	// none: a lookup and the end of a host meet it from either side of
 	// the loop, so it is atomic.
-	top      atomic.Pointer[treeTop]
-	inkBox   render.Rect
-	solidBox render.Rect
-	slot     render.Rect
-	slotSet  bool
-	// stickyFlow is a sticky widget's flow rect, before the sticky
-	// constraint moved it; sticky reports whether it was arranged so.
-	stickyFlow  render.Rect
-	sticky      bool
+	top         atomic.Pointer[treeTop]
+	inkBox      render.Rect
+	solidBox    render.Rect
+	slot        render.Rect
+	slotSet     bool
 	culled      bool
 	tree        *treeState
 	inkClosed   bool
@@ -353,11 +326,104 @@ type node struct {
 	hidden bool
 }
 
+// nodeRare is the node state most widgets never set: attached
+// stylesheets, data attributes, style anchors, animation launches waiting
+// for a host, within-callbacks, sticky placement, the extra damage rects a
+// shift owes and a style root's viewport. It sits behind node.rare so the
+// base struct every widget allocates carries none of it
+// (TestBaseStructBudget).
+type nodeRare struct {
+	// sheets are the stylesheets attached to this subtree.
+	sheets []*Stylesheet
+	// attrs are the app-set data attributes [name] selectors test.
+	attrs []style.Attr
+	// anchored lists the trees anchored here (SetStyleAnchor), which
+	// inherit from this node like its children.
+	anchored []Widget
+	// sharedTag is the shared-element tag (SetSharedElement).
+	sharedTag string
+	// tooltipMarkup holds the markup when the tooltip was set as markup;
+	// tooltip then holds its plain text.
+	tooltipMarkup string
+	// debugName labels the widget for the inspector's dump and overlay;
+	// plain data the toolkit itself never reads.
+	debugName string
+	// awaiting are the animations launched while no host held them
+	// (animowner.go).
+	awaiting []*anim.Launch
+	// onHoverWithin hears hoverChain flip (SetOnHoverWithin).
+	onHoverWithin func(on bool)
+	// onFocus hears the widget gain or lose keyboard focus
+	// (SetOnFocusChanged).
+	onFocus func(focused bool)
+	// onClickWithin hears clicks on non-clicking descendants
+	// (SetOnClickWithin).
+	onClickWithin func()
+	// stickyFlow is a sticky widget's flow rect, before the sticky
+	// constraint moved it; sticky reports whether it was arranged so.
+	stickyFlow render.Rect
+	sticky     bool
+	// extras are additional rects (in root coordinates) a widget owes a
+	// repaint for.
+	extras []render.Rect
+	// viewport is the @media viewport a style root's window reported
+	// (SetMediaViewportFor); zero falls back to the global one.
+	viewport struct{ w, h int }
+}
+
+// rareState returns the node's rarely used state, allocating it on first
+// use.
+func (n *node) rareState() *nodeRare {
+	if n.rare == nil {
+		n.rare = new(nodeRare)
+	}
+	return n.rare
+}
+
+// sheetsOf returns the stylesheets attached to the node itself, nil when
+// none are.
+func (n *node) sheetsOf() []*Stylesheet {
+	if n.rare == nil {
+		return nil
+	}
+	return n.rare.sheets
+}
+
+// attrsOf returns the node's data attributes, nil when it carries none.
+func (n *node) attrsOf() []style.Attr {
+	if n.rare == nil {
+		return nil
+	}
+	return n.rare.attrs
+}
+
+// anchoredOf returns the trees anchored at the node, nil when none are.
+func (n *node) anchoredOf() []Widget {
+	if n.rare == nil {
+		return nil
+	}
+	return n.rare.anchored
+}
+
+// sharedTagOf returns the shared-element tag the widget carries, empty
+// when none.
+func (n *node) sharedTagOf() string {
+	if n.rare == nil {
+		return ""
+	}
+	return n.rare.sharedTag
+}
+
 // SetOnHoverWithin registers fn to hear the pointer enter or leave the
 // widget or any descendant (the :hover chain; GTK's motion controller
 // on a container): a row that reveals its actions on hover whichever
 // child the pointer is over. nil unregisters.
-func (n *node) SetOnHoverWithin(fn func(on bool)) { n.onHoverWithin = fn }
+func (n *node) SetOnHoverWithin(fn func(on bool)) {
+	if fn == nil && n.rare == nil {
+		return
+	}
+	n.rareState().onHoverWithin = fn
+}
 
 // HoverWithin reports whether the pointer is over the widget or a
 // descendant.
@@ -368,7 +434,12 @@ func (n *node) HoverWithin() bool { return n.hoverChain }
 // programmatic SetFocus, the window losing the focused widget): an
 // entry that commits its text when the user leaves it. nil
 // unregisters.
-func (n *node) SetOnFocusChanged(fn func(focused bool)) { n.onFocus = fn }
+func (n *node) SetOnFocusChanged(fn func(focused bool)) {
+	if fn == nil && n.rare == nil {
+		return
+	}
+	n.rareState().onFocus = fn
+}
 
 // SetOnClickWithin registers fn to hear a click (press and release on
 // the same widget) anywhere in the widget that nothing nearer takes:
@@ -377,10 +448,20 @@ func (n *node) SetOnFocusChanged(fn func(focused bool)) { n.onFocus = fn }
 // a click and still hold a working close button. The nearest
 // registered ancestor of the clicked widget hears it; nil
 // unregisters.
-func (n *node) SetOnClickWithin(fn func()) { n.onClickWithin = fn }
+func (n *node) SetOnClickWithin(fn func()) {
+	if fn == nil && n.rare == nil {
+		return
+	}
+	n.rareState().onClickWithin = fn
+}
 
 // clickWithin is the hook SetOnClickWithin registered.
-func (n *node) clickWithin() func() { return n.onClickWithin }
+func (n *node) clickWithin() func() {
+	if n.rare == nil {
+		return nil
+	}
+	return n.rare.onClickWithin
+}
 
 // SetTooltip sets hover text shown after a dwell; empty clears it.
 func (n *node) SetTooltip(s string) {
@@ -388,7 +469,10 @@ func (n *node) SetTooltip(s string) {
 	if n.tooltip != s {
 		MarkA11yChanged()
 	}
-	n.tooltip, n.tooltipMarkup = s, ""
+	n.tooltip = s
+	if n.rare != nil {
+		n.rare.tooltipMarkup = ""
+	}
 }
 
 // SetTooltipMarkup sets a tooltip in RichLabel markup (bold, italic,
@@ -403,7 +487,7 @@ func (n *node) SetTooltipMarkup(markup string) {
 		return
 	}
 	n.tooltip, _ = spansText(runs)
-	n.tooltipMarkup = markup
+	n.rareState().tooltipMarkup = markup
 	MarkA11yChanged()
 }
 
@@ -412,7 +496,12 @@ func (n *node) TooltipText() string { return n.tooltip }
 
 // TooltipMarkup returns the tooltip's markup and whether it was set as
 // markup (TooltipMarkupper).
-func (n *node) TooltipMarkup() (string, bool) { return n.tooltipMarkup, n.tooltipMarkup != "" }
+func (n *node) TooltipMarkup() (string, bool) {
+	if n.rare == nil || n.rare.tooltipMarkup == "" {
+		return "", false
+	}
+	return n.rare.tooltipMarkup, true
+}
 
 // SetCursorName requests the pointer shape while hovered, an xcursor
 // name ("pointer", "text" — what set_cursor_from_name takes); empty
@@ -607,10 +696,11 @@ func (n *node) unseen() bool { return n.parent == nil && n.csGen == 0 }
 // Invalidate it does not mark the arranged bounds themselves.
 func (n *node) InvalidateRect(r render.Rect) {
 	checkLoop("InvalidateRect")
-	if r.Empty() || slices.Contains(n.extras, r) {
+	if r.Empty() || n.rare != nil && slices.Contains(n.rare.extras, r) {
 		return
 	}
-	n.extras = append(n.extras, r)
+	st := n.rareState()
+	st.extras = append(st.extras, r)
 	n.markBranchStale()
 	markDamage()
 	n.markSub()
@@ -850,7 +940,9 @@ func (n *node) takeDamage() (bounds render.Rect, extra []render.Rect, dirty bool
 	n.invalid = false
 	n.subInvalid = false
 	n.themeSeen = theme
-	extra, n.extras = n.extras, n.extras[:0]
+	if n.rare != nil {
+		extra, n.rare.extras = n.rare.extras, n.rare.extras[:0]
+	}
 	if !boundsDirty && len(extra) == 0 {
 		return render.Rect{}, nil, false
 	}
@@ -1184,7 +1276,7 @@ func PaintChild(cv *render.Canvas, w Widget) {
 	}
 	prev := n.readTheme()
 	switch {
-	case n.sharedTag != "":
+	case n.sharedTagOf() != "":
 		n.paintShared(cv, w)
 	case n.moving(w):
 		n.paintMoving(cv, w)

@@ -20,12 +20,15 @@ import (
 // shape, so fill, border and content blend across. Reduced motion
 // cross-fades in place. An empty tag removes it.
 func (n *node) SetSharedElement(tag string) {
-	n.sharedTag = tag
+	if tag == "" && n.rare == nil {
+		return
+	}
+	n.rareState().sharedTag = tag
 	n.Invalidate()
 }
 
 // SharedElement returns the widget's shared-element tag.
-func (n *node) SharedElement() string { return n.sharedTag }
+func (n *node) SharedElement() string { return n.sharedTagOf() }
 
 // sharedShot is a tagged widget's last rendering: where it was shown,
 // its corner radii and its pixels, and the surface it showed on with
@@ -97,7 +100,7 @@ type sharedTransition struct {
 // rendering for the tag, and through a running morph when it has
 // just appeared after another widget with the tag.
 func (n *node) paintShared(cv *render.Canvas, w Widget) {
-	key := sharedShotKey{clock: n.hostClock(), tag: n.sharedTag}
+	key := sharedShotKey{clock: n.hostClock(), tag: n.sharedTagOf()}
 	shot := sharedShots.get(key)
 	root := RootOf(w)
 	// Another widget's rendering under the tag means it was shown since
@@ -183,10 +186,10 @@ func SharedMorphPending(tree Widget, clock *anim.Clock) bool {
 	pending := false
 	walkWidgets(tree, func(w Widget) bool {
 		n := nodeOf(w)
-		if n == nil || n.sharedTag == "" {
+		if n == nil || n.sharedTagOf() == "" {
 			return !pending
 		}
-		if shot := sharedShots.get(sharedShotKey{clock: clock, tag: n.sharedTag}); shot != nil && shot.owner != n && shot.layer != nil && shot.placed && shot.root != root {
+		if shot := sharedShots.get(sharedShotKey{clock: clock, tag: n.sharedTagOf()}); shot != nil && shot.owner != n && shot.layer != nil && shot.placed && shot.root != root {
 			pending = true
 		}
 		return !pending

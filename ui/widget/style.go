@@ -383,7 +383,7 @@ func publishCascade() (missing []*style.FontFace) {
 // order they were attached.
 func AttachedStylesheets(w Widget) []*Stylesheet {
 	if n := nodeOf(w); n != nil {
-		return slices.Clone(n.sheets)
+		return slices.Clone(n.sheetsOf())
 	}
 	return nil
 }
@@ -395,10 +395,11 @@ func AttachedStylesheets(w Widget) []*Stylesheet {
 // them all.
 func (n *node) AttachStylesheet(s *Stylesheet) {
 	checkLoop("AttachStylesheet")
-	if slices.Contains(n.sheets, s) {
+	if slices.Contains(n.sheetsOf(), s) {
 		return
 	}
-	n.sheets = append(n.sheets, s)
+	st := n.rareState()
+	st.sheets = append(st.sheets, s)
 	if s.hold(n) {
 		resensitize()
 	}
@@ -409,11 +410,11 @@ func (n *node) AttachStylesheet(s *Stylesheet) {
 // that is not attached is a no-op.
 func (n *node) DetachStylesheet(s *Stylesheet) {
 	checkLoop("DetachStylesheet")
-	i := slices.Index(n.sheets, s)
+	i := slices.Index(n.sheetsOf(), s)
 	if i < 0 {
 		return
 	}
-	n.sheets = slices.Delete(n.sheets, i, i+1)
+	n.rare.sheets = slices.Delete(n.rare.sheets, i, i+1)
 	h := sheetHolder{sheet: s, node: weak.Make(n)}
 	cascadeMu.Lock()
 	last := h.release()
@@ -498,7 +499,7 @@ func (t *treeState) layersFor(c *cascade, n *node) []style.Layer {
 	t.layers = append(t.layers[:0], c.layers...)
 	mark := len(t.layers)
 	for p := n; p != nil; p = styleParentNodeOf(p) {
-		for _, s := range slices.Backward(p.sheets) {
+		for _, s := range slices.Backward(p.sheetsOf()) {
 			t.layers = append(t.layers, style.Layer{Sheet: s.sheet.Load(), Priority: s.priority})
 		}
 	}
@@ -618,10 +619,11 @@ func SetMediaViewportFor(root Widget, w, h int) {
 		SetMediaViewport(w, h)
 		return
 	}
-	if n.viewport.w == w && n.viewport.h == h {
+	if n.rare != nil && n.rare.viewport.w == w && n.rare.viewport.h == h {
 		return
 	}
-	n.viewport.w, n.viewport.h = w, h
+	vp := n.rareState()
+	vp.viewport.w, vp.viewport.h = w, h
 	if cascadeOf().sens.media {
 		n.restyleTree()
 	}
@@ -724,8 +726,8 @@ func envFor(n *node, gen uint64) style.Env {
 // rootViewport is the @media viewport the tree under style root r
 // computes against: r's own size, else e's.
 func rootViewport(e *environment, r *node) struct{ w, h int } {
-	if r.viewport.w > 0 && r.viewport.h > 0 {
-		return r.viewport
+	if r.rare != nil && r.rare.viewport.w > 0 && r.rare.viewport.h > 0 {
+		return r.rare.viewport
 	}
 	return e.viewport
 }
@@ -1382,26 +1384,27 @@ func (n *node) SetAttr(name, value string) {
 	if name == "" {
 		return
 	}
-	for i := range n.attrs {
-		if n.attrs[i].Name == name {
-			if n.attrs[i].Value == value {
+	for i := range n.attrsOf() {
+		if n.rare.attrs[i].Name == name {
+			if n.rare.attrs[i].Value == value {
 				return
 			}
-			n.attrs[i].Value = value
+			n.rare.attrs[i].Value = value
 			n.invalidateScope(wholeSubtree, true)
 			return
 		}
 	}
-	n.attrs = append(n.attrs, style.Attr{Name: name, Value: value})
+	st := n.rareState()
+	st.attrs = append(st.attrs, style.Attr{Name: name, Value: value})
 	n.invalidateScope(wholeSubtree, true)
 }
 
 // RemoveAttr drops one data attribute; dropping one the widget does
 // not carry is a no-op.
 func (n *node) RemoveAttr(name string) {
-	for i := range n.attrs {
-		if n.attrs[i].Name == name {
-			n.attrs = slices.Delete(n.attrs, i, i+1)
+	for i := range n.attrsOf() {
+		if n.rare.attrs[i].Name == name {
+			n.rare.attrs = slices.Delete(n.rare.attrs, i, i+1)
 			n.invalidateScope(wholeSubtree, true)
 			return
 		}
@@ -1410,9 +1413,9 @@ func (n *node) RemoveAttr(name string) {
 
 // Attr returns one data attribute's value and whether it is set.
 func (n *node) Attr(name string) (string, bool) {
-	for i := range n.attrs {
-		if n.attrs[i].Name == name {
-			return n.attrs[i].Value, true
+	for i := range n.attrsOf() {
+		if n.rare.attrs[i].Name == name {
+			return n.rare.attrs[i].Value, true
 		}
 	}
 	return "", false
@@ -1808,7 +1811,7 @@ func (n *node) fillTarget(t *style.Target, w Widget) {
 	t.Classes = n.classes.list()
 	t.State = n.styleState(w)
 	t.Role = roleAttr(w)
-	t.Attrs = n.attrs
+	t.Attrs = n.attrsOf()
 	t.HasText = hasTextContent(w)
 	t.Inline = n.inline
 	t.InlinePriority = n.inlinePrio
@@ -1927,12 +1930,15 @@ func SetStyleAnchor(w, anchor Widget) {
 	if n == nil || n.styleAnchor == anchor {
 		return
 	}
-	if old := nodeOf(n.styleAnchor); old != nil {
-		old.anchored = slices.DeleteFunc(old.anchored, func(k Widget) bool { return k == w })
+	if old := nodeOf(n.styleAnchor); old != nil && old.rare != nil {
+		old.rare.anchored = slices.DeleteFunc(old.rare.anchored, func(k Widget) bool { return k == w })
+		if len(old.rare.anchored) == 0 {
+			old.rare.anchored = nil
+		}
 	}
 	n.styleAnchor = anchor
 	if an := nodeOf(anchor); an != nil {
-		an.anchored = append(an.anchored, w)
+		an.rareState().anchored = append(an.anchoredOf(), w)
 	}
 	n.markStyleDirty()
 	restyleSubtree(w)
@@ -2659,7 +2665,7 @@ func restyleBelow(s *kidStack, w Widget, reach subtreeReach) {
 	s.each(func(kids []Widget) []Widget {
 		kids = appendStyleKids(w, kids)
 		if n := nodeOf(w); n != nil {
-			kids = append(kids, n.anchored...)
+			kids = append(kids, n.anchoredOf()...)
 		}
 		return kids
 	}, func(k Widget) {
@@ -2993,8 +2999,8 @@ func notifyHoverWithin(w Widget, n *node, on bool) {
 	if h, ok := w.(hoverWithiner); ok {
 		h.hoverWithin(on)
 	}
-	if n.onHoverWithin != nil {
-		n.onHoverWithin(on)
+	if n.rare != nil && n.rare.onHoverWithin != nil {
+		n.rare.onHoverWithin(on)
 	}
 }
 
