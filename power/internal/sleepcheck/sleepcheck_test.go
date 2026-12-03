@@ -250,6 +250,95 @@ func TestASleepItsCounterMovedThroughReadsDeepOrShallow(t *testing.T) {
 	}
 }
 
+func TestASleepThePlatformStayedOutOfEverySubstateIsNeverDeepNamingThem(t *testing.T) {
+	before, after := snap(slept, 0, 50_000_000), snap(slept.Add(4*time.Hour), 0, 44_000_000)
+	before.Substates = &Substates{Residency: map[string]uint64{"S0i2.0": 0, "S0i2.1": 0, "S0i2.2": 0}}
+	after.Substates = &Substates{Residency: map[string]uint64{"S0i2.0": 0, "S0i2.1": 0, "S0i2.2": 0}}
+	r := Assess(before, after)
+	if r.Depth.Kind() != sleep.DepthNeverDeep {
+		t.Fatalf("a sleep no substate moved for is %s, want never deep", r.Depth)
+	}
+	if want := []string{"S0i2.0", "S0i2.1", "S0i2.2"}; !slices.Equal(r.Depth.Substates(), want) {
+		t.Errorf("the sleep tried %v, want %v: the substates the platform publishes", r.Depth.Substates(), want)
+	}
+	if share, measured := r.Depth.Share(); !measured || share != 0 {
+		t.Errorf("the sleep reads a share of %v (%v), want the measured zero", share, measured)
+	}
+	if mw, ok := r.Drained(); !ok || mw != 1500 {
+		t.Errorf("Drained = %d, %v; want the 6 Wh over 4 h a never-deep sleep drew", mw, ok)
+	}
+}
+
+func TestASleepTheSubstatesMovedForIsDeepOrShallowOnTheirShare(t *testing.T) {
+	before, after := snap(slept, 0, 50_000_000), snap(slept.Add(4*time.Hour), 0, 49_000_000)
+	before.Substates = &Substates{Residency: map[string]uint64{"S0i2.0": 9000, "S0i2.1": 9000, "S0i2.2": 9000}}
+	for _, tc := range []struct {
+		name  string
+		moved map[string]uint64
+		want  sleep.DepthKind
+	}{
+		{"all of it", map[string]uint64{"S0i2.0": 9000, "S0i2.1": 9000 + uint64((4 * time.Hour).Microseconds()), "S0i2.2": 9000}, sleep.DepthDeep},
+		{"a tenth of it", map[string]uint64{"S0i2.0": 9000, "S0i2.1": 9000 + uint64((24 * time.Minute).Microseconds()), "S0i2.2": 9000}, sleep.DepthShallow},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			after.Substates = &Substates{Residency: tc.moved}
+			r := Assess(before, after)
+			if r.Depth.Kind() != tc.want {
+				t.Errorf("a sleep a substate moved %s for reads %s, want %s", tc.name, r.Depth, tc.want)
+			}
+			if len(r.Depth.Substates()) != 0 {
+				t.Errorf("a %s sleep names the substates %v, want none: one was reached", r.Depth, r.Depth.Substates())
+			}
+			if share, measured := r.Depth.Share(); !measured || share == 0 {
+				t.Errorf("a %s sleep reads a share of %v (%v), want the share the substates moved", r.Depth, share, measured)
+			}
+		})
+	}
+}
+
+func TestASleepNeitherTheSystemCounterNorTheSubstatesMeasureIsUnmeasured(t *testing.T) {
+	long := slept.Add(4 * time.Hour)
+	for _, tc := range []struct {
+		name          string
+		before, after Snapshot
+	}{
+		{"no residencies", Snapshot{At: slept, OnBattery: true}, Snapshot{At: long, OnBattery: true}},
+		{"a substate that started over", func() Snapshot {
+			s := snap(slept, 0, 50_000_000)
+			s.Substates = &Substates{Residency: map[string]uint64{"S0i2.0": 9000, "S0i2.1": 9000}}
+			return s
+		}(), func() Snapshot {
+			s := snap(long, 0, 49_000_000)
+			s.Substates = &Substates{Residency: map[string]uint64{"S0i2.0": 1, "S0i2.1": 9000}}
+			return s
+		}()},
+		{"a substate the platform no longer publishes", func() Snapshot {
+			s := snap(slept, 0, 50_000_000)
+			s.Substates = &Substates{Residency: map[string]uint64{"S0i2.0": 9000, "S0i2.1": 9000}}
+			return s
+		}(), func() Snapshot {
+			s := snap(long, 0, 49_000_000)
+			s.Substates = &Substates{Residency: map[string]uint64{"S0i2.0": 9000}}
+			return s
+		}()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if r := Assess(tc.before, tc.after); r.Depth.Kind() != sleep.DepthUnmeasured {
+				t.Errorf("%s reads %s, want unmeasured", tc.name, r.Depth)
+			}
+		})
+	}
+	still := snap(long, 0, 49_000_000)
+	if r := Assess(snap(slept, 0, 50_000_000), still); r.Depth.Kind() != sleep.DepthNeverDeep || len(r.Depth.Substates()) != 0 {
+		t.Errorf("a counter that held still with no substates beside it reads %s naming %v, want never deep naming none", r.Depth, r.Depth.Substates())
+	}
+	latched := snap(slept, 0, 50_000_000)
+	latched.Substates = &Substates{Latched: []LPMStatus{{PMC: 0, Index: 0, Value: 0x1, Set: []string{"MPFPW1_0_PLL_OFF_STS"}}}}
+	if r := Assess(latched, still); r.Depth.Kind() != sleep.DepthNeverDeep || len(r.Depth.Substates()) != 0 {
+		t.Errorf("a platform that latches statuses but publishes no residencies reads %s naming %v, want never deep on its counter, naming none", r.Depth, r.Depth.Substates())
+	}
+}
+
 func TestASleepWhoseCounterIsMissingOrStartsOverIsUnmeasured(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -291,6 +380,43 @@ func TestAWakeASourceNamesIsToldOfIt(t *testing.T) {
 	after.Wakeups = map[string]uint64{"PNP0C0D:00": 4, "rtc0": 2}
 	if r := Assess(before, after); r.Wake.Kind() != sleep.WakeNamed || !slices.Equal(r.Wake.Sources(), []string{"rtc0"}) {
 		t.Errorf("a sleep rtc0 woke reads a wake of %s naming %v, want it named alone", r.Wake, r.Wake.Sources())
+	}
+}
+
+func TestAWakeAGeneralPurposeEventCarriedIsToldOfIt(t *testing.T) {
+	before := snap(slept, 0, 50_000_000)
+	before.Wakeups = map[string]uint64{"PNP0C0D:00": 4}
+	before.GPEs = map[string]uint64{"gpe6D": 6, "gpe6E": 345_050, "gpe6F": 1}
+	after := snap(slept.Add(3*time.Hour), 0, 49_990_000)
+	after.Wakeups = map[string]uint64{"PNP0C0D:00": 4}
+	after.GPEs = map[string]uint64{"gpe6D": 8, "gpe6E": 345_385, "gpe6F": 1}
+	r := Assess(before, after)
+	if r.Wake.Kind() != sleep.WakeNamed || !slices.Equal(r.Wake.Sources(), []string{"ACPI GPE6E", "ACPI GPE6D"}) {
+		t.Errorf("a sleep whose only counted event is the sixth GPE block's reads a wake of %s naming %v, want 6E then 6D", r.Wake, r.Wake.Sources())
+	}
+}
+
+func TestAWakeADevicesOwnSourceNamesBeatsTheEventsBehindIt(t *testing.T) {
+	before := snap(slept, 0, 50_000_000)
+	before.Wakeups = map[string]uint64{"rtc0": 1}
+	before.GPEs = map[string]uint64{"gpe6E": 345_050}
+	after := snap(slept.Add(3*time.Hour), 0, 49_990_000)
+	after.Wakeups = map[string]uint64{"rtc0": 2}
+	after.GPEs = map[string]uint64{"gpe6E": 345_385}
+	if r := Assess(before, after); r.Wake.Kind() != sleep.WakeNamed || !slices.Equal(r.Wake.Sources(), []string{"rtc0"}) {
+		t.Errorf("a sleep the alarm woke reads a wake of %s naming %v, want the alarm alone", r.Wake, r.Wake.Sources())
+	}
+}
+
+func TestAWakeNoEventAndNoSourceAccountsForIsSaidSo(t *testing.T) {
+	before := snap(slept, 0, 50_000_000)
+	before.Wakeups = map[string]uint64{"PNP0C0D:00": 4}
+	before.GPEs = map[string]uint64{"gpe6E": 345_050}
+	after := snap(slept.Add(3*time.Hour), 0, 49_990_000)
+	after.Wakeups = map[string]uint64{"PNP0C0D:00": 4}
+	after.GPEs = map[string]uint64{"gpe6E": 345_050}
+	if r := Assess(before, after); r.Wake.Kind() != sleep.WakeUnaccounted || len(r.Wake.Sources()) != 0 {
+		t.Errorf("a sleep neither a source nor an event accounts for reads a wake of %s naming %v, want unaccounted and unnamed", r.Wake, r.Wake.Sources())
 	}
 }
 
@@ -406,16 +532,134 @@ func TestALunarlakeLaptopsOwnCaptureReadsAsItsElementsAndCounts(t *testing.T) {
 	}
 }
 
+func TestALunarLakeLaptopsSubstateCaptureReadsAsItsSubstatesAndRegisters(t *testing.T) {
+	residency, err := ParseSubstateResidencies(readCapture(t, "substate_residencies"))
+	if err != nil {
+		t.Fatalf("the substate residencies do not read: %v", err)
+	}
+	if want := map[string]uint64{"S0i2.0": 0, "S0i2.1": 0, "S0i2.2": 0}; !reflect.DeepEqual(residency, want) {
+		t.Errorf("the capture reads %v, want %v: a platform that entered no substate", residency, want)
+	}
+	latched, err := ParseSubstateStatusRegisters(readCapture(t, "substate_status_registers"))
+	if err != nil {
+		t.Fatalf("the LPM status registers do not read: %v", err)
+	}
+	if len(latched) != 14 {
+		t.Fatalf("the capture reads %d registers, want 14", len(latched))
+	}
+	for i, reg := range latched {
+		if reg.PMC != 0 || int(reg.Index) != i {
+			t.Errorf("register %d reads PMC%d:LPM_STATUS_%d, want the primary PMC's in order", i, reg.PMC, reg.Index)
+		}
+	}
+	set := func(index int, element string) bool { return slices.Contains(latched[index].Set, element) }
+	for _, tc := range []struct {
+		index   int
+		element string
+		set     bool
+	}{
+		{0, "MPFPW1_0_PLL_OFF_STS", true},
+		{0, "AON2_OFF_STS", false},
+		{12, "D2D_NOC_DISP_EDP_QACTIVE_REQ_STS_31", true},
+		{12, "Int_Timer_SS_Wake5_STS", false},
+		{13, "Int_Timer_SS_Wake5_STS", true},
+		{13, "D2D_NOC_DISP_EDP_QACTIVE_REQ_STS_31", false},
+	} {
+		if got := set(tc.index, tc.element); got != tc.set {
+			t.Errorf("LPM_STATUS_%d holds %s = %v, want %v", tc.index, tc.element, got, tc.set)
+		}
+	}
+	if len(latched[0].Set) != 6 || latched[0].Value != 0x1288140 {
+		t.Errorf("LPM_STATUS_0 reads 0x%x with %d elements set, want 0x1288140 with 6", latched[0].Value, len(latched[0].Set))
+	}
+}
+
+func TestTheSubstateTablesThatAreNotTheKernelsAreRefused(t *testing.T) {
+	for _, bad := range []string{
+		"",
+		"S0i2.0 0\n",
+		"Substate Residency\n",
+		"Substate Residency\nS0i2.0\n",
+		"Substate Residency\nS0i4.0 0\n",
+		"Substate Residency\nS0i2.0\n",
+		"Substate Residency\nS0i2.0 lots\n",
+		"Substate Residency\nS0i2.0 0\nS0i2.0 0\n",
+		"Substate Residency          0\n",
+	} {
+		if got, err := ParseSubstateResidencies(bad); err == nil {
+			t.Errorf("ParseSubstateResidencies(%q) = %v, want an error", bad, got)
+		}
+	}
+	for _, bad := range []string{
+		"",
+		"PMC0:AON2_OFF_STS 0\n",
+		"PMC0:LPM_STATUS_0:\nPMC0:AON2_OFF_STS 0\n",
+		"PMC0:LPM_STATUS_0:\t0x1288140\nPMC0:AON2_OFF_STS 0\nPMC1:AON2_OFF_STS 1\n",
+		"PMC0:LPM_STATUS_0:\t0x1288140\nPMC0:AON2_OFF_STS 2\n",
+		"PMC0:LPM_STATUS_0:\t0x1\nPMC0:AON2_OFF_STS 1\nPMC0:AON3_OFF_STS 1\n",
+		"PMC0:LPM_STATUS_0:\t0x3\nPMC0:AON2_OFF_STS 1\nPMC0:AON2_OFF_STS 1\n",
+		"PMC0:LPM_STATUS_x:\t0x3\nPMC0:AON2_OFF_STS 1\n",
+		"PMC0:LPM_STATUS_0:\t0x3\nPONGO:AON2_OFF_STS 1\n",
+	} {
+		if got, err := ParseSubstateStatusRegisters(bad); err == nil {
+			t.Errorf("ParseSubstateStatusRegisters(%q) = %v, want an error", bad, got)
+		}
+	}
+}
+
+func TestProbeReadsTheSubstatesBesideTheCounters(t *testing.T) {
+	sys := t.TempDir()
+	write(t, sys, map[string]string{
+		residenciesPath: readCapture(t, "substate_residencies"),
+		lpmStatusPath:   readCapture(t, "substate_status_registers"),
+	})
+	got, err := (Probe{Sys: sys, Supply: supply.Supply{Dir: t.TempDir()}}).Snapshot(slept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Substates == nil {
+		t.Fatal("the platform's substates read as none")
+	}
+	if want := map[string]uint64{"S0i2.0": 0, "S0i2.1": 0, "S0i2.2": 0}; !reflect.DeepEqual(got.Substates.Residency, want) {
+		t.Errorf("the substate residencies read %v, want %v", got.Substates.Residency, want)
+	}
+	if len(got.Substates.Latched) != 14 {
+		t.Errorf("the LPM status registers read %d, want 14", len(got.Substates.Latched))
+	}
+
+	for name, files := range map[string]map[string]string{
+		"residencies that are not the kernel's": {residenciesPath: "Substate Residency\nS0x 1\n"},
+		"registers that are not the kernel's":   {lpmStatusPath: "PMC0:XHCI_D3_STS 9\n"},
+		"an empty substate table":               {residenciesPath: ""},
+	} {
+		broken := t.TempDir()
+		write(t, broken, files)
+		if got, err := (Probe{Sys: broken, Supply: supply.Supply{Dir: t.TempDir()}}).Snapshot(slept); err == nil {
+			t.Errorf("%s read as %+v, want an error", name, got.Substates)
+		}
+	}
+	if got, err := (Probe{Sys: t.TempDir(), Supply: supply.Supply{Dir: t.TempDir()}}).Snapshot(slept); err != nil || got.Substates != nil {
+		t.Errorf("a platform without substate tables reads %+v, %v; want none", got.Substates, err)
+	}
+}
+
 func TestProbeReadsTheCountersTheMachineHas(t *testing.T) {
 	sys, supplies := t.TempDir(), t.TempDir()
 	write(t, sys, map[string]string{
-		lpitPath:                            "123456\n",
-		slpS0Path:                           "999\n",
-		s0ixBlockPath:                       lunarLakeS0ixBlocker(0, 3, 0, 1200, 7, 0, 0),
-		"class/wakeup/wakeup0/name":         "PNP0C0D:00\n",
-		"class/wakeup/wakeup0/wakeup_count": "2\n",
-		"class/wakeup/wakeup1/name":         "0000:00:14.0\n",
-		"class/wakeup/wakeup1/wakeup_count": "7\n",
+		lpitPath:                             "123456\n",
+		slpS0Path:                            "999\n",
+		s0ixBlockPath:                        lunarLakeS0ixBlocker(0, 3, 0, 1200, 7, 0, 0),
+		"class/wakeup/wakeup0/name":          "PNP0C0D:00\n",
+		"class/wakeup/wakeup0/wakeup_count":  "2\n",
+		"class/wakeup/wakeup1/name":          "0000:00:14.0\n",
+		"class/wakeup/wakeup1/wakeup_count":  "7\n",
+		"firmware/acpi/interrupts/gpe6D":     "      12      12         disabled     unmasked\n",
+		"firmware/acpi/interrupts/gpe6E":     " 582311  582311  EN     enabled      unmasked\n",
+		"firmware/acpi/interrupts/gpe6F":     "       1       1         disabled     unmasked\n",
+		"firmware/acpi/interrupts/gpe_all":   " 582326  582326\n",
+		"firmware/acpi/interrupts/sci":       " 582326  582326\n",
+		"firmware/acpi/interrupts/sci_not":   "    272     272\n",
+		"firmware/acpi/interrupts/ff_rt_clk": "      5       5     STS disabled     unmasked\n",
 	})
 	write(t, supplies, map[string]string{"BAT0/type": "Battery", "BAT0/energy_now": "41000000\n", "AC/type": "Mains", "AC/online": "0\n"})
 	got, err := Probe{Sys: sys, Supply: supply.Supply{Dir: supplies}}.Snapshot(slept)
@@ -425,6 +669,7 @@ func TestProbeReadsTheCountersTheMachineHas(t *testing.T) {
 	want := Snapshot{
 		At: slept, OnBattery: true, Residency: &Residency{CounterLPIT, 123456}, Energy: new(uint64(41000000)),
 		Wakeups: map[string]uint64{"PNP0C0D:00": 2, "0000:00:14.0": 7},
+		GPEs:    map[string]uint64{"gpe6D": 12, "gpe6E": 582311, "gpe6F": 1},
 		S0ixBlocks: map[string]uint64{
 			"XHCI_PGD0_PG_STS": 0, "Memory": 3, "PSF0": 0, "XHCI_D3_STS": 1200, "USB3_PLL_OFF_STS": 7,
 			"D2D_NOC_DISP_EDP_QACTIVE_REQ_STS_31": 0, "Int_Timer_SS_Wake5_STS": 0,

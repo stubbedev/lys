@@ -31,7 +31,7 @@ func appendSleep(out []byte, r sleep.Report, loc *time.Location) []byte {
 		share, _ := r.Depth.Share()
 		depth = fmt.Sprintf("%s, %.0f%% in the deepest state", depth, math.Floor(share*100))
 	case sleep.DepthNeverDeep:
-		depth = fmt.Sprintf("%s, the platform never entered the deepest state", depth)
+		depth = fmt.Sprintf("%s, %s", depth, neverDeep(r.Depth))
 	}
 	out = fmt.Appendf(out, "  %s for %s: %s", r.Slept.In(loc).Format("2006-01-02 15:04"), r.Asleep().Round(time.Minute), depth)
 	if mw, ok := r.Drain.Milliwatts(); ok {
@@ -51,4 +51,15 @@ func appendSleep(out []byte, r sleep.Report, loc *time.Location) []byte {
 		out = fmt.Appendf(out, "    woke with no accounted source\n")
 	}
 	return out
+}
+
+// neverDeep is how a sleep the platform never entered a deep state during
+// says so: naming the substates it tried where its substate residencies
+// were read, and none where the platform publishes no substates.
+func neverDeep(d sleep.Depth) string {
+	substates := d.Substates()
+	if len(substates) == 0 {
+		return "the platform never entered the deepest state"
+	}
+	return fmt.Sprintf("it tried %s and reached none", strings.Join(substates, ", "))
 }

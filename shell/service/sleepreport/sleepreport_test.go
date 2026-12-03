@@ -105,7 +105,7 @@ func TestAShallowSleepThatDrainedTheBatteryIsToldOfOnce(t *testing.T) {
 	}
 	want := i18n.T("battery-sleep-drained-body", i18n.Str("watts", "1.4"), i18n.Str("hours", "8.0"), i18n.Str("percent", "40")) + "\n" +
 		i18n.T("battery-sleep-blocked", i18n.Str("devices", "USB2PLL_OFF_STS")) + "\n" +
-		i18n.T("battery-sleep-woken", i18n.Str("devices", "PNP0C0D:00, rtc0"))
+		i18n.T("battery-sleep-woken", i18n.Str("sources", "PNP0C0D:00, rtc0"))
 	if got.body != want {
 		t.Errorf("body %q, want %q", got.body, want)
 	}
@@ -215,7 +215,7 @@ func TestASleepThePlatformNeverEnteredDeepInSaysSo(t *testing.T) {
 func TestAWakeNoSourceAccountsForIsToldOf(t *testing.T) {
 	named := night(0, sleep.Measured(0.4), sleep.Drew(1400))
 	named.Wake = sleep.Woken("PNP0C0D:00")
-	if _, body := sleepreport.Message(named); !strings.HasSuffix(body, i18n.T("battery-sleep-woken", i18n.Str("devices", "PNP0C0D:00"))) {
+	if _, body := sleepreport.Message(named); !strings.HasSuffix(body, i18n.T("battery-sleep-woken", i18n.Str("sources", "PNP0C0D:00"))) {
 		t.Errorf("a sleep the lid woke reads %q, want it to name the lid", body)
 	}
 	unaccounted := night(1, sleep.Measured(0), sleep.Drew(1400))

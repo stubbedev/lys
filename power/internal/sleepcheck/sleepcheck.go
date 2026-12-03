@@ -2,15 +2,18 @@
 // it goes to sleep, one as it wakes and, when it went on to hibernate,
 // those a systemd-sleep hook took as it did and as it suspended again
 // after a failed hibernation: the platform's deepest-state residency
-// counter, the battery's energy, the kernel's wakeup sources, and the
-// platform's S0ix blocker counters or the failed S0ix attempts the kernel
-// logged. Assess and Judge are pure; Probe reads the snapshots from sysfs,
-// debugfs and the kernel log under injected paths.
+// counter and the substate residencies beside it, the battery's energy, the
+// kernel's wakeup sources, and the platform's S0ix blocker counters or the
+// failed S0ix attempts the kernel logged. Assess and Judge are pure; Probe
+// reads the snapshots from sysfs, debugfs and the kernel log under injected
+// paths.
 package sleepcheck
 
 import (
 	"cmp"
+	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/lib/intconv"
@@ -35,19 +38,43 @@ type Residency struct {
 	Micros  uint64
 }
 
+// Substates is the platform's S0ix substates as Intel pmc_core publishes
+// them beside the system residency counter: the time each substate it has
+// spent in since boot, and the LPM status registers it latched at its last
+// attempt, where it latches them.
+type Substates struct {
+	Residency map[string]uint64
+	Latched   []LPMStatus
+}
+
+// LPMStatus is one of Intel pmc_core's latched LPM status registers: the
+// PMC it belongs to, its index, the value the latch holds and the elements
+// whose status bit in it is set.
+type LPMStatus struct {
+	PMC   uint8
+	Index uint8
+	Value uint32
+	Set   []string
+}
+
 // Snapshot is the machine at one moment. Residency and Energy are nil
 // where the platform has no such counter; Energy is in µWh. Wakeups maps
-// each wakeup source to its wakeup count, S0ixBlocks each element the
+// each wakeup source to its wakeup count, GPEs each ACPI general purpose
+// event to the times it fired, nil where the kernel publishes no such
+// listing; S0ixBlocks each element the
 // platform counts S0ix blocks of to the times it kept the platform out of
 // S0ix; S0ixBlocks is nil where the platform keeps no such count. Where it
 // does not, S0ixFailures are the failed S0ix attempts the kernel log
-// holds, oldest first, nil where the kernel logs none.
+// holds, oldest first, nil where the kernel logs none. Substates are the
+// platform's S0ix substates, nil where it publishes none.
 type Snapshot struct {
 	At           time.Time
 	OnBattery    bool
 	Residency    *Residency
 	Energy       *uint64
 	Wakeups      map[string]uint64
+	GPEs         map[string]uint64
+	Substates    *Substates
 	S0ixBlocks   map[string]uint64
 	S0ixFailures []S0ixFailure
 }
@@ -110,31 +137,114 @@ func Assess(before, after Snapshot) sleep.Report {
 	if asleep < sleep.MinSleep {
 		return r
 	}
-	if share, ok := deepShare(before.Residency, after.Residency, asleep); ok {
-		r.Depth = sleep.Measured(share)
+	if depth, ok := depthOf(before, after, asleep); ok {
+		r.Depth = depth
 	}
-	r.Wake = wake(before.Wakeups, after.Wakeups, r.Depth)
+	r.Wake = wake(before.Wakeups, after.Wakeups, before.GPEs, after.GPEs, r.Depth)
 	if before.OnBattery && after.OnBattery && before.Energy != nil && after.Energy != nil && *after.Energy <= *before.Energy {
 		r.Drain = sleep.Drew(drainMilliwatts(*before.Energy-*after.Energy, asleep))
 	}
 	return r
 }
 
-// wake is what woke the sleep whose wakeup counts went from before to after
-// while it slept at depth: the sources whose counts rose, or, where none did
-// and the platform never entered its deepest state, that no counted source
-// accounts for the wake.
-func wake(before, after map[string]uint64, depth sleep.Depth) sleep.Wake {
+// wake is what woke the sleep whose wakeup counts and ACPI GPE counts went
+// from before to after while it slept at depth: the wakeup sources whose
+// counts rose, else the GPEs that fired, else, where none did and the
+// platform never entered its deepest state, that no counted source accounts
+// for the wake. A GPE is named rather than left out because a wake can
+// arrive on one without any device's wakeup count moving, which is what a
+// platform whose only GPE fires through the whole sleep looks like.
+func wake(before, after, gpesBefore, gpesAfter map[string]uint64, depth sleep.Depth) sleep.Wake {
 	if before == nil {
 		return sleep.Wake{}
 	}
 	if sources := risen(before, after); len(sources) > 0 {
 		return sleep.Woken(sources...)
 	}
+	if fired := firedGPEs(gpesBefore, gpesAfter); len(fired) > 0 {
+		return sleep.Woken(fired...)
+	}
 	if depth.Kind() == sleep.DepthNeverDeep {
 		return sleep.Unaccounted()
 	}
 	return sleep.Unnamed()
+}
+
+// firedGPEs are the ACPI GPEs whose counts rose from before to after, most
+// first, named the way the kernel's listing names them.
+func firedGPEs(before, after map[string]uint64) []string {
+	if before == nil || after == nil {
+		return nil
+	}
+	type rise struct {
+		name string
+		by   uint64
+	}
+	var rises []rise
+	for name, then := range before {
+		if now := after[name]; now > then {
+			rises = append(rises, rise{name, now - then})
+		}
+	}
+	slices.SortFunc(rises, func(a, b rise) int {
+		if a.by != b.by {
+			return cmp.Compare(b.by, a.by)
+		}
+		return cmp.Compare(a.name, b.name)
+	})
+	named := make([]string, len(rises))
+	for i, r := range rises {
+		named[i] = "ACPI " + strings.ToUpper(r.name)
+	}
+	return named
+}
+
+// depthOf is how deeply the sleep from before to after slept: the system
+// counter where it moved, and where it did not, the substate residencies
+// beside it, which name the substates the platform tried where it reached
+// none. A platform whose counter did not move and which publishes no
+// substates still reads never deep, on the counter alone; one whose
+// substates cannot be judged either way is unmeasured rather than never
+// deep.
+func depthOf(before, after Snapshot, asleep time.Duration) (sleep.Depth, bool) {
+	share, measured := deepShare(before.Residency, after.Residency, asleep)
+	if measured && share > 0 {
+		return sleep.Measured(share), true
+	}
+	if depth, judged := substateDepth(before.Substates, after.Substates, asleep); judged {
+		return depth, true
+	}
+	if measured && !substateCounters(before.Substates, after.Substates) {
+		return sleep.Measured(0), true
+	}
+	return sleep.Unmeasured(), false
+}
+
+// substateCounters is whether the platform publishes substate residencies in
+// both snapshots, without which its substates judge nothing.
+func substateCounters(before, after *Substates) bool {
+	return before != nil && after != nil && len(before.Residency) > 0 && len(after.Residency) > 0
+}
+
+// substateDepth is how deeply the sleep slept, judged by the substates the
+// platform publishes: the share of it they moved over, or, where they all
+// stayed where they were, the never-deep verdict naming them.
+func substateDepth(before, after *Substates, asleep time.Duration) (sleep.Depth, bool) {
+	if !substateCounters(before, after) || len(before.Residency) != len(after.Residency) {
+		return sleep.Depth{}, false
+	}
+	var moved uint64
+	for name, micros := range after.Residency {
+		was, ok := before.Residency[name]
+		if !ok || micros < was {
+			return sleep.Depth{}, false
+		}
+		moved += micros - was
+	}
+	if moved == 0 {
+		return sleep.NeverDeep(slices.Sorted(maps.Keys(after.Residency))...), true
+	}
+	return sleep.Measured(min(float64(moved)/float64(asleep.Microseconds()), 1)), true
 }
 
 func deepShare(before, after *Residency, asleep time.Duration) (float64, bool) {

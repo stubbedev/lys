@@ -57,11 +57,13 @@ func (k DepthKind) String() string {
 }
 
 // Depth is how deeply a sleep slept: its kind and, for a measured sleep,
-// the share of it the counter moved. Its zero value is a sleep the counter
-// could not measure.
+// the share of it the counter moved. A never-deep sleep also names the
+// substates the platform tried, where its substate residencies were read.
+// Its zero value is a sleep the counter could not measure.
 type Depth struct {
-	kind  DepthKind
-	share float64
+	kind      DepthKind
+	share     float64
+	substates []string
 }
 
 // Unmeasured is the depth of a sleep whose residency counter could not be
@@ -83,6 +85,15 @@ func Measured(share float64) Depth {
 	return Depth{kind: DepthNeverDeep}
 }
 
+// NeverDeep is the depth of a sleep the platform stayed out of every deep
+// substate during, substates naming those it publishes and reached none
+// of. It is measured, its share zero, and a platform that names none reads
+// as Measured(0) gives it.
+func NeverDeep(substates ...string) Depth {
+	slices.Sort(substates)
+	return Depth{kind: DepthNeverDeep, substates: orNil(slices.Clone(substates))}
+}
+
 // Kind is the depth's verdict.
 func (d Depth) Kind() DepthKind { return d.kind }
 
@@ -90,18 +101,39 @@ func (d Depth) Kind() DepthKind { return d.kind }
 // the sleep was measured at all.
 func (d Depth) Share() (float64, bool) { return d.share, d.kind != DepthUnmeasured }
 
+// Substates are the deep substates the platform tried during a never-deep
+// sleep and reached none of, and none where it names none: the system
+// counter said the sleep stayed out of a deep state without saying which
+// substates it could have been in.
+func (d Depth) Substates() []string { return d.substates }
+
 func (d Depth) String() string { return d.kind.String() }
 
 // ParseDepth reads a depth as String names it, at share of the sleep in the
-// deepest state.
-func ParseDepth(name string, share float64) (Depth, error) {
+// deepest state and, for a never-deep sleep, of substates naming those the
+// platform tried.
+func ParseDepth(name string, share float64, substates []string) (Depth, error) {
 	if name == DepthUnmeasured.String() {
+		if len(substates) > 0 {
+			return Depth{}, fmt.Errorf("an unmeasured sleep names the substates %v", substates)
+		}
 		return Unmeasured(), nil
 	}
 	for _, k := range []DepthKind{DepthNeverDeep, DepthShallow, DepthDeep} {
-		if name == k.String() {
-			return Measured(share), nil
+		if name != k.String() {
+			continue
 		}
+		d := Measured(share)
+		if k == DepthNeverDeep {
+			if d.kind != DepthNeverDeep {
+				return Depth{}, fmt.Errorf("a sleep of %q depth moved %v of it", name, share)
+			}
+			return NeverDeep(substates...), nil
+		}
+		if len(substates) > 0 {
+			return Depth{}, fmt.Errorf("a %q sleep names the substates %v", name, substates)
+		}
+		return d, nil
 	}
 	return Depth{}, fmt.Errorf("sleep depth %q: want unmeasured, never deep, shallow or deep", name)
 }
@@ -235,6 +267,7 @@ type Wire struct {
 	Woke            int64
 	Depth           string
 	DeepShare       float64
+	Substates       []string
 	DrainMilliwatts uint64
 	DrainKnown      bool
 	Blockers        []string
@@ -249,6 +282,7 @@ func ToWire(r Report) Wire {
 	share, _ := r.Depth.Share()
 	return Wire{
 		Slept: r.Slept.UnixMicro(), Woke: r.Woke.UnixMicro(), Depth: r.Depth.String(), DeepShare: share,
+		Substates:       nonNil(r.Depth.Substates()),
 		DrainMilliwatts: mw, DrainKnown: known, Blockers: nonNil(r.Blockers), WokenBy: nonNil(r.Wake.Sources()),
 		Hibernated: r.Hibernated.Microseconds(), Wake: r.Wake.Kind().String(),
 	}
@@ -256,7 +290,7 @@ func ToWire(r Report) Wire {
 
 // FromWire reads a report off the wire.
 func FromWire(w Wire) (Report, error) {
-	depth, err := ParseDepth(w.Depth, w.DeepShare)
+	depth, err := ParseDepth(w.Depth, w.DeepShare, w.Substates)
 	if err != nil {
 		return Report{}, err
 	}

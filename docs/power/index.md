@@ -311,10 +311,14 @@ counter could not be read at all is unmeasured. One that started and ended on
 battery has its drain, the energy it used divided by the time asleep. The
 devices that
 woke the system are the wakeup sources that fired during the sleep, the most
-often first; a sleep whose wakeup sources all stayed at zero while the
-platform never entered its deepest state woke with no accounted source, which
-is what a GPE storm that the kernel counts for nothing leaves behind, and the
-report says that instead of naming none. On Intel platforms that have
+often first. Where none of them fired, the ACPI general purpose events whose
+counts rose are named instead (`/sys/firmware/acpi/interrupts`), because a
+wake arrives as an event there before any device's own count moves: a platform
+whose single enabled GPE fires through the whole sleep reads as woken by that
+GPE rather than by nothing. A sleep that neither woke a source nor raised an
+event while the platform never entered its deepest state woke with no accounted
+source, which is what a storm the kernel counts for nothing leaves behind, and
+the report says that instead of naming none. On Intel platforms that have
 `pmc_core`'s `s0ix_blocker`
 counters (Lunar Lake and later), the elements whose counters rose during the
 sleep are what kept it shallow, the most often first. `substate_requirements`'

@@ -89,7 +89,7 @@ func Message(r sleep.Report) (summary, body string) {
 	}
 	switch r.Wake.Kind() {
 	case sleep.WakeNamed:
-		lines = append(lines, i18n.T("battery-sleep-woken", i18n.Str("devices", strings.Join(r.Wake.Sources(), ", "))))
+		lines = append(lines, i18n.T("battery-sleep-woken", i18n.Str("sources", strings.Join(r.Wake.Sources(), ", "))))
 	case sleep.WakeUnaccounted:
 		lines = append(lines, i18n.T("battery-sleep-woken-unaccounted"))
 	}
