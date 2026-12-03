@@ -2,6 +2,22 @@ package config
 
 import "testing"
 
+// systray's internal-padding survives the config round trip: set on the
+// running service, saved, and read back from the file it wrote.
+func TestSystrayInternalPaddingRoundTrips(t *testing.T) {
+	dir := t.TempDir()
+	svc := Load(dir, DiscardDiagnostics)
+	if err := svc.SetByPath("modules.systray.internal-padding", ParseCLIValue("3px")); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := Load(dir, DiscardDiagnostics).Config().Systray.InternalPadding, Px(3); got != want {
+		t.Errorf("reloaded internal-padding = %+v, want %+v", got, want)
+	}
+}
+
 func TestTrayPatternsAreCaseSensitiveGlobsOverIDAndTitle(t *testing.T) {
 	const id, title = "com.discord.Discord", "Discord"
 	for _, c := range []struct {
