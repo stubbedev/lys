@@ -117,6 +117,16 @@ func (k *kmsg) failedPackageC10() uint64 {
 	return seq
 }
 
+// lunarlakeC10Verdict is what this repository's Lunar Lake laptop logs
+// as it resumes: every package C-state count it names reads zero.
+func (k *kmsg) lunarlakeC10Verdict() uint64 {
+	seq := k.pmc(6, "CPU did not enter %s!!! (%s cnt=0x%x)\n", "Package C10", "Package C10", 0)
+	for _, state := range []string{"Package C2", "Package C3", "Package C6", "Package C7", "Package C8", "Package C9", "Package C10"} {
+		k.pmc(6, "Prev %s cnt = 0x%x, Current %s cnt = 0x%x\n", state, 0, state, 0)
+	}
+	return seq
+}
+
 func (k *kmsg) file(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "kmsg")
@@ -201,6 +211,28 @@ func TestOnlyThePrimaryPMCsLinesOfAMultiPMCDumpAreRead(t *testing.T) {
 	}
 	if want := []S0ixFailure{{Seq: seq, Blockers: []string{"XHCI_D3_STS"}}}; !reflect.DeepEqual(got.S0ixFailures, want) {
 		t.Errorf("a Meteor Lake dump reads %+v, want %+v: pmc1's lines carry pmc0's names and are left out", got.S0ixFailures, want)
+	}
+}
+
+func TestAPackageCStateVerdictWhoseCountsAllReadZeroNamesNoBlocker(t *testing.T) {
+	var log kmsg
+	seq := log.lunarlakeC10Verdict()
+	got, err := s0ixLogProbe(t, "Y", tigerLakeElements, &log).Snapshot(slept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []S0ixFailure{{Seq: seq}}; !reflect.DeepEqual(got.S0ixFailures, want) {
+		t.Errorf("a verdict whose counts all read zero is %+v, want %+v: those counters say nothing about this sleep", got.S0ixFailures, want)
+	}
+	var moved kmsg
+	moved.lunarlakeC10Verdict()
+	moved.pmc(6, "Prev %s cnt = 0x%x, Current %s cnt = 0x%x\n", "Package C10", 0x1234, "Package C10", 0x1234)
+	got, err = s0ixLogProbe(t, "Y", tigerLakeElements, &moved).Snapshot(slept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"Package C10"}; len(got.S0ixFailures) != 1 || !slices.Equal(got.S0ixFailures[0].Blockers, want) {
+		t.Errorf("a verdict whose counts moved is %+v, want its blocker %v", got.S0ixFailures, want)
 	}
 }
 

@@ -270,6 +270,48 @@ func write(t *testing.T, root string, files map[string]string) {
 	}
 }
 
+func readCapture(t *testing.T, name string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", "lunarlake", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func TestALunarlakeLaptopsOwnCaptureReadsAsItsElementsAndCounts(t *testing.T) {
+	blocks, err := ParseS0ixBlocks(readCapture(t, "s0ix_blocker"))
+	if err != nil {
+		t.Fatalf("the capture does not read: %v", err)
+	}
+	for element, want := range map[string]uint64{
+		"XHCI_PGD0_PG_STS":                    46,
+		"Memory":                              0,
+		"PSF0":                                0,
+		"XHCI_D3_STS":                         46,
+		"USB3_PLL_OFF_STS":                    0,
+		"Int_Timer_SS_Wake5_STS":              46,
+		"D2D_NOC_DISP_EDP_QACTIVE_REQ_STS_31": 0,
+	} {
+		got, ok := blocks[element]
+		if !ok || got != want {
+			t.Errorf("%s counts %d, %v; want %d: the names the kernel prints carry no pmc prefix", element, got, ok, want)
+		}
+	}
+	if len(blocks) != 105 {
+		t.Errorf("the capture reads %d elements, want 105", len(blocks))
+	}
+	required, err := ParseRequiredElements(readCapture(t, "substate_requirements"))
+	if err != nil {
+		t.Fatalf("the requirement table does not read: %v", err)
+	}
+	for element, want := range map[string]bool{"XHCI_PGD0_PG_STS": true, "Int_Timer_SS_Wake5_STS": true, "AON4_OFF_STS": true, "Memory": false} {
+		if got := required[element]; got != want {
+			t.Errorf("%s required %v, want %v", element, got, want)
+		}
+	}
+}
+
 func TestProbeReadsTheCountersTheMachineHas(t *testing.T) {
 	sys, supplies := t.TempDir(), t.TempDir()
 	write(t, sys, map[string]string{

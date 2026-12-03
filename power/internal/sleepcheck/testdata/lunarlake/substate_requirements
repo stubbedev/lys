@@ -1,0 +1,130 @@
+                                 Element |    S0i2.0 |    S0i2.1 |    S0i2.2 |    Status | Live Status |
+pmc0:                       AON2_OFF_STS |           |           |  Required |           |             |
+pmc0:                       AON3_OFF_STS |  Required |  Required |  Required |           |             |
+pmc0:                       AON4_OFF_STS |  Required |  Required |  Required |           |             |
+pmc0:                       AON5_OFF_STS |           |           |  Required |           |             |
+pmc0:               MPFPW1_0_PLL_OFF_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                   USB3_PLL_OFF_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                   AON3_SPL_OFF_STS |  Required |  Required |  Required |           |             |
+pmc0:                 G5FPW1_PLL_OFF_STS |  Required |  Required |  Required |       Yes |             |
+pmc0:                  XTAL_AGGR_OFF_STS |           |           |  Required |           |             |
+pmc0:                    SAF_PLL_OFF_STS |  Required |  Required |  Required |       Yes |             |
+pmc0:                SE_TCSS_PLL_OFF_STS |  Required |  Required |  Required |           |             |
+pmc0:                    DDI_PLL_OFF_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                 FILTER_PLL_OFF_STS |  Required |  Required |  Required |           |             |
+pmc0:                 FABRIC_PLL_OFF_STS |  Required |  Required |  Required |           |             |
+pmc0:                    SOC_PLL_OFF_STS |           |           |  Required |           |             |
+pmc0:                        REF_OFF_STS |  Required |  Required |  Required |           |             |
+pmc0:                        IMG_OFF_STS |           |           |  Required |           |             |
+pmc0:                   XHCI_PGD0_PG_STS |           |  Required |  Required |           |             |
+pmc0:                    SPA_PGD0_PG_STS |  Required |  Required |  Required |           |         Yes |
+pmc0:                    SPB_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                SPR16B0_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                    GBE_PGD0_PG_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                 SBR8B7_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                 SBR8B6_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                SBR16B1_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                 SBR8B8_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                    ESE_PGD3_PG_STS |  Required |  Required |  Required |           |         Yes |
+pmc0:               D2D_DISP_PGD0_PG_STS |  Required |  Required |  Required |       Yes |             |
+pmc0:                   LPSS_PGD0_PG_STS |  Required |  Required |  Required |           |         Yes |
+pmc0:                 SBR8B2_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:               D2D_DISP_PGD1_PG_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                   XDCI_PGD0_PG_STS |  Required |  Required |  Required |           |         Yes |
+pmc0:                    CSE_PGD0_PG_STS |  Required |  Required |  Required |           |         Yes |
+pmc0:                  KVMCC_PGD0_PG_STS |  Required |  Required |  Required |           |         Yes |
+pmc0:                    PMT_PGD0_PG_STS |  Required |  Required |  Required |           |         Yes |
+pmc0:                  CLINK_PGD0_PG_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                   PTIO_PGD0_PG_STS |  Required |  Required |  Required |           |         Yes |
+pmc0:                  USBR0_PGD0_PG_STS |  Required |  Required |  Required |           |         Yes |
+pmc0:                 SUSRAM_PGD0_PG_STS |  Required |  Required |  Required |           |         Yes |
+pmc0:                   SMT1_PGD0_PG_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                   SMS2_PGD0_PG_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                   SMS1_PGD0_PG_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                CSMEPSF_PGD0_PG_STS |  Required |  Required |  Required |           |         Yes |
+pmc0:                SBR16B4_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                 P2SB8B_PGD0_PG_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                 SBR8B9_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:              OSSE_SMT1_PGD0_PG_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                SBR8B10_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                SBR16B3_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                   SBRG_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                   PSF4_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                  USFX2_PGD0_PG_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                 SBR8B3_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                 SBR8B0_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:            OSSE_HOTHAM_PGD0_PG_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                D2D_NOC_PGD2_PG_STS |  Required |  Required |  Required |       Yes |             |
+pmc0:                 SBR8B1_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                   PSF6_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                   PSF7_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                   PSF8_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                SBR16B2_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                D2D_IPU_PGD0_PG_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                    TAM_PGD0_PG_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                D2D_NOC_PGD1_PG_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                 TBTLSX_PGD0_PG_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                   THC0_PGD0_PG_STS |  Required |  Required |  Required |           |         Yes |
+pmc0:                   THC1_PGD0_PG_STS |  Required |  Required |  Required |           |         Yes |
+pmc0:                 SBR8B5_PGD0_PG_STS |  Required |  Required |  Required |           |         Yes |
+pmc0:                   PSF0_PGD0_PG_STS |  Required |  Required |  Required |           |             |
+pmc0:                P2SB16B_PGD0_PG_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                   OSSE_PGD0_PG_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                        LPSS_D3_STS |  Required |  Required |  Required |           |         Yes |
+pmc0:                        XDCI_D3_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                        XHCI_D3_STS |           |  Required |  Required |           |             |
+pmc0:                         GBE_D3_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                       UFSX2_D3_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                        THC0_D3_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                        THC1_D3_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                   LPSS_VNN_REQ_STS |           |  Required |  Required |           |         Yes |
+pmc0:                   OSSE_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                ESPISPI_VNN_REQ_STS |           |  Required |  Required |           |         Yes |
+pmc0:                    NPK_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:              OSSE_SMT1_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                    EXI_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                    P2D_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                    GBE_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                    SMB_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                    eSE_VNN_REQ_STS |           |  Required |  Required |           |         Yes |
+pmc0:                CSMERTC_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                    CSE_VNN_REQ_STS |           |  Required |  Required |           |         Yes |
+pmc0:                    ISH_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                   SMT1_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                  CLINK_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                   SMS1_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                   SMS2_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:               GPIOCOM4_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:               GPIOCOM3_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:               GPIOCOM1_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:               GPIOCOM0_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:               GPIOCOM5_VNN_REQ_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:                    CPU_C10_REQ_STS |  Required |  Required |  Required |       Yes |             |
+pmc0:                   PNDE_MET_REQ_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:        PMC_CLK_THROTTLE_EN_REQ_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:        D2D_NOC_CFI_QACTIVE_REQ_STS |  Required |  Required |  Required |       Yes |             |
+pmc0:       D2D_NOC_GPSB_QACTIVE_REQ_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:        D2D_NOC_IPU_QACTIVE_REQ_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                PLT_GREATER_REQ_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:            PMC_IDLE_FB_OCP_REQ_STS |  Required |  Required |  Required |       Yes |             |
+pmc0:             PM_SYNC_STATES_REQ_STS |  Required |  Required |  Required |       Yes |             |
+pmc0:                         EA_REQ_STS |  Required |  Required |  Required |           |             |
+pmc0:                  BRK_EV_EN_REQ_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:               AUTO_DEMO_EN_REQ_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:               ITSS_CLK_SRC_REQ_STS |  Required |  Required |  Required |       Yes |             |
+pmc0:                   ARC_IDLE_REQ_STS |  Required |  Required |  Required |           |         Yes |
+pmc0:              UXD_CONNECTED_REQ_STS |           |           |  Required |       Yes |         Yes |
+pmc0:         ARC_INTERRUPT_WAKE_REQ_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:   D2D_NOC_DISP_DDI_QACTIVE_REQ_STS |  Required |  Required |  Required |       Yes |             |
+pmc0:                  PRE_WAKE0_REQ_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                  PRE_WAKE1_REQ_STS |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:               PRE_WAKE2_EN_REQ_STS |           |           |  Required |       Yes |         Yes |
+pmc0: D2D_NOC_DISP_EDP_QACTIVE_REQ_STS_31 |  Required |  Required |  Required |       Yes |         Yes |
+pmc0:                     LPSS_Wake0_STS |           |  Required |  Required |           |             |
+pmc0:                     LPSS_Wake1_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:             Int_Timer_SS_Wake0_STS |           |  Required |  Required |           |             |
+pmc0:             Int_Timer_SS_Wake1_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:             Int_Timer_SS_Wake2_STS |           |  Required |  Required |           |             |
+pmc0:             Int_Timer_SS_Wake3_STS |           |  Required |  Required |       Yes |         Yes |
+pmc0:             Int_Timer_SS_Wake4_STS |           |  Required |  Required |           |             |
+pmc0:             Int_Timer_SS_Wake5_STS |           |  Required |  Required |       Yes |         Yes |

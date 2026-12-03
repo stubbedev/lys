@@ -22,6 +22,7 @@ const (
 	pmcCoreDriver  = "intel_pmc_core "
 	s0ixFailedText = "CPU did not enter "
 	s0ixState      = "SLP_S0"
+	cstateCounter  = "Prev "
 	mainPMCElement = "PMC0:"
 )
 
@@ -31,8 +32,10 @@ const (
 // elements of the primary PMC the LPM status lines after it read 0 for,
 // in their order. When the CPU never reached its deepest package C-state
 // pmc_core logs "CPU did not enter Package C10!!!" instead, and that
-// C-state is the blocker. Other PMCs' lines are not read: 6.18 prints
-// them with the primary PMC's register offset and element names.
+// C-state is the blocker, unless every count the verdict prints beside it
+// reads 0: then the counters say nothing about this sleep and it names no
+// blocker. Other PMCs' lines are not read: 6.18 prints them with the
+// primary PMC's register offset and element names.
 type S0ixFailure struct {
 	Seq      uint64
 	Blockers []string
@@ -83,10 +86,11 @@ func (p Probe) s0ixFailures() ([]S0ixFailure, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	failures := s0ixFailures{required: required, failed: []S0ixFailure{}}
+	failures := s0ixFailures{required: required, failed: []S0ixFailure{}, cstate: -1}
 	if err := scanKmsg(p.Kmsg, failures.add); err != nil {
 		return nil, err
 	}
+	failures.flush()
 	return failures.failed, nil
 }
 
@@ -142,6 +146,8 @@ type s0ixFailures struct {
 	required map[string]bool
 	failed   []S0ixFailure
 	open     bool
+	cstate   int
+	moved    bool
 }
 
 func (f *s0ixFailures) add(seq uint64, msg string) {
@@ -154,12 +160,20 @@ func (f *s0ixFailures) add(seq uint64, msg string) {
 		return
 	}
 	text = strings.TrimSpace(text)
+	if f.cstate >= 0 && strings.HasPrefix(text, cstateCounter) {
+		if count, ok := cutCurrentCount(text); ok && count != 0 {
+			f.moved = true
+		}
+		return
+	}
 	if state, ok := strings.CutPrefix(text, s0ixFailedText); ok {
+		f.flush()
 		f.failed = append(f.failed, S0ixFailure{Seq: seq})
 		name, _, _ := strings.Cut(state, "!!!")
 		f.open = name == s0ixState
 		if !f.open {
 			f.failed[len(f.failed)-1].Blockers = []string{name}
+			f.cstate, f.moved = len(f.failed)-1, false
 		}
 		return
 	}
@@ -175,6 +189,29 @@ func (f *s0ixFailures) add(seq uint64, msg string) {
 	if !slices.Contains(last.Blockers, fields[0]) {
 		last.Blockers = append(last.Blockers, fields[0])
 	}
+}
+
+func (f *s0ixFailures) flush() {
+	if f.cstate < 0 {
+		return
+	}
+	if !f.moved {
+		f.failed[f.cstate].Blockers = nil
+	}
+	f.cstate = -1
+}
+
+func cutCurrentCount(line string) (uint64, bool) {
+	_, current, ok := strings.Cut(line, ", Current ")
+	if !ok {
+		return 0, false
+	}
+	_, hex, ok := strings.Cut(current, "cnt = 0x")
+	if !ok {
+		return 0, false
+	}
+	count, err := strconv.ParseUint(strings.TrimSpace(hex), 16, 64)
+	return count, err == nil
 }
 
 func scanKmsg(path string, record func(seq uint64, msg string)) error {
