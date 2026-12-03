@@ -440,6 +440,54 @@ func (fx *serviceFixture) sleep(t *testing.T, start bool) {
 	fx.logind.PrepareForSleep(t, start)
 }
 
+// deactivations is the active connections the shell asked NM to drop.
+func (fx *serviceFixture) deactivations() []dbus.ObjectPath {
+	fx.nm.mu.Lock()
+	defer fx.nm.mu.Unlock()
+	return slices.Clone(fx.nm.deactivations)
+}
+
+// A persistent profile keeps its active connection across a suspend, so NM
+// still calls the tunnel up on wake while the session inside it died with
+// the machine. Reusing it would leave every packet in a tunnel that answers
+// nothing, which is what a laptop that slept on a VPN came back to.
+func TestATunnelStillUpAfterAWakeIsDialledAgain(t *testing.T) {
+	fx := startService(t, withProfiles(gpConnection("work")))
+	fx.signIn.onAuthenticate(func(context.Context, openconnect.Profile, bool, bool, secrets.Prompter) (map[string]string, error) {
+		return map[string]string{"cookie": "c"}, nil
+	})
+	stale := fx.nm.startActive("work", ActiveActivated)
+	fx.waitRow(t, "work", "connected", func(r VPN) bool { return r.State == VPNConnected })
+
+	fx.sleep(t, true)
+	fx.nm.setState(StateConnectedGlobal)
+	fx.sleep(t, false)
+	waittest.Until(t, func() bool { return len(fx.deactivations()) == 1 }, "the stale tunnel to be dropped")
+	if got := fx.deactivations(); got[0] != stale {
+		t.Errorf("dropped %v, want the tunnel NM still held (%v)", got, stale)
+	}
+	waittest.Until(t, func() bool { return len(fx.activations()) == 1 }, "the tunnel to be dialled again")
+	fx.waitRow(t, "work", "the row to stop claiming the dead tunnel", func(r VPN) bool { return r.State != VPNConnected })
+}
+
+// The ordinary connect still reuses a tunnel that is up: only a restore
+// after a wake dials a live-looking one again.
+func TestConnectingATunnelThatIsUpDialsNothing(t *testing.T) {
+	fx := startService(t, withProfiles(gpConnection("work")))
+	fx.nm.startActive("work", ActiveActivated)
+	fx.waitRow(t, "work", "connected", func(r VPN) bool { return r.State == VPNConnected })
+
+	if err := fx.svc.VPN.Connect(t.Context(), "work"); err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	if got := fx.activations(); len(got) != 0 {
+		t.Errorf("a connect with the tunnel up activated %v", got)
+	}
+	if got := fx.deactivations(); len(got) != 0 {
+		t.Errorf("a connect with the tunnel up dropped %v", got)
+	}
+}
+
 func TestATunnelUpAtSuspendIsBroughtBackUnattendedOnWake(t *testing.T) {
 	fx := startService(t, withProfiles(gpConnection("work"), gpConnection("idle")))
 	fx.signIn.onAuthenticate(func(context.Context, openconnect.Profile, bool, bool, secrets.Prompter) (map[string]string, error) {

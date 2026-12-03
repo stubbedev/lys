@@ -320,17 +320,28 @@ func (s *VPNService) update(e *vpnEntry, fn func(e *vpnEntry)) {
 // a profile NM cannot make sense of) is also published on the row,
 // where the user is looking when it fails.
 func (s *VPNService) Connect(ctx context.Context, uuid string) error {
-	return s.activate(ctx, uuid, false)
+	return s.activate(ctx, uuid, activation{})
 }
 
 // restore brings the tunnel back with nobody watching: only a session
 // still alive is reused, and a sign-in that would need someone is left
-// for the next connect.
+// for the next connect. A tunnel NM still reports as connected is
+// re-established rather than reused: a persistent profile keeps its active
+// connection across a suspend, but the session inside it died with the
+// machine, so the packets it claims to carry go nowhere.
 func (s *VPNService) restore(ctx context.Context, uuid string) error {
-	return s.activate(ctx, uuid, true)
+	return s.activate(ctx, uuid, activation{unattended: true, reestablish: true})
 }
 
-func (s *VPNService) activate(ctx context.Context, uuid string, unattended bool) error {
+// activation is how a tunnel is brought up: unattended when nobody is
+// there to answer a sign-in, and reestablishing when a tunnel that reads
+// connected is to be dialled again.
+type activation struct {
+	unattended  bool
+	reestablish bool
+}
+
+func (s *VPNService) activate(ctx context.Context, uuid string, how activation) error {
 	e, err := s.entry(uuid)
 	if err != nil {
 		return err
@@ -344,12 +355,17 @@ func (s *VPNService) activate(ctx context.Context, uuid string, unattended bool)
 	up, path := e.state.IsConnected(), e.path
 	s.mu.Unlock()
 	if up {
-		return nil
+		if !how.reestablish {
+			return nil
+		}
+		if err := s.reestablish(ctx, e); err != nil {
+			return err
+		}
 	}
 	s.update(e, func(e *vpnEntry) { e.turnedOff, e.detail = false, "" })
 	// Said before NM is asked: it can want the secrets before the call
 	// that starts the activation has returned.
-	if unattended {
+	if how.unattended {
 		s.agent.ExpectUnattended(uuid)
 	}
 	active, err := s.nm.activate(ctx, path, rootPath, rootPath)
@@ -365,6 +381,27 @@ func (s *VPNService) activate(ctx context.Context, uuid string, unattended bool)
 		return nil
 	}
 	s.update(e, func(e *vpnEntry) { e.state = vpnStateOf(state) })
+	return nil
+}
+
+// reestablish drops a tunnel NM still holds after a suspend, so the
+// activation after it dials a new one: the active connection outlived the
+// session inside it, and asking NM for the same profile again would hand
+// back that same dead tunnel.
+func (s *VPNService) reestablish(ctx context.Context, e *vpnEntry) error {
+	active, err := s.nm.activeByUUID(ctx)
+	if err != nil {
+		return fmt.Errorf("find the tunnel's active connection: %w", err)
+	}
+	path, ok := active[e.uuid]
+	if !ok {
+		s.update(e, func(e *vpnEntry) { e.state = VPNDisconnected })
+		return nil
+	}
+	if err := s.nm.deactivate(ctx, path); err != nil {
+		return fmt.Errorf("drop the stale tunnel: %w", err)
+	}
+	s.update(e, func(e *vpnEntry) { e.state = VPNDisconnected })
 	return nil
 }
 
