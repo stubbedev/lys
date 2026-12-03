@@ -877,8 +877,8 @@ func TestCardsPlayTheirExit(t *testing.T) {
 	a := svc.Notify("app", 0, "", "First", "", nil, 0)
 	b := svc.Notify("app", 0, "", "Second", "", nil, 0)
 	p.sync()
-	if rev := cardOf(t, p, b).rev; !rev.Revealed() || rev.Transition() != widget.RevealFade {
-		t.Errorf("a new card: revealed %v, transition %v; want entering with the configured fade", rev.Revealed(), rev.Transition())
+	if rev := cardOf(t, p, b).rev; !rev.Revealed() || rev.Transition() != widget.RevealSlideLeft {
+		t.Errorf("a new card: revealed %v, transition %v; want entering with the configured slide from the right", rev.Revealed(), rev.Transition())
 	}
 	leaving := cardOf(t, p, b)
 	svc.DismissPopup(b)

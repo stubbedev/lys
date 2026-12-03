@@ -46,7 +46,10 @@ type AnimationsConfig struct {
 	// animations, the recording pulse, and the clock blink. Disable (or set
 	// `enabled: false`) for a fully static UI.
 	Indicators bool `cfg:"indicators"`
-	// Per-surface override for notification popup cards.
+	// Per-surface override for notification popup cards. Enter defaults
+	// to `slide-left`, which moves a card in from the right edge at its
+	// full width instead of growing it into place: the popups hang off
+	// the right of the screen. `exit` stays the global lift.
 	Notifications SurfaceAnimation `cfg:"notifications"`
 	// Per-surface override for the OSD (volume/brightness/toggle/toast).
 	Osd SurfaceAnimation `cfg:"osd"`
@@ -107,7 +110,7 @@ func (a AnimationsConfig) CompositorOwnsMotion() bool { return a.session != sess
 // DefaultsAnimations returns the schema defaults.
 func DefaultsAnimations() AnimationsConfig {
 	enter, exit := AnimationMS(0), AnimationMS(0)
-	lift := AnimationLift
+	lift, slide := AnimationLift, AnimationSlideLeft
 	return AnimationsConfig{
 		Enabled:             true,
 		Duration:            200,
@@ -117,6 +120,7 @@ func DefaultsAnimations() AnimationsConfig {
 		UIDuration:          250,
 		Indicators:          true,
 		Menu:                SurfaceAnimation{EnterDuration: &enter, ExitDuration: &exit},
+		Notifications:       SurfaceAnimation{Enter: &slide},
 	}
 }
 

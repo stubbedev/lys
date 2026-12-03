@@ -178,13 +178,22 @@ func TestAnimationDurationFieldsCarryTheirRange(t *testing.T) {
 
 func TestTransientSurfacesLiftAwayByDefaultAndEnterAsBefore(t *testing.T) {
 	a := DefaultsAnimations()
-	for _, s := range []AnimSurface{AnimNotifications, AnimOsd, AnimDropdown, AnimSharePicker, AnimPower, AnimDialog, AnimFileChooser, AnimPrint, AnimLock, AnimLauncher, AnimMenu} {
+	for _, s := range []AnimSurface{AnimOsd, AnimDropdown, AnimSharePicker, AnimPower, AnimDialog, AnimFileChooser, AnimPrint, AnimLock, AnimLauncher, AnimMenu} {
 		if got := a.TransitionFor(s, true); got != AnimationLift {
 			t.Errorf("surface %d leaves by %v, want lift", s, got)
 		}
 		if got := a.TransitionFor(s, false); got != AnimationFade {
 			t.Errorf("surface %d enters by %v, want fade", s, got)
 		}
+	}
+	// The popups hang off the right of the screen: a card moves in from
+	// the right edge at its full width, and leaves by the same lift as
+	// every other transient surface.
+	if got := a.TransitionFor(AnimNotifications, false); got != AnimationSlideLeft {
+		t.Errorf("a notification card enters by %v, want the slide from the right edge", got)
+	}
+	if got := a.TransitionFor(AnimNotifications, true); got != AnimationLift {
+		t.Errorf("a notification card leaves by %v, want lift", got)
 	}
 	slide := AnimationSlideDown
 	a.Osd.Exit = &slide

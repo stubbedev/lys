@@ -597,7 +597,9 @@ func (p *Popups) invokeDefault(id uint32) {
 }
 
 // layout puts the stacks into the root, mapping the window for the
-// first card and closing it after the last has gone.
+// first card and closing it after the last has gone. The window maps
+// with the stacks already in it, at their size: a popup appears whole,
+// never growing into its place from an empty surface.
 func (p *Popups) layout() {
 	if len(p.stacks) == 0 {
 		if p.win != nil {
@@ -625,26 +627,37 @@ func (p *Popups) layout() {
 		// popup state without a surface.
 		return
 	}
+	p.placeStacks(p.root)
+}
+
+// placeStacks makes b, the surface's list, hold the stacks in order.
+func (p *Popups) placeStacks(b *widget.Box) {
+	if b == nil {
+		return
+	}
 	want := make([]widget.Widget, len(p.stacks))
 	for i, st := range p.stacks {
 		want[i] = st.root
 	}
-	reconcileChildren(boxChildren(p.root), want)
+	reconcileChildren(boxChildren(b), want)
 }
 
 // ensureWindow maps the popup surface on out at the configured
 // position, margins, and layer, sized by its stacks. The host window is
 // transparent (.notification-popup-host) and asks the compositor to
 // blur behind its frosted cards; the list spaces the stacks by
-// popup-gap and each card draws its own plate from the stylesheet. It
-// returns the list the stacks go into. The tree is the one the last
-// surface showed, when there was one.
+// popup-gap and each card draws its own plate from the stylesheet. The
+// stacks are in the tree before it maps, so the surface opens at the
+// popups' size and never grows into it. It returns the list the stacks
+// go into. The tree is the one the last surface showed, when there was
+// one.
 func (p *Popups) ensureWindow(out *app.Output) (window, *widget.Box, error) {
 	cfg := p.cfg.Notification
 	scale := float64(p.cfg.Styling.Scale)
 	if p.host == nil {
 		p.host, p.list = p.newHost()
 	}
+	p.placeStacks(p.list)
 	win, err := p.open(app.LayerConfig{
 		Output:         out,
 		Layer:          layering.For(p.cfg.General, cfg.PopupLayer),

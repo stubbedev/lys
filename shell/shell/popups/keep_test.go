@@ -4,7 +4,9 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 type fakeWindow struct{ closed bool }
@@ -56,6 +58,28 @@ func TestAPopupAfterTheLastWentMapsOverTheKeptTree(t *testing.T) {
 	}
 	if n := len(p.list.Children()); n != 1 {
 		t.Errorf("the list shows %d stacks, want 1", n)
+	}
+}
+
+// TestASurfaceMapsWithItsStacksInIt pins that the window opens at the
+// popups' size: the stack is already in the tree the surface maps with,
+// so a popup appears whole rather than the surface growing into it.
+func TestASurfaceMapsWithItsStacksInIt(t *testing.T) {
+	p, _, _ := mappedPopups(t)
+	var inTree bool
+	var width int
+	p.open = func(c app.LayerConfig) (window, error) {
+		inTree = within(c.Root, p.stacks[0].root)
+		width = widget.SizeWithin(c.Root, widget.Size{W: 1920, H: 1080}).W
+		return &fakeWindow{}, nil
+	}
+	p.svc.Notify("app", 0, "", "One", "", nil, 0)
+	p.sync()
+	if !inTree {
+		t.Error("the surface mapped without its stack: it opens empty and grows into the popup")
+	}
+	if card := notifyview.Width(float64(p.cfg.Styling.Scale)); width < card {
+		t.Errorf("the surface maps %dpx wide, narrower than the card's %d: the card grows into place", width, card)
 	}
 }
 

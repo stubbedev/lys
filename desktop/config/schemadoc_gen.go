@@ -41,7 +41,7 @@ var schemaDocs = map[string]string{
 	"AnimationsConfig.Launcher":                      "Per-surface override for the application launcher.",
 	"AnimationsConfig.Lock":                          "Per-surface override for the lock screen reveal.",
 	"AnimationsConfig.Menu":                          "Per-surface override for menus, context menus, the lists of\ndropdown inputs and window previews. Enter and exit durations\ndefault to 0, so they open in the frame of the click; a longer one\nstarts already showing. `fade` only fades, `lift` grows the menu\nabout its center as it fades, and any other transition grows it\nout of what it opened from and back into it.",
-	"AnimationsConfig.Notifications":                 "Per-surface override for notification popup cards.",
+	"AnimationsConfig.Notifications":                 "Per-surface override for notification popup cards. Enter defaults\nto `slide-left`, which moves a card in from the right edge at its\nfull width instead of growing it into place: the popups hang off\nthe right of the screen. `exit` stays the global lift.",
 	"AnimationsConfig.Osd":                           "Per-surface override for the OSD (volume/brightness/toggle/toast).",
 	"AnimationsConfig.Power":                         "Per-surface override for the power menu overlay.",
 	"AnimationsConfig.Print":                         "Per-surface override for the portal print surface.",

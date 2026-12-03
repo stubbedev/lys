@@ -298,12 +298,12 @@
         "notifications": {
           "$ref": "#/$defs/SurfaceAnimation",
           "default": {
-            "enter": null,
+            "enter": "slide-left",
             "enter-duration": null,
             "exit": null,
             "exit-duration": null
           },
-          "description": "Per-surface override for notification popup cards."
+          "description": "Per-surface override for notification popup cards. Enter defaults\nto `slide-left`, which moves a card in from the right edge at its\nfull width instead of growing it into place: the popups hang off\nthe right of the screen. `exit` stays the global lift."
         },
         "osd": {
           "$ref": "#/$defs/SurfaceAnimation",
@@ -11281,7 +11281,7 @@
           "exit-duration": 0
         },
         "notifications": {
-          "enter": null,
+          "enter": "slide-left",
           "enter-duration": null,
           "exit": null,
           "exit-duration": null

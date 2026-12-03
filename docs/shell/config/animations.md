@@ -24,7 +24,7 @@ Enter/exit and change animations for transient surfaces.
 | `interaction-duration` | [`AnimationMS`](/shell/config/types#animation-m-s) | `150` | Duration in ms for in-place dropdown transitions: hover highlights and the page/stack crossfades inside dropdowns. `enabled: false` removes them entirely. |
 | `ui-duration` | [`AnimationMS`](/shell/config/types#animation-m-s) | `250` | Base duration in ms for general UI micro-transitions (hover, focus, and color fades) driven by the CSS `--duration-*` token family. Fast, normal, and slow speeds are derived from this. `enabled: false` zeroes them for an instant UI. |
 | `indicators` | bool | `true` | Run looping status indicators: spinners, network/bluetooth scan animations, the recording pulse, and the clock blink. Disable (or set `enabled: false`) for a fully static UI. |
-| `notifications` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for notification popup cards. |
+| `notifications` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for notification popup cards. Enter defaults to `slide-left`, which moves a card in from the right edge at its full width instead of growing it into place: the popups hang off the right of the screen. `exit` stays the global lift. |
 | `osd` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for the OSD (volume/brightness/toggle/toast). |
 | `dropdown` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for bar widget dropdown foldouts. |
 | `share-picker` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for the screen-share picker overlay. |
