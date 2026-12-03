@@ -788,9 +788,9 @@ func MeasureCount(root Widget) int {
 	return sumNodes(root, func(n *node) int { return n.measureMisses })
 }
 
-// WidgetCount is how many widgets root's tree holds: the widgets a frame
+// CountWidgets is how many widgets root's tree holds: the widgets a frame
 // built, read before and after it.
-func WidgetCount(root Widget) int { return sumNodes(root, func(*node) int { return 1 }) }
+func CountWidgets(root Widget) int { return sumNodes(root, func(*node) int { return 1 }) }
 
 // Hosted reports whether a host shows root's tree, and so whether the
 // frames after a layout of it run.

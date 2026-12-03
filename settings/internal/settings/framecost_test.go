@@ -402,10 +402,10 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 	}{{"wm-binds", 582, 576}, {"bar", 1254, 448}} {
 		settle(t, d)
 		win.drop(page.id)
-		shown := widget.WidgetCount(win.root)
+		shown := widget.CountWidgets(win.root)
 		d.input(func() { win.navigate(page.id) })
 		d.frame(t)
-		built, first := widget.WidgetCount(win.root)-shown, widget.WidgetCount(win.page)
+		built, first := widget.CountWidgets(win.root)-shown, widget.CountWidgets(win.page)
 		if got := widget.RestyleCount(win.page); got > page.restyles {
 			t.Errorf("the first frame of %s styled %d widgets, want what its view shows, at most %d", page.id, got, page.restyles)
 		}
@@ -413,7 +413,7 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 			t.Errorf("the first frame of %s arranged %d widgets, want what its view shows, at most %d", page.id, got, page.arranges)
 		}
 		settle(t, d)
-		whole := widget.WidgetCount(win.page)
+		whole := widget.CountWidgets(win.page)
 		if got, limit := built, whole*firstViewShare/100; got > limit {
 			t.Errorf("the first frame of %s built %d widgets, want at most %d of the page's %d, the rest landing after it", page.id, got, limit, whole)
 		}
