@@ -19,7 +19,7 @@ type pagePlace struct {
 
 func newPlace(build func(box *widget.Box)) *pagePlace {
 	place := &pagePlace{Box: widget.NewBox(widget.Column, 0, 0), build: build}
-	place.Box.Measure(widget.Column, widget.Unknown)
+	place.Measure(widget.Column, widget.Unknown)
 	return place
 }
 
@@ -37,15 +37,14 @@ func (p *pagePlace) Arrange(r render.Rect) {
 }
 
 // fill builds what the place holds, once.
-func (p *pagePlace) fill() bool {
+func (p *pagePlace) fill() {
 	build := p.build
 	if build == nil {
-		return false
+		return
 	}
 	p.build = nil
-	p.Box.InvalidateLayout()
+	p.InvalidateLayout()
 	build(p.Box)
-	return true
 }
 
 // place holds a part of the page out of the tree until the layout
