@@ -94,7 +94,7 @@ func TestBindsAreGroupedByWhatTheyAreForAndFoundByWhatTheyDo(t *testing.T) {
 		t.Fatalf("after the action changed the groups read %q", got)
 	}
 	ws := c.groups[int(categoryWorkspaces)].list.Children()
-	if len(ws) != 2 || ws[0] != widget.Widget(c.cards[2].root) || ws[1] != widget.Widget(c.cards[3].root) {
+	if len(ws) != 2 || ws[0] != widget.Widget(c.cards[2].place) || ws[1] != widget.Widget(c.cards[3].place) {
 		t.Fatal("the moved bind is not among the workspace binds in list order")
 	}
 	if len(c.cards[3].controls) == 0 || !c.cards[3].root.Children()[2].(*widget.Box).Visible() {

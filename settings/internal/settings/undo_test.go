@@ -169,6 +169,7 @@ func TestACardRemovalIsUndoneWithItsExactItem(t *testing.T) {
 	}
 	var stored any = slices.Clone(items)
 	c := newCardList(k, memSlot(&stored), thresholdCards)
+	layOutCards(c)
 	title := c.cards[1].title.Text()
 	c.removeItem(1)
 	if got := stored.([]any); len(got) != 2 || len(c.cards) != 2 {
@@ -414,7 +415,7 @@ func TestAColumnWidthRemovalIsUndoneInPlace(t *testing.T) {
 func TestARulesEffectRemovalIsUndone(t *testing.T) {
 	k, w, _, _ := wmKit(t, "rules:\n  - {app_id: foot, float: true}\n")
 	shown := undoToasts(k)
-	c := fieldControl(k, w, wmRules(windowRules)).(*cardList)
+	c := cardListFor(t, k, w, wmRules(windowRules))
 	_, effects := openRule(t, c, 0)
 	effects.removeEffect("float")
 	if slices.Contains(effects.shown, "float") {

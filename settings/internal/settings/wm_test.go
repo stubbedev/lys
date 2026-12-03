@@ -519,6 +519,7 @@ func TestBindsAreCardsWithAFilter(t *testing.T) {
 	const declared = "# keep\nbinds:\n  - {chord: SUPER + Q, action: kill}\n  - {chord: SUPER + F, action: fullscreen, flags: [locked]}\ntearing: true\n"
 	k, w, _, files := wmKit(t, declared)
 	c := fieldControl(k, w, wmShortcutsRow()).(*shortcutTable).main
+	layOutCards(c)
 	if len(c.cards) != 2 || c.cards[1].title.Text() != "fullscreen" {
 		t.Fatalf("%d cards, the second titled %q", len(c.cards), c.cards[1].title.Text())
 	}
@@ -548,7 +549,7 @@ func TestBindsAreCardsWithAFilter(t *testing.T) {
 
 func TestARulesNestedObjectAndToggleWriteInsideTheItem(t *testing.T) {
 	k, w, _, files := wmKit(t, "rules:\n  - {app_id: foot}\n")
-	c := fieldControl(k, w, wmObjects("rules", "app_id")).(*cardList)
+	c := cardListFor(t, k, w, wmObjects("rules", "app_id"))
 	if len(c.spec.fields) != 6 {
 		t.Fatalf("%d fields, want animation, app_id, blur_look.grain, enabled, float and title", len(c.spec.fields))
 	}
@@ -582,7 +583,7 @@ func TestARulesNestedObjectAndToggleWriteInsideTheItem(t *testing.T) {
 
 func TestAnOffOrObjectKeyInheritsTurnsOffOrTakesItsFields(t *testing.T) {
 	k, w, _, files := wmKit(t, "rules:\n  - {app_id: foot}\n")
-	c := fieldControl(k, w, wmObjects("rules", "app_id")).(*cardList)
+	c := cardListFor(t, k, w, wmObjects("rules", "app_id"))
 	treetest.WithClass(c.cards[0].root, "card-disclose")[0].(*widget.Button).ClickAt(widget.Point{})
 	sw, ok := c.cards[0].controls[0].(*wmSwitch)
 	if !ok {

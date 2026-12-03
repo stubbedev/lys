@@ -51,6 +51,7 @@ type appList struct {
 
 func newAppList(k *kit, spec appListSpec) *appList {
 	c := &appList{Box: gapBox(widget.Column), k: k, spec: spec, list: gapBox(widget.Column)}
+	c.list.SetLazy(true)
 	c.Append(c.list, false)
 	var beside []widget.Widget
 	if spec.extra != nil {
@@ -132,19 +133,26 @@ func (c *appList) face(app string) *widget.Box {
 	return appFace(c.k, "", app, app)
 }
 
+// rebuild builds the rows again: each in its place in the list, built
+// when a layout's reach meets it.
 func (c *appList) rebuild() {
 	c.list.Clear()
 	c.rows = c.named()
 	c.end.show(len(c.rows))
 	for _, app := range c.rows {
-		row := gapBox(widget.Row)
-		row.AddClass(c.spec.rowClass)
-		row.AppendAligned(c.face(app), true, widget.AlignCenter)
-		for _, w := range c.spec.controls(c, app) {
-			row.AppendAligned(w, false, widget.AlignCenter)
-		}
-		row.AppendAligned(c.k.removeButton("settings-list-remove", func() { c.remove(app) }), false, widget.AlignCenter)
-		c.list.Append(row, false)
+		c.list.AppendDeferred(func() widget.Widget {
+			row := gapBox(widget.Row)
+			row.AddClass(c.spec.rowClass)
+			row.AppendAligned(c.face(app), true, widget.AlignCenter)
+			for _, w := range c.spec.controls(c, app) {
+				row.AppendAligned(w, false, widget.AlignCenter)
+			}
+			row.AppendAligned(c.k.removeButton("settings-list-remove", func() { c.remove(app) }), false, widget.AlignCenter)
+			c.syncing = true
+			c.spec.show([]string{app})
+			c.syncing = false
+			return row
+		})
 	}
 	c.refresh()
 }

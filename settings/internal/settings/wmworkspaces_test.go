@@ -20,7 +20,7 @@ import (
 
 func TestAWorkspaceRuleIsACardTitledByItsNameNumberOrMatch(t *testing.T) {
 	k, w, _, _ := wmKit(t, "workspaces:\n  - {id: 3, name: web}\n  - {id: 4}\n  - {match: single_tiled}\n")
-	c := fieldControl(k, w, wmWorkspacesRow()).(*cardList)
+	c := cardListFor(t, k, w, wmWorkspacesRow())
 	var titles []string
 	for _, cd := range c.cards {
 		titles = append(titles, unisolated(cd.title.Text()))
@@ -32,7 +32,7 @@ func TestAWorkspaceRuleIsACardTitledByItsNameNumberOrMatch(t *testing.T) {
 
 func TestANewWorkspaceRuleTakesTheLowestFreeNumberAndKeepsUnknownKeys(t *testing.T) {
 	k, w, fake, files := wmKit(t, "workspaces:\n  - {id: 1, name: web, frobnicate: 7}\n  - {id: 2}\n")
-	c := fieldControl(k, w, wmWorkspacesRow()).(*cardList)
+	c := cardListFor(t, k, w, wmWorkspacesRow())
 	c.appendItem(c.spec.blank())
 	got := fileText(t, files.runtime)
 	if !strings.Contains(got, "id: 3") || !strings.Contains(got, "frobnicate: 7") || fake.checks == 0 {
@@ -45,7 +45,7 @@ func TestANewWorkspaceRuleTakesTheLowestFreeNumberAndKeepsUnknownKeys(t *testing
 
 func TestAWorkspaceRuleLysWMRefusesIsHeldAsADraft(t *testing.T) {
 	k, w, fake, files := wmKit(t, "workspaces:\n  - {id: 1}\n")
-	c := fieldControl(k, w, wmWorkspacesRow()).(*cardList)
+	c := cardListFor(t, k, w, wmWorkspacesRow())
 	fake.reject = "workspaces[1]: needs exactly one of id and match"
 	c.appendItem(map[string]any{"id": int64(2), "match": "any"})
 	noFile(t, files.runtime)
@@ -56,7 +56,7 @@ func TestAWorkspaceRuleLysWMRefusesIsHeldAsADraft(t *testing.T) {
 
 func TestAWorkspaceRuleTakesItsEditorsFromTheSchema(t *testing.T) {
 	k, w, _, files := wmKit(t, "workspaces:\n  - {id: 1}\n")
-	c := fieldControl(k, w, wmWorkspacesRow()).(*cardList)
+	c := cardListFor(t, k, w, wmWorkspacesRow())
 	openCard(c, 0)
 	byLabel := map[string]control{}
 	for i, f := range c.spec.fields {
@@ -99,7 +99,7 @@ func TestAnAppCommandChoiceListsInstalledAppsByName(t *testing.T) {
 
 func TestScratchpadsAreCardsNamedByTheirKey(t *testing.T) {
 	k, w, _, files := wmKit(t, "scratchpads:\n  term: {exec: foot, size: 80%x60%, frobnicate: 1}\n")
-	c := fieldControl(k, w, wmScratchpadsRow()).(*cardList)
+	c := cardListFor(t, k, w, wmScratchpadsRow())
 	if len(c.cards) != 1 || c.cards[0].identity.(*liveText).Text() != "term" {
 		t.Fatalf("%d cards", len(c.cards))
 	}
@@ -173,7 +173,7 @@ func TestWorkspaceAndScratchpadCardsWriteWhatLysWMAccepts(t *testing.T) {
 		t.Fatal(err)
 	}
 	k.wm = w
-	ws := fieldControl(k, w, wmWorkspacesRow()).(*cardList)
+	ws := cardListFor(t, k, w, wmWorkspacesRow())
 	ws.appendItem(ws.spec.blank())
 	if ws.draft.Visible() {
 		t.Fatalf("a new workspace rule is refused: %s", ws.draft.Text())
@@ -189,7 +189,7 @@ func TestWorkspaceAndScratchpadCardsWriteWhatLysWMAccepts(t *testing.T) {
 	if ws.draft.Visible() {
 		t.Fatalf("lys-wm refuses the rule the card wrote: %s", ws.draft.Text())
 	}
-	sp := fieldControl(k, w, wmScratchpadsRow()).(*cardList)
+	sp := cardListFor(t, k, w, wmScratchpadsRow())
 	sp.appendItem(map[string]any{"name": "term", "exec": "foot", "size": "80%x60%"})
 	if sp.draft.Visible() {
 		t.Fatalf("lys-wm refuses the scratchpad the card wrote: %s", sp.draft.Text())
@@ -219,7 +219,7 @@ func TestAWorkspaceRulesCardTitleReadsAsARowsTitle(t *testing.T) {
 	widget.SetFaceResolver(func(_ string, weight int) (render.Font, bool) { return faces[weight > 600], true })
 	t.Cleanup(func() { widget.SetFaceResolver(nil) })
 	k, w, _, _ := wmKit(t, "workspaces:\n  - {id: 4}\n")
-	c := fieldControl(k, w, wmWorkspacesRow()).(*cardList)
+	c := cardListFor(t, k, w, wmWorkspacesRow())
 	text := c.cards[0].title.Text()
 	row := k.row(text, "").withControl(c)
 	themed(k, widget.NewItemGroup(row))

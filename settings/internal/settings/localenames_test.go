@@ -128,6 +128,7 @@ func TestTheRegionPageLabelsItsLocalesOffTheWindowsThread(t *testing.T) {
 	if limit := uint64(2000); testbuild.AllocBudgetsHold && allocs > limit {
 		t.Errorf("showing %d locales allocates %d times on the window's thread, budget %d", len(names), allocs, limit)
 	}
+	layOutAt(p, 900)
 	dropdowns := treetest.All[*widget.Dropdown](p)
 	if len(dropdowns) != len(userFormats) {
 		t.Fatalf("the region page shows %d dropdowns, want one per format, %d", len(dropdowns), len(userFormats))

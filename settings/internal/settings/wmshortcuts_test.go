@@ -29,7 +29,12 @@ tearing: true
 func shortcutTableOf(t *testing.T, config string) (*shortcutTable, *wmBackend, *fakeWM, wmFiles) {
 	t.Helper()
 	k, w, fake, files := wmKit(t, config)
-	return fieldControl(k, w, wmShortcutsRow()).(*shortcutTable), w, fake, files
+	tb := fieldControl(k, w, wmShortcutsRow()).(*shortcutTable)
+	layOutCards(tb.main)
+	for _, g := range tb.group {
+		layOutCards(g.list)
+	}
+	return tb, w, fake, files
 }
 
 func runtimeTree(t *testing.T, files wmFiles) map[string]any {

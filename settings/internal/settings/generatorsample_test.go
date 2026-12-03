@@ -14,6 +14,7 @@ import (
 
 func presetSample(t *testing.T, c *cardList) *generatorSample {
 	t.Helper()
+	layOutCards(c)
 	samples := treetest.All[*generatorSample](c)
 	if len(samples) != 1 {
 		t.Fatalf("%d samples for one preset", len(samples))
@@ -24,7 +25,7 @@ func presetSample(t *testing.T, c *cardList) *generatorSample {
 func TestAPasswordPresetShowsASampleDrawnFromItsRules(t *testing.T) {
 	const path = "modules.bitwarden.generator-passwords"
 	k := testKit(t, "modules:\n  bitwarden:\n    generator-passwords:\n      - {name: PIN, length: 12, charsets: [digits]}\n")
-	c := fieldControl(k, k.store, field(path, passwordPresetList)).(*cardList)
+	c := cardListFor(t, k, k.store, field(path, passwordPresetList))
 	g := presetSample(t, c)
 	if len(g.sample) != 12 || strings.Trim(g.sample, "0123456789") != "" || g.text.Text() != g.sample {
 		t.Fatalf("a 12-digit preset samples %q, shown as %q", g.sample, g.text.Text())
@@ -58,7 +59,7 @@ func TestAPasswordPresetShowsASampleDrawnFromItsRules(t *testing.T) {
 func TestAPassphrasePresetShowsASampleOfItsWords(t *testing.T) {
 	const path = "modules.bitwarden.generator-passphrases"
 	k := testKit(t, "modules:\n  bitwarden:\n    generator-passphrases:\n      - {name: Short, words: 3, separator: \"+\", capitalize: false, number: false}\n")
-	c := fieldControl(k, k.store, field(path, passphrasePresetList)).(*cardList)
+	c := cardListFor(t, k, k.store, field(path, passphrasePresetList))
 	words := strings.Split(presetSample(t, c).sample, "+")
 	if len(words) != 3 || strings.ToLower(words[0]) != words[0] {
 		t.Errorf("a three-word lowercase preset samples %q", words)

@@ -84,7 +84,9 @@ func newNotifyApps(k *kit, slots []slot) *notifyApps {
 			for i := range appRules {
 				listed := c.listed(i)
 				for _, pattern := range rows {
-					c.checks[pattern][i].SetChecked(slices.Contains(listed, pattern))
+					if cs, ok := c.checks[pattern]; ok {
+						cs[i].SetChecked(slices.Contains(listed, pattern))
+					}
 				}
 			}
 		},

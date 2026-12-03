@@ -384,28 +384,36 @@ func TestScrollAndSwitchFramesDoBoundedWork(t *testing.T) {
 // switch to it builds, in hundredths.
 const firstViewShare = 90
 
+// tallSectionShare is the most of a page one tall section dominates the
+// first frame of a switch to it builds, in hundredths.
+const tallSectionShare = 55
+
+// tallListShare is the most of the tall list's own rows the first frame
+// of a switch to its page builds, in hundredths.
+const tallListShare = 45
+
 // The first frame of a switch to a page built for it styles and
 // arranges what its view shows, not the whole page (#523), and builds
 // the sections that view meets, the rest landing over the frames after
 // it (#577): the page's lazy columns hold back what lies past the view,
 // which those frames lay out, leaving no shown row without its place and
-// nothing left to build once the window settles. Budgets are 1.2x the
-// counts measured at the owner's laptop size, where the whole pages took
-// 1,071 and 1,071 (wm-binds) and 1,717 and 1,029 (bar); a first frame may
-// build at most nine tenths of the page's widgets, the rest of it, the
-// section it does not reach and the links after it, landing after.
+// nothing left to build once the window settles. A section's own list
+// lands a row at a time the same way, so a page one tall section
+// dominates builds that much less. The bounds are the counts measured at
+// the owner's laptop size: 555 styled and arranged and 511 (wm-binds),
+// 459 and 348 (bar), each at most 1.2x them, and a first frame may build
+// at most nine tenths of the page's widgets.
 func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	for _, page := range []struct {
 		id                 string
 		restyles, arranges int
-	}{{"wm-binds", 582, 576}, {"bar", 1254, 448}} {
+	}{{"wm-binds", 582, 576}, {"bar", 551, 418}} {
 		settle(t, d)
 		win.drop(page.id)
-		shown := widget.CountWidgets(win.root)
 		d.input(func() { win.navigate(page.id) })
 		d.frame(t)
-		built, first := widget.CountWidgets(win.root)-shown, widget.CountWidgets(win.page)
+		first := widget.CountWidgets(win.page)
 		if got := widget.RestyleCount(win.page); got > page.restyles {
 			t.Errorf("the first frame of %s styled %d widgets, want what its view shows, at most %d", page.id, got, page.restyles)
 		}
@@ -414,7 +422,7 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 		}
 		settle(t, d)
 		whole := widget.CountWidgets(win.page)
-		if got, limit := built, whole*firstViewShare/100; got > limit {
+		if got, limit := first, whole*firstViewShare/100; got > limit {
 			t.Errorf("the first frame of %s built %d widgets, want at most %d of the page's %d, the rest landing after it", page.id, got, limit, whole)
 		}
 		if first >= whole {
@@ -428,6 +436,70 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 		win.navigate("launcher")
 		settle(t, d)
 	}
+}
+
+// A page one tall section dominates builds that section's rows as its
+// reach advances too (#577): the first frame builds the binds its view
+// meets and leaves the rest of the list waiting, and once it settles
+// every bind has its place and nothing is left to build.
+func TestTheFirstFrameOfATallSectionBuildsOnlyItsView(t *testing.T) {
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
+	win.drop("wm-binds")
+	d.input(func() { win.navigate("wm-binds") })
+	d.frame(t)
+	binds := treetest.First[*shortcutTable](t, win.page).main
+	first := widget.CountWidgets(win.page)
+	built, rows := builtCards(binds), len(binds.cards)
+	waiting := waitingPlaces(binds)
+	if waiting == 0 || built == 0 {
+		t.Fatalf("the first frame built %d of the %d binds, %d places waiting; want its view built and the rest held back", built, rows, waiting)
+	}
+	if limit := rows * tallListShare / 100; built > limit {
+		t.Errorf("the first frame built %d of the %d binds, want at most %d, the ones its view meets", built, rows, limit)
+	}
+	settle(t, d)
+	whole := widget.CountWidgets(win.page)
+	if limit := whole * tallSectionShare / 100; first > limit {
+		t.Errorf("the first frame of wm-binds built %d of its widgets, want at most %d of the page's %d, the rest landing after it", first, limit, whole)
+	}
+	if got := builtCards(binds); got != rows {
+		t.Errorf("%d of the %d binds stand once the window settled, want every one", got, rows)
+	}
+	if got := waitingPlaces(win.page); got != 0 {
+		t.Errorf("%d places wait once the window settled, want nothing left to build", got)
+	}
+	for _, r := range win.page.rows {
+		if widget.IsVisible(r) && r.Bounds().Empty() {
+			t.Errorf("wm-binds' row %s has no place once the window settled", r.path)
+		}
+	}
+	for i, cd := range binds.cards {
+		if cd.root == nil || cd.root.Bounds().Empty() {
+			t.Errorf("bind %d has no place once the window settled", i)
+		}
+	}
+}
+
+// builtCards counts the cards of a list a layout has built.
+func builtCards(c *cardList) int {
+	n := 0
+	for _, cd := range c.cards {
+		if cd.root != nil {
+			n++
+		}
+	}
+	return n
+}
+
+// waitingPlaces counts the places in w's tree a layout has yet to reach.
+func waitingPlaces(w widget.Widget) int {
+	n := 0
+	treetest.Walk(w, func(x widget.Widget) {
+		if d, ok := x.(*widget.Deferred); ok && d.Waiting() {
+			n++
+		}
+	})
+	return n
 }
 
 // pickFirstFrame draws the first frame of the switch pick makes, and

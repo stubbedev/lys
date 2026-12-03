@@ -135,7 +135,8 @@ func TestDeviceAndFormCardsShareOneDisclosureAndFillOnce(t *testing.T) {
 	}
 
 	k, w, _, _ := wmKit(t, "rules:\n  - {app_id: foot}\n")
-	c := fieldControl(k, w, wmObjects("rules", "app_id")).(*cardList)
+	c := cardListFor(t, k, w, wmObjects("rules", "app_id"))
+	layOutCards(c)
 	form := c.cards[0]
 	if len(form.controls) != 0 {
 		t.Fatal("a closed card-form card built its fields")

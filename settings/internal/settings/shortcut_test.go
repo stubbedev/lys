@@ -97,7 +97,9 @@ func keycapTexts(root widget.Widget) []string {
 func bindCards(t *testing.T, declared string) (*cardList, wmFiles) {
 	t.Helper()
 	k, w, _, files := wmKit(t, declared)
-	return fieldControl(k, w, wmShortcutsRow()).(*shortcutTable).main, files
+	c := fieldControl(k, w, wmShortcutsRow()).(*shortcutTable).main
+	layOutCards(c)
+	return c, files
 }
 
 func openCard(c *cardList, i int) {

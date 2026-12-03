@@ -17,13 +17,14 @@ func typeNumber(n *number, text string) {
 func TestPasswordPresetCards(t *testing.T) {
 	k := testKit(t, "")
 	path := "modules.bitwarden.generator-passwords"
-	c := fieldControl(k, k.store, field(path, passwordPresetList)).(*cardList)
+	c := cardListFor(t, k, k.store, field(path, passwordPresetList))
 	if len(c.cards) != 1 {
 		t.Fatalf("%d cards for the default preset", len(c.cards))
 	}
 	c.local = append(c.local, c.spec.blank())
 	c.commit()
 	c.rebuild()
+	layOutCards(c)
 	if got, _ := k.store.value(path).([]any); len(got) != 1 {
 		t.Fatalf("a nameless preset was stored: %v", got)
 	}
@@ -53,7 +54,7 @@ func TestPasswordPresetCards(t *testing.T) {
 func TestPasswordPresetCardsKeepTheLastCharset(t *testing.T) {
 	k := testKit(t, "")
 	path := "modules.bitwarden.generator-passwords"
-	c := fieldControl(k, k.store, field(path, passwordPresetList)).(*cardList)
+	c := cardListFor(t, k, k.store, field(path, passwordPresetList))
 	charsets := c.cards[0].controls[1].(*enumChips)
 	for i := range charsets.Len() {
 		if widget.IsEnabled(charsets.Chip(i)) {
@@ -69,7 +70,7 @@ func TestPasswordPresetCardsKeepTheLastCharset(t *testing.T) {
 func TestPassphrasePresetCards(t *testing.T) {
 	k := testKit(t, "")
 	path := "modules.bitwarden.generator-passphrases"
-	c := fieldControl(k, k.store, field(path, passphrasePresetList)).(*cardList)
+	c := cardListFor(t, k, k.store, field(path, passphrasePresetList))
 	typeNumber(c.cards[0].controls[0].(*number), "4")
 	sep := c.cards[0].controls[1].(*liveText)
 	sep.SetText("")

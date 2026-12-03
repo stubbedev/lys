@@ -138,6 +138,7 @@ func TestAScheduleWindowReadsItsTimesAsTheClockDoes(t *testing.T) {
 func TestTheScheduleTimesArePickers(t *testing.T) {
 	k := testKit(t, "modules:\n  notifications:\n    dnd:\n      schedule:\n        - {from: \"22:00\", to: \"07:00\"}\n")
 	c := fieldControl(k, k.store, pageRow(t, "notifications", "modules.notifications.dnd.schedule"))
+	layOutAt(c, 900)
 	editors := treetest.All[*clockTimeEditor](c)
 	if len(editors) != 2 {
 		t.Fatalf("the schedule window has %d time pickers", len(editors))

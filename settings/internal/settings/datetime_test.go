@@ -150,6 +150,17 @@ func (l *loop) until(what string, ok func() bool) {
 	}, what)
 }
 
+// untilFormats waits for the region footer's formats to land, laying the
+// footer out as the window's frames do so the rows a layout reaches
+// build.
+func untilFormats(t *testing.T, l *loop, footer widget.Widget) {
+	t.Helper()
+	l.until("the system controls", func() bool {
+		layOutAt(footer, 900)
+		return len(treetest.All[*widget.Dropdown](footer)) == len(userFormats)+1
+	})
+}
+
 func (l *loop) settle() {
 	for {
 		select {
@@ -254,7 +265,7 @@ func TestWithoutLocaleDataTheRegionPageSaysWhy(t *testing.T) {
 	k, l := systemKit(t, bus)
 	footer := regionFooter(k).(*closingBox)
 	t.Cleanup(footer.close)
-	l.until("the system controls", func() bool { return len(treetest.All[*widget.Dropdown](footer)) == len(userFormats)+1 })
+	untilFormats(t, l, footer)
 	for _, lbl := range treetest.All[*widget.Label](footer) {
 		if strings.Contains(lbl.Text(), `no locale "en_US.UTF-8"`) && strings.Contains(lbl.Text(), none) {
 			return
@@ -312,6 +323,10 @@ func TestTheRegionPageAppendsItsFormatsWhenTheyLandWhileItIsOpen(t *testing.T) {
 	page, run := heldRegionPage(t)
 	t.Cleanup(page.close)
 	run()
+	if got := len(treetest.All[*widget.Dropdown](page)); got != 0 {
+		t.Fatalf("the page holds %d format dropdowns before a layout reached it, want none", got)
+	}
+	layOutAt(page, 900)
 	if got := len(treetest.All[*widget.Dropdown](page)); got != len(userFormats) {
 		t.Fatalf("the open page appended %d dropdowns, want one per format, %d", got, len(userFormats))
 	}
@@ -334,7 +349,7 @@ func TestTheFormatsWriteLocaleConfAndChangeThePreview(t *testing.T) {
 	k, l := systemKit(t, bus)
 	footer := regionFooter(k).(*closingBox)
 	t.Cleanup(footer.close)
-	l.until("the system controls", func() bool { return len(treetest.All[*widget.Dropdown](footer)) == len(userFormats)+1 })
+	untilFormats(t, l, footer)
 	preview := func() string {
 		for _, lbl := range treetest.All[*widget.Label](footer) {
 			if strings.Count(lbl.Text(), " · ") == 2 {
@@ -433,7 +448,7 @@ func TestCopyMyLayoutSendsLysWMsKeyboardInOneCall(t *testing.T) {
 	k.invoke = func(fn func()) { l.queue <- fn }
 	footer := regionFooter(k).(*closingBox)
 	t.Cleanup(footer.close)
-	l.until("the system controls", func() bool { return len(treetest.All[*widget.Dropdown](footer)) == len(userFormats)+1 })
+	untilFormats(t, l, footer)
 	treetest.Button(t, footer, "Copy my layout").OnClick()
 	l.until("SetX11Keyboard", func() bool { c, _ := lc.snapshot(); return len(c) == 1 })
 	if calls, _ := lc.snapshot(); calls[0].method != "SetX11Keyboard" || fmt.Sprint(calls[0].args) != "[us,dk pc105 ,nodeadkeys caps:escape false true]" {

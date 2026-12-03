@@ -16,6 +16,7 @@ func napAppsOf(t *testing.T, k *kit) *napApps {
 	if !ok {
 		t.Fatal("the app nap levels are not one list of apps")
 	}
+	layOutAt(c, 900)
 	return c
 }
 
@@ -72,6 +73,7 @@ func TestAnAppIsAddedOnlyFromThePickerAndNapsAtTheDefaultUntilALevelIsPicked(t *
 	if !slices.Equal(c.rows, []string{"firefox", "org.gnome.Calculator"}) {
 		t.Fatalf("rows after picking Calculator %q", c.rows)
 	}
+	layOutAt(c, 900)
 	if got := config.NapLevels()[c.levels["org.gnome.Calculator"].Selected()]; got != config.NapLevelDefault {
 		t.Errorf("a picked app shows %s before a level is chosen, want the default", got)
 	}

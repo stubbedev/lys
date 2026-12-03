@@ -17,7 +17,7 @@ import (
 func curveCards(t *testing.T, config string) (*cardList, *curveEditor, wmFiles) {
 	t.Helper()
 	k, w, _, files := wmKit(t, config)
-	c := fieldControl(k, w, wmCurvesRow()).(*cardList)
+	c := cardListFor(t, k, w, wmCurvesRow())
 	if len(c.cards) == 0 {
 		return c, nil, files
 	}
@@ -204,7 +204,7 @@ func TestTheMotionEditorsWriteWhatLysWMAccepts(t *testing.T) {
 		t.Fatal(err)
 	}
 	k.wm = w
-	curves := fieldControl(k, w, wmCurvesRow()).(*cardList)
+	curves := cardListFor(t, k, w, wmCurvesRow())
 	blank := curves.spec.blank()
 	blank[itemNameKey] = "bouncy"
 	curves.appendItem(blank)

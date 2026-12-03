@@ -21,6 +21,7 @@ func cardsAt(t *testing.T, k *kit, page, path string) *cardList {
 	if !ok {
 		t.Fatalf("%s is not edited as cards", path)
 	}
+	layOutCards(c)
 	return c
 }
 

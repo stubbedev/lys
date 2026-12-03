@@ -72,6 +72,7 @@ func TestAToastPresetCardShowsItsPresetAndItsCommand(t *testing.T) {
 		return errors.New("lys-shell is not running")
 	}
 	c := fieldControl(k, k.store, field("osd.presets", toastPresetList))
+	layOutCards(c.(*cardList))
 	tries := treetest.All[*presetTry](c)
 	if len(tries) != 1 {
 		t.Fatalf("one preset has %d try controls", len(tries))

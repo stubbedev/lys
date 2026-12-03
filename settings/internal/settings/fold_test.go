@@ -14,6 +14,27 @@ func layOutAt(w widget.Widget, width int) {
 	}
 }
 
+// layOutCards lays a card list out, building the cards the layout
+// reaches.
+func layOutCards(c *cardList) { layOutAt(c, 900) }
+
+// cardListFor is the card list fieldControl builds for spec, laid out
+// so its cards stand as a shown page's do.
+func cardListFor(t *testing.T, k *kit, be backend, spec rowSpec) *cardList {
+	t.Helper()
+	switch c := fieldControl(k, be, spec).(type) {
+	case *cardList:
+		layOutCards(c)
+		return c
+	case *shortcutTable:
+		layOutCards(c.main)
+		return c.main
+	default:
+		t.Fatalf("%q is not edited as cards", spec.path)
+		return nil
+	}
+}
+
 func TestAReflowStandsItsPartsSideBySideWhereTheyFit(t *testing.T) {
 	a, b := widget.NewSpacer(100, 20), widget.NewSpacer(150, 30)
 	f := newReflow(10).add(a, false, widget.AlignCenter).add(b, true, widget.AlignCenter)

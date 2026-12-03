@@ -23,6 +23,7 @@ func touchList(t *testing.T, p *settingsPage) *cardList {
 
 func touchControls(t *testing.T, c *cardList, i int) (*touchStart, *touchTarget) {
 	t.Helper()
+	layOutCards(c)
 	starts, targets := treetest.All[*touchStart](c.cards[i].root), treetest.All[*touchTarget](c.cards[i].root)
 	if len(starts) != 1 || len(targets) != 1 {
 		t.Fatalf("card %d holds %d start and %d target controls", i, len(starts), len(targets))

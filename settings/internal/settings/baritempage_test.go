@@ -95,6 +95,7 @@ func TestEachCustomModuleCardOpensWithItsOwnPlacementAndPreview(t *testing.T) {
 		t.Error("the custom modules page opens with a placement of its own besides its cards'")
 	}
 	e := customEditor(t, k)
+	layOutCards(e.cards)
 	for i, cd := range e.cards.cards {
 		cd.disclose.setOpen(true)
 		var heads []*barItemHead
@@ -159,6 +160,7 @@ func TestABarItemShowsOneStateIconAsARowAndSeveralAsAGrid(t *testing.T) {
 func TestACustomModuleCardEditsTheKeysABuiltInBarItemDoes(t *testing.T) {
 	k := testKit(t, gpuModule)
 	e := customEditor(t, k)
+	layOutCards(e.cards)
 	cd := e.cards.cards[0]
 	cd.disclose.setOpen(true)
 	cardControl := func(key string) control {

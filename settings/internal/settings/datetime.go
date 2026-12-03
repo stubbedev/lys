@@ -723,6 +723,7 @@ func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 	head.Append(units, false)
 	head.Append(formatsProblem, false)
 	formats := widget.NewItemGroup(newInsetRow(head), state)
+	formats.SetLazy(true)
 	showPreview := func() {
 		values, _, err := readLocaleConf(conf)
 		if err != nil {
@@ -765,7 +766,9 @@ func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 				formatsProblem.Result(t.Get("settings-region-format-not-saved"), writeLocaleConf(conf, key, value))
 				showPreview()
 			}
-			formats.Append(k.row(t.Get("settings-region-"+strings.ToLower(strings.ReplaceAll(key, "_", "-"))), "").withControl(dd))
+			formats.AppendDeferred(func() widget.Widget {
+				return k.row(t.Get("settings-region-"+strings.ToLower(strings.ReplaceAll(key, "_", "-"))), "").withControl(dd)
+			})
 		}
 		showPreview()
 	})

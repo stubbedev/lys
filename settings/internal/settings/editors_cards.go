@@ -142,6 +142,9 @@ type cardSpec struct {
 type cardList struct {
 	*widget.Box
 	k *kit
+	// page is the page the cards are built on, whose work off the loop a
+	// card built after it belongs to.
+	page *settingsPage
 	// spins are the spin widths of the page the list was built on, which
 	// a card built later joins too.
 	spins *spinWidths
@@ -196,13 +199,19 @@ type cardAside interface {
 }
 
 type card struct {
-	root     *widget.Box
-	icon     *widget.Icon
-	title    *widget.Label
-	aside    cardAside
-	toggle   *widget.Switch
-	syncing  bool
-	group    int
+	// place is where the card stands in its list until a layout builds
+	// it; root is what it was built as, nil before.
+	place   *widget.Deferred
+	root    *widget.Box
+	icon    *widget.Icon
+	title   *widget.Label
+	aside   cardAside
+	toggle  *widget.Switch
+	syncing bool
+	group   int
+	// shown says the filter shows the card, which the place takes up
+	// when it is built.
+	shown    bool
 	identity control
 	controls []control
 	clash    *widget.Box
@@ -217,7 +226,7 @@ type card struct {
 type clashOwner struct{ value, owner string }
 
 func newCardList(k *kit, s slot, spec cardSpec) *cardList {
-	c := &cardList{Box: gapBox(widget.Column), k: k, spins: k.spins, slot: s, spec: spec}
+	c := &cardList{Box: gapBox(widget.Column), k: k, page: k.page, spins: k.spins, slot: s, spec: spec}
 	c.AddClass(append([]string{spec.look().editor}, spec.classes...)...)
 	switch {
 	case spec.filter != nil:
@@ -420,29 +429,39 @@ func (c *cardList) applyFilter() {
 		search = func(v any) string { m, _ := v.(map[string]any); return c.spec.search(m) }
 	}
 	for i, cd := range c.cards {
-		cd.root.SetVisible(filter.matches(search(c.local[i])))
+		cd.shown = filter.matches(search(c.local[i]))
+		c.showCard(cd)
 	}
 	c.showGroups()
 }
 
+// showCard shows card cd as the filter asks, whether the layout built it
+// or builds it later.
+func (c *cardList) showCard(cd *card) {
+	cd.place.SetVisible(cd.shown)
+	if cd.root != nil {
+		cd.root.SetVisible(cd.shown)
+	}
+}
+
 // anyShown reports whether a card of the list is shown.
 func (c *cardList) anyShown() bool {
-	return slices.ContainsFunc(c.cards, func(cd *card) bool { return cd.root.Visible() })
+	return slices.ContainsFunc(c.cards, func(cd *card) bool { return cd.shown })
 }
 
 // showGroups shows the headings of the groups with a card shown.
 func (c *cardList) showGroups() {
 	for rank, g := range c.groups {
-		g.root.SetVisible(slices.ContainsFunc(c.cards, func(cd *card) bool { return cd.group == rank && cd.root.Visible() }))
+		g.root.SetVisible(slices.ContainsFunc(c.cards, func(cd *card) bool { return cd.group == rank && cd.shown }))
 	}
 }
 
-// place puts card i's root in its group, among the group's cards in list
-// order; without groups, at the list's end.
+// place puts card i's place in its group, among the group's cards in
+// list order; without groups, at the list's end.
 func (c *cardList) place(i int) {
 	cd := c.cards[i]
 	if c.spec.group == nil {
-		c.list.Append(cd.root, false)
+		c.list.Append(cd.place, false)
 		return
 	}
 	key := c.spec.group(c.local[i])
@@ -473,7 +492,7 @@ func (c *cardList) place(i int) {
 			at++
 		}
 	}
-	g.list.InsertAt(at, cd.root, false)
+	g.list.InsertAt(at, cd.place, false)
 }
 
 // regroup moves card i to the group its item now falls in, keeping the
@@ -487,7 +506,7 @@ func (c *cardList) regroup(i int) {
 		return
 	}
 	if g, ok := c.groups[cd.group]; ok {
-		g.list.Remove(cd.root)
+		g.list.Remove(cd.place)
 		if len(g.list.Children()) == 0 {
 			c.list.Remove(g.root)
 			delete(c.groups, cd.group)
@@ -520,16 +539,43 @@ func itemText(v any) string {
 
 // appendCard is card or card_titled with the fields in its body, every
 // field label of the card, the identity's too, sized alike so the
-// controls line up.
+// controls line up. The card stands in the list as a place a layout
+// builds when its reach meets it, so a long list builds the cards its
+// view shows first.
 func (c *cardList) appendCard(i int) {
-	defer c.k.buildingOn(c.spins)()
+	cd := &card{shown: true}
+	if c.spec.group != nil {
+		cd.group = c.spec.group(c.local[i]).rank
+	}
+	c.cards = append(c.cards, cd)
+	cd.place = widget.NewDeferred(func() widget.Widget {
+		defer c.k.buildingOn(c.spins)()
+		defer buildingPage(c.k, c.page)()
+		root := c.buildCard(cd, i)
+		c.markCard(cd, i)
+		return root
+	})
+	c.place(i)
+}
+
+// markCard is card i, built now, marked as the list around it asks: the
+// filter shown, a duplicate key, a clash and a reset.
+func (c *cardList) markCard(cd *card, i int) {
+	c.retitle(i)
+	c.showCard(cd)
+	c.markUnique(i, cd)
+	c.markClash(i, cd)
+	c.markReset(i, cd)
+}
+
+// buildCard builds card i as cd, its fields over the item's slots.
+func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 	t := locale.T()
 	look := c.spec.look()
 	grid := c.k.formGrid()
 	formLabel := func(key string) widget.Widget { return grid.label(t.Get(key), look.label) }
 	header := gapBox(widget.Row)
 	header.AddClass(look.header)
-	cd := &card{}
 	if id := c.spec.identity; id != nil {
 		cd.identity = id.editor(c.k, c.fieldSlot(i, id.key))
 		header.Append(grid.row(formLabel(id.label), cd.identity, id.fill), true)
@@ -584,17 +630,14 @@ func (c *cardList) appendCard(i int) {
 		fill()
 		cd.root, _ = sectionCard(header, body, look.card)
 		c.addClash(cd, i)
-		c.cards = append(c.cards, cd)
-		c.place(i)
-		c.retitle(i)
-		return
+		return cd.root
 	}
-	cd.root, cd.disclose = c.k.foldedCard(header, body, look.card, fill)
+	var disclose *disclosure
+	cd.root, disclose = c.k.foldedCard(header, body, look.card, fill)
+	cd.disclose = disclose
 	c.addClash(cd, i)
 	header.AppendAligned(remove, false, widget.AlignCenter)
-	c.cards = append(c.cards, cd)
-	c.place(i)
-	c.retitle(i)
+	return cd.root
 }
 
 // removeItem takes card i away, its Undo putting the item back where it
@@ -670,8 +713,10 @@ func (c *cardList) retitleAll() {
 	}
 }
 
+// retitle retitles card i: what names it changed, not what it holds. A
+// card the layout has yet to build takes what names it when it is.
 func (c *cardList) retitle(i int) {
-	if i >= len(c.cards) {
+	if i >= len(c.cards) || c.cards[i].root == nil {
 		return
 	}
 	if c.cards[i].title != nil && c.spec.title != nil {
@@ -699,38 +744,49 @@ func (c *cardList) retitle(i int) {
 	}
 }
 
-// validate marks the identity of every card whose unique key repeats
-// another's (the duplicate preset id): the error class and tooltip.
+// validate marks the card a list asks to mark: a duplicate key, a clash
+// and a reset. A card the layout has yet to build is marked when it is.
 func (c *cardList) validate() {
 	c.markClashes()
 	c.markResets()
-	if c.spec.unique == "" {
+	for i, cd := range c.cards {
+		c.markUnique(i, cd)
+	}
+}
+
+// markUnique marks card i's identity with the error class and tooltip
+// while its unique key repeats another card's.
+func (c *cardList) markUnique(i int, cd *card) {
+	if c.spec.unique == "" || cd.identity == nil || i >= len(c.local) {
 		return
 	}
-	counts := map[string]int{}
+	w, ok := cd.identity.(interface {
+		AddClass(...string)
+		RemoveClass(...string)
+		SetTooltip(string)
+	})
+	if !ok {
+		return
+	}
+	s, _ := c.local[i][c.spec.unique].(string)
+	if s != "" && c.keyCount(s) > 1 {
+		w.AddClass(css.Error)
+		w.SetTooltip(locale.T().Get("settings-toast-preset-id-duplicate"))
+		return
+	}
+	w.RemoveClass(css.Error)
+	w.SetTooltip("")
+}
+
+// keyCount is how many items hold value under the list's unique key.
+func (c *cardList) keyCount(value string) int {
+	n := 0
 	for _, m := range c.local {
-		if s, _ := m[c.spec.unique].(string); s != "" {
-			counts[s]++
+		if s, _ := m[c.spec.unique].(string); s == value {
+			n++
 		}
 	}
-	for i, cd := range c.cards {
-		w, ok := cd.identity.(interface {
-			AddClass(...string)
-			RemoveClass(...string)
-			SetTooltip(string)
-		})
-		if !ok || i >= len(c.local) {
-			continue
-		}
-		s, _ := c.local[i][c.spec.unique].(string)
-		if s != "" && counts[s] > 1 {
-			w.AddClass(css.Error)
-			w.SetTooltip(locale.T().Get("settings-toast-preset-id-duplicate"))
-		} else {
-			w.RemoveClass(css.Error)
-			w.SetTooltip("")
-		}
-	}
+	return n
 }
 
 // refresh follows the store (the watcher): with as many items as the
@@ -758,6 +814,10 @@ func (c *cardList) refresh() {
 		c.local[i] = stored[j]
 	}
 	for i, cd := range c.cards {
+		if cd.root == nil {
+			c.regroup(i)
+			continue
+		}
 		if cd.identity != nil {
 			cd.identity.refresh()
 		}
@@ -967,6 +1027,8 @@ func (c *cardList) addClash(cd *card, i int) {
 	cd.root.Append(cd.clash, false)
 }
 
+// markClashes marks the cards whose clashKey value another card, or a
+// value outside the list, holds.
 func (c *cardList) markClashes() {
 	if c.spec.clashKey == "" {
 		return
@@ -975,47 +1037,64 @@ func (c *cardList) markClashes() {
 	for i, m := range c.local {
 		values[i], _ = m[c.spec.clashKey].(string)
 	}
-	var others []clashOwner
-	if c.spec.clashOthers != nil {
-		others = c.spec.clashOthers()
-	}
 	all := slices.Clone(values)
-	for _, o := range others {
+	for _, o := range c.clashOwners() {
 		all = append(all, o.value)
 	}
 	c.partners = chordClashes(all, identifyChord)
 	for i, cd := range c.cards {
-		if cd.clash == nil || i >= len(values) {
-			continue
-		}
-		p := c.partners[i]
-		cd.clash.SetVisible(p >= 0)
-		if p < 0 {
-			continue
-		}
-		inside := p < len(values)
-		cd.clashFix.SetVisible(inside)
-		other := ""
-		if inside {
-			other = c.spec.title(c.local[p], p+1)
-		} else {
-			other = others[p-len(values)].owner
-		}
-		cd.clashMsg.SetText(clashText(values[i], other))
+		c.markClash(i, cd)
 	}
 }
 
-// markResets shows the reset of each card with an item to go back to.
-func (c *cardList) markResets() {
-	if c.spec.reset == nil {
+// clashOwners are the values outside the list a card's clashKey value
+// clashes with too.
+func (c *cardList) clashOwners() []clashOwner {
+	if c.spec.clashOthers == nil {
+		return nil
+	}
+	return c.spec.clashOthers()
+}
+
+// markClash marks card i with the clash its clashKey value makes, and
+// the card or value it clashes with.
+func (c *cardList) markClash(i int, cd *card) {
+	if c.spec.clashKey == "" || cd.clash == nil || i >= len(c.local) || i >= len(c.partners) {
 		return
 	}
-	for i, cd := range c.cards {
-		if i < len(c.local) {
-			_, ok := c.spec.reset(c.local, i)
-			cd.reset.show(ok)
-		}
+	p := c.partners[i]
+	cd.clash.SetVisible(p >= 0)
+	if p < 0 {
+		return
 	}
+	values := len(c.local)
+	inside := p < values
+	cd.clashFix.SetVisible(inside)
+	other := ""
+	if inside {
+		other = c.spec.title(c.local[p], p+1)
+	} else {
+		other = c.clashOwners()[p-values].owner
+	}
+	value, _ := c.local[i][c.spec.clashKey].(string)
+	cd.clashMsg.SetText(clashText(value, other))
+}
+
+// markResets shows the reset of each card with an item to go back to. A
+// card the layout has yet to build shows it when it is.
+func (c *cardList) markResets() {
+	for i, cd := range c.cards {
+		c.markReset(i, cd)
+	}
+}
+
+// markReset shows card i's reset while there is an item to go back to.
+func (c *cardList) markReset(i int, cd *card) {
+	if c.spec.reset == nil || cd.reset.Button == nil || i >= len(c.local) {
+		return
+	}
+	_, ok := c.spec.reset(c.local, i)
+	cd.reset.show(ok)
 }
 
 // resetItem puts card i's item back to the one reset gives.

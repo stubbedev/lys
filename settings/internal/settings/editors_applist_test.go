@@ -14,6 +14,7 @@ func notifyAppsOf(t *testing.T, k *kit) *notifyApps {
 	if !ok {
 		t.Fatal("the notification app rules are not one list of apps")
 	}
+	layOutAt(c, 900)
 	return c
 }
 
@@ -88,6 +89,7 @@ func TestAnAppAddedIsPickedFromTheInstalledOnesOrTypedAsAPattern(t *testing.T) {
 	if !slices.Equal(c.rows, []string{"firefox", "org.gnome.Calculator", "org.example.*"}) || c.pattern.Text() != "" {
 		t.Fatalf("rows after typing patterns %q, the field holds %q", c.rows, c.pattern.Text())
 	}
+	layOutAt(c, 900)
 	c.checks["org.example.*"][1].SetChecked(true)
 	if got := storedList(k, notifyMutePath); !slices.Equal(got, []any{"org.example.*"}) {
 		t.Errorf("silencing the pattern wrote %v", got)

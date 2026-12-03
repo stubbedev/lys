@@ -11,6 +11,7 @@ func TestABindClashingWithAModeIsMarkedOnBoth(t *testing.T) {
 	k, w, _, _ := wmKit(t, clashingModes)
 	table := fieldControl(k, w, wmShortcutsRow()).(*shortcutTable)
 	binds := table.main
+	layOutCards(binds)
 	if !binds.cards[0].clash.Visible() {
 		t.Fatal("a bind whose chord a mode binds too is not marked")
 	}
@@ -28,6 +29,7 @@ func TestABindClashingWithAModeIsMarkedOnBoth(t *testing.T) {
 		t.Fatalf("%d modes in the table", len(table.group))
 	}
 	inner := []*cardList{table.group[0].list}
+	layOutCards(inner[0])
 	if !inner[0].cards[0].clash.Visible() || inner[0].cards[1].clash.Visible() {
 		t.Fatalf("in the mode, the shared chord marked %v, its own one %v", inner[0].cards[0].clash.Visible(), inner[0].cards[1].clash.Visible())
 	}

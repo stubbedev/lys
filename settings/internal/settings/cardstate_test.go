@@ -590,6 +590,7 @@ func TestEveryPagesActionFailureIsSaidInTheAppsWords(t *testing.T) {
 	} {
 		t.Run(c.page+"/"+c.summary, func(t *testing.T) {
 			w.show(c.page)
+			w.root.Arrange(render.Rect{W: sweepW, H: sweepH})
 			err := actionFailure("act on " + c.page)
 			st := c.fail(w.page, err)
 			w.root.Arrange(render.Rect{W: sweepW, H: sweepH})

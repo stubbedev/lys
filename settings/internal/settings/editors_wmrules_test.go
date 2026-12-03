@@ -18,6 +18,7 @@ import (
 
 func openRule(t *testing.T, c *cardList, i int) (*ruleMatchEditor, *ruleEffects) {
 	t.Helper()
+	layOutCards(c)
 	treetest.WithClass(c.cards[i].root, "card-disclose")[0].(*widget.Button).ClickAt(widget.Point{})
 	if len(c.cards[i].controls) != 2 {
 		t.Fatalf("an open rule holds %d parts, want what it applies to and its effects", len(c.cards[i].controls))
@@ -59,7 +60,7 @@ func TestEveryKeyOfALysWMRuleHasItsPartInTheRuleEditor(t *testing.T) {
 
 func TestARuleShowsOnlyItsEffectsAndAddsOneFromTheMenu(t *testing.T) {
 	k, w, _, files := wmKit(t, "rules:\n  - {app_id: foot}\n")
-	c := fieldControl(k, w, wmRules(windowRules)).(*cardList)
+	c := cardListFor(t, k, w, wmRules(windowRules))
 	if got := chipTexts(c.cards[0].aside); len(got) != 0 {
 		t.Fatalf("a rule with no effect shows the chips %v", got)
 	}
@@ -108,7 +109,7 @@ func TestARuleShowsOnlyItsEffectsAndAddsOneFromTheMenu(t *testing.T) {
 
 func TestTheRuleEditorKeepsWhatItDoesNotUnderstand(t *testing.T) {
 	k, w, _, files := wmKit(t, "rules:\n  - {app_id: '^(foot|kitty)$', future: 3}\n")
-	c := fieldControl(k, w, wmRules(windowRules)).(*cardList)
+	c := cardListFor(t, k, w, wmRules(windowRules))
 	if got := c.cards[0].title.Text(); got != "^(foot|kitty)$" {
 		t.Errorf("a rule over two apps is titled %q, want its pattern", got)
 	}
@@ -124,7 +125,7 @@ func TestTheRuleEditorKeepsWhatItDoesNotUnderstand(t *testing.T) {
 
 func TestFurtherConditionsShowWhenARuleHasOne(t *testing.T) {
 	k := lysWMKit(t, "rules:\n  - {app_id: foot}\n  - {app_id: foot, is_floating: true}\n")
-	c := fieldControl(k, k.wm, wmRules(windowRules)).(*cardList)
+	c := cardListFor(t, k, k.wm, wmRules(windowRules))
 	plain, _ := openRule(t, c, 0)
 	floating, _ := openRule(t, c, 1)
 	if plain.more.Visible() {
@@ -141,7 +142,7 @@ func TestFurtherConditionsShowWhenARuleHasOne(t *testing.T) {
 
 func TestALayerRuleNamesTheShellSurfaceItAppliesTo(t *testing.T) {
 	k := lysWMKit(t, "layer_rules:\n  - {namespace: '^lys-shell-bar-', blur: true}\n  - {namespace: '^my-panel$'}\n")
-	c := fieldControl(k, k.wm, wmRules(layerRules)).(*cardList)
+	c := cardListFor(t, k, k.wm, wmRules(layerRules))
 	if got, want := c.cards[0].title.Text(), locale.T().Get("wm-layer-lys-shell-bar"); got != want {
 		t.Errorf("a rule over the bar is titled %q, want %q", got, want)
 	}
@@ -176,7 +177,7 @@ func TestALayerRuleNamesTheShellSurfaceItAppliesTo(t *testing.T) {
 
 func TestARuleCardSwitchesItsRuleOffAndBackOn(t *testing.T) {
 	k, w, _, files := wmKit(t, "rules:\n  - {app_id: foot, float: true}\n  - {app_id: mpv, enabled: false}\n")
-	c := fieldControl(k, w, wmRules(windowRules)).(*cardList)
+	c := cardListFor(t, k, w, wmRules(windowRules))
 	foot, mpv := c.cards[0], c.cards[1]
 	if !foot.toggle.On() || foot.title.HasClass(css.DimLabel) {
 		t.Fatal("a rule without enabled reads as switched off")
@@ -206,7 +207,7 @@ func TestARuleCardSwitchesItsRuleOffAndBackOn(t *testing.T) {
 
 func TestALayerRuleCardSwitchesItsRuleOff(t *testing.T) {
 	k := lysWMKit(t, "layer_rules:\n  - {namespace: '^lys-shell-bar-', blur: true}\n")
-	c := fieldControl(k, k.wm, wmRules(layerRules)).(*cardList)
+	c := cardListFor(t, k, k.wm, wmRules(layerRules))
 	c.cards[0].toggle.SetOn(false)
 	got, err := os.ReadFile(filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "lys-wm", "runtime.yaml"))
 	if err != nil {
@@ -223,7 +224,7 @@ func TestALayerRuleCardSwitchesItsRuleOff(t *testing.T) {
 func TestARuleRemembersItsPlaceAndShowsAboveLayersAsLysWMTakesThem(t *testing.T) {
 	k := lysWMKit(t, "rules:\n  - {app_id: viewer, float: true}\n")
 	runtime := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "lys-wm", "runtime.yaml")
-	c := fieldControl(k, k.wm, wmRules(windowRules)).(*cardList)
+	c := cardListFor(t, k, k.wm, wmRules(windowRules))
 	_, effects := openRule(t, c, 0)
 	for _, key := range []string{"remember", "above_layers"} {
 		if data, err := os.ReadFile(runtime); err == nil && strings.Contains(string(data), key) {

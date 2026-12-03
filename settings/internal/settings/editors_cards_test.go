@@ -50,6 +50,7 @@ func TestACardListWearsTheCardFormClassesUnlessItNamesItsOwn(t *testing.T) {
 		"its own":         {thresholdCards, thresholdClasses},
 	} {
 		c := newCardList(k, s, tc.spec)
+		layOutCards(c)
 		for class, n := range map[string]int{tc.want.editor: 1, tc.want.list: 1, tc.want.card: 1, tc.want.header: 1, tc.want.body: 1, tc.want.row: len(tc.spec.fields), tc.want.label: len(tc.spec.fields)} {
 			if got := len(treetest.WithClass(c, class)); got != n {
 				t.Errorf("%s classes: %d widgets wear %q, want %d", name, got, class, n)
@@ -58,6 +59,36 @@ func TestACardListWearsTheCardFormClassesUnlessItNamesItsOwn(t *testing.T) {
 	}
 	if cardFormClasses.row == thresholdClasses.row || cardFormClasses.card != thresholdClasses.card {
 		t.Error("the threshold cards should differ from the card form in their rows alone")
+	}
+}
+
+// A card list stands as places until a layout reaches them, so a long
+// list builds the cards its view shows first (#577): nothing of a card
+// is built before a layout, every card of a layout that reaches it, and
+// a card added later waits for the layout after its rebuild.
+func TestACardListBuildsEachCardWhenALayoutReachesIt(t *testing.T) {
+	k := testKit(t, "")
+	stored := any([]any{map[string]any{"above": int64(10)}, map[string]any{"above": int64(20)}})
+	s := slot{get: func() any { return stored }, set: func(any) error { return nil }, unset: func() {}}
+	c := newCardList(k, s, thresholdCards)
+	for i, cd := range c.cards {
+		if cd.root != nil || !cd.place.Waiting() {
+			t.Fatalf("card %d is built before a layout reached the list", i)
+		}
+	}
+	if n := len(treetest.All[*widget.Entry](c)); n != 0 {
+		t.Errorf("the list holds %d card widgets before a layout reached it, want none", n)
+	}
+	layOutCards(c)
+	for i, cd := range c.cards {
+		if cd.root == nil || cd.place.Waiting() || len(cd.controls) == 0 {
+			t.Errorf("card %d is not built after the layout reached it", i)
+		}
+	}
+	c.local = append(c.local, c.spec.blank())
+	c.rebuild()
+	if last := c.cards[len(c.cards)-1]; last.root != nil || !last.place.Waiting() {
+		t.Error("a card added waits on the layout's reach, and the rebuild built it")
 	}
 }
 
@@ -72,7 +103,7 @@ func TestACardsIdentitySitsWhereItsFieldsWould(t *testing.T) {
 		{"clock", "modules.clock.calendars"},
 		{"mail", "modules.mail.accounts"},
 	} {
-		c := fieldControl(k, k.store, pageRow(t, tc.page, tc.path)).(*cardList)
+		c := cardListFor(t, k, k.store, pageRow(t, tc.page, tc.path))
 		themed(k, c)
 		if len(c.cards) != 1 {
 			t.Fatalf("%s: %d cards", tc.path, len(c.cards))

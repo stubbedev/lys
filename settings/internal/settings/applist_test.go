@@ -31,7 +31,9 @@ func testAppList(t *testing.T, stored *[]string) (*appList, *int) {
 		},
 		show: func(rows []string) {
 			for _, app := range rows {
-				checks[app].SetChecked(slices.Contains(*stored, app))
+				if check, ok := checks[app]; ok {
+					check.SetChecked(slices.Contains(*stored, app))
+				}
 			}
 		},
 		drop: func(app string) func() {
@@ -44,7 +46,41 @@ func testAppList(t *testing.T, stored *[]string) (*appList, *int) {
 			}
 		},
 	})
+	layOutAt(l, 900)
 	return l, &writes
+}
+
+// An app list stands as places until a layout reaches them, so a long
+// list of apps builds the rows its view shows first (#577): no row
+// before a layout, every row of a layout that reaches it.
+func TestTheAppListBuildsEachRowWhenALayoutReachesIt(t *testing.T) {
+	stored := []string{"firefox", "org.gnome.Calculator"}
+	dockAppsFixture(t)
+	k := testKit(t, "")
+	l := newAppList(k, appListSpec{
+		addKey: "settings-notify-apps-add", emptyKey: "settings-notify-apps-none", rowClass: "notify-app",
+		stored:   func() []string { return slices.Clone(stored) },
+		controls: func(*appList, string) []widget.Widget { return nil },
+		show:     func([]string) {},
+		drop:     func(string) func() { return func() {} },
+	})
+	if n := len(treetest.All[*widget.Button](l.list)); n != 0 {
+		t.Errorf("the list holds %d rows before a layout reached it, want none", n)
+	}
+	if n := waitingPlaces(l); n != len(l.rows) {
+		t.Errorf("%d places wait before a layout reached the list, want its %d rows", n, len(l.rows))
+	}
+	layOutAt(l, 900)
+	if got, want := len(treetest.Labels(l.list)), len(l.rows); got != want {
+		t.Errorf("the list shows %d row labels after a layout reached it, want %d", got, want)
+	}
+	if n := waitingPlaces(l); n != 0 {
+		t.Errorf("%d places wait after the layout reached the list, want none", n)
+	}
+	l.addApp("org.example.*")
+	if n := waitingPlaces(l); n != len(l.rows) {
+		t.Errorf("a rebuild left %d places waiting of %d rows, want every row waiting for the next layout", n, len(l.rows))
+	}
 }
 
 // The shared app list: one row per app the config names, an app added

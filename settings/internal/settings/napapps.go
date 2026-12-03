@@ -39,7 +39,9 @@ func newNapApps(k *kit, s slot) *napApps {
 		show: func(rows []string) {
 			stored := storedNapLevels(s)
 			for _, app := range rows {
-				c.levels[app].SetSelected(max(slices.Index(config.NapLevels(), config.NapLevel(stored[app])), 0))
+				if pick, ok := c.levels[app]; ok {
+					pick.SetSelected(max(slices.Index(config.NapLevels(), config.NapLevel(stored[app])), 0))
+				}
 			}
 		},
 		drop: func(app string) func() {

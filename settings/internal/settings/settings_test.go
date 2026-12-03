@@ -1196,6 +1196,7 @@ func TestThresholdCards(t *testing.T) {
 	c.local = append(c.local, c.spec.blank())
 	c.commit()
 	c.rebuild()
+	layOutCards(c)
 	if len(c.cards) != 1 || c.cards[0].title.Text() != locale.T().Get("settings-threshold-card-any") {
 		t.Fatalf("new card titled %q", c.cards[0].title.Text())
 	}
@@ -1330,10 +1331,11 @@ func TestADropdownHeightIsWholePixels(t *testing.T) {
 func TestToastPresetCards(t *testing.T) {
 	k := testKit(t, "")
 	path := "osd.presets"
-	c := fieldControl(k, k.store, field(path, toastPresetList)).(*cardList)
+	c := cardListFor(t, k, k.store, field(path, toastPresetList))
 	c.local = append(c.local, c.spec.blank())
 	c.commit()
 	c.rebuild()
+	layOutCards(c)
 	if got, _ := k.store.value(path).([]any); len(got) != 0 || len(c.cards) != 1 {
 		t.Fatalf("an id-less preset was stored (%v) or lost (%d cards)", got, len(c.cards))
 	}
@@ -1362,6 +1364,7 @@ func TestToastPresetCards(t *testing.T) {
 	c.local = append(c.local, map[string]any{"id": "vol"})
 	c.commit()
 	c.rebuild()
+	layOutCards(c)
 	if !c.cards[0].identity.(*liveText).HasClass("error") || !c.cards[1].identity.(*liveText).HasClass("error") {
 		t.Error("duplicate ids are not flagged")
 	}
@@ -1660,7 +1663,7 @@ func TestTrayOverrideCards(t *testing.T) {
 	k := testKit(t, "")
 	path := "modules.systray.overrides"
 	_ = k.store.set(path, []any{map[string]any{"name": "discord", "color": "#ff0000"}})
-	c := fieldControl(k, k.store, field(path, trayOverrideList)).(*cardList)
+	c := cardListFor(t, k, k.store, field(path, trayOverrideList))
 	if c.cards[0].identity.(*liveText).Text() != "discord" {
 		t.Fatalf("the card is headed %q", c.cards[0].identity.(*liveText).Text())
 	}
@@ -1681,6 +1684,7 @@ func TestTrayOverrideCards(t *testing.T) {
 	c.local = append(c.local, c.spec.blank())
 	c.commit()
 	c.rebuild()
+	layOutCards(c)
 	if got, _ := k.store.value(path).([]any); len(got) != 1 {
 		t.Errorf("a nameless override was stored: %v", got)
 	}
@@ -1693,10 +1697,11 @@ func TestTrayOverrideCards(t *testing.T) {
 func TestMailAccountCards(t *testing.T) {
 	k := testKit(t, "")
 	path := "modules.mail.accounts"
-	c := fieldControl(k, k.store, field(path, mailAccountList)).(*cardList)
+	c := cardListFor(t, k, k.store, field(path, mailAccountList))
 	c.local = append(c.local, c.spec.blank())
 	c.commit()
 	c.rebuild()
+	layOutCards(c)
 	if got, _ := k.store.value(path).([]any); len(got) != 0 {
 		t.Fatalf("a nameless account was stored: %v", got)
 	}
