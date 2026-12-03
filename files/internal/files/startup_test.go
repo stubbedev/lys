@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/vfs/mtpfs"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/ui/widget"
@@ -97,7 +98,7 @@ func startupWork(home, icons string) func(t *testing.T) func() {
 				d.Home = home
 				d.Places = func() []filebrowser.Place { return userPlaces(home) }
 				d.Locations = filebrowser.SystemLocations(home)
-				d.Devices = usbDevices{shown: make(chan struct{})}
+				d.Devices = devices(make(chan struct{}), mtpfs.USB)
 			})
 			frames := treetest.NewFrames(treetest.DrawRaster)
 			hs.run(func() {

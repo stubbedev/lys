@@ -9,9 +9,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/vfs"
+	"github.com/stubbedev/lys/desktop/vfs/mtpfs"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/shell/service/gvfs"
 )
 
 // Device is a phone or a camera plugged in: the server it mounts as,
@@ -42,7 +41,7 @@ func (d Device) root() string {
 }
 
 // Devices are the phones and cameras plugged in, which Locations lists
-// (mtpfs over desktop/mtp).
+// (MTPDevices, mtpfs over desktop/mtp).
 type Devices interface {
 	// List is the devices plugged in now; safe off the loop.
 	List(ctx context.Context) ([]Device, error)
@@ -51,36 +50,44 @@ type Devices interface {
 	Watch(changed func()) (stop func())
 }
 
-// GVfsDevices are the phones and cameras gvfs's MTP and gPhoto2 volume
-// monitors see, which UDisks2 does not: mounting one mounts it in gvfs
-// and browses the FUSE path gvfsd-fuse gave it.
-func GVfsDevices(c *gvfs.Client) Devices { return gvfsDevices{c} }
+// MTPDevices are the phones and cameras src finds, browsed through
+// mtpfs as their own filesystem: desktop/mtp's USB enumeration, the one
+// source of devices the shell's and lys-files' Locations list.
+func MTPDevices(src mtpfs.Source) Devices { return mtpDevices{src} }
 
-type gvfsDevices struct{ c *gvfs.Client }
+type mtpDevices struct{ src mtpfs.Source }
 
-func (g gvfsDevices) List(ctx context.Context) ([]Device, error) {
-	vols, err := g.c.Volumes(ctx)
+func (m mtpDevices) List(ctx context.Context) ([]Device, error) {
+	found, err := m.src.Find(ctx)
 	if err != nil {
 		return nil, err
 	}
-	devices := make([]Device, 0, len(vols))
-	for _, v := range vols {
-		devices = append(devices, Device{
-			Server: v.Server(), Label: v.Name, Camera: v.Camera(), Home: v.FusePath,
-			Open:  func(ctx context.Context) (vfs.Conn, string, error) { return g.c.Open(ctx, v) },
-			Eject: func(ctx context.Context) error { return g.c.Unmount(ctx, v) },
-		})
+	devices := make([]Device, len(found))
+	for i, d := range found {
+		devices[i] = Device{
+			Server: d.Server(), Label: d.Label(), Camera: d.Camera(),
+			Open: func(ctx context.Context) (vfs.Conn, string, error) {
+				conn, err := m.src.Open(ctx, d)
+				return conn, "", err
+			},
+		}
 	}
 	return devices, nil
 }
 
-func (g gvfsDevices) Watch(changed func()) func() {
-	stop, err := g.c.Watch(changed)
-	if err != nil {
-		log.Printf("file browser: devices: %v", err)
-		return func() {}
+func (m mtpDevices) Watch(changed func()) func() {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := m.src.Watch(ctx, changed); err != nil && !errors.Is(err, context.Canceled) {
+			log.Printf("file browser: devices: %v", err)
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
 	}
-	return stop
 }
 
 // deviceTimeout bounds listing the devices and opening one, which may

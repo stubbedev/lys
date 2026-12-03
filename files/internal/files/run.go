@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/localcopy"
+	"github.com/stubbedev/lys/desktop/vfs/mtpfs"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -139,7 +140,7 @@ func Run(paths []string, service bool) error {
 			Documents:     dochelper.Opener(""),
 			Mounts:        mounts,
 			Network:       network,
-			Devices:       usbDevices{shown: w.shown},
+			Devices:       devices(w.shown, mtpfs.USB),
 			Copies:        copies(),
 		},
 	}
