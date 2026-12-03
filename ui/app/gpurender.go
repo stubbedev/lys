@@ -68,7 +68,7 @@ type gpuRenderer struct {
 	lost   func(*gpuRenderer, error)
 	// prepare is the device's PrepareTarget, a seam for tests.
 	prepare func(w, h int, mods []fourcc.Modifier) (*gpu.Target, error)
-	video   func(t *gpu.Target, whole []image.Rectangle, f *gpu.VideoFrame) error
+	video   func(t *gpu.Target, whole []image.Rectangle, f *gpu.VideoFrame) (bool, error)
 	videos  []*textureSurface
 
 	unforget func()
@@ -100,8 +100,19 @@ func (r *gpuRenderer) deviceTarget(w, h int, mods []fourcc.Modifier) (*gpu.Targe
 	return r.dev.PrepareTarget(w, h, fourcc.ARGB8888, mods)
 }
 
-func (r *gpuRenderer) deviceVideo(t *gpu.Target, whole []image.Rectangle, f *gpu.VideoFrame) error {
+func (r *gpuRenderer) deviceVideo(t *gpu.Target, whole []image.Rectangle, f *gpu.VideoFrame) (bool, error) {
 	return drawVideoFrame(r.dev, t, whole, f)
+}
+
+// prepareDraw queues on the device's worker every pipeline a frame it draws
+// can need, for the ARGB8888 targets it draws into, so no draw compiles one
+// where the loop records it. It runs before the renderer reaches a window,
+// and again with every device reopened after one was lost.
+func (r *gpuRenderer) prepareDraw() error {
+	if err := r.dev.Prepare(fourcc.ARGB8888); err != nil {
+		return fmt.Errorf("app: prepare the pipelines %s draws with: %w", r.name, err)
+	}
+	return nil
 }
 
 func (r *gpuRenderer) leaving() bool {
@@ -285,7 +296,9 @@ func (a *Application) installRenderer(r *gpuRenderer) {
 // openRenderer opens the GPU device and agrees on the dmabuf layouts it
 // renders and the compositor imports. The device is the compositor's
 // main device, the one whose memory it imports; a compositor that names
-// none (linux-dmabuf before v4) gets the first device that exports.
+// none (linux-dmabuf before v4) gets the first device that exports. It
+// returns once the worker has built the pipelines a frame draws with, so
+// the renderer reaches a window with every one of them there.
 func openRenderer(plan rendererPlan) (*gpuRenderer, error) {
 	dev, err := openDevice(plan.node, plan.hasNode)
 	if err != nil {
@@ -298,6 +311,14 @@ func openRenderer(plan rendererPlan) (*gpuRenderer, error) {
 	}
 	r := &gpuRenderer{dev: dev, name: dev.Name(), modifiers: mods, rec: render.NewRecorder(1, 1, 1, 1), plan: plan}
 	r.render, r.prepare, r.video = r.deviceFrame, r.deviceTarget, r.deviceVideo
+	if err := r.prepareDraw(); err != nil {
+		dev.Close()
+		return nil, err
+	}
+	if err := dev.AwaitPrepared(); err != nil {
+		dev.Close()
+		return nil, fmt.Errorf("app: build the pipelines %s draws with: %w", r.name, err)
+	}
 	if plan.syncobj != nil {
 		r.timelines = explicitTimelines(dev)
 	}

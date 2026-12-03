@@ -281,7 +281,7 @@ func TestAGPUDeviceLossAVideoFindsIsAnsweredLikeAFramesOwn(t *testing.T) {
 		{"found drawing a frame", func(v *videoStub) error {
 			v.s.bounds = render.Rect{W: 4, H: 4}
 			v.s.ring[0].wl = &wl.Buffer{}
-			v.s.r.video = func(*gpu.Target, []image.Rectangle, *gpu.VideoFrame) error { return errVideoLoss }
+			v.s.r.video = func(*gpu.Target, []image.Rectangle, *gpu.VideoFrame) (bool, error) { return false, errVideoLoss }
 			shown, err := v.s.Present(nil)
 			if shown {
 				return errors.New("a frame the lost device never drew was shown")

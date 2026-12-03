@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
@@ -447,6 +448,120 @@ func deviceRenderer(dev *gpu.Device) *gpuRenderer {
 	r := &gpuRenderer{dev: dev, name: dev.Name(), rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {}}
 	r.render, r.prepare, r.video = r.deviceFrame, r.deviceTarget, r.deviceVideo
 	return r
+}
+
+func awaitPipelines(t *testing.T, dev *gpu.Device) {
+	t.Helper()
+	waittest.UntilSlow(t, func() bool {
+		ready, err := dev.Prepared()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ready
+	}, "the device's pipelines to be built")
+}
+
+// openPreparedRenderer opens a renderer as an application does, for a test
+// with no session: the layouts it agrees on are the device's own.
+func openPreparedRenderer(t *testing.T) *gpuRenderer {
+	t.Helper()
+	if _, err := gputest.SetupTest(t); err != nil {
+		t.Fatal(err)
+	}
+	probe, err := gpu.Open()
+	if err != nil {
+		if gputest.Enabled() {
+			t.Fatal(err)
+		}
+		t.Skipf("no GPU: %v", err)
+	}
+	mods, err := probe.Modifiers(fourcc.ARGB8888)
+	probe.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := openRenderer(rendererPlan{imports: mods})
+	if err != nil {
+		if gputest.Enabled() {
+			t.Fatal(err)
+		}
+		t.Skipf("no GPU: %v", err)
+	}
+	t.Cleanup(func() { r.dev.Close() })
+	return r
+}
+
+// A window's first frame with a widget on it, and its first after the widget
+// was clicked away, build no pipeline where they draw: opening the renderer
+// queued every pipeline a frame draws through. Neither frame is withheld, and
+// neither shows black.
+func TestAWidgetFirstOpenedAndFirstClickedAwayBuildsNoPipelineInsideItsFrame(t *testing.T) {
+	r := openPreparedRenderer(t)
+	dev := r.dev
+	base := time.Unix(1750000000, 0)
+	t.Cleanup(animclock.SetClock(func() time.Time { return base }))
+	const w, hgt = 40, 30
+	leaf := &countingLeaf{}
+	rev := widget.NewRevealer(leaf)
+	h := newPaintHarness(rev, w, hgt)
+	wnd := h.wnd
+	wnd.renderer = r
+	wnd.newBuffer = func() (*buffer.Buffer, error) {
+		tg, err := dev.NewOffscreen(w, hgt)
+		if err != nil {
+			return nil, err
+		}
+		b := &buffer.Buffer{Width: w, Height: hgt, Scale: 1, Stale: buffer.RegionOf(render.Rect{W: w, H: hgt}), Target: tg}
+		h.bufs = append(h.bufs, b)
+		return b, nil
+	}
+	wnd.pool = buffer.New(wnd.allocator(), 3)
+	frame := func(what string) {
+		t.Helper()
+		built, commits := dev.PipelineBuilds(), h.surf.commits
+		h.frame()
+		if h.surf.commits == commits {
+			if err := dev.Finish(); err != nil {
+				t.Fatal(err)
+			}
+			h.frame()
+		}
+		if n := dev.PipelineBuilds() - built; n != 0 {
+			t.Errorf("%s built %d pipelines inside the frame", what, n)
+		}
+		if h.surf.commits != commits+1 {
+			t.Errorf("%s went out %d times, want once", what, h.surf.commits-commits)
+		}
+		if !wnd.damage.Empty() {
+			t.Errorf("%s left damage owed: the frame was withheld", what)
+		}
+	}
+	frame("the window's first frame")
+	painted := leaf.paints
+	rev.SetRevealed(true)
+	wnd.anim.Tick(base.Add(100 * time.Millisecond))
+	frame("the widget's first open")
+	if leaf.paints == painted {
+		t.Error("the widget's first open painted nothing of the widget")
+	}
+	img, err := wnd.pool.Front().Target.ReadPixels()
+	if err != nil {
+		t.Fatal(err)
+	}
+	black := 0
+	for y := range hgt {
+		for x := range w {
+			if c := img.RGBAAt(x, y); c.R == 0 && c.G == 0 && c.B == 0 {
+				black++
+			}
+		}
+	}
+	if black > 0 {
+		t.Errorf("the widget's first open shows %d black pixels of %dx%d", black, w, hgt)
+	}
+	rev.SetRevealed(false)
+	wnd.anim.Tick(base.Add(200 * time.Millisecond))
+	frame("the widget's first click-away")
 }
 
 func TestAGPUScrollMatchesAWholeRepaint(t *testing.T) {

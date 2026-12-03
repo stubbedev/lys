@@ -144,12 +144,14 @@ func (s *textureSurface) Present(f *gpu.VideoFrame) (bool, error) {
 	if i < 0 {
 		return false, err
 	}
-	switch err := s.r.video(s.targets[i], s.damage[:], f); {
+	switch drawn, err := s.r.video(s.targets[i], s.damage[:], f); {
 	case errors.Is(err, gpu.ErrDeviceLost):
 		s.DeviceLost(err)
 		return false, nil
 	case err != nil:
 		return false, err
+	case !drawn:
+		return false, nil
 	}
 	if err := s.show(i, s.damage[0].Dx(), s.damage[0].Dy()); err != nil {
 		return false, err
@@ -159,21 +161,28 @@ func (s *textureSurface) Present(f *gpu.VideoFrame) (bool, error) {
 
 // drawVideoFrame draws f's picture over all of t, whose whole is
 // whole[0], through its YCbCr conversion, and hands t to the
-// compositor (gpu.Device.Publish).
-func drawVideoFrame(dev *gpu.Device, t *gpu.Target, whole []image.Rectangle, f *gpu.VideoFrame) error {
+// compositor (gpu.Device.Publish). It reports false, having published
+// nothing, when the draw was skipped for a pipeline still being built:
+// t holds none of the picture, which the next frame draws once it is
+// there.
+func drawVideoFrame(dev *gpu.Device, t *gpu.Target, whole []image.Rectangle, f *gpu.VideoFrame) (bool, error) {
 	p, err := dev.Begin(t, whole)
 	if err != nil {
-		return fmt.Errorf("app: draw a video frame: %w", err)
+		return false, fmt.Errorf("app: draw a video frame: %w", err)
 	}
 	size := f.Size()
 	p.DrawFrame(f, gpu.FRect{W: float64(size.X), H: float64(size.Y)}, whole[0], gpu.TransformNormal, 1, gpu.Mask{})
+	drawn := !p.Incomplete()
 	if err := p.End(); err != nil {
-		return fmt.Errorf("app: draw a video frame: %w", err)
+		return false, fmt.Errorf("app: draw a video frame: %w", err)
+	}
+	if !drawn {
+		return false, nil
 	}
 	if err := dev.Publish(t); err != nil {
-		return fmt.Errorf("app: hand a video frame to the compositor: %w", err)
+		return false, fmt.Errorf("app: hand a video frame to the compositor: %w", err)
 	}
-	return nil
+	return true, nil
 }
 
 func (s *textureSurface) DeviceLost(err error) {

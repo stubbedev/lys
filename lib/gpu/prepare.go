@@ -270,7 +270,44 @@ func (d *Device) Prepared() (bool, error) {
 	pr := &d.prep
 	pr.mu.Lock()
 	defer pr.mu.Unlock()
-	return len(pr.jobs) == 0 && !pr.running && len(pr.built) == 0, nil
+	return pr.done(), nil
+}
+
+// done reports whether the worker has nothing left to build or hand out;
+// the caller holds prep.mu.
+func (pr *preparer) done() bool {
+	return len(pr.jobs) == 0 && !pr.running && len(pr.built) == 0
+}
+
+// AwaitPrepared waits until Prepared holds, so that a device opened ahead of
+// drawing has every pipeline Prepare asked of it before its first frame: the
+// worker compiles them meanwhile, not a pass. The driver's first refusal is
+// the error. A device already closed fails.
+func (d *Device) AwaitPrepared() error {
+	pr := &d.prep
+	for {
+		pr.mu.Lock()
+		if pr.idle.L == nil {
+			pr.idle.L = &pr.mu
+		}
+		for (pr.running || len(pr.jobs) > 0) && !pr.stop {
+			pr.idle.Wait()
+		}
+		stopped := pr.stop
+		pr.mu.Unlock()
+		if stopped {
+			return errors.New("gpu: AwaitPrepared of a closed device")
+		}
+		if err := d.publishPipelines(); err != nil {
+			return err
+		}
+		pr.mu.Lock()
+		done := pr.done()
+		pr.mu.Unlock()
+		if done {
+			return nil
+		}
+	}
 }
 
 // HoldBuilds keeps the worker Prepare starts from beginning another build
