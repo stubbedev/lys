@@ -197,7 +197,7 @@ type hostWindow struct {
 	// pacing places the window's frames before its output's vblanks.
 	pacing     presentpace.Surface
 	shown      bool
-	firstFrame firstFrameHold
+	firstFrame widget.AssetHold
 	drawErr    error
 	// paintedPixels is the pixel count the last frame actually wrote
 	// on the CPU, and the area of the region it repainted on the GPU;
@@ -1342,54 +1342,21 @@ func (w *hostWindow) focusChangeRects() []render.Rect {
 }
 
 // A window's first frame waits for the icons and images its tree asked
-// for while they keep landing: firstFrameStall after the first usable
+// for while they keep landing, under the asset hold rule the packages
+// share (widget.AssetHold): widget.AssetStall after the first usable
 // pass, or after the last of them landed, with none landing since, the
 // loads count as stuck and the frame goes out without the rest. However
-// steadily they land, it goes out firstFrameAssetLimit after the first
+// steadily they land, it goes out widget.AssetLimit after the first
 // usable pass.
-const (
-	firstFrameStall      = 250 * time.Millisecond
-	firstFrameAssetLimit = time.Second
-)
-
-// firstFrameHold is a surface's wait for its first frame's assets: when
-// the first usable pass came, how many assets the tree owed at the last
-// pass, and when the wait ends unless another lands.
-type firstFrameHold struct {
-	since, until time.Time
-	owed         int
-}
-
 func (w *hostWindow) holdsFirstFrame(now time.Time) bool {
-	return !w.shown && w.firstFrame.holds(now, w.assetsOwed())
+	return !w.shown && w.firstFrame.Holding(now, w.assetsOwed())
 }
 
 func (w *hostWindow) firstFrameDeadline() (time.Time, bool) {
 	if w.shown {
 		return time.Time{}, false
 	}
-	return w.firstFrame.deadline(w.assetsOwed())
-}
-
-func (h *firstFrameHold) holds(now time.Time, owed int) bool {
-	switch {
-	case h.since.IsZero():
-		h.since, h.until = now, now.Add(firstFrameStall)
-	case owed < h.owed:
-		h.until = now.Add(firstFrameStall)
-	}
-	if limit := h.since.Add(firstFrameAssetLimit); h.until.After(limit) {
-		h.until = limit
-	}
-	h.owed = owed
-	return owed > 0 && now.Before(h.until)
-}
-
-func (h *firstFrameHold) deadline(owed int) (time.Time, bool) {
-	if h.since.IsZero() || owed == 0 {
-		return time.Time{}, false
-	}
-	return h.until, true
+	return w.firstFrame.Deadline(w.assetsOwed())
 }
 
 func (w *hostWindow) assetsOwed() int {

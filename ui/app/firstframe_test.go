@@ -134,7 +134,7 @@ func TestAWindowsFirstFrameWaitsForTheIconsItsTreeAskedFor(t *testing.T) {
 func TestAWindowsFirstFrameWaitsForAnIconOnlyAsLongAsItsBound(t *testing.T) {
 	r := newFirstFrameRig(t)
 	r.tick(0)
-	r.tick(firstFrameStall - time.Millisecond)
+	r.tick(widget.AssetStall - time.Millisecond)
 	if got := r.h.surf.commits; got != 0 {
 		t.Fatalf("%d commits inside the bound with the icon still owed", got)
 	}
@@ -148,31 +148,31 @@ func TestEachIconThatLandsGivesTheFirstFrameAnotherStall(t *testing.T) {
 	r := newFirstFrameRigOf(t, 3)
 	r.tick(0)
 	for range 2 {
-		r.tick(firstFrameStall - time.Millisecond)
+		r.tick(widget.AssetStall - time.Millisecond)
 		r.answerOne()
 		r.tick(0)
 		if got := r.h.surf.commits; got != 0 {
 			t.Fatalf("%d commits with an icon landing inside the stall and another still owed", got)
 		}
 	}
-	r.tick(firstFrameStall - time.Millisecond)
+	r.tick(widget.AssetStall - time.Millisecond)
 	if got := r.h.surf.commits; got != 0 {
 		t.Fatalf("%d commits inside the stall after the last landing", got)
 	}
 	r.answerOne()
 	r.tick(0)
 	if got := r.h.surf.commits; got != 1 {
-		t.Errorf("%d commits once every icon landed, %s after the first usable pass, want the first frame", got, 3*(firstFrameStall-time.Millisecond))
+		t.Errorf("%d commits once every icon landed, %s after the first usable pass, want the first frame", got, 3*(widget.AssetStall-time.Millisecond))
 	}
 }
 
 func TestIconsThatKeepLandingHoldTheFirstFrameOnlyToTheLimit(t *testing.T) {
-	step := firstFrameStall / 2
-	icons := int(firstFrameAssetLimit/step) + 2
+	step := widget.AssetStall / 2
+	icons := int(widget.AssetLimit/step) + 2
 	r := newFirstFrameRigOf(t, icons)
 	r.tick(0)
 	waited := time.Duration(0)
-	for waited+step < firstFrameAssetLimit {
+	for waited+step < widget.AssetLimit {
 		r.tick(step)
 		waited += step
 		r.answerOne()
@@ -181,7 +181,7 @@ func TestIconsThatKeepLandingHoldTheFirstFrameOnlyToTheLimit(t *testing.T) {
 			t.Fatalf("%d commits %s into the wait, inside the limit with icons landing", got, waited)
 		}
 	}
-	r.tick(firstFrameAssetLimit - waited)
+	r.tick(widget.AssetLimit - waited)
 	if got := r.h.surf.commits; got != 1 {
 		t.Errorf("%d commits at the limit with %d icons still owed, want the first frame without them", got, r.held.len())
 	}

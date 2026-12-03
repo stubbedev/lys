@@ -20,20 +20,20 @@ func SetDeviceScale(root Widget, num, denom int) {
 	if frac == 0 {
 		return
 	}
-	prepareShown(root, frac, n)
+	prepareShown(root, frac)
 }
 
 // prepareShown prepares the icons of w's tree for frac, leaving out every
 // subtree that is hidden.
-func prepareShown(w Widget, frac uint32, root *node) {
+func prepareShown(w Widget, frac uint32) {
 	if !ownVisible(w) {
 		return
 	}
 	if p, ok := w.(scalePreparer); ok {
-		p.prepare(frac, root)
+		p.prepare(frac)
 	}
 	for _, k := range styleKids(w) {
-		prepareShown(k, frac, root)
+		prepareShown(k, frac)
 	}
 }
 
@@ -48,11 +48,11 @@ func DeviceScaleOf(w Widget) (num, denom int) {
 	return int(styleRootOf(n).deviceScale), iconScaleDenom
 }
 
-type scalePreparer interface{ prepare(frac uint32, root *node) }
+type scalePreparer interface{ prepare(frac uint32) }
 
 var _ scalePreparer = (*Icon)(nil)
 
-func (i *Icon) prepare(frac uint32, root *node) {
+func (i *Icon) prepare(frac uint32) {
 	if i.kind == iconStatic {
 		return
 	}
@@ -72,5 +72,5 @@ func (i *Icon) prepare(frac uint32, root *node) {
 	if _, ok := i.peek(box); ok {
 		return
 	}
-	i.request(box, root)
+	i.request(box)
 }

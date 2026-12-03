@@ -3,6 +3,7 @@ package widget
 import (
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/stubbedev/lys/lib/assetfile"
 )
@@ -159,26 +160,73 @@ func owe(root *node) (settle func()) {
 	return func() { root.owedAssets-- }
 }
 
-// assetRootOf is the root whose count n's assets land on: its style
-// root, short of any style anchor, so a tree anchored to another
-// window's widget (a popover's) owes its assets itself.
-func assetRootOf(n *node) *node {
-	for n.parent != nil {
-		p := styleParentNodeOf(n)
-		if p == nil {
-			return n
-		}
-		n = p
-	}
-	return n
+// TreeAssetsOwed reports how many icons and images widgets in root's
+// tree have asked for whose answers have yet to land on the loop. A
+// hidden widget owes its assets too, a reveal's child included: they are
+// asked for where it lays out.
+func TreeAssetsOwed(root Widget) int {
+	owed := 0
+	oweBelow(root, &owed)
+	return owed
 }
 
-// TreeAssetsOwed reports how many icons and images widgets in root's
-// tree have asked for whose answers have yet to land on the loop.
-func TreeAssetsOwed(root Widget) int {
-	n := nodeOf(root)
-	if n == nil {
-		return 0
+// oweBelow adds the owed assets of w's subtree to sum.
+func oweBelow(w Widget, sum *int) {
+	if w == nil {
+		return
 	}
-	return n.owedAssets
+	if n := nodeOf(w); n != nil {
+		*sum += n.owedAssets
+	}
+	if r, ok := w.(*Revealer); ok {
+		oweBelow(r.child, sum)
+		return
+	}
+	if c, ok := w.(childser); ok {
+		for _, k := range c.Children() {
+			oweBelow(k, sum)
+		}
+	}
+}
+
+// AssetStall is how long an asset hold waits after the last of the owed
+// assets landed, and AssetLimit the longest it waits in all, however
+// steadily they land: an asset that never lands costs a surface or a
+// subtree only that much.
+const (
+	AssetStall = 250 * time.Millisecond
+	AssetLimit = time.Second
+)
+
+// AssetHold is a surface's or a subtree's wait for the assets it owes:
+// when the first usable pass came, how many assets it owed at the last
+// pass, and when the wait ends unless another lands.
+type AssetHold struct {
+	since, until time.Time
+	owed         int
+}
+
+// Holding reports whether owing owed assets holds now, and records the
+// pass: the wait begins at the first pass, every landing gives it another
+// AssetStall, and no landing carries it past AssetLimit after it began.
+func (h *AssetHold) Holding(now time.Time, owed int) bool {
+	switch {
+	case h.since.IsZero():
+		h.since, h.until = now, now.Add(AssetStall)
+	case owed < h.owed:
+		h.until = now.Add(AssetStall)
+	}
+	if limit := h.since.Add(AssetLimit); h.until.After(limit) {
+		h.until = limit
+	}
+	h.owed = owed
+	return owed > 0 && now.Before(h.until)
+}
+
+// Deadline is when a held wait ends, false while it holds nothing.
+func (h *AssetHold) Deadline(owed int) (time.Time, bool) {
+	if h.since.IsZero() || owed == 0 {
+		return time.Time{}, false
+	}
+	return h.until, true
 }

@@ -171,8 +171,8 @@ func TestAPopoversFirstFrameWaitsForTheIconsItsContentAskedFor(t *testing.T) {
 	if r.painter.commits != 0 {
 		t.Fatalf("the popover committed %d frame(s) while its icon was still owed", r.painter.commits)
 	}
-	if at, ok := r.op.firstFrameDeadline(); !ok || !at.Equal(r.now.Add(firstFrameStall)) {
-		t.Errorf("the held first frame wakes the loop at %v (%v), want %v", at, ok, r.now.Add(firstFrameStall))
+	if at, ok := r.op.firstFrameDeadline(); !ok || !at.Equal(r.now.Add(widget.AssetStall)) {
+		t.Errorf("the held first frame wakes the loop at %v (%v), want %v", at, ok, r.now.Add(widget.AssetStall))
 	}
 	r.answer()
 	r.pass(10 * time.Millisecond)
@@ -190,7 +190,7 @@ func TestAPopoversFirstFrameWaitsForTheIconsItsContentAskedFor(t *testing.T) {
 func TestAnIconThatNeverDecodesHoldsThePopoverOnlyToItsBound(t *testing.T) {
 	r, _ := newIconPopoverRig(t, bare)
 	r.pass(0)
-	r.pass(firstFrameStall - time.Millisecond)
+	r.pass(widget.AssetStall - time.Millisecond)
 	if r.painter.commits != 0 {
 		t.Fatalf("%d commits inside the bound with the icon still owed", r.painter.commits)
 	}

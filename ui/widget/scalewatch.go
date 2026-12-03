@@ -29,7 +29,7 @@ func (s *ScaleWatch) Measure(Axis, int) Sizes {
 func (s *ScaleWatch) Arrange(r render.Rect) {
 	s.node.Arrange(r)
 	if root := styleRootOf(&s.node); root.deviceScale != 0 {
-		s.prepare(root.deviceScale, root)
+		s.prepare(root.deviceScale)
 	}
 }
 
@@ -39,7 +39,7 @@ func (s *ScaleWatch) Paint(*render.Canvas) {}
 // HitTest returns nil: the watch is not interactive.
 func (s *ScaleWatch) HitTest(Point) Widget { return nil }
 
-func (s *ScaleWatch) prepare(frac uint32, _ *node) {
+func (s *ScaleWatch) prepare(frac uint32) {
 	if frac == s.seen {
 		return
 	}

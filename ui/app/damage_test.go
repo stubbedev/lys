@@ -48,6 +48,8 @@ func (f *fakeHost) resizeTo(w, h int) { f.w, f.h = w, h }
 type fakeSurface struct {
 	withholdFrames            bool
 	attaches, commits, frames int
+	// shown is the buffer each commit attached, in commit order.
+	shown []*buffer.Buffer
 	// calls is the request order ("frame", "commit").
 	calls  []string
 	damage []render.Rect
@@ -72,7 +74,11 @@ func (f *fakeSurface) SetBlurRegion(rects []render.Rect) error {
 	return nil
 }
 
-func (f *fakeSurface) Attach(*buffer.Buffer) error { f.attaches++; return nil }
+func (f *fakeSurface) Attach(b *buffer.Buffer) error {
+	f.attaches++
+	f.shown = append(f.shown, b)
+	return nil
+}
 
 func (f *fakeSurface) Damage(rects []render.Rect) error {
 	f.damage = append(f.damage, rects...)

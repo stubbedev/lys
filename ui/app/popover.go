@@ -909,7 +909,7 @@ type openPopover struct {
 	// is placed too (shared-element morphs cross surfaces through it).
 	origin     widget.Point
 	placed     bool
-	firstFrame firstFrameHold
+	firstFrame widget.AssetHold
 }
 
 // popoverAt is the open popover whose content is root, nil when root
@@ -969,19 +969,20 @@ func (op *openPopover) release() {
 }
 
 // holdsFirstFrame reports whether the popover's first frame waits for
-// the assets its content owes, under a window's rule (firstFrameHold).
+// the assets its content owes, under the rule a window's first frame
+// waits under (widget.AssetHold).
 func (op *openPopover) holdsFirstFrame(now time.Time) bool {
 	if op.painter.Shown() || op.pop.EnsureUsable() != nil {
 		return false
 	}
-	return op.firstFrame.holds(now, widget.TreeAssetsOwed(op.keyRoot.content))
+	return op.firstFrame.Holding(now, widget.TreeAssetsOwed(op.keyRoot.content))
 }
 
 func (op *openPopover) firstFrameDeadline() (time.Time, bool) {
 	if op.painter.Shown() {
 		return time.Time{}, false
 	}
-	return op.firstFrame.deadline(widget.TreeAssetsOwed(op.keyRoot.content))
+	return op.firstFrame.Deadline(widget.TreeAssetsOwed(op.keyRoot.content))
 }
 
 // hostForFirstFrame hosts the content's tree as its first frame is

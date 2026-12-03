@@ -110,6 +110,12 @@ type Revealer struct {
 	// reserved are transitions the revealer may play later
 	// (ReserveTransitions).
 	reserved []RevealTransition
+	// startPainted marks the reveal as having drawn the child since it
+	// was asked for; hold is a reveal's wait for the assets the child
+	// owes before its first frame shows it, and cancelHold its frames.
+	startPainted bool
+	hold         AssetHold
+	cancelHold   anim.Cancel
 	// walk measures the child's subtree each transition frame.
 	walk reachWalk
 }
@@ -182,6 +188,11 @@ func (r *Revealer) Progress() float64 { return r.progress }
 // SetRevealed starts the transition toward shown or hidden. A reversal
 // mid-flight starts from where the child is and runs the full
 // duration. Asking for the current target changes nothing.
+//
+// A reveal waits for the assets its child's tree owes before it first
+// shows the child, under the rule a window's first frame waits under
+// (AssetHold): content added to a surface already on screen shows with
+// its icons, never before them.
 func (r *Revealer) SetRevealed(reveal bool) {
 	if r.reveal == reveal {
 		return
@@ -191,8 +202,15 @@ func (r *Revealer) SetRevealed(reveal bool) {
 		r.cancel()
 		r.cancel = nil
 	}
+	r.stopHold()
+	r.startPainted = false
+	r.startTransition()
+}
+
+// startTransition starts the tween toward the target.
+func (r *Revealer) startTransition() {
 	target := 0.0
-	if reveal {
+	if r.reveal {
 		target = 1
 	}
 	if r.shownTransition() == RevealNone {
@@ -203,7 +221,7 @@ func (r *Revealer) SetRevealed(reveal bool) {
 		return
 	}
 	from := r.progress
-	if reveal && from == 0 && r.shownTransition() == RevealFade {
+	if r.reveal && from == 0 && r.shownTransition() == RevealFade {
 		from = r.fadeFrom
 		r.setProgress(from)
 	}
@@ -215,6 +233,53 @@ func (r *Revealer) SetRevealed(reveal bool) {
 		}
 		r.setProgress(from + float64((target-from)*t))
 	}).Easing(anim.Linear))
+}
+
+// owed is how many assets the child's tree has asked for whose answers
+// have yet to land.
+func (r *Revealer) owed() int { return TreeAssetsOwed(r.child) }
+
+// holdsAppearance reports whether the reveal waits for the assets its
+// child's tree owes before it first shows the child: the frame it would
+// appear on paints nothing until they land, so content added to a
+// surface already on screen never shows before its icons.
+func (r *Revealer) holdsAppearance() bool {
+	return !r.startPainted && r.reveal && r.shows() && r.owed() > 0
+}
+
+// holdAssets waits for the child's owed assets to land, under the asset
+// hold rule, then shows it: the reveal plays on from where it was held,
+// or, past the rule's limit, shows what it has.
+func (r *Revealer) holdAssets() {
+	if r.cancelHold != nil {
+		return
+	}
+	if r.cancel != nil {
+		r.cancel()
+		r.cancel = nil
+	}
+	r.hold = AssetHold{}
+	r.cancelHold = anim.Drive(r, func(now time.Time) bool {
+		if r.hold.Holding(now, r.owed()) {
+			return true
+		}
+		r.cancelHold, r.startPainted = nil, true
+		if r.progress < 1 && r.duration > 0 {
+			r.startTransition()
+			return false
+		}
+		r.Invalidate()
+		return false
+	})
+}
+
+// stopHold drops a reveal's pending wait, if it has one.
+func (r *Revealer) stopHold() {
+	if r.cancelHold != nil {
+		r.cancelHold()
+		r.cancelHold = nil
+	}
+	r.hold = AssetHold{}
 }
 
 // SetCollapse makes a slide take space as it shows, the way a GTK
@@ -250,14 +315,18 @@ func (r *Revealer) vertical() bool {
 }
 
 // Finish lands a running transition at once, reporting it as its end
-// would; with none running it does nothing. It is the escape for a
-// surface that must go now (a shutdown, a test without a clock).
+// would; with none running it does nothing. A reveal still waiting for
+// its child's assets lands too. It is the escape for a surface that must
+// go now (a shutdown, a test without a clock).
 func (r *Revealer) Finish() {
-	if r.cancel == nil {
+	if r.cancel == nil && r.cancelHold == nil {
 		return
 	}
-	r.cancel()
-	r.cancel = nil
+	if r.cancel != nil {
+		r.cancel()
+		r.cancel = nil
+	}
+	r.stopHold()
 	target := 0.0
 	if r.reveal {
 		target = 1
@@ -444,6 +513,10 @@ func (r *Revealer) shows() bool {
 func (r *Revealer) Paint(cv *render.Canvas) {
 	r.painted = render.Rect{}
 	r.drawnOpaque = false
+	if r.holdsAppearance() {
+		r.holdAssets()
+		return
+	}
 	if r.surfaceAlpha && !r.fadesThroughSurface() {
 		fadeSurface(r, 1)
 		r.surfaceAlpha = false
@@ -470,6 +543,7 @@ func (r *Revealer) Paint(cv *render.Canvas) {
 		}
 		return
 	}
+	r.startPainted = true
 	p := r.progress
 	switch {
 	case r.shownTransition() == RevealNone || p >= 1 || (r.surfaceAlpha && r.shownTransition() == RevealFade):
