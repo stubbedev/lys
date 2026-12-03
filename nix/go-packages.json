@@ -2346,6 +2346,7 @@
       "io/fs",
       "log",
       "math",
+      "net/url",
       "os",
       "path/filepath",
       "slices",
@@ -2373,6 +2374,9 @@
       "compress/zlib",
       "encoding/binary",
       "github.com/kettek/apng",
+      "golang.org/x/image/font/gofont/gobold",
+      "golang.org/x/image/font/gofont/gobolditalic",
+      "golang.org/x/image/font/gofont/goitalic",
       "image/color",
       "image/gif",
       "image/jpeg",
@@ -2855,6 +2859,7 @@
       "desktop/vfs/vfstest"
     ],
     "testExternal": [
+      "sync/atomic",
       "testing"
     ]
   },
@@ -2914,7 +2919,9 @@
     ],
     "testExternal": [
       "crypto/x509",
-      "testing"
+      "sync/atomic",
+      "testing",
+      "time"
     ]
   },
   "desktop/vfs/ftpfs/ftptest": {
@@ -2999,6 +3006,7 @@
       "desktop/vfs/vfstest"
     ],
     "testExternal": [
+      "sync/atomic",
       "testing"
     ]
   },
@@ -3049,6 +3057,7 @@
     ],
     "testExternal": [
       "path/filepath",
+      "sync/atomic",
       "testing"
     ]
   },
@@ -3079,6 +3088,7 @@
       "github.com/cloudsoda/go-smb2",
       "io",
       "io/fs",
+      "net",
       "os",
       "path",
       "strings",
@@ -3087,9 +3097,9 @@
     "testExternal": [
       "encoding/asn1",
       "encoding/binary",
-      "net",
       "strconv",
-      "testing"
+      "testing",
+      "time"
     ]
   },
   "desktop/vfs/vfstest": {
@@ -14097,6 +14107,7 @@
       "ui/widget/css"
     ],
     "external": [
+      "image",
       "math",
       "slices",
       "strconv",
@@ -14107,7 +14118,9 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "golang.org/x/image/font/gofont/gobold",
       "golang.org/x/image/font/gofont/goregular",
+      "image/color",
       "testing"
     ]
   },
