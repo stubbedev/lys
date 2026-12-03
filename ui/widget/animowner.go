@@ -3,6 +3,7 @@ package widget
 import (
 	"slices"
 	"sync"
+	"sync/atomic"
 	"weak"
 
 	"github.com/stubbedev/lys/ui/anim"
@@ -11,9 +12,13 @@ import (
 type hosting struct{ clock *anim.Clock }
 
 type treeTop struct {
-	key     any
-	host    *hosting
+	key  any
+	host atomic.Pointer[hosting]
+	// waiting is the widgets this tree's launches wait on, the loop's
+	// alone; pending is its length, which a drop reads from whichever
+	// goroutine ends the host.
 	waiting []weak.Pointer[node]
+	pending atomic.Int32
 }
 
 var (
@@ -40,26 +45,24 @@ func Host(root Widget, clock *anim.Clock) (unhost func()) {
 		panic("widget: Host: nil clock")
 	}
 	t := ensureTop(hostKey(root))
-	if t.host != nil {
-		unlistHosted(t)
+	if old := t.host.Load(); old != nil {
+		unlistHosted(t, old.clock)
 	}
 	h := &hosting{clock: clock}
-	t.host = h
+	t.host.Store(h)
 	hostedTops.mu.Lock()
 	hostedTops.byClock[clock] = append(hostedTops.byClock[clock], t)
 	hostedTops.mu.Unlock()
 	return func() {
-		if t.host != h {
+		if !t.host.CompareAndSwap(h, nil) {
 			return
 		}
-		unlistHosted(t)
-		t.host = nil
+		unlistHosted(t, h.clock)
 		dropIfIdle(t)
 	}
 }
 
-func unlistHosted(t *treeTop) {
-	c := t.host.clock
+func unlistHosted(t *treeTop, c *anim.Clock) {
 	if lastOnClock(t, c) {
 		sharedShots.dropClock(c)
 	}
@@ -103,7 +106,7 @@ func topKey(n *node) any {
 
 func lookupTop(key any) *treeTop {
 	if n, ok := key.(*node); ok {
-		return n.top
+		return n.top.Load()
 	}
 	nodelessTops.mu.Lock()
 	defer nodelessTops.mu.Unlock()
@@ -112,10 +115,14 @@ func lookupTop(key any) *treeTop {
 
 func ensureTop(key any) *treeTop {
 	if n, ok := key.(*node); ok {
-		if n.top == nil {
-			n.top = &treeTop{key: n}
+		if t := n.top.Load(); t != nil {
+			return t
 		}
-		return n.top
+		t := &treeTop{key: n}
+		if !n.top.CompareAndSwap(nil, t) {
+			return n.top.Load()
+		}
+		return t
 	}
 	nodelessTops.mu.Lock()
 	defer nodelessTops.mu.Unlock()
@@ -128,13 +135,11 @@ func ensureTop(key any) *treeTop {
 }
 
 func dropIfIdle(t *treeTop) {
-	if t.host != nil || len(t.waiting) > 0 {
+	if t.host.Load() != nil || t.pending.Load() > 0 {
 		return
 	}
 	if n, ok := t.key.(*node); ok {
-		if n.top == t {
-			n.top = nil
-		}
+		n.top.CompareAndSwap(t, nil)
 		return
 	}
 	nodelessTops.mu.Lock()
@@ -145,8 +150,10 @@ func dropIfIdle(t *treeTop) {
 }
 
 func (n *node) hostClock() *anim.Clock {
-	if t := lookupTop(topKey(n)); t != nil && t.host != nil {
-		return t.host.clock
+	if t := lookupTop(topKey(n)); t != nil {
+		if h := t.host.Load(); h != nil {
+			return h.clock
+		}
 	}
 	return nil
 }
@@ -170,13 +177,16 @@ func onScreen(w Widget) bool {
 func (n *node) ScheduleAnimation(l *anim.Launch) {
 	key := topKey(n)
 	t := lookupTop(key)
-	if t != nil && t.host != nil {
-		l.Start(t.host.clock)
-		return
+	if t != nil {
+		if h := t.host.Load(); h != nil {
+			l.Start(h.clock)
+			return
+		}
 	}
 	if len(n.awaiting) == 0 {
 		t = ensureTop(key)
 		t.waiting = append(t.waiting, weak.Make(n))
+		t.pending.Add(1)
 	}
 	n.awaiting = append(slices.DeleteFunc(n.awaiting, (*anim.Launch).Cancelled), l)
 }
@@ -210,6 +220,7 @@ func (t *treeTop) settle(startOn *anim.Clock) {
 		if key := topKey(n); key != t.key {
 			moved := ensureTop(key)
 			moved.waiting = append(moved.waiting, wp)
+			moved.pending.Add(1)
 			continue
 		}
 		if startOn == nil {
@@ -223,6 +234,7 @@ func (t *treeTop) settle(startOn *anim.Clock) {
 	}
 	clear(t.waiting[len(kept):])
 	t.waiting = kept
+	t.pending.Store(int32(len(kept)))
 }
 
 func waitingTopMoving(w, parent Widget) *treeTop {
@@ -230,7 +242,7 @@ func waitingTopMoving(w, parent Widget) *treeTop {
 	if n == nil || n.parent == parent {
 		return nil
 	}
-	if t := lookupTop(topKey(n)); t != nil && len(t.waiting) > 0 {
+	if t := lookupTop(topKey(n)); t != nil && t.pending.Load() > 0 {
 		return t
 	}
 	return nil

@@ -136,7 +136,7 @@ func TestALaunchWaitingInAMovedSubtreeFollowsItIntoAHostedTree(t *testing.T) {
 	if landed != 1 {
 		t.Errorf("the launch that waited in the moved subtree stands at %v, want it landed", landed)
 	}
-	if unhosted.top != nil {
+	if unhosted.top.Load() != nil {
 		t.Error("the tree the waiting subtree left still keeps its waiting list")
 	}
 }
@@ -163,6 +163,38 @@ func TestAWidgetUnderANodelessRootWaitsForThatRootsHost(t *testing.T) {
 	nodelessTops.mu.Unlock()
 	if kept {
 		t.Error("an unhosted nodeless root with nothing waiting is still kept")
+	}
+}
+
+// TestAHostEndedWhileALookupRunsLeavesNoTornOwner is #621: a host ends
+// on whichever goroutine closes its window while a lookup of the tree's
+// animation owner runs on the loop, so a node's owner is read and
+// dropped without tearing: the lookup sees the owner, or none.
+func TestAHostEndedWhileALookupRunsLeavesNoTornOwner(t *testing.T) {
+	c := pinAnimClock(t)
+	root := NewBox(Column, 0, 0)
+	leaf := NewBox(Row, 0, 0)
+	root.Append(leaf, false)
+	layout(root, 100, 100)
+	unhost := Host(root, &c.clock)
+	key := topKey(nodeOf(leaf))
+	if lookupTop(key) == nil {
+		t.Fatal("a hosted tree has no animation owner to look its widgets up on")
+	}
+	looking := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		<-looking
+		for range 100 {
+			_ = lookupTop(key)
+		}
+	}()
+	close(looking)
+	unhost()
+	<-done
+	if t2 := lookupTop(key); t2 != nil {
+		t.Error("the tree kept the animation owner of the host that ended")
 	}
 }
 

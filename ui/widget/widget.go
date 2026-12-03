@@ -299,7 +299,10 @@ type node struct {
 	// node runs no animation.
 	anims    *nodeAnim
 	awaiting []*anim.Launch
-	top      *treeTop
+	// top is the animation owner of the tree this node roots, nil for
+	// none: a lookup and the end of a host meet it from either side of
+	// the loop, so it is atomic.
+	top    atomic.Pointer[treeTop]
 	inkBox   render.Rect
 	solidBox render.Rect
 	slot     render.Rect

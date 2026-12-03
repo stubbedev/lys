@@ -200,7 +200,7 @@ func (s *Scroll) lazyReach(h int) int {
 // hosted reports whether a clock hosts the node's tree.
 func (n *node) hosted() bool {
 	t := lookupTop(topKey(n))
-	return t != nil && t.host != nil
+	return t != nil && t.host.Load() != nil
 }
 
 // beginLazy opens the scroll's pass for a measure or arrange over a
