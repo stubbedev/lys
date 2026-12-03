@@ -77,6 +77,9 @@ type RichLabel struct {
 	selectable bool
 	selAnchor  int
 	selDrag    bool
+	// selCtl holds the selection across a view's parts, a document's
+	// rows say; set, it takes the label's presses and selected text.
+	selCtl SelectionController
 
 	// hoverP is the last pointer position while hovered; hoverValid
 	// gates link cursor lookups.
@@ -105,6 +108,8 @@ type RichLabel struct {
 	wrap     bool
 	maxLines int
 	lines    []*richLine
+	// lineStarts are the wrapped rows' first rune offsets in the text.
+	lineStarts []int
 }
 
 // richLine is one laid-out row: the shaped runs in visual order and
@@ -503,6 +508,7 @@ func (l *RichLabel) reflow(w int) {
 		line, _, _ := l.shapeOne(row)
 		l.lines = append(l.lines, line)
 	}
+	l.lineStarts = starts[:len(rows)]
 	l.fitW = w
 }
 
@@ -984,13 +990,38 @@ func (l *RichLabel) SelectionBands(start, end int) []render.Rect {
 	if start >= end {
 		return nil
 	}
+	if l.wrap && l.lines != nil {
+		lineH, _ := l.lineBox()
+		top := l.content.Y + max(0, (l.content.H-len(l.lines)*lineH)/2)
+		var bands []render.Rect
+		for i, line := range l.lines {
+			from := l.lineStarts[i]
+			n := 0
+			for _, r := range line.runs {
+				n += utf8.RuneCountInString(r.sh.Text())
+			}
+			lo, hi := max(start-from, 0), min(end-from, n)
+			if lo >= hi {
+				continue
+			}
+			x, _ := l.rowGeom(i)
+			bands = append(bands, lineBands(line.runs, x, lo, hi, render.Rect{Y: top + i*lineH, H: lineH})...)
+		}
+		return bands
+	}
 	lineX, _, ok := l.lineGeom()
 	if !ok {
 		return nil
 	}
+	return lineBands(l.shaped, lineX, start, end, l.content)
+}
+
+// lineBands is the selection rectangles covering runes [start, end) of
+// one shaped row, laid from lineX in box, one per run the range touches.
+func lineBands(runs []*richRun, lineX float64, start, end int, box render.Rect) []render.Rect {
 	var bands []render.Rect
 	x := lineX
-	for _, r := range l.shaped {
+	for _, r := range runs {
 		n := utf8.RuneCountInString(r.sh.Text())
 		runX := x
 		x += r.sh.Advance()
@@ -1009,7 +1040,7 @@ func (l *RichLabel) SelectionBands(start, end int) []render.Rect {
 		if x1 <= x0 {
 			continue
 		}
-		bands = append(bands, render.Rect{X: x0, Y: l.content.Y, W: x1 - x0, H: l.content.H})
+		bands = append(bands, render.Rect{X: x0, Y: box.Y, W: x1 - x0, H: box.H})
 	}
 	return bands
 }
@@ -1067,9 +1098,19 @@ func (l *RichLabel) SetSelectable(on bool) {
 // Selectable reports whether the label takes drag selections.
 func (l *RichLabel) Selectable() bool { return l.selectable }
 
-// PressAt starts a drag selection at the pressed rune. user-select
-// none never starts one; all selects the whole text.
+// SetSelectionController makes the label's presses, drags, clicks and
+// selected text go to ctl, a view holding one selection across its
+// parts; nil keeps the label's own selection.
+func (l *RichLabel) SetSelectionController(ctl SelectionController) { l.selCtl = ctl }
+
+// PressAt starts a drag selection at the pressed rune, or hands the
+// press to the selection controller. user-select none never starts
+// one; all selects the whole text.
 func (l *RichLabel) PressAt(p Point) {
+	if l.selCtl != nil {
+		l.selCtl.SelectPress(p)
+		return
+	}
 	if !l.selectable {
 		return
 	}
@@ -1081,22 +1122,30 @@ func (l *RichLabel) PressAt(p Point) {
 		l.SetSelection(0, len([]rune(l.Text())))
 		return
 	}
-	l.selAnchor = l.runeAt(p)
+	l.selAnchor = l.RuneAt(p)
 	l.selDrag = true
 	l.SetSelection(l.selAnchor, l.selAnchor)
 }
 
-// DragMove extends the drag selection to the pointer.
+// DragMove extends the drag selection to the pointer, or hands the
+// drag to the selection controller.
 func (l *RichLabel) DragMove(p Point) {
+	if l.selCtl != nil {
+		l.selCtl.SelectDrag(p)
+		return
+	}
 	if !l.selDrag || userSelectOf(l) == style.SelectNone {
 		return
 	}
-	l.SetSelection(l.selAnchor, l.runeAt(p))
+	l.SetSelection(l.selAnchor, l.RuneAt(p))
 }
 
 // SelectedText is the selected runes and whether any are selected, the
-// copy path's source.
+// copy path's source; a selection controller's text when one holds it.
 func (l *RichLabel) SelectedText() (string, bool) {
+	if l.selCtl != nil {
+		return l.selCtl.SelectedText()
+	}
 	start, end, on := l.selection()
 	if !on {
 		return "", false
@@ -1104,9 +1153,9 @@ func (l *RichLabel) SelectedText() (string, bool) {
 	return string([]rune(l.text)[start:end]), true
 }
 
-// runeAt maps a point to its rune index: the row under it, then the
+// RuneAt maps a point to its rune offset: the row under it, then the
 // caret table of the run under its x.
-func (l *RichLabel) runeAt(p Point) int {
+func (l *RichLabel) RuneAt(p Point) int {
 	if l.wrap && l.lines != nil {
 		lineH, _ := l.lineBox()
 		top := l.content.Y + max(0, (l.content.H-len(l.lines)*lineH)/2)
@@ -1115,17 +1164,8 @@ func (l *RichLabel) runeAt(p Point) int {
 			return l.runes
 		}
 		x, _ := l.rowGeom(row)
-		off := 0
-		for i := range l.lines {
-			if i == row {
-				break
-			}
-			for _, r := range l.lines[i].runs {
-				off += utf8.RuneCountInString(r.sh.Text())
-			}
-		}
 		idx := caretIndex(l.lines[row].runs, x, p.X)
-		return min(off+idx, l.runes)
+		return min(l.lineStarts[row]+idx, l.runes)
 	}
 	lineX, _, ok := l.lineGeom()
 	if !ok {
@@ -1140,20 +1180,25 @@ func caretIndex(runs []*richRun, lineX float64, px int) int {
 	x := lineX
 	for _, r := range runs {
 		w := r.sh.Advance()
-		n := utf8.RuneCountInString(r.sh.Text())
 		if float64(px) < x+w || r == runs[len(runs)-1] {
-			cs := r.sh.CaretPositions()
-			best := 0
-			for i := 1; i <= n; i++ {
-				if math.Abs(cs[i]+x-float64(px)) < math.Abs(cs[best]+x-float64(px)) {
-					best = i
-				}
-			}
-			return r.start + best
+			return r.start + caretIn(r.sh, x, px)
 		}
 		x += w
 	}
 	return 0
+}
+
+// caretIn is the rune offset nearest px in one shaped line starting at
+// lineX.
+func caretIn(sh *render.ShapedText, lineX float64, px int) int {
+	cs := sh.CaretPositions()
+	best := 0
+	for i := 1; i < len(cs); i++ {
+		if math.Abs(cs[i]+lineX-float64(px)) < math.Abs(cs[best]+lineX-float64(px)) {
+			best = i
+		}
+	}
+	return best
 }
 
 // TakesClickAt takes a click on a link run something opens, and every
@@ -1164,14 +1209,19 @@ func (l *RichLabel) TakesClickAt(p Point) bool {
 	if _, ok := l.linkAt(p); ok && l.OnLinkClick != nil {
 		return true
 	}
-	return l.selectable
+	return l.selectable || l.selCtl != nil
 }
 
 // ClickAt fires OnLinkClick when the click lands on a link run; a
-// selectable label's plain click drops the selection.
+// selectable label's plain click drops the selection, and a controller
+// settles it where the click landed.
 func (l *RichLabel) ClickAt(p Point) {
 	if href, ok := l.linkAt(p); ok && l.OnLinkClick != nil {
 		l.OnLinkClick(href)
+		return
+	}
+	if l.selCtl != nil {
+		l.selCtl.SelectClick(p)
 		return
 	}
 	if l.selectable {

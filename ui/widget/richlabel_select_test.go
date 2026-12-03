@@ -41,6 +41,27 @@ func TestRichLabelSelectable(t *testing.T) {
 	}
 }
 
+// A wrapped label paints a selection over the rows the runes lie on,
+// one band per row it covers, and RuneAt maps a wrapped row's start to
+// its rune in the whole text.
+func TestRichLabelSelectableWrappedBands(t *testing.T) {
+	l := NewRichLabel(entryFace(t), 14, "alpha bravo charlie delta echo foxtrot golf hotel", 0)
+	l.SetSelectable(true)
+	l.SetWrap(true)
+	sz := SizeWithin(l, Size{W: 110, H: 200})
+	arrangeTree(t, l, 110, sz.H)
+	if len(l.lines) < 2 {
+		t.Fatalf("rows = %d, the test needs a wrap", len(l.lines))
+	}
+	bands := l.SelectionBands(0, l.runes)
+	if len(bands) < len(l.lines) {
+		t.Errorf("a whole selection paints %d bands over %d rows", len(bands), len(l.lines))
+	}
+	if got := l.RuneAt(Point{X: l.Bounds().X + 1, Y: l.Bounds().Y + l.Bounds().H - 2}); got < 10 {
+		t.Errorf("the last wrapped row maps to rune %d, want past the first words", got)
+	}
+}
+
 // The selection maps runes on wrapped rows too.
 func TestRichLabelSelectableWrapped(t *testing.T) {
 	l := NewRichLabel(entryFace(t), 14, "alpha bravo charlie delta echo foxtrot golf hotel", 0)

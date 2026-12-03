@@ -1150,6 +1150,28 @@ type SelectedTexter interface {
 	SelectedText() (string, bool)
 }
 
+// SelectionController holds one selection across the parts a view
+// shows, as a document holds one across its rows: a part forwards the
+// pointer's press, drag and click to it and reads its selected text
+// through it.
+type SelectionController interface {
+	// SelectPress starts a selection at the pressed point.
+	SelectPress(p Point)
+	// SelectDrag extends the selection to the dragged point.
+	SelectDrag(p Point)
+	// SelectClick settles a press without a drag at the clicked point.
+	SelectClick(p Point)
+	// SelectedText returns the controlled selection's text.
+	SelectedText() (string, bool)
+}
+
+// RuneAtter maps a point to a rune offset in the text the widget shows,
+// for a view selecting across the text its parts show.
+type RuneAtter interface {
+	// RuneAt returns the rune offset nearest p, clamped to the text.
+	RuneAt(p Point) int
+}
+
 // TextInserter is an editable text widget that accepts pasted text:
 // Insert places s at the caret, replacing any active selection, and
 // reports the change through OnChanged. Entry and TextArea implement

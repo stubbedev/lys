@@ -54,7 +54,10 @@ type layout struct {
 	a11y   []widget.Widget
 	code   *widget.CodeLines
 	plate  *widget.Box
-	fresh  bool
+	// sel are the parts a selection addresses, in reading order, each
+	// with its rune span in the row's text.
+	sel   []selPart
+	fresh bool
 }
 
 // part is a widget a row shows and where, from the row's left and its
@@ -80,6 +83,7 @@ type page struct {
 	doc     *Document
 	heights heights
 	layouts []*layout
+	sel     selection
 	// held are the rows holding a layout, laid counts the rows laid out
 	// since the document was set.
 	held []int
@@ -186,6 +190,7 @@ func (p *page) setDocument(d *Document) {
 	p.measured, p.lastOff = 0, 0
 	p.anchor, p.within, p.anchorOff, p.anchored, p.hold, p.pending = 0, 0, 0, false, false, -1
 	p.shownFrom, p.shownTo = 0, 0
+	p.sel = selection{}
 	p.groups = nil
 	p.setKids()
 	p.InvalidateLayout()
@@ -502,30 +507,37 @@ func (p *page) layoutRow(i int) {
 	x0 := m.left(r)
 	cw := max(1, p.width-x0)
 	l := &layout{fresh: true}
+	_, spans := rowSelection(r)
 	switch c := r.content.(type) {
 	case textRow:
 		lab := p.label(c.runs, c.kind, r.quoted())
 		l.height = lab.Measure(widget.Column, cw).Nat
 		l.parts = append(l.parts, part{w: lab, at: render.Rect{X: x0, W: cw, H: l.height}})
 		l.a11y = append(l.a11y, lab)
+		l.selectable(lab, spans)
 	case codeRow:
 		l.code = widget.NewCodeLines(p.font, p.px, c.text)
 		l.code.SetScheme(p.scheme)
+		l.code.SetSelectionController(p)
 		l.plate = p.plate(l.code)
 		l.height = l.plate.Measure(widget.Column, cw).Nat
 		l.parts = append(l.parts, part{w: l.plate, at: render.Rect{X: x0, W: cw, H: l.height}})
 		l.a11y = append(l.a11y, l.code)
+		l.selectable(l.code, spans)
 	case ruleRow:
 		l.height = m.lineH
 	case pictureRow:
 		p.layoutPicture(l, c, x0, cw)
+		l.selectableFirst(spans)
 	case sampleRow:
 		lab := p.labelIn(c.face, c.px, c.runs, sampleText{dim: c.dim}, false)
 		l.height = lab.Measure(widget.Column, cw).Nat
 		l.parts = append(l.parts, part{w: lab, at: render.Rect{X: x0, W: cw, H: l.height}})
 		l.a11y = append(l.a11y, lab)
+		l.selectable(lab, spans)
 	case tableRow:
 		p.layoutCells(l, c, x0, cw)
+		l.selectCells(spans)
 	}
 	if r.marker != "" {
 		mk := p.label([]widget.MarkupRun{{Text: r.marker}}, markerText{}, false)
@@ -539,6 +551,34 @@ func (p *page) layoutRow(i int) {
 	p.laidTo = max(p.laidTo, p.heights.top(i)+p.heights.height(i))
 	p.held = append(p.held, i)
 	p.laid++
+	p.applySelection(i, l)
+}
+
+// selectable gives the layout w as the part showing the first span of
+// the row's text.
+func (l *layout) selectable(w widget.Widget, spans []span) {
+	if len(spans) == 0 {
+		return
+	}
+	l.sel = append(l.sel, selPart{w: w, span: spans[0]})
+}
+
+// selectableFirst gives the layout its first part, a picture's
+// description when the picture could not load.
+func (l *layout) selectableFirst(spans []span) {
+	if len(l.parts) == 0 || len(spans) == 0 {
+		return
+	}
+	l.sel = append(l.sel, selPart{w: l.parts[0].w, span: spans[0]})
+}
+
+// selectCells gives the layout its table cells, the parts its cells laid
+// out, in reading order.
+func (l *layout) selectCells(spans []span) {
+	n := min(len(spans), len(l.parts))
+	for i := range n {
+		l.sel = append(l.sel, selPart{w: l.parts[i].w, span: spans[i]})
+	}
 }
 
 // layoutCells lays a table row's cells out across cw from x0, each
@@ -614,6 +654,7 @@ func (p *page) label(runs []widget.MarkupRun, kind textKind, quoted bool) *widge
 // labelIn is label set in face at px.
 func (p *page) labelIn(face render.Font, px float64, runs []widget.MarkupRun, kind textKind, quoted bool) *widget.RichLabel {
 	l := widget.NewRichLabel(face, px, "", 0)
+	l.SetSelectionController(p)
 	switch k := kind.(type) {
 	case headingText:
 		l.AddClass(p.class+"-heading", p.class+"-h"+strconv.Itoa(k.level))

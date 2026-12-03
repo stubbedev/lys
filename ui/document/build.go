@@ -79,6 +79,10 @@ type row struct {
 	marker  string
 	spaced  bool
 	runes   int
+	// continues reports that the row carries on the line the row before
+	// it started, a paragraph cut into rows, which a copy joins without a
+	// newline.
+	continues bool
 }
 
 // quoted reports whether the row stands in a quote.
@@ -284,9 +288,12 @@ func (f *flattener) text(in Inline, kind textKind, base widget.TextStyle, frames
 	for first := true; first || len(runs) > 0; first = false {
 		var line []widget.MarkupRun
 		line, runs = cutLine(runs)
-		for {
+		for cont := false; ; cont = true {
 			piece, rest, n := cutRunes(line, paragraphRunes)
 			f.add(textRow{runs: piece, kind: kind}, frames, spaced && first, n)
+			if cont {
+				f.doc.rows[len(f.doc.rows)-1].continues = true
+			}
 			first = false
 			if len(rest) == 0 {
 				break

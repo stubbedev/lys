@@ -403,6 +403,19 @@ func (c *CodeText) Columns() int { return c.columns }
 // Text is the text as given, a newline ending it dropped.
 func (c *CodeText) Text() string { return c.text }
 
+// DisplayText is the text as the view shows it: each line's runes, tabs
+// expanded and a carriage return dropped, joined by newlines.
+func (c *CodeText) DisplayText() string {
+	var b strings.Builder
+	for i := range c.Lines() {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(string(c.appendLine(nil, i)))
+	}
+	return b.String()
+}
+
 // appendLine appends line i to dst as runes, a carriage return ending
 // it dropped and its tabs expanded.
 func (c *CodeText) appendLine(dst []rune, i int) []rune {
@@ -452,6 +465,12 @@ type CodeLines struct {
 	// shapes and lexes count the lines shaped and the lines handed to
 	// the highlighter: the work a paint does, which tests gate.
 	shapes, lexes int
+	// selStart/selEnd bound the highlighted rune range of the text as
+	// shown (DisplayText) while selOn; selCtl hands the block's presses
+	// to a view selecting across its parts.
+	selStart, selEnd int
+	selOn            bool
+	selCtl           SelectionController
 }
 
 // NewCodeLines shows text at px in face's monospace family.
@@ -620,10 +639,29 @@ func (c *CodeLines) Paint(cv *render.Canvas) {
 	face, px := c.faceAt(0), c.px()
 	first := max(0, (shown.Y-1-box.Y)/lineH)
 	last := min(c.text.Lines()-1, (shown.Y+shown.H+1-box.Y)/lineH)
+	selStart, selEnd, selOn := c.selection()
+	var hl render.Color
+	if selOn {
+		a := Current().Accent
+		hl = render.RGBA(a.R(), a.G(), a.B(), 90)
+	}
 	for i := first; i <= last; i++ {
 		h := c.line(i, face, px)
 		y := box.Y + i*lineH
 		baseline := y + int(math.Round(float64(lineH-h.shaped.LineHeight())/2)) + int(math.Round(h.shaped.Ascent()))
+		if selOn {
+			from := c.lineStart(i)
+			lo, hi := max(selStart-from, 0), min(selEnd-from, len(h.runes))
+			if lo < hi {
+				cs := h.shaped.CaretPositions()
+				x0 := box.X - c.panX + int(math.Round(cs[lo]))
+				x1 := box.X - c.panX + int(math.Round(cs[hi]))
+				if x1 < x0 {
+					x0, x1 = x1, x0
+				}
+				cv.FillRect(render.Rect{X: x0, Y: y, W: x1 - x0, H: lineH}, hl)
+			}
+		}
 		spanRow{
 			line: h.runes, from: 0, to: len(h.runes), spans: h.spans, scheme: c.scheme,
 			shaped: h.shaped, x: box.X - c.panX, baseline: baseline, color: color,
@@ -713,3 +751,106 @@ func (c *CodeLines) HitTest(p Point) Widget { return c.HitLeaf(c, p) }
 
 // Role implements Roleer: read-only text of many lines.
 func (c *CodeLines) Role() Role { return RoleTextArea }
+
+// SetSelectionController makes the block's presses, drags, clicks and
+// selected text go to ctl, a view holding one selection across its
+// parts.
+func (c *CodeLines) SetSelectionController(ctl SelectionController) { c.selCtl = ctl }
+
+// PressAt hands the press to the selection controller.
+func (c *CodeLines) PressAt(p Point) {
+	if c.selCtl != nil {
+		c.selCtl.SelectPress(p)
+	}
+}
+
+// DragMove hands the drag to the selection controller.
+func (c *CodeLines) DragMove(p Point) {
+	if c.selCtl != nil {
+		c.selCtl.SelectDrag(p)
+	}
+}
+
+// ClickAt hands the click to the selection controller.
+func (c *CodeLines) ClickAt(p Point) {
+	if c.selCtl != nil {
+		c.selCtl.SelectClick(p)
+	}
+}
+
+// TakesClickAt takes the click only while a controller holds the
+// selection.
+func (c *CodeLines) TakesClickAt(Point) bool { return c.selCtl != nil }
+
+// SetSelection highlights runes [start, end) of the shown text,
+// clamped; an empty range paints nothing.
+func (c *CodeLines) SetSelection(start, end int) {
+	n := c.runeLen()
+	c.selStart, c.selEnd = max(0, min(start, n)), max(0, min(end, n))
+	c.selOn = true
+	c.Invalidate()
+}
+
+// ClearSelection drops the highlight.
+func (c *CodeLines) ClearSelection() {
+	if !c.selOn {
+		return
+	}
+	c.selOn = false
+	c.Invalidate()
+}
+
+// selection is the ordered selected range and whether it is non-empty.
+func (c *CodeLines) selection() (start, end int, on bool) {
+	if !c.selOn {
+		return 0, 0, false
+	}
+	start, end = c.selStart, c.selEnd
+	if start > end {
+		start, end = end, start
+	}
+	return start, end, start < end
+}
+
+// SelectedText is the selected runes and whether any are selected; the
+// controller's text when one holds the selection.
+func (c *CodeLines) SelectedText() (string, bool) {
+	if c.selCtl != nil {
+		return c.selCtl.SelectedText()
+	}
+	start, end, on := c.selection()
+	if !on {
+		return "", false
+	}
+	return string([]rune(c.text.DisplayText())[start:end]), true
+}
+
+// RuneAt maps a point to its rune offset in the shown text: the line
+// under it, then the caret nearest its x after the pan.
+func (c *CodeLines) RuneAt(p Point) int {
+	box, lineH := c.content(), c.lineHeight()
+	if lineH <= 0 || c.text.Lines() == 0 {
+		return 0
+	}
+	i := min(max((p.Y-box.Y)/lineH, 0), c.text.Lines()-1)
+	h := c.line(i, c.faceAt(0), c.px())
+	return c.lineStart(i) + caretIn(h.shaped, float64(box.X-c.panX), p.X)
+}
+
+// lineStart is line i's first rune offset in the shown text.
+func (c *CodeLines) lineStart(i int) int {
+	n := 0
+	for k := range i {
+		n += len(c.text.appendLine(nil, k)) + 1
+	}
+	return n
+}
+
+// runeLen is how many runes the shown text holds.
+func (c *CodeLines) runeLen() int {
+	n := max(c.text.Lines()-1, 0)
+	for i := range c.text.Lines() {
+		n += len(c.text.appendLine(nil, i))
+	}
+	return n
+}

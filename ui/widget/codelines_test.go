@@ -84,6 +84,36 @@ func TestCodeTextReadsAsLines(t *testing.T) {
 	}
 }
 
+// A point maps to its rune in the text as shown, line by line, and a
+// selection reads back those runes however far the block pans.
+func TestAPointMapsToItsRuneAndSelectionKeepsItAcrossAPan(t *testing.T) {
+	text := NewCodeText("alpha\nbeta\ngamma", nil)
+	c := NewCodeLines(testFace(t), 14, text)
+	lineH := c.lineHeight()
+	c.Arrange(render.Rect{W: 400, H: 3 * lineH})
+	if got := c.RuneAt(Point{X: 1, Y: lineH / 2}); got != 0 {
+		t.Errorf("the first line's start maps to rune %d, want 0", got)
+	}
+	if got := c.RuneAt(Point{X: 1, Y: lineH + lineH/2}); got != 6 {
+		t.Errorf("the second line's start maps to rune %d, want 6", got)
+	}
+	if got := c.RuneAt(Point{X: 10000, Y: 2*lineH + lineH/2}); got != len([]rune(text.DisplayText())) {
+		t.Errorf("past the third line's end maps to rune %d, want %d", got, len([]rune(text.DisplayText())))
+	}
+	c.SetSelection(6, 10)
+	if got, on := c.SelectedText(); !on || got != "beta" {
+		t.Fatalf("the selection reads %q, %v, want beta", got, on)
+	}
+	c.ScrollBy(2, 0)
+	if got, on := c.SelectedText(); !on || got != "beta" {
+		t.Errorf("after a pan the selection reads %q, %v", got, on)
+	}
+	c.ClearSelection()
+	if _, on := c.SelectedText(); on {
+		t.Error("a cleared selection reads text")
+	}
+}
+
 // codeOn is a block of text at 14 px, laid out from y on a canvas of
 // w by h: the lines a paint there reaches.
 func codeOn(t *testing.T, text *CodeText, y, w, h int) *CodeLines {

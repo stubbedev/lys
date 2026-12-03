@@ -2099,6 +2099,24 @@ func (b *CodeLinesBuilder) WatchScheme(get func() widget.TextScheme) *CodeLinesB
 	return b
 }
 
+// Selection calls (*widget.CodeLines).SetSelection.
+func (b *CodeLinesBuilder) Selection(start int, end int) *CodeLinesBuilder {
+	b.do(func(s *Scope, w *widget.CodeLines) { w.SetSelection(start, end) })
+	return b
+}
+
+// SelectionController calls (*widget.CodeLines).SetSelectionController.
+func (b *CodeLinesBuilder) SelectionController(ctl widget.SelectionController) *CodeLinesBuilder {
+	b.do(func(s *Scope, w *widget.CodeLines) { w.SetSelectionController(ctl) })
+	return b
+}
+
+// WatchSelectionController re-applies SetSelectionController with get's value after every update.
+func (b *CodeLinesBuilder) WatchSelectionController(get func() widget.SelectionController) *CodeLinesBuilder {
+	b.watch(func(w *widget.CodeLines) { w.SetSelectionController(get()) })
+	return b
+}
+
 // Text calls (*widget.CodeLines).SetText.
 func (b *CodeLinesBuilder) Text(text *widget.CodeText) *CodeLinesBuilder {
 	b.do(func(s *Scope, w *widget.CodeLines) { w.SetText(text) })
@@ -7081,6 +7099,18 @@ func (b *RichLabelBuilder) WatchSelectable(get func() bool) *RichLabelBuilder {
 // Selection calls (*widget.RichLabel).SetSelection.
 func (b *RichLabelBuilder) Selection(start int, end int) *RichLabelBuilder {
 	b.do(func(s *Scope, w *widget.RichLabel) { w.SetSelection(start, end) })
+	return b
+}
+
+// SelectionController calls (*widget.RichLabel).SetSelectionController.
+func (b *RichLabelBuilder) SelectionController(ctl widget.SelectionController) *RichLabelBuilder {
+	b.do(func(s *Scope, w *widget.RichLabel) { w.SetSelectionController(ctl) })
+	return b
+}
+
+// WatchSelectionController re-applies SetSelectionController with get's value after every update.
+func (b *RichLabelBuilder) WatchSelectionController(get func() widget.SelectionController) *RichLabelBuilder {
+	b.watch(func(w *widget.RichLabel) { w.SetSelectionController(get()) })
 	return b
 }
 
