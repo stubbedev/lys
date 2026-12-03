@@ -157,7 +157,12 @@ func (s *state) woke(ctx context.Context) {
 	}
 	judged := sleepcheck.Judge(before, hibernation, after)
 	for _, r := range judged {
-		s.log.Info("slept", "for", r.Asleep(), "depth", r.Depth, "deep_share", r.DeepShare, "blockers", r.Blockers, "woken_by", r.WokenBy, "hibernated", r.Hibernated)
+		attrs := []any{"for", r.Asleep(), "depth", r.Depth}
+		if share, measured := r.Depth.Share(); measured {
+			attrs = append(attrs, "deep_share", share)
+		}
+		attrs = append(attrs, "blockers", r.Blockers, "wake", r.Wake, "woken_by", r.Wake.Sources(), "hibernated", r.Hibernated)
+		s.log.Info("slept", attrs...)
 	}
 	reports, err := sleepcheck.Record(s.files.Reports, s.reports, judged...)
 	if err != nil {

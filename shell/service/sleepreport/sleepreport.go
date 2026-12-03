@@ -1,7 +1,7 @@
 // Package sleepreport follows, for the shell, lys-power's report on each
 // sleep, and tells the user once of every sleep that stayed shallow while
 // it drained the battery, with its drain rate and what kept it shallow or
-// woke it.
+// woke it, or that nothing counted woke it.
 package sleepreport
 
 import (
@@ -78,10 +78,7 @@ const shownBlockers = 3
 // Message is the notification on r, a sleep that drained the battery.
 func Message(r sleep.Report) (summary, body string) {
 	mw, _ := r.Drained()
-	lines := []string{i18n.T("battery-sleep-drained-body",
-		i18n.Str("watts", strconv.FormatFloat(float64(mw)/1000, 'f', 1, 64)),
-		i18n.Str("hours", strconv.FormatFloat(r.Asleep().Hours(), 'f', 1, 64)),
-		i18n.Str("percent", strconv.FormatFloat(r.DeepShare*100, 'f', 0, 64)))}
+	lines := []string{drained(r, mw)}
 	switch n := len(r.Blockers); {
 	case n > shownBlockers:
 		lines = append(lines, i18n.T("battery-sleep-blocked-more",
@@ -90,10 +87,27 @@ func Message(r sleep.Report) (summary, body string) {
 	case n > 0:
 		lines = append(lines, i18n.T("battery-sleep-blocked", i18n.Str("devices", strings.Join(r.Blockers, ", "))))
 	}
-	if len(r.WokenBy) > 0 {
-		lines = append(lines, i18n.T("battery-sleep-woken", i18n.Str("devices", strings.Join(r.WokenBy, ", "))))
+	switch r.Wake.Kind() {
+	case sleep.WakeNamed:
+		lines = append(lines, i18n.T("battery-sleep-woken", i18n.Str("devices", strings.Join(r.Wake.Sources(), ", "))))
+	case sleep.WakeUnaccounted:
+		lines = append(lines, i18n.T("battery-sleep-woken-unaccounted"))
 	}
 	return i18n.T("battery-sleep-drained"), strings.Join(lines, "\n")
+}
+
+// drained is the line on what r drew, which says the platform never entered
+// its deepest state where it never did.
+func drained(r sleep.Report, milliwatts uint64) string {
+	args := []i18n.Arg{
+		i18n.Str("watts", strconv.FormatFloat(float64(milliwatts)/1000, 'f', 1, 64)),
+		i18n.Str("hours", strconv.FormatFloat(r.Asleep().Hours(), 'f', 1, 64)),
+	}
+	share, _ := r.Depth.Share()
+	if r.Depth.Kind() == sleep.DepthNeverDeep {
+		return i18n.T("battery-sleep-never-deep-body", args...)
+	}
+	return i18n.T("battery-sleep-drained-body", append(args, i18n.Str("percent", strconv.FormatFloat(share*100, 'f', 0, 64)))...)
 }
 
 // Notifier posts a notification; desktopnotify's Sender is one.

@@ -11,7 +11,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -33,33 +32,160 @@ const (
 	Kept = 10
 )
 
-// Depth is how deeply a sleep slept.
-type Depth uint8
+// DepthKind is the verdict a sleep's deepest-state residency counter gives
+// on it.
+type DepthKind uint8
 
-// The depths. DepthUnmeasured is a sleep too short to judge, on a platform
-// without a residency counter, or one whose counter started over.
+// The kinds: DepthUnmeasured where the counter could not be read, and
+// otherwise how much of the sleep it moved over. DepthNeverDeep is a sleep
+// the counter did not move for at all: the platform stayed out of its
+// deepest state for the whole of it.
 const (
-	DepthUnmeasured Depth = iota + 1
-	DepthDeep
+	DepthUnmeasured DepthKind = iota
+	DepthNeverDeep
 	DepthShallow
+	DepthDeep
 )
 
-var depthNames = [...]string{DepthUnmeasured: "unmeasured", DepthDeep: "deep", DepthShallow: "shallow"}
+var depthNames = [...]string{DepthUnmeasured: "unmeasured", DepthNeverDeep: "never deep", DepthShallow: "shallow", DepthDeep: "deep"}
 
-func (d Depth) String() string {
-	if d < DepthUnmeasured || int(d) >= len(depthNames) {
-		return fmt.Sprintf("Depth(%d)", uint8(d))
+func (k DepthKind) String() string {
+	if int(k) >= len(depthNames) {
+		return fmt.Sprintf("DepthKind(%d)", uint8(k))
 	}
-	return depthNames[d]
+	return depthNames[k]
 }
 
-// ParseDepth reads a depth as String names it.
-func ParseDepth(s string) (Depth, error) {
-	i := slices.Index(depthNames[:], s)
-	if i < int(DepthUnmeasured) {
-		return 0, fmt.Errorf("sleep depth %q: want unmeasured, deep or shallow", s)
+// Depth is how deeply a sleep slept: its kind and, for a measured sleep,
+// the share of it the counter moved. Its zero value is a sleep the counter
+// could not measure.
+type Depth struct {
+	kind  DepthKind
+	share float64
+}
+
+// Unmeasured is the depth of a sleep whose residency counter could not be
+// read: none on the platform, one that started over, or a sleep too short
+// to judge.
+func Unmeasured() Depth { return Depth{} }
+
+// Measured is the depth of a sleep whose counter moved share of it, which
+// decides its kind: never deep where it did not move at all, shallow below
+// DeepShare and deep from it up.
+func Measured(share float64) Depth {
+	s := min(max(share, 0), 1)
+	switch {
+	case s >= DeepShare:
+		return Depth{kind: DepthDeep, share: s}
+	case s > 0:
+		return Depth{kind: DepthShallow, share: s}
 	}
-	return intconv.Must[Depth](i), nil
+	return Depth{kind: DepthNeverDeep}
+}
+
+// Kind is the depth's verdict.
+func (d Depth) Kind() DepthKind { return d.kind }
+
+// Share is the share of the sleep spent in the deepest state, and whether
+// the sleep was measured at all.
+func (d Depth) Share() (float64, bool) { return d.share, d.kind != DepthUnmeasured }
+
+func (d Depth) String() string { return d.kind.String() }
+
+// ParseDepth reads a depth as String names it, at share of the sleep in the
+// deepest state.
+func ParseDepth(name string, share float64) (Depth, error) {
+	if name == DepthUnmeasured.String() {
+		return Unmeasured(), nil
+	}
+	for _, k := range []DepthKind{DepthNeverDeep, DepthShallow, DepthDeep} {
+		if name == k.String() {
+			return Measured(share), nil
+		}
+	}
+	return Depth{}, fmt.Errorf("sleep depth %q: want unmeasured, never deep, shallow or deep", name)
+}
+
+// WakeKind is the verdict on what woke a sleep.
+type WakeKind uint8
+
+// The kinds: WakeUnread where the wakeup counts were not read, WakeUnnamed
+// where they read and no source's count rose, WakeNamed where sources rose,
+// and WakeUnaccounted where none rose while the platform never entered its
+// deepest state: the machine woke and no counted source explains it.
+const (
+	WakeUnread WakeKind = iota
+	WakeUnnamed
+	WakeNamed
+	WakeUnaccounted
+)
+
+var wakeNames = [...]string{WakeUnread: "unread", WakeUnnamed: "unnamed", WakeNamed: "named", WakeUnaccounted: "unaccounted"}
+
+func (k WakeKind) String() string {
+	if int(k) >= len(wakeNames) {
+		return fmt.Sprintf("WakeKind(%d)", uint8(k))
+	}
+	return wakeNames[k]
+}
+
+// Wake is what woke a sleep: the wakeup sources whose counts rose during it
+// and, where none did, whether that leaves the wake accounted for. Its zero
+// value is a sleep whose wakeup counts were not read, which claims nothing.
+type Wake struct {
+	kind    WakeKind
+	sources []string
+}
+
+// Woken is a wake of sources, the wakeup sources whose counts rose during
+// the sleep, most first; none of them is the unnamed wake.
+func Woken(sources ...string) Wake {
+	if len(sources) == 0 {
+		return Unnamed()
+	}
+	return Wake{kind: WakeNamed, sources: slices.Clone(sources)}
+}
+
+// Unnamed is a wake whose counts were read and no source's rose, which
+// names no source and claims no other.
+func Unnamed() Wake { return Wake{kind: WakeUnnamed} }
+
+// Unaccounted is a wake that no counted source explains, because none rose
+// while the platform never entered its deepest state: what a GPE storm
+// leaves behind.
+func Unaccounted() Wake { return Wake{kind: WakeUnaccounted} }
+
+// Kind is the wake's verdict.
+func (w Wake) Kind() WakeKind { return w.kind }
+
+// Sources are the wakeup sources whose counts rose during the sleep, most
+// first.
+func (w Wake) Sources() []string { return w.sources }
+
+func (w Wake) String() string { return w.kind.String() }
+
+func parseWake(name string, sources []string) (Wake, error) {
+	if name == "" {
+		if len(sources) == 0 {
+			return Wake{}, nil
+		}
+		return Woken(sources...), nil
+	}
+	for _, k := range []WakeKind{WakeUnread, WakeUnnamed, WakeNamed, WakeUnaccounted} {
+		if name != k.String() {
+			continue
+		}
+		switch {
+		case k == WakeNamed && len(sources) == 0:
+			return Wake{}, fmt.Errorf("a sleep reads %q and names no source", name)
+		case k == WakeNamed:
+			return Woken(sources...), nil
+		case len(sources) > 0:
+			return Wake{}, fmt.Errorf("a sleep woken by %v reads %q", sources, name)
+		}
+		return Wake{kind: k}, nil
+	}
+	return Wake{}, fmt.Errorf("sleep wake %q: want unread, unnamed, named or unaccounted", name)
 }
 
 // Drain is the battery power a sleep drew, when it is known: the sleep
@@ -76,19 +202,18 @@ func Drew(milliwatts uint64) Drain { return Drain{milliwatts: milliwatts, known:
 func (d Drain) Milliwatts() (uint64, bool) { return d.milliwatts, d.known }
 
 // Report is one sleep, from Slept until Woke, when the system woke or
-// went on to hibernate. DeepShare is the share of it spent in the deepest
-// idle state, meaningful unless Depth is DepthUnmeasured. Blockers are the
-// elements that kept the platform out of that state during it, WokenBy the
-// wakeup sources that fired during it, most first. Hibernated is how long
-// the system then stayed hibernated, none after a sleep that woke.
+// went on to hibernate. Depth is how deeply it slept, Blockers the elements
+// that kept the platform out of its deepest state during it, Wake what woke
+// it or, where nothing counted did, that no source accounts for it.
+// Hibernated is how long the system then stayed hibernated, none after a
+// sleep that woke.
 type Report struct {
 	Slept      time.Time
 	Woke       time.Time
 	Depth      Depth
-	DeepShare  float64
 	Drain      Drain
 	Blockers   []string
-	WokenBy    []string
+	Wake       Wake
 	Hibernated time.Duration
 }
 
@@ -99,7 +224,8 @@ func (r Report) Asleep() time.Duration { return r.Woke.Sub(r.Slept) }
 // stayed shallow while it drew on the battery.
 func (r Report) Drained() (milliwatts uint64, ok bool) {
 	mw, known := r.Drain.Milliwatts()
-	return mw, known && r.Depth == DepthShallow
+	share, measured := r.Depth.Share()
+	return mw, known && measured && share < DeepShare
 }
 
 // Wire is a report as it travels on the bus and is kept on disk, its
@@ -114,21 +240,27 @@ type Wire struct {
 	Blockers        []string
 	WokenBy         []string
 	Hibernated      int64
+	Wake            string
 }
 
 // ToWire is r on the wire.
 func ToWire(r Report) Wire {
 	mw, known := r.Drain.Milliwatts()
+	share, _ := r.Depth.Share()
 	return Wire{
-		Slept: r.Slept.UnixMicro(), Woke: r.Woke.UnixMicro(), Depth: r.Depth.String(), DeepShare: r.DeepShare,
-		DrainMilliwatts: mw, DrainKnown: known, Blockers: nonNil(r.Blockers), WokenBy: nonNil(r.WokenBy),
-		Hibernated: r.Hibernated.Microseconds(),
+		Slept: r.Slept.UnixMicro(), Woke: r.Woke.UnixMicro(), Depth: r.Depth.String(), DeepShare: share,
+		DrainMilliwatts: mw, DrainKnown: known, Blockers: nonNil(r.Blockers), WokenBy: nonNil(r.Wake.Sources()),
+		Hibernated: r.Hibernated.Microseconds(), Wake: r.Wake.Kind().String(),
 	}
 }
 
 // FromWire reads a report off the wire.
 func FromWire(w Wire) (Report, error) {
-	depth, err := ParseDepth(w.Depth)
+	depth, err := ParseDepth(w.Depth, w.DeepShare)
+	if err != nil {
+		return Report{}, err
+	}
+	wake, err := parseWake(w.Wake, w.WokenBy)
 	if err != nil {
 		return Report{}, err
 	}
@@ -146,7 +278,7 @@ func FromWire(w Wire) (Report, error) {
 		return Report{}, fmt.Errorf("sleep from %s: hibernated for %d µs, not a duration", slept, w.Hibernated)
 	}
 	r := Report{
-		Slept: slept, Woke: woke, Depth: depth, DeepShare: w.DeepShare, Blockers: orNil(w.Blockers), WokenBy: orNil(w.WokenBy),
+		Slept: slept, Woke: woke, Depth: depth, Blockers: orNil(w.Blockers), Wake: wake,
 		Hibernated: time.Duration(w.Hibernated) * time.Microsecond,
 	}
 	if w.DrainKnown {

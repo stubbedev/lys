@@ -304,10 +304,18 @@ platform's deepest-state residency (the ACPI LPIT counter
 Intel `pmc_core`'s `slp_s0_residency_usec` in debugfs), the battery's energy
 and the wakeup counts under `/sys/class/wakeup`; it reads them again as the
 system wakes. A sleep of at least ten minutes that spent less than 90% of its
-time in the deepest state is shallow; one that started and ended on battery
-has its drain, the energy it used divided by the time asleep. The devices that
+time in the deepest state is shallow; one whose counter did not move at all is
+not shallow because nobody measured it but because the platform never entered
+its deepest state for any of it, and the report says so. Only a sleep whose
+counter could not be read at all is unmeasured. One that started and ended on
+battery has its drain, the energy it used divided by the time asleep. The
+devices that
 woke the system are the wakeup sources that fired during the sleep, the most
-often first; on Intel platforms that have `pmc_core`'s `s0ix_blocker`
+often first; a sleep whose wakeup sources all stayed at zero while the
+platform never entered its deepest state woke with no accounted source, which
+is what a GPE storm that the kernel counts for nothing leaves behind, and the
+report says that instead of naming none. On Intel platforms that have
+`pmc_core`'s `s0ix_blocker`
 counters (Lunar Lake and later), the elements whose counters rose during the
 sleep are what kept it shallow, the most often first. `substate_requirements`'
 Status column is not read for this: it latches on every Package C10 entry,
@@ -353,7 +361,9 @@ The last ten sleeps are kept in `/var/lib/lys-power/sleeps`, printed by
 `lys-power status`, and published as the `Sleeps` property of
 `dev.stubbe.lys.Sleep1` on the system bus, which every user may read.
 lys-shell notifies once after each shallow sleep on battery with its drain
-and what kept it shallow or woke it; a good sleep raises nothing.
+and what kept it shallow or woke it, and says where nothing did that the
+platform never entered its deepest state or that the machine woke with no
+accounted source; a good sleep raises nothing.
 
 ## Wake sources
 

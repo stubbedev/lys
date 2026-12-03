@@ -109,7 +109,7 @@ func TestAShallowSleepIsMeasuredAcrossItAndKept(t *testing.T) {
 	}
 	waittest.Until(t, func() bool { return d.fake.Inhibitors.Load() == 1 }, "the inhibitor taken again for the next sleep")
 	kept, err := sleepcheck.Load(d.files.Reports)
-	if err != nil || len(kept) != 1 || kept[0].Depth != sleep.DepthShallow {
+	if err != nil || len(kept) != 1 || kept[0].Depth.Kind() != sleep.DepthShallow {
 		t.Errorf("kept %+v, %v", kept, err)
 	}
 }
@@ -222,7 +222,7 @@ func TestTheSuspendAfterAFailedHibernationIsReportedApart(t *testing.T) {
 	if mw, ok := got[0].Drained(); !ok || mw != 2400 || got[0].Asleep() != time.Hour || got[0].Hibernated != 0 {
 		t.Errorf("the first sleep reads %+v, want the hour shallow drawing 2400 mW, nothing hibernated", got[0])
 	}
-	if !got[1].Slept.Equal(again.At) || got[1].Asleep() != 2*time.Hour || got[1].Depth != sleep.DepthDeep || got[1].Hibernated != 0 {
+	if !got[1].Slept.Equal(again.At) || got[1].Asleep() != 2*time.Hour || got[1].Depth.Kind() != sleep.DepthDeep || got[1].Hibernated != 0 {
 		t.Errorf("the second sleep reads %+v, want the deep two hours from %s", got[1], again.At)
 	}
 	kept, err := sleepcheck.Load(d.files.Reports)

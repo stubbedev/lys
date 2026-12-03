@@ -26,8 +26,12 @@ func appendSleeps(out []byte, reports []sleep.Report, err error, loc *time.Locat
 
 func appendSleep(out []byte, r sleep.Report, loc *time.Location) []byte {
 	depth := r.Depth.String()
-	if r.Depth != sleep.DepthUnmeasured {
-		depth = fmt.Sprintf("%s, %.0f%% in the deepest state", depth, math.Floor(r.DeepShare*100))
+	switch r.Depth.Kind() {
+	case sleep.DepthDeep, sleep.DepthShallow:
+		share, _ := r.Depth.Share()
+		depth = fmt.Sprintf("%s, %.0f%% in the deepest state", depth, math.Floor(share*100))
+	case sleep.DepthNeverDeep:
+		depth = fmt.Sprintf("%s, the platform never entered the deepest state", depth)
 	}
 	out = fmt.Appendf(out, "  %s for %s: %s", r.Slept.In(loc).Format("2006-01-02 15:04"), r.Asleep().Round(time.Minute), depth)
 	if mw, ok := r.Drain.Milliwatts(); ok {
@@ -40,8 +44,11 @@ func appendSleep(out []byte, r sleep.Report, loc *time.Location) []byte {
 	if len(r.Blockers) > 0 {
 		out = fmt.Appendf(out, "    kept shallow by %s\n", strings.Join(r.Blockers, ", "))
 	}
-	if len(r.WokenBy) > 0 {
-		out = fmt.Appendf(out, "    woken by %s\n", strings.Join(r.WokenBy, ", "))
+	switch r.Wake.Kind() {
+	case sleep.WakeNamed:
+		out = fmt.Appendf(out, "    woken by %s\n", strings.Join(r.Wake.Sources(), ", "))
+	case sleep.WakeUnaccounted:
+		out = fmt.Appendf(out, "    woke with no accounted source\n")
 	}
 	return out
 }

@@ -104,25 +104,37 @@ func Assess(before, after Snapshot) sleep.Report {
 	r := sleep.Report{
 		Slept:    before.At.UTC().Truncate(time.Microsecond),
 		Woke:     after.At.UTC().Truncate(time.Microsecond),
-		Depth:    sleep.DepthUnmeasured,
 		Blockers: blockers(before, after),
-		WokenBy:  risen(before.Wakeups, after.Wakeups),
 	}
 	asleep := r.Asleep()
 	if asleep < sleep.MinSleep {
 		return r
 	}
 	if share, ok := deepShare(before.Residency, after.Residency, asleep); ok {
-		r.DeepShare = share
-		r.Depth = sleep.DepthShallow
-		if share >= sleep.DeepShare {
-			r.Depth = sleep.DepthDeep
-		}
+		r.Depth = sleep.Measured(share)
 	}
+	r.Wake = wake(before.Wakeups, after.Wakeups, r.Depth)
 	if before.OnBattery && after.OnBattery && before.Energy != nil && after.Energy != nil && *after.Energy <= *before.Energy {
 		r.Drain = sleep.Drew(drainMilliwatts(*before.Energy-*after.Energy, asleep))
 	}
 	return r
+}
+
+// wake is what woke the sleep whose wakeup counts went from before to after
+// while it slept at depth: the sources whose counts rose, or, where none did
+// and the platform never entered its deepest state, that no counted source
+// accounts for the wake.
+func wake(before, after map[string]uint64, depth sleep.Depth) sleep.Wake {
+	if before == nil {
+		return sleep.Wake{}
+	}
+	if sources := risen(before, after); len(sources) > 0 {
+		return sleep.Woken(sources...)
+	}
+	if depth.Kind() == sleep.DepthNeverDeep {
+		return sleep.Unaccounted()
+	}
+	return sleep.Unnamed()
 }
 
 func deepShare(before, after *Residency, asleep time.Duration) (float64, bool) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,14 +21,14 @@ var slept = time.Date(2026, 11, 20, 23, 0, 0, 0, time.UTC)
 
 func shallow() sleep.Report {
 	return sleep.Report{
-		Slept: slept, Woke: slept.Add(6 * time.Hour), Depth: sleep.DepthShallow, DeepShare: 0.3,
-		Drain: sleep.Drew(1400), Blockers: []string{"USB2PLL_OFF_STS"}, WokenBy: []string{"PNP0C0D:00"}, Hibernated: 150 * time.Minute,
+		Slept: slept, Woke: slept.Add(6 * time.Hour), Depth: sleep.Measured(0.3),
+		Drain: sleep.Drew(1400), Blockers: []string{"USB2PLL_OFF_STS"}, Wake: sleep.Woken("PNP0C0D:00"), Hibernated: 150 * time.Minute,
 	}
 }
 
 func TestTheSleepsAreReadAndEveryNewListAnnounced(t *testing.T) {
 	bus := dbustest.Start(t)
-	first := sleep.Report{Slept: slept.Add(-24 * time.Hour), Woke: slept.Add(-20 * time.Hour), Depth: sleep.DepthUnmeasured}
+	first := sleep.Report{Slept: slept.Add(-24 * time.Hour), Woke: slept.Add(-20 * time.Hour), Depth: sleep.Unmeasured()}
 	s, release, err := sleep.Serve(bus.Conn(t), []sleep.Report{first})
 	if err != nil {
 		t.Fatal(err)
@@ -69,22 +70,74 @@ func TestTheSleepsAreReadAndEveryNewListAnnounced(t *testing.T) {
 
 func TestAReportThatContradictsItselfIsRefused(t *testing.T) {
 	for name, w := range map[string]sleep.Wire{
-		"woke before it slept": {Slept: 10, Woke: 5, Depth: "deep"},
-		"unknown depth":        {Depth: "sound"},
-		"share above one":      {Depth: "deep", DeepShare: 1.5},
-		"an unknown drain":     {Depth: "deep", DrainMilliwatts: 300},
-		"hibernated backwards": {Depth: "deep", Hibernated: -1},
-		"hibernated for ages":  {Depth: "deep", Hibernated: math.MaxInt64},
+		"woke before it slept":            {Slept: 10, Woke: 5, Depth: "deep"},
+		"unknown depth":                   {Depth: "sound"},
+		"share above one":                 {Depth: "deep", DeepShare: 1.5},
+		"an unknown drain":                {Depth: "deep", DrainMilliwatts: 300},
+		"hibernated backwards":            {Depth: "deep", Hibernated: -1},
+		"hibernated for ages":             {Depth: "deep", Hibernated: math.MaxInt64},
+		"a named wake of no source":       {Depth: "deep", Wake: "named"},
+		"an unaccounted wake by a source": {Depth: "deep", Wake: "unaccounted", WokenBy: []string{"rtc0"}},
+		"an unknown wake":                 {Depth: "deep", Wake: "sound"},
 	} {
 		if r, err := sleep.FromWire(w); err == nil {
 			t.Errorf("%s: FromWire = %+v, want an error", name, r)
 		}
 	}
-	r, err := sleep.FromWire(sleep.ToWire(shallow()))
-	if err != nil || !reflect.DeepEqual(r, shallow()) {
-		t.Errorf("a report round trips as %+v, %v", r, err)
+	for _, r := range []sleep.Report{shallow(), {
+		Slept: slept, Woke: slept.Add(30 * time.Minute), Depth: sleep.Measured(0), Drain: sleep.Drew(2400), Wake: sleep.Unaccounted(),
+	}, {Slept: slept, Woke: slept.Add(30 * time.Minute), Depth: sleep.Unmeasured(), Wake: sleep.Unnamed()}} {
+		got, err := sleep.FromWire(sleep.ToWire(r))
+		if err != nil || !reflect.DeepEqual(got, r) {
+			t.Errorf("a report of %s %s round trips as %+v, %v; want %+v", r.Depth, r.Wake, got, err, r)
+		}
 	}
-	if _, err := sleep.ParseDepth("Depth(0)"); err == nil || !strings.Contains(err.Error(), "unmeasured, deep or shallow") {
+	if _, err := sleep.ParseDepth("DepthKind(9)", 0); err == nil || !strings.Contains(err.Error(), "unmeasured, never deep, shallow or deep") {
 		t.Errorf("ParseDepth of no depth = %v", err)
+	}
+}
+
+func TestADepthIsMeasuredFromTheShareTheCounterMoved(t *testing.T) {
+	for _, tc := range []struct {
+		share   float64
+		kind    sleep.DepthKind
+		printed string
+	}{
+		{0, sleep.DepthNeverDeep, "never deep"},
+		{0.5, sleep.DepthShallow, "shallow"},
+		{sleep.DeepShare, sleep.DepthDeep, "deep"},
+		{1, sleep.DepthDeep, "deep"},
+	} {
+		d := sleep.Measured(tc.share)
+		if d.Kind() != tc.kind || d.String() != tc.printed {
+			t.Errorf("a share of %v reads %s (%s), want %s", tc.share, d, d.Kind(), tc.printed)
+		}
+		if share, measured := d.Share(); !measured || share != tc.share {
+			t.Errorf("a share of %v reads back as %v (%v)", tc.share, share, measured)
+		}
+	}
+	if d := sleep.Unmeasured(); d.Kind() != sleep.DepthUnmeasured || d.String() != "unmeasured" {
+		t.Errorf("an unmeasured depth reads %s", d)
+	} else if share, measured := d.Share(); measured || share != 0 {
+		t.Errorf("an unmeasured depth reads a share of %v (%v), want none", share, measured)
+	}
+}
+
+func TestAWakeNamesItsSourcesOrThatNoneAreAccountedFor(t *testing.T) {
+	if w := sleep.Woken("rtc0", "PNP0C0D:00"); w.Kind() != sleep.WakeNamed || !slices.Equal(w.Sources(), []string{"rtc0", "PNP0C0D:00"}) {
+		t.Errorf("a wake of two sources reads %s as %v", w, w.Sources())
+	}
+	if w := sleep.Woken(); w.Kind() != sleep.WakeUnnamed || len(w.Sources()) != 0 {
+		t.Errorf("a wake of no source reads %s as %v, want unnamed", w, w.Sources())
+	}
+	if w := sleep.Unaccounted(); w.Kind() != sleep.WakeUnaccounted || len(w.Sources()) != 0 {
+		t.Errorf("an unaccounted wake reads %s as %v", w, w.Sources())
+	}
+	if w := sleep.Unnamed(); w.Kind() != sleep.WakeUnnamed {
+		t.Errorf("an unnamed wake reads %s", w)
+	}
+	var w sleep.Wake
+	if w.Kind() != sleep.WakeUnread {
+		t.Errorf("a sleep whose wakeup counts were not read reads a wake of %s, want unread", w)
 	}
 }

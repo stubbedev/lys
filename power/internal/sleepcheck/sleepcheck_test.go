@@ -25,7 +25,7 @@ func TestADeepSleepIsDeepWithItsDrainAndNothingToReport(t *testing.T) {
 	before := snap(slept, 1_000_000, 50_000_000)
 	after := snap(woke, 1_000_000+uint64((7*time.Hour+50*time.Minute).Microseconds()), 49_200_000)
 	r := Assess(before, after)
-	if r.Depth != sleep.DepthDeep {
+	if r.Depth.Kind() != sleep.DepthDeep {
 		t.Fatalf("a sleep 98%% in the deepest state is %s", r.Depth)
 	}
 	if mw, ok := r.Drain.Milliwatts(); !ok || mw != 100 {
@@ -47,14 +47,17 @@ func TestAShallowSleepOnBatteryIsReportedWithItsDrainRate(t *testing.T) {
 	before.S0ixBlocks = map[string]uint64{"XHCI_D3_STS": 40, "USB3_PLL_OFF_STS": 7, "CSE_PGD0_PG_STS": 3}
 	after.S0ixBlocks = map[string]uint64{"XHCI_D3_STS": 52, "USB3_PLL_OFF_STS": 7, "CSE_PGD0_PG_STS": 4, "pmc1/XHCI_D3_STS": 2}
 	r := Assess(before, after)
-	if r.Depth != sleep.DepthShallow || r.DeepShare != 0.25 {
-		t.Fatalf("a sleep a quarter in the deepest state is %s at %v", r.Depth, r.DeepShare)
+	if r.Depth.Kind() != sleep.DepthShallow {
+		t.Fatalf("a sleep a quarter in the deepest state is %s", r.Depth)
+	}
+	if share, measured := r.Depth.Share(); !measured || share != 0.25 {
+		t.Errorf("a sleep a quarter in the deepest state reads a share of %v (%v)", share, measured)
 	}
 	if mw, ok := r.Drained(); !ok || mw != 1500 {
 		t.Errorf("Drained = %d, %v; want 6 Wh over 4 h, 1500 mW", mw, ok)
 	}
-	if want := []string{"0000:00:14.0", "PNP0C0D:00", "rtc0"}; !slices.Equal(r.WokenBy, want) {
-		t.Errorf("woken by %v, want %v, the most often first", r.WokenBy, want)
+	if want := []string{"0000:00:14.0", "PNP0C0D:00", "rtc0"}; !slices.Equal(r.Wake.Sources(), want) {
+		t.Errorf("woken by %v, want %v, the most often first", r.Wake.Sources(), want)
 	}
 	if want := []string{"XHCI_D3_STS", "pmc1/XHCI_D3_STS", "CSE_PGD0_PG_STS"}; !slices.Equal(r.Blockers, want) {
 		t.Errorf("kept shallow by %v, want %v: the elements that blocked S0ix during the sleep, the most often first", r.Blockers, want)
@@ -103,11 +106,11 @@ func TestASuspendThenHibernateIsJudgedUpToTheHibernation(t *testing.T) {
 	if !r.Slept.Equal(slept) || !r.Woke.Equal(hibernated) || r.Asleep() != time.Hour || r.Hibernated != 160*time.Minute {
 		t.Errorf("slept %s to %s, then hibernated %s; want the hour of suspend, then 160 min hibernated", r.Slept, r.Woke, r.Hibernated)
 	}
-	if mw, ok := r.Drained(); !ok || mw != 2400 || r.Depth != sleep.DepthShallow || r.DeepShare != 0 {
-		t.Errorf("drained %d mW (%v) at %s, %v; want the suspend's 2.4 Wh over its hour, shallow", mw, ok, r.Depth, r.DeepShare)
+	if mw, ok := r.Drained(); !ok || mw != 2400 || r.Depth.Kind() != sleep.DepthNeverDeep {
+		t.Errorf("drained %d mW (%v) at %s, want the suspend's 2.4 Wh over its hour, its counter never moving", mw, ok, r.Depth)
 	}
-	if !slices.Equal(r.WokenBy, []string{"alarmtimer.0.auto"}) || !slices.Equal(r.Blockers, []string{"XHCI_D3_STS"}) {
-		t.Errorf("woken by %v, kept shallow by %v; want the suspend's", r.WokenBy, r.Blockers)
+	if !slices.Equal(r.Wake.Sources(), []string{"alarmtimer.0.auto"}) || !slices.Equal(r.Blockers, []string{"XHCI_D3_STS"}) {
+		t.Errorf("woken by %v, kept shallow by %v; want the suspend's", r.Wake.Sources(), r.Blockers)
 	}
 
 	plain := []sleep.Report{Assess(before, after)}
@@ -164,11 +167,11 @@ func TestTheSuspendAfterAFailedHibernationIsASleepOfItsOwn(t *testing.T) {
 	if mw, ok := first.Drained(); !ok || mw != 2400 {
 		t.Errorf("the first sleep drained %d mW (%v), want its own 2.4 Wh over its hour", mw, ok)
 	}
-	if !second.Slept.Equal(resuspended) || !second.Woke.Equal(woke) || second.Hibernated != 0 || second.Depth != sleep.DepthDeep {
+	if !second.Slept.Equal(resuspended) || !second.Woke.Equal(woke) || second.Hibernated != 0 || second.Depth.Kind() != sleep.DepthDeep {
 		t.Errorf("the second sleep is %s to %s at %s, hibernated %s; want the deep two hours after the failed attempt", second.Slept, second.Woke, second.Depth, second.Hibernated)
 	}
-	if mw, ok := second.Drain.Milliwatts(); !ok || mw != 100 || !slices.Equal(second.WokenBy, []string{"PNP0C0D:00"}) {
-		t.Errorf("the second sleep drew %d mW (%v), woken by %v; want 200 mWh over two hours and the lid alone", mw, ok, second.WokenBy)
+	if mw, ok := second.Drain.Milliwatts(); !ok || mw != 100 || !slices.Equal(second.Wake.Sources(), []string{"PNP0C0D:00"}) {
+		t.Errorf("the second sleep drew %d mW (%v), woken by %v; want 200 mWh over two hours and the lid alone", mw, ok, second.Wake.Sources())
 	}
 
 	late := again
@@ -184,7 +187,7 @@ func TestWhatCannotBeJudgedIsNeverReported(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		before, after Snapshot
-		depth         sleep.Depth
+		depth         sleep.DepthKind
 		drain         bool
 	}{
 		{"too short to judge", snap(slept, 0, 50_000_000), snap(slept.Add(sleep.MinSleep-time.Second), 0, 49_000_000), sleep.DepthUnmeasured, false},
@@ -202,7 +205,7 @@ func TestWhatCannotBeJudgedIsNeverReported(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := Assess(tc.before, tc.after)
-			if r.Depth != tc.depth {
+			if r.Depth.Kind() != tc.depth {
 				t.Errorf("depth %s, want %s", r.Depth, tc.depth)
 			}
 			if _, ok := r.Drain.Milliwatts(); ok != tc.drain {
@@ -212,6 +215,97 @@ func TestWhatCannotBeJudgedIsNeverReported(t *testing.T) {
 				t.Errorf("reported a drain of %d mW", mw)
 			}
 		})
+	}
+}
+
+func TestASleepItsResidencyCounterNeverMovedIsThePlatformStayingShallow(t *testing.T) {
+	before, after := snap(slept, 0, 50_000_000), snap(slept.Add(4*time.Hour), 0, 44_000_000)
+	r := Assess(before, after)
+	if r.Depth.Kind() != sleep.DepthNeverDeep {
+		t.Fatalf("a sleep the counter did not move for is %s, want never deep: the platform stayed shallow, which is measured", r.Depth)
+	}
+	if share, measured := r.Depth.Share(); !measured || share != 0 {
+		t.Errorf("the sleep reads a share of %v (%v), want the measured zero the counter moved", share, measured)
+	}
+	if mw, ok := r.Drained(); !ok || mw != 1500 {
+		t.Errorf("Drained = %d, %v; want the 6 Wh over 4 h a shallow sleep drew", mw, ok)
+	}
+}
+
+func TestASleepItsCounterMovedThroughReadsDeepOrShallow(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		share time.Duration
+		want  sleep.DepthKind
+	}{
+		{"all of it", 4 * time.Hour, sleep.DepthDeep},
+		{"a tenth of it", 24 * time.Minute, sleep.DepthShallow},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := Assess(snap(slept, 0, 50_000_000), snap(slept.Add(4*time.Hour), uint64(tc.share.Microseconds()), 49_000_000))
+			if r.Depth.Kind() != tc.want {
+				t.Errorf("a sleep %s in the deepest state reads %s, want %s", tc.share, r.Depth, tc.want)
+			}
+		})
+	}
+}
+
+func TestASleepWhoseCounterIsMissingOrStartsOverIsUnmeasured(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		before, after Snapshot
+	}{
+		{"no residency counter", Snapshot{At: slept, OnBattery: true}, snap(slept.Add(4*time.Hour), 1000, 49_000_000)},
+		{"a counter that started over", snap(slept, 9_000_000_000, 50_000_000), snap(slept.Add(4*time.Hour), 1000, 49_000_000)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := Assess(tc.before, tc.after)
+			if r.Depth.Kind() != sleep.DepthUnmeasured {
+				t.Errorf("%s reads %s, want unmeasured: nothing measured the sleep", tc.name, r.Depth)
+			}
+			if share, measured := r.Depth.Share(); measured || share != 0 {
+				t.Errorf("%s reads a share of %v (%v), want none", tc.name, share, measured)
+			}
+		})
+	}
+}
+
+func TestAWakeNoSourceAccountsForIsSaidSo(t *testing.T) {
+	before := snap(slept, 0, 50_000_000)
+	before.Wakeups = map[string]uint64{"PNP0C0D:00": 4}
+	after := snap(slept.Add(3*time.Hour), 0, 49_990_000)
+	after.Wakeups = map[string]uint64{"PNP0C0D:00": 4}
+	r := Assess(before, after)
+	if r.Wake.Kind() != sleep.WakeUnaccounted {
+		t.Fatalf("a sleep nothing counted woke and no deep state measured reads a wake of %s, want unaccounted", r.Wake)
+	}
+	if len(r.Wake.Sources()) != 0 {
+		t.Errorf("the unaccounted wake names %v, want no source", r.Wake.Sources())
+	}
+}
+
+func TestAWakeASourceNamesIsToldOfIt(t *testing.T) {
+	before := snap(slept, 0, 50_000_000)
+	before.Wakeups = map[string]uint64{"PNP0C0D:00": 4, "rtc0": 1}
+	after := snap(slept.Add(3*time.Hour), 0, 49_990_000)
+	after.Wakeups = map[string]uint64{"PNP0C0D:00": 4, "rtc0": 2}
+	if r := Assess(before, after); r.Wake.Kind() != sleep.WakeNamed || !slices.Equal(r.Wake.Sources(), []string{"rtc0"}) {
+		t.Errorf("a sleep rtc0 woke reads a wake of %s naming %v, want it named alone", r.Wake, r.Wake.Sources())
+	}
+}
+
+func TestAWakeWithNoSourceBeforeItsCountersWereReadIsNotAccountedFor(t *testing.T) {
+	before := snap(slept, 0, 50_000_000)
+	before.Wakeups = nil
+	if r := Assess(before, snap(slept.Add(3*time.Hour), 0, 49_990_000)); r.Wake.Kind() != sleep.WakeUnread {
+		t.Errorf("a sleep whose wakeup counts were not read before it reads a wake of %s, want unread", r.Wake)
+	}
+	deep := snap(slept.Add(3*time.Hour), uint64((3 * time.Hour).Microseconds()), 49_990_000)
+	if r := Assess(snap(slept, 0, 50_000_000), deep); r.Wake.Kind() != sleep.WakeUnnamed {
+		t.Errorf("a deep sleep no source woke reads a wake of %s, want unnamed and not unaccounted", r.Wake)
+	}
+	if r := Assess(snap(slept, 0, 50_000_000), snap(slept.Add(sleep.MinSleep-time.Second), 0, 49_990_000)); r.Wake.Kind() == sleep.WakeUnaccounted || len(r.Wake.Sources()) != 0 {
+		t.Errorf("a sleep too short to judge reads a wake of %s, want neither a source nor an unaccounted wake", r.Wake)
 	}
 }
 

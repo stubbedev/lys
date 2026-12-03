@@ -23,7 +23,7 @@ var slept = time.Date(2026, 11, 20, 23, 0, 0, 0, time.UTC)
 
 func night(day int, depth sleep.Depth, drain sleep.Drain) sleep.Report {
 	from := slept.Add(time.Duration(day) * 24 * time.Hour)
-	return sleep.Report{Slept: from, Woke: from.Add(8 * time.Hour), Depth: depth, DeepShare: 0.4, Drain: drain}
+	return sleep.Report{Slept: from, Woke: from.Add(8 * time.Hour), Depth: depth, Drain: drain}
 }
 
 type sent struct{ summary, body string }
@@ -94,10 +94,10 @@ func noSend(t *testing.T, n *notifier) {
 }
 
 func TestAShallowSleepThatDrainedTheBatteryIsToldOfOnce(t *testing.T) {
-	old := night(0, sleep.DepthShallow, sleep.Drew(2000))
+	old := night(0, sleep.Measured(0.4), sleep.Drew(2000))
 	r, m := start(t, []sleep.Report{old})
-	bad := night(1, sleep.DepthShallow, sleep.Drew(1400))
-	bad.Blockers, bad.WokenBy = []string{"USB2PLL_OFF_STS"}, []string{"PNP0C0D:00", "rtc0"}
+	bad := night(1, sleep.Measured(0.4), sleep.Drew(1400))
+	bad.Blockers, bad.Wake = []string{"USB2PLL_OFF_STS"}, sleep.Woken("PNP0C0D:00", "rtc0")
 	r.publish(t, []sleep.Report{old, bad})
 	got := waittest.For(t, r.n.sent, "the notification")
 	if got.summary != i18n.T("battery-sleep-drained") {
@@ -119,9 +119,9 @@ func TestAShallowSleepThatDrainedTheBatteryIsToldOfOnce(t *testing.T) {
 
 func TestAGoodOrUnjudgedSleepRaisesNothing(t *testing.T) {
 	r, _ := start(t, nil)
-	deep := night(0, sleep.DepthDeep, sleep.Drew(90))
-	onAC := night(1, sleep.DepthShallow, sleep.Drain{})
-	unmeasured := night(2, sleep.DepthUnmeasured, sleep.Drew(3000))
+	deep := night(0, sleep.Measured(1), sleep.Drew(90))
+	onAC := night(1, sleep.Measured(0.4), sleep.Drain{})
+	unmeasured := night(2, sleep.Unmeasured(), sleep.Drew(3000))
 	r.publish(t, []sleep.Report{deep})
 	r.publish(t, []sleep.Report{deep, onAC})
 	r.publish(t, []sleep.Report{deep, onAC, unmeasured})
@@ -130,7 +130,7 @@ func TestAGoodOrUnjudgedSleepRaisesNothing(t *testing.T) {
 
 func TestTheFirstReportsAreNotNews(t *testing.T) {
 	var seen sleepreport.Seen
-	bad := night(0, sleep.DepthShallow, sleep.Drew(1400))
+	bad := night(0, sleep.Measured(0.4), sleep.Drew(1400))
 	seen, told := seen.Step([]sleep.Report{bad})
 	if len(told) != 0 {
 		t.Fatalf("a sleep from before the shell started was told of: %+v", told)
@@ -138,7 +138,7 @@ func TestTheFirstReportsAreNotNews(t *testing.T) {
 	if _, told := seen.Step([]sleep.Report{bad}); len(told) != 0 {
 		t.Errorf("the same sleep was told of again: %+v", told)
 	}
-	later := night(1, sleep.DepthShallow, sleep.Drew(1400))
+	later := night(1, sleep.Measured(0.4), sleep.Drew(1400))
 	if _, told := seen.Step([]sleep.Report{bad, later}); len(told) != 1 || !told[0].Slept.Equal(later.Slept) {
 		t.Errorf("a new sleep that drained is told alone: %+v", told)
 	}
@@ -157,7 +157,7 @@ func split(day int, first, second sleep.Report) (sleep.Report, sleep.Report) {
 }
 
 func TestEveryReportPublishedTogetherIsJudgedOnItsOwn(t *testing.T) {
-	old := night(0, sleep.DepthDeep, sleep.Drew(90))
+	old := night(0, sleep.Measured(1), sleep.Drew(90))
 	var seen sleepreport.Seen
 	seen, _ = seen.Step([]sleep.Report{old})
 	cases := []struct {
@@ -165,9 +165,9 @@ func TestEveryReportPublishedTogetherIsJudgedOnItsOwn(t *testing.T) {
 		first, second sleep.Report
 		want          int
 	}{
-		{"the long first stretch drained", night(0, sleep.DepthShallow, sleep.Drew(1400)), night(0, sleep.DepthDeep, sleep.Drew(90)), 1},
-		{"both drained", night(0, sleep.DepthShallow, sleep.Drew(1400)), night(0, sleep.DepthShallow, sleep.Drew(1200)), 2},
-		{"neither drained", night(0, sleep.DepthDeep, sleep.Drew(90)), night(0, sleep.DepthShallow, sleep.Drain{}), 0},
+		{"the long first stretch drained", night(0, sleep.Measured(0.4), sleep.Drew(1400)), night(0, sleep.Measured(1), sleep.Drew(90)), 1},
+		{"both drained", night(0, sleep.Measured(0.4), sleep.Drew(1400)), night(0, sleep.Measured(0.4), sleep.Drew(1200)), 2},
+		{"neither drained", night(0, sleep.Measured(1), sleep.Drew(90)), night(0, sleep.Measured(0.4), sleep.Drain{}), 0},
 	}
 	for _, c := range cases {
 		first, second := split(1, c.first, c.second)
@@ -185,9 +185,9 @@ func TestEveryReportPublishedTogetherIsJudgedOnItsOwn(t *testing.T) {
 }
 
 func TestAFailedHibernationsTwoReportsAreBothToldOfOnce(t *testing.T) {
-	old := night(0, sleep.DepthDeep, sleep.Drew(90))
+	old := night(0, sleep.Measured(1), sleep.Drew(90))
 	r, m := start(t, []sleep.Report{old})
-	first, second := split(1, night(0, sleep.DepthShallow, sleep.Drew(1400)), night(0, sleep.DepthShallow, sleep.Drew(1200)))
+	first, second := split(1, night(0, sleep.Measured(0.4), sleep.Drew(1400)), night(0, sleep.Measured(0.4), sleep.Drew(1200)))
 	r.publish(t, []sleep.Report{old, first, second})
 	for _, want := range []sleep.Report{first, second} {
 		got := waittest.For(t, r.n.sent, "a notification")
@@ -203,8 +203,36 @@ func TestAFailedHibernationsTwoReportsAreBothToldOfOnce(t *testing.T) {
 	noSend(t, r.n)
 }
 
+func TestASleepThePlatformNeverEnteredDeepInSaysSo(t *testing.T) {
+	r := night(0, sleep.Measured(0), sleep.Drew(1400))
+	_, body := sleepreport.Message(r)
+	want := i18n.T("battery-sleep-never-deep-body", i18n.Str("watts", "1.4"), i18n.Str("hours", "8.0"))
+	if body != want {
+		t.Errorf("body %q, want %q: a platform that never entered a deep state was measured, not unmeasured", body, want)
+	}
+}
+
+func TestAWakeNoSourceAccountsForIsToldOf(t *testing.T) {
+	named := night(0, sleep.Measured(0.4), sleep.Drew(1400))
+	named.Wake = sleep.Woken("PNP0C0D:00")
+	if _, body := sleepreport.Message(named); !strings.HasSuffix(body, i18n.T("battery-sleep-woken", i18n.Str("devices", "PNP0C0D:00"))) {
+		t.Errorf("a sleep the lid woke reads %q, want it to name the lid", body)
+	}
+	unaccounted := night(1, sleep.Measured(0), sleep.Drew(1400))
+	unaccounted.Wake = sleep.Unaccounted()
+	if _, body := sleepreport.Message(unaccounted); !strings.HasSuffix(body, i18n.T("battery-sleep-woken-unaccounted")) {
+		t.Errorf("a sleep no counted source woke reads %q, want it to say so", body)
+	}
+	unnamed := night(2, sleep.Measured(0.4), sleep.Drew(1400))
+	unnamed.Wake = sleep.Unnamed()
+	if _, body := sleepreport.Message(unnamed); body != i18n.T("battery-sleep-drained-body",
+		i18n.Str("watts", "1.4"), i18n.Str("hours", "8.0"), i18n.Str("percent", "40")) {
+		t.Errorf("a sleep no source names itself reads %q, want only its drain", body)
+	}
+}
+
 func TestManyBlockersAreBoundedAndCounted(t *testing.T) {
-	r := night(0, sleep.DepthShallow, sleep.Drew(1400))
+	r := night(0, sleep.Measured(0.4), sleep.Drew(1400))
 	r.Blockers = []string{"XHCI_D3_STS", "USB3_PLL_OFF_STS", "CSE_PGD0_PG_STS", "AON3_OFF_STS", "PSF0"}
 	_, body := sleepreport.Message(r)
 	want := i18n.T("battery-sleep-blocked-more", i18n.Str("devices", "XHCI_D3_STS, USB3_PLL_OFF_STS, CSE_PGD0_PG_STS"), i18n.Str("more", "2"))
