@@ -278,21 +278,21 @@ const (
 	AnimationNone AnimationType = "none"
 	// Cross-fade opacity in and out.
 	AnimationFade AnimationType = "fade"
-	// Slide in from / out to the top edge.
+	// Slide up, in from / out to the bottom edge.
 	AnimationSlideUp AnimationType = "slide-up"
-	// Slide in from / out to the bottom edge.
+	// Slide down, in from / out to the top edge.
 	AnimationSlideDown AnimationType = "slide-down"
-	// Slide in from / out to the left edge.
+	// Slide left, in from / out to the right edge.
 	AnimationSlideLeft AnimationType = "slide-left"
-	// Slide in from / out to the right edge.
+	// Slide right, in from / out to the left edge.
 	AnimationSlideRight AnimationType = "slide-right"
-	// Slide in from / out to the top edge with a rotating swing.
+	// Slide up with a rotating swing, in from / out to the bottom edge.
 	AnimationSwingUp AnimationType = "swing-up"
-	// Slide in from / out to the bottom edge with a rotating swing.
+	// Slide down with a rotating swing, in from / out to the top edge.
 	AnimationSwingDown AnimationType = "swing-down"
-	// Slide in from / out to the left edge with a rotating swing.
+	// Slide left with a rotating swing, in from / out to the right edge.
 	AnimationSwingLeft AnimationType = "swing-left"
-	// Slide in from / out to the right edge with a rotating swing.
+	// Slide right with a rotating swing, in from / out to the left edge.
 	AnimationSwingRight AnimationType = "swing-right"
 	// Scale in from a shrunken state with an elastic overshoot, then settle.
 	AnimationBounce AnimationType = "bounce"

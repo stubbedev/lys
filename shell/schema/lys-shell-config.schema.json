@@ -37,42 +37,42 @@
         },
         {
           "const": "slide-up",
-          "description": "Slide in from / out to the top edge.",
+          "description": "Slide up, in from / out to the bottom edge.",
           "type": "string"
         },
         {
           "const": "slide-down",
-          "description": "Slide in from / out to the bottom edge.",
+          "description": "Slide down, in from / out to the top edge.",
           "type": "string"
         },
         {
           "const": "slide-left",
-          "description": "Slide in from / out to the left edge.",
+          "description": "Slide left, in from / out to the right edge.",
           "type": "string"
         },
         {
           "const": "slide-right",
-          "description": "Slide in from / out to the right edge.",
+          "description": "Slide right, in from / out to the left edge.",
           "type": "string"
         },
         {
           "const": "swing-up",
-          "description": "Slide in from / out to the top edge with a rotating swing.",
+          "description": "Slide up with a rotating swing, in from / out to the bottom edge.",
           "type": "string"
         },
         {
           "const": "swing-down",
-          "description": "Slide in from / out to the bottom edge with a rotating swing.",
+          "description": "Slide down with a rotating swing, in from / out to the top edge.",
           "type": "string"
         },
         {
           "const": "swing-left",
-          "description": "Slide in from / out to the left edge with a rotating swing.",
+          "description": "Slide left with a rotating swing, in from / out to the right edge.",
           "type": "string"
         },
         {
           "const": "swing-right",
-          "description": "Slide in from / out to the right edge with a rotating swing.",
+          "description": "Slide right with a rotating swing, in from / out to the left edge.",
           "type": "string"
         },
         {
@@ -122,42 +122,42 @@
         },
         {
           "const": "slide-up",
-          "description": "Slide in from / out to the top edge.",
+          "description": "Slide up, in from / out to the bottom edge.",
           "type": "string"
         },
         {
           "const": "slide-down",
-          "description": "Slide in from / out to the bottom edge.",
+          "description": "Slide down, in from / out to the top edge.",
           "type": "string"
         },
         {
           "const": "slide-left",
-          "description": "Slide in from / out to the left edge.",
+          "description": "Slide left, in from / out to the right edge.",
           "type": "string"
         },
         {
           "const": "slide-right",
-          "description": "Slide in from / out to the right edge.",
+          "description": "Slide right, in from / out to the left edge.",
           "type": "string"
         },
         {
           "const": "swing-up",
-          "description": "Slide in from / out to the top edge with a rotating swing.",
+          "description": "Slide up with a rotating swing, in from / out to the bottom edge.",
           "type": "string"
         },
         {
           "const": "swing-down",
-          "description": "Slide in from / out to the bottom edge with a rotating swing.",
+          "description": "Slide down with a rotating swing, in from / out to the top edge.",
           "type": "string"
         },
         {
           "const": "swing-left",
-          "description": "Slide in from / out to the left edge with a rotating swing.",
+          "description": "Slide left with a rotating swing, in from / out to the right edge.",
           "type": "string"
         },
         {
           "const": "swing-right",
-          "description": "Slide in from / out to the right edge with a rotating swing.",
+          "description": "Slide right with a rotating swing, in from / out to the left edge.",
           "type": "string"
         },
         {

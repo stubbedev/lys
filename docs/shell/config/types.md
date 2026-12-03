@@ -36,14 +36,14 @@ notifications). Driven per frame by the custom revealer
 |---|---|
 | `"none"` | No transition; surfaces appear and disappear instantly. |
 | `"fade"` | Cross-fade opacity in and out. |
-| `"slide-up"` | Slide in from / out to the top edge. |
-| `"slide-down"` | Slide in from / out to the bottom edge. |
-| `"slide-left"` | Slide in from / out to the left edge. |
-| `"slide-right"` | Slide in from / out to the right edge. |
-| `"swing-up"` | Slide in from / out to the top edge with a rotating swing. |
-| `"swing-down"` | Slide in from / out to the bottom edge with a rotating swing. |
-| `"swing-left"` | Slide in from / out to the left edge with a rotating swing. |
-| `"swing-right"` | Slide in from / out to the right edge with a rotating swing. |
+| `"slide-up"` | Slide up, in from / out to the bottom edge. |
+| `"slide-down"` | Slide down, in from / out to the top edge. |
+| `"slide-left"` | Slide left, in from / out to the right edge. |
+| `"slide-right"` | Slide right, in from / out to the left edge. |
+| `"swing-up"` | Slide up with a rotating swing, in from / out to the bottom edge. |
+| `"swing-down"` | Slide down with a rotating swing, in from / out to the top edge. |
+| `"swing-left"` | Slide left with a rotating swing, in from / out to the right edge. |
+| `"swing-right"` | Slide right with a rotating swing, in from / out to the left edge. |
 | `"bounce"` | Scale in from a shrunken state with an elastic overshoot, then settle. |
 | `"genie"` | Suck in toward / out to the surface's anchored edge (macOS "genie" minimize, approximated with an affine scale-and-slide). Auto-orients to the edge the surface sits on. |
 | `"zoom"` | Scale in smoothly from the center with no overshoot. |
@@ -61,14 +61,14 @@ notifications). Driven per frame by the custom revealer
 |---|---|
 | `"none"` | No transition; surfaces appear and disappear instantly. |
 | `"fade"` | Cross-fade opacity in and out. |
-| `"slide-up"` | Slide in from / out to the top edge. |
-| `"slide-down"` | Slide in from / out to the bottom edge. |
-| `"slide-left"` | Slide in from / out to the left edge. |
-| `"slide-right"` | Slide in from / out to the right edge. |
-| `"swing-up"` | Slide in from / out to the top edge with a rotating swing. |
-| `"swing-down"` | Slide in from / out to the bottom edge with a rotating swing. |
-| `"swing-left"` | Slide in from / out to the left edge with a rotating swing. |
-| `"swing-right"` | Slide in from / out to the right edge with a rotating swing. |
+| `"slide-up"` | Slide up, in from / out to the bottom edge. |
+| `"slide-down"` | Slide down, in from / out to the top edge. |
+| `"slide-left"` | Slide left, in from / out to the right edge. |
+| `"slide-right"` | Slide right, in from / out to the left edge. |
+| `"swing-up"` | Slide up with a rotating swing, in from / out to the bottom edge. |
+| `"swing-down"` | Slide down with a rotating swing, in from / out to the top edge. |
+| `"swing-left"` | Slide left with a rotating swing, in from / out to the right edge. |
+| `"swing-right"` | Slide right with a rotating swing, in from / out to the left edge. |
 | `"bounce"` | Scale in from a shrunken state with an elastic overshoot, then settle. |
 | `"genie"` | Suck in toward / out to the surface's anchored edge (macOS "genie" minimize, approximated with an affine scale-and-slide). Auto-orients to the edge the surface sits on. |
 | `"zoom"` | Scale in smoothly from the center with no overshoot. |
