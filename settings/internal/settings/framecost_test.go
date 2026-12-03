@@ -380,21 +380,32 @@ func TestScrollAndSwitchFramesDoBoundedWork(t *testing.T) {
 	}
 }
 
+// firstViewShare is the most of a page's widgets the first frame of a
+// switch to it builds, in hundredths.
+const firstViewShare = 90
+
 // The first frame of a switch to a page built for it styles and
-// arranges what its view shows, not the whole page (#523): the page's
-// lazy columns hold back what lies past the view, which the frames
-// after lay out, leaving no shown row without its place once the window
-// settles. Budgets are 1.2x the counts measured at the owner's laptop
-// size, where the whole pages took 1,071 and 1,071 (wm-binds) and 1,717
-// and 1,029 (bar).
+// arranges what its view shows, not the whole page (#523), and builds
+// the sections that view meets, the rest landing over the frames after
+// it (#577): the page's lazy columns hold back what lies past the view,
+// which those frames lay out, leaving no shown row without its place and
+// nothing left to build once the window settles. Budgets are 1.2x the
+// counts measured at the owner's laptop size, where the whole pages took
+// 1,071 and 1,071 (wm-binds) and 1,717 and 1,029 (bar); a first frame may
+// build at most nine tenths of the page's widgets, the rest of it, the
+// section it does not reach and the links after it, landing after.
 func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	for _, page := range []struct {
 		id                 string
 		restyles, arranges int
 	}{{"wm-binds", 582, 576}, {"bar", 1254, 448}} {
+		settle(t, d)
+		win.drop(page.id)
+		shown := widget.WidgetCount(win.root)
 		d.input(func() { win.navigate(page.id) })
 		d.frame(t)
+		built, first := widget.WidgetCount(win.root)-shown, widget.WidgetCount(win.page)
 		if got := widget.RestyleCount(win.page); got > page.restyles {
 			t.Errorf("the first frame of %s styled %d widgets, want what its view shows, at most %d", page.id, got, page.restyles)
 		}
@@ -402,6 +413,13 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 			t.Errorf("the first frame of %s arranged %d widgets, want what its view shows, at most %d", page.id, got, page.arranges)
 		}
 		settle(t, d)
+		whole := widget.WidgetCount(win.page)
+		if got, limit := built, whole*firstViewShare/100; got > limit {
+			t.Errorf("the first frame of %s built %d widgets, want at most %d of the page's %d, the rest landing after it", page.id, got, limit, whole)
+		}
+		if first >= whole {
+			t.Errorf("the first frame of %s held nothing back: it built %d of the page's %d widgets", page.id, first, whole)
+		}
 		for _, r := range win.page.rows {
 			if widget.IsVisible(r) && r.Bounds().Empty() {
 				t.Errorf("%s's row %s has no place once the window settled", page.id, r.path)

@@ -788,6 +788,17 @@ func MeasureCount(root Widget) int {
 	return sumNodes(root, func(n *node) int { return n.measureMisses })
 }
 
+// WidgetCount is how many widgets root's tree holds: the widgets a frame
+// built, read before and after it.
+func WidgetCount(root Widget) int { return sumNodes(root, func(*node) int { return 1 }) }
+
+// Hosted reports whether a host shows root's tree, and so whether the
+// frames after a layout of it run.
+func Hosted(root Widget) bool {
+	n := nodeOf(root)
+	return n != nil && n.hosted()
+}
+
 // RestyleCount is how many times root's widgets computed their style,
 // shared or cascaded: the styling work a frame gate counts, read before
 // and after the frame.

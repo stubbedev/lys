@@ -77,7 +77,8 @@ func launcherModeListRow() rowSpec {
 }
 
 // launcherModeList is the modes, then the selected one's name and
-// options under them across the card's width.
+// options under them across the card's width. A mode's options are built
+// the first time its mode shows, so the page holds the others as places.
 type launcherModeList struct {
 	*widget.Box
 	k        *kit
@@ -90,6 +91,7 @@ type launcherModeList struct {
 	name     *widget.Entry
 	state    *cardState
 	groups   [][]*fieldRow
+	built    []bool
 	rows     []*fieldRow
 	syncing  bool
 }
@@ -115,16 +117,8 @@ func newLauncherModeList(k *kit, modes, names slot) *launcherModeList {
 	c.options.Append(c.title, false)
 	c.options.Append(nameRow, false)
 	c.options.Append(c.state.lone(), false)
-	for _, o := range launcherModeOptions {
-		group := make([]*fieldRow, len(o.rows))
-		for i, rs := range o.rows {
-			row := newFieldRow(k, k.store, rs)
-			group[i] = row
-			c.options.Append(row, false)
-		}
-		c.groups = append(c.groups, group)
-		c.rows = append(c.rows, group...)
-	}
+	c.groups = make([][]*fieldRow, len(launcherModeOptions))
+	c.built = make([]bool, len(launcherModeOptions))
 	c.Append(c.list, false)
 	c.Append(c.options, false)
 	c.refresh()
@@ -133,12 +127,66 @@ func newLauncherModeList(k *kit, modes, names slot) *launcherModeList {
 
 func (c *launcherModeList) nestedRows() []*fieldRow { return c.rows }
 
+// nestedSpecs are the rows of every mode's options, in the order the
+// page numbers them.
+func (c *launcherModeList) nestedSpecs() []rowSpec {
+	var out []rowSpec
+	for _, o := range launcherModeOptions {
+		out = append(out, o.rows...)
+	}
+	return out
+}
+
 func (c *launcherModeList) showsNested() bool { return true }
+
+// buildNested builds the options of the mode the i-th of nestedSpecs
+// belongs to, shows that mode and returns the row.
+func (c *launcherModeList) buildNested(i int) *fieldRow {
+	at := 0
+	for g, o := range launcherModeOptions {
+		if i < at+len(o.rows) {
+			c.selected = o.modes[0]
+			c.build(g)
+			c.refresh()
+			return c.groups[g][i-at]
+		}
+		at += len(o.rows)
+	}
+	return nil
+}
+
+// build builds the modes of the g-th group's options the first time one
+// of them shows.
+func (c *launcherModeList) build(g int) {
+	if c.built[g] {
+		return
+	}
+	rows := make([]*fieldRow, len(launcherModeOptions[g].rows))
+	for i, rs := range launcherModeOptions[g].rows {
+		rows[i] = newFieldRow(c.k, c.k.store, rs)
+	}
+	c.groups[g], c.built[g] = rows, true
+	for _, row := range rows {
+		c.options.Append(row, false)
+		c.rows = append(c.rows, row)
+	}
+}
+
+// groupOf is the group of options the mode shows, -1 for a mode with
+// none.
+func groupOf(mode string) int {
+	for i, o := range launcherModeOptions {
+		if slices.Contains(o.modes, mode) {
+			return i
+		}
+	}
+	return -1
+}
 
 // showNested selects the mode whose options row is.
 func (c *launcherModeList) showNested(row *fieldRow) {
-	for i, group := range c.groups {
-		if slices.Contains(group, row) {
+	for i := range launcherModeOptions {
+		if c.built[i] && slices.Contains(c.groups[i], row) {
 			c.selected = launcherModeOptions[i].modes[0]
 			c.refresh()
 			return
@@ -182,6 +230,9 @@ func (c *launcherModeList) refresh() {
 		at, c.selected = 0, entries[0].value
 		entries = c.refreshList()
 	}
+	if g := groupOf(c.selected); g >= 0 {
+		c.build(g)
+	}
 	c.title.SetTitle(entries[at].label)
 	c.syncing = true
 	name, _ := c.displayNames()[c.selected].(string)
@@ -192,6 +243,9 @@ func (c *launcherModeList) refresh() {
 	c.name.SetPlaceholder(c.selected)
 	shown := false
 	for i, o := range launcherModeOptions {
+		if !c.built[i] {
+			continue
+		}
 		mine := slices.Contains(o.modes, c.selected)
 		shown = shown || mine
 		for _, row := range c.groups[i] {

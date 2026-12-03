@@ -245,9 +245,13 @@ func (w *window) built(id string) (*builtPage, bool) {
 	return p, true
 }
 
-// build builds the page at the styling scale in use.
+// build builds the page at the styling scale in use, its sections across
+// the frames the window draws when a host shows its tree, so a switch to
+// a page the window does not keep shows its first view in the frame that
+// picks it.
 func (w *window) build(spec pageSpec) *builtPage {
-	return &builtPage{settingsPage: buildPage(w.k, spec), scale: w.k.store.svc.Config().Styling.Scale}
+	page := buildPageIn(w.k, spec, widget.Hosted(w.root))
+	return &builtPage{settingsPage: page, scale: w.k.store.svc.Config().Styling.Scale}
 }
 
 // dropPastKeeping drops every page but the open one, the pages built
@@ -261,11 +265,20 @@ func (w *window) dropPastKeeping() {
 		leaving = kept[n-2]
 	}
 	for _, id := range slices.Sorted(maps.Keys(w.pages)) {
-		if id == w.pageID || id == leaving || slices.Contains(w.ahead[:], id) || slices.Contains(kept, id) && !w.live[id] {
+		if id == w.pageID || id == leaving || slices.Contains(w.ahead[:], id) || slices.Contains(kept, id) && !w.isLive(id) {
 			continue
 		}
 		w.drop(id)
 	}
+}
+
+// isLive reports whether the page id holds what runs while it shows,
+// which no page but the open one keeps, nor holds built ahead.
+func (w *window) isLive(id string) bool {
+	if p, ok := w.pages[id]; ok {
+		return p.live
+	}
+	return w.live[id]
 }
 
 // drop removes the page from the stack and from the pages shown and
@@ -310,7 +323,7 @@ func (w *window) highlight(id string, on bool) {
 // live page is not built ahead, nor kept for it. "" builds nothing.
 func (w *window) buildAhead(slot aheadSlot, id string) {
 	w.ahead[slot] = ""
-	if id != "" && !w.live[id] {
+	if id != "" && !w.isLive(id) {
 		if p, ok := w.built(id); ok && !p.live {
 			w.ahead[slot] = id
 		}

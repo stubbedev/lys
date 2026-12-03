@@ -740,7 +740,7 @@ func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 		units.SetText(pv.units)
 	}
 	async(k, func() localesListing {
-		locales, err := readInstalledLocales()
+		locales, err := k.locales().get()
 		return localesListing{locales, err}
 	}, func(l localesListing) {
 		if l.err != nil {
@@ -783,7 +783,7 @@ func regionFooter(k *kit) widget.Widget {
 	}
 	formats, showPreview := regionFormats(k, lang)
 	p.open(func(context.Context, sysService) (any, error) {
-		locales, err := readInstalledLocales()
+		locales, err := k.locales().get()
 		return regionLists{locales: locales, keymaps: systemHost.consoleKeymaps()}, err
 	}, func(extra any) {
 		lists, _ := extra.(regionLists)

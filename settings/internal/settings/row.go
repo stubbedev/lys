@@ -58,6 +58,7 @@ type kit struct {
 	// to it settled.
 	wm         *wmBackend
 	installed  *installedCache
+	listed     *listedLocales
 	builds     int
 	wmReadIn   int
 	onWMChange func()

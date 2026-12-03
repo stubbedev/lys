@@ -214,7 +214,9 @@ func withKey(key string) rowOpt { return func(r *rowSpec) { r.key = key } }
 func withEditor(e editorFunc) rowOpt { return func(r *rowSpec) { r.editor = e } }
 
 // settingsPage is SettingsPage: the header and the sections in a
-// scroll, refreshing its rows when the config changes.
+// scroll, refreshing its rows when the config changes. Its sections land
+// as the layout of the page reaches them (pending.go), so the frame that
+// shows it builds what its first view meets.
 type settingsPage struct {
 	*widget.Scroll
 	rows    []*fieldRow
@@ -229,11 +231,24 @@ type settingsPage struct {
 	// a device, a tick), which must not run on while it is hidden.
 	live      bool
 	k         *kit
-	sections  []sectionCondition
-	advanced  []foldedSection
+	sections  []*sectionCondition
+	advanced  []*foldedSection
 	dependent []dependentRow
 	extras    []configWatcher
 	pointers  *pointerStrip
+	// widths is the page's shared item widths, which the rows of every
+	// section join, built now or later.
+	widths *widget.ItemWidths
+	// spins is the page's spin widths, which a part built after the page
+	// joins (buildingOn).
+	spins *spinWidths
+	// places are the parts of the page the layout has yet to reach and
+	// unbuilt counts those it still holds.
+	places  []*pagePlace
+	unbuilt int
+	// buildable builds the target at a place a control that builds its
+	// rows when they show left empty, until it does.
+	buildable map[int]func() *fieldRow
 }
 
 type configWatcher interface{ configChanged() }
@@ -264,8 +279,16 @@ type dependentRow struct {
 
 func (d dependentRow) holds() bool { return d.on.holds(d.value.get()) }
 
+// shownBox is a part of the page that shows or hides: a section's place
+// in it.
+type shownBox interface {
+	widget.Widget
+	Visible() bool
+	SetVisible(bool)
+}
+
 type sectionCondition struct {
-	box      *widget.Box
+	box      shownBox
 	when     func(s store) bool
 	hardware wmipc.DeviceClass
 	revealed bool
@@ -349,8 +372,13 @@ func (b notifyingBackend) slot(path string) slot {
 // cannot be read.
 const wmUnreachableIcon = "ld-app-window-symbolic"
 
-// buildPage lays out a page.
-func buildPage(k *kit, spec pageSpec) *settingsPage {
+// buildPage lays out a page whole.
+func buildPage(k *kit, spec pageSpec) *settingsPage { return buildPageIn(k, spec, false) }
+
+// buildPageIn lays out a page: its header and the parts its first view
+// meets now, and, across, each section past it as the layout of the page
+// reaches it (pending.go).
+func buildPageIn(k *kit, spec pageSpec, across bool) *settingsPage {
 	k.builds++
 	k.spins = newSpinWidths()
 	defer func() { k.spins = nil }()
@@ -365,7 +393,7 @@ func buildPage(k *kit, spec pageSpec) *settingsPage {
 	header.Append(k.label(t.Get(spec.header), "settings-page-title", css.H4), false)
 	content.Append(header, false)
 	content.Append(widget.NewSeparator(widget.Horizontal), false)
-	p := &settingsPage{}
+	p := &settingsPage{k: k, widths: widget.NewItemWidths(), spins: k.spins}
 	var be backend = k.store
 	if spec.wm || spec.wmLead {
 		w, err := k.wmBackend()
@@ -390,87 +418,117 @@ func buildPage(k *kit, spec pageSpec) *settingsPage {
 		}
 	}
 	if spec.lead != nil {
-		content.Append(p.own(p.extra(spec.lead(k))), false)
+		content.Append(p.place(func(box *widget.Box) { box.Append(p.own(p.extra(spec.lead(k))), false) }), false)
 	}
-	p.k = k
 	conditional := p.edited
-	widths := widget.NewItemWidths()
 	for _, s := range spec.sections {
-		rows := widget.NewItemGroup()
-		rows.SetWidths(widths)
-		rows.SetLazy(true)
-		var section, group *widget.Box
-		var fold *disclosure
-		if s.advanced {
-			section, group, fold = collapsibleSection(k, s.title, rows)
-		} else {
-			section, group = newSectionParts(k, s.title, rows)
-		}
-		if s.preview != nil {
-			section.InsertAt(len(section.Children())-1, p.own(p.extra(s.preview(k))), false)
-		}
-		if s.lead != nil {
-			rows.Append(p.own(p.extra(s.lead(k))))
-		}
-		first := len(p.targets)
-		var wmMissing *cardState
-		for _, rs := range s.rows {
-			var rowBackend backend = notifyingBackend{be, conditional}
-			if rs.wm && !spec.wm {
-				w, err := k.wmBackend()
-				if err != nil {
-					if wmMissing == nil {
-						wmMissing = k.cardState()
-						wmMissing.Unavailable(wmUnreachableIcon, t.Get("settings-wm-unreadable"), err)
-						rows.Append(wmMissing)
-					}
-					p.targets = append(p.targets, make([]*fieldRow, len(rs.flat()))...)
-					continue
-				}
-				rowBackend = notifyingBackend{w, conditional}
-			}
-			row := newFieldRow(k, rowBackend, rs)
-			p.follow(row, rowBackend, rs.enabledWhen, false)
-			p.follow(row, rowBackend, rs.shownWhen, true)
-			p.own(row.ctl)
-			rows.Append(row)
-			p.rows = append(p.rows, row)
-			p.addTarget(row)
-		}
-		linked := 0
-		for _, l := range s.links {
-			if row, ok := k.pageLinkRow(l); ok {
-				rows.Append(row)
-				linked++
-			}
-		}
-		if len(s.rows) == 0 && linked == 0 {
+		if len(s.rows) == 0 && len(s.links) == 0 {
 			continue
 		}
-		if s.hardware != "" && p.pointers == nil {
-			log.Panicf("settings: section %q of %q follows lys-wm's devices, but the page is not lys-wm's", s.title, spec.id)
-		}
-		if s.when != nil || s.hardware != "" {
-			p.sections = append(p.sections, sectionCondition{box: section, when: s.when, hardware: s.hardware, first: first, n: len(p.targets) - first})
-		}
-		if fold != nil {
-			p.advanced = append(p.advanced, foldedSection{disclosure: fold, group: group, first: first, n: len(p.targets) - first})
-		}
-		content.Append(section, false)
+		content.Append(p.placeSection(spec, s, be, conditional), false)
 	}
-	p.governDependents()
-	p.showSections()
+	if !across {
+		p.landAll()
+	}
+	p.finish()
 	if p.pointers != nil {
 		p.pointers.load(p.showSections)
 	}
 	if spec.footer != nil {
-		content.Append(p.own(p.extra(spec.footer(k))), false)
+		content.Append(p.place(func(box *widget.Box) { box.Append(p.own(p.extra(spec.footer(k))), false) }), false)
 	}
-	if related, ok := relatedSection(k, spec.relatedGroups()); ok {
-		content.Append(related, false)
+	if groups := spec.relatedGroups(); len(groups) > 0 {
+		content.Append(p.place(func(box *widget.Box) {
+			if related, ok := relatedSection(k, groups); ok {
+				box.Append(related, false)
+			}
+		}), false)
+	}
+	if !across {
+		p.landAll()
+		p.finish()
 	}
 	p.Scroll = k.pageScroll(content)
 	return p
+}
+
+// placeSection holds a section out of the tree until the layout reaches
+// it.
+func (p *settingsPage) placeSection(spec pageSpec, s sectionSpec, be backend, conditional func()) *pagePlace {
+	return p.place(func(box *widget.Box) {
+		if section := p.buildSection(spec, s, be, conditional, box); section != nil {
+			box.Append(section, false)
+		}
+	})
+}
+
+// buildSection builds the section into the page at box, its place in it,
+// and returns the widget showing it; a section with no row left to show
+// after its links is none.
+func (p *settingsPage) buildSection(spec pageSpec, s sectionSpec, be backend, conditional func(), box shownBox) *widget.Box {
+	k := p.k
+	t := locale.T()
+	rows := widget.NewItemGroup()
+	rows.SetWidths(p.widths)
+	rows.SetLazy(true)
+	var section, group *widget.Box
+	var fold *disclosure
+	if s.advanced {
+		section, group, fold = collapsibleSection(k, s.title, rows)
+	} else {
+		section, group = newSectionParts(k, s.title, rows)
+	}
+	if s.preview != nil {
+		section.InsertAt(len(section.Children())-1, p.own(p.extra(s.preview(k))), false)
+	}
+	if s.lead != nil {
+		rows.Append(p.own(p.extra(s.lead(k))))
+	}
+	first := len(p.targets)
+	var wmMissing *cardState
+	for _, rs := range s.rows {
+		var rowBackend backend = notifyingBackend{be, conditional}
+		if rs.wm && !spec.wm {
+			w, err := k.wmBackend()
+			if err != nil {
+				if wmMissing == nil {
+					wmMissing = k.cardState()
+					wmMissing.Unavailable(wmUnreachableIcon, t.Get("settings-wm-unreadable"), err)
+					rows.Append(wmMissing)
+				}
+				p.targets = append(p.targets, make([]*fieldRow, len(rs.flat()))...)
+				continue
+			}
+			rowBackend = notifyingBackend{w, conditional}
+		}
+		row := newFieldRow(k, rowBackend, rs)
+		p.follow(row, rowBackend, rs.enabledWhen, false)
+		p.follow(row, rowBackend, rs.shownWhen, true)
+		p.own(row.ctl)
+		rows.Append(row)
+		p.rows = append(p.rows, row)
+		p.addTarget(row)
+	}
+	linked := 0
+	for _, l := range s.links {
+		if row, ok := k.pageLinkRow(l); ok {
+			rows.Append(row)
+			linked++
+		}
+	}
+	if len(s.rows) == 0 && linked == 0 {
+		return nil
+	}
+	if s.hardware != "" && p.pointers == nil {
+		log.Panicf("settings: section %q of %q follows lys-wm's devices, but the page is not lys-wm's", s.title, spec.id)
+	}
+	if s.when != nil || s.hardware != "" {
+		p.sections = append(p.sections, &sectionCondition{box: box, when: s.when, hardware: s.hardware, first: first, n: len(p.targets) - first})
+	}
+	if fold != nil {
+		p.advanced = append(p.advanced, &foldedSection{disclosure: fold, group: group, first: first, n: len(p.targets) - first})
+	}
+	return section
 }
 
 // sectionGap is how far apart a page sets its sections.
@@ -587,6 +645,14 @@ type nester interface {
 	showsNested() bool
 }
 
+// pendingNester is a nester that builds the rows of a group only when
+// it shows: the specs of its rows, in the order the page numbers them,
+// and what builds the row at one of them and shows it.
+type pendingNester interface {
+	nestedSpecs() []rowSpec
+	buildNested(i int) *fieldRow
+}
+
 // nestSelector is a nester showing one group of its rows at a time,
 // which brings forward the group row is in.
 type nestSelector interface{ showNested(row *fieldRow) }
@@ -598,8 +664,18 @@ type nestHost struct {
 
 func (p *settingsPage) addTarget(row *fieldRow) {
 	p.targets = append(p.targets, row)
+	p.nestTargets(row)
+}
+
+// nestTargets takes the places the rows of row's control hold after its
+// own, and those of the rows they nest in turn.
+func (p *settingsPage) nestTargets(row *fieldRow) {
 	n, ok := row.ctl.(nester)
 	if !ok {
+		return
+	}
+	if lazy, ok := n.(pendingNester); ok {
+		p.reserveTargets(row, n, lazy)
 		return
 	}
 	if p.hosts == nil {
@@ -607,7 +683,35 @@ func (p *settingsPage) addTarget(row *fieldRow) {
 	}
 	for _, c := range n.nestedRows() {
 		p.hosts[c] = nestHost{row, n}
-		p.addTarget(c)
+		p.targets = append(p.targets, c)
+		p.nestTargets(c)
+	}
+}
+
+// reserveTargets takes the places of the rows a control builds when the
+// group they are in shows, in the order the page numbers them, so the
+// rows before and after them keep their places: building one fills its
+// place and the control's hosts.
+func (p *settingsPage) reserveTargets(row *fieldRow, group nester, lazy pendingNester) {
+	for i, rs := range lazy.nestedSpecs() {
+		n := len(rs.flat())
+		p.targets = append(p.targets, make([]*fieldRow, n)...)
+		place := len(p.targets) - n
+		if p.buildable == nil {
+			p.buildable = map[int]func() *fieldRow{}
+		}
+		p.buildable[place] = func() *fieldRow {
+			built := lazy.buildNested(i)
+			if built == nil {
+				return nil
+			}
+			p.targets[place] = built
+			if p.hosts == nil {
+				p.hosts = map[*fieldRow]nestHost{}
+			}
+			p.hosts[built] = nestHost{row, group}
+			return built
+		}
 	}
 }
 
@@ -640,6 +744,12 @@ func (p *settingsPage) governing(group *fieldRow) *fieldRow {
 }
 
 func (p *settingsPage) reveal(i int, focus func(widget.Widget)) *fieldRow {
+	p.land(i)
+	if i >= 0 && i < len(p.targets) && p.targets[i] == nil {
+		if build, ok := p.buildable[i]; ok {
+			build()
+		}
+	}
 	if i < 0 || i >= len(p.targets) || p.targets[i] == nil {
 		return nil
 	}

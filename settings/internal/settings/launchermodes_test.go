@@ -207,17 +207,30 @@ func TestThePaneShowsOnlyTheSelectedModesOptions(t *testing.T) {
 	}
 }
 
-func TestFindingAModesOptionSelectsThatMode(t *testing.T) {
+// The mode list builds the options of the mode that shows, not every
+// mode's at once (#577): the row of a mode never shown holds its place
+// in the page without being built, and a reveal of it builds its mode's
+// options and selects that mode.
+func TestFindingAModesOptionBuildsItsModeAndSelectsIt(t *testing.T) {
 	k := testKit(t, "")
 	p := buildPage(k, launcherModesPage(nil))
-	at := slices.IndexFunc(p.targets, func(r *fieldRow) bool { return r != nil && r.path == "launcher.ssh.client" })
-	if at < 0 {
-		t.Fatal("the page holds no launcher.ssh.client row")
-	}
-	row := p.reveal(at, nil)
 	c := treetest.First[*launcherModeList](t, p)
+	if got, want := len(c.rows), len(launcherModeOptions[0].rows); got != want {
+		t.Fatalf("the list built %d option rows, want only the showing mode's %d", got, want)
+	}
+	hit, ok := findSetting(settingIndex(layout(k.store.svc.Config(), bothParts)), "launcher.ssh.client")
+	if !ok {
+		t.Fatal("the settings hold no launcher.ssh.client row")
+	}
+	if hit.row >= len(p.targets) || p.targets[hit.row] != nil {
+		t.Fatalf("the page built launcher.ssh.client's row before its mode showed")
+	}
+	row := p.reveal(hit.row, nil)
 	if row == nil || row.path != "launcher.ssh.client" || c.selected != "ssh" || !row.Visible() {
 		t.Errorf("revealing launcher.ssh.client lands on %v with %s selected", row, c.selected)
+	}
+	if got, want := len(c.rows), len(launcherModeOptions[0].rows)+len(launcherModeOptions[3].rows); got != want {
+		t.Errorf("the list holds %d option rows, want the showing modes' %d", got, want)
 	}
 }
 

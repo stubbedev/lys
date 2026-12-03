@@ -263,6 +263,26 @@ func TestWithoutLocaleDataTheRegionPageSaysWhy(t *testing.T) {
 	t.Fatal("the preview does not say the system has no data for the language")
 }
 
+// The region page lists the locales the system has once for the window,
+// not again for each part that shows them nor for each build (#577):
+// the formats' dropdowns and the system section read the one listing.
+func TestTheRegionPageListsTheInstalledLocalesOnce(t *testing.T) {
+	bus := dbustest.Start(t)
+	lc := &fakeSys{props: map[string]any{"Locale": []string{"LANG=en_US.UTF-8"}, "VConsoleKeymap": "us", "X11Layout": "us", "X11Model": "", "X11Variant": "", "X11Options": ""}}
+	serveFake(t, bus, localeName, localePath, lc, fakeLocaled{lc})
+	useLocales(t, glibclocale.NewSource("", glibclocaletest.Dirs(t)))
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	useHostRoot(t)
+	k, _ := systemKit(t, bus)
+	k.nav = layout(k.store.svc.Config(), bothParts)
+	for i := range 2 {
+		buildPage(k, regionPage(nil)).close()
+		if got := k.locales().lists; got != 1 {
+			t.Fatalf("building the region page %d times listed the locales %d times, want the window's one listing", i+1, got)
+		}
+	}
+}
+
 func TestTheFormatsWriteLocaleConfAndChangeThePreview(t *testing.T) {
 	bus := dbustest.Start(t)
 	lc := &fakeSys{props: map[string]any{"Locale": []string{"LANG=en_US.UTF-8"}, "VConsoleKeymap": "us", "X11Layout": "us", "X11Model": "", "X11Variant": "", "X11Options": ""}}

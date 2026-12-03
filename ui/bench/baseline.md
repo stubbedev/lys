@@ -148,6 +148,14 @@ and a touchpad step 32. A switch's first frame is the page build and its
 first layout (#473). `TestScrollAndSwitchFramesDoBoundedWork` gates the
 pixels, ops and allocations; the times are not gated.
 
+A page the window does not keep is built across the frames that show it
+(#577): the sections its first view meets are built, styled and arranged
+in the frame that picks the page, and the sections past it land as the
+page's lazy columns reach them, a view a frame, so nothing above the view
+moves and the extent settles as they land. The first-frame gate of
+`framecost_test.go` holds that in counted work: the widgets the first
+frame builds over the page's, and the widgets it styles and arranges.
+
 ## Budgets
 
 Each budget is the ceiling of 1.2x the measured count, and a change
