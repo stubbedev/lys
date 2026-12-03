@@ -409,7 +409,7 @@ func validateShards(name string, c Component, shardedGates []string) []error {
 	} else if !slices.ContainsFunc(c.Gates, func(g string) bool { return slices.Contains(shardedGates, g) }) && !c.Race {
 		errs = append(errs, fmt.Errorf("%s has shards but neither a %s gate nor a race suite to split", name, strings.Join(shardedGates, " or ")))
 	}
-	whole := map[string]bool{}
+	whole := map[string]int{}
 	tests := map[string]bool{}
 	for i, shard := range c.Shards {
 		if len(shard) == 0 {
@@ -421,10 +421,10 @@ func validateShards(name string, c Component, shardedGates []string) []error {
 				errs = append(errs, fmt.Errorf("%s shard %d names %q, which is no package directory under %s/", name, i+1, e.Package, name))
 			}
 			if len(e.Tests) == 0 {
-				if whole[e.Package] {
+				if _, ok := whole[e.Package]; ok {
 					errs = append(errs, fmt.Errorf("%s names %q in two shards", name, e.Package))
 				}
-				whole[e.Package] = true
+				whole[e.Package] = i + 1
 				continue
 			}
 			if strings.HasSuffix(e.Package, "/...") {
@@ -449,6 +449,13 @@ func validateShards(name string, c Component, shardedGates []string) []error {
 		for _, w := range slices.Sorted(maps.Keys(whole)) {
 			if covers(w, pkg) {
 				errs = append(errs, fmt.Errorf("%s tests %s whole as %s in one shard and by test name in another", name, pkg, w))
+			}
+		}
+	}
+	for _, pkg := range slices.Sorted(maps.Keys(whole)) {
+		for _, w := range slices.Sorted(maps.Keys(whole)) {
+			if w != pkg && whole[w] != whole[pkg] && covers(w, pkg) {
+				errs = append(errs, fmt.Errorf("%s names %s whole in shard %d, which shard %d's %s covers", name, pkg, whole[pkg], whole[w], w))
 			}
 		}
 	}

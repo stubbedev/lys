@@ -268,8 +268,8 @@
       "gates": ["vet", "lint", "no-fused", "test", "schema-check", "dist"],
       "race": true,
       "shards": [
-        ["./shell/bar", "./shell/dialogsurface", "./cava"],
-        ["./shell/filechooser", "./shell/launcher", "./service/recorder", "./cmd/lys-shell"]
+        ["./shell/bar", "./shell/dialogsurface", "./cava", "./shell/sharepicker", "./shell/regionoverlay"],
+        ["./shell/filechooser", "./shell/launcher", "./service/recorder", "./cmd/lys-shell", "./shell/filebrowser", "./shell/portaldialogs/dialoghost"]
       ],
       "vms": [["shell-hyprland-vms"]]
     },

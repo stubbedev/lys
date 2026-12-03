@@ -793,6 +793,17 @@ func TestValidateRefusesATestSelectionThatIsNotExactOrNotOnce(t *testing.T) {
 	})
 }
 
+func TestValidateRefusesAShardThatCoversAPackageAnotherShardNamesWhole(t *testing.T) {
+	c := Component{Gates: []string{"test"}, Race: true, Shards: [][]ShardEntry{packages("./x/..."), packages("./y", "./x/y")}}
+	wantErrors(t, errors.Join(validateShards("a", c, []string{"test"})...), []string{
+		"a names ./x/y whole in shard 2, which shard 1's ./x/... covers",
+	})
+	apart := Component{Gates: []string{"test"}, Race: true, Shards: [][]ShardEntry{packages("./x/shell"), packages("./x/y")}}
+	if errs := validateShards("a", apart, []string{"test"}); len(errs) != 0 {
+		t.Errorf("validateShards refused ./x/shell and ./x/y, which cover no package of each other: %v", errs)
+	}
+}
+
 func writeTree(t *testing.T, files map[string]string) string {
 	t.Helper()
 	root := t.TempDir()

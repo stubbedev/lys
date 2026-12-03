@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -152,5 +153,58 @@ func TestTheRepositorysShardedComponentsRunAsTheirParts(t *testing.T) {
 	}
 	if err := writeGates(&out, cfg, "riscv", []string{"settings"}); err == nil {
 		t.Error("-gates riscv planned a run")
+	}
+}
+
+// TestTheRepositorysShardPartsCarryWhatTheirShardsName reads the shards
+// of ci/components.json itself: each part of a sharded component's suite
+// runs exactly the packages its shard names, and no shard names a package
+// another shard covers, which would test it twice.
+func TestTheRepositorysShardPartsCarryWhatTheirShardsName(t *testing.T) {
+	cfg, err := load(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sharded []string
+	for _, name := range slices.Sorted(maps.Keys(cfg.Components)) {
+		c := cfg.Components[name]
+		if len(c.Shards) == 0 {
+			continue
+		}
+		sharded = append(sharded, name)
+		for _, r := range runners {
+			for _, s := range cfg.suites(c, r) {
+				running := cfg.running(c, s, r)
+				units, err := cfg.gateUnits([]Target{{Component: name, Suite: s}}, r)
+				if err != nil {
+					t.Fatalf("%s:%s on %s: %v", name, s, r, err)
+				}
+				ran := map[int][]string{}
+				for _, u := range units {
+					if u.target.Part >= 1 && u.target.Part <= len(c.Shards) && slices.Contains(running, u.target.Part) {
+						ran[u.target.Part] = append(ran[u.target.Part], u.list...)
+					}
+				}
+				for i, shard := range c.Shards {
+					if !slices.Contains(running, i+1) {
+						continue
+					}
+					want := make([]string, len(shard))
+					for j, e := range shard {
+						want[j] = e.Package
+					}
+					slices.Sort(want)
+					got := slices.Clone(ran[i+1])
+					slices.Sort(got)
+					got = slices.Compact(got)
+					if !slices.Equal(got, want) {
+						t.Errorf("%s/%d's %s suite on %s runs %v, want the packages its shard names, %v", name, i+1, s, r, got, want)
+					}
+				}
+			}
+		}
+	}
+	if len(sharded) < 2 {
+		t.Fatalf("ci/components.json shards %v, want the components whose suites it splits", sharded)
 	}
 }
