@@ -31,7 +31,10 @@ func (d usbDevices) List(ctx context.Context) ([]filebrowser.Device, error) {
 	for i, d := range found {
 		devices[i] = filebrowser.Device{
 			Server: d.Server(), Label: d.Label(), Camera: d.Camera(),
-			Open: func(ctx context.Context) (vfs.Conn, error) { return mtpfs.Open(ctx, d) },
+			Open: func(ctx context.Context) (vfs.Conn, string, error) {
+				conn, err := mtpfs.Open(ctx, d)
+				return conn, "", err
+			},
 		}
 	}
 	return devices, err

@@ -48,7 +48,7 @@ func (f *fakeDevices) plug(devices ...Device) {
 func phoneOf(mem *vfstest.MemFS) Device {
 	return Device{
 		Server: vfs.Server{Scheme: vfs.MTP, Host: "1-3"}, Label: "Google Pixel 7",
-		Open: func(context.Context) (vfs.Conn, error) { return mem, nil },
+		Open: func(context.Context) (vfs.Conn, string, error) { return mem, "", nil },
 	}
 }
 
@@ -61,7 +61,7 @@ func TestDevicesAreLocationsToOpenAndEject(t *testing.T) {
 	mem.WriteFile("/Internal shared storage/DCIM/IMG_0001.JPG", []byte("jpeg"))
 	locked := Device{
 		Server: vfs.Server{Scheme: vfs.MTP, Host: "2-1"}, Label: "SAMSUNG_Android",
-		Open: func(context.Context) (vfs.Conn, error) { return nil, fmt.Errorf("open: %w", vfs.ErrLocked) },
+		Open: func(context.Context) (vfs.Conn, string, error) { return nil, "", fmt.Errorf("open: %w", vfs.ErrLocked) },
 	}
 	camera := Device{Server: vfs.Server{Scheme: vfs.MTP, Host: "1-2"}, Label: "Canon Digital Camera", Camera: true}
 	devs.devices = []Device{phoneOf(mem), locked, camera}

@@ -29,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/service/dnssd"
+	"github.com/stubbedev/lys/shell/service/gvfs"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
@@ -129,6 +130,7 @@ func servePortalHosts(conn *dbus.Conn, application *app.Application, outputs fun
 			Documents:     dochelper.Opener(""),
 			Mounts:        net.mounts,
 			Network:       net.network,
+			Devices:       filebrowser.GVfsDevices(gvfs.New(conn)),
 			Copies:        net.cache,
 		},
 		Copies: net.copies,
