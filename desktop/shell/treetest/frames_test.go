@@ -50,6 +50,41 @@ func TestFramesPaintWhatTheTreeOwes(t *testing.T) {
 	}
 }
 
+// within reports whether r lies inside b.
+func within(r, b render.Rect) bool { return r.Intersect(b) == r }
+
+// A drawn frame carries the regions it painted, in device pixels: a
+// label that changed damages its own rect and nothing of the label
+// beside it, and a frame the tree owes nothing damages nothing.
+func TestFramesCarryTheRegionsTheyPaint(t *testing.T) {
+	Loop.Lock()
+	defer Loop.Unlock()
+	d, top, root := framesTree(t)
+	bottom := root.Children()[1].(*widget.Label)
+	if st := d.Frame(t); len(st.Damage) != 0 {
+		t.Errorf("a tree owing nothing damaged %v, want nothing", st.Damage)
+	}
+	top.SetText("changed")
+	st := d.Frame(t)
+	if len(st.Damage) == 0 {
+		t.Fatal("a changed label damaged nothing")
+	}
+	own := d.DeviceRect(top.Bounds())
+	painted := false
+	for _, r := range st.Damage {
+		if !within(r, own) {
+			t.Errorf("a changed label damaged %v, outside its own %v", r, own)
+		}
+		if !r.Intersect(d.DeviceRect(bottom.Bounds())).Empty() {
+			t.Errorf("a changed label damaged %v, on the label beside it at %v", r, d.DeviceRect(bottom.Bounds()))
+		}
+		painted = painted || !r.Intersect(own).Empty()
+	}
+	if !painted {
+		t.Errorf("a changed label damaged %v, none of it its own %v", st.Damage, own)
+	}
+}
+
 // The tree's animations run on the driver's clock, a tween and a
 // spring launched on the local clock, and finish; a timer fires once
 // its frame comes, and a stopped one never does.

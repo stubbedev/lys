@@ -90,6 +90,9 @@ type Frames struct {
 	tg    [2]*gpu.Target
 	drawn [2]bool
 	cur   int
+	// regions are the device-pixel regions the last frame painted, which
+	// Frame hands to its FrameStat before the next frame reuses them.
+	regions []render.Rect
 
 	// whole asks the next frame to paint the whole window, as a window
 	// at a new scale does; exposed are the device bands a resize grew
@@ -142,6 +145,11 @@ type FrameStat struct {
 	// readied for a new size or scale.
 	Buffers int
 	GPU     gpu.FrameStats
+	// Damage are the device-pixel regions the frame painted, in the
+	// order it painted them: what the tree damaged, the bands a resize
+	// grew the window by, and the moves it could not copy. A frame the
+	// tree owes nothing damages nothing.
+	Damage []render.Rect
 }
 
 // Total is the frame's time, its wait for the GPU included.
@@ -427,13 +435,15 @@ func (d *Frames) Settle(t testing.TB, n int) {
 	}
 }
 
-// Frame advances the clock one frame and draws what the tree owes.
+// Frame advances the clock one frame and draws what the tree owes,
+// carrying in its stat the regions it painted.
 func (d *Frames) Frame(t testing.TB) FrameStat {
 	t.Helper()
 	d.tick()
 	var st FrameStat
 	a := testbuild.Allocated(func() { d.frame(t, &st) })
 	st.Allocs, st.Bytes = a.Mallocs, a.Bytes
+	st.Damage = slices.Clone(d.regions)
 	return st
 }
 
@@ -505,6 +515,7 @@ func (d *Frames) frame(t testing.TB, st *FrameStat) {
 	}
 	sc.regions, sc.carry, sc.carried = regions, carry, carried
 	regions = sc.disjoint(regions)
+	d.regions = regions
 	if len(regions) > 0 || st.Copied > 0 || d.lastFrame != nil {
 		d.draw(t, st, regions, carry, collected)
 	}

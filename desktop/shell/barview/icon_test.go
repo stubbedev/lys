@@ -2,6 +2,7 @@ package barview
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"io/fs"
 	"path"
@@ -68,9 +69,9 @@ func TestShowIconMovesTheNameThenTheState(t *testing.T) {
 }
 
 // A module's icon follows its state inside the module's own button:
-// the change draws itself over frames within the button, leaving what
-// sits beside it untouched, and under reduced motion the new state
-// lands in the first frame.
+// the change draws itself over frames within the button, damaging it
+// alone and leaving what sits beside it untouched, and under reduced
+// motion the new state lands in the first frame.
 func TestAModulesIconChangeStaysInsideItsModule(t *testing.T) {
 	const w, h = 240, 40
 	for _, reduced := range []bool{false, true} {
@@ -95,7 +96,16 @@ func TestAModulesIconChangeStaysInsideItsModule(t *testing.T) {
 		}
 
 		ShowIcon(icon, config.IconChoice{Name: config.MicAnimatedIcon, State: config.MicOff})
-		frames.Frame(t)
+		draw := func(frame int, want bool) {
+			t.Helper()
+			st := frames.Frame(t)
+			module := frames.DeviceRect(button.Bounds())
+			what := fmt.Sprintf("reduced motion %v, frame %d", reduced, frame)
+			if !damagedWithin(t, what, st, module, module) && want {
+				t.Errorf("%s: the icon's change damaged %v, none of it the module's %v", what, st.Damage, module)
+			}
+		}
+		draw(0, true)
 		if icon.Err() != nil {
 			t.Fatalf("reduced motion %v: the icon took the off state: %v", reduced, icon.Err())
 		}
@@ -115,7 +125,7 @@ func TestAModulesIconChangeStaysInsideItsModule(t *testing.T) {
 			if !frames.Busy() || frame == 120 {
 				break
 			}
-			frames.Frame(t)
+			draw(frame, false)
 		}
 	}
 	anim.SetReduced(false)

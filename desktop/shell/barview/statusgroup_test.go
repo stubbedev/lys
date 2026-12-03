@@ -1,6 +1,7 @@
 package barview
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -346,9 +347,26 @@ func unionOf(rects ...render.Rect) render.Rect {
 	return u
 }
 
+// within reports whether r lies inside bounds.
+func within(r, bounds render.Rect) bool { return r.Intersect(bounds) == r }
+
+// damagedWithin fails t unless every region st damaged lies in bounds,
+// and reports whether one of them touches hit.
+func damagedWithin(t *testing.T, what string, st treetest.FrameStat, bounds, hit render.Rect) bool {
+	t.Helper()
+	touched := false
+	for _, r := range st.Damage {
+		if !within(r, bounds) {
+			t.Errorf("%s: the frame damaged %v, outside %v", what, r, bounds)
+		}
+		touched = touched || !r.Intersect(hit).Empty()
+	}
+	return touched
+}
+
 // Hovering a member grows only it, frame by frame, its value easing out
-// beside its icon; the frames paint the group alone, nothing outside it
-// repainting. Leaving shrinks it back to its width at rest.
+// beside its icon; the frames damage and paint the group alone, nothing
+// outside it repainting. Leaving shrinks it back to its width at rest.
 func TestHoveringAMemberGrowsItAloneAndLeavingShrinksItBack(t *testing.T) {
 	anim.SetReduced(false)
 	cfg := config.Defaults()
@@ -368,7 +386,9 @@ func TestHoveringAMemberGrowsItAloneAndLeavingShrinksItBack(t *testing.T) {
 	restPixels := d.frames.Shown(t, whole)
 	var painted []int
 	last, frames := rest[1].W, 0
+	span := groupRest
 	var widthSteps, opacitySteps []float64
+	damaged := false
 	for d.frames.Busy() && frames < 120 {
 		st := d.frames.Frame(t)
 		frames++
@@ -390,6 +410,13 @@ func TestHoveringAMemberGrowsItAloneAndLeavingShrinksItBack(t *testing.T) {
 		if !sameOutside(restPixels, d.frames.Shown(t, whole), grown.X, grown.X+grown.W) {
 			t.Errorf("frame %d: the hover repainted outside the group's %v", frames, grown)
 		}
+		span = span.Union(grown)
+		if damagedWithin(t, fmt.Sprintf("hover frame %d", frames), st, d.frames.DeviceRect(span), d.frames.DeviceRect(now[1])) {
+			damaged = true
+		}
+	}
+	if !damaged {
+		t.Error("the hover damaged nothing, want the growing member's frames")
 	}
 	if frames < 3 {
 		t.Errorf("the hover took %d frames, want it eased over several", frames)
@@ -410,8 +437,23 @@ func TestHoveringAMemberGrowsItAloneAndLeavingShrinksItBack(t *testing.T) {
 	if !d.frames.Busy() {
 		t.Error("leaving landed at once, want it eased over frames")
 	}
-	if !d.frames.SettleIdle(t, 120) {
-		t.Fatal("leaving never came to rest")
+	shrunk, damaged, left := group(t, d.bar).Bounds(), false, 0
+	for ; d.frames.Busy(); left++ {
+		if left == 120 {
+			t.Fatal("leaving never came to rest")
+		}
+		st := d.frames.Frame(t)
+		damaged = damaged || len(st.Damage) > 0
+		before := shrunk
+		shrunk = group(t, d.bar).Bounds()
+		for _, r := range st.Damage {
+			if bounds := d.frames.DeviceRect(before.Union(shrunk)); !within(r, bounds) {
+				t.Errorf("leaving frame %d: the frame damaged %v, outside the group's %v", left+1, r, bounds)
+			}
+		}
+	}
+	if !damaged {
+		t.Error("leaving damaged nothing, want the shrinking group's frames")
 	}
 	if battery.LabelShown() || !sameInts(widths(memberBounds(t, d.bar)), widths(rest)) {
 		t.Errorf("after leaving the label shows %v and the members are %v wide, want it hidden and %v", battery.LabelShown(), widths(memberBounds(t, d.bar)), widths(rest))
@@ -423,6 +465,7 @@ func TestHoveringAMemberGrowsItAloneAndLeavingShrinksItBack(t *testing.T) {
 // other by more than a frame's step of the width's own easing.
 func checkValueEasesTogether(t *testing.T, widths, opacities []float64) {
 	t.Helper()
+	t.Logf("widths %v\nopacities %v", widths, opacities)
 	step := 0.0
 	for i := 1; i < len(widths); i++ {
 		step = max(step, widths[i]-widths[i-1])
