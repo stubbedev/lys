@@ -18,7 +18,7 @@ type treeTop struct {
 	// alone; pending is its length, which a drop reads from whichever
 	// goroutine ends the host.
 	waiting []weak.Pointer[node]
-	pending atomic.Int32
+	pending atomic.Int64
 }
 
 var (
@@ -234,7 +234,7 @@ func (t *treeTop) settle(startOn *anim.Clock) {
 	}
 	clear(t.waiting[len(kept):])
 	t.waiting = kept
-	t.pending.Store(int32(len(kept)))
+	t.pending.Store(int64(len(kept)))
 }
 
 func waitingTopMoving(w, parent Widget) *treeTop {
