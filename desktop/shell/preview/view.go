@@ -100,10 +100,11 @@ type View struct {
 	message *widget.Label
 	open    *widget.Button
 	code    *widgets.CodeView
-	// markdown shows Markdown, specimen a font's specimen, table a
-	// table's or an archive's rows, nil while none shows.
+	// markdown shows Markdown and specimen a font's specimen, each a
+	// document the view lays out a row of at a time, and table a table's
+	// or an archive's rows, a list that lays out the rows near the view.
 	markdown *uidoc.View
-	specimen scrolled
+	specimen *uidoc.View
 	table    *widget.ColumnView[[]string]
 	picture  *widget.ImageView
 	video    *widget.Video
@@ -123,7 +124,7 @@ type View struct {
 func New(cfg Config) *View {
 	th := widget.Current()
 	small := smallPx()
-	v := &View{cfg: cfg, markdown: newMarkdown(cfg.Font), specimen: newScrolled("preview-font", th.Spacing)}
+	v := &View{cfg: cfg, markdown: newMarkdown(cfg.Font), specimen: newSpecimen(cfg.Font)}
 	v.visual = widget.NewBox(widget.Column, th.Spacing, 0)
 	v.visual.AddClass("preview-visual")
 	v.name = widget.NewLabel(cfg.Font, widgets.TextPx(styling.Body, 1), cfg.Placeholder, 0)
@@ -158,6 +159,14 @@ func newMarkdown(font render.Font) *uidoc.View {
 	md.SetCodeScheme(scheme.Widget(), scheme.Read)
 	md.SetCodeClass(widgets.CodeLineClass)
 	return md
+}
+
+// newSpecimen is the view a font's specimen shows in: each line in the
+// face and size it names, the whole scrolling as a document does.
+func newSpecimen(font render.Font) *uidoc.View {
+	specimen := uidoc.New(font, specimenLinePx, "preview-font")
+	specimen.Scroll().AddClass("preview-font")
+	return specimen
 }
 
 // smallPx is the size of the detail line, the message, code and a
@@ -384,8 +393,8 @@ func (v *View) Close() {
 
 // Key handles a key pressed without modifiers while the view shows a
 // file: Space and Escape close it when the host handles that, and Page
-// Up and Page Down scroll a text or Markdown file a page. It reports
-// whether it handled the key.
+// Up and Page Down page the text, document, table or specimen shown. It
+// reports whether it handled the key.
 func (v *View) Key(sym xkb.Keysym) bool {
 	if v.renderer == Empty {
 		return false
@@ -397,39 +406,48 @@ func (v *View) Key(sym xkb.Keysym) bool {
 		}
 		v.cfg.OnClose()
 	case xkb.KeyPageUp:
-		if v.renderer != Text && v.renderer != Markdown {
-			return false
-		}
-		v.PageText(-1)
+		return v.Page(-1)
 	case xkb.KeyPageDown:
-		if v.renderer != Text && v.renderer != Markdown {
-			return false
-		}
-		v.PageText(1)
+		return v.Page(1)
 	default:
 		return false
 	}
 	return true
 }
 
-// PageText scrolls the text or Markdown file shown a page down for a
-// positive delta, up for a negative one, and reports whether it moved:
-// false for no text shown, a zero delta, and at the text's end it heads
-// for.
-func (v *View) PageText(delta int) bool {
-	switch {
-	case delta == 0:
+// Page scrolls what shows a page down for a positive delta, up for a
+// negative one, and reports whether it moved: false for nothing that
+// scrolls, a zero delta, and at the end it heads for. A Markdown file
+// and a specimen are documents, whose rows it pages through; a text file
+// pages the code view it shows in.
+func (v *View) Page(delta int) bool {
+	if doc := v.document(); doc != nil {
+		switch {
+		case delta < 0:
+			return doc.PageUp()
+		case delta > 0:
+			return doc.PageDown()
+		}
 		return false
-	case v.renderer == Markdown && delta < 0:
-		return v.markdown.PageUp()
-	case v.renderer == Markdown:
-		return v.markdown.PageDown()
-	case v.renderer != Text:
+	}
+	if delta == 0 || v.renderer != Text {
 		return false
-	case delta < 0:
+	}
+	if delta < 0 {
 		return v.code.PageUp()
 	}
 	return v.code.PageDown()
+}
+
+// document is the document view what shows scrolls in, nil for none.
+func (v *View) document() *uidoc.View {
+	switch v.renderer {
+	case Markdown:
+		return v.markdown
+	case Font:
+		return v.specimen
+	}
+	return nil
 }
 
 // start loads the file the view last asked for, off the loop, unless
@@ -485,9 +503,7 @@ func (v *View) apply(c Content) {
 		v.code.SetMore(cutNote(c.text.more))
 		v.fit(v.code, v.cfg.Text)
 	case Markdown:
-		v.markdown.SetDocument(c.markdown.doc)
-		v.markdown.SetNaturalWidth(v.cfg.Text.X)
-		v.fit(v.markdown.Widget(), v.cfg.Text)
+		v.showDocument(v.markdown, c.markdown.doc)
 	case Table, Archive:
 		expand := -1
 		if c.renderer == Archive {
@@ -496,8 +512,7 @@ func (v *View) apply(c Content) {
 		v.table = newTable(v.cfg.Font, smallPx(), c.table, expand)
 		v.fit(v.table, v.cfg.Text)
 	case Font:
-		v.specimen.showSpecimen(v.cfg.Font, widgets.TextPx(styling.Body, 1), c.font)
-		v.fit(v.specimen.scroll, v.cfg.Text)
+		v.showDocument(v.specimen, uidoc.Build(specimenBlocks(v.cfg.Font, widgets.TextPx(styling.Body, 1), c.font, specimenSizes[:], specimenLines[:])))
 	case Folder:
 		v.showIcon(folderIcon)
 	case Icon:
@@ -517,6 +532,14 @@ func (v *View) apply(c Content) {
 	}
 	v.setDetail(detail(name, c))
 	v.rendered()
+}
+
+// showDocument shows d in the document view v, filling the Text box from
+// its top.
+func (v *View) showDocument(v2 *uidoc.View, d *uidoc.Document) {
+	v2.SetDocument(d)
+	v2.SetNaturalWidth(v.cfg.Text.X)
+	v.fit(v2.Widget(), v.cfg.Text)
 }
 
 // rendered tells the host what the view now shows the file as.
@@ -637,6 +660,7 @@ func (v *View) Fit(img, text image.Point) {
 		v.fitVideo()
 	case Text, Markdown, Table, Archive, Font:
 		v.markdown.SetNaturalWidth(v.cfg.Text.X)
+		v.specimen.SetNaturalWidth(v.cfg.Text.X)
 		v.fit(v.textual(), v.cfg.Text)
 	case Document:
 		v.pages.fit(v.cfg.Image)
@@ -653,7 +677,7 @@ func (v *View) textual() widget.Widget {
 	case Table, Archive:
 		return v.table
 	case Font:
-		return v.specimen.scroll
+		return v.specimen.Widget()
 	}
 	return v.code
 }
@@ -732,7 +756,7 @@ func (v *View) drop() {
 	}
 	v.pages.clear()
 	v.markdown.SetDocument(nil)
-	v.specimen.reset()
+	v.specimen.SetDocument(nil)
 	v.table = nil
 	v.discard(v.shown)
 	v.shown = Content{}

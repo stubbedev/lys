@@ -39,6 +39,7 @@ type metrics struct {
 	spacing, indent     int
 	lineH               int
 	charW               float64
+	bodyPx              float64
 	codeFirst, codeLine int
 	cellPad, markerGap  int
 }
@@ -224,6 +225,7 @@ func (p *page) metricsNow() metrics {
 		indent:    p.list.Measure(widget.Row, widget.Unknown).Nat,
 		lineH:     p.text.Measure(widget.Column, widget.Unknown).Nat,
 		charW:     p.charW,
+		bodyPx:    p.px,
 		codeFirst: first,
 		codeLine:  p.codeProbes[1].Measure(widget.Column, sampleWidth).Nat - first,
 		cellPad:   int(math.Round(p.px / 4)),
@@ -275,6 +277,9 @@ func (m metrics) estimate(r row, w int) int {
 			break
 		}
 		h = lines(r.runes, cw, 1) * m.lineH
+	case sampleRow:
+		scale := sampleScale(m.bodyPx, c.px)
+		h = lines(r.runes, cw, scale) * int(math.Round(float64(m.lineH)*scale))
 	case tableRow:
 		narrowest := 1.0
 		for _, s := range c.columns.shares {
@@ -293,6 +298,14 @@ func pictureHeight(size image.Point, width float64) int {
 		return 1
 	}
 	return max(1, int(math.Round(width*float64(size.Y)/float64(size.X))))
+}
+
+// sampleScale is how much larger than the body's a line set at px is.
+func sampleScale(body, px float64) float64 {
+	if body <= 0 || px <= 0 {
+		return 1
+	}
+	return px / body
 }
 
 // estimateTotal is the document's estimated height at width w.
@@ -506,6 +519,11 @@ func (p *page) layoutRow(i int) {
 		l.height = m.lineH
 	case pictureRow:
 		p.layoutPicture(l, c, x0, cw)
+	case sampleRow:
+		lab := p.labelIn(c.face, c.px, c.runs, sampleText{dim: c.dim}, false)
+		l.height = lab.Measure(widget.Column, cw).Nat
+		l.parts = append(l.parts, part{w: lab, at: render.Rect{X: x0, W: cw, H: l.height}})
+		l.a11y = append(l.a11y, lab)
 	case tableRow:
 		p.layoutCells(l, c, x0, cw)
 	}
@@ -568,25 +586,34 @@ func (p *page) layoutPicture(l *layout, c pictureRow, x0, cw int) {
 	l.a11y = append(l.a11y, im)
 }
 
-// markerText is a list item's marker, cellText a table cell's and
-// pictureText a picture's description's; they lay out as text rows do
-// but are no rows of their own.
+// markerText is a list item's marker, cellText a table cell's,
+// pictureText a picture's description's and sampleText a specimen
+// line's; they lay out as text rows do but are no rows of their own.
 type markerText struct{}
 
 type cellText struct{ header bool }
 
 type pictureText struct{}
 
+type sampleText struct{ dim bool }
+
 func (markerText) textKind()  {}
 func (cellText) textKind()    {}
 func (pictureText) textKind() {}
+func (sampleText) textKind()  {}
 
 // label is a wrapping label of runs styled as kind, dim in a quote,
 // parented at once so the stylesheet reaches it before it measures. A
 // heading reads to assistive technology as a heading of its level, a
-// paragraph and the note as paragraphs.
+// paragraph and the note as paragraphs. It sets in the page's font at
+// the size kind takes.
 func (p *page) label(runs []widget.MarkupRun, kind textKind, quoted bool) *widget.RichLabel {
-	l := widget.NewRichLabel(p.font, p.px*scaleOf(kind), "", 0)
+	return p.labelIn(p.font, p.px*scaleOf(kind), runs, kind, quoted)
+}
+
+// labelIn is label set in face at px.
+func (p *page) labelIn(face render.Font, px float64, runs []widget.MarkupRun, kind textKind, quoted bool) *widget.RichLabel {
+	l := widget.NewRichLabel(face, px, "", 0)
 	switch k := kind.(type) {
 	case headingText:
 		l.AddClass(p.class+"-heading", p.class+"-h"+strconv.Itoa(k.level))
@@ -606,6 +633,11 @@ func (p *page) label(runs []widget.MarkupRun, kind textKind, quoted bool) *widge
 		l.AddClass(p.class + "-cell")
 		if k.header {
 			l.AddClass(p.class + "-header")
+		}
+	case sampleText:
+		l.AddClass(p.class + "-sample")
+		if k.dim {
+			l.AddClass(css.DimLabel)
 		}
 	}
 	if quoted {

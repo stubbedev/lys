@@ -6,10 +6,14 @@
 // maps Markdown) and Build makes them ready to show, off the loop.
 package document
 
-import "image"
+import (
+	"image"
+
+	"github.com/stubbedev/lys/lib/render"
+)
 
 // Block is one block of a document: a Heading, a Paragraph, a Quote, a
-// List, a Code block, a Rule, a Table, a Picture or a Note.
+// List, a Code block, a Rule, a Table, a Picture, a Sample or a Note.
 type Block interface{ block() }
 
 // Heading is a heading of Level 1 (the largest) to 6.
@@ -21,6 +25,16 @@ type Heading struct {
 // Paragraph is a paragraph of running text.
 type Paragraph struct {
 	Text Inline
+}
+
+// Sample is a line of text set in a face and size of its own, as a
+// font's specimen sets one line at several sizes of the face it shows;
+// Dim sets it dim.
+type Sample struct {
+	Face render.Font
+	Px   float64
+	Text Inline
+	Dim  bool
 }
 
 // Quote is a block quotation holding blocks of its own.
@@ -109,6 +123,7 @@ func (Code) block()      {}
 func (Rule) block()      {}
 func (Table) block()     {}
 func (Picture) block()   {}
+func (Sample) block()    {}
 func (Note) block()      {}
 
 // Inline is a run of styled text, its runs in reading order.

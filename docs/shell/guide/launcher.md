@@ -99,6 +99,8 @@ Text is shown with line numbers and syntax highlighting in the theme's colors. T
 
 A Markdown file is shown laid out, as CommonMark with GitHub's tables, strikethrough, task lists and bare links. Front matter shows as YAML, a code block is highlighted in the language its fence names (or that its text gives away) and scrolls sideways rather than wrap, and raw HTML shows as written. Links do not open. A picture standing on a line of its own shows as the picture, read from the Markdown file's folder at the page's width with its aspect ratio and its description as its alt text, within the pictures' decode budget; one within a line keeps its description there, and one whose file is missing, does not decode or is past the budget shows its description, as a picture on a URL does, which is never fetched. Only the blocks near what shows are laid out, so a long file opens as fast as a short one.
 
+A CSV or TSV file shows as its rows under their first row, and a font as its specimen, its family's sample line at several sizes and the letters, digits and punctuation under them, set in the font itself. Only the rows near what shows are laid out, so a cut table opens as fast as a short one.
+
 The window and clipboard modes (`-show window`, `-show clipboard`) show the same pane. `launcher.search.previews: false` turns it off.
 
 <img src="/launcher-preview-window-mode.png" alt="The window mode previewing a window: its picture, title, app and workspace">

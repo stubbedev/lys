@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/stubbedev/lys/ui/widget"
@@ -412,4 +413,39 @@ func TestAPictureLaysOutAtThePagesWidth(t *testing.T) {
 	if !ok || label.Text() != "a picture its file lost" {
 		t.Errorf("a picture without pixels shows %#v, want its description", bare.p.layouts[0].parts[0].w)
 	}
+}
+
+// A sample sets in the face and size it names, one row each, and a
+// specimen far taller than the view lays out only the rows near it.
+func TestASampleSetsInItsOwnFaceAndSize(t *testing.T) {
+	bold, err := render.LoadFont(gobold.TTF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := show(t, []Block{
+		Sample{Face: bold, Px: 24, Text: text("Wide")},
+		Sample{Face: testFace(t), Px: 24, Text: text("Wide")},
+		Sample{Face: bold, Px: 12, Text: text("Wide")},
+	})
+	s.settle()
+	w := func(i int) int {
+		return s.p.layouts[i].parts[0].w.Measure(widget.Row, widget.Unknown).Nat
+	}
+	if w(0) <= w(1) {
+		t.Errorf("a sample in the bold face is %d wide against the regular face's %d, want it wider", w(0), w(1))
+	}
+	if h := func(i int) int { return s.p.heights.height(i) }; h(0) <= h(2) {
+		t.Errorf("a sample at 24 px is %d tall against 12 px's %d, want it taller", h(0), h(2))
+	}
+
+	var specimen []Block
+	for i := range 200 {
+		specimen = append(specimen, Sample{Face: bold, Px: float64(8 + i%40), Text: text("sample line " + strconv.Itoa(i))})
+	}
+	long := show(t, specimen)
+	long.settle()
+	if laid, rows := long.v.Laid(), long.p.heights.len(); laid == 0 || laid > rows/4 {
+		t.Errorf("a specimen of %d lines lays out %d, want those near the view", rows, laid)
+	}
+	long.requireViewLaidOut("a long specimen")
 }

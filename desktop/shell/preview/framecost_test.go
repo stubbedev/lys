@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	lysinter "github.com/stubbedev/lys/lib/inter"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -474,5 +475,133 @@ func TestQuicklookShowsALongCodeBlockAtTheViewsCost(t *testing.T) {
 	shaped, lexed = long.v.markdown.CodeWork()
 	if shaped < 1900 || shaped > 2100 || lexed > shaped+64 {
 		t.Errorf("paging through 2,000 lines shaped %d and lexed %d, want each line shaped and lexed about once", shaped, lexed)
+	}
+}
+
+// longCSV is a CSV of the TextBytes a preview reads: a header over rows
+// of two numbers.
+func longCSV() []byte {
+	var b bytes.Buffer
+	b.WriteString("name,size\n")
+	for i := 0; b.Len() < TextBytes; i++ {
+		fmt.Fprintf(&b, "row-%d,%d\n", i, i*7)
+	}
+	return b.Bytes()
+}
+
+// TestQuicklookShowsATableAtTheViewsCost is the gate for a table in
+// Quick Look at the owner's laptop size: showing the 64 KiB table builds
+// as many row widgets as showing its first tenth, the rows its view
+// reaches and a small part of the file, so the count does not follow the
+// file, and its first frame allocates within a fixed budget either way.
+// It counts work, never time.
+func TestQuicklookShowsATableAtTheViewsCost(t *testing.T) {
+	dir := t.TempDir()
+	long := longCSV()
+	tenth := long[:bytes.LastIndexByte(long[:len(long)/10], '\n')+1]
+	warm := openFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[0], writeFile(t, filepath.Join(dir, "warm.csv"), []byte("a,b\n1,2\n")))
+	warm.d.Frame(t)
+	type opened struct {
+		built, rows int
+		first       treetest.FrameStat
+	}
+	open := func(name string, data []byte) opened {
+		f := openFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[0], writeFile(t, filepath.Join(dir, name), data))
+		first := f.d.Frame(t)
+		f.settle(t)
+		return opened{built: len(treetest.All[widget.Widget](f.v.table)), rows: f.v.table.Rows(), first: first}
+	}
+	big, small := open("long.csv", long), open("tenth.csv", tenth)
+	if big.built != small.built || big.built == 0 || big.built > big.rows/4 {
+		t.Errorf("showing %d rows built %d widgets and its tenth of %d rows built %d, want as many, at most a quarter of the file's", big.rows, big.built, small.rows, small.built)
+	}
+	for _, o := range []struct {
+		name string
+		doc  opened
+	}{{"the 64 KiB table", big}, {"its tenth", small}} {
+		if testbuild.AllocBudgetsHold && o.doc.first.Bytes > firstFrameBudget {
+			t.Errorf("%s's first frame allocates %d bytes over a budget of %d", o.name, o.doc.first.Bytes, firstFrameBudget)
+		}
+	}
+}
+
+// TestQuicklookScrollsThroughALongTable is the gate for a table in Quick
+// Look: scrolled a page at a time, every frame builds but the rows that
+// came into view, the widgets on the table never grow past the rows the
+// view and its margin show, and paged to its end the last row the head
+// holds shows. It counts work, never time.
+func TestQuicklookScrollsThroughALongTable(t *testing.T) {
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[0], writeFile(t, filepath.Join(t.TempDir(), "long.csv"), longCSV()))
+	if got := f.v.Renderer(); got != Table {
+		t.Fatalf("a long CSV shows as %v", got)
+	}
+	rows := f.v.table.Rows()
+	if rows < 1000 {
+		t.Fatalf("the table holds %d rows, too few to gate a scroll", rows)
+	}
+	last := f.v.table.Row(rows - 1)
+	showsLast := func() bool {
+		shown := map[string]bool{}
+		for _, l := range treetest.All[*widget.Label](f.v.table) {
+			shown[l.Text()] = true
+		}
+		for _, cell := range last {
+			if cell != "" && !shown[cell] {
+				return false
+			}
+		}
+		return true
+	}
+	budget := len(treetest.All[widget.Widget](f.v.table))
+	list := f.v.table.List()
+	for range rows {
+		if showsLast() {
+			break
+		}
+		list.ScrollBy(0, 40)
+		f.d.Frame(t)
+		if n := len(treetest.All[widget.Widget](f.v.table)); n > 2*budget {
+			t.Fatalf("a page down builds %d widgets against the %d the table showed: the table follows its rows, not the view", n-budget, budget)
+		}
+	}
+	if !showsLast() {
+		t.Errorf("paged to its end, the table's last row %q does not show", last)
+	}
+}
+
+// TestQuicklookShowsASpecimenAtTheViewsCost is the gate for a font's
+// specimen in Quick Look's text box: its first frame lays out the lines
+// the view and its margin reach, not every line the specimen holds, and
+// paged to its end it has shown every one. It counts work, never time.
+func TestQuicklookShowsASpecimenAtTheViewsCost(t *testing.T) {
+	h := newHarness(t)
+	v := h.view(nil)
+	showIn(t, h, v, "Inter.ttf", lysinter.Regular)
+	if v.Renderer() != Font {
+		t.Fatalf("a font shows as %v", v.Renderer())
+	}
+	rows, laid := v.specimen.Document().Rows(), v.specimen.Laid()
+	if rows != 1+len(specimenSizes)+len(specimenLines) || laid == 0 || laid >= rows {
+		t.Fatalf("the specimen's first frame laid out %d of its %d lines, want those the view reaches", laid, rows)
+	}
+	seen := map[string]bool{}
+	mark := func() {
+		for _, l := range treetest.All[*widget.RichLabel](v.specimen.Widget()) {
+			seen[l.Text()] = true
+		}
+	}
+	mark()
+	for range rows {
+		mark()
+		if !v.specimen.PageDown() {
+			break
+		}
+		lay(v.Root())
+	}
+	mark()
+	for _, b := range v.specimen.Document().Blocks() {
+		if s, ok := b.(uidoc.Sample); ok && !seen[s.Text.Text()] {
+			t.Errorf("paged to its end, the specimen's line %q never showed", s.Text.Text())
+		}
 	}
 }

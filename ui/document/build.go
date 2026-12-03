@@ -7,6 +7,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/lib/render"
+
 	"github.com/stubbedev/lys/ui/highlight"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -147,11 +149,20 @@ type pictureRow struct {
 	description string
 }
 
+// sampleRow is a line set in a face and size of its own.
+type sampleRow struct {
+	runs []widget.MarkupRun
+	face render.Font
+	px   float64
+	dim  bool
+}
+
 func (textRow) rowContent()    {}
 func (codeRow) rowContent()    {}
 func (ruleRow) rowContent()    {}
 func (tableRow) rowContent()   {}
 func (pictureRow) rowContent() {}
+func (sampleRow) rowContent()  {}
 
 // flattener lays blocks out flat into a document's rows.
 type flattener struct {
@@ -215,6 +226,8 @@ func (f *flattener) block(b Block, frames []frame, spaced bool) {
 		f.table(b, frames, spaced)
 	case Picture:
 		f.picture(b, frames, spaced)
+	case Sample:
+		f.sample(b, frames, spaced)
 	}
 }
 
@@ -460,6 +473,13 @@ func (f *flattener) picture(p Picture, frames []frame, spaced bool) {
 	}
 	description := runesOf(text)
 	f.add(pictureRow{image: p.Image, size: size, text: text, description: description}, frames, spaced, utf8.RuneCountInString(description))
+}
+
+// sample lays a line of a face's specimen out as one row, in the face
+// and size it is set in.
+func (f *flattener) sample(s Sample, frames []frame, spaced bool) {
+	runs := markupRuns(s.Text, widget.TextStyle{})
+	f.add(sampleRow{runs: runs, face: s.Face, px: s.Px, dim: s.Dim}, frames, spaced, utf8.RuneCountInString(runesOf(runs)))
 }
 
 // runesOf is runs' text joined.

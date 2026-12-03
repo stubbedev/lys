@@ -177,7 +177,7 @@ func TestACutMarkdownFileSaysSo(t *testing.T) {
 	}
 }
 
-// cells are the texts of a table's header and of its rows' cells.
+// cells are the texts of a table's rows' cells, and of its header's.
 func cells(t *testing.T, v *View) []string {
 	t.Helper()
 	if v.table == nil {
@@ -189,6 +189,9 @@ func cells(t *testing.T, v *View) []string {
 	}
 	for i := range v.table.Rows() {
 		out = append(out, v.table.Row(i)...)
+	}
+	if len(out) == 0 {
+		t.Fatalf("%s shows no table rows", v.Path())
 	}
 	return out
 }
@@ -445,22 +448,30 @@ func TestAFontShowsItsSpecimen(t *testing.T) {
 			t.Errorf("%s shows as %v", name, v.Renderer())
 			continue
 		}
-		labels := treetest.All[*widget.Label](v.specimen.column)
-		if len(labels) != 1+len(specimenSizes)+len(specimenLines) || labels[0].Text() != "Inter" {
-			t.Fatalf("%s's specimen has %d lines, the first %q", name, len(labels), labels[0].Text())
+		if got := len(v.specimen.Document().Blocks()); got != 1+len(specimenSizes)+len(specimenLines) {
+			t.Fatalf("%s's specimen has %d lines", name, got)
+		}
+		labels := pagedLabels(t, v)
+		sample := i18n.T("preview-font-sample")
+		if len(labels["Inter"]) != 1 || len(labels[sample]) != len(specimenSizes) {
+			t.Fatalf("%s's specimen shows %q as %d lines and its name as %d", name, sample, len(labels[sample]), len(labels["Inter"]))
 		}
 		line := specimenLines[1]
-		got := labels[2+len(specimenSizes)].Measure(widget.Row, widget.Unknown).Nat
+		if len(labels[line]) != 1 {
+			t.Fatalf("%s shows %q as %d lines", name, line, len(labels[line]))
+		}
+		got := labels[line][0].Measure(widget.Row, widget.Unknown).Nat
 		if got != width(inter, line, specimenLinePx) || got == width(treetest.Font(t), line, specimenLinePx) {
 			t.Errorf("%s sets %q %d wide, want Inter's %d", name, line, got, width(inter, line, specimenLinePx))
 		}
-		if labels[1].Text() != i18n.T("preview-font-sample") || labels[1].Bounds().H <= labels[len(labels)-1].Bounds().H {
-			t.Errorf("%s's sample line %q is not set large", name, labels[1].Text())
+		large, small := labels[sample][0].Bounds().H, labels[sample][len(specimenSizes)-1].Bounds().H
+		if large <= small {
+			t.Errorf("%s's sample line is %d tall at its largest and %d at its smallest", name, large, small)
 		}
 	}
 	for name, data := range map[string]string{"fake.ttf": "not a font at all", "fake.woff2": "wOF2 not a font either, though it starts like one"} {
 		showIn(t, h, v, name, []byte(data))
-		if v.Renderer() != Icon || len(treetest.All[*widget.Label](v.specimen.column)) != 0 {
+		if v.Renderer() != Icon || v.specimen.Document() != nil {
 			t.Errorf("a %s that is no font shows as %v", name, v.Renderer())
 		}
 	}
@@ -479,4 +490,37 @@ func TestASoundFilePlays(t *testing.T) {
 		t.Errorf("tone.mp3 shows as %v", v.Renderer())
 	}
 	v.Close()
+}
+
+// pagedLabels are the specimen's lines the view shows, paged to its end:
+// every label it showed of a line the specimen holds, by the line's text.
+func pagedLabels(t *testing.T, v *View) map[string][]*widget.RichLabel {
+	t.Helper()
+	specimen := map[string]bool{}
+	for _, b := range v.specimen.Document().Blocks() {
+		if s, ok := b.(uidoc.Sample); ok {
+			specimen[s.Text.Text()] = true
+		}
+	}
+	out := map[string][]*widget.RichLabel{}
+	collect := func() {
+		for _, l := range treetest.All[*widget.RichLabel](v.specimen.Widget()) {
+			shown := false
+			for _, had := range out[l.Text()] {
+				shown = shown || had == l
+			}
+			if specimen[l.Text()] && !shown {
+				out[l.Text()] = append(out[l.Text()], l)
+			}
+		}
+	}
+	collect()
+	for range 20 {
+		if !v.specimen.PageDown() {
+			break
+		}
+		lay(v.Root())
+		collect()
+	}
+	return out
 }
