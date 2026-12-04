@@ -527,25 +527,54 @@ func (p *panel) finish(o search.Ending) {
 		return
 	}
 	p.closing = true
-	frame := launcheripc.ServerFrame{Type: launcheripc.FrameResult, Filter: p.v.Entry.Text()}
-	switch v := o.(type) {
-	case search.Cancel:
-		frame = launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1}
-	case search.Copy:
-		if p.s.d.Copy != nil {
-			p.s.d.Copy(v.Text)
-		}
-		frame.Selected = []launcheripc.Selected{{Index: 0, Text: v.Text}}
-	case search.CloseThen:
-		p.afterClose = func() { p.s.d.After(typeSettle, v.Run) }
-	case search.Type:
-		p.afterClose = func() { p.s.typeOnceClosed(v.Text) }
-		frame.Selected = []launcheripc.Selected{{Index: 0, Text: v.Text}}
-	case search.Paste:
-		p.afterClose = p.s.pasteOnceClosed
-	}
+	e := &panelEnding{s: p.s, frame: launcheripc.ServerFrame{Type: launcheripc.FrameResult, Filter: p.v.Entry.Text()}}
+	o.End(e)
+	p.afterClose = e.afterClose
 	p.teardown()
-	p.sess.Reply(frame)
+	p.sess.Reply(e.frame)
+}
+
+// panelEnding is how a search session ends: the CLI's answer, and what
+// runs once the panel has gone.
+type panelEnding struct {
+	s          *Surface
+	frame      launcheripc.ServerFrame
+	afterClose func()
+}
+
+// Close implements search.Ender.
+func (*panelEnding) Close() {}
+
+// Cancel implements search.Ender.
+func (e *panelEnding) Cancel() {
+	e.frame = launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1}
+}
+
+// CloseThen implements search.Ender.
+func (e *panelEnding) CloseThen(run func()) {
+	e.afterClose = func() { e.s.d.After(typeSettle, run) }
+}
+
+// Copy implements search.Ender.
+func (e *panelEnding) Copy(text string) {
+	if e.s.d.Copy != nil {
+		e.s.d.Copy(text)
+	}
+	e.selected(text)
+}
+
+// Type implements search.Ender.
+func (e *panelEnding) Type(text string) {
+	e.afterClose = func() { e.s.typeOnceClosed(text) }
+	e.selected(text)
+}
+
+// Paste implements search.Ender.
+func (e *panelEnding) Paste() { e.afterClose = e.s.pasteOnceClosed }
+
+// selected answers the CLI with text.
+func (e *panelEnding) selected(text string) {
+	e.frame.Selected = []launcheripc.Selected{{Index: 0, Text: text}}
 }
 
 // release ends the session for a client that went away.

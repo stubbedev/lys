@@ -156,9 +156,21 @@ type Outcome interface {
 }
 
 // Ending is an Outcome that ends the session, handed to Sink.Finish.
+// Each ending tells the Ender ending the session which one it is, so
+// the panel handles every ending or does not build.
 type Ending interface {
 	Outcome
-	ends()
+	End(Ender)
+}
+
+// Ender ends a session the way each Ending asks.
+type Ender interface {
+	Close()
+	Cancel()
+	CloseThen(run func())
+	Copy(text string)
+	Type(text string)
+	Paste()
 }
 
 type (
@@ -196,12 +208,23 @@ type (
 	Reload struct{}
 )
 
-func (Close) ends()     {}
-func (CloseThen) ends() {}
-func (Cancel) ends()    {}
-func (Copy) ends()      {}
-func (Type) ends()      {}
-func (Paste) ends()     {}
+// End implements Ending.
+func (Close) End(e Ender) { e.Close() }
+
+// End implements Ending.
+func (o CloseThen) End(e Ender) { e.CloseThen(o.Run) }
+
+// End implements Ending.
+func (Cancel) End(e Ender) { e.Cancel() }
+
+// End implements Ending.
+func (o Copy) End(e Ender) { e.Copy(o.Text) }
+
+// End implements Ending.
+func (o Type) End(e Ender) { e.Type(o.Text) }
+
+// End implements Ending.
+func (Paste) End(e Ender) { e.Paste() }
 
 // Spec says how a provider's rows take part in a list.
 type Spec struct {

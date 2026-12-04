@@ -17,7 +17,9 @@ type views struct {
 	ql   *quickLook
 }
 
-// buildViews builds and fills the tree for session a.
+// buildViews builds and fills the tree for session a, its engine
+// already started: the field shows the filter that engine began with,
+// and only edits after it reach the engine.
 func (s *Surface) buildViews(a *active) *views {
 	ui := a.ui
 	cfg := s.d.Config()
@@ -32,14 +34,14 @@ func (s *Surface) buildViews(a *active) *views {
 	v.Session = launcherview.NewSession(launcherview.Spec{
 		Font: s.d.Font, Variants: s.d.Variants, Config: cfg, Look: look, Side: v.pane.box,
 		Row: func(pos int) widget.Widget { return s.makeRow(a, pos, st) },
-		OnQuery: func(text string) {
+	})
+	v.Entry.SetText(deref(ui.filter, ""))
+	if a.act != nil {
+		v.Entry.OnChanged = func(text string) {
 			if s.cur == a {
 				s.send(cmdSetQuery{query: text})
 			}
-		},
-	})
-	if ui.filter != nil {
-		v.Entry.SetText(*ui.filter)
+		}
 	}
 	v.SetMasked(ui.password)
 	v.pane.box.height = previewMinRows*v.List.RowH() + 2*v.List.Edge()

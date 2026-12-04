@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -1119,4 +1120,57 @@ func TestAFailedTypeCopiesThePick(t *testing.T) {
 	h.until("the surface closing", func() bool { return win.closed })
 	h.timers[len(h.timers)-1].fn()
 	h.until("the copy", func() bool { return slices.Equal(*copied, []string{"🚀"}) })
+}
+
+// Every ending answers the CLI and leaves behind what it asks for: a
+// result carrying the pick, or a cancel, and work for once the panel
+// has gone only for the endings that act on the window it leaves.
+func TestEveryEndingAnswersAndLeavesWhatItAsks(t *testing.T) {
+	result := launcheripc.ServerFrame{Type: launcheripc.FrameResult, Filter: "typed"}
+	picked := func(text string) launcheripc.ServerFrame {
+		f := result
+		f.Selected = []launcheripc.Selected{{Index: 0, Text: text}}
+		return f
+	}
+	ran := false
+	for _, c := range []struct {
+		name   string
+		ending search.Ending
+		frame  launcheripc.ServerFrame
+		copied []string
+		after  bool
+	}{
+		{name: "Close", ending: search.Close{}, frame: result},
+		{name: "Cancel", ending: search.Cancel{}, frame: launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1}},
+		{name: "Copy", ending: search.Copy{Text: "copied"}, frame: picked("copied"), copied: []string{"copied"}},
+		{name: "Type", ending: search.Type{Text: "entered"}, frame: picked("entered"), after: true},
+		{name: "Paste", ending: search.Paste{}, frame: result, after: true},
+		{name: "CloseThen", ending: search.CloseThen{Run: func() {}}, frame: result, after: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t)
+			e := &panelEnding{s: h.s, frame: result}
+			c.ending.End(e)
+			if !reflect.DeepEqual(e.frame, c.frame) {
+				t.Errorf("frame = %+v, want %+v", e.frame, c.frame)
+			}
+			if !slices.Equal(h.copied, c.copied) {
+				t.Errorf("copied %q, want %q", h.copied, c.copied)
+			}
+			if (e.afterClose != nil) != c.after {
+				t.Fatalf("work once closed: %v, want %v", e.afterClose != nil, c.after)
+			}
+		})
+	}
+	h := newHarness(t)
+	e := &panelEnding{s: h.s, frame: result}
+	search.CloseThen{Run: func() { ran = true }}.End(e)
+	e.afterClose()
+	if ran || len(h.timers) != 1 || h.timers[0].d != typeSettle {
+		t.Fatalf("CloseThen ran %v at once with timers %+v, want it after the settle", ran, h.timers)
+	}
+	h.timers[0].fn()
+	if !ran {
+		t.Error("CloseThen's work never ran")
+	}
 }

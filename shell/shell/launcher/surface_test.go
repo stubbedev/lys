@@ -521,6 +521,64 @@ func TestDumpRepliesWithTheFilteredListUnmapped(t *testing.T) {
 	}
 }
 
+func TestAFilterNarrowsAnInteractiveSessionFromItsFirstMatches(t *testing.T) {
+	h := newHarness(t)
+	opts := dmenu()
+	filter := "ga"
+	opts.Filter = &filter
+	_, reply := h.open(opts, false, "alpha", "beta", "gamma")
+	h.until("the first matches", func() bool { return h.s.cur != nil && len(h.s.model.items) > 0 })
+	if len(h.windows) != 1 {
+		t.Fatalf("windows = %d, want the session shown", len(h.windows))
+	}
+	if got := h.s.cur.views.Entry.Text(); got != filter {
+		t.Errorf("field = %q, want %q", got, filter)
+	}
+	if n := h.s.model.len(); n != 1 || h.s.model.textAt(0) != "gamma" {
+		t.Fatalf("first matches = %d rows, top %q; want only gamma", n, h.s.model.textAt(0))
+	}
+	h.s.cur.views.Entry.SetText("a")
+	h.until("the edit's matches", func() bool { return h.s.model.len() == 3 })
+	h.s.cur.views.Entry.SetText(filter)
+	h.until("the filter again", func() bool { return h.s.model.len() == 1 })
+	h.key("Return")
+	if f := h.frame(reply); f.Type != launcheripc.FrameResult || len(f.Selected) != 1 || f.Selected[0].Text != "gamma" || f.Filter != filter {
+		t.Errorf("result = %+v, want gamma under the filter", f)
+	}
+}
+
+func TestAnUnmatchedFilterShowsNoRowsAndAcceptsTheText(t *testing.T) {
+	h := newHarness(t)
+	opts := dmenu()
+	filter := "zz"
+	opts.Filter = &filter
+	_, reply := h.open(opts, false, "alpha", "beta")
+	h.until("the first matches", func() bool { return h.s.cur != nil && len(h.s.model.items) > 0 })
+	if n := h.s.model.len(); n != 0 {
+		t.Fatalf("rows = %d, want none for a filter matching nothing", n)
+	}
+	h.key("Return")
+	if f := h.frame(reply); f.Type != launcheripc.FrameResult || len(f.Selected) != 1 || f.Selected[0].Text != filter {
+		t.Errorf("result = %+v, want the typed filter accepted", f)
+	}
+}
+
+func TestADialogWiresNoQueryAndRefusesEngineCommands(t *testing.T) {
+	h := newHarness(t)
+	msg := "no network"
+	filter := "x"
+	h.open(launcheripc.SessionOptions{ErrorMessage: &msg, Filter: &filter}, false)
+	h.loop.pump()
+	h.s.cur.views.Entry.SetText("y")
+	defer func() {
+		r := recover()
+		if r == nil || !strings.Contains(fmt.Sprint(r), "launcher.cmdModeNext") {
+			t.Errorf("sending to a dialog's engine: recovered %v, want a panic naming the command", r)
+		}
+	}()
+	h.s.send(cmdModeNext{})
+}
+
 func TestErrorDialogClosesOnAnyBinding(t *testing.T) {
 	h := newHarness(t)
 	msg := "<b>no network</b>"

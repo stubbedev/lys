@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"testing"
 
@@ -68,7 +69,7 @@ func TestANewerQueryEndsTheOneInFlight(t *testing.T) {
 	}
 	sink := &matchSink{}
 	var wg sync.WaitGroup
-	a := startActor(wg.Go, sess, 0, sink, func(fn func()) { fn() })
+	a := startActor(wg.Go, sess, 0, "", sink, func(fn func()) { fn() })
 	defer func() {
 		a.stop()
 		wg.Wait()
@@ -85,5 +86,37 @@ func TestANewerQueryEndsTheOneInFlight(t *testing.T) {
 	waittest.Until(t, func() bool { return len(sink.rows()) == 2 }, "the newer query's frame")
 	if rows := sink.rows(); len(rows[1]) != 1 || rows[1][0] != "fast" {
 		t.Errorf("frames %v, want the ended query to send none and the newer one its row", rows)
+	}
+}
+
+func TestTheFirstMatchesAnswerTheQueryTheActorStartsWith(t *testing.T) {
+	for _, tc := range []struct {
+		query string
+		want  []string
+	}{
+		{query: "first", want: []string{"first"}},
+		{query: "", want: nil},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			q := &slowQuerier{started: make(chan string, 4), ended: make(chan string, 1)}
+			sess, err := engine.NewSession([]engine.Mode{q}, launchermatch.DefaultOptions())
+			if err != nil {
+				t.Fatal(err)
+			}
+			sink := &matchSink{}
+			var wg sync.WaitGroup
+			a := startActor(wg.Go, sess, 0, tc.query, sink, func(fn func()) { fn() })
+			defer func() {
+				a.stop()
+				wg.Wait()
+			}()
+			waittest.Until(t, func() bool { return len(sink.rows()) == 1 }, "the first matches")
+			if rows := sink.rows(); !slices.Equal(rows[0], tc.want) {
+				t.Errorf("first matches %v, want %v", rows[0], tc.want)
+			}
+			if len(q.started) != 0 && tc.query == "" {
+				t.Errorf("no query was asked of the mode, yet it heard %q", <-q.started)
+			}
+		})
 	}
 }

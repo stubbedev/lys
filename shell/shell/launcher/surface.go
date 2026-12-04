@@ -125,7 +125,9 @@ type pendingSelection struct {
 
 // active is one live session (ActiveSession).
 type active struct {
-	sess       *launcheripc.Session
+	sess *launcheripc.Session
+	// act is the session's engine, started before its views; nil only
+	// for a -e dialog, which has no list to drive.
 	act        *actor
 	ui         uiSettings
 	history    *engine.History
@@ -332,14 +334,20 @@ func (s *Surface) openSession(sess *launcheripc.Session) {
 		files: func() modes.FileIndex { return s.files.get(cfg.Launcher.Search) }, showItem: s.d.ShowItem,
 	})
 	dialog := setup.ui.errorMessage != nil
-	if len(setup.modes) == 0 && !dialog {
-		log.Printf("launcher: no usable modes in session request")
-		// The one thing lys-shell's launcher calls a menu error: it was
-		// asked for a menu it cannot build.
-		s.d.FireHook(setup.ui.hooks.MenuError, engine.HookContext{Error: "no usable modes"})
-		sess.Reply(launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1})
-		s.closeHistory(setup.history)
-		return
+	var esess *engine.Session
+	if !dialog {
+		var err error
+		esess, err = engine.NewSession(setup.modes, setup.matcher)
+		if err != nil {
+			log.Printf("launcher: no usable modes in session request: %v", err)
+			// The one thing lys-shell's launcher calls a menu error: it was
+			// asked for a menu it cannot build.
+			s.d.FireHook(setup.ui.hooks.MenuError, engine.HookContext{Error: "no usable modes"})
+			sess.Reply(launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1})
+			s.closeHistory(setup.history)
+			return
+		}
+		esess.SetCompleter(setup.ui.completer)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &active{
@@ -353,21 +361,11 @@ func (s *Surface) openSession(sess *launcheripc.Session) {
 	s.model.update(nil, nil)
 	s.sel = -1
 	s.cur = a
-	a.views = s.buildViews(a)
-	if !dialog {
-		esess, err := engine.NewSession(setup.modes, setup.matcher)
-		if err != nil {
-			log.Printf("launcher: %v", err)
-			s.end(&launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1})
-			return
-		}
-		esess.SetCompleter(setup.ui.completer)
-		a.act = startActor(s.work.Go, esess, setup.initialMode, &sessionSink{s: s, a: a}, s.d.Invoke)
+	if esess != nil {
+		a.act = startActor(s.work.Go, esess, setup.initialMode, deref(setup.ui.filter, ""), &sessionSink{s: s, a: a}, s.d.Invoke)
 	}
+	a.views = s.buildViews(a)
 	if a.dump {
-		if a.ui.filter != nil && a.act != nil {
-			a.act.send(cmdSetQuery{query: *a.ui.filter})
-		}
 		return
 	}
 	s.reveal(a)
@@ -892,10 +890,17 @@ func (s *Surface) activateCustom() {
 	s.send(cmdActivate{target: engine.Target{}, kind: engine.ActivateCustom{Text: s.cur.views.Entry.Text()}})
 }
 
+// send hands c to the session's engine. A session that ended takes
+// nothing; a -e dialog has no engine, and a command for one is a bug.
 func (s *Surface) send(c engineCmd) {
-	if s.cur != nil && s.cur.act != nil {
-		s.cur.act.send(c)
+	a := s.cur
+	if a == nil {
+		return
 	}
+	if a.act == nil {
+		panic(fmt.Sprintf("launcher: %T sent to a -e dialog, which has no engine", c))
+	}
+	a.act.send(c)
 }
 
 // armDump schedules the -dump reply once the matches settle.

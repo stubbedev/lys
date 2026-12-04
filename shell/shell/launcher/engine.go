@@ -109,12 +109,13 @@ type actor struct {
 	cancel   context.CancelFunc
 }
 
-// startActor runs the session's engine on a goroutine spawn starts;
-// deliver hops onto the UI loop.
-func startActor(spawn func(func()), sess *engine.Session, initial int, sink engineSink, deliver func(func())) *actor {
+// startActor runs the session's engine on a goroutine spawn starts,
+// mode initial loaded and matched against query before the first
+// matches go out; deliver hops onto the UI loop.
+func startActor(spawn func(func()), sess *engine.Session, initial int, query string, sink engineSink, deliver func(func())) *actor {
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &actor{wake: make(chan struct{}, 1), cancel: cancel}
-	spawn(func() { a.run(ctx, sess, initial, sink, deliver) })
+	spawn(func() { a.run(ctx, sess, initial, query, sink, deliver) })
 	return a
 }
 
@@ -173,7 +174,7 @@ func (a *actor) stop() {
 	a.cancel()
 }
 
-func (a *actor) run(ctx context.Context, sess *engine.Session, initial int, sink engineSink, deliver func(func())) {
+func (a *actor) run(ctx context.Context, sess *engine.Session, initial int, query string, sink engineSink, deliver func(func())) {
 	sendState := func(afterActivate bool) {
 		st := sess.State()
 		ev := engineState{
@@ -199,6 +200,9 @@ func (a *actor) run(ctx context.Context, sess *engine.Session, initial int, sink
 		deliver(func() { sink.onAction(action) })
 	}
 	sess.SwitchTo(ctx, initial)
+	if query != "" {
+		sess.SetQuery(ctx, query)
+	}
 	sendState(false)
 	pushMatches()
 	for {
