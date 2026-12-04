@@ -48,7 +48,7 @@ func TestScrollRange(t *testing.T) {
 // its Scroll, a Scroll offset change repaints the bar, and the release
 // after a drag does not also page.
 func TestScrollbar(t *testing.T) {
-	s, bar, _ := scrolledColumn()
+	s, bar, row := scrolledColumn()
 	b := bar.Bounds()
 	if b.W != gutter || b.H != 100 {
 		t.Fatalf("bar bounds = %+v", b)
@@ -59,10 +59,12 @@ func TestScrollbar(t *testing.T) {
 	}
 
 	s.SetOffset(0, 0)
+	row.Arrange(row.Bounds())
 	bar.invalid = false
 	s.SetOffset(0, 50)
+	row.Arrange(row.Bounds())
 	if !bar.invalid {
-		t.Error("a scroll offset change did not repaint the bar")
+		t.Error("a scroll offset change did not repaint the bar by the layout after it")
 	}
 
 	s.SetOffset(0, 0)
@@ -72,6 +74,49 @@ func TestScrollbar(t *testing.T) {
 	bar.PressEnd()
 	if _, y := s.Offset(); y != 300 {
 		t.Errorf("dragging the thumb to the end scrolled to %d, want 300", y)
+	}
+}
+
+// TestScrollRangeWatchersSeeTheLayoutAtTheirRange pins when a scroll's
+// range watchers run: once per range, after the layout that lays the
+// content out at it, so a watcher reading its children's bounds finds
+// them where the range shows them, after a jump far down and back.
+func TestScrollRangeWatchersSeeTheLayoutAtTheirRange(t *testing.T) {
+	const rowH, rows = 50, 40
+	column := NewBox(Column, 0, 0)
+	items := make([]*stub, rows)
+	for i := range items {
+		items[i] = newStub(100, rowH)
+		column.Append(items[i], false)
+	}
+	s := NewScroll(column)
+	type seen struct{ offset, top, item int }
+	var heard []seen
+	watched := 0
+	s.WatchRange(func() {
+		top := s.Bounds().Y
+		heard = append(heard, seen{s.AxisRange(Column).Offset, column.Bounds().Y - top, items[watched].Bounds().Y - top})
+	})
+	lay := func() {
+		SizeWithin(s, Size{W: 100, H: 100})
+		s.Arrange(render.Rect{W: 100, H: 100})
+	}
+	lay()
+	for _, item := range []int{30, rows - 2, 3} {
+		heard, watched = nil, item
+		s.SetOffset(0, item*rowH)
+		lay()
+		lay()
+		want := seen{item * rowH, -item * rowH, 0}
+		if len(heard) != 1 || heard[0] != want {
+			t.Errorf("scrolled to item %d, the watchers saw %+v, want once %+v", item, heard, want)
+		}
+	}
+	heard = nil
+	s.SetOffset(0, 3*rowH)
+	lay()
+	if len(heard) != 0 {
+		t.Errorf("scrolling to the offset it shows told the watchers %+v, want nothing", heard)
 	}
 }
 

@@ -126,7 +126,8 @@ type Adjustable interface {
 	// SetAxisOffset scrolls along axis, clamped.
 	SetAxisOffset(axis Axis, offset int)
 	// WatchRange registers fn to run whenever a range changed - the
-	// offset, the page, or the total.
+	// offset, the page, or the total - once the content is laid out at
+	// it, so the bounds fn reads lie where the range shows them.
 	WatchRange(fn func())
 }
 

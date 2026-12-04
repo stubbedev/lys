@@ -720,8 +720,9 @@ type Scroll struct {
 	cancelFade anim.Cancel
 	cancelHide anim.Cancel
 
-	// watchers hear every range change (WatchRange); ranges is the
-	// pair they last heard, so an unchanged relayout stays silent.
+	// watchers hear every range change (WatchRange) at the end of the
+	// Arrange that applies it; ranges is the pair they last heard, so an
+	// unchanged relayout stays silent.
 	watchers []func()
 	ranges   [2]ScrollRange
 
@@ -851,7 +852,8 @@ func (s *Scroll) extent() Size {
 
 // SetOffset scrolls to x, y, clamped so the child never leaves the
 // viewport (overshoot clamps). A child smaller than the viewport stays
-// pinned at 0. The next Arrange moves the content and owes the damage.
+// pinned at 0. The next Arrange moves the content, owes the damage and
+// tells the range watchers, the content then laid out at the offset.
 func (s *Scroll) SetOffset(x, y int) {
 	maxX, maxY := s.scrollMax()
 	g := DeviceGrid(s)
@@ -864,7 +866,6 @@ func (s *Scroll) SetOffset(x, y int) {
 	s.markBranchStale()
 	markDamage()
 	s.markSub()
-	s.notifyRange()
 	if s.OnScrolled != nil {
 		s.OnScrolled(x, y)
 	}
@@ -892,7 +893,8 @@ func (s *Scroll) SetAxisOffset(axis Axis, offset int) {
 // WatchRange implements Adjustable.
 func (s *Scroll) WatchRange(fn func()) { s.watchers = append(s.watchers, fn) }
 
-// notifyRange tells the watchers when either range moved.
+// notifyRange tells the watchers when either range moved since they
+// last heard; only Arrange calls it, once the content lies at the range.
 func (s *Scroll) notifyRange() {
 	now := [2]ScrollRange{s.AxisRange(Row), s.AxisRange(Column)}
 	if now == s.ranges {

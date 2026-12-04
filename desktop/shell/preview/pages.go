@@ -129,10 +129,9 @@ func (p *pages) Pages() int { return len(p.slots) }
 func (p *pages) Drawn(page int) bool { return p.drawn[page] }
 
 // near is the range of pages from first to last that lie within
-// pagesAhead screens of the scroll's viewport. It measures the pages
-// from the column's top against the scroll's range, never against
-// where the last layout put them: a scroll tells its range the moment
-// its offset moves, before the pages are laid out at it.
+// pagesAhead screens of the scroll's viewport, measured from the
+// column's top against the scroll's range: the viewport's height, not
+// the scroll's with its gutters and borders.
 func (p *pages) near() (first, last int) {
 	view := p.scroll.AxisRange(widget.Column)
 	reach := view.Page * pagesAhead
