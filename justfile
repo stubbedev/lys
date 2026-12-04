@@ -191,7 +191,10 @@ eval-jobs select *flags:
 # the run of its whole packages, each a process of its own that reads its
 # packages, -run and -skip patterns from $LYS_TEST_PACKAGES, $LYS_TEST_RUN and
 # $LYS_TEST_SKIP. A package a shard entry runs the rest of ("rest": true) runs
-# in no other part. Before
+# in no other part. The test packages two or more parts of one recipe share
+# are compiled once, before any part starts, so the parts only link and run:
+# four parts compiling the same packages at once took 17.5 GB, past what a
+# runner has, and the runner died. Before
 # any of it, each target component's justfile must pass `just --fmt --check`.
 [script("bash")]
 gates *targets:
@@ -236,6 +239,13 @@ gates *targets:
         cat "${dir}/plan.log" >&2
         exit 1
     fi
+    testbuild() {
+        build=()
+        case "$1" in
+            race) export CGO_ENABLED=1; build=(-race) ;;
+            test-lysdebug) build=(-tags lysdebug) ;;
+        esac
+    }
     tasks=()
     compile=0
     declare -A pkgs=() runs=() skips=() rest=() selects=() dropped=()
@@ -262,11 +272,7 @@ gates *targets:
             source "${envs[$c]}"
             set -euo pipefail
             cd "$c"
-            build=()
-            case "$recipe" in
-                race) export CGO_ENABLED=1; build=(-race) ;;
-                test-lysdebug) build=(-tags lysdebug) ;;
-            esac
+            testbuild "$recipe"
             go list "${build[@]}" ./... | sort > "${dir}/all"
             go list "${build[@]}" "${sharded[@]}" | sort > "${dir}/sharded"
         ) 2> "${dir}/list.log"; then
@@ -297,6 +303,32 @@ gates *targets:
             exit 1
         fi
     fi
+    declare -A variants=() shared=()
+    for task in "${tasks[@]}"; do
+        read -r target recipe _ <<< "$task"
+        case "$recipe" in test | race | test-lysdebug) ;; *) continue ;; esac
+        variant="${target%%/*} ${recipe}"
+        variants[$variant]+=" ${pkgs[$task]-./...}"
+        shared[$variant]=$(( ${shared[$variant]-0} + 1 ))
+    done
+    while read -r c recipe; do
+        if (( shared["$c $recipe"] < 2 )); then continue; fi
+        read -ra packages <<< "${variants["$c $recipe"]}"
+        mapfile -t packages < <(printf '%s\n' "${packages[@]}" | sort -u)
+        # shellcheck source=/dev/null
+        if ! (
+            set +euo pipefail
+            source "${envs[$c]}"
+            set -euo pipefail
+            cd "$c"
+            testbuild "$recipe"
+            go list -test -export "${build[@]}" "${packages[@]}" > /dev/null
+        ) > "${dir}/prebuild.log" 2>&1; then
+            echo "gates: the test packages ${c} ${recipe} shares between its parts do not compile:" >&2
+            cat "${dir}/prebuild.log" >&2
+            exit 1
+        fi
+    done < <(printf '%s\n' "${!variants[@]}" | sort)
     memory=$(awk '/^MemAvailable:/ { print int($2 / 3145728) }' /proc/meminfo)
     slots=$(( memory < $(nproc) ? memory : $(nproc) ))
     slots=$(( slots > 0 ? slots : 1 ))
