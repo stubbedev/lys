@@ -1760,8 +1760,6 @@
   },
   "desktop/service/powersupply": {
     "imports": [
-      "lib/intconv",
-      "lib/udevmonitor",
       "lib/upower"
     ],
     "external": [
@@ -1769,23 +1767,14 @@
       "errors",
       "fmt",
       "io/fs",
-      "log",
-      "math/bits",
       "os",
       "path/filepath",
-      "slices",
       "strconv",
       "strings",
-      "sync",
-      "syscall",
       "time"
     ],
-    "testImports": [
-      "lib/testhome",
-      "lib/udevmonitor/udevmonitortest",
-      "lib/waittest"
-    ],
     "testExternal": [
+      "slices",
       "testing"
     ]
   },

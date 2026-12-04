@@ -13,7 +13,6 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
-
 )
 
 // fakeNetworkSource is a scripted network.Source, safe across a follow
