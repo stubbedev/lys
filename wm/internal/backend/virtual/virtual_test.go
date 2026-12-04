@@ -309,6 +309,7 @@ func TestRenewReplacesTheTargetAndRedrawsWhole(t *testing.T) {
 func TestAFrameRequestedAfterAVblankWaitsForTheLatchItReports(t *testing.T) {
 	l, o, r := setup(t)
 	enable(t, o)
+	sinceVblank(o, 0)
 	if got := o.LatchLead(); got != mode.Interval()/2 {
 		t.Fatalf("a cold output reports a lead of %v, want half its refresh", got)
 	}
@@ -332,5 +333,43 @@ func TestAFrameRequestedAfterAVblankWaitsForTheLatchItReports(t *testing.T) {
 	}
 	if lead := o.LatchLead(); lead <= 0 || lead > mode.Interval() {
 		t.Errorf("lead %v, want one within the refresh", lead)
+	}
+}
+
+func sinceVblank(o *Output, after time.Duration) {
+	o.now = func() time.Duration { return o.vblanks.Last() + after }
+}
+
+func TestAFrameRequestedPastTheLatchRunsAtOnceOnlyWhileItCanStillMakeTheVblank(t *testing.T) {
+	interval := mode.Interval()
+	for _, c := range []struct {
+		after   time.Duration
+		waiting bool
+		why     string
+	}{
+		{interval / 4, true, "before the latch it waits for the latch"},
+		{interval * 6 / 10, false, "past the latch with more than the least render time left it runs at once"},
+		{interval * 8 / 10, true, "with less than the least render time left it waits for the next refresh's latch"},
+		{interval * 5 / 4, true, "a whole refresh late it waits for the following latch"},
+	} {
+		l, o, r := setup(t)
+		enable(t, o)
+		sinceVblank(o, 0)
+		r.stopAfter = 1
+		r.onFrame = func(out backend.Output) error {
+			paint(t, out, r.frames)
+			return nil
+		}
+		if err := o.ScheduleFrame(); err != nil {
+			t.Fatal(err)
+		}
+		run(t, l)
+		sinceVblank(o, c.after)
+		if err := o.ScheduleFrame(); err != nil {
+			t.Fatal(err)
+		}
+		if o.clock.Waiting() != c.waiting || o.clock.Queued() == c.waiting {
+			t.Errorf("a frame requested %v after a vblank: waiting %t, queued %t; want %s", c.after, o.clock.Waiting(), o.clock.Queued(), c.why)
+		}
 	}
 }
