@@ -40,38 +40,41 @@ fmt:
 # Install the compat output into Ubuntu as the install guide says, build an
 # initramfs-tools image there, and check it holds the splash, the plymouth and
 # plymouthd links, and the scripts in initramfs-tools' order (needs Docker).
+# Each step prints a line as it starts and fails by name past its time bound.
 [script("bash")]
-initramfs-tools image="ubuntu:24.04":
+initramfs-tools image="ubuntu:24.04" mirror="http://azure.archive.ubuntu.com/ubuntu/":
     set -euo pipefail
     compat="$(nix build --no-link --print-out-paths ..#lys-splash.compat)"
-    docker run --rm -v "${compat}:/compat:ro" "{{ image }}" bash -euo pipefail -c '
-      export DEBIAN_FRONTEND=noninteractive
-      sed -i -E "s#^URIs: .*#URIs: http://azure.archive.ubuntu.com/ubuntu/#" /etc/apt/sources.list.d/ubuntu.sources
-      printf "%s\n" "Acquire::Retries \"3\";" "Acquire::http::Timeout \"30\";" "Acquire::https::Timeout \"30\";" > /etc/apt/apt.conf.d/99lys-timeouts
-      apt-get update -qq
-      apt-get install -qq -y --no-install-recommends initramfs-tools linux-image-virtual zstd >/dev/null
-      if dpkg -s plymouth >/dev/null 2>&1; then
-        echo "plymouth is installed alongside lys-splash" >&2
+    docker run --rm -v "${compat}:/compat:ro" -v "$PWD/scripts/initramfs-tools-image.sh:/initramfs-tools-image.sh:ro" \
+        {{ quote(image) }} /initramfs-tools-image.sh {{ quote(mirror) }}
+
+# Run `initramfs-tools` against a mirror that accepts connections and never
+# answers, and check it fails within the apt-get update bound, naming the step
+# and the mirror (needs Docker).
+[script("bash")]
+initramfs-tools-stalled-mirror image="ubuntu:24.04":
+    set -euo pipefail
+    listener="$(docker run -d --rm {{ quote(image) }} perl -MIO::Socket::INET -e '
+      $| = 1;
+      my $server = IO::Socket::INET->new(LocalPort => 8080, Listen => 16, ReuseAddr => 1) or die "listening on 8080: $!";
+      print "listening\n";
+      my @held;
+      while (my $client = $server->accept) { push @held, $client }
+    ')"
+    trap 'docker rm -f "${listener}" >/dev/null' EXIT
+    for _ in $(seq 50); do
+        docker logs "${listener}" 2>&1 | grep -qx listening && break
+        sleep 0.2
+    done
+    docker logs "${listener}" 2>&1 | grep -qx listening || { echo "the stalled mirror never listened: $(docker logs "${listener}" 2>&1)" >&2; exit 1; }
+    mirror="http://$(docker inspect -f '{{{{range .NetworkSettings.Networks}}{{{{.IPAddress}}{{{{end}}' "${listener}"):8080/ubuntu/"
+    want="initramfs-tools: apt-get update from ${mirror} did not finish within "
+    start="${SECONDS}"
+    if output="$({{ quote(just_executable()) }} --justfile {{ quote(source_file()) }} initramfs-tools {{ quote(image) }} "${mirror}" 2>&1)"; then
+        printf '%s\n' "${output}" >&2
+        echo "initramfs-tools passed against the stalled mirror ${mirror}" >&2
         exit 1
-      fi
-      cp -dRf /compat/. /usr/
-      kernel=$(ls /lib/modules | head -n1)
-      mkinitramfs -o /tmp/initrd.img "$kernel"
-      lsinitramfs /tmp/initrd.img > /tmp/files
-      for want in usr/bin/lys-splash usr/bin/plymouth usr/sbin/plymouthd \
-        scripts/init-premount/lys-splash scripts/init-bottom/lys-splash scripts/panic/lys-splash; do
-        grep -qx "$want" /tmp/files || { echo "the image has no $want" >&2; exit 1; }
-      done
-      root=$(mktemp -d)
-      unmkinitramfs /tmp/initrd.img "$root"
-      main=$root/main
-      [ -d "$main" ] || main=$root
-      for phase in init-premount init-bottom panic; do
-        grep -q "/scripts/$phase/lys-splash" "$main/scripts/$phase/ORDER" || { echo "scripts/$phase/ORDER does not run lys-splash" >&2; exit 1; }
-      done
-      [ "$(readlink -f "$main/usr/sbin/plymouthd")" = "$(readlink -f "$main/usr/bin/lys-splash")" ] || { echo "plymouthd does not lead to lys-splash" >&2; exit 1; }
-      rc=0
-      chroot "$main" /usr/bin/plymouth --ping || rc=$?
-      [ "$rc" = 3 ] || { echo "plymouth --ping in the image exited $rc, want 3 with no daemon" >&2; exit 1; }
-      echo "the initramfs-tools image holds lys-splash"
-    '
+    fi
+    printf '%s\n' "${output}" >&2
+    grep -qF "${want}" <<<"${output}" || { echo "initramfs-tools failed without: ${want}" >&2; exit 1; }
+    echo "initramfs-tools failed on the stalled mirror after $((SECONDS - start))s, naming it"

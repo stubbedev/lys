@@ -39,7 +39,8 @@ Paths are under `splash/` in the repository.
 | `just build` | Compile-checks every package |
 | `just fmt` | `gofmt -w .` |
 | `just plymouth-client` | Runs the `plymouth-client` check |
-| `just initramfs-tools [image]` | Builds an initramfs-tools image from the compat output in an Ubuntu container (default `ubuntu:24.04`) and checks it holds the binary, links and scripts in order; needs Docker. It does not boot the image |
+| `just initramfs-tools [image] [mirror]` | Builds an initramfs-tools image from the compat output in an Ubuntu container (default `ubuntu:24.04`, packages from the azure mirror) and checks it holds the binary, links and scripts in order; needs Docker. Each step prints a line as it starts and fails by name, the network steps naming the mirror, when it outlasts its bound (`splash/scripts/initramfs-tools-image.sh`). It does not boot the image |
+| `just initramfs-tools-stalled-mirror [image]` | Runs `initramfs-tools` against a mirror that accepts connections and never answers, and checks it fails within the `apt-get update` bound naming the step and the mirror; needs Docker |
 
 ## Nix
 

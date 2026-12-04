@@ -913,7 +913,7 @@
         {
           "name": "initramfs-tools image",
           "runners": ["x86_64"],
-          "run": "just splash::initramfs-tools",
+          "run": "just splash::initramfs-tools && just splash::initramfs-tools-stalled-mirror",
           "after-build": true
         }
       ],
