@@ -2068,6 +2068,8 @@
       "desktop/shell/treetest"
     ],
     "testExternal": [
+      "bytes",
+      "image",
       "io/fs",
       "path",
       "reflect",
@@ -3010,6 +3012,20 @@
       "testing"
     ]
   },
+  "desktop/vfs/mtpfs/mtpfstest": {
+    "imports": [
+      "desktop/mtp/usb",
+      "desktop/vfs",
+      "desktop/vfs/mtpfs",
+      "desktop/vfs/vfstest"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "slices",
+      "sync"
+    ]
+  },
   "desktop/vfs/netfs": {
     "imports": [
       "desktop/vfs",
@@ -3214,8 +3230,10 @@
     ],
     "testImports": [
       "desktop/icons",
+      "desktop/mtp/usb",
       "desktop/resources",
       "desktop/shell/treetest",
+      "desktop/vfs/mtpfs/mtpfstest",
       "desktop/vfs/vfstest",
       "lib/dbustest",
       "lib/render",
@@ -8186,6 +8204,8 @@
       "errors",
       "fmt",
       "io/fs",
+      "maps",
+      "math/bits",
       "os",
       "path/filepath",
       "slices",
@@ -8373,7 +8393,6 @@
   "power/sleep": {
     "imports": [
       "lib/dbusx",
-      "lib/intconv",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -11882,6 +11901,7 @@
       "desktop/useraccount",
       "desktop/vfs",
       "desktop/vfs/localcopy",
+      "desktop/vfs/mtpfs",
       "lib/dbusx",
       "lib/fileuri",
       "lib/glibclocale",
@@ -12190,6 +12210,7 @@
       "desktop/thumbnail",
       "desktop/vfs",
       "desktop/vfs/localcopy",
+      "desktop/vfs/mtpfs",
       "desktop/vfs/netfs",
       "lib/atomicfile",
       "lib/fileuri",
@@ -12237,9 +12258,11 @@
     "testImports": [
       "desktop/config",
       "desktop/dochelper/dochelpertest",
+      "desktop/mtp/usb",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "desktop/thumbnail/thumbnailtest",
+      "desktop/vfs/mtpfs/mtpfstest",
       "desktop/vfs/sftpfs/sftptest",
       "desktop/vfs/vfstest",
       "lib/logtest",
