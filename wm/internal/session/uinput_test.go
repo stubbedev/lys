@@ -605,6 +605,14 @@ func TestAMouseRevokedAsItsSessionPausesComesBackOnTheResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	looptest.RunUntil(t, in.loop, "the revoked mouse's DeviceRemoved", func() bool { return len(rec.removed) == 1 })
+	waittest.Until(t, func() bool {
+		var retaking bool
+		in.onReader(t, "look for the revoked mouse's take", func(r *inputReader) error {
+			_, retaking = r.adding[mouse.node]
+			return nil
+		})
+		return !retaking
+	}, "the paused session's answer to the revoked mouse's take")
 	in.Suspend()
 	opener.setActive(true)
 	in.ResumeLater()

@@ -232,6 +232,7 @@ type inputReader struct {
 	done      chan struct{}
 	stopErr   error
 	suspended bool
+	resuming  bool
 	closing   bool
 }
 
@@ -781,6 +782,8 @@ func (r *inputReader) drop(path string, dev uintptr, why string) {
 
 func (r *inputReader) suspend() {
 	r.resumes++
+	r.resuming = false
+	r.dropReady()
 	if r.suspended {
 		return
 	}
@@ -948,6 +951,10 @@ func (r *inputReader) retaken(path string, dev uintptr, request uint64, t takenD
 	}
 	delete(r.adding, path)
 	switch {
+	case r.suspended && r.resuming && r.paths[path] == dev && t.err == nil:
+		r.ready[path] = t
+	case r.suspended && r.resuming && r.paths[path] == dev && gone:
+		r.drop(path, dev, goneWhileSuspended)
 	case r.suspended || r.paths[path] != dev:
 		r.letGo(t)
 	case gone || errors.Is(t.err, errPaused):
@@ -977,8 +984,15 @@ func (r *inputReader) resumeLater() {
 		return
 	}
 	r.resumes++
+	r.resuming = true
 	resume := r.resumes
-	paths := slices.Sorted(maps.Keys(r.paths))
+	paths := make([]string, 0, len(r.paths))
+	for path := range r.paths {
+		if _, retaking := r.adding[path]; !retaking {
+			paths = append(paths, path)
+		}
+	}
+	slices.Sort(paths)
 	r.work.Run(func() {
 		taken := make(map[string]takenDevice, len(paths))
 		var gone []string
@@ -994,6 +1008,8 @@ func (r *inputReader) resumeLater() {
 	})
 }
 
+const goneWhileSuspended = "because its node went away while input was suspended"
+
 func nodeGone(path string) bool {
 	_, err := DeviceOf(path)
 	return errors.Is(err, unix.ENOENT)
@@ -1008,9 +1024,10 @@ func (r *inputReader) resumed(resume uint64, taken map[string]takenDevice, gone 
 	}
 	for _, path := range gone {
 		if dev, ok := r.paths[path]; ok {
-			r.drop(path, dev, "because its node went away while input was suspended")
+			r.drop(path, dev, goneWhileSuspended)
 		}
 	}
+	r.resuming = false
 	maps.Copy(r.ready, taken)
 	if err := r.resume(); err != nil {
 		r.filling.fail(err)
