@@ -82,6 +82,28 @@ func TestTheOutputSwitchesToTheNextDevice(t *testing.T) {
 	}
 }
 
+// The switch cycles only through outputs with something plugged in;
+// an unplugged default still counts, as the output in use.
+func TestTheOutputSwitchSkipsOutputsWithNothingPluggedIn(t *testing.T) {
+	built := speakers(1, "Speaker")
+	hdmi := speakers(2, "HDMI")
+	hdmi.Device = unplug(hdmi.Device)
+	switchShown := func(def pulse.Device, outputs ...pulse.OutputDevice) bool {
+		v := volumeDashboard(t, &fakePulseSource{dev: def, outputs: outputs, ticks: make(chan struct{}, 1)})
+		return classedButton(t, v, "output-switch-btn").Visible()
+	}
+	if switchShown(built.Device, built, hdmi) {
+		t.Error("a switch to an HDMI output with no display")
+	}
+	if !switchShown(hdmi.Device, built, hdmi) {
+		t.Error("no switch away from an unplugged default")
+	}
+	plugged := speakers(2, "HDMI")
+	if !switchShown(built.Device, built, plugged) {
+		t.Error("no switch to an HDMI output with a display")
+	}
+}
+
 func TestALongOutputNameNeverWidensTheDashboard(t *testing.T) {
 	long := strings.Repeat("Core Ultra 200V Series Processors HD Audio Speaker ", 4)
 	ctx := styledContext(t, config.Defaults())

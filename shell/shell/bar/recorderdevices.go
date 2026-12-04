@@ -5,16 +5,14 @@ import (
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 )
 
-// microphoneSources lists the microphones of the in-process audio
-// service.
-func microphoneSources(src pulse.Source) []devicechoice.DeviceChoice {
-	if src == nil {
-		return devicechoice.MicrophoneChoices(nil)
-	}
-	devs := src.InputDevices()
-	sources := make([]devicechoice.Source, len(devs))
-	for i, d := range devs {
-		sources[i] = devicechoice.Source{Name: d.Name, Description: d.Description, Monitor: d.IsMonitor()}
+// microphoneSources lists the microphones a recorder picker whose saved
+// choice is saved offers: the pickable sources, saved among them.
+func microphoneSources(devs []pulse.InputDevice, saved string) []devicechoice.DeviceChoice {
+	sources := make([]devicechoice.Source, 0, len(devs))
+	for _, d := range devs {
+		if d.Pickable(saved != "" && d.Name == saved) {
+			sources = append(sources, devicechoice.Source{Name: d.Name, Description: d.Description, Monitor: d.IsMonitor()})
+		}
 	}
 	return devicechoice.MicrophoneChoices(sources)
 }

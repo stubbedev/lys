@@ -474,6 +474,49 @@ func TestAnAppIsMovedToAnotherOutputFromItsRow(t *testing.T) {
 	}
 }
 
+func hdmiSink(available uint32) native.SinkInfo {
+	d := pulsetest.Sink(7, "hdmi", "HDMI", 8)
+	d.Ports = []native.Port{{Name: "hdmi-output-0", Description: "HDMI / DisplayPort", Available: available}}
+	d.ActivePort = "hdmi-output-0"
+	return d
+}
+
+// An HDMI output with no display is neither an output nor a route
+// until one is plugged in; the default, and an app's own output, stay
+// listed unplugged, as what is in use.
+func TestAnOutputWithNothingPluggedInIsOfferedOnlyWhileInUse(t *testing.T) {
+	srv := soundServer(t)
+	srv.PutSink(hdmiSink(native.PortAvailableNo))
+	r := startSoundOn(t, srv)
+	row := func() *appRow { return r.p.playing.rows[pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback}] }
+	listed := func(want ...string) func() bool {
+		return func() bool {
+			rw := row()
+			return rw != nil && slices.Equal(r.p.output.devices.Items(), want) && slices.Equal(rw.route.Items(), want)
+		}
+	}
+	r.l.until("the speakers and headset, no unplugged HDMI", listed("Speakers", "Headset"))
+
+	srv.PutSink(hdmiSink(native.PortAvailableYes))
+	r.l.until("the HDMI output once its display is plugged", listed("Speakers", "Headset", "HDMI"))
+	srv.PutSink(hdmiSink(native.PortAvailableNo))
+	r.l.until("the HDMI output gone once its display is unplugged", listed("Speakers", "Headset"))
+
+	srv.SetDefaults("hdmi", "mic")
+	r.l.until("the unplugged default listed and chosen", func() bool {
+		return slices.Equal(r.p.output.devices.Items(), []string{"Speakers", "Headset", "HDMI"}) && r.p.output.devices.Selection() == "HDMI"
+	})
+	if items := row().route.Items(); slices.Contains(items, "HDMI") {
+		t.Errorf("an app on the speakers is offered the unplugged HDMI output: %q", items)
+	}
+	moved := firefox()
+	moved.Device = 7
+	srv.PutSinkInput(moved)
+	r.l.until("the app's own unplugged output listed and chosen", func() bool {
+		return slices.Contains(row().route.Items(), "HDMI") && row().route.Selection() == "HDMI"
+	})
+}
+
 func TestOneOutputOffersNoRoute(t *testing.T) {
 	srv := soundServer(t)
 	srv.RemoveSink(5)

@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	"github.com/stubbedev/lys/desktop/service/recorder/webcamframe"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -214,7 +215,7 @@ type recorderView struct {
 	preview    *webcamPreview
 
 	*openFollow
-	micReads     *refresher[[]devicechoice.DeviceChoice]
+	micReads     *refresher[[]pulse.InputDevice]
 	camReads     *refresher[[]devicechoice.DeviceChoice]
 	replayMemory *widget.Label
 	replaySave   *widget.Button
@@ -251,7 +252,7 @@ func recorderDropdown(ctx ModuleContext) widget.Widget {
 
 	audioCard, audio := itemCard()
 	audioCard.AddClass("recorder-card")
-	v.mics = microphoneSources(nil)
+	v.mics = microphoneSources(nil, "")
 	v.mic = newCaptureDevicePicker(v.picker(v.mics, cfg.MicrophoneDevice, recorderPathMicDevice, func() []devicechoice.DeviceChoice { return v.mics }), cfg.Microphone)
 	audio.Append(v.switchRow(i18n.T("dropdown-recorder-microphone"), cfg.Microphone, recorderPathMic, v.mic.setOn))
 	micRow := v.row(i18n.T("dropdown-recorder-microphone-device"))
@@ -527,7 +528,9 @@ func (v *recorderView) follow(life context.Context) {
 	}
 	if src := v.ctx.Pulse; src != nil {
 		if v.micReads == nil {
-			v.micReads = newRefresher(v.ctx, v.life, func(context.Context) []devicechoice.DeviceChoice { return microphoneSources(src) }, v.syncMics)
+			v.micReads = newRefresher(v.ctx, v.life, func(context.Context) []pulse.InputDevice { return src.InputDevices() }, func(devs []pulse.InputDevice) {
+				v.syncMics(microphoneSources(devs, v.ctx.Config.Recorder.MicrophoneDevice))
+			})
 		}
 		followInto(life, "recorder microphones", infallibleStop(src.Subscribe), v.micReads)
 	}

@@ -125,11 +125,17 @@ type Device struct {
 	Flags             uint32
 }
 
-// Plugged reports whether something is on the device's active port:
-// false only when that port reports unavailable (an HDMI connector with
-// no display, a headphone jack with nothing in it). A device with no
-// active port, or one of unknown availability, is plugged.
-func (d Device) Plugged() bool {
+// Pickable reports whether a device picker offers d: a device with
+// something on its active port, or selected, the one the picker has
+// chosen, which stays offered while unplugged so a picker never loses
+// what is in use.
+func (d Device) Pickable(selected bool) bool { return selected || d.plugged() }
+
+// plugged is false only when the device's active port reports
+// unavailable (an HDMI connector with no display, a headphone jack with
+// nothing in it). A device with no active port, or one of unknown
+// availability, is plugged.
+func (d Device) plugged() bool {
 	i := slices.IndexFunc(d.Ports, func(p DevicePort) bool { return p.Name == d.ActivePort })
 	return d.ActivePort == "" || i < 0 || d.Ports[i].Available
 }

@@ -116,7 +116,9 @@ func (v *dashboardView) read() dashboardReadings {
 	if v.ctx.Pulse != nil {
 		out, err := v.ctx.Pulse.DefaultSink(ctx)
 		r.sink, r.sinkOK = out.Device, err == nil
-		r.outputs = v.ctx.Pulse.OutputDevices()
+		r.outputs = slices.DeleteFunc(v.ctx.Pulse.OutputDevices(), func(d pulse.OutputDevice) bool {
+			return !d.Pickable(r.sinkOK && d.Key == r.sink.Key)
+		})
 	}
 	return r
 }

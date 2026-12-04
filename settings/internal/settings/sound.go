@@ -569,8 +569,8 @@ func (r *appRow) show(s pulse.AudioStream, devices []pulse.Device) {
 
 func (r *appRow) showRoutes(s pulse.AudioStream, devices []pulse.Device, name string) {
 	r.route.SetAccessibleName(locale.T().Get(r.kind.routeKey, i18n.Str("app", name)))
-	r.route.SetVisible(len(devices) > 1)
 	r.routes = showSoundDevices(r.route, devices, r.kind.device, pulse.DeviceKey{Index: s.DeviceIndex, Type: r.kind.device})
+	r.route.SetVisible(len(r.routes) > 1)
 }
 
 func streamIcon(s pulse.AudioStream) string {

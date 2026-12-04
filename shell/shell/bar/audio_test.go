@@ -44,11 +44,18 @@ type fakePulseSource struct {
 	defaulted chan pulse.DeviceKey
 }
 
-func (f *fakePulseSource) OutputDevices() []pulse.OutputDevice { return f.outputs }
+func (f *fakePulseSource) OutputDevices() []pulse.OutputDevice { return slices.Clone(f.outputs) }
 
 func (f *fakePulseSource) SetDefault(_ context.Context, key pulse.DeviceKey) error {
 	f.defaulted <- key
 	return nil
+}
+
+// unplug gives d an active port with nothing on it.
+func unplug(d pulse.Device) pulse.Device {
+	d.Ports = []pulse.DevicePort{{Name: "jack", Available: false}}
+	d.ActivePort = "jack"
+	return d
 }
 
 // pct is a stereo volume at a percentage.

@@ -163,6 +163,22 @@ func TestAudioOutputsOfferEveryOneButTheCurrent(t *testing.T) {
 	}
 }
 
+func TestAudioOutputsOfferNoOutputWithNothingPluggedIn(t *testing.T) {
+	speakers := pulse.OutputDevice{Key: pulse.DeviceKey{Index: 1}, Name: "speakers", Description: "Speakers"}
+	hdmi := pulse.OutputDevice{Key: pulse.DeviceKey{Index: 2}, Name: "hdmi", Description: "HDMI"}
+	hdmi.Device = unplug(hdmi.Device)
+	audio := &fakeOutputs{outputs: []pulse.OutputDevice{speakers, hdmi}, current: speakers.Key}
+	s := controlSources{audio: audio}
+	if got := titlesOf(s.toggles(context.Background())); len(got) != 0 {
+		t.Errorf("rows %q, want none: the HDMI sink has no display", got)
+	}
+	hdmi.Ports[0].Available = true
+	audio.outputs = []pulse.OutputDevice{speakers, hdmi}
+	if got, want := titlesOf(s.toggles(context.Background())), []string{"Switch Audio to \u2068HDMI\u2069"}; !slices.Equal(got, want) {
+		t.Errorf("plugged: rows %q, want %q", got, want)
+	}
+}
+
 func TestMediaControlsFollowTheActivePlayer(t *testing.T) {
 	s := controlSources{media: newFakeMedia()}
 	if got := s.mediaControls(context.Background()); len(got) != 0 {

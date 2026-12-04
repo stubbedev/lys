@@ -241,10 +241,10 @@ func readAudioState(ctx context.Context, src pulse.Source) audioState {
 	return s
 }
 
-// pickable is a device that is plugged, or the default, which stays
-// listed so the picker always shows what is in use.
+// pickable is whether the picker offers d, whose selected device is
+// def.
 func pickable(d pulse.Device, def *audioDevice) bool {
-	return d.Plugged() || def != nil && def.key == d.Key
+	return d.Pickable(def != nil && def.key == d.Key)
 }
 
 // audioView is the audio dropdown: the main page (what captures the

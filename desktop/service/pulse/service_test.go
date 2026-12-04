@@ -500,44 +500,46 @@ func hdmiSink(available uint32) native.SinkInfo {
 	return d
 }
 
-func TestPluggedFollowsTheActivePortsAvailability(t *testing.T) {
+func TestAnUnpluggedSinkIsPickableOnceItsPortIsAvailable(t *testing.T) {
 	srv := fixture(t)
 	srv.PutSink(hdmiSink(native.PortAvailableNo))
 	s := connect(t, srv)
-	plugged := func() bool {
+	pickable := func() bool {
 		d, err := s.OutputDevice(7)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return d.Plugged()
+		return d.Pickable(false)
 	}
-	if plugged() {
-		t.Fatal("an HDMI sink with no display reads as plugged")
+	if pickable() {
+		t.Fatal("an HDMI sink with no display is pickable")
 	}
 	srv.PutSink(hdmiSink(native.PortAvailableYes))
-	waittest.Until(t, plugged, "the display plugged in")
+	waittest.Until(t, pickable, "the display plugged in")
 	srv.PutSink(hdmiSink(native.PortAvailableNo))
-	waittest.Until(t, func() bool { return !plugged() }, "the display unplugged")
+	waittest.Until(t, func() bool { return !pickable() }, "the display unplugged")
 }
 
-func TestPluggedIsFalseOnlyForAnUnavailableActivePort(t *testing.T) {
+func TestPickableIsFalseOnlyForAnUnselectedDeviceWithAnUnavailableActivePort(t *testing.T) {
 	ports := []DevicePort{{Name: "speaker", Available: true}, {Name: "headphones", Available: false}}
 	for _, c := range []struct {
-		name   string
-		dev    Device
-		expect bool
+		name     string
+		dev      Device
+		selected bool
+		expect   bool
 	}{
-		{"no ports", Device{}, true},
-		{"available active port", Device{Ports: ports, ActivePort: "speaker"}, true},
-		{"unavailable active port", Device{Ports: ports, ActivePort: "headphones"}, false},
-		{"active port not listed", Device{Ports: ports, ActivePort: "line-out"}, true},
+		{"no ports", Device{}, false, true},
+		{"available active port", Device{Ports: ports, ActivePort: "speaker"}, false, true},
+		{"unavailable active port", Device{Ports: ports, ActivePort: "headphones"}, false, false},
+		{"unavailable active port, selected", Device{Ports: ports, ActivePort: "headphones"}, true, true},
+		{"active port not listed", Device{Ports: ports, ActivePort: "line-out"}, false, true},
 	} {
-		if got := c.dev.Plugged(); got != c.expect {
-			t.Errorf("%s: Plugged() = %v, want %v", c.name, got, c.expect)
+		if got := c.dev.Pickable(c.selected); got != c.expect {
+			t.Errorf("%s: Pickable(%v) = %v, want %v", c.name, c.selected, got, c.expect)
 		}
 	}
 	unknown := fromSink(pulsetest.Sink(1, "speakers", "Speakers", 2))
-	if !unknown.Plugged() {
+	if !unknown.Pickable(false) {
 		t.Error("a port of unknown availability reads as unplugged")
 	}
 }

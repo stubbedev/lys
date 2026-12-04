@@ -129,7 +129,7 @@ func (s controlSources) toggles(ctx context.Context) []search.Control {
 	return append(out, s.audioOutputs(ctx)...)
 }
 
-// audioOutputs offers every output but the one in use.
+// audioOutputs offers every pickable output but the one in use.
 func (s controlSources) audioOutputs(ctx context.Context) []search.Control {
 	if s.audio == nil {
 		return nil
@@ -138,7 +138,7 @@ func (s controlSources) audioOutputs(ctx context.Context) []search.Control {
 	currentKnown := err == nil
 	var out []search.Control
 	for _, d := range s.audio.OutputDevices() {
-		if currentKnown && d.Key == current.Key {
+		if currentKnown && d.Key == current.Key || !d.Pickable(false) {
 			continue
 		}
 		name := d.Description
