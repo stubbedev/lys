@@ -275,10 +275,10 @@ func ParseSubstateResidencies(table string) (map[string]uint64, error) {
 		residency[fields[0]] = micros
 	}
 	if !header {
-		return nil, fmt.Errorf("no substate is listed")
+		return nil, errors.New("no substate is listed")
 	}
 	if len(residency) == 0 {
-		return nil, fmt.Errorf("no substate is listed")
+		return nil, errors.New("no substate is listed")
 	}
 	return residency, nil
 }
@@ -337,7 +337,7 @@ func ParseSubstateStatusRegisters(table string) ([]LPMStatus, error) {
 		}
 	}
 	if len(latched) == 0 {
-		return nil, fmt.Errorf("no LPM status register is listed")
+		return nil, errors.New("no LPM status register is listed")
 	}
 	return latched, nil
 }

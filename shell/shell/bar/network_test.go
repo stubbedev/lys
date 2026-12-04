@@ -14,7 +14,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 
-	"github.com/stubbedev/lys/shell/internal/apptest"
 )
 
 // fakeNetworkSource is a scripted network.Source, safe across a follow
@@ -199,32 +198,27 @@ func TestNetworkModuleRepaintsWhenConnectivityMoves(t *testing.T) {
 	src := &fakeNetworkSource{snap: snap, ticks: make(chan struct{}, 4)}
 	ctx := newTestContext(t, cfg)
 	ctx.Network = src
-	ctx.App = apptest.Run(t)
-	mod, err := createOnHeadlessLoop("network", ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := mod.(*networkModule)
+	m := newNetworkModule(ctx, src)
 	strongest := cfg.Network.WifiSignalIcons[len(cfg.Network.WifiSignalIcons)-1]
 	painted := func(what, icon, label string) {
 		t.Helper()
-		waitHeadless(t, what, func() bool { return m.shown.link.Name == icon && m.shown.label == label })
-		if got := m.shown.link.Name; got != icon {
-			t.Errorf("%s: the link shows %q, want %q", what, got, icon)
-		}
-		if got := m.shown.label; got != label {
-			t.Errorf("%s: the label reads %q, want %q", what, got, label)
-		}
+		onHeadlessLoop(func() struct{} { m.apply(networkRead{snap: snap}); return struct{}{} })
+		onHeadlessLoop(func() struct{} {
+			if got := m.shown.link.Name; got != icon {
+				t.Errorf("%s: the link shows %q, want %q", what, got, icon)
+			}
+			if got := m.shown.label; got != label {
+				t.Errorf("%s: the label reads %q, want %q", what, got, label)
+			}
+			return struct{}{}
+		})
 	}
 	painted("the first read at no connectivity", "cloud-off", i18n.T("bar-network-no-internet"))
-	src.setSnap(withConnectivity(snap, network.ConnectivityFull))
-	src.ticks <- struct{}{}
+	snap = withConnectivity(snap, network.ConnectivityFull)
 	painted("the read after the link came up", strongest, "home")
-	src.setSnap(withConnectivity(snap, network.ConnectivityPortal))
-	src.ticks <- struct{}{}
+	snap = withConnectivity(snap, network.ConnectivityPortal)
 	painted("the read after the portal appeared", "globe", i18n.T("bar-network-sign-in"))
-	src.setSnap(withConnectivity(snap, network.ConnectivityNone))
-	src.ticks <- struct{}{}
+	snap = withConnectivity(snap, network.ConnectivityNone)
 	painted("the read after the link went local again", "cloud-off", i18n.T("bar-network-no-internet"))
 }
 

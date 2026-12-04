@@ -33,7 +33,7 @@ func appendSleep(out []byte, r sleep.Report, loc *time.Location) []byte {
 	case sleep.DepthNeverDeep:
 		depth = fmt.Sprintf("%s, %s", depth, neverDeep(r.Depth))
 	case sleep.DepthNoIdleDriver:
-		depth = fmt.Sprintf("%s: the CPUs have no idle state deeper than hlt, so nothing can go deep until one registers", depth)
+		depth += ": the CPUs have no idle state deeper than hlt, so nothing can go deep until one registers"
 	}
 	out = fmt.Appendf(out, "  %s for %s: %s", r.Slept.In(loc).Format("2006-01-02 15:04"), r.Asleep().Round(time.Minute), depth)
 	if mw, ok := r.Drain.Milliwatts(); ok {

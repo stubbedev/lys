@@ -1,8 +1,9 @@
 package barview
 
 import (
-	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/render"
+
+	"github.com/stubbedev/lys/desktop/config"
 )
 
 // TrayItemGapPx is systray's item-gap in pixels at the bar scale, the

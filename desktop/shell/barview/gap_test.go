@@ -3,8 +3,9 @@ package barview
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/render"
+
+	"github.com/stubbedev/lys/desktop/config"
 )
 
 // systray's internal-padding pads the tray row at both ends, left and
