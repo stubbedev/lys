@@ -81,14 +81,14 @@ func formatWattHours(wh float64) string {
 	return strconv.FormatFloat(wh, 'f', 0, 64) + " Wh"
 }
 
-// batteryLevelClass is the gauge and hero percentage class: "crit" at a low
-// warning level, "warn" at or under 20%, else fallback ("good" for the
-// gauge, "" for the hero percentage).
+// batteryLevelClass is the gauge and hero percentage class, in UPower's own
+// bands: "warn" at the low level `upower.conf` sets, "crit" at critical or
+// action, else fallback ("good" for the gauge, "" for the hero percentage).
 func batteryLevelClass(dev powersupply.Device, fallback string) string {
-	switch {
-	case dev.WarningLevel.Low():
+	switch dev.WarningLevel {
+	case powersupply.WarningCritical, powersupply.WarningAction:
 		return "crit"
-	case dev.Percentage <= 20:
+	case powersupply.WarningLow:
 		return "warn"
 	}
 	return fallback

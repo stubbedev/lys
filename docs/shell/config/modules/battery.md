@@ -15,7 +15,10 @@ notifications whether or not the module is placed.
 The battery is UPower's sample of the kernel's `/sys/class/power_supply`.
 Its warning levels are UPower's too, and `upower.conf` sets them
 (`PercentageLow`, `PercentageCritical` and `PercentageAction`, 10, 5 and 2
-by default); no key here changes when a battery warns.
+by default); no key here changes when a battery warns. The dropdown's gauge
+and percentage are painted by those levels as well: yellow at
+`PercentageLow`, red at `PercentageCritical` or `PercentageAction`, with no
+percentage of their own.
 
 Add it to your layout with `battery`:
 
@@ -72,9 +75,12 @@ ignores them.
 The levels are UPower's, which `upower.conf` sets: `PercentageLow`,
 `PercentageCritical` and `PercentageAction`, 10, 5 and 2 by default, on
 battery. Each level notifies once; plugging in and unplugging again
-re-arms them. At 20% on battery it also offers Low Power (the
-power-saver profile) with a button that turns it on, once until the next
-unplug, and never while power-saver is already on.
+re-arms them.
+
+The Low Power offer is not one of those levels: it comes at 20% on battery,
+as iOS offers it, before `PercentageLow` warns, so there is still charge to
+save by accepting it. It has a button that turns power-saver on, once until
+the next unplug, and never while power-saver is already on.
 
 :::
 

@@ -106,7 +106,10 @@ func (a SaverAt) warning() powersupply.WarningLevel {
 }
 
 // OfferAt is the charge, in percent, at which a battery discharging is
-// offered Low Power, the power-saver profile, as iOS offers it at 20%.
+// offered Low Power, the power-saver profile. It is the offer's own number and
+// not one of UPower's levels: it comes at 20, as iOS offers Low Power at 20,
+// well before PercentageLow warns, so there is charge left to save by taking
+// the offer. A low or critical battery is the saver's to answer, not this.
 const OfferAt = 20
 
 // Offer remembers whether Low Power was offered since the last unplug.

@@ -1,4 +1,4 @@
-Would install 44 icons:
+Would install 45 icons:
   cm-gone-symbolic (no auto-install: import manually)
   ld-activity-symbolic (bundled)
   ld-alert-triangle-symbolic (bundled)
@@ -11,6 +11,7 @@ Would install 44 icons:
   ld-camera-symbolic (bundled)
   ld-circle-dot-symbolic (bundled)
   ld-circle-pause-symbolic (bundled)
+  ld-cloud-off-symbolic (bundled)
   ld-coffee-symbolic (bundled)
   ld-disc-3-symbolic (bundled)
   ld-ethernet-animated-symbolic (bundled)

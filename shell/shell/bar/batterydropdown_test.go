@@ -43,11 +43,12 @@ func TestTheWarningPaintedIsTheLevelTheSourceReported(t *testing.T) {
 		label      string
 		class      string
 	}{
-		{"above every threshold", 15, upower.WarningNone, "dropdown-battery-on-battery", "warn"},
-		{"at low", 10, upower.WarningLow, "dropdown-battery-critical", "crit"},
+		{"above every threshold", 15, upower.WarningNone, "dropdown-battery-on-battery", "good"},
+		{"at low", 10, upower.WarningLow, "dropdown-battery-critical", "warn"},
 		{"at critical", 5, upower.WarningCritical, "dropdown-battery-critical", "crit"},
 		{"at action", 2, upower.WarningAction, "dropdown-battery-critical", "crit"},
-		{"warned above the old 20%", 25, upower.WarningLow, "dropdown-battery-critical", "crit"},
+		{"warned above twenty by upower.conf", 25, upower.WarningLow, "dropdown-battery-critical", "warn"},
+		{"nearly empty with no level of UPower's", 5, upower.WarningNone, "dropdown-battery-on-battery", "good"},
 	} {
 		dev := powersupply.Device{
 			Percentage: tc.percentage, State: powersupply.StateDischarging, WarningLevel: powersupply.Warning(tc.level),
@@ -63,7 +64,7 @@ func TestTheWarningPaintedIsTheLevelTheSourceReported(t *testing.T) {
 
 func TestBatteryClasses(t *testing.T) {
 	crit := powersupply.Device{Percentage: 12, WarningLevel: powersupply.WarningCritical}
-	low := powersupply.Device{Percentage: 15, WarningLevel: powersupply.WarningNone}
+	low := powersupply.Device{Percentage: 10, WarningLevel: powersupply.WarningLow}
 	normal := powersupply.Device{Percentage: 76, WarningLevel: powersupply.WarningNone}
 	if got := batteryLevelClass(crit, "good"); got != "crit" {
 		t.Errorf("gauge critical = %q", got)

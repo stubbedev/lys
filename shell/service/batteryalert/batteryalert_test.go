@@ -175,3 +175,20 @@ func TestLowPowerIsOfferedOncePerUnplugAtTwentyPercent(t *testing.T) {
 		t.Errorf("above twenty percent: offer %v, profile read %v; want neither", offer, asked)
 	}
 }
+
+// TestTheOfferIsItsOwnNumberAndNotALevel pins the choice: the offer comes at
+// 20%, before PercentageLow warns, so power-saver is offered while there is
+// still charge to save.
+func TestTheOfferIsItsOwnNumberAndNotALevel(t *testing.T) {
+	if OfferAt != 20 {
+		t.Errorf("OfferAt = %d, want 20", OfferAt)
+	}
+	active := func() (string, bool) { return powerprofiles.ProfileBalanced, true }
+	var o Offer
+	if _, offer := o.Step(discharging(OfferAt, powersupply.WarningNone), active); !offer {
+		t.Error("no offer at 20% while UPower warns nothing")
+	}
+	if _, offer := o.Step(discharging(OfferAt+1, powersupply.WarningNone), active); offer {
+		t.Errorf("offered Low Power at %d%%", OfferAt+1)
+	}
+}

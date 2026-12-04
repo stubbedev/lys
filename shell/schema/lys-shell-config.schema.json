@@ -1269,7 +1269,7 @@
       "description": "Bar module name. Built-in modules or custom modules with a `custom-<id>` pattern."
     },
     "BatteryConfig": {
-      "description": "Battery level, charging state, and a dropdown with the batteries of\nperipherals UPower reports (wireless mice, keyboards, controllers, pens)\nand power-profile controls. Low and critical battery levels send critical\nnotifications whether or not the module is placed.\n\nThe battery is UPower's sample of the kernel's `/sys/class/power_supply`.\nIts warning levels are UPower's too, and `upower.conf` sets them\n(`PercentageLow`, `PercentageCritical` and `PercentageAction`, 10, 5 and 2\nby default); no key here changes when a battery warns.",
+      "description": "Battery level, charging state, and a dropdown with the batteries of\nperipherals UPower reports (wireless mice, keyboards, controllers, pens)\nand power-profile controls. Low and critical battery levels send critical\nnotifications whether or not the module is placed.\n\nThe battery is UPower's sample of the kernel's `/sys/class/power_supply`.\nIts warning levels are UPower's too, and `upower.conf` sets them\n(`PercentageLow`, `PercentageCritical` and `PercentageAction`, 10, 5 and 2\nby default); no key here changes when a battery warns. The dropdown's gauge\nand percentage are painted by those levels as well: yellow at\n`PercentageLow`, red at `PercentageCritical` or `PercentageAction`, with no\npercentage of their own.",
       "properties": {
         "alert-icon": {
           "$ref": "#/$defs/string",
@@ -1369,7 +1369,7 @@
         "notify-low": {
           "$ref": "#/$defs/boolean",
           "default": true,
-          "description": "Send a critical notification when the battery, or a peripheral UPower\nreports such as a wireless mouse, enters the low or critical warning\nlevel.\n\nThe levels are UPower's, which `upower.conf` sets: `PercentageLow`,\n`PercentageCritical` and `PercentageAction`, 10, 5 and 2 by default, on\nbattery. Each level notifies once; plugging in and unplugging again\nre-arms them. At 20% on battery it also offers Low Power (the\npower-saver profile) with a button that turns it on, once until the next\nunplug, and never while power-saver is already on."
+          "description": "Send a critical notification when the battery, or a peripheral UPower\nreports such as a wireless mouse, enters the low or critical warning\nlevel.\n\nThe levels are UPower's, which `upower.conf` sets: `PercentageLow`,\n`PercentageCritical` and `PercentageAction`, 10, 5 and 2 by default, on\nbattery. Each level notifies once; plugging in and unplugging again\nre-arms them.\n\nThe Low Power offer is not one of those levels: it comes at 20% on battery,\nas iOS offers it, before `PercentageLow` warns, so there is still charge to\nsave by accepting it. It has a button that turns power-saver on, once until\nthe next unplug, and never while power-saver is already on."
         },
         "right-click": {
           "$ref": "#/$defs/ClickAction",

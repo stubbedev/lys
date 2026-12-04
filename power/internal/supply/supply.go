@@ -1,6 +1,8 @@
-// Package supply reads and writes the kernel's power supply interfaces: AC
-// presence from /sys/class/power_supply and the battery charge thresholds
-// the embedded controller honors.
+// Package supply reads and writes the kernel's power supply class through
+// powersupply: whether a mains source is online, and the managed battery's
+// charge thresholds, capacity, cycles and energy. What the battery draws while
+// it discharges is UPower's own sample rather than another read of the class,
+// so the embedded controller has one poller (UPower.DischargeMicrowatts).
 package supply
 
 import (
