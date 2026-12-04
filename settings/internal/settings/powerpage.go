@@ -15,7 +15,9 @@ import (
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/power/charge"
+	"github.com/stubbedev/lys/shell/service/batterysource"
 	"github.com/stubbedev/lys/shell/service/chargestate"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -50,7 +52,10 @@ var powerLinks = []pageLink{
 }
 
 type powerState struct {
-	battery  powersupply.Device
+	battery powersupply.Device
+	// upower is whether UPower answered: without it the battery is
+	// unknown rather than absent.
+	upower   bool
 	profiles powerprofiles.Snapshot
 	// charge is lys-power's charge policy; lysPower is false while
 	// lys-power is not on the bus.
@@ -77,16 +82,17 @@ type powerControl interface {
 type systemPower struct {
 	conn     *dbus.Conn
 	battery  powersupply.Source
+	upower   *upower.Client
 	profiles *powerprofiles.System
 	charge   *charge.Client
 }
 
-func openPower(dial func() (*dbus.Conn, error), battery powersupply.Source) (powerControl, error) {
+func openPower(dial func() (*dbus.Conn, error)) (powerControl, error) {
 	conn, err := dial()
 	if err != nil {
 		return nil, fmt.Errorf("connect to the system bus: %w", err)
 	}
-	return &systemPower{conn: conn, battery: battery, profiles: powerprofiles.NewOn(conn), charge: charge.NewClient(conn)}, nil
+	return &systemPower{conn: conn, battery: batterysource.New(conn), upower: upower.New(conn), profiles: powerprofiles.NewOn(conn), charge: charge.NewClient(conn)}, nil
 }
 
 func (c *systemPower) read(ctx context.Context) (powerState, error) {
@@ -94,6 +100,9 @@ func (c *systemPower) read(ctx context.Context) (powerState, error) {
 	var err error
 	if st.battery, err = c.battery.Read(ctx); err != nil {
 		return powerState{}, fmt.Errorf("read the battery: %w", err)
+	}
+	if st.upower, err = c.upowerAnswered(ctx); err != nil {
+		return powerState{}, err
 	}
 	if st.profiles, err = c.profiles.Read(ctx); err != nil {
 		return powerState{}, fmt.Errorf("read the power mode from lys-power: %w", err)
@@ -140,6 +149,19 @@ func (c *systemPower) setLimit(ctx context.Context, limit charge.Limit) error {
 }
 
 func (c *systemPower) close() error { return c.conn.Close() }
+
+// upowerAnswered is whether UPower is on the bus: a machine without it
+// has a battery nobody can read, not none.
+func (c *systemPower) upowerAnswered(ctx context.Context) (bool, error) {
+	_, err := c.upower.Manager(ctx)
+	switch {
+	case errors.Is(err, upower.ErrUnavailable):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("read UPower: %w", err)
+	}
+	return true, nil
+}
 
 func powerBatteryPage(*config.Config) pageSpec {
 	return pageSpec{
@@ -316,6 +338,9 @@ func (p *powerPanel) batteryRows() widget.Widget {
 	st := p.state
 	rows := widget.NewItemGroup()
 	switch {
+	case !st.upower:
+		rows.Append(p.k.row(t.Get("settings-power-battery"), t.Get("settings-power-battery-unknown")))
+		return rows
 	case !st.hasBattery():
 		rows.Append(p.k.row(t.Get("settings-power-battery"), t.Get("settings-power-no-battery")))
 		return rows

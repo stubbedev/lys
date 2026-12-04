@@ -8,7 +8,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
-	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/attention"
@@ -119,8 +118,8 @@ func (p *idlePolicy) stopSleepLocked() {
 
 func (p *idlePolicy) followPowerSource(ctx context.Context) <-chan struct{} {
 	done := make(chan struct{})
-	battery := powersupply.New(powersupply.Dir)
-	ticks, stop, err := battery.SubscribeOnBattery(ctx)
+	battery := newOnBattery(p.system)
+	ticks, stop, err := battery.subscribe(ctx)
 	if err != nil {
 		log.Printf("idle: power source: %v; the AC timeouts apply", err)
 		close(done)
@@ -144,8 +143,10 @@ func (p *idlePolicy) followPowerSource(ctx context.Context) <-chan struct{} {
 	return done
 }
 
-func readPowerSource(ctx context.Context, battery *powersupply.Sysfs) idlepolicy.PowerSource {
-	on, err := battery.OnBattery(ctx)
+// readPowerSource is whether the machine runs on its battery, as UPower
+// publishes it; its timeouts are the AC ones when it cannot be read.
+func readPowerSource(ctx context.Context, battery *onBattery) idlepolicy.PowerSource {
+	on, err := battery.read(ctx)
 	if err != nil {
 		log.Printf("idle: power source: %v; the AC timeouts apply", err)
 		return idlepolicy.AC

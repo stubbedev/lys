@@ -1,6 +1,7 @@
 package lock
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"path/filepath"
@@ -10,13 +11,13 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/mpris"
-	"github.com/stubbedev/lys/desktop/service/powersupply"
-	"github.com/stubbedev/lys/desktop/service/powersupply/powersupplytest"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/sockdir"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
+	"github.com/stubbedev/lys/lib/upower"
+	"github.com/stubbedev/lys/lib/upower/upowertest"
 	"github.com/stubbedev/lys/lib/waittest"
 
 	"github.com/stubbedev/lys/login/internal/fprint"
@@ -159,24 +160,33 @@ type batterySeen struct {
 	ok    bool
 }
 
-func watchBattery(t *testing.T, src powersupply.Source) (chan batterySeen, loopQueue, func()) {
+func watchBattery(t *testing.T, dial busDial) (chan batterySeen, loopQueue, func()) {
 	t.Helper()
 	loop := make(loopQueue, 8)
 	watches := &busWatches{invoke: loop.Invoke}
 	seen := make(chan batterySeen, 8)
-	stop := watches.battery(src)(func(l lockview.BatteryLevel, ok bool) { seen <- batterySeen{l, ok} })
+	stop := watches.battery(dial)(func(l lockview.BatteryLevel, ok bool) { seen <- batterySeen{l, ok} })
 	return seen, loop, func() { stop(); watches.wait() }
 }
 
-func TestTheBatteryFollowsTheMachinesBattery(t *testing.T) {
-	src := powersupplytest.New(powersupplytest.Battery(57.4, powersupply.StateDischarging, powersupply.WarningNone))
-	seen, loop, stop := watchBattery(t, src)
+// dialThe starts a private bus, which the lock dials as its system bus:
+// the lock reads UPower with nothing but a bus, no session service of its
+// own.
+func dialThe(bus *dbustest.Bus) busDial {
+	return func(context.Context) (*dbus.Conn, error) { return dbus.Connect(bus.Address) }
+}
+
+func TestTheBatteryFollowsUPowersBattery(t *testing.T) {
+	bus := dbustest.Start(t)
+	fake := upowertest.Serve(t, bus.Conn(t))
+	fake.Add(t, upowertest.BatteryPath, upowertest.Battery(57.4, upower.StateDischarging))
+	seen, loop, stop := watchBattery(t, dialThe(bus))
 	defer stop()
 	loop.next(t, "the first reading")
 	if got := <-seen; !got.ok || got.level != (lockview.BatteryLevel{Percent: 57}) {
 		t.Fatalf("first reading %+v %v", got.level, got.ok)
 	}
-	src.SetDevice(powersupplytest.Battery(58, powersupply.StateCharging, powersupply.WarningNone))
+	fake.Set(t, upowertest.BatteryPath, map[string]any{"Percentage": 58.0, "State": uint32(upower.StateCharging)})
 	loop.next(t, "the charging reading")
 	if got := <-seen; !got.ok || got.level != (lockview.BatteryLevel{Percent: 58, Charging: true}) {
 		t.Fatalf("charging reading %+v %v", got.level, got.ok)
@@ -184,11 +194,26 @@ func TestTheBatteryFollowsTheMachinesBattery(t *testing.T) {
 }
 
 func TestADesktopWithoutABatteryShowsNone(t *testing.T) {
-	seen, loop, stop := watchBattery(t, powersupplytest.New(powersupply.Device{}))
+	bus := dbustest.Start(t)
+	fake := upowertest.Serve(t, bus.Conn(t))
+	fake.Add(t, upowertest.LinePowerPath, upowertest.LinePower(true))
+	seen, loop, stop := watchBattery(t, dialThe(bus))
 	defer stop()
 	loop.next(t, "the first reading")
 	if got := <-seen; got.ok {
 		t.Errorf("no battery shows %+v", got.level)
+	}
+}
+
+// TestABusWithoutUPowerShowsNoBattery is the other half: a machine whose
+// battery UPower cannot report shows none, not a level of its own.
+func TestABusWithoutUPowerShowsNoBattery(t *testing.T) {
+	bus := dbustest.Start(t)
+	seen, loop, stop := watchBattery(t, dialThe(bus))
+	defer stop()
+	loop.next(t, "the first reading")
+	if got := <-seen; got.ok {
+		t.Errorf("a bus without UPower shows %+v", got.level)
 	}
 }
 

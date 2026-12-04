@@ -28,7 +28,6 @@ import (
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
-	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -369,9 +368,12 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	starts.Go(func() { notifs = startNotifications(s.cfg.Notification, s.ctx.Clock) })
 	starts.Wait()
 
-	battery := powersupply.New(powersupply.Dir)
 	s.ctx.Battery = batterysource.New(s.system)
-	s.down.add(s.followPowerSourceForWallpaper(battery))
+	var dimWallpaper func(bool)
+	if s.wall != nil {
+		dimWallpaper = s.wall.SetOnBattery
+	}
+	s.down.add(followPowerSourceForWallpaper(newOnBattery(s.system), dimWallpaper, s.application.Invoke))
 	s.ctx.Hyprland = hypr
 	if s.system != nil {
 		s.ctx.Network = network.NewOn(s.system)

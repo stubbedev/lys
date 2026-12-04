@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/upower/upowertest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -193,5 +194,56 @@ func TestIdleTooltipNamesTheNextStageAndWhoHoldsIdle(t *testing.T) {
 	state.AddHold(idleinhibit.Hold{Owner: ":1.7", App: "chromium"})
 	if got := idleTooltip(svc, state); got != i18n.T("bar-idle-held-by", i18n.Str("holders", "you, chromium")) {
 		t.Errorf("held: %q", got)
+	}
+}
+
+// TestTheIdleTimeoutsFollowUPowersPowerSource reads the source the idle
+// policy arms from UPower on a private bus: on the machine's battery, on
+// mains, and on neither when UPower is not there to say.
+func TestTheIdleTimeoutsFollowUPowersPowerSource(t *testing.T) {
+	bus := dbustest.Start(t)
+	fake := upowertest.Serve(t, bus.Conn(t))
+	battery := newOnBattery(bus.Conn(t))
+	if got := readPowerSource(t.Context(), battery); got != idlepolicy.AC {
+		t.Errorf("UPower reporting no battery arms the %v timeouts, want AC", got)
+	}
+	fake.SetOnBattery(t, true)
+	if got := readPowerSource(t.Context(), battery); got != idlepolicy.Battery {
+		t.Errorf("a machine on its battery arms the %v timeouts, want battery", got)
+	}
+	fake.SetOnBattery(t, false)
+	if got := readPowerSource(t.Context(), battery); got != idlepolicy.AC {
+		t.Errorf("a machine back on mains arms the %v timeouts, want AC", got)
+	}
+}
+
+// TestAMachineWithoutUPowerKeepsTheACTimeouts is the other half: no
+// UPower is an unknown power source, which is not a claim of a battery.
+func TestAMachineWithoutUPowerKeepsTheACTimeouts(t *testing.T) {
+	if got := readPowerSource(t.Context(), newOnBattery(dbustest.Start(t).Conn(t))); got != idlepolicy.AC {
+		t.Errorf("a bus without UPower arms the %v timeouts, want AC", got)
+	}
+	if got := readPowerSource(t.Context(), newOnBattery(nil)); got != idlepolicy.AC {
+		t.Errorf("no system bus at all arms the %v timeouts, want AC", got)
+	}
+}
+
+// TestAPowerSourceChangeOnTheBusReReadsTheIdleTimeouts is the tick the
+// idle policy follows: UPower's PropertiesChanged, not a poll.
+func TestAPowerSourceChangeOnTheBusReReadsTheIdleTimeouts(t *testing.T) {
+	bus := dbustest.Start(t)
+	fake := upowertest.Serve(t, bus.Conn(t))
+	battery := newOnBattery(bus.Conn(t))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ticks, stop, err := battery.subscribe(ctx)
+	if err != nil {
+		t.Fatalf("following UPower: %v", err)
+	}
+	defer func() { _ = stop() }()
+	fake.SetOnBattery(t, true)
+	waittest.For(t, ticks, "the power source change")
+	if got := readPowerSource(ctx, battery); got != idlepolicy.Battery {
+		t.Errorf("after the change the timeouts are %v, want battery", got)
 	}
 }

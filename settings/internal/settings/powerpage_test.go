@@ -10,10 +10,11 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
-	"github.com/stubbedev/lys/desktop/service/powersupply/powersupplytest"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/upower"
+	"github.com/stubbedev/lys/lib/upower/upowertest"
 	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -55,6 +56,7 @@ func (f *fakePower) close() error { f.closed = true; return nil }
 
 func laptop() *fakePower {
 	return &fakePower{state: powerState{
+		upower: true,
 		battery: powersupply.Device{
 			IsPresent: true, Percentage: 72.4, State: powersupply.StateDischarging, TimeToEmpty: 2*time.Hour + 35*time.Minute,
 			Capacity: 91.6,
@@ -154,7 +156,8 @@ func TestNoBatteryIsSaid(t *testing.T) {
 		state powerState
 		want  string
 	}{
-		{"no battery", powerState{battery: powersupply.Device{IsPresent: false, Percentage: 0}}, "settings-power-no-battery"},
+		{"no battery", powerState{upower: true, battery: powersupply.Device{IsPresent: false, Percentage: 0}}, "settings-power-no-battery"},
+		{"no UPower", powerState{battery: powersupply.Device{IsPresent: false, Percentage: 0}}, "settings-power-battery-unknown"},
 	} {
 		p := powerPanelOf(t, &fakePower{state: c.state})
 		labels := treetest.Labels(p.battery)
@@ -270,16 +273,17 @@ func TestTheSleepAndLockLinksOpenTheirPagesWhenListed(t *testing.T) {
 	}
 }
 
-func TestTheSystemControlReadsTheBatteryWithoutAnyService(t *testing.T) {
+func TestTheSystemControlReadsUPowersBattery(t *testing.T) {
 	bus := dbustest.Start(t)
-	battery := powersupplytest.New(powersupplytest.Battery(64, powersupply.StateCharging, powersupply.WarningNone))
-	ctl, err := openPower(func() (*dbus.Conn, error) { return bus.Conn(t), nil }, battery)
+	fake := upowertest.Serve(t, bus.Conn(t))
+	fake.Add(t, upowertest.BatteryPath, upowertest.Battery(64, upower.StateCharging))
+	ctl, err := openPower(func() (*dbus.Conn, error) { return bus.Conn(t), nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ctl.close() })
 	st, err := callWithin(powerCallWait, ctl.read)
-	if err != nil || !st.hasBattery() || st.battery.Percentage != 64 || st.profiles.Available || st.lysPower {
+	if err != nil || !st.upower || !st.hasBattery() || st.battery.Percentage != 64 || st.profiles.Available || st.lysPower {
 		t.Fatalf("with no service on the bus: %+v, %v", st, err)
 	}
 	ctx, stop := context.WithCancel(t.Context())
@@ -287,11 +291,29 @@ func TestTheSystemControlReadsTheBatteryWithoutAnyService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	battery.SetDevice(powersupplytest.Battery(65, powersupply.StateCharging, powersupply.WarningNone))
+	fake.Set(t, upowertest.BatteryPath, map[string]any{"Percentage": 65.0, "State": uint32(upower.StateCharging)})
 	if _, open := <-ticks; !open {
 		t.Fatal("the changes ended before the battery's")
 	}
 	stop()
 	for range ticks {
+	}
+}
+
+// TestABusWithoutUPowerHasAnUnknownBattery is the other half: the
+// battery is unknown, never a level or an absence of its own.
+func TestABusWithoutUPowerHasAnUnknownBattery(t *testing.T) {
+	bus := dbustest.Start(t)
+	ctl, err := openPower(func() (*dbus.Conn, error) { return bus.Conn(t), nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ctl.close() })
+	st, err := callWithin(powerCallWait, ctl.read)
+	if err != nil {
+		t.Fatalf("reading without UPower: %v", err)
+	}
+	if st.upower || st.hasBattery() || st.battery.Percentage != 0 {
+		t.Errorf("a bus without UPower reads %+v", st)
 	}
 }

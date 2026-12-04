@@ -10,10 +10,10 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/mpris"
-	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/service/batterysource"
 
 	"github.com/stubbedev/lys/login/internal/fprint"
 )
@@ -148,10 +148,13 @@ func (m *sessionMedia) Next(bus string) {
 	m.control(mediaControl{what: "next track", bus: bus, run: (*mpris.Service).Next})
 }
 
-// battery follows src for the lock's battery level.
-func (b *busWatches) battery(src powersupply.Source) func(onChange func(lockview.BatteryLevel, bool)) (stop func()) {
+// battery follows UPower over the system bus for the lock's battery
+// level: the lock runs before the session's services do, so it dials the
+// bus itself and needs nothing else running.
+func (b *busWatches) battery(dial busDial) func(onChange func(lockview.BatteryLevel, bool)) (stop func()) {
 	return func(onChange func(lockview.BatteryLevel, bool)) func() {
-		return b.watch("battery", func(ctx context.Context) (err error) {
+		return b.run("battery", dial, func(ctx context.Context, conn *dbus.Conn) (err error) {
+			src := batterysource.New(conn)
 			ticks, unsubscribe, err := src.Subscribe(ctx)
 			if err != nil {
 				return err

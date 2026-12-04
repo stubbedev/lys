@@ -3,8 +3,6 @@ package bar
 import (
 	"context"
 	"log"
-
-	"github.com/stubbedev/lys/desktop/service/powersupply"
 )
 
 // tellWallpaperOLED tells the wallpaper, on the loop, which outputs
@@ -17,25 +15,27 @@ func (s *shellStart) tellWallpaperOLED(names []string) {
 }
 
 // followPowerSourceForWallpaper tells the wallpaper whether the machine
-// runs on its battery, now and at every change, until the returned stop.
-func (s *shellStart) followPowerSourceForWallpaper(battery *powersupply.Sysfs) (stop func()) {
-	if s.wall == nil {
+// runs on its battery, now and at every change UPower publishes, until
+// the returned stop. Without a wallpaper to tell, or a machine whose
+// power source cannot be read, nothing dims.
+func followPowerSourceForWallpaper(battery *onBattery, setOnBattery func(bool), invoke func(func())) (stop func()) {
+	if setOnBattery == nil {
 		return func() {}
 	}
 	life, cancel := context.WithCancel(context.Background())
-	ticks, stopTicks, err := battery.SubscribeOnBattery(life)
+	ticks, stopTicks, err := battery.subscribe(life)
 	if err != nil {
 		cancel()
 		log.Printf("wallpaper: power source: %v; no wallpaper dims for OLED", err)
 		return func() {}
 	}
 	read := func() {
-		on, err := battery.OnBattery(life)
+		on, err := battery.read(life)
 		if err != nil {
 			log.Printf("wallpaper: power source: %v; the OLED dim keeps its last state", err)
 			return
 		}
-		s.application.Invoke(func() { s.wall.SetOnBattery(on) })
+		invoke(func() { setOnBattery(on) })
 	}
 	finished := make(chan struct{})
 	go func() {

@@ -11,10 +11,10 @@ import (
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/lyswm"
-	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/power/nap"
 
 	"github.com/stubbedev/lys/shell/service/appnap"
@@ -69,8 +69,7 @@ func runAppNap(ctx context.Context, d appNapDeps) error {
 	defer stopAudio()
 	inhibits, stopInhibits := d.inhibit.Changes()
 	defer stopInhibits()
-	battery := powersupply.New(powersupply.Dir)
-	supply, stopSupply, err := battery.SubscribeOnBattery(ctx)
+	battery, supply, stopSupply, err := followSupply(ctx, d.system)
 	if err != nil {
 		return fmt.Errorf("follow the power supply: %w", err)
 	}
@@ -83,7 +82,7 @@ func runAppNap(ctx context.Context, d appNapDeps) error {
 		Windows:   windows.Windows,
 		Streams:   func() []int32 { return streamPIDs(d.audio) },
 		Holds:     func(ctx context.Context) ([]appnap.Hold, error) { return holds(ctx, d.session, d.inhibit) },
-		OnBattery: battery.OnBattery,
+		OnBattery: battery,
 		Levels:    func() (map[string]nap.Level, error) { return napLevels(d.config().Battery.AppNap) },
 		Proc:      procDir,
 	}
@@ -91,6 +90,22 @@ func runAppNap(ctx context.Context, d appNapDeps) error {
 	ticks := mergeTicks(ctx, windows.Ticks(), audio, inhibits, supply, d.reloads)
 	appnap.Run(ctx, n, src, ticks, func(err error) { log.Printf("app nap: %v", err) })
 	return nil
+}
+
+// followSupply follows UPower for App Nap: whether the machine runs on
+// its battery, and the ticks its changes come on. A bus without UPower
+// leaves App Nap on mains power rather than without it.
+func followSupply(ctx context.Context, system *dbus.Conn) (onBattery func(context.Context) (bool, error), ticks <-chan struct{}, stop func() error, err error) {
+	battery := newOnBattery(system)
+	ticks, stop, err = battery.subscribe(ctx)
+	if errors.Is(err, upower.ErrUnavailable) {
+		log.Print("app nap: UPower is not on the bus; hidden apps are napped as on mains power")
+		return battery.read, nil, func() error { return nil }, nil
+	}
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return battery.read, ticks, stop, nil
 }
 
 func mergeTicks(ctx context.Context, sources ...<-chan struct{}) <-chan struct{} {

@@ -1761,7 +1761,8 @@
   "desktop/service/powersupply": {
     "imports": [
       "lib/intconv",
-      "lib/udevmonitor"
+      "lib/udevmonitor",
+      "lib/upower"
     ],
     "external": [
       "context",
@@ -7277,6 +7278,7 @@
       "login/internal/layouts",
       "login/internal/screen",
       "secrets/vault",
+      "shell/service/batterysource",
       "ui/app",
       "ui/widget"
     ],
@@ -7302,7 +7304,6 @@
     ],
     "testImports": [
       "desktop/imagedecode/imagedecodetest",
-      "desktop/service/powersupply/powersupplytest",
       "desktop/shell/treetest",
       "lib/dbustest",
       "lib/exif",
@@ -7311,6 +7312,8 @@
       "lib/testbuild",
       "lib/testhome",
       "lib/third_party/godbus/prop",
+      "lib/upower",
+      "lib/upower/upowertest",
       "lib/waittest"
     ],
     "testExternal": [
@@ -9255,6 +9258,7 @@
       "lib/render",
       "lib/systemd1",
       "lib/third_party/godbus",
+      "lib/upower",
       "lib/wmipc",
       "lib/xcursor",
       "lib/xdg",
@@ -9277,6 +9281,7 @@
       "settings/internal/wmconfig",
       "settings/internal/wmstate",
       "shell/cava",
+      "shell/service/batterysource",
       "shell/service/brightness",
       "shell/service/chargestate",
       "shell/service/launcher",
@@ -9344,7 +9349,6 @@
       "desktop/resources",
       "desktop/service/backlight",
       "desktop/service/lyswm/lyswmtest",
-      "desktop/service/powersupply/powersupplytest",
       "desktop/service/workspaces/workspacestest",
       "desktop/shell/treetest",
       "lib/capture",
@@ -9360,6 +9364,7 @@
       "lib/sockdir",
       "lib/testbuild",
       "lib/testhome",
+      "lib/upower/upowertest",
       "lib/userdb",
       "lib/userdb/userdbtest",
       "lib/vinput",
@@ -11983,6 +11988,7 @@
       "lib/portaldialogs",
       "lib/render",
       "lib/third_party/godbus",
+      "lib/upower",
       "lib/wallclock",
       "lib/wlr",
       "lib/wmipc",
@@ -12127,7 +12133,6 @@
       "lib/testhome",
       "lib/third_party/godbus/prop",
       "lib/third_party/wayland/wl",
-      "lib/upower",
       "lib/upower/upowertest",
       "lib/vinput",
       "lib/waittest",
