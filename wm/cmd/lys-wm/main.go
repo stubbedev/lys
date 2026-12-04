@@ -653,6 +653,7 @@ func run(args []string) (err error) {
 	cfg.Hooks.Reload = s.reload
 	cfg.Hooks.ParseProp = config.ParseProp
 	cfg.Hooks.Spawner = spawner
+	cfg.Hooks.Notify = notify
 	for _, kv := range first.env {
 		if err := os.Setenv(kv[0], kv[1]); err != nil {
 			return fmt.Errorf("set %s from the config: %w", kv[0], err)
@@ -812,6 +813,7 @@ func run(args []string) (err error) {
 			cfg.Report(fmt.Errorf("start %s: %w", systemd.Target, startErr))
 		} else {
 			defer leave(func() error { return sess.Close() })
+			s.comp.ScopeCommands(sess.Scope)
 		}
 	}
 	accents := followAccent(func(accent render.Color) {

@@ -1134,7 +1134,18 @@ locker, not lys-wm, sets logind's `LockedHint`.
 - Starts `lys-wm-session.target`, which binds `graphical-session.target` and
   wants `xdg-desktop-autostart.target`, so XDG autostart entries start
   (`X-GNOME-Autostart-enabled` is ignored; disable with `Hidden=true`).
+- Starts every command `exec`, `autostart`, `dispatch exec`, `summon`,
+  `scratchpads.*.exec` and `workspaces[].on_created_empty` run in a systemd
+  scope of its own, `app-lys\x2dwm-<program>-<pid>.scope` under `app.slice`,
+  as lys-shell's launcher does, so `systemctl --user` stops or inspects each
+  app alone, the OOM killer weighs it apart from lys-wm, and stopping a unit
+  lys-wm runs in does not stop it. A scope the user manager refuses to a command still
+  running is reported, and that command runs on in lys-wm's cgroup.
 - On exit stops the target and restores the user manager's environment.
+
+Without `--systemd`, or when the user manager cannot be reached at startup
+(reported), lys-wm asks no user manager for anything, and the commands it runs
+stay in its own cgroup, each in a session of its own.
 
 Display manager sessions should use `--systemd`; nested sessions should not.
 

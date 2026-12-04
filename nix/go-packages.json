@@ -15410,6 +15410,7 @@
       "lib/logind",
       "lib/portalsettings",
       "lib/render",
+      "lib/third_party/godbus",
       "lib/wmipc",
       "lib/xcursor",
       "lib/xdg",
@@ -15439,6 +15440,7 @@
     "external": [
       "bytes",
       "cmp",
+      "context",
       "encoding/json",
       "errors",
       "flag",
@@ -15466,7 +15468,6 @@
       "lib/fdtest",
       "lib/logind/logindtest",
       "lib/testhome",
-      "lib/third_party/godbus",
       "lib/waittest",
       "wm/internal/looptest",
       "wm/internal/protocol/client/colormanagement",
@@ -15993,6 +15994,7 @@
       "golang.org/x/sys/unix",
       "image",
       "image/color",
+      "io",
       "io/fs",
       "iter",
       "maps",
@@ -16031,7 +16033,6 @@
       "wm/internal/wlclient"
     ],
     "testExternal": [
-      "io",
       "math/rand/v2",
       "testing",
       "testing/fstest"
@@ -18107,6 +18108,7 @@
   },
   "wm/internal/systemd": {
     "imports": [
+      "desktop/spawn",
       "lib/dbusx",
       "lib/systemd1",
       "lib/third_party/godbus"

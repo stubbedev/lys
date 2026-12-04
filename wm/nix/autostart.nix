@@ -21,13 +21,23 @@ pkgs: let
     user-hidden = "Hidden=true";
     overridden = "Hidden=true";
   };
+  scoped = name: "echo $$ > /tmp/scoped-${name}; exec sleep infinity";
+  dispatch = pkgs.writeShellScript "dispatch-scoped" ''
+    exec lys-wmctl dispatch exec '${scoped "dispatch"}'
+  '';
 in {
   name = "autostart";
+  lysWMConfig = ''
+    autostart:
+      - "${scoped "autostart"}"
+  '';
   machineConfig.environment.etc = pkgs.lib.mapAttrs' (name: extra: pkgs.lib.nameValuePair "xdg/autostart/${name}.desktop" {text = entry name extra;}) system;
   home = pkgs.lib.mapAttrs' (name: extra: pkgs.lib.nameValuePair ".config/autostart/${name}.desktop" (entry name extra)) user;
   params = {
     started = ["plain" "only-lys-wm" "gnome-enabled-false" "user"];
     skipped = ["hidden" "only-gnome" "not-lys-wm" "systemd-skip" "user-hidden" "overridden"];
+    scoped = ["autostart" "dispatch"];
+    dispatch = "${dispatch}";
   };
   scripts = [./autostart.py];
 }

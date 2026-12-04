@@ -1,5 +1,6 @@
 // Package systemd hands the session's environment to D-Bus activation and
-// the systemd user manager, and runs lys-wm-session.target while lys-wm runs.
+// the systemd user manager, runs lys-wm-session.target while lys-wm runs,
+// and starts each command lys-wm launches in a scope of its own.
 package systemd
 
 import (
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/systemd1"
 	"github.com/stubbedev/lys/lib/third_party/godbus"
@@ -16,6 +18,7 @@ import (
 
 const (
 	Target      = "lys-wm-session.target"
+	Launcher    = "lys-wm"
 	callTimeout = 5 * time.Second
 )
 
@@ -111,4 +114,13 @@ func (s *Session) Close() error {
 		s.undo(),
 		s.conn.Close(),
 	)
+}
+
+func (s *Session) Scope(pid int, command string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	if err := spawn.StartScope(ctx, s.conn, spawn.ScopeName(Launcher, spawn.Program(command), pid), pid); err != nil {
+		return fmt.Errorf("systemd: %w", err)
+	}
+	return nil
 }

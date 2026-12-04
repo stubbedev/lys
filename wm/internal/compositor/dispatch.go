@@ -78,6 +78,10 @@ func (c *Compositor) perform(e wm.Effect, trigger binds.Trigger) error {
 		return c.overviewAction(e.Mode, e.Scope)
 	case wm.ExecAction:
 		return c.spawn(e.Command, c.shownTarget())
+	case wm.SummonAction:
+		return c.summon(e)
+	case wm.CopyPrimaryAction:
+		return c.copyPrimary()
 	case wm.SetPropAction:
 		return c.withWindow(e.ID, func(w *window) error { return c.setProp(w, e.Key, e.Value) })
 	case wm.ShowDesktopAction:
@@ -156,17 +160,39 @@ func (c *Compositor) spawn(command string, target launchTarget) error {
 	return nil
 }
 
+func (c *Compositor) ScopeCommands(scope func(pid int, command string) error) {
+	c.scope = scope
+}
+
 func (c *Compositor) spawnWith(command string, env []string, started func(pid int)) {
-	output := c.execOutput
+	output, scope := c.execOutput, c.scope
 	c.execs.Run(func() {
 		p, err := c.startCommand(command, env, output)
-		if err == nil {
-			go c.reap(command, p)
-			c.loop.Hand("a started exec", func() error { started(p.Pid); return nil })
+		if err != nil {
+			c.loop.Hand("a failed exec", func() error { c.report(fmt.Errorf("compositor: %w", err)); return nil })
 			return
 		}
-		c.loop.Hand("a failed exec", func() error { c.report(fmt.Errorf("compositor: %w", err)); return nil })
+		unscoped := scopeCommand(scope, command, p)
+		go c.reap(command, p)
+		c.loop.Hand("a started exec", func() error {
+			if unscoped != nil {
+				c.report(unscoped)
+			}
+			started(p.Pid)
+			return nil
+		})
 	})
+}
+
+func scopeCommand(scope func(pid int, command string) error, command string, p *spawn.Process) error {
+	if scope == nil {
+		return nil
+	}
+	err := scope(p.Pid, command)
+	if err == nil || errors.Is(p.Signal(0), os.ErrProcessDone) {
+		return nil
+	}
+	return fmt.Errorf("compositor: %q runs in lys-wm's cgroup: %w", command, err)
 }
 
 const spinLeastProcs = 2

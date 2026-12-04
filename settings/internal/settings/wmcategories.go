@@ -49,7 +49,7 @@ var actionCategories = map[string]bindCategory{
 	"focustab": categoryLayout, "focusparent": categoryLayout, "focuschild": categoryLayout, "moveout": categoryLayout,
 	"equalize": categoryLayout, "locktab": categoryLayout,
 
-	"exec": categoryApps, "global": categoryApps,
+	"exec": categoryApps, "global": categoryApps, "summon": categoryApps, "copyprimary": categoryApps,
 
 	"casttarget": categoryScreenshots,
 

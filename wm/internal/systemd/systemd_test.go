@@ -88,6 +88,24 @@ func (m *fakeManager) StopUnit(name, mode string) (dbus.ObjectPath, *dbus.Error)
 	return "/org/freedesktop/systemd1/job/2", m.note("StopUnit " + name + " " + mode)
 }
 
+type unitProp struct {
+	Name  string
+	Value dbus.Variant
+}
+
+type auxUnit struct {
+	Name  string
+	Props []unitProp
+}
+
+func (m *fakeManager) StartTransientUnit(name, mode string, props []unitProp, _ []auxUnit) (dbus.ObjectPath, *dbus.Error) {
+	call := []string{"StartTransientUnit", name, mode}
+	for _, p := range props {
+		call = append(call, p.Name+"="+p.Value.String())
+	}
+	return "/org/freedesktop/systemd1/job/3", m.note(strings.Join(call, " "))
+}
+
 func (m *fakeManager) state() ([]string, map[string]string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -207,5 +225,36 @@ func TestAnUnreadableManagerEnvironmentFailsTheStart(t *testing.T) {
 	}
 	if calls, got := m.state(); len(calls) != 0 || len(got) != 1 {
 		t.Fatalf("calls %q, env %v: nothing should be set without the prior environment", calls, got)
+	}
+}
+
+func TestACommandStartsInAScopeOfItsOwnNamedForItsProgram(t *testing.T) {
+	address := dbustest.Start(t).Address
+	m := systemd(t, address, "", map[string]string{})
+	s, err := Start(address, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	if err := s.Scope(4242, "ghostty --class=dev.stubbe.mail -e nvim"); err != nil {
+		t.Fatal(err)
+	}
+	calls, _ := m.state()
+	want := `StartTransientUnit app-lys\x2dwm-ghostty-4242.scope fail PIDs=@au [4242] Slice="app.slice" CollectMode="inactive-or-failed"`
+	if !slices.Contains(calls, want) {
+		t.Fatalf("calls %q, want %q", calls, want)
+	}
+}
+
+func TestARefusedScopeIsAnErrorNamingTheUnit(t *testing.T) {
+	address := dbustest.Start(t).Address
+	systemd(t, address, "StartTransientUnit", map[string]string{})
+	s, err := Start(address, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	if err := s.Scope(4242, "foot"); err == nil || !strings.Contains(err.Error(), `app-lys\x2dwm-foot-4242.scope`) {
+		t.Fatalf("a refused scope returned %v, want an error naming its unit", err)
 	}
 }

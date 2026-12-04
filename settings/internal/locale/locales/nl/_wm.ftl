@@ -840,6 +840,8 @@ wm-action-stickykeys = { $first ->
 wm-action-slowkeys = Trage toetsen instellen op { $args } ms
 wm-action-global = App-sneltoets { $args }
 wm-action-exec = { $args } uitvoeren
+wm-action-summon = { $first } ophalen of starten
+wm-action-copyprimary = Selectie naar het klembord kopiëren
 wm-action-launch = { $app } starten
 wm-action-makegroup = { $first ->
         [h] Venster naast elkaar groeperen

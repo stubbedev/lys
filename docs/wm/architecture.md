@@ -79,7 +79,7 @@ Everything lives under `internal/` except the commands.
 | `tabletinput` | Tablet tools and pads from libinput to the compositor |
 | `handover` | Moves kernel objects and state to the next lys-wm process |
 | `ipc` | The IPC socket and event stream |
-| `systemd` | Hands the environment to D-Bus activation and the user manager; runs `lys-wm-session.target` |
+| `systemd` | Hands the environment to D-Bus activation and the user manager; runs `lys-wm-session.target`; moves each launched command into a scope of its own |
 | `powerprofile`, `rtkit` | lys-power's active power profile; RealtimeKit priority requests |
 | `frametrace` | JSON-lines record of each composited frame's cost and presentation |
 | `harness`, `testclient`, `testenv`, `golden` | Compositor-in-the-loop tests, a scripted client, skip-or-fail policy for missing tools, golden images |
@@ -180,6 +180,21 @@ outranks the threads it watches, so no time-sharing load delays it; it does not
 rely on `SIGXCPU`, which the kernel answers by raising the soft limit a second
 for the whole process. rtkit's soft limit stays at its hard one. A thread whose
 guard cannot be raised does not stay realtime.
+
+## Launched commands
+
+Every command lys-wm runs (`exec`, `autostart`, `summon`, scratchpad and
+workspace commands) starts from the spawner as `sh -c` in a session of its
+own. With `--systemd` and the user manager reached, the exec goroutine then
+asks that manager, over the connection `systemd` already holds, for a scope
+named as lys-shell's launcher names its apps (desktop's `spawn.ScopeName`,
+launcher `lys-wm`), so no app shares lys-wm's cgroup, limits or OOM fate.
+The move follows the start, so a child the shell forks before it is moved
+stays in lys-wm's cgroup. A refusal is
+reported unless the command has already ended, which leaves nothing to move.
+Without `--systemd`, or when the user manager could not be reached at startup
+(reported once), no scope is asked for and the commands stay in lys-wm's
+cgroup: lys-wm never looks for a user manager it was not told to use.
 
 ## Errors that end the session
 

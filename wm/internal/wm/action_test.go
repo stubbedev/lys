@@ -5,6 +5,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -72,6 +73,8 @@ var everyAction = []Action{
 	ZoomAction{Mode: ZoomSet, Factor: 3.5},
 	DPMSAction{Mode: SwitchToggle, Output: "DP-1"},
 	ExecAction{Command: "foot -e sh -c 'echo hi'"},
+	CopyPrimaryAction{},
+	SummonAction{AppID: regexp.MustCompile(`^dev\.stubbe\.mail$`), Command: "ghostty --class=dev.stubbe.mail -e nvim -c Email"},
 	GlobalAction{AppID: "discord", ID: "push-to-talk"},
 	MakeGroupAction{Layout: SplitV},
 	MakeGroupAction{Layout: Tabbed, Ephemeral: true},
@@ -149,7 +152,7 @@ func TestEveryActionRoundTripsThroughTheParser(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parse %q: %v", a, err)
 		}
-		if got != a {
+		if !sameAction(got, a) {
 			t.Fatalf("%q parsed to %#v, want %#v", a, got, a)
 		}
 		name, _, _ := strings.Cut(a.String(), " ")
@@ -160,6 +163,15 @@ func TestEveryActionRoundTripsThroughTheParser(t *testing.T) {
 			t.Errorf("action %s has no round-trip case", spec.Name)
 		}
 	}
+}
+
+func sameAction(got, want Action) bool {
+	summon, ok := want.(SummonAction)
+	if !ok {
+		return got == want
+	}
+	parsed, ok := got.(SummonAction)
+	return ok && parsed.AppID.String() == summon.AppID.String() && parsed.Command == summon.Command
 }
 
 func TestBadActionsFailPrecisely(t *testing.T) {
@@ -177,6 +189,10 @@ func TestBadActionsFailPrecisely(t *testing.T) {
 		"closewindow -3":            `closewindow <id>: window ID "-3" is not a positive number`,
 		"closewindow foot":          `closewindow <id>: window ID "foot" is not a positive number`,
 		"exec":                      "exec <command>: needs a command",
+		"copyprimary now":           "copyprimary: takes 0 argument(s), got 1",
+		"summon":                    "summon <app_id> <command>: needs an app_id pattern and a command",
+		"summon ^mail$":             "summon <app_id> <command>: needs an app_id pattern and a command",
+		"summon (mail foot":         `summon <app_id> <command>: app_id pattern "(mail": error parsing regexp`,
 		"global discord":            `global <app_id>:<id>: "discord" is not app_id:id`,
 		"global :ptt":               `global <app_id>:<id>: ":ptt" is not app_id:id`,
 		"makegroup diagonal":        `makegroup <h|v|tab> [ephemeral]: unknown layout "diagonal"`,

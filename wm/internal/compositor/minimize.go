@@ -76,20 +76,27 @@ func (c *Compositor) minimize(w *window) error {
 
 func (c *Compositor) restore(w *window) error {
 	c.layerFocus = nil
-	s := c.wm
-	var err error
-	members := c.family(w)
-	for _, x := range members {
-		if x != w {
-			if s, err = s.Restore(x.id, c.settings.Autotile); err != nil {
-				return err
-			}
-		}
+	s, err := c.familyRestored(w)
+	if err != nil {
+		return err
 	}
 	if s, err = s.Restore(w.id, c.settings.Autotile); err != nil {
 		return err
 	}
 	return c.update(s, nil)
+}
+
+func (c *Compositor) familyRestored(w *window) (wm.State, error) {
+	s := c.wm
+	var err error
+	for _, x := range c.family(w) {
+		if x != w {
+			if s, err = s.Restore(x.id, c.settings.Autotile); err != nil {
+				return wm.State{}, err
+			}
+		}
+	}
+	return s, nil
 }
 
 func (c *Compositor) activate(w *window, by wm.FocusOrigin) error {

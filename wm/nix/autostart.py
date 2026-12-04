@@ -11,3 +11,17 @@ except Exception:
     print(machine.execute(f"{units}; {as_alice('journalctl --user -b --no-pager')} | tail -80")[1])
     raise
 machine.succeed(f"{as_alice('systemctl --user show -p After xdg-desktop-autostart.target')} | grep -q lys-wm-session.target")
+
+machine.succeed(as_alice(params["dispatch"]))
+compositor = machine.succeed("pgrep -x lys-wm").split()[0]
+own = machine.succeed(f"cat /proc/{compositor}/cgroup").strip()
+for name in params["scoped"]:
+    machine.wait_for_file(f"/tmp/scoped-{name}", timeout=60)
+    pid = machine.succeed(f"cat /tmp/scoped-{name}").strip()
+    unit = f"app-lys\\x2dwm-echo-{pid}.scope"
+    try:
+        machine.wait_until_succeeds(f"grep -qF '/app.slice/{unit}' /proc/{pid}/cgroup", timeout=30)
+    except Exception:
+        print(machine.execute(f"cat /proc/{pid}/cgroup; {as_alice('systemctl --user list-units --all')}; journalctl -b --no-pager -t lys-wm | tail -20")[1])
+        raise
+    assert machine.succeed(f"cat /proc/{pid}/cgroup").strip() != own, f"the {name} command shares lys-wm's cgroup {own}"

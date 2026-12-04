@@ -124,6 +124,7 @@ type Hooks struct {
 	OpenFrameTrace func(path string, now func() time.Duration) (*frametrace.Recorder, error)
 	Lid            LidPolicy
 	Spawner        *spawn.Spawner
+	Notify         func(summary string) error
 }
 
 type LidPolicy struct {
@@ -354,6 +355,7 @@ type Compositor struct {
 	hwCursors          map[*output.Output]*hwCursor
 	unmanaged          []*xwayland.Window
 	selectionWatch     func(data.Kind, data.Source) error
+	scope              func(pid int, command string) error
 	workAreaWatch      func(image.Rectangle)
 	xdragOver          func(*surface.Surface, bool) error
 	workArea           image.Rectangle

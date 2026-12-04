@@ -1,5 +1,6 @@
 // Package spawn runs the shell commands the config names (click actions,
-// power commands) and the apps the launcher starts.
+// power commands) and the apps the launcher starts, and names and starts
+// the systemd scope a launched process runs in, for lys-wm's commands too.
 package spawn
 
 import (
@@ -24,7 +25,7 @@ func runQuiet(cmd string) {
 	c := exec.Command("sh", "-c", cmd) //nolint:gosec // the command comes from the user's own config
 	var stderr bytes.Buffer
 	c.Stderr = &stderr
-	err := Scoped(c, strings.Fields(cmd)[0])
+	err := Scoped(c, Program(cmd))
 	scopes.moves.Done()
 	if err != nil {
 		log.Printf("cannot spawn command %q: %v", cmd, err)

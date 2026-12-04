@@ -79,6 +79,7 @@ func OverviewScopeNames() []string {
 
 func (CloseWindowAction) isEffect()         {}
 func (ExecAction) isEffect()                {}
+func (CopyPrimaryAction) isEffect()         {}
 func (SubmapAction) isEffect()              {}
 func (DragAction) isEffect()                {}
 func (ReloadAction) isEffect()              {}
@@ -174,6 +175,7 @@ type (
 	FocusWindowAction struct{ ID WindowID }
 	CloseWindowAction struct{ ID WindowID }
 	ExecAction        struct{ Command string }
+	CopyPrimaryAction struct{}
 	MakeGroupAction   struct {
 		Layout    Layout
 		Ephemeral bool
@@ -446,7 +448,8 @@ func (a FocusWindowAction) String() string {
 func (a CloseWindowAction) String() string {
 	return "closewindow " + strconv.FormatUint(uint64(a.ID), 10)
 }
-func (a ExecAction) String() string { return "exec " + a.Command }
+func (a ExecAction) String() string      { return "exec " + a.Command }
+func (CopyPrimaryAction) String() string { return "copyprimary" }
 func (a MakeGroupAction) String() string {
 	if a.Ephemeral {
 		return "makegroup " + a.Layout.String() + " ephemeral"
@@ -537,6 +540,10 @@ func (a CloseWindowAction) apply(s State, _ Settings) (State, []Effect, error) {
 }
 
 func (a ExecAction) apply(s State, _ Settings) (State, []Effect, error) {
+	return emit(s, a)
+}
+
+func (a CopyPrimaryAction) apply(s State, _ Settings) (State, []Effect, error) {
 	return emit(s, a)
 }
 
@@ -872,6 +879,16 @@ var Actions = []ActionSpec{
 			}
 			return ExecAction{Command: rest}, nil
 		},
+	},
+	{
+		Name: "summon", Args: "<app_id> <command>",
+		Summary: "Bring the window whose `app_id` matches the pattern, the one used last when several do, to the workspace the focused output shows and focus it, in one step: a minimized window comes back, a pinned one stays pinned. With no such window, run the command as exec does. The pattern is a Go (RE2) regular expression without spaces, unanchored like a rule's `app_id`: `summon ^dev\\.stubbe\\.mail$ ghostty --class=dev.stubbe.mail -e nvim -c Email`.",
+		parse:   parseSummon,
+	},
+	{
+		Name:    "copyprimary",
+		Summary: "Copy the primary selection, what was last highlighted, onto the clipboard with every type it offers, and show a notification saying so. With nothing selected it fails, and the clipboard stays as it was.",
+		parse:   bare(CopyPrimaryAction{}),
 	},
 	{
 		Name: "makegroup", Args: "<h|v|tab> [ephemeral]",

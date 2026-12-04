@@ -105,6 +105,12 @@ func intoScope(ctx context.Context, conn *dbus.Conn, pid int, name string) error
 	if !running {
 		return nil
 	}
+	return StartScope(ctx, conn, ScopeName(shellLauncher, name, pid), pid)
+}
+
+// StartScope asks the systemd user manager on conn to move pid into unit,
+// a scope of its own under app.slice that is collected once it ends.
+func StartScope(ctx context.Context, conn *dbus.Conn, unit string, pid int) error {
 	unitPID, err := intconv.Exact[uint32](pid)
 	if err != nil {
 		return fmt.Errorf("pid %d: %w", pid, err)
@@ -124,16 +130,28 @@ func intoScope(ctx context.Context, conn *dbus.Conn, pid int, name string) error
 			Value dbus.Variant
 		}
 	}{}
-	if err := systemd1.Manager(conn).CallWithContext(ctx, systemd1.ManagerInterface+".StartTransientUnit", 0, ScopeName(name, pid), "fail", props, aux).Err; err != nil {
-		return fmt.Errorf("start its scope: %w", err)
+	if err := systemd1.Manager(conn).CallWithContext(ctx, systemd1.ManagerInterface+".StartTransientUnit", 0, unit, "fail", props, aux).Err; err != nil {
+		return fmt.Errorf("start the scope %s for pid %d: %w", unit, pid, err)
 	}
 	return nil
 }
 
-// ScopeName is the unit a launched process runs in:
-// app-lys\x2dshell-<name>-<pid>.scope, name escaped as systemd-escape does.
-func ScopeName(name string, pid int) string {
-	return `app-lys\x2dshell-` + escapeUnit(filepath.Base(name)) + "-" + strconv.Itoa(pid) + ".scope"
+const shellLauncher = "lys-shell"
+
+// ScopeName is the unit a process launcher started runs in:
+// app-<launcher>-<name>-<pid>.scope, launcher and the base name of name
+// escaped as systemd-escape does.
+func ScopeName(launcher, name string, pid int) string {
+	return "app-" + escapeUnit(launcher) + "-" + escapeUnit(filepath.Base(name)) + "-" + strconv.Itoa(pid) + ".scope"
+}
+
+// Program is the program a shell command line names: its first word, or
+// "" for a blank line.
+func Program(command string) string {
+	for program := range strings.FieldsSeq(command) {
+		return program
+	}
+	return ""
 }
 
 func escapeUnit(s string) string {

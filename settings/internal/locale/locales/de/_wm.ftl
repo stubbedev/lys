@@ -843,6 +843,8 @@ wm-action-stickykeys = { $first ->
 wm-action-slowkeys = Anschlagverzögerung auf { $args } ms setzen
 wm-action-global = App-Tastenkürzel { $args }
 wm-action-exec = { $args } ausführen
+wm-action-summon = { $first } hervorholen oder starten
+wm-action-copyprimary = Auswahl in die Zwischenablage kopieren
 wm-action-launch = { $app } starten
 wm-action-makegroup = { $first ->
         [h] Fenster nebeneinander gruppieren

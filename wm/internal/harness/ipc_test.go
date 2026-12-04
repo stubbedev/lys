@@ -90,6 +90,7 @@ func TestEveryActionThroughIPC(t *testing.T) {
 			exits++
 			return nil
 		}
+		cfg.Hooks.Notify = func(string) error { return nil }
 	}, desktop)
 	lines := h.watch()
 	c := testclient.Connect(t, h.Socket())
@@ -113,13 +114,19 @@ func TestEveryActionThroughIPC(t *testing.T) {
 	actions := []string{
 		"focus left", "move right", "makegroup tab ephemeral", "togglefloating", "togglefloating",
 		"minimize", "restore", "fullscreen", "fullscreen", "maximize", "maximize off", "fullscreen on fake", "fullscreen fake", "pin", "pin off", "showdesktop on", "showdesktop all", "setprop 1 opacity 0.5", "movetoscratchpad notes", "scratchpad toggle notes", "scratchpad hide", "scratchpad toggle notes", "movetoworkspace 1", "resizeactive 10 0", "submap resize", "submap reset", "zoom in", "zoom set 2", "zoom out 1.2", "zoom reset", "debug damage on", "debug damage off", "casttarget output", "casttarget window", "casttarget clear", "overview toggle", "overview hide", "overview show", "overview hide",
-		"movetoworkspace 3", "workspace 3", "workspace e-1", "workspace m+1", "workspace empty", "workspace previous", "changegroup v", "changegroup toggletab", "changegroup toggletab", "focustab next wrap", "focustab 1", "focusparent", "focuschild", "swap right", "swap left", "place topleft", "place restore", "focusfloating", "focusfloating off", "swallow", "swallow off", "setlayout scroll", "columnwidth preset next", "columnwidth 50%", "consume left", "expel", "center", "columndisplay tab", "columndisplay stack", "setlayout tree", "moveout", "equalize", "equalize all", "locktab", "locktab off", "movetoworkspace m-1 follow", "movetoworkspace 3 follow", "workspace m-1", "focusoutput right", "focusoutput HEADLESS-1", "movetooutput HEADLESS-1", "moveworkspacetooutput HEADLESS-1", "swapworkspaces HEADLESS-1 HEADLESS-1", "focuslast", "focusurgent", "cycle next", "cycle prev app", "switcher next", "switcher prev app", "exec true", "nextlayout", "stickykeys on", "stickykeys off", "slowkeys 300", "slowkeys 0", "global voice:ptt", "reload", "dismissconfignotice", "exit", "dpms off", "dpms toggle HEADLESS-1", "kill",
+		"movetoworkspace 3", "workspace 3", "workspace e-1", "workspace m+1", "workspace empty", "workspace previous", "changegroup v", "changegroup toggletab", "changegroup toggletab", "focustab next wrap", "focustab 1", "focusparent", "focuschild", "swap right", "swap left", "place topleft", "place restore", "focusfloating", "focusfloating off", "swallow", "swallow off", "setlayout scroll", "columnwidth preset next", "columnwidth 50%", "consume left", "expel", "center", "columndisplay tab", "columndisplay stack", "setlayout tree", "moveout", "equalize", "equalize all", "locktab", "locktab off", "movetoworkspace m-1 follow", "movetoworkspace 3 follow", "workspace m-1", "focusoutput right", "focusoutput HEADLESS-1", "movetooutput HEADLESS-1", "moveworkspacetooutput HEADLESS-1", "swapworkspaces HEADLESS-1 HEADLESS-1", "focuslast", "focusurgent", "cycle next", "cycle prev app", "switcher next", "switcher prev app", "summon ^lys-wm.testclient$ true", "exec true", "nextlayout", "stickykeys on", "stickykeys off", "slowkeys 300", "slowkeys 0", "global voice:ptt", "reload", "dismissconfignotice", "exit", "dpms off", "dpms toggle HEADLESS-1", "kill",
 	}
 	mouseOnly := []string{"movewindow", "resizewindow"}
 	byID := []string{"focuswindow", "closewindow"}
+	nothingSelected := []string{"copyprimary"}
 	for _, spec := range wm.Actions {
-		if !slices.ContainsFunc(slices.Concat(actions, mouseOnly, byID), func(a string) bool { return strings.Fields(a)[0] == spec.Name }) {
+		if !slices.ContainsFunc(slices.Concat(actions, mouseOnly, byID, nothingSelected), func(a string) bool { return strings.Fields(a)[0] == spec.Name }) {
 			t.Errorf("action %s is not walked through IPC", spec.Name)
+		}
+	}
+	for _, a := range nothingSelected {
+		if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: a}); err == nil || !strings.Contains(err.Error(), compositor.ErrNoPrimarySelection.Error()) {
+			t.Fatalf("%s through IPC with nothing selected: %v", a, err)
 		}
 	}
 	for _, a := range mouseOnly {

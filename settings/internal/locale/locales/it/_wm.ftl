@@ -844,6 +844,8 @@ wm-action-stickykeys = { $first ->
 wm-action-slowkeys = Imposta i tasti lenti a { $args } ms
 wm-action-global = Scorciatoia dell’app { $args }
 wm-action-exec = Esegui { $args }
+wm-action-summon = Richiama o avvia { $first }
+wm-action-copyprimary = Copia la selezione negli appunti
 wm-action-launch = Avvia { $app }
 wm-action-makegroup = { $first ->
         [h] Raggruppa la finestra affiancata

@@ -97,7 +97,7 @@ func TestDetachedRunsInItsOwnScope(t *testing.T) {
 	m := &fakeManager{scopes: map[string]map[string]dbus.Variant{}}
 	onBus(t, m)
 	cmd := running(t, "/usr/bin/my-app")
-	name := ScopeName("my-app", cmd.Process.Pid)
+	name := ScopeName(shellLauncher, "my-app", cmd.Process.Pid)
 	scope, ok := m.scope(name)
 	if !ok {
 		t.Fatalf("no scope %s; asked for %v", name, m.scopes)
@@ -191,14 +191,29 @@ func TestScopeMoverReconnectsAfterTheBusCloses(t *testing.T) {
 }
 
 func TestScopeName(t *testing.T) {
-	for in, want := range map[string]string{
-		"org.mozilla.firefox": `app-lys\x2dshell-org.mozilla.firefox-7.scope`,
-		"/usr/bin/my-app":     `app-lys\x2dshell-my\x2dapp-7.scope`,
-		".hidden":             `app-lys\x2dshell-\x2ehidden-7.scope`,
-		"a b":                 `app-lys\x2dshell-a\x20b-7.scope`,
+	for _, c := range []struct{ launcher, name, want string }{
+		{shellLauncher, "org.mozilla.firefox", `app-lys\x2dshell-org.mozilla.firefox-7.scope`},
+		{shellLauncher, "/usr/bin/my-app", `app-lys\x2dshell-my\x2dapp-7.scope`},
+		{shellLauncher, ".hidden", `app-lys\x2dshell-\x2ehidden-7.scope`},
+		{shellLauncher, "a b", `app-lys\x2dshell-a\x20b-7.scope`},
+		{"lys-wm", "ghostty", `app-lys\x2dwm-ghostty-7.scope`},
 	} {
-		if got := ScopeName(in, 7); got != want {
-			t.Errorf("ScopeName(%q) = %s, want %s", in, got, want)
+		if got := ScopeName(c.launcher, c.name, 7); got != c.want {
+			t.Errorf("ScopeName(%q, %q) = %s, want %s", c.launcher, c.name, got, c.want)
+		}
+	}
+}
+
+func TestProgramIsTheFirstWordOfTheCommand(t *testing.T) {
+	for command, want := range map[string]string{
+		"ghostty --class=mail -e nvim": "ghostty",
+		"\t/usr/bin/foot  -e top":      "/usr/bin/foot",
+		"notify-send":                  "notify-send",
+		"":                             "",
+		" \t ":                         "",
+	} {
+		if got := Program(command); got != want {
+			t.Errorf("Program(%q) = %q, want %q", command, got, want)
 		}
 	}
 }
@@ -218,7 +233,7 @@ func TestSettleReturnsOnceEveryStartedCommandIsInItsScope(t *testing.T) {
 		release()
 	}()
 	Settle()
-	if _, ok := m.scope(ScopeName("held", cmd.Process.Pid)); !ok {
+	if _, ok := m.scope(ScopeName(shellLauncher, "held", cmd.Process.Pid)); !ok {
 		t.Error("Settle returned before the scope of the started command was made")
 	}
 }

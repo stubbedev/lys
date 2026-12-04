@@ -844,6 +844,8 @@ wm-action-stickykeys = { $first ->
 wm-action-slowkeys = Set slow keys to { $args } ms
 wm-action-global = App shortcut { $args }
 wm-action-exec = Run { $args }
+wm-action-summon = Bring up or launch { $first }
+wm-action-copyprimary = Copy the selection to the clipboard
 wm-action-launch = Launch { $app }
 wm-action-makegroup = { $first ->
         [h] Group window side by side

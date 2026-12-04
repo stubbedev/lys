@@ -844,6 +844,8 @@ wm-action-stickykeys = { $first ->
 wm-action-slowkeys = Ajustar las teclas lentas a { $args } ms
 wm-action-global = Atajo de aplicación { $args }
 wm-action-exec = Ejecutar { $args }
+wm-action-summon = Traer o iniciar { $first }
+wm-action-copyprimary = Copiar la selección al portapapeles
 wm-action-launch = Iniciar { $app }
 wm-action-makegroup = { $first ->
         [h] Agrupar la ventana en paralelo
