@@ -938,19 +938,19 @@
   "package-inputs": ["go.mod", "go.sum", "packaging/", ".github/workflows/package.yml", "{component}/packaging/", "{component}/resources/", "{component}/justfile", "{component}/LICENSE"],
   "go-jobs": {
     "x86_64": [
-      ["settings/2:race"],
-      ["settings/3:race"],
-      ["desktop"],
-      ["wm/4:race", "wm/5:race"],
-      ["wm/3:race"],
-      ["settings/1:race", "settings/4:race", "secrets", "viewer", "files"],
-      ["lib:race", "power", "login:race"],
-      ["shell/1:race", "shell/2:race"],
-      ["wm/1:race", "wm/2:race", "shell/3:race"],
-      ["ui:race", "wm:gates", "splash", "polkit"],
-      ["shell:gates", "login:gates", "lib:gates", "settings:gates"],
-      ["ui/3:gates"],
-      ["ui/1:gates", "ui/2:gates"]
+      ["ui:race"],
+      ["settings/1:race"],
+      ["shell/2:race", "lib:race", "wm/5:race"],
+      ["wm/1:race", "wm/4:race"],
+      ["shell/1:race", "shell/3:race"],
+      ["ui/2:gates", "ui/3:gates", "lib:gates", "files"],
+      ["secrets", "settings:gates"],
+      ["settings/3:race", "ui/1:gates", "login:gates"],
+      ["settings/2:race", "wm:gates"],
+      ["settings/4:race", "splash", "polkit"],
+      ["viewer", "login:race", "power"],
+      ["shell:gates", "wm/2:race"],
+      ["wm/3:race", "desktop"]
     ],
     "aarch64": [
       ["shell"],
