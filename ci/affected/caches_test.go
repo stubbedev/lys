@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -191,52 +192,145 @@ func TestOnlyARunOnTheDefaultBranchSavesAndDeletesCaches(t *testing.T) {
 	}
 }
 
-func TestAForkPullRequestsPlanForGitHubSavesAndDeletesNoCache(t *testing.T) {
+const (
+	ownRepository  = "stubbedev/lys"
+	forkRepository = "someone/lys"
+)
+
+func planForGitHub(t *testing.T, ref, headRepository string, token bool) (map[string]string, error) {
+	t.Helper()
 	dir := t.TempDir()
 	caches := filepath.Join(dir, "caches.json")
 	stale := `{"id":1,"key":"go-Linux-X64-go-no-such-job-x86-64-90-1","ref":"refs/pull/7/merge","created_at":"2026-12-04T12:11:27Z"}` + "\n"
 	if err := os.WriteFile(caches, []byte(stale), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for ref, want := range map[string]string{
-		"refs/pull/7/merge": "save-caches=false\nstale-caches=[]\n",
-		mainRef:             "save-caches=true\nstale-caches=[]\n",
+	output := filepath.Join(dir, "output")
+	if err := os.WriteFile(output, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GITHUB_OUTPUT", output)
+	args := []string{"-github", "-all", "-caches", caches, "-cache-ref", ref, "-default-ref", mainRef, "-repository", ownRepository, "-head-repository", headRepository, "-cache-token=" + strconv.FormatBool(token)}
+	if err := run(args, io.Discard); err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outputs := map[string]string{}
+	for line := range strings.Lines(string(data)) {
+		key, value, ok := strings.Cut(strings.TrimSuffix(line, "\n"), "=")
+		if !ok {
+			t.Fatalf("output line %q is no key=value", line)
+		}
+		if _, twice := outputs[key]; twice {
+			t.Fatalf("output %s is written twice", key)
+		}
+		outputs[key] = value
+	}
+	return outputs, nil
+}
+
+func TestAForkPullRequestsPlanForGitHubSavesDeletesAndPushesNothing(t *testing.T) {
+	for _, tc := range []struct {
+		ref, head  string
+		token      bool
+		save, push string
+	}{
+		{"refs/pull/7/merge", forkRepository, false, "false", "false"},
+		{"refs/pull/7/merge", ownRepository, true, "false", "true"},
+		{mainRef, ownRepository, true, "true", "true"},
 	} {
-		output := filepath.Join(dir, "output")
-		if err := os.WriteFile(output, nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		t.Setenv("GITHUB_OUTPUT", output)
-		if err := run([]string{"-github", "-all", "-caches", caches, "-cache-ref", ref, "-default-ref", mainRef}, io.Discard); err != nil {
-			t.Fatalf("plan on %s: %v", ref, err)
-		}
-		data, err := os.ReadFile(output)
+		got, err := planForGitHub(t, tc.ref, tc.head, tc.token)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("plan on %s from %s: %v", tc.ref, tc.head, err)
 		}
-		if !strings.HasSuffix(string(data), want) {
-			t.Errorf("the plan on %s ends %q, want %q", ref, data[max(0, len(data)-80):], want)
+		want := map[string]string{"save-caches": tc.save, "stale-caches": "[]", "push-cache": tc.push}
+		for key, value := range want {
+			if got[key] != value {
+				t.Errorf("the plan on %s from %s has %s=%s, want %s", tc.ref, tc.head, key, got[key], value)
+			}
+		}
+		for _, key := range []string{"components", "shells", "builds", "jobs", "lanes", "packages"} {
+			if got[key] == "" || got[key] == "null" {
+				t.Errorf("the plan on %s from %s has no %s", tc.ref, tc.head, key)
+			}
 		}
 	}
 }
 
-func TestThePlanForGitHubNeedsTheCachesAndBothFullRefs(t *testing.T) {
+func TestAForkPullRequestsPlanPlansTheSameWorkAsTheRepositorysOwn(t *testing.T) {
+	fork, err := planForGitHub(t, "refs/pull/7/merge", forkRepository, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, err := planForGitHub(t, "refs/pull/7/merge", ownRepository, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"components", "shells", "builds", "jobs", "lanes", "packages"} {
+		if fork[key] != own[key] {
+			t.Errorf("a fork's pull request plans %s %s, want the repository's own %s", key, fork[key], own[key])
+		}
+	}
+}
+
+func TestOnlyTheRepositorysOwnCommitsPushToTheBinaryCache(t *testing.T) {
+	for _, tc := range []struct {
+		head  string
+		token bool
+		want  bool
+	}{
+		{ownRepository, true, true},
+		{forkRepository, false, false},
+		{forkRepository, true, false},
+	} {
+		got, err := binaryCachePush(ownRepository, tc.head, tc.token)
+		if err != nil || got != tc.want {
+			t.Errorf("binaryCachePush(%s, %s, %v) = %v, %v, want %v", ownRepository, tc.head, tc.token, got, err, tc.want)
+		}
+	}
+}
+
+func TestTheRepositorysOwnRunWithoutTheTokenFailsItsPlan(t *testing.T) {
+	if _, err := binaryCachePush(ownRepository, ownRepository, false); err == nil || !strings.Contains(err.Error(), "XILO_TOKEN is not set") {
+		t.Errorf("binaryCachePush without the token on the repository's own run = %v, want XILO_TOKEN named as missing", err)
+	}
+	if _, err := planForGitHub(t, mainRef, ownRepository, false); err == nil || !strings.Contains(err.Error(), "XILO_TOKEN is not set") {
+		t.Errorf("the plan on %s without the token = %v, want it refused naming XILO_TOKEN", mainRef, err)
+	}
+}
+
+func TestThePlanForGitHubNeedsTheCachesBothFullRefsAndBothRepositories(t *testing.T) {
+	full := []string{"-caches", "c.json", "-cache-ref", mainRef, "-default-ref", mainRef, "-repository", ownRepository, "-head-repository", ownRepository, "-cache-token"}
 	for _, args := range [][]string{
 		{"-github"},
 		{"-github", "-caches", "c.json"},
 		{"-github", "-cache-ref", mainRef},
 		{"-github", "-caches", "c.json", "-cache-ref", mainRef},
 		{"-github", "-caches", "c.json", "-default-ref", mainRef},
-		{"-caches", "c.json", "-cache-ref", mainRef, "-default-ref", mainRef},
+		{"-github", "-caches", "c.json", "-cache-ref", mainRef, "-default-ref", mainRef},
+		{"-github", "-caches", "c.json", "-cache-ref", mainRef, "-default-ref", mainRef, "-repository", ownRepository, "-head-repository", ownRepository},
+		{"-github", "-caches", "c.json", "-cache-ref", mainRef, "-default-ref", mainRef, "-repository", ownRepository, "-cache-token"},
+		full,
+		{"-repository", ownRepository},
+		{"-cache-token=false"},
 	} {
 		if err := run(args, io.Discard); err == nil || !strings.Contains(err.Error(), "go together") {
 			t.Errorf("run(%v) = %v, want the flags refused together", args, err)
 		}
 	}
 	for _, refs := range [][2]string{{"main", mainRef}, {mainRef, "main"}, {mainRef, "refs/heads/"}, {"refs//main", mainRef}, {"refs/heads", mainRef}} {
-		args := []string{"-github", "-caches", "c.json", "-cache-ref", refs[0], "-default-ref", refs[1]}
+		args := []string{"-github", "-caches", "c.json", "-cache-ref", refs[0], "-default-ref", refs[1], "-repository", ownRepository, "-head-repository", ownRepository, "-cache-token"}
 		if err := run(args, io.Discard); err == nil || !strings.Contains(err.Error(), "is no full ref") {
 			t.Errorf("run(%v) = %v, want the ref refused", args, err)
+		}
+	}
+	for _, repos := range [][2]string{{"", ownRepository}, {ownRepository, ""}, {"stubbedev", ownRepository}, {ownRepository, "/lys"}, {"stubbedev/", ownRepository}, {ownRepository, "a/b/c"}} {
+		args := []string{"-github", "-caches", "c.json", "-cache-ref", mainRef, "-default-ref", mainRef, "-repository", repos[0], "-head-repository", repos[1], "-cache-token"}
+		if err := run(args, io.Discard); err == nil || !strings.Contains(err.Error(), "is no repository") {
+			t.Errorf("run(%v) = %v, want the repository refused", args, err)
 		}
 	}
 }

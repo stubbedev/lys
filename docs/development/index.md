@@ -261,9 +261,9 @@ another lane's build:
    though every one was in the binary cache already, and every Go and
    further job waits for this job.
 
-A build job builds only the jobs nix-eval-jobs does not find in a binary cache (`--check-cache-status`), so outputs an earlier run already pushed, VM disk images included, are neither built nor downloaded again. Every build job pushes each store path to the binary cache (`xilos.dev`,
-through `XILO_TOKEN`; without the token the job fails, since nothing could be
-shared) as the build finishes it, with `xilo watch`, so uploads overlap the
+A build job builds only the jobs nix-eval-jobs does not find in a binary cache (`--check-cache-status`), so outputs an earlier run already pushed, VM disk images included, are neither built nor downloaded again. Every build job of a run of the repository's own commits pushes each store
+path to the binary cache (`xilos.dev`, through `XILO_TOKEN`) as the build
+finishes it, with `xilo watch`, so uploads overlap the
 build. The build stops after six minutes, and the next step pushes whatever
 the watch has not, whether the build passed, failed or timed out; uploads are
 chunked and deduplicated, so a re-run continues from what was built and
@@ -272,9 +272,9 @@ VM components share, such as `lys-wm` in the VM closures of wm, login and
 splash, are built by each of their jobs on a cold cache, side by side, and
 substituted once one of them pushed. Both kinds of build job run
 `.github/workflows/build.yml`, and every later job but the package jobs runs
-`.github/workflows/run.yml`, whose Nix runs with `max-jobs = 0`: it only
-substitutes, so a job that would build a lys derivation fails instead of
-building it again. A lane lists its VM jobs longest first, so they take the
+`.github/workflows/run.yml`, whose Nix runs with `max-jobs = 0` when the
+build stage pushed: it only substitutes, so a job that would build a lys
+derivation fails instead of building it again. A lane lists its VM jobs longest first, so they take the
 first runners. The jobs on the builds:
 
    - **VM jobs**, one per entry of a component's `vms`:
@@ -458,6 +458,29 @@ first runners. The jobs on the builds:
      same `.deb` and then spent 35 to 88 seconds of each job in
      `dpkg-genbuildinfo` over the runner's thousands of installed packages,
      for a `.buildinfo` and `.changes` nothing uploads.
+
+A pull request from a fork gets no repository secret, so it has no
+`XILO_TOKEN`, and builds without pushing. Whether a run pushes is decided once,
+by `ci/affected -repository -head-repository -cache-token` in the plan's
+`push-cache`: a run whose commit comes from the repository itself (a push, a
+schedule, a manual run, a release, a pull request from one of its branches,
+Dependabot's included) pushes, and its plan fails, naming `XILO_TOKEN`, when
+the token is missing, so a missing secret never turns into a run that quietly
+pushes nothing; a pull request whose head repository is another one pushes
+nothing, whether or not it has a token, since its code is not trusted with the
+cache. A pull request whose head repository was deleted names none, and its
+plan fails. Every job that pushes or only substitutes reads `push-cache`: on a
+fork's pull request the build jobs skip the xilo push step, and the jobs on
+their outputs (the Go, further, VM and package jobs) run Nix with
+`max-jobs = auto` instead of `0`, substituting what `xilos.dev` and
+`cache.nixos.org` already hold and building the rest themselves. The run
+plans the same work as a pull request from a branch of the repository. What a
+change rebuilds is then built once by its build job and again by each job on
+it: a change to a component with VM checks builds its packages and VM
+closures in every one of its VM jobs, so a fork's cold run may take past the
+ten minutes; a maintainer who needs a faster run pushes the fork's branch to
+the repository, whose pull request pushes. The plan job's summary shows
+whether the run pushes.
 
 To regroup, edit `go-jobs` or a component's `vms` from the job times of a recent
 full run (`gh run view <run> --json jobs`); `go run ./ci/affected` prints the

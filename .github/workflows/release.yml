@@ -31,7 +31,8 @@ jobs:
       - id: plan
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: go run ./ci/affected -github -all -caches /dev/null -cache-ref "$GITHUB_REF" -default-ref "refs/heads/${DEFAULT_BRANCH}"
+          CACHE_TOKEN: ${{ secrets.XILO_TOKEN != '' }}
+        run: go run ./ci/affected -github -all -caches /dev/null -cache-ref "$GITHUB_REF" -default-ref "refs/heads/${DEFAULT_BRANCH}" -repository "$GITHUB_REPOSITORY" -head-repository "$GITHUB_REPOSITORY" "-cache-token=${CACHE_TOKEN}"
       - id: version
         env:
           TAG: ${{ github.ref_name }}

@@ -32,6 +32,9 @@ func run(args []string, stdout io.Writer) error {
 	caches := flags.String("caches", "", "with -github, the cache entries the run may restore, as GitHub's API lists them, one JSON object each")
 	cacheRef := flags.String("cache-ref", "", "with -github, the ref of the run, which its caches are saved and deleted under")
 	defaultRef := flags.String("default-ref", "", "with -github, the default branch's ref, the one ref whose runs save and delete caches")
+	repository := flags.String("repository", "", "with -github, the repository the run belongs to, as owner/name")
+	headRepository := flags.String("head-repository", "", "with -github, the repository the run's commit comes from, as owner/name: a pull request's head repository, the run's own otherwise")
+	cacheToken := flags.Bool("cache-token", false, "with -github, whether the run has XILO_TOKEN, the binary cache's push token")
 	gates := flags.String("gates", "", "print the processes `just gates` starts on this runner for the targets that follow")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -39,12 +42,22 @@ func run(args []string, stdout io.Writer) error {
 	if *gates == "" && flags.NArg() > 0 {
 		return fmt.Errorf("targets need -gates, not %q alone", flags.Args())
 	}
-	if *github != (*caches != "") || *github != (*cacheRef != "") || *github != (*defaultRef != "") {
-		return errors.New("-github, -caches, -cache-ref and -default-ref go together")
+	set := map[string]bool{}
+	flags.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	githubFlags := []string{"caches", "cache-ref", "default-ref", "repository", "head-repository", "cache-token"}
+	for _, name := range githubFlags {
+		if set[name] != *github {
+			return fmt.Errorf("-github and -%s go together", strings.Join(githubFlags, ", -"))
+		}
 	}
 	for _, ref := range []string{*cacheRef, *defaultRef} {
 		if *github && !fullRef(ref) {
 			return fmt.Errorf("%q is no full ref such as refs/heads/main", ref)
+		}
+	}
+	for _, repo := range []string{*repository, *headRepository} {
+		if *github && !ownerName(repo) {
+			return fmt.Errorf("%q is no repository such as stubbedev/lys", repo)
 		}
 	}
 	root, _, err := srcroot.Module(".")
@@ -66,6 +79,10 @@ func run(args []string, stdout io.Writer) error {
 	if !*github {
 		return writeText(stdout, p)
 	}
+	push, err := binaryCachePush(*repository, *headRepository, *cacheToken)
+	if err != nil {
+		return err
+	}
 	data, err := os.ReadFile(*caches)
 	if err != nil {
 		return fmt.Errorf("read the cache entries: %w", err)
@@ -76,13 +93,18 @@ func run(args []string, stdout io.Writer) error {
 	}
 	c := cfg.cachePlan(entries, *cacheRef, *defaultRef)
 	p.Jobs = withFallbacks(p.Jobs, c.Fallbacks)
-	return writeGitHub(p, c)
+	return writeGitHub(p, c, push)
 }
 
 func fullRef(ref string) bool {
 	rest, ok := strings.CutPrefix(ref, "refs/")
 	kind, name, named := strings.Cut(rest, "/")
 	return ok && named && kind != "" && name != "" && !strings.HasSuffix(name, "/")
+}
+
+func ownerName(repo string) bool {
+	owner, name, ok := strings.Cut(repo, "/")
+	return ok && owner != "" && name != "" && !strings.Contains(name, "/")
 }
 
 func load(root string) (Config, error) {
@@ -307,7 +329,7 @@ func writeGates(w io.Writer, cfg Config, r Runner, args []string) error {
 	return err
 }
 
-func writeGitHub(p Plan, c CachePlan) error {
+func writeGitHub(p Plan, c CachePlan, push bool) error {
 	path := os.Getenv("GITHUB_OUTPUT")
 	if path == "" {
 		return errors.New("GITHUB_OUTPUT is not set")
@@ -316,7 +338,7 @@ func writeGitHub(p Plan, c CachePlan) error {
 	for _, entry := range []struct {
 		key string
 		v   any
-	}{{"components", p.Components}, {"shells", p.Shells}, {"builds", p.Builds}, {"jobs", p.Jobs}, {"lanes", p.Lanes}, {"packages", p.Packages}, {"save-caches", c.Save}, {"stale-caches", c.Stale}} {
+	}{{"components", p.Components}, {"shells", p.Shells}, {"builds", p.Builds}, {"jobs", p.Jobs}, {"lanes", p.Lanes}, {"packages", p.Packages}, {"push-cache", push}, {"save-caches", c.Save}, {"stale-caches", c.Stale}} {
 		data, err := json.Marshal(entry.v)
 		if err != nil {
 			return fmt.Errorf("encode %s: %w", entry.key, err)

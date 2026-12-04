@@ -11,13 +11,17 @@ on:
         description: The plan's job entries on that build, as JSON.
         required: true
         type: string
+      push-cache:
+        description: Whether the build pushes what it builds to the binary cache, the plan's push-cache; the jobs on it only substitute when it does, and build what is missing when it does not.
+        required: true
+        type: boolean
       save-caches:
         description: Whether the run saves and deletes caches, the plan's save-caches; only a run on the default branch does, whose caches every later run restores.
         required: true
         type: boolean
     secrets:
       XILO_TOKEN:
-        required: true
+        required: false
 
 permissions:
   contents: read
@@ -28,6 +32,7 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       matrix: ${{ format('[{0}]', inputs.build) }}
+      push-cache: ${{ inputs.push-cache }}
     secrets:
       XILO_TOKEN: ${{ secrets.XILO_TOKEN }}
 
@@ -37,4 +42,5 @@ jobs:
     uses: ./.github/workflows/run.yml
     with:
       matrix: ${{ inputs.jobs }}
+      substitute-only: ${{ inputs.push-cache }}
       save-caches: ${{ inputs.save-caches }}

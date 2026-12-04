@@ -1,8 +1,10 @@
 name: build
 
 # A CI build stage: one job per entry of the matrix the plan job wrote, each
-# building its entry's Nix outputs and pushing to the binary cache everything
-# that appeared in the store, also when the build failed or timed out.
+# building its entry's Nix outputs and, when the plan's push-cache says so,
+# pushing to the binary cache everything that appeared in the store, also when
+# the build failed or timed out. A pull request from a fork, which GitHub gives
+# no secret, builds without pushing.
 
 on:
   workflow_call:
@@ -11,9 +13,13 @@ on:
         description: The plan's build entries, as JSON.
         required: true
         type: string
+      push-cache:
+        description: Whether the jobs push what they build to the binary cache, the plan's push-cache; every run of the repository's own commits does, a fork's pull request does not.
+        required: true
+        type: boolean
     secrets:
       XILO_TOKEN:
-        required: true
+        required: false
 
 permissions:
   contents: read
@@ -31,26 +37,20 @@ jobs:
         include: ${{ fromJSON(inputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
-    env:
-      XILO_TOKEN: ${{ secrets.XILO_TOKEN }}
     steps:
-      - name: The binary cache token the later jobs substitute through
-        run: |
-          if [ -z "$XILO_TOKEN" ]; then
-            echo "::error::XILO_TOKEN is not set, so the build job cannot push what it builds and every later job would have to build it again; set it as an Actions secret, and as a Dependabot secret for Dependabot's pull requests"
-            exit 1
-          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - uses: stubbedev/xilo@e23c96316500d2e4b668f20313ef3c76e103b5d9 # v2.0.2
+      - if: inputs.push-cache
+        uses: stubbedev/xilo@e23c96316500d2e4b668f20313ef3c76e103b5d9 # v2.0.2
         with:
           url: https://xilos.dev
           cache: stubbedev/main
           token: ${{ secrets.XILO_TOKEN }}
+          push: "true"
           push-timeout-minutes: 3
       - name: The entry's Nix outputs
         timeout-minutes: 6

@@ -113,6 +113,16 @@ func (cfg Config) cachePlan(entries []CacheEntry, ref, defaultRef string) CacheP
 	return p
 }
 
+func binaryCachePush(repository, headRepository string, token bool) (bool, error) {
+	if headRepository != repository {
+		return false, nil
+	}
+	if !token {
+		return false, fmt.Errorf("XILO_TOKEN is not set on a run of %s's own commits, so its build jobs cannot push what they build and every later job would build it again; set it as an Actions secret, and as a Dependabot secret for Dependabot's pull requests", repository)
+	}
+	return true, nil
+}
+
 type cacheOverlap struct {
 	races, targets, components int
 }

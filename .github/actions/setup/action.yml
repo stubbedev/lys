@@ -1,13 +1,15 @@
 name: Nix, caches and the runner's switches
 description: >-
-  Installs Nix with the xilo substituters, just and jq. A job after the build
-  stage sets substitute-only: its Nix then only substitutes (max-jobs = 0), so
-  anything the build jobs did not build and push fails the job instead of
-  building again. Restores the newest Go build cache the job saved in an
-  earlier run, or, for a job that has saved none yet, such as a Go job a
-  regrouping of go-jobs renamed, the go-cache-fallback the plan picked for
-  it: the cache of another job that ran the most of its targets, so a renamed
-  job starts warm.
+  Installs Nix with the xilo substituters, just and jq. A job after a build
+  stage that pushed to the binary cache sets substitute-only: its Nix then only
+  substitutes (max-jobs = 0), so anything the build jobs did not build and
+  push fails the job instead of building again. After a build stage that
+  pushed nothing, a fork's pull request's, the job builds what it is missing.
+  Restores the newest Go build cache the job saved in an earlier run, or,
+  for a job that has saved none yet, such as a Go job a regrouping of
+  go-jobs renamed, the go-cache-fallback the plan picked for it: the cache
+  of another job that ran the most of its targets, so a renamed job starts
+  warm.
   Gives the runner KVM, unprivileged user namespaces or free disk when the
   job asks. A job that compiles Go gets /dev/udmabuf, the only
   dmabuf a runner without a GPU has: lavapipe exports and imports through it,
@@ -46,7 +48,7 @@ inputs:
       otherwise; required with go-cache.
     default: ""
   substitute-only:
-    description: Let Nix only substitute, for a job that runs on the build stage's outputs.
+    description: Let Nix only substitute, for a job that runs on the outputs a build stage pushed to the binary cache.
     default: "false"
   kvm:
     description: Give the runner KVM, for NixOS VM checks.

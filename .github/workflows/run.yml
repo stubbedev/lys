@@ -1,8 +1,10 @@
 name: run
 
 # The CI jobs on a build stage's outputs, one per entry of the matrix the plan
-# job wrote. Nix only substitutes, so a job that would build a lys derivation
-# fails instead of building it again.
+# job wrote. When the build stage pushed its outputs to the binary cache, Nix
+# only substitutes, so a job that would build a lys derivation fails instead of
+# building it again; when it pushed nothing, as on a fork's pull request, the
+# job builds what it is missing.
 
 on:
   workflow_call:
@@ -16,6 +18,10 @@ on:
         required: false
         type: number
         default: 256
+      substitute-only:
+        description: Let Nix only substitute, when the build stage pushed its outputs to the binary cache, as the plan's push-cache says.
+        required: true
+        type: boolean
       save-caches:
         description: Whether the run saves and deletes caches, the plan's save-caches; only a run on the default branch does, whose caches every later run restores.
         required: true
@@ -50,7 +56,7 @@ jobs:
           go-cache: ${{ !matrix.kvm && matrix.id || '' }}
           go-cache-fallback: ${{ matrix.go-cache-fallback }}
           go-cache-save: ${{ inputs.save-caches }}
-          substitute-only: true
+          substitute-only: ${{ inputs.substitute-only }}
           kvm: ${{ matrix.kvm }}
           userns: ${{ matrix.userns }}
       - run: ${{ matrix.run }}

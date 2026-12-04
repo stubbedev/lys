@@ -31,6 +31,7 @@ jobs:
       jobs: ${{ steps.plan.outputs.jobs }}
       lanes: ${{ steps.plan.outputs.lanes }}
       packages: ${{ steps.plan.outputs.packages }}
+      push-cache: ${{ steps.plan.outputs.push-cache }}
       save-caches: ${{ steps.plan.outputs.save-caches }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,13 +65,15 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BASE: ${{ github.event.before }}
           DEFAULT_REF: ${{ steps.caches.outputs.default-ref }}
+          PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          CACHE_TOKEN: ${{ secrets.XILO_TOKEN != '' }}
         run: |
           set -euo pipefail
-          caches=(-github -caches "${RUNNER_TEMP}/caches.json" -cache-ref "$GITHUB_REF" -default-ref "$DEFAULT_REF")
+          caches=(-github -caches "${RUNNER_TEMP}/caches.json" -cache-ref "$GITHUB_REF" -default-ref "$DEFAULT_REF" -repository "$GITHUB_REPOSITORY" "-cache-token=${CACHE_TOKEN}")
           case "$EVENT" in
-            pull_request) go run ./ci/affected "${caches[@]}" -base "$PR_BASE" ;;
-            push) go run ./ci/affected "${caches[@]}" -base "$PUSH_BASE" ;;
-            *) go run ./ci/affected "${caches[@]}" -all ;;
+            pull_request) go run ./ci/affected "${caches[@]}" -head-repository "$PR_HEAD_REPOSITORY" -base "$PR_BASE" ;;
+            push) go run ./ci/affected "${caches[@]}" -head-repository "$GITHUB_REPOSITORY" -base "$PUSH_BASE" ;;
+            *) go run ./ci/affected "${caches[@]}" -head-repository "$GITHUB_REPOSITORY" -all ;;
           esac
       - id: modules
         if: steps.plan.outputs.save-caches == 'true'
@@ -104,8 +107,9 @@ jobs:
         env:
           COMPONENTS: ${{ steps.plan.outputs.components }}
           PACKAGES: ${{ steps.plan.outputs.packages }}
+          PUSH_CACHE: ${{ steps.plan.outputs.push-cache }}
         run: |
-          printf 'Components: %s\n\nPackages: %s\n' "$COMPONENTS" "$PACKAGES" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Components: %s\n\nPackages: %s\n\nPushes to the binary cache: %s\n' "$COMPONENTS" "$PACKAGES" "$PUSH_CACHE" >> "$GITHUB_STEP_SUMMARY"
 
   shells:
     needs: plan
@@ -113,6 +117,7 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       matrix: ${{ needs.plan.outputs.shells }}
+      push-cache: ${{ needs.plan.outputs.push-cache == 'true' }}
     secrets:
       XILO_TOKEN: ${{ secrets.XILO_TOKEN }}
 
@@ -122,6 +127,7 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       matrix: ${{ needs.plan.outputs.builds }}
+      push-cache: ${{ needs.plan.outputs.push-cache == 'true' }}
     secrets:
       XILO_TOKEN: ${{ secrets.XILO_TOKEN }}
 
@@ -137,6 +143,7 @@ jobs:
     with:
       build: ${{ toJSON(matrix.build) }}
       jobs: ${{ toJSON(matrix.jobs) }}
+      push-cache: ${{ needs.plan.outputs.push-cache == 'true' }}
       save-caches: ${{ needs.plan.outputs.save-caches == 'true' }}
     secrets:
       XILO_TOKEN: ${{ secrets.XILO_TOKEN }}
@@ -148,6 +155,7 @@ jobs:
     with:
       matrix: ${{ needs.plan.outputs.jobs }}
       max-parallel: 15
+      substitute-only: ${{ needs.plan.outputs.push-cache == 'true' }}
       save-caches: ${{ needs.plan.outputs.save-caches == 'true' }}
 
   package:
@@ -162,7 +170,7 @@ jobs:
       component: ${{ matrix.component }}
       version: 0~git${{ github.sha }}
       arches: '[{"runner": "ubuntu-latest", "arch": "x86_64", "deb": "amd64"}]'
-      substitute-only: true
+      substitute-only: ${{ needs.plan.outputs.push-cache == 'true' }}
       save-caches: ${{ needs.plan.outputs.save-caches == 'true' }}
 
   ci:
