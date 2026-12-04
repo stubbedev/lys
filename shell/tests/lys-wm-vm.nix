@@ -118,7 +118,6 @@ in
   home.".config/lys-shell/config.yaml" = builtins.toJSON {
     login.lock = {
       enabled = true;
-      pam-service = "lys-shell";
     };
     animations.indicators = false;
     osd.duration = 8000;
