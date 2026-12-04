@@ -567,3 +567,59 @@ func TestRemovingADocksMouseLeavesTheInternalTouchpadInTheSetDeliveringEvents(t 
 		t.Fatalf("removed %v and clicked %v, want the dock's mouse removed and the touchpad clicked", rec.removed, rec.pressed)
 	}
 }
+
+func TestAMouseLibinputDropsIsReportedAndComesBackWhenAddedAgain(t *testing.T) {
+	mouse := newVirtualMouse(t)
+	opener := newHolderOpener(t)
+	var drops []error
+	in := libinputReporting(t, opener, func(err error) {
+		if !errors.Is(err, errDropped) {
+			t.Log(err)
+			return
+		}
+		drops = append(drops, err)
+	})
+	rec := &dockRecorder{}
+	in.Start(rec)
+	in.AddLater(mouse.node)
+	looptest.RunUntil(t, in.loop, "the mouse's DeviceAdded", func() bool { return len(rec.added) == 1 })
+	d, err := DeviceOf(mouse.node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := opener.ReleaseDevice(d); err != nil {
+		t.Fatal(err)
+	}
+	looptest.RunUntil(t, in.loop, "the drop's report", func() bool { return len(drops) > 0 })
+	if len(drops) != 1 || !strings.Contains(drops[0].Error(), mouse.node) || !strings.Contains(drops[0].Error(), virtualMouse) || !slices.Equal(rec.removed, []string{virtualMouse}) {
+		t.Fatalf("revoking the mouse under libinput reported %v and removed %v, want one drop naming %q at %s", drops, rec.removed, virtualMouse, mouse.node)
+	}
+	in.AddLater(mouse.node)
+	looptest.RunUntil(t, in.loop, "the mouse's DeviceAdded after the drop", func() bool { return len(rec.added) == 2 })
+	mouse.emit(t, [3]int32{evKey, btnLeft, 1})
+	mouse.emit(t, [3]int32{evKey, btnLeft, 0})
+	looptest.RunUntil(t, in.loop, "a click on the mouse added again", func() bool { return len(rec.pressed) > 0 })
+}
+
+func TestAMouseRemovedAfterALibinputResumeLeavesLibinput(t *testing.T) {
+	mouse := newVirtualMouse(t)
+	in := libinput(t, PlainOpener{})
+	rec := &dockRecorder{}
+	in.Start(rec)
+	in.addNow(t, mouse.node)
+	in.onReader(t, "suspend, resume and remove the mouse", func(r *inputReader) error {
+		r.suspend()
+		if err := r.resume(); err != nil {
+			return err
+		}
+		r.remove(mouse.node)
+		if len(r.devices) != 0 {
+			return fmt.Errorf("libinput still has %d devices after the mouse was removed following a resume", len(r.devices))
+		}
+		return nil
+	})
+	looptest.RunUntil(t, in.loop, "the mouse's removals", func() bool { return len(rec.removed) == 2 })
+	if !slices.Equal(rec.added, []string{virtualMouse, virtualMouse}) {
+		t.Fatalf("added %v, want the mouse once before and once after the resume", rec.added)
+	}
+}

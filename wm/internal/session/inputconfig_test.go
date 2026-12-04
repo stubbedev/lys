@@ -360,6 +360,7 @@ func hotplugStick(t *testing.T, property string, libinputDefault accelKind, conf
 		}
 		return property
 	}
+	in.fn.udevDevnode = func(uintptr) string { return "/dev/input/event7" }
 	in.fn.udevUnref = func(u uintptr) uintptr {
 		if u == udevHandle {
 			unrefs++

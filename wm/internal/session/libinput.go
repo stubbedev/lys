@@ -94,6 +94,7 @@ type libinputFuncs struct {
 	deviceUnref      func(dev uintptr) uintptr
 	udevDevice       func(dev uintptr) uintptr
 	udevProperty     func(udev uintptr, key string) string
+	udevDevnode      func(udev uintptr) string
 	udevUnref        func(udev uintptr) uintptr
 	keyboardEvent    func(ev uintptr) uintptr
 	keyTime          func(kev uintptr) uint64
@@ -139,6 +140,7 @@ type Opener interface {
 
 type InputDevice struct {
 	name         string
+	node         string
 	caps         backend.Capability
 	h            uintptr
 	class        *backend.DeviceClass
@@ -408,13 +410,13 @@ func hotCall[R uintptr | int32 | uint64](f *libinputFuncs, sym uintptr) func(uin
 	}
 }
 
-func (f *libinputFuncs) pointingStick(dev uintptr) bool {
+func (f *libinputFuncs) udevFacts(dev uintptr) (node string, pointingStick bool) {
 	u := f.udevDevice(dev)
 	if u == 0 {
-		return false
+		return "", false
 	}
 	defer f.udevUnref(u)
-	return f.udevProperty(u, "ID_INPUT_POINTINGSTICK") == "1"
+	return f.udevDevnode(u), f.udevProperty(u, "ID_INPUT_POINTINGSTICK") == "1"
 }
 
 func (r *inputReader) bind(path string) error {
@@ -442,6 +444,7 @@ func (r *inputReader) bind(path string) error {
 		{&f.deviceUnref, "libinput_device_unref"},
 		{&f.udevDevice, "libinput_device_get_udev_device"},
 		{&f.udevProperty, "udev_device_get_property_value"},
+		{&f.udevDevnode, "udev_device_get_devnode"},
 		{&f.udevUnref, "udev_device_unref"},
 		{&f.keyboardEvent, "libinput_event_get_keyboard_event"},
 		{&f.keyTime, "libinput_event_keyboard_get_time_usec"},
@@ -621,6 +624,8 @@ func (in *Libinput) Start(h backend.Handler) {
 
 var ErrDeclined = errors.New("libinput does not handle the device")
 
+var errDropped = errors.New("libinput dropped the input device")
+
 func (in *Libinput) AddLater(path string) {
 	in.reader.on("adding the input device "+path, func() { in.reader.addLater(path) })
 }
@@ -726,10 +731,31 @@ func (r *inputReader) remove(path string) {
 	if !ok {
 		return
 	}
+	r.unlist(path, dev)
+	r.drain()
+}
+
+func (r *inputReader) unlist(path string, dev uintptr) {
 	delete(r.paths, path)
 	r.fn.removeDevice(dev)
 	r.fn.deviceUnref(dev)
-	r.drain()
+}
+
+func (r *inputReader) relist(d *InputDevice) {
+	old, ok := r.paths[d.node]
+	if !ok || old == d.h {
+		return
+	}
+	r.fn.deviceUnref(old)
+	r.paths[d.node] = r.fn.deviceRef(d.h)
+}
+
+func (r *inputReader) dropped(d *InputDevice) {
+	if r.suspended || r.paths[d.node] != d.h {
+		return
+	}
+	r.unlist(d.node, d.h)
+	r.filling.report(fmt.Errorf("session: %w %q at %s; it is added again when udev next announces it", errDropped, d.name, d.node))
 }
 
 func (r *inputReader) suspend() {
@@ -739,6 +765,7 @@ func (r *inputReader) suspend() {
 	}
 	r.fn.suspend(r.li)
 	r.suspended = true
+	r.drain()
 }
 
 func (r *inputReader) resume() error {
@@ -922,13 +949,14 @@ func (r *inputReader) event(ev uintptr) {
 	typ := f.eventType(ev)
 	switch typ {
 	case evDeviceAdded:
-		d := &InputDevice{name: f.deviceName(h), h: f.deviceRef(h), scrollFactor: 1, reader: r}
+		node, stick := f.udevFacts(h)
+		d := &InputDevice{name: f.deviceName(h), node: node, h: f.deviceRef(h), scrollFactor: 1, reader: r}
 		for c, flag := range map[int32]backend.Capability{capKeyboard: backend.Keyboard, capPointer: backend.Pointer, capTouch: backend.Touch} {
 			if f.deviceHasCap(h, c) != 0 {
 				d.caps |= flag
 			}
 		}
-		d.class = classify(f.config.tapFingers(h), f.pointingStick(h), d.caps)
+		d.class = classify(f.config.tapFingers(h), stick, d.caps)
 		d.group = f.pad.deviceGroup(h)
 		if f.deviceHasCap(h, capTabletTool) != 0 {
 			d.tablet, d.tabletID = true, tabletinput.ID{Vendor: f.tablet.vendor(h), Product: f.tablet.product(h)}
@@ -937,6 +965,7 @@ func (r *inputReader) event(ev uintptr) {
 			d.pad, d.padLayout = true, r.padLayout(h)
 		}
 		r.devices[h] = d
+		r.relist(d)
 		if err := r.configure(d); err != nil {
 			r.filling.report(err)
 		}
@@ -948,6 +977,7 @@ func (r *inputReader) event(ev uintptr) {
 			return
 		}
 		delete(r.devices, h)
+		r.dropped(d)
 		f.deviceUnref(d.h)
 		r.filling.device(deviceRemoved, d)
 		return
