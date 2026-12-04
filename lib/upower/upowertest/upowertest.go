@@ -22,8 +22,13 @@ var (
 )
 
 // Battery is the properties of a laptop battery at percentage in state,
-// with the rest of what UPower publishes for one.
+// with the rest of what UPower publishes for one: discharging above every
+// threshold of upower.conf warns at Discharging, anything else at None.
 func Battery(percentage float64, state upower.State) map[string]any {
+	warning := upower.WarningNone
+	if state == upower.StateDischarging {
+		warning = upower.WarningDischarging
+	}
 	return map[string]any{
 		"NativePath":       "BAT0",
 		"Type":             uint32(upower.KindBattery),
@@ -31,6 +36,7 @@ func Battery(percentage float64, state upower.State) map[string]any {
 		"IsPresent":        true,
 		"Percentage":       percentage,
 		"State":            uint32(state),
+		"WarningLevel":     uint32(warning),
 		"Capacity":         86.1,
 		"Energy":           40.56,
 		"EnergyFull":       49.08,
@@ -62,6 +68,7 @@ func Peripheral(model string, percentage float64) map[string]any {
 		"Percentage":   percentage,
 		"BatteryLevel": uint32(upower.LevelFull),
 		"State":        uint32(upower.StateFullyCharged),
+		"WarningLevel": uint32(upower.WarningNone),
 	}
 }
 

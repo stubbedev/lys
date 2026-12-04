@@ -67,37 +67,60 @@ func TestTheBatteriesAreOneDeviceWithTheRatesAddedUp(t *testing.T) {
 	}
 }
 
-func TestTheWarningFollowsTheBarThresholdsRatherThanUPowers(t *testing.T) {
+func TestTheWarningIsTheLevelUPowerPublished(t *testing.T) {
 	for _, tc := range []struct {
+		name       string
 		percentage float64
 		state      upower.State
+		level      upower.WarningLevel
 		want       powersupply.WarningLevel
 	}{
-		{50, upower.StateDischarging, powersupply.WarningNone},
-		{15, upower.StateDischarging, powersupply.WarningLow},
-		{4, upower.StateDischarging, powersupply.WarningCritical},
-		{1, upower.StateDischarging, powersupply.WarningAction},
-		{4, upower.StateCharging, powersupply.WarningNone},
-		{4, upower.StatePendingCharge, powersupply.WarningNone},
+		{"above every threshold of upower.conf", 15, upower.StateDischarging, upower.WarningNone, powersupply.WarningNone},
+		{"low", 9, upower.StateDischarging, upower.WarningLow, powersupply.WarningLow},
+		{"critical", 4, upower.StateDischarging, upower.WarningCritical, powersupply.WarningCritical},
+		{"action", 1, upower.StateDischarging, upower.WarningAction, powersupply.WarningAction},
+		{"warned while full", 25, upower.StateDischarging, upower.WarningLow, powersupply.WarningLow},
+		{"charging", 4, upower.StateCharging, upower.WarningNone, powersupply.WarningNone},
 	} {
 		src := source(t, func(fake *upowertest.Fake) {
-			fake.Add(t, upowertest.BatteryPath, upowertest.Battery(tc.percentage, tc.state))
+			battery := upowertest.Battery(tc.percentage, tc.state)
+			battery["WarningLevel"] = uint32(tc.level)
+			fake.Add(t, upowertest.BatteryPath, battery)
 		})
 		device, err := src.Read(t.Context())
 		if err != nil {
-			t.Fatalf("reading a battery at %v%%: %v", tc.percentage, err)
+			t.Fatalf("%s: reading a battery at %v%%: %v", tc.name, tc.percentage, err)
 		}
 		if device.WarningLevel != tc.want {
-			t.Errorf("at %v%% in state %d, the warning is %v, want %v", tc.percentage, tc.state, device.WarningLevel, tc.want)
+			t.Errorf("%s: at %v%% in state %d with UPower at %v, the warning is %v, want %v",
+				tc.name, tc.percentage, tc.state, tc.level, device.WarningLevel, tc.want)
 		}
+	}
+}
+
+func TestTheMachineWarnsAtItsEmptiestBattery(t *testing.T) {
+	src := source(t, func(fake *upowertest.Fake) {
+		fake.Add(t, upowertest.BatteryPath, upowertest.Battery(60, upower.StateDischarging))
+		critical := upowertest.Battery(30, upower.StateDischarging)
+		critical["WarningLevel"] = uint32(upower.WarningCritical)
+		fake.Add(t, "/org/freedesktop/UPower/devices/battery_BAT1", critical)
+	})
+	device, err := src.Read(t.Context())
+	if err != nil {
+		t.Fatalf("reading the batteries: %v", err)
+	}
+	if device.WarningLevel != powersupply.WarningCritical {
+		t.Errorf("a battery beside a critical one reads %v, want %v", device.WarningLevel, powersupply.WarningCritical)
 	}
 }
 
 func TestThePeripheralsAreTheDevicesWithABatteryOfTheirOwn(t *testing.T) {
 	src := source(t, func(fake *upowertest.Fake) {
+		peripheral := upowertest.Peripheral("Logitech MX Vertical", 99)
+		peripheral["WarningLevel"] = uint32(upower.WarningLow)
 		fake.Add(t, upowertest.BatteryPath, upowertest.Battery(80, upower.StateDischarging))
 		fake.Add(t, upowertest.LinePowerPath, upowertest.LinePower(true))
-		fake.Add(t, "/org/freedesktop/UPower/devices/battery_hidpp_battery_0", upowertest.Peripheral("Logitech MX Vertical", 99))
+		fake.Add(t, "/org/freedesktop/UPower/devices/battery_hidpp_battery_0", peripheral)
 	})
 	peripherals, err := src.Peripherals(t.Context())
 	if err != nil {
@@ -105,7 +128,7 @@ func TestThePeripheralsAreTheDevicesWithABatteryOfTheirOwn(t *testing.T) {
 	}
 	want := []powersupply.Peripheral{{
 		Name: "hidpp_battery_0", Kind: powersupply.KindMouse, Model: "Logitech MX Vertical",
-		Percentage: 100, State: powersupply.StateFullyCharged, WarningLevel: powersupply.WarningNone,
+		Percentage: 100, State: powersupply.StateFullyCharged, WarningLevel: powersupply.WarningLow,
 	}}
 	if len(peripherals) != 1 || peripherals[0] != want[0] {
 		t.Errorf("the peripherals read %+v, want %+v", peripherals, want)

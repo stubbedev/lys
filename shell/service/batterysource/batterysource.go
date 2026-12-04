@@ -105,7 +105,16 @@ func system(devices []upower.Device) powersupply.Device {
 	}
 	out.State = statesOf(cells)
 	out.TimeToEmpty, out.TimeToFull = times(cells, out)
-	out.WarningLevel = systemWarning(out.State, out.Percentage)
+	out.WarningLevel = powersupply.Warning(warningLevels(cells)...)
+	return out
+}
+
+// warningLevels are the warning levels UPower published for the batteries.
+func warningLevels(cells []upower.Device) []upower.WarningLevel {
+	out := make([]upower.WarningLevel, 0, len(cells))
+	for _, c := range cells {
+		out = append(out, c.WarningLevel)
+	}
 	return out
 }
 
@@ -173,7 +182,7 @@ func peripherals(devices []upower.Device) []powersupply.Peripheral {
 		state := states[d.State]
 		out = append(out, powersupply.Peripheral{
 			Name: d.NativePath, Kind: kind, Model: d.Model, Percentage: percentage, State: state,
-			WarningLevel: peripheralWarning(state, percentage),
+			WarningLevel: powersupply.Warning(d.WarningLevel),
 		})
 	}
 	slices.SortFunc(out, func(a, b powersupply.Peripheral) int { return strings.Compare(a.Name, b.Name) })
@@ -206,32 +215,6 @@ func level(d upower.Device) (float64, bool) {
 		return percentage, true
 	}
 	return d.Percentage, d.Percentage > 0
-}
-
-// systemWarning is how close the machine's battery is to empty, by the
-// bar's own thresholds.
-func systemWarning(state powersupply.DeviceState, percentage float64) powersupply.WarningLevel {
-	if state != powersupply.StateDischarging {
-		return powersupply.WarningNone
-	}
-	if percentage <= powersupply.PercentageAction {
-		return powersupply.WarningAction
-	}
-	return peripheralWarning(state, percentage)
-}
-
-// peripheralWarning is how close a battery is to empty: none while it
-// charges, and under the bar's own thresholds.
-func peripheralWarning(state powersupply.DeviceState, percentage float64) powersupply.WarningLevel {
-	switch {
-	case state == powersupply.StateCharging || state == powersupply.StateFullyCharged:
-		return powersupply.WarningNone
-	case percentage <= powersupply.PercentageCritical:
-		return powersupply.WarningCritical
-	case percentage <= powersupply.PercentageLow:
-		return powersupply.WarningLow
-	}
-	return powersupply.WarningNone
 }
 
 func abs(v float64) float64 {

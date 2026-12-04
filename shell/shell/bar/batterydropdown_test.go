@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -30,6 +31,32 @@ func TestBatteryFormatters(t *testing.T) {
 	for in, want := range map[float64]string{92: "92%", 0: "--", -1: "--"} {
 		if got := healthValue(in); got != want {
 			t.Errorf("healthValue(%v) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestTheWarningPaintedIsTheLevelTheSourceReported(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		percentage float64
+		level      upower.WarningLevel
+		label      string
+		class      string
+	}{
+		{"above every threshold", 15, upower.WarningNone, "dropdown-battery-on-battery", "warn"},
+		{"at low", 10, upower.WarningLow, "dropdown-battery-critical", "crit"},
+		{"at critical", 5, upower.WarningCritical, "dropdown-battery-critical", "crit"},
+		{"at action", 2, upower.WarningAction, "dropdown-battery-critical", "crit"},
+		{"warned above the old 20%", 25, upower.WarningLow, "dropdown-battery-critical", "crit"},
+	} {
+		dev := powersupply.Device{
+			Percentage: tc.percentage, State: powersupply.StateDischarging, WarningLevel: powersupply.Warning(tc.level),
+		}
+		if got := batteryStateLabel(dev); got != i18n.T(tc.label) {
+			t.Errorf("%s: state label = %q, want %q", tc.name, got, i18n.T(tc.label))
+		}
+		if got := batteryLevelClass(dev, "good"); got != tc.class {
+			t.Errorf("%s: gauge class = %q, want %q", tc.name, got, tc.class)
 		}
 	}
 }

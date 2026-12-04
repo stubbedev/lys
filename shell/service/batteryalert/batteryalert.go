@@ -46,8 +46,8 @@ const (
 )
 
 // Next is the alert the step from prev to cur raises, if any. Low and
-// Critical follow the battery's WarningLevel, so the thresholds are
-// powersupply's PercentageLow and PercentageCritical: one alert on entering each, none
+// Critical follow the battery's WarningLevel, so the thresholds are UPower's,
+// which upower.conf sets: one alert on entering each, none
 // while staying, and since plugging in clears the warning, unplugging
 // again re-arms both. Charged fires once when a battery charging
 // crosses chargedAt; zero turns it off.

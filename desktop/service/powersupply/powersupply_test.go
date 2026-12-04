@@ -142,28 +142,25 @@ func TestTwoBatteriesReadAsOne(t *testing.T) {
 	}
 }
 
-func TestWarningsFollowTheLevelOnlyOnBattery(t *testing.T) {
+func TestTheKernelPublishesNoWarningLevel(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		status   string
-		capacity string
-		want     WarningLevel
-	}{
-		{"Discharging", "21", WarningNone},
-		{"Discharging", "20", WarningLow},
-		{"Discharging", "5", WarningCritical},
-		{"Discharging", "2", WarningAction},
-		{"Charging", "2", WarningNone},
-		{"Not charging", "2", WarningNone},
-	} {
+	for _, capacity := range []string{"20", "5", "2"} {
 		tr := newTree(t)
-		tr.set("BAT0", "type", "Battery", "status", tc.status, "capacity", tc.capacity)
+		tr.set("BAT0", "type", "Battery", "status", "Discharging", "capacity", capacity)
+		tr.mouse("hidpp_battery_0", 5)
 		got, err := New(tr.dir).Read(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.WarningLevel != tc.want {
-			t.Errorf("%s at %s%% warns %v, want %v", tc.status, tc.capacity, got.WarningLevel, tc.want)
+		if got.WarningLevel != WarningNone {
+			t.Errorf("sysfs at %s%% warns %v, want none: the level is UPower's", capacity, got.WarningLevel)
+		}
+		peripherals, err := New(tr.dir).Peripherals(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(peripherals) != 1 || peripherals[0].WarningLevel != WarningNone {
+			t.Errorf("sysfs peripherals = %+v, want one warning none: the level is UPower's", peripherals)
 		}
 	}
 }
@@ -227,7 +224,7 @@ func TestPeripheralsAreTheBatteriesOfDevices(t *testing.T) {
 	}
 	want := []Peripheral{
 		{Name: "hid-pad-battery", Kind: KindGamingInput, Percentage: 70, State: StateUnknown, WarningLevel: WarningNone},
-		{Name: "hidpp_battery_0", Kind: KindMouse, Model: "MX Master 3", Percentage: 15, State: StateDischarging, WarningLevel: WarningLow},
+		{Name: "hidpp_battery_0", Kind: KindMouse, Model: "MX Master 3", Percentage: 15, State: StateDischarging, WarningLevel: WarningNone},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("Peripherals = %+v\nwant %+v", got, want)

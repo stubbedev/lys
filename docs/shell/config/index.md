@@ -46,7 +46,7 @@ Modules appear inside the `bar.layout` list. Each row links to the full referenc
 |---|---|
 | [`audio`](/shell/config/modules/audio) | Speaker volume and mute, the microphone's state, and a capture indicator. |
 | [`background-apps`](/shell/config/modules/background-apps) | Background apps indicator. |
-| [`battery`](/shell/config/modules/battery) | Battery level, charging state, and a dropdown with the batteries of peripherals the kernel reports (wireless mice, keyboards, controllers, pens) and power-profile controls. Low and critical battery levels send critical notifications whether or not the module is placed. |
+| [`battery`](/shell/config/modules/battery) | Battery level, charging state, and a dropdown with the batteries of peripherals UPower reports (wireless mice, keyboards, controllers, pens) and power-profile controls. Low and critical battery levels send critical notifications whether or not the module is placed. |
 | [`bitwarden`](/shell/config/modules/bitwarden) | Bitwarden vault: the bar shows whether it is locked; the dropdown logs in, unlocks, searches the vault and copies an item's username, password or one-time code. |
 | [`bluetooth`](/shell/config/modules/bluetooth) | Bluetooth connection status with a dropdown for pairing and managing devices. |
 | [`brightness`](/shell/config/modules/brightness) | Backlight control bar module. |

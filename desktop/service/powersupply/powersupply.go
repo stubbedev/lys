@@ -2,7 +2,9 @@
 // kernel's power_supply class in sysfs: the machine's batteries as one
 // aggregate, the peripherals that report a battery of their own (HID
 // mice, keyboards, controllers, pens), whether the machine runs on its
-// battery, and live updates through udevd's power_supply events.
+// battery, and live updates through udevd's power_supply events. How close a
+// battery is to empty is not the kernel's to say: Warning reads the level UPower
+// publishes for it, which `upower.conf` sets.
 package powersupply
 
 import (
@@ -19,6 +21,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/upower"
 )
 
 // Dir is where the kernel lists its power supplies.
@@ -65,12 +68,25 @@ const (
 	WarningAction
 )
 
-// Percentages at or under which a discharging battery warns.
-const (
-	PercentageLow      = 20
-	PercentageCritical = 5
-	PercentageAction   = 2
-)
+// Warning is how close a battery is to empty at the thresholds the system
+// publishes: UPower's WarningLevel for it, which `upower.conf` sets. Batteries
+// as one warn at the worst of their levels, a machine being as close to empty
+// as its emptiest battery.
+func Warning(levels ...upower.WarningLevel) WarningLevel {
+	worst := WarningNone
+	for _, level := range levels {
+		worst = max(worst, barWarning[level])
+	}
+	return worst
+}
+
+// barWarning is UPower's levels as the bar's: a battery discharging above
+// every threshold, and one UPower knows no level of, warn at none.
+var barWarning = map[upower.WarningLevel]WarningLevel{
+	upower.WarningLow:      WarningLow,
+	upower.WarningCritical: WarningCritical,
+	upower.WarningAction:   WarningAction,
+}
 
 // Low reports Low, Critical, or Action: the levels the dropdown flags.
 func (w WarningLevel) Low() bool { return w != WarningNone }
@@ -105,6 +121,9 @@ type Device struct {
 	Capacity float64
 	// ChargeCycles is the charge cycle count; 0 when unknown.
 	ChargeCycles uint32
+	// WarningLevel is how close the batteries are to empty, as Warning
+	// reads the system's levels; none from a source that has no
+	// thresholds of its own.
 	WarningLevel WarningLevel
 }
 
@@ -112,11 +131,14 @@ type Device struct {
 // machine.
 type Peripheral struct {
 	// Name is the supply's name under Dir.
-	Name         string
-	Kind         DeviceKind
-	Model        string
-	Percentage   float64
-	State        DeviceState
+	Name       string
+	Kind       DeviceKind
+	Model      string
+	Percentage float64
+	State      DeviceState
+	// WarningLevel is how close the battery is to empty, as Warning reads
+	// the system's level for it; none from a source that has no thresholds
+	// of its own.
 	WarningLevel WarningLevel
 }
 
@@ -369,7 +391,6 @@ func aggregate(cells []cell) Device {
 			d.TimeToFull = hours(max(0, d.EnergyFull-d.Energy) / d.EnergyRate)
 		}
 	}
-	d.WarningLevel = systemWarning(d.State, d.Percentage)
 	return d
 }
 
@@ -392,28 +413,6 @@ func aggregateState(cells []cell) DeviceState {
 		return StatePendingCharge
 	}
 	return StateUnknown
-}
-
-func systemWarning(state DeviceState, percent float64) WarningLevel {
-	if state != StateDischarging {
-		return WarningNone
-	}
-	if percent <= PercentageAction {
-		return WarningAction
-	}
-	return peripheralWarning(state, percent)
-}
-
-func peripheralWarning(state DeviceState, percent float64) WarningLevel {
-	switch {
-	case state == StateCharging || state == StateFullyCharged:
-		return WarningNone
-	case percent <= PercentageCritical:
-		return WarningCritical
-	case percent <= PercentageLow:
-		return WarningLow
-	}
-	return WarningNone
 }
 
 var capacityLevels = map[string]float64{
@@ -465,7 +464,6 @@ func (s supply) peripheral() (Peripheral, bool, error) {
 	}
 	return Peripheral{
 		Name: s.name, Kind: kind, Model: model, Percentage: percent, State: state,
-		WarningLevel: peripheralWarning(state, percent),
 	}, true, nil
 }
 
