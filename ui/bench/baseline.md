@@ -194,6 +194,42 @@ moves and the extent settles as they land. The first-frame gate of
 `framecost_test.go` holds that in counted work: the widgets the first
 frame builds over the page's, and the widgets it styles and arranges.
 
+Measured again on the same Lunar Lake, at load 2-4, the fresh switches
+the report makes to each of `reportPages` at both sizes. Each is one
+frame, its own CPU time (layout, record, submit), beside the counted
+work the same switch does:
+
+| renderer | size | fresh switch first frame |
+|---|---|---|
+| CPU | 2880x1800 at 1.5 | layout 2.5-5.8 ms, paint 25-52 ms the whole page, 30-58 ms CPU, 4.8k-17.7k allocs |
+| | 1920x1080 | layout 2.6-5.9 ms, paint 10-19 ms, 15-23 ms CPU, 4.6k-17.2k allocs |
+| Vulkan, host GPU | 2880x1800 at 1.5 | layout 2.6-7.5 ms, record 0.4-1.3 ms, 5.4-8.7 ms CPU (16.2 ms and 18.7 ms on two pages whose submission the loaded machine held), 728-1,699 ops, 4.8k-17.5k allocs |
+| | 1920x1080 | layout 2.6-4.9 ms, record 0.3-1.1 ms, 4.2-7.2 ms CPU, 630-1,382 ops |
+
+The layout is the frame: on the host GPU it is 60-85% of the fresh
+frame's CPU, the record and submission the rest, and the paint is the
+same whole page a kept page paints. Within the layout, a CPU profile of
+the fresh switches (`-cpuprofile` of `TestFrameCostReport`, labels on
+the switch frames) reduces to:
+
+| function | share of the first frame |
+|---|---|
+| `widget.measureOuter` (the measure pass over the view) | 71% |
+| the arrange pass (`Box.Arrange` on down) | 33% |
+| `node.style` - the first cascade of each widget the view meets | 30% |
+| `ownVisible`, which reads that style | 30% |
+| `node.restyle`, mostly `matchClassOf` and `style.Scratch.Revalidate` | 24% |
+| the GPU record and its submission (`cgocall`) | 26% |
+| `Label.wrapped` and shaping the view's text | 5% |
+
+The shares overlap: the style is inside the measure that first reads it.
+No single function is hot. The cascade shares its computed styles (38
+cascades against 253 restyles for a fresh wm-binds), the page's shared
+column widths are read 0-3 times in the first frame, and the waste is
+what the first frame *builds*: motion builds 1668 of its 1968 widgets in
+the first frame to arrange 155, the rows of its collapsed sections, which
+no layout of that frame reaches (see the Budgets table).
+
 ## Budgets
 
 Each budget is the ceiling of 1.2x the measured count, and a change
@@ -218,6 +254,7 @@ in `just check` through `go test`.
 | damage-restricted window frame | 0 | 0 | `app.TestAllocBudgetWindowFrame` |
 | widgets arranged in the first steady frame | 172 | 207 | `widget.TestSteadyLayoutArrangesEachWidgetOnce` |
 | widgets arranged once settled | 0 | 0 | `widget.TestASettledTreeArrangesNothing` |
+| a fresh switch's first frame, per page: widgets built, styled, arranged | the counts in `framecost_test.go` | 1.2x each | `settings.TestAFreshSwitchBuildsItsView` |
 
 Two app gates count work instead of allocations:
 `app.TestAllocBudgetPumpScopedDamageWalk` (a drained `Invoke` that

@@ -474,6 +474,54 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 	}
 }
 
+// A switch to a page the window may not keep costs its first frame the
+// page's view, not the page (#577): the widgets it builds, the ones it
+// styles and the ones it arranges are those the view meets, and the rest
+// land over the frames after it. The bounds are the counts measured at
+// the owner's laptop size on 2026-12-04, a fifth past; a change that
+// lowers one tightens its bound in the same change.
+func TestAFreshSwitchBuildsItsView(t *testing.T) {
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
+	for _, page := range []struct {
+		id                             string
+		built, styled, arranged, whole int
+	}{
+		{"bar", 522, 569, 418, 2009},
+		{"thresholds", 411, 353, 245, 753},
+		{"motion", 2002, 197, 186, 2362},
+		{"wm-pointer", 531, 424, 351, 1832},
+		{"wm-keyboard", 412, 344, 276, 412},
+		{"wm-windows", 410, 303, 249, 1076},
+		{"launcher-modes", 554, 459, 453, 1074},
+		{"wm-binds", 1104, 616, 614, 2214},
+	} {
+		settle(t, d)
+		win.drop(page.id)
+		d.input(func() { win.navigate(page.id) })
+		d.frame(t)
+		built := widget.CountWidgets(win.page)
+		styled, arranged := widget.RestyleCount(win.page), widget.ArrangeCount(win.page)
+		for _, got := range []struct {
+			name string
+			got  int
+			want int
+		}{{"built", built, page.built}, {"styled", styled, page.styled}, {"arranged", arranged, page.arranged}} {
+			if got.got > got.want {
+				t.Errorf("the first frame of %s %s %d widgets, want what its view meets, at most %d", page.id, got.name, got.got, got.want)
+			}
+		}
+		if built == 0 || styled == 0 {
+			t.Errorf("the first frame of %s built %d widgets and styled %d, want the view it meets built and styled", page.id, built, styled)
+		}
+		settle(t, d)
+		if whole := widget.CountWidgets(win.page); whole > page.whole {
+			t.Errorf("%s stands at %d widgets once the window settled, budget %d", page.id, whole, page.whole)
+		}
+		win.navigate("launcher")
+		settle(t, d)
+	}
+}
+
 // A page one tall section dominates builds that section's rows as its
 // reach advances too (#577): the first frame builds the binds its view
 // meets and leaves the rest of the list waiting, and once it settles
