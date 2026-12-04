@@ -474,6 +474,15 @@ func buttonStateName(state uint32) string {
 // ctrl reports whether ctrl is held.
 func ctrl(m wlsession.Mods) bool { return m&wlsession.ModCtrl != 0 }
 
+// pastes reports whether sym under mods is a paste: ctrl+v, or
+// shift+Insert, the paste chord terminals share with toolkits.
+func pastes(sym xkb.Keysym, mods wlsession.Mods) bool {
+	if ctrl(mods) {
+		return mods&wlsession.ModShift == 0 && (sym == xkb.Keysym('v') || sym == xkb.Keysym('V'))
+	}
+	return mods&(wlsession.ModShift|wlsession.ModAlt|wlsession.ModSuper) == wlsession.ModShift && sym == xkb.KeyInsert
+}
+
 // keyTranslator is the keymap-facing slice of the session.
 type keyTranslator interface {
 	KeyUTF8(code uint32) string
@@ -515,7 +524,8 @@ type primarySelectionSource interface {
 // compositor's keymap, then gives the app the raw event for any custom
 // bindings. The precedence is fixed:
 //
-//  1. built-in widget handling: clipboard (ctrl+c/x/v), select-all
+//  1. built-in widget handling: clipboard (ctrl+c/x/v, shift+Insert
+//     pastes too), select-all
 //     (ctrl+a), undo/redo (ctrl+z, ctrl+shift+z or ctrl+y), and Tab
 //     focus movement — with shift held these stand down, so ctrl+shift
 //     combos stay free for accelerators (ctrl+shift+z is the one
@@ -545,7 +555,7 @@ func routeKey(sess keyTranslator, router *widget.Router, keycode uint32, mods wl
 			router.KeyAction(widget.KeyDelete, widget.Mods(mods))
 		}
 		handled = true
-	case isCtrl && noShift && clip != nil && (sym == xkb.Keysym('v') || sym == xkb.Keysym('V')):
+	case clip != nil && pastes(sym, mods):
 		clip.paste(router)
 		handled = true
 	case isCtrl && noShift && (sym == xkb.Keysym('a') || sym == xkb.Keysym('A')):

@@ -100,6 +100,33 @@ func TestRouteKey(t *testing.T) {
 	})
 }
 
+func TestTheChordsThatPaste(t *testing.T) {
+	v, insert := xkb.Keysym('v'), xkb.KeyInsert
+	cases := []struct {
+		name  string
+		sym   xkb.Keysym
+		mods  wlsession.Mods
+		paste bool
+	}{
+		{"ctrl+v", v, wlsession.ModCtrl, true},
+		{"ctrl+V", xkb.Keysym('V'), wlsession.ModCtrl, true},
+		{"ctrl+alt+v", v, wlsession.ModCtrl | wlsession.ModAlt, true},
+		{"shift+Insert", insert, wlsession.ModShift, true},
+		{"v", v, 0, false},
+		{"ctrl+shift+v", v, wlsession.ModCtrl | wlsession.ModShift, false},
+		{"Insert", insert, 0, false},
+		{"ctrl+Insert", insert, wlsession.ModCtrl, false},
+		{"ctrl+shift+Insert", insert, wlsession.ModCtrl | wlsession.ModShift, false},
+		{"shift+alt+Insert", insert, wlsession.ModShift | wlsession.ModAlt, false},
+		{"shift+super+Insert", insert, wlsession.ModShift | wlsession.ModSuper, false},
+	}
+	for _, c := range cases {
+		if got := pastes(c.sym, c.mods); got != c.paste {
+			t.Errorf("%s pastes = %v, want %v", c.name, got, c.paste)
+		}
+	}
+}
+
 // wlsessionShift, wlsessionCtrl, and wlsessionAlt build modifier masks
 // without importing the session package's unexported state.
 func wlsessionShift() wlsession.Mods { return wlsession.ModShift }
