@@ -1526,8 +1526,13 @@ func wrapLines(s textShaper, txt string, maxWidth, px float64, o WrapOptions) []
 // ends a candidate line; the first one that overflows closes the line
 // before its segment, so a run with no opportunity before the width -
 // an unbreakable token - is accepted whole and overflows rather than
-// disappearing, unless BreakWords splits it between clusters.
+// disappearing, unless BreakWords splits it between clusters. At an
+// unlimited width every candidate fits, so the line is one row,
+// neither segmented nor shaped (see unwrapped).
 func wrapSoft(s textShaper, line string, first, width, px float64, o WrapOptions) []string {
+	if math.IsInf(first, 1) && math.IsInf(width, 1) {
+		return []string{unwrapped(line, o)}
+	}
 	runes := []rune(line)
 	if len(runes) == 0 {
 		return []string{""}
@@ -1576,6 +1581,26 @@ func wrapSoft(s textShaper, line string, first, width, px float64, o WrapOptions
 		return []string{""} // whitespace only: an empty row, not a disappearance
 	}
 	return f.lines
+}
+
+// unwrapped is the one row wrapSoft fills from line when nothing
+// overflows: the grapheme fill keeps the leading spaces and reads
+// invalid UTF-8 as U+FFFD, the opportunity fill skips them and keeps
+// invalid UTF-8 as it is, and both drop the trailing spaces unless
+// spaces are preserved.
+func unwrapped(line string, o WrapOptions) string {
+	graphemes, valid := o.Break == WrapWordBreakAll || o.Anywhere, utf8.ValidString(line)
+	switch {
+	case !valid && graphemes:
+		runes := []rune(line)
+		return rowText(runes, 0, len(runes), o)
+	case !valid, o.PreserveSpaces:
+		return line
+	case graphemes:
+		return strings.TrimRight(line, " ")
+	default:
+		return strings.Trim(line, " ")
+	}
 }
 
 func f266(px float64) fixed.Int26_6 {

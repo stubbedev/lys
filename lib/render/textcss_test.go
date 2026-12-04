@@ -6,8 +6,11 @@ package render
 // preservation, and justify knows its separator count.
 
 import (
+	"math"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/text"
 )
 
 func fixtureFace(t *testing.T) *Typeface {
@@ -119,6 +122,74 @@ func TestWrapOptions(t *testing.T) {
 			t.Errorf("default rows %q != %q", a, b)
 		}
 	})
+}
+
+// countingShaper counts the shapes a wrap asks of its font.
+type countingShaper struct {
+	textShaper
+	shapes int
+}
+
+func (c *countingShaper) Shape(s string, px float64) *ShapedText {
+	c.shapes++
+	return c.textShaper.Shape(s, px)
+}
+
+func (c *countingShaper) ShapeDir(s string, px float64, d text.Direction) *ShapedText {
+	c.shapes++
+	return c.textShaper.ShapeDir(s, px, d)
+}
+
+func TestWrapUnlimitedShapesNothing(t *testing.T) {
+	label := strings.Repeat("the quick brown fox jumps over the lazy dog ", 8)
+	txt := label + "\n" + label + "\r\n" + label
+	for _, o := range []WrapOptions{{}, {Break: WrapWordBreakAll}, {Break: WrapWordKeepAll}, {BreakSpaces: true, PreserveSpaces: true}, {BreakWords: true}} {
+		c := &countingShaper{textShaper: fixtureFace(t)}
+		rows := wrapLines(c, txt, math.Inf(1), 12, o)
+		if len(rows) != 3 {
+			t.Errorf("%+v: rows = %d, want one per hard line (3)", o, len(rows))
+		}
+		if c.shapes != 0 {
+			t.Errorf("%+v: an unlimited wrap of 3 hard lines shaped %d times, want 0", o, c.shapes)
+		}
+	}
+	c := &countingShaper{textShaper: fixtureFace(t)}
+	if rows := wrapLines(c, label, 200, 12, WrapOptions{}); len(rows) < 2 || c.shapes == 0 {
+		t.Errorf("a finite wrap gave %d rows from %d shapes, want it broken by shaping", len(rows), c.shapes)
+	}
+}
+
+func TestWrapUnlimitedMatchesWideWrap(t *testing.T) {
+	texts := []string{
+		"", " ", "   ", "one", "  lead and trail  ", "one two  three",
+		"auto\u00admatic photo\u00ad", "a\nb\r\n\n  c  ", "שלום world مرحبا", "漢字かな混じり文です",
+		"bad \xff\xfe utf8 ", "\xff", "x\u00ad",
+	}
+	var opts []WrapOptions
+	for _, br := range []WrapWordMode{WrapWordNormal, WrapWordBreakAll, WrapWordKeepAll} {
+		for _, h := range []HyphensMode{HyphensLegacy, HyphensOff, HyphensManual} {
+			for bits := range 16 {
+				if bits&2 != 0 && bits&8 == 0 {
+					continue
+				}
+				opts = append(opts, WrapOptions{
+					Break: br, Hyphens: h, Anywhere: bits&1 != 0, BreakSpaces: bits&2 != 0,
+					BreakWords: bits&4 != 0, PreserveSpaces: bits&8 != 0, Indent: float64(bits),
+				})
+			}
+		}
+	}
+	for _, f := range []textShaper{fixtureFace(t), testChain(t)} {
+		for _, s := range texts {
+			for _, o := range opts {
+				got := wrapLines(f, s, math.Inf(1), 12, o)
+				want := wrapLines(f, s, 1e9, 12, o)
+				if strings.Join(got, "|") != strings.Join(want, "|") || len(got) != len(want) {
+					t.Errorf("%q %+v: unlimited rows %q, wide rows %q", s, o, got, want)
+				}
+			}
+		}
+	}
 }
 
 func TestJustifySeparatorCount(t *testing.T) {

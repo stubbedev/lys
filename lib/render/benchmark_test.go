@@ -8,6 +8,7 @@ package render
 
 import (
 	"image"
+	"math"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/text"
@@ -152,6 +153,20 @@ func BenchmarkRasterizeGlyphsCold(b *testing.B) {
 		glyphs.dropAll()
 		for _, gid := range gids {
 			cachedOutlineRaster(tf, gid, scale, 0, 0)
+		}
+	}
+}
+
+// BenchmarkWrapUnlimited wraps a three-line label at no width - every
+// label's first measure along its main axis, where only the hard
+// breaks make rows.
+func BenchmarkWrapUnlimited(b *testing.B) {
+	tf := testTypeface(b)
+	txt := benchText200 + "\n" + benchText200 + "\n" + benchText200
+	b.ReportAllocs()
+	for b.Loop() {
+		if rows := WrapTextOpts(tf, txt, math.Inf(1), 14, WrapOptions{}); len(rows) != 3 {
+			b.Fatalf("rows = %d, want 3", len(rows))
 		}
 	}
 }
