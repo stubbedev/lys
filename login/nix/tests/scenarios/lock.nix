@@ -204,7 +204,6 @@ in {
     machine.wait_for_unit("fake-fprintd.service")
     machine.wait_until_succeeds("grep -qx ready /tmp/lys-login/fprintd.log", timeout=30)
     machine.wait_for_unit("lys-login.service")
-    machine.succeed("install -D -o ${user} -m 0644 ${vm.lockConfig} /home/${user}/.config/lys-shell/config.yaml")
     await_ready(machine, "username", 1)
     machine.send_chars("${user}\n${password}\n")
     machine.wait_until_succeeds("test -e /tmp/lys-login/session-ready", timeout=90)

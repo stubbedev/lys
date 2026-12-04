@@ -32,6 +32,18 @@
           compositorPackage = fakeLysWm;
         }
         // greeter);
+    lockSystem = lock:
+      (pkgs.nixos {
+        imports = [self.nixosModules.lys-login];
+        programs.lys-login.lock = lock;
+        boot.loader.grub.enable = false;
+        fileSystems."/" = {
+          device = "nodev";
+          fsType = "tmpfs";
+        };
+        system.stateVersion = lib.trivial.release;
+      }).config;
+    shellLockDefault = (lib.importJSON ../../shell/schema/lys-shell-config.schema.json)."$defs".LoginLockConfig.properties.pam-service.default;
     failedAssertions = system: map (a: a.message) (lib.filter (a: !a.assertion) system.assertions);
   in {
     checks =
@@ -152,10 +164,28 @@
           pkgs.runCommand "lys-login-fingerprint-pam" {} ''
             ${lib.optionalString (!lib.hasInfix "pam_fprintd" (pamText "login")) ''echo "services.fprintd.enable puts no pam_fprintd in the login stack, so this check proves nothing" >&2; exit 1''}
             ${lib.optionalString (lib.hasInfix "pam_fprintd" (pamText "lys-login")) ''echo "the lys-login password stack waits on pam_fprintd before the password" >&2; exit 1''}
-            ${lib.optionalString (lib.hasInfix "pam_fprintd" (pamText system.programs.lys-login.lock.pamService)) ''echo "the lock screen's password stack waits on pam_fprintd, though the lock screen scans for a fingerprint itself" >&2; exit 1''}
+            ${lib.optionalString (lib.hasInfix "pam_fprintd" (pamText shellLockDefault)) ''echo "the lock screen's password stack waits on pam_fprintd, though the lock screen scans for a fingerprint itself" >&2; exit 1''}
             ${lib.optionalString (lib.hasInfix "pam_fprintd" fingerprint || lib.hasInfix "pam_unix" fingerprint) ''echo "lys-login-fingerprint authenticates again after the daemon verified the fingerprint" >&2; exit 1''}
             ${lib.optionalString (!lib.hasInfix "pam_permit.so" fingerprint || !lib.hasInfix "pam_nologin.so" fingerprint || !lib.hasInfix "pam_systemd_loadkey.so" fingerprint) ''echo "lys-login-fingerprint is not nologin, the disk key, then permit" >&2; exit 1''}
             ${lib.optionalString (!lib.hasInfix "account  include   lys-login" fingerprint || !lib.hasInfix "session  include   lys-login" fingerprint) ''echo "lys-login-fingerprint skips the account or session stack of lys-login" >&2; exit 1''}
+            touch "$out"
+          '';
+        # lock.enable declares the very service lys-shell's lock screen
+        # authenticates against when its config names none, so the user writes
+        # neither; the name is no option that could tell them apart.
+        lock-pam-service = let
+          services = lock: (lockSystem lock).security.pam.services;
+          declared = services {enable = true;};
+          removed = lib.any (lib.hasInfix "pamService") (failedAssertions (lockSystem {
+            enable = true;
+            pamService = "elsewhere";
+          }));
+        in
+          pkgs.runCommand "lys-login-lock-pam-service" {} ''
+            ${lib.optionalString (!(declared ? ${shellLockDefault})) ''echo "lock.enable does not declare ${shellLockDefault}, the service lys-shell's lock screen uses by default" >&2; exit 1''}
+            ${lib.optionalString (!(lib.hasInfix "pam_unix" (declared.${shellLockDefault}.text or ""))) ''echo "${shellLockDefault} does not check the password with pam_unix" >&2; exit 1''}
+            ${lib.optionalString ((services {enable = false;}) ? ${shellLockDefault}) ''echo "without lock.enable the module still declares ${shellLockDefault}" >&2; exit 1''}
+            ${lib.optionalString (!removed) ''echo "lock.pamService still names a service lys-shell does not use" >&2; exit 1''}
             touch "$out"
           '';
         default-display-manager = let

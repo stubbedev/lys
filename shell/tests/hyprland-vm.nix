@@ -49,7 +49,6 @@ let
   shellConfig = (pkgs.formats.yaml { }).generate "config.yaml" {
     login.lock = {
       enabled = true;
-      pam-service = "lys-shell";
     };
     bar.layout = [
       {

@@ -47,7 +47,7 @@ login:
     lock-on-start: false
     grace-period-ms: 0
     blank-timeout-ms: 0
-    pam-service: system-auth
+    pam-service: lys-shell
     show-media: true
     show-battery: true
     fingerprint: true

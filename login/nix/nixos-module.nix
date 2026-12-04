@@ -6,6 +6,7 @@ self: {
 }: let
   cfg = config.programs.lys-login;
   yamlFormat = pkgs.formats.yaml {};
+  lockService = import ./lock-pam-service.nix lib;
 
   # Directory the greeter remembers the last-selected session in. Must be
   # writable by the greeter's user; the tmpfiles rules below create it.
@@ -157,6 +158,15 @@ self: {
     exit 1
   '';
 in {
+  imports = [
+    (lib.mkRemovedOptionModule ["programs" "lys-login" "lock" "pamService"] ''
+      lock.enable declares the PAM service lys-shell's lock screen uses by
+      default, ${lockService}, so the two always agree. To authenticate the
+      unlock elsewhere, declare that service in security.pam.services and name
+      it in lys-shell's login.lock.pam-service.
+    '')
+  ];
+
   options.programs.lys-login = {
     enable = lib.mkEnableOption ''
       lys-login on the PATH, the lock screen lys-shell starts (`lys-login
@@ -193,18 +203,8 @@ in {
         a PAM service for the session lock. `lys-login lock` locks the session
         natively via `ext-session-lock-v1` (the `lock` CLI / logind `Lock`
         signal); authenticating the unlock needs a PAM service, which NixOS does
-        not provide by default. This declares one named `lock.pamService`'';
-
-      pamService = lib.mkOption {
-        type = lib.types.str;
-        default = "lys-shell";
-        description = ''
-          Name of the PAM service created for unlock authentication. Must match
-          `login.lock.pam-service` in your lys-shell config (the config default is
-          `system-auth`, which exists on Arch/Fedora but not NixOS — point it at
-          this service, or set this to a service that already exists).
-        '';
-      };
+        not provide by default. This declares `${lockService}`, the service
+        lys-shell's `login.lock.pam-service` names by default'';
     };
 
     greeter = {
@@ -390,8 +390,7 @@ in {
       # With lys-secrets' services.lys-secrets.enable the lock screen hands
       # the password to lys-secrets itself after the unlock, and the
       # gnome-keyring lines stay unused.
-      # The user's lys-shell config `login.lock.pam-service` must name this same service.
-      security.pam.services.${cfg.lock.pamService} = {
+      security.pam.services.${lockService} = {
         enableGnomeKeyring = !(config.services.lys-secrets.enable or false);
         fprintAuth = false;
       };

@@ -6978,6 +6978,7 @@
       "unsafe"
     ],
     "testImports": [
+      "desktop/config",
       "lib/sockdir",
       "lib/testbuild",
       "lib/testhome",

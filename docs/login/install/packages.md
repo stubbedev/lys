@@ -58,14 +58,8 @@ a drop-in (`systemctl edit lys-login`) that adds `--autologin USER`.
 
 ## Lock screen
 
-Set the packaged PAM service in your lys-shell config (on Fedora the default
-`system-auth` also works):
-
-```yaml
-login:
-  lock:
-    pam-service: lys-shell
-```
+The package installs `lys-shell`, the PAM service the lock screen uses by
+default.
 
 ## Upgrades
 

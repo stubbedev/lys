@@ -102,26 +102,19 @@ closed, the password alone logs in. Under greetd, greetd's own service decides.
 ## The lock screen's service
 
 The lock screen authenticates against `login.lock.pam-service`, default
-`system-auth`. That service exists on Arch and Fedora but not on Debian or NixOS.
+`lys-shell`, the service every lys-login install provides:
 
 - **Debian, Ubuntu, Fedora**: the package installs `lys-shell`: `pam_unix`
   over `common-account` on Debian, `password-auth` on Fedora, so pam_fprintd
   never sits in it and a typed password is checked at once while the lock
-  screen scans for a fingerprint itself. Point the config at it:
-
-  ```yaml
-  login:
-    lock:
-      pam-service: lys-shell
-  ```
-
-  Fedora's `system-auth` carries pam_fprintd when authselect's
-  `with-fingerprint` is on, which makes a typed password wait for the scan.
-- **NixOS**: `programs.lys-login.lock.enable = true` declares the service named
-  by `lock.pamService` (default `lys-shell`). Set the same name in the config.
+  screen scans for a fingerprint itself. Fedora's `system-auth` carries
+  pam_fprintd when authselect's `with-fingerprint` is on, which makes a typed
+  password wait for the scan.
+- **NixOS**: `programs.lys-login.lock.enable = true` declares `lys-shell`.
   Its gnome-keyring lines are enabled unless `services.lys-secrets.enable` is set.
-- **Elsewhere** (home-manager's `lock.enable` only prints these steps): name an
-  existing service or create `/etc/pam.d/lys-shell`:
+- **Elsewhere** (home-manager's `lock.enable` only prints these steps): create
+  `/etc/pam.d/lys-shell`, or name an existing service in
+  `login.lock.pam-service`:
 
   ```text
   auth     required   pam_unix.so

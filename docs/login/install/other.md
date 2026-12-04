@@ -76,7 +76,6 @@ The arguments after `--` are `lys-login greet`'s.
 | `enable` | bool | `false` | Install `lys-login`. |
 | `package` | package | the flake's lys-login | The lys-login package. |
 | `lock.enable` | bool | `false` | Warn with the steps to create the lock screen's PAM service. |
-| `lock.pamService` | string | `"lys-shell"` | The service name used in that warning. |
 | `greeter.enable` | bool | `false` | Install the `lys-greeter-session` wrapper, and warn with the greetd setup left to do. |
 | `greeter.compositorPackage` | package | the flake's lys-wm | lys-wm for the greeter kiosk. |
 | `greeter.renderer` | `"auto"` or `"software"` | `"auto"` | `software` bakes the CPU and lavapipe variables into the wrapper's lys-wm. |

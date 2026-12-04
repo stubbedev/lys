@@ -1037,7 +1037,7 @@ crashes (the compositor shows a solid color), unlike a layer-shell overlay.
 | `lock-on-start` | Lock the session as soon as the shell starts. For autologin setups (e.g. greetd with no password at boot) where the lock screen is the access gate: the session comes up locked and requires the password before use. Off by default — a normal login has already authenticated. |
 | `grace-period-ms` | Grace window after locking during which the screen unlocks without a password (milliseconds, `0` = always require the password). |
 | `blank-timeout-ms` | Black out the lock screen after this idle time (milliseconds, `0` = never). This is a visual blank that hides the clock/prompt and dismisses on any key; true display power-off (DPMS) is left to your idle daemon. |
-| `pam-service` | PAM service name used to authenticate the unlock. Distro-dependent: `system-auth` (Arch/Fedora), `login`, or a custom `/etc/pam.d` entry. |
+| `pam-service` | PAM service name used to authenticate the unlock. The default, `lys-shell`, is the service lys-login's packages install and its NixOS module declares; name another `/etc/pam.d` entry to use that instead. |
 | `show-media` | Show the track a media player is playing, with play/pause and next, under the clock. Only a player's local cover art is shown. |
 | `show-battery` | Show the battery's charge in the top right corner. Absent on a machine without a battery. |
 | `fingerprint` | Accept an enrolled fingerprint (fprintd) alongside the password: whichever succeeds first unlocks, and a fingerprint that does not match counts as a failed attempt. Nothing changes without fprintd or an enrolled finger. |

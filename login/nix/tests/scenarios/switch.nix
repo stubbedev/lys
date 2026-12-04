@@ -86,8 +86,6 @@ in {
             raise Exception(f"{what} (pid {pid}) is gone")
 
     machine.wait_for_unit("lys-login.service")
-    for user in ("carl", "dana"):
-        machine.succeed(f"install -D -o {user} -m 0644 ${vm.lockConfig} /home/{user}/.config/lys-shell/config.yaml")
     await_ready(machine, "username", 1)
     machine.send_chars("carl\n${password}\n")
     carl_sid, carl_vt = session_of("carl")

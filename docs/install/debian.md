@@ -38,14 +38,8 @@ Disable any other Secret Service provider and polkit agent first, then:
 systemctl --user enable lys-shell lys-secrets lys-polkit
 ```
 
-They start with your next session. Set the lock screen's PAM service in
-`~/.config/lys-shell/config.yaml`:
-
-```yaml
-login:
-  lock:
-    pam-service: lys-shell
-```
+They start with your next session. The lock screen uses the `lys-shell` PAM
+service the lys-login package installs.
 
 ## Battery charging
 

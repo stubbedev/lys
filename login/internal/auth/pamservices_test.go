@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/desktop/config"
 )
 
 const packagedPAM = "../../resources/pam"
@@ -123,12 +125,31 @@ func TestTheLockScreenStacksHaveNoFingerprint(t *testing.T) {
 		"debian": {"pam_unix.so"},
 		"fedora": {"password-auth"},
 	} {
-		modules, err := authModules(packagedService(t, distro, "lys-shell"))
+		modules, err := authModules(packagedService(t, distro, config.DefaultsLogin().Lock.PamService))
 		if err != nil {
 			t.Fatalf("%s: %v", distro, err)
 		}
 		if !slices.Equal(modules, want) {
 			t.Errorf("%s lys-shell: auth %q, want %q: the lock screen scans itself, so pam_fprintd must not wait in its password stack", distro, modules, want)
+		}
+	}
+}
+
+func TestTheLockScreenDefaultsToTheServiceEveryPackageInstalls(t *testing.T) {
+	distros, err := os.ReadDir(packagedPAM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(distros) == 0 {
+		t.Fatalf("%s packages no distribution", packagedPAM)
+	}
+	for _, distro := range distros {
+		dirs := []string{filepath.Join(packagedPAM, distro.Name())}
+		if err := findService(dirs, config.DefaultsLogin().Lock.PamService); err != nil {
+			t.Errorf("%s: the lock screen's default service is not packaged: %v", distro.Name(), err)
+		}
+		if err := findService(dirs, "system-auth"); err == nil {
+			t.Errorf("%s: system-auth, which no package installs, was found, so this check proves nothing", distro.Name())
 		}
 	}
 }

@@ -6,6 +6,7 @@ self: {
 }: let
   cfg = config.programs.lys-login;
   yamlFormat = pkgs.formats.yaml {};
+  lockService = import ./lock-pam-service.nix lib;
 
   # A self-contained launch wrapper for greetd's greeter command: `lys-login
   # kiosk`, which starts the greeter in the display manager's lys-wm kiosk, with
@@ -27,6 +28,14 @@ self: {
     exec ${lib.escapeShellArgs (["env"] ++ greeterCursorEnv ++ [(lib.getExe' cfg.package "lys-login") "kiosk" "--compositor" (lib.getExe' greeterCompositor "lys-wm") "--"])} "$@"
   '';
 in {
+  imports = [
+    (lib.mkRemovedOptionModule ["programs" "lys-login" "lock" "pamService"] ''
+      lys-shell's lock screen authenticates against ${lockService} by default,
+      the service the lys-login packages install; create /etc/pam.d/${lockService},
+      or name another service in lys-shell's login.lock.pam-service.
+    '')
+  ];
+
   options.programs.lys-login = {
     enable = lib.mkEnableOption ''
       lys-login on the PATH, the lock screen lys-shell starts (`lys-login
@@ -47,17 +56,6 @@ in {
         {file}`/etc/pam.d`, root-owned). Enabling this emits a warning with
         instructions. On NixOS use the system module's `programs.lys-login.lock`,
         which provisions the service for you'';
-
-      pamService = lib.mkOption {
-        type = lib.types.str;
-        default = "lys-shell";
-        description = ''
-          Name of the PAM service the unlock authenticates against. Must match
-          `login.lock.pam-service` in your lys-shell config. The config default is
-          `system-auth` (exists on Arch/Fedora); on other distros create
-          {file}`/etc/pam.d/<this name>` and point the config at it.
-        '';
-      };
     };
 
     greeter = {
@@ -138,7 +136,7 @@ in {
       ++ lib.optional cfg.lock.enable ''
         programs.lys-login.lock (home-manager) cannot create the PAM service the
         unlock authenticates against (/etc/pam.d is root-owned). Create
-        /etc/pam.d/${cfg.lock.pamService} yourself — this stack authenticates
+        /etc/pam.d/${lockService} yourself — this stack authenticates
         the unlock AND unlocks the GNOME `login` keyring (pam_unix must be
         `required`, not `sufficient`: a sufficient pass short-circuits the
         stack and skips the keyring hook below it; keyring lines are
@@ -152,9 +150,8 @@ in {
           session  optional   pam_gnome_keyring.so auto_start
         (pam_gnome_keyring.so is packaged as libpam-gnome-keyring on
         Debian/Ubuntu, bundled with gnome-keyring on Arch/Fedora.)
-        — and set `login.lock.pam-service = "${cfg.lock.pamService}"` in your lys-shell
-        config. On Arch/Fedora the config default `system-auth` already exists;
-        set login.lock.pam-service to that instead and skip this. On NixOS use the
+        — lys-shell's login.lock.pam-service names it by default. The Debian and
+        Fedora packages of lys-login install it already. On NixOS use the
         system module's programs.lys-login.lock, which provisions it for you.
       '';
 

@@ -64,8 +64,9 @@ type LoginLockConfig struct {
 	// never). This is a visual blank that hides the clock/prompt and dismisses
 	// on any key; true display power-off (DPMS) is left to your idle daemon.
 	BlankTimeoutMS uint32 `cfg:"blank-timeout-ms"`
-	// PAM service name used to authenticate the unlock. Distro-dependent:
-	// `system-auth` (Arch/Fedora), `login`, or a custom `/etc/pam.d` entry.
+	// PAM service name used to authenticate the unlock. The default,
+	// `lys-shell`, is the service lys-login's packages install and its NixOS
+	// module declares; name another `/etc/pam.d` entry to use that instead.
 	PamService string `cfg:"pam-service,type=PamService"`
 	// Show the track a media player is playing, with play/pause and next,
 	// under the clock. Only a player's local cover art is shown.
@@ -120,7 +121,7 @@ func DefaultsLogin() LoginConfig {
 		ClockFormat:        mustStrftime("%H:%M"),
 		DateFormat:         mustStrftime("%A, %B %-d"),
 		ShowFailedAttempts: true,
-		Lock:               LoginLockConfig{Enabled: true, PamService: "system-auth", ShowMedia: true, ShowBattery: true, Fingerprint: true, ShowSwitchUser: true},
+		Lock:               LoginLockConfig{Enabled: true, PamService: "lys-shell", ShowMedia: true, ShowBattery: true, Fingerprint: true, ShowSwitchUser: true},
 		Greeter:            LoginGreeterConfig{ShowUserList: true, ShowPowerButtons: true, MatchCursor: true, CursorSize: 24, ScreenReader: "orca", Fingerprint: true},
 	}
 }

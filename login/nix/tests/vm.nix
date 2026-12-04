@@ -28,12 +28,6 @@
 in {
   inherit dispatch;
 
-  lockConfig = pkgs.writeText "lys-login-vm-lock-config.yaml" ''
-    login:
-      lock:
-        pam-service: lys-shell
-  '';
-
   lysWmSession = {
     name,
     agent,

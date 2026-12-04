@@ -60,8 +60,8 @@ programs.lys-login = {
 ```
 
 `enable` (or `greeter.enable`) puts `lys-login` on the PATH. `lock.enable` adds
-the [PAM service](/login/guide/pam#the-lock-screen-s-service). Set
-`login.lock.pam-service` in your lys-shell config to `lock.pamService`.
+`lys-shell`, the [PAM service](/login/guide/pam#the-lock-screen-s-service) the
+lock screen uses by default.
 
 ## Under greetd
 
@@ -79,8 +79,7 @@ All under `programs.lys-login`.
 | `package` | package | the flake's lys-login | The lys-login package. |
 | `autologin.user` | null or string | `null` | Account logged in once per boot before the first greeter ([Autologin](/login/guide/pam#autologin)). Requires `displayManager = "lys-login"`. |
 | `autologin.session` | null or string | `null` | Session id to start (a session file's name, `-x11` suffix for X11); null takes the last session, else the first. |
-| `lock.enable` | bool | `false` | Declare the lock screen's PAM service. |
-| `lock.pamService` | string | `"lys-shell"` | Its name. |
+| `lock.enable` | bool | `false` | Declare `lys-shell`, the lock screen's PAM service. |
 | `greeter.enable` | bool | `false` | Run the greeter via `greeter.displayManager`. |
 | `greeter.displayManager` | `"lys-login"` or `"greetd"` | `"lys-login"` | `lys-login`: the daemon on `greeter.vt`. `greetd`: greetd running `lys-login kiosk`. Both show the greeter in the lys-wm kiosk. |
 | `greeter.compositorPackage` | package | the flake's lys-wm | lys-wm for the greeter kiosk, under either display manager. |

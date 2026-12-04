@@ -14,7 +14,7 @@ import (
 func TestLoginDefaults(t *testing.T) {
 	l := DefaultsLogin()
 	if !l.Lock.Enabled || l.Lock.LockOnStart || l.Background.Mode != BackgroundColor || l.Background.Color.String() != "#000000" ||
-		l.Lock.PamService != "system-auth" || !l.Greeter.ShowUserList || l.Greeter.CursorSize != 24 {
+		l.Lock.PamService != "lys-shell" || !l.Greeter.ShowUserList || l.Greeter.CursorSize != 24 {
 		t.Errorf("defaults = %+v", l)
 	}
 	at := time.Date(2026, 3, 5, 9, 7, 0, 0, time.UTC)

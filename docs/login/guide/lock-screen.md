@@ -60,7 +60,7 @@ from a pipe.
 | `login.lock.lock-on-start` | bool | `false` | lys-shell locks as the session starts. |
 | `login.lock.grace-period-ms` | uint | `0` | Pressing Enter within this time after locking unlocks without a password. |
 | `login.lock.blank-timeout-ms` | uint | `0` | Blank the lock screen after this idle time; any key restores it. `0` never blanks. |
-| `login.lock.pam-service` | string | `system-auth` | PAM service for the unlock. |
+| `login.lock.pam-service` | string | `lys-shell` | PAM service for the unlock. |
 | `login.lock.show-media` | bool | `true` | Show the media track. |
 | `login.lock.show-battery` | bool | `true` | Show the battery. |
 | `login.lock.fingerprint` | bool | `true` | Use fprintd. |

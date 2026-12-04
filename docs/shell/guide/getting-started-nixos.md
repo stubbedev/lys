@@ -22,7 +22,7 @@ lys-shell comes from the lys flake as `nixosModules.lys-shell`, `homeModules.lys
 | `programs.lys-shell.package` | the flake's package | Package to install. |
 | `programs.lys-shell.settingsApp.enable` | `true` | Also install lys-settings. Without it, `panel settings`, the dashboard and the launcher have no settings app to open. |
 | `programs.lys-shell.settingsApp.package` | the flake's lys-settings | Package to install. |
-| `programs.lys-shell.systemd.enable` | `false` | Run `lys-shell shell` as a systemd user service. |
+| `programs.lys-shell.systemd.enable` | `false` | Run `lys-shell shell` as a systemd user service, which a notification sent before the shell is up starts. |
 | `programs.lys-shell.systemd.target` | `"graphical-session.target"` | Target the service binds to. |
 | `programs.lys-shell.portal.enable` | `true` | Make lys-shell the xdg-desktop-portal backend for every interface (through `xdg.portal`, with `mkDefault` routing). |
 | `programs.lys-shell.autoInstallDependencies` | `false` | Enable BlueZ. NetworkManager, lys-power and PipeWire are left to you. |
@@ -58,7 +58,7 @@ lys-shell comes from the lys flake as `nixosModules.lys-shell`, `homeModules.lys
 | Option | Default | Effect |
 | --- | --- | --- |
 | `enable`, `package`, `settingsApp.*`, `systemd.target` | as above | As in the NixOS module. |
-| `systemd.enable` | `true` | Run `lys-shell shell` as a systemd user service. Turn off if your compositor starts the shell. |
+| `systemd.enable` | `true` | Run `lys-shell shell` as a systemd user service, which a notification sent before the shell is up starts. Turn off if your compositor starts the shell. |
 | `settings` | `{}` | Written to `$XDG_CONFIG_HOME/lys-shell/config.yaml`. Empty leaves the file unmanaged. |
 | `autoInstallDependencies` | `false` | Install the user-space tools the config needs: the `styling.theme-provider` tool (matugen, wallust or pywal) and notmuch when `mail` is in the layout. |
 | `portal.enable` | `false` | Install the portal backend at user level (portal and D-Bus files, a user service, a `portals.conf` routing every interface to lys-shell). Use this outside NixOS; on NixOS use the system option. |
@@ -67,7 +67,7 @@ System services (NetworkManager, BlueZ, lys-power, PipeWire) are not installed b
 
 ## Lock screen
 
-[lys-login](/login/) has its own NixOS module, `nixosModules.lys-login`. `programs.lys-login.enable` puts it on the `PATH`. `programs.lys-login.lock.enable` declares a PAM service for the unlock; point [`login.lock.pam-service`](/shell/config/login) at it.
+[lys-login](/login/) has its own NixOS module, `nixosModules.lys-login`. `programs.lys-login.enable` puts it on the `PATH`. `programs.lys-login.lock.enable` declares `lys-shell`, the PAM service [`login.lock.pam-service`](/shell/config/login) names by default.
 
 ## Converting settings to Nix
 

@@ -208,7 +208,6 @@ in {
 
     machine.wait_for_unit("lys-login.service")
     machine.wait_until_succeeds("pgrep -u lys-greeter -f 'lys-login greet'", timeout=90)
-    machine.succeed("install -D -o ${user} -m 0644 ${vm.lockConfig} /home/${user}/.config/lys-shell/config.yaml")
     UID = machine.succeed("id -u ${user}").strip()
     pid = daemon()
     runs(pid, FIRST, "the daemon")

@@ -5159,7 +5159,7 @@
             "fingerprint": true,
             "grace-period-ms": 0,
             "lock-on-start": false,
-            "pam-service": "system-auth",
+            "pam-service": "lys-shell",
             "show-battery": true,
             "show-media": true,
             "show-switch-user": true
@@ -5255,8 +5255,8 @@
         },
         "pam-service": {
           "$ref": "#/$defs/PamService",
-          "default": "system-auth",
-          "description": "PAM service name used to authenticate the unlock. Distro-dependent:\n`system-auth` (Arch/Fedora), `login`, or a custom `/etc/pam.d` entry."
+          "default": "lys-shell",
+          "description": "PAM service name used to authenticate the unlock. The default,\n`lys-shell`, is the service lys-login's packages install and its NixOS\nmodule declares; name another `/etc/pam.d` entry to use that instead."
         },
         "show-battery": {
           "$ref": "#/$defs/boolean",
@@ -11704,7 +11704,7 @@
           "fingerprint": true,
           "grace-period-ms": 0,
           "lock-on-start": false,
-          "pam-service": "system-auth",
+          "pam-service": "lys-shell",
           "show-battery": true,
           "show-media": true,
           "show-switch-user": true

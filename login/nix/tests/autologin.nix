@@ -122,7 +122,6 @@ in
               luks.succeed(f"ask=$({ASK}) && socket=$(grep -h '^Socket=' \"$ask\") && echo {passphrase} | ${luksNode.boot.initrd.systemd.package}/lib/systemd/systemd-reply-password 1 \"''${{socket#Socket=}}\"")
               luks.switch_root()
               luks.wait_for_unit("multi-user.target")
-              luks.succeed("install -D -o alice -m 0644 ${vm.lockConfig} /home/alice/.config/lys-shell/config.yaml")
 
           vm.wait_for_unit("lys-login.service")
           sid = await_session()
