@@ -88,7 +88,11 @@ type scratch struct {
 	readback           *buffer
 	scratchW, scratchH int
 	filterW, filterH   int
-	freeLayers         []*layerSurface
+	// freeLayers are the surfaces released scratch layers left, the
+	// target's size, and freeKept those freed kept layers left, the size
+	// of a region: each serves its own kind, so neither grows or drops
+	// the other's.
+	freeLayers, freeKept layerPool
 	// shares are the scratch surfaces live scratch layers stand in, and
 	// guests the spare layer surfaces that stand in another's.
 	shares []*scratchShare
@@ -170,11 +174,11 @@ func (d *Device) dropScratches() error {
 }
 
 // Trim hands back what the device keeps only for speed: the CPU
-// scratch canvases, freed off the Go heap and unmapped, the buffers of
-// finished segments, and the image textures not drawn since the last
-// Trim. A device that draws again allocates them
-// anew. Call it when the device has been idle a while, between frames,
-// on the device's goroutine.
+// scratch canvases, freed off the Go heap and unmapped, the layer
+// surfaces no layer holds, the buffers of finished segments, and the
+// image textures not drawn since the last Trim. A device that draws
+// again allocates them anew. Call it when the device has been idle a
+// while, between frames, on the device's goroutine.
 func (d *Device) Trim() error {
 	if err := d.dropScratches(); err != nil {
 		return err
@@ -250,9 +254,9 @@ func (d *Device) scratchCanvas(i, w, h, num, denom int) (*scratchCanvas, error) 
 // kept layer's the size of the region it last held, area, standing
 // where area does; a scratch layer's the target's, where its draws of
 // one frame stand apart, so they share its passes. A region that moves
-// or a resize reuses it until it outgrows it. A kept layer's is freed
-// when the layer is collected; a scratch layer's goes back to the pool
-// on Release.
+// or a resize reuses it until it outgrows it. A kept layer's goes back
+// to the pool when the layer is freed or collected, a scratch layer's on
+// Release.
 type layerSurface struct {
 	s       *surface
 	w, h    int
@@ -314,12 +318,13 @@ func (ls *layerSurface) Holds(w, h int, region render.Rect) bool {
 
 // takeLayer backs l with a surface of at least w x h: for a scratch
 // layer, a live scratch surface with region free in it, else the
-// smallest that fits in the pool, the latest pooled of equals, so the
-// frame's scratch layers in turn draw into one surface; else a new one
-// freed with l, 1.5
-// times what have or the pool it replaces held along a side that grows,
-// so a resize makes a logarithmic number of them. Pooled surfaces that
-// no longer fit go: the new one serves all they served.
+// smallest that fits in its pool, the latest pooled of equals, so the
+// frame's scratch layers in turn draw into one surface; for a kept
+// layer, the smallest a freed kept layer left that fits it, so a page
+// switch's layer takes the one the page it left freed; else a new one,
+// 1.5 times what have or the pool it replaces held along a side that
+// grows, so a resize makes a logarithmic number of them. Pooled scratch
+// surfaces that no longer fit go: the new one serves all they served.
 func (d *Device) takeLayer(l *render.Layer, w, h int, have image.Point, scratch bool, region render.Rect) (*layerSurface, error) {
 	if scratch {
 		for _, sh := range d.shares {
@@ -331,17 +336,9 @@ func (d *Device) takeLayer(l *render.Layer, w, h int, have image.Point, scratch 
 				return ls, nil
 			}
 		}
-		best := -1
-		for i, ls := range d.freeLayers {
-			if ls.s.w >= w && ls.s.h >= h && (best < 0 || ls.s.w*ls.s.h <= d.freeLayers[best].s.w*d.freeLayers[best].s.h) {
-				best = i
-			}
-		}
-		if best >= 0 {
-			ls := d.freeLayers[best]
-			d.freeLayers = slices.Delete(d.freeLayers, best, best+1)
-			d.share(ls, region)
-			l.SetBacking(ls)
+		if i := d.freeLayers.smallest(w, h, false); i >= 0 {
+			ls := d.freeLayers.take(i)
+			d.adopt(l, ls, scratch, region)
 			return ls, nil
 		}
 		for _, ls := range d.freeLayers {
@@ -349,24 +346,58 @@ func (d *Device) takeLayer(l *render.Layer, w, h int, have image.Point, scratch 
 			d.dropLayer(ls)
 		}
 		d.freeLayers = d.freeLayers[:0]
+	} else if i := d.freeKept.smallest(w, h, true); i >= 0 {
+		ls := d.freeKept.take(i)
+		d.adopt(l, ls, scratch, region)
+		return ls, nil
 	}
 	s, err := d.newSurface(d.grown(have.X, w), d.grown(have.Y, h))
 	if err != nil {
 		return nil, err
 	}
 	ls := &layerSurface{s: s}
-	if !scratch {
-		ls.cleanup = runtime.AddCleanup(l, d.buryLayer, ls)
-	}
 	if d.layers == nil {
 		d.layers = map[*layerSurface]struct{}{}
 	}
 	d.layers[ls] = struct{}{}
+	d.adopt(l, ls, scratch, region)
+	return ls, nil
+}
+
+// adopt makes ls l's backing: a scratch layer's, region in use in it, or
+// a kept layer's, pooled again when l is freed or collected.
+func (d *Device) adopt(l *render.Layer, ls *layerSurface, scratch bool, region render.Rect) {
 	if scratch {
 		d.share(ls, region)
+	} else {
+		ls.cleanup = runtime.AddCleanup(l, d.buryLayer, ls)
 	}
 	l.SetBacking(ls)
-	return ls, nil
+}
+
+// layerPool is layer surfaces no layer holds, for the next to take.
+type layerPool []*layerSurface
+
+// smallest is the index of the smallest surface of at least w x h, the
+// latest pooled of equals, within fits' waste when bounded; -1 for none.
+func (p layerPool) smallest(w, h int, bounded bool) int {
+	best := -1
+	for i, ls := range p {
+		if ls.s.w < w || ls.s.h < h || bounded && !ls.fits(w, h) {
+			continue
+		}
+		if best < 0 || ls.s.w*ls.s.h <= p[best].s.w*p[best].s.h {
+			best = i
+		}
+	}
+	return best
+}
+
+// take removes surface i from the pool and returns it.
+func (p *layerPool) take(i int) *layerSurface {
+	ls := (*p)[i]
+	*p = slices.Delete(*p, i, i+1)
+	return ls
 }
 
 // share opens ls's surface to the frame's other scratch layers, region
@@ -394,7 +425,7 @@ func (d *Device) releaseScratch(ls *layerSurface) {
 	sh := ls.share
 	ls.share = nil
 	if sh == nil {
-		d.poolLayer(ls)
+		d.poolSurface(&d.freeLayers, ls)
 		return
 	}
 	if i := slices.Index(sh.live, ls.area); i >= 0 {
@@ -408,37 +439,39 @@ func (d *Device) releaseScratch(ls *layerSurface) {
 		return
 	}
 	d.shares = slices.DeleteFunc(d.shares, func(o *scratchShare) bool { return o == sh })
-	d.poolLayer(sh.owner)
+	d.poolSurface(&d.freeLayers, sh.owner)
 }
 
-// poolLayer returns a released scratch layer's surface to the pool; a
-// full pool keeps its largest.
-func (d *Device) poolLayer(ls *layerSurface) {
+// poolSurface returns a layer's surface to p: a released scratch
+// layer's to freeLayers, a freed kept layer's to freeKept. A full pool
+// keeps its largest.
+func (d *Device) poolSurface(p *layerPool, ls *layerSurface) {
 	ls.cleanup.Stop()
-	d.freeLayers = append(d.freeLayers, ls)
-	if len(d.freeLayers) <= render.MaxPooledLayers {
+	*p = append(*p, ls)
+	if len(*p) <= render.MaxPooledLayers {
 		return
 	}
 	smallest := 0
-	for i, f := range d.freeLayers {
-		if f.s.w*f.s.h < d.freeLayers[smallest].s.w*d.freeLayers[smallest].s.h {
+	for i, f := range *p {
+		if f.s.w*f.s.h < (*p)[smallest].s.w*(*p)[smallest].s.h {
 			smallest = i
 		}
 	}
-	d.dropLayer(d.freeLayers[smallest])
-	d.freeLayers = slices.Delete(d.freeLayers, smallest, smallest+1)
+	d.dropLayer(p.take(smallest))
 }
 
 func (d *Device) trimLayers() {
-	for _, ls := range d.freeLayers {
-		d.dropLayer(ls)
+	for _, p := range [2]*layerPool{&d.freeLayers, &d.freeKept} {
+		for _, ls := range *p {
+			d.dropLayer(ls)
+		}
+		*p = nil
 	}
-	d.freeLayers = nil
 }
 
-// Free hands a kept layer's surface back once nothing in flight reads
-// it, for render.Layer.Free: its layer is done with it before a
-// collection would find it.
+// Free hands a kept layer's surface back to the pool by the next frame,
+// for render.Layer.Free: its layer is done with it before a collection
+// would find it.
 func (ls *layerSurface) Free() {
 	ls.cleanup.Stop()
 	ls.s.d.buryLayer(ls)
@@ -461,28 +494,32 @@ func (d *Device) dropLayer(ls *layerSurface) {
 	d.retire(ls.s)
 }
 
-// buryLayer queues a collected layer's surface for freeing on the
-// device's goroutine; it runs on the runtime's.
+// buryLayer queues a freed or collected layer's surface for the pool,
+// on the device's goroutine; it runs on the runtime's for a collected
+// one.
 func (d *Device) buryLayer(ls *layerSurface) {
 	d.deadMu.Lock()
 	d.dead = append(d.dead, ls)
 	d.deadMu.Unlock()
 }
 
-// freeDeadLayers frees the surfaces of collected layers.
-func (d *Device) freeDeadLayers() {
+// poolDeadLayers pools the surfaces of freed and collected kept
+// layers, for the next layer to take instead of allocating: a page
+// switch frees the layer of the page it left and makes one for the page
+// it shows next.
+func (d *Device) poolDeadLayers() {
 	d.deadMu.Lock()
 	dead := d.dead
 	d.dead = nil
 	d.deadMu.Unlock()
 	for _, ls := range dead {
-		delete(d.layers, ls)
-		d.retire(ls.s)
+		*ls = layerSurface{s: ls.s}
+		d.poolSurface(&d.freeKept, ls)
 	}
 }
 
 func (d *Device) closeScratch() {
-	d.freeDeadLayers()
+	d.poolDeadLayers()
 	d.closeImages()
 	d.closeStills()
 	for ls := range d.layers {

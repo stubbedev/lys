@@ -296,6 +296,61 @@ places the view reaches (about a fifth). No function is hot, and the
 work counts are at one cascade and one arrange a widget, so the next
 cuts are the constant cost of those, not fewer of them.
 
+Measured again on the same Lunar Lake (Arc 140V, Mesa ANV) for #665,
+at load 3-8, the report run twice on the tree before and twice after,
+with each frame's device memory allocations read from
+`gpu.FrameStats.MemoryAllocations`. The submission that kept a switch
+to a page the window kept at 7.0 ms of 7.3, and swung from 1 to 42 ms,
+was one allocation. `Device.Render` timed by phase over six switches to
+kept pages at 2880x1800:
+
+| part of `Render` | before | after |
+|---|---|---|
+| the whole call | 2.6-25.7 ms | 0.19-0.60 ms |
+| `vkAllocateMemory` of the incoming page's 2496x1800 layer surface (19.7 MB) | 1.4-25.2 ms | none |
+| playing the List into primitives, without the allocation | 0.13-0.27 ms | 0.09-0.13 ms |
+| recording the command buffer | 0.08-0.25 ms | 0.05-0.25 ms |
+| `vkQueueSubmit` | 20-58 µs | 15-73 µs |
+| fence waits, implicit sync | none: the GPU a frame behind, offscreen targets | none |
+
+`widget.Stack` lets the layer of the page it does not show go at rest
+and makes one for the page a switch brings in, and the device freed the
+one surface and allocated the other. The swing is the driver's: on this
+machine a 20 MB `vkAllocateMemory` took 0.5-30 ms and one of 64-260 KB
+from 0.4 µs to 6 ms, as the kernel's state went. A freed kept layer's
+surface now goes to a pool of its own, apart from the scratch layers'
+so neither grows or drops the other's, which the next kept layer takes
+within the 4x waste a kept surface may carry, and `Trim` empties
+(`gpu.TestASwitchsLayerTakesTheSurfaceTheLastOneLeft`,
+`gpu.TestKeptLayersLeaveTheScratchSurfacesAlone`). The first frames of
+the same switches, both runs, submission and CPU, and the device
+allocations of their frames:
+
+| switch, first frame | size | before | after |
+|---|---|---|---|
+| to a page kept | 2880x1800 at 1.5 | submit 1.1-3.0 ms, 1.4-3.5 ms CPU, 1 allocation each | submit 0.16-0.31 ms, 0.58-1.06 ms CPU, none |
+| | 1920x1080 | submit 1.4-12.8 ms, 1.8-13.4 ms CPU, 1 each | submit 0.14-0.28 ms, 0.54-0.74 ms CPU, none |
+| fresh, to each of `reportPages` | 2880x1800 at 1.5 | submit 0.37-18.7 ms (median 1.75), 5.6-24.6 ms CPU, 2-4 each | submit 0.28-8.2 ms (median 0.52), 3.1-14.4 ms CPU, none but wm-windows' 2 |
+| | 1920x1080 | submit 0.27-3.8 ms (median 0.88), 3.3-27.0 ms CPU, 2-3 each | submit 0.15-0.64 ms (median 0.31), 2.6-8.5 ms CPU, none but wm-windows' 1 |
+| quick click to a page not built ahead | 2880x1800 at 1.5 | submit 1.1-19.2 ms (median 1.70), 3.6-26.3 ms CPU, 2 each | submit 0.32-0.65 ms (median 0.37), 2.5-7.2 ms CPU, none |
+| | 1920x1080 | submit 0.64-1.18 ms, 3.2-6.8 ms CPU, 2 each | submit 0.27-0.63 ms, 2.6-8.5 ms CPU, none |
+| key pick to a neighbour | 2880x1800 at 1.5 | submit 0.10-41.5 ms (median 1.21), 32 of 36 allocating | submit 0.12-28.1 ms (median 0.28), 2 of 36 |
+| to a page built ahead | 2880x1800 at 1.5 | submit 2.8-26.8 ms, 3 | submit 4.3-27.1 ms, 2 |
+
+At 2880x1800 the fresh switches over the 8.3 ms frame went from 5 and 3
+of 9 to 2 and 3, and the quick clicks from 6 and 2 to none; what misses
+now is the layout (thresholds, wm-binds) and wm-windows' first show.
+The allocations left are of what a frame shows for the first time: an
+image's texture (wm-windows' first, each image its own
+`vkAllocateMemory`), a segment's staging grown past its 64 KiB for
+146-238 KB of path and box-shadow masks (shrunk again after eight
+smaller segments), and the first frame two overlapping full-window
+scratch layers meet (osd built ahead, the key pick to notifications),
+whose second 20-22 MB surface is the 4-28 ms those frames still
+submit in. An app trims an idle device (`bufferTrimInterval`), the
+pool with it, so the first switch after a window sat idle allocates
+its page's surface again.
+
 ## Budgets
 
 Each budget is the ceiling of 1.2x the measured count, and a change
@@ -322,6 +377,7 @@ in `just check` through `go test`.
 | widgets arranged once settled | 0 | 0 | `widget.TestASettledTreeArrangesNothing` |
 | a fresh switch's first frame, per page: widgets built, styled, arranged, measured past their caches | the counts in `framecost_test.go` | 1.2x each | `settings.TestAFreshSwitchBuildsItsView` |
 | widths a row arranged at its own height asks of its children at that height | 0 | 0 | `widget.TestARowAtItsHeightAsksNoWidthAtIt` |
+| device memory allocations of a page switch's frame after the first, a scratch layer's first aside | 0 | 0 | `gpu.TestASwitchsLayerTakesTheSurfaceTheLastOneLeft` |
 
 Two app gates count work instead of allocations:
 `app.TestAllocBudgetPumpScopedDamageWalk` (a drained `Invoke` that

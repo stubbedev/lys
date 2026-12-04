@@ -52,7 +52,8 @@ func TestALayersSurfaceHoldsItsRegion(t *testing.T) {
 }
 
 // A kept layer freed hands its surface back by the next frame, not when
-// a collection finds the layer.
+// a collection finds the layer: to the device's pool, which holds it for
+// the next layer, and which Trim empties.
 func TestAFreedLayersSurfaceGoesByTheNextFrame(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 100, 80)
@@ -72,8 +73,115 @@ func TestAFreedLayersSurfaceGoesByTheNextFrame(t *testing.T) {
 	if err := d.Render(rec.Recording(), tg); err != nil {
 		t.Fatal(err)
 	}
+	if n := len(d.freeKept); n != 1 {
+		t.Errorf("a frame after its layer was freed the pool holds %d surfaces, want the layer's", n)
+	}
+	if err := d.Trim(); err != nil {
+		t.Fatal(err)
+	}
 	if got := d.LayerBytes(); got != 0 {
-		t.Errorf("a frame after its layer was freed the device holds %d of its %d bytes", got, held)
+		t.Errorf("after Trim the device holds %d of the freed layer's %d bytes", got, held)
 	}
 	runtime.KeepAlive(l)
+}
+
+// A page switch frees the layer of the page it leaves and makes one for
+// the page it shows, as widget.Stack does: the new layer takes the
+// surface the freed one left, so after the first a switch's frame
+// allocates no device memory, and a scratch layer the frame draws over
+// the whole target before it neither takes that surface nor drops it,
+// allocating its own once. A layer far smaller than the surface the
+// pool holds does not take it, which it would hold at many times its
+// size for as long as it is kept, and allocates its own.
+func TestASwitchsLayerTakesTheSurfaceTheLastOneLeft(t *testing.T) {
+	d := openDevice(t)
+	const w, h = 160, 120
+	tg := newTarget(t, d, w, h)
+	page := render.Rect{X: 20, W: w - 20, H: h}
+	rec := render.NewRecorder(w, h, 1, 1)
+	var shown *render.Layer
+	frame := func(region render.Rect, scratch bool) int {
+		t.Helper()
+		rec.ResetRecorder(w, h, 1, 1)
+		if scratch {
+			s := rec.ScratchLayer(rec.Rect())
+			s.Canvas().FillRect(render.Rect{X: 4, Y: 4, W: 30, H: 20}, render.RGBA(200, 60, 40, 255))
+			rec.DrawLayer(s, rec.Rect(), render.BlendNormal)
+			s.Release()
+		}
+		if shown != nil {
+			shown.Free()
+		}
+		shown = rec.Layer(nil, region)
+		shown.Canvas().FillRect(region, render.RGBA(40, 120, 200, 255))
+		rec.Composite(shown, region, render.Identity, 1)
+		if err := d.AwaitRoom(); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.Render(rec.Recording(), tg); err != nil {
+			t.Fatal(err)
+		}
+		return d.LastFrameStats().MemoryAllocations
+	}
+	frame(page, false)
+	for i := range 4 {
+		if n := frame(page, false); n != 0 {
+			t.Errorf("switch %d allocated device memory %d times, want none: the last page's surface", i, n)
+		}
+	}
+	if n := frame(page, true); n != 1 {
+		t.Errorf("the first switch drawing a scratch layer allocated device memory %d times, want once, the scratch layer's own", n)
+	}
+	for i := range 4 {
+		if n := frame(page, true); n != 0 {
+			t.Errorf("switch %d drawing a scratch layer allocated device memory %d times, want none", i, n)
+		}
+	}
+	if n := frame(render.Rect{X: 20, W: 20, H: 20}, false); n != 1 {
+		t.Errorf("a layer of a sixth of the pooled surface's width allocated device memory %d times, want its own surface, once", n)
+	}
+}
+
+// Scratch layers and kept ones pool their surfaces apart: a frame
+// making kept layers, a switch's first, takes no surface a scratch layer
+// left, so the next frame's scratch layer finds its own and allocates
+// no device memory.
+func TestKeptLayersLeaveTheScratchSurfacesAlone(t *testing.T) {
+	d := openDevice(t)
+	const w, h = 160, 120
+	tg := newTarget(t, d, w, h)
+	rec := render.NewRecorder(w, h, 1, 1)
+	render1 := func() int {
+		t.Helper()
+		if err := d.AwaitRoom(); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.Render(rec.Recording(), tg); err != nil {
+			t.Fatal(err)
+		}
+		return d.LastFrameStats().MemoryAllocations
+	}
+	scratch := func() int {
+		t.Helper()
+		rec.ResetRecorder(w, h, 1, 1)
+		s := rec.ScratchLayer(rec.Rect())
+		s.Canvas().FillRect(render.Rect{X: 4, Y: 4, W: 30, H: 20}, render.RGBA(200, 60, 40, 255))
+		rec.DrawLayer(s, rec.Rect(), render.BlendNormal)
+		s.Release()
+		return render1()
+	}
+	scratch()
+	rec.ResetRecorder(w, h, 1, 1)
+	page := render.Rect{X: 20, W: w - 20, H: h}
+	var kept [2]*render.Layer
+	for i := range kept {
+		kept[i] = rec.Layer(nil, page)
+		kept[i].Canvas().FillRect(page, render.RGBA(40, 120, 200, 255))
+		rec.Composite(kept[i], page, render.Identity, 0.5)
+	}
+	render1()
+	if n := scratch(); n != 0 {
+		t.Errorf("a scratch layer after a frame of new kept layers allocated device memory %d times, want none: the surface the last scratch layer left", n)
+	}
+	runtime.KeepAlive(kept)
 }

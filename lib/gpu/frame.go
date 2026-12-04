@@ -148,7 +148,7 @@ func (d *Device) render(l *render.List, t *Target, explicit bool, carry []Carry)
 	if d.framesBusy() {
 		return ErrBusy
 	}
-	d.freeDeadLayers()
+	d.poolDeadLayers()
 	clear(d.shares)
 	d.shares = d.shares[:0]
 	d.incomplete = false
