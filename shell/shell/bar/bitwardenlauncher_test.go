@@ -149,7 +149,7 @@ func TestVaultModeLoggedOut(t *testing.T) {
 type searchSink struct {
 	mu       sync.Mutex
 	frames   []search.Frame
-	finished []search.Outcome
+	finished []search.Ending
 	notices  []string
 }
 
@@ -159,7 +159,7 @@ func (s *searchSink) Results(f search.Frame) {
 	s.frames = append(s.frames, f)
 }
 
-func (s *searchSink) Finish(o search.Outcome) {
+func (s *searchSink) Finish(o search.Ending) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.finished = append(s.finished, o)
