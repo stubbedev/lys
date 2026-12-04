@@ -1563,7 +1563,7 @@ func wrapSoft(s textShaper, line string, first, width, px float64, o WrapOptions
 			cur = end
 			continue
 		}
-		if o.BreakSpaces {
+		if o.Spaces == SpacesBreak {
 			word := end
 			for word > l.Offset && runes[word-1] == ' ' {
 				word--
@@ -1594,7 +1594,7 @@ func unwrapped(line string, o WrapOptions) string {
 	case !valid && graphemes:
 		runes := []rune(line)
 		return rowText(runes, 0, len(runes), o)
-	case !valid, o.PreserveSpaces:
+	case !valid, o.Spaces.preserved():
 		return line
 	case graphemes:
 		return strings.TrimRight(line, " ")

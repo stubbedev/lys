@@ -110,7 +110,7 @@ func TestWrapOptions(t *testing.T) {
 		}
 	})
 	t.Run("preserved spaces ride the rows", func(t *testing.T) {
-		rows := WrapTextOpts(f, "aa bb", 100, 12, WrapOptions{PreserveSpaces: true})
+		rows := WrapTextOpts(f, "aa bb", 100, 12, WrapOptions{Spaces: SpacesPreserve})
 		if len(rows) != 1 || rows[0] != "aa bb" {
 			t.Errorf("rows = %q, want the untouched row", rows)
 		}
@@ -143,7 +143,7 @@ func (c *countingShaper) ShapeDir(s string, px float64, d text.Direction) *Shape
 func TestWrapUnlimitedShapesNothing(t *testing.T) {
 	label := strings.Repeat("the quick brown fox jumps over the lazy dog ", 8)
 	txt := label + "\n" + label + "\r\n" + label
-	for _, o := range []WrapOptions{{}, {Break: WrapWordBreakAll}, {Break: WrapWordKeepAll}, {BreakSpaces: true, PreserveSpaces: true}, {BreakWords: true}} {
+	for _, o := range []WrapOptions{{}, {Break: WrapWordBreakAll}, {Break: WrapWordKeepAll}, {Spaces: SpacesBreak}, {BreakWords: true}} {
 		c := &countingShaper{textShaper: fixtureFace(t)}
 		rows := wrapLines(c, txt, math.Inf(1), 12, o)
 		if len(rows) != 3 {
@@ -165,27 +165,54 @@ func TestWrapUnlimitedMatchesWideWrap(t *testing.T) {
 		"auto\u00admatic photo\u00ad", "a\nb\r\n\n  c  ", "שלום world مرحبا", "漢字かな混じり文です",
 		"bad \xff\xfe utf8 ", "\xff", "x\u00ad",
 	}
-	var opts []WrapOptions
-	for _, br := range []WrapWordMode{WrapWordNormal, WrapWordBreakAll, WrapWordKeepAll} {
-		for _, h := range []HyphensMode{HyphensLegacy, HyphensOff, HyphensManual} {
-			for bits := range 16 {
-				if bits&2 != 0 && bits&8 == 0 {
-					continue
-				}
-				opts = append(opts, WrapOptions{
-					Break: br, Hyphens: h, Anywhere: bits&1 != 0, BreakSpaces: bits&2 != 0,
-					BreakWords: bits&4 != 0, PreserveSpaces: bits&8 != 0, Indent: float64(bits),
-				})
-			}
-		}
-	}
 	for _, f := range []textShaper{fixtureFace(t), testChain(t)} {
 		for _, s := range texts {
-			for _, o := range opts {
+			for _, o := range allWrapOptions() {
 				got := wrapLines(f, s, math.Inf(1), 12, o)
 				want := wrapLines(f, s, 1e9, 12, o)
 				if strings.Join(got, "|") != strings.Join(want, "|") || len(got) != len(want) {
 					t.Errorf("%q %+v: unlimited rows %q, wide rows %q", s, o, got, want)
+				}
+			}
+		}
+	}
+}
+
+// allWrapOptions is every combination of the wrap options, the indent
+// varying with them.
+func allWrapOptions() []WrapOptions {
+	var opts []WrapOptions
+	for _, br := range []WrapWordMode{WrapWordNormal, WrapWordBreakAll, WrapWordKeepAll} {
+		for _, h := range []HyphensMode{HyphensLegacy, HyphensOff, HyphensManual} {
+			for _, sp := range []SpacesMode{SpacesCollapse, SpacesPreserve, SpacesBreak} {
+				for bits := range 4 {
+					opts = append(opts, WrapOptions{
+						Break: br, Hyphens: h, Spaces: sp, Anywhere: bits&1 != 0,
+						BreakWords: bits&2 != 0, Indent: float64(bits) * 3,
+					})
+				}
+			}
+		}
+	}
+	return opts
+}
+
+func TestWrapLeadingSpacesKeepEveryWord(t *testing.T) {
+	lines := []string{" ", "   ", "  a", "   ab cd", " \u00a0x  y ", "    abcdefghijklmnop qr"}
+	f := fixtureFace(t)
+	for _, line := range lines {
+		for _, o := range allWrapOptions() {
+			for _, w := range []float64{1, 15, 40, 200} {
+				rows := wrapLines(f, line, w, 12, o)
+				if len(rows) == 0 {
+					t.Fatalf("%q at %v %+v: no rows", line, w, o)
+				}
+				joined := strings.Join(rows, "")
+				if o.Spaces.preserved() && joined != line {
+					t.Errorf("%q at %v %+v: preserved rows %q lost text", line, w, o, rows)
+				}
+				if strings.ReplaceAll(joined, " ", "") != strings.ReplaceAll(line, " ", "") {
+					t.Errorf("%q at %v %+v: rows %q lost a word", line, w, o, rows)
 				}
 			}
 		}

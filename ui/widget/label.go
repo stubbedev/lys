@@ -665,9 +665,9 @@ func (l *Label) wrapOpts(v *style.Values) render.WrapOptions {
 	o.BreakWords = v.OverflowWrap != style.OverflowWrapNormal
 	switch v.WhiteSpace {
 	case style.WhiteSpacePre, style.WhiteSpacePreWrap:
-		o.PreserveSpaces = true
+		o.Spaces = render.SpacesPreserve
 	case style.WhiteSpaceBreakSpaces:
-		o.PreserveSpaces, o.BreakSpaces = true, true
+		o.Spaces = render.SpacesBreak
 	}
 	o.Indent = l.indentOf(v)
 	return o

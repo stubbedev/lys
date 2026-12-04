@@ -137,19 +137,33 @@ const (
 	WrapWordKeepAll
 )
 
+// SpacesMode selects how a wrap treats spaces: white-space-collapse
+// collapse, preserve and break-spaces.
+type SpacesMode uint8
+
+// Space modes: collapse drops the spaces a break rides on and those
+// heading the continuation row; preserve keeps them on the rows,
+// hanging past a row's end; break adds to preserve that spaces take
+// their advance at a row's end and a row may break after any one of
+// them (white-space: break-spaces is pre-wrap with those two changes).
+const (
+	SpacesCollapse SpacesMode = iota
+	SpacesPreserve
+	SpacesBreak
+)
+
+// preserved reports whether the spaces ride the rows.
+func (m SpacesMode) preserved() bool { return m != SpacesCollapse }
+
 // WrapOptions selects how WrapTextOpts breaks lines beyond the default
 // UAX #14 fill: word-break, hyphens, line-break anywhere, and the
 // white-space family's space preservation. The zero value is the plain
 // WrapText behavior.
 type WrapOptions struct {
-	Break          WrapWordMode
-	Hyphens        HyphensMode
-	Anywhere       bool
-	PreserveSpaces bool
-	// BreakSpaces is white-space: break-spaces: preserved spaces take
-	// their advance at a row's end instead of hanging past it, and a
-	// row may break after any one of them.
-	BreakSpaces bool
+	Break    WrapWordMode
+	Hyphens  HyphensMode
+	Anywhere bool
+	Spaces   SpacesMode
 	// BreakWords is overflow-wrap break-word and anywhere: a word that
 	// overflows a row on its own breaks between grapheme clusters.
 	BreakWords bool
@@ -224,7 +238,7 @@ func hyphenRow(row string, m HyphensMode) string {
 // trailing spaces the break rode on, preserved modes keep them.
 func rowText(runes []rune, a, b int, o WrapOptions) string {
 	row := string(runes[a:b])
-	if !o.PreserveSpaces {
+	if !o.Spaces.preserved() {
 		row = strings.TrimRight(row, " ")
 	}
 	return row
@@ -233,7 +247,7 @@ func rowText(runes []rune, a, b int, o WrapOptions) string {
 // skipRowSpaces steps past the spaces a collapsed break leaves at the
 // head of the continuation row.
 func skipRowSpaces(runes []rune, from int, o WrapOptions) int {
-	if o.PreserveSpaces {
+	if o.Spaces.preserved() {
 		return from
 	}
 	for from < len(runes) && runes[from] == ' ' {
@@ -266,7 +280,7 @@ func (f *rowFill) rowWidth() float64 {
 // spaces hang (or collapse away) and never push a row over, except
 // under break-spaces, where they take their advance.
 func (f *rowFill) fits(a, b int) bool {
-	if !f.o.BreakSpaces {
+	if f.o.Spaces != SpacesBreak {
 		for b > a && f.runes[b-1] == ' ' {
 			b--
 		}
