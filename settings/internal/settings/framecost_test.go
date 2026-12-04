@@ -143,7 +143,7 @@ func frameWindow(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize,
 	d.theme.Attach(win.root)
 	d.Start(t, win.root, size.W, size.H, size.Num, d.theme.RenderPalette().Surface)
 	d.pointer = &widget.Router{Root: win.root}
-	d.pointer.Move(widget.Point{X: size.W - 1, Y: size.H - 1})
+	pointAway(d.pointer, win)
 	win.navigate(page)
 	settle(t, d)
 	return d, win
@@ -263,7 +263,7 @@ func switchBy(t *testing.T, d *frames, win *window, pick func(), name string) (f
 func restOn(t *testing.T, d *frames, win *window, id string) scenario {
 	t.Helper()
 	settle(t, d)
-	d.input(func() { pointAt(t, d.pointer, win, id) })
+	pointAtOn(t, d, win, id)
 	s := scenario{name: "rest on the row of " + id}
 	for range 10 * 120 {
 		f := d.frame(t)
@@ -400,15 +400,15 @@ const tallListShare = 45
 // nothing left to build once the window settles. A section's own list
 // lands a row at a time the same way, so a page one tall section
 // dominates builds that much less. The bounds are the counts measured at
-// the owner's laptop size: 555 styled and arranged and 511 (wm-binds),
-// 459 and 348 (bar), each at most 1.2x them, and a first frame may build
-// at most nine tenths of the page's widgets.
+// the owner's laptop size, a percent past: 553 styled and 511 arranged
+// (wm-binds), 468 and 348 (bar), and a first frame may build at most
+// nine tenths of the page's widgets.
 func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	for _, page := range []struct {
 		id                 string
 		restyles, arranges int
-	}{{"wm-binds", 582, 576}, {"bar", 551, 418}} {
+	}{{"wm-binds", 558, 516}, {"bar", 472, 351}} {
 		settle(t, d)
 		win.drop(page.id)
 		d.input(func() { win.navigate(page.id) })
@@ -534,15 +534,33 @@ func keyPick(t *testing.T, d *frames, win *window, id string) func() {
 	}
 }
 
+// pointAtOn brings the sidebar's row for the page id into the window,
+// laying it out there when it lay outside it, and moves the pointer onto
+// its centre, which it returns.
+func pointAtOn(t *testing.T, d *frames, win *window, id string) widget.Point {
+	t.Helper()
+	spec, ok := pageByID(win.sections, id)
+	if !ok {
+		t.Fatalf("no page %q", id)
+	}
+	row := sidebarItem(t, win, spec.navKey)
+	if b := row.Bounds(); !win.root.Bounds().Contains(b.X+b.W/2, b.Y+b.H/2) {
+		widget.RevealRect(row, b)
+		d.frame(t)
+	}
+	b := sidebarRow(t, win, id).Bounds()
+	at := widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+	d.input(func() { d.pointer.Move(at) })
+	return at
+}
+
 // quickClick moves the pointer onto the sidebar row of the page id,
 // draws the frame its hover paints, and returns the click on it, too
 // soon after for the rest on the row to have built the page ahead.
 func quickClick(t *testing.T, d *frames, win *window, id string) func() {
 	t.Helper()
 	settle(t, d)
-	b := sidebarRow(t, win, id).Bounds()
-	at := widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
-	d.input(func() { d.pointer.Move(at) })
+	at := pointAtOn(t, d, win, id)
 	d.frame(t)
 	return func() {
 		d.pointer.Press(widget.BTNLeft, at, 0)
@@ -824,7 +842,7 @@ func TestFrameCostReport(t *testing.T) {
 				first, fade := switchBy(t, d, win, quickClick(t, d, win, page), "osd -> "+page+", quick click")
 				t.Log(tag, first)
 				t.Log(tag, fade)
-				pointAway(d.pointer)
+				pointAway(d.pointer, win)
 			}
 			for _, page := range reportPages {
 				previous, next := neighbours(win.sections, page)
@@ -843,6 +861,30 @@ func TestFrameCostReport(t *testing.T) {
 				first, _ := switchBy(t, d, win, searchJump(t, d, win, query), "osd -> search "+query+" jump")
 				t.Log(tag, first)
 			}
+		}
+	}
+}
+
+// Each report size points at its own layout: the pointer away from the
+// sidebar lands on that window's corner, and every page the report
+// quick-clicks has its sidebar row laid out in that window once the
+// report brings it there.
+func TestEveryReportSizePointsAtItsOwnLayout(t *testing.T) {
+	for _, size := range treetest.ReportSizes {
+		d, win := frameWindow(t, treetest.DrawRecorded, size, "launcher")
+		b := win.root.Bounds()
+		at := awayPoint(win)
+		if !b.Contains(at.X, at.Y) {
+			t.Errorf("the pointer points away at %v, outside the %v window %v", at, size.Tag(treetest.DrawRecorded), b)
+		}
+		if want := (widget.Point{X: b.X + b.W - 1, Y: b.Y + b.H - 1}); at != want {
+			t.Errorf("the pointer points away at %v in the %v window, want its own corner %v", at, size.Tag(treetest.DrawRecorded), want)
+		}
+		if s := win.stack.Bounds(); !s.Contains(at.X, at.Y) {
+			t.Errorf("the pointer points away at %v, off the page %v of the %v window", at, s, size.Tag(treetest.DrawRecorded))
+		}
+		for _, id := range reportPages {
+			pointAtOn(t, d, win, id)
 		}
 	}
 }

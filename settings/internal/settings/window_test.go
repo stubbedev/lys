@@ -190,9 +190,15 @@ func pointAt(t *testing.T, r *widget.Router, w *window, id string) {
 	r.Move(widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 }
 
+// awayPoint is the point of w's window off the sidebar, on the page.
+func awayPoint(w *window) widget.Point {
+	b := w.root.Bounds()
+	return widget.Point{X: b.X + b.W - 1, Y: b.Y + b.H - 1}
+}
+
 // pointAway moves the pointer off the sidebar, onto the page.
-func pointAway(r *widget.Router) {
-	r.Move(widget.Point{X: windowWidth - 1, Y: windowHeight - 1})
+func pointAway(r *widget.Router, w *window) {
+	r.Move(awayPoint(w))
 }
 
 func laidOutWindow(t *testing.T) (*window, *fakeAfter, *widget.Router) {
@@ -244,7 +250,7 @@ func TestAPointerPassingOverTheSidebarBuildsNothing(t *testing.T) {
 	ids := pagesOf(t, w, 2, false)
 	pointAt(t, r, w, ids[0])
 	pointAt(t, r, w, ids[1])
-	pointAway(r)
+	pointAway(r, w)
 	f.run()
 	if len(w.pages) != 1 {
 		t.Errorf("a pointer passing over the rows of %v built %d pages, want only the open one", ids, len(w.pages)-1)
