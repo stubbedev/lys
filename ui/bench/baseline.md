@@ -230,6 +230,72 @@ what the first frame *builds*: motion builds 1668 of its 1968 widgets in
 the first frame to arrange 155, the rows of its collapsed sections, which
 no layout of that frame reaches (see the Budgets table).
 
+Measured again on the same Lunar Lake (Intel Core Ultra 7 258V, its Arc
+140V through Mesa's ANV, `VK_DRIVER_FILES` at the host's
+`intel_icd.x86_64.json`), after 83d2d614f, which builds a folded
+section's rows when it opens, and after a row's arrange stopped asking
+its children for widths at its own height. Other work kept the machine
+at load 5-8, and each figure is the one frame the report draws for it,
+so a submission held by the loaded GPU shows as one page's outlier:
+
+| renderer | size | fresh switch first frame | quick click to a page not built ahead |
+|---|---|---|---|
+| CPU | 2880x1800 at 1.5 | layout 2.5-5.0 ms, 31-51 ms CPU, 4.2k-13.5k allocs | layout 1.7-5.4 ms, 36-48 ms CPU |
+| | 1920x1080 | layout 2.1-4.9 ms, 16-20 ms CPU | layout 1.4-5.9 ms, 16-24 ms CPU |
+| Vulkan, host GPU | 2880x1800 at 1.5 | layout 2.3-7.9 ms, record 0.4-1.7 ms, submit 1.1-7.4 ms, 5.2-13.4 ms CPU, 728-1,520 ops | layout 1.7-7.6 ms, submit 1.2-10.0 ms, 3.9-16.5 ms CPU |
+| | 1920x1080 | layout 2.1-4.4 ms, record 0.3-0.7 ms, submit 0.6-4.8 ms, 3.4-8.8 ms CPU | layout 1.4-5.7 ms, 2.9-8.0 ms CPU |
+
+On the host GPU at 1920x1080 every fresh switch and quick click but
+one fits the 8.3 ms frame (bar's fresh switch, 8.8 ms, 4.8 ms of it
+the submission). At 2880x1800 launcher, wm-pointer and launcher-modes
+fit, at 5.2-8.0 ms, and bar, thresholds, motion, wm-keyboard,
+wm-windows and wm-binds miss by 0.7-5.1 ms. What misses there is not
+the build: a switch to a page the window kept, which lays out nothing,
+takes 7.3 ms (submit 7.0 ms), and one to a page built ahead 11.2 ms
+(submit 10.8 ms), the GPU taking the whole 4.49 Mpx window that frame.
+
+Before the row change the quick clicks on motion and wm-windows at
+2880x1800 measured nothing: their sidebar rows lay under the sidebar's
+search, so the click landed on the search and no switch happened. The
+report now reveals a row a click would not reach, and
+`TestEveryReportSizePointsAtItsOwnLayout` clicks every report page at
+both sizes and fails when one does not switch.
+
+What the fresh switch's first frame does per widget is now about one
+cascade, one arrange and two to three measures past the caches (the
+width for no height, the height at its width, and a container's own
+first measure). A row arranged at its measured height used to ask each
+child for its width at that height, a key no cache held: 10-32% of the
+first frame's measures. A row now splits at the widths its height was
+measured from and asks at its height only when stretched or squeezed to
+another (`widget.TestARowAtItsHeightAsksNoWidthAtIt` and its squeezed
+and stretched counterpart). The measures past their caches in the
+first frame, at the laptop size:
+
+| page | before | after |
+|---|---|---|
+| bar | 1,088 | 974 |
+| thresholds | 667 | 574 |
+| motion | 334 | 292 |
+| wm-pointer | 845 | 708 |
+| wm-keyboard | 659 | 594 |
+| wm-windows | 624 | 552 |
+| launcher-modes | 901 | 778 |
+| wm-binds | 1,553 | 1,052 |
+
+The measures it saved were mostly cache-warm leaves, so the layout's
+wall clock moved by little: the median of 20 fresh switches a page,
+recorded renderer, the two builds back to back, was 2.5-4.8 ms before
+and 2.3-4.9 ms after, each page within -10% to +3%. A CPU profile of
+those switches (40 a page) puts the layout's time in the cascade of
+the widgets the view meets (about half, `matchClassOf`, `Revalidate`
+and `settleStyle` the largest parts), the text's wrap and shaping
+(about a fifth, mostly `render.wrapLines` segmenting and shaping every
+break opportunity even for a label at no width limit) and building the
+places the view reaches (about a fifth). No function is hot, and the
+work counts are at one cascade and one arrange a widget, so the next
+cuts are the constant cost of those, not fewer of them.
+
 ## Budgets
 
 Each budget is the ceiling of 1.2x the measured count, and a change
@@ -254,7 +320,8 @@ in `just check` through `go test`.
 | damage-restricted window frame | 0 | 0 | `app.TestAllocBudgetWindowFrame` |
 | widgets arranged in the first steady frame | 172 | 207 | `widget.TestSteadyLayoutArrangesEachWidgetOnce` |
 | widgets arranged once settled | 0 | 0 | `widget.TestASettledTreeArrangesNothing` |
-| a fresh switch's first frame, per page: widgets built, styled, arranged | the counts in `framecost_test.go` | 1.2x each | `settings.TestAFreshSwitchBuildsItsView` |
+| a fresh switch's first frame, per page: widgets built, styled, arranged, measured past their caches | the counts in `framecost_test.go` | 1.2x each | `settings.TestAFreshSwitchBuildsItsView` |
+| widths a row arranged at its own height asks of its children at that height | 0 | 0 | `widget.TestARowAtItsHeightAsksNoWidthAtIt` |
 
 Two app gates count work instead of allocations:
 `app.TestAllocBudgetPumpScopedDamageWalk` (a drained `Invoke` that

@@ -476,36 +476,37 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 
 // A switch to a page the window may not keep costs its first frame the
 // page's view, not the page (#577): the widgets it builds, the ones it
-// styles and the ones it arranges are those the view meets, and the rest
-// land over the frames after it. The bounds are the counts measured at
-// the owner's laptop size on 2026-12-04, a fifth past; a change that
-// lowers one tightens its bound in the same change.
+// styles, arranges and measures past their caches are those the view
+// meets, each measured once along each axis it is asked along, and the
+// rest land over the frames after it. The bounds are the counts measured
+// at the owner's laptop size on 2026-12-04, the measures a fifth past; a
+// change that lowers one tightens its bound in the same change.
 func TestAFreshSwitchBuildsItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	for _, page := range []struct {
-		id                             string
-		built, styled, arranged, whole int
+		id                                       string
+		built, styled, arranged, measured, whole int
 	}{
-		{"bar", 437, 476, 350, 1300},
-		{"thresholds", 344, 296, 206, 629},
-		{"motion", 187, 166, 157, 487},
-		{"wm-pointer", 444, 355, 294, 1126},
-		{"wm-keyboard", 296, 255, 232, 296},
-		{"wm-windows", 343, 254, 209, 898},
-		{"launcher-modes", 463, 384, 379, 897},
-		{"wm-binds", 922, 515, 513, 1847},
+		{"bar", 437, 476, 350, 1169, 1300},
+		{"thresholds", 344, 296, 206, 689, 629},
+		{"motion", 187, 166, 157, 350, 487},
+		{"wm-pointer", 444, 355, 294, 850, 1126},
+		{"wm-keyboard", 296, 255, 232, 713, 296},
+		{"wm-windows", 343, 254, 209, 662, 898},
+		{"launcher-modes", 463, 384, 379, 934, 897},
+		{"wm-binds", 922, 515, 513, 1262, 1847},
 	} {
 		settle(t, d)
 		win.drop(page.id)
 		d.input(func() { win.navigate(page.id) })
 		d.frame(t)
 		built := widget.CountWidgets(win.page)
-		styled, arranged := widget.RestyleCount(win.page), widget.ArrangeCount(win.page)
+		styled, arranged, measured := widget.RestyleCount(win.page), widget.ArrangeCount(win.page), widget.MeasureCount(win.page)
 		for _, got := range []struct {
 			name string
 			got  int
 			want int
-		}{{"built", built, page.built}, {"styled", styled, page.styled}, {"arranged", arranged, page.arranged}} {
+		}{{"built", built, page.built}, {"styled", styled, page.styled}, {"arranged", arranged, page.arranged}, {"measured past their caches", measured, page.measured}} {
 			if got.got > got.want {
 				t.Errorf("the first frame of %s %s %d widgets, want what its view meets, at most %d", page.id, got.name, got.got, got.want)
 			}

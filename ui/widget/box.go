@@ -506,6 +506,20 @@ func (b *Box) split(v *style.Values, main, cross int, kinds []flow, out []int) {
 	}
 }
 
+// talls writes each flowing child's natural height at its width in
+// sizes to out and returns the tallest, a row's height laid out at
+// those widths.
+func (b *Box) talls(kinds []flow, sizes, out []int) int {
+	tallest := 0
+	for i, c := range b.child {
+		if kinds[i] == flowIn {
+			out[i] = measureOuter(c.w, Column, sizes[i], indefiniteSize).Nat
+			tallest = max(tallest, out[i])
+		}
+	}
+	return tallest
+}
+
 // baselineGroup spans a row's baseline-aligned children at the
 // heights tall gives them: the most any reaches above the shared
 // baseline and below it.
@@ -721,7 +735,10 @@ func (b *Box) Arrange(r render.Rect) {
 // main axis as split hands it out (gtk_box_size_allocate), each stretched
 // across the cross axis unless its alignment keeps its natural extent
 // there. Out-of-flow children take no space; they are placed from where
-// the flow reached.
+// the flow reached. A row given the height its children's widths for no
+// height measure to, the height its own measure took from those widths,
+// keeps those widths and asks no child for a width at its height; a row
+// stretched or squeezed to another height splits at that height.
 func (b *Box) arrangeBox(v *style.Values, inner render.Rect) {
 	t := b.scratch()
 	spacing := b.gap(v)
@@ -733,15 +750,19 @@ func (b *Box) arrangeBox(v *style.Values, inner render.Rect) {
 	defer t.boxFlows.pop()
 	sizes := t.boxShares.push(len(b.child))
 	defer t.boxShares.pop()
-	b.split(v, main, cross, kinds, sizes)
 	tall := t.boxArranged.push(len(b.child))
 	defer t.boxArranged.pop()
 	if b.axis == Row {
-		for i, c := range b.child {
-			if kinds[i] == flowIn {
-				tall[i] = min(measureOuter(c.w, Column, sizes[i], indefiniteSize).Nat, inner.H)
-			}
+		b.split(v, main, Unknown, kinds, sizes)
+		if b.talls(kinds, sizes, tall) != cross {
+			b.split(v, main, cross, kinds, sizes)
+			b.talls(kinds, sizes, tall)
 		}
+		for i := range tall {
+			tall[i] = min(tall[i], cross)
+		}
+	} else {
+		b.split(v, main, cross, kinds, sizes)
 	}
 
 	p := b.passOf(t)
