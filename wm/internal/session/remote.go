@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	HolderProtocol = 3
+	HolderProtocol = 4
 	maxHolderMsg   = 64 << 10
 	maxHolderFDs   = 4
 	holderTimeout  = 15 * time.Second
@@ -57,6 +57,7 @@ type HolderMsg struct {
 	PID      int                `json:"pid,omitempty"`
 	Protocol int                `json:"protocol,omitempty"`
 	Power    logind.PowerAction `json:"power,omitempty"`
+	Inactive bool               `json:"inactive,omitempty"`
 	Err      string             `json:"err,omitempty"`
 }
 
@@ -202,15 +203,15 @@ func (h *Holder) Seat() string { return h.seat }
 
 func (h *Holder) Active() bool { return h.active.Load() }
 
-func (h *Holder) TakeDevice(path string) (int, Device, error) {
+func (h *Holder) TakeDevice(path string) (TakenDevice, error) {
 	reply, fds, err := h.call(HolderMsg{Op: OpTake, Path: path})
 	if err != nil {
-		return -1, Device{}, err
+		return TakenDevice{}, err
 	}
 	if len(fds) != 1 {
-		return -1, Device{}, fmt.Errorf("session: the holder took %s with %d fds", path, len(fds))
+		return TakenDevice{}, fmt.Errorf("session: the holder took %s with %d fds", path, len(fds))
 	}
-	return fds[0], Device{Major: reply.Major, Minor: reply.Minor}, nil
+	return TakenDevice{FD: fds[0], Device: Device{Major: reply.Major, Minor: reply.Minor}, Inactive: reply.Inactive}, nil
 }
 
 func (h *Holder) ReleaseDevice(d Device) error {

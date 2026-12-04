@@ -133,8 +133,14 @@ type libinputFuncs struct {
 	pad              padFuncs
 }
 
+type TakenDevice struct {
+	FD       int
+	Device   Device
+	Inactive bool
+}
+
 type Opener interface {
-	TakeDevice(path string) (int, Device, error)
+	TakeDevice(path string) (TakenDevice, error)
 	ReleaseDevice(d Device) error
 }
 
@@ -209,6 +215,7 @@ type inputReader struct {
 	config    InputConfig
 	ready     map[string]takenDevice
 	adding    map[string]uint64
+	readded   map[string]bool
 	requests  uint64
 	resumes   uint64
 	lib       uintptr
@@ -301,7 +308,7 @@ func OpenLibinput(l *loop.Loop, path string, opener Opener, config InputConfig, 
 		return nil, fmt.Errorf("session: load libinput from %s (set %s to its path): %w", path, LibinputEnv, err)
 	}
 	in := &Libinput{loop: l, queue: &inputQueue{}, report: report}
-	r := &inputReader{in: in, deliver: in.deliver, queue: in.queue, filling: &inputBatch{}, ready: map[string]takenDevice{}, adding: map[string]uint64{}, lib: lib, opener: opener, config: config, devices: map[uintptr]*InputDevice{}, paths: map[string]uintptr{}, fds: map[int32]Device{}, done: make(chan struct{})}
+	r := &inputReader{in: in, deliver: in.deliver, queue: in.queue, filling: &inputBatch{}, ready: map[string]takenDevice{}, adding: map[string]uint64{}, readded: map[string]bool{}, lib: lib, opener: opener, config: config, devices: map[uintptr]*InputDevice{}, paths: map[string]uintptr{}, fds: map[int32]Device{}, done: make(chan struct{})}
 	in.reader = r
 	if err := r.bind(path); err != nil {
 		return nil, errors.Join(err, purego.Dlclose(lib))
@@ -624,7 +631,10 @@ func (in *Libinput) Start(h backend.Handler) {
 
 var ErrDeclined = errors.New("libinput does not handle the device")
 
-var errDropped = errors.New("libinput dropped the input device")
+var (
+	errDropped = errors.New("libinput dropped the input device")
+	errPaused  = errors.New("the session is paused")
+)
 
 func (in *Libinput) AddLater(path string) {
 	in.reader.on("adding the input device "+path, func() { in.reader.addLater(path) })
@@ -738,6 +748,7 @@ func (r *inputReader) logging(call func() bool) error {
 
 func (r *inputReader) remove(path string) {
 	delete(r.adding, path)
+	delete(r.readded, path)
 	dev, ok := r.paths[path]
 	if !ok {
 		return
@@ -764,6 +775,7 @@ func (r *inputReader) relist(d *InputDevice) {
 func (r *inputReader) drop(path string, dev uintptr, why string) {
 	name := r.fn.deviceName(dev)
 	r.unlist(path, dev)
+	delete(r.readded, path)
 	r.filling.report(fmt.Errorf("session: %w %q at %s %s; it is added again when udev next announces it", errDropped, name, path, why))
 }
 
@@ -785,13 +797,13 @@ func (r *inputReader) resume() error {
 		return fmt.Errorf("session: libinput_resume: %w", err)
 	}
 	r.suspended = false
+	clear(r.readded)
 	r.drain()
 	return nil
 }
 
 type takenDevice struct {
-	fd  int
-	dev Device
+	TakenDevice
 	err error
 }
 
@@ -799,17 +811,17 @@ func (r *inputReader) take(path string) (int, Device, error) {
 	t, ok := r.ready[path]
 	if ok {
 		delete(r.ready, path)
-		return t.fd, t.dev, t.err
+		return t.FD, t.Device, t.err
 	}
 	taken := make(chan takenDevice, 1)
 	r.work.Run(func() { taken <- r.takeDevice(path) })
 	t = <-taken
-	return t.fd, t.dev, t.err
+	return t.FD, t.Device, t.err
 }
 
 func (r *inputReader) takeDevice(path string) takenDevice {
 	var t takenDevice
-	t.fd, t.dev, t.err = r.opener.TakeDevice(path)
+	t.TakenDevice, t.err = r.opener.TakeDevice(path)
 	return t
 }
 
@@ -838,10 +850,10 @@ func (r *inputReader) letGo(t takenDevice) {
 	if t.err != nil {
 		return
 	}
-	if err := unix.Close(t.fd); err != nil {
-		r.filling.report(fmt.Errorf("session: close input device fd %d: %w", t.fd, err))
+	if err := unix.Close(t.FD); err != nil {
+		r.filling.report(fmt.Errorf("session: close input device fd %d: %w", t.FD, err))
 	}
-	r.releaseLater(t.dev)
+	r.releaseLater(t.Device)
 }
 
 func (r *inputReader) addLater(path string) {
@@ -875,14 +887,18 @@ func (r *inputReader) handBack(what string, then func(), taken ...takenDevice) {
 		panic(fmt.Errorf("session: hand %s to the input reader: %w", what, err))
 	}
 	for _, t := range taken {
-		if t.err != nil {
-			continue
-		}
-		if err := unix.Close(t.fd); err != nil {
-			r.postReport(fmt.Errorf("session: close input device fd %d: %w", t.fd, err))
-		}
-		r.release(t.dev)
+		r.giveBack(t)
 	}
+}
+
+func (r *inputReader) giveBack(t takenDevice) {
+	if t.err != nil {
+		return
+	}
+	if err := unix.Close(t.FD); err != nil {
+		r.postReport(fmt.Errorf("session: close input device fd %d: %w", t.FD, err))
+	}
+	r.release(t.Device)
 }
 
 func (r *inputReader) added(path string, request uint64, t takenDevice) {
@@ -891,12 +907,66 @@ func (r *inputReader) added(path string, request uint64, t takenDevice) {
 		return
 	}
 	delete(r.adding, path)
+	if err := r.addTaken(path, t); err != nil {
+		r.filling.report(err)
+	}
+}
+
+func (r *inputReader) addTaken(path string, t takenDevice) error {
 	r.ready[path] = t
 	err := r.add(path)
 	if t, unused := r.ready[path]; unused {
 		delete(r.ready, path)
 		r.letGo(t)
 	}
+	return err
+}
+
+func (r *inputReader) lost(d *InputDevice) {
+	if r.suspended || r.closing || r.paths[d.node] != d.h {
+		return
+	}
+	path, dev := d.node, d.h
+	r.requests++
+	request := r.requests
+	r.adding[path] = request
+	r.work.Run(func() {
+		t := r.takeDevice(path)
+		if t.err == nil && t.Inactive {
+			r.giveBack(t)
+			t = takenDevice{err: errPaused}
+		}
+		gone := t.err != nil && nodeGone(path)
+		r.handBack("the input device libinput dropped "+path, func() { r.retaken(path, dev, request, t, gone) }, t)
+	})
+}
+
+func (r *inputReader) retaken(path string, dev uintptr, request uint64, t takenDevice, gone bool) {
+	if r.adding[path] != request || r.closing {
+		r.letGo(t)
+		return
+	}
+	delete(r.adding, path)
+	switch {
+	case r.suspended || r.paths[path] != dev:
+		r.letGo(t)
+	case gone || errors.Is(t.err, errPaused):
+	case t.err != nil:
+		r.filling.report(fmt.Errorf("session: take back the input device %s that libinput dropped: %w", path, t.err))
+	case r.readded[path]:
+		r.letGo(t)
+		r.drop(path, dev, "again after lys-wm added it back")
+	default:
+		r.readd(path, dev, t)
+	}
+}
+
+func (r *inputReader) readd(path string, dev uintptr, t takenDevice) {
+	name := r.fn.deviceName(dev)
+	r.unlist(path, dev)
+	err := r.addTaken(path, t)
+	r.readded[path] = true
+	r.filling.report(fmt.Errorf("session: %w %q at %s on its own while the session was active; lys-wm took it back and added it again", errDropped, name, path))
 	if err != nil {
 		r.filling.report(err)
 	}
@@ -1002,6 +1072,7 @@ func (r *inputReader) event(ev uintptr) {
 			return
 		}
 		delete(r.devices, h)
+		r.lost(d)
 		f.deviceUnref(d.h)
 		r.filling.device(deviceRemoved, d)
 		return

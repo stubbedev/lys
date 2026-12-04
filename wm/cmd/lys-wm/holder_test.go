@@ -4,6 +4,8 @@ import (
 	"os"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -38,7 +40,7 @@ func holdUpgrade(t *testing.T, lysWMGone bool) upgradingHolder {
 	}
 	t.Cleanup(func() { _ = unix.Close(pair[0]) })
 	current := &holderWorker{pid: -1, fd: pair[0]}
-	h := &holder{l: l, current: current, workers: map[int]*holderWorker{current.pid: current}, devices: map[session.Device]int{}, status: 1}
+	h := &holder{l: l, current: current, workers: map[int]*holderWorker{current.pid: current}, devices: map[session.Device]heldDevice{}, status: 1}
 	held, release, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -84,5 +86,91 @@ func TestTheSessionEndsWithStatusZeroWhenTheUpgradesChildOutlivesLysWM(t *testin
 	}
 	if u.h.status != 0 {
 		t.Fatalf("the holder exits with status %d, want 0", u.h.status)
+	}
+}
+
+const holderSession logind.SessionID = "1"
+
+func holdDevices(t *testing.T) (*holder, *logindtest.Logind, int) {
+	t.Helper()
+	fake := logindtest.Start(t, logindtest.Config{Own: holderSession})
+	l, err := loop.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_SEQPACKET|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = unix.Close(pair[0]); _ = unix.Close(pair[1]) })
+	current := &holderWorker{pid: -1, fd: pair[0]}
+	h := &holder{l: l, current: current, workers: map[int]*holderWorker{current.pid: current}, devices: map[session.Device]heldDevice{}}
+	if h.lg, err = session.Open(l, fake.Bus.Address, func(k string) string {
+		if k == "XDG_SESSION_ID" {
+			return string(holderSession)
+		}
+		return ""
+	}, h); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = h.lg.Close() })
+	return h, fake, pair[1]
+}
+
+func (h *holder) takeOverTheSocket(t *testing.T, lysWM int, path string) session.HolderMsg {
+	t.Helper()
+	if err := h.handle(h.current, session.HolderMsg{Op: session.OpTake, ID: 1, Path: path}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		m, fds, err := session.RecvHolder(lysWM)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, fd := range fds {
+			_ = unix.Close(fd)
+		}
+		if m.Op != session.OpReply {
+			continue
+		}
+		if m.Err != "" || len(fds) != 1 {
+			t.Fatalf("the holder took %s with %d fds: %s", path, len(fds), m.Err)
+		}
+		return m
+	}
+}
+
+func TestTheHolderSaysWhetherTheSessionWasActiveForEachTake(t *testing.T) {
+	h, fake, lysWM := holdDevices(t)
+	null, err := session.DeviceOf(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := h.takeOverTheSocket(t, lysWM, os.DevNull); m.Inactive {
+		t.Fatal("a take while the session is active was marked inactive")
+	}
+	if err := h.DevicePaused(null); err != nil {
+		t.Fatal(err)
+	}
+	if m := h.takeOverTheSocket(t, lysWM, os.DevNull); !m.Inactive {
+		t.Fatal("a take of a held device logind paused was marked active")
+	}
+	fd, err := unix.Open(os.DevNull, unix.O_RDWR|unix.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.DeviceResumed(null, fd); err != nil {
+		t.Fatal(err)
+	}
+	if m := h.takeOverTheSocket(t, lysWM, os.DevNull); m.Inactive {
+		t.Fatal("a take of a held device logind resumed was marked inactive")
+	}
+	if err := h.release(h.current, null); err != nil {
+		t.Fatal(err)
+	}
+	fake.SetActive(t, holderSession, false)
+	if m := h.takeOverTheSocket(t, lysWM, os.DevNull); !m.Inactive {
+		t.Fatal("a fresh take from logind while the session is inactive was marked active")
 	}
 }

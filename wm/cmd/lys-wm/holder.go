@@ -24,8 +24,13 @@ type holder struct {
 	lg      *session.Logind
 	current *holderWorker
 	workers map[int]*holderWorker
-	devices map[session.Device]int
+	devices map[session.Device]heldDevice
 	status  int
+}
+
+type heldDevice struct {
+	fd       int
+	inactive bool
 }
 
 type holderWorker struct {
@@ -117,10 +122,9 @@ func (h *holder) handle(w *holderWorker, m session.HolderMsg, fds []int) error {
 			reply.Seat, reply.On = h.lg.Seat(), h.lg.Active()
 		}
 	case session.OpTake:
-		var fd int
-		var d session.Device
-		if fd, d, err = h.take(m.Path); err == nil {
-			out, reply.Major, reply.Minor = []int{fd}, d.Major, d.Minor
+		var taken session.TakenDevice
+		if taken, err = h.take(m.Path); err == nil {
+			out, reply.Major, reply.Minor, reply.Inactive = []int{taken.FD}, taken.Device.Major, taken.Device.Minor, taken.Inactive
 		}
 	case session.OpRelease:
 		err = h.release(w, session.Device{Major: m.Major, Minor: m.Minor})
@@ -164,35 +168,37 @@ func (h *holder) handle(w *holderWorker, m session.HolderMsg, fds []int) error {
 	return session.SendHolder(w.fd, reply, out...)
 }
 
-func (h *holder) take(path string) (int, session.Device, error) {
+func (h *holder) take(path string) (session.TakenDevice, error) {
 	d, err := session.DeviceOf(path)
 	if err != nil {
-		return -1, session.Device{}, err
+		return session.TakenDevice{}, err
 	}
-	fd, cached := h.devices[d]
+	held, cached := h.devices[d]
 	if !cached {
-		if fd, _, err = h.lg.TakeDevice(path); err != nil {
-			return -1, session.Device{}, err
+		taken, err := h.lg.TakeDevice(path)
+		if err != nil {
+			return session.TakenDevice{}, err
 		}
-		h.devices[d] = fd
+		held = heldDevice{fd: taken.FD, inactive: taken.Inactive}
+		h.devices[d] = held
 	}
-	dup, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0)
+	dup, err := unix.FcntlInt(uintptr(held.fd), unix.F_DUPFD_CLOEXEC, 0)
 	if err != nil {
-		return -1, session.Device{}, fmt.Errorf("duplicate %s: %w", path, err)
+		return session.TakenDevice{}, fmt.Errorf("duplicate %s: %w", path, err)
 	}
-	return dup, d, nil
+	return session.TakenDevice{FD: dup, Device: d, Inactive: held.inactive}, nil
 }
 
 func (h *holder) release(w *holderWorker, d session.Device) error {
 	if w != h.current {
 		return nil
 	}
-	fd, ok := h.devices[d]
+	held, ok := h.devices[d]
 	if !ok {
 		return nil
 	}
 	delete(h.devices, d)
-	return errors.Join(unix.Close(fd), h.lg.ReleaseDevice(d))
+	return errors.Join(unix.Close(held.fd), h.lg.ReleaseDevice(d))
 }
 
 func (h *holder) notify(m session.HolderMsg, fds ...int) error {
@@ -206,6 +212,10 @@ func (h *holder) notify(m session.HolderMsg, fds ...int) error {
 }
 
 func (h *holder) DevicePaused(d session.Device) error {
+	if held, cached := h.devices[d]; cached {
+		held.inactive = true
+		h.devices[d] = held
+	}
 	say(h.notify(session.HolderMsg{Op: session.OpPaused, Major: d.Major, Minor: d.Minor}))
 	return nil
 }
@@ -213,8 +223,8 @@ func (h *holder) DevicePaused(d session.Device) error {
 func (h *holder) DeviceResumed(d session.Device, fd int) error {
 	old, cached := h.devices[d]
 	if cached {
-		say(unix.Close(old))
-		h.devices[d] = fd
+		say(unix.Close(old.fd))
+		h.devices[d] = heldDevice{fd: fd}
 	}
 	dup, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0)
 	if err != nil {
@@ -243,7 +253,7 @@ func runHolder(args []string) (int, error) {
 	if err != nil {
 		return 1, err
 	}
-	h := &holder{l: l, workers: map[int]*holderWorker{}, devices: map[session.Device]int{}}
+	h := &holder{l: l, workers: map[int]*holderWorker{}, devices: map[session.Device]heldDevice{}}
 	if _, err := l.AddSignals(func(sig os.Signal) error {
 		if s, ok := sig.(syscall.Signal); ok && h.current != nil {
 			return unix.Kill(h.current.pid, s)

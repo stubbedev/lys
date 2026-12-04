@@ -192,8 +192,8 @@ func rtkitStandingInWithBatch(t *testing.T) (bus string, asked <-chan request) {
 
 type noDevices struct{}
 
-func (noDevices) TakeDevice(path string) (int, session.Device, error) {
-	return -1, session.Device{}, fmt.Errorf("no device for %s in this test: %w", path, unix.EPERM)
+func (noDevices) TakeDevice(path string) (session.TakenDevice, error) {
+	return session.TakenDevice{}, fmt.Errorf("no device for %s in this test: %w", path, unix.EPERM)
 }
 
 func (noDevices) ReleaseDevice(session.Device) error { return nil }

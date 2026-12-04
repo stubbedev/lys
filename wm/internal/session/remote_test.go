@@ -164,3 +164,65 @@ func TestASpawnHearsItsChildsExitAndARefusedOneHearsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+const pausedNode = "/dev/input/paused"
+
+func serveTakes(fd int, takes int) error {
+	for range takes + 1 {
+		m, fds, err := RecvHolder(fd)
+		if err != nil {
+			return err
+		}
+		if err := fdmsg.CloseAll(fds); err != nil {
+			return err
+		}
+		reply := HolderMsg{Op: OpReply, ID: m.ID, Protocol: HolderProtocol, Major: 13, Minor: 64, Inactive: m.Path == pausedNode}
+		if m.Op != OpTake {
+			if err := SendHolder(fd, reply); err != nil {
+				return err
+			}
+			continue
+		}
+		null, err := unix.Open("/dev/null", unix.O_RDONLY|unix.O_CLOEXEC, 0)
+		if err != nil {
+			return err
+		}
+		if err := errors.Join(SendHolder(fd, reply, null), unix.Close(null)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func TestAHoldersTakeSaysWhetherTheSessionWasActive(t *testing.T) {
+	a, b := holderPair(t)
+	l, err := loop.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	served := make(chan error, 1)
+	go func() { served <- serveTakes(b, 2) }()
+	h, err := DialHolder(a, l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		path     string
+		inactive bool
+	}{{"/dev/input/event3", false}, {pausedNode, true}} {
+		taken, err := h.TakeDevice(c.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := unix.Close(taken.FD); err != nil {
+			t.Fatal(err)
+		}
+		if taken.Device != (Device{Major: 13, Minor: 64}) || taken.Inactive != c.inactive {
+			t.Errorf("the holder's take of %s reads as %+v, want device 13:64 inactive %t", c.path, taken, c.inactive)
+		}
+	}
+	if err := waittest.For(t, served, "the fake holder to finish"); err != nil {
+		t.Fatal(err)
+	}
+}

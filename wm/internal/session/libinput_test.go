@@ -21,9 +21,9 @@ import (
 
 type refusingOpener struct{ asked []string }
 
-func (o *refusingOpener) TakeDevice(path string) (int, Device, error) {
+func (o *refusingOpener) TakeDevice(path string) (TakenDevice, error) {
 	o.asked = append(o.asked, path)
-	return -1, Device{}, unix.EPERM
+	return TakenDevice{}, unix.EPERM
 }
 
 func (o *refusingOpener) ReleaseDevice(Device) error { return nil }
@@ -132,15 +132,15 @@ func TestLibinputDeclinesAHeadphoneJack(t *testing.T) {
 }
 
 func TestPlainOpenerNamesTheDeviceItOpened(t *testing.T) {
-	fd, d, err := PlainOpener{}.TakeDevice("/dev/null")
+	taken, err := PlainOpener{}.TakeDevice("/dev/null")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer unix.Close(fd)
-	if d != (Device{Major: 1, Minor: 3}) {
-		t.Fatalf("/dev/null is %+v", d)
+	defer unix.Close(taken.FD)
+	if taken.Device != (Device{Major: 1, Minor: 3}) || taken.Inactive {
+		t.Fatalf("/dev/null is %+v", taken)
 	}
-	if _, _, err := (PlainOpener{}).TakeDevice("/"); err == nil {
+	if _, err := (PlainOpener{}).TakeDevice("/"); err == nil {
 		t.Fatal("a directory was taken as a device")
 	}
 }
@@ -160,21 +160,21 @@ func (o *takeOnceOpener) holds(path string) bool {
 	return o.taken[d]
 }
 
-func (o *takeOnceOpener) TakeDevice(path string) (int, Device, error) {
+func (o *takeOnceOpener) TakeDevice(path string) (TakenDevice, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	d, err := DeviceOf(path)
 	if err != nil {
-		return -1, Device{}, err
+		return TakenDevice{}, err
 	}
 	if o.taken[d] {
-		return -1, Device{}, unix.EBUSY
+		return TakenDevice{}, unix.EBUSY
 	}
-	fd, d, err := PlainOpener{}.TakeDevice(path)
+	t, err := PlainOpener{}.TakeDevice(path)
 	if err == nil {
-		o.taken[d] = true
+		o.taken[t.Device] = true
 	}
-	return fd, d, err
+	return t, err
 }
 
 func (o *takeOnceOpener) ReleaseDevice(d Device) error {
@@ -207,7 +207,7 @@ type blockingOpener struct {
 	released         chan Device
 }
 
-func (o *blockingOpener) TakeDevice(path string) (int, Device, error) {
+func (o *blockingOpener) TakeDevice(path string) (TakenDevice, error) {
 	close(o.entered)
 	<-o.release
 	return PlainOpener{}.TakeDevice(path)
@@ -321,7 +321,7 @@ type staleFirstOpener struct {
 	takes            int
 }
 
-func (o *staleFirstOpener) TakeDevice(path string) (int, Device, error) {
+func (o *staleFirstOpener) TakeDevice(path string) (TakenDevice, error) {
 	o.takes++
 	if o.takes > 1 {
 		return PlainOpener{}.TakeDevice(path)

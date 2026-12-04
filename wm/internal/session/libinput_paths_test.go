@@ -17,9 +17,16 @@ import (
 )
 
 type fakeNodeOpener struct {
-	mu      sync.Mutex
-	refused map[string]bool
-	held    int
+	mu       sync.Mutex
+	refused  map[string]bool
+	held     int
+	inactive bool
+}
+
+func (o *fakeNodeOpener) setActive(active bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.inactive = !active
 }
 
 func (o *fakeNodeOpener) refuse(path string) {
@@ -28,21 +35,21 @@ func (o *fakeNodeOpener) refuse(path string) {
 	o.refused[path] = true
 }
 
-func (o *fakeNodeOpener) TakeDevice(path string) (int, Device, error) {
+func (o *fakeNodeOpener) TakeDevice(path string) (TakenDevice, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.refused[path] {
-		return -1, Device{}, fmt.Errorf("take %s: %w", path, unix.EPERM)
+		return TakenDevice{}, fmt.Errorf("take %s: %w", path, unix.EPERM)
 	}
 	if _, err := os.Stat(path); err != nil {
-		return -1, Device{}, errors.New("session: the holder: " + err.Error())
+		return TakenDevice{}, errors.New("session: the holder: " + err.Error())
 	}
 	fd, err := unix.Open(os.DevNull, unix.O_RDWR|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return -1, Device{}, err
+		return TakenDevice{}, err
 	}
 	o.held++
-	return fd, Device{}, nil
+	return TakenDevice{FD: fd, Inactive: o.inactive}, nil
 }
 
 func (o *fakeNodeOpener) ReleaseDevice(Device) error {
@@ -215,7 +222,7 @@ func fakePathReader(t *testing.T) (*inputReader, *fakePathLibinput, *fakeNodeOpe
 	r.config = DefaultInputConfig()
 	r.fn.config.tapFingers = func(uintptr) int32 { return 0 }
 	opener := &fakeNodeOpener{refused: map[string]bool{}}
-	r.li, r.paths, r.fds, r.ready, r.adding, r.opener = 1, map[string]uintptr{}, map[int32]Device{}, map[string]takenDevice{}, map[string]uint64{}, opener
+	r.li, r.paths, r.fds, r.ready, r.adding, r.readded, r.opener = 1, map[string]uintptr{}, map[int32]Device{}, map[string]takenDevice{}, map[string]uint64{}, map[string]bool{}, opener
 	var err error
 	if r.loop, err = loop.New(); err != nil {
 		t.Fatal(err)
@@ -278,18 +285,25 @@ func kindsOf(records []inputRecord) []recordKind {
 	return kinds
 }
 
-func TestADeviceLibinputRemovesWhileItsSessionPausesStaysListedForTheResume(t *testing.T) {
-	r, l, _ := fakePathReader(t)
+func settle(t *testing.T, r *inputReader) {
+	t.Helper()
+	looptest.RunUntil(t, r.loop, "the devices libinput dropped taken back from the session", func() bool { return len(r.adding) == 0 })
+}
+
+func TestADeviceRevokedAsItsSessionPausesStaysListedSilentlyForTheResume(t *testing.T) {
+	r, l, opener := fakePathReader(t)
 	fakeNode := fakeDevnode(t, "event7")
 	if err := r.add(fakeNode); err != nil {
 		t.Fatal(err)
 	}
 	r.takeRecords()
+	opener.setActive(false)
 	l.drop(fakeNode)
 	r.drain()
+	settle(t, r)
 	records := r.takeRecords()
 	if errs := reportsOf(records); len(errs) != 0 {
-		t.Fatalf("libinput removing a revoked device reported %v, want nothing: logind revokes every input device as its session pauses", errs)
+		t.Fatalf("libinput removing a device revoked as its session paused reported %v, want nothing", errs)
 	}
 	if !slices.Equal(kindsOf(records), []recordKind{deviceRemoved}) {
 		t.Fatalf("the revoke recorded %v, want the device's removal", kindsOf(records))
@@ -297,7 +311,12 @@ func TestADeviceLibinputRemovesWhileItsSessionPausesStaysListedForTheResume(t *t
 	if _, listed := r.paths[fakeNode]; !listed || !slices.Contains(l.listed, fakeNode) {
 		t.Fatalf("after the revoke lys-wm lists %v and libinput %v, want %s kept in both for the resume", r.paths, l.listed, fakeNode)
 	}
+	r.work.Wait()
+	if held := opener.holding(); held != 0 {
+		t.Fatalf("the paused session still holds %d devices after the take that asked it", held)
+	}
 	r.suspend()
+	opener.setActive(true)
 	if err := r.resume(); err != nil {
 		t.Fatal(err)
 	}
@@ -310,6 +329,129 @@ func TestADeviceLibinputRemovesWhileItsSessionPausesStaysListedForTheResume(t *t
 	}
 	if held := l.leaked(); len(held) != 0 {
 		t.Fatalf("devices %v are still referenced after the last removal", held)
+	}
+}
+
+func TestADeviceLibinputDropsWhileItsSessionIsActiveIsReportedAndAddedBackWithAFreshFD(t *testing.T) {
+	r, l, opener := fakePathReader(t)
+	fakeNode := fakeDevnode(t, "event7")
+	if err := r.add(fakeNode); err != nil {
+		t.Fatal(err)
+	}
+	r.takeRecords()
+	l.drop(fakeNode)
+	r.drain()
+	settle(t, r)
+	records := r.takeRecords()
+	errs := reportsOf(records)
+	if len(errs) != 1 || !errors.Is(errs[0], errDropped) || !strings.Contains(errs[0].Error(), fakeNode) || !strings.Contains(errs[0].Error(), "fake mouse at "+fakeNode) {
+		t.Fatalf("libinput dropping a device of an active session reported %v, want one drop naming it", errs)
+	}
+	if !slices.Equal(kindsOf(records), []recordKind{deviceRemoved, deviceAdded}) || l.open(fakeNode) != 1 || !slices.Equal(l.listed, []string{fakeNode}) {
+		t.Fatalf("the drop recorded %v and left %d devices open, libinput listing %v; want the device removed and added back once", kindsOf(records), l.open(fakeNode), l.listed)
+	}
+	l.press(fakeNode)
+	r.drain()
+	if got := inputsOf(r.takeRecords()); !slices.Equal(got, []string{fakeNode}) {
+		t.Fatalf("a key on the device added back delivered from %v, want %s", got, fakeNode)
+	}
+	r.work.Wait()
+	if held := opener.holding(); held != 1 {
+		t.Fatalf("the session holds %d devices, want the fresh take alone", held)
+	}
+	r.remove(fakeNode)
+	r.work.Wait()
+	if held, refs := opener.holding(), l.leaked(); held != 0 || len(refs) != 0 {
+		t.Fatalf("after the removal the session still holds %d devices and libinput devices %v are referenced", held, refs)
+	}
+}
+
+func TestADeviceIsAddedBackOnceUntilTheNextResume(t *testing.T) {
+	r, l, opener := fakePathReader(t)
+	fakeNode := fakeDevnode(t, "event7")
+	if err := r.add(fakeNode); err != nil {
+		t.Fatal(err)
+	}
+	dropAndSettle := func() []error {
+		l.drop(fakeNode)
+		r.drain()
+		settle(t, r)
+		return reportsOf(r.takeRecords())
+	}
+	if errs := dropAndSettle(); len(errs) != 1 || l.open(fakeNode) != 1 {
+		t.Fatalf("the first drop reported %v and left %d open, want it reported and added back", errs, l.open(fakeNode))
+	}
+	opener.setActive(false)
+	if errs := dropAndSettle(); len(errs) != 0 || !slices.Contains(l.listed, fakeNode) {
+		t.Fatalf("a revoke as the session paused after the device was added back reported %v and left libinput listing %v, want it kept silently", errs, l.listed)
+	}
+	r.suspend()
+	opener.setActive(true)
+	if err := r.resume(); err != nil {
+		t.Fatal(err)
+	}
+	r.takeRecords()
+	if errs := dropAndSettle(); len(errs) != 1 || l.open(fakeNode) != 1 {
+		t.Fatalf("a drop after the resume reported %v and left %d open, want it added back again", errs, l.open(fakeNode))
+	}
+	errs := dropAndSettle()
+	if len(errs) != 1 || !errors.Is(errs[0], errDropped) || !strings.Contains(errs[0].Error(), "again") {
+		t.Fatalf("a second drop before a resume reported %v, want one drop saying it was dropped again", errs)
+	}
+	if _, listed := r.paths[fakeNode]; listed || len(l.listed) != 0 || l.open(fakeNode) != 0 {
+		t.Fatalf("after the second drop lys-wm lists %v, libinput %v with %d open; want it in neither until udev adds it", r.paths, l.listed, l.open(fakeNode))
+	}
+	if err := r.add(fakeNode); err != nil {
+		t.Fatal(err)
+	}
+	if errs := dropAndSettle(); len(errs) != 1 || l.open(fakeNode) != 1 {
+		t.Fatalf("a drop after udev added the device again reported %v and left %d open, want it added back", errs, l.open(fakeNode))
+	}
+}
+
+func TestEveryDeviceRevokedBeforeItsSessionGoesInactiveResumesSilently(t *testing.T) {
+	for _, order := range []string{"taken back before the session goes inactive", "the session goes inactive before they are taken back"} {
+		t.Run(order, func(t *testing.T) {
+			r, l, opener := fakePathReader(t)
+			nodes := []string{fakeDevnode(t, "event3"), fakeDevnode(t, "event4"), fakeDevnode(t, "event5")}
+			for _, node := range nodes {
+				if err := r.add(node); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r.takeRecords()
+			opener.setActive(false)
+			for _, node := range nodes {
+				l.drop(node)
+			}
+			r.drain()
+			if order == "taken back before the session goes inactive" {
+				settle(t, r)
+				r.suspend()
+			} else {
+				r.suspend()
+				settle(t, r)
+			}
+			opener.setActive(true)
+			records := resumeLaterAndWait(t, r)
+			if errs := reportsOf(records); len(errs) != 0 || r.suspended {
+				t.Fatalf("a VT switch away and back reported %v and left input suspended %t", errs, r.suspended)
+			}
+			for _, node := range nodes {
+				if l.open(node) != 1 {
+					t.Fatalf("after the VT switch %d devices are open at %s, want 1", l.open(node), node)
+				}
+				l.press(node)
+			}
+			r.drain()
+			if got := inputsOf(r.takeRecords()); !slices.Equal(got, nodes) {
+				t.Fatalf("keys after the VT switch came from %v, want %v", got, nodes)
+			}
+			r.work.Wait()
+			if held := opener.holding(); held != len(nodes) {
+				t.Fatalf("the session holds %d devices after the VT switch, want %d", held, len(nodes))
+			}
+		})
 	}
 }
 

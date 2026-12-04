@@ -32,7 +32,7 @@ type card struct {
 
 type broker interface {
 	Seat() string
-	TakeDevice(path string) (int, session.Device, error)
+	TakeDevice(path string) (session.TakenDevice, error)
 	ReleaseDevice(d session.Device) error
 	InhibitLidSwitch() (*os.File, error)
 	LidClosed() (bool, error)
@@ -234,11 +234,11 @@ func (n *native) primary() *card {
 }
 
 func (n *native) add(g gpuCard) error {
-	fd, device, err := n.logind.TakeDevice(g.udev.Devnode)
+	taken, err := n.logind.TakeDevice(g.udev.Devnode)
 	if err != nil {
 		return err
 	}
-	c := &card{name: g.name, device: device, dev: kdrm.FromFD(fd, g.udev.Devnode)}
+	c := &card{name: g.name, device: taken.Device, dev: kdrm.FromFD(taken.FD, g.udev.Devnode)}
 	if len(n.cards) == 0 {
 		if c.backend, err = drmbackend.New(n.l, c.dev, n.drmOptions()); err == nil && n.renderer == drmbackend.Lavapipe {
 			fmt.Fprintf(os.Stderr, "lys-wm: %s's frames are drawn on the CPU by %s, as --renderer lavapipe asks, into buffers %s allocates\n", g.name, deviceName(c.backend.Renderer()), g.name)
@@ -250,7 +250,7 @@ func (n *native) add(g gpuCard) error {
 		}
 	}
 	if err != nil {
-		return errors.Join(fmt.Errorf("drm: %s: %w", g.name, err), c.dev.Close(), n.logind.ReleaseDevice(device))
+		return errors.Join(fmt.Errorf("drm: %s: %w", g.name, err), c.dev.Close(), n.logind.ReleaseDevice(taken.Device))
 	}
 	n.cards = append(n.cards, c)
 	return nil

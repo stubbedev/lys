@@ -108,11 +108,20 @@ func TestLogindSession(t *testing.T) {
 	if !lg.Active() || lg.Seat() != string(logindtest.Seat) {
 		t.Fatalf("active %v on seat %q", lg.Active(), lg.Seat())
 	}
-	fd, dev, err := lg.TakeDevice(os.DevNull)
-	if err != nil || fd < 0 || dev != null {
-		t.Fatalf("TakeDevice: %d %+v %v", fd, dev, err)
+	taken, err := lg.TakeDevice(os.DevNull)
+	if err != nil || taken.FD < 0 || taken.Device != null || taken.Inactive {
+		t.Fatalf("TakeDevice in an active session: %+v %v", taken, err)
 	}
-	if err := errors.Join(unix.Close(fd), lg.ReleaseDevice(dev), lg.SwitchTo(2)); err != nil {
+	if err := errors.Join(unix.Close(taken.FD), lg.ReleaseDevice(taken.Device)); err != nil {
+		t.Fatal(err)
+	}
+	fake.SetActive(t, own, false)
+	paused, err := lg.TakeDevice(os.DevNull)
+	if err != nil || !paused.Inactive {
+		t.Fatalf("TakeDevice in an inactive session: %+v %v, want it marked inactive", paused, err)
+	}
+	fake.SetActive(t, own, true)
+	if err := errors.Join(unix.Close(paused.FD), lg.ReleaseDevice(paused.Device), lg.SwitchTo(2)); err != nil {
 		t.Fatal(err)
 	}
 	inhibitor, err := lg.InhibitLidSwitch()
@@ -127,7 +136,7 @@ func TestLogindSession(t *testing.T) {
 	if err := lg.SwitchTo(0); err == nil {
 		t.Fatal("a refused VT switch succeeded")
 	}
-	if _, _, err := lg.TakeDevice("/"); err == nil {
+	if _, err := lg.TakeDevice("/"); err == nil {
 		t.Fatal("a directory was taken as a device")
 	}
 	forger := fake.Bus.Conn(t)
@@ -145,15 +154,15 @@ func TestLogindSession(t *testing.T) {
 	fake.SetActive(t, own, false)
 	fake.PrepareForSleep(t, true)
 	fake.PrepareForSleep(t, false)
-	waittest.Until(t, func() bool { return len(ev.seen()) == 6 }, "the signals")
-	if got := ev.seen(); !slices.Equal(got, []string{"paused", "paused", "resumed", "inactive", "sleep", "wake"}) {
+	waittest.Until(t, func() bool { return len(ev.seen()) == 8 }, "the signals")
+	if got := ev.seen(); !slices.Equal(got, []string{"inactive", "active", "paused", "paused", "resumed", "inactive", "sleep", "wake"}) {
 		t.Fatalf("events %v", got)
 	}
 	waittest.Until(t, func() bool { return len(fake.CallsTo("Session.PauseDeviceComplete")) == 1 }, "the pause acknowledged")
 	if err := lg.Close(); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"Manager.GetSession", "Session.TakeControl", "Session.TakeDevice", "Session.ReleaseDevice", "Seat.SwitchTo", "Manager.Inhibit", "Seat.SwitchTo", "Session.PauseDeviceComplete", "Session.ReleaseControl"}
+	want := []string{"Manager.GetSession", "Session.TakeControl", "Session.TakeDevice", "Session.ReleaseDevice", "Session.TakeDevice", "Session.ReleaseDevice", "Seat.SwitchTo", "Manager.Inhibit", "Seat.SwitchTo", "Session.PauseDeviceComplete", "Session.ReleaseControl"}
 	if got := fake.Methods(); !slices.Equal(got, want) {
 		t.Fatalf("logind saw %v, want %v", got, want)
 	}

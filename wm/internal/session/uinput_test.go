@@ -456,8 +456,15 @@ func newVirtualTouchpad(t *testing.T) *virtualDevice {
 }
 
 type holderOpener struct {
-	mu   sync.Mutex
-	held map[Device]int
+	mu       sync.Mutex
+	held     map[Device]int
+	inactive bool
+}
+
+func (o *holderOpener) setActive(active bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.inactive = !active
 }
 
 func newHolderOpener(t *testing.T) *holderOpener {
@@ -472,25 +479,38 @@ func newHolderOpener(t *testing.T) *holderOpener {
 	return o
 }
 
-func (o *holderOpener) TakeDevice(path string) (int, Device, error) {
+func (o *holderOpener) TakeDevice(path string) (TakenDevice, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	d, err := DeviceOf(path)
 	if err != nil {
-		return -1, Device{}, err
+		return TakenDevice{}, err
+	}
+	if o.inactive {
+		t, err := PlainOpener{}.TakeDevice(path)
+		if err != nil {
+			return TakenDevice{}, err
+		}
+		if err := ioctl(uintptr(t.FD), evdevRevoke, 0); err != nil {
+			return TakenDevice{}, errors.Join(fmt.Errorf("revoke %s as a paused session's take: %w", path, err), unix.Close(t.FD))
+		}
+		t.Inactive = true
+		return t, nil
 	}
 	fd, held := o.held[d]
 	if !held {
-		if fd, _, err = (PlainOpener{}).TakeDevice(path); err != nil {
-			return -1, Device{}, err
+		t, err := PlainOpener{}.TakeDevice(path)
+		if err != nil {
+			return TakenDevice{}, err
 		}
+		fd = t.FD
 		o.held[d] = fd
 	}
 	dup, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0)
 	if err != nil {
-		return -1, Device{}, fmt.Errorf("duplicate %s: %w", path, err)
+		return TakenDevice{}, fmt.Errorf("duplicate %s: %w", path, err)
 	}
-	return dup, d, nil
+	return TakenDevice{FD: dup, Device: d}, nil
 }
 
 func (o *holderOpener) ReleaseDevice(d Device) error {
@@ -580,11 +600,13 @@ func TestAMouseRevokedAsItsSessionPausesComesBackOnTheResume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	opener.setActive(false)
 	if err := opener.ReleaseDevice(d); err != nil {
 		t.Fatal(err)
 	}
 	looptest.RunUntil(t, in.loop, "the revoked mouse's DeviceRemoved", func() bool { return len(rec.removed) == 1 })
 	in.Suspend()
+	opener.setActive(true)
 	in.ResumeLater()
 	looptest.RunUntil(t, in.loop, "the mouse's DeviceAdded after the resume", func() bool { return len(rec.added) == 2 })
 	mouse.emit(t, [3]int32{evKey, btnLeft, 1})
@@ -613,4 +635,35 @@ func TestAMouseRemovedAfterALibinputResumeLeavesLibinput(t *testing.T) {
 	if !slices.Equal(rec.added, []string{virtualMouse, virtualMouse}) {
 		t.Fatalf("added %v, want the mouse once before and once after the resume", rec.added)
 	}
+}
+
+func TestAMouseRevokedWhileItsSessionIsActiveIsReportedAndClicksAgain(t *testing.T) {
+	mouse := newVirtualMouse(t)
+	opener := newHolderOpener(t)
+	var drops []error
+	in := libinputReporting(t, opener, func(err error) {
+		if !errors.Is(err, errDropped) {
+			t.Errorf("revoking the mouse reported %v", err)
+			return
+		}
+		drops = append(drops, err)
+	})
+	rec := &dockRecorder{}
+	in.Start(rec)
+	in.AddLater(mouse.node)
+	looptest.RunUntil(t, in.loop, "the mouse's DeviceAdded", func() bool { return len(rec.added) == 1 })
+	d, err := DeviceOf(mouse.node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := opener.ReleaseDevice(d); err != nil {
+		t.Fatal(err)
+	}
+	looptest.RunUntil(t, in.loop, "the mouse added back after the revoke", func() bool { return len(rec.added) == 2 && len(drops) > 0 })
+	if len(drops) != 1 || !strings.Contains(drops[0].Error(), mouse.node) || !strings.Contains(drops[0].Error(), virtualMouse) || !slices.Equal(rec.removed, []string{virtualMouse}) {
+		t.Fatalf("revoking the mouse of an active session reported %v and removed %v, want one drop naming %q at %s", drops, rec.removed, virtualMouse, mouse.node)
+	}
+	mouse.emit(t, [3]int32{evKey, btnLeft, 1})
+	mouse.emit(t, [3]int32{evKey, btnLeft, 0})
+	looptest.RunUntil(t, in.loop, "a click on the mouse added back", func() bool { return len(rec.pressed) > 0 })
 }

@@ -148,16 +148,16 @@ func (lg *Logind) handle(e logind.Event) error {
 	return nil
 }
 
-func (lg *Logind) TakeDevice(path string) (int, Device, error) {
+func (lg *Logind) TakeDevice(path string) (TakenDevice, error) {
 	d, err := DeviceOf(path)
 	if err != nil {
-		return -1, Device{}, err
+		return TakenDevice{}, err
 	}
-	fd, _, err := lg.session.TakeDevice(context.Background(), d)
+	fd, inactive, err := lg.session.TakeDevice(context.Background(), d)
 	if err != nil {
-		return -1, Device{}, fmt.Errorf("session: take %s: %w", path, err)
+		return TakenDevice{}, fmt.Errorf("session: take %s: %w", path, err)
 	}
-	return fd, d, nil
+	return TakenDevice{FD: fd, Device: d, Inactive: inactive}, nil
 }
 
 func (lg *Logind) DeferPauses() {

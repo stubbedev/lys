@@ -27,16 +27,16 @@ const (
 
 type grabbingOpener struct{ Opener }
 
-func (o grabbingOpener) TakeDevice(path string) (int, Device, error) {
-	fd, d, err := o.Opener.TakeDevice(path)
+func (o grabbingOpener) TakeDevice(path string) (TakenDevice, error) {
+	t, err := o.Opener.TakeDevice(path)
 	if err != nil {
-		return fd, d, err
+		return t, err
 	}
-	if err := ioctl(uintptr(fd), evdevGrab, 1); err != nil {
-		_ = unix.Close(fd)
-		return -1, Device{}, fmt.Errorf("grab %s: %w", path, err)
+	if err := ioctl(uintptr(t.FD), evdevGrab, 1); err != nil {
+		_ = unix.Close(t.FD)
+		return TakenDevice{}, fmt.Errorf("grab %s: %w", path, err)
 	}
-	return fd, d, nil
+	return t, nil
 }
 
 func newBurstKeyboard(t *testing.T) *virtualDevice {
