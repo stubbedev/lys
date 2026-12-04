@@ -74,7 +74,10 @@ func (hs *harness) untilDrawn(t *testing.T, page int) {
 }
 
 // A multi-page PDF shows whole in Quick Look: every page laid out one
-// under another, drawn as it scrolls near and not before.
+// under another, drawn once it scrolls into view. Which pages draw
+// ahead of the view, and which stay paper, the preview's own tests pin:
+// at the size Quick Look opens at, all three of these pages lie within
+// a screen of the first.
 func TestQuicklookScrollsThroughAWholeDocument(t *testing.T) {
 	hs := newHarness(t, "")
 	readDocuments(t, hs)
@@ -85,12 +88,6 @@ func TestQuicklookScrollsThroughAWholeDocument(t *testing.T) {
 	hs.do(func() { shown, pages = hs.c.ui.ql.View().Renderer(), hs.c.ui.ql.View().Pages() })
 	if shown != preview.Document || pages != 3 {
 		t.Fatalf("Quick Look shows reading.pdf as %v with %d pages, want its 3 pages", shown, pages)
-	}
-	hs.untilDrawn(t, 1)
-	var early bool
-	hs.do(func() { early = hs.c.ui.ql.View().PageDrawn(2) })
-	if early {
-		t.Error("the last page drew before it scrolled near")
 	}
 	var scroll *widget.Scroll
 	var slots []*widget.Image
