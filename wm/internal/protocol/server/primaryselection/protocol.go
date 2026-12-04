@@ -189,6 +189,9 @@ func (obj *ZwpPrimarySelectionDeviceV1) SendDataOffer(h ZwpPrimarySelectionOffer
 	if h == nil {
 		return nil, wire.NoHandler(ZwpPrimarySelectionOfferV1Interface)
 	}
+	if obj.object.Removed() {
+		return DroppedZwpPrimarySelectionOfferV1(obj.object.Peer(), obj.object.Version(), h)
+	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {
 		return nil, err
@@ -285,6 +288,15 @@ func NewZwpPrimarySelectionOfferV1(p wire.Peer, id wire.ObjectID, version uint32
 	return CreateZwpPrimarySelectionOfferV1(p, id, version, func(*ZwpPrimarySelectionOfferV1) (ZwpPrimarySelectionOfferV1Handler, error) {
 		return h, nil
 	})
+}
+
+func DroppedZwpPrimarySelectionOfferV1(p wire.Peer, version uint32, h ZwpPrimarySelectionOfferV1Handler) (*ZwpPrimarySelectionOfferV1, error) {
+	object, err := wire.NewObject(p, 0, version, ZwpPrimarySelectionOfferV1Interface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &ZwpPrimarySelectionOfferV1{object: object, handler: h}, nil
 }
 
 func (obj *ZwpPrimarySelectionOfferV1) Dispatch(msg *wire.Message) error {

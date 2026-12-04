@@ -34,7 +34,7 @@ type ClientState struct {
 	FD        int
 	PID       int32
 	LastID    uint32
-	TempFirst uint32
+	Temps     uint32
 	Inert     []InertObject
 	Stream    []byte
 	StreamFDs []int
@@ -174,7 +174,7 @@ func (d *Display) Resume() error {
 
 func (s *Stream) Temp() wire.ObjectID {
 	id := s.next
-	s.next++
+	s.next--
 	return id
 }
 
@@ -386,8 +386,7 @@ func (d *Display) Snapshot(t *handover.FDs, skip func(*Client) bool) (*State, ma
 }
 
 func (c *Client) snapshot(t *handover.FDs) (ClientState, error) {
-	s := &Stream{c: c, conn: wire.NewRecorder(), next: c.lastID + 1, bound: map[*wire.Interface]wire.ObjectID{}, inert: map[wire.ObjectID]struct{}{}, renames: map[*record]wire.ObjectID{}, emitted: map[wire.ObjectID]bool{}}
-	first := s.next
+	s := &Stream{c: c, conn: wire.NewRecorder(), next: wire.LastServerID, bound: map[*wire.Interface]wire.ObjectID{}, inert: map[wire.ObjectID]struct{}{}, renames: map[*record]wire.ObjectID{}, emitted: map[wire.ObjectID]bool{}}
 	s.markInert()
 	for _, f := range c.display.prepare {
 		if err := f(c, s); err != nil {
@@ -407,6 +406,9 @@ func (c *Client) snapshot(t *handover.FDs) (ClientState, error) {
 			return ClientState{}, err
 		}
 	}
+	if s.next <= c.lastID {
+		return ClientState{}, fmt.Errorf("server: %d temporary objects reach the server ids up to %d the client holds", wire.LastServerID-s.next, c.lastID)
+	}
 	stream, streamFDs := s.conn.Recorded()
 	in, inFDs, out, outFDs := c.conn.Pending()
 	retire := wire.NewRecorder()
@@ -420,7 +422,7 @@ func (c *Client) snapshot(t *handover.FDs) (ClientState, error) {
 	}
 	extra, extraFDs := retire.Recorded()
 	cs := ClientState{
-		FD: t.Add(c.conn.FD()), PID: c.creds.PID, LastID: uint32(s.next - 1), TempFirst: uint32(first),
+		FD: t.Add(c.conn.FD()), PID: c.creds.PID, LastID: uint32(c.lastID), Temps: uint32(wire.LastServerID - s.next),
 		Stream: stream, StreamFDs: t.AddOwned(streamFDs), In: in, InFDs: t.AddAll(inFDs),
 		Out: append(out, extra...), OutFDs: t.AddAll(append(outFDs, extraFDs...)),
 	}
@@ -550,7 +552,7 @@ func (d *Display) Restore(st *State, t *handover.FDs) (func() error, error) {
 		if d.restored.failed != nil {
 			return nil, d.restored.failed
 		}
-		if err := c.dropTemps(wire.ObjectID(cs.TempFirst), wire.ObjectID(cs.LastID)); err != nil {
+		if err := c.dropTemps(wire.LastServerID - wire.ObjectID(cs.Temps)); err != nil {
 			return nil, err
 		}
 		c.restoring = false
@@ -597,13 +599,13 @@ func (d *Display) Restore(st *State, t *handover.FDs) (func() error, error) {
 	}, nil
 }
 
-func (c *Client) dropTemps(first, last wire.ObjectID) error {
+func (c *Client) dropTemps(floor wire.ObjectID) error {
 	c.registries = slices.DeleteFunc(c.registries, func(r *sw.WlRegistry) bool {
-		return r.Base().ID() >= first && r.Base().ID() <= last
+		return r.Base().ID() > floor
 	})
 	var errs []error
 	for _, id := range slices.Sorted(maps.Keys(c.objects)) {
-		if id >= first && id <= last {
+		if id > floor {
 			r := c.objects[id]
 			r.Base().MarkRemoved()
 			errs = append(errs, c.runHooks(id)...)

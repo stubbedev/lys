@@ -212,6 +212,9 @@ func (obj *ExtDataControlDeviceV1) SendDataOffer(h ExtDataControlOfferV1Handler)
 	if h == nil {
 		return nil, wire.NoHandler(ExtDataControlOfferV1Interface)
 	}
+	if obj.object.Removed() {
+		return DroppedExtDataControlOfferV1(obj.object.Peer(), obj.object.Version(), h)
+	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {
 		return nil, err
@@ -457,6 +460,15 @@ func NewExtDataControlOfferV1(p wire.Peer, id wire.ObjectID, version uint32, h E
 	return CreateExtDataControlOfferV1(p, id, version, func(*ExtDataControlOfferV1) (ExtDataControlOfferV1Handler, error) {
 		return h, nil
 	})
+}
+
+func DroppedExtDataControlOfferV1(p wire.Peer, version uint32, h ExtDataControlOfferV1Handler) (*ExtDataControlOfferV1, error) {
+	object, err := wire.NewObject(p, 0, version, ExtDataControlOfferV1Interface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &ExtDataControlOfferV1{object: object, handler: h}, nil
 }
 
 func (obj *ExtDataControlOfferV1) Dispatch(msg *wire.Message) error {

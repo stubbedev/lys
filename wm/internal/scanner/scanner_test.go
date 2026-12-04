@@ -507,6 +507,45 @@ func TestEventCreatesObject(t *testing.T) {
 	}
 }
 
+func TestAnEventToARemovedObjectCreatesNoID(t *testing.T) {
+	server, client := connect(t)
+	dd := &dataDevice{offers: &dataOffer{}}
+	clientDev, err := cw.NewWlDataDevice(client, 3, dd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srvDev, err := sw.NewWlDataDevice(server, clientDev.Base().ID(), 3, struct{ sw.WlDataDeviceHandler }{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone, err := sw.NewWlDataDevice(server, clientDev.Base().ID()+1, 3, struct{ sw.WlDataDeviceHandler }{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone.Base().MarkRemoved()
+	next := server.next
+	dropped, err := gone.SendDataOffer(struct{ sw.WlDataOfferHandler }{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if server.next != next || !dropped.Base().Removed() || dropped.Base().ID() != 0 {
+		t.Fatalf("an offer to a removed device took id %d (allocator at %#x, was %#x), removed %v", dropped.Base().ID(), uint32(server.next), uint32(next), dropped.Base().Removed())
+	}
+	if err := dropped.SendOffer("text/plain"); err != nil {
+		t.Fatal(err)
+	}
+	offer, err := srvDev.SendDataOffer(struct{ sw.WlDataOfferHandler }{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := deliver(t, server, client); err != nil {
+		t.Fatal(err)
+	}
+	if offer.Base().ID() != next+1 || dd.offer == nil || dd.offer.Base().ID() != offer.Base().ID() || len(dd.offers.mimes) != 0 {
+		t.Fatalf("the next offer has id %#x, want %#x right after the last one sent; the client saw %v with mimes %v", uint32(offer.Base().ID()), uint32(next+1), dd.offer, dd.offers.mimes)
+	}
+}
+
 func TestVersionChecks(t *testing.T) {
 	s := newSession(t, 4)
 	clientSurf, err := s.clientComp.CreateSurface(&clientSurface{})

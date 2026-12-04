@@ -916,6 +916,14 @@ none of this runs. [Upgrade](./guide/upgrade) is the user guide.
   `server/testdata/handover-policy.txt` classifies every request of every
   protocol and a test fails on an unclassified one. Surfaces and buffers are
   written from their state (`surface/handover.go`).
+- **Server ids stay in sequence**: libwayland takes a server-allocated id
+  only as the next one it has not seen, or one its client freed. The
+  objects the replay needs only for itself take ids counted down from the top
+  of the server range and are dropped after it, so the new compositor goes on
+  from the last id the client saw. For the same reason an event that would
+  create an object on an object already gone allocates no id: the generated
+  `Send` returns an object born removed (`Dropped…`), everything sent to it is
+  dropped, and a destroy hook set on it runs from the loop.
 - **The seat moves with the session**: the requests replay before the new
   compositor's input devices appear, since those arrive on the loop after
   it starts. The handover state therefore carries the capabilities the seat

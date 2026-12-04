@@ -379,6 +379,22 @@ func (g *gen) object(i *iface) {
 		g.printf("\tid, err := p.NewID()\n\tif err != nil {\n\t\treturn nil, err\n\t}\n")
 	}
 	g.printf("\treturn Create%s(p, id, version%s)\n}\n", i.goName, g.constantHandler(i, "h"))
+	if g.s == serverSide && i.byEvent {
+		g.dropped(i)
+	}
+}
+
+func (g *gen) dropped(i *iface) {
+	g.declare("Dropped" + i.goName)
+	params := []string{"p wire.Peer", "version uint32"}
+	fields := "object: object"
+	if g.hasHandler(i) {
+		params = append(params, "h "+i.goName+"Handler")
+		fields += ", handler: h"
+	}
+	g.printf("\nfunc Dropped%s(%s) (*%s, error) {\n", i.goName, strings.Join(params, ", "), i.goName)
+	g.printf("\tobject, err := wire.NewObject(p, 0, version, %sInterface)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n", i.goName)
+	g.printf("\tobject.MarkRemoved()\n\treturn &%s{%s}, nil\n}\n", i.goName, fields)
 }
 
 func (g *gen) constantHandler(i *iface, h string) string {
@@ -522,6 +538,13 @@ func (g *gen) send(i *iface, m *message) {
 	if creates {
 		if g.hasHandler(child.iface) {
 			g.printf("\tif h == nil {\n\t\treturn nil, wire.NoHandler(%s)\n\t}\n", g.qualify(child.iface.proto, child.iface.goName+"Interface"))
+		}
+		if g.s == serverSide {
+			handler := ""
+			if g.hasHandler(child.iface) {
+				handler = ", h"
+			}
+			g.printf("\tif obj.object.Removed() {\n\t\treturn %s(obj.object.Peer(), obj.object.Version()%s)\n\t}\n", g.qualify(child.iface.proto, "Dropped"+child.iface.goName), handler)
 		}
 		g.printf("\tchildID, err := obj.object.Peer().NewID()\n\tif err != nil {\n\t\treturn nil, err\n\t}\n")
 		g.printf("\tchild, err := %s(obj.object.Peer(), childID, obj.object.Version()%s)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n", g.qualify(child.iface.proto, "Create"+child.iface.goName), g.constantHandler(child.iface, "h"))

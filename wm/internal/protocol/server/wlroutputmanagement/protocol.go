@@ -96,6 +96,9 @@ func (obj *ZwlrOutputManagerV1) SendHead(h ZwlrOutputHeadV1Handler) (*ZwlrOutput
 	if h == nil {
 		return nil, wire.NoHandler(ZwlrOutputHeadV1Interface)
 	}
+	if obj.object.Removed() {
+		return DroppedZwlrOutputHeadV1(obj.object.Peer(), obj.object.Version(), h)
+	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {
 		return nil, err
@@ -225,6 +228,15 @@ func NewZwlrOutputHeadV1(p wire.Peer, id wire.ObjectID, version uint32, h ZwlrOu
 	})
 }
 
+func DroppedZwlrOutputHeadV1(p wire.Peer, version uint32, h ZwlrOutputHeadV1Handler) (*ZwlrOutputHeadV1, error) {
+	object, err := wire.NewObject(p, 0, version, ZwlrOutputHeadV1Interface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &ZwlrOutputHeadV1{object: object, handler: h}, nil
+}
+
 func (obj *ZwlrOutputHeadV1) Dispatch(msg *wire.Message) error {
 	switch obj.object.Expect(msg, ZwlrOutputHeadV1Interface.Requests) {
 	case 0:
@@ -270,6 +282,9 @@ func (obj *ZwlrOutputHeadV1) SendPhysicalSize(width int32, height int32) error {
 func (obj *ZwlrOutputHeadV1) SendMode(h ZwlrOutputModeV1Handler) (*ZwlrOutputModeV1, error) {
 	if h == nil {
 		return nil, wire.NoHandler(ZwlrOutputModeV1Interface)
+	}
+	if obj.object.Removed() {
+		return DroppedZwlrOutputModeV1(obj.object.Peer(), obj.object.Version(), h)
 	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {
@@ -458,6 +473,15 @@ func NewZwlrOutputModeV1(p wire.Peer, id wire.ObjectID, version uint32, h ZwlrOu
 	return CreateZwlrOutputModeV1(p, id, version, func(*ZwlrOutputModeV1) (ZwlrOutputModeV1Handler, error) {
 		return h, nil
 	})
+}
+
+func DroppedZwlrOutputModeV1(p wire.Peer, version uint32, h ZwlrOutputModeV1Handler) (*ZwlrOutputModeV1, error) {
+	object, err := wire.NewObject(p, 0, version, ZwlrOutputModeV1Interface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &ZwlrOutputModeV1{object: object, handler: h}, nil
 }
 
 func (obj *ZwlrOutputModeV1) Dispatch(msg *wire.Message) error {

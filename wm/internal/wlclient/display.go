@@ -24,6 +24,7 @@ type Display struct {
 	deleted map[wire.ObjectID]struct{}
 	free    []wire.ObjectID
 	next    wire.ObjectID
+	served  wire.ObjectID
 	display *wayland.WlDisplay
 }
 
@@ -92,6 +93,14 @@ func (d *Display) Add(r wire.Resource) error {
 	if prev, ok := d.objects[id]; ok {
 		if _, dead := prev.(*zombie); !dead || !id.ServerSide() {
 			return fmt.Errorf("wlclient: add %s@%d: id in use: %w", r.Base().Interface().Name, id, wire.ErrInvalidNewID)
+		}
+	}
+	if id.ServerSide() {
+		switch next := wire.FirstServerID + d.served; {
+		case id > next:
+			return fmt.Errorf("wlclient: add %s@%d: server ids come in sequence, the next new one is %d: %w", r.Base().Interface().Name, id, next, wire.ErrInvalidNewID)
+		case id == next:
+			d.served++
 		}
 	}
 	d.objects[id] = r

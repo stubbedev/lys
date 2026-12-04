@@ -849,6 +849,15 @@ func NewWlBuffer(p wire.Peer, id wire.ObjectID, version uint32, h WlBufferHandle
 	})
 }
 
+func DroppedWlBuffer(p wire.Peer, version uint32, h WlBufferHandler) (*WlBuffer, error) {
+	object, err := wire.NewObject(p, 0, version, WlBufferInterface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &WlBuffer{object: object, handler: h}, nil
+}
+
 func (obj *WlBuffer) Dispatch(msg *wire.Message) error {
 	switch obj.object.Expect(msg, WlBufferInterface.Requests) {
 	case 0:
@@ -956,6 +965,15 @@ func NewWlDataOffer(p wire.Peer, id wire.ObjectID, version uint32, h WlDataOffer
 	return CreateWlDataOffer(p, id, version, func(*WlDataOffer) (WlDataOfferHandler, error) {
 		return h, nil
 	})
+}
+
+func DroppedWlDataOffer(p wire.Peer, version uint32, h WlDataOfferHandler) (*WlDataOffer, error) {
+	object, err := wire.NewObject(p, 0, version, WlDataOfferInterface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &WlDataOffer{object: object, handler: h}, nil
 }
 
 func (obj *WlDataOffer) Dispatch(msg *wire.Message) error {
@@ -1334,6 +1352,9 @@ func (obj *WlDataDevice) Dispatch(msg *wire.Message) error {
 func (obj *WlDataDevice) SendDataOffer(h WlDataOfferHandler) (*WlDataOffer, error) {
 	if h == nil {
 		return nil, wire.NoHandler(WlDataOfferInterface)
+	}
+	if obj.object.Removed() {
+		return DroppedWlDataOffer(obj.object.Peer(), obj.object.Version(), h)
 	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {

@@ -68,6 +68,7 @@ type iface struct {
 	events   []*message
 	enums    []*enum
 	proto    *protocol
+	byEvent  bool
 }
 
 type message struct {
@@ -389,6 +390,15 @@ func resolve(protocols []*protocol) error {
 	}
 	if err := errors.Join(errs...); err != nil {
 		return err
+	}
+	for _, p := range protocols {
+		for _, i := range p.interfaces {
+			for _, m := range i.events {
+				if child := newIDArg(m); child != nil && child.iface != nil {
+					child.iface.byEvent = true
+				}
+			}
+		}
 	}
 	return checkImportCycles(protocols)
 }

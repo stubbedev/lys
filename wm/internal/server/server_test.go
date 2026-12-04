@@ -623,6 +623,40 @@ func TestDestroyHooksRunOnDestructorAndDisconnect(t *testing.T) {
 
 type releasable struct{ sw.WlCompositorHandler }
 
+func TestADestroyHookOnARemovedObjectRunsOnceAndOutlivesNoID(t *testing.T) {
+	h := start(t)
+	var comps []*sw.WlCompositor
+	h.on(func() {
+		if _, err := h.disp.AddGlobal(sw.WlCompositorInterface, 6, func(c *Client, id wire.ObjectID, version uint32) error {
+			comp, err := sw.NewWlCompositor(c, id, version, releasable{})
+			comps = append(comps, comp)
+			return err
+		}); err != nil {
+			t.Error(err)
+		}
+	})
+	d := h.connect()
+	first := bindCompositors(t, h, d, 1)[0]
+	ran := 0
+	h.on(func() {
+		if err := h.disp.clients[0].Remove(first.Base().ID()); err != nil {
+			t.Error(err)
+		}
+		OnDestroy(comps[0], func() error {
+			ran++
+			return nil
+		})
+	})
+	if err := d.Roundtrip(); err != nil {
+		t.Fatal(err)
+	}
+	h.on(func() {
+		if _, held := h.disp.clients[0].hooks[comps[0].Base().ID()]; held || ran != 1 {
+			t.Errorf("a hook on a removed object ran %d times and is held for its id: %v; want it run once and not held", ran, held)
+		}
+	})
+}
+
 func TestFailingDestroyHooksAreReported(t *testing.T) {
 	h := start(t)
 	broken := errors.New("hook failed")

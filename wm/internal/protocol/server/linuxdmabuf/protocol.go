@@ -304,6 +304,9 @@ func (obj *ZwpLinuxBufferParamsV1) SendCreated(h wayland.WlBufferHandler) (*wayl
 	if h == nil {
 		return nil, wire.NoHandler(wayland.WlBufferInterface)
 	}
+	if obj.object.Removed() {
+		return wayland.DroppedWlBuffer(obj.object.Peer(), obj.object.Version(), h)
+	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {
 		return nil, err

@@ -83,6 +83,9 @@ func (obj *ZwlrForeignToplevelManagerV1) SendToplevel(h ZwlrForeignToplevelHandl
 	if h == nil {
 		return nil, wire.NoHandler(ZwlrForeignToplevelHandleV1Interface)
 	}
+	if obj.object.Removed() {
+		return DroppedZwlrForeignToplevelHandleV1(obj.object.Peer(), obj.object.Version(), h)
+	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {
 		return nil, err
@@ -231,6 +234,15 @@ func NewZwlrForeignToplevelHandleV1(p wire.Peer, id wire.ObjectID, version uint3
 	return CreateZwlrForeignToplevelHandleV1(p, id, version, func(*ZwlrForeignToplevelHandleV1) (ZwlrForeignToplevelHandleV1Handler, error) {
 		return h, nil
 	})
+}
+
+func DroppedZwlrForeignToplevelHandleV1(p wire.Peer, version uint32, h ZwlrForeignToplevelHandleV1Handler) (*ZwlrForeignToplevelHandleV1, error) {
+	object, err := wire.NewObject(p, 0, version, ZwlrForeignToplevelHandleV1Interface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &ZwlrForeignToplevelHandleV1{object: object, handler: h}, nil
 }
 
 func (obj *ZwlrForeignToplevelHandleV1) Dispatch(msg *wire.Message) error {

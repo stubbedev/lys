@@ -80,6 +80,13 @@ func (d *Display) addClient(fd int, context *SecurityContext) (*Client, error) {
 
 func OnDestroy(r wire.Resource, f func() error) {
 	c := clientOf(r)
+	if r.Base().Removed() {
+		name := r.Base().Interface().Name
+		c.display.loop.Hand("the destroy hook of a removed "+name, func() error {
+			return c.settle("destroy a removed "+name+" of", []error{f()})
+		})
+		return
+	}
 	id := r.Base().ID()
 	h, ok := c.hooks[id]
 	if !ok {
@@ -189,8 +196,8 @@ func (c *Client) Add(r wire.Resource) error {
 	switch {
 	case id == 0:
 		return fmt.Errorf("server: new %s with id 0: %w", r.Base().Interface().Name, wire.ErrInvalidNewID)
-	case id.ServerSide() && !c.restoring:
-		if _, ok := c.reserved[id]; !ok {
+	case id.ServerSide():
+		if _, ok := c.reserved[id]; !ok && !c.restoring {
 			return fmt.Errorf("server: new %s with server id %d that lys-wm did not hand out: %w", r.Base().Interface().Name, id, wire.ErrInvalidNewID)
 		}
 		delete(c.reserved, id)

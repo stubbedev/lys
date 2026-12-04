@@ -197,3 +197,43 @@ func TestServerDeletesALiveObject(t *testing.T) {
 		t.Fatal("delete_id for an unknown id was accepted")
 	}
 }
+
+type offers struct {
+	wayland.WlDataDeviceHandler
+	got []*wayland.WlDataOffer
+}
+
+func (o *offers) DataOffer(_ *wayland.WlDataDevice, res *wayland.WlDataOffer) (wayland.WlDataOfferHandler, error) {
+	o.got = append(o.got, res)
+	return struct{ wayland.WlDataOfferHandler }{}, nil
+}
+
+func TestServerIDsComeInSequence(t *testing.T) {
+	d, server := pair(t)
+	o := &offers{}
+	dev, err := wayland.NewWlDataDevice(d, 3, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offer := func(id wire.ObjectID) error {
+		emit(t, server, dev.Base().ID(), 0, func(e *wire.Encoder) { e.Object(id) })
+		return d.Dispatch()
+	}
+	for _, id := range []wire.ObjectID{wire.FirstServerID, wire.FirstServerID + 1} {
+		if err := offer(id); err != nil {
+			t.Fatalf("the next server id %#x: %v", uint32(id), err)
+		}
+	}
+	if err := offer(wire.FirstServerID); !errors.Is(err, wire.ErrInvalidNewID) {
+		t.Fatalf("a live server id again = %v, want ErrInvalidNewID", err)
+	}
+	if err := o.got[0].Destroy(); err != nil {
+		t.Fatal(err)
+	}
+	if err := offer(wire.FirstServerID); err != nil {
+		t.Fatalf("a server id the client destroyed, again: %v", err)
+	}
+	if err := offer(wire.FirstServerID + 3); !errors.Is(err, wire.ErrInvalidNewID) {
+		t.Fatalf("server id %#x after %#x = %v, want ErrInvalidNewID: libwayland rejects a gap", uint32(wire.FirstServerID+3), uint32(wire.FirstServerID+1), err)
+	}
+}

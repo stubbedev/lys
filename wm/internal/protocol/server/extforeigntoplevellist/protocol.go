@@ -92,6 +92,9 @@ func (obj *ExtForeignToplevelListV1) SendToplevel(h ExtForeignToplevelHandleV1Ha
 	if h == nil {
 		return nil, wire.NoHandler(ExtForeignToplevelHandleV1Interface)
 	}
+	if obj.object.Removed() {
+		return DroppedExtForeignToplevelHandleV1(obj.object.Peer(), obj.object.Version(), h)
+	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {
 		return nil, err
@@ -180,6 +183,15 @@ func NewExtForeignToplevelHandleV1(p wire.Peer, id wire.ObjectID, version uint32
 	return CreateExtForeignToplevelHandleV1(p, id, version, func(*ExtForeignToplevelHandleV1) (ExtForeignToplevelHandleV1Handler, error) {
 		return h, nil
 	})
+}
+
+func DroppedExtForeignToplevelHandleV1(p wire.Peer, version uint32, h ExtForeignToplevelHandleV1Handler) (*ExtForeignToplevelHandleV1, error) {
+	object, err := wire.NewObject(p, 0, version, ExtForeignToplevelHandleV1Interface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &ExtForeignToplevelHandleV1{object: object, handler: h}, nil
 }
 
 func (obj *ExtForeignToplevelHandleV1) Dispatch(msg *wire.Message) error {

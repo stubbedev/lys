@@ -10,10 +10,12 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/wm/internal/backend"
+	"github.com/stubbedev/lys/wm/internal/data"
 	"github.com/stubbedev/lys/wm/internal/handover"
 	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
+	cwdc "github.com/stubbedev/lys/wm/internal/protocol/client/wlrdatacontrol"
 	cxo "github.com/stubbedev/lys/wm/internal/protocol/client/xdgoutput"
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/testenv"
@@ -316,5 +318,76 @@ func TestAnUpgradeAfterALockHasComeAndGoneKeepsEveryOutputLit(t *testing.T) {
 	})
 	if len(off) != 0 || !slices.Equal(lit, []string{"HEADLESS-SCREEN"}) {
 		t.Fatalf("after a lock the handover says %v are off and the next compositor lights %v, want nothing off and the screen lit", off, lit)
+	}
+}
+
+type textSource struct{ mimes []string }
+
+func (s textSource) Client() *server.Client    { return nil }
+func (s textSource) Mimes() []string           { return s.mimes }
+func (textSource) Send(_ string, fd int) error { return unix.Close(fd) }
+func (textSource) Cancel() error               { return nil }
+
+type controlOffers struct {
+	offers []*cwdc.ZwlrDataControlOfferV1
+}
+
+func (c *controlOffers) DataOffer(_ *cwdc.ZwlrDataControlDeviceV1, o *cwdc.ZwlrDataControlOfferV1) (cwdc.ZwlrDataControlOfferV1Handler, error) {
+	c.offers = append(c.offers, o)
+	return c, nil
+}
+
+func (*controlOffers) Offer(*cwdc.ZwlrDataControlOfferV1, string) error { return nil }
+
+func (*controlOffers) Selection(*cwdc.ZwlrDataControlDeviceV1, *cwdc.ZwlrDataControlOfferV1) error {
+	return nil
+}
+
+func (*controlOffers) Finished(*cwdc.ZwlrDataControlDeviceV1) error { return nil }
+
+func (*controlOffers) PrimarySelection(*cwdc.ZwlrDataControlDeviceV1, *cwdc.ZwlrDataControlOfferV1) error {
+	return nil
+}
+
+func TestAnUpgradeHandsOutTheNextServerIDTheClientExpects(t *testing.T) {
+	dir := testenv.SocketDir(t)
+	old := boot(t, func(l *loop.Loop, opts server.Options) (*server.Display, error) {
+		opts.RuntimeDir = dir
+		return server.New(l, opts)
+	}, func(_ *loop.Loop, s *spyRenderer) backend.Backend { return fakeBackend{s} }, func(*Config) {})
+	old.on(func() { old.comp.display.KeepHandoverJournal() })
+	old.connect()
+	seat, err := cw.NewWlSeat(old.client, 9, &seatLog{})
+	must(t, err, old.registry.Bind(old.globals["wl_seat"], seat))
+	manager, err := cwdc.NewZwlrDataControlManagerV1(old.client, 2)
+	must(t, err, old.registry.Bind(old.globals["zwlr_data_control_manager_v1"], manager))
+	seen := &controlOffers{}
+	_, err = manager.GetDataDevice(seen, seat)
+	must(t, err)
+	surf, err := old.wlComp.CreateSurface(struct{ cw.WlSurfaceHandler }{})
+	must(t, err)
+	region, err := old.wlComp.CreateRegion()
+	must(t, err)
+	must(t, region.Add(0, 0, 10, 10), surf.SetInputRegion(region), region.Destroy(), surf.Commit())
+	selection := func(r *rig, text string) {
+		t.Helper()
+		r.on(func() { err = r.comp.SetSelection(data.Clipboard, textSource{[]string{text}}) })
+		must(t, err)
+		old.roundtrip()
+	}
+	selection(old, "text/plain")
+	var replayTemps bool
+	next := old.handOverChecking(func(_ *rig, st *HandoverState) {
+		replayTemps = st.Display.Clients[0].Temps > 0
+	})
+	if !replayTemps {
+		t.Fatal("the handover rebuilt the client without a temporary object, so it cannot show a gap in the server ids")
+	}
+	selection(next, "text/html")
+	if len(seen.offers) != 2 {
+		t.Fatalf("the client saw %d offers, want one before and one after the upgrade", len(seen.offers))
+	}
+	if first, second := seen.offers[0].Base().ID(), seen.offers[1].Base().ID(); second != first+1 {
+		t.Fatalf("the offer after the upgrade has id %#x, want %#x right after the one before", uint32(second), uint32(first+1))
 	}
 }

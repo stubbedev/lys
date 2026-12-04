@@ -92,6 +92,9 @@ func (obj *ExtWorkspaceManagerV1) SendWorkspaceGroup(h ExtWorkspaceGroupHandleV1
 	if h == nil {
 		return nil, wire.NoHandler(ExtWorkspaceGroupHandleV1Interface)
 	}
+	if obj.object.Removed() {
+		return DroppedExtWorkspaceGroupHandleV1(obj.object.Peer(), obj.object.Version(), h)
+	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {
 		return nil, err
@@ -113,6 +116,9 @@ func (obj *ExtWorkspaceManagerV1) SendWorkspaceGroup(h ExtWorkspaceGroupHandleV1
 func (obj *ExtWorkspaceManagerV1) SendWorkspace(h ExtWorkspaceHandleV1Handler) (*ExtWorkspaceHandleV1, error) {
 	if h == nil {
 		return nil, wire.NoHandler(ExtWorkspaceHandleV1Interface)
+	}
+	if obj.object.Removed() {
+		return DroppedExtWorkspaceHandleV1(obj.object.Peer(), obj.object.Version(), h)
 	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {
@@ -234,6 +240,15 @@ func NewExtWorkspaceGroupHandleV1(p wire.Peer, id wire.ObjectID, version uint32,
 	return CreateExtWorkspaceGroupHandleV1(p, id, version, func(*ExtWorkspaceGroupHandleV1) (ExtWorkspaceGroupHandleV1Handler, error) {
 		return h, nil
 	})
+}
+
+func DroppedExtWorkspaceGroupHandleV1(p wire.Peer, version uint32, h ExtWorkspaceGroupHandleV1Handler) (*ExtWorkspaceGroupHandleV1, error) {
+	object, err := wire.NewObject(p, 0, version, ExtWorkspaceGroupHandleV1Interface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &ExtWorkspaceGroupHandleV1{object: object, handler: h}, nil
 }
 
 func (obj *ExtWorkspaceGroupHandleV1) Dispatch(msg *wire.Message) error {
@@ -439,6 +454,15 @@ func NewExtWorkspaceHandleV1(p wire.Peer, id wire.ObjectID, version uint32, h Ex
 	return CreateExtWorkspaceHandleV1(p, id, version, func(*ExtWorkspaceHandleV1) (ExtWorkspaceHandleV1Handler, error) {
 		return h, nil
 	})
+}
+
+func DroppedExtWorkspaceHandleV1(p wire.Peer, version uint32, h ExtWorkspaceHandleV1Handler) (*ExtWorkspaceHandleV1, error) {
+	object, err := wire.NewObject(p, 0, version, ExtWorkspaceHandleV1Interface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &ExtWorkspaceHandleV1{object: object, handler: h}, nil
 }
 
 func (obj *ExtWorkspaceHandleV1) Dispatch(msg *wire.Message) error {

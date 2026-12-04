@@ -212,6 +212,9 @@ func (obj *ZwlrDataControlDeviceV1) SendDataOffer(h ZwlrDataControlOfferV1Handle
 	if h == nil {
 		return nil, wire.NoHandler(ZwlrDataControlOfferV1Interface)
 	}
+	if obj.object.Removed() {
+		return DroppedZwlrDataControlOfferV1(obj.object.Peer(), obj.object.Version(), h)
+	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {
 		return nil, err
@@ -460,6 +463,15 @@ func NewZwlrDataControlOfferV1(p wire.Peer, id wire.ObjectID, version uint32, h 
 	return CreateZwlrDataControlOfferV1(p, id, version, func(*ZwlrDataControlOfferV1) (ZwlrDataControlOfferV1Handler, error) {
 		return h, nil
 	})
+}
+
+func DroppedZwlrDataControlOfferV1(p wire.Peer, version uint32, h ZwlrDataControlOfferV1Handler) (*ZwlrDataControlOfferV1, error) {
+	object, err := wire.NewObject(p, 0, version, ZwlrDataControlOfferV1Interface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &ZwlrDataControlOfferV1{object: object, handler: h}, nil
 }
 
 func (obj *ZwlrDataControlOfferV1) Dispatch(msg *wire.Message) error {

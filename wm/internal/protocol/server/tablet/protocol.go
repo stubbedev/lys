@@ -170,6 +170,9 @@ func (obj *ZwpTabletSeatV2) SendTabletAdded(h ZwpTabletV2Handler) (*ZwpTabletV2,
 	if h == nil {
 		return nil, wire.NoHandler(ZwpTabletV2Interface)
 	}
+	if obj.object.Removed() {
+		return DroppedZwpTabletV2(obj.object.Peer(), obj.object.Version(), h)
+	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {
 		return nil, err
@@ -192,6 +195,9 @@ func (obj *ZwpTabletSeatV2) SendToolAdded(h ZwpTabletToolV2Handler) (*ZwpTabletT
 	if h == nil {
 		return nil, wire.NoHandler(ZwpTabletToolV2Interface)
 	}
+	if obj.object.Removed() {
+		return DroppedZwpTabletToolV2(obj.object.Peer(), obj.object.Version(), h)
+	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {
 		return nil, err
@@ -213,6 +219,9 @@ func (obj *ZwpTabletSeatV2) SendToolAdded(h ZwpTabletToolV2Handler) (*ZwpTabletT
 func (obj *ZwpTabletSeatV2) SendPadAdded(h ZwpTabletPadV2Handler) (*ZwpTabletPadV2, error) {
 	if h == nil {
 		return nil, wire.NoHandler(ZwpTabletPadV2Interface)
+	}
+	if obj.object.Removed() {
+		return DroppedZwpTabletPadV2(obj.object.Peer(), obj.object.Version(), h)
 	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {
@@ -379,6 +388,15 @@ func NewZwpTabletToolV2(p wire.Peer, id wire.ObjectID, version uint32, h ZwpTabl
 	return CreateZwpTabletToolV2(p, id, version, func(*ZwpTabletToolV2) (ZwpTabletToolV2Handler, error) {
 		return h, nil
 	})
+}
+
+func DroppedZwpTabletToolV2(p wire.Peer, version uint32, h ZwpTabletToolV2Handler) (*ZwpTabletToolV2, error) {
+	object, err := wire.NewObject(p, 0, version, ZwpTabletToolV2Interface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &ZwpTabletToolV2{object: object, handler: h}, nil
 }
 
 func (obj *ZwpTabletToolV2) Dispatch(msg *wire.Message) error {
@@ -679,6 +697,15 @@ func NewZwpTabletV2(p wire.Peer, id wire.ObjectID, version uint32, h ZwpTabletV2
 	})
 }
 
+func DroppedZwpTabletV2(p wire.Peer, version uint32, h ZwpTabletV2Handler) (*ZwpTabletV2, error) {
+	object, err := wire.NewObject(p, 0, version, ZwpTabletV2Interface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &ZwpTabletV2{object: object, handler: h}, nil
+}
+
 func (obj *ZwpTabletV2) Dispatch(msg *wire.Message) error {
 	switch obj.object.Expect(msg, ZwpTabletV2Interface.Requests) {
 	case 0:
@@ -828,6 +855,15 @@ func NewZwpTabletPadRingV2(p wire.Peer, id wire.ObjectID, version uint32, h ZwpT
 	})
 }
 
+func DroppedZwpTabletPadRingV2(p wire.Peer, version uint32, h ZwpTabletPadRingV2Handler) (*ZwpTabletPadRingV2, error) {
+	object, err := wire.NewObject(p, 0, version, ZwpTabletPadRingV2Interface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &ZwpTabletPadRingV2{object: object, handler: h}, nil
+}
+
 func (obj *ZwpTabletPadRingV2) Dispatch(msg *wire.Message) error {
 	switch obj.object.Expect(msg, ZwpTabletPadRingV2Interface.Requests) {
 	case 0:
@@ -963,6 +999,15 @@ func NewZwpTabletPadStripV2(p wire.Peer, id wire.ObjectID, version uint32, h Zwp
 	})
 }
 
+func DroppedZwpTabletPadStripV2(p wire.Peer, version uint32, h ZwpTabletPadStripV2Handler) (*ZwpTabletPadStripV2, error) {
+	object, err := wire.NewObject(p, 0, version, ZwpTabletPadStripV2Interface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &ZwpTabletPadStripV2{object: object, handler: h}, nil
+}
+
 func (obj *ZwpTabletPadStripV2) Dispatch(msg *wire.Message) error {
 	switch obj.object.Expect(msg, ZwpTabletPadStripV2Interface.Requests) {
 	case 0:
@@ -1085,6 +1130,15 @@ func NewZwpTabletPadGroupV2(p wire.Peer, id wire.ObjectID, version uint32, h Zwp
 	})
 }
 
+func DroppedZwpTabletPadGroupV2(p wire.Peer, version uint32, h ZwpTabletPadGroupV2Handler) (*ZwpTabletPadGroupV2, error) {
+	object, err := wire.NewObject(p, 0, version, ZwpTabletPadGroupV2Interface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &ZwpTabletPadGroupV2{object: object, handler: h}, nil
+}
+
 func (obj *ZwpTabletPadGroupV2) Dispatch(msg *wire.Message) error {
 	switch obj.object.Expect(msg, ZwpTabletPadGroupV2Interface.Requests) {
 	case 0:
@@ -1112,6 +1166,9 @@ func (obj *ZwpTabletPadGroupV2) SendRing(h ZwpTabletPadRingV2Handler) (*ZwpTable
 	if h == nil {
 		return nil, wire.NoHandler(ZwpTabletPadRingV2Interface)
 	}
+	if obj.object.Removed() {
+		return DroppedZwpTabletPadRingV2(obj.object.Peer(), obj.object.Version(), h)
+	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {
 		return nil, err
@@ -1133,6 +1190,9 @@ func (obj *ZwpTabletPadGroupV2) SendRing(h ZwpTabletPadRingV2Handler) (*ZwpTable
 func (obj *ZwpTabletPadGroupV2) SendStrip(h ZwpTabletPadStripV2Handler) (*ZwpTabletPadStripV2, error) {
 	if h == nil {
 		return nil, wire.NoHandler(ZwpTabletPadStripV2Interface)
+	}
+	if obj.object.Removed() {
+		return DroppedZwpTabletPadStripV2(obj.object.Peer(), obj.object.Version(), h)
 	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {
@@ -1186,6 +1246,9 @@ func (obj *ZwpTabletPadGroupV2) SendDial(h ZwpTabletPadDialV2Handler) (*ZwpTable
 	}
 	if h == nil {
 		return nil, wire.NoHandler(ZwpTabletPadDialV2Interface)
+	}
+	if obj.object.Removed() {
+		return DroppedZwpTabletPadDialV2(obj.object.Peer(), obj.object.Version(), h)
 	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {
@@ -1289,6 +1352,15 @@ func NewZwpTabletPadV2(p wire.Peer, id wire.ObjectID, version uint32, h ZwpTable
 	})
 }
 
+func DroppedZwpTabletPadV2(p wire.Peer, version uint32, h ZwpTabletPadV2Handler) (*ZwpTabletPadV2, error) {
+	object, err := wire.NewObject(p, 0, version, ZwpTabletPadV2Interface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &ZwpTabletPadV2{object: object, handler: h}, nil
+}
+
 func (obj *ZwpTabletPadV2) Dispatch(msg *wire.Message) error {
 	switch obj.object.Expect(msg, ZwpTabletPadV2Interface.Requests) {
 	case 0:
@@ -1314,6 +1386,9 @@ func (obj *ZwpTabletPadV2) Dispatch(msg *wire.Message) error {
 func (obj *ZwpTabletPadV2) SendGroup(h ZwpTabletPadGroupV2Handler) (*ZwpTabletPadGroupV2, error) {
 	if h == nil {
 		return nil, wire.NoHandler(ZwpTabletPadGroupV2Interface)
+	}
+	if obj.object.Removed() {
+		return DroppedZwpTabletPadGroupV2(obj.object.Peer(), obj.object.Version(), h)
 	}
 	childID, err := obj.object.Peer().NewID()
 	if err != nil {
@@ -1478,6 +1553,15 @@ func NewZwpTabletPadDialV2(p wire.Peer, id wire.ObjectID, version uint32, h ZwpT
 	return CreateZwpTabletPadDialV2(p, id, version, func(*ZwpTabletPadDialV2) (ZwpTabletPadDialV2Handler, error) {
 		return h, nil
 	})
+}
+
+func DroppedZwpTabletPadDialV2(p wire.Peer, version uint32, h ZwpTabletPadDialV2Handler) (*ZwpTabletPadDialV2, error) {
+	object, err := wire.NewObject(p, 0, version, ZwpTabletPadDialV2Interface)
+	if err != nil {
+		return nil, err
+	}
+	object.MarkRemoved()
+	return &ZwpTabletPadDialV2{object: object, handler: h}, nil
 }
 
 func (obj *ZwpTabletPadDialV2) Dispatch(msg *wire.Message) error {
