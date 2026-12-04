@@ -1536,6 +1536,7 @@
       "desktop/service/network/secrets",
       "lib/dbusx",
       "lib/logind",
+      "lib/networkmanager",
       "lib/third_party/godbus",
       "lib/userdb"
     ],
@@ -4750,6 +4751,39 @@
       "testing"
     ]
   },
+  "lib/networkmanager": {
+    "imports": [
+      "lib/dbusx",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/networkmanager/networkmanagertest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
+  "lib/networkmanager/networkmanagertest": {
+    "imports": [
+      "lib/dbusx",
+      "lib/networkmanager",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "slices",
+      "sync",
+      "testing"
+    ]
+  },
   "lib/pam": {
     "imports": [
       "lib/clib"
@@ -7919,6 +7953,7 @@
       "power/internal/dock",
       "power/internal/energyd",
       "power/internal/history",
+      "power/internal/nmwake",
       "power/internal/pauser",
       "power/internal/profiles",
       "power/internal/slack",
@@ -8112,6 +8147,31 @@
     ],
     "testExternal": [
       "reflect",
+      "testing"
+    ]
+  },
+  "power/internal/nmwake": {
+    "imports": [
+      "lib/dbusx",
+      "lib/logind",
+      "lib/networkmanager",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "log/slog"
+    ],
+    "testImports": [
+      "lib/logind/logindtest",
+      "lib/networkmanager/networkmanagertest",
+      "lib/testhome",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "slices",
+      "strings",
       "testing"
     ]
   },
@@ -11977,6 +12037,7 @@
       "lib/glibclocale",
       "lib/intconv",
       "lib/logind",
+      "lib/networkmanager",
       "lib/portaldialogs",
       "lib/render",
       "lib/third_party/godbus",
