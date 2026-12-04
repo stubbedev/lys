@@ -811,9 +811,10 @@ func keyPick(t *testing.T, d *frames, win *window, id string) func() {
 	}
 }
 
-// pointAtOn brings the sidebar's row for the page id into the window,
-// laying it out there when it lay outside it, and moves the pointer onto
-// its centre, which it returns.
+// pointAtOn brings the sidebar's row for the page id where a pointer
+// at its centre reaches it, revealing it when it lay outside the window
+// or under another widget (the sidebar's search), and moves the pointer
+// onto that centre, which it returns.
 func pointAtOn(t *testing.T, d *frames, win *window, id string) widget.Point {
 	t.Helper()
 	spec, ok := pageByID(win.sections, id)
@@ -821,14 +822,28 @@ func pointAtOn(t *testing.T, d *frames, win *window, id string) widget.Point {
 		t.Fatalf("no page %q", id)
 	}
 	row := sidebarItem(t, win, spec.navKey)
-	if b := row.Bounds(); !win.root.Bounds().Contains(b.X+b.W/2, b.Y+b.H/2) {
-		widget.RevealRect(row, b)
+	if !reaches(win, row) {
+		widget.RevealRect(row, row.Bounds())
 		d.frame(t)
 	}
-	b := sidebarRow(t, win, id).Bounds()
-	at := widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+	if !reaches(win, row) {
+		t.Fatalf("a pointer at the centre of the sidebar row of %q at %v reaches %T, not the row, after revealing it", id, row.Bounds(), win.root.HitTest(midpoint(row)))
+	}
+	at := midpoint(row)
 	d.input(func() { d.pointer.Move(at) })
 	return at
+}
+
+// reaches reports whether a pointer at the centre of w's bounds lands on
+// w or a widget inside it.
+func reaches(win *window, w *widget.Button) bool {
+	if w.Bounds().Empty() {
+		return false
+	}
+	hit := win.root.HitTest(midpoint(w))
+	in := false
+	treetest.Walk(w, func(x widget.Widget) { in = in || x == hit })
+	return in
 }
 
 // quickClick moves the pointer onto the sidebar row of the page id,
@@ -1144,8 +1159,10 @@ func TestFrameCostReport(t *testing.T) {
 
 // Each report size points at its own layout: the pointer away from the
 // sidebar lands on that window's corner, and every page the report
-// quick-clicks has its sidebar row laid out in that window once the
-// report brings it there.
+// quick-clicks has its sidebar row laid out in that window, where a
+// click reaches it, once the report brings it there: the click switches
+// to the page, where one landing on the sidebar's search over a row
+// scrolled under it measured no switch at all.
 func TestEveryReportSizePointsAtItsOwnLayout(t *testing.T) {
 	for _, size := range treetest.ReportSizes {
 		d, win := frameWindow(t, treetest.DrawRecorded, size, "launcher")
@@ -1161,7 +1178,14 @@ func TestEveryReportSizePointsAtItsOwnLayout(t *testing.T) {
 			t.Errorf("the pointer points away at %v, off the page %v of the %v window", at, s, size.Tag(treetest.DrawRecorded))
 		}
 		for _, id := range reportPages {
-			pointAtOn(t, d, win, id)
+			win.navigate("osd")
+			settle(t, d)
+			d.input(quickClick(t, d, win, id))
+			d.frame(t)
+			if win.pageID != id {
+				t.Errorf("a quick click on the sidebar row of %s in the %v window left %s open", id, size.Tag(treetest.DrawRecorded), win.pageID)
+			}
+			pointAway(d.pointer, win)
 		}
 	}
 }
