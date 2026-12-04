@@ -742,10 +742,12 @@ func TestTheEmbeddedEmojiTableLoads(t *testing.T) {
 }
 
 // fakeClipboard is a ClipboardHistory double over a real history,
-// recording restores instead of claiming the selection.
+// recording restores of entries it holds instead of claiming the
+// selection.
 type fakeClipboard struct {
 	history *clipboard.History
 	copied  []uint64
+	pasted  []uint64
 	cleared bool
 	// pinErr refuses every pin.
 	pinErr error
@@ -791,8 +793,18 @@ func (f *fakeClipboard) Unpin(id uint64) error {
 	return nil
 }
 
-func (f *fakeClipboard) Copy(id uint64) bool {
-	f.copied = append(f.copied, id)
+func (f *fakeClipboard) Copy(id uint64) bool { return f.restore(&f.copied, id) }
+
+func (f *fakeClipboard) CopyForPaste(id uint64) bool { return f.restore(&f.pasted, id) }
+
+// restore records id in to when the history holds it.
+func (f *fakeClipboard) restore(to *[]uint64, id uint64) bool {
+	snap := f.history.Entries()
+	defer snap.Release()
+	if !slices.ContainsFunc(snap.Entries(), func(e clipboard.Entry) bool { return e.ID == id }) {
+		return false
+	}
+	*to = append(*to, id)
 	return true
 }
 
@@ -847,6 +859,42 @@ func TestClipboardRestoresAndForgets(t *testing.T) {
 	}
 	if _, ok := m.rowAt(launcher.RowTarget(5)); ok {
 		t.Error("a row past the end resolves to nothing")
+	}
+}
+
+func TestClipboardAcceptPastesAndTheAlternateOnlyCopies(t *testing.T) {
+	f, ids := newFakeClipboard(t, [2]string{"text/plain", "older"}, [2]string{"image/png", "\x89PNG"})
+	m := NewClipboard(f)
+	m.Load(bg)
+	if _, ok := m.Activate(bg, launcher.RowTarget(0), launcher.ActivateDefault{}, "").(launcher.ActionPaste); !ok || !slices.Equal(f.pasted, ids[1:]) || len(f.copied) != 0 {
+		t.Fatalf("accept: pasted %v, copied %v, want the image for a paste", f.pasted, f.copied)
+	}
+	if _, ok := m.Activate(bg, launcher.RowTarget(1), launcher.ActivateAlt{}, "").(launcher.ActionClose); !ok || !slices.Equal(f.copied, ids[:1]) || len(f.pasted) != 1 {
+		t.Fatalf("alternate accept: copied %v, pasted %v, want the text copied alone", f.copied, f.pasted)
+	}
+	if _, ok := m.Activate(bg, launcher.RowTarget(0), launcher.ActivateKbCustom{N: togglePin}, "").(launcher.ActionReload); !ok || len(f.pasted) != 1 {
+		t.Errorf("a pin pasted: %v", f.pasted)
+	}
+}
+
+func TestClipboardAcceptOfAGoneEntrySaysSoAndPastesNothing(t *testing.T) {
+	for name, kind := range map[string]launcher.ActivateKind{"accept": launcher.ActivateDefault{}, "alternate": launcher.ActivateAlt{}} {
+		t.Run(name, func(t *testing.T) {
+			f, ids := newFakeClipboard(t, [2]string{"text/plain", "gone"})
+			m := NewClipboard(f)
+			m.Load(bg)
+			f.history.Remove(ids[0])
+			r, ok := m.Activate(bg, launcher.RowTarget(0), kind, "").(launcher.ActionReload)
+			if !ok || r.State.Message == nil {
+				t.Fatalf("activate = %#v, want the list again with a message", r)
+			}
+			if text, ok := pango.PlainText(*r.State.Message); !ok || text != i18n.T("launcher-clipboard-gone") {
+				t.Errorf("message %q", *r.State.Message)
+			}
+			if len(f.pasted) != 0 || len(f.copied) != 0 {
+				t.Errorf("pasted %v, copied %v", f.pasted, f.copied)
+			}
+		})
 	}
 }
 

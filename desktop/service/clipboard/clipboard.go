@@ -16,11 +16,15 @@ import (
 
 // Clipboard is the session's clipboard history, kept current: it
 // watches the regular selection, remembers what lands on it, and puts
-// an entry back when asked. The primary selection is not remembered.
+// an entry back when asked. When the client that owns the regular
+// selection lets go of it, by exiting or otherwise, the entry its copy
+// became takes the selection over, so the clipboard outlives the app
+// that copied; a selection the history did not keep, a secret among
+// them, stays gone. The primary selection is not remembered.
 //
 // Entries, Forget, Clear and SetBudget are safe from any goroutine.
-// Copy hops onto the loop goroutine itself, since claiming the
-// selection is Wayland work.
+// Copy and CopyForPaste hop onto the loop goroutine themselves, since
+// claiming a selection is Wayland work.
 type Clipboard struct {
 	mu      sync.Mutex
 	history *History
@@ -38,9 +42,18 @@ type Clipboard struct {
 	// so a slow owner's payload finishing after a quick one's cannot
 	// jump ahead of it in the history. Loop goroutine only.
 	reads []*pendingRead
-	// serving is the restored entry we hold the selection with, nil
-	// while we hold none. Loop goroutine only.
-	serving *serving
+	// serving is what we hold each selection with, absent while we
+	// hold none. Loop goroutine only.
+	serving map[app.Selection]*serving
+	// current is the read of the foreign copy on the regular selection
+	// now, nil while the selection is ours, empty, or nothing the
+	// history keeps. Loop goroutine only.
+	current *pendingRead
+	// orphan is the read of a copy whose owner let go of the selection
+	// before the read was recorded: the history takes the selection
+	// over once it is, unless another copy arrives first. Loop
+	// goroutine only.
+	orphan *pendingRead
 }
 
 // pendingRead is one selection read, streaming off the heap into buf.
@@ -51,6 +64,7 @@ type pendingRead struct {
 	buf       *offheap.Buffer
 	done      bool
 	ok        bool
+	flushed   bool
 	id        uint64
 	retracted bool
 }
@@ -81,11 +95,11 @@ type selectionDevice interface {
 	// watch calls fn on every regular-selection change, nil when the
 	// selection was cleared.
 	watch(fn func(selectionOffer))
-	// claim takes the regular selection with src.
-	claim(src app.SelectionSource) (selectionClaim, error)
+	// claim takes sel with src.
+	claim(sel app.Selection, src app.SelectionSource) (selectionClaim, error)
 }
 
-// selectionClaim is our hold on the regular selection.
+// selectionClaim is our hold on one selection.
 type selectionClaim interface {
 	// OnCancelled calls fn once the claim ends for any reason but
 	// Release, at once when it already ended.
@@ -136,7 +150,7 @@ func Start(a *app.Application, history *History, stores Stores) (*Clipboard, err
 // the loop goroutine. The stored entries join the history by their
 // index alone: their bytes are read when something first lists them.
 func start(dev selectionDevice, invoke func(func()), history *History, stores Stores) *Clipboard {
-	c := &Clipboard{history: history, dev: dev, invoke: invoke, pins: stores.Pinned}
+	c := &Clipboard{history: history, dev: dev, invoke: invoke, pins: stores.Pinned, serving: map[app.Selection]*serving{}}
 	if stores.Pinned != nil {
 		history.restore(stores.Pinned.Records(), true)
 	}
@@ -202,25 +216,54 @@ func (c *Clipboard) SetPinnedBudget(budget historybudget.Budget) error {
 // it arrived with (and every text alias, for text), and reports
 // whether the entry was still in the history. The entry keeps its
 // place: a restore is not a new copy.
-func (c *Clipboard) Copy(id uint64) bool {
+func (c *Clipboard) Copy(id uint64) bool { return c.restore(id, app.SelectionClipboard) }
+
+// CopyForPaste is Copy onto the primary selection as well, so the
+// Shift+Insert a paste is sent as pastes the entry in any window:
+// toolkits paste the regular selection on it, terminals the primary
+// one.
+func (c *Clipboard) CopyForPaste(id uint64) bool {
+	return c.restore(id, app.SelectionClipboard, app.SelectionPrimary)
+}
+
+// restore claims each of sels with the entry, reporting whether it was
+// still in the history.
+func (c *Clipboard) restore(id uint64, sels ...app.Selection) bool {
 	c.load(id)
-	c.mu.Lock()
-	mime, p, ok := c.history.hold(id)
-	c.mu.Unlock()
+	mime, p, ok := c.hold(id, len(sels))
 	if !ok {
 		return false
 	}
-	c.invoke(func() { c.claim(mime, p) })
+	c.invoke(func() {
+		for _, sel := range sels {
+			c.claim(sel, mime, p)
+		}
+	})
 	return true
 }
 
-// claim takes the selection with p under mime's offer set, handing the
-// caller's hold on p to the claim. Each request holds p again while
+// hold holds the entry n times, false once it left the history or
+// while its bytes are only on disk.
+func (c *Clipboard) hold(id uint64, n int) (string, *payload, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	mime, p, ok := c.history.hold(id)
+	if !ok {
+		return "", nil, false
+	}
+	for range n - 1 {
+		p.hold()
+	}
+	return mime, p, true
+}
+
+// claim takes sel with p under mime's offer set, handing one of the
+// caller's holds on p to the claim. Each request holds p again while
 // its bytes are written off the loop, so neither the history dropping
 // the entry nor the claim ending can free them mid-paste. Loop
 // goroutine only.
-func (c *Clipboard) claim(mime string, p *payload) {
-	_, err := c.serve(app.SelectionSource{
+func (c *Clipboard) claim(sel app.Selection, mime string, p *payload) {
+	_, err := c.serve(sel, app.SelectionSource{
 		Mimes: offerMimes(mime),
 		// The receiver may ask under any mime offered; every alias is
 		// an alias for the entry's own type, so the bytes are the same.
@@ -234,8 +277,18 @@ func (c *Clipboard) claim(mime string, p *payload) {
 		},
 	}, p.release)
 	if err != nil {
-		log.Printf("clipboard: cannot take the selection: %v", err)
+		log.Printf("clipboard: cannot take the %s selection: %v", sel, err)
 	}
+}
+
+// takeOver claims the regular selection with the entry a copy whose
+// owner let go of it became. Loop goroutine only.
+func (c *Clipboard) takeOver(id uint64) {
+	mime, p, ok := c.hold(id, 1)
+	if !ok {
+		return
+	}
+	c.claim(app.SelectionClipboard, mime, p)
 }
 
 // Put claims the regular selection with content through data-control,
@@ -248,7 +301,7 @@ func (c *Clipboard) Put(content transfer.Content) (retract func(), err error) {
 	if content.Empty() {
 		return nil, errors.New("clipboard: put: the content offers no mime type")
 	}
-	s, err := c.serve(app.SelectionSource{
+	s, err := c.serve(app.SelectionClipboard, app.SelectionSource{
 		Mimes: content.Mimes,
 		Send: func(mime string, w io.WriteCloser) {
 			go func() { finishPaste(mime, w, content.Write(mime, w)) }()
@@ -262,8 +315,8 @@ func (c *Clipboard) Put(content transfer.Content) (retract func(), err error) {
 }
 
 func (c *Clipboard) retract(s *serving, read *pendingRead) {
-	if c.serving == s {
-		c.serving = nil
+	if c.serving[app.SelectionClipboard] == s {
+		delete(c.serving, app.SelectionClipboard)
 		s.claim.Release()
 		s.end()
 	}
@@ -307,34 +360,35 @@ func finishPaste(mime string, w io.WriteCloser, err error) {
 	}
 }
 
-func (c *Clipboard) serve(src app.SelectionSource, release func()) (*serving, error) {
-	cl, err := c.dev.claim(src)
+func (c *Clipboard) serve(sel app.Selection, src app.SelectionSource, release func()) (*serving, error) {
+	cl, err := c.dev.claim(sel, src)
 	if err != nil {
 		release()
 		return nil, err
 	}
 	s := &serving{claim: cl, release: release}
-	c.serving = s
+	c.serving[sel] = s
 	cl.OnCancelled(func() {
 		s.end()
-		if c.serving == s {
-			c.serving = nil
+		if c.serving[sel] == s {
+			delete(c.serving, sel)
 		}
 	})
 	return s, nil
 }
 
-// Close gives up a restored selection and frees the history; the
+// Close gives up the selections it holds and frees the history; the
 // clipboard records nothing afterwards. Pastes still being written
 // free their entry when they finish; reads still in flight are freed
 // now, and their transfers end on the next write. A persisted history
 // is saved one last time first. Loop goroutine, or once the loop ended.
 func (c *Clipboard) Close() {
-	if s := c.serving; s != nil {
-		c.serving = nil
+	for sel, s := range c.serving {
+		delete(c.serving, sel)
 		s.claim.Release()
 		s.end()
 	}
+	c.current, c.orphan = nil, nil
 	for _, r := range c.reads {
 		r.discard()
 	}
@@ -349,12 +403,18 @@ func (c *Clipboard) Close() {
 }
 
 // selectionChanged reads whatever just landed on the clipboard into
-// the history. Loop goroutine.
+// the history, and takes an emptied clipboard over. Loop goroutine.
 func (c *Clipboard) selectionChanged(offer selectionOffer) {
+	c.orphan = nil
+	if offer == nil {
+		c.ownerGone()
+		return
+	}
+	c.current = nil
 	// Our own restore announced back: reading it would put this
 	// process on both ends of the pipe, and it is already in the
 	// history, which is how it got here.
-	if offer == nil || offer.Own() {
+	if offer.Own() {
 		return
 	}
 	mimes := offer.Mimes()
@@ -369,6 +429,7 @@ func (c *Clipboard) selectionChanged(offer selectionOffer) {
 	if read == nil {
 		return
 	}
+	c.current = read
 	err := offer.ReadTo(mime, int64(limit), read.buf, func(_ int64, err error) {
 		// An oversized selection is refused whole, the same verdict the
 		// history would give it; anything else is worth a line.
@@ -380,6 +441,22 @@ func (c *Clipboard) selectionChanged(offer selectionOffer) {
 	if err != nil {
 		log.Printf("clipboard: cannot read the selection (%s): %v", mime, err)
 		c.finishRead(read, false)
+	}
+}
+
+// ownerGone takes the emptied clipboard over with the entry the copy on
+// it became: at once when it is recorded, once it is while its read is
+// still in flight. A copy the history did not keep, and our own
+// selection cleared by someone else, stay gone. Loop goroutine.
+func (c *Clipboard) ownerGone() {
+	r := c.current
+	c.current = nil
+	switch {
+	case r == nil:
+	case !r.flushed:
+		c.orphan = r
+	case r.id != 0:
+		c.takeOver(r.id)
 	}
 }
 
@@ -413,22 +490,39 @@ func (c *Clipboard) finishRead(r *pendingRead, ok bool) {
 }
 
 // flushReads records every finished read at the head of the queue,
-// stopping at the first one still in flight. Reads finishing after
-// Close were freed with the queue.
+// stopping at the first one still in flight, and takes the selection
+// over with an orphaned one. Reads finishing after Close were freed
+// with the queue.
 func (c *Clipboard) flushReads() {
+	if orphan := c.recordFinished(); orphan != 0 {
+		c.takeOver(orphan)
+	}
+}
+
+// recordFinished is flushReads' bookkeeping under c.mu: it returns the
+// entry an orphaned read became, 0 for none.
+func (c *Clipboard) recordFinished() uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
-		return
+		return 0
 	}
+	var orphan uint64
 	for len(c.reads) > 0 && c.reads[0].done {
-		if r := c.reads[0]; r.ok {
+		r := c.reads[0]
+		if r.ok {
 			c.remember(r)
 			c.changedLocked()
+		}
+		r.flushed = true
+		if r == c.orphan {
+			c.orphan = nil
+			orphan = r.id
 		}
 		c.reads[0] = nil
 		c.reads = c.reads[1:]
 	}
+	return orphan
 }
 
 // remember hands a finished read's bytes to the history. c.mu held.
@@ -465,8 +559,8 @@ func (d dataControl) watch(fn func(selectionOffer)) {
 	})
 }
 
-func (d dataControl) claim(src app.SelectionSource) (selectionClaim, error) {
-	cl, err := d.dc.SetSelection(app.SelectionClipboard, src)
+func (d dataControl) claim(sel app.Selection, src app.SelectionSource) (selectionClaim, error) {
+	cl, err := d.dc.SetSelection(sel, src)
 	if err != nil {
 		return nil, err
 	}

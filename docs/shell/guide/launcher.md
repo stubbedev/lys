@@ -112,6 +112,10 @@ The window and clipboard modes (`-show window`, `-show clipboard`) show the same
 
 The shell keeps what you copy in memory, up to [`clipboard.history-mib`](/shell/config/clipboard). A selection marked secret by a password manager is never kept.
 
+The clipboard outlives the app you copied from: when that app quits, the shell takes the clipboard over with the copy it kept, so it still pastes. A secret selection, and anything else the history did not keep, is gone with its app.
+
+`Enter` on an entry puts it back on the clipboard and pastes it into the window that was focused before the launcher opened, text, images and files alike. The paste is `Shift+Insert`, which toolkits and terminals both take, so the entry goes on the primary selection as well. `Ctrl+Enter` (`Shift+Enter` in `-show clipboard`) only puts it back. Dismissing the launcher pastes nothing.
+
 - **Pin** an entry from the actions panel (`Ctrl+K`). Pinned entries are listed first and stored, byte for byte, in `$XDG_DATA_HOME/lys-shell/clipboard-pinned/` (readable only by you), within `clipboard.pinned-mib`. A pin over that budget is refused.
 - **Forget** a row with `Ctrl+Backspace`; `Clear Unpinned` forgets the rest.
 - `clipboard.persist: true` stores the whole history in `$XDG_DATA_HOME/lys-shell/clipboard-history/`; turning it off empties that folder. Stored entries load when first listed.

@@ -40,6 +40,8 @@ func modeOutcome(mode launcher.Mode, title string, a launcher.Action) Outcome {
 		return Copy{Text: v.Text}
 	case launcher.ActionType:
 		return Type{Text: v.Text}
+	case launcher.ActionPaste:
+		return Paste{}
 	case launcher.ActionSetInput:
 		return SetQuery{Text: v.Text}
 	case launcher.ActionReload:

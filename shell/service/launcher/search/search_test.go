@@ -897,6 +897,15 @@ func TestModeLevelHostsAModeWithItsPrompts(t *testing.T) {
 	}
 }
 
+func TestAModesPasteEndsThePanelWithAPaste(t *testing.T) {
+	if o, ok := modeOutcome(&scriptedMode{}, "m", launcher.ActionPaste{}).(Paste); !ok {
+		t.Errorf("a paste became %#v", o)
+	}
+	if o, ok := modeOutcome(&scriptedMode{}, "m", launcher.ActionClose{}).(Close); !ok {
+		t.Errorf("a close became %#v", o)
+	}
+}
+
 func TestNewRootHonoursTheProviderList(t *testing.T) {
 	cfg := config.DefaultsLauncher().Search
 	root := NewRoot(cfg, config.DefaultsPower(), Deps{Env: Env{}}, t.TempDir())

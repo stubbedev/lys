@@ -79,6 +79,9 @@ type Deps struct {
 	Copy func(text string)
 	// Type enters text in the focused window (typetext.Type).
 	Type func(text string) error
+	// Paste pastes the clipboard into the focused window
+	// (typetext.Paste).
+	Paste func() error
 	// OpenHistory opens the launch history (a test seam).
 	OpenHistory func() (*engine.History, error)
 	// Search is what the search panel's providers draw on.
@@ -500,6 +503,9 @@ func (s *Surface) onAction(act engine.Action) {
 			Type:     launcheripc.FrameResult,
 			Selected: []launcheripc.Selected{{Index: 0, Text: v.Text}}, Filter: filter,
 		})
+	case engine.ActionPaste:
+		s.cur.afterClose = s.pasteOnceClosed
+		s.end(&launcheripc.ServerFrame{Type: launcheripc.FrameResult, Filter: filter})
 	case engine.ActionSetInput:
 		s.cur.views.Entry.SetText(v.Text)
 	case engine.ActionCopy:
@@ -964,6 +970,22 @@ func (s *Surface) typeOnceClosed(text string) {
 					s.d.Copy(text)
 				}
 			})
+		})
+	})
+}
+
+// pasteOnceClosed pastes the clipboard into the window the closed
+// surface leaves focused. What it would paste is on the clipboard
+// already, so a failure leaves it there to paste by hand.
+func (s *Surface) pasteOnceClosed() {
+	if s.d.Paste == nil {
+		return
+	}
+	s.d.After(typeSettle, func() {
+		s.work.Go(func() {
+			if err := s.d.Paste(); err != nil {
+				log.Printf("launcher: cannot paste the pick, it stays on the clipboard: %v", err)
+			}
 		})
 	})
 }

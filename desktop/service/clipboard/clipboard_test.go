@@ -25,21 +25,24 @@ type fakeDevice struct {
 
 func (d *fakeDevice) watch(fn func(selectionOffer)) { d.fn = fn }
 
-// claim ends the previous claim first, as the device does.
-func (d *fakeDevice) claim(src app.SelectionSource) (selectionClaim, error) {
+// claim ends the previous claim on sel first, as the device does.
+func (d *fakeDevice) claim(sel app.Selection, src app.SelectionSource) (selectionClaim, error) {
 	if d.claimErr != nil {
 		return nil, d.claimErr
 	}
-	if n := len(d.claims); n > 0 {
-		d.claims[n-1].cancel()
+	for _, c := range d.claims {
+		if c.sel == sel {
+			c.cancel()
+		}
 	}
-	c := &fakeClaim{src: src, live: true}
+	c := &fakeClaim{sel: sel, src: src, live: true}
 	d.claims = append(d.claims, c)
 	return c, nil
 }
 
 // fakeClaim is a claim the test ends by hand.
 type fakeClaim struct {
+	sel       app.Selection
 	src       app.SelectionSource
 	live      bool
 	released  bool
@@ -358,7 +361,7 @@ func TestPutReportsAFailedClaimAndRemembersNothing(t *testing.T) {
 	if !errors.Is(err, app.ErrDataControlFinished) {
 		t.Fatalf("Put = %v, want the claim's error", err)
 	}
-	if c.serving != nil || c.history.Len() != 0 {
+	if c.serving[app.SelectionClipboard] != nil || c.history.Len() != 0 {
 		t.Fatalf("a failed claim left serving %v and %d entries", c.serving, c.history.Len())
 	}
 	if _, err := c.Put(transfer.Content{}); err == nil {
@@ -524,7 +527,7 @@ func TestARestoreReplacedByAnotherFreesTheFirst(t *testing.T) {
 
 	c.Copy(first[0])
 
-	if dev.claims[0].live || c.serving == nil || c.serving.claim != dev.claims[1] {
+	if dev.claims[0].live || c.serving[app.SelectionClipboard] == nil || c.serving[app.SelectionClipboard].claim != dev.claims[1] {
 		t.Fatal("the second restore did not replace the first")
 	}
 	if n := live(h); n != 1 {
@@ -739,7 +742,7 @@ func TestRetractForgetsThePutAndGivesTheSelectionUp(t *testing.T) {
 	if got := texts(c.history); c.history.Len() != 1 || !slices.Equal(got, []string{"kept"}) {
 		t.Fatalf("after retract entries = %v, want only the earlier copy", got)
 	}
-	if claim := dev.claims[len(dev.claims)-1]; claim.live || !claim.released || c.serving != nil {
+	if claim := dev.claims[len(dev.claims)-1]; claim.live || !claim.released || c.serving[app.SelectionClipboard] != nil {
 		t.Fatalf("the retracted put still holds the selection: live %v released %v", claim.live, claim.released)
 	}
 }
@@ -753,10 +756,10 @@ func TestRetractAfterAnotherCopyLeavesTheirSelection(t *testing.T) {
 	if _, err := c.Put(transfer.Bytes("image/png", []byte("\x89PNG later"))); err != nil {
 		t.Fatal(err)
 	}
-	later := c.serving
+	later := c.serving[app.SelectionClipboard]
 	retract()
 
-	if c.serving != later || !dev.claims[1].live {
+	if c.serving[app.SelectionClipboard] != later || !dev.claims[1].live {
 		t.Fatal("retracting an older put gave up the newer selection")
 	}
 	if got := mimesOf(c.history); !slices.Equal(got, []string{"image/png=\x89PNG later"}) {

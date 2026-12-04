@@ -541,6 +541,8 @@ func (p *panel) finish(o search.Outcome) {
 	case search.Type:
 		p.afterClose = func() { p.s.typeOnceClosed(v.Text) }
 		frame.Selected = []launcheripc.Selected{{Index: 0, Text: v.Text}}
+	case search.Paste:
+		p.afterClose = p.s.pasteOnceClosed
 	}
 	p.teardown()
 	p.sess.Reply(frame)

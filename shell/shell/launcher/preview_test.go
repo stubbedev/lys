@@ -199,8 +199,12 @@ func TestNoPreviewsLeaveTheRofiPaneShut(t *testing.T) {
 }
 
 // launcherClipboard is a ClipboardHistory over a real history; putting an
-// entry back, which needs a seat, does nothing.
-type launcherClipboard struct{ history *clipboard.History }
+// entry back, which needs a seat, is only recorded.
+type launcherClipboard struct {
+	history *clipboard.History
+	copied  []uint64
+	pasted  []uint64
+}
 
 func newLauncherClipboard(t *testing.T, own func(release func()), selections ...[2]string) *launcherClipboard {
 	t.Helper()
@@ -226,7 +230,16 @@ func (c *launcherClipboard) Unpin(id uint64) error {
 	c.history.Unpin(id)
 	return nil
 }
-func (*launcherClipboard) Copy(uint64) bool { return true }
+
+func (c *launcherClipboard) Copy(id uint64) bool {
+	c.copied = append(c.copied, id)
+	return true
+}
+
+func (c *launcherClipboard) CopyForPaste(id uint64) bool {
+	c.pasted = append(c.pasted, id)
+	return true
+}
 
 // The clipboard mode previews its entries in full: text whole, and an
 // entry that is neither text nor picture by its type and size.

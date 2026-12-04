@@ -26,6 +26,7 @@ import (
 type fakeHistory struct {
 	history *clipboard.History
 	copied  []uint64
+	pasted  []uint64
 	refuse  bool
 }
 
@@ -56,6 +57,11 @@ func (f *fakeHistory) Unpin(id uint64) error {
 
 func (f *fakeHistory) Copy(id uint64) bool {
 	f.copied = append(f.copied, id)
+	return !f.refuse
+}
+
+func (f *fakeHistory) CopyForPaste(id uint64) bool {
+	f.pasted = append(f.pasted, id)
 	return !f.refuse
 }
 
@@ -90,12 +96,17 @@ func TestClipboardActionsRestoreForgetAndClear(t *testing.T) {
 		t.Error("previews off")
 	}
 	actions := c.Actions(got[0])
-	if _, ok := actions[0].Run(ctx).(Close); !ok || len(h.copied) != 1 {
-		t.Errorf("restore: copied %v", h.copied)
+	if _, ok := actions[0].Run(ctx).(Paste); !ok || len(h.pasted) != 1 || len(h.copied) != 0 {
+		t.Errorf("paste: pasted %v, copied %v", h.pasted, h.copied)
+	}
+	if _, ok := actions[1].Run(ctx).(Close); !ok || len(h.copied) != 1 || len(h.pasted) != 1 {
+		t.Errorf("copy: copied %v, pasted %v", h.copied, h.pasted)
 	}
 	h.refuse = true
-	if s, ok := actions[0].Run(ctx).(Stay); !ok || s.Message == "" {
-		t.Error("an entry that left the history must say so")
+	for _, a := range actions[:2] {
+		if s, ok := a.Run(ctx).(Stay); !ok || s.Message != i18n.T("launcher-clipboard-gone") {
+			t.Errorf("%s of an entry that left the history must say so", a.Title)
+		}
 	}
 	if _, ok := actions[len(actions)-2].Run(ctx).(Reload); !ok || len(loaded(t, c)) != 1 {
 		t.Errorf("forget left %d", len(loaded(t, c)))

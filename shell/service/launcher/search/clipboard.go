@@ -19,7 +19,8 @@ import (
 const clipboardPreviewChars = 4096
 
 // Clipboard offers the clipboard history. Accepting a row puts it back
-// under the mime it arrived with.
+// under the mime it arrived with and pastes it into the window the panel
+// leaves focused; the second action only puts it back.
 type Clipboard struct {
 	history  modes.ClipboardHistory
 	flat     bool
@@ -93,12 +94,10 @@ func (c *Clipboard) Actions(e Entry) []Action {
 	if !ok || c.history == nil {
 		return nil
 	}
-	actions := []Action{{Title: i18n.T("launcher-action-copy"), Icon: "ld-copy-symbolic", Run: func(context.Context) Outcome {
-		if !c.history.Copy(d.id) {
-			return Stay{Message: i18n.T("launcher-clipboard-gone")}
-		}
-		return Close{}
-	}}}
+	actions := []Action{
+		restoreAction(i18n.T("launcher-action-paste"), "ld-clipboard-symbolic", func() bool { return c.history.CopyForPaste(d.id) }, Paste{}),
+		restoreAction(i18n.T("launcher-action-copy"), "ld-copy-symbolic", func() bool { return c.history.Copy(d.id) }, Close{}),
+	}
 	if len(d.paths) > 0 {
 		actions = append(actions, copyAction(i18n.T("launcher-action-copy-path"), strings.Join(d.paths, "\n")))
 	}
@@ -115,6 +114,17 @@ func (c *Clipboard) Actions(e Entry) []Action {
 			return Reload{}
 		}},
 	)
+}
+
+// restoreAction puts an entry back with restore and then does then; an
+// entry that left the history says so in the footer.
+func restoreAction(title, icon string, restore func() bool, then Outcome) Action {
+	return Action{Title: title, Icon: icon, Run: func(context.Context) Outcome {
+		if !restore() {
+			return Stay{Message: i18n.T("launcher-clipboard-gone")}
+		}
+		return then
+	}}
 }
 
 // pinAction pins the entry, or unpins a pinned one; a refused pin (the

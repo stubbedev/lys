@@ -3,6 +3,7 @@ package modes
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -21,6 +22,7 @@ type ClipboardHistory interface {
 	Forget(id uint64) bool
 	ClearUnpinned()
 	Copy(id uint64) bool
+	CopyForPaste(id uint64) bool
 	CanPin() bool
 	Pin(id uint64) error
 	Unpin(id uint64) error
@@ -50,7 +52,9 @@ const (
 // Clipboard lists the session's clipboard history: the
 // cliphist | rofi -dmenu | wl-copy pipeline without a second daemon.
 // Accepting a row puts it back under the mime it arrived with, so a
-// copied file goes back as a file and an image as an image.
+// copied file goes back as a file and an image as an image, and pastes
+// it into the window the launcher leaves focused; the alternate accept
+// only puts it back.
 type Clipboard struct {
 	history ClipboardHistory
 	// l is the language the mode speaks.
@@ -117,8 +121,9 @@ func (c *Clipboard) rowAt(target launcher.Target) (clipboardRow, bool) {
 // Load lists the history, most recent first.
 func (c *Clipboard) Load(context.Context) launcher.ModeState { return c.state() }
 
-// Activate restores the entry; kb-custom-1/2 forget one or every
-// unpinned one, kb-custom-3 pins or unpins it.
+// Activate restores the entry and pastes it, or with the alternate
+// accept only restores it; kb-custom-1/2 forget one or every unpinned
+// one, kb-custom-3 pins or unpins it.
 func (c *Clipboard) Activate(_ context.Context, target launcher.Target, kind launcher.ActivateKind, _ string) launcher.Action {
 	row, ok := c.rowAt(target)
 	if c.history == nil || !ok {
@@ -139,10 +144,22 @@ func (c *Clipboard) Activate(_ context.Context, target launcher.Target, kind lau
 			return launcher.ActionReload{State: c.state()}
 		}
 	}
-	// Every other accept restores, the alternate one included: there
-	// is no second thing to do with a clipboard entry.
-	c.history.Copy(row.id)
-	return launcher.ActionClose{}
+	if _, ok := kind.(launcher.ActivateAlt); ok {
+		if !c.history.Copy(row.id) {
+			return c.gone(row)
+		}
+		return launcher.ActionClose{}
+	}
+	if !c.history.CopyForPaste(row.id) {
+		return c.gone(row)
+	}
+	return launcher.ActionPaste{}
+}
+
+// gone says the row's entry left the history before it could be put
+// back.
+func (c *Clipboard) gone(row clipboardRow) launcher.Action {
+	return failed(c.state(), i18n.T("launcher-clipboard-gone"), fmt.Errorf("clipboard entry %d: %w", row.id, clipboard.ErrEntryGone))
 }
 
 // AllowsCustom is false.

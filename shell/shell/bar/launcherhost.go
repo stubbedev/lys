@@ -78,6 +78,7 @@ func startLauncher(application *app.Application, outputs func() []*app.Output, c
 			}
 		},
 		Type:        typetext.Type,
+		Paste:       typetext.Paste,
 		OpenFile:    quicklook.Opener(application),
 		QuickLook:   quicklook.Of(application, theme.Sheet, func() *app.Output { return quicklook.FirstOutput(outputs()) }),
 		OpenHistory: engine.OpenHistory,

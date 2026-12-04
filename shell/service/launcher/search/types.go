@@ -163,6 +163,9 @@ type (
 	Copy struct{ Text string }
 	// Type ends the session and enters Text in the window it leaves focused.
 	Type struct{ Text string }
+	// Paste ends the session and pastes the clipboard into the window it
+	// leaves focused.
+	Paste struct{}
 	// SetQuery replaces the search field's text.
 	SetQuery struct{ Text string }
 	// Push enters a level; Esc comes back.
@@ -188,6 +191,7 @@ func (CloseThen) isOutcome() {}
 func (Cancel) isOutcome()    {}
 func (Copy) isOutcome()      {}
 func (Type) isOutcome()      {}
+func (Paste) isOutcome()     {}
 func (SetQuery) isOutcome()  {}
 func (Push) isOutcome()      {}
 func (Replace) isOutcome()   {}

@@ -75,6 +75,10 @@ type ActionCopy struct{ Text string }
 // focused (emoji).
 type ActionType struct{ Text string }
 
+// ActionPaste ends the session and pastes the clipboard into the window
+// it leaves focused (clipboard, which put the entry on it first).
+type ActionPaste struct{}
+
 // ActionExit ends the session with an exit code and the accepted rows
 // (dmenu), forwarded to the waiting CLI.
 type ActionExit struct {
@@ -91,6 +95,7 @@ func (ActionSwitchMode) isAction() {}
 func (ActionSetInput) isAction()   {}
 func (ActionCopy) isAction()       {}
 func (ActionType) isAction()       {}
+func (ActionPaste) isAction()      {}
 func (ActionExit) isAction()       {}
 
 // ModeState is everything the surface needs to render a mode's list.

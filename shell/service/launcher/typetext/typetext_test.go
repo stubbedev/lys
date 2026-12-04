@@ -43,16 +43,40 @@ func TestAKeymapRefusesWhatItCannotHold(t *testing.T) {
 	}
 }
 
-// On a real compositor, what Type enters reaches the focused entry, and
-// the keyboard's own keys still mean what they did afterwards.
-func TestTypeEntersTextInTheFocusedWindow(t *testing.T) {
-	a := apptest.Run(t)
+func TestThePasteKeymapHoldsShiftAndInsertAlone(t *testing.T) {
+	keymap := string(PasteKeymap())
+	for _, want := range []string{
+		"<K42> = 50;", "<K110> = 118;",
+		"key <K42> { type = \"ONE_LEVEL\", [ Shift_L ] };",
+		"key <K110> { type = \"ONE_LEVEL\", [ Insert ] };",
+		"modifier_map Shift { <K42> };",
+	} {
+		if !strings.Contains(keymap, want) {
+			t.Errorf("the paste keymap lacks %q:\n%s", want, keymap)
+		}
+	}
+	if n := strings.Count(keymap, "key <"); n != 2 {
+		t.Errorf("%d keys, want the chord's two:\n%s", n, keymap)
+	}
+	if strings.Contains(keymap, "include") {
+		t.Errorf("a keymap including files a client may not have:\n%s", keymap)
+	}
+	if text, _, err := Keymap("ab"); err != nil || strings.Contains(string(text), "modifier_map") {
+		t.Errorf("a text keymap binds a modifier:\n%s", text)
+	}
+}
+
+// focusedEntry is an entry in a window of a that holds the keyboard,
+// with a's clipboard to paste from.
+func focusedEntry(t *testing.T, a *app.Application) *widget.Entry {
+	t.Helper()
 	font, err := app.Font("sans", 14)
 	if err != nil {
 		t.Fatal(err)
 	}
 	entry := widget.NewEntry(font, 14, 0)
 	if err := apptest.On(a, func() error {
+		a.SetClipboard(app.NewClipboard(a.Session()))
 		win, err := a.NewWindow(app.WindowConfig{Title: "typetext", Width: 300, Height: 80, Root: entry})
 		if err != nil {
 			return err
@@ -61,6 +85,61 @@ func TestTypeEntersTextInTheFocusedWindow(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	return entry
+}
+
+// On a real compositor, Paste pastes the clipboard into the focused
+// entry, types nothing of its own, and leaves the keyboard's own keys
+// meaning what they did.
+func TestPastePastesTheClipboardInTheFocusedWindow(t *testing.T) {
+	a := apptest.Run(t)
+	entry := focusedEntry(t, a)
+	kb := keytest.Dial(t, a)
+	keytest.AwaitFocus(t, a)
+	const want = "pasted 📋 text"
+	if err := apptest.On(a, func() error {
+		dc, err := a.DataControl()
+		if err != nil {
+			return err
+		}
+		_, err = dc.SetSelection(app.SelectionClipboard, app.SelectionSource{
+			Mimes: []string{"text/plain;charset=utf-8"},
+			Data:  func(string) []byte { return []byte(want) },
+		})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Paste(); err != nil {
+		t.Fatal(err)
+	}
+	apptest.Until(t, a, "the entry to hold the clipboard", func() bool { return entry.Text() == want })
+	kb.Tap(keytest.H)
+	apptest.Until(t, a, "the seat's own key after it", func() bool { return entry.Text() == want+"h" })
+}
+
+// With nothing on the clipboard, Paste enters nothing: Insert is not
+// text, and Shift is no key a window could type.
+func TestPasteOnAnEmptyClipboardEntersNothing(t *testing.T) {
+	a := apptest.Run(t)
+	entry := focusedEntry(t, a)
+	kb := keytest.Dial(t, a)
+	keytest.AwaitFocus(t, a)
+	if err := Paste(); err != nil {
+		t.Fatal(err)
+	}
+	kb.Tap(keytest.H)
+	apptest.Until(t, a, "the seat's own key", func() bool { return entry.Text() != "" })
+	if got := apptest.On(a, entry.Text); got != "h" {
+		t.Errorf("entry holds %q, want the h typed after the paste alone", got)
+	}
+}
+
+// On a real compositor, what Type enters reaches the focused entry, and
+// the keyboard's own keys still mean what they did afterwards.
+func TestTypeEntersTextInTheFocusedWindow(t *testing.T) {
+	a := apptest.Run(t)
+	entry := focusedEntry(t, a)
 	kb := keytest.Dial(t, a)
 	keytest.AwaitFocus(t, a)
 	const want = "😆🧑‍🚀é"
