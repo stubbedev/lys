@@ -38,6 +38,7 @@ import (
 	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/glibclocale"
+	"github.com/stubbedev/lys/lib/networkmanager"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wallclock"
@@ -415,7 +416,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		s.ctx.Networking = netSvc
 	} else {
 		log.Printf("network: %v", netErr)
-		s.lateStarts[network.BusName] = func() (func(*ModuleContext), func(), error) {
+		s.lateStarts[networkmanager.BusName] = func() (func(*ModuleContext), func(), error) {
 			svc, stop, err := startNetworkService(s.system, networkVault)
 			if err != nil {
 				return nil, nil, err
