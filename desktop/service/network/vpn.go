@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/userdb"
 
@@ -127,7 +128,7 @@ type VPNService struct {
 	// to their rows: StateChanged on any other object is stale.
 	watched map[dbus.ObjectPath]*vpnEntry
 	// managerState is NM's last reported State.
-	managerState State
+	managerState networkmanager.State
 	changes      feed.Tick
 	stateChanges feed.Tick
 }
@@ -153,7 +154,7 @@ func newVPNService(ctx context.Context, n nm, settings *Settings, agent *Agent, 
 		}
 	}
 	failed := func(err error) { log.Printf("network: VPNs: %v", err) }
-	nmWatch, err := dbusx.WatchSignals(ctx, n.conn, dbusx.FromOwner(BusName), failed, s.nmRoutes(ctx, post, restart)...)
+	nmWatch, err := dbusx.WatchSignals(ctx, n.conn, dbusx.FromOwner(networkmanager.BusName), failed, s.nmRoutes(ctx, post, restart)...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("network: watch VPNs: %w", err)
 	}
@@ -185,14 +186,14 @@ type activeStateChange struct {
 var activeStateChanged = dbusx.NewSignal[activeStateChange](activeIface, "StateChanged")
 
 // activeConnectionsPath is the namespace of NM's active connections.
-const activeConnectionsPath = dbus.ObjectPath(nmPath + "/ActiveConnection")
+const activeConnectionsPath = networkmanager.Path + "/ActiveConnection"
 
 // nmRoutes post to the event loop what NM says: its state and its list
 // of active connections changing, each active connection's
 // transitions, and its name changing owner.
 func (s *VPNService) nmRoutes(ctx context.Context, post func(func()), restart *restartResume) []dbusx.Route {
 	return []dbusx.Route{
-		dbusx.On(dbusx.PropertiesChanged, nmPath, func(props dbusx.ChangedProperties, _ dbus.Sequence) error {
+		dbusx.On(dbusx.PropertiesChanged, networkmanager.Path, func(props dbusx.ChangedProperties, _ dbus.Sequence) error {
 			stateVariant, stateChanged := props.Changed["State"]
 			_, activeChanged := props.Changed["ActiveConnections"]
 			var state uint32
@@ -207,7 +208,7 @@ func (s *VPNService) nmRoutes(ctx context.Context, post func(func()), restart *r
 			post(func() {
 				if stateChanged {
 					s.mu.Lock()
-					s.managerState = State(state)
+					s.managerState = networkmanager.State(state)
 					s.mu.Unlock()
 					feed.Notify(&s.stateChanges)
 				}
@@ -216,12 +217,12 @@ func (s *VPNService) nmRoutes(ctx context.Context, post func(func()), restart *r
 				}
 			})
 			return nil
-		}).WithArg0(nmIface),
+		}).WithArg0(networkmanager.Interface),
 		dbusx.OnUnder(activeStateChanged, activeConnectionsPath, func(path dbus.ObjectPath, change activeStateChange, _ dbus.Sequence) error {
 			post(func() { s.stateChanged(path, change.State, change.Reason) })
 			return nil
 		}),
-		dbusx.OnOwnerChange(BusName, func(oldOwner, newOwner string, _ dbus.Sequence) error {
+		dbusx.OnOwnerChange(networkmanager.BusName, func(oldOwner, newOwner string, _ dbus.Sequence) error {
 			post(func() { restart.ownerChanged(ctx, oldOwner != "", newOwner != "") })
 			return nil
 		}),

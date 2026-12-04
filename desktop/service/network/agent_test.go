@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 
@@ -292,10 +293,10 @@ func TestStoppingReportsAnNMThatRefusesTheWithdrawal(t *testing.T) {
 func TestAnNMThatAppearedBeforeARegistrationWasAnsweredIsNotAskedAgain(t *testing.T) {
 	f := startFakeNM(t)
 	reappear := func() {
-		if _, err := f.conn.ReleaseName(BusName); err != nil {
+		if _, err := f.conn.ReleaseName(networkmanager.BusName); err != nil {
 			t.Errorf("fake NM: release its name: %v", err)
 		}
-		if reply, err := f.conn.RequestName(BusName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		if reply, err := f.conn.RequestName(networkmanager.BusName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
 			t.Errorf("fake NM: take its name again: %v %v", reply, err)
 		}
 	}
@@ -309,7 +310,7 @@ func TestAnNMThatAppearedBeforeARegistrationWasAnsweredIsNotAskedAgain(t *testin
 	f.mu.Unlock()
 	conn := f.client()
 	appearances := make(chan dbus.Sequence, 2)
-	unwatch, err := dbusx.WatchOwner(t.Context(), conn, BusName, func(announced dbus.Sequence) { appearances <- announced })
+	unwatch, err := dbusx.WatchOwner(t.Context(), conn, networkmanager.BusName, func(announced dbus.Sequence) { appearances <- announced })
 	must(t, err)
 	t.Cleanup(func() { must(t, unwatch()) })
 	appeared := func() dbus.Sequence {

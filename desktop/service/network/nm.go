@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -60,30 +61,19 @@ const (
 	ReasonDeviceRemoved       ActiveReason = 14
 )
 
-// State is NMState, the manager's overall state.
-type State uint32
-
-// Manager states.
-const (
-	StateUnknown         State = 0
-	StateAsleep          State = 10
-	StateDisconnected    State = 20
-	StateDisconnecting   State = 30
-	StateConnecting      State = 40
-	StateConnectedLocal  State = 50
-	StateConnectedSite   State = 60
-	StateConnectedGlobal State = 70
-)
-
 // nm is one bus connection's view of NetworkManager: the calls the
 // agent, VPN, settings, and wifi halves share.
 type nm struct {
 	conn *dbus.Conn
 }
 
-func (n nm) manager() dbus.BusObject { return n.conn.Object(BusName, nmPath) }
+func (n nm) manager() dbus.BusObject {
+	return n.conn.Object(networkmanager.BusName, networkmanager.Path)
+}
 
-func (n nm) object(path dbus.ObjectPath) dbus.BusObject { return n.conn.Object(BusName, path) }
+func (n nm) object(path dbus.ObjectPath) dbus.BusObject {
+	return n.conn.Object(networkmanager.BusName, path)
+}
 
 // prop reads one property of an NM object.
 func (n nm) prop(ctx context.Context, path dbus.ObjectPath, iface, name string, out any) error {
@@ -93,7 +83,7 @@ func (n nm) prop(ctx context.Context, path dbus.ObjectPath, iface, name string, 
 // activeConnections lists NM's active-connection objects.
 func (n nm) activeConnections(ctx context.Context) ([]dbus.ObjectPath, error) {
 	var paths []dbus.ObjectPath
-	if err := n.prop(ctx, nmPath, nmIface, "ActiveConnections", &paths); err != nil {
+	if err := n.prop(ctx, networkmanager.Path, networkmanager.Interface, "ActiveConnections", &paths); err != nil {
 		return nil, fmt.Errorf("read active connections: %w", err)
 	}
 	return paths, nil
@@ -181,12 +171,12 @@ func (n nm) configAddresses(ctx context.Context, config dbus.ObjectPath, iface s
 }
 
 // managerState reads NMState.
-func (n nm) managerState(ctx context.Context) State {
+func (n nm) managerState(ctx context.Context) networkmanager.State {
 	var state uint32
-	if err := n.prop(ctx, nmPath, nmIface, "State", &state); err != nil {
-		return StateUnknown
+	if err := n.prop(ctx, networkmanager.Path, networkmanager.Interface, "State", &state); err != nil {
+		return networkmanager.StateUnknown
 	}
-	return State(state)
+	return networkmanager.State(state)
 }
 
 // managed reports whether NetworkManager manages the device at path: a
@@ -201,7 +191,7 @@ func (n nm) managed(ctx context.Context, path dbus.ObjectPath) bool {
 // NM pick, which is what `nmcli connection up` does for a VPN).
 func (n nm) activate(ctx context.Context, profile, device, specific dbus.ObjectPath) (dbus.ObjectPath, error) {
 	var active dbus.ObjectPath
-	if err := n.manager().CallWithContext(ctx, nmIface+".ActivateConnection", 0, profile, device, specific).Store(&active); err != nil {
+	if err := n.manager().CallWithContext(ctx, networkmanager.Interface+".ActivateConnection", 0, profile, device, specific).Store(&active); err != nil {
 		return "", err
 	}
 	return active, nil
@@ -209,7 +199,7 @@ func (n nm) activate(ctx context.Context, profile, device, specific dbus.ObjectP
 
 // deactivate tears one active connection down.
 func (n nm) deactivate(ctx context.Context, active dbus.ObjectPath) error {
-	return n.manager().CallWithContext(ctx, nmIface+".DeactivateConnection", 0, active).Err
+	return n.manager().CallWithContext(ctx, networkmanager.Interface+".DeactivateConnection", 0, active).Err
 }
 
 // getSettings reads a saved profile.

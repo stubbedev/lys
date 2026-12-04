@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -192,7 +193,7 @@ type Wifi struct {
 // findWifiDevice is the first wireless device NM manages.
 func findWifiDevice(ctx context.Context, n nm) (dbus.ObjectPath, bool) {
 	var devices []dbus.ObjectPath
-	if err := n.manager().CallWithContext(ctx, nmIface+".GetDevices", 0).Store(&devices); err != nil {
+	if err := n.manager().CallWithContext(ctx, networkmanager.Interface+".GetDevices", 0).Store(&devices); err != nil {
 		return "", false
 	}
 	for _, path := range devices {
@@ -207,14 +208,14 @@ func findWifiDevice(ctx context.Context, n nm) (dbus.ObjectPath, bool) {
 // Enabled is NM's WirelessEnabled.
 func (w *Wifi) Enabled(ctx context.Context) (bool, error) {
 	var on bool
-	err := w.nm.prop(ctx, nmPath, nmIface, "WirelessEnabled", &on)
+	err := w.nm.prop(ctx, networkmanager.Path, networkmanager.Interface, "WirelessEnabled", &on)
 	return on, err
 }
 
 // SetEnabled turns the radio on or off system-wide; off terminates
 // every wifi connection.
 func (w *Wifi) SetEnabled(ctx context.Context, on bool) error {
-	err := w.nm.manager().CallWithContext(ctx, dbusx.PropertiesInterface+".Set", 0, nmIface, "WirelessEnabled", dbus.MakeVariant(on)).Err
+	err := w.nm.manager().CallWithContext(ctx, dbusx.PropertiesInterface+".Set", 0, networkmanager.Interface, "WirelessEnabled", dbus.MakeVariant(on)).Err
 	if err != nil {
 		return fmt.Errorf("cannot set wireless enabled: %w", err)
 	}
@@ -410,7 +411,7 @@ func (w *Wifi) join(ctx context.Context, ssid []byte, specific dbus.ObjectPath, 
 		secure(profile)
 	}
 	var settingsPath, active dbus.ObjectPath
-	if err := w.nm.manager().CallWithContext(ctx, nmIface+".AddAndActivateConnection", 0, profile, w.Device, specific).Store(&settingsPath, &active); err != nil {
+	if err := w.nm.manager().CallWithContext(ctx, networkmanager.Interface+".AddAndActivateConnection", 0, profile, w.Device, specific).Store(&settingsPath, &active); err != nil {
 		return "", fmt.Errorf("cannot add and activate connection: %w", err)
 	}
 	return active, nil
@@ -576,7 +577,7 @@ func (w *Wifi) watchJoin(ctx context.Context, progress func(DeviceState), join f
 	ctx, cancel := context.WithTimeout(ctx, ConnectTimeout)
 	defer cancel()
 	transitions := make(chan deviceTransition, 32)
-	watch, err := dbusx.WatchSignals(ctx, w.nm.conn, dbusx.FromOwner(BusName),
+	watch, err := dbusx.WatchSignals(ctx, w.nm.conn, dbusx.FromOwner(networkmanager.BusName),
 		func(err error) { log.Printf("network: %v", err) },
 		dbusx.On(deviceStateChanged, w.Device, func(change deviceTransition, _ dbus.Sequence) error {
 			select {

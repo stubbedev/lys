@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
@@ -460,7 +461,7 @@ func TestATunnelStillUpAfterAWakeIsDialledAgain(t *testing.T) {
 	fx.waitRow(t, "work", "connected", func(r VPN) bool { return r.State == VPNConnected })
 
 	fx.sleep(t, true)
-	fx.nm.setState(StateConnectedGlobal)
+	fx.nm.setState(networkmanager.StateConnectedGlobal)
 	fx.sleep(t, false)
 	waittest.Until(t, func() bool { return len(fx.deactivations()) == 1 }, "the stale tunnel to be dropped")
 	if got := fx.deactivations(); got[0] != stale {
@@ -499,13 +500,13 @@ func TestATunnelUpAtSuspendIsBroughtBackUnattendedOnWake(t *testing.T) {
 	fx.sleep(t, true)
 	time.Sleep(100 * time.Millisecond)
 	fx.nm.dropActive(up)
-	fx.nm.setState(StateConnectedLocal)
+	fx.nm.setState(networkmanager.StateConnectedLocal)
 	fx.sleep(t, false)
 	time.Sleep(quietWindow)
 	if len(fx.activations()) != 0 {
 		t.Fatal("restored before the network had a default route")
 	}
-	fx.nm.setState(StateConnectedGlobal)
+	fx.nm.setState(networkmanager.StateConnectedGlobal)
 	waittest.Until(t, func() bool { return len(fx.activations()) == 1 }, "the restore")
 	if got := fx.activations(); got[0] != settingPath(1) {
 		t.Errorf("restored %v; only the tunnel that was up", got)
@@ -733,10 +734,10 @@ func TestResumePureHelpers(t *testing.T) {
 		t.Errorf("owed a tunnel NM did not take down: %v", owed)
 	}
 
-	if !isNetworkBack(StateConnectedGlobal) || !isNetworkBack(StateConnectedSite) {
+	if !isNetworkBack(networkmanager.StateConnectedGlobal) || !isNetworkBack(networkmanager.StateConnectedSite) {
 		t.Error("a default route is back")
 	}
-	for _, s := range []State{StateUnknown, StateAsleep, StateDisconnected, StateDisconnecting, StateConnecting, StateConnectedLocal} {
+	for _, s := range []networkmanager.State{networkmanager.StateUnknown, networkmanager.StateAsleep, networkmanager.StateDisconnected, networkmanager.StateDisconnecting, networkmanager.StateConnecting, networkmanager.StateConnectedLocal} {
 		if isNetworkBack(s) {
 			t.Errorf("%v counted as back", s)
 		}

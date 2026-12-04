@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -125,7 +126,7 @@ func (f *fakeNM) own() {
 	f.mu.Unlock()
 	f.conn = f.bus.Conn(f.t)
 	f.t.Cleanup(f.stop)
-	must(f.t, f.conn.Export(fakeManager{f}, nmPath, nmIface))
+	must(f.t, f.conn.Export(fakeManager{f}, networkmanager.Path, networkmanager.Interface))
 	must(f.t, f.conn.Export(fakeSettings{f}, settingsPath, settingsIface))
 	must(f.t, f.conn.Export(fakeAgentManager{f}, agentManagerPath, agentManagerIface))
 	f.mu.Lock()
@@ -134,9 +135,9 @@ func (f *fakeNM) own() {
 	for _, path := range paths {
 		must(f.t, f.conn.Export(fakeConnection{f: f, path: path}, path, connectionIface))
 	}
-	props, err := prop.Export(f.conn, nmPath, prop.Map{nmIface: {
+	props, err := prop.Export(f.conn, networkmanager.Path, prop.Map{networkmanager.Interface: {
 		"ActiveConnections":     {Value: []dbus.ObjectPath{}, Emit: prop.EmitTrue},
-		"State":                 {Value: uint32(StateConnectedGlobal), Emit: prop.EmitTrue},
+		"State":                 {Value: uint32(networkmanager.StateConnectedGlobal), Emit: prop.EmitTrue},
 		"WirelessEnabled":       {Value: true, Writable: true, Emit: prop.EmitTrue},
 		"Connectivity":          {Value: uint32(ConnectivityFull), Emit: prop.EmitTrue},
 		"PrimaryConnectionType": {Value: "", Emit: prop.EmitTrue},
@@ -159,7 +160,7 @@ func (f *fakeNM) own() {
 	}})
 	must(f.t, err)
 	f.exportWifi()
-	reply, err := f.conn.RequestName(BusName, dbus.NameFlagDoNotQueue)
+	reply, err := f.conn.RequestName(networkmanager.BusName, dbus.NameFlagDoNotQueue)
 	must(f.t, err)
 	if reply != dbus.RequestNameReplyPrimaryOwner {
 		f.t.Fatalf("fake NM: name reply %v", reply)
@@ -311,14 +312,16 @@ func (f *fakeNM) publishActive() {
 	}
 	f.mu.Unlock()
 	slices.Sort(paths)
-	f.manager.SetMust(nmIface, "ActiveConnections", paths)
+	f.manager.SetMust(networkmanager.Interface, "ActiveConnections", paths)
 }
 
-func (f *fakeNM) setState(state State) { f.manager.SetMust(nmIface, "State", uint32(state)) }
+func (f *fakeNM) setState(state networkmanager.State) {
+	f.manager.SetMust(networkmanager.Interface, "State", uint32(state))
+}
 
 // setConnectivity moves NM's Connectivity and signals it.
 func (f *fakeNM) setConnectivity(c Connectivity) {
-	f.manager.SetMust(nmIface, "Connectivity", uint32(c))
+	f.manager.SetMust(networkmanager.Interface, "Connectivity", uint32(c))
 }
 
 // setUnderlay sets the primary connection's IPv4 addresses: none is a
@@ -338,7 +341,7 @@ func addressData(addresses ...string) []map[string]dbus.Variant {
 
 // setPrimary sets the primary connection's NM type ("" for none).
 func (f *fakeNM) setPrimary(nmType string) {
-	f.manager.SetMust(nmIface, "PrimaryConnectionType", nmType)
+	f.manager.SetMust(networkmanager.Interface, "PrimaryConnectionType", nmType)
 }
 
 // setPrimaryProfile makes the saved profile at path the primary
@@ -349,7 +352,7 @@ func (f *fakeNM) setPrimaryProfile(path dbus.ObjectPath) {
 
 // setNoPrimary leaves NM carrying traffic on nothing.
 func (f *fakeNM) setNoPrimary() {
-	f.manager.SetMust(nmIface, "PrimaryConnection", rootPath)
+	f.manager.SetMust(networkmanager.Interface, "PrimaryConnection", rootPath)
 }
 
 // registered waits for an agent registration.
@@ -625,11 +628,13 @@ func TestStoppingNMLetsTheCallsInFlightFinishAndRefusesNewOnes(t *testing.T) {
 	f.held = held
 	f.mu.Unlock()
 	client := f.client()
-	changes, _ := dbusxtest.Signals(t, client, 16, dbus.WithMatchObjectPath(nmPath), dbus.WithMatchMember("PropertiesChanged"))
-	manager := client.Object(BusName, nmPath)
+	changes, _ := dbusxtest.Signals(t, client, 16, dbus.WithMatchObjectPath(networkmanager.Path), dbus.WithMatchMember("PropertiesChanged"))
+	manager := client.Object(networkmanager.BusName, networkmanager.Path)
 	activate := func() <-chan *dbus.Call {
 		out := make(chan *dbus.Call, 1)
-		go func() { out <- manager.Call(nmIface+".ActivateConnection", 0, profile, rootPath, rootPath) }()
+		go func() {
+			out <- manager.Call(networkmanager.Interface+".ActivateConnection", 0, profile, rootPath, rootPath)
+		}()
 		return out
 	}
 	inFlight := activate()

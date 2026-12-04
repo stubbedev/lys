@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
-	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -20,7 +20,7 @@ func TestLateServicesStartTheirClientAndRebuild(t *testing.T) {
 	late := &lateServices{}
 	rebuilt := make(chan bool, 8)
 	err := late.watch(t.Context(), bus.Conn(t), map[string]lateStart{
-		network.BusName: func() (func(*ModuleContext), func(), error) {
+		networkmanager.BusName: func() (func(*ModuleContext), func(), error) {
 			starts++
 			if starts == 1 {
 				return nil, nil, errors.New("not yet")
@@ -51,13 +51,13 @@ func TestLateServicesStartTheirClientAndRebuild(t *testing.T) {
 		return c
 	}
 
-	nm := appear(network.BusName)
+	nm := appear(networkmanager.BusName)
 	expect("NetworkManager appearing with its client failing", false)
 	_ = nm.Close()
-	nm = appear(network.BusName)
+	nm = appear(networkmanager.BusName)
 	expect("NetworkManager appearing again", true)
 	_ = nm.Close()
-	appear(network.BusName)
+	appear(networkmanager.BusName)
 	expect("NetworkManager restarting", false)
 	if starts != 2 {
 		t.Errorf("the client started %d times, want 2 (once failing, once for good)", starts)

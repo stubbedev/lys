@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stubbedev/lys/lib/networkmanager"
+
 	"github.com/stubbedev/lys/desktop/feed"
 )
 
@@ -296,8 +298,8 @@ func (s *VPNService) networkBack(ctx context.Context) bool {
 // ride. ConnectedSite counts (the connectivity check has not passed,
 // which a gateway reachable over the local route does not care about);
 // ConnectedLocal does not: an activation now is refused outright.
-func isNetworkBack(state State) bool {
-	return state == StateConnectedSite || state == StateConnectedGlobal
+func isNetworkBack(state networkmanager.State) bool {
+	return state == networkmanager.StateConnectedSite || state == networkmanager.StateConnectedGlobal
 }
 
 // sleepCtx waits d, reporting false when ctx ended first.

@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/power/internal/config"
 	"github.com/stubbedev/lys/power/internal/energyd"
 	"github.com/stubbedev/lys/power/internal/history"
+	"github.com/stubbedev/lys/power/internal/nmwake"
 	"github.com/stubbedev/lys/power/internal/pauser"
 	"github.com/stubbedev/lys/power/internal/profiles"
 	"github.com/stubbedev/lys/power/internal/slack"
@@ -250,6 +251,18 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() 
 		defer func() {
 			stopSleep()
 			<-sleepDone
+		}()
+		nmDone := make(chan struct{})
+		nmCtx, stopNM := context.WithCancel(ctx)
+		go func() {
+			defer close(nmDone)
+			if err := nmwake.Run(nmCtx, conn, log); err != nil {
+				log.Error("NetworkManager is no longer checked after a resume", "err", err)
+			}
+		}()
+		defer func() {
+			stopNM()
+			<-nmDone
 		}()
 		if pz, err = pauser.Load(cfg.PausePath(), pauser.Bus{SystemConn: conn, UserRuntimeDir: cfg.UserRunDir}, pauser.Polkit(conn), log); err != nil {
 			return err

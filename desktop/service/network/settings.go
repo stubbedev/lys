@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/desktop/feed"
@@ -68,7 +69,7 @@ var (
 func newSettings(ctx context.Context, n nm) (*Settings, func() error, error) {
 	s := &Settings{nm: n, owner: ownerName(ctx), pluginDirs: pluginDirectories}
 	loaded := make(chan struct{})
-	watch, err := dbusx.WatchSignals(ctx, n.conn, dbusx.FromOwner(BusName),
+	watch, err := dbusx.WatchSignals(ctx, n.conn, dbusx.FromOwner(networkmanager.BusName),
 		func(err error) { log.Printf("network: settings: %v", err) },
 		s.routes(ctx, loaded)...)
 	if err != nil {

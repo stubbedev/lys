@@ -9,14 +9,11 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 const (
-	// BusName is NetworkManager's well-known name on the system bus.
-	BusName     = "org.freedesktop.NetworkManager"
-	nmPath      = "/org/freedesktop/NetworkManager"
-	nmIface     = "org.freedesktop.NetworkManager"
 	deviceIface = "org.freedesktop.NetworkManager.Device"
 	apIface     = "org.freedesktop.NetworkManager.AccessPoint"
 	// wiredIface carries the link speed, the IP config objects the
@@ -159,7 +156,7 @@ type System struct {
 func NewOn(conn *dbus.Conn) *System { return &System{conn: conn} }
 
 func (s *System) prop(ctx context.Context, iface, name string, out any) error {
-	obj := s.conn.Object(BusName, dbus.ObjectPath(nmPath))
+	obj := s.conn.Object(networkmanager.BusName, networkmanager.Path)
 	return obj.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, iface, name).Store(out)
 }
 
@@ -169,26 +166,26 @@ func (s *System) Read(ctx context.Context) (Snapshot, error) {
 	// WirelessEnabled and Connectivity are best-effort: a property NM
 	// does not report leaves wifi absent and the connectivity unknown,
 	// not fatal.
-	_ = s.prop(ctx, nmIface, "WirelessEnabled", &snap.WifiEnabled)
+	_ = s.prop(ctx, networkmanager.Interface, "WirelessEnabled", &snap.WifiEnabled)
 	var connectivity uint32
-	_ = s.prop(ctx, nmIface, "Connectivity", &connectivity)
+	_ = s.prop(ctx, networkmanager.Interface, "Connectivity", &connectivity)
 	snap.Connectivity = connectivityOf(connectivity)
 	var primary string
-	if err := s.prop(ctx, nmIface, "PrimaryConnectionType", &primary); err != nil {
+	if err := s.prop(ctx, networkmanager.Interface, "PrimaryConnectionType", &primary); err != nil {
 		return snap, fmt.Errorf("network: PrimaryConnectionType: %w", err)
 	}
 	snap.Primary = connectionTypeOf(primary)
 
 	var devices []dbus.ObjectPath
-	obj := s.conn.Object(BusName, dbus.ObjectPath(nmPath))
-	if err := obj.CallWithContext(ctx, nmIface+".GetDevices", 0).Store(&devices); err != nil {
+	obj := s.conn.Object(networkmanager.BusName, networkmanager.Path)
+	if err := obj.CallWithContext(ctx, networkmanager.Interface+".GetDevices", 0).Store(&devices); err != nil {
 		return snap, fmt.Errorf("network: GetDevices: %w", err)
 	}
 	for _, devicePath := range devices {
 		if !(nm{s.conn}).managed(ctx, devicePath) {
 			continue
 		}
-		dev := s.conn.Object(BusName, devicePath)
+		dev := s.conn.Object(networkmanager.BusName, devicePath)
 		var deviceType uint32
 		if err := dev.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, deviceIface, "DeviceType").Store(&deviceType); err != nil {
 			continue
@@ -219,7 +216,7 @@ func (s *System) Read(ctx context.Context) (Snapshot, error) {
 			if err := dev.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, wirelessIface, "ActiveAccessPoint").Store(&ap); err != nil || ap == "/" {
 				continue
 			}
-			apObj := s.conn.Object(BusName, ap)
+			apObj := s.conn.Object(networkmanager.BusName, ap)
 			var ssidBytes []byte
 			var strength uint8
 			if err := apObj.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, apIface, "Ssid").Store(&ssidBytes); err != nil {
@@ -238,7 +235,7 @@ func (s *System) Read(ctx context.Context) (Snapshot, error) {
 // Subscribe ticks on NM's StateChanged and on property changes of the
 // manager object.
 func (s *System) Subscribe(ctx context.Context) (<-chan struct{}, func() error, error) {
-	ticks, stop, err := dbusx.Ticks(ctx, s.conn, dbusx.FromOwner(BusName), "network", managerRoutes)
+	ticks, stop, err := dbusx.Ticks(ctx, s.conn, dbusx.FromOwner(networkmanager.BusName), "network", managerRoutes)
 	if err != nil {
 		return nil, nil, fmt.Errorf("network: %w", err)
 	}
@@ -250,20 +247,20 @@ type managerStateChange struct {
 	State uint32 `dbus:"state"`
 }
 
-var managerStateChanged = dbusx.NewSignal[managerStateChange](nmIface, "StateChanged")
+var managerStateChanged = dbusx.NewSignal[managerStateChange](networkmanager.Interface, "StateChanged")
 
 // managerRoutes call changed for the manager's own changes: its state,
 // and the properties of its interface.
 func managerRoutes(changed func()) []dbusx.Route {
 	return []dbusx.Route{
-		dbusx.On(managerStateChanged, nmPath, func(managerStateChange, dbus.Sequence) error {
+		dbusx.On(managerStateChanged, networkmanager.Path, func(managerStateChange, dbus.Sequence) error {
 			changed()
 			return nil
 		}),
-		dbusx.On(dbusx.PropertiesChanged, nmPath, func(dbusx.ChangedProperties, dbus.Sequence) error {
+		dbusx.On(dbusx.PropertiesChanged, networkmanager.Path, func(dbusx.ChangedProperties, dbus.Sequence) error {
 			changed()
 			return nil
-		}).WithArg0(nmIface),
+		}).WithArg0(networkmanager.Interface),
 	}
 }
 
@@ -292,7 +289,7 @@ type LinkDetails struct {
 // of that kind is connected.
 func (s *System) Details(ctx context.Context, kind Link) (LinkDetails, bool, error) {
 	var devices []dbus.ObjectPath
-	if err := s.conn.Object(BusName, dbus.ObjectPath(nmPath)).CallWithContext(ctx, nmIface+".GetDevices", 0).Store(&devices); err != nil {
+	if err := s.conn.Object(networkmanager.BusName, networkmanager.Path).CallWithContext(ctx, networkmanager.Interface+".GetDevices", 0).Store(&devices); err != nil {
 		return LinkDetails{}, false, fmt.Errorf("network: GetDevices: %w", err)
 	}
 	n := nm{s.conn}

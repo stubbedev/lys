@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -149,7 +150,7 @@ func withoutLegacyIP(dict ConnectionDict) ConnectionDict {
 // traffic; false when nothing does.
 func (s *Settings) PrimaryProfile(ctx context.Context) (Profile, bool, error) {
 	var active dbus.ObjectPath
-	if err := s.nm.prop(ctx, nmPath, nmIface, "PrimaryConnection", &active); err != nil {
+	if err := s.nm.prop(ctx, networkmanager.Path, networkmanager.Interface, "PrimaryConnection", &active); err != nil {
 		return Profile{}, false, fmt.Errorf("read the primary connection: %w", err)
 	}
 	if active == rootPath {

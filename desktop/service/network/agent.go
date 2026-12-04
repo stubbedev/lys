@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/desktop/feed"
@@ -631,7 +632,7 @@ func serveAgent(ctx context.Context, conn *dbus.Conn, obj *agentObject) (stop fu
 	r := &agentRegistration{conn: conn}
 	// Only a new owner is interesting; NM going away takes the
 	// registration with it and there is nothing to redo.
-	unwatch, err := dbusx.WatchOwner(ctx, conn, BusName, func(announced dbus.Sequence) { r.register(ctx, announced) })
+	unwatch, err := dbusx.WatchOwner(ctx, conn, networkmanager.BusName, func(announced dbus.Sequence) { r.register(ctx, announced) })
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("network: %w", err), unexport())
 	}
@@ -673,7 +674,7 @@ func (r *agentRegistration) register(ctx context.Context, appeared dbus.Sequence
 		return
 	}
 	r.asked.Store(true)
-	call := r.conn.Object(BusName, agentManagerPath).CallWithContext(ctx,
+	call := r.conn.Object(networkmanager.BusName, agentManagerPath).CallWithContext(ctx,
 		agentManagerIface+".RegisterWithCapabilities", 0, AgentID, capabilityVPNHints)
 	r.answered = max(r.answered, call.ResponseSequence)
 	if err := call.Err; err != nil {
@@ -696,7 +697,7 @@ func (r *agentRegistration) unregister() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), unregisterTimeout)
 	defer cancel()
-	err := r.conn.Object(BusName, agentManagerPath).CallWithContext(ctx, agentManagerIface+".Unregister", 0).Err
+	err := r.conn.Object(networkmanager.BusName, agentManagerPath).CallWithContext(ctx, agentManagerIface+".Unregister", 0).Err
 	if err == nil || errors.Is(err, dbus.ErrClosed) || dbusx.Gone(err) {
 		return nil
 	}

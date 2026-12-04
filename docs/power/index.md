@@ -405,6 +405,21 @@ as on the machine this was measured on, whose GPE fired only transaction
 completions (no `0x84` query, no `_Qxx` evaluated), so nothing observable was
 lost there.
 
+## NetworkManager after a resume
+
+NetworkManager sleeps and wakes on logind's `PrepareForSleep` by itself. One
+that misses the wake keeps every device down after the resume, and only its
+`Sleep(false)` call brings it back, which polkit's
+`org.freedesktop.NetworkManager.sleep-wake` action leaves to root. So as the
+system wakes, lys-power reads NetworkManager's state, and when it still
+reports `asleep` while its networking is enabled, calls `Sleep(false)` and
+logs that it did. Networking someone disabled (`nmcli networking off`) also
+reads as `asleep` and stays as it is, a NetworkManager that woke by itself
+is not called, and a machine without NetworkManager is left alone. No
+service of its own that calls
+`busctl call org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager Sleep b false`
+after each sleep is needed beside lys-power.
+
 ## Automatic brightness
 
 Automatic brightness sets the backlight from the light in the room. It is off

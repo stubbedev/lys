@@ -7,13 +7,14 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
 func TestOnlyTheManagersChangesTick(t *testing.T) {
 	const nm, other = ":1.7", ":1.8"
-	manager := dbus.ObjectPath(nmPath)
+	manager := networkmanager.Path
 	noProps, noInvalidated := map[string]dbus.Variant{}, []string{}
 	ticked := 0
 	routes := managerRoutes(func() { ticked++ })
@@ -21,15 +22,15 @@ func TestOnlyTheManagersChangesTick(t *testing.T) {
 		sig  dbus.Signal
 		want bool
 	}{
-		{dbus.Signal{Sender: nm, Path: manager, Name: nmIface + ".StateChanged", Body: []any{uint32(70)}}, true},
-		{dbus.Signal{Sender: nm, Path: manager, Name: dbusx.PropertiesInterface + ".PropertiesChanged", Body: []any{nmIface, noProps, noInvalidated}}, true},
+		{dbus.Signal{Sender: nm, Path: manager, Name: networkmanager.Interface + ".StateChanged", Body: []any{uint32(70)}}, true},
+		{dbus.Signal{Sender: nm, Path: manager, Name: dbusx.PropertiesInterface + ".PropertiesChanged", Body: []any{networkmanager.Interface, noProps, noInvalidated}}, true},
 		{dbus.Signal{Sender: nm, Path: manager, Name: dbusx.PropertiesInterface + ".PropertiesChanged", Body: []any{"org.freedesktop.NetworkManager.Other", noProps, noInvalidated}}, false},
 		{dbus.Signal{Sender: nm, Path: manager, Name: dbusx.PropertiesInterface + ".PropertiesChanged"}, false},
-		{dbus.Signal{Sender: nm, Path: manager, Name: nmIface + ".DeviceAdded", Body: []any{dbus.ObjectPath("/org/freedesktop/NetworkManager/Devices/1")}}, false},
-		{dbus.Signal{Sender: nm, Path: "/org/bluez/hci0", Name: dbusx.PropertiesInterface + ".PropertiesChanged", Body: []any{nmIface, noProps, noInvalidated}}, false},
-		{dbus.Signal{Sender: nm, Path: "/org/freedesktop/UPower/devices/DisplayDevice", Name: nmIface + ".StateChanged", Body: []any{uint32(70)}}, false},
-		{dbus.Signal{Sender: other, Path: manager, Name: nmIface + ".StateChanged", Body: []any{uint32(70)}}, false},
-		{dbus.Signal{Sender: other, Path: manager, Name: dbusx.PropertiesInterface + ".PropertiesChanged", Body: []any{nmIface, noProps, noInvalidated}}, false},
+		{dbus.Signal{Sender: nm, Path: manager, Name: networkmanager.Interface + ".DeviceAdded", Body: []any{dbus.ObjectPath("/org/freedesktop/NetworkManager/Devices/1")}}, false},
+		{dbus.Signal{Sender: nm, Path: "/org/bluez/hci0", Name: dbusx.PropertiesInterface + ".PropertiesChanged", Body: []any{networkmanager.Interface, noProps, noInvalidated}}, false},
+		{dbus.Signal{Sender: nm, Path: "/org/freedesktop/UPower/devices/DisplayDevice", Name: networkmanager.Interface + ".StateChanged", Body: []any{uint32(70)}}, false},
+		{dbus.Signal{Sender: other, Path: manager, Name: networkmanager.Interface + ".StateChanged", Body: []any{uint32(70)}}, false},
+		{dbus.Signal{Sender: other, Path: manager, Name: dbusx.PropertiesInterface + ".PropertiesChanged", Body: []any{networkmanager.Interface, noProps, noInvalidated}}, false},
 	} {
 		before := ticked
 		err := dbusx.Dispatch(&c.sig, nm, routes)
@@ -81,7 +82,7 @@ func TestTheManagersFeedTicksAndLeavesTheSharedConnectionAsItWas(t *testing.T) {
 		t.Fatal("a tick before NM changed")
 	default:
 	}
-	f.setState(StateConnecting)
+	f.setState(networkmanager.StateConnecting)
 	opened := make(chan bool, 1)
 	go func() {
 		_, open := <-ticks

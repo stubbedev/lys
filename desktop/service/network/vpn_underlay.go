@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/desktop/feed"
@@ -201,7 +202,7 @@ func (s *VPNService) recover(ctx context.Context) {
 // never shown stalled on a guess.
 func (n nm) networkUsable(ctx context.Context) bool {
 	var active dbus.ObjectPath
-	if err := n.prop(ctx, nmPath, nmIface, "PrimaryConnection", &active); err != nil {
+	if err := n.prop(ctx, networkmanager.Path, networkmanager.Interface, "PrimaryConnection", &active); err != nil {
 		return true
 	}
 	if active == rootPath {
