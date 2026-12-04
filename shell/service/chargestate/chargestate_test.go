@@ -75,7 +75,8 @@ func TestDeparturesArePassedOnceEachAndAgainWhenLysPowerReturns(t *testing.T) {
 			return time.Time{}
 		}, changes, func(err error) { t.Errorf("passing: %v", err) })
 	}()
-	t.Cleanup(func() { cancel(); <-done })
+	stop := func() { cancel(); <-done }
+	t.Cleanup(stop)
 
 	if got := next(t, h); !got.Equal(meeting) {
 		t.Fatalf("passed %v, want the meeting %v", got, meeting)
@@ -93,7 +94,7 @@ func TestDeparturesArePassedOnceEachAndAgainWhenLysPowerReturns(t *testing.T) {
 	if _, release, err = charge.Serve(bus.Conn(t), h, held); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(release)
+	t.Cleanup(func() { stop(); release() })
 	if got := next(t, h); !got.Equal(flight) {
 		t.Fatalf("passed %v when lys-power came back, want the flight %v", got, flight)
 	}
