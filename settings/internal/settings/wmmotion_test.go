@@ -211,7 +211,7 @@ func TestTheMotionEditorsWriteWhatLysWMAccepts(t *testing.T) {
 	if curves.draft.Visible() {
 		t.Fatalf("lys-wm refuses a new curve: %s", curves.draft.detail.Text())
 	}
-	e := curves.cards[0].controls[0].(*curveEditor)
+	e := cardListCard(t, curves, 0).controls[0].(*curveEditor)
 	e.writeBezier([4]float64{0.34, 1.56, 0.64, 1})
 	pickChoice(e.kind, curveKindSpring)
 	pickChoice(e.kind, curveKindBezier)

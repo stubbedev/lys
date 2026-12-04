@@ -164,6 +164,8 @@ settings-state-ready = Listo
 settings-state-preparing = Preparando
 settings-state-tearing-down = Desmontando
 settings-state-failed = Error
+settings-state-no-internet = Sin internet
+settings-state-sign-in = Hay que iniciar sesión
 settings-grid-icon = Icono
 settings-grid-color = Color
 settings-treeman-about = Muestra el estado de los worktrees de git que gestiona treeman, en todos los repositorios registrados en él.
@@ -1592,6 +1594,7 @@ settings-wifi-wired-up-unaddressed = Conectada a { $speed } Mb/s
 settings-wifi-airplane = Modo avión
 settings-wifi-airplane-detail = Apagar Wi-Fi, Bluetooth y la radio móvil
 settings-wifi-title = Wi-Fi
+settings-network-link = Cualquier conexión
 settings-wifi-no-device = No hay dispositivo Wi-Fi
 settings-wifi-scan = Buscar redes de nuevo
 settings-wifi-off = Apagado
@@ -1708,6 +1711,7 @@ settings-power-unavailable = No se pueden leer la batería ni el modo de energí
 settings-power-failed = No se cambiaron los ajustes de energía
 settings-power-battery = Batería
 settings-power-no-battery = Este equipo no tiene batería; funciona con la corriente
+settings-power-battery-unknown = UPower no está en marcha, así que no se puede leer la batería
 settings-power-percent = { $percent ->
     [one] { $percent } %
    *[other] { $percent } %

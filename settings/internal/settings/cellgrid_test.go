@@ -20,6 +20,7 @@ func TestTheNetworkIconsAreAGridOfConnectionsByState(t *testing.T) {
 		m + ".wifi-offline-icon", m + ".wired-disconnected-icon",
 		m + ".wifi-acquiring-icon", m + ".wired-acquiring-icon", m + ".vpn-connecting-icon",
 		m + ".wifi-connected-icon", m + ".wired-connected-icon", m + ".vpn-connected-icon",
+		m + ".no-internet-icon", m + ".sign-in-icon",
 	}
 	if !slices.Equal(spec.also, want) {
 		t.Fatalf("the grid also edits %v, want %v", spec.also, want)
@@ -33,14 +34,14 @@ func TestTheNetworkIconsAreAGridOfConnectionsByState(t *testing.T) {
 	}
 	labels := treetest.Labels(g)
 	tr := locale.T()
-	for _, key := range []string{"settings-wifi-title", "settings-wifi-wired", "settings-vpn-section", "settings-state-off", "settings-state-connected"} {
+	for _, key := range []string{"settings-wifi-title", "settings-wifi-wired", "settings-vpn-section", "settings-network-link", "settings-state-off", "settings-state-connected", "settings-state-no-internet"} {
 		if !slices.Contains(labels, tr.Get(key)) {
 			t.Errorf("the grid lacks the heading %q: %q", tr.Get(key), labels)
 		}
 	}
-	vpn, ok := g.cells[len(g.cells)-1].(*iconEditor)
+	vpn, ok := g.cells[1+slices.Index(want, m+".vpn-connected-icon")].(*iconEditor)
 	if !ok {
-		t.Fatalf("the last cell is a %T", g.cells[len(g.cells)-1])
+		t.Fatalf("the VPN connected cell is a %T", g.cells[1+slices.Index(want, m+".vpn-connected-icon")])
 	}
 	if err := vpn.slot.set("ld-lock-symbolic"); err != nil {
 		t.Fatal(err)
@@ -175,20 +176,20 @@ func TestATablesHeadingsAreCentredOverTheirColumns(t *testing.T) {
 	}
 	tile := g.cells[len(g.cells)-1].(widget.Boundser).Bounds()
 	for _, l := range treetest.All[*widget.Label](g) {
-		if l.Text() != tr.Get("settings-vpn-section") {
+		if l.Text() != tr.Get("settings-network-link") {
 			continue
 		}
 		b := l.Bounds()
 		text := widget.SizeWithin(l, widget.Size{W: 1 << 20, H: 1 << 20}).W
-		if b.X != tile.X || b.W != tile.W || l.Alignment() != render.AlignCenter {
-			t.Errorf("the VPN heading spans %d..%d aligned %v over its tiles at %d..%d", b.X, b.X+b.W, l.Alignment(), tile.X, tile.X+tile.W)
+		if b.X+b.W/2 != tile.X+tile.W/2 || l.Alignment() != render.AlignCenter {
+			t.Errorf("the last heading spans %d..%d aligned %v, its tile %d..%d", b.X, b.X+b.W, l.Alignment(), tile.X, tile.X+tile.W)
 		}
 		if text > b.W {
-			t.Errorf("the VPN heading's %dpx of text overflow its %dpx column", text, b.W)
+			t.Errorf("the last heading's %dpx of text overflow its %dpx column", text, b.W)
 		}
 		return
 	}
-	t.Fatal("the icon table has no VPN heading")
+	t.Fatal("the icon table has no heading over its last column")
 }
 
 // Power Profiles' state headings were centred over their columns while

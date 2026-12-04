@@ -35,6 +35,19 @@ func cardListFor(t *testing.T, k *kit, be backend, spec rowSpec) *cardList {
 	}
 }
 
+// cardOf is the card at i of c, laid out again so a card its list gained
+// after the last layout stands as a shown page's would, and failed rather
+// than panicked at where the list is shorter than the caller expects: a
+// panic in a test takes every remaining test of its shard with it.
+func cardListCard(t *testing.T, c *cardList, i int) *card {
+	t.Helper()
+	layOutCards(c)
+	if len(c.cards) <= i {
+		t.Fatalf("the list holds %d cards, so there is none at %d", len(c.cards), i)
+	}
+	return c.cards[i]
+}
+
 func TestAReflowStandsItsPartsSideBySideWhereTheyFit(t *testing.T) {
 	a, b := widget.NewSpacer(100, 20), widget.NewSpacer(150, 30)
 	f := newReflow(10).add(a, false, widget.AlignCenter).add(b, true, widget.AlignCenter)

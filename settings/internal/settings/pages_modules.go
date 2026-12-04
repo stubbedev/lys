@@ -394,17 +394,15 @@ func networkPage(*config.Config) pageSpec {
 	const m = "modules.network"
 	return barItemPage(config.ModuleNetwork, pageSpec{id: "network", navKey: "settings-nav-network", icon: "ld-wifi-symbolic", header: "settings-page-network"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".vpn-show")}}},
-		icons: stateIcons{states: []string{"settings-wifi-title", "settings-wifi-wired", "settings-vpn-section"}, rows: []gridRow{
-			{key: "settings-state-off", cells: stateIconCells(m+".wifi-disabled-icon", "", "")},
-			{key: "settings-state-disconnected", cells: stateIconCells(m+".wifi-offline-icon", m+".wired-disconnected-icon", "")},
-			{key: "settings-state-connecting", cells: stateIconCells(m+".wifi-acquiring-icon", m+".wired-acquiring-icon", m+".vpn-connecting-icon")},
-			{key: "settings-state-connected", cells: stateIconCells(m+".wifi-connected-icon", m+".wired-connected-icon", m+".vpn-connected-icon")},
+		icons: stateIcons{states: []string{"settings-wifi-title", "settings-wifi-wired", "settings-vpn-section", "settings-network-link"}, rows: []gridRow{
+			{key: "settings-state-off", cells: stateIconCells(m+".wifi-disabled-icon", "", "", "")},
+			{key: "settings-state-disconnected", cells: stateIconCells(m+".wifi-offline-icon", m+".wired-disconnected-icon", "", "")},
+			{key: "settings-state-connecting", cells: stateIconCells(m+".wifi-acquiring-icon", m+".wired-acquiring-icon", m+".vpn-connecting-icon", "")},
+			{key: "settings-state-connected", cells: stateIconCells(m+".wifi-connected-icon", m+".wired-connected-icon", m+".vpn-connected-icon", "")},
+			{key: "settings-state-no-internet", cells: stateIconCells("", "", "", m+".no-internet-icon")},
+			{key: "settings-state-sign-in", cells: stateIconCells("", "", "", m+".sign-in-icon")},
 		}},
-		iconRows: []rowSpec{
-			field(m+".wifi-signal-icons", iconList),
-			field(m+".no-internet-icon", iconRow),
-			field(m+".sign-in-icon", iconRow),
-		},
+		iconRows: []rowSpec{field(m+".wifi-signal-icons", iconList)},
 	})
 }
 

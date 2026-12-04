@@ -161,6 +161,8 @@ settings-state-ready = Klaar
 settings-state-preparing = Voorbereiden
 settings-state-tearing-down = Afbreken
 settings-state-failed = Mislukt
+settings-state-no-internet = Geen internet
+settings-state-sign-in = Aanmelden vereist
 settings-grid-icon = Pictogram
 settings-grid-color = Kleur
 settings-treeman-about = Toont de staat van de git-worktrees die treeman beheert, over alle repository's die erbij zijn geregistreerd.
@@ -1581,6 +1583,7 @@ settings-wifi-wired-up-unaddressed = Verbonden met { $speed } Mb/s
 settings-wifi-airplane = Vliegtuigmodus
 settings-wifi-airplane-detail = Wifi, Bluetooth en mobiele radio uitschakelen
 settings-wifi-title = Wifi
+settings-network-link = Elke verbinding
 settings-wifi-no-device = Geen wifi-apparaat
 settings-wifi-scan = Opnieuw naar netwerken zoeken
 settings-wifi-off = Uit
@@ -1697,6 +1700,7 @@ settings-power-unavailable = De batterij en energiestand kunnen niet worden gele
 settings-power-failed = De energie-instellingen zijn niet gewijzigd
 settings-power-battery = Batterij
 settings-power-no-battery = Deze computer heeft geen batterij; hij draait op netstroom
+settings-power-battery-unknown = UPower draait niet, dus de batterij kan niet worden gelezen
 settings-power-percent = { $percent ->
     [one] { $percent }%
    *[other] { $percent }%
