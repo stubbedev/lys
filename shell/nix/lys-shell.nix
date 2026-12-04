@@ -69,6 +69,11 @@ lysGo.build {
     go tool install-icons $out/share/icons/hicolor/scalable/actions
     # Reference copy of the systemd user unit; the modules define their own.
     install -Dm0644 shell/resources/lys-shell.service -t $out/share/lys-shell
+    # The activation of org.freedesktop.Notifications through that unit, for
+    # the modules to install with it.
+    substitute shell/resources/org.freedesktop.Notifications.service \
+      $out/share/lys-shell/org.freedesktop.Notifications.service \
+      --replace-fail /usr/bin/lys-shell "$out/bin/lys-shell"
 
     # The xdg-desktop-portal backend: the interface declaration, the D-Bus
     # activation file, and the reference unit and portals.conf.

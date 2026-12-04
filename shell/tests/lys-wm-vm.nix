@@ -627,6 +627,20 @@ in
             raise Exception(f"Esc in the file chooser answered {answer}, want cancelled")
         wait("the file chooser to close", lambda: not chooser_shown(), tries=30)
 
+        run("systemctl --user stop lys-shell.service")
+        wait("lys-shell to stop for the notification", lambda: shell_state() == "inactive", tries=30)
+        notified = run("notify-send --print-id \"Before the shell\" \"sent while lys-shell was stopped\"").strip()
+        print("notification sent before the shell:", notified)
+        if shell_state() != "active":
+            raise Exception(f"notify-send returned {notified!r} with lys-shell {shell_state()}, want it started by the notification")
+        listed = run("lys-shell notify list")
+        if f"[{notified}] notify-send: Before the shell" not in listed:
+            raise Exception(f"the notification sent before the shell is not in its history: {listed}")
+        popups = re.search(r"^Active popups: (\d+)$", run("lys-shell notify status"), re.M)
+        if not popups or int(popups.group(1)) < 1:
+            raise Exception("the notification sent before the shell shows no popup")
+        shot("15b-notification-after-activation")
+
         session_env = run("systemctl --user show-environment").splitlines()
         if "NIXOS_XDG_OPEN_USE_PORTAL=1" not in session_env:
             raise Exception(f"the session environment lacks NIXOS_XDG_OPEN_USE_PORTAL=1: {session_env}")

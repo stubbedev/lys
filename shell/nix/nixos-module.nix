@@ -132,6 +132,10 @@ in
             "xdg-desktop-portal.service"
           ];
           wantedBy = [ cfg.systemd.target ];
+          # D-Bus activation (a Notify before the shell is up) must not start
+          # the shell outside the session: with no compositor it exits, and
+          # Restart= would loop it. Requisite fails that start at once.
+          requisite = [ cfg.systemd.target ];
           # NixOS gives a unit a PATH of its own; the shell starts programs
           # from the system profile, `lys-login lock` among them.
           path = [ "/run/current-system/sw" ];
@@ -143,6 +147,15 @@ in
             Slice = "session.slice";
           };
         };
+
+        # A notification sent before the shell is up starts the user service
+        # and waits for it.
+        services.dbus.packages = lib.mkIf cfg.systemd.enable [
+          (pkgs.linkFarm "lys-shell-notifications-activation" {
+            "share/dbus-1/services/org.freedesktop.Notifications.service" =
+              import ./notifications-activation.nix cfg.package;
+          })
+        ];
       }
 
       (lib.mkIf cfg.portal.enable {

@@ -226,19 +226,26 @@ in
       # User-level xdg-desktop-portal backend: discovery (.portal), D-Bus
       # activation, routing, and the activated service. The frontend reads these
       # from $XDG_DATA_HOME / $XDG_CONFIG_HOME.
-      xdg.dataFile = lib.mkIf cfg.portal.enable (
-        lib.genAttrs
-          (
-            [
-              "xdg-desktop-portal/portals/lys-shell.portal"
-              "xdg-desktop-portal/portals/lys-shell-lys-wm.portal"
-            ]
-            ++ map (name: "dbus-1/services/${name}") busActivated
-          )
-          (path: {
-            source = "${cfg.package}/share/${path}";
-          })
-      );
+      xdg.dataFile =
+        lib.optionalAttrs cfg.portal.enable (
+          lib.genAttrs
+            (
+              [
+                "xdg-desktop-portal/portals/lys-shell.portal"
+                "xdg-desktop-portal/portals/lys-shell-lys-wm.portal"
+              ]
+              ++ map (name: "dbus-1/services/${name}") busActivated
+            )
+            (path: {
+              source = "${cfg.package}/share/${path}";
+            })
+        )
+        # A notification sent before the shell is up starts the user service
+        # and waits for it.
+        // lib.optionalAttrs cfg.systemd.enable {
+          "dbus-1/services/org.freedesktop.Notifications.service".source =
+            import ./notifications-activation.nix cfg.package;
+        };
       # Generic fallback config (read when no <desktop>-portals.conf matches).
       xdg.configFile."xdg-desktop-portal/portals.conf" = lib.mkIf cfg.portal.enable {
         source = "${cfg.package}/share/lys-shell/lys-shell-portals.conf";
