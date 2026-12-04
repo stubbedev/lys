@@ -97,3 +97,15 @@ func (c NetworkConfig) WifiSignalIcon(strength uint8) IconChoice {
 func (c NetworkConfig) OfflineChoice() IconChoice {
 	return IconChoice{Name: c.WifiOfflineIcon, State: WifiOffline}
 }
+
+// NoInternetChoice is the network's icon for a connected link that
+// carries nothing.
+func (c NetworkConfig) NoInternetChoice() IconChoice {
+	return IconChoice{Name: c.NoInternetIcon}
+}
+
+// SignInChoice is the network's icon for a connected link that asks
+// for a sign-in.
+func (c NetworkConfig) SignInChoice() IconChoice {
+	return IconChoice{Name: c.SignInIcon}
+}

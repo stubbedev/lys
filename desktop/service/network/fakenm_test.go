@@ -138,6 +138,7 @@ func (f *fakeNM) own() {
 		"ActiveConnections":     {Value: []dbus.ObjectPath{}, Emit: prop.EmitTrue},
 		"State":                 {Value: uint32(StateConnectedGlobal), Emit: prop.EmitTrue},
 		"WirelessEnabled":       {Value: true, Writable: true, Emit: prop.EmitTrue},
+		"Connectivity":          {Value: uint32(ConnectivityFull), Emit: prop.EmitTrue},
 		"PrimaryConnectionType": {Value: "", Emit: prop.EmitTrue},
 		"PrimaryConnection":     {Value: fakePrimaryPath, Emit: prop.EmitTrue},
 	}})
@@ -314,6 +315,11 @@ func (f *fakeNM) publishActive() {
 }
 
 func (f *fakeNM) setState(state State) { f.manager.SetMust(nmIface, "State", uint32(state)) }
+
+// setConnectivity moves NM's Connectivity and signals it.
+func (f *fakeNM) setConnectivity(c Connectivity) {
+	f.manager.SetMust(nmIface, "Connectivity", uint32(c))
+}
 
 // setUnderlay sets the primary connection's IPv4 addresses: none is a
 // network that lost its lease.

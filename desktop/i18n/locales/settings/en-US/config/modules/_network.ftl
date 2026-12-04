@@ -26,6 +26,12 @@ settings-modules-network-wired-acquiring-icon = Wired Connecting Icon
 settings-modules-network-wired-disconnected-icon = Wired Disconnected Icon
     .description = Icon when ethernet is disconnected
 
+settings-modules-network-no-internet-icon = No Internet Icon
+    .description = Icon while a connected link carries nothing
+
+settings-modules-network-sign-in-icon = Sign-in Icon
+    .description = Icon while a connected link asks for a sign-in
+
 settings-modules-network-vpn-connected-icon = VPN Connected Icon
     .description = Icon when a VPN is connected
 

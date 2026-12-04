@@ -17,7 +17,7 @@ func TestReadSnapshotWifiAndWired(t *testing.T) {
 	}
 	// A disconnected wifi card is present and disconnected, not
 	// connecting, and with no primary connection there is none.
-	if want := (Snapshot{WifiEnabled: true, HasWifi: true}); snap != want {
+	if want := (Snapshot{WifiEnabled: true, HasWifi: true, Connectivity: ConnectivityFull}); snap != want {
 		t.Fatalf("idle snapshot = %+v\nwant            %+v", snap, want)
 	}
 
@@ -30,7 +30,7 @@ func TestReadSnapshotWifiAndWired(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Snapshot{
-		WifiEnabled: true, Primary: ConnectionWifi,
+		WifiEnabled: true, Primary: ConnectionWifi, Connectivity: ConnectivityFull,
 		HasWifi: true, Wifi: StatusConnected, WifiSSID: "home", WifiStrength: 71,
 		WifiFrequency: 2412, WifiIP4: "192.168.1.20",
 		HasWired: true, Wired: StatusConnected, WiredSpeed: 1000, WiredIP4: "10.0.0.5",
@@ -52,6 +52,28 @@ func TestStatusOf(t *testing.T) {
 	} {
 		if got := statusOf(state); got != want {
 			t.Errorf("statusOf(%d) = %d, want %d", state, got, want)
+		}
+	}
+}
+
+// The snapshot carries NM's Connectivity as it reads it, and a value
+// NM does not define reads unknown.
+func TestTheSnapshotCarriesConnectivity(t *testing.T) {
+	f := startFakeNM(t)
+	sys := &System{conn: f.client()}
+	for _, c := range []Connectivity{ConnectivityUnknown, ConnectivityNone, ConnectivityPortal, ConnectivityLimited, ConnectivityFull, ConnectivitySite} {
+		f.setConnectivity(c)
+		snap, err := sys.Read(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if snap.Connectivity != c {
+			t.Errorf("NM at connectivity %d: the snapshot says %d", c, snap.Connectivity)
+		}
+	}
+	for _, v := range []uint32{6, 7, 255} {
+		if got := connectivityOf(v); got != ConnectivityUnknown {
+			t.Errorf("an undefined Connectivity %d = %d, want unknown", v, got)
 		}
 	}
 }

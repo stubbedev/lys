@@ -22,6 +22,12 @@ settings-modules-network-wired-acquiring-icon = Ícone de rede com fios a ligar
 settings-modules-network-wired-disconnected-icon = Ícone de rede com fios desligada
     .description = Ícone quando a Ethernet está desligada
 
+settings-modules-network-no-internet-icon = Ícone sem internet
+    .description = Ícone enquanto uma ligação não transporta nada
+
+settings-modules-network-sign-in-icon = Ícone de início de sessão
+    .description = Ícone enquanto uma ligação pede início de sessão
+
 settings-modules-network-vpn-connected-icon = Ícone de VPN ligada
     .description = Ícone quando uma VPN está ligada
 

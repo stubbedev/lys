@@ -8,6 +8,8 @@ bar-network-wifi-fallback = Wi-Fi
 bar-network-no-wifi = No Wi-Fi
 bar-network-no-ethernet = No Ethernet
 bar-network-offline = Offline
+bar-network-no-internet = Connected, no internet
+bar-network-sign-in = Sign-in required
 
 ## Battery
 bar-battery-unavailable = N/A

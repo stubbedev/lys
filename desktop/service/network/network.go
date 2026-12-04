@@ -57,6 +57,30 @@ func statusOf(s DeviceState) Status {
 	return StatusDisconnected
 }
 
+// Connectivity is NM's Connectivity: how far the connection reaches,
+// ordered so the better of two is the greater.
+type Connectivity int
+
+// Connectivities, NM's values.
+const (
+	ConnectivityUnknown Connectivity = iota
+	ConnectivityNone
+	ConnectivityPortal
+	ConnectivityLimited
+	ConnectivityFull
+	ConnectivitySite
+)
+
+// connectivityOf maps NM's Connectivity value to a Connectivity; a
+// value NM does not define is unknown.
+func connectivityOf(v uint32) Connectivity {
+	switch Connectivity(v) {
+	case ConnectivityUnknown, ConnectivityNone, ConnectivityPortal, ConnectivityLimited, ConnectivityFull, ConnectivitySite:
+		return Connectivity(v)
+	}
+	return ConnectivityUnknown
+}
+
 // ConnectionType is NM's PrimaryConnectionType.
 type ConnectionType int
 
@@ -97,6 +121,9 @@ type Snapshot struct {
 	WifiEnabled bool
 	// Primary is the type of NM's primary connection.
 	Primary ConnectionType
+	// Connectivity is how far that connection reaches: whether the
+	// link carries anything, and whether it asks for a sign-in.
+	Connectivity Connectivity
 	// HasWifi and HasWired report a wireless and an ethernet device;
 	// Wifi and Wired are their connectivity, the best device's when
 	// there are several.
@@ -139,9 +166,13 @@ func (s *System) prop(ctx context.Context, iface, name string, out any) error {
 // Read collects the snapshot.
 func (s *System) Read(ctx context.Context) (Snapshot, error) {
 	snap := Snapshot{}
-	// WirelessEnabled is best-effort: a missing property means wifi is
-	// absent, not fatal.
+	// WirelessEnabled and Connectivity are best-effort: a property NM
+	// does not report leaves wifi absent and the connectivity unknown,
+	// not fatal.
 	_ = s.prop(ctx, nmIface, "WirelessEnabled", &snap.WifiEnabled)
+	var connectivity uint32
+	_ = s.prop(ctx, nmIface, "Connectivity", &connectivity)
+	snap.Connectivity = connectivityOf(connectivity)
 	var primary string
 	if err := s.prop(ctx, nmIface, "PrimaryConnectionType", &primary); err != nil {
 		return snap, fmt.Errorf("network: PrimaryConnectionType: %w", err)

@@ -5,6 +5,8 @@ bar-network-wifi-fallback = Wi-Fi
 bar-network-no-wifi = Geen Wi-Fi
 bar-network-no-ethernet = Geen ethernet
 bar-network-offline = Offline
+bar-network-no-internet = Verbonden, geen internet
+bar-network-sign-in = Aanmelding vereist
 
 bar-battery-unavailable = n.v.t.
 

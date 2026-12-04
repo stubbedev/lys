@@ -26,6 +26,12 @@ settings-modules-network-wired-acquiring-icon = Icône connexion filaire
 settings-modules-network-wired-disconnected-icon = Icône filaire déconnectée
     .description = Icône lorsque l'Ethernet est déconnecté
 
+settings-modules-network-no-internet-icon = Icône sans Internet
+    .description = Icône tant qu'une connexion ne transporte rien
+
+settings-modules-network-sign-in-icon = Icône de connexion
+    .description = Icône tant qu'une connexion demande de se connecter
+
 settings-modules-network-vpn-connected-icon = Icône VPN connecté
     .description = Icône lorsqu'un VPN est connecté
 

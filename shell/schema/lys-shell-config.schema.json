@@ -6309,9 +6309,11 @@
             "label-max-length": 15,
             "left-click": "dropdown:network",
             "middle-click": "",
+            "no-internet-icon": "ld-cloud-off-symbolic",
             "right-click": "",
             "scroll-down": "",
             "scroll-up": "",
+            "sign-in-icon": "ld-globe-symbolic",
             "tooltip": true,
             "vpn-connected-icon": "ld-vpn-animated-symbolic",
             "vpn-connecting-icon": "ld-vpn-animated-symbolic",
@@ -6995,7 +6997,7 @@
       "type": "object"
     },
     "NetworkConfig": {
-      "description": "Network connection status with a dropdown for switching connections.\n\nEach icon is also put in the state it stands for: a Wi-Fi icon in\n`disabled`, `offline`, `acquiring` or the signal's `zero`, `low`,\n`high` or `full`, a wired icon in `connected`, `acquiring` or\n`disconnected`, and a VPN icon in `connected` or `connecting`. The\ndefaults are one animated icon for each that declares its states, so\na change animates; an icon without states ignores them.",
+      "description": "Network connection status with a dropdown for switching connections.\n\nEach icon is also put in the state it stands for: a Wi-Fi icon in\n`disabled`, `offline`, `acquiring` or the signal's `zero`, `low`,\n`high` or `full`, a wired icon in `connected`, `acquiring` or\n`disconnected`, and a VPN icon in `connected` or `connecting`. The\ndefaults are one animated icon for each that declares its states, so\na change animates; an icon without states ignores them.\n\nA link NetworkManager reports as carrying nothing shows\n`no-internet-icon`, and one that asks for a sign-in, a captive\nportal, shows `sign-in-icon`.",
       "properties": {
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -7052,6 +7054,11 @@
           "default": "",
           "description": "Action on middle click."
         },
+        "no-internet-icon": {
+          "$ref": "#/$defs/string",
+          "default": "ld-cloud-off-symbolic",
+          "description": "Icon while a connected link carries nothing, NetworkManager's\n`none` and `limited` connectivity."
+        },
         "right-click": {
           "$ref": "#/$defs/ClickAction",
           "default": "",
@@ -7066,6 +7073,11 @@
           "$ref": "#/$defs/ClickAction",
           "default": "",
           "description": "Action on scroll up."
+        },
+        "sign-in-icon": {
+          "$ref": "#/$defs/string",
+          "default": "ld-globe-symbolic",
+          "description": "Icon while a connected link asks for a sign-in, a captive portal."
         },
         "tooltip": {
           "$ref": "#/$defs/boolean",
@@ -12118,9 +12130,11 @@
           "label-max-length": 15,
           "left-click": "dropdown:network",
           "middle-click": "",
+          "no-internet-icon": "ld-cloud-off-symbolic",
           "right-click": "",
           "scroll-down": "",
           "scroll-up": "",
+          "sign-in-icon": "ld-globe-symbolic",
           "tooltip": true,
           "vpn-connected-icon": "ld-vpn-animated-symbolic",
           "vpn-connecting-icon": "ld-vpn-animated-symbolic",

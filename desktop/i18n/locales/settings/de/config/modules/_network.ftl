@@ -26,6 +26,12 @@ settings-modules-network-wired-acquiring-icon = Symbol für Kabel-Verbindungsauf
 settings-modules-network-wired-disconnected-icon = Symbol für Kabel getrennt
     .description = Symbol, wenn Ethernet getrennt ist
 
+settings-modules-network-no-internet-icon = Symbol für kein Internet
+    .description = Symbol, solange eine Verbindung nichts überträgt
+
+settings-modules-network-sign-in-icon = Symbol für Anmeldung
+    .description = Symbol, solange eine Verbindung eine Anmeldung verlangt
+
 settings-modules-network-vpn-connected-icon = Symbol für VPN verbunden
     .description = Symbol, wenn ein VPN verbunden ist
 

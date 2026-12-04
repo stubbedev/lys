@@ -26,6 +26,12 @@ settings-modules-network-wired-acquiring-icon = Icona cablata in connessione
 settings-modules-network-wired-disconnected-icon = Icona cablata disconnessa
     .description = Icona quando Ethernet è disconnessa
 
+settings-modules-network-no-internet-icon = Icona senza internet
+    .description = Icona mentre una connessione non trasporta nulla
+
+settings-modules-network-sign-in-icon = Icona di accesso
+    .description = Icona mentre una connessione richiede l'accesso
+
 settings-modules-network-vpn-connected-icon = Icona VPN connessa
     .description = Icona quando una VPN è connessa
 

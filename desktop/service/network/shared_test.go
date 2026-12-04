@@ -1,7 +1,9 @@
 package network
 
 import (
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -33,6 +35,36 @@ func TestOnlyTheManagersChangesTick(t *testing.T) {
 		err := dbusx.Dispatch(&c.sig, nm, routes)
 		if got := ticked > before; got != c.want {
 			t.Errorf("%s %s %v from %s ticked %v (%v), want %v", c.sig.Path, c.sig.Name, c.sig.Body, c.sig.Sender, got, err, c.want)
+		}
+	}
+}
+
+// On the bus the feed ticks when NM's Connectivity changes, and the
+// read after the tick carries the new value.
+func TestAConnectivityChangeTicksAndTheReadFollowsIt(t *testing.T) {
+	f := startFakeNM(t)
+	sys := NewOn(f.client())
+	f.setConnectivity(ConnectivityNone)
+	ticks, stop, err := sys.Subscribe(t.Context())
+	must(t, err)
+	defer stop()
+	next := func(what string) {
+		t.Helper()
+		select {
+		case <-ticks:
+		case <-time.After(time.Second):
+			t.Fatalf("no tick for %s", what)
+		}
+	}
+	for _, c := range []Connectivity{ConnectivityFull, ConnectivityPortal, ConnectivityLimited} {
+		f.setConnectivity(c)
+		next("NM moving to connectivity " + strconv.Itoa(int(c)))
+		snap, err := sys.Read(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if snap.Connectivity != c {
+			t.Errorf("after the tick the snapshot says %d, want %d", snap.Connectivity, c)
 		}
 	}
 }

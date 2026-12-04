@@ -53,22 +53,59 @@ func linkDisplay(cfg config.NetworkConfig, snap network.Snapshot) (icon config.I
 		if !snap.HasWifi {
 			return cfg.OfflineChoice(), i18n.T("bar-network-no-wifi")
 		}
-		return wifiIcon(cfg, snap), wifiLabel(snap)
+		return wifiDisplay(cfg, snap)
 	case network.ConnectionWired:
 		if !snap.HasWired {
 			return wiredIcon(cfg, network.StatusDisconnected), i18n.T("bar-network-no-ethernet")
 		}
-		return wiredIcon(cfg, snap.Wired), wiredLabel(snap.Wired)
+		return wiredDisplay(cfg, snap)
 	case network.ConnectionNone:
 		return cfg.OfflineChoice(), i18n.T("bar-network-offline")
 	}
 	switch {
 	case snap.HasWifi:
-		return wifiIcon(cfg, snap), wifiLabel(snap)
+		return wifiDisplay(cfg, snap)
 	case snap.HasWired:
-		return wiredIcon(cfg, snap.Wired), wiredLabel(snap.Wired)
+		return wiredDisplay(cfg, snap)
 	}
 	return cfg.OfflineChoice(), i18n.T("bar-network-offline")
+}
+
+// connectivityDisplay is a connected link's icon and label while NM
+// says the link carries nothing or asks for a sign-in; false while the
+// link reaches NM's connectivity check, reaches its site only, and
+// while NM says nothing.
+func connectivityDisplay(cfg config.NetworkConfig, c network.Connectivity) (config.IconChoice, string, bool) {
+	switch c {
+	case network.ConnectivityNone, network.ConnectivityLimited:
+		return cfg.NoInternetChoice(), i18n.T("bar-network-no-internet"), true
+	case network.ConnectivityPortal:
+		return cfg.SignInChoice(), i18n.T("bar-network-sign-in"), true
+	}
+	return config.IconChoice{}, "", false
+}
+
+// wifiDisplay is the wifi link's icon and label: the carrying-nothing
+// or sign-in state while the device is activated and NM reports it,
+// else wifiIcon and wifiLabel.
+func wifiDisplay(cfg config.NetworkConfig, snap network.Snapshot) (config.IconChoice, string) {
+	if snap.Wifi == network.StatusConnected {
+		if icon, label, ok := connectivityDisplay(cfg, snap.Connectivity); ok {
+			return icon, label
+		}
+	}
+	return wifiIcon(cfg, snap), wifiLabel(snap)
+}
+
+// wiredDisplay is the wired link's icon and label, the carrying-nothing
+// or sign-in state as wifiDisplay's.
+func wiredDisplay(cfg config.NetworkConfig, snap network.Snapshot) (config.IconChoice, string) {
+	if snap.Wired == network.StatusConnected {
+		if icon, label, ok := connectivityDisplay(cfg, snap.Connectivity); ok {
+			return icon, label
+		}
+	}
+	return wiredIcon(cfg, snap.Wired), wiredLabel(snap.Wired)
 }
 
 // wifiIcon is disabled, acquiring, offline, or

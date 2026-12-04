@@ -13,6 +13,8 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/shell/internal/apptest"
 )
 
 // fakeNetworkSource is a scripted network.Source, safe across a follow
@@ -140,6 +142,90 @@ func TestVPNIconSitsBesideTheLinkIcon(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A connected link NM reports as carrying nothing paints the
+// carrying-nothing state and its words, wifi and wired alike, a portal
+// asks for the sign-in, and a link that reaches NM's check paints
+// today's icon and label; a link that is not activated paints its own
+// state whatever NM's connectivity says.
+func TestAConnectedLinkPaintsWhatItCarries(t *testing.T) {
+	cfg := plainIcons()
+	cfg.Network.NoInternetIcon, cfg.Network.SignInIcon = "cloud-off", "globe"
+	wifi := network.Snapshot{Primary: network.ConnectionWifi, WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnected, WifiSSID: "home", WifiStrength: 90}
+	wired := network.Snapshot{Primary: network.ConnectionWired, HasWired: true, Wired: network.StatusConnected}
+	connecting := wifi
+	connecting.Wifi = network.StatusConnecting
+	strongest := cfg.Network.WifiSignalIcons[len(cfg.Network.WifiSignalIcons)-1]
+	for _, tc := range []struct {
+		name        string
+		snap        network.Snapshot
+		icon, label string
+		state       config.IconState
+	}{
+		{"wifi carrying nothing", withConnectivity(wifi, network.ConnectivityNone), "cloud-off", i18n.T("bar-network-no-internet"), ""},
+		{"wifi limited", withConnectivity(wifi, network.ConnectivityLimited), "cloud-off", i18n.T("bar-network-no-internet"), ""},
+		{"wifi portal", withConnectivity(wifi, network.ConnectivityPortal), "globe", i18n.T("bar-network-sign-in"), ""},
+		{"wired carrying nothing", withConnectivity(wired, network.ConnectivityNone), "cloud-off", i18n.T("bar-network-no-internet"), ""},
+		{"wired limited", withConnectivity(wired, network.ConnectivityLimited), "cloud-off", i18n.T("bar-network-no-internet"), ""},
+		{"wired portal", withConnectivity(wired, network.ConnectivityPortal), "globe", i18n.T("bar-network-sign-in"), ""},
+		{"wifi full", withConnectivity(wifi, network.ConnectivityFull), strongest, "home", config.WifiFull},
+		{"wifi site", withConnectivity(wifi, network.ConnectivitySite), strongest, "home", config.WifiFull},
+		{"wifi connectivity unknown", withConnectivity(wifi, network.ConnectivityUnknown), strongest, "home", config.WifiFull},
+		{"wired full", withConnectivity(wired, network.ConnectivityFull), "wired-connected", i18n.T("bar-network-wired"), config.WiredConnected},
+		{"connecting wifi at no connectivity", withConnectivity(connecting, network.ConnectivityNone), "wifi-acquiring", i18n.T("bar-network-connecting"), config.WifiAcquiring},
+		{"disconnected wifi at a portal", withConnectivity(network.Snapshot{Primary: network.ConnectionWifi, WifiEnabled: true, HasWifi: true}, network.ConnectivityPortal), "wifi-offline", i18n.T("bar-network-disconnected"), config.WifiOffline},
+	} {
+		icon, label := linkDisplay(cfg.Network, tc.snap)
+		if icon.Name != tc.icon || icon.State != tc.state || label != tc.label {
+			t.Errorf("%s: %q in %q, %q, want %q in %q, %q", tc.name, icon.Name, icon.State, label, tc.icon, tc.state, tc.label)
+		}
+	}
+}
+
+// withConnectivity is snap as NM reporting c.
+func withConnectivity(snap network.Snapshot, c network.Connectivity) network.Snapshot {
+	snap.Connectivity = c
+	return snap
+}
+
+// The module repaints the link as NM's connectivity moves: the
+// carrying-nothing state while the link is local, today's icon and SSID
+// once NM's check passes, and the carrying-nothing state again.
+func TestNetworkModuleRepaintsWhenConnectivityMoves(t *testing.T) {
+	cfg := plainIcons()
+	cfg.Network.NoInternetIcon, cfg.Network.SignInIcon = "cloud-off", "globe"
+	snap := network.Snapshot{Primary: network.ConnectionWifi, WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnected, WifiSSID: "home", WifiStrength: 90, Connectivity: network.ConnectivityNone}
+	src := &fakeNetworkSource{snap: snap, ticks: make(chan struct{}, 4)}
+	ctx := newTestContext(t, cfg)
+	ctx.Network = src
+	ctx.App = apptest.Run(t)
+	mod, err := createOnHeadlessLoop("network", ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := mod.(*networkModule)
+	strongest := cfg.Network.WifiSignalIcons[len(cfg.Network.WifiSignalIcons)-1]
+	painted := func(what, icon, label string) {
+		t.Helper()
+		waitHeadless(t, what, func() bool { return m.shown.link.Name == icon && m.shown.label == label })
+		if got := m.shown.link.Name; got != icon {
+			t.Errorf("%s: the link shows %q, want %q", what, got, icon)
+		}
+		if got := m.shown.label; got != label {
+			t.Errorf("%s: the label reads %q, want %q", what, got, label)
+		}
+	}
+	painted("the first read at no connectivity", "cloud-off", i18n.T("bar-network-no-internet"))
+	src.setSnap(withConnectivity(snap, network.ConnectivityFull))
+	src.ticks <- struct{}{}
+	painted("the read after the link came up", strongest, "home")
+	src.setSnap(withConnectivity(snap, network.ConnectivityPortal))
+	src.ticks <- struct{}{}
+	painted("the read after the portal appeared", "globe", i18n.T("bar-network-sign-in"))
+	src.setSnap(withConnectivity(snap, network.ConnectivityNone))
+	src.ticks <- struct{}{}
+	painted("the read after the link went local again", "cloud-off", i18n.T("bar-network-no-internet"))
 }
 
 // The VPN icon appears beside the link's icon when a VPN comes up and

@@ -22,6 +22,12 @@ settings-modules-network-wired-acquiring-icon = Pictogram bekabeld verbinden
 settings-modules-network-wired-disconnected-icon = Pictogram bekabeld niet verbonden
     .description = Pictogram als ethernet niet verbonden is
 
+settings-modules-network-no-internet-icon = Pictogram geen internet
+    .description = Pictogram zolang een verbinding niets overdraagt
+
+settings-modules-network-sign-in-icon = Pictogram aanmelden
+    .description = Pictogram zolang een verbinding om aanmelding vraagt
+
 settings-modules-network-vpn-connected-icon = Pictogram VPN verbonden
     .description = Pictogram als een VPN verbonden is
 

@@ -9,21 +9,51 @@ import (
 	"github.com/stubbedev/lys/desktop/resources"
 )
 
-// Every Wi-Fi icon the network module shows by default draws more than
-// one shape, so none of them is Lucide's lone dot, which reads as a
-// 2px speck at bar size.
-func TestNetworkDefaultWifiIconsAreMoreThanADot(t *testing.T) {
+// Every icon the network module shows by default draws more than one
+// shape, so none of them is Lucide's lone dot, which reads as a 2px
+// speck at bar size.
+func TestNetworkDefaultIconsAreMoreThanADot(t *testing.T) {
 	d := DefaultsNetwork()
-	icons := append([]string{d.WifiDisabledIcon, d.WifiAcquiringIcon, d.WifiOfflineIcon, d.WifiConnectedIcon}, d.WifiSignalIcons...)
-	for _, name := range icons {
+	requireMoreThanADot(t, append([]string{d.WifiDisabledIcon, d.WifiAcquiringIcon, d.WifiOfflineIcon, d.WifiConnectedIcon, d.NoInternetIcon, d.SignInIcon}, d.WifiSignalIcons...)...)
+}
+
+// requireMoreThanADot holds each name to a bundled icon drawing at
+// least two shapes.
+func requireMoreThanADot(t *testing.T, names ...string) {
+	t.Helper()
+	for _, name := range names {
 		svg, err := fs.ReadFile(resources.Icons, path.Join(resources.IconsDir, name+".svg"))
 		if err != nil {
-			t.Errorf("default Wi-Fi icon %s is not bundled: %v", name, err)
+			t.Errorf("default icon %s is not bundled: %v", name, err)
 			continue
 		}
 		if shapes := strings.Count(string(svg), "<path "); shapes < 2 {
-			t.Errorf("default Wi-Fi icon %s draws %d shape, want at least 2", name, shapes)
+			t.Errorf("default icon %s draws %d shape, want at least 2", name, shapes)
 		}
+	}
+}
+
+// A link that carries nothing or asks for a sign-in shows the icon its
+// own key names, with no state, so a plain icon shows as it is.
+func TestNetworkConnectivityIconChoices(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		got  IconChoice
+	}{
+		{"no internet", DefaultsNetwork().NoInternetChoice()},
+		{"sign-in", DefaultsNetwork().SignInChoice()},
+		{"no internet configured", NetworkConfig{NoInternetIcon: "cloud-off"}.NoInternetChoice()},
+		{"sign-in configured", NetworkConfig{SignInIcon: "web"}.SignInChoice()},
+	} {
+		if tc.got.Name == "" || tc.got.State != "" {
+			t.Errorf("%s = %+v, want an icon name and no state", tc.name, tc.got)
+		}
+	}
+	if got, want := DefaultsNetwork().NoInternetChoice(), (IconChoice{Name: "ld-cloud-off-symbolic"}); got != want {
+		t.Errorf("the default carrying-nothing icon = %+v, want %+v", got, want)
+	}
+	if got, want := DefaultsNetwork().SignInChoice(), (IconChoice{Name: "ld-globe-symbolic"}); got != want {
+		t.Errorf("the default sign-in icon = %+v, want %+v", got, want)
 	}
 }
 

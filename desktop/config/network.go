@@ -10,6 +10,10 @@ package config
 // `disconnected`, and a VPN icon in `connected` or `connecting`. The
 // defaults are one animated icon for each that declares its states, so
 // a change animates; an icon without states ignores them.
+//
+// A link NetworkManager reports as carrying nothing shows
+// `no-internet-icon`, and one that asks for a sign-in, a captive
+// portal, shows `sign-in-icon`.
 type NetworkConfig struct {
 	// Wi-Fi icon when disabled.
 	WifiDisabledIcon string `cfg:"wifi-disabled-icon"`
@@ -30,6 +34,11 @@ type NetworkConfig struct {
 	WiredAcquiringIcon string `cfg:"wired-acquiring-icon"`
 	// Wired icon when disconnected.
 	WiredDisconnectedIcon string `cfg:"wired-disconnected-icon"`
+	// Icon while a connected link carries nothing, NetworkManager's
+	// `none` and `limited` connectivity.
+	NoInternetIcon string `cfg:"no-internet-icon"`
+	// Icon while a connected link asks for a sign-in, a captive portal.
+	SignInIcon string `cfg:"sign-in-icon"`
 	// Display border around button.
 	BorderShow bool `cfg:"border-show"`
 	// Border color token.
@@ -85,6 +94,8 @@ func DefaultsNetwork() NetworkConfig {
 		WiredConnectedIcon:    WiredAnimatedIcon,
 		WiredAcquiringIcon:    WiredAnimatedIcon,
 		WiredDisconnectedIcon: WiredAnimatedIcon,
+		NoInternetIcon:        "ld-cloud-off-symbolic",
+		SignInIcon:            "ld-globe-symbolic",
 		BorderShow:            false,
 		BorderColor:           mustColor("accent"),
 		IconShow:              true,

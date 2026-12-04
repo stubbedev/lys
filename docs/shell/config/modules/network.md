@@ -16,6 +16,10 @@ Each icon is also put in the state it stands for: a Wi-Fi icon in
 defaults are one animated icon for each that declares its states, so
 a change animates; an icon without states ignores them.
 
+A link NetworkManager reports as carrying nothing shows
+`no-internet-icon`, and one that asks for a sign-in, a captive
+portal, shows `sign-in-icon`.
+
 Add it to your layout with `network`:
 
 ```yaml
@@ -37,6 +41,8 @@ bar:
 | `wired-connected-icon` | string | `"ld-ethernet-animated-symbolic"` | Wired icon when connected. |
 | `wired-acquiring-icon` | string | `"ld-ethernet-animated-symbolic"` | Wired icon when connecting. |
 | `wired-disconnected-icon` | string | `"ld-ethernet-animated-symbolic"` | Wired icon when disconnected. |
+| `no-internet-icon` | string | `"ld-cloud-off-symbolic"` | Icon while a connected link carries nothing, NetworkManager's `none` and `limited` connectivity. |
+| `sign-in-icon` | string | `"ld-globe-symbolic"` | Icon while a connected link asks for a sign-in, a captive portal. |
 | `border-show` | bool | `false` | Display border around button. |
 | `icon-show` | bool | `true` | Display module icon. |
 | `tooltip` | bool | `true` | Show the module's state in a tooltip on hover. |
@@ -95,6 +101,8 @@ modules:
     wired-connected-icon: ld-ethernet-animated-symbolic
     wired-acquiring-icon: ld-ethernet-animated-symbolic
     wired-disconnected-icon: ld-ethernet-animated-symbolic
+    no-internet-icon: ld-cloud-off-symbolic
+    sign-in-icon: ld-globe-symbolic
     border-show: false
     border-color: accent
     icon-show: true
