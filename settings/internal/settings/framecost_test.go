@@ -486,14 +486,14 @@ func TestAFreshSwitchBuildsItsView(t *testing.T) {
 		id                             string
 		built, styled, arranged, whole int
 	}{
-		{"bar", 522, 569, 418, 2009},
-		{"thresholds", 411, 353, 245, 753},
-		{"motion", 2002, 197, 186, 2362},
-		{"wm-pointer", 531, 424, 351, 1832},
-		{"wm-keyboard", 412, 344, 276, 412},
-		{"wm-windows", 410, 303, 249, 1076},
-		{"launcher-modes", 554, 459, 453, 1074},
-		{"wm-binds", 1104, 616, 614, 2214},
+		{"bar", 437, 476, 350, 1300},
+		{"thresholds", 344, 296, 206, 629},
+		{"motion", 187, 166, 157, 487},
+		{"wm-pointer", 444, 355, 294, 1126},
+		{"wm-keyboard", 296, 255, 232, 296},
+		{"wm-windows", 343, 254, 209, 898},
+		{"launcher-modes", 463, 384, 379, 897},
+		{"wm-binds", 922, 515, 513, 1847},
 	} {
 		settle(t, d)
 		win.drop(page.id)
@@ -519,6 +519,199 @@ func TestAFreshSwitchBuildsItsView(t *testing.T) {
 		}
 		win.navigate("launcher")
 		settle(t, d)
+	}
+}
+
+// specRows are the paths of a page's rows, in the order the page numbers
+// them: its own index and its targets hold one place for each.
+func specRows(t *testing.T, win *window, id string) []string {
+	t.Helper()
+	spec, ok := pageByID(win.sections, id)
+	if !ok {
+		t.Fatalf("no %s page", id)
+	}
+	var out []string
+	for _, s := range spec.sections {
+		for _, r := range s.flatRows() {
+			out = append(out, r.path)
+		}
+	}
+	return out
+}
+
+// foldedAt is the folded section of the page the target at i stands in,
+// nil for a row of a section the page shows whole.
+func foldedAt(p *settingsPage, i int) *foldedSection {
+	for _, d := range p.advanced {
+		if i >= d.first && i < d.first+d.n {
+			return d
+		}
+	}
+	return nil
+}
+
+// builtPlaces counts the places among the page's targets from and to that
+// a layout has filled.
+func builtPlaces(p *settingsPage, from, to int) int {
+	n := 0
+	for _, r := range p.targets[from:to] {
+		if r != nil {
+			n++
+		}
+	}
+	return n
+}
+
+// closedFolded settles the window on the motion page, whose folded
+// sections a fresh switch leaves closed with their places reserved.
+func closedFolded(t *testing.T, d *frames, win *window) *settingsPage {
+	t.Helper()
+	win.drop(motionPageID)
+	d.input(func() { win.navigate(motionPageID) })
+	d.frame(t)
+	settle(t, d)
+	if len(win.page.advanced) < 2 {
+		t.Fatalf("the motion page holds %d folded sections, want the ones it shows closed", len(win.page.advanced))
+	}
+	return win.page
+}
+
+// A folded section's rows are places the page reserves and builds on the
+// frame its disclosure opens, not before: a page that shows it pays for
+// its header alone (#643).
+func TestOpeningAFoldedSectionBuildsItsRowsOnThatFrame(t *testing.T) {
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
+	p := closedFolded(t, d, win)
+	closed, opened := p.advanced[0], p.advanced[1]
+	for _, s := range []*foldedSection{closed, opened} {
+		if s.isOpen() || s.group.Visible() {
+			t.Fatalf("the section at %d shows before its header was opened", s.first)
+		}
+		if got := builtPlaces(p, s.first, s.first+s.n); got != 0 {
+			t.Fatalf("the closed section at %d built %d of its %d rows", s.first, got, s.n)
+		}
+	}
+	d.input(func() { opened.button.OnClick() })
+	d.frame(t)
+	if !opened.isOpen() || !opened.group.Visible() {
+		t.Error("the section whose header was opened stays folded")
+	}
+	if got := builtPlaces(p, opened.first, opened.first+opened.n); got != opened.n {
+		t.Errorf("the frame that opened the section built %d of its %d rows, want every one on that frame", got, opened.n)
+	}
+	for i := opened.first; i < opened.first+opened.n; i++ {
+		if p.targets[i].Bounds().Empty() {
+			t.Errorf("the row %s has no place on the frame that opened its section", p.targets[i].path)
+		}
+	}
+	if got := builtPlaces(p, closed.first, closed.first+closed.n); got != 0 {
+		t.Errorf("opening one section built %d rows of the other, still closed", got)
+	}
+}
+
+// A jump to a setting in a folded section opens the section, builds its
+// rows and lands on the row the index names (#643).
+func TestAJumpIntoAFoldedSectionsRowOpensItAndLands(t *testing.T) {
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
+	p := closedFolded(t, d, win)
+	const path = "animations.interaction-duration"
+	hit, ok := findSetting(win.index, path)
+	if !ok || hit.page != motionPageID {
+		t.Fatalf("%s is not a setting of the motion page", path)
+	}
+	folded := foldedAt(p, hit.row)
+	if folded == nil || folded.isOpen() {
+		t.Fatalf("%s stands outside a folded section, or in an open one", path)
+	}
+	if p.targets[hit.row] != nil {
+		t.Fatalf("the row %s stands before its section opened", path)
+	}
+	d.input(func() { win.jump(hit) })
+	d.frame(t)
+	settle(t, d)
+	if row := p.targets[hit.row]; row == nil || row.path != path {
+		t.Fatalf("the jump landed on %v, want the row %s at place %d", row, path, hit.row)
+	}
+	if !folded.isOpen() || !widget.IsVisible(p.targets[hit.row]) {
+		t.Error("the row's folded section stayed closed, or kept the row out of sight")
+	}
+	if b, view := p.targets[hit.row].Bounds(), p.Bounds(); b.Empty() || b.Y < view.Y || b.Y+b.H > view.Y+view.H {
+		t.Errorf("the row revealed at %+v is not shown in the page's view %+v", b, view)
+	}
+	if got := builtPlaces(p, folded.first, folded.first+folded.n); got != folded.n {
+		t.Errorf("the section built %d of its %d rows, want every one the jump needs", got, folded.n)
+	}
+	for _, other := range p.advanced {
+		if other != folded && builtPlaces(p, other.first, other.first+other.n) != 0 {
+			t.Errorf("the jump built rows of the section at %d, which is closed", other.first)
+		}
+	}
+}
+
+// A reveal of a row in a folded section opens it and lands on the row,
+// every row of the page keeping its place among its targets (#643).
+func TestARevealIntoAFoldedSectionOpensItAndLands(t *testing.T) {
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
+	p := closedFolded(t, d, win)
+	rows := specRows(t, win, motionPageID)
+	if len(rows) != len(p.targets) {
+		t.Fatalf("the page reserves %d places for its %d rows", len(p.targets), len(rows))
+	}
+	const path = "animations.exit-duration"
+	at := slices.Index(rows, path)
+	folded := foldedAt(p, at)
+	if folded == nil || folded.isOpen() {
+		t.Fatalf("%s stands outside a folded section, or in an open one", path)
+	}
+	if got := builtPlaces(p, folded.first, folded.first+folded.n); got != 0 {
+		t.Fatalf("the section at %d built %d of its %d rows before the reveal, want them held back", folded.first, got, folded.n)
+	}
+	if row := p.reveal(at, nil); row == nil || row.path != path {
+		t.Fatalf("the reveal landed on %v, want the row %s", row, path)
+	}
+	if !folded.isOpen() {
+		t.Error("the revealed row's folded section stayed closed")
+	}
+	for i, want := range rows {
+		if row := p.targets[i]; row != nil && row.path != want {
+			t.Errorf("target %d holds the row %s, want %s: the reserved places shifted the rows after them", i, row.path, want)
+		}
+	}
+	if row := p.targets[at]; row == nil || row.path != path {
+		t.Errorf("the row at place %d is %v once revealed, want %s", at, row, path)
+	}
+}
+
+// The page holds every row it did before once its folded sections are
+// open: the places the page reserved fill in the order the page numbers
+// its rows, and it stands as whole as it ever did (#643).
+func TestTheSettledPageHoldsEveryRowItDid(t *testing.T) {
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
+	p := closedFolded(t, d, win)
+	rows := specRows(t, win, motionPageID)
+	if len(p.rows) >= len(rows) {
+		t.Fatalf("the page holds all %d of its rows with its folded sections closed", len(rows))
+	}
+	for _, s := range slices.Clone(p.advanced) {
+		d.input(func() { s.button.OnClick() })
+		d.frame(t)
+		settle(t, d)
+	}
+	if len(p.rows) != len(rows) {
+		t.Fatalf("the page holds %d rows once every section is open, want its %d", len(p.rows), len(rows))
+	}
+	for i, want := range rows {
+		if p.targets[i] == nil || p.targets[i].path != want {
+			t.Errorf("target %d holds %v, want the row %s", i, p.targets[i], want)
+		}
+	}
+	for _, r := range p.rows {
+		if !widget.IsVisible(r) || r.Bounds().Empty() {
+			t.Errorf("the row %s has no place once the page's sections are open", r.path)
+		}
+	}
+	if whole := widget.CountWidgets(p); whole > 1970 {
+		t.Errorf("the motion page stands at %d widgets once every section is open, budget 1970", whole)
 	}
 }
 

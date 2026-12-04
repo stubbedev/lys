@@ -292,10 +292,8 @@ func TestASettingInAnAdvancedSectionOpensItAndIsScrolledIntoView(t *testing.T) {
 	if b, view := row.Bounds(), w.page.Bounds(); b.Empty() || b.Y < view.Y || b.Y+b.H > view.Y+view.H {
 		t.Fatalf("the revealed row at %+v is not shown in the page's view %+v", b, view)
 	}
-	for _, d := range w.page.advanced {
-		if d.first <= i && i < d.first+d.n && !d.group.Visible() {
-			t.Error("the row's advanced section stayed collapsed")
-		}
+	if d := foldedAt(w.page, i); d != nil && !d.group.Visible() {
+		t.Error("the row's advanced section stayed collapsed")
 	}
 	d := w.page.advanced[0]
 	was := d.group.Visible()

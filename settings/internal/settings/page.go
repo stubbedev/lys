@@ -215,7 +215,8 @@ func withEditor(e editorFunc) rowOpt { return func(r *rowSpec) { r.editor = e } 
 
 // settingsPage is SettingsPage: the header and the sections in a
 // scroll, refreshing its rows when the config changes. Its sections land
-// as the layout of the page reaches them (pending.go), so the frame that
+// as the layout of the page reaches them (pending.go), and a folded
+// section's rows the first time its disclosure opens, so the frame that
 // shows it builds what its first view meets.
 type settingsPage struct {
 	*widget.Scroll
@@ -249,6 +250,17 @@ type settingsPage struct {
 	// unbuilt counts those it still holds.
 	places  []*pagePlace
 	unbuilt int
+	// whole says the page is laid out in one pass, no frame building it:
+	// it builds what it holds, folded sections' rows among it.
+	whole bool
+	// held counts the folded sections whose rows the page holds until
+	// their disclosure opens, and their places in its targets stay empty.
+	held int
+	// placing says the page is building the rows of a section it reserved
+	// places for: at is the place the next target takes, end one past
+	// the last of them.
+	placing bool
+	at, end int
 	// buildable builds the target at a place a control that builds its
 	// rows when they show left empty, until it does.
 	buildable map[int]func() *fieldRow
@@ -300,7 +312,8 @@ type sectionCondition struct {
 }
 
 // foldedSection is a collapsible section of the page: its disclosure,
-// its card, and the targets its rows are, a reveal of which opens it.
+// its card, and the targets its rows are, a reveal of which opens it and
+// builds the rows its places wait for.
 type foldedSection struct {
 	*disclosure
 	group *widget.Box
@@ -314,6 +327,9 @@ func (p *settingsPage) showSections() {
 	}
 	for _, d := range p.dependent {
 		if d.hides {
+			if d.governing == nil {
+				continue
+			}
 			d.row.SetVisible(p.inEffect(d.row))
 			continue
 		}
@@ -339,11 +355,19 @@ func (p *settingsPage) follow(row *fieldRow, be backend, c rowCondition, hides b
 
 // governDependents finds, for each dependent row, the row editing the
 // field it follows; a condition over a field the page has no row for is a
-// page bug.
+// page bug. The row it follows may stand in a part of the page built
+// later, its own folded section among them: it governs the row once that
+// part lands.
 func (p *settingsPage) governDependents() {
 	for i, d := range p.dependent {
+		if d.governing != nil {
+			continue
+		}
 		at := slices.IndexFunc(p.rows, func(r *fieldRow) bool { return r.path == d.on.path && !r.action })
 		if at < 0 {
+			if p.unbuilt > 0 || p.held > 0 {
+				continue
+			}
 			log.Panicf("settings: the row %q follows %q, which has no row on its page", d.row.path, d.on.path)
 		}
 		p.dependent[i].governing = p.rows[at]
@@ -396,7 +420,7 @@ func buildPageIn(k *kit, spec pageSpec, across bool) *settingsPage {
 	header.Append(k.label(t.Get(spec.header), "settings-page-title", css.H4), false)
 	content.Append(header, false)
 	content.Append(widget.NewSeparator(widget.Horizontal), false)
-	p := &settingsPage{k: k, widths: widget.NewItemWidths(), spins: k.spins}
+	p := &settingsPage{k: k, widths: widget.NewItemWidths(), spins: k.spins, whole: !across}
 	defer buildingPage(k, p)()
 	var be backend = k.store
 	if spec.wm || spec.wmLead {
@@ -468,10 +492,11 @@ func (p *settingsPage) placeSection(spec pageSpec, s sectionSpec, be backend, co
 
 // buildSection builds the section into the page at box, its place in it,
 // and returns the widget showing it; a section with no row left to show
-// after its links is none.
+// after its links is none. A folded section's rows take their places in
+// the page's targets now and build the first time its disclosure opens,
+// so the frame that shows the page pays for its header alone.
 func (p *settingsPage) buildSection(spec pageSpec, s sectionSpec, be backend, conditional func(), box shownBox) *widget.Box {
 	k := p.k
-	t := locale.T()
 	rows := widget.NewItemGroup()
 	rows.SetWidths(p.widths)
 	rows.SetLazy(true)
@@ -488,31 +513,6 @@ func (p *settingsPage) buildSection(spec pageSpec, s sectionSpec, be backend, co
 	if s.lead != nil {
 		rows.Append(p.own(p.extra(s.lead(k))))
 	}
-	first := len(p.targets)
-	var wmMissing *cardState
-	for _, rs := range s.rows {
-		var rowBackend backend = notifyingBackend{be, conditional}
-		if rs.wm && !spec.wm {
-			w, err := k.wmBackend()
-			if err != nil {
-				if wmMissing == nil {
-					wmMissing = k.cardState()
-					wmMissing.Unavailable(wmUnreachableIcon, t.Get("settings-wm-unreadable"), err)
-					rows.Append(wmMissing)
-				}
-				p.targets = append(p.targets, make([]*fieldRow, len(rs.flat()))...)
-				continue
-			}
-			rowBackend = notifyingBackend{w, conditional}
-		}
-		row := newFieldRow(k, rowBackend, rs)
-		p.follow(row, rowBackend, rs.enabledWhen, false)
-		p.follow(row, rowBackend, rs.shownWhen, true)
-		p.own(row.ctl)
-		rows.Append(row)
-		p.rows = append(p.rows, row)
-		p.addTarget(row)
-	}
 	linked := 0
 	for _, l := range s.links {
 		if row, ok := k.pageLinkRow(l); ok {
@@ -526,6 +526,42 @@ func (p *settingsPage) buildSection(spec pageSpec, s sectionSpec, be backend, co
 	if s.hardware != "" && p.pointers == nil {
 		log.Panicf("settings: section %q of %q follows lys-wm's devices, but the page is not lys-wm's", s.title, spec.id)
 	}
+	first := len(p.targets)
+	p.targets = append(p.targets, make([]*fieldRow, sectionTargets(s.rows))...)
+	late := fold != nil && !p.whole
+	built := false
+	build := func() {
+		if built {
+			return
+		}
+		built = true
+		if late {
+			p.held--
+		}
+		p.buildRows(spec, s, be, conditional, rows, first)
+		if late {
+			p.governDependents()
+			p.showSections()
+		}
+	}
+	if late {
+		p.held++
+		for i := first; i < len(p.targets); i++ {
+			p.hold(i, func() *fieldRow {
+				build()
+				return p.targets[i]
+			})
+		}
+		shown := fold.shows
+		fold.shows = func(open bool) {
+			if open {
+				build()
+			}
+			shown(open)
+		}
+	} else {
+		build()
+	}
 	if s.when != nil || s.hardware != "" {
 		p.sections = append(p.sections, &sectionCondition{box: box, when: s.when, hardware: s.hardware, first: first, n: len(p.targets) - first})
 	}
@@ -533,6 +569,57 @@ func (p *settingsPage) buildSection(spec pageSpec, s sectionSpec, be backend, co
 		p.advanced = append(p.advanced, &foldedSection{disclosure: fold, group: group, first: first, n: len(p.targets) - first})
 	}
 	return section
+}
+
+// buildRows builds a section's rows into its group, filling the places the
+// page reserved for them from first: the frame that first opens a folded
+// section builds them, and a jump or a reveal into one of them builds them
+// before it lands.
+func (p *settingsPage) buildRows(spec pageSpec, s sectionSpec, be backend, conditional func(), rows *widget.ItemGroup, first int) {
+	k := p.k
+	t := locale.T()
+	defer k.buildingOn(p.spins)()
+	defer buildingPage(k, p)()
+	outer, outerAt, outerEnd := p.placing, p.at, p.end
+	p.placing, p.at, p.end = true, first, first+sectionTargets(s.rows)
+	defer func() { p.placing, p.at, p.end = outer, outerAt, outerEnd }()
+	var wmMissing *cardState
+	for _, rs := range s.rows {
+		var rowBackend backend = notifyingBackend{be, conditional}
+		if rs.wm && !spec.wm {
+			w, err := k.wmBackend()
+			if err != nil {
+				if wmMissing == nil {
+					wmMissing = k.cardState()
+					wmMissing.Unavailable(wmUnreachableIcon, t.Get("settings-wm-unreadable"), err)
+					rows.Append(wmMissing)
+				}
+				p.takeTargets(len(rs.flat()))
+				continue
+			}
+			rowBackend = notifyingBackend{w, conditional}
+		}
+		row := newFieldRow(k, rowBackend, rs)
+		p.follow(row, rowBackend, rs.enabledWhen, false)
+		p.follow(row, rowBackend, rs.shownWhen, true)
+		p.own(row.ctl)
+		rows.Append(row)
+		p.rows = append(p.rows, row)
+		p.addTarget(row)
+	}
+	if p.at != p.end {
+		log.Panicf("settings: the rows of the section %q took %d of the %d places the page reserved for them", s.title, p.at-first, p.end-first)
+	}
+}
+
+// sectionTargets is how many places a section's rows take among a page's
+// targets: every row, and the rows nested in it.
+func sectionTargets(rows []rowSpec) int {
+	n := 0
+	for _, r := range rows {
+		n += len(r.flat())
+	}
+	return n
 }
 
 // sectionGap is how far apart a page sets its sections.
@@ -667,8 +754,34 @@ type nestHost struct {
 }
 
 func (p *settingsPage) addTarget(row *fieldRow) {
-	p.targets = append(p.targets, row)
+	p.targets[p.takeTargets(1)] = row
 	p.nestTargets(row)
+}
+
+// takeTargets takes n places among the page's targets and returns the
+// first of them: the next n of the section being built, or n new ones at
+// the end of the page.
+func (p *settingsPage) takeTargets(n int) int {
+	if p.placing {
+		at := p.at
+		p.at += n
+		if p.at > p.end {
+			log.Panicf("settings: the rows of a section took more places than the %d the page reserved for them", p.end)
+		}
+		return at
+	}
+	at := len(p.targets)
+	p.targets = append(p.targets, make([]*fieldRow, n)...)
+	return at
+}
+
+// hold makes place buildable by build, which fills it when a reveal or an
+// open needs the row that belongs there.
+func (p *settingsPage) hold(place int, build func() *fieldRow) {
+	if p.buildable == nil {
+		p.buildable = map[int]func() *fieldRow{}
+	}
+	p.buildable[place] = build
 }
 
 // nestTargets takes the places the rows of row's control hold after its
@@ -687,7 +800,7 @@ func (p *settingsPage) nestTargets(row *fieldRow) {
 	}
 	for _, c := range n.nestedRows() {
 		p.hosts[c] = nestHost{row, n}
-		p.targets = append(p.targets, c)
+		p.targets[p.takeTargets(1)] = c
 		p.nestTargets(c)
 	}
 }
@@ -698,13 +811,8 @@ func (p *settingsPage) nestTargets(row *fieldRow) {
 // place and the control's hosts.
 func (p *settingsPage) reserveTargets(row *fieldRow, group nester, lazy pendingNester) {
 	for i, rs := range lazy.nestedSpecs() {
-		n := len(rs.flat())
-		p.targets = append(p.targets, make([]*fieldRow, n)...)
-		place := len(p.targets) - n
-		if p.buildable == nil {
-			p.buildable = map[int]func() *fieldRow{}
-		}
-		p.buildable[place] = func() *fieldRow {
+		place := p.takeTargets(len(rs.flat()))
+		p.hold(place, func() *fieldRow {
 			built := lazy.buildNested(i)
 			if built == nil {
 				return nil
@@ -715,7 +823,7 @@ func (p *settingsPage) reserveTargets(row *fieldRow, group nester, lazy pendingN
 			}
 			p.hosts[built] = nestHost{row, group}
 			return built
-		}
+		})
 	}
 }
 
