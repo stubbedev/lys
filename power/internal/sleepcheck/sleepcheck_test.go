@@ -391,7 +391,7 @@ func TestAWakeAGeneralPurposeEventCarriedIsToldOfIt(t *testing.T) {
 	after.Wakeups = map[string]uint64{"PNP0C0D:00": 4}
 	after.GPEs = map[string]uint64{"gpe6D": 8, "gpe6E": 345_385, "gpe6F": 1}
 	r := Assess(before, after)
-	if r.Wake.Kind() != sleep.WakeNamed || !slices.Equal(r.Wake.Sources(), []string{"ACPI GPE6E", "ACPI GPE6D"}) {
+	if r.Wake.Kind() != sleep.WakeNamed || !slices.Equal(r.Wake.Sources(), []string{"ACPI embedded controller (GPE 0x6E)", "ACPI GPE6D"}) {
 		t.Errorf("a sleep whose only counted event is the sixth GPE block's reads a wake of %s naming %v, want 6E then 6D", r.Wake, r.Wake.Sources())
 	}
 }

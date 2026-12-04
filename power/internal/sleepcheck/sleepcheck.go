@@ -205,9 +205,19 @@ func firedGPEs(before, after map[string]uint64) []string {
 	})
 	named := make([]string, len(rises))
 	for i, r := range rises {
-		named[i] = "ACPI " + strings.ToUpper(r.name)
+		named[i] = gpeName(r.name)
 	}
 	return named
+}
+
+// gpeName names an ACPI general purpose event the way its owner reads: the
+// embedded controller's own line is the one event an idle machine raises
+// most, and naming it by its number hides which device it is.
+func gpeName(name string) string {
+	if strings.EqualFold(name, "gpe6E") {
+		return "ACPI embedded controller (GPE 0x6E)"
+	}
+	return "ACPI " + strings.ToUpper(name)
 }
 
 // depthOf is how deeply the sleep from before to after slept: the system
