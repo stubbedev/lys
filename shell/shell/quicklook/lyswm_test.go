@@ -289,7 +289,14 @@ func TestQuickLookOnLysWM(t *testing.T) {
 	if err := errors.Join(move(at), l.pointer.Button(evButtonLeft, true), l.pointer.Roundtrip()); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(100 * time.Millisecond)
+	nudge := 0
+	l.window("lys-wm's move grab to follow the pointer", func(w wmipc.Window) bool {
+		nudge ^= 1
+		if err := errors.Join(move(at.Add(image.Pt(nudge, 0))), l.pointer.Roundtrip()); err != nil {
+			t.Fatal(err)
+		}
+		return rectOf(w.Rect).Min != opened.Min
+	})
 	for i := 1; i <= 4; i++ {
 		if err := errors.Join(move(at.Add(by.Mul(i).Div(4))), l.pointer.Roundtrip()); err != nil {
 			t.Fatal(err)
