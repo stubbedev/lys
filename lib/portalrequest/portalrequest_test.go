@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,7 +26,8 @@ const elsewhere = dbus.ObjectPath("/org/freedesktop/portal/desktop/request/elsew
 // results on the handle the spec gives, or, when client is set, on
 // another once client watches it, as a portal from before the spec
 // named the handle; it leaves the bus instead when leave is set, and
-// stays silent when silent is.
+// stays silent when silent is. Its connection closes only once every
+// answer it started has finished.
 type fakePortal struct {
 	t             *testing.T
 	conn          *dbus.Conn
@@ -33,11 +35,13 @@ type fakePortal struct {
 	code          uint32
 	leave, silent bool
 	asked         chan []any
+	answering     sync.WaitGroup
 }
 
 func startPortal(t *testing.T, p *fakePortal) *fakePortal {
 	t.Helper()
 	p.t, p.conn, p.asked = t, dbustest.SessionConn(t), make(chan []any, 1)
+	t.Cleanup(p.answering.Wait)
 	if err := p.conn.Export(p, Path, "org.freedesktop.portal.Test"); err != nil {
 		t.Fatal(err)
 	}
@@ -50,6 +54,7 @@ func startPortal(t *testing.T, p *fakePortal) *fakePortal {
 // stop gives up the portal's name before its connection closes, so the
 // next fake owns it at once.
 func (p *fakePortal) stop() {
+	p.answering.Wait()
 	if _, err := p.conn.ReleaseName(Name); err != nil {
 		p.t.Error(err)
 	}
@@ -81,7 +86,7 @@ func (p *fakePortal) Ask(sender dbus.Sender, what string, opts map[string]dbus.V
 	if p.client != nil {
 		handle = elsewhere
 	}
-	go func() {
+	p.answering.Go(func() {
 		switch {
 		case p.client != nil && !p.watched(handle):
 			p.t.Errorf("the client never watched %s", handle)
@@ -95,7 +100,7 @@ func (p *fakePortal) Ask(sender dbus.Sender, what string, opts map[string]dbus.V
 				p.t.Error(err)
 			}
 		}
-	}()
+	})
 	return handle, nil
 }
 
