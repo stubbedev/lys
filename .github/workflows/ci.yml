@@ -60,17 +60,41 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           KEY: ${{ steps.modules.outputs.cache-primary-key }}
         run: .github/actions/go-cache-save/supersede "$KEY" "gomod-${RUNNER_OS}-" '^[0-9a-f]+$'
+      - name: List the Go job caches this run can restore, its own ref's, its base branch's and the default branch's
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          default=$(gh api "repos/${GITHUB_REPOSITORY}" --jq .default_branch)
+          declare -A refs=(["$GITHUB_REF"]=1 ["refs/heads/${default}"]=1)
+          if [[ -n $BASE_REF ]]; then
+            refs["refs/heads/${BASE_REF}"]=1
+          fi
+          for ref in "${!refs[@]}"; do
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/caches?per_page=100&key=go-&ref=${ref}" \
+              --jq '.actions_caches[] | {id, key, ref, created_at}'
+          done > "${RUNNER_TEMP}/caches.json"
       - id: plan
         env:
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BASE: ${{ github.event.before }}
         run: |
+          set -euo pipefail
+          caches=(-github -caches "${RUNNER_TEMP}/caches.json" -cache-ref "$GITHUB_REF")
           case "$EVENT" in
-            pull_request) go run ./ci/affected -github -base "$PR_BASE" ;;
-            push) go run ./ci/affected -github -base "$PUSH_BASE" ;;
-            *) go run ./ci/affected -github -all ;;
+            pull_request) go run ./ci/affected "${caches[@]}" -base "$PR_BASE" ;;
+            push) go run ./ci/affected "${caches[@]}" -base "$PUSH_BASE" ;;
+            *) go run ./ci/affected "${caches[@]}" -all ;;
           esac
+      - name: Delete the Go job caches of this ref that no job of ci/components.json saves or restores
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STALE_CACHES: ${{ steps.plan.outputs.stale-caches }}
+        run: |
+          set -euo pipefail
+          jq -r '.[] | "\(.id) \(.key)"' <<< "$STALE_CACHES" | .github/actions/go-cache-save/delete stale
       - name: Summary
         env:
           COMPONENTS: ${{ steps.plan.outputs.components }}

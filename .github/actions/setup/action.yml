@@ -4,8 +4,12 @@ description: >-
   stage sets substitute-only: its Nix then only substitutes (max-jobs = 0), so
   anything the build jobs did not build and push fails the job instead of
   building again. Restores the newest Go build cache the job saved in an
-  earlier run, and gives the runner KVM, unprivileged user namespaces or free
-  disk when the job asks. A job that compiles Go gets /dev/udmabuf, the only
+  earlier run, or, for a job that has saved none yet, such as a Go job a
+  regrouping of go-jobs renamed, the go-cache-fallback the plan picked for
+  it: the cache of another job that ran the most of its targets, so a renamed
+  job starts warm.
+  Gives the runner KVM, unprivileged user namespaces or free disk when the
+  job asks. A job that compiles Go gets /dev/udmabuf, the only
   dmabuf a runner without a GPU has: lavapipe exports and imports through it,
   and test clients allocate from it. The runners' azure kernels build udmabuf
   in (CONFIG_UDMABUF=y), so the node exists and only needs opening to the
@@ -27,6 +31,9 @@ inputs:
     required: true
   go-cache:
     description: The job's own Go build cache key; empty for a job that compiles no Go.
+    default: ""
+  go-cache-fallback:
+    description: The key of another job's Go build cache to restore when the job has saved none of its own, as the plan picks it; empty for none.
     default: ""
   substitute-only:
     description: Let Nix only substitute, for a job that runs on the build stage's outputs.
@@ -117,6 +124,7 @@ runs:
         key: go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: |
           go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache }}-
+          ${{ inputs.go-cache-fallback }}
 
     - if: inputs.go-cache != ''
       id: go-modules

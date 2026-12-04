@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# delete WHAT deletes the cache entries named on stdin, one "ID KEY" a line,
+# saying each is the WHAT cache entry. An entry GitHub has already evicted is
+# the end state asked for, so its 404 passes; any other failure stops. Needs
+# actions: write and GH_TOKEN.
+set -euo pipefail
+what=$1
+while read -r id key; do
+	if out=$(gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${id}" 2>&1); then
+		echo "deleted the ${what} cache entry ${key}"
+	elif [[ $out == *"(HTTP 404)"* ]]; then
+		echo "the ${what} cache entry ${key} was already gone"
+	else
+		echo "deleting the ${what} cache entry ${key} (${id}): ${out}" >&2
+		exit 1
+	fi
+done

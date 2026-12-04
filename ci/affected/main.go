@@ -29,12 +29,17 @@ func run(args []string, stdout io.Writer) error {
 	base := flags.String("base", "", "the commit the change is measured from")
 	all := flags.Bool("all", false, "plan every component")
 	github := flags.Bool("github", false, "write the plan to $GITHUB_OUTPUT")
+	caches := flags.String("caches", "", "with -github, the cache entries the run may restore, as GitHub's API lists them, one JSON object each")
+	cacheRef := flags.String("cache-ref", "", "with -github, the ref the run saves its caches under")
 	gates := flags.String("gates", "", "print the processes `just gates` starts on this runner for the targets that follow")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if *gates == "" && flags.NArg() > 0 {
 		return fmt.Errorf("targets need -gates, not %q alone", flags.Args())
+	}
+	if *github != (*caches != "") || *github != (*cacheRef != "") {
+		return errors.New("-github, -caches and -cache-ref go together")
 	}
 	root, _, err := srcroot.Module(".")
 	if err != nil {
@@ -52,10 +57,20 @@ func run(args []string, stdout io.Writer) error {
 		return err
 	}
 	p := plan(cfg, names, changed)
-	if *github {
-		return writeGitHub(p)
+	if !*github {
+		return writeText(stdout, p)
 	}
-	return writeText(stdout, p)
+	data, err := os.ReadFile(*caches)
+	if err != nil {
+		return fmt.Errorf("read the cache entries: %w", err)
+	}
+	entries, err := parseCacheEntries(data)
+	if err != nil {
+		return fmt.Errorf("%s: %w", *caches, err)
+	}
+	c := cfg.cachePlan(entries, *cacheRef)
+	p.Jobs = withFallbacks(p.Jobs, c.Fallbacks)
+	return writeGitHub(p, c.Stale)
 }
 
 func load(root string) (Config, error) {
@@ -280,7 +295,7 @@ func writeGates(w io.Writer, cfg Config, r Runner, args []string) error {
 	return err
 }
 
-func writeGitHub(p Plan) error {
+func writeGitHub(p Plan, stale []CacheEntry) error {
 	path := os.Getenv("GITHUB_OUTPUT")
 	if path == "" {
 		return errors.New("GITHUB_OUTPUT is not set")
@@ -289,7 +304,7 @@ func writeGitHub(p Plan) error {
 	for _, entry := range []struct {
 		key string
 		v   any
-	}{{"components", p.Components}, {"shells", p.Shells}, {"builds", p.Builds}, {"jobs", p.Jobs}, {"lanes", p.Lanes}, {"packages", p.Packages}} {
+	}{{"components", p.Components}, {"shells", p.Shells}, {"builds", p.Builds}, {"jobs", p.Jobs}, {"lanes", p.Lanes}, {"packages", p.Packages}, {"stale-caches", stale}} {
 		data, err := json.Marshal(entry.v)
 		if err != nil {
 			return fmt.Errorf("encode %s: %w", entry.key, err)

@@ -377,7 +377,23 @@ first runners. The jobs on the builds:
      deletes its older entries on the same ref (the workflows grant
      `actions: write` for it), so each job keeps one entry: two runs' worth
      came to 10.7 GB, and the eviction left settings/2:gates desktop to
-     compile cold past its ten minutes in the run on 3e961121a. The
+     compile cold past its ten minutes in the run on 3e961121a. A Go job's
+     id follows its targets, so regrouping `go-jobs` renames jobs: every
+     renamed job used to start cold, and cold race suites ran past ten
+     minutes on 70fb560f5, 14c4a2aa5 and f234e0743, while the old ids'
+     entries were never deleted and held 13.36 GB against the 10 GB, so
+     GitHub evicted warm ones. The plan job therefore lists the Go job
+     caches the run can restore (its own ref's, its base branch's and the
+     default branch's) and hands them to `ci/affected -caches`, which, for
+     each Go job of `go-jobs` that has saved no entry yet, picks the entry
+     of another job on its runner that ran the most of its targets, its
+     race suites first, then the most of its components, then the newest;
+     the job restores that one when it has none of its own
+     (`go-cache-fallback`), so a renamed job starts from the compiled
+     packages of the job that ran its targets before. The plan job then
+     deletes, on its own ref, every Go job entry whose id `go-jobs` no
+     longer has and that no job picked, so the entries number at most one
+     per Go job plus one fallback per job yet to save its own. The
      downloaded modules are not in a job's entry: every Go job restores one
      shared entry of `~/go/pkg/mod/cache/download`, keyed on `go.sum`, and
      Go extracts what it imports from those zips. The plan job is its one

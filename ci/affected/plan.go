@@ -115,12 +115,13 @@ type Config struct {
 const componentPlaceholder = "{component}"
 
 type Matrix struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Runner string `json:"runner"`
-	Run    string `json:"run"`
-	KVM    bool   `json:"kvm"`
-	UserNS bool   `json:"userns"`
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	Runner          string `json:"runner"`
+	Run             string `json:"run"`
+	KVM             bool   `json:"kvm"`
+	UserNS          bool   `json:"userns"`
+	GoCacheFallback string `json:"go-cache-fallback,omitempty"`
 }
 
 type Lane struct {
@@ -835,13 +836,21 @@ func goJob(job []Target, names []string, r Runner) (Matrix, bool) {
 	if len(run) == 0 {
 		return Matrix{}, false
 	}
+	m := matrix(goJobKey(job), "Go "+strings.Join(run, " "), r, "just gates "+strings.Join(run, " "))
+	m.UserNS = true
+	return m, true
+}
+
+func goJobKey(job []Target) string {
 	all := make([]string, len(job))
 	for i, t := range job {
 		all[i] = t.String()
 	}
-	m := matrix("go "+strings.Join(all, " "), "Go "+strings.Join(run, " "), r, "just gates "+strings.Join(run, " "))
-	m.UserNS = true
-	return m, true
+	return "go " + strings.Join(all, " ")
+}
+
+func goJobID(job []Target, r Runner) string {
+	return matrixID(goJobKey(job), r)
 }
 
 func (cfg Config) sharedBuild(names []string, r Runner) (Matrix, bool) {
@@ -864,11 +873,15 @@ func build(components, vms []string, r Runner) Matrix {
 
 func matrix(id, name string, r Runner, run string) Matrix {
 	return Matrix{
-		ID:     slug(id + "-" + string(r)),
+		ID:     matrixID(id, r),
 		Name:   fmt.Sprintf("%s (%s)", name, r),
 		Runner: runnerLabels[r],
 		Run:    run,
 	}
+}
+
+func matrixID(id string, r Runner) string {
+	return slug(id + "-" + string(r))
 }
 
 func slug(s string) string {

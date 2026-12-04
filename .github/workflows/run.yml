@@ -44,6 +44,7 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           go-cache: ${{ !matrix.kvm && matrix.id || '' }}
+          go-cache-fallback: ${{ matrix.go-cache-fallback }}
           substitute-only: true
           kvm: ${{ matrix.kvm }}
           userns: ${{ matrix.userns }}
