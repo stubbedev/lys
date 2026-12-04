@@ -147,7 +147,7 @@ jobs:
     uses: ./.github/workflows/run.yml
     with:
       matrix: ${{ needs.plan.outputs.jobs }}
-      max-parallel: 14
+      max-parallel: 15
       save-caches: ${{ needs.plan.outputs.save-caches == 'true' }}
 
   package:

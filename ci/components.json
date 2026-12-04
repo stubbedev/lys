@@ -950,7 +950,8 @@
       ["settings/2:race", "wm:gates"],
       ["settings/4:race", "splash", "polkit"],
       ["viewer", "login:race", "power"],
-      ["shell:gates", "wm/2:race"],
+      ["shell:gates"],
+      ["wm/2:race"],
       ["wm/3:race", "desktop"]
     ],
     "aarch64": [

@@ -198,12 +198,12 @@ longest work takes the first runners. The account takes jobs in the order they
 queue, and the Go jobs queue together once the dev shells are built, before
 the slower lane builds finish: in run 45974767264 wm's VM jobs were ready at
 2.7 minutes but started at 7.0 to 7.7, behind the Go jobs, and ended the run at
-13.4. So the Go stage runs at most fourteen jobs at once (`max-parallel` of
+13.4. So the Go stage runs at most fifteen jobs at once (`max-parallel` of
 `run.yml`), the rest starting in the matrix's order as those finish, by which
 time the VM jobs have queued ahead of them. A list-scheduling simulation of
 that run's job times with twenty runners put the run at about 10.6 minutes
 with the cap and 11.3 without it; caps from 12 to 15 all came to 10.6 to 11.0.
-The cost is that a Go job past the fourteenth waits for a runner even when one
+The cost is that a Go job past the fifteenth waits for a runner even when one
 is free.
 
 The twenty runners are the account's, not the run's. Run 46141152927
