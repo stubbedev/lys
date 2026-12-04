@@ -140,9 +140,8 @@ func (h *Hibernation) end() time.Time {
 // Assess judges one stretch of sleep, from before to after.
 func Assess(before, after Snapshot) sleep.Report {
 	r := sleep.Report{
-		Slept:    before.At.UTC().Truncate(time.Microsecond),
-		Woke:     after.At.UTC().Truncate(time.Microsecond),
-		Blockers: blockers(before, after),
+		Slept: before.At.UTC().Truncate(time.Microsecond),
+		Woke:  after.At.UTC().Truncate(time.Microsecond),
 	}
 	asleep := r.Asleep()
 	if asleep < sleep.MinSleep {
@@ -150,6 +149,9 @@ func Assess(before, after Snapshot) sleep.Report {
 	}
 	if depth, ok := depthOf(before, after, asleep); ok {
 		r.Depth = depth
+	}
+	if r.Depth.TriedDeep() {
+		r.Blockers = blockers(before, after)
 	}
 	r.Wake = wake(before.Wakeups, after.Wakeups, before.GPEs, after.GPEs, r.Depth)
 	if before.OnBattery && after.OnBattery && before.Energy != nil && after.Energy != nil && *after.Energy <= *before.Energy {

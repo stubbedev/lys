@@ -104,7 +104,7 @@ func TestAShallowSleepThatDrainedTheBatteryIsToldOfOnce(t *testing.T) {
 		t.Errorf("summary %q", got.summary)
 	}
 	want := i18n.T("battery-sleep-drained-body", i18n.Str("watts", "1.4"), i18n.Str("hours", "8.0"), i18n.Str("percent", "40")) + "\n" +
-		i18n.T("battery-sleep-blocked", i18n.Str("devices", "USB2PLL_OFF_STS")) + "\n" +
+		i18n.T("battery-sleep-blocked", i18n.Str("sources", "USB2PLL_OFF_STS")) + "\n" +
 		i18n.T("battery-sleep-woken", i18n.Str("sources", "PNP0C0D:00, rtc0"))
 	if got.body != want {
 		t.Errorf("body %q, want %q", got.body, want)
@@ -224,6 +224,55 @@ func TestASleepOnAMachineWithNoIdleDriverSaysWhyItCouldNotGoDeep(t *testing.T) {
 	}
 }
 
+func TestASleepOnAMachineWithoutAnIdleDriverIsToldOf(t *testing.T) {
+	old := night(0, sleep.Measured(1), sleep.Drew(90))
+	r, _ := start(t, []sleep.Report{old})
+	bad := night(1, sleep.NoIdleDriver(), sleep.Drew(1400))
+	r.publish(t, []sleep.Report{old, bad})
+	got := waittest.For(t, r.n.sent, "the notification")
+	if _, body := sleepreport.Message(bad); got.body != body {
+		t.Errorf("body %q, want %q: a machine that cannot go deep still drains the battery", got.body, body)
+	}
+	onAC := night(2, sleep.NoIdleDriver(), sleep.Drain{})
+	r.publish(t, []sleep.Report{old, bad, onAC})
+	noSend(t, r.n)
+}
+
+func TestABlockerIsNamedOnlyWhenThePlatformCouldHaveGoneDeep(t *testing.T) {
+	triedAndFailed := night(0, sleep.NeverDeep("S0i2.0"), sleep.Drew(1400))
+	triedAndFailed.Blockers = []string{"XHCI_D3_STS", "PSF0"}
+	if _, body := sleepreport.Message(triedAndFailed); !strings.Contains(body, i18n.T("battery-sleep-blocked", i18n.Str("sources", "XHCI_D3_STS, PSF0"))) {
+		t.Errorf("a sleep that tried and failed reads %q, want the elements that kept it shallow", body)
+	}
+	for _, depth := range []sleep.Depth{sleep.NoIdleDriver(), sleep.Unmeasured()} {
+		r := night(0, depth, sleep.Drew(1400))
+		r.Blockers = []string{"XHCI_D3_STS", "PSF0"}
+		_, body := sleepreport.Message(r)
+		if strings.Contains(body, "XHCI_D3_STS") || strings.Contains(body, "PSF0") {
+			t.Errorf("a %s sleep names blockers it cannot have been kept by: %q", depth, body)
+		}
+	}
+}
+
+func TestASleepThatHibernatedSaysHowLongBesideThePhaseJudged(t *testing.T) {
+	r := night(0, sleep.Measured(0.4), sleep.Drew(1400))
+	r.Woke = r.Slept.Add(time.Hour)
+	r.Hibernated = 160 * time.Minute
+	_, body := sleepreport.Message(r)
+	want := i18n.T("battery-sleep-drained-body", i18n.Str("watts", "1.4"), i18n.Str("hours", "1.0"), i18n.Str("percent", "40")) + "\n" +
+		i18n.T("battery-sleep-hibernated", i18n.Str("hours", "2.7"))
+	if body != want {
+		t.Errorf("body %q, want %q: the s2idle hour judged, then the hibernation beside it", body, want)
+	}
+	if strings.Contains(body, "3.7") || strings.Contains(body, "0.7") {
+		t.Errorf("body %q averages the hibernation into the phase judged", body)
+	}
+	fresh := night(1, sleep.Measured(0.4), sleep.Drew(1400))
+	if _, body := sleepreport.Message(fresh); strings.Contains(body, i18n.T("battery-sleep-hibernated", i18n.Str("hours", "0.0"))) {
+		t.Errorf("a sleep that did not hibernate reads %q", body)
+	}
+}
+
 func TestAWakeNoSourceAccountsForIsToldOf(t *testing.T) {
 	named := night(0, sleep.Measured(0.4), sleep.Drew(1400))
 	named.Wake = sleep.Woken("PNP0C0D:00")
@@ -247,12 +296,17 @@ func TestManyBlockersAreBoundedAndCounted(t *testing.T) {
 	r := night(0, sleep.Measured(0.4), sleep.Drew(1400))
 	r.Blockers = []string{"XHCI_D3_STS", "USB3_PLL_OFF_STS", "CSE_PGD0_PG_STS", "AON3_OFF_STS", "PSF0"}
 	_, body := sleepreport.Message(r)
-	want := i18n.T("battery-sleep-blocked-more", i18n.Str("devices", "XHCI_D3_STS, USB3_PLL_OFF_STS, CSE_PGD0_PG_STS"), i18n.Str("more", "2"))
+	want := i18n.T("battery-sleep-blocked-more", i18n.Str("sources", "XHCI_D3_STS, USB3_PLL_OFF_STS, CSE_PGD0_PG_STS"), i18n.Int("count", 2))
 	if !strings.HasSuffix(body, want) || strings.Contains(body, "AON3_OFF_STS") {
 		t.Errorf("body %q, want it to end with %q and name no blocker past the third", body, want)
 	}
+	r.Blockers = r.Blockers[:4]
+	singular := i18n.T("battery-sleep-blocked-more", i18n.Str("sources", "XHCI_D3_STS, USB3_PLL_OFF_STS, CSE_PGD0_PG_STS"), i18n.Int("count", 1))
+	if _, body := sleepreport.Message(r); !strings.HasSuffix(body, singular) || singular == want {
+		t.Errorf("one blocker left out reads %q, want its own plural %q", body, singular)
+	}
 	r.Blockers = r.Blockers[:3]
-	if _, body := sleepreport.Message(r); !strings.HasSuffix(body, i18n.T("battery-sleep-blocked", i18n.Str("devices", "XHCI_D3_STS, USB3_PLL_OFF_STS, CSE_PGD0_PG_STS"))) {
+	if _, body := sleepreport.Message(r); !strings.HasSuffix(body, i18n.T("battery-sleep-blocked", i18n.Str("sources", "XHCI_D3_STS, USB3_PLL_OFF_STS, CSE_PGD0_PG_STS"))) {
 		t.Errorf("three blockers read %q, want all named with no count", body)
 	}
 }

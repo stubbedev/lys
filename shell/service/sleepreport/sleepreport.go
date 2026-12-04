@@ -79,13 +79,18 @@ const shownBlockers = 3
 func Message(r sleep.Report) (summary, body string) {
 	mw, _ := r.Drained()
 	lines := []string{drained(r, mw)}
-	switch n := len(r.Blockers); {
-	case n > shownBlockers:
-		lines = append(lines, i18n.T("battery-sleep-blocked-more",
-			i18n.Str("devices", strings.Join(r.Blockers[:shownBlockers], ", ")),
-			i18n.Str("more", strconv.Itoa(n-shownBlockers))))
-	case n > 0:
-		lines = append(lines, i18n.T("battery-sleep-blocked", i18n.Str("devices", strings.Join(r.Blockers, ", "))))
+	if blocked := keptFromDeepSleep(r); len(blocked) > 0 {
+		shown := blocked[:min(len(blocked), shownBlockers)]
+		if more := len(blocked) - len(shown); more > 0 {
+			lines = append(lines, i18n.T("battery-sleep-blocked-more",
+				i18n.Str("sources", strings.Join(shown, ", ")), i18n.Int("count", int64(more))))
+		} else {
+			lines = append(lines, i18n.T("battery-sleep-blocked", i18n.Str("sources", strings.Join(shown, ", "))))
+		}
+	}
+	if r.Hibernated > 0 {
+		lines = append(lines, i18n.T("battery-sleep-hibernated",
+			i18n.Str("hours", strconv.FormatFloat(r.Hibernated.Hours(), 'f', 1, 64))))
 	}
 	switch r.Wake.Kind() {
 	case sleep.WakeNamed:
@@ -94,6 +99,17 @@ func Message(r sleep.Report) (summary, body string) {
 		lines = append(lines, i18n.T("battery-sleep-woken-unaccounted"))
 	}
 	return i18n.T("battery-sleep-drained"), strings.Join(lines, "\n")
+}
+
+// keptFromDeepSleep are the elements that kept r out of its deepest state,
+// none for a sleep the platform could not have taken deep: naming them
+// beside its verdict says something kept it from a state it never could
+// reach.
+func keptFromDeepSleep(r sleep.Report) []string {
+	if !r.Depth.TriedDeep() {
+		return nil
+	}
+	return r.Blockers
 }
 
 // drained is the line on what r drew, which says the platform never entered

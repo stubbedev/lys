@@ -136,6 +136,32 @@ func TestADepthIsMeasuredFromTheShareTheCounterMoved(t *testing.T) {
 	}
 }
 
+func TestASleepWorthTellingOfDrewWithoutGoingDeep(t *testing.T) {
+	base := sleep.Report{Slept: slept, Woke: slept.Add(3 * time.Hour), Drain: sleep.Drew(1400)}
+	for _, tc := range []struct {
+		name  string
+		depth sleep.Depth
+		known bool
+		told  bool
+	}{
+		{"shallow on battery", sleep.Measured(0.4), true, true},
+		{"never deep on battery", sleep.NeverDeep("S0i2.0"), true, true},
+		{"no idle driver on battery", sleep.NoIdleDriver(), true, true},
+		{"deep on battery", sleep.Measured(1), true, false},
+		{"unmeasured on battery", sleep.Unmeasured(), true, false},
+		{"no idle driver off battery", sleep.NoIdleDriver(), false, false},
+	} {
+		r := base
+		r.Depth = tc.depth
+		if !tc.known {
+			r.Drain = sleep.Drain{}
+		}
+		if _, told := r.Drained(); told != tc.told {
+			t.Errorf("%s reads told %v, want %v", tc.name, told, tc.told)
+		}
+	}
+}
+
 func TestAWakeNamesItsSourcesOrThatNoneAreAccountedFor(t *testing.T) {
 	if w := sleep.Woken("rtc0", "PNP0C0D:00"); w.Kind() != sleep.WakeNamed || !slices.Equal(w.Sources(), []string{"rtc0", "PNP0C0D:00"}) {
 		t.Errorf("a wake of two sources reads %s as %v", w, w.Sources())

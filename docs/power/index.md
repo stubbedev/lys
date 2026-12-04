@@ -310,7 +310,11 @@ system wakes. A sleep of at least ten minutes that spent less than 90% of its
 time in the deepest state is shallow; one whose counter did not move at all is
 not shallow because nobody measured it but because the platform never entered
 its deepest state for any of it, and the report says so. Only a sleep whose
-counter could not be read at all is unmeasured. One that started and ended on
+counter could not be read at all is unmeasured. A machine whose CPUs have no
+idle driver is told apart from both: nothing can take it deep until an idle
+driver registers, so its sleep is neither shallow nor unmeasured, and it names
+no share and no blockers, because nothing kept it out of a state it could not
+reach. One that started and ended on
 battery has its drain, the energy it used divided by the time asleep. The
 devices that
 woke the system are the wakeup sources that fired during the sleep, the most
@@ -341,15 +345,20 @@ reached its deepest package C-state the kernel logs `CPU did not enter Package
 C10!!!` instead, and that C-state is the blocker. The other PMCs' lines of a
 multi-PMC part (Meteor Lake) are left out: the 6.18 kernel prints them with
 the primary PMC's register offset and element names. A platform without
-`substate_requirements` names no blockers this way. The notification names the
-first three blockers and counts the rest; `lys-power status` lists them all.
+`substate_requirements` names no blockers this way. A sleep the platform could
+not have taken deep names no blockers at all, however many `s0ix_blocker`
+counters rose: on a machine with no idle driver they all rise together, and
+naming them beside its verdict says something kept it from a state it never
+could reach. The notification names the first three blockers and counts the
+rest; `lys-power status` lists them all.
 
 A suspend-then-hibernate is judged up to the hibernation: lys-power's
 systemd-sleep hook (`/usr/lib/systemd/system-sleep/lys-power`, or
 `/etc/systemd/system-sleep/lys-power` on NixOS) snapshots the battery and
 residency just before the machine hibernates, so the report's duration,
 share and drain are the s2idle phase's, and the time spent hibernated is
-reported beside them, never averaged in. systemd-sleep calls the hook after
+reported beside them, never averaged in: `lys-power sleeps` prints it, and
+the notification says how long the machine then hibernated. systemd-sleep calls the hook after
 the attempt with the same arguments whether it hibernated or failed, and the
 kernel offers no record of a hibernation's success, so the hook reads how
 long the attempt held the kernel suspended, the growth of `CLOCK_BOOTTIME`

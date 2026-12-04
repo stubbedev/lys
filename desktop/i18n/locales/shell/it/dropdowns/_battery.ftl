@@ -83,7 +83,11 @@ battery-offer-low-power-action = Attiva
 battery-sleep-drained = L’ultima sospensione ha consumato più batteria del dovuto
 battery-sleep-drained-body = Ha assorbito { $watts } W in { $hours } h di sospensione, solo il { $percent }% nello stato più profondo.
 battery-sleep-blocked = Tenuta fuori dal sonno profondo da { $sources }
-battery-sleep-blocked-more = Tenuta fuori dal sonno profondo da { $sources } e altri { $more }; lys-power status li elenca tutti
+battery-sleep-blocked-more = Tenuta fuori dal sonno profondo da { $sources } e { $count ->
+    [one] un altro
+   *[other] altri { $count }
+}; lys-power status li elenca tutti
+battery-sleep-hibernated = Poi è rimasto in ibernazione per { $hours } h.
 battery-sleep-never-deep-body = Ha assorbito { $watts } W in { $hours } h di sospensione senza mai raggiungere lo stato più profondo.
 battery-sleep-no-idle-body = Ha assorbito { $watts } W in { $hours } h di sospensione e non poteva andare più a fondo: le CPU non hanno uno stato di inattività sotto hlt, quindi il processore non raggiunge uno stato profondo finché non avvia un kernel con un driver di inattività.
 battery-sleep-woken = Risvegliata da { $sources }

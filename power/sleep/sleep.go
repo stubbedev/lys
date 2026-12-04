@@ -119,6 +119,18 @@ func (d Depth) Share() (float64, bool) {
 // substates it could have been in.
 func (d Depth) Substates() []string { return d.substates }
 
+// TriedDeep reports whether the platform could have entered a deep state
+// during the sleep: every measured sleep did try, whether it got there or
+// not, and a sleep nobody measured or one whose CPUs have no idle driver
+// did not, so nothing kept it out of a state it could not reach.
+func (d Depth) TriedDeep() bool {
+	switch d.kind {
+	case DepthNeverDeep, DepthShallow, DepthDeep:
+		return true
+	}
+	return false
+}
+
 func (d Depth) String() string { return d.kind.String() }
 
 // ParseDepth reads a depth as String names it, at share of the sleep in the
@@ -268,11 +280,12 @@ type Report struct {
 func (r Report) Asleep() time.Duration { return r.Woke.Sub(r.Slept) }
 
 // Drained is the drain of a sleep worth telling the user about: one that
-// stayed shallow while it drew on the battery.
+// drew on the battery without reaching the deepest state, whether it tried
+// and stayed shallow or could never go deep at all.
 func (r Report) Drained() (milliwatts uint64, ok bool) {
 	mw, known := r.Drain.Milliwatts()
 	share, measured := r.Depth.Share()
-	return mw, known && measured && share < DeepShare
+	return mw, known && (r.Depth.Kind() == DepthNoIdleDriver || (measured && share < DeepShare))
 }
 
 // Wire is a report as it travels on the bus and is kept on disk, its

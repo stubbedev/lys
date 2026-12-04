@@ -423,14 +423,22 @@ func TestAWakeNoEventAndNoSourceAccountsForIsSaidSo(t *testing.T) {
 func TestASleepOnMachinesWithNoIdleDriverSaysSo(t *testing.T) {
 	before := snap(slept, 0, 50_000_000)
 	before.Idle = &Idle{Driver: "none"}
+	before.S0ixBlocks = map[string]uint64{"XHCI_D3_STS": 40, "PSF0": 12}
 	after := snap(slept.Add(3*time.Hour), 0, 49_990_000)
 	after.Idle = &Idle{Driver: "none"}
+	after.S0ixBlocks = map[string]uint64{"XHCI_D3_STS": 52, "PSF0": 18}
 	r := Assess(before, after)
 	if r.Depth.Kind() != sleep.DepthNoIdleDriver {
 		t.Fatalf("a sleep on a machine whose CPUs have no idle driver reads %s, want no idle driver", r.Depth)
 	}
 	if share, measured := r.Depth.Share(); measured || share != 0 {
 		t.Errorf("the verdict reads a share of %v (%v), want none", share, measured)
+	}
+	if r.Blockers != nil {
+		t.Errorf("kept from deep sleep by %v, want nothing: nothing could have taken it deep", r.Blockers)
+	}
+	if mw, ok := r.Drained(); !ok || mw != 3 {
+		t.Errorf("Drained = %d, %v; want 10 mWh over 3 h, 3 mW: the sleep drew on the battery although it could not go deep", mw, ok)
 	}
 }
 

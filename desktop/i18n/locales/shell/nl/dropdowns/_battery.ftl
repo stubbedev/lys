@@ -72,7 +72,11 @@ battery-offer-low-power-action = Inschakelen
 battery-sleep-drained = De laatste slaap kostte meer accu dan zou moeten
 battery-sleep-drained-body = Hij verbruikte { $watts } W gedurende { $hours } u slaap, waarvan maar { $percent }% in de diepste slaapstand.
 battery-sleep-blocked = Uit de diepe slaap gehouden door { $sources }
-battery-sleep-blocked-more = Uit de diepe slaap gehouden door { $sources } en { $more } andere; lys-power status toont ze allemaal
+battery-sleep-blocked-more = Uit de diepe slaap gehouden door { $sources } en { $count ->
+    [one] nog één
+   *[other] nog { $count }
+}; lys-power status toont ze allemaal
+battery-sleep-hibernated = Daarna stond hij { $hours } u in winterslaap.
 battery-sleep-never-deep-body = Hij verbruikte { $watts } W gedurende { $hours } u slaap zonder ooit de diepste slaapstand te bereiken.
 battery-sleep-no-idle-body = Hij verbruikte { $watts } W gedurende { $hours } u slaap en kon niet dieper: de CPU's hebben geen slaapstand onder hlt, dus de processor bereikt pas een diepe stand als een kernel met een idle-stuurprogramma start.
 battery-sleep-woken = Gewekt door { $sources }
