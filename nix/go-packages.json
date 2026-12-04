@@ -15402,6 +15402,7 @@
     "testImports": [
       "lib/dbustest",
       "lib/fdtest",
+      "lib/logind/logindtest",
       "lib/testhome",
       "lib/third_party/godbus",
       "lib/waittest",
