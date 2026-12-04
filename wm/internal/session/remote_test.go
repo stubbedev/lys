@@ -101,6 +101,16 @@ func TestAHolderPowerRequestCarriesItsSleepAction(t *testing.T) {
 
 const refusedChild, startedChild = 41, 42
 
+func hangUp(t *testing.T, l *loop.Loop, holderSide int) {
+	t.Helper()
+	if err := unix.Shutdown(holderSide, unix.SHUT_RDWR); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Run(); err == nil || !strings.Contains(err.Error(), "lost the holder") {
+		t.Fatalf("lys-wm's side of the holder ended with %v, want the lost connection", err)
+	}
+}
+
 func serveSpawns(fd int) error {
 	for {
 		m, fds, err := RecvHolder(fd)
@@ -163,6 +173,7 @@ func TestASpawnHearsItsChildsExitAndARefusedOneHearsNothing(t *testing.T) {
 	if err := waittest.For(t, served, "the fake holder to finish"); err != nil {
 		t.Fatal(err)
 	}
+	hangUp(t, l, b)
 }
 
 const pausedNode = "/dev/input/paused"
@@ -225,4 +236,5 @@ func TestAHoldersTakeSaysWhetherTheSessionWasActive(t *testing.T) {
 	if err := waittest.For(t, served, "the fake holder to finish"); err != nil {
 		t.Fatal(err)
 	}
+	hangUp(t, l, b)
 }
