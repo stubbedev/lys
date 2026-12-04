@@ -227,7 +227,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() 
 		energyCtx, stopEnergy := context.WithCancel(ctx)
 		go func() {
 			defer close(energyDone)
-			if err := energyd.Run(energyCtx, conn, cfg.Meter(), discharging, log); err != nil {
+			if err := energyd.Run(energyCtx, conn, cfg.Meter(conn), discharging, log); err != nil {
 				log.Error("energy attribution stopped", "err", err)
 			}
 		}()

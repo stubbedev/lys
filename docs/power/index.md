@@ -201,7 +201,10 @@ in the cgroup tree, such as `app-firefox-….scope` or a terminal's
 Its **impact** folds these into one busy fraction of a CPU, a wakeup costing
 50 µs. The machine's power comes from the RAPL package energy counter
 (`/sys/class/powercap/intel-rapl:*`, the platform's `psys` zone where there is
-one), or else from the battery's discharge power. Each app gets the share of
+one), or else from the battery's discharge power, which it reads from UPower
+on the system bus: UPower's poller is the one reader of the embedded
+controller behind `/sys/class/power_supply`, and every byte read from the
+controller wakes the machine. Each app gets the share of
 that power its impact has, the kernel's own CPU time keeping its part. With no
 power reading over the whole window, apps carry impact but no watts.
 

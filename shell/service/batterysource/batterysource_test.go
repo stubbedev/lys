@@ -1,0 +1,161 @@
+package batterysource_test
+
+import (
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/service/powersupply"
+	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/upower"
+	"github.com/stubbedev/lys/lib/upower/upowertest"
+
+	"github.com/stubbedev/lys/shell/service/batterysource"
+)
+
+func TestMain(m *testing.M) { testhome.Run(m) }
+
+func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
+
+func source(t *testing.T, devices ...func(*upowertest.Fake)) *batterysource.Source {
+	t.Helper()
+	bus := dbustest.Start(t)
+	fake := upowertest.Serve(t, bus.Conn(t))
+	for _, add := range devices {
+		add(fake)
+	}
+	return batterysource.New(bus.Conn(t))
+}
+
+func TestTheMachineBatteryIsUPowersSampleOfIt(t *testing.T) {
+	src := source(t, func(fake *upowertest.Fake) {
+		fake.Add(t, upowertest.BatteryPath, upowertest.Battery(80, upower.StateDischarging))
+		fake.SetOnBattery(t, true)
+	})
+	device, err := src.Read(t.Context())
+	if err != nil {
+		t.Fatalf("reading the battery: %v", err)
+	}
+	want := powersupply.Device{
+		Percentage: 80, State: powersupply.StateDischarging, IsPresent: true,
+		Energy: 40.56, EnergyFull: 49.08, EnergyRate: 8.12, Capacity: 49.08 * 100 / 57,
+		TimeToEmpty: time.Duration(4.99507 * float64(time.Hour)).Round(time.Second),
+	}
+	if device != want {
+		t.Errorf("the battery reads %+v, want %+v", device, want)
+	}
+}
+
+func TestTheBatteriesAreOneDeviceWithTheRatesAddedUp(t *testing.T) {
+	src := source(t, func(fake *upowertest.Fake) {
+		fake.Add(t, upowertest.BatteryPath, upowertest.Battery(80, upower.StateDischarging))
+		fake.Add(t, "/org/freedesktop/UPower/devices/battery_BAT1", upowertest.Battery(60, upower.StateDischarging))
+	})
+	device, err := src.Read(t.Context())
+	if err != nil {
+		t.Fatalf("reading the batteries: %v", err)
+	}
+	if device.Percentage < 82 || device.Percentage > 83 {
+		t.Errorf("two batteries at 80%% and 60%% read %v%%, want their share of the energy, 82.6", device.Percentage)
+	}
+	if math.Abs(device.EnergyRate-16.24) > 1e-9 {
+		t.Errorf("their rate reads %v W, want 16.24", device.EnergyRate)
+	}
+}
+
+func TestTheWarningFollowsTheBarThresholdsRatherThanUPowers(t *testing.T) {
+	for _, tc := range []struct {
+		percentage float64
+		state      upower.State
+		want       powersupply.WarningLevel
+	}{
+		{50, upower.StateDischarging, powersupply.WarningNone},
+		{15, upower.StateDischarging, powersupply.WarningLow},
+		{4, upower.StateDischarging, powersupply.WarningCritical},
+		{1, upower.StateDischarging, powersupply.WarningAction},
+		{4, upower.StateCharging, powersupply.WarningNone},
+		{4, upower.StatePendingCharge, powersupply.WarningNone},
+	} {
+		src := source(t, func(fake *upowertest.Fake) {
+			fake.Add(t, upowertest.BatteryPath, upowertest.Battery(tc.percentage, tc.state))
+		})
+		device, err := src.Read(t.Context())
+		if err != nil {
+			t.Fatalf("reading a battery at %v%%: %v", tc.percentage, err)
+		}
+		if device.WarningLevel != tc.want {
+			t.Errorf("at %v%% in state %d, the warning is %v, want %v", tc.percentage, tc.state, device.WarningLevel, tc.want)
+		}
+	}
+}
+
+func TestThePeripheralsAreTheDevicesWithABatteryOfTheirOwn(t *testing.T) {
+	src := source(t, func(fake *upowertest.Fake) {
+		fake.Add(t, upowertest.BatteryPath, upowertest.Battery(80, upower.StateDischarging))
+		fake.Add(t, upowertest.LinePowerPath, upowertest.LinePower(true))
+		fake.Add(t, "/org/freedesktop/UPower/devices/battery_hidpp_battery_0", upowertest.Peripheral("Logitech MX Vertical", 99))
+	})
+	peripherals, err := src.Peripherals(t.Context())
+	if err != nil {
+		t.Fatalf("reading the peripherals: %v", err)
+	}
+	want := []powersupply.Peripheral{{
+		Name: "hidpp_battery_0", Kind: powersupply.KindMouse, Model: "Logitech MX Vertical",
+		Percentage: 100, State: powersupply.StateFullyCharged, WarningLevel: powersupply.WarningNone,
+	}}
+	if len(peripherals) != 1 || peripherals[0] != want[0] {
+		t.Errorf("the peripherals read %+v, want %+v", peripherals, want)
+	}
+}
+
+func TestABusWithoutUPowerHasNoBatteryRatherThanALevel(t *testing.T) {
+	device, err := batterysource.New(dbustest.Start(t).Conn(t)).Read(t.Context())
+	if err != nil {
+		t.Fatalf("reading without UPower: %v", err)
+	}
+	if device.IsPresent || device.Percentage != 0 || device.State != powersupply.StateUnknown {
+		t.Errorf("without UPower the battery reads %+v, want absent and unknown", device)
+	}
+	peripherals, err := batterysource.New(nil).Peripherals(t.Context())
+	if err != nil || len(peripherals) != 0 {
+		t.Errorf("without a bus the peripherals read %v, %v, want none", peripherals, err)
+	}
+}
+
+func TestADeviceOfAnotherTypeIsAnErrorRatherThanADefault(t *testing.T) {
+	src := source(t, func(fake *upowertest.Fake) {
+		battery := upowertest.Battery(80, upower.StateDischarging)
+		battery["Percentage"] = "80"
+		fake.Add(t, upowertest.BatteryPath, battery)
+	})
+	device, err := src.Read(t.Context())
+	if err == nil {
+		t.Fatalf("read %+v, want the percentage of the wrong type refused", device)
+	}
+	if !strings.Contains(err.Error(), "Percentage") {
+		t.Errorf("the error reads %q, want it to name Percentage", err)
+	}
+}
+
+func TestTheSourceOpensNoPowerSupplyClass(t *testing.T) {
+	entries, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasSuffix(entry, "_test.go") {
+			continue
+		}
+		raw, err := os.ReadFile(entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), "power_supply") {
+			t.Errorf("%s names the power_supply class: the bar reads UPower, which is its one poller", entry)
+		}
+	}
+}

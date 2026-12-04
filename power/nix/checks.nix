@@ -68,7 +68,7 @@
       ${fail (!lib.elem pkg nixos.systemd.tmpfiles.packages) "lys-power is not in systemd.tmpfiles.packages"}
       ${fail (!lib.elem pkg nixos.environment.systemPackages) "lys-power is not in environment.systemPackages"}
       ${fail (!lib.elem pkg nixos.services.dbus.packages) "lys-power's system bus policy is not in services.dbus.packages"}
-      ${fail nixos.services.upower.enable "upower is enabled, which lys-power does not need"}
+      ${fail (!nixos.services.upower.enable) "upower is disabled, and it is lys-power's source of the battery and the AC adapter"}
       ${fail nixos.services.power-profiles-daemon.enable "power-profiles-daemon is enabled beside lys-power"}
       ${fail (refuses {}) "lys-power refuses a system without a rival profile daemon"}
       ${fail (!refuses {services.power-profiles-daemon.enable = true;}) "lys-power does not refuse power-profiles-daemon"}

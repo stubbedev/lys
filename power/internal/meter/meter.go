@@ -23,7 +23,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/power/energy"
-	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/internal/sysfs"
 )
 
@@ -32,7 +31,16 @@ type Meter struct {
 	Proc     string
 	Powercap string
 	DRIDebug string
-	Supply   supply.Supply
+	// Battery is where the sample's battery source comes from; nil reads
+	// none.
+	Battery Battery
+}
+
+// Battery is the machine's discharge power, as the sample's battery
+// source wants it: microwatts while the batteries discharge, and false
+// when they do not.
+type Battery interface {
+	DischargeMicrowatts() (uint64, bool, error)
 }
 
 type Gaps struct {
@@ -528,11 +536,10 @@ func (m Meter) energy() ([]energy.Counter, error) {
 }
 
 func (m Meter) battery() (*uint64, error) {
-	b, err := m.Supply.Battery()
-	if err != nil || b == nil {
-		return nil, err
+	if m.Battery == nil {
+		return nil, nil
 	}
-	microwatts, discharging, err := b.DischargeMicrowatts()
+	microwatts, discharging, err := m.Battery.DischargeMicrowatts()
 	if err != nil || !discharging {
 		return nil, err
 	}

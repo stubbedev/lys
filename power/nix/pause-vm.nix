@@ -10,7 +10,6 @@ in {
   module = {pkgs, ...}: {
     imports = [self.nixosModules.lys-power];
     services.lys-power.enable = true;
-    services.upower.enable = false;
     boot.kernelModules = ["test_power"];
     boot.extraModprobeConfig = "options test_power usb_online=off";
     users.users.${user} = {
@@ -51,9 +50,10 @@ in {
 
     machine.succeed("grep -qx Mains /sys/class/power_supply/test_ac/type", "grep -qx 1 /sys/class/power_supply/test_ac/online")
     machine.succeed("grep -qx 0 /sys/class/power_supply/test_usb/online")
+    machine.succeed("systemctl start upower.service")
+    machine.wait_for_unit("upower.service")
     machine.succeed("systemctl start lys-power.service")
     machine.wait_for_unit("lys-power.service")
-    machine.fail("systemctl is-active upower.service")
     machine.fail("systemctl is-active power-profiles-daemon.service")
     machine.wait_until_succeeds("busctl --system status dev.stubbe.lys.Pause1", timeout=30)
 

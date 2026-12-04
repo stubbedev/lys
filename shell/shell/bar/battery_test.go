@@ -16,7 +16,12 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/upower"
+	"github.com/stubbedev/lys/lib/upower/upowertest"
+
+	"github.com/stubbedev/lys/shell/service/batterysource"
 )
 
 func TestBatteryLabel(t *testing.T) {
@@ -336,6 +341,52 @@ func TestLoadFileRejectsBadBattery(t *testing.T) {
 }
 
 func testFont(t *testing.T) render.Font { return treetest.Font(t) }
+
+// TestABatteryChangeOnTheBusRepaintsTheModule drives the module from a
+// fake UPower on a private bus: the change arrives as a PropertiesChanged,
+// the module reads the new sample and repaints, with nothing polling.
+func TestABatteryChangeOnTheBusRepaintsTheModule(t *testing.T) {
+	cfg := config.Defaults()
+	bus := dbustest.Start(t)
+	fake := upowertest.Serve(t, bus.Conn(t))
+	fake.Add(t, upowertest.BatteryPath, upowertest.Battery(80, upower.StateCharging))
+	fake.Add(t, upowertest.LinePowerPath, upowertest.LinePower(true))
+
+	source := batterysource.New(bus.Conn(t))
+	style := computeStyle(cfg, styling.Default())
+	ctx := ModuleContext{Config: cfg, Font: testFont(t), Style: &style, Battery: source, gen: testGen(t)}
+	m := &battery{ctx: ctx, source: source}
+	m.icon = barview.Icon(cfg.Battery.Icon())
+	m.btn = newBarButton(ctx, m.icon, "")
+	followReads(ctx, "battery", &m.firstRead, m.source.Subscribe, m.source.Read, m.apply)
+	waitForText(t, m.btn.Label(), "80%")
+
+	fake.Set(t, upowertest.BatteryPath, map[string]any{"Percentage": 79.0, "State": uint32(upower.StateDischarging)})
+	fake.SetOnBattery(t, true)
+	waitForText(t, m.btn.Label(), "79%")
+	if got := onHeadlessLoop(func() string { return m.btn.InlineStyle() }); len(got) == 0 {
+		t.Error("the repainted button carries no style")
+	}
+}
+
+// TestABusWithoutUPowerShowsAnUnavailableBattery reads the module's
+// source with no UPower to answer: the battery is unknown, not a level of
+// its own.
+func TestABusWithoutUPowerShowsAnUnavailableBattery(t *testing.T) {
+	cfg := config.Defaults()
+	source := batterysource.New(dbustest.Start(t).Conn(t))
+	style := computeStyle(cfg, styling.Default())
+	ctx := ModuleContext{Config: cfg, Font: testFont(t), Style: &style, Battery: source, gen: testGen(t)}
+	m := &battery{ctx: ctx, source: source}
+	m.icon = barview.Icon(cfg.Battery.Icon())
+	m.btn = newBarButton(ctx, m.icon, "")
+	if err := readAndApply(m.source.Read, m.apply); err != nil {
+		t.Fatalf("reading without UPower: %v", err)
+	}
+	if got := m.btn.Label().Text(); got != i18n.T("bar-battery-unavailable") {
+		t.Errorf("label = %q, want %s", got, i18n.T("bar-battery-unavailable"))
+	}
+}
 
 func TestBatteryDropdownStateAndTime(t *testing.T) {
 	for state, id := range map[powersupply.DeviceState]string{

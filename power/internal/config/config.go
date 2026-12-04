@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/service/powersupply"
+	"github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/upower"
 
 	"github.com/stubbedev/lys/power/internal/devicepower"
 	"github.com/stubbedev/lys/power/internal/meter"
@@ -271,8 +273,14 @@ func (p Paths) FullNowPath() string {
 	return filepath.Join(p.RuntimeDir, "full-now")
 }
 
-func (p Paths) Meter() meter.Meter {
-	return meter.Meter{Cgroup: p.CgroupDir, Proc: p.ProcDir, Powercap: p.PowercapDir, DRIDebug: p.DRIDebugDir, Supply: supply.Supply{Dir: p.SupplyDir}}
+// Meter is where the energy attribution samples the machine, reading the
+// battery over conn: UPower's poller is the one reader of the embedded
+// controller, and a nil conn reads no battery.
+func (p Paths) Meter(conn *dbus.Conn) meter.Meter {
+	return meter.Meter{
+		Cgroup: p.CgroupDir, Proc: p.ProcDir, Powercap: p.PowercapDir, DRIDebug: p.DRIDebugDir,
+		Battery: supply.UPower{Client: upower.New(conn)},
+	}
 }
 
 func env(key, fallback string) string {

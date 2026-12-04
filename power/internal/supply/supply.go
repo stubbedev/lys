@@ -129,32 +129,6 @@ func Order(curEnd, end int) [2]string {
 	return [2]string{startAttr, endAttr}
 }
 
-func (b Battery) DischargeMicrowatts() (uint64, bool, error) {
-	status, err := sysfs.ReadTrim(filepath.Join(b.Path, "status"))
-	if err != nil {
-		return 0, false, fmt.Errorf("reading %s status: %w", b.Name, err)
-	}
-	if status != "Discharging" {
-		return 0, false, nil
-	}
-	power, err := b.counter("power_now")
-	if err == nil {
-		return power, true, nil
-	}
-	if !errors.Is(err, fs.ErrNotExist) {
-		return 0, false, err
-	}
-	current, err := b.counter("current_now")
-	if err != nil {
-		return 0, false, err
-	}
-	voltage, err := b.counter("voltage_now")
-	if err != nil {
-		return 0, false, err
-	}
-	return uint64(float64(current) * float64(voltage) / 1e6), true, nil
-}
-
 // CapacityUnit is what a Capacity counts: microwatt-hours from the
 // energy_* attributes or microampere-hours from the charge_* ones.
 type CapacityUnit uint8

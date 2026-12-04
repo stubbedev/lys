@@ -68,6 +68,7 @@ in {
       systemd.tmpfiles.packages = [cfg.package];
       environment.etc."systemd/system-sleep/lys-power".source = "${cfg.package}/lib/systemd/system-sleep/lys-power";
       services.dbus.packages = [cfg.package];
+      services.upower.enable = true;
       security.polkit.enable = lib.mkDefault true;
       systemd.services.lys-power = {
         wantedBy = ["graphical.target"];

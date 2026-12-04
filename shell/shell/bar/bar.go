@@ -51,6 +51,7 @@ import (
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/internal/widgetipc"
+	"github.com/stubbedev/lys/shell/service/batterysource"
 	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	"github.com/stubbedev/lys/shell/service/lyrics"
@@ -369,7 +370,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	starts.Wait()
 
 	battery := powersupply.New(powersupply.Dir)
-	s.ctx.Battery = battery
+	s.ctx.Battery = batterysource.New(s.system)
 	s.down.add(s.followPowerSourceForWallpaper(battery))
 	s.ctx.Hyprland = hypr
 	if s.system != nil {

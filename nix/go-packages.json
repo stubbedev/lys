@@ -6351,6 +6351,42 @@
       "testing"
     ]
   },
+  "lib/upower": {
+    "imports": [
+      "lib/dbusx",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "reflect",
+      "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/testhome",
+      "lib/upower/upowertest",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "strings",
+      "testing"
+    ]
+  },
+  "lib/upower/upowertest": {
+    "imports": [
+      "lib/dbusx",
+      "lib/third_party/godbus",
+      "lib/upower"
+    ],
+    "external": [
+      "fmt",
+      "slices",
+      "sync",
+      "testing"
+    ]
+  },
   "lib/userdb": {
     "external": [
       "bufio",
@@ -7856,6 +7892,8 @@
   "power/internal/config": {
     "imports": [
       "desktop/service/powersupply",
+      "lib/third_party/godbus",
+      "lib/upower",
       "power/internal/devicepower",
       "power/internal/meter",
       "power/internal/supply",
@@ -8053,7 +8091,6 @@
     "imports": [
       "lib/procstat",
       "power/energy",
-      "power/internal/supply",
       "power/internal/sysfs"
     ],
     "external": [
@@ -8070,6 +8107,13 @@
       "strings",
       "syscall",
       "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/testhome",
+      "lib/upower",
+      "lib/upower/upowertest",
+      "power/internal/supply"
     ],
     "testExternal": [
       "reflect",
@@ -8264,16 +8308,20 @@
     "imports": [
       "desktop/service/powersupply",
       "lib/intconv",
+      "lib/upower",
       "power/internal/sysfs"
     ],
     "external": [
+      "context",
       "errors",
       "fmt",
       "io/fs",
+      "math",
       "os",
       "path/filepath",
       "slices",
-      "strconv"
+      "strconv",
+      "time"
     ],
     "testExternal": [
       "strings",
@@ -10525,6 +10573,31 @@
       "testing"
     ]
   },
+  "shell/service/batterysource": {
+    "imports": [
+      "desktop/service/powersupply",
+      "lib/third_party/godbus",
+      "lib/upower"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/testhome",
+      "lib/upower/upowertest"
+    ],
+    "testExternal": [
+      "math",
+      "os",
+      "path/filepath",
+      "testing"
+    ]
+  },
   "shell/service/brightness": {
     "imports": [
       "desktop/drmconn",
@@ -11939,6 +12012,7 @@
       "shell/service/automount",
       "shell/service/backgroundapps",
       "shell/service/batteryalert",
+      "shell/service/batterysource",
       "shell/service/brightness",
       "shell/service/calendar",
       "shell/service/chargestate",
@@ -12053,6 +12127,8 @@
       "lib/testhome",
       "lib/third_party/godbus/prop",
       "lib/third_party/wayland/wl",
+      "lib/upower",
+      "lib/upower/upowertest",
       "lib/vinput",
       "lib/waittest",
       "lib/wallclock/wallclocktest",

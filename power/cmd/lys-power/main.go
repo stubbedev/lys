@@ -189,11 +189,13 @@ func dispatch(args []string, paths config.Paths, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
-		r, gaps, err := measureEnergy(paths.Meter(), o.over, time.Sleep)
-		if err != nil {
-			return err
-		}
-		return writeEnergy(os.Stdout, r, gaps, o)
+		return withBus(log, func(conn *dbus.Conn) error {
+			r, gaps, err := measureEnergy(paths.Meter(conn), o.over, time.Sleep)
+			if err != nil {
+				return err
+			}
+			return writeEnergy(os.Stdout, r, gaps, o)
+		})
 	default:
 		return fmt.Errorf("%w: %q\n\n%s", errUnknownCommand, command, usage)
 	}

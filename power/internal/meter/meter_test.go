@@ -1,9 +1,7 @@
 package meter_test
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -12,7 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/procstat"
+	"github.com/stubbedev/lys/lib/upower"
+	"github.com/stubbedev/lys/lib/upower/upowertest"
 
 	"github.com/stubbedev/lys/power/energy"
 	"github.com/stubbedev/lys/power/internal/meter"
@@ -57,7 +58,8 @@ func (tr tree) link(rel, target string) {
 type machine struct {
 	m                      meter.Meter
 	cgroup, proc, powercap tree
-	supply, dri            tree
+	dri                    tree
+	fake                   *upowertest.Fake
 }
 
 func newMachine(t testing.TB) machine {
@@ -66,15 +68,16 @@ func newMachine(t testing.TB) machine {
 		cgroup:   tree{t, filepath.Join(dir, "cgroup")},
 		proc:     tree{t, filepath.Join(dir, "proc")},
 		powercap: tree{t, filepath.Join(dir, "powercap")},
-		supply:   tree{t, filepath.Join(dir, "supply")},
 		dri:      tree{t, filepath.Join(dir, "dri")},
 	}
-	mc.m = meter.Meter{Cgroup: mc.cgroup.root, Proc: mc.proc.root, Powercap: mc.powercap.root, DRIDebug: mc.dri.root, Supply: supply.Supply{Dir: mc.supply.root}}
+	bus := dbustest.Start(t)
+	mc.fake = upowertest.Serve(t, bus.Conn(t))
+	mc.m = meter.Meter{
+		Cgroup: mc.cgroup.root, Proc: mc.proc.root, Powercap: mc.powercap.root, DRIDebug: mc.dri.root,
+		Battery: supply.UPower{Client: upower.New(bus.Conn(t))},
+	}
 	mc.cgroup.write("cpu.stat", "usage_usec 9000000\nuser_usec 1\n")
 	mc.cgroup.write("cgroup.procs", "")
-	if err := os.MkdirAll(mc.supply.root, 0o755); err != nil {
-		t.Fatal(err)
-	}
 	return mc
 }
 
@@ -432,33 +435,39 @@ func TestUnreadableEnergyIsAGapNotAnError(t *testing.T) {
 	}
 }
 
-func TestTheBatteryCountsOnlyWhileDischarging(t *testing.T) {
+func TestTheBatteryIsUPowersAndEndsWhileTheMachineCharges(t *testing.T) {
 	mc := newMachine(t)
-	mc.supply.write("BAT0/type", "Battery\n")
-	mc.supply.write("BAT0/status", "Discharging\n")
-	mc.supply.write("BAT0/power_now", "16500000\n")
+	mc.fake.Add(t, upowertest.BatteryPath, upowertest.Battery(80, upower.StateDischarging))
+	mc.fake.SetOnBattery(t, true)
 	s, _ := mc.sample(t)
-	if s.Battery == nil || *s.Battery != 16500000 {
-		t.Errorf("battery = %v, want 16.5 W", s.Battery)
+	if s.Battery == nil || *s.Battery != 8120000 {
+		t.Errorf("battery = %v, want UPower's 8.12 W", s.Battery)
 	}
-	mc.supply.write("BAT0/status", "Charging\n")
+	mc.fake.Set(t, upowertest.BatteryPath, map[string]any{"State": uint32(upower.StateCharging)})
+	mc.fake.SetOnBattery(t, false)
 	if s, _ = mc.sample(t); s.Battery != nil {
 		t.Errorf("charging, battery = %v, want none", *s.Battery)
 	}
-	if err := os.Remove(filepath.Join(mc.supply.root, "BAT0/power_now")); err != nil {
-		t.Fatal(err)
+}
+
+func TestTheBatteryIsUnknownRatherThanZeroWithoutUPower(t *testing.T) {
+	mc := newMachine(t)
+	mc.m.Battery = supply.UPower{Client: upower.New(nil)}
+	if s, _ := mc.sample(t); s.Battery != nil {
+		t.Errorf("without UPower, battery = %v, want none", *s.Battery)
 	}
-	mc.supply.write("BAT0/status", "Discharging\n")
-	mc.supply.write("BAT0/current_now", "-2000000\n")
-	mc.supply.write("BAT0/voltage_now", "12000000\n")
-	if s, _ = mc.sample(t); s.Battery == nil || *s.Battery != 24000000 {
-		t.Errorf("from current and voltage, battery = %v, want 24 W", s.Battery)
-	}
-	if err := os.Remove(filepath.Join(mc.supply.root, "BAT0/voltage_now")); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := mc.m.Sample(time.Now); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("a battery reporting no power: %v, want the missing file named", err)
+}
+
+func TestTheOldPowerSupplyIsNotReadForTheBattery(t *testing.T) {
+	mc := newMachine(t)
+	supplies := tree{t, filepath.Join(t.TempDir(), "power_supply")}
+	supplies.write("BAT0/type", "Battery\n")
+	supplies.write("BAT0/status", "Discharging\n")
+	supplies.write("BAT0/power_now", "16500000\n")
+	mc.fake.Add(t, upowertest.BatteryPath, upowertest.Battery(80, upower.StateDischarging))
+	mc.fake.SetOnBattery(t, true)
+	if s, _ := mc.sample(t); s.Battery == nil || *s.Battery != 8120000 {
+		t.Errorf("battery = %v, want UPower's 8.12 W rather than the 16.5 W of %s", s.Battery, supplies.root)
 	}
 }
 
