@@ -749,6 +749,8 @@ func TestAShardEntryIsAPackageOrSomeOfItsTestsByName(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{`[[{"package": "./b"}]]`, "selects no test of ./b"},
 		{`[[{"package": "./b", "tests": []}]]`, "selects no test of ./b"},
+		{`[[{"package": "./b", "rest": true, "tests": ["TestX"]}]]`, "which are two parts of one package"},
+		{`[[{"rest": true}]]`, "runs the rest of no package"},
 		{`[[{"package": "./b", "test": ["TestX"]}]]`, `unknown field "test"`},
 		{`[[3]]`, "a shard entry is a package directory"},
 	} {
@@ -760,6 +762,38 @@ func TestAShardEntryIsAPackageOrSomeOfItsTestsByName(t *testing.T) {
 
 func selection(pkg string, tests ...string) ShardEntry {
 	return ShardEntry{Package: pkg, Tests: tests}
+}
+
+func rest(pkg string) ShardEntry {
+	return ShardEntry{Package: pkg, Rest: true}
+}
+
+func TestValidateAcceptsAShardThatRunsTheRestOfAPackage(t *testing.T) {
+	c := Component{Race: true, Shards: [][]ShardEntry{
+		{selection("./x", "TestA"), {Package: "./y"}},
+		{selection("./x", "TestB"), rest("./x")},
+	}}
+	if errs := validateShards("a", c, []string{"test"}); len(errs) != 0 {
+		t.Fatalf("validate refused a package whose rest a shard runs: %v", errs)
+	}
+	if got := c.restPackages(); !slices.Equal(got, []string{"./x"}) {
+		t.Errorf("rest packages %v, want ./x", got)
+	}
+}
+
+func TestValidateRefusesARestThatSplitsNothingOrSplitsTwice(t *testing.T) {
+	alone := Component{Race: true, Shards: [][]ShardEntry{{rest("./x")}, {selection("./y", "TestA")}}}
+	wantErrors(t, errors.Join(validateShards("a", alone, []string{"test"})...), []string{
+		"a runs the rest of ./x in shard 1, but no shard names tests of it, which the package alone names",
+	})
+	twice := Component{Race: true, Shards: [][]ShardEntry{{selection("./x", "TestA")}, {rest("./x")}, {rest("./x")}}}
+	wantErrors(t, errors.Join(validateShards("a", twice, []string{"test"})...), []string{
+		"a runs the rest of \"./x\" in two shards",
+	})
+	whole := Component{Race: true, Shards: [][]ShardEntry{{selection("./x", "TestA")}, {rest("./x"), {Package: "./x"}}}}
+	wantErrors(t, errors.Join(validateShards("a", whole, []string{"test"})...), []string{
+		"a tests ./x whole as ./x in one shard and by test name in another",
+	})
 }
 
 func TestValidateAcceptsAPackageSplitByTestNameOverShards(t *testing.T) {
@@ -850,6 +884,35 @@ func TestTheTreeHoldsEveryTestAShardSelects(t *testing.T) {
 		"a shard 2 selects tests of ./broken: parse " + filepath.Join(root, "a", "broken", "bad_test.go"),
 		"a shard 2 names ./missing/...: ",
 	})
+}
+
+// A package two or more shards split by test name must carry every test
+// it declares in one of them, unless a shard runs the rest of it: a test
+// named in none would run where the split did not put it.
+func TestTheTreeRefusesATestASplitNamesInNoneOfItsShards(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"a/justfile":    splitJustfile,
+		"a/x/x_test.go": "package x\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n\nfunc TestB(t *testing.T) {}\n\nfunc TestC(t *testing.T) {}\n",
+	})
+	split := func(shards ...[]ShardEntry) Config {
+		return Config{ShardedGates: []string{"test"}, Components: map[string]Component{"a": {Gates: []string{"test"}, Shards: shards}}}
+	}
+	wantErrors(t, checkTree(root, split(
+		[]ShardEntry{selection("./x", "TestA")},
+		[]ShardEntry{selection("./x", "TestB")},
+	)), []string{"a splits ./x by test over shards 1, 2, but TestC is named in none of them and no shard runs the rest of ./x"})
+	for _, tc := range []struct {
+		shards [][]ShardEntry
+		why    string
+	}{
+		{[][]ShardEntry{{selection("./x", "TestA"), selection("./x", "TestB"), selection("./x", "TestC")}}, "every test named by one shard"},
+		{[][]ShardEntry{{selection("./x", "TestA")}, {selection("./x", "TestB"), rest("./x")}}, "a shard running the rest of the package"},
+		{[][]ShardEntry{{selection("./x", "TestA")}}, "one shard splitting a package the part after the shards finishes"},
+	} {
+		if err := checkTree(root, split(tc.shards...)); err != nil {
+			t.Errorf("checkTree refused %s: %v", tc.why, err)
+		}
+	}
 }
 
 func TestEveryShardedRecipeReadsTheShardVariables(t *testing.T) {

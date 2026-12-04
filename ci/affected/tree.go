@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -42,6 +43,15 @@ func checkShardPackages(dir, name string, c Component) []error {
 	var errs []error
 	for i, shard := range c.Shards {
 		for _, e := range shard {
+			if e.Rest {
+				has, err := holdsTests(filepath.Join(dir, e.Package))
+				if err != nil {
+					errs = append(errs, fmt.Errorf("%s shard %d runs the rest of %s: %w", name, i+1, e.Package, err))
+				} else if !has {
+					errs = append(errs, fmt.Errorf("%s shard %d runs the rest of %s, which holds no test", name, i+1, e.Package))
+				}
+				continue
+			}
 			if len(e.Tests) == 0 {
 				has, err := holdsTests(filepath.Join(dir, e.Package))
 				if err != nil {
@@ -60,6 +70,45 @@ func checkShardPackages(dir, name string, c Component) []error {
 				if !have[test] {
 					errs = append(errs, fmt.Errorf("%s shard %d selects %s of %s, which no test file there declares", name, i+1, test, e.Package))
 				}
+			}
+		}
+	}
+	return append(errs, checkSplitIsNamed(dir, name, c)...)
+}
+
+// checkSplitIsNamed refuses a package whose tests two or more shards
+// split by name, when a test it declares is named in none of them and
+// no shard runs the rest of it: no part of the split tests that test.
+func checkSplitIsNamed(dir, name string, c Component) []error {
+	rest := c.restPackages()
+	shards := map[string][]int{}
+	for i, shard := range c.Shards {
+		for _, e := range shard {
+			if len(e.Tests) > 0 {
+				shards[e.Package] = append(shards[e.Package], i+1)
+			}
+		}
+	}
+	var errs []error
+	for _, pkg := range slices.Sorted(maps.Keys(shards)) {
+		if len(shards[pkg]) < 2 || slices.Contains(rest, pkg) {
+			continue
+		}
+		have, err := testsIn(filepath.Join(dir, pkg))
+		if err != nil {
+			continue // checkShardPackages reported it
+		}
+		named := map[string]bool{}
+		for _, test := range c.namedTests(pkg, -1) {
+			named[test] = true
+		}
+		parts := make([]string, len(shards[pkg]))
+		for i, shard := range shards[pkg] {
+			parts[i] = strconv.Itoa(shard)
+		}
+		for _, test := range slices.Sorted(maps.Keys(have)) {
+			if !named[test] {
+				errs = append(errs, fmt.Errorf("%s splits %s by test over shards %s, but %s is named in none of them and no shard runs the rest of %s", name, pkg, strings.Join(parts, ", "), test, pkg))
 			}
 		}
 	}

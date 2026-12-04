@@ -91,6 +91,111 @@ func TestAShardedComponentRunsOnlyThePartsWithAGateOnItsRunner(t *testing.T) {
 	}
 }
 
+// A shard that runs the rest of a package tests it with every test the
+// other shards name skipped, and the part after the shards does not run
+// it again: its shard parts carry every test the package declares.
+func TestAShardRunningTheRestOfAPackageTestsWhatTheOtherPartsDoNot(t *testing.T) {
+	cfg := Config{ShardedGates: []string{"test"}, Components: map[string]Component{
+		"a": {Gates: []string{"vet", "test"}, Race: true, Shards: [][]ShardEntry{
+			{selection("./h", "TestA")},
+			{selection("./h", "TestB"), rest("./h")},
+		}},
+	}}
+	var got []string
+	for _, spec := range []string{"a/1", "a/2", "a/3"} {
+		units, err := cfg.gateUnits([]Target{target(spec)}, X86_64)
+		if err != nil {
+			t.Fatalf("%s: %v", spec, err)
+		}
+		for _, u := range units {
+			got = append(got, u.String())
+		}
+	}
+	want := []string{
+		"a/1 test run ^(TestA)$ ./h",
+		"a/1 race run ^(TestA)$ ./h",
+		"a/2 test run ^(TestB)$ ./h",
+		"a/2 test skip ^(TestA)$ ./h",
+		"a/2 race run ^(TestB)$ ./h",
+		"a/2 race skip ^(TestA)$ ./h",
+		"a/3 vet whole - -",
+		"a/3 test rest - ./h",
+		"a/3 race rest - ./h",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("a runs\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestEveryTestOfASettingsRacePartRunsInExactlyOnePart reads the tests
+// settings' package declares and the parts ci/components.json splits
+// them into: every test runs in exactly one of them.
+func TestEveryTestOfASettingsRacePartRunsInExactlyOnePart(t *testing.T) {
+	cfg, err := load(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const pkg = "./internal/settings"
+	declared, err := testsIn(filepath.Join("..", "..", "settings", "internal", "settings"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	shards := len(cfg.Components["settings"].Shards)
+	runs := map[string][]int{}
+	for _, part := range cfg.running(cfg.Components["settings"], Race, X86_64) {
+		units, err := cfg.gateUnits([]Target{{Component: "settings", Part: part, Suite: Race}}, X86_64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, u := range units {
+			if part > shards {
+				if u.scope == scopeSkip && slices.Contains(u.list, pkg) {
+					t.Errorf("settings/%d runs %s again after its shards do", part, pkg)
+				}
+				continue
+			}
+			if !slices.Contains(u.list, pkg) {
+				continue
+			}
+			switch u.scope {
+			case scopeRun:
+				for _, test := range patternTests(u.pattern) {
+					runs[test] = append(runs[test], part)
+				}
+			case scopeSkip:
+				skipped := map[string]bool{}
+				for _, test := range patternTests(u.pattern) {
+					skipped[test] = true
+				}
+				for test := range declared {
+					if !skipped[test] {
+						runs[test] = append(runs[test], part)
+					}
+				}
+			default:
+				t.Errorf("settings/%d runs %s whole, which its shards split by test", part, pkg)
+			}
+		}
+	}
+	for _, test := range slices.Sorted(maps.Keys(declared)) {
+		if len(runs[test]) != 1 {
+			t.Errorf("%s runs in parts %v of settings' race suite, want exactly one", test, runs[test])
+		}
+	}
+	for test := range runs {
+		if !declared[test] {
+			t.Errorf("settings' shards name %s, which the package declares not", test)
+		}
+	}
+	if len(declared) < 100 || shards < 3 {
+		t.Fatalf("settings declares %d tests over %d shards, too few to split", len(declared), shards)
+	}
+}
+
+func patternTests(pattern string) []string {
+	return strings.Split(strings.TrimSuffix(strings.TrimPrefix(pattern, "^("), ")$"), "|")
+}
+
 func TestAComponentWithoutShardsRunsEachRecipeWhole(t *testing.T) {
 	want := []string{"b vet whole - -", "b test whole - -", "b race whole - -", "c vet whole - -"}
 	if got := gateLines(t, X86_64, "b", "c"); !slices.Equal(got, want) {

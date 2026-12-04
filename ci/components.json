@@ -303,6 +303,54 @@
               "TestEveryWMControlWritesOnlyWhatLysWMAccepts"
             ]
           }
+        ],
+        [
+          {
+            "package": "./internal/settings",
+            "tests": [
+              "TestAWheelStepOverALivePreviewCostsWhatOneOverItsSpaceDoes",
+              "TestScrollAndSwitchFramesDoBoundedWork",
+              "TestStartupToTheFirstFrameReadsWithinBudget",
+              "TestEveryPageFitsTheWindowAtStylingScaleTwo",
+              "TestTheFirstFrameOfANewPageLaysOutItsView",
+              "TestTheSearchResultsPaintAsSettingRowsOnACard",
+              "TestAKeyPickOrSearchJumpSwitchesToAPageBuiltAhead",
+              "TestAScrollOntoAPagesEndCopiesItsLastStep",
+              "TestEveryPagesActionFailureIsSaidInTheAppsWords",
+              "TestRoundingCardsLeaveNoCardAloneOnALine",
+              "TestResizeFocusAndThemeFramesDoBoundedWork",
+              "TestAPagesSliderTracksEndAtOneX",
+              "TestAPagesNumberFieldsStandInOneColumn",
+              "TestTheFirstFrameOfATallSectionBuildsOnlyItsView",
+              "TestEverySwitchOfAPageEndsOnOneColumn",
+              "TestEachSurfaceShowsEveryCellsValueWhole",
+              "TestTheModeOptionsRowsReadTheirTitlesWhole",
+              "TestACardsSliderFieldsShareOneWidth",
+              "TestTheFirstScrollOverFaceIconsCopiesEveryStep",
+              "TestSegmentLabelsAreCentredInTheirSegments",
+              "TestTheModesOptionsSitUnderTheListAcrossItsWidth",
+              "TestACellGridsColumnsAreEvenWhateverTheirHeadingsRead",
+              "TestSourceBadgesAreOneHeightWhateverShareTheirLine",
+              "TestPathFieldsShareOneWidthAndTheirPagesFitANarrowWindow",
+              "TestAnIdleWarningMovesNoChip",
+              "TestADisabledRowsPictureMarksItsChoiceDimmed",
+              "TestTheTerminalIsATileWritingTheLaunchersTerminal",
+              "TestTheModesCardMatchesItsGoldenAtTheDefaultAndANarrowWidth",
+              "TestTheKeyboardAloneArrangesTheOutputs",
+              "TestTheFileTypesCardEndsInNoSeparator",
+              "TestTheKeyringCardMatchesItsGoldenWithOneCollectionAndWithSeveral",
+              "TestAPageWithAFillingDropdownComesToRest",
+              "TestTheCategoryTilesShareTheLinesWidth",
+              "TestADisabledRowsEmptyStateDimsWithItsTitle",
+              "TestADisabledRowsCardsDimWithItsTitle"
+            ]
+          }
+        ],
+        [
+          {
+            "package": "./internal/settings",
+            "rest": true
+          }
         ]
       ]
     },
@@ -366,10 +414,11 @@
   "go-jobs": {
     "x86_64": [
       ["settings/2:race"],
+      ["settings/3:race"],
       ["desktop"],
       ["wm/4:race"],
       ["wm/3:race"],
-      ["settings/1:race", "secrets", "viewer", "files"],
+      ["settings/1:race", "settings/4:race", "secrets", "viewer", "files"],
       ["lib:race", "power", "login:race"],
       ["shell/1:race", "shell/2:race"],
       ["wm/1:race", "wm/2:race", "shell/3:race"],

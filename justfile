@@ -185,10 +185,13 @@ eval-jobs select *flags:
 # `-gates`, built in the first target component's dev shell, plans the
 # processes from ci/components.json. A shard entry that names tests of a package
 # splits that one package: its part runs only those tests, with `go test -run`,
-# and the last part runs the package with every test a shard names skipped. A
-# split recipe runs once per package it splits, beside the run of its whole
-# packages, each a process of its own that reads its packages, -run and -skip
-# patterns from $LYS_TEST_PACKAGES, $LYS_TEST_RUN and $LYS_TEST_SKIP. Before
+# an entry with `"rest": true` runs every test the other shards do not name
+# with `go test -skip`, and the last part runs the package with every test a
+# shard names skipped. A split recipe runs once per package it splits, beside
+# the run of its whole packages, each a process of its own that reads its
+# packages, -run and -skip patterns from $LYS_TEST_PACKAGES, $LYS_TEST_RUN and
+# $LYS_TEST_SKIP. A package a shard entry runs the rest of ("rest": true) runs
+# in no other part. Before
 # any of it, each target component's justfile must pass `just --fmt --check`.
 [script("bash")]
 gates *targets:

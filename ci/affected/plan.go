@@ -81,6 +81,11 @@ type Component struct {
 type ShardEntry struct {
 	Package string   `json:"package"`
 	Tests   []string `json:"tests"`
+	// Rest splits a package by test name the other way round: a shard
+	// whose entry sets it runs every test the component's other shards
+	// do not name, so the parts below the split and this one carry every
+	// test the package declares.
+	Rest bool `json:"rest"`
 }
 
 type Target struct {
@@ -145,7 +150,14 @@ func (e *ShardEntry) UnmarshalJSON(data []byte) error {
 	if err := dec.Decode(&s); err != nil {
 		return fmt.Errorf(`a shard entry is a package directory like "./internal/x" or {"package": "./internal/x", "tests": ["TestA"]}, not %s: %w`, data, err)
 	}
-	if len(s.Tests) == 0 {
+	if s.Rest {
+		if len(s.Tests) > 0 {
+			return fmt.Errorf("the shard entry %s selects tests and the rest of %s, which are two parts of one package", data, s.Package)
+		}
+		if s.Package == "" {
+			return fmt.Errorf("the shard entry %s runs the rest of no package", data)
+		}
+	} else if len(s.Tests) == 0 {
 		return fmt.Errorf("the shard entry %s selects no test of %s, which a shard names alone to test all of it", data, s.Package)
 	}
 	*e = ShardEntry(s)
@@ -410,6 +422,7 @@ func validateShards(name string, c Component, shardedGates []string) []error {
 		errs = append(errs, fmt.Errorf("%s has shards but neither a %s gate nor a race suite to split", name, strings.Join(shardedGates, " or ")))
 	}
 	whole := map[string]int{}
+	rest := map[string]int{}
 	tests := map[string]bool{}
 	for i, shard := range c.Shards {
 		if len(shard) == 0 {
@@ -421,6 +434,13 @@ func validateShards(name string, c Component, shardedGates []string) []error {
 				errs = append(errs, fmt.Errorf("%s shard %d names %q, which is no package directory under %s/", name, i+1, e.Package, name))
 			}
 			if len(e.Tests) == 0 {
+				if e.Rest {
+					if _, ok := rest[e.Package]; ok {
+						errs = append(errs, fmt.Errorf("%s runs the rest of %q in two shards", name, e.Package))
+					}
+					rest[e.Package] = i + 1
+					continue
+				}
 				if _, ok := whole[e.Package]; ok {
 					errs = append(errs, fmt.Errorf("%s names %q in two shards", name, e.Package))
 				}
@@ -445,6 +465,13 @@ func validateShards(name string, c Component, shardedGates []string) []error {
 			}
 		}
 	}
+	for _, pkg := range slices.Sorted(maps.Keys(rest)) {
+		if !slices.ContainsFunc(c.Shards, func(shard []ShardEntry) bool {
+			return slices.ContainsFunc(shard, func(e ShardEntry) bool { return e.Package == pkg && len(e.Tests) > 0 })
+		}) {
+			errs = append(errs, fmt.Errorf("%s runs the rest of %s in shard %d, but no shard names tests of it, which the package alone names", name, pkg, rest[pkg]))
+		}
+	}
 	for _, pkg := range c.selectedPackages() {
 		for _, w := range slices.Sorted(maps.Keys(whole)) {
 			if covers(w, pkg) {
@@ -466,13 +493,45 @@ func (c Component) selectedPackages() []string {
 	var pkgs []string
 	for _, shard := range c.Shards {
 		for _, e := range shard {
-			if len(e.Tests) > 0 && !slices.Contains(pkgs, e.Package) {
+			if (len(e.Tests) > 0 || e.Rest) && !slices.Contains(pkgs, e.Package) {
 				pkgs = append(pkgs, e.Package)
 			}
 		}
 	}
 	slices.Sort(pkgs)
 	return pkgs
+}
+
+// restPackages are the packages a shard runs the rest of, as sorted
+// package directories.
+func (c Component) restPackages() []string {
+	var pkgs []string
+	for _, shard := range c.Shards {
+		for _, e := range shard {
+			if e.Rest && !slices.Contains(pkgs, e.Package) {
+				pkgs = append(pkgs, e.Package)
+			}
+		}
+	}
+	slices.Sort(pkgs)
+	return pkgs
+}
+
+// namedTests are the tests the shards other than shard name of pkg, in
+// the order they name them.
+func (c Component) namedTests(pkg string, shard int) []string {
+	var tests []string
+	for i, s := range c.Shards {
+		if i == shard {
+			continue
+		}
+		for _, e := range s {
+			if e.Package == pkg && !e.Rest {
+				tests = append(tests, e.Tests...)
+			}
+		}
+	}
+	return tests
 }
 
 func covers(pattern, pkg string) bool {

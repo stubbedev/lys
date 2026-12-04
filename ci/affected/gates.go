@@ -114,9 +114,12 @@ func (cfg Config) partRecipes(c Component, s Suite, r Runner, part int) []string
 // split is the processes recipe of part t of c runs in: one for the
 // whole recipe, unless t is a part and the recipe one shards split,
 // whose part k tests shard k's packages and each package it selects
-// tests of by name with -run, and whose part after the shards tests
-// every package no shard names, which the gates recipe lists, and each
-// package a shard selects tests of with every selected test skipped.
+// tests of by name with -run, whose entry that runs the rest of a
+// package tests it with every test the other shards name skipped, and
+// whose part after the shards tests every package no shard names, which
+// the gates recipe lists, and each package a shard selects tests of
+// with every selected test skipped. A package a shard runs the rest of
+// runs nowhere else: its shard's part carries every test it declares.
 func (cfg Config) split(c Component, t Target, recipe string) []gateUnit {
 	whole := gateUnit{target: t, recipe: recipe, scope: scopeWhole}
 	if t.Part == 0 || recipe != "race" && !slices.Contains(cfg.ShardedGates, recipe) {
@@ -126,21 +129,28 @@ func (cfg Config) split(c Component, t Target, recipe string) []gateUnit {
 		var units []gateUnit
 		var pkgs []string
 		for _, e := range c.Shards[t.Part-1] {
-			if len(e.Tests) == 0 {
+			switch {
+			case e.Rest:
+				units = append(units, gateUnit{target: t, recipe: recipe, scope: scopeSkip, pattern: testsPattern(c.namedTests(e.Package, t.Part-1)), list: []string{e.Package}})
+			case len(e.Tests) == 0:
 				pkgs = append(pkgs, e.Package)
-				continue
+			default:
+				units = append(units, gateUnit{target: t, recipe: recipe, scope: scopeRun, pattern: testsPattern(e.Tests), list: []string{e.Package}})
 			}
-			units = append(units, gateUnit{target: t, recipe: recipe, scope: scopeRun, pattern: testsPattern(e.Tests), list: []string{e.Package}})
 		}
 		if len(pkgs) > 0 {
 			units = append([]gateUnit{{target: t, recipe: recipe, scope: scopePackages, list: pkgs}}, units...)
 		}
 		return units
 	}
+	rest := c.restPackages()
 	var named []string
 	selected := map[string][]string{}
 	for _, shard := range c.Shards {
 		for _, e := range shard {
+			if e.Rest {
+				continue
+			}
 			named = append(named, e.Package)
 			if len(e.Tests) > 0 {
 				selected[e.Package] = append(selected[e.Package], e.Tests...)
@@ -150,6 +160,9 @@ func (cfg Config) split(c Component, t Target, recipe string) []gateUnit {
 	slices.Sort(named)
 	units := []gateUnit{{target: t, recipe: recipe, scope: scopeRest, list: slices.Compact(named)}}
 	for _, pkg := range slices.Sorted(maps.Keys(selected)) {
+		if slices.Contains(rest, pkg) {
+			continue
+		}
 		units = append(units, gateUnit{target: t, recipe: recipe, scope: scopeSkip, pattern: testsPattern(selected[pkg]), list: []string{pkg}})
 	}
 	return units
