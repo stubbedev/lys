@@ -154,7 +154,7 @@ jobs:
     uses: ./.github/workflows/run.yml
     with:
       matrix: ${{ needs.plan.outputs.jobs }}
-      max-parallel: 15
+      max-parallel: 16
       substitute-only: ${{ needs.plan.outputs.push-cache == 'true' }}
       save-caches: ${{ needs.plan.outputs.save-caches == 'true' }}
 
