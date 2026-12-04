@@ -760,11 +760,21 @@ type takenDevice struct {
 }
 
 func (r *inputReader) take(path string) (int, Device, error) {
-	if t, ok := r.ready[path]; ok {
+	t, ok := r.ready[path]
+	if ok {
 		delete(r.ready, path)
 		return t.fd, t.dev, t.err
 	}
-	return r.opener.TakeDevice(path)
+	taken := make(chan takenDevice, 1)
+	r.work.Run(func() { taken <- r.takeDevice(path) })
+	t = <-taken
+	return t.fd, t.dev, t.err
+}
+
+func (r *inputReader) takeDevice(path string) takenDevice {
+	var t takenDevice
+	t.fd, t.dev, t.err = r.opener.TakeDevice(path)
+	return t
 }
 
 func (r *inputReader) releaseLater(dev Device) {
@@ -812,8 +822,7 @@ func (r *inputReader) addLater(path string) {
 	request := r.requests
 	r.adding[path] = request
 	r.work.Run(func() {
-		var t takenDevice
-		t.fd, t.dev, t.err = r.opener.TakeDevice(path)
+		t := r.takeDevice(path)
 		r.handBack("the taken input device "+path, func() { r.added(path, request, t) }, t)
 	})
 }
@@ -867,9 +876,7 @@ func (r *inputReader) resumeLater() {
 	r.work.Run(func() {
 		taken := make(map[string]takenDevice, len(paths))
 		for _, path := range paths {
-			var t takenDevice
-			t.fd, t.dev, t.err = r.opener.TakeDevice(path)
-			taken[path] = t
+			taken[path] = r.takeDevice(path)
 		}
 		r.handBack("the resumed input devices", func() { r.resumed(resume, taken) }, slices.Collect(maps.Values(taken))...)
 	})

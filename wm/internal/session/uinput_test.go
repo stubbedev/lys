@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"unsafe"
 
@@ -26,6 +28,9 @@ const (
 	uiSetRelBit       = 0x40045566
 	uiSetLEDBit       = 0x40045569
 	uiSetSwBit        = 0x4004556d
+	uiSetAbsBit       = 0x40045567
+	uiSetPropBit      = 0x4004556e
+	uiAbsSetup        = 0x401c5504
 	uiDevCreate       = 0x5501
 	uiDevDestroy      = 0x5502
 	uiDevSetup        = 0x405c5503
@@ -33,6 +38,7 @@ const (
 	evSyn             = 0
 	evKey             = 1
 	evRel             = 2
+	evAbs             = 3
 	evSw              = 5
 	evLED             = 0x11
 	keyCapsLock       = 58
@@ -44,8 +50,39 @@ const (
 	relY              = 1
 	relWheel          = 8
 	relWheelHi        = 11
+	busUSB            = 3
 	busVirtual        = 6
+	busI2C            = 0x18
+	inputPropPointer  = 0
+	btnToolFinger     = 0x145
+	btnTouch          = 0x14a
+	btnToolDoubletap  = 0x14d
+	absX              = 0x00
+	absY              = 0x01
+	absMTSlot         = 0x2f
+	absMTPositionX    = 0x35
+	absMTPositionY    = 0x36
+	absMTTrackingID   = 0x39
+	evdevRevoke       = 0x40044591
 )
+
+type uinputAbsSetup struct {
+	code                                            uint16
+	_                                               uint16
+	value, minimum, maximum, fuzz, flat, resolution int32
+}
+
+type uinputAxis struct {
+	code     uint16
+	max, res int32
+}
+
+type uinputSpec struct {
+	name string
+	bus  uint16
+	bits []uinputBit
+	axes []uinputAxis
+}
 
 const virtualMouse = "lys-wm virtual mouse"
 
@@ -71,18 +108,20 @@ const virtualKeyboard = "lys-wm virtual keyboard"
 
 type uinputBit struct{ req, v uintptr }
 
+var mouseBits = []uinputBit{
+	{uiSetEvBit, evKey},
+	{uiSetEvBit, evRel},
+	{uiSetKeyBit, btnLeft},
+	{uiSetKeyBit, btnRight},
+	{uiSetRelBit, relX},
+	{uiSetRelBit, relY},
+	{uiSetRelBit, relWheel},
+	{uiSetRelBit, relWheelHi},
+}
+
 func newVirtualMouse(t testing.TB) *virtualDevice {
 	t.Helper()
-	return newVirtualDevice(t, virtualMouse, []uinputBit{
-		{uiSetEvBit, evKey},
-		{uiSetEvBit, evRel},
-		{uiSetKeyBit, btnLeft},
-		{uiSetKeyBit, btnRight},
-		{uiSetRelBit, relX},
-		{uiSetRelBit, relY},
-		{uiSetRelBit, relWheel},
-		{uiSetRelBit, relWheelHi},
-	})
+	return newVirtualDevice(t, virtualMouse, mouseBits)
 }
 
 func newVirtualKeyboard(t *testing.T) *virtualDevice {
@@ -97,6 +136,11 @@ func newVirtualKeyboard(t *testing.T) *virtualDevice {
 
 func newVirtualDevice(t testing.TB, devName string, bits []uinputBit) *virtualDevice {
 	t.Helper()
+	return newUinputDevice(t, uinputSpec{name: devName, bus: busVirtual, bits: bits})
+}
+
+func newUinputDevice(t testing.TB, spec uinputSpec) *virtualDevice {
+	t.Helper()
 	testenv.OwnSeat(t, "create input devices, which every session on the machine sees")
 	f, err := os.OpenFile("/dev/uinput", os.O_RDWR|unix.O_NONBLOCK, 0)
 	if err != nil {
@@ -105,15 +149,28 @@ func newVirtualDevice(t testing.TB, devName string, bits []uinputBit) *virtualDe
 	t.Cleanup(func() { _ = f.Close() })
 	fd := f.Fd()
 	l, added := watchInputAdds(t)
+	bits := slices.Clone(spec.bits)
+	if len(spec.axes) > 0 {
+		bits = append(bits, uinputBit{uiSetEvBit, evAbs})
+	}
+	for _, a := range spec.axes {
+		bits = append(bits, uinputBit{uiSetAbsBit, uintptr(a.code)})
+	}
 	for _, b := range bits {
 		if err := ioctl(fd, b.req, b.v); err != nil {
 			t.Fatalf("uinput bit %#x %d: %v", b.req, b.v, err)
 		}
 	}
-	setup := uinputSetup{bustype: busVirtual, vendor: 0x1234, product: 0x5678}
-	copy(setup.name[:], devName)
+	setup := uinputSetup{bustype: spec.bus, vendor: 0x1234, product: 0x5678}
+	copy(setup.name[:], spec.name)
 	if err := ioctl(fd, uiDevSetup, uintptr(unsafe.Pointer(&setup))); err != nil {
 		t.Fatalf("uinput setup: %v", err)
+	}
+	for _, a := range spec.axes {
+		abs := uinputAbsSetup{code: a.code, maximum: a.max, resolution: a.res}
+		if err := ioctl(fd, uiAbsSetup, uintptr(unsafe.Pointer(&abs))); err != nil {
+			t.Fatalf("uinput axis %#x: %v", a.code, err)
+		}
 	}
 	if err := ioctl(fd, uiDevCreate, 0); err != nil {
 		t.Fatalf("uinput create: %v", err)
@@ -366,4 +423,147 @@ func (r *motionRecorder) Input(_ backend.Device, e backend.Event) error {
 		r.frames++
 	}
 	return nil
+}
+
+const (
+	virtualTouchpad = "lys-wm virtual touchpad"
+	dockMouse       = "lys-wm virtual dock mouse"
+)
+
+func newVirtualTouchpad(t *testing.T) *virtualDevice {
+	t.Helper()
+	return newUinputDevice(t, uinputSpec{
+		name: virtualTouchpad,
+		bus:  busI2C,
+		bits: []uinputBit{
+			{uiSetEvBit, evKey},
+			{uiSetPropBit, inputPropPointer},
+			{uiSetKeyBit, btnLeft},
+			{uiSetKeyBit, btnRight},
+			{uiSetKeyBit, btnToolFinger},
+			{uiSetKeyBit, btnTouch},
+			{uiSetKeyBit, btnToolDoubletap},
+		},
+		axes: []uinputAxis{
+			{code: absX, max: 1000, res: 10},
+			{code: absY, max: 600, res: 10},
+			{code: absMTSlot, max: 1},
+			{code: absMTPositionX, max: 1000, res: 10},
+			{code: absMTPositionY, max: 600, res: 10},
+			{code: absMTTrackingID, max: 65535},
+		},
+	})
+}
+
+type holderOpener struct {
+	mu   sync.Mutex
+	held map[Device]int
+}
+
+func newHolderOpener(t *testing.T) *holderOpener {
+	o := &holderOpener{held: map[Device]int{}}
+	t.Cleanup(func() {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		for _, fd := range o.held {
+			_ = unix.Close(fd)
+		}
+	})
+	return o
+}
+
+func (o *holderOpener) TakeDevice(path string) (int, Device, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	d, err := DeviceOf(path)
+	if err != nil {
+		return -1, Device{}, err
+	}
+	fd, held := o.held[d]
+	if !held {
+		if fd, _, err = (PlainOpener{}).TakeDevice(path); err != nil {
+			return -1, Device{}, err
+		}
+		o.held[d] = fd
+	}
+	dup, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		return -1, Device{}, fmt.Errorf("duplicate %s: %w", path, err)
+	}
+	return dup, d, nil
+}
+
+func (o *holderOpener) ReleaseDevice(d Device) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	fd, held := o.held[d]
+	if !held {
+		return nil
+	}
+	delete(o.held, d)
+	return errors.Join(ioctl(uintptr(fd), evdevRevoke, 0), unix.Close(fd))
+}
+
+type dockRecorder struct {
+	backend.Handler
+	added, removed, pressed []string
+}
+
+func (r *dockRecorder) DeviceAdded(d backend.Device) error {
+	r.added = append(r.added, d.Name())
+	return nil
+}
+
+func (r *dockRecorder) DeviceRemoved(d backend.Device) error {
+	r.removed = append(r.removed, d.Name())
+	return nil
+}
+
+func (r *dockRecorder) Input(d backend.Device, e backend.Event) error {
+	if b, ok := e.(*backend.PointerButton); ok && b.Pressed {
+		r.pressed = append(r.pressed, d.Name())
+	}
+	return nil
+}
+
+func TestRemovingADocksMouseLeavesTheInternalTouchpadInTheSetDeliveringEvents(t *testing.T) {
+	touchpad := newVirtualTouchpad(t)
+	mouse := newUinputDevice(t, uinputSpec{name: dockMouse, bus: busUSB, bits: mouseBits})
+	in := libinputReporting(t, newHolderOpener(t), func(err error) { t.Log(err) })
+	rec := &dockRecorder{}
+	in.Start(rec)
+	config := DefaultInputConfig()
+	config.Classes[backend.ClassTouchpad].DeviceConfig = DeviceConfig{DisabledOnExternalMouse: new(true)}
+	if err := in.Reconfigure(config); err != nil {
+		t.Fatal(err)
+	}
+	in.addNow(t, touchpad.node)
+	in.addNow(t, mouse.node)
+	looptest.RunUntil(t, in.loop, "the touchpad's and the dock mouse's DeviceAdded", func() bool { return len(rec.added) == 2 })
+	if err := in.Park(); err != nil {
+		t.Fatal(err)
+	}
+	mouse.emit(t, [3]int32{evRel, relX, 5})
+	in.onReader(t, "the dock's mouse moves, which suspends the touchpad, and goes, which resumes it", func(r *inputReader) error {
+		if err := r.read(loop.Readable); err != nil {
+			return err
+		}
+		r.remove(mouse.node)
+		return nil
+	})
+	if err := in.Unpark(); err != nil {
+		t.Fatal(err)
+	}
+	in.reader.work.Wait()
+	touchpad.emit(t, [3]int32{evKey, btnLeft, 1})
+	touchpad.emit(t, [3]int32{evKey, btnLeft, 0})
+	looptest.RunUntil(t, in.loop, "a click on the touchpad, or its removal", func() bool {
+		return len(rec.pressed) > 0 || slices.Contains(rec.removed, virtualTouchpad)
+	})
+	if slices.Contains(rec.removed, virtualTouchpad) {
+		t.Fatalf("the touchpad left the device set when the dock's mouse went; removed %v", rec.removed)
+	}
+	if !slices.Equal(rec.removed, []string{dockMouse}) || !slices.Equal(rec.pressed, []string{virtualTouchpad}) {
+		t.Fatalf("removed %v and clicked %v, want the dock's mouse removed and the touchpad clicked", rec.removed, rec.pressed)
+	}
 }

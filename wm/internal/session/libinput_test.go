@@ -362,3 +362,45 @@ func TestADeviceAddedAgainWhileItsFirstOpenIsInFlightIsAddedWithTheSecond(t *tes
 		t.Fatalf("released %+v, not the stale open of %s", d, os.DevNull)
 	}
 }
+
+const reopens = 64
+
+func TestADeviceLibinputClosesAndOpensAgainIsTakenOnlyAfterItsRelease(t *testing.T) {
+	opener := &takeOnceOpener{taken: map[Device]bool{}}
+	in := libinput(t, opener)
+	path, err := unix.BytePtrFromString(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.onReader(t, "close and open "+os.DevNull+" again as libinput does when it suspends and resumes a touchpad", func(r *inputReader) error {
+		for i := range reopens {
+			fd := openRestricted(path, unix.O_RDWR, r.id)
+			if fd < 0 {
+				return fmt.Errorf("open %d of %s: %w", i, os.DevNull, unix.Errno(-fd))
+			}
+			closeRestricted(fd, r.id)
+		}
+		return nil
+	})
+	in.reader.work.Wait()
+	if opener.holds(os.DevNull) {
+		t.Fatalf("%s is still taken after libinput closed it", os.DevNull)
+	}
+}
+
+func TestARefusedOpenReachesLibinputAsTheOpenersError(t *testing.T) {
+	opener := &refusingOpener{}
+	in := libinput(t, opener)
+	path, err := unix.BytePtrFromString(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fd int32
+	in.onReader(t, "open "+os.DevNull+" as libinput does when it resumes a touchpad", func(r *inputReader) error {
+		fd = openRestricted(path, unix.O_RDWR, r.id)
+		return nil
+	})
+	if fd != -int32(unix.EPERM) || !slices.Equal(opener.asked, []string{os.DevNull}) {
+		t.Fatalf("a refused open gave libinput %d after asking for %v, want -EPERM after asking for %s", fd, opener.asked, os.DevNull)
+	}
+}
