@@ -11241,6 +11241,9 @@
       "shell/service/launcher/launchertest"
     ],
     "testExternal": [
+      "go/ast",
+      "go/parser",
+      "go/token",
       "image",
       "image/color",
       "net/http",
@@ -12609,6 +12612,7 @@
       "image/png",
       "maps",
       "net/url",
+      "reflect",
       "runtime",
       "testing"
     ]
@@ -16056,6 +16060,7 @@
       "wm/internal/protocol/client/linuxdmabuf",
       "wm/internal/protocol/client/linuxdrmsyncobj",
       "wm/internal/protocol/client/wayland",
+      "wm/internal/protocol/client/wlrdatacontrol",
       "wm/internal/protocol/client/xdgdecoration",
       "wm/internal/protocol/client/xdgoutput",
       "wm/internal/protocol/client/xdgshell",
