@@ -366,7 +366,10 @@ first runners. The jobs on the builds:
      every plan, not only when `ci/` changes.
    - Each Go job restores the newest Go build cache it saved, by its job id,
      and saves it at the end whether it passed, failed or timed out, under a
-     key of this run, so the next run starts from this run's compiled packages,
+     key of this run: the job's command stops at 8 minutes, so the save
+     always has the rest of the ten, where the job's own timeout had
+     cancelled it mid-save and left every cold run after the DWARF change
+     (run 47410000725) to start cold again, so the next run starts from this run's compiled packages,
      lint results and test results, not from the first run of the day's. It
      saves only the build and lint cache entries it used
      (`.github/actions/go-cache-save`), so a cache holds one job's working set

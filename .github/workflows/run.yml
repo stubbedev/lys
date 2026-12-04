@@ -54,6 +54,7 @@ jobs:
           kvm: ${{ matrix.kvm }}
           userns: ${{ matrix.userns }}
       - run: ${{ matrix.run }}
+        timeout-minutes: 8
       - name: Save the Go build cache, also after a failure or the timeout
         if: always() && steps.setup.outputs.go-cache-save == 'true'
         uses: ./.github/actions/go-cache-save
