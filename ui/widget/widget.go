@@ -1024,6 +1024,14 @@ func Hosted(root Widget) bool {
 // and after the frame.
 func RestyleCount(root Widget) int { return sumNodes(root, func(n *node) int { return n.restyles }) }
 
+// RestyledAgainCount is how many of root's restyles went to a widget
+// already styled: a widget styled before its container linked it, under
+// no ancestors, computes again once linked, as one a change reached
+// does. A frame gate reads it beside RestyleCount.
+func RestyledAgainCount(root Widget) int {
+	return sumNodes(root, func(n *node) int { return max(0, n.restyles-1) })
+}
+
 // ArrangeCount is how many times root's widgets were arranged: the
 // layout work a frame gate counts, read before and after the frame.
 func ArrangeCount(root Widget) int { return sumNodes(root, func(n *node) int { return n.arranges }) }

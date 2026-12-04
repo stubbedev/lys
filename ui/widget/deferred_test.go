@@ -238,3 +238,51 @@ func settleDeferred(t *testing.T, p *lazyPage) {
 	t.Helper()
 	p.settle(t, 100)
 }
+
+// A deferred place links what it builds under it before anything
+// measures it, so a size group reaching across the built rows styles
+// each member once, under its ancestors: a member measured by a peer
+// before its own row linked it was styled alone and styled again once
+// linked (#577). A change the group's member meets afterwards still
+// restyles it, so the count is the work, not a blanket zero.
+func TestADeferredPlaceStylesWhatItBuildsOnce(t *testing.T) {
+	face := entryFace(t)
+	p := &lazyPage{col: NewBox(Column, 4, 0)}
+	p.sc = NewScroll(p.col)
+	p.sc.VerticalOnly = true
+	p.clock = pinAnimClock(t)
+	p.clock.host(t, p.sc)
+	p.layout()
+	widths := NewSizeGroup(SizeGroupHorizontal)
+	labels := make([]*Label, 0, 3)
+	p.col.AppendDeferred(func() Widget {
+		part := NewBox(Column, 4, 0)
+		for _, text := range []string{"a", "a longer label", "mid label"} {
+			l := NewLabel(face, 14, text, 0)
+			labels = append(labels, l)
+			row := NewBox(Row, 8, 0)
+			row.Append(widths.Add(l), false)
+			row.Append(NewLabel(face, 14, "value", 0), true)
+			part.Append(row, false)
+		}
+		return part
+	})
+	p.layout()
+	if styled := RestyleCount(p.sc); styled == 0 {
+		t.Fatal("the first layout styled nothing, want the built rows styled")
+	}
+	if again := RestyledAgainCount(p.sc); again != 0 {
+		t.Errorf("the first layout styled %d widgets again, want each built widget styled once", again)
+	}
+	widest := labels[0].Bounds().W
+	for i, l := range labels {
+		if got := l.Bounds().W; got != widest || got == 0 {
+			t.Errorf("label %d is %dpx wide, want the group's one width %d", i, got, widest)
+		}
+	}
+	labels[0].AddClass("changed")
+	p.layout()
+	if again := RestyledAgainCount(p.sc); again == 0 {
+		t.Error("a class added to a member restyled nothing again, want the member restyled")
+	}
+}

@@ -283,7 +283,7 @@ func arrangeGone(w Widget) {
 	}
 	if n != nil && n.unlaid() {
 		n.gone = true
-		withKidStack(func(s *kidStack) { linkBelow(s, w) })
+		LinkBelow(w)
 		return
 	}
 	w.Arrange(render.Rect{})
@@ -292,8 +292,14 @@ func arrangeGone(w Widget) {
 	}
 }
 
-// linkBelow records each widget of w's subtree as its container's child,
-// as arranging them would.
+// LinkBelow records each widget of w's subtree as its container's
+// child, as laying it out would. A part built whole links before any of
+// it is measured, so a measure reaching across it (a size group's
+// peers, an item column's) styles each widget once, under its
+// ancestors, instead of once alone and again when its container links
+// it.
+func LinkBelow(w Widget) { withKidStack(func(s *kidStack) { linkBelow(s, w) }) }
+
 func linkBelow(s *kidStack, w Widget) {
 	s.each(func(kids []Widget) []Widget { return appendKids(w, kids) }, func(k Widget) {
 		setParents(w, k)

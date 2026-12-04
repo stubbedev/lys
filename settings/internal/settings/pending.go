@@ -36,7 +36,8 @@ func (p *pagePlace) Arrange(r render.Rect) {
 	p.Box.Arrange(r)
 }
 
-// fill builds what the place holds, once.
+// fill builds what the place holds, once, linked under it before
+// anything measures it.
 func (p *pagePlace) fill() {
 	build := p.build
 	if build == nil {
@@ -45,6 +46,7 @@ func (p *pagePlace) fill() {
 	p.build = nil
 	p.InvalidateLayout()
 	build(p.Box)
+	widget.LinkBelow(p)
 }
 
 // place holds a part of the page out of the tree until the layout

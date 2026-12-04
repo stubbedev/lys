@@ -1096,3 +1096,33 @@ func TestANestedRevealerStartedLaterTrailsByAFrame(t *testing.T) {
 		t.Errorf("the parent held at %v while the nested reveal began", first)
 	}
 }
+
+// A revealer shown before any layout placed it reads no style for its
+// ink: it has no bounds to ink yet, and its first arrange settles that.
+// Styled there, in a part built before the tree it joins, it was styled
+// under no ancestors and again once its container linked it (#577).
+// Laid out, it is styled once and bounded.
+func TestARevealerShownBeforeItsFirstLayoutStylesNothingYet(t *testing.T) {
+	face := entryFace(t)
+	r := NewRevealer(NewLabel(face, 14, "shown", 0))
+	part := NewBox(Row, 0, 0).Append(r, false)
+	SetParents(part, r)
+	r.SetDuration(0)
+	r.SetRevealed(true)
+	if r.Progress() != 1 {
+		t.Fatalf("the revealer rests at %v, want it shown", r.Progress())
+	}
+	if got := RestyleCount(r); got != 0 {
+		t.Errorf("showing a revealer no layout placed styled %d widgets, want none until a layout reaches it", got)
+	}
+	farColumn(t, part)
+	if got := RestyleCount(r); got == 0 {
+		t.Error("the revealer's first layout styled nothing, want it styled")
+	}
+	if got := RestyledAgainCount(r); got != 0 {
+		t.Errorf("the revealer's first layout styled %d widgets again, want each once", got)
+	}
+	if !nodeOf(r).inkClosed {
+		t.Error("the revealer is left unbounded after its first layout")
+	}
+}

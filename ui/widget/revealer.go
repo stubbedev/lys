@@ -218,7 +218,7 @@ func (r *Revealer) linkChild() {
 		return
 	}
 	setParents(r, r.child)
-	withKidStack(func(s *kidStack) { linkBelow(s, r.child) })
+	LinkBelow(r.child)
 }
 
 // startTransition starts the tween toward the target.

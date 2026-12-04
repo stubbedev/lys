@@ -351,6 +351,85 @@ submit in. An app trims an idle device (`bufferTrimInterval`), the
 pool with it, so the first switch after a window sat idle allocates
 its page's surface again.
 
+Measured again on the same Lunar Lake for #577, at load 1, on the host
+GPU, the report run three times on the tree before and three after,
+interleaved, each run pinned with `taskset` to the four Lion Cove
+P-cores (0-3) or to the four Skymont LP E-cores (4-7). The spread of
+the unpinned runs was the core a frame ran on, not the collector: with
+`GOGC=off` a page's fresh switches still spread 3.3-5.7 ms. An LP
+E-core takes 1.6-1.8x a P-core's time for the same frame. Median of
+the three runs, its range, CPU of the switch's first frame:
+
+| switch, first frame | cores | size | before | after |
+|---|---|---|---|---|
+| fresh, to each of `reportPages` | P | 2880x1800 at 1.5 | 3.6-5.8 ms (one wm-windows frame at 18.4) | 3.6-5.4 ms |
+| | | 1920x1080 | 3.2-5.6 ms | 3.2-4.8 ms |
+| | LP E | 2880x1800 at 1.5 | 6.0-9.2 ms, 10 of 27 frames over 8.3 | 5.7-8.4 ms, 6 of 27 over |
+| | | 1920x1080 | 5.0-8.5 ms, 6 over | 5.1-8.2 ms, 1 over |
+| quick click to a page not built ahead | P | 2880x1800 at 1.5 | 2.8-6.4 ms | 3.0-5.8 ms |
+| | LP E | 2880x1800 at 1.5 | 4.6-9.9 ms, 12 over | 4.8-8.9 ms, 11 over |
+| | | 1920x1080 | 4.3-8.9 ms, 12 over | 4.3-8.7 ms, 4 over |
+
+On a P-core every page's first frame of a fresh switch and of a quick
+click fits the 8.3 ms frame at both sizes, with 2.9 ms to spare at the
+worst; what misses is a frame the scheduler runs on an LP E-core: at
+2880x1800 thresholds and wm-binds at 8.4 ms, and the quick clicks to
+bar, launcher, thresholds and wm-binds at 8.6-8.9 ms.
+
+What the fresh switch did twice: a widget a measure reached before its
+container linked it was styled under no ancestors, then styled again
+once linked. A size group's member measures its peers (the form
+column's labels and controls of a row not yet linked), an item column
+its peers' slots, a choice its segments before its box links them, the
+bar preview's scaler its whole bar. A page's place (`pagePlace`) and
+`widget.Deferred` now link what they build under them
+(`widget.LinkBelow`) before anything measures it, and a widget no
+layout has read and no style computed settles no ink, so a revealer
+shown as it is built reads no style. The empty search of a card list
+read every card's search text, which for wm-binds names each bind's
+action from the schema; an empty filter now reads none. Per page, the
+fresh switch's first frame (`osd -> page`, laptop size):
+
+| page | styled | styled again | measured past caches | allocations (host GPU) |
+|---|---|---|---|---|
+| bar | 468 -> 372 | 111 -> 13 | 974 -> 796 | 5.8k -> 5.1k |
+| thresholds | 294 -> 207 | 88 -> 1 | 574 -> 517 | 5.8k -> 5.5k |
+| wm-pointer | 353 -> 291 | 63 -> 1 | 708 -> 622 | 4.5k -> 4.4k |
+| wm-windows | 252 -> 242 | 26 -> 4 | 552 -> 510 | 4.9k -> 4.7k |
+| wm-keyboard | 253 -> 236 | 23 -> 6 | 594 -> 584 | 4.9k -> 4.8k |
+| wm-binds | 513 | 1 | 1,052 | 13.4k -> 10.5k |
+
+What is left, measured, in order of size:
+
+- **A dropdown's row icons.** A closed dropdown sizes its face to its
+  widest row, its icon included, so it builds, styles and measures
+  every row's icon in its first measure. thresholds' 15 colour
+  dropdowns build 630 row swatches in the first frame (the page's own
+  count is 342 widgets), 31% of that frame in a CPU profile (0.42 of
+  1.37 s over 250 switches); wm-windows builds 60 and bar 50. No gate
+  sees them: a dropdown's row icons are its style kids, not children,
+  so `CountWidgets` and `RestyleCount` skip them. Cutting them needs
+  the face's icon width without a widget a row: a declared leading
+  extent on the rows, or one measure for the icons that share a
+  type and classes.
+- **Styled twice outside these packages.** The bar preview's buttons
+  measure their labels as `barview` builds them (10 of bar's 13), and
+  `launcherview.List.Arrange` measures its rows before linking them
+  (about 50 widgets of the launcher page). Each place's own box is
+  styled at its construction and again once linked (1-6 a page).
+- **Linking every child as a box adds it** was tried and measured: it
+  styles thresholds' peers once too, but wm-windows styled 75 more
+  widgets and arranged 46 more, and wrapped boxes (`fieldRow`) relink
+  under their wrapper and restyle, so it was reverted.
+- **The first switch to a page in a new window** costs more than the
+  report's, which visited the page before: bar's takes 8.4 ms and 7.6k
+  allocations (median of 6, host GPU, unpinned) against 5.3 ms and 5.8k
+  for its later fresh switches in one window, the 1.8k more mostly
+  shaping its text (850) and its first cascades (790).
+- **A one-pass layout** is not what is left: on a P-core the layout of
+  the heaviest page is 3.5-4.1 ms, and the frames over 8.3 ms on an LP
+  E-core miss by 0.1-0.6 ms, less than thresholds' dropdown icons alone.
+
 ## Budgets
 
 Each budget is the ceiling of 1.2x the measured count, and a change
@@ -378,6 +457,10 @@ in `just check` through `go test`.
 | a fresh switch's first frame, per page: widgets built, styled, arranged, measured past their caches | the counts in `framecost_test.go` | 1.2x each | `settings.TestAFreshSwitchBuildsItsView` |
 | widths a row arranged at its own height asks of its children at that height | 0 | 0 | `widget.TestARowAtItsHeightAsksNoWidthAtIt` |
 | device memory allocations of a page switch's frame after the first, a scratch layer's first aside | 0 | 0 | `gpu.TestASwitchsLayerTakesTheSurfaceTheLastOneLeft` |
+| a fresh switch's first frame, per page: widgets styled a second time | the counts in `framecost_test.go`, 1-13 | held at the count | `settings.TestAFreshSwitchBuildsItsView` |
+| widgets a deferred place's build styles a second time, a size group across it | 0 | 0 | `widget.TestADeferredPlaceStylesWhatItBuildsOnce` |
+| styles a revealer shown before its first layout reads | 0 | 0 | `widget.TestARevealerShownBeforeItsFirstLayoutStylesNothingYet` |
+| card texts an empty card filter reads | 0 | 0 | `settings.TestAnEmptyCardFilterReadsNoCardText` |
 
 Two app gates count work instead of allocations:
 `app.TestAllocBudgetPumpScopedDamageWalk` (a drained `Invoke` that

@@ -364,8 +364,13 @@ func (n *node) settleInk() {
 // children carried up stays. It is in the node's last ink, which the new
 // one keeps; a node that held none, shown again or settled for the
 // first time, or was unbounded, which a child or its own paint may have
-// made it, folds the children's in from where they last settled.
+// made it, folds the children's in from where they last settled. A
+// node no layout has read yet holds no ink to settle, and reads no
+// style for it: its first arrange settles it.
 func (n *node) resettleInk() {
+	if n.cs == nil && n.unlaid() {
+		return
+	}
 	was, box, solid := n.inkClosed, n.inkBox, n.solidBox
 	n.computeInk()
 	switch {

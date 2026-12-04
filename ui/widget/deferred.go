@@ -21,7 +21,8 @@ func NewDeferred(build func() Widget) *Deferred {
 // Waiting reports whether the layout has yet to reach the place.
 func (d *Deferred) Waiting() bool { return d.build != nil }
 
-// land builds what the place holds, once.
+// land builds what the place holds, once, linked under it before
+// anything measures it.
 func (d *Deferred) land() {
 	build := d.build
 	if build == nil {
@@ -29,6 +30,7 @@ func (d *Deferred) land() {
 	}
 	d.build = nil
 	d.Append(build(), false)
+	LinkBelow(d)
 }
 
 // landPlace builds the place w, when it is one a layout has yet to
