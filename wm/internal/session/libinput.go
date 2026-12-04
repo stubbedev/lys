@@ -704,24 +704,35 @@ func (r *inputReader) add(path string) error {
 	if _, ok := r.paths[path]; ok {
 		return nil
 	}
+	var dev uintptr
+	if err := r.logging(func() bool {
+		dev = r.fn.addDevice(r.li, path)
+		return dev != 0
+	}); err != nil {
+		return fmt.Errorf("session: add input device %s: %w", path, err)
+	}
+	r.paths[path] = r.fn.deviceRef(dev)
+	r.drain()
+	return nil
+}
+
+func (r *inputReader) logging(call func() bool) error {
 	r.openErr = nil
 	log := &addLog{}
 	r.adds = log
-	dev := r.fn.addDevice(r.li, path)
+	ok := call()
 	r.adds = nil
-	if dev == 0 {
+	if !ok {
 		if r.openErr != nil {
-			return fmt.Errorf("session: add input device %s: %w", path, r.openErr)
+			return r.openErr
 		}
-		return fmt.Errorf("session: add input device %s: %w: %s", path, ErrDeclined, log.reason())
+		return fmt.Errorf("%w: %s", ErrDeclined, log.reason())
 	}
 	for _, line := range log.lines {
 		if line.reported {
 			r.reportLog(line)
 		}
 	}
-	r.paths[path] = r.fn.deviceRef(dev)
-	r.drain()
 	return nil
 }
 
@@ -754,8 +765,13 @@ func (r *inputReader) dropped(d *InputDevice) {
 	if r.suspended || r.paths[d.node] != d.h {
 		return
 	}
-	r.unlist(d.node, d.h)
-	r.filling.report(fmt.Errorf("session: %w %q at %s; it is added again when udev next announces it", errDropped, d.name, d.node))
+	r.drop(d.node, d.h, "on its own")
+}
+
+func (r *inputReader) drop(path string, dev uintptr, why string) {
+	name := r.fn.deviceName(dev)
+	r.unlist(path, dev)
+	r.filling.report(fmt.Errorf("session: %w %q at %s %s; it is added again when udev next announces it", errDropped, name, path, why))
 }
 
 func (r *inputReader) suspend() {
@@ -772,8 +788,8 @@ func (r *inputReader) resume() error {
 	if !r.suspended {
 		return nil
 	}
-	if r.fn.resume(r.li) != 0 {
-		return errors.New("session: libinput_resume failed")
+	if err := r.logging(func() bool { return r.fn.resume(r.li) == 0 }); err != nil {
+		return fmt.Errorf("session: libinput_resume: %w", err)
 	}
 	r.suspended = false
 	r.drain()
@@ -902,19 +918,35 @@ func (r *inputReader) resumeLater() {
 	paths := slices.Sorted(maps.Keys(r.paths))
 	r.work.Run(func() {
 		taken := make(map[string]takenDevice, len(paths))
+		var gone []string
 		for _, path := range paths {
-			taken[path] = r.takeDevice(path)
+			t := r.takeDevice(path)
+			if t.err != nil && nodeGone(path) {
+				gone = append(gone, path)
+				continue
+			}
+			taken[path] = t
 		}
-		r.handBack("the resumed input devices", func() { r.resumed(resume, taken) }, slices.Collect(maps.Values(taken))...)
+		r.handBack("the resumed input devices", func() { r.resumed(resume, taken, gone) }, slices.Collect(maps.Values(taken))...)
 	})
 }
 
-func (r *inputReader) resumed(resume uint64, taken map[string]takenDevice) {
+func nodeGone(path string) bool {
+	_, err := DeviceOf(path)
+	return errors.Is(err, unix.ENOENT)
+}
+
+func (r *inputReader) resumed(resume uint64, taken map[string]takenDevice, gone []string) {
 	if resume != r.resumes || r.closing {
 		for _, t := range taken {
 			r.letGo(t)
 		}
 		return
+	}
+	for _, path := range gone {
+		if dev, ok := r.paths[path]; ok {
+			r.drop(path, dev, "because its node went away while input was suspended")
+		}
 	}
 	maps.Copy(r.ready, taken)
 	if err := r.resume(); err != nil {

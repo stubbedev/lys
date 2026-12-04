@@ -2,13 +2,74 @@ package session
 
 import (
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/wm/internal/loop"
+	"github.com/stubbedev/lys/wm/internal/looptest"
 )
+
+type fakeNodeOpener struct {
+	mu      sync.Mutex
+	refused map[string]bool
+	held    int
+}
+
+func (o *fakeNodeOpener) refuse(path string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.refused[path] = true
+}
+
+func (o *fakeNodeOpener) TakeDevice(path string) (int, Device, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.refused[path] {
+		return -1, Device{}, fmt.Errorf("take %s: %w", path, unix.EPERM)
+	}
+	if _, err := os.Stat(path); err != nil {
+		return -1, Device{}, errors.New("session: the holder: " + err.Error())
+	}
+	fd, err := unix.Open(os.DevNull, unix.O_RDWR|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return -1, Device{}, err
+	}
+	o.held++
+	return fd, Device{}, nil
+}
+
+func (o *fakeNodeOpener) ReleaseDevice(Device) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.held--
+	return nil
+}
+
+func (o *fakeNodeOpener) holding() int {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.held
+}
+
+func fakeDevnode(t *testing.T, name string) string {
+	t.Helper()
+	node := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(node, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return node
+}
 
 type fakePathDevice struct {
 	node string
+	fd   int32
 	live bool
 	refs int
 }
@@ -24,11 +85,20 @@ type fakePathLibinput struct {
 	events  []fakePathEvent
 	current fakePathEvent
 	next    uintptr
+	id      uintptr
 }
 
 func (l *fakePathLibinput) enable(node string) uintptr {
+	path, err := unix.BytePtrFromString(node)
+	if err != nil {
+		panic(err)
+	}
+	fd := openRestricted(path, unix.O_RDWR, l.id)
+	if fd < 0 {
+		return 0
+	}
 	l.next++
-	l.devices[l.next] = &fakePathDevice{node: node, live: true, refs: 1}
+	l.devices[l.next] = &fakePathDevice{node: node, fd: fd, live: true, refs: 1}
 	l.events = append(l.events, fakePathEvent{evDeviceAdded, l.next})
 	return l.next
 }
@@ -39,6 +109,7 @@ func (l *fakePathLibinput) disable(h uintptr) {
 		return
 	}
 	d.live = false
+	closeRestricted(d.fd, l.id)
 	l.events = append(l.events, fakePathEvent{evDeviceRemoved, h})
 	l.unref(h)
 }
@@ -53,8 +124,11 @@ func (l *fakePathLibinput) unref(h uintptr) uintptr {
 }
 
 func (l *fakePathLibinput) addDevice(_ uintptr, path string) uintptr {
-	l.listed = append(l.listed, path)
-	return l.enable(path)
+	h := l.enable(path)
+	if h != 0 {
+		l.listed = append(l.listed, path)
+	}
+	return h
 }
 
 func (l *fakePathLibinput) removeDevice(h uintptr) {
@@ -71,9 +145,12 @@ func (l *fakePathLibinput) suspend(uintptr) {
 	}
 }
 
-func (l *fakePathLibinput) resume(uintptr) int32 {
+func (l *fakePathLibinput) resume(li uintptr) int32 {
 	for _, node := range l.listed {
-		l.enable(node)
+		if l.enable(node) == 0 {
+			l.suspend(li)
+			return -1
+		}
 	}
 	return 0
 }
@@ -82,6 +159,14 @@ func (l *fakePathLibinput) drop(node string) {
 	for _, h := range l.liveHandles() {
 		if l.devices[h].node == node {
 			l.disable(h)
+		}
+	}
+}
+
+func (l *fakePathLibinput) press(node string) {
+	for _, h := range l.liveHandles() {
+		if l.devices[h].node == node {
+			l.events = append(l.events, fakePathEvent{evKeyboardKey, h})
 		}
 	}
 }
@@ -124,15 +209,28 @@ func (l *fakePathLibinput) getEvent(uintptr) uintptr {
 	return 1
 }
 
-const fakeNode = "/dev/input/event7"
-
-func fakePathReader(t *testing.T) (*inputReader, *fakePathLibinput) {
+func fakePathReader(t *testing.T) (*inputReader, *fakePathLibinput, *fakeNodeOpener) {
 	t.Helper()
 	r, _ := fakeConfigurable(fakeSettings{profile: accelAdaptive, tapMap: TapLRM, click: ClickButtonAreas, scroll: ScrollTwoFinger, button: 0x112, area: Area{X2: 1, Y2: 1}})
 	r.config = DefaultInputConfig()
 	r.fn.config.tapFingers = func(uintptr) int32 { return 0 }
-	r.li, r.paths = 1, map[string]uintptr{}
-	l := &fakePathLibinput{devices: map[uintptr]*fakePathDevice{}}
+	opener := &fakeNodeOpener{refused: map[string]bool{}}
+	r.li, r.paths, r.fds, r.ready, r.adding, r.opener = 1, map[string]uintptr{}, map[int32]Device{}, map[string]takenDevice{}, map[string]uint64{}, opener
+	var err error
+	if r.loop, err = loop.New(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.loop.Close() })
+	callbacks.mu.Lock()
+	callbacks.next++
+	r.id = callbacks.next
+	callbacks.readers[r.id] = r
+	callbacks.mu.Unlock()
+	t.Cleanup(func() {
+		r.work.Wait()
+		r.forget()
+	})
+	l := &fakePathLibinput{devices: map[uintptr]*fakePathDevice{}, id: r.id}
 	r.fn.addDevice, r.fn.removeDevice = l.addDevice, l.removeDevice
 	r.fn.suspend, r.fn.resume = l.suspend, l.resume
 	r.fn.getEvent = l.getEvent
@@ -149,7 +247,9 @@ func fakePathReader(t *testing.T) (*inputReader, *fakePathLibinput) {
 	r.fn.udevDevnode = func(h uintptr) string { return l.devices[h].node }
 	r.fn.udevProperty = func(uintptr, string) string { return "" }
 	r.fn.udevUnref = func(uintptr) uintptr { return 0 }
-	return r, l
+	keys := fakeInput().fn
+	r.fn.keyboardEvent, r.fn.keyTime, r.fn.key, r.fn.keyState = keys.keyboardEvent, keys.keyTime, keys.key, keys.keyState
+	return r, l, opener
 }
 
 func (r *inputReader) takeRecords() []inputRecord {
@@ -179,7 +279,8 @@ func kindsOf(records []inputRecord) []recordKind {
 }
 
 func TestADeviceLibinputDropsIsReportedAndAddedAgainOnTheNextScan(t *testing.T) {
-	r, l := fakePathReader(t)
+	r, l, _ := fakePathReader(t)
+	fakeNode := fakeDevnode(t, "event7")
 	if err := r.add(fakeNode); err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +321,8 @@ func TestADeviceLibinputDropsIsReportedAndAddedAgainOnTheNextScan(t *testing.T) 
 }
 
 func TestADeviceLysWmRemovesOrLibinputSuspendsIsNotReportedAsDropped(t *testing.T) {
-	r, l := fakePathReader(t)
+	r, l, _ := fakePathReader(t)
+	fakeNode := fakeDevnode(t, "event7")
 	if err := r.add(fakeNode); err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +346,8 @@ func TestADeviceLysWmRemovesOrLibinputSuspendsIsNotReportedAsDropped(t *testing.
 }
 
 func TestADeviceRemovedAfterAResumeLeavesLibinput(t *testing.T) {
-	r, l := fakePathReader(t)
+	r, l, _ := fakePathReader(t)
+	fakeNode := fakeDevnode(t, "event7")
 	if err := r.add(fakeNode); err != nil {
 		t.Fatal(err)
 	}
@@ -266,5 +369,83 @@ func TestADeviceRemovedAfterAResumeLeavesLibinput(t *testing.T) {
 	}
 	if n := l.open(fakeNode); n != 1 {
 		t.Fatalf("adding %s again after the removal opened it %d times, want once", fakeNode, n)
+	}
+}
+
+func resumeLaterAndWait(t *testing.T, r *inputReader) []inputRecord {
+	t.Helper()
+	r.resumeLater()
+	looptest.RunUntil(t, r.loop, "the resume", func() bool { return !r.suspended || len(reportsOf(r.filling.records)) > 0 })
+	return r.takeRecords()
+}
+
+func inputsOf(records []inputRecord) []string {
+	var nodes []string
+	for _, rec := range records {
+		if rec.kind == inputEvent {
+			nodes = append(nodes, rec.dev.node)
+		}
+	}
+	return nodes
+}
+
+func TestADeviceWhoseNodeWentAwayDuringASuspendIsDroppedAndTheRestResume(t *testing.T) {
+	r, l, opener := fakePathReader(t)
+	kept, gone := fakeDevnode(t, "event3"), fakeDevnode(t, "event4")
+	for _, node := range []string{kept, gone} {
+		if err := r.add(node); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.suspend()
+	r.takeRecords()
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+	records := resumeLaterAndWait(t, r)
+	errs := reportsOf(records)
+	if len(errs) != 1 || !errors.Is(errs[0], errDropped) || !strings.Contains(errs[0].Error(), gone) || !strings.Contains(errs[0].Error(), "fake mouse at "+gone) {
+		t.Fatalf("resuming after %s went away reported %v, want one drop naming it", gone, errs)
+	}
+	if r.suspended || l.open(kept) != 1 || l.open(gone) != 0 || !slices.Equal(kindsOf(records), []recordKind{deviceAdded}) {
+		t.Fatalf("the resume left input suspended %t, %d devices open at %s and %d at %s, and recorded %v; want %s alone added again", r.suspended, l.open(kept), kept, l.open(gone), gone, kindsOf(records), kept)
+	}
+	if _, listed := r.paths[gone]; listed || !slices.Equal(l.listed, []string{kept}) {
+		t.Fatalf("after the resume lys-wm lists %v and libinput %v, want %s alone", r.paths, l.listed, kept)
+	}
+	l.press(kept)
+	r.drain()
+	if got := inputsOf(r.takeRecords()); !slices.Equal(got, []string{kept}) {
+		t.Fatalf("a key on the device that stayed delivered from %v, want %s", got, kept)
+	}
+	r.remove(kept)
+	r.work.Wait()
+	if held, refs := opener.holding(), l.leaked(); held != 0 || len(refs) != 0 {
+		t.Fatalf("after the last removal the opener still holds %d devices and libinput devices %v are referenced", held, refs)
+	}
+}
+
+func TestAResumeRefusedForADeviceStillThereIsTheResumesError(t *testing.T) {
+	r, l, opener := fakePathReader(t)
+	kept, refused := fakeDevnode(t, "event3"), fakeDevnode(t, "event4")
+	for _, node := range []string{kept, refused} {
+		if err := r.add(node); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.suspend()
+	r.takeRecords()
+	opener.refuse(refused)
+	records := resumeLaterAndWait(t, r)
+	errs := reportsOf(records)
+	if len(errs) != 1 || records[len(records)-1].kind != inputFailure || !errors.Is(errs[0], unix.EPERM) || errors.Is(errs[0], errDropped) || !strings.Contains(errs[0].Error(), "libinput_resume") || !strings.Contains(errs[0].Error(), refused) {
+		t.Fatalf("a resume refused for %s recorded %v, want the resume to fail with the refusal", refused, errs)
+	}
+	if !r.suspended || l.open(kept) != 0 || !slices.Equal(l.listed, []string{kept, refused}) {
+		t.Fatalf("a failed resume left input suspended %t, %d devices open at %s and libinput listing %v", r.suspended, l.open(kept), kept, l.listed)
+	}
+	r.work.Wait()
+	if held := opener.holding(); held != 0 {
+		t.Fatalf("after the failed resume the opener still holds %d devices", held)
 	}
 }
