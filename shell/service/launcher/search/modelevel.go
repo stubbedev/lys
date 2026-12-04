@@ -2,7 +2,9 @@ package search
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/pango"
 
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -46,8 +48,13 @@ func modeOutcome(mode launcher.Mode, title string, a launcher.Action) Outcome {
 		return SetQuery{Text: v.Text}
 	case launcher.ActionReload:
 		return Replace{Level: modeStateLevel(mode, v.State, title)}
+	case launcher.ActionNothing:
+		return Stay{}
 	}
-	return Stay{}
+	return Failed{
+		Summary: i18n.T("launcher-failed", i18n.Str("what", title)),
+		Err:     fmt.Errorf("mode %s answered %T, which a search panel level cannot do", mode.Name(), a),
+	}
 }
 
 // modeProvider offers a mode state's rows.

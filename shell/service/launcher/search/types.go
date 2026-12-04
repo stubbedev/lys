@@ -148,8 +148,18 @@ func (k ActionKey) Label() string {
 	return ""
 }
 
-// Outcome is what the panel does after an action ran.
-type Outcome interface{ isOutcome() }
+// Outcome is what the panel does after an action ran. Each outcome
+// carries out its own effect, so one cannot exist without saying what it
+// does, and none is passed over unhandled.
+type Outcome interface {
+	apply(e *Engine, ctx context.Context, loads *sync.WaitGroup)
+}
+
+// Ending is an Outcome that ends the session, handed to Sink.Finish.
+type Ending interface {
+	Outcome
+	ends()
+}
 
 type (
 	// Close ends the session: the action did its work.
@@ -186,18 +196,12 @@ type (
 	Reload struct{}
 )
 
-func (Close) isOutcome()     {}
-func (CloseThen) isOutcome() {}
-func (Cancel) isOutcome()    {}
-func (Copy) isOutcome()      {}
-func (Type) isOutcome()      {}
-func (Paste) isOutcome()     {}
-func (SetQuery) isOutcome()  {}
-func (Push) isOutcome()      {}
-func (Replace) isOutcome()   {}
-func (Stay) isOutcome()      {}
-func (Failed) isOutcome()    {}
-func (Reload) isOutcome()    {}
+func (Close) ends()     {}
+func (CloseThen) ends() {}
+func (Cancel) ends()    {}
+func (Copy) ends()      {}
+func (Type) ends()      {}
+func (Paste) ends()     {}
 
 // Spec says how a provider's rows take part in a list.
 type Spec struct {

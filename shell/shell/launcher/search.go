@@ -166,7 +166,7 @@ func (k panelSink) Results(f search.Frame) {
 }
 
 // Finish implements search.Sink.
-func (k panelSink) Finish(o search.Outcome) {
+func (k panelSink) Finish(o search.Ending) {
 	if k.live() {
 		k.p.finish(o)
 	}
@@ -522,7 +522,7 @@ func (p *panel) schedulePreview() {
 
 // finish ends the session: the outcome's effect, the CLI's answer, the
 // engine stopped, and the exit played.
-func (p *panel) finish(o search.Outcome) {
+func (p *panel) finish(o search.Ending) {
 	if p.closing {
 		return
 	}

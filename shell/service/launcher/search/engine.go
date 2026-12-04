@@ -82,8 +82,8 @@ type Frame struct {
 type Sink interface {
 	// Results is a new list.
 	Results(Frame)
-	// Finish ends the session: Close, Cancel or Copy.
-	Finish(Outcome)
+	// Finish ends the session with o.
+	Finish(o Ending)
 	// Notice says something in the footer without changing the list.
 	Notice(message string)
 }
@@ -472,43 +472,64 @@ func (e *Engine) pushActions(ctx context.Context, id string, loads *sync.WaitGro
 	e.frame(frameOpts{setField: true})
 }
 
-// apply does what an action asked.
+// apply does what an action asked; nil, an action that gave up once its
+// context ended, does nothing.
 func (e *Engine) apply(ctx context.Context, o Outcome, loads *sync.WaitGroup) {
-	switch v := o.(type) {
-	case nil:
-	case Close, CloseThen, Copy, Type, Paste:
-		e.deliver(func() { e.sink.Finish(o) })
-	case SetQuery:
-		// A query typed in an actions panel belongs to that panel: setting
-		// one means searching again, from the level that was searching.
-		for len(e.stack) > 1 && isActionsLevel(e.top()) {
-			e.top().cancel()
-			e.stack = e.stack[:len(e.stack)-1]
-		}
-		e.top().query = v.Text
-		e.frame(frameOpts{setField: true})
-	case Push:
-		e.push(ctx, v.Level, loads)
-		e.frame(frameOpts{setField: true})
-	case Replace:
-		old := e.top()
-		old.cancel()
-		e.stack[len(e.stack)-1] = e.enter(ctx, v.Level, loads)
-		e.frame(frameOpts{setField: true})
-	case Reload:
-		st := e.top()
-		st.cancel()
-		levelCtx, cancel := context.WithCancel(ctx)
-		st.cancel = cancel
-		st.start(levelCtx, e, loads)
-	case Stay:
-		if v.Message != "" {
-			e.deliver(func() { e.sink.Notice(v.Message) })
-		}
-	case Failed:
-		log.Printf("launcher: %s: %v", v.Summary, v.Err)
-		e.deliver(func() { e.sink.Notice(v.Summary) })
+	if o == nil {
+		return
 	}
+	o.apply(e, ctx, loads)
+}
+
+// finish hands the panel the outcome that ends the session.
+func (e *Engine) finish(o Ending) { e.deliver(func() { e.sink.Finish(o) }) }
+
+func (o Close) apply(e *Engine, _ context.Context, _ *sync.WaitGroup)     { e.finish(o) }
+func (o CloseThen) apply(e *Engine, _ context.Context, _ *sync.WaitGroup) { e.finish(o) }
+func (o Cancel) apply(e *Engine, _ context.Context, _ *sync.WaitGroup)    { e.finish(o) }
+func (o Copy) apply(e *Engine, _ context.Context, _ *sync.WaitGroup)      { e.finish(o) }
+func (o Type) apply(e *Engine, _ context.Context, _ *sync.WaitGroup)      { e.finish(o) }
+func (o Paste) apply(e *Engine, _ context.Context, _ *sync.WaitGroup)     { e.finish(o) }
+
+// apply searches again from the level that was searching: a query typed
+// in an actions panel belongs to that panel.
+func (o SetQuery) apply(e *Engine, _ context.Context, _ *sync.WaitGroup) {
+	for len(e.stack) > 1 && isActionsLevel(e.top()) {
+		e.top().cancel()
+		e.stack = e.stack[:len(e.stack)-1]
+	}
+	e.top().query = o.Text
+	e.frame(frameOpts{setField: true})
+}
+
+func (o Push) apply(e *Engine, ctx context.Context, loads *sync.WaitGroup) {
+	e.push(ctx, o.Level, loads)
+	e.frame(frameOpts{setField: true})
+}
+
+func (o Replace) apply(e *Engine, ctx context.Context, loads *sync.WaitGroup) {
+	e.top().cancel()
+	e.stack[len(e.stack)-1] = e.enter(ctx, o.Level, loads)
+	e.frame(frameOpts{setField: true})
+}
+
+func (Reload) apply(e *Engine, ctx context.Context, loads *sync.WaitGroup) {
+	st := e.top()
+	st.cancel()
+	levelCtx, cancel := context.WithCancel(ctx)
+	st.cancel = cancel
+	st.start(levelCtx, e, loads)
+}
+
+func (o Stay) apply(e *Engine, _ context.Context, _ *sync.WaitGroup) {
+	if o.Message != "" {
+		e.deliver(func() { e.sink.Notice(o.Message) })
+	}
+}
+
+func (o Failed) apply(e *Engine, _ context.Context, _ *sync.WaitGroup) {
+	log.Printf("launcher: %s: %v", o.Summary, o.Err)
+	e.deliver(func() { e.sink.Notice(o.Summary) })
 }
 
 func isActionsLevel(st *levelState) bool {

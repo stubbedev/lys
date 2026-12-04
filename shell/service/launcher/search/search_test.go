@@ -58,7 +58,7 @@ func (p *fakeProvider) Actions(Entry) []Action { return p.actions }
 type sink struct {
 	mu       sync.Mutex
 	frames   []Frame
-	finished []Outcome
+	finished []Ending
 	notices  []string
 }
 
@@ -68,7 +68,7 @@ func (s *sink) Results(f Frame) {
 	s.frames = append(s.frames, f)
 }
 
-func (s *sink) Finish(o Outcome) {
+func (s *sink) Finish(o Ending) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.finished = append(s.finished, o)
@@ -903,6 +903,17 @@ func TestAModesPasteEndsThePanelWithAPaste(t *testing.T) {
 	}
 	if o, ok := modeOutcome(&scriptedMode{}, "m", launcher.ActionClose{}).(Close); !ok {
 		t.Errorf("a close became %#v", o)
+	}
+	if o, ok := modeOutcome(&scriptedMode{}, "m", launcher.ActionNothing{}).(Stay); !ok || o.Message != "" {
+		t.Errorf("nothing became %#v", o)
+	}
+}
+
+// What a panel level cannot do fails out loud instead of being dropped.
+func TestAModesAnswerAPanelLevelCannotDoFails(t *testing.T) {
+	o, ok := modeOutcome(&scriptedMode{}, "Vault", launcher.ActionSwitchMode{Name: "drun"}).(Failed)
+	if !ok || o.Summary != i18n.T("launcher-failed", i18n.Str("what", "Vault")) || o.Err == nil || !strings.Contains(o.Err.Error(), "ActionSwitchMode") {
+		t.Errorf("a switch of mode became %#v", o)
 	}
 }
 
