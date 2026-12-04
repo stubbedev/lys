@@ -940,7 +940,8 @@
     "x86_64": [
       ["ui:race"],
       ["settings/1:race"],
-      ["shell/2:race", "lib:race", "wm/5:race"],
+      ["shell/2:race", "wm/5:race"],
+      ["lib:race"],
       ["wm/1:race", "wm/4:race"],
       ["shell/1:race", "shell/3:race"],
       ["ui/2:gates", "ui/3:gates", "lib:gates", "files"],
