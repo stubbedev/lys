@@ -218,6 +218,9 @@ func (c *Compositor) render(o *output.Output) error {
 	if held, err := c.holdsInherited(o, len(shown) > 0, c.inheritCovered(pass, o, bounds)); held || err != nil {
 		return err
 	}
+	if err := c.commitInheritedMode(o); err != nil {
+		return err
+	}
 	c.drawInheritedFade(pass, o, bounds)
 	pass.cursorFrom = len(pass.ops)
 	placed, err := c.placeCursor(o)

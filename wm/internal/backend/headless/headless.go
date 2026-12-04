@@ -597,7 +597,7 @@ func (o *Output) Present(damage render.Region) error {
 	o.commitTook()
 	o.drawn()
 	o.damage = append(o.damage[:0], damage...)
-	if o.inherited {
+	if o.backend.inherit && o.takeover == nil {
 		snap, err := o.Primary()
 		if err != nil {
 			return err

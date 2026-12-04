@@ -50,7 +50,26 @@ func (c *Compositor) keepInherited(o *output.Output) error {
 		return errors.Join(fmt.Errorf("compositor: time the frame %s inherited: %w", o.Backend().Name(), err), t.Remove())
 	}
 	c.inherited[o] = &inheritHold{timeout: t}
+	c.remodeset[o] = true
 	c.presence.unmoved = true
+	return nil
+}
+
+func (c *Compositor) commitInheritedMode(o *output.Output) error {
+	if !c.remodeset[o] {
+		return nil
+	}
+	delete(c.remodeset, o)
+	if !c.Powered(o) {
+		return nil
+	}
+	if _, err := c.commitPower(o, false); err != nil {
+		return fmt.Errorf("compositor: commit the mode %s inherited: %w", o.Backend().Name(), err)
+	}
+	if _, err := c.commitPower(o, true); err != nil {
+		return fmt.Errorf("compositor: commit the mode %s inherited: %w", o.Backend().Name(), err)
+	}
+	c.sceneOf(o).invalidate()
 	return nil
 }
 

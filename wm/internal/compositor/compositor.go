@@ -285,6 +285,7 @@ type Compositor struct {
 	scenes             map[*output.Output]*scene
 	dropped            map[backend.Output]int
 	inherited          map[*output.Output]*inheritHold
+	remodeset          map[*output.Output]bool
 	inheritFades       map[*output.Output]*inheritedFade
 	inheritTimeout     time.Duration
 	inheritGrace       time.Duration
@@ -586,6 +587,7 @@ func New(l *loop.Loop, display *server.Display, b backend.Backend, cfg Config) (
 		profiles:       map[backend.Output]*profile{},
 		dropped:        map[backend.Output]int{},
 		inherited:      map[*output.Output]*inheritHold{},
+		remodeset:      map[*output.Output]bool{},
 		inheritFades:   map[*output.Output]*inheritedFade{},
 		loop:           l,
 		clock:          l.Now,
