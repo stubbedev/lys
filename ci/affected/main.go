@@ -30,7 +30,8 @@ func run(args []string, stdout io.Writer) error {
 	all := flags.Bool("all", false, "plan every component")
 	github := flags.Bool("github", false, "write the plan to $GITHUB_OUTPUT")
 	caches := flags.String("caches", "", "with -github, the cache entries the run may restore, as GitHub's API lists them, one JSON object each")
-	cacheRef := flags.String("cache-ref", "", "with -github, the ref the run saves its caches under")
+	cacheRef := flags.String("cache-ref", "", "with -github, the ref of the run, which its caches are saved and deleted under")
+	defaultRef := flags.String("default-ref", "", "with -github, the default branch's ref, the one ref whose runs save and delete caches")
 	gates := flags.String("gates", "", "print the processes `just gates` starts on this runner for the targets that follow")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -38,8 +39,13 @@ func run(args []string, stdout io.Writer) error {
 	if *gates == "" && flags.NArg() > 0 {
 		return fmt.Errorf("targets need -gates, not %q alone", flags.Args())
 	}
-	if *github != (*caches != "") || *github != (*cacheRef != "") {
-		return errors.New("-github, -caches and -cache-ref go together")
+	if *github != (*caches != "") || *github != (*cacheRef != "") || *github != (*defaultRef != "") {
+		return errors.New("-github, -caches, -cache-ref and -default-ref go together")
+	}
+	for _, ref := range []string{*cacheRef, *defaultRef} {
+		if *github && !fullRef(ref) {
+			return fmt.Errorf("%q is no full ref such as refs/heads/main", ref)
+		}
 	}
 	root, _, err := srcroot.Module(".")
 	if err != nil {
@@ -68,9 +74,15 @@ func run(args []string, stdout io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", *caches, err)
 	}
-	c := cfg.cachePlan(entries, *cacheRef)
+	c := cfg.cachePlan(entries, *cacheRef, *defaultRef)
 	p.Jobs = withFallbacks(p.Jobs, c.Fallbacks)
-	return writeGitHub(p, c.Stale)
+	return writeGitHub(p, c)
+}
+
+func fullRef(ref string) bool {
+	rest, ok := strings.CutPrefix(ref, "refs/")
+	kind, name, named := strings.Cut(rest, "/")
+	return ok && named && kind != "" && name != "" && !strings.HasSuffix(name, "/")
 }
 
 func load(root string) (Config, error) {
@@ -295,7 +307,7 @@ func writeGates(w io.Writer, cfg Config, r Runner, args []string) error {
 	return err
 }
 
-func writeGitHub(p Plan, stale []CacheEntry) error {
+func writeGitHub(p Plan, c CachePlan) error {
 	path := os.Getenv("GITHUB_OUTPUT")
 	if path == "" {
 		return errors.New("GITHUB_OUTPUT is not set")
@@ -304,7 +316,7 @@ func writeGitHub(p Plan, stale []CacheEntry) error {
 	for _, entry := range []struct {
 		key string
 		v   any
-	}{{"components", p.Components}, {"shells", p.Shells}, {"builds", p.Builds}, {"jobs", p.Jobs}, {"lanes", p.Lanes}, {"packages", p.Packages}, {"stale-caches", stale}} {
+	}{{"components", p.Components}, {"shells", p.Shells}, {"builds", p.Builds}, {"jobs", p.Jobs}, {"lanes", p.Lanes}, {"packages", p.Packages}, {"save-caches", c.Save}, {"stale-caches", c.Stale}} {
 		data, err := json.Marshal(entry.v)
 		if err != nil {
 			return fmt.Errorf("encode %s: %w", entry.key, err)

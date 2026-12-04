@@ -401,7 +401,33 @@ first runners. The jobs on the builds:
      every module, saves it and deletes the modules of an older `go.sum`
      (a Go job that saved it would hold only the modules its own packages
      need). Each job had saved the whole module cache, 496 MB unpacked,
-     about thirty times over.
+     about thirty times over. Only a run on the default branch saves or
+     deletes a cache: `ci/affected -cache-ref -default-ref` says so in the
+     plan's `save-caches`, and the plan job, the setup action's
+     `go-cache-save` and the package jobs follow it. Any other run restores
+     the default branch's entries and saves none: a pull request's ref,
+     `refs/pull/N/merge`, would hold a second full set of Go job caches,
+     9.3 GB at main's sizes, which only that pull request's later runs
+     could restore and nothing deletes once it closes, and the first such
+     save would carry the repository past the 10 GB and evict main's warm
+     entries. A branch's manual run and a release tag's package jobs are
+     the same: nothing restores their entries. A pull request from a fork
+     gets a read-only token, so it must neither save nor delete, and as a
+     pull request it does neither. A pull request that changes `go.sum`
+     finds no module entry, and each Go job downloads the modules it
+     imports. The Go job caches of one run on main alone came to 9.3 GB of
+     the 10 GB in run 47397345243, each a job's whole working set: the
+     90-minute trim dropped under 5% of any of them, and the golangci-lint
+     cache was 2 to 9 MB of each. Nearly all of it is compiled packages, a
+     race and a plain copy of each, and a quarter of those is DWARF that
+     nothing a job runs reads: lib's `build`, `vet`, `test`, `race` and `lint`
+     filled 1125 MB that saved as 174 MB, and 889 MB saving as 131 MB
+     without DWARF. The setup action therefore compiles with
+     `GOFLAGS=-gcflags=all=-dwarf=false`, which brings a run's Go job caches
+     to about 7 GB and leaves room for the old entries a regroup keeps as
+     fallbacks. zstd at level 9 rather than the cache action's 3 would save
+     another 9% for about twice the compression time at the end of every
+     job, which the ten minutes do not leave.
    - **package**: each packaged component's archive, `.deb` and `.rpm`, on
      the dev shells, for a component whose packages a change touches the
      inputs of: a path `package-inputs` names, `{component}` standing for

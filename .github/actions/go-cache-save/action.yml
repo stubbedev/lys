@@ -9,8 +9,12 @@ description: >-
   longer has, once no job restores them, so the repository's caches stay
   under the 10 GB GitHub keeps, past which it evicts whole entries and jobs
   start cold. The calling
-  workflow grants actions: write for that. The downloaded modules are not
-  the job's: the plan job saves them once for every Go job.
+  workflow grants actions: write for that. Only a run on the default branch
+  saves, as the setup action's go-cache-save output says: every other run,
+  a pull request's from a fork included, whose token cannot delete, restores
+  the default branch's caches and leaves no entry of its own to evict them.
+  The downloaded modules are not the job's: the plan job saves them once for
+  every Go job.
 
 inputs:
   path:

@@ -22,6 +22,7 @@ type CacheEntry struct {
 }
 
 type CachePlan struct {
+	Save      bool
 	Fallbacks map[string]string
 	Stale     []CacheEntry
 }
@@ -68,7 +69,7 @@ func (cfg Config) goJobIDs() map[string]goJobOf {
 	return ids
 }
 
-func (cfg Config) cachePlan(entries []CacheEntry, ref string) CachePlan {
+func (cfg Config) cachePlan(entries []CacheEntry, ref, defaultRef string) CachePlan {
 	var caches []jobCache
 	saved := map[string]bool{}
 	for _, e := range entries {
@@ -80,7 +81,7 @@ func (cfg Config) cachePlan(entries []CacheEntry, ref string) CachePlan {
 		saved[m[1]] = true
 	}
 	jobs := cfg.goJobIDs()
-	p := CachePlan{Fallbacks: map[string]string{}, Stale: []CacheEntry{}}
+	p := CachePlan{Save: ref == defaultRef, Fallbacks: map[string]string{}, Stale: []CacheEntry{}}
 	pinned := map[string]bool{}
 	for _, id := range slices.Sorted(maps.Keys(jobs)) {
 		if saved[id] {
@@ -99,6 +100,9 @@ func (cfg Config) cachePlan(entries []CacheEntry, ref string) CachePlan {
 			p.Fallbacks[id] = best.Key
 			pinned[best.Key] = true
 		}
+	}
+	if !p.Save {
+		return p
 	}
 	for _, c := range caches {
 		if _, current := jobs[c.job]; !current && c.Ref == ref && !pinned[c.Key] {

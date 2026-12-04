@@ -16,6 +16,10 @@ on:
         required: false
         type: number
         default: 256
+      save-caches:
+        description: Whether the run saves and deletes caches, the plan's save-caches; only a run on the default branch does, whose caches every later run restores.
+        required: true
+        type: boolean
 
 permissions:
   contents: read
@@ -45,6 +49,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           go-cache: ${{ !matrix.kvm && matrix.id || '' }}
           go-cache-fallback: ${{ matrix.go-cache-fallback }}
+          go-cache-save: ${{ inputs.save-caches }}
           substitute-only: true
           kvm: ${{ matrix.kvm }}
           userns: ${{ matrix.userns }}

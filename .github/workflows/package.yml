@@ -19,6 +19,10 @@ on:
         description: Let Nix only substitute, when a build job built the component's dev shell.
         type: boolean
         default: false
+      save-caches:
+        description: Whether the run saves and deletes caches, the plan's save-caches; only a run on the default branch does, whose caches every later run restores.
+        required: true
+        type: boolean
 
 permissions:
   contents: read
@@ -46,6 +50,7 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           go-cache: package-${{ inputs.component }}
+          go-cache-save: ${{ inputs.save-caches }}
           substitute-only: ${{ inputs.substitute-only }}
       - name: Build the binaries and the archive
         run: just in "${COMPONENT}" dist archive "${VERSION}"

@@ -31,6 +31,7 @@ jobs:
       jobs: ${{ steps.plan.outputs.jobs }}
       lanes: ${{ steps.plan.outputs.lanes }}
       packages: ${{ steps.plan.outputs.packages }}
+      save-caches: ${{ steps.plan.outputs.save-caches }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,33 +41,15 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - id: modules
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/go/pkg/mod/cache/download
-          key: gomod-${{ runner.os }}-${{ hashFiles('go.sum') }}
-          lookup-only: true
-      - name: Download every module once for the Go jobs, which restore them
-        if: steps.modules.outputs.cache-hit != 'true'
-        run: go mod download
-      - if: steps.modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/go/pkg/mod/cache/download
-          key: ${{ steps.modules.outputs.cache-primary-key }}
-      - name: Delete the modules of an older go.sum
-        if: steps.modules.outputs.cache-hit != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          KEY: ${{ steps.modules.outputs.cache-primary-key }}
-        run: .github/actions/go-cache-save/supersede "$KEY" "gomod-${RUNNER_OS}-" '^[0-9a-f]+$'
       - name: List the Go job caches this run can restore, its own ref's, its base branch's and the default branch's
+        id: caches
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
           default=$(gh api "repos/${GITHUB_REPOSITORY}" --jq .default_branch)
+          echo "default-ref=refs/heads/${default}" >> "$GITHUB_OUTPUT"
           declare -A refs=(["$GITHUB_REF"]=1 ["refs/heads/${default}"]=1)
           if [[ -n $BASE_REF ]]; then
             refs["refs/heads/${BASE_REF}"]=1
@@ -80,14 +63,36 @@ jobs:
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BASE: ${{ github.event.before }}
+          DEFAULT_REF: ${{ steps.caches.outputs.default-ref }}
         run: |
           set -euo pipefail
-          caches=(-github -caches "${RUNNER_TEMP}/caches.json" -cache-ref "$GITHUB_REF")
+          caches=(-github -caches "${RUNNER_TEMP}/caches.json" -cache-ref "$GITHUB_REF" -default-ref "$DEFAULT_REF")
           case "$EVENT" in
             pull_request) go run ./ci/affected "${caches[@]}" -base "$PR_BASE" ;;
             push) go run ./ci/affected "${caches[@]}" -base "$PUSH_BASE" ;;
             *) go run ./ci/affected "${caches[@]}" -all ;;
           esac
+      - id: modules
+        if: steps.plan.outputs.save-caches == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod/cache/download
+          key: gomod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          lookup-only: true
+      - name: Download every module once for the Go jobs, which restore them
+        if: steps.modules.conclusion == 'success' && steps.modules.outputs.cache-hit != 'true'
+        run: go mod download
+      - if: steps.modules.conclusion == 'success' && steps.modules.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod/cache/download
+          key: ${{ steps.modules.outputs.cache-primary-key }}
+      - name: Delete the modules of an older go.sum
+        if: steps.modules.conclusion == 'success' && steps.modules.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ steps.modules.outputs.cache-primary-key }}
+        run: .github/actions/go-cache-save/supersede "$KEY" "gomod-${RUNNER_OS}-" '^[0-9a-f]+$'
       - name: Delete the Go job caches of this ref that no job of ci/components.json saves or restores
         env:
           GH_TOKEN: ${{ github.token }}
@@ -132,6 +137,7 @@ jobs:
     with:
       build: ${{ toJSON(matrix.build) }}
       jobs: ${{ toJSON(matrix.jobs) }}
+      save-caches: ${{ needs.plan.outputs.save-caches == 'true' }}
     secrets:
       XILO_TOKEN: ${{ secrets.XILO_TOKEN }}
 
@@ -142,6 +148,7 @@ jobs:
     with:
       matrix: ${{ needs.plan.outputs.jobs }}
       max-parallel: 14
+      save-caches: ${{ needs.plan.outputs.save-caches == 'true' }}
 
   package:
     needs: [plan, shells]
@@ -156,6 +163,7 @@ jobs:
       version: 0~git${{ github.sha }}
       arches: '[{"runner": "ubuntu-latest", "arch": "x86_64", "deb": "amd64"}]'
       substitute-only: true
+      save-caches: ${{ needs.plan.outputs.save-caches == 'true' }}
 
   ci:
     needs: [plan, shells, build, lane, job, package]

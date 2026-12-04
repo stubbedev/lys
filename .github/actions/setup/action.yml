@@ -17,13 +17,17 @@ description: >-
   The job saves the Go build cache itself, with ./.github/actions/go-cache-save
   on the go-cache-path, go-cache-marked and go-cache-key outputs under
   if: always() && go-cache-save, so a job that failed or timed out still leaves
-  its compiled packages to the next run. Every run saves under a key of its
+  its compiled packages to the next run; only a run on the default branch
+  saves, as the plan's save-caches says. Every run saves under a key of its
   own, so the next run starts from this one's cache rather than from the first
   of the day, and saves only the entries this job used: the restore dates every
   build and lint cache entry two hours back, Go and golangci-lint date an entry
   they use to now when it is over an hour old, and the save drops what is still
   older than 90 minutes. Go reuses a test result only while nothing it depends
-  on changed; the weekly scheduled run reruns everything.
+  on changed; the weekly scheduled run reruns everything. Go compiles every
+  package without DWARF (GOFLAGS=-gcflags=all=-dwarf=false): nothing a job
+  runs reads it, the stack traces tests print come from the symbol table,
+  and the cache a job saves is a quarter smaller for it.
 
 inputs:
   github-token:
@@ -34,6 +38,12 @@ inputs:
     default: ""
   go-cache-fallback:
     description: The key of another job's Go build cache to restore when the job has saved none of its own, as the plan picks it; empty for none.
+    default: ""
+  go-cache-save:
+    description: >-
+      "true" when the run is to save its Go build cache, the plan's save-caches, which only a run on the
+      default branch is: every other run restores the default branch's caches and saves none. "false"
+      otherwise; required with go-cache.
     default: ""
   substitute-only:
     description: Let Nix only substitute, for a job that runs on the build stage's outputs.
@@ -56,8 +66,8 @@ outputs:
     description: The key to save the Go build cache under.
     value: ${{ steps.go-cache.outputs.cache-primary-key }}
   go-cache-save:
-    description: Whether the job is to save the Go build cache, "true" unless it restored that exact key.
-    value: ${{ inputs.go-cache != '' && steps.go-cache.outputs.cache-hit != 'true' }}
+    description: Whether the job is to save the Go build cache, "true" when go-cache-save is and it did not restore that exact key.
+    value: ${{ inputs.go-cache != '' && inputs.go-cache-save == 'true' && steps.go-cache.outputs.cache-hit != 'true' }}
 
 runs:
   using: composite
@@ -71,7 +81,13 @@ runs:
 
     - if: inputs.go-cache != ''
       shell: bash
+      env:
+        SAVE: ${{ inputs.go-cache-save }}
       run: |
+        if [[ $SAVE != true && $SAVE != false ]]; then
+          echo "setup: go-cache-save is \"${SAVE}\", not true or false" >&2
+          exit 1
+        fi
         if [[ ! -c /dev/udmabuf ]]; then
           echo "setup: $(uname -r) has no /dev/udmabuf" >&2
           exit 1
@@ -144,13 +160,16 @@ runs:
           fi
         done <<< "$MARKED"
 
-    - name: Reuse unchanged test results, apart from the weekly full run
+    - name: Compile without DWARF, and reuse unchanged test results apart from the weekly full run
       shell: bash
       env:
         EVENT: ${{ github.event_name }}
       run: |
-        if [ "$EVENT" = schedule ]; then
-          echo "GOFLAGS=-count=1" >> "$GITHUB_ENV"
+        set -euo pipefail
+        goflags=-gcflags=all=-dwarf=false
+        if [[ $EVENT == schedule ]]; then
+          goflags+=" -count=1"
         else
           echo "LYS_TEST_ARGS=" >> "$GITHUB_ENV"
         fi
+        echo "GOFLAGS=${goflags}" >> "$GITHUB_ENV"
