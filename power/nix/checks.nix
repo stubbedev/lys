@@ -43,6 +43,15 @@
       };
       usbWake = "battery";
     };
+    masked = eval {maskEmbeddedControllerGpe = true;};
+    otherSettings = eval {
+      enable = true;
+      autoBrightness.enable = true;
+      devicePower.policy = "off";
+      usbWake = "battery";
+    };
+    param = "acpi_mask_gpe=0x6E";
+    kernelParams = config: config.boot.kernelParams;
     environment = config: config.systemd.services.lys-power.environment;
     wants = nixos.systemd.services.lys-power.wantedBy;
     userWants = config: config.systemd.user.services.lys-power-brightness.wantedBy or [];
@@ -76,6 +85,12 @@
       ${fail ((environment nixos).LYS_POWER_DEVICE_POLICY != "battery" || (environment nixos).LYS_POWER_DEVICE_DENY != "") "the device power policy does not default to battery with nothing denied"}
       ${fail ((environment devices).LYS_POWER_DEVICE_POLICY != "off") "devicePower.policy does not reach LYS_POWER_DEVICE_POLICY"}
       ${fail ((environment devices).LYS_POWER_DEVICE_DENY != "usb:046d:c52b pci:8086:a840") "devicePower.deny does not reach LYS_POWER_DEVICE_DENY"}
+      ${fail (lib.elem param (kernelParams nixos)) "maskEmbeddedControllerGpe does not default to off: ${param} is on the kernel command line"}
+      ${fail nixos.services.lys-power.maskEmbeddedControllerGpe "maskEmbeddedControllerGpe does not default to off"}
+      ${fail (!lib.elem param (kernelParams masked)) "maskEmbeddedControllerGpe = true does not add ${param} to the kernel command line"}
+      ${fail (lib.count (p: p == param) (kernelParams masked) != 1) "maskEmbeddedControllerGpe = true adds ${param} ${toString (lib.count (p: p == param) (kernelParams masked))} times, not once"}
+      ${fail (lib.elem param (kernelParams otherSettings)) "other settings turn maskEmbeddedControllerGpe on, and ${param} reaches the kernel command line"}
+      ${fail otherSettings.services.lys-power.maskEmbeddedControllerGpe "other settings change maskEmbeddedControllerGpe's default to on"}
       ${fail ((environment nixos).LYS_POWER_USB_WAKE != "keep") "USB wake does not default to keep"}
       ${fail ((environment devices).LYS_POWER_USB_WAKE != "battery") "usbWake does not reach LYS_POWER_USB_WAKE"}
       user=${pkg}/lib/systemd/user/lys-power-brightness.service

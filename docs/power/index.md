@@ -393,6 +393,18 @@ built-in keyboard and touchpad behind them, and devices on fixed or
 undescribed ports keep theirs. The default, `keep`, leaves every device
 alone.
 
+Where the embedded controller's own GPE is what aborts the sleep, on NixOS
+`services.lys-power.maskEmbeddedControllerGpe = true;` puts
+`acpi_mask_gpe=0x6E` on the kernel command line: a suspend such a line cuts
+after three seconds then lasts its full length, and the idle loop stops
+re-requesting it. It costs the controller its interrupt, so its byte
+transactions fall back to the driver's polled path, which is slower per read,
+which is why it is off by default. Measure a machine before turning it on: it
+is the right switch only where the line carries no controller event at all,
+as on the machine this was measured on, whose GPE fired only transaction
+completions (no `0x84` query, no `_Qxx` evaluated), so nothing observable was
+lost there.
+
 ## Automatic brightness
 
 Automatic brightness sets the backlight from the light in the room. It is off
@@ -567,6 +579,7 @@ writing the same thresholds work against each other.
 | `services.lys-power.autoBrightness.enable` | `false` | Start the `lys-power-brightness` user service, [automatic brightness](#automatic-brightness), with every graphical session, and install the [attention check](#attention-aware-dimming). |
 | `services.lys-power.devicePower.policy` | `"battery"` | When idle devices power down, `"battery"`, `"always"` or `"off"`: see [device power](#device-power). |
 | `services.lys-power.devicePower.deny` | `[]` | Devices the device power policy never touches, such as `"usb:046d:c52b"`. |
+| `services.lys-power.maskEmbeddedControllerGpe` | `false` | Add `acpi_mask_gpe=0x6E` to the kernel command line, so the embedded controller's GPE stops aborting every suspend: see [wake sources](#wake-sources). |
 | `services.lys-power.usbWake` | `"keep"` | `"battery"` keeps removable USB devices from waking the machine on battery: see [wake sources](#wake-sources). |
 
 The module installs `lys-power`, its system unit, wanted by

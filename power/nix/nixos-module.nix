@@ -38,6 +38,29 @@ in {
       };
     };
 
+    maskEmbeddedControllerGpe = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Mask the ACPI embedded controller's own general purpose event line
+        with `acpi_mask_gpe=0x6E`, so a suspend that line aborts after three
+        seconds lasts its full length.
+
+        An embedded controller whose GPE fires continuously, and carries
+        `CAN_WAKE`, ends s2idle about three seconds in with `pm_wakeup_irq = 9`
+        while no wakeup source counts a wake. Masking that GPE is the
+        mitigation, and lys-wm then stops re-requesting the sleep the user is
+        still idle for.
+
+        It costs the controller's interrupt: its byte transactions fall back
+        to the driver's polled path, which is slower per read, which is why
+        this is off by default. On the machine this was measured on nothing
+        observable is lost, because no controller event ever fired there: no
+        `0x84` query was sent and no `_Qxx` method evaluated, so the line only
+        ever carried transaction completions.
+      '';
+    };
+
     usbWake = lib.mkOption {
       type = lib.types.enum ["keep" "battery"];
       default = "keep";
@@ -78,6 +101,9 @@ in {
           LYS_POWER_USB_WAKE = cfg.usbWake;
         };
       };
+    })
+    (lib.mkIf cfg.maskEmbeddedControllerGpe {
+      boot.kernelParams = ["acpi_mask_gpe=0x6E"];
     })
     (lib.mkIf cfg.autoBrightness.enable {
       environment.systemPackages = [cfg.package];
