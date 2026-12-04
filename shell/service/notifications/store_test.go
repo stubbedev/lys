@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 
@@ -578,9 +579,9 @@ func TestStoredOnlyEntriesCloseReplaceAndInvoke(t *testing.T) {
 	var invoked []uint32
 	svc.SetEmitter(func(signal string, args ...any) {
 		switch signal {
-		case Interface + ".NotificationClosed":
+		case fdnotify.Interface + ".NotificationClosed":
 			closed = append(closed, args[0].(uint32))
-		case Interface + ".ActionInvoked":
+		case fdnotify.Interface + ".ActionInvoked":
 			invoked = append(invoked, args[0].(uint32))
 		}
 	})
@@ -716,7 +717,7 @@ func TestServiceKeepsTheStoreInStep(t *testing.T) {
 func closedSignals(svc *Service) *[]uint32 {
 	var closed []uint32
 	svc.SetEmitter(func(signal string, args ...any) {
-		if signal == Interface+".NotificationClosed" {
+		if signal == fdnotify.Interface+".NotificationClosed" {
 			closed = append(closed, args[0].(uint32))
 		}
 	})

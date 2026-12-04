@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -26,11 +27,11 @@ func TestANotificationReachesTheDaemonOnTheSessionBus(t *testing.T) {
 	bus := dbustest.Start(t)
 	served := bus.Conn(t)
 	d := notificationDaemon{got: make(chan posted, 1)}
-	if err := served.Export(d, notificationsObject, notificationsName); err != nil {
+	if err := served.Export(d, fdnotify.Path, fdnotify.Interface); err != nil {
 		t.Fatal(err)
 	}
-	if reply, err := served.RequestName(notificationsName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
-		t.Fatalf("own %s: %v %v", notificationsName, reply, err)
+	if reply, err := served.RequestName(fdnotify.Interface, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		t.Fatalf("own %s: %v %v", fdnotify.Interface, reply, err)
 	}
 	bus.UseAsSessionBus(t)
 	if err := notify("Copied the selection"); err != nil {

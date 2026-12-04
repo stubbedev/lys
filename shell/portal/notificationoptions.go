@@ -15,10 +15,9 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
-
-	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 // replyPurpose is the button purpose of a messenger's reply button, which
@@ -66,9 +65,9 @@ func ringing(notification Vardict) bool {
 func (n *notifier) supportedOptions() Vardict {
 	ctx, cancel := context.WithTimeout(context.Background(), shellCallTimeout)
 	defer cancel()
-	var caps []string
-	if err := n.daemon().CallWithContext(ctx, notifications.Interface+".GetCapabilities", 0).Store(&caps); err != nil {
-		warnf("notification: daemon capabilities: %v; no category or button purpose is supported", err)
+	caps, err := fdnotify.Capabilities(ctx, n.conn)
+	if err != nil {
+		warnf("notification: %v; no category or button purpose is supported", err)
 	}
 	met := func(reqs []requirement) []string {
 		out := []string{}

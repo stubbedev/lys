@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 
@@ -107,7 +108,7 @@ func (f *fakeNotifyBus) Call(ctx context.Context, _ string, _ dbus.ObjectPath, m
 	}
 	f.mu.Unlock()
 	if method == "org.freedesktop.DBus.NameHasOwner" {
-		*ret.(*bool) = args[0] == "org.freedesktop.Notifications"
+		*ret.(*bool) = args[0] == fdnotify.Interface
 		return nil
 	}
 	f.mu.Lock()

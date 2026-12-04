@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
@@ -167,12 +168,6 @@ const (
 	portalAdd         = portalIface + ".AddNotification"
 	portalRemove      = portalIface + ".RemoveNotification"
 
-	classicName      = "org.freedesktop.Notifications"
-	classicPath      = dbus.ObjectPath("/org/freedesktop/Notifications")
-	classicIface     = "org.freedesktop.Notifications"
-	classicNotify    = classicIface + ".Notify"
-	classicCloseCall = classicIface + ".CloseNotification"
-
 	// callTimeout bounds every bus call; notifications are fire and
 	// forget, never worth hanging a caller for the godbus default 25s.
 	callTimeout = 3 * time.Second
@@ -240,7 +235,7 @@ func (n *Notifier) probe(bus Bus) transport {
 	for _, cand := range []struct {
 		name string
 		mode transport
-	}{{portalDesktopName, transportPortal}, {classicName, transportClassic}} {
+	}{{portalDesktopName, transportPortal}, {fdnotify.Interface, transportClassic}} {
 		ctx, cancel := context.WithTimeout(n.base, callTimeout)
 		var owned bool
 		err := bus.Call(ctx, "org.freedesktop.DBus", "/", "org.freedesktop.DBus.NameHasOwner", 0, &owned, cand.name)
@@ -261,21 +256,7 @@ type portalAction struct {
 	Action string `dbus:"action"`
 }
 
-type classicAction struct {
-	ID     uint32 `dbus:"id"`
-	Action string `dbus:"action_key"`
-}
-
-type classicClosed struct {
-	ID     uint32 `dbus:"id"`
-	Reason uint32 `dbus:"reason"`
-}
-
-var (
-	portalActionInvoked       = dbusx.NewSignal[portalAction](portalIface, "ActionInvoked")
-	classicActionInvoked      = dbusx.NewSignal[classicAction](classicIface, "ActionInvoked")
-	classicNotificationClosed = dbusx.NewSignal[classicClosed](classicIface, "NotificationClosed")
-)
+var portalActionInvoked = dbusx.NewSignal[portalAction](portalIface, "ActionInvoked")
 
 // subscribe routes the transport's ActionInvoked and NotificationClosed,
 // from the owner of its name alone, to the callbacks on one goroutine,
@@ -290,14 +271,14 @@ func (n *Notifier) subscribe(bus Bus, mode transport) (stop func() error) {
 		}),
 	}
 	if mode == transportClassic {
-		from, routes = dbusx.FromOwner(classicName), []dbusx.Route{
-			dbusx.On(classicActionInvoked, classicPath, func(a classicAction, _ dbus.Sequence) error {
+		from, routes = dbusx.FromOwner(fdnotify.Interface), []dbusx.Route{
+			dbusx.On(fdnotify.ActionInvoked, fdnotify.Path, func(a fdnotify.ActionInvocation, _ dbus.Sequence) error {
 				if known := n.classicID(a.ID); known != "" {
-					n.fireAction(known, a.Action)
+					n.fireAction(known, a.Key)
 				}
 				return nil
 			}),
-			dbusx.On(classicNotificationClosed, classicPath, func(c classicClosed, _ dbus.Sequence) error {
+			dbusx.On(fdnotify.NotificationClosed, fdnotify.Path, func(c fdnotify.Closure, _ dbus.Sequence) error {
 				if known := n.classicID(c.ID); known != "" {
 					n.fireClosed(known, CloseReason(min(c.Reason, uint32(ReasonUnspecified))))
 					n.forgetClassic(c.ID)
@@ -351,8 +332,7 @@ func (n *Notifier) send(id string, nf Notification) {
 		}
 	case transportClassic:
 		var classicID uint32
-		if err := bus.Call(ctx, classicName, classicPath, classicNotify, 0, &classicID, "lys-ui", uint32(0), nf.Icon,
-			nf.Title, nf.Body, classicActions(nf), classicHints(nf), classicTimeout(nf.Timeout)); err != nil {
+		if err := bus.Call(ctx, fdnotify.Interface, fdnotify.Path, fdnotify.NotifyMethod, 0, &classicID, classicMessage(nf).Args()...); err != nil {
 			logutil.L().Debug("notify: Notifications.Notify failed", "err", err)
 			return
 		}
@@ -383,7 +363,7 @@ func (n *Notifier) withdraw(id string) {
 	case mode == transportPortal:
 		err = bus.Call(ctx, portalDesktopName, portalPath, portalRemove, dbus.FlagNoReplyExpected, nil, id)
 	case mode == transportClassic && classic != 0:
-		err = bus.Call(ctx, classicName, classicPath, classicCloseCall, dbus.FlagNoReplyExpected, nil, classic)
+		err = bus.Call(ctx, fdnotify.Interface, fdnotify.Path, fdnotify.CloseMethod, dbus.FlagNoReplyExpected, nil, classic)
 	}
 	if err != nil {
 		logutil.L().Debug("notify: withdraw failed", "id", id, "err", err)

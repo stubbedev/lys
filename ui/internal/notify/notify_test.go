@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -82,7 +83,7 @@ func awaitMethod(t *testing.T, f *fakeBus, method string) {
 }
 
 func TestNotifyMakesNoBusCallOnTheCaller(t *testing.T) {
-	f := &fakeBus{owned: classicName, caller: goroutine(), release: make(chan struct{}), classic: 7}
+	f := &fakeBus{owned: fdnotify.Interface, caller: goroutine(), release: make(chan struct{}), classic: 7}
 	dials := 0
 	n := NewWithDial(func() (Bus, error) {
 		dials++
@@ -98,9 +99,9 @@ func TestNotifyMakesNoBusCallOnTheCaller(t *testing.T) {
 		t.Fatal("two notifications shared an id")
 	}
 	n.Close(id)
-	awaitMethod(t, f, classicNotify)
+	awaitMethod(t, f, fdnotify.NotifyMethod)
 	close(f.release)
-	awaitMethod(t, f, classicCloseCall)
+	awaitMethod(t, f, fdnotify.CloseMethod)
 	f.mu.Lock()
 	onCall := f.onCall
 	f.mu.Unlock()
@@ -113,12 +114,12 @@ func TestNotifyMakesNoBusCallOnTheCaller(t *testing.T) {
 }
 
 func TestCloseFollowsItsNotify(t *testing.T) {
-	f := &fakeBus{owned: classicName, classic: 42}
+	f := &fakeBus{owned: fdnotify.Interface, classic: 42}
 	n := NewWithDial(func() (Bus, error) { return f, nil })
 	defer n.Shutdown()
 	id := n.Notify(Notification{Title: "t"})
 	n.Close(id)
-	awaitMethod(t, f, classicCloseCall)
+	awaitMethod(t, f, fdnotify.CloseMethod)
 	if got := n.classicID(42); got != id {
 		t.Errorf("classic 42 maps to %q, want %q", got, id)
 	}

@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 
 	"github.com/stubbedev/lys/shell/internal/toplevels"
-	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 // fakeWindows is the compositor's window list; err makes it fail.
@@ -135,7 +135,7 @@ func TestNotifyBackgroundAsksTheUser(t *testing.T) {
 		done := notifyBackground(r)
 		call := waitNotify(t, d, i+1)
 		if call.appName != "org.app" || call.summary != "App is running in the background" || call.expire != 0 ||
-			!slices.Equal(call.actions, backgroundActions) || call.hints["desktop-entry"].Value() != "org.app" {
+			!slices.Equal(call.actions, []string{"forbid", "Forbid", "allow", "Allow", "allow-once", "Allow once"}) || call.hints["desktop-entry"].Value() != "org.app" {
 			t.Errorf("Notify = %+v", call)
 		}
 		select {
@@ -145,9 +145,9 @@ func TestNotifyBackgroundAsksTheUser(t *testing.T) {
 		}
 		id := d.next.Load()
 		if tc.signal == "ActionInvoked" {
-			_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".ActionInvoked", id, tc.key)
+			_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", id, tc.key)
 		} else {
-			_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".NotificationClosed", id, uint32(2))
+			_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".NotificationClosed", id, uint32(2))
 		}
 		got := <-done
 		if res, _ := got[1].(map[string]dbus.Variant); got[2] != nil || got[0] != ResponseSuccess || res["result"].Value() != tc.want {
@@ -157,7 +157,7 @@ func TestNotifyBackgroundAsksTheUser(t *testing.T) {
 	// Another notification's action answers nothing.
 	done := notifyBackground(r)
 	waitNotify(t, d, 5)
-	_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".ActionInvoked", d.next.Load()+7, "allow")
+	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", d.next.Load()+7, "allow")
 	select {
 	case got := <-done:
 		t.Fatalf("another notification's action answered %v", got)

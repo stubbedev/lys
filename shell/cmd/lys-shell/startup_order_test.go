@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/sockdir"
@@ -32,7 +33,6 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc"
 
 	"github.com/stubbedev/lys/shell/service/mango"
-	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/sharepreview"
 	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/shell/service/sni"
@@ -423,7 +423,7 @@ func unplugEveryOutput(t *testing.T) {
 	}
 }
 
-var shellServices = []string{notifications.Interface, filechooser.ServiceName, sni.WatcherName, shellipc.ServiceName}
+var shellServices = []string{fdnotify.Interface, filechooser.ServiceName, sni.WatcherName, shellipc.ServiceName}
 
 func serviceOwners(bus *dbus.Conn) (map[string]string, error) {
 	owners := make(map[string]string, len(shellServices))

@@ -15,12 +15,12 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	login1 "github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 
-	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 )
 
@@ -77,10 +77,10 @@ func serveNotifyd(t *testing.T, r *rig) *fakeNotifyd {
 	t.Helper()
 	f := &fakeNotifyd{conn: r.bus.Conn(t)}
 	f.next.Store(40)
-	if err := f.conn.Export(f, notifications.ObjPath, notifications.Interface); err != nil {
+	if err := f.conn.Export(f, fdnotify.Path, fdnotify.Interface); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.conn.RequestName(notifications.Interface, dbus.NameFlagDoNotQueue); err != nil {
+	if _, err := f.conn.RequestName(fdnotify.Interface, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -133,8 +133,8 @@ func TestNotificationShowsAndForwardsActions(t *testing.T) {
 
 	// A body click reaches the app as its default action and target; a
 	// press on a notification the portal did not create does not.
-	_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".ActionInvoked", uint32(99), "default")
-	_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".ActionInvoked", uint32(41), "default")
+	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", uint32(99), "default")
+	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", uint32(41), "default")
 	body := nextActionInvoked(t, r)
 	if body[0] != "org.app" || body[1] != "n1" || body[2] != "app.open" {
 		t.Fatalf("ActionInvoked = %v", body)
@@ -142,7 +142,7 @@ func TestNotificationShowsAndForwardsActions(t *testing.T) {
 	if params := body[3].([]dbus.Variant); len(params) != 1 || params[0].Value() != "inbox" {
 		t.Errorf("default parameter = %v, want the target", params)
 	}
-	_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".ActionInvoked", uint32(41), "button-0")
+	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", uint32(41), "button-0")
 	body = nextActionInvoked(t, r)
 	if body[2] != "app.reply" || body[3].([]dbus.Variant)[0].Value() != uint32(7) {
 		t.Errorf("button ActionInvoked = %v", body)
@@ -151,16 +151,16 @@ func TestNotificationShowsAndForwardsActions(t *testing.T) {
 	// The press's activation token, announced just before, follows the
 	// target as the platform-data; it serves that one press, and a
 	// token for another notification serves none of this one's.
-	_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".ActivationToken", uint32(41), "tok-1")
-	_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".ActionInvoked", uint32(41), "button-0")
+	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActivationToken", uint32(41), "tok-1")
+	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", uint32(41), "button-0")
 	body = nextActionInvoked(t, r)
 	params := body[3].([]dbus.Variant)
 	platform, _ := params[len(params)-1].Value().(map[string]dbus.Variant)
 	if len(params) != 2 || params[0].Value() != uint32(7) || platform["activation-token"].Value() != "tok-1" {
 		t.Errorf("ActionInvoked with a token = %v", body)
 	}
-	_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".ActivationToken", uint32(99), "tok-other")
-	_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".ActionInvoked", uint32(41), "default")
+	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActivationToken", uint32(99), "tok-other")
+	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", uint32(41), "default")
 	if params := nextActionInvoked(t, r)[3].([]dbus.Variant); len(params) != 1 || params[0].Value() != "inbox" {
 		t.Errorf("a press without its own token = %v, want the target alone", params)
 	}
@@ -214,7 +214,7 @@ func TestNotificationClosedByTheDaemonIsForgotten(t *testing.T) {
 	if err := r.obj.Call(notificationAdd, 0, "org.app", "n1", Vardict{}).Err; err != nil {
 		t.Fatal(err)
 	}
-	_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".NotificationClosed", uint32(41), uint32(2))
+	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".NotificationClosed", uint32(41), uint32(2))
 	waittest.Until(t, func() bool {
 		r.backend.notifier.mu.Lock()
 		defer r.backend.notifier.mu.Unlock()

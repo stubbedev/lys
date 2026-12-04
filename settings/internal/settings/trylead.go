@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -38,13 +39,7 @@ func runCommand(ctx context.Context, program string, args ...string) error {
 	return nil
 }
 
-const (
-	notificationsName      = "org.freedesktop.Notifications"
-	notificationsPath      = "/org/freedesktop/Notifications"
-	notificationsNotify    = notificationsName + ".Notify"
-	testNotificationIcon   = "ld-bell-symbolic"
-	serverDefaultExpiresIn = int32(-1)
-)
+const testNotificationIcon = "ld-bell-symbolic"
 
 func sendNotification(summary, body string) error {
 	conn, err := dbus.ConnectSessionBus()
@@ -54,12 +49,8 @@ func sendNotification(summary, body string) error {
 	defer func() { _ = conn.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
 	defer cancel()
-	call := conn.Object(notificationsName, notificationsPath).CallWithContext(ctx, notificationsNotify, 0,
-		notificationSender(), uint32(0), testNotificationIcon, summary, body, []string{}, map[string]dbus.Variant{}, serverDefaultExpiresIn)
-	if call.Err != nil {
-		return fmt.Errorf("send a notification: %w", call.Err)
-	}
-	return nil
+	_, err = fdnotify.Notify(ctx, conn, fdnotify.Message{AppName: notificationSender(), AppIcon: testNotificationIcon, Summary: summary, Body: body})
+	return err
 }
 
 type shellToast struct {

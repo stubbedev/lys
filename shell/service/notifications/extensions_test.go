@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -26,7 +27,7 @@ func TestTheServerAdvertisesHyperlinksAndInlineReply(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = server.Release() })
 	var caps []string
-	if err := bus.Conn(t).Object(Interface, ObjPath).Call(Interface+".GetCapabilities", 0).Store(&caps); err != nil {
+	if err := bus.Conn(t).Object(fdnotify.Interface, fdnotify.Path).Call(fdnotify.Interface+".GetCapabilities", 0).Store(&caps); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"body-hyperlinks", "inline-reply"} {
@@ -105,13 +106,13 @@ func TestAReplyIsSentAsNotificationRepliedToARealClient(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = server.Release() })
 	client := bus.Conn(t)
-	signals, _ := dbusxtest.Signals(t, client, 8, dbus.WithMatchInterface(Interface))
-	obj := client.Object(Interface, ObjPath)
+	signals, _ := dbusxtest.Signals(t, client, 8, dbus.WithMatchInterface(fdnotify.Interface))
+	obj := client.Object(fdnotify.Interface, fdnotify.Path)
 	var chat, plain uint32
-	if err := obj.Call(Interface+".Notify", 0, "chat", uint32(0), "", "Ada", "lunch?", []string{InlineReplyActionID, "Reply"}, hint("x-kde-reply-placeholder-text", "Reply to Ada"), int32(-1)).Store(&chat); err != nil {
+	if err := obj.Call(fdnotify.Interface+".Notify", 0, "chat", uint32(0), "", "Ada", "lunch?", []string{InlineReplyActionID, "Reply"}, hint("x-kde-reply-placeholder-text", "Reply to Ada"), int32(-1)).Store(&chat); err != nil {
 		t.Fatal(err)
 	}
-	if err := obj.Call(Interface+".Notify", 0, "mail", uint32(0), "", "New mail", "", []string{}, map[string]dbus.Variant{}, int32(-1)).Store(&plain); err != nil {
+	if err := obj.Call(fdnotify.Interface+".Notify", 0, "mail", uint32(0), "", "New mail", "", []string{}, map[string]dbus.Variant{}, int32(-1)).Store(&plain); err != nil {
 		t.Fatal(err)
 	}
 	if svc.Reply(plain, "hi") {
@@ -123,12 +124,12 @@ func TestAReplyIsSentAsNotificationRepliedToARealClient(t *testing.T) {
 	var got []string
 	for len(got) < 2 {
 		switch sig := waittest.For(t, signals, "the reply and close signals"); sig.Name {
-		case Interface + ".NotificationReplied":
+		case fdnotify.Interface + ".NotificationReplied":
 			if sig.Body[0] != chat || sig.Body[1] != "hi" {
 				t.Errorf("NotificationReplied%v", sig.Body)
 			}
 			got = append(got, "replied")
-		case Interface + ".NotificationClosed":
+		case fdnotify.Interface + ".NotificationClosed":
 			if sig.Body[0] != chat || sig.Body[1] != uint32(Dismissed) {
 				t.Errorf("NotificationClosed%v", sig.Body)
 			}

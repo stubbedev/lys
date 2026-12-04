@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -802,7 +803,7 @@ func TestClearAllDoesNotWaitForTheBus(t *testing.T) {
 	var closed sync.Map
 	s.svc.SetEmitter(func(signal string, args ...any) {
 		<-release
-		if signal == notifications.Interface+".NotificationClosed" {
+		if signal == fdnotify.Interface+".NotificationClosed" {
 			closed.Store(args[0], true)
 		}
 	})
@@ -965,7 +966,7 @@ type signals struct {
 func (s *signals) emit(member string, args ...any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.seen = append(s.seen, strings.TrimPrefix(member, notifications.Interface+".")+fmt.Sprint(args...))
+	s.seen = append(s.seen, strings.TrimPrefix(member, fdnotify.Interface+".")+fmt.Sprint(args...))
 }
 
 func (s *signals) count(prefix string) int {

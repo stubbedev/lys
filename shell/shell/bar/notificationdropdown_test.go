@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -542,7 +543,7 @@ func TestNotificationItemActionCarriesItsToken(t *testing.T) {
 	var seen []string
 	svc.SetEmitter(func(member string, args ...any) {
 		if !strings.HasSuffix(member, ".NotificationClosed") {
-			seen = append(seen, strings.TrimPrefix(member, notifications.Interface+".")+fmt.Sprint(args...))
+			seen = append(seen, strings.TrimPrefix(member, fdnotify.Interface+".")+fmt.Sprint(args...))
 		}
 	})
 	first := svc.Notify("chat", 0, "", "Ping", "", []string{"reply", "Reply"}, 0)

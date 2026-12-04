@@ -60,35 +60,40 @@ func TestPortalDict(t *testing.T) {
 	}
 }
 
-// buttons, ok := full["buttons"].Value().([]any) is asserted below
-// directly; this type alias is no longer needed.
-
-// TestClassicWire pins the classic tuple: the flat action pair list
-// with default first, the urgency hint byte, and the timeout mapping.
+// TestClassicWire pins the classic tuple: lys-ui as the app, the flat
+// action pair list with default first, the urgency hint byte, and the
+// timeout as the spec maps it: 0 for the server default is -1, and a
+// negative one, never, is 0.
 func TestClassicWire(t *testing.T) {
 	nf := Notification{
+		Title:         "Upload failed",
+		Body:          "disk full",
+		Icon:          "dialog-error",
 		Actions:       []Action{{Key: "retry", Label: "Retry"}},
 		DefaultAction: Action{Key: "open", Label: "Show"},
 		HasDefault:    true,
 		Priority:      Low,
 	}
-	if got := classicActions(nf); strings.Join(got, "|") != "default|Show|retry|Retry" {
+	args := classicMessage(nf).Args()
+	if args[0] != "lys-ui" || args[1] != uint32(0) || args[2] != "dialog-error" || args[3] != "Upload failed" || args[4] != "disk full" {
+		t.Errorf("Notify args = %v", args)
+	}
+	if got := args[5].([]string); strings.Join(got, "|") != "default|Show|retry|Retry" {
 		t.Errorf("actions = %v", got)
 	}
-	if got := classicHints(nf)["urgency"].Value(); got != byte(0) {
+	if got := args[6].(map[string]dbus.Variant)["urgency"].Value(); got != byte(0) {
 		t.Errorf("low urgency hint = %v", got)
 	}
-	if got := classicHints(Notification{Priority: Critical})["urgency"].Value(); got != byte(2) {
+	if got := classicMessage(Notification{Priority: Critical}).Args()[6].(map[string]dbus.Variant)["urgency"].Value(); got != byte(2) {
 		t.Errorf("critical urgency hint = %v", got)
 	}
-	if got := classicTimeout(0); got != 0 {
-		t.Errorf("zero timeout = %d, want the server default", got)
-	}
-	if got := classicTimeout(-1); got != -1 {
-		t.Errorf("negative timeout = %d, want never", got)
-	}
-	if got := classicTimeout(1500 * time.Millisecond); got != 1500 {
-		t.Errorf("1500ms timeout = %d", got)
+	for _, c := range []struct {
+		timeout time.Duration
+		want    int32
+	}{{0, -1}, {-1, 0}, {1500 * time.Millisecond, 1500}} {
+		if got := classicMessage(Notification{Timeout: c.timeout}).Args()[7]; got != c.want {
+			t.Errorf("timeout %v = %v, want %d", c.timeout, got, c.want)
+		}
 	}
 }
 

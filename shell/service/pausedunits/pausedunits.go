@@ -32,7 +32,6 @@ const (
 const (
 	appName = "lys-shell"
 	icon    = "ld-circle-pause-symbolic"
-	expiry  = -time.Millisecond
 )
 
 // Monitor is the state lys-power publishes, as much of it as the user
@@ -179,7 +178,7 @@ func (m *Monitor) ask(ctx context.Context, n Notifier, units []pause.Unit) {
 		{Key: ActionResume, Label: i18n.T("battery-paused-resume")},
 		{Key: ActionKeep, Label: i18n.T("battery-paused-keep")},
 	}
-	key, pressed, err := n.Ask(ctx, appName, i18n.T("battery-paused"), i18n.T("battery-paused-body", i18n.Str("units", strings.Join(names, ", "))), icon, actions, expiry)
+	key, pressed, err := n.Ask(ctx, appName, i18n.T("battery-paused"), i18n.T("battery-paused-body", i18n.Str("units", strings.Join(names, ", "))), icon, actions, 0)
 	if err != nil {
 		log.Printf("paused units: tell of %v: %v", names, err)
 		return

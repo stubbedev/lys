@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -30,10 +31,10 @@ func TestSendDeliversToTheDaemon(t *testing.T) {
 	bus := dbustest.Start(t)
 	daemonConn := bus.Conn(t)
 	daemon := &fakeDaemon{}
-	if err := daemonConn.Export(daemon, path, busName); err != nil {
+	if err := daemonConn.Export(daemon, fdnotify.Path, fdnotify.Interface); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := daemonConn.RequestName(busName, dbus.NameFlagDoNotQueue); err != nil {
+	if _, err := daemonConn.RequestName(fdnotify.Interface, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
 
@@ -65,10 +66,10 @@ func TestSendCarriesTheIconAsImagePathOnlyWhenSet(t *testing.T) {
 	bus := dbustest.Start(t)
 	daemonConn := bus.Conn(t)
 	daemon := &fakeDaemon{}
-	if err := daemonConn.Export(daemon, path, busName); err != nil {
+	if err := daemonConn.Export(daemon, fdnotify.Path, fdnotify.Interface); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := daemonConn.RequestName(busName, dbus.NameFlagDoNotQueue); err != nil {
+	if _, err := daemonConn.RequestName(fdnotify.Interface, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
 	sender := NewSender(bus.Conn(t))
@@ -91,10 +92,10 @@ func TestSendCriticalCarriesTheCriticalUrgencyAndSendDoesNot(t *testing.T) {
 	bus := dbustest.Start(t)
 	daemonConn := bus.Conn(t)
 	daemon := &fakeDaemon{}
-	if err := daemonConn.Export(daemon, path, busName); err != nil {
+	if err := daemonConn.Export(daemon, fdnotify.Path, fdnotify.Interface); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := daemonConn.RequestName(busName, dbus.NameFlagDoNotQueue); err != nil {
+	if _, err := daemonConn.RequestName(fdnotify.Interface, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
 	sender := NewSender(bus.Conn(t))

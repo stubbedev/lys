@@ -11,10 +11,9 @@ import (
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/desktop/portal/permissions/permstoretest"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
-
-	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 const hostRegistry = "org.freedesktop.host.portal.Registry"
@@ -156,7 +155,7 @@ func TestFrontendReminderRevokeDeletesTheToken(t *testing.T) {
 	session, done = p.share(t, token)
 	closed, _ := dbusxtest.Signals(t, p.front.conn, 4, dbus.WithMatchObjectPath(session), dbus.WithMatchMember("Closed"))
 	waitNotify(t, p.notify, 1)
-	_ = p.notify.conn.Emit(notifications.ObjPath, notifications.Interface+".ActionInvoked", p.notify.next.Load(), reminderRevoke)
+	_ = p.notify.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", p.notify.next.Load(), reminderRevoke)
 	if code, again := started(t, done); code != ResponseCancelled || again != "" {
 		t.Fatalf("Revoke: Start = %d, token %q; want cancelled with none", code, again)
 	}

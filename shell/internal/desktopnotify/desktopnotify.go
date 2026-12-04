@@ -9,15 +9,8 @@ import (
 	"log"
 	"time"
 
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
-	"github.com/stubbedev/lys/shell/service/notifications"
-)
-
-const (
-	busName = notifications.Interface
-	path    = notifications.ObjPath
-	method  = busName + ".Notify"
 )
 
 // Sender delivers notifications on one bus connection.
@@ -46,16 +39,11 @@ func (s *Sender) SendCritical(ctx context.Context, appName, summary, body, appIc
 }
 
 func (s *Sender) send(ctx context.Context, appName, summary, body, appIcon string, hints map[string]dbus.Variant) (uint32, error) {
-	var id uint32
-	call := s.conn.Object(busName, path).CallWithContext(ctx, method, 0,
-		appName, uint32(0), appIcon, summary, body, []string{}, hints, int32(-1))
-	if call.Err != nil {
-		return 0, fmt.Errorf("desktopnotify: Notify: %w", call.Err)
+	p, err := fdnotify.Notify(ctx, s.conn, fdnotify.Message{AppName: appName, AppIcon: appIcon, Summary: summary, Body: body, Hints: hints})
+	if err != nil {
+		return 0, fmt.Errorf("desktopnotify: %w", err)
 	}
-	if err := call.Store(&id); err != nil {
-		return 0, fmt.Errorf("desktopnotify: Notify reply: %w", err)
-	}
-	return id, nil
+	return p.ID, nil
 }
 
 // sendTimeout bounds Notify's fire-and-forget delivery.

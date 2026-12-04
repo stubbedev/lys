@@ -4,6 +4,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/shell/internal/toplevels"
@@ -26,10 +27,10 @@ const (
 	backgroundAllowOnce uint32 = 2
 )
 
-// The actions the background notification offers, [key, label, ...],
+// The actions the background notification offers
 // and the result each key stands for.
 var (
-	backgroundActions = []string{"forbid", "Forbid", "allow", "Allow", "allow-once", "Allow once"}
+	backgroundActions = []fdnotify.Action{{Key: "forbid", Label: "Forbid"}, {Key: "allow", Label: "Allow"}, {Key: "allow-once", Label: "Allow once"}}
 	backgroundResults = map[string]uint32{"forbid": backgroundForbid, "allow": backgroundAllow, "allow-once": backgroundAllowOnce}
 )
 

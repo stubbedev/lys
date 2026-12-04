@@ -1,9 +1,7 @@
 package notify
 
 import (
-	"time"
-
-	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -36,8 +34,8 @@ func portalDict(nf Notification) map[string]dbus.Variant {
 	if nf.Icon != "" {
 		d["icon"] = dbus.MakeVariant(dbus.MakeVariant(nf.Icon))
 	}
-	if ms := classicTimeout(nf.Timeout); ms != 0 {
-		d["timeout"] = dbus.MakeVariant(ms)
+	if nf.Timeout != 0 {
+		d["timeout"] = dbus.MakeVariant(fdnotify.ExpireTimeout(nf.Timeout))
 	}
 	if nf.HasDefault {
 		d["default-action"] = dbus.MakeVariant(nf.DefaultAction.Key)
@@ -58,35 +56,25 @@ func portalDict(nf Notification) map[string]dbus.Variant {
 	return d
 }
 
-// classicActions builds the flat [key, label, ...] action pair list.
-func classicActions(nf Notification) []string {
-	actions := make([]string, 0, 2*len(nf.Actions)+2)
+// classicMessage is nf as the classic spec's Notify, sent as lys-ui:
+// the default action first under the spec's "default" key, the urgency
+// hint, and the timeout as the spec maps it.
+func classicMessage(nf Notification) fdnotify.Message {
+	actions := make([]fdnotify.Action, 0, len(nf.Actions)+1)
 	if nf.HasDefault {
-		actions = append(actions, "default", nf.DefaultAction.Label)
+		actions = append(actions, fdnotify.Action{Key: "default", Label: nf.DefaultAction.Label})
 	}
 	for _, a := range nf.Actions {
-		actions = append(actions, a.Key, a.Label)
+		actions = append(actions, fdnotify.Action{Key: a.Key, Label: a.Label})
 	}
-	return actions
-}
-
-// classicHints builds the hints dict; urgency rides along.
-func classicHints(nf Notification) map[string]dbus.Variant {
-	return map[string]dbus.Variant{
-		"urgency": dbus.MakeVariant(classicUrgency[nf.Priority]),
-	}
-}
-
-// classicTimeout maps the duration to the spec's expire_timeout: 0 is
-// the server default, -1 never expires.
-func classicTimeout(d time.Duration) int32 {
-	switch {
-	case d == 0:
-		return 0
-	case d < 0:
-		return -1
-	default:
-		return intconv.Clamp[int32](d.Milliseconds())
+	return fdnotify.Message{
+		AppName: "lys-ui",
+		AppIcon: nf.Icon,
+		Summary: nf.Title,
+		Body:    nf.Body,
+		Actions: actions,
+		Hints:   map[string]dbus.Variant{"urgency": dbus.MakeVariant(classicUrgency[nf.Priority])},
+		Timeout: nf.Timeout,
 	}
 }
 

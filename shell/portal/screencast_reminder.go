@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/settingspage"
+	"github.com/stubbedev/lys/lib/fdnotify"
 )
 
 // persistPermanent is persist_mode 2: the grant outlives the app, kept
@@ -24,7 +25,7 @@ const (
 	reminderSettings = "settings"
 )
 
-var reminderActions = []string{reminderKeep, "Keep", reminderRevoke, "Revoke", reminderSettings, "Open Settings"}
+var reminderActions = []fdnotify.Action{{Key: reminderKeep, Label: "Keep"}, {Key: reminderRevoke, Label: "Revoke"}, {Key: reminderSettings, Label: "Open Settings"}}
 
 // castReminder asks again whether an app may keep sharing the screen
 // without asking, once its persistent grant is days old.
@@ -34,7 +35,7 @@ type castReminder struct {
 	now  func() time.Time
 	// ask shows a notification and waits for the action picked, "" for
 	// none (notifier.ask; a fake daemon in tests).
-	ask func(ctx context.Context, appID, title, body string, actions []string) (string, error)
+	ask func(ctx context.Context, appID, title, body string, actions []fdnotify.Action) (string, error)
 	// openSettings opens lys-settings on its Privacy page.
 	openSettings func() error
 }

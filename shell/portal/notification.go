@@ -12,9 +12,11 @@ import (
 	"strconv"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -90,8 +92,14 @@ func (n *notifier) iface() dbusx.Interface {
 	}
 }
 
-func (n *notifier) daemon() dbus.BusObject {
-	return n.conn.Object(notifications.Interface, notifications.ObjPath)
+// neverExpires keeps a notification up until the user acts on it.
+const neverExpires = -time.Nanosecond
+
+// close withdraws the daemon's notification daemonID.
+func (n *notifier) close(daemonID uint32) error {
+	ctx, cancel := context.WithTimeout(context.Background(), shellCallTimeout)
+	defer cancel()
+	return fdnotify.Close(ctx, n.conn, daemonID)
 }
 
 // forget drops a daemon notification from both maps.
@@ -113,12 +121,12 @@ func (n *notifier) forget(daemonID uint32) {
 // this portal created, and forgets them when the daemon closes them;
 // the returned func stops it.
 func (n *notifier) forward() (stop func(), err error) {
-	watch, err := dbusx.WatchSignals(context.Background(), n.conn, dbusx.FromOwner(notifications.Interface),
+	watch, err := dbusx.WatchSignals(context.Background(), n.conn, dbusx.FromOwner(fdnotify.Interface),
 		func(err error) { warnf("notification: %v", err) },
-		dbusx.On(notifications.ActivationToken, notifications.ObjPath, n.activationToken),
-		dbusx.On(notifications.ActionInvoked, notifications.ObjPath, n.actionInvoked),
-		dbusx.On(notifications.NotificationReplied, notifications.ObjPath, n.replied),
-		dbusx.On(notifications.NotificationClosed, notifications.ObjPath, n.closed))
+		dbusx.On(fdnotify.ActivationToken, fdnotify.Path, n.activationToken),
+		dbusx.On(fdnotify.ActionInvoked, fdnotify.Path, n.actionInvoked),
+		dbusx.On(notifications.NotificationReplied, fdnotify.Path, n.replied),
+		dbusx.On(fdnotify.NotificationClosed, fdnotify.Path, n.closed))
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +139,7 @@ func (n *notifier) forward() (stop func(), err error) {
 	}, nil
 }
 
-func (n *notifier) activationToken(grant notifications.TokenGrant, _ dbus.Sequence) error {
+func (n *notifier) activationToken(grant fdnotify.TokenGrant, _ dbus.Sequence) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if _, ok := n.byDaemon[grant.ID]; ok && grant.Token != "" {
@@ -140,7 +148,7 @@ func (n *notifier) activationToken(grant notifications.TokenGrant, _ dbus.Sequen
 	return nil
 }
 
-func (n *notifier) actionInvoked(invoked notifications.ActionInvocation, _ dbus.Sequence) error {
+func (n *notifier) actionInvoked(invoked fdnotify.ActionInvocation, _ dbus.Sequence) error {
 	id, key := invoked.ID, invoked.Key
 	n.mu.Lock()
 	token := n.tokens[id]
@@ -178,7 +186,7 @@ func (n *notifier) replied(reply notifications.InlineReply, _ dbus.Sequence) err
 	return nil
 }
 
-func (n *notifier) closed(closure notifications.Closure, _ dbus.Sequence) error {
+func (n *notifier) closed(closure fdnotify.Closure, _ dbus.Sequence) error {
 	n.answer(closure.ID, "")
 	n.forget(closure.ID)
 	return nil
@@ -197,11 +205,10 @@ func (n *notifier) answer(id uint32, key string) bool {
 	return ok
 }
 
-// ask shows a persistent notification for appID offering actions
-// ([key, label, ...]) and waits for the user: the key of the action
-// they pick, "" when the notification closes unanswered. When ctx ends
+// ask shows a persistent notification for appID offering actions and
+// waits for the user: the key of the action they pick, "" when the notification closes unanswered. When ctx ends
 // first the notification is withdrawn and ctx's error returned.
-func (n *notifier) ask(ctx context.Context, appID, title, body string, actions []string) (string, error) {
+func (n *notifier) ask(ctx context.Context, appID, title, body string, actions []fdnotify.Action) (string, error) {
 	if !n.listening.Load() {
 		return "", errors.New("not subscribed to the notification daemon's signals")
 	}
@@ -209,18 +216,18 @@ func (n *notifier) ask(ctx context.Context, appID, title, body string, actions [
 	notifyCtx, cancel := context.WithTimeout(ctx, shellCallTimeout)
 	defer cancel()
 	hints := map[string]dbus.Variant{"desktop-entry": dbus.MakeVariant(appID)}
-	var id uint32
 	// The lock spans the call so the answer cannot arrive before the
 	// ask is registered under its id.
 	n.mu.Lock()
-	err := n.daemon().CallWithContext(notifyCtx, notifications.Interface+".Notify", 0,
-		appID, uint32(0), "", title, body, actions, hints, int32(0)).Store(&id)
+	posted, err := fdnotify.Notify(notifyCtx, n.conn, fdnotify.Message{
+		AppName: appID, Summary: title, Body: body, Actions: actions, Hints: hints, Timeout: neverExpires,
+	})
 	if err == nil {
-		n.asks[id] = answer
+		n.asks[posted.ID] = answer
 	}
 	n.mu.Unlock()
 	if err != nil {
-		return "", fmt.Errorf("show the notification: %w", err)
+		return "", err
 	}
 	select {
 	case key := <-answer:
@@ -228,12 +235,10 @@ func (n *notifier) ask(ctx context.Context, appID, title, body string, actions [
 	case <-ctx.Done():
 	}
 	n.mu.Lock()
-	delete(n.asks, id)
+	delete(n.asks, posted.ID)
 	n.mu.Unlock()
-	closeCtx, cancelClose := context.WithTimeout(context.Background(), shellCallTimeout)
-	defer cancelClose()
-	if err := n.daemon().CallWithContext(closeCtx, notifications.Interface+".CloseNotification", 0, id).Err; err != nil {
-		warnf("notification: withdrawing %d: %v", id, err)
+	if err := n.close(posted.ID); err != nil {
+		warnf("notification: %v", err)
 	}
 	return "", ctx.Err()
 }
@@ -252,24 +257,27 @@ func (o notificationObject) AddNotification(appID, id string, notification Vardi
 	replaces := o.n.byKey[key]
 	o.n.mu.Unlock()
 	if replaces != 0 && slices.Contains(stringList(notification, "display-hint"), "show-as-new") {
-		if err := o.n.daemon().Call(notifications.Interface+".CloseNotification", 0, replaces).Err; err != nil {
-			warnf("notification: closing %d for show-as-new: %v", replaces, err)
+		if err := o.n.close(replaces); err != nil {
+			warnf("notification: show-as-new: %v", err)
 		}
 		o.n.forget(replaces)
 		replaces = 0
 	}
-	expire := int32(-1)
+	var expire time.Duration
 	if slices.Contains(stringList(notification, "display-hint"), "persistent") || ringing(notification) {
-		expire = 0
+		expire = neverExpires
 	}
-	var daemonID uint32
-	err := o.n.daemon().CallWithContext(context.Background(), notifications.Interface+".Notify", 0,
-		appID, replaces, notificationIcon(notification), stringOr(notification, "title", appID),
-		notificationBody(notification), buttons.labels, hints, expire,
-	).Store(&daemonID)
+	ctx, cancel := context.WithTimeout(context.Background(), shellCallTimeout)
+	defer cancel()
+	posted, err := fdnotify.Notify(ctx, o.n.conn, fdnotify.Message{
+		AppName: appID, ReplacesID: replaces, AppIcon: notificationIcon(notification),
+		Summary: stringOr(notification, "title", appID), Body: notificationBody(notification),
+		Actions: buttons.shown, Hints: hints, Timeout: expire,
+	})
 	if err != nil {
-		return dbusx.Failed(fmt.Sprintf("show the notification: %v", err))
+		return dbusx.Failed(err.Error())
 	}
+	daemonID := posted.ID
 	o.n.mu.Lock()
 	if replaces != 0 && replaces != daemonID {
 		delete(o.n.byDaemon, replaces)
@@ -289,18 +297,18 @@ func (o notificationObject) RemoveNotification(appID, id string) *dbus.Error {
 		return nil
 	}
 	o.n.forget(daemonID)
-	if err := o.n.daemon().Call(notifications.Interface+".CloseNotification", 0, daemonID).Err; err != nil {
-		warnf("notification: CloseNotification failed: %v", err)
+	if err := o.n.close(daemonID); err != nil {
+		warnf("notification: %v", err)
 	}
 	return nil
 }
 
 // notificationButtons is a portal notification's actions as the daemon
-// takes them: what each key stands for, the [key, label, ...] list, the
+// takes them: what each key stands for, the buttons it shows, the
 // purposes of the keys that have one, and the reply field's placeholder.
 type notificationButtons struct {
 	actions     map[string]portalAction
-	labels      []string
+	shown       []fdnotify.Action
 	purposes    map[string]string
 	placeholder string
 }
@@ -312,12 +320,12 @@ type notificationButtons struct {
 // (a purpose-only one, such as system.custom-alert) is not shown.
 func notificationActions(notification Vardict) notificationButtons {
 	actions := map[string]portalAction{}
-	labels := []string{}
+	shown := []fdnotify.Action{}
 	purposes := map[string]string{}
 	placeholder := ""
 	if def, ok := optString(notification, "default-action"); ok && def != "" {
 		actions[notifications.DefaultActionID] = portalAction{name: def, target: optVariant(notification, "default-action-target")}
-		labels = append(labels, notifications.DefaultActionID, "")
+		shown = append(shown, fdnotify.Action{Key: notifications.DefaultActionID})
 	}
 	buttons, _ := notification["buttons"].Value().([]map[string]dbus.Variant)
 	for i, b := range buttons {
@@ -334,9 +342,9 @@ func notificationActions(notification Vardict) notificationButtons {
 			purposes[key] = purpose
 		}
 		actions[key] = portalAction{name: action, target: optVariant(b, "target")}
-		labels = append(labels, key, label)
+		shown = append(shown, fdnotify.Action{Key: key, Label: label})
 	}
-	return notificationButtons{actions: actions, labels: labels, purposes: purposes, placeholder: placeholder}
+	return notificationButtons{actions: actions, shown: shown, purposes: purposes, placeholder: placeholder}
 }
 
 // optVariant is a v option, nil when absent.

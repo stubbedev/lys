@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/buildinfo"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 
@@ -30,8 +31,6 @@ import (
 
 // D-Bus identity and server information.
 const (
-	Interface    = "org.freedesktop.Notifications"
-	ObjPath      = "/org/freedesktop/Notifications"
 	ServerName   = identity.Name
 	ServerVendor = identity.Name
 	SpecVersion  = "1.2"
@@ -692,7 +691,7 @@ func (s *Service) announce(c *closing) {
 		return
 	}
 	for _, id := range removed {
-		c.emit(NotificationClosed.Name(), id, uint32(c.reason))
+		c.emit(fdnotify.NotificationClosed.Name(), id, uint32(c.reason))
 	}
 }
 
@@ -716,9 +715,9 @@ func (s *Service) InvokeAction(id uint32, key, token string) {
 	resident := n != nil && n.Resident
 	if emit != nil {
 		if token != "" {
-			emit(ActivationToken.Name(), id, token)
+			emit(fdnotify.ActivationToken.Name(), id, token)
 		}
-		emit(ActionInvoked.Name(), id, key)
+		emit(fdnotify.ActionInvoked.Name(), id, key)
 	}
 	if !resident {
 		s.Close(id, ClosedCall)

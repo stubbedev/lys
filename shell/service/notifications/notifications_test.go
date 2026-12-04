@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -185,8 +186,8 @@ func TestInvokeAction(t *testing.T) {
 	<-feed
 	s.InvokeAction(id, "reply", "tok-1")
 	want := []string{
-		sprint(Interface+".ActivationToken", []any{id, "tok-1"}),
-		sprint(Interface+".ActionInvoked", []any{id, "reply"}),
+		sprint(fdnotify.Interface+".ActivationToken", []any{id, "tok-1"}),
+		sprint(fdnotify.Interface+".ActionInvoked", []any{id, "reply"}),
 	}
 	if len(signals) < 2 || signals[0] != want[0] || signals[1] != want[1] {
 		t.Fatalf("signals = %v, want %v first", signals, want)
@@ -195,7 +196,7 @@ func TestInvokeAction(t *testing.T) {
 	other := s.Notify("app", 0, "", "again", "", []string{"reply", "Reply"}, 0)
 	<-feed
 	s.InvokeAction(other, "reply", "")
-	if len(signals) == 0 || signals[0] != sprint(Interface+".ActionInvoked", []any{other, "reply"}) {
+	if len(signals) == 0 || signals[0] != sprint(fdnotify.Interface+".ActionInvoked", []any{other, "reply"}) {
 		t.Fatalf("signals without a token = %v", signals)
 	}
 	signals = nil

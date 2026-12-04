@@ -335,6 +335,25 @@ prompt and administrator authentication.
 | `Emitter` | Sends the authentication signals |
 | `Caller`, `Choice` | The request context every dialog receives |
 
+## fdnotify
+
+`fdnotify` is the client side of `org.freedesktop.Notifications`: its bus name
+and interface (`Interface`), its object (`Path`), its methods
+(`NotifyMethod`, `CloseMethod`, `CapabilitiesMethod`) and the signals the
+specification has a daemon send (`ActionInvoked`, `ActivationToken`,
+`NotificationClosed`).
+
+| Function | Role |
+| --- | --- |
+| `Notify` | Posts a `Message` (app name, icon, summary, body, the notification it replaces, `Action` buttons, hints, timeout) on a connection the caller owns; returns the id and the sequence of the daemon's reply, after which the daemon's signals about that id are about this notification |
+| `Close`, `Capabilities` | `CloseNotification` and `GetCapabilities` |
+| `Message.Args` | The `Notify` argument tuple, for a caller that sends through a bus of its own |
+| `ExpireTimeout` | A timeout as `expire_timeout`: zero is the daemon's default (-1), negative never expires (0), and a positive one never rounds down to 0 |
+
+Every error says what was attempted and wraps the bus's. lys-wm's toasts,
+lys-shell's `desktopnotify`, portal and notification server, lys-ui's classic
+transport and lys-settings' test notification all take the contract from here.
+
 ## wmipc
 
 `wmipc` is the wire contract of lys-wm's IPC socket: the socket variable, request

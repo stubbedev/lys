@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/shell/service/notifications"
@@ -23,10 +24,10 @@ func serveCapsNotifyd(t *testing.T, r *rig, caps []string) *fakeNotifyd {
 	t.Helper()
 	f := &fakeNotifyd{conn: r.bus.Conn(t)}
 	f.next.Store(40)
-	if err := f.conn.Export(capsNotifyd{f, caps}, notifications.ObjPath, notifications.Interface); err != nil {
+	if err := f.conn.Export(capsNotifyd{f, caps}, fdnotify.Path, fdnotify.Interface); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.conn.RequestName(notifications.Interface, dbus.NameFlagDoNotQueue); err != nil {
+	if _, err := f.conn.RequestName(fdnotify.Interface, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -92,8 +93,8 @@ func TestAReplyReachesTheAppAsItsActionsParameter(t *testing.T) {
 	if got.expire != -1 || got.hints["resident"].Value() != nil || got.hints["urgency"].Value() != nil {
 		t.Errorf("im.received: expire %d, hints %v; want the normal mapping", got.expire, got.hints)
 	}
-	_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".NotificationReplied", uint32(99), "not ours")
-	_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".NotificationReplied", uint32(41), "hi")
+	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".NotificationReplied", uint32(99), "not ours")
+	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".NotificationReplied", uint32(41), "hi")
 	body := nextActionInvoked(t, r)
 	params, _ := body[3].([]dbus.Variant)
 	if body[0] != "org.chat" || body[1] != "m1" || body[2] != "app.reply" || len(params) != 1 || params[0].Value() != "hi" {

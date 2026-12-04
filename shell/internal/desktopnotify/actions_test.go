@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/shell/internal/notifytest"
@@ -37,18 +38,18 @@ func (d *askDaemon) Notify(_ string, _ uint32, _, _, _ string, actions []string,
 	d.actions, d.hints, d.timeout = actions, hints, timeout
 	d.mu.Unlock()
 	for _, sig := range d.early {
-		_ = d.conn.Emit(path, busName+"."+sig[0].(string), sig[1:]...)
+		_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+"."+sig[0].(string), sig[1:]...)
 	}
 	go func() {
 		time.Sleep(20 * time.Millisecond)
 		for _, sig := range d.forged {
-			_ = d.impostor.Emit(path, busName+"."+sig[0].(string), sig[1:]...)
+			_ = d.impostor.Emit(fdnotify.Path, fdnotify.Interface+"."+sig[0].(string), sig[1:]...)
 		}
 		if d.impostor != nil {
 			_ = d.impostor.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err
 		}
 		for _, sig := range d.script {
-			_ = d.conn.Emit(path, busName+"."+sig[0].(string), sig[1:]...)
+			_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+"."+sig[0].(string), sig[1:]...)
 		}
 	}()
 	return 9, nil
@@ -68,10 +69,10 @@ func serveAskDaemon(t *testing.T, bus *dbustest.Bus, d *askDaemon) {
 	t.Helper()
 	conn := bus.Conn(t)
 	d.conn = conn
-	if err := conn.Export(d, path, busName); err != nil {
+	if err := conn.Export(d, fdnotify.Path, fdnotify.Interface); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conn.RequestName(busName, dbus.NameFlagDoNotQueue); err != nil {
+	if _, err := conn.RequestName(fdnotify.Interface, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -97,6 +98,24 @@ func TestAskReportsThePressedButton(t *testing.T) {
 	}
 	if d.timeout != 60000 {
 		t.Errorf("timeout = %d, want 60000", d.timeout)
+	}
+}
+
+func TestAskLeavesAZeroTimeoutToTheDaemonAndANegativeOneUp(t *testing.T) {
+	for _, c := range []struct {
+		timeout time.Duration
+		want    int32
+	}{{0, -1}, {-time.Millisecond, 0}} {
+		bus, d := startAskDaemon(t, []any{"ActionInvoked", uint32(9), "allow"})
+		if _, ok, err := NewSender(bus.Conn(t)).Ask(context.Background(), "lys-shell", "s", "b", "", yesNoActions, c.timeout); err != nil || !ok {
+			t.Fatalf("timeout %v: Ask = %v %v", c.timeout, ok, err)
+		}
+		d.mu.Lock()
+		got := d.timeout
+		d.mu.Unlock()
+		if got != c.want {
+			t.Errorf("timeout %v reached the daemon as %d, want %d", c.timeout, got, c.want)
+		}
 	}
 }
 

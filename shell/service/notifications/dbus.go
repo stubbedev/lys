@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -23,14 +24,14 @@ type Server struct {
 // nothing exported.
 func Serve(conn *dbus.Conn, svc *Service) (*Server, error) {
 	svc.SetEmitter(func(signal string, args ...any) {
-		if err := conn.Emit(ObjPath, signal, args...); err != nil {
+		if err := conn.Emit(fdnotify.Path, signal, args...); err != nil {
 			log.Printf("notifications: emit %s: %v", signal, err)
 		}
 	})
 	server := &Server{svc: svc}
-	release, err := dbusx.Serve(conn, dbusx.Service{Name: Interface, Path: ObjPath, Interface: Interface, Methods: server})
+	release, err := dbusx.Serve(conn, dbusx.Service{Name: fdnotify.Interface, Path: fdnotify.Path, Interface: fdnotify.Interface, Methods: server})
 	if err != nil {
-		return nil, fmt.Errorf("notifications: serve %s: %w", Interface, err)
+		return nil, fmt.Errorf("notifications: serve %s: %w", fdnotify.Interface, err)
 	}
 	releaseExts, err := ServeLysShell(conn, svc)
 	if err != nil {

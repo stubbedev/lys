@@ -123,7 +123,7 @@ func (d DesktopNotifier) Notify(summary, body, icon, click string) {
 		ctx, cancel := context.WithTimeout(context.Background(), clickWait)
 		defer cancel()
 		actions := []desktopnotify.Action{{Key: "default", Label: i18n.T("mail-notification-open")}}
-		key, ok, err := d.Sender.Ask(ctx, source, summary, body, icon, actions, -time.Millisecond)
+		key, ok, err := d.Sender.Ask(ctx, source, summary, body, icon, actions, 0)
 		if err != nil {
 			log.Printf("mail: notify: %v", err)
 			return

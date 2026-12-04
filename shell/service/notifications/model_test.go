@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -185,7 +186,7 @@ func TestInvokeActionResidentStays(t *testing.T) {
 	feed, _ := s.Subscribe()
 	var reasons []ClosedReason
 	s.SetEmitter(func(signal string, args ...any) {
-		if signal == Interface+".NotificationClosed" {
+		if signal == fdnotify.Interface+".NotificationClosed" {
 			reasons = append(reasons, ClosedReason(args[1].(uint32)))
 		}
 	})
@@ -224,9 +225,9 @@ func TestServerNotifyDecodesHints(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = server.Release() }()
-	obj := bus.Conn(t).Object(Interface, ObjPath)
+	obj := bus.Conn(t).Object(fdnotify.Interface, fdnotify.Path)
 	var id uint32
-	err = obj.Call(Interface+".Notify", 0, "app", uint32(0), "", "sum", "body", []string{"default", "Open"},
+	err = obj.Call(fdnotify.Interface+".Notify", 0, "app", uint32(0), "", "sum", "body", []string{"default", "Open"},
 		map[string]dbus.Variant{
 			"urgency":    dbus.MakeVariant(byte(2)),
 			"image-data": dbus.MakeVariant(wireImage{1, 1, 3, false, 8, 3, []byte{1, 2, 3}}),

@@ -4,10 +4,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
-
-	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 // reminderRig issues a persistent token for screen DP-1 at the fake
@@ -75,10 +74,10 @@ func TestAnOldPersistentShareRemindsOnce(t *testing.T) {
 	done := r.replay(t, token)
 	call := waitNotify(t, d, 1)
 	if call.summary != "org.app can share your screen without asking" || call.body != "You allowed it 31 days ago. Keep allowing it?" ||
-		!slices.Equal(call.actions, reminderActions) || call.appName != "org.app" {
+		!slices.Equal(call.actions, []string{reminderKeep, "Keep", reminderRevoke, "Revoke", reminderSettings, "Open Settings"}) || call.appName != "org.app" {
 		t.Errorf("reminder = %+v", call)
 	}
-	_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".ActionInvoked", d.next.Load(), reminderKeep)
+	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", d.next.Load(), reminderKeep)
 	code, kept := replied(t, done)
 	if code != ResponseSuccess || !kept.issued.Equal(f.clock.Now()) || !slices.Equal(f.started.Load(), []string{"screen:DP-1", "screen:DP-1", "screen:DP-1"}) {
 		t.Fatalf("Keep: Start %d, issued %v, started %v", code, kept.issued, f.started.Load())
@@ -100,7 +99,7 @@ func TestRevokingTheReminderClosesTheSession(t *testing.T) {
 	f.clock.Advance(31 * day)
 	done := r.replay(t, token)
 	waitNotify(t, d, 1)
-	_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".ActionInvoked", d.next.Load(), reminderRevoke)
+	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", d.next.Load(), reminderRevoke)
 	if code, _ := replied(t, done); code != ResponseCancelled {
 		t.Errorf("Revoke: Start %d, want cancelled", code)
 	}
@@ -113,7 +112,7 @@ func TestRevokingTheReminderClosesTheSession(t *testing.T) {
 
 	done = r.replay(t, token)
 	waitNotify(t, d, 2)
-	_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".NotificationClosed", d.next.Load(), uint32(2))
+	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".NotificationClosed", d.next.Load(), uint32(2))
 	if code, g := replied(t, done); code != ResponseSuccess || !g.issued.Equal(issued) {
 		t.Errorf("dismissed: Start %d, issued %v; want the share and the age kept", code, g.issued)
 	}
@@ -148,7 +147,7 @@ func TestTheReminderOpensThePrivacySettings(t *testing.T) {
 	f.clock.Advance(40 * day)
 	done := r.replay(t, token)
 	waitNotify(t, d, 1)
-	_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".ActionInvoked", d.next.Load(), reminderSettings)
+	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", d.next.Load(), reminderSettings)
 	if code, g := replied(t, done); code != ResponseSuccess || !g.issued.Equal(issued) {
 		t.Errorf("Open Settings: Start %d, issued %v; want the share and the age kept", code, g.issued)
 	}
@@ -160,7 +159,7 @@ func TestTheReminderOpensThePrivacySettings(t *testing.T) {
 	s.failOn("lys-settings")
 	done = r.replay(t, token)
 	waitNotify(t, d, 2)
-	_ = d.conn.Emit(notifications.ObjPath, notifications.Interface+".ActionInvoked", d.next.Load(), reminderSettings)
+	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", d.next.Load(), reminderSettings)
 	if code, _ := replied(t, done); code != ResponseSuccess {
 		t.Errorf("no settings app: Start %d, want the share", code)
 	}

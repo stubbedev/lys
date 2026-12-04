@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/fdtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -41,10 +42,10 @@ func TestClassicBroadcastSignalsArrive(t *testing.T) {
 	bus := dbustest.Session(t)
 	conn := bus.Conn(t)
 	d := &classicDaemon{sent: make(chan uint32, 4)}
-	if err := conn.ExportAll(d, classicPath, classicIface); err != nil {
+	if err := conn.ExportAll(d, fdnotify.Path, fdnotify.Interface); err != nil {
 		t.Fatal(err)
 	}
-	claim(t, conn, classicName)
+	claim(t, conn, fdnotify.Interface)
 	n := New()
 	defer n.Shutdown()
 	actions, closes := make(chan string, 64), make(chan CloseReason, 64)
@@ -53,13 +54,13 @@ func TestClassicBroadcastSignalsArrive(t *testing.T) {
 	id := n.Notify(Notification{Title: "t"})
 	waittest.For(t, d.sent, "the Notify call at the daemon")
 	awaitClassicID(t, n, 7, true, "the notifier to take the daemon's reply id 7")
-	if err := conn.Emit(classicPath, classicActionInvoked.Name(), uint32(7), "open"); err != nil {
+	if err := conn.Emit(fdnotify.Path, fdnotify.ActionInvoked.Name(), uint32(7), "open"); err != nil {
 		t.Fatal(err)
 	}
 	if got := waittest.For(t, actions, "the daemon's ActionInvoked"); got != id+"/open" {
 		t.Errorf("action = %q, want %q", got, id+"/open")
 	}
-	if err := conn.Emit(classicPath, classicNotificationClosed.Name(), uint32(7), uint32(ReasonDismissed)); err != nil {
+	if err := conn.Emit(fdnotify.Path, fdnotify.NotificationClosed.Name(), uint32(7), uint32(ReasonDismissed)); err != nil {
 		t.Fatal(err)
 	}
 	if reason := waittest.For(t, closes, "the daemon's NotificationClosed"); reason != ReasonDismissed {
@@ -90,19 +91,19 @@ func TestPortalBroadcastSignalsArrive(t *testing.T) {
 }
 
 func TestClosedClassicNotificationIsForgotten(t *testing.T) {
-	f := &fakeBus{owned: classicName, classic: 9}
+	f := &fakeBus{owned: fdnotify.Interface, classic: 9}
 	n := NewWithDial(func() (Bus, error) { return f, nil })
 	defer n.Shutdown()
 	id := n.Notify(Notification{Title: "t"})
 	n.Close(id)
-	awaitMethod(t, f, classicCloseCall)
+	awaitMethod(t, f, fdnotify.CloseMethod)
 	f.mu.Lock()
 	routes := f.routes
 	f.mu.Unlock()
 	closed := make(chan struct{})
 	n.OnClosed(func(string, CloseReason) { close(closed) })
 	const daemon = ":1.9"
-	sig := &dbus.Signal{Sender: daemon, Path: classicPath, Name: classicNotificationClosed.Name(), Body: []any{uint32(9), uint32(ReasonClosedByCall)}}
+	sig := &dbus.Signal{Sender: daemon, Path: fdnotify.Path, Name: fdnotify.NotificationClosed.Name(), Body: []any{uint32(9), uint32(ReasonClosedByCall)}}
 	if err := dbusx.Dispatch(sig, daemon, routes); err != nil {
 		t.Fatal(err)
 	}
@@ -122,10 +123,10 @@ func TestSignalsCloseTheirDescriptors(t *testing.T) {
 	bus := dbustest.Session(t)
 	conn := bus.Conn(t)
 	d := &classicDaemon{sent: make(chan uint32, 4)}
-	if err := conn.ExportAll(d, classicPath, classicIface); err != nil {
+	if err := conn.ExportAll(d, fdnotify.Path, fdnotify.Interface); err != nil {
 		t.Fatal(err)
 	}
-	claim(t, conn, classicName)
+	claim(t, conn, fdnotify.Interface)
 	impostor := bus.Conn(t)
 	n := New()
 	defer n.Shutdown()
@@ -142,7 +143,7 @@ func TestSignalsCloseTheirDescriptors(t *testing.T) {
 	fd := dbus.UnixFD(w.Fd())
 	emit := func(from *dbus.Conn, action string, carried ...any) {
 		t.Helper()
-		if err := from.Emit(classicPath, classicActionInvoked.Name(), append([]any{uint32(7), action}, carried...)...); err != nil {
+		if err := from.Emit(fdnotify.Path, fdnotify.ActionInvoked.Name(), append([]any{uint32(7), action}, carried...)...); err != nil {
 			t.Error(err)
 		}
 	}

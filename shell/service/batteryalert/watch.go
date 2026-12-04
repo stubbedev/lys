@@ -36,9 +36,6 @@ type Notifier interface {
 // lowPowerAction is the Low Power offer's button.
 const lowPowerAction = "low-power"
 
-// offerExpiry leaves the offer's lifetime to the notification daemon.
-const offerExpiry = -time.Millisecond
-
 // callTimeout bounds each D-Bus round trip one change causes.
 const callTimeout = 5 * time.Second
 
@@ -149,7 +146,7 @@ func (w *watcher) stepOffer(life, call context.Context, notify bool, cur Reading
 
 func (w *watcher) offerLowPower(ctx context.Context, cur Reading) {
 	actions := []desktopnotify.Action{{Key: lowPowerAction, Label: i18n.T("battery-offer-low-power-action")}}
-	key, pressed, err := w.notifier.Ask(ctx, appName, i18n.T("battery-offer-low-power"), i18n.T("battery-offer-low-power-body", percentArg(cur)), "ld-battery-low-symbolic", actions, offerExpiry)
+	key, pressed, err := w.notifier.Ask(ctx, appName, i18n.T("battery-offer-low-power"), i18n.T("battery-offer-low-power-body", percentArg(cur)), "ld-battery-low-symbolic", actions, 0)
 	if err != nil {
 		log.Printf("battery alerts: offer Low Power: %v", err)
 		return

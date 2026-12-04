@@ -3789,6 +3789,28 @@
       "testing"
     ]
   },
+  "lib/fdnotify": {
+    "imports": [
+      "lib/dbusx",
+      "lib/intconv",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
   "lib/fdtest": {
     "imports": [
       "lib/waittest"
@@ -9301,6 +9323,7 @@
       "desktop/useraccount",
       "lib/atomicfile",
       "lib/dbusx",
+      "lib/fdnotify",
       "lib/glibclocale",
       "lib/hibernate",
       "lib/icons",
@@ -9696,6 +9719,7 @@
       "desktop/swaytest",
       "lib/capture",
       "lib/dbustest",
+      "lib/fdnotify",
       "lib/fdtest",
       "lib/fileuri",
       "lib/logind/logindtest",
@@ -9928,9 +9952,8 @@
   "shell/internal/desktopnotify": {
     "imports": [
       "lib/dbusx",
-      "lib/intconv",
-      "lib/third_party/godbus",
-      "shell/service/notifications"
+      "lib/fdnotify",
+      "lib/third_party/godbus"
     ],
     "external": [
       "context",
@@ -9941,7 +9964,8 @@
     "testImports": [
       "lib/dbustest",
       "lib/testhome",
-      "shell/internal/notifytest"
+      "shell/internal/notifytest",
+      "shell/service/notifications"
     ],
     "testExternal": [
       "slices",
@@ -10374,6 +10398,7 @@
       "lib/dmabufprobe",
       "lib/edid",
       "lib/eis",
+      "lib/fdnotify",
       "lib/fileuri",
       "lib/fourcc",
       "lib/gpu",
@@ -11406,6 +11431,7 @@
       "lib/atomicfile",
       "lib/buildinfo",
       "lib/dbusx",
+      "lib/fdnotify",
       "lib/fileuri",
       "lib/intconv",
       "lib/third_party/godbus",
@@ -12176,6 +12202,7 @@
       "desktop/swaytest",
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
+      "lib/fdnotify",
       "lib/fdtest",
       "lib/gputest",
       "lib/logind/logindtest",
@@ -12741,6 +12768,7 @@
       "desktop/fakeclock",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
+      "lib/fdnotify",
       "lib/testhome",
       "lib/third_party/godbus",
       "lib/waittest",
@@ -13697,6 +13725,7 @@
     "testImports": [
       "desktop/service/lyswm/lyswmtest",
       "lib/dbustest",
+      "lib/fdnotify",
       "lib/fdtest",
       "lib/gputest",
       "lib/media/demux",
@@ -14678,7 +14707,7 @@
   "ui/internal/notify": {
     "imports": [
       "lib/dbusx",
-      "lib/intconv",
+      "lib/fdnotify",
       "lib/logutil",
       "lib/third_party/godbus",
       "ui/internal/worker"
@@ -15406,6 +15435,7 @@
     "imports": [
       "lib/appearance",
       "lib/drm",
+      "lib/fdnotify",
       "lib/inter",
       "lib/logind",
       "lib/portalsettings",
