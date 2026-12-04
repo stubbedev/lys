@@ -492,3 +492,52 @@ func TestTicksCoalesce(t *testing.T) {
 		t.Errorf("%d ticks queued, want at most one", n)
 	}
 }
+
+func hdmiSink(available uint32) native.SinkInfo {
+	d := pulsetest.Sink(7, "hdmi", "HDMI / DisplayPort 1 Output", 8)
+	d.Ports = []native.Port{{Name: "hdmi-output-0", Description: "HDMI / DisplayPort", Priority: 500, Available: available}}
+	d.ActivePort = "hdmi-output-0"
+	return d
+}
+
+func TestPluggedFollowsTheActivePortsAvailability(t *testing.T) {
+	srv := fixture(t)
+	srv.PutSink(hdmiSink(native.PortAvailableNo))
+	s := connect(t, srv)
+	plugged := func() bool {
+		d, err := s.OutputDevice(7)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.Plugged()
+	}
+	if plugged() {
+		t.Fatal("an HDMI sink with no display reads as plugged")
+	}
+	srv.PutSink(hdmiSink(native.PortAvailableYes))
+	waittest.Until(t, plugged, "the display plugged in")
+	srv.PutSink(hdmiSink(native.PortAvailableNo))
+	waittest.Until(t, func() bool { return !plugged() }, "the display unplugged")
+}
+
+func TestPluggedIsFalseOnlyForAnUnavailableActivePort(t *testing.T) {
+	ports := []DevicePort{{Name: "speaker", Available: true}, {Name: "headphones", Available: false}}
+	for _, c := range []struct {
+		name   string
+		dev    Device
+		expect bool
+	}{
+		{"no ports", Device{}, true},
+		{"available active port", Device{Ports: ports, ActivePort: "speaker"}, true},
+		{"unavailable active port", Device{Ports: ports, ActivePort: "headphones"}, false},
+		{"active port not listed", Device{Ports: ports, ActivePort: "line-out"}, true},
+	} {
+		if got := c.dev.Plugged(); got != c.expect {
+			t.Errorf("%s: Plugged() = %v, want %v", c.name, got, c.expect)
+		}
+	}
+	unknown := fromSink(pulsetest.Sink(1, "speakers", "Speakers", 2))
+	if !unknown.Plugged() {
+		t.Error("a port of unknown availability reads as unplugged")
+	}
+}

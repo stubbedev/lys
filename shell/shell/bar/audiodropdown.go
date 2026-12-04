@@ -192,7 +192,8 @@ type audioDevice struct {
 }
 
 // audioState is one read of the service: the physical devices of each
-// kind (monitors dropped from the inputs), the defaults, and the
+// kind a user can pick (monitors dropped from the inputs, unplugged
+// devices from both unless one is the default), the defaults, and the
 // playback streams.
 type audioState struct {
 	outputs, inputs       []audioDevice
@@ -218,14 +219,6 @@ func inputEntry(d pulse.Device) audioDevice {
 // readAudioState snapshots src.
 func readAudioState(ctx context.Context, src pulse.Source) audioState {
 	var s audioState
-	for _, d := range src.OutputDevices() {
-		s.outputs = append(s.outputs, outputEntry(d.Device))
-	}
-	for _, d := range src.InputDevices() {
-		if !d.IsMonitor() {
-			s.inputs = append(s.inputs, inputEntry(d.Device))
-		}
-	}
 	if d, err := src.DefaultSink(ctx); err == nil {
 		e := outputEntry(d.Device)
 		s.defaultOut = &e
@@ -234,8 +227,24 @@ func readAudioState(ctx context.Context, src pulse.Source) audioState {
 		e := inputEntry(d.Device)
 		s.defaultIn = &e
 	}
+	for _, d := range src.OutputDevices() {
+		if pickable(d.Device, s.defaultOut) {
+			s.outputs = append(s.outputs, outputEntry(d.Device))
+		}
+	}
+	for _, d := range src.InputDevices() {
+		if !d.IsMonitor() && pickable(d.Device, s.defaultIn) {
+			s.inputs = append(s.inputs, inputEntry(d.Device))
+		}
+	}
 	s.streams = src.PlaybackStreams()
 	return s
+}
+
+// pickable is a device that is plugged, or the default, which stays
+// listed so the picker always shows what is in use.
+func pickable(d pulse.Device, def *audioDevice) bool {
+	return d.Plugged() || def != nil && def.key == d.Key
 }
 
 // audioView is the audio dropdown: the main page (what captures the

@@ -125,6 +125,15 @@ type Device struct {
 	Flags             uint32
 }
 
+// Plugged reports whether something is on the device's active port:
+// false only when that port reports unavailable (an HDMI connector with
+// no display, a headphone jack with nothing in it). A device with no
+// active port, or one of unknown availability, is plugged.
+func (d Device) Plugged() bool {
+	i := slices.IndexFunc(d.Ports, func(p DevicePort) bool { return p.Name == d.ActivePort })
+	return d.ActivePort == "" || i < 0 || d.Ports[i].Available
+}
+
 // clone deep-copies the reference fields, so snapshots handed out
 // never alias the service's state.
 func (d Device) clone() Device {

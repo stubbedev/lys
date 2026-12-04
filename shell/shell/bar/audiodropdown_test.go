@@ -580,3 +580,45 @@ func TestAudioRefusedWriteShowsWhy(t *testing.T) {
 		t.Error("a write without an audio source runs")
 	}
 }
+
+func hdmiSink(available uint32) native.SinkInfo {
+	d := pulsetest.Sink(5, "hdmi", "HDMI / DisplayPort 1 Output", 6)
+	d.Ports = []native.Port{{Name: "hdmi-output-0", Description: "HDMI / DisplayPort", Priority: 500, Available: available}}
+	d.ActivePort = "hdmi-output-0"
+	return d
+}
+
+func pickerKeys(p *devicePicker) []uint32 {
+	var out []uint32
+	for _, d := range p.built {
+		out = append(out, d.key.Index)
+	}
+	return out
+}
+
+// An HDMI sink with no display behind it is not offered until one is
+// plugged, and leaves again when it is unplugged; the default stays
+// listed even unplugged.
+func TestAudioPickerOffersOnlyPluggedSinksAndTheDefault(t *testing.T) {
+	srv, svc := audioFixture(t)
+	srv.PutSink(hdmiSink(native.PortAvailableNo))
+	ctx := newTestContext(t, config.Defaults())
+	ctx.Pulse = svc
+	v := openView(t, ctx, audioDropdown).(*audioView)
+	p := v.pickers[audioOutput]
+	listed := func(want ...uint32) func() bool {
+		return func() bool { return slices.Equal(pickerKeys(p), want) }
+	}
+
+	waitHeadless(t, "the speakers and headset, no unplugged HDMI", listed(1, 3))
+	srv.PutSink(hdmiSink(native.PortAvailableYes))
+	waitHeadless(t, "the HDMI sink once its display is plugged", listed(1, 3, 5))
+	srv.PutSink(hdmiSink(native.PortAvailableNo))
+	waitHeadless(t, "the HDMI sink gone once its display is unplugged", listed(1, 3))
+
+	srv.SetDefaults("hdmi", "mic")
+	waitHeadless(t, "the unplugged default still listed", listed(1, 3, 5))
+	if !onHeadlessLoop(func() bool { return p.hasActive && p.active.Index == 5 }) {
+		t.Error("the unplugged default is not the checked row")
+	}
+}
