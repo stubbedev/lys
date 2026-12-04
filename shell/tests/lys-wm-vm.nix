@@ -754,9 +754,12 @@ in
         code, out = machine.execute(switch.format("lys-shell") + " 2>&1")
         print(out)
         wait("the refused upgrade to fail its unit", lambda: upgrade_unit() == "failed", tries=30)
-        reason = run("journalctl --user -u lys-wm-upgrade.service -o cat --no-pager")
-        if f"virtual output {virtual} cannot move to another binary" not in reason:
-            raise Exception(f"the upgrade unit's journal does not say why the handover was refused:\n{reason}")
+        def refusal():
+            return run("journalctl --user -u lys-wm-upgrade.service -o cat --no-pager")
+        try:
+            wait("the upgrade unit's journal to say why the handover was refused", lambda: f"virtual output {virtual} cannot move to another binary" in refusal(), tries=30)
+        except Exception as e:
+            raise Exception(f"{e}:\n{refusal()}") from e
         agree("${nextWM}", "${nextShell}", "the refused switch back")
         wait("the notice of the refused upgrade", notice_shown, tries=30)
         shot("20-refused-upgrade-notice")
