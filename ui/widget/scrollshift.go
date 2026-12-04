@@ -241,7 +241,7 @@ func (b *Box) settleShiftable(inner render.Rect) {
 // an escape it saw before.
 func (n *node) noteEscapes(cv *render.Canvas, view, prev render.Rect, deferred int) {
 	dev := cv.MapRect(view)
-	n.escapes = cv.Overlays() > deferred || n.escapes && dev.Intersect(prev) != dev
+	n.setEscapes(cv.Overlays() > deferred || n.escapes() && dev.Intersect(prev) != dev)
 }
 
 // shifter is a scrolled child that can follow its viewport's offset by
@@ -324,7 +324,7 @@ func (b *Box) shiftRun(t *treeState) (kids []int, ok bool) {
 func (b *Box) keepInk(ink, solid render.Rect, closed bool, dx, dy int) {
 	if !closed {
 		b.inkClosed = false
-	} else if b.inkClosed && !b.inkClips {
+	} else if b.inkClosed && !b.inkClips() {
 		b.inkBox = b.inkBox.Union(shifted(ink, dx, dy))
 		b.solidBox = b.solidBox.Union(shifted(solid, dx, dy))
 	}
@@ -430,7 +430,7 @@ func flatBehind(n *node, w Widget, area render.Rect) bool {
 // it, and no motion, transition or effect is under way on it.
 func flatPaint(n *node, w Widget) bool {
 	v := n.style(w)
-	if n.sharedTagOf() != "" || n.motion != nil || n.anims != nil || n.trCancel != nil || n.pseudo != nil {
+	if n.sharedTagOf() != "" || n.motion() != nil || n.anims != nil || n.trCancel != nil || n.pseudo != nil {
 		return false
 	}
 	if effectsHeavy(v) || v.Has(style.PropTransform) || v.Has(style.PropBackdropFilter) || v.Bg.Painted() || borderImagePainted(v) {
@@ -587,7 +587,7 @@ func (m *Morph) clearOver(c *DamageCollector, _ Widget, area render.Rect) bool {
 // its content paints only inside its clip, its backdrop is one flat
 // colour under area, and every container above it passes the move.
 func (n *node) blittable(c *DamageCollector, self Widget, area render.Rect) bool {
-	if n.escapes || !flatBehind(n, self, area) {
+	if n.escapes() || !flatBehind(n, self, area) {
 		return false
 	}
 	at := self
@@ -638,13 +638,13 @@ func (s *Scroll) drainScroll(c *DamageCollector) {
 	s.takeShift(c, &s.shift, s.view, area, blit)
 }
 
-func (s *Scroll) damageClip() (render.Rect, bool, bool) { return s.view, true, !s.escapes }
+func (s *Scroll) damageClip() (render.Rect, bool, bool) { return s.view, true, !s.escapes() }
 
-func (l *List) damageClip() (render.Rect, bool, bool) { return l.view, true, !l.escapes }
+func (l *List) damageClip() (render.Rect, bool, bool) { return l.view, true, !l.escapes() }
 
 //nolint:unparam
 func (b *Box) damageClip() (render.Rect, bool, bool) {
-	if !b.inkClips {
+	if !b.inkClips() {
 		return render.Rect{}, false, false
 	}
 	clip, clips := b.overflowClip(b.style(b))

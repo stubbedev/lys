@@ -230,10 +230,7 @@ func BackdropRegion(root Widget) []render.Rect {
 	if n == nil {
 		return backdropShape(root)
 	}
-	if n.backdrop == nil {
-		n.backdrop = &backdropCache{}
-	}
-	c := n.backdrop
+	c := n.ensureBackdrop()
 	at := backdropStamp{shapeGen.Load(), styleGen.Load(), themeGen.Load()}
 	if c.ok && c.at == at {
 		return c.rects

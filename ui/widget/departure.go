@@ -37,13 +37,13 @@ func (b *Box) depart(w Widget) bool {
 	if m == LayoutMotionNone || from.Empty() {
 		return false
 	}
-	if n.motion != nil {
-		n.motion.spring.Stop()
-		n.motion = nil
+	if mo := n.motion(); mo != nil {
+		mo.spring.Stop()
+		n.setMotion(nil)
 	}
 	d := &departure{w: w, from: from, left: 1}
 	b.departing = append(b.departing, d)
-	n.departingFrom = b
+	n.setDepartingFrom(b)
 	var spring *anim.Spring
 	spring = anim.NewSpring(b, motionSpring(m), []float64{1}, func(pos []float64) {
 		b.InvalidateRect(d.from)
@@ -65,7 +65,7 @@ func (b *Box) endDeparture(d *departure) {
 	d.ended = true
 	b.departing = slices.DeleteFunc(b.departing, func(o *departure) bool { return o == d })
 	if n := nodeOf(d.w); n != nil {
-		n.departingFrom = nil
+		n.setDepartingFrom(nil)
 	}
 	clearParents(d.w)
 }

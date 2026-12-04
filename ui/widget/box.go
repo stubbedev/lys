@@ -370,7 +370,7 @@ func (b *Box) mainRequest(v *style.Values, cross int) Sizes {
 				continue
 			}
 			n := nodeOf(c.w)
-			b.holdBack(c.w, n)
+			b.holdBack(n)
 			p.note(b)
 			shown, held = shown+1, true
 			continue
@@ -786,7 +786,7 @@ func (b *Box) arrangeBox(v *style.Values, inner render.Rect) {
 			}
 		} else {
 			if !b.laid(p, c.w) {
-				b.holdBack(c.w, nodeOf(c.w))
+				b.holdBack(nodeOf(c.w))
 				pos += size + spacing
 				continue
 			}

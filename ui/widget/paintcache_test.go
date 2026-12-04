@@ -108,10 +108,10 @@ func (h *heroTree) morph() error {
 	big.SetSharedElement("hero")
 	h.root.Append(big, false)
 	h.frame()
-	if big.shared == nil {
+	if big.sharedTransition() == nil {
 		return errors.New("the big hero did not morph out of the small one")
 	}
-	if got := big.shared.from.rect; got != from {
+	if got := big.sharedTransition().from.rect; got != from {
 		return fmt.Errorf("the morph starts at %v, want its own tree's small hero at %v", got, from)
 	}
 	return nil
@@ -155,7 +155,7 @@ func TestASharedElementMorphsOnlyOutOfItsOwnClocksTrees(t *testing.T) {
 		t.Error("a tree on another clock reports a morph pending out of the first clock's hero")
 	}
 	other.frame()
-	if stranger.shared != nil {
+	if stranger.sharedTransition() != nil {
 		t.Error("a hero on another clock morphed out of the first clock's hero")
 	}
 
@@ -171,7 +171,7 @@ func TestASharedElementMorphsOnlyOutOfItsOwnClocksTrees(t *testing.T) {
 	SizeWithin(sibling, Size{W: 120, H: 120})
 	sibling.Arrange(render.Rect{W: 120, H: 120})
 	paintTree(sibling, 120, 120)
-	if heir.shared == nil {
+	if heir.sharedTransition() == nil {
 		t.Error("a hero on a second surface of the first clock did not morph out of its hero")
 	}
 }

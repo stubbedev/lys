@@ -13,10 +13,10 @@ import "github.com/stubbedev/lys/lib/icons"
 func SetDeviceScale(root Widget, num, denom int) {
 	n := nodeOf(root)
 	frac := fracOf(num, denom)
-	if n == nil || n.deviceScale == frac {
+	if n == nil || n.deviceScale() == frac {
 		return
 	}
-	n.deviceScale = frac
+	n.setDeviceScale(frac)
 	if frac == 0 {
 		return
 	}
@@ -45,7 +45,7 @@ func DeviceScaleOf(w Widget) (num, denom int) {
 	if n == nil {
 		return 0, iconScaleDenom
 	}
-	return int(styleRootOf(n).deviceScale), iconScaleDenom
+	return int(styleRootOf(n).deviceScale()), iconScaleDenom
 }
 
 type scalePreparer interface{ prepare(frac uint32) }

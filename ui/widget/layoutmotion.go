@@ -35,7 +35,7 @@ const layoutMotionPrecision = 0.1
 // position and clipped to its size, so text never stretches. A widget
 // inserted into an already shown parent grows in from no height.
 func (n *node) SetLayoutMotion(m LayoutMotion) {
-	n.layoutMotion = m
+	n.setLayoutMotionValue(m)
 	if b, ok := n.parent.(interface{ dropSpan() }); ok {
 		b.dropSpan()
 	}
@@ -43,7 +43,7 @@ func (n *node) SetLayoutMotion(m LayoutMotion) {
 }
 
 // LayoutMotion returns the programmatic layout motion.
-func (n *node) LayoutMotion() LayoutMotion { return n.layoutMotion }
+func (n *node) LayoutMotion() LayoutMotion { return n.layoutMotionValue() }
 
 // layoutMotionState is a widget's running layout animation.
 type layoutMotionState struct {
@@ -99,7 +99,7 @@ func (n *node) effLayoutMotion(w Widget) LayoutMotion {
 	if v := n.style(w); v.Has(style.PropLayoutMotion) {
 		return v.LayoutMotion
 	}
-	return n.layoutMotion
+	return n.layoutMotionValue()
 }
 
 // moving updates the widget's layout motion for this paint and reports
@@ -113,20 +113,20 @@ func (n *node) moving(w Widget) bool {
 	n.shownWalk = walk
 	m := n.effLayoutMotion(w)
 	if m == LayoutMotionNone {
-		if n.motion != nil {
-			n.motion.spring.Stop()
-			n.motion = nil
+		if mo := n.motion(); mo != nil {
+			mo.spring.Stop()
+			n.setMotion(nil)
 		}
 		return false
 	}
 	b := n.fromOrigin(n.bounds)
-	if n.motion == nil {
+	if n.motion() == nil {
 		start := b
 		if inserted {
 			start.H = 0
 		}
-		n.motion = &layoutMotionState{target: start, cur: start}
-		mo := n.motion
+		n.setMotion(&layoutMotionState{target: start, cur: start})
+		mo := n.motion()
 		mo.spring = anim.NewSpring(n, motionSpring(m), rectComps(start), func(pos []float64) {
 			next := compsRect(pos)
 			n.InvalidateRect(n.toOrigin(mo.cur.Union(next)))
@@ -135,7 +135,7 @@ func (n *node) moving(w Widget) bool {
 		})
 		mo.spring.SetPrecision(layoutMotionPrecision)
 	}
-	mo := n.motion
+	mo := n.motion()
 	if b != mo.target {
 		mo.target = b
 		mo.spring.SetParams(motionSpring(m))
@@ -167,7 +167,7 @@ func (n *node) parentShownBefore(walk uint64) bool {
 // destination, where it hit-tests. What does not fit the shown rect is
 // clipped to it, its ink kept.
 func (n *node) paintMoving(cv *render.Canvas, w Widget) {
-	t, c := n.bounds, n.toOrigin(n.motion.cur)
+	t, c := n.bounds, n.toOrigin(n.motion().cur)
 	if c.Empty() {
 		return
 	}
@@ -183,8 +183,8 @@ func (n *node) paintMoving(cv *render.Canvas, w Widget) {
 // backing (a popup's plate and shadow) follows it, so the visible box
 // springs with the content.
 func ShownRect(w Widget) render.Rect {
-	if n := nodeOf(w); n != nil && n.motion != nil {
-		return n.toOrigin(n.motion.cur)
+	if n := nodeOf(w); n != nil && n.motion() != nil {
+		return n.toOrigin(n.motion().cur)
 	}
 	if b, ok := w.(Boundser); ok {
 		return b.Bounds()

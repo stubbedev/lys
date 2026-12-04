@@ -246,7 +246,8 @@ func (s *motionScene) redTop() int {
 // springing reports whether w's layout motion is under way.
 func springing(w Widget) bool {
 	n := nodeOf(w)
-	return n.motion != nil && n.motion.spring.Running()
+	mo := n.motion()
+	return mo != nil && mo.spring.Running()
 }
 
 // A scroll step carries a widget with a layout motion along with the

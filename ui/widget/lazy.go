@@ -96,16 +96,13 @@ func (b *Box) lay(n *node, w Widget) {
 	landPlace(w)
 }
 
-// holdBack marks the child held back, linking its subtree to its
-// containers as laying it out would, for the style reads that reach
-// into it (a shared column width) to inherit through.
-func (b *Box) holdBack(w Widget, n *node) {
+// holdBack marks the child n held back.
+func (b *Box) holdBack(n *node) {
 	if n.lazyKid == lazyDeferred {
 		return
 	}
 	n.lazyKid = lazyDeferred
 	b.deferred++
-	withKidStack(func(s *kidStack) { linkBelow(s, w) })
 }
 
 // decide places the in-flow child w, starting at along the column, as
@@ -119,7 +116,7 @@ func (b *Box) decide(p *lazyPass, w Widget, first bool, at int) bool {
 		return false
 	}
 	if b.mayHold(p, w, first, at) {
-		b.holdBack(w, n)
+		b.holdBack(n)
 		p.note(b)
 		return true
 	}

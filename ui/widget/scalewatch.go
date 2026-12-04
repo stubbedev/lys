@@ -28,8 +28,8 @@ func (s *ScaleWatch) Measure(Axis, int) Sizes {
 // Arrange records r and reports the tree's scale if it is known.
 func (s *ScaleWatch) Arrange(r render.Rect) {
 	s.node.Arrange(r)
-	if root := styleRootOf(&s.node); root.deviceScale != 0 {
-		s.prepare(root.deviceScale)
+	if root := styleRootOf(&s.node); root.deviceScale() != 0 {
+		s.prepare(root.deviceScale())
 	}
 }
 

@@ -401,8 +401,8 @@ func (i *Icon) Measure(axis Axis, forSize int) Sizes {
 func (i *Icon) Arrange(r render.Rect) {
 	border, _ := boxRects(boxOf(i.style(i), render.Insets{}), r)
 	i.node.Arrange(border)
-	if root := styleRootOf(&i.node); root.deviceScale != 0 {
-		i.prepare(root.deviceScale)
+	if root := styleRootOf(&i.node); root.deviceScale() != 0 {
+		i.prepare(root.deviceScale())
 	}
 }
 

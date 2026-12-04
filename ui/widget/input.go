@@ -721,7 +721,7 @@ func (r *Router) Press(button uint32, p Point, mods Mods) {
 		}
 		return
 	}
-	if n := nodeOf(hit); n == nil || !n.noFocusOnClick {
+	if n := nodeOf(hit); n == nil || !n.noFocusOnClick() {
 		setFocusStyle(r.focus, hit, false)
 		r.focus = hit
 	}
@@ -1114,7 +1114,7 @@ type KeyInterceptor interface {
 // SetFocusOnClick decides whether a press on the widget moves the
 // keyboard focus to it (GTK's focus-on-click, on by default): a
 // command palette's rows leave it in the search entry.
-func (n *node) SetFocusOnClick(on bool) { n.noFocusOnClick = !on }
+func (n *node) SetFocusOnClick(on bool) { n.setNoFocusOnClick(!on) }
 
 // ContextMenuOpener is a widget that opens a context menu for itself
 // and its descendants: a right click on one of them, a long press, or

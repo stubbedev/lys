@@ -127,7 +127,7 @@ func (n *node) paintShared(cv *render.Canvas, w Widget) {
 	shot.root = root
 	shot.origin, shot.placed = surfaceOrigin(root)
 	shot.radii = CornerRadii(w)
-	if tr := n.shared; tr != nil {
+	if tr := n.sharedTransition(); tr != nil {
 		n.paintTransition(cv, tr, shot)
 		return
 	}
@@ -200,20 +200,20 @@ func SharedMorphPending(tree Widget, clock *anim.Clock) bool {
 // startShared begins the morph out of from: on a smooth spring with
 // geometry, or a short cross-fade in place under reduced motion.
 func (n *node) startShared(from sharedShot) {
-	if n.shared != nil {
-		n.shared.stop()
+	if tr := n.sharedTransition(); tr != nil {
+		tr.stop()
 	}
 	tr := &sharedTransition{from: from, geometry: Current().Moves()}
-	n.shared = tr
+	n.setSharedTransition(tr)
 	step := func(p float64) {
 		tr.progress = p
 		n.InvalidateRect(from.rect.Union(n.bounds))
-		if p >= 1 && n.shared == tr {
-			n.shared = nil
+		if p >= 1 && n.sharedTransition() == tr {
+			n.setSharedTransition(nil)
 		}
 	}
 	if anim.Instant() {
-		n.shared = nil
+		n.setSharedTransition(nil)
 		return
 	}
 	if !tr.geometry {

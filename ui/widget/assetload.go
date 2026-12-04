@@ -156,8 +156,8 @@ func (q *assetQueue) wait() {
 func WaitAssetLoads() { assets.wait() }
 
 func owe(root *node) (settle func()) {
-	root.owedAssets++
-	return func() { root.owedAssets-- }
+	root.setOwedAssets(root.owedAssets() + 1)
+	return func() { root.setOwedAssets(root.owedAssets() - 1) }
 }
 
 // TreeAssetsOwed reports how many icons and images widgets in root's
@@ -176,7 +176,7 @@ func oweBelow(w Widget, sum *int) {
 		return
 	}
 	if n := nodeOf(w); n != nil {
-		*sum += n.owedAssets
+		*sum += n.owedAssets()
 	}
 	if r, ok := w.(*Revealer); ok {
 		oweBelow(r.child, sum)

@@ -28,7 +28,7 @@ type SurfaceHost interface {
 // its tree for a popup or a focus move then panics.
 func SetSurfaceHost(root Widget, h SurfaceHost) {
 	if n := nodeOf(root); n != nil {
-		n.surfaceHost = h
+		n.setSurfaceHost(h)
 	}
 }
 
@@ -36,8 +36,8 @@ func SetSurfaceHost(root Widget, h SurfaceHost) {
 // bug, named by what asked.
 func hostOf(w Widget, what string) SurfaceHost {
 	for p := w; p != nil; p = parentOf(p) {
-		if n := nodeOf(p); n != nil && n.surfaceHost != nil {
-			return n.surfaceHost
+		if n := nodeOf(p); n != nil && n.surfaceHost() != nil {
+			return n.surfaceHost()
 		}
 	}
 	panic(fmt.Sprintf("widget: %s from %T: no surface hosts its tree", what, w))

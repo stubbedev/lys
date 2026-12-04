@@ -99,45 +99,24 @@ type node struct {
 	bounds     render.Rect
 	parent     Widget
 	parentNode *node
-	// layoutMotion is the programmatic layout motion (SetLayoutMotion)
-	// and motion the running one. shownWalk is the damage walk the
-	// widget (or a child of it) last painted in, zero before any: a
-	// first paint inside a parent shown in an earlier walk is an
-	// insertion.
-	layoutMotion LayoutMotion
-	motion       *layoutMotionState
-	shownWalk    uint64
-	// departingFrom is the box the widget is painting its way out of
-	// after a removal (departure.go), nil otherwise.
-	departingFrom *Box
-	// shared the morph running into this widget.
-	shared  *sharedTransition
-	tooltip string
+	// shownWalk is the damage walk the widget (or a child of it) last
+	// painted in, zero before any: a first paint inside a parent shown
+	// in an earlier walk is an insertion.
+	shownWalk uint64
+	tooltip   string
 
 	// rare is the state most widgets never need (nodeRare), nil until
 	// something first sets one of its fields: the base struct every
 	// widget allocates stays small (TestBaseStructBudget).
 	rare *nodeRare
 
-	// paint damage: invalid marks the bounds as needing a repaint;
-	// subInvalid mirrors that somewhere below this widget in the tree is
-	// dirty, so containers that do not expose children still join the
-	// damage union.
-	invalid    bool
-	subInvalid bool
-
-	// measure cache: the requests answered since the cache was last
-	// fresh, most recently used first, keyed by axis and forSize. Four
-	// slots hold a frame's questions: a width, and heights at the widths
-	// a container tries. measureDirty forces a recompute after
-	// InvalidateLayout. The style marks join the key: a stale cascade
-	// (or one marked by a class or state change) drops every entry,
-	// since padding, font-size, and min-* change what the widget wants.
-	measureFresh bool
-	measureDirty bool
-	// subStyle is set while a descendant's cascade is stale
-	// (markStyleDirty): the cached measure re-runs down to it.
-	subStyle bool
+	// measures is the measure cache: the requests answered since the
+	// cache was last fresh, most recently used first, keyed by axis and
+	// forSize. Four slots hold a frame's questions: a
+	// width, and heights at the widths a container tries. The style
+	// marks join the key: a stale cascade (or one marked by a class or
+	// state change) drops every entry, since padding, font-size, and
+	// min-* change what the widget wants.
 	measures [4]measureEntry
 	// measureMisses tallies the measures the cache could not answer;
 	// the static-tree pin test reads it.
@@ -148,44 +127,19 @@ type node struct {
 	// damage collector last took (stampRelayout).
 	relayoutGen, relayoutSeen, relayoutDmg uint64
 	arranges                               int
-	gone                                   bool
-	styleOwed                              bool
-	arrangeStale                           bool
-	damageStale                            bool
-	subDamaged                             bool
-	damageVolatile                         bool
 	damageIcons                            uint64
 	restyles                               int
-	// styledBelow is set once any descendant has computed a style, so a
-	// restyle walk skips subtrees nothing in has styled yet.
-	styledBelow bool
-	// lazyKid is where a lazy column's child stands (lazy.go).
-	lazyKid lazyState
-	// lags is set on a box whose children lag behind its moves,
 	// shiftSeen is the box's lag a child last took in, and shifts counts
 	// the moves a box visited the child for (scrollshift.go).
-	lags      bool
 	shiftSeen viewShift
 	shifts    int
-
-	// relayout is set while the widget's own layout may have changed
-	// since it last laid its parts out whole (its measure or cascade went
-	// stale), as against arrangeStale, which a repaint below also sets.
-	// A widget that keeps its layout across arranges clears it when it
-	// lays out again.
-	relayout bool
-	// escapes is set while a clipping view's content hangs paint past
-	// its clip, on the frame's top layer (noteEscapes).
-	escapes bool
 
 	// themeSeen stamps the theme generation this widget last joined a
 	// frame with; SetTheme bumps themeGen so every widget whose paint
 	// reads the theme repaints once. themeRead reports that its last
-	// paint read it (Current under PaintChild or PaintRoot), and
-	// rootTracked that PaintRoot painted it, so its reads are known.
-	themeSeen   uint64
-	themeRead   atomic.Bool
-	rootTracked bool
+	// paint read it (Current under PaintChild or PaintRoot).
+	themeSeen uint64
+	themeRead atomic.Bool
 
 	// computed style (docs/ui/css.md): the cascade result plus generation
 	// stamps. csGen is the cascade's own freshness: style() recomputes
@@ -195,9 +149,7 @@ type node struct {
 	// for widgets whose measure never reads the cascade. styleDmg gates
 	// the damage collector, which drains it — the three together let a
 	// stylesheet load relayout and repaint everything without walking
-	// the tree. styleDirty is the fine-grained half: set by class, id,
-	// state, and inherited-value changes, it forces the next read to
-	// recompute and diff-invalidates the smallest correct region.
+	// the tree.
 	cs    *style.Values
 	ownCS *style.Values
 	// match is the class of nodes the last restyle matched alike with
@@ -209,32 +161,12 @@ type node struct {
 	cascades int
 	// varReads is the bloom of the variables the last cascade read or
 	// declared, which a variable-only change restyles it for.
-	varReads   style.VarBloom
-	csGen      uint64
-	styleSeen  uint64
-	styleDmg   uint64
-	styleDirty bool
-	// styleRoot ends the style chain here: the node keeps its layout
-	// parent, but :root, inheritance and scoped-sheet lookup stop at it
-	// (SetStyleRoot).
-	styleRoot bool
+	varReads  style.VarBloom
+	csGen     uint64
+	styleSeen uint64
+	styleDmg  uint64
 	// accName is the accessible name SetAccessibleName set.
 	accName string
-	// expansion is what SetAccessibleExpansion set.
-	expansion Expansion
-	// live is the node's politeness as a live region, zero for none.
-	live Politeness
-	// noFocusOnClick keeps a press on the widget from moving the focus
-	// (SetFocusOnClick).
-	noFocusOnClick bool
-	// surfaceHost opens the popups of the tree under this node
-	// (SetSurfaceHost): set on a surface's root.
-	surfaceHost SurfaceHost
-	// styleAnchor continues a parentless tree's style chain at another
-	// widget (SetStyleAnchor).
-	styleAnchor Widget
-	deviceScale uint32
-	owedAssets  int
 
 	// style identity: the element name (a constructor-set override and
 	// the type-derived default, resolved once) and the `#id` and classes
@@ -243,22 +175,13 @@ type node struct {
 	elemName string
 	id       string
 	classes  *classSet
-	// focused is the router's focus bit for :focus matching; hover and
-	// press stay in each widget's own fields, which the router already
-	// drives. focusVisible marks a focus that arrived by keyboard
-	// traversal (:focus-visible); focusWithin counts the focused widgets
-	// at or below this one (:focus-within); hoverChain is set on the
-	// hovered widget and every ancestor (:hover, GTK's rule).
-	focused      bool
-	focusVisible bool
-	focusWithin  int
-	hoverChain   bool
+	// focusWithin counts the focused widgets at or below this one
+	// (:focus-within).
+	focusWithin int
 	// onPointer and onScroll see presses and wheel steps first
 	// (SetOnPointer, SetOnScroll).
 	onPointer func(e PointerEvent) bool
 	onScroll  func(e ScrollEvent) bool
-	// flags are the application-driven states (SetState).
-	flags StateFlags
 	// inline is the widget-scoped declaration block (SetInlineStyle),
 	// kept with its source and priority.
 	inline     *style.Block
@@ -279,17 +202,11 @@ type node struct {
 	// top is the animation owner of the tree this node roots, nil for
 	// none: a lookup and the end of a host meet it from either side of
 	// the loop, so it is atomic.
-	top         atomic.Pointer[treeTop]
-	inkBox      render.Rect
-	solidBox    render.Rect
-	slot        render.Rect
-	slotSet     bool
-	culled      bool
-	tree        *treeState
-	inkClosed   bool
-	inkClips    bool
-	inkNodeless bool
-	backdrop    *backdropCache
+	top      atomic.Pointer[treeTop]
+	inkBox   render.Rect
+	solidBox render.Rect
+	slot     render.Rect
+	tree     *treeState
 	// self is the widget embedding this node, recorded by the first
 	// arranging container or, for a root no container holds, its first
 	// style, so a state flip can walk its own subtree.
@@ -312,6 +229,68 @@ type node struct {
 	pseudo    *[len(pseudoNames)]style.Values
 	pseudoGen uint64
 
+	// The flags: one byte each, together so the base struct pays no
+	// alignment padding between them.
+	//
+	// invalid marks the bounds as needing a repaint; subInvalid mirrors
+	// that somewhere below this widget in the tree is dirty, so
+	// containers that do not expose children still join the damage
+	// union. measureFresh answers whether the measure cache may be
+	// read, measureDirty forces a recompute after InvalidateLayout, and
+	// subStyle is set while a descendant's cascade is stale
+	// (markStyleDirty): the cached measure re-runs down to it.
+	invalid      bool
+	subInvalid   bool
+	measureFresh bool
+	measureDirty bool
+	subStyle     bool
+	// gone, styleOwed, arrangeStale, damageStale, subDamaged and
+	// damageVolatile are the frame's bookkeeping, set on the widgets a
+	// blanking, a style or layout change and the damage walk touch.
+	gone           bool
+	styleOwed      bool
+	arrangeStale   bool
+	damageStale    bool
+	subDamaged     bool
+	damageVolatile bool
+	// styledBelow is set once any descendant has computed a style, so a
+	// restyle walk skips subtrees nothing in has styled yet.
+	styledBelow bool
+	// lazyKid is where a lazy column's child stands (lazy.go), lags is
+	// set on a box whose children lag behind its moves (scrollshift.go),
+	// and relayout is set while the widget's own layout may have changed
+	// since it last laid its parts out whole (its measure or cascade
+	// went stale), as against arrangeStale, which a repaint below also
+	// sets.
+	lazyKid  lazyState
+	lags     bool
+	relayout bool
+	// rootTracked is set once PaintRoot painted the widget, so its theme
+	// reads are known; styleDirty is the cascade's fine-grained half:
+	// set by class, id, state, and inherited-value changes, it forces
+	// the next read to recompute and diff-invalidates the smallest
+	// correct region. styleRoot ends the style chain at this node
+	// (SetStyleRoot): :root, inheritance and scoped-sheet lookup stop
+	// here.
+	rootTracked bool
+	styleDirty  bool
+	styleRoot   bool
+	// focused is the router's focus bit for :focus matching; hover and
+	// press stay in each widget's own fields, which the router already
+	// drives. focusVisible marks a focus that arrived by keyboard
+	// traversal (:focus-visible); hoverChain is set on the hovered
+	// widget and every ancestor (:hover, GTK's rule).
+	focused      bool
+	focusVisible bool
+	hoverChain   bool
+	// flags are the application-driven states (SetState).
+	flags StateFlags
+	// slotSet reports the widget's slot is where it stands, culled that
+	// a scroll move left it out of the cull, and inkClosed that its ink
+	// settled.
+	slotSet   bool
+	culled    bool
+	inkClosed bool
 	// disabled is the widget's own half of the enable state: false (the
 	// zero value) means enabled, so plain widgets accept input without
 	// opting in. The other half is inherited: widget.IsEnabled walks the
@@ -369,6 +348,40 @@ type nodeRare struct {
 	// viewport is the @media viewport a style root's window reported
 	// (SetMediaViewportFor); zero falls back to the global one.
 	viewport struct{ w, h int }
+	// layoutMotion is the programmatic layout motion (SetLayoutMotion)
+	// and motion the running one.
+	layoutMotion LayoutMotion
+	motion       *layoutMotionState
+	// departingFrom is the box the widget is painting its way out of
+	// after a removal (departure.go), nil otherwise.
+	departingFrom *Box
+	// shared the morph running into this widget.
+	shared *sharedTransition
+	// surfaceHost opens the popups of the tree under this node
+	// (SetSurfaceHost): set on a surface's root.
+	surfaceHost SurfaceHost
+	// styleAnchor continues a parentless tree's style chain at another
+	// widget (SetStyleAnchor).
+	styleAnchor Widget
+	// expansion is what SetAccessibleExpansion set, live the node's
+	// politeness as a live region, zero for none, and noFocusOnClick
+	// keeps a press on the widget from moving the focus
+	// (SetFocusOnClick).
+	expansion      Expansion
+	live           Politeness
+	noFocusOnClick bool
+	// inkClips and inkNodeless are the paint ink walk's, set only on a
+	// clip and on a container whose children carry no node; escapes
+	// marks a clipping view whose content hangs paint past its clip.
+	inkClips    bool
+	inkNodeless bool
+	escapes     bool
+	// backdrop is the backdrop filter cache of a widget that paints one.
+	backdrop *backdropCache
+	// deviceScale is the scale a style root's window reported
+	// (SetIconScale) and owedAssets the assets it still waits for.
+	deviceScale uint32
+	owedAssets  int
 }
 
 // rareState returns the node's rarely used state, allocating it on first
@@ -413,6 +426,123 @@ func (n *node) sharedTagOf() string {
 	}
 	return n.rare.sharedTag
 }
+
+// layoutMotion answers the node's programmatic layout motion, motion
+// the one running, nil for none.
+func (n *node) layoutMotionValue() LayoutMotion {
+	if n.rare == nil {
+		return LayoutMotionNone
+	}
+	return n.rare.layoutMotion
+}
+
+func (n *node) setLayoutMotionValue(m LayoutMotion) { n.rareState().layoutMotion = m }
+
+func (n *node) motion() *layoutMotionState {
+	if n.rare == nil {
+		return nil
+	}
+	return n.rare.motion
+}
+
+func (n *node) setMotion(s *layoutMotionState) { n.rareState().motion = s }
+
+// departingFrom answers the box the widget paints its way out of.
+func (n *node) departingFrom() *Box {
+	if n.rare == nil {
+		return nil
+	}
+	return n.rare.departingFrom
+}
+
+func (n *node) setDepartingFrom(b *Box) { n.rareState().departingFrom = b }
+
+func (n *node) sharedTransition() *sharedTransition {
+	if n.rare == nil {
+		return nil
+	}
+	return n.rare.shared
+}
+
+func (n *node) setSharedTransition(t *sharedTransition) { n.rareState().shared = t }
+
+func (n *node) surfaceHost() SurfaceHost {
+	if n.rare == nil {
+		return nil
+	}
+	return n.rare.surfaceHost
+}
+
+func (n *node) setSurfaceHost(h SurfaceHost) { n.rareState().surfaceHost = h }
+
+func (n *node) styleAnchor() Widget {
+	if n.rare == nil {
+		return nil
+	}
+	return n.rare.styleAnchor
+}
+
+func (n *node) setStyleAnchor(a Widget) { n.rareState().styleAnchor = a }
+
+func (n *node) expansion() Expansion {
+	if n.rare == nil {
+		return 0
+	}
+	return n.rare.expansion
+}
+
+func (n *node) setExpansion(x Expansion) { n.rareState().expansion = x }
+
+func (n *node) livePoliteness() Politeness {
+	if n.rare == nil {
+		return 0
+	}
+	return n.rare.live
+}
+
+func (n *node) setLivePoliteness(p Politeness) { n.rareState().live = p }
+
+func (n *node) noFocusOnClick() bool { return n.rare != nil && n.rare.noFocusOnClick }
+
+func (n *node) setNoFocusOnClick(on bool) { n.rareState().noFocusOnClick = on }
+
+func (n *node) inkClips() bool { return n.rare != nil && n.rare.inkClips }
+
+func (n *node) setInkClips(on bool) { n.rareState().inkClips = on }
+
+func (n *node) inkNodeless() bool { return n.rare != nil && n.rare.inkNodeless }
+
+func (n *node) setInkNodeless(on bool) { n.rareState().inkNodeless = on }
+
+func (n *node) escapes() bool { return n.rare != nil && n.rare.escapes }
+
+func (n *node) setEscapes(on bool) { n.rareState().escapes = on }
+
+func (n *node) ensureBackdrop() *backdropCache {
+	r := n.rareState()
+	if r.backdrop == nil {
+		r.backdrop = new(backdropCache)
+	}
+	return r.backdrop
+}
+
+func (n *node) deviceScale() uint32 {
+	if n.rare == nil {
+		return 0
+	}
+	return n.rare.deviceScale
+}
+
+func (n *node) setDeviceScale(s uint32) { n.rareState().deviceScale = s }
+
+func (n *node) owedAssets() int {
+	if n.rare == nil {
+		return 0
+	}
+	return n.rare.owedAssets
+}
+
+func (n *node) setOwedAssets(n2 int) { n.rareState().owedAssets = n2 }
 
 // SetOnHoverWithin registers fn to hear the pointer enter or leave the
 // widget or any descendant (the :hover chain; GTK's motion controller
@@ -1035,7 +1165,7 @@ func (n *node) setParent(p, self Widget) {
 	if self != nil {
 		n.self = self
 	}
-	if b := n.departingFrom; b != nil && p != Widget(b) {
+	if b := n.departingFrom(); b != nil && p != Widget(b) {
 		b.endDepartureOf(n)
 	}
 	if n.parent != p {
@@ -1156,7 +1286,8 @@ func setParents(parent Widget, kids ...Widget) {
 			s.setParent(parent, k)
 			refileWaiting(waiting)
 		} else if pn := nodeOf(parent); pn != nil {
-			pn.inkNodeless, pn.inkClosed = true, false
+			pn.setInkNodeless(true)
+			pn.inkClosed = false
 			pn.bubbleInk()
 		}
 	}

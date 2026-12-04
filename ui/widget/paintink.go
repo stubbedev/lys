@@ -306,14 +306,15 @@ var focusInk = render.UniformInsets(FocusRingWidth)
 // which paints it: both are closed with no ink at all. A part type with
 // a Paint of its own (a slider's trough) is a widget like any other.
 func (n *node) computeInk() {
-	n.inkClosed, n.inkClips = false, false
+	n.inkClosed = false
+	n.setInkClips(false)
 	self := n.self
 	if _, part := self.(*stylePart); part || n.inkHidden() {
 		n.inkClosed, n.inkBox, n.solidBox = true, render.Rect{}, render.Rect{}
 		return
 	}
 	b, ok := self.(inkBounder)
-	if !ok || n.inkNodeless || n.opensInk(self) {
+	if !ok || n.inkNodeless() || n.opensInk(self) {
 		return
 	}
 	owner, reach, closed := b.ownInk()
@@ -331,7 +332,7 @@ func (n *node) computeInk() {
 		}
 	}
 	if c, ok := self.(inkClipper); ok {
-		n.inkClips = c.clipsInk()
+		n.setInkClips(c.clipsInk())
 	}
 }
 
@@ -344,7 +345,7 @@ func (n *node) inkHidden() bool {
 }
 
 func (n *node) opensInk(self Widget) bool {
-	if n.sharedTagOf() != "" || n.motion != nil || n.anims != nil || n.trCancel != nil || n.pseudo != nil {
+	if n.sharedTagOf() != "" || n.motion() != nil || n.anims != nil || n.trCancel != nil || n.pseudo != nil {
 		return true
 	}
 	v := n.style(self)
@@ -393,7 +394,7 @@ func (n *node) foldKidsInk() {
 			case !n.inkClosed || kn == nil || kn == n || kn.inkHidden():
 			case !kn.inkClosed:
 				n.inkClosed = false
-			case !n.inkClips:
+			case !n.inkClips():
 				n.inkBox = n.inkBox.Union(kn.inkBox)
 				n.solidBox = n.solidBox.Union(kn.solidBox)
 			}
@@ -418,7 +419,7 @@ func (n *node) bubbleInk() {
 		case !closed:
 			pn.inkClosed = false
 			noteKidInk(parentOf(p), pn)
-		case pn.inkClips || !pn.inkClosed || (box.Intersect(pn.inkBox) == box && solid.Intersect(pn.solidBox) == solid):
+		case pn.inkClips() || !pn.inkClosed || (box.Intersect(pn.inkBox) == box && solid.Intersect(pn.solidBox) == solid):
 			return
 		default:
 			pn.inkBox = pn.inkBox.Union(box)

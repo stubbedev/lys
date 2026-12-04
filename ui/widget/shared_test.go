@@ -165,10 +165,10 @@ func TestSharedElementAcrossSurfaces(t *testing.T) {
 		t.Error("the popover's content does not report a morph pending")
 	}
 	paint(popover)
-	if card.shared == nil {
+	if card.sharedTransition() == nil {
 		t.Fatal("no morph started across the surfaces")
 	}
-	if got, want := card.shared.from.rect, (render.Rect{X: 10 - 100, Y: 10 - 50, W: 100, H: 20}); got != want {
+	if got, want := card.sharedTransition().from.rect, (render.Rect{X: 10 - 100, Y: 10 - 50, W: 100, H: 20}); got != want {
 		t.Errorf("morph starts at %v, want the button's rect in the popover's coordinates %v", got, want)
 	}
 
@@ -181,7 +181,7 @@ func TestSharedElementAcrossSurfaces(t *testing.T) {
 	popover.Clear()
 	popover.Append(other, false)
 	paint(popover)
-	if other.shared != nil {
+	if other.sharedTransition() != nil {
 		t.Error("an unplaced popover started a morph; want its own reveal")
 	}
 }

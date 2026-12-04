@@ -70,7 +70,7 @@ type onlyChildrenPainter interface{ paintsOnlyChildren() bool }
 func (b *Base) paintsOnlyChildren() bool { return b.scroll.host }
 
 func (b *Base) damageClip() (render.Rect, bool, bool) {
-	return b.scroll.view, b.scroll.on, !b.escapes
+	return b.scroll.view, b.scroll.on, !b.escapes()
 }
 
 func (b *Base) drainScroll(c *DamageCollector) {

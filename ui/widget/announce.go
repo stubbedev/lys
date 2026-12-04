@@ -87,7 +87,7 @@ func TakeAnnouncements(buf []Announcement) []Announcement {
 // Zero makes it an ordinary widget again.
 func SetLiveRegion(w Widget, p Politeness) {
 	if n := nodeOf(w); n != nil {
-		n.live = p
+		n.setLivePoliteness(p)
 	}
 }
 
@@ -95,7 +95,7 @@ func SetLiveRegion(w Widget, p Politeness) {
 // none.
 func LiveRegion(w Widget) Politeness {
 	if n := nodeOf(w); n != nil {
-		return n.live
+		return n.livePoliteness()
 	}
 	return 0
 }
@@ -111,8 +111,8 @@ func liveTextChanged(w Widget, text string) {
 		return
 	}
 	for cur := w; cur != nil; cur = parentOf(cur) {
-		if n := nodeOf(cur); n != nil && n.live != 0 {
-			q.add(Announcement{Widget: cur, Text: text, Politeness: n.live})
+		if n := nodeOf(cur); n != nil && n.livePoliteness() != 0 {
+			q.add(Announcement{Widget: cur, Text: text, Politeness: n.livePoliteness()})
 			return
 		}
 	}

@@ -67,7 +67,7 @@ func (p *Pile) Append(w Widget) { p.Insert(len(p.kids), w) }
 func (p *Pile) Insert(i int, w Widget) {
 	i = min(max(i, 0), len(p.kids))
 	p.kids = slices.Insert(p.kids, i, w)
-	if n := nodeOf(w); n != nil && n.layoutMotion == LayoutMotionNone {
+	if n := nodeOf(w); n != nil && n.layoutMotionValue() == LayoutMotionNone {
 		n.SetLayoutMotion(LayoutMotionSmooth)
 	}
 	setParents(p, w)

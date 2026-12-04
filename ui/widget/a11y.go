@@ -151,10 +151,10 @@ func MarkA11yChanged() { a11yGen.Add(1) }
 // assistive technology, reporting whether the content it shows and
 // hides shows; ExpansionNone makes it an ordinary widget again.
 func (n *node) SetAccessibleExpansion(x Expansion) {
-	if n.expansion == x {
+	if n.expansion() == x {
 		return
 	}
-	n.expansion = x
+	n.setExpansion(x)
 	MarkA11yChanged()
 }
 
@@ -273,7 +273,7 @@ func Describe(w Widget) A11yState {
 	st := A11yState{Role: RoleOf(w), Enabled: IsEnabled(w), Focusable: isFocusable(w), TabStop: tabStop(w)}
 	n := nodeOf(w)
 	if n != nil {
-		st.Expansion = n.expansion
+		st.Expansion = n.expansion()
 	}
 	if n != nil && n.accName != "" {
 		st.Name = n.accName

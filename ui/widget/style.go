@@ -1905,7 +1905,7 @@ func styleParentOf(n *node) Widget {
 	case n.parent != nil:
 		return n.parent
 	}
-	return n.styleAnchor
+	return n.styleAnchor()
 }
 
 // styleParentNodeOf is the node behind styleParentOf.
@@ -1920,7 +1920,7 @@ func styleParentNodeOf(n *node) *node {
 // nil when none.
 func StyleAnchor(w Widget) Widget {
 	if n := nodeOf(w); n != nil {
-		return n.styleAnchor
+		return n.styleAnchor()
 	}
 	return nil
 }
@@ -1933,16 +1933,16 @@ func StyleAnchor(w Widget) Widget {
 // replaces the old.
 func SetStyleAnchor(w, anchor Widget) {
 	n := nodeOf(w)
-	if n == nil || n.styleAnchor == anchor {
+	if n == nil || n.styleAnchor() == anchor {
 		return
 	}
-	if old := nodeOf(n.styleAnchor); old != nil && old.rare != nil {
+	if old := nodeOf(n.styleAnchor()); old != nil && old.rare != nil {
 		old.rare.anchored = slices.DeleteFunc(old.rare.anchored, func(k Widget) bool { return k == w })
 		if len(old.rare.anchored) == 0 {
 			old.rare.anchored = nil
 		}
 	}
-	n.styleAnchor = anchor
+	n.setStyleAnchor(anchor)
 	if an := nodeOf(anchor); an != nil {
 		an.rareState().anchored = append(an.anchoredOf(), w)
 	}
