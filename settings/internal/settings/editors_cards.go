@@ -415,7 +415,7 @@ func (c *cardList) rebuild() {
 }
 
 // applyFilter shows the cards with a value containing every word of the
-// filter, all of them while it is empty.
+// filter, all of them while it is empty, which reads no card's text.
 func (c *cardList) applyFilter() {
 	if c.filter == nil {
 		return
@@ -429,7 +429,7 @@ func (c *cardList) applyFilter() {
 		search = func(v any) string { m, _ := v.(map[string]any); return c.spec.search(m) }
 	}
 	for i, cd := range c.cards {
-		cd.shown = filter.matches(search(c.local[i]))
+		cd.shown = len(filter) == 0 || filter.matches(search(c.local[i]))
 		c.showCard(cd)
 	}
 	c.showGroups()

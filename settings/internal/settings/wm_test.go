@@ -547,6 +547,39 @@ func TestBindsAreCardsWithAFilter(t *testing.T) {
 	}
 }
 
+// An empty filter shows every card without reading a card's search
+// text: the binds' texts name each bind's action from the schema, which
+// a page's first frame paid for every card (#577). A filter with words
+// reads the texts and narrows the cards by them.
+func TestAnEmptyCardFilterReadsNoCardText(t *testing.T) {
+	const declared = "binds:\n  - {chord: SUPER + Q, action: kill}\n  - {chord: SUPER + F, action: fullscreen}\n"
+	k, w, _, _ := wmKit(t, declared)
+	c := fieldControl(k, w, wmShortcutsRow()).(*shortcutTable).main
+	layOutCards(c)
+	reads := 0
+	search := c.spec.search
+	c.spec.search = func(item map[string]any) string {
+		reads++
+		return search(item)
+	}
+	c.applyFilter()
+	if reads != 0 {
+		t.Errorf("an empty filter read %d card texts, want none", reads)
+	}
+	for i, cd := range c.cards {
+		if !cd.shown {
+			t.Errorf("an empty filter hides card %d", i)
+		}
+	}
+	searchFor(t, c.filter, "full")
+	if reads == 0 {
+		t.Error("a filter with a word read no card text")
+	}
+	if c.cards[0].shown || !c.cards[1].shown {
+		t.Error("the filter shows the kill bind or hides the fullscreen one")
+	}
+}
+
 func TestARulesNestedObjectAndToggleWriteInsideTheItem(t *testing.T) {
 	k, w, _, files := wmKit(t, "rules:\n  - {app_id: foot}\n")
 	c := cardListFor(t, k, w, wmObjects("rules", "app_id"))
