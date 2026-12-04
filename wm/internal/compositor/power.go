@@ -19,11 +19,30 @@ func (c *Compositor) Powered(o *output.Output) bool {
 }
 
 func (c *Compositor) SetPower(o *output.Output, on bool) error {
-	changed, err := c.commitPower(o, on)
-	if !changed || err != nil {
-		return err
+	b := o.Backend()
+	st := b.State()
+	if !st.Enabled() {
+		return fmt.Errorf("compositor: power %s on=%v: the output is disabled", b.Name(), on)
+	}
+	want := backend.PoweredOff
+	if on {
+		want = backend.PoweredOn
+	}
+	if st.Power == want {
+		return nil
+	}
+	if on {
+		if err := c.settlePanelSaver(o); err != nil {
+			return fmt.Errorf("compositor: power %s on=%v: %w", b.Name(), on, err)
+		}
+		st = b.State()
+	}
+	st.Power = want
+	if err := b.Commit(st); err != nil {
+		return fmt.Errorf("compositor: power %s on=%v: %w", b.Name(), on, err)
 	}
 	c.stateChanged()
+	var err error
 	if on {
 		c.sceneOf(o).invalidate()
 		err = c.schedule(o)
@@ -31,32 +50,6 @@ func (c *Compositor) SetPower(o *output.Output, on bool) error {
 		err = errors.Join(c.fifo.Latched(nil), c.confirmLock(), c.throttleDark(o), c.noteSeen(), c.dropCaptures(o, errOutputDark(o)))
 	}
 	return errors.Join(err, c.power.Changed(o))
-}
-
-func (c *Compositor) commitPower(o *output.Output, on bool) (bool, error) {
-	b := o.Backend()
-	st := b.State()
-	if !st.Enabled() {
-		return false, fmt.Errorf("compositor: power %s on=%v: the output is disabled", b.Name(), on)
-	}
-	want := backend.PoweredOff
-	if on {
-		want = backend.PoweredOn
-	}
-	if st.Power == want {
-		return false, nil
-	}
-	if on {
-		if err := c.settlePanelSaver(o); err != nil {
-			return false, fmt.Errorf("compositor: power %s on=%v: %w", b.Name(), on, err)
-		}
-		st = b.State()
-	}
-	st.Power = want
-	if err := b.Commit(st); err != nil {
-		return false, fmt.Errorf("compositor: power %s on=%v: %w", b.Name(), on, err)
-	}
-	return true, nil
 }
 
 func (c *Compositor) dpms(e wm.DPMSAction) error {

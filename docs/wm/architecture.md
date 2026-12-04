@@ -519,9 +519,8 @@ renderer is pixel-compared against the software renderer by
 - **Inheriting a splash**: an output keeps the CRTC and primary plane already
   lit in its chosen mode. Nothing commits to it until a client surface has
   content on it, or `Config.InheritTimeout` (30 s) passes; that first frame
-  swaps the framebuffer and, once, the mode with it, as the next bullet says.
-  The inherited framebuffer (the splash's, or the greeter's lys-wm's at a
-  login) is read
+  swaps only the framebuffer, without `ALLOW_MODESET`. The inherited
+  framebuffer (the splash's, or the greeter's lys-wm's at a login) is read
   with `GETFB2`, exported as a dmabuf, imported by the renderer or, when it
   cannot import it (a dumb buffer on a display-only card such as vkms),
   copied through a mapping when it is linear 32-bit RGB, and drawn over the
@@ -534,17 +533,6 @@ renderer is pixel-compared against the software renderer by
   Windows and layer surfaces that map while the inherited frame holds or
   fades skip their own entrance, so the fade is a blend of the two frames
   alone, and the pointer stays hidden until the first pointer event.
-- **Committing an inherited mode once**: the kernel computes panel self
-  refresh only for a CRTC in a modeset, and it computes none for the mode the
-  splash lit, because that mode is the one lys-wm would have set and its
-  timings never change: the panel then never self-refreshes for the whole
-  session. The frame that takes an inherited mode over is therefore preceded
-  by one power off and one power on of that output, the only change that makes
-  the kernel compute self refresh again, and both commits land before the
-  first frame is presented, under the fade that starts over the inherited
-  frame, so nothing new reaches the panel between them. It happens once per
-  output: an output lys-wm lit in its own mode is left alone, and one it
-  lights again later keeps the mode it has.
 
 ### Cursor
 
