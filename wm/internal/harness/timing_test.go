@@ -63,11 +63,17 @@ func TestPresentationFeedback(t *testing.T) {
 	if pe.clock != 1 {
 		t.Fatalf("clock id %d, want CLOCK_MONOTONIC", pe.clock)
 	}
+	settled := &feedbackEvents{}
+	_, err = p.Feedback(w.Surface, settled)
+	if err := errors.Join(err, w.Surface.Commit(), c.Display.Flush()); err != nil {
+		t.Fatal(err)
+	}
+	c.DispatchUntil("the frames before the feedbacks answered", func() bool { return len(settled.log) > 0 })
 	superseded, shown := &feedbackEvents{}, &feedbackEvents{}
 	_, err1 := p.Feedback(w.Surface, superseded)
 	err2 := w.Surface.Commit()
 	_, err3 := p.Feedback(w.Surface, shown)
-	if err := errors.Join(err1, err2, err3, w.Surface.Commit()); err != nil {
+	if err := errors.Join(err1, err2, err3, w.Surface.Attach(c.Buffer(w.Size, 0, testclient.Fill(0xff, 0, 0xff)), 0, 0), w.Surface.DamageBuffer(0, 0, int32(w.Size.X), int32(w.Size.Y)), w.Surface.Commit()); err != nil {
 		t.Fatal(err)
 	}
 	c.DispatchUntil("both feedbacks answered", func() bool { return len(superseded.log) > 0 && len(shown.log) > 0 })
