@@ -380,6 +380,42 @@ func TestScrollAndSwitchFramesDoBoundedWork(t *testing.T) {
 	}
 }
 
+// A page built ahead is built out by the frames of the rest on its
+// sidebar row before it shows (#471): the frames after the rest build
+// nothing more of it, and the frame that switches to it builds nothing,
+// so what the gate above counts of a switch to a page built ahead is
+// the page's, not the machine's to decide by how far the rest got. A
+// build still landing after the rest would leave that count to the
+// timing, which is how that gate came to fail under load.
+func TestAPageBuiltAheadIsBuiltOutBeforeItShows(t *testing.T) {
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
+	restOn(t, d, win, "osd")
+	page := win.pages["osd"]
+	if page == nil {
+		t.Fatal("resting on the row of osd built no page ahead")
+	}
+	widgets, places := widget.CountWidgets(page), waitingPlaces(page)
+	for i := range 3 {
+		f := d.frame(t)
+		if f.Painted != 0 {
+			t.Errorf("frame %d after the rest painted %d device px, want the page built ahead at rest", i+1, f.Painted)
+		}
+		if got := widget.CountWidgets(page); got != widgets {
+			t.Errorf("frame %d after the rest built the page ahead to %d widgets, want the %d the rest settled it at", i+1, got, widgets)
+		}
+		if got := waitingPlaces(page); got != places {
+			t.Errorf("frame %d after the rest left %d places waiting, want the %d the rest settled with", i+1, got, places)
+		}
+	}
+	switchBy(t, d, win, func() { win.navigate("osd") }, "launcher -> osd, built ahead")
+	if got := widget.CountWidgets(page); got != widgets {
+		t.Errorf("the first frame of the switch built the page ahead to %d widgets, want the %d built by the rest", got, widgets)
+	}
+	if got := waitingPlaces(page); got != places {
+		t.Errorf("the first frame of the switch left %d places waiting, want the %d the rest settled with", got, places)
+	}
+}
+
 // firstViewShare is the most of a page's widgets the first frame of a
 // switch to it builds, in hundredths.
 const firstViewShare = 90

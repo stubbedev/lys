@@ -400,7 +400,11 @@ func networkPage(*config.Config) pageSpec {
 			{key: "settings-state-connecting", cells: stateIconCells(m+".wifi-acquiring-icon", m+".wired-acquiring-icon", m+".vpn-connecting-icon")},
 			{key: "settings-state-connected", cells: stateIconCells(m+".wifi-connected-icon", m+".wired-connected-icon", m+".vpn-connected-icon")},
 		}},
-		iconRows: []rowSpec{field(m+".wifi-signal-icons", iconList)},
+		iconRows: []rowSpec{
+			field(m+".wifi-signal-icons", iconList),
+			field(m+".no-internet-icon", iconRow),
+			field(m+".sign-in-icon", iconRow),
+		},
 	})
 }
 

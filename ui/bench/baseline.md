@@ -143,10 +143,48 @@ CPU renderer, before #471 and after:
 | cross-fade frame | 113-165 ms, 8,473 allocs -> 55-56 ms, 1 | 59-61 ms -> 22-23 ms |
 | switch, first frame | 151-167 ms -> 133-154 ms | 77-138 ms -> 65-80 ms |
 
-On the GPU path a cross-fade frame now records 7 ops (1,342 before)
-and a touchpad step 32. A switch's first frame is the page build and its
+On the GPU path a cross-fade frame now records 3 ops (1,342 before)
+and a touchpad step 16. A switch's first frame is the page build and its
 first layout (#473). `TestScrollAndSwitchFramesDoBoundedWork` gates the
 pixels, ops and allocations; the times are not gated.
+
+Measured again on 2026-12-04 on an Intel Core Ultra 7 258V (Lunar Lake),
+a laptop-class integrated GPU, at load 10-16, the same report run on the
+CPU renderer and twice more with `LYS_TEST_GPU`: its own Vulkan device
+and lavapipe. Median of the scenario's frames; a fresh build's first
+frame is one frame. A Vulkan frame's CPU time is its recording and
+submission, and "a frame" after it is the same with its wait for the
+GPU:
+
+| frame | renderer | 2880x1800 at 1.5 | 1920x1080 |
+|---|---|---|---|
+| launcher wheel step | CPU | 1.9-2.7 ms, 0.44 Mpx, 18-21 allocs | 0.8-1.5 ms, 0.18 Mpx, 21 |
+| | Vulkan, host GPU | 1.7 ms CPU, 93 ops, 16 allocs | 1.3 ms, 87 ops, 17 |
+| | Vulkan, lavapipe | 0.9-1.0 ms CPU, 7.0 ms a frame | 1.2 ms CPU, 5.6 ms a frame |
+| launcher touchpad step (7.3 px) | CPU | 1.1-1.7 ms, 55 kpx, 1 alloc | 0.5-1.3 ms, 22 kpx |
+| | Vulkan, host GPU | 1.3 ms CPU, 16 ops | 0.8 ms, 17 ops |
+| | Vulkan, lavapipe | 0.7-1.3 ms CPU, 3.9 ms a frame | 0.9 ms CPU, 1.8 ms a frame |
+| cross-fade frame | CPU | 4.6-11.2 ms, 1.93-1.96 Mpx, 1-283 allocs | 2.1-4.2 ms, 0.83 Mpx |
+| | Vulkan, host GPU | 0.4-0.9 ms CPU, 3 ops, 0.6-8.6 ms a frame | 0.2-4.1 ms CPU, 3 ops, 0.7-4.1 ms a frame |
+| | Vulkan, lavapipe | 0.4-1.2 ms CPU, 38-68 ms a frame | 0.4-3.1 ms CPU, 23-47 ms a frame |
+| switch, first frame, page kept | CPU | 31-42 ms, 4.49 Mpx, 20-41 allocs | 11-18 ms |
+| | Vulkan, host GPU | 13-32 ms CPU, 567-738 ops | 3.6-4.7 ms CPU, 470-638 ops |
+| | Vulkan, lavapipe | 1.8-1.9 ms CPU, 1.9-21.7 ms a frame | 1.4-2.8 ms CPU, 2.8-15.5 ms a frame |
+| switch, first frame, page built ahead | CPU | 27-33 ms, 4.49 Mpx, 233 allocs | 11-14 ms, 196-200 allocs |
+| | Vulkan, host GPU | 14.1 ms CPU, 508 ops, 217 allocs | 16.4 ms CPU, 481 ops |
+| | Vulkan, lavapipe | 2.0 ms CPU, 34.3 ms a frame | 2.8 ms CPU, 2.8 ms a frame |
+| switch, first frame, fresh build | CPU | 33-90 ms, 4.9k-17.7k allocs | 14-71 ms, 4.8k-17.2k allocs |
+| | Vulkan, host GPU | 11.4-50.4 ms CPU, 728-1,699 ops, 4.8k-17.5k allocs | 8.8-27.2 ms, 630-1,382 ops |
+| | Vulkan, lavapipe | 7.8-35.4 ms CPU, 11-115 ms a frame | 8.2-85.6 ms CPU, 8.5-85.7 ms a frame |
+
+A scroll step and a cross-fade meet the 8.3 ms frame at 120 Hz on the
+CPU renderer and on the host GPU; on lavapipe the cross-fade's wait for
+llvmpipe is 38-68 ms, which is what #579 tracks. A switch's first frame
+meets it on no renderer here: 13-32 ms to a page the window kept, 14.1
+ms to one built ahead and 11.4-50.4 ms to a fresh build on the host GPU,
+and 27-42 ms on the CPU renderer, which paints the whole 4.49 Mpx window
+in that frame either way. What a fresh build adds on top is the page it
+builds (#577).
 
 A page the window does not keep is built across the frames that show it
 (#577): the sections its first view meets are built, styled and arranged
