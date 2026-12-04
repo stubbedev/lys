@@ -99,10 +99,12 @@ func runRecorderBuiltin(r *recorder.State, b config.ShellBuiltin) {
 }
 
 // powerRunner runs the power menu's commands: a built-in in process,
-// off the loop, with a failure toasted on it; a user's command through
+// off the loop, with a failure toasted on it, and a suspend sleeping as
+// the live config's idle.suspend-action says; a user's command through
 // the shell.
 type powerRunner struct {
 	system sessionctl.SystemBus
+	sleep  func() config.SleepAction
 	invoke func(func())
 	toast  func(label, icon string)
 }
@@ -129,7 +131,7 @@ func (r powerRunner) run(a powermenu.Action, cmd config.PowerCommand) {
 }
 
 func (r powerRunner) builtin(ctx context.Context, b config.PowerBuiltin) error {
-	return sessionctl.Run(ctx, r.system, b)
+	return sessionctl.Run(ctx, r.system, b, r.sleep())
 }
 
 // runShellBuiltin handles the `lys-shell` audio verbs in-process, and

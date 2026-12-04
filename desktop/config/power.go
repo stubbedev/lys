@@ -33,7 +33,9 @@ type PowerConfig struct {
 	// command line.
 	LogoutCommand PowerCommand `cfg:"logout-command,type=Command"`
 	// What the power menu's Suspend button runs. The default `:suspend`
-	// asks logind to suspend; any other string is a shell command line.
+	// asks logind to sleep the way `idle.suspend-action` says, `auto`
+	// included, as the idle policy's suspend does; any other string is a
+	// shell command line.
 	SuspendCommand PowerCommand `cfg:"suspend-command,type=Command"`
 	// What the power menu's Reboot button runs. The default `:reboot` asks
 	// logind to reboot; any other string is a shell command line.

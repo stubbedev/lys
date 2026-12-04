@@ -26,7 +26,7 @@ bar:
 | `border-show` | bool | `false` | Display border around button. |
 | `lock-command` | [`Command`](/shell/config/types#command) | `":lock"` | What the power menu's Lock button runs. The default `:lock` asks logind to lock the session, which the lock screen answers; any other string is a shell command line. |
 | `logout-command` | [`Command`](/shell/config/types#command) | `":logout"` | What the power menu's Log out button runs. The default `:logout` ends the session through lys-wm, else logind; any other string is a shell command line. |
-| `suspend-command` | [`Command`](/shell/config/types#command) | `":suspend"` | What the power menu's Suspend button runs. The default `:suspend` asks logind to suspend; any other string is a shell command line. |
+| `suspend-command` | [`Command`](/shell/config/types#command) | `":suspend"` | What the power menu's Suspend button runs. The default `:suspend` asks logind to sleep the way `idle.suspend-action` says, `auto` included, as the idle policy's suspend does; any other string is a shell command line. |
 | `reboot-command` | [`Command`](/shell/config/types#command) | `":reboot"` | What the power menu's Reboot button runs. The default `:reboot` asks logind to reboot; any other string is a shell command line. |
 | `shutdown-command` | [`Command`](/shell/config/types#command) | `":poweroff"` | What the power menu's Shut down button runs. The default `:poweroff` asks logind to power off; any other string is a shell command line. |
 | `show-lock` | bool | `true` | Show the Lock button in the power menu. |

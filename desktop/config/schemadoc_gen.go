@@ -1231,7 +1231,7 @@ var schemaDocs = map[string]string{
 	"PowerConfig.ShowShutdown":                       "Show the Shut down button in the power menu.",
 	"PowerConfig.ShowSuspend":                        "Show the Suspend button in the power menu.",
 	"PowerConfig.ShutdownCommand":                    "What the power menu's Shut down button runs. The default `:poweroff`\nasks logind to power off; any other string is a shell command line.",
-	"PowerConfig.SuspendCommand":                     "What the power menu's Suspend button runs. The default `:suspend`\nasks logind to suspend; any other string is a shell command line.",
+	"PowerConfig.SuspendCommand":                     "What the power menu's Suspend button runs. The default `:suspend`\nasks logind to sleep the way `idle.suspend-action` says, `auto`\nincluded, as the idle policy's suspend does; any other string is a\nshell command line.",
 	"PowerProfilesConfig":                            "Power profile indicator and switcher (lys-power).\n\nShows the active profile with a per-profile icon and color, and cycles\nthrough the profiles on click. Backed by the power profile lys-power\nsets and publishes as `dev.stubbe.lys.Profile1` on the system bus.",
 	"PowerProfilesConfig.AutoSaverAt":                "Switch to power-saver when the battery reaches this warning\nlevel, and back to the previous profile once it is on AC again.",
 	"PowerProfilesConfig.BorderColor":                "Border color token.",

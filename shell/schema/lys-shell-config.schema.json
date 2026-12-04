@@ -8155,7 +8155,7 @@
         "suspend-command": {
           "$ref": "#/$defs/Command",
           "default": ":suspend",
-          "description": "What the power menu's Suspend button runs. The default `:suspend`\nasks logind to suspend; any other string is a shell command line."
+          "description": "What the power menu's Suspend button runs. The default `:suspend`\nasks logind to sleep the way `idle.suspend-action` says, `auto`\nincluded, as the idle policy's suspend does; any other string is a\nshell command line."
         }
       },
       "type": "object"

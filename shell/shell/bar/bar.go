@@ -631,7 +631,7 @@ func (s *shellStart) mount() {
 			o.ShowToast(widgetipc.ToastRequest{Label: &label, Icon: &icon})
 		}
 	}
-	power := powerRunner{system: sessionctl.On(s.system), invoke: application.Invoke, toast: baseCtx.Toast}
+	power := powerRunner{system: sessionctl.On(s.system), sleep: func() config.SleepAction { return current.Load().Idle.SuspendAction }, invoke: application.Invoke, toast: baseCtx.Toast}
 	baseCtx.RunPower = power.builtin
 	baseCtx.PowerMenu = powermenu.New(powermenu.Deps{
 		Config: current.Load,

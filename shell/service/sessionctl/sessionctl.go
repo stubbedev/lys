@@ -32,18 +32,13 @@ func On(conn *dbus.Conn) SystemBus {
 	}
 }
 
-var powerActions = map[config.PowerBuiltin]logind.PowerAction{
-	config.PowerBuiltinSuspend:  logind.Suspend,
-	config.PowerBuiltinReboot:   logind.Reboot,
-	config.PowerBuiltinPowerOff: logind.PowerOff,
-}
-
 // Run runs b: Lock has logind lock the session "auto" resolves to, whose
-// Lock signal the lock screen answers; Suspend, Reboot and PowerOff ask
-// logind for them interactively, so where polkit needs authentication
-// the session's agent prompts and the action waits for the answer, as
-// long as ctx allows; Logout is Logout.
-func Run(ctx context.Context, system SystemBus, b config.PowerBuiltin) error {
+// Lock signal the lock screen answers; Suspend sleeps the way sleep
+// names, as the idle policy's suspend does, and Reboot and PowerOff are
+// logind's, each asked of logind interactively, so where polkit needs
+// authentication the session's agent prompts and the action waits for
+// the answer, as long as ctx allows; Logout is Logout.
+func Run(ctx context.Context, system SystemBus, b config.PowerBuiltin, sleep config.SleepAction) error {
 	if b == config.PowerBuiltinLogout {
 		return Logout(ctx, system)
 	}
@@ -52,11 +47,16 @@ func Run(ctx context.Context, system SystemBus, b config.PowerBuiltin) error {
 		return fmt.Errorf("%s: %w", b, err)
 	}
 	m := logind.NewManager(conn)
-	if b == config.PowerBuiltinLock {
+	switch b {
+	case config.PowerBuiltinLock:
 		err = m.LockSession(ctx, logind.AutoSession)
-	} else if action, ok := powerActions[b]; ok {
-		err = m.PowerInteractively(ctx, action)
-	} else {
+	case config.PowerBuiltinSuspend:
+		err = m.PowerInteractively(ctx, sleep.PowerAction())
+	case config.PowerBuiltinReboot:
+		err = m.PowerInteractively(ctx, logind.Reboot)
+	case config.PowerBuiltinPowerOff:
+		err = m.PowerInteractively(ctx, logind.PowerOff)
+	default:
 		err = fmt.Errorf("unknown built-in %d", uint8(b))
 	}
 	if err != nil {
