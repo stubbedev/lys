@@ -65,6 +65,114 @@ let
     </mime-info>
   '';
 
+  clipboardScript = pkgs.writeText "lys-shell-clipboard.py" ''
+    import json
+    import os
+    import time
+
+    clip_bus = "XDG_RUNTIME_DIR=${runtimeDir} DBUS_SESSION_BUS_ADDRESS=unix:path=${runtimeDir}/bus"
+    clip_sock = machine.succeed("ls ${runtimeDir}/lys-wm/*.sock").split()[0]
+    clip_env = f"{clip_bus} LYS_WM_SOCKET={clip_sock} WAYLAND_DISPLAY={os.path.basename(clip_sock)[: -len('.sock')]}"
+
+    def clip_run(command):
+        return machine.succeed(f"su - ${user} -c '{clip_env} {command}'")
+
+    def clip_try(command):
+        return machine.execute(f"su - ${user} -c '{clip_env} {command}'")
+
+    def clip_bg(command, log):
+        machine.succeed(f"su - ${user} -c '{clip_env} {command} > /tmp/lys/{log} 2>&1 &'")
+
+    def clip_wait(what, check, tries=30, pause=0.5):
+        for _ in range(tries):
+            if check():
+                return
+            time.sleep(pause)
+        raise Exception("timed out waiting for " + what)
+
+    def pasted_text():
+        code, text = clip_try("timeout 5 wl-paste -n")
+        return text if code == 0 else None
+
+    def copy_then_exit(args, want_served):
+        machine.succeed(f"su - ${user} -c '{clip_env} wl-copy --foreground {args} > /tmp/lys/wl-copy.log 2>&1 & echo $! > /tmp/lys/wl-copy.pid'")
+        clip_wait("the copy on the clipboard", want_served)
+        time.sleep(1)
+        if machine.execute("kill $(cat /tmp/lys/wl-copy.pid)")[0] != 0:
+            raise Exception("wl-copy left before it was killed: " + machine.execute("cat /tmp/lys/wl-copy.log")[1])
+        machine.wait_until_fails("kill -0 $(cat /tmp/lys/wl-copy.pid)", timeout=10)
+
+    def launcher_open():
+        return any(l["namespace"] == "lys-shell-launcher" for l in json.loads(clip_run("lys-wmctl layers")))
+
+    def active_app():
+        return (json.loads(clip_run("lys-wmctl activewindow")) or {}).get("app_id")
+
+    try:
+        with subtest("a copy outlives the client that made it"):
+            copy_then_exit("lys-survives", lambda: pasted_text() == "lys-survives")
+            clip_wait("the shell to take the text over", lambda: pasted_text() == "lys-survives")
+
+            clip_run("grim -t png -g \"0,0 16x16\" /tmp/lys/clip.png")
+            copy_then_exit("--type image/png < /tmp/lys/clip.png", lambda: "image/png" in clip_try("timeout 5 wl-paste --list-types")[1])
+            clip_wait("the shell to take the image over", lambda: clip_try("timeout 5 wl-paste --type image/png | cmp - /tmp/lys/clip.png")[0] == 0)
+
+        with subtest("a secret copy goes with its client"):
+            copy_then_exit("--type x-kde-passwordManagerHint hunter2", lambda: "x-kde-passwordManagerHint" in clip_try("timeout 5 wl-paste --list-types")[1])
+            for _ in range(6):
+                types = clip_try("timeout 5 wl-paste --list-types")
+                if types[0] == 0:
+                    raise Exception(f"the clipboard offers {types[1]!r} after the secret's client exited, want it empty")
+                time.sleep(0.5)
+
+        with subtest("a clipboard pick pastes into the focused terminal"):
+            clip_run("wl-copy picked-entry")
+            clip_wait("the pick on the clipboard", lambda: pasted_text() == "picked-entry")
+            time.sleep(1)
+            clip_run("wl-copy newer-entry")
+            clip_wait("the newer copy on the clipboard", lambda: pasted_text() == "newer-entry")
+            time.sleep(1)
+
+            terminals = len(json.loads(clip_run("lys-wmctl windows")))
+            clip_run("lys-wmctl dispatch exec foot")
+            clip_wait("a new foot window", lambda: len(json.loads(clip_run("lys-wmctl windows"))) == terminals + 1, tries=60)
+            clip_wait("the new foot focused", lambda: active_app() == "foot", tries=60)
+            time.sleep(2)
+            machine.send_chars("cat > /tmp/lys/pasted\n")
+            time.sleep(1)
+
+            clip_bg("lys-shell launcher -show clipboard", "dismissed.log")
+            clip_wait("the clipboard launcher", launcher_open)
+            time.sleep(1)
+            machine.send_chars("picked")
+            time.sleep(1)
+            machine.send_key("esc")
+            clip_wait("the dismissed launcher to close", lambda: not launcher_open())
+            clip_wait("foot focused after the dismissal", lambda: active_app() == "foot")
+            time.sleep(1)
+
+            clip_bg("lys-shell launcher -show clipboard", "picked.log")
+            clip_wait("the clipboard launcher again", launcher_open)
+            time.sleep(1)
+            machine.send_chars("picked")
+            time.sleep(1)
+            machine.send_key("ret")
+            clip_wait("the launcher to close on the pick", lambda: not launcher_open())
+            clip_wait("foot focused after the pick", lambda: active_app() == "foot")
+            time.sleep(2)
+            machine.send_key("ret")
+            machine.send_key("ctrl-d")
+            clip_wait("cat to finish", lambda: machine.execute("pgrep -x -u ${user} cat")[0] != 0)
+            got = machine.succeed("cat /tmp/lys/pasted")
+            machine.screenshot("22-clipboard-pick-pasted")
+            if got != "picked-entry\n":
+                raise Exception(f"foot received {got!r}, want the picked entry pasted once and nothing from the dismissal")
+            if pasted_text() != "picked-entry":
+                raise Exception("the pick is not on the clipboard after the paste")
+    finally:
+        print(machine.execute("journalctl --no-pager -o cat SYSLOG_IDENTIFIER=lys-shell | grep -i -e clipboard -e launcher | tail -n 40")[1])
+  '';
+
   flatWallpaper =
     pkgs.runCommand "flat-wallpaper.png" { nativeBuildInputs = [ pkgs.imagemagick ]; }
       ''
@@ -181,6 +289,7 @@ in
       vmclick
       pkgs.foot
       pkgs.grim
+      pkgs.wl-clipboard
       pkgs.file
       pkgs.libnotify
       probeMime
@@ -789,5 +898,6 @@ in
     finally:
         logs()
     '')
+    clipboardScript
   ];
 }
