@@ -568,17 +568,10 @@ func TestRemovingADocksMouseLeavesTheInternalTouchpadInTheSetDeliveringEvents(t 
 	}
 }
 
-func TestAMouseLibinputDropsIsReportedAndComesBackWhenAddedAgain(t *testing.T) {
+func TestAMouseRevokedAsItsSessionPausesComesBackOnTheResume(t *testing.T) {
 	mouse := newVirtualMouse(t)
 	opener := newHolderOpener(t)
-	var drops []error
-	in := libinputReporting(t, opener, func(err error) {
-		if !errors.Is(err, errDropped) {
-			t.Log(err)
-			return
-		}
-		drops = append(drops, err)
-	})
+	in := libinputReporting(t, opener, func(err error) { t.Errorf("revoking and resuming the mouse reported %v", err) })
 	rec := &dockRecorder{}
 	in.Start(rec)
 	in.AddLater(mouse.node)
@@ -590,15 +583,13 @@ func TestAMouseLibinputDropsIsReportedAndComesBackWhenAddedAgain(t *testing.T) {
 	if err := opener.ReleaseDevice(d); err != nil {
 		t.Fatal(err)
 	}
-	looptest.RunUntil(t, in.loop, "the drop's report", func() bool { return len(drops) > 0 })
-	if len(drops) != 1 || !strings.Contains(drops[0].Error(), mouse.node) || !strings.Contains(drops[0].Error(), virtualMouse) || !slices.Equal(rec.removed, []string{virtualMouse}) {
-		t.Fatalf("revoking the mouse under libinput reported %v and removed %v, want one drop naming %q at %s", drops, rec.removed, virtualMouse, mouse.node)
-	}
-	in.AddLater(mouse.node)
-	looptest.RunUntil(t, in.loop, "the mouse's DeviceAdded after the drop", func() bool { return len(rec.added) == 2 })
+	looptest.RunUntil(t, in.loop, "the revoked mouse's DeviceRemoved", func() bool { return len(rec.removed) == 1 })
+	in.Suspend()
+	in.ResumeLater()
+	looptest.RunUntil(t, in.loop, "the mouse's DeviceAdded after the resume", func() bool { return len(rec.added) == 2 })
 	mouse.emit(t, [3]int32{evKey, btnLeft, 1})
 	mouse.emit(t, [3]int32{evKey, btnLeft, 0})
-	looptest.RunUntil(t, in.loop, "a click on the mouse added again", func() bool { return len(rec.pressed) > 0 })
+	looptest.RunUntil(t, in.loop, "a click on the resumed mouse", func() bool { return len(rec.pressed) > 0 })
 }
 
 func TestAMouseRemovedAfterALibinputResumeLeavesLibinput(t *testing.T) {

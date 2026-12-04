@@ -761,13 +761,6 @@ func (r *inputReader) relist(d *InputDevice) {
 	r.paths[d.node] = r.fn.deviceRef(d.h)
 }
 
-func (r *inputReader) dropped(d *InputDevice) {
-	if r.suspended || r.paths[d.node] != d.h {
-		return
-	}
-	r.drop(d.node, d.h, "on its own")
-}
-
 func (r *inputReader) drop(path string, dev uintptr, why string) {
 	name := r.fn.deviceName(dev)
 	r.unlist(path, dev)
@@ -1009,7 +1002,6 @@ func (r *inputReader) event(ev uintptr) {
 			return
 		}
 		delete(r.devices, h)
-		r.dropped(d)
 		f.deviceUnref(d.h)
 		r.filling.device(deviceRemoved, d)
 		return

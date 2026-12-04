@@ -278,7 +278,7 @@ func kindsOf(records []inputRecord) []recordKind {
 	return kinds
 }
 
-func TestADeviceLibinputDropsIsReportedAndAddedAgainOnTheNextScan(t *testing.T) {
+func TestADeviceLibinputRemovesWhileItsSessionPausesStaysListedForTheResume(t *testing.T) {
 	r, l, _ := fakePathReader(t)
 	fakeNode := fakeDevnode(t, "event7")
 	if err := r.add(fakeNode); err != nil {
@@ -288,28 +288,21 @@ func TestADeviceLibinputDropsIsReportedAndAddedAgainOnTheNextScan(t *testing.T) 
 	l.drop(fakeNode)
 	r.drain()
 	records := r.takeRecords()
-	errs := reportsOf(records)
-	if len(errs) != 1 || !errors.Is(errs[0], errDropped) || !strings.Contains(errs[0].Error(), fakeNode) || !strings.Contains(errs[0].Error(), "fake mouse at "+fakeNode) {
-		t.Fatalf("libinput dropping the device reported %v, want one report naming the device and %s", errs, fakeNode)
+	if errs := reportsOf(records); len(errs) != 0 {
+		t.Fatalf("libinput removing a revoked device reported %v, want nothing: logind revokes every input device as its session pauses", errs)
 	}
 	if !slices.Equal(kindsOf(records), []recordKind{deviceRemoved}) {
-		t.Fatalf("the drop recorded %v, want the device's removal", kindsOf(records))
+		t.Fatalf("the revoke recorded %v, want the device's removal", kindsOf(records))
 	}
-	if _, listed := r.paths[fakeNode]; listed || slices.Contains(l.listed, fakeNode) {
-		t.Fatalf("after the drop lys-wm still lists %v and libinput %v, want %s in neither", r.paths, l.listed, fakeNode)
-	}
-	if err := r.add(fakeNode); err != nil {
-		t.Fatal(err)
-	}
-	if got := kindsOf(r.takeRecords()); !slices.Equal(got, []recordKind{deviceAdded}) || l.open(fakeNode) != 1 {
-		t.Fatalf("the next scan recorded %v and left %d devices open at %s, want the device added again, once", got, l.open(fakeNode), fakeNode)
+	if _, listed := r.paths[fakeNode]; !listed || !slices.Contains(l.listed, fakeNode) {
+		t.Fatalf("after the revoke lys-wm lists %v and libinput %v, want %s kept in both for the resume", r.paths, l.listed, fakeNode)
 	}
 	r.suspend()
 	if err := r.resume(); err != nil {
 		t.Fatal(err)
 	}
-	if n := l.open(fakeNode); n != 1 {
-		t.Fatalf("a resume after the device came back opened it %d times, want once", n)
+	if got := kindsOf(r.takeRecords()); !slices.Equal(got, []recordKind{deviceAdded}) || l.open(fakeNode) != 1 {
+		t.Fatalf("the resume recorded %v and left %d devices open at %s, want the device added again, once", got, l.open(fakeNode), fakeNode)
 	}
 	r.remove(fakeNode)
 	if errs := reportsOf(r.takeRecords()); len(errs) != 0 || l.open(fakeNode) != 0 {
