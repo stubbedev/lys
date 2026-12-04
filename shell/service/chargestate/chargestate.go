@@ -77,7 +77,7 @@ func (m *Monitor) PassDepartures(life context.Context, clk clock.Clock, next fun
 		stopWait()
 		stopWait = func() bool { return false }
 		if !at.IsZero() {
-			stopWait = clk.AfterFunc(at.Sub(clk.Now()), func() {
+			stopWait = clk.At(at, func() {
 				select {
 				case arrived <- struct{}{}:
 				default:

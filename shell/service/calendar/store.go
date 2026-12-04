@@ -433,7 +433,7 @@ func (s *Store) scheduleLocked() {
 			next = r.At
 		}
 	})
-	s.alarmStop = s.clock.AfterFunc(max(next.Sub(s.clock.Now()), 0), s.fire)
+	s.alarmStop = s.clock.At(next, s.fire)
 }
 
 func (s *Store) fire() {

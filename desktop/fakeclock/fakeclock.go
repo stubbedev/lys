@@ -40,8 +40,32 @@ func (c *Clock) Now() time.Time {
 func (c *Clock) AfterFunc(d time.Duration, fn func()) (stop func() bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	t := &timer{at: c.now.Add(d), fn: fn}
+	return c.armLocked(&timer{at: c.now.Add(d), fn: fn})
+}
+
+// At arms fn to run once the clock reaches at, read against the clock
+// in the same step as it is armed, so an Advance racing the arming
+// cannot push it past at. An instant the clock already reached runs fn
+// at once on its own goroutine, as an elapsed wall timer does; stop
+// disarms it, reporting whether it was still armed.
+func (c *Clock) At(at time.Time, fn func()) (stop func() bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t := &timer{at: at, fn: fn}
+	if at.After(c.now) {
+		return c.armLocked(t)
+	}
+	t.done = true
+	go fn()
+	return c.stopper(t)
+}
+
+func (c *Clock) armLocked(t *timer) (stop func() bool) {
 	c.timers = append(c.timers, t)
+	return c.stopper(t)
+}
+
+func (c *Clock) stopper(t *timer) func() bool {
 	return func() bool {
 		c.mu.Lock()
 		defer c.mu.Unlock()

@@ -99,6 +99,14 @@ func (c *countingClock) setZone(loc *time.Location) {
 }
 
 func (c *countingClock) AfterFunc(d time.Duration, fn func()) func() bool {
+	return c.count(func(fn func()) func() bool { return c.Clock.AfterFunc(d, fn) }, fn)
+}
+
+func (c *countingClock) At(at time.Time, fn func()) func() bool {
+	return c.count(func(fn func()) func() bool { return c.Clock.At(at, fn) }, fn)
+}
+
+func (c *countingClock) count(arm func(func()) func() bool, fn func()) func() bool {
 	c.mu.Lock()
 	c.live++
 	c.made++
@@ -111,7 +119,7 @@ func (c *countingClock) AfterFunc(d time.Duration, fn func()) func() bool {
 			c.mu.Unlock()
 		})
 	}
-	stop := c.Clock.AfterFunc(d, func() { done(); fn() })
+	stop := arm(func() { done(); fn() })
 	return func() bool { done(); return stop() }
 }
 

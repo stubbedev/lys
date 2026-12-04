@@ -843,7 +843,7 @@ func (s *Service) removeHistoryLocked(wanted map[uint32]bool) map[uint32]bool {
 // memory or only in the store by then. The caller holds mu.
 func (s *Service) startExpiryLocked(id uint32, at time.Time) {
 	timer := &expiryTimer{}
-	timer.stop = s.clock.AfterFunc(at.Sub(s.clock.Now()), func() {
+	timer.stop = s.clock.At(at, func() {
 		// A replacement under the same id stopped this timer; a fire
 		// racing that Stop must not close the newcomer.
 		s.mu.Lock()

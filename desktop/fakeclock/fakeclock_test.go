@@ -55,3 +55,45 @@ func TestAClockStandsWhereItIsStarted(t *testing.T) {
 		t.Errorf("after a minute: fired %v, now %v", fired, c.Now())
 	}
 }
+
+// A timer armed at an instant fires when an Advance reaches that
+// instant and not a nanosecond earlier; one armed at an instant an
+// Advance already passed, as when the clock moves between a caller's
+// read of it and the arming, fires at once without waiting for another
+// Advance, and a stopped one never fires.
+func TestATimerArmedAtAnInstantFiresWhenTheClockReachesIt(t *testing.T) {
+	c := New()
+	due := c.Now().Add(time.Hour)
+	c.Advance(time.Hour)
+	reached := make(chan struct{})
+	stop := c.At(due, func() { close(reached) })
+	select {
+	case <-reached:
+	case <-time.After(10 * time.Second):
+		t.Fatal("a timer armed at an instant the clock already reached did not fire without an Advance")
+	}
+	if stop() {
+		t.Error("stop reports a timer that already fired as armed")
+	}
+
+	later := c.Now().Add(time.Minute)
+	fired := false
+	c.At(later, func() { fired = true })
+	c.Advance(time.Minute - time.Nanosecond)
+	if fired {
+		t.Fatal("a timer armed at an instant fired before the clock reached it")
+	}
+	c.Advance(time.Nanosecond)
+	if !fired {
+		t.Error("a timer armed at an instant did not fire when the clock reached it")
+	}
+
+	stopped := false
+	if !c.At(c.Now().Add(time.Second), func() { stopped = true })() {
+		t.Error("stop reports a timer not yet due as disarmed")
+	}
+	c.Advance(time.Second)
+	if stopped {
+		t.Error("a stopped timer fired")
+	}
+}

@@ -18,6 +18,9 @@ type Clock interface {
 	// AfterFunc runs fn once d has passed; stop disarms it, reporting
 	// whether it was still armed.
 	AfterFunc(d time.Duration, fn func()) (stop func() bool)
+	// At runs fn once the clock reaches at, at once if it already has;
+	// stop disarms it, reporting whether it was still armed.
+	At(at time.Time, fn func()) (stop func() bool)
 }
 
 var never = time.Unix(0, math.MaxInt64)
@@ -62,6 +65,11 @@ func (w *Wall) Now() time.Time { return w.system.Now() }
 // AfterFunc runs fn on its own goroutine once d has passed.
 func (w *Wall) AfterFunc(d time.Duration, fn func()) func() bool {
 	return time.AfterFunc(d, fn).Stop
+}
+
+// At runs fn on its own goroutine once the wall clock reaches at.
+func (w *Wall) At(at time.Time, fn func()) func() bool {
+	return w.AfterFunc(at.Sub(w.Now()), fn)
 }
 
 // Changes ticks after every change of the time zone and every jump of the
