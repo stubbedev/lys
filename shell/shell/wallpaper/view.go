@@ -60,12 +60,6 @@ func stackTransition(t config.AnimationType) TransitionKind {
 	panic("wallpaper: unknown animation type " + string(t))
 }
 
-// easeOutCubic is GtkStack's progress curve.
-func easeOutCubic(t float64) float64 {
-	p := t - 1
-	return float64(p*p*p) + 1
-}
-
 // shown is one image the view draws and how it lets go of it.
 type shown struct {
 	pic *widget.Image
@@ -114,17 +108,16 @@ func (v *view) setDim(on bool) {
 	v.Invalidate()
 }
 
-// step advances a running transition to linear time fraction t (0-1)
-// and reports whether it is still running.
-func (v *view) step(t float64) bool {
-	if t >= 1 {
+// step shows a running transition at eased progress p (0-1); at 1 it
+// ends and the outgoing image goes.
+func (v *view) step(p float64) {
+	if p >= 1 {
 		v.finish()
 	} else {
-		v.progress = easeOutCubic(max(t, 0))
+		v.progress = p
 	}
 	v.arrangeChildren()
 	v.Invalidate()
-	return v.progress < 1
 }
 
 func (v *view) finish() {

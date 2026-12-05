@@ -20,6 +20,8 @@ import (
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/anim/animtest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/memory-go"
@@ -122,7 +124,8 @@ type harness struct {
 	paint        map[string]func()
 	closed       map[string]int
 	onClosed     map[string]func()
-	ticks        map[string]func()
+	clock        *anim.Clock
+	now          *time.Time
 	ended        atomic.Bool
 }
 
@@ -133,7 +136,7 @@ func newHarness(t *testing.T, kind config.AnimationType, monitors ...string) *ha
 	h := &harness{
 		t: t, dir: files(t, "a.png", "b.png", "c.png"),
 		decodable: map[string]bool{}, decodes: map[string]int{},
-		closed: map[string]int{}, onClosed: map[string]func(){}, ticks: map[string]func(){},
+		closed: map[string]int{}, onClosed: map[string]func(){}, clock: new(anim.Clock), now: pinnedAnimNow(t),
 		opened: map[string]int{}, paint: map[string]func(){},
 	}
 	var buf bytes.Buffer
@@ -165,14 +168,13 @@ func newHarness(t *testing.T, kind config.AnimationType, monitors ...string) *ha
 			}
 			root := c.Root.(*view)
 			h.paint[name] = func() { paintView(root, 64, 36) }
-			return func() { h.closed[name]++ }, nil
+			unhost := widget.Host(root, h.clock)
+			return func() {
+				unhost()
+				h.closed[name]++
+			}, nil
 		},
 		invoke: func(fn func()) { fn() },
-		every: func(_ time.Duration, fn func()) func() {
-			name := h.tickingOutput()
-			h.ticks[name] = fn
-			return func() { delete(h.ticks, name) }
-		},
 	}
 	h.s = newShell(ui, svc, cfg, rasterDeps{
 		decode: func(mem *memory.Shared, path string) (imagedecode.Decoded, error) {
@@ -203,19 +205,25 @@ func newHarness(t *testing.T, kind config.AnimationType, monitors ...string) *ha
 	return h
 }
 
-func (h *harness) path(name string) string { return filepath.Join(h.dir, name) }
+// pinnedNows are the animation instants each running test pinned, so
+// that every harness of a test shares one.
+var pinnedNows = map[testing.TB]*time.Time{}
 
-// tickingOutput is the output whose surface is starting a transition:
-// the one whose view has an outgoing image without a ticker.
-func (h *harness) tickingOutput() string {
-	for name, surf := range h.s.surfaces {
-		if _, ok := h.ticks[name]; !ok && surf.view.prev != nil {
-			return name
-		}
+// pinnedAnimNow pins the animation clock for t, once, at an instant the
+// harnesses of t advance frame by frame.
+func pinnedAnimNow(t testing.TB) *time.Time {
+	if now, ok := pinnedNows[t]; ok {
+		return now
 	}
-	h.t.Fatal("a ticker started without a transition")
-	return ""
+	now := new(time.Time)
+	*now = time.Unix(1_000_000, 0)
+	animtest.PinClock(t, func() time.Time { return *now })
+	pinnedNows[t] = now
+	t.Cleanup(func() { delete(pinnedNows, t) })
+	return now
 }
+
+func (h *harness) path(name string) string { return filepath.Join(h.dir, name) }
 
 // plug adds an output of w x h device pixels at scale 1.
 func (h *harness) plug(name string, w, ht int) *app.Output {
@@ -260,13 +268,17 @@ func (h *harness) show(name string) {
 	h.run()
 }
 
-// finish plays every running transition to its end.
-func (h *harness) finish() {
-	time.Sleep(3 * time.Millisecond)
-	for _, tick := range h.ticks {
-		tick()
-	}
+// frame advances the pinned animation clock by d and draws a frame.
+func (h *harness) frame(d time.Duration) {
+	*h.now = h.now.Add(d)
+	h.clock.Tick(*h.now)
 }
+
+// finish plays every running transition to its end.
+func (h *harness) finish() { h.frame(time.Hour) }
+
+// transitioning reports whether a transition still runs on any surface.
+func (h *harness) transitioning() bool { return h.clock.Active() }
 
 func (h *harness) live() int { return h.s.rasters.mem.Stats().Live }
 
@@ -324,8 +336,8 @@ func TestSwapWithoutTransitionFreesAtOnce(t *testing.T) {
 	h.show("b.png")
 	h.wantLive(1, "b replaced a")
 	h.wantForgotten("b replaced a", a)
-	if len(h.ticks) != 0 {
-		t.Error("a swap without a transition started a ticker")
+	if h.transitioning() {
+		t.Error("a swap without a transition started one")
 	}
 }
 
@@ -391,8 +403,8 @@ func TestCompositorCloseFreesTheRasters(t *testing.T) {
 	h.wantLive(2, "mid-crossfade")
 	h.onClosed["DP-1"]()
 	h.wantLive(0, "closed by the compositor")
-	if len(h.forgotten) != 2 || len(h.ticks) != 0 {
-		t.Errorf("forgot %v with tickers %v left", h.forgotten, h.ticks)
+	if len(h.forgotten) != 2 || h.transitioning() {
+		t.Errorf("forgot %v with a transition left running: %v", h.forgotten, h.transitioning())
 	}
 }
 

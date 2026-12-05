@@ -153,15 +153,17 @@ func TestViewCrossfadeBlendsAndFinishes(t *testing.T) {
 	}
 	blue := imageOf(color.NRGBA{B: 255, A: 255}, 4, 4)
 	v.show(blue, TransitionCrossfade)
-	if !v.step(0.5) {
-		t.Fatal("the transition ended halfway")
+	v.step(0.5)
+	if v.prev == nil || v.progress != 0.5 {
+		t.Fatalf("halfway the transition shows progress %v with the old image %v", v.progress, v.prev)
 	}
 	data, w := paintView(v, 4, 4)
 	mid := px(data, w, 1, 1)
 	if mid.R() == 0 || mid.B() == 0 {
 		t.Errorf("mid-crossfade pixel = %v, want red and blue mixed", mid)
 	}
-	if v.step(1) || v.prev != nil {
+	v.step(1)
+	if v.progress != 1 || v.prev != nil {
 		t.Error("the transition did not finish at t=1")
 	}
 	data, w = paintView(v, 4, 4)
@@ -213,12 +215,6 @@ func TestViewSlideOffsets(t *testing.T) {
 	v.kind = TransitionCrossfade
 	if a, b, c, d := v.offsets(r); a|b|c|d != 0 {
 		t.Error("a crossfade moved the images")
-	}
-}
-
-func TestEaseOutCubic(t *testing.T) {
-	if easeOutCubic(0) != 0 || easeOutCubic(1) != 1 || easeOutCubic(0.5) <= 0.5 {
-		t.Errorf("ease = %v %v %v", easeOutCubic(0), easeOutCubic(0.5), easeOutCubic(1))
 	}
 }
 

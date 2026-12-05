@@ -13345,6 +13345,7 @@
       "lib/xdg",
       "shell/internal/handoff",
       "shell/service/wallpaper",
+      "ui/anim",
       "ui/app",
       "ui/widget"
     ],
@@ -13374,7 +13375,8 @@
       "desktop/imagedecode/imagedecodetest",
       "lib/exif",
       "lib/logtest",
-      "lib/waittest"
+      "lib/waittest",
+      "ui/anim/animtest"
     ],
     "testExternal": [
       "bytes",

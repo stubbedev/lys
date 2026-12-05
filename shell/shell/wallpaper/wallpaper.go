@@ -9,7 +9,6 @@ import (
 	"context"
 	"log"
 	"slices"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/imagedecode"
@@ -18,14 +17,12 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/styling/material"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 )
-
-// frameInterval paces transition steps.
-const frameInterval = 16 * time.Millisecond
 
 // Shell owns the wallpaper service and its surfaces. Its methods run
 // on the lys-ui loop goroutine.
@@ -44,10 +41,9 @@ type Shell struct {
 type frameWaiter struct{ done func() }
 
 // loop is what the shell does through the application: open a
-// surface (handing back its close), and run a ticker on the loop.
+// surface (handing back its close), and run a function on the loop.
 type loop struct {
 	newLayer func(app.LayerConfig) (closeLayer func(), err error)
-	every    func(d time.Duration, fn func()) (cancel func())
 	invoke   func(fn func())
 }
 
@@ -61,7 +57,6 @@ func appLoop(application *app.Application) loop {
 			}
 			return layer.Close, nil
 		},
-		every:  application.Every,
 		invoke: application.Invoke,
 	}
 }
@@ -377,7 +372,7 @@ type surface struct {
 	box      target
 	known    bool
 	gen      uint64
-	stopAnim func()
+	stopAnim anim.Cancel
 	falling  bool
 	dropped  bool
 	shown    bool
@@ -523,12 +518,5 @@ func (surf *surface) swap(r *raster, animate bool) {
 	if !transitions || surf.dropped {
 		return
 	}
-	start := time.Now()
-	surf.stopAnim = surf.shell.ui.every(frameInterval, func() {
-		t := float64(time.Since(start)) / float64(trans.Duration)
-		if !surf.view.step(t) && surf.stopAnim != nil {
-			surf.stopAnim()
-			surf.stopAnim = nil
-		}
-	})
+	surf.stopAnim = anim.Start(surf.view, trans.Duration, surf.view.step)
 }

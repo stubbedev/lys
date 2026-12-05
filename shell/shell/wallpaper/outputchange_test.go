@@ -44,7 +44,7 @@ func TestAModeChangeRendersTheWallpaperAtTheNewSize(t *testing.T) {
 	h.wantRaster("DP-1", target{w: 128, h: 72, scale: 1}, "after the mode change")
 	h.wantLive(1, "the new mode's raster alone")
 	h.wantForgotten("the old mode's raster went", old)
-	if len(h.ticks) != 0 {
+	if h.transitioning() {
 		t.Error("a mode change played the wallpaper transition")
 	}
 	if h.opened["DP-1"] != 1 || h.closed["DP-1"] != 0 {
@@ -83,7 +83,7 @@ func TestAnUnchangedOutputKeepsItsWallpaper(t *testing.T) {
 		t.Errorf("an unchanged output decoded the image %d more times", got-decodes)
 	}
 	h.wantForgotten("nothing changed")
-	if len(h.ticks) != 0 {
+	if h.transitioning() {
 		t.Error("an unchanged output played the wallpaper transition")
 	}
 }
