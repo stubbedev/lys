@@ -12,6 +12,22 @@ self: {
   # writable by the greeter's user; the tmpfiles rules below create it.
   greeterStateDir = "/var/lib/lys-greeter";
 
+  packagedService =
+    lib.filterAttrs (key: _: !(lib.hasPrefix "Exec" key) && key != "Environment")
+    (lib.listToAttrs (map (line: let
+        kv = builtins.match "([^=]+)=(.*)" line;
+      in
+        lib.nameValuePair (lib.elemAt kv 0) (lib.elemAt kv 1))
+      (lib.foldl' (acc: line:
+        if lib.hasPrefix "[" line
+        then acc // {section = line;}
+        else if acc.section == "[Service]" && lib.hasInfix "=" line
+        then acc // {lines = acc.lines ++ [line];}
+        else acc) {
+        section = "";
+        lines = [];
+      } (lib.splitString "\n" (builtins.readFile ../resources/lys-login.service))).lines));
+
   greeterCompositor = import ./greeter-compositor.nix {inherit lib pkgs;} {
     package = cfg.greeter.compositorPackage;
     inherit (cfg.greeter) renderer;
@@ -465,18 +481,13 @@ in {
         onFailure = lib.optional (cfg.greeter.splashPackage != null) "lys-splash-quit.service";
         restartIfChanged = false;
         reloadIfChanged = true;
-        serviceConfig = {
-          ExecStartPre = lib.mkIf (cfg.greeter.splashPackage != null) "-${lib.getExe' cfg.greeter.splashPackage "lys-splash"} deactivate";
-          ExecStart = lib.escapeShellArgs ([(lib.getExe' cfg.package "lys-login") "daemon"] ++ daemonArgs);
-          ExecReload = upgradeScript;
-          Restart = "always";
-          RestartSec = 1;
-          Type = "idle";
-          KeyringMode = "inherit";
-          IgnoreSIGPIPE = false;
-          SendSIGHUP = true;
-          TimeoutStopSec = "30s";
-        };
+        serviceConfig =
+          packagedService
+          // {
+            ExecStartPre = lib.mkIf (cfg.greeter.splashPackage != null) "-${lib.getExe' cfg.greeter.splashPackage "lys-splash"} deactivate";
+            ExecStart = lib.escapeShellArgs ([(lib.getExe' cfg.package "lys-login") "daemon"] ++ daemonArgs);
+            ExecReload = upgradeScript;
+          };
       };
     })
 

@@ -146,6 +146,18 @@
         imports = [bootSplash greeter];
         boot.initrd.kernelModules = ["virtio_gpu"];
         virtualisation.qemu.options = ["-vga none" "-device virtio-gpu-pci"];
+        systemd.services.busy-boot = {
+          wantedBy = ["multi-user.target"];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            TimeoutStartSec = "infinity";
+          };
+          script = ''
+            until test -e /run/greeter-go; do sleep 0.1; done
+            sleep 4
+          '';
+        };
       };
       vkms = {
         imports = [greeter noDisplay];

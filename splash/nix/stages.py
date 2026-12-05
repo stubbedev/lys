@@ -192,6 +192,15 @@ def hand_over(m):
     return splash, logo
 
 
+def starts_beside_boot_jobs(m):
+    busy = m.succeed("systemctl show -P ActiveState busy-boot").strip()
+    assert busy in ("activating", "active"), f"busy-boot is {busy}: it does not keep a start job running while lys-login starts"
+    activating, started = (int(m.succeed(f"systemctl show -P {p} lys-login").strip()) for p in ("InactiveExitTimestampMonotonic", "ExecMainStartTimestampMonotonic"))
+    held = (started - activating) / 1e6
+    print(f"lys-login's daemon started {held:.3f}s after its unit began to start")
+    assert held < 2, f"lys-login's daemon started {held:.3f}s after its unit began to start, held behind busy-boot's start job"
+
+
 def log_in(m, size, outputs=1):
     m.wait_until_succeeds("journalctl -b -t lys-login -o cat | grep -q 'greeter: ready: .* the username field'", timeout=seconds(60))
     m.succeed("echo 'lys-splash vm: alice logs in' > /dev/kmsg")

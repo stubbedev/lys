@@ -59,10 +59,18 @@
       })
       // {
         upgrade-unit = let
-          unit = (daemonSystem {session.environment = ["A=b c"];}).systemd.services.lys-login;
+          system = daemonSystem {session.environment = ["A=b c"];};
+          unit = system.systemd.services.lys-login;
+          unitFile = "${system.systemd.units."lys-login.service".unit}/lys-login.service";
           daemonArgs = lib.last (lib.splitString " daemon " unit.serviceConfig.ExecStart);
         in
           pkgs.runCommand "lys-login-upgrade-unit" {} ''
+            for unit in ${unitFile} ${../resources/lys-login.service}; do
+              grep -qxF Type=notify "$unit" || { echo "$unit does not start the daemon as Type=notify, so systemd holds or races its start" >&2; exit 1; }
+            done
+            for key in Restart RestartSec KeyringMode IgnoreSIGPIPE SendSIGHUP TimeoutStopSec; do
+              [ "$(grep "^$key=" ${unitFile})" = "$(grep "^$key=" ${../resources/lys-login.service})" ] || { echo "the NixOS unit's $key differs from the packaged unit's" >&2; exit 1; }
+            done
             ${lib.optionalString (!unit.reloadIfChanged) ''echo "a switch does not reload the changed unit" >&2; exit 1''}
             ${lib.optionalString unit.restartIfChanged ''echo "a switch may restart the display manager under a session" >&2; exit 1''}
             grep -qF -- ${lib.escapeShellArg " upgrade -- ${daemonArgs} "} ${unit.serviceConfig.ExecReload} || { echo "ExecReload upgrades to other arguments than ExecStart runs with" >&2; exit 1; }

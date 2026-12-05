@@ -60,7 +60,7 @@ type seat struct {
 	orphans  []int
 }
 
-func runDaemon(ctx context.Context, o Options, c console, may func(uint32) bool, r *resumption) error {
+func runDaemon(ctx context.Context, o Options, c console, may func(uint32) bool, r *resumption, ready func() error) error {
 	if err := os.MkdirAll(o.RuntimeDir, 0o755); err != nil { //nolint:gosec // the greeter user reaches its socket through it
 		return fmt.Errorf("dm: create %s: %w", o.RuntimeDir, err)
 	}
@@ -104,6 +104,9 @@ func runDaemon(ctx context.Context, o Options, c console, may func(uint32) bool,
 	defer c.fbcon.restore("the display manager stops")
 	if r != nil {
 		r.finish(o)
+	}
+	if err := ready(); err != nil {
+		return fmt.Errorf("dm: report ready: %w", err)
 	}
 	d.run()
 	d.stopOrphans()

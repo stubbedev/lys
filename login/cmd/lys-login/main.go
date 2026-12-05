@@ -56,6 +56,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/desktop/shell/lockclient"
+	"github.com/stubbedev/lys/lib/sdnotify"
 	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/lib/xdg"
 
@@ -417,9 +418,14 @@ func daemon(args []string) int {
 	if code != 0 {
 		return code
 	}
+	notify := os.Getenv(sdnotify.Env)
+	if err := os.Unsetenv(sdnotify.Env); err != nil {
+		fmt.Fprintln(os.Stderr, "lys-login daemon: keep the notify socket from the sessions:", err)
+		return 1
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), dm.StopSignals...)
 	defer stop()
-	if err := dm.Run(ctx, o); err != nil {
+	if err := dm.Run(ctx, o, func() error { return sdnotify.Notify(notify, "READY=1") }); err != nil {
 		fmt.Fprintln(os.Stderr, "lys-login daemon:", err)
 		return 1
 	}

@@ -186,7 +186,7 @@ func fakeDaemon() int {
 		err = fakeResume(ctx, o, c, may)
 	} else {
 		appendLine("daemon-pid", strconv.Itoa(os.Getpid()))
-		err = runDaemon(ctx, o, c, may, nil)
+		err = runDaemon(ctx, o, c, may, nil, alreadyReady)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "fake daemon:", err)
@@ -1198,6 +1198,15 @@ func TestARestartLeavesALiveSessionAlone(t *testing.T) {
 
 func stoppedDaemonStops(t *testing.T, dir string) []int {
 	t.Helper()
+	stopped, err := stoppedDaemon(t, dir, alreadyReady)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stopped
+}
+
+func stoppedDaemon(t *testing.T, dir string, ready func() error) ([]int, error) {
+	t.Helper()
 	var stopped []int
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -1211,10 +1220,39 @@ func stoppedDaemonStops(t *testing.T, dir string) []int {
 		fbcon:    &framebufferConsole{},
 		stop:     func(worker int) error { stopped = append(stopped, worker); return nil },
 	}
-	if err := runDaemon(ctx, Options{RuntimeDir: dir}, c, rootOnly, nil); err != nil {
+	err := runDaemon(ctx, Options{RuntimeDir: dir}, c, rootOnly, nil, ready)
+	return stopped, err
+}
+
+func TestADaemonReportsReadyOnceEverySocketListens(t *testing.T) {
+	dir := sockdir.Dir(t)
+	reports := 0
+	_, err := stoppedDaemon(t, dir, func() error {
+		reports++
+		for _, path := range []string{ApplySocket.Path(dir), CursorSocket.Path(dir), SplashSocket.Path(dir), UpgradeSocket.Path(dir), SwitchSocket.Path(dir)} {
+			conn, err := net.Dial("unix", path)
+			if err != nil {
+				t.Errorf("reported ready before %s listened: %v", path, err)
+				continue
+			}
+			_ = conn.Close()
+		}
+		return nil
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	return stopped
+	if reports != 1 {
+		t.Errorf("reported ready %d times, want once", reports)
+	}
+}
+
+func TestADaemonThatCannotReportReadyFails(t *testing.T) {
+	unreachable := errors.New("the supervisor is gone")
+	_, err := stoppedDaemon(t, sockdir.Dir(t), func() error { return unreachable })
+	if !errors.Is(err, unreachable) {
+		t.Errorf("the daemon ended with %v, want the failed report", err)
+	}
 }
 
 func TestADaemonStoppedBeforeItLooksStillEndsTheLiveSession(t *testing.T) {

@@ -464,7 +464,7 @@ func resume(ctx context.Context, o Options, c console, may func(uint32) bool, st
 		}
 		return rollBack(h, o.Self, err)
 	}
-	return runDaemon(ctx, o, c, may, r)
+	return runDaemon(ctx, o, c, may, r, alreadyReady)
 }
 
 func rollBack(h handover, self string, cause error) error {

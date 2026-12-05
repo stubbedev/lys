@@ -5,7 +5,7 @@ After=systemd-user-sessions.service getty@tty1.service plymouth-quit-wait.servic
 Wants=systemd-user-sessions.service
 
 [Service]
-Type=idle
+Type=notify
 ExecStartPre=-/usr/bin/lys-splash deactivate
 Environment="LYS_LOGIN_DAEMON_ARGS=--vt 1 --service lys-login --greeter-user lys-greeter --compositor /usr/bin/lys-wm --splash /usr/bin/lys-splash -- --config /etc/lys-shell/config.yaml --state /var/lib/lys-greeter/last-session"
 ExecStart=/usr/bin/lys-login daemon $LYS_LOGIN_DAEMON_ARGS

@@ -85,10 +85,13 @@ var StopSignals = []os.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP}
 // Run shows the greeter on the VT and starts each session a user logs
 // in to, until ctx ends. Meanwhile it takes changes of the login screen
 // on ApplySocket from root and from the user whose session runs, and
-// that session's cursor on CursorSocket.
-func Run(ctx context.Context, o Options) error {
-	return runDaemon(ctx, o, systemConsole(), rootOnly, nil)
+// that session's cursor on CursorSocket. ready runs once the sockets
+// listen, before the first greeter or session starts.
+func Run(ctx context.Context, o Options, ready func() error) error {
+	return runDaemon(ctx, o, systemConsole(), rootOnly, nil, ready)
 }
+
+func alreadyReady() error { return nil }
 
 type console struct {
 	activate func(vt int) error

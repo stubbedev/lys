@@ -6994,6 +6994,7 @@
       "desktop/config",
       "desktop/gcpolicy",
       "desktop/shell/lockclient",
+      "lib/sdnotify",
       "lib/uaccess",
       "lib/xdg",
       "login/dmsocket",
