@@ -929,7 +929,11 @@ func (a *Application) teardown() {
 // the top of every pass, and folds the periodic-timer deadlines into
 // the wake computation, so a pending poller wakes the park exactly
 // once per tick. Run closes the application (Close) when it returns.
+// Run pins its goroutine to one thread at nice -10 for as long as it
+// runs, a raise its children do not inherit, and gives the thread back
+// its scheduling when it returns.
 func (a *Application) Run() error {
+	defer raiseLoopThread()()
 	unmark := widget.MarkLoop()
 	unbind := a.bindLoopHooks()
 	defer func() {

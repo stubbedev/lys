@@ -1,4 +1,4 @@
-package main
+package threadprio
 
 import (
 	"errors"
@@ -11,8 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/waittest"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/threadprio/internal/sched"
+	"github.com/stubbedev/lys/lib/threadprio/threadpriotest"
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 const scriptedBudget = 20 * time.Millisecond
@@ -239,7 +242,7 @@ func TestSettlingBlocksTheThreadAtLeastOnce(t *testing.T) {
 		before, settled, after int64
 		err                    error
 	}
-	g := onOwnThread(func() (g got) {
+	g := threadpriotest.OnOwnThread(func() (g got) {
 		var r unix.Rusage
 		if g.err = unix.Getrusage(unix.RUSAGE_THREAD, &r); g.err != nil {
 			return g
@@ -272,7 +275,7 @@ type watchedSwitches struct {
 }
 
 func waitForCPU(clock int32, status string, spent time.Duration) error {
-	return onOwnThread(func() error {
+	return threadpriotest.OnOwnThread(func() error {
 		w, err := newCPUWatch(clock, status, spent)
 		if err != nil {
 			return err
@@ -286,7 +289,7 @@ func waitForCPU(clock int32, status string, spent time.Duration) error {
 
 func countSwitchChanges(clock int32, status string, checks int) watchedSwitches {
 	const budget = time.Millisecond
-	return onOwnThread(func() (got watchedSwitches) {
+	return threadpriotest.OnOwnThread(func() (got watchedSwitches) {
 		w, err := newCPUWatch(clock, status, budget)
 		if err != nil {
 			return watchedSwitches{err: err}
@@ -397,9 +400,9 @@ func TestTheGuardReportsTheWatchedGoroutinesStack(t *testing.T) {
 }
 
 func TestAThreadRaisedThroughRtkitThatNeverBlocksIsDemotedAndRegainsRealtimeItself(t *testing.T) {
-	requireStandIn(t)
-	withoutRTPrio(t)
-	bus, asked := rtkitStandingInWithBatch(t)
+	threadpriotest.RequireStandIn(t)
+	threadpriotest.WithoutRTPrio(t)
+	bus, asked := threadpriotest.RtkitStandingInWithBatch(t)
 	jobs := make(chan func() error, 4)
 	hand := func(_ string, job func() error) { jobs <- job }
 	type spinner struct {
@@ -412,9 +415,10 @@ func TestAThreadRaisedThroughRtkitThatNeverBlocksIsDemotedAndRegainsRealtimeItse
 	ended := make(chan error, 1)
 	go func() {
 		runtime.LockOSThread()
-		how, restore, _, err := compositorThread.raisePriority(bus, hand)
-		if err != nil || how != "SCHED_RR through rtkit" {
-			up <- spinner{skip: how, err: errors.Join(err, restore())}
+		raised, err := testThread.Realtime(bus, hand, sayTo(t))
+		restore := raised.Restore
+		if err != nil || raised.Level != RealtimeThroughRtkit {
+			up <- spinner{skip: raised.Level.String(), err: errors.Join(err, restore())}
 			return
 		}
 		up <- spinner{tid: unix.Gettid()}
@@ -455,12 +459,12 @@ func TestAThreadRaisedThroughRtkitThatNeverBlocksIsDemotedAndRegainsRealtimeItse
 	})
 	first := <-asked
 	guard := <-asked
-	if first.tid != s.tid || guard.tid == s.tid || guard.priority != guardRTPriority {
-		t.Fatalf("rtkit was asked for %+v then %+v, want the thread %d then a guard at %d", first, guard, s.tid, guardRTPriority)
+	if first.TID != s.tid || guard.TID == s.tid || guard.Priority != sched.GuardRTPriority {
+		t.Fatalf("rtkit was asked for %+v then %+v, want the thread %d then a guard at %d", first, guard, s.tid, sched.GuardRTPriority)
 	}
 	again := waittest.For(t, asked, "a thread reading /dev/zero without blocking to be demoted and raised again")
-	if again.tid != s.tid || again.priority != loopRTPriority || again.policy != unix.SCHED_NORMAL {
-		t.Errorf("rtkit was asked again for %+v, want thread %d at %d from SCHED_NORMAL", again, s.tid, loopRTPriority)
+	if again.TID != s.tid || again.Priority != sched.LoopRTPriority || again.Policy != unix.SCHED_NORMAL {
+		t.Errorf("rtkit was asked again for %+v, want thread %d at %d from SCHED_NORMAL", again, s.tid, sched.LoopRTPriority)
 	}
 }
 

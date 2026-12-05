@@ -115,3 +115,15 @@ func TestADialWithoutABusNamesTheBus(t *testing.T) {
 		}
 	})
 }
+
+func TestTheSystemBusAddressIsTheOneTheEnvironmentNamesOrTheWellKnownSocket(t *testing.T) {
+	env := map[string]string{}
+	getenv := func(key string) string { return env[key] }
+	if got, want := dbusx.SystemBusAddress(getenv), "unix:path=/run/dbus/system_bus_socket"; got != want {
+		t.Fatalf("without DBUS_SYSTEM_BUS_ADDRESS the system bus is %q, want %q", got, want)
+	}
+	env["DBUS_SYSTEM_BUS_ADDRESS"] = "unix:path=/elsewhere"
+	if got := dbusx.SystemBusAddress(getenv); got != "unix:path=/elsewhere" {
+		t.Fatalf("with DBUS_SYSTEM_BUS_ADDRESS set the system bus is %q", got)
+	}
+}

@@ -5366,6 +5366,39 @@
       "testing"
     ]
   },
+  "lib/rtkit": {
+    "imports": [
+      "lib/dbusx",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "golang.org/x/sys/unix",
+      "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/rtkit/rtkittest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "sync",
+      "testing"
+    ]
+  },
+  "lib/rtkit/rtkittest": {
+    "imports": [
+      "lib/dbustest",
+      "lib/rtkit",
+      "lib/third_party/godbus",
+      "lib/third_party/godbus/prop"
+    ],
+    "external": [
+      "golang.org/x/sys/unix",
+      "testing"
+    ]
+  },
   "lib/sdnotify": {
     "external": [
       "errors",
@@ -6376,6 +6409,61 @@
     ],
     "testExternal": [
       "testing"
+    ]
+  },
+  "lib/threadprio": {
+    "imports": [
+      "lib/rtkit",
+      "lib/threadprio/internal/sched"
+    ],
+    "external": [
+      "bytes",
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix",
+      "os",
+      "runtime",
+      "slices",
+      "strconv",
+      "sync",
+      "time",
+      "unsafe"
+    ],
+    "testImports": [
+      "lib/rtkit/rtkittest",
+      "lib/testhome",
+      "lib/third_party/godbus",
+      "lib/threadprio/threadpriotest",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "os/exec",
+      "path/filepath",
+      "strings",
+      "testing"
+    ]
+  },
+  "lib/threadprio/internal/sched": {
+    "external": [
+      "fmt",
+      "golang.org/x/sys/unix"
+    ]
+  },
+  "lib/threadprio/threadpriotest": {
+    "imports": [
+      "lib/rtkit/rtkittest",
+      "lib/third_party/godbus",
+      "lib/threadprio/internal/sched"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix",
+      "runtime",
+      "testing"
+    ],
+    "testExternal": [
+      "strings"
     ]
   },
   "lib/uaccess": {
@@ -13715,6 +13803,7 @@
       "lib/third_party/wayland/wl",
       "lib/third_party/wayland/wlclient",
       "lib/third_party/wayland/xdg",
+      "lib/threadprio",
       "lib/udmabuf",
       "lib/wlr",
       "lib/xdg",
@@ -13774,6 +13863,7 @@
       "os",
       "path/filepath",
       "reflect",
+      "runtime",
       "slices",
       "strconv",
       "strings",
@@ -13791,6 +13881,7 @@
       "lib/media/demux",
       "lib/testbuild",
       "lib/testhome",
+      "lib/threadprio/threadpriotest",
       "lib/vinput",
       "lib/waittest",
       "lib/wltest",
@@ -13809,7 +13900,6 @@
       "log",
       "os/exec",
       "regexp",
-      "runtime",
       "runtime/debug",
       "syscall",
       "testing",
@@ -15496,6 +15586,7 @@
     "imports": [
       "desktop/gcpolicy",
       "lib/appearance",
+      "lib/dbusx",
       "lib/drm",
       "lib/fdnotify",
       "lib/inter",
@@ -15503,6 +15594,7 @@
       "lib/portalsettings",
       "lib/render",
       "lib/third_party/godbus",
+      "lib/threadprio",
       "lib/wmipc",
       "lib/xcursor",
       "lib/xdg",
@@ -15519,7 +15611,6 @@
       "wm/internal/loop",
       "wm/internal/powerprofile",
       "wm/internal/render",
-      "wm/internal/rtkit",
       "wm/internal/server",
       "wm/internal/session",
       "wm/internal/spawn",
@@ -15544,7 +15635,6 @@
       "os",
       "os/exec",
       "path/filepath",
-      "runtime",
       "runtime/pprof",
       "slices",
       "strconv",
@@ -15552,14 +15642,14 @@
       "sync",
       "sync/atomic",
       "syscall",
-      "time",
-      "unsafe"
+      "time"
     ],
     "testImports": [
       "lib/dbustest",
       "lib/fdtest",
       "lib/logind/logindtest",
       "lib/testhome",
+      "lib/threadprio/threadpriotest",
       "lib/waittest",
       "wm/internal/looptest",
       "wm/internal/protocol/client/colormanagement",
@@ -15570,7 +15660,6 @@
       "wm/internal/protocol/client/wlrlayershell",
       "wm/internal/protocol/client/wlrscreencopy",
       "wm/internal/protocol/client/xdgshell",
-      "wm/internal/rtkit/rtkittest",
       "wm/internal/testclient",
       "wm/internal/testenv"
     ],
@@ -17738,39 +17827,6 @@
       "time"
     ]
   },
-  "wm/internal/rtkit": {
-    "imports": [
-      "lib/dbusx",
-      "lib/third_party/godbus"
-    ],
-    "external": [
-      "context",
-      "fmt",
-      "golang.org/x/sys/unix",
-      "time"
-    ],
-    "testImports": [
-      "lib/dbustest",
-      "lib/testhome",
-      "wm/internal/rtkit/rtkittest"
-    ],
-    "testExternal": [
-      "sync",
-      "testing"
-    ]
-  },
-  "wm/internal/rtkit/rtkittest": {
-    "imports": [
-      "lib/dbustest",
-      "lib/third_party/godbus",
-      "lib/third_party/godbus/prop",
-      "wm/internal/rtkit"
-    ],
-    "external": [
-      "golang.org/x/sys/unix",
-      "testing"
-    ]
-  },
   "wm/internal/scanner": {
     "imports": [
       "lib/protocols",
@@ -18116,8 +18172,8 @@
       "unsafe"
     ],
     "testImports": [
-      "lib/testhome",
-      "wm/internal/rtkit/rtkittest"
+      "lib/rtkit/rtkittest",
+      "lib/testhome"
     ],
     "testExternal": [
       "bufio",

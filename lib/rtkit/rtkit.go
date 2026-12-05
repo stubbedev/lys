@@ -8,22 +8,26 @@ import (
 	"fmt"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/third_party/godbus"
-	"golang.org/x/sys/unix"
 )
 
+// Service and Path name RealtimeKit's object on the system bus.
 const (
 	Service     = "org.freedesktop.RealtimeKit1"
 	Path        = dbus.ObjectPath("/org/freedesktop/RealtimeKit1")
 	callTimeout = 5 * time.Second
 )
 
+// Kit is a connection to RealtimeKit.
 type Kit struct {
 	conn *dbus.Conn
 	obj  dbus.BusObject
 }
 
+// Open connects to RealtimeKit on the system bus at address.
 func Open(address string) (*Kit, error) {
 	conn, err := dbus.Connect(address)
 	if err != nil {
@@ -32,6 +36,7 @@ func Open(address string) (*Kit, error) {
 	return &Kit{conn: conn, obj: conn.Object(Service, Path)}, nil
 }
 
+// Close closes the connection to the system bus.
 func (k *Kit) Close() error {
 	return k.conn.Close()
 }
@@ -42,6 +47,9 @@ func (k *Kit) call(method string, args ...any) *dbus.Call {
 	return k.obj.CallWithContext(ctx, method, 0, args...)
 }
 
+// Realtime asks RealtimeKit to move thread tid to SCHED_RR at priority,
+// first lowering RLIMIT_RTTIME to the most RealtimeKit allows, as it
+// refuses a process whose limit is higher.
 func (k *Kit) Realtime(tid int, priority uint32) error {
 	if err := k.limitRTTime(); err != nil {
 		return err
@@ -52,6 +60,7 @@ func (k *Kit) Realtime(tid int, priority uint32) error {
 	return nil
 }
 
+// HighPriority asks RealtimeKit to give thread tid the nice value nice.
 func (k *Kit) HighPriority(tid int, nice int32) error {
 	if err := k.call(Service+".MakeThreadHighPriority", uint64(tid), nice).Err; err != nil { //nolint:gosec // a thread ID is positive
 		return fmt.Errorf("rtkit: nice %d for thread %d: %w", nice, tid, err)

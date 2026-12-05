@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	kdrm "github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/logind"
 	"golang.org/x/sys/unix"
@@ -131,7 +132,7 @@ func openNative(l *loop.Loop, getenv func(string) string, opts nativeOptions, re
 	if opts.holder != nil {
 		n.logind, err = opts.holder, opts.holder.Open(n)
 	} else {
-		n.logind, err = session.Open(l, session.SystemBus(getenv), getenv, n)
+		n.logind, err = session.Open(l, dbusx.SystemBusAddress(getenv), getenv, n)
 	}
 	if err != nil {
 		return nil, err
@@ -164,8 +165,7 @@ func openNative(l *loop.Loop, getenv func(string) string, opts nativeOptions, re
 		}
 	}
 	if n.input, err = session.OpenLibinput(l, session.LibinputPath(getenv), n.logind, opts.input, report, func(hand func(string, func() error)) func() error {
-		restore, _ := inputThread.raise(session.SystemBus(getenv), hand)
-		return restore
+		return raise(inputThread, dbusx.SystemBusAddress(getenv), hand).Restore
 	}); err != nil {
 		return nil, err
 	}

@@ -8,6 +8,20 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
+const (
+	systemBusVar     = "DBUS_SYSTEM_BUS_ADDRESS"
+	defaultSystemBus = "unix:path=/run/dbus/system_bus_socket"
+)
+
+// SystemBusAddress is the address of the system bus getenv names, or
+// the well-known socket when it names none.
+func SystemBusAddress(getenv func(string) string) string {
+	if a := getenv(systemBusVar); a != "" {
+		return a
+	}
+	return defaultSystemBus
+}
+
 // DialSystem connects to the system bus, giving up when ctx ends or
 // timeout has passed, whichever comes first: a bus that does not answer
 // never hangs its caller. Once made, the connection outlives both and

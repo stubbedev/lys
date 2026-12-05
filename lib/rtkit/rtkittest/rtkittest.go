@@ -5,23 +5,28 @@ package rtkittest
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/lib/dbustest"
-	"github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 	"golang.org/x/sys/unix"
 
-	"github.com/stubbedev/lys/wm/internal/rtkit"
+	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/rtkit"
+	"github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 )
 
+// RTTimeUSecMax is the RLIMIT_RTTIME the fake RealtimeKit allows, in µs.
 const RTTimeUSecMax = 200000
 
+// Method is the RealtimeKit call a Request made.
 type Method uint8
 
+// Realtime is MakeThreadRealtime, HighPriority MakeThreadHighPriority.
 const (
 	Realtime Method = iota + 1
 	HighPriority
 )
 
+// Request is one call to the fake RealtimeKit, with the caller's
+// RLIMIT_RTTIME at the time of the call.
 type Request struct {
 	Method Method
 	TID    int
@@ -29,6 +34,7 @@ type Request struct {
 	RTTime unix.Rlimit
 }
 
+// Grant answers a Request: nil grants it, an error refuses it.
 type Grant func(Request) *dbus.Error
 
 type kitObject struct{ grant Grant }
@@ -49,6 +55,8 @@ func (k kitObject) MakeThreadHighPriority(tid uint64, nice int32) *dbus.Error {
 	return k.answer(HighPriority, tid, int64(nice))
 }
 
+// Serve starts a private bus with a fake RealtimeKit on it that answers
+// every call through grant, and returns the bus's address.
 func Serve(t testing.TB, grant Grant) (address string) {
 	t.Helper()
 	address = dbustest.Start(t).Address

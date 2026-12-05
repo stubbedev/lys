@@ -1,4 +1,4 @@
-package main
+package threadprio
 
 import (
 	"bytes"
@@ -13,6 +13,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/threadprio/internal/sched"
 )
 
 const (
@@ -44,14 +46,14 @@ type guardOps struct {
 	doing    func() string
 	raise    func() error
 	settle   func() (uint64, error)
-	hand     handFunc
+	hand     Hand
 	pause    func(time.Duration) bool
-	say      func(string)
+	say      Say
 	stack    func() string
 }
 
 type rtGuard struct {
-	name   thread
+	name   Thread
 	budget time.Duration
 	ops    guardOps
 	wait   time.Duration
@@ -188,7 +190,7 @@ func (g *rtGuard) retake(say bool) error {
 	return nil
 }
 
-func startRTGuard(name thread, tid int, budget time.Duration, raise func() error, guardRaise func(guard int) error, hand handFunc) (stop func(), yield func(), err error) {
+func startRTGuard(name Thread, tid int, budget time.Duration, raise func() error, guardRaise func(guard int) error, hand Hand, say Say) (stop func(), yield func(), err error) {
 	header := goroutineHeader()
 	g := &rtGuard{name: name, budget: budget, wait: rtRegainFirstWait}
 	ready := make(chan error, 1)
@@ -205,14 +207,14 @@ func startRTGuard(name thread, tid int, budget time.Duration, raise func() error
 			return
 		}
 		if err := guardRaise(guard); err != nil {
-			ready <- errors.Join(fmt.Errorf("raise the guard of %s to SCHED_RR %d: %w", name, guardRTPriority, err), w.Close())
+			ready <- errors.Join(fmt.Errorf("raise the guard of %s to SCHED_RR %d: %w", name, sched.GuardRTPriority, err), w.Close())
 			return
 		}
 		g.ops = guardOps{
 			switches: w.switches,
 			cpu:      func() (time.Duration, error) { return cpuTime(threadCPUClock(tid)) },
 			arm:      w.arm,
-			demote:   func() error { return setPolicyKeepingNice(tid, unix.SCHED_NORMAL) },
+			demote:   func() error { return sched.SetPolicyKeepingNice(tid, unix.SCHED_NORMAL) },
 			doing:    func() string { return threadDoing(tid) },
 			raise:    raise,
 			settle:   settle,
@@ -227,7 +229,7 @@ func startRTGuard(name thread, tid int, budget time.Duration, raise func() error
 					return false
 				}
 			},
-			say:   func(line string) { fmt.Fprintf(os.Stderr, "lys-wm: %s\n", line) },
+			say:   say,
 			stack: func() string { return string(goroutineStack(header)) },
 		}
 		ready <- nil
@@ -257,7 +259,7 @@ func startRTGuard(name thread, tid int, budget time.Duration, raise func() error
 		default:
 		}
 		if err := unix.Tgkill(unix.Getpid(), guard, unix.SIGXCPU); err != nil && !errors.Is(err, unix.ESRCH) {
-			fmt.Fprintf(os.Stderr, "lys-wm: wake the guard of %s to stop it: %v\n", name, err)
+			say(fmt.Sprintf("wake the guard of %s to stop it: %v", name, err))
 		}
 		<-done
 	}

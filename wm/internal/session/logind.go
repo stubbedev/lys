@@ -17,8 +17,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/loop"
 )
 
-const defaultSystem = "unix:path=/run/dbus/system_bus_socket"
-
 type Device = logind.Device
 
 func DeviceOf(path string) (Device, error) {
@@ -56,13 +54,6 @@ type Logind struct {
 	sleeping   atomic.Bool
 	work       loop.Serial
 	deferPause bool
-}
-
-func SystemBus(getenv func(string) string) string {
-	if a := getenv("DBUS_SYSTEM_BUS_ADDRESS"); a != "" {
-		return a
-	}
-	return defaultSystem
 }
 
 func Open(l *loop.Loop, address string, getenv func(string) string, listener Listener) (lg *Logind, err error) {

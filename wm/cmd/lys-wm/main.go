@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/gcpolicy"
+	"github.com/stubbedev/lys/lib/dbusx"
 	kdrm "github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/inter"
 	gtext "github.com/stubbedev/lys/lib/render"
@@ -713,7 +714,7 @@ func run(args []string) (err error) {
 		return errors.Join(display.Close(), s.comp.Close())
 	})
 	if b.native != nil {
-		saver, err := powerprofile.Read(session.SystemBus(os.Getenv))
+		saver, err := powerprofile.Read(dbusx.SystemBusAddress(os.Getenv))
 		if err != nil {
 			cfg.Report(fmt.Errorf("%w; the outputs light as if no power saver were on until the profile is read", err))
 		}
@@ -757,7 +758,7 @@ func run(args []string) (err error) {
 		b.onPower(s.comp.PowerChanged)
 	}
 	if b.native != nil {
-		profiles, err := powerprofile.Watch(l, session.SystemBus(os.Getenv), s.comp.SetPowerSaver, cfg.Report)
+		profiles, err := powerprofile.Watch(l, dbusx.SystemBusAddress(os.Getenv), s.comp.SetPowerSaver, cfg.Report)
 		if err != nil {
 			return err
 		}
@@ -852,8 +853,9 @@ func run(args []string) (err error) {
 	fmt.Fprintf(os.Stderr, "lys-wm: listening on %s with the %s backend\n", listening, kind)
 	gcpolicy.Apply(gcpolicy.Compositor)
 	defer gpu.PinThread()()
-	restore, yield := compositorThread.raise(session.SystemBus(os.Getenv), l.Hand)
-	if err := gpu.CompileThrough(yield); err != nil {
+	raised := raise(compositorThread, dbusx.SystemBusAddress(os.Getenv), l.Hand)
+	restore := raised.Restore
+	if err := gpu.CompileThrough(raised.Yield); err != nil {
 		return errors.Join(err, restore())
 	}
 	if err := s.comp.BuildOffThread(); err != nil {

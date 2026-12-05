@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"syscall"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -114,7 +115,7 @@ func (h *holder) handle(w *holderWorker, m session.HolderMsg, fds []int) error {
 		reply.Protocol = session.HolderProtocol
 	case session.OpOpen:
 		if h.lg == nil {
-			if h.lg, err = session.Open(h.l, session.SystemBus(os.Getenv), os.Getenv, h); err == nil {
+			if h.lg, err = session.Open(h.l, dbusx.SystemBusAddress(os.Getenv), os.Getenv, h); err == nil {
 				h.lg.DeferPauses()
 			}
 		}
