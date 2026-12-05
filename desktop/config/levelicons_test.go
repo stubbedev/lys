@@ -263,15 +263,15 @@ func TestMicIconChoices(t *testing.T) {
 		{"live", false, MicAnimatedIcon, MicOn},
 		{"muted", true, MicAnimatedIcon, MicOff},
 	} {
-		if got := DefaultsAudio().MicIconChoice(tc.muted); got != (IconChoice{Name: tc.shown, State: tc.state}) {
+		if got := DefaultsMicrophone().MicIcon(tc.muted); got != (IconChoice{Name: tc.shown, State: tc.state}) {
 			t.Errorf("%s = %+v, want %s in the %s state", tc.name, got, tc.shown, tc.state)
 		}
 	}
-	plain := AudioConfig{MicIcon: "mic", MicIconMuted: "mic-off"}
-	if got := plain.MicIconChoice(false); got != choice("mic", MicOn) {
+	plain := MicrophoneConfig{IconLive: "mic", IconMuted: "mic-off"}
+	if got := plain.MicIcon(false); got != choice("mic", MicOn) {
 		t.Errorf("a plain live icon = %+v, want mic in the on state", got)
 	}
-	if got := plain.MicIconChoice(true); got != choice("mic-off", MicOff) {
+	if got := plain.MicIcon(true); got != choice("mic-off", MicOff) {
 		t.Errorf("a plain muted icon = %+v, want mic-off in the off state", got)
 	}
 }
@@ -325,12 +325,12 @@ func TestEveryDefaultStateIsDeclared(t *testing.T) {
 			d.Brightness.LevelIcon(float64(percent)),
 			d.Audio.SpeakerIcon(percent, false),
 			d.Audio.SpeakerIcon(percent, true),
-			d.Audio.MicIconChoice(false),
-			d.Audio.MicIconChoice(true),
+			d.Microphone.MicIcon(false),
+			d.Microphone.MicIcon(true),
 			d.Network.WifiSignalIcon(uint8(max(percent, 0))),
 		)
 	}
-	for _, m := range []BarModule{ModuleAudio, ModuleBattery, ModuleBluetooth, ModuleBrightness, ModuleNetwork, ModuleNotifications} {
+	for _, m := range []BarModule{ModuleAudio, ModuleMicrophone, ModuleBattery, ModuleBluetooth, ModuleBrightness, ModuleNetwork, ModuleNotifications} {
 		pre, _ := d.ModuleIcon(m)
 		sample, _ := d.SampleIcon(m)
 		choices = append(choices, pre.IconChoice, sample.IconChoice)

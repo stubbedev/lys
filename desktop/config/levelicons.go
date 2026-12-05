@@ -73,13 +73,13 @@ func (c AudioConfig) SpeakerIcon(percent int, muted bool) IconChoice {
 	}
 }
 
-// MicIconChoice is the microphone's icon: the muted icon in the off
-// state while the input is muted, else the live icon in the on state.
-func (c AudioConfig) MicIconChoice(muted bool) IconChoice {
+// MicIcon is the microphone's icon: the muted icon in the off state
+// while the input is muted, else the live icon in the on state.
+func (c MicrophoneConfig) MicIcon(muted bool) IconChoice {
 	if muted {
-		return IconChoice{Name: c.MicIconMuted, State: MicOff}
+		return IconChoice{Name: c.IconMuted, State: MicOff}
 	}
-	return IconChoice{Name: c.MicIcon, State: MicOn}
+	return IconChoice{Name: c.IconLive, State: MicOn}
 }
 
 // WifiSignalIcon is a connected wifi's icon at strength: the signal list

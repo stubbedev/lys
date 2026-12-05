@@ -71,7 +71,7 @@ var mailNotificationPlaceholders = jinjaFormat(
 )
 
 var formatFields = map[string]formatField{
-	"AudioConfig.Format":      jinjaFormat(ph("percent", itoa(sampleSpeakerPercent)), ph("mic_percent", "80")),
+	"AudioConfig.Format":      jinjaFormat(ph("percent", itoa(sampleSpeakerPercent))),
 	"BatteryConfig.Format":    jinjaFormat(ph("percent", itoa(sampleBatteryPercent))),
 	"BitwardenConfig.Format":  jinjaFormat(ph("count", itoa(sampleVaultItems))),
 	"BrightnessConfig.Format": jinjaFormat(ph("percent", itoa(sampleBrightnessPercent))),
@@ -90,6 +90,7 @@ var formatFields = map[string]formatField{
 		ph("title", "Bohemian Rhapsody"), ph("artist", "Queen"), ph("album", "A Night at the Opera"),
 		ph("status", "Playing"), ph("status_icon", "󰐊"),
 	),
+	"MicrophoneConfig.Format": jinjaFormat(ph("percent", itoa(sampleMicPercent))),
 	"NetstatConfig.Format": jinjaFormat(
 		ph("down_kib", "1536"), ph("down_mib", "1.5"), ph("down_gib", "0.00"), ph("down_auto", "1.5 MiB/s"),
 		ph("up_kib", "256"), ph("up_mib", "0.2"), ph("up_gib", "0.00"), ph("up_auto", "256 KiB/s"),

@@ -25,6 +25,10 @@ const previewsAreLys = "removed: lys renders previews and thumbnails itself and 
 // textReadingIsLys is why the screenshot's OCR languages left.
 const textReadingIsLys = "removed: lys reads screen text itself, matching the fonts it is drawn in, and takes no language list"
 
+// microphoneIsItsOwnModule is why the microphone's settings left the
+// audio module.
+const microphoneIsItsOwnModule = "the microphone and the capture indicator moved from the audio module to the microphone module"
+
 const offVPNDrawsNothing = "removed: the VPN icon sits beside the connection icon only while a VPN connects or is connected, so an off VPN draws nothing"
 
 // removedKeys are, by section path, the keys the section no longer
@@ -42,6 +46,14 @@ var removedKeys = map[string][]removedKey{
 		{"usage-error", sharedThresholds, "thresholds.cpu, thresholds.ram and thresholds.storage"},
 		{"battery-warning", sharedThresholds, "thresholds.battery"},
 		{"battery-critical", sharedThresholds, "thresholds.battery"},
+	},
+	"modules.audio": {
+		{"mic-icon", microphoneIsItsOwnModule, "modules.microphone.icon-live"},
+		{"mic-icon-muted", microphoneIsItsOwnModule, "modules.microphone.icon-muted"},
+		{"mic-hide-when-idle", microphoneIsItsOwnModule, "modules.microphone.hide-when-idle"},
+		{"capture-camera-icon", microphoneIsItsOwnModule, "modules.microphone.capture-camera-icon"},
+		{"capture-screen-icon", microphoneIsItsOwnModule, "modules.microphone.capture-screen-icon"},
+		{"capture-color", microphoneIsItsOwnModule, "modules.microphone.capture-color"},
 	},
 	"modules.cpu":     {{"thresholds", sharedThresholds, "thresholds.cpu"}},
 	"modules.ram":     {{"thresholds", sharedThresholds, "thresholds.ram"}},

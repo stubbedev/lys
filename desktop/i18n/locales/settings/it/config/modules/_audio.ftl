@@ -8,24 +8,6 @@ settings-modules-audio-speaker-icons = Icone dell'altoparlante
 settings-modules-audio-speaker-icon-muted = Icona altoparlante muto
     .description = Icona dell'altoparlante mostrata mentre l'uscita è silenziata
 
-settings-modules-audio-mic-icon = Icona del microfono
-    .description = Icona del microfono mostrata mentre l'ingresso è attivo
-
-settings-modules-audio-mic-icon-muted = Icona microfono muto
-    .description = Icona del microfono mostrata mentre l'ingresso è silenziato
-
-settings-modules-audio-mic-hide-when-idle = Nascondi il microfono quando inattivo
-    .description = Mostra l'icona del microfono solo mentre un'app registra dal microfono
-
-settings-modules-audio-capture-camera-icon = Icona della fotocamera
-    .description = Icona mostrata mentre un'app tiene aperta una fotocamera
-
-settings-modules-audio-capture-screen-icon = Icona dello schermo
-    .description = Icona mostrata mentre un'app condivide lo schermo
-
-settings-modules-audio-capture-color = Colore di acquisizione
-    .description = Colore dell'icona del microfono mentre un'app registra da esso, e delle icone della fotocamera e dello schermo
-
 settings-modules-audio-border-show = Mostra il bordo
     .description = Mostra un bordo attorno al pulsante
 
@@ -88,4 +70,3 @@ enum-app-icon-source-native = Nativa
 ## Format placeholders
 
 settings-modules-audio-format-placeholder-percent = Volume dell'altoparlante (0-100)
-settings-modules-audio-format-placeholder-mic-percent = Volume del microfono (0-100), vuoto senza microfono

@@ -178,7 +178,7 @@ Three shapes are accepted, all interchangeable in the same list:
 - A module with a CSS class for per-instance styling: `{module: clock, class: primary}`
 - A named group that wraps several modules in a shared container, addressable by CSS ID
 
-The status modules — `brightness`, `battery`, `audio`, `bluetooth`, `network` and `notifications` — that a section puts next to each other form one status group by default, sharing its box, its background and the module spacing between its members, under the CSS ID `status` (`status-2` when the layout already names a group `status`). The layout still writes them as the separate module names it holds; a status module set apart from the others keeps its own spacing.
+The status modules — `brightness`, `battery`, `audio`, `microphone`, `bluetooth`, `network` and `notifications` — that a section puts next to each other form one status group by default, sharing its box, its background and the module spacing between its members, under the CSS ID `status` (`status-2` when the layout already names a group `status`). The layout still writes them as the separate module names it holds; a status module set apart from the others keeps its own spacing.
 
 ### Examples
 
@@ -260,7 +260,7 @@ bar:
       right: [systray]
     - monitor: HDMI-1
       extends: "*"
-      right: [volume, systray]  # Override just this section
+      right: [audio, systray]  # Override just this section
 
     # Hide bar on a specific monitor
     - monitor: HDMI-2
@@ -283,7 +283,7 @@ The status modules that a section puts next to each other form one status group 
 
 Bar module name. Built-in modules or custom modules with a `custom-<id>` pattern.
 
-One of: `"audio"`, `"background-apps"`, `"battery"`, `"bitwarden"`, `"bluetooth"`, `"brightness"`, `"cava"`, `"clock"`, `"cpu"`, `"dashboard"`, `"idle-inhibit"`, `"keybind-mode"`, `"keyboard-input"`, `"mail"`, `"media"`, `"minimized-windows"`, `"netstat"`, `"network"`, `"nightlight"`, `"notifications"`, `"power"`, `"power-profiles"`, `"ram"`, `"recorder"`, `"screenshot"`, `"separator"`, `"storage"`, `"systray"`, `"treeman"`, `"weather"`, `"window-title"`, `"workspaces"`, `"world-clock"`.
+One of: `"audio"`, `"background-apps"`, `"battery"`, `"bitwarden"`, `"bluetooth"`, `"brightness"`, `"cava"`, `"clock"`, `"cpu"`, `"dashboard"`, `"idle-inhibit"`, `"keybind-mode"`, `"keyboard-input"`, `"mail"`, `"media"`, `"microphone"`, `"minimized-windows"`, `"netstat"`, `"network"`, `"nightlight"`, `"notifications"`, `"power"`, `"power-profiles"`, `"ram"`, `"recorder"`, `"screenshot"`, `"separator"`, `"storage"`, `"systray"`, `"treeman"`, `"weather"`, `"window-title"`, `"workspaces"`, `"world-clock"`.
 
 String matching `^custom-[a-z0-9-]+$`.
 

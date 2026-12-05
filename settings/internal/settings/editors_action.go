@@ -238,9 +238,12 @@ func actionChoices(module config.BarModule) []actionChoice {
 	case "audio":
 		return []actionChoice{
 			shell("settings-action-speaker-mute", "lys-shell audio output-mute"), shell("settings-action-speaker-up", "lys-shell audio output-volume +5"),
-			shell("settings-action-speaker-down", "lys-shell audio output-volume -5"), shell("settings-action-mic-mute", "lys-shell audio input-mute"),
-			shell("settings-action-mic-up", "lys-shell audio input-volume +5"), shell("settings-action-mic-down", "lys-shell audio input-volume -5"),
-			dropdown("settings-action-open-audio", "audio"),
+			shell("settings-action-speaker-down", "lys-shell audio output-volume -5"), dropdown("settings-action-open-audio", "audio"),
+		}
+	case "microphone":
+		return []actionChoice{
+			shell("settings-action-mic-mute", "lys-shell audio input-mute"), shell("settings-action-mic-up", "lys-shell audio input-volume +5"),
+			shell("settings-action-mic-down", "lys-shell audio input-volume -5"), dropdown("settings-action-open-audio", "audio"),
 		}
 	case "cava":
 		return []actionChoice{dropdown("settings-action-open-audio", "audio")}

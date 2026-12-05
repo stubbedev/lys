@@ -150,8 +150,7 @@ func docSpecs() []docSpec {
 		},
 		m("audio", func() []DocGroup {
 			return []DocGroup{
-				docGeneral(), docPrefix("Speaker", "speaker-"), docPrefix("Microphone", "mic-"), docPrefix("Capture indicator", "capture-"),
-				docColors(), docClick(), docPrefix("Dropdown", "dropdown-"),
+				docGeneral(), docPrefix("Speaker", "speaker-"), docColors(), docClick(), docPrefix("Dropdown", "dropdown-"),
 			}
 		}, func(c *Config) any { return &c.Audio }),
 		m("background-apps", bar, func(c *Config) any { return &c.BackgroundApps }),
@@ -170,6 +169,9 @@ func docSpecs() []docSpec {
 		m("keyboard-input", bar, func(c *Config) any { return &c.KeyboardInput }),
 		m("mail", bar, func(c *Config) any { return &c.Mail }),
 		m("media", bar, func(c *Config) any { return &c.Media }),
+		m("microphone", func() []DocGroup {
+			return []DocGroup{docGeneral(), docPrefix("Capture indicator", "capture-"), docColors(), docClick()}
+		}, func(c *Config) any { return &c.Microphone }),
 		m("minimized-windows", docStandard, func(c *Config) any { return &c.MinimizedWindows }),
 		m("netstat", bar, func(c *Config) any { return &c.Netstat }),
 		m("network", bar, func(c *Config) any { return &c.Network }),

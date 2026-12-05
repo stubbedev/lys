@@ -45,6 +45,23 @@ func TestKeybindModeOffersToLeaveTheMode(t *testing.T) {
 	}
 }
 
+func TestTheAudioAndMicrophoneOfferTheirOwnDevicesActions(t *testing.T) {
+	for module, own := range map[config.BarModule]string{"audio": "lys-shell audio output-", "microphone": "lys-shell audio input-"} {
+		choices := actionChoices(module)
+		if !slices.ContainsFunc(choices, func(ch actionChoice) bool { return ch.command == "dropdown:audio" }) {
+			t.Errorf("%s does not offer the audio dropdown", module)
+		}
+		for _, ch := range choices {
+			if strings.HasPrefix(ch.command, "lys-shell audio ") && !strings.HasPrefix(ch.command, own) {
+				t.Errorf("%s offers %q, another device's action", module, ch.command)
+			}
+		}
+		if n := len(slices.DeleteFunc(slices.Clone(choices), func(ch actionChoice) bool { return !strings.HasPrefix(ch.command, own) })); n != 3 {
+			t.Errorf("%s offers %d of its own device's actions, want mute, up and down", module, n)
+		}
+	}
+}
+
 func TestTheActionMenuReadsItsPresetsInTheLanguage(t *testing.T) {
 	k := testKit(t, "")
 	c := newActionEditor(k, k.store.slot("modules.media.left-click"), actionChoices("media"))

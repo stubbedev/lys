@@ -8,24 +8,6 @@ settings-modules-audio-speaker-icons = Lautsprechersymbole
 settings-modules-audio-speaker-icon-muted = Symbol für stummen Lautsprecher
     .description = Lautsprechersymbol, solange die Ausgabe stummgeschaltet ist
 
-settings-modules-audio-mic-icon = Mikrofonsymbol
-    .description = Mikrofonsymbol, solange die Eingabe aktiv ist
-
-settings-modules-audio-mic-icon-muted = Symbol für stummes Mikrofon
-    .description = Mikrofonsymbol, solange die Eingabe stummgeschaltet ist
-
-settings-modules-audio-mic-hide-when-idle = Mikrofon im Leerlauf ausblenden
-    .description = Das Mikrofonsymbol nur anzeigen, solange eine App das Mikrofon aufnimmt
-
-settings-modules-audio-capture-camera-icon = Kamerasymbol
-    .description = Symbol, solange eine App eine Kamera geöffnet hält
-
-settings-modules-audio-capture-screen-icon = Bildschirmsymbol
-    .description = Symbol, solange eine App den Bildschirm freigibt
-
-settings-modules-audio-capture-color = Aufnahmefarbe
-    .description = Farbe des Mikrofonsymbols, solange eine App es aufnimmt, sowie der Kamera- und Bildschirmsymbole
-
 settings-modules-audio-border-show = Rahmen anzeigen
     .description = Rahmen um die Schaltfläche anzeigen
 
@@ -88,4 +70,3 @@ enum-app-icon-source-native = Nativ
 ## Format placeholders
 
 settings-modules-audio-format-placeholder-percent = Lautsprecherlautstärke (0–100)
-settings-modules-audio-format-placeholder-mic-percent = Mikrofonlautstärke (0–100), leer ohne Mikrofon

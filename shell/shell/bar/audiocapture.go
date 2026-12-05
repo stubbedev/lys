@@ -125,14 +125,14 @@ func (c *captureSection) render() {
 	s := c.last
 	c.list.Clear()
 	c.SetVisible(!s.idle())
-	cfg := c.ctx.Config.Audio
+	cfg := c.ctx.Config.Microphone
 	for _, u := range s.mics {
 		key, muted := u.Stream, u.Muted
 		label := "dropdown-privacy-mute"
 		if muted {
 			label = "dropdown-privacy-unmute"
 		}
-		row := c.row(u.Name, i18n.T("dropdown-privacy-mic", i18n.Str("source", u.Source)), cfg.MicIcon)
+		row := c.row(u.Name, i18n.T("dropdown-privacy-mic", i18n.Str("source", u.Source)), cfg.IconLive)
 		row.AddAction(c.button(i18n.T(label), func() {
 			c.ctx.Go(func() {
 				if err := c.ctx.Pulse.SetStreamMute(context.Background(), key, !muted); err != nil {

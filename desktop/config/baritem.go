@@ -118,7 +118,7 @@ func (b BarItem) MarshalConfig() any {
 }
 
 const (
-	barItemDoc   = "One entry in a bar layout section (`left`, `center`, or `right`).\n\nThree shapes are accepted, all interchangeable in the same list:\n\n- A plain module name: `clock`\n- A module with a CSS class for per-instance styling: `{module: clock, class: primary}`\n- A named group that wraps several modules in a shared container, addressable by CSS ID\n\nThe status modules — `brightness`, `battery`, `audio`, `bluetooth`, `network` and `notifications` — that a section puts next to each other form one status group by default, sharing its box, its background and the module spacing between its members, under the CSS ID `status` (`status-2` when the layout already names a group `status`). The layout still writes them as the separate module names it holds; a status module set apart from the others keeps its own spacing.\n\n## Examples\n\n```yaml\nbar:\n  layout:\n    - monitor: \"*\"\n\n      # Plain module\n      left: [dashboard]\n\n      # Mix of plain and classed modules on the same side\n      center:\n        - clock\n        - {module: clock, class: secondary}\n\n      # Named group (renders inside a GTK container with CSS ID `#status`)\n      right:\n        - {name: status, modules: [battery, network, audio]}\n\n    # Status modules side by side form one status group by default\n    # (the CSS ID `status`, or `status-2` when the name is taken)\n    - monitor: DP-2\n      right: [brightness, battery, audio]\n\n    # Groups can hold classed modules too\n    - monitor: DP-3\n      left:\n        - name: clocks\n          modules:\n            - {module: clock, class: local}\n            - {module: world-clock, class: remote}\n```"
+	barItemDoc   = "One entry in a bar layout section (`left`, `center`, or `right`).\n\nThree shapes are accepted, all interchangeable in the same list:\n\n- A plain module name: `clock`\n- A module with a CSS class for per-instance styling: `{module: clock, class: primary}`\n- A named group that wraps several modules in a shared container, addressable by CSS ID\n\nThe status modules — `brightness`, `battery`, `audio`, `microphone`, `bluetooth`, `network` and `notifications` — that a section puts next to each other form one status group by default, sharing its box, its background and the module spacing between its members, under the CSS ID `status` (`status-2` when the layout already names a group `status`). The layout still writes them as the separate module names it holds; a status module set apart from the others keeps its own spacing.\n\n## Examples\n\n```yaml\nbar:\n  layout:\n    - monitor: \"*\"\n\n      # Plain module\n      left: [dashboard]\n\n      # Mix of plain and classed modules on the same side\n      center:\n        - clock\n        - {module: clock, class: secondary}\n\n      # Named group (renders inside a GTK container with CSS ID `#status`)\n      right:\n        - {name: status, modules: [battery, network, audio]}\n\n    # Status modules side by side form one status group by default\n    # (the CSS ID `status`, or `status-2` when the name is taken)\n    - monitor: DP-2\n      right: [brightness, battery, audio]\n\n    # Groups can hold classed modules too\n    - monitor: DP-3\n      left:\n        - name: clocks\n          modules:\n            - {module: clock, class: local}\n            - {module: world-clock, class: remote}\n```"
 	moduleRefDoc = "Reference to a module, optionally with a custom CSS class.\n\n## Examples\n\n```yaml\n# Plain module (just the name)\nleft: [clock]\n\n# Module with custom CSS class\nleft:\n  - {module: clock, class: primary-clock}\n```"
 )
 
@@ -190,6 +190,7 @@ const (
 	ModuleKeyboardInput    BarModule = "keyboard-input"
 	ModuleMail             BarModule = "mail"
 	ModuleMedia            BarModule = "media"
+	ModuleMicrophone       BarModule = "microphone"
 	ModuleMinimizedWindows BarModule = "minimized-windows"
 	ModuleNetstat          BarModule = "netstat"
 	ModuleNetwork          BarModule = "network"
@@ -215,7 +216,7 @@ var BuiltinModules = []BarModule{
 	ModuleAudio, ModuleBackgroundApps, ModuleBattery, ModuleBitwarden, ModuleBluetooth, ModuleBrightness, ModuleCava, ModuleClock,
 	ModuleCPU, ModuleDashboard,
 	ModuleIdleInhibit, ModuleKeybindMode, ModuleKeyboardInput, ModuleMail,
-	ModuleMedia, ModuleMinimizedWindows, ModuleNetstat,
+	ModuleMedia, ModuleMicrophone, ModuleMinimizedWindows, ModuleNetstat,
 	ModuleNetwork, ModuleNightlight, ModuleNotifications, ModulePower,
 	ModulePowerProfiles, ModuleRAM, ModuleRecorder, ModuleScreenshot,
 	ModuleSeparator, ModuleStorage, ModuleSystray,
@@ -229,7 +230,7 @@ var BuiltinModules = []BarModule{
 // set apart from them (alone, beside another module, in a group of its
 // own) keeps its own spacing.
 var StatusModules = []BarModule{
-	ModuleBrightness, ModuleBattery, ModuleAudio,
+	ModuleBrightness, ModuleBattery, ModuleAudio, ModuleMicrophone,
 	ModuleBluetooth, ModuleNetwork, ModuleNotifications,
 }
 
@@ -250,9 +251,8 @@ var removedModules = map[string]BarModule{
 	"mango-workspaces":    ModuleWorkspaces,
 	"niri-workspaces":     ModuleWorkspaces,
 	"sway-workspaces":     ModuleWorkspaces,
-	"microphone":          ModuleAudio,
-	"privacy":             ModuleAudio,
-	"screen-share":        ModuleAudio,
+	"privacy":             ModuleMicrophone,
+	"screen-share":        ModuleMicrophone,
 	"volume":              ModuleAudio,
 }
 

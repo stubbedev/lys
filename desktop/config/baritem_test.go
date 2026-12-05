@@ -48,7 +48,7 @@ func TestUpdatesInABarLayoutIsRefused(t *testing.T) {
 // icons alone at rest, a value on hover and a dropdown on click. The
 // tray, the clock and the other modules are not among them.
 func TestTheStatusModulesAreTheBarsStatusIcons(t *testing.T) {
-	want := []BarModule{ModuleBrightness, ModuleBattery, ModuleAudio, ModuleBluetooth, ModuleNetwork, ModuleNotifications}
+	want := []BarModule{ModuleBrightness, ModuleBattery, ModuleAudio, ModuleMicrophone, ModuleBluetooth, ModuleNetwork, ModuleNotifications}
 	if !slices.Equal(StatusModules, want) {
 		t.Errorf("the status modules are %v, want %v", StatusModules, want)
 	}

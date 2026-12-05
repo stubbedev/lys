@@ -81,6 +81,7 @@ bar-module-keybind-mode = Sneltoetsmodus
 bar-module-keyboard-input = Toetsenbordindeling
 bar-module-mail = E-mail
 bar-module-media = Media
+bar-module-microphone = Microfoon
 bar-module-netstat = Netwerkverkeer
 bar-module-network = Netwerk
 bar-module-nightlight = Nachtlicht
@@ -101,11 +102,10 @@ bar-module-systray = Systeemvak
 bar-module-workspaces = Werkbladen
 bar-brightness-following = { $level }, automatisch
 bar-brightness-paused = { $level }, gepauzeerd: volgt de ruimte weer zodra je hervat
-bar-audio-speaker-muted = { $level }, gedempt
-bar-audio-mic-muted = microfoon gedempt
-bar-audio-capture-mic = een toepassing neemt de microfoon op
-bar-audio-capture-camera = een toepassing gebruikt een camera
-bar-audio-capture-screen = een toepassing deelt het scherm
+bar-audio-muted = { $level }, gedempt
+bar-microphone-capture-mic = een toepassing neemt de microfoon op
+bar-microphone-capture-camera = een toepassing gebruikt een camera
+bar-microphone-capture-screen = een toepassing deelt het scherm
 
 ## Fouten die een module op zijn knop toont
 bar-module-failed = Fout

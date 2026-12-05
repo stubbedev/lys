@@ -95,6 +95,7 @@ bar-module-keybind-mode = Mode de raccourcis
 bar-module-keyboard-input = Disposition du clavier
 bar-module-mail = Courriel
 bar-module-media = Média
+bar-module-microphone = Micro
 bar-module-netstat = Trafic réseau
 bar-module-network = Réseau
 bar-module-nightlight = Éclairage nocturne
@@ -115,11 +116,10 @@ bar-module-systray = Zone de notification
 bar-module-workspaces = Espaces de travail
 bar-brightness-following = { $level }, automatique
 bar-brightness-paused = { $level }, en pause : suit à nouveau la pièce quand vous reprenez
-bar-audio-speaker-muted = { $level }, coupé
-bar-audio-mic-muted = micro coupé
-bar-audio-capture-mic = une application enregistre le micro
-bar-audio-capture-camera = une application utilise une caméra
-bar-audio-capture-screen = une application partage l'écran
+bar-audio-muted = { $level }, coupé
+bar-microphone-capture-mic = une application enregistre le micro
+bar-microphone-capture-camera = une application utilise une caméra
+bar-microphone-capture-screen = une application partage l'écran
 
 ## Échecs qu’un module affiche sur son bouton
 bar-module-failed = Erreur

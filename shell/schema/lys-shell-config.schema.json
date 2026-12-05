@@ -517,7 +517,7 @@
       "type": "array"
     },
     "AudioConfig": {
-      "description": "Speaker volume and mute, the microphone's state, and a capture indicator.\n\nThe button shows the default output's volume and mute state and the\ndefault input's mute state. While an app records the microphone the\nmicrophone icon takes the capture color; while an app holds a camera\nopen or shares the screen, an icon for each shows in the capture color.\nIts dropdown holds the output and input devices, the app volumes, and\nevery app capturing, each with a button that stops it.",
+      "description": "Speaker volume and mute.\n\nThe button shows the default output's volume and mute state; the\nmicrophone module shows the input's. Its dropdown holds the output and\ninput devices, the app volumes, and every app capturing, each with a\nbutton that stops it.",
       "properties": {
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -534,21 +534,6 @@
           "default": "bg-surface-elevated",
           "description": "Button background color token."
         },
-        "capture-camera-icon": {
-          "$ref": "#/$defs/string",
-          "default": "ld-webcam-symbolic",
-          "description": "Icon shown while an app holds a camera open."
-        },
-        "capture-color": {
-          "$ref": "#/$defs/ColorValue",
-          "default": "status-warning",
-          "description": "Color of the capture indicator: the microphone icon while an app\nrecords it, and the camera and screen icons."
-        },
-        "capture-screen-icon": {
-          "$ref": "#/$defs/string",
-          "default": "ld-monitor-symbolic",
-          "description": "Icon shown while an app shares the screen."
-        },
         "dropdown-app-icons": {
           "$ref": "#/$defs/AppIconSource",
           "default": "mapped",
@@ -557,19 +542,13 @@
         "format": {
           "$ref": "#/$defs/string",
           "default": "{{ percent }}%",
-          "description": "Format string for the label.\n\n## Placeholders\n\n- `{{ percent }}` - Speaker volume (0-100)\n- `{{ mic_percent }}` - Microphone volume (0-100), empty without a microphone\n\n## Examples\n\n- `\"{{ percent }}%\"` - \"45%\"\n- `\"{{ percent }}% · {{ mic_percent }}%\"` - \"45% · 80%\"",
+          "description": "Format string for the label.\n\n## Placeholders\n\n- `{{ percent }}` - Speaker volume (0-100)\n\n## Examples\n\n- `\"{{ percent }}%\"` - \"45%\"\n- `\"Vol {{ percent }}\"` - \"Vol 45\"",
           "x-placeholders": [
             {
               "description": "Speaker volume (0-100)",
               "name": "percent",
               "sample": "45",
               "token": "{{ percent }}"
-            },
-            {
-              "description": "Microphone volume (0-100), empty without a microphone",
-              "name": "mic_percent",
-              "sample": "80",
-              "token": "{{ mic_percent }}"
             }
           ]
         },
@@ -607,21 +586,6 @@
           "$ref": "#/$defs/ClickAction",
           "default": "dropdown:audio",
           "description": "Action on left click. Default opens the audio dropdown.\n\nThe `lys-shell audio` commands name their device: `output-mute`\nand `output-volume <level>` act on the speaker, `input-mute` and\n`input-volume <level>` on the microphone. A level is 0-100, or\n`+N` and `-N` to move it."
-        },
-        "mic-hide-when-idle": {
-          "$ref": "#/$defs/boolean",
-          "default": false,
-          "description": "Show the microphone icon only while an app records the microphone."
-        },
-        "mic-icon": {
-          "$ref": "#/$defs/string",
-          "default": "ld-mic-animated-symbolic",
-          "description": "Microphone icon shown while the input is live (unmuted); it is put\nin the state `on`, and an icon without states ignores it."
-        },
-        "mic-icon-muted": {
-          "$ref": "#/$defs/string",
-          "default": "ld-mic-animated-symbolic",
-          "description": "Microphone icon shown while the input is muted, put in the state\n`off`."
         },
         "middle-click": {
           "$ref": "#/$defs/ClickAction",
@@ -1060,6 +1024,7 @@
                 "bluetooth",
                 "network",
                 "audio",
+                "microphone",
                 "notifications",
                 "power"
               ],
@@ -1145,10 +1110,10 @@
           "description": "A named group of modules with shared visual container."
         }
       ],
-      "description": "One entry in a bar layout section (`left`, `center`, or `right`).\n\nThree shapes are accepted, all interchangeable in the same list:\n\n- A plain module name: `clock`\n- A module with a CSS class for per-instance styling: `{module: clock, class: primary}`\n- A named group that wraps several modules in a shared container, addressable by CSS ID\n\nThe status modules — `brightness`, `battery`, `audio`, `bluetooth`, `network` and `notifications` — that a section puts next to each other form one status group by default, sharing its box, its background and the module spacing between its members, under the CSS ID `status` (`status-2` when the layout already names a group `status`). The layout still writes them as the separate module names it holds; a status module set apart from the others keeps its own spacing.\n\n## Examples\n\n```yaml\nbar:\n  layout:\n    - monitor: \"*\"\n\n      # Plain module\n      left: [dashboard]\n\n      # Mix of plain and classed modules on the same side\n      center:\n        - clock\n        - {module: clock, class: secondary}\n\n      # Named group (renders inside a GTK container with CSS ID `#status`)\n      right:\n        - {name: status, modules: [battery, network, audio]}\n\n    # Status modules side by side form one status group by default\n    # (the CSS ID `status`, or `status-2` when the name is taken)\n    - monitor: DP-2\n      right: [brightness, battery, audio]\n\n    # Groups can hold classed modules too\n    - monitor: DP-3\n      left:\n        - name: clocks\n          modules:\n            - {module: clock, class: local}\n            - {module: world-clock, class: remote}\n```"
+      "description": "One entry in a bar layout section (`left`, `center`, or `right`).\n\nThree shapes are accepted, all interchangeable in the same list:\n\n- A plain module name: `clock`\n- A module with a CSS class for per-instance styling: `{module: clock, class: primary}`\n- A named group that wraps several modules in a shared container, addressable by CSS ID\n\nThe status modules — `brightness`, `battery`, `audio`, `microphone`, `bluetooth`, `network` and `notifications` — that a section puts next to each other form one status group by default, sharing its box, its background and the module spacing between its members, under the CSS ID `status` (`status-2` when the layout already names a group `status`). The layout still writes them as the separate module names it holds; a status module set apart from the others keeps its own spacing.\n\n## Examples\n\n```yaml\nbar:\n  layout:\n    - monitor: \"*\"\n\n      # Plain module\n      left: [dashboard]\n\n      # Mix of plain and classed modules on the same side\n      center:\n        - clock\n        - {module: clock, class: secondary}\n\n      # Named group (renders inside a GTK container with CSS ID `#status`)\n      right:\n        - {name: status, modules: [battery, network, audio]}\n\n    # Status modules side by side form one status group by default\n    # (the CSS ID `status`, or `status-2` when the name is taken)\n    - monitor: DP-2\n      right: [brightness, battery, audio]\n\n    # Groups can hold classed modules too\n    - monitor: DP-3\n      left:\n        - name: clocks\n          modules:\n            - {module: clock, class: local}\n            - {module: world-clock, class: remote}\n```"
     },
     "BarLayout": {
-      "description": "Layout configuration for a bar on a specific monitor.\n\n## Examples\n\n```yaml\n# Single modules\nbar:\n  layout:\n    - monitor: \"*\"\n      left: [dashboard]\n      center: [clock]\n      right: [systray]\n\n    # Module with custom CSS class for per-instance styling\n    - monitor: DP-1\n      left:\n        - {module: clock, class: primary-clock}\n        - clock\n      center: [media]\n\n    # Grouped modules (share a visual container, CSS-targetable by name)\n    - monitor: DP-2\n      left:\n        - {name: status, modules: [battery, network]}\n\n    # Groups can also contain classed modules\n    - monitor: DP-3\n      left:\n        - name: clocks\n          modules:\n            - {module: clock, class: local}\n            - {module: world-clock, class: remote}\n\n    # Status modules side by side form one status group by default, under\n    # the CSS ID `status`, or `status-2` when the name is taken\n    - monitor: DP-4\n      right: [brightness, battery, audio]\n\n    # Inherit from another layout\n    - monitor: \"*\"\n      left: [dashboard]\n      center: [clock]\n      right: [systray]\n    - monitor: HDMI-1\n      extends: \"*\"\n      right: [volume, systray]  # Override just this section\n\n    # Hide bar on a specific monitor\n    - monitor: HDMI-2\n      show: false\n```\n\nThe status modules that a section puts next to each other form one status group by default, with the module spacing between its members. The layout still writes them as the separate module names it holds, a group the layout names keeps its name and members, and a status module set apart from the others keeps its own spacing.",
+      "description": "Layout configuration for a bar on a specific monitor.\n\n## Examples\n\n```yaml\n# Single modules\nbar:\n  layout:\n    - monitor: \"*\"\n      left: [dashboard]\n      center: [clock]\n      right: [systray]\n\n    # Module with custom CSS class for per-instance styling\n    - monitor: DP-1\n      left:\n        - {module: clock, class: primary-clock}\n        - clock\n      center: [media]\n\n    # Grouped modules (share a visual container, CSS-targetable by name)\n    - monitor: DP-2\n      left:\n        - {name: status, modules: [battery, network]}\n\n    # Groups can also contain classed modules\n    - monitor: DP-3\n      left:\n        - name: clocks\n          modules:\n            - {module: clock, class: local}\n            - {module: world-clock, class: remote}\n\n    # Status modules side by side form one status group by default, under\n    # the CSS ID `status`, or `status-2` when the name is taken\n    - monitor: DP-4\n      right: [brightness, battery, audio]\n\n    # Inherit from another layout\n    - monitor: \"*\"\n      left: [dashboard]\n      center: [clock]\n      right: [systray]\n    - monitor: HDMI-1\n      extends: \"*\"\n      right: [audio, systray]  # Override just this section\n\n    # Hide bar on a specific monitor\n    - monitor: HDMI-2\n      show: false\n```\n\nThe status modules that a section puts next to each other form one status group by default, with the module spacing between its members. The layout still writes them as the separate module names it holds, a group the layout names keeps its name and members, and a status module set apart from the others keeps its own spacing.",
       "properties": {
         "auto-hide": {
           "anyOf": [
@@ -1204,6 +1169,7 @@
             "bluetooth",
             "network",
             "audio",
+            "microphone",
             "notifications",
             "power"
           ],
@@ -1240,6 +1206,7 @@
             "keyboard-input",
             "mail",
             "media",
+            "microphone",
             "minimized-windows",
             "netstat",
             "network",
@@ -5781,6 +5748,130 @@
         }
       ]
     },
+    "MicrophoneConfig": {
+      "description": "The microphone's volume and mute, and a capture indicator.\n\nThe button shows the default input's mute state, and its volume beside\nit. While an app records the microphone its icon takes the capture\ncolor; while an app holds a camera open or shares the screen, an icon\nfor each shows in the capture color. Its dropdown is the audio\ndropdown, which lists every app capturing with a button that stops it.",
+      "properties": {
+        "border-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "red",
+          "description": "Border color token."
+        },
+        "border-show": {
+          "$ref": "#/$defs/boolean",
+          "default": false,
+          "description": "Display border around button."
+        },
+        "button-bg-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "bg-surface-elevated",
+          "description": "Button background color token."
+        },
+        "capture-camera-icon": {
+          "$ref": "#/$defs/string",
+          "default": "ld-webcam-symbolic",
+          "description": "Icon shown while an app holds a camera open."
+        },
+        "capture-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "status-warning",
+          "description": "Color of the capture indicator: the microphone icon while an app\nrecords it, and the camera and screen icons."
+        },
+        "capture-screen-icon": {
+          "$ref": "#/$defs/string",
+          "default": "ld-monitor-symbolic",
+          "description": "Icon shown while an app shares the screen."
+        },
+        "format": {
+          "$ref": "#/$defs/string",
+          "default": "{{ percent }}%",
+          "description": "Format string for the label.\n\n## Placeholders\n\n- `{{ percent }}` - Microphone volume (0-100)\n\n## Examples\n\n- `\"{{ percent }}%\"` - \"80%\"\n- `\"Mic {{ percent }}\"` - \"Mic 80\"",
+          "x-placeholders": [
+            {
+              "description": "Microphone volume (0-100)",
+              "name": "percent",
+              "sample": "80",
+              "token": "{{ percent }}"
+            }
+          ]
+        },
+        "hide-when-idle": {
+          "$ref": "#/$defs/boolean",
+          "default": false,
+          "description": "Show the module only while something captures: the microphone icon\nwhile an app records the microphone, the camera and screen icons\nwhile an app uses them."
+        },
+        "icon-bg-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "red",
+          "description": "Icon container background color token."
+        },
+        "icon-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "auto",
+          "description": "Icon foreground color. Auto selects based on variant for contrast."
+        },
+        "icon-live": {
+          "$ref": "#/$defs/string",
+          "default": "ld-mic-animated-symbolic",
+          "description": "Microphone icon shown while the input is live (unmuted); it is put\nin the state `on`, and an icon without states ignores it."
+        },
+        "icon-muted": {
+          "$ref": "#/$defs/string",
+          "default": "ld-mic-animated-symbolic",
+          "description": "Microphone icon shown while the input is muted, put in the state\n`off`."
+        },
+        "icon-show": {
+          "$ref": "#/$defs/boolean",
+          "default": true,
+          "description": "Display the microphone icon."
+        },
+        "label": {
+          "$ref": "#/$defs/LabelMode",
+          "default": "hover",
+          "description": "When the label beside the icon shows the volume; `hover` grows it out\nwhile the pointer is on the module."
+        },
+        "label-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "fg-default",
+          "description": "Label text color token."
+        },
+        "label-max-length": {
+          "$ref": "#/$defs/uint32",
+          "default": 0,
+          "description": "Max label characters before truncation with ellipsis. Set to 0 to disable."
+        },
+        "left-click": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "dropdown:audio",
+          "description": "Action on left click. Default opens the audio dropdown.\n\nThe `lys-shell audio` commands name their device: `input-mute` and\n`input-volume <level>` act on the microphone, `output-mute` and\n`output-volume <level>` on the speaker. A level is 0-100, or `+N`\nand `-N` to move it."
+        },
+        "middle-click": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "lys-shell audio input-mute",
+          "description": "Action on middle click. Default toggles the microphone's mute."
+        },
+        "right-click": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "",
+          "description": "Action on right click."
+        },
+        "scroll-down": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "lys-shell audio input-volume -5",
+          "description": "Action on scroll down. Default lowers the microphone volume by 5."
+        },
+        "scroll-up": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "lys-shell audio input-volume +5",
+          "description": "Action on scroll up. Default raises the microphone volume by 5."
+        },
+        "tooltip": {
+          "$ref": "#/$defs/boolean",
+          "default": true,
+          "description": "Show the module's state in a tooltip on hover."
+        }
+      },
+      "type": "object"
+    },
     "MinimizedWindowsConfig": {
       "description": "Minimized windows, like a dock.\n\nLists each minimized window as its app's icon, in the order the windows\nwere minimized, with the window title as tooltip. A click restores and\nfocuses the window, a middle click closes it, and a right click offers\nboth. Windows minimize into their icon and come back out of it. Works\non any compositor with the wlr foreign-toplevel protocol, lys-wm among\nthem.",
       "properties": {
@@ -5829,9 +5920,6 @@
             "border-color": "red",
             "border-show": false,
             "button-bg-color": "bg-surface-elevated",
-            "capture-camera-icon": "ld-webcam-symbolic",
-            "capture-color": "status-warning",
-            "capture-screen-icon": "ld-monitor-symbolic",
             "dropdown-app-icons": "mapped",
             "format": "{{ percent }}%",
             "icon-bg-color": "red",
@@ -5841,9 +5929,6 @@
             "label-color": "fg-default",
             "label-max-length": 0,
             "left-click": "dropdown:audio",
-            "mic-hide-when-idle": false,
-            "mic-icon": "ld-mic-animated-symbolic",
-            "mic-icon-muted": "ld-mic-animated-symbolic",
             "middle-click": "lys-shell audio output-mute",
             "right-click": "",
             "scroll-down": "lys-shell audio output-volume -5",
@@ -5855,7 +5940,7 @@
             "thresholds": [],
             "tooltip": true
           },
-          "description": "Audio module: speaker, microphone and capture indicator."
+          "description": "Audio module: the speaker."
         },
         "background-apps": {
           "$ref": "#/$defs/BackgroundAppsConfig",
@@ -6259,6 +6344,34 @@
             "tooltip": true
           },
           "description": "Media player module."
+        },
+        "microphone": {
+          "$ref": "#/$defs/MicrophoneConfig",
+          "default": {
+            "border-color": "red",
+            "border-show": false,
+            "button-bg-color": "bg-surface-elevated",
+            "capture-camera-icon": "ld-webcam-symbolic",
+            "capture-color": "status-warning",
+            "capture-screen-icon": "ld-monitor-symbolic",
+            "format": "{{ percent }}%",
+            "hide-when-idle": false,
+            "icon-bg-color": "red",
+            "icon-color": "auto",
+            "icon-live": "ld-mic-animated-symbolic",
+            "icon-muted": "ld-mic-animated-symbolic",
+            "icon-show": true,
+            "label": "hover",
+            "label-color": "fg-default",
+            "label-max-length": 0,
+            "left-click": "dropdown:audio",
+            "middle-click": "lys-shell audio input-mute",
+            "right-click": "",
+            "scroll-down": "lys-shell audio input-volume -5",
+            "scroll-up": "lys-shell audio input-volume +5",
+            "tooltip": true
+          },
+          "description": "Microphone module: the microphone and the capture indicator."
         },
         "minimized-windows": {
           "$ref": "#/$defs/MinimizedWindowsConfig",
@@ -11391,6 +11504,7 @@
               "bluetooth",
               "network",
               "audio",
+              "microphone",
               "notifications",
               "power"
             ],
@@ -11722,9 +11836,6 @@
           "border-color": "red",
           "border-show": false,
           "button-bg-color": "bg-surface-elevated",
-          "capture-camera-icon": "ld-webcam-symbolic",
-          "capture-color": "status-warning",
-          "capture-screen-icon": "ld-monitor-symbolic",
           "dropdown-app-icons": "mapped",
           "format": "{{ percent }}%",
           "icon-bg-color": "red",
@@ -11734,9 +11845,6 @@
           "label-color": "fg-default",
           "label-max-length": 0,
           "left-click": "dropdown:audio",
-          "mic-hide-when-idle": false,
-          "mic-icon": "ld-mic-animated-symbolic",
-          "mic-icon-muted": "ld-mic-animated-symbolic",
           "middle-click": "lys-shell audio output-mute",
           "right-click": "",
           "scroll-down": "lys-shell audio output-volume -5",
@@ -12089,6 +12197,30 @@
           "scroll-down": "",
           "scroll-up": "",
           "spinning-disc-icon": "ld-disc-3-symbolic",
+          "tooltip": true
+        },
+        "microphone": {
+          "border-color": "red",
+          "border-show": false,
+          "button-bg-color": "bg-surface-elevated",
+          "capture-camera-icon": "ld-webcam-symbolic",
+          "capture-color": "status-warning",
+          "capture-screen-icon": "ld-monitor-symbolic",
+          "format": "{{ percent }}%",
+          "hide-when-idle": false,
+          "icon-bg-color": "red",
+          "icon-color": "auto",
+          "icon-live": "ld-mic-animated-symbolic",
+          "icon-muted": "ld-mic-animated-symbolic",
+          "icon-show": true,
+          "label": "hover",
+          "label-color": "fg-default",
+          "label-max-length": 0,
+          "left-click": "dropdown:audio",
+          "middle-click": "lys-shell audio input-mute",
+          "right-click": "",
+          "scroll-down": "lys-shell audio input-volume -5",
+          "scroll-up": "lys-shell audio input-volume +5",
           "tooltip": true
         },
         "minimized-windows": {

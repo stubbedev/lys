@@ -8,24 +8,6 @@ settings-modules-audio-speaker-icons = Speaker Icons
 settings-modules-audio-speaker-icon-muted = Speaker Muted Icon
     .description = Speaker icon shown while the output is muted
 
-settings-modules-audio-mic-icon = Microphone Icon
-    .description = Microphone icon shown while the input is live
-
-settings-modules-audio-mic-icon-muted = Microphone Muted Icon
-    .description = Microphone icon shown while the input is muted
-
-settings-modules-audio-mic-hide-when-idle = Hide Microphone When Idle
-    .description = Show the microphone icon only while an app records the microphone
-
-settings-modules-audio-capture-camera-icon = Camera Icon
-    .description = Icon shown while an app holds a camera open
-
-settings-modules-audio-capture-screen-icon = Screen Icon
-    .description = Icon shown while an app shares the screen
-
-settings-modules-audio-capture-color = Capture Color
-    .description = Color of the microphone icon while an app records it, and of the camera and screen icons
-
 settings-modules-audio-border-show = Show Border
     .description = Display border around button
 
@@ -88,4 +70,3 @@ enum-app-icon-source-native = Native
 ## Format placeholders
 
 settings-modules-audio-format-placeholder-percent = Speaker volume (0-100)
-settings-modules-audio-format-placeholder-mic-percent = Microphone volume (0-100), empty without a microphone

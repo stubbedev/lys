@@ -3,7 +3,6 @@ package bar
 import (
 	"context"
 	"errors"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -218,81 +217,30 @@ func device(volume float64, muted bool) *pulse.Device {
 	return &pulse.Device{Volume: pct(volume), Muted: muted}
 }
 
-func TestTheAudioFaceShowsTheSpeakerAndTheMicrophone(t *testing.T) {
+func TestTheAudioFaceShowsTheSpeakerAlone(t *testing.T) {
 	cfg := config.DefaultsAudio()
-	f := audioFaceOf(cfg, audioRead{speaker: device(42, false), mic: device(80, false)})
-	if !f.visible || !f.speakerShown || f.speakerIcon != (config.IconChoice{Name: config.SpeakerAnimatedIcon, State: config.SpeakerMedium}) || f.label != "42%" {
+	f := audioFaceOf(cfg, device(42, false))
+	if !f.visible || f.icon != (config.IconChoice{Name: config.SpeakerAnimatedIcon, State: config.SpeakerMedium}) || f.label != "42%" || f.level != 42 {
 		t.Errorf("live speaker: %+v", f)
-	}
-	if !f.micShown || f.micIcon != cfg.MicIconChoice(false) || f.micCapturing {
-		t.Errorf("live microphone: %+v", f)
 	}
 	if f.description != "42%" {
 		t.Errorf("description %q, want the level alone", f.description)
 	}
 
-	f = audioFaceOf(cfg, audioRead{speaker: device(42, true), mic: device(80, true)})
-	if f.speakerIcon != (config.IconChoice{Name: config.SpeakerAnimatedIcon, State: config.SpeakerMuted}) || f.label != "42%" || f.micIcon != cfg.MicIconChoice(true) || !f.micShown {
-		t.Errorf("both muted: %+v", f)
+	f = audioFaceOf(cfg, device(42, true))
+	if f.icon != (config.IconChoice{Name: config.SpeakerAnimatedIcon, State: config.SpeakerMuted}) || f.label != "42%" {
+		t.Errorf("muted speaker: %+v", f)
 	}
-	want := i18n.T("bar-audio-speaker-muted", i18n.Str("level", "42%")) + ", " + i18n.T("bar-audio-mic-muted")
-	if f.description != want {
+	if want := i18n.T("bar-audio-muted", i18n.Str("level", "42%")); f.description != want {
 		t.Errorf("muted description %q, want %q", f.description, want)
 	}
 
 	cfg.Format = "{{ percent }}/{{ mic_percent }}"
-	if f := audioFaceOf(cfg, audioRead{speaker: device(42, false), mic: device(80, false)}); f.label != "42/80" {
-		t.Errorf("label %q, want both levels", f.label)
+	if f := audioFaceOf(cfg, device(42, false)); f.label != "42/" {
+		t.Errorf("label %q, want the speaker's level and no microphone's", f.label)
 	}
-	cfg.IconShow = false
-	if f := audioFaceOf(cfg, audioRead{speaker: device(42, false)}); f.speakerShown || f.micShown || !f.visible {
-		t.Errorf("icon-show off and no microphone: %+v", f)
-	}
-}
-
-func TestTheAudioFaceWithoutDevices(t *testing.T) {
-	cfg := config.DefaultsAudio()
-	f := audioFaceOf(cfg, audioRead{mic: device(80, false)})
-	if !f.visible || f.speakerShown || f.label != "" || f.hasLevel || !f.micShown {
-		t.Errorf("microphone alone: %+v", f)
-	}
-	if f := audioFaceOf(cfg, audioRead{}); f.visible || f.micShown || f.speakerShown {
-		t.Errorf("no devices and nothing capturing: %+v, want it hidden", f)
-	}
-	cfg.MicHideWhenIdle = true
-	if f := audioFaceOf(cfg, audioRead{speaker: device(42, false), mic: device(80, false)}); f.micShown {
-		t.Errorf("mic-hide-when-idle with nothing recording shows the microphone: %+v", f)
-	}
-}
-
-func TestTheCaptureIndicatorLightsForEachCapture(t *testing.T) {
-	cfg := config.DefaultsAudio()
-	cfg.MicHideWhenIdle = true
-	base := audioRead{speaker: device(42, false), mic: device(80, false)}
-	for _, tc := range []struct {
-		name                string
-		capture             captureState
-		mic, camera, screen bool
-		detail              string
-	}{
-		{"idle", captureState{}, false, false, false, ""},
-		{"microphone", captureState{mics: []privacy.MicUser{{Name: "Firefox"}}}, true, false, false, "bar-audio-capture-mic"},
-		{"camera", captureState{cameras: []privacy.CameraUser{{PID: 7, Name: "zoom"}}}, false, true, false, "bar-audio-capture-camera"},
-		{"screen", captureState{shares: []screenshare.Share{chromeShare}}, false, false, true, "bar-audio-capture-screen"},
-	} {
-		r := base
-		r.capture = tc.capture
-		f := audioFaceOf(cfg, r)
-		if f.micCapturing != tc.mic || f.micShown != tc.mic || f.cameraShown != tc.camera || f.screenShown != tc.screen {
-			t.Errorf("%s: %+v", tc.name, f)
-		}
-		hasDetail := tc.detail != "" && strings.Contains(f.description, i18n.T(tc.detail))
-		if (tc.detail != "") != hasDetail || (tc.detail == "" && f.description != "42%") {
-			t.Errorf("%s: description %q", tc.name, f.description)
-		}
-	}
-	if f := audioFaceOf(cfg, audioRead{capture: captureState{cameras: []privacy.CameraUser{{PID: 7}}}}); !f.visible || !f.cameraShown {
-		t.Errorf("a camera in use without audio devices: %+v, want the indicator shown", f)
+	if f := audioFaceOf(cfg, nil); f.visible || f.label != "" || f.description != "" {
+		t.Errorf("no speaker: %+v, want it hidden", f)
 	}
 }
 
@@ -309,52 +257,33 @@ func newAudioOnHeadlessLoop(t *testing.T, ctx ModuleContext) (*audioModule, *wid
 	return m, chrome
 }
 
-func lit(icon *widget.Icon) bool { return icon.Visible() && icon.HasClass("capturing") }
-
-func TestTheAudioModuleFollowsTheServerAndWhatCaptures(t *testing.T) {
+func TestTheAudioModuleFollowsTheSpeakerAndNotTheMicrophone(t *testing.T) {
 	ctx, srv, cams, shares := captureFixture(t)
 	cfg := ctx.Config.Audio
 	m, chrome := newAudioOnHeadlessLoop(t, ctx)
-	waitHeadless(t, "the speaker and the microphone", func() bool {
-		return chrome.Visible() && m.btn.Label().Text() == "50%" && m.speaker.Visible() && m.speaker.Name() == cfg.SpeakerIcon(50, false).Name &&
-			m.mic.Visible() && m.mic.Name() == cfg.MicIconChoice(false).Name && m.face.micIcon == cfg.MicIconChoice(false)
+	waitHeadless(t, "the speaker", func() bool {
+		return chrome.Visible() && m.btn.Label().Text() == "50%" && m.icon.Name() == cfg.SpeakerIcon(50, false).Name &&
+			m.face.icon == cfg.SpeakerIcon(50, false)
 	})
-	if onHeadlessLoop(func() bool { return lit(m.mic) || m.camera.Visible() || m.screen.Visible() }) {
-		t.Fatal("the capture indicator lights with nothing capturing")
-	}
 
-	srv.PutSourceOutput(recording(41, 3, "lys-shell", os.Getpid()))
-	srv.PutSourceOutput(recording(40, 2, "OBS", 4242))
-	srv.PutSourceOutput(recording(42, 3, "Firefox", 4343))
-	waitHeadless(t, "the microphone lit", func() bool { return lit(m.mic) && strings.Contains(m.mic.InlineStyle(), cfg.CaptureColor.ToCSS()) })
-	srv.RemoveSourceOutput(42)
-	waitHeadless(t, "the microphone out again", func() bool { return !lit(m.mic) && m.mic.InlineStyle() == "" })
-	if onHeadlessLoop(func() bool { return lit(m.mic) }) {
-		t.Error("a monitor recording or lys-shell's own recorder lights the microphone")
-	}
-
-	cams.set(privacy.CameraUser{PID: 777, Name: "zoom", Device: "/dev/video0"})
-	waitHeadless(t, "the camera lit", func() bool { return m.camera.Visible() && !m.screen.Visible() && !lit(m.mic) })
-	cams.set()
-	shares.set(chromeShare)
-	waitHeadless(t, "the screen lit", func() bool { return m.screen.Visible() && !m.camera.Visible() })
-	shares.set()
-	waitHeadless(t, "the indicator off", func() bool { return !m.screen.Visible() && !m.camera.Visible() && !lit(m.mic) })
-
-	if err := applyAudioBuiltin(context.Background(), ctx.Pulse, audioBuiltin{target: audioSpeaker}); err != nil {
-		t.Fatal(err)
-	}
-	waitHeadless(t, "the speaker muted", func() bool { return m.speaker.Name() == cfg.SpeakerIconMuted && m.btn.Label().Text() == "50%" })
 	if err := applyAudioBuiltin(context.Background(), ctx.Pulse, audioBuiltin{target: audioMic}); err != nil {
 		t.Fatal(err)
 	}
-	waitHeadless(t, "the microphone muted", func() bool {
-		return m.mic.Name() == cfg.MicIconChoice(true).Name && m.face.micIcon == cfg.MicIconChoice(true) && m.mic.Err() == nil
+	srv.PutSourceOutput(recording(42, 3, "Firefox", 4343))
+	cams.set(privacy.CameraUser{PID: 777, Name: "zoom", Device: "/dev/video0"})
+	shares.set(chromeShare)
+	if err := applyAudioBuiltin(context.Background(), ctx.Pulse, audioBuiltin{target: audioSpeaker}); err != nil {
+		t.Fatal(err)
+	}
+	waitHeadless(t, "the speaker muted", func() bool {
+		return m.face.icon == cfg.SpeakerIcon(50, true) && m.icon.Name() == cfg.SpeakerIconMuted && m.btn.Label().Text() == "50%"
 	})
+	if got := onHeadlessLoop(func() string { return m.face.description }); got != i18n.T("bar-audio-muted", i18n.Str("level", "50%")) {
+		t.Errorf("description %q, want the speaker's level alone, without the microphone or what captures", got)
+	}
 
 	srv.RemoveSink(1)
-	srv.RemoveSource(3)
-	waitHeadless(t, "the module hidden without devices", func() bool { return !chrome.Visible() })
+	waitHeadless(t, "the module hidden without a speaker", func() bool { return !chrome.Visible() })
 }
 
 func TestTheAudioModuleNeedsItsSourceAndHidesOnAFailedRead(t *testing.T) {
@@ -382,13 +311,18 @@ func TestAudioThresholdsReadTheSpeaker(t *testing.T) {
 	cfg.Audio.Thresholds = []config.ThresholdEntry{{Above: ptrF(60), LabelColor: &warn}}
 	ctx := newTestContext(t, cfg)
 	m := newAudioModule(ctx, &fakePulseSource{})
-	m.apply(audioRead{speaker: device(65, false), mic: device(10, false)})
+	m.apply(device(65, false))
 	if got := m.btn.Thresholds(); got.LabelColor == nil || *got.LabelColor != warn {
 		t.Errorf("speaker at 65%%: thresholds %+v, want the warning", got)
 	}
-	m.apply(audioRead{speaker: device(30, false), mic: device(90, false)})
+	m.apply(device(30, false))
 	if !m.btn.Thresholds().IsEmpty() {
-		t.Errorf("speaker at 30%%, microphone at 90%%: thresholds %+v, want none", m.btn.Thresholds())
+		t.Errorf("speaker at 30%%: thresholds %+v, want none", m.btn.Thresholds())
+	}
+	m.apply(device(65, false))
+	m.apply(nil)
+	if !m.btn.Thresholds().IsEmpty() {
+		t.Errorf("no speaker: thresholds %+v, want none", m.btn.Thresholds())
 	}
 }
 
@@ -405,7 +339,7 @@ func TestAudioActionsTargetTheirDevice(t *testing.T) {
 		t.Helper()
 		waitHeadless(t, what, cond)
 	}
-	clicks := ctx.Config.Audio.Clicks()
+	clicks, micClicks := ctx.Config.Audio.Clicks(), ctx.Config.Microphone.Clicks()
 
 	speakerBefore, micBefore := volumeOf(sink()), volumeOf(mic())
 	runClickAction(ctx, clicks.ScrollUp)
@@ -420,10 +354,16 @@ func TestAudioActionsTargetTheirDevice(t *testing.T) {
 	}
 
 	speakerNow := volumeOf(sink())
-	runShellBuiltin(ctx, "lys-shell audio input-volume -10")
+	runClickAction(ctx, micClicks.ScrollDown)
 	await("the microphone lowered", func() bool { return volumeOf(mic()) < micBefore })
-	runShellBuiltin(ctx, "lys-shell audio input-mute")
+	micLowered := volumeOf(mic())
+	runClickAction(ctx, micClicks.ScrollUp)
+	await("the microphone raised", func() bool { return volumeOf(mic()) > micLowered })
+	runClickAction(ctx, micClicks.MiddleClick)
 	await("the microphone muted", func() bool { return mic().Mute })
+	if volumeOf(sink()) != speakerNow {
+		t.Errorf("the microphone's actions moved the speaker: %+v", sink())
+	}
 	runShellBuiltin(ctx, "lys-shell audio output-volume 100")
 	await("the speaker at 100", func() bool { return volumeOf(sink()) == native.VolumeNorm })
 	if !sink().Mute || speakerNow == native.VolumeNorm {

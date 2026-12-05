@@ -17,14 +17,12 @@ var _ = registerEnum(AppIconSourceMapped, AppIconSourceNative)
 
 // AudioConfig is the audio module.
 //
-// Speaker volume and mute, the microphone's state, and a capture indicator.
+// Speaker volume and mute.
 //
-// The button shows the default output's volume and mute state and the
-// default input's mute state. While an app records the microphone the
-// microphone icon takes the capture color; while an app holds a camera
-// open or shares the screen, an icon for each shows in the capture color.
-// Its dropdown holds the output and input devices, the app volumes, and
-// every app capturing, each with a button that stops it.
+// The button shows the default output's volume and mute state; the
+// microphone module shows the input's. Its dropdown holds the output and
+// input devices, the app volumes, and every app capturing, each with a
+// button that stops it.
 type AudioConfig struct {
 	// Speaker icons for volume levels from low to maximum.
 	//
@@ -38,21 +36,6 @@ type AudioConfig struct {
 	SpeakerIcons []string `cfg:"speaker-icons"`
 	// Speaker icon shown while the output is muted.
 	SpeakerIconMuted string `cfg:"speaker-icon-muted"`
-	// Microphone icon shown while the input is live (unmuted); it is put
-	// in the state `on`, and an icon without states ignores it.
-	MicIcon string `cfg:"mic-icon"`
-	// Microphone icon shown while the input is muted, put in the state
-	// `off`.
-	MicIconMuted string `cfg:"mic-icon-muted"`
-	// Show the microphone icon only while an app records the microphone.
-	MicHideWhenIdle bool `cfg:"mic-hide-when-idle"`
-	// Icon shown while an app holds a camera open.
-	CaptureCameraIcon string `cfg:"capture-camera-icon"`
-	// Icon shown while an app shares the screen.
-	CaptureScreenIcon string `cfg:"capture-screen-icon"`
-	// Color of the capture indicator: the microphone icon while an app
-	// records it, and the camera and screen icons.
-	CaptureColor ColorValue `cfg:"capture-color"`
 	// Display border around button.
 	BorderShow bool `cfg:"border-show"`
 	// Border color token.
@@ -75,7 +58,7 @@ type AudioConfig struct {
 	// ## Examples
 	//
 	// - `"{{ percent }}%"` - "45%"
-	// - `"{{ percent }}% · {{ mic_percent }}%"` - "45% · 80%"
+	// - `"Vol {{ percent }}"` - "Vol 45"
 	Format string `cfg:"format"`
 	// Max label characters before truncation with ellipsis. Set to 0 to disable.
 	LabelMaxLength uint32 `cfg:"label-max-length"`
@@ -122,32 +105,26 @@ type AudioConfig struct {
 // DefaultsAudio returns the schema defaults.
 func DefaultsAudio() AudioConfig {
 	return AudioConfig{
-		SpeakerIcons:      []string{SpeakerAnimatedIcon},
-		SpeakerIconMuted:  SpeakerAnimatedIcon,
-		MicIcon:           MicAnimatedIcon,
-		MicIconMuted:      MicAnimatedIcon,
-		MicHideWhenIdle:   false,
-		CaptureCameraIcon: "ld-webcam-symbolic",
-		CaptureScreenIcon: "ld-monitor-symbolic",
-		CaptureColor:      mustColor("status-warning"),
-		BorderShow:        false,
-		BorderColor:       mustColor("red"),
-		IconShow:          true,
-		Tooltip:           true,
-		IconColor:         mustColor("auto"),
-		IconBgColor:       mustColor("red"),
-		Label:             LabelHover,
-		LabelColor:        mustColor("fg-default"),
-		Format:            "{{ percent }}%",
-		LabelMaxLength:    0,
-		ButtonBgColor:     mustColor("bg-surface-elevated"),
-		LeftClick:         ParseClickAction("dropdown:audio"),
-		RightClick:        ClickAction{},
-		MiddleClick:       ParseClickAction("lys-shell audio output-mute"),
-		ScrollUp:          ParseClickAction("lys-shell audio output-volume +5"),
-		ScrollDown:        ParseClickAction("lys-shell audio output-volume -5"),
-		DropdownAppIcons:  AppIconSourceMapped,
-		Thresholds:        []ThresholdEntry{},
+		SpeakerIcons:     []string{SpeakerAnimatedIcon},
+		SpeakerIconMuted: SpeakerAnimatedIcon,
+		BorderShow:       false,
+		BorderColor:      mustColor("red"),
+		IconShow:         true,
+		Tooltip:          true,
+		IconColor:        mustColor("auto"),
+		IconBgColor:      mustColor("red"),
+		Label:            LabelHover,
+		LabelColor:       mustColor("fg-default"),
+		Format:           "{{ percent }}%",
+		LabelMaxLength:   0,
+		ButtonBgColor:    mustColor("bg-surface-elevated"),
+		LeftClick:        ParseClickAction("dropdown:audio"),
+		RightClick:       ClickAction{},
+		MiddleClick:      ParseClickAction("lys-shell audio output-mute"),
+		ScrollUp:         ParseClickAction("lys-shell audio output-volume +5"),
+		ScrollDown:       ParseClickAction("lys-shell audio output-volume -5"),
+		DropdownAppIcons: AppIconSourceMapped,
+		Thresholds:       []ThresholdEntry{},
 	}
 }
 

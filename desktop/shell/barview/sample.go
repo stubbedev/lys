@@ -196,6 +196,7 @@ var moduleFormats = map[config.BarModule]func(*config.Config) string{
 	config.ModuleKeyboardInput: func(c *config.Config) string { return c.KeyboardInput.Format },
 	config.ModuleMail:          func(c *config.Config) string { return c.Mail.Format },
 	config.ModuleMedia:         func(c *config.Config) string { return c.Media.Format },
+	config.ModuleMicrophone:    func(c *config.Config) string { return c.Microphone.Format },
 	config.ModuleNetstat:       func(c *config.Config) string { return c.Netstat.Format },
 	config.ModuleNightlight:    func(c *config.Config) string { return c.Nightlight.Format },
 	config.ModulePowerProfiles: func(c *config.Config) string { return c.PowerProfiles.Format },

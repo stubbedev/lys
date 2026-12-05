@@ -4,11 +4,12 @@ import "strconv"
 
 // The states the bar's samples show, which the format samples
 // (formatFields) and the samples' icons (SampleIcon) both read: a
-// speaker, a battery discharging and a backlight at these levels, wifi
-// connected at this strength, idle held off, the recorder recording, the
-// vault open and the night light's filter off.
+// speaker, a live microphone, a battery discharging and a backlight at
+// these levels, wifi connected at this strength, idle held off, the
+// recorder recording, the vault open and the night light's filter off.
 const (
 	sampleSpeakerPercent    = 45
+	sampleMicPercent        = 80
 	sampleBatteryPercent    = 45
 	sampleBrightnessPercent = 65
 	sampleWifiStrength      = 75

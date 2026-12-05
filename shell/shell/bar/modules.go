@@ -355,6 +355,7 @@ var factories = map[string]Factory{
 	"brightness":        newBrightness,
 	"keyboard-input":    newKeyboardLayout,
 	"media":             newMedia,
+	"microphone":        newMicrophone,
 	"minimized-windows": newMinimizedWindows,
 	"bluetooth":         newBluetooth,
 	"network":           newNetwork,

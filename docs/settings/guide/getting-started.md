@@ -46,7 +46,7 @@ hidden, and a page left with nothing to show is gone; search, `--list-pages` and
 | Privacy & Security | `privacy` (with the screen share picker), `passwords`, `lock` (the lock and login screens: the background is picked by picture and shows only the chosen kind's settings; the PAM service sits under **Unlocking**, folded away; links lead to when it locks and to fingerprints) |
 | Time & Language | `date-time`, `region` |
 | Desktop | `bar` (with its buttons and dropdowns; each dropdown's size is on its bar item's page), `dock`, `thresholds` (the warning levels of CPU, memory, disk and battery), `wm-windows`, `wm-effects`, `wm-tiling`, `wm-session` |
-| Bar Items: Status | `audio`, `background-apps`, `battery`, `bluetooth`, `brightness`, `cpu`, `dashboard`, `idle-inhibit`, `keybind-mode`, `keyboard-input`, `netstat`, `network`, `nightlight`, `power`, `power-profiles`, `ram`, `storage`, `systray` |
+| Bar Items: Status | `audio`, `background-apps`, `battery`, `bluetooth`, `brightness`, `cpu`, `dashboard`, `idle-inhibit`, `keybind-mode`, `keyboard-input`, `microphone`, `netstat`, `network`, `nightlight`, `power`, `power-profiles`, `ram`, `storage`, `systray` |
 | Bar Items: Media | `cava`, `media`, `recorder`, `screenshot` |
 | Bar Items: Productivity | `bitwarden`, `clock`, `custom`, `mail`, `separator`, `treeman`, `weather`, `world-clock` |
 | Bar Items: Workspaces & Windows | `minimized-windows`, `window-title`, `workspaces` (one page for every compositor, showing what the running one reads) |
@@ -54,7 +54,7 @@ hidden, and a page left with nothing to show is gone; search, `--list-pages` and
 The `wm-` pages and `wm-outputs` are lys-wm's; see [lys-wm settings](./lys-wm).
 
 A bar item page only sets how the item looks and acts in the bar. Where the
-feature itself has a page, a **Related** link at its foot opens it: Audio opens
+feature itself has a page, a **Related** link at its foot opens it: Audio and Microphone open
 Sound, Battery opens Battery & Power Mode, Bluetooth the Bluetooth devices,
 Clock Date & Time, Keep awake Idle & Power, Keybind Mode Keys & Gestures, and
 Keyboard Input the lys-wm Input page. CPU, RAM, Storage, Battery and Dashboard

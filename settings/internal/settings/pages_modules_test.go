@@ -124,7 +124,7 @@ func TestDeviceLikeModulePagesLinkToTheirDevicePages(t *testing.T) {
 	k := testKit(t, "")
 	k.nav = layout(k.store.svc.Config(), bothParts)
 	for module, want := range map[string][]string{
-		"audio": {soundID, barPageID}, "battery": {powerPageID, barPageID}, "bluetooth": {bluetoothPageID, barPageID}, "clock": {dateTimeID, barPageID},
+		"audio": {soundID, barPageID}, "microphone": {soundID}, "battery": {powerPageID, barPageID}, "bluetooth": {bluetoothPageID, barPageID}, "clock": {dateTimeID, barPageID},
 		"idle-inhibit": {"idle"}, "keybind-mode": {"wm-binds"}, "keyboard-input": {"wm-keyboard"},
 		"brightness": {displaysID, barPageID}, "nightlight": {displaysID}, "media": {barPageID},
 	} {

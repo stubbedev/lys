@@ -5,7 +5,6 @@ import (
 	"errors"
 	"math"
 	"strconv"
-	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -21,78 +20,54 @@ func volumePercent(dev pulse.Device) float64 {
 	return math.Round(dev.Volume.AveragePercentage())
 }
 
-// audioRead is one read of what the audio module shows: the default
-// output and input (nil without one) and what captures the user.
-type audioRead struct {
-	speaker, mic *pulse.Device
-	capture      captureState
+// presentDevice is the device a default read found, nil when there is
+// no default device; any other failure is the read's error.
+func presentDevice(dev pulse.Device, err error) (*pulse.Device, error) {
+	switch {
+	case err == nil:
+		return &dev, nil
+	case errors.Is(err, pulse.ErrNoDefaultDevice):
+		return nil, nil
+	}
+	return nil, err
 }
 
-// audioFace is what the button shows for one read.
+// levelVars are a device's format values, the speaker's or the
+// microphone's: its percent.
+func levelVars(dev pulse.Device) map[string]any { return percentVars(volumePercent(dev)) }
+
+// levelDescription is a device's level as its tooltip reads it: the
+// percentage, marked muted while it is.
+func levelDescription(dev pulse.Device) string {
+	level := strconv.Itoa(int(volumePercent(dev))) + "%"
+	if dev.Muted {
+		return i18n.T("bar-audio-muted", i18n.Str("level", level))
+	}
+	return level
+}
+
+// audioFace is what the button shows for the default output, if any.
 type audioFace struct {
-	visible      bool
-	speakerShown bool
-	speakerIcon  config.IconChoice
-	label        string
-	// level is the speaker percentage the thresholds read; hasLevel is
-	// false without a speaker.
-	level    float64
-	hasLevel bool
-	micShown bool
-	micIcon  config.IconChoice
-	// micCapturing lights the microphone icon: an app records it.
-	micCapturing bool
-	cameraShown  bool
-	screenShown  bool
-	description  string
+	visible     bool
+	icon        config.IconChoice
+	label       string
+	level       float64
+	description string
 }
 
-// audioFaceOf is the face cfg gives r. The module shows while there is
-// a speaker, a microphone or anything capturing.
-func audioFaceOf(cfg config.AudioConfig, r audioRead) audioFace {
-	f := audioFace{
-		micCapturing: len(r.capture.mics) > 0,
-		cameraShown:  len(r.capture.cameras) > 0,
-		screenShown:  len(r.capture.shares) > 0,
+// audioFaceOf is the face cfg gives the default output; the module shows
+// only while there is one.
+func audioFaceOf(cfg config.AudioConfig, speaker *pulse.Device) audioFace {
+	if speaker == nil {
+		return audioFace{}
 	}
-	var state []string
-	f.micIcon = cfg.MicIconChoice(r.mic != nil && r.mic.Muted)
-	f.micShown = f.micCapturing || (r.mic != nil && !cfg.MicHideWhenIdle)
-	if r.speaker != nil {
-		f.level, f.hasLevel = volumePercent(*r.speaker), true
-		f.speakerShown = cfg.IconShow
-		f.speakerIcon = speakerIcon(cfg, *r.speaker)
-		f.label = jinja.RenderOr(cfg.Format, audioVars(*r.speaker, r.mic))
-		level := strconv.Itoa(int(f.level)) + "%"
-		if r.speaker.Muted {
-			level = i18n.T("bar-audio-speaker-muted", i18n.Str("level", level))
-		}
-		state = append(state, level)
+	return audioFace{
+		visible:     true,
+		icon:        speakerIcon(cfg, *speaker),
+		label:       jinja.RenderOr(cfg.Format, levelVars(*speaker)),
+		level:       volumePercent(*speaker),
+		description: levelDescription(*speaker),
 	}
-	if r.mic != nil && r.mic.Muted {
-		state = append(state, i18n.T("bar-audio-mic-muted"))
-	}
-	for _, c := range []struct {
-		on  bool
-		key string
-	}{{f.micCapturing, "bar-audio-capture-mic"}, {f.cameraShown, "bar-audio-capture-camera"}, {f.screenShown, "bar-audio-capture-screen"}} {
-		if c.on {
-			state = append(state, i18n.T(c.key))
-		}
-	}
-	f.description = strings.Join(state, ", ")
-	f.visible = r.speaker != nil || r.mic != nil || !r.capture.idle()
-	return f
-}
-
-// audioVars are the format's values: the speaker's percent, and the
-// microphone's while there is one.
-func audioVars(speaker pulse.Device, mic *pulse.Device) map[string]any {
-	vars := map[string]any{"percent": int64(volumePercent(speaker))}
-	if mic != nil {
-		vars["mic_percent"] = int64(volumePercent(*mic))
-	}
-	return vars
 }
 
 // speakerIcon picks the speaker icon: the muted icon wins, then the
@@ -102,18 +77,16 @@ func speakerIcon(cfg config.AudioConfig, dev pulse.Device) config.IconChoice {
 	return cfg.SpeakerIcon(int(volumePercent(dev)), dev.Muted)
 }
 
-// audioModule is the audio module: the speaker's level and mute, the
-// microphone's mute, and the capture indicator, refreshed on audio,
-// camera and screen-share changes.
+// audioModule is the audio module: the speaker's level and mute,
+// refreshed on audio changes.
 type audioModule struct {
 	gate   firstRead
 	ctx    ModuleContext
 	source pulse.Source
 	btn    *barButton
-
-	speaker, mic, camera, screen *widget.Icon
-	chrome                       moduleChrome
-	face                         audioFace
+	icon   *widget.Icon
+	chrome moduleChrome
+	face   audioFace
 	// applied is false until the first read shows.
 	applied bool
 }
@@ -123,84 +96,30 @@ func newAudio(ctx ModuleContext) (Module, error) {
 		return nil, errors.New("audio: no audio source available")
 	}
 	m := newAudioModule(ctx, ctx.Pulse)
-	reads := followReads(ctx, "audio", &m.gate, infallibleStop(ctx.Pulse.Subscribe), m.read, m.apply)
-	for _, feed := range captureFeeds(ctx) {
-		ticks, stop := feed()
-		reads.on(ticks, stop)
-	}
+	followReads(ctx, "audio", &m.gate, infallibleStop(ctx.Pulse.Subscribe), m.read, m.apply)
 	return m, nil
 }
 
 // newAudioModule builds the button around source, before any read.
 func newAudioModule(ctx ModuleContext, source pulse.Source) *audioModule {
-	cfg := ctx.Config.Audio
 	m := &audioModule{ctx: ctx, source: source}
-	icons := widget.NewBox(widget.Row, 2, 0)
-	icons.AddClass("audio-icons")
-	capture := "color: " + cfg.CaptureColor.ToCSS() + ";"
-	for _, slot := range []struct {
-		icon  **widget.Icon
-		face  config.IconChoice
-		class string
-		style string
-	}{
-		{&m.speaker, cfg.Icon().IconChoice, "audio-speaker", ""},
-		{&m.mic, cfg.MicIconChoice(false), "audio-mic", ""},
-		{&m.camera, config.IconChoice{Name: cfg.CaptureCameraIcon}, "audio-capture-camera", capture},
-		{&m.screen, config.IconChoice{Name: cfg.CaptureScreenIcon}, "audio-capture-screen", capture},
-	} {
-		icon := barview.ChoiceIcon(slot.face, barview.IconPx)
-		icon.AddClass("bar-button-icon", slot.class)
-		icon.SetInlineStyle(slot.style)
-		icon.SetVisible(false)
-		icons.Append(icon, false)
-		*slot.icon = icon
-	}
-	m.btn = newBarButtonAround(ctx, icons)
+	m.icon = barview.ChoiceIcon(ctx.Config.Audio.Icon().IconChoice, barview.IconPx)
+	m.btn = newBarButton(ctx, m.icon, "")
 	return m
 }
 
-func (m *audioModule) read(ctx context.Context) (audioRead, error) {
-	var r audioRead
+func (m *audioModule) read(ctx context.Context) (*pulse.Device, error) {
 	out, err := m.source.DefaultSink(ctx)
-	switch {
-	case err == nil:
-		r.speaker = &out.Device
-	case !errors.Is(err, pulse.ErrNoDefaultDevice):
-		return audioRead{}, err
-	}
-	in, err := m.source.DefaultSource(ctx)
-	switch {
-	case err == nil:
-		r.mic = &in.Device
-	case !errors.Is(err, pulse.ErrNoDefaultDevice):
-		return audioRead{}, err
-	}
-	r.capture = readCapture(m.ctx)
-	return r, nil
+	return presentDevice(out.Device, err)
 }
 
-// apply shows one read.
-func (m *audioModule) apply(r audioRead) {
+// apply shows one read of the default output.
+func (m *audioModule) apply(speaker *pulse.Device) {
 	cfg := m.ctx.Config.Audio
-	f := audioFaceOf(cfg, r)
+	f := audioFaceOf(cfg, speaker)
 	m.face, m.applied = f, true
-	m.speaker.SetVisible(f.speakerShown)
-	if f.speakerShown {
-		barview.ShowIcon(m.speaker, f.speakerIcon)
-	}
-	m.mic.SetVisible(f.micShown)
-	barview.ShowIcon(m.mic, f.micIcon)
-	if f.micCapturing {
-		m.mic.AddClass("capturing")
-		m.mic.SetInlineStyle("color: " + cfg.CaptureColor.ToCSS() + ";")
-	} else {
-		m.mic.RemoveClass("capturing")
-		m.mic.SetInlineStyle("")
-	}
-	m.camera.SetVisible(f.cameraShown)
-	m.screen.SetVisible(f.screenShown)
-	if f.hasLevel {
+	if f.visible {
+		barview.ShowIcon(m.icon, f.icon)
 		m.btn.ApplyThresholds(f.level, cfg.Thresholds)
 	} else {
 		m.btn.SetThresholds(config.ThresholdColors{})

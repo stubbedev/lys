@@ -48,7 +48,7 @@ Modules talk to these services. Install the ones you use:
 
 | Service | Modules |
 | --- | --- |
-| PipeWire with WirePlumber and pipewire-pulse | `audio` |
+| PipeWire with WirePlumber and pipewire-pulse | `audio`, `microphone` |
 | NetworkManager | `network` |
 | BlueZ | `bluetooth` |
 | [lys-power](/power/) | `power-profiles` |

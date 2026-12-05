@@ -98,6 +98,7 @@ bar-module-keybind-mode = Keybind mode
 bar-module-keyboard-input = Keyboard layout
 bar-module-mail = Mail
 bar-module-media = Media
+bar-module-microphone = Microphone
 bar-module-netstat = Network traffic
 bar-module-network = Network
 bar-module-nightlight = Night light
@@ -118,11 +119,10 @@ bar-module-systray = System tray
 bar-module-workspaces = Workspaces
 bar-brightness-following = { $level }, automatic
 bar-brightness-paused = { $level }, paused: follows the room again when you resume
-bar-audio-speaker-muted = { $level }, muted
-bar-audio-mic-muted = microphone muted
-bar-audio-capture-mic = an app records the microphone
-bar-audio-capture-camera = an app uses a camera
-bar-audio-capture-screen = an app shares the screen
+bar-audio-muted = { $level }, muted
+bar-microphone-capture-mic = an app records the microphone
+bar-microphone-capture-camera = an app uses a camera
+bar-microphone-capture-screen = an app shares the screen
 
 ## Failures a module shows on its button
 bar-module-failed = Error

@@ -7,7 +7,7 @@ import "reflect"
 //
 // Configuration for all available lys-shell modules.
 type ModulesConfig struct {
-	// Audio module: speaker, microphone and capture indicator.
+	// Audio module: the speaker.
 	Audio AudioConfig `cfg:"audio"`
 	// Background apps indicator module.
 	BackgroundApps BackgroundAppsConfig `cfg:"background-apps"`
@@ -39,6 +39,8 @@ type ModulesConfig struct {
 	Mail MailConfig `cfg:"mail"`
 	// Media player module.
 	Media MediaConfig `cfg:"media"`
+	// Microphone module: the microphone and the capture indicator.
+	Microphone MicrophoneConfig `cfg:"microphone"`
 	// Minimized windows module.
 	MinimizedWindows MinimizedWindowsConfig `cfg:"minimized-windows"`
 	// Network connection module.
@@ -134,6 +136,7 @@ func DefaultsModules() ModulesConfig {
 		KeyboardInput:    DefaultsKeyboardInput(),
 		Mail:             DefaultsMail(),
 		Media:            DefaultsMedia(),
+		Microphone:       DefaultsMicrophone(),
 		MinimizedWindows: DefaultsMinimizedWindows(),
 		Network:          DefaultsNetwork(),
 		Netstat:          DefaultsNetstat(),

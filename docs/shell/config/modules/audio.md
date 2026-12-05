@@ -7,14 +7,12 @@ outline: [2, 3]
 
 <div v-pre>
 
-Speaker volume and mute, the microphone's state, and a capture indicator.
+Speaker volume and mute.
 
-The button shows the default output's volume and mute state and the
-default input's mute state. While an app records the microphone the
-microphone icon takes the capture color; while an app holds a camera
-open or shares the screen, an icon for each shows in the capture color.
-Its dropdown holds the output and input devices, the app volumes, and
-every app capturing, each with a button that stops it.
+The button shows the default output's volume and mute state; the
+microphone module shows the input's. Its dropdown holds the output and
+input devices, the app volumes, and every app capturing, each with a
+button that stops it.
 
 Add it to your layout with `audio`:
 
@@ -42,12 +40,11 @@ bar:
 #### Placeholders
 
 - `{{ percent }}` - Speaker volume (0-100)
-- `{{ mic_percent }}` - Microphone volume (0-100), empty without a microphone
 
 #### Examples
 
 - `"{{ percent }}%"` - "45%"
-- `"{{ percent }}% · {{ mic_percent }}%"` - "45% · 80%"
+- `"Vol {{ percent }}"` - "Vol 45"
 
 :::
 
@@ -90,22 +87,6 @@ Every speaker icon is also put in the state of the level (`low`,
 declares them, and an icon without states ignores them.
 
 :::
-
-## Microphone
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `mic-icon` | string | `"ld-mic-animated-symbolic"` | Microphone icon shown while the input is live (unmuted); it is put in the state `on`, and an icon without states ignores it. |
-| `mic-icon-muted` | string | `"ld-mic-animated-symbolic"` | Microphone icon shown while the input is muted, put in the state `off`. |
-| `mic-hide-when-idle` | bool | `false` | Show the microphone icon only while an app records the microphone. |
-
-## Capture indicator
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `capture-camera-icon` | string | `"ld-webcam-symbolic"` | Icon shown while an app holds a camera open. |
-| `capture-screen-icon` | string | `"ld-monitor-symbolic"` | Icon shown while an app shares the screen. |
-| `capture-color` | [`ColorValue`](/shell/config/types#color-value) | `"status-warning"` | Color of the capture indicator: the microphone icon while an app records it, and the camera and screen icons. |
 
 ## Colors
 
@@ -150,12 +131,6 @@ modules:
     speaker-icons:
       - ld-volume-animated-symbolic
     speaker-icon-muted: ld-volume-animated-symbolic
-    mic-icon: ld-mic-animated-symbolic
-    mic-icon-muted: ld-mic-animated-symbolic
-    mic-hide-when-idle: false
-    capture-camera-icon: ld-webcam-symbolic
-    capture-screen-icon: ld-monitor-symbolic
-    capture-color: status-warning
     border-show: false
     border-color: red
     icon-show: true

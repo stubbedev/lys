@@ -8,24 +8,6 @@ settings-modules-audio-speaker-icons = Luidsprekerpictogrammen
 settings-modules-audio-speaker-icon-muted = Pictogram luidspreker gedempt
     .description = Luidsprekerpictogram terwijl de uitvoer gedempt is
 
-settings-modules-audio-mic-icon = Pictogram microfoon
-    .description = Microfoonpictogram terwijl de invoer actief is
-
-settings-modules-audio-mic-icon-muted = Pictogram microfoon gedempt
-    .description = Microfoonpictogram terwijl de invoer gedempt is
-
-settings-modules-audio-mic-hide-when-idle = Microfoon verbergen bij inactiviteit
-    .description = Het microfoonpictogram alleen tonen terwijl een toepassing de microfoon opneemt
-
-settings-modules-audio-capture-camera-icon = Pictogram camera
-    .description = Pictogram terwijl een toepassing een camera open houdt
-
-settings-modules-audio-capture-screen-icon = Pictogram scherm
-    .description = Pictogram terwijl een toepassing het scherm deelt
-
-settings-modules-audio-capture-color = Opnamekleur
-    .description = Kleur van het microfoonpictogram terwijl een toepassing ermee opneemt, en van de camera- en schermpictogrammen
-
 settings-modules-audio-border-show = Rand tonen
     .description = Rand rond de knop tonen
 
@@ -88,4 +70,3 @@ enum-app-icon-source-native = Eigen
 ## Format placeholders
 
 settings-modules-audio-format-placeholder-percent = Luidsprekervolume (0-100)
-settings-modules-audio-format-placeholder-mic-percent = Microfoonvolume (0-100), leeg zonder microfoon

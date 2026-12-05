@@ -44,7 +44,7 @@ Modules appear inside the `bar.layout` list. Each row links to the full referenc
 
 | Module | Purpose |
 |---|---|
-| [`audio`](/shell/config/modules/audio) | Speaker volume and mute, the microphone's state, and a capture indicator. |
+| [`audio`](/shell/config/modules/audio) | Speaker volume and mute. |
 | [`background-apps`](/shell/config/modules/background-apps) | Background apps indicator. |
 | [`battery`](/shell/config/modules/battery) | Battery level, charging state, and a dropdown with the batteries of peripherals UPower reports (wireless mice, keyboards, controllers, pens) and power-profile controls. Low and critical battery levels send critical notifications whether or not the module is placed. |
 | [`bitwarden`](/shell/config/modules/bitwarden) | Bitwarden vault: the bar shows whether it is locked; the dropdown logs in, unlocks, searches the vault and copies an item's username, password or one-time code. |
@@ -61,6 +61,7 @@ Modules appear inside the `bar.layout` list. Each row links to the full referenc
 | [`keyboard-input`](/shell/config/modules/keyboard-input) | Active keyboard layout indicator. |
 | [`mail`](/shell/config/modules/mail) | Unread mail count, backed by a notmuch query. |
 | [`media`](/shell/config/modules/media) | Now-playing title and playback controls for the active MPRIS player. |
+| [`microphone`](/shell/config/modules/microphone) | The microphone's volume and mute, and a capture indicator. |
 | [`minimized-windows`](/shell/config/modules/minimized-windows) | Minimized windows, like a dock. |
 | [`netstat`](/shell/config/modules/netstat) | Network traffic counters (up/down rates). |
 | [`network`](/shell/config/modules/network) | Network connection status with a dropdown for switching connections. |

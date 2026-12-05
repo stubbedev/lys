@@ -32,6 +32,7 @@ func modulePages(cfg *config.Config) []pageSpec {
 		keyboardInputPage(cfg),
 		mailPage(cfg),
 		mediaPage(cfg),
+		microphonePage(cfg),
 		minimizedWindowsPage(cfg),
 		netstatPage(cfg),
 		networkPage(cfg),
@@ -57,6 +58,7 @@ func modulePages(cfg *config.Config) []pageSpec {
 // bar item only shows, by module.
 var moduleLinks = map[config.BarModule][]pageLink{
 	config.ModuleAudio:         {{soundID, "settings-module-link-sound-detail"}},
+	config.ModuleMicrophone:    {{soundID, "settings-module-link-sound-detail"}},
 	config.ModuleBattery:       {{powerPageID, "settings-module-link-power-detail"}},
 	config.ModuleBluetooth:     {{bluetoothPageID, "settings-module-link-bluetooth-detail"}},
 	config.ModuleBrightness:    {{displaysID, "settings-module-link-brightness-detail"}},
@@ -135,7 +137,7 @@ var barItemGroups = []struct {
 }{
 	{"settings-nav-bar-items-status", "", []string{
 		"audio", "background-apps", "battery", "bluetooth", "brightness", "cpu", "dashboard", "idle-inhibit", "keybind-mode",
-		"keyboard-input", "netstat", "network", "nightlight", notificationBellID, "power", "power-profiles", "ram", "storage", "systray",
+		"keyboard-input", "microphone", "netstat", "network", "nightlight", notificationBellID, "power", "power-profiles", "ram", "storage", "systray",
 	}},
 	{"settings-nav-bar-items-media", "ld-music-symbolic", []string{"cava", "media", "recorder", "screenshot"}},
 	{"settings-nav-bar-items-productivity", "", []string{"bitwarden", "clock", "custom", "mail", "separator", "treeman", "weather", "world-clock"}},
@@ -169,7 +171,6 @@ func audioPage(*config.Config) pageSpec {
 	return barItemPage(config.ModuleAudio, pageSpec{id: "audio", navKey: "settings-nav-audio", icon: "ld-volume-2-symbolic", header: "settings-page-audio"}, barItemParts{
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}},
-			{title: "settings-section-capture", rows: []rowSpec{captureTilesRow(m)}},
 			{title: "settings-section-dropdown", rows: []rowSpec{field(m + ".dropdown-app-icons")}},
 		},
 		icons:      iconPerState(m + ".speaker-icon-muted"),
@@ -345,6 +346,16 @@ func keyboardInputPage(*config.Config) pageSpec {
 		preview:  steppingThrough(config.ModuleKeyboardInput, layoutStates),
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".format"), field(m+".layout-alias-map", layoutAliasRow)}}},
 		icons:    iconPerState(m + ".icon-name"),
+	})
+}
+
+// microphonePage is pages/modules/microphone.
+func microphonePage(*config.Config) pageSpec {
+	return barItemPage(config.ModuleMicrophone, pageSpec{id: "microphone", navKey: "settings-nav-microphone", icon: "ld-mic-symbolic", header: "settings-page-microphone"}, barItemParts{
+		sections: []sectionSpec{
+			{title: "settings-section-general", rows: []rowSpec{field(microphonePath + ".format")}},
+			{title: "settings-section-capture", rows: []rowSpec{captureTilesRow()}},
+		},
 	})
 }
 

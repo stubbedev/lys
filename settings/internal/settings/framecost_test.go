@@ -437,14 +437,14 @@ const tallListShare = 45
 // lands a row at a time the same way, so a page one tall section
 // dominates builds that much less. The bounds are the counts measured at
 // the owner's laptop size, a percent past: 553 styled and 511 arranged
-// (wm-binds), 468 and 348 (bar), and a first frame may build at most
+// (wm-binds), 468 and 359 (bar), and a first frame may build at most
 // nine tenths of the page's widgets.
 func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	for _, page := range []struct {
 		id                 string
 		restyles, arranges int
-	}{{"wm-binds", 558, 516}, {"bar", 472, 351}} {
+	}{{"wm-binds", 558, 516}, {"bar", 472, 363}} {
 		settle(t, d)
 		win.drop(page.id)
 		d.input(func() { win.navigate(page.id) })
@@ -492,7 +492,7 @@ func TestAFreshSwitchBuildsItsView(t *testing.T) {
 		id                                              string
 		built, styled, again, arranged, measured, whole int
 	}{
-		{"bar", 437, 374, 13, 350, 955, 1300},
+		{"bar", 447, 384, 13, 359, 955, 1310},
 		{"thresholds", 344, 209, 1, 206, 620, 629},
 		{"motion", 187, 166, 6, 157, 350, 487},
 		{"wm-pointer", 444, 293, 1, 294, 746, 1126},

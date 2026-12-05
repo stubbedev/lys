@@ -15,29 +15,30 @@ type captureTile struct {
 	icons []captureIcon
 }
 
-var audioCaptureTiles = []captureTile{
-	{"settings-capture-microphone", []captureIcon{{"mic-icon", "settings-capture-live"}, {"mic-icon-muted", "settings-capture-muted"}}},
+var microphoneCaptureTiles = []captureTile{
+	{"settings-capture-microphone", []captureIcon{{"icon-live", "settings-capture-live"}, {"icon-muted", "settings-capture-muted"}}},
 	{"settings-capture-camera", []captureIcon{{"capture-camera-icon", "settings-capture-in-use"}}},
 	{"settings-capture-screen", []captureIcon{{"capture-screen-icon", "settings-capture-in-use"}}},
 }
 
 const (
-	micHideWhenIdle = "mic-hide-when-idle"
-	captureColor    = "capture-color"
+	microphonePath = "modules.microphone"
+	hideWhenIdle   = microphonePath + ".hide-when-idle"
+	captureColor   = microphonePath + ".capture-color"
 )
 
-func captureTilesRow(module string) rowSpec {
+func captureTilesRow() rowSpec {
 	var paths []string
-	for _, tile := range audioCaptureTiles {
+	for _, tile := range microphoneCaptureTiles {
 		for _, icon := range tile.icons {
-			paths = append(paths, module+"."+icon.key)
+			paths = append(paths, microphonePath+"."+icon.key)
 		}
 	}
-	paths = append(paths, module+"."+micHideWhenIdle, module+"."+captureColor)
+	paths = append(paths, hideWhenIdle, captureColor)
 	return field(paths[0], withKey("settings-capture-tiles"), func(r *rowSpec) {
 		r.fullWidth = true
 		r.also = paths[1:]
-		r.editor = func(k *kit, _ slot, _ config.FieldMeta) control { return newCaptureTiles(k, module) }
+		r.editor = func(k *kit, _ slot, _ config.FieldMeta) control { return newCaptureTiles(k) }
 	})
 }
 
@@ -49,19 +50,19 @@ type captureTiles struct {
 	color  *swatchPicker
 }
 
-func newCaptureTiles(k *kit, module string) *captureTiles {
+func newCaptureTiles(k *kit) *captureTiles {
 	t := locale.T()
-	c := &captureTiles{Box: gapBox(widget.Column), hideAt: k.store.slot(module + "." + micHideWhenIdle)}
+	c := &captureTiles{Box: gapBox(widget.Column), hideAt: k.store.slot(hideWhenIdle)}
 	c.AddClass("capture-tiles")
 	row := widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyStart)
-	for i, tile := range audioCaptureTiles {
+	for i, tile := range microphoneCaptureTiles {
 		card := gapBox(widget.Column)
 		card.SetPadding(cardInsets())
 		card.AddClass(css.Card, "capture-tile")
 		card.Append(k.label(t.Get(tile.title)), false)
 		icons := gapBox(widget.Row)
 		for _, icon := range tile.icons {
-			ed := newIconEditor(k, k.store.slot(module+"."+icon.key))
+			ed := newIconEditor(k, k.store.slot(microphonePath+"."+icon.key))
 			icons.Append(k.captioned(t.Get(icon.label), ed), false)
 			c.icons = append(c.icons, ed)
 		}
@@ -74,9 +75,8 @@ func newCaptureTiles(k *kit, module string) *captureTiles {
 		row.Append(card)
 	}
 	c.Append(row, false)
-	colorPath := module + "." + captureColor
-	label, _ := config.I18nKey(colorPath)
-	c.color = newColorValueEditor(k, k.store.slot(colorPath))
+	label, _ := config.I18nKey(captureColor)
+	c.color = newColorValueEditor(k, k.store.slot(captureColor))
 	c.Append(k.captioned(t.Get(label), c.color), false)
 	c.refresh()
 	return c

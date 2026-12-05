@@ -88,6 +88,12 @@ func (c AudioConfig) Icon() IconConfig {
 	return ChoiceIcon(c.IconShow, c.SpeakerIcon(100, false), c.IconColor)
 }
 
+// Icon is the microphone module's live icon; the module follows the
+// mute state.
+func (c MicrophoneConfig) Icon() IconConfig {
+	return ChoiceIcon(c.IconShow, c.MicIcon(false), c.IconColor)
+}
+
 // Icon is the brightness module's lowest level icon, the one it shows
 // before the backlight reports.
 func (c BrightnessConfig) Icon() IconConfig {
@@ -156,6 +162,7 @@ func (c *Config) ModuleIcon(m BarModule) (IconConfig, bool) {
 		ModuleKeyboardInput:  c.KeyboardInput.Icon,
 		ModuleMail:           c.Mail.Icon,
 		ModuleMedia:          c.Media.Icon,
+		ModuleMicrophone:     c.Microphone.Icon,
 		ModuleNetstat:        c.Netstat.Icon,
 		ModuleNetwork:        c.Network.Icon,
 		ModuleNightlight:     c.Nightlight.IconOffView,

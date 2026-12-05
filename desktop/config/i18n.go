@@ -32,6 +32,7 @@ var i18nPrefixes = map[string]string{
 	"PasswordsConfig":           "settings-passwords",
 	"KeybindModeConfig":         "settings-modules-keybind-mode",
 	"KeyboardInputConfig":       "settings-modules-keyboard-input",
+	"MicrophoneConfig":          "settings-modules-microphone",
 	"MinimizedWindowsConfig":    "settings-modules-minimized-windows",
 	"LauncherCombiConfig":       "settings-launcher-combi",
 	"LauncherConfig":            "settings-launcher",
