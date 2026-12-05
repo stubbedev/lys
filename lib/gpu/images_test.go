@@ -121,10 +121,8 @@ func TestForgetAndRetireWaitForThePendingList(t *testing.T) {
 	if px, n := renderImage(t, d, tg, rec); px != red || n != 0 {
 		t.Errorf("the pending List drew %v with %d uploads, want %v from the kept texture", px, n, red)
 	}
-	for key := range d.images.byImage {
-		if key.id == old.ID {
-			t.Error("the forgotten raster's texture outlived the frame")
-		}
+	if _, kept := d.stills.slots[imageKeyOf(old.RGBA, old.ID)]; kept {
+		t.Error("the forgotten raster's atlas slot outlived the frame")
 	}
 	if freed.Load() {
 		t.Fatal("the raster was freed before its List ended")
@@ -188,8 +186,8 @@ func TestAVisibleImageOutsideTheDamageKeepsItsTexture(t *testing.T) {
 			t.Fatalf("a frame damaged elsewhere uploaded %d textures", n)
 		}
 	}
-	if n := len(d.images.byImage); n != 1 {
-		t.Errorf("%d textures after the damaged-elsewhere frames, want 1", n)
+	if n := len(d.stills.slots); n != 1 {
+		t.Errorf("%d atlas slots after the damaged-elsewhere frames, want 1", n)
 	}
 	if n := draw(render.Rect{W: w, H: h}); n != 0 {
 		t.Errorf("damage over the image again uploaded %d textures, want 0", n)
@@ -200,19 +198,26 @@ func TestTrimFreesTheImagesNotDrawnSinceTheLastTrim(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 16, 16)
 	rec := render.NewRecorder(16, 16, 1, 1)
-	drawImage(rec, render.NewStillImage(rasterIn(make([]byte, 8*8*4), red)))
+	rec.Clear(rec.Rect(), render.RGBA(0, 0, 0, 255))
+	rec.DrawImageDevice(render.NewStillImage(image.NewRGBA(image.Rect(0, 0, atlasStillMax+1, 8))), 0, 0)
+	rec.DrawImageDevice(render.NewStillImage(rasterIn(make([]byte, 8*8*4), red)), 4, 4)
 	renderImage(t, d, tg, rec)
 	if err := d.Trim(); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(d.images.byImage); n != 1 {
-		t.Fatalf("Trim freed an image drawn since the last one: %d left", n)
+	if n := len(d.images.byImage); n != 1 || d.stills.page == nil {
+		t.Fatalf("Trim freed an image drawn since the last one: %d textures left, atlas page kept %v", n, d.stills.page != nil)
 	}
 	if err := d.Trim(); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(d.images.byImage); n != 0 {
-		t.Errorf("%d textures after a Trim with no draw since the last", n)
+	if n := len(d.images.byImage); n != 0 || d.stills.page != nil || len(d.stills.slots) != 0 {
+		t.Errorf("%d textures, atlas page kept %v with %d slots after a Trim with no draw since the last", n, d.stills.page != nil, len(d.stills.slots))
+	}
+	rec.ResetRecorder(16, 16, 1, 1)
+	drawImage(rec, render.NewStillImage(rasterIn(make([]byte, 8*8*4), blue)))
+	if px, n := renderImage(t, d, tg, rec); px != blue || n != 1 {
+		t.Errorf("a still after the atlas went drew %v with %d uploads, want %v with 1", px, n, blue)
 	}
 }
 
@@ -420,7 +425,7 @@ func TestAFullAtlasGivesUpItsLeastRecentlyDrawnShelf(t *testing.T) {
 		t.Errorf("%d uploads for one new mask, want 1 and the drawn shelves kept", n)
 	}
 	for _, m := range masks[:4] {
-		if _, kept := d.masks.slots[m.id]; kept {
+		if _, kept := d.masks.slots[imageKey{id: m.id}]; kept {
 			t.Errorf("a mask of the evicted shelf stayed")
 		}
 	}

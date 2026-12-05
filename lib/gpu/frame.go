@@ -570,6 +570,7 @@ func (f *frame) flush(final bool) error {
 	}
 	f.stats.segments++
 	d.masks.segment++
+	d.stills.segment++
 	fb.staged = f.staged
 	publishes := final && (f.explicit || d.publishes(f.target))
 	err = d.submitAsync(func(cb vk.CommandBuffer) { f.record(cb, final) }, submission{signals: publishes})
@@ -969,19 +970,41 @@ func (f *frame) DrawImage(s render.State, img image.Image, x, y int) {
 	f.scaledImage(s, img, render.MapRect(render.Rect{X: x, Y: y, W: b.Dx(), H: b.Dy()}, f.num, f.denom), func(cv *render.Canvas) { cv.DrawImage(img, x, y) })
 }
 
+// texRef is the texture an image's pixels are on and where they start
+// on it: a texture of their own from its origin, or the still atlas page
+// from their slot. A nil s is an image on its way, drawn by no one this
+// frame.
+type texRef struct {
+	s  *surface
+	at image.Point
+}
+
 // texture is img's texture when the GPU keeps one for it: a still or
 // versioned image's.
-func (f *frame) texture(img image.Image) (*surface, bool) {
+func (f *frame) texture(img image.Image) (texRef, bool) {
 	if f.err != nil {
-		return nil, false
+		return texRef{}, false
 	}
 	switch v := img.(type) {
 	case render.StillImage:
-		return f.imageTexture(v.RGBA, v.ID, 0, 0, image.Rectangle{})
+		if atlased(v) {
+			at, ok := f.stillSlot(v)
+			return texRef{s: f.d.stills.page, at: at}, ok
+		}
+		s, ok := f.imageTexture(v.RGBA, v.ID, 0, 0, image.Rectangle{})
+		return texRef{s: s}, ok
 	case render.VersionedImage:
-		return f.imageTexture(v.RGBA, v.ID, v.Version, v.DirtySince, v.Dirty)
+		s, ok := f.imageTexture(v.RGBA, v.ID, v.Version, v.DirtySince, v.Dirty)
+		return texRef{s: s}, ok
 	}
-	return nil, false
+	return texRef{}, false
+}
+
+// drawImageTex draws p, a primitive sampling an image's pixels, from t
+// onto the surface s names.
+func (f *frame) drawImageTex(s render.State, t texRef, p prim) {
+	p.cols[2], p.cols[3] = intconv.Must[uint32](t.at.X), intconv.Must[uint32](t.at.Y)
+	f.drawOn(s, t.s, pipeOver, p)
 }
 
 // scaledImage draws img nearest-sampled into the device rect full, as
@@ -995,13 +1018,14 @@ func (f *frame) scaledImage(s render.State, img image.Image, full render.Rect, r
 		f.sprite(s, "scaled image", raster)
 		return
 	}
-	if tex == nil {
+	if tex.s == nil {
 		return
 	}
+	b := img.Bounds()
 	p := shaded(kindImage, s, 0)
 	p.quad, p.box = quadOf(s.Bounds), [4]float32{float32(full.X), float32(full.Y), float32(full.W), float32(full.H)}
-	p.radii = [4]float32{float32(tex.w), float32(tex.h)}
-	f.drawOn(s, tex, pipeOver, p)
+	p.radii = [4]float32{float32(b.Dx()), float32(b.Dy())}
+	f.drawImageTex(s, tex, p)
 }
 
 func (f *frame) DrawImageCover(s render.State, img image.Image, r render.Rect, radii render.Corners) {
@@ -1013,14 +1037,14 @@ func (f *frame) DrawImageCover(s render.State, img image.Image, r render.Rect, r
 		f.sprite(s, "DrawImageCover", func(cv *render.Canvas) { cv.DrawImageCover(img, r, radii) })
 		return
 	}
-	if tex == nil {
+	if tex.s == nil {
 		return
 	}
 	g := render.CoverOf(img.Bounds(), r, radii, f.num, f.denom)
 	p := shaded(kindCover, s, 0)
 	p.quad, p.box = quadOf(s.Bounds), quadOf(g.Full)
 	p.radii, p.inner = [4]float32{g.Rad, g.OffX, g.OffY, g.InvScale}, [4]float32{float32(g.W), float32(g.H)}
-	f.drawOn(s, tex, pipeOver, p)
+	f.drawImageTex(s, tex, p)
 }
 
 func (f *frame) DrawImageDevice(s render.State, img image.Image, x, y int) {
@@ -1029,12 +1053,12 @@ func (f *frame) DrawImageDevice(s render.State, img image.Image, x, y int) {
 		f.sprite(s, "DrawImageDevice", func(cv *render.Canvas) { cv.DrawImageDevice(img, x, y) })
 		return
 	}
-	if tex == nil {
+	if tex.s == nil {
 		return
 	}
 	p := shaded(kindTexture, s, flagOpaqueStores)
 	p.quad, p.inner = quadOf(s.Bounds), [4]float32{float32(x), float32(y)}
-	f.drawOn(s, tex, pipeOver, p)
+	f.drawImageTex(s, tex, p)
 }
 
 func (f *frame) DrawImageRect(s render.State, img image.Image, r render.Rect) {
@@ -1050,34 +1074,35 @@ func (f *frame) DrawImageMapped(s render.State, img image.Image, src render.Rect
 	mp, invertible := render.ImageMap(img, m)
 	b := img.Bounds()
 	local := src.Intersect(render.Rect{X: b.Min.X, Y: b.Min.Y, W: b.Dx(), H: b.Dy()})
-	if tex == nil || !invertible || local.Empty() {
+	if tex.s == nil || !invertible || local.Empty() {
 		return
 	}
 	local.X, local.Y = local.X-b.Min.X, local.Y-b.Min.Y
 	p := shaded(kindComposite, s, 0)
 	p.quad, p.inner = quadOf(s.Bounds), quadOf(local)
 	p.m0, p.m1, p.m2, p.widths = mappedRows(&mp)
-	f.drawOn(s, tex, pipeOver, p)
+	f.drawImageTex(s, tex, p)
 }
 
 func (f *frame) DrawIcon(s render.State, ic *render.Icon, x, y int, m render.Affine) {
 	mp, invertible := render.MappedOf(ic.Xform(x, y, m, f.num, f.denom))
 	img := ic.Still()
-	tex, ok := (*surface)(nil), invertible && f.err == nil
+	var tex texRef
+	ok := invertible
 	if ok {
-		tex, ok = f.imageTexture(img.RGBA, img.ID, 0, 0, image.Rectangle{})
+		tex, ok = f.texture(img)
 	}
 	if !ok {
 		f.sprite(s, "DrawIcon", func(cv *render.Canvas) { ic.DrawXformed(cv, x, y, m) })
 		return
 	}
-	if tex == nil {
+	if tex.s == nil {
 		return
 	}
 	p := shaded(kindComposite, s, 0)
 	p.quad, p.inner = quadOf(s.Bounds), [4]float32{0, 0, float32(img.Rect.Dx()), float32(img.Rect.Dy())}
 	p.m0, p.m1, p.m2, p.widths = mappedRows(&mp)
-	f.drawOn(s, tex, pipeOver, p)
+	f.drawImageTex(s, tex, p)
 }
 
 func (f *frame) Arc(s render.State, cx, cy, radius, width, start, sweep float64, col render.Color) {
@@ -1223,13 +1248,13 @@ func (f *frame) PaintImageTiles(s render.State, img image.Image, t render.Tile, 
 		f.sprite(s, "PaintImageTiles", func(cv *render.Canvas) { cv.PaintImageTiles(img, t, clip, radii) })
 		return
 	}
-	if tex == nil {
+	if tex.s == nil {
 		return
 	}
 	p := tiled(kindImageTiles, s, tg)
 	p.widths[2], p.widths[3] = render.TexelScale(ib.Dx(), tg.W), render.TexelScale(ib.Dy(), tg.H)
 	p.cols[0], p.cols[1] = intconv.Must[uint32](ib.Dx()), intconv.Must[uint32](ib.Dy())
-	f.drawOn(s, tex, pipeOver, p)
+	f.drawImageTex(s, tex, p)
 }
 
 func (f *frame) FillPath(s render.State, path *render.Path, col render.Color) {

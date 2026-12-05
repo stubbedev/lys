@@ -59,10 +59,9 @@ func (d *Device) newSurfaceIn(w, h int, vf vk.Format) (*surface, error) {
 	return d.allocSurface(w, h, vf, vk.ImageUsageTransferDstBit|vk.ImageUsageTransferSrcBit|vk.ImageUsageColorAttachmentBit|vk.ImageUsageSampledBit)
 }
 
-// newImageSurface allocates a surface for an image's pixels, R, G, B, A in
-// memory as *image.RGBA holds them, so an upload is a copy.
+// newImageSurface allocates a surface for an image's pixels.
 func (d *Device) newImageSurface(w, h int) (*surface, error) {
-	return d.newSampledSurface(w, h, vk.FormatR8g8b8a8Unorm)
+	return d.newSampledSurface(w, h, stillTexels.format)
 }
 
 // newSampledSurface allocates a surface in vf that uploads fill and draws

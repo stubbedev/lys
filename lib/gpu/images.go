@@ -153,7 +153,7 @@ func (d *Device) evictLRU() {
 }
 
 // Forget drops what the device keeps for the raster of identity id,
-// its textures and its mask atlas slot, once the frame the device is
+// its textures and its atlas slots, once the frame the device is
 // drawing, or else its next one, is done: an owner that frees the
 // raster (render.Retire) frees the GPU copy with it rather than leaving
 // it to the maxImages bound or Trim, and a List recorded before the eviction still draws
@@ -172,7 +172,7 @@ func (d *Device) Forget(id render.ImageID) {
 }
 
 // forgetImages frees, once the work pending has finished, the
-// textures and mask slots of the rasters Forget named.
+// textures and atlas slots of the rasters Forget named.
 func (d *Device) forgetImages() {
 	d.forgetMu.Lock()
 	forgotten := d.forgotten
@@ -184,8 +184,9 @@ func (d *Device) forgetImages() {
 	gone := make(map[render.ImageID]struct{}, len(forgotten))
 	for _, id := range forgotten {
 		gone[id] = struct{}{}
-		d.masks.forget(id)
 	}
+	d.masks.forget(gone)
+	d.stills.forget(gone)
 	d.images.stills.forget(gone)
 	d.dropImages(func(key imageKey, _ *imageTexture) bool {
 		_, ok := gone[key.id]

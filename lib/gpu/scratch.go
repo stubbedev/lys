@@ -100,8 +100,10 @@ type scratch struct {
 	// layers are the live layer surfaces, pooled ones included, freed
 	// with the device.
 	layers map[*layerSurface]struct{}
-	masks  maskAtlas
-	images images
+	// masks and stills are the atlases of coverage masks and small
+	// still images.
+	masks, stills atlas
+	images        images
 	// frame is the frame Render plays into, kept so its slices keep
 	// their capacity from frame to frame.
 	frame  frame
@@ -176,7 +178,7 @@ func (d *Device) dropScratches() error {
 // Trim hands back what the device keeps only for speed: the CPU
 // scratch canvases, freed off the Go heap and unmapped, the layer
 // surfaces no layer holds, the buffers of finished segments, and the
-// image textures not drawn since the last Trim. A device that draws
+// image textures and atlas pages not drawn from since the last Trim. A device that draws
 // again allocates them anew. Call it when the device has been idle a
 // while, between frames, on the device's goroutine.
 func (d *Device) Trim() error {
@@ -192,6 +194,8 @@ func (d *Device) Trim() error {
 	}
 	d.closeFrameBuffers()
 	d.sweepImages()
+	d.masks.sweep(d)
+	d.stills.sweep(d)
 	return nil
 }
 
@@ -522,11 +526,13 @@ func (d *Device) closeScratch() {
 	d.poolDeadLayers()
 	d.closeImages()
 	d.closeStills()
+	d.masks.close()
+	d.stills.close()
 	for ls := range d.layers {
 		ls.cleanup.Stop()
 		ls.s.close()
 	}
-	for _, s := range []*surface{d.page, d.blank, d.masks.page, d.filterTemp, d.filterTemp2} {
+	for _, s := range []*surface{d.page, d.blank, d.filterTemp, d.filterTemp2} {
 		if s != nil {
 			s.close()
 		}

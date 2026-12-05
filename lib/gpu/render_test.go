@@ -213,8 +213,8 @@ func TestRenderGlyphAtlasRefills(t *testing.T) {
 	}
 }
 
-// Images draw as the CPU draws them: still images from their uploaded
-// textures, scaled, one to one, into a rect and as a cover, clipped and
+// Images draw as the CPU draws them: still images from their slots on
+// the atlas page, scaled, one to one, into a rect and as a cover, clipped and
 // faded; any other image from its pixels as they are at the draw, so
 // one changed in place between frames shows its change.
 func TestRenderImages(t *testing.T) {
@@ -229,7 +229,7 @@ func TestRenderImages(t *testing.T) {
 		}
 	}
 	paintImg(0)
-	still := render.StillImage{RGBA: &image.RGBA{Pix: bytes.Clone(img.Pix), Stride: img.Stride, Rect: img.Rect}}
+	still := render.NewStillImage(&image.RGBA{Pix: bytes.Clone(img.Pix), Stride: img.Stride, Rect: img.Rect})
 	ic, err := render.IconFromImage(img, 7, 5)
 	if err != nil {
 		t.Fatal(err)
@@ -594,12 +594,14 @@ func TestRenderTiles(t *testing.T) {
 	for i := 3; i < len(img.Pix); i += 4 {
 		img.Pix[i] = 255
 	}
-	still := render.StillImage{RGBA: img}
+	still := render.NewStillImage(img)
+	pad := render.NewStillImage(image.NewRGBA(image.Rect(0, 0, 5, 2)))
 	stops := []render.GradientStop{{Pos: 0, Color: render.RGBA(220, 40, 50, 255)}, {Pos: 1, Color: render.RGBA(30, 90, 220, 160)}}
 	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
 		w, h := 180*sc[0]/sc[1], 80*sc[0]/sc[1]
 		parity(t, d, w, h, sc[0], sc[1], 1, func(cv *render.Canvas, _ int) {
 			cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
+			cv.DrawImageDevice(pad, 0, 0)
 			cv.PaintImageTiles(still, render.Tile{X: 3.25, Y: 2.5, W: 7.5, H: 5, RepeatX: true, RepeatY: true}, render.Rect{X: 2, Y: 2, W: 50, H: 34}, render.UniformCorners(9))
 			cv.PaintImageTiles(still, render.Tile{X: 60, Y: 4, W: 9, H: 6, GapX: 3.5, GapY: 2, RepeatX: true, RepeatY: true}, render.Rect{X: 56, Y: 2, W: 50, H: 34}, render.Corners{})
 			cv.PaintImageTiles(still, render.Tile{X: 120, Y: 6, W: 20, H: 14}, render.Rect{X: 110, Y: 2, W: 60, H: 34}, render.UniformCorners(4))

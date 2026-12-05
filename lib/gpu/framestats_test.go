@@ -267,3 +267,77 @@ func TestScratchLayersApartShareOneSurfaceAndPass(t *testing.T) {
 		}
 	}
 }
+
+// icons are n distinct w x w icons.
+func icons(t *testing.T, n, w int) []*render.Icon {
+	t.Helper()
+	out := make([]*render.Icon, n)
+	for i := range out {
+		src := image.NewRGBA(image.Rect(0, 0, w, w))
+		for p := 0; p < len(src.Pix); p += 4 {
+			src.Pix[p], src.Pix[p+1], src.Pix[p+2], src.Pix[p+3] = uint8(i*6), uint8(p), 90, 255
+		}
+		ic, err := render.IconFromImage(src, w, w)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[i] = ic
+	}
+	return out
+}
+
+// renderIcons renders a frame of ics in a grid onto tg and is its stats.
+func renderIcons(t *testing.T, d *Device, tg *Target, ics []*render.Icon) FrameStats {
+	t.Helper()
+	rec := render.NewRecorder(tg.s.w, tg.s.h, 1, 1)
+	defer rec.Recording().End()
+	for i, ic := range ics {
+		ic.Draw(rec, (i%8)*80, (i/8)*80)
+	}
+	if err := d.Render(rec.Recording(), tg); err != nil {
+		t.Fatal(err)
+	}
+	st := d.LastFrameStats()
+	if err := d.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+// Icons shown for the first time upload into the still atlas page,
+// allocating nothing once it exists, and a frame of them draws in one
+// call.
+func TestNewIconsShareTheAtlasPage(t *testing.T) {
+	d := openDevice(t)
+	tg := newTarget(t, d, 640, 400)
+	for range maxFrameBuffers {
+		renderIcons(t, d, tg, icons(t, 40, 72))
+	}
+	fresh := icons(t, 40, 72)
+	if st := renderIcons(t, d, tg, fresh); st.MemoryAllocations != 0 || st.TextureUploads != 40 {
+		t.Errorf("40 new icons allocated %d times with %d uploads, want 0 and 40: %+v", st.MemoryAllocations, st.TextureUploads, st)
+	}
+	if st := renderIcons(t, d, tg, fresh); st.Draws != 1 || st.TextureUploads != 0 || st.MemoryAllocations != 0 {
+		t.Errorf("40 icons drawn again took %d draws, %d uploads and %d allocations, want 1, 0 and 0: %+v", st.Draws, st.TextureUploads, st.MemoryAllocations, st)
+	}
+	if n := len(d.images.byImage); n != 0 {
+		t.Errorf("%d icons got a texture of their own", n)
+	}
+}
+
+// A still too big for the atlas gets a texture of its own.
+func TestAStillPastTheAtlasCapGetsItsOwnTexture(t *testing.T) {
+	d := openDevice(t)
+	tg := newTarget(t, d, 640, 400)
+	renderIcons(t, d, tg, icons(t, 1, 72))
+	big := icons(t, 1, atlasStillMax+1)
+	if st := renderIcons(t, d, tg, big); st.MemoryAllocations == 0 || st.TextureUploads != 1 {
+		t.Errorf("a %d-pixel still allocated %d times with %d uploads, want its own texture", atlasStillMax+1, st.MemoryAllocations, st.TextureUploads)
+	}
+	if _, ok := d.images.byImage[imageKeyOf(big[0].Image(), big[0].Still().ID)]; !ok {
+		t.Error("the big still has no texture of its own")
+	}
+	if len(d.stills.slots) != 1 {
+		t.Errorf("the atlas holds %d stills, want only the small icon", len(d.stills.slots))
+	}
+}

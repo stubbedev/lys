@@ -58,6 +58,12 @@ uvec4 texel(ivec2 at) {
     return uvec4(c.a, c.r, c.g, c.b);
 }
 
+// imageTexel is the texel at of the image p samples, whose pixels start
+// at p.cols.zw on tex: an atlas slot, or 0 on a texture of their own.
+uvec4 imageTexel(Prim p, ivec2 at) {
+    return texel(at + ivec2(p.cols.zw));
+}
+
 uvec4 texel2(ivec2 at) {
     vec4 t = texelFetch(tex2, at - ivec2(frame.tex2Origin), 0);
     uvec4 c = uvec4(floor(t * 255.0 + 0.5));
@@ -557,8 +563,9 @@ uvec4 regionTexel(Prim p, ivec2 i) {
     return texel(ivec2(p.inner.xy) + i);
 }
 
-// bilinear is render.Layer.sample: texels outside src are transparent.
-uvec4 bilinear(vec4 src, vec2 at) {
+// bilinear is render.Layer.sample of p's texels: texels outside src are
+// transparent.
+uvec4 bilinear(Prim p, vec4 src, vec2 at) {
     vec2 f0 = floor(at);
     precise vec2 f = at - f0;
     ivec2 i = ivec2(f0);
@@ -566,14 +573,14 @@ uvec4 bilinear(vec4 src, vec2 at) {
     if (i.x < s.x - 1 || i.y < s.y - 1 || i.x >= s.z || i.y >= s.w) {
         return uvec4(0u);
     }
-    vec4 p[4];
+    vec4 t[4];
     for (int k = 0; k < 4; k++) {
         ivec2 q = i + ivec2(k & 1, k >> 1);
-        p[k] = (q.x < s.x || q.y < s.y || q.x >= s.z || q.y >= s.w) ? vec4(0.0) : vec4(texel(q));
+        t[k] = (q.x < s.x || q.y < s.y || q.x >= s.z || q.y >= s.w) ? vec4(0.0) : vec4(imageTexel(p, q));
     }
     precise vec2 g = 1.0 - f;
-    precise vec4 top = p[0] * g.x + p[1] * f.x;
-    precise vec4 bottom = p[2] * g.x + p[3] * f.x;
+    precise vec4 top = t[0] * g.x + t[1] * f.x;
+    precise vec4 bottom = t[2] * g.x + t[3] * f.x;
     precise vec4 v = top * g.y + bottom * f.y;
     return uvec4(clamp(floor(v + 0.5), 0.0, 255.0));
 }
@@ -627,7 +634,7 @@ void main() {
         break;
     }
     case kindTexture:
-        c = texel(ivec2(px - p.inner.xy));
+        c = imageTexel(p, ivec2(px - p.inner.xy));
         if (c == uvec4(0u)) {
             discard;
         }
@@ -655,7 +662,7 @@ void main() {
     }
     case kindImage: {
         ivec2 at = (ivec2(floor(px)) - ivec2(p.box.xy)) * ivec2(p.radii.xy) / max(ivec2(p.box.zw), ivec2(1));
-        c = texel(at);
+        c = imageTexel(p, at);
         if (c == uvec4(0u)) {
             discard;
         }
@@ -703,7 +710,7 @@ void main() {
         precise float fx = (float(b.x) + p.radii.y) * p.radii.w;
         precise float fy = (float(b.y) + p.radii.z) * p.radii.w;
         ivec2 at = clamp(ivec2(int(fx), int(fy)), ivec2(0), ivec2(p.inner.xy) - 1);
-        c = coverageScale(texel(at), cov255(cov));
+        c = coverageScale(imageTexel(p, at), cov255(cov));
         if (c == uvec4(0u)) {
             discard;
         }
@@ -888,7 +895,7 @@ void main() {
         precise float fx = uv.x * p.widths.z;
         precise float fy = uv.y * p.widths.w;
         ivec2 at = clamp(ivec2(int(fx), int(fy)), ivec2(0), ivec2(p.cols.xy) - 1);
-        c = covered(texel(at), cov);
+        c = covered(imageTexel(p, at), cov);
         break;
     }
     case kindGradientTiles: {
@@ -971,7 +978,7 @@ void main() {
         if (!(fw > 1e-9)) {
             discard;
         }
-        c = bilinear(p.inner, vec2(sx, sy) - 0.5);
+        c = bilinear(p, p.inner, vec2(sx, sy) - 0.5);
         if (c == uvec4(0u)) {
             discard;
         }

@@ -252,6 +252,7 @@ func open(sel selection) (*Device, error) {
 		return nil, err
 	}
 	d := &Device{cmds: cmds, instance: instance, targets: map[*Target]struct{}{}, buffers: map[*Buffer]struct{}{}, textures: map[*Texture]struct{}{}, linears: map[*Linear]struct{}{}, readbacks: map[*Readback]struct{}{}, decoders: map[*VideoDecoder]struct{}{}}
+	d.masks.texels, d.stills.texels = maskTexels, stillTexels
 	d.waitLimit = fenceTimeout
 	d.inflight = make([]inflight, 0, queryRing)
 	d.spareFences = make([]vk.Fence, 0, queryRing)
