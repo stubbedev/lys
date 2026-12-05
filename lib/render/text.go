@@ -773,7 +773,7 @@ func (rg resolvedGlyph) draw(cv *Canvas, clip Rect, p glyphPen, col Color) {
 	switch rg.source {
 	case glyphOutline:
 		if cv.rec != nil {
-			cv.recordGlyph(p.face, p.gid, p.scale, p.x, p.y, col, rg.mask)
+			cv.recordGlyph(glyphOp{face: p.face, raster: GlyphRaster{mask: rg.mask}, scale: p.scale, penX: p.x, penY: p.y, gid: p.gid, col: col})
 			return
 		}
 		at := rg.mask.bounds(p.x, p.y)
@@ -794,29 +794,33 @@ func (t *Typeface) Draw(cv *Canvas, s *ShapedText, x, baselineY int, col Color) 
 // else the cached 8bpp coverage raster when the face has an outline,
 // else the cached scaled bitmap strike (CBDT/sbix emoji).
 func drawGlyph(cv *Canvas, clip Rect, t *Typeface, gid font.GID, scale, penX, penY float64, col Color) {
+	g := glyphOp{face: t, raster: GlyphRasterOf(t, gid, scale, penX, penY, col), scale: scale, penX: penX, penY: penY, gid: gid, col: col}
 	if cv.rec != nil {
-		g, _, _ := GlyphCoverage(t, gid, scale, penX, penY, col)
-		cv.recordGlyph(t, gid, scale, penX, penY, col, g)
+		cv.recordGlyph(g)
 		return
 	}
-	if cv.round.Active() {
-		cv.rounded(func() { drawGlyph(cv, clip.Intersect(cv.clip), t, gid, scale, penX, penY, col) })
-		return
-	}
-	if drawColorGlyph(cv, clip, t, gid, scale, penX, penY, col) {
-		return
-	}
-	g, ok := cachedOutlineRaster(t, gid, scale, penX, penY)
-	if ok {
-		at := g.bounds(penX, penY)
-		blitMask(cv, clip, g, at.X, at.Y, col)
-		return
-	}
-	drawBitmapGlyph(cv, clip, t, gid, scale, penX, penY, col)
+	g.draw(cv, clip)
 }
 
-func (c *Canvas) recordGlyph(t *Typeface, gid font.GID, scale, penX, penY float64, col Color, mask *GlyphMask) {
-	c.record(opArgs{kind: opGlyph, face: t, gid: gid, f: [6]float64{scale, penX, penY}, col: col, glyph: mask})
+// draw paints g from its raster into the clip, a glyph without one
+// from its black-and-white strike.
+func (g *glyphOp) draw(cv *Canvas, clip Rect) {
+	if cv.round.Active() {
+		cv.rounded(func() { g.draw(cv, clip.Intersect(cv.clip)) })
+		return
+	}
+	if m := g.raster.Mask(); m != nil {
+		at := m.bounds(g.penX, g.penY)
+		blitMask(cv, clip, m, at.X, at.Y, g.col)
+		return
+	}
+	if img, at, ok := g.raster.Color(); ok {
+		if r := at.Intersect(clip); !r.Empty() {
+			cv.drawRGBADevice(img.RGBA, at.X, at.Y, image.Rect(r.X, r.Y, r.X+r.W, r.Y+r.H), opaqueShaded)
+		}
+		return
+	}
+	drawMonoBitmapGlyph(cv, clip, g.face, g.gid, g.scale, g.penX, g.penY, g.col)
 }
 
 // DrawGlyph paints one glyph of face with its baseline pen at the
@@ -826,15 +830,12 @@ func (c *Canvas) DrawGlyph(face *Typeface, gid font.GID, scale, penX, penY float
 	drawGlyph(c, c.clip, face, gid, scale, penX, penY, col)
 }
 
-// glyphBounds is the device rect drawGlyph covers for gid at the pen.
-func glyphBounds(t *Typeface, gid font.GID, scale, penX, penY float64, col Color) Rect {
-	if r := colorRasterOf(t, gid, scale, penX, penY, col); r != nil {
-		return r.bounds(penX, penY)
+// bounds is the device rect g covers.
+func (g *glyphOp) bounds() Rect {
+	if at, ok := g.raster.bounds(g.penX, g.penY); ok {
+		return at
 	}
-	if g, ok := cachedOutlineRaster(t, gid, scale, penX, penY); ok {
-		return g.bounds(penX, penY)
-	}
-	if _, at, ok := bitmapPlacement(t, gid, scale, penX, penY); ok {
+	if _, at, ok := bitmapPlacement(g.face, g.gid, g.scale, g.penX, g.penY); ok {
 		return at
 	}
 	return Rect{}
@@ -902,48 +903,38 @@ func bitmapPlacement(t *Typeface, gid font.GID, scale, penX, penY float64) (bitm
 // cachedScaledBitmap), preserving the device-scale rasterization
 // contract; PNG and black-and-white formats decode, others report
 // false.
-func bitmapStrikeOf(t *Typeface, gid font.GID, scale, penX, penY float64) (*image.RGBA, bool, Rect, bool) {
+func bitmapStrikeOf(t *Typeface, gid font.GID, scale, penX, penY float64) (StillImage, bool, Rect, bool) {
 	bg, at, ok := bitmapPlacement(t, gid, scale, penX, penY)
 	if !ok {
-		return nil, false, Rect{}, false
+		return StillImage{}, false, Rect{}, false
 	}
-	scaled := cachedScaledBitmap(t, gid, at.W, at.H)
-	if scaled == nil {
-		return nil, false, Rect{}, false
+	scaled, ok := cachedScaledBitmap(t, gid, at.W, at.H)
+	if !ok {
+		return StillImage{}, false, Rect{}, false
 	}
 	return scaled, bg.mono, at, true
 }
 
-// drawBitmapGlyph blits an embedded bitmap glyph - a CBDT/sbix color
-// emoji, or a black-and-white strike tinted with col - at its
-// bitmapStrikeOf placement.
-func drawBitmapGlyph(cv *Canvas, clip Rect, t *Typeface, gid font.GID, scale, penX, penY float64, col Color) {
+// drawMonoBitmapGlyph blits gid's black-and-white strike, its
+// coverage tinted with col, at its bitmapStrikeOf placement; nothing
+// for a glyph without one.
+func drawMonoBitmapGlyph(cv *Canvas, clip Rect, t *Typeface, gid font.GID, scale, penX, penY float64, col Color) {
 	scaled, mono, at, ok := bitmapStrikeOf(t, gid, scale, penX, penY)
-	if !ok {
+	if !ok || !mono {
 		return
 	}
-	x0, y0, w, h := at.X, at.Y, at.W, at.H
-	for y := range h {
-		for x := range w {
-			c := scaled.RGBAAt(x, y)
-			if c.A == 0 {
+	r := at.Intersect(clip)
+	for py := r.Y; py < r.Y+r.H; py++ {
+		row := scaled.Pix[scaled.PixOffset(r.X-at.X, py-at.Y):]
+		for px := r.X; px < r.X+r.W; px++ {
+			m := uint32(row[(px-r.X)*4+3])
+			if m == 0 {
 				continue
 			}
-			px, py := x0+x, y0+y
-			if px < clip.X || px >= clip.X+clip.W || py < clip.Y || py >= clip.Y+clip.H {
-				continue
-			}
-			var src Color
-			if mono {
-				m := uint32(c.A)
-				src = Color((uint32(col.A())*m/255)<<24 |
-					(uint32(col.R())*m/255)<<16 |
-					(uint32(col.G())*m/255)<<8 |
-					(uint32(col.B())*m)/255)
-			} else {
-				src = Color(uint32(c.A)<<24 | uint32(c.R)<<16 | uint32(c.G)<<8 | uint32(c.B))
-			}
-			cv.blend(px, py, src)
+			cv.blend(px, py, Color((uint32(col.A())*m/255)<<24|
+				(uint32(col.R())*m/255)<<16|
+				(uint32(col.G())*m/255)<<8|
+				(uint32(col.B())*m)/255))
 		}
 	}
 }

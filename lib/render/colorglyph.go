@@ -36,10 +36,11 @@ type colorKey struct {
 	fg     Color
 }
 
-// colorRaster is a rendered color glyph and its origin relative to the
-// integer pen.
+// colorRaster is a rendered color glyph, a still with an identity a GPU
+// renderer keeps its texture by, and its origin relative to the integer
+// pen.
 type colorRaster struct {
-	img    *image.RGBA
+	img    StillImage
 	ox, oy int
 }
 
@@ -86,7 +87,7 @@ func colorRasterOf(t *Typeface, gid font.GID, scale, penX, penY float64, col Col
 		if !good {
 			return nil, negativeEntryCost
 		}
-		return &colorRaster{img: img, ox: ox, oy: oy}, len(img.Pix)
+		return &colorRaster{img: NewStillImage(img), ox: ox, oy: oy}, len(img.Pix)
 	})
 }
 
@@ -94,33 +95,6 @@ func colorRasterOf(t *Typeface, gid font.GID, scale, penX, penY float64, col Col
 func (r *colorRaster) bounds(penX, penY float64) Rect {
 	b := r.img.Bounds()
 	return Rect{X: int(math.Floor(penX)) + r.ox, Y: int(math.Floor(penY)) + r.oy, W: b.Dx(), H: b.Dy()}
-}
-
-// drawColorGlyph paints gid from its color source; false when it has
-// none (or it failed to render), leaving the monochrome paths.
-func drawColorGlyph(cv *Canvas, clip Rect, t *Typeface, gid font.GID, scale, penX, penY float64, col Color) bool {
-	r := colorRasterOf(t, gid, scale, penX, penY, col)
-	if r == nil {
-		return false
-	}
-	at := r.bounds(penX, penY)
-	for y := range at.H {
-		py := at.Y + y
-		if py < clip.Y || py >= clip.Y+clip.H {
-			continue
-		}
-		for x := range at.W {
-			px := at.X + x
-			if px < clip.X || px >= clip.X+clip.W {
-				continue
-			}
-			i := y*r.img.Stride + x*4
-			if a := r.img.Pix[i+3]; a != 0 {
-				cv.blend(px, py, Color(uint32(a)<<24|uint32(r.img.Pix[i])<<16|uint32(r.img.Pix[i+1])<<8|uint32(r.img.Pix[i+2])))
-			}
-		}
-	}
-	return true
 }
 
 // renderSVGGlyph renders gid's OT-SVG document. SVG user space has its

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"os"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
@@ -1170,5 +1171,44 @@ func TestRenderImageMappedMatchesTheCPUAndUploadsOnce(t *testing.T) {
 	})
 	if st := d.LastFrameStats(); st.TextureUploads != 0 {
 		t.Errorf("a frame zooming a kept picture uploaded %d textures, want none", st.TextureUploads)
+	}
+}
+
+// colorFont is a color font of the render package's fixtures.
+func colorFont(t *testing.T, name string) *render.Typeface {
+	t.Helper()
+	data, err := os.ReadFile("../render/testdata/color/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf, err := render.LoadFont(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tf
+}
+
+// Color glyphs, COLR, OT-SVG and sbix, draw from their rasters as the
+// CPU blends them, faded, brightened and clipped.
+func TestRenderColorGlyphs(t *testing.T) {
+	d := openDevice(t)
+	faces := []*render.Typeface{colorFont(t, "twemoji_smiley-glyf_colr_1.ttf"), colorFont(t, "twemoji_smiley-picosvg.ttf"), colorFont(t, "twemoji_smiley-sbix.ttf")}
+	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
+		w, h := 200*sc[0]/sc[1], 110*sc[0]/sc[1]
+		parity(t, d, w, h, sc[0], sc[1], 2, func(cv *render.Canvas, _ int) {
+			cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
+			for i, face := range faces {
+				x := 4 + 64*i
+				face.Shape("\U0001F601", 28).Draw(cv, x, 34, render.RGB(240, 240, 240))
+				prev := cv.PushAlpha(0.5)
+				bright := cv.PushBrightness(1.3)
+				face.Shape("\U0001F601", 20).Draw(cv, x+30, 30, render.RGB(240, 240, 240))
+				cv.PopBrightness(bright)
+				cv.PopAlpha(prev)
+				clip := cv.PushClip(render.Rect{X: x, Y: 60, W: 40, H: 22})
+				face.Shape("\U0001F601", 40).Draw(cv, x, 100, render.RGB(240, 240, 240))
+				cv.PopClip(clip)
+			}
+		})
 	}
 }

@@ -69,7 +69,7 @@ type penCapture struct {
 	own  bool
 }
 
-func (c *penCapture) Glyph(_ render.State, face *render.Typeface, gid font.GID, scale, x, y float64, _ render.Color, _ *render.GlyphMask) {
+func (c *penCapture) Glyph(_ render.State, face *render.Typeface, gid font.GID, scale, x, y float64, _ render.Color, _ render.GlyphRaster) {
 	c.own = c.own && face == c.face
 	c.pens = append(c.pens, pen{gid: gid, scale: scale / shapePx, x: x / shapePx, y: (y - penBase) / shapePx})
 }
@@ -177,10 +177,12 @@ func rasterize(face *render.Typeface, pens []pen, px, dx float64) (glyphRaster, 
 	parts := make([]part, 0, len(pens))
 	var box image.Rectangle
 	for _, p := range pens {
-		mask, rect, ok := render.GlyphCoverage(face, p.gid, p.scale*px, float64(p.x*px)+dx, p.y*px, render.RGB(255, 255, 255))
-		if !ok {
+		penX, penY := float64(p.x*px)+dx, p.y*px
+		mask := render.GlyphRasterOf(face, p.gid, p.scale*px, penX, penY, render.RGB(255, 255, 255)).Mask()
+		if mask == nil {
 			continue
 		}
+		rect := mask.Bounds(penX, penY)
 		at := image.Rect(rect.X, rect.Y, rect.X+rect.W, rect.Y+rect.H)
 		parts = append(parts, part{mask, at})
 		box = box.Union(at)

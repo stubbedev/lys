@@ -196,7 +196,7 @@ func (c *Canvas) DrawImageDevice(img image.Image, x, y int) {
 		return
 	}
 	if rgba := rgbaOf(img); rgba != nil {
-		c.drawRGBADevice(rgba, x, y, r)
+		c.drawRGBADevice(rgba, x, y, r, opaqueStored)
 		return
 	}
 	for py := r.Min.Y; py < r.Max.Y; py++ {
@@ -206,21 +206,31 @@ func (c *Canvas) DrawImageDevice(img image.Image, x, y int) {
 	}
 }
 
-// drawRGBADevice is DrawImageDevice's fast path for *image.RGBA, the
-// raster every resample produces: it reads the premultiplied bytes
+// opaqueTexels is how a raster's opaque pixels land: stored as they
+// are, as an image's and a canvas's copies store them, or shaded by the
+// brightness like the rest, as a color glyph's are.
+type opaqueTexels uint8
+
+const (
+	opaqueStored opaqueTexels = iota
+	opaqueShaded
+)
+
+// drawRGBADevice blends img, its top-left at (x, y), over r, the
+// destination rect already clipped. It reads the premultiplied bytes
 // straight from Pix instead of an At call and color conversion per
-// pixel, and writes opaque pixels without the blend when no opacity
+// pixel, and writes opaque pixels without the blend when nothing
 // modulates them - a full-screen raster (a frozen screenshot behind an
-// overlay) repaints at memory speed. r is the destination rect, already
-// clipped.
-func (c *Canvas) drawRGBADevice(img *image.RGBA, x, y int, r image.Rectangle) {
+// overlay) repaints at memory speed.
+func (c *Canvas) drawRGBADevice(img *image.RGBA, x, y int, r image.Rectangle, opaque opaqueTexels) {
 	b := img.Bounds()
+	store := c.alphaScale == 255 && (opaque == opaqueStored || c.bright == 0 || c.bright == 1)
 	for py := r.Min.Y; py < r.Max.Y; py++ {
 		src := img.Pix[img.PixOffset(b.Min.X+r.Min.X-x, b.Min.Y+py-y):]
 		for px := r.Min.X; px < r.Max.X; px++ {
 			i := (px - r.Min.X) * 4
 			col := Color(uint32(src[i+3])<<24 | uint32(src[i])<<16 | uint32(src[i+1])<<8 | uint32(src[i+2]))
-			if src[i+3] == 0xff && c.alphaScale == 255 {
+			if src[i+3] == 0xff && store {
 				c.set(px, py, col)
 				continue
 			}

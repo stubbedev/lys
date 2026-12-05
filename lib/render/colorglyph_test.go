@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"image"
 	"os"
 	"testing"
 )
@@ -155,5 +156,38 @@ func TestABitmapGlyphWithoutBearingsKeepsItsBottomOnTheBaseline(t *testing.T) {
 	}
 	if at.X != penX || at.Y+at.H != penY {
 		t.Errorf("placement %v, want its bottom-left corner on the pen (%d, %d)", at, penX, penY)
+	}
+}
+
+// A color glyph's opaque pixels take the brightness as its others do,
+// while an image's opaque pixels store as they are.
+func TestColorGlyphPixelsTakeTheBrightnessAndImagePixelsKeepTheirs(t *testing.T) {
+	face := loadColor(t, "twemoji_smiley-glyf_colr_1.ttf")
+	paint := func(bright float64, draw func(cv *Canvas)) []byte {
+		buf := make([]byte, Stride(64)*64)
+		cv := New(buf, Stride(64), 64, 64)
+		prev := cv.PushBrightness(bright)
+		draw(cv)
+		cv.PopBrightness(prev)
+		return buf
+	}
+	glyph := func(cv *Canvas) { face.Shape("\U0001F601", 48).Draw(cv, 4, 50, RGB(255, 255, 255)) }
+	plain, bright := paint(1, glyph), paint(0.5, glyph)
+	darkened := 0
+	for i := 0; i < len(plain); i += 4 {
+		if plain[i+3] == 0xff && plain[i+2] > 64 && bright[i+2] < plain[i+2] {
+			darkened++
+		}
+	}
+	if darkened == 0 {
+		t.Error("no opaque pixel of the color glyph took the brightness")
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 8, 8))
+	for i := range img.Pix {
+		img.Pix[i] = 0xff
+	}
+	still := func(cv *Canvas) { cv.DrawImageDevice(img, 0, 0) }
+	if got := paint(0.5, still); got[0] != 0xff {
+		t.Errorf("an opaque image pixel under the brightness drew %v, want it stored as it is", got[:4])
 	}
 }

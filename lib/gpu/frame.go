@@ -193,9 +193,9 @@ func (d *Device) render(l *render.List, t *Target, explicit bool, carry []Carry)
 // frameStats is what a frame drew how: its primitives, those its draws
 // recorded once the hidden were dropped, the segments it submitted in,
 // its readbacks, the image textures and atlas masks it uploaded, and the
-// pixels of CPU sprites per call.
+// pixels of CPU sprites, in all and, debugging, per call.
 type frameStats struct {
-	prims, drawn, segments, readbacks, textureUploads, imageBytes, maskBytes, carryBarriers int
+	prims, drawn, segments, readbacks, textureUploads, imageBytes, maskBytes, carryBarriers, spritePixels int
 	// draws, passes, pipelineBinds and textureBinds are the commands
 	// its draws recorded; memoryAllocations the device memory it
 	// allocated.
@@ -208,11 +208,13 @@ type frameStats struct {
 // were dropped, the instanced draw calls, render passes, pipeline binds
 // and texture descriptor binds they took, the submission segments, the
 // readbacks, the image textures and atlas masks uploaded and their
-// bytes, and the device memory allocations. A gate counts it.
+// bytes, the device memory allocations, and the pixels the CPU
+// rasterized into sprites. A gate counts it.
 type FrameStats struct {
 	Prims, Drawn, Draws, Passes, PipelineBinds, TextureBinds int
 	Segments, Readbacks                                      int
 	TextureUploads, ImageBytes, MaskBytes, MemoryAllocations int
+	SpritePixels                                             int
 }
 
 // LastFrameStats is what the last Render did.
@@ -222,6 +224,7 @@ func (d *Device) LastFrameStats() FrameStats {
 		Prims: s.prims, Drawn: s.drawn, Draws: s.draws, Passes: s.passes, PipelineBinds: s.pipelineBinds, TextureBinds: s.textureBinds,
 		Segments: s.segments, Readbacks: s.readbacks,
 		TextureUploads: s.textureUploads, ImageBytes: s.imageBytes, MaskBytes: s.maskBytes, MemoryAllocations: s.memoryAllocations,
+		SpritePixels: s.spritePixels,
 	}
 }
 
@@ -451,6 +454,7 @@ func (f *frame) sprite(s render.State, call string, paint func(cv *render.Canvas
 	if f.err != nil || b.Empty() {
 		return
 	}
+	f.stats.spritePixels += b.W * b.H
 	if debug.Enabled {
 		f.stats.sprites[call] += b.W * b.H
 	}
@@ -1308,23 +1312,42 @@ func (f *frame) maskUpload(mask *image.Alpha, box render.Rect) (image.Point, boo
 	return at, true
 }
 
-func (f *frame) Glyph(s render.State, face *render.Typeface, gid font.GID, scale, penX, penY float64, col render.Color, m *render.GlyphMask) {
-	if f.err != nil {
+func (f *frame) Glyph(s render.State, face *render.Typeface, gid font.GID, scale, penX, penY float64, col render.Color, r render.GlyphRaster) {
+	if f.err != nil || f.rasterGlyph(s, penX, penY, col, r) {
 		return
 	}
-	var pos image.Point
-	ok := m != nil
-	if ok {
-		pos, ok = f.maskSlot(m)
+	f.sprite(s, "Glyph", func(cv *render.Canvas) { cv.DrawGlyph(face, gid, scale, penX, penY, col) })
+}
+
+// rasterGlyph draws a glyph from its raster: its mask from the mask
+// atlas tinted with col, its color raster as the still it is; false for
+// a glyph without one or a raster the GPU keeps no texture for.
+func (f *frame) rasterGlyph(s render.State, penX, penY float64, col render.Color, r render.GlyphRaster) bool {
+	if m := r.Mask(); m != nil {
+		pos, ok := f.maskSlot(m)
+		if !ok {
+			return false
+		}
+		at := m.Bounds(penX, penY)
+		p := shaded(kindMask, s, 0)
+		p.quad, p.inner, p.cols[0] = quadOf(s.Bounds), [4]float32{float32(at.X - pos.X), float32(at.Y - pos.Y)}, uint32(col)
+		f.drawOn(s, f.d.masks.page, pipeOver, p)
+		return true
 	}
+	img, at, ok := r.Color()
 	if !ok {
-		f.sprite(s, "Glyph", func(cv *render.Canvas) { cv.DrawGlyph(face, gid, scale, penX, penY, col) })
-		return
+		return false
 	}
-	at := m.Bounds(penX, penY)
-	p := shaded(kindMask, s, 0)
-	p.quad, p.inner, p.cols[0] = quadOf(s.Bounds), [4]float32{float32(at.X - pos.X), float32(at.Y - pos.Y)}, uint32(col)
-	f.drawOn(s, f.d.masks.page, pipeOver, p)
+	tex, ok := f.texture(img)
+	if !ok {
+		return false
+	}
+	if tex.s != nil {
+		p := shaded(kindTexture, s, 0)
+		p.quad, p.inner = quadOf(s.Bounds), [4]float32{float32(at.X), float32(at.Y)}
+		f.drawImageTex(s, tex, p)
+	}
+	return true
 }
 
 func (f *frame) Layer(s render.State, l *render.Layer, region render.Rect) {

@@ -341,3 +341,33 @@ func TestAStillPastTheAtlasCapGetsItsOwnTexture(t *testing.T) {
 		t.Errorf("the atlas holds %d stills, want only the small icon", len(d.stills.slots))
 	}
 }
+
+// Color glyphs draw from their rasters' textures, never rasterized as
+// sprites, and a frame drawing them again uploads nothing.
+func TestColorGlyphsDrawFromTheirTextures(t *testing.T) {
+	d := openDevice(t)
+	tg := newTarget(t, d, 400, 200)
+	face := colorFont(t, "twemoji_smiley-glyf_colr_1.ttf")
+	smiley := face.Shape("\U0001F601", 32)
+	var first, again FrameStats
+	for frame := range 2 {
+		rec := render.NewRecorder(400, 200, 3, 2)
+		for i := range 20 {
+			smiley.Draw(rec, (i%5)*48, 30+(i/5)*40, render.RGB(20, 20, 20))
+		}
+		if err := d.Render(rec.Recording(), tg); err != nil {
+			t.Fatal(err)
+		}
+		rec.Recording().End()
+		if frame == 0 {
+			first = d.LastFrameStats()
+		}
+		again = d.LastFrameStats()
+	}
+	if first.SpritePixels != 0 || first.TextureUploads == 0 {
+		t.Errorf("the first frame of 20 color glyphs rasterized %d sprite pixels with %d uploads, want none and their rasters'", first.SpritePixels, first.TextureUploads)
+	}
+	if again.SpritePixels != 0 || again.TextureUploads != 0 || again.Draws != 1 {
+		t.Errorf("drawing 20 color glyphs again rasterized %d sprite pixels with %d uploads in %d draws, want 0, 0 and 1", again.SpritePixels, again.TextureUploads, again.Draws)
+	}
+}

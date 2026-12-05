@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/image/draw"
 
+	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render/internal/autofit"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 	ot "github.com/stubbedev/lys/lib/third_party/typesetting/font/opentype"
@@ -62,19 +63,59 @@ func (g *GlyphMask) Pix() []uint8 { return g.mask }
 // Size is the mask's size in device pixels.
 func (g *GlyphMask) Size() (w, h int) { return g.w, g.h }
 
-// GlyphCoverage is the coverage mask DrawGlyph tints with the text color
-// for an outline glyph, and the device rect it covers with the pen at
-// (penX, penY); false for a glyph drawn in color or from a bitmap, or a
-// blank one.
-func GlyphCoverage(face *Typeface, gid font.GID, scale, penX, penY float64, col Color) (*GlyphMask, Rect, bool) {
-	if colorRasterOf(face, gid, scale, penX, penY, col) != nil {
-		return nil, Rect{}, false
+// GlyphRaster is the raster a glyph draws from at its pen, resolved
+// when it is recorded: a coverage mask the text color tints, or a color
+// raster (COLR, OT-SVG, a color bitmap strike) that paints its own
+// colors from its top-left device point; neither for a glyph a player
+// draws through Canvas.DrawGlyph, a blank or black-and-white strike one.
+type GlyphRaster struct {
+	mask  *GlyphMask
+	color StillImage
+	x, y  int32
+}
+
+func colorGlyphRaster(img StillImage, at Rect) GlyphRaster {
+	return GlyphRaster{color: img, x: intconv.Must[int32](at.X), y: intconv.Must[int32](at.Y)}
+}
+
+// GlyphRasterOf is what gid draws from with its pen at (penX, penY) in
+// col: its color rendering when it has one, else its outline's coverage,
+// else its color bitmap strike.
+func GlyphRasterOf(t *Typeface, gid font.GID, scale, penX, penY float64, col Color) GlyphRaster {
+	if r := colorRasterOf(t, gid, scale, penX, penY, col); r != nil {
+		return colorGlyphRaster(r.img, r.bounds(penX, penY))
 	}
-	g, ok := cachedOutlineRaster(face, gid, scale, penX, penY)
-	if !ok {
-		return nil, Rect{}, false
+	if g, ok := cachedOutlineRaster(t, gid, scale, penX, penY); ok {
+		return GlyphRaster{mask: g}
 	}
-	return g, g.bounds(penX, penY), true
+	if img, mono, at, ok := bitmapStrikeOf(t, gid, scale, penX, penY); ok && !mono {
+		return colorGlyphRaster(img, at)
+	}
+	return GlyphRaster{}
+}
+
+// Mask is the coverage the text color is tinted through, nil for a
+// glyph without one.
+func (r GlyphRaster) Mask() *GlyphMask { return r.mask }
+
+// Color is the raster that paints its own colors and the device rect it
+// covers; false for a glyph without one.
+func (r GlyphRaster) Color() (StillImage, Rect, bool) {
+	if r.color.RGBA == nil {
+		return StillImage{}, Rect{}, false
+	}
+	b := r.color.Rect
+	return r.color, Rect{X: int(r.x), Y: int(r.y), W: b.Dx(), H: b.Dy()}, true
+}
+
+// bounds is the device rect r covers with its pen at (penX, penY); false
+// for a glyph without a raster.
+func (r GlyphRaster) bounds(penX, penY float64) (Rect, bool) {
+	if r.mask != nil {
+		return r.mask.bounds(penX, penY), true
+	}
+	_, at, ok := r.Color()
+	return at, ok
 }
 
 // Bounds is the device rect the mask covers with its pen at (penX, penY).
@@ -92,7 +133,7 @@ var (
 	// PNGs and black-and-white masks - scaled to device size. The
 	// scale is the expensive half (CatmullRom over a PNG-sized
 	// source); the decode is already cached on the Typeface.
-	bitmapScales = newLRU[bitmapKey, *image.RGBA](glyphCacheBudget)
+	bitmapScales = newLRU[bitmapKey, StillImage](glyphCacheBudget)
 )
 
 // subpixelBucket quantizes the fractional part of a pen coordinate:
@@ -269,20 +310,18 @@ func (sc *glyphScratch) raster(origin devicePoint, trace func(pathBuilder)) *Gly
 }
 
 // cachedScaledBitmap returns gid's embedded bitmap strike scaled to
-// the device size w×h, decoding and scaling on a miss; nil when the
+// the device size w×h, decoding and scaling on a miss; false when the
 // strike's data does not decode. The cache stores only the scaled
 // result: the PNG-sized source is decoded for the scale and dropped.
-func cachedScaledBitmap(t *Typeface, gid font.GID, w, h int) *image.RGBA {
-	key := bitmapKey{face: t, gid: gid, w: w, h: h}
-	if img, ok := bitmapScales.get(key); ok {
-		return img
-	}
-	src := bitmapPixels(t.face, gid)
-	if src == nil {
-		return nil
-	}
-	scaled := image.NewRGBA(image.Rect(0, 0, w, h))
-	draw.CatmullRom.Scale(scaled, scaled.Bounds(), src, src.Bounds(), draw.Over, nil)
-	bitmapScales.put(key, scaled, w*h*4)
-	return scaled
+func cachedScaledBitmap(t *Typeface, gid font.GID, w, h int) (StillImage, bool) {
+	img := bitmapScales.fetch(bitmapKey{face: t, gid: gid, w: w, h: h}, func() (StillImage, int) {
+		src := bitmapPixels(t.face, gid)
+		if src == nil {
+			return StillImage{}, negativeEntryCost
+		}
+		scaled := image.NewRGBA(image.Rect(0, 0, w, h))
+		draw.CatmullRom.Scale(scaled, scaled.Bounds(), src, src.Bounds(), draw.Over, nil)
+		return NewStillImage(scaled), w * h * 4
+	})
+	return img, img.RGBA != nil
 }

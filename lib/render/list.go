@@ -85,7 +85,7 @@ type Player interface {
 	FillPath(s State, p *Path, col Color)
 	// Glyph's mask is its coverage for the pen, resolved at recording; nil
 	// for a glyph drawn in color or from a bitmap.
-	Glyph(s State, face *Typeface, gid font.GID, scale, penX, penY float64, col Color, mask *GlyphMask)
+	Glyph(s State, face *Typeface, gid font.GID, scale, penX, penY float64, col Color, raster GlyphRaster)
 	// Layer readies l, the size and scale of the canvas s names, with
 	// region transparent; ScratchLayer is Layer for a layer Release
 	// ends.
@@ -172,7 +172,7 @@ type opState struct {
 // glyphOp is a glyph's arguments, the call text records the most of.
 type glyphOp struct {
 	face              *Typeface
-	mask              *GlyphMask
+	raster            GlyphRaster
 	scale, penX, penY float64
 	gid               font.GID
 	col               Color
@@ -203,9 +203,6 @@ type opArgs struct {
 	layer *Layer
 	other *Layer
 	flag  bool
-	face  *Typeface
-	gid   font.GID
-	glyph *GlyphMask
 }
 
 // NewRecorder returns a canvas that records into a fresh List instead
@@ -269,22 +266,40 @@ func (l *List) Len() int { return len(l.ops) }
 // call whose bounds miss the clip is dropped: it would paint nothing.
 func (c *Canvas) record(o opArgs) {
 	rec := c.rec
+	compact, ok := c.opOf(o.kind, c.bounds(&o))
+	if !ok {
+		return
+	}
+	compact.args = index(len(rec.args))
+	rec.args = append(rec.args, o)
+	rec.ops = append(rec.ops, compact)
+}
+
+// recordGlyph appends g under c's state, as record appends a call.
+func (c *Canvas) recordGlyph(g glyphOp) {
+	rec := c.rec
+	compact, ok := c.opOf(opGlyph, g.bounds())
+	if !ok {
+		return
+	}
+	compact.args = index(len(rec.glyphs))
+	rec.glyphs = append(rec.glyphs, g)
+	rec.ops = append(rec.ops, compact)
+}
+
+// opOf is the op of kind, touching the device rect bounds before the
+// clip, under c's state; false for a drawing call that would paint
+// nothing.
+func (c *Canvas) opOf(kind opKind, bounds Rect) (op, bool) {
+	rec := c.rec
 	if rec.ended {
 		panic("render: recording into an ended List")
 	}
-	bounds := c.clip.Intersect(c.bounds(&o))
-	if o.kind < opLayer && bounds.Empty() {
-		return
+	bounds = c.clip.Intersect(bounds)
+	if kind < opLayer && bounds.Empty() {
+		return op{}, false
 	}
-	compact := op{kind: o.kind, state: rec.stateOf(opState{layer: c.owner, clip: c.clip, round: c.round, alpha: c.alpha, bright: c.bright}), bounds: bounds}
-	if o.kind == opGlyph {
-		compact.args = index(len(rec.glyphs))
-		rec.glyphs = append(rec.glyphs, glyphOp{face: o.face, mask: o.glyph, scale: o.f[0], penX: o.f[1], penY: o.f[2], gid: o.gid, col: o.col})
-	} else {
-		compact.args = index(len(rec.args))
-		rec.args = append(rec.args, o)
-	}
-	rec.ops = append(rec.ops, compact)
+	return op{kind: kind, state: rec.stateOf(opState{layer: c.owner, clip: c.clip, round: c.round, alpha: c.alpha, bright: c.bright}), bounds: bounds}, true
 }
 
 // stateOf is st's index, the last state's when it is the same.
@@ -365,7 +380,7 @@ func (l *List) Play(p Player) {
 		s := l.stateAt(o)
 		if o.kind == opGlyph {
 			g := &l.glyphs[o.args]
-			p.Glyph(s, g.face, g.gid, g.scale, g.penX, g.penY, g.col, g.mask)
+			p.Glyph(s, g.face, g.gid, g.scale, g.penX, g.penY, g.col, g.raster)
 			continue
 		}
 		a := &l.args[o.args]
@@ -557,14 +572,10 @@ func (p rasterPlayer) PaintImageTiles(s State, img image.Image, t Tile, clip Rec
 
 func (p rasterPlayer) FillPath(s State, path *Path, col Color) { p.on(s).FillPath(path, col) }
 
-func (p rasterPlayer) Glyph(s State, face *Typeface, gid font.GID, scale, penX, penY float64, col Color, mask *GlyphMask) {
+func (p rasterPlayer) Glyph(s State, face *Typeface, gid font.GID, scale, penX, penY float64, col Color, raster GlyphRaster) {
 	cv := p.on(s)
-	if mask == nil {
-		cv.DrawGlyph(face, gid, scale, penX, penY, col)
-		return
-	}
-	at := mask.bounds(penX, penY)
-	blitMask(cv, cv.clip, mask, at.X, at.Y, col)
+	g := glyphOp{face: face, raster: raster, scale: scale, penX: penX, penY: penY, gid: gid, col: col}
+	g.draw(cv, cv.clip)
 }
 
 func (p rasterPlayer) Layer(s State, l *Layer, region Rect) {
