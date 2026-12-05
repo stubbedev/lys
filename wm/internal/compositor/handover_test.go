@@ -17,7 +17,9 @@ import (
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
 	cwdc "github.com/stubbedev/lys/wm/internal/protocol/client/wlrdatacontrol"
 	cxo "github.com/stubbedev/lys/wm/internal/protocol/client/xdgoutput"
+	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/server"
+	"github.com/stubbedev/lys/wm/internal/surface"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
@@ -389,5 +391,42 @@ func TestAnUpgradeHandsOutTheNextServerIDTheClientExpects(t *testing.T) {
 	}
 	if first, second := seen.offers[0].Base().ID(), seen.offers[1].Base().ID(); second != first+1 {
 		t.Fatalf("the offer after the upgrade has id %#x, want %#x right after the one before", uint32(second), uint32(first+1))
+	}
+}
+
+func TestAnUpgradeRebuildsAShownSurfaceOfACompositorBoundBeforeDamageBuffer(t *testing.T) {
+	dir := testenv.SocketDir(t)
+	old := boot(t, func(l *loop.Loop, opts server.Options) (*server.Display, error) {
+		opts.RuntimeDir = dir
+		return server.New(l, opts)
+	}, func(_ *loop.Loop, s *spyRenderer) backend.Backend { return fakeBackend{s} }, func(*Config) {})
+	old.on(func() { old.comp.display.KeepHandoverJournal() })
+	old.connect()
+	compositor, err := cw.NewWlCompositor(old.client, 3)
+	must(t, err, old.registry.Bind(old.globals["wl_compositor"], compositor))
+	_, pool := old.pool(4 * 4 * 4)
+	buffer, err := pool.CreateBuffer(&releases{}, 0, 4, 4, 16, cw.WlShmFormatXrgb8888)
+	must(t, err)
+	s, err := compositor.CreateSurface(struct{ cw.WlSurfaceHandler }{})
+	must(t, err, s.Attach(buffer, 0, 0), s.Damage(0, 0, 4, 4), s.Commit())
+	old.roundtrip()
+
+	next := old.handOver()
+	old.roundtrip()
+	var version uint32
+	var size image.Point
+	next.on(func() {
+		for _, o := range next.comp.display.Clients()[0].Objects() {
+			res, ok := o.(*sw.WlSurface)
+			if !ok {
+				continue
+			}
+			shown, err := surface.From(res)
+			must(t, err)
+			version, size = res.Base().Version(), shown.Size()
+		}
+	})
+	if version != 3 || size != image.Pt(4, 4) {
+		t.Fatalf("the next compositor rebuilt a wl_surface of version %d and size %v, want version 3 and size 4x4", version, size)
 	}
 }

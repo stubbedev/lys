@@ -123,12 +123,12 @@ func (s *Surface) emitCurrent(st *server.Stream) error {
 		if err := request(st, id, "attach", func(e *wire.Encoder) { e.Object(buffer); e.Int(0); e.Int(0) }); err != nil {
 			return err
 		}
-		size := b.Size()
-		if err := request(st, id, "damage_buffer", func(e *wire.Encoder) {
+		size := s.Size()
+		if err := request(st, id, "damage", func(e *wire.Encoder) {
 			e.Int(0)
 			e.Int(0)
-			e.Int(int32(size.X)) //nolint:gosec // a buffer's size came from int32 arguments
-			e.Int(int32(size.Y)) //nolint:gosec // a buffer's size came from int32 arguments
+			e.Int(int32(size.X)) //nolint:gosec // a surface's size came from int32 arguments
+			e.Int(int32(size.Y)) //nolint:gosec // a surface's size came from int32 arguments
 		}); err != nil {
 			return err
 		}
