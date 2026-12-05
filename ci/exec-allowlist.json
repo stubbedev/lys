@@ -55,6 +55,7 @@
     {"file": "login/nix/hm-module.nix", "program": "lib.optional (cfg.enable || cfg.greeter.enable) cfg.package ++ lib.optional cfg.greeter.enable greeterSession", "class": "own", "reason": "Installs lys-login and, for the greeter, lys-greeter-session, which starts lys-login kiosk."},
     {"file": "login/nix/nixos-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-login."},
     {"file": "login/nix/nixos-module.nix", "program": "upgradeScript", "class": "own", "reason": "ExecReload upgrades lys-login in place through lys-login upgrade."},
+    {"file": "nix/default-application-hm-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-viewer or lys-files, whose desktop entry home-manager reads to make it the default for its types."},
     {"file": "polkit/nix/hm-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-polkit."},
     {"file": "power/nix/nixos-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-power."},
     {"file": "secrets/nix/hm-module.nix", "program": "${import ./exec.nix cfg}", "class": "own", "reason": "The lys-secrets unit runs lys-secrets with the module's flags."},

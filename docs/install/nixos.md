@@ -6,7 +6,7 @@ The repository is one flake, `github:stubbedev/lys`. It provides:
 | --- | --- |
 | `packages.<system>.lys-<app>` | Each app: `lys-shell`, `lys-wm`, `lys-login`, `lys-settings`, `lys-polkit`, `lys-power`, `lys-secrets`, `lys-splash` |
 | `nixosModules.lys-<app>` | NixOS modules for lys-shell, lys-wm, lys-login, lys-settings, lys-power, lys-secrets and lys-splash |
-| `homeModules.lys-<app>` | home-manager modules for lys-shell, lys-wm, lys-login, lys-settings, lys-polkit and lys-secrets |
+| `homeModules.lys-<app>` | home-manager modules for lys-shell, lys-wm, lys-login, lys-settings, lys-polkit, lys-secrets, lys-viewer and lys-files |
 | `overlays.default` | Adds every lys package to `pkgs` |
 
 ## The whole desktop
@@ -74,6 +74,41 @@ Leave out any module you do not want. Each app's page has its options:
 | lys-power | NixOS | [NixOS](/power/#nixos) |
 | lys-secrets | NixOS, home-manager | [Nix options](/secrets/guide/configuration#nix-options) |
 | lys-splash | NixOS | [Install](/splash/guide/install#nixos) |
+| lys-viewer | home-manager | [Default applications](#default-applications) |
+| lys-files | NixOS, home-manager | [Default applications](#default-applications) |
+
+## Default applications
+
+`homeModules.lys-viewer` and `homeModules.lys-files` install the app and can
+make it the default for every MIME type its desktop entry declares: pictures,
+videos and documents for lys-viewer, `inode/directory` for lys-files. The type
+list is read from the installed desktop entry, so a type the app learns is
+picked up with the package.
+
+```nix
+home-manager.users.alice = {
+  imports = [lys.homeModules.lys-viewer lys.homeModules.lys-files];
+  programs.lys-viewer = {
+    enable = true;
+    defaultApplication = true;
+  };
+  programs.lys-files = {
+    enable = true;
+    defaultApplication = true;
+  };
+};
+```
+
+| Option | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `programs.lys-<app>.enable` | bool | `false` | Installs the package into `home.packages` |
+| `programs.lys-<app>.package` | package | the flake's lys-viewer or lys-files | Package whose binary and desktop entry are used |
+| `programs.lys-<app>.defaultApplication` | bool | `false` | Writes `mimeapps.list` naming the app's desktop entry the default for each type it declares; needs `enable` |
+
+`xdg-mime query default image/png` then answers `dev.stubbe.lys.viewer.desktop`,
+and `xdg-mime query default inode/directory` answers
+`dev.stubbe.lys.files.desktop`. Types set in `xdg.mimeApps.defaultApplications`
+keep their place ahead of the app.
 
 ## Packages only
 

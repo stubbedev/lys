@@ -63,6 +63,8 @@
         (checks "settings" ./settings/nix/checks.nix)
         ./viewer/nix/package.nix
         ./viewer/nix/shell.nix
+        ./viewer/nix/modules.nix
+        (checks "viewer" ./viewer/nix/checks.nix)
         ./files/nix/package.nix
         ./files/nix/shell.nix
         ./files/nix/modules.nix

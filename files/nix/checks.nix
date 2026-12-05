@@ -30,6 +30,13 @@
     rules = nixos.environment.etc."udev/rules.d".source;
     fail = cond: message: lib.optionalString cond "echo ${lib.escapeShellArg message} >&2; exit 1";
   in {
+    checks.lys-files-hm-module = import ../../nix/default-application-check.nix {
+      inherit inputs lib pkgs;
+      module = self.homeModules.lys-files;
+      name = "lys-files";
+      package = pkg;
+    };
+
     checks.lys-files-nixos-module = pkgs.runCommand "lys-files-nixos-module" {nativeBuildInputs = [pkgs.systemd];} ''
       ${fail (!lib.elem pkg nixos.environment.systemPackages) "lys-files is not in environment.systemPackages"}
       ${fail (!lib.elem pkg nixos.services.udev.packages) "lys-files' udev rule is not in services.udev.packages"}
