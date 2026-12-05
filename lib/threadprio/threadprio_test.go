@@ -104,7 +104,7 @@ func TestARealtimeRaiseReadsBackThePriorityItTookAndGivesItBack(t *testing.T) {
 
 func TestANiceRaiseTakesNiceMinusTenThatResetsOnForkAndGivesItBack(t *testing.T) {
 	threadpriotest.WithLimit(t, unix.RLIMIT_NICE, 20-LoopNice)
-	o := raiseAndGiveBack(func() (Raised, error) { return testThread.Nice(noBus(t)) })
+	o := raiseAndGiveBack(func() (Raised, error) { return testThread.Nice() })
 	o.requireGivenBack(t)
 	if o.err != nil || o.level != Nice {
 		t.Fatalf("the raise reached %v with %v, want %v", o.level, o.err, Nice)
@@ -117,7 +117,7 @@ func TestANiceRaiseTakesNiceMinusTenThatResetsOnForkAndGivesItBack(t *testing.T)
 func TestANiceRaiseNeverTakesSCHED_RR(t *testing.T) {
 	threadpriotest.WithLimit(t, unix.RLIMIT_NICE, 20-LoopNice)
 	threadpriotest.WithLimit(t, unix.RLIMIT_RTPRIO, sched.LoopRTPriority)
-	o := raiseAndGiveBack(func() (Raised, error) { return testThread.Nice(noBus(t)) })
+	o := raiseAndGiveBack(func() (Raised, error) { return testThread.Nice() })
 	o.requireGivenBack(t)
 	if o.raised.Policy != unix.SCHED_NORMAL {
 		t.Fatalf("a nice raise where SCHED_RR is allowed ran at policy %d", o.raised.Policy)
@@ -126,7 +126,7 @@ func TestANiceRaiseNeverTakesSCHED_RR(t *testing.T) {
 
 func TestANiceRaiseWithoutTheLimitOrRtkitKeepsTheThreadAsItWasWithTheDefinedError(t *testing.T) {
 	threadpriotest.WithoutNiceAllowance(t)
-	o := raiseAndGiveBack(func() (Raised, error) { return testThread.Nice(noBus(t)) })
+	o := raiseAndGiveBack(func() (Raised, error) { return testThread.Nice() })
 	o.requireGivenBack(t)
 	if o.level != Normal || !errors.Is(o.err, ErrNormalPriority) {
 		t.Fatalf("the raise reached %v with %v, want %v and %v", o.level, o.err, Normal, ErrNormalPriority)
@@ -139,21 +139,29 @@ func TestANiceRaiseWithoutTheLimitOrRtkitKeepsTheThreadAsItWasWithTheDefinedErro
 	}
 }
 
-func TestANiceRaiseThroughRtkitAsksForNiceMinusTen(t *testing.T) {
+func TestARealtimeRaiseRefusedSCHED_RRAndNiceAsksRtkitForNiceMinusTen(t *testing.T) {
+	threadpriotest.WithoutRTPrio(t)
 	threadpriotest.WithoutNiceAllowance(t)
-	asked := make(chan rtkittest.Request, 1)
+	asked := make(chan rtkittest.Request, 4)
 	bus := rtkittest.Serve(t, func(req rtkittest.Request) *dbus.Error {
 		asked <- req
+		if req.Method == rtkittest.Realtime {
+			return dbus.MakeFailedError(errors.New("realtime refused"))
+		}
 		return nil
 	})
-	o := raiseAndGiveBack(func() (Raised, error) { return testThread.Nice(bus) })
+	o := raiseAndGiveBack(func() (Raised, error) { return testThread.Realtime(bus, dropJob, sayTo(t)) })
 	o.requireGivenBack(t)
 	if o.err != nil || o.level != NiceThroughRtkit {
 		t.Fatalf("the raise reached %v with %v, want %v", o.level, o.err, NiceThroughRtkit)
 	}
-	req := <-asked
-	if req.Method != rtkittest.HighPriority || req.Value != LoopNice {
-		t.Fatalf("rtkit was asked for %+v, want nice %d", req, LoopNice)
+	close(asked)
+	var last rtkittest.Request
+	for req := range asked {
+		last = req
+	}
+	if last.Method != rtkittest.HighPriority || last.Value != LoopNice {
+		t.Fatalf("rtkit was last asked for %+v, want nice %d", last, LoopNice)
 	}
 }
 
@@ -278,7 +286,7 @@ func TestEveryRaiseClampsTheThreadToFullUtilisationAndGivesTheClampBack(t *testi
 		name  string
 		raise func() (Raised, error)
 	}{
-		{"nice", func() (Raised, error) { return testThread.Nice(noBus(t)) }},
+		{"nice", func() (Raised, error) { return testThread.Nice() }},
 		{"realtime", func() (Raised, error) { return testThread.Realtime(noBus(t), dropJob, sayTo(t)) }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -305,7 +313,7 @@ func TestARaiseTheKernelWillNotClampKeepsItsLevelAndSaysWhy(t *testing.T) {
 		return fmt.Errorf("stub kernel without uclamp: %w", unix.EOPNOTSUPP)
 	}
 	o := raiseAndGiveBack(func() (Raised, error) {
-		return testThread.raise(noBus(t), refuse, func(r raising) (Raised, error) { return r.nice(nil) })
+		return testThread.raise(refuse, func(r raising) (Raised, error) { return r.nice(nil, nil) })
 	})
 	o.requireGivenBack(t)
 	if !errors.Is(o.err, ErrNoUtilClamp) || !errors.Is(o.err, unix.EOPNOTSUPP) || errors.Is(o.err, ErrNormalPriority) {

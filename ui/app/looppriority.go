@@ -1,10 +1,8 @@
 package app
 
 import (
-	"os"
 	"runtime"
 
-	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/threadprio"
 )
@@ -13,7 +11,7 @@ const loopThread threadprio.Thread = "the event loop thread"
 
 func raiseLoopThread() (lower func()) {
 	runtime.LockOSThread()
-	raised, err := loopThread.Nice(dbusx.SystemBusAddress(os.Getenv))
+	raised, err := loopThread.Nice()
 	if err != nil {
 		logutil.L().Warn("app: raise the event loop thread", "err", err)
 	}

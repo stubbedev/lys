@@ -117,21 +117,20 @@ func throughRtkit(systemBus string) realtime {
 }
 
 type raising struct {
-	name      Thread
-	systemBus string
-	tid       int
-	was       unix.SchedAttr
+	name Thread
+	tid  int
+	was  unix.SchedAttr
 }
 
 type utilClamp func(tid int, min uint32) error
 
-func (name Thread) begin(systemBus string) (raising, error) {
+func (name Thread) begin() (raising, error) {
 	tid := unix.Gettid()
 	was, err := sched.Of(tid)
 	if err != nil {
 		return raising{}, fmt.Errorf("%s %w: %w", name, ErrNormalPriority, err)
 	}
-	return raising{name: name, systemBus: systemBus, tid: tid, was: was}, nil
+	return raising{name: name, tid: tid, was: was}, nil
 }
 
 func unraised() Raised {
@@ -152,14 +151,16 @@ func (r raising) raised(level Level, stop func(), yield func()) Raised {
 	}}
 }
 
-// Nice raises the calling thread to LoopNice, directly or through rtkit
-// on systemBus, and clamps its minimum utilisation to full, so the
-// scheduler places it on a performance core; a clamp the kernel refuses
-// adds ErrNoUtilClamp to the error and leaves the rest of the raise. Its caller keeps the thread locked to its goroutine
-// until Restore. A refusal returns ErrNormalPriority with the reasons,
-// with a Raised at Normal whose Restore still holds.
-func (name Thread) Nice(systemBus string) (Raised, error) {
-	return name.raise(systemBus, sched.SetUtilMin, func(r raising) (Raised, error) { return r.nice(nil) })
+// Nice raises the calling thread to LoopNice directly, never through
+// rtkit, so it opens no bus connection and cannot block on one, and
+// clamps its minimum utilisation to full, so the scheduler places it on
+// a performance core; a clamp the kernel refuses adds ErrNoUtilClamp to
+// the error and leaves the rest of the raise. Its caller keeps the
+// thread locked to its goroutine until Restore. A refusal returns
+// ErrNormalPriority with the reason, with a Raised at Normal whose
+// Restore still holds.
+func (name Thread) Nice() (Raised, error) {
+	return name.raise(sched.SetUtilMin, func(r raising) (Raised, error) { return r.nice(nil, nil) })
 }
 
 // Realtime raises and clamps the calling thread as Nice does, but to
@@ -167,11 +168,11 @@ func (name Thread) Nice(systemBus string) (Raised, error) {
 // that hands its regains to hand and reports through say whenever
 // RLIMIT_RTTIME is finite, and to LoopNice where SCHED_RR is refused.
 func (name Thread) Realtime(systemBus string, hand Hand, say Say) (Raised, error) {
-	return name.raise(systemBus, sched.SetUtilMin, func(r raising) (Raised, error) { return r.realtimeLadder(hand, say) })
+	return name.raise(sched.SetUtilMin, func(r raising) (Raised, error) { return r.realtimeLadder(systemBus, hand, say) })
 }
 
-func (name Thread) raise(systemBus string, clamp utilClamp, ladder func(raising) (Raised, error)) (Raised, error) {
-	r, err := name.begin(systemBus)
+func (name Thread) raise(clamp utilClamp, ladder func(raising) (Raised, error)) (Raised, error) {
+	r, err := name.begin()
 	if err != nil {
 		return unraised(), err
 	}
@@ -186,8 +187,7 @@ func (name Thread) raise(systemBus string, clamp utilClamp, ladder func(raising)
 	return raised, err
 }
 
-func (r raising) realtimeLadder(hand Hand, say Say) (Raised, error) {
-	systemBus := r.systemBus
+func (r raising) realtimeLadder(systemBus string, hand Hand, say Say) (Raised, error) {
 	guardRaise := func(guard int) error {
 		direct := schedRR(guard, sched.GuardRTPriority)
 		if direct == nil {
@@ -212,24 +212,29 @@ func (r raising) realtimeLadder(hand Hand, say Say) (Raised, error) {
 		}
 		errs = append(errs, err)
 	}
-	return r.nice(errs)
+	return r.nice(errs, func(tid int) error {
+		kit, err := rtkit.Open(systemBus)
+		if err != nil {
+			return err
+		}
+		return errors.Join(kit.HighPriority(tid, LoopNice), kit.Close())
+	})
 }
 
-func (r raising) nice(errs []error) (Raised, error) {
+func (r raising) nice(errs []error, throughRtkit func(tid int) error) (Raised, error) {
 	nice := unix.SchedAttr{Size: unix.SizeofSchedAttr, Policy: unix.SCHED_NORMAL, Nice: LoopNice, Flags: unix.SCHED_FLAG_RESET_ON_FORK}
 	niceErr := unix.SchedSetAttr(r.tid, &nice, 0)
 	if niceErr == nil {
 		return r.raised(Nice, func() {}, keepRealtime), nil
 	}
 	errs = append(errs, fmt.Errorf("nice %d: %w", LoopNice, niceErr))
-	kit, kitErr := rtkit.Open(r.systemBus)
-	if kitErr == nil {
-		kitErr = errors.Join(kit.HighPriority(r.tid, LoopNice), kit.Close())
+	if throughRtkit != nil {
+		kitErr := throughRtkit(r.tid)
 		if kitErr == nil {
 			return r.raised(NiceThroughRtkit, func() {}, keepRealtime), nil
 		}
+		errs = append(errs, kitErr)
 	}
-	errs = append(errs, kitErr)
 	return r.raised(Normal, func() {}, keepRealtime), fmt.Errorf("%s %w: %w", r.name, ErrNormalPriority, errors.Join(errs...))
 }
 
