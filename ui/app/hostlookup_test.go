@@ -48,3 +48,19 @@ func TestHandlesResolveToTheirWindows(t *testing.T) {
 		t.Errorf("SetToastHost(layer) did not route the toast to the layer: layer root %T", lhw.router.Root)
 	}
 }
+
+// A layer change the compositor already holds owes no frame; one it
+// sent marks the surface for the commit that applies it.
+func TestOnlyASentLayerChangeOwesACommit(t *testing.T) {
+	a := &Application{sess: &wlsession.Session{}}
+	layer := &LayerWindow{app: a, ls: &layersurface.Surface{}}
+	lhw := &hostWindow{host: &layerHost{ls: layer.ls}, layer: layer, anim: &a.anim, input: &surfaceInput{}, router: &widget.Router{Root: &spyRoot{}}}
+	a.windows = []*hostWindow{lhw}
+
+	if err := layer.commit(false, nil); err != nil || lhw.dirty || lhw.stateOwed {
+		t.Fatalf("an unsent change: err %v, dirty %v, state owed %v; want no frame", err, lhw.dirty, lhw.stateOwed)
+	}
+	if err := layer.commit(true, nil); err != nil || !lhw.dirty || !lhw.stateOwed {
+		t.Errorf("a sent change: err %v, dirty %v, state owed %v; want a frame", err, lhw.dirty, lhw.stateOwed)
+	}
+}

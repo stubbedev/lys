@@ -1759,20 +1759,20 @@ func (l *LayerWindow) reshape(a layersurface.Anchor, req [2]uint32) error {
 		}
 		width, height, gutter = l.contentFit(root, fit, width, height, measureOnly)
 	}
-	if err := l.ls.Reshape(a, width, height); err != nil {
+	reshaped, err := l.ls.Reshape(a, width, height)
+	if err != nil {
 		return err
 	}
 	l.req, l.fit = req, fit
-	if gutter != l.gutter {
-		l.gutter = gutter
-		if hw := l.app.hostWindowOf(l); hw != nil {
-			setGutter(hw.morph, gutter)
-		}
-		if err := l.ls.SetMargin(l.shiftedMargin()); err != nil {
-			return err
-		}
+	if gutter == l.gutter {
+		return l.commit(reshaped, nil)
 	}
-	return l.commit(nil)
+	l.gutter = gutter
+	if hw := l.app.hostWindowOf(l); hw != nil {
+		setGutter(hw.morph, gutter)
+	}
+	moved, err := l.ls.SetMargin(l.shiftedMargin())
+	return l.commit(reshaped || moved, err)
 }
 
 // SetMargin changes the distances from the anchored edges.
@@ -1791,13 +1791,16 @@ func (l *LayerWindow) SetExclusiveZone(zone int32) error {
 // overlay while shown); needs layer shell v2.
 func (l *LayerWindow) SetLayer(layer layersurface.Layer) error { return l.commit(l.ls.SetLayer(layer)) }
 
-// commit marks the surface for the commit that applies an accepted
-// change; a refused one returns its error untouched.
-func (l *LayerWindow) commit(err error) error {
+// commit marks the surface for the commit that applies a change sent
+// to the compositor; one that sent nothing needs no frame, and a
+// refused one returns its error untouched.
+func (l *LayerWindow) commit(sent layersurface.Sent, err error) error {
 	if err != nil {
 		return err
 	}
-	l.requestFrame()
+	if sent {
+		l.requestFrame()
+	}
 	return nil
 }
 

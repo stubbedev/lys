@@ -37,10 +37,11 @@ func (w *fakeWindow) SetAnchor(a app.Anchor) error  { w.anchors = append(w.ancho
 func (w *fakeWindow) SetMargin(m app.Margins) error { w.margins = append(w.margins, m); return nil }
 func (w *fakeWindow) SetLayer(l app.Layer) error    { w.layers = append(w.layers, l); return nil }
 
-// timer is one pending After.
+// timer is one After, pending until it fires or is stopped.
 type timer struct {
-	d  time.Duration
-	fn func()
+	d       time.Duration
+	fn      func()
+	stopped bool
 }
 
 // harness runs the OSD synchronously: Invoke is a call, After queues.
@@ -48,7 +49,7 @@ type harness struct {
 	osd     *Osd
 	outputs []*app.Output
 	opened  []*fakeWindow
-	timers  []timer
+	timers  []*timer
 }
 
 func newHarness(t *testing.T, cfg *config.Config) *harness {
@@ -62,22 +63,37 @@ func newHarness(t *testing.T, cfg *config.Config) *harness {
 		},
 		Outputs: func() []*app.Output { return h.outputs },
 		Invoke:  func(fn func()) { fn() },
-		After:   func(d time.Duration, fn func()) { h.timers = append(h.timers, timer{d, fn}) },
-		Font:    treetest.Font(t),
+		After: func(d time.Duration, fn func()) func() {
+			tm := &timer{d: d, fn: fn}
+			h.timers = append(h.timers, tm)
+			return func() { tm.stopped = true }
+		},
+		Font: treetest.Font(t),
 	}, cfg)
 	return h
 }
 
-// fire runs the queued timer of duration d (the first one).
+// fire runs the first pending timer of duration d.
 func (h *harness) fire(t *testing.T, d time.Duration) {
 	t.Helper()
-	i := slices.IndexFunc(h.timers, func(tm timer) bool { return tm.d == d })
+	i := slices.IndexFunc(h.timers, func(tm *timer) bool { return tm.d == d && !tm.stopped })
 	if i < 0 {
-		t.Fatalf("no %v timer queued (have %v)", d, h.timers)
+		t.Fatalf("no %v timer pending", d)
 	}
 	tm := h.timers[i]
 	h.timers = slices.Delete(h.timers, i, i+1)
 	tm.fn()
+}
+
+// pending counts the timers neither fired nor stopped.
+func (h *harness) pending() int {
+	n := 0
+	for _, tm := range h.timers {
+		if !tm.stopped {
+			n++
+		}
+	}
+	return n
 }
 
 func quietConfig() *config.Config {
@@ -149,26 +165,37 @@ func TestOsdFollowsTheConfiguredMonitor(t *testing.T) {
 	}
 }
 
-// A second event reuses the mapped surface and re-applies its anchor,
-// margin, and layer; a config change
-// re-anchors it.
-func TestOneSurfaceReanchored(t *testing.T) {
+// Events on a mapped surface reuse it as it sits: no re-anchoring, and
+// one dismiss timer pending however many came; a config change
+// re-anchors it once.
+func TestEventsReuseTheSurfaceAsItSits(t *testing.T) {
 	h := readyHarness(t, quietConfig())
 	h.osd.Show(osdview.Slider("a", "", 1, false))
-	h.osd.Show(osdview.Slider("b", "", 2, false))
+	for i := range 10 {
+		h.osd.Show(osdview.Slider("b", "", float64(i), false))
+	}
 	if len(h.opened) != 1 {
 		t.Fatalf("%d surfaces, want one reused", len(h.opened))
+	}
+	w := h.opened[0]
+	if len(w.anchors)+len(w.margins)+len(w.layers) != 0 {
+		t.Errorf("events re-placed the surface: %d anchors, %d margins, %d layers; want none", len(w.anchors), len(w.margins), len(w.layers))
+	}
+	if n := h.pending(); n != 1 {
+		t.Errorf("%d dismiss timers pending after 11 events, want 1", n)
 	}
 	next := quietConfig()
 	next.Osd.Position = config.ScreenTopRight
 	next.Styling.Scale = 2
 	h.osd.SetConfig(next)
-	w := h.opened[0]
-	if got := w.anchors[len(w.anchors)-1]; got != app.AnchorTop|app.AnchorRight {
-		t.Errorf("re-anchored to %v, want top|right", got)
+	if len(w.anchors) != 1 || len(w.margins) != 1 || len(w.layers) != 1 {
+		t.Fatalf("a config change: %d anchors, %d margins, %d layers; want one each", len(w.anchors), len(w.margins), len(w.layers))
 	}
-	if got := w.margins[len(w.margins)-1]; got != (app.Margins{Top: 300, Right: 300}) {
-		t.Errorf("margins %+v, want 150px x scale 2 on the anchored edges", got)
+	if w.anchors[0] != app.AnchorTop|app.AnchorRight {
+		t.Errorf("re-anchored to %v, want top|right", w.anchors[0])
+	}
+	if w.margins[0] != (app.Margins{Top: 300, Right: 300}) {
+		t.Errorf("margins %+v, want 150px x scale 2 on the anchored edges", w.margins[0])
 	}
 }
 
@@ -203,10 +230,14 @@ func TestMarginsInsetOnlyTheAnchoredEdges(t *testing.T) {
 func TestDismissFollowsTheLatestEvent(t *testing.T) {
 	h := readyHarness(t, quietConfig())
 	h.osd.ShowToast(widgetipc.ToastRequest{Label: new("saved"), DurationMS: new(uint32(900))})
+	superseded := h.timers[len(h.timers)-1]
 	h.osd.Show(osdview.Slider("a", "", 1, false))
-	h.fire(t, 900*time.Millisecond)
+	if !superseded.stopped {
+		t.Fatal("the superseded event's timer is still pending")
+	}
+	superseded.fn()
 	if h.opened[0].closed {
-		t.Fatal("a superseded event's timer dismissed the OSD")
+		t.Fatal("a superseded event's timer that fired before its stop dismissed the OSD")
 	}
 	h.fire(t, time.Duration(config.DefaultsOsd().Duration)*time.Millisecond)
 	if !h.opened[0].closed {

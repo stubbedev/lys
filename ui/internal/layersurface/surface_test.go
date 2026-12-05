@@ -1,9 +1,14 @@
 package layersurface
 
 import (
+	"encoding/binary"
 	"errors"
+	"io"
+	"net"
+	"path/filepath"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 )
 
@@ -146,7 +151,7 @@ func TestSetSizeKeepsTheAutoAxisRule(t *testing.T) {
 		// Layer is nil: reaching the wire would panic, so a refusal here
 		// proves the rule is enforced locally.
 		s := &Surface{cfg: Config{Anchor: AnchorTop, Width: 600, Height: 400}}
-		if err := s.SetSize(600, 0); err == nil {
+		if _, err := s.SetSize(600, 0); err == nil {
 			t.Fatal("height 0 with only top anchored must be refused")
 		}
 		if s.cfg.Height != 400 {
@@ -156,7 +161,7 @@ func TestSetSizeKeepsTheAutoAxisRule(t *testing.T) {
 
 	t.Run("a closed surface refuses a new size", func(t *testing.T) {
 		s := &Surface{cfg: Config{Width: 600, Height: 400}, closed: true}
-		if err := s.SetSize(600, 300); !errors.Is(err, ErrClosed) {
+		if _, err := s.SetSize(600, 300); !errors.Is(err, ErrClosed) {
 			t.Errorf("SetSize on a closed surface = %v, want ErrClosed", err)
 		}
 	})
@@ -191,10 +196,10 @@ func TestConfigureAfterDestroyIsNotAcked(t *testing.T) {
 // is nil: reaching it would panic), leaving the config as it was.
 func TestRuntimeSettersKeepTheRules(t *testing.T) {
 	s := &Surface{cfg: Config{Anchor: AnchorLeft | AnchorRight | AnchorTop, Height: 30}}
-	if err := s.SetAnchor(AnchorTop); err == nil {
+	if _, err := s.SetAnchor(AnchorTop); err == nil {
 		t.Error("dropping a horizontal anchor under an auto width was accepted")
 	}
-	if err := s.SetLayer(LayerOverlay); !errors.Is(err, ErrShellTooOld) {
+	if _, err := s.SetLayer(LayerOverlay); !errors.Is(err, ErrShellTooOld) {
 		t.Errorf("set_layer on v1 = %v, want ErrShellTooOld", err)
 	}
 	if err := s.SetKeyboardMode(KeyboardOnDemand); !errors.Is(err, ErrShellTooOld) {
@@ -207,11 +212,11 @@ func TestRuntimeSettersKeepTheRules(t *testing.T) {
 		t.Errorf("on-demand on v4: %v", err)
 	}
 	closed := &Surface{cfg: Config{Width: 10, Height: 10}, closed: true}
-	for name, err := range map[string]error{
-		"margin": closed.SetMargin(Margins{Top: 4}),
-		"zone":   closed.SetExclusiveZone(20),
+	for name, set := range map[string]func() (Sent, error){
+		"margin": func() (Sent, error) { return closed.SetMargin(Margins{Top: 4}) },
+		"zone":   func() (Sent, error) { return closed.SetExclusiveZone(20) },
 	} {
-		if !errors.Is(err, ErrClosed) {
+		if _, err := set(); !errors.Is(err, ErrClosed) {
 			t.Errorf("%s on a closed surface = %v, want ErrClosed", name, err)
 		}
 	}
@@ -223,14 +228,14 @@ func TestRuntimeSettersKeepTheRules(t *testing.T) {
 // would panic, so only refusals run here).
 func TestReshapeValidatesTheFinalState(t *testing.T) {
 	s := &Surface{cfg: Config{Anchor: AnchorLeft | AnchorRight | AnchorTop, Height: 30}}
-	if err := s.Reshape(AnchorTop, 0, 30); err == nil {
+	if _, err := s.Reshape(AnchorTop, 0, 30); err == nil {
 		t.Error("an automatic width on a top-only anchor was accepted")
 	}
 	if s.cfg.Anchor != AnchorLeft|AnchorRight|AnchorTop || s.cfg.Width != 0 {
 		t.Errorf("a refused reshape touched the config: %+v", s.cfg)
 	}
 	closed := &Surface{cfg: Config{Width: 10, Height: 10}, closed: true}
-	if err := closed.Reshape(AnchorTop, 10, 10); !errors.Is(err, ErrClosed) {
+	if _, err := closed.Reshape(AnchorTop, 10, 10); !errors.Is(err, ErrClosed) {
 		t.Errorf("reshape on a closed surface = %v, want ErrClosed", err)
 	}
 }
@@ -269,4 +274,78 @@ func TestOnConfiguredRunsAfterTheAck(t *testing.T) {
 	s.destroyed = true
 	s.OnConfigured(func() { t.Error("a destroyed surface's listener ran") })
 	s.configure(2, 1, 1, func(uint32) error { return nil })
+}
+
+// layerOnSocket is a layer surface whose requests go to a socket the
+// test reads; requests counts the ones it sent once the client hangs up.
+func layerOnSocket(t *testing.T) (ls *wlr.ZwlrLayerSurfaceV1, requests func() int) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "wayland")
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	display, err := wl.Connect(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = peer.Close() })
+	ls = wlr.NewZwlrLayerSurfaceV1(display.Context())
+	return ls, func() int {
+		if err := display.Context().Close(); err != nil {
+			t.Fatal(err)
+		}
+		wire, err := io.ReadAll(peer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for len(wire) >= 8 {
+			if wl.ProxyId(binary.NativeEndian.Uint32(wire)) == ls.Id() {
+				n++
+			}
+			wire = wire[binary.NativeEndian.Uint32(wire[4:])>>16:]
+		}
+		return n
+	}
+}
+
+// A change to the state the compositor already holds sends nothing and
+// reports so, which spares its caller the commit; a real change goes
+// out once.
+func TestAnUnchangedPropertySendsNothing(t *testing.T) {
+	cfg := Config{Anchor: AnchorTop | AnchorLeft, Width: 200, Height: 40, Margin: Margins{Top: 8}, Layer: LayerTop, shellVersion: 4}
+	idle := &Surface{cfg: cfg}
+	for name, set := range map[string]func() (Sent, error){
+		"anchor":  func() (Sent, error) { return idle.SetAnchor(cfg.Anchor) },
+		"size":    func() (Sent, error) { return idle.SetSize(cfg.Width, cfg.Height) },
+		"reshape": func() (Sent, error) { return idle.Reshape(cfg.Anchor, cfg.Width, cfg.Height) },
+		"margin":  func() (Sent, error) { return idle.SetMargin(cfg.Margin) },
+		"zone":    func() (Sent, error) { return idle.SetExclusiveZone(cfg.ExclusiveZone) },
+		"layer":   func() (Sent, error) { return idle.SetLayer(cfg.Layer) },
+	} {
+		if sent, err := set(); err != nil || sent {
+			t.Errorf("unchanged %s: sent %v, err %v; want nothing sent", name, sent, err)
+		}
+	}
+
+	ls, requests := layerOnSocket(t)
+	s := &Surface{Layer: ls, cfg: cfg}
+	sent, err := s.SetAnchor(AnchorBottom | AnchorLeft)
+	if err != nil || !sent {
+		t.Fatalf("a new anchor: sent %v, err %v; want sent", sent, err)
+	}
+	for range 3 {
+		if sent, err := s.SetAnchor(AnchorBottom | AnchorLeft); err != nil || sent {
+			t.Fatalf("the same anchor again: sent %v, err %v; want nothing sent", sent, err)
+		}
+	}
+	if n := requests(); n != 1 {
+		t.Errorf("%d requests on the wire, want the one set_anchor", n)
+	}
 }

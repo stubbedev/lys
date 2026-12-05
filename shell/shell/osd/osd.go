@@ -45,8 +45,9 @@ type Deps struct {
 	Outputs func() []*app.Output
 	// Invoke runs fn on the UI loop.
 	Invoke func(fn func())
-	// After runs fn once d has passed, off the loop.
-	After func(d time.Duration, fn func())
+	// After runs fn on the UI loop once d has passed; the func it
+	// returns cancels it.
+	After func(d time.Duration, fn func()) func()
 	// Sheet styles the surface: the labels and icons take their ink
 	// from its cascade. Font is the labels' face.
 	Sheet *widget.Stylesheet
@@ -68,7 +69,9 @@ type Osd struct {
 	cfg       *config.Config
 	ready     bool
 	dismissID uint32
-	face      *face
+	// stopDismiss cancels the one pending dismiss timer.
+	stopDismiss func()
+	face        *face
 	// idle is the tree of a surface that closed, kept for the next one.
 	idle *face
 
@@ -81,7 +84,7 @@ type Osd struct {
 func New(d Deps, cfg *config.Config) *Osd {
 	o := &Osd{d: d, cfg: cfg, lockKeysChanged: make(chan struct{}, 1)}
 	o.lockKeysWanted.Store(cfg.Osd.Enabled)
-	d.After(readyDelay, func() { d.Invoke(func() { o.ready = true }) })
+	d.After(readyDelay, func() { o.ready = true })
 	return o
 }
 
@@ -124,13 +127,16 @@ func (o *Osd) show(ev osdview.Event) {
 		return
 	}
 	o.dismissID++
-	if !o.place() {
+	if !o.mapFace() {
 		return
 	}
 	o.face.view.Apply(ev, o.cfg.Osd)
 	reveal.Show(o.face.view.Root(), o.cfg.Animations, config.AnimOsd)
 	id := o.dismissID
-	o.d.After(ev.Duration(o.cfg.Osd), func() { o.d.Invoke(func() { o.beginDismiss(id) }) })
+	if o.stopDismiss != nil {
+		o.stopDismiss()
+	}
+	o.stopDismiss = o.d.After(ev.Duration(o.cfg.Osd), func() { o.beginDismiss(id) })
 }
 
 // beginDismiss plays the exit for the latest event, then unmaps.
@@ -160,36 +166,70 @@ func (o *Osd) closeFace() {
 	o.idle = f
 }
 
-// place positions the surface: it sits on the
-// configured monitor, anchored and inset per osd.position, on its
-// layer. A surface on another output is replaced. It reports whether
-// a surface is mapped.
-func (o *Osd) place() bool {
+// mapFace maps the surface on the configured monitor unless it is
+// mapped there already, and reports whether one is mapped.
+func (o *Osd) mapFace() bool {
 	output := layering.Output(o.d.Outputs(), o.cfg.Osd.Monitor)
 	if output == nil {
 		return false
 	}
-	anchor, margin, layer := layering.ScreenAnchors(o.cfg.Osd.Position), margins(o.cfg), layering.For(o.cfg.General, o.cfg.Osd.Layer)
 	if o.face != nil && o.face.output == output {
-		for _, err := range []error{o.face.win.SetAnchor(anchor), o.face.win.SetMargin(margin), o.face.win.SetLayer(layer)} {
-			if err != nil {
-				log.Printf("osd: re-anchor: %v", err)
-			}
-		}
-		o.face.view.Root().SetGenieEdge(genieEdge(o.cfg.Osd.Position))
 		return true
 	}
+	return o.open(output)
+}
+
+// place moves a mapped surface to the config: on the configured
+// monitor, anchored and inset per osd.position, on its layer. A
+// surface on another output is replaced.
+func (o *Osd) place() {
+	output := layering.Output(o.d.Outputs(), o.cfg.Osd.Monitor)
+	if output == nil {
+		return
+	}
+	if o.face.output != output {
+		o.open(output)
+		return
+	}
+	p := o.placement()
+	for _, err := range []error{o.face.win.SetAnchor(p.anchor), o.face.win.SetMargin(p.margin), o.face.win.SetLayer(p.layer)} {
+		if err != nil {
+			log.Printf("osd: re-anchor: %v", err)
+		}
+	}
+	o.face.view.Root().SetGenieEdge(genieEdge(o.cfg.Osd.Position))
+}
+
+// placement is where the config puts the surface.
+type placement struct {
+	anchor app.Anchor
+	margin app.Margins
+	layer  app.Layer
+}
+
+func (o *Osd) placement() placement {
+	return placement{
+		anchor: layering.ScreenAnchors(o.cfg.Osd.Position),
+		margin: margins(o.cfg),
+		layer:  layering.For(o.cfg.General, o.cfg.Osd.Layer),
+	}
+}
+
+// open maps the surface on output, replacing one mapped elsewhere, and
+// reports whether it mapped.
+func (o *Osd) open(output *app.Output) bool {
 	o.closeFace()
 	f := o.idle
 	if f == nil || f.view.Scale() != o.scale() {
 		f = o.build()
 	}
 	o.idle = nil
+	p := o.placement()
 	win, err := o.d.Open(app.LayerConfig{
 		Output:         output,
-		Layer:          layer,
-		Anchor:         anchor,
-		Margin:         margin,
+		Layer:          p.layer,
+		Anchor:         p.anchor,
+		Margin:         p.margin,
 		Keyboard:       app.KeyboardNone,
 		Namespace:      layers.OSD.Name(),
 		Root:           f.view.Root(),

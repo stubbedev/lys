@@ -118,18 +118,20 @@ func (l *LayerWindow) refit(root widget.Widget, morph *widget.Morph) bool {
 	}
 	sc := l.ls.Config()
 	nw, nh, gutter := l.contentFit(root, l.fit, sc.Width, sc.Height, measureOnly)
-	moved := gutter != l.gutter
-	if moved {
+	var moved layersurface.Sent
+	if gutter != l.gutter {
 		l.gutter = gutter
 		setGutter(morph, gutter)
-		if err := l.ls.SetMargin(l.shiftedMargin()); err != nil {
+		var err error
+		if moved, err = l.ls.SetMargin(l.shiftedMargin()); err != nil {
 			debug.Log("frame", "layer gutter margins: %v", err)
 		}
 	}
-	if nw == sc.Width && nh == sc.Height {
-		return moved
+	sized, err := l.ls.SetSize(nw, nh)
+	if err != nil {
+		debug.Log("frame", "layer content size: %v", err)
 	}
-	return l.ls.SetSize(nw, nh) == nil || moved
+	return bool(sized || moved)
 }
 
 // contentFit resolves the requested size against the content as

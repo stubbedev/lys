@@ -64,19 +64,20 @@ func startNowPlayingOSD(t *testing.T, mode config.OsdMedia, tracks osd.Tracks) *
 		},
 		Outputs: func() []*app.Output { return []*app.Output{{Name: "DP-1"}} },
 		Invoke:  func(fn func()) { h.loop <- fn },
-		After: func(d time.Duration, fn func()) {
+		After: func(d time.Duration, fn func()) func() {
 			if d == time.Duration(cfg.Osd.Duration)*time.Millisecond {
 				h.mu.Lock()
 				h.shown = append(h.shown, treetest.WithClass(h.root, "osd-media-title")[0].(*widget.Label).Text())
 				h.mu.Unlock()
 				h.shows <- struct{}{}
-				return
+				return func() {}
 			}
 			ready <- fn
+			return func() {}
 		},
 		Font: treetest.Font(t),
 	}, cfg)
-	(<-ready)()
+	h.loop <- <-ready
 	watchDone := make(chan struct{})
 	go func() {
 		defer close(watchDone)

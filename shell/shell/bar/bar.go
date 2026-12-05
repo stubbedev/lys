@@ -691,7 +691,7 @@ func (s *shellStart) mount() {
 		},
 		Outputs: primaryFirst,
 		Invoke:  application.Invoke,
-		After:   func(d time.Duration, fn func()) { time.AfterFunc(d, fn) },
+		After:   loopAfter(application),
 		Sheet:   theme.Sheet,
 		Font:    font,
 	}, cfg)
