@@ -25,6 +25,7 @@ settings-layout-extends-none = Nothing
 settings-layout-monitor-away = { $name } (not connected)
 settings-layout-extends-missing = { $name } (no such layout)
 settings-layout-default-group = group
+settings-layout-status-group = Status icons
 settings-layout-search = Search modules
 settings-module-audio = Audio
     .description = The volume, with output and input devices in its dropdown

@@ -25,6 +25,7 @@ settings-layout-extends-none = Rien
 settings-layout-monitor-away = { $name } (non branché)
 settings-layout-extends-missing = { $name } (aucune disposition de ce nom)
 settings-layout-default-group = groupe
+settings-layout-status-group = Icônes d’état
 settings-layout-search = Rechercher des modules
 settings-module-audio = Audio
     .description = Le volume, avec les périphériques de sortie et d'entrée dans son menu

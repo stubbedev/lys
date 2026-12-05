@@ -37,3 +37,40 @@ func TestTheBarLayoutsZonesShareOneWidthAndItsTabsTheirPlusHeight(t *testing.T) 
 		t.Errorf("the display tabs are %dpx tall beside a %dpx +", tabs.H, add.H)
 	}
 }
+
+// A group's chip kept the chip's pill radius, half its height, so the
+// default status group, five modules tall, drew as a circle with its
+// members and its + sticking out of the curve, and nothing said what the
+// group was. A group is a card: its corner is painted as its side is, and
+// the status group is captioned while a named group keeps its name entry.
+func TestTheBarLayoutsGroupsAreCaptionedCards(t *testing.T) {
+	win := laidOutPage(t, "bar:\n  layout:\n    - monitor: '*'\n      left: [{name: sys, modules: [cpu, ram]}]\n      right: [battery, bluetooth, network, audio, notifications]\n", "bar", sweepW)
+	c := treetest.First[*layoutEditor](t, win.page)
+	groups := treetest.WithClass(c, layoutGroupClass)
+	if len(groups) != 2 {
+		t.Fatalf("the layout shows %d groups, want the named one and the status one", len(groups))
+	}
+	named, status := groups[0].(*widget.Chip), groups[1].(*widget.Chip)
+	if got := treetest.WithClass(status, "layout-group-title"); len(got) != 1 || got[0].(*widget.Label).Text() != locale.T().Get("settings-layout-status-group") {
+		t.Errorf("the status group's title is %v", got)
+	}
+	if got := treetest.All[*widget.Entry](status); len(got) != 0 {
+		t.Errorf("the status group, which has no name, shows %d name entries", len(got))
+	}
+	if got := treetest.WithClass(named, "layout-group-title"); len(got) != 0 {
+		t.Errorf("the named group shows the status caption %v", got)
+	}
+	if got := treetest.First[*widget.Entry](t, named).Text(); got != "sys" {
+		t.Errorf("the named group's entry reads %q", got)
+	}
+	r := status.Bounds()
+	if r.H <= r.W/2 {
+		t.Fatalf("the status group is %dx%d, too short to tell a card from a pill", r.W, r.H)
+	}
+	zone := treetest.WithClass(c, "layout-zone")[zoneRight]
+	at := zone.(widget.Boundser).Bounds()
+	side := paintedAt(zone, at, r.X+2, r.Y+r.H/2)
+	if corner := paintedAt(zone, at, r.X+4, r.Y+4); corner != side {
+		t.Errorf("the status group's corner is %v, its side %v: it is rounded like a pill", corner, side)
+	}
+}

@@ -25,6 +25,7 @@ settings-layout-extends-none = Nada
 settings-layout-monitor-away = { $name } (no conectada)
 settings-layout-extends-missing = { $name } (no existe ese diseño)
 settings-layout-default-group = grupo
+settings-layout-status-group = Iconos de estado
 settings-layout-search = Buscar módulos
 settings-module-background-apps = Aplicaciones en segundo plano
     .description = Las aplicaciones en segundo plano, para mostrarlas o cerrarlas

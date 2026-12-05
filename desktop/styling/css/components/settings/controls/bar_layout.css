@@ -12,3 +12,9 @@
   border: 2px dashed var(--border-subtle);
   border-radius: var(--rounding-container);
 }
+
+chip.layout-group {
+  padding: var(--space-sm);
+  border-radius: var(--rounding-element);
+  background-color: var(--bg-surface);
+}

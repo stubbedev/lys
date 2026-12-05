@@ -384,30 +384,13 @@ func (c *layoutEditor) chip(lc layoutChip) *widget.Chip {
 		return chip
 	}
 	chip := widget.NewChip(c.k.face, item.Group.Name)
+	chip.AddClass(layoutGroupClass)
 	gap := widget.Current().Spacing
-	content := widget.NewWrapBox(gap, gap, widget.JustifyStart)
-	perLine := len(item.Group.Modules) + 1
-	if !lc.status {
-		perLine++
-	}
-	content.SetMaxChildrenPerLine(perLine)
+	members := widget.NewWrapBox(gap, gap, widget.JustifyStart)
+	members.SetMaxChildrenPerLine(len(item.Group.Modules) + 1)
 	appendCentred := func(w aligned) {
 		w.SetVAlign(widget.AlignCenter)
-		content.Append(w)
-	}
-	if !lc.status {
-		name := c.k.entry()
-		name.AddClass("group-name-entry")
-		name.SetWidthChars(groupNameChars, groupNameMaxChars)
-		name.SetText(item.Group.Name)
-		name.OnChanged = func(text string) {
-			if g := c.group(chip); g.Name != text {
-				g.Name = text
-				chip.SetText(text)
-				c.commit()
-			}
-		}
-		appendCentred(name)
+		members.Append(w)
 	}
 	for m, mod := range item.Group.Modules {
 		sub := c.moduleChip(mod.Module)
@@ -419,9 +402,37 @@ func (c *layoutEditor) chip(lc layoutChip) *widget.Chip {
 		c.pickModule(add, func(mod config.BarModule) { c.addGroupModule(chip, mod) })
 	})
 	appendCentred(add)
+	content := widget.NewBox(widget.Column, gap/2, 0)
+	content.AppendAligned(c.groupTitle(chip, lc), false, widget.AlignStart)
+	content.Append(members, false)
 	chip.SetContent(content)
 	chip.SetDismiss(chipRemoveName(locale.T()), func() { c.removeItem(chip) })
 	return chip
+}
+
+// layoutGroupClass styles a group's chip as a card holding its members,
+// where a chip's pill shape would round a tall group into a circle.
+const layoutGroupClass = "layout-group"
+
+// groupTitle heads a group's chip: the name entry of a group the layout
+// names, the caption of the status group the bar forms of a run of
+// status modules, which has no name to edit.
+func (c *layoutEditor) groupTitle(chip *widget.Chip, lc layoutChip) widget.Widget {
+	if lc.status {
+		return c.k.label(locale.T().Get("settings-layout-status-group"), "layout-group-title", css.CaptionHeading, css.DimLabel)
+	}
+	name := c.k.entry()
+	name.AddClass("group-name-entry")
+	name.SetWidthChars(groupNameChars, groupNameMaxChars)
+	name.SetText(lc.item.Group.Name)
+	name.OnChanged = func(text string) {
+		if g := c.group(chip); g.Name != text {
+			g.Name = text
+			chip.SetText(text)
+			c.commit()
+		}
+	}
+	return name
 }
 
 // locate is the chip's zone and the config items it stands for.
