@@ -124,6 +124,8 @@ type harness struct {
 	mu     sync.Mutex
 	queued []func()
 	work   sync.WaitGroup
+	gated  bool
+	held   []func()
 
 	titles     []string
 	toasts     []toast
@@ -145,6 +147,7 @@ func newHarness(t *testing.T) *harness {
 	}
 	treetest.IconTheme(t, "ld-file-symbolic", "ld-file-image-symbolic", "ld-file-play-symbolic", "ld-folder-symbolic", previousIcon, nextIcon, loopIcon, openWithIcon, copyIcon, trashIcon, outlineIcon, previousPageIcon, nextPageIcon, searchIcon, closeSearchIcon)
 	t.Cleanup(func() {
+		h.ungate()
 		h.work.Wait()
 		h.drain()
 	})
@@ -157,7 +160,46 @@ func (h *harness) Invoke(fn func()) {
 	h.queued = append(h.queued, fn)
 }
 
-func (h *harness) Spawn(fn func()) { h.work.Go(fn) }
+func (h *harness) Spawn(fn func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.gated {
+		h.held = append(h.held, fn)
+		return
+	}
+	h.work.Go(fn)
+}
+
+func (h *harness) gate() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.gated = true
+}
+
+func (h *harness) release(i int) {
+	h.t.Helper()
+	h.mu.Lock()
+	if i >= len(h.held) || h.held[i] == nil {
+		h.mu.Unlock()
+		h.t.Fatalf("no held work %d of %d", i, len(h.held))
+	}
+	fn := h.held[i]
+	h.held[i] = nil
+	h.mu.Unlock()
+	fn()
+}
+
+func (h *harness) ungate() {
+	h.mu.Lock()
+	held := h.held
+	h.gated, h.held = false, nil
+	h.mu.Unlock()
+	for _, fn := range held {
+		if fn != nil {
+			h.Spawn(fn)
+		}
+	}
+}
 
 func (h *harness) SetTitle(title string) { h.titles = append(h.titles, title) }
 
@@ -231,11 +273,10 @@ func (h *harness) landed(v *Viewer) {
 
 func (h *harness) open(v *Viewer, paths ...string) {
 	h.t.Helper()
-	c, err := Open(newOpens(h.db), paths)
-	if err != nil {
+	if err := v.OpenPaths(paths); err != nil {
 		h.t.Fatal(err)
 	}
-	v.Open(c)
+	h.until("the folder listed", func() bool { return v.listing == nil })
 	h.landed(v)
 }
 

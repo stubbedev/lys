@@ -559,14 +559,127 @@ func TestOpenRefusesAPathNotAbsoluteAndClean(t *testing.T) {
 	dir := t.TempDir()
 	photo := writeFile(t, filepath.Join(dir, "b.png"), pngData(t, 2, 2))
 	writeFile(t, filepath.Join(dir, "a.png"), pngData(t, 2, 2))
-	c, err := Open(newOpens(h.db), []string{photo})
-	if err != nil || c.End() != 1 {
-		t.Fatalf("an absolute path opened as %+v, %v, want it among its folder's two pictures", c, err)
+	v := h.viewer()
+	h.open(v, photo)
+	if c := v.Files(); c.End() != 1 {
+		t.Fatalf("an absolute path opened as %+v, want it among its folder's two pictures", c)
 	}
 	for _, p := range []string{"b.png", dir + "/../" + filepath.Base(dir) + "/b.png"} {
-		c, err := Open(newOpens(h.db), []string{p})
-		if !errors.Is(err, argpaths.ErrNotAbsolute) || c.End() != 0 {
-			t.Errorf("%q opened as %+v, %v, want it alone and refused as not absolute and clean", p, c, err)
+		err := v.OpenPaths([]string{p})
+		if c := v.Files(); !errors.Is(err, argpaths.ErrNotAbsolute) || c.End() != 0 || v.listing != nil {
+			t.Errorf("%q opened as %+v, %v, listing %v, want it alone, refused as not absolute and clean and never listed", p, c, err, v.listing)
 		}
+	}
+}
+
+func names(c Collection) []string {
+	var out []string
+	for _, p := range c.Paths() {
+		out = append(out, filepath.Base(p))
+	}
+	return out
+}
+
+func TestOpeningAFileShowsItBeforeItsFolderIsListed(t *testing.T) {
+	h := newHarness(t)
+	dir := t.TempDir()
+	for _, name := range []string{"a.png", "b.png", "c.png"} {
+		writeFile(t, filepath.Join(dir, name), pngData(t, 4, 4))
+	}
+	v := h.viewer()
+	h.gate()
+	if err := v.OpenPaths([]string{filepath.Join(dir, "b.png")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(v.Files()); !slices.Equal(got, []string{"b.png"}) || v.View().Path() != filepath.Join(dir, "b.png") {
+		t.Fatalf("before its folder is listed the viewer walks %v showing %q, want b.png alone", got, v.View().Path())
+	}
+	if len(h.titles) == 0 || h.titles[len(h.titles)-1] != "b.png" {
+		t.Errorf("before its folder is listed the title is %v, want b.png", h.titles)
+	}
+	h.release(0)
+	h.drain()
+	if got := names(v.Files()); !slices.Equal(got, []string{"a.png", "b.png", "c.png"}) || current(t, v) != "b.png" || !v.previous.Enabled() || !v.next.Enabled() {
+		t.Errorf("once listed the viewer walks %v from %s, previous %v next %v, want the folder from b.png", got, current(t, v), v.previous.Enabled(), v.next.Enabled())
+	}
+}
+
+func TestAStaleFolderListingIsDropped(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	for _, name := range []string{"x.png", "y.png"} {
+		writeFile(t, filepath.Join(first, name), pngData(t, 4, 4))
+	}
+	for _, name := range []string{"p.png", "q.png", "r.png"} {
+		writeFile(t, filepath.Join(second, name), pngData(t, 4, 4))
+	}
+	for _, c := range []struct {
+		name          string
+		first, second string
+		want          string
+	}{
+		{"files", filepath.Join(first, "x.png"), filepath.Join(second, "q.png"), "q.png"},
+		{"folders", first, second, "p.png"},
+	} {
+		for _, order := range []struct {
+			name string
+			land func(h *harness)
+		}{
+			{"stale last", func(h *harness) { h.release(1); h.drain(); h.release(0); h.drain() }},
+			{"stale first", func(h *harness) { h.release(0); h.release(1); h.drain() }},
+		} {
+			t.Run(c.name+", "+order.name, func(t *testing.T) {
+				h := newHarness(t)
+				v := h.viewer()
+				h.gate()
+				for _, p := range []string{c.first, c.second} {
+					if err := v.OpenPaths([]string{p}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				order.land(h)
+				if got := names(v.Files()); !slices.Equal(got, []string{"p.png", "q.png", "r.png"}) || current(t, v) != c.want {
+					t.Errorf("the second open ends on %v at %s, want the second folder at %s", got, current(t, v), c.want)
+				}
+			})
+		}
+	}
+}
+
+func TestAListingLandingAfterItsFileLeftIsDropped(t *testing.T) {
+	h := newHarness(t)
+	dir := t.TempDir()
+	for _, name := range []string{"a.png", "b.png"} {
+		writeFile(t, filepath.Join(dir, name), pngData(t, 4, 4))
+	}
+	v := h.viewer()
+	h.gate()
+	b := filepath.Join(dir, "b.png")
+	if err := v.OpenPaths([]string{b}); err != nil {
+		t.Fatal(err)
+	}
+	h.release(0)
+	v.trashDone(b, nil, nil)
+	h.drain()
+	if got := v.Files().Paths(); len(got) != 0 {
+		t.Errorf("a listing landing after its file was trashed walks %v, want nothing", got)
+	}
+}
+
+func TestOpeningACollectionDropsAPendingListing(t *testing.T) {
+	h := newHarness(t)
+	dir := t.TempDir()
+	for _, name := range []string{"a.png", "b.png"} {
+		writeFile(t, filepath.Join(dir, name), pngData(t, 4, 4))
+	}
+	v := h.viewer()
+	h.gate()
+	if err := v.OpenPaths([]string{filepath.Join(dir, "a.png")}); err != nil {
+		t.Fatal(err)
+	}
+	v.Open(Files(filepath.Join(dir, "a.png")))
+	h.release(0)
+	h.drain()
+	if got := names(v.Files()); !slices.Equal(got, []string{"a.png"}) {
+		t.Errorf("a collection opened over a pending listing walks %v, want a.png alone", got)
 	}
 }

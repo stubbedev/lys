@@ -83,13 +83,10 @@ func Run(paths []string) error {
 	}
 	stop := theme.Follow(svc.Subscribe, application.Invoke)
 	defer stop()
-	opens := newOpens(db)
 	show := func(paths []string) {
-		c, err := Open(opens, paths)
-		if err != nil {
+		if err := v.OpenPaths(paths); err != nil {
 			log.Printf("viewer: %v", err)
 		}
-		v.Open(c)
 	}
 	show(paths)
 	if ins != nil {

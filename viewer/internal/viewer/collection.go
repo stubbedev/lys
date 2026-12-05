@@ -66,47 +66,52 @@ func (c Collection) With(path string, at int) Collection {
 	return Collection{paths: slices.Insert(slices.Clone(c.paths), at, path), at: at}
 }
 
-func Open(o opens, paths []string) (Collection, error) {
+type listing struct {
+	dir    string
+	opened string
+}
+
+func opening(paths []string) (Collection, *listing, error) {
 	if len(paths) != 1 {
-		return Files(paths...), nil
+		return Files(paths...), nil, nil
 	}
 	path, err := argpaths.Checked(paths[0])
 	if err != nil {
-		return Files(paths[0]), err
+		return Files(paths[0]), nil, err
 	}
 	st, err := os.Stat(path) //nolint:gosec // the file the user asks to view, any path by design
 	switch {
-	case err == nil && st.IsDir():
-		return listFolder(o, path, "")
 	case err != nil:
-		return Files(path), fmt.Errorf("open %s: %w", path, err)
+		return Files(path), nil, fmt.Errorf("open %s: %w", path, err)
+	case st.IsDir():
+		return Collection{}, &listing{dir: path}, nil
 	}
-	return listFolder(o, filepath.Dir(path), path)
+	return Files(path), &listing{dir: filepath.Dir(path), opened: path}, nil
 }
 
-func listFolder(o opens, dir, opened string) (Collection, error) {
-	entries, err := os.ReadDir(dir)
+func (l *listing) collect(o opens) (Collection, error) {
+	entries, err := os.ReadDir(l.dir)
 	if err != nil {
-		if opened == "" {
-			return Collection{}, fmt.Errorf("list the files of %s: %w", dir, err)
+		if l.opened == "" {
+			return Collection{}, fmt.Errorf("list the files of %s: %w", l.dir, err)
 		}
-		return Files(opened), fmt.Errorf("list the files beside %s: %w", opened, err)
+		return Collection{}, fmt.Errorf("list the files beside %s: %w", l.opened, err)
 	}
 	files := make([]filebrowser.Entry, 0, len(entries))
 	for _, e := range entries {
-		path := filepath.Join(dir, e.Name())
-		if path == opened || !e.IsDir() && !strings.HasPrefix(e.Name(), ".") && o.name(path) {
+		path := filepath.Join(l.dir, e.Name())
+		if path == l.opened || !e.IsDir() && !strings.HasPrefix(e.Name(), ".") && o.name(path) {
 			files = append(files, filebrowser.Entry{Path: path})
 		}
 	}
-	if opened != "" && !slices.ContainsFunc(files, func(e filebrowser.Entry) bool { return e.Path == opened }) {
-		return Files(opened), errors.New("list the files beside " + opened + ": it is not in its folder")
+	if l.opened != "" && !slices.ContainsFunc(files, func(e filebrowser.Entry) bool { return e.Path == l.opened }) {
+		return Collection{}, errors.New("list the files beside " + l.opened + ": it is not in its folder")
 	}
 	filebrowser.SortByName(files)
 	c := Collection{paths: make([]string, len(files))}
 	for i, e := range files {
 		c.paths[i] = e.Path
-		if e.Path == opened {
+		if e.Path == l.opened {
 			c.at = i
 		}
 	}

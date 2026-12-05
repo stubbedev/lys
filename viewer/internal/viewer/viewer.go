@@ -81,6 +81,7 @@ type Viewer struct {
 	copy        *widget.Button
 	trash       *widget.Button
 	files       Collection
+	listing     *listing
 	trashed     []trashed
 	trashing    map[string]bool
 	fullscreen  bool
@@ -151,7 +152,39 @@ func (v *Viewer) Files() Collection { return v.files }
 
 func (v *Viewer) Open(c Collection) {
 	v.files = c
+	v.listing = nil
 	v.trashed = nil
+	v.show()
+}
+
+func (v *Viewer) OpenPaths(paths []string) error {
+	c, l, err := opening(paths)
+	v.Open(c)
+	if l == nil {
+		return err
+	}
+	v.listing = l
+	o := v.opens
+	v.host.Spawn(func() {
+		listed, err := l.collect(o)
+		v.host.Invoke(func() { v.listed(l, listed, err) })
+	})
+	return err
+}
+
+func (v *Viewer) listed(l *listing, c Collection, err error) {
+	if l != v.listing {
+		return
+	}
+	v.listing = nil
+	if err != nil {
+		log.Printf("viewer: %v", err)
+		return
+	}
+	if path, _ := v.files.Current(); path != l.opened {
+		return
+	}
+	v.files = c
 	v.show()
 }
 
