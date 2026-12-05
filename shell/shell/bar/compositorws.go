@@ -1,8 +1,6 @@
 package bar
 
 import (
-	"strings"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 
@@ -21,27 +19,19 @@ type cwsWindow struct {
 	order        [2]int
 }
 
-// cwsShownWindows is windows as the strip shows them, each with the app
-// icon cfg resolves for it when the strip shows app icons.
-func cwsShownWindows(windows []cwsWindow, cfg config.CompositorWorkspacesConfig) []barview.WorkspaceWindow {
+// shownWindows is windows as the strip shows them, each with the app
+// icon the view resolves for it when the strip shows app icons.
+func (m *cwsView) shownWindows(windows []cwsWindow) []barview.WorkspaceWindow {
 	out := make([]barview.WorkspaceWindow, len(windows))
 	for i, w := range windows {
 		out[i] = barview.WorkspaceWindow{ID: w.id, Workspace: w.workspace, HasWorkspace: w.hasWorkspace, Urgent: w.urgent, Order: w.order}
-		if cfg.AppIconsShow {
-			out[i].Icon = appicons.Resolve(w.app, cfg.AppIconMap, cfg.AppIconsFallback)
+		if m.cfg.AppIconsShow {
+			out[i].Icon = m.icons.Resolve(w.app)
 		}
 	}
 	return out
 }
 
 func cwsFollowsTitles(cfg config.CompositorWorkspacesConfig) bool {
-	if !cfg.AppIconsShow {
-		return false
-	}
-	for key := range cfg.AppIconMap {
-		if strings.HasPrefix(key, "title:") {
-			return true
-		}
-	}
-	return false
+	return cfg.AppIconsShow && appicons.HasTitlePatterns(cfg.AppIconMap)
 }

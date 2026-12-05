@@ -13,7 +13,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/glob"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -144,41 +143,10 @@ func hyprNavigate(current, direction, total int) int {
 	return current - 1
 }
 
-// hyprResolveIcon resolves a window's icon: user
-// patterns (title:, class:, or bare class) in key order, then the
-// default table against the class, case-folded.
-func hyprResolveIcon(class, title string, userMap map[string]string, fallback string) string {
-	keys := make([]string, 0, len(userMap))
-	for key := range userMap {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		var match bool
-		switch {
-		case strings.HasPrefix(key, "title:"):
-			match = glob.Fold(title, strings.ToLower(strings.TrimPrefix(key, "title:")))
-		case strings.HasPrefix(key, "class:"):
-			match = glob.Fold(class, strings.ToLower(strings.TrimPrefix(key, "class:")))
-		default:
-			match = glob.Fold(class, strings.ToLower(key))
-		}
-		if match {
-			return userMap[key]
-		}
-	}
-	for _, entry := range appicons.Default {
-		if glob.Fold(class, strings.ToLower(entry.Pattern)) {
-			return entry.Icon
-		}
-	}
-	return fallback
-}
-
 // hyprWorkspaceIcons is one icon per client on
 // the workspace, or per case-folded class under dedupe (the first
 // client of a class picks the icon).
-func hyprWorkspaceIcons(id int, clients []hyprland.Client, cfg config.CompositorWorkspacesConfig, urgent map[string]bool) []barview.WorkspaceAppIcon {
+func hyprWorkspaceIcons(id int, clients []hyprland.Client, cfg config.CompositorWorkspacesConfig, icons *appicons.Resolver, urgent map[string]bool) []barview.WorkspaceAppIcon {
 	var out []barview.WorkspaceAppIcon
 	seen := map[string]int{}
 	for i, c := range clients {
@@ -195,13 +163,27 @@ func hyprWorkspaceIcons(id int, clients []hyprland.Client, cfg config.Compositor
 			seen[key] = len(out)
 		}
 		out = append(out, barview.WorkspaceAppIcon{
-			Name:      hyprResolveIcon(c.Class, c.Title, cfg.AppIconMap, cfg.AppIconsFallback),
+			Name:      icons.Resolve(hyprAppWindow(c)),
 			WindowIDs: []uint64{uint64(i)},
 			Urgent:    urgent[c.Address],
 		})
 	}
 	return out
 }
+
+func hyprAppWindow(c hyprland.Client) appicons.Window {
+	return appicons.Window{AppID: c.Class, HasAppID: c.Class != "", Title: c.Title, HasTitle: c.Title != ""}
+}
+
+// hyprSync is the pass an event leaves due: none, the buttons over the
+// current filter, or the filter and then the buttons.
+type hyprSync uint8
+
+const (
+	hyprSyncNone hyprSync = iota
+	hyprSyncRender
+	hyprSyncRebuild
+)
 
 // hyprlandWorkspaces is the component's state over a cached compositor
 // snapshot.
@@ -371,8 +353,20 @@ func (m *hyprlandWorkspaces) apply(s hyprSnapshot) {
 		m.rebuild()
 		return
 	}
+	due := hyprSyncNone
 	for _, ev := range events {
-		m.handle(ev)
+		due = max(due, m.handle(ev))
+	}
+	m.sync(due)
+}
+
+func (m *hyprlandWorkspaces) sync(due hyprSync) {
+	switch due {
+	case hyprSyncRebuild:
+		m.rebuild()
+	case hyprSyncRender:
+		m.render()
+	case hyprSyncNone:
 	}
 }
 
@@ -488,7 +482,7 @@ func (m *hyprlandWorkspaces) render() {
 		}
 		model.Label, model.HasLabel = numbering.Label(ws.id, ws.name), true
 		if m.cfg.AppIconsShow {
-			model.AppIcons = hyprWorkspaceIcons(ws.id, m.clients, m.cfg, urgentAddrs)
+			model.AppIcons = hyprWorkspaceIcons(ws.id, m.clients, m.cfg, m.icons, urgentAddrs)
 		}
 		// With urgent addresses and icons to carry them
 		// the icons pulse and the button does not; otherwise the button
@@ -613,15 +607,14 @@ func (m *hyprlandWorkspaces) applyActiveChange(id int, tracked bool) bool {
 	return m.applyWorkspaceEvent()
 }
 
-// syncAfterActiveChange follows an active change: a placeholder set
-// may change with the active id, so min-workspace-count
+// syncAfterActiveChange is the pass an active change needs: a
+// placeholder set may change with the active id, so min-workspace-count
 // re-filters; otherwise only the states move.
-func (m *hyprlandWorkspaces) syncAfterActiveChange() {
+func (m *hyprlandWorkspaces) syncAfterActiveChange() hyprSync {
 	if int(m.hcfg.MinWorkspaceCount) > 0 {
-		m.rebuild()
-		return
+		return hyprSyncRebuild
 	}
-	m.render()
+	return hyprSyncRender
 }
 
 // relevant reports whether an event needs handling, so the frequent
@@ -657,55 +650,54 @@ func (m *hyprlandWorkspaces) worthPosting(ev hyprland.Event) bool {
 	return false
 }
 
-// handle applies the watched events, on a fresh snapshot.
-func (m *hyprlandWorkspaces) handle(ev hyprland.Event) {
+// handle applies a watched event to the state, on a fresh snapshot, and
+// says which pass it leaves due.
+func (m *hyprlandWorkspaces) handle(ev hyprland.Event) hyprSync {
 	switch ev.Kind {
 	case hyprland.EventWorkspaceV2:
-		tracked := m.trackActive()
-		if !m.applyActiveChange(ev.ID, tracked) {
+		if !m.applyActiveChange(ev.ID, m.trackActive()) {
 			if !m.cfg.MonitorSpecific && m.hcfg.HighlightActiveOnOtherMonitor {
-				m.rebuild()
+				return hyprSyncRebuild
 			}
-			return
+			return hyprSyncNone
 		}
 		m.clearUrgentFor(ev.ID)
 		m.stopBlinkIfNoUrgent()
 		delete(m.activeAny, m.activeID)
 		m.activeAny[ev.ID] = true
 		m.activeID = ev.ID
-		m.syncAfterActiveChange()
+		return m.syncAfterActiveChange()
 	case hyprland.EventFocusedMonV2:
 		m.focusedMonitor = ev.Name
-		if !m.trackActive() || m.ctx.Connector == "" || m.ctx.Connector == ev.Name {
-			m.clearUrgentFor(ev.ID)
-			m.stopBlinkIfNoUrgent()
-			m.activeID = ev.ID
-			m.syncAfterActiveChange()
+		if m.trackActive() && m.ctx.Connector != "" && m.ctx.Connector != ev.Name {
+			return hyprSyncNone
 		}
+		m.clearUrgentFor(ev.ID)
+		m.stopBlinkIfNoUrgent()
+		m.activeID = ev.ID
+		return m.syncAfterActiveChange()
 	case hyprland.EventCreateWspcV2, hyprland.EventDestroyWspcV2, hyprland.EventMoveWorkspaceV2,
 		hyprland.EventRenameWorkspace, hyprland.EventActiveSpecialV2,
-		hyprland.EventMonitorAddedV2, hyprland.EventMonitorRemovedV2:
-		m.rebuild()
+		hyprland.EventMonitorAddedV2, hyprland.EventMonitorRemovedV2,
+		hyprland.EventConfigReloaded, hyprland.EventWindowTitleV2:
+		return hyprSyncRebuild
 	case hyprland.EventOpenWindow, hyprland.EventCloseWindow, hyprland.EventMoveWindow, hyprland.EventMoveWindowV2:
 		m.pruneUrgent()
 		m.stopBlinkIfNoUrgent()
-		m.rebuild()
+		return hyprSyncRebuild
 	case hyprland.EventUrgent:
 		wasEmpty := len(m.urgent) == 0
 		m.urgent[ev.Address] = true
 		if wasEmpty {
 			m.startBlink()
 		}
-		m.render()
+		return hyprSyncRender
 	case hyprland.EventActiveWindowV2:
 		delete(m.urgent, ev.Address)
 		m.stopBlinkIfNoUrgent()
-		m.render()
-	case hyprland.EventConfigReloaded:
-		m.rebuild()
-	case hyprland.EventWindowTitleV2:
-		m.rebuild()
+		return hyprSyncRender
 	}
+	return hyprSyncNone
 }
 
 func (m *hyprlandWorkspaces) switchAction(id int) (hyprland.Action, error) {

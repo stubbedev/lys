@@ -21,6 +21,8 @@ import (
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/shell/internal/appicons"
 )
 
 func occupiedHypr(id int, monitor string) hyprland.Workspace {
@@ -155,22 +157,25 @@ func TestHyprClassesAndStates(t *testing.T) {
 	}
 }
 
-func TestHyprResolveIcon(t *testing.T) {
-	user := map[string]string{"title:*youtube*": "yt", "class:Steam": "steam", "foot": "term"}
-	if got := hyprResolveIcon("firefox", "Music - YouTube", user, "fb"); got != "yt" {
-		t.Errorf("title = %q", got)
-	}
-	if got := hyprResolveIcon("steam", "", user, "fb"); got != "steam" {
-		t.Errorf("class: prefix, case-folded = %q", got)
-	}
-	if got := hyprResolveIcon("Foot", "", user, "fb"); got != "term" {
-		t.Errorf("bare pattern = %q", got)
-	}
-	if got := hyprResolveIcon("Firefox", "", nil, "fb"); got != "si-firefox-symbolic" {
-		t.Errorf("default table (case-insensitive here) = %q", got)
-	}
-	if got := hyprResolveIcon("zz-none", "", nil, "fb"); got != "fb" {
-		t.Errorf("fallback = %q", got)
+func TestHyprIconsFollowTheSharedRule(t *testing.T) {
+	user := map[string]string{"title:*YouTube*": "yt", "app:steam": "steam", "foot": "term"}
+	icons := appicons.NewResolver(user, "fb")
+	for _, tc := range []struct {
+		class, title, want string
+	}{
+		{"firefox", "Music - YouTube", "yt"},
+		{"steam", "", "steam"},
+		{"foot", "", "term"},
+		{"firefox", "", "si-firefox-symbolic"},
+		{"zz-none", "", "fb"},
+		{"Foot", "", "fb"},
+		{"Firefox", "", "fb"},
+		{"", "", "fb"},
+	} {
+		c := hyprland.Client{Class: tc.class, Title: tc.title}
+		if got := icons.Resolve(hyprAppWindow(c)); got != tc.want {
+			t.Errorf("class %q title %q = %q, want %q", tc.class, tc.title, got, tc.want)
+		}
 	}
 }
 
@@ -186,12 +191,12 @@ func TestHyprWorkspaceIconsDedupeByClass(t *testing.T) {
 	}
 	clients[3].Workspace.ID = 2
 	cfg := config.DefaultsWorkspaces().View(compositor.Hyprland)
-	icons := hyprWorkspaceIcons(1, clients, cfg, map[string]bool{"b": true})
+	icons := hyprWorkspaceIcons(1, clients, cfg, appicons.NewResolver(nil, "fb"), map[string]bool{"b": true})
 	if len(icons) != 2 || len(icons[0].WindowIDs) != 2 || !icons[0].Urgent || icons[1].Urgent {
 		t.Fatalf("deduped = %+v", icons)
 	}
 	cfg.AppIconsDedupe = false
-	if icons := hyprWorkspaceIcons(1, clients, cfg, nil); len(icons) != 3 {
+	if icons := hyprWorkspaceIcons(1, clients, cfg, appicons.NewResolver(nil, "fb"), nil); len(icons) != 3 {
 		t.Fatalf("no dedupe = %+v", icons)
 	}
 }
@@ -600,7 +605,7 @@ func TestHyprlandIgnoredEventsCostNoQuery(t *testing.T) {
 		if m.relevant(ev) {
 			t.Errorf("%s is relevant without a reason", ev.Kind)
 		}
-		m.handle(ev)
+		m.sync(m.handle(ev))
 	}
 	if len(m.models) != before {
 		t.Error("an ignored event rebuilt the row")
@@ -626,7 +631,7 @@ func handleNow(t *testing.T, m *hyprlandWorkspaces, ev hyprland.Event) {
 		t.Fatal(err)
 	}
 	m.take(s)
-	m.handle(ev)
+	m.sync(m.handle(ev))
 }
 
 // A click reads the module's state on the loop and dispatches off it: what
@@ -645,5 +650,96 @@ func TestHyprlandActionsResolveWhenMade(t *testing.T) {
 	m.workspaces = []hyprland.Workspace{{ID: -7, Name: "special:late"}}
 	if err := unresolved(t.Context()); err == nil || !strings.Contains(err.Error(), "no resolvable selector") {
 		t.Errorf("a workspace unknown at the click ran with %v, want the selector error", err)
+	}
+}
+
+func hyprBusyClients(n, workspaces int) []hyprland.Client {
+	classes := []string{"kitty", "firefox", "org.gnome.Nautilus", "code", "zz-unknown", "Slack"}
+	out := make([]hyprland.Client, n)
+	for i := range out {
+		out[i] = hyprland.Client{Address: fmt.Sprintf("0x%x", i), Class: classes[i%len(classes)], Title: fmt.Sprintf("window %d", i)}
+		out[i].Workspace.ID = 1 + i%workspaces
+	}
+	return out
+}
+
+func hyprBusyModule(t *testing.T) *hyprlandWorkspaces {
+	t.Helper()
+	_, m := newTestHypr(t, func(c *config.Config) {
+		c.Workspaces.AppIconsShow = true
+		c.Workspaces.AppIconsDedupe = false
+		c.Workspaces.MonitorSpecific = false
+		c.Workspaces.AppIconMap = map[string]string{"title:*vim*": "vim", "app:*kitty*": "cat"}
+	})
+	const workspaces = 10
+	m.workspaces = make([]hyprland.Workspace, workspaces)
+	for i := range m.workspaces {
+		m.workspaces[i] = occupiedHypr(i+1, "DP-1")
+	}
+	m.clients = hyprBusyClients(30, workspaces)
+	return m
+}
+
+func TestHyprlandRenderAllocationsStayFlat(t *testing.T) {
+	m := hyprBusyModule(t)
+	m.rebuild()
+	if got := len(m.models); got != 10 {
+		t.Fatalf("rendered %d workspaces, want 10", got)
+	}
+	if icons := m.models[0].AppIcons; len(icons) != 3 || icons[0].Name != "cat" {
+		t.Fatalf("workspace 1 icons = %+v", icons)
+	}
+	const limit = 400
+	if allocs := testing.AllocsPerRun(20, m.render); allocs > limit {
+		t.Errorf("a render of 30 clients on 10 workspaces allocates %v times, want at most %d", allocs, limit)
+	}
+}
+
+func TestHyprlandApplyRendersOncePerBatch(t *testing.T) {
+	m := hyprBusyModule(t)
+	s := hyprSnapshot{workspaces: m.workspaces, monitors: m.monitors, clients: m.clients}
+	single := testing.AllocsPerRun(20, func() {
+		m.pending = []hyprland.Event{{Kind: hyprland.EventOpenWindow}}
+		m.apply(s)
+	})
+	batch := testing.AllocsPerRun(20, func() {
+		m.pending = []hyprland.Event{
+			{Kind: hyprland.EventOpenWindow},
+			{Kind: hyprland.EventMoveWindowV2},
+			{Kind: hyprland.EventCreateWspcV2},
+			{Kind: hyprland.EventWindowTitleV2},
+			{Kind: hyprland.EventCloseWindow},
+		}
+		m.apply(s)
+	})
+	if batch > single*1.5 {
+		t.Errorf("five events in one batch allocate %v times, one event %v: the batch rendered more than once", batch, single)
+	}
+	none := testing.AllocsPerRun(20, func() {
+		m.pending = []hyprland.Event{{Kind: hyprland.EventFocusedMonV2, Name: "DP-2", ID: 3}}
+		m.cfg.MonitorSpecific = true
+		m.apply(s)
+		m.cfg.MonitorSpecific = false
+	})
+	if none*4 > single {
+		t.Errorf("an event for another monitor allocates %v times against a render's %v: it rendered", none, single)
+	}
+}
+
+func TestHyprlandUrgentThenActiveInOneBatchEndsUnblinked(t *testing.T) {
+	_, m := newTestHypr(t, nil)
+	s, err := m.read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.pending = []hyprland.Event{{Kind: hyprland.EventUrgent, Address: "bb"}, {Kind: hyprland.EventActiveWindowV2, Address: "bb"}}
+	m.apply(s)
+	if len(m.urgent) != 0 || m.blinkStop != nil || m.blinkOn || slices.Contains(m.models[1].Classes, "urgent") {
+		t.Errorf("urgent then focused in one batch left urgency %v, blink %v, classes %v", m.urgent, m.blinkOn, m.models[1].Classes)
+	}
+	m.pending = []hyprland.Event{{Kind: hyprland.EventUrgent, Address: "bb"}}
+	m.apply(s)
+	if !m.blinkOn || !slices.Contains(m.models[1].Classes, "urgent") {
+		t.Errorf("an urgent window alone did not pulse: classes %v", m.models[1].Classes)
 	}
 }

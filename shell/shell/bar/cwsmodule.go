@@ -15,6 +15,8 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/shell/internal/appicons"
 )
 
 // cwsBlinkInterval is the urgent pulse half-period.
@@ -58,6 +60,7 @@ type cwsView struct {
 	otherMonitor *config.ColorValue
 	preview      *windowPreview
 	previewOf    func(ws barview.Workspace) []previewWindow
+	icons        *appicons.Resolver
 }
 
 // cwsModule is the sway/niri/mango workspaces component: the container,
@@ -136,7 +139,7 @@ func (m *cwsModule) read(context.Context) (cwsSnapshot, error) {
 // apply takes a snapshot on the loop and rebuilds.
 func (m *cwsModule) apply(s cwsSnapshot) {
 	m.workspaces, m.windows = s.workspaces, s.windows
-	m.shown = cwsShownWindows(s.windows, m.cfg)
+	m.shown = m.shownWindows(s.windows)
 	m.rebuild()
 	m.syncBlink()
 	if f, ok := m.backend.(cwsTitleFilter); ok {

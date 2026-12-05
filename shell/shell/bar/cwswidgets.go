@@ -5,6 +5,7 @@ import (
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
+	"github.com/stubbedev/lys/shell/internal/appicons"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
 
@@ -13,6 +14,7 @@ import (
 // and the wheel bind on each segment, and, with window previews on, a
 // rest on one previews the windows previewOf lists.
 func newCwsRow(m *cwsView, previewOf func(ws barview.Workspace) []previewWindow) {
+	m.icons = appicons.NewResolver(m.cfg.AppIconMap, m.cfg.AppIconsFallback)
 	m.strip = barview.NewWorkspaceStrip(m.ctx.Config, m.cfg, m.kind, m.otherMonitor, cwsBoldFace(m.ctx), barview.WorkspaceHandlers{
 		Select:  func(i int) { m.dispatchClick(m.cfg.Click.LeftClick, m.strip.Shown()[i].WS) },
 		Pointer: m.pointer,
