@@ -164,20 +164,31 @@ func TestAWgQuickFileFillsTheWireGuardForm(t *testing.T) {
 	if pickers.fileFn == nil {
 		t.Fatal("Import asked the file chooser nothing")
 	}
-	pickers.fileFn(write("notes.conf", "hello"))
+	release := holdAsync(k)
+	pick := func(path string) {
+		pickers.fileFn(path)
+		release()
+	}
+	pickers.fileFn(conf)
+	if form.name.Text() != "" {
+		t.Fatalf("the form took %q before the file was read off the loop", form.name.Text())
+	}
+	release()
+	form.name.SetText("")
+	pick(write("notes.conf", "hello"))
 	if form.problem.Text() != i18n.T("dropdown-network-vpn-import-failed") || form.name.Text() != "" {
 		t.Errorf("a file that is no wg-quick config says %q, names %q", form.problem.Text(), form.name.Text())
 	}
-	pickers.fileFn(filepath.Join(dir, "gone.conf"))
+	pick(filepath.Join(dir, "gone.conf"))
 	if form.problem.Text() != locale.T().Get("settings-network-vpn-import-unreadable") || !strings.Contains(form.problem.detail.Text(), "gone.conf") || form.problem.detail.Visible() {
 		t.Errorf("a missing file says %q over %q", form.problem.Text(), form.problem.detail.Text())
 	}
-	pickers.fileFn(conf)
+	pick(conf)
 	if form.problem.Visible() || form.name.Text() != "office" || formEntry(t, form, "peer-endpoint").entry.Text() != "vpn.example.com:51820" || formEntry(t, form, "private-key").entry.Text() != pair.Private {
 		t.Errorf("the import left problem %q, name %q", form.problem.Text(), form.name.Text())
 	}
 	form.name.SetText("Mine")
-	pickers.fileFn(conf)
+	pick(conf)
 	if form.name.Text() != "Mine" {
 		t.Errorf("an import renamed a typed name to %q", form.name.Text())
 	}

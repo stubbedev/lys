@@ -294,8 +294,21 @@ func (f *vpnForm) importFile() {
 	f.p.k.pickers.openFile(f.imported)
 }
 
+type wgQuickRead struct {
+	values map[string]string
+	err    error
+}
+
+// imported reads the wg-quick file at path off the loop into the form.
 func (f *vpnForm) imported(path string) {
-	values, err := network.ReadWgQuick(path)
+	async(f.p.k, func() wgQuickRead {
+		values, err := network.ReadWgQuick(path)
+		return wgQuickRead{values, err}
+	}, f.fill)
+}
+
+func (f *vpnForm) fill(r wgQuickRead) {
+	values, err := r.values, r.err
 	switch {
 	case errors.Is(err, network.ErrNotWgQuick):
 		f.problem.Error(i18n.T("dropdown-network-vpn-import-failed"), nil, nil)

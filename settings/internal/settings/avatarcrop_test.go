@@ -102,7 +102,7 @@ func TestDraggingThePictureMovesTheCropTheOtherWayUpToItsEdge(t *testing.T) {
 
 func TestTheCropperDrawsTheCropAndFollowsDragsAndKeys(t *testing.T) {
 	var seen []avatarCrop
-	c := newAvatarCropper(halves(4000, 2000), func(crop avatarCrop) { seen = append(seen, crop) })
+	c := newAvatarCropper(workingCopy(halves(4000, 2000)), func(crop avatarCrop) { seen = append(seen, crop) })
 	if b := c.work.Bounds(); min(b.Dx(), b.Dy()) != avatarWorkSide {
 		t.Fatalf("the working copy is %v, want its short side %d", b, avatarWorkSide)
 	}
@@ -181,17 +181,88 @@ func TestAPictureFromAFileIsCroppedInADialogAndSetOnApply(t *testing.T) {
 	}
 }
 
-func TestAFileThatIsNoPictureSaysSoAndOpensNoCrop(t *testing.T) {
+// holdLoop queues what the kit hands back to its loop until the
+// returned drain runs it.
+func holdLoop(k *kit) (drain func()) {
+	var queued []func()
+	k.invoke = func(fn func()) { queued = append(queued, fn) }
+	return func() {
+		for len(queued) > 0 {
+			fn := queued[0]
+			queued = queued[1:]
+			fn()
+		}
+	}
+}
+
+func TestAFileThatIsNoPictureSaysSoOnTheLoopAndOpensNoCrop(t *testing.T) {
 	k := testKit(t, "")
 	pickers := &fakePickers{}
 	k.pickers = pickers
 	p := &usersPanel{Box: gapBox(widget.Column), k: k}
 	p.problem = k.inlineState()
+	release := holdAsync(k)
+	drain := holdLoop(k)
 	broken := filepath.Join(t.TempDir(), "notes.png")
 	put(t, broken, "not a picture")
 	p.cropFile(broken)
+	release()
+	if p.problem.Visible() {
+		t.Fatal("the unreadable file was reported off the loop")
+	}
+	drain()
 	if len(pickers.dialogs) != 0 || !p.problem.Visible() || !strings.Contains(p.problem.Text(), broken) {
 		t.Fatalf("a broken file opened %d dialogs and says %q", len(pickers.dialogs), p.problem.Text())
+	}
+}
+
+// A picture file is decoded and scaled to its working copy off the
+// loop: the crop dialog opens only once that work lands.
+func TestAPictureFileIsDecodedOffTheLoop(t *testing.T) {
+	k := testKit(t, "")
+	pickers := &fakePickers{}
+	k.pickers = pickers
+	p := &usersPanel{Box: gapBox(widget.Column), k: k}
+	p.problem = k.inlineState()
+	release := holdAsync(k)
+	p.cropFile(avatarFile(t))
+	if len(pickers.dialogs) != 0 {
+		t.Fatal("the crop dialog opened before the picture was decoded")
+	}
+	release()
+	if len(pickers.dialogs) != 1 {
+		t.Fatalf("%d dialogs once the picture was decoded, want the crop dialog", len(pickers.dialogs))
+	}
+	if _, ok := pickers.dialogs[0].Focus.(*avatarCropper); !ok {
+		t.Errorf("the dialog focuses %T, want the cropper", pickers.dialogs[0].Focus)
+	}
+}
+
+// The picture dialog takes its stock pictures from work off the loop,
+// as thumbnails no larger than twice the size it draws them.
+func TestThePictureDialogOpensOnceTheStockPicturesAreDecoded(t *testing.T) {
+	k := testKit(t, "")
+	pickers := &fakePickers{}
+	k.pickers = pickers
+	p := &usersPanel{Box: gapBox(widget.Column), k: k}
+	p.problem = k.inlineState()
+	release := holdAsync(k)
+	p.openAvatarDialog()
+	if len(pickers.dialogs) != 0 {
+		t.Fatal("the picture dialog opened before the stock pictures were decoded")
+	}
+	release()
+	if len(pickers.dialogs) != 1 {
+		t.Fatalf("%d dialogs once the stock pictures were decoded, want the picture dialog", len(pickers.dialogs))
+	}
+	faces := treetest.All[*widget.Avatar](pickers.dialogs[0].Content)
+	if len(faces) == 0 {
+		t.Fatal("the picture dialog offers no stock pictures")
+	}
+	for _, a := range stockAvatarThumbs().avatars {
+		if b := a.thumb.Bounds(); max(b.Dx(), b.Dy()) > 2*avatarThumb {
+			t.Errorf("the %s thumbnail is %v, want at most %d a side", a.name(), b, 2*avatarThumb)
+		}
 	}
 }
 

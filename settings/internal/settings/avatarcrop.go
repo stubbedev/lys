@@ -71,10 +71,16 @@ func (c avatarCrop) zoomed(steps int) avatarCrop {
 // workingCopy is src no larger than the crop needs to draw sharply, as
 // RGBA so a crop is a sub-image rather than a copy.
 func workingCopy(src image.Image) *image.RGBA {
+	return shrunk(src, avatarWorkSide, xdraw.ApproxBiLinear)
+}
+
+// shrunk is src scaled by s down to a short side of side pixels, or
+// copied as it is when already no larger.
+func shrunk(src image.Image, side int, s xdraw.Scaler) *image.RGBA {
 	b := src.Bounds()
-	scale := min(1, float64(avatarWorkSide)/float64(min(b.Dx(), b.Dy())))
+	scale := min(1, float64(side)/float64(min(b.Dx(), b.Dy())))
 	out := image.NewRGBA(image.Rect(0, 0, max(1, int(float64(b.Dx())*scale)), max(1, int(float64(b.Dy())*scale))))
-	xdraw.ApproxBiLinear.Scale(out, out.Bounds(), src, b, xdraw.Src, nil)
+	s.Scale(out, out.Bounds(), src, b, xdraw.Src, nil)
 	return out
 }
 
@@ -90,8 +96,8 @@ type avatarCropper struct {
 	onChange func(avatarCrop)
 }
 
-func newAvatarCropper(src image.Image, onChange func(avatarCrop)) *avatarCropper {
-	c := &avatarCropper{Base: widget.NewBase(), work: workingCopy(src), crop: avatarCrop{zoom: avatarZoomMin}, onChange: onChange}
+func newAvatarCropper(work *image.RGBA, onChange func(avatarCrop)) *avatarCropper {
+	c := &avatarCropper{Base: widget.NewBase(), work: work, crop: avatarCrop{zoom: avatarZoomMin}, onChange: onChange}
 	c.SetOnScroll(func(e widget.ScrollEvent) bool {
 		c.set(c.crop.zoomed(-e.DY))
 		return true

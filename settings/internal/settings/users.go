@@ -13,6 +13,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -27,6 +28,7 @@ import (
 	secrets "github.com/stubbedev/lys/secrets/control"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
+	xdraw "golang.org/x/image/draw"
 
 	"github.com/stubbedev/lys/settings/internal/accounts"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -191,6 +193,7 @@ func usersFooter(k *kit) widget.Widget {
 	p.admin.SetVisible(false)
 	p.Append(p.admin, false)
 	p.load()
+	p.warmStockAvatars()
 	return p
 }
 
@@ -373,53 +376,81 @@ func (p *usersPanel) say(summary string, err error) {
 	p.problem.Error(summary, err, nil)
 }
 
-// stockAvatar is a picture lys-settings ships to choose as the avatar.
+// stockAvatar is a picture lys-settings ships to choose as the avatar,
+// with the thumbnail the picture dialog offers it by.
 type stockAvatar struct {
-	name string
-	img  image.Image
+	file  string
+	thumb image.Image
 }
 
-func stockAvatarImages() ([]stockAvatar, error) {
+func (a stockAvatar) name() string { return strings.TrimSuffix(a.file, ".png") }
+
+// picture is the stock picture at full size, decoded when chosen.
+func (a stockAvatar) picture() (image.Image, error) {
+	data, err := stockAvatars.ReadFile("avatars/" + a.file)
+	if err != nil {
+		return nil, fmt.Errorf("read the stock avatar %s: %w", a.file, err)
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, fmt.Errorf("decode the stock avatar %s: %w", a.file, err)
+	}
+	return img, nil
+}
+
+type stockAvatarSet struct {
+	avatars []stockAvatar
+	err     error
+}
+
+// stockAvatarThumbs decodes the stock pictures once, off the loop,
+// into thumbnails sharp at twice the size the dialog draws them.
+var stockAvatarThumbs = sync.OnceValue(func() stockAvatarSet {
 	entries, err := stockAvatars.ReadDir("avatars")
 	if err != nil {
-		return nil, fmt.Errorf("list the stock avatars: %w", err)
+		return stockAvatarSet{err: fmt.Errorf("list the stock avatars: %w", err)}
 	}
 	out := make([]stockAvatar, 0, len(entries))
 	for _, e := range entries {
-		data, err := stockAvatars.ReadFile("avatars/" + e.Name())
+		a := stockAvatar{file: e.Name()}
+		img, err := a.picture()
 		if err != nil {
-			return nil, fmt.Errorf("read the stock avatar %s: %w", e.Name(), err)
+			return stockAvatarSet{err: err}
 		}
-		img, err := png.Decode(bytes.NewReader(data))
-		if err != nil {
-			return nil, fmt.Errorf("decode the stock avatar %s: %w", e.Name(), err)
-		}
-		out = append(out, stockAvatar{strings.TrimSuffix(e.Name(), ".png"), img})
+		a.thumb = shrunk(img, 2*avatarThumb, xdraw.CatmullRom)
+		out = append(out, a)
 	}
-	return out, nil
-}
+	return stockAvatarSet{avatars: out}
+})
+
+// warmStockAvatars decodes the stock pictures before the dialog asks.
+func (p *usersPanel) warmStockAvatars() { async(p.k, stockAvatarThumbs, func(stockAvatarSet) {}) }
 
 // openAvatarDialog offers the stock pictures and a file of the user's
-// own: a stock one is set at once, a file is cropped first.
+// own once the thumbnails are decoded: a stock one is set at once, a
+// file is cropped first.
 func (p *usersPanel) openAvatarDialog() {
-	stock, err := stockAvatarImages()
-	if err != nil {
-		p.fail(err)
+	async(p.k, stockAvatarThumbs, p.showAvatarDialog)
+}
+
+func (p *usersPanel) showAvatarDialog(stock stockAvatarSet) {
+	if stock.err != nil {
+		p.fail(stock.err)
 		return
 	}
 	t := locale.T()
 	var closeDialog func()
 	grid := widget.NewFlowBox(widget.Current().Spacing, widget.Current().Spacing)
 	grid.SetSelectionMode(widget.SelectionNone)
-	grid.SetMaxChildrenPerLine(len(stock))
-	for _, a := range stock {
-		thumb := widget.NewAvatar(p.k.face, avatarThumb, a.name)
-		thumb.SetImage(a.img)
+	grid.SetMaxChildrenPerLine(len(stock.avatars))
+	for _, a := range stock.avatars {
+		thumb := widget.NewAvatar(p.k.face, avatarThumb, a.name())
+		thumb.SetImage(a.thumb)
 		b := p.k.roleButton(rolePlain, thumb, func() {
 			closeDialog()
-			p.useAvatar(a.img, avatarCrop{zoom: avatarZoomMin})
+			p.useAvatar(a.picture, avatarCrop{zoom: avatarZoomMin})
 		})
-		b.SetAccessibleName(t.Get("settings-users-avatar-stock", i18n.Str("name", a.name)))
+		b.SetAccessibleName(t.Get("settings-users-avatar-stock", i18n.Str("name", a.name())))
 		grid.Append(b)
 	}
 	choose, _ := p.k.contentButton(roleSecondary, "ld-image-symbolic", t.Get("settings-users-avatar-file"), func() {
@@ -431,6 +462,7 @@ func (p *usersPanel) openAvatarDialog() {
 	content.AddClass("avatar-sheet")
 	content.Append(grid, false)
 	content.Append(choose, false)
+	var err error
 	closeDialog, err = p.k.openDialog("change the picture", dialogSpec{
 		title:       t.Get("settings-users-avatar-change"),
 		description: t.Attr("settings-section-users-avatar", "description"),
@@ -446,9 +478,15 @@ type avatarSet struct {
 	err error
 }
 
-func (p *usersPanel) useAvatar(img image.Image, c avatarCrop) {
+// useAvatar sets the crop c of the picture src gives as the avatar,
+// decoding and encoding off the loop.
+func (p *usersPanel) useAvatar(src func() (image.Image, error), c avatarCrop) {
 	change := p.k.changeAccount
 	async(p.k, func() avatarSet {
+		img, err := src()
+		if err != nil {
+			return avatarSet{err: err}
+		}
 		cropped := cropAvatar(img, c)
 		picture, err := accounts.EncodePicture(cropped)
 		if err != nil {
@@ -463,18 +501,38 @@ func (p *usersPanel) useAvatar(img image.Image, c avatarCrop) {
 	})
 }
 
-// cropFile opens the picture at path in the crop dialog, set as the
-// avatar on apply.
+// pictureFile is a picture file decoded, with the working copy its crop
+// draws from.
+type pictureFile struct {
+	path string
+	img  image.Image
+	work *image.RGBA
+	err  error
+}
+
+func (f pictureFile) picture() (image.Image, error) { return f.img, nil }
+
+// cropFile decodes the picture at path off the loop, then opens it in
+// the crop dialog, set as the avatar on apply.
 func (p *usersPanel) cropFile(path string) {
-	img, err := imagedecode.Open(path)
-	if err != nil {
-		p.say(locale.T().Get("settings-users-picture-unreadable", i18n.Str("path", path)), err)
+	async(p.k, func() pictureFile {
+		img, err := imagedecode.Open(path)
+		if err != nil {
+			return pictureFile{path: path, err: err}
+		}
+		return pictureFile{path: path, img: img, work: workingCopy(img)}
+	}, p.openCropDialog)
+}
+
+func (p *usersPanel) openCropDialog(f pictureFile) {
+	if f.err != nil {
+		p.say(locale.T().Get("settings-users-picture-unreadable", i18n.Str("path", f.path)), f.err)
 		return
 	}
 	t := locale.T()
 	zoom := p.k.valueSlider(avatarZoomMin, avatarZoomMax, unitZoom.format(1))
 	zoom.Knob.SetAccessibleName(t.Get("settings-users-avatar-zoom"))
-	cropper := newAvatarCropper(img, func(c avatarCrop) { zoom.Set(c.zoom) })
+	cropper := newAvatarCropper(f.work, func(c avatarCrop) { zoom.Set(c.zoom) })
 	cropper.SetAccessibleName(t.Get("settings-users-avatar-crop"))
 	zoom.OnValue = func(v float64) {
 		c := cropper.crop
@@ -486,14 +544,14 @@ func (p *usersPanel) cropFile(path string) {
 	content.AppendAligned(cropper, false, widget.AlignCenter)
 	content.Append(p.k.note(t.Get("settings-users-avatar-crop-hint")), false)
 	content.Append(p.k.row(t.Get("settings-users-avatar-zoom"), "").withControl(zoom), false)
-	_, err = p.k.openDialog("crop the picture", dialogSpec{
+	_, err := p.k.openDialog("crop the picture", dialogSpec{
 		title:   t.Get("settings-users-avatar-crop"),
 		content: content,
 		focus:   cropper,
 		apply:   t.Get("settings-users-avatar-apply"),
 		onResponse: func(r string) {
 			if r == responseConfirm {
-				p.useAvatar(img, cropper.crop)
+				p.useAvatar(f.picture, cropper.crop)
 			}
 		},
 	})
