@@ -121,7 +121,7 @@ func decodeCSSImage(path string) (*render.Icon, error) {
 	if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && cfg.Width > 0 {
 		w, h = min(cfg.Width, 2048), min(cfg.Height, 2048)
 	}
-	return icons.DecodeImage(data, path, w, h)
+	return icons.DecodeImage(data, path, w, h, render.StrokeRegular)
 }
 
 const cssImageLimit = 64 << 20

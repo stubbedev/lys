@@ -34,10 +34,10 @@ type pathRaster struct {
 }
 
 // LoadStatefulSVG rasterizes a stateful GTK symbolic icon (IsStatefulSVG)
-// at w x h pixels, its strokes snapped as LoadSymbolicSVG snaps them. The
-// icon it returns shows the initial state at rest and carries the
-// StatefulIcon a player draws its other states and motion from.
-func LoadStatefulSVG(data []byte, w, h int) (*Icon, error) {
+// at w x h pixels, its strokes weighted and snapped as LoadSymbolicSVG
+// does. The icon it returns shows the initial state at rest and carries
+// the StatefulIcon a player draws its other states and motion from.
+func LoadStatefulSVG(data []byte, w, h int, weight StrokeWeight) (*Icon, error) {
 	gdoc, err := parseGPA(data)
 	if err != nil {
 		return nil, err
@@ -55,7 +55,7 @@ func LoadStatefulSVG(data []byte, w, h int) (*Icon, error) {
 			return nil, errors.New("render: stateful svg uses a clip-path")
 		}
 	}
-	fit := snapStrokes(doc, m, w, h)
+	fit := snapStrokes(doc, m, w, h, weight)
 	s := &StatefulIcon{
 		doc:        gdoc,
 		w:          w,

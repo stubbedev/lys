@@ -26,7 +26,7 @@ const (
 
 func mustLoadStateful(t testing.TB, svg string, size int) *StatefulIcon {
 	t.Helper()
-	ic, err := LoadStatefulSVG([]byte(svg), size, size)
+	ic, err := LoadStatefulSVG([]byte(svg), size, size, StrokeRegular)
 	if err != nil {
 		t.Fatalf("LoadStatefulSVG: %v", err)
 	}
@@ -212,7 +212,7 @@ func TestAttachmentOffset(t *testing.T) {
 
 func TestLoadStatefulSVGAttachRejects(t *testing.T) {
 	svg := strings.Replace(attachedArrowSVG, "gpa:attach-to='line'", "gpa:attach-to='lines'", 1)
-	if _, err := LoadStatefulSVG([]byte(svg), 24, 24); err == nil || !strings.Contains(err.Error(), `no element has id "lines"`) {
+	if _, err := LoadStatefulSVG([]byte(svg), 24, 24, StrokeRegular); err == nil || !strings.Contains(err.Error(), `no element has id "lines"`) {
 		t.Fatalf("err = %v, want the missing id named", err)
 	}
 }

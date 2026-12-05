@@ -84,9 +84,10 @@ type Icon struct {
 }
 
 type iconBox struct {
-	name string
-	size int
-	frac uint32
+	name   string
+	size   int
+	frac   uint32
+	weight render.StrokeWeight
 }
 
 type iconDecoded struct {
@@ -485,15 +486,15 @@ func (i *Icon) HitTest(p Point) Widget {
 	return i.HitLeaf(i, p)
 }
 
-// takeDamage drains the icon's pending repaint. A themed icon first
-// expires its raster when the icons.Cache generation moved on (a
-// SetTheme or InvalidateTheme call - there is no live theme-change
+// takeDamage drains the icon's pending repaint. An icon first expires
+// its raster when the icons.Cache generation moved on (a SetTheme,
+// SetStrokeWeight or InvalidateTheme call - there is no live theme-change
 // signal by design; see icons.Cache), so the repaint this pass owes
 // draws the new theme. Without the check the damage collector would
 // see a clean widget and skip the switch. An icon that never resolved holds
 // nothing to expire: its first paint reads the current theme.
 func (i *Icon) takeDamage() (bounds render.Rect, extra []render.Rect, dirty bool) {
-	if i.kind == iconTheme && i.resolvedFrac != 0 && i.resolvedGen != icons.Default().Generation() {
+	if i.resolvedFrac != 0 && i.resolvedGen != icons.Default().Generation() {
 		i.expire()
 	}
 	return i.node.takeDamage()
@@ -534,7 +535,7 @@ func (i *Icon) resolveFor(cv *render.Canvas) {
 // stale reports whether the resolved raster predates the canvas's
 // device scale, the effective tint, or the icon theme cache generation.
 func (i *Icon) stale(frac uint32, tint Color) bool {
-	if i.kind == iconTheme && i.resolvedGen != icons.Default().Generation() {
+	if i.resolvedGen != icons.Default().Generation() {
 		return true
 	}
 	if i.err != nil {
@@ -549,11 +550,9 @@ func (i *Icon) stale(frac uint32, tint Color) bool {
 // resolve brings the raster up to date with what is decoded for this
 // canvas, asking for the decode when nothing is.
 func (i *Icon) resolve(frac uint32, tint Color) {
-	box := iconBox{name: i.name, size: i.effSize(), frac: frac}
-	var gen uint64
-	if i.kind == iconTheme {
-		gen = icons.Default().Generation()
-	}
+	cache := icons.Default()
+	gen := cache.Generation()
+	box := iconBox{name: i.name, size: i.effSize(), frac: frac, weight: cache.StrokeWeight()}
 	src, ok := i.peek(box)
 	if !ok {
 		i.request(box)
@@ -688,7 +687,7 @@ func decodeIconSource(kind iconKind, path string, svg []byte, box iconBox) icons
 			return icons.Raster{Err: err}
 		}
 	}
-	ic, err := decodeIcon(data, name, box.size, box.frac)
+	ic, err := decodeIcon(data, name, box.size, box.frac, box.weight)
 	return icons.Raster{Icon: ic, Symbolic: icons.IsSymbolic(name, data), Err: err}
 }
 

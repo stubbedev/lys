@@ -563,7 +563,7 @@ func TestDecodeImage(t *testing.T) {
 		`<rect width="8" height="8" fill="currentColor"/></svg>`)
 
 	t.Run("svgz is ungzipped by extension", func(t *testing.T) {
-		ic, err := DecodeImage(gzDoc(t, svg), "icon.svgz", 8, 8)
+		ic, err := DecodeImage(gzDoc(t, svg), "icon.svgz", 8, 8, render.StrokeRegular)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -576,20 +576,20 @@ func TestDecodeImage(t *testing.T) {
 	})
 
 	t.Run("corrupt svgz errors", func(t *testing.T) {
-		if _, err := DecodeImage([]byte("not gzip"), "icon.svgz", 8, 8); err == nil {
+		if _, err := DecodeImage([]byte("not gzip"), "icon.svgz", 8, 8, render.StrokeRegular); err == nil {
 			t.Error("garbage svgz must error")
 		}
 	})
 
 	t.Run("unknown extension sniffs png magic then falls back to svg", func(t *testing.T) {
-		ic, err := DecodeImage(pngDoc(t, 0xff, 0, 0), "icon.bin", 8, 8)
+		ic, err := DecodeImage(pngDoc(t, 0xff, 0, 0), "icon.bin", 8, 8, render.StrokeRegular)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got := centerColor(ic); got != render.RGB(0xff, 0, 0) {
 			t.Errorf("center = %v, want the png's red", got)
 		}
-		if _, err := DecodeImage(svg, "icon.bin", 8, 8); err != nil {
+		if _, err := DecodeImage(svg, "icon.bin", 8, 8, render.StrokeRegular); err != nil {
 			t.Errorf("svg without extension: %v", err)
 		}
 	})
@@ -597,7 +597,7 @@ func TestDecodeImage(t *testing.T) {
 	t.Run("currentColor rewrites keep opacity parseable", func(t *testing.T) {
 		grad := []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8">` +
 			`<rect width="8" height="8" fill="currentColor" fill-opacity="0.5"/></svg>`)
-		ic, err := DecodeImage(grad, "icon.svg", 8, 8)
+		ic, err := DecodeImage(grad, "icon.svg", 8, 8, render.StrokeRegular)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -701,6 +701,8 @@ func TestCacheResetListeners(t *testing.T) {
 		{"InvalidateTheme resets", c.InvalidateTheme, 3},
 		{"an empty followed theme is a no-op", func() { c.ApplyIconTheme("") }, 3},
 		{"a followed theme switch resets", func() { c.ApplyIconTheme("testtheme") }, 4},
+		{"the weight icons have is a no-op", func() { c.SetStrokeWeight(render.StrokeRegular) }, 4},
+		{"another stroke weight resets", func() { c.SetStrokeWeight(render.StrokeBold) }, 5},
 	}
 	for _, s := range steps {
 		gen, before := c.Generation(), resets
@@ -807,5 +809,55 @@ func TestLookupIndexesDirectories(t *testing.T) {
 	c.InvalidateTheme()
 	if path, err := c.Lookup("late", 16, 120); err != nil || filepath.Base(path) != "late.svg" {
 		t.Errorf("installed icon after InvalidateTheme: %q, %v", path, err)
+	}
+}
+
+// A symbolic icon drawn after the cache's stroke weight turned bold
+// covers more pixels than the same icon drawn regular, and turning it
+// back draws the regular one again; a picture with no strokes is the
+// same at either weight.
+func TestTheStrokeWeightRedrawsSymbolicIcons(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, body string) {
+		path := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("hicolor/index.theme", "[Icon Theme]\nName=hicolor\nDirectories=scalable/apps\n\n[scalable/apps]\nSize=16\nType=Scalable\nMinSize=8\nMaxSize=64\n")
+	write("hicolor/scalable/apps/cross-symbolic.svg", `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v16M4 12h16"/></svg>`)
+	write("hicolor/scalable/apps/square.svg", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" fill="#ff0000"/></svg>`)
+	c := newTestCacheAt(t, "hicolor", root)
+	inked := func(name string) int {
+		t.Helper()
+		ic, err := c.Icon(name, 16, 120)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for i := 3; i < len(ic.Image().Pix); i += 4 {
+			if ic.Image().Pix[i] != 0 {
+				n++
+			}
+		}
+		return n
+	}
+	regularCross, regularSquare := inked("cross-symbolic"), inked("square")
+	c.SetStrokeWeight(render.StrokeBold)
+	if c.StrokeWeight() != render.StrokeBold {
+		t.Fatalf("the cache reads %v after bold", c.StrokeWeight())
+	}
+	if bold := inked("cross-symbolic"); bold <= regularCross {
+		t.Errorf("the bold cross inks %d pixels, the regular %d", bold, regularCross)
+	}
+	if bold := inked("square"); bold != regularSquare {
+		t.Errorf("the filled square inks %d pixels bold, %d regular", bold, regularSquare)
+	}
+	c.SetStrokeWeight(render.StrokeRegular)
+	if again := inked("cross-symbolic"); again != regularCross {
+		t.Errorf("back at regular the cross inks %d pixels, want %d", again, regularCross)
 	}
 }

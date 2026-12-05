@@ -29,6 +29,9 @@ const (
 	testSymbolicSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
   <rect width="16" height="16" fill="currentColor"/>
 </svg>`
+	testStrokeSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+  <path d="M12 4v16M4 12h16"/>
+</svg>`
 )
 
 // iconTree writes a two-theme fixture tree and points the shared
@@ -60,6 +63,7 @@ Size=16
 `))
 	write("wtest/16x16/apps/flag.svg", []byte(testGreenSVG))
 	write("wtest/symbolic/apps/face-symbolic.svg", []byte(testSymbolicSVG))
+	write("wtest/symbolic/apps/cross-symbolic.svg", []byte(testStrokeSVG))
 	write("wblue/index.theme", []byte(`[Icon Theme]
 Name=W Blue
 Directories=16x16/apps
@@ -287,6 +291,47 @@ func TestIconThemeSwitchRepaints(t *testing.T) {
 	data, dev = paintIcon(w, 16, 1, 1)
 	if got := centerPx(data, dev); got != render.RGB(0, 0, 0xff) {
 		t.Errorf("center = %v, want blue (the wblue flag)", got)
+	}
+}
+
+// inkedPx counts the pixels a paint over black left lit.
+func inkedPx(data []byte) int {
+	n := 0
+	for i := 0; i < len(data); i += 4 {
+		if data[i] != 0 || data[i+1] != 0 || data[i+2] != 0 {
+			n++
+		}
+	}
+	return n
+}
+
+// A stroke weight switch on the icon cache repaints a themed symbolic
+// icon and an icon drawn from its own SVG, both heavier, and switching
+// back draws them as they were.
+func TestAStrokeWeightSwitchRepaintsEveryIcon(t *testing.T) {
+	iconTree(t)
+	t.Cleanup(func() { icons.Default().SetStrokeWeight(render.StrokeRegular) })
+	for name, w := range map[string]*Icon{
+		"themed": NewThemeIcon("cross-symbolic", 16),
+		"svg":    NewSVGIcon([]byte(testStrokeSVG), 16),
+	} {
+		data, _ := paintIcon(w, 16, 1, 1)
+		regular := inkedPx(data)
+		CollectDamage(w)
+		icons.Default().SetStrokeWeight(render.StrokeBold)
+		if _, any := CollectDamage(w); !any {
+			t.Errorf("%s: the weight switch produced no damage", name)
+		}
+		data, _ = paintIcon(w, 16, 1, 1)
+		if bold := inkedPx(data); bold <= regular {
+			t.Errorf("%s: bold lights %d pixels, regular %d", name, bold, regular)
+		}
+		icons.Default().SetStrokeWeight(render.StrokeRegular)
+		CollectDamage(w)
+		data, _ = paintIcon(w, 16, 1, 1)
+		if again := inkedPx(data); again != regular {
+			t.Errorf("%s: back at regular it lights %d pixels, want %d", name, again, regular)
+		}
 	}
 }
 

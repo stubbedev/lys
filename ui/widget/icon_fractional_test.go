@@ -20,13 +20,13 @@ func countDecodesOnLoop(t *testing.T) (onLoop, offLoop *atomic.Int32) {
 	loop := goroutineID()
 	onLoop, offLoop = new(atomic.Int32), new(atomic.Int32)
 	decode := decodeIcon
-	decodeIcon = func(data []byte, name string, size int, frac uint32) (*render.Icon, error) {
+	decodeIcon = func(data []byte, name string, size int, frac uint32, weight render.StrokeWeight) (*render.Icon, error) {
 		if goroutineID() == loop {
 			onLoop.Add(1)
 		} else {
 			offLoop.Add(1)
 		}
-		return decode(data, name, size, frac)
+		return decode(data, name, size, frac, weight)
 	}
 	t.Cleanup(func() { decodeIcon = decode })
 	return onLoop, offLoop

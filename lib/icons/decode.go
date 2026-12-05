@@ -22,11 +22,12 @@ const FileLimit = 8 << 20
 const currentColor = "currentColor"
 
 // DecodeImage decodes icon data named by fileName into a w x h pixel
-// box. The extension picks the codec: .png, .svg, or .svgz (gzipped
-// SVG); anything else sniffs the PNG magic and falls back to SVG. A
-// currentColor paint decodes as white - pass the result through
-// render.Icon.Tint, Cache.SymbolicIcon, or Cache.Tinted to color it.
-func DecodeImage(data []byte, fileName string, w, h int) (*render.Icon, error) {
+// box, a symbolic icon's strokes at weight. The extension picks the
+// codec: .png, .svg, or .svgz (gzipped SVG); anything else sniffs the
+// PNG magic and falls back to SVG. A currentColor paint decodes as
+// white - pass the result through render.Icon.Tint, Cache.SymbolicIcon,
+// or Cache.Tinted to color it.
+func DecodeImage(data []byte, fileName string, w, h int, weight render.StrokeWeight) (*render.Icon, error) {
 	ext := strings.ToLower(filepath.Ext(fileName))
 	if ext == ".svgz" || ext == ".gz" {
 		unzipped, err := gunzip(data)
@@ -46,10 +47,10 @@ func DecodeImage(data []byte, fileName string, w, h int) (*render.Icon, error) {
 		return render.LoadJPEG(data, w, h)
 	}
 	if render.IsStatefulSVG(data) {
-		return render.LoadStatefulSVG(data, w, h)
+		return render.LoadStatefulSVG(data, w, h, weight)
 	}
 	if symbolic {
-		return render.LoadSymbolicSVG(data, w, h)
+		return render.LoadSymbolicSVG(data, w, h, weight)
 	}
 	return render.LoadSVG(data, w, h)
 }
@@ -58,13 +59,13 @@ func DecodeImage(data []byte, fileName string, w, h int) (*render.Icon, error) {
 // logical box on a surface at the 120-based scale frac120: rasterized
 // into the DeviceBox(size, frac120) pixel box and marked with that
 // scale, so it draws one to one there and covers size logical pixels
-// anywhere.
-func DecodeIcon(data []byte, fileName string, size int, frac120 uint32) (*render.Icon, error) {
+// anywhere. A symbolic icon's strokes are drawn at weight.
+func DecodeIcon(data []byte, fileName string, size int, frac120 uint32, weight render.StrokeWeight) (*render.Icon, error) {
 	if frac120 == 0 {
 		frac120 = fracDenom
 	}
 	dev := DeviceBox(size, frac120)
-	ic, err := DecodeImage(data, fileName, dev, dev)
+	ic, err := DecodeImage(data, fileName, dev, dev, weight)
 	if err != nil {
 		return nil, err
 	}

@@ -82,10 +82,10 @@ func LoadSVG(data []byte, w, h int) (*Icon, error) {
 
 // LoadSymbolicSVG rasterizes a symbolic icon from its stroke source, the
 // SVG in a GTK symbolic icon's metadata or the document itself: each
-// stroke's width rounded to whole device pixels and the whole icon
-// placed by one scale and offset per axis that land its straight
-// horizontal and vertical strokes on whole pixels.
-func LoadSymbolicSVG(data []byte, w, h int) (*Icon, error) {
+// stroke's width scaled by weight and rounded to whole device pixels,
+// and the whole icon placed by one scale and offset per axis that land
+// its straight horizontal and vertical strokes on whole pixels.
+func LoadSymbolicSVG(data []byte, w, h int, weight StrokeWeight) (*Icon, error) {
 	source, err := symbolicSource(data)
 	if err != nil {
 		return nil, err
@@ -94,7 +94,7 @@ func LoadSymbolicSVG(data []byte, w, h int) (*Icon, error) {
 	if err != nil {
 		return nil, err
 	}
-	doc.draw(img, snapStrokes(doc, m, w, h))
+	doc.draw(img, snapStrokes(doc, m, w, h, weight))
 	return stillIcon(img, 0, 0), nil
 }
 

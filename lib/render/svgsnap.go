@@ -78,7 +78,7 @@ func symbolicSource(data []byte) ([]byte, error) {
 	}
 }
 
-func snapStrokes(doc *svgDoc, m rasterx.Matrix2D, w, h int) rasterx.Matrix2D {
+func snapStrokes(doc *svgDoc, m rasterx.Matrix2D, w, h int, weight StrokeWeight) rasterx.Matrix2D {
 	nominal := math.Sqrt(float64(m.A * m.D))
 	var x, y snapAxis
 	widths := make([]float64, len(doc.icon.SVGPaths))
@@ -88,7 +88,7 @@ func snapStrokes(doc *svgDoc, m rasterx.Matrix2D, w, h int) rasterx.Matrix2D {
 		pathScale := math.Sqrt(math.Abs(float64(t.A*t.D) - float64(t.B*t.C)))
 		half := 0.0
 		if p.Stroked() {
-			widths[i] = snapWidth(float64(float64(p.LineWidth*pathScale) * nominal))
+			widths[i] = snapWidth(float64(p.LineWidth*pathScale) * nominal * weight.scale())
 			half = widths[i] / 2
 		}
 		c := newSegmentCollector(t)

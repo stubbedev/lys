@@ -86,12 +86,12 @@ func assertStems(t *testing.T, ic *Icon, size, want int, across int) {
 func TestLoadSymbolicSVGDrawsAxisStrokesAsWholePixelsOfTheRoundedWidth(t *testing.T) {
 	for _, size := range snapSizes {
 		want := wantSnapWidth(size)
-		cross, err := LoadSymbolicSVG(snapCross(), size, size)
+		cross, err := LoadSymbolicSVG(snapCross(), size, size, StrokeRegular)
 		if err != nil {
 			t.Fatal(err)
 		}
 		assertStems(t, cross, size, want, size/4)
-		frame, err := LoadSymbolicSVG(snapFrame(), size, size)
+		frame, err := LoadSymbolicSVG(snapFrame(), size, size, StrokeRegular)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -163,7 +163,7 @@ func components(ic *Icon, size int, inked bool) int {
 
 func TestLoadSymbolicSVGKeepsCurvesAndDiagonalsUndistorted(t *testing.T) {
 	for _, size := range snapSizes {
-		ring, err := LoadSymbolicSVG(snapRing(), size, size)
+		ring, err := LoadSymbolicSVG(snapRing(), size, size, StrokeRegular)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -181,7 +181,7 @@ func TestLoadSymbolicSVGKeepsCurvesAndDiagonalsUndistorted(t *testing.T) {
 		if n := components(ring, size, false); n != 2 {
 			t.Errorf("%dpx: the ring leaves %d empty regions, want inside and outside", size, n)
 		}
-		crossed, err := LoadSymbolicSVG(snapCrossX(), size, size)
+		crossed, err := LoadSymbolicSVG(snapCrossX(), size, size, StrokeRegular)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -196,11 +196,11 @@ func TestLoadSymbolicSVGRendersTheStrokeSourceOfAGTKSymbolicIcon(t *testing.T) {
 	outline := `<path d='M7 1L9 1L9 15L7 15Z' stroke='none' fill='rgb(0,0,0)' gpa:fill='foreground'/>`
 	gtk := []byte("<?lys-format 4?>\n" + `<svg width='16' height='16' xmlns:gpa='https://www.gtk.org/grappa' gpa:version='1'><metadata>` + source + `</metadata>` + outline + `</svg>`)
 	for _, size := range snapSizes {
-		got, err := LoadSymbolicSVG(gtk, size, size)
+		got, err := LoadSymbolicSVG(gtk, size, size, StrokeRegular)
 		if err != nil {
 			t.Fatal(err)
 		}
-		want, err := LoadSymbolicSVG([]byte(source), size, size)
+		want, err := LoadSymbolicSVG([]byte(source), size, size, StrokeRegular)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -209,7 +209,7 @@ func TestLoadSymbolicSVGRendersTheStrokeSourceOfAGTKSymbolicIcon(t *testing.T) {
 		}
 	}
 	plain := []byte("<?lys-format 4?>\n" + `<svg width='16' height='16' xmlns:gpa='https://www.gtk.org/grappa' gpa:version='1'>` + outline + `</svg>`)
-	got, err := LoadSymbolicSVG(plain, 16, 16)
+	got, err := LoadSymbolicSVG(plain, 16, 16, StrokeRegular)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,11 +224,11 @@ func TestLoadSymbolicSVGRendersTheStrokeSourceOfAGTKSymbolicIcon(t *testing.T) {
 
 func TestLoadSymbolicSVGIsDeterministic(t *testing.T) {
 	for _, size := range snapSizes {
-		a, err := LoadSymbolicSVG(snapCrossX(), size, size)
+		a, err := LoadSymbolicSVG(snapCrossX(), size, size, StrokeRegular)
 		if err != nil {
 			t.Fatal(err)
 		}
-		b, err := LoadSymbolicSVG(snapCrossX(), size, size)
+		b, err := LoadSymbolicSVG(snapCrossX(), size, size, StrokeRegular)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -247,8 +247,49 @@ func TestLoadSymbolicSVGRejectsBadInput(t *testing.T) {
 		"not svg":              {[]byte("this is not svg"), 16},
 		"broken stroke source": {[]byte(`<svg width='16' height='16'><metadata><svg viewBox='0 0 16 16'><path d='M1 1L`), 16},
 	} {
-		if _, err := LoadSymbolicSVG(tc.data, tc.size, tc.size); err == nil {
+		if _, err := LoadSymbolicSVG(tc.data, tc.size, tc.size, StrokeRegular); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}
+}
+
+// A bold icon's strokes are one whole step heavier than its regular
+// ones at the sizes a 16px icon takes at 1x, 1.5x and 2x, and still
+// whole pixels; the regular weight keeps the rounded source width.
+func TestABoldIconDrawsItsStrokesOneStepHeavier(t *testing.T) {
+	for _, tc := range []struct{ size, regular, bold int }{{16, 1, 2}, {24, 2, 3}, {32, 3, 4}} {
+		for _, w := range []struct {
+			weight StrokeWeight
+			want   int
+		}{{StrokeRegular, tc.regular}, {StrokeBold, tc.bold}} {
+			cross, err := LoadSymbolicSVG(snapCross(), tc.size, tc.size, w.weight)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertStems(t, cross, tc.size, w.want, tc.size/4)
+			frame, err := LoadStatefulSVG(statefulFrame(), tc.size, tc.size, w.weight)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertStems(t, frame, tc.size, w.want, tc.size/2)
+		}
+	}
+}
+
+func TestAStrokeWeightRoundTripsThroughItsName(t *testing.T) {
+	for _, w := range []StrokeWeight{StrokeRegular, StrokeBold} {
+		if got, ok := ParseStrokeWeight(w.String()); !ok || got != w {
+			t.Errorf("%v parses back as %v, %v", w, got, ok)
+		}
+	}
+	for _, name := range []string{"", "Bold", "heavy", "400"} {
+		if got, ok := ParseStrokeWeight(name); ok {
+			t.Errorf("%q parses as the weight %v", name, got)
+		}
+	}
+}
+
+func statefulFrame() []byte {
+	return []byte(`<svg xmlns='http://www.w3.org/2000/svg' xmlns:gpa='https://www.gtk.org/grappa' gpa:version='1' gpa:state-names='on off' gpa:state='on' width='24' height='24' viewBox='0 0 24 24'>` +
+		`<path d='M4 4h16v16H4z' fill='none' stroke='#ffffff' stroke-width='2' gpa:states='on off'/></svg>`)
 }

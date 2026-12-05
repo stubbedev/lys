@@ -296,7 +296,7 @@ func TestTheBundledAnimatedIconsDeclareTheirVocabulary(t *testing.T) {
 			t.Errorf("%s is not bundled: %v", icon, err)
 			continue
 		}
-		decoded, err := render.LoadStatefulSVG(svg, 16, 16)
+		decoded, err := render.LoadStatefulSVG(svg, 16, 16, render.StrokeRegular)
 		if err != nil || decoded.Stateful() == nil {
 			t.Errorf("%s does not decode as a stateful icon: %v", icon, err)
 			continue
@@ -343,7 +343,7 @@ func TestEveryDefaultStateIsDeclared(t *testing.T) {
 			if err != nil {
 				t.Fatalf("default icon %s is not bundled: %v", c.Name, err)
 			}
-			decoded, err := render.LoadStatefulSVG(svg, 16, 16)
+			decoded, err := render.LoadStatefulSVG(svg, 16, 16, render.StrokeRegular)
 			if err != nil {
 				t.Fatalf("default icon %s is not stateful: %v", c.Name, err)
 			}

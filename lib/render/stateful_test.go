@@ -201,7 +201,7 @@ func TestEasingEndpoints(t *testing.T) {
 
 func mustStateful(t testing.TB, size int) *StatefulIcon {
 	t.Helper()
-	ic, err := LoadStatefulSVG([]byte(statefulWifiSVG), size, size)
+	ic, err := LoadStatefulSVG([]byte(statefulWifiSVG), size, size, StrokeRegular)
 	if err != nil {
 		t.Fatalf("LoadStatefulSVG: %v", err)
 	}
@@ -348,11 +348,11 @@ func alphaSum(img *image.RGBA) int {
 }
 
 func TestLoadStatefulSVGRestsInItsInitialState(t *testing.T) {
-	ic, err := LoadStatefulSVG([]byte(statefulWifiSVG), 24, 24)
+	ic, err := LoadStatefulSVG([]byte(statefulWifiSVG), 24, 24, StrokeRegular)
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain, err := LoadSymbolicSVG([]byte(strings.Replace(statefulWifiSVG, "gpa:states='connecting'", "visibility='hidden' stroke-opacity='0'", 1)), 24, 24)
+	plain, err := LoadSymbolicSVG([]byte(strings.Replace(statefulWifiSVG, "gpa:states='connecting'", "visibility='hidden' stroke-opacity='0'", 1)), 24, 24, StrokeRegular)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,7 +432,7 @@ func TestLoadStatefulSVGRejectsClips(t *testing.T) {
   <clipPath id='c'><rect width='2' height='2'/></clipPath>
   <path d='M0 0h4' stroke='black' clip-path='url(#c)' gpa:states='a'/>
 </svg>`
-	if _, err := LoadStatefulSVG([]byte(svg), 8, 8); err == nil || !strings.Contains(err.Error(), "clip-path") {
+	if _, err := LoadStatefulSVG([]byte(svg), 8, 8, StrokeRegular); err == nil || !strings.Contains(err.Error(), "clip-path") {
 		t.Fatalf("err = %v, want a clip-path refusal", err)
 	}
 }

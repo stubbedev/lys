@@ -66,7 +66,7 @@ func TestEveryStateDrawsItsOwnPicture(t *testing.T) {
 			if !render.IsStatefulSVG(data) {
 				t.Fatal("not a stateful GTK icon")
 			}
-			ic, err := render.LoadStatefulSVG(data, px, px)
+			ic, err := render.LoadStatefulSVG(data, px, px, render.StrokeRegular)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -177,7 +177,7 @@ func TestRenderWritesTheRecipe(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", want, got)
 		}
 	}
-	if _, err := render.LoadStatefulSVG(got, 16, 16); err != nil {
+	if _, err := render.LoadStatefulSVG(got, 16, 16, render.StrokeRegular); err != nil {
 		t.Fatalf("the output does not load: %v", err)
 	}
 }

@@ -141,7 +141,7 @@ func TestStatefulMorphWithoutDurationFiltersAtRest(t *testing.T) {
 
 func TestLoadStatefulSVGRejectsAMorphWithoutArea(t *testing.T) {
 	svg := strings.Replace(morphSquareSVG, "M6 6h12v12h-12z", "M4 12h16", 1)
-	if _, err := LoadStatefulSVG([]byte(svg), 24, 24); err == nil || !strings.Contains(err.Error(), "shape #0 morphs but its bounding box has no area") {
+	if _, err := LoadStatefulSVG([]byte(svg), 24, 24, StrokeRegular); err == nil || !strings.Contains(err.Error(), "shape #0 morphs but its bounding box has no area") {
 		t.Fatalf("err = %v, want the flat morph refused", err)
 	}
 }

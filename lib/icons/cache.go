@@ -54,10 +54,11 @@ type cacheEntry struct {
 // mu is only ever held to look and to store: reads, decodes and index
 // builds run outside it, so a paint's Peek never waits for the disk.
 type Cache struct {
-	mu    sync.Mutex
-	theme string
-	paths []string
-	gen   atomic.Uint64
+	mu     sync.Mutex
+	theme  string
+	weight render.StrokeWeight
+	paths  []string
+	gen    atomic.Uint64
 
 	// themeListeners hear every followed icon-theme switch (follow.go).
 	themeListeners []func(string)
@@ -131,6 +132,27 @@ func (c *Cache) SetTheme(name string) {
 		return
 	}
 	c.theme = name
+	listeners := c.resetLocked()
+	c.mu.Unlock()
+	runAll(listeners)
+}
+
+// StrokeWeight is the weight symbolic icons are drawn at.
+func (c *Cache) StrokeWeight() render.StrokeWeight {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.weight
+}
+
+// SetStrokeWeight draws symbolic icons at weight from now on and drops
+// every cached raster drawn at another.
+func (c *Cache) SetStrokeWeight(weight render.StrokeWeight) {
+	c.mu.Lock()
+	if weight == c.weight {
+		c.mu.Unlock()
+		return
+	}
+	c.weight = weight
 	listeners := c.resetLocked()
 	c.mu.Unlock()
 	runAll(listeners)
@@ -344,12 +366,12 @@ func (c *Cache) ensure(key cacheKey) *cacheEntry {
 		c.mu.Unlock()
 		return e
 	}
-	gen := c.gen.Load()
+	gen, weight := c.gen.Load(), c.weight
 	c.mu.Unlock()
 	e := &cacheEntry{}
 	path, err := c.resolve(key.name, key.size, key.frac)
 	if err == nil {
-		e.decode(c.fsys, path, key.size, key.frac)
+		e.decode(c.fsys, path, key.size, key.frac, weight)
 	} else {
 		e.err = err
 	}
@@ -396,13 +418,14 @@ func (c *Cache) Cached(name string, size int, frac120 uint32) bool {
 	return ok
 }
 
-// decode reads and rasterizes the matched file at the key's device box.
-func (e *cacheEntry) decode(fsys themeFS, path string, size int, frac120 uint32) {
+// decode reads and rasterizes the matched file at the key's device box,
+// its symbolic strokes at weight.
+func (e *cacheEntry) decode(fsys themeFS, path string, size int, frac120 uint32, weight render.StrokeWeight) {
 	data, err := readIcon(fsys, path)
 	if err != nil {
 		e.err = err
 		return
 	}
 	e.symbolic = IsSymbolic(filepath.Base(path), data)
-	e.natural, e.err = DecodeIcon(data, filepath.Base(path), size, frac120)
+	e.natural, e.err = DecodeIcon(data, filepath.Base(path), size, frac120, weight)
 }
