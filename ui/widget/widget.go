@@ -1199,8 +1199,12 @@ func (n *node) setParent(p, self Widget) {
 		// layout. Neither holds for a child neither measured, arranged
 		// nor styled that is hidden, laid out as nothing, or linked by a
 		// container in its own first layout, nor for a plain style part,
-		// which its owner styles with itself and lays out as its own.
+		// which its owner styles with itself and lays out as its own, nor
+		// for a child its container sizes from what it already holds.
 		_, part := n.self.(*stylePart)
+		if alone, ok := p.(alonesLayout); ok && alone.laysOutAlone(n.self) {
+			part = true
+		}
 		if pn := n.parentNode; !part && (n.cs != nil || !n.unlaid() || !n.hidden && (pn == nil || !pn.unlaid())) {
 			n.InvalidateLayout()
 		}
@@ -1214,6 +1218,11 @@ func (n *node) setParent(p, self Widget) {
 	}
 	n.parent, n.parentNode = p, nodeOf(p)
 }
+
+// alonesLayout is a container that lays some children out from sizes
+// it already holds, so linking one changes no layout of its own or
+// above it: the child is laid out when the container arranges it.
+type alonesLayout interface{ laysOutAlone(kid Widget) bool }
 
 // unlaid reports a widget no layout has read yet: it holds no measured
 // size and was never arranged.

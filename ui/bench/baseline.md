@@ -401,17 +401,17 @@ fresh switch's first frame (`osd -> page`, laptop size):
 
 What is left, measured, in order of size:
 
-- **A dropdown's row icons.** A closed dropdown sizes its face to its
-  widest row, its icon included, so it builds, styles and measures
-  every row's icon in its first measure. thresholds' 15 colour
-  dropdowns build 630 row swatches in the first frame (the page's own
-  count is 342 widgets), 31% of that frame in a CPU profile (0.42 of
-  1.37 s over 250 switches); wm-windows builds 60 and bar 50. No gate
-  sees them: a dropdown's row icons are its style kids, not children,
-  so `CountWidgets` and `RestyleCount` skip them. Cutting them needs
-  the face's icon width without a widget a row: a declared leading
-  extent on the rows, or one measure for the icons that share a
-  type and classes.
+- **A dropdown's row icons** were the largest: a closed dropdown sized
+  its face from every row's icon, so thresholds' 15 colour dropdowns
+  built 630 row swatches in the first frame (the page's own count is
+  342 widgets), 31% of that frame in a CPU profile. Rows now name their
+  icon's shape (`widget.NewDropdownIcon`), and the face builds and
+  measures one icon of each shape, the selection's own, building
+  another row's only when the selection moves to it; the list builds
+  every row's when it opens. thresholds' first frame, CPU renderer at
+  2880x1800 on P-cores, two runs each: layout 4.1-4.6 ms to 2.2-2.7 ms,
+  5.5k allocations to 4.5k, 1.8 MB to 1.1 MB.
+  `TestAClosedDropdownBuildsOneIconOfEachShape` counts the builds.
 - **Styled twice outside these packages.** The bar preview's buttons
   measure their labels as `barview` builds them (10 of bar's 13), and
   `launcherview.List.Arrange` measures its rows before linking them
@@ -428,7 +428,7 @@ What is left, measured, in order of size:
   shaping its text (850) and its first cascades (790).
 - **A one-pass layout** is not what is left: on a P-core the layout of
   the heaviest page is 3.5-4.1 ms, and the frames over 8.3 ms on an LP
-  E-core miss by 0.1-0.6 ms, less than thresholds' dropdown icons alone.
+  E-core missed by 0.1-0.6 ms before the dropdown icons were cut.
 
 ## Budgets
 

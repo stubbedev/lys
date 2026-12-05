@@ -44,7 +44,7 @@ func TestDecoratingAShownWidgetDamages(t *testing.T) {
 func TestDropdownBuildsSlotIconsOnce(t *testing.T) {
 	built := 0
 	dot := func() Widget { built++; return testDot() }
-	rows := []DropdownRow{{Label: "a", Leading: dot}, {Label: "b", Leading: dot}}
+	rows := []DropdownRow{{Label: "a", Leading: NewDropdownIcon("dot", dot)}, {Label: "b", Leading: NewDropdownIcon("dot", dot)}}
 	d := NewDropdownRows(testFace(t), 13, rows, 0)
 	for range 5 {
 		d.InvalidateLayout()

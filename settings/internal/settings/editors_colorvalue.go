@@ -193,7 +193,7 @@ func dropdownRows(names []swatchName) []widget.DropdownRow {
 		rows[i] = widget.DropdownRow{Label: n.label, Header: n.header}
 		if n.swatch {
 			col := n.color
-			rows[i].Leading = func() widget.Widget { return widget.NewColorSwatch(col) }
+			rows[i].Leading = widget.NewDropdownIcon("swatch", func() widget.Widget { return widget.NewColorSwatch(col) })
 		}
 	}
 	return rows

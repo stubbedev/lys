@@ -44,7 +44,7 @@ func TestOnlyAColourRowLeadsWithASwatch(t *testing.T) {
 	k := testKit(t, "")
 	c := fieldControl(k, k.store, field("modules.clock.icon-color")).(*swatchPicker)
 	for i, row := range dropdownRows(c.shown) {
-		if has := row.Leading != nil; has != c.shown[i].swatch {
+		if has := row.Leading.Set(); has != c.shown[i].swatch {
 			t.Errorf("the %q row leads with a swatch %v, has a colour %v", row.Label, has, c.shown[i].swatch)
 		}
 	}

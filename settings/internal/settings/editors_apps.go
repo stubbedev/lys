@@ -21,6 +21,12 @@ const (
 	appFallbackIcon = "ld-app-window-symbolic"
 )
 
+// appIconRow is a dropdown row's theme icon at the app icon size, every
+// such row's icon sizing alike.
+func appIconRow(icon string) widget.DropdownIcon {
+	return widget.NewDropdownIcon("app-icon", func() widget.Widget { return widget.NewThemeIcon(icon, appIconPx) })
+}
+
 type installedApps struct {
 	byID  map[string]desktopentry.App
 	shown []desktopentry.App

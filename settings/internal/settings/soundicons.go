@@ -51,8 +51,7 @@ func showSoundDevices(d *widget.Dropdown, devices []pulse.Device, kind pulse.Dev
 	}
 	rows := make([]widget.DropdownRow, len(devices))
 	for i, dev := range devices {
-		icon := soundDeviceIcon(dev, kind)
-		rows[i] = widget.DropdownRow{Label: names[i], Leading: func() widget.Widget { return widget.NewThemeIcon(icon, appIconPx) }}
+		rows[i] = widget.DropdownRow{Label: names[i], Leading: appIconRow(soundDeviceIcon(dev, kind))}
 	}
 	d.SetRows(rows, selected)
 	return keys

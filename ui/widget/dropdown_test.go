@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -465,8 +466,8 @@ func TestDropdownRows(t *testing.T) {
 	blue := func() Widget { return NewColorSwatch(render.RGB(0, 0, 0xff)) }
 	rows := []DropdownRow{
 		{Label: "Colors", Header: true},
-		{Label: "Red", Leading: dot},
-		{Label: "Blue", Leading: blue},
+		{Label: "Red", Leading: NewDropdownIcon("dot", dot)},
+		{Label: "Blue", Leading: NewDropdownIcon("swatch", blue)},
 		{Label: "Greys", Header: true},
 		{Label: "Black"},
 	}
@@ -729,7 +730,7 @@ func TestADropdownsListIsAsWideAsItsFace(t *testing.T) {
 func TestADropdownsIconlessRowsLineUpInTheListAndTakeNoSlotOnTheFace(t *testing.T) {
 	face := testFace(t)
 	swatch := func() Widget { return NewColorSwatch(render.RGB(0xff, 0, 0)) }
-	rows := []DropdownRow{{Label: "Auto"}, {Label: "Red", Leading: swatch}, {Label: "Custom..."}}
+	rows := []DropdownRow{{Label: "Auto"}, {Label: "Red", Leading: NewDropdownIcon("swatch", swatch)}, {Label: "Custom..."}}
 	dd, host := hostDropdown(t, NewDropdownRows(face, 14, rows, 0))
 	dd.Open()
 	list := host.popovers[0]
@@ -761,7 +762,9 @@ func TestADropdownsIconlessRowsLineUpInTheListAndTakeNoSlotOnTheFace(t *testing.
 // another swatch row shows that row's icon at the label's start, owing
 // paint only, and an iconless row shows none.
 func TestADropdownsFaceIconIsLaidOutWhereTheDropdownArranges(t *testing.T) {
-	swatch := func(c render.Color) func() Widget { return func() Widget { return NewColorSwatch(c) } }
+	swatch := func(c render.Color) DropdownIcon {
+		return NewDropdownIcon("swatch", func() Widget { return NewColorSwatch(c) })
+	}
 	d := NewDropdownRows(entryFace(t), 14, []DropdownRow{
 		{Label: "Red", Leading: swatch(render.RGB(0xff, 0, 0))},
 		{Label: "Blue", Leading: swatch(render.RGB(0, 0, 0xff))},
@@ -841,23 +844,23 @@ func TestDropdownSelectionWidthFollowsTheSelection(t *testing.T) {
 // whole, whatever fraction of a pixel its label's advance ends on, with
 // or without a leading swatch; a pixel narrower, it ellipsizes.
 func TestADropdownAtItsSelectionWidthNeverEllipsizes(t *testing.T) {
-	swatch := func() Widget { return NewColorSwatch(render.RGB(0xff, 0, 0)) }
+	swatch := NewDropdownIcon("swatch", func() Widget { return NewColorSwatch(render.RGB(0xff, 0, 0)) })
 	labels := []string{"Off", "Normal", "Open-Meteo", "Default", "Minimize", "Maximize", "Name or Index", "All displays", "Surface Elevated", "Same as the language", "Open the network panel", "The next window"}
 	for _, size := range []float64{12, 13, 14, 15.5} {
-		for _, leading := range []func() Widget{nil, swatch} {
+		for _, leading := range []DropdownIcon{{}, swatch} {
 			for _, label := range labels {
 				d := NewDropdownRows(entryFace(t), size, []DropdownRow{{Label: label, Leading: leading}}, 0)
 				w := d.SelectionWidth()
 				d.Arrange(render.Rect{W: w, H: 36})
 				if _, _, _, shown := d.faceLayout(); shown != label {
-					t.Errorf("%q at %vpx (swatch %v) at its selection width %dpx shows %q", label, size, leading != nil, w, shown)
+					t.Errorf("%q at %vpx (swatch %v) at its selection width %dpx shows %q", label, size, leading.Set(), w, shown)
 				}
 				if w <= dropdownMinW {
 					continue
 				}
 				d.Arrange(render.Rect{W: w - 1, H: 36})
 				if _, _, _, shown := d.faceLayout(); shown == label {
-					t.Errorf("%q at %vpx (swatch %v) a pixel under its selection width %dpx still shows whole", label, size, leading != nil, w)
+					t.Errorf("%q at %vpx (swatch %v) a pixel under its selection width %dpx still shows whole", label, size, leading.Set(), w)
 				}
 			}
 		}
@@ -894,5 +897,74 @@ func TestADropdownsListHangsTowardTheMiddleOfItsWindow(t *testing.T) {
 		if got := host.opts[0].Align; got != tc.want {
 			t.Errorf("a face at the row's %s at %v hangs its list by %d, want %d", tc.name, d.Bounds(), got, tc.want)
 		}
+	}
+}
+
+// A closed dropdown builds one icon of each shape its rows name for its
+// width, the selected row's standing for its own shape, not one icon
+// per row (#577): forty swatch rows build one swatch to measure and
+// show. A selection moving to a row whose icon was never built builds
+// that one alone and owes the tree paint only, its shape's width
+// already known. Rows of two shapes size the face to the wider one, as
+// wide as a dropdown of those rows' widest label beside its own icon.
+func TestAClosedDropdownBuildsOneIconOfEachShape(t *testing.T) {
+	built := 0
+	swatch := NewDropdownIcon("swatch", func() Widget { built++; return NewColorSwatch(render.RGB(0xff, 0, 0)) })
+	rows := make([]DropdownRow, 40)
+	for i := range rows {
+		rows[i] = DropdownRow{Label: fmt.Sprintf("Colour %d", i), Leading: swatch}
+	}
+	d := NewDropdownRows(entryFace(t), 14, rows, 5)
+	root := NewBox(Column, 0, 0)
+	root.Append(d, false)
+	arrangeTree(t, root, 400, 100)
+	paintOnce(root, 400, 100)
+	if built != 1 {
+		t.Errorf("a closed dropdown of 40 swatch rows built %d swatches, want the selected row's alone", built)
+	}
+	d.SetSelected(20)
+	if built != 2 {
+		t.Errorf("selecting a row built %d swatches in all, want its own added", built)
+	}
+	if LayoutPending(root) {
+		t.Error("selecting a row whose icon was never built dropped the tree's layout")
+	}
+	if ic := d.selectedIcon(); ic == nil || boundsOf(ic).Empty() {
+		t.Error("the newly selected row's icon is not laid on the face")
+	}
+	SetSurfaceHost(d, &fakeSurfaceHost{})
+	d.Open()
+	if built != 42 {
+		t.Errorf("opening the list built %d swatches in all, want one for each of its 40 rows besides the face's", built)
+	}
+	d.Close()
+
+	dot := NewDropdownIcon("dot", func() Widget { return testDot() })
+	big := NewDropdownIcon("swatch", func() Widget { return NewColorSwatch(render.RGB(0, 0, 0xff)) })
+	mixed := NewDropdownRows(entryFace(t), 14, []DropdownRow{{Label: "Same label", Leading: dot}, {Label: "Same label", Leading: big}}, 0)
+	alone := NewDropdownRows(entryFace(t), 14, []DropdownRow{{Label: "Same label", Leading: big}}, 0)
+	if got, want := mixed.Measure(Row, Unknown).Nat, alone.Measure(Row, Unknown).Nat; got != want || mixed.iconSlot() <= NewDropdownRows(entryFace(t), 14, []DropdownRow{{Label: "Same label", Leading: dot}}, 0).iconSlot() {
+		t.Errorf("a dropdown of a dot row and a swatch row is %dpx wide, want the swatch row's %dpx", got, want)
+	}
+}
+
+// A row icon always says which icons size like it: an empty shape or
+// no build panics where the row is made, not when a face measures it.
+func TestADropdownIconWithoutAShapeOrABuildPanics(t *testing.T) {
+	for name, make := range map[string]func(){
+		"no shape": func() { NewDropdownIcon("", func() Widget { return testDot() }) },
+		"no build": func() { NewDropdownIcon("dot", nil) },
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("a row icon with %s did not panic", name)
+				}
+			}()
+			make()
+		}()
+	}
+	if (DropdownIcon{}).Set() || !NewDropdownIcon("dot", func() Widget { return testDot() }).Set() {
+		t.Error("Set does not tell a row without an icon from one with")
 	}
 }

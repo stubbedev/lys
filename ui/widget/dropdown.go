@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"fmt"
 	"math"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -40,13 +41,16 @@ type Dropdown struct {
 	selected int
 	// entries are the rich rows (their labels mirrored in items).
 	entries []DropdownRow
-	// rowIcons are the rows' icons, by row, nil for a row without one,
-	// built and linked under the dropdown once per row set (nil until
-	// then): the face measures over them and shows the selected one,
-	// and the list's leading column is as wide as the widest. A
-	// factory's widget is fresh, and styling one each measure restyled
-	// the app; linking one first in a paint dropped the layout.
+	// rowIcons are the rows' icons, by row, each built and linked under
+	// the dropdown the first time it is needed (nil until then, and for
+	// a row without one): the face shows the selected row's, and one
+	// row of each icon shape stands for its shape's width. A factory's
+	// widget is fresh, and styling one each measure restyled the app;
+	// linking one first in a paint dropped the layout.
 	rowIcons []Widget
+	// shapeRows is, by icon shape, the row whose icon the dropdown
+	// measures for every row of that shape, chosen once per row set.
+	shapeRows map[string]int
 	// labelSets counts how often SetRows replaced the rows, since the
 	// dropdown was built: the gate reads it to prove a segmented choice
 	// applies its labels once per build.
@@ -84,18 +88,41 @@ func NewDropdown(face render.Font, sizePx float64, items []string, selected int)
 }
 
 // DropdownRow is one row of a dropdown built with NewDropdownRows,
-// GTK's DropDown with a row factory. Leading, when set, builds the
-// row's leading widget, an icon or a ColorSwatch: it is called for the
-// list row and for the face, so each owns its instance. Among rows
-// with one, a row without keeps the list's leading column empty, so
-// every label lines up, and its face shows its label with no empty
-// slot before it. A Header row is a group caption: listed, never
-// selected, stepped onto, or matched by type-ahead.
+// GTK's DropDown with a row factory. Leading, when set, is the row's
+// leading widget, an icon or a ColorSwatch. Among rows with one, a row
+// without keeps the list's leading column empty, so every label lines
+// up, and its face shows its label with no empty slot before it. A
+// Header row is a group caption: listed, never selected, stepped onto,
+// or matched by type-ahead.
 type DropdownRow struct {
 	Label   string
-	Leading func() Widget
+	Leading DropdownIcon
 	Header  bool
 }
+
+// DropdownIcon is a row's leading widget, the zero value none. Its
+// build is called for the list row and for the face, so each owns its
+// instance; its shape names the icons that size alike, so the closed
+// dropdown builds and measures one icon of each shape for the width of
+// every row, not every row's icon.
+type DropdownIcon struct {
+	shape string
+	build func() Widget
+}
+
+// NewDropdownIcon is a leading widget build makes, as wide as every
+// other icon of the dropdown's rows that names the same shape. An
+// empty shape or a nil build panics: a row with an icon always says
+// which icons size like it.
+func NewDropdownIcon(shape string, build func() Widget) DropdownIcon {
+	if shape == "" || build == nil {
+		panic(fmt.Sprintf("widget.NewDropdownIcon: shape %q, build set %v: a row icon needs both", shape, build != nil))
+	}
+	return DropdownIcon{shape: shape, build: build}
+}
+
+// Set reports whether the row has a leading widget.
+func (i DropdownIcon) Set() bool { return i.build != nil }
 
 // NewDropdownRows is NewDropdown over rich rows. A selected index on
 // a header moves to the nearest selectable row after it (before it at
@@ -145,7 +172,7 @@ func (d *Dropdown) SetRows(rows []DropdownRow, selected int) {
 			d.items[i] = e.Label
 		}
 		clearParents(d.rowIcons...)
-		d.rowIcons = nil
+		d.rowIcons, d.shapeRows = nil, nil
 		d.labelSets++
 	}
 	d.selected = -1
@@ -164,7 +191,7 @@ func (d *Dropdown) sameRows(rows []DropdownRow) bool {
 	}
 	for i, r := range rows {
 		was := d.entries[i]
-		if r.Leading != nil || was.Leading != nil || r.Label != was.Label || r.Header != was.Header {
+		if r.Leading.Set() || was.Leading.Set() || r.Label != was.Label || r.Header != was.Header {
 			return false
 		}
 	}
@@ -277,8 +304,8 @@ func (d *Dropdown) newList() *Command {
 		}
 		it := CommandItem{Label: e.Label, Trailing: newCommandCheck(i == d.selected), OnSelect: func() { d.pick(i) }}
 		switch {
-		case e.Leading != nil:
-			it.Icon = e.Leading()
+		case e.Leading.Set():
+			it.Icon = e.Leading.build()
 		case column > 0:
 			it.Icon = NewSpacer(column, 0)
 		}
@@ -609,33 +636,72 @@ func (d *Dropdown) selectedIcon() Widget {
 	if d.selected < 0 || d.selected >= len(d.entries) {
 		return nil
 	}
-	return d.icons()[d.selected]
+	return d.rowIcon(d.selected)
 }
 
-// icons are the rows' icons by row, built and linked under the
-// dropdown on first use, a measure: linked before the dropdown's first
-// layout, they owe it none.
-func (d *Dropdown) icons() []Widget {
+// rowIcon is row i's icon, built and linked under the dropdown on first
+// use, a measure or a selection: linked before the dropdown lays it
+// out, it owes the tree no layout; nil for a row without one.
+func (d *Dropdown) rowIcon(i int) Widget {
+	lead := d.entries[i].Leading
+	if !lead.Set() {
+		return nil
+	}
 	if d.rowIcons == nil {
 		d.rowIcons = make([]Widget, len(d.entries))
-		for i, e := range d.entries {
-			if e.Leading != nil {
-				d.rowIcons[i] = e.Leading()
-			}
-		}
-		setParents(d, d.rowIcons...)
 	}
-	return d.rowIcons
+	if d.rowIcons[i] == nil {
+		d.rowIcons[i] = lead.build()
+		setParents(d, d.rowIcons[i])
+	}
+	return d.rowIcons[i]
+}
+
+// shapeRow is the row whose icon stands for shape's width: the
+// selected row when it has that shape, whose icon the face builds
+// anyway, else the first row that has it.
+func (d *Dropdown) shapeRow(shape string) int {
+	if i, ok := d.shapeRows[shape]; ok {
+		return i
+	}
+	i := -1
+	if d.selected >= 0 && d.selected < len(d.entries) && d.entries[d.selected].Leading.shape == shape {
+		i = d.selected
+	}
+	for j := 0; i < 0 && j < len(d.entries); j++ {
+		if d.entries[j].Leading.shape == shape {
+			i = j
+		}
+	}
+	if d.shapeRows == nil {
+		d.shapeRows = map[string]int{}
+	}
+	d.shapeRows[shape] = i
+	return i
+}
+
+// laysOutAlone reports whether kid is a row icon no measure reads: its
+// shape's width comes from another row's icon, so the face only places
+// it when it arranges.
+func (d *Dropdown) laysOutAlone(kid Widget) bool {
+	for i, ic := range d.rowIcons {
+		if ic == kid {
+			rep, ok := d.shapeRows[d.entries[i].Leading.shape]
+			return ok && rep != i
+		}
+	}
+	return false
 }
 
 // iconWidth is what row i's icon takes on the face before its label:
-// the icon and the gap, 0 for a row without one, whose label starts
-// where an icon would.
+// its shape's icon and the gap, 0 for a row without one, whose label
+// starts where an icon would.
 func (d *Dropdown) iconWidth(i int) int {
-	if ic := d.icons()[i]; ic != nil {
-		return ic.Measure(Row, Unknown).Nat + dropdownIconGap
+	lead := d.entries[i].Leading
+	if !lead.Set() {
+		return 0
 	}
-	return 0
+	return d.rowIcon(d.shapeRow(lead.shape)).Measure(Row, Unknown).Nat + dropdownIconGap
 }
 
 // iconSlot is the widest row icon plus the gap, 0 without icons: the

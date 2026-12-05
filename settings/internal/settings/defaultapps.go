@@ -393,8 +393,7 @@ func (d *defaultApps) chooser(title string, types []string) widget.Widget {
 		if a.ID == current {
 			selected = len(items)
 		}
-		icon := a.Icon()
-		items = append(items, widget.DropdownRow{Label: a.DisplayName(), Leading: func() widget.Widget { return widget.NewThemeIcon(icon, appIconPx) }})
+		items = append(items, widget.DropdownRow{Label: a.DisplayName(), Leading: appIconRow(a.Icon())})
 	}
 	offset := len(items) - len(apps)
 	dd := widget.NewDropdownRows(d.k.face, d.k.textPx(), items, selected)
