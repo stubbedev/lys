@@ -33,7 +33,7 @@ type glob struct {
 // icon map.
 type Database struct {
 	literal map[string]glob
-	globs   []glob
+	globs   globIndex
 	icons   map[string]string
 	// aliases maps an alias to its canonical type; parents a type to
 	// the types it subclasses.
@@ -73,8 +73,9 @@ func Load(dirs []string) *Database {
 		dirs: dirs,
 	}
 	seen := map[string]bool{}
+	var globs []glob
 	for _, dir := range dirs {
-		db.readGlobs(filepath.Join(dir, "mime", "globs2"), seen)
+		globs = db.readGlobs(filepath.Join(dir, "mime", "globs2"), seen, globs)
 		db.readIcons(filepath.Join(dir, "mime", "generic-icons"))
 		db.readPairs(filepath.Join(dir, "mime", "aliases"), func(alias, canonical string) {
 			if _, ok := db.aliases[alias]; !ok {
@@ -85,13 +86,14 @@ func Load(dirs []string) *Database {
 			db.parents[child] = append(db.parents[child], parent)
 		})
 	}
+	db.globs = indexGlobs(globs)
 	return db
 }
 
-func (db *Database) readGlobs(path string, seen map[string]bool) {
+func (db *Database) readGlobs(path string, seen map[string]bool, globs []glob) []glob {
 	f, err := os.Open(path) //nolint:gosec // a system data file
 	if err != nil {
-		return
+		return globs
 	}
 	defer func() { _ = f.Close() }()
 	sc := bufio.NewScanner(f)
@@ -130,8 +132,9 @@ func (db *Database) readGlobs(path string, seen map[string]bool) {
 		if !g.caseSensitive {
 			g.pattern = strings.ToLower(g.pattern)
 		}
-		db.globs = append(db.globs, g)
+		globs = append(globs, g)
 	}
+	return globs
 }
 
 func (db *Database) readIcons(path string) {
@@ -170,17 +173,10 @@ func (db *Database) globTypes(name string) []string {
 	if g, ok := db.literal[name]; ok {
 		return []string{g.mime}
 	}
-	lower := strings.ToLower(name)
 	var types []string
 	var best glob
-	for _, g := range db.globs {
-		candidate := lower
-		if g.caseSensitive {
-			candidate = name
-		}
-		if ok, _ := filepath.Match(g.pattern, candidate); !ok {
-			continue
-		}
+	for _, i := range db.globs.matching(name) {
+		g := db.globs.all[i]
 		switch {
 		case len(types) == 0 || g.weight > best.weight || (g.weight == best.weight && len(g.pattern) > len(best.pattern)):
 			best, types = g, append(types[:0], g.mime)

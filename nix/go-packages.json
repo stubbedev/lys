@@ -933,9 +933,23 @@
       "sync",
       "unicode/utf8"
     ],
+    "testImports": [
+      "desktop/mime/mimetest"
+    ],
     "testExternal": [
       "syscall",
       "testing"
+    ]
+  },
+  "desktop/mime/mimetest": {
+    "external": [
+      "embed",
+      "os",
+      "path/filepath",
+      "testing"
+    ],
+    "embeds": [
+      "desktop/mime/mimetest/globs2"
     ]
   },
   "desktop/mtp": {
@@ -12465,7 +12479,8 @@
   },
   "shell/shell/filebrowser/browsertest": {
     "imports": [
-      "desktop/mime"
+      "desktop/mime",
+      "desktop/mime/mimetest"
     ],
     "external": [
       "os",
