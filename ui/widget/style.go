@@ -2165,17 +2165,13 @@ func (n *node) restyle(w Widget) *style.Values {
 	if c.sens.pseudo {
 		n.requestPseudoImages(w)
 	}
-	if !firstStyle && n.trCancel == nil && n.anims == nil && n.lastStyle().Equal(v) {
+	if !firstStyle && !n.transitioning() && n.anims == nil && n.lastStyle().Equal(v) {
 		n.shareSettled(v, computed, in)
 		n.keepLayout()
 		t.endCompute()
 		return n.lastStyle()
 	}
-	old := n.lastStyle()
-	if old == n.ownCS {
-		kept := *old
-		old = &kept
-	}
+	old := n.transitionStart(n.lastStyle(), v)
 	n.settleStyle(v)
 	n.shareSettled(v, computed, in)
 	t.endCompute()
@@ -2258,7 +2254,7 @@ func (n *node) lastStyle() *style.Values {
 }
 
 func (n *node) settleStyle(v *style.Values) {
-	if n.trCancel != nil || n.anims != nil || v.Transition.Active() || len(v.Animation) > 0 {
+	if n.transitioning() || n.anims != nil || v.Transition.Active() || len(v.Animation) > 0 {
 		if n.ownCS == nil {
 			n.ownCS = new(style.Values)
 		}

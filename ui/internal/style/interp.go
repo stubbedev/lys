@@ -210,14 +210,35 @@ func Smooth(a, b *Values, p Prop) bool {
 // for the longhands a transition can carry — the smooth ones and the
 // discrete ones allow-discrete flips; known is false for the rest.
 func Changed(a, b *Values, p Prop) (changed, known bool) {
-	eq := interps[p].eq
-	if eq == nil {
-		eq = discreteEq[p]
-	}
+	eq := longhandEq(p)
 	if eq == nil {
 		return false, false
 	}
 	return a.Has(p) != b.Has(p) || !eq(a, b), true
+}
+
+// EqualLonghand reports whether a and b compute longhand p alike,
+// whether each sets it included.
+func EqualLonghand(a, b *Values, p Prop) bool {
+	if a.Has(p) != b.Has(p) {
+		return false
+	}
+	if eq := longhandEq(p); eq != nil {
+		return eq(a, b)
+	}
+	var x, y Values
+	copyProp(&x, a, p)
+	copyProp(&y, b, p)
+	return x.Equal(&y)
+}
+
+// longhandEq is the comparison of a longhand a transition can carry,
+// nil for the rest.
+func longhandEq(p Prop) func(a, b *Values) bool {
+	if eq := interps[p].eq; eq != nil {
+		return eq
+	}
+	return discreteEq[p]
 }
 
 // Compose joins the effect value of p in dst onto the underlying value

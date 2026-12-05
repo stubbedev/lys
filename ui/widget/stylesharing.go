@@ -149,7 +149,7 @@ func (mc *matchClass) keep(v *style.Values, reads style.VarBloom, in sharedInput
 
 // animatesStyle reports a transition or animation running on the
 // node: what its children inherit moves from frame to frame.
-func (n *node) animatesStyle() bool { return n.trCancel != nil || n.anims != nil }
+func (n *node) animatesStyle() bool { return n.transitioning() || n.anims != nil }
 
 // CascadeCount is how many restyles in root's tree ran the cascade
 // rather than share a style or keep a fresh one: the work a frame

@@ -193,9 +193,9 @@ type node struct {
 	// ink is how far the computed style paints outside the border box
 	// (outer shadows, the outline): damage grows by it.
 	ink render.Insets
-	// trCancel runs while a transition tween drives the cache's
-	// animated channels (transition.go); nil when none is in flight.
-	trCancel anim.Cancel
+	// tr is the transition state (transition.go), nil until the node's
+	// first transition.
+	tr *nodeTransition
 	// anims is the CSS animation state (animations.go), nil while the
 	// node runs no animation.
 	anims *nodeAnim

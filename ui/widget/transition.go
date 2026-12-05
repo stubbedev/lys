@@ -18,11 +18,50 @@ import (
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
-// trGroup is the longhands one transition entry carries.
+// nodeTransition is a node's transition state, allocated with its
+// first transition and reused by every later one.
+type nodeTransition struct {
+	// from and to are the values the running transitions move between;
+	// shown holds the longhands they wrote last, so a frame that writes
+	// the same values damages nothing.
+	from, to, shown style.Values
+	groups          []*trGroup
+	live            int
+	steps           []anim.Step
+	cancel          anim.Cancel
+}
+
+// trGroup is the longhands one transition entry carries, and the
+// callbacks its tween runs, made once per slot.
 type trGroup struct {
 	timing style.TransitionTiming
 	props  style.PropSet
 	layout bool
+	apply  func(e float64)
+	ease   anim.Easing
+}
+
+// transitioning reports whether the last restyle started a transition.
+func (n *node) transitioning() bool { return n.tr != nil && n.tr.cancel != nil }
+
+// transitionStart is where a restyle to v keeps the values old holds
+// for a transition to start from: old itself, unless it is the node's
+// own cache, which settling v rewrites.
+func (n *node) transitionStart(old, v *style.Values) *style.Values {
+	if old != n.ownCS || !v.Transition.Active() {
+		return old
+	}
+	tr := n.transition()
+	tr.from = *old
+	return &tr.from
+}
+
+// transition returns the node's transition state, allocating it once.
+func (n *node) transition() *nodeTransition {
+	if n.tr == nil {
+		n.tr = &nodeTransition{}
+	}
+	return n.tr
 }
 
 // transitionValues starts the transitions a restyle asks for. A
@@ -32,9 +71,9 @@ type trGroup struct {
 // settled to move from, and an unarranged widget paints nothing yet)
 // unless an @starting-style block names the values it starts from.
 func (n *node) transitionValues(old, v *style.Values, firstStyle bool) {
-	if n.trCancel != nil {
-		n.trCancel()
-		n.trCancel = nil
+	if n.transitioning() {
+		n.tr.cancel()
+		n.tr.cancel = nil
 	}
 	from := old
 	fresh := firstStyle
@@ -44,50 +83,91 @@ func (n *node) transitionValues(old, v *style.Values, firstStyle bool) {
 	if !v.Transition.Active() || anim.Instant() || fresh || (n.bounds.Empty() && v.Starting == nil) {
 		return
 	}
-	n.startTransitions(*from, *v)
+	n.startTransitions(from, v)
 }
 
 // startTransitions launches the tweens carrying every changed longhand
-// v's transition lists name, from start to end; it takes copies, which
-// the tweens keep.
-func (n *node) startTransitions(start, end style.Values) {
-	var groups []trGroup
+// end's transition lists name, from start to end, into the node's
+// transition state.
+func (n *node) startTransitions(start, end *style.Values) {
+	tr := n.transition()
+	tr.live = 0
 	start.Set.Or(end.Set).Each(func(p style.Prop) {
-		changed, known := style.Changed(&start, &end, p)
+		changed, known := style.Changed(start, end, p)
 		if !known || !changed {
 			return
 		}
 		tt, ok := end.Transition.For(p)
-		if !ok || !style.Smooth(&start, &end, p) && !tt.Discrete {
+		if !ok || !style.Smooth(start, end, p) && !tt.Discrete {
 			return
 		}
-		layout := layoutKeyProps.Has(p) || paddingMarginBorder.Has(p)
-		for i := range groups {
-			if groups[i].timing == tt {
-				groups[i].props = groups[i].props.With(p)
-				groups[i].layout = groups[i].layout || layout
-				return
-			}
-		}
-		groups = append(groups, trGroup{timing: tt, props: style.SetOf(p), layout: layout})
+		tr.group(n, tt).add(p)
 	})
-	if len(groups) == 0 {
+	if tr.live == 0 {
 		return
 	}
-	steps := make([]anim.Step, len(groups))
-	for i, g := range groups {
-		apply := func(e float64) {
-			g.props.Each(func(p style.Prop) { style.Interpolate(n.cs, &start, &end, p, e) })
-			if g.layout {
-				n.InvalidateLayout()
-			} else {
-				n.Invalidate()
-			}
-		}
-		apply(0)
-		steps[i] = transitionStep(g.timing, apply)
+	if start != &tr.from {
+		tr.from = *start
 	}
-	n.trCancel = anim.Play(n, anim.Parallel(steps...))
+	tr.to = *end
+	tr.steps = tr.steps[:0]
+	for _, g := range tr.groups[:tr.live] {
+		g.props.Each(func(p style.Prop) { style.CopyLonghand(&tr.shown, end, p) })
+		g.apply(g.initial())
+		tr.steps = append(tr.steps, g.step())
+	}
+	tr.cancel = anim.Play(n, anim.Parallel(tr.steps...))
+}
+
+// group returns the live group carrying tt, taking the next slot when
+// none does yet.
+func (tr *nodeTransition) group(n *node, tt style.TransitionTiming) *trGroup {
+	for _, g := range tr.groups[:tr.live] {
+		if g.timing == tt {
+			return g
+		}
+	}
+	if tr.live == len(tr.groups) {
+		tr.groups = append(tr.groups, newTrGroup(n))
+	}
+	g := tr.groups[tr.live]
+	tr.live++
+	g.timing, g.props, g.layout = tt, style.PropSet{}, false
+	return g
+}
+
+func (g *trGroup) add(p style.Prop) {
+	g.props = g.props.With(p)
+	g.layout = g.layout || layoutKeyProps.Has(p) || paddingMarginBorder.Has(p)
+}
+
+func newTrGroup(n *node) *trGroup {
+	g := &trGroup{}
+	g.apply = func(e float64) { n.applyTransition(g, e) }
+	g.ease = func(raw float64) float64 { return g.eased(raw) }
+	return g
+}
+
+// applyTransition writes g's longhands at eased progress e into the
+// cache and invalidates the node when any of them moved since the
+// frame before.
+func (n *node) applyTransition(g *trGroup, e float64) {
+	tr := n.tr
+	moved := false
+	g.props.Each(func(p style.Prop) {
+		style.Interpolate(n.cs, &tr.from, &tr.to, p, e)
+		if !style.EqualLonghand(&tr.shown, n.cs, p) {
+			style.CopyLonghand(&tr.shown, n.cs, p)
+			moved = true
+		}
+	})
+	switch {
+	case !moved:
+	case g.layout:
+		n.InvalidateLayout()
+	default:
+		n.Invalidate()
+	}
 }
 
 // paddingMarginBorder are the box longhands whose change remeasures.
@@ -96,19 +176,40 @@ var paddingMarginBorder = style.SetOf(
 	style.PropMarginTop, style.PropMarginRight, style.PropMarginBottom, style.PropMarginLeft,
 	style.PropBorderTopWidth, style.PropBorderRightWidth, style.PropBorderBottomWidth, style.PropBorderLeftWidth)
 
-// transitionStep is one entry's tween over its delay and duration:
-// the timing function maps raw progress over the whole span, held at
-// the start through the delay, the CSS fill-before.
-func transitionStep(tt style.TransitionTiming, apply func(e float64)) anim.Step {
-	dur := time.Duration(tt.Duration * float64(time.Second))
-	delay := time.Duration(max(0, tt.Delay) * float64(time.Second))
-	total := dur + delay
-	skip := time.Duration(max(0, -tt.Delay) * float64(time.Second))
-	return anim.Animate(total-min(skip, total), apply).Easing(func(raw float64) float64 {
-		if dur <= 0 {
-			return 1
-		}
-		at := float64(raw*float64(total-min(skip, total))) - float64(delay) + float64(skip)
-		return tt.Timing.At(math.Min(math.Max(at/float64(dur), 0), 1), false)
-	})
+func seconds(s float64) time.Duration { return time.Duration(s * float64(time.Second)) }
+
+// duration, delay and skip are the entry's span: the delay holds the
+// start values with no frames (the CSS fill-before), and a negative
+// delay skips into the tween.
+func (g *trGroup) duration() time.Duration { return seconds(g.timing.Duration) }
+func (g *trGroup) delay() time.Duration    { return seconds(max(0, g.timing.Delay)) }
+func (g *trGroup) skip() time.Duration     { return min(seconds(max(0, -g.timing.Delay)), g.duration()) }
+
+// step is the entry's tween behind its delay.
+func (g *trGroup) step() anim.Step {
+	tween := anim.Animate(g.duration()-g.skip(), g.apply).Easing(g.ease)
+	if g.delay() <= 0 {
+		return tween
+	}
+	return anim.Sequence(anim.Delay(g.delay()), tween)
+}
+
+// eased maps the tween's raw progress, which starts past the skipped
+// part, through the timing function over the whole duration.
+func (g *trGroup) eased(raw float64) float64 {
+	dur := g.duration()
+	if dur <= 0 {
+		return 1
+	}
+	at := float64(g.skip()) + raw*float64(dur-g.skip())
+	return g.timing.Timing.At(math.Min(math.Max(at/float64(dur), 0), 1), false)
+}
+
+// initial is the eased progress the cache shows as the transition
+// starts: the start values through a delay, else the tween's first.
+func (g *trGroup) initial() float64 {
+	if g.delay() > 0 {
+		return g.timing.Timing.At(0, true)
+	}
+	return g.eased(0)
 }

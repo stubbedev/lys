@@ -32,11 +32,12 @@ type nodeAnim struct {
 	// base is the cascade's values under the animations, refreshed by
 	// every restyle: what a frame starts from.
 	base style.Values
-	// under is the frame scratch: the value beneath the animation
-	// being applied.
+	// under is the frame scratch: the animated longhands beneath the
+	// animation being applied.
 	under style.Values
-	// last is the frame scratch holding the values the previous frame
-	// wrote, which a frame that changes none of them leaves on screen.
+	// last is the frame scratch holding the animated longhands the
+	// previous frame wrote, which a frame that changes none of them
+	// leaves on screen.
 	last style.Values
 	// props are the longhands any running animation writes.
 	props style.PropSet
@@ -143,18 +144,22 @@ func (n *node) stopAnimations() {
 // value.
 func (n *node) animFrame(now time.Time) {
 	na := n.anims
-	na.last = *n.cs
-	na.props.Each(func(p style.Prop) { style.CopyLonghand(n.cs, &na.base, p) })
+	na.props.Each(func(p style.Prop) {
+		style.CopyLonghand(&na.last, n.cs, p)
+		style.CopyLonghand(n.cs, &na.base, p)
+	})
 	for i := range na.runs {
 		r := &na.runs[i]
 		progress, before, ok := r.a.Sample(r.local(now))
 		if !ok {
 			continue
 		}
-		na.under = *n.cs
+		r.a.Keyframes.Props.Each(func(p style.Prop) { style.CopyLonghand(&na.under, n.cs, p) })
 		r.a.Keyframes.Apply(n.cs, &na.under, progress, &r.a.Timing, before, r.a.Composition)
 	}
-	if n.cs.Equal(&na.last) {
+	moved := false
+	na.props.Each(func(p style.Prop) { moved = moved || !style.EqualLonghand(n.cs, &na.last, p) })
+	if !moved {
 		return
 	}
 	if !na.props.And(style.LayoutProps).Empty() {
@@ -237,21 +242,13 @@ func keyframesHold(kf *style.Keyframes, progress float64) (lo, hi float64, ok bo
 				b = f
 			}
 		}
-		if a == nil || b == nil || !sameLonghand(a.V, b.V, p) {
+		if a == nil || b == nil || !style.EqualLonghand(a.V, b.V, p) {
 			ok = false
 			return
 		}
 		lo, hi = max(lo, a.Offset), min(hi, b.Offset)
 	})
 	return lo, hi, ok
-}
-
-// sameLonghand reports whether a and b compute longhand p alike.
-func sameLonghand(a, b *style.Values, p style.Prop) bool {
-	var x, y style.Values
-	style.CopyLonghand(&x, a, p)
-	style.CopyLonghand(&y, b, p)
-	return x.Equal(&y)
 }
 
 // driveAnimations launches the tween that ticks the frames until the

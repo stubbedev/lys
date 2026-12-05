@@ -345,7 +345,7 @@ func (n *node) inkHidden() bool {
 }
 
 func (n *node) opensInk(self Widget) bool {
-	if n.sharedTagOf() != "" || n.motion() != nil || n.anims != nil || n.trCancel != nil || n.pseudo != nil {
+	if n.sharedTagOf() != "" || n.motion() != nil || n.anims != nil || n.transitioning() || n.pseudo != nil {
 		return true
 	}
 	v := n.style(self)

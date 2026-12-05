@@ -430,7 +430,7 @@ func flatBehind(n *node, w Widget, area render.Rect) bool {
 // it, and no motion, transition or effect is under way on it.
 func flatPaint(n *node, w Widget) bool {
 	v := n.style(w)
-	if n.sharedTagOf() != "" || n.motion() != nil || n.anims != nil || n.trCancel != nil || n.pseudo != nil {
+	if n.sharedTagOf() != "" || n.motion() != nil || n.anims != nil || n.transitioning() || n.pseudo != nil {
 		return false
 	}
 	if effectsHeavy(v) || v.Has(style.PropTransform) || v.Has(style.PropBackdropFilter) || v.Bg.Painted() || borderImagePainted(v) {
