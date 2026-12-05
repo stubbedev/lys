@@ -47,13 +47,33 @@ lys-shell is NetworkManager's secret agent for OpenConnect VPNs: it signs in to 
 | --- | --- | --- |
 | `name` | the attribute name | The name the network dropdown shows. |
 | `protocol` | required | The openconnect protocol, `gp` for GlobalProtect; one lys-shell signs in to itself, which the option's type lists. Any other fails the evaluation. |
-| `gateway` | required | The gateway's host name or address, without a scheme or a path. lys-shell signs in to the gateway directly, not through a portal. |
-| `username` | `null` | The sign-in username; `null` asks for it. |
+| `gateway` | `null` | The gateway's host name or address, without a scheme or a path. lys-shell signs in to the gateway directly, not through a portal. Set exactly one of `gateway` and `gatewayFile`; both or neither fails the evaluation. |
+| `gatewayFile` | `null` | An absolute path, outside the Nix store, to a file holding the gateway alone, read when the profile is written. |
+| `username` | `null` | The sign-in username; `null`, with no `usernameFile`, asks for it. |
+| `usernameFile` | `null` | An absolute path, outside the Nix store, to a file holding the username alone, read when the profile is written. Not with `username`; both fail the evaluation. |
 | `sso` | `false` | Sign in through the browser (SAML) instead of a username and a password. |
 
 Each profile is a system NetworkManager keyfile, `/etc/NetworkManager/system-connections/lys-shell-vpn-<attribute>.nmconnection`, root-owned and mode 0600: NetworkManager's openconnect plugin brings up system profiles only, so this is a NixOS option, not a home-manager one. The module adds the openconnect plugin to `networking.networkmanager.plugins`. The keyfile carries what the dropdown's own form writes: the secret flags that make NetworkManager ask lys-shell on every connect, a persistent tunnel that survives a change of network, and no autoconnect.
 
 The attribute name alone fixes the profile's UUID, which keys lys-shell's sign-in cache, so renaming the profile or moving its gateway keeps the cache. The `lys-shell-vpn-profiles` service writes a profile when it is missing or still exactly what it last wrote, and loads it into NetworkManager. A profile edited since, in the dropdown or with `nmcli`, is kept as edited; delete it to have the declaration written again. Removing a declaration removes its profile unless it was edited.
+
+#### Values from files
+
+`gateway` and `username` land in the world-readable Nix store. To keep them out of it, give `gatewayFile` and `usernameFile` instead, the paths a secret manager such as sops-nix decrypts to:
+
+```nix
+{
+  sops.secrets.vpn-work-gateway = { };
+  sops.secrets.vpn-work-username = { };
+  programs.lys-shell.vpn.profiles.work = {
+    protocol = "gp";
+    gatewayFile = config.sops.secrets.vpn-work-gateway.path;
+    usernameFile = config.sops.secrets.vpn-work-username.path;
+  };
+}
+```
+
+The store holds only the paths. The `lys-shell-vpn-profiles` service reads the files as root each time it runs and writes the same keyfile the plain strings would. A file holds the value alone on one line; one trailing newline is dropped, and the value must be what `gateway` or `username` accepts: not empty, one line, no surrounding whitespace. A file that is missing, unreadable or holds anything else fails the service with its path in the journal (never the value) and writes nothing for that profile, which keeps whatever it had; the other profiles are still written and loaded, and the service fails once they are. A changed file updates a profile nobody edited the next time the service runs (`systemctl restart lys-shell-vpn-profiles`); an edited profile stays as edited.
 
 ## home-manager module
 

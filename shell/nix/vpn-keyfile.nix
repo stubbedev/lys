@@ -20,9 +20,14 @@ let
     "f" = "b";
   };
   escape = lib.replaceStrings [ "\\" ] [ "\\\\" ];
+  value = plain: file: if file == null then escape plain else "${fromFile}${file}";
+  fromFile = "\\@";
 in
 rec {
   inherit (contract) protocols;
+  inherit fromFile;
+
+  oneLine = "[^[:space:]]([^\n]*[^[:space:]])?";
 
   uuid =
     name:
@@ -43,11 +48,11 @@ rec {
           uuid = uuid name;
         };
         vpn = {
-          ${contract.keys.gateway} = escape profile.gateway;
+          ${contract.keys.gateway} = value profile.gateway profile.gatewayFile;
           ${contract.keys.protocol} = profile.protocol;
         }
-        // lib.optionalAttrs (profile.username != null) {
-          ${contract.keys.username} = escape profile.username;
+        // lib.optionalAttrs (profile.username != null || profile.usernameFile != null) {
+          ${contract.keys.username} = value profile.username profile.usernameFile;
         }
         // lib.optionalAttrs profile.sso { ${contract.keys.sso} = contract.ssoOn; };
       }

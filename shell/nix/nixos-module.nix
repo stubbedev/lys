@@ -10,7 +10,8 @@ let
   cfg = config.programs.lys-shell;
   networkmanager = config.networking.networkmanager;
   vpnKeyfile = import ./vpn-keyfile.nix lib;
-  oneLine = lib.types.strMatching "[^[:space:]]([^\n]*[^[:space:]])?";
+  oneLine = lib.types.strMatching vpnKeyfile.oneLine;
+  secretFile = lib.types.addCheck lib.types.externalPath (path: !lib.hasInfix "\n" path);
   vpnProfileName = "[A-Za-z0-9_-]+";
   declaredVpnProfiles = pkgs.linkFarm "lys-shell-vpn-profiles" (
     lib.mapAttrsToList (name: profile: {
@@ -25,6 +26,10 @@ let
       pkgs.diffutils
       networkmanager.package
     ];
+    runtimeEnv = {
+      LYS_SHELL_VPN_FROM_FILE = vpnKeyfile.fromFile;
+      LYS_SHELL_VPN_ONE_LINE = vpnKeyfile.oneLine;
+    };
     text = builtins.readFile ./vpn-profiles.sh;
   };
   followsLysWm = options.programs ? lys-wm && config.programs.lys-wm.enable;
@@ -141,14 +146,35 @@ in
                 description = "The openconnect protocol of the gateway, one lys-shell signs in to itself.";
               };
               gateway = lib.mkOption {
-                type = oneLine;
+                type = lib.types.nullOr oneLine;
+                default = null;
                 example = "vpn.example.com";
-                description = "The gateway's host name or address, without a scheme or a path.";
+                description = "The gateway's host name or address, without a scheme or a path. Set this or `gatewayFile`.";
+              };
+              gatewayFile = lib.mkOption {
+                type = lib.types.nullOr secretFile;
+                default = null;
+                example = "/run/secrets/vpn-work-gateway";
+                description = ''
+                  A file holding the gateway alone, read as root whenever the
+                  profile is written, so the gateway stays out of the Nix store.
+                  One line; a trailing newline is dropped. Set this or `gateway`.
+                '';
               };
               username = lib.mkOption {
                 type = lib.types.nullOr oneLine;
                 default = null;
-                description = "The sign-in username. `null` asks for it.";
+                description = "The sign-in username. `null`, with no `usernameFile`, asks for it.";
+              };
+              usernameFile = lib.mkOption {
+                type = lib.types.nullOr secretFile;
+                default = null;
+                example = "/run/secrets/vpn-work-username";
+                description = ''
+                  A file holding the sign-in username alone, read as root whenever
+                  the profile is written, so the username stays out of the Nix
+                  store. One line; a trailing newline is dropped. Not with `username`.
+                '';
               };
               sso = lib.mkOption {
                 type = lib.types.bool;
@@ -178,8 +204,10 @@ in
         renames. A profile is written when it is missing or still exactly
         what lys-shell last wrote; one edited since, in the network dropdown
         or elsewhere, is kept as edited. Removing a declaration removes its
-        profile unless it was edited. Needs NetworkManager, and adds its
-        openconnect plugin.
+        profile unless it was edited. A `gatewayFile` or `usernameFile` that
+        is missing or not one line fails the service with its path and writes
+        nothing for that profile; the other profiles are still written. Needs
+        NetworkManager, and adds its openconnect plugin.
       '';
     };
   };
@@ -280,10 +308,22 @@ in
             message = "programs.lys-shell.vpn.profiles are NetworkManager profiles: set networking.networkmanager.enable.";
           }
         ]
-        ++ map (name: {
-          assertion = builtins.match vpnProfileName name != null;
-          message = "programs.lys-shell.vpn.profiles.\"${name}\" names a file: use only letters, digits, - and _.";
-        }) (lib.attrNames cfg.vpn.profiles);
+        ++ lib.concatLists (
+          lib.mapAttrsToList (name: profile: [
+            {
+              assertion = builtins.match vpnProfileName name != null;
+              message = "programs.lys-shell.vpn.profiles.\"${name}\" names a file: use only letters, digits, - and _.";
+            }
+            {
+              assertion = (profile.gateway == null) != (profile.gatewayFile == null);
+              message = "programs.lys-shell.vpn.profiles.\"${name}\" needs exactly one of gateway and gatewayFile.";
+            }
+            {
+              assertion = profile.username == null || profile.usernameFile == null;
+              message = "programs.lys-shell.vpn.profiles.\"${name}\" sets both username and usernameFile: set one.";
+            }
+          ]) cfg.vpn.profiles
+        );
       }
 
       (lib.mkIf (cfg.vpn.profiles != { }) {
@@ -296,7 +336,10 @@ in
           wantedBy = [ "multi-user.target" ];
           requires = [ "NetworkManager.service" ];
           after = [ "NetworkManager.service" ];
-          environment.LYS_SHELL_VPN_PROFILES = declaredVpnProfiles;
+          environment = {
+            LYS_SHELL_VPN_PROFILES = declaredVpnProfiles;
+            LYS_SHELL_VPN_CONNECTIONS = "/etc/NetworkManager/system-connections";
+          };
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;

@@ -74,7 +74,10 @@
           # A declared VPN profile is the keyfile the network dropdown would
           # write, under a UUID the attribute name alone fixes; a protocol
           # lys-shell cannot sign in to, a profile without NetworkManager or a
-          # name that is no file name fails the evaluation.
+          # name that is no file name fails the evaluation. A gateway and a
+          # username read from files at run time render the same keyfile and
+          # never reach the store; a file that is missing or not one line
+          # fails the service with its path and writes nothing for its profile.
           lys-shell-vpn-profiles =
             let
               work = {
@@ -90,7 +93,44 @@
                     programs.lys-shell.vpn.profiles = profiles;
                   }
                 ];
-              declared = config: config.systemd.services.lys-shell-vpn-profiles.environment.LYS_SHELL_VPN_PROFILES;
+              service = config: config.systemd.services.lys-shell-vpn-profiles;
+              declared = config: (service config).environment.LYS_SHELL_VPN_PROFILES;
+              secrets = "/proc/self/cwd/secrets";
+              secretGateway = "gw.lys-secret.invalid";
+              secretUsername = "DOMAIN\\lys-secret-user";
+              fromFiles = nixosWithModules [
+                {
+                  networking.networkmanager = {
+                    enable = true;
+                    package = pkgs.writeShellScriptBin "nmcli" ''echo "$*" >>"$NMCLI_LOG"'';
+                  };
+                  programs.lys-shell.vpn.profiles = {
+                    work = {
+                      protocol = "gp";
+                      gatewayFile = "${secrets}/gateway";
+                      usernameFile = "${secrets}/username";
+                    };
+                    lab = {
+                      protocol = "anyconnect";
+                      gateway = "lab.example.com";
+                    };
+                  };
+                }
+              ];
+              fromStrings = withProfiles true {
+                work = {
+                  protocol = "gp";
+                  gateway = secretGateway;
+                  username = secretUsername;
+                };
+              };
+              fromFilesClosure = pkgs.closureInfo {
+                rootPaths = [
+                  (declared fromFiles)
+                  (service fromFiles).serviceConfig.ExecStart
+                ];
+              };
+              fileBacked = work: removeAttrs work [ "gateway" ] // { gatewayFile = "/run/secrets/gateway"; };
               accepted = withProfiles true {
                 inherit work;
                 lab = {
@@ -141,6 +181,7 @@
                 service-type=org.freedesktop.NetworkManager.openconnect
               '';
               fail = message: "{ echo ${lib.escapeShellArg message} >&2; exit 1; }";
+              vpnKeyfile = import ./vpn-keyfile.nix lib;
             in
             pkgs.runCommand "lys-shell-vpn-profiles" { } ''
               cmp ${expectedWork} ${declared accepted}/lys-shell-vpn-work.nmconnection
@@ -161,12 +202,79 @@
               ${lib.optionalString (!evaluates (withProfiles true { work = work // { protocol = "gp"; }; })) (fail "a gp profile does not evaluate")}
               ${lib.optionalString (evaluates (withProfiles true { work = work // { protocol = "ssh"; }; })) (fail "a protocol lys-shell cannot sign in to evaluates")}
               ${lib.optionalString (evaluates (withProfiles true { work = work // { gateway = "vpn.example.com\n"; }; })) (fail "a gateway spanning lines evaluates")}
+              ${lib.optionalString (failed fromFiles != [ ]) (fail "a declaration from files fails: ${toString (failed fromFiles)}")}
+              ${lib.optionalString (!evaluates (withProfiles true { work = fileBacked work; })) (fail "a gatewayFile does not evaluate")}
+              ${lib.optionalString (
+                !lib.any (lib.hasInfix ''"work" needs exactly one of gateway and gatewayFile'') (failed (withProfiles true { work = fileBacked work // { inherit (work) gateway; }; }))
+              ) (fail "a gateway and a gatewayFile evaluate")}
+              ${lib.optionalString (
+                !lib.any (lib.hasInfix ''"work" needs exactly one of gateway and gatewayFile'') (failed (withProfiles true { work = removeAttrs work [ "gateway" ]; }))
+              ) (fail "a profile without a gateway evaluates")}
+              ${lib.optionalString (
+                !lib.any (lib.hasInfix ''"work" sets both username and usernameFile'') (failed (withProfiles true { work = work // { usernameFile = "/run/secrets/username"; }; }))
+              ) (fail "a username and a usernameFile evaluate")}
+              ${lib.optionalString (evaluates (withProfiles true { work = fileBacked work // { gatewayFile = "secrets/gateway"; }; })) (fail "a relative gatewayFile evaluates")}
+              ${lib.optionalString (evaluates (withProfiles true { work = fileBacked work // { gatewayFile = "${pkgs.writeText "gateway" "vpn.example.com"}"; }; })) (fail "a gatewayFile in the store evaluates")}
+              ${lib.optionalString (evaluates (withProfiles true { work = fileBacked work // { gatewayFile = "/run/secrets/gate\nway"; }; })) (fail "a gatewayFile spanning lines evaluates")}
               ${lib.optionalString (
                 !lib.any (lib.hasInfix "networking.networkmanager.enable") (failed (withProfiles false { inherit work; }))
               ) (fail "profiles without NetworkManager evaluate")}
               ${lib.optionalString (
                 !lib.any (lib.hasInfix "names a file") (failed (withProfiles true { "my vpn" = work; }))
               ) (fail "a profile name that is no file name evaluates")}
+
+              grep -qxF 'gateway=${vpnKeyfile.fromFile}${secrets}/gateway' ${declared fromFiles}/lys-shell-vpn-work.nmconnection || ${fail "the declared profile does not name the gatewayFile"}
+              grep -qxF 'lys-shell-username=${vpnKeyfile.fromFile}${secrets}/username' ${declared fromFiles}/lys-shell-vpn-work.nmconnection || ${fail "the declared profile does not name the usernameFile"}
+              searched=0
+              grep -rlF -e ${secretGateway} -e lys-secret-user $(cat ${fromFilesClosure}/store-paths) || searched=$?
+              [ "$searched" -eq 1 ] || ${fail "a value read from a file is in the store, or the store could not be searched"}
+              grep -rqF ${secrets}/gateway $(cat ${fromFilesClosure}/store-paths) || ${fail "the store does not name the gatewayFile"}
+
+              mkdir connections state secrets
+              export LYS_SHELL_VPN_PROFILES=${declared fromFiles}
+              export LYS_SHELL_VPN_CONNECTIONS=$PWD/connections STATE_DIRECTORY=$PWD/state NMCLI_LOG=$PWD/nmcli.log
+              run=${(service fromFiles).serviceConfig.ExecStart}
+              written=connections/lys-shell-vpn-work.nmconnection
+              refused() {
+                if "$run" >out 2>err; then echo "the service accepted $1" >&2; exit 1; fi
+                grep -qF "${secrets}/$2" err || { cat err >&2; echo "refusing $1 does not name ${secrets}/$2" >&2; exit 1; }
+                if grep -qF lys-secret err; then echo "refusing $1 prints the value" >&2; exit 1; fi
+              }
+
+              printf '%s\n' ${lib.escapeShellArg secretUsername} >secrets/username
+              refused "a missing gatewayFile" gateway
+              [ -e connections/lys-shell-vpn-lab.nmconnection ] || ${fail "a missing gatewayFile kept the other profiles from being written"}
+              grep -qx "connection load $PWD/connections/lys-shell-vpn-lab.nmconnection" nmcli.log || ${fail "the other profiles were not loaded"}
+              printf '%s\n%s\n' ${secretGateway} ${secretGateway} >secrets/gateway
+              refused "a gatewayFile of two lines" gateway
+              printf ' %s\n' ${secretGateway} >secrets/gateway
+              refused "a gatewayFile with surrounding whitespace" gateway
+              : >secrets/gateway
+              refused "an empty gatewayFile" gateway
+              printf '%s\0\n' ${secretGateway} >secrets/gateway
+              refused "a gatewayFile holding a NUL byte" gateway
+              [ ! -e "$written" ] || ${fail "an invalid gatewayFile wrote a profile"}
+              [ ! -e state/lys-shell-vpn-work.nmconnection ] || ${fail "an invalid gatewayFile recorded the profile"}
+
+              printf '%s\n' ${secretGateway} >secrets/gateway
+              "$run"
+              cmp ${declared fromStrings}/lys-shell-vpn-work.nmconnection "$written" || ${fail "a profile from files is not the profile from the same strings"}
+              cmp "$written" state/lys-shell-vpn-work.nmconnection || ${fail "the written profile is not recorded"}
+              printf '%s' gw2.lys-secret.invalid >secrets/gateway
+              "$run"
+              grep -qx 'gateway=gw2.lys-secret.invalid' "$written" || ${fail "a changed gatewayFile did not update the unedited profile"}
+              cp "$written" before
+              mv secrets/username username
+              printf '%s\n' gw3.lys-secret.invalid >secrets/gateway
+              refused "a missing usernameFile" username
+              cmp before "$written" || ${fail "a missing usernameFile changed the written profile"}
+              cmp before state/lys-shell-vpn-work.nmconnection || ${fail "a missing usernameFile changed the record"}
+              mv username secrets/username
+              sed -i 's/^lys-shell-username=.*/lys-shell-username=edited/' "$written"
+              "$run" >out
+              grep -qx 'gateway=gw2.lys-secret.invalid' "$written" || ${fail "a changed gatewayFile overwrote the edited profile"}
+              grep -qx 'lys-shell-username=edited' "$written" || ${fail "a changed gatewayFile overwrote the edited username"}
+              grep -qF "keeping $PWD/$written" out || ${fail "keeping the edited profile is not said"}
               touch $out
             '';
           # A notification sent before the shell is up waits for the shell:
