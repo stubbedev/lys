@@ -394,7 +394,8 @@ func (p *livePanel) media() *widget.Box {
 		play.SetEnabled(controls.playPause)
 		next.SetEnabled(controls.next)
 		seek.SetEnabled(controls.seek)
-		length.SetText(lengthText(current.Length))
+		progress.SetVisible(current.Length > 0)
+		length.SetText(formatMediaDuration(current.Length))
 	})
 	var shownPos time.Duration
 	p.pollers = append(p.pollers, func() func() {

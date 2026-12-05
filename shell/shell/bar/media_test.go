@@ -738,3 +738,29 @@ func TestMediaDropdownGatesTheTransportOnControl(t *testing.T) {
 		"shuffle " + bus, "previous " + bus, "play-pause " + bus, "next " + bus, "loop " + bus, "seek " + bus + " 30s",
 	})
 }
+
+// A player that reports its track's length shows the progress row in
+// the media dropdown and the control center; one that reports none, as
+// a browser tab can, shows no row rather than a knob parked at 0:00 of
+// 0:00.
+func TestMediaProgressShowsOnlyWithAKnownLength(t *testing.T) {
+	for _, tc := range []struct {
+		length time.Duration
+		shown  bool
+	}{{time.Minute, true}, {0, false}} {
+		player := mpris.Player{BusName: "org.mpris.MediaPlayer2.firefox", Title: "Video", State: mpris.StatePlaying, Length: tc.length, CanSeek: true}
+		ctx := newTestContext(t, config.Defaults())
+		ctx.Media = newFakeMedia(player)
+		v := openView(t, ctx, mediaDropdown).(*mediaView)
+		if got := onLoopOf(ctx, func() bool { return findByClass(v, "media-progress").(*widget.Box).Visible() }); got != tc.shown {
+			t.Errorf("the media dropdown with a %v track shows its progress: %v, want %v", tc.length, got, tc.shown)
+		}
+
+		ctx = controlCenterContext(t, config.Defaults())
+		ctx.Media = newFakeMedia(player)
+		cc := openControlCenter(t, ctx, laptopRadios())
+		if got := onLoopOf(ctx, func() bool { return findByClass(cc.main, "media-progress").(*widget.Box).Visible() }); got != tc.shown {
+			t.Errorf("the control center with a %v track shows its progress: %v, want %v", tc.length, got, tc.shown)
+		}
+	}
+}

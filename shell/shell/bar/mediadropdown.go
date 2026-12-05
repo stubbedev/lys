@@ -155,6 +155,7 @@ type mediaView struct {
 	title      *widget.Label
 	artist     *widget.Label
 	album      *widget.Label
+	progress   *widget.Box
 	seek       *widgets.DebouncedSlider
 	position   *widget.Label
 	length     *widget.Label
@@ -296,11 +297,11 @@ func (v *mediaView) buildPlayer(font render.Font, px float64) {
 	}
 	times.Append(v.position, true)
 	times.Append(v.length, false)
-	progress := widget.NewBox(widget.Column, th.Spacing/2, 0)
-	progress.AddClass("media-progress")
-	progress.Append(v.seek, false)
-	progress.Append(times, false)
-	body.Append(progress, false)
+	v.progress = widget.NewBox(widget.Column, th.Spacing/2, 0)
+	v.progress.AddClass("media-progress")
+	v.progress.Append(v.seek, false)
+	v.progress.Append(times, false)
+	body.Append(v.progress, false)
 
 	controls := widget.NewBox(widget.Row, th.Spacing, 0)
 	controls.AddClass("media-controls")
@@ -398,7 +399,8 @@ func (v *mediaView) refresh() {
 	v.album.SetText(orUnknown(p.Album, i18n.T("dropdown-media-unknown-album")))
 	setClass(v.album, "placeholder", p.Album == "")
 	v.setArt(p.ArtURL)
-	v.length.SetText(lengthText(p.Length))
+	v.progress.SetVisible(p.Length > 0)
+	v.length.SetText(formatMediaDuration(p.Length))
 	controls := mediaControlsOf(p)
 	v.seek.SetEnabled(controls.seek)
 	v.shuffle.SetEnabled(controls.shuffle)
@@ -414,14 +416,6 @@ func (v *mediaView) refresh() {
 	v.playIcon.SetThemeName(mediaPlayPauseIcon(p.State))
 	v.playPause.SetTooltip(mediaPlayPauseLabel(p.State))
 	v.syncLyrics()
-}
-
-// lengthText is the length label: 0:00 without a known length.
-func lengthText(length time.Duration) string {
-	if length <= 0 {
-		return "0:00"
-	}
-	return formatMediaDuration(length)
 }
 
 // setArt swaps the cover when the art URL changes: a file:// path or
