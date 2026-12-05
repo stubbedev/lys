@@ -43,7 +43,9 @@ import (
 
 var reservedEnv = []string{"WAYLAND_DISPLAY", "DISPLAY", wmipc.SocketEnv}
 
-var sessionEnv = map[string]string{"XDG_CURRENT_DESKTOP": "lys-wm", "XDG_SESSION_TYPE": "wayland"}
+const desktopName = "lys-wm"
+
+var sessionEnv = map[string]string{"XDG_CURRENT_DESKTOP": desktopName, "XDG_SESSION_DESKTOP": desktopName, "XDG_SESSION_TYPE": "wayland"}
 
 //go:embed default.yaml
 var Default []byte

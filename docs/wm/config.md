@@ -1020,8 +1020,8 @@ autostart:
 ```
 
 `env` is set in lys-wm's environment at startup, so everything it runs
-inherits it. `XDG_CURRENT_DESKTOP=lys-wm` and `XDG_SESSION_TYPE=wayland` are set
-unless overridden. `WAYLAND_DISPLAY`, `DISPLAY` and `LYS_WM_SOCKET` are
+inherits it. `XDG_CURRENT_DESKTOP=lys-wm`, `XDG_SESSION_DESKTOP=lys-wm` and
+`XDG_SESSION_TYPE=wayland` are set unless overridden, each on its own. `WAYLAND_DISPLAY`, `DISPLAY` and `LYS_WM_SOCKET` are
 refused. `XCURSOR_*` also sets lys-wm's own pointer.
 
 Each `autostart` command runs once with `sh -c` once the display and IPC socket

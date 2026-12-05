@@ -191,11 +191,33 @@ func TestExampleConfig(t *testing.T) {
 	if !cfg.Tearing {
 		t.Error("tearing: true left tearing off")
 	}
-	if !slices.Equal(cfg.Env, [][2]string{{"XDG_CURRENT_DESKTOP", "Hyprland"}, {"XDG_SESSION_TYPE", "wayland"}}) || !slices.Equal(cfg.Autostart, []string{"waybar"}) || cfg.Font != "/usr/share/fonts/DejaVuSans.ttf" {
+	if !slices.Equal(cfg.Env, [][2]string{{"XDG_CURRENT_DESKTOP", "Hyprland"}, {"XDG_SESSION_DESKTOP", "lys-wm"}, {"XDG_SESSION_TYPE", "wayland"}}) || !slices.Equal(cfg.Autostart, []string{"waybar"}) || cfg.Font != "/usr/share/fonts/DejaVuSans.ttf" {
 		t.Errorf("env %v autostart %v font %q", cfg.Env, cfg.Autostart, cfg.Font)
 	}
 	if cfg.IconTheme != "Papirus" {
 		t.Errorf("tabs.icon_theme parsed to %q, want Papirus", cfg.IconTheme)
+	}
+}
+
+func TestTheSessionDesktopIsLysWMUnlessTheConfigSetsIt(t *testing.T) {
+	for src, want := range map[string]string{
+		"":                                    "lys-wm",
+		"env:\n  XDG_CURRENT_DESKTOP: sway\n": "lys-wm",
+		"env:\n  XDG_SESSION_DESKTOP: sway\n": "sway",
+	} {
+		cfg, err := Parse("t.yaml", []byte(src))
+		if err != nil {
+			t.Fatalf("%q: %v", src, err)
+		}
+		var got []string
+		for _, kv := range cfg.Env {
+			if kv[0] == "XDG_SESSION_DESKTOP" {
+				got = append(got, kv[1])
+			}
+		}
+		if !slices.Equal(got, []string{want}) {
+			t.Errorf("%q: XDG_SESSION_DESKTOP %v, want exactly %q", src, got, want)
+		}
 	}
 }
 
@@ -204,7 +226,7 @@ func TestEmptyConfigIsTheDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(cfg.Env, [][2]string{{"XDG_CURRENT_DESKTOP", "lys-wm"}, {"XDG_SESSION_TYPE", "wayland"}}) {
+	if !slices.Equal(cfg.Env, [][2]string{{"XDG_CURRENT_DESKTOP", "lys-wm"}, {"XDG_SESSION_DESKTOP", "lys-wm"}, {"XDG_SESSION_TYPE", "wayland"}}) {
 		t.Fatalf("session env %v", cfg.Env)
 	}
 	if !cfg.Xwayland || !cfg.ZeroScaling {
