@@ -31,6 +31,7 @@ import (
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
 	cwlr "github.com/stubbedev/lys/wm/internal/protocol/client/wlrlayershell"
 	cxdg "github.com/stubbedev/lys/wm/internal/protocol/client/xdgshell"
+	"github.com/stubbedev/lys/wm/internal/session"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 	"github.com/stubbedev/lys/wm/internal/xwayland"
@@ -354,18 +355,25 @@ func TestAFailedUpgradeLeavesTheSessionRunningAndSaysWhy(t *testing.T) {
 	before := stable(s.windows())
 
 	info := answersHandoverInfo()
-	cases := map[string]struct{ binary, want string }{
-		"no such file":        {filepath.Join(t.TempDir(), "absent"), "does not answer"},
-		"not a lys-wm":        {script(t, "echo hello\n"), "not a handover description"},
-		"another format":      {script(t, `echo '{"format":999}'`+"\n"), "format 999"},
-		"rejects the config":  {script(t, fmt.Sprintf(`echo '{"format":%d,"config_error":"c.yaml:1: nope"}'`+"\n", handover.Format)), "c.yaml:1: nope"},
-		"exits at once":       {script(t, info+"echo it broke >&2\nexit 3\n"), "it broke"},
-		"crashes mid restore": {script(t, info+"echo reading >&2\ncat <&4 >/dev/null &\nsleep 0.1\nulimit -c 0\nkill -SEGV $$\n"), "did not take over"},
+	cases := map[string]struct {
+		binary, want string
+		refused      bool
+	}{
+		"no such file":            {binary: filepath.Join(t.TempDir(), "absent"), want: "does not answer"},
+		"not a lys-wm":            {binary: script(t, "echo hello\n"), want: "not a handover description"},
+		"another format":          {binary: script(t, `echo '{"format":999}'`+"\n"), want: "format 999", refused: true},
+		"another holder protocol": {binary: script(t, fmt.Sprintf(`echo '{"format":%d,"holder_protocol":999}'`+"\n", handover.Format)), want: "holder protocol 999", refused: true},
+		"rejects the config":      {binary: script(t, fmt.Sprintf(`echo '{"format":%d,"holder_protocol":%d,"config_error":"c.yaml:1: nope"}'`+"\n", handover.Format, session.HolderProtocol)), want: "c.yaml:1: nope"},
+		"exits at once":           {binary: script(t, info+"echo it broke >&2\nexit 3\n"), want: "it broke"},
+		"crashes mid restore":     {binary: script(t, info+"echo reading >&2\ncat <&4 >/dev/null &\nsleep 0.1\nulimit -c 0\nkill -SEGV $$\n"), want: "did not take over"},
 	}
 	for name, tc := range cases {
-		_, err := s.upgrade(tc.binary)
-		if err == nil || !strings.Contains(err.Error(), tc.want) {
-			t.Errorf("%s: %v, want %q", name, err, tc.want)
+		result, err := s.upgrade(tc.binary)
+		switch {
+		case tc.refused && (err != nil || !strings.Contains(result.Refused, tc.want)):
+			t.Errorf("%s: refused %q, %v; want a refusal saying %q", name, result.Refused, err, tc.want)
+		case !tc.refused && (err == nil || result.Refused != "" || !strings.Contains(err.Error(), tc.want)):
+			t.Errorf("%s: refused %q, %v; want a failure saying %q", name, result.Refused, err, tc.want)
 		}
 		after := stable(s.windows())
 		if len(after) != len(before) || after[0].ID != before[0].ID || after[0].Rect != before[0].Rect {
@@ -595,9 +603,9 @@ func TestUpgradeIsRefusedWhileASandboxListenerIsOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Sync()
-	_, err = s.upgrade(buildCopy(t, binary))
-	if err == nil || !strings.Contains(err.Error(), "refused, nothing changed") || !strings.Contains(err.Error(), "sandboxed.app") {
-		t.Fatalf("an upgrade with a sandbox open: %v", err)
+	result, err := s.upgrade(buildCopy(t, binary))
+	if err != nil || !strings.HasPrefix(result.Refused, "refused, nothing changed") || !strings.Contains(result.Refused, "sandboxed.app") {
+		t.Fatalf("an upgrade with a sandbox open: refused %q, %v", result.Refused, err)
 	}
 }
 
@@ -615,9 +623,9 @@ func TestUpgradeIsRefusedWhileTheSessionIsLocked(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Sync()
-	_, err = s.upgrade(buildCopy(t, binary))
-	if err == nil || !strings.Contains(err.Error(), "refused, nothing changed") {
-		t.Fatalf("an upgrade while locked: %v", err)
+	result, err := s.upgrade(buildCopy(t, binary))
+	if err != nil || !strings.HasPrefix(result.Refused, "refused, nothing changed") {
+		t.Fatalf("an upgrade while locked: refused %q, %v", result.Refused, err)
 	}
 }
 
@@ -685,9 +693,9 @@ func TestWithoutTheSwitchNoHolderRunsAndUpgradeSaysHowToTurnItOn(t *testing.T) {
 	w := c.Window("kept", testclient.Fill(0xff, 0, 0))
 	c.DispatchUntil("the window to map", w.Mapped)
 	c.Sync()
-	_, err = s.upgrade(buildCopy(t, binary))
-	if err == nil || !strings.Contains(err.Error(), "refused, nothing changed") || !strings.Contains(err.Error(), "--holder") {
-		t.Fatalf("an upgrade without a holder: %v", err)
+	result, err := s.upgrade(buildCopy(t, binary))
+	if err != nil || !strings.HasPrefix(result.Refused, "refused, nothing changed") || !strings.Contains(result.Refused, "--holder") {
+		t.Fatalf("an upgrade without a holder: refused %q, %v", result.Refused, err)
 	}
 	if ws := s.windows(); len(ws) != 1 {
 		t.Fatalf("windows after the refusal: %+v", ws)
@@ -1038,7 +1046,7 @@ func TestAHandoverEndResumesOnceBothTheFailureAndTheExitAreIn(t *testing.T) {
 }
 
 func answersHandoverInfo() string {
-	return fmt.Sprintf(`case "$1" in --handover-info) echo '{"format":%d}'; exit 0;; esac`+"\n", handover.Format)
+	return fmt.Sprintf(`case "$1" in --handover-info) echo '{"format":%d,"holder_protocol":%d}'; exit 0;; esac`+"\n", handover.Format, session.HolderProtocol)
 }
 
 type planeHolder struct {

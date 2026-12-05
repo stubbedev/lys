@@ -874,7 +874,10 @@ in
         [xterm] = [w["pid"] for w in windows() if "xterm" in w["app_id"].lower()]
         code, out = machine.execute(switch.format("lys-shell") + " 2>&1")
         print(out)
-        wait("the refused upgrade to fail its unit", lambda: upgrade_unit() == "failed", tries=30)
+        if code != 0:
+            raise Exception(f"the switch with a refused upgrade failed with status {code}")
+        if upgrade_unit() != "active":
+            raise Exception(f"the upgrade unit is {upgrade_unit()} after a refused upgrade")
         def refusal():
             return machine.succeed("journalctl -b -o cat --no-pager -t lys-wmctl")
         named = f"refused, nothing changed: the X11 client XTerm (pid {xterm}) with a window is connected and cannot be kept; quit it and repeat, or repeat with --drop-x11"

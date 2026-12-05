@@ -61,6 +61,7 @@ type UpgradeResult struct {
 	Clients   int    `json:"clients"`
 	Windows   int    `json:"windows"`
 	Unchanged bool   `json:"unchanged,omitempty"`
+	Refused   string `json:"refused,omitempty"`
 }
 
 var ErrBadRequest = errors.New("ipc: bad request")

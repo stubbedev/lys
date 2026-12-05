@@ -39,10 +39,13 @@ const (
 	stateAck       = "ack"
 )
 
-var errNoHolder = errors.New("refused, nothing changed: this session started without --holder, so it cannot move to another binary. Add --holder to the command that starts lys-wm and log in again; until then, lys-wmctl reload reads the config and logging out moves to a new binary")
+var errRefused = errors.New("refused, nothing changed")
+
+var errNoHolder = fmt.Errorf("%w: this session started without --holder, so it cannot move to another binary. Add --holder to the command that starts lys-wm and log in again; until then, lys-wmctl reload reads the config and logging out moves to a new binary", errRefused)
 
 type preflightInfo struct {
 	Format   int      `json:"format"`
+	Holder   int      `json:"holder_protocol"`
 	Config   string   `json:"config_error,omitempty"`
 	Warnings []string `json:"warnings,omitempty"`
 }
@@ -99,7 +102,10 @@ func preflight(spawner *spawn.Spawner, binary, configPath, runtime string) (pref
 
 func refusal(binary string, info preflightInfo) error {
 	if info.Format != handover.Format {
-		return fmt.Errorf("%s hands over in format %d, this lys-wm in format %d; log out to move between them", binary, info.Format, handover.Format)
+		return fmt.Errorf("%w: %s hands over in format %d, this lys-wm in format %d; log out to move between them", errRefused, binary, info.Format, handover.Format)
+	}
+	if info.Holder != session.HolderProtocol {
+		return fmt.Errorf("%w: %s speaks holder protocol %d, this session's holder %d; log out to move between them", errRefused, binary, info.Holder, session.HolderProtocol)
 	}
 	if info.Config != "" {
 		return fmt.Errorf("%s rejects the config: %s", binary, info.Config)
@@ -123,7 +129,7 @@ func (u *upgrader) blockers(x11 string) error {
 		why = append(why, x11)
 	}
 	if len(why) > 0 {
-		return errors.New("refused, nothing changed: " + strings.Join(why, "; "))
+		return fmt.Errorf("%w: %s", errRefused, strings.Join(why, "; "))
 	}
 	return nil
 }
@@ -202,6 +208,7 @@ func (u *upgrader) skipClient(c *server.Client) bool {
 
 func (u *upgrader) start(req ipc.UpgradeRequest, conn *os.File, done func(ipc.UpgradeResult, error)) {
 	binary := req.Binary
+	done = refusedAsResult(done)
 	if req.Notice {
 		done = u.noticed(binary, done)
 	}
@@ -251,6 +258,18 @@ func (u *upgrader) start(req ipc.UpgradeRequest, conn *os.File, done func(ipc.Up
 			})
 		})
 	}()
+}
+
+// refusedAsResult answers an upgrade refused with nothing changed as a
+// result that says why, so that only an upgrade that failed is an error.
+func refusedAsResult(done func(ipc.UpgradeResult, error)) func(ipc.UpgradeResult, error) {
+	return func(result ipc.UpgradeResult, err error) {
+		if errors.Is(err, errRefused) {
+			done(ipc.UpgradeResult{Refused: err.Error()}, nil)
+			return
+		}
+		done(result, err)
+	}
 }
 
 func (u *upgrader) noticed(binary string, done func(ipc.UpgradeResult, error)) func(ipc.UpgradeResult, error) {
@@ -324,7 +343,7 @@ func (u *upgrader) quiesce(binary string, conn *os.File, finish func(error)) {
 			return nil
 		}
 		if time.Now().After(deadline) {
-			resume(fmt.Errorf("refused, nothing changed: %s for over %v", why, quiesceLimit))
+			resume(fmt.Errorf("%w: %s for over %v", errRefused, why, quiesceLimit))
 			return timer.Remove()
 		}
 		return timer.Arm(quiesceStep)

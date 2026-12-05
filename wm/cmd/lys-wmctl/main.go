@@ -33,7 +33,8 @@ const usage = `usage: lys-wmctl [--socket <path>] <command>
                                move this session to the lys-wm at path, keeping its clients;
                                refused and unchanged if any client cannot be kept, and
                                nothing to do if the session runs that file already; with
-                               --notice a failure also shows on every output until dismissed
+                               --notice a refusal or failure also shows on every output
+                               until dismissed
   configproblems               print what the last load of the config did not apply as JSON
   outputs                      print the outputs as JSON
   workspaces                   print the open workspaces as JSON
@@ -64,17 +65,24 @@ const usage = `usage: lys-wmctl [--socket <path>] <command>
 
 The socket is --socket, else $LYS_WM_SOCKET, else the only socket in
 $XDG_RUNTIME_DIR/lys-wm. The exit status is 3 when no lys-wm answers there,
-and 1 for any other failure.
+4 when an upgrade is refused and the session stays as it was, and 1 for any
+other failure.
 `
 
 const (
-	exitFailed     = 1
-	exitNotRunning = 3
+	exitFailed         = 1
+	exitNotRunning     = 3
+	exitUpgradeRefused = 4
 )
 
+var errUpgradeRefused = errors.New("lys-wm")
+
 func exitCode(err error) int {
-	if errors.Is(err, ipc.ErrNoSocket) || errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED) {
+	switch {
+	case errors.Is(err, ipc.ErrNoSocket) || errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED):
 		return exitNotRunning
+	case errors.Is(err, errUpgradeRefused):
+		return exitUpgradeRefused
 	}
 	return exitFailed
 }
@@ -278,6 +286,11 @@ func run(args []string, getenv func(string) string, out, warnings io.Writer) err
 	if req.Request == wmipc.KindDispatch || req.Request == wmipc.KindRemoveOutput {
 		return nil
 	}
+	if req.Request == wmipc.KindUpgrade {
+		if err := upgradeRefusal(result); err != nil {
+			return err
+		}
+	}
 	if result == nil {
 		result = json.RawMessage("null")
 	}
@@ -288,4 +301,15 @@ func run(args []string, getenv func(string) string, out, warnings io.Writer) err
 	pretty.WriteByte('\n')
 	_, err = out.Write(pretty.Bytes())
 	return err
+}
+
+func upgradeRefusal(result json.RawMessage) error {
+	var upgrade ipc.UpgradeResult
+	if err := json.Unmarshal(result, &upgrade); err != nil {
+		return fmt.Errorf("read the upgrade's result: %w", err)
+	}
+	if upgrade.Refused == "" {
+		return nil
+	}
+	return fmt.Errorf("%w: %s", errUpgradeRefused, upgrade.Refused)
 }

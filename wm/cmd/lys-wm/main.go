@@ -358,7 +358,7 @@ func (s source) load(accent render.Color) (loaded, error) {
 }
 
 func printHandoverInfo(path, runtime string, getenv func(string) string, out io.Writer) error {
-	info := preflightInfo{Format: handover.Format}
+	info := preflightInfo{Format: handover.Format, Holder: session.HolderProtocol}
 	s, err := newSource(path, runtime, getenv, os.Stderr)
 	if err != nil {
 		return err

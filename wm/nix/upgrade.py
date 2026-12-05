@@ -92,7 +92,7 @@ try:
 
     status, output = machine.execute(wmctl(f"upgrade {params['bad']}") + " 2>&1")
     print(output)
-    assert status != 0, f"a broken binary was taken: {output}"
+    assert status == 1, f"a broken binary was taken, or its failure read as a refusal: {output}"
     assert "breaks on purpose" in output and "keeps running" in output, output
     check_kept(before, "the failed upgrade")
     assert worker() == old_worker, "the worker changed on a failed upgrade"
@@ -102,7 +102,7 @@ try:
     before_screen = steady_hash()
 
     status, output = machine.execute(wmctl("upgrade /run/current-system/sw/bin/true") + " 2>&1")
-    assert status != 0 and ("does not answer" in output or "not a handover" in output), output
+    assert status == 1 and ("does not answer" in output or "not a handover" in output), output
     check_kept(before, "the refused upgrade")
 
     machine.succeed("cp -L $(command -v lys-wm) /tmp/lys-wm-next && chmod a+rx /tmp/lys-wm-next")
@@ -158,7 +158,7 @@ try:
     machine.wait_until_succeeds(wmctl("windows") + " | jq -e 'map(select(.app_id | test(\"XTerm|xterm\"))) | length == 1'", timeout=90)
     status, output = machine.execute(wmctl("upgrade /tmp/lys-wm-next") + " 2>&1")
     print(output)
-    assert status != 0 and "refused, nothing changed: the X11 client XTerm (pid " in output and ") with a window is connected" in output and "drop-x11" in output, output
+    assert status == 4 and "refused, nothing changed: the X11 client XTerm (pid " in output and ") with a window is connected" in output and "drop-x11" in output, output
     machine.succeed("pgrep -u alice xterm")
     wayland_only = [w for w in windows() if "xterm" not in w["app_id"].lower()]
     print(machine.succeed(wmctl("upgrade --drop-x11 /tmp/lys-wm-next") + " 2>&1"))
@@ -180,7 +180,7 @@ try:
     machine.succeed(f"kill -0 {bell}")
     status, output = machine.execute(wmctl("upgrade /tmp/lys-wm-third") + " 2>&1")
     print(output)
-    assert status != 0 and f"refused, nothing changed: the X11 client xprop (pid {bell}, " in output and "/bin/xprop) without a window is connected and cannot be kept" in output, output
+    assert status == 4 and f"refused, nothing changed: the X11 client xprop (pid {bell}, " in output and "/bin/xprop) without a window is connected and cannot be kept" in output, output
     machine.succeed(f"kill -0 {bell}")
     machine.succeed(f"kill {bell}")
     machine.wait_until_fails("pgrep -u alice -x Xwayland", timeout=45)

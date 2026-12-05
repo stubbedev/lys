@@ -340,6 +340,7 @@
         assert builtins.elem "lys-wm" machine.config.services.displayManager.sessionData.sessionNames;
         assert machine.config.systemd.user.services.lys-wm-upgrade.serviceConfig.ExecStart == "${self'.packages.lys-wm}/bin/lys-wmctl upgrade --notice ${self'.packages.lys-wm}/bin/lys-wm";
         assert machine.config.systemd.user.services.lys-wm-upgrade.wantedBy == ["lys-wm-session.target"];
+        assert machine.config.systemd.user.services.lys-wm-upgrade.serviceConfig.SuccessExitStatus == 4;
         assert !(machine.config.systemd.user.services.lys-wm-upgrade.serviceConfig ? ExecStartPost);
         assert !withShell.lys-shell.restartIfChanged && !withShell.xdg-desktop-portal-lys-shell.restartIfChanged;
         assert builtins.elem shellPackage withShell.lys-wm-upgrade.restartTriggers;

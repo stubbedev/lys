@@ -12,8 +12,11 @@
   }: {
     description = "Move the running lys-wm session to the lys-wm installed with it";
     exec = "${lib.getExe' cfg.package "lys-wmctl"} upgrade --notice ${lib.getExe cfg.package}";
+    refused = 4;
     clients = lib.optional (cfg.clients != {}) "${pkgs.writeShellScript "lys-wm-restart-clients" ''
       set -euo pipefail
+      running=$(${lib.getExe' cfg.package "lys-wmctl"} binary | ${lib.getExe pkgs.jq} -r .)
+      [[ $running -ef ${lib.escapeShellArg (lib.getExe cfg.package)} ]] || exit 0
       for unit in "$@"; do
         pid=$(${pkgs.systemd}/bin/systemctl --user show -P MainPID "$unit")
         [[ $pid != 0 ]] || continue
@@ -45,8 +48,8 @@
         User units of the session's clients, each with the package it runs. A
         switch restarts them only once lys-wm-upgrade.service has moved the
         session to the new lys-wm, and only those whose process does not run
-        the package their unit names; while an upgrade fails they stay on the
-        build that matches the running compositor.
+        the package their unit names; while an upgrade is refused or fails
+        they stay on the build that matches the running compositor.
       '';
     };
   };
@@ -99,6 +102,7 @@ in {
               Type = "oneshot";
               RemainAfterExit = true;
               ExecStart = unit.exec;
+              SuccessExitStatus = unit.refused;
             }
             // lib.optionalAttrs (unit.clients != []) {ExecStartPost = unit.clients;};
         };
@@ -226,6 +230,7 @@ in {
             Type = "oneshot";
             RemainAfterExit = true;
             ExecStart = unit.exec;
+            SuccessExitStatus = unit.refused;
           }
           // lib.optionalAttrs (unit.clients != []) {ExecStartPost = unit.clients;};
         Install.WantedBy = [sessionTarget];

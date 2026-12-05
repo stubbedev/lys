@@ -296,3 +296,62 @@ func splitArgs(args string) []string {
 	}
 	return fields
 }
+
+func TestARefusedUpgradeHasItsOwnExitStatus(t *testing.T) {
+	l, err := loop.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(testenv.SocketDir(t), "lys-wm", "wayland-1.sock")
+	s, err := ipc.Listen(l, path, &handler{}, func(err error) { t.Error(err) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcomes := map[string]struct {
+		result ipc.UpgradeResult
+		err    error
+	}{
+		"refused": {result: ipc.UpgradeResult{Refused: "refused, nothing changed: the session is locked"}},
+		"done":    {result: ipc.UpgradeResult{PID: 7, Binary: "done"}},
+		"failed":  {err: errors.New("the new lys-wm did not take over")},
+	}
+	dir := t.TempDir()
+	for name := range outcomes {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.OnUpgrade(func(req ipc.UpgradeRequest, _ *os.File, done func(ipc.UpgradeResult, error)) {
+		o := outcomes[filepath.Base(req.Binary)]
+		done(o.result, o.err)
+	})
+	finished := make(chan error, 1)
+	go func() { finished <- l.Run() }()
+	defer func() {
+		if err := l.Post(func() error {
+			l.Stop()
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(<-finished, s.Close(), l.Close()); err != nil {
+			t.Error(err)
+		}
+	}()
+	upgrade := func(binary string) (int, error) {
+		err := run([]string{"--socket", path, "upgrade", filepath.Join(dir, binary)}, func(string) string { return "" }, io.Discard, io.Discard)
+		if err == nil {
+			return 0, nil
+		}
+		return exitCode(err), err
+	}
+	if code, err := upgrade("refused"); code != exitUpgradeRefused || !strings.Contains(err.Error(), "the session is locked") {
+		t.Errorf("a refused upgrade: status %d, %v", code, err)
+	}
+	if code, err := upgrade("done"); code != 0 {
+		t.Errorf("an upgrade that took over: status %d, %v", code, err)
+	}
+	if code, err := upgrade("failed"); code != exitFailed || !strings.Contains(err.Error(), "did not take over") {
+		t.Errorf("a failed upgrade: status %d, %v", code, err)
+	}
+}

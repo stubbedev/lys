@@ -36,10 +36,13 @@ so this also applies config changes the old binary could not read. On
 success `lys-wmctl upgrade` prints the new pid, binary, and the clients and
 windows kept, and exits 0.
 
-On any failure the session stays on the old binary, unchanged, and the command
-prints why and exits 1. The new binary must use the same handover format,
-accept the config, rebuild every client and present a frame before the old one
-lets go.
+When the upgrade is refused before anything moves (a client that cannot be
+kept, a locked session, another handover format or holder protocol, a session
+started without `--holder`), the command prints why and exits 4. On any other
+failure the session stays on the old binary, unchanged, and the command prints
+why and exits 1. The new binary must use the same handover format and holder
+protocol, accept the config, rebuild every client and present a frame before
+the old one lets go.
 
 Outputs keep their mode unless the config changes it; changes made with
 `wlr-randr` since the last reload are lost, as on a reload.
@@ -67,10 +70,12 @@ handover and comes back on the new build after it, so the shell and the
 compositor come from the same generation.
 
 When the upgrade is refused or fails, the session stays on its lys-wm and its
-clients stay on the build that goes with it. The
-unit fails with the reason in its journal
-(`journalctl --user -u lys-wm-upgrade`). A red notice on every output says
-which lys-wm did not take over and why, until `dismissconfignotice` hides it.
+clients stay on the build that goes with it, and the reason is in the unit's
+journal (`journalctl --user -u lys-wm-upgrade`). A refusal changed nothing
+and is expected, so `lys-wmctl` exits with status 4, which the unit counts as
+success and the switch passes; only an upgrade that was tried and failed
+fails the unit and the switch. A red notice on every output says which lys-wm
+did not take over and why, until `dismissconfignotice` hides it.
 Fix the reason and run `systemctl --user restart lys-wm-upgrade`, or log out
 and in, to move to the new lys-wm.
 
