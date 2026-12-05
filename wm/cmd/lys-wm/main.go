@@ -770,7 +770,7 @@ func run(args []string) (err error) {
 	}
 	var xw *xwayland.Server
 	if first.xwayland {
-		opts := xwayland.Options{Binary: xwayland.Path(os.Getenv), Dir: "/tmp", Env: os.Environ(), Log: os.Stderr, Report: cfg.Report, Listener: s.comp, TransferTimeout: 30 * time.Second, IdleGrace: xwayland.IdleGrace, Spawner: spawner}
+		opts := xwayland.Options{Binary: xwayland.Path(os.Getenv), Dir: "/tmp", Env: os.Environ(), Log: os.Stderr, Report: cfg.Report, Listener: s.comp, TransferTimeout: 30 * time.Second, Spawner: spawner}
 		if incoming != nil && incoming.state.X != nil {
 			if xw, err = xwayland.Adopt(l, display, opts, *incoming.state.X, incoming.fds); err != nil {
 				return fmt.Errorf("%w (or turn it off with xwayland.enabled: false)", err)

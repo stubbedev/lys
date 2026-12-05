@@ -77,7 +77,6 @@ type setup struct {
 	configure func(*compositor.Config)
 	traced    bool
 	xwayland  func(error)
-	xIdle     time.Duration
 	beforeRun func(*headless.Backend, *compositor.Compositor) error
 }
 
@@ -195,8 +194,6 @@ const XTransferTimeout = 2 * time.Second
 
 const defaultSleepGrace = 7 * 24 * time.Hour
 
-const defaultXIdleGrace = 7 * 24 * time.Hour
-
 const (
 	firstHarnessDisplay = 16
 	harnessDisplays     = 16
@@ -214,7 +211,7 @@ func StartXwayland(t *testing.T, report func(error), modes ...backend.Mode) *Har
 func StartXwaylandWith(t *testing.T, configure func(*compositor.Config), report func(error), modes ...backend.Mode) *Harness {
 	t.Helper()
 	testenv.Require(t, xwayland.Path(os.Getenv))
-	return start(t, setup{open: softBackend, configure: configure, traced: true, xwayland: report, xIdle: defaultXIdleGrace}, modes...)
+	return start(t, setup{open: softBackend, configure: configure, traced: true, xwayland: report}, modes...)
 }
 
 func xwaylandDisplay() int {
@@ -274,7 +271,7 @@ func start(t testing.TB, s setup, modes ...backend.Mode) *Harness {
 	h.compositor.OnIPCEvents(h.ipc)
 	h.auditIPC()
 	if s.xwayland != nil {
-		opts := xwayland.Options{Binary: xwayland.Path(os.Getenv), Dir: dir, FirstDisplay: xwaylandDisplay(), Env: os.Environ(), Log: h.xlog, Report: s.xwayland, Listener: h.compositor, TransferTimeout: XTransferTimeout, IdleGrace: s.xIdle, Spawner: h.spawner}
+		opts := xwayland.Options{Binary: xwayland.Path(os.Getenv), Dir: dir, FirstDisplay: xwaylandDisplay(), Env: os.Environ(), Log: h.xlog, Report: s.xwayland, Listener: h.compositor, TransferTimeout: XTransferTimeout, Spawner: h.spawner}
 		if h.xwayland, err = xwayland.Listen(h.loop, h.display, opts); err != nil {
 			t.Fatalf("harness: %v", err)
 		}
