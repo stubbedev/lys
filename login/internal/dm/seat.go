@@ -45,6 +45,7 @@ type seat struct {
 	owners   *sessionOwners
 	warnings *log.Logger
 	u        *upgrader
+	splash   *splashQuit
 
 	mu       sync.Mutex
 	sessions []*session
@@ -68,6 +69,7 @@ func runDaemon(ctx context.Context, o Options, c console, may func(uint32) bool,
 		ctx: ctx, o: o, c: c, owners: newSessionOwners(),
 		warnings: newWarningLogger(os.Stderr, os.Getenv(journalStreamEnv)),
 		events:   make(chan sessionEvent), switches: make(chan struct{}), shown: make(chan struct{}),
+		splash: newSplashQuit(o.Splash),
 	}
 	var l *listeners
 	if r != nil {
@@ -88,7 +90,7 @@ func runDaemon(ctx context.Context, o Options, c console, may func(uint32) bool,
 	d.u = &upgrader{o: o, requests: make(chan *pendingUpgrade), listeners: l, cards: c.cards, gate: gate, mayUpgrade: may, drain: loginDrain}
 	go ApplySocket.serve(l.apply, applyChange(d.owners.authorizeApply(askPolkit), gate, o.Greeter.ConfigPath))
 	go CursorSocket.serve(l.cursor, gated(gate, recordCursor(d.owners, o.CursorDir)))
-	go SplashSocket.serve(l.splash, greeterOnScreen(o.isGreeter, quitSplash(o.Splash), d.greeterShown))
+	go SplashSocket.serve(l.splash, greeterOnScreen(o.isGreeter, d.splash, d.greeterShown))
 	go SwitchSocket.serve(l.switchUser, gated(gate, askSwitch(d.owners, d.switches)))
 	go d.u.serve()
 	defer func() {
@@ -635,8 +637,29 @@ func (d *seat) autologin() bool {
 		log.Printf("dm: %v", err)
 	}
 	log.Printf("dm: autologin of %s into %q", a.User, a.Session.Cmd)
+	d.quitSplashOnceReplaced()
 	d.start(&pendingLogin{w: w, user: a.User, cmd: a.Session.Cmd, env: a.Session.Env}, d.o.VT, nil)
 	return true
+}
+
+func (d *seat) quitSplashOnceReplaced() {
+	if d.splash == nil {
+		return
+	}
+	if err := d.c.cards.holdAll(); err != nil {
+		log.Printf("dm: %v", err)
+	}
+	read := d.c.cards.scanouts()
+	left, err := read()
+	if err != nil {
+		d.splash.after(unreadableScreen(err))
+		return
+	}
+	go func() {
+		if why, decided := awaitReplaced("the splash's frame", left, read, d.c.clock, d.ctx.Done()); decided {
+			d.splash.after(why)
+		}
+	}()
 }
 
 func (d *seat) claimAutologin() bool {

@@ -173,26 +173,43 @@ func TakeScreenFromSplash(runtimeDir string) func() {
 	}
 }
 
-func greeterOnScreen(isGreeter func(uid uint32) bool, quit func() error, shown func(context.Context) error) handler[Presented] {
-	var once sync.Once
+type splashQuit struct {
+	once sync.Once
+	quit func() error
+}
+
+func newSplashQuit(splash string) *splashQuit {
+	if splash == "" {
+		return nil
+	}
+	return &splashQuit{quit: quitSplash(splash)}
+}
+
+func (s *splashQuit) after(why string) {
+	if s == nil {
+		return
+	}
+	s.once.Do(func() {
+		if err := s.quit(); err != nil {
+			log.Printf("dm: quit the splash once %s: %v", why, err)
+			return
+		}
+		log.Printf("dm: quit the splash: %s", why)
+	})
+}
+
+func greeterOnScreen(isGreeter func(uid uint32) bool, splash *splashQuit, shown func(context.Context) error) handler[Presented] {
 	return func(ctx context.Context, p peer, _ Presented) (string, error) {
 		if p.UID != 0 && !isGreeter(p.UID) {
 			return "", dmsocket.Refuse(dmsocket.Unauthorized, "only the greeter may take the screen from the splash")
 		}
-		once.Do(func() {
-			if err := quit(); err != nil {
-				log.Printf("dm: quit the splash: %v", err)
-			}
-		})
+		splash.after("the greeter's first frame is on screen")
 		return "", shown(ctx)
 	}
 }
 
 func quitSplash(splash string) func() error {
 	return func() error {
-		if splash == "" {
-			return nil
-		}
 		out, err := exec.Command(splash, "quit", "--retain-splash").CombinedOutput()
 		switch {
 		case err == nil, errors.Is(err, fs.ErrNotExist), errors.Is(err, exec.ErrNotFound):

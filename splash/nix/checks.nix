@@ -159,6 +159,12 @@
           '';
         };
       };
+      autologin = {
+        imports = [bootSplash greeter];
+        boot.initrd.kernelModules = ["virtio_gpu"];
+        virtualisation.qemu.options = ["-vga none" "-device virtio-gpu-pci"];
+        programs.lys-login.autologin.user = "alice";
+      };
       vkms = {
         imports = [greeter noDisplay];
         boot.kernelPackages = pkgs.linuxPackages_latest;
@@ -342,6 +348,11 @@
             name = "greeter";
             on.machine = "greeter";
             file = ./vm-greeter.py;
+          }
+          {
+            name = "autologin";
+            on.machine = "autologin";
+            file = ./vm-autologin.py;
           }
           {
             name = "kms";

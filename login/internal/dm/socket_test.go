@@ -142,7 +142,8 @@ func TestSplashHandOverIsTheGreeters(t *testing.T) {
 	var quits, shown atomic.Int32
 	show := func(context.Context) error { shown.Add(1); return nil }
 	isGreeter := func(uid uint32) bool { return uid == me+1 }
-	dir := serveAt(t, SplashSocket, greeterOnScreen(isGreeter, func() error { quits.Add(1); return nil }, show))
+	quit := func() *splashQuit { return &splashQuit{quit: func() error { quits.Add(1); return nil }} }
+	dir := serveAt(t, SplashSocket, greeterOnScreen(isGreeter, quit(), show))
 	if _, err := SplashSocket.Send(dir, Presented{}); err == nil || !strings.Contains(err.Error(), "only the greeter") {
 		t.Errorf("another user: %v, want a refusal", err)
 	}
@@ -150,7 +151,7 @@ func TestSplashHandOverIsTheGreeters(t *testing.T) {
 		t.Fatalf("a refused hand-over quit the splash %d times and showed the greeter %d times", q, s)
 	}
 
-	dir = serveAt(t, SplashSocket, greeterOnScreen(func(uid uint32) bool { return uid == me }, func() error { quits.Add(1); return nil }, show))
+	dir = serveAt(t, SplashSocket, greeterOnScreen(func(uid uint32) bool { return uid == me }, quit(), show))
 	for range 2 {
 		if _, err := SplashSocket.Send(dir, Presented{}); err != nil {
 			t.Fatalf("the greeter: %v", err)
@@ -167,7 +168,7 @@ func TestSplashHandOverIsTheGreeters(t *testing.T) {
 func TestTakeScreenFromSplashReachesTheDaemon(t *testing.T) {
 	me := me(t)
 	quit, shown := make(chan struct{}, 1), make(chan struct{}, 1)
-	dir := serveAt(t, SplashSocket, greeterOnScreen(func(uid uint32) bool { return uid == me }, func() error { quit <- struct{}{}; return nil }, func(context.Context) error { shown <- struct{}{}; return nil }))
+	dir := serveAt(t, SplashSocket, greeterOnScreen(func(uid uint32) bool { return uid == me }, &splashQuit{quit: func() error { quit <- struct{}{}; return nil }}, func(context.Context) error { shown <- struct{}{}; return nil }))
 	TakeScreenFromSplash(dir)()
 	select {
 	case <-quit:
@@ -199,8 +200,8 @@ func TestQuitSplashRetainsItsFrame(t *testing.T) {
 }
 
 func TestQuitSplashWithoutSplash(t *testing.T) {
-	if err := quitSplash("")(); err != nil {
-		t.Errorf("no splash configured: %v", err)
+	if newSplashQuit("") != nil {
+		t.Error("no splash configured, and yet the daemon has one to quit")
 	}
 	if err := quitSplash(filepath.Join(t.TempDir(), "lys-splash"))(); err != nil {
 		t.Errorf("lys-splash not installed: %v", err)

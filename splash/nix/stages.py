@@ -201,6 +201,12 @@ def starts_beside_boot_jobs(m):
     assert held < 2, f"lys-login's daemon started {held:.3f}s after its unit began to start, held behind busy-boot's start job"
 
 
+def splash_quit_once(m, why):
+    marker = "dm: quit the splash"
+    quits = [line[line.index(marker):] for line in whole_output(m, "journalctl -b -t lys-login -o cat --no-pager").splitlines() if marker in line]
+    assert quits == [f"dm: quit the splash: {why}"], f"the daemon quit the splash {quits}, want once as {why}"
+
+
 def log_in(m, size, outputs=1):
     m.wait_until_succeeds("journalctl -b -t lys-login -o cat | grep -q 'greeter: ready: .* the username field'", timeout=seconds(60))
     m.succeed("echo 'lys-splash vm: alice logs in' > /dev/kmsg")

@@ -7,11 +7,14 @@ import (
 	"log"
 	"net"
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/waittest"
+	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/login/internal/auth"
 )
@@ -121,6 +124,92 @@ func TestAutologinRunsOncePerBootWithoutAPassword(t *testing.T) {
 	}
 }
 
+type flippingCard struct {
+	*fakeCard
+	frames chan uint32
+}
+
+func (c flippingCard) Plane(id uint32) (drm.Plane, error) {
+	return drm.Plane{ID: id, FB: <-c.frames}, nil
+}
+
+type splashSeat struct {
+	*seat
+	frames chan uint32
+	quits  chan struct{}
+	clock  steppedClock
+}
+
+func newSplashSeat(t *testing.T) splashSeat {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "card0"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := splashSeat{
+		seat:   testSeat(log.New(io.Discard, "", 0)),
+		frames: make(chan uint32, 1),
+		quits:  make(chan struct{}, 2),
+		clock:  steppedClock{deadline: make(chan time.Time, 1), polls: make(chan time.Time)},
+	}
+	card := flippingCard{fakeCard: &fakeCard{dropErr: unix.EINVAL, fbs: map[uint32]uint32{31: 40}}, frames: s.frames}
+	s.c.cards = &heldCards{glob: filepath.Join(dir, "card[0-9]*"), cards: map[string]openCard{}, open: func(string) (openCard, error) { return card, nil }}
+	s.c.clock = s.clock.clock()
+	s.splash = &splashQuit{quit: func() error { s.quits <- struct{}{}; return nil }}
+	return s
+}
+
+func (s splashSeat) quitSoFar() int {
+	select {
+	case <-s.quits:
+		return 1
+	default:
+		return 0
+	}
+}
+
+func TestAutologinQuitsTheSplashOnceTheSessionReplacesItsFrame(t *testing.T) {
+	d := newSplashSeat(t)
+	d.o.RuntimeDir = t.TempDir()
+	d.o.Autologin = &Autologin{User: "alice", Session: auth.Session{Cmd: []string{"niri"}, Env: []string{auth.SessionTypeEnv + "=wayland"}}}
+	d.frames <- 40
+	if !d.autologin() {
+		t.Fatal("the autologin did not start")
+	}
+	d.frames <- 40
+	d.clock.polls <- time.Time{}
+	if n := d.quitSoFar(); n != 0 {
+		t.Fatal("the splash was quit while its frame still showed")
+	}
+	d.frames <- 41
+	waittest.For(t, d.quits, "the splash quitting")
+	d.splash.after("a greeter after the logout")
+	if n := d.quitSoFar(); n != 0 {
+		t.Error("the splash was quit again after the session took the screen")
+	}
+	for len(d.running()) > 0 {
+		d.handle(<-d.events)
+	}
+}
+
+func TestTheSplashIsQuitWhenNoCompositorReplacesItsFrame(t *testing.T) {
+	d := newSplashSeat(t)
+	d.frames <- 40
+	d.quitSplashOnceReplaced()
+	d.clock.deadline <- time.Time{}
+	d.frames <- 40
+	waittest.For(t, d.quits, "the splash quitting")
+}
+
+func TestWithoutASplashAutologinHoldsNoCard(t *testing.T) {
+	d := newSplashSeat(t)
+	d.splash = nil
+	d.quitSplashOnceReplaced()
+	if len(d.c.cards.cards) != 0 {
+		t.Errorf("held %d cards with no splash to watch", len(d.c.cards.cards))
+	}
+}
+
 type lines chan string
 
 func (l lines) Write(p []byte) (int, error) {
@@ -168,7 +257,7 @@ func TestAGreeterOnScreenIsNoWarning(t *testing.T) {
 	me := me(t)
 	unseen := make(chan time.Time, 1)
 	d, warnings := runGreeterSeat(t, unseen)
-	dir := serveAt(t, SplashSocket, greeterOnScreen(func(uid uint32) bool { return uid == me }, func() error { return nil }, d.greeterShown))
+	dir := serveAt(t, SplashSocket, greeterOnScreen(func(uid uint32) bool { return uid == me }, nil, d.greeterShown))
 	if _, err := SplashSocket.Send(dir, Presented{}); err != nil {
 		t.Fatalf("the greeter's first frame: %v", err)
 	}

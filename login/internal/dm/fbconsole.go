@@ -74,24 +74,31 @@ func (f *framebufferConsole) bindAgain(why string) {
 }
 
 func (f *framebufferConsole) awaitTakeover(release uint64, left scanouts, read func() (scanouts, error), clock clock, done <-chan struct{}) {
+	if why, decided := awaitReplaced("the greeter's last frame", left, read, clock, done); decided {
+		f.restoreAfter(release, why)
+	}
+}
+
+func awaitReplaced(frame string, left scanouts, read func() (scanouts, error), clock clock, done <-chan struct{}) (why string, decided bool) {
 	deadline := clock.after(takeoverWait)
 	for {
 		now, err := read()
 		switch {
 		case err != nil:
-			f.restoreAfter(release, "reading what the screen shows failed: "+err.Error())
-			return
+			return unreadableScreen(err), true
 		case left.replacedIn(now):
-			f.restoreAfter(release, "a compositor replaced the greeter's last frame")
-			return
+			return "a compositor replaced " + frame, true
 		}
 		select {
 		case <-done:
-			return
+			return "", false
 		case <-deadline:
-			f.restoreAfter(release, "no compositor replaced the greeter's last frame within "+takeoverWait.String())
-			return
+			return "no compositor replaced " + frame + " within " + takeoverWait.String(), true
 		case <-clock.after(takeoverPoll):
 		}
 	}
+}
+
+func unreadableScreen(err error) string {
+	return "reading what the screen shows failed: " + err.Error()
 }
