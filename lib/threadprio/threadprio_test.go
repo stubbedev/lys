@@ -58,6 +58,12 @@ func raiseAndGiveBack(raise func() (Raised, error)) taken {
 	})
 }
 
+func (o taken) raisedOnlyByTheClamp() bool {
+	clamped := o.before
+	clamped.Util_min = FullUtil
+	return o.raised == clamped
+}
+
 func (o taken) requireGivenBack(t *testing.T) {
 	t.Helper()
 	if o.attr != nil {
@@ -77,7 +83,7 @@ func TestARealtimeRaiseReadsBackThePriorityItTookAndGivesItBack(t *testing.T) {
 	switch o.level {
 	case Normal:
 		t.Logf("refused here: %v", o.err)
-		if o.raised != o.before {
+		if !o.raisedOnlyByTheClamp() {
 			t.Fatalf("a refused raise moved the thread from %+v to %+v", o.before, o.raised)
 		}
 		if !errors.Is(o.err, ErrNormalPriority) || !strings.Contains(o.err.Error(), "90-lys-wm.conf") || !strings.Contains(o.err.Error(), "rtkit") {
@@ -128,7 +134,7 @@ func TestANiceRaiseWithoutTheLimitOrRtkitKeepsTheThreadAsItWasWithTheDefinedErro
 	if !strings.Contains(o.err.Error(), string(testThread)) {
 		t.Fatalf("the refusal does not name the thread: %v", o.err)
 	}
-	if o.raised != o.before {
+	if !o.raisedOnlyByTheClamp() {
 		t.Fatalf("a refused raise moved the thread from %+v to %+v", o.before, o.raised)
 	}
 }
@@ -264,6 +270,52 @@ func TestADirectRealtimeGrantUnderAnInheritedFiniteRTTimeIsGuardedAndKeepsTheLim
 	}
 	if want := (unix.Rlimit{Cur: rtkittest.RTTimeUSecMax, Max: rtkittest.RTTimeUSecMax}); limit != want {
 		t.Fatalf("RLIMIT_RTTIME is %+v after the raise, want the inherited %+v", limit, want)
+	}
+}
+
+func TestEveryRaiseClampsTheThreadToFullUtilisationAndGivesTheClampBack(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		raise func() (Raised, error)
+	}{
+		{"nice", func() (Raised, error) { return testThread.Nice(noBus(t)) }},
+		{"realtime", func() (Raised, error) { return testThread.Realtime(noBus(t), dropJob, sayTo(t)) }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			o := raiseAndGiveBack(c.raise)
+			o.requireGivenBack(t)
+			if errors.Is(o.err, ErrNoUtilClamp) {
+				t.Fatalf("the kernel refused the clamp: %v", o.err)
+			}
+			if o.raised.Util_min != FullUtil {
+				t.Fatalf("the thread reached %v at uclamp_min %d, want %d", o.level, o.raised.Util_min, FullUtil)
+			}
+			if o.before.Util_min == FullUtil {
+				t.Fatalf("the thread started at uclamp_min %d, so the test cannot see the clamp given back", o.before.Util_min)
+			}
+		})
+	}
+}
+
+func TestARaiseTheKernelWillNotClampKeepsItsLevelAndSaysWhy(t *testing.T) {
+	threadpriotest.WithLimit(t, unix.RLIMIT_NICE, 20-LoopNice)
+	var clamps []uint32
+	refuse := func(_ int, min uint32) error {
+		clamps = append(clamps, min)
+		return fmt.Errorf("stub kernel without uclamp: %w", unix.EOPNOTSUPP)
+	}
+	o := raiseAndGiveBack(func() (Raised, error) {
+		return testThread.raise(noBus(t), refuse, func(r raising) (Raised, error) { return r.nice(nil) })
+	})
+	o.requireGivenBack(t)
+	if !errors.Is(o.err, ErrNoUtilClamp) || !errors.Is(o.err, unix.EOPNOTSUPP) || errors.Is(o.err, ErrNormalPriority) {
+		t.Fatalf("the raise returned %v, want only %v wrapping EOPNOTSUPP", o.err, ErrNoUtilClamp)
+	}
+	if o.level != Nice || o.raised.Nice != LoopNice {
+		t.Fatalf("an unclamped raise reached %v at %+v, want %v", o.level, o.raised, Nice)
+	}
+	if len(clamps) != 1 || clamps[0] != FullUtil {
+		t.Fatalf("the raise asked for clamps %v, want one to %d and none given back", clamps, FullUtil)
 	}
 }
 

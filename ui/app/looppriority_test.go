@@ -38,6 +38,7 @@ func threadNice(t *testing.T) int {
 
 type loopNice struct {
 	before, during, after int
+	utilMin               uint32
 	err                   error
 	log                   string
 }
@@ -51,7 +52,15 @@ func runLoopOnThisThread(t *testing.T) loopNice {
 	sess, _ := deadPeerSession(t)
 	a, _, _ := disconnectApp(t, sess)
 	got := loopNice{before: threadNice(t)}
-	a.OnDisconnect(func(DisconnectedEvent) { got.during = threadNice(t) })
+	a.OnDisconnect(func(DisconnectedEvent) {
+		got.during = threadNice(t)
+		attr, err := unix.SchedGetAttr(0, 0)
+		if err != nil {
+			t.Errorf("read the loop thread's scheduling: %v", err)
+			return
+		}
+		got.utilMin = attr.Util_min
+	})
 	got.err = a.Run()
 	got.after = threadNice(t)
 	got.log = log.String()
@@ -69,6 +78,9 @@ func TestTheEventLoopRunsAtNiceMinusTenAndGivesTheThreadBack(t *testing.T) {
 	}
 	if got.after != got.before {
 		t.Fatalf("the thread ran at nice %d before Run and %d after it", got.before, got.after)
+	}
+	if got.utilMin != threadprio.FullUtil {
+		t.Fatalf("the loop ran at uclamp_min %d, want %d, so it may run on an efficiency core", got.utilMin, threadprio.FullUtil)
 	}
 	if !strings.Contains(got.log, threadprio.Nice.String()) {
 		t.Fatalf("the log does not say the loop runs at %v:\n%s", threadprio.Nice, got.log)

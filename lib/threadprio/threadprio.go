@@ -31,6 +31,14 @@ const (
 // priority it had.
 var ErrNormalPriority = errors.New("keeps its normal priority, as it needs an rtprio or nice limit (packaging/limits.d/90-lys-wm.conf), CAP_SYS_NICE or rtkit")
 
+// FullUtil is the minimum utilisation clamp of a raised thread: the
+// whole of a performance core.
+const FullUtil = 1024
+
+// ErrNoUtilClamp is the error of a raise whose thread the kernel would
+// not clamp to full utilisation, so it may run on an efficiency core.
+var ErrNoUtilClamp = errors.New("may run on an efficiency core, as the kernel refused it a minimum utilisation clamp")
+
 // Thread names the thread a raise is for, in what the raise reports.
 type Thread string
 
@@ -115,6 +123,8 @@ type raising struct {
 	was       unix.SchedAttr
 }
 
+type utilClamp func(tid int, min uint32) error
+
 func (name Thread) begin(systemBus string) (raising, error) {
 	tid := unix.Gettid()
 	was, err := sched.Of(tid)
@@ -143,26 +153,41 @@ func (r raising) raised(level Level, stop func(), yield func()) Raised {
 }
 
 // Nice raises the calling thread to LoopNice, directly or through rtkit
-// on systemBus. Its caller keeps the thread locked to its goroutine
+// on systemBus, and clamps its minimum utilisation to full, so the
+// scheduler places it on a performance core; a clamp the kernel refuses
+// adds ErrNoUtilClamp to the error and leaves the rest of the raise. Its caller keeps the thread locked to its goroutine
 // until Restore. A refusal returns ErrNormalPriority with the reasons,
 // with a Raised at Normal whose Restore still holds.
 func (name Thread) Nice(systemBus string) (Raised, error) {
-	r, err := name.begin(systemBus)
-	if err != nil {
-		return unraised(), err
-	}
-	return r.nice(nil)
+	return name.raise(systemBus, sched.SetUtilMin, func(r raising) (Raised, error) { return r.nice(nil) })
 }
 
-// Realtime raises the calling thread to SCHED_RR, directly or through
-// rtkit on systemBus, under a guard that hands its regains to hand and
-// reports through say whenever RLIMIT_RTTIME is finite, and to LoopNice
-// as Nice does where SCHED_RR is refused.
+// Realtime raises and clamps the calling thread as Nice does, but to
+// SCHED_RR first, directly or through rtkit on systemBus, under a guard
+// that hands its regains to hand and reports through say whenever
+// RLIMIT_RTTIME is finite, and to LoopNice where SCHED_RR is refused.
 func (name Thread) Realtime(systemBus string, hand Hand, say Say) (Raised, error) {
+	return name.raise(systemBus, sched.SetUtilMin, func(r raising) (Raised, error) { return r.realtimeLadder(hand, say) })
+}
+
+func (name Thread) raise(systemBus string, clamp utilClamp, ladder func(raising) (Raised, error)) (Raised, error) {
 	r, err := name.begin(systemBus)
 	if err != nil {
 		return unraised(), err
 	}
+	raised, err := ladder(r)
+	if clampErr := clamp(r.tid, FullUtil); clampErr != nil {
+		return raised, errors.Join(err, fmt.Errorf("%s %w: %w", name, ErrNoUtilClamp, clampErr))
+	}
+	restore := raised.restore
+	raised.restore = func() error {
+		return errors.Join(restore(), clamp(r.tid, r.was.Util_min))
+	}
+	return raised, err
+}
+
+func (r raising) realtimeLadder(hand Hand, say Say) (Raised, error) {
+	systemBus := r.systemBus
 	guardRaise := func(guard int) error {
 		direct := schedRR(guard, sched.GuardRTPriority)
 		if direct == nil {

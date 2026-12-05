@@ -162,7 +162,8 @@ The pinned thread and the input reader's thread raise their priority the same
 way (`lib/threadprio`, which every lys app's event loop shares at nice -10
 without `SCHED_RR`), always with `SCHED_FLAG_RESET_ON_FORK`:
 `SCHED_RR` 1, else `SCHED_RR` through rtkit, else nice -10, else nice -10
-through rtkit. The reader raises its own thread before it opens libinput and
+through rtkit. Whatever the level, the raise sets `uclamp_min` 1024, so the
+scheduler keeps the thread on a performance core. The reader raises its own thread before it opens libinput and
 drops the raise before the thread ends, so a loop burning the only CPU cannot
 starve it. Packages grant the limit through PAM
 (`packaging/limits.d/90-lys-wm.conf`), never a file capability, which would put
