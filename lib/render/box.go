@@ -532,19 +532,19 @@ func gradientAt(stops []GradientStop, t float32) Color {
 // mask's span, worked out without building the mask.
 func (c *Canvas) boxShadowSpan(r Rect, radii Corners, s BoxShadow) Rect {
 	dev := c.MapRect(r)
-	kw, kh := shadowCore(dev, radii, s, c.num, c.denom)
-	g := shadowGeometryOf(kw, kh, radii, s, c.num, c.denom)
+	kw, kh, rc := shadowCore(dev, radii, s, c.num, c.denom)
+	g := shadowGeometryOf(kw, kh, rc, s, c.num, c.denom)
 	return Rect{X: dev.X + g.x0, Y: dev.Y + g.y0, W: g.w + dev.W - kw, H: g.h + dev.H - kh}
 }
 
 func (c *Canvas) boxShadowRaster(r Rect, radii Corners, s BoxShadow) (Rect, *ShadowMask, int, int, Rect) {
 	dev := c.MapRect(r)
-	kw, kh := shadowCore(dev, radii, s, c.num, c.denom)
-	ras := boxShadows.get(boxShadowKey{
-		w: kw, h: kh, radii: radii,
+	kw, kh, rc := shadowCore(dev, radii, s, c.num, c.denom)
+	ras := boxShadows.fetch(boxShadowKey{
+		w: kw, h: kh, rc: rc,
 		x: s.X, y: s.Y, blur: s.Blur, spread: s.Spread, inset: s.Inset,
 		num: c.num, denom: c.denom,
-	}, func() *ShadowMask { return buildBoxShadow(kw, kh, radii, s, c.num, c.denom) })
+	}, func() (*ShadowMask, int) { return costed(buildBoxShadow(kw, kh, rc, s, c.num, c.denom)) })
 	full := Rect{X: dev.X + ras.x0, Y: dev.Y + ras.y0, W: ras.w + dev.W - kw, H: ras.h + dev.H - kh}
 	return dev, ras, kw, kh, full
 }
@@ -609,21 +609,22 @@ func (c *Canvas) blendStretched(dev Rect, ras *ShadowMask, kw, kh int, full Rect
 	}
 }
 
-// shadowCore is the box a shadow's raster is built for: dev itself,
+// shadowCore is the box a shadow's raster is built for, dev itself,
 // or, past the extent its corners reach (radius, offset, spread and
 // blur), a core just long enough to hold both corners and one straight
-// middle row or column. Overlapping radii scale with the box (CSS), so
-// a box whose radii overlap keeps its own size.
-func shadowCore(dev Rect, radii Corners, s BoxShadow, num, denom int) (w, h int) {
+// middle row or column; and the device radii, overlapping ones scaled
+// to dev (CSS).
+func shadowCore(dev Rect, radii Corners, s BoxShadow, num, denom int) (w, h int, rc fcorners) {
 	f := devScale(num, denom)
-	tl, tr := float32(float32(radii.TopLeft)*f), float32(float32(radii.TopRight)*f)
-	br, bl := float32(float32(radii.BottomRight)*f), float32(float32(radii.BottomLeft)*f)
-	if tl+tr > float32(dev.W) || bl+br > float32(dev.W) || tl+bl > float32(dev.H) || tr+br > float32(dev.H) {
-		return dev.W, dev.H
-	}
-	reach := max(tl, tr, br, bl) + float32(float32(max(abs(s.X), abs(s.Y))+abs(s.Spread))*f) + blurReach(s.Blur, f)
+	rc = clampRadii(frect{0, 0, float32(dev.W), float32(dev.H)}, fcorners{
+		max(0, float32(radii.TopLeft)*f),
+		max(0, float32(radii.TopRight)*f),
+		max(0, float32(radii.BottomRight)*f),
+		max(0, float32(radii.BottomLeft)*f),
+	})
+	reach := max(rc[0], rc[1], rc[2], rc[3]) + float32(float32(max(abs(s.X), abs(s.Y))+abs(s.Spread))*f) + blurReach(s.Blur, f)
 	core := 2*(int(math.Ceil(float64(reach)))+2) + 1
-	return min(dev.W, core), min(dev.H, core)
+	return min(dev.W, core), min(dev.H, core), rc
 }
 
 // boxShadowKey identifies a CSS box-shadow's coverage: everything but
@@ -631,7 +632,7 @@ func shadowCore(dev Rect, radii Corners, s BoxShadow, num, denom int) (w, h int)
 // (device boxes sit on whole pixels).
 type boxShadowKey struct {
 	w, h               int
-	radii              Corners
+	rc                 fcorners
 	x, y, blur, spread int
 	inset              bool
 	num, denom         int
@@ -662,9 +663,7 @@ func BoxShadowMask(r Rect, radii Corners, s BoxShadow, num, denom int) (m *Shado
 	return m, box, coreW, coreH
 }
 
-func (r *ShadowMask) size() int { return len(r.cov) }
-
-var boxShadows rasterCache[boxShadowKey, *ShadowMask]
+var boxShadows = newLRU[boxShadowKey, *ShadowMask](rasterCacheBudget)
 
 // buildBoxShadow rasterizes one shadow layer's coverage for a w x h
 // device box at the origin: an outer shadow is the box offset and
@@ -673,8 +672,8 @@ var boxShadows rasterCache[boxShadowKey, *ShadowMask]
 // spread-shrunk hole, blurred at the hole's edge. The blur is Gaussian
 // with sigma half the blur radius, evaluated per pixel from the
 // silhouette's signed distance.
-func buildBoxShadow(w, h int, radii Corners, s BoxShadow, num, denom int) *ShadowMask {
-	g := shadowGeometryOf(w, h, radii, s, num, denom)
+func buildBoxShadow(w, h int, rc fcorners, s BoxShadow, num, denom int) *ShadowMask {
+	g := shadowGeometryOf(w, h, rc, s, num, denom)
 	ras := &ShadowMask{x0: g.x0, y0: g.y0}
 	ras.w, ras.h = g.w, g.h
 	ras.cov = make([]uint8, max(0, ras.w*ras.h))
@@ -747,15 +746,9 @@ type shadowGeometry struct {
 // BoxShadow.Extent says the shadow ends.
 func blurReach(blur int, f float32) float32 { return float32(float32(blur) * f) }
 
-func shadowGeometryOf(w, h int, radii Corners, s BoxShadow, num, denom int) shadowGeometry {
+func shadowGeometryOf(w, h int, rc fcorners, s BoxShadow, num, denom int) shadowGeometry {
 	f := devScale(num, denom)
-	g := shadowGeometry{box: frect{0, 0, float32(w), float32(h)}}
-	g.rc = clampRadii(g.box, fcorners{
-		max(0, float32(radii.TopLeft)*f),
-		max(0, float32(radii.TopRight)*f),
-		max(0, float32(radii.BottomRight)*f),
-		max(0, float32(radii.BottomLeft)*f),
-	})
+	g := shadowGeometry{box: frect{0, 0, float32(w), float32(h)}, rc: rc}
 	g.ox, g.oy = float32(float32(s.X)*f), float32(float32(s.Y)*f)
 	g.spread = float32(s.Spread) * f
 	g.reach = blurReach(s.Blur, f)

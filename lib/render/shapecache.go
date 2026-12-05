@@ -60,7 +60,8 @@ const (
 	shapeOverhead = 128
 	// glyphBytesPerRun is the per-glyph cost of a shaping.Glyph: nine
 	// fixed.Int26_6 fields plus cluster, counts, and ID.
-	glyphBytesPerRun = 96
+	glyphBytesPerRun  = 96
+	negativeEntryCost = 16
 )
 
 // shapeCache is the process-wide shaping cache. Hit from widgets on the
@@ -75,13 +76,7 @@ var shapes = newLRU[shapeKey, *ShapedText](shapeCacheBudget)
 // shared: ShapedText is immutable once built, so every caller may keep
 // and read it freely.
 func cachedShape(font Font, px float64, s string, d text.Direction, fill func() *ShapedText) *ShapedText {
-	key := shapeKey{font: font, gen: generationOf(font), px: px, text: s, dir: d}
-	if sh, ok := shapes.get(key); ok {
-		return sh
-	}
-	sh := fill()
-	shapes.put(key, sh, shapedCost(sh))
-	return sh
+	return shapes.fetch(shapeKey{font: font, gen: generationOf(font), px: px, text: s, dir: d}, costedShape(fill))
 }
 
 // runeKey identifies one shaped rune. The same font identity and size
@@ -102,13 +97,7 @@ var runeShapes = newLRU[runeKey, *ShapedText](runeShapeCacheBudget)
 // filling the cache on a miss; the fill must produce what Shape of the
 // one-rune string would, so both caches agree entry for entry.
 func cachedShapeRune(font Font, px float64, r rune, fill func() *ShapedText) *ShapedText {
-	key := runeKey{font: font, gen: generationOf(font), px: px, r: r}
-	if sh, ok := runeShapes.get(key); ok {
-		return sh
-	}
-	sh := fill()
-	runeShapes.put(key, sh, shapedCost(sh))
-	return sh
+	return runeShapes.fetch(runeKey{font: font, gen: generationOf(font), px: px, r: r}, costedShape(fill))
 }
 
 // The rune-keyed half of the line cache: widgets that hold their
@@ -211,6 +200,13 @@ func shapedCost(s *ShapedText) int {
 		8*(utf8.RuneCountInString(s.text)+1)
 }
 
+func costedShape(fill func() *ShapedText) func() (*ShapedText, int) {
+	return func() (*ShapedText, int) {
+		sh := fill()
+		return sh, shapedCost(sh)
+	}
+}
+
 // dropRuneLines empties the rune-keyed caches; tests use it to pin
 // miss-path costs and keep caches fixture-local.
 func dropRuneLines() {
@@ -229,6 +225,7 @@ func dropRuneLines() {
 // and the collector tracks a chunk, not each entry.
 type lru[K comparable, V any] struct {
 	gets    uint64
+	misses  uint64
 	mu      sync.Mutex
 	entries map[K]heapslab.Item[lruEntry[K, V]]
 	pool    *heapslab.Pool[lruEntry[K, V]]
@@ -260,6 +257,7 @@ func (c *lru[K, V]) get(key K) (V, bool) {
 	c.gets++
 	it, ok := c.entries[key]
 	if !ok {
+		c.misses++
 		var zero V
 		return zero, false
 	}
@@ -268,12 +266,32 @@ func (c *lru[K, V]) get(key K) (V, bool) {
 	return it.Value().val, true
 }
 
+func (c *lru[K, V]) fetch(key K, build func() (V, int)) V {
+	if v, ok := c.get(key); ok {
+		return v
+	}
+	v, cost := build()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if it, ok := c.entries[key]; ok {
+		c.unlink(it)
+		c.pushNewest(it)
+		return it.Value().val
+	}
+	c.putLocked(key, v, cost)
+	return v
+}
+
 // put inserts or refreshes an entry and evicts least-recently-used
 // entries while the total cost exceeds the budget. The new entry always
 // survives: a cache that evicts what it was just asked for is useless.
 func (c *lru[K, V]) put(key K, val V, cost int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.putLocked(key, val, cost)
+}
+
+func (c *lru[K, V]) putLocked(key K, val V, cost int) {
 	if it, ok := c.entries[key]; ok {
 		c.unlink(it)
 		c.pushNewest(it)

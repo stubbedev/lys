@@ -11,7 +11,6 @@ package render
 
 import (
 	"math"
-	"sync"
 
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
@@ -22,15 +21,9 @@ import (
 // sweep.
 const maxShadowBlur = 64
 
-// maxShadowCacheEntries and maxShadowCacheBytes bound each cache: a
-// live desktop holds a handful of floating surfaces, so overflowing
-// means a resize storm or a stream of one-shot geometries. On
-// overflow the map resets and rebuilds - bounded, and a steady-state
-// working set is never evicted.
-const (
-	maxShadowCacheEntries = 32
-	maxShadowCacheBytes   = 8 << 20
-)
+const rasterCacheBudget = 8 << 20
+
+func costed[V interface{ Pix() []uint8 }](v V) (V, int) { return v, len(v.Pix()) }
 
 // covRaster is one cached coverage field: quantized coverage (0..255),
 // w x h, row-major. Its owner records where it sits relative to the
@@ -76,7 +69,7 @@ func RectShadow(r Rect, cornerRadius, blur, num, denom int) (m *ShadowMask, box 
 	devRadius := max(0, min(divCeil(cornerRadius*num, denom), min(box.W, box.H)/2))
 	coreW, coreH = rectShadowCore(box.W, devRadius), rectShadowCore(box.H, devRadius)
 	key := shadowKey{w: coreW, h: coreH, radius: devRadius, blur: devBlur}
-	m = shadows.get(key, func() *ShadowMask { return buildRectShadow(key) })
+	m = shadows.fetch(key, func() (*ShadowMask, int) { return costed(buildRectShadow(key)) })
 	return m, box, coreW, coreH, true
 }
 
@@ -86,53 +79,6 @@ func rectShadowArea(box Rect, m *ShadowMask, coreW, coreH int) Rect {
 	return Rect{X: box.X + m.x0, Y: box.Y + m.y0, W: m.w + box.W - coreW, H: m.h + box.H - coreH}
 }
 
-// rasterCache memoizes coverage rasters by geometry. Canvases paint on
-// several goroutines (the application loop and a grabbed menu's nested
-// loop), so the map is lock-guarded. The counters are the paint-count
-// proof: a repaint of the same geometry must hit, not rebuild.
-type rasterCache[K comparable, V interface{ size() int }] struct {
-	mu           sync.Mutex
-	m            map[K]V
-	hits, misses int
-}
-
-// get returns k's raster, building it on first use, outside the lock so
-// another canvas's hit never waits for this one's miss.
-func (c *rasterCache[K, V]) get(k K, build func() V) V {
-	c.mu.Lock()
-	if v, ok := c.m[k]; ok {
-		c.hits++
-		c.mu.Unlock()
-		return v
-	}
-	c.misses++
-	c.mu.Unlock()
-	v := build()
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if have, ok := c.m[k]; ok {
-		return have
-	}
-	total := v.size()
-	for _, cached := range c.m {
-		total += cached.size()
-	}
-	if c.m == nil || len(c.m) >= maxShadowCacheEntries || total > maxShadowCacheBytes {
-		c.m = map[K]V{}
-	}
-	c.m[k] = v
-	return v
-}
-
-// counts reads and resets the hit and miss counters.
-func (c *rasterCache[K, V]) counts() (hits, misses int) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	hits, misses = c.hits, c.misses
-	c.hits, c.misses = 0, 0
-	return hits, misses
-}
-
 // shadowKey identifies one theme shadow raster, all in device pixels:
 // the core box's size, the corner radius clamped to the whole box, and
 // the blur.
@@ -140,7 +86,7 @@ type shadowKey struct {
 	w, h, radius, blur int
 }
 
-var shadows rasterCache[shadowKey, *ShadowMask]
+var shadows = newLRU[shadowKey, *ShadowMask](rasterCacheBudget)
 
 // shadowInset is how far a Shadow's raster reaches past its device
 // box: the device blur, clamped, and a pixel.

@@ -193,9 +193,7 @@ type pathMaskKey struct {
 
 type pathMask struct{ covRaster }
 
-func (m *pathMask) size() int { return len(m.cov) }
-
-var pathMasks rasterCache[pathMaskKey, *pathMask]
+var pathMasks = newLRU[pathMaskKey, *pathMask](rasterCacheBudget)
 
 var pathHashSeeding struct {
 	once sync.Once
@@ -243,14 +241,14 @@ func PathCoverageMask(p *Path, num, denom int) (CoverageMask, Rect, bool) {
 	if at.Empty() || at.W*at.H > maxCachedPathMask {
 		return nil, Rect{}, false
 	}
-	m := pathMasks.get(pathMaskKey{hash: p.contentHash(scale, at), w: at.W, h: at.H}, func() *pathMask {
+	m := pathMasks.fetch(pathMaskKey{hash: p.contentHash(scale, at), w: at.W, h: at.H}, func() (*pathMask, int) {
 		sc := takePathScratch()
 		defer pathScratches.Put(sc)
 		cov := sc.coverage(p, at, scale)
 		m := &pathMask{}
 		m.w, m.h = at.W, at.H
 		m.cov = append([]uint8(nil), cov.Pix...)
-		return m
+		return costed(m)
 	})
 	return m, at, true
 }

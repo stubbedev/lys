@@ -74,25 +74,20 @@ func colorRasterOf(t *Typeface, gid font.GID, scale, penX, penY float64, col Col
 	}
 	fx, fy := penX-math.Floor(penX), penY-math.Floor(penY)
 	key := colorKey{face: t, gid: gid, scale: scale, fx: subpixelBucket(fx), fy: subpixelBucket(fy), fg: col}
-	r, ok := colorGlyphs.get(key)
-	if ok {
-		return r
-	}
-	var img *image.RGBA
-	var ox, oy int
-	var good bool
-	if kind == colorCOLR {
-		img, ox, oy, good = renderCOLR(t, gid, scale, fx, fy, col)
-	} else {
-		img, ox, oy, good = renderSVGGlyph(t, gid, scale, fx, fy, col)
-	}
-	cost := 16
-	if good {
-		r = &colorRaster{img: img, ox: ox, oy: oy}
-		cost = len(img.Pix)
-	}
-	colorGlyphs.put(key, r, cost)
-	return r
+	return colorGlyphs.fetch(key, func() (*colorRaster, int) {
+		var img *image.RGBA
+		var ox, oy int
+		var good bool
+		if kind == colorCOLR {
+			img, ox, oy, good = renderCOLR(t, gid, scale, fx, fy, col)
+		} else {
+			img, ox, oy, good = renderSVGGlyph(t, gid, scale, fx, fy, col)
+		}
+		if !good {
+			return nil, negativeEntryCost
+		}
+		return &colorRaster{img: img, ox: ox, oy: oy}, len(img.Pix)
+	})
 }
 
 // bounds is the device rect r covers with its pen at (penX, penY).

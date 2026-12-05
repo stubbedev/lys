@@ -316,3 +316,11 @@ func TestShapeCacheConcurrentAccess(t *testing.T) {
 	wg.Wait()
 	dropShapes()
 }
+
+func (c *lru[K, V]) counts() (hits, misses int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	hits, misses = int(c.gets-c.misses), int(c.misses)
+	c.gets, c.misses = 0, 0
+	return hits, misses
+}

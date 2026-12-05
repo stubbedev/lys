@@ -126,20 +126,15 @@ func cachedOutlineRaster(t *Typeface, gid font.GID, scale, penX, penY float64) (
 		fx:    penBucket(penX),
 		fy:    penBucket(penY),
 	}
-	if g, ok := glyphs.get(key); ok {
-		if g == nil {
-			// Cached negative: the face has no outline segments for
-			// this glyph (a space, or a bitmap-only emoji). The
-			// caller falls through to the bitmap path.
-			return nil, false
-		}
-		return g, true
-	}
+	g := glyphs.fetch(key, func() (*GlyphMask, int) { return rasterOutline(t, gid, scale, key) })
+	return g, g != nil
+}
+
+func rasterOutline(t *Typeface, gid font.GID, scale float64, key glyphKey) (*GlyphMask, int) {
 	sc := takeGlyphScratch()
 	defer glyphScratches.Put(sc)
 	if !sc.loadOutline(t.face, gid) {
-		glyphs.put(key, nil, 16)
-		return nil, false
+		return nil, negativeEntryCost
 	}
 	outline := sc.outline
 	m := Affine{A: scale, C: scale * t.slant, D: -scale, E: bucketOffset(key.fx), F: bucketOffset(key.fy)}
@@ -161,8 +156,7 @@ func cachedOutlineRaster(t *Typeface, gid font.GID, scale, penX, penY float64) (
 			return devicePoint{x, y}
 		}, path)
 	})
-	glyphs.put(key, g, len(g.mask))
-	return g, true
+	return g, len(g.mask)
 }
 
 func rasterOutlineXform(outline font.GlyphOutline, m Affine) *GlyphMask {
