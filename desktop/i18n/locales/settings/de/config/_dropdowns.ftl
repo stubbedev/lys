@@ -16,6 +16,9 @@ settings-dropdowns-brightness = Helligkeit
 settings-dropdowns-calendar = Kalender
     .description = Größe des Kalender-Dropdowns (Breite überschreiben; Höhe passt sich dem Inhalt an)
 
+settings-dropdowns-control-center = Kontrollzentrum
+    .description = Größe des Kontrollzentrum-Dropdowns (Breite überschreiben; Höhe passt sich dem Inhalt an)
+
 settings-dropdowns-dashboard = Dashboard
     .description = Größe des Dashboard-Dropdowns (Breite überschreiben; Höhe passt sich dem Inhalt an)
 

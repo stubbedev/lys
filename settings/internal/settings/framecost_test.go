@@ -492,7 +492,7 @@ func TestAFreshSwitchBuildsItsView(t *testing.T) {
 		id                                              string
 		built, styled, again, arranged, measured, whole int
 	}{
-		{"bar", 447, 384, 13, 359, 955, 1310},
+		{"bar", 447, 384, 13, 359, 955, 1340},
 		{"thresholds", 344, 209, 1, 206, 620, 629},
 		{"motion", 187, 166, 6, 157, 350, 487},
 		{"wm-pointer", 444, 293, 1, 294, 746, 1126},

@@ -1,4 +1,5 @@
-.dashboard-dropdown .dashboard-card {
+.dashboard-dropdown .dashboard-card,
+.control-center-dropdown .dashboard-card {
   background-color: color-mix(in srgb, var(--fg-default) 6%, transparent);
   border: 1px solid color-mix(in srgb, var(--fg-default) 8%, transparent);
   border-radius: calc(16px * var(--global-scale));
@@ -35,7 +36,8 @@
   color: var(--fg-default);
 }
 .dashboard-dropdown button.quick-action:disabled,
-.dashboard-dropdown .dashboard-slider-row:disabled {
+.dashboard-dropdown .dashboard-slider-row:disabled,
+.control-center-dropdown .dashboard-slider-row:disabled {
   opacity: 0.35;
 }
 
@@ -44,22 +46,29 @@
 .dashboard-dropdown button.media-switch-btn:focus,
 .dashboard-dropdown button.output-switch-btn:focus,
 .dashboard-dropdown button.media-btn:focus,
-.dashboard-dropdown button.session-btn:focus {
+.dashboard-dropdown button.session-btn:focus,
+.control-center-dropdown button.dashboard-volume-icon:focus,
+.control-center-dropdown button.media-switch-btn:focus,
+.control-center-dropdown button.media-btn:focus {
   background: color-mix(in srgb, var(--fg-default) 16%, transparent);
 }
-.dashboard-dropdown button.media-btn.play:focus {
+.dashboard-dropdown button.media-btn.play:focus,
+.control-center-dropdown button.media-btn.play:focus {
   background: var(--accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--fg-default) 60%, transparent);
 }
-.dashboard-dropdown .dashboard-slider-row.muted .dashboard-slider-value {
+.dashboard-dropdown .dashboard-slider-row.muted .dashboard-slider-value,
+.control-center-dropdown .dashboard-slider-row.muted .dashboard-slider-value {
   color: var(--fg-subtle);
 }
-.dashboard-dropdown .dashboard-slider:focus slider {
+.dashboard-dropdown .dashboard-slider:focus slider,
+.control-center-dropdown .dashboard-slider:focus slider {
   background-color: var(--accent);
 }
 
 .dashboard-dropdown .dashboard-media-art,
-.dashboard-dropdown .user-avatar {
+.dashboard-dropdown .user-avatar,
+.control-center-dropdown .dashboard-media-art {
   border-radius: calc(12px * var(--global-scale));
   background-color: color-mix(in srgb, var(--fg-default) 10%, transparent);
   background-size: cover;

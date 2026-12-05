@@ -1,0 +1,526 @@
+package bar
+
+import (
+	"context"
+	"errors"
+	"log"
+	"slices"
+
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/bluetooth"
+	"github.com/stubbedev/lys/desktop/service/network"
+	"github.com/stubbedev/lys/desktop/service/rfkill"
+	"github.com/stubbedev/lys/desktop/shell/barview"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
+
+	"github.com/stubbedev/lys/shell/service/brightness"
+)
+
+// controlCenterModule is the icon-only button whose default left-click
+// opens the control center dropdown through the shared binding path.
+type controlCenterModule struct {
+	icon *widget.Icon
+}
+
+func newControlCenterModule(ctx ModuleContext) (Module, error) {
+	return &controlCenterModule{icon: barview.Icon(ctx.Config.ControlCenter.Icon())}, nil
+}
+
+func (m *controlCenterModule) Root() widget.Widget { return m.icon }
+
+// controlCenterMain is the control center's own page; every other page
+// is a section's dropdown.
+const controlCenterMain = "main"
+
+// controlCenterReads are the services each section reads.
+var controlCenterReads = map[config.ControlCenterSection]panelRead{
+	config.ControlCenterTiles:      readNetwork | readRadios,
+	config.ControlCenterSound:      readSink,
+	config.ControlCenterMicrophone: readSource,
+	config.ControlCenterBrightness: readBrightness,
+	config.ControlCenterMedia:      0,
+}
+
+// controlCenterView is the control center dropdown
+// (dropdowns/control-center): the sections modules.control-center
+// lists, following their services while open, and the dropdowns of the
+// network, Bluetooth, audio and brightness modules as pages it opens in
+// its own place.
+type controlCenterView struct {
+	widget.Base
+	*livePanel
+	popoverHook
+
+	root   *widget.Box
+	pages  *widget.Stack
+	main   *widget.Box
+	scroll *widget.Scroll
+	// details are the section dropdowns it holds, in the order built;
+	// shown is the one on screen, nil on the main page.
+	details []*controlCenterDetail
+	shown   *controlCenterDetail
+	// audio is the audio dropdown the sound and microphone sections
+	// share, nil until one is built.
+	audio       *audioView
+	audioDetail *controlCenterDetail
+}
+
+// controlCenterDetail is a section's dropdown on a page of its own,
+// under the button back to the main page.
+type controlCenterDetail struct {
+	name    string
+	content widget.Widget
+	back    *widget.Button
+	// from is the control that opened it, which takes the keyboard
+	// back.
+	from widget.Widget
+}
+
+func controlCenterDropdown(ctx ModuleContext) widget.Widget {
+	return newControlCenterDropdown(ctx, rfkill.New(rfkill.DevicePath))
+}
+
+// newControlCenterDropdown is the control center with its airplane tile
+// on radios.
+func newControlCenterDropdown(ctx ModuleContext, radios radioSource) *controlCenterView {
+	cfg := ctx.Config.ControlCenter
+	sections := cfg.Shown()
+	var reads panelRead
+	for _, s := range sections {
+		reads |= controlCenterReads[s]
+	}
+	v := &controlCenterView{livePanel: newLivePanel(ctx, "control-center", reads, radios)}
+	v.pages = pageStack()
+	pageSlide(v.pages, ctx.Config)
+	v.main = widget.NewBox(widget.Column, 0, 0)
+	v.main.Append(dropdownHeader(v.font, cfg.IconName, i18n.T("dropdown-control-center-title")), false)
+	content := dropdownContent()
+	box := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
+	box.AddClass("control-center-content-box")
+	for _, s := range sections {
+		section := v.section(s)
+		section.AddClass("control-center-" + string(s))
+		box.Append(section, false)
+	}
+	v.scroll = growingScroll(dropdownScroll(box, "control-center-scroll"))
+	content.Append(v.scroll, true)
+	v.main.Append(content, true)
+	v.pages.Add(controlCenterMain, v.main)
+	v.pages.Show(controlCenterMain)
+	v.root = widget.NewBox(widget.Column, 0, 0)
+	v.root.AddClass("dropdown", "control-center-dropdown")
+	v.root.Append(v.pages, true)
+	v.apply(panelReadings{})
+	return v
+}
+
+func (v *controlCenterView) section(s config.ControlCenterSection) *widget.Box {
+	switch s {
+	case config.ControlCenterTiles:
+		return v.tiles()
+	case config.ControlCenterSound:
+		return v.volume(audioOutput)
+	case config.ControlCenterMicrophone:
+		return v.volume(audioInput)
+	case config.ControlCenterBrightness:
+		return v.brightness()
+	case config.ControlCenterMedia:
+		return v.media()
+	}
+	log.Panicf("control center: no section %q", s)
+	return nil
+}
+
+func (v *controlCenterView) Measure(axis widget.Axis, forSize int) widget.Sizes {
+	widget.SetParents(v, v.root)
+	return v.root.Measure(axis, forSize)
+}
+
+func (v *controlCenterView) Arrange(r render.Rect) {
+	v.ArrangeSelf(r)
+	widget.SetParents(v, v.root)
+	v.root.Arrange(r)
+}
+
+func (v *controlCenterView) Paint(cv *render.Canvas) { widget.PaintChild(cv, v.root) }
+
+func (v *controlCenterView) Children() []widget.Widget { return []widget.Widget{v.root} }
+
+func (v *controlCenterView) HitTest(pt widget.Point) widget.Widget { return v.root.HitTest(pt) }
+
+// detail is the page holding content, the dropdown named name.
+func (v *controlCenterView) detail(name string, content widget.Widget) *controlCenterDetail {
+	d := &controlCenterDetail{name: name, content: content}
+	d.back = dropdownButton(widget.NewButtonContent(v.font, v.px, "ld-chevron-left-symbolic", i18n.T("dropdown-control-center-title")), v.back, "control-center-back", css.Ghost, css.Small)
+	in := dropdownInset()
+	bar := widget.NewBox(widget.Row, 0, 0)
+	bar.SetPadding(render.Insets{Left: in, Right: in, Top: in})
+	bar.Append(d.back, false)
+	page := widget.NewBox(widget.Column, 0, 0)
+	page.AddClass("control-center-detail")
+	page.Append(bar, false)
+	page.Append(content, true)
+	v.pages.Add(name, page)
+	v.details = append(v.details, d)
+	return d
+}
+
+// open shows d in the main page's place, following what it shows as
+// its own popover's opening would; from opened it.
+func (v *controlCenterView) open(d *controlCenterDetail, from widget.Widget) {
+	d.from = from
+	v.shown = d
+	v.pages.Show(d.name)
+	openContent(d.content)
+	if widget.FocusVisible(from) {
+		v.focus(d.back)
+	}
+}
+
+// back returns to the main page, the keyboard to the control that
+// opened the page.
+func (v *controlCenterView) back() {
+	d := v.leave()
+	if d != nil && widget.FocusVisible(d.back) {
+		v.focus(d.from)
+	}
+}
+
+// leave shows the main page, the page it leaves told as its popover's
+// closing would tell it; nil when the main page shows.
+func (v *controlCenterView) leave() *controlCenterDetail {
+	d := v.shown
+	if d == nil {
+		return nil
+	}
+	v.shown = nil
+	v.pages.Show(controlCenterMain)
+	hideContent(d.content)
+	return d
+}
+
+// dropdownHidden implements dropdownHider: a closing popover leaves the
+// page it shows, so the next opening shows the main page.
+func (v *controlCenterView) dropdownHidden() {
+	v.leave()
+	v.openFollow.dropdownHidden()
+}
+
+// dropdownClosed implements dropdownCloser for the control center and
+// every page it holds.
+func (v *controlCenterView) dropdownClosed() {
+	v.leave()
+	for _, d := range v.details {
+		closeContent(d.content)
+	}
+	v.livePanel.dropdownClosed()
+}
+
+// attachPopover implements dropdownAttacher for the control center and
+// every page it holds.
+func (v *controlCenterView) attachPopover(h popoverHandle) {
+	v.popoverHook.attachPopover(h)
+	for _, d := range v.details {
+		attachContent(d.content, h)
+	}
+}
+
+func (v *controlCenterView) dropdownFocus() widget.Widget {
+	if all := focusablesUnder(v.main, nil); len(all) > 0 {
+		return all[0]
+	}
+	return nil
+}
+
+// NavigateFocus is the dashboard's arrow keys on the main page; a
+// section's page keeps its own.
+func (v *controlCenterView) NavigateFocus(target widget.Widget, k widget.KeyAction) widget.Widget {
+	if v.shown != nil {
+		return nil
+	}
+	return navigateArrows(v.main, v.scroll, target, k)
+}
+
+// tileFace is what a tile shows for one read.
+type tileFace struct {
+	shown, active      bool
+	icon, title, state string
+}
+
+// controlTile is one tile: its switch's round toggle beside its title
+// and state, which open the section's page; a tile without a page is
+// one button pressing the switch.
+type controlTile struct {
+	sw           *panelSwitch
+	box          *widget.Box
+	icon         *widget.Icon
+	title, state *widget.Label
+	face         func(r panelReadings) tileFace
+}
+
+// switchFace is a tile showing its switch as it is: there while its
+// device is, its state On or Off.
+func switchFace(sw *panelSwitch) tileFace {
+	return tileFace{shown: sw.has, active: sw.on, icon: sw.glyph(), title: i18n.T(sw.labelID), state: onOffText(sw.on)}
+}
+
+func onOffText(on bool) string {
+	if on {
+		return i18n.T("dropdown-control-center-on")
+	}
+	return i18n.T("dropdown-control-center-off")
+}
+
+// networkTileFace is the network tile: Wi-Fi, named by its link, or the
+// wired link while it is the one in use or the only one there.
+func networkTileFace(cfg config.NetworkConfig, r panelReadings, wifi *panelSwitch) tileFace {
+	snap := r.network
+	wired := r.networkOK && snap.HasWired && (snap.Primary == network.ConnectionWired || !wifi.has)
+	if wired {
+		icon, state := wiredDisplay(cfg, snap)
+		return tileFace{shown: true, active: snap.Wired == network.StatusConnected, icon: icon.Name, title: i18n.T("dropdown-dashboard-network-ethernet"), state: state}
+	}
+	face := tileFace{shown: wifi.has, active: wifi.on, icon: wifi.glyph(), title: i18n.T(wifi.labelID), state: onOffText(false)}
+	if wifi.on && r.networkOK {
+		icon, state := wifiDisplay(cfg, snap)
+		face.icon, face.state = icon.Name, state
+	}
+	return face
+}
+
+// bluetoothTileFace is the Bluetooth tile, its state the module's
+// label: off, disconnected, the device connected, or how many are.
+func bluetoothTileFace(src bluetooth.Source, sw *panelSwitch) tileFace {
+	face := switchFace(sw)
+	face.state = bluetoothLabel(src.State().Snapshot())
+	return face
+}
+
+// tiles is the grid of Wi-Fi, Bluetooth, airplane mode and Do Not
+// Disturb, two to a row, each tile there while its device is.
+func (v *controlCenterView) tiles() *widget.Box {
+	failed := writeAlert(v.font, "control-tile-failed")
+	wifi, bt, airplane, dnd := v.wifiSwitch(), v.bluetoothSwitch(), v.airplaneSwitch(), v.dndSwitch()
+	cfg := v.ctx.Config.Network
+	tiles := []*controlTile{
+		v.tile(wifi, failed, v.detail("network", networkDropdown(v.ctx)), func(r panelReadings) tileFace { return networkTileFace(cfg, r, wifi) }),
+	}
+	if v.ctx.Bluetooth != nil {
+		tiles = append(tiles, v.tile(bt, failed, v.detail("bluetooth", bluetoothDropdown(v.ctx)), func(panelReadings) tileFace {
+			return bluetoothTileFace(v.ctx.Bluetooth, bt)
+		}))
+	}
+	tiles = append(tiles,
+		v.tile(airplane, failed, nil, func(panelReadings) tileFace { return switchFace(airplane) }),
+		v.tile(dnd, failed, nil, func(panelReadings) tileFace {
+			face := switchFace(dnd)
+			if n := v.ctx.Notifications; n != nil {
+				if why := focusText(n.Focus()); why != "" {
+					face.state = why
+				}
+			}
+			return face
+		}),
+	)
+	grid := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
+	grid.AddClass("control-tiles")
+	section := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
+	section.Append(grid, false)
+	section.Append(failed, false)
+	var shown []*controlTile
+	v.refreshers = append(v.refreshers, func(r panelReadings) {
+		var now []*controlTile
+		for _, t := range tiles {
+			t.sw.observe(r)
+			face := t.face(r)
+			setClass(t.box, "active", face.active)
+			t.icon.SetThemeName(face.icon)
+			t.title.SetText(face.title)
+			t.state.SetText(face.state)
+			t.sw.btn.SetEnabled(t.sw.sensitive(r))
+			if face.shown {
+				now = append(now, t)
+			}
+		}
+		if !slices.Equal(now, shown) {
+			shown = now
+			layoutTiles(grid, shown)
+		}
+		section.SetVisible(len(shown) > 0)
+	})
+	return section
+}
+
+// layoutTiles lays the shown tiles out two to a row, a last odd one at
+// half the width.
+func layoutTiles(grid *widget.Box, shown []*controlTile) {
+	grid.Clear()
+	for i := 0; i < len(shown); i += 2 {
+		row := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
+		row.SetHomogeneous(true)
+		row.Append(shown[i].box, true)
+		if i+1 < len(shown) {
+			row.Append(shown[i+1].box, true)
+		} else {
+			row.Append(widget.NewSpacer(0, 0), true)
+		}
+		grid.Append(row, false)
+	}
+}
+
+// tile builds sw's tile: with a page, the round toggle presses the
+// switch and the rest opens d; without one, the whole tile presses it.
+func (v *controlCenterView) tile(sw *panelSwitch, failed *widget.Alert, d *controlCenterDetail, look func(panelReadings) tileFace) *controlTile {
+	t := &controlTile{sw: sw, face: look}
+	t.icon = widget.NewThemeIcon(sw.glyph(), itemIconPx)
+	t.title = v.label(i18n.T(sw.labelID))
+	t.title.AddClass("control-tile-title")
+	t.title.SetEllipsize(widget.EllipsizeEnd)
+	t.state = v.label("")
+	t.state.AddClass("control-tile-state", css.Caption, css.DimLabel)
+	t.state.SetEllipsize(widget.EllipsizeEnd)
+	text := widget.NewBox(widget.Column, 0, 0)
+	text.Append(t.title, false)
+	text.Append(t.state, false)
+	t.box = widget.NewBox(widget.Row, widget.Current().Spacing/2, 0)
+	t.box.AddClass("control-tile")
+	press := func() { v.press(sw, failed) }
+	if d == nil {
+		face := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
+		face.AppendAligned(iconTile(t.icon, "", "control-tile-icon"), false, widget.AlignCenter)
+		face.AppendAligned(text, true, widget.AlignCenter)
+		sw.btn = dropdownButton(face, press, "control-tile-toggle", "control-tile-body")
+		t.box.Append(sw.btn, true)
+		return t
+	}
+	sw.btn = iconButton(t.icon, i18n.T(sw.labelID), press, "control-tile-toggle", css.Icon)
+	face := widget.NewBox(widget.Row, widget.Current().Spacing/2, 0)
+	face.AppendAligned(text, true, widget.AlignCenter)
+	face.AppendAligned(widget.NewThemeIcon("ld-chevron-right-symbolic", itemIconPx), false, widget.AlignCenter)
+	var body *widget.Button
+	body = dropdownButton(face, func() { v.open(d, body) }, "control-tile-body")
+	t.box.AppendAligned(sw.btn, false, widget.AlignCenter)
+	t.box.Append(body, true)
+	return t
+}
+
+// sliderCard is a slider section's card: its title, naming the device
+// it acts on, opens the section's page, over what the caller adds.
+func (v *controlCenterView) sliderCard(icon, title string, d *controlCenterDetail, prepare func()) (*widget.Box, *widget.Item) {
+	card := dashboardCard()
+	item := widget.NewItem(v.font, title, "")
+	item.SetSmall(true)
+	item.SetEllipsize(true)
+	item.AddClass("control-section-title")
+	item.SetMedia(widget.NewThemeIcon(icon, itemIconPx), true)
+	item.AddAction(widget.NewThemeIcon("ld-chevron-right-symbolic", itemIconPx))
+	item.SetOnActivate(func() {
+		prepare()
+		v.open(d, item)
+	})
+	card.Append(item, false)
+	return card, item
+}
+
+// audioPage is the audio dropdown's page, built once for the sound and
+// microphone sections both.
+func (v *controlCenterView) audioPage() (*audioView, *controlCenterDetail) {
+	if v.audio == nil {
+		v.audio = newAudioView(v.ctx)
+		v.audioDetail = v.detail("audio", v.audio)
+	}
+	return v.audio, v.audioDetail
+}
+
+// volume is the sound (output) or microphone (input) section: the
+// default device's mute and level, its title opening the audio
+// dropdown's picker for kind. The microphone section shows only while
+// an input is there.
+func (v *controlCenterView) volume(kind audioKind) *widget.Box {
+	audio, d := v.audioPage()
+	icon, title, none := "ld-volume-2-symbolic", i18n.T("dropdown-control-center-sound"), i18n.T("dropdown-dashboard-no-device")
+	if kind == audioInput {
+		icon, title, none = "ld-mic-symbolic", i18n.T("dropdown-control-center-microphone"), ""
+	}
+	card, item := v.sliderCard(icon, title, d, func() { audio.showPage(kind.page()) })
+	failed, written := v.volumeFailed()
+	control := v.volumeControl(kind, written)
+	card.Append(control.row, false)
+	card.Append(failed, false)
+	v.refreshers = append(v.refreshers, func(r panelReadings) {
+		dev, ok := r.sink, r.sinkOK
+		if kind == audioInput {
+			dev, ok = r.source, r.sourceOK
+			card.SetVisible(ok)
+		}
+		control.show(dev, ok)
+		if !ok {
+			item.SetDescription(none)
+			return
+		}
+		item.SetDescription(dev.Description)
+	})
+	return card
+}
+
+// brightness is the display section, shown while a backlight is there:
+// one slider over every backlight, at their mean level, its title
+// opening the brightness dropdown.
+func (v *controlCenterView) brightness() *widget.Box {
+	d := v.detail("brightness", brightnessDropdown(v.ctx))
+	card, item := v.sliderCard(brightnessDeviceIcon, i18n.T("dropdown-control-center-display"), d, func() {})
+	card.SetVisible(false)
+	failed := writeAlert(v.font, "brightness-failed")
+	var devices []brightness.Device
+	slider := widgets.NewDebouncedSlider(0, v.font, v.px, 0, v.ctx.Invoke, v.ctx.Clock)
+	slider.ValueLabel().AddClass("dashboard-slider-value", css.Numeric)
+	slider.Knob.AddClass("dashboard-slider")
+	slider.Write = func(pct float64) func() {
+		src, targets := v.ctx.Brightness, devices
+		return func() {
+			err := boundedWrite(v.ctx, func(c context.Context) error { return setBacklights(c, src, targets, pct) })
+			v.ctx.Invoke(func() {
+				reportWrite(failed, v.name, i18n.T("dropdown-control-center-brightness-failed"), err)
+				if err != nil {
+					v.refreshAll()
+				}
+			})
+		}
+	}
+	row := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
+	row.AddClass("dashboard-slider-row")
+	row.Append(slider, true)
+	card.Append(row, false)
+	card.Append(failed, false)
+	v.refreshers = append(v.refreshers, func(r panelReadings) {
+		level, ok := brightness.AveragePercentage(r.brightness)
+		card.SetVisible(r.brightnessOK && ok)
+		if !card.Visible() {
+			return
+		}
+		devices = r.brightness
+		slider.Set(level)
+		name := ""
+		if len(devices) == 1 {
+			name = friendlyDeviceName(devices[0].Name, devices[0].Type)
+		}
+		item.SetDescription(name)
+	})
+	return card
+}
+
+// setBacklights sets every one of devices to percent, trying each and
+// failing with every refusal.
+func setBacklights(ctx context.Context, src brightness.Source, devices []brightness.Device, percent float64) error {
+	var errs []error
+	for _, d := range devices {
+		if err := src.Set(ctx, d.Name, percent); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}

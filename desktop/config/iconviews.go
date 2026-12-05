@@ -38,6 +38,9 @@ func (c NotificationConfig) Icon() IconConfig {
 	return ChoiceIcon(c.IconShow, IconChoice{Name: c.IconName, State: NotificationIdle}, c.IconColor)
 }
 
+// Icon is the control center's icon; the module always shows it.
+func (c ControlCenterConfig) Icon() IconConfig { return IconWith(true, c.IconName, c.IconColor) }
+
 // Icon is the power icon; the power module always shows it.
 func (c PowerConfig) Icon() IconConfig { return IconWith(true, c.IconName, c.IconColor) }
 
@@ -155,6 +158,7 @@ func (c *Config) ModuleIcon(m BarModule) (IconConfig, bool) {
 		ModuleBrightness:     c.Brightness.Icon,
 		ModuleBitwarden:      c.Bitwarden.Icon,
 		ModuleClock:          c.Clock.Icon,
+		ModuleControlCenter:  c.ControlCenter.Icon,
 		ModuleCPU:            c.CPU.Icon,
 		ModuleDashboard:      c.Dashboard.Icon,
 		ModuleIdleInhibit:    c.IdleInhibit.Icon,

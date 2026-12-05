@@ -91,8 +91,9 @@ func buttonView(cur, def reflect.Value, module string) ButtonConfig {
 
 // iconOnlyModules build their BarButton without the label keys: the
 // icon always shown, the label never, on the elevated surface with the
-// default ink (the power and dashboard crates' BarButtonInit).
-var iconOnlyModules = map[string]bool{"power": true, "dashboard": true}
+// default ink (the power and dashboard crates' BarButtonInit, and the
+// control center).
+var iconOnlyModules = map[string]bool{"power": true, "dashboard": true, "control-center": true}
 
 // ModuleContainer is the bar_container view of a module section.
 func (m *ModulesConfig) ModuleContainer(name string) (ContainerConfig, bool) {

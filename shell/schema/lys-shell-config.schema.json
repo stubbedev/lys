@@ -432,6 +432,12 @@
       },
       "type": "array"
     },
+    "Array_of_ControlCenterSection": {
+      "items": {
+        "$ref": "#/$defs/ControlCenterSection"
+      },
+      "type": "array"
+    },
     "Array_of_CustomModuleDefinition": {
       "items": {
         "$ref": "#/$defs/CustomModuleDefinition"
@@ -1199,6 +1205,7 @@
             "brightness",
             "cava",
             "clock",
+            "control-center",
             "cpu",
             "dashboard",
             "idle-inhibit",
@@ -2479,6 +2486,103 @@
       "description": "A shell command line.",
       "type": "string"
     },
+    "ControlCenterConfig": {
+      "description": "Icon-only button that opens the control center: the connectivity and\nsound controls gathered in one panel, as macOS's Control Center gathers\nthem.\n\nTiles switch Wi-Fi, Bluetooth, airplane mode and Do Not Disturb; the\nnetwork tile shows the wired link while it is the one in use. A tile\nhides while its device is absent. Clicking a tile's round icon switches\nit, and clicking the rest of a tile, or a slider's title, opens that\nsection's full dropdown in the panel's place, with a back button to\nreturn.",
+      "properties": {
+        "border-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "blue",
+          "description": "Border color token."
+        },
+        "border-show": {
+          "$ref": "#/$defs/boolean",
+          "default": false,
+          "description": "Display border around button."
+        },
+        "icon-bg-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "blue",
+          "description": "Icon container background color token."
+        },
+        "icon-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "auto",
+          "description": "Icon foreground color. Auto selects based on variant for contrast."
+        },
+        "icon-name": {
+          "$ref": "#/$defs/string",
+          "default": "ld-layout-grid-symbolic",
+          "description": "Icon name to display."
+        },
+        "left-click": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "dropdown:control-center",
+          "description": "Action on left click."
+        },
+        "middle-click": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "",
+          "description": "Action on middle click."
+        },
+        "right-click": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "",
+          "description": "Action on right click."
+        },
+        "scroll-down": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "",
+          "description": "Action on scroll down."
+        },
+        "scroll-up": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "",
+          "description": "Action on scroll up."
+        },
+        "sections": {
+          "$ref": "#/$defs/Array_of_ControlCenterSection",
+          "default": [
+            "tiles",
+            "brightness",
+            "sound",
+            "microphone",
+            "media"
+          ],
+          "description": "The sections the panel shows, top to bottom. A section left out is\nnot shown, and one listed twice shows once, at its first place."
+        }
+      },
+      "type": "object"
+    },
+    "ControlCenterSection": {
+      "description": "One section of the control center.",
+      "oneOf": [
+        {
+          "const": "tiles",
+          "description": "The Wi-Fi, Bluetooth, airplane mode and Do Not Disturb tiles",
+          "type": "string"
+        },
+        {
+          "const": "sound",
+          "description": "The output volume, its mute, and the output device",
+          "type": "string"
+        },
+        {
+          "const": "microphone",
+          "description": "The input volume, its mute, and the input device",
+          "type": "string"
+        },
+        {
+          "const": "brightness",
+          "description": "The display brightness, while a backlight is there",
+          "type": "string"
+        },
+        {
+          "const": "media",
+          "description": "The playing media, while a player is active",
+          "type": "string"
+        }
+      ]
+    },
     "CpuConfig": {
       "description": "CPU usage, frequency, and temperature.",
       "properties": {
@@ -3142,6 +3246,14 @@
             "width": null
           },
           "description": "Calendar dropdown panel size."
+        },
+        "control-center": {
+          "$ref": "#/$defs/DropdownSize",
+          "default": {
+            "height": null,
+            "width": null
+          },
+          "description": "Control center dropdown panel size."
         },
         "dashboard": {
           "$ref": "#/$defs/DropdownSize",
@@ -6155,6 +6267,29 @@
             "tooltip": true
           },
           "description": "Clock display module."
+        },
+        "control-center": {
+          "$ref": "#/$defs/ControlCenterConfig",
+          "default": {
+            "border-color": "blue",
+            "border-show": false,
+            "icon-bg-color": "blue",
+            "icon-color": "auto",
+            "icon-name": "ld-layout-grid-symbolic",
+            "left-click": "dropdown:control-center",
+            "middle-click": "",
+            "right-click": "",
+            "scroll-down": "",
+            "scroll-up": "",
+            "sections": [
+              "tiles",
+              "brightness",
+              "sound",
+              "microphone",
+              "media"
+            ]
+          },
+          "description": "Control center module."
         },
         "cpu": {
           "$ref": "#/$defs/CpuConfig",
@@ -11589,6 +11724,10 @@
           "height": null,
           "width": null
         },
+        "control-center": {
+          "height": null,
+          "width": null
+        },
         "dashboard": {
           "height": null,
           "width": null
@@ -12041,6 +12180,25 @@
           "scroll-down": "",
           "scroll-up": "",
           "tooltip": true
+        },
+        "control-center": {
+          "border-color": "blue",
+          "border-show": false,
+          "icon-bg-color": "blue",
+          "icon-color": "auto",
+          "icon-name": "ld-layout-grid-symbolic",
+          "left-click": "dropdown:control-center",
+          "middle-click": "",
+          "right-click": "",
+          "scroll-down": "",
+          "scroll-up": "",
+          "sections": [
+            "tiles",
+            "brightness",
+            "sound",
+            "microphone",
+            "media"
+          ]
         },
         "cpu": {
           "border-color": "blue",

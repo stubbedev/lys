@@ -1,4 +1,4 @@
-Would install 45 icons:
+Would install 46 icons:
   cm-gone-symbolic (no auto-install: import manually)
   ld-activity-symbolic (bundled)
   ld-alert-triangle-symbolic (bundled)
@@ -21,6 +21,7 @@ Would install 45 icons:
   ld-history-symbolic (bundled)
   ld-keyboard-symbolic (bundled)
   ld-layers-symbolic (bundled)
+  ld-layout-grid-symbolic (bundled)
   ld-leaf-symbolic (bundled)
   ld-loader-circle-symbolic (bundled)
   ld-lock-open-symbolic (bundled)

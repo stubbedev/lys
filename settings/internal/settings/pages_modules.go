@@ -23,6 +23,7 @@ func modulePages(cfg *config.Config) []pageSpec {
 		brightnessPage(cfg),
 		cavaPage(cfg),
 		clockPage(cfg),
+		controlCenterPage(cfg),
 		cpuPage(cfg),
 		customPage(cfg),
 		dashboardPage(cfg),
@@ -87,7 +88,7 @@ func thresholdsPage(*config.Config) pageSpec {
 
 var dropdownModules = map[string]config.BarModule{
 	"audio": "audio", "battery": "battery", "bitwarden": "bitwarden", "bluetooth": "bluetooth", "brightness": "brightness",
-	"calendar": "clock", "dashboard": "dashboard", "mail": "mail", "media": "media", "network": "network",
+	"calendar": "clock", "control-center": "control-center", "dashboard": "dashboard", "mail": "mail", "media": "media", "network": "network",
 	"notification": "notifications", "treeman": "treeman", "weather": "weather",
 }
 
@@ -136,7 +137,7 @@ var barItemGroups = []struct {
 	ids       []string
 }{
 	{"settings-nav-bar-items-status", "", []string{
-		"audio", "background-apps", "battery", "bluetooth", "brightness", "cpu", "dashboard", "idle-inhibit", "keybind-mode",
+		"audio", "background-apps", "battery", "bluetooth", "brightness", "control-center", "cpu", "dashboard", "idle-inhibit", "keybind-mode",
 		"keyboard-input", "microphone", "netstat", "network", "nightlight", notificationBellID, "power", "power-profiles", "ram", "storage", "systray",
 	}},
 	{"settings-nav-bar-items-media", "ld-music-symbolic", []string{"cava", "media", "recorder", "screenshot"}},
@@ -254,6 +255,15 @@ func cpuPage(*config.Config) pageSpec {
 			field(m + ".format"),
 		}}},
 		icons: iconPerState(m + ".icon-name"),
+	})
+}
+
+// controlCenterPage is pages/modules/control-center.
+func controlCenterPage(*config.Config) pageSpec {
+	const m = "modules.control-center"
+	return barItemPage(config.ModuleControlCenter, pageSpec{id: "control-center", navKey: "settings-nav-control-center", icon: "ld-layout-grid-symbolic", header: "settings-page-control-center"}, barItemParts{
+		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m+".sections", enumList)}}},
+		icons:    iconPerState(m + ".icon-name"),
 	})
 }
 

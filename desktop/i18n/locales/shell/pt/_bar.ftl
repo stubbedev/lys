@@ -92,6 +92,7 @@ bar-module-bluetooth = Bluetooth
 bar-module-brightness = Brilho
 bar-module-cava = Visualizador de áudio
 bar-module-clock = Relógio
+bar-module-control-center = Centro de controlo
 bar-module-cpu = CPU
 bar-module-dashboard = Painel
 bar-module-idle-inhibit = Inibidor de inatividade

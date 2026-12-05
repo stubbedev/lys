@@ -145,6 +145,43 @@ func (p *popoverHook) focus(w widget.Widget) {
 	}
 }
 
+// openContent tells dropdown content held inside another's that its
+// popover opened, as the registry tells the content it shows.
+func openContent(content widget.Widget) {
+	if o, ok := content.(dropdownOpener); ok {
+		o.dropdownOpened()
+	}
+}
+
+// hideContent tells held content that its popover closed.
+func hideContent(content widget.Widget) {
+	if h, ok := content.(dropdownHider); ok {
+		h.dropdownHidden()
+	}
+}
+
+// closeContent tells held content that its instance is released.
+func closeContent(content widget.Widget) {
+	if c, ok := content.(dropdownCloser); ok {
+		c.dropdownClosed()
+	}
+}
+
+// attachContent hands held content its popover.
+func attachContent(content widget.Widget, h popoverHandle) {
+	if d, ok := content.(dropdownAttacher); ok {
+		d.attachPopover(h)
+	}
+}
+
+// contentFocus is the held content's own initial focus, nil for none.
+func contentFocus(content widget.Widget) widget.Widget {
+	if f, ok := content.(dropdownFocuser); ok {
+		return f.dropdownFocus()
+	}
+	return nil
+}
+
 func newDropdownRegistry(application *app.Application, cfg *config.Config, font render.Font, style *barStyle, base ModuleContext) *dropdownRegistry {
 	// Dropdown content paints its own colors (no stylesheet reaches a
 	// popover), so builders get the full style: the module style the
@@ -281,9 +318,7 @@ func (r *dropdownRegistry) release() {
 	r.ctx.gen = retired.next()
 	r.mu.Unlock()
 	for _, content := range instances {
-		if c, ok := content.(dropdownCloser); ok {
-			c.dropdownClosed()
-		}
+		closeContent(content)
 	}
 	retired.retire()
 }
@@ -554,12 +589,8 @@ func (r *dropdownRegistry) open(connector, name string, anchor widget.Widget, by
 		}
 		return err
 	}
-	if d, ok := content.(dropdownAttacher); ok {
-		d.attachPopover(pop)
-	}
-	if o, ok := content.(dropdownOpener); ok {
-		o.dropdownOpened()
-	}
+	attachContent(content, pop)
+	openContent(content)
 	r.mu.Lock()
 	r.openPop[connector] = pop
 	r.openName[connector] = name
@@ -611,10 +642,8 @@ func (r *dropdownRegistry) closeAll() {
 // choice and only when it is an input, so a click leaves the keys where
 // they were and draws no focus ring on a button.
 func dropdownFocus(content widget.Widget, fromKeyboard bool) widget.Widget {
-	if f, ok := content.(dropdownFocuser); ok {
-		if w := f.dropdownFocus(); w != nil && (fromKeyboard || widget.Editable(w)) {
-			return w
-		}
+	if w := contentFocus(content); w != nil && (fromKeyboard || widget.Editable(w)) {
+		return w
 	}
 	if fromKeyboard {
 		return widget.FirstFocusable(content)

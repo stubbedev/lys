@@ -161,6 +161,7 @@ func docSpecs() []docSpec {
 		m("brightness", bar, func(c *Config) any { return &c.Brightness }),
 		m("cava", docStandard, func(c *Config) any { return &c.Cava }),
 		m("clock", bar, func(c *Config) any { return &c.Clock }),
+		m("control-center", bar, func(c *Config) any { return &c.ControlCenter }),
 		m("cpu", bar, func(c *Config) any { return &c.CPU }),
 		m("dashboard", bar, func(c *Config) any { return &c.Dashboard }),
 		m("nightlight", bar, func(c *Config) any { return &c.Nightlight }),

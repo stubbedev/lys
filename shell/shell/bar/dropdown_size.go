@@ -20,20 +20,21 @@ type dropdownGeometry struct {
 // dropdownGeometries covers every sized dropdown; one absent here (the
 // power menu) keeps its natural size.
 var dropdownGeometries = map[string]dropdownGeometry{
-	"audio":        {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Audio }},
-	"battery":      {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Battery }},
-	"bitwarden":    {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Bitwarden }},
-	"bluetooth":    {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Bluetooth }},
-	"brightness":   {320, func(d *config.DropdownsConfig) config.DropdownSize { return d.Brightness }},
-	"calendar":     {340, func(d *config.DropdownsConfig) config.DropdownSize { return d.Calendar }},
-	"dashboard":    {380, func(d *config.DropdownsConfig) config.DropdownSize { return d.Dashboard }},
-	"mail":         {300, func(d *config.DropdownsConfig) config.DropdownSize { return d.Mail }},
-	"media":        {380, func(d *config.DropdownsConfig) config.DropdownSize { return d.Media }},
-	"network":      {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Network }},
-	"notification": {425, func(d *config.DropdownsConfig) config.DropdownSize { return d.Notification }},
-	"recorder":     {360, nil},
-	"treeman":      {440, func(d *config.DropdownsConfig) config.DropdownSize { return d.Treeman }},
-	"weather":      {395, func(d *config.DropdownsConfig) config.DropdownSize { return d.Weather }},
+	"audio":          {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Audio }},
+	"battery":        {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Battery }},
+	"bitwarden":      {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Bitwarden }},
+	"bluetooth":      {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Bluetooth }},
+	"brightness":     {320, func(d *config.DropdownsConfig) config.DropdownSize { return d.Brightness }},
+	"calendar":       {340, func(d *config.DropdownsConfig) config.DropdownSize { return d.Calendar }},
+	"control-center": {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.ControlCenter }},
+	"dashboard":      {380, func(d *config.DropdownsConfig) config.DropdownSize { return d.Dashboard }},
+	"mail":           {300, func(d *config.DropdownsConfig) config.DropdownSize { return d.Mail }},
+	"media":          {380, func(d *config.DropdownsConfig) config.DropdownSize { return d.Media }},
+	"network":        {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Network }},
+	"notification":   {425, func(d *config.DropdownsConfig) config.DropdownSize { return d.Notification }},
+	"recorder":       {360, nil},
+	"treeman":        {440, func(d *config.DropdownsConfig) config.DropdownSize { return d.Treeman }},
+	"weather":        {395, func(d *config.DropdownsConfig) config.DropdownSize { return d.Weather }},
 }
 
 // dropdownDims resolves a dropdown's panel size in logical pixels: the
@@ -250,38 +251,17 @@ func (p *panelBox) HitTest(pt widget.Point) widget.Widget { return p.child.HitTe
 
 // dropdownCloser forwards to the content, so a sized dropdown still
 // stops following its service when its instance is released.
-func (p *panelBox) dropdownClosed() {
-	if c, ok := p.child.(dropdownCloser); ok {
-		c.dropdownClosed()
-	}
-}
+func (p *panelBox) dropdownClosed() { closeContent(p.child) }
 
 // dropdownFocus forwards the content's initial focus.
-func (p *panelBox) dropdownFocus() widget.Widget {
-	if f, ok := p.child.(dropdownFocuser); ok {
-		return f.dropdownFocus()
-	}
-	return nil
-}
+func (p *panelBox) dropdownFocus() widget.Widget { return contentFocus(p.child) }
 
 // dropdownHidden forwards each close of the popover to the content.
-func (p *panelBox) dropdownHidden() {
-	if h, ok := p.child.(dropdownHider); ok {
-		h.dropdownHidden()
-	}
-}
+func (p *panelBox) dropdownHidden() { hideContent(p.child) }
 
 // dropdownOpened forwards each open to the content.
-func (p *panelBox) dropdownOpened() {
-	if o, ok := p.child.(dropdownOpener); ok {
-		o.dropdownOpened()
-	}
-}
+func (p *panelBox) dropdownOpened() { openContent(p.child) }
 
 // attachPopover forwards the popover handle to content that acts on
 // its popover.
-func (p *panelBox) attachPopover(h popoverHandle) {
-	if d, ok := p.child.(dropdownAttacher); ok {
-		d.attachPopover(h)
-	}
-}
+func (p *panelBox) attachPopover(h popoverHandle) { attachContent(p.child, h) }

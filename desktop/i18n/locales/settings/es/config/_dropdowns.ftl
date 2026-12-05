@@ -16,6 +16,9 @@ settings-dropdowns-brightness = Brillo
 settings-dropdowns-calendar = Calendario
     .description = Tamaño del panel desplegable del calendario (anchura personalizada; la altura se ajusta al contenido)
 
+settings-dropdowns-control-center = Centro de control
+    .description = Tamaño del panel desplegable del centro de control (anchura personalizada; la altura se ajusta al contenido)
+
 settings-dropdowns-dashboard = Panel de control
     .description = Tamaño del panel desplegable del panel de control (anchura personalizada; la altura se ajusta al contenido)
 

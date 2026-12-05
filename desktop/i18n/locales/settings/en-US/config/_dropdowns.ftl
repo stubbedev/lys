@@ -16,6 +16,9 @@ settings-dropdowns-brightness = Brightness
 settings-dropdowns-calendar = Calendar
     .description = Calendar dropdown panel size (width override; height fits content)
 
+settings-dropdowns-control-center = Control Center
+    .description = Control center dropdown panel size (width override; height fits content)
+
 settings-dropdowns-dashboard = Dashboard
     .description = Dashboard dropdown panel size (width override; height fits content)
 

@@ -19,6 +19,7 @@ var i18nPrefixes = map[string]string{
 	"BrightnessConfig":          "settings-modules-brightness",
 	"CavaConfig":                "settings-modules-cava",
 	"ClockConfig":               "settings-modules-clock",
+	"ControlCenterConfig":       "settings-modules-control-center",
 	"CpuConfig":                 "settings-modules-cpu",
 	"CustomModuleDefinition":    "settings-modules-custom",
 	"DashboardConfig":           "settings-modules-dashboard",

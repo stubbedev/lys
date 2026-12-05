@@ -53,6 +53,7 @@ var sheetOrder = []string{
 	"modules/brightness_dropdown/section.css",
 	"modules/calendar_dropdown/clock.css",
 	"modules/calendar_dropdown/calendar.css",
+	"modules/control_center_dropdown/index.css",
 	"modules/dashboard_dropdown/dashboard.css",
 	"modules/bluetooth_dropdown/device_list.css",
 	"modules/bluetooth_dropdown/index.css",

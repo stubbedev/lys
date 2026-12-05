@@ -181,6 +181,38 @@ const (
 	audioInput
 )
 
+// page is the audio dropdown's page picking kind's default device.
+func (k audioKind) page() string {
+	if k == audioInput {
+		return "input"
+	}
+	return "output"
+}
+
+// glyph is kind's mute button icon at level.
+func (k audioKind) glyph(level float64, muted bool) string {
+	if k == audioInput {
+		return audioInputIcon(muted)
+	}
+	return audioVolumeIcon(level, muted)
+}
+
+// setMuted mutes or unmutes kind's default device.
+func (k audioKind) setMuted(ctx context.Context, src pulse.Source, muted bool) error {
+	if k == audioInput {
+		return src.SetSourceMuted(ctx, muted)
+	}
+	return src.SetMuted(ctx, muted)
+}
+
+// setVolume sets kind's default device, dev, to percent.
+func (k audioKind) setVolume(ctx context.Context, src pulse.Source, dev pulse.Device, percent float64) error {
+	if k == audioInput {
+		return src.SetDeviceVolume(ctx, dev.Key, pulse.VolumeFromPercentage(percent, dev.Volume.Channels()))
+	}
+	return src.SetVolume(ctx, percent)
+}
+
 // audioDevice is one device as a section or picker row shows it.
 type audioDevice struct {
 	key         pulse.DeviceKey
@@ -269,7 +301,9 @@ type audioView struct {
 	reads *refresher[audioState]
 }
 
-func audioDropdown(ctx ModuleContext) widget.Widget {
+func audioDropdown(ctx ModuleContext) widget.Widget { return newAudioView(ctx) }
+
+func newAudioView(ctx ModuleContext) *audioView {
 	font, px := dropdownFont(ctx)
 	v := &audioView{ctx: ctx, font: font, px: px}
 	v.openFollow = newOpenFollow(ctx, v.follow)
@@ -302,8 +336,8 @@ func audioDropdown(ctx ModuleContext) widget.Widget {
 	mainPage.Append(v.capture, false)
 	mainPage.Append(v.main, true)
 	v.pages.Add("main", mainPage)
-	v.pages.Add("output", v.pickers[audioOutput])
-	v.pages.Add("input", v.pickers[audioInput])
+	v.pages.Add(audioOutput.page(), v.pickers[audioOutput])
+	v.pages.Add(audioInput.page(), v.pickers[audioInput])
 	v.pages.Show("main")
 	page := dropdownContent()
 	v.failed = writeAlert(font, "audio-failed")
@@ -403,16 +437,15 @@ func newVolumeSection(v *audioView, kind audioKind) *volumeSection {
 	s := &volumeSection{view: v, kind: kind, Box: widget.NewBox(widget.Column, 0, 0)}
 	s.AddClass("audio-device")
 	title := i18n.T("dropdown-audio-output")
-	page := "output"
 	if kind == audioInput {
-		title, page = i18n.T("dropdown-audio-input"), "input"
+		title = i18n.T("dropdown-audio-input")
 	}
 	s.item = widget.NewItem(v.font, "", title)
 	s.item.SetSmall(true)
 	s.item.SetEllipsize(true)
 	s.icon = widget.NewThemeIcon("", itemIconPx)
 	s.item.SetMedia(s.icon, false)
-	s.item.SetOnActivate(func() { v.showPage(page) })
+	s.item.SetOnActivate(func() { v.showPage(kind.page()) })
 	s.muteIcon = widget.NewThemeIcon("", itemIconPx)
 	s.mute = iconButton(s.muteIcon, audioMuteLabel(false), s.toggleMute, "audio-mute-btn", css.Ghost, css.Icon, css.Small)
 	s.item.AddAction(s.mute)
@@ -474,11 +507,7 @@ func audioMuteLabel(muted bool) string {
 func (s *volumeSection) syncMuteIcon() {
 	muted := s.device != nil && s.device.muted
 	s.mute.SetTooltip(audioMuteLabel(muted))
-	if s.kind == audioInput {
-		s.muteIcon.SetThemeName(audioInputIcon(muted))
-		return
-	}
-	s.muteIcon.SetThemeName(audioVolumeIcon(s.slider.Value(), muted))
+	s.muteIcon.SetThemeName(s.kind.glyph(s.slider.Value(), muted))
 }
 
 // volumeWrite is the device write the slider runs off

@@ -379,6 +379,7 @@ var factories = map[string]Factory{
 	"recorder":          newRecorder,
 	"systray":           newSystray,
 	"clock":             newClock,
+	"control-center":    newControlCenterModule,
 	"cava":              newCava,
 	"workspaces":        newWorkspaces,
 	"background-apps":   newBackgroundApps,

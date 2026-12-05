@@ -1,0 +1,56 @@
+.control-center-dropdown .control-tile {
+  background-color: color-mix(in srgb, var(--fg-default) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--fg-default) 8%, transparent);
+  border-radius: calc(16px * var(--global-scale));
+  padding: calc(0.375rem * var(--global-scale));
+}
+
+.control-center-dropdown button.control-tile-body,
+.control-center-dropdown button.control-tile-body:hover {
+  background: transparent;
+  border-radius: var(--radius-lg);
+}
+.control-center-dropdown button.control-tile-body:hover {
+  background: color-mix(in srgb, var(--fg-default) 8%, transparent);
+}
+
+.control-center-dropdown button.control-tile-toggle.icon,
+.control-center-dropdown .control-tile-icon {
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--fg-default) 10%, transparent);
+  color: var(--fg-default);
+  min-width: calc(2.25rem * var(--global-scale));
+  min-height: calc(2.25rem * var(--global-scale));
+  transition: background-color var(--duration-fast);
+}
+.control-center-dropdown button.control-tile-toggle.icon:hover,
+.control-center-dropdown button.control-tile-body:hover .control-tile-icon {
+  background: color-mix(in srgb, var(--fg-default) 18%, transparent);
+}
+.control-center-dropdown .control-tile.active button.control-tile-toggle.icon,
+.control-center-dropdown .control-tile.active .control-tile-icon {
+  background: var(--accent);
+  color: var(--fg-on-accent);
+}
+.control-center-dropdown .control-tile.active button.control-tile-toggle.icon:hover,
+.control-center-dropdown .control-tile.active button.control-tile-body:hover .control-tile-icon {
+  background: color-mix(in srgb, var(--accent) 85%, var(--fg-default));
+}
+.control-center-dropdown button.control-tile-toggle:disabled,
+.control-center-dropdown button.control-tile-body:disabled {
+  opacity: 0.35;
+}
+.control-center-dropdown button.control-tile-toggle:focus-visible,
+.control-center-dropdown button.control-tile-body:focus-visible {
+  outline: var(--focus-ring-width) solid var(--accent);
+  outline-offset: calc(-0.125rem * var(--global-scale));
+}
+
+.control-center-dropdown .control-tile-title {
+  color: var(--fg-default);
+  font-weight: 600;
+}
+
+.control-center-dropdown .dropdown-header separator {
+  opacity: 0;
+}

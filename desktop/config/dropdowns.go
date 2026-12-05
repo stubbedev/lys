@@ -24,6 +24,8 @@ type DropdownsConfig struct {
 	Brightness DropdownSize `cfg:"brightness"`
 	// Calendar dropdown panel size.
 	Calendar DropdownSize `cfg:"calendar"`
+	// Control center dropdown panel size.
+	ControlCenter DropdownSize `cfg:"control-center"`
 	// Dashboard dropdown panel size.
 	Dashboard DropdownSize `cfg:"dashboard"`
 	// Mail dropdown panel size.
@@ -57,6 +59,8 @@ func (d DropdownsConfig) ByName(name string) (DropdownSize, bool) {
 		return d.Brightness, true
 	case "calendar":
 		return d.Calendar, true
+	case "control-center":
+		return d.ControlCenter, true
 	case "dashboard":
 		return d.Dashboard, true
 	case "mail":

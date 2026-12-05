@@ -4,23 +4,15 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"math"
-	"slices"
 	"strconv"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/network"
-	"github.com/stubbedev/lys/desktop/service/powerprofiles"
-	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/service/rfkill"
 	"github.com/stubbedev/lys/desktop/settingspage"
-	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/power/charge"
@@ -40,88 +32,22 @@ const dashboardDiskPolls = 30
 
 const dashboardReadTimeout = 2 * time.Second
 
-// dashboardArtInstances numbers the media art's per-instance class,
-// dashboard-media-art-instance-N.
-var dashboardArtInstances atomic.Uint64
-
 // dashboardView is the dashboard dropdown (dropdowns/dashboard): quick
 // actions, the volume control, now playing, battery and network, the
 // system rings, and the user session, following their services while
 // open.
 type dashboardView struct {
 	widget.Base
-	ctx    ModuleContext
-	radios radioSource
-	font   render.Font
-	px     float64
+	*livePanel
 
-	root       *widget.Box
-	scroll     *widget.Scroll
-	quick      *widget.Grid
-	refreshers []func(dashboardReadings)
-	pollers    []func() func()
-	closers    []func()
-	*openFollow
-
-	refreshes atomic.Int64
-	pollMu    sync.Mutex
-	diskIn    int
+	root   *widget.Box
+	scroll *widget.Scroll
+	quick  *widget.Grid
+	diskIn int
 }
 
-type dashboardReadings struct {
-	network   network.Snapshot
-	networkOK bool
-	profiles  powerprofiles.Snapshot
-	battery   powersupply.Device
-	batteryOK bool
-	radios    rfkill.Snapshot
-	sink      pulse.Device
-	sinkOK    bool
-	outputs   []pulse.OutputDevice
-}
-
-// radioSource is the kill switches the airplane toggle reads and flips.
-type radioSource interface {
-	Read(ctx context.Context) (rfkill.Snapshot, error)
-	SetAirplane(ctx context.Context, on bool) error
-	Subscribe(ctx context.Context) (<-chan struct{}, func() error, error)
-}
-
-func (v *dashboardView) read() dashboardReadings {
-	ctx, cancel := context.WithTimeout(context.Background(), dashboardReadTimeout)
-	defer cancel()
-	var r dashboardReadings
-	var err error
-	if v.ctx.Network != nil {
-		if r.network, err = v.ctx.Network.Read(ctx); err != nil {
-			log.Printf("dashboard: read network: %v", err)
-		}
-		r.networkOK = err == nil
-	}
-	if v.ctx.PowerProfiles != nil {
-		if r.profiles, err = v.ctx.PowerProfiles.Read(ctx); err != nil {
-			log.Printf("dashboard: read power profile: %v", err)
-			r.profiles.Available = false
-		}
-	}
-	if v.ctx.Battery != nil {
-		if r.battery, err = v.ctx.Battery.Read(ctx); err != nil {
-			log.Printf("dashboard: read battery: %v", err)
-		}
-		r.batteryOK = err == nil
-	}
-	if r.radios, err = v.radios.Read(ctx); err != nil {
-		log.Printf("dashboard: read radios: %v", err)
-	}
-	if v.ctx.Pulse != nil {
-		out, err := v.ctx.Pulse.DefaultSink(ctx)
-		r.sink, r.sinkOK = out.Device, err == nil
-		r.outputs = slices.DeleteFunc(v.ctx.Pulse.OutputDevices(), func(d pulse.OutputDevice) bool {
-			return !d.Pickable(r.sinkOK && d.Key == r.sink.Key)
-		})
-	}
-	return r
-}
+// dashboardReads are the services the dashboard reads.
+const dashboardReads = readNetwork | readProfiles | readBattery | readRadios | readSink
 
 func dashboardDropdown(ctx ModuleContext) widget.Widget {
 	return newDashboardDropdown(ctx, rfkill.New(rfkill.DevicePath))
@@ -130,9 +56,8 @@ func dashboardDropdown(ctx ModuleContext) widget.Widget {
 // newDashboardDropdown is the dashboard with its airplane toggle on
 // radios.
 func newDashboardDropdown(ctx ModuleContext, radios radioSource) widget.Widget {
-	font, px := dropdownFont(ctx)
-	v := &dashboardView{ctx: ctx, radios: radios, font: font, px: px}
-	v.openFollow = newOpenFollow(ctx, v.follow)
+	v := &dashboardView{livePanel: newLivePanel(ctx, "dashboard", dashboardReads, radios)}
+	v.pollStart = func() { v.diskIn = 0 }
 	v.root = widget.NewBox(widget.Column, 0, 0)
 	v.root.AddClass("dropdown", "dashboard-dropdown")
 	v.root.Append(v.header(), false)
@@ -154,7 +79,7 @@ func newDashboardDropdown(ctx ModuleContext, radios radioSource) widget.Widget {
 	v.scroll = growingScroll(dropdownScroll(sections, "dashboard-scroll"))
 	content.Append(v.scroll, true)
 	v.root.Append(content, true)
-	v.apply(dashboardReadings{})
+	v.apply(panelReadings{})
 	return v
 }
 
@@ -174,12 +99,6 @@ func (v *dashboardView) Paint(cv *render.Canvas) { widget.PaintChild(cv, v.root)
 func (v *dashboardView) Children() []widget.Widget { return []widget.Widget{v.root} }
 
 func (v *dashboardView) HitTest(pt widget.Point) widget.Widget { return v.root.HitTest(pt) }
-
-// label builds the panel's labels at the dropdown's text size; their
-// classes ink and size them, so no color is set here.
-func (v *dashboardView) label(text string) *widget.Label {
-	return widget.NewLabel(v.font, v.px, text, 0)
-}
 
 // quickActionTilePx is a quick action's square icon tile.
 const quickActionTilePx = 40
@@ -201,47 +120,6 @@ func quickActionTile(icon *widget.Icon, label widget.Widget) *widget.Box {
 	return col
 }
 
-// dashboardCard is a dashboard section's card: lys-ui's card, padded
-// and spaced by the theme.
-func dashboardCard() *widget.Box {
-	th := widget.Current()
-	card := widget.NewBox(widget.Column, th.Spacing, 2*th.Padding)
-	card.AddClass(css.Card, "dashboard-card")
-	return card
-}
-
-// card is a titled dashboardCard: every card's header is the same
-// icon-led section label, and a card's actions sit in its body.
-func (v *dashboardView) card(iconName, heading string) *widget.Box {
-	card := dashboardCard()
-	header := iconSectionLabel(v.font, iconName, heading)
-	header.AddClass("card-header")
-	card.Append(header, false)
-	return card
-}
-
-func (v *dashboardView) cappedLabel(classes ...string) *widget.Label {
-	l := v.label("")
-	l.AddClass(classes...)
-	l.SetEllipsize(widget.EllipsizeEnd)
-	l.SetAlignment(render.AlignStart)
-	l.SetMaxWidthChars(1)
-	return l
-}
-
-func nextAfter[T any](items []T, current func(T) bool) (T, bool) {
-	var zero T
-	if len(items) < 2 {
-		return zero, false
-	}
-	for i, item := range items {
-		if current(item) {
-			return items[(i+1)%len(items)], true
-		}
-	}
-	return items[0], true
-}
-
 // header is the dropdown header with the open-settings action.
 func (v *dashboardView) header() widget.Widget {
 	settings := iconButton(widget.NewThemeIcon("ld-settings-symbolic", itemIconPx), i18n.T("dropdown-dashboard-open-settings"), func() {
@@ -260,134 +138,29 @@ func (v *dashboardView) quickActions() widget.Widget {
 	grid.AddClass("quick-actions")
 	card.Append(grid, false)
 	v.quick = grid
-
-	type toggle struct {
-		btn  *widget.Button
-		icon *widget.Icon
-	}
-	make1 := func(col, row int, iconName, labelID string, onClick func()) toggle {
-		icon := widget.NewThemeIcon(iconName, itemIconPx)
-		lbl := v.label(i18n.T(labelID))
-		lbl.AddClass("quick-action-label", css.Caption)
-		lbl.SetEllipsize(widget.EllipsizeEnd)
-		b := dropdownButton(quickActionTile(icon, lbl), onClick, "quick-action")
-		grid.Attach(b, col, row, 1, 1)
-		return toggle{b, icon}
-	}
 	failed := writeAlert(v.font, "quick-action-failed")
 	card.Append(failed, false)
-	var wifi, bt, airplane, dnd, idle, saver toggle
-	var state struct {
-		hasWifi, wifiOn, hasBT, btOn, hasRadios, airplaneOn, dndOn, idleOn, hasPP, saverOn bool
+	dnd := v.dndSwitch()
+	switches := []*panelSwitch{v.wifiSwitch(), v.bluetoothSwitch(), v.airplaneSwitch(), dnd, v.idleSwitch(), v.saverSwitch()}
+	icons := make([]*widget.Icon, len(switches))
+	for i, s := range switches {
+		icons[i] = widget.NewThemeIcon(s.glyph(), itemIconPx)
+		lbl := v.label(i18n.T(s.labelID))
+		lbl.AddClass("quick-action-label", css.Caption)
+		lbl.SetEllipsize(widget.EllipsizeEnd)
+		s.btn = dropdownButton(quickActionTile(icons[i], lbl), func() { v.press(s, failed) }, "quick-action")
+		grid.Attach(s.btn, i%3, i/3, 1, 1)
 	}
-	// busy holds a toggle insensitive while its write runs; the
-	// re-read after it brings back what the service holds.
-	var busy struct{ wifi, bt, airplane, saver bool }
-	write := func(t *toggle, flag *bool, title string, w func(context.Context) error) {
-		*flag = true
-		t.btn.SetEnabled(false)
-		serviceWrite(v.ctx, w, func(err error) {
-			*flag = false
-			reportWrite(failed, "dashboard", title, err)
-			v.refreshAll()
-		})
-	}
-	wifiDev := func() bool { return v.ctx.Networking != nil && v.ctx.Networking.Wifi != nil }
-	setWifi := func(on bool) {
-		if !wifiDev() || busy.wifi {
-			return
+	v.refreshers = append(v.refreshers, func(r panelReadings) {
+		for i, s := range switches {
+			s.observe(r)
+			setClass(s.btn, "active", s.on)
+			s.btn.SetEnabled(s.sensitive(r))
+			icons[i].SetThemeName(s.glyph())
 		}
-		wifiSrc := v.ctx.Networking.Wifi
-		write(&wifi, &busy.wifi, i18n.T("dropdown-dashboard-wifi-failed"), func(c context.Context) error {
-			return wifiSrc.SetEnabled(c, on)
-		})
-	}
-	setBT := func(on bool) {
-		if v.ctx.Bluetooth == nil || busy.bt {
-			return
-		}
-		btSrc := v.ctx.Bluetooth
-		write(&bt, &busy.bt, i18n.T("dropdown-dashboard-bluetooth-failed"), func(c context.Context) error {
-			if on {
-				return btSrc.Enable(c)
-			}
-			return btSrc.Disable(c)
-		})
-	}
-	wifi = make1(0, 0, "ld-wifi-symbolic", "dropdown-dashboard-wifi", func() { setWifi(!state.wifiOn) })
-	bt = make1(1, 0, "ld-bluetooth-symbolic", "dropdown-dashboard-bluetooth", func() { setBT(!state.btOn) })
-	airplane = make1(2, 0, "ld-plane-symbolic", "dropdown-dashboard-airplane", func() {
-		if busy.airplane || !state.hasRadios {
-			return
-		}
-		target := !state.airplaneOn
-		src := v.radios
-		write(&airplane, &busy.airplane, i18n.T("dropdown-dashboard-airplane-failed"), func(c context.Context) error {
-			return src.SetAirplane(c, target)
-		})
-	})
-	dnd = make1(0, 1, "ld-bell-symbolic", "dropdown-dashboard-dnd", func() {
-		if n := v.ctx.Notifications; n != nil {
-			n.SetDND(!n.DND())
-		}
-	})
-	idle = make1(1, 1, "ld-eye-symbolic", "dropdown-dashboard-idle-inhibit", func() {
-		if s := v.ctx.IdleInhibit; s != nil {
-			if s.Active() {
-				s.Disable()
-			} else {
-				s.Enable(false)
-			}
-		}
-	})
-	saver = make1(2, 1, "ld-leaf-symbolic", "dropdown-dashboard-power-saver", func() {
-		if v.ctx.PowerProfiles == nil || busy.saver {
-			return
-		}
-		target := powerprofiles.ProfilePowerSaver
-		if state.saverOn {
-			target = powerprofiles.ProfileBalanced
-		}
-		src := v.ctx.PowerProfiles
-		write(&saver, &busy.saver, i18n.T("power-profiles-switch-failed"), func(c context.Context) error {
-			return src.SetActive(c, target)
-		})
-	})
-
-	v.refreshers = append(v.refreshers, func(r dashboardReadings) {
-		state.hasWifi = wifiDev()
-		if r.networkOK {
-			state.wifiOn = r.network.WifiEnabled
-		}
-		if v.ctx.Bluetooth != nil {
-			bs := v.ctx.Bluetooth.State()
-			state.hasBT, state.btOn = bs.Available, bs.Enabled
-		}
-		if v.ctx.Notifications != nil {
-			state.dndOn = v.ctx.Notifications.DND()
-		}
-		if v.ctx.IdleInhibit != nil {
-			state.idleOn = v.ctx.IdleInhibit.Active()
-		}
-		state.hasPP = r.profiles.Available
-		state.saverOn = r.profiles.Available && r.profiles.Active == powerprofiles.ProfilePowerSaver
-		state.hasRadios, state.airplaneOn = r.radios.Available(), r.radios.Airplane()
-		apply := func(t toggle, active, sensitive bool) {
-			setClass(t.btn, "active", active)
-			t.btn.SetEnabled(sensitive)
-		}
-		apply(wifi, state.wifiOn, state.hasWifi && !state.airplaneOn && !busy.wifi)
-		wifi.icon.SetThemeName(dashboardGlyph(state.wifiOn, "ld-wifi-symbolic", "ld-wifi-off-symbolic"))
-		apply(bt, state.btOn, state.hasBT && !state.airplaneOn && !busy.bt)
-		bt.icon.SetThemeName(dashboardGlyph(state.btOn, "ld-bluetooth-symbolic", "ld-bluetooth-off-symbolic"))
-		apply(airplane, state.airplaneOn, state.hasRadios && !busy.airplane)
-		apply(dnd, state.dndOn, v.ctx.Notifications != nil)
 		if n := v.ctx.Notifications; n != nil {
 			dnd.btn.SetTooltip(focusText(n.Focus()))
 		}
-		dnd.icon.SetThemeName(dashboardGlyph(state.dndOn, "ld-bell-off-symbolic", "ld-bell-symbolic"))
-		apply(idle, state.idleOn, true)
-		apply(saver, state.saverOn, state.hasPP && !busy.saver)
 	})
 	return card
 }
@@ -400,38 +173,10 @@ func (v *dashboardView) controls() widget.Widget {
 	th := widget.Current()
 	controls := widget.NewBox(widget.Column, th.Spacing/2, 0)
 	controls.AddClass("dashboard-controls")
-	row := widget.NewBox(widget.Row, th.Spacing, 0)
-	row.AddClass("dashboard-slider-row")
-	muteIcon := widget.NewThemeIcon(audioVolumeIcon(0, true), itemIconPx)
-	var muted bool
-	var sink pulse.Device
 	var outputs []pulse.OutputDevice
-	failed := writeAlert(v.font, "volume-failed")
-	written := func(err error) {
-		reportWrite(failed, "dashboard", i18n.T("dropdown-dashboard-volume-failed"), err)
-		if err != nil {
-			v.refreshAll()
-		}
-	}
-	mute := iconButton(muteIcon, audioMuteLabel(false), func() {
-		target := !muted
-		src := v.ctx.Pulse
-		serviceWrite(v.ctx, func(c context.Context) error { return src.SetMuted(c, target) }, written)
-	}, css.Ghost, css.Icon, css.Small)
-	mute.AddClass("dashboard-volume-icon")
-	row.AppendAligned(mute, false, widget.AlignCenter)
-	slider := widgets.NewDebouncedSlider(0, v.font, v.px, 0, v.ctx.Invoke, v.ctx.Clock)
-	slider.ValueLabel().AddClass("dashboard-slider-value", css.Numeric)
-	slider.Knob.AddClass("dashboard-slider")
-	slider.Write = func(pct float64) func() {
-		src := v.ctx.Pulse
-		return func() {
-			err := boundedWrite(v.ctx, func(c context.Context) error { return src.SetVolume(c, pct) })
-			v.ctx.Invoke(func() { written(err) })
-		}
-	}
-	row.Append(slider, true)
-	controls.Append(row, false)
+	failed, written := v.volumeFailed()
+	volume := v.volumeControl(audioOutput, written)
+	controls.Append(volume.row, false)
 	deviceRow := widget.NewBox(widget.Row, th.Spacing/2, 0)
 	deviceRow.AddClass("controls-device-row")
 	device := v.cappedLabel("controls-device", css.Caption, css.DimLabel)
@@ -439,7 +184,7 @@ func (v *dashboardView) controls() widget.Widget {
 	deviceRow.AppendAligned(device, true, widget.AlignCenter)
 	switchOutput := iconButton(widget.NewThemeIcon("ld-arrow-left-right-symbolic", itemIconPx), i18n.T("dropdown-dashboard-switch-output"), func() {
 		src := v.ctx.Pulse
-		next, ok := nextAfter(outputs, func(d pulse.OutputDevice) bool { return d.Key == sink.Key })
+		next, ok := nextAfter(outputs, func(d pulse.OutputDevice) bool { return d.Key == volume.device.Key })
 		if !ok {
 			return
 		}
@@ -451,166 +196,15 @@ func (v *dashboardView) controls() widget.Widget {
 	controls.Append(deviceRow, false)
 	card.Append(controls, false)
 	card.Append(failed, false)
-	v.refreshers = append(v.refreshers, func(r dashboardReadings) {
+	v.refreshers = append(v.refreshers, func(r panelReadings) {
 		outputs = r.outputs
 		switchOutput.SetVisible(len(outputs) > 1)
+		volume.show(r.sink, r.sinkOK)
 		if !r.sinkOK {
-			row.SetEnabled(false)
-			setClass(row, "muted", false)
 			device.SetText(i18n.T("dropdown-dashboard-no-device"))
-			muteIcon.SetThemeName(audioVolumeIcon(0, true))
 			return
 		}
-		sink, muted = r.sink, r.sink.Muted
-		level := sink.Volume.AveragePercentage()
-		row.SetEnabled(true)
-		setClass(row, "muted", muted)
-		device.SetText(sink.Description)
-		slider.Set(level)
-		muteIcon.SetThemeName(audioVolumeIcon(level, muted))
-		mute.SetTooltip(audioMuteLabel(muted))
-	})
-	return card
-}
-
-// media is the active player's art, track, transport, and progress;
-// the card shows only while a player is active, so an idle dashboard
-// spends no room on it.
-func (v *dashboardView) media() widget.Widget {
-	var current mpris.Player
-	failed := writeAlert(v.font, "media-failed")
-	written := func(err error) {
-		reportWrite(failed, "dashboard", i18n.T("dropdown-dashboard-media-failed"), err)
-	}
-	control := func(write func(context.Context) error) { serviceWrite(v.ctx, write, written) }
-	switchBtn := iconButton(widget.NewThemeIcon("ld-arrow-left-right-symbolic", itemIconPx), i18n.T("dropdown-dashboard-switch-player"), func() {
-		src := v.ctx.Media
-		if src == nil {
-			return
-		}
-		if next, ok := nextAfter(src.Players(), func(p mpris.Player) bool { return p.BusName == current.BusName }); ok {
-			written(src.SetActive(next.BusName))
-		}
-	}, css.Ghost, css.Icon, css.Small)
-	switchBtn.AddClass("media-switch-btn")
-	card := v.card("ld-disc-3-symbolic", i18n.T("dropdown-dashboard-now-playing"))
-	card.SetVisible(false)
-	artPx := int(math.Round(v.px * 3.5))
-	art := widget.NewBox(widget.Row, 0, 0)
-	widgets.Pin(art, artPx, artPx)
-	art.AddClass("dashboard-media-art")
-	art.AddClass("dashboard-media-art-instance-" + strconv.FormatUint(dashboardArtInstances.Add(1), 10))
-	artURL := "\x00"
-	title := v.cappedLabel("media-track", css.Heading)
-	artist := v.cappedLabel("media-artist", css.DimLabel)
-	th := widget.Current()
-	info := widget.NewBox(widget.Column, 0, 0)
-	info.AddClass("media-info")
-	info.Append(title, false)
-	info.Append(artist, false)
-	fire := func(cmd func(mpris.Source, context.Context, string) error) {
-		src := v.ctx.Media
-		if src == nil || current.RefusesControl {
-			return
-		}
-		bus := current.BusName
-		control(func(c context.Context) error { return cmd(src, c, bus) })
-	}
-	prev := iconButton(widget.NewThemeIcon("ld-skip-back-symbolic", itemIconPx), i18n.T("dropdown-media-previous"), func() { fire(mpris.Source.Previous) }, css.Ghost, css.Icon, css.Small)
-	prev.AddClass("media-btn")
-	playIcon := widget.NewThemeIcon("ld-play-symbolic", itemIconPx)
-	play := iconButton(playIcon, mediaPlayPauseLabel(mpris.StateStopped), func() { fire(mpris.Source.PlayPause) }, css.SuggestedAction, css.Icon, css.Small)
-	play.AddClass("media-btn", "play")
-	next := iconButton(widget.NewThemeIcon("ld-skip-forward-symbolic", itemIconPx), i18n.T("dropdown-media-next"), func() { fire(mpris.Source.Next) }, css.Ghost, css.Icon, css.Small)
-	next.AddClass("media-btn")
-	controls := widget.NewBox(widget.Row, th.Spacing/2, 0)
-	controls.AddClass("media-controls")
-	controls.AppendAligned(prev, false, widget.AlignCenter)
-	controls.AppendAligned(play, false, widget.AlignCenter)
-	controls.AppendAligned(next, false, widget.AlignCenter)
-	controls.AppendAligned(switchBtn, false, widget.AlignCenter)
-	compact := widget.NewBox(widget.Row, th.Spacing, 0)
-	compact.AddClass("media-compact")
-	compact.AppendAligned(art, false, widget.AlignCenter)
-	compact.AppendAligned(info, true, widget.AlignCenter)
-	compact.AppendAligned(controls, false, widget.AlignCenter)
-
-	seek := widgets.NewUnlabeledSlider(0, v.ctx.Invoke, v.ctx.Clock)
-	seek.Knob.AddClass("media-seek-slider", "dashboard-slider")
-	elapsed := v.label("0:00")
-	elapsed.AddClass("media-time", css.Caption, css.DimLabel, css.Numeric)
-	length := v.label("0:00")
-	length.AddClass("media-time", css.Caption, css.DimLabel, css.Numeric)
-	seek.OnCommit = func(pct float64) {
-		if current.Length <= 0 {
-			return
-		}
-		target := time.Duration(pct / 100 * float64(current.Length))
-		fire(func(src mpris.Source, c context.Context, bus string) error { return src.SetPosition(c, bus, target) })
-	}
-	times := widget.NewBox(widget.Row, 0, 0)
-	times.AddClass("media-progress-times")
-	times.Append(elapsed, true)
-	times.Append(length, false)
-	progress := widget.NewBox(widget.Column, 0, 0)
-	progress.AddClass("media-progress")
-	progress.Append(seek, false)
-	progress.Append(times, false)
-	card.Append(compact, false)
-	card.Append(progress, false)
-	card.Append(failed, false)
-
-	var polledBus atomic.Value
-	setPosition := func(pos time.Duration) {
-		elapsed.SetText(formatMediaDuration(pos))
-		seek.Set(mediaProgress(pos, current.Length))
-	}
-	v.refreshers = append(v.refreshers, func(dashboardReadings) {
-		src := v.ctx.Media
-		has := false
-		if src != nil {
-			current, has = src.Active()
-		}
-		card.SetVisible(has)
-		if !has {
-			current = mpris.Player{}
-			polledBus.Store("")
-			seek.Set(0)
-			return
-		}
-		switchBtn.SetVisible(len(src.Players()) > 1)
-		polledBus.Store(current.BusName)
-		title.SetText(current.Title)
-		artist.SetText(current.Artist)
-		if current.ArtURL != artURL {
-			artURL = current.ArtURL
-			art.Clear()
-			art.Append(widgets.Center(mediaArt(artURL, "ld-music-symbolic", "dashboard-media-art-placeholder", "", int(v.px*1.4))), true)
-		}
-		playIcon.SetThemeName(mediaPlayPauseIcon(current.State))
-		play.SetTooltip(mediaPlayPauseLabel(current.State))
-		controls := mediaControlsOf(current)
-		prev.SetEnabled(controls.previous)
-		play.SetEnabled(controls.playPause)
-		next.SetEnabled(controls.next)
-		seek.SetEnabled(controls.seek)
-		length.SetText(lengthText(current.Length))
-	})
-	var shownPos time.Duration
-	v.pollers = append(v.pollers, func() func() {
-		src := v.ctx.Media
-		bus, _ := polledBus.Load().(string)
-		if src == nil || bus == "" {
-			return nil
-		}
-		ctx, cancel := context.WithTimeout(v.ctx.Life(), time.Second)
-		defer cancel()
-		pos, err := src.Position(ctx, bus)
-		if err != nil || pos == shownPos {
-			return nil
-		}
-		shownPos = pos
-		return func() { setPosition(pos) }
+		device.SetText(r.sink.Description)
 	})
 	return card
 }
@@ -631,7 +225,7 @@ func (v *dashboardView) infoRow() widget.Widget {
 	battery := v.battery()
 	row.Append(battery, true)
 	row.Append(network, true)
-	v.refreshers = append(v.refreshers, func(dashboardReadings) {
+	v.refreshers = append(v.refreshers, func(panelReadings) {
 		speeds.SetAxis(networkSpeedsAxis(battery.Visible()))
 	})
 	return row
@@ -698,7 +292,7 @@ func (v *dashboardView) battery() *widget.Box {
 	card.Append(remaining, false)
 	limit := v.cappedLabel("battery-limit", css.Caption, css.DimLabel)
 	card.Append(limit, false)
-	v.refreshers = append(v.refreshers, func(r dashboardReadings) {
+	v.refreshers = append(v.refreshers, func(r panelReadings) {
 		dev := r.battery
 		card.SetVisible(r.batteryOK && dev.IsPresent)
 		if !card.Visible() {
@@ -794,7 +388,7 @@ func (v *dashboardView) network() (widget.Widget, *widget.Box) {
 			setClass(s.box, "muted", !connected)
 		}
 	}
-	v.refreshers = append(v.refreshers, func(r dashboardReadings) {
+	v.refreshers = append(v.refreshers, func(r panelReadings) {
 		connected = r.networkOK && dashboardConnected(r.network)
 		show(lastRx, lastTx)
 	})
@@ -930,6 +524,8 @@ func (v *dashboardView) systemStats() widget.Widget {
 	return card
 }
 
+var dashboardRootMount = []string{"/"}
+
 func toggleDashboardOnLoop(application *app.Application, rt *barRuntime, monitor string, focused func() (string, bool)) error {
 	preferred := ""
 	if monitor == "" {
@@ -937,163 +533,6 @@ func toggleDashboardOnLoop(application *app.Application, rt *barRuntime, monitor
 	}
 	return answerOnLoop(application, fmt.Sprintf("toggle the dashboard on %q", monitor), func() error {
 		return rt.ctx.Dropdowns.toggleDashboard(monitor, preferred)
-	})
-}
-
-var dashboardRootMount = []string{"/"}
-
-func dashboardGlyph(on bool, onIcon, offIcon string) string {
-	if on {
-		return onIcon
-	}
-	return offIcon
-}
-
-func (v *dashboardView) refreshAll() {
-	if v.ctx.App == nil {
-		v.apply(v.read())
-		return
-	}
-	if v.refreshes.Add(1) > 1 {
-		return
-	}
-	v.ctx.Go(func() {
-		for {
-			asked := v.refreshes.Load()
-			readings := v.read()
-			v.ctx.Invoke(func() { v.apply(readings) })
-			if v.refreshes.CompareAndSwap(asked, 0) {
-				return
-			}
-		}
-	})
-}
-
-func (v *dashboardView) apply(readings dashboardReadings) {
-	for _, refresh := range v.refreshers {
-		refresh(readings)
-	}
-}
-
-func (v *dashboardView) sample() []func() {
-	v.pollMu.Lock()
-	defer v.pollMu.Unlock()
-	var applies []func()
-	for _, poll := range v.pollers {
-		if apply := poll(); apply != nil {
-			applies = append(applies, apply)
-		}
-	}
-	return applies
-}
-
-func (v *dashboardView) poll() {
-	applies := v.sample()
-	if len(applies) == 0 {
-		return
-	}
-	v.ctx.Invoke(func() {
-		for _, apply := range applies {
-			apply()
-		}
-	})
-}
-
-func (v *dashboardView) startPolling(life context.Context) {
-	v.ctx.Go(func() {
-		v.pollMu.Lock()
-		v.diskIn = 0
-		v.pollMu.Unlock()
-		timer := time.NewTimer(v.ctx.Polls.pace(pauseIdleOrLocked, dashboardPoll))
-		defer timer.Stop()
-		for life.Err() == nil {
-			v.poll()
-			select {
-			case <-life.Done():
-			case <-timer.C:
-				timer.Reset(v.ctx.Polls.pace(pauseIdleOrLocked, dashboardPoll))
-			}
-		}
-	})
-}
-
-func (v *dashboardView) follow(life context.Context) {
-	v.refreshAll()
-	if v.ctx.App == nil {
-		for _, apply := range v.sample() {
-			apply()
-		}
-		return
-	}
-	v.startPolling(life)
-	merged := make(chan struct{}, 1)
-	add := func(ch <-chan struct{}, stop func()) {
-		v.ctx.Go(func() {
-			defer stop()
-			for {
-				select {
-				case <-life.Done():
-					return
-				case _, ok := <-ch:
-					if !ok {
-						return
-					}
-					select {
-					case merged <- struct{}{}:
-					default:
-					}
-				}
-			}
-		})
-	}
-	if v.ctx.Media != nil {
-		add(v.ctx.Media.Subscribe())
-	}
-	if v.ctx.Bluetooth != nil {
-		add(v.ctx.Bluetooth.Subscribe())
-	}
-	if v.ctx.IdleInhibit != nil {
-		add(v.ctx.IdleInhibit.Changes())
-	}
-	if v.ctx.Notifications != nil {
-		events, stop := v.ctx.Notifications.Subscribe()
-		ticks := make(chan struct{}, 1)
-		v.ctx.Go(func() {
-			for range events {
-				select {
-				case ticks <- struct{}{}:
-				default:
-				}
-			}
-		})
-		add(ticks, stop)
-	}
-	subs := []sourceSubscription{subscribeOf(v.ctx.Network), subscribeOf(v.ctx.PowerProfiles), subscribeOf(v.ctx.Battery), subscribeOf(v.radios)}
-	if v.ctx.Pulse != nil {
-		subs = append(subs, infallibleStop(v.ctx.Pulse.Subscribe))
-	}
-	for _, sub := range subs {
-		if sub == nil {
-			continue
-		}
-		v.ctx.Go(func() {
-			ch, stop, err := sub(life)
-			if err != nil {
-				log.Printf("dashboard: subscribe: %v", err)
-				return
-			}
-			add(ch, func() { stopFollowing("dashboard", stop) })
-		})
-	}
-	v.ctx.Go(func() {
-		for {
-			select {
-			case <-life.Done():
-				return
-			case <-merged:
-				v.refreshAll()
-			}
-		}
 	})
 }
 
@@ -1109,145 +548,8 @@ func (v *dashboardView) firstControl() widget.Widget {
 	return nil
 }
 
-func focusablesUnder(w widget.Widget, out []widget.Widget) []widget.Widget {
-	if v, ok := w.(interface{ Visible() bool }); ok && !v.Visible() {
-		return out
-	}
-	if widget.Describe(w).Focusable {
-		out = append(out, w)
-	}
-	if c, ok := w.(interface{ Children() []widget.Widget }); ok {
-		for _, kid := range c.Children() {
-			out = focusablesUnder(kid, out)
-		}
-	}
-	return out
-}
-
 func (v *dashboardView) NavigateFocus(target widget.Widget, k widget.KeyAction) widget.Widget {
-	if widget.RoleOf(target) == widget.RoleSlider && k != widget.KeyUp && k != widget.KeyDown {
-		return nil
-	}
-	switch k {
-	case widget.KeyUp, widget.KeyDown, widget.KeyLeft, widget.KeyRight, widget.KeyHome, widget.KeyEnd:
-	default:
-		return nil
-	}
-	order := focusablesUnder(v.root, nil)
-	if len(order) == 0 {
-		return nil
-	}
-	var next widget.Widget
-	switch k {
-	case widget.KeyHome:
-		next = order[0]
-	case widget.KeyEnd:
-		next = order[len(order)-1]
-	default:
-		next = nearestToward(target, order, k)
-	}
-	if next == nil {
-		if slices.Contains(order, target) {
-			return target
-		}
-		return nil
-	}
-	v.scrollTo(next)
-	return next
-}
-
-func nearestToward(target widget.Widget, order []widget.Widget, k widget.KeyAction) widget.Widget {
-	at, ok := target.(widget.Boundser)
-	if !ok {
-		return nil
-	}
-	from := at.Bounds()
-	var best widget.Widget
-	bestScore := 0
-	for _, w := range order {
-		if w == target {
-			continue
-		}
-		other, ok := w.(widget.Boundser)
-		if !ok {
-			continue
-		}
-		b := other.Bounds()
-		if b.Empty() {
-			continue
-		}
-		var along, across int
-		switch k {
-		case widget.KeyDown:
-			along, across = b.Y-(from.Y+from.H), spanGap(from.X, from.W, b.X, b.W)
-		case widget.KeyUp:
-			along, across = from.Y-(b.Y+b.H), spanGap(from.X, from.W, b.X, b.W)
-		case widget.KeyRight:
-			along, across = b.X-(from.X+from.W), spanGap(from.Y, from.H, b.Y, b.H)
-		default:
-			along, across = from.X-(b.X+b.W), spanGap(from.Y, from.H, b.Y, b.H)
-		}
-		sideways := k == widget.KeyLeft || k == widget.KeyRight
-		if along < 0 || (sideways && across > 0) {
-			continue
-		}
-		if score := along + 3*across; best == nil || score < bestScore {
-			best, bestScore = w, score
-		}
-	}
-	return best
-}
-
-func spanGap(a, aLen, b, bLen int) int {
-	return max(0, max(b-(a+aLen), a-(b+bLen)))
-}
-
-func (v *dashboardView) scrollTo(w widget.Widget) {
-	if !slices.Contains(focusablesUnder(v.scroll, nil), w) {
-		v.scroll.SetOffset(0, 0)
-		return
-	}
-	control, ok := w.(widget.Boundser)
-	if !ok {
-		return
-	}
-	view, b := v.scroll.Bounds(), control.Bounds()
-	_, y := v.scroll.Offset()
-	switch {
-	case b.Y < view.Y:
-		v.scroll.SetOffset(0, y-(view.Y-b.Y))
-	case b.Y+b.H > view.Y+view.H:
-		v.scroll.SetOffset(0, y+(b.Y+b.H)-(view.Y+view.H))
-	}
-}
-
-// subscriber is the Subscribe seam the network, power-profiles and
-// battery sources share.
-type subscriber interface {
-	Subscribe(ctx context.Context) (<-chan struct{}, func() error, error)
-}
-
-func subscribeOf[T subscriber](s T) sourceSubscription {
-	var zero T
-	if any(s) == any(zero) {
-		return nil
-	}
-	return s.Subscribe
-}
-
-// dropdownClosed implements dropdownCloser: stop following, and let go of
-// the stat readers once a poll underway is done with them.
-func (v *dashboardView) dropdownClosed() {
-	v.openFollow.dropdownClosed()
-	closers := v.closers
-	v.closers = nil
-	v.ctx.Go(func() {
-		v.pollMu.Lock()
-		defer v.pollMu.Unlock()
-		for _, closeReader := range closers {
-			closeReader()
-		}
-	})
+	return navigateArrows(v.root, v.scroll, target, k)
 }
 
 type dashboardStat struct {

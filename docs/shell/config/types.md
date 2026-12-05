@@ -283,7 +283,7 @@ The status modules that a section puts next to each other form one status group 
 
 Bar module name. Built-in modules or custom modules with a `custom-<id>` pattern.
 
-One of: `"audio"`, `"background-apps"`, `"battery"`, `"bitwarden"`, `"bluetooth"`, `"brightness"`, `"cava"`, `"clock"`, `"cpu"`, `"dashboard"`, `"idle-inhibit"`, `"keybind-mode"`, `"keyboard-input"`, `"mail"`, `"media"`, `"microphone"`, `"minimized-windows"`, `"netstat"`, `"network"`, `"nightlight"`, `"notifications"`, `"power"`, `"power-profiles"`, `"ram"`, `"recorder"`, `"screenshot"`, `"separator"`, `"storage"`, `"systray"`, `"treeman"`, `"weather"`, `"window-title"`, `"workspaces"`, `"world-clock"`.
+One of: `"audio"`, `"background-apps"`, `"battery"`, `"bitwarden"`, `"bluetooth"`, `"brightness"`, `"cava"`, `"clock"`, `"control-center"`, `"cpu"`, `"dashboard"`, `"idle-inhibit"`, `"keybind-mode"`, `"keyboard-input"`, `"mail"`, `"media"`, `"microphone"`, `"minimized-windows"`, `"netstat"`, `"network"`, `"nightlight"`, `"notifications"`, `"power"`, `"power-profiles"`, `"ram"`, `"recorder"`, `"screenshot"`, `"separator"`, `"storage"`, `"systray"`, `"treeman"`, `"weather"`, `"window-title"`, `"workspaces"`, `"world-clock"`.
 
 String matching `^custom-[a-z0-9-]+$`.
 
@@ -468,6 +468,18 @@ String matching `^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})
 A shell command line.
 
 String.
+
+## ControlCenterSection {#control-center-section}
+
+One section of the control center.
+
+| Value | Meaning |
+|---|---|
+| `"tiles"` | The Wi-Fi, Bluetooth, airplane mode and Do Not Disturb tiles |
+| `"sound"` | The output volume, its mute, and the output device |
+| `"microphone"` | The input volume, its mute, and the input device |
+| `"brightness"` | The display brightness, while a backlight is there |
+| `"media"` | The playing media, while a player is active |
 
 ## CursorTheme {#cursor-theme}
 

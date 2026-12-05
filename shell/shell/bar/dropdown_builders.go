@@ -24,6 +24,7 @@ func dropdownBuilders() map[string]func(ctx ModuleContext) widget.Widget {
 		"bitwarden":       bitwardenDropdown,
 		"weather":         weatherDropdown,
 		"dashboard":       dashboardDropdown,
+		"control-center":  controlCenterDropdown,
 		"background-apps": backgroundAppsDropdown,
 	}
 }

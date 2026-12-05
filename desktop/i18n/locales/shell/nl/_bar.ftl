@@ -74,6 +74,7 @@ bar-module-bluetooth = Bluetooth
 bar-module-brightness = Helderheid
 bar-module-cava = Audiovisualisatie
 bar-module-clock = Klok
+bar-module-control-center = Bedieningscentrum
 bar-module-cpu = CPU
 bar-module-dashboard = Dashboard
 bar-module-idle-inhibit = Inactiviteitsblokkering

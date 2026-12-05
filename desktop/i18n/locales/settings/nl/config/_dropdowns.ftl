@@ -16,6 +16,9 @@ settings-dropdowns-brightness = Helderheid
 settings-dropdowns-calendar = Agenda
     .description = Grootte van het agenda-uitklappaneel (overschrijving van breedte; hoogte past zich aan de inhoud aan)
 
+settings-dropdowns-control-center = Bedieningscentrum
+    .description = Grootte van het bedieningscentrum-uitklappaneel (overschrijving van breedte; hoogte past zich aan de inhoud aan)
+
 settings-dropdowns-dashboard = Dashboard
     .description = Grootte van het dashboarduitklappaneel (overschrijving van breedte; hoogte past zich aan de inhoud aan)
 

@@ -52,6 +52,7 @@ Modules appear inside the `bar.layout` list. Each row links to the full referenc
 | [`brightness`](/shell/config/modules/brightness) | Backlight control bar module. |
 | [`cava`](/shell/config/modules/cava) | Audio frequency bars visualizing the output stream. |
 | [`clock`](/shell/config/modules/clock) | Clock module configuration. |
+| [`control-center`](/shell/config/modules/control-center) | Icon-only button that opens the control center: the connectivity and sound controls gathered in one panel, as macOS's Control Center gathers them. |
 | [`cpu`](/shell/config/modules/cpu) | CPU usage, frequency, and temperature. |
 | [`custom`](/shell/config/modules/custom) | User-defined module that runs a shell command and renders the output in the bar. |
 | [`dashboard`](/shell/config/modules/dashboard) | Quick-access button with a distro icon; opens the dashboard dropdown. |

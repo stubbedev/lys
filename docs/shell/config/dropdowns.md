@@ -25,6 +25,7 @@ override.
 | `bluetooth` | [`DropdownSize`](/shell/config/types#dropdown-size) | `{...}` | Bluetooth dropdown panel size. |
 | `brightness` | [`DropdownSize`](/shell/config/types#dropdown-size) | `{...}` | Brightness dropdown panel size. |
 | `calendar` | [`DropdownSize`](/shell/config/types#dropdown-size) | `{...}` | Calendar dropdown panel size. |
+| `control-center` | [`DropdownSize`](/shell/config/types#dropdown-size) | `{...}` | Control center dropdown panel size. |
 | `dashboard` | [`DropdownSize`](/shell/config/types#dropdown-size) | `{...}` | Dashboard dropdown panel size. |
 | `mail` | [`DropdownSize`](/shell/config/types#dropdown-size) | `{...}` | Mail dropdown panel size. |
 | `media` | [`DropdownSize`](/shell/config/types#dropdown-size) | `{...}` | Media dropdown panel size. |

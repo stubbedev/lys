@@ -211,6 +211,8 @@ func actionChoices(module config.BarModule) []actionChoice {
 		return []actionChoice{dropdown("settings-action-open-weather", "weather")}
 	case "treeman":
 		return []actionChoice{dropdown("settings-action-open-treeman", "treeman")}
+	case "control-center":
+		return []actionChoice{dropdown("settings-action-open-control-center", "control-center")}
 	case "dashboard", "cpu", "ram", "storage", "netstat":
 		return []actionChoice{dropdown("settings-action-open-dashboard", "dashboard")}
 	case "clock":

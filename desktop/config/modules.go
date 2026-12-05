@@ -21,6 +21,8 @@ type ModulesConfig struct {
 	Cava CavaConfig `cfg:"cava"`
 	// Clock display module.
 	Clock ClockConfig `cfg:"clock"`
+	// Control center module.
+	ControlCenter ControlCenterConfig `cfg:"control-center"`
 	// CPU usage module.
 	CPU CpuConfig `cfg:"cpu"`
 	// Dashboard module.
@@ -128,6 +130,7 @@ func DefaultsModules() ModulesConfig {
 		Brightness:       DefaultsBrightness(),
 		Cava:             DefaultsCava(),
 		Clock:            DefaultsClock(),
+		ControlCenter:    DefaultsControlCenter(),
 		CPU:              DefaultsCpu(),
 		Dashboard:        DefaultsDashboard(),
 		Nightlight:       DefaultsNightlight(),

@@ -16,6 +16,9 @@ settings-dropdowns-brightness = Luminosità
 settings-dropdowns-calendar = Calendario
     .description = Dimensione del menu a discesa Calendario (larghezza; l'altezza si adatta al contenuto)
 
+settings-dropdowns-control-center = Centro di controllo
+    .description = Dimensione del menu a discesa Centro di controllo (larghezza; l'altezza si adatta al contenuto)
+
 settings-dropdowns-dashboard = Dashboard
     .description = Dimensione del menu a discesa Dashboard (larghezza; l'altezza si adatta al contenuto)
 

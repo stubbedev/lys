@@ -16,6 +16,9 @@ settings-dropdowns-brightness = Brilho
 settings-dropdowns-calendar = Calendário
     .description = Tamanho do painel do menu pendente do calendário (substituição da largura; a altura ajusta-se ao conteúdo)
 
+settings-dropdowns-control-center = Centro de controlo
+    .description = Tamanho do painel do menu pendente do centro de controlo (substituição da largura; a altura ajusta-se ao conteúdo)
+
 settings-dropdowns-dashboard = Painel
     .description = Tamanho do painel do menu pendente do painel (substituição da largura; a altura ajusta-se ao conteúdo)
 
