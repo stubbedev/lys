@@ -457,7 +457,7 @@ func (l *List) setOffset(y int) {
 	l.shift.dy += from - l.offY
 	l.markBranchStale()
 	markDamage()
-	l.markSub()
+	l.markSub(damageState)
 }
 
 // layoutRows realizes the rows in view and arranges each in its cell:

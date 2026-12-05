@@ -40,7 +40,7 @@ func NewSpinner(size int) *Spinner {
 	s := &Spinner{size: size}
 	s.spin = loop{period: spinnerPeriod, owner: s, step: func(t float64) {
 		s.angle = 2 * math.Pi * t
-		s.InvalidateRect(s.inkRect())
+		s.repaintRect(s.inkRect())
 	}}
 	return s
 }

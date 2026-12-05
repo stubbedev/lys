@@ -865,7 +865,7 @@ func (s *Scroll) SetOffset(x, y int) {
 	s.offX, s.offY = x, y
 	s.markBranchStale()
 	markDamage()
-	s.markSub()
+	s.markSub(damageState)
 	if s.OnScrolled != nil {
 		s.OnScrolled(x, y)
 	}

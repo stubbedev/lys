@@ -1390,7 +1390,7 @@ func (e *Entry) detach() { e.StopBlink() }
 // repaintCaret damages the caret's rect alone.
 func (e *Entry) repaintCaret() {
 	if r, ok := e.caretRect(e.shape(e.displayText())); ok {
-		e.InvalidateRect(r)
+		e.repaintRect(r)
 	}
 }
 

@@ -166,7 +166,7 @@ func (n *node) applyTransition(g *trGroup, e float64) {
 	case g.layout:
 		n.InvalidateLayout()
 	default:
-		n.Invalidate()
+		n.repaint()
 	}
 }
 

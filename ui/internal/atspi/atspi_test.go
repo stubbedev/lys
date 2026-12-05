@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/atspi/proto"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -1132,5 +1133,42 @@ func TestTheApplicationOffersNoPeerToPeerBus(t *testing.T) {
 	}
 	if address != "" {
 		t.Errorf("GetApplicationBusAddress = %q: libatspi would dial it as the application's own server and send to it before Hello", address)
+	}
+}
+
+func TestASpinningSceneBuildsNothing(t *testing.T) {
+	scene := &countingScene{}
+	br, lbl := serveLabel(t, scene, nil)
+	root := scene.Roots()[0].(*widget.Box)
+	sp := widget.NewSpinner(16)
+	root.Append(sp, false)
+	var clock anim.Clock
+	t.Cleanup(widget.Host(root, &clock))
+	arrange(t, root, 300, 100)
+	widget.AttachAnimations(&clock)
+	sp.SetSpinning(true)
+	br.check()
+	br.settle()
+	builds, damage := br.builds.Load(), widget.DamageGeneration()
+	now := time.Now()
+	for range 60 {
+		now = now.Add(anim.FrameInterval)
+		clock.Tick(now)
+		br.check()
+	}
+	if widget.DamageGeneration() == damage {
+		t.Fatal("the spinner turned through 60 frames without damage")
+	}
+	if got := br.builds.Load() - builds; got != 0 {
+		t.Errorf("%d builds over 60 frames of a spinner turning, want none", got)
+	}
+	lbl.SetText("after")
+	br.check()
+	if got := br.builds.Load() - builds; got != 1 {
+		t.Errorf("%d builds after the label's text changed under the spinner, want one", got)
+	}
+	br.settle()
+	if n := br.node(idOf(t, br, lbl)); n == nil || n.st.Name != "after" {
+		t.Errorf("published node %+v, want the new text", n)
 	}
 }

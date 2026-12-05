@@ -164,8 +164,9 @@ func (n *node) animFrame(now time.Time) {
 	}
 	if !na.props.And(style.LayoutProps).Empty() {
 		n.InvalidateLayout()
+		return
 	}
-	n.Invalidate()
+	n.repaint()
 }
 
 // animHold is how long from now every running animation keeps the

@@ -1348,7 +1348,7 @@ func (t *TextArea) detach() { t.StopBlink() }
 // repaintCaret damages the caret's rect alone.
 func (t *TextArea) repaintCaret() {
 	if r, ok := t.caretRect(); ok {
-		t.InvalidateRect(r)
+		t.repaintRect(r)
 	}
 }
 

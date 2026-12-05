@@ -139,9 +139,9 @@ func (n *node) SetAccessibleName(name string) {
 var a11yGen atomic.Uint64
 
 // A11yGeneration moves whenever what an assistive technology reads may
-// have changed: on any damage, and on the changes that paint nothing.
-// Safe from any goroutine.
-func A11yGeneration() uint64 { return DamageGeneration() + a11yGen.Load() }
+// have changed: on any damage but an animation's frame, and on the
+// changes that paint nothing. It is never zero. Safe from any goroutine.
+func A11yGeneration() uint64 { return a11yGen.Load() + 1 }
 
 // MarkA11yChanged moves A11yGeneration without owing a frame: an
 // accessible name, or a window coming or going.

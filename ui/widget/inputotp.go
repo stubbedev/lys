@@ -253,7 +253,7 @@ func (o *InputOTP) caretRect() (render.Rect, bool) {
 
 func (o *InputOTP) repaintCaret() {
 	if r, ok := o.caretRect(); ok {
-		o.InvalidateRect(r)
+		o.repaintRect(r)
 	}
 }
 

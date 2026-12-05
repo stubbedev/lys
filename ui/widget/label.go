@@ -161,7 +161,7 @@ func (l *Label) SetText(text string) {
 		l.dropLayout()
 	}
 	if l.retexted.sh != nil {
-		l.markStale()
+		l.markStale(damageState)
 	} else {
 		l.Invalidate()
 	}

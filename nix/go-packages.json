@@ -14575,6 +14575,7 @@
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
+      "ui/anim",
       "ui/atspitest"
     ],
     "testExternal": [

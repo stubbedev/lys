@@ -787,9 +787,15 @@ func invalidateTree(self Widget) {
 // Invalidate schedules a repaint of the widget's arranged bounds. Call
 // it after any state change that alters what Paint draws. Layout is
 // untouched; mutations that change the wanted size need InvalidateLayout.
-func (n *node) Invalidate() {
+func (n *node) Invalidate() { n.invalidate(damageState) }
+
+// repaint is Invalidate for a change of pixels alone, an animation's
+// frame: what an assistive technology reads stays as it was.
+func (n *node) repaint() { n.invalidate(damagePixels) }
+
+func (n *node) invalidate(k damageKind) {
 	n.invalid = true
-	n.markStale()
+	n.markStale(k)
 }
 
 // Rearrange owes w's tree a frame that arranges it again, repainting
@@ -798,21 +804,21 @@ func (n *node) Invalidate() {
 // size) wants, where InvalidateLayout would repaint all of w.
 func Rearrange(w Widget) {
 	if n := nodeOf(w); n != nil {
-		n.markStale()
+		n.markStale(damageState)
 	}
 }
 
 // markStale owes the widget's branch a damage walk and a frame without
 // marking its bounds: the widget names what it owes when the walk
 // takes its damage.
-func (n *node) markStale() {
+func (n *node) markStale(k damageKind) {
 	checkLoop("Invalidate")
 	n.markBranchStale()
 	if n.unseen() {
 		return
 	}
-	markDamage()
-	n.markSub()
+	k.mark()
+	n.markSub(k)
 }
 
 // unseen reports a widget nothing on screen derives from yet: never
@@ -824,7 +830,13 @@ func (n *node) unseen() bool { return n.parent == nil && n.csGen == 0 }
 // coordinates - for widgets that owe pixels outside their arranged
 // bounds, such as a scrollbar strip beside a viewport. Unlike
 // Invalidate it does not mark the arranged bounds themselves.
-func (n *node) InvalidateRect(r render.Rect) {
+func (n *node) InvalidateRect(r render.Rect) { n.invalidateRect(r, damageState) }
+
+// repaintRect is InvalidateRect for a change of pixels alone, an
+// animation's frame.
+func (n *node) repaintRect(r render.Rect) { n.invalidateRect(r, damagePixels) }
+
+func (n *node) invalidateRect(r render.Rect, k damageKind) {
 	checkLoop("InvalidateRect")
 	if r.Empty() || n.rare != nil && slices.Contains(n.rare.extras, r) {
 		return
@@ -832,8 +844,8 @@ func (n *node) InvalidateRect(r render.Rect) {
 	st := n.rareState()
 	st.extras = append(st.extras, r)
 	n.markBranchStale()
-	markDamage()
-	n.markSub()
+	k.mark()
+	n.markSub(k)
 }
 
 func (n *node) markBranchStale() {
@@ -854,21 +866,21 @@ func (n *node) markBranchStale() {
 // already flagged: the collector drains only the outermost hiding
 // ancestor it reaches, so inner flags can be stale. Parent links come
 // from the last Arrange.
-func (n *node) markSub() {
+func (n *node) markSub(k damageKind) {
 	for p := n.parent; p != nil; p = parentOf(p) {
 		if _, ok := p.(childser); ok {
 			continue
 		}
-		if s, ok := p.(interface{ markSubInvalid() }); ok {
-			s.markSubInvalid()
+		if s, ok := p.(interface{ markSubInvalid(damageKind) }); ok {
+			s.markSubInvalid(k)
 		}
 	}
 }
 
 // markSubInvalid records a descendant invalidation.
-func (n *node) markSubInvalid() {
+func (n *node) markSubInvalid(k damageKind) {
 	n.subInvalid = true
-	markDamage()
+	k.mark()
 }
 
 // InvalidateLayout drops the cached Measure result here and in every

@@ -307,3 +307,38 @@ func TestTooltipMarkup(t *testing.T) {
 		t.Error("unparsable markup was not kept as plain text")
 	}
 }
+
+func TestAnimationFramesLeaveTheA11yGeneration(t *testing.T) {
+	c := pinAnimClock(t)
+	loadCSS(t, `@keyframes fade { from { opacity: 1; } to { opacity: 0.3; } }
+		box.fading { animation: fade 1s linear infinite; }`)
+	root := NewBox(Column, 0, 0)
+	fading := NewBox(Column, 0, 0)
+	fading.AddClass("fading")
+	fading.SetSizeRequest(20, 20)
+	sp := NewSpinner(16)
+	root.Append(fading, false)
+	root.Append(sp, false)
+	c.frame(t, root, 50, 50)
+	sp.SetSpinning(true)
+	CollectDamage(root)
+	gen, damage := A11yGeneration(), DamageGeneration()
+	for range 30 {
+		c.step()
+		CollectDamage(root)
+	}
+	if DamageGeneration() == damage {
+		t.Fatal("thirty frames of a spinner and a fade damaged nothing")
+	}
+	if A11yGeneration() != gen {
+		t.Errorf("thirty frames of a spinner and a fade moved the accessibility generation %d times", A11yGeneration()-gen)
+	}
+	l := NewLabel(entryFace(t), 14, "before", 0)
+	root.Append(l, false)
+	c.frame(t, root, 50, 50)
+	gen = A11yGeneration()
+	l.SetText("after")
+	if A11yGeneration() == gen {
+		t.Error("a label's new text left the accessibility generation")
+	}
+}
