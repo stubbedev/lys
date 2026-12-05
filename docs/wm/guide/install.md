@@ -45,6 +45,30 @@ adds `lys-wm-upgrade.service`, which moves a running session to the lys-wm
 of each new generation as on NixOS.
 The display manager, portals, login limits and GPU drivers stay the host's:
 point the display manager at `lys-wm --systemd --holder` yourself.
+
+The home-manager module also writes the [config](../config), on NixOS too
+when home-manager runs there:
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `programs.lys-wm.settings` | `{}` | Written to `$XDG_CONFIG_HOME/lys-wm/config.yaml`. Empty leaves the file unmanaged. |
+
+The file is built with `lys-wm --check-config`, so an unknown key or a bad
+action fails the build with lys-wm's own error, not the next reload. A switch
+that changes it runs `lys-wmctl --socket <socket> reload` for every socket in
+`$XDG_RUNTIME_DIR/lys-wm`, after `lys-wm-upgrade.service` has moved the session
+to the new lys-wm, and prints what each reload did not apply. A reload that is
+refused fails the switch.
+
+```nix
+programs.lys-wm.settings = {
+  gaps.inner = 6;
+  binds = [
+    { chord = "SUPER + Return"; action = "exec foot"; }
+  ];
+};
+```
+
 [NixOS](/install/nixos#packages-only) shows how to try lys-wm nested with
 `nix run`, without installing it.
 

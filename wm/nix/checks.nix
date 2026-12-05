@@ -4,6 +4,7 @@
   ...
 }: {
   perSystem = {
+    lib,
     pkgs,
     self',
     system,
@@ -135,6 +136,105 @@
         inherit pkgs;
         inherit (self'.packages) lys-wm;
       };
+      hm-module = let
+        home = settings:
+          (inputs.home-manager.lib.homeManagerConfiguration {
+            inherit pkgs;
+            modules = [
+              self.homeModules.lys-wm
+              {
+                home = {
+                  username = "alice";
+                  homeDirectory = "/home/alice";
+                  stateVersion = "25.11";
+                };
+                programs.lys-wm = {
+                  enable = true;
+                  inherit settings;
+                };
+              }
+            ];
+          }).config;
+        configOf = config: config.xdg.configFile."lys-wm/config.yaml";
+        old = home {gaps.inner = 3;};
+        new = home {
+          gaps.inner = 3;
+          binds = [
+            {
+              chord = "SUPER + A";
+              action = "exec lys-wm-reloaded";
+            }
+          ];
+        };
+        unmanaged = home {};
+        refused = pkgs.testers.testBuildFailure (configOf (home {bogus_key = 1;})).source;
+        activation = pkgs.writeText "lys-wm-reload-activation" new.home.activation.lys-wm-reload.data;
+        wm = self'.packages.lys-wm;
+      in
+        assert (configOf new).target == ".config/lys-wm/config.yaml";
+        assert !(unmanaged.xdg.configFile ? "lys-wm/config.yaml");
+        assert !(unmanaged.home.activation ? lys-wm-reload);
+        assert builtins.elem "reloadSystemd" new.home.activation.lys-wm-reload.after;
+          pkgs.runCommand "lys-wm-hm-module" {nativeBuildInputs = [pkgs.python3];} ''
+            grep -qx 1 ${refused}/testBuildFailure.exit
+            grep -q 'lys-wm/config.yaml:[0-9]*: bogus_key: unknown key' ${refused}/testBuildFailure.log
+            grep -qx '  inner: 3' ${(configOf new).source}
+            grep -qx -- '- action: exec lys-wm-reloaded' ${(configOf new).source}
+
+            export HOME=$TMPDIR/home XDG_RUNTIME_DIR=$TMPDIR/run WAYLAND_DISPLAY=
+            export XDG_CONFIG_HOME=$HOME/.config
+            install -d -m 0700 "$XDG_RUNTIME_DIR"
+            mkdir -p "$XDG_CONFIG_HOME/lys-wm" generation/home-files/.config/lys-wm
+            ln -s ${(configOf old).source} "$XDG_CONFIG_HOME/lys-wm/config.yaml"
+            install -m 0644 ${(configOf old).source} warned.yaml
+            install -m 0644 ${(configOf old).source} refused.yaml
+
+            sockets() { { find "$XDG_RUNTIME_DIR/lys-wm" -name '*.sock' 2>/dev/null || true; } | sort; }
+            start() {
+              local before
+              before=$(sockets)
+              lys-wm --backend headless --renderer soft "$@" >> lys-wm.log 2>&1 &
+              for _ in $(seq 600); do
+                [ "$(sockets | wc -l)" -gt "$(printf '%s' "$before" | grep -c .)" ] && break
+                sleep 0.1
+              done
+              comm -13 <(printf '%s\n' "$before") <(sockets) | grep .
+            }
+            PATH=${wm}/bin:$PATH
+            first=$(start)
+            second=$(start)
+            warned=$(start --config "$PWD/warned.yaml")
+            refusing=$(start --config "$PWD/refused.yaml")
+            python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$XDG_RUNTIME_DIR/lys-wm/stale.sock"
+            echo 'bogus_key: 1' > warned.yaml
+            echo 'binds: [' > refused.yaml
+            ln -sf ${(configOf new).source} "$XDG_CONFIG_HOME/lys-wm/config.yaml"
+
+            activate() {
+              oldGenPath=$PWD/generation bash -euo pipefail -c 'run() { "$@"; }; source "$1"' activate ${activation} 2> activation.log
+            }
+            reloaded() { lys-wmctl --socket "$1" binds | grep -q 'exec lys-wm-reloaded'; }
+
+            ln -sf ${(configOf new).source} generation/home-files/.config/lys-wm/config.yaml
+            activate || { echo 'an unchanged config.yaml reloaded the sessions' >&2; cat activation.log >&2; exit 1; }
+            if reloaded "$first" || reloaded "$second" || [ -s activation.log ]; then
+              echo 'an unchanged config.yaml reloaded the sessions' >&2; exit 1
+            fi
+
+            ln -sf ${(configOf old).source} generation/home-files/.config/lys-wm/config.yaml
+            if activate; then
+              echo 'a refused reload did not fail the switch' >&2; cat activation.log >&2; exit 1
+            fi
+            cat activation.log
+            reloaded "$first"
+            reloaded "$second"
+            grep -q "^$warned: lys-wmctl: warning: .*bogus_key: unknown key" activation.log
+            grep -q "^$refusing: lys-wmctl: " activation.log
+            if grep -e "$first" -e "$second" -e stale.sock activation.log; then
+              echo 'the switch printed problems for sessions that had none' >&2; exit 1
+            fi
+            touch $out
+          '';
       module = let
         system' = extra:
           inputs.nixpkgs.lib.nixosSystem {

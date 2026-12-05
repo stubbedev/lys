@@ -114,14 +114,70 @@ in {
     ...
   }: let
     cfg = config.programs.lys-wm;
+    yaml = pkgs.formats.yaml {};
+    configFile = pkgs.runCommand "lys-wm-config.yaml" {} ''
+      mkdir lys-wm
+      cp ${yaml.generate "lys-wm-config.yaml" cfg.settings} lys-wm/config.yaml
+      ${lib.getExe cfg.package} --check-config --config lys-wm/config.yaml
+      cp lys-wm/config.yaml "$out"
+    '';
+    reload = pkgs.writeShellScript "lys-wm-reload" ''
+      set -euo pipefail
+      status=0
+      for socket in "$1"/*.sock; do
+        [[ -S $socket ]] || continue
+        code=0
+        output=$(${lib.getExe' cfg.package "lys-wmctl"} --socket "$socket" reload 2>&1) || code=$?
+        case $code in
+          0) ;;
+          3) continue ;;
+          *) status=1 ;;
+        esac
+        [[ -z $output ]] || while IFS= read -r line; do
+          printf '%s: %s\n' "$socket" "$line" >&2
+        done <<< "$output"
+      done
+      exit "$status"
+    '';
   in {
-    options.programs.lys-wm = options {
-      inherit lib pkgs;
-      description = "lys-wm, a tiling Wayland compositor, and its systemd user session target";
-    };
+    options.programs.lys-wm =
+      options {
+        inherit lib pkgs;
+        description = "lys-wm, a tiling Wayland compositor, and its systemd user session target";
+      }
+      // {
+        settings = lib.mkOption {
+          inherit (yaml) type;
+          default = {};
+          example = lib.literalExpression ''
+            {
+              gaps.inner = 6;
+              binds = [
+                { chord = "SUPER + Return"; action = "exec foot"; }
+              ];
+            }
+          '';
+          description = ''
+            lys-wm configuration written to
+            {file}`$XDG_CONFIG_HOME/lys-wm/config.yaml`, checked with
+            `lys-wm --check-config` when it is built, so a key or value lys-wm
+            would refuse fails the build with lys-wm's own error. A switch that
+            changes it reloads every running session and prints what each
+            reload did not apply. Leave empty to manage the file yourself.
+          '';
+        };
+      };
 
     config = lib.mkIf cfg.enable {
       home.packages = [cfg.package];
+      xdg.configFile."lys-wm/config.yaml" = lib.mkIf (cfg.settings != {}) {
+        source = configFile;
+      };
+      home.activation.lys-wm-reload = lib.mkIf (cfg.settings != {}) (lib.hm.dag.entryAfter ["reloadSystemd"] ''
+        if [[ ! -v oldGenPath ]] || ! ${lib.getExe' pkgs.diffutils "cmp"} --quiet "$oldGenPath/home-files/"${lib.escapeShellArg config.xdg.configFile."lys-wm/config.yaml".target} ${configFile}; then
+          run ${reload} "''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/lys-wm"
+        fi
+      '');
       programs.foot.enable = lib.mkDefault true;
       xdg.configFile."systemd/user/${sessionTarget}".source = "${cfg.package}/share/systemd/user/${sessionTarget}";
       systemd.user.services.lys-wm-upgrade = let
