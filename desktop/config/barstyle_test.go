@@ -130,6 +130,15 @@ func TestSizeScaleAndPxValue(t *testing.T) {
 	}
 }
 
+func TestDefaultBarGroupsAreInkOnTheGlass(t *testing.T) {
+	if got := Defaults().Bar.ButtonGroupOpacity; got != 0 {
+		t.Errorf("default bar button-group-opacity = %d, want 0: a status group paints a solid block on the translucent bar", got)
+	}
+	if got := PlainBar().ButtonGroupOpacity; got != 100 {
+		t.Errorf("plain bar button-group-opacity = %d, want 100: the opaque bar keeps its solid groups", got)
+	}
+}
+
 func TestBarStylingKeysDefaultsAndDecode(t *testing.T) {
 	d := Defaults().Bar
 	if d.Shadow != ShadowNone || d.ButtonVariant != ButtonBasic || d.ButtonOpacity != 100 ||

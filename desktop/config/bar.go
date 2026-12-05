@@ -137,14 +137,14 @@ type BarConfig struct {
 }
 
 // DefaultsBar returns the schema defaults: PlainBar made a floating pane of
-// glass whose buttons are ink on the glass.
+// glass whose buttons and button groups are ink on the glass.
 func DefaultsBar() BarConfig {
 	b := PlainBar()
 	b.InsetEdge, b.InsetEnds = Scale(0.5), Scale(0.5)
 	b.BackgroundOpacity = 60
 	b.BorderLocation, b.BorderColor = BorderAll, mustColor("border-default")
 	b.Rounding = RoundingDefault
-	b.ButtonVariant, b.ButtonBGOpacity = ButtonBasic, 0
+	b.ButtonVariant, b.ButtonBGOpacity, b.ButtonGroupOpacity = ButtonBasic, 0, 0
 	return b
 }
 

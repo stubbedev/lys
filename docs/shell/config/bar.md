@@ -109,7 +109,7 @@ An auto-hiding bar never reserves space.
 | `button-group-border-location` | [`BorderLocation`](/shell/config/types#border-location) | `"none"` | Border placement for button groups. |
 | `button-group-border-width` | u8 | `1` | Border width for button groups (pixels). |
 | `button-group-padding` | [`Size`](/shell/config/types#size) | `0` | Internal padding for button groups. |
-| `button-group-opacity` | [`Percentage`](/shell/config/types#percentage) | `100` | Button group opacity (0-100). |
+| `button-group-opacity` | [`Percentage`](/shell/config/types#percentage) | `0` | Button group opacity (0-100). |
 | `button-group-rounding` | [`RoundingLevel`](/shell/config/types#rounding-level) | `"sm"` | Corner rounding level for button groups. |
 
 ## Dropdowns
@@ -178,7 +178,7 @@ bar:
   button-group-border-width: 1
   button-group-padding: 0.0
   button-group-background: bg-elevated
-  button-group-opacity: 100
+  button-group-opacity: 0
   button-group-border-color: border-accent
   button-group-rounding: sm
   dropdown-shadow: true

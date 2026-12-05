@@ -936,7 +936,7 @@
         },
         "button-group-opacity": {
           "$ref": "#/$defs/Percentage",
-          "default": 100,
+          "default": 0,
           "description": "Button group opacity (0-100)."
         },
         "button-group-padding": {
@@ -11351,7 +11351,7 @@
         "button-group-border-color": "border-accent",
         "button-group-border-location": "none",
         "button-group-border-width": 1,
-        "button-group-opacity": 100,
+        "button-group-opacity": 0,
         "button-group-padding": 0.0,
         "button-group-rounding": "sm",
         "button-icon-padding": 1.0,

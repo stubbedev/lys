@@ -67,6 +67,7 @@ func TestBarCSSConfigured(t *testing.T) {
 	bar.ButtonGroupPadding = config.Size{Value: 2, Unit: config.SizeMultiplier}
 	bar.ButtonGroupBorderLocation, bar.ButtonGroupBorderWidth = config.BorderAll, 3
 	bar.ButtonGroupBackground = color(t, "#abcdef")
+	bar.ButtonGroupOpacity = 70
 	bar.Location, bar.Shadow = config.LocationBottom, config.ShadowDrop
 
 	want := ".bar { --bar-scale: 1.25; --bar-bg: var(--bg-surface); --bar-opacity: 90%; " +
@@ -75,7 +76,7 @@ func TestBarCSSConfigured(t *testing.T) {
 		"--bar-padding-px: 7; --bar-padding-ends-px: 3; --bar-group-spacing-px: 10; --bar-button-opacity: 0.85; " +
 		"--bar-button-bg-opacity: 40%; --bar-btn-label-weight: var(--weight-bold); " +
 		"--bar-module-spacing-px: 5; --bar-group-padding-px: 10; --bar-group-bg: var(--bg-elevated); " +
-		"--bar-group-opacity: 100%; --bar-group-border-color: var(--border-accent); " +
+		"--bar-group-opacity: 70%; --bar-group-border-color: var(--border-accent); " +
 		"--bar-group-border-top: 3; --bar-group-border-bottom: 3; --bar-group-border-left: 3; " +
 		"--bar-group-border-right: 3; --bar-shadow: 0 -1px 2px 1px rgba(0, 0, 0, 0.25); --bar-shadow-margin: 4; }"
 	// Under matugen the custom hexes fall back to the field defaults.

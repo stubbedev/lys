@@ -54,7 +54,7 @@ func TestTheStatusGroupIsOneBoxOfBackgroundAndPadding(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Bar.ButtonGroupPadding = config.Px(padding)
 	cfg.Bar.ModuleSpacing, cfg.Bar.GroupSpacing = config.Px(spacing), config.Px(10)
-	cfg.Bar.ButtonGroupBackground = mustToken(config.TokenRed)
+	cfg.Bar.ButtonGroupBackground, cfg.Bar.ButtonGroupOpacity = mustToken(config.TokenRed), 100
 	bar := statusGroupBar(t, cfg, config.BarItem{Module: config.ModuleBattery}, config.BarItem{Module: config.ModuleNetwork})
 	data, _, _ := paintBarRoot(bar, 1000)
 	box := statusGroupBox(t, bar).Bounds()
@@ -115,5 +115,36 @@ func TestTheStatusGroupIsOneBoxOfBackgroundAndPadding(t *testing.T) {
 	b := alone.End().Children()[0].(*widget.Box).Bounds()
 	if beside := pixelAt(data, 1000, b.X-3, b.Y+b.H/2); beside == left {
 		t.Errorf("a module on its own paints the group's background %#08x beside it", uint32(beside))
+	}
+}
+
+// The default bar is a translucent pane whose buttons are ink on the
+// glass, but its status group kept the plain bar's group background at
+// full opacity, so the status icons sat on an opaque slab. The default
+// group paints nothing: between its members is the bar's own background,
+// as beside the group. A configured group background still paints.
+func TestTheDefaultStatusGroupPaintsNoSlabOnTheGlass(t *testing.T) {
+	const spacing = 4
+	cfg := config.Defaults()
+	cfg.Bar.ModuleSpacing, cfg.Bar.GroupSpacing = config.Px(spacing), config.Px(10)
+	cfg.Bar.ButtonGroupBackground = mustToken(config.TokenRed)
+	items := []config.BarItem{{Module: config.ModuleBattery}, {Module: config.ModuleNetwork}}
+	gapAndBeside := func(cfg *config.Config) (gap, beside render.Color) {
+		bar := statusGroupBar(t, cfg, items...)
+		data, _, _ := paintBarRoot(bar, 1000)
+		box := statusGroupBox(t, bar).Bounds()
+		members := moduleBounds(statusGroupBox(t, bar))
+		if len(members) != 2 {
+			t.Fatalf("the group holds %d members, want the battery and the network", len(members))
+		}
+		middle := members[0].Y + members[0].H/2
+		return pixelAt(data, 1000, members[0].X+members[0].W+spacing/2, middle), pixelAt(data, 1000, box.X-spacing, middle)
+	}
+	if gap, beside := gapAndBeside(cfg); gap != beside {
+		t.Errorf("the default status group paints %#08x between its members over the bar's %#08x beside it", uint32(gap), uint32(beside))
+	}
+	cfg.Bar.ButtonGroupOpacity = 100
+	if gap, beside := gapAndBeside(cfg); gap == beside {
+		t.Errorf("an opaque group background paints the bar's own %#08x between its members", uint32(gap))
 	}
 }
