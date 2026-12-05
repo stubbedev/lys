@@ -674,6 +674,8 @@ func (r *agentRegistration) register(ctx context.Context, appeared dbus.Sequence
 		return
 	}
 	r.asked.Store(true)
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
 	call := r.conn.Object(networkmanager.BusName, agentManagerPath).CallWithContext(ctx,
 		agentManagerIface+".RegisterWithCapabilities", 0, AgentID, capabilityVPNHints)
 	r.answered = max(r.answered, call.ResponseSequence)
@@ -684,18 +686,19 @@ func (r *agentRegistration) register(ctx context.Context, appeared dbus.Sequence
 	log.Printf("network: registered as NetworkManager secret agent")
 }
 
-// unregisterTimeout bounds withdrawing the registration, which runs
-// once the service's context may have ended.
-const unregisterTimeout = 5 * time.Second
+// callTimeout bounds each one-shot call to NetworkManager: a read, a
+// registration, withdrawing it once the service's context may have
+// ended.
+const callTimeout = 5 * time.Second
 
 // unregister withdraws any registration NM may hold, bounded by
-// unregisterTimeout. An NM that is not there, or that answers while it
+// callTimeout. An NM that is not there, or that answers while it
 // stops, has no registration left to withdraw.
 func (r *agentRegistration) unregister() error {
 	if !r.asked.Swap(false) {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), unregisterTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
 	err := r.conn.Object(networkmanager.BusName, agentManagerPath).CallWithContext(ctx, agentManagerIface+".Unregister", 0).Err
 	if err == nil || errors.Is(err, dbus.ErrClosed) || dbusx.Gone(err) {

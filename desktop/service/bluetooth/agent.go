@@ -211,18 +211,18 @@ const (
 	OwnAgent
 )
 
-func (s *Service) registerAgent(role AgentRole) error {
+func (s *Service) registerAgent(ctx context.Context, role AgentRole) error {
 	if err := s.conn.Export(&agent{s: s}, agentPath, agentIface); err != nil {
 		return fmt.Errorf("bluetooth: cannot register bluetooth agent: export: %w", err)
 	}
 	manager := s.conn.Object(BusName, bluezRoot)
-	if err := manager.Call(agentManager+".RegisterAgent", 0, agentPath, agentCapability.String()).Err; err != nil {
+	if err := manager.CallWithContext(ctx, agentManager+".RegisterAgent", 0, agentPath, agentCapability.String()).Err; err != nil {
 		return fmt.Errorf("bluetooth: cannot register bluetooth agent: %w", err)
 	}
 	if role == OwnAgent {
 		return nil
 	}
-	if err := manager.Call(agentManager+".RequestDefaultAgent", 0, agentPath).Err; err != nil {
+	if err := manager.CallWithContext(ctx, agentManager+".RequestDefaultAgent", 0, agentPath).Err; err != nil {
 		log.Printf("bluetooth: default agent: %v", err)
 	}
 	return nil

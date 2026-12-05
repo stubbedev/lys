@@ -45,7 +45,7 @@ func TestNewRegistersTheAgent(t *testing.T) {
 
 func TestAnOwnAgentLeavesTheDefaultAndAnswersItsOwnPairing(t *testing.T) {
 	f := populated(t)
-	s, err := New(f.bus.Conn(t), OwnAgent)
+	s, err := New(t.Context(), f.bus.Conn(t), OwnAgent)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestNewFailsWhenRegistrationIsRefused(t *testing.T) {
 	f.mu.Lock()
 	f.rejectRegister = true
 	f.mu.Unlock()
-	if s, err := New(f.bus.Conn(t), DefaultAgent); err == nil {
+	if s, err := New(t.Context(), f.bus.Conn(t), DefaultAgent); err == nil {
 		_ = s.Close()
 		t.Fatal("refused RegisterAgent: want an error, got a service")
 	}
@@ -86,7 +86,7 @@ func TestNewFailsWithoutBlueZ(t *testing.T) {
 	f := startFakeBlueZ(t)
 	// A bus with no org.bluez owner: registration cannot happen.
 	_ = f.conn.Close()
-	if s, err := New(f.bus.Conn(t), DefaultAgent); err == nil {
+	if s, err := New(t.Context(), f.bus.Conn(t), DefaultAgent); err == nil {
 		_ = s.Close()
 		t.Fatal("no BlueZ: want an error, got a service")
 	}
@@ -207,7 +207,7 @@ func TestMonitoringIgnoresForeignSignals(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s, err := New(conn, DefaultAgent)
+	s, err := New(t.Context(), conn, DefaultAgent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -580,4 +580,46 @@ func TestTheServiceClosesTheDescriptorsOfTheSignalsItReads(t *testing.T) {
 		return ok
 	}, "the added keyboard")
 	added.RequireEveryCopyClosed(t)
+}
+
+// stalledAgentManager is a BlueZ that takes RegisterAgent and never
+// answers it, as a bluetoothd still starting does.
+type stalledAgentManager struct {
+	asked   chan<- struct{}
+	release <-chan struct{}
+}
+
+func (m stalledAgentManager) RegisterAgent(dbus.ObjectPath, string) *dbus.Error {
+	m.asked <- struct{}{}
+	<-m.release
+	return nil
+}
+
+// A start BlueZ never answers ends with the context it was given, with
+// that context's error, rather than waiting on BlueZ.
+func TestNewEndsWithItsContextWhenBlueZNeverAnswers(t *testing.T) {
+	bus := dbustest.Start(t)
+	owner := bus.Conn(t)
+	if reply, err := owner.RequestName(BusName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		t.Fatalf("own org.bluez: %v %v", reply, err)
+	}
+	asked, release := make(chan struct{}, 1), make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	if err := owner.Export(stalledAgentManager{asked, release}, bluezRoot, agentManager); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	started := make(chan error, 1)
+	go func() {
+		s, err := New(ctx, bus.Conn(t), DefaultAgent)
+		if err == nil {
+			_ = s.Close()
+		}
+		started <- err
+	}()
+	waittest.For(t, asked, "BlueZ to be asked to register the agent")
+	cancel()
+	if err := waittest.For(t, started, "the start to end with its context"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a start BlueZ never answered = %v, want the context's end", err)
+	}
 }

@@ -123,17 +123,18 @@ type Service struct {
 
 // New starts the service on conn, which stays the caller's: it exports
 // and registers the agent, reads the object tree, and follows BlueZ's
-// signals. Close takes back what it put there.
-func New(conn *dbus.Conn, role AgentRole) (*Service, error) {
+// signals. ctx bounds the calls of the start, not the service's life.
+// Close takes back what it put there.
+func New(ctx context.Context, conn *dbus.Conn, role AgentRole) (*Service, error) {
 	s := &Service{
 		conn:     conn,
 		ticks:    feed.NewTick(),
 		discSubs: make(map[chan DisconnectedEvent]dbus.ObjectPath),
 	}
-	if err := s.registerAgent(role); err != nil {
+	if err := s.registerAgent(ctx, role); err != nil {
 		return nil, err
 	}
-	if err := s.follow(); err != nil {
+	if err := s.follow(ctx); err != nil {
 		return nil, errors.Join(err, s.unregisterAgent())
 	}
 	return s, nil
@@ -142,7 +143,7 @@ func New(conn *dbus.Conn, role AgentRole) (*Service, error) {
 // follow watches BlueZ before reading the tree, so nothing between the
 // two is lost: a signal the watch hears while the read runs is applied
 // after it, and replays of what the read already saw are idempotent.
-func (s *Service) follow() error {
+func (s *Service) follow(ctx context.Context) error {
 	loaded := make(chan struct{})
 	watch, err := dbusx.WatchSignals(context.Background(), s.conn, dbusx.FromOwner(BusName),
 		func(err error) { log.Printf("bluetooth: %v", err) },
@@ -150,7 +151,7 @@ func (s *Service) follow() error {
 	if err != nil {
 		return fmt.Errorf("bluetooth: watch BlueZ: %w", err)
 	}
-	err = s.discover()
+	err = s.discover(ctx)
 	close(loaded)
 	if err != nil {
 		return errors.Join(err, watch.Stop())
@@ -238,10 +239,10 @@ type managedObjects map[dbus.ObjectPath]map[string]map[string]dbus.Variant
 
 // discover reads the object tree once, in path order so
 // the first adapter is stable.
-func (s *Service) discover() error {
+func (s *Service) discover(ctx context.Context) error {
 	var objects managedObjects
 	obj := s.conn.Object(BusName, objectManagerAt)
-	if err := obj.Call(objectManager+".GetManagedObjects", 0).Store(&objects); err != nil {
+	if err := obj.CallWithContext(ctx, objectManager+".GetManagedObjects", 0).Store(&objects); err != nil {
 		return fmt.Errorf("bluetooth: cannot discover bluetooth objects: %w", err)
 	}
 	paths := make([]dbus.ObjectPath, 0, len(objects))

@@ -25,7 +25,7 @@ func vmService(t *testing.T) *Service {
 	if err != nil {
 		t.Fatalf("the VM's system bus: %v", err)
 	}
-	svc, err := New(conn, OwnAgent)
+	svc, err := New(t.Context(), conn, OwnAgent)
 	if err != nil {
 		_ = conn.Close()
 		t.Fatal(err)

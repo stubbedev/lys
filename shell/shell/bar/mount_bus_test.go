@@ -6,12 +6,15 @@ import (
 	"net/http/httptest"
 	"runtime"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/lib/dbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/internal/apptest"
@@ -121,5 +124,99 @@ func keepWeatherLocal(t *testing.T) {
 		was := *endpoint
 		*endpoint = server.URL
 		t.Cleanup(func() { *endpoint = was })
+	}
+}
+
+// slowBlueZ is a BlueZ that takes RegisterAgent and answers it only
+// once released, as a bluetoothd still starting does, and then has no
+// adapters.
+type slowBlueZ struct {
+	asked   chan<- struct{}
+	release <-chan struct{}
+}
+
+func (b slowBlueZ) RegisterAgent(dbus.ObjectPath, string) *dbus.Error {
+	b.asked <- struct{}{}
+	<-b.release
+	return nil
+}
+
+func (slowBlueZ) RequestDefaultAgent(dbus.ObjectPath) *dbus.Error { return nil }
+
+func (slowBlueZ) UnregisterAgent(dbus.ObjectPath) *dbus.Error { return nil }
+
+type noBluetoothObjects struct{}
+
+func (noBluetoothObjects) GetManagedObjects() (map[dbus.ObjectPath]map[string]map[string]dbus.Variant, *dbus.Error) {
+	return nil, nil
+}
+
+// The shell's services come up, and the bars mount, while BlueZ has not
+// answered; once it does, the bars rebuild around its client, without
+// a restart.
+func TestTheBarsMountWhileBlueZIsSilent(t *testing.T) {
+	isolateConfigDir(t)
+	clearCompositorEnv(t)
+	keepWeatherLocal(t)
+	rem := widget.RootFontSize()
+	t.Cleanup(func() {
+		widget.SetRootFontSize(rem)
+		widget.SetFaceResolver(nil)
+	})
+	sessionBus, systemBus := dbustest.Start(t), dbustest.Start(t)
+	sessionBus.UseAsSessionBus(t)
+	systemBus.UseAsSystemBus(t)
+	bluez := systemBus.Conn(t)
+	if reply, err := bluez.RequestName(bluetooth.BusName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		t.Fatalf("own org.bluez: %v %v", reply, err)
+	}
+	asked, release := make(chan struct{}, 1), make(chan struct{})
+	released := sync.OnceFunc(func() { close(release) })
+	if err := bluez.Export(slowBlueZ{asked, release}, "/org/bluez", "org.bluez.AgentManager1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := bluez.Export(noBluetoothObjects{}, "/", "org.freedesktop.DBus.ObjectManager"); err != nil {
+		t.Fatal(err)
+	}
+	restoreWidgetTheme(t)
+	a := apptest.Run(t)
+	s := newShellStart(a, a.Session(), config.Defaults(), nil, sessionBus.Conn(t), testWall(t))
+	t.Cleanup(func() {
+		released()
+		apptest.On(a, func() bool { s.down.run(); return true })
+		awaitWork(t, "the shell's work to end with its teardown", func() {
+			s.ctx.gen.waitWork()
+			s.polls.waitWork()
+		})
+	})
+	up := make(chan struct{})
+	go func() {
+		defer close(up)
+		s.startServices(systemBus.Conn(t))
+	}()
+	waittest.For(t, asked, "the bluetooth client to ask BlueZ for its agent")
+	waittest.For(t, up, "the services to come up without BlueZ's answer")
+	rebuilt := make(chan bool, 4)
+	unattached := apptest.On(a, func() bool {
+		s.mount()
+		if s.err != nil {
+			return false
+		}
+		rebuild := s.rebuild
+		s.rebuild = func(apply func(*ModuleContext)) {
+			rebuild(apply)
+			rebuilt <- apply != nil
+		}
+		return s.ctx.Bluetooth == nil
+	})
+	if s.err != nil {
+		t.Fatalf("mount: %v", s.err)
+	}
+	if !unattached {
+		t.Fatal("the bars mounted with a bluetooth client BlueZ had not answered for")
+	}
+	released()
+	if !waittest.For(t, rebuilt, "the bars to rebuild around the bluetooth client") {
+		t.Error("the bars rebuilt without the bluetooth client")
 	}
 }

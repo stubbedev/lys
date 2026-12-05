@@ -83,15 +83,28 @@ func newSettings(ctx context.Context, n nm) (*Settings, func() error, error) {
 	return s, watch.Stop, nil
 }
 
-// reload re-reads the whole list (startup, and NM coming back).
+// reload re-reads the whole list (startup, and NM coming back): one
+// listing, then every profile asked for at once, each read bounded by
+// callTimeout.
 func (s *Settings) reload(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
 	var paths []dbus.ObjectPath
 	if err := s.nm.object(settingsPath).CallWithContext(ctx, settingsIface+".ListConnections", 0).Store(&paths); err != nil {
 		return fmt.Errorf("network: list connections: %w", err)
 	}
+	calls := make([]*dbus.Call, len(paths))
+	for i, path := range paths {
+		calls[i] = s.nm.object(path).GoWithContext(ctx, connectionIface+".GetSettings", 0, make(chan *dbus.Call, 1))
+	}
 	profiles := make([]Profile, 0, len(paths))
-	for _, path := range paths {
-		if p, err := s.read(ctx, path); err == nil {
+	for i, call := range calls {
+		<-call.Done
+		var dict ConnectionDict
+		if err := call.Store(&dict); err != nil {
+			continue
+		}
+		if p, err := profileOf(paths[i], dict); err == nil {
 			profiles = append(profiles, p)
 		}
 	}
@@ -107,6 +120,11 @@ func (s *Settings) read(ctx context.Context, path dbus.ObjectPath) (Profile, err
 	if err != nil {
 		return Profile{}, err
 	}
+	return profileOf(path, dict)
+}
+
+// profileOf is the profile at path NM's settings dict describes.
+func profileOf(path dbus.ObjectPath, dict ConnectionDict) (Profile, error) {
 	r := dictReader(dict)
 	p := Profile{
 		Path: path,

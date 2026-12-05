@@ -190,8 +190,11 @@ type Wifi struct {
 	Device dbus.ObjectPath
 }
 
-// findWifiDevice is the first wireless device NM manages.
+// findWifiDevice is the first wireless device NM manages, the reads
+// bounded by callTimeout.
 func findWifiDevice(ctx context.Context, n nm) (dbus.ObjectPath, bool) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
 	var devices []dbus.ObjectPath
 	if err := n.manager().CallWithContext(ctx, networkmanager.Interface+".GetDevices", 0).Store(&devices); err != nil {
 		return "", false

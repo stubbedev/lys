@@ -117,6 +117,24 @@ func TestConnectionsWithoutAnAgentReadTheProfilesAndLeaveTheConnection(t *testin
 	}, "the stopped connections to leave the connection")
 }
 
+// The saved profiles are asked for all at once: a NetworkManager that
+// answers none of them until every one is asked still hands over the
+// whole list.
+func TestTheProfilesAreAskedForAllAtOnce(t *testing.T) {
+	f := startFakeNM(t)
+	for _, name := range []string{"Home", "Office", "Cafe"} {
+		f.addProfile(wifiConnection(name, name, []byte(name)))
+	}
+	f.gatherSettings(3)
+	svc, err := StartConnections(t.Context(), f.client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := svc.Settings.Profiles(); len(got) != 3 || got[0].ID != "Home" || got[2].ID != "Cafe" {
+		t.Fatalf("the profiles read as %v, want Home, Office and Cafe in NetworkManager's order", got)
+	}
+}
+
 // A profile is brought up and down by path and UUID alone, with its
 // state read back; taking down one that is not up is no error, and an
 // unknown profile is refused with NetworkManager's word.

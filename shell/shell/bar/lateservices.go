@@ -19,39 +19,42 @@ import (
 // them up later.
 var lateServiceNames = []string{networkmanager.BusName, bluetooth.BusName, powerprofiles.BusName}
 
-// lateStart brings up a client the shell could not start without its
-// service: apply hands it to the module context on the UI loop, stop
-// ends it with the shell.
-type lateStart func() (apply func(*ModuleContext), stop func(), err error)
+// lateStart brings up a client the bars attach once it lands: apply
+// hands it to the module context on the UI loop, stop ends it with the
+// shell. ctx ends with the shell and bounds the start's calls.
+type lateStart func(ctx context.Context) (apply func(*ModuleContext), stop func(), err error)
 
-// lateServices rebuilds the bars each time one of lateServiceNames
-// gains an owner, first starting that service's client when starts
-// holds one the shell still lacks. A start that fails is retried on
-// the next appearance; one that succeeded is not run again.
+// lateServices starts the clients of lateServiceNames off the bars'
+// first frame, rebuilding the bars around each as it lands, and
+// rebuilds them each time one of the names gains an owner, first
+// starting that service's client when starts holds one the shell still
+// lacks. A start that fails is retried on the next appearance; one that
+// succeeded is not run again.
 type lateServices struct {
 	mu        sync.Mutex
 	stops     []func()
 	unwatches []func() error
+	starting  sync.WaitGroup
 }
 
-// watch follows the names on conn until ctx ends. invoke runs on the
-// UI loop; rebuild gets the client to apply, nil when there is none.
+// lateClient is one service's client until it has started.
+type lateClient struct {
+	mu    sync.Mutex
+	start lateStart
+}
+
+// watch follows the names on conn until ctx ends, and starts every
+// client of starts at once. invoke runs on the UI loop; rebuild gets the
+// client to apply, nil when there is none.
 func (l *lateServices) watch(ctx context.Context, conn *dbus.Conn, starts map[string]lateStart, invoke func(func()), rebuild func(apply func(*ModuleContext))) error {
+	clients := make(map[string]*lateClient, len(starts))
+	for name, start := range starts {
+		clients[name] = &lateClient{start: start}
+	}
 	for _, name := range lateServiceNames {
-		start := starts[name]
+		c := clients[name]
 		unwatch, err := dbusx.WatchOwner(ctx, conn, name, func(dbus.Sequence) {
-			var apply func(*ModuleContext)
-			if start != nil {
-				a, stop, err := start()
-				if err != nil {
-					log.Printf("bar: %s appeared, but its client did not start: %v", name, err)
-				} else {
-					apply, start = a, nil
-					l.mu.Lock()
-					l.stops = append(l.stops, stop)
-					l.mu.Unlock()
-				}
-			}
+			apply := l.bring(ctx, name, c)
 			invoke(func() { rebuild(apply) })
 		})
 		if err != nil {
@@ -61,11 +64,46 @@ func (l *lateServices) watch(ctx context.Context, conn *dbus.Conn, starts map[st
 		l.unwatches = append(l.unwatches, unwatch)
 		l.mu.Unlock()
 	}
+	for _, name := range lateServiceNames {
+		c := clients[name]
+		if c == nil {
+			continue
+		}
+		l.starting.Go(func() {
+			if apply := l.bring(ctx, name, c); apply != nil {
+				invoke(func() { rebuild(apply) })
+			}
+		})
+	}
 	return nil
 }
 
+// bring starts c's client unless it already started, and hands back
+// what to apply when this call started it.
+func (l *lateServices) bring(ctx context.Context, name string, c *lateClient) func(*ModuleContext) {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.start == nil {
+		return nil
+	}
+	apply, stop, err := c.start(ctx)
+	if err != nil {
+		log.Printf("bar: the client of %s did not start: %v", name, err)
+		return nil
+	}
+	c.start = nil
+	l.mu.Lock()
+	l.stops = append(l.stops, stop)
+	l.mu.Unlock()
+	return apply
+}
+
 // stop ends the watches, taking their match rules off the shared
-// connection, and every client a late start brought up.
+// connection, waits out the starts still running, whose context has
+// ended, and stops every client that started.
 func (l *lateServices) stop() {
 	l.mu.Lock()
 	unwatches := l.unwatches
@@ -76,6 +114,7 @@ func (l *lateServices) stop() {
 			log.Printf("bar: %v", err)
 		}
 	}
+	l.starting.Wait()
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for _, stop := range l.stops {

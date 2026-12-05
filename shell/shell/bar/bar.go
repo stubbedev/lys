@@ -236,9 +236,12 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 const (
 	// systemDialTimeout bounds the connect to the system bus, which the
 	// bar's first frame waits for.
-	systemDialTimeout  = 5 * time.Second
-	configFlushTimeout = 5 * time.Second
-	pollIdleAfter      = 5 * time.Minute
+	systemDialTimeout = 5 * time.Second
+	// serviceStartTimeout bounds the calls a client's start makes, off
+	// the bars' first frame.
+	serviceStartTimeout = 5 * time.Second
+	configFlushTimeout  = 5 * time.Second
+	pollIdleAfter       = 5 * time.Minute
 )
 
 type teardown []func()
@@ -342,11 +345,6 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		starts   sync.WaitGroup
 		hypr     *hyprland.Connection
 		audio    *pulse.Service
-		bt       *bluetooth.Service
-		btErr    error
-		netSvc   *network.Service
-		stopNet  func()
-		netErr   error
 		media    *mpris.Service
 		mediaErr error
 		notifs   *notifications.Service
@@ -363,8 +361,6 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	}
 	backlights := brightness.NewSystem(backlight.System, s.system, s.cfg.Brightness.EnableExternal)
 	starts.Go(func() { audio = pulse.Start("") })
-	starts.Go(func() { bt, btErr = startBluetooth(s.system) })
-	starts.Go(func() { netSvc, stopNet, netErr = startNetworkService(s.system, networkVault) })
 	starts.Go(func() { media, mediaErr = startMedia(s.session, s.cfg.Media) })
 	starts.Go(func() { notifs = startNotifications(s.cfg.Notification, s.ctx.Clock) })
 	starts.Wait()
@@ -391,38 +387,22 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	s.ctx.Brightness = backlights
 	s.down.add(func() { _ = audio.Close() })
 	s.ctx.Pulse = audio
-	if btErr == nil {
-		s.down.add(func() { _ = bt.Close() })
-		s.ctx.Bluetooth = bt
-		// Every Rust bar warms all its dropdowns, so the bluetooth
-		// dropdown's pairing watcher runs whether or not a bluetooth
-		// module is placed: a request still reaches the user.
-		startBtPairingNotifier(bt, s.session)
-	} else {
-		log.Printf("bluetooth: %v", btErr)
-		s.lateStarts[bluetooth.BusName] = func() (func(*ModuleContext), func(), error) {
-			bt, err := startBluetooth(s.system)
-			if err != nil {
-				return nil, nil, err
-			}
-			return func(c *ModuleContext) {
-				c.Bluetooth = bt
-				startBtPairingNotifier(bt, s.session)
-			}, func() { _ = bt.Close() }, nil
+	s.lateStarts[bluetooth.BusName] = func(ctx context.Context) (func(*ModuleContext), func(), error) {
+		bt, err := startBluetooth(ctx, s.system)
+		if err != nil {
+			return nil, nil, err
 		}
+		return func(c *ModuleContext) {
+			c.Bluetooth = bt
+			startBtPairingNotifier(bt, s.session)
+		}, func() { _ = bt.Close() }, nil
 	}
-	if netErr == nil {
-		s.down.add(stopNet)
-		s.ctx.Networking = netSvc
-	} else {
-		log.Printf("network: %v", netErr)
-		s.lateStarts[networkmanager.BusName] = func() (func(*ModuleContext), func(), error) {
-			svc, stop, err := startNetworkService(s.system, networkVault)
-			if err != nil {
-				return nil, nil, err
-			}
-			return func(c *ModuleContext) { c.Networking = svc }, stop, nil
+	s.lateStarts[networkmanager.BusName] = func(ctx context.Context) (func(*ModuleContext), func(), error) {
+		svc, stop, err := startNetworkService(ctx, s.system, networkVault)
+		if err != nil {
+			return nil, nil, err
 		}
+		return func(c *ModuleContext) { c.Networking = svc }, stop, nil
 	}
 	if mediaErr == nil {
 		s.down.add(func() { _ = media.Close() })
@@ -1201,11 +1181,10 @@ func (w *barWindow) Close() {
 	w.gen.retire()
 }
 
-func startBluetooth(system *dbus.Conn) (*bluetooth.Service, error) {
-	if system == nil {
-		return nil, errors.New("no system bus")
-	}
-	return bluetooth.New(system, bluetooth.DefaultAgent)
+func startBluetooth(ctx context.Context, system *dbus.Conn) (*bluetooth.Service, error) {
+	ctx, cancel := context.WithTimeout(ctx, serviceStartTimeout)
+	defer cancel()
+	return bluetooth.New(ctx, system, bluetooth.DefaultAgent)
 }
 
 func startMedia(session *dbus.Conn, cfg config.MediaConfig) (*mpris.Service, error) {

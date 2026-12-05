@@ -73,7 +73,9 @@ func openBluetooth(dial func() (*dbus.Conn, error)) (btControl, error) {
 	if err != nil {
 		return nil, fmt.Errorf("connect to the system bus: %w", err)
 	}
-	svc, err := bluetooth.New(conn, bluetooth.OwnAgent)
+	ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+	defer cancel()
+	svc, err := bluetooth.New(ctx, conn, bluetooth.OwnAgent)
 	if err != nil {
 		return nil, errors.Join(err, conn.Close())
 	}

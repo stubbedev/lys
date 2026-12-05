@@ -56,6 +56,9 @@ type fakeNM struct {
 	// held, when set, holds ActivateConnection after it is recorded and
 	// before it answers, until the channel closes.
 	held chan struct{}
+	// gathered, when set, holds every GetSettings until gatherSettings'
+	// count of them is in flight at once.
+	gathered *gathering
 
 	// calls is the method calls in flight, which emit on conn and so must
 	// finish before it closes.
@@ -523,6 +526,12 @@ type fakeConnection struct {
 }
 
 func (c fakeConnection) GetSettings() (ConnectionDict, *dbus.Error) {
+	c.f.mu.Lock()
+	g := c.f.gathered
+	c.f.mu.Unlock()
+	if g != nil {
+		g.arrive()
+	}
 	d, ok := c.f.profile(c.path)
 	if !ok {
 		return nil, dbus.NewError("org.freedesktop.NetworkManager.Settings.InvalidConnection", []any{"gone"})
@@ -677,4 +686,36 @@ func TestStoppingNMLetsTheCallsInFlightFinishAndRefusesNewOnes(t *testing.T) {
 	if len(f.activations) != 1 {
 		t.Errorf("activations = %v; the refused call must not activate", f.activations)
 	}
+}
+
+// gathering holds calls until want of them are in flight together, or
+// the test ends.
+type gathering struct {
+	mu      sync.Mutex
+	want    int
+	arrived int
+	all     chan struct{}
+	ended   <-chan struct{}
+}
+
+func (g *gathering) arrive() {
+	g.mu.Lock()
+	g.arrived++
+	if g.arrived == g.want {
+		close(g.all)
+	}
+	g.mu.Unlock()
+	select {
+	case <-g.all:
+	case <-g.ended:
+	}
+}
+
+// gatherSettings holds every GetSettings until n are in flight at once.
+func (f *fakeNM) gatherSettings(n int) {
+	ended := make(chan struct{})
+	f.t.Cleanup(func() { close(ended) })
+	f.mu.Lock()
+	f.gathered = &gathering{want: n, all: make(chan struct{}), ended: ended}
+	f.mu.Unlock()
 }

@@ -2,7 +2,6 @@ package bar
 
 import (
 	"context"
-	"errors"
 
 	"github.com/stubbedev/lys/desktop/service/network"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -11,11 +10,8 @@ import (
 // startNetworkService brings up the NetworkManager service (the secret
 // agent, answering from vault first, VPNs, wifi) on the shell's system-bus
 // connection; stop ends its watchers.
-func startNetworkService(conn *dbus.Conn, vault network.Vault) (*network.Service, func(), error) {
-	if conn == nil {
-		return nil, nil, errors.New("no system bus")
-	}
-	ctx, cancel := context.WithCancel(context.Background())
+func startNetworkService(life context.Context, conn *dbus.Conn, vault network.Vault) (*network.Service, func(), error) {
+	ctx, cancel := context.WithCancel(life)
 	svc, err := network.Start(ctx, conn, vault)
 	if err != nil {
 		cancel()
