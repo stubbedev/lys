@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/desktop/appcli"
+	"github.com/stubbedev/lys/desktop/gcpolicy"
 
 	"github.com/stubbedev/lys/files/internal/files"
 )
@@ -25,7 +26,10 @@ Options:
   -V, --version  Print version
 `
 
-func main() { os.Exit(int(run(os.Args[1:], os.Stdout, os.Stderr, files.Run))) }
+func main() {
+	gcpolicy.Apply(gcpolicy.Application)
+	os.Exit(int(run(os.Args[1:], os.Stdout, os.Stderr, files.Run)))
+}
 
 func run(args []string, stdout, stderr io.Writer, show func(paths []string, service bool) error) appcli.Status {
 	cmd := appcli.New("lys-files", usage, stdout, stderr)

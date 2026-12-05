@@ -536,6 +536,22 @@
       "time"
     ]
   },
+  "desktop/gcpolicy": {
+    "external": [
+      "fmt",
+      "os",
+      "runtime/debug"
+    ],
+    "testExternal": [
+      "bytes",
+      "math",
+      "os/exec",
+      "runtime/metrics",
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
   "desktop/geo": {
     "external": [
       "errors",
@@ -3149,6 +3165,7 @@
   "files/cmd/lys-files": {
     "imports": [
       "desktop/appcli",
+      "desktop/gcpolicy",
       "files/internal/files"
     ],
     "external": [
@@ -6872,6 +6889,7 @@
   "login/cmd/lys-login": {
     "imports": [
       "desktop/config",
+      "desktop/gcpolicy",
       "desktop/shell/lockclient",
       "lib/uaccess",
       "lib/xdg",
@@ -9064,6 +9082,7 @@
   "settings/cmd/lys-settings": {
     "imports": [
       "desktop/appcli",
+      "desktop/gcpolicy",
       "desktop/settingspage",
       "settings/internal/settings"
     ],
@@ -9659,6 +9678,7 @@
   "shell/cmd/lys-shell": {
     "imports": [
       "desktop/config",
+      "desktop/gcpolicy",
       "desktop/i18n",
       "desktop/i18n/locales/shell",
       "desktop/icons",
@@ -13285,6 +13305,7 @@
   },
   "splash/cmd/lys-splash": {
     "imports": [
+      "desktop/gcpolicy",
       "desktop/splashframe",
       "lib/atomicfile",
       "lib/sdnotify",
@@ -15350,6 +15371,7 @@
   "viewer/cmd/lys-viewer": {
     "imports": [
       "desktop/appcli",
+      "desktop/gcpolicy",
       "viewer/internal/viewer"
     ],
     "external": [
@@ -15457,6 +15479,7 @@
   },
   "wm/cmd/lys-wm": {
     "imports": [
+      "desktop/gcpolicy",
       "lib/appearance",
       "lib/drm",
       "lib/fdnotify",
@@ -15507,7 +15530,6 @@
       "os/exec",
       "path/filepath",
       "runtime",
-      "runtime/debug",
       "runtime/pprof",
       "slices",
       "strconv",

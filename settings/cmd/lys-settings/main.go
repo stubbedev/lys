@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/desktop/appcli"
+	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/desktop/settingspage"
 
 	"github.com/stubbedev/lys/settings/internal/settings"
@@ -28,7 +29,10 @@ Options:
   -V, --version         Print version
 `
 
-func main() { os.Exit(int(run(os.Args[1:], os.Stdout, os.Stderr))) }
+func main() {
+	gcpolicy.Apply(gcpolicy.Application)
+	os.Exit(int(run(os.Args[1:], os.Stdout, os.Stderr)))
+}
 
 func run(args []string, stdout, stderr io.Writer) appcli.Status {
 	cmd := appcli.New("lys-settings", usage, stdout, stderr)

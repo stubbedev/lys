@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/desktop/logging"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
@@ -28,6 +29,7 @@ func shellCommand() *cli.Command {
 				return err
 			}
 			defer func() { _ = closer.Close() }()
+			gcpolicy.Apply(gcpolicy.Resident)
 			return runShell(os.Stderr, refreshingSchema(bar.Run))
 		},
 	}

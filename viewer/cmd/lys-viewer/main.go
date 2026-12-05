@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/desktop/appcli"
+	"github.com/stubbedev/lys/desktop/gcpolicy"
 
 	"github.com/stubbedev/lys/viewer/internal/viewer"
 )
@@ -25,7 +26,10 @@ Options:
   -V, --version  Print version
 `
 
-func main() { os.Exit(int(run(os.Args[1:], os.Stdout, os.Stderr, viewer.Run))) }
+func main() {
+	gcpolicy.Apply(gcpolicy.Application)
+	os.Exit(int(run(os.Args[1:], os.Stdout, os.Stderr, viewer.Run)))
+}
 
 func run(args []string, stdout, stderr io.Writer, show func([]string) error) appcli.Status {
 	cmd := appcli.New("lys-viewer", usage, stdout, stderr)

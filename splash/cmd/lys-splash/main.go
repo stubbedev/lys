@@ -24,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/sdnotify"
@@ -243,6 +244,7 @@ func runDaemon(argv []string, plymouthd bool) int {
 		return 0
 	}
 	lockMemoryFor(o.mode, unix.Mlockall, log)
+	gcpolicy.Apply(gcpolicy.Resident)
 	if err := serve(o, log); err != nil {
 		log.Error("the splash failed", "err", err)
 		return 1

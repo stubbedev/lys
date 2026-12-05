@@ -54,6 +54,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/desktop/shell/lockclient"
 	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -122,6 +123,7 @@ func main() {
 }
 
 func greet(args []string) int {
+	gcpolicy.Apply(gcpolicy.Resident)
 	opts, err := greeter.ParseOptions(greeter.UserDefaults(xdg.OS), args)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -198,6 +200,7 @@ func lockSession(args []string) int {
 		fmt.Fprintf(os.Stderr, "lys-login lock: unexpected argument %q\n", args[0])
 		return 2
 	}
+	gcpolicy.Apply(gcpolicy.Resident)
 	svc, err := config.Open()
 	if err != nil {
 		log.Printf("lock: config: %v", err)

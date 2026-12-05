@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -20,6 +21,7 @@ import (
 // runPortal is `lys-shell portal` / `lys-shell portal run`: the backend serves until SIGTERM or SIGINT, then clears
 // the live sessions and exits 0; a failure to start is exit 1.
 func runPortal(m *cli.Matches) error {
+	gcpolicy.Apply(gcpolicy.Resident)
 	fail := func(err error) error {
 		_, _ = fmt.Fprintf(m.Stderr(), "portal backend failed: %v\n", err)
 		return cli.ExitError{Code: 1}

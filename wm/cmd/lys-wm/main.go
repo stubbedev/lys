@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	rtdebug "runtime/debug"
 	"runtime/pprof"
 	"slices"
 	"strconv"
@@ -20,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/gcpolicy"
 	kdrm "github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/inter"
 	gtext "github.com/stubbedev/lys/lib/render"
@@ -448,11 +448,6 @@ type reloader struct {
 	configureInput func(session.InputConfig) error
 }
 
-const (
-	gcPercent       = 400
-	softMemoryLimit = 1 << 30
-)
-
 func (s *reloader) reload() func() error {
 	s.loading.Lock()
 	next, err := s.load(s.accent)
@@ -855,8 +850,7 @@ func run(args []string) (err error) {
 		listening += " and X display " + xDisplay
 	}
 	fmt.Fprintf(os.Stderr, "lys-wm: listening on %s with the %s backend\n", listening, kind)
-	rtdebug.SetGCPercent(gcPercent)
-	rtdebug.SetMemoryLimit(softMemoryLimit)
+	gcpolicy.Apply(gcpolicy.Compositor)
 	defer gpu.PinThread()()
 	restore, yield := compositorThread.raise(session.SystemBus(os.Getenv), l.Hand)
 	if err := gpu.CompileThrough(yield); err != nil {
