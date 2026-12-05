@@ -23,6 +23,7 @@ import (
 	"github.com/gen2brain/h265/heic"
 	"github.com/gen2brain/jxl"
 	"github.com/stubbedev/lys/lib/avif"
+	"github.com/stubbedev/lys/lib/parallel"
 	_ "golang.org/x/image/bmp"  // BMP decoder
 	_ "golang.org/x/image/tiff" // TIFF decoder
 	_ "golang.org/x/image/webp" // WebP decoder
@@ -79,11 +80,10 @@ const (
 )
 
 // What decoding a HEIF or JPEG XL picture holds besides its pixels: a
-// HEIF decoder's own heicFixedBytes, and jxlThreadBytes for each of the
-// jxlThreads goroutines a JPEG XL picture decodes on.
+// HEIF decoder's own heicFixedBytes, and jxlThreadBytes for each
+// goroutine a JPEG XL picture decodes on.
 const (
 	heicFixedBytes = 4 << 20
-	jxlThreads     = 4
 	jxlThreadBytes = 2 << 20
 )
 
@@ -91,14 +91,19 @@ const (
 // it, its MIME type and file extensions, the decoder lys reads it
 // through where its package's image.Decode registration does not show
 // it as lys does, and what decoding it allocates besides the raster: an
-// amount a pixel and a fixed one.
+// amount a pixel, a fixed one and one for each goroutine it decodes on.
 type format struct {
-	names      []string
-	mimeType   string
-	exts       []string
-	decode     func(io.Reader) (image.Image, error)
-	workBytes  int64
-	fixedBytes int64
+	names       []string
+	mimeType    string
+	exts        []string
+	decode      func(io.Reader) (image.Image, error)
+	workBytes   int64
+	fixedBytes  int64
+	threadBytes int64
+}
+
+func (f format) overheadBytes() int64 {
+	return f.fixedBytes + f.threadBytes*int64(parallel.Background())
 }
 
 // formats are the formats Open decodes (a PNG is "apng" where
@@ -120,12 +125,14 @@ var formats = []format{
 	{names: []string{"farbfeld"}, mimeType: "image/x-farbfeld", exts: []string{"ff", "farbfeld"}},
 	{
 		names: []string{"heic"}, mimeType: "image/heif", exts: []string{"heic", "heif", "hif"}, workBytes: 10, fixedBytes: heicFixedBytes,
-		decode: func(r io.Reader) (image.Image, error) { return heic.Decode(r, heic.Options{AutoRotate: true}) },
+		decode: func(r io.Reader) (image.Image, error) {
+			return heic.Decode(r, heic.Options{AutoRotate: true, Threads: parallel.Background()})
+		},
 	},
 	{
-		names: []string{"jxl"}, mimeType: "image/jxl", exts: []string{"jxl"}, workBytes: 38, fixedBytes: jxlThreads * jxlThreadBytes,
+		names: []string{"jxl"}, mimeType: "image/jxl", exts: []string{"jxl"}, workBytes: 38, threadBytes: jxlThreadBytes,
 		decode: func(r io.Reader) (image.Image, error) {
-			return jxl.Decode(r, jxl.Options{Level: 10, Threads: jxlThreads})
+			return jxl.Decode(r, jxl.Options{Level: 10, Threads: parallel.Background()})
 		},
 	},
 	{names: []string{formatAVIF}, mimeType: typeAVIF, exts: []string{"avif"}},

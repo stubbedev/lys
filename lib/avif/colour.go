@@ -3,11 +3,9 @@ package avif
 import (
 	"encoding/binary"
 	"image"
-	"runtime"
-	"sync"
-	"sync/atomic"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/parallel"
 )
 
 // layout is how a picture's chroma is sampled.
@@ -336,7 +334,7 @@ const bandRows = 64
 // and 12 bits. An alpha plane has the picture's size and depth.
 // Premultiplied colour is held to its alpha, which a lossy coding may
 // leave it above and image.RGBA does not allow. Bands of rows convert
-// on as many goroutines as GOMAXPROCS allows; each row reads only the
+// on as many goroutines as parallel.Background allows; each row reads only the
 // planes, so the result is the same however they split.
 func toImage(p *planes, alpha *plane, premultiplied bool, sig signal) (image.Image, error) {
 	r, err := newReformat(p.depth, p.layout, sig)
@@ -363,30 +361,24 @@ func toImage(p *planes, alpha *plane, premultiplied bool, sig signal) (image.Ima
 		img, pix, bpp = m, m.Pix, 8
 	}
 	bands := (p.height + bandRows - 1) / bandRows
-	workers := min(runtime.GOMAXPROCS(0), bands)
-	var next atomic.Int64
-	var wg sync.WaitGroup
-	for range workers {
-		wg.Go(func() {
-			b := newRowBuffers(p)
-			for band := int(next.Add(1) - 1); band < bands; band = int(next.Add(1) - 1) {
-				for y := band * bandRows; y < min((band+1)*bandRows, p.height); y++ {
-					r.rgbRow(p, y, b)
-					row := pix[y*bpp*p.width : (y+1)*bpp*p.width]
-					var a []uint16
-					if alpha != nil {
-						a = alpha.pix[y*alpha.stride : y*alpha.stride+p.width]
-					}
-					if bpp == 4 {
-						store8(row, b, a, premultiplied)
-					} else {
-						store16(row, b, a, premultiplied, p.depth)
-					}
+	parallel.Each(bands, func() func(int) {
+		b := newRowBuffers(p)
+		return func(band int) {
+			for y := band * bandRows; y < min((band+1)*bandRows, p.height); y++ {
+				r.rgbRow(p, y, b)
+				row := pix[y*bpp*p.width : (y+1)*bpp*p.width]
+				var a []uint16
+				if alpha != nil {
+					a = alpha.pix[y*alpha.stride : y*alpha.stride+p.width]
+				}
+				if bpp == 4 {
+					store8(row, b, a, premultiplied)
+				} else {
+					store16(row, b, a, premultiplied, p.depth)
 				}
 			}
-		})
-	}
-	wg.Wait()
+		}
+	})
 	return img, nil
 }
 

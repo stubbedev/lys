@@ -10,9 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"math/bits"
-	"runtime"
 	"sync"
 
+	"github.com/stubbedev/lys/lib/parallel"
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/cdf"
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/levels"
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/obu"
@@ -22,7 +22,7 @@ import (
 // Settings mirror the Dav1dSettings a caller chooses. FrameSizeLimit is
 // the largest frame area, in pixels, the decoder takes; 0 is
 // DefaultFrameSizeLimit. Threads is the most goroutines a frame decodes
-// on, 0 for GOMAXPROCS; with 1 everything runs on the calling goroutine.
+// on, the caller's included, 0 for parallel.Background; with 1 everything runs on the calling goroutine.
 type Settings struct {
 	OperatingPoint int
 	AllLayers      bool
@@ -462,7 +462,7 @@ func submitFrame[P levels.Pixel](d *Decoder) error {
 	f.dsp = &st.dsp
 	f.threads = d.settings.Threads
 	if f.threads <= 0 {
-		f.threads = runtime.GOMAXPROCS(0)
+		f.threads = parallel.Background()
 	}
 	bpc := seq.BitDepth()
 

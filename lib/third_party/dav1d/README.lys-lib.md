@@ -62,7 +62,7 @@ The default CDFs (`cdf.c`), the quantizer matrices (`qm.c`, after
 - `Settings.FrameSizeLimit` of 0 is 16384x16384 pixels (libavif's default
   image size limit) instead of dav1d's no limit, so no stream can make the
   decoder allocate without bound.
-- Threading (`Settings.Threads`, 0 for GOMAXPROCS): with three or more,
+- Threading (`Settings.Threads`, 0 for lys-lib's `parallel.Background`, one fewer than GOMAXPROCS): with three or more,
   the tile columns of a superblock row decode on up to Threads-1
   goroutines, each with its own task context, and with two or more each
   row's deblocking, CDEF, superres and loop restoration

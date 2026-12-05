@@ -768,6 +768,7 @@
       "lib/avif",
       "lib/exif",
       "lib/intconv",
+      "lib/parallel",
       "lib/render"
     ],
     "external": [
@@ -807,6 +808,7 @@
       "path/filepath",
       "reflect",
       "runtime",
+      "runtime/metrics",
       "strings",
       "testing"
     ]
@@ -3369,6 +3371,7 @@
   "lib/avif": {
     "imports": [
       "lib/intconv",
+      "lib/parallel",
       "lib/third_party/dav1d"
     ],
     "external": [
@@ -3378,10 +3381,7 @@
       "image",
       "image/color",
       "math",
-      "runtime",
       "slices",
-      "sync",
-      "sync/atomic",
       "time"
     ],
     "testExternal": [
@@ -3392,6 +3392,8 @@
       "io",
       "os",
       "path/filepath",
+      "runtime",
+      "runtime/metrics",
       "strings",
       "testing"
     ]
@@ -4858,6 +4860,19 @@
       "testing"
     ]
   },
+  "lib/parallel": {
+    "external": [
+      "runtime",
+      "sync",
+      "sync/atomic"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/peercred": {
     "imports": [
       "lib/intconv"
@@ -5569,6 +5584,7 @@
   },
   "lib/third_party/dav1d/internal/decode": {
     "imports": [
+      "lib/parallel",
       "lib/third_party/dav1d/internal/cdef",
       "lib/third_party/dav1d/internal/cdf",
       "lib/third_party/dav1d/internal/filmgrain",
@@ -5587,7 +5603,6 @@
       "errors",
       "fmt",
       "math/bits",
-      "runtime",
       "sync"
     ],
     "testImports": [

@@ -4,12 +4,10 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"runtime"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/parallel"
 	"github.com/stubbedev/lys/lib/third_party/dav1d"
 )
 
@@ -238,16 +236,9 @@ func (s source) decode(what string) (planes, signal, func(), error) {
 	out := newPlanes(s.width, s.height, s.cfg.depth(), s.cfg.layout())
 	sigs := make([]signal, len(s.tiles))
 	errs := make([]error, len(s.tiles))
-	var next atomic.Int64
-	var wg sync.WaitGroup
-	for range min(runtime.GOMAXPROCS(0), len(s.tiles)) {
-		wg.Go(func() {
-			for i := int(next.Add(1) - 1); i < len(s.tiles); i = int(next.Add(1) - 1) {
-				sigs[i], errs[i] = s.decodeTile(&out, i)
-			}
-		})
-	}
-	wg.Wait()
+	parallel.Each(len(s.tiles), func() func(int) {
+		return func(i int) { sigs[i], errs[i] = s.decodeTile(&out, i) }
+	})
 	for i, err := range errs {
 		if err == nil && sigs[i] != sigs[0] {
 			err = malformed("coded as %+v, tile %d as %+v", sigs[i], s.tiles[0].id, sigs[0])
@@ -260,7 +251,7 @@ func (s source) decode(what string) (planes, signal, func(), error) {
 }
 
 // decodeTile decodes tile i of a grid into its place in out. Tiles
-// decode on as many goroutines as GOMAXPROCS allows; each writes only
+// decode on as many goroutines as parallel.Background allows; each writes only
 // its own part of out, a subsampled grid's tiles being of even size.
 func (s source) decodeTile(out *planes, i int) (signal, error) {
 	t := s.tiles[i]

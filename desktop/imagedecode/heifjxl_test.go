@@ -152,7 +152,7 @@ func TestDecodeBytesCoversHEIFAndJPEGXL(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if est < got || est > 3*got+f.fixedBytes {
+		if est < got || est > 3*got+f.overheadBytes() {
 			t.Errorf("%s: estimated %d bytes, the decode allocated %d", name, est, got)
 		}
 	}

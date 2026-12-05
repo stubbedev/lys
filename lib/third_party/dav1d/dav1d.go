@@ -27,7 +27,8 @@ const (
 // FrameSizeLimit is the most pixels a frame (after superres) may have,
 // checked before anything is allocated for it. A FrameSizeLimit of 0 is
 // DefaultFrameSizeLimit. Threads is the most goroutines a frame decodes on,
-// as Dav1dSettings.n_threads: 0 is GOMAXPROCS, and 1 decodes on the calling
+// the caller's included, as Dav1dSettings.n_threads: 0 is
+// parallel.Background, leaving a processor to a frame loop, and 1 decodes on the calling
 // goroutine alone. Tile columns decode in parallel, and each superblock
 // row's in-loop filters run while the next rows decode; the output does not
 // depend on Threads. The zero value is libavif's default.

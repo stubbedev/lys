@@ -54,7 +54,7 @@ func measure(r io.ReadSeeker) (string, int64, error) {
 	cfg, name, err := image.DecodeConfig(br)
 	if err == nil {
 		f, err := formatNamed(name)
-		return f.mimeType, int64(cfg.Width)*int64(cfg.Height)*(bytesPerPixel(cfg.ColorModel)+f.workBytes) + f.fixedBytes, err
+		return f.mimeType, int64(cfg.Width)*int64(cfg.Height)*(bytesPerPixel(cfg.ColorModel)+f.workBytes) + f.overheadBytes(), err
 	}
 	if _, seekErr := r.Seek(0, io.SeekStart); seekErr != nil {
 		return "", 0, errors.Join(err, seekErr)
