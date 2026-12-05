@@ -796,6 +796,18 @@ commit to it fails with `EBUSY` (#436).
   `-listenfd`, `-displayfd` for readiness, a socketpair as `-wm`, and another
   as `WAYLAND_SOCKET`. After a crash the sockets stay with lys-wm and the next
   connection restarts it.
+- Xwayland is on demand at the other end too, and ending it never takes a
+  connected client with it: X clients that hold no window (PipeWire's X11
+  bell, `xprop -spy`) die with their server as surely as windowed ones.
+  Every `xwayland.IdleGrace` (10 seconds) lys-wm lists the connected clients
+  through X-Resource 1.2 (`QueryClientIds` with `LocalClientPID`), leaving out
+  the server's own and the window manager's connection. When two checks in a
+  row find none, the second one under a server grab, so no client completes
+  its setup in between, lys-wm kills Xwayland and watches the sockets again;
+  connections waiting in the listening sockets stay there for the next
+  Xwayland. X-Resource has no events, so lys-wm polls only while Xwayland
+  runs. A client's windows are those whose ids carry its resource-id base,
+  which names it by `WM_CLASS` where the upgrade refuses.
 - The window manager is an X client (`jezek/xgb`) on the `-wm` socket. X
   requests block while Xwayland makes Wayland roundtrips to lys-wm, so it runs
   on its own goroutine and reaches state only through the loop.
@@ -941,7 +953,12 @@ none of this runs. [Upgrade](./guide/upgrade) is the user guide.
 - What cannot be rebuilt is retired with an event any compositor may send
   (popup dismissed, head closed, source cancelled, capture failed). What cannot
   be retired refuses the upgrade up front, naming client and reason: a session
-  lock, a sandbox listener, an exported window, Xwayland unless `--drop-x11`.
+  lock, a sandbox listener, an exported window, a connected X11 client unless
+  `--drop-x11`. An Xwayland no client is connected to is stopped before the
+  session quiesces, the same way the idle check stops it, and only its
+  listening sockets move to the new process. When the session is written out
+  lys-wm checks again: an X client that connected meanwhile started a new
+  Xwayland, and the upgrade is refused rather than lose it.
 - **Following the system**: the display manager session starts with
   `--holder`, and the NixOS and home-manager modules add
   `lys-wm-upgrade.service` to `lys-wm-session.target`. It runs

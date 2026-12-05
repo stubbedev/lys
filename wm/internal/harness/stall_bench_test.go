@@ -59,7 +59,7 @@ func BenchmarkStallDragPublish(b *testing.B) {
 
 func BenchmarkStallXRequest(b *testing.B) {
 	testenv.Require(b, xwayland.Path(os.Getenv))
-	h := start(b, setup{open: softBackend, configure: flat, xwayland: func(error) {}}, benchMode)
+	h := start(b, setup{open: softBackend, configure: flat, xwayland: func(error) {}, xIdle: defaultXIdleGrace}, benchMode)
 	conn, err := net.DialTimeout("unix", h.xSocket(), testenv.HangLimit)
 	if err != nil {
 		b.Fatal(err)

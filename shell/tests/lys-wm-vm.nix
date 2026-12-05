@@ -272,10 +272,7 @@ in
       "input"
     ];
 
-    services.pipewire = {
-      enable = true;
-      extraConfig.pipewire."90-no-x11-bell"."context.properties"."module.x11.bell" = false;
-    };
+    services.pipewire.enable = true;
 
     security.auditd.enable = true;
     security.audit.enable = true;
@@ -872,23 +869,29 @@ in
             raise Exception("a notice shows after the handover")
         shot("19-switched-to-the-next-generation")
 
-        virtual = json.loads(run("lys-wmctl output create 640x480"))["name"]
+        dispatch("exec ${pkgs.xterm}/bin/xterm")
+        wait("the X11 window to open", lambda: any("xterm" in w["app_id"].lower() for w in windows()), tries=60)
+        [xterm] = [w["pid"] for w in windows() if "xterm" in w["app_id"].lower()]
         code, out = machine.execute(switch.format("lys-shell") + " 2>&1")
         print(out)
         wait("the refused upgrade to fail its unit", lambda: upgrade_unit() == "failed", tries=30)
         def refusal():
-            return run("journalctl --user -u lys-wm-upgrade.service -o cat --no-pager")
+            return machine.succeed("journalctl -b -o cat --no-pager -t lys-wmctl")
+        named = f"refused, nothing changed: the X11 client XTerm (pid {xterm}) with a window is connected and cannot be kept; quit it and repeat, or repeat with --drop-x11"
         try:
-            wait("the upgrade unit's journal to say why the handover was refused", lambda: f"virtual output {virtual} cannot move to another binary" in refusal(), tries=30)
+            wait("lys-wmctl's journal to name the X11 window that refused the handover", lambda: named in refusal(), tries=30)
         except Exception as e:
             raise Exception(f"{e}:\n{refusal()}") from e
         agree("${nextWM}", "${nextShell}", "the refused switch back")
+        machine.succeed(f"kill -0 {xterm}")
         wait("the notice of the refused upgrade", notice_shown, tries=30)
         shot("20-refused-upgrade-notice")
-        run(f"lys-wmctl output remove {virtual}")
+        machine.succeed(f"kill {xterm}")
+        wait("the X11 window to close", lambda: layout() == before, tries=30)
 
         run("systemctl --user restart lys-wm-upgrade.service")
         agree("${packages.lys-wm}", "${packages.lys-shell}", "the retried upgrade once nothing refuses it")
+        machine.fail("pgrep -x -u ${user} Xwayland")
         survived(before, "the retried upgrade")
         if upgrade_unit() != "active":
             raise Exception(f"the upgrade unit is {upgrade_unit()} after the retried handover")

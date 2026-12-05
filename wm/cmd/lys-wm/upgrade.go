@@ -97,14 +97,18 @@ func preflight(spawner *spawn.Spawner, binary, configPath, runtime string) (pref
 	return info, nil
 }
 
-func (u *upgrader) refusal(binary string, info preflightInfo) error {
+func refusal(binary string, info preflightInfo) error {
 	if info.Format != handover.Format {
 		return fmt.Errorf("%s hands over in format %d, this lys-wm in format %d; log out to move between them", binary, info.Format, handover.Format)
 	}
 	if info.Config != "" {
 		return fmt.Errorf("%s rejects the config: %s", binary, info.Config)
 	}
-	why := u.comp.UpgradeBlockers(u.dropX11)
+	return nil
+}
+
+func (u *upgrader) blockers(x11 string) error {
+	why := u.comp.UpgradeBlockers()
 	if u.opened.native != nil && u.opened.native.paused() {
 		why = append(why, "this session is not on the active VT")
 	}
@@ -115,8 +119,8 @@ func (u *upgrader) refusal(binary string, info preflightInfo) error {
 		}
 		why = append(why, fmt.Sprintf("the client of pid %d cannot be kept: %s", k.PID, k.Reason))
 	}
-	if u.xw != nil && u.xw.Running() && !u.dropX11 {
-		why = append(why, "Xwayland is running and cannot be kept; quit the X11 programs and repeat with --drop-x11, which ends Xwayland and every X11 client")
+	if x11 != "" {
+		why = append(why, x11)
 	}
 	if len(why) > 0 {
 		return errors.New("refused, nothing changed: " + strings.Join(why, "; "))
@@ -124,8 +128,76 @@ func (u *upgrader) refusal(binary string, info preflightInfo) error {
 	return nil
 }
 
+func (u *upgrader) stopIdleX11(then func(x11 string) error) error {
+	if u.dropX11 || u.xw == nil {
+		return then("")
+	}
+	return u.xw.StopIdle(func(clients []xwayland.Client, err error) error {
+		return then(x11Refusal(clients, err, processName))
+	})
+}
+
+func x11Refusal(clients []xwayland.Client, err error, process func(int32) string) string {
+	const flag = "repeat with --drop-x11, which ends Xwayland and every X11 client"
+	if err != nil {
+		return err.Error() + "; repeat in a moment, or " + flag
+	}
+	if len(clients) == 0 {
+		return ""
+	}
+	names := make([]string, len(clients))
+	for i, c := range clients {
+		names[i] = describeX11(c, process)
+	}
+	what := "the X11 client " + names[0] + " is connected and cannot be kept; quit it"
+	if len(names) > 1 {
+		what = "the X11 clients " + strings.Join(names, ", ") + " are connected and cannot be kept; quit them"
+	}
+	return what + " and repeat, or " + flag
+}
+
+func describeX11(c xwayland.Client, process func(int32) string) string {
+	pid := "of unknown pid"
+	if c.Pid > 0 {
+		pid = "of pid " + strconv.Itoa(int(c.Pid))
+	}
+	if !c.Window {
+		if c.Pid <= 0 {
+			return pid + " without a window"
+		}
+		return process(c.Pid) + " without a window"
+	}
+	name := c.Class.Class
+	if name == "" {
+		name = c.Class.Instance
+	}
+	if name == "" && c.Title != "" {
+		name = strconv.Quote(c.Title)
+	}
+	switch {
+	case name == "":
+		return pid + " with an unnamed window"
+	case c.Pid > 0:
+		return name + " (pid " + strconv.Itoa(int(c.Pid)) + ") with a window"
+	}
+	return name + " with a window"
+}
+
+func processName(pid int32) string {
+	comm, err := os.ReadFile("/proc/" + strconv.Itoa(int(pid)) + "/comm")
+	if err != nil {
+		return fmt.Sprintf("of pid %d (%v)", pid, err)
+	}
+	name := strings.TrimSpace(string(comm))
+	exe, err := os.Readlink("/proc/" + strconv.Itoa(int(pid)) + "/exe")
+	if err != nil {
+		return fmt.Sprintf("%s (pid %d, executable unknown: %v)", name, pid, err)
+	}
+	return fmt.Sprintf("%s (pid %d, %s)", name, pid, exe)
+}
+
 func (u *upgrader) skipClient(c *server.Client) bool {
-	return u.dropX11 && u.xw != nil && u.xw.IsClient(c)
+	return u.xw != nil && u.xw.IsClient(c)
 }
 
 func (u *upgrader) start(req ipc.UpgradeRequest, conn *os.File, done func(ipc.UpgradeResult, error)) {
@@ -163,14 +235,20 @@ func (u *upgrader) start(req ipc.UpgradeRequest, conn *os.File, done func(ipc.Up
 		info, err := preflight(u.spawner, binary, u.path, u.runtime)
 		u.loop.Hand("the upgrade preflight of "+binary, func() error {
 			if err == nil {
-				err = u.refusal(binary, info)
+				err = refusal(binary, info)
 			}
 			if err != nil {
 				finish(err)
 				return nil
 			}
-			u.quiesce(binary, conn, finish)
-			return nil
+			return u.stopIdleX11(func(x11 string) error {
+				if err := u.blockers(x11); err != nil {
+					finish(err)
+					return nil
+				}
+				u.quiesce(binary, conn, finish)
+				return nil
+			})
 		})
 	}()
 }
@@ -288,6 +366,9 @@ func quiet(comp quiescent, devices []displayDevice) (string, error) {
 }
 
 func (u *upgrader) state(conn *os.File, t *handover.FDs) (*handoverState, error) {
+	if !u.dropX11 && u.xw != nil && u.xw.Pid() != 0 {
+		return nil, errors.New("refused, nothing changed: an X11 client started Xwayland again while the upgrade was under way; repeat to have it named")
+	}
 	cs, err := u.comp.HandoverState(t, u.skipClient)
 	if err != nil {
 		return nil, err

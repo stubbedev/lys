@@ -225,12 +225,5 @@ func Adopt(l *loop.Loop, d *server.Display, opts Options, st SocketState, t *han
 			return nil, err
 		}
 	}
-	s := &Server{loop: l, display: d, opts: opts, socks: socks}
-	if s.shell, err = newShell(d, s.IsClient, s.associated, s.dissociated); err != nil {
-		return nil, errors.Join(err, socks.close())
-	}
-	if err := s.arm(); err != nil {
-		return nil, errors.Join(err, s.Close())
-	}
-	return s, nil
+	return serve(l, d, opts, socks)
 }

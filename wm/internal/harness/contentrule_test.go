@@ -46,7 +46,7 @@ func TestAContentRuleMakesAnUntaggedXGameAGame(t *testing.T) {
 		b.EnableAdaptiveSync()
 		return b, nil
 	}
-	h := start(t, setup{open: open, traced: true, xwayland: func(err error) { t.Errorf("xwayland reported: %v", err) }, configure: func(cfg *compositor.Config) {
+	h := start(t, setup{open: open, traced: true, xwayland: func(err error) { t.Errorf("xwayland reported: %v", err) }, xIdle: defaultXIdleGrace, configure: func(cfg *compositor.Config) {
 		cfg.Decor.BorderWidth = 2
 		cfg.Outputs.Fallback.VRR = compositor.VRRFullscreen
 		cfg.Rules = []wm.Rule{contentRule(`^XGame$`, "", wm.ContentGame), contentRule(`^XGame$`, `^menu$`, wm.ContentNone)}

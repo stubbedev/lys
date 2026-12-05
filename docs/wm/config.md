@@ -1034,7 +1034,9 @@ are up. Reloads change neither key. Failures are logged.
 | `enabled` | `false`: no X sockets, `DISPLAY` unset | `true` |
 | `zero_scaling` | X programs see outputs at physical resolution, scale 1 (sharp, small on scaled outputs). `false`: X windows are stretched (right size, blurry) | `true` |
 
-Xwayland starts on the first X client. Both keys are read at startup only.
+Xwayland starts on the first X client and stops once no X client, with a
+window or without, has been connected for 10 to 20 seconds; the next X client
+starts it again. Both keys are read at startup only.
 
 ## tearing
 

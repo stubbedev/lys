@@ -158,6 +158,7 @@ type wm struct {
 	root       xproto.Window
 	sel        xproto.Window
 	atoms      atoms
+	ids        idSpace
 	windows    map[xproto.Window]*Window
 	shell      *Shell
 	listener   Listener
@@ -500,9 +501,12 @@ func (m *wm) window(id xproto.Window) *Window {
 	return w
 }
 
-func (m *wm) created(id xproto.Window, rect image.Rectangle, override bool) error {
+func (m *wm) created(id xproto.Window, rect image.Rectangle, override bool, raw rawProps) error {
 	w := m.window(id)
 	w.rect, w.override = rect, override
+	if raw != nil {
+		m.setProps(w, raw)
+	}
 	return nil
 }
 

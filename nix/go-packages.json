@@ -18391,6 +18391,25 @@
       "testing"
     ]
   },
+  "wm/internal/xres": {
+    "imports": [
+      "wm/third_party/xgb",
+      "wm/third_party/xgb/xproto"
+    ],
+    "external": [
+      "errors",
+      "fmt"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "encoding/binary",
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
   "wm/internal/xsync": {
     "imports": [
       "wm/third_party/xgb",
@@ -18412,6 +18431,7 @@
       "wm/internal/spawn",
       "wm/internal/surface",
       "wm/internal/wire",
+      "wm/internal/xres",
       "wm/internal/xsync",
       "wm/third_party/xgb",
       "wm/third_party/xgb/composite",

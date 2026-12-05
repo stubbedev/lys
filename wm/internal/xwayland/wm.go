@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/wm/internal/wire"
+	"github.com/stubbedev/lys/wm/internal/xres"
 	"github.com/stubbedev/lys/wm/internal/xsync"
 	"github.com/stubbedev/lys/wm/third_party/xgb"
 	"github.com/stubbedev/lys/wm/third_party/xgb/composite"
@@ -200,6 +201,7 @@ type xconn struct {
 	check  xproto.Window
 	sel    xproto.Window
 	proxy  xproto.Window
+	ids    idSpace
 	post   func(func(*wm) error)
 	report func(error)
 }
@@ -231,8 +233,13 @@ func (c *xconn) own() error {
 	if err := xsync.Init(x); err != nil {
 		return err
 	}
-	screen := xproto.Setup(x).DefaultScreen(x)
+	if err := xres.Init(x); err != nil {
+		return err
+	}
+	setup := xproto.Setup(x)
+	screen := setup.DefaultScreen(x)
 	c.root = screen.Root
+	c.ids = idSpace{base: setup.ResourceIdBase, mask: setup.ResourceIdMask}
 	var err error
 	interned, err := intern(x, atomNames[:])
 	if err != nil {
@@ -322,7 +329,11 @@ func (c *xconn) handle(ev xgb.Event) {
 	case xproto.CreateNotifyEvent:
 		xproto.ChangeWindowAttributes(c.x, e.Window, xproto.CwEventMask, []uint32{xproto.EventMaskPropertyChange})
 		rect := rectOf(e.X, e.Y, e.Width, e.Height)
-		c.post(func(m *wm) error { return m.created(e.Window, rect, e.OverrideRedirect) })
+		var raw rawProps
+		if c.ids.foreign(e.Window) {
+			raw, _ = c.props(e.Window)
+		}
+		c.post(func(m *wm) error { return m.created(e.Window, rect, e.OverrideRedirect, raw) })
 	case xproto.DestroyNotifyEvent:
 		c.post(func(m *wm) error { return m.destroyed(e.Window) })
 	case xproto.MapRequestEvent:

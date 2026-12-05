@@ -32,6 +32,14 @@ lys-wm. Your windows and clients stay. lys-shell, through
 upgrade is refused, a red notice on every output says why, and the shell stays
 on the build that matches the running compositor.
 
+The module also turns off PipeWire's X11 bell
+(`services.pipewire.extraConfig.pipewire."90-lys-no-x11-bell"`, setting
+`module.x11.bell = false`). With the bell on, PipeWire connects to the X
+display at login, which starts Xwayland in every session and keeps it running
+for good, so no automatic upgrade could end it. Set
+`services.pipewire.extraConfig.pipewire."90-lys-no-x11-bell" = { };` to keep
+the bell; the upgrade then names PipeWire as the client that refuses it.
+
 Set `programs.foot.enable = false` to leave out `foot`. lys-shell, which the
 portal config prefers, is not included. GPU drivers come from
 `/run/opengl-driver`.
@@ -42,7 +50,9 @@ Import `lys.homeModules.lys-wm` and set
 `programs.lys-wm.enable = true` (same `package` option). It installs lys-wm
 and `foot`, links `lys-wm-session.target` into `~/.config/systemd/user`, and
 adds `lys-wm-upgrade.service`, which moves a running session to the lys-wm
-of each new generation as on NixOS.
+of each new generation as on NixOS. It turns off PipeWire's X11 bell for the
+same reason as on NixOS, with
+`~/.config/pipewire/pipewire.conf.d/90-lys-no-x11-bell.conf`.
 The display manager, portals, login limits and GPU drivers stay the host's:
 point the display manager at `lys-wm --systemd --holder` yourself.
 

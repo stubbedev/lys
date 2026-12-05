@@ -48,24 +48,13 @@ type adoption struct {
 	shown      map[*output.Output]bool
 }
 
-func (c *Compositor) UpgradeBlockers(dropX11 bool) []string {
+func (c *Compositor) UpgradeBlockers() []string {
 	var out []string
 	if c.shell.Locked() {
 		out = append(out, "the session is locked; unlock it first")
 	}
 	if c.interaction != nil || c.data.Dragging() {
 		out = append(out, "a drag is in progress; let go of it first")
-	}
-	if dropX11 {
-		return out
-	}
-	for _, w := range c.windows {
-		if _, isXdg := w.top.(xdgToplevel); !isXdg {
-			out = append(out, fmt.Sprintf("the X11 window %q cannot be kept", w.top.Title()))
-		}
-	}
-	if len(c.unmanaged) > 0 {
-		out = append(out, "an X11 override-redirect window is open and cannot be kept")
 	}
 	return out
 }

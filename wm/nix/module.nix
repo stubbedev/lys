@@ -1,5 +1,9 @@
 {self, ...}: let
   sessionTarget = "lys-wm-session.target";
+  noX11Bell = {
+    name = "90-lys-no-x11-bell";
+    config."context.properties"."module.x11.bell" = false;
+  };
 
   upgrade = {
     lib,
@@ -81,6 +85,7 @@ in {
           }
         ];
         services.displayManager.sessionPackages = [cfg.package];
+        services.pipewire.extraConfig.pipewire.${noX11Bell.name} = lib.mkDefault noX11Bell.config;
         xdg.portal.configPackages = lib.mkDefault [cfg.package];
         systemd.user.services.lys-wm-upgrade = let
           unit = upgrade {inherit lib pkgs cfg;};
@@ -201,6 +206,7 @@ in {
         fi
       '');
       programs.foot.enable = lib.mkDefault true;
+      xdg.configFile."pipewire/pipewire.conf.d/${noX11Bell.name}.conf".text = builtins.toJSON noX11Bell.config;
       xdg.configFile."systemd/user/${sessionTarget}".source = "${cfg.package}/share/systemd/user/${sessionTarget}";
       systemd.user.services.lys-wm-upgrade = let
         unit = upgrade {inherit lib pkgs cfg;};

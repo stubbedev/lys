@@ -55,6 +55,8 @@ in {
     mako = launch "mako" "${pkgs.mako}/bin/mako";
     notify = launch "notify" "${pkgs.libnotify}/bin/notify-send upgrade hello";
     xterm = launch "xterm" "${pkgs.xterm}/bin/xterm";
+    bell = launch "bell" "${pkgs.xprop}/bin/xprop -root -spy";
+    probe = launch "probe" "${pkgs.xprop}/bin/xprop -root _NET_SUPPORTED";
   };
   scripts = [./upgrade.py];
 }

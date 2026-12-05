@@ -25,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/spawn"
 	"github.com/stubbedev/lys/wm/internal/surface"
+	"github.com/stubbedev/lys/wm/internal/xres"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
 
@@ -48,6 +49,7 @@ type Options struct {
 	Listener        Listener
 	FirstDisplay    int
 	TransferTimeout time.Duration
+	IdleGrace       time.Duration
 	Spawner         *spawn.Spawner
 }
 
@@ -58,24 +60,33 @@ type Server struct {
 	socks   *sockets
 	watch   []*loop.Source
 	shell   *Shell
+	idle    *loop.Timer
 	proc    *process
+	ending  *process
 	closed  bool
 }
 
 type process struct {
-	child  *spawn.Process
-	client *server.Client
-	wm     *wm
-	notify int
-	ready  *loop.Source
-	line   []byte
-	up     bool
-	failed error
+	child    *spawn.Process
+	client   *server.Client
+	wm       *wm
+	notify   int
+	ready    *loop.Source
+	line     []byte
+	up       bool
+	idle     bool
+	checks   int
+	grabs    int
+	stopping bool
+	exited   bool
+	gone     bool
+	stopped  []func() error
+	failed   error
 }
 
 func (o Options) resolved() (Options, error) {
-	if o.Listener == nil || o.Report == nil || o.TransferTimeout <= 0 || o.Spawner == nil {
-		return Options{}, errors.New("xwayland: Options.Listener, Options.Report, Options.TransferTimeout and Options.Spawner are required")
+	if o.Listener == nil || o.Report == nil || o.TransferTimeout <= 0 || o.IdleGrace <= 0 || o.Spawner == nil {
+		return Options{}, errors.New("xwayland: Options.Listener, Options.Report, Options.TransferTimeout, Options.IdleGrace and Options.Spawner are required")
 	}
 	binary, err := exec.LookPath(o.Binary)
 	if err != nil {
@@ -94,12 +105,24 @@ func Listen(l *loop.Loop, d *server.Display, opts Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{loop: l, display: d, opts: opts, socks: socks}
+	s, err := serve(l, d, opts, socks)
+	if err != nil {
+		return nil, err
+	}
 	if len(skipped) > 0 {
 		opts.Report(fmt.Errorf("xwayland: took %s, passing over displays a dead X server left behind: %w", s.Display(), errors.Join(skipped...)))
 	}
+	return s, nil
+}
+
+func serve(l *loop.Loop, d *server.Display, opts Options, socks *sockets) (*Server, error) {
+	s := &Server{loop: l, display: d, opts: opts, socks: socks}
+	var err error
 	if s.shell, err = newShell(d, s.IsClient, s.associated, s.dissociated); err != nil {
 		return nil, errors.Join(err, socks.close())
+	}
+	if s.idle, err = l.AddTimer(s.check); err != nil {
+		return nil, errors.Join(err, s.shell.close(), socks.close())
 	}
 	if err := s.arm(); err != nil {
 		return nil, errors.Join(err, s.Close())
@@ -120,6 +143,133 @@ func (s *Server) Pid() int {
 
 func (s *Server) Running() bool {
 	return s.proc != nil && s.proc.up
+}
+
+func (s *Server) Idle() (checks int, idle bool) {
+	if s.proc == nil {
+		return 0, false
+	}
+	return s.proc.checks, s.proc.idle
+}
+
+func (s *Server) StopIdle(done func([]Client, error) error) error {
+	if e := s.ending; e != nil {
+		e.stopped = append(e.stopped, func() error { return s.StopIdle(done) })
+		return nil
+	}
+	p := s.proc
+	switch {
+	case p == nil:
+		return done(nil, nil)
+	case p.wm == nil:
+		return done(nil, fmt.Errorf("xwayland: Xwayland on %s (pid %d) is starting, so the X11 clients it serves are not known yet", s.Display(), p.child.Pid))
+	}
+	s.query(p, true, func(clients []Client, err error) error {
+		if s.proc != p || p.stopping {
+			return s.StopIdle(done)
+		}
+		if err == nil && len(clients) == 0 {
+			if err := s.stop(p); err != nil {
+				return errors.Join(err, done(nil, err))
+			}
+			return s.StopIdle(done)
+		}
+		return errors.Join(s.ungrab(p), done(clients, err))
+	})
+	return nil
+}
+
+func (s *Server) check() error {
+	p := s.proc
+	if p == nil || p.wm == nil || p.stopping {
+		return nil
+	}
+	decisive := p.idle
+	s.query(p, decisive, func(clients []Client, err error) error {
+		if s.proc != p || p.stopping {
+			return nil
+		}
+		p.checks++
+		switch {
+		case err != nil:
+			s.opts.Report(fmt.Errorf("xwayland: check whether Xwayland on %s still serves an X client: %w", s.Display(), err))
+			p.idle = false
+		case len(clients) > 0:
+			p.idle = false
+		case decisive:
+			return s.stop(p)
+		default:
+			p.idle = true
+		}
+		var errs []error
+		if decisive {
+			errs = append(errs, s.ungrab(p))
+		}
+		return errors.Join(append(errs, s.idle.Arm(s.opts.IdleGrace))...)
+	})
+	return nil
+}
+
+func (s *Server) query(p *process, grab bool, then func([]Client, error) error) {
+	x := p.wm.x
+	if grab {
+		p.grabs++
+		xproto.GrabServer(x)
+	}
+	go func() {
+		connected, err := xres.Clients(x)
+		s.loop.Hand("the X clients of Xwayland", func() error {
+			if s.proc != p {
+				return then(nil, nil)
+			}
+			if err != nil {
+				return then(nil, err)
+			}
+			return then(p.wm.foreignClients(connected), nil)
+		})
+	}()
+}
+
+func (s *Server) ungrab(p *process) error {
+	if p.grabs == 0 {
+		return fmt.Errorf("xwayland: release a server grab of Xwayland on %s that was never taken", s.Display())
+	}
+	p.grabs--
+	if p.grabs == 0 {
+		xproto.UngrabServer(p.wm.x)
+	}
+	return nil
+}
+
+func (s *Server) stop(p *process) error {
+	display, ok := p.client.Get(1)
+	if !ok {
+		return fmt.Errorf("xwayland: the Wayland client of Xwayland on %s (pid %d) has no wl_display", s.Display(), p.child.Pid)
+	}
+	p.stopping = true
+	s.ending = p
+	server.OnDestroy(display, func() error {
+		s.loop.Hand("the end of a stopped Xwayland's Wayland client", func() error {
+			p.gone = true
+			return s.stopped(p)
+		})
+		return nil
+	})
+	return errors.Join(s.idle.Disarm(), s.kill(p))
+}
+
+func (s *Server) stopped(p *process) error {
+	if !p.exited || !p.gone {
+		return nil
+	}
+	s.ending = nil
+	waiting := p.stopped
+	p.stopped = nil
+	errs := make([]error, 0, len(waiting))
+	for _, f := range waiting {
+		errs = append(errs, f())
+	}
+	return errors.Join(errs...)
 }
 
 func (s *Server) IsClient(c *server.Client) bool {
@@ -339,6 +489,11 @@ func (s *Server) exited(p *process, status error) error {
 	if s.closed {
 		return errors.Join(errs...)
 	}
+	errs = append(errs, s.idle.Disarm())
+	if p.stopping {
+		p.exited = true
+		return errors.Join(append(errs, s.arm(), s.stopped(p))...)
+	}
 	if status == nil {
 		status = errors.New("exit status 0")
 	}
@@ -376,7 +531,7 @@ func (s *Server) manage(p *process, conn net.Conn) {
 			return nil
 		}
 		m := &wm{
-			x: c.x, root: c.root, sel: c.sel, proxy: c.proxy, atoms: c.atoms, windows: map[xproto.Window]*Window{}, shell: s.shell,
+			x: c.x, root: c.root, sel: c.sel, proxy: c.proxy, atoms: c.atoms, ids: c.ids, windows: map[xproto.Window]*Window{}, shell: s.shell,
 			listener: s.opts.Listener, loop: s.loop, client: p.client, outgoing: map[outKey]*outgoing{},
 			report: s.report, transfer: s.opts.TransferTimeout,
 		}
@@ -393,7 +548,7 @@ func (s *Server) manage(p *process, conn net.Conn) {
 		m.dndSel = &selection{atom: c.atoms[atomXdndSelection]}
 		p.wm = m
 		m.setWorkArea(s.opts.Listener.WorkArea())
-		var errs []error
+		errs := []error{s.idle.Arm(s.opts.IdleGrace)}
 		for _, k := range []data.Kind{data.Clipboard, data.Primary} {
 			errs = append(errs, m.selectionChanged(k, s.opts.Listener.CurrentSelection(k)))
 		}
@@ -447,7 +602,7 @@ func (s *Server) Close() error {
 		return nil
 	}
 	s.closed = true
-	errs := []error{s.disarm()}
+	errs := []error{s.disarm(), s.idle.Remove()}
 	if p := s.proc; p != nil {
 		errs = append(errs, s.kill(p), s.stopNotify(p), p.release())
 		s.proc = nil

@@ -74,10 +74,11 @@ which lys-wm did not take over and why, until `dismissconfignotice` hides it.
 Fix the reason and run `systemctl --user restart lys-wm-upgrade`, or log out
 and in, to move to the new lys-wm.
 
-The unit never passes `--drop-x11`. Once any X11 program has run, Xwayland
-refuses the automatic upgrade. PipeWire's X11 bell module counts as one. To
-upgrade anyway, quit the X11 programs and run
-`lys-wmctl upgrade --drop-x11 <the package>/bin/lys-wm`, or log in again.
+The unit never passes `--drop-x11`. A connected X11 client refuses the
+automatic upgrade, and the refusal names it. Quit it and run
+`systemctl --user restart lys-wm-upgrade`, or run
+`lys-wmctl upgrade --drop-x11 <the package>/bin/lys-wm` to end it. Xwayland
+with no client connected never refuses it: see below.
 
 ## What clients see
 
@@ -110,7 +111,20 @@ Each reason is reported and nothing changes:
   later usually works).
 - A surface commit is still pending after 5 seconds, e.g. on a GPU fence that
   never signals.
-- Xwayland is running. Quit the X11 programs and pass `--drop-x11`, which
-  ends Xwayland; the next X11 program starts a new one on the same `DISPLAY`.
-  Xwayland keeps running once started, so any session that ran an X11 program
-  needs the flag.
+- An X11 client is connected, with a window, mapped or hidden, or without
+  one. The refusal names each: one with a window by its `WM_CLASS` (or title)
+  and pid, one without by its process name, pid and executable, such as
+  `pipewire (pid 1234, /nix/store/…/bin/pipewire) without a window`. Quit
+  them, or pass `--drop-x11`, which ends Xwayland and every X11 client; the
+  next X11 client starts a new one on the same `DISPLAY`. PipeWire connects
+  only while its X11 bell module is on, which lys's NixOS and home-manager
+  modules turn off ([Install](./install#nixos)).
+- Xwayland is still starting, so its X11 clients are not known yet; repeat a
+  moment later.
+- An X11 client connected while the upgrade was under way, after Xwayland
+  was stopped for it; repeat to have it named.
+
+Xwayland itself never refuses an upgrade when no X11 client is connected: the
+upgrade stops it first, and the next X11 client starts a new one. lys-wm also
+stops Xwayland on its own 10 to 20 seconds after the last X11 client went, so
+an X11 program that has quit leaves nothing behind.

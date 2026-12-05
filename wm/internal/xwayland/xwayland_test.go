@@ -481,7 +481,7 @@ func TestAnXwaylandThatCannotStartIsTriedAgainNextTime(t *testing.T) {
 		reports = append(reports, err)
 		l.Stop()
 	}
-	s, err := Listen(l, d, Options{Binary: binary, Dir: dir, Log: io.Discard, Report: report, Listener: quietListener{}, TransferTimeout: time.Second, Spawner: startSpawner(t)})
+	s, err := Listen(l, d, Options{Binary: binary, Dir: dir, Log: io.Discard, Report: report, Listener: quietListener{}, TransferTimeout: time.Second, IdleGrace: IdleGrace, Spawner: startSpawner(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -538,7 +538,7 @@ func TestXwaylandIsNotStartedWithoutASpawner(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	s, err := Listen(l, d, Options{Binary: os.Args[0], Dir: testenv.SocketDir(t), Log: io.Discard, Report: func(err error) { t.Error(err) }, Listener: quietListener{}, TransferTimeout: time.Second})
+	s, err := Listen(l, d, Options{Binary: os.Args[0], Dir: testenv.SocketDir(t), Log: io.Discard, Report: func(err error) { t.Error(err) }, Listener: quietListener{}, TransferTimeout: time.Second, IdleGrace: IdleGrace})
 	if err == nil {
 		_ = s.Close()
 		t.Fatal("Xwayland listened without a spawner to start it from")
@@ -560,7 +560,7 @@ func TestXwaylandStartsFromTheSpawnerWithItsLogAndItsExit(t *testing.T) {
 	var reports []error
 	var log bytes.Buffer
 	opts := Options{
-		Binary: os.Args[0], Dir: dir, Env: append(os.Environ(), fakeXwaylandEnv+"=1"), Log: &log, Listener: quietListener{}, TransferTimeout: time.Second, Spawner: startSpawner(t),
+		Binary: os.Args[0], Dir: dir, Env: append(os.Environ(), fakeXwaylandEnv+"=1"), Log: &log, Listener: quietListener{}, TransferTimeout: time.Second, IdleGrace: IdleGrace, Spawner: startSpawner(t),
 		Report: func(err error) {
 			reports = append(reports, err)
 			l.Stop()

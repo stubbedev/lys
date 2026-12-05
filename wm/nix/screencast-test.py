@@ -427,6 +427,13 @@ if params["portal"] == "wlr":
     capture_with_wayland_pending()
     capture_virtual(animation["id"])
 
+machine.fail("pgrep -u alice -x Xwayland")
+launch("xterm")
+machine.wait_until_succeeds(as_alice("lys-wmctl windows") + " | jq -e 'any(.[]; .app_id | test(\"xterm\"; \"i\"))'", timeout=60)
+[xterm] = [w for w in windows() if "xterm" in w["app_id"].lower()]
+machine.succeed(f"kill {xterm['pid']}")
+machine.wait_until_fails("pgrep -u alice -x Xwayland", timeout=60)
+
 machine.succeed(as_alice(f"mkdir -p /tmp/firefox && cp {params['firefox_prefs']} /tmp/firefox/user.js"))
 for app, confirms in [("firefox", False), ("chromium", True), ("electron", False)]:
     for label in [MONITOR, WINDOW]:
