@@ -9728,7 +9728,7 @@
         },
         "icon-weight": {
           "$ref": "#/$defs/IconWeight",
-          "default": "bold",
+          "default": "regular",
           "description": "How heavy the strokes of symbolic icons are drawn, in the shell\nand every lys app."
         },
         "matugen-contrast": {
@@ -12912,7 +12912,7 @@
       "default": {
         "appearance": "auto",
         "high-contrast": false,
-        "icon-weight": "bold",
+        "icon-weight": "regular",
         "matugen-contrast": 0.0,
         "matugen-light": false,
         "matugen-scheme": "tonal-spot",

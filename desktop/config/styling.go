@@ -57,7 +57,7 @@ func DefaultsStyling() StylingConfig {
 	return StylingConfig{
 		Scale:          1,
 		Rounding:       RoundingDefault,
-		IconWeight:     IconWeightBold,
+		IconWeight:     IconWeightRegular,
 		Appearance:     AppearanceAuto,
 		ColorExtractor: DefaultsColorExtractor(),
 		Palette:        paletteConfigOf(lysShellTheme),

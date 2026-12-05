@@ -492,22 +492,22 @@ func TestTheSuspendActionIsServedAndFollowsTheConfig(t *testing.T) {
 	}
 }
 
-// Every lys app draws its symbolic icons at styling.icon-weight, bold
+// Every lys app draws its symbolic icons at styling.icon-weight, regular
 // unless the config says otherwise, and follows a change at once.
 func TestTheIconWeightIsServedAndFollowsTheConfig(t *testing.T) {
 	r := settingsRig(t, gtksettings.Settings{}, nil)
 	key := portalsettings.AppearanceNamespace + " " + portalsettings.IconWeightKey
-	if v, err := r.read(portalsettings.AppearanceNamespace, portalsettings.IconWeightKey); err != nil || v != "bold" {
-		t.Fatalf("icon-weight = %#v, %v; want the default bold", v, err)
+	if v, err := r.read(portalsettings.AppearanceNamespace, portalsettings.IconWeightKey); err != nil || v != "regular" {
+		t.Fatalf("icon-weight = %#v, %v; want the default regular", v, err)
 	}
-	if err := r.cfg.SetByPath("styling.icon-weight", "regular"); err != nil {
+	if err := r.cfg.SetByPath("styling.icon-weight", "bold"); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.changed(t); !slices.Equal(got, []string{key}) {
-		t.Errorf("icon-weight regular emitted %v, want only %s", got, key)
+		t.Errorf("icon-weight bold emitted %v, want only %s", got, key)
 	}
-	if v, _ := r.read(portalsettings.AppearanceNamespace, portalsettings.IconWeightKey); v != "regular" {
-		t.Errorf("icon-weight = %#v after regular", v)
+	if v, _ := r.read(portalsettings.AppearanceNamespace, portalsettings.IconWeightKey); v != "bold" {
+		t.Errorf("icon-weight = %#v after bold", v)
 	}
 	if err := r.cfg.SetByPath("styling.icon-weight", "heavy"); err == nil {
 		t.Error("the config took an icon weight that is none")
