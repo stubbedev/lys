@@ -261,7 +261,7 @@ func cpuPage(*config.Config) pageSpec {
 // controlCenterPage is pages/modules/control-center.
 func controlCenterPage(*config.Config) pageSpec {
 	const m = "modules.control-center"
-	return barItemPage(config.ModuleControlCenter, pageSpec{id: "control-center", navKey: "settings-nav-control-center", icon: "ld-layout-grid-symbolic", header: "settings-page-control-center"}, barItemParts{
+	return barItemPage(config.ModuleControlCenter, pageSpec{id: "control-center", navKey: "settings-nav-control-center", icon: "lys-control-center-symbolic", header: "settings-page-control-center"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m+".sections", enumList)}}},
 		icons:    iconPerState(m + ".icon-name"),
 	})

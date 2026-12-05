@@ -43,7 +43,7 @@ type ControlCenterConfig struct {
 // DefaultsControlCenter returns the schema defaults.
 func DefaultsControlCenter() ControlCenterConfig {
 	return ControlCenterConfig{
-		IconName:    "ld-layout-grid-symbolic",
+		IconName:    "lys-control-center-symbolic",
 		BorderShow:  false,
 		BorderColor: mustColor("blue"),
 		IconColor:   mustColor("auto"),

@@ -2511,7 +2511,7 @@
         },
         "icon-name": {
           "$ref": "#/$defs/string",
-          "default": "ld-layout-grid-symbolic",
+          "default": "lys-control-center-symbolic",
           "description": "Icon name to display."
         },
         "left-click": {
@@ -6275,7 +6275,7 @@
             "border-show": false,
             "icon-bg-color": "blue",
             "icon-color": "auto",
-            "icon-name": "ld-layout-grid-symbolic",
+            "icon-name": "lys-control-center-symbolic",
             "left-click": "dropdown:control-center",
             "middle-click": "",
             "right-click": "",
@@ -12186,7 +12186,7 @@
           "border-show": false,
           "icon-bg-color": "blue",
           "icon-color": "auto",
-          "icon-name": "ld-layout-grid-symbolic",
+          "icon-name": "lys-control-center-symbolic",
           "left-click": "dropdown:control-center",
           "middle-click": "",
           "right-click": "",

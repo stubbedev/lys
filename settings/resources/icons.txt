@@ -104,3 +104,4 @@ ld-x-circle-symbolic
 ld-x-symbolic
 ld-zap-symbolic
 lys-circle-skip-forward-symbolic
+lys-control-center-symbolic
