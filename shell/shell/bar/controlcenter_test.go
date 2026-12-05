@@ -183,6 +183,7 @@ func TestControlCenterTilesDriveTheirServices(t *testing.T) {
 	btTile := controlTileTitled(v, i18n.T("dropdown-dashboard-bluetooth"))
 	click(tileButton(t, btTile, "control-tile-toggle"))
 	waitHeadless(t, "Bluetooth switched on", func() bool { return slices.Equal(bt.Calls(), []string{"enable"}) })
+	waitHeadless(t, "the Bluetooth toggle free after its write", tileButton(t, btTile, "control-tile-toggle").Enabled)
 	bt.setState(bluetooth.State{Available: true, Enabled: true, Connected: []string{"AA"}, Devices: []bluetooth.Device{{Address: "AA", Alias: "Headphones", Connected: true}}})
 	doOnLoopOf(ctx, v.refreshAll)
 	if !onHeadlessLoop(func() bool { return btTile.HasClass("active") }) {
