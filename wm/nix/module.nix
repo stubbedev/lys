@@ -206,7 +206,12 @@ in {
         fi
       '');
       programs.foot.enable = lib.mkDefault true;
-      xdg.configFile."pipewire/pipewire.conf.d/${noX11Bell.name}.conf".text = builtins.toJSON noX11Bell.config;
+      services.pipewire.configs = lib.mkIf config.services.pipewire.enable {
+        ${noX11Bell.name} = lib.mkDefault noX11Bell.config;
+      };
+      xdg.configFile."pipewire/pipewire.conf.d/${noX11Bell.name}.conf" = lib.mkIf (!config.services.pipewire.enable) {
+        text = builtins.toJSON noX11Bell.config;
+      };
       xdg.configFile."systemd/user/${sessionTarget}".source = "${cfg.package}/share/systemd/user/${sessionTarget}";
       systemd.user.services.lys-wm-upgrade = let
         unit = upgrade {inherit lib pkgs cfg;};

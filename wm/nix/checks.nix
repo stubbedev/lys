@@ -137,7 +137,7 @@
         inherit (self'.packages) lys-wm;
       };
       hm-module = let
-        home = settings:
+        homeWith = extra: settings:
           (inputs.home-manager.lib.homeManagerConfiguration {
             inherit pkgs;
             modules = [
@@ -153,8 +153,17 @@
                   inherit settings;
                 };
               }
+              extra
             ];
           }).config;
+        home = homeWith {};
+        bellOff = ".config/pipewire/pipewire.conf.d/90-lys-no-x11-bell.conf";
+        withPipewire = homeWith {
+          services.pipewire = {
+            enable = true;
+            configs."10-rate"."context.properties"."default.clock.rate" = 48000;
+          };
+        } {};
         configOf = config: config.xdg.configFile."lys-wm/config.yaml";
         old = home {gaps.inner = 3;};
         new = home {
@@ -195,6 +204,9 @@
         assert builtins.elem "reloadSystemd" new.home.activation.lys-wm-reload.after;
           pkgs.runCommand "lys-wm-hm-module" {nativeBuildInputs = [pkgs.python3];} ''
             grep -qx 1 ${refused}/testBuildFailure.exit
+            grep -Eq '"module.x11.bell": ?false' ${unmanaged.home-files}/${bellOff}
+            grep -Eq '"module.x11.bell": ?false' ${withPipewire.home-files}/${bellOff}
+            grep -Eq '"default.clock.rate": ?48000' ${withPipewire.home-files}/.config/pipewire/pipewire.conf.d/10-rate.conf
             grep -q 'lys-wm/config.yaml:[0-9]*: bogus_key: unknown key' ${refused}/testBuildFailure.log
             grep -qx '  inner: 3' ${(configOf new).source}
             grep -qx -- '- action: exec lys-wm-reloaded' ${(configOf new).source}
