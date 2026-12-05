@@ -61,7 +61,7 @@ type TextArea struct {
 	peLine []rune
 
 	// hist is the undo/redo history; every mutation records into it.
-	hist    undoStack[areaState]
+	hist    undoStack[areaEdit]
 	textRev uint64
 
 	// readOnly freezes user edits the same way Entry.readOnly does:
@@ -76,6 +76,8 @@ type TextArea struct {
 	metrics     []lineMetrics
 	metricsKey  metricsKey
 	lineLayouts int
+	// rowPaints counts the rows painted.
+	rowPaints int
 
 	// Visual row cache, built from the line metrics for the wrap width
 	// it was built with. rows always covers the document: with wrap off
@@ -178,8 +180,12 @@ func (t *TextArea) Direction() Direction { return t.dir }
 // shapeLine shapes line rs under the area's base direction — the one
 // text path the caret, selection, and paint share. Rune-keyed in the
 // shaping cache, so it never converts the runes to a string per call.
-func (t *TextArea) shapeLine(rs []rune) *render.ShapedText {
-	return t.font().ShapeDirRunes(rs, t.px(), t.dir)
+func (t *TextArea) shapeLine(rs []rune) *render.ShapedText { return t.shapeIn(t.font(), t.px(), rs) }
+
+// shapeIn is shapeLine with the face and size resolved once by the
+// caller, for a pass over many rows.
+func (t *TextArea) shapeIn(f render.Font, px float64, rs []rune) *render.ShapedText {
+	return f.ShapeDirRunes(rs, px, t.dir)
 }
 
 // SetIndent sets how many spaces Tab inserts while focused; zero (the
@@ -282,10 +288,9 @@ func (t *TextArea) Text() string {
 	return strings.Join(parts, "\n")
 }
 
-// recordEdit records an edit from before to now in the history and
-// reports the change.
-func (t *TextArea) recordEdit(before areaState) {
-	t.hist.record(before, t.snapshot())
+// record lands a one-shot edit in the history and reports the change.
+func (t *TextArea) record(e areaEdit) {
+	t.hist.record(e)
 	t.notifyChanged()
 }
 
@@ -326,7 +331,7 @@ func (t *TextArea) Undo() bool {
 		return false
 	}
 	t.clearPreedit()
-	return t.hist.undo(t.applyState)
+	return t.hist.undo(t.revert)
 }
 
 // Redo reapplies the most recently undone edit, reporting whether
@@ -337,57 +342,92 @@ func (t *TextArea) Redo() bool {
 		return false
 	}
 	t.clearPreedit()
-	return t.hist.redo(t.applyState)
+	return t.hist.redo(t.reapply)
 }
 
-// areaState is one snapshot of the document for the undo history.
-type areaState struct {
-	lines  [][]rune
-	cursor pos
-	anchor pos
+// areaEdit is one edit in the history: the text it removed from at and
+// the text it inserted there, and the caret before and after it. Undo
+// and redo replay it as a replace of that range alone, so recording an
+// edit costs what it changed, not the document.
+type areaEdit struct {
+	at                pos
+	removed, inserted []rune
+	before, after     areaCaret
 }
 
-// same reports whether two snapshots describe identical editing state.
-func (s areaState) same(o areaState) bool {
-	if s.cursor != o.cursor || s.anchor != o.anchor || len(s.lines) != len(o.lines) {
-		return false
+// areaCaret is the cursor and the anchor.
+type areaCaret struct {
+	cursor, anchor pos
+}
+
+func (e areaEdit) noop() bool {
+	return e.before == e.after && slices.Equal(e.removed, e.inserted)
+}
+
+// then extends e by next when next inserts, removing nothing, where e's
+// insertion ended with the caret where e left it: a typing run.
+func (e areaEdit) then(next areaEdit) (areaEdit, bool) {
+	if next.before != e.after || len(next.removed) > 0 || next.at != endOf(e.at, e.inserted) {
+		return e, false
 	}
-	for i := range s.lines {
-		if string(s.lines[i]) != string(o.lines[i]) {
-			return false
+	e.inserted = append(e.inserted, next.inserted...)
+	e.after = next.after
+	return e, true
+}
+
+// endOf is where rs ends, put at at.
+func endOf(at pos, rs []rune) pos {
+	lines, last := 0, -1
+	for i, r := range rs {
+		if r == '\n' {
+			lines, last = lines+1, i
 		}
 	}
-	return true
+	if lines == 0 {
+		return pos{at.line, at.col + len(rs)}
+	}
+	return pos{at.line + lines, len(rs) - last - 1}
 }
 
-// snapshot captures the current state for the history, deep-copying
-// the lines so later edits cannot rewrite history.
-func (t *TextArea) snapshot() areaState {
-	lines := make([][]rune, len(t.lines))
-	for i, l := range t.lines {
-		lines[i] = append([]rune{}, l...)
-	}
-	return areaState{lines: lines, cursor: t.cursor, anchor: t.anchor}
-}
+// caret is the cursor and anchor as they are.
+func (t *TextArea) caret() areaCaret { return areaCaret{t.cursor, t.anchor} }
 
-// applyState restores a snapshot exactly like the edit that produced
-// it: contents, caret, and selection, plus the same caches dropped and
-// damage scheduled. The lines are copied in — the snapshot stays in the
-// history for a later redo. The pan is not restored: it is view state,
-// so it follows the restored caret instead.
-func (t *TextArea) applyState(s areaState) {
-	defer t.notifyChanged()
-	t.textRev++
-	t.lines = make([][]rune, len(s.lines))
-	for i, l := range s.lines {
-		t.lines[i] = append([]rune{}, l...)
+// change replaces the text from start to end, document positions in
+// order, with ins, collapsing the caret where ins ends — snapped forward
+// to a grapheme cluster boundary (#57) — and returns the edit for the
+// history.
+func (t *TextArea) change(start, end pos, ins []rune) areaEdit {
+	e := areaEdit{at: start, removed: t.textBetween(start, end), inserted: slices.Clone(ins), before: t.caret()}
+	c := t.replace(start, end, ins)
+	if len(ins) > 0 {
+		c.col = text.SnapClusterForward(t.lines[c.line], c.col)
 	}
-	t.metrics = make([]lineMetrics, len(t.lines))
-	t.cursor, t.anchor = s.cursor, s.anchor
+	t.cursor, t.anchor = c, c
 	t.hasPref = false
-	t.rowsValid = false
 	t.panToCaret()
-	t.InvalidateLayout()
+	e.after = t.caret()
+	return e
+}
+
+// revert takes e back: its insertion swapped for what it removed, the
+// caret as it was before.
+func (t *TextArea) revert(e areaEdit) { t.restore(e.at, e.inserted, e.removed, e.before) }
+
+// reapply makes e again: what it removed swapped for its insertion, the
+// caret as it left it.
+func (t *TextArea) reapply(e areaEdit) { t.restore(e.at, e.removed, e.inserted, e.after) }
+
+// restore swaps out, which sits at at, for in and puts the caret at c,
+// repainting the caret and selection it moved from. The pan is not
+// restored: it is view state, so it follows the restored caret.
+func (t *TextArea) restore(at pos, out, in []rune, c areaCaret) {
+	was := t.caret()
+	t.replace(at, endOf(at, out), in)
+	t.cursor, t.anchor = c.cursor, c.anchor
+	t.hasPref = false
+	t.panToCaret()
+	t.repaintMove(t.clamp(was.cursor), t.clamp(was.anchor))
+	t.notifyChanged()
 }
 
 // SetCursor places the cursor and anchor at a line/column, clearing any
@@ -438,7 +478,16 @@ func (t *TextArea) SelectedText() (string, bool) {
 	if !active {
 		return "", false
 	}
-	var b strings.Builder
+	return string(t.textBetween(start, end)), true
+}
+
+// textBetween is the text from start to end, document positions in
+// order, lines joined with newlines; nil when they meet.
+func (t *TextArea) textBetween(start, end pos) []rune {
+	if start == end {
+		return nil
+	}
+	var out []rune
 	for l := start.line; l <= end.line; l++ {
 		from, to := 0, len(t.lines[l])
 		if l == start.line {
@@ -448,24 +497,11 @@ func (t *TextArea) SelectedText() (string, bool) {
 			to = end.col
 		}
 		if l > start.line {
-			b.WriteByte('\n')
+			out = append(out, '\n')
 		}
-		b.WriteString(string(t.lines[l][from:to]))
+		out = append(out, t.lines[l][from:to]...)
 	}
-	return b.String(), true
-}
-
-// collapse removes the selected text and leaves both ends at its start.
-func (t *TextArea) collapse() {
-	t.clearPreedit()
-	start, end, active := t.Selection()
-	if !active {
-		t.cursor, t.anchor = t.clamp(t.cursor), t.clamp(t.cursor)
-		return
-	}
-	t.replace(start, end, nil)
-	t.cursor, t.anchor = start, start
-	t.panToCaret()
+	return out
 }
 
 // replace swaps the text from start to end, document positions in
@@ -490,21 +526,17 @@ func (t *TextArea) spliceLines(start, end pos, ins []rune) pos {
 		return pos{start.line, start.col + len(ins)}
 	}
 	tail := slices.Clone(t.lines[end.line][end.col:])
-	var segs [][]rune
+	repl := [][]rune{t.lines[start.line][:start.col]}
 	for {
 		i := slices.Index(ins, '\n')
 		if i < 0 {
-			segs = append(segs, ins)
 			break
 		}
-		segs = append(segs, ins[:i])
+		repl[len(repl)-1] = append(repl[len(repl)-1], ins[:i]...)
+		repl = append(repl, nil)
 		ins = ins[i+1:]
 	}
-	repl := make([][]rune, len(segs))
-	repl[0] = append(t.lines[start.line][:start.col], segs[0]...)
-	for i := 1; i < len(segs); i++ {
-		repl[i] = slices.Clone(segs[i])
-	}
+	repl[len(repl)-1] = append(repl[len(repl)-1], ins...)
 	last := len(repl) - 1
 	at := pos{start.line + last, len(repl[last])}
 	repl[last] = append(repl[last], tail...)
@@ -683,19 +715,14 @@ func (t *TextArea) rowOf(col pos) int {
 	return row
 }
 
-// splice is the insert primitive: it drops the composing display,
-// replaces any selection, and puts s at the caret, snapping the caret
-// forward to a grapheme cluster boundary — appending runes, counting
-// clusters (#57). History recording is the callers' business — Insert
-// lands as one entry, InsertRune as a coalescable typing run.
-func (t *TextArea) splice(s []rune) {
+// insert is the insert primitive: it drops the composing display and
+// puts s in place of the selection, or at the caret. History recording
+// is the callers' business — Insert lands as one entry, InsertRune as a
+// coalescable typing run.
+func (t *TextArea) insert(s []rune) areaEdit {
 	t.clearPreedit()
-	t.collapse()
-	c := t.replace(t.cursor, t.cursor, s)
-	c.col = text.SnapClusterForward(t.lines[c.line], c.col)
-	t.cursor, t.anchor = c, c
-	t.hasPref = false
-	t.panToCaret()
+	start, end := t.ordered()
+	return t.change(t.clamp(start), t.clamp(end), s)
 }
 
 // Insert inserts s at the cursor; an active selection is replaced, and
@@ -705,125 +732,82 @@ func (t *TextArea) Insert(s string) {
 	if !t.editable() {
 		return
 	}
-	before := t.snapshot()
-	t.splice([]rune(s))
-	t.recordEdit(before)
+	t.record(t.insert([]rune(s)))
 }
 
-// deleteAt removes the selection, or one grapheme cluster/line break
-// forward (#57), without touching history.
-func (t *TextArea) deleteAt() {
-	t.clearPreedit()
-	if _, _, active := t.Selection(); active {
-		t.collapse()
+// removeSpan removes the selection, or else the range span gives around
+// the caret, as one undo entry; an empty range is no edit. Blocked
+// while disabled or read-only.
+func (t *TextArea) removeSpan(span func(c pos) (start, end pos)) {
+	if !t.editable() {
 		return
 	}
-	c := t.clamp(t.cursor)
-	line := t.lines[c.line]
-	switch {
-	case c.col < len(line):
-		t.replace(c, pos{c.line, text.NextCluster(line, c.col)}, nil)
-	case c.line < len(t.lines)-1:
-		t.replace(c, pos{c.line + 1, 0}, nil)
+	t.clearPreedit()
+	start, end, active := t.Selection()
+	if !active {
+		start, end = span(t.clamp(t.cursor))
 	}
-	t.anchor = t.clamp(t.cursor)
-	t.panToCaret()
+	if start != end {
+		t.record(t.change(start, end, nil))
+	}
 }
 
 // Delete removes the selection, or one grapheme cluster/line break
 // forward (#57); one undo entry per call. Blocked while disabled or
 // read-only.
-func (t *TextArea) Delete() {
-	if !t.editable() {
-		return
-	}
-	before := t.snapshot()
-	t.deleteAt()
-	t.recordEdit(before)
-}
+func (t *TextArea) Delete() { t.removeSpan(t.clusterAfter) }
 
 // Backspace removes the selection, or one grapheme cluster/line break
 // backward — an emoji family, a flag, a base rune with its marks go as
 // one whole (#57); one undo entry per call. Blocked while disabled or
 // read-only.
-func (t *TextArea) Backspace() {
-	if !t.editable() {
-		return
-	}
-	before := t.snapshot()
-	t.clearPreedit()
-	if _, _, active := t.Selection(); active {
-		t.collapse()
-		t.recordEdit(before)
-		return
-	}
-	c := t.clamp(t.cursor)
-	switch {
-	case c.col > 0:
-		t.cursor.col = text.PrevCluster(t.lines[c.line], c.col)
-	case c.line > 0:
-		t.cursor.line--
-		t.cursor.col = len(t.lines[t.cursor.line])
-	default:
-		return
-	}
-	t.anchor = t.clamp(t.cursor)
-	t.deleteAt()
-	t.recordEdit(before)
-}
+func (t *TextArea) Backspace() { t.removeSpan(t.clusterBefore) }
 
 // DeleteWordBackward removes the word before the cursor — ctrl+
 // backspace, with alt+backspace as the macOS alias — or the selection
 // when one is active; the whole word is one undo entry. At a line
 // start it is a no-op: word deletion stays inside the line, it never
 // joins the previous one. Blocked while disabled or read-only.
-func (t *TextArea) DeleteWordBackward() {
-	if !t.editable() {
-		return
-	}
-	before := t.snapshot()
-	t.clearPreedit()
-	if _, _, active := t.Selection(); active {
-		t.collapse()
-		t.recordEdit(before)
-		return
-	}
-	c := t.clamp(t.cursor)
-	start := text.WordStart(t.lines[c.line], c.col)
-	if start == c.col {
-		return // line start: nothing behind the caret on this line
-	}
-	t.cursor = pos{c.line, start}
-	t.anchor = c
-	t.deleteAt()
-	t.recordEdit(before)
-}
+func (t *TextArea) DeleteWordBackward() { t.removeSpan(t.wordBefore) }
 
 // DeleteWordForward removes the word after the cursor — ctrl+delete —
 // or the selection when one is active; the whole word is one undo
 // entry. At a line end it is a no-op, the mirror of
 // DeleteWordBackward at a line start. Blocked while disabled or
 // read-only.
-func (t *TextArea) DeleteWordForward() {
-	if !t.editable() {
-		return
+func (t *TextArea) DeleteWordForward() { t.removeSpan(t.wordAfter) }
+
+// clusterBefore is the grapheme cluster, or the line break, before c.
+func (t *TextArea) clusterBefore(c pos) (pos, pos) {
+	switch {
+	case c.col > 0:
+		return pos{c.line, text.PrevCluster(t.lines[c.line], c.col)}, c
+	case c.line > 0:
+		return pos{c.line - 1, len(t.lines[c.line-1])}, c
 	}
-	before := t.snapshot()
-	t.clearPreedit()
-	if _, _, active := t.Selection(); active {
-		t.collapse()
-		t.recordEdit(before)
-		return
+	return c, c
+}
+
+// clusterAfter is the grapheme cluster, or the line break, after c.
+func (t *TextArea) clusterAfter(c pos) (pos, pos) {
+	line := t.lines[c.line]
+	switch {
+	case c.col < len(line):
+		return c, pos{c.line, text.NextCluster(line, c.col)}
+	case c.line < len(t.lines)-1:
+		return c, pos{c.line + 1, 0}
 	}
-	c := t.clamp(t.cursor)
-	end := text.WordEnd(t.lines[c.line], c.col)
-	if end == c.col {
-		return // line end: nothing ahead of the caret on this line
-	}
-	t.anchor = t.cursor
-	t.cursor = pos{c.line, end}
-	t.collapse()
-	t.recordEdit(before)
+	return c, c
+}
+
+// wordBefore is the word before c within its line.
+func (t *TextArea) wordBefore(c pos) (pos, pos) {
+	return pos{c.line, text.WordStart(t.lines[c.line], c.col)}, c
+}
+
+// wordAfter is the word after c within its line.
+func (t *TextArea) wordAfter(c pos) (pos, pos) {
+	return c, pos{c.line, text.WordEnd(t.lines[c.line], c.col)}
 }
 
 // CursorPos returns the cursor as line/column.
@@ -1023,7 +1007,7 @@ func (t *TextArea) rowLayout(ri int) (*render.ShapedText, int) {
 // the right for an RTL one. A view mutation — callers own the
 // repaint.
 func (t *TextArea) panToCaret() {
-	if t.face == nil {
+	if t.wrap {
 		return
 	}
 	c := t.caretPos()
@@ -1207,23 +1191,27 @@ func (t *TextArea) Paint(cv *render.Canvas) {
 		t.paintPlaceholder(cv, c, lineH, fade)
 	}
 	selFill, selFg := t.selectionStyle()
+	deco := cssDecoration(v)
+	face, px := t.font(), t.px()
 	t.updateHighlight()
 	prev := cv.PushClip(render.Rect{X: c.X, Y: t.bounds.Y, W: c.W, H: t.bounds.H})
-	for i, r := range t.rows {
-		pan := t.linePan(r.line)
+	first, last := visibleRows(cv, c.Y, lineH, len(t.rows), 0)
+	for i := first; i < last; i++ {
+		r := t.rows[i]
 		line := t.displayLine(r.line)
 		y := c.Y + i*lineH
 		if len(line) == 0 || r.startCol >= r.endCol {
 			continue
 		}
-		sh := t.shapeLine(line[r.startCol:r.endCol])
+		t.rowPaints++
+		sh := t.shapeIn(face, px, line[r.startCol:r.endCol])
 		// The row's line origin: the text rect's left for LTR, slid by
 		// the pan; flush right minus the pan for RTL, so short rows hug
 		// the edge their reading starts at.
-		rowX := c.X - pan
+		rowX := c.X - t.linePan(r.line)
 		rtl := sh.RTL()
 		if rtl {
-			rowX += t.wrapWidth() - int(sh.Advance()+0.5)
+			rowX += c.W - int(sh.Advance()+0.5)
 		}
 		box := render.Rect{X: c.X, Y: y, W: c.W, H: lineH}
 		// Selection band for the portion of this row inside the
@@ -1247,8 +1235,8 @@ func (t *TextArea) Paint(cv *render.Canvas) {
 		}
 		rowClip := cv.PushClip(box)
 		baseline := box.Y + int(math.Round(float64((float64(box.H)-float64(sh.LineHeight()))/2)+sh.Ascent()))
-		t.drawRow(cv, r, line, sh, rowX, baseline, textCol, rtl, fade)
-		if deco := cssDecoration(t.style(t)); deco.Lines != 0 {
+		t.drawRow(cv, r, line, sh, px, rowX, baseline, textCol, rtl, fade)
+		if deco.Lines != 0 {
 			sh.DrawDecoration(cv, rowX, baseline, deco, textCol)
 		}
 		if selFg != 0 {
@@ -1266,16 +1254,16 @@ func (t *TextArea) Paint(cv *render.Canvas) {
 		pb, pe := t.peAt.col, t.peAt.col+len(t.peText)
 		a := th.Accent
 		ul := render.RGBA(a.R(), a.G(), a.B(), 200)
-		for i, r := range t.rows {
+		for i := first; i < last; i++ {
+			r := t.rows[i]
 			if r.line != t.peAt.line || r.endCol <= pb || r.startCol >= pe {
 				continue
 			}
 			line := t.displayLine(r.line)
-			sh := t.shapeLine(line[r.startCol:r.endCol])
-			pan := t.linePan(r.line)
-			rowX := c.X - pan
+			sh := t.shapeIn(face, px, line[r.startCol:r.endCol])
+			rowX := c.X - t.linePan(r.line)
 			if sh.RTL() {
-				rowX += t.wrapWidth() - int(sh.Advance()+0.5)
+				rowX += c.W - int(sh.Advance()+0.5)
 			}
 			for _, band := range sh.AppendCaretBands(t.bands[:0], max(r.startCol, pb)-r.startCol, min(r.endCol, pe)-r.startCol) {
 				y := c.Y + i*lineH
@@ -1534,9 +1522,7 @@ func (t *TextArea) InsertRune(r rune) {
 	if !t.editable() {
 		return
 	}
-	before := t.snapshot()
-	t.splice([]rune{r})
-	t.hist.recordTyping(before, t.snapshot(), r)
+	t.hist.recordTyping(t.insert([]rune{r}), r)
 	t.notifyChanged()
 }
 

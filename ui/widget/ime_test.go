@@ -281,6 +281,21 @@ func TestTextAreaIMEPreedit(t *testing.T) {
 		}
 	})
 
+	t.Run("composing over a selection is undone with the selection back", func(t *testing.T) {
+		a := newArea(t)
+		a.Select(1, 4)
+		a.IMEPreedit("せ", 3, 3)
+		a.IMECommit("せ")
+		if got := a.Text(); got != "hせo\nworld" {
+			t.Fatalf("text = %q, want hせo\\nworld", got)
+		}
+		a.Undo()
+		a.Undo()
+		if got := a.Text(); got != "hello\nworld" {
+			t.Errorf("text = %q after undoing the commit and the composition, want hello\\nworld", got)
+		}
+	})
+
 	t.Run("backspace trims the composing text, on show too", func(t *testing.T) {
 		a := newArea(t)
 		a.IMEPreedit("ab", 1, 1)

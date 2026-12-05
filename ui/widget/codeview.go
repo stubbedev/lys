@@ -176,12 +176,14 @@ func (t *TextArea) paintGutter(cv *render.Canvas, c render.Rect, lineH int, fade
 	}
 	prev := cv.PushClip(g)
 	defer cv.PopClip(prev)
-	last := -1
-	for i, r := range t.rows {
-		if r.line == last {
+	numbered := -1
+	first, last := visibleRows(cv, c.Y, lineH, len(t.rows), lineH)
+	for i := first; i < last; i++ {
+		r := t.rows[i]
+		if r.line == numbered || r.startCol > 0 {
 			continue
 		}
-		last = r.line
+		numbered = r.line
 		sh := t.font().Shape(strconv.Itoa(r.line+1), t.px())
 		y := c.Y + i*lineH
 		baseline := y + int(float64((float64(lineH)-float64(sh.LineHeight()))/2)+sh.Ascent()+0.5)
@@ -225,7 +227,7 @@ func (t *TextArea) updateHighlight() {
 // drawRow draws row r of line: plain, or span by span in the scheme's
 // styles. A right-to-left line, and the line holding composing text
 // (its columns are not the logical ones), draw plain.
-func (t *TextArea) drawRow(cv *render.Canvas, r visualRow, line []rune, sh *render.ShapedText, rowX, baseline int, textCol render.Color, rtl bool, fade func(render.Color) render.Color) {
+func (t *TextArea) drawRow(cv *render.Canvas, r visualRow, line []rune, sh *render.ShapedText, px float64, rowX, baseline int, textCol render.Color, rtl bool, fade func(render.Color) render.Color) {
 	if t.highlighter == nil || rtl || r.line >= len(t.hl) || (t.composing() && r.line == t.peAt.line) {
 		sh.Draw(cv, rowX, baseline, textCol)
 		return
@@ -233,7 +235,7 @@ func (t *TextArea) drawRow(cv *render.Canvas, r visualRow, line []rune, sh *rend
 	spanRow{
 		line: line, from: r.startCol, to: r.endCol, spans: t.hl[r.line].spans, scheme: t.scheme,
 		shaped: sh, x: rowX, baseline: baseline, color: textCol, fade: fade,
-		face: t.schemeFace, px: t.px(), dir: t.dir,
+		face: t.schemeFace, px: px, dir: t.dir,
 	}.draw(cv)
 }
 

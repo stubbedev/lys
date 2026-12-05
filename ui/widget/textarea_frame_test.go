@@ -1,10 +1,12 @@
 package widget
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // longDocument is n lines of 50 to 90 characters.
@@ -155,5 +157,129 @@ func TestTextAreaEditWideningTheWidestLineWidens(t *testing.T) {
 	f.ta.Insert(strings.Repeat("w", 200))
 	if got := f.ta.Measure(Row, Unknown).Nat; got <= width {
 		t.Errorf("widening a line past the widest measured %d wide, want more than %d", got, width)
+	}
+}
+
+// Typing into a long document allocates what the keystroke changed, not
+// the document: the history records the inserted rune, never a copy of
+// every line (#699). The three are the recorded rune and the grapheme
+// snap's cluster table.
+func TestTextAreaTypingAllocatesPerKeystroke(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	f := newAreaFrames(t, 2000, verticalOnly)
+	c := newTestClock()
+	f.ta.hist.now = c.Now
+	f.ta.SetCursor(1000, 20)
+	f.ta.InsertRune('a')
+	const budget = 3
+	if allocs := testing.AllocsPerRun(100, func() { f.ta.InsertRune('a') }); allocs > budget {
+		t.Errorf("a keystroke into 2,000 lines allocates %v, want at most %d", allocs, budget)
+	}
+}
+
+// A paint clipped to one row draws that row alone, however long the
+// document, and still draws it (#699).
+func TestTextAreaPaintDrawsTheClippedRows(t *testing.T) {
+	f := newAreaFrames(t, 2000, verticalOnly)
+	row := f.rowBand(5, 5)
+	before := f.ta.rowPaints
+	f.frame(row)
+	if got := f.ta.rowPaints - before; got != 1 {
+		t.Errorf("a paint clipped to one row drew %d rows, want 1", got)
+	}
+	before = f.ta.rowPaints
+	f.frame(render.Rect{W: areaFrameW, H: areaFrameH})
+	if got, want := f.ta.rowPaints-before, areaFrameH/f.ta.lineHeight(); got < want || got > want+2 {
+		t.Errorf("a full paint drew %d rows, want the %d or so on show", got, want)
+	}
+}
+
+// A wrapping rich label paints the lines the clip reaches, with a line
+// of slack each side for ink past a line's box (#699).
+func TestRichLabelPaintDrawsTheClippedLines(t *testing.T) {
+	l := NewRichLabel(entryFace(t), 14, strings.Repeat("the quick <b>brown</b> fox jumps over the lazy dog ", 60), 0)
+	l.SetWrap(true)
+	size := SizeWithin(l, Size{W: 200, H: 1 << 20})
+	arrangeTree(t, l, 200, size.H)
+	if len(l.lines) < 40 {
+		t.Fatalf("rows = %d, want the text broken over many", len(l.lines))
+	}
+	top, lineH, _ := l.rowStack()
+	cv := render.New(make([]uint8, 200*size.H*4), render.Stride(200), 200, size.H)
+	prev := cv.PushClip(render.Rect{Y: top + 20*lineH, W: 200, H: lineH})
+	l.Paint(cv)
+	cv.PopClip(prev)
+	if l.linePaints != 3 {
+		t.Errorf("a paint clipped to one line drew %d lines, want it and its neighbors", l.linePaints)
+	}
+	if cv.Touched() == 0 {
+		t.Error("a paint clipped to one line drew nothing")
+	}
+	l.linePaints = 0
+	l.Paint(cv)
+	if l.linePaints != len(l.lines) {
+		t.Errorf("an unclipped paint drew %d lines, want all %d", l.linePaints, len(l.lines))
+	}
+}
+
+// Undo and redo replay typed runs and line breaks exactly: the text
+// and the caret each edit left (#699).
+func TestTextAreaUndoReplaysTypingAndLineBreaks(t *testing.T) {
+	f := newAreaFrames(t, 30, verticalOnly)
+	c := newTestClock()
+	f.ta.hist.now = c.Now
+	f.ta.SetCursor(2, 5)
+	type state struct {
+		text      string
+		line, col int
+	}
+	now := func() state {
+		l, col := f.ta.CursorPos()
+		return state{f.ta.Text(), l, col}
+	}
+	typing := func(s string) func() {
+		return func() {
+			for _, r := range s {
+				f.ta.InsertRune(r)
+			}
+		}
+	}
+	var before, after []state
+	for _, step := range []struct {
+		do   func()
+		edit bool
+	}{
+		{typing("abc"), true},
+		{func() { f.ta.KeyAction(KeyEnter, 0) }, true},
+		{typing("def"), true},
+		{func() { f.ta.Backspace() }, true},
+		{func() { f.ta.Select(10, 70) }, false},
+		{typing("z"), true},
+	} {
+		was := now()
+		step.do()
+		c.advance(2 * undoIdleGap)
+		if step.edit {
+			before, after = append(before, was), append(after, now())
+		}
+	}
+	for i, want := range slices.Backward(before) {
+		if !f.ta.Undo() {
+			t.Fatalf("undo of edit %d reported nothing to do", i)
+		}
+		if got := now(); got != want {
+			t.Fatalf("undo of edit %d left caret %d:%d, want %d:%d (text equal: %v)", i, got.line, got.col, want.line, want.col, got.text == want.text)
+		}
+	}
+	if f.ta.Undo() {
+		t.Error("undo past the first edit reported more")
+	}
+	for i := range after {
+		if !f.ta.Redo() {
+			t.Fatalf("redo of edit %d reported nothing to do", i)
+		}
+		if got := now(); got != after[i] {
+			t.Fatalf("redo of edit %d left caret %d:%d, want %d:%d (text equal: %v)", i, got.line, got.col, after[i].line, after[i].col, got.text == after[i].text)
+		}
 	}
 }

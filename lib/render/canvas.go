@@ -224,6 +224,10 @@ func (c *Canvas) PushClipDevice(r Rect) Rect {
 	return prev
 }
 
+// Clip is the device rect drawing is clipped to: the canvas, narrowed
+// by every clip pushed.
+func (c *Canvas) Clip() Rect { return c.clip }
+
 // PopClip restores a clip returned by PushClip.
 func (c *Canvas) PopClip(prev Rect) {
 	c.clip = prev

@@ -990,8 +990,7 @@ func (l *Label) outsideClip(cv *render.Canvas) bool {
 	if !closed {
 		return false
 	}
-	clip := cv.PushClipDevice(render.Rect{})
-	cv.PopClip(clip)
+	clip := cv.Clip()
 	return cv.MapRect(l.ink.Grow(reach.Grow(l.bounds))).Intersect(clip).Empty()
 }
 

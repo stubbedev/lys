@@ -91,7 +91,7 @@ type Entry struct {
 	reveal bool
 
 	// hist is the undo/redo history; every mutation records into it.
-	hist undoStack[entryState]
+	hist undoStack[stateEdit[entryState]]
 
 	// readOnly freezes user edits: typing, paste, cut, delete, and
 	// undo/redo all no-op, while selection, copy, caret motion, and pan
@@ -559,7 +559,7 @@ func (e *Entry) Undo() bool {
 		return false
 	}
 	e.clearPreedit()
-	return e.hist.undo(e.applyEntry)
+	return e.hist.undo(func(c stateEdit[entryState]) { e.applyEntry(c.before) })
 }
 
 // Redo reapplies the most recently undone edit, reporting whether
@@ -570,7 +570,7 @@ func (e *Entry) Redo() bool {
 		return false
 	}
 	e.clearPreedit()
-	return e.hist.redo(e.applyEntry)
+	return e.hist.redo(func(c stateEdit[entryState]) { e.applyEntry(c.after) })
 }
 
 // entryState is one snapshot of the entry for the undo history.
@@ -588,6 +588,11 @@ func (s entryState) same(o entryState) bool {
 // snapshot captures the current state for the history.
 func (e *Entry) snapshot() entryState {
 	return entryState{runes: append([]rune{}, e.runes...), cursor: e.cursor, anchor: e.anchor}
+}
+
+// since is the edit from before to the current state.
+func (e *Entry) since(before entryState) stateEdit[entryState] {
+	return stateEdit[entryState]{before: before, after: e.snapshot()}
 }
 
 // applyEntry restores a snapshot exactly like the edit that produced
@@ -708,7 +713,7 @@ func (e *Entry) Insert(s string) {
 	}
 	before := e.snapshot()
 	e.splice(s)
-	e.hist.record(before, e.snapshot())
+	e.hist.record(e.since(before))
 }
 
 // Backspace deletes the selection, or the grapheme cluster before the
@@ -732,7 +737,7 @@ func (e *Entry) Backspace() {
 		e.InvalidateLayout()
 		e.changed()
 	}
-	e.hist.record(before, e.snapshot())
+	e.hist.record(e.since(before))
 }
 
 // Delete deletes the selection, or the grapheme cluster at the cursor
@@ -754,7 +759,7 @@ func (e *Entry) Delete() {
 		e.InvalidateLayout()
 		e.changed()
 	}
-	e.hist.record(before, e.snapshot())
+	e.hist.record(e.since(before))
 }
 
 // DeleteWordBackward removes the word before the cursor — ctrl+
@@ -778,7 +783,7 @@ func (e *Entry) DeleteWordBackward() {
 		e.InvalidateLayout()
 		e.changed()
 	}
-	e.hist.record(before, e.snapshot())
+	e.hist.record(e.since(before))
 }
 
 // DeleteWordForward removes the word after the cursor — ctrl+delete —
@@ -802,7 +807,7 @@ func (e *Entry) DeleteWordForward() {
 		e.InvalidateLayout()
 		e.changed()
 	}
-	e.hist.record(before, e.snapshot())
+	e.hist.record(e.since(before))
 }
 
 // stepClusters moves the cursor delta grapheme clusters — the editing
@@ -1530,7 +1535,7 @@ func (e *Entry) InsertRune(r rune) {
 	}
 	before := e.snapshot()
 	e.splice(string(r))
-	e.hist.recordTyping(before, e.snapshot(), r)
+	e.hist.recordTyping(e.since(before), r)
 }
 
 // KeyAction implements KeyActionHandler for editing keys. Shift-extended

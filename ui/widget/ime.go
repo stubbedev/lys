@@ -266,7 +266,7 @@ func (e *Entry) IMEDelete(before, after int) {
 	e.setRunes(append(e.runes[:start], e.runes[end:]...))
 	e.cursor, e.anchor = start, start
 	e.panToCaret()
-	e.hist.record(snap, e.snapshot())
+	e.hist.record(e.since(snap))
 	e.changed()
 }
 
@@ -385,8 +385,8 @@ func (t *TextArea) IMEPreedit(text string, cursorBegin, cursorEnd int) {
 	}
 	// The composing text replaces a selection: the protocol removes
 	// the selected text when the preedit applies.
-	if _, _, active := t.Selection(); active {
-		t.collapse()
+	if start, end, active := t.Selection(); active {
+		t.record(t.change(start, end, nil))
 	}
 	t.peCur = imePreeditCaret(text, cursorBegin, cursorEnd)
 	t.showPreedit([]rune(text), t.clamp(t.cursor))
@@ -401,7 +401,6 @@ func (t *TextArea) IMEDelete(before, after int) {
 	if !t.editable() {
 		return
 	}
-	snap := t.snapshot()
 	t.clearPreedit()
 	if before <= 0 && after <= 0 {
 		return
@@ -409,13 +408,9 @@ func (t *TextArea) IMEDelete(before, after int) {
 	at := t.clamp(t.cursor)
 	start := imeSpan(t.lines, at, before, imePrev)
 	end := imeSpan(t.lines, at, after, imeNext)
-	if start == end {
-		return
+	if start != end {
+		t.record(t.change(start, end, nil))
 	}
-	t.anchor, t.cursor = start, end
-	t.collapse()
-	t.hasPref = false
-	t.recordEdit(snap)
 }
 
 // IMECommit implements IMEClient.

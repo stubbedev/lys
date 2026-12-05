@@ -108,6 +108,8 @@ type RichLabel struct {
 	wrap     bool
 	maxLines int
 	lines    []*richLine
+	// linePaints counts the wrapped lines painted.
+	linePaints int
 	// lineStarts are the wrapped rows' first rune offsets in the text.
 	lineStarts []int
 }
@@ -877,9 +879,15 @@ func (l *RichLabel) rowGeom(i int) (float64, int) {
 	default:
 		x = float64(l.content.X)
 	}
-	lineH, baseline := l.lineBox()
-	top := l.content.Y + max(0, (l.content.H-len(l.lines)*lineH)/2)
+	top, lineH, baseline := l.rowStack()
 	return x, top + i*lineH + int(math.Round(baseline))
+}
+
+// rowStack is where the wrapped lines stack: the first's top, centered
+// in the content box, each line's height and its baseline within it.
+func (l *RichLabel) rowStack() (top, lineH int, baseline float64) {
+	lineH, baseline = l.lineBox()
+	return l.content.Y + max(0, (l.content.H-len(l.lines)*lineH)/2), lineH, baseline
 }
 
 // Paint draws the selection highlight, then each run: its background,
@@ -887,9 +895,11 @@ func (l *RichLabel) rowGeom(i int) (float64, int) {
 // over the label color, faded by its alpha), and an underline for link
 // runs. Wrap mode lays one row per baseline.
 func (l *RichLabel) Paint(cv *render.Canvas) {
-	if v := l.style(l); pickc(0, v, style.PropBackgroundColor, 0) != 0 || hasBoxLayers(v) {
+	v := l.style(l)
+	if pickc(0, v, style.PropBackgroundColor, 0) != 0 || hasBoxLayers(v) {
 		paintBoxBehind(cv, v, l.bounds, radiusOr(v, 0), borderOf(v), pickc(0, v, style.PropBackgroundColor, 0))
 	}
+	ink, css := textInk(l.color, v), cssDecoration(v)
 	if start, end, on := l.selection(); on {
 		a := Current().Accent
 		hl := render.RGBA(a.R(), a.G(), a.B(), 90)
@@ -898,9 +908,12 @@ func (l *RichLabel) Paint(cv *render.Canvas) {
 		}
 	}
 	if l.wrap && l.lines != nil {
-		for i, line := range l.lines {
+		top, lineH, _ := l.rowStack()
+		first, last := visibleRows(cv, top, lineH, len(l.lines), lineH)
+		for i := first; i < last; i++ {
 			x, baseline := l.rowGeom(i)
-			l.paintLine(cv, line.runs, x, baseline)
+			l.linePaints++
+			l.paintLine(cv, l.lines[i].runs, x, baseline, ink, css)
 		}
 		return
 	}
@@ -908,16 +921,13 @@ func (l *RichLabel) Paint(cv *render.Canvas) {
 	if !ok {
 		return
 	}
-	l.paintLine(cv, l.shaped, lineX, baseline)
+	l.paintLine(cv, l.shaped, lineX, baseline, ink, css)
 }
 
 // paintLine draws the runs on one baseline: each its variant face, its
-// color, and its decorations (the stylesheet's, an underline for link
-// and <u> runs, a line through <s> runs).
-func (l *RichLabel) paintLine(cv *render.Canvas, runs []*richRun, lineX float64, baseline int) {
-	v := l.style(l)
-	css := cssDecoration(v)
-	ink := textInk(l.color, v)
+// color over ink, and its decorations (the stylesheet's css, an
+// underline for link and <u> runs, a line through <s> runs).
+func (l *RichLabel) paintLine(cv *render.Canvas, runs []*richRun, lineX float64, baseline int, ink render.Color, css render.Decoration) {
 	x := lineX
 	for _, r := range runs {
 		dx := int(math.Round(x))

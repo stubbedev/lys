@@ -353,7 +353,7 @@ func TestTextAreaUndo(t *testing.T) {
 		}
 	})
 
-	t.Run("undo schedules damage and rebuilds the row cache", func(t *testing.T) {
+	t.Run("undo damages the row it edits and relays it", func(t *testing.T) {
 		c := newTestClock()
 		ta := newUndoArea(t, c, "one")
 		SizeWithin(ta, Size{W: 200, H: 100})
@@ -362,15 +362,18 @@ func TestTextAreaUndo(t *testing.T) {
 		ta.InsertRune('X')
 		ta.Backspace()
 		ta.Undo()
-		ta.invalid = false
+		CollectDamage(ta)
 		if !ta.Undo() {
 			t.Fatal("undo reported nothing to do")
 		}
-		if !ta.invalid {
-			t.Error("undo must invalidate like the edit it reverts")
+		rects, _ := CollectDamage(ta)
+		row := render.Rect{X: 0, Y: ta.textRect().Y, W: 200, H: ta.lineHeight()}
+		if got := render.UnionAll(rects); got.Empty() || got.Union(row) != row {
+			t.Errorf("undo damaged %v, want the edited row %v", got, row)
 		}
-		if ta.rowsValid {
-			t.Error("undo must drop the visual row cache")
+		ta.ensureRows(ta.wrapWidth())
+		if got := ta.rows[len(ta.rows)-1].endCol; got != len("one") {
+			t.Errorf("the rows end at column %d, want %d of the restored text", got, len("one"))
 		}
 	})
 }

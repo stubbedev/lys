@@ -129,8 +129,7 @@ func (s *boxSpan) within(cv *render.Canvas, b *Box) (kids []int, ok bool) {
 	if !s.culls() {
 		return nil, false
 	}
-	clip := cv.PushClipDevice(render.Rect{})
-	cv.PopClip(clip)
+	clip := cv.Clip()
 	lo, hi := rectSpan(clip, s.axis)
 	return b.spanRun(cv, lo, hi), true
 }

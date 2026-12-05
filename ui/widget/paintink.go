@@ -438,7 +438,6 @@ func inkOutsideClip(cv *render.Canvas, n *node) bool {
 	if !cullInk || !n.inkClosed {
 		return false
 	}
-	clip := cv.PushClipDevice(render.Rect{})
-	cv.PopClip(clip)
+	clip := cv.Clip()
 	return cv.MapRect(n.inkBox).Intersect(clip).Empty()
 }
