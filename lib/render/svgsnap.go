@@ -88,7 +88,7 @@ func snapStrokes(doc *svgDoc, m rasterx.Matrix2D, w, h int, weight StrokeWeight)
 		pathScale := math.Sqrt(math.Abs(float64(t.A*t.D) - float64(t.B*t.C)))
 		half := 0.0
 		if p.Stroked() {
-			widths[i] = snapWidth(float64(p.LineWidth*pathScale) * nominal * weight.scale())
+			widths[i] = snapWidth(float64(float64(p.LineWidth*pathScale) * nominal * weight.scale()))
 			half = widths[i] / 2
 		}
 		c := newSegmentCollector(t)
