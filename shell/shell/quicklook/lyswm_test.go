@@ -280,7 +280,14 @@ func TestQuickLookOnLysWM(t *testing.T) {
 		return len(strips) > 0
 	}, "the title strip to be laid out")
 	strip := waittest.For(t, strips, "the title strip's place")
-	content := opened.Min.Add(opened.Size().Sub(image.Pt(int(asked.Width), int(asked.Height))).Div(2))
+	var last image.Rectangle
+	start := rectOf(l.window("Quick Look settled at its laid-out place", func(w wmipc.Window) bool {
+		r := rectOf(w.Rect)
+		settled := r == last
+		last = r
+		return settled
+	}).Rect)
+	content := start.Min.Add(start.Size().Sub(image.Pt(int(asked.Width), int(asked.Height))).Div(2))
 	at := content.Add(strip)
 	move := func(p image.Point) error {
 		return l.pointer.MotionAbsolute(uint32(p.X-output.Min.X), uint32(p.Y-output.Min.Y), uint32(output.Dx()), uint32(output.Dy()))
@@ -295,7 +302,7 @@ func TestQuickLookOnLysWM(t *testing.T) {
 		if err := errors.Join(move(at.Add(image.Pt(nudge, 0))), l.pointer.Roundtrip()); err != nil {
 			t.Fatal(err)
 		}
-		return rectOf(w.Rect).Min != opened.Min
+		return rectOf(w.Rect).Min != start.Min
 	})
 	for i := 1; i <= 4; i++ {
 		if err := errors.Join(move(at.Add(by.Mul(i).Div(4))), l.pointer.Roundtrip()); err != nil {
@@ -305,7 +312,7 @@ func TestQuickLookOnLysWM(t *testing.T) {
 	if err := errors.Join(l.pointer.Button(evButtonLeft, false), l.pointer.Roundtrip()); err != nil {
 		t.Fatal(err)
 	}
-	moved := opened.Add(by)
+	moved := start.Add(by)
 	l.window("Quick Look moved by its title strip", func(w wmipc.Window) bool { return near(rectOf(w.Rect).Min, moved.Min, 2) })
 	if err := lyswm.Dispatch("resizeactive 160 90"); err != nil {
 		t.Fatal(err)
