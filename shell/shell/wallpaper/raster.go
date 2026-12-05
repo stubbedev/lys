@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/offheap"
+	"github.com/stubbedev/lys/desktop/rastercache"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/memory-go"
@@ -35,7 +36,7 @@ type raster struct {
 	scale   widget.ImageScale
 	pix     memory.Slice[byte]
 	refs    int
-	unsaved *sourceID
+	unsaved *rastercache.Source
 }
 
 // size is the raster's pixel size.
@@ -52,7 +53,7 @@ type rasterDeps struct {
 	// forget drops the renderer's copy of a raster nothing draws any
 	// more, before its pixels are freed.
 	forget func(render.ImageID)
-	cache  *rasterCache
+	cache  *rastercache.Cache
 }
 
 type waiter struct {
@@ -121,7 +122,7 @@ func (rs *rasters) acquire(key rasterKey, ready func(*raster), failed, decoding 
 		if rs.work.Closed() {
 			return
 		}
-		r, err := rs.d.cache.load(&rs.mem, key)
+		r, err := loadRaster(rs.d.cache, &rs.mem, key)
 		if err != nil {
 			log.Printf("wallpaper: decoding %s again: %v", key.path, err)
 		}
@@ -146,13 +147,13 @@ func (rs *rasters) decode(key rasterKey) {
 		if rs.work.Closed() {
 			return
 		}
-		source, cacheable := statSource(key.path)
+		source, cacheable := rastercache.StatSource(key.path)
 		src, err := rs.d.decode(&rs.mem, key.path)
 		if err != nil {
 			rs.d.invoke(func() { rs.undecodable(key.path, err) })
 			return
 		}
-		var saved *sourceID
+		var saved *rastercache.Source
 		if cacheable {
 			saved = &source
 		}
@@ -181,7 +182,7 @@ func (rs *rasters) fail(key rasterKey) {
 // decoded makes every key asked of path from its decoded image, each
 // off the loop, and frees the image once the last of them is made or
 // never starts.
-func (rs *rasters) decoded(path string, src imagedecode.Decoded, source *sourceID) {
+func (rs *rasters) decoded(path string, src imagedecode.Decoded, source *rastercache.Source) {
 	keys := rs.decoding[path]
 	delete(rs.decoding, path)
 	var users atomic.Int64
@@ -213,7 +214,7 @@ func freeSource(path string, src imagedecode.Decoded) {
 // make rasterizes key from img off the loop and hands the raster to
 // the loop, which frees it instead when it never takes it. Nothing is
 // made once the rasters are closing.
-func (rs *rasters) make(key rasterKey, img image.Image, source *sourceID) {
+func (rs *rasters) make(key rasterKey, img image.Image, source *rastercache.Source) {
 	rs.deliver(key, func() (*raster, error) {
 		r, err := rasterize(&rs.mem, img, key.fit, key.box, key.known)
 		if err == nil && key.known {
@@ -263,7 +264,7 @@ func (rs *rasters) save(r *raster) {
 	r.unsaved = nil
 	r.refs++
 	if !rs.work.Go(rs.d.spawn, func() {
-		if err := rs.d.cache.store(r, source); err != nil {
+		if err := rs.d.cache.Store(cacheKey(r.key), source, r.image.RGBA); err != nil {
 			log.Printf("wallpaper: next login decodes %s again: %v", r.key.path, err)
 		}
 		rs.work.Deliver(rs.d.invoke, func() { rs.release(r) }, func() { rs.free(r.key, r) })

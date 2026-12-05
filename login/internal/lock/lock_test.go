@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
+	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
@@ -178,9 +180,9 @@ func newHarnessWith(t *testing.T, edit func(*config.LoginConfig), deps func(*Dep
 			return c
 		},
 		SetLockedHint: func(locked bool) { h.hints = append(h.hints, locked) },
-		Decode: func(*memory.Shared, string) (imagedecode.Decoded, error) {
+		Backdrops: lockview.Backdrops{Decode: func(*memory.Shared, string) (imagedecode.Decoded, error) {
 			return imagedecode.Decoded{Image: image.NewRGBA(image.Rect(0, 0, 4, 4))}, nil
-		},
+		}},
 		Outputs:  func() []image.Point { return []image.Point{{1920, 1080}, {1080, 1920}} },
 		Forget:   func(id render.ImageID) { h.forgotten = append(h.forgotten, id) },
 		OnLocked: func(struct{}) { h.locked++ },
@@ -544,7 +546,7 @@ func TestBackgroundModes(t *testing.T) {
 		l.Background.Image = "/srv/lock.png"
 		l.Blur = mustBlur(8)
 	})
-	h.s.d.Decode = func(_ *memory.Shared, path string) (imagedecode.Decoded, error) {
+	h.s.d.Backdrops.Decode = func(_ *memory.Shared, path string) (imagedecode.Decoded, error) {
 		loaded = append(loaded, path)
 		return imagedecode.Decoded{Image: image.NewRGBA(image.Rect(0, 0, 2, 2))}, nil
 	}
@@ -559,14 +561,14 @@ func TestBackgroundModes(t *testing.T) {
 	}
 
 	h = newHarness(t, nil)
-	h.s.d.Decode = func(*memory.Shared, string) (imagedecode.Decoded, error) {
+	h.s.d.Backdrops.Decode = func(*memory.Shared, string) (imagedecode.Decoded, error) {
 		t.Error("color mode decoded an image")
 		return imagedecode.Decoded{}, nil
 	}
 	h.lock(t)
 
 	h = newHarness(t, func(l *config.LoginConfig) { l.Background.Mode = config.BackgroundImage; l.Background.Image = "/nope" })
-	h.s.d.Decode = func(*memory.Shared, string) (imagedecode.Decoded, error) {
+	h.s.d.Backdrops.Decode = func(*memory.Shared, string) (imagedecode.Decoded, error) {
 		return imagedecode.Decoded{}, errors.New("no such file")
 	}
 	h.lock(t)
@@ -584,7 +586,7 @@ func imageHarness(t *testing.T) *harness {
 		l.Background.Image = "/srv/lock.png"
 		l.Blur = mustBlur(8)
 	})
-	h.s.d.Decode = func(*memory.Shared, string) (imagedecode.Decoded, error) {
+	h.s.d.Backdrops.Decode = func(*memory.Shared, string) (imagedecode.Decoded, error) {
 		return imagedecode.Decoded{Image: image.NewRGBA(image.Rect(0, 0, 600, 400))}, nil
 	}
 	h.s.d.Outputs = func() []image.Point { return []image.Point{{192, 108}} }
@@ -660,7 +662,7 @@ func TestLockBackgroundShowsATurnedPhotoUpright(t *testing.T) {
 		l.Background.Mode = config.BackgroundImage
 		l.Background.Image = path
 	})
-	h.s.d.Decode = imagedecode.OpenOffHeapOriented
+	h.s.d.Backdrops.Decode = imagedecode.OpenOffHeapOriented
 	h.s.d.Outputs = func() []image.Point { return nil }
 	h.lock(t)
 	if h.s.bg == nil {
@@ -1044,5 +1046,32 @@ func TestEveryFaceShowsTheSessionAccount(t *testing.T) {
 		if !painted(f) {
 			t.Errorf("face %d paints the initials over the picture", i)
 		}
+	}
+}
+
+func TestTheFirstLockShowsTheBackdropPreparedAtStart(t *testing.T) {
+	var prepared, made atomic.Int32
+	counted := func(n *atomic.Int32) func(*memory.Shared, string) (imagedecode.Decoded, error) {
+		return func(*memory.Shared, string) (imagedecode.Decoded, error) {
+			n.Add(1)
+			return imagedecode.Decoded{Image: image.NewRGBA(image.Rect(0, 0, 600, 400))}, nil
+		}
+	}
+	h := imageHarness(t)
+	var mem memory.Shared
+	h.s.d.Prepared = lockview.Backdrops{Decode: counted(&prepared)}.Start(&mem, h.s.cfg, h.s.wallpaper, h.s.d.Outputs())
+	h.s.d.Backdrops.Decode = counted(&made)
+	h.lock(t)
+	if h.s.bg == nil || prepared.Load() != 1 || made.Load() != 0 {
+		t.Fatalf("the first lock shows %v after %d decodes at start and %d at the lock, want the prepared backdrop alone", h.s.bg, prepared.Load(), made.Load())
+	}
+	if h.s.d.Prepared != nil {
+		t.Error("the prepared backdrop still pends after the lock took it")
+	}
+	h = imageHarness(t)
+	h.s.d.Backdrops.Decode = counted(&made)
+	h.lock(t)
+	if h.s.bg == nil || made.Load() != 1 {
+		t.Errorf("a lock with nothing prepared shows %v after %d decodes, want its backdrop made at the lock", h.s.bg, made.Load())
 	}
 }

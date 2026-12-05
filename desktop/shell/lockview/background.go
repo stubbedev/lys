@@ -1,6 +1,7 @@
 package lockview
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"image"
@@ -8,8 +9,13 @@ import (
 	"log"
 	"math"
 	"math/bits"
+	"slices"
+	"sort"
+	"strconv"
+	"sync/atomic"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/parallel"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/memory-go"
@@ -17,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/offheap"
+	"github.com/stubbedev/lys/desktop/rastercache"
 )
 
 // Placed is a widget whose arranged box can be read back.
@@ -59,11 +66,46 @@ type Backdrop struct {
 	mem   *memory.Shared
 }
 
-// LoadBackdrop decodes the background at path into mem and makes it a
-// backdrop for outputs, as NewBackdrop does; the decoded image is
-// freed before it returns.
-func LoadBackdrop(mem *memory.Shared, decode func(mem *memory.Shared, path string) (imagedecode.Decoded, error), path string, sigma float64, outputs []image.Point) (*Backdrop, error) {
-	src, err := decode(mem, path)
+// Backdrops makes backdrops: Decode reads a background file, and a
+// non-nil Cache keeps each finished backdrop for the next process.
+type Backdrops struct {
+	Decode func(mem *memory.Shared, path string) (imagedecode.Decoded, error)
+	Cache  *rastercache.Cache
+}
+
+// SystemBackdrops are lys-login's backdrops, kept in its cache
+// directory; on an error they are made without a cache.
+func SystemBackdrops() (Backdrops, error) {
+	cache, err := rastercache.Open("lys-login", "backdrop")
+	return Backdrops{Decode: imagedecode.OpenOffHeapOriented, Cache: cache}, err
+}
+
+func backdropKey(path string, sigma float64, outputs []image.Point) rastercache.Key {
+	sizes := slices.SortedFunc(slices.Values(outputs), func(a, b image.Point) int { return cmp.Or(cmp.Compare(a.X, b.X), cmp.Compare(a.Y, b.Y)) })
+	variant := make([]string, 0, 1+len(sizes))
+	variant = append(variant, strconv.FormatFloat(sigma, 'g', -1, 64))
+	for _, o := range sizes {
+		variant = append(variant, strconv.Itoa(o.X)+"x"+strconv.Itoa(o.Y))
+	}
+	return rastercache.Key{Path: path, Variant: variant}
+}
+
+// Load is the backdrop of path for outputs, blurred by sigma: read
+// from the cache when it holds one for this file, else made as
+// NewBackdrop makes it and kept.
+func (b Backdrops) Load(mem *memory.Shared, path string, sigma float64, outputs []image.Point) (*Backdrop, error) {
+	key := backdropKey(path, sigma, outputs)
+	if b.Cache != nil {
+		img, pix, err := b.Cache.Load(mem, key)
+		if err != nil {
+			log.Printf("background %s: making it again: %v", path, err) //nolint:gosec // the configured background's path
+		}
+		if img != nil {
+			return &Backdrop{Image: render.NewStillImage(img), pix: pix, mem: mem}, nil
+		}
+	}
+	source, cacheable := rastercache.StatSource(path)
+	src, err := b.Decode(mem, path)
 	if err != nil {
 		return nil, fmt.Errorf("background %s unreadable: %w", path, err)
 	}
@@ -74,7 +116,63 @@ func LoadBackdrop(mem *memory.Shared, decode func(mem *memory.Shared, path strin
 	if err := src.Free(); err != nil {
 		return nil, errors.Join(fmt.Errorf("freeing the decoded background %s: %w", path, err), bg.Free())
 	}
+	if b.Cache != nil && cacheable {
+		if err := b.Cache.Store(key, source, bg.Image.RGBA); err != nil {
+			log.Printf("background %s: the next start makes it again: %v", path, err) //nolint:gosec // the configured background's path
+		}
+	}
 	return &bg, nil
+}
+
+// PendingBackdrop is a backdrop being made off the caller's goroutine.
+type PendingBackdrop struct {
+	done  chan struct{}
+	bg    *Backdrop
+	err   error
+	taken atomic.Bool
+}
+
+// Start begins making the configured background's backdrop for
+// outputs; nil when the background is a color.
+func (b Backdrops) Start(mem *memory.Shared, login config.LoginConfig, wallpaper string, outputs []image.Point) *PendingBackdrop {
+	path := login.Background.ImagePath(wallpaper)
+	if path == "" {
+		return nil
+	}
+	p := &PendingBackdrop{done: make(chan struct{})}
+	go func() {
+		defer close(p.done)
+		p.bg, p.err = b.Load(mem, path, login.Blur.Sigma(), outputs)
+	}()
+	return p
+}
+
+// Background is the prepared backdrop, or one made now when nothing
+// was prepared.
+func (b Backdrops) Background(prepared *PendingBackdrop, mem *memory.Shared, login config.LoginConfig, wallpaper string, outputs func() []image.Point) (*Backdrop, error) {
+	if prepared == nil {
+		prepared = b.Start(mem, login, wallpaper, outputs())
+	}
+	return prepared.Take()
+}
+
+// Take waits for the backdrop and hands it over once; later takes
+// get nil.
+func (p *PendingBackdrop) Take() (*Backdrop, error) {
+	if p == nil || p.taken.Swap(true) {
+		return nil, nil
+	}
+	<-p.done
+	return p.bg, p.err
+}
+
+// Discard frees the backdrop unless it was taken.
+func (p *PendingBackdrop) Discard() error {
+	bg, _ := p.Take()
+	if bg == nil {
+		return nil
+	}
+	return bg.Free()
 }
 
 // NewBackdrop resamples src to the smallest size that still covers
@@ -141,34 +239,94 @@ func scaledSize(src image.Point, scale float64) image.Point {
 	return image.Pt(axis(src.X), axis(src.Y))
 }
 
-// areaResample averages src into dst, each destination pixel the mean
-// of the source area it covers, partial source pixels weighted by how
-// much of them it covers: the downscale that cannot alias. dst is no
-// larger than src on either axis. Memory stays bounded by rows: src is
-// read one row at a time into a premultiplied RGBA row.
+const band = 64
+
+func inBands(n, size int, worker func() func(lo, hi int)) {
+	parallel.Each((n+size-1)/size, func() func(int) {
+		run := worker()
+		return func(i int) {
+			lo := i * size
+			run(lo, min(lo+size, n))
+		}
+	})
+}
+
+func strips(n int) int {
+	workers := parallel.Background()
+	return max(band, (n+workers-1)/workers)
+}
+
 func areaResample(dst *image.RGBA, src image.Image) {
 	sb := src.Bounds()
 	sw, sh := sb.Dx(), sb.Dy()
 	dw, dh := dst.Rect.Dx(), dst.Rect.Dy()
-	row := image.NewRGBA(image.Rect(0, 0, sw, 1))
-	cols := areaSpans(sw, dw)
-	lines := areaSpans(sh, dh)
-	across := make([]float32, 4*dw)
-	cur, next := make([]float32, 4*dw), make([]float32, 4*dw)
-	norm := float32(float64(dw) * float64(dh) / (float64(sw) * float64(sh)))
-	at := 0
+	if sw == dw && sh == dh {
+		inBands(dh, band, func() func(lo, hi int) {
+			return func(lo, hi int) {
+				draw.Draw(dst, image.Rect(0, lo, dw, hi).Add(dst.Rect.Min), src, sb.Min.Add(image.Pt(0, lo)), draw.Src)
+			}
+		})
+		return
+	}
+	r := areaResampler{dst: dst, src: src, cols: areaSpans(sw, dw), lines: areaSpans(sh, dh), norm: float32(float64(dw) * float64(dh) / (float64(sw) * float64(sh)))}
+	inBands(dh, band, func() func(lo, hi int) {
+		s := r.scratch()
+		return func(lo, hi int) { r.rows(s, lo, hi) }
+	})
+}
+
+type areaResampler struct {
+	dst         *image.RGBA
+	src         image.Image
+	cols, lines []areaSpan
+	norm        float32
+}
+
+type resampleScratch struct {
+	row               *image.RGBA
+	across, cur, next []float32
+}
+
+func (r areaResampler) scratch() resampleScratch {
+	dw := r.dst.Rect.Dx()
+	return resampleScratch{
+		row:    image.NewRGBA(image.Rect(0, 0, r.src.Bounds().Dx(), 1)),
+		across: make([]float32, 4*dw),
+		cur:    make([]float32, 4*dw),
+		next:   make([]float32, 4*dw),
+	}
+}
+
+func (r areaResampler) rows(s resampleScratch, lo, hi int) {
+	sb := r.src.Bounds()
+	dw := r.dst.Rect.Dx()
+	cur, next := s.cur, s.next
+	clear(cur)
+	clear(next)
+	at := lo
 	flush := func() {
-		out := dst.Pix[at*dst.Stride : at*dst.Stride+4*dw]
+		out := r.dst.Pix[at*r.dst.Stride : at*r.dst.Stride+4*dw]
 		for i, v := range cur {
-			out[i] = uint8(min(float32(v*norm)+0.5, 255))
+			out[i] = uint8(min(float32(v*r.norm)+0.5, 255))
 		}
 	}
-	for y, line := range lines {
-		draw.Draw(row, row.Rect, src, image.Pt(sb.Min.X, sb.Min.Y+y), draw.Src)
-		clear(across)
-		for x, col := range cols {
-			p := row.Pix[4*x : 4*x+4]
-			spread(across, col, p)
+	first := sort.Search(len(r.lines), func(y int) bool { return r.lines[y].to >= lo-1 })
+	for y := first; y < len(r.lines); y++ {
+		line := r.lines[y]
+		if line.to >= hi {
+			break
+		}
+		if line.to < lo && line.second == 0 {
+			continue
+		}
+		draw.Draw(s.row, s.row.Rect, r.src, image.Pt(sb.Min.X, sb.Min.Y+y), draw.Src)
+		clear(s.across)
+		for x, col := range r.cols {
+			spread(s.across, col, s.row.Pix[4*x:4*x+4])
+		}
+		if line.to < lo {
+			addWeighted(cur, s.across, line.second)
+			continue
 		}
 		if line.to > at {
 			flush()
@@ -176,9 +334,9 @@ func areaResample(dst *image.RGBA, src image.Image) {
 			clear(next)
 			at = line.to
 		}
-		addWeighted(cur, across, line.first)
-		if line.second > 0 {
-			addWeighted(next, across, line.second)
+		addWeighted(cur, s.across, line.first)
+		if line.second > 0 && line.to+1 < hi {
+			addWeighted(next, s.across, line.second)
 		}
 	}
 	flush()
@@ -244,16 +402,17 @@ func blurOffHeap(mem *memory.Shared, img *image.RGBA, sigma float64) error {
 	return offheap.Free(mem, tmp)
 }
 
-// blur approximates a gaussian of standard deviation sigma (the image
-// crate's blur) over img in place with three box passes per axis, the
-// classic linear-time approximation; tmp holds img's pixels between
-// passes.
 func blur(img *image.RGBA, tmp []uint8, sigma float64) {
 	w, h := img.Rect.Dx(), img.Rect.Dy()
 	sums := make([]uint64, 4*w)
+	columns := strips(w)
 	for _, r := range boxRadii(sigma) {
-		boxRows(img.Pix, tmp, w, h, img.Stride, r)
-		boxColumns(tmp, img.Pix, w, h, img.Stride, r, sums)
+		inBands(h, band, func() func(lo, hi int) {
+			return func(lo, hi int) { boxRows(img.Pix, tmp, w, lo, hi, img.Stride, r) }
+		})
+		inBands(w, columns, func() func(lo, hi int) {
+			return func(lo, hi int) { boxColumns(tmp, img.Pix, lo, hi, h, img.Stride, r, sums[4*lo:4*hi]) }
+		})
 	}
 }
 
@@ -299,11 +458,9 @@ func (d spanDivisor) mean(sum uint64) uint8 {
 	return uint8(q & 0xff)
 }
 
-// boxRows blurs each row of src into dst with a box of the given
-// radius, clamping at the edges.
-func boxRows(src, dst []uint8, w, h, stride, radius int) {
+func boxRows(src, dst []uint8, w, lo, hi, stride, radius int) {
 	div := newSpanDivisor(2*radius + 1)
-	for y := range h {
+	for y := lo; y < hi; y++ {
 		in := src[y*stride : y*stride+4*w]
 		out := dst[y*stride : y*stride+4*w]
 		var r, g, b, a uint64
@@ -326,14 +483,12 @@ func boxRows(src, dst []uint8, w, h, stride, radius int) {
 	}
 }
 
-// boxColumns blurs each column of src into dst with a box of the
-// given radius, clamping at the edges. It walks the rows in order,
-// keeping every column's running sum in sums (4*w long).
-func boxColumns(src, dst []uint8, w, h, stride, radius int, sums []uint64) {
+func boxColumns(src, dst []uint8, lo, hi, h, stride, radius int, sums []uint64) {
 	div := newSpanDivisor(2*radius + 1)
+	n := 4 * (hi - lo)
 	rowOf := func(y int) []uint8 {
-		y = min(max(y, 0), h-1)
-		return src[y*stride : y*stride+4*w]
+		o := min(max(y, 0), h-1)*stride + 4*lo
+		return src[o : o+n]
 	}
 	clear(sums)
 	for i := -radius; i <= radius; i++ {
@@ -342,9 +497,9 @@ func boxColumns(src, dst []uint8, w, h, stride, radius int, sums []uint64) {
 		}
 	}
 	for y := range h {
-		out := dst[y*stride : y*stride+4*w]
+		o := y*stride + 4*lo
+		out := dst[o : o+n]
 		enter, leave := rowOf(y+radius+1), rowOf(y-radius)
-		enter, leave, sums := enter[:len(out)], leave[:len(out)], sums[:len(out)]
 		for k := range out {
 			out[k] = div.mean(sums[k])
 			sums[k] += uint64(enter[k]) - uint64(leave[k])

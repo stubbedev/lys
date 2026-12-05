@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/lib/wallclock"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/login/dmsocket"
@@ -63,6 +64,17 @@ func Run(cfg *config.Config, stdout io.Writer, vaultHelper []string) error {
 		return fmt.Errorf("lock: connect: %w", err)
 	}
 	defer sess.Close()
+	backdrops, err := lockview.SystemBackdrops()
+	if err != nil {
+		log.Printf("lock: every lock makes the background anew: %v", err)
+	}
+	var backdropMem memory.Shared
+	prepared := backdrops.Start(&backdropMem, cfg.Login, cfg.Wallpaper.Wallpaper, outputsize.Devices(sess.Outputs()))
+	defer func() {
+		if err := prepared.Discard(); err != nil {
+			log.Printf("lock: freeing the background never shown: %v", err)
+		}
+	}()
 	a := app.NewApplication(sess)
 	defer apptheme.Setup(a)()
 	base, err := app.Font(cfg.General.FontSans, 16)
@@ -111,11 +123,12 @@ func Run(cfg *config.Config, stdout io.Writer, vaultHelper []string) error {
 		Auth: func(service string, onEvent func(auth.Event)) authHandle {
 			return auth.Spawn(auth.NewPAM(service, verified), auth.CurrentUsername(), onEvent)
 		},
-		Decode:   imagedecode.OpenOffHeapOriented,
-		Outputs:  func() []image.Point { return outputsize.Devices(sess.Outputs()) },
-		Forget:   a.ForgetImage,
-		OnLocked: lockedLine.set,
-		OnEnded:  a.Quit,
+		Backdrops: backdrops,
+		Prepared:  prepared,
+		Outputs:   func() []image.Point { return outputsize.Devices(sess.Outputs()) },
+		Forget:    a.ForgetImage,
+		OnLocked:  lockedLine.set,
+		OnEnded:   a.Quit,
 		OnCapsLock: func(fn func(on bool)) func() {
 			return a.OnLocks(func(l app.Locks) { fn(l.Caps) })
 		},

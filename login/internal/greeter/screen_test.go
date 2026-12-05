@@ -60,6 +60,9 @@ func (w *fakeWall) Disarm() { w.r.armed = nil }
 
 type rig struct {
 	avatar     image.Image
+	loadAvatar func(string) (image.Image, error)
+	prepared   *lockview.PendingBackdrop
+	offLoop    func(func())
 	treeFocus  bool
 	scale      int
 	invoke     func(func())
@@ -183,7 +186,7 @@ func buildRig(t *testing.T, edit func(*Init), r *rig) *rig {
 			defer r.powerMu.Unlock()
 			r.power = append(r.power, action)
 		},
-		loadImage: func(mem *memory.Shared, path string) (imagedecode.Decoded, error) {
+		backdrops: lockview.Backdrops{Decode: func(mem *memory.Shared, path string) (imagedecode.Decoded, error) {
 			if r.decode != nil {
 				return r.decode(mem, path)
 			}
@@ -191,17 +194,28 @@ func buildRig(t *testing.T, edit func(*Init), r *rig) *rig {
 				return imagedecode.Decoded{}, errors.New("none")
 			}
 			return imagedecode.Decoded{Image: r.background}, nil
-		},
+		}},
 		outputs: func() []image.Point { return r.outputs },
 		forget:  func(id render.ImageID) { r.forgotten = append(r.forgotten, id) },
-		loadAvatar: func(string) (image.Image, error) {
+		loadAvatar: func(path string) (image.Image, error) {
+			if r.loadAvatar != nil {
+				return r.loadAvatar(path)
+			}
 			if r.avatar == nil {
 				return nil, errors.New("none")
 			}
 			return r.avatar, nil
 		},
 		outputScale: func() int { return r.scale },
-		nextLayout:  nextLayout,
+		prepared:    r.prepared,
+		offLoop: func(fn func()) {
+			if r.offLoop != nil {
+				r.offLoop(fn)
+				return
+			}
+			fn()
+		},
+		nextLayout: nextLayout,
 		labelLayouts: func(names []string) ([]layouts.Layout, error) {
 			out := make([]layouts.Layout, len(names))
 			for i, name := range names {
@@ -944,8 +958,8 @@ func TestEveryCoverSharesTheOneBackdrop(t *testing.T) {
 	if r.s.bg == nil {
 		t.Fatal("the greeter has no backdrop to share")
 	}
-	load := r.s.d.loadImage
-	r.s.d.loadImage = func(mem *memory.Shared, path string) (imagedecode.Decoded, error) {
+	load := r.s.d.backdrops.Decode
+	r.s.d.backdrops.Decode = func(mem *memory.Shared, path string) (imagedecode.Decoded, error) {
 		decodes++
 		return load(mem, path)
 	}
@@ -1028,4 +1042,32 @@ func holds(root, w widget.Widget) bool {
 		}
 	}
 	return false
+}
+
+func TestAvatarsAreDecodedOffTheGreetersStart(t *testing.T) {
+	caller := testbuild.GoroutineID()
+	decodedOn := make(chan uint64, 1)
+	shown := make(chan func(), 8)
+	buildRig(t, func(i *Init) {
+		i.Users = []User{{Name: "ada", DisplayName: "Ada", Icon: "/face"}, {Name: "bob", DisplayName: "Bob"}}
+	}, &rig{
+		outputs: []image.Point{{1920, 1080}}, timeout: make(chan time.Time), scale: 1,
+		loadAvatar: func(string) (image.Image, error) {
+			decodedOn <- testbuild.GoroutineID()
+			return image.NewRGBA(image.Rect(0, 0, 64, 64)), nil
+		},
+		offLoop: func(fn func()) { go fn() },
+		invoke:  func(fn func()) { shown <- fn },
+	})
+	if on := waittest.For(t, decodedOn, "ada's avatar decoded"); on == caller {
+		t.Error("ada's avatar was decoded on the greeter's start, before its window")
+	}
+	waittest.For(t, shown, "ada's avatar handed to the loop")()
+	select {
+	case <-decodedOn:
+		t.Error("bob, who has no avatar, had one decoded")
+	case fn := <-shown:
+		t.Errorf("a second picture reached the loop: %p", fn)
+	default:
+	}
 }

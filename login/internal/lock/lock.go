@@ -21,7 +21,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/lib/render"
@@ -77,9 +76,8 @@ type Deps struct {
 	// SetLockedHint reports the state to logind, best effort; it is called on
 	// the loop, so it must not wait. nil for nothing.
 	SetLockedHint func(locked bool)
-	// Decode decodes the background image file, its pixels in mem
-	// where it can.
-	Decode func(mem *memory.Shared, path string) (imagedecode.Decoded, error)
+	Backdrops     lockview.Backdrops
+	Prepared      *lockview.PendingBackdrop
 	// Outputs are the device pixel sizes of the outputs a lock covers,
 	// which the background is resampled to before it is blurred.
 	Outputs func() []image.Point
@@ -374,14 +372,10 @@ func (s *Screen) lockOut() {
 	s.clearEntries()
 }
 
-// loadBackground resolves the configured background and makes it at
-// the outputs' size, blurred; nil draws the color.
 func (s *Screen) loadBackground() *lockview.Backdrop {
-	path := s.cfg.Background.ImagePath(s.wallpaper)
-	if path == "" {
-		return nil
-	}
-	bg, err := lockview.LoadBackdrop(&s.mem, s.d.Decode, path, s.cfg.Blur.Sigma(), s.d.Outputs())
+	prepared := s.d.Prepared
+	s.d.Prepared = nil
+	bg, err := s.d.Backdrops.Background(prepared, &s.mem, s.cfg, s.wallpaper, s.d.Outputs)
 	if err != nil {
 		log.Printf("lock: %v; using the color fill", err)
 		return nil

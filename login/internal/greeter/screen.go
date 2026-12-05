@@ -10,7 +10,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -74,10 +73,9 @@ type deps struct {
 	// saveLast stores a remembered value; it syncs, so never on the loop.
 	saveLast func(path, value string) error
 	// power runs a power action to its end, off the loop.
-	power func(logind.PowerAction)
-	// loadImage decodes the background (no blur in the greeter), its
-	// pixels in mem where it can.
-	loadImage func(mem *memory.Shared, path string) (imagedecode.Decoded, error)
+	power     func(logind.PowerAction)
+	backdrops lockview.Backdrops
+	prepared  *lockview.PendingBackdrop
 	// outputs are the device pixel sizes of the outputs the greeter
 	// shows on, which the background is resampled to.
 	outputs func() []image.Point
@@ -86,6 +84,7 @@ type deps struct {
 	forget func(render.ImageID)
 	// loadAvatar decodes an avatar file.
 	loadAvatar func(path string) (image.Image, error)
+	offLoop    func(func())
 	// outputScale is the largest buffer scale of the outputs the greeter shows on.
 	outputScale  func() int
 	nextLayout   func(steps int)
@@ -274,15 +273,8 @@ func (s *screen) announceReady() {
 	log.Printf("greeter: ready: the form is on screen and the %s field holds the keyboard", field)
 }
 
-// loadBackground is the greeter's background at the outputs' size,
-// blurred as the lock screen's is: an unreadable image falls back to the
-// color, never a mystery black.
 func (s *screen) loadBackground() *lockview.Backdrop {
-	path := s.init.Config.Login.Background.ImagePath(s.init.Config.Wallpaper.Wallpaper)
-	if path == "" {
-		return nil
-	}
-	bg, err := lockview.LoadBackdrop(&s.mem, s.d.loadImage, path, s.init.Config.Login.Blur.Sigma(), s.d.outputs())
+	bg, err := s.d.backdrops.Background(s.d.prepared, &s.mem, s.init.Config.Login, s.init.Config.Wallpaper.Wallpaper, s.d.outputs)
 	if err != nil {
 		log.Printf("greeter: %v; using color fill", err)
 		return nil
@@ -306,8 +298,12 @@ func (s *screen) end() {
 func (s *screen) populateUsers(row *widget.Box, font render.Font) {
 	for _, u := range s.init.Users {
 		ub := &userButton{UserButton: lockview.NewUserButton(font, u.DisplayName), user: u}
-		if img := s.avatarPicture(u); img != nil {
-			ub.Tile.SetPicture(img)
+		if u.Icon != "" {
+			s.d.offLoop(func() {
+				if img := s.avatarPicture(u); img != nil {
+					s.d.invoke(func() { ub.Tile.SetPicture(img) })
+				}
+			})
 		}
 		if u.Name == s.init.LastUser {
 			ub.SetSelected(true)

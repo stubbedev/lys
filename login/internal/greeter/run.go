@@ -25,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/lib/wallclock"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/layouts"
@@ -49,6 +50,17 @@ func Run(init Init) error {
 		return fmt.Errorf("greeter: connect: %w", err)
 	}
 	defer sess.Close()
+	backdrops, err := lockview.SystemBackdrops()
+	if err != nil {
+		log.Printf("greeter: every start makes the background anew: %v", err)
+	}
+	var backdropMem memory.Shared
+	prepared := backdrops.Start(&backdropMem, init.Config.Login, init.Config.Wallpaper.Wallpaper, outputsize.Devices(sess.Outputs()))
+	defer func() {
+		if err := prepared.Discard(); err != nil {
+			log.Printf("greeter: freeing the background never shown: %v", err)
+		}
+	}()
 	icons := iconPreload{scales: outputScales(sess.Outputs())}
 	defer icons.wait()
 	icons.start(preloadButtonIcons)
@@ -113,7 +125,9 @@ func Run(init Init) error {
 		now:          wall.Now,
 		saveLast:     SaveLast,
 		power:        power.press,
-		loadImage:    imagedecode.OpenOffHeapOriented,
+		backdrops:    backdrops,
+		prepared:     prepared,
+		offLoop:      func(fn func()) { go fn() },
 		outputs:      func() []image.Point { return outputsize.Devices(sess.Outputs()) },
 		forget:       a.ForgetImage,
 		loadAvatar:   imagedecode.Open,

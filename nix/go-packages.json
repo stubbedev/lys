@@ -1235,6 +1235,33 @@
       "testing"
     ]
   },
+  "desktop/rastercache": {
+    "imports": [
+      "desktop/offheap",
+      "lib/atomicfile",
+      "lib/xdg"
+    ],
+    "external": [
+      "cmp",
+      "crypto/sha256",
+      "encoding/binary",
+      "encoding/hex",
+      "errors",
+      "fmt",
+      "github.com/stubbedev/memory-go",
+      "image",
+      "io",
+      "io/fs",
+      "os",
+      "path/filepath",
+      "slices"
+    ],
+    "testExternal": [
+      "bytes",
+      "testing",
+      "time"
+    ]
+  },
   "desktop/region": {
     "imports": [
       "lib/glibclocale",
@@ -2223,10 +2250,12 @@
       "desktop/i18n",
       "desktop/imagedecode",
       "desktop/offheap",
+      "desktop/rastercache",
       "desktop/shell/widgets",
       "desktop/styling",
       "lib/intconv",
       "lib/logind",
+      "lib/parallel",
       "lib/render",
       "ui/app",
       "ui/widget",
@@ -2234,6 +2263,7 @@
     ],
     "external": [
       "bytes",
+      "cmp",
       "errors",
       "fmt",
       "github.com/stubbedev/memory-go",
@@ -2242,7 +2272,10 @@
       "log",
       "math",
       "math/bits",
+      "slices",
+      "sort",
       "strconv",
+      "sync/atomic",
       "time"
     ],
     "testImports": [
@@ -2260,7 +2293,7 @@
       "os",
       "path/filepath",
       "reflect",
-      "slices",
+      "runtime",
       "strings",
       "testing"
     ]
@@ -13335,16 +13368,15 @@
       "desktop/mime",
       "desktop/offheap",
       "desktop/outputsize",
+      "desktop/rastercache",
       "desktop/service/wallpaper/extract",
       "desktop/shell/layers",
       "desktop/styling/material",
       "desktop/thumbnail",
-      "lib/atomicfile",
       "lib/intconv",
       "lib/render",
       "lib/third_party/godbus",
       "lib/third_party/gomath",
-      "lib/xdg",
       "shell/internal/handoff",
       "shell/service/wallpaper",
       "ui/anim",
@@ -13352,22 +13384,14 @@
       "ui/widget"
     ],
     "external": [
-      "cmp",
       "context",
-      "crypto/sha256",
-      "encoding/binary",
-      "encoding/hex",
       "errors",
       "fmt",
       "github.com/stubbedev/memory-go",
       "image",
       "image/draw",
-      "io",
-      "io/fs",
       "log",
       "math",
-      "os",
-      "path/filepath",
       "slices",
       "strconv",
       "sync/atomic",
@@ -13382,8 +13406,11 @@
     ],
     "testExternal": [
       "bytes",
+      "crypto/sha256",
       "image/color",
       "image/jpeg",
+      "os",
+      "path/filepath",
       "reflect",
       "strings",
       "testing"

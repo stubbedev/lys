@@ -1,12 +1,14 @@
 package lockview
 
 import (
+	"image"
 	"os"
 	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -68,5 +70,52 @@ func TestFirstFrameReadsWithinBudget(t *testing.T) {
 	}
 	if c.Opened > firstFrameOpened {
 		t.Errorf("the first frame opened %d files, budget %d: %v", c.Opened, firstFrameOpened, slices.Compact(c.Paths))
+	}
+}
+
+const (
+	firstFrameBackground = "LYS_LOCKVIEW_FIRST_FRAME_BACKGROUND"
+	cachedBackdropFiles  = 5
+	cachedBackdropOpened = 2
+)
+
+func TestACachedBackdropIsOneReadOfTheCache(t *testing.T) {
+	background := os.Getenv(firstFrameBackground)
+	if background == "" {
+		background = copiedPhoto(t)
+	}
+	env := []string{"XDG_CACHE_HOME=" + t.TempDir(), firstFrameBackground + "=" + background}
+	runs, traced := treetest.Syscalls(t, env, 2, func(t *testing.T) func() {
+		b, err := SystemBackdrops()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return func() {
+			var mem memory.Shared
+			bg, err := b.Load(&mem, background, 4, []image.Point{{1920, 1080}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := bg.Free(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	if !traced {
+		return
+	}
+	made, read := runs[0], runs[1]
+	t.Logf("the backdrop made: %d syscalls, %d on files, %d files opened; read from the cache: %d, %d, %d", made.Total, made.Files, made.Opened, read.Total, read.Files, read.Opened)
+	if !slices.Contains(made.Paths, background) {
+		t.Fatalf("making the backdrop never opened %s: %v", background, made.Paths)
+	}
+	if slices.Contains(read.Paths, background) {
+		t.Errorf("a cached backdrop opened its source %s to decode it again", background)
+	}
+	if read.Files > cachedBackdropFiles {
+		t.Errorf("a cached backdrop made %d file-system syscalls, budget %d", read.Files, cachedBackdropFiles)
+	}
+	if read.Opened > cachedBackdropOpened {
+		t.Errorf("a cached backdrop opened %d files, budget %d: %v", read.Opened, cachedBackdropOpened, slices.Compact(read.Paths))
 	}
 }

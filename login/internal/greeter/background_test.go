@@ -6,16 +6,19 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
+	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/login/internal/auth"
 )
@@ -232,5 +235,30 @@ func TestTheGreetersClockIsGlassUnlessTransparencyIsReduced(t *testing.T) {
 	}
 	if glass(func(s *config.StylingConfig) { s.HighContrast = true }) {
 		t.Error("the clock is glass in high contrast")
+	}
+}
+
+func TestTheGreeterShowsTheBackdropPreparedAtStart(t *testing.T) {
+	var prepared atomic.Int32
+	login := config.Defaults().Login
+	login.Background.Mode = config.BackgroundImage
+	login.Background.Image = "/srv/greeter.jpg"
+	var mem memory.Shared
+	pending := lockview.Backdrops{Decode: func(*memory.Shared, string) (imagedecode.Decoded, error) {
+		prepared.Add(1)
+		return imagedecode.Decoded{Image: image.NewRGBA(image.Rect(0, 0, 8, 8))}, nil
+	}}.Start(&mem, login, "", []image.Point{{1920, 1080}})
+	var made atomic.Int32
+	r := buildRig(t, func(i *Init) {
+		i.Config.Login = login
+	}, &rig{outputs: []image.Point{{1920, 1080}}, prepared: pending, decode: func(*memory.Shared, string) (imagedecode.Decoded, error) {
+		made.Add(1)
+		return imagedecode.Decoded{Image: image.NewRGBA(image.Rect(0, 0, 8, 8))}, nil
+	}})
+	if r.s.bg == nil || prepared.Load() != 1 || made.Load() != 0 {
+		t.Errorf("the greeter shows %v after %d decodes at start and %d building its screen, want the prepared backdrop alone", r.s.bg, prepared.Load(), made.Load())
+	}
+	if r = imageRig(t, image.NewRGBA(image.Rect(0, 0, 8, 8)), image.Pt(1920, 1080)); r.s.bg == nil {
+		t.Error("a greeter with nothing prepared made no backdrop")
 	}
 }

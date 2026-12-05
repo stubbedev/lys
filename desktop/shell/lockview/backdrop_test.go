@@ -6,9 +6,11 @@ import (
 	"image/draw"
 	"math"
 	"math/rand/v2"
+	"runtime"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/parallel"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/memory-go"
@@ -146,24 +148,32 @@ func TestBackdropMatchesTheFullResolutionBlur(t *testing.T) {
 }
 
 // Making the backdrop allocates on the Go heap only row-sized buffers,
-// never a raster, and keeps one raster of the output's size off the
-// heap: the source's size no longer matters.
+// one set for each worker, never a raster, and keeps one raster of the
+// output's size off the heap: the source's size no longer matters.
 func TestBackdropAllocationIsBoundedByTheOutput(t *testing.T) {
 	src := photo(3000, 2000)
 	out := image.Pt(480, 270)
 	raster := 4 * 480 * 320
-	var mem memory.Shared
-	var bg Backdrop
-	heap := testbuild.Allocated(func() { bg = newBackdrop(t, &mem, src, 20, out) }).Bytes
-	if heap > uint64(raster/4) {
-		t.Errorf("the Go heap took %d bytes, more than a quarter of the %d-byte output raster", heap, raster)
-	}
-	if st := mem.Stats(); st.Live != 1 || st.Bytes < raster || st.Bytes >= 2*raster {
-		t.Errorf("off the heap: %d allocations of %d bytes, want the %d-byte output raster alone, its mapping rounded up",
-			st.Live, st.Bytes, raster)
-	}
-	if got := bg.Image.Bounds().Size(); got != image.Pt(480, 320) {
-		t.Errorf("backdrop %v, want 480x320", got)
+	for _, procs := range []int{2, 8} {
+		old := runtime.GOMAXPROCS(procs)
+		workers := parallel.Background()
+		var mem memory.Shared
+		var bg Backdrop
+		heap := testbuild.Allocated(func() { bg = newBackdrop(t, &mem, src, 20, out) }).Bytes
+		runtime.GOMAXPROCS(old)
+		if heap > uint64(workers*raster/4) {
+			t.Errorf("%d workers: the Go heap took %d bytes, more than a quarter of the %d-byte output raster for each", workers, heap, raster)
+		}
+		if st := mem.Stats(); st.Live != 1 || st.Bytes < raster || st.Bytes >= 2*raster {
+			t.Errorf("off the heap: %d allocations of %d bytes, want the %d-byte output raster alone, its mapping rounded up",
+				st.Live, st.Bytes, raster)
+		}
+		if got := bg.Image.Bounds().Size(); got != image.Pt(480, 320) {
+			t.Errorf("backdrop %v, want 480x320", got)
+		}
+		if err := bg.Free(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

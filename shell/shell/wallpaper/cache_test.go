@@ -2,6 +2,8 @@ package wallpaper
 
 import (
 	"bytes"
+	"fmt"
+	"image"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,13 +11,14 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/rastercache"
 	"github.com/stubbedev/lys/lib/logtest"
 )
 
 func cachedHarness(t *testing.T, dir string) *harness {
 	t.Helper()
 	h := newHarness(t, config.AnimationNone, "DP-1")
-	h.s.rasters.d.cache = &rasterCache{dir: dir}
+	h.s.rasters.d.cache = rastercache.New(dir)
 	return h
 }
 
@@ -82,31 +85,34 @@ func TestChangedFileIsDecodedAgain(t *testing.T) {
 }
 
 func TestDamagedCacheFileIsDecodedAgainAndReplaced(t *testing.T) {
-	for name, damage := range map[string]func([]byte) []byte{
-		"truncated":   func(b []byte) []byte { return b[:len(b)-1] },
-		"header only": func(b []byte) []byte { return b[:rasterHeaderBytes] },
-		"short":       func(b []byte) []byte { return b[:3] },
-		"not a cache": func(b []byte) []byte { c := bytes.Clone(b); c[0] = 'X'; return c },
-		"too large":   func(b []byte) []byte { c := bytes.Clone(b); c[len(rasterCacheMagic)+1] = 0xff; return c },
-		"empty":       func([]byte) []byte { return nil },
+	for name, damage := range map[string]func(t *testing.T, dir string, key rasterKey){
+		"truncated": func(t *testing.T, dir string, _ rasterKey) {
+			rewrite(t, dir, func(b []byte) []byte { return b[:len(b)-1] })
+		},
+		"not a cache": func(t *testing.T, dir string, _ rasterKey) {
+			rewrite(t, dir, func(b []byte) []byte { c := bytes.Clone(b); c[0] = 'X'; return c })
+		},
+		"empty": func(t *testing.T, dir string, _ rasterKey) { rewrite(t, dir, func([]byte) []byte { return nil }) },
+		"too large": func(t *testing.T, dir string, key rasterKey) {
+			source, ok := rastercache.StatSource(key.path)
+			if !ok {
+				t.Fatal("no source to key the raster by")
+			}
+			if err := rastercache.New(dir).Store(cacheKey(key), source, image.NewRGBA(image.Rect(0, 0, key.box.w+1, key.box.h))); err != nil {
+				t.Fatal(err)
+			}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			first := loginWith(t, dir, "")
 			source := first.path("a.png")
+			var key rasterKey
+			for k := range first.s.rasters.live {
+				key = k
+			}
 			first.s.shutdown()
-			entries, err := os.ReadDir(dir)
-			if err != nil || len(entries) != 1 {
-				t.Fatalf("cache holds %v, %v", entries, err)
-			}
-			file := filepath.Join(dir, entries[0].Name())
-			data, err := os.ReadFile(file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(file, damage(data), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			damage(t, dir, key)
 			logs := logtest.Capture(t)
 			second := loginWith(t, dir, source)
 			if n := second.decodes[source]; n != 1 {
@@ -127,10 +133,25 @@ func TestDamagedCacheFileIsDecodedAgainAndReplaced(t *testing.T) {
 	}
 }
 
+func rewrite(t *testing.T, dir string, damage func([]byte) []byte) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("cache holds %v, %v", entries, err)
+	}
+	file := filepath.Join(dir, entries[0].Name())
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, damage(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestOtherOutputSizeAndFitAreCachedApart(t *testing.T) {
-	c := &rasterCache{dir: t.TempDir()}
 	base := rasterKey{path: "/a", fit: "fill", box: target{w: 64, h: 36, scale: 1}, known: true}
-	seen := map[string]bool{c.file(base): true}
+	seen := map[string]bool{fmt.Sprint(cacheKey(base)): true}
 	for _, k := range []rasterKey{
 		{path: "/b", fit: "fill", box: base.box, known: true},
 		{path: "/a", fit: "fit", box: base.box, known: true},
@@ -138,8 +159,8 @@ func TestOtherOutputSizeAndFitAreCachedApart(t *testing.T) {
 		{path: "/a", fit: "fill", box: target{w: 64, h: 37, scale: 1}, known: true},
 		{path: "/a", fit: "fill", box: target{w: 64, h: 36, scale: 2}, known: true},
 	} {
-		if f := c.file(k); seen[f] {
-			t.Errorf("%+v shares a file", k)
+		if f := fmt.Sprint(cacheKey(k)); seen[f] {
+			t.Errorf("%+v shares a key", k)
 		} else {
 			seen[f] = true
 		}
@@ -202,47 +223,4 @@ func TestRasterStaysAliveThroughItsSave(t *testing.T) {
 	h.wantForgotten("the save holds it")
 	h.run()
 	h.wantLive(0, "the save ended")
-}
-
-func TestPruneKeepsTheBudgetAndTheNewest(t *testing.T) {
-	dir := t.TempDir()
-	c := &rasterCache{dir: dir}
-	now := time.Now()
-	write := func(name string, size int64, age time.Duration) string {
-		path := filepath.Join(dir, name)
-		f, err := os.Create(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := f.Truncate(size); err != nil {
-			t.Fatal(err)
-		}
-		if err := f.Close(); err != nil {
-			t.Fatal(err)
-		}
-		when := now.Add(-age)
-		if err := os.Chtimes(path, when, when); err != nil {
-			t.Fatal(err)
-		}
-		return path
-	}
-	newest := write("newest", rasterCacheBudget/2, 0)
-	next := write("next", rasterCacheBudget/4, time.Minute)
-	old := write("old", rasterCacheBudget/2, time.Hour)
-	if err := c.prune(newest); err != nil {
-		t.Fatal(err)
-	}
-	for path, want := range map[string]bool{newest: true, next: true, old: false} {
-		_, err := os.Stat(path)
-		if got := err == nil; got != want {
-			t.Errorf("%s kept = %v, want %v", path, got, want)
-		}
-	}
-	huge := write("huge", 2*rasterCacheBudget, 2*time.Hour)
-	if err := c.prune(huge); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(huge); err != nil {
-		t.Errorf("the file just written was pruned: %v", err)
-	}
 }

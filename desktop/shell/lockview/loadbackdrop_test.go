@@ -24,7 +24,7 @@ func progressivePhoto(t *testing.T) string {
 	return filepath.Join(root, "desktop", "third_party", "jpeg", "testdata", "flat-1024.progressive.444.jpeg")
 }
 
-func TestLoadBackdropFreesTheDecodedJPEG(t *testing.T) {
+func TestLoadingABackdropFreesTheDecodedJPEG(t *testing.T) {
 	photo := progressivePhoto(t)
 	onHeap := testbuild.Allocated(func() {
 		if _, err := imagedecode.Open(photo); err != nil {
@@ -38,7 +38,7 @@ func TestLoadBackdropFreesTheDecodedJPEG(t *testing.T) {
 	var bg *Backdrop
 	heap := testbuild.Allocated(func() {
 		var err error
-		if bg, err = LoadBackdrop(&mem, imagedecode.OpenOffHeap, photo, 4, []image.Point{{256, 144}}); err != nil {
+		if bg, err = (Backdrops{Decode: imagedecode.OpenOffHeap}).Load(&mem, photo, 4, []image.Point{{256, 144}}); err != nil {
 			t.Fatal(err)
 		}
 	}).Bytes
@@ -59,13 +59,13 @@ func TestLoadBackdropFreesTheDecodedJPEG(t *testing.T) {
 	}
 }
 
-func TestLoadBackdropOfAnUnreadableFileHoldsNothing(t *testing.T) {
+func TestLoadingAnUnreadableBackdropHoldsNothing(t *testing.T) {
 	var mem memory.Shared
 	for name, path := range map[string]string{
 		"missing":    filepath.Join(t.TempDir(), "missing.jpg"),
 		"not a jpeg": "loadbackdrop_test.go",
 	} {
-		bg, err := LoadBackdrop(&mem, imagedecode.OpenOffHeap, path, 4, []image.Point{{256, 144}})
+		bg, err := Backdrops{Decode: imagedecode.OpenOffHeap}.Load(&mem, path, 4, []image.Point{{256, 144}})
 		if err == nil || bg != nil {
 			t.Errorf("%s: made a backdrop", name)
 			continue
@@ -77,9 +77,9 @@ func TestLoadBackdropOfAnUnreadableFileHoldsNothing(t *testing.T) {
 	if st := mem.Stats(); st.Live != 0 {
 		t.Errorf("%d allocations left after unreadable backgrounds", st.Live)
 	}
-	_, err := LoadBackdrop(&mem, func(*memory.Shared, string) (imagedecode.Decoded, error) {
+	_, err := Backdrops{Decode: func(*memory.Shared, string) (imagedecode.Decoded, error) {
 		return imagedecode.Decoded{Image: image.NewRGBA(image.Rectangle{})}, nil
-	}, "/empty.png", 4, nil)
+	}}.Load(&mem, "/empty.png", 4, nil)
 	if err == nil || !strings.Contains(err.Error(), "unusable") {
 		t.Errorf("an empty image: %v, want it unusable", err)
 	}
