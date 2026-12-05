@@ -247,8 +247,9 @@ func (v *controlCenterView) NavigateFocus(target widget.Widget, k widget.KeyActi
 
 // tileFace is what a tile shows for one read.
 type tileFace struct {
-	shown, active      bool
-	icon, title, state string
+	shown, active bool
+	icon          config.IconChoice
+	title, state  string
 }
 
 // controlTile is one tile: its switch's round toggle beside its title
@@ -265,7 +266,7 @@ type controlTile struct {
 // switchFace is a tile showing its switch as it is: there while its
 // device is, its state On or Off.
 func switchFace(sw *panelSwitch) tileFace {
-	return tileFace{shown: sw.has, active: sw.on, icon: sw.glyph(), title: i18n.T(sw.labelID), state: onOffText(sw.on)}
+	return tileFace{shown: sw.has, active: sw.on, icon: config.IconChoice{Name: sw.glyph()}, title: i18n.T(sw.labelID), state: onOffText(sw.on)}
 }
 
 func onOffText(on bool) string {
@@ -282,12 +283,11 @@ func networkTileFace(cfg config.NetworkConfig, r panelReadings, wifi *panelSwitc
 	wired := r.networkOK && snap.HasWired && (snap.Primary == network.ConnectionWired || !wifi.has)
 	if wired {
 		icon, state := wiredDisplay(cfg, snap)
-		return tileFace{shown: true, active: snap.Wired == network.StatusConnected, icon: icon.Name, title: i18n.T("dropdown-dashboard-network-ethernet"), state: state}
+		return tileFace{shown: true, active: snap.Wired == network.StatusConnected, icon: icon, title: i18n.T("dropdown-dashboard-network-ethernet"), state: state}
 	}
-	face := tileFace{shown: wifi.has, active: wifi.on, icon: wifi.glyph(), title: i18n.T(wifi.labelID), state: onOffText(false)}
+	face := tileFace{shown: wifi.has, active: wifi.on, icon: config.IconChoice{Name: wifi.glyph()}, title: i18n.T(wifi.labelID), state: onOffText(false)}
 	if wifi.on && r.networkOK {
-		icon, state := wifiDisplay(cfg, snap)
-		face.icon, face.state = icon.Name, state
+		face.icon, face.state = wifiDisplay(cfg, snap)
 	}
 	return face
 }
@@ -338,7 +338,7 @@ func (v *controlCenterView) tiles() *widget.Box {
 			t.sw.observe(r)
 			face := t.face(r)
 			setClass(t.box, "active", face.active)
-			t.icon.SetThemeName(face.icon)
+			barview.ShowIcon(t.icon, face.icon)
 			t.title.SetText(face.title)
 			t.state.SetText(face.state)
 			t.sw.btn.SetEnabled(t.sw.sensitive(r))

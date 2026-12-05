@@ -251,6 +251,27 @@ func TestTheNetworkTileShowsTheLinkInUse(t *testing.T) {
 	}
 }
 
+func TestTheNetworkTileWearsTheAnimatedIconInTheLinksState(t *testing.T) {
+	cfg := config.Defaults().Network
+	wifi := &panelSwitch{labelID: "dropdown-dashboard-wifi", offIcon: "off", onIcon: "on", has: true, on: true}
+	wifiUp := network.Snapshot{HasWifi: true, WifiEnabled: true, Wifi: network.StatusConnected, WifiSSID: "home", WifiStrength: 90, Primary: network.ConnectionWifi}
+	want := config.IconChoice{Name: config.WifiAnimatedIcon, State: config.WifiFull}
+	if got := networkTileFace(cfg, panelReadings{network: wifiUp, networkOK: true}, wifi).icon; got != want {
+		t.Errorf("full-strength wifi tile icon = %+v, want %+v", got, want)
+	}
+	wired := wifiUp
+	wired.HasWired, wired.Wired, wired.Primary = true, network.StatusConnected, network.ConnectionWired
+	want = config.IconChoice{Name: config.WiredAnimatedIcon, State: config.WiredConnected}
+	if got := networkTileFace(cfg, panelReadings{network: wired, networkOK: true}, wifi).icon; got != want {
+		t.Errorf("wired tile icon = %+v, want %+v", got, want)
+	}
+	wifi.on = false
+	want = config.IconChoice{Name: "off"}
+	if got := networkTileFace(cfg, panelReadings{network: wifiUp, networkOK: true}, wifi).icon; got != want {
+		t.Errorf("switched-off wifi tile icon = %+v, want the switch's off glyph with no state, %+v", got, want)
+	}
+}
+
 func TestControlCenterOpensASectionInItsPlaceAndGoesBack(t *testing.T) {
 	ctx := controlCenterContext(t, config.Defaults())
 	v := openControlCenter(t, ctx, laptopRadios())
