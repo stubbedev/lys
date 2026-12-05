@@ -48,6 +48,7 @@ const (
 	KindCastTarget     Kind = "casttarget"
 	KindBinds          Kind = "binds"
 	KindFlips          Kind = "flips"
+	KindBinary         Kind = "binary"
 )
 
 // OutputChange is what an output event says happened to its output.

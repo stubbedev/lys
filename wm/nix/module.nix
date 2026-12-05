@@ -123,19 +123,41 @@ in {
     '';
     reload = pkgs.writeShellScript "lys-wm-reload" ''
       set -euo pipefail
+      wmctl=${lib.getExe' cfg.package "lys-wmctl"}
+      say() {
+        [[ -z $2 ]] || while IFS= read -r line; do
+          printf '%s: %s\n' "$1" "$line" >&2
+        done <<< "$2"
+      }
       status=0
       for socket in "$1"/*.sock; do
         [[ -S $socket ]] || continue
         code=0
-        output=$(${lib.getExe' cfg.package "lys-wmctl"} --socket "$socket" reload 2>&1) || code=$?
+        running=$("$wmctl" --socket "$socket" binary 2>&1) || code=$?
+        case $code in
+          0) running=$(${lib.getExe pkgs.jq} -r . <<< "$running") ;;
+          3) continue ;;
+          *)
+            if [[ $running != *'unknown request "binary"'* ]]; then
+              say "$socket" "$running"
+              status=1
+              continue
+            fi
+            running=
+            ;;
+        esac
+        if [[ -z $running || ! $running -ef ${lib.escapeShellArg (lib.getExe cfg.package)} ]]; then
+          say "$socket" 'runs another lys-wm than this config was checked against; it takes the config when it upgrades or at the next login'
+          continue
+        fi
+        code=0
+        output=$("$wmctl" --socket "$socket" reload 2>&1) || code=$?
         case $code in
           0) ;;
           3) continue ;;
           *) status=1 ;;
         esac
-        [[ -z $output ]] || while IFS= read -r line; do
-          printf '%s: %s\n' "$socket" "$line" >&2
-        done <<< "$output"
+        say "$socket" "$output"
       done
       exit "$status"
     '';

@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"image/png"
 	"net"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -218,6 +219,32 @@ func TestQueriesAndDispatch(t *testing.T) {
 	}
 	if resp := r.raw(`{"request":"version"}`); resp.Error != "" || string(resp.Result) != "1" {
 		t.Fatalf("a request without a newline: %+v", resp)
+	}
+}
+
+func TestBinaryAnswersTheFileThisProcessRuns(t *testing.T) {
+	r := start(t)
+	got, err := Do(r.path, Request{Request: wmipc.KindBinary})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var path string
+	if err := json.Unmarshal(got, &path); err != nil {
+		t.Fatalf("binary answered %s: %v", got, err)
+	}
+	answered, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("binary answered %q: %v", path, err)
+	}
+	self, err := os.Stat("/proc/self/exe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !filepath.IsAbs(path) || !os.SameFile(answered, self) {
+		t.Fatalf("binary answered %q, not the file this process runs", path)
+	}
+	if resp := r.raw(`{"request":"binary","binary":"/run/lys-wm"}` + "\n"); !strings.Contains(resp.Error, "only upgrade takes a binary") || resp.Result != nil {
+		t.Fatalf("binary with a binary field: %+v", resp)
 	}
 }
 

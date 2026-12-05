@@ -14,7 +14,7 @@ then the only socket in `$XDG_RUNTIME_DIR/lys-wm`.
 | `batch <action>...` | Run each argument as an action, in order, as one [batch](#batches) |
 | `reload` | Same as `dispatch reload`; prints what the config did not apply as warnings |
 | `upgrade [--drop-x11] <path>` | Move the session to another lys-wm binary; see [Upgrading in place](./guide/upgrade) |
-| `outputs`, `workspaces`, `windows`, `activewindow`, `submap`, `layout`, `locks`, `reducedmotion`, `overview`, `scratchpads`, `configproblems`, `layers`, `devices`, `binds`, `casttarget`, `flips`, `version` | Print that [query](#results) as JSON |
+| `outputs`, `workspaces`, `windows`, `activewindow`, `submap`, `layout`, `locks`, `reducedmotion`, `overview`, `scratchpads`, `configproblems`, `layers`, `devices`, `binds`, `casttarget`, `flips`, `binary`, `version` | Print that [query](#results) as JSON |
 | `pickwindow` | Wait for a click and print the window's ID, or `null`; Escape cancels |
 | `watch [--snapshot]` | Print [events](#events) as JSON lines until lys-wm exits |
 | `icon <window> <size>` | Print the window's icon buffer closest to `size` pixels |
@@ -191,6 +191,13 @@ new compositor process. If the session already runs `binary`, the same file
 under any path, nothing happens. The answer is then the running process's,
 with `"unchanged":true`. With `notice`, a failure also shows as a notice on
 every output until it is dismissed, and an unchanged answer clears it.
+
+**`binary`**: the absolute path of the file the compositor process runs,
+symlinks resolved, `"/nix/store/…-lys-wm/bin/lys-wm"`; after an
+[upgrade](./guide/upgrade) the new process's. Compare files, not
+strings: `[[ $path -ef /run/current-system/sw/bin/lys-wm ]]` follows symlinks
+and matches what `upgrade` treats as the same binary. A lys-wm older than this
+query answers `unknown request "binary"`.
 
 **`version`**: `1`.
 

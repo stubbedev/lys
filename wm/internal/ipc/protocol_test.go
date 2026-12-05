@@ -23,7 +23,7 @@ func TestParseRequest(t *testing.T) {
 	if r, err := parseRequest([]byte(`{"request":"icon","window":7,"size":32}`)); err != nil || r.kind != wmipc.KindIcon || r.icon != (iconRequest{window: 7, size: 32}) {
 		t.Fatalf("icon parsed to %+v, %v", r, err)
 	}
-	for _, kind := range []wmipc.Kind{wmipc.KindSubmap, wmipc.KindLayout, wmipc.KindLocks, wmipc.KindReducedMotion, wmipc.KindOverview} {
+	for _, kind := range []wmipc.Kind{wmipc.KindSubmap, wmipc.KindLayout, wmipc.KindLocks, wmipc.KindReducedMotion, wmipc.KindOverview, wmipc.KindBinary} {
 		if r, err := parseRequest([]byte(`{"request":"` + string(kind) + `"}`)); err != nil || r.kind != kind {
 			t.Fatalf("%s parsed to %+v, %v", kind, r, err)
 		}
@@ -62,7 +62,8 @@ func TestParseRequest(t *testing.T) {
 		`{"request":"upgrade","notice":true}`:                                 "only upgrade takes a binary",
 		`{"request":"windows","notice":true}`:                                 "only upgrade takes drop_x11 and notice",
 		`{"request":"windows","drop_x11":true}`:                               "only upgrade takes drop_x11 and notice",
-		`not json`:                                                            "invalid character",
+		`{"request":"binary","binary":"/run/lys-wm"}`:                         "only upgrade takes a binary",
+		`not json`: "invalid character",
 	} {
 		_, err := parseRequest([]byte(text))
 		if !errors.Is(err, ErrBadRequest) || !strings.Contains(err.Error(), want) {

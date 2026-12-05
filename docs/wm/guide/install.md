@@ -58,7 +58,10 @@ action fails the build with lys-wm's own error, not the next reload. A switch
 that changes it runs `lys-wmctl --socket <socket> reload` for every socket in
 `$XDG_RUNTIME_DIR/lys-wm`, after `lys-wm-upgrade.service` has moved the session
 to the new lys-wm, and prints what each reload did not apply. A reload that is
-refused fails the switch.
+refused fails the switch. Only a session whose `lys-wmctl binary` is the file of
+the package the config was checked against is reloaded. One that still runs
+another lys-wm, because its upgrade was refused, is skipped with a line naming
+its socket: it takes the config when it upgrades or at the next login.
 
 ```nix
 programs.lys-wm.settings = {

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -39,13 +40,14 @@ func TestParseArgs(t *testing.T) {
 		"devices":                    {Request: wmipc.KindDevices},
 		"pickwindow":                 {Request: wmipc.KindPickWindow},
 		"binds":                      {Request: wmipc.KindBinds},
+		"binary":                     {Request: wmipc.KindBinary},
 		"icon 7 64":                  {Request: wmipc.KindIcon, Window: 7, Size: 64},
 	} {
 		if got, err := parseArgs(splitArgs(args)); err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("%q: %+v, %v; want %+v", args, got, err, want)
 		}
 	}
-	for _, args := range []string{"", "dispatch", "windows 2", "submap resize", "layout 1", "reload now", "teleport", "icon", "icon 7", "icon 0 64", "icon 7 0", "icon x 64", "icon 7 64 1", "batch", "watch --all", "pickwindow 3"} {
+	for _, args := range []string{"", "dispatch", "windows 2", "submap resize", "layout 1", "reload now", "teleport", "icon", "icon 7", "icon 0 64", "icon 7 0", "icon x 64", "icon 7 64 1", "batch", "watch --all", "pickwindow 3", "binary /run/lys-wm"} {
 		if _, err := parseArgs(strings.Fields(args)); !errors.Is(err, errUsage) {
 			t.Errorf("%q: %v", args, err)
 		}
@@ -151,6 +153,14 @@ func TestRunAgainstASocket(t *testing.T) {
 	out.Reset()
 	if err := run([]string{"binds"}, getenv, &out, io.Discard); err != nil || !strings.Contains(out.String(), `"description": "Open the launcher"`) {
 		t.Fatalf("binds printed %q, %v", out.String(), err)
+	}
+	out.Reset()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"binary"}, getenv, &out, io.Discard); err != nil || out.String() != strconv.Quote(self)+"\n" {
+		t.Fatalf("binary printed %q, %v; want %q", out.String(), err, self)
 	}
 	out.Reset()
 	var warnings bytes.Buffer

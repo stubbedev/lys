@@ -44,6 +44,7 @@ const usage = `usage: lys-wmctl [--socket <path>] <command>
   locks                        print the Caps, Num and Scroll Lock state as JSON
   reducedmotion                print whether animations.reduced_motion is on as JSON
   version                      print the IPC protocol version
+  binary                       print the path of the lys-wm binary the session runs as JSON
   layers                       print the mapped layer surfaces (bars, wallpapers) as JSON
   devices                      print the input devices as JSON
   binds                        print the binds with their chords, actions, flags and
@@ -87,7 +88,7 @@ func main() {
 
 var errUsage = errors.New("bad usage")
 
-var queries = []wmipc.Kind{wmipc.KindOutputs, wmipc.KindWorkspaces, wmipc.KindWindows, wmipc.KindActiveWindow, wmipc.KindSubmap, wmipc.KindLayout, wmipc.KindLocks, wmipc.KindReducedMotion, wmipc.KindOverview, wmipc.KindScratchpads, wmipc.KindConfigProblems, wmipc.KindVersion, wmipc.KindLayers, wmipc.KindDevices, wmipc.KindPickWindow, wmipc.KindBinds, wmipc.KindCastTarget, wmipc.KindFlips}
+var queries = []wmipc.Kind{wmipc.KindOutputs, wmipc.KindWorkspaces, wmipc.KindWindows, wmipc.KindActiveWindow, wmipc.KindSubmap, wmipc.KindLayout, wmipc.KindLocks, wmipc.KindReducedMotion, wmipc.KindOverview, wmipc.KindScratchpads, wmipc.KindConfigProblems, wmipc.KindVersion, wmipc.KindLayers, wmipc.KindDevices, wmipc.KindPickWindow, wmipc.KindBinds, wmipc.KindCastTarget, wmipc.KindFlips, wmipc.KindBinary}
 
 func parseArgs(args []string) (ipc.Request, error) {
 	if len(args) == 0 {

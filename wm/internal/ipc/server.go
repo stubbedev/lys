@@ -386,6 +386,11 @@ func (s *Server) serve(conn *net.UnixConn) {
 		s.capture(conn, r)
 		return
 	}
+	if req.kind == wmipc.KindBinary {
+		path, err := runningBinary()
+		s.reply(conn, path, err)
+		return
+	}
 	loaded := make([]func() error, len(req.actions))
 	for i, a := range req.actions {
 		loaded[i] = s.handler.PrepareDispatch(a)
@@ -402,6 +407,14 @@ func (s *Server) serve(conn *net.UnixConn) {
 		return s.handler.Snapshot().answer(req.kind), nil
 	})
 	s.reply(conn, result, err)
+}
+
+func runningBinary() (string, error) {
+	path, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("ipc: find the binary this lys-wm runs: %w", err)
+	}
+	return path, nil
 }
 
 type iconPixels struct {

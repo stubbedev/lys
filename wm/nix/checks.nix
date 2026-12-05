@@ -170,6 +170,24 @@
         refused = pkgs.testers.testBuildFailure (configOf (home {bogus_key = 1;})).source;
         activation = pkgs.writeText "lys-wm-reload-activation" new.home.activation.lys-wm-reload.data;
         wm = self'.packages.lys-wm;
+        olderWM = pkgs.writeText "older-lys-wm.py" ''
+          import json, socket, sys
+          server = socket.socket(socket.AF_UNIX)
+          server.bind(sys.argv[1])
+          server.listen()
+          with open(sys.argv[2], "a") as log:
+              while True:
+                  conn, _ = server.accept()
+                  with conn:
+                      request = json.loads(conn.makefile().readline())
+                      log.write(json.dumps(request) + "\n")
+                      log.flush()
+                      if request["request"] == "dispatch":
+                          error = 'compositor: reload: config.yaml:4: binds[0].action: bad action: unknown action "exec"'
+                      else:
+                          error = f'ipc: bad request: unknown request "{request["request"]}" (known: version, outputs)'
+                      conn.sendall(json.dumps({"version": 1, "error": error}).encode() + b"\n")
+        '';
       in
         assert (configOf new).target == ".config/lys-wm/config.yaml";
         assert !(unmanaged.xdg.configFile ? "lys-wm/config.yaml");
@@ -191,9 +209,10 @@
 
             sockets() { { find "$XDG_RUNTIME_DIR/lys-wm" -name '*.sock' 2>/dev/null || true; } | sort; }
             start() {
-              local before
+              local before binary=$1
+              shift
               before=$(sockets)
-              lys-wm --backend headless --renderer soft "$@" >> lys-wm.log 2>&1 &
+              "$binary" --backend headless --renderer soft "$@" >> lys-wm.log 2>&1 &
               for _ in $(seq 600); do
                 [ "$(sockets | wc -l)" -gt "$(printf '%s' "$before" | grep -c .)" ] && break
                 sleep 0.1
@@ -201,11 +220,21 @@
               comm -13 <(printf '%s\n' "$before") <(sockets) | grep .
             }
             PATH=${wm}/bin:$PATH
-            first=$(start)
-            second=$(start)
-            warned=$(start --config "$PWD/warned.yaml")
-            refusing=$(start --config "$PWD/refused.yaml")
+            mkdir other
+            cp ${wm}/bin/lys-wm other/lys-wm
+            first=$(start lys-wm)
+            second=$(start lys-wm)
+            warned=$(start lys-wm --config "$PWD/warned.yaml")
+            refusing=$(start lys-wm --config "$PWD/refused.yaml")
+            other=$(start "$PWD/other/lys-wm")
             python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$XDG_RUNTIME_DIR/lys-wm/stale.sock"
+            older=$XDG_RUNTIME_DIR/lys-wm/older.sock
+            python3 ${olderWM} "$older" older.log &
+            for _ in $(seq 600); do
+              [ -S "$older" ] && break
+              sleep 0.1
+            done
+            [ -S "$older" ]
             echo 'bogus_key: 1' > warned.yaml
             echo 'binds: [' > refused.yaml
             ln -sf ${(configOf new).source} "$XDG_CONFIG_HOME/lys-wm/config.yaml"
@@ -231,6 +260,27 @@
             grep -q "^$warned: lys-wmctl: warning: .*bogus_key: unknown key" activation.log
             grep -q "^$refusing: lys-wmctl: " activation.log
             if grep -e "$first" -e "$second" -e stale.sock activation.log; then
+              echo 'the switch printed problems for sessions that had none' >&2; exit 1
+            fi
+            skipped() {
+              grep -qx "$1: runs another lys-wm than this config was checked against; it takes the config when it upgrades or at the next login" activation.log
+              [ "$(grep -c "^$1: " activation.log)" = 1 ]
+            }
+            skipped "$other"
+            skipped "$older"
+            if reloaded "$other"; then
+              echo 'the switch reloaded a session that runs another lys-wm' >&2; exit 1
+            fi
+            if grep -q '"dispatch"' older.log; then
+              echo 'the switch reloaded a session of an older lys-wm' >&2; exit 1
+            fi
+
+            install -m 0644 ${(configOf old).source} refused.yaml
+            activate || { echo 'sessions of another lys-wm failed the switch' >&2; cat activation.log >&2; exit 1; }
+            cat activation.log
+            skipped "$other"
+            skipped "$older"
+            if grep -e "$first" -e "$second" -e "$refusing" -e stale.sock activation.log; then
               echo 'the switch printed problems for sessions that had none' >&2; exit 1
             fi
             touch $out
