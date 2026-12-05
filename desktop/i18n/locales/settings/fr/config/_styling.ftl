@@ -8,6 +8,9 @@ settings-styling-scale = Échelle
 settings-styling-rounding = Arrondis
     .description = Arrondi des coins pour les menus déroulants, les fenêtres contextuelles et les dialogues
 
+settings-styling-icon-weight = Épaisseur des icônes
+    .description = Épaisseur des traits des icônes symboliques, dans le shell et toutes les apps lys
+
 settings-styling-theme-provider = Fournisseur de thème
     .description = Source de la palette de couleurs (lys-shell, wallpaper, matugen, pywal, wallust)
 
@@ -165,6 +168,10 @@ enum-rounding-level-sm = Petit
 enum-rounding-level-md = Moyen
 enum-rounding-level-lg = Grand
 enum-rounding-level-full = Complet
+
+## IconWeight variants
+enum-icon-weight-regular = Normale
+enum-icon-weight-bold = Grasse
 
 settings-styling-appearance = Apparence
     .description = Mode clair ou sombre. Auto suit la palette ou le fournisseur ; Clair et Sombre l'imposent

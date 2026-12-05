@@ -3496,6 +3496,20 @@
         ""
       ]
     },
+    "IconWeight": {
+      "oneOf": [
+        {
+          "const": "regular",
+          "description": "The stroke the icons are designed with.",
+          "type": "string"
+        },
+        {
+          "const": "bold",
+          "description": "One whole pixel step heavier at every scale.",
+          "type": "string"
+        }
+      ]
+    },
     "IdleAttention": {
       "description": "What a look through the camera before the dim may change.",
       "oneOf": [
@@ -9712,6 +9726,11 @@
           "default": false,
           "description": "High contrast: the shell's own surfaces switch to a high-contrast\npalette with solid borders and visible focus rings, turn opaque, a\nmodule's custom label color yields to its palette default, and\napps are asked for it through the desktop portal's `contrast`\npreference."
         },
+        "icon-weight": {
+          "$ref": "#/$defs/IconWeight",
+          "default": "bold",
+          "description": "How heavy the strokes of symbolic icons are drawn, in the shell\nand every lys app."
+        },
         "matugen-contrast": {
           "$ref": "#/$defs/SignedNormalizedF64",
           "default": 0.0,
@@ -12893,6 +12912,7 @@
       "default": {
         "appearance": "auto",
         "high-contrast": false,
+        "icon-weight": "bold",
         "matugen-contrast": 0.0,
         "matugen-light": false,
         "matugen-scheme": "tonal-spot",

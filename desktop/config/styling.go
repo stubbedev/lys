@@ -8,6 +8,9 @@ type StylingConfig struct {
 	Scale ScaleFactor `cfg:"scale"`
 	// Corner rounding for dropdowns, popovers, and dialogs.
 	Rounding RoundingLevel `cfg:"rounding"`
+	// How heavy the strokes of symbolic icons are drawn, in the shell
+	// and every lys app.
+	IconWeight IconWeight `cfg:"icon-weight"`
 	// Light/dark appearance mode. `Auto` follows each provider / the configured
 	// palette; `Light`/`Dark` force the mode (static palettes swap to their
 	// built-in light/dark variant when one exists).
@@ -54,6 +57,7 @@ func DefaultsStyling() StylingConfig {
 	return StylingConfig{
 		Scale:          1,
 		Rounding:       RoundingDefault,
+		IconWeight:     IconWeightBold,
 		Appearance:     AppearanceAuto,
 		ColorExtractor: DefaultsColorExtractor(),
 		Palette:        paletteConfigOf(lysShellTheme),

@@ -4,6 +4,9 @@ settings-styling-scale = Schaal
 settings-styling-rounding = Afronding
     .description = Hoekafronding voor uitklapmenu's, popovers en dialoogvensters
 
+settings-styling-icon-weight = Pictogramdikte
+    .description = Hoe dik de lijnen van symbolische pictogrammen worden getekend, in de shell en alle lys-apps
+
 settings-styling-appearance = Uiterlijk
     .description = Lichte/donkere modus. Automatisch volgt het palet/de leverancier; Licht/Donker dwingen het af
 
@@ -158,3 +161,7 @@ enum-rounding-level-sm = Klein
 enum-rounding-level-md = Getint
 enum-rounding-level-lg = Groot
 enum-rounding-level-full = Volledig
+
+## IconWeight variants
+enum-icon-weight-regular = Normaal
+enum-icon-weight-bold = Vet

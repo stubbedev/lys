@@ -8,6 +8,9 @@ settings-styling-scale = Skalierung
 settings-styling-rounding = Abrundung
     .description = Eckenabrundung für Dropdowns, Popover und Dialoge
 
+settings-styling-icon-weight = Symbolstärke
+    .description = Wie kräftig die Linien symbolischer Icons gezeichnet werden, in der Shell und allen lys-Apps
+
 settings-styling-appearance = Erscheinungsbild
     .description = Heller/dunkler Modus. Automatisch folgt der Palette/dem Anbieter; Hell/Dunkel erzwingen ihn
 
@@ -179,3 +182,7 @@ enum-rounding-level-sm = Klein
 enum-rounding-level-md = Mittel
 enum-rounding-level-lg = Groß
 enum-rounding-level-full = Voll
+
+## IconWeight variants
+enum-icon-weight-regular = Normal
+enum-icon-weight-bold = Fett

@@ -8,6 +8,9 @@ settings-styling-scale = Scala
 settings-styling-rounding = Arrotondamento
     .description = Arrotondamento degli angoli per menu a discesa, popover e finestre di dialogo
 
+settings-styling-icon-weight = Spessore delle icone
+    .description = Spessore dei tratti delle icone simboliche, nella shell e in tutte le app lys
+
 settings-styling-appearance = Aspetto
     .description = Modalità chiara/scura. Automatico segue la tavolozza/il provider; Chiaro/Scuro la impongono
 
@@ -179,3 +182,7 @@ enum-rounding-level-sm = Piccolo
 enum-rounding-level-md = Medio
 enum-rounding-level-lg = Grande
 enum-rounding-level-full = Completo
+
+## IconWeight variants
+enum-icon-weight-regular = Normale
+enum-icon-weight-bold = Grassetto

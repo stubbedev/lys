@@ -8,6 +8,9 @@ settings-styling-scale = Scale
 settings-styling-rounding = Rounding
     .description = Corner rounding for dropdowns, popovers, and dialogs
 
+settings-styling-icon-weight = Icon Weight
+    .description = How heavy the strokes of symbolic icons are drawn, in the shell and every lys app
+
 settings-styling-appearance = Appearance
     .description = Light/dark mode. Auto follows the palette/provider; Light/Dark force it
 
@@ -179,3 +182,7 @@ enum-rounding-level-sm = Small
 enum-rounding-level-md = Medium
 enum-rounding-level-lg = Large
 enum-rounding-level-full = Full
+
+## IconWeight variants
+enum-icon-weight-regular = Regular
+enum-icon-weight-bold = Bold

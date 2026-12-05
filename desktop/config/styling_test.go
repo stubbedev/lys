@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/render"
 )
 
 func TestLoadFileAppliesStylingSection(t *testing.T) {
@@ -106,5 +108,18 @@ func TestActivePaletteSwapsToTheForcedVariant(t *testing.T) {
 		if s.PaletteBaseTheme != tc.baseTheme {
 			t.Errorf("%s: ActivePalette changed the base theme", tc.name)
 		}
+	}
+}
+
+// Every icon weight the config takes is the renderer's weight of the
+// same name, and the shell draws bold icons unless told otherwise.
+func TestEveryIconWeightIsTheRenderersWeightOfItsName(t *testing.T) {
+	for w, want := range map[IconWeight]render.StrokeWeight{IconWeightRegular: render.StrokeRegular, IconWeightBold: render.StrokeBold} {
+		if got := w.StrokeWeight(); got != want || got.String() != string(w) {
+			t.Errorf("%q draws at %v, want %v", w, got, want)
+		}
+	}
+	if got := Defaults().Styling.IconWeight; got != IconWeightBold {
+		t.Errorf("the default icon weight is %q, want bold", got)
 	}
 }

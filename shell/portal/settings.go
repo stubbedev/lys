@@ -86,6 +86,7 @@ var servedSettings = []setting{
 	{AppearanceNS, keyContrast, always(func(d desktop) any { return boolU32(d.cfg.Styling.HighContrast) })},
 	{AppearanceNS, keyReducedMotion, always(func(d desktop) any { return boolU32(reducedMotion(d)) })},
 	{portalsettings.IdleNamespace, portalsettings.SuspendActionKey, always(func(d desktop) any { return d.cfg.Idle.SuspendAction.PowerAction().String() })},
+	{portalsettings.AppearanceNamespace, portalsettings.IconWeightKey, always(func(d desktop) any { return d.cfg.Styling.IconWeight.StrokeWeight().String() })},
 	{GnomeInterfaceNS, "color-scheme", always(func(d desktop) any { return gnomeColorScheme(colorScheme(d)) })},
 	{GnomeInterfaceNS, "enable-animations", always(func(d desktop) any { return !reducedMotion(d) })},
 	{GnomeInterfaceNS, "gtk-theme", always(gtkTheme)},

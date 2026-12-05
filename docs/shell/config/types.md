@@ -659,6 +659,13 @@ An icon theme name.
 
 String.
 
+## IconWeight {#icon-weight}
+
+| Value | Meaning |
+|---|---|
+| `"regular"` | The stroke the icons are designed with. |
+| `"bold"` | One whole pixel step heavier at every scale. |
+
 ## IdleAttention {#idle-attention}
 
 What a look through the camera before the dim may change.

@@ -233,6 +233,7 @@ func themePage(*config.Config) pageSpec {
 			field("styling.appearance", pictureChoice(appearancePictures)),
 			field("styling.high-contrast"),
 			field("styling.reduce-transparency"),
+			field("styling.icon-weight"),
 			field("styling.theme-provider", pictureChoice(themeProviderPictures)),
 			field("styling.theming-monitor", monitorChoiceRow(firstMonitor)),
 		}},

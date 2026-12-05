@@ -8,6 +8,9 @@ settings-styling-scale = Escala
 settings-styling-rounding = Redondeo
     .description = Redondeo de las esquinas de desplegables, ventanas emergentes y diálogos
 
+settings-styling-icon-weight = Grosor de los iconos
+    .description = Grosor de los trazos de los iconos simbólicos, en el shell y en todas las apps de lys
+
 settings-styling-appearance = Apariencia
     .description = Modo claro u oscuro. Automático sigue la paleta o el proveedor; Claro y Oscuro lo fuerzan
 
@@ -179,3 +182,7 @@ enum-rounding-level-sm = Pequeño
 enum-rounding-level-md = Mediano
 enum-rounding-level-lg = Grande
 enum-rounding-level-full = Completo
+
+## IconWeight variants
+enum-icon-weight-regular = Normal
+enum-icon-weight-bold = Negrita
