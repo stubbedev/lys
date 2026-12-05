@@ -5038,6 +5038,7 @@
     "imports": [
       "lib/appearance",
       "lib/dbusx",
+      "lib/logind",
       "lib/logutil",
       "lib/third_party/godbus"
     ],
@@ -10408,6 +10409,7 @@
       "lib/logind",
       "lib/pipewire",
       "lib/portaldialogs",
+      "lib/portalsettings",
       "lib/render",
       "lib/third_party/godbus",
       "lib/vinput",
@@ -15495,6 +15497,7 @@
       "strconv",
       "strings",
       "sync",
+      "sync/atomic",
       "syscall",
       "time",
       "unsafe"

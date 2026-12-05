@@ -42,6 +42,17 @@ func SleepActions() []PowerAction {
 	return []PowerAction{AutoSleep, Suspend, Hibernate, HybridSleep, SuspendThenHibernate}
 }
 
+// SleepActionNamed is the sleep action String names name; false for
+// any name that is not one of SleepActions.
+func SleepActionNamed(name string) (PowerAction, bool) {
+	for _, a := range SleepActions() {
+		if a.String() == name {
+			return a, true
+		}
+	}
+	return 0, false
+}
+
 // Deepest is the sleep AutoSleep takes, given logind's answer to
 // CanSuspendThenHibernate: suspend-then-hibernate only when it runs
 // without asking, since nobody is there to answer a password prompt.

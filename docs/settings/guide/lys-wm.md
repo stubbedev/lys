@@ -20,7 +20,9 @@ key does.
 | Rules & Session | `wm-session` | `rules`, `env`, `xwayland`, `palette` |
 
 `lid_action` sits on the Idle page, beside the idle times it shares its sleeps
-with, while lys-wm is installed.
+with, while lys-wm is installed. Its default, Same as Sleep, makes the lid
+sleep the way the page's Sleep choice (`idle.suspend-action`) says, and
+follows it as soon as it changes.
 
 ## What a change does
 

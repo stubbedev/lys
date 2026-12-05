@@ -61,6 +61,7 @@ type native struct {
 	renderer    drmbackend.Renderer
 	lid         *os.File
 	lidAction   session.LidAction
+	desktop     desktopSleep
 	lidClosed   bool
 	power       func()
 	wake        *loop.Timer
@@ -187,7 +188,7 @@ func (n *native) takeLid(action session.LidAction) ([]session.Subsystem, error) 
 	if n.lid, err = n.logind.InhibitLidSwitch(); err != nil {
 		return nil, err
 	}
-	if _, ok := action.Sleep(); !ok {
+	if _, ok := action.Sleep(n.desktop.sleep()); !ok {
 		return nil, nil
 	}
 	if err := n.recheckAfterWake(lidHoldoff); err != nil {
@@ -197,12 +198,14 @@ func (n *native) takeLid(action session.LidAction) ([]session.Subsystem, error) 
 }
 
 func (n *native) lidPolicy() compositor.LidPolicy {
-	sleep, ok := n.lidAction.Sleep()
-	if !ok {
+	if _, ok := n.lidAction.Sleep(n.desktop.sleep()); !ok {
 		return compositor.LidPolicy{}
 	}
 	return compositor.LidPolicy{
-		Sleep:     func() error { return n.logind.Sleep(sleep) },
+		Sleep: func() error {
+			sleep, _ := n.lidAction.Sleep(n.desktop.sleep())
+			return n.logind.Sleep(sleep)
+		},
 		OnBattery: func() (bool, error) { return session.OnBattery(session.SystemRoots) },
 	}
 }

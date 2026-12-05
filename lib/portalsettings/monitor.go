@@ -1,6 +1,7 @@
 // Package portalsettings follows the desktop settings xdg-desktop-portal
 // publishes (color scheme, accent color, contrast, icon theme, the
-// interface font and its text scaling) over the session bus. Listeners run on the monitor's own goroutine; the
+// interface font and its text scaling, and how the session sleeps) over
+// the session bus. Listeners run on the monitor's own goroutine; the
 // application bridges them onto its loop.
 package portalsettings
 
@@ -13,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/appearance"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -55,6 +57,14 @@ const (
 	maxRetry     = 8 * time.Second
 )
 
+// IdleNamespace and SuspendActionKey name the setting lys-shell
+// publishes its idle.suspend-action as: a string, the logind name of the
+// sleep (logind.PowerAction's String) the session sleeps through.
+const (
+	IdleNamespace    = "dev.stubbe.lys.idle"
+	SuspendActionKey = "suspend-action"
+)
+
 // dialSession is New's connection source: a private (non-shared) session
 // bus connection from DBUS_SESSION_BUS_ADDRESS, authed and helloed. The
 // monitor owns it and closes it, so Close really does drain godbus's
@@ -92,6 +102,7 @@ type Monitor struct {
 	motion   setting[appearance.Motion]
 	font     setting[string]
 	scale    setting[float64]
+	sleep    setting[logind.PowerAction]
 }
 
 // New starts a monitor on the session bus. It performs the startup read
@@ -173,6 +184,7 @@ func (m *Monitor) refresh(conn *dbus.Conn, deliver bool) {
 	refreshSetting(m, &m.motion, values, schemeNamespace, motionKey, motionValue, appearance.MotionUnknown, deliver)
 	refreshSetting(m, &m.font, values, interfaceNamespace, fontNameKey, stringValue, "", deliver)
 	refreshSetting(m, &m.scale, values, interfaceNamespace, textScaleKey, scaleValue, 0, deliver)
+	refreshSetting(m, &m.sleep, values, IdleNamespace, SuspendActionKey, sleepValue, 0, deliver)
 }
 
 // ColorScheme returns the current color-scheme preference, Unknown when
@@ -334,6 +346,7 @@ func (m *Monitor) changed(c settingChange) {
 	applyChange(m, &m.motion, c, schemeNamespace, motionKey, motionValue)
 	applyChange(m, &m.font, c, interfaceNamespace, fontNameKey, stringValue)
 	applyChange(m, &m.scale, c, interfaceNamespace, textScaleKey, scaleValue)
+	applyChange(m, &m.sleep, c, IdleNamespace, SuspendActionKey, sleepValue)
 }
 
 // redial reconnects with exponential backoff (retry doubling to
@@ -447,6 +460,20 @@ func (m *Monitor) TextScale() float64 {
 // OnChange.
 func (m *Monitor) OnTextScaleChange(fn func(float64)) (off func()) {
 	return m.scale.on(m, fn)
+}
+
+// SuspendAction returns the sleep the desktop published for the
+// session, one of logind.SleepActions, or 0 when it published none (no
+// portal, no key, a name that is no sleep). Safe from any goroutine.
+func (m *Monitor) SuspendAction() logind.PowerAction {
+	return m.sleep.get(m)
+}
+
+// OnSuspendActionChange registers fn for every change of the published
+// sleep, 0 when it is withdrawn or unreadable; the returned function
+// unregisters it. Same threading contract as OnChange.
+func (m *Monitor) OnSuspendActionChange(fn func(logind.PowerAction)) (off func()) {
+	return m.sleep.on(m, fn)
 }
 
 // isClosed reports whether Close has fired.

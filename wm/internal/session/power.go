@@ -11,40 +11,58 @@ import (
 	"github.com/stubbedev/lys/lib/logind"
 )
 
+type lidKind uint8
+
+const (
+	lidDesktop lidKind = iota
+	lidIgnore
+	lidLogind
+	lidSleep
+)
+
 type LidAction struct {
-	sleep    logind.PowerAction
-	toLogind bool
+	kind  lidKind
+	sleep logind.PowerAction
 }
 
-var DefaultLidAction = LidAction{sleep: logind.AutoSleep}
+var DefaultLidAction = LidAction{kind: lidDesktop}
 
 func LidActions() []LidAction {
 	sleeps := logind.SleepActions()
-	out := make([]LidAction, 2, len(sleeps)+2)
-	out[1] = LidAction{toLogind: true}
+	out := make([]LidAction, 0, len(sleeps)+3)
+	out = append(out, LidAction{kind: lidDesktop}, LidAction{kind: lidIgnore}, LidAction{kind: lidLogind})
 	for _, s := range sleeps {
-		out = append(out, LidAction{sleep: s})
+		out = append(out, LidAction{kind: lidSleep, sleep: s})
 	}
 	return out
 }
 
 func (a LidAction) String() string {
-	switch {
-	case a.toLogind:
-		return "logind"
-	case a.sleep == 0:
+	switch a.kind {
+	case lidDesktop:
+		return "desktop"
+	case lidIgnore:
 		return "ignore"
-	default:
+	case lidLogind:
+		return "logind"
+	case lidSleep:
 		return a.sleep.String()
 	}
+	panic(fmt.Sprintf("session: lid action kind %d", a.kind))
 }
 
-func (a LidAction) Sleep() (logind.PowerAction, bool) {
-	return a.sleep, a.sleep != 0
+func (a LidAction) Sleep(desktop logind.PowerAction) (logind.PowerAction, bool) {
+	switch a.kind {
+	case lidDesktop:
+		return desktop, true
+	case lidSleep:
+		return a.sleep, true
+	}
+	return 0, false
 }
 
 func (a LidAction) LeftToLogind() bool {
-	return a.toLogind
+	return a.kind == lidLogind
 }
 
 func OnBattery(roots Roots) (bool, error) {

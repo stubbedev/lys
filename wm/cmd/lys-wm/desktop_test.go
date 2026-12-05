@@ -11,6 +11,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/appearance"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/portalsettings"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 
@@ -30,12 +32,27 @@ type fakePortal struct {
 	mu     sync.Mutex
 	conn   *dbus.Conn
 	accent rgb
+	sleep  string
 }
 
 func (p *fakePortal) ReadAll([]string) (map[string]map[string]dbus.Variant, *dbus.Error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return map[string]map[string]dbus.Variant{"org.freedesktop.appearance": {"accent-color": dbus.MakeVariant(p.accent)}}, nil
+	all := map[string]map[string]dbus.Variant{"org.freedesktop.appearance": {"accent-color": dbus.MakeVariant(p.accent)}}
+	if p.sleep != "" {
+		all[portalsettings.IdleNamespace] = map[string]dbus.Variant{portalsettings.SuspendActionKey: dbus.MakeVariant(p.sleep)}
+	}
+	return all, nil
+}
+
+func (p *fakePortal) setSleep(t *testing.T, sleep string) {
+	t.Helper()
+	p.mu.Lock()
+	p.sleep = sleep
+	p.mu.Unlock()
+	if err := p.conn.Emit(portalPath, portalIface+".SettingChanged", portalsettings.IdleNamespace, portalsettings.SuspendActionKey, dbus.MakeVariant(sleep)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (p *fakePortal) set(t *testing.T, accent rgb) {
@@ -87,6 +104,23 @@ func TestFollowingTheSameAccentAgainAsksForNoReload(t *testing.T) {
 	if s.follow(next) {
 		t.Error("the accent it just took asked for a second reload")
 	}
+}
+
+func TestTheLidFollowsTheSleepTheDesktopPublishes(t *testing.T) {
+	address := dbustest.Start(t).Address
+	t.Setenv("DBUS_SESSION_BUS_ADDRESS", address)
+	portal := publishPortal(t, address, rgb{0.2, 0.4, 0.6})
+	portal.mu.Lock()
+	portal.sleep = "hibernate"
+	portal.mu.Unlock()
+	var d desktopSleep
+	f := followDesktop(desktopListeners{accent: func(render.Color) {}, sleep: d.follow})
+	t.Cleanup(f.Close)
+	waittest.Until(t, func() bool { return d.sleep() == logind.Hibernate }, "the published hibernate")
+	portal.setSleep(t, "suspend-then-hibernate")
+	waittest.Until(t, func() bool { return d.sleep() == logind.SuspendThenHibernate }, "the published suspend-then-hibernate")
+	portal.setSleep(t, "lock")
+	waittest.Until(t, func() bool { return d.sleep() == logind.AutoSleep }, "auto once the published value is no sleep")
 }
 
 func waitForProblem(t *testing.T, socket, want string) {

@@ -141,8 +141,9 @@ func TestAnUnknownSuspendActionIsTheConfigsError(t *testing.T) {
 }
 
 // The idle Sleep choice lists logind's sleeps in logind's order, the
-// order lys-wm's lid_action lists them after "ignore", so both pickers
-// read alike; each names the logind sleep it is.
+// order lys-wm's lid_action lists them after "desktop", "ignore" and
+// "logind", so both pickers read alike; each names the logind sleep it
+// is.
 func TestSleepActionsAreLogindsSleepsInItsOrder(t *testing.T) {
 	var want []string
 	for _, s := range logind.SleepActions() {

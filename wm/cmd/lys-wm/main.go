@@ -816,7 +816,7 @@ func run(args []string) (err error) {
 			s.comp.ScopeCommands(sess.Scope)
 		}
 	}
-	accents := followAccent(func(accent render.Color) {
+	listen := desktopListeners{accent: func(accent render.Color) {
 		if !s.follow(accent) {
 			return
 		}
@@ -824,9 +824,13 @@ func run(args []string) (err error) {
 			s.comp.ReloadConfig()
 			return nil
 		})
-	})
+	}}
+	if b.native != nil {
+		listen.sleep = b.native.desktop.follow
+	}
+	desktop := followDesktop(listen)
 	defer leave(func() error {
-		accents.Close()
+		desktop.Close()
 		return nil
 	})
 	u := &upgrader{loop: l, comp: s.comp, display: display, srv: srv, xw: xw, args: slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--handover-fd" || a == strconv.Itoa(*handoverFD) }), path: s.path, runtime: *runtime, holder: hold, spawner: spawner, opened: b}

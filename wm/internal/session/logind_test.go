@@ -302,8 +302,8 @@ var sleepMethods = map[string]string{
 func TestEachLidActionSleepsThroughItsLogindMethod(t *testing.T) {
 	for name, method := range sleepMethods {
 		t.Run(name, func(t *testing.T) {
-			action, ok := lidActionNamed(t, name).Sleep()
-			if !ok {
+			action, ok := lidActionNamed(t, name).Sleep(logind.HybridSleep)
+			if !ok || action.String() != name {
 				t.Fatalf("lid action %q sleeps through nothing", name)
 			}
 			fake, _, lg, _ := openLogind(t, map[string]string{"XDG_SESSION_ID": string(own)})
@@ -328,12 +328,29 @@ func TestEachLidActionSleepsThroughItsLogindMethod(t *testing.T) {
 	}
 }
 
-func TestTheIgnoreLidActionSleepsThroughNothingAndTheDefaultIsAuto(t *testing.T) {
-	if action, ok := lidActionNamed(t, "ignore").Sleep(); ok {
+func TestTheIgnoreLidActionSleepsThroughNothingAndTheDefaultFollowsTheDesktop(t *testing.T) {
+	if action, ok := lidActionNamed(t, "ignore").Sleep(logind.Suspend); ok {
 		t.Errorf("ignore sleeps through %s", action)
 	}
-	if action, ok := DefaultLidAction.Sleep(); !ok || action != logind.AutoSleep {
-		t.Errorf("the default lid action sleeps through %s %v, want auto", action, ok)
+	if DefaultLidAction != lidActionNamed(t, "desktop") {
+		t.Errorf("the default lid action is %s, want desktop", DefaultLidAction)
+	}
+	for _, desktop := range logind.SleepActions() {
+		if action, ok := DefaultLidAction.Sleep(desktop); !ok || action != desktop {
+			t.Errorf("the default lid action under a desktop sleeping through %s sleeps through %s %v", desktop, action, ok)
+		}
+	}
+}
+
+func TestAConfiguredSleepIsKeptWhateverTheDesktopSleepsThrough(t *testing.T) {
+	for _, a := range LidActions() {
+		pinned, ok := a.Sleep(logind.Suspend)
+		if !ok || a == DefaultLidAction {
+			continue
+		}
+		if again, _ := a.Sleep(logind.Hibernate); again != pinned || pinned.String() != a.String() {
+			t.Errorf("lid action %s sleeps through %s under suspend and %s under hibernate", a, pinned, again)
+		}
 	}
 }
 
@@ -342,7 +359,7 @@ func TestTheLogindLidActionLeavesTheLidToLogindAndSleepsThroughNothing(t *testin
 	if !a.LeftToLogind() {
 		t.Error("logind does not leave the lid to logind")
 	}
-	if action, ok := a.Sleep(); ok {
+	if action, ok := a.Sleep(logind.Suspend); ok {
 		t.Errorf("logind sleeps through %s", action)
 	}
 	for _, other := range LidActions() {
@@ -355,15 +372,15 @@ func TestTheLogindLidActionLeavesTheLidToLogindAndSleepsThroughNothing(t *testin
 	}
 }
 
-// The lid actions list ignoring the lid and leaving it to logind first,
-// then logind's sleeps in the order the idle Sleep choice lists them, so
-// both pickers read alike.
+// The lid actions list following the desktop's sleep, ignoring the lid
+// and leaving it to logind first, then logind's sleeps in the order the
+// idle Sleep choice lists them, so both pickers read alike.
 func TestTheLidActionsListIgnoreAndLogindThenLogindsSleeps(t *testing.T) {
 	var names []string
 	for _, a := range LidActions() {
 		names = append(names, a.String())
 	}
-	if want := []string{"ignore", "logind", "auto", "suspend", "hibernate", "hybrid-sleep", "suspend-then-hibernate"}; !slices.Equal(names, want) {
+	if want := []string{"desktop", "ignore", "logind", "auto", "suspend", "hibernate", "hybrid-sleep", "suspend-then-hibernate"}; !slices.Equal(names, want) {
 		t.Errorf("lid actions %v, want %v", names, want)
 	}
 }

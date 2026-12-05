@@ -533,6 +533,20 @@ func TestSleepActionsAreTheSleepingPowerActions(t *testing.T) {
 	}
 }
 
+func TestASleepActionIsFoundByItsNameAndNothingElseIs(t *testing.T) {
+	t.Parallel()
+	for _, a := range logind.SleepActions() {
+		if got, ok := logind.SleepActionNamed(a.String()); !ok || got != a {
+			t.Errorf("SleepActionNamed(%q) = %s, %v, want %s", a.String(), got, ok, a)
+		}
+	}
+	for _, name := range []string{"", "reboot", "poweroff", "Suspend", "ignore", "lock"} {
+		if got, ok := logind.SleepActionNamed(name); ok {
+			t.Errorf("SleepActionNamed(%q) = %s, want no sleep", name, got)
+		}
+	}
+}
+
 func TestAutoSleepHibernatesOnlyWhereLogindAllowsItWithoutAsking(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

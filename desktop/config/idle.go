@@ -53,9 +53,9 @@ type IdleConfig struct {
 	ScreenOff IdleTimeouts `cfg:"screen-off"`
 	// Idle time before the system sleeps.
 	Suspend IdleTimeouts `cfg:"suspend"`
-	// How the suspend stage sleeps, through logind. lys-wm's `lid_action`
-	// sleeps the same ways, and can also ignore the lid or leave it to
-	// logind.
+	// How the session sleeps, through logind: the suspend stage, the power
+	// menu's Suspend and lys-wm's lid close, which follows a change at
+	// once unless lys-wm's `lid_action` names another sleep.
 	SuspendAction SleepAction `cfg:"suspend-action"`
 	// Lock the session before the system sleeps (a lid close, a suspend
 	// from any program), and hold the sleep until the lock screen is up, so

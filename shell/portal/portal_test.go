@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/portalsettings"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
@@ -194,8 +195,9 @@ func TestSettingsNamespaceGlobs(t *testing.T) {
 		namespaces []string
 		want       []string
 	}{
-		{nil, []string{AppearanceNS, GnomeInterfaceNS}},
-		{[]string{""}, []string{AppearanceNS, GnomeInterfaceNS}},
+		{nil, []string{portalsettings.IdleNamespace, AppearanceNS, GnomeInterfaceNS}},
+		{[]string{""}, []string{portalsettings.IdleNamespace, AppearanceNS, GnomeInterfaceNS}},
+		{[]string{"dev.stubbe.lys.*"}, []string{portalsettings.IdleNamespace}},
 		{[]string{"org.freedesktop.*"}, []string{AppearanceNS}},
 		{[]string{"org.gnome.*"}, []string{GnomeInterfaceNS}},
 		{[]string{AppearanceNS}, []string{AppearanceNS}},
@@ -461,6 +463,32 @@ func TestSettingChangedFollowsTheConfig(t *testing.T) {
 	}
 	if got := r.changed(t); len(got) != 0 {
 		t.Errorf("an unserved setting emitted %v", got)
+	}
+}
+
+// The session's sleep is idle.suspend-action as logind names it, so
+// lys-wm's lid sleeps the way the idle policy and the power menu do, and
+// follows a change at once.
+func TestTheSuspendActionIsServedAndFollowsTheConfig(t *testing.T) {
+	r := settingsRig(t, gtksettings.Settings{}, nil)
+	key := portalsettings.IdleNamespace + " " + portalsettings.SuspendActionKey
+	if v, err := r.read(portalsettings.IdleNamespace, portalsettings.SuspendActionKey); err != nil || v != "auto" {
+		t.Fatalf("suspend-action = %#v, %v; want the default auto", v, err)
+	}
+	if err := r.cfg.SetByPath("idle.suspend-action", "hibernate"); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.changed(t); !slices.Equal(got, []string{key}) {
+		t.Errorf("suspend-action hibernate emitted %v, want only %s", got, key)
+	}
+	if v, _ := r.read(portalsettings.IdleNamespace, portalsettings.SuspendActionKey); v != "hibernate" {
+		t.Errorf("suspend-action = %#v after hibernate", v)
+	}
+	if err := r.cfg.SetByPath("idle.lock-before-sleep", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.changed(t); len(got) != 0 {
+		t.Errorf("another idle key emitted %v", got)
 	}
 }
 

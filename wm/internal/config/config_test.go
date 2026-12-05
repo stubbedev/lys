@@ -300,7 +300,7 @@ func TestErrorsNameFileLineAndKey(t *testing.T) {
 		"binds:\n  - chord: Q\n    acton: kill\n":                               "t.yaml:3: binds[0].acton: unknown key (known: action, chord, cooldown, description, flags, long_press)",
 		"env:\n  LYS_WM_SOCKET: /x\n":                                           "t.yaml:2: env.LYS_WM_SOCKET: is set by lys-wm",
 		"env:\n  A=B: c\n":                                                      "t.yaml:2: env.A=B: is not a valid environment variable",
-		"lid_action: sleep\n":                                                   `t.yaml:1: lid_action: "sleep" is not one of auto, hibernate, hybrid-sleep, ignore, logind, suspend, suspend-then-hibernate`,
+		"lid_action: sleep\n":                                                   `t.yaml:1: lid_action: "sleep" is not one of auto, desktop, hibernate, hybrid-sleep, ignore, logind, suspend, suspend-then-hibernate`,
 		"tabs:\n  height: tall\n":                                               "t.yaml: yaml: unmarshal errors:\n  line 2: cannot unmarshal",
 		"borders:\n  active: chartreuse\n":                                      `t.yaml:2: borders.active: "chartreuse" is neither`,
 		"binds:\n  - chord: SUPER + Q\n    action: teleport\n":                  `t.yaml:3: binds[0].action: bad action: unknown action "teleport"`,
@@ -1690,12 +1690,13 @@ rules:
 	}
 }
 
-func TestTheLidActionIsTheConfiguredSleepAndAutoByDefault(t *testing.T) {
-	if got := session.DefaultLidAction; got != lidActions["auto"] {
-		t.Errorf("the default lid action is %s, want auto", got)
+func TestTheLidActionIsTheConfiguredSleepAndTheDesktopsByDefault(t *testing.T) {
+	if got := session.DefaultLidAction; got != lidActions["desktop"] {
+		t.Errorf("the default lid action is %s, want desktop", got)
 	}
 	for src, want := range map[string]session.LidAction{
 		"":                                     session.DefaultLidAction,
+		"lid_action: desktop\n":                lidActions["desktop"],
 		"lid_action: auto\n":                   lidActions["auto"],
 		"lid_action: suspend\n":                lidActions["suspend"],
 		"lid_action: hibernate\n":              lidActions["hibernate"],
@@ -1715,7 +1716,7 @@ func TestTheLidActionIsTheConfiguredSleepAndAutoByDefault(t *testing.T) {
 }
 
 func TestTheLogindLidActionLeavesTheLidToLogind(t *testing.T) {
-	for src, want := range map[string]bool{"lid_action: logind\n": true, "lid_action: ignore\n": false, "": false} {
+	for src, want := range map[string]bool{"lid_action: logind\n": true, "lid_action: ignore\n": false, "lid_action: desktop\n": false, "": false} {
 		cfg, err := Parse("t.yaml", []byte(src))
 		if err != nil {
 			t.Fatalf("%q: %v", src, err)

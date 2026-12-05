@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/internal/goroutine"
+	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -105,6 +106,7 @@ func (p *mockPortal) ReadAll(namespaces []string) (map[string]map[string]dbus.Va
 	tracked := map[string][]string{
 		schemeNamespace:    {schemeKey, accentKey, contrastKey, motionKey},
 		interfaceNamespace: {iconThemeKey, fontNameKey, textScaleKey},
+		IdleNamespace:      {SuspendActionKey},
 	}
 	out := map[string]map[string]dbus.Variant{}
 	for _, ns := range namespaces {
@@ -310,6 +312,7 @@ func TestStartupReadsEverySettingInOneReadAll(t *testing.T) {
 	mock.setSetting(schemeNamespace, motionKey, motionReduced)
 	mock.setSetting(interfaceNamespace, fontNameKey, "Adwaita Sans 11")
 	mock.setSetting(interfaceNamespace, textScaleKey, 1.25)
+	mock.setSetting(IdleNamespace, SuspendActionKey, "hybrid-sleep")
 	m := newTestMonitor(t, bus.Address)
 	if ones, alls := mock.reads(); ones != 0 || alls != 1 {
 		t.Fatalf("startup made %d ReadOne and %d ReadAll calls, want 0 and 1", ones, alls)
@@ -334,6 +337,9 @@ func TestStartupReadsEverySettingInOneReadAll(t *testing.T) {
 	}
 	if got := m.TextScale(); got != 1.25 {
 		t.Errorf("TextScale() = %v, want 1.25", got)
+	}
+	if got := m.SuspendAction(); got != logind.HybridSleep {
+		t.Errorf("SuspendAction() = %v, want hybrid-sleep", got)
 	}
 }
 
@@ -849,6 +855,33 @@ func TestInterfaceFontStream(t *testing.T) {
 	select {
 	case got := <-scales:
 		t.Errorf("an extra scale event %v", got)
+	case <-time.After(quietWindow):
+	}
+}
+
+func TestTheSuspendActionFollowsThePublishedSleep(t *testing.T) {
+	bus := dbustest.Start(t)
+	mock := publishMock(t, bus)
+	m := newTestMonitor(t, bus.Address)
+	if got := m.SuspendAction(); got != 0 {
+		t.Fatalf("SuspendAction() = %v with nothing published, want unset", got)
+	}
+	sleeps := make(chan logind.PowerAction, 4)
+	m.OnSuspendActionChange(func(a logind.PowerAction) { sleeps <- a })
+	emitSetting(t, mock.conn, IdleNamespace, SuspendActionKey, "suspend-then-hibernate")
+	if got := waittest.For(t, sleeps, "the published sleep"); got != logind.SuspendThenHibernate || m.SuspendAction() != got {
+		t.Errorf("published suspend-then-hibernate, heard %v, now %v", got, m.SuspendAction())
+	}
+	emitSetting(t, mock.conn, IdleNamespace, SuspendActionKey, "suspend-then-hibernate")
+	emitSetting(t, mock.conn, IdleNamespace, SuspendActionKey, "poweroff")
+	if got := waittest.For(t, sleeps, "a name that is no sleep"); got != 0 {
+		t.Errorf("published poweroff, heard %v, want unset", got)
+	}
+	emitSetting(t, mock.conn, IdleNamespace, "lid-action", "suspend")
+	emitSetting(t, mock.conn, schemeNamespace, SuspendActionKey, "suspend")
+	select {
+	case got := <-sleeps:
+		t.Errorf("another key moved the sleep to %v", got)
 	case <-time.After(quietWindow):
 	}
 }

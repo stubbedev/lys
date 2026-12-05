@@ -722,7 +722,12 @@ one policy on every relevant change (lid, outputs, power supplies): sleep
 when the lid is closed, the laptop is not docked and the machine is on
 battery (`compositor/lid.go`). `lid_action` names the sleep, one of logind's
 `HandleLidSwitch` values, which `session.Logind.Sleep` (or the holder, in a
-worker) asks of logind; `ignore` keeps the inhibitor and never sleeps, as
+worker) asks of logind. Its default, `desktop`, is the sleep the desktop
+publishes on the portal's Settings interface (`dev.stubbe.lys.idle`
+`suspend-action`, lys-shell's `idle.suspend-action`), followed through
+`lib/portalsettings` as the accent is, so one key decides how the lid, the
+idle timeout and the power menu sleep, and a change reaches the next lid
+close without a reload; `auto` until one is published. `ignore` keeps the inhibitor and never sleeps, as
 logind's own `ignore` would. `logind` takes no inhibitor and applies no
 policy, so logind's `HandleLidSwitch` acts: the greeter's kiosk runs so, as
 the greeter user cannot take the inhibitor under greetd.
@@ -842,7 +847,7 @@ lys-shell implements every interface xdg-desktop-portal-wlr and
 xdg-desktop-portal-gtk offer, so neither is a fallback or a dependency.
 
 lys-wm reads `org.freedesktop.appearance accent-color` back from the portal
-(`cmd/lys-wm/accent.go`); a change posts a config reload.
+(`cmd/lys-wm/desktop.go`); a change posts a config reload.
 
 ## Security and private protocols
 

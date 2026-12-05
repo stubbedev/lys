@@ -3503,7 +3503,7 @@
         "suspend-action": {
           "$ref": "#/$defs/SleepAction",
           "default": "auto",
-          "description": "How the suspend stage sleeps, through logind. lys-wm's `lid_action`\nsleeps the same ways, and can also ignore the lid or leave it to\nlogind."
+          "description": "How the session sleeps, through logind: the suspend stage, the power\nmenu's Suspend and lys-wm's lid close, which follows a change at\nonce unless lys-wm's `lid_action` names another sleep."
         }
       },
       "type": "object"

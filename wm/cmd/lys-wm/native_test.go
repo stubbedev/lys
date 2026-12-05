@@ -145,6 +145,60 @@ func TestTheLidPolicySleepsThroughTheConfiguredAction(t *testing.T) {
 	}
 }
 
+func TestTheDesktopLidActionSleepsThroughWhatTheDesktopSleepsThroughNow(t *testing.T) {
+	r := &sleepRecorder{}
+	n := &native{logind: r, lidAction: lidActionNamed(t, "desktop")}
+	policy := n.lidPolicy()
+	if policy.Sleep == nil || policy.OnBattery == nil {
+		t.Fatal("desktop: no lid policy")
+	}
+	sleepOnce := func() {
+		t.Helper()
+		if err := policy.Sleep(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sleepOnce()
+	n.desktop.follow(logind.SuspendThenHibernate)
+	sleepOnce()
+	n.desktop.follow(logind.Hibernate)
+	sleepOnce()
+	n.desktop.follow(0)
+	sleepOnce()
+	if want := []logind.PowerAction{logind.AutoSleep, logind.SuspendThenHibernate, logind.Hibernate, logind.AutoSleep}; !slices.Equal(r.slept, want) {
+		t.Errorf("the lid slept through %v, want %v: auto until the desktop publishes a sleep, then each one it publishes", r.slept, want)
+	}
+}
+
+func TestAConfiguredLidSleepIgnoresWhatTheDesktopSleepsThrough(t *testing.T) {
+	r := &sleepRecorder{}
+	n := &native{logind: r, lidAction: lidActionNamed(t, "suspend")}
+	n.desktop.follow(logind.Hibernate)
+	if err := n.lidPolicy().Sleep(); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(r.slept, []logind.PowerAction{logind.Suspend}) {
+		t.Errorf("lid_action suspend slept through %v under a desktop that hibernates, want suspend", r.slept)
+	}
+}
+
+func TestTheDesktopSleepIsAutoUntilOneIsPublished(t *testing.T) {
+	var d desktopSleep
+	if got := d.sleep(); got != logind.AutoSleep {
+		t.Errorf("nothing published sleeps through %s, want auto", got)
+	}
+	for _, a := range logind.SleepActions() {
+		d.follow(a)
+		if got := d.sleep(); got != a {
+			t.Errorf("published %s sleeps through %s", a, got)
+		}
+	}
+	d.follow(0)
+	if got := d.sleep(); got != logind.AutoSleep {
+		t.Errorf("a withdrawn sleep sleeps through %s, want auto", got)
+	}
+}
+
 func TestTheIgnoreLidActionHasNoLidPolicy(t *testing.T) {
 	n := &native{logind: &sleepRecorder{}, lidAction: lidActionNamed(t, "ignore")}
 	if policy := n.lidPolicy(); policy.Sleep != nil || policy.OnBattery != nil {
@@ -201,7 +255,7 @@ func TestTheOtherLidActionsTakeTheInhibitor(t *testing.T) {
 			if r.inhibits != 1 || n.lid == nil {
 				t.Errorf("%s took the lid switch inhibitor %d times, want once", a, r.inhibits)
 			}
-			_, sleeps := a.Sleep()
+			_, sleeps := a.Sleep(logind.Suspend)
 			if watches := slices.Equal(subsystems, []session.Subsystem{session.PowerSupply}); watches != sleeps || (n.wake != nil) != sleeps {
 				t.Errorf("%s watches %v and rechecks after a wake %v, want both only when it sleeps (%v)", a, subsystems, n.wake != nil, sleeps)
 			}

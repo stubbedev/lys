@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/portalsettings"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/gtksettings"
@@ -84,6 +85,7 @@ var servedSettings = []setting{
 	{AppearanceNS, keyAccentColor, always(func(d desktop) any { return accentColor(d.palette) })},
 	{AppearanceNS, keyContrast, always(func(d desktop) any { return boolU32(d.cfg.Styling.HighContrast) })},
 	{AppearanceNS, keyReducedMotion, always(func(d desktop) any { return boolU32(reducedMotion(d)) })},
+	{portalsettings.IdleNamespace, portalsettings.SuspendActionKey, always(func(d desktop) any { return d.cfg.Idle.SuspendAction.PowerAction().String() })},
 	{GnomeInterfaceNS, "color-scheme", always(func(d desktop) any { return gnomeColorScheme(colorScheme(d)) })},
 	{GnomeInterfaceNS, "enable-animations", always(func(d desktop) any { return !reducedMotion(d) })},
 	{GnomeInterfaceNS, "gtk-theme", always(gtkTheme)},
