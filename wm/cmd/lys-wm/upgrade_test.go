@@ -33,6 +33,7 @@ import (
 	cxdg "github.com/stubbedev/lys/wm/internal/protocol/client/xdgshell"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/testenv"
+	"github.com/stubbedev/lys/wm/internal/xwayland"
 )
 
 func buildLysWM(t *testing.T) string {
@@ -1200,4 +1201,22 @@ func TestAFailedUpgradeShowsOnScreenOnlyWhenAskedUntilTheSessionRunsTheBinary(t 
 		t.Fatalf("an upgrade with a notice to the running binary: %+v, %v", result, err)
 	}
 	waittest.Until(t, shows(top, false), "the notice to go once the session runs the binary asked for")
+}
+
+func TestAnXwaylandWithoutWindowsIsDroppedAndOneWithWindowsRefusesNamingTheirPrograms(t *testing.T) {
+	if drop, why := x11Verdict(nil, nil); !drop || why != "" {
+		t.Fatalf("no X11 program: drop %v, refusal %q, want Xwayland dropped", drop, why)
+	}
+	starting := errors.New("xwayland: Xwayland on :0 (pid 9) is starting, so the X11 programs it serves are not known yet")
+	if drop, why := x11Verdict(nil, starting); drop || !strings.HasPrefix(why, starting.Error()) || !strings.Contains(why, "--drop-x11") {
+		t.Fatalf("a starting Xwayland: drop %v, refusal %q, want a refusal that says why and offers --drop-x11", drop, why)
+	}
+	one := []xwayland.Program{{Class: xwayland.Class{Instance: "xterm", Class: "XTerm"}, Pid: 42}}
+	if drop, why := x11Verdict(one, nil); drop || !strings.HasPrefix(why, "the X11 program XTerm (pid 42) has a window and cannot be kept") || !strings.Contains(why, "--drop-x11") {
+		t.Fatalf("an open X11 window: drop %v, refusal %q, want it refused naming XTerm and its pid", drop, why)
+	}
+	two := append(one, xwayland.Program{Title: "editor"})
+	if drop, why := x11Verdict(two, nil); drop || !strings.HasPrefix(why, `the X11 programs XTerm (pid 42), "editor" have windows`) {
+		t.Fatalf("two X11 programs: drop %v, refusal %q, want both named", drop, why)
+	}
 }

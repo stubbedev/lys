@@ -158,7 +158,7 @@ try:
     machine.wait_until_succeeds(wmctl("windows") + " | jq -e 'map(select(.app_id | test(\"XTerm|xterm\"))) | length == 1'", timeout=90)
     status, output = machine.execute(wmctl("upgrade /tmp/lys-wm-next") + " 2>&1")
     print(output)
-    assert status != 0 and "refused, nothing changed" in output and "drop-x11" in output, output
+    assert status != 0 and "refused, nothing changed" in output and "the X11 program XTerm" in output and "drop-x11" in output, output
     machine.succeed("pgrep -u alice xterm")
     wayland_only = [w for w in windows() if "xterm" not in w["app_id"].lower()]
     print(machine.succeed(wmctl("upgrade --drop-x11 /tmp/lys-wm-next") + " 2>&1"))
@@ -169,6 +169,15 @@ try:
         machine.succeed(f"kill -0 {w['pid']}")
     machine.succeed(as_alice(f"lys-wmctl dispatch exec {params['xterm']}"))
     machine.wait_until_succeeds(wmctl("windows") + " | jq -e 'map(select(.app_id | test(\"XTerm|xterm\"))) | length == 1'", timeout=90)
+    machine.succeed(as_alice(f"lys-wmctl dispatch exec {params['bell']}"))
+    machine.wait_until_succeeds("pgrep -u alice -x xprop", timeout=30)
+    machine.succeed("pkill -u alice xterm")
+    machine.wait_until_succeeds(wmctl("windows") + " | jq -e 'map(select(.app_id | test(\"XTerm|xterm\"))) | length == 0'", timeout=30)
+    wayland_only = windows()
+    print(machine.succeed(wmctl("upgrade /tmp/lys-wm-third") + " 2>&1"))
+    machine.succeed("pgrep -x lys-wm-third")
+    machine.wait_until_fails("pgrep -u alice -x xprop", timeout=30)
+    check_kept(wayland_only, "the upgrade that dropped an Xwayland without windows")
 
     machine.succeed("printf 'xwayland:\\n  enabled: false\\n' > /tmp/headless.yaml && chmod a+r /tmp/headless.yaml")
     machine.succeed(as_alice(params["headless"]) + " > /dev/null 2>&1 &")

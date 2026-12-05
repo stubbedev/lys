@@ -48,6 +48,7 @@ type Options struct {
 	Listener        Listener
 	FirstDisplay    int
 	TransferTimeout time.Duration
+	IdleGrace       time.Duration
 	Spawner         *spawn.Spawner
 }
 
@@ -58,24 +59,27 @@ type Server struct {
 	socks   *sockets
 	watch   []*loop.Source
 	shell   *Shell
+	idle    *loop.Timer
 	proc    *process
 	closed  bool
 }
 
 type process struct {
-	child  *spawn.Process
-	client *server.Client
-	wm     *wm
-	notify int
-	ready  *loop.Source
-	line   []byte
-	up     bool
-	failed error
+	child    *spawn.Process
+	client   *server.Client
+	wm       *wm
+	notify   int
+	ready    *loop.Source
+	line     []byte
+	up       bool
+	idling   bool
+	stopping bool
+	failed   error
 }
 
 func (o Options) resolved() (Options, error) {
-	if o.Listener == nil || o.Report == nil || o.TransferTimeout <= 0 || o.Spawner == nil {
-		return Options{}, errors.New("xwayland: Options.Listener, Options.Report, Options.TransferTimeout and Options.Spawner are required")
+	if o.Listener == nil || o.Report == nil || o.TransferTimeout <= 0 || o.IdleGrace <= 0 || o.Spawner == nil {
+		return Options{}, errors.New("xwayland: Options.Listener, Options.Report, Options.TransferTimeout, Options.IdleGrace and Options.Spawner are required")
 	}
 	binary, err := exec.LookPath(o.Binary)
 	if err != nil {
@@ -94,12 +98,24 @@ func Listen(l *loop.Loop, d *server.Display, opts Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{loop: l, display: d, opts: opts, socks: socks}
+	s, err := serve(l, d, opts, socks)
+	if err != nil {
+		return nil, err
+	}
 	if len(skipped) > 0 {
 		opts.Report(fmt.Errorf("xwayland: took %s, passing over displays a dead X server left behind: %w", s.Display(), errors.Join(skipped...)))
 	}
+	return s, nil
+}
+
+func serve(l *loop.Loop, d *server.Display, opts Options, socks *sockets) (*Server, error) {
+	s := &Server{loop: l, display: d, opts: opts, socks: socks}
+	var err error
 	if s.shell, err = newShell(d, s.IsClient, s.associated, s.dissociated); err != nil {
 		return nil, errors.Join(err, socks.close())
+	}
+	if s.idle, err = l.AddTimer(s.idled); err != nil {
+		return nil, errors.Join(err, s.shell.close(), socks.close())
 	}
 	if err := s.arm(); err != nil {
 		return nil, errors.Join(err, s.Close())
@@ -120,6 +136,43 @@ func (s *Server) Pid() int {
 
 func (s *Server) Running() bool {
 	return s.proc != nil && s.proc.up
+}
+
+func (s *Server) Programs() ([]Program, error) {
+	switch {
+	case s.proc == nil:
+		return nil, nil
+	case s.proc.wm == nil:
+		return nil, fmt.Errorf("xwayland: Xwayland on %s (pid %d) is starting, so the X11 programs it serves are not known yet", s.Display(), s.proc.child.Pid)
+	}
+	return s.proc.wm.programs(), nil
+}
+
+func (s *Server) settle(p *process) error {
+	if s.proc != p || p.wm == nil || p.stopping {
+		return nil
+	}
+	if p.wm.hasPrograms() {
+		if !p.idling {
+			return nil
+		}
+		p.idling = false
+		return s.idle.Disarm()
+	}
+	if p.idling {
+		return nil
+	}
+	p.idling = true
+	return s.idle.Arm(s.opts.IdleGrace)
+}
+
+func (s *Server) idled() error {
+	p := s.proc
+	if p == nil || !p.idling {
+		return nil
+	}
+	p.idling, p.stopping = false, true
+	return s.kill(p)
 }
 
 func (s *Server) IsClient(c *server.Client) bool {
@@ -339,6 +392,10 @@ func (s *Server) exited(p *process, status error) error {
 	if s.closed {
 		return errors.Join(errs...)
 	}
+	errs = append(errs, s.idle.Disarm())
+	if p.stopping {
+		return errors.Join(append(errs, s.arm())...)
+	}
 	if status == nil {
 		status = errors.New("exit status 0")
 	}
@@ -367,7 +424,7 @@ func (s *Server) manage(p *process, conn net.Conn) {
 			if s.proc != p || p.wm == nil {
 				return nil
 			}
-			return f(p.wm)
+			return errors.Join(f(p.wm), s.settle(p))
 		})
 	}
 	s.loop.Hand("the claimed X window manager", func() error {
@@ -376,7 +433,7 @@ func (s *Server) manage(p *process, conn net.Conn) {
 			return nil
 		}
 		m := &wm{
-			x: c.x, root: c.root, sel: c.sel, proxy: c.proxy, atoms: c.atoms, windows: map[xproto.Window]*Window{}, shell: s.shell,
+			x: c.x, root: c.root, sel: c.sel, proxy: c.proxy, atoms: c.atoms, ids: c.ids, windows: map[xproto.Window]*Window{}, shell: s.shell,
 			listener: s.opts.Listener, loop: s.loop, client: p.client, outgoing: map[outKey]*outgoing{},
 			report: s.report, transfer: s.opts.TransferTimeout,
 		}
@@ -393,7 +450,7 @@ func (s *Server) manage(p *process, conn net.Conn) {
 		m.dndSel = &selection{atom: c.atoms[atomXdndSelection]}
 		p.wm = m
 		m.setWorkArea(s.opts.Listener.WorkArea())
-		var errs []error
+		errs := []error{s.settle(p)}
 		for _, k := range []data.Kind{data.Clipboard, data.Primary} {
 			errs = append(errs, m.selectionChanged(k, s.opts.Listener.CurrentSelection(k)))
 		}
@@ -447,7 +504,7 @@ func (s *Server) Close() error {
 		return nil
 	}
 	s.closed = true
-	errs := []error{s.disarm()}
+	errs := []error{s.disarm(), s.idle.Remove()}
 	if p := s.proc; p != nil {
 		errs = append(errs, s.kill(p), s.stopNotify(p), p.release())
 		s.proc = nil

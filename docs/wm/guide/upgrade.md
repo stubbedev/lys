@@ -74,10 +74,12 @@ which lys-wm did not take over and why, until `dismissconfignotice` hides it.
 Fix the reason and run `systemctl --user restart lys-wm-upgrade`, or log out
 and in, to move to the new lys-wm.
 
-The unit never passes `--drop-x11`. Once any X11 program has run, Xwayland
-refuses the automatic upgrade. PipeWire's X11 bell module counts as one. To
-upgrade anyway, quit the X11 programs and run
-`lys-wmctl upgrade --drop-x11 <the package>/bin/lys-wm`, or log in again.
+The unit never passes `--drop-x11`. An X11 program with a window open refuses
+the automatic upgrade, and the refusal names it. Quit it and run
+`systemctl --user restart lys-wm-upgrade`, or run
+`lys-wmctl upgrade --drop-x11 <the package>/bin/lys-wm` to end it. Programs
+that hold the X display without a window, such as PipeWire's X11 bell module,
+never refuse it: see below.
 
 ## What clients see
 
@@ -110,7 +112,16 @@ Each reason is reported and nothing changes:
   later usually works).
 - A surface commit is still pending after 5 seconds, e.g. on a GPU fence that
   never signals.
-- Xwayland is running. Quit the X11 programs and pass `--drop-x11`, which
-  ends Xwayland; the next X11 program starts a new one on the same `DISPLAY`.
-  Xwayland keeps running once started, so any session that ran an X11 program
-  needs the flag.
+- An X11 program has a window open, mapped or hidden. The refusal names each
+  such program by its `WM_CLASS` (or title) and `_NET_WM_PID`. Quit them, or
+  pass `--drop-x11`, which ends Xwayland and every X11 program; the next X11
+  program starts a new one on the same `DISPLAY`.
+- Xwayland is still starting, so its X11 programs are not known yet; repeat a
+  moment later.
+
+Xwayland itself never refuses an upgrade when no X11 program has a window:
+the upgrade ends it, together with the programs that hold the display
+without one (PipeWire's X11 bell module, `xprop -spy`), and the next X11
+program starts a new one. lys-wm also stops Xwayland on its own once no X11
+window has been open for 10 seconds, so an X11 program that has quit leaves
+nothing behind.

@@ -796,6 +796,13 @@ commit to it fails with `EBUSY` (#436).
   `-listenfd`, `-displayfd` for readiness, a socketpair as `-wm`, and another
   as `WAYLAND_SOCKET`. After a crash the sockets stay with lys-wm and the next
   connection restarts it.
+- Xwayland is on demand at the other end too: once no X client has a
+  top-level window, mapped or not, for `xwayland.IdleGrace` (10 seconds),
+  lys-wm kills it and watches the sockets again, so the next connection starts
+  a new one. A window belongs to the X client whose resource-id base its id
+  carries; the window manager's own windows and the server's are no client's.
+  Clients without windows (PipeWire's X11 bell) do not keep Xwayland running.
+  The grace lets an X program that quits and starts again keep its server.
 - The window manager is an X client (`jezek/xgb`) on the `-wm` socket. X
   requests block while Xwayland makes Wayland roundtrips to lys-wm, so it runs
   on its own goroutine and reaches state only through the loop.
@@ -941,7 +948,10 @@ none of this runs. [Upgrade](./guide/upgrade) is the user guide.
 - What cannot be rebuilt is retired with an event any compositor may send
   (popup dismissed, head closed, source cancelled, capture failed). What cannot
   be retired refuses the upgrade up front, naming client and reason: a session
-  lock, a sandbox listener, an exported window, Xwayland unless `--drop-x11`.
+  lock, a sandbox listener, an exported window, an X11 program with a window
+  unless `--drop-x11`. An Xwayland that serves no window is ended with the
+  upgrade instead, checked again when the session is written out, so a window
+  opened meanwhile refuses it rather than being lost.
 - **Following the system**: the display manager session starts with
   `--holder`, and the NixOS and home-manager modules add
   `lys-wm-upgrade.service` to `lys-wm-session.target`. It runs

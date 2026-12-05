@@ -58,21 +58,22 @@ type handoverState struct {
 }
 
 type upgrader struct {
-	loop    *loop.Loop
-	comp    *compositor.Compositor
-	display *server.Display
-	srv     *ipc.Server
-	xw      *xwayland.Server
-	args    []string
-	path    string
-	runtime string
-	holder  *session.Holder
-	spawner *spawn.Spawner
-	opened  opened
-	held    []*os.File
-	running bool
-	spawned bool
-	dropX11 bool
+	loop      *loop.Loop
+	comp      *compositor.Compositor
+	display   *server.Display
+	srv       *ipc.Server
+	xw        *xwayland.Server
+	args      []string
+	path      string
+	runtime   string
+	holder    *session.Holder
+	spawner   *spawn.Spawner
+	opened    opened
+	held      []*os.File
+	running   bool
+	spawned   bool
+	dropAsked bool
+	dropX11   bool
 }
 
 func preflight(spawner *spawn.Spawner, binary, configPath, runtime string) (preflightInfo, error) {
@@ -104,7 +105,9 @@ func (u *upgrader) refusal(binary string, info preflightInfo) error {
 	if info.Config != "" {
 		return fmt.Errorf("%s rejects the config: %s", binary, info.Config)
 	}
-	why := u.comp.UpgradeBlockers(u.dropX11)
+	var x11 string
+	u.dropX11, x11 = u.x11()
+	why := u.comp.UpgradeBlockers()
 	if u.opened.native != nil && u.opened.native.paused() {
 		why = append(why, "this session is not on the active VT")
 	}
@@ -115,13 +118,39 @@ func (u *upgrader) refusal(binary string, info preflightInfo) error {
 		}
 		why = append(why, fmt.Sprintf("the client of pid %d cannot be kept: %s", k.PID, k.Reason))
 	}
-	if u.xw != nil && u.xw.Running() && !u.dropX11 {
-		why = append(why, "Xwayland is running and cannot be kept; quit the X11 programs and repeat with --drop-x11, which ends Xwayland and every X11 client")
+	if x11 != "" {
+		why = append(why, x11)
 	}
 	if len(why) > 0 {
 		return errors.New("refused, nothing changed: " + strings.Join(why, "; "))
 	}
 	return nil
+}
+
+func (u *upgrader) x11() (bool, string) {
+	if u.dropAsked || u.xw == nil {
+		return u.dropAsked, ""
+	}
+	return x11Verdict(u.xw.Programs())
+}
+
+func x11Verdict(programs []xwayland.Program, err error) (bool, string) {
+	const flag = "repeat with --drop-x11, which ends Xwayland and every X11 program"
+	if err != nil {
+		return false, err.Error() + "; repeat in a moment, or " + flag
+	}
+	if len(programs) == 0 {
+		return true, ""
+	}
+	names := make([]string, len(programs))
+	for i, p := range programs {
+		names[i] = p.String()
+	}
+	what := "the X11 program " + names[0] + " has a window and cannot be kept; quit it"
+	if len(names) > 1 {
+		what = "the X11 programs " + strings.Join(names, ", ") + " have windows and cannot be kept; quit them"
+	}
+	return false, what + " and repeat, or " + flag
 }
 
 func (u *upgrader) skipClient(c *server.Client) bool {
@@ -154,7 +183,7 @@ func (u *upgrader) start(req ipc.UpgradeRequest, conn *os.File, done func(ipc.Up
 		done(ipc.UpgradeResult{}, errors.New("an upgrade is already running"))
 		return
 	}
-	u.running, u.dropX11 = true, req.DropX11
+	u.running, u.dropAsked = true, req.DropX11
 	finish := func(err error) {
 		u.running = false
 		done(ipc.UpgradeResult{}, err)
@@ -288,6 +317,11 @@ func quiet(comp quiescent, devices []displayDevice) (string, error) {
 }
 
 func (u *upgrader) state(conn *os.File, t *handover.FDs) (*handoverState, error) {
+	if u.dropX11 && !u.dropAsked {
+		if drop, why := u.x11(); !drop {
+			return nil, errors.New("refused, nothing changed: " + why)
+		}
+	}
 	cs, err := u.comp.HandoverState(t, u.skipClient)
 	if err != nil {
 		return nil, err
