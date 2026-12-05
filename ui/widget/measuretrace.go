@@ -30,8 +30,6 @@ func noteMeasureMiss(n *node, axis Axis, forSize int) {
 		reason = "style"
 	case n.styleSeen != styleGen.Load():
 		reason = "stylegen"
-	case n.relayoutSeen != relayoutGen.Load():
-		reason = "relayout"
 	case n.subStyle:
 		reason = "substyle"
 	default:
@@ -99,9 +97,6 @@ func damageReasons(n *node) string {
 	if n.styleDmg != styleGen.Load() {
 		why = append(why, "stylegen")
 	}
-	if n.relayoutDmg != relayoutGen.Load() {
-		why = append(why, "relayout")
-	}
 	return strings.Join(why, "+")
 }
 
@@ -111,14 +106,6 @@ func damageReasons(n *node) string {
 // (treeState.settleStyles), and what the restyle changes relayouts and
 // repaints.
 func stampStyleGen(why string) { stampGen(styleGen, why) }
-
-// relayoutGen bumps when what text shapes to changes under unchanged
-// styles (a fallback face resolved): every widget measures and paints
-// anew (node.measureHit and takeDamage compare stamps).
-var relayoutGen = startedGeneration()
-
-// stampRelayout stamps every widget's measure and paint stale.
-func stampRelayout(why string) { stampGen(relayoutGen, why) }
 
 func stampGen(gen *atomic.Uint64, why string) {
 	gen.Add(1)

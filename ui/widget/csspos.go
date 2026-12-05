@@ -67,6 +67,8 @@ func arrangeAt(w Widget, v *style.Values, r render.Rect) {
 			t.unculling++
 			defer func() { t.unculling-- }()
 		}
+		prev := n.shapeAs()
+		defer n.shapedAs(prev)
 	}
 	w.Arrange(r)
 }

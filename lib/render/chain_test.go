@@ -99,7 +99,7 @@ func TestChain(t *testing.T) {
 		c := NewChain(primary).WithResolver(hanPicker(mono, &calls), nil)
 		c.Prewarm('你')
 		c.Prewarm('你')
-		c.faceFor('你')
+		_, _ = c.faceFor('你')
 		if calls != 1 {
 			t.Errorf("resolver called %d times for one rune, want 1", calls)
 		}
@@ -225,29 +225,77 @@ func TestChain(t *testing.T) {
 	})
 }
 
+// fallbackHeard is a FallbackListener counting what it hears.
+type fallbackHeard struct {
+	missed   atomic.Int32
+	resolved chan struct{}
+}
+
+func newFallbackHeard() *fallbackHeard { return &fallbackHeard{resolved: make(chan struct{}, 64)} }
+
+func (h *fallbackHeard) FaceMissed()    { h.missed.Add(1) }
+func (h *fallbackHeard) FacesResolved() { h.resolved <- struct{}{} }
+
 func TestAFallbackResolvesOffThePaintGoroutine(t *testing.T) {
 	primary, mono := chainTestTypefaces(t)
 	release := make(chan struct{})
-	resolved := make(chan struct{}, 1)
+	heard := newFallbackHeard()
 	var calls atomic.Int32
 	c := NewChain(primary).WithResolver(func(rune) *Typeface {
 		calls.Add(1)
 		<-release
 		return mono
-	}, func() { resolved <- struct{}{} })
+	}, heard)
 	first := c.Shape("a你", 14)
-	if first.Runs() != 1 || first.NotDefCount() != 1 {
-		t.Errorf("before the answer: %d runs, %d .notdef, want the primary alone", first.Runs(), first.NotDefCount())
+	if first.Runs() != 1 || first.NotDefCount() != 1 || !first.Pending() {
+		t.Errorf("before the answer: %d runs, %d .notdef, pending %v, want the primary alone, pending", first.Runs(), first.NotDefCount(), first.Pending())
 	}
 	if again := c.Shape("a你", 14); again != first {
 		t.Error("shaping again before the answer missed the cache")
 	}
+	if n := heard.missed.Load(); n != 2 {
+		t.Errorf("two shapes before the answer told the listener of %d misses, want 2, the cached one included", n)
+	}
 	close(release)
-	waittest.ForSlow(t, resolved, "the owner to hear of the answer")
-	if s := c.Shape("a你", 14); s == first || s.Runs() != 2 {
-		t.Errorf("after the answer: %d runs from the same shape: %v, want 2 anew", s.Runs(), s == first)
+	waittest.ForSlow(t, heard.resolved, "the owner to hear of the answer")
+	s := c.Shape("a你", 14)
+	if s == first || s.Runs() != 2 || s.Pending() {
+		t.Errorf("after the answer: %d runs from the same shape: %v, pending %v, want 2 anew", s.Runs(), s == first, s.Pending())
+	}
+	if n := heard.missed.Load(); n != 2 {
+		t.Errorf("a shape after the answer told the listener of a miss (%d in all)", n)
 	}
 	if n := calls.Load(); n != 1 {
 		t.Errorf("the resolver ran %d times", n)
+	}
+	if c.Shape("ab", 14).Pending() {
+		t.Error("a line its primary covers shaped pending")
+	}
+}
+
+func TestQueuedFallbackRunesResolveWithOneAnswer(t *testing.T) {
+	primary, mono := chainTestTypefaces(t)
+	release := make(chan struct{})
+	heard := newFallbackHeard()
+	var calls atomic.Int32
+	c := NewChain(primary).WithResolver(func(rune) *Typeface {
+		calls.Add(1)
+		<-release
+		return mono
+	}, heard)
+	runes := make([]rune, 20)
+	for i := range runes {
+		runes[i] = '一' + rune(i)
+	}
+	if !c.Shape(string(runes), 14).Pending() {
+		t.Fatal("twenty runes no face covers shaped without a miss")
+	}
+	close(release)
+	waittest.ForSlow(t, heard.resolved, "the owner to hear of the answers")
+	if n := calls.Load(); n != 20 {
+		t.Errorf("the owner heard of the answers after %d of 20 resolves, want all of them first", n)
+	}
+	if n := len(heard.resolved); n != 0 {
+		t.Errorf("twenty queued runes told the owner %d more times, want once in all", n)
 	}
 }

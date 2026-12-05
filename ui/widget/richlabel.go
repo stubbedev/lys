@@ -360,6 +360,7 @@ func (l *RichLabel) shapeOne(spans []MarkupRun) (*richLine, float64, float64) {
 			piece := string(rs[lo:hi])
 			settleFaces(face, piece)
 			sh := face.ShapeDir(piece, px, dir)
+			l.noteShaped(sh)
 			rise := float64(spans[k].Style.Shift * px)
 			asc = math.Max(asc, sh.Ascent()+rise)
 			desc = math.Max(desc, sh.Descent()-rise)

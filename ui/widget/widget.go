@@ -122,13 +122,9 @@ type node struct {
 	// the static-tree pin test reads it.
 	measureMisses int
 	measureGen    uint64
-	// relayoutGen is relayoutGen's value at the measure in flight, and
-	// relayoutSeen and relayoutDmg the values the measure cache and the
-	// damage collector last took (stampRelayout).
-	relayoutGen, relayoutSeen, relayoutDmg uint64
-	arranges                               int
-	damageIcons                            uint64
-	restyles                               int
+	arranges      int
+	damageIcons   uint64
+	restyles      int
 	// shiftSeen is the box's lag a child last took in, and shifts counts
 	// the moves a box visited the child for (scrollshift.go).
 	shiftSeen viewShift
@@ -140,6 +136,10 @@ type node struct {
 	// paint read it (Current under PaintChild or PaintRoot).
 	themeSeen uint64
 	themeRead atomic.Bool
+	// faceMissed reports that a line this widget's measure, arrange or
+	// paint shaped missed a fallback face still on its way
+	// (fontfallback.go).
+	faceMissed atomic.Bool
 
 	// computed style (docs/ui/css.md): the cascade result plus generation
 	// stamps. csGen is the cascade's own freshness: style() recomputes
@@ -966,9 +966,9 @@ func (n *node) measureHit(axis Axis, forSize int) (Sizes, bool) {
 }
 
 // measuresStale reports a measure cache none of whose entries may
-// answer: dropped, or stamped before the cascade or the shaping moved.
+// answer: dropped, or stamped before the cascade moved.
 func (n *node) measuresStale() bool {
-	return !n.measureFresh || n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load() || n.relayoutSeen != relayoutGen.Load()
+	return !n.measureFresh || n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load()
 }
 
 // measuredAlongBoth reports a fresh measure cache holding an entry
@@ -988,7 +988,7 @@ func (n *node) measuredAlongBoth() bool {
 // measureMiss counts a measure the cache could not answer, and names it
 // in a lysdebug build.
 func (n *node) measureMiss(axis Axis, forSize int) {
-	n.measureGen, n.relayoutGen = styleGen.Load(), relayoutGen.Load()
+	n.measureGen = styleGen.Load()
 	n.measureMisses++
 	if debug.Enabled {
 		noteMeasureMiss(n, axis, forSize)
@@ -1061,7 +1061,7 @@ func (n *node) measureStore(axis Axis, forSize int, s Sizes) Sizes {
 	n.measureFresh = true
 	n.measureDirty = false
 	n.subStyle = false
-	n.styleSeen, n.relayoutSeen = n.measureGen, n.relayoutGen
+	n.styleSeen = n.measureGen
 	return s
 }
 
@@ -1072,9 +1072,9 @@ func (n *node) measureStore(axis Axis, forSize int, s Sizes) Sizes {
 // strips beside a viewport, say - do not drag the whole bounds in. The
 // damage collector calls it walking down the tree.
 func (n *node) takeDamage() (bounds render.Rect, extra []render.Rect, dirty bool) {
-	style, theme, relayout := styleGen.Load(), themeGen.Load(), relayoutGen.Load()
-	boundsDirty := n.invalid || n.subInvalid || n.themeSeen != theme && n.paintsTheme() || n.styleDmg != style || n.relayoutDmg != relayout
-	n.styleDmg, n.relayoutDmg = style, relayout
+	style, theme := styleGen.Load(), themeGen.Load()
+	boundsDirty := n.invalid || n.subInvalid || n.themeSeen != theme && n.paintsTheme() || n.styleDmg != style
+	n.styleDmg = style
 	n.invalid = false
 	n.subInvalid = false
 	n.themeSeen = theme
@@ -1186,7 +1186,6 @@ func (n *node) setParent(p, self Widget) {
 		n.csGen = 0
 		n.styleSeen = 0
 		n.styleDmg = 0
-		n.relayoutSeen, n.relayoutDmg = 0, 0
 		n.parent, n.parentNode = p, nodeOf(p)
 		styled := n.cs != nil || n.styledBelow
 		if styled {
@@ -1268,7 +1267,7 @@ func LayoutPending(w Widget) bool {
 		c, ok := w.(childser)
 		return ok && slices.ContainsFunc(c.Children(), LayoutPending)
 	}
-	return n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load() || n.relayoutSeen != relayoutGen.Load() || n.scratch().varsSeen != varGen.Load()
+	return n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load() || n.scratch().varsSeen != varGen.Load()
 }
 
 // parentOf returns w's parent, or nil.
@@ -1422,7 +1421,7 @@ func PaintChild(cv *render.Canvas, w Widget) {
 		cv.Painted(w)
 		return
 	}
-	prev := n.readTheme()
+	prev, shaper := n.readTheme(), n.shapeAs()
 	switch {
 	case n.sharedTagOf() != "":
 		n.paintShared(cv, w)
@@ -1433,6 +1432,7 @@ func PaintChild(cv *render.Canvas, w Widget) {
 		w.Paint(cv)
 	}
 	themeReader.Store(prev)
+	n.shapedAs(shaper)
 	cv.Painted(w)
 }
 
@@ -1446,9 +1446,10 @@ func PaintRoot(cv *render.Canvas, w Widget) {
 		return
 	}
 	n.rootTracked = true
-	prev := n.readTheme()
+	prev, shaper := n.readTheme(), n.shapeAs()
 	w.Paint(cv)
 	themeReader.Store(prev)
+	n.shapedAs(shaper)
 }
 
 // themeReader is the node whose own paint is running, which a Current

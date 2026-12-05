@@ -28,7 +28,7 @@ func TestALabelWithAnUncoveredRuneRelayersOnceItsFaceLands(t *testing.T) {
 	chain := render.NewChain(primary).WithResolver(func(rune) *render.Typeface {
 		<-release
 		return other
-	}, FontFaceResolved)
+	}, FontFallback)
 	var l *Label
 	onTime(t, "a label showing a rune no face of its own covers", func() {
 		l = NewLabel(chain, 14, "a你", 0)
@@ -54,7 +54,7 @@ func TestALabelWithAnUncoveredRuneRelayersOnceItsFaceLands(t *testing.T) {
 func TestAFallbackSettlesInlineWithoutALoop(t *testing.T) {
 	SetInvoker(nil)
 	primary, other := fallbackFaces(t)
-	chain := render.NewChain(primary).WithResolver(func(rune) *render.Typeface { return other }, FontFaceResolved)
+	chain := render.NewChain(primary).WithResolver(func(rune) *render.Typeface { return other }, FontFallback)
 	if n := NewLabel(chain, 14, "a你", 0).run().Runs(); n != 2 {
 		t.Errorf("a label without a loop shaped %d runs, want its fallback's 2", n)
 	}
@@ -63,19 +63,84 @@ func TestAFallbackSettlesInlineWithoutALoop(t *testing.T) {
 	}
 }
 
-func TestFallbackAnswersShareOneRelayout(t *testing.T) {
+// missingFace is a chain whose fallback answers once release closes.
+func missingFace(t *testing.T) (chain *render.Chain, release chan struct{}) {
+	t.Helper()
+	primary, other := fallbackFaces(t)
+	release = make(chan struct{})
+	chain = render.NewChain(primary).WithResolver(func(rune) *render.Typeface {
+		<-release
+		return other
+	}, FontFallback)
+	return chain, release
+}
+
+func TestALandedFaceRelaysOutOnlyTheLabelThatMissedIt(t *testing.T) {
 	f := newFakeInvoker(t)
-	gen := relayoutGen.Load()
-	FontFaceResolved()
-	FontFaceResolved()
-	FontFaceResolved()
+	chain, release := missingFace(t)
+	covered := NewLabel(chain, 14, "ab", 0)
+	missing := NewLabel(chain, 14, "a你", 0)
+	row := NewBox(Row, 0, 0)
+	row.Append(covered, false)
+	row.Append(missing, false)
+	arrangeTree(t, row, 300, 30)
+	paintOnce(row, 300, 30)
+	CollectDamage(row)
+	before := missing.Bounds()
+	coveredMisses, missingMisses, rowMisses := covered.measureMissCount(), missing.measureMissCount(), row.measureMissCount()
+
+	close(release)
 	f.drain(t, 1)
-	if relayoutGen.Load() != gen+1 {
-		t.Errorf("three answers before the loop's pass relaid out %d times, want 1", relayoutGen.Load()-gen)
+	misses, damage := relaidOut(row, 300, 30)
+	if missing.measureMissCount() == missingMisses {
+		t.Error("the label that missed the face kept its measure")
 	}
-	FontFaceResolved()
+	if missing.run().Runs() != 2 {
+		t.Errorf("the label that missed the face shaped %d runs, want the fallback's 2", missing.run().Runs())
+	}
+	if covered.measureMissCount() != coveredMisses {
+		t.Errorf("the label its own face covers measured %d more times", covered.measureMissCount()-coveredMisses)
+	}
+	if misses != missing.measureMissCount()-missingMisses+row.measureMissCount()-rowMisses {
+		t.Errorf("the landed face measured %d widgets anew, want the label that missed it and its row", misses)
+	}
+	if damage.Empty() {
+		t.Fatal("the label that missed the face repainted nothing")
+	}
+	if reach := before.Union(missing.Bounds()); damage.Intersect(reach) != damage {
+		t.Errorf("damage %v reaches past the label that missed the face, %v", damage, reach)
+	}
+}
+
+func TestFallbackAnswersShareOnePass(t *testing.T) {
+	f := newFakeInvoker(t)
+	chain, release := missingFace(t)
+	close(release)
+	l := NewLabel(chain, 14, "a你", 0)
+	arrangeTree(t, l, 200, 30)
 	f.drain(t, 1)
-	if relayoutGen.Load() != gen+2 {
-		t.Errorf("an answer after the pass relaid out %d times in all, want 2", relayoutGen.Load()-gen)
+	FontFallback.FacesResolved()
+	FontFallback.FacesResolved()
+	f.drain(t, 1)
+	if n := len(f.got); n != 0 {
+		t.Errorf("answers before the loop's pass queued %d more passes, want them sharing one", n)
+	}
+}
+
+func TestALandedFaceRepaintsAnEntryThatPaintedTheMiss(t *testing.T) {
+	f := newFakeInvoker(t)
+	chain, release := missingFace(t)
+	e := NewEntry(chain, 14, 0)
+	e.Insert("a你")
+	row := NewBox(Row, 0, 0)
+	row.Append(e, true)
+	arrangeTree(t, row, 300, 30)
+	paintOnce(row, 300, 30)
+	CollectDamage(row)
+
+	close(release)
+	f.drain(t, 1)
+	if _, damage := relaidOut(row, 300, 30); damage.Intersect(e.Bounds()).Empty() {
+		t.Errorf("the landed face repainted %v, not the entry at %v that painted the miss", damage, e.Bounds())
 	}
 }

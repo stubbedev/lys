@@ -135,11 +135,11 @@ func (m *lineMetrics) stale() { *m = lineMetrics{breaks: m.breaks[:0]} }
 
 // metricsKey is what every line's metrics were measured with.
 type metricsKey struct {
-	font     render.Font
-	px       float64
-	wrap     bool
-	dir      Direction
-	relayout uint64
+	font  render.Font
+	px    float64
+	wrap  bool
+	dir   Direction
+	faces uint64
 }
 
 // SetWrap toggles soft wrapping; the default is on.
@@ -638,7 +638,7 @@ func (t *TextArea) ensureRows(availW int) {
 // measured with others.
 func (t *TextArea) metricsFace() (render.Font, float64) {
 	f, px := t.font(), t.px()
-	k := metricsKey{font: f, px: px, wrap: t.wrap, dir: t.dir, relayout: relayoutGen.Load()}
+	k := metricsKey{font: f, px: px, wrap: t.wrap, dir: t.dir, faces: render.FallbackGeneration(f)}
 	if k != t.metricsKey {
 		t.metricsKey = k
 		for i := range t.metrics {

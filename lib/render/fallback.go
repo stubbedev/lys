@@ -5,11 +5,25 @@ import (
 	"sync/atomic"
 )
 
+// FallbackListener hears a chain's store-backed fallback faces
+// (Chain.WithResolver).
+type FallbackListener interface {
+	// FaceMissed runs on the shaping goroutine whenever a line comes back
+	// shaped with a rune whose face is still on its way, from the shaping
+	// cache or fresh: the line shows that rune in the primary face until
+	// FacesResolved.
+	FaceMissed()
+	// FacesResolved runs on the resolver's goroutine once every rune
+	// queued so far is answered and an answer changed the shaping: the
+	// lines that missed shape anew.
+	FacesResolved()
+}
+
 // fallbackFaces resolves the runes a chain's own faces lack off the paint
 // goroutine, as a font store reads and parses files to answer.
 type fallbackFaces struct {
 	resolve    func(rune) *Typeface
-	onResolved func()
+	listener   FallbackListener
 	generation atomic.Uint64
 
 	mu      sync.Mutex
@@ -19,8 +33,8 @@ type fallbackFaces struct {
 	running bool
 }
 
-func newFallbackFaces(resolve func(rune) *Typeface, onResolved func()) *fallbackFaces {
-	return &fallbackFaces{resolve: resolve, onResolved: onResolved, done: map[rune]*Typeface{}, queued: map[rune]struct{}{}}
+func newFallbackFaces(resolve func(rune) *Typeface, listener FallbackListener) *fallbackFaces {
+	return &fallbackFaces{resolve: resolve, listener: listener, done: map[rune]*Typeface{}, queued: map[rune]struct{}{}}
 }
 
 // lookup is r's resolved face, nil for none; false while it is on its way,
@@ -43,45 +57,64 @@ func (w *fallbackFaces) lookup(r rune) (*Typeface, bool) {
 	return nil, false
 }
 
+// run answers the queue until it is empty, runes queued meanwhile
+// included, and then tells the listener once.
 func (w *fallbackFaces) run() {
+	changed := false
 	for {
 		w.mu.Lock()
 		if len(w.queue) == 0 {
 			w.running = false
 			w.mu.Unlock()
+			w.resolved(changed)
 			return
 		}
 		r := w.queue[0]
 		w.queue = w.queue[1:]
 		w.mu.Unlock()
-		w.settle(r)
+		changed = w.settle(r) || changed
 	}
 }
 
-// settle resolves r unless it is resolved, here on the caller's goroutine.
-func (w *fallbackFaces) settle(r rune) {
+// settle resolves r unless it is resolved, here on the caller's goroutine,
+// and reports whether the answer changed the shaping.
+func (w *fallbackFaces) settle(r rune) bool {
 	w.mu.Lock()
 	_, known := w.done[r]
 	w.mu.Unlock()
 	if known {
-		return
+		return false
 	}
 	f := w.resolve(r)
 	w.mu.Lock()
 	w.done[r] = f
 	delete(w.queued, r)
 	w.mu.Unlock()
-	if f != nil {
-		w.generation.Add(1)
-		if w.onResolved != nil {
-			w.onResolved()
-		}
+	if f == nil {
+		return false
+	}
+	w.generation.Add(1)
+	return true
+}
+
+// resolved tells the listener the shaping changed.
+func (w *fallbackFaces) resolved(changed bool) {
+	if changed && w.listener != nil {
+		w.listener.FacesResolved()
 	}
 }
 
-// generation changes when a resolved face changes how font shapes, which the
-// shaping caches key on: lines shaped before it reshape.
-func generationOf(font Font) uint64 {
+// missed tells the listener s shaped with a rune still on its way.
+func (w *fallbackFaces) missed(s *ShapedText) {
+	if s.pending && w.listener != nil {
+		w.listener.FaceMissed()
+	}
+}
+
+// FallbackGeneration changes whenever a resolved face changes how font
+// shapes, which the shaping caches key on: lines shaped before it reshape.
+// It is zero for a font with no store-backed fallback.
+func FallbackGeneration(font Font) uint64 {
 	if c, ok := font.(*Chain); ok && c.fallback != nil {
 		return c.fallback.generation.Load()
 	}

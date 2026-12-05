@@ -289,9 +289,16 @@ type ShapedText struct {
 	// carets is the per-rune-boundary x table carets() serves, built
 	// once at shape time so repeated paint passes never rebuild it.
 	carets []float64
-	planMu sync.Mutex
-	plan   glyphPlan
+	// pending marks a line shaped while a rune's fallback face was on
+	// its way, the primary standing in for it.
+	pending bool
+	planMu  sync.Mutex
+	plan    glyphPlan
 }
+
+// Pending reports whether the line shaped while a rune's fallback face
+// was on its way: it shapes anew once the face lands.
+func (s *ShapedText) Pending() bool { return s.pending }
 
 // RTL reports whether the line lays out right to left: the resolved
 // base direction it was shaped under.
@@ -1252,10 +1259,10 @@ type Chain struct {
 	// resolve, when set, is consulted for runes neither primary nor
 	// the fallback list covers; returning nil keeps the rune on the
 	// primary face, rendering .notdef as before.
-	resolve    func(rune) *Typeface
-	onResolved func()
-	fallback   *fallbackFaces
-	picks      map[rune]*Typeface
+	resolve  func(rune) *Typeface
+	listener FallbackListener
+	fallback *fallbackFaces
+	picks    map[rune]*Typeface
 	// tabular shapes every run through its face's tnum twin.
 	tabular bool
 	// letter is the letter spacing (px) every run shapes with, word
@@ -1291,13 +1298,13 @@ func NewChain(primary *Typeface, fallback ...*Typeface) *Chain {
 // WithResolver installs a store-backed face picker for runes neither the
 // primary nor the fallback list covers, and returns the chain. It runs on a
 // goroutine of its own, as it may read and parse font files: until it answers,
-// such a rune shapes with the primary. When an answer changes the shaping,
-// lines shape anew under it and onResolved, nil for none, runs on that
-// goroutine: the owner lays out and paints again. internal/sysfont.Fallback
-// wires one to the system font store.
-func (c *Chain) WithResolver(resolve func(rune) *Typeface, onResolved func()) *Chain {
-	c.resolve, c.onResolved = resolve, onResolved
-	c.fallback = newFallbackFaces(resolve, onResolved)
+// such a rune shapes with the primary and listener, nil for none, hears the
+// miss. When answers change the shaping, lines shape anew under them and the
+// listener hears it on that goroutine: the owner lays out and paints again
+// what missed. internal/sysfont.Fallback wires one to the system font store.
+func (c *Chain) WithResolver(resolve func(rune) *Typeface, listener FallbackListener) *Chain {
+	c.resolve, c.listener = resolve, listener
+	c.fallback = newFallbackFaces(resolve, listener)
 	return c
 }
 
@@ -1307,12 +1314,14 @@ func (c *Chain) Prewarm(rs ...rune) {
 	if c.fallback == nil {
 		return
 	}
+	changed := false
 	for _, r := range rs {
 		if c.primary.Covers(r) || slices.ContainsFunc(c.extra, func(e *Typeface) bool { return e.Covers(r) }) {
 			continue
 		}
-		c.fallback.settle(r)
+		changed = c.fallback.settle(r) || changed
 	}
+	c.fallback.resolved(changed)
 }
 
 // Face returns the face rune r shapes with: the diagnostic view of
@@ -1320,7 +1329,8 @@ func (c *Chain) Prewarm(rs ...rune) {
 // rune lands on.
 func (c *Chain) Face(r rune) *Typeface {
 	c.Prewarm(r)
-	return c.faceFor(r)
+	f, _ := c.faceFor(r)
+	return f
 }
 
 // Tabular returns the chain shaping with each face's tnum twin: digits
@@ -1342,7 +1352,7 @@ func (c *Chain) variant(key string, derive func(n *Chain)) *Chain {
 	n.variants = nil
 	derive(&n)
 	if c.fallback != nil {
-		n.fallback = newFallbackFaces(c.resolve, c.onResolved)
+		n.fallback = newFallbackFaces(c.resolve, c.listener)
 	}
 	if c.variants == nil {
 		c.variants = map[string]*Chain{}
@@ -1360,12 +1370,13 @@ func (c *Chain) Spaced(px float64) *Chain {
 	return c.variant(fmt.Sprintf("ls:%g", px), func(n *Chain) { n.letter = px })
 }
 
-// faceFor returns the face rune r shapes with.
-func (c *Chain) faceFor(r rune) *Typeface {
+// faceFor returns the face rune r shapes with; pending while the face
+// that covers it is on its way, the primary standing in.
+func (c *Chain) faceFor(r rune) (f *Typeface, pending bool) {
 	if f, ok := c.picks[r]; ok {
-		return f
+		return f, false
 	}
-	f := c.primary
+	f = c.primary
 	if !f.Covers(r) {
 		for _, e := range c.extra {
 			if e.Covers(r) {
@@ -1376,7 +1387,7 @@ func (c *Chain) faceFor(r rune) *Typeface {
 		if f == c.primary && c.fallback != nil {
 			rf, resolved := c.fallback.lookup(r)
 			if !resolved {
-				return c.styled(c.primary)
+				return c.styled(c.primary), true
 			}
 			if rf != nil {
 				f = rf
@@ -1385,7 +1396,7 @@ func (c *Chain) faceFor(r rune) *Typeface {
 	}
 	f = c.styled(f)
 	c.picks[r] = f
-	return f
+	return f, false
 }
 
 func (c *Chain) styled(f *Typeface) *Typeface {
@@ -1414,14 +1425,14 @@ func (c *Chain) Shape(s string, px float64) *ShapedText {
 // ShapeDir shapes under base direction d; see Chain.Shape and
 // text.Direction.
 func (c *Chain) ShapeDir(s string, px float64, d text.Direction) *ShapedText {
-	return cachedShape(c, px, s, d, func() *ShapedText { return c.shapeUncached(s, px, d) })
+	return c.heard(cachedShape(c, px, s, d, func() *ShapedText { return c.shapeUncached(s, px, d) }))
 }
 
 // ShapeRune shapes one rune; see Font.ShapeRune and Chain.Shape.
 func (c *Chain) ShapeRune(r rune, px float64) *ShapedText {
-	return cachedShapeRune(c, px, r, func() *ShapedText {
+	return c.heard(cachedShapeRune(c, px, r, func() *ShapedText {
 		return c.shapeUncached(string(r), px, text.DirectionAuto)
-	})
+	}))
 }
 
 // ShapeRunes shapes a rune slice; see Font.ShapeRunes.
@@ -1431,9 +1442,18 @@ func (c *Chain) ShapeRunes(rs []rune, px float64) *ShapedText {
 
 // ShapeDirRunes shapes a rune slice under d; see Font.ShapeDirRunes.
 func (c *Chain) ShapeDirRunes(rs []rune, px float64, d text.Direction) *ShapedText {
-	return cachedShapeRunes(c, px, rs, d, func() *ShapedText {
+	return c.heard(cachedShapeRunes(c, px, rs, d, func() *ShapedText {
 		return c.shapeUncached(string(rs), px, d)
-	})
+	}))
+}
+
+// heard passes s on, telling the listener when it shaped with a rune
+// whose face is on its way.
+func (c *Chain) heard(s *ShapedText) *ShapedText {
+	if c.fallback != nil {
+		c.fallback.missed(s)
+	}
+	return s
 }
 
 // shapeUncached does the run-splitting and shaping work, bypassing the
@@ -1444,18 +1464,26 @@ func (c *Chain) shapeUncached(s string, px float64, d text.Direction) *ShapedTex
 		return newShapedText(s, px, text.RTL(s, d), []shapedRun{c.primary.shapeRun(nil, px, 0, false, c.letter, c.word)})
 	}
 	runs := make([]shapedRun, 0, 1)
+	pending := false
 	bidiPieces(s, d, func(piece []rune, start int, rtl bool) {
 		for i := 0; i < len(piece); {
-			f := c.faceFor(piece[i])
+			f, missed := c.faceFor(piece[i])
+			pending = pending || missed
 			j := i + 1
-			for j < len(piece) && c.faceFor(piece[j]) == f {
-				j++
+			for ; j < len(piece); j++ {
+				g, missed := c.faceFor(piece[j])
+				if g != f {
+					break
+				}
+				pending = pending || missed
 			}
 			runs = append(runs, f.shapeRun(piece[i:j], px, start+i, rtl, c.letter, c.word))
 			i = j
 		}
 	})
-	return newShapedText(s, px, text.RTL(s, d), runs)
+	sh := newShapedText(s, px, text.RTL(s, d), runs)
+	sh.pending = pending
+	return sh
 }
 
 // Draw paints a shaped line; see ShapedText.Draw.

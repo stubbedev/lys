@@ -237,18 +237,30 @@ func ArrangeAsChild(w Widget, r render.Rect) { arrangeChild(w, r) }
 func measureMargin(w Widget, axis Axis, forSize int) Sizes {
 	l := layoutOf(w)
 	if l == nil || (l.margin.Zero() && l.request == (Size{}) && l.maximum == (Size{})) {
-		return w.Measure(axis, forSize)
+		return measureOwn(w, axis, forSize)
 	}
 	along, across := insetsAlong(l.margin, axis), insetsAlong(l.margin, otherAxis(axis))
 	hi := l.capped()
 	if forSize != Unknown {
 		forSize = min(max(0, forSize-across), hi.Along(otherAxis(axis)))
 	}
-	s := w.Measure(axis, forSize)
+	s := measureOwn(w, axis, forSize)
 	if limit := hi.Along(axis); finite(limit) {
 		s = Sizes{Min: min(s.Min, limit), Nat: min(s.Nat, limit)}
 	}
 	return s.atLeast(l.request.Along(axis)).grow(along)
+}
+
+// measureOwn is w's own Measure, charging what it shapes to w.
+func measureOwn(w Widget, axis Axis, forSize int) Sizes {
+	n := nodeOf(w)
+	if n == nil {
+		return w.Measure(axis, forSize)
+	}
+	prev := n.shapeAs()
+	s := w.Measure(axis, forSize)
+	n.shapedAs(prev)
+	return s
 }
 
 // parentBlock is the containing block w's percentages resolve against

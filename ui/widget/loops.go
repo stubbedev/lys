@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"weak"
 )
 
 type perLoop[T any] struct {
@@ -72,6 +73,10 @@ type eventLoop struct {
 	invoke    func(func())
 	faceOwed  atomic.Bool
 	styleOwed atomic.Bool
+	// faceMissed are the widgets whose shaping missed a fallback face
+	// still on its way (fontfallback.go); the loop's goroutine alone
+	// touches it.
+	faceMissed map[weak.Pointer[node]]struct{}
 }
 
 func (l *eventLoop) queueOnce(owed *atomic.Bool, fn func()) {

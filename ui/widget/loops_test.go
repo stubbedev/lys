@@ -246,8 +246,7 @@ func TestAStyleChangeOnOneLoopQueuesOnePassOnEveryOther(t *testing.T) {
 
 func TestAFontAnswerQueuesOnePassOnEachLoopAndNoMore(t *testing.T) {
 	loops := [2]*testLoop{newTestLoop(t), newTestLoop(t)}
-	gen := relayoutGen.Load()
-	FontFaceResolved()
+	FontFallback.FacesResolved()
 	for i, l := range loops {
 		if n := l.pump(t); n != 1 {
 			t.Errorf("loop %d heard the answer through %d passes, want 1", i, n)
@@ -257,8 +256,5 @@ func TestAFontAnswerQueuesOnePassOnEachLoopAndNoMore(t *testing.T) {
 		if n := l.pump(t); n != 0 {
 			t.Errorf("loop %d has %d more passes queued after the answer, want none", i, n)
 		}
-	}
-	if got := relayoutGen.Load() - gen; got != 2 {
-		t.Errorf("the answer relaid out %d times over two loops, want 2", got)
 	}
 }

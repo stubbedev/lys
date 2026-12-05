@@ -712,6 +712,7 @@ func (l *Label) run() *render.ShapedText {
 	l.epoch = faceEpoch.Load()
 	l.rows = [2]wrapMemo{}
 	l.shaped = face.ShapeDir(shown, px, l.effDirection(l.style(l)))
+	l.noteShaped(l.shaped)
 	return l.shaped
 }
 

@@ -76,7 +76,7 @@ var shapes = newLRU[shapeKey, *ShapedText](shapeCacheBudget)
 // shared: ShapedText is immutable once built, so every caller may keep
 // and read it freely.
 func cachedShape(font Font, px float64, s string, d text.Direction, fill func() *ShapedText) *ShapedText {
-	return shapes.fetch(shapeKey{font: font, gen: generationOf(font), px: px, text: s, dir: d}, costedShape(fill))
+	return shapes.fetch(shapeKey{font: font, gen: FallbackGeneration(font), px: px, text: s, dir: d}, costedShape(fill))
 }
 
 // runeKey identifies one shaped rune. The same font identity and size
@@ -97,7 +97,7 @@ var runeShapes = newLRU[runeKey, *ShapedText](runeShapeCacheBudget)
 // filling the cache on a miss; the fill must produce what Shape of the
 // one-rune string would, so both caches agree entry for entry.
 func cachedShapeRune(font Font, px float64, r rune, fill func() *ShapedText) *ShapedText {
-	return runeShapes.fetch(runeKey{font: font, gen: generationOf(font), px: px, r: r}, costedShape(fill))
+	return runeShapes.fetch(runeKey{font: font, gen: FallbackGeneration(font), px: px, r: r}, costedShape(fill))
 }
 
 // The rune-keyed half of the line cache: widgets that hold their
@@ -146,7 +146,7 @@ func runeLineSeed() maphash.Seed {
 // entry.
 func cachedShapeRunes(font Font, px float64, rs []rune, d text.Direction, fill func() *ShapedText) *ShapedText {
 	key := runeLineHash(font, px, rs, d)
-	gen := generationOf(font)
+	gen := FallbackGeneration(font)
 	runeLineMu.Lock()
 	set := &runeLines[key%runeLineSets]
 	runeLineClock++
@@ -169,7 +169,7 @@ func cachedShapeRunes(font Font, px float64, rs []rune, d text.Direction, fill f
 			victim = &set[i]
 		}
 	}
-	*victim = runeLineEntry{font: font, px: px, dir: d, rs: slices.Clone(rs), val: sh, stamp: runeLineClock}
+	*victim = runeLineEntry{font: font, gen: gen, px: px, dir: d, rs: slices.Clone(rs), val: sh, stamp: runeLineClock}
 	runeLineMu.Unlock()
 	return sh
 }

@@ -499,9 +499,10 @@ var fallbackFamilies = []string{"Noto Sans CJK JP", "Noto Color Emoji"}
 // covers render .notdef, as before.
 //
 // The store answers on the chain's own goroutine, so a paint never reads a
-// font file; until then the rune shapes with base. onResolved, nil for none,
-// runs on that goroutine when an answer changes the shaping.
-func Fallback(base *render.Typeface, onResolved func()) *render.Chain {
+// font file; until then the rune shapes with base. listener, nil for none,
+// hears the lines that shaped before an answer and the answers that change
+// the shaping (render.FallbackListener).
+func Fallback(base *render.Typeface, listener render.FallbackListener) *render.Chain {
 	families := append([]string{base.Family()}, fallbackFamilies...)
 	return render.NewChain(base).WithResolver(func(r rune) *render.Typeface {
 		tf, err := storeFallback(families, r)
@@ -509,7 +510,7 @@ func Fallback(base *render.Typeface, onResolved func()) *render.Chain {
 			return nil
 		}
 		return tf
-	}, onResolved)
+	}, listener)
 }
 
 var storeFallback = fallbackFace

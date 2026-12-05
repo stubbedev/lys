@@ -82,20 +82,6 @@ func TestAColourOnlyStylesheetChangeKeepsEveryMeasureAndRepaintsWhatChanged(t *t
 	}
 }
 
-func TestAResolvedFallbackFaceMeasuresAndRepaintsEverything(t *testing.T) {
-	root, _, _ := restyleGenTree(t, 4)
-	arrangeTree(t, root, 600, 4*24)
-	CollectDamage(root)
-	stampRelayout("test")
-	misses, damage := relaidOut(root, 600, 4*24)
-	if misses == 0 {
-		t.Error("a resolved fallback face measured nothing anew")
-	}
-	if damage != root.Bounds() {
-		t.Errorf("a resolved fallback face repaints %v, want the whole %v", damage, root.Bounds())
-	}
-}
-
 func TestAVariableChangeRepaintsOnlyWhatReadsIt(t *testing.T) {
 	sheet := AddStylesheet(`.col { --ink: #ff0000; } .a { color: var(--ink); } .b { color: #0000ff; }`, StylePriorityUser)
 	t.Cleanup(sheet.Remove)
