@@ -667,12 +667,6 @@ func (s *ShapedText) Draw(cv *Canvas, x, baselineY int, col Color) {
 	}
 	dev := float64(cv.num) / float64(cv.denom)
 	dotX, base := float64(float64(x)*dev), cv.deviceBaseline(baselineY)
-	if cv.rec != nil {
-		for _, p := range s.pens(dotX, base, dev) {
-			drawGlyph(cv, clip, p.face, p.gid, p.scale, p.x, p.y, col)
-		}
-		return
-	}
 	s.planMu.Lock()
 	defer s.planMu.Unlock()
 	plan := s.planAt(cv.num, cv.denom)
@@ -778,6 +772,10 @@ func resolveGlyph(p glyphPen, fx, fy uint8) resolvedGlyph {
 func (rg resolvedGlyph) draw(cv *Canvas, clip Rect, p glyphPen, col Color) {
 	switch rg.source {
 	case glyphOutline:
+		if cv.rec != nil {
+			cv.recordGlyph(p.face, p.gid, p.scale, p.x, p.y, col, rg.mask)
+			return
+		}
 		at := rg.mask.bounds(p.x, p.y)
 		blitMask(cv, clip, rg.mask, at.X, at.Y, col)
 	case glyphOther:
@@ -797,11 +795,8 @@ func (t *Typeface) Draw(cv *Canvas, s *ShapedText, x, baselineY int, col Color) 
 // else the cached scaled bitmap strike (CBDT/sbix emoji).
 func drawGlyph(cv *Canvas, clip Rect, t *Typeface, gid font.GID, scale, penX, penY float64, col Color) {
 	if cv.rec != nil {
-		o := opArgs{kind: opGlyph, face: t, gid: gid, f: [6]float64{scale, penX, penY}, col: col}
-		if g, _, ok := GlyphCoverage(t, gid, scale, penX, penY, col); ok {
-			o.glyph = g
-		}
-		cv.record(o)
+		g, _, _ := GlyphCoverage(t, gid, scale, penX, penY, col)
+		cv.recordGlyph(t, gid, scale, penX, penY, col, g)
 		return
 	}
 	if cv.round.Active() {
@@ -818,6 +813,10 @@ func drawGlyph(cv *Canvas, clip Rect, t *Typeface, gid font.GID, scale, penX, pe
 		return
 	}
 	drawBitmapGlyph(cv, clip, t, gid, scale, penX, penY, col)
+}
+
+func (c *Canvas) recordGlyph(t *Typeface, gid font.GID, scale, penX, penY float64, col Color, mask *GlyphMask) {
+	c.record(opArgs{kind: opGlyph, face: t, gid: gid, f: [6]float64{scale, penX, penY}, col: col, glyph: mask})
 }
 
 // DrawGlyph paints one glyph of face with its baseline pen at the

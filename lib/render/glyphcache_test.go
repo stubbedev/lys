@@ -259,6 +259,75 @@ func TestPlayingARecordedGlyphLooksNothingUp(t *testing.T) {
 	}
 }
 
+func glyphGets() uint64 {
+	glyphs.mu.Lock()
+	defer glyphs.mu.Unlock()
+	return glyphs.gets
+}
+
+func TestRecordingAWarmLineLooksNothingUp(t *testing.T) {
+	face, err := NewFixtureTypeface()
+	if err != nil {
+		t.Fatal(err)
+	}
+	shaped := face.Shape("resolved once, recorded twice", 14)
+	record := func() *List {
+		rec := NewRecorder(300, 40, 3, 2)
+		shaped.Draw(rec, 4, 20, RGB(0, 0, 0))
+		return rec.Recording()
+	}
+	record().End()
+	before := glyphGets()
+	warm := record()
+	defer warm.End()
+	if n := glyphGets() - before; n != 0 {
+		t.Errorf("recording a warm line made %d glyph cache lookups, want 0", n)
+	}
+	if warm.Len() == 0 {
+		t.Fatal("the warm recording holds no glyphs")
+	}
+}
+
+func TestRecordingALineAtANewScaleLooksItsGlyphsUp(t *testing.T) {
+	face, err := NewFixtureTypeface()
+	if err != nil {
+		t.Fatal(err)
+	}
+	shaped := face.Shape("rescaled", 14)
+	rec := NewRecorder(300, 40, 1, 1)
+	shaped.Draw(rec, 4, 20, RGB(0, 0, 0))
+	rec.Recording().End()
+	before := glyphGets()
+	rescaled := NewRecorder(300, 40, 2, 1)
+	defer rescaled.Recording().End()
+	shaped.Draw(rescaled, 4, 20, RGB(0, 0, 0))
+	if n := glyphGets() - before; n == 0 {
+		t.Error("recording a line at a new device scale looked no glyph up, so it reused masks of the old scale")
+	}
+}
+
+func TestARecordedLinePaintsWhatTheRasterPathPaints(t *testing.T) {
+	face, err := NewFixtureTypeface()
+	if err != nil {
+		t.Fatal(err)
+	}
+	shaped := face.Shape("Recorded glyphs, played back", 14)
+	const w, h = 300, 40
+	col := RGBA(20, 40, 60, 200)
+	direct, played := make([]byte, Stride(w)*h), make([]byte, Stride(w)*h)
+	cv := New(direct, Stride(w), w, h)
+	shaped.Draw(cv, 4, 20, col)
+	shaped.Draw(cv, 4, 20, col)
+	rec := NewRecorder(w, h, 1, 1)
+	defer rec.Recording().End()
+	shaped.Draw(rec, 4, 20, col)
+	shaped.Draw(rec, 4, 20, col)
+	rec.Recording().Paint(New(played, Stride(w), w, h))
+	if !bytes.Equal(direct, played) {
+		t.Error("a recorded line played back differs from the raster path")
+	}
+}
+
 func TestAColdGlyphRasterAllocatesOnlyItsMask(t *testing.T) {
 	if testbuild.Race {
 		t.Skip("the race detector's sync.Pool drops what is put back, so reused scratch reallocates")
