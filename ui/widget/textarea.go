@@ -2,6 +2,7 @@ package widget
 
 import (
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -69,12 +70,18 @@ type TextArea struct {
 	// .SetReadOnly for the contract; SetText stays programmatic.
 	readOnly bool
 
-	// Visual row cache, built lazily for the wrap width it was built
-	// with. rows always covers the document: with wrap off it is the
-	// identity mapping (one row per logical line).
+	// metrics holds each logical line's layout, line for line, measured
+	// under metricsKey: an edit drops only the lines it touched.
+	// lineLayouts counts the line widths and wraps computed.
+	metrics     []lineMetrics
+	metricsKey  metricsKey
+	lineLayouts int
+
+	// Visual row cache, built from the line metrics for the wrap width
+	// it was built with. rows always covers the document: with wrap off
+	// it is the identity mapping (one row per logical line).
 	rows      []visualRow
 	rowsWidth int
-	rowsPx    float64
 	rowsValid bool
 
 	// text is GtkTextView's text node (`textview > text`), with its
@@ -111,13 +118,34 @@ type visualRow struct {
 	endCol   int // end rune column (exclusive)
 }
 
+// lineMetrics is one logical line's layout as on show: its width on
+// one row, and the columns its later rows start at wrapped into wrapW.
+type lineMetrics struct {
+	width   float64
+	sized   bool
+	breaks  []int
+	wrapW   int
+	wrapped bool
+}
+
+// stale drops the metrics, keeping the breaks' storage.
+func (m *lineMetrics) stale() { *m = lineMetrics{breaks: m.breaks[:0]} }
+
+// metricsKey is what every line's metrics were measured with.
+type metricsKey struct {
+	font     render.Font
+	px       float64
+	wrap     bool
+	dir      Direction
+	relayout uint64
+}
+
 // SetWrap toggles soft wrapping; the default is on.
 func (t *TextArea) SetWrap(on bool) {
 	if t.wrap == on {
 		return
 	}
 	t.wrap = on
-	t.rowsValid = false
 	t.hasPref = false
 	t.InvalidateLayout()
 }
@@ -138,7 +166,6 @@ func (t *TextArea) SetDirection(d Direction) {
 		return
 	}
 	t.dir = d
-	t.rowsValid = false
 	t.hasPref = false
 	t.panToCaret()
 	t.InvalidateLayout()
@@ -184,11 +211,12 @@ func (t *TextArea) TrapTab(bool) bool {
 // here (see requireFace) instead of failing later, in shaping.
 func NewTextArea(face render.Font, sizePx float64, color render.Color) *TextArea {
 	t := &TextArea{
-		face:   requireFace("widget.NewTextArea", face),
-		sizePx: sizePx,
-		color:  color,
-		lines:  [][]rune{{}},
-		wrap:   true,
+		face:    requireFace("widget.NewTextArea", face),
+		sizePx:  sizePx,
+		color:   color,
+		lines:   [][]rune{{}},
+		metrics: make([]lineMetrics, 1),
+		wrap:    true,
 	}
 	t.blink.Bind(t, t.repaintCaret)
 	t.text.SetElement("text")
@@ -268,33 +296,24 @@ func (t *TextArea) notifyChanged() {
 	}
 }
 
-// splitLines replaces the logical lines with s split on newlines,
-// leaving cursor and caches alone.
-func (t *TextArea) splitLines(s string) {
-	t.textRev++
-	t.lines = nil
-	for part := range strings.SplitSeq(s, "\n") {
-		t.lines = append(t.lines, []rune(part))
-	}
-	if len(t.lines) == 0 {
-		t.lines = [][]rune{{}}
-	}
-}
-
 // SetText replaces the contents, splitting on newlines, and clears the
 // selection and composing display. An app-driven replacement is not an
 // edit to back out of: the undo history starts fresh.
 func (t *TextArea) SetText(s string) {
 	t.clearPreedit()
-	t.splitLines(s)
+	t.replace(pos{}, t.docEnd(), []rune(s))
 	t.cursor = pos{0, 0}
 	t.anchor = t.cursor
 	t.hasPref = false
-	t.rowsValid = false
 	t.panX = nil // a fresh document starts unpanned
 	t.hist.reset()
-	t.InvalidateLayout()
 	t.notifyChanged()
+}
+
+// docEnd is the position past the last rune.
+func (t *TextArea) docEnd() pos {
+	last := len(t.lines) - 1
+	return pos{last, len(t.lines[last])}
 }
 
 // Undo restores the state before the most recent edit — contents,
@@ -363,6 +382,7 @@ func (t *TextArea) applyState(s areaState) {
 	for i, l := range s.lines {
 		t.lines[i] = append([]rune{}, l...)
 	}
+	t.metrics = make([]lineMetrics, len(t.lines))
 	t.cursor, t.anchor = s.cursor, s.anchor
 	t.hasPref = false
 	t.rowsValid = false
@@ -443,29 +463,101 @@ func (t *TextArea) collapse() {
 		t.cursor, t.anchor = t.clamp(t.cursor), t.clamp(t.cursor)
 		return
 	}
-	t.textRev++
-	head := append([]rune{}, t.lines[start.line][:start.col]...)
-	tail := append([]rune{}, t.lines[end.line][end.col:]...)
-	merged := append(head, tail...)
-	rest := append([][]rune{}, t.lines[:start.line]...)
-	rest = append(rest, merged)
-	rest = append(rest, t.lines[end.line+1:]...)
-	t.lines = rest
+	t.replace(start, end, nil)
 	t.cursor, t.anchor = start, start
-	t.rowsValid = false
 	t.panToCaret()
-	t.InvalidateLayout()
+}
+
+// replace swaps the text from start to end, document positions in
+// order, for ins, its newlines splitting it into lines, and returns
+// where ins ends. It is the one change to the lines: it drops the
+// metrics of the lines it rewrote and owes the frame what moved.
+func (t *TextArea) replace(start, end pos, ins []rune) pos {
+	was := t.layoutSig()
+	t.textRev++
+	at := t.spliceLines(start, end, ins)
+	t.reflow(start.line, at.line, was)
+	return at
+}
+
+// spliceLines is replace's edit of the lines and their metrics. Within
+// one line it edits the line in place; across lines it rebuilds only
+// the lines it spans.
+func (t *TextArea) spliceLines(start, end pos, ins []rune) pos {
+	if start.line == end.line && !slices.Contains(ins, '\n') {
+		t.lines[start.line] = slices.Replace(t.lines[start.line], start.col, end.col, ins...)
+		t.metrics[start.line].stale()
+		return pos{start.line, start.col + len(ins)}
+	}
+	tail := slices.Clone(t.lines[end.line][end.col:])
+	var segs [][]rune
+	for {
+		i := slices.Index(ins, '\n')
+		if i < 0 {
+			segs = append(segs, ins)
+			break
+		}
+		segs = append(segs, ins[:i])
+		ins = ins[i+1:]
+	}
+	repl := make([][]rune, len(segs))
+	repl[0] = append(t.lines[start.line][:start.col], segs[0]...)
+	for i := 1; i < len(segs); i++ {
+		repl[i] = slices.Clone(segs[i])
+	}
+	last := len(repl) - 1
+	at := pos{start.line + last, len(repl[last])}
+	repl[last] = append(repl[last], tail...)
+	t.lines = slices.Replace(t.lines, start.line, end.line+1, repl...)
+	t.metrics = slices.Replace(t.metrics, start.line, end.line+1, make([]lineMetrics, len(repl))...)
+	return at
+}
+
+// layoutSig is what an edit of some lines can change about the rest of
+// the area: the rows and lines after them move with the counts, and
+// every row with the gutter.
+type layoutSig struct {
+	rows, lines, gutter int
+}
+
+// layoutSig reads the area's layout before an edit; an area never
+// arranged has none to keep.
+func (t *TextArea) layoutSig() layoutSig {
+	if t.bounds.Empty() {
+		return layoutSig{}
+	}
+	t.ensureRows(t.wrapWidth())
+	return layoutSig{rows: len(t.rows), lines: len(t.lines), gutter: t.gutterWidth()}
+}
+
+// reflow owes the frame lines from through to having changed since the
+// layout was: the measure drops, since the area's size may follow, and
+// the damage covers the changed lines' rows, through to the bottom when
+// the rows or lines after them moved, the whole area when the gutter
+// moved every row.
+func (t *TextArea) reflow(from, to int, was layoutSig) {
+	t.rowsValid = false
+	t.dropLayout()
+	if t.bounds.Empty() {
+		t.Invalidate()
+		return
+	}
+	t.ensureRows(t.wrapWidth())
+	if t.gutterWidth() != was.gutter {
+		t.Invalidate()
+		return
+	}
+	lineH, c := t.lineHeight(), t.textRect()
+	top := c.Y + t.rowOf(pos{from, 0})*lineH
+	bottom := t.bounds.Y + t.bounds.H
+	if len(t.rows) == was.rows && len(t.lines) == was.lines {
+		bottom = c.Y + (t.rowOf(pos{to, len(t.displayLine(to))})+1)*lineH
+	}
+	t.InvalidateRect(render.Rect{X: t.bounds.X, Y: top, W: t.bounds.W, H: bottom - top})
 }
 
 // TextLen returns the number of logical lines, for tests and callers.
 func (t *TextArea) TextLen() int { return len(t.lines) }
-
-// runeWidth returns one rune's shaped advance. ShapeRune keeps the
-// per-rune probes of the wrap walk allocation-free (one probe per rune
-// per rebuild, every one of which used to build a one-rune string).
-func (t *TextArea) runeWidth(r rune) float64 {
-	return t.font().ShapeRune(r, t.px()).Advance()
-}
 
 // visualStep moves column at one visual step along line — left for
 // negative delta, right for positive — the mapping the arrow keys move
@@ -486,36 +578,93 @@ func (t *TextArea) visualWordStep(line []rune, at, delta int) int {
 }
 
 // ensureRows rebuilds the visual row cache for the given available
-// width when the text or width changed since the last build. With wrap
-// off, rows are the identity mapping. A row always keeps at least one
-// rune, so an unbreakable token wider than the viewport wraps one rune
-// at a time instead of disappearing.
+// width when the text or width changed since the last build, from the
+// line metrics: only lines whose metrics dropped wrap anew. With wrap
+// off, rows are the identity mapping.
 func (t *TextArea) ensureRows(availW int) {
-	if t.rowsValid && availW == t.rowsWidth && t.px() == t.rowsPx {
+	f, px := t.metricsFace()
+	if t.rowsValid && availW == t.rowsWidth {
 		return
 	}
 	t.rows = t.rows[:0]
 	for l := range t.lines {
-		line := t.displayLine(l)
-		if !t.wrap {
-			t.rows = append(t.rows, visualRow{l, 0, len(line)})
-			continue
+		start := 0
+		if t.wrap {
+			for _, b := range t.lineBreaks(l, availW, f, px) {
+				t.rows = append(t.rows, visualRow{l, start, b})
+				start = b
+			}
 		}
+		t.rows = append(t.rows, visualRow{l, start, len(t.displayLine(l))})
+	}
+	t.rowsWidth = availW
+	t.rowsValid = true
+}
+
+// metricsFace resolves the face and size the line metrics measure
+// with, once per pass, dropping every line's metrics when they were
+// measured with others.
+func (t *TextArea) metricsFace() (render.Font, float64) {
+	f, px := t.font(), t.px()
+	k := metricsKey{font: f, px: px, wrap: t.wrap, dir: t.dir, relayout: relayoutGen.Load()}
+	if k != t.metricsKey {
+		t.metricsKey = k
+		for i := range t.metrics {
+			t.metrics[i].stale()
+		}
+		t.rowsValid = false
+	}
+	return f, px
+}
+
+// lineWidth is line l's width on one row as the area lays it out: the
+// runes' advances summed as the wrap sums them, the shaped advance when
+// it does not wrap.
+func (t *TextArea) lineWidth(l int, f render.Font, px float64) float64 {
+	m := &t.metrics[l]
+	if m.sized {
+		return m.width
+	}
+	t.lineLayouts++
+	line := t.displayLine(l)
+	if t.wrap {
+		for _, r := range line {
+			m.width += f.ShapeRune(r, px).Advance()
+		}
+	} else {
+		m.width = f.ShapeDirRunes(line, px, t.dir).Advance()
+	}
+	m.sized = true
+	return m.width
+}
+
+// lineBreaks returns the columns line l's rows after its first start
+// at, wrapped into availW. A row always keeps at least one rune, so an
+// unbreakable token wider than the viewport wraps one rune at a time
+// instead of disappearing. A line no wider than availW has none, read
+// off its width without a walk.
+func (t *TextArea) lineBreaks(l, availW int, f render.Font, px float64) []int {
+	m := &t.metrics[l]
+	if m.wrapped && m.wrapW == availW {
+		return m.breaks
+	}
+	m.breaks = m.breaks[:0]
+	limit := float64(availW)
+	if t.lineWidth(l, f, px) > limit {
+		t.lineLayouts++
 		start, x := 0, 0.0
-		limit := float64(availW)
-		for i, r := range line {
-			adv := t.runeWidth(r)
+		for i, r := range t.displayLine(l) {
+			adv := f.ShapeRune(r, px).Advance()
 			if i > start && x+adv > limit {
-				t.rows = append(t.rows, visualRow{l, start, i})
+				m.breaks = append(m.breaks, i)
 				start = i
 				x = 0
 			}
 			x += adv
 		}
-		t.rows = append(t.rows, visualRow{l, start, len(line)})
 	}
-	t.rowsWidth, t.rowsPx = availW, t.px()
-	t.rowsValid = true
+	m.wrapW, m.wrapped = availW, true
+	return m.breaks
 }
 
 // rowOf returns the visual row the caret renders on: at a wrap
@@ -539,37 +688,14 @@ func (t *TextArea) rowOf(col pos) int {
 // forward to a grapheme cluster boundary — appending runes, counting
 // clusters (#57). History recording is the callers' business — Insert
 // lands as one entry, InsertRune as a coalescable typing run.
-func (t *TextArea) splice(s string) {
+func (t *TextArea) splice(s []rune) {
 	t.clearPreedit()
 	t.collapse()
-	t.textRev++
-	for _, r := range s {
-		switch r {
-		case '\n':
-			line := t.lines[t.cursor.line]
-			head := append([]rune{}, line[:t.cursor.col]...)
-			tail := append([]rune{}, line[t.cursor.col:]...)
-			rest := append([][]rune{}, t.lines[:t.cursor.line]...)
-			rest = append(rest, head, tail)
-			rest = append(rest, t.lines[t.cursor.line+1:]...)
-			t.lines = rest
-			t.cursor.line++
-			t.cursor.col = 0
-		default:
-			line := t.lines[t.cursor.line]
-			line = append(line, 0)
-			copy(line[t.cursor.col+1:], line[t.cursor.col:])
-			line[t.cursor.col] = r
-			t.lines[t.cursor.line] = line
-			t.cursor.col++
-		}
-	}
-	t.cursor.col = text.SnapClusterForward(t.lines[t.cursor.line], t.cursor.col)
-	t.anchor = t.cursor
+	c := t.replace(t.cursor, t.cursor, s)
+	c.col = text.SnapClusterForward(t.lines[c.line], c.col)
+	t.cursor, t.anchor = c, c
 	t.hasPref = false
 	t.panToCaret()
-	t.rowsValid = false
-	t.InvalidateLayout()
 }
 
 // Insert inserts s at the cursor; an active selection is replaced, and
@@ -580,7 +706,7 @@ func (t *TextArea) Insert(s string) {
 		return
 	}
 	before := t.snapshot()
-	t.splice(s)
+	t.splice([]rune(s))
 	t.recordEdit(before)
 }
 
@@ -592,22 +718,16 @@ func (t *TextArea) deleteAt() {
 		t.collapse()
 		return
 	}
-	t.textRev++
 	c := t.clamp(t.cursor)
 	line := t.lines[c.line]
 	switch {
 	case c.col < len(line):
-		end := text.NextCluster(line, c.col)
-		t.lines[c.line] = append(line[:c.col], line[end:]...)
+		t.replace(c, pos{c.line, text.NextCluster(line, c.col)}, nil)
 	case c.line < len(t.lines)-1:
-		next := t.lines[c.line+1]
-		t.lines[c.line] = append(append([]rune{}, line...), next...)
-		t.lines = append(t.lines[:c.line+1], t.lines[c.line+2:]...)
+		t.replace(c, pos{c.line + 1, 0}, nil)
 	}
 	t.anchor = t.clamp(t.cursor)
-	t.rowsValid = false
 	t.panToCaret()
-	t.InvalidateLayout()
 }
 
 // Delete removes the selection, or one grapheme cluster/line break
@@ -648,8 +768,6 @@ func (t *TextArea) Backspace() {
 		return
 	}
 	t.anchor = t.clamp(t.cursor)
-	t.panToCaret()
-	t.Invalidate()
 	t.deleteAt()
 	t.recordEdit(before)
 }
@@ -677,8 +795,6 @@ func (t *TextArea) DeleteWordBackward() {
 	}
 	t.cursor = pos{c.line, start}
 	t.anchor = c
-	t.panToCaret()
-	t.Invalidate()
 	t.deleteAt()
 	t.recordEdit(before)
 }
@@ -967,6 +1083,9 @@ func (t *TextArea) colForX(l int, x float64) int {
 // layout at the cap and pans inside it. A wrapping area needs no width
 // of its text's: it wraps into what it gets.
 func (t *TextArea) Measure(axis Axis, forSize int) Sizes {
+	if s, ok := t.measureHit(axis, forSize); ok {
+		return s
+	}
 	v := t.style(t)
 	in, m := t.textInsets(), marginOf(v)
 	hIn, vIn := in.Left+in.Right, in.Top+in.Bottom
@@ -977,11 +1096,12 @@ func (t *TextArea) Measure(axis Axis, forSize int) Sizes {
 			rows = len(t.rows)
 		}
 		h := max(t.lineHeight()*rows+vIn, picki(v, style.PropMinHeight, 0))
-		return FixedSizes(h + m.Top + m.Bottom)
+		return t.measureStore(axis, forSize, FixedSizes(h+m.Top+m.Bottom))
 	}
+	f, px := t.metricsFace()
 	w := 16
 	for l := range t.lines {
-		w = max(w, int(math.Ceil(t.lineAdvance(l))))
+		w = max(w, int(math.Ceil(t.lineWidth(l, f, px))))
 	}
 	w += hIn
 	if t.MaxWidth > 0 {
@@ -992,22 +1112,7 @@ func (t *TextArea) Measure(axis Axis, forSize int) Sizes {
 	if t.wrap {
 		req.Min = min(req.Nat, max(hIn+16, floor))
 	}
-	return req.grow(m.Left + m.Right)
-}
-
-// lineAdvance is line l's width on one row as the area lays it out:
-// the runes' widths summed as the wrap sums them, the shaped advance
-// when it does not wrap.
-func (t *TextArea) lineAdvance(l int) float64 {
-	line := t.displayLine(l)
-	if !t.wrap {
-		return t.shapeLine(line).Advance()
-	}
-	w := 0.0
-	for _, r := range line {
-		w += t.runeWidth(r)
-	}
-	return w
+	return t.measureStore(axis, forSize, req.grow(m.Left+m.Right))
 }
 
 // px is the effective text size: the stylesheet's font-size when
@@ -1430,7 +1535,7 @@ func (t *TextArea) InsertRune(r rune) {
 		return
 	}
 	before := t.snapshot()
-	t.splice(string(r))
+	t.splice([]rune{r})
 	t.hist.recordTyping(before, t.snapshot(), r)
 	t.notifyChanged()
 }
@@ -1454,11 +1559,12 @@ func (t *TextArea) KeyAction(a KeyAction, mods Mods) {
 	shift := mods&ModShift != 0
 	ctrl := mods&ModCtrl != 0
 	if a == KeyBackspace && mods&(ModCtrl|ModAlt) == 0 && t.composing() && t.editable() {
-		t.peText = t.peText[:len(t.peText)-1]
-		t.peCur = min(t.peCur, len(t.peText))
-		if len(t.peText) == 0 {
+		if len(t.peText) == 1 {
 			t.clearPreedit()
+			return
 		}
+		t.peCur = min(t.peCur, len(t.peText)-1)
+		t.showPreedit(t.peText[:len(t.peText)-1], t.peAt)
 		return
 	}
 	// Every action except the trim above drops the composing display.

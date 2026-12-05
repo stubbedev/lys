@@ -281,9 +281,12 @@ func TestTextAreaIMEPreedit(t *testing.T) {
 		}
 	})
 
-	t.Run("backspace trims the composing text", func(t *testing.T) {
+	t.Run("backspace trims the composing text, on show too", func(t *testing.T) {
 		a := newArea(t)
 		a.IMEPreedit("ab", 1, 1)
+		if got := string(a.displayLine(0)); got != "helloab" {
+			t.Fatalf("display = %q, want helloab", got)
+		}
 		a.KeyAction(KeyBackspace, 0)
 		if got := string(a.displayLine(0)); got != "helloa" {
 			t.Errorf("display = %q, want helloa", got)

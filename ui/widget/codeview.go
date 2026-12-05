@@ -109,7 +109,6 @@ type hlLine struct {
 func (t *TextArea) SetLineNumbers(on bool) {
 	if t.lineNumbers != on {
 		t.lineNumbers = on
-		t.rowsValid = false
 		t.InvalidateLayout()
 	}
 }

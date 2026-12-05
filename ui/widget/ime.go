@@ -318,17 +318,29 @@ func (t *TextArea) composing() bool { return t.peText != nil }
 func (t *TextArea) Composing() bool { return t.composing() }
 
 // clearPreedit drops the composing display, restoring the caret to the
-// insertion point it was composing at and scheduling a row-cache
-// rebuild over the plain contents.
+// insertion point it was composing at and relaying its line over the
+// plain contents.
 func (t *TextArea) clearPreedit() {
 	if !t.composing() {
 		return
 	}
-	t.peText = nil
-	t.peLine = nil
 	t.cursor, t.anchor = t.peAt, t.peAt
 	t.hasPref = false
-	t.rowsValid = false
+	t.showPreedit(nil, t.peAt)
+}
+
+// showPreedit puts text on show composing at at, nil for none, and
+// relays the lines the composing display left and joined.
+func (t *TextArea) showPreedit(text []rune, at pos) {
+	was := t.layoutSig()
+	from, to := at.line, at.line
+	if t.composing() {
+		from, to = min(from, t.peAt.line), max(to, t.peAt.line)
+		t.metrics[t.peAt.line].stale()
+	}
+	t.peText, t.peAt, t.peLine = text, at, nil
+	t.metrics[at.line].stale()
+	t.reflow(from, to, was)
 }
 
 // displayLine returns logical line l as painted: the contents with any
@@ -376,12 +388,9 @@ func (t *TextArea) IMEPreedit(text string, cursorBegin, cursorEnd int) {
 	if _, _, active := t.Selection(); active {
 		t.collapse()
 	}
-	t.peText = []rune(text)
-	t.peAt = t.clamp(t.cursor)
 	t.peCur = imePreeditCaret(text, cursorBegin, cursorEnd)
-	t.peLine = nil
+	t.showPreedit([]rune(text), t.clamp(t.cursor))
 	t.hasPref = false
-	t.rowsValid = false
 	t.panToCaret()
 }
 

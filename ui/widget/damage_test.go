@@ -246,18 +246,25 @@ func TestMutationDamageRects(t *testing.T) {
 		}
 	})
 
-	t.Run("text area edits damage the area bounds", func(t *testing.T) {
+	t.Run("text area edits damage the edited row, line breaks the rows below", func(t *testing.T) {
 		a := NewTextArea(face, 13, Current().Text)
-		a.SetText("line one\nline two")
+		a.SetText("line one\nline two\nline three")
 		arranged(a, 0, 0, 300, 80)
+		lineH, c := a.lineHeight(), a.textRect()
 
 		a.InsertRune('x')
 		rects, any := CollectDamage(a)
 		if !any {
 			t.Fatal("text area edit produced no damage")
 		}
-		if got := render.UnionAll(rects); got != a.Bounds() {
-			t.Errorf("damage %+v, want area bounds %+v", got, a.Bounds())
+		if got, want := render.UnionAll(rects), (render.Rect{X: 0, Y: c.Y, W: 300, H: lineH}); got != want {
+			t.Errorf("typing damage %+v, want the edited row %+v", got, want)
+		}
+
+		a.KeyAction(KeyEnter, 0)
+		rects, _ = CollectDamage(a)
+		if got, want := render.UnionAll(rects), (render.Rect{X: 0, Y: c.Y, W: 300, H: 80 - c.Y}); got != want {
+			t.Errorf("Enter damage %+v, want the edited row through the bottom %+v", got, want)
 		}
 	})
 }
