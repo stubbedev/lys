@@ -87,6 +87,8 @@ reported in one run.
 | `render_passes_per_scanout_frame` | `scanout-` steps: `Renderer.Begin` calls in any frame, limit 0 | Compositing what should scan out |
 | `render_passes_after_first_frame`, `filter_passes_after_first_frame` | `glass-tiles` steps: passes in any frame after the first, limits 1 and 0 | Tiles refiltering the shared background chain every frame |
 | `filter_pixels_per_frame`, `repaint_pixels_per_frame` | `glass-over-busy`: pixels filtered within damage and repainted, worst frame | Refiltering or repainting the whole window instead of the damaged band plus blur reach |
+| `targets_per_frame` | Render targets allocated per composited frame, worst; a target freed and asked for again at its size comes from the renderer's pool and counts none | Allocating on the compositor thread mid-animation |
+| `targets_after_first_frame` | `glass` steps: targets allocated in any frame after the first, limit 0 | A blur chain rebuilt while it animates |
 | `uploads_per_frame` | Texture creations and updates per composited frame, worst | Re-uploading unchanged content |
 | `gpu_waits_per_frame` | Loop waits on the GPU per composited frame (fence waits), worst, no slack | Stalling the loop on the GPU |
 | `submits_per_frame` | GPU submissions per composited frame (Vulkan queue submits), worst, no slack | Extra submissions per pass |

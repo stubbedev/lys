@@ -122,6 +122,38 @@ func TestAGrowingBlurAllocatesItsChainABoundedNumberOfTimes(t *testing.T) {
 	}
 }
 
+func TestAChainRebuiltAtItsSizeAllocatesNoTargets(t *testing.T) {
+	r := soft.New()
+	c := &Compositor{renderer: r}
+	newTarget := func(size image.Point) (render.TextureTarget, error) { return r.NewTextureTarget(size) }
+	spec := chainSpec{offset: 2, passes: 3}
+	area := image.Rect(0, 0, 256, 128)
+	b := &blurCache{}
+	draw := func(area image.Rectangle) uint64 {
+		t.Helper()
+		before := r.Counts().Targets
+		if drawn, err := c.renderBlur(newTarget, &pendingBlur{cache: b, spec: spec, area: area}, nil, colorOut{}, nil); err != nil || !drawn {
+			t.Fatalf("a blur drew %v: %v", drawn, err)
+		}
+		return r.Counts().Targets - before
+	}
+	if got := draw(area); got != uint64(spec.passes+1) {
+		t.Fatalf("a first chain allocated %d targets, want %d", got, spec.passes+1)
+	}
+	if err := b.destroy(); err != nil {
+		t.Fatal(err)
+	}
+	if got := draw(area); got != 0 {
+		t.Errorf("a chain rebuilt at the size it was freed at allocated %d targets, want none", got)
+	}
+	if err := b.destroy(); err != nil {
+		t.Fatal(err)
+	}
+	if got := draw(image.Rect(0, 0, 384, 128)); got != uint64(spec.passes+1) {
+		t.Errorf("a chain rebuilt at a new size allocated %d targets, want %d", got, spec.passes+1)
+	}
+}
+
 func TestAChainRedrawsWhenItsBlurSettingsChange(t *testing.T) {
 	spec := chainSpec{offset: 2, passes: 1}
 	b := &blurCache{chain: []render.TextureTarget{countedTarget{}}, spec: spec, area: image.Rect(0, 0, 10, 10)}

@@ -50,6 +50,28 @@ type Renderer struct {
 	linears   map[*linearCopy]struct{}
 	shaders   map[*screenShader]struct{}
 	carried   []lgpu.Carry
+	pools     [floatTarget + 1]render.TargetPool[pooled]
+}
+
+type pooled struct {
+	t   *lgpu.Target
+	tex *lgpu.Texture
+}
+
+func closePooled(p pooled) {
+	p.t.Close()
+}
+
+var bytesPerPixel = [...]int{offscreenTarget: 4, floatTarget: 8}
+
+func (r *Renderer) drainPools() {
+	for i := range r.pools {
+		r.pools[i].Drain(closePooled)
+	}
+}
+
+func (r *Renderer) TrimTargets() {
+	r.drainPools()
 }
 
 type source struct {
@@ -162,6 +184,7 @@ func (r *Renderer) Recover() error {
 			return fmt.Errorf("vulkan: close a screen shader of the lost device: %w", err)
 		}
 	}
+	r.drainPools()
 	r.waits += r.d.BlockingWaits()
 	r.submits += r.d.Submissions()
 	r.builds += r.d.PipelineBuilds()
@@ -260,6 +283,7 @@ func (r *Renderer) Close() error {
 	for l := range r.linears {
 		errs = append(errs, l.closeDmabuf())
 	}
+	r.drainPools()
 	r.d.Close()
 	return errors.Join(errs...)
 }
@@ -513,10 +537,22 @@ func (t *Target) Destroy() error {
 	}
 	t.back = nil
 	delete(t.r.targets, t)
-	if t.t != nil {
-		t.t.Close()
-	}
+	t.release()
 	return t.closeDmabuf()
+}
+
+func (t *Target) release() {
+	if t.t == nil {
+		return
+	}
+	held := t.t
+	t.t = nil
+	if t.tex == nil || t.r.lost != nil {
+		held.Close()
+		return
+	}
+	t.r.pools[t.kind].Put(t.size, bytesPerPixel[t.kind], pooled{t: held, tex: t.tex.t}, closePooled)
+	t.tex.t = nil
 }
 
 func (r *Renderer) NewTarget(size image.Point) (render.ReadTarget, error) {
@@ -535,20 +571,26 @@ func (t *TextureTarget) Texture() render.Texture {
 
 func (r *Renderer) textureTarget(kind targetKind, size image.Point) (*TextureTarget, error) {
 	tex := &texture{r: r, working: kind == floatTarget, size: size}
-	t, err := r.buildTarget(&Target{r: r, kind: kind, size: size, tex: tex})
-	if err != nil {
+	t := &Target{r: r, kind: kind, size: size, tex: tex}
+	if r.lost == nil {
+		if p, ok := r.pools[kind].Take(size); ok {
+			t.t, tex.t = p.t, p.tex
+			r.targets[t] = struct{}{}
+			return &TextureTarget{Target: t, tex: tex}, nil
+		}
+	}
+	r.counts.Targets++
+	if _, err := r.buildTarget(t); err != nil {
 		return nil, err
 	}
 	return &TextureTarget{Target: t, tex: tex}, nil
 }
 
 func (r *Renderer) NewTextureTarget(size image.Point) (render.TextureTarget, error) {
-	r.counts.Targets++
 	return r.textureTarget(offscreenTarget, size)
 }
 
 func (r *Renderer) NewWorkingTarget(size image.Point) (render.TextureTarget, error) {
-	r.counts.Targets++
 	t, err := r.textureTarget(floatTarget, size)
 	if err != nil {
 		return nil, fmt.Errorf("vulkan: a %v working target: %w", size, err)

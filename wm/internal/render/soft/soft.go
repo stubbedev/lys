@@ -114,10 +114,19 @@ func (t *texture) Destroy() error {
 }
 
 type Renderer struct {
-	pass   pass
-	counts render.Counts
-	lost   error
-	gen    uint64
+	pass     pass
+	counts   render.Counts
+	lost     error
+	gen      uint64
+	textures render.TargetPool[[]byte]
+	working  render.TargetPool[[]float32]
+}
+
+func forget[T any](T) {}
+
+func (r *Renderer) TrimTargets() {
+	r.textures.Drain(forget)
+	r.working.Drain(forget)
 }
 
 func (r *Renderer) Lost() error {
@@ -134,6 +143,7 @@ func (r *Renderer) Recover() error {
 	}
 	r.lost = nil
 	r.gen++
+	r.TrimTargets()
 	return nil
 }
 
@@ -202,16 +212,23 @@ func (t *TextureTarget) Texture() render.Texture {
 }
 
 func (t *TextureTarget) Destroy() error {
+	if t.Pix != nil {
+		t.tex.owner.textures.Put(t.Size(), 4, t.Pix, forget)
+	}
 	t.tex.pix = nil
 	return t.Buffer.Destroy()
 }
 
 func (r *Renderer) NewTextureTarget(size image.Point) (render.TextureTarget, error) {
-	r.counts.Targets++
 	if size.X <= 0 || size.Y <= 0 {
 		return nil, fmt.Errorf("soft: cannot make a %v target", size)
 	}
-	b := NewBuffer(size.X, size.Y)
+	pix, ok := r.textures.Take(size)
+	if !ok {
+		r.counts.Targets++
+		pix = make([]byte, size.X*size.Y*4)
+	}
+	b := &Buffer{Pix: pix, Stride: size.X * 4, W: size.X, H: size.Y}
 	return &TextureTarget{Buffer: b, tex: &texture{owner: r, pix: b.Pix, stride: b.Stride, size: size, format: render.ARGB8888, drawn: b}}, nil
 }
 

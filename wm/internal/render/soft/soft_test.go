@@ -530,3 +530,7 @@ func TestACarryIntoAWorkingTargetIsRefused(t *testing.T) {
 		t.Error("a carry into a working target began")
 	}
 }
+
+func TestDestroyedTargetsAreReused(t *testing.T) {
+	rendertest.DestroyedTargetsAreReused(t, soft.New())
+}

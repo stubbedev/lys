@@ -1528,3 +1528,106 @@ func cutRows(t *testing.T, r render.Renderer, target render.ReadTarget, shape re
 		}
 	}
 }
+
+func DestroyedTargetsAreReused(t *testing.T, r render.Renderer) {
+	t.Helper()
+	red, green := render.Color{R: 0xff, A: 0xff}, render.Color{G: 0xff, A: 0xff}
+	size := image.Pt(12, 6)
+	for _, kind := range []struct {
+		name string
+		make func(image.Point) (render.TextureTarget, error)
+	}{{"texture", r.NewTextureTarget}, {"working", r.NewWorkingTarget}} {
+		newTarget := func(size image.Point) render.TextureTarget {
+			t.Helper()
+			tt, err := kind.make(size)
+			if err != nil {
+				t.Fatalf("a %v %s target: %v", size, kind.name, err)
+			}
+			return tt
+		}
+		made := func(do func()) uint64 {
+			before := r.Counts().Targets
+			do()
+			return r.Counts().Targets - before
+		}
+		var first, again render.TextureTarget
+		if n := made(func() { first = newTarget(size) }); n != 1 {
+			t.Fatalf("a first %s target counted %d targets, want 1", kind.name, n)
+		}
+		Paint(t, r, first, render.Region{{Max: size}}, func(p render.Pass) { p.Clear(red) })
+		old := first.Texture()
+		if err := first.Destroy(); err != nil {
+			t.Fatal(err)
+		}
+		if n := made(func() { again = newTarget(size) }); n != 0 {
+			t.Errorf("a %s target of a destroyed one's size counted %d new targets, want none", kind.name, n)
+		}
+		if again.Texture() == old {
+			t.Errorf("a reused %s target hands out the destroyed one's texture", kind.name)
+		}
+		Paint(t, r, again, render.Region{{Max: size}}, func(p render.Pass) { p.Clear(green) })
+		out, err := r.NewTarget(size)
+		if err != nil {
+			t.Fatal(err)
+		}
+		Paint(t, r, out, render.Region{{Max: size}}, func(p render.Pass) {
+			p.Clear(render.Color{})
+			p.DrawTexture(again.Texture(), render.FRect{W: float64(size.X), H: float64(size.Y)}, image.Rectangle{Max: size}, render.Normal, 1, render.Mask{})
+		})
+		if got := readPixel(t, out, image.Pt(3, 3)); got != green {
+			t.Errorf("a reused %s target drew %v, want %v", kind.name, got, green)
+		}
+		p, err := r.Begin(out, render.Region{{Max: size}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.DrawTexture(old, render.FRect{W: float64(size.X), H: float64(size.Y)}, image.Rectangle{Max: size}, render.Normal, 1, render.Mask{})
+		if err := p.End(); err == nil {
+			t.Errorf("drawing a destroyed %s target's texture, now another target's, did not fail", kind.name)
+		}
+		var other render.TextureTarget
+		if n := made(func() { other = newTarget(size.Add(image.Pt(1, 0))) }); n != 1 {
+			t.Errorf("a %s target of another size counted %d targets, want 1", kind.name, n)
+		}
+		if err := errors.Join(again.Destroy(), other.Destroy(), out.Destroy()); err != nil {
+			t.Fatal(err)
+		}
+		r.TrimTargets()
+		if n := made(func() { again = newTarget(size) }); n != 1 {
+			t.Errorf("a %s target after a trim counted %d targets, want 1", kind.name, n)
+		}
+		if err := again.Destroy(); err != nil {
+			t.Fatal(err)
+		}
+		r.LoseDevice()
+		if err := r.Recover(); err != nil {
+			t.Fatal(err)
+		}
+		if n := made(func() { again = newTarget(size) }); n != 1 {
+			t.Errorf("a %s target after a lost device counted %d targets, want 1", kind.name, n)
+		}
+		Paint(t, r, again, render.Region{{Max: size}}, func(p render.Pass) { p.Clear(green) })
+		if err := again.Destroy(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.TrimTargets()
+	tt, err := r.NewTextureTarget(size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Destroy(); err != nil {
+		t.Fatal(err)
+	}
+	before := r.Counts().Targets
+	work, err := r.NewWorkingTarget(size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Counts().Targets - before; got != 1 {
+		t.Errorf("a working target where a texture target of its size was freed counted %d targets, want 1", got)
+	}
+	if err := work.Destroy(); err != nil {
+		t.Fatal(err)
+	}
+}

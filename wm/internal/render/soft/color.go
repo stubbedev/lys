@@ -33,6 +33,9 @@ func (t *workingTarget) ReadRows([]byte, int, render.Rows) error {
 }
 
 func (t *workingTarget) Destroy() error {
+	if t.pix != nil {
+		t.tex.owner.working.Put(t.Size(), floatChannels*4, t.pix, forget)
+	}
 	t.pix, t.tex.pix, t.tex.float = nil, nil, nil
 	return nil
 }
@@ -51,11 +54,15 @@ func (t *workingTarget) at(x, y int) []float32 {
 }
 
 func (r *Renderer) NewWorkingTarget(size image.Point) (render.TextureTarget, error) {
-	r.counts.Targets++
 	if size.X <= 0 || size.Y <= 0 {
 		return nil, fmt.Errorf("soft: cannot make a %v working target", size)
 	}
-	t := &workingTarget{pix: make([]float32, size.X*size.Y*floatChannels), w: size.X, h: size.Y}
+	pix, ok := r.working.Take(size)
+	if !ok {
+		r.counts.Targets++
+		pix = make([]float32, size.X*size.Y*floatChannels)
+	}
+	t := &workingTarget{pix: pix, w: size.X, h: size.Y}
 	t.tex = &texture{owner: r, pix: []byte{}, size: size, float: t, format: render.ABGR8888}
 	return t, nil
 }

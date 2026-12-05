@@ -182,6 +182,9 @@ func (c *Compositor) sceneOf(o *output.Output) *scene {
 }
 
 func (c *Compositor) render(o *output.Output) error {
+	if err := c.keepTargets(); err != nil {
+		return err
+	}
 	c.frameTime = c.aimed(o, c.clock())
 	c.holes = holeWatch{r: c.renderer}
 	c.prepareSwitch(o)

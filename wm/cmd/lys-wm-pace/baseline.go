@@ -52,6 +52,8 @@ var metrics = []metric{
 	{name: "filter_passes_after_first_frame", of: func(c *frametrace.CostSummary) uint64 { return c.Filters.AfterFirst }, steps: "glass-tiles"},
 	{name: "filter_pixels_per_frame", of: func(c *frametrace.CostSummary) uint64 { return c.FilterPx.Worst }, steps: "glass-over-busy"},
 	{name: "repaint_pixels_per_frame", of: func(c *frametrace.CostSummary) uint64 { return c.RepaintPx.Worst }, steps: "glass-over-busy"},
+	{name: "targets_per_frame", of: func(c *frametrace.CostSummary) uint64 { return c.Targets.Worst }},
+	{name: "targets_after_first_frame", of: func(c *frametrace.CostSummary) uint64 { return c.Targets.AfterFirst }, steps: "glass"},
 	{name: "uploads_per_frame", of: func(c *frametrace.CostSummary) uint64 { return c.Uploads.Worst }, slack: slackCount},
 	{name: "gpu_waits_per_frame", of: func(c *frametrace.CostSummary) uint64 { return c.GPUWaits.Worst }},
 	{name: "submits_per_frame", of: func(c *frametrace.CostSummary) uint64 { return c.Submits.Worst }},

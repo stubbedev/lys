@@ -473,3 +473,7 @@ func TestACarriedSlideEqualsTheSlideDrawnWhole(t *testing.T) {
 		})
 	})
 }
+
+func TestDestroyedTargetsAreReused(t *testing.T) {
+	rendertest.DestroyedTargetsAreReused(t, testenv.Vulkan(t))
+}

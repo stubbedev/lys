@@ -10,6 +10,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 4,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -22,6 +23,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 4,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 5
       },
@@ -36,6 +38,8 @@
         "render_passes_per_frame": 8,
         "repaint_pixels_per_frame": 446940,
         "submits_per_frame": 1,
+        "targets_after_first_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -48,6 +52,8 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 2,
         "submits_per_frame": 0,
+        "targets_after_first_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -60,6 +66,8 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 8,
         "submits_per_frame": 3,
+        "targets_after_first_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -72,6 +80,8 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 8,
         "submits_per_frame": 3,
+        "targets_after_first_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -86,6 +96,8 @@
         "render_passes_after_first_frame": 1,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_after_first_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 7
       },
@@ -100,6 +112,8 @@
         "render_passes_after_first_frame": 1,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_after_first_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 7
       },
@@ -114,6 +128,8 @@
         "render_passes_after_first_frame": 1,
         "render_passes_per_frame": 8,
         "submits_per_frame": 3,
+        "targets_after_first_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 6
       },
@@ -128,6 +144,8 @@
         "render_passes_after_first_frame": 1,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_after_first_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 6
       },
@@ -140,6 +158,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -152,6 +171,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -164,6 +184,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -177,6 +198,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -190,6 +212,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 17,
         "submits_per_frame": 1,
+        "targets_per_frame": 11,
         "thumb_draws_per_settle": 3,
         "uploads_per_frame": 3
       },
@@ -203,6 +226,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -216,6 +240,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 7,
         "submits_per_frame": 1,
+        "targets_per_frame": 11,
         "thumb_draws_per_settle": 3,
         "uploads_per_frame": 3
       },
@@ -229,6 +254,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -242,6 +268,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 7,
         "submits_per_frame": 1,
+        "targets_per_frame": 11,
         "thumb_draws_per_settle": 3,
         "uploads_per_frame": 3
       },
@@ -255,6 +282,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -268,6 +296,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -281,6 +310,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -294,6 +324,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 7,
         "submits_per_frame": 1,
+        "targets_per_frame": 11,
         "thumb_draws_per_settle": 3,
         "uploads_per_frame": 3
       },
@@ -307,6 +338,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -320,6 +352,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -332,6 +365,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 7
       },
@@ -344,6 +378,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 7
       },
@@ -356,6 +391,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 2,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -368,6 +404,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -380,6 +417,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -392,6 +430,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -404,6 +443,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 4,
         "submits_per_frame": 2,
+        "targets_per_frame": 1,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 3
       },
@@ -416,6 +456,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 5
       },
@@ -428,6 +469,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -440,6 +482,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -453,6 +496,7 @@
         "render_passes_per_frame": 2,
         "render_passes_per_scanout_frame": 0,
         "submits_per_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -466,6 +510,7 @@
         "render_passes_per_frame": 2,
         "render_passes_per_scanout_frame": 0,
         "submits_per_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       }
@@ -482,6 +527,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 4,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -494,6 +540,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 4,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -508,6 +555,8 @@
         "render_passes_per_frame": 8,
         "repaint_pixels_per_frame": 446940,
         "submits_per_frame": 1,
+        "targets_after_first_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -520,6 +569,8 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 2,
         "submits_per_frame": 0,
+        "targets_after_first_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -532,6 +583,8 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 8,
         "submits_per_frame": 3,
+        "targets_after_first_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -544,6 +597,8 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 8,
         "submits_per_frame": 3,
+        "targets_after_first_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -558,6 +613,8 @@
         "render_passes_after_first_frame": 1,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_after_first_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 7
       },
@@ -572,6 +629,8 @@
         "render_passes_after_first_frame": 1,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_after_first_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 7
       },
@@ -586,6 +645,8 @@
         "render_passes_after_first_frame": 1,
         "render_passes_per_frame": 8,
         "submits_per_frame": 3,
+        "targets_after_first_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 6
       },
@@ -600,6 +661,8 @@
         "render_passes_after_first_frame": 1,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_after_first_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 6
       },
@@ -612,6 +675,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -624,6 +688,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -636,6 +701,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -649,6 +715,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -662,6 +729,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 7,
         "submits_per_frame": 1,
+        "targets_per_frame": 5,
         "thumb_draws_per_settle": 3,
         "uploads_per_frame": 3
       },
@@ -675,6 +743,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -688,6 +757,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 7,
         "submits_per_frame": 1,
+        "targets_per_frame": 5,
         "thumb_draws_per_settle": 3,
         "uploads_per_frame": 3
       },
@@ -701,6 +771,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -714,6 +785,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 7,
         "submits_per_frame": 1,
+        "targets_per_frame": 5,
         "thumb_draws_per_settle": 3,
         "uploads_per_frame": 3
       },
@@ -727,6 +799,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -740,6 +813,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -753,6 +827,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -766,6 +841,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 7,
         "submits_per_frame": 1,
+        "targets_per_frame": 5,
         "thumb_draws_per_settle": 3,
         "uploads_per_frame": 3
       },
@@ -779,6 +855,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -792,6 +869,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -804,6 +882,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 7
       },
@@ -816,6 +895,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 7
       },
@@ -828,6 +908,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 2,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -840,6 +921,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 1,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -852,6 +934,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -864,6 +947,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -876,6 +960,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 4,
         "submits_per_frame": 2,
+        "targets_per_frame": 1,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 3
       },
@@ -888,6 +973,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -900,6 +986,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -912,6 +999,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 3,
         "submits_per_frame": 3,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },
@@ -925,6 +1013,7 @@
         "render_passes_per_frame": 2,
         "render_passes_per_scanout_frame": 0,
         "submits_per_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       },
@@ -938,6 +1027,7 @@
         "render_passes_per_frame": 2,
         "render_passes_per_scanout_frame": 0,
         "submits_per_frame": 0,
+        "targets_per_frame": 0,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 2
       }

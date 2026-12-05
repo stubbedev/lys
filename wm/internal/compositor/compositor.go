@@ -259,6 +259,7 @@ type Compositor struct {
 	holdTimer          *loop.Timer
 	hidden             throttle
 	sleep              sleeper
+	trim               targetTrim
 	holdBound          time.Duration
 	holdOpening        bool
 	holds              HoldStats
@@ -646,6 +647,7 @@ func (c *Compositor) setup(l *loop.Loop, display *server.Display, b backend.Back
 		{&c.sleep.timer, c.sleepDue},
 		{&c.waits.timer, c.sweepWaits},
 		{&c.presence.timer, c.cursorIdleExpired},
+		{&c.trim.timer, c.trimDue},
 	} {
 		if *t.timer, err = l.AddTimer(t.fired); err != nil {
 			return err

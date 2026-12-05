@@ -443,6 +443,7 @@ type Renderer interface {
 	NewTextureTarget(size image.Point) (TextureTarget, error)
 	NewScreenShader(p *shader.Program) (ScreenShader, error)
 	NewWorkingTarget(size image.Point) (TextureTarget, error)
+	TrimTargets()
 	Begin(target Target, damage Region, carry ...Carry) (Pass, error)
 	Lost() error
 	Recover() error
