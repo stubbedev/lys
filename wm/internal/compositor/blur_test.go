@@ -1,9 +1,11 @@
 package compositor
 
 import (
+	"errors"
 	"image"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/wm/internal/region"
 	"github.com/stubbedev/lys/wm/internal/render"
@@ -21,29 +23,70 @@ func (t countedTarget) Destroy() error {
 	return nil
 }
 
-func TestABlurNotDrawnInAFrameIsDropped(t *testing.T) {
+func TestABlurUnusedIsKeptForASecondAndDroppedWhenIdleOrDestroyed(t *testing.T) {
 	var destroyed int
 	var bc blurCaches
-	kept, dropped := new(surface.Surface), new(surface.Surface)
-	for _, s := range []*surface.Surface{kept, dropped} {
+	kept, dropped, gone := new(surface.Surface), new(surface.Surface), new(surface.Surface)
+	for _, s := range []*surface.Surface{kept, dropped, gone} {
 		bc.of(s).chain = []render.TextureTarget{countedTarget{destroyed: &destroyed}}
 	}
 	bc.shared().chain = []render.TextureTarget{countedTarget{destroyed: &destroyed}}
+	frame := func(now time.Duration, used ...*blurCache) {
+		t.Helper()
+		for _, b := range used {
+			b.used = true
+		}
+		if err := bc.endFrame(now); err != nil {
+			t.Fatal(err)
+		}
+	}
 
-	bc.of(kept).used = true
-	bc.shared().used = true
-	if err := bc.dropUnused(); err != nil {
+	frame(0, bc.of(kept), bc.of(dropped), bc.shared())
+	frame(blurKeep/2, bc.of(kept))
+	if destroyed != 0 || len(bc.bySurface) != 3 || bc.xray == nil {
+		t.Fatalf("half a second unused: %d destroyed, caches %v, xray %v", destroyed, bc.bySurface, bc.xray)
+	}
+	frame(blurKeep, bc.of(kept))
+	if destroyed != 3 || len(bc.bySurface) != 1 || bc.bySurface[kept] == nil || bc.xray != nil {
+		t.Fatalf("a second unused: %d destroyed, caches %v, xray %v", destroyed, bc.bySurface, bc.xray)
+	}
+
+	if err := bc.dropAbsent(); err != nil {
 		t.Fatal(err)
 	}
-	if destroyed != 1 || len(bc.bySurface) != 1 || bc.bySurface[kept] == nil || bc.xray == nil {
-		t.Fatalf("after one frame: %d destroyed, caches %v, xray %v", destroyed, bc.bySurface, bc.xray)
+	if destroyed != 3 || bc.bySurface[kept] == nil {
+		t.Fatalf("idle dropped the chain the last frame drew: %d destroyed", destroyed)
 	}
-
-	if err := bc.dropUnused(); err != nil {
+	frame(blurKeep + time.Millisecond)
+	if err := bc.dropAbsent(); err != nil {
 		t.Fatal(err)
 	}
-	if destroyed != 3 || len(bc.bySurface) != 0 || bc.xray != nil {
-		t.Fatalf("after a frame drawing no blur: %d destroyed, caches %v, xray %v", destroyed, bc.bySurface, bc.xray)
+	if destroyed != 4 || len(bc.bySurface) != 0 {
+		t.Fatalf("idle kept a chain the last frame did not draw: %d destroyed, caches %v", destroyed, bc.bySurface)
+	}
+
+	bc.of(gone).chain = []render.TextureTarget{countedTarget{destroyed: &destroyed}}
+	if err := errors.Join(bc.forget(gone), bc.forget(kept)); err != nil {
+		t.Fatal(err)
+	}
+	if destroyed != 5 || len(bc.bySurface) != 0 {
+		t.Fatalf("a destroyed surface's chain: %d destroyed, caches %v", destroyed, bc.bySurface)
+	}
+}
+
+func TestABlurBackFromAbsenceIsStaleOnlyIfWhatItBlursWasCommitted(t *testing.T) {
+	c := &Compositor{committedAt: map[*surface.Surface]uint64{}}
+	below, other := new(surface.Surface), new(surface.Surface)
+	ops := []drawOp{{fill: true}, {surface: below}}
+	c.contentChanged(below)
+	epoch := c.contentEpoch
+	c.contentChanged(other)
+	if c.committedSince(ops, epoch) {
+		t.Error("a commit to a surface the chain does not blur made it stale")
+	}
+	c.contentChanged(below)
+	if !c.committedSince(ops, epoch) {
+		t.Error("a commit to a surface the chain blurs left it fresh")
 	}
 }
 

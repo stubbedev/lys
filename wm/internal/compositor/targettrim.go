@@ -1,6 +1,7 @@
 package compositor
 
 import (
+	"errors"
 	"time"
 
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -29,6 +30,10 @@ func (c *Compositor) trimDue() error {
 		c.trim.armed = true
 		return c.trim.timer.Arm(targetTrimAfter - idle)
 	}
+	var errs []error
+	for _, sc := range c.scenes {
+		errs = append(errs, sc.blurs.dropAbsent())
+	}
 	c.renderer.TrimTargets()
-	return nil
+	return errors.Join(errs...)
 }

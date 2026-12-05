@@ -34,6 +34,7 @@ func (c *Compositor) restate(w *window) error {
 		return err
 	}
 	whole := []image.Rectangle{{Max: s.Size()}}
+	c.contentChanged(s)
 	for _, o := range c.outputs {
 		if !showsTree(c.shown[o], s) {
 			continue

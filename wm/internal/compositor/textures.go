@@ -89,6 +89,9 @@ func (c *Compositor) Committed(s *surface.Surface) error {
 		err = errors.Join(err, c.refreshPointer())
 	}
 	d := s.Damage()
+	if len(d) > 0 {
+		c.contentChanged(s)
+	}
 	if c.switcher != nil && (len(d) > 0 || reach) {
 		c.switcherCommitted(root)
 	}
@@ -369,10 +372,16 @@ func (c *Compositor) Destroyed(s *surface.Surface) error {
 		return err
 	}
 	delete(c.footprints, s)
+	delete(c.committedAt, s)
 	delete(c.cursorPixels, s)
 	delete(c.hidden.waiting, s)
+	var errs []error
 	for _, sc := range c.scenes {
 		sc.forget(s)
+		errs = append(errs, sc.blurs.forget(s))
+	}
+	if err := errors.Join(errs...); err != nil {
+		return fmt.Errorf("compositor: free the blur of wl_surface@%d: %w", s.Resource().Base().ID(), err)
 	}
 	for o, shown := range c.shown {
 		c.shown[o] = slices.DeleteFunc(shown, func(x *surface.Surface) bool { return x == s })

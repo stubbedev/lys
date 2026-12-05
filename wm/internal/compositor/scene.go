@@ -258,7 +258,7 @@ func (c *Compositor) render(o *output.Output) error {
 	if err := c.assignOverlays(o, sc, bounds, shading != nil); err != nil {
 		c.report(fmt.Errorf("compositor: an overlay plane on %s: %w", o.Backend().Name(), err))
 	}
-	if err := sc.blurs.dropUnused(); err != nil {
+	if err := sc.blurs.endFrame(c.clock()); err != nil {
 		c.report(fmt.Errorf("compositor: drop the blurs unused on %s: %w", o.Backend().Name(), err))
 	}
 	viewMoved := false

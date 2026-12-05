@@ -2,6 +2,7 @@ package harness
 
 import (
 	"errors"
+	"fmt"
 	"image"
 	"regexp"
 	"testing"
@@ -55,6 +56,82 @@ func TestAHiddenBlurCostsNothing(t *testing.T) {
 		}
 		h.Eventually("the glass frosted again as soon as it shows", frostedAt(100, 60))
 	})
+}
+
+func TestABlurHiddenAWhileIsRedrawnOnlyWhenWhatItBlursChanged(t *testing.T) {
+	t.Parallel()
+	onEachConfiguredRenderer(t, func(t *testing.T, start gpuStarter) {
+		for _, changes := range []bool{false, true} {
+			t.Run(fmt.Sprintf("changes=%v", changes), func(t *testing.T) {
+				testABlurHiddenAWhile(t, start, changes)
+			})
+		}
+	})
+}
+
+func testABlurHiddenAWhile(t *testing.T, start gpuStarter, changes bool) {
+	h := start(t, func(cfg *compositor.Config) {
+		cfg.Decor.Blur = compositor.Blur{Enabled: true, Size: 2, Passes: 1}
+		cfg.Rules = []wm.Rule{
+			clearWindowRule("glass"),
+			{Match: wm.Match{Title: regexp.MustCompile(`^cover$`)}, Mode: wm.RuleFloat, Size: wm.Px(80, 50)},
+			{Match: wm.Match{Title: regexp.MustCompile(`^behind$`)}, Mode: wm.RuleFloat, Size: wm.Px(80, 50)},
+		}
+	}, small)
+	c := testclient.Connect(t, h.Socket())
+	red, blue := [3]byte{0xff, 0, 0}, [3]byte{0, 0, 0xff}
+	colour := red
+	behind := c.Window("behind", func(pix []byte, _ int, _ image.Point, _ int) {
+		testclient.Fill(colour[2], colour[1], colour[0])(pix, 0, image.Point{}, 0)
+	})
+	c.DispatchUntil("the window behind to map", behind.Mapped)
+	behind.Stop()
+	glass := c.Window("glass", testclient.Fill(0, 0, 0))
+	c.DispatchUntil("the glass to map", glass.Mapped)
+	glass.Stop()
+	shows := func(want [3]byte) func(*headless.Backend, *compositor.Compositor) bool {
+		return func(b *headless.Backend, _ *compositor.Compositor) bool {
+			return near(pixel(snapshot(b.Outputs()[0]), 100, 40), want)
+		}
+	}
+	h.Eventually("the glass over red", shows(red))
+	cover := c.Window("cover", testclient.Fill(0, 0xff, 0))
+	c.DispatchUntil("the cover to map", cover.Mapped)
+	h.Eventually("the cover shown over the glass", shows([3]byte{0, 0xff, 0}))
+	pumpFrames(h, c, 6)
+	if changes {
+		colour = blue
+		if err := errors.Join(behind.Redraw(), c.Display.Flush()); err != nil {
+			t.Fatal(err)
+		}
+		pumpFrames(h, c, 2)
+	}
+	_, redraws := framesAndBlurs(h)
+	targets := renderedTargets(h)
+	if err := errors.Join(cover.Destroy(), c.Display.Flush()); err != nil {
+		t.Fatal(err)
+	}
+	h.Eventually("the glass over what is behind it again", shows(colour))
+	settle(t, h)
+	_, after := framesAndBlurs(h)
+	switch {
+	case changes && after == redraws:
+		t.Error("a blur whose window behind changed while it was hidden was not redrawn when it showed again")
+	case !changes && after != redraws:
+		t.Errorf("a blur hidden a while over unchanged content was redrawn %d times when it showed again", after-redraws)
+	}
+	if got := renderedTargets(h) - targets; got != 0 {
+		t.Errorf("a blur showing again allocated %d targets", got)
+	}
+}
+
+func renderedTargets(h *Harness) uint64 {
+	var n uint64
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		n = b.Renderer().Counts().Targets
+		return nil
+	})
+	return n
 }
 
 func TestABlurBehindAnOpaqueWindowIgnoresWhatThatWindowHides(t *testing.T) {

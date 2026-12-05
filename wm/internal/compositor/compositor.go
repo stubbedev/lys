@@ -346,6 +346,8 @@ type Compositor struct {
 	focusGrab          *focusGrab
 	shown              map[*output.Output][]*surface.Surface
 	footprints         map[*surface.Surface]footprint
+	contentEpoch       uint64
+	committedAt        map[*surface.Surface]uint64
 	entered            enteredSurfaces
 	cursor             point
 	touches            map[int32]touchAt
@@ -573,6 +575,7 @@ func New(l *loop.Loop, display *server.Display, b backend.Backend, cfg Config) (
 		cursorPixels:   map[*surface.Surface]*cursorPixels{},
 		shown:          map[*output.Output][]*surface.Surface{},
 		footprints:     map[*surface.Surface]footprint{},
+		committedAt:    map[*surface.Surface]uint64{},
 		touches:        map[int32]touchAt{},
 		labels:         map[*output.Output]map[labelKey]*label{},
 		stops:          map[render.BorderStops]render.Texture{},

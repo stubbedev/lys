@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/stubbedev/lys/wm/internal/output"
 	"github.com/stubbedev/lys/wm/internal/region"
@@ -46,19 +47,24 @@ func (s chainSpec) reach() int {
 	return int(math.Ceil(float64(s.offset) * float64(int(1)<<(s.passes+1))))
 }
 
+const blurKeep = time.Second
+
 type blurCache struct {
-	area    image.Rectangle
-	below   []drawOp
-	chain   []render.TextureTarget
-	version uint64
-	touched uint64
-	partial bool
-	used    bool
-	stale   bool
-	to      colorOut
-	spec    chainSpec
-	sizes   []image.Point
-	levels  []render.Region
+	area      image.Rectangle
+	below     []drawOp
+	chain     []render.TextureTarget
+	version   uint64
+	touched   uint64
+	partial   bool
+	used      bool
+	absent    bool
+	lastUsed  time.Duration
+	usedEpoch uint64
+	stale     bool
+	to        colorOut
+	spec      chainSpec
+	sizes     []image.Point
+	levels    []render.Region
 }
 
 func (b *blurCache) destroy() error {
@@ -149,30 +155,56 @@ func (bc *blurCaches) micaChain() *blurCache {
 	return bc.mica
 }
 
-func (bc *blurCaches) dropUnused() error {
+func (b *blurCache) endFrame(now time.Duration) {
+	b.absent = !b.used
+	if b.used {
+		b.lastUsed = now
+	}
+	b.used = false
+}
+
+func (bc *blurCaches) endFrame(now time.Duration) error {
+	for _, b := range bc.bySurface {
+		b.endFrame(now)
+	}
+	for _, b := range []*blurCache{bc.xray, bc.mica} {
+		if b != nil {
+			b.endFrame(now)
+		}
+	}
+	return bc.dropIf(func(b *blurCache) bool { return b.absent && now-b.lastUsed >= blurKeep })
+}
+
+func (bc *blurCaches) dropAbsent() error {
+	return bc.dropIf(func(b *blurCache) bool { return b.absent })
+}
+
+func (bc *blurCaches) dropIf(expired func(*blurCache) bool) error {
 	var errs []error
 	for s, b := range bc.bySurface {
-		if !b.used {
+		if expired(b) {
 			errs = append(errs, b.destroy())
 			delete(bc.bySurface, s)
 		}
-		b.used = false
 	}
-	if bc.xray != nil && !bc.xray.used {
+	if bc.xray != nil && expired(bc.xray) {
 		errs = append(errs, bc.xray.destroy())
 		bc.xray = nil
 	}
-	if bc.xray != nil {
-		bc.xray.used = false
-	}
-	if bc.mica != nil && !bc.mica.used && !bc.keepMica {
+	if bc.mica != nil && !bc.keepMica && expired(bc.mica) {
 		errs = append(errs, bc.mica.destroy())
 		bc.mica = nil
 	}
-	if bc.mica != nil {
-		bc.mica.used = false
-	}
 	return errors.Join(errs...)
+}
+
+func (bc *blurCaches) forget(s *surface.Surface) error {
+	b, ok := bc.bySurface[s]
+	if !ok {
+		return nil
+	}
+	delete(bc.bySurface, s)
+	return b.destroy()
 }
 
 func (bc *blurCaches) invalidate() {
@@ -421,7 +453,10 @@ func (c *Compositor) resolveBlurs(o *output.Output, f *frame, from int, w *holeW
 		p.resolved = true
 		below, _ := f.settle(f.below[p.from:p.to])
 		p.to = p.from + len(below)
-		p.cache.used = true
+		if p.cache.absent && c.committedSince(below, p.cache.usedEpoch) {
+			p.cache.stale = true
+		}
+		p.cache.used, p.cache.usedEpoch = true, c.contentEpoch
 		var damage *region.Set
 		if !blurStale(p.cache, p.spec, p.area, below, to) {
 			damage = &sc.blurScratch
@@ -573,6 +608,20 @@ func halved(r image.Rectangle, times int) image.Rectangle {
 func anyOverlaps(ops []drawOp, area image.Rectangle) bool {
 	for i := range ops {
 		if ops[i].dst.Overlaps(area) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Compositor) contentChanged(s *surface.Surface) {
+	c.contentEpoch++
+	c.committedAt[s] = c.contentEpoch
+}
+
+func (c *Compositor) committedSince(ops []drawOp, epoch uint64) bool {
+	for i := range ops {
+		if s := ops[i].surface; s != nil && c.committedAt[s] > epoch {
 			return true
 		}
 	}

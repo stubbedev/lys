@@ -58,7 +58,7 @@
         "uploads_per_frame": 2
       },
       "glass-slide-back": {
-        "allocs_per_frame": 106,
+        "allocs_per_frame": 34,
         "damage_rects_per_frame": 32,
         "draws_per_frame": 52,
         "file_io_per_frame": 2,
@@ -118,15 +118,15 @@
         "uploads_per_frame": 7
       },
       "glass-tiles-slide-back": {
-        "allocs_per_frame": 106,
+        "allocs_per_frame": 34,
         "damage_rects_per_frame": 32,
         "draws_per_frame": 78,
         "file_io_per_frame": 2,
         "filter_passes_after_first_frame": 0,
-        "filter_passes_per_frame": 6,
+        "filter_passes_per_frame": 2,
         "gpu_waits_per_frame": 0,
         "render_passes_after_first_frame": 1,
-        "render_passes_per_frame": 8,
+        "render_passes_per_frame": 3,
         "submits_per_frame": 3,
         "targets_after_first_frame": 0,
         "targets_per_frame": 0,
@@ -575,7 +575,7 @@
         "uploads_per_frame": 2
       },
       "glass-slide-back": {
-        "allocs_per_frame": 147,
+        "allocs_per_frame": 35,
         "damage_rects_per_frame": 32,
         "draws_per_frame": 60,
         "file_io_per_frame": 2,
@@ -635,15 +635,15 @@
         "uploads_per_frame": 7
       },
       "glass-tiles-slide-back": {
-        "allocs_per_frame": 106,
+        "allocs_per_frame": 35,
         "damage_rects_per_frame": 32,
         "draws_per_frame": 78,
         "file_io_per_frame": 2,
         "filter_passes_after_first_frame": 0,
-        "filter_passes_per_frame": 6,
+        "filter_passes_per_frame": 2,
         "gpu_waits_per_frame": 0,
         "render_passes_after_first_frame": 1,
-        "render_passes_per_frame": 8,
+        "render_passes_per_frame": 3,
         "submits_per_frame": 3,
         "targets_after_first_frame": 0,
         "targets_per_frame": 0,
