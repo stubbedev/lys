@@ -4,6 +4,7 @@ import (
 	"image"
 	"math"
 	"slices"
+	"sync"
 
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
@@ -22,6 +23,9 @@ import (
 // face's variation coordinates. The non-separable blend modes (hue,
 // saturation, color, luminosity) composite source-over.
 
+// colrForeground is the palette index of the text color.
+const colrForeground = 0xFFFF
+
 // colrDepthLimit bounds paint-graph recursion (PaintColrGlyph cycles).
 const colrDepthLimit = 64
 
@@ -32,10 +36,50 @@ type colrPainter struct {
 	fg    Color
 	w, h  int
 	depth int
+	bufs  *colrBuffers
 }
 
 // layer is a w*h premultiplied RGBA float buffer (nil: transparent).
 type layer []float32
+
+// colrBuffers are the float buffers painters free, layers and masks
+// alike, taken again by the next paint op and the next glyph.
+type colrBuffers struct {
+	free [][]float32
+}
+
+var colrBufferPool sync.Pool
+
+func takeCOLRBuffers() *colrBuffers {
+	if b, ok := colrBufferPool.Get().(*colrBuffers); ok {
+		return b
+	}
+	return new(colrBuffers)
+}
+
+// take is a zeroed buffer of n floats, a freed one when one is big
+// enough.
+func (b *colrBuffers) take(n int) []float32 {
+	for i := len(b.free) - 1; i >= 0; i-- {
+		if f := b.free[i]; cap(f) >= n {
+			b.free[i] = b.free[len(b.free)-1]
+			b.free = b.free[:len(b.free)-1]
+			f = f[:n]
+			clear(f)
+			return f
+		}
+	}
+	return make([]float32, n)
+}
+
+// give frees f, nil for none, for take.
+func (b *colrBuffers) give(f []float32) {
+	if f != nil {
+		b.free = append(b.free, f)
+	}
+}
+
+func (p *colrPainter) layer() layer { return p.bufs.take(p.w * p.h * 4) }
 
 // renderCOLR paints gid's color glyph at scale (device px per font
 // unit) for a pen at the integer origin plus (fx, fy), returning the
@@ -52,7 +96,9 @@ func renderCOLR(t *Typeface, gid font.GID, scale, fx, fy float64, fg Color) (*im
 	if !ok {
 		return nil, 0, 0, false
 	}
-	p := &colrPainter{face: t, fg: fg, w: box.W, h: box.H}
+	bufs := takeCOLRBuffers()
+	defer colrBufferPool.Put(bufs)
+	p := &colrPainter{face: t, fg: fg, w: box.W, h: box.H, bufs: bufs}
 	if len(t.face.CPAL) > 0 {
 		p.pal = t.face.CPAL[0]
 	}
@@ -67,6 +113,7 @@ func renderCOLR(t *Typeface, gid font.GID, scale, fx, fy float64, fg Color) (*im
 		img.Pix[i*4+2] = uint8(float32(clamp01(out[i*4+2])*255) + 0.5)
 		img.Pix[i*4+3] = uint8(float32(a*255) + 0.5)
 	}
+	bufs.give(out)
 	return img, box.X, box.Y, true
 }
 
@@ -99,7 +146,7 @@ func colrBounds(t *Typeface, gid font.GID, root tables.PaintTable, base Affine) 
 			}
 		}
 		add(gid)
-		colrGlyphs(t, root, 0, add)
+		colrGlyphs(t, root, add)
 		found = fr[0] <= fr[2]
 	}
 	if !found {
@@ -119,37 +166,91 @@ func colrBounds(t *Typeface, gid font.GID, root tables.PaintTable, base Affine) 
 	return r, true
 }
 
-// colrGlyphs visits the glyph IDs a paint graph clips to.
-func colrGlyphs(t *Typeface, node tables.PaintTable, depth int, visit func(font.GID)) {
+// colrNodes visits node and every paint its graph reaches.
+func colrNodes(t *Typeface, node tables.PaintTable, depth int, visit func(tables.PaintTable)) {
 	if depth > colrDepthLimit {
 		return
 	}
+	visit(node)
 	switch n := node.(type) {
-	case tables.PaintColrLayersResolved:
-		for _, l := range n {
-			visit(font.GID(l.GlyphID))
-		}
 	case tables.PaintColrLayers:
 		if layers, err := t.face.COLR.LayerList.Resolve(n); err == nil {
 			for _, c := range layers {
-				colrGlyphs(t, c, depth+1, visit)
+				colrNodes(t, c, depth+1, visit)
 			}
 		}
 	case tables.PaintGlyph:
-		visit(font.GID(n.GlyphID))
-		colrGlyphs(t, n.Paint, depth+1, visit)
+		colrNodes(t, n.Paint, depth+1, visit)
 	case tables.PaintColrGlyph:
 		if p, ok := t.face.COLR.Search(n.GlyphID); ok {
-			colrGlyphs(t, p, depth+1, visit)
+			colrNodes(t, p, depth+1, visit)
 		}
 	case tables.PaintComposite:
-		colrGlyphs(t, n.SourcePaint, depth+1, visit)
-		colrGlyphs(t, n.BackdropPaint, depth+1, visit)
+		colrNodes(t, n.SourcePaint, depth+1, visit)
+		colrNodes(t, n.BackdropPaint, depth+1, visit)
 	default:
 		if child := colrChild(node); child != nil {
-			colrGlyphs(t, child, depth+1, visit)
+			colrNodes(t, child, depth+1, visit)
 		}
 	}
+}
+
+// colrGlyphs visits the glyph IDs a paint graph clips to.
+func colrGlyphs(t *Typeface, root tables.PaintTable, visit func(font.GID)) {
+	colrNodes(t, root, 0, func(node tables.PaintTable) {
+		switch n := node.(type) {
+		case tables.PaintColrLayersResolved:
+			for _, l := range n {
+				visit(font.GID(l.GlyphID))
+			}
+		case tables.PaintGlyph:
+			visit(font.GID(n.GlyphID))
+		}
+	})
+}
+
+// colrPaintsForeground reports whether a paint graph uses the text
+// color, colrForeground, anywhere.
+func colrPaintsForeground(t *Typeface, root tables.PaintTable) bool {
+	found := false
+	colrNodes(t, root, 0, func(node tables.PaintTable) {
+		found = found || colrNodePaintsForeground(node)
+	})
+	return found
+}
+
+// colrNodePaintsForeground reports whether node paints with
+// colrForeground itself.
+func colrNodePaintsForeground(node tables.PaintTable) bool {
+	switch n := node.(type) {
+	case tables.PaintColrLayersResolved:
+		return slices.ContainsFunc(n, func(l tables.Layer) bool { return l.PaletteIndex == colrForeground })
+	case tables.PaintSolid:
+		return n.PaletteIndex == colrForeground
+	case tables.PaintVarSolid:
+		return n.PaletteIndex == colrForeground
+	case tables.PaintLinearGradient:
+		return lineForeground(n.ColorLine.ColorStops)
+	case tables.PaintRadialGradient:
+		return lineForeground(n.ColorLine.ColorStops)
+	case tables.PaintSweepGradient:
+		return lineForeground(n.ColorLine.ColorStops)
+	case tables.PaintVarLinearGradient:
+		return varLineForeground(n.ColorLine.ColorStops)
+	case tables.PaintVarRadialGradient:
+		return varLineForeground(n.ColorLine.ColorStops)
+	case tables.PaintVarSweepGradient:
+		return varLineForeground(n.ColorLine.ColorStops)
+	}
+	return false
+}
+
+func lineForeground(stops []tables.ColorStop) bool {
+	return slices.ContainsFunc(stops, func(s tables.ColorStop) bool { return s.PaletteIndex == colrForeground })
+}
+
+func varLineForeground(stops []tables.VarColorStop) bool {
+	return slices.ContainsFunc(stops, func(s tables.VarColorStop) bool { return s.PaletteIndex == colrForeground })
 }
 
 // colrChild is a transform node's child paint.
@@ -260,6 +361,7 @@ func (p *colrPainter) paint(node tables.PaintTable, m Affine, clip []float32) la
 		for _, l := range n {
 			mask := p.glyphMask(font.GID(l.GlyphID), m, clip)
 			out = p.over(out, p.solid(l.PaletteIndex, 1, mask))
+			p.bufs.give(mask)
 		}
 		return out
 	case tables.PaintColrLayers:
@@ -301,7 +403,10 @@ func (p *colrPainter) paint(node tables.PaintTable, m Affine, clip []float32) la
 		return p.sweep(p.varStops(n.ColorLine), n.ColorLine.Extend, p.varFU(n.CenterX, b, 0), p.varFU(n.CenterY, b, 1),
 			(p.varF214(n.StartAngle, b, 2)+1)*180, (p.varF214(n.EndAngle, b, 3)+1)*180, m, clip)
 	case tables.PaintGlyph:
-		return p.paint(n.Paint, m, p.glyphMask(font.GID(n.GlyphID), m, clip))
+		mask := p.glyphMask(font.GID(n.GlyphID), m, clip)
+		out := p.paint(n.Paint, m, mask)
+		p.bufs.give(mask)
+		return out
 	case tables.PaintColrGlyph:
 		child, ok := p.face.face.COLR.Search(n.GlyphID)
 		if !ok {
@@ -377,7 +482,7 @@ func (p *colrPainter) transform(node tables.PaintTable) (Affine, bool) {
 
 // glyphMask is gid's outline coverage under m, intersected with clip.
 func (p *colrPainter) glyphMask(gid font.GID, m Affine, clip []float32) []float32 {
-	mask := make([]float32, p.w*p.h)
+	mask := p.bufs.take(p.w * p.h)
 	o, ok := p.face.face.GlyphDataOutline(gid)
 	if !ok || len(o.Segments) == 0 {
 		return mask
@@ -411,7 +516,7 @@ type rgba [4]float64
 func (p *colrPainter) color(idx uint16, alpha float64) rgba {
 	var r, g, b, a float64
 	switch {
-	case idx == 0xFFFF:
+	case idx == colrForeground:
 		c := p.fg
 		if c.A() > 0 { // Color is premultiplied; unpremultiply
 			fa := float64(c.A())
@@ -427,7 +532,7 @@ func (p *colrPainter) color(idx uint16, alpha float64) rgba {
 
 // fill paints every covered pixel with at(x, y) (buffer pixel center).
 func (p *colrPainter) fill(clip []float32, at func(x, y float64) rgba) layer {
-	out := make(layer, p.w*p.h*4)
+	out := p.layer()
 	for y := range p.h {
 		for x := range p.w {
 			cov := float32(1)
@@ -614,26 +719,27 @@ func (p *colrPainter) over(dst, src layer) layer {
 	return p.composite(tables.CompositeSrcOver, src, dst)
 }
 
-// composite combines src over the backdrop dst by mode.
+// composite combines src over the backdrop dst by mode, into dst; src
+// is freed.
 func (p *colrPainter) composite(mode tables.CompositeMode, src, dst layer) layer {
 	if src == nil && dst == nil {
 		return nil
 	}
-	if src == nil {
-		src = make(layer, p.w*p.h*4)
-	}
 	if dst == nil {
-		dst = make(layer, p.w*p.h*4)
+		dst = p.layer()
 	}
-	out := make(layer, len(src))
-	for i := 0; i < len(src); i += 4 {
-		var s, d [4]float32
-		copy(s[:], src[i:i+4])
+	var s [4]float32
+	for i := 0; i < len(dst); i += 4 {
+		if src != nil {
+			copy(s[:], src[i:i+4])
+		}
+		var d [4]float32
 		copy(d[:], dst[i:i+4])
 		r := compositePixel(mode, s, d)
-		copy(out[i:i+4], r[:])
+		copy(dst[i:i+4], r[:])
 	}
-	return out
+	p.bufs.give(src)
+	return dst
 }
 
 // compositePixel applies one mode to premultiplied s over d.

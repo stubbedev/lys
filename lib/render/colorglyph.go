@@ -16,7 +16,8 @@ import (
 // foreground palette entry, an SVG's currentColor). They take
 // precedence over a glyph's monochrome fallback outline, and render
 // into the same atlas budget as bitmap strikes, keyed by face, glyph,
-// scale, subpixel pen bucket, and text color.
+// scale, subpixel pen bucket, and, for a glyph that paints it, text
+// color.
 
 // colorKind says which color source a glyph has.
 type colorKind uint8
@@ -27,7 +28,15 @@ const (
 	colorSVG
 )
 
-// colorKey pins one rendered color glyph.
+// colorSource is a glyph's color source and whether it paints the text
+// color anywhere.
+type colorSource struct {
+	kind       colorKind
+	foreground bool
+}
+
+// colorKey pins one rendered color glyph; fg is zero for a glyph that
+// never paints the text color.
 type colorKey struct {
 	face   *Typeface
 	gid    font.GID
@@ -48,18 +57,18 @@ var colorGlyphs = newLRU[colorKey, *colorRaster](glyphCacheBudget)
 
 // colorOf memoizes which color source gid has, so the common
 // monochrome glyph costs one map lookup per draw.
-func (t *Typeface) colorOf(gid font.GID) colorKind {
+func (t *Typeface) colorOf(gid font.GID) colorSource {
 	if k, ok := t.colors[gid]; ok {
 		return k
 	}
-	k := colorNone
-	if _, ok := t.face.GlyphDataColor(gid); ok {
-		k = colorCOLR
-	} else if _, ok := t.face.GlyphDataSVG(gid); ok {
-		k = colorSVG
+	k := colorSource{kind: colorNone}
+	if g, ok := t.face.GlyphDataColor(gid); ok {
+		k = colorSource{kind: colorCOLR, foreground: g.Paint != nil && colrPaintsForeground(t, g.Paint)}
+	} else if g, ok := t.face.GlyphDataSVG(gid); ok {
+		k = colorSource{kind: colorSVG, foreground: bytes.Contains(g.Source, []byte("currentColor"))}
 	}
 	if t.colors == nil {
-		t.colors = map[font.GID]colorKind{}
+		t.colors = map[font.GID]colorSource{}
 	}
 	t.colors[gid] = k
 	return k
@@ -69,9 +78,12 @@ func (t *Typeface) colorOf(gid font.GID) colorKind {
 // when it has no color source (or it failed to render), leaving the
 // monochrome paths.
 func colorRasterOf(t *Typeface, gid font.GID, scale, penX, penY float64, col Color) *colorRaster {
-	kind := t.colorOf(gid)
-	if kind == colorNone {
+	src := t.colorOf(gid)
+	if src.kind == colorNone {
 		return nil
+	}
+	if !src.foreground {
+		col = 0
 	}
 	fx, fy := penX-math.Floor(penX), penY-math.Floor(penY)
 	key := colorKey{face: t, gid: gid, scale: scale, fx: subpixelBucket(fx), fy: subpixelBucket(fy), fg: col}
@@ -79,7 +91,7 @@ func colorRasterOf(t *Typeface, gid font.GID, scale, penX, penY float64, col Col
 		var img *image.RGBA
 		var ox, oy int
 		var good bool
-		if kind == colorCOLR {
+		if src.kind == colorCOLR {
 			img, ox, oy, good = renderCOLR(t, gid, scale, fx, fy, col)
 		} else {
 			img, ox, oy, good = renderSVGGlyph(t, gid, scale, fx, fy, col)

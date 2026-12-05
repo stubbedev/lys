@@ -371,3 +371,31 @@ func TestColorGlyphsDrawFromTheirTextures(t *testing.T) {
 		t.Errorf("drawing 20 color glyphs again rasterized %d sprite pixels with %d uploads in %d draws, want 0, 0 and 1", again.SpritePixels, again.TextureUploads, again.Draws)
 	}
 }
+
+// A text color change uploads again only the color glyphs that paint
+// the text color: the smiley's raster stays, U+F0B00 of the COLR test
+// font, painted in the foreground, renders anew.
+func TestATextColorChangeUploadsOnlyForegroundGlyphs(t *testing.T) {
+	d := openDevice(t)
+	tg := newTarget(t, d, 200, 80)
+	for _, tc := range []struct {
+		font, text string
+		uploads    int
+	}{
+		{"twemoji_smiley-glyf_colr_1.ttf", "\U0001F601", 0},
+		{"test_glyphs-glyf_colr_1.ttf", "\U000F0B00", 1},
+	} {
+		shaped := colorFont(t, tc.font).Shape(tc.text, 32)
+		for _, col := range []render.Color{render.RGB(240, 240, 240), render.RGB(200, 30, 30)} {
+			rec := render.NewRecorder(200, 80, 1, 1)
+			shaped.Draw(rec, 10, 50, col)
+			if err := d.Render(rec.Recording(), tg); err != nil {
+				t.Fatal(err)
+			}
+			rec.Recording().End()
+		}
+		if st := d.LastFrameStats(); st.TextureUploads != tc.uploads || st.SpritePixels != 0 {
+			t.Errorf("%s in a new text color uploaded %d rasters and %d sprite pixels, want %d and none", tc.font, st.TextureUploads, st.SpritePixels, tc.uploads)
+		}
+	}
+}

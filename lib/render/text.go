@@ -105,7 +105,7 @@ type Typeface struct {
 	inst *instances
 
 	// colors memoizes each glyph's color source (colorglyph.go).
-	colors map[font.GID]colorKind
+	colors map[font.GID]colorSource
 
 	// letter is the letter spacing (px) shaping adds after every
 	// cluster; spaced memoizes the Spaced variants.
@@ -756,7 +756,7 @@ func (rg resolvedGlyph) at(fx, fy uint8) bool {
 
 func resolveGlyph(p glyphPen, fx, fy uint8) resolvedGlyph {
 	rg := resolvedGlyph{source: glyphOther, fx: fx, fy: fy}
-	if p.face.colorOf(p.gid) != colorNone {
+	if p.face.colorOf(p.gid).kind != colorNone {
 		return rg
 	}
 	if g, ok := cachedOutlineRaster(p.face, p.gid, p.scale, p.x, p.y); ok {
