@@ -8,6 +8,25 @@ self:
 }:
 let
   cfg = config.programs.lys-shell;
+  networkmanager = config.networking.networkmanager;
+  vpnKeyfile = import ./vpn-keyfile.nix lib;
+  oneLine = lib.types.strMatching "[^[:space:]]([^\n]*[^[:space:]])?";
+  vpnProfileName = "[A-Za-z0-9_-]+";
+  declaredVpnProfiles = pkgs.linkFarm "lys-shell-vpn-profiles" (
+    lib.mapAttrsToList (name: profile: {
+      name = vpnKeyfile.fileName name;
+      path = pkgs.writeText (vpnKeyfile.fileName name) (vpnKeyfile.keyfile name profile);
+    }) cfg.vpn.profiles
+  );
+  writeVpnProfiles = pkgs.writeShellApplication {
+    name = "lys-shell-vpn-profiles";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.diffutils
+      networkmanager.package
+    ];
+    text = builtins.readFile ./vpn-profiles.sh;
+  };
   followsLysWm = options.programs ? lys-wm && config.programs.lys-wm.enable;
   units =
     lib.optionalAttrs cfg.systemd.enable { "lys-shell.service" = cfg.package; }
@@ -105,6 +124,64 @@ in
       };
     };
 
+    vpn.profiles = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule (
+          { name, ... }:
+          {
+            options = {
+              name = lib.mkOption {
+                type = oneLine;
+                default = name;
+                defaultText = lib.literalMD "the attribute name";
+                description = "The name the network dropdown shows.";
+              };
+              protocol = lib.mkOption {
+                type = lib.types.enum vpnKeyfile.protocols;
+                description = "The openconnect protocol of the gateway, one lys-shell signs in to itself.";
+              };
+              gateway = lib.mkOption {
+                type = oneLine;
+                example = "vpn.example.com";
+                description = "The gateway's host name or address, without a scheme or a path.";
+              };
+              username = lib.mkOption {
+                type = lib.types.nullOr oneLine;
+                default = null;
+                description = "The sign-in username. `null` asks for it.";
+              };
+              sso = lib.mkOption {
+                type = lib.types.bool;
+                default = false;
+                description = "Sign in through the browser (SAML) instead of a username and a password.";
+              };
+            };
+          }
+        )
+      );
+      default = { };
+      example = lib.literalExpression ''
+        {
+          work = {
+            protocol = "gp";
+            gateway = "vpn.example.com";
+            username = "me";
+          };
+        }
+      '';
+      description = ''
+        OpenConnect VPN profiles lys-shell signs in to as NetworkManager's
+        secret agent, written as system NetworkManager keyfiles
+        (`/etc/NetworkManager/system-connections/lys-shell-vpn-<name>.nmconnection`,
+        root-owned, mode 0600). The attribute name fixes the profile's UUID,
+        which keys lys-shell's sign-in cache, so it survives rebuilds and
+        renames. A profile is written when it is missing or still exactly
+        what lys-shell last wrote; one edited since, in the network dropdown
+        or elsewhere, is kept as edited. Removing a declaration removes its
+        profile unless it was edited. Needs NetworkManager, and adds its
+        openconnect plugin.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable (
@@ -192,6 +269,41 @@ in
             Restart = "on-failure";
             RestartSec = 3;
             Slice = "session.slice";
+          };
+        };
+      })
+
+      {
+        assertions = [
+          {
+            assertion = cfg.vpn.profiles == { } || networkmanager.enable;
+            message = "programs.lys-shell.vpn.profiles are NetworkManager profiles: set networking.networkmanager.enable.";
+          }
+        ]
+        ++ map (name: {
+          assertion = builtins.match vpnProfileName name != null;
+          message = "programs.lys-shell.vpn.profiles.\"${name}\" names a file: use only letters, digits, - and _.";
+        }) (lib.attrNames cfg.vpn.profiles);
+      }
+
+      (lib.mkIf (cfg.vpn.profiles != { }) {
+        networking.networkmanager.plugins = [ pkgs.networkmanager-openconnect ];
+      })
+
+      (lib.mkIf networkmanager.enable {
+        systemd.services.lys-shell-vpn-profiles = {
+          description = "lys-shell's declared VPN profiles";
+          wantedBy = [ "multi-user.target" ];
+          requires = [ "NetworkManager.service" ];
+          after = [ "NetworkManager.service" ];
+          environment.LYS_SHELL_VPN_PROFILES = declaredVpnProfiles;
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            StateDirectory = "lys-shell/vpn-profiles";
+            StateDirectoryMode = "0700";
+            UMask = "0077";
+            ExecStart = lib.getExe writeVpnProfiles;
           };
         };
       })

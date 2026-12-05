@@ -9,21 +9,20 @@
     }:
     let
       pkg = self.packages.${pkgs.stdenv.hostPlatform.system}.lys-shell;
-      nixosWith =
-        shell:
+      nixosWithModules =
+        modules:
         (inputs.nixpkgs.lib.nixosSystem {
           modules = [
             self.nixosModules.lys-shell
             {
               nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
               system.stateVersion = "26.05";
-              programs.lys-shell = {
-                enable = true;
-              }
-              // shell;
+              programs.lys-shell.enable = true;
             }
-          ];
+          ]
+          ++ modules;
         }).config;
+      nixosWith = shell: nixosWithModules [ { programs.lys-shell = shell; } ];
       homeWith =
         shell:
         (lib.evalModules {
@@ -70,6 +69,104 @@
               ${lib.optionalString (has (nixos false)) "echo 'NixOS: disabled, and installed' >&2; exit 1"}
               ${lib.optionalString (!has (home true)) "echo 'home-manager: enabled, and not installed' >&2; exit 1"}
               ${lib.optionalString (has (home false)) "echo 'home-manager: disabled, and installed' >&2; exit 1"}
+              touch $out
+            '';
+          # A declared VPN profile is the keyfile the network dropdown would
+          # write, under a UUID the attribute name alone fixes; a protocol
+          # lys-shell cannot sign in to, a profile without NetworkManager or a
+          # name that is no file name fails the evaluation.
+          lys-shell-vpn-profiles =
+            let
+              work = {
+                protocol = "gp";
+                gateway = "vpn.example.com";
+                username = "DOMAIN\\me";
+              };
+              withProfiles =
+                networkmanager: profiles:
+                nixosWithModules [
+                  {
+                    networking.networkmanager.enable = networkmanager;
+                    programs.lys-shell.vpn.profiles = profiles;
+                  }
+                ];
+              declared = config: config.systemd.services.lys-shell-vpn-profiles.environment.LYS_SHELL_VPN_PROFILES;
+              accepted = withProfiles true {
+                inherit work;
+                lab = {
+                  name = "Lab VPN";
+                  protocol = "anyconnect";
+                  gateway = "lab.example.com";
+                  sso = true;
+                };
+              };
+              moved = withProfiles true {
+                work = work // {
+                  name = "Work";
+                  gateway = "vpn2.example.com";
+                };
+              };
+              failed =
+                config:
+                builtins.filter (lib.hasInfix "programs.lys-shell") (
+                  map (a: a.message) (builtins.filter (a: !a.assertion) config.assertions)
+                );
+              evaluates =
+                config:
+                (builtins.tryEval (builtins.deepSeq config.programs.lys-shell.vpn.profiles (declared config))).success;
+              plugins = config: map (p: p.name) config.networking.networkmanager.plugins;
+              openconnectPlugin = pkgs.networkmanager-openconnect.name;
+              expectedWork = pkgs.writeText "work.nmconnection" ''
+                [connection]
+                autoconnect=false
+                id=work
+                type=vpn
+                uuid=1e329d61-cb3a-8930-8a57-31e68c646038
+
+                [ipv4]
+                method=auto
+
+                [ipv6]
+                method=auto
+
+                [vpn]
+                cookie-flags=2
+                enable_csd_trojan=no
+                gateway=vpn.example.com
+                gateway-flags=2
+                gwcert-flags=2
+                lys-shell-username=DOMAIN\\me
+                persistent=true
+                protocol=gp
+                service-type=org.freedesktop.NetworkManager.openconnect
+              '';
+              fail = message: "{ echo ${lib.escapeShellArg message} >&2; exit 1; }";
+            in
+            pkgs.runCommand "lys-shell-vpn-profiles" { } ''
+              cmp ${expectedWork} ${declared accepted}/lys-shell-vpn-work.nmconnection
+              lab=${declared accepted}/lys-shell-vpn-lab.nmconnection
+              grep -qx 'id=Lab VPN' "$lab"
+              grep -qx 'protocol=anyconnect' "$lab"
+              grep -qx 'lys-shell-sso=yes' "$lab"
+              if grep -q '^lys-shell-username=' "$lab"; then ${fail "a profile without a username writes one"}; fi
+              if grep -q '^lys-shell-sso=' ${declared accepted}/lys-shell-vpn-work.nmconnection; then ${fail "a profile without sso asks for the browser"}; fi
+              [ "$(ls ${declared accepted})" = "$(printf 'lys-shell-vpn-lab.nmconnection\nlys-shell-vpn-work.nmconnection')" ] || ${fail "the declared profiles are not exactly the two declared"}
+              moved=${declared moved}/lys-shell-vpn-work.nmconnection
+              grep -qx 'uuid=1e329d61-cb3a-8930-8a57-31e68c646038' "$moved" || ${fail "a new name or gateway changed the UUID the sign-in cache is keyed by"}
+              grep -qx 'gateway=vpn2.example.com' "$moved"
+              grep -qx 'id=Work' "$moved"
+              ${lib.optionalString (!lib.elem openconnectPlugin (plugins accepted)) (fail "declared profiles, and no openconnect plugin")}
+              ${lib.optionalString (lib.elem openconnectPlugin (plugins (withProfiles true { }))) (fail "no profiles, and the openconnect plugin installed")}
+              ${lib.optionalString (failed accepted != [ ]) (fail "a valid declaration fails: ${toString (failed accepted)}")}
+              ${lib.optionalString (!evaluates (withProfiles true { work = work // { protocol = "gp"; }; })) (fail "a gp profile does not evaluate")}
+              ${lib.optionalString (evaluates (withProfiles true { work = work // { protocol = "ssh"; }; })) (fail "a protocol lys-shell cannot sign in to evaluates")}
+              ${lib.optionalString (evaluates (withProfiles true { work = work // { gateway = "vpn.example.com\n"; }; })) (fail "a gateway spanning lines evaluates")}
+              ${lib.optionalString (
+                !lib.any (lib.hasInfix "networking.networkmanager.enable") (failed (withProfiles false { inherit work; }))
+              ) (fail "profiles without NetworkManager evaluate")}
+              ${lib.optionalString (
+                !lib.any (lib.hasInfix "names a file") (failed (withProfiles true { "my vpn" = work; }))
+              ) (fail "a profile name that is no file name evaluates")}
               touch $out
             '';
           # A notification sent before the shell is up waits for the shell:

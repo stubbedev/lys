@@ -1,0 +1,38 @@
+{
+  "protocols": [
+    "gp",
+    "anyconnect",
+    "fortinet",
+    "array",
+    "nc",
+    "pulse",
+    "f5"
+  ],
+  "keys": {
+    "gateway": "gateway",
+    "protocol": "protocol",
+    "username": "lys-shell-username",
+    "sso": "lys-shell-sso"
+  },
+  "ssoOn": "yes",
+  "keyfile": {
+    "connection": {
+      "autoconnect": "false",
+      "type": "vpn"
+    },
+    "ipv4": {
+      "method": "auto"
+    },
+    "ipv6": {
+      "method": "auto"
+    },
+    "vpn": {
+      "cookie-flags": "2",
+      "enable_csd_trojan": "no",
+      "gateway-flags": "2",
+      "gwcert-flags": "2",
+      "persistent": "true",
+      "service-type": "org.freedesktop.NetworkManager.openconnect"
+    }
+  }
+}

@@ -26,6 +26,34 @@ lys-shell comes from the lys flake as `nixosModules.lys-shell`, `homeModules.lys
 | `programs.lys-shell.systemd.target` | `"graphical-session.target"` | Target the service binds to. |
 | `programs.lys-shell.portal.enable` | `true` | Make lys-shell the xdg-desktop-portal backend for every interface (through `xdg.portal`, with `mkDefault` routing). |
 | `programs.lys-shell.autoInstallDependencies` | `false` | Enable BlueZ. NetworkManager, lys-power and PipeWire are left to you. |
+| `programs.lys-shell.vpn.profiles` | `{}` | OpenConnect VPN profiles lys-shell signs in to; see [VPN profiles](#vpn-profiles). |
+
+### VPN profiles
+
+lys-shell is NetworkManager's secret agent for OpenConnect VPNs: it signs in to the gateway itself, asking for the password and the second factor in the network dropdown and caching the session for reconnects. `vpn.profiles` declares the profiles it signs in to:
+
+```nix
+{
+  networking.networkmanager.enable = true;
+  programs.lys-shell.vpn.profiles.work = {
+    protocol = "gp";
+    gateway = "vpn.example.com";
+    username = "me";
+  };
+}
+```
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `name` | the attribute name | The name the network dropdown shows. |
+| `protocol` | required | The openconnect protocol, `gp` for GlobalProtect; one lys-shell signs in to itself, which the option's type lists. Any other fails the evaluation. |
+| `gateway` | required | The gateway's host name or address, without a scheme or a path. lys-shell signs in to the gateway directly, not through a portal. |
+| `username` | `null` | The sign-in username; `null` asks for it. |
+| `sso` | `false` | Sign in through the browser (SAML) instead of a username and a password. |
+
+Each profile is a system NetworkManager keyfile, `/etc/NetworkManager/system-connections/lys-shell-vpn-<attribute>.nmconnection`, root-owned and mode 0600: NetworkManager's openconnect plugin brings up system profiles only, so this is a NixOS option, not a home-manager one. The module adds the openconnect plugin to `networking.networkmanager.plugins`. The keyfile carries what the dropdown's own form writes: the secret flags that make NetworkManager ask lys-shell on every connect, a persistent tunnel that survives a change of network, and no autoconnect.
+
+The attribute name alone fixes the profile's UUID, which keys lys-shell's sign-in cache, so renaming the profile or moving its gateway keeps the cache. The `lys-shell-vpn-profiles` service writes a profile when it is missing or still exactly what it last wrote, and loads it into NetworkManager. A profile edited since, in the dropdown or with `nmcli`, is kept as edited; delete it to have the declaration written again. Removing a declaration removes its profile unless it was edited.
 
 ## home-manager module
 

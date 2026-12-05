@@ -12,6 +12,8 @@ import (
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+
+	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 )
 
 const (
@@ -144,5 +146,53 @@ func TestVMWithoutNetworkManager(t *testing.T) {
 	defer cancel()
 	if svc, err := StartConnections(ctx, vmSystemBus(t)); err == nil {
 		t.Fatalf("connections came up without NetworkManager: %+v", svc)
+	}
+}
+
+func TestVMADeclaredVPNProfileIsOneTheAgentSignsInTo(t *testing.T) {
+	uuid := os.Getenv("LYS_VM_VPN_UUID")
+	if uuid == "" {
+		t.Skip("the VM script names the profile it declares")
+	}
+	svc, err := StartConnections(t.Context(), vmSystemBus(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, ok := svc.Settings.byUUID(uuid)
+	if !ok {
+		t.Fatalf("NetworkManager loaded no profile %s", uuid)
+	}
+	dict, err := svc.Settings.Get(t.Context(), saved.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := openconnect.ProfileFrom(dict, uuid, saved.ID)
+	if !ok {
+		t.Fatalf("the agent does not read %v as an openconnect profile", dict)
+	}
+	want := openconnect.Profile{
+		UUID:     uuid,
+		Name:     os.Getenv("LYS_VM_VPN_NAME"),
+		Gateway:  os.Getenv("LYS_VM_VPN_GATEWAY"),
+		Protocol: os.Getenv("LYS_VM_VPN_PROTOCOL"),
+		Username: os.Getenv("LYS_VM_VPN_USERNAME"),
+	}
+	if got != want {
+		t.Fatalf("the agent reads %+v, want %+v", got, want)
+	}
+	if !openconnect.IsSupported(got) {
+		t.Fatalf("the agent does not sign in to %+v", got)
+	}
+	data := dataOf(t, dict)
+	for _, key := range openconnectEphemeral {
+		if data[key+"-flags"] != notSaved {
+			t.Errorf("%s-flags = %q: NetworkManager would not ask the agent for it on every connect", key, data[key+"-flags"])
+		}
+	}
+	if persistent, _ := dict["vpn"]["persistent"].Value().(bool); !persistent {
+		t.Error("vpn.persistent is off: NetworkManager tears the tunnel down with the network under it")
+	}
+	if saved.Autoconnect {
+		t.Error("the declared VPN dials itself")
 	}
 }

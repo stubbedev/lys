@@ -1,6 +1,34 @@
-vmTests: {
-  name = "the network client joins, refuses and forgets a simulated Wi-Fi network, keeps its password through a proxy change, and airplane mode blocks it";
+{
+  vmTests,
+  lysShell,
+  lib,
+}: let
+  vpn = {
+    name = "work";
+    protocol = "gp";
+    gateway = "vpn.example.com";
+    username = "me";
+  };
+  vpnKeyfile = import ../../shell/nix/vpn-keyfile.nix lib;
+  vpnUUID = vpnKeyfile.uuid vpn.name;
+  vpnFile = "/etc/NetworkManager/system-connections/${vpnKeyfile.fileName vpn.name}";
+  vpnEnv = lib.concatStringsSep " " [
+    "LYS_VM_VPN_UUID=${vpnUUID}"
+    "LYS_VM_VPN_NAME=${vpn.name}"
+    "LYS_VM_VPN_GATEWAY=${vpn.gateway}"
+    "LYS_VM_VPN_PROTOCOL=${vpn.protocol}"
+    "LYS_VM_VPN_USERNAME=${vpn.username}"
+  ];
+in {
+  name = "the network client joins, refuses and forgets a simulated Wi-Fi network, keeps its password through a proxy change, airplane mode blocks it, and a declared VPN profile is one lys-shell signs in to and keeps as edited";
   module = {lib, ...}: {
+    imports = [lysShell];
+    programs.lys-shell = {
+      enable = true;
+      settingsApp.enable = false;
+      portal.enable = false;
+      vpn.profiles.${vpn.name} = removeAttrs vpn ["name"];
+    };
     networking.wireless.enable = lib.mkOverride 5 true;
     boot.kernelModules = ["mac80211_hwsim"];
     boot.extraModprobeConfig = "options mac80211_hwsim radios=2";
@@ -51,6 +79,23 @@ vmTests: {
     out = machine.succeed("${vmTests}/bin/rfkill.test -test.v -test.count=1 -test.run '^TestVM' 2>&1")
     print(out)
     assert "--- PASS: TestVMAirplaneModeBlocksTheRadiosAndLetsThemGo" in out, "airplane mode did not pass in the VM"
+    machine.wait_for_unit("lys-shell-vpn-profiles.service")
+    machine.succeed("[ \"$(stat -c '%U %a' ${vpnFile})\" = 'root 600' ]")
+    out = machine.succeed("${vpnEnv} ${vmTests}/bin/network.test -test.v -test.count=1 -test.run '^TestVMADeclaredVPNProfileIsOneTheAgentSignsInTo$' 2>&1")
+    print(out)
+    assert "--- PASS: TestVMADeclaredVPNProfileIsOneTheAgentSignsInTo" in out, "the declared VPN profile did not pass in the VM"
+    machine.succeed("nmcli connection modify uuid ${vpnUUID} +vpn.data lys-shell-username=edited")
+    machine.succeed("grep -qx 'lys-shell-username=edited' ${vpnFile}")
+    machine.succeed("systemctl restart lys-shell-vpn-profiles.service")
+    machine.succeed("grep -qx 'lys-shell-username=edited' ${vpnFile}")
+    machine.succeed("nmcli -g vpn.data connection show uuid ${vpnUUID} | grep -q 'lys-shell-username = edited'")
+    machine.succeed("nmcli connection delete uuid ${vpnUUID}")
+    machine.fail("test -e ${vpnFile}")
+    machine.succeed("systemctl restart lys-shell-vpn-profiles.service")
+    machine.succeed("grep -qx 'lys-shell-username=${vpn.username}' ${vpnFile}")
+    out = machine.succeed("${vpnEnv} ${vmTests}/bin/network.test -test.v -test.count=1 -test.run '^TestVMADeclaredVPNProfileIsOneTheAgentSignsInTo$' 2>&1")
+    print(out)
+    assert "--- PASS: TestVMADeclaredVPNProfileIsOneTheAgentSignsInTo" in out, "the restored VPN profile did not pass in the VM"
     machine.succeed("systemctl stop NetworkManager.service")
     out = machine.succeed("LYS_NM_STOPPED=1 ${vmTests}/bin/network.test -test.v -test.count=1 -test.run '^TestVMWithoutNetworkManager$' 2>&1")
     print(out)
