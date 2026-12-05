@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logutil"
+	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -65,6 +66,14 @@ const (
 	SuspendActionKey = "suspend-action"
 )
 
+// AppearanceNamespace and IconWeightKey name the setting lys-shell
+// publishes its styling.icon-weight as: a string, the name of the
+// render.StrokeWeight lys apps draw symbolic icons at.
+const (
+	AppearanceNamespace = "dev.stubbe.lys.appearance"
+	IconWeightKey       = "icon-weight"
+)
+
 // dialSession is New's connection source: a private (non-shared) session
 // bus connection from DBUS_SESSION_BUS_ADDRESS, authed and helloed. The
 // monitor owns it and closes it, so Close really does drain godbus's
@@ -103,6 +112,7 @@ type Monitor struct {
 	font     setting[string]
 	scale    setting[float64]
 	sleep    setting[logind.PowerAction]
+	weight   setting[render.StrokeWeight]
 }
 
 // New starts a monitor on the session bus. It performs the startup read
@@ -185,6 +195,7 @@ func (m *Monitor) refresh(conn *dbus.Conn, deliver bool) {
 	refreshSetting(m, &m.font, values, interfaceNamespace, fontNameKey, stringValue, "", deliver)
 	refreshSetting(m, &m.scale, values, interfaceNamespace, textScaleKey, scaleValue, 0, deliver)
 	refreshSetting(m, &m.sleep, values, IdleNamespace, SuspendActionKey, sleepValue, 0, deliver)
+	refreshSetting(m, &m.weight, values, AppearanceNamespace, IconWeightKey, weightValue, render.StrokeRegular, deliver)
 }
 
 // ColorScheme returns the current color-scheme preference, Unknown when
@@ -347,6 +358,7 @@ func (m *Monitor) changed(c settingChange) {
 	applyChange(m, &m.font, c, interfaceNamespace, fontNameKey, stringValue)
 	applyChange(m, &m.scale, c, interfaceNamespace, textScaleKey, scaleValue)
 	applyChange(m, &m.sleep, c, IdleNamespace, SuspendActionKey, sleepValue)
+	applyChange(m, &m.weight, c, AppearanceNamespace, IconWeightKey, weightValue)
 }
 
 // redial reconnects with exponential backoff (retry doubling to
@@ -474,6 +486,21 @@ func (m *Monitor) SuspendAction() logind.PowerAction {
 // unregisters it. Same threading contract as OnChange.
 func (m *Monitor) OnSuspendActionChange(fn func(logind.PowerAction)) (off func()) {
 	return m.sleep.on(m, fn)
+}
+
+// IconWeight returns the stroke weight the desktop published for
+// symbolic icons, regular when it published none (no portal, no key, a
+// name that is no weight). Safe from any goroutine.
+func (m *Monitor) IconWeight() render.StrokeWeight {
+	return m.weight.get(m)
+}
+
+// OnIconWeightChange registers fn for every change of the published
+// icon weight, regular when it is withdrawn or unreadable; the
+// returned function unregisters it. Same threading contract as
+// OnChange.
+func (m *Monitor) OnIconWeightChange(fn func(render.StrokeWeight)) (off func()) {
+	return m.weight.on(m, fn)
 }
 
 // isClosed reports whether Close has fired.

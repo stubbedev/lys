@@ -3,6 +3,7 @@ package portalsettings
 import (
 	"github.com/stubbedev/lys/lib/appearance"
 	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -93,4 +94,12 @@ func scaleValue(v any) float64 {
 func sleepValue(v any) logind.PowerAction {
 	a, _ := logind.SleepActionNamed(stringValue(v))
 	return a
+}
+
+// weightValue maps a portal value - a variant around a string - to the
+// stroke weight it names; anything else maps to regular, the weight
+// icons are designed at.
+func weightValue(v any) render.StrokeWeight {
+	w, _ := render.ParseStrokeWeight(stringValue(v))
+	return w
 }

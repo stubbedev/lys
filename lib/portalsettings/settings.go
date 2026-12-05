@@ -76,7 +76,7 @@ func (s *setting[T]) update(m *Monitor, v T, deliver bool) {
 // the preferences; a refusal or an unreadable reply reads as no keys.
 func readAllSettings(conn *dbus.Conn) (values map[string]map[string]dbus.Variant, ok bool) {
 	body, err := call(conn.Object(portalName, portalPath), readTimeout,
-		readAll, []string{schemeNamespace, interfaceNamespace, IdleNamespace})
+		readAll, []string{schemeNamespace, interfaceNamespace, IdleNamespace, AppearanceNamespace})
 	switch {
 	case err != nil && !portalAnswered(err):
 		return nil, false

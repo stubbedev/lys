@@ -131,6 +131,7 @@ type Application struct {
 	layoutWatchers   watchers[KeyboardLayout]
 	toplevelWatchers []*func()
 	stopIconFollow   func()
+	stopWeightFollow func()
 	stopIconReset    func()
 	// windowIcons (windowicon.go): per-window overrides and the app
 	// default posted through xdg-toplevel-icon-v1, plus the icons
@@ -279,6 +280,7 @@ func NewApplication(sess *wlsession.Session, opts ...Option) *Application {
 		icons.Default().ApplyIconTheme(name)
 	}
 	a.stopIconFollow = a.portal.OnIconThemeChange(icons.Default().ApplyIconTheme)
+	a.followIconWeight(icons.Default())
 	a.repaintOnIconReset(icons.Default())
 	a.followReducedMotion()
 	if inspect.Enabled() {
@@ -898,6 +900,9 @@ func (a *Application) teardown() {
 	}
 	if a.stopIconFollow != nil {
 		a.stopIconFollow()
+	}
+	if a.stopWeightFollow != nil {
+		a.stopWeightFollow()
 	}
 	if a.stopIconReset != nil {
 		a.stopIconReset()

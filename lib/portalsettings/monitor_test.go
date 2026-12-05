@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/internal/goroutine"
 	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -104,9 +105,10 @@ func (p *mockPortal) ReadAll(namespaces []string) (map[string]map[string]dbus.Va
 	defer p.mu.Unlock()
 	p.readAlls++
 	tracked := map[string][]string{
-		schemeNamespace:    {schemeKey, accentKey, contrastKey, motionKey},
-		interfaceNamespace: {iconThemeKey, fontNameKey, textScaleKey},
-		IdleNamespace:      {SuspendActionKey},
+		schemeNamespace:     {schemeKey, accentKey, contrastKey, motionKey},
+		interfaceNamespace:  {iconThemeKey, fontNameKey, textScaleKey},
+		IdleNamespace:       {SuspendActionKey},
+		AppearanceNamespace: {IconWeightKey},
 	}
 	out := map[string]map[string]dbus.Variant{}
 	for _, ns := range namespaces {
@@ -954,4 +956,37 @@ func TestAMonitorLeavesASharedConnectionAsItWas(t *testing.T) {
 
 	m.Close()
 	waittest.Until(t, func() bool { return slices.Equal(dbustest.MatchRules(t, shared), before) }, fmt.Sprintf("the connection to hold %q again after Close", before))
+}
+
+// The icon weight lys-shell publishes is read at startup and followed
+// as it changes; a name that is no weight reads as regular, and another
+// namespace's key of the same name moves nothing.
+func TestTheIconWeightFollowsThePublishedWeight(t *testing.T) {
+	bus := dbustest.Start(t)
+	mock := publishMock(t, bus)
+	mock.setSetting(AppearanceNamespace, IconWeightKey, "bold")
+	m := newTestMonitor(t, bus.Address)
+	if got := m.IconWeight(); got != render.StrokeBold {
+		t.Fatalf("IconWeight() = %v with bold published at startup", got)
+	}
+	weights := make(chan render.StrokeWeight, 4)
+	m.OnIconWeightChange(func(w render.StrokeWeight) { weights <- w })
+	emitSetting(t, mock.conn, AppearanceNamespace, IconWeightKey, "regular")
+	if got := waittest.For(t, weights, "the published regular weight"); got != render.StrokeRegular || m.IconWeight() != got {
+		t.Errorf("published regular, heard %v, now %v", got, m.IconWeight())
+	}
+	emitSetting(t, mock.conn, AppearanceNamespace, IconWeightKey, "bold")
+	if got := waittest.For(t, weights, "the published bold weight"); got != render.StrokeBold {
+		t.Errorf("published bold, heard %v", got)
+	}
+	emitSetting(t, mock.conn, AppearanceNamespace, IconWeightKey, "heavy")
+	if got := waittest.For(t, weights, "a name that is no weight"); got != render.StrokeRegular {
+		t.Errorf("published heavy, heard %v, want regular", got)
+	}
+	emitSetting(t, mock.conn, schemeNamespace, IconWeightKey, "bold")
+	select {
+	case got := <-weights:
+		t.Errorf("another namespace moved the weight to %v", got)
+	case <-time.After(quietWindow):
+	}
 }

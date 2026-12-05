@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 
 	"github.com/stubbedev/lys/lib/appearance"
+	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/xdg"
 
@@ -68,6 +69,14 @@ func (a *Application) followReducedMotion() {
 	a.stopMotionFollow = onLoop(a, a.portal.OnMotionChange, func(appearance.Motion) {
 		widget.SetReducedMotion(a.ReducedMotion())
 	})
+}
+
+// followIconWeight draws cache's symbolic icons at the stroke weight
+// the desktop publishes, now and on every change; the cache resets and
+// repaints itself, so the change needs no loop.
+func (a *Application) followIconWeight(cache *icons.Cache) {
+	cache.SetStrokeWeight(a.portal.IconWeight())
+	a.stopWeightFollow = a.portal.OnIconWeightChange(cache.SetStrokeWeight)
 }
 
 // DesktopFontSize is the default font size, in logical pixels, a GTK

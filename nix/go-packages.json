@@ -5040,6 +5040,7 @@
       "lib/dbusx",
       "lib/logind",
       "lib/logutil",
+      "lib/render",
       "lib/third_party/godbus"
     ],
     "external": [
