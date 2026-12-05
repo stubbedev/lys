@@ -6,9 +6,9 @@ import (
 	"log"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/region"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
@@ -195,21 +195,8 @@ func (c ModuleContext) onLoop(fn func()) {
 // it, and a reload starts afresh.
 func configKey(kind string, cfg *config.Config) string { return fmt.Sprintf("%s/%p", kind, cfg) }
 
-// Every schedules fn on the application loop; a no-op when the context
-// is headless.
-func (c ModuleContext) Every(d time.Duration, fn func()) {
-	if c.App == nil {
-		return
-	}
-	c.App.Every(d, func() {
-		if !c.gen.retiredNow() {
-			fn()
-		}
-	})
-}
-
 // mountGen is one generation of mounted bars. A config reload retires
-// it before mounting the next: the old modules' Invoke and Every work
+// it before mounting the next: the old modules' Invoke work
 // stops touching their (closed) trees, and their followed
 // subscriptions end.
 type mountGen struct {
@@ -306,37 +293,7 @@ func drain[T any](ctx ModuleContext, ch <-chan T, stop func(), fn func(T)) {
 // on the loop at a time, with the latest value: values a stalled loop did not
 // get to coalesce, so no feed follows it may need every value.
 func follow[T any](ctx ModuleContext, ch <-chan T, stop func(), fn func(T)) {
-	latest := latestOnLoop[T]{post: ctx.Invoke, show: fn}
-	drain(ctx, ch, stop, latest.give)
-}
-
-// latestOnLoop hands values to the loop latest-only: one call waits on post at
-// a time, and it takes whatever is newest when it runs.
-type latestOnLoop[T any] struct {
-	post func(func())
-	show func(T)
-
-	mu      sync.Mutex
-	latest  T
-	waiting bool
-}
-
-func (l *latestOnLoop[T]) give(v T) {
-	l.mu.Lock()
-	l.latest = v
-	queue := !l.waiting
-	l.waiting = true
-	l.mu.Unlock()
-	if !queue {
-		return
-	}
-	l.post(func() {
-		l.mu.Lock()
-		next := l.latest
-		l.waiting = false
-		l.mu.Unlock()
-		l.show(next)
-	})
+	drain(ctx, ch, stop, feed.NewLatest(ctx.Invoke, fn).Give)
 }
 
 // Module is one bar module: a live widget tree plus whatever timers

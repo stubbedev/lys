@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -308,7 +309,7 @@ type customModule struct {
 	scroll  *time.Timer        // the on-action scroll debounce
 	classes []string
 
-	views   latestOnLoop[customView]
+	views   *feed.Latest[customView]
 	lastRaw string
 	hasRaw  bool
 	failing bool
@@ -333,7 +334,7 @@ func newCustomByID(ctx ModuleContext, id string) (Module, error) {
 
 func newCustomModule(ctx ModuleContext, def config.CustomModuleDefinition) *customModule {
 	m := &customModule{ctx: ctx, def: def}
-	m.views = latestOnLoop[customView]{post: ctx.Invoke, show: m.show}
+	m.views = feed.NewLatest(ctx.Invoke, m.show)
 	return m
 }
 
@@ -549,7 +550,7 @@ func (m *customModule) deliver(output string) {
 	if same {
 		return
 	}
-	m.views.give(m.view(output))
+	m.views.Give(m.view(output))
 }
 
 // fail shows the last output marked failed with message, shown even when
@@ -561,7 +562,7 @@ func (m *customModule) fail(message string) {
 	m.mu.Unlock()
 	v := m.view(last)
 	v.failure, v.visible = message, true
-	m.views.give(v)
+	m.views.Give(v)
 }
 
 // customView is what one output shows.

@@ -1302,3 +1302,34 @@ func TestRunEndsWithItsLife(t *testing.T) {
 	end()
 	waittest.For(t, ran, "Run to end with its life")
 }
+
+func TestABurstOfEventsSyncsOnce(t *testing.T) {
+	p, svc := newTestPopups(t, config.DefaultsNotification())
+	var posted []func()
+	post := func(fn func()) { posted = append(posted, fn) }
+	burst := make(chan notifications.Event, 20)
+	for i := range 20 {
+		id := svc.Notify("app", 0, "", fmt.Sprintf("Ping %d", i), "body", nil, 0)
+		burst <- notifications.Event{Kind: notifications.EventAdd, ID: id}
+	}
+	close(burst)
+	p.follow(t.Context(), burst, post)
+	if len(posted) != 1 {
+		t.Fatalf("20 events before the loop turned queued %d syncs, want 1", len(posted))
+	}
+	posted[0]()
+	if want := min(20, int(p.cfg.Notification.PopupMaxVisible)); len(p.cards) != want {
+		t.Errorf("the one sync showed %d popups, want %d", len(p.cards), want)
+	}
+}
+
+func TestFollowEndsWithItsEvents(t *testing.T) {
+	p, _ := newTestPopups(t, config.DefaultsNotification())
+	var posted int
+	events := make(chan notifications.Event)
+	close(events)
+	p.follow(t.Context(), events, func(func()) { posted++ })
+	if posted != 0 {
+		t.Errorf("a feed that closed without events queued %d syncs", posted)
+	}
+}

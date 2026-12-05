@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -295,11 +296,11 @@ func (v *notificationView) follow(life context.Context) {
 		return
 	}
 	history, stopHistory := v.svc.HistoryChanges()
-	rebuilds := latestOnLoop[struct{}]{post: v.ctx.Invoke, show: func(struct{}) {
+	rebuilds := feed.NewLatest(v.ctx.Invoke, func(struct{}) {
 		if life.Err() == nil {
 			v.rebuild()
 		}
-	}}
+	})
 	v.ctx.Go(func() {
 		defer stopHistory()
 		for {
@@ -310,7 +311,7 @@ func (v *notificationView) follow(life context.Context) {
 				if !ok {
 					return
 				}
-				rebuilds.give(struct{}{})
+				rebuilds.Give(struct{}{})
 			}
 		}
 	})

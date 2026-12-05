@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -142,6 +143,50 @@ func TestUserStylesReloadOnAWatchedChange(t *testing.T) {
 		func(func()) { polled = true }, func(func()) {})
 	if !polled {
 		t.Error("a failed watch did not fall back to polling")
+	}
+}
+
+func TestUserStylesAppearingLaterAreWatchedWithoutPolling(t *testing.T) {
+	dir := isolateConfigDir(t)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	theme := New(config.Defaults())
+	var watched [][]string
+	var changed []func()
+	stops, polls := 0, 0
+	applied := make(chan struct{}, 1)
+	theme.watchStyles(func(paths []string, recursive bool, fn func()) (func(), error) {
+		if recursive {
+			t.Errorf("%v is watched recursively", paths)
+		}
+		watched, changed = append(watched, paths), append(changed, fn)
+		return func() { stops++ }, nil
+	}, func(func()) { polls++ }, func(fn func()) {
+		fn()
+		applied <- struct{}{}
+	})
+	if len(watched) != 1 || !slices.Equal(watched[0], []string{dir}) || polls != 0 {
+		t.Fatalf("without a styles directory watched %v and polled %d times, want the config directory watched alone", watched, polls)
+	}
+	changed[0]()
+	if len(watched) != 1 || stops != 0 || polls != 0 {
+		t.Fatalf("another config file changing watched %v, stopped %d and polled %d", watched, stops, polls)
+	}
+	styles := filepath.Join(dir, "styles")
+	if err := os.MkdirAll(styles, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(styles, "index.css"), []byte(".bar .y { color: blue; }"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	changed[0]()
+	if len(watched) != 2 || !slices.Equal(watched[1], []string{styles}) || stops != 1 || polls != 0 {
+		t.Fatalf("the styles directory appearing watched %v, stopped %d and polled %d, want styles watched in place of the config directory", watched, stops, polls)
+	}
+	waittest.For(t, applied, "the new styles directory to reload the stylesheet")
+	if !strings.Contains(theme.loaded, ".bar .y { color: blue; }") {
+		t.Error("the reload did not carry the new stylesheet")
 	}
 }
 

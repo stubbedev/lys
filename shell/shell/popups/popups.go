@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
@@ -179,12 +180,23 @@ func (p *Popups) SetConfig(cfg *config.Config) {
 	p.sync()
 }
 
-// Run follows the service's feed until life ends; each change
-// reconciles on the loop goroutine, which owns the widget tree, or,
+// Run follows the service's feed until life ends; each burst of changes
+// reconciles once on the loop goroutine, which owns the widget tree, or,
 // headless, on Run's own.
 func (p *Popups) Run(life context.Context) {
 	events, stop := p.svc.Subscribe()
 	defer stop()
+	post := p.post
+	if p.app == nil {
+		post = func(fn func()) { fn() }
+	}
+	p.follow(life, events, post)
+}
+
+// follow syncs through post after the events until life ends or they
+// close; one sync waits on post at a time.
+func (p *Popups) follow(life context.Context, events <-chan notifications.Event, post func(func())) {
+	syncs := feed.NewLatest(post, func(struct{}) { p.sync() })
 	for {
 		select {
 		case <-life.Done():
@@ -193,12 +205,8 @@ func (p *Popups) Run(life context.Context) {
 			if !ok {
 				return
 			}
+			syncs.Give(struct{}{})
 		}
-		if p.app == nil {
-			p.sync()
-			continue
-		}
-		p.app.Invoke(p.sync)
 	}
 }
 

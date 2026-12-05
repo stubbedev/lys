@@ -428,23 +428,3 @@ func TestCustomIdenticalOutputCausesNoDamage(t *testing.T) {
 		t.Error("an identical line damaged the bar")
 	}
 }
-
-func TestLatestOnLoopKeepsOneCallPendingWithTheNewest(t *testing.T) {
-	var posted []func()
-	var shown []int
-	l := latestOnLoop[int]{post: func(fn func()) { posted = append(posted, fn) }, show: func(v int) { shown = append(shown, v) }}
-	for v := range 100 {
-		l.give(v)
-	}
-	if len(posted) != 1 {
-		t.Fatalf("%d calls waiting on the loop, want 1", len(posted))
-	}
-	posted[0]()
-	if len(shown) != 1 || shown[0] != 99 {
-		t.Errorf("shown %v, want the newest alone", shown)
-	}
-	l.give(100)
-	if len(posted) != 2 {
-		t.Error("a value after the call ran queued nothing")
-	}
-}

@@ -200,24 +200,48 @@ func (t *Theme) Attach(root interface{ AttachStylesheet(*widget.Stylesheet) }) {
 
 // WatchUserStyles reloads the bundle when the user stylesheet changed:
 // the styles directory is watched on the loop (app.WatchFiles), and the
-// stamp filters out changes to other files. Without inotify it polls
-// once a second. A failed read keeps the stylesheet running: UserCSS
-// logs and contributes nothing.
+// stamp filters out changes to other files. While the directory does
+// not exist the config directory is watched for it to appear. Without
+// inotify it polls once a second. A failed read keeps the stylesheet
+// running: UserCSS logs and contributes nothing.
 func (t *Theme) WatchUserStyles(application *app.Application) {
 	t.watchStyles(application.WatchFiles, func(fn func()) { application.Every(time.Second, fn) }, application.Invoke)
 }
 
+// watchFiles is app.WatchFiles.
+type watchFiles func(paths []string, recursive bool, fn func()) (stop func(), err error)
+
 // watchStyles is WatchUserStyles over its two mechanisms.
-func (t *Theme) watchStyles(watch func(paths []string, recursive bool, fn func()) (func(), error), poll func(fn func()), onLoop func(func())) {
+func (t *Theme) watchStyles(watch watchFiles, poll func(fn func()), onLoop func(func())) {
 	check := func() { t.checkStyles(t.cfg, onLoop) }
-	if dir, err := config.Dir(); err == nil {
-		if styles, ok := styling.UserStylesDir(dir); ok {
-			if _, err := watch([]string{styles}, false, check); err == nil {
-				return
-			}
-		}
+	dir, err := config.Dir()
+	if err != nil {
+		log.Printf("apptheme: user styles are not watched: %v", err)
+		return
 	}
-	poll(check)
+	follow := func(paths []string, fn func()) func() {
+		stop, err := watch(paths, false, fn)
+		if err != nil {
+			log.Printf("apptheme: polling user styles, cannot watch %v: %v", paths, err)
+			poll(check)
+			return func() {}
+		}
+		return stop
+	}
+	if styles, ok := styling.UserStylesDir(dir); ok {
+		follow([]string{styles}, check)
+		return
+	}
+	var stopDir func()
+	stopDir = follow([]string{dir}, func() {
+		styles, ok := styling.UserStylesDir(dir)
+		if !ok {
+			return
+		}
+		stopDir()
+		follow([]string{styles}, check)
+		check()
+	})
 }
 
 // checkStyles stats and reads the user's styles off the loop; one check runs

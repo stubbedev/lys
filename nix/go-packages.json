@@ -12891,6 +12891,7 @@
   "shell/shell/popups": {
     "imports": [
       "desktop/config",
+      "desktop/feed",
       "desktop/i18n",
       "desktop/shell/layers",
       "desktop/shell/notifyview",
