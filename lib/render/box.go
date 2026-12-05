@@ -282,23 +282,40 @@ func (c *Canvas) RoundedRectCorners(r Rect, radii Corners, col Color) {
 		return
 	}
 	b, rc := c.devBox(r, radii)
-	b32, rc32 := b.array(), rc
+	b32 := b.array()
 	sp := c.span(b)
 	for y := sp.Y; y < sp.Y+sp.H; y++ {
 		py := float32(y) + 0.5
-		xs, xe := sp.X+sp.W, sp.X+sp.W
-		if xa, xb, solid := solidRun(b, rc, py); solid {
-			xs = min(max(sp.X, int(math.Ceil(float64(xa-0.5)))), sp.X+sp.W)
-			xe = min(max(xs, int(math.Floor(float64(xb-0.5)))+1), sp.X+sp.W)
-		}
-		for x := sp.X; x < xs; x++ {
-			blendCovF(c, x, y, col, coverage(sdBoxF(float32(x)+0.5, py, b32, rc32)))
-		}
-		c.blendRun(xs, xe, y, col)
-		for x := xe; x < sp.X+sp.W; x++ {
-			blendCovF(c, x, y, col, coverage(sdBoxF(float32(x)+0.5, py, b32, rc32)))
-		}
+		c.coverageRow(y, sp.X, sp.X+sp.W, col, func(x int) float32 { return sdBoxF(float32(x)+0.5, py, b32, rc) })
 	}
+}
+
+func (c *Canvas) coverageRow(y, x0, x1 int, col Color, sd func(x int) float32) {
+	for ; x0 < x1; x0++ {
+		c.sdEvals++
+		d := sd(x0)
+		if d <= -0.5 {
+			break
+		}
+		if d >= 2 {
+			x0 += int(d - 1)
+			continue
+		}
+		blendCovF(c, x0, y, col, coverage(d))
+	}
+	for ; x1 > x0; x1-- {
+		c.sdEvals++
+		d := sd(x1 - 1)
+		if d <= -0.5 {
+			break
+		}
+		if d >= 2 {
+			x1 -= int(d - 1)
+			continue
+		}
+		blendCovF(c, x1-1, y, col, coverage(d))
+	}
+	c.blendRun(x0, x1, y, col)
 }
 
 // RoundedBorder strokes the ring between r's rounded outline and its
