@@ -386,12 +386,15 @@ func (v *controlCenterView) tile(sw *panelSwitch, failed *widget.Alert, d *contr
 	text := widget.NewBox(widget.Column, 0, 0)
 	text.Append(t.title, false)
 	text.Append(t.state, false)
-	t.box = widget.NewBox(widget.Row, widget.Current().Spacing/2, 0)
+	t.box = widget.NewBox(widget.Row, 0, 0)
 	t.box.AddClass("control-tile")
 	press := func() { v.press(sw, failed) }
 	if d == nil {
+		circle := widget.NewBox(widget.Row, 0, 0)
+		circle.AddClass("control-tile-icon")
+		circle.Append(widgets.Center(t.icon), true)
 		face := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
-		face.AppendAligned(iconTile(t.icon, "", "control-tile-icon"), false, widget.AlignCenter)
+		face.AppendAligned(circle, false, widget.AlignCenter)
 		face.AppendAligned(text, true, widget.AlignCenter)
 		sw.btn = dropdownButton(face, press, "control-tile-toggle", "control-tile-body")
 		t.box.Append(sw.btn, true)
@@ -410,13 +413,12 @@ func (v *controlCenterView) tile(sw *panelSwitch, failed *widget.Alert, d *contr
 
 // sliderCard is a slider section's card: its title, naming the device
 // it acts on, opens the section's page, over what the caller adds.
-func (v *controlCenterView) sliderCard(icon, title string, d *controlCenterDetail, prepare func()) (*widget.Box, *widget.Item) {
+func (v *controlCenterView) sliderCard(title string, d *controlCenterDetail, prepare func()) (*widget.Box, *widget.Item) {
 	card := dashboardCard()
 	item := widget.NewItem(v.font, title, "")
 	item.SetSmall(true)
 	item.SetEllipsize(true)
 	item.AddClass("control-section-title")
-	item.SetMedia(widget.NewThemeIcon(icon, itemIconPx), true)
 	item.AddAction(widget.NewThemeIcon("ld-chevron-right-symbolic", itemIconPx))
 	item.SetOnActivate(func() {
 		prepare()
@@ -442,11 +444,11 @@ func (v *controlCenterView) audioPage() (*audioView, *controlCenterDetail) {
 // an input is there.
 func (v *controlCenterView) volume(kind audioKind) *widget.Box {
 	audio, d := v.audioPage()
-	icon, title, none := "ld-volume-2-symbolic", i18n.T("dropdown-control-center-sound"), i18n.T("dropdown-dashboard-no-device")
+	title, none := i18n.T("dropdown-control-center-sound"), i18n.T("dropdown-dashboard-no-device")
 	if kind == audioInput {
-		icon, title, none = "ld-mic-symbolic", i18n.T("dropdown-control-center-microphone"), ""
+		title, none = i18n.T("dropdown-control-center-microphone"), ""
 	}
-	card, item := v.sliderCard(icon, title, d, func() { audio.showPage(kind.page()) })
+	card, item := v.sliderCard(title, d, func() { audio.showPage(kind.page()) })
 	failed, written := v.volumeFailed()
 	control := v.volumeControl(kind, written)
 	card.Append(control.row, false)
@@ -472,7 +474,7 @@ func (v *controlCenterView) volume(kind audioKind) *widget.Box {
 // opening the brightness dropdown.
 func (v *controlCenterView) brightness() *widget.Box {
 	d := v.detail("brightness", brightnessDropdown(v.ctx))
-	card, item := v.sliderCard(brightnessDeviceIcon, i18n.T("dropdown-control-center-display"), d, func() {})
+	card, item := v.sliderCard(i18n.T("dropdown-control-center-display"), d, func() {})
 	card.SetVisible(false)
 	failed := writeAlert(v.font, "brightness-failed")
 	var devices []brightness.Device
@@ -491,8 +493,12 @@ func (v *controlCenterView) brightness() *widget.Box {
 			})
 		}
 	}
+	glyph := widget.NewBox(widget.Row, 0, 0)
+	glyph.AddClass("control-slider-glyph")
+	glyph.Append(widgets.Center(widget.NewThemeIcon(brightnessDeviceIcon, itemIconPx)), true)
 	row := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
 	row.AddClass("dashboard-slider-row")
+	row.AppendAligned(glyph, false, widget.AlignCenter)
 	row.Append(slider, true)
 	card.Append(row, false)
 	card.Append(failed, false)

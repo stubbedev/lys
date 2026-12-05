@@ -2,16 +2,22 @@
   background-color: color-mix(in srgb, var(--fg-default) 6%, transparent);
   border: 1px solid color-mix(in srgb, var(--fg-default) 8%, transparent);
   border-radius: calc(16px * var(--global-scale));
-  padding: calc(0.375rem * var(--global-scale));
+  padding: 0;
+  transition: background-color var(--duration-fast);
+}
+.control-center-dropdown .control-tile:hover {
+  background-color: color-mix(in srgb, var(--fg-default) 10%, transparent);
+}
+
+.control-center-dropdown button.control-tile-toggle.icon {
+  margin: var(--space-sm) 0 var(--space-sm) var(--space-sm);
 }
 
 .control-center-dropdown button.control-tile-body,
 .control-center-dropdown button.control-tile-body:hover {
   background: transparent;
-  border-radius: var(--radius-lg);
-}
-.control-center-dropdown button.control-tile-body:hover {
-  background: color-mix(in srgb, var(--fg-default) 8%, transparent);
+  border-radius: calc(16px * var(--global-scale));
+  padding: var(--space-sm) var(--space-md) var(--space-sm) var(--space-sm);
 }
 
 .control-center-dropdown button.control-tile-toggle.icon,
@@ -46,9 +52,24 @@
   outline-offset: calc(-0.125rem * var(--global-scale));
 }
 
-.control-center-dropdown .control-tile-title {
+.control-center-dropdown .control-tile-title,
+.control-center-dropdown item.control-section-title .title {
   color: var(--fg-default);
   font-weight: 600;
+}
+
+.control-center-dropdown item.control-section-title {
+  border-width: 0;
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.control-center-dropdown .control-slider-glyph {
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.control-center-dropdown .dashboard-slider-row {
+  padding-right: var(--space-sm);
 }
 
 .control-center-dropdown .dropdown-header separator {

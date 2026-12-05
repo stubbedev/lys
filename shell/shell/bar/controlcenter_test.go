@@ -10,6 +10,8 @@ import (
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/pulse"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/internal/apptest"
@@ -332,5 +334,77 @@ func TestTheControlCenterModuleOpensItsDropdown(t *testing.T) {
 		defer rig.reg.mu.Unlock()
 		_, built := rig.reg.instances["control-center"]
 		return rig.reg.openName[dashboardRigOutput] == "control-center" && built
+	})
+}
+
+// laidOutControlCenter is the control center styled by the bar's
+// stylesheet, still, and laid out w pixels wide.
+func laidOutControlCenter(t *testing.T, w int) *controlCenterView {
+	t.Helper()
+	cfg := config.Defaults()
+	cfg.Animations.Enabled = false
+	isolateConfigDir(t)
+	ctx := controlCenterContext(t, cfg)
+	ctx.Theme = newAppTheme(t, cfg)
+	v := openControlCenter(t, ctx, laptopRadios())
+	doOnLoopOf(ctx, func() {
+		root := widget.NewBox(widget.Column, 0, 0)
+		root.Append(v, false)
+		ctx.Theme.Attach(root)
+		for range 2 {
+			widget.SizeWithin(root, widget.Size{W: w, H: 1 << 12})
+			root.Arrange(render.Rect{W: w, H: 1 << 12})
+			widget.CollectDamage(root)
+		}
+	})
+	return v
+}
+
+// The control center's sections share one inset: a slider section's
+// title starts in the column its row's glyph is drawn in, every
+// slider's track starts at the same x, a tile's glyph sits in the
+// middle of its circle, and a tile's body reaches the tile's edges, so
+// its hover and its clicks do.
+func TestTheControlCenterLinesItsSectionsUp(t *testing.T) {
+	v := laidOutControlCenter(t, 360)
+	onHeadlessLoop(func() bool {
+		var tracks []int
+		for _, section := range []string{"control-center-brightness", "control-center-sound", "control-center-microphone"} {
+			card := findByClass(v.main, section)
+			title := boundsOf(findByClass(findByClass(card, "control-section-title"), "title"))
+			row := findByClass(card, "dashboard-slider-row").(*widget.Box)
+			icons := treetest.All[*widget.Icon](row)
+			if len(icons) == 0 {
+				t.Errorf("%s: the slider row has no glyph", section)
+				continue
+			}
+			glyph := boundsOf(icons[0])
+			if drawn := midX(glyph) - itemIconPx/2; abs(title.X-drawn) > 1 {
+				t.Errorf("%s: the title starts at x %d, its row's glyph is drawn from x %d", section, title.X, drawn)
+			}
+			if n := len(treetest.All[*widget.Icon](findByClass(card, "control-section-title"))); n != 1 {
+				t.Errorf("%s: the title row holds %d icons, want only its chevron", section, n)
+			}
+			tracks = append(tracks, boundsOf(findByClass(row, "dashboard-slider")).X)
+		}
+		if len(tracks) != 3 || tracks[0] != tracks[1] || tracks[1] != tracks[2] {
+			t.Errorf("the sliders' tracks start at x %v, want one x", tracks)
+		}
+		for _, tile := range treetest.WithClass(v.main, "control-tile") {
+			box := boundsOf(tile)
+			for _, body := range treetest.WithClass(tile, "control-tile-body") {
+				b := boundsOf(body)
+				if b.Y-box.Y > 1 || box.Y+box.H-(b.Y+b.H) > 1 || box.X+box.W-(b.X+b.W) > 1 {
+					t.Errorf("a tile %+v holds its body at %+v, short of its edges", box, b)
+				}
+			}
+			for _, circle := range treetest.WithClass(tile, "control-tile-icon") {
+				c, icon := boundsOf(circle), boundsOf(treetest.All[*widget.Icon](circle)[0])
+				if abs(midX(c)-midX(icon)) > 1 || abs(midY(c)-midY(icon)) > 1 {
+					t.Errorf("a tile's glyph %+v sits off the middle of its circle %+v", icon, c)
+				}
+			}
+		}
+		return true
 	})
 }
