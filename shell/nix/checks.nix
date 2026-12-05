@@ -106,6 +106,38 @@
               '') activated}
               touch $out
             '';
+          # The package installs the completions its binary generates where
+          # bash, zsh and fish look for them, and a binary without a
+          # completions command fails the build instead of installing nothing.
+          lys-shell-completions =
+            let
+              installed = {
+                bash = "share/bash-completion/completions/lys-shell";
+                zsh = "share/zsh/site-functions/_lys-shell";
+                fish = "share/fish/vendor_completions.d/lys-shell.fish";
+              };
+              withoutCompletions = pkgs.testers.testBuildFailure (
+                pkgs.runCommand "lys-lock-completions" { nativeBuildInputs = [ pkgs.installShellFiles ]; } ''
+                  mkdir -p $out/bin
+                  ln -s ${pkg}/bin/lys-lock $out/bin/lys-lock
+                  ${lysGo.installCompletions [ "lys-lock" ]}
+                ''
+              );
+            in
+            pkgs.runCommand "lys-shell-completions" { } ''
+              ${lib.concatStrings (
+                lib.mapAttrsToList (shell: file: ''
+                  [ -s ${pkg}/${file} ] || { echo "the package lacks a non-empty ${file}" >&2; exit 1; }
+                  cmp ${pkg}/${file} <(${pkg}/bin/lys-shell completions ${shell}) || { echo "${file} is not what lys-shell completions ${shell} prints" >&2; exit 1; }
+                '') installed
+              )}
+              head -n1 ${pkg}/${installed.zsh} | grep -qx '#compdef lys-shell' || { echo "${installed.zsh} declares no #compdef lys-shell" >&2; exit 1; }
+              if find ${pkg}/share/bash-completion ${pkg}/share/zsh ${pkg}/share/fish -name '*lys-lock*' | grep .; then
+                echo "the package installs completions for lys-lock, which has no completions command" >&2; exit 1
+              fi
+              grep -q "unexpected argument 'completions'" ${withoutCompletions}/testBuildFailure.log || { echo "installing the completions of lys-lock failed for another reason:" >&2; cat ${withoutCompletions}/testBuildFailure.log >&2; exit 1; }
+              touch $out
+            '';
           lys-shell-wrapper-vulkan = pkgs.runCommand "lys-shell-wrapper-vulkan" { } ''
             for bin in ${lib.concatMapStringsSep " " (b: "${pkg}/bin/${b}") pkg.wrapped}; do
               grep -q "${lib.getLib pkgs.vulkan-loader}/lib" "$bin" || { echo "$bin lacks the Vulkan loader on its library path" >&2; exit 1; }

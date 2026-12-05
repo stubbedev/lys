@@ -39,6 +39,8 @@ lysGo.build {
 
   goPackages = [ "desktop/cmd/install-icons" ];
 
+  completions = [ "lys-shell" ];
+
   resources = [ "shell/resources" ];
 
   ldflags = [

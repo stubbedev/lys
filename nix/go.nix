@@ -244,6 +244,17 @@ in {
       inherit (goEnv) env;
       modulePackages = moduleImports;
     };
+    installCompletions = lib.concatMapStrings (bin: ''
+      completions="$(mktemp -d)"
+      for shell in bash zsh fish; do
+        "$out/bin/${bin}" completions "$shell" > "$completions/$shell"
+      done
+      installShellCompletion \
+        --bash --name ${bin} "$completions/bash" \
+        --zsh --name _${bin} "$completions/zsh" \
+        --fish --name ${bin}.fish "$completions/fish"
+      rm -r "$completions"
+    '');
   in {
     packages.dist-go = distGo;
     _module.args = {
@@ -253,7 +264,10 @@ in {
       };
       lysGo = {
         inherit src componentsImporting;
-        build = args:
+        inherit installCompletions;
+        build = args: let
+          completions = lib.optionals (pkgs.stdenv.buildPlatform.canExecute pkgs.stdenv.hostPlatform) (args.completions or []);
+        in
           if args ? postConfigure
           then throw "lysGo: ${args.pname} sets postConfigure, which lysGo.build uses to seed the Go build cache"
           else
@@ -284,7 +298,11 @@ in {
                 goTests = [];
                 resources = [];
               }
-              // args
+              // lib.removeAttrs args ["completions"]
+              // lib.optionalAttrs (completions != []) {
+                nativeBuildInputs = (args.nativeBuildInputs or []) ++ [pkgs.installShellFiles];
+                postInstall = (args.postInstall or "") + installCompletions completions;
+              }
               // {
                 src = source {
                   inherit built;
