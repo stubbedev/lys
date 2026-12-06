@@ -199,7 +199,7 @@ func (c Config) validate() error {
 // rule as the initial size applies and is enforced locally; the size
 // is double-buffered on the wire, so it lands with the next commit.
 func (s *Surface) SetSize(width, height uint32) (Sent, error) {
-	return s.change(func(c *Config) { c.Width, c.Height = width, height }, "set_size",
+	return s.change(func(c Config) Config { c.Width, c.Height = width, height; return c }, "set_size",
 		func() error { return s.Layer.SetSize(width, height) })
 }
 
@@ -208,7 +208,7 @@ func (s *Surface) SetSize(width, height uint32) (Sent, error) {
 // top edge to the bottom. The auto-axis rule is checked against the
 // current size; the change lands with the next commit.
 func (s *Surface) SetAnchor(a Anchor) (Sent, error) {
-	return s.change(func(c *Config) { c.Anchor = a }, "set_anchor",
+	return s.change(func(c Config) Config { c.Anchor = a; return c }, "set_anchor",
 		func() error { return s.Layer.SetAnchor(uint32(a)) })
 }
 
@@ -217,7 +217,7 @@ func (s *Surface) SetAnchor(a Anchor) (Sent, error) {
 // one of its anchors, which SetAnchor and SetSize alone would each
 // refuse. Both requests land with the next commit.
 func (s *Surface) Reshape(a Anchor, width, height uint32) (Sent, error) {
-	return s.change(func(c *Config) { c.Anchor, c.Width, c.Height = a, width, height }, "reshape",
+	return s.change(func(c Config) Config { c.Anchor, c.Width, c.Height = a, width, height; return c }, "reshape",
 		func() error {
 			if err := s.Layer.SetSize(width, height); err != nil {
 				return err
@@ -228,14 +228,14 @@ func (s *Surface) Reshape(a Anchor, width, height uint32) (Sent, error) {
 
 // SetMargin changes the distances from the anchored edges.
 func (s *Surface) SetMargin(m Margins) (Sent, error) {
-	return s.change(func(c *Config) { c.Margin = m }, "set_margin",
+	return s.change(func(c Config) Config { c.Margin = m; return c }, "set_margin",
 		func() error { return s.Layer.SetMargin(m.Top, m.Right, m.Bottom, m.Left) })
 }
 
 // SetExclusiveZone changes the reserved space along the anchored edge
 // (a bar auto-hiding gives its zone back).
 func (s *Surface) SetExclusiveZone(zone int32) (Sent, error) {
-	return s.change(func(c *Config) { c.ExclusiveZone = zone }, "set_exclusive_zone",
+	return s.change(func(c Config) Config { c.ExclusiveZone = zone; return c }, "set_exclusive_zone",
 		func() error { return s.Layer.SetExclusiveZone(zone) })
 }
 
@@ -244,7 +244,7 @@ func (s *Surface) SetLayer(l Layer) (Sent, error) {
 	if max(s.cfg.shellVersion, 1) < versionSetLayer {
 		return false, fmt.Errorf("%w: set_layer needs v%d", ErrShellTooOld, versionSetLayer)
 	}
-	return s.change(func(c *Config) { c.Layer = l }, "set_layer",
+	return s.change(func(c Config) Config { c.Layer = l; return c }, "set_layer",
 		func() error { return s.Layer.SetLayer(uint32(l)) })
 }
 
@@ -257,9 +257,8 @@ type Sent bool
 // config, refuse on a closed surface, skip a change to the current
 // state, send, record. The properties are double-buffered, so they
 // land with the next commit.
-func (s *Surface) change(edit func(*Config), request string, send func() error) (Sent, error) {
-	next := s.cfg
-	edit(&next)
+func (s *Surface) change(edit func(Config) Config, request string, send func() error) (Sent, error) {
+	next := edit(s.cfg)
 	if err := next.validate(); err != nil {
 		return false, err
 	}

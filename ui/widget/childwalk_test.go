@@ -1,9 +1,15 @@
 package widget
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // TestChildWalkMatchesChildren pins the contract the frame's damage
@@ -59,10 +65,16 @@ func TestChildWalkMatchesChildren(t *testing.T) {
 		SizeWithin(list, Size{W: 100, H: 60})
 		list.Arrange(render.Rect{W: 100, H: 60})
 
+		listBox := NewListBox()
+		listBox.Append(label("lb1"))
+		listBox.Append(label("lb2"))
+
 		return []Widget{
 			box, stack, overlay, grid, notebook, paned,
 			expanded, closed, scrolled, empty,
 			cal, chooser, elevation, list, list.Children()[0],
+			NewCenterBox(label("c1"), nil, label("c3")), NewProgressRing(0.5),
+			NewSwipeDismiss(label("s")), listBox, listBox.Children()[0],
 		}
 	}
 
@@ -93,4 +105,64 @@ func TestChildWalkMatchesChildren(t *testing.T) {
 	ws[7].(*Expander).SetOpen(true)
 	ws[2].(*Overlay).Append(label("o3"))
 	check("after flips", ws)
+}
+
+func TestEveryContainerAppendsItsChildren(t *testing.T) {
+	sources, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	methods := map[string]map[string]bool{}
+	for _, src := range sources {
+		if strings.HasSuffix(src, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, src, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range f.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Recv == nil {
+				continue
+			}
+			recv := fn.Recv.List[0].Type
+			if star, ok := recv.(*ast.StarExpr); ok {
+				recv = star.X
+			}
+			if index, ok := recv.(*ast.IndexExpr); ok {
+				recv = index.X
+			}
+			name := recv.(*ast.Ident).Name
+			if methods[name] == nil {
+				methods[name] = map[string]bool{}
+			}
+			methods[name][fn.Name.Name] = true
+		}
+	}
+	containers := 0
+	for typ, ms := range methods {
+		if !ms["Children"] {
+			continue
+		}
+		containers++
+		if !ms["appendChildren"] {
+			t.Errorf("%s has Children but no appendChildren: every walk over it allocates", typ)
+		}
+	}
+	if containers < 30 {
+		t.Fatalf("found %d containers, want the package's 30 and more", containers)
+	}
+}
+
+func TestTheInputRegionWalkOverACenterBoxAllocatesNothing(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	face := entryFace(t)
+	label := func(s string) *Label { return NewLabel(face, 12, s, Current().Text) }
+	root := NewCenterBox(label("a"), label("b"), label("c"))
+	InputRegionOf(root)
+	if n := testbuild.Mallocs(func() { InputRegionOf(root) }); n != 0 {
+		t.Errorf("InputRegionOf over a CenterBox allocated %d objects, want none", n)
+	}
 }

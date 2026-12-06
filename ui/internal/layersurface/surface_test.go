@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 )
@@ -331,6 +332,18 @@ func TestAnUnchangedPropertySendsNothing(t *testing.T) {
 	} {
 		if sent, err := set(); err != nil || sent {
 			t.Errorf("unchanged %s: sent %v, err %v; want nothing sent", name, sent, err)
+		}
+	}
+
+	if testbuild.AllocBudgetsHold {
+		for name, set := range map[string]func() (Sent, error){
+			"size":   func() (Sent, error) { return idle.SetSize(cfg.Width, cfg.Height) },
+			"anchor": func() (Sent, error) { return idle.SetAnchor(cfg.Anchor) },
+			"margin": func() (Sent, error) { return idle.SetMargin(cfg.Margin) },
+		} {
+			if n := testbuild.Mallocs(func() { _, _ = set() }); n != 0 {
+				t.Errorf("an unchanged %s allocated %d objects, want none", name, n)
+			}
 		}
 	}
 

@@ -102,7 +102,9 @@ func (r *ProgressRing) SetChild(w Widget) {
 func (r *ProgressRing) Child() Widget { return r.child }
 
 // Children returns the centered widget.
-func (r *ProgressRing) Children() []Widget { return nonNil(r.child) }
+func (r *ProgressRing) Children() []Widget { return r.appendChildren(nil) }
+
+func (r *ProgressRing) appendChildren(buf []Widget) []Widget { return appendNonNil(buf, r.child) }
 
 // diameter is the ring's side: the larger of min-width and min-height,
 // progressRingSize when neither is set.

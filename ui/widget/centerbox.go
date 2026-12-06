@@ -20,7 +20,7 @@ type CenterBox struct {
 // NewCenterBox returns a three-slot row; any slot may be nil.
 func NewCenterBox(start, center, end Widget) *CenterBox {
 	b := &CenterBox{start: start, center: center, end: end}
-	setParents(b, nonNil(start, center, end)...)
+	setParents(b, appendNonNil(nil, start, center, end)...)
 	return b
 }
 
@@ -36,18 +36,21 @@ func (b *CenterBox) SetOrientation(a Axis) {
 // Orientation is the axis the slots run along.
 func (b *CenterBox) Orientation() Axis { return b.axis }
 
-func nonNil(ws ...Widget) []Widget {
-	out := make([]Widget, 0, len(ws))
+func appendNonNil(buf []Widget, ws ...Widget) []Widget {
 	for _, w := range ws {
 		if w != nil {
-			out = append(out, w)
+			buf = append(buf, w)
 		}
 	}
-	return out
+	return buf
 }
 
 // Children exposes the slots in start, center, end order.
-func (b *CenterBox) Children() []Widget { return nonNil(b.start, b.center, b.end) }
+func (b *CenterBox) Children() []Widget { return b.appendChildren(nil) }
+
+func (b *CenterBox) appendChildren(buf []Widget) []Widget {
+	return appendNonNil(buf, b.start, b.center, b.end)
+}
 
 // along is s's extent on the box's axis, across the extent on the
 // other.

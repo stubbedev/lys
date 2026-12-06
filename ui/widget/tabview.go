@@ -332,11 +332,13 @@ func (v *TabView) notify() {
 }
 
 // Children exposes the visible page for traversal.
-func (v *TabView) Children() []Widget {
+func (v *TabView) Children() []Widget { return v.appendChildren(nil) }
+
+func (v *TabView) appendChildren(buf []Widget) []Widget {
 	if v.selected == nil {
-		return nil
+		return buf
 	}
-	return []Widget{v.selected.child}
+	return append(buf, v.selected.child)
 }
 
 func (v *TabView) appendStyleKids(buf []Widget) []Widget {

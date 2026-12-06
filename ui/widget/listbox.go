@@ -174,15 +174,16 @@ func (l *ListBox) RowAt(i int) *ListBoxRow {
 // Children returns the rows in order, then the placeholder: what tree
 // walks (the restyle pass, focus traversal, the accessibility bridge)
 // descend into, as for every container.
-func (l *ListBox) Children() []Widget {
-	out := make([]Widget, 0, len(l.rows)+1)
+func (l *ListBox) Children() []Widget { return l.appendChildren(make([]Widget, 0, len(l.rows)+1)) }
+
+func (l *ListBox) appendChildren(buf []Widget) []Widget {
 	for _, r := range l.rows {
-		out = append(out, r)
+		buf = append(buf, r)
 	}
 	if l.ph != nil {
-		out = append(out, l.ph)
+		buf = append(buf, l.ph)
 	}
-	return out
+	return buf
 }
 
 // Rows returns every row widget in order.
@@ -634,11 +635,13 @@ func (r *ListBoxRow) KeyAction(a KeyAction, mods Mods) { r.box.KeyAction(a, mods
 func (r *ListBoxRow) SelectAll() { r.box.SelectAll() }
 
 // Children returns the header (if any) and the child widget.
-func (r *ListBoxRow) Children() []Widget {
+func (r *ListBoxRow) Children() []Widget { return r.appendChildren(nil) }
+
+func (r *ListBoxRow) appendChildren(buf []Widget) []Widget {
 	if r.header == nil {
-		return []Widget{r.child}
+		return append(buf, r.child)
 	}
-	return []Widget{r.header, r.child}
+	return append(buf, r.header, r.child)
 }
 
 // CursorName asks for no shape of its own: only part of it is clickable.

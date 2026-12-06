@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 
@@ -305,5 +306,26 @@ func TestAMovedGutterPaintsTheBandAfterConfigure(t *testing.T) {
 		if 2*painted > whole {
 			t.Errorf("body %d: the frame after the configure painted %d px, want at most half the %d of a whole repaint", bodyH, painted, whole)
 		}
+	}
+}
+
+func TestAnUndamagedDrawOfACenterBoxLayerAllocatesNothing(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	area := func() *widget.DrawingArea {
+		a := widget.NewDrawingArea(60, 30)
+		a.OnDraw = func(cv *render.Canvas, r render.Rect) { cv.FillRect(r, 0xff2060d0) }
+		return a
+	}
+	root := widget.NewCenterBox(area(), area(), area())
+	ph := newPaintHarness(root, 200, 30)
+	ls := socketLayer(t, 200, 30)
+	ph.wnd.layer = &LayerWindow{
+		app: &Application{sess: &wlsession.Session{}},
+		ls:  ls,
+		fit: fitAxes{h: true},
+	}
+	ph.warm(nil, 4)
+	if n := testing.AllocsPerRun(50, func() { ph.frame() }); n != 0 {
+		t.Errorf("an undamaged draw of a CenterBox layer allocated %v objects, want none", n)
 	}
 }

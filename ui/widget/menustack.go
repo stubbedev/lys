@@ -140,7 +140,9 @@ func (s *MenuStack) Paint(cv *render.Canvas) { PaintChild(cv, s.Top()) }
 
 // Children exposes the visible level to the tree walks (damage,
 // accessibility).
-func (s *MenuStack) Children() []Widget { return []Widget{s.Top()} }
+func (s *MenuStack) Children() []Widget { return s.appendChildren(nil) }
+
+func (s *MenuStack) appendChildren(buf []Widget) []Widget { return append(buf, s.Top()) }
 
 // Role implements Roleer.
 func (s *MenuStack) Role() Role { return RoleMenu }
