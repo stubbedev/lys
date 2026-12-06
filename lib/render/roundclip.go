@@ -17,8 +17,8 @@ type RoundedClip struct{ Box, Radii [4]float32 }
 func (rc RoundedClip) Active() bool { return rc.Box[2] > rc.Box[0] && rc.Box[3] > rc.Box[1] }
 
 // cov is the coverage byte rc gives the device pixel (x, y).
-func (rc RoundedClip) cov(x, y int) uint32 {
-	return cov255(coverage(sdBoxF(float32(x)+0.5, float32(y)+0.5, rc.Box, rc.Radii)))
+func (rc RoundedClip) cov(x, y int) uint8 {
+	return CoverageByte(EdgeCoverage(BoxDistance(float32(x)+0.5, float32(y)+0.5, rc.Box, rc.Radii)))
 }
 
 // cells splits rc's box into a three by three grid, row by row: the
@@ -129,7 +129,7 @@ func (c *Canvas) roundedCorner(round RoundedClip, q Rect, draw func()) {
 				continue
 			}
 			if cov != 255 {
-				src = coverageScale(src, cov)
+				src = src.Scale(cov)
 			}
 			c.set(x, y, src.overClamped(c.get(x, y)))
 		}

@@ -18,7 +18,7 @@ func refPaintGradient(c *Canvas, r Rect, radii Corners, g Gradient) {
 	for y := sp.Y; y < sp.Y+sp.H; y++ {
 		for x := sp.X; x < sp.X+sp.W; x++ {
 			px, py := float32(x)+0.5, float32(y)+0.5
-			cov := coverage(sdBoxF(px, py, b32, rc32))
+			cov := EdgeCoverage(BoxDistance(px, py, b32, rc32))
 			if cov <= 0 {
 				continue
 			}
@@ -33,7 +33,7 @@ func refRoundedMask(l *Layer, r Rect, radii Corners, region Rect) {
 	for y := region.Y; y < region.Y+region.H; y++ {
 		py := float32(y) + 0.5
 		for x := region.X; x < region.X+region.W; x++ {
-			cov := cov255(coverage(sdBoxF(float32(x)+0.5, py, b, rc)))
+			cov := CoverageByte(EdgeCoverage(BoxDistance(float32(x)+0.5, py, b, rc)))
 			if cov == 255 {
 				continue
 			}
@@ -41,7 +41,7 @@ func refRoundedMask(l *Layer, r Rect, radii Corners, region Rect) {
 				l.cv.set(x, y, 0)
 				continue
 			}
-			l.cv.set(x, y, coverageScale(l.cv.get(x, y), cov))
+			l.cv.set(x, y, l.cv.get(x, y).Scale(cov))
 		}
 	}
 }
@@ -118,7 +118,7 @@ func TestSolidSpanStaysInsideTheFullCoverage(t *testing.T) {
 		solid := solidSpan(b, rc, sp)
 		for y := solid.Y; y < solid.Y+solid.H; y++ {
 			for x := solid.X; x < solid.X+solid.W; x++ {
-				if cov := coverage(sdBoxF(float32(x)+0.5, float32(y)+0.5, b, rc)); cov != 1 {
+				if cov := EdgeCoverage(BoxDistance(float32(x)+0.5, float32(y)+0.5, b, rc)); cov != 1 {
 					t.Fatalf("case %d %+v: (%d,%d) in the solid span %+v has coverage %v", i, bc, x, y, solid, cov)
 				}
 			}

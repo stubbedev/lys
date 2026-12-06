@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #include "prim.glsl"
+#include "sdf.glsl"
 
 // The kinds, gpu/prim.go's.
 const uint kindRect = 0u;
@@ -72,6 +73,10 @@ uvec4 texel2(ivec2 at) {
 
 // masked is render's layer masking: full coverage keeps the pixel, none
 // clears it, the rest scales it.
+uvec4 coverageScale(uvec4 c, uint cov) {
+    return (c * cov + 127u) / 255u;
+}
+
 uvec4 masked(uvec4 c, uint cov) {
     if (cov == 255u) {
         return c;
@@ -79,11 +84,7 @@ uvec4 masked(uvec4 c, uint cov) {
     if (cov == 0u) {
         return uvec4(0u);
     }
-    return c * cov / 255u;
-}
-
-uvec4 coverageScale(uvec4 c, uint cov) {
-    return c * cov / 255u;
+    return coverageScale(c, cov);
 }
 
 uvec4 brighten(uvec4 c, float f) {
@@ -98,42 +99,12 @@ uvec4 shade(uvec4 c, uint alpha, float bright, bool noBright) {
         c = brighten(c, bright);
     }
     if (alpha != 255u) {
-        c = (c * alpha + 127u) / 255u;
+        c = coverageScale(c, alpha);
     }
     return c;
 }
 
-float coverage(float d) {
-    precise float c = clamp(0.5 - d, 0.0, 1.0);
-    return c;
-}
-
-// sdBox, sdRoundRect and borderSide are render's sdBoxF, sdRoundRect
-// and borderSide, step for step in float32.
-float sdBox(vec2 p, vec4 b, vec4 rc) {
-    bool left = p.x < (b.x + b.z) * 0.5;
-    bool top = p.y < (b.y + b.w) * 0.5;
-    precise float ex = left ? p.x - b.x : b.z - p.x;
-    precise float ey = top ? p.y - b.y : b.w - p.y;
-    float rad = left ? (top ? rc.x : rc.w) : (top ? rc.y : rc.z);
-    precise float qx = rad - ex;
-    precise float qy = rad - ey;
-    precise float mx = max(qx, 0.0);
-    precise float my = max(qy, 0.0);
-    precise float d = sqrt(mx * mx + my * my) + min(max(qx, qy), 0.0) - rad;
-    return d;
-}
-
-float sdRoundRect(vec2 p, vec4 r, float radius) {
-    precise vec2 c = (r.xy + r.zw) * 0.5;
-    precise vec2 h = (r.zw - r.xy) * 0.5 - radius;
-    precise vec2 q = abs(p - c) - h;
-    precise float mx = max(q.x, 0.0);
-    precise float my = max(q.y, 0.0);
-    precise float d = sqrt(mx * mx + my * my) + min(max(q.x, q.y), 0.0) - radius;
-    return d;
-}
-
+// borderSide is render's borderSide, step for step in float32.
 uint borderSide(vec2 p, vec4 b, vec4 inv) {
     float d[4] = float[4](p.y - b.y, b.z - p.x, b.w - p.y, p.x - b.x);
     float iv[4] = float[4](inv.x, inv.y, inv.z, inv.w);
@@ -535,13 +506,13 @@ uvec4 lerp256(uvec4 a, uvec4 b, uint t) {
 // refractAt is render.RefractPlan.At: how far the pixel at px samples
 // off itself in 1/256 pixels, and whether it bends.
 bool refractAt(Prim p, vec2 px, out ivec2 off) {
-    precise float d = sdBox(px, p.box, p.radii);
+    precise float d = boxDistance(px, p.box, p.radii);
     precise float k = 1.0 + d * p.m0.x;
     if (d > 0.0 || k <= 0.0) {
         return false;
     }
-    precise float nx = sdBox(px + vec2(0.5, 0.0), p.box, p.radii) - sdBox(px - vec2(0.5, 0.0), p.box, p.radii);
-    precise float ny = sdBox(px + vec2(0.0, 0.5), p.box, p.radii) - sdBox(px - vec2(0.0, 0.5), p.box, p.radii);
+    precise float nx = boxDistance(px + vec2(0.5, 0.0), p.box, p.radii) - boxDistance(px - vec2(0.5, 0.0), p.box, p.radii);
+    precise float ny = boxDistance(px + vec2(0.0, 0.5), p.box, p.radii) - boxDistance(px - vec2(0.0, 0.5), p.box, p.radii);
     precise float norm = sqrt(nx * nx + ny * ny);
     if (norm == 0.0) {
         return false;
@@ -611,10 +582,10 @@ void main() {
         c = unpack(p.cols.x);
         break;
     case kindRRect:
-        c = covered(unpack(p.cols.x), coverage(sdBox(px, p.box, p.radii)));
+        c = covered(unpack(p.cols.x), edgeCoverage(boxDistance(px, p.box, p.radii)));
         break;
     case kindRounded: {
-        float cov = 0.5 - sdRoundRect(px, p.box, p.radii.x);
+        float cov = 0.5 - roundRectDistance(px, p.box, p.radii.x);
         if (cov < 0.0) {
             discard;
         }
@@ -622,9 +593,9 @@ void main() {
         break;
     }
     case kindBorder: {
-        float cov = coverage(sdBox(px, p.box, p.radii));
+        float cov = edgeCoverage(boxDistance(px, p.box, p.radii));
         if (cov > 0.0 && p.inner.z > p.inner.x && p.inner.w > p.inner.y) {
-            cov = min(cov, 1.0 - coverage(sdBox(px, p.inner, p.iradii)));
+            cov = min(cov, 1.0 - edgeCoverage(boxDistance(px, p.inner, p.iradii)));
         }
         if (cov <= 0.0) {
             discard;
@@ -669,7 +640,7 @@ void main() {
         break;
     }
     case kindGradient:
-        c = covered(sampleStops(p, gradientAt(p, px)), coverage(sdBox(px, p.box, p.radii)));
+        c = covered(sampleStops(p, gradientAt(p, px)), edgeCoverage(boxDistance(px, p.box, p.radii)));
         break;
     case kindLine: {
         // render.LineGeometry.Coverage, in its order.
@@ -697,12 +668,12 @@ void main() {
             precise vec2 b = px - p.inner.zw;
             d = min(sqrt(a.x * a.x + a.y * a.y), sqrt(b.x * b.x + b.y * b.y)) - p.box.w;
         }
-        c = covered(unpack(p.cols.x), coverage(d));
+        c = covered(unpack(p.cols.x), edgeCoverage(d));
         break;
     }
     case kindCover: {
         // render.CoverGeometry.At, in its order.
-        precise float cov = min(1.0, 0.5 - sdRoundRect(px, p.box, p.radii.x));
+        precise float cov = min(1.0, 0.5 - roundRectDistance(px, p.box, p.radii.x));
         if (cov <= 0.0) {
             discard;
         }
@@ -784,7 +755,7 @@ void main() {
         uint cov = m.x;
         if (p.cols.x != 0u) {
             uvec3 st = m.x == 0u ? uvec3(0u) : (m.yzw * 255u + m.x / 2u) / max(m.x, 1u);
-            cov = (st.x * 77u + st.y * 151u + st.z * 28u) / 256u * m.x / 255u;
+            cov = ((st.x * 77u + st.y * 151u + st.z * 28u) / 256u * m.x + 127u) / 255u;
         }
         c = masked(texel(at), cov);
         break;
@@ -802,12 +773,12 @@ void main() {
         break;
     }
     case kindRRectMask:
-        c = masked(texel(ivec2(floor(px))), cov255(coverage(sdBox(px, p.box, p.radii))));
+        c = masked(texel(ivec2(floor(px))), cov255(edgeCoverage(boxDistance(px, p.box, p.radii))));
         break;
     case kindTextureRRect:
         // a kindTexture draw of a layer through the rounded-rect mask
         // held over it: kindRRectMask's texel, then kindTexture's.
-        c = masked(texel(ivec2(px - p.inner.xy)), cov255(coverage(sdBox(px, p.box, p.radii))));
+        c = masked(texel(ivec2(px - p.inner.xy)), cov255(edgeCoverage(boxDistance(px, p.box, p.radii))));
         if (c == uvec4(0u)) {
             discard;
         }
@@ -874,7 +845,7 @@ void main() {
         // lightens or darkens, by the strength and the box's coverage.
         uint n = grainNoise(ivec2(floor(px)) - ivec2(p.cols.yz));
         uint amt = n < 128u ? 127u - n : n - 128u;
-        uint a = amt * 2u * p.cols.x / 255u * cov255(coverage(sdBox(px, p.box, p.radii))) / 255u;
+        uint a = amt * 2u * p.cols.x / 255u * cov255(edgeCoverage(boxDistance(px, p.box, p.radii))) / 255u;
         if (a == 0u) {
             discard;
         }
@@ -888,7 +859,7 @@ void main() {
         if (!tileAt(p, px, uv)) {
             discard;
         }
-        float cov = coverage(sdBox(px, p.box, p.radii));
+        float cov = edgeCoverage(boxDistance(px, p.box, p.radii));
         if (cov <= 0.0) {
             discard;
         }
@@ -905,7 +876,7 @@ void main() {
         if (!tileAt(p, px, uv)) {
             discard;
         }
-        float cov = coverage(sdBox(px, p.box, p.radii));
+        float cov = edgeCoverage(boxDistance(px, p.box, p.radii));
         if (cov <= 0.0) {
             discard;
         }
@@ -992,7 +963,7 @@ void main() {
     }
     if (frame.round.z > frame.round.x && frame.round.w > frame.round.y) {
         // render's rounded clip: the source scaled by the box's coverage.
-        uint cov = cov255(coverage(sdBox(px, frame.round, frame.radii)));
+        uint cov = cov255(edgeCoverage(boxDistance(px, frame.round, frame.radii)));
         if (cov == 0u) {
             discard;
         }

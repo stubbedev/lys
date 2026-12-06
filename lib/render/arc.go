@@ -80,7 +80,7 @@ func (g ArcGeometry) Coverage(x, y int) float32 {
 	} else {
 		d = min(lengthF(px-g.SX, py-g.SY), lengthF(px-g.EX, py-g.EY)) - g.Half
 	}
-	return coverage(d)
+	return EdgeCoverage(d)
 }
 
 // arcSpan is the device rect Arc visits: the stroked circle's box and

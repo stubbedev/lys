@@ -1,6 +1,10 @@
 package render
 
-import "math"
+import (
+	"math"
+
+	"github.com/stubbedev/lys/lib/unorm"
+)
 
 // Color is a premultiplied ARGB8888 pixel value, laid out as 0xAARRGGBB.
 // Premultiplied is the native format of both the wl_shm buffers and Go's
@@ -13,14 +17,9 @@ func RGB(r, g, b uint8) Color {
 }
 
 // RGBA builds a color from non-premultiplied components and premultiplies
-// them.
+// them through [Straight.Premultiply].
 func RGBA(r, g, b, a uint8) Color {
-	rr, gg, bb := uint32(r), uint32(g), uint32(b)
-	aa := uint32(a)
-	rr = rr * aa / 255
-	gg = gg * aa / 255
-	bb = bb * aa / 255
-	return Color(aa<<24 | rr<<16 | gg<<8 | bb)
+	return Straight{R: r, G: g, B: b, A: a}.Premultiply()
 }
 
 // Straight is a color in straight alpha, as configuration and CSS write
@@ -29,10 +28,20 @@ type Straight struct {
 	R, G, B, A uint8
 }
 
-// Premultiply scales each channel by alpha, rounding to nearest.
+func straightOf(c [4]byte) Straight {
+	return Straight{R: c[0], G: c[1], B: c[2], A: c[3]}
+}
+
+// Premultiply scales each channel by alpha through [unorm.Mul].
 func (s Straight) Premultiply() Color {
-	k := func(v uint8) uint32 { return (uint32(v)*uint32(s.A) + 127) / 255 }
-	return Color(uint32(s.A)<<24 | k(s.R)<<16 | k(s.G)<<8 | k(s.B))
+	return Color(uint32(s.A)<<24 | uint32(unorm.Mul(s.R, s.A))<<16 | uint32(unorm.Mul(s.G, s.A))<<8 | uint32(unorm.Mul(s.B, s.A)))
+}
+
+// Scale is the color with every channel multiplied by k through
+// [unorm.Mul], four lanes at once: an alpha or a coverage applied to a
+// premultiplied color, which stays premultiplied.
+func (c Color) Scale(k uint8) Color {
+	return gather(div255Lanes(c.spread()*uint64(k) + lanesHalf))
 }
 
 // Unit returns the channels in R, G, B, A order, each over 255.

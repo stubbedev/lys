@@ -145,7 +145,7 @@ func (c *Canvas) paintTiles(g TileGeometry, sample func(u, v float32) Color) {
 			if !ok {
 				continue
 			}
-			if cov := coverage(sdBoxF(px, py, g.Box, g.Radii)); cov > 0 {
+			if cov := EdgeCoverage(BoxDistance(px, py, g.Box, g.Radii)); cov > 0 {
 				blendCovF(c, x, y, sample(u, v), cov)
 			}
 		}

@@ -5,6 +5,8 @@ import (
 	"slices"
 	"unique"
 
+	gtext "github.com/stubbedev/lys/lib/render"
+
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/region"
 	"github.com/stubbedev/lys/wm/internal/render"
@@ -166,7 +168,7 @@ func (cp *carryPlan) addUnsafe(ops []drawOp, partner []int, others []drawOp, shi
 func (cp *carryPlan) addVisible(r image.Rectangle, shift image.Point, except image.Rectangle) {
 	cp.visible = cp.occ.Visible(r, cp.visible[:0])
 	for _, v := range cp.visible {
-		cp.next = region.Minus(v.Add(shift), except, cp.next[:0])
+		cp.next = gtext.AppendSubtracted(cp.next[:0], v.Add(shift), except)
 		for _, n := range cp.next {
 			cp.unsafeAdd(n)
 		}
@@ -195,7 +197,7 @@ func (cp *carryPlan) settle() {
 	for _, u := range cp.unsafe {
 		cp.next = cp.next[:0]
 		for _, p := range cp.pieces {
-			cp.next = region.Minus(p, u, cp.next)
+			cp.next = gtext.AppendSubtracted(cp.next, p, u)
 		}
 		cp.pieces, cp.next = cp.next, cp.pieces
 		if len(cp.pieces) > maxCarryPieces {

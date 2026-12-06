@@ -4,6 +4,8 @@ package region
 import (
 	"image"
 	"slices"
+
+	lrender "github.com/stubbedev/lys/lib/render"
 )
 
 type Region struct {
@@ -50,7 +52,7 @@ func (g Region) Contains(p image.Point) bool {
 }
 
 func (g Region) Area() int {
-	return area(g.rects)
+	return Area(g.rects)
 }
 
 func (g Region) Covers(r image.Rectangle) bool {
@@ -70,7 +72,7 @@ func covers(rects []image.Rectangle, r image.Rectangle) bool {
 	return got == want
 }
 
-func area(rects []image.Rectangle) int {
+func Area(rects []image.Rectangle) int {
 	n := 0
 	for _, r := range rects {
 		n += r.Dx() * r.Dy()
@@ -96,7 +98,7 @@ func appendUncovered(rects []image.Rectangle, r image.Rectangle, pieces, scratch
 	for _, existing := range rects {
 		*scratch = (*scratch)[:0]
 		for _, p := range *pieces {
-			*scratch = Minus(p, existing, *scratch)
+			*scratch = lrender.AppendSubtracted(*scratch, p, existing)
 		}
 		*pieces, *scratch = *scratch, *pieces
 		if len(*pieces) == 0 {
@@ -104,24 +106,6 @@ func appendUncovered(rects []image.Rectangle, r image.Rectangle, pieces, scratch
 		}
 	}
 	return append(rects, *pieces...)
-}
-
-func Minus(a, b image.Rectangle, out []image.Rectangle) []image.Rectangle {
-	cut := a.Intersect(b)
-	if cut.Empty() {
-		return append(out, a)
-	}
-	for _, piece := range []image.Rectangle{
-		{Min: a.Min, Max: image.Pt(a.Max.X, cut.Min.Y)},
-		{Min: image.Pt(a.Min.X, cut.Max.Y), Max: a.Max},
-		{Min: image.Pt(a.Min.X, cut.Min.Y), Max: image.Pt(cut.Min.X, cut.Max.Y)},
-		{Min: image.Pt(cut.Max.X, cut.Min.Y), Max: image.Pt(a.Max.X, cut.Max.Y)},
-	} {
-		if !piece.Empty() {
-			out = append(out, piece)
-		}
-	}
-	return out
 }
 
 func (g Region) Add(r image.Rectangle) Region {
@@ -136,7 +120,7 @@ func (g Region) Subtract(r image.Rectangle) Region {
 	}
 	var out []image.Rectangle
 	for _, existing := range g.rects {
-		out = Minus(existing, r, out)
+		out = lrender.AppendSubtracted(out, existing, r)
 	}
 	return Region{rects: out}
 }

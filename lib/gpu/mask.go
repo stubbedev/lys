@@ -1,23 +1,14 @@
 package gpu
 
 import (
-	_ "embed" // the mask's GLSL below
 	"fmt"
 	"image"
 	"image/color"
 	"math"
 
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
-
-// MaskGLSL is the GLSL of Mask.Coverage, maskCoverage, of GradientAt's
-// texture coordinate, gradientUV, and, when SAMPLE names the sampling
-// function (texture or texture2D), of KawaseAt's kawaseDown and
-// kawaseUp, valid as GLSL 4.50 and as GLSL ES 1.00, for renderers
-// outside this package to share.
-//
-//go:embed shaders/mask.glsl
-var MaskGLSL string
 
 // RoundRect is a rectangle in target pixels whose corners are rounded
 // by Radius, clamped to half its shorter side.
@@ -61,22 +52,12 @@ func (m Mask) Check() error {
 }
 
 func roundRectDistance(px, py float32, r image.Rectangle, radius float32) float32 {
-	hx, hy := float32(float32(r.Dx())*0.5), float32(float32(r.Dy())*0.5)
-	rad := min(radius, min(hx, hy))
-	cx, cy := float32(float32(r.Min.X+r.Max.X)*0.5), float32(float32(r.Min.Y+r.Max.Y)*0.5)
-	qx := float32(math.Abs(float64(px-cx))) - hx + rad
-	qy := float32(math.Abs(float64(py-cy))) - hy + rad
-	mx, my := max(qx, 0), max(qy, 0)
-	return float32(math.Sqrt(float64(float32(mx*mx)+float32(my*my)))) + min(max(qx, qy), 0) - rad
-}
-
-func edgeCoverage(d float32) float32 {
-	return min(max(0.5-d, 0), 1)
+	return render.RoundRectDistance(px, py, [4]float32{float32(r.Min.X), float32(r.Min.Y), float32(r.Max.X), float32(r.Max.Y)}, radius)
 }
 
 func (f Falloff) coverage(d float32) float32 {
 	if f.Range <= 0 {
-		return edgeCoverage(d)
+		return render.EdgeCoverage(d)
 	}
 	return float32(gomath.Pow(float64(min(max(1-d/f.Range, 0), 1)), float64(f.Power)))
 }
@@ -93,7 +74,7 @@ func (m Mask) Coverage(px, py float32) float32 {
 		k = m.Falloff.coverage(d)
 	}
 	if !m.Cut.Rect.Empty() {
-		k *= 1 - edgeCoverage(roundRectDistance(px, py, m.Cut.Rect, m.Cut.Radius))
+		k *= 1 - render.EdgeCoverage(roundRectDistance(px, py, m.Cut.Rect, m.Cut.Radius))
 	}
 	return k
 }
@@ -167,7 +148,7 @@ func KawaseAt(sample func(u, v float32) [4]float32, up bool, u, v, hx, hy float3
 // GooCoverage is the fraction of the pixel whose centre is (px, py)
 // that FillGoo covers for g, as the shader computes it.
 func GooCoverage(g Goo, px, py float32) float32 {
-	return edgeCoverage(smoothMin(roundRectDistance(px, py, g.A.Rect, g.A.Radius), roundRectDistance(px, py, g.B.Rect, g.B.Radius), g.Smooth))
+	return render.EdgeCoverage(smoothMin(roundRectDistance(px, py, g.A.Rect, g.A.Radius), roundRectDistance(px, py, g.B.Rect, g.B.Radius), g.Smooth))
 }
 
 func smoothMin(a, b, k float32) float32 {

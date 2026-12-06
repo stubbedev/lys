@@ -40,10 +40,11 @@ import (
 	"image/color"
 	"image/png"
 	"io/fs"
-	"math"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/unorm"
 )
 
 // TB is the subset of testing.TB the harness needs, so this package
@@ -174,13 +175,13 @@ func asNRGBA(img image.Image) *image.NRGBA {
 }
 
 // premultiply is img's pixels with each color channel scaled by its
-// alpha, rounded.
+// alpha through unorm.Mul.
 func premultiply(img *image.NRGBA) []byte {
 	out := make([]byte, len(img.Pix))
 	for i := 0; i < len(img.Pix); i += 4 {
-		a := uint32(img.Pix[i+3])
+		a := img.Pix[i+3]
 		for c := range 3 {
-			out[i+c] = uint8(min((uint32(img.Pix[i+c])*a+127)/255, math.MaxUint8))
+			out[i+c] = unorm.Mul(img.Pix[i+c], a)
 		}
 		out[i+3] = img.Pix[i+3]
 	}

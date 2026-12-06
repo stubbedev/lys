@@ -160,16 +160,6 @@ func (st *MatrixStep) apply(c [4]byte) [4]byte {
 	return out
 }
 
-// premultiply is a straight color premultiplied by its alpha in
-// float32, rounding half up, as the GPU's shader computes it.
-func premultiply(c [4]byte) Color {
-	pm := float32(c[3]) * Inv255
-	ch := func(v byte) uint32 {
-		return uint32(min(255, max(0, math.Floor(float64(float32(float32(v)*pm)+0.5)))))
-	}
-	return Color(uint32(c[3])<<24 | ch(c[0])<<16 | ch(c[1])<<8 | ch(c[2]))
-}
-
 // filterMatrix builds one function's color matrix; Amount's meaning
 // follows the kind. The formulas are the filter-effects-1 spec's.
 func filterMatrix(kind FilterKind, amount float64) colorMatrix {
@@ -371,7 +361,7 @@ func applyMatrixRegion(l *Layer, region Rect, st MatrixStep) {
 			}
 			// Re-premultiply: the straight channels scale by the new
 			// alpha, the opacity() case's own move.
-			l.cv.set(x, y, premultiply(st.apply(col.Straight())))
+			l.cv.set(x, y, straightOf(st.apply(col.Straight())).Premultiply())
 		}
 	}
 }
@@ -643,13 +633,13 @@ func RefractPlanOf(shape FilterShape, bezel, disp float64, num, denom int) (Refr
 // side - the rim of a lens, which shows what lies just beyond it.
 func (p RefractPlan) At(x, y int) (dx, dy int32, ok bool) {
 	px, py := float32(x)+0.5, float32(y)+0.5
-	d := sdBoxF(px, py, p.Box, p.Radii)
+	d := BoxDistance(px, py, p.Box, p.Radii)
 	k := 1 + float32(d*p.InvBezel) // 1 at the edge, 0 at the bezel's inner side
 	if d > 0 || k <= 0 {
 		return 0, 0, false
 	}
-	nx := sdBoxF(px+0.5, py, p.Box, p.Radii) - sdBoxF(px-0.5, py, p.Box, p.Radii)
-	ny := sdBoxF(px, py+0.5, p.Box, p.Radii) - sdBoxF(px, py-0.5, p.Box, p.Radii)
+	nx := BoxDistance(px+0.5, py, p.Box, p.Radii) - BoxDistance(px-0.5, py, p.Box, p.Radii)
+	ny := BoxDistance(px, py+0.5, p.Box, p.Radii) - BoxDistance(px, py-0.5, p.Box, p.Radii)
 	norm := float32(math.Sqrt(float64(float32(nx*nx) + float32(ny*ny))))
 	if norm == 0 {
 		return 0, 0, false

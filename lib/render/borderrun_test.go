@@ -18,9 +18,9 @@ func borderPerPixel(c *Canvas, r Rect, radii Corners, widths Insets, cols [4]Col
 		py := float32(y) + 0.5
 		for x := sp.X; x < sp.X+sp.W; x++ {
 			px := float32(x) + 0.5
-			cov := coverage(sdBoxF(px, py, b, rc))
+			cov := EdgeCoverage(BoxDistance(px, py, b, rc))
 			if cov > 0 && !innerEmpty {
-				cov = min(cov, 1-coverage(sdBoxF(px, py, in, irc)))
+				cov = min(cov, 1-EdgeCoverage(BoxDistance(px, py, in, irc)))
 			}
 			if cov > 0 {
 				blendCovF(c, x, y, cols[borderSide(px, py, b, inv)], cov)
@@ -60,11 +60,11 @@ func roundedPerPixel(c *Canvas, r Rect, radius int, col Color) {
 	rad := RoundedRadius(full, radius, c.num, c.denom)
 	for y := box.Y; y < box.Y+box.H; y++ {
 		for x := box.X; x < box.X+box.W; x++ {
-			cov := 0.5 - sdRoundRect(float32(x)+0.5, float32(y)+0.5, full, rad)
+			cov := 0.5 - RoundRectDistance(float32(x)+0.5, float32(y)+0.5, full.box(), rad)
 			if cov < 0 {
 				continue
 			}
-			c.blend(x, y, coverageScale(col, cov255(min(cov, 1))))
+			c.blend(x, y, col.Scale(CoverageByte(min(cov, 1))))
 		}
 	}
 }

@@ -1,7 +1,6 @@
 package gpu
 
 import (
-	_ "embed" // the glass GLSL below
 	"errors"
 	"fmt"
 	"image"
@@ -9,14 +8,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 )
-
-// GlassGLSL is the GLSL of a Glass draw, glassBackdrop and glassAdjust,
-// valid as GLSL 4.50 and as GLSL ES 1.00 after MaskGLSL and with SAMPLE
-// naming the sampling function, for renderers outside this package to
-// share.
-//
-//go:embed shaders/glass.glsl
-var GlassGLSL string
 
 // Glass is how DrawGlass turns a blurred backdrop into a glass surface:
 // the factors of saturate(), brightness() and contrast(), where 1 changes

@@ -44,8 +44,7 @@ func ParseStraightHex(s string) (Straight, bool) {
 // FormatHex writes c as the hex form [ParseHex] reads back, in straight
 // alpha: #rrggbb when opaque, #rrggbbaa otherwise.
 func FormatHex(c Color) string {
-	ch := c.Straight()
-	return FormatStraightHex(Straight{R: ch[0], G: ch[1], B: ch[2], A: ch[3]})
+	return FormatStraightHex(straightOf(c.Straight()))
 }
 
 // FormatStraightHex writes c as [FormatHex] does, without unpremultiplying.

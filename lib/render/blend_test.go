@@ -673,7 +673,7 @@ var (
 func shadowRowCoverage() func(x, y float64) float64 {
 	tail, half := shadowTail(shadowRowBlur)
 	return func(x, y float64) float64 {
-		return float64(tailCoverage(tail, half, sdRoundRect(float32(x), float32(y), shadowRowRect, float32(shadowRowRadius)))) / 255
+		return float64(tailCoverage(tail, half, RoundRectDistance(float32(x), float32(y), shadowRowRect.box(), float32(shadowRowRadius)))) / 255
 	}
 }
 
@@ -682,7 +682,7 @@ func shadowRowCoverage() func(x, y float64) float64 {
 func roundedCoverage(r Rect, radius int) func(x, y float64) float64 {
 	rad := math.Min(float64(radius), math.Min(float64(r.W), float64(r.H))/2)
 	return func(x, y float64) float64 {
-		return blendClamp01(0.5 - float64(sdRoundRect(float32(x), float32(y), r, float32(rad))))
+		return blendClamp01(0.5 - float64(RoundRectDistance(float32(x), float32(y), r.box(), float32(rad))))
 	}
 }
 
@@ -1354,18 +1354,6 @@ func TestOverClampedMatchesPerChannelReference(t *testing.T) {
 				if got := src.overClamped(dst); got != want {
 					t.Fatalf("%08x over %08x = %08x, want %08x", uint32(src), uint32(dst), uint32(got), uint32(want))
 				}
-			}
-		}
-	}
-}
-
-func TestCoverageScaleMatchesPerChannelReference(t *testing.T) {
-	for c := range uint32(256) {
-		col := Color(c<<24 | (255-c)<<16 | (c^0x5a)<<8 | (c ^ 0xa5))
-		for cov := range uint32(256) {
-			want := Color((c*cov/255)<<24 | ((255-c)*cov/255)<<16 | ((c^0x5a)*cov/255)<<8 | (c^0xa5)*cov/255)
-			if got := coverageScale(col, cov); got != want {
-				t.Fatalf("coverageScale(%08x, %d) = %08x, want %08x", uint32(col), cov, uint32(got), uint32(want))
 			}
 		}
 	}

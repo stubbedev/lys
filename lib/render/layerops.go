@@ -66,7 +66,7 @@ func (c *Canvas) DrawLayer(l *Layer, src Rect, mode BlendMode) {
 				continue
 			}
 			if c.alphaScale != 255 {
-				col = modulate(col, c.alphaScale)
+				col = col.Scale(c.alphaScale)
 			}
 			c.set(x, y, blendPixel(mode, col, c.get(x, y)))
 		}

@@ -37,8 +37,8 @@ func TestBoxShadowStretchesItsCore(t *testing.T) {
 			for y := range ras.h {
 				for x := range ras.w {
 					px, py := box.X+ras.x0+x, box.Y+ras.y0+y
-					if q := uint32(ras.cov[y*ras.w+x]); q != 0 && want.clip.Contains(px, py) {
-						want.blend(px, py, coverageScale(tc.s.Color, q))
+					if q := ras.cov[y*ras.w+x]; q != 0 && want.clip.Contains(px, py) {
+						want.blend(px, py, tc.s.Color.Scale(q))
 					}
 				}
 			}

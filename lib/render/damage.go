@@ -2,10 +2,20 @@
 // touches Wayland; everything is unit-testable.
 package render
 
+import "image"
+
 // Rect is an axis-aligned rectangle in buffer pixel coordinates. A Rect
 // with a non-positive width or height is empty and covers no pixels.
 type Rect struct {
 	X, Y, W, H int
+}
+
+func (r Rect) box() [4]float32 {
+	return [4]float32{float32(r.X), float32(r.Y), float32(r.X + r.W), float32(r.Y + r.H)}
+}
+
+func (r Rect) rectangle() image.Rectangle {
+	return image.Rect(r.X, r.Y, r.X+r.W, r.Y+r.H)
 }
 
 // Empty reports whether r covers no pixels.
@@ -63,19 +73,37 @@ func (r Rect) AppendSubtract(dst []Rect, o Rect) []Rect {
 	if clip.Empty() {
 		return append(dst, r)
 	}
-	if clip.Y > r.Y {
-		dst = append(dst, Rect{X: r.X, Y: r.Y, W: r.W, H: clip.Y - r.Y})
-	}
-	if clip.X > r.X {
-		dst = append(dst, Rect{X: r.X, Y: clip.Y, W: clip.X - r.X, H: clip.H})
-	}
-	if r.X+r.W > clip.X+clip.W {
-		dst = append(dst, Rect{X: clip.X + clip.W, Y: clip.Y, W: r.X + r.W - clip.X - clip.W, H: clip.H})
-	}
-	if r.Y+r.H > clip.Y+clip.H {
-		dst = append(dst, Rect{X: r.X, Y: clip.Y + clip.H, W: r.W, H: r.Y + r.H - clip.Y - clip.H})
+	pieces, n := uncut(r.rectangle(), clip.rectangle())
+	for _, p := range pieces[:n] {
+		dst = append(dst, Rect{X: p.Min.X, Y: p.Min.Y, W: p.Dx(), H: p.Dy()})
 	}
 	return dst
+}
+
+// AppendSubtracted appends what is left of r outside o to out, as
+// [Rect.AppendSubtract] does.
+func AppendSubtracted(out []image.Rectangle, r, o image.Rectangle) []image.Rectangle {
+	clip := r.Intersect(o)
+	if clip.Empty() {
+		return append(out, r)
+	}
+	pieces, n := uncut(r, clip)
+	return append(out, pieces[:n]...)
+}
+
+func uncut(r, clip image.Rectangle) (pieces [4]image.Rectangle, n int) {
+	for _, p := range [4]image.Rectangle{
+		{Min: r.Min, Max: image.Pt(r.Max.X, clip.Min.Y)},
+		{Min: image.Pt(r.Min.X, clip.Min.Y), Max: image.Pt(clip.Min.X, clip.Max.Y)},
+		{Min: image.Pt(clip.Max.X, clip.Min.Y), Max: image.Pt(r.Max.X, clip.Max.Y)},
+		{Min: image.Pt(r.Min.X, clip.Max.Y), Max: r.Max},
+	} {
+		if !p.Empty() {
+			pieces[n] = p
+			n++
+		}
+	}
+	return pieces, n
 }
 
 // UnionAll returns the bounding box of all rects. Nil and empty inputs

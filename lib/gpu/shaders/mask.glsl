@@ -1,13 +1,4 @@
-float roundRectDistance(vec2 p, vec4 r, float radius) {
-    vec2 half_ = (r.zw - r.xy) * 0.5;
-    float rad = min(radius, min(half_.x, half_.y));
-    vec2 q = abs(p - (r.xy + r.zw) * 0.5) - half_ + vec2(rad);
-    return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - rad;
-}
-
-float edgeCoverage(float d) {
-    return clamp(0.5 - d, 0.0, 1.0);
-}
+#include "sdf.glsl"
 
 float falloffCoverage(float d, vec2 falloff) {
     if (falloff.x <= 0.0) {

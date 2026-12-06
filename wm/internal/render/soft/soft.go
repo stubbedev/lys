@@ -12,6 +12,8 @@ import (
 	"sync"
 
 	lgpu "github.com/stubbedev/lys/lib/gpu"
+	lrender "github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/unorm"
 
 	"github.com/stubbedev/lys/wm/internal/region"
 	"github.com/stubbedev/lys/wm/internal/render"
@@ -413,15 +415,11 @@ func over(dst []byte, b, g, r, a byte) {
 		write(dst, b, g, r, a)
 		return
 	}
-	inv := uint32(0xff - a)
-	dst[0] = b + byte((uint32(dst[0])*inv+127)/255)
-	dst[1] = g + byte((uint32(dst[1])*inv+127)/255)
-	dst[2] = r + byte((uint32(dst[2])*inv+127)/255)
-	dst[3] = a + byte((uint32(dst[3])*inv+127)/255)
-}
-
-func scale(c byte, a uint32) byte {
-	return byte((uint32(c)*a + 127) / 255)
+	inv := 0xff - a
+	dst[0] = b + unorm.Mul(dst[0], inv)
+	dst[1] = g + unorm.Mul(dst[1], inv)
+	dst[2] = r + unorm.Mul(dst[2], inv)
+	dst[3] = a + unorm.Mul(dst[3], inv)
 }
 
 func (p *pass) Clear(c render.Color) {
@@ -491,10 +489,6 @@ func solidSpan(m render.Mask, y int) (from, to int) {
 	return k.Rect.Min.X + 1, k.Rect.Max.X - 1
 }
 
-func toByte(f float32) uint32 {
-	return uint32(math.Round(float64(f) * 255))
-}
-
 func (p *pass) FillRect(r image.Rectangle, c render.Color, m render.Mask) {
 	if !p.active {
 		p.fail(errors.New("soft: FillRect outside a pass"))
@@ -515,16 +509,16 @@ func (p *pass) FillRect(r image.Rectangle, c render.Color, m render.Mask) {
 			row := p.buf.Pix[y*p.buf.Stride:]
 			from, to := p.solidSpan(m, y)
 			for x := clip.Min.X; x < clip.Max.X; x++ {
-				k := uint32(0xff)
+				k := uint8(0xff)
 				if masked && (x < from || x >= to) {
-					k = toByte(p.coverage(m, x, y))
+					k = lrender.CoverageByte(p.coverage(m, x, y))
 				}
 				switch k {
 				case 0:
 				case 0xff:
 					over(row[x*4:x*4+4], c.B(), c.G(), c.R(), c.A())
 				default:
-					over(row[x*4:x*4+4], scale(c.B(), k), scale(c.G(), k), scale(c.R(), k), scale(c.A(), k))
+					over(row[x*4:x*4+4], unorm.Mul(c.B(), k), unorm.Mul(c.G(), k), unorm.Mul(c.R(), k), unorm.Mul(c.A(), k))
 				}
 			}
 		}
@@ -549,12 +543,12 @@ func (p *pass) FillGoo(r image.Rectangle, c render.Color, g render.Goo) {
 		for y := clip.Min.Y; y < clip.Max.Y; y++ {
 			row := p.buf.Pix[y*p.buf.Stride:]
 			for x := clip.Min.X; x < clip.Max.X; x++ {
-				switch k := toByte(lgpu.GooCoverage(g, float32(x)+0.5, float32(y)+0.5)); k {
+				switch k := lrender.CoverageByte(lgpu.GooCoverage(g, float32(x)+0.5, float32(y)+0.5)); k {
 				case 0:
 				case 0xff:
 					over(row[x*4:x*4+4], c.B(), c.G(), c.R(), c.A())
 				default:
-					over(row[x*4:x*4+4], scale(c.B(), k), scale(c.G(), k), scale(c.R(), k), scale(c.A(), k))
+					over(row[x*4:x*4+4], unorm.Mul(c.B(), k), unorm.Mul(c.G(), k), unorm.Mul(c.R(), k), unorm.Mul(c.A(), k))
 				}
 			}
 		}
@@ -757,12 +751,12 @@ func (p *pass) FillGradient(r image.Rectangle, g render.Gradient, m render.Mask)
 			row := p.buf.Pix[y*p.buf.Stride:]
 			for x := clip.Min.X; x < clip.Max.X; x++ {
 				c := lgpu.GradientAt(g.From, g.To, stops, float32(x)+0.5, float32(y)+0.5)
-				switch k := toByte(g.Alpha * coverage(m, x, y)); k {
+				switch k := lrender.CoverageByte(g.Alpha * coverage(m, x, y)); k {
 				case 0:
 				case 0xff:
 					over(row[x*4:x*4+4], c.B, c.G, c.R, c.A)
 				default:
-					over(row[x*4:x*4+4], scale(c.B, k), scale(c.G, k), scale(c.R, k), scale(c.A, k))
+					over(row[x*4:x*4+4], unorm.Mul(c.B, k), unorm.Mul(c.G, k), unorm.Mul(c.R, k), unorm.Mul(c.A, k))
 				}
 			}
 		}
@@ -791,7 +785,7 @@ func (p *pass) DrawTexture(t render.Texture, src render.FRect, dst image.Rectang
 		p.fail(err)
 		return
 	}
-	full := toByte(alpha)
+	full := lrender.CoverageByte(alpha)
 	if full == 0 {
 		return
 	}
@@ -823,14 +817,14 @@ func (p *pass) DrawTexture(t render.Texture, src render.FRect, dst image.Rectang
 				px := tex.pix[sy*tex.stride+sx*4:]
 				a := full
 				if masked && (x < from || x >= to) {
-					a = toByte(alpha * p.coverage(m, x, y))
+					a = lrender.CoverageByte(alpha * p.coverage(m, x, y))
 				}
 				switch a {
 				case 0:
 				case 0xff:
 					over(out[x*4:x*4+4], px[0], px[1], px[2], px[3])
 				default:
-					over(out[x*4:x*4+4], scale(px[0], a), scale(px[1], a), scale(px[2], a), scale(px[3], a))
+					over(out[x*4:x*4+4], unorm.Mul(px[0], a), unorm.Mul(px[1], a), unorm.Mul(px[2], a), unorm.Mul(px[3], a))
 				}
 			}
 		}
@@ -892,7 +886,7 @@ func (p *pass) DrawGlass(t render.Texture, src render.FRect, dst image.Rectangle
 		for y := clip.Min.Y; y < clip.Max.Y; y++ {
 			row := p.buf.Pix[y*p.buf.Stride:]
 			for x := clip.Min.X; x < clip.Max.X; x++ {
-				a := toByte(alpha * p.coverage(m, x, y))
+				a := lrender.CoverageByte(alpha * p.coverage(m, x, y))
 				if a == 0 {
 					continue
 				}
@@ -916,7 +910,7 @@ func (p *pass) DrawGlass(t render.Texture, src render.FRect, dst image.Rectangle
 					over(px, b(c[2]), b(c[1]), b(c[0]), b(c[3]))
 					continue
 				}
-				over(px, scale(b(c[2]), a), scale(b(c[1]), a), scale(b(c[0]), a), scale(b(c[3]), a))
+				over(px, unorm.Mul(b(c[2]), a), unorm.Mul(b(c[1]), a), unorm.Mul(b(c[0]), a), unorm.Mul(b(c[3]), a))
 			}
 		}
 	}

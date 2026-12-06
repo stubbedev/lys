@@ -114,8 +114,8 @@ func TestShadowUnderPushAlpha(t *testing.T) {
 		// the pixel — before the composite, exactly like a faded
 		// RoundedRect edge; the destination is untouched.
 		tail, half := shadowTail(8)
-		cov := tailCoverage(tail, half, sdRoundRect(float32(p[0])+0.5, float32(p[1])+0.5, rect, 5))
-		want := refOverChannels(blendChannels(modulate(coverageScale(col, uint32(cov)), 128)), bg)
+		cov := tailCoverage(tail, half, RoundRectDistance(float32(p[0])+0.5, float32(p[1])+0.5, rect.box(), 5))
+		want := refOverChannels(blendChannels(col.Scale(cov).Scale(128)), bg)
 		if !blendNear(gotPx, want, 1) {
 			t.Errorf("faded shadow at (%d,%d) = %#08x, want the alpha-scaled composite %#08x (+/-1)",
 				p[0], p[1], uint32(gotPx), uint32(want))
@@ -236,8 +236,8 @@ func TestAStretchedRectShadowPaintsLikeTheWholeBoxsField(t *testing.T) {
 		for y := range ras.h {
 			for x := range ras.w {
 				px, py := tc.box.X+ras.x0+x, tc.box.Y+ras.y0+y
-				if q := uint32(ras.cov[y*ras.w+x]); q != 0 && want.clip.Contains(px, py) {
-					want.blend(px, py, coverageScale(RGBA(10, 20, 30, 200), q))
+				if q := ras.cov[y*ras.w+x]; q != 0 && want.clip.Contains(px, py) {
+					want.blend(px, py, RGBA(10, 20, 30, 200).Scale(q))
 				}
 			}
 		}
@@ -288,7 +288,7 @@ func TestShadowPaintsOnlyOutsideItsBoxAsTheKernelTail(t *testing.T) {
 		inside := 0
 		for y := range 60 {
 			for x := range 80 {
-				d := sdRoundRect(float32(x)+0.5, float32(y)+0.5, tc.rect, radius)
+				d := RoundRectDistance(float32(x)+0.5, float32(y)+0.5, tc.rect.box(), radius)
 				got := pxAt(data, Stride(80), x, y)
 				switch {
 				case d <= -0.5:
@@ -299,7 +299,7 @@ func TestShadowPaintsOnlyOutsideItsBoxAsTheKernelTail(t *testing.T) {
 				case d >= 0.5:
 					want := bg
 					if j := int(math.Round(float64(d))); j <= half {
-						want = coverageScale(col, min(cov255(tail[j]), 255)).over(bg)
+						want = col.Scale(min(CoverageByte(tail[j]), 255)).over(bg)
 					}
 					if got != want {
 						t.Errorf("%+v: (%d,%d) outside the box = %#08x, want the kernel tail's %#08x", tc, x, y, uint32(got), uint32(want))

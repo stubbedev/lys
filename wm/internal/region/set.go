@@ -1,6 +1,10 @@
 package region
 
-import "image"
+import (
+	"image"
+
+	lrender "github.com/stubbedev/lys/lib/render"
+)
 
 const tightUnionShare = 16
 
@@ -30,7 +34,7 @@ func (s *Set) Covers(r image.Rectangle) bool {
 }
 
 func (s *Set) Area() int {
-	return area(s.rects)
+	return Area(s.rects)
 }
 
 func (s *Set) Bounds() image.Rectangle {
@@ -74,7 +78,7 @@ func (s *Set) AddExcept(r image.Rectangle, except []image.Rectangle) {
 	for _, e := range except {
 		s.keptNext = s.keptNext[:0]
 		for _, p := range s.kept {
-			s.keptNext = Minus(p, e, s.keptNext)
+			s.keptNext = lrender.AppendSubtracted(s.keptNext, p, e)
 		}
 		s.kept, s.keptNext = s.keptNext, s.kept
 	}

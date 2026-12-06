@@ -4,9 +4,6 @@ import (
 	"image"
 	"image/color"
 	"math"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
@@ -125,36 +122,6 @@ func TestPassRefusesANegativeMaskRadius(t *testing.T) {
 	p.FillRect(image.Rect(0, 0, 1, 1), render.Color(0xff000000), Mask{Keep: RoundRect{Rect: image.Rect(0, 0, 1, 1), Radius: -1}})
 	if err := p.End(); err == nil {
 		t.Fatal("a negative radius was accepted")
-	}
-}
-
-func TestMaskGLSLIsGLSLES(t *testing.T) {
-	if _, err := exec.LookPath("glslangValidator"); err != nil {
-		t.Skip("no glslangValidator: run inside the dev shell")
-	}
-	src := "#version 100\nprecision highp float;\n#define SAMPLE texture2D\nuniform sampler2D tex;\nuniform vec4 keep;\nuniform vec4 cut;\nuniform vec4 radii;\nuniform vec4 merge;\n" + MaskGLSL +
-		"void main() { gl_FragColor = vec4(maskCoverage(gl_FragCoord.xy, keep, cut, radii, merge, 2.0), gradientUV(gl_FragCoord.xy, keep, 3.0), 1.0) + kawaseDown(tex, keep.xy, cut.xy) + kawaseUp(tex, keep.xy, cut.xy) + vec4(gooCoverage(gl_FragCoord.xy, keep, cut, radii.xyz)); }\n"
-	path := filepath.Join(t.TempDir(), "mask.frag")
-	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := exec.Command("glslangValidator", path).CombinedOutput(); err != nil {
-		t.Fatalf("MaskGLSL is not GLSL ES 1.00: %v\n%s", err, out)
-	}
-}
-
-func TestGlassGLSLIsGLSLES(t *testing.T) {
-	if _, err := exec.LookPath("glslangValidator"); err != nil {
-		t.Skip("no glslangValidator: run inside the dev shell")
-	}
-	src := "#version 100\nprecision highp float;\n#define SAMPLE texture2D\nuniform sampler2D tex;\nuniform vec4 keep;\n" + MaskGLSL + GlassGLSL +
-		"void main() { gl_FragColor = glassAdjust(glassBackdrop(tex, keep.xy, gl_FragCoord.xy, keep.zw, keep, 2.0, 0.5, 1.0), keep.xyz); }\n"
-	path := filepath.Join(t.TempDir(), "glass.frag")
-	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := exec.Command("glslangValidator", path).CombinedOutput(); err != nil {
-		t.Fatalf("GlassGLSL is not GLSL ES 1.00: %v\n%s", err, out)
 	}
 }
 

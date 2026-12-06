@@ -1,6 +1,10 @@
 package render
 
-import "testing"
+import (
+	"image"
+	"math/rand/v2"
+	"testing"
+)
 
 func TestEmpty(t *testing.T) {
 	t.Run("zero and negative extents are empty", func(t *testing.T) {
@@ -190,4 +194,42 @@ func TestUnionAll(t *testing.T) {
 			t.Errorf("got %v, want %v", got, want)
 		}
 	})
+}
+
+func TestBothSubtractionsTileTheSameRemainder(t *testing.T) {
+	rng := rand.New(rand.NewPCG(7, 69))
+	pick := func() image.Rectangle {
+		x, y := rng.IntN(40), rng.IntN(40)
+		return image.Rect(x, y, x+rng.IntN(30), y+rng.IntN(30))
+	}
+	for range 5000 {
+		r, o := pick(), pick()
+		if r.Empty() {
+			continue
+		}
+		pieces := AppendSubtracted(nil, r, o)
+		rects := Rect{X: r.Min.X, Y: r.Min.Y, W: r.Dx(), H: r.Dy()}.AppendSubtract(nil, Rect{X: o.Min.X, Y: o.Min.Y, W: o.Dx(), H: o.Dy()})
+		if len(rects) != len(pieces) {
+			t.Fatalf("%v minus %v: %v and %v", r, o, pieces, rects)
+		}
+		area := 0
+		for i, p := range pieces {
+			if q := rects[i].rectangle(); q != p {
+				t.Fatalf("%v minus %v: piece %d is %v and %v", r, o, i, p, q)
+			}
+			if !p.In(r) || p.Overlaps(o) {
+				t.Fatalf("%v minus %v: %v leaves r or overlaps o", r, o, p)
+			}
+			for _, q := range pieces[i+1:] {
+				if p.Overlaps(q) {
+					t.Fatalf("%v minus %v: %v overlaps %v", r, o, p, q)
+				}
+			}
+			area += p.Dx() * p.Dy()
+		}
+		cut := r.Intersect(o)
+		if want := r.Dx()*r.Dy() - cut.Dx()*cut.Dy(); area != want {
+			t.Fatalf("%v minus %v tiles %d pixels, want %d", r, o, area, want)
+		}
+	}
 }

@@ -260,11 +260,7 @@ func CheckGlass(texture image.Point, src FRect, alpha float32, m Mask, g Glass) 
 type Region []image.Rectangle
 
 func (g Region) Area() int {
-	n := 0
-	for _, r := range g {
-		n += r.Dx() * r.Dy()
-	}
-	return n
+	return region.Area(g)
 }
 
 func (g Region) AreaIn(bounds image.Rectangle) int {

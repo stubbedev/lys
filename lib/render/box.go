@@ -10,6 +10,7 @@ package render
 import (
 	"math"
 
+	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
@@ -153,13 +154,13 @@ func clampRadii(b frect, rc fcorners) fcorners {
 	return rc
 }
 
-// sdBoxF is the signed distance from (px, py) to the rounded rect b
+// BoxDistance is the signed distance from (px, py) to the rounded rect b
 // (x0, y0, x1, y1) with per-corner radii rc: negative inside, positive
 // outside, in device pixels. It works from the point's distances to its
 // nearest edges, exact in half pixels, so a pixel the same distance
 // from an edge gets the same value wherever the box sits and however
 // long it is. Each step rounds on its own, in the shader's order.
-func sdBoxF(px, py float32, b, rc [4]float32) float32 {
+func BoxDistance(px, py float32, b, rc [4]float32) float32 {
 	left, top := px < (b[0]+b[2])*0.5, py < (b[1]+b[3])*0.5
 	ex, ey := b[2]-px, b[3]-py
 	if left {
@@ -183,8 +184,16 @@ func sdBoxF(px, py float32, b, rc [4]float32) float32 {
 	return lengthF(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - rad
 }
 
+// RoundRectDistance is the signed distance from (px, py) to the box b
+// (x0, y0, x1, y1) with every corner rounded by radius, at most half the
+// shorter side: [BoxDistance] with four equal radii.
+func RoundRectDistance(px, py float32, b [4]float32, radius float32) float32 {
+	r := min(radius, float32((b[2]-b[0])*0.5), float32((b[3]-b[1])*0.5))
+	return BoxDistance(px, py, b, [4]float32{r, r, r, r})
+}
+
 // solidSpan is the part of the device span sp whose pixel centers lie
-// so far inside the rounded box b that sdBoxF puts its coverage at
+// so far inside the rounded box b that BoxDistance puts its coverage at
 // exactly 1: half a pixel in from each edge of a square box, the
 // largest radius and a pixel and a half of a rounded one, which leaves
 // any rounding of the distance well clear of the antialiased band.
@@ -207,9 +216,9 @@ func lengthF(x, y float32) float32 {
 	return float32(math.Sqrt(float64(float32(x*x) + float32(y*y)))) // each conversion rounds its product, so neither fuses into an FMA
 }
 
-// sdBox is sdBoxF over an frect and its corners.
+// sdBox is BoxDistance over an frect and its corners.
 func sdBox(px, py float32, b frect, rc fcorners) float32 {
-	return sdBoxF(px, py, b.array(), rc)
+	return BoxDistance(px, py, b.array(), rc)
 }
 
 // solidRun returns the pixel-center x range [xa, xb] of row center py
@@ -238,8 +247,8 @@ func solidRun(b frect, rc fcorners, py float32) (xa, xb float32, ok bool) {
 	return xa, xb, xa <= xb
 }
 
-// coverage maps a signed distance to anti-aliased pixel coverage.
-func coverage(d float32) float32 { return min(1, max(0, 0.5-d)) }
+// EdgeCoverage maps a signed distance to anti-aliased pixel coverage.
+func EdgeCoverage(d float32) float32 { return min(1, max(0, 0.5-d)) }
 
 // span returns the device pixel span of b, clipped.
 func (c *Canvas) span(b frect) Rect {
@@ -258,12 +267,14 @@ func blendCovF(c *Canvas, x, y int, col Color, cov float32) {
 		c.blend(x, y, col)
 		return
 	}
-	c.blend(x, y, coverageScale(col, cov255(cov)))
+	c.blend(x, y, col.Scale(CoverageByte(cov)))
 }
 
-// cov255 quantizes coverage in [0, 1] to 0..255, rounding half up.
-func cov255(cov float32) uint32 {
-	return uint32(math.Floor(float64(float32(cov*255) + 0.5))) // the conversion rounds the product, so it cannot fuse into an FMA
+// CoverageByte quantizes coverage, clamped to [0, 1], to 0..255,
+// rounding half up.
+func CoverageByte(cov float32) uint8 {
+	cov = min(max(cov, 0), 1)
+	return uint8(math.Floor(float64(float32(cov*255) + 0.5))) // the conversion rounds the product, so it cannot fuse into an FMA
 }
 
 // RoundedRectCorners blends col over r with each corner rounded by its
@@ -286,7 +297,7 @@ func (c *Canvas) RoundedRectCorners(r Rect, radii Corners, col Color) {
 	sp := c.span(b)
 	for y := sp.Y; y < sp.Y+sp.H; y++ {
 		py := float32(y) + 0.5
-		c.coverageRow(y, sp.X, sp.X+sp.W, col, func(x int) float32 { return sdBoxF(float32(x)+0.5, py, b32, rc) })
+		c.coverageRow(y, sp.X, sp.X+sp.W, col, func(x int) float32 { return BoxDistance(float32(x)+0.5, py, b32, rc) })
 	}
 }
 
@@ -301,7 +312,7 @@ func (c *Canvas) coverageRow(y, x0, x1 int, col Color, sd func(x int) float32) {
 			x0 += int(d - 1)
 			continue
 		}
-		blendCovF(c, x0, y, col, coverage(d))
+		blendCovF(c, x0, y, col, EdgeCoverage(d))
 	}
 	for ; x1 > x0; x1-- {
 		c.sdEvals++
@@ -313,7 +324,7 @@ func (c *Canvas) coverageRow(y, x0, x1 int, col Color, sd func(x int) float32) {
 			x1 -= int(d - 1)
 			continue
 		}
-		blendCovF(c, x1-1, y, col, coverage(d))
+		blendCovF(c, x1-1, y, col, EdgeCoverage(d))
 	}
 	c.blendRun(x0, x1, y, col)
 }
@@ -349,9 +360,9 @@ func (c *Canvas) RoundedBorderSides(r Rect, radii Corners, widths Insets, cols [
 	// computes them.
 	ring := func(x, y int) (float32, int) {
 		px, py := float32(x)+0.5, float32(y)+0.5
-		cov := coverage(sdBoxF(px, py, b32, rc32))
+		cov := EdgeCoverage(BoxDistance(px, py, b32, rc32))
 		if cov > 0 && !innerEmpty {
-			cov = min(cov, 1-coverage(sdBoxF(px, py, in32, irc32)))
+			cov = min(cov, 1-EdgeCoverage(BoxDistance(px, py, in32, irc32)))
 		}
 		if cov <= 0 {
 			return 0, 0
@@ -379,7 +390,7 @@ func (c *Canvas) RoundedBorderSides(r Rect, radii Corners, widths Insets, cols [
 			if cov, side := ring(runX0, y); cov > 0 {
 				col := cols[side]
 				if cov < 1 {
-					col = coverageScale(col, cov255(cov))
+					col = col.Scale(CoverageByte(cov))
 				}
 				c.blendRun(runX0, runX1, y, col)
 			}
@@ -596,8 +607,8 @@ func (c *Canvas) blendStretched(dev Rect, ras *ShadowMask, kw, kh int, full Rect
 		row := ras.cov[sy*ras.w : (sy+1)*ras.w]
 		at := func(x int) int { return stretch(x-dev.X, dev.W, kw, midX) - ras.x0 }
 		c.blendMask(area.X, y, row[at(area.X):at(area.X)+m0-area.X], col)
-		if q := uint32(row[midX-ras.x0]); q != 0 && m1 > m0 {
-			c.blendRun(m0, m1, y, coverageScale(col, q))
+		if q := row[midX-ras.x0]; q != 0 && m1 > m0 {
+			c.blendRun(m0, m1, y, col.Scale(q))
 		}
 		if end := area.X + area.W; end > m1 {
 			c.blendMask(m1, y, row[at(m1):at(m1)+end-m1], col)
@@ -677,7 +688,7 @@ func buildBoxShadow(w, h int, rc fcorners, s BoxShadow, num, denom int) *ShadowM
 	box, rc := g.box, g.rc
 	put := func(x, y int, cov float32) {
 		if cov > 0 {
-			ras.cov[(y-y0)*ras.w+(x-x0)] = uint8(min(cov255(cov), 255))
+			ras.cov[(y-y0)*ras.w+(x-x0)] = CoverageByte(cov)
 		}
 	}
 	blur := newBlurEdge(g.reach)
@@ -692,7 +703,7 @@ func buildBoxShadow(w, h int, rc fcorners, s BoxShadow, num, denom int) *ShadowM
 				if solid && px >= xa && px <= xb {
 					continue
 				}
-				if outside := 1 - coverage(sdBox(px, py, box, rc)); outside > 0 {
+				if outside := 1 - EdgeCoverage(sdBox(px, py, box, rc)); outside > 0 {
 					put(x, y, blur.cov(sdBox(px, py, sb, src))*outside)
 				}
 			}
@@ -718,7 +729,7 @@ func buildBoxShadow(w, h int, rc fcorners, s BoxShadow, num, denom int) *ShadowM
 			if skip && px >= xa && px <= xb {
 				continue
 			}
-			if inside := coverage(sdBox(px, py, box, rc)); inside > 0 {
+			if inside := EdgeCoverage(sdBox(px, py, box, rc)); inside > 0 {
 				put(x, y, (1-blur.cov(sdBox(px, py, hole, hrc)))*inside)
 			}
 		}
@@ -823,7 +834,7 @@ func newBlurEdge(reach float32) blurEdge {
 // inside, none from the reach outside.
 func (e blurEdge) cov(d float32) float32 {
 	if e.sharp {
-		return coverage(d)
+		return EdgeCoverage(d)
 	}
 	if d <= -e.reach {
 		return 1
@@ -945,11 +956,11 @@ func (c *Canvas) PaintGrain(r Rect, radii Corners, opacity float64, ox, oy int) 
 			px := float32(x) + 0.5
 			cov := uint32(255)
 			if !solid || px < xa || px > xb {
-				cov = cov255(coverage(sdBoxF(px, py, b32, rc32)))
+				cov = uint32(CoverageByte(EdgeCoverage(BoxDistance(px, py, b32, rc32))))
 			}
 			ink, amt := grainInk(grainNoise(x-o.X, y-o.Y))
 			if a := amt * 2 * strength / 255 * cov / 255; a > 0 {
-				c.blend(x, y, coverageScale(ink, a))
+				c.blend(x, y, ink.Scale(intconv.Must[uint8](a)))
 			}
 		}
 	}

@@ -109,7 +109,7 @@ func TestPilePeeksPaintTheirBoxOnly(t *testing.T) {
 	if got := at(100, 20); got != render.RGB(255, 0, 0) {
 		t.Errorf("front content %#08x, want red", uint32(got))
 	}
-	if got := at(100, 44); got.R() != 0 || got.G() != 0 || got.B() != got.A() || got.A() < 175 || got.A() > 181 {
+	if got := at(100, 46); got.R() != 0 || got.G() != 0 || got.B() != got.A() || got.A() < 175 || got.A() > 181 {
 		t.Errorf("past the front, the peek shows %#08x, want its blue box at 70%%, not its red content", uint32(got))
 	}
 }

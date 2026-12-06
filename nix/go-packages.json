@@ -3979,6 +3979,9 @@
     ]
   },
   "lib/golden": {
+    "imports": [
+      "lib/unorm"
+    ],
     "external": [
       "bytes",
       "errors",
@@ -3987,7 +3990,6 @@
       "image/color",
       "image/png",
       "io/fs",
-      "math",
       "os",
       "path/filepath",
       "strings"
@@ -4058,13 +4060,11 @@
       "lib/gpu/shaders/glass.cut.color.frag.spv",
       "lib/gpu/shaders/glass.cut.frag.spv",
       "lib/gpu/shaders/glass.frag.spv",
-      "lib/gpu/shaders/glass.glsl",
       "lib/gpu/shaders/goo.frag.spv",
       "lib/gpu/shaders/grad.color.frag.spv",
       "lib/gpu/shaders/grad.frag.spv",
       "lib/gpu/shaders/grain.comp.spv",
       "lib/gpu/shaders/kawase.frag.spv",
-      "lib/gpu/shaders/mask.glsl",
       "lib/gpu/shaders/nv12.comp.spv",
       "lib/gpu/shaders/prim.crossfade.frag.spv",
       "lib/gpu/shaders/prim.crossfadeover.frag.spv",
@@ -5328,7 +5328,8 @@
       "lib/third_party/typesetting/font/opentype/tables",
       "lib/third_party/typesetting/segmenter",
       "lib/third_party/typesetting/shaping",
-      "lib/third_party/vector"
+      "lib/third_party/vector",
+      "lib/unorm"
     ],
     "external": [
       "bytes",
@@ -6584,6 +6585,15 @@
       "lib/testbuild"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/unorm": {
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "math",
       "testing"
     ]
   },
@@ -17788,6 +17798,9 @@
     ]
   },
   "wm/internal/region": {
+    "imports": [
+      "lib/render"
+    ],
     "external": [
       "image",
       "slices"
@@ -17857,6 +17870,7 @@
     "imports": [
       "lib/gpu",
       "lib/render",
+      "lib/unorm",
       "wm/internal/region",
       "wm/internal/render",
       "wm/internal/shader"

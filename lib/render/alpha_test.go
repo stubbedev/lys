@@ -11,11 +11,13 @@ import (
 	"image"
 	"image/color"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/unorm"
 )
 
 // alphaScale256 is the uint8 blend factor PushAlpha derives for a, the
 // test-side copy of the documented rounding rule.
-func alphaScale256(a float64) uint32 {
+func alphaScale256(a float64) uint8 {
 	s := a * 255
 	if s < 0 {
 		return 0
@@ -24,15 +26,14 @@ func alphaScale256(a float64) uint32 {
 		return 255
 	}
 	if s-float64(int(s)) >= 0.5 {
-		return uint32(s) + 1
+		return uint8(s) + 1
 	}
-	return uint32(s)
+	return uint8(s)
 }
 
-// modulateRef is the test-side copy of modulate: every premultiplied
-// channel - color with alpha - scaled by scale/255, round-half-up.
-func modulateRef(c Color, scale uint32) Color {
-	sc := func(ch uint8) uint32 { return (uint32(ch)*scale + 127) / 255 }
+// modulateRef is Color.Scale a channel at a time through unorm.Mul.
+func modulateRef(c Color, k uint8) Color {
+	sc := func(ch uint8) uint32 { return uint32(unorm.Mul(ch, k)) }
 	return Color(sc(c.A())<<24 | sc(c.R())<<16 | sc(c.G())<<8 | sc(c.B()))
 }
 

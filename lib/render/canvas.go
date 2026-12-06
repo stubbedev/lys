@@ -45,7 +45,7 @@ type Canvas struct {
 	// uint8 in [0, 255], cached per push so the per-pixel work is
 	// integer math; 255 means unmodulated and 0 skips blends entirely.
 	alpha      float64
-	alphaScale uint32
+	alphaScale uint8
 	// bright is the PushBrightness product; 0 and 1 both mean
 	// unmodulated, so the zero Canvas needs no initialization.
 	bright float64
@@ -263,7 +263,7 @@ func (c *Canvas) PopAlpha(prev float64) {
 // product: round-half-up to [0, 255], so two pushes of 0.5 and one push
 // of 0.25 produce the identical factor and identical pixels.
 func (c *Canvas) rescaleAlpha() {
-	c.alphaScale = uint32(min(255, max(0, math.Round(c.alpha*255))))
+	c.alphaScale = uint8(min(255, max(0, math.Round(c.alpha*255))))
 }
 
 // blend writes src over the pixel at (x, y). It is the single
@@ -281,7 +281,7 @@ func (c *Canvas) blend(x, y int, src Color) {
 		return
 	case 255:
 	default:
-		src = modulate(src, c.alphaScale)
+		src = src.Scale(c.alphaScale)
 	}
 	c.set(x, y, src.over(c.get(x, y)))
 }
@@ -326,20 +326,19 @@ func (c *Canvas) shade(src Color) (Color, bool) {
 		return 0, false
 	case 255:
 	default:
-		src = modulate(src, c.alphaScale)
+		src = src.Scale(c.alphaScale)
 	}
 	return src, true
 }
 
 // blendMask blends col scaled by each mask byte over row y from x0 on,
-// one pixel per byte, skipping zero coverage: blend(coverageScale(col,
-// m)) a row at a time, the byte arithmetic inline while no brightness
+// one pixel per byte, skipping zero coverage: blend(col.Scale(// m)) a row at a time, the byte arithmetic inline while no brightness
 // or opacity applies. Callers keep the row inside the canvas and clip.
 func (c *Canvas) blendMask(x0, y int, mask []uint8, col Color) {
 	if (c.bright != 0 && c.bright != 1) || c.alphaScale != 255 {
 		for i, m := range mask {
 			if m != 0 {
-				c.blend(x0+i, y, coverageScale(col, uint32(m)))
+				c.blend(x0+i, y, col.Scale(m))
 			}
 		}
 		return
@@ -358,16 +357,8 @@ func (c *Canvas) blendMask(x0, y int, mask []uint8, col Color) {
 			continue
 		}
 		dst := Color(binary.LittleEndian.Uint32(p))
-		binary.LittleEndian.PutUint32(p, uint32(coverageScale(col, uint32(m)).overClamped(dst)))
+		binary.LittleEndian.PutUint32(p, uint32(col.Scale(m).overClamped(dst)))
 	}
-}
-
-// modulate scales a premultiplied color's every channel by scale/255
-// with round-half-up uint8 arithmetic. Scaling the premultiplied
-// channels together keeps the result premultiplied; it is the same
-// invariant the anti-aliasing coverage ramps apply, one level up.
-func modulate(col Color, scale uint32) Color {
-	return gather(div255Lanes(col.spread()*uint64(scale) + lanesHalf))
 }
 
 // get returns the pixel value at (x, y). Callers must ensure the pixel
@@ -516,10 +507,10 @@ func (c *Canvas) RoundedRect(r Rect, radius int, col Color) {
 	if box.Empty() {
 		return
 	}
-	rad := RoundedRadius(full, radius, c.num, c.denom)
+	b, rad := full.box(), RoundedRadius(full, radius, c.num, c.denom)
 	for y := box.Y; y < box.Y+box.H; y++ {
 		py := float32(y) + 0.5
-		c.coverageRow(y, box.X, box.X+box.W, col, func(x int) float32 { return sdRoundRect(float32(x)+0.5, py, full, rad) })
+		c.coverageRow(y, box.X, box.X+box.W, col, func(x int) float32 { return RoundRectDistance(float32(x)+0.5, py, b, rad) })
 	}
 }
 
@@ -527,29 +518,6 @@ func (c *Canvas) RoundedRect(r Rect, radius int, col Color) {
 // full at num/denom: radius scaled, at most half the shorter side.
 func RoundedRadius(full Rect, radius, num, denom int) float32 {
 	return float32(math.Min(float64(radius)*float64(num)/float64(denom), math.Min(float64(full.W), float64(full.H))/2))
-}
-
-// sdRoundRect is the signed distance from (px, py) to a rounded rect.
-// Negative inside, positive outside, in pixels.
-func sdRoundRect(px, py float32, r Rect, radius float32) float32 {
-	x0, y0, x1, y1 := float32(r.X), float32(r.Y), float32(r.X+r.W), float32(r.Y+r.H)
-	cx, cy := float32((x0+x1)*0.5), float32((y0+y1)*0.5)
-	hw, hh := float32((x1-x0)*0.5)-radius, float32((y1-y0)*0.5)-radius // each conversion rounds its product, so it cannot fuse into an FMA
-	qx, qy := abs(px-cx)-hw, abs(py-cy)-hh
-	return lengthF(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - radius
-}
-
-// coverageScale scales a premultiplied color's every channel by
-// cov/255 with uint8 floor arithmetic - the anti-aliasing coverage
-// ramp the signed-distance primitives (RoundedRect, Line, Shadow)
-// publish. Scaling the four channels together keeps the result
-// premultiplied and composable through PushAlpha; scaling alpha alone
-// leaves full-strength color on the edge (the halo class), and
-// dropping the source's own alpha would paint translucent fills
-// opaque, unlike FillRect.
-func coverageScale(col Color, cov uint32) Color {
-	l := col.spread()*uint64(cov) + lanesOne
-	return gather((l + l>>8&lanes) >> 8 & lanes)
 }
 
 // lineSpan is the device rect Line visits: the segment's box grown
@@ -594,7 +562,7 @@ func (c *Canvas) Line(x0, y0, x1, y1, width int, col Color) {
 			// Coverage scales all four premultiplied channels, alpha
 			// included, exactly as in RoundedRect and the text
 			// rasterizer.
-			c.blend(x, y, coverageScale(col, uint32(math.Floor(float64(float32(cov*255)+0.5)))))
+			c.blend(x, y, col.Scale(CoverageByte(cov)))
 		}
 	}
 }
@@ -776,7 +744,7 @@ func (c *Canvas) DrawImageCover(img image.Image, r Rect, radii Corners) {
 			if cov <= 0 {
 				continue
 			}
-			c.blend(px, py, coverageScale(pixelColor(img, rgba, b.Min.X+sx, b.Min.Y+sy), cov255(cov)))
+			c.blend(px, py, pixelColor(img, rgba, b.Min.X+sx, b.Min.Y+sy).Scale(CoverageByte(cov)))
 		}
 	}
 }
@@ -811,7 +779,7 @@ func CoverOf(b image.Rectangle, r Rect, radii Corners, num, denom int) CoverGeom
 // At is pixel (x, y)'s coverage by the rounded rect and the image
 // texel it shows, from the image's top-left.
 func (g CoverGeometry) At(x, y int) (cov float32, sx, sy int) {
-	cov = min(1, 0.5-sdRoundRect(float32(x)+0.5, float32(y)+0.5, g.Full, g.Rad))
+	cov = min(1, 0.5-RoundRectDistance(float32(x)+0.5, float32(y)+0.5, g.Full.box(), g.Rad))
 	sx = min(max(int(float32((float32(x-g.Full.X)+g.OffX)*g.InvScale)), 0), g.W-1)
 	sy = min(max(int(float32((float32(y-g.Full.Y)+g.OffY)*g.InvScale)), 0), g.H-1)
 	return cov, sx, sy

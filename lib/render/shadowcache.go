@@ -101,14 +101,14 @@ func shadowInset(blur, num, denom int) int {
 // reaches zero at the kernel extent, which is also the box inset.
 func buildRectShadow(k shadowKey) *ShadowMask {
 	inset := k.blur + 1
-	rect := Rect{X: inset, Y: inset, W: k.w, H: k.h}
+	rect := Rect{X: inset, Y: inset, W: k.w, H: k.h}.box()
 	ras := &ShadowMask{x0: -inset, y0: -inset}
 	ras.w, ras.h = k.w+2*inset, k.h+2*inset
 	ras.cov = make([]uint8, ras.w*ras.h)
 	tail, half := shadowTail(k.blur)
 	for y := range ras.h {
 		for x := range ras.w {
-			d := sdRoundRect(float32(x)+0.5, float32(y)+0.5, rect, float32(k.radius))
+			d := RoundRectDistance(float32(x)+0.5, float32(y)+0.5, rect, float32(k.radius))
 			ras.cov[y*ras.w+x] = tailCoverage(tail, half, d)
 		}
 	}
@@ -156,5 +156,5 @@ func tailCoverage(tail []float32, half int, d float32) uint8 {
 	if j > half {
 		return 0
 	}
-	return uint8(min(cov255(float32(tail[j]*(1-coverage(d)))), 255))
+	return CoverageByte(float32(tail[j] * (1 - EdgeCoverage(d))))
 }

@@ -132,7 +132,7 @@ func (c *Canvas) PaintGradient(r Rect, radii Corners, g Gradient) {
 				continue
 			}
 			px := float32(x) + 0.5
-			cov := coverage(sdBoxF(px, py, b32, rc32))
+			cov := EdgeCoverage(BoxDistance(px, py, b32, rc32))
 			if cov <= 0 {
 				continue
 			}

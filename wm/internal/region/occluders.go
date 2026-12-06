@@ -3,6 +3,8 @@ package region
 import (
 	"image"
 	"slices"
+
+	lrender "github.com/stubbedev/lys/lib/render"
 )
 
 const occluderSlots = 6
@@ -59,7 +61,7 @@ func (o *Occluders) Visible(r image.Rectangle, out []image.Rectangle) []image.Re
 		}
 		o.scratch = o.scratch[:0]
 		for _, p := range out[start:] {
-			o.scratch = Minus(p, have, o.scratch)
+			o.scratch = lrender.AppendSubtracted(o.scratch, p, have)
 		}
 		out = append(out[:start], o.scratch...)
 		if len(out) == start {

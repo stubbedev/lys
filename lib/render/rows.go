@@ -45,7 +45,7 @@ func putPair(row []byte, o int, v uint64) { binary.LittleEndian.PutUint64(row[o:
 // same offset, scaled by scale/255 first: blend without a brightness,
 // for a row as long as src. Two opaque pixels at full opacity store as
 // one word. It reports how many pixels it wrote.
-func overRow(dst, src []byte, scale uint32) int {
+func overRow(dst, src []byte, scale uint8) int {
 	dst = dst[:len(src)]
 	n := 0
 	for o := 0; o < len(src); o += 4 {
@@ -67,7 +67,7 @@ func overRow(dst, src []byte, scale uint32) int {
 		}
 		n++
 		if scale != 255 {
-			s = modulate(s, scale)
+			s = s.Scale(scale)
 		}
 		putPixel(dst, o, s.overClamped(pixelAt(dst, o)))
 	}
@@ -101,7 +101,7 @@ func crossFadeRow(a, b []byte, w uint64) int {
 // pixels the rows share writes nothing, an opaque one stores as one
 // word, and an opaque fade replaces dst without reading it. It reports
 // how many pixels it wrote.
-func crossFadeOverRow(dst, a, b []byte, w uint64, scale uint32) int {
+func crossFadeOverRow(dst, a, b []byte, w uint64, scale uint8) int {
 	if scale != 255 {
 		return crossFadeOverRowScaled(dst, a, b, w, scale)
 	}
@@ -136,7 +136,7 @@ func crossFadeOverRow(dst, a, b []byte, w uint64, scale uint32) int {
 }
 
 // crossFadeOverRowScaled is crossFadeOverRow below full opacity.
-func crossFadeOverRowScaled(dst, a, b []byte, w uint64, scale uint32) int {
+func crossFadeOverRowScaled(dst, a, b []byte, w uint64, scale uint8) int {
 	a, b = a[:len(dst)], b[:len(dst)]
 	n := 0
 	for o := 0; o < len(dst); o += 4 {
@@ -148,7 +148,7 @@ func crossFadeOverRowScaled(dst, a, b []byte, w uint64, scale uint32) int {
 			continue
 		}
 		n++
-		putPixel(dst, o, modulate(s, scale).overClamped(pixelAt(dst, o)))
+		putPixel(dst, o, s.Scale(scale).overClamped(pixelAt(dst, o)))
 	}
 	return n
 }

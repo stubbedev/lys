@@ -9,12 +9,27 @@ import (
 	"testing"
 )
 
-func TestModulateMatchesItsPerChannelRounding(t *testing.T) {
-	for scale := range uint32(256) {
-		for ch := range uint32(256) {
-			col := Color(ch<<24 | ch<<16 | (255-ch)<<8 | ch/2)
-			if got, want := modulate(col, scale), modulateRef(col, scale); got != want {
-				t.Fatalf("modulate(%#08x, %d) = %#08x, want %#08x", col, scale, got, want)
+func TestScaleIsUnormMulOnEveryLane(t *testing.T) {
+	for k := range 256 {
+		for ch := range 256 {
+			col := Color(uint32(ch)<<24 | uint32(ch)<<16 | uint32(255-ch)<<8 | uint32(ch/2))
+			if got, want := col.Scale(uint8(k)), modulateRef(col, uint8(k)); got != want {
+				t.Fatalf("(%#08x).Scale(%d) = %#08x, want %#08x", col, k, got, want)
+			}
+		}
+	}
+}
+
+func TestEveryPremultiplyIsUnormMul(t *testing.T) {
+	for a := range 256 {
+		for v := range 256 {
+			s := Straight{R: uint8(v), G: uint8(255 - v), B: uint8(v / 2), A: uint8(a)}
+			want := modulateRef(Color(0xff000000|uint32(v)<<16|uint32(255-v)<<8|uint32(v/2)), uint8(a))
+			if got := s.Premultiply(); got != want {
+				t.Fatalf("%+v.Premultiply() = %#08x, want %#08x", s, got, want)
+			}
+			if got := RGBA(s.R, s.G, s.B, s.A); got != want {
+				t.Fatalf("RGBA(%+v) = %#08x, want %#08x", s, got, want)
 			}
 		}
 	}
@@ -87,7 +102,7 @@ func refDrawLayer(c *Canvas, l *Layer, src Rect, mode BlendMode) {
 				return
 			case 255:
 			default:
-				col = modulate(col, c.alphaScale)
+				col = col.Scale(c.alphaScale)
 			}
 			if mode == BlendNormal {
 				c.set(x, y, col.over(c.get(x, y)))

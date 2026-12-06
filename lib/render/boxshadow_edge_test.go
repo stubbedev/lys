@@ -36,7 +36,7 @@ func TestTheTabulatedBlurEdgeIsTheTruncatedGaussianOne(t *testing.T) {
 			t.Errorf("reach %v: the edge does not fill from its reach in", reach)
 		}
 	}
-	if e := newBlurEdge(0.8); e.cov(0.2) != coverage(0.2) {
+	if e := newBlurEdge(0.8); e.cov(0.2) != EdgeCoverage(0.2) {
 		t.Error("a blur under half a pixel of sigma is not the antialiased edge")
 	}
 }

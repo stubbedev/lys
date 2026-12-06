@@ -149,32 +149,13 @@ func (s *rectScratch) disjoint(rects []image.Rectangle, bounds image.Rectangle) 
 		for _, o := range s.out {
 			s.next = s.next[:0]
 			for _, p := range s.pieces {
-				s.next = appendSubtracted(s.next, p, o)
+				s.next = render.AppendSubtracted(s.next, p, o)
 			}
 			s.pieces, s.next = s.next, s.pieces
 		}
 		s.out = append(s.out, s.pieces...)
 	}
 	return s.out
-}
-
-// appendSubtracted appends what is left of r outside o to out.
-func appendSubtracted(out []image.Rectangle, r, o image.Rectangle) []image.Rectangle {
-	c := r.Intersect(o)
-	if c.Empty() {
-		return append(out, r)
-	}
-	for _, p := range [4]image.Rectangle{
-		{Min: r.Min, Max: image.Pt(r.Max.X, c.Min.Y)},
-		{Min: image.Pt(r.Min.X, c.Min.Y), Max: image.Pt(c.Min.X, c.Max.Y)},
-		{Min: image.Pt(c.Max.X, c.Min.Y), Max: image.Pt(r.Max.X, c.Max.Y)},
-		{Min: image.Pt(r.Min.X, c.Max.Y), Max: r.Max},
-	} {
-		if !p.Empty() {
-			out = append(out, p)
-		}
-	}
-	return out
 }
 
 func (p *Pass) fail(err error) {

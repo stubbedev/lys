@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/lib/third_party/vector"
+	"github.com/stubbedev/lys/lib/unorm"
 )
 
 // The clip-path machinery: a CSS clip shape becomes a Path (inset with
@@ -284,9 +285,9 @@ func (l *Layer) ApplyPathMask(p *Path, region Rect) {
 	}
 	for y := region.Y; y < region.Y+region.H; y++ {
 		for x := region.X; x < region.X+region.W; x++ {
-			var cov uint32
+			var cov uint8
 			if pix != nil && x >= box.X && x < box.X+box.W && y >= box.Y && y < box.Y+box.H {
-				cov = uint32(pix[(y-box.Y)*stride+x-box.X])
+				cov = pix[(y-box.Y)*stride+x-box.X]
 			}
 			if cov == 255 {
 				continue
@@ -296,7 +297,7 @@ func (l *Layer) ApplyPathMask(p *Path, region Rect) {
 				l.cv.set(x, y, 0)
 				continue
 			}
-			l.cv.set(x, y, coverageScale(col, cov))
+			l.cv.set(x, y, col.Scale(cov))
 		}
 	}
 }
@@ -312,7 +313,7 @@ func (l *Layer) applyRoundedMask(r Rect, radii Corners, region Rect) {
 				x += solid.W - 1
 				continue
 			}
-			cov := cov255(coverage(sdBoxF(float32(x)+0.5, py, b, rc)))
+			cov := CoverageByte(EdgeCoverage(BoxDistance(float32(x)+0.5, py, b, rc)))
 			if cov == 255 {
 				continue
 			}
@@ -320,7 +321,7 @@ func (l *Layer) applyRoundedMask(r Rect, radii Corners, region Rect) {
 				l.cv.set(x, y, 0)
 				continue
 			}
-			l.cv.set(x, y, coverageScale(l.cv.get(x, y), cov))
+			l.cv.set(x, y, l.cv.get(x, y).Scale(cov))
 		}
 	}
 }
@@ -344,12 +345,10 @@ func (l *Layer) ApplyMaskLayer(mask *Layer, region Rect, luminance bool) {
 	for y := region.Y; y < region.Y+region.H; y++ {
 		for x := region.X; x < region.X+region.W; x++ {
 			m := mask.cv.get(x, y)
-			var cov uint32
+			cov := m.A()
 			if luminance {
 				s := m.Straight()
-				cov = (uint32(s[0])*77 + uint32(s[1])*151 + uint32(s[2])*28) / 256 * uint32(s[3]) / 255
-			} else {
-				cov = uint32(m.A())
+				cov = unorm.Mul(uint8((uint32(s[0])*77+uint32(s[1])*151+uint32(s[2])*28)/256), s[3]) //nolint:gosec // the weights sum to 256
 			}
 			if cov == 255 {
 				continue
@@ -359,7 +358,7 @@ func (l *Layer) ApplyMaskLayer(mask *Layer, region Rect, luminance bool) {
 				l.cv.set(x, y, 0)
 				continue
 			}
-			l.cv.set(x, y, coverageScale(col, cov))
+			l.cv.set(x, y, col.Scale(cov))
 		}
 	}
 }

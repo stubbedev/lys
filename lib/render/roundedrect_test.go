@@ -50,7 +50,7 @@ func TestRoundedRectEvaluatesItsDistanceOnlyAlongItsEdges(t *testing.T) {
 			rad := RoundedRadius(full, s.radii.TopLeft, s.num, s.denom)
 			for y := box.Y; y < box.Y+box.H; y++ {
 				for x := box.X; x < box.X+box.W; x++ {
-					blendCovF(want, x, y, s.col, coverage(sdRoundRect(float32(x)+0.5, float32(y)+0.5, full, rad)))
+					blendCovF(want, x, y, s.col, EdgeCoverage(RoundRectDistance(float32(x)+0.5, float32(y)+0.5, full.box(), rad)))
 				}
 			}
 			checkCoverageRows(t, got, want, box)
@@ -68,7 +68,7 @@ func TestRoundedRectCornersEvaluatesItsDistanceOnlyAlongItsEdges(t *testing.T) {
 			sp := want.span(b)
 			for y := sp.Y; y < sp.Y+sp.H; y++ {
 				for x := sp.X; x < sp.X+sp.W; x++ {
-					blendCovF(want, x, y, s.col, coverage(sdBoxF(float32(x)+0.5, float32(y)+0.5, b.array(), rc)))
+					blendCovF(want, x, y, s.col, EdgeCoverage(BoxDistance(float32(x)+0.5, float32(y)+0.5, b.array(), rc)))
 				}
 			}
 			checkCoverageRows(t, got, want, sp)
