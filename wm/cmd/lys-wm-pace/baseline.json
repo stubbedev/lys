@@ -23,7 +23,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 4,
         "submits_per_frame": 3,
-        "targets_per_frame": 0,
+        "targets_per_frame": 1,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 5
       },
@@ -540,7 +540,7 @@
         "gpu_waits_per_frame": 0,
         "render_passes_per_frame": 4,
         "submits_per_frame": 3,
-        "targets_per_frame": 0,
+        "targets_per_frame": 1,
         "thumb_draws_per_settle": 2,
         "uploads_per_frame": 4
       },

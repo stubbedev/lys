@@ -227,17 +227,15 @@ func (c *Compositor) minimizeFades() bool {
 	return c.animations.Style(anim.WindowsMinimize).Kind == anim.FadeStyle
 }
 
-func (c *Compositor) drawGenie(pass *frame, o *output.Output, g *genie, tex render.Texture, version uint64) {
+func (c *Compositor) drawGenie(pass *frame, o *output.Output, g *genie, tex render.Texture, size image.Point, version uint64) {
 	from, to := deviceRect(o, g.from), deviceRect(o, g.to)
 	if g.fades {
-		size := tex.Size()
 		alpha := float32(min(max(1-g.progress.At(c.frameTime), 0), 1))
 		pass.ops = append(pass.ops, drawOp{tex: tex, src: render.FRect{W: float64(size.X), H: float64(size.Y)}, dst: from, alpha: alpha, version: version})
 		return
 	}
 	strips, alongX := anim.GenieLayout(c.genieStrips[:0], from, to, g.progress.At(c.frameTime))
 	c.genieStrips = strips
-	size := tex.Size()
 	for _, s := range strips {
 		if s.Rect.Empty() {
 			continue
@@ -258,7 +256,7 @@ func (c *Compositor) drawWindowGenie(pass *frame, o *output.Output, w *window, f
 	if err := c.renderJelly(pass, o, w, tile, from); err != nil {
 		return err
 	}
-	c.drawGenie(pass, o, w.genie, w.jelly.Texture(), w.jellyVersion)
+	c.drawGenie(pass, o, w.genie, w.jelly.Texture(), tile.Size(), w.jellyVersion)
 	return nil
 }
 

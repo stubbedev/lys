@@ -76,11 +76,12 @@ func (c *Compositor) drawWobble(pass *frame, o *output.Output, w *window, from i
 }
 
 func (c *Compositor) renderJelly(pass *frame, o *output.Output, w *window, area image.Rectangle, from int) error {
-	if w.jelly == nil || w.jelly.Size() != area.Size() {
+	size := area.Size()
+	if w.jelly == nil || !textureHolds(w.jelly.Size(), size) {
 		if err := c.dropJelly(w); err != nil {
 			return err
 		}
-		tt, err := c.newSceneTarget(o, area.Size())
+		tt, err := c.newSceneTarget(o, roomyTextureSize(size))
 		if err != nil {
 			return err
 		}
@@ -93,7 +94,8 @@ func (c *Compositor) renderJelly(pass *frame, o *output.Output, w *window, area 
 		return nil
 	}
 	f := frame{ops: ops}
-	p, err := c.renderer.Begin(w.jelly, render.Region{{Max: area.Size()}})
+	drawn := image.Rectangle{Max: size.Add(image.Pt(1, 1))}.Intersect(image.Rectangle{Max: w.jelly.Size()})
+	p, err := c.renderer.Begin(w.jelly, render.Region{drawn})
 	if err != nil {
 		return err
 	}

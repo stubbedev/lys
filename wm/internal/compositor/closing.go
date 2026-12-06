@@ -253,7 +253,7 @@ func (c *Compositor) drawClosing(pass *frame, o *output.Output, at level) {
 			continue
 		}
 		if cl.genie != nil {
-			c.drawGenie(pass, o, cl.genie, cl.snapshot.Texture(), 0)
+			c.drawGenie(pass, o, cl.genie, cl.snapshot.Texture(), cl.snapshot.Size(), 0)
 			continue
 		}
 		size := cl.snapshot.Size()
@@ -323,9 +323,8 @@ func (c *Compositor) drawMorph(pass *frame, o *output.Output, w *window, v view,
 		return err
 	}
 	smooth := float32(min(a.Dx(), a.Dy(), b.Dx(), b.Dy())) / 2
-	size := w.jelly.Size()
 	pass.ops = append(pass.ops, drawOp{
-		tex: w.jelly.Texture(), src: render.FRect{W: float64(size.X), H: float64(size.Y)}, dst: a.Union(b), alpha: 1, version: w.jellyVersion,
+		tex: w.jelly.Texture(), src: render.FRect{W: float64(a.Dx()), H: float64(a.Dy())}, dst: a.Union(b), alpha: 1, version: w.jellyVersion,
 		mask: render.Mask{Keep: render.RoundRect{Rect: a, Radius: c.outerRadius(o, w)}, Merge: b, Smooth: smooth},
 	})
 	return nil
