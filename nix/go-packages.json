@@ -13762,6 +13762,7 @@
       "slices",
       "strconv",
       "strings",
+      "time",
       "unicode/utf8"
     ],
     "testImports": [
@@ -14537,6 +14538,7 @@
     ],
     "testExternal": [
       "fmt",
+      "strconv",
       "testing"
     ]
   },
@@ -14586,6 +14588,7 @@
     "testExternal": [
       "golang.org/x/image/font/gofont/goregular",
       "image",
+      "maps",
       "runtime",
       "testing"
     ]
