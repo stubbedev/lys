@@ -564,7 +564,7 @@ func (f *captureFrame) run() error {
 		return nil
 	}
 	clear, draw := s.source.paint(s.c, o, area, s.cursor, s.kind)
-	k := &capture{output: o, size: size, clear: clear, draw: draw, target: target}
+	k := &capture{output: o, size: size, clear: clear, draw: draw, target: target, update: wholeUpdate{}}
 	f.start(k)
 	k.waits = func(*region.Set) bool {
 		_, area, _ := s.target()
@@ -578,7 +578,7 @@ func (f *captureFrame) run() error {
 			damage = slices.Clone(s.damage.Rects())
 			f.damage.AddSet(&s.damage)
 			f.damage.Clip(image.Rectangle{Max: size})
-			k.partial, k.repaint, k.update = true, damage, append(render.Region{}, f.damage.Rects()...)
+			k.update = damageUpdate{sinceCapture: damage, sinceBuffer: slices.Clone(f.damage.Rects())}
 		}
 		s.captured, s.committed = true, false
 		s.damage.Reset()

@@ -2,6 +2,7 @@ package compositor
 
 import (
 	"image"
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/waittest"
@@ -73,5 +74,41 @@ func TestACaptureCopiesOnlyTheRegionItUpdates(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestACaptureCopiesWhatItsUpdateNames(t *testing.T) {
+	size := image.Pt(4, 4)
+	src := make([]byte, 4*size.X*size.Y)
+	for _, tc := range []struct {
+		name   string
+		update captureUpdate
+		want   uint64
+	}{
+		{"nothing changed", damageUpdate{}, 0},
+		{"an emptied damage list", damageUpdate{sinceBuffer: render.Region{}}, 0},
+		{"one rect", damageUpdate{sinceBuffer: render.Region{image.Rect(1, 1, 3, 2)}}, 8},
+		{"the whole buffer", wholeUpdate{}, uint64(len(src))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dst := make([]byte, len(src))
+			if n := copyRegion(dst, 4*size.X, src, 4*size.X, tc.update.copied(size), func() bool { return false }); n != tc.want {
+				t.Fatalf("copied %d bytes, want %d", n, tc.want)
+			}
+		})
+	}
+}
+
+func TestAKeptCaptureTargetRepaintsWhatChangedSinceItsLastCapture(t *testing.T) {
+	size := image.Pt(4, 4)
+	since := render.Region{image.Rect(0, 0, 1, 1)}
+	if got := (damageUpdate{sinceCapture: since, sinceBuffer: render.Region{image.Rect(0, 0, 2, 2)}}).refreshed(size); !slices.Equal(got, since) {
+		t.Fatalf("a damaged update refreshes %v, want %v", got, since)
+	}
+	if got := (damageUpdate{}).refreshed(size); len(got) != 0 {
+		t.Fatalf("an update with no damage refreshes %v, want nothing", got)
+	}
+	if got, want := (wholeUpdate{}).refreshed(size), (render.Region{image.Rectangle{Max: size}}); !slices.Equal(got, want) {
+		t.Fatalf("a whole update refreshes %v, want %v", got, want)
 	}
 }

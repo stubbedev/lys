@@ -278,7 +278,7 @@ func (f *copyFrame) copy(wl *sw.WlBuffer, waitForDamage bool) error {
 		return f.events.invalidBuffer(err)
 	}
 	clear, draw := f.source.paint(f.c, o, area, f.cursor, f.kind)
-	k := &capture{output: o, size: f.size, clear: clear, draw: draw, target: target}
+	k := &capture{output: o, size: f.size, clear: clear, draw: draw, target: target, update: wholeUpdate{}}
 	f.start(k)
 	window, isWindow := f.source.(windowSource)
 	if f.since != nil {

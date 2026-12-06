@@ -109,9 +109,9 @@ func (c *Compositor) readAsync(r render.AsyncReader, b *shm.Buffer, scratch *cap
 	if !oneShot {
 		read.owner, scratch.read = scratch, read
 	}
-	painted := render.Region{image.Rectangle{Max: k.size}}
-	if kept && k.partial {
-		painted = k.repaint
+	painted := wholeUpdate{}.refreshed(k.size)
+	if kept {
+		painted = k.update.refreshed(k.size)
 	}
 	if err := c.paintRegion(target, k, painted); err != nil {
 		return read.end(err)
@@ -138,7 +138,7 @@ func (r *asyncRead) waited(err error) error {
 	if err != nil {
 		return r.end(err)
 	}
-	update, dst := r.k.updated(), r.dst
+	update, dst := r.k.update.copied(r.k.size), r.dst
 	r.dst = nil
 	r.c.offLoop(func() error { return r.copyRows(dst, pix, stride, update) }, r.end)
 	return nil
