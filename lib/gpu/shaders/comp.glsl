@@ -38,7 +38,6 @@ layout(set = CUT_SET, binding = 1) uniform Cut {
 #ifndef SAMPLE
 #define SAMPLE texture
 #endif
-#define CUT_SAMPLER sampler2D
 #include "cut.glsl"
 #define CUT_COVERAGE cutCoverage(cutTex, gl_FragCoord.xy, cutBlock.axes, cutBlock.base, cutBlock.dst, cutBlock.reach)
 #else

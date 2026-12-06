@@ -1,4 +1,4 @@
-float cutCoverage(CUT_SAMPLER t, vec2 p, vec4 axes, vec4 base, vec4 dst, vec4 reach) {
+float cutCoverage(sampler2D t, vec2 p, vec4 axes, vec4 base, vec4 dst, vec4 reach) {
     if (any(lessThan(p, dst.xy)) || any(greaterThanEqual(p, dst.zw))) {
         return 0.0;
     }

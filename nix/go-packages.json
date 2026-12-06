@@ -4068,7 +4068,6 @@
       "lib/gpu/shaders/comp.cut.frag.spv",
       "lib/gpu/shaders/comp.frag.spv",
       "lib/gpu/shaders/comp.vert.spv",
-      "lib/gpu/shaders/cut.glsl",
       "lib/gpu/shaders/fill.cut.frag.spv",
       "lib/gpu/shaders/fill.frag.spv",
       "lib/gpu/shaders/glass.color.frag.spv",

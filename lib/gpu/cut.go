@@ -1,7 +1,6 @@
 package gpu
 
 import (
-	_ "embed" // the cut's GLSL below
 	"errors"
 	"fmt"
 	"image"
@@ -9,14 +8,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
-
-// CutGLSL is the GLSL of CutUniforms.Keeps at CutUniforms.UV, cutCoverage,
-// valid as GLSL 4.50 and as GLSL ES 1.00 with SAMPLE naming the sampling
-// function and CUT_SAMPLER the sampler type, for renderers outside this
-// package to share.
-//
-//go:embed shaders/cut.glsl
-var CutGLSL string
 
 // AlphaCut keeps a draw only where a texture's alpha is above Threshold:
 // the texture's Src region laid over Dst, in target pixels, through
@@ -47,10 +38,10 @@ func (c AlphaCut) Check(size image.Point) error {
 	return nil
 }
 
-// CutUniforms is an AlphaCut over one texture as CutGLSL reads it: the
-// texture coordinate's change per target pixel along x and y, its value
-// at the target's origin with the threshold and 1 for an opaque texture,
-// Dst, and the reach of Src in normalised texture coordinates.
+// CutUniforms is an AlphaCut over one texture as shaders/cut.glsl reads
+// it: the texture coordinate's change per target pixel along x and y, its
+// value at the target's origin with the threshold and 1 for an opaque
+// texture, Dst, and the reach of Src in normalised texture coordinates.
 type CutUniforms struct {
 	axes, base, dst, reach [4]float32
 }
