@@ -36,6 +36,7 @@ type surfaceWire interface {
 // viewportWire is the wp_viewport half; nil without wp_viewporter.
 type viewportWire interface {
 	SetDestination(width, height int32) error
+	SetSource(x, y, width, height float32) error
 	Destroy() error
 }
 
@@ -45,6 +46,7 @@ type Controller struct {
 	surf     surfaceWire
 	viewport viewportWire
 	frac     *wlr.WpScaleV1
+	cropped  [2]int
 	// onPreferred receives every preferred_scale event, including the
 	// initial one the compositor sends right after get_fractional_scale.
 	onPreferred func(frac120 uint32)
@@ -136,6 +138,32 @@ func (c *Controller) Apply(frac120 uint32, w, h int) error {
 		return c.viewport.SetDestination(intconv.Clamp[int32](w), intconv.Clamp[int32](h))
 	}
 	return c.surf.SetBufferScale(intconv.Clamp[int32](IntegerScale(frac120)))
+}
+
+// Crops reports whether the surface can show a corner of its buffers
+// (Crop): it has a wp_viewport.
+func (c *Controller) Crops() bool { return c.viewport != nil }
+
+// Crop shows the w x h buffer pixels at the origin of the buffers from
+// the next commit, scaled to the destination Apply set, or, with w and h
+// zero, the whole buffer again. It sends nothing when that is what the
+// surface shows already, and needs Crops.
+func (c *Controller) Crop(w, h int) error {
+	if c.cropped == [2]int{w, h} {
+		return nil
+	}
+	if c.viewport == nil {
+		return errors.New("scale: cropping a surface without a wp_viewport")
+	}
+	x, y, sw, sh := float32(0), float32(0), float32(w), float32(h)
+	if w == 0 && h == 0 {
+		x, y, sw, sh = -1, -1, -1, -1
+	}
+	if err := c.viewport.SetSource(x, y, sw, sh); err != nil {
+		return err
+	}
+	c.cropped = [2]int{w, h}
+	return nil
 }
 
 // DeviceSize is the logical size v in device pixels at the 120-based

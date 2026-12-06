@@ -25,6 +25,8 @@ type scaleApply struct {
 type fakeScaleWire struct {
 	applies    []scaleApply
 	transforms []int32
+	viewport   bool
+	crops      [][2]int
 	destroyed  int
 }
 
@@ -35,6 +37,13 @@ func (f *fakeScaleWire) Apply(frac120 uint32, w, h int) error {
 
 func (f *fakeScaleWire) SetTransform(t int32) error {
 	f.transforms = append(f.transforms, t)
+	return nil
+}
+
+func (f *fakeScaleWire) Crops() bool { return f.viewport }
+
+func (f *fakeScaleWire) Crop(w, h int) error {
+	f.crops = append(f.crops, [2]int{w, h})
 	return nil
 }
 

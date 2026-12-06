@@ -105,7 +105,7 @@ func explicitHarness(t *testing.T, explicit bool) (*paintHarness, *pointsSurface
 	if explicit {
 		w.renderer.timelines = tl
 	}
-	w.newBuffer = func() (*buffer.Buffer, error) {
+	w.newBuffer = func(buffer.Extent) (*buffer.Buffer, error) {
 		b := &buffer.Buffer{Width: 120, Height: 60, Scale: 1, Stale: buffer.RegionOf(render.Rect{W: 120, H: 60}), Target: &gpu.Target{}}
 		if explicit {
 			s, _, _ := tl.create()

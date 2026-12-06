@@ -76,7 +76,7 @@ func TestADmabufAllocatesNothingWhereItIsAsked(t *testing.T) {
 	var asked []func(*gpu.Target, error)
 	allocate := func(_, _ int, _ []fourcc.Modifier, done func(*gpu.Target, error)) { asked = append(asked, done) }
 	p := New(func() (*Buffer, error) {
-		return newDmabuf(allocate, nil, 4, 4, 1, nil, func(err error) { t.Errorf("rejected: %v", err) })
+		return newDmabuf(allocate, nil, Exact(Size{W: 4, H: 4}), 1, nil, func(err error) { t.Errorf("rejected: %v", err) })
 	}, 2)
 	if _, err := p.Acquire(); !errors.Is(err, ErrBusy) {
 		t.Fatalf("acquire with the target on its way: %v, want ErrBusy", err)
@@ -95,7 +95,7 @@ func TestAFailedDmabufAllocationLeavesThePool(t *testing.T) {
 	var refused error
 	var done func(*gpu.Target, error)
 	p := New(func() (*Buffer, error) {
-		return newDmabuf(func(_, _ int, _ []fourcc.Modifier, d func(*gpu.Target, error)) { done = d }, nil, 4, 4, 1, nil, func(err error) { refused = err })
+		return newDmabuf(func(_, _ int, _ []fourcc.Modifier, d func(*gpu.Target, error)) { done = d }, nil, Exact(Size{W: 4, H: 4}), 1, nil, func(err error) { refused = err })
 	}, 2)
 	if _, err := p.Acquire(); !errors.Is(err, ErrBusy) {
 		t.Fatal(err)

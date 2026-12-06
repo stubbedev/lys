@@ -56,7 +56,7 @@ func TestTheGPUDeviceOpensOffTheLoopAndTheWindowsMoveToIt(t *testing.T) {
 		t.Error("the window stayed on the CPU after the renderer landed")
 	}
 	gpuBufs := 0
-	h.wnd.newBuffer = func() (*buffer.Buffer, error) {
+	h.wnd.newBuffer = func(buffer.Extent) (*buffer.Buffer, error) {
 		gpuBufs++
 		tg, err := a.gpu.dev.NewOffscreen(40, 30)
 		if err != nil {

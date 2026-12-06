@@ -20,7 +20,7 @@ import (
 // calls done with it on the loop.
 type Allocate func(bufW, bufH int, mods []fourcc.Modifier, done func(*gpu.Target, error))
 
-// newDmabuf returns a bufW x bufH buffer the GPU renders into, pending: its
+// newDmabuf returns a buffer of ext the GPU renders into, pending: its
 // target is allocated through allocate, so the loop waits on no driver, and
 // then imported through mgr as a wl_buffer. Its Data is nil; a frame renders
 // into Target.
@@ -32,19 +32,20 @@ type Allocate func(bufW, bufH int, mods []fourcc.Modifier, done func(*gpu.Target
 // allocation or a refusal drops the buffer from its pool and reports the
 // error to rejected. A pool avoids the frame's wait for both through
 // Pool.Prepare.
-func newDmabuf(allocate Allocate, mgr *wlr.ZwpDmabufV1, bufW, bufH, scale int, mods []fourcc.Modifier, rejected func(error)) (*Buffer, error) {
-	w, err := intconv.Exact[int32](bufW)
+func newDmabuf(allocate Allocate, mgr *wlr.ZwpDmabufV1, ext Extent, scale int, mods []fourcc.Modifier, rejected func(error)) (*Buffer, error) {
+	w, err := intconv.Exact[int32](ext.Storage.W)
 	if err != nil {
 		return nil, fmt.Errorf("buffer: dmabuf width: %w", err)
 	}
-	h, err := intconv.Exact[int32](bufH)
+	h, err := intconv.Exact[int32](ext.Storage.H)
 	if err != nil {
 		return nil, fmt.Errorf("buffer: dmabuf height: %w", err)
 	}
-	b := &Buffer{Width: bufW, Height: bufH, Scale: scale, Stale: RegionOf(render.Rect{W: bufW, H: bufH}), pending: true, mods: mods}
+	c := ext.Content
+	b := &Buffer{Width: c.W, Height: c.H, Storage: ext.Storage, Scale: scale, Stale: RegionOf(render.Rect{W: c.W, H: c.H}), pending: true, mods: mods}
 	imp := &dmabufImport{b: b, rejected: rejected, done: func() {}}
 	start := time.Now()
-	allocate(bufW, bufH, mods, func(t *gpu.Target, err error) {
+	allocate(ext.Storage.W, ext.Storage.H, mods, func(t *gpu.Target, err error) {
 		imp.allocate = time.Since(start)
 		imp.allocated(mgr, t, w, h, err)
 	})

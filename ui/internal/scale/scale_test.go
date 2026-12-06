@@ -27,8 +27,14 @@ func (f *fakeSurface) SetBufferTransform(t int32) error {
 // fakeViewport records the wp_viewport destination requests.
 type fakeViewport struct {
 	destW, destH int32
+	sources      [][4]float32
 	destroyed    int
 	err          error
+}
+
+func (f *fakeViewport) SetSource(x, y, w, h float32) error {
+	f.sources = append(f.sources, [4]float32{x, y, w, h})
+	return f.err
 }
 
 func (f *fakeViewport) SetDestination(w, h int32) error {
@@ -195,5 +201,27 @@ func TestDestroyReportsTheWireError(t *testing.T) {
 	c := &Controller{surf: &fakeSurface{}, viewport: &fakeViewport{err: broken}}
 	if err := c.Destroy(); !errors.Is(err, broken) {
 		t.Errorf("Destroy = %v, want %v", err, broken)
+	}
+}
+
+func TestCropShowsTheBuffersCornerOnlyWhenItChanges(t *testing.T) {
+	vp := &fakeViewport{}
+	c := &Controller{surf: &fakeSurface{}, viewport: vp}
+	for _, crop := range [][2]int{{0, 0}, {300, 200}, {300, 200}, {310, 200}, {0, 0}, {0, 0}} {
+		if err := c.Crop(crop[0], crop[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := [][4]float32{{0, 0, 300, 200}, {0, 0, 310, 200}, {-1, -1, -1, -1}}
+	if len(vp.sources) != len(want) {
+		t.Fatalf("set_source %v, want %v", vp.sources, want)
+	}
+	for i := range want {
+		if vp.sources[i] != want[i] {
+			t.Errorf("set_source %d = %v, want %v", i, vp.sources[i], want[i])
+		}
+	}
+	if err := (&Controller{surf: &fakeSurface{}}).Crop(10, 10); err == nil {
+		t.Error("a surface without a viewport cropped")
 	}
 }

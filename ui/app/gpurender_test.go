@@ -81,9 +81,9 @@ func TestGPUFrameFailureFallsBackToCPU(t *testing.T) {
 		}
 		fakes := w.newBuffer
 		var gpuBufs []*buffer.Buffer
-		w.newBuffer = func() (*buffer.Buffer, error) {
+		w.newBuffer = func(ext buffer.Extent) (*buffer.Buffer, error) {
 			if w.renderer == nil {
-				return fakes()
+				return fakes(ext)
 			}
 			tg, err := dev.NewOffscreen(40, 30)
 			if err != nil {
@@ -256,7 +256,7 @@ func TestGPUReusedBufferCopiesForward(t *testing.T) {
 	w := h.wnd
 	w.renderer = deviceRenderer(dev)
 	var bufs []*buffer.Buffer
-	w.newBuffer = func() (*buffer.Buffer, error) {
+	w.newBuffer = func(buffer.Extent) (*buffer.Buffer, error) {
 		tg, err := dev.NewOffscreen(400, 600)
 		if err != nil {
 			return nil, err
@@ -377,7 +377,7 @@ func TestAFrameTheGPURefusedStaysOwedAndWakesTheLoop(t *testing.T) {
 	}
 	w.renderer = r
 	var bufs []*buffer.Buffer
-	w.newBuffer = func() (*buffer.Buffer, error) {
+	w.newBuffer = func(buffer.Extent) (*buffer.Buffer, error) {
 		b := &buffer.Buffer{Width: 200, Height: 200, Scale: 1, Stale: buffer.RegionOf(render.Rect{W: 200, H: 200}), Target: &gpu.Target{}}
 		bufs = append(bufs, b)
 		return b, nil
@@ -506,7 +506,7 @@ func TestAWidgetFirstOpenedAndFirstClickedAwayBuildsNoPipelineInsideItsFrame(t *
 	h := newPaintHarness(rev, w, hgt)
 	wnd := h.wnd
 	wnd.renderer = r
-	wnd.newBuffer = func() (*buffer.Buffer, error) {
+	wnd.newBuffer = func(buffer.Extent) (*buffer.Buffer, error) {
 		tg, err := dev.NewOffscreen(w, hgt)
 		if err != nil {
 			return nil, err
@@ -582,7 +582,7 @@ func TestAGPUScrollMatchesAWholeRepaint(t *testing.T) {
 		refused := false
 		r.wake = func(time.Duration) { refused = true }
 		w.renderer = r
-		w.newBuffer = func() (*buffer.Buffer, error) {
+		w.newBuffer = func(buffer.Extent) (*buffer.Buffer, error) {
 			tg, err := dev.NewOffscreen(400, 300)
 			if err != nil {
 				return nil, err

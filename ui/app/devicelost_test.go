@@ -47,10 +47,10 @@ func newLossRig(t *testing.T) *lossRig {
 	t.Cleanup(rig.a.closeRenderer)
 	w := rig.h.wnd
 	fakes := w.newBuffer
-	w.newBuffer = func() (*buffer.Buffer, error) {
+	w.newBuffer = func(ext buffer.Extent) (*buffer.Buffer, error) {
 		if w.renderer == nil {
 			rig.cpuBufs++
-			return fakes()
+			return fakes(ext)
 		}
 		tg, err := w.renderer.dev.NewOffscreen(40, 30)
 		if err != nil {

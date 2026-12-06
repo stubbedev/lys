@@ -27,19 +27,22 @@ type Dmabufs struct {
 	closed bool
 }
 
-// New returns a bufW x bufH buffer for modifiers mods: one let go of
-// that size and modifiers, else a new one, pending its target, made
-// through allocate, and its import through mgr.
-func (d *Dmabufs) New(allocate Allocate, mgr *wlr.ZwpDmabufV1, bufW, bufH, scale int, mods []fourcc.Modifier, rejected func(error)) (*Buffer, error) {
+// New returns a buffer of ext for modifiers mods: one let go of that
+// storage and modifiers, else a new one, pending its target, made
+// through allocate, and its import through mgr. Either is stale in all
+// its content.
+func (d *Dmabufs) New(allocate Allocate, mgr *wlr.ZwpDmabufV1, ext Extent, scale int, mods []fourcc.Modifier, rejected func(error)) (*Buffer, error) {
 	if i := slices.IndexFunc(d.kept, func(b *Buffer) bool {
-		return b.Width == bufW && b.Height == bufH && slices.Equal(b.mods, mods)
+		return b.Storage == ext.Storage && slices.Equal(b.mods, mods)
 	}); i >= 0 {
 		b := d.kept[i]
 		d.kept = slices.Delete(d.kept, i, i+1)
-		b.Scale = scale
+		b.Width, b.Height, b.Scale = ext.Content.W, ext.Content.H, scale
+		b.Stale.Clear()
+		b.Stale.Add(render.Rect{W: b.Width, H: b.Height})
 		return b, nil
 	}
-	b, err := newDmabuf(allocate, mgr, bufW, bufH, scale, mods, rejected)
+	b, err := newDmabuf(allocate, mgr, ext, scale, mods, rejected)
 	if err != nil {
 		return nil, err
 	}
@@ -80,8 +83,6 @@ func (d *Dmabufs) keep(b *Buffer) bool {
 		d.kept = slices.Delete(d.kept, 0, 1)
 	}
 	b.busy, b.pinned, b.used, b.freed, b.pool = false, false, false, false, nil
-	b.Stale.Clear()
-	b.Stale.Add(render.Rect{W: b.Width, H: b.Height})
 	b.keptAt = animclock.Now()
 	d.kept = append(d.kept, b)
 	return true

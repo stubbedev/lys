@@ -174,7 +174,7 @@ func newPaintHarness(root widget.Widget, w, hgt int) *paintHarness {
 	// rescale's pool rebuild keeps allocating fakes at the new size -
 	// and a configure-driven resize too: the size is read at
 	// allocation time, exactly like the production create.
-	ph.wnd.newBuffer = func() (*buffer.Buffer, error) {
+	ph.wnd.newBuffer = func(buffer.Extent) (*buffer.Buffer, error) {
 		bw, bh := ph.wnd.layoutSize()
 		b := fakeBuffer(scale.DeviceSize(bw, ph.wnd.frac120), scale.DeviceSize(bh, ph.wnd.frac120))
 		ph.bufs = append(ph.bufs, b)
@@ -576,9 +576,9 @@ func spinnerHarness(t *testing.T) (*paintHarness, *widget.Spinner, *int, func(ti
 	h := newPaintHarness(root, 200, 100)
 	made := 0
 	inner := h.wnd.newBuffer
-	h.wnd.newBuffer = func() (*buffer.Buffer, error) {
+	h.wnd.newBuffer = func(ext buffer.Extent) (*buffer.Buffer, error) {
 		made++
-		return inner()
+		return inner(ext)
 	}
 	advance := func(d time.Duration) {
 		clock = clock.Add(d)
@@ -900,7 +900,7 @@ func TestAGPUScrollStepCarriesItsPixels(t *testing.T) {
 			return gpuFrame{}, nil
 		},
 	}
-	w.newBuffer = func() (*buffer.Buffer, error) {
+	w.newBuffer = func(buffer.Extent) (*buffer.Buffer, error) {
 		return &buffer.Buffer{Width: 400, Height: 300, Scale: 1, Stale: buffer.RegionOf(render.Rect{W: 400, H: 300}), Target: &gpu.Target{}}, nil
 	}
 	w.pool = buffer.New(w.allocator(), 3)
@@ -1280,9 +1280,9 @@ func TestAGPUWindowHoldingInputKeepsASpareThroughIdle(t *testing.T) {
 			if c.reserve == 1 {
 				return
 			}
-			h.wnd.newBuffer = func() (*buffer.Buffer, error) {
+			h.wnd.newBuffer = func(buffer.Extent) (*buffer.Buffer, error) {
 				*made++
-				return new(buffer.Dmabufs).New(func(int, int, []fourcc.Modifier, func(*gpu.Target, error)) {}, nil, 200, 100, 1, nil, func(error) {})
+				return new(buffer.Dmabufs).New(func(int, int, []fourcc.Modifier, func(*gpu.Target, error)) {}, nil, buffer.Exact(buffer.Size{W: 200, H: 100}), 1, nil, func(error) {})
 			}
 			before, deferred, commits := *made, h.wnd.pool.Deferrals(), h.surf.commits
 			sp.SetSpinning(true)

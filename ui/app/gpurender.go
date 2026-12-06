@@ -385,14 +385,14 @@ func (a *Application) reagreeRenderer() error {
 // NewBuffer is a dmabuf buffer of r for a bufW x bufH surface, with a timeline
 // of its own where the compositor takes explicit synchronization.
 func (r *gpuRenderer) NewBuffer(sess *wlsession.Session, bufW, bufH, scale int) (*buffer.Buffer, error) {
-	return r.newBufferIn(sess, bufW, bufH, scale, nil, r.refuse)
+	return r.newBufferIn(sess, buffer.Exact(buffer.Size{W: bufW, H: bufH}), scale, nil, r.refuse)
 }
 
-func (r *gpuRenderer) newBufferIn(sess *wlsession.Session, bufW, bufH, scale int, mods []fourcc.Modifier, rejected func(error)) (*buffer.Buffer, error) {
+func (r *gpuRenderer) newBufferIn(sess *wlsession.Session, ext buffer.Extent, scale int, mods []fourcc.Modifier, rejected func(error)) (*buffer.Buffer, error) {
 	if r.refused != nil {
 		return nil, fmt.Errorf("app: %s=gpu: %w", rendererEnv, r.refused)
 	}
-	b, err := r.dmabufs.New(r.allocate, sess.Dmabuf(), bufW, bufH, scale, mods, rejected)
+	b, err := r.dmabufs.New(r.allocate, sess.Dmabuf(), ext, scale, mods, rejected)
 	if err != nil || b.Timeline != nil || r.timelines == nil || r.plan.syncobj == nil {
 		return b, err
 	}

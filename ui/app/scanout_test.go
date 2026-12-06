@@ -96,7 +96,7 @@ func newScanoutHarness(t *testing.T, c *feedbackClient) *scanoutHarness {
 		plan: rendererPlan{node: feedbackDevice, hasNode: true}, modifiers: []fourcc.Modifier{fourcc.Linear, feedbackTiled},
 		render: func(*render.List, *gpu.Target, []gpu.Carry, bool) (gpuFrame, error) { return gpuFrame{}, nil },
 	}
-	w.newBuffer = func() (*buffer.Buffer, error) {
+	w.newBuffer = func(buffer.Extent) (*buffer.Buffer, error) {
 		h.allocs = append(h.allocs, w.bufferModifiers())
 		b := fakeBuffer(40, 30)
 		h.bufs = append(h.bufs, b)

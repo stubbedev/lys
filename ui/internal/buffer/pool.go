@@ -51,9 +51,13 @@ type Buffer struct {
 	// renders into; nil for a shm buffer.
 	Target *gpu.Target
 
-	// Width and Height are in buffer pixels (output scale already
-	// applied).
+	// Width and Height are the content, in buffer pixels (output scale
+	// already applied): what a frame draws and the surface shows, at the
+	// buffer's origin. Storage is a dmabuf buffer's allocated extent,
+	// which may exceed them while its window resizes (Pool.Reshape); zero
+	// for shared memory, whose storage is its content.
 	Width, Height int
+	Storage       Size
 	Stride        int
 	Scale         int
 
@@ -123,6 +127,37 @@ func (b *Buffer) Release() {
 }
 
 func (b *Buffer) hasContent() bool { return b.Data != nil || b.Target != nil }
+
+// Size is an extent in buffer pixels.
+type Size struct{ W, H int }
+
+// Extent is what a new buffer holds: Content, what its frames draw and
+// show, in Storage, what is allocated.
+type Extent struct{ Content, Storage Size }
+
+// Exact is an Extent whose storage is its content.
+func Exact(content Size) Extent { return Extent{Content: content, Storage: content} }
+
+// bucket is the step Bucketed rounds a resizing window's storage up to.
+const bucket = 256
+
+// Bucketed is an Extent whose storage is content rounded up to whole
+// buckets of 256 buffer pixels: a window resizing interactively keeps
+// one target for every step within it (Pool.Reshape).
+func Bucketed(content Size) Extent {
+	up := func(v int) int { return (v + bucket - 1) / bucket * bucket }
+	return Extent{Content: content, Storage: Size{W: up(content.W), H: up(content.H)}}
+}
+
+// Cropped reports whether the buffer's storage exceeds its content, so
+// the surface must show only the content's corner of it.
+func (b *Buffer) Cropped() bool {
+	return b.Storage != (Size{}) && b.Storage != (Size{W: b.Width, H: b.Height})
+}
+
+func (b *Buffer) holds(content Size) bool {
+	return b.Storage.W >= content.W && b.Storage.H >= content.H
+}
 
 // Busy reports whether the compositor still holds the buffer.
 func (b *Buffer) Busy() bool {
@@ -608,6 +643,38 @@ func (p *Pool) Trim(reserve Reserve) {
 	p.buffers = kept
 }
 
+// Reshape gives every buffer in the rotation content of size content
+// in place, when each one's storage holds it, and reports whether it
+// did. A buffer keeps its pixels at the origin and is stale where its
+// content grew; the front, stale there too, no longer shows the screen.
+// A pool that cannot reshape needs a Resize.
+func (p *Pool) Reshape(content Size) bool {
+	if p.create == nil || len(p.buffers) == 0 {
+		return false
+	}
+	for _, b := range p.buffers {
+		if !b.holds(content) {
+			return false
+		}
+	}
+	bounds := render.Rect{W: content.W, H: content.H}
+	var cut [4]render.Rect
+	for _, b := range p.buffers {
+		was := render.Rect{W: b.Width, H: b.Height}
+		b.Stale.Clip(bounds)
+		for _, grown := range bounds.AppendSubtract(cut[:0], was) {
+			if !grown.Empty() {
+				b.Stale.Add(grown)
+				if b == p.front {
+					p.front = nil
+				}
+			}
+		}
+		b.Width, b.Height = content.W, content.H
+	}
+	return true
+}
+
 // Spares reports whether the rotation holds a buffer beyond the one a
 // frame needs and reserve: what Trim may free.
 func (p *Pool) Spares(reserve Reserve) bool { return len(p.buffers) > 1+int(reserve) }
@@ -618,7 +685,11 @@ func (p *Pool) Footprint() (n, bytes int) {
 	for _, list := range [][]*Buffer{p.buffers, p.retired} {
 		for _, b := range list {
 			n++
-			bytes += b.Width * b.Height * 4
+			s := b.Storage
+			if s == (Size{}) {
+				s = Size{W: b.Width, H: b.Height}
+			}
+			bytes += s.W * s.H * 4
 		}
 	}
 	return n, bytes

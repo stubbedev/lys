@@ -1041,3 +1041,45 @@ func TestAKeptBufferGivesItsSlotBackOnceCopied(t *testing.T) {
 		_ = a.Close()
 	}
 }
+
+func storedCreate(content, storage Size) func() (*Buffer, error) {
+	return func() (*Buffer, error) {
+		return &Buffer{Width: content.W, Height: content.H, Storage: storage, Scale: 1, Stale: RegionOf(render.Rect{W: content.W, H: content.H}), Target: &gpu.Target{}}, nil
+	}
+}
+
+func TestReshapeKeepsBuffersWhoseStorageHoldsTheContent(t *testing.T) {
+	p := New(storedCreate(Size{W: 300, H: 200}, Size{W: 512, H: 256}), SurfaceBuffers)
+	a, _ := p.Acquire()
+	b, _ := p.Acquire()
+	p.Presented(a, &Region{})
+	p.Presented(b, &Region{})
+	if !p.Reshape(Size{W: 310, H: 190}) {
+		t.Fatal("a pool whose storage holds the new content did not reshape")
+	}
+	if a.Width != 310 || a.Height != 190 || b.Width != 310 || b.Height != 190 {
+		t.Errorf("reshaped to %dx%d and %dx%d, want 310x190", a.Width, a.Height, b.Width, b.Height)
+	}
+	if got, want := b.Stale.Area(), 10*190; got != want {
+		t.Errorf("the front is stale in %d px after the reshape, want the %d px band it grew by", got, want)
+	}
+	if p.Front() != nil {
+		t.Error("the front still counts as the screen's with a band it never drew")
+	}
+	if !a.Cropped() {
+		t.Error("a buffer showing a corner of its storage does not report it")
+	}
+	if p.Reshape(Size{W: 513, H: 190}) {
+		t.Error("a pool reshaped past its storage")
+	}
+	if a.Width != 310 {
+		t.Error("a refused reshape changed the buffers")
+	}
+	shm := New(countingCreate(new(int), 300, 200), SurfaceBuffers)
+	if _, err := shm.Acquire(); err != nil {
+		t.Fatal(err)
+	}
+	if shm.Reshape(Size{W: 200, H: 100}) {
+		t.Error("shared memory reshaped, whose stride is its width")
+	}
+}

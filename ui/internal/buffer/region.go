@@ -93,6 +93,18 @@ func (g *Region) AddRegion(o *Region) {
 	}
 }
 
+// Clip drops what lies outside bounds.
+func (g *Region) Clip(bounds render.Rect) {
+	n := 0
+	for _, r := range g.Rects() {
+		if r = r.Intersect(bounds); !r.Empty() {
+			g.rects[n] = r
+			n++
+		}
+	}
+	g.n = n
+}
+
 // Remove drops the i-th of Rects, moving the last into its place.
 func (g *Region) Remove(i int) {
 	g.n--

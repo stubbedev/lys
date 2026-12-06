@@ -465,7 +465,7 @@ func TestAnEdgeDragResizesNoShmPool(t *testing.T) {
 	h := newPaintHarness(root, 1440, 900)
 	arena := buffer.NewArena(nil)
 	t.Cleanup(func() { _ = arena.Close() })
-	h.wnd.newBuffer = func() (*buffer.Buffer, error) {
+	h.wnd.newBuffer = func(buffer.Extent) (*buffer.Buffer, error) {
 		bw, bh := h.wnd.layoutSize()
 		b, err := arena.Acquire(bw, bh, 1)
 		if err == nil {

@@ -24,7 +24,7 @@ func TestAnIncompleteGPUFrameGoesOutAndStaysOwed(t *testing.T) {
 			return gpuFrame{incomplete: incomplete}, nil
 		},
 	}
-	w.newBuffer = func() (*buffer.Buffer, error) {
+	w.newBuffer = func(buffer.Extent) (*buffer.Buffer, error) {
 		b := &buffer.Buffer{Width: 120, Height: 60, Scale: 1, Stale: buffer.RegionOf(render.Rect{W: 120, H: 60}), Target: &gpu.Target{}}
 		h.bufs = append(h.bufs, b)
 		return b, nil
@@ -87,7 +87,7 @@ func TestARevealerLayerRecordedInAnIncompleteGPUFrameIsRecordedAgain(t *testing.
 			return gpuFrame{incomplete: incomplete}, nil
 		},
 	}
-	w.newBuffer = func() (*buffer.Buffer, error) {
+	w.newBuffer = func(buffer.Extent) (*buffer.Buffer, error) {
 		b := &buffer.Buffer{Width: 120, Height: 60, Scale: 1, Stale: buffer.RegionOf(render.Rect{W: 120, H: 60}), Target: &gpu.Target{}}
 		h.bufs = append(h.bufs, b)
 		return b, nil

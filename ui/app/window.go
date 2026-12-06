@@ -119,10 +119,15 @@ type hostWindow struct {
 	// integer set_buffer_scale, plus the output transform. Production
 	// wraps internal/scale.Controller; nil in wire-free tests.
 	sc scaleWire
-	// newBuffer allocates one pooled buffer at the current logical size
-	// and device scale; a field so wire-free tests substitute fake
-	// buffers and rescale keeps using the substitute.
-	newBuffer func() (*buffer.Buffer, error)
+	// newBuffer allocates one pooled buffer of the extent the window's
+	// size, device scale and resize call for (extent); a field so
+	// wire-free tests substitute fake buffers and rescale keeps using the
+	// substitute.
+	newBuffer func(buffer.Extent) (*buffer.Buffer, error)
+	// cropping is set while the pool may hold buffers a resize drag
+	// allocated rounded up (buffer.Bucketed), which the drag's end
+	// replaces with exact ones.
+	cropping bool
 	// frac120 is the device scale as a 120-based fraction (120 is 1x,
 	// 150 is 1.25, 240 is 2): buffers are ceil(logical * frac120/120)
 	// device pixels in both axes. scale is the rounded-up integer
@@ -613,20 +618,39 @@ func (w *hostWindow) Destroy() {
 	}
 }
 
-// create builds one buffer at the window's current logical size and
-// device scale. The session arena owns the release-event wiring.
-func (w *hostWindow) create() (*buffer.Buffer, error) {
-	bw, bh := w.layoutSize()
-	dw, dh := scale.DeviceSize(bw, w.frac120), scale.DeviceSize(bh, w.frac120)
+// create builds one buffer of ext. The session arena owns the
+// release-event wiring.
+func (w *hostWindow) create(ext buffer.Extent) (*buffer.Buffer, error) {
 	if w.renderer != nil {
 		mods := w.bufferModifiers()
 		rejected := w.renderer.refuse
 		if mods != nil {
 			rejected = w.refuseScanout
 		}
-		return w.renderer.newBufferIn(w.sess, dw, dh, w.scale, mods, rejected)
+		return w.renderer.newBufferIn(w.sess, ext, w.scale, mods, rejected)
 	}
-	return buffer.NewFile(w.sess.Shm(), dw, dh, w.scale)
+	return buffer.NewFile(w.sess.Shm(), ext.Content.W, ext.Content.H, w.scale)
+}
+
+// content is the window's size in device pixels: what its buffers show.
+func (w *hostWindow) content() buffer.Size {
+	bw, bh := w.layoutSize()
+	return buffer.Size{W: scale.DeviceSize(bw, w.frac120), H: scale.DeviceSize(bh, w.frac120)}
+}
+
+// extent is what the window's next buffer holds: its content, in
+// storage rounded up to buckets while a resize drag streams sizes on the
+// GPU and the surface can show a corner of a buffer.
+func (w *hostWindow) extent() buffer.Extent {
+	if w.bucketing() {
+		return buffer.Bucketed(w.content())
+	}
+	return buffer.Exact(w.content())
+}
+
+func (w *hostWindow) bucketing() bool {
+	s, ok := w.host.(stateReporter)
+	return ok && s.State().Resizing && w.renderer != nil && w.sc != nil && w.sc.Crops()
 }
 
 func (w *hostWindow) watchFeedback() {
@@ -700,6 +724,11 @@ func (w *hostWindow) reallocate() {
 // internal/scale.Controller; tests record. Nil is allowed and skips the
 // wire traffic (wire-free tests).
 type scaleWire interface {
+	// Crops reports whether Crop can show a corner of the buffers.
+	Crops() bool
+	// Crop shows the w x h corner of the buffers from the next commit,
+	// the whole buffer with both zero.
+	Crop(w, h int) error
 	// Apply publishes device scale frac120 for a surface of logical
 	// size w x h: the viewport destination in fractional mode, the
 	// rounded-up set_buffer_scale in integer mode.
@@ -715,7 +744,7 @@ type scaleWire interface {
 // newBuffer field, so a rescale's pool rebuild keeps any test
 // substitute in place.
 func (w *hostWindow) allocator() func() (*buffer.Buffer, error) {
-	return func() (*buffer.Buffer, error) { return w.newBuffer() }
+	return func() (*buffer.Buffer, error) { return w.newBuffer(w.extent()) }
 }
 
 // devNum is frac120 as the numerator the render pipeline multiplies
@@ -793,12 +822,16 @@ func (w *hostWindow) syncMinSize(width int) error {
 // guarantee. It reports whether the size changed.
 func (w *hostWindow) syncSize() bool {
 	bw, bh := w.layoutSize()
-	if bw == w.lastW && bh == w.lastH {
+	bucketing := w.bucketing()
+	if bw == w.lastW && bh == w.lastH && bucketing == w.cropping {
 		return false
 	}
 	w.lastW, w.lastH = bw, bh
 	w.resized = true
-	w.pool.Resize(w.allocator(), buffer.KeepContent)
+	if bucketing != w.cropping || !bucketing || !w.pool.Reshape(w.content()) {
+		w.pool.Resize(w.allocator(), buffer.KeepContent)
+	}
+	w.cropping = bucketing
 	w.syncGeometry()
 	// A viewport's destination is the surface's logical size: it must
 	// follow every resize, or the compositor shows the new buffer
@@ -869,6 +902,22 @@ func (w *hostWindow) rescale(frac120 uint32) {
 		frac120, frac120)
 	w.noteScale()
 	w.scaleChanged()
+}
+
+func (w *hostWindow) crop(b *buffer.Buffer) error {
+	if w.sc == nil || !w.sc.Crops() {
+		return nil
+	}
+	var err error
+	if b.Cropped() {
+		err = w.sc.Crop(b.Width, b.Height)
+	} else {
+		err = w.sc.Crop(0, 0)
+	}
+	if err != nil {
+		return fmt.Errorf("app: show the %dx%d corner of the buffer: %w", b.Width, b.Height, err)
+	}
+	return nil
 }
 
 // surfaceHandle is the wire-facing half of the host surface: the
@@ -1183,6 +1232,10 @@ func (w *hostWindow) draw() bool {
 		w.drawErr = fmt.Errorf("app: attach: %w", err)
 		return false
 	}
+	if err := w.crop(b); err != nil {
+		w.drawErr = err
+		return false
+	}
 	if debug.Enabled {
 		debug.Log("frame", "surface %d attached", w.host.HostSurface().Id())
 	}
@@ -1234,6 +1287,8 @@ func (w *hostWindow) draw() bool {
 	}
 	if w.anim.Active() {
 		w.animatedAt = animclock.Now()
+	}
+	if w.anim.Active() || w.cropping {
 		if err := w.pool.Prepare(); err != nil {
 			w.drawErr = fmt.Errorf("app: prepare a spare buffer: %w", err)
 			return false

@@ -44,7 +44,7 @@ func newDmabufRig(t *testing.T) *dmabufRig {
 
 func (r *dmabufRig) pool(w, h int, mods []fourcc.Modifier) *Pool {
 	return New(func() (*Buffer, error) {
-		b, err := r.d.New(r.allocate, nil, w, h, 1, mods, func(err error) { r.t.Errorf("rejected: %v", err) })
+		b, err := r.d.New(r.allocate, nil, Exact(Size{W: w, H: h}), 1, mods, func(err error) { r.t.Errorf("rejected: %v", err) })
 		if err == nil && b.pending {
 			r.landed = append(r.landed, func() {
 				tg, err := r.dev.NewOffscreen(w, h)
