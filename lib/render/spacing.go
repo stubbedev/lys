@@ -53,11 +53,11 @@ func (f spaced) Shape(s string, px float64) *ShapedText {
 }
 
 func (f spaced) ShapeDir(s string, px float64, d text.Direction) *ShapedText {
-	return shapeDir(f.font, f, f.sp, s, px, d)
+	return shapeDir(f, s, px, d)
 }
 
 func (f spaced) ShapeRune(r rune, px float64) *ShapedText {
-	return shapeRune(f.font, f, f.sp, r, px)
+	return shapeRune(f, r, px)
 }
 
 func (f spaced) ShapeRunes(rs []rune, px float64) *ShapedText {
@@ -65,22 +65,22 @@ func (f spaced) ShapeRunes(rs []rune, px float64) *ShapedText {
 }
 
 func (f spaced) ShapeDirRunes(rs []rune, px float64, d text.Direction) *ShapedText {
-	return shapeDirRunes(f.font, f, f.sp, rs, px, d)
+	return shapeDirRunes(f, rs, px, d)
 }
 
-func shapeDir(f spaceable, key Font, sp Spacing, s string, px float64, d text.Direction) *ShapedText {
-	return f.heard(cachedShape(key, px, s, d, func() *ShapedText { return f.shapeUncached(s, px, d, sp) }))
+func shapeDir(f spaced, s string, px float64, d text.Direction) *ShapedText {
+	return f.font.heard(cachedShape(f, px, s, d, func() *ShapedText { return f.font.shapeUncached(s, px, d, f.sp) }))
 }
 
-func shapeRune(f spaceable, key Font, sp Spacing, r rune, px float64) *ShapedText {
-	return f.heard(cachedShapeRune(key, px, r, func() *ShapedText {
-		return f.shapeUncached(string(r), px, text.DirectionAuto, sp)
+func shapeRune(f spaced, r rune, px float64) *ShapedText {
+	return f.font.heard(cachedShapeRune(f, px, r, func() *ShapedText {
+		return f.font.shapeUncached(string(r), px, text.DirectionAuto, f.sp)
 	}))
 }
 
-func shapeDirRunes(f spaceable, key Font, sp Spacing, rs []rune, px float64, d text.Direction) *ShapedText {
-	return f.heard(cachedShapeRunes(key, px, rs, d, func() *ShapedText {
-		return f.shapeUncached(string(rs), px, d, sp)
+func shapeDirRunes(f spaced, rs []rune, px float64, d text.Direction) *ShapedText {
+	return f.font.heard(cachedShapeRunes(f, px, rs, d, func() *ShapedText {
+		return f.font.shapeUncached(string(rs), px, d, f.sp)
 	}))
 }
 

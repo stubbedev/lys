@@ -22,14 +22,14 @@ import (
 )
 
 // shapeKey identifies one shaped line. The font field compares by
-// pointer identity - a *Typeface or a *Chain - so a chain held by the
-// app reuses its entries across frames and two chains over the same
-// faces stay separate keys; neither deep face equality nor per-chain
-// rune picks leak into the key. The direction is part of the key: the
+// pointer identity of its *Typeface or *Chain and by its spacing - so
+// a chain held by the app reuses its entries across frames and two
+// chains over the same faces stay separate keys; neither deep face
+// equality nor per-chain rune picks leak into the key. The direction is part of the key: the
 // same text under an explicit left-to-right vs right-to-left base
 // resolves and reorders differently.
 type shapeKey struct {
-	font Font
+	font spaced
 	gen  uint64
 	px   float64
 	text string
@@ -73,15 +73,15 @@ var shapes = lru.New[shapeKey, *ShapedText](shapeCacheBudget)
 // direction d, filling the cache on a miss. The returned pointer is
 // shared: ShapedText is immutable once built, so every caller may keep
 // and read it freely.
-func cachedShape(font Font, px float64, s string, d text.Direction, fill func() *ShapedText) *ShapedText {
-	return shapes.Fetch(shapeKey{font: font, gen: FallbackGeneration(font), px: px, text: s, dir: d}, costedShape(fill))
+func cachedShape(font spaced, px float64, s string, d text.Direction, fill func() *ShapedText) *ShapedText {
+	return shapes.Fetch(shapeKey{font: font, gen: FallbackGeneration(font.font), px: px, text: s, dir: d}, costedShape(fill))
 }
 
 // runeKey identifies one shaped rune. The same font identity and size
 // semantics as shapeKey, minus the string: a probe's cost was the
 // one-rune string each lookup built, so the key stores the rune.
 type runeKey struct {
-	font Font
+	font spaced
 	gen  uint64
 	px   float64
 	r    rune
@@ -94,8 +94,8 @@ var runeShapes = lru.New[runeKey, *ShapedText](runeShapeCacheBudget)
 // cachedShapeRune returns the shape of one rune at px for font,
 // filling the cache on a miss; the fill must produce what Shape of the
 // one-rune string would, so both caches agree entry for entry.
-func cachedShapeRune(font Font, px float64, r rune, fill func() *ShapedText) *ShapedText {
-	return runeShapes.Fetch(runeKey{font: font, gen: FallbackGeneration(font), px: px, r: r}, costedShape(fill))
+func cachedShapeRune(font spaced, px float64, r rune, fill func() *ShapedText) *ShapedText {
+	return runeShapes.Fetch(runeKey{font: font, gen: FallbackGeneration(font.font), px: px, r: r}, costedShape(fill))
 }
 
 // The rune-keyed half of the line cache: widgets that hold their
@@ -111,7 +111,7 @@ const (
 )
 
 type runeLineEntry struct {
-	font  Font
+	font  spaced
 	gen   uint64
 	px    float64
 	dir   text.Direction
@@ -142,9 +142,9 @@ func runeLineSeed() maphash.Seed {
 // direction d, filling the table on a miss; the fill must produce what
 // ShapeDir of the string form would, so both caches agree entry for
 // entry.
-func cachedShapeRunes(font Font, px float64, rs []rune, d text.Direction, fill func() *ShapedText) *ShapedText {
+func cachedShapeRunes(font spaced, px float64, rs []rune, d text.Direction, fill func() *ShapedText) *ShapedText {
 	key := runeLineHash(font, px, rs, d)
-	gen := FallbackGeneration(font)
+	gen := FallbackGeneration(font.font)
 	runeLineMu.Lock()
 	set := &runeLines[key%runeLineSets]
 	runeLineClock++
@@ -175,7 +175,7 @@ func cachedShapeRunes(font Font, px float64, rs []rune, d text.Direction, fill f
 // runeLineHash folds the key's parts into the set index. The hash is
 // O(runes) per probe, the same order the string-keyed map's own hash
 // pays over the bytes.
-func runeLineHash(font Font, px float64, rs []rune, d text.Direction) uint64 {
+func runeLineHash(font spaced, px float64, rs []rune, d text.Direction) uint64 {
 	h := uint64(0xcbf29ce484222325)
 	mix := func(x uint64) {
 		h ^= x

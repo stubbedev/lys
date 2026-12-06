@@ -59,3 +59,20 @@ func TestASpacingTransitionRasterizesNoGlyphTwice(t *testing.T) {
 		}
 	}
 }
+
+func TestAWarmSpacedShapeAllocatesNothing(t *testing.T) {
+	f := testTypeface(t)
+	for _, base := range []Font{f, NewChain(f)} {
+		font := WithSpacing(base, Spacing{Letter: 2, Word: 3})
+		line, runes := "spaced line", []rune("spaced runes")
+		shape := func() {
+			if font.Shape(line, 14) == nil || font.ShapeRune('s', 14) == nil || font.ShapeRunes(runes, 14) == nil {
+				panic("nil shape")
+			}
+		}
+		shape()
+		if allocs := testing.AllocsPerRun(100, shape); allocs != 0 {
+			t.Errorf("a warm shape over spaced %T allocates %v times, want none", base, allocs)
+		}
+	}
+}

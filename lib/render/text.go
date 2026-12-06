@@ -301,7 +301,7 @@ func (t *Typeface) Shape(s string, px float64) *ShapedText {
 // ShapeDir lays text out under base direction d; see Shape and
 // text.Direction.
 func (t *Typeface) ShapeDir(s string, px float64, d text.Direction) *ShapedText {
-	return shapeDir(t, t, Spacing{}, s, px, d)
+	return shapeDir(spaced{font: t}, s, px, d)
 }
 
 // ShapeRune shapes one rune; see Font.ShapeRune. Identical result to
@@ -309,7 +309,7 @@ func (t *Typeface) ShapeDir(s string, px float64, d text.Direction) *ShapedText 
 // but the cache keys on the rune, so per-rune probes (wrap measurement
 // walks one rune at a time) stay allocation-free in the steady state.
 func (t *Typeface) ShapeRune(r rune, px float64) *ShapedText {
-	return shapeRune(t, t, Spacing{}, r, px)
+	return shapeRune(spaced{font: t}, r, px)
 }
 
 // ShapeRunes shapes a rune slice; see Font.ShapeRunes.
@@ -319,7 +319,7 @@ func (t *Typeface) ShapeRunes(rs []rune, px float64) *ShapedText {
 
 // ShapeDirRunes shapes a rune slice under d; see Font.ShapeDirRunes.
 func (t *Typeface) ShapeDirRunes(rs []rune, px float64, d text.Direction) *ShapedText {
-	return shapeDirRunes(t, t, Spacing{}, rs, px, d)
+	return shapeDirRunes(spaced{font: t}, rs, px, d)
 }
 
 // shapeUncached does the actual shaping work, bypassing the cache.
@@ -1345,12 +1345,12 @@ func (c *Chain) Shape(s string, px float64) *ShapedText {
 // ShapeDir shapes under base direction d; see Chain.Shape and
 // text.Direction.
 func (c *Chain) ShapeDir(s string, px float64, d text.Direction) *ShapedText {
-	return shapeDir(c, c, Spacing{}, s, px, d)
+	return shapeDir(spaced{font: c}, s, px, d)
 }
 
 // ShapeRune shapes one rune; see Font.ShapeRune and Chain.Shape.
 func (c *Chain) ShapeRune(r rune, px float64) *ShapedText {
-	return shapeRune(c, c, Spacing{}, r, px)
+	return shapeRune(spaced{font: c}, r, px)
 }
 
 // ShapeRunes shapes a rune slice; see Font.ShapeRunes.
@@ -1360,7 +1360,7 @@ func (c *Chain) ShapeRunes(rs []rune, px float64) *ShapedText {
 
 // ShapeDirRunes shapes a rune slice under d; see Font.ShapeDirRunes.
 func (c *Chain) ShapeDirRunes(rs []rune, px float64, d text.Direction) *ShapedText {
-	return shapeDirRunes(c, c, Spacing{}, rs, px, d)
+	return shapeDirRunes(spaced{font: c}, rs, px, d)
 }
 
 // heard passes s on, telling the listener when it shaped with a rune

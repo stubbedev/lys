@@ -207,7 +207,7 @@ func TestShapedCacheEvictionUnderProductionBudget(t *testing.T) {
 	hotKept := true
 	for range 3000 {
 		tf.Shape(filler, 14)
-		if _, ok := shapes.Get(shapeKey{font: tf, px: 14, text: "the hot line"}); !ok {
+		if _, ok := shapes.Get(shapeKey{font: spaced{font: tf}, px: 14, text: "the hot line"}); !ok {
 			hotKept = false
 		}
 		if firstLen < 0 && shapes.Len() < 3000 {
