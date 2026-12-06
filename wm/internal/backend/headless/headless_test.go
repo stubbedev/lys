@@ -80,6 +80,30 @@ func setup(t *testing.T) (*loop.Loop, *Backend, *recorder) {
 	return l, b, &recorder{}
 }
 
+func setupVirtual(t *testing.T) (*loop.Loop, *loop.Manual, *Backend, *recorder) {
+	t.Helper()
+	l, clock, err := loop.NewManual(time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := New(l, testenv.Report(t))
+	t.Cleanup(func() {
+		if err := errors.Join(b.Close(), l.Close()); err != nil {
+			t.Error(err)
+		}
+	})
+	clock.WhenDry(func() {
+		at, ok := clock.NextTimer()
+		if !ok {
+			t.Error("the loop ran dry with no timer armed")
+			l.Stop()
+			return
+		}
+		clock.Set(max(at, clock.Now()))
+	})
+	return l, clock, b, &recorder{}
+}
+
 func runFor(t *testing.T, l *loop.Loop, d time.Duration) {
 	t.Helper()
 	stop, err := l.AddTimer(func() error {
@@ -125,7 +149,7 @@ func TestStartAnnouncesDevicesThenOutputs(t *testing.T) {
 }
 
 func TestFramesArePacedByRefresh(t *testing.T) {
-	l, b, r := setup(t)
+	l, _, b, r := setupVirtual(t)
 	if err := b.Start(r); err != nil {
 		t.Fatal(err)
 	}
@@ -163,15 +187,15 @@ func TestFramesArePacedByRefresh(t *testing.T) {
 	if err := o.ScheduleFrame(); err != nil {
 		t.Fatal(err)
 	}
-	runFor(t, l, 150*time.Millisecond)
+	interval := mode100.Interval()
+	runFor(t, l, 7*interval)
 	if frames != 6 || len(r.presented) != 6 {
 		t.Fatalf("%d frames and %d presentations, want 6 each", frames, len(r.presented))
 	}
-	interval := mode100.Interval()
 	for i := 1; i < len(r.presented); i++ {
 		prev, cur := r.presented[i-1], r.presented[i]
-		if cur.Seq <= prev.Seq || cur.Time-prev.Time < interval*9/10 || cur.Refresh != interval {
-			t.Fatalf("presentation %d = %+v after %+v: want a later vblank at least %v apart", i, cur, prev, interval)
+		if cur.Seq != prev.Seq+1 || cur.Time-prev.Time != interval || cur.Refresh != interval {
+			t.Fatalf("presentation %d = %+v after %+v: want the next refresh, %v later", i, cur, prev, interval)
 		}
 	}
 	snap, err := o.Snapshot()
@@ -671,26 +695,7 @@ func TestAFrameShownLateOnARealLoopIsAMiss(t *testing.T) {
 
 func framesLeadingVblanksAfterRendersThatTook(t *testing.T, took time.Duration) []time.Duration {
 	t.Helper()
-	l, clock, err := loop.NewManual(time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b := New(l, testenv.Report(t))
-	t.Cleanup(func() {
-		if err := errors.Join(b.Close(), l.Close()); err != nil {
-			t.Error(err)
-		}
-	})
-	clock.WhenDry(func() {
-		at, ok := clock.NextTimer()
-		if !ok {
-			t.Error("the loop ran dry with no timer armed")
-			l.Stop()
-			return
-		}
-		clock.Set(max(at, clock.Now()))
-	})
-	r := &recorder{}
+	l, clock, b, r := setupVirtual(t)
 	if err := b.Start(r); err != nil {
 		t.Fatal(err)
 	}
