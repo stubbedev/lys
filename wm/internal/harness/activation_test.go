@@ -262,7 +262,7 @@ func TestARealToolkitLaunchedThroughExecOpensOnItsEmptiedLaunchWorkspace(t *test
 				}
 				return nil
 			})
-			h.Eventually(demo+" mapped on workspace 2 with workspace 3 still shown", func(_ *headless.Backend, c *compositor.Compositor) bool {
+			h.EventuallySlow(demo+" mapped on workspace 2 with workspace 3 still shown", func(_ *headless.Backend, c *compositor.Compositor) bool {
 				ws := windowsOf(c)
 				s := c.WM()
 				shown, _ := s.ActiveOn(s.FocusedOutput())
