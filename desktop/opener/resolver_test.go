@@ -274,3 +274,24 @@ func TestAssociatedIsTheTypesOwnAssociations(t *testing.T) {
 		t.Errorf("Associated(video/mp4) = %q, want none", appIDs(got))
 	}
 }
+
+func TestAppsBesidesLeavesOutTheAskingAppAlone(t *testing.T) {
+	r := resolverOver(t, "", map[string]string{
+		userApps + "a.desktop":            entry("application/pdf;"),
+		userApps + "dev.self.app.desktop": entry("application/pdf;"),
+		userApps + "b.desktop":            entry("application/pdf;"),
+		user:                              "[Default Applications]\napplication/pdf=dev.self.app.desktop;\n",
+	})
+	if got := appIDs(r.Apps("application/pdf")); !slices.Equal(got, []string{"dev.self.app.desktop", "a.desktop", "b.desktop"}) {
+		t.Fatalf("Apps = %v, want the asking app first as the default", got)
+	}
+	if got := appIDs(r.AppsBesides("application/pdf", "dev.self.app")); !slices.Equal(got, []string{"a.desktop", "b.desktop"}) {
+		t.Errorf("AppsBesides = %v, want the others in order", got)
+	}
+	if got := appIDs(r.AppsBesides("application/pdf", "dev.other.app")); !slices.Equal(got, []string{"dev.self.app.desktop", "a.desktop", "b.desktop"}) {
+		t.Errorf("AppsBesides an app not offered = %v, want every app", got)
+	}
+	if got := r.AppsBesides("image/png", "dev.self.app"); len(got) != 0 {
+		t.Errorf("AppsBesides a type nothing opens = %v", got)
+	}
+}

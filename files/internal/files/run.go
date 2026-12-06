@@ -488,7 +488,5 @@ func (h *host) Apps(mimeType string) []desktopentry.App {
 	if !ok {
 		return nil
 	}
-	return slices.DeleteFunc(r.Apps(mimeType), func(a desktopentry.App) bool {
-		return a.ID == desktopentry.FileID(AppID)
-	})
+	return r.AppsBesides(mimeType, AppID)
 }

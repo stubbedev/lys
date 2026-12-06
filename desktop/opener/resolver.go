@@ -217,6 +217,13 @@ func (r Resolver) Apps(mimeType string) []desktopentry.App {
 	return r.appsAt(order)
 }
 
+// AppsBesides is Apps without the app whose window and desktop entry
+// are named appID: what an app's own Open With offers.
+func (r Resolver) AppsBesides(mimeType, appID string) []desktopentry.App {
+	own := desktopentry.FileID(appID)
+	return slices.DeleteFunc(r.Apps(mimeType), func(a desktopentry.App) bool { return a.ID == own })
+}
+
 // Associated is the apps associated with mimeType itself, by the
 // spec's lookup, most preferred first: what can be made its default.
 func (r Resolver) Associated(mimeType string) []desktopentry.App {

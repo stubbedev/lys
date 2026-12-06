@@ -21,6 +21,8 @@ import (
 	"github.com/stubbedev/lys/viewer/internal/locale"
 )
 
+const AppID = "dev.stubbe.lys.viewer"
+
 const (
 	thumbnailBox  = 1024
 	iconPx        = 96

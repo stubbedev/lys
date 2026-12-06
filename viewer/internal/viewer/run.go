@@ -148,7 +148,7 @@ func (h *host) OpenWith(anchor widget.Boundser, path string) {
 			log.Printf("viewer: the type of %s, taken from its name: %v", path, err)
 			mimeType = h.db.TypeByName(path)
 		}
-		apps := otherApps(h.apps.Wait(), mimeType)
+		apps := h.apps.Wait().AppsBesides(mimeType, AppID)
 		h.Invoke(func() { h.openWithMenu(anchor, path, apps) })
 	})
 }

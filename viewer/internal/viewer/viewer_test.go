@@ -532,7 +532,7 @@ func TestOpenWithListsEveryOtherAppForTheType(t *testing.T) {
 	writeFile(t, filepath.Join(apps, "player.desktop"), []byte("[Desktop Entry]\nType=Application\nName=Player\nExec=player %f\nMimeType=video/mp4;\n"))
 	ids := func(mimeType string) []string {
 		var out []string
-		for _, a := range otherApps(opener.NewResolver(mime.Load(nil), desktopentry.AllApps([]string{apps})), mimeType) {
+		for _, a := range opener.NewResolver(mime.Load(nil), desktopentry.AllApps([]string{apps})).AppsBesides(mimeType, AppID) {
 			out = append(out, a.ID)
 		}
 		return out
