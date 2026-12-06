@@ -430,6 +430,7 @@ type Counts struct {
 	GPUWaits    uint64
 	Submits     uint64
 	Targets     uint64
+	Readbacks   uint64
 	Clears      uint64
 	Imports     uint64
 	ResetChecks uint64

@@ -102,6 +102,12 @@ func (r *Readback) waitRound(timeout uint64) vk.Result {
 	return r.d.cmds.WaitForFences(r.d.device, 1, &r.fence, vk.True, timeout)
 }
 
+// Idle reports whether the readback is open with no copy running, so
+// the next Copy is taken.
+func (r *Readback) Idle() bool {
+	return !r.closed && (!r.copied || r.d.cmds.GetFenceStatus(r.d.device, r.fence) == vk.Success)
+}
+
 // Pixels is the last finished copy: the target's rows in its own format,
 // 4 bytes a pixel, and the bytes between rows. They stay valid until the
 // next Copy or Close.

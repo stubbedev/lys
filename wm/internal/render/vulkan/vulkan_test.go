@@ -152,6 +152,54 @@ func TestAnAsyncReadSeesTheFrameItWasStartedAfter(t *testing.T) {
 	rendertest.AsyncReadSeesItsFrame(t, testenv.Vulkan(t))
 }
 
+func readOnce(t *testing.T, r *vulkan.Renderer, size image.Point) {
+	t.Helper()
+	tg, err := r.NewAsyncTarget(size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rendertest.Paint(t, r, tg, render.Region{image.Rectangle{Max: size}}, func(p render.Pass) {
+		p.FillRect(image.Rectangle{Max: size}, render.Color(0xff0000ff), render.Mask{})
+	})
+	pending, err := tg.ReadAsync()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pending.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := pending.Map(); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(pending.Release(), tg.Destroy()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOneShotAsyncReadsOfOneSizeAllocateOneReadback(t *testing.T) {
+	r := testenv.Vulkan(t)
+	size := image.Pt(64, 48)
+	before := r.Counts()
+	for range 10 {
+		readOnce(t, r, size)
+	}
+	if got := r.Counts().Readbacks - before.Readbacks; got != 1 {
+		t.Fatalf("ten one-shot reads of a %v target allocated %d readbacks, want 1", size, got)
+	}
+	if got := r.Counts().Targets - before.Targets; got != 1 {
+		t.Fatalf("ten one-shot reads of a %v target allocated %d targets, want 1", size, got)
+	}
+	readOnce(t, r, image.Pt(32, 48))
+	if got := r.Counts().Readbacks - before.Readbacks; got != 2 {
+		t.Fatalf("a read of another size brought the readbacks allocated to %d, want 2", got)
+	}
+	r.TrimTargets()
+	readOnce(t, r, size)
+	if got := r.Counts().Readbacks - before.Readbacks; got != 3 {
+		t.Fatalf("a read after the pools were trimmed brought the readbacks allocated to %d, want 3", got)
+	}
+}
+
 func TestASteadyPassDoesNotAllocate(t *testing.T) {
 	if raceEnabled {
 		t.Skip("the race detector allocates on its own")

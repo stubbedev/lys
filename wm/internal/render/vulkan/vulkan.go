@@ -50,6 +50,7 @@ type Renderer struct {
 	shaders   map[*screenShader]struct{}
 	carried   []lgpu.Carry
 	pools     [floatTarget + 1]render.TargetPool[pooled]
+	readbacks render.TargetPool[*lgpu.Readback]
 	stagings  map[*staging]struct{}
 	spare     []*staging
 	closed    bool
@@ -70,6 +71,7 @@ func (r *Renderer) drainPools() {
 	for i := range r.pools {
 		r.pools[i].Drain(closePooled)
 	}
+	r.readbacks.Drain(closeReadback)
 }
 
 func (r *Renderer) TrimTargets() {
@@ -574,7 +576,7 @@ func (t *Target) Destroy() error {
 		t.reading.t = nil
 		t.reading = nil
 	case t.back != nil:
-		t.back.Close()
+		t.r.recycleReadback(t.size, t.back)
 	}
 	t.back = nil
 	delete(t.r.targets, t)

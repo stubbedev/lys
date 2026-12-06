@@ -15,11 +15,37 @@ func (r *Renderer) AsyncReads() bool {
 }
 
 func (r *Renderer) NewAsyncTarget(size image.Point) (render.AsyncReadTarget, error) {
-	return r.buildTarget(&Target{r: r, kind: offscreenTarget, size: size})
+	return r.textureTarget(offscreenTarget, size)
+}
+
+func closeReadback(rb *lgpu.Readback) {
+	rb.Close()
+}
+
+func (r *Renderer) takeReadback(size image.Point) (*lgpu.Readback, error) {
+	if rb, ok := r.readbacks.Take(size); ok {
+		return rb, nil
+	}
+	rb, err := r.d.NewReadback(size.X, size.Y)
+	if err != nil {
+		return nil, err
+	}
+	r.counts.Readbacks++
+	return rb, nil
+}
+
+func (r *Renderer) recycleReadback(size image.Point, rb *lgpu.Readback) {
+	if r.lost != nil || r.closed || !rb.Idle() {
+		rb.Close()
+		return
+	}
+	r.readbacks.Put(size, bytesPerPixel[offscreenTarget], rb, closeReadback)
 }
 
 type pendingRead struct {
+	r        *Renderer
 	t        *Target
+	size     image.Point
 	rb       *lgpu.Readback
 	mapped   bool
 	released bool
@@ -33,8 +59,7 @@ func (t *Target) ReadAsync() (render.PendingRead, error) {
 		return render.NewLostRead(t.size), nil
 	}
 	if t.back == nil {
-		size := t.Size()
-		rb, err := t.r.d.NewReadback(size.X, size.Y)
+		rb, err := t.r.takeReadback(t.size)
 		if err != nil {
 			return nil, err
 		}
@@ -43,7 +68,7 @@ func (t *Target) ReadAsync() (render.PendingRead, error) {
 	if err := t.back.Copy(t.t); err != nil {
 		return nil, fmt.Errorf("vulkan: copy the %v target into its readback: %w", t.Size(), err)
 	}
-	t.reading = &pendingRead{t: t, rb: t.back}
+	t.reading = &pendingRead{r: t.r, t: t, size: t.size, rb: t.back}
 	return t.reading, nil
 }
 
@@ -72,7 +97,7 @@ func (p *pendingRead) Release() error {
 	}
 	p.released, p.mapped = true, false
 	if p.t == nil {
-		p.rb.Close()
+		p.r.recycleReadback(p.size, p.rb)
 		return nil
 	}
 	p.t.reading = nil

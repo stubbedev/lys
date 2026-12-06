@@ -231,6 +231,48 @@ func TestAScreencopyOfARemovedOutputFails(t *testing.T) {
 	}
 }
 
+func TestConsecutiveScreencopiesIntoSharedMemoryReuseOneReadback(t *testing.T) {
+	t.Parallel()
+	h := StartVulkan(t, func(*compositor.Config) {}, small)
+	c := testclient.Connect(t, h.Socket())
+	w := c.Window("shot", quadrants)
+	c.DispatchUntil("the window to map", w.Mapped)
+	settle(t, h)
+	mgr, err := cwsc.NewZwlrScreencopyManagerV1(c.Display, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Bind(mgr)
+	readbacks := func() uint64 {
+		var n uint64
+		h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+			n = b.Renderer().Counts().Readbacks
+			return nil
+		})
+		return n
+	}
+	shoot := func(region image.Rectangle) {
+		t.Helper()
+		f, _, _ := screenshot(t, c, mgr, region, false)
+		c.DispatchUntil("the capture", func() bool { return f.ready || f.failed })
+		if f.failed {
+			t.Fatalf("the capture of %v failed", region)
+		}
+	}
+	before := readbacks()
+	const copies = 10
+	for range copies {
+		shoot(image.Rectangle{})
+	}
+	if got := readbacks() - before; got != 1 {
+		t.Fatalf("%d screencopies of one output into shared memory allocated %d readbacks, want 1", copies, got)
+	}
+	shoot(image.Rect(100, 10, 140, 30))
+	if got := readbacks() - before; got != 2 {
+		t.Fatalf("a region of another size brought the readbacks allocated to %d, want 2", got)
+	}
+}
+
 func TestAScreencopyFrameCopiesOnce(t *testing.T) {
 	t.Parallel()
 	h := Start(t, small)

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/vk"
 )
 
 func filled(t *testing.T, d *Device, size image.Point, c color.RGBA) *Target {
@@ -88,6 +89,37 @@ func TestAReadbackRefusesWhatItCannotCopy(t *testing.T) {
 	r.Close()
 	if err := r.Copy(filled(t, d, size, color.RGBA{A: 0xff})); err == nil {
 		t.Error("a copy into a closed readback took")
+	}
+}
+
+func TestAReadbackIsIdleOnlyWhileNoCopyRuns(t *testing.T) {
+	d := openDevice(t)
+	size := image.Pt(4, 4)
+	tg := filled(t, d, size, color.RGBA{A: 0xff})
+	r, err := d.NewReadback(size.X, size.Y)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if !r.Idle() {
+		t.Fatal("a readback never copied into is not idle")
+	}
+	if err := r.Copy(tg); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if !r.Idle() {
+		t.Fatal("a readback whose copy was waited for is not idle")
+	}
+	stubEntries(t, d, vk.NotReady, "getFenceStatus")
+	if r.Idle() {
+		t.Error("a readback whose fence is not ready is idle")
+	}
+	r.Close()
+	if r.Idle() {
+		t.Error("a closed readback is idle")
 	}
 }
 

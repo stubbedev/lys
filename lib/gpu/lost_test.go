@@ -18,7 +18,12 @@ import (
 // only on a GPU fault: lavapipe has none to induce.
 func loseDevice(t *testing.T, d *Device, entries ...string) {
 	t.Helper()
-	lost := purego.NewCallback(func() int32 { return int32(vk.ErrorDeviceLost) })
+	stubEntries(t, d, vk.ErrorDeviceLost, entries...)
+}
+
+func stubEntries(t *testing.T, d *Device, result vk.Result, entries ...string) {
+	t.Helper()
+	lost := purego.NewCallback(func() int32 { return int32(result) })
 	cmds := reflect.ValueOf(d.cmds).Elem()
 	for _, name := range entries {
 		field := cmds.FieldByName(name)
