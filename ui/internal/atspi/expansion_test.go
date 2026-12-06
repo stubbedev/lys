@@ -49,7 +49,7 @@ func stateEvents(old, cur *tree) [][2]any {
 func expansionTree(x widget.Expansion) *tree {
 	return &tree{nodes: map[int32]*anode{
 		1: {id: 1, st: widget.A11yState{Role: widget.RoleButton, Enabled: true, Expansion: x}},
-	}}
+	}, changed: []int32{1}}
 }
 
 func TestExpansionStateEvents(t *testing.T) {

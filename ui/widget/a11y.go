@@ -190,6 +190,17 @@ type AccessibleParent interface {
 	AccessibleChildren() []Widget
 }
 
+// AppendAccessibleChildren appends w's children as assistive technology
+// reads them to buf: those it stands up for it, else its children in the
+// tree, without copying them first where the container can append them
+// itself.
+func AppendAccessibleChildren(w Widget, buf []Widget) []Widget {
+	if p, ok := w.(AccessibleParent); ok {
+		return append(buf, p.AccessibleChildren()...)
+	}
+	return appendKids(w, buf)
+}
+
 // Expansion is what a disclosure trigger reports of the content it
 // shows and hides: ExpansionNone for a widget that discloses nothing.
 type Expansion uint8

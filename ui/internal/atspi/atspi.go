@@ -9,11 +9,12 @@
 // The bridge is snapshot-driven and nothing it does on the loop waits on
 // a bus. Serve runs off the loop. A poller goroutine watches the scene's
 // accessibility generation and only when it moved does a sampling pass run on
-// the application's loop goroutine (Scene.Invoke), rebuilding the tree
-// of widget.A11yState snapshots keyed by stable widget identity. The
-// emitter goroutine takes the finished tree, publishes it, and diffs it
-// against the previous one: every difference becomes the AT-SPI events
-// it sends: focus (and state-changed focused), state-changed
+// the application's loop goroutine (Scene.Invoke), describing every
+// widget again into a tree of widget.A11yState snapshots keyed by stable
+// widget identity, which shares every node that stands as it was with
+// the tree before it. The emitter goroutine takes the finished tree,
+// publishes it, and turns the nodes it added, replaced and dropped into
+// the AT-SPI events it sends: focus (and state-changed focused), state-changed
 // (checked, expandable, expanded, enabled, sensitive, editable),
 // text-changed,
 // text-selection-changed, text-caret-moved, property-change (name,
@@ -26,6 +27,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -204,11 +206,17 @@ type Bridge struct {
 	scene Scene
 	poll  time.Duration
 
-	mu       sync.Mutex
-	ids      map[widget.Widget]int32
-	nextID   int32
-	exported map[dbus.ObjectPath]bool
-	cur      *tree
+	mu     sync.Mutex
+	ids    map[widget.Widget]int32
+	nextID int32
+	cur    *tree
+
+	// last is the tree the loop's last pass built, which the next pass
+	// reuses every unchanged node of; kids and kidIDs are that pass's
+	// walk stacks. All three belong to the loop.
+	last   *tree
+	kids   []widget.Widget
+	kidIDs []int32
 
 	// appID is the Id the registry set on the Application interface
 	// (its Embed handshake); zero until then.
@@ -247,22 +255,30 @@ type Bridge struct {
 
 // tree is one sampling pass: the synthetic application root, every
 // snapshot keyed by its stable id, and the focused id (-1 when none).
-// Immutable once built, until it retires.
+// Immutable once built, until it retires. A node the pass found
+// unchanged is the previous tree's own, shared until a pass replaces
+// it. fresh, changed and gone are the ids, ascending, whose nodes the
+// pass added, replaced and dropped against the tree before it.
 type tree struct {
 	root  *anode
 	nodes map[int32]*anode
 	focus int32
 	free  []*anode
+
+	fresh, changed, gone []int32
 	// announce are the announcements this pass speaks, on the objects
 	// they come from.
 	announce []event
 }
 
 // anode is one accessible object: the stable id (its object path),
-// where it sits, the snapshot it serves, and the interfaces it carries.
+// where it sits (its parent's id, noParent for the application root,
+// and its index there), the snapshot it serves, the interfaces it
+// carries, and its children's ids. Nodes refer to each other by id so
+// that a tree can share every node a pass left unchanged.
 type anode struct {
 	id     int32
-	parent *anode
+	parent int32
 	index  int
 	st     widget.A11yState
 	w      widget.Widget
@@ -270,14 +286,11 @@ type anode struct {
 	// Accessible (Component is always served — every arranged widget
 	// has bounds).
 	text, action, value bool
-	children            []*anode
+	children            []int32
 }
 
-// childser is the tree walk (the widget package's own walkTree is
-// private); containers implement it.
-type childser interface {
-	Children() []widget.Widget
-}
+// noParent is the application root's parent.
+const noParent int32 = -1
 
 // Serve connects to the accessibility bus, exports the scene, embeds
 // with the registry, and starts sampling. It waits on the bus, so call
@@ -318,18 +331,17 @@ func Serve(scene Scene, opts Options) (*Bridge, error) {
 		poll = 0
 	}
 	b := &Bridge{
-		conn:     conn,
-		name:     name,
-		scene:    scene,
-		poll:     poll,
-		ids:      make(map[widget.Widget]int32),
-		exported: make(map[dbus.ObjectPath]bool),
-		cur:      &tree{root: &anode{id: 0, index: -1}, nodes: map[int32]*anode{}},
-		desktop:  desktopRef,
-		stop:     make(chan struct{}),
-		kick:     make(chan struct{}, 1),
-		done:     make(chan struct{}),
-		emit:     opts.emit,
+		conn:    conn,
+		name:    name,
+		scene:   scene,
+		poll:    poll,
+		ids:     make(map[widget.Widget]int32),
+		cur:     &tree{root: &anode{id: 0, parent: noParent, index: -1}, nodes: map[int32]*anode{}},
+		desktop: desktopRef,
+		stop:    make(chan struct{}),
+		kick:    make(chan struct{}, 1),
+		done:    make(chan struct{}),
+		emit:    opts.emit,
 	}
 	if b.emit == nil {
 		b.emit = func(ev event) error { return conn.Emit(ev.path, ev.name, ev.args...) }
@@ -338,6 +350,7 @@ func Serve(scene Scene, opts Options) (*Bridge, error) {
 	// The application node serves its tables from the start; children
 	// gain theirs as sampling first sees them.
 	b.cur.nodes[0] = b.cur.root
+	b.last = b.cur
 	b.exportNode(0, false, false, false, true)
 	b.exportCache()
 	go b.emitter()
@@ -522,15 +535,8 @@ func (b *Bridge) apply(nt *tree) {
 	b.mu.Lock()
 	old := b.cur
 	b.cur = nt
-	export := b.exportNew(nt)
-	cache := b.cacheEvents(old, nt)
-	var gone []int32
-	for id := range old.nodes {
-		if _, live := nt.nodes[id]; !live {
-			gone = append(gone, id)
-			delete(b.exported, widgetPath(id))
-		}
-	}
+	export := exportJobs(nt)
+	cache := b.cacheEvents(nt)
 	b.mu.Unlock()
 	for _, ex := range export {
 		b.exportNode(ex.id, ex.text, ex.action, ex.value, false)
@@ -544,16 +550,22 @@ func (b *Bridge) apply(nt *tree) {
 	for _, ev := range nt.announce {
 		b.send(ev)
 	}
-	for _, id := range gone {
+	for _, id := range nt.gone {
 		b.unexportNode(id)
 	}
-	b.retire(old)
+	b.retire(old, nt)
 }
 
-func (b *Bridge) retire(old *tree) {
+// retire recycles the nodes of old that its successor nt does not
+// share, and keeps old as the spare a later pass builds into.
+func (b *Bridge) retire(old, nt *tree) {
 	clear(old.announce)
 	old.announce = old.announce[:0]
-	for _, n := range old.nodes {
+	old.fresh, old.changed, old.gone = old.fresh[:0], old.changed[:0], old.gone[:0]
+	for id, n := range old.nodes {
+		if nt.nodes[id] == n {
+			continue
+		}
 		kids := n.children
 		clear(kids)
 		*n = anode{children: kids[:0]}
@@ -579,14 +591,18 @@ func (tr *tree) newNode() *anode {
 	return n
 }
 
-// exportNew describes the nodes the pass saw for the first time.
+// exportJob describes a node the pass saw for the first time.
 type exportJob struct {
 	id                  int32
 	text, action, value bool
 }
 
-// build snapshots the scene into a tree, assigning stable ids to
-// first-seen widgets.
+// build snapshots the scene into a tree against the last pass's,
+// assigning stable ids to first-seen widgets. Every widget is described
+// again, since its snapshot reads more than its own state (its
+// ancestors' sensitivity, its label's text, bounds a scroll moved
+// without touching it), but a node whose snapshot, place and children
+// all stand as they were is the last tree's own.
 func (b *Bridge) build() *tree {
 	b.handoff.Lock()
 	tr := b.spare
@@ -595,29 +611,35 @@ func (b *Bridge) build() *tree {
 	if tr == nil {
 		tr = &tree{nodes: map[int32]*anode{}}
 	}
-	tr.root, tr.focus = tr.newNode(), -1
-	tr.root.index = -1
-	tr.nodes[0] = tr.root
-	for _, w := range b.scene.Roots() {
-		tr.root.children = append(tr.root.children, b.buildFrom(w, tr.root, len(tr.root.children), tr))
+	tr.focus = -1
+	mark := len(b.kidIDs)
+	for i, w := range b.scene.Roots() {
+		b.kidIDs = append(b.kidIDs, b.buildFrom(w, 0, i, tr))
 	}
+	tr.root = b.place(tr, nil, 0, noParent, -1, widget.A11yState{}, mark)
 	if f := b.scene.Focused(); f != nil {
 		if id, ok := b.ids[f]; ok {
 			tr.focus = id
 		}
 	}
-	if len(b.ids) != len(tr.nodes)-1 {
-		for w, id := range b.ids {
+	if len(b.last.nodes)+len(tr.fresh) != len(tr.nodes) {
+		for id, n := range b.last.nodes {
 			if _, live := tr.nodes[id]; !live {
-				delete(b.ids, w)
+				tr.gone = append(tr.gone, id)
+				delete(b.ids, n.w)
 			}
 		}
 	}
+	slices.Sort(tr.fresh)
+	slices.Sort(tr.changed)
+	slices.Sort(tr.gone)
+	b.last = tr
 	return tr
 }
 
-// buildFrom snapshots one widget and its descendants in paint order.
-func (b *Bridge) buildFrom(w widget.Widget, parent *anode, index int, tr *tree) *anode {
+// buildFrom snapshots one widget and its descendants in paint order
+// under the node parent, at index there, and returns its id.
+func (b *Bridge) buildFrom(w widget.Widget, parent int32, index int, tr *tree) int32 {
 	id, seen := b.ids[w]
 	if !seen {
 		b.nextID++
@@ -625,42 +647,53 @@ func (b *Bridge) buildFrom(w widget.Widget, parent *anode, index int, tr *tree) 
 		b.ids[w] = id
 	}
 	st := widget.Describe(w)
+	mark, start := len(b.kidIDs), len(b.kids)
+	b.kids = widget.AppendAccessibleChildren(w, b.kids)
+	end := len(b.kids)
+	for i := start; i < end; i++ {
+		b.kidIDs = append(b.kidIDs, b.buildFrom(b.kids[i], id, i-start, tr))
+	}
+	clear(b.kids[start:end])
+	b.kids = b.kids[:start]
+	b.place(tr, w, id, parent, index, st, mark)
+	return id
+}
+
+// place puts the node id into tr with the children whose ids the walk
+// stacked from mark on, popping them: the last tree's node when nothing
+// of it changed, else a node built anew and listed as fresh or changed.
+func (b *Bridge) place(tr *tree, w widget.Widget, id, parent int32, index int, st widget.A11yState, mark int) *anode {
+	kids := b.kidIDs[mark:]
+	defer func() { b.kidIDs = b.kidIDs[:mark] }()
+	old := b.last.nodes[id]
+	if old != nil && old.parent == parent && old.index == index && old.st == st && slices.Equal(old.children, kids) {
+		tr.nodes[id] = old
+		return old
+	}
+	if old == nil {
+		tr.fresh = append(tr.fresh, id)
+	} else {
+		tr.changed = append(tr.changed, id)
+	}
 	n := tr.newNode()
 	n.id, n.parent, n.index, n.st, n.w = id, parent, index, st, w
 	n.text = st.Role == widget.RoleLabel || st.Role == widget.RoleEntry || st.Role == widget.RoleTextArea || st.Role == widget.RoleHeading || st.Role == widget.RoleParagraph
 	n.action = st.Role == widget.RoleButton || st.Role == widget.RoleToggleButton || st.Role == widget.RoleSwitch || st.Role == widget.RoleCheckBox || st.Role == widget.RoleRadio
 	n.value = st.Role == widget.RoleSlider || st.Role == widget.RoleProgressBar
+	n.children = append(n.children, kids...)
 	tr.nodes[id] = n
-	for i, k := range accessibleChildren(w) {
-		n.children = append(n.children, b.buildFrom(k, n, i, tr))
-	}
 	return n
 }
 
-// accessibleChildren are w's children as assistive technology reads
-// them: those it stands up for it, else its children in the tree.
-func accessibleChildren(w widget.Widget) []widget.Widget {
-	if p, ok := w.(widget.AccessibleParent); ok {
-		return p.AccessibleChildren()
-	}
-	if c, ok := w.(childser); ok {
-		return c.Children()
-	}
-	return nil
-}
-
-// exportNew collects the nodes of nt that have no tables yet.
-func (b *Bridge) exportNew(nt *tree) []exportJob {
+// exportJobs lists the nodes of nt that have no tables yet: the
+// widgets its pass saw first.
+func exportJobs(nt *tree) []exportJob {
 	var out []exportJob
-	for id, n := range nt.nodes {
+	for _, id := range nt.fresh {
 		if id == 0 {
 			continue
 		}
-		path := widgetPath(id)
-		if b.exported[path] {
-			continue
-		}
-		b.exported[path] = true
+		n := nt.nodes[id]
 		out = append(out, exportJob{id: id, text: n.text, action: n.action, value: n.value})
 	}
 	return out
@@ -672,12 +705,16 @@ func widgetPath(id int32) dbus.ObjectPath {
 	return dbus.ObjectPath(string(proto.RootPath) + "/" + strconv.FormatInt(int64(id), 10))
 }
 
-// pathOf returns n's object path (the application node's is proto.RootPath).
-func pathOf(n *anode) dbus.ObjectPath {
-	if n.id == 0 {
+// pathOf returns n's object path.
+func pathOf(n *anode) dbus.ObjectPath { return pathOfID(n.id) }
+
+// pathOfID returns the object path of the node id (the application
+// node's is proto.RootPath).
+func pathOfID(id int32) dbus.ObjectPath {
+	if id == 0 {
 		return proto.RootPath
 	}
-	return widgetPath(n.id)
+	return widgetPath(id)
 }
 
 // event is one queued AT-SPI signal: the emitting object's path, the
@@ -693,9 +730,9 @@ type event struct {
 	args []any
 }
 
-// diff derives the events between two passes, keyed by the stable ids.
-// Order: focus first, then per-node state (stable ascending id), then
-// tree changes — a deterministic sequence tests can pin. busName is
+// diff derives the events between two passes, keyed by the stable ids,
+// from the nodes cur replaced. Order: focus first, then per-node state
+// (stable ascending id), then tree changes — a deterministic sequence tests can pin. busName is
 // the bridge's own name, carried in child references.
 func diff(old, cur *tree, busName string) []event {
 	if old == cur {
@@ -715,15 +752,8 @@ func diff(old, cur *tree, busName string) []event {
 		}
 	}
 
-	for _, id := range sortedIDs(cur) {
-		now, ok := cur.nodes[id]
-		if !ok {
-			continue
-		}
-		before, had := old.nodes[id]
-		if !had {
-			continue
-		}
+	for _, id := range cur.changed {
+		now, before := cur.nodes[id], old.nodes[id]
 		if now.st.Checked != before.st.Checked {
 			out = append(out, stateEvent(now, "checked", now.st.Checked))
 		}
@@ -780,7 +810,7 @@ func diff(old, cur *tree, busName string) []event {
 		}
 		// Tree updates: children added or removed under this node.
 		for i, c := range now.children {
-			if i < len(before.children) && before.children[i].id == c.id {
+			if i < len(before.children) && before.children[i] == c {
 				continue
 			}
 			out = append(out, childrenEvent(busName, now, "add", i, c))
@@ -864,12 +894,12 @@ func stateEvent(n *anode, state string, on bool) event {
 
 // childrenEvent is one ChildrenChanged: add or remove at an index,
 // carrying the child's reference in the variant.
-func childrenEvent(busName string, parent *anode, op string, index int, child *anode) event {
+func childrenEvent(busName string, parent *anode, op string, index int, child int32) event {
 	return event{
 		path: pathOf(parent), name: eventObject("ChildrenChanged"),
 		args: []any{
 			op, intconv.Clamp[int32](index), int32(0),
-			dbus.MakeVariant(objRef{Name: busName, Path: pathOf(child)}),
+			dbus.MakeVariant(objRef{Name: busName, Path: pathOfID(child)}),
 			map[string]dbus.Variant{},
 		},
 	}

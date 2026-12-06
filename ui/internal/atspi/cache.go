@@ -79,25 +79,21 @@ func (b *Bridge) exportCache() {
 	mustExport(b, CachePath, dbusx.IntrospectableInterface, &xmlIntrospect{xml: introspectionDoc(xmlCache)})
 }
 
-// cacheEvents are the Cache signals between two passes: objects that
-// appeared (their full entries) and objects that went away.
-func (b *Bridge) cacheEvents(old, cur *tree) []event {
+// cacheEvents are the Cache signals between a pass and the one before
+// it: the objects cur added (their full entries) and those it dropped.
+func (b *Bridge) cacheEvents(cur *tree) []event {
 	var out []event
-	for _, id := range sortedIDs(cur) {
-		if _, had := old.nodes[id]; !had {
-			out = append(out, event{
-				path: CachePath, name: ifaceCache + ".AddAccessible",
-				args: []any{b.cacheItemOf(cur, cur.nodes[id])},
-			})
-		}
+	for _, id := range cur.fresh {
+		out = append(out, event{
+			path: CachePath, name: ifaceCache + ".AddAccessible",
+			args: []any{b.cacheItemOf(cur, cur.nodes[id])},
+		})
 	}
-	for _, id := range sortedIDs(old) {
-		if _, has := cur.nodes[id]; !has {
-			out = append(out, event{
-				path: CachePath, name: ifaceCache + ".RemoveAccessible",
-				args: []any{objRef{Name: b.name, Path: pathOf(old.nodes[id])}},
-			})
-		}
+	for _, id := range cur.gone {
+		out = append(out, event{
+			path: CachePath, name: ifaceCache + ".RemoveAccessible",
+			args: []any{objRef{Name: b.name, Path: pathOfID(id)}},
+		})
 	}
 	return out
 }

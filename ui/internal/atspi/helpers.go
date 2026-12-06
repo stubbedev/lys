@@ -36,7 +36,7 @@ func (b *Bridge) node(id int32) *anode {
 		return nil
 	}
 	c := *n
-	c.parent, c.children = nil, nil
+	c.children = nil
 	return &c
 }
 
@@ -58,8 +58,7 @@ func (b *Bridge) childAt(id, index int32) objRef {
 	if n == nil || index < 0 || index >= intconv.Clamp[int32](len(n.children)) {
 		return objRef{Name: "", Path: nullPath}
 	}
-	c := n.children[index]
-	return objRef{Name: b.name, Path: pathOf(c)}
+	return objRef{Name: b.name, Path: pathOfID(n.children[index])}
 }
 
 // childrenOf lists the node's children as references.
@@ -69,7 +68,7 @@ func (b *Bridge) childrenOf(id int32) []objRef {
 	n := b.cur.nodes[id]
 	out := make([]objRef, 0, len(n.children))
 	for _, c := range n.children {
-		out = append(out, objRef{Name: b.name, Path: pathOf(c)})
+		out = append(out, objRef{Name: b.name, Path: pathOfID(c)})
 	}
 	return out
 }
@@ -239,10 +238,10 @@ func (b *Bridge) parentRef(n *anode) objRef {
 	switch {
 	case n != nil && n.id == 0:
 		return b.desktop
-	case n == nil || n.parent == nil:
+	case n == nil || n.parent == noParent:
 		return objRef{Name: "", Path: nullPath}
 	default:
-		return objRef{Name: b.name, Path: pathOf(n.parent)}
+		return objRef{Name: b.name, Path: pathOfID(n.parent)}
 	}
 }
 
@@ -256,21 +255,21 @@ func (b *Bridge) accessibleAtPoint(id int32, x, y int) objRef {
 	if n == nil {
 		return objRef{Name: "", Path: nullPath}
 	}
-	deepest := deepestAt(n, x, y)
+	deepest := deepestAt(b.cur, n, x, y)
 	if deepest == nil {
 		return objRef{Name: "", Path: nullPath}
 	}
 	return objRef{Name: b.name, Path: pathOf(deepest)}
 }
 
-// deepestAt walks n's subtree for the deepest containing node.
-func deepestAt(n *anode, x, y int) *anode {
+// deepestAt walks n's subtree in tr for the deepest containing node.
+func deepestAt(tr *tree, n *anode, x, y int) *anode {
 	if !n.st.Bounds.Contains(x, y) {
 		return nil
 	}
 	// Later children paint on top, so they get the first claim.
 	for _, v := range slices.Backward(n.children) {
-		if hit := deepestAt(v, x, y); hit != nil {
+		if hit := deepestAt(tr, tr.nodes[v], x, y); hit != nil {
 			return hit
 		}
 	}

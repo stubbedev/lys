@@ -47,16 +47,14 @@ func TestADocumentReadsAsADocument(t *testing.T) {
 	box.Append(widget.NewLabel(face, 14, "painted, not read", 0), false)
 	doc := &standUp{Box: box, kids: []widget.Widget{heading, body}}
 
-	b := &Bridge{ids: map[widget.Widget]int32{}}
+	b := &Bridge{ids: map[widget.Widget]int32{}, last: &tree{nodes: map[int32]*anode{}}}
 	tr := &tree{nodes: map[int32]*anode{}}
-	tr.root = tr.newNode()
-	tr.nodes[0] = tr.root
-	n := b.buildFrom(doc, tr.root, 0, tr)
+	n := tr.nodes[b.buildFrom(doc, 0, 0, tr)]
 	b.cur = tr
-	if len(n.children) != 2 || n.children[0].w != widget.Widget(heading) || n.children[1].w != widget.Widget(body) {
+	if len(n.children) != 2 || tr.nodes[n.children[0]].w != widget.Widget(heading) || tr.nodes[n.children[1]].w != widget.Widget(body) {
 		t.Fatalf("the document reads as %d children, want its heading and paragraph", len(n.children))
 	}
-	h, p := n.children[0], n.children[1]
+	h, p := tr.nodes[n.children[0]], tr.nodes[n.children[1]]
 	if h.st.Role != widget.RoleHeading || h.st.Level != 2 || !h.text || h.st.Text != "Title" {
 		t.Errorf("the heading reads as %+v, text served %v", h.st, h.text)
 	}

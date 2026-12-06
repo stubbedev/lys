@@ -8,6 +8,7 @@ package atspi
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"runtime"
 	"strings"
@@ -1042,19 +1043,122 @@ func TestStuckBusHoldsUpNoLoopPass(t *testing.T) {
 	}
 }
 
-func TestPassReusesRetiredNodes(t *testing.T) {
+// labelRows grows the scene's root box by rows of n labels each.
+func labelRows(t *testing.T, scene *countingScene, rows, n int) {
+	t.Helper()
+	root := scene.roots[0].(*widget.Box)
+	for range rows {
+		row := widget.NewBox(widget.Row, 0, 0)
+		for range n {
+			row.Append(widget.NewLabel(faceOf(t), 13, "unchanged", render.RGB(0, 0, 0)), false)
+		}
+		root.Append(row, false)
+	}
+	arrange(t, root, 3000, 3000)
+}
+
+// allocsPerLabelChange is what one label change costs a pass and its
+// publication, in a scene of rows rows of 9 labels.
+func allocsPerLabelChange(t *testing.T, rows int) float64 {
+	t.Helper()
+	scene := &countingScene{}
+	br, lbl := serveLabel(t, scene, func(event) error { return nil })
+	labelRows(t, scene, rows, 9)
+	br.Refresh()
+	texts := [2]string{"one", "two"}
+	i := 0
+	return testing.AllocsPerRun(50, func() {
+		i++
+		lbl.SetText(texts[i%2])
+		br.Refresh()
+	})
+}
+
+func TestALabelChangeAllocatesTheSameInAnyTreeSize(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
+	small, large := allocsPerLabelChange(t, 1), allocsPerLabelChange(t, 100)
+	t.Logf("%.1f allocs per label change in 12 nodes, %.1f in 903", small, large)
+	if large > small {
+		t.Errorf("a label change allocates %.1f in a 903-node tree and %.1f in a 12-node one, want no per-node allocation", large, small)
+	}
+}
+
+func TestALabelChangeReplacesOnlyItsNode(t *testing.T) {
+	var mu sync.Mutex
+	var sent []event
+	scene := &countingScene{}
+	br, lbl := serveLabel(t, scene, func(ev event) error {
+		mu.Lock()
+		defer mu.Unlock()
+		sent = append(sent, ev)
+		return nil
+	})
+	labelRows(t, scene, 3, 3)
+	br.Refresh()
+	before := maps.Clone(br.cur.nodes)
+	mu.Lock()
+	sent = nil
+	mu.Unlock()
+
+	lbl.SetText("after")
+	br.Refresh()
+	id := idOf(t, br, lbl)
+	if got := br.cur.changed; len(got) != 1 || got[0] != id {
+		t.Errorf("the pass replaced %v, want the label %d alone", got, id)
+	}
+	if len(br.cur.fresh) != 0 || len(br.cur.gone) != 0 {
+		t.Errorf("the pass added %v and dropped %v, want neither", br.cur.fresh, br.cur.gone)
+	}
+	for nid, n := range br.cur.nodes {
+		if (nid == id) == (n == before[nid]) {
+			t.Errorf("node %d shared with the last pass: %v, want only the label's replaced", nid, n == before[nid])
+		}
+	}
+	if n := br.cur.nodes[id]; n.st.Text != "after" {
+		t.Errorf("the label's node reads %q, want the new text", n.st.Text)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	changed := 0
+	for _, ev := range sent {
+		if ev.name == eventObject("TextChanged") && ev.path == widgetPath(id) {
+			changed++
+		}
+	}
+	if changed == 0 {
+		t.Errorf("the label change sent %v, want its TextChanged", sent)
+	}
+}
+
+func TestAChildAddedOrRemovedReplacesItsParent(t *testing.T) {
 	scene := &countingScene{}
 	br, _ := serveLabel(t, scene, nil)
+	labelRows(t, scene, 2, 2)
 	br.Refresh()
+	root := scene.roots[0].(*widget.Box)
+	rootID := idOf(t, br, root)
+	kid := widget.NewLabel(faceOf(t), 13, "new", render.RGB(0, 0, 0))
+	root.Append(kid, false)
+	arrange(t, root, 3000, 3000)
 	br.Refresh()
-	allocs := testing.AllocsPerRun(50, func() {
-		nt := br.build()
-		br.retire(nt)
-	})
-	t.Logf("%.1f allocs per build", allocs)
-	if allocs > 6 {
-		t.Errorf("%.1f allocs per build of a 3-node tree, want no per-node allocation beyond Describe's", allocs)
+	kidID := idOf(t, br, kid)
+	if got := br.cur.fresh; len(got) != 1 || got[0] != kidID {
+		t.Errorf("appending a child added %v, want %d", got, kidID)
+	}
+	if got := br.cur.changed; len(got) != 1 || got[0] != rootID {
+		t.Errorf("appending a child replaced %v, want its parent %d alone", got, rootID)
+	}
+	root.Remove(kid)
+	arrange(t, root, 3000, 3000)
+	br.Refresh()
+	if got := br.cur.gone; len(got) != 1 || got[0] != kidID {
+		t.Errorf("removing the child dropped %v, want %d", got, kidID)
+	}
+	if got := br.cur.changed; len(got) != 1 || got[0] != rootID {
+		t.Errorf("removing the child replaced %v, want its parent %d alone", got, rootID)
+	}
+	if _, live := br.ids[kid]; live {
+		t.Error("the removed child kept its id")
 	}
 }
 
@@ -1095,7 +1199,6 @@ func TestRemovedWidgetsLeaveNothingBehind(t *testing.T) {
 	br, _, address := serveLabelOn(t, scene, nil)
 	root := scene.roots[0].(*widget.Box)
 	live := len(br.ids)
-	exported := len(br.exported)
 	var last int32
 	for i := range 50 {
 		kid := widget.NewLabel(faceOf(t), 13, "churn", render.RGB(0, 0, 0))
@@ -1110,8 +1213,8 @@ func TestRemovedWidgetsLeaveNothingBehind(t *testing.T) {
 		if len(br.ids) != live {
 			t.Fatalf("pass %d: %d ids after removal, want %d", i, len(br.ids), live)
 		}
-		if len(br.exported) != exported {
-			t.Fatalf("pass %d: %d exported paths after removal, want %d", i, len(br.exported), exported)
+		if len(br.cur.nodes) != live+1 {
+			t.Fatalf("pass %d: %d nodes after removal, want %d", i, len(br.cur.nodes), live+1)
 		}
 	}
 	at, err := dbus.Connect(address)
