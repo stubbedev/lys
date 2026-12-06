@@ -45,7 +45,7 @@ func NewProgressBar(value float64) *ProgressBar {
 	p.fillFill = func(t *Theme) Color { return orColor(p.Fill, t.Accent) }
 	p.pulse = loop{period: pulsePeriod, owner: p, step: func(t float64) {
 		// A triangle wave: across and back once per period.
-		p.pos = (1 - pulseBlock) * (1 - math.Abs(float64(2*t)-1))
+		p.pos = float64((1 - pulseBlock) * (1 - math.Abs(float64(2*t)-1)))
 		was := p.block.shown
 		if p.block.moved(p.fillInk(p.pos, p.pos+pulseBlock)) {
 			p.repaintRect(was.Union(p.block.shown))
