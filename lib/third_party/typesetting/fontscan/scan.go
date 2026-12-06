@@ -3,11 +3,9 @@ package fontscan
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/user"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -31,7 +29,7 @@ var fhsFontDirectories = []string{
 // on the system, as in a minimal container.
 var ErrNoFontDirectories = errors.New("no font directories found")
 
-// DefaultFontDirectories return the OS-dependent usual directories for
+// DefaultFontDirectories return the usual directories for
 // fonts, or an error if no one exists.
 // These are the directories used by `FontMap.UseSystemFonts` to locate fonts.
 func DefaultFontDirectories(logger Logger) ([]string, error) {
@@ -45,59 +43,14 @@ func DefaultFontDirectories(logger Logger) ([]string, error) {
 }
 
 func fontDirectories(logger Logger, fontconfigDirs func() []string) ([]string, error) {
-	var dirs []string
-	switch runtime.GOOS {
-	case "windows":
-		sysRoot := os.Getenv("SYSTEMROOT")
-		if sysRoot == "" {
-			sysRoot = os.Getenv("SYSTEMDRIVE")
-		}
-		if sysRoot == "" { // try with the common C:
-			sysRoot = "C:"
-		}
-		dir := filepath.Join(filepath.VolumeName(sysRoot), `\Windows`, "Fonts")
-		dirs = []string{
-			dir,
-			filepath.Join(os.Getenv("windir"), "Fonts"),
-			filepath.Join(os.Getenv("localappdata"), "Microsoft", "Windows", "Fonts"),
-		}
-	case "darwin":
-		dirs = []string{
-			"/System/Library/Fonts",
-			"/Library/Fonts",
-			"~/Library/Fonts",
-			"/Network/Library/Fonts",
-			"/System/Library/Assets/com_apple_MobileAsset_Font3",
-			"/System/Library/Assets/com_apple_MobileAsset_Font4",
-			"/System/Library/Assets/com_apple_MobileAsset_Font5",
-		}
-	case "linux", "openbsd", "freebsd":
-		dirs = append(dirs, fhsFontDirectories...)
-		dirs = append(dirs,
-			"~/.fonts/",
-			filepath.Join(getEnvWithDefault("XDG_DATA_HOME", "~/.local/share"), "fonts"),
-		)
-
-		if dataPaths := os.Getenv("XDG_DATA_DIRS"); dataPaths != "" {
-			for _, dataPath := range filepath.SplitList(dataPaths) {
-				dirs = append(dirs, filepath.Join(dataPath, "fonts"))
-			}
-		}
-		dirs = append(dirs, fontconfigDirs()...)
-	case "android":
-		dirs = []string{
-			"/system/fonts",
-			"/system/font",
-			"/data/fonts",
-		}
-	case "ios":
-		dirs = []string{
-			"/System/Library/Fonts",
-			"/System/Library/Fonts/Cache",
-		}
-	default:
-		return nil, fmt.Errorf("unsupported plaform %s", runtime.GOOS)
+	dirs := append(slices.Clip(fhsFontDirectories),
+		"~/.fonts/",
+		filepath.Join(getEnvWithDefault("XDG_DATA_HOME", "~/.local/share"), "fonts"),
+	)
+	for _, dataPath := range filepath.SplitList(os.Getenv("XDG_DATA_DIRS")) {
+		dirs = append(dirs, filepath.Join(dataPath, "fonts"))
 	}
+	dirs = append(dirs, fontconfigDirs()...)
 
 	var (
 		validDirs []string

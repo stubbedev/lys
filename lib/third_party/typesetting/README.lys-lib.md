@@ -260,6 +260,15 @@ host, with every family, alias and generic at each weight and style resolving as
 
 Most of the 21.7k left is parsing the resolved face, chiefly its GDEF and GPOS.
 
+### Linux only
+
+`fontscan/fontmap_cache_android.go`, `fontmap_cache_tinygo.go` and
+`fontmap_cache_other.go` are gone: the index's default directory is
+`os.UserCacheDir`, in `cacheDir`. `fontDirectories` lists the Linux font
+directories alone, where upstream switched on `runtime.GOOS` over Windows,
+macOS, the BSDs, Android and iOS. lys runs on Linux only (DRM, memfd, logind,
+PAM and udev throughout the module), so the other cases were never taken.
+
 ### Import path
 
 Every source imports `github.com/stubbedev/lys/lib/third_party/typesetting`

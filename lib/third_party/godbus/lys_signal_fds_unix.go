@@ -1,5 +1,3 @@
-//go:build unix
-
 package dbus
 
 import "golang.org/x/sys/unix"

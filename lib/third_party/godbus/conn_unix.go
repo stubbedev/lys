@@ -1,5 +1,3 @@
-//go:build !windows && !solaris && !darwin && !js
-
 package dbus
 
 import (

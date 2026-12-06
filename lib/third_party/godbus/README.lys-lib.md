@@ -174,7 +174,7 @@ Drop the copy once upstream carries every fix below.
   `TestEachSignalChannelOwnsItsDescriptors`,
   `TestDescriptorsOfASignalNoChannelTakesAreClosed` and
   `TestMapFDsReachesEveryDescriptorOfADecodedBody`.
-- `conn_other.go`, `getRuntimeDirectory`: with `DBUS_SESSION_BUS_ADDRESS`
+- `conn_session.go`, `getRuntimeDirectory`: with `DBUS_SESSION_BUS_ADDRESS`
   unset the session bus is looked for at `$XDG_RUNTIME_DIR/bus`, as libdbus
   and sd-bus do. Upstream looks in `/run/user/<uid>` whatever
   `XDG_RUNTIME_DIR` says, so a process given a runtime directory of its own
@@ -191,6 +191,16 @@ Drop the copy once upstream carries every fix below.
   and a connection's lone `ThawUnit` (lys-power resuming a user's unit)
   never got its reply. A transport without descriptors still sends BEGIN
   after OK. Pinned by `TestBeginGoesOutWithTheUnixFDNegotiation`.
+- Linux only: `conn_darwin.go`, `conn_windows.go`, `conn_js.go`,
+  `transport_darwin.go`, `transport_zos.go`, the BSDs'
+  `transport_unixcred_*.go`, `auth_default_windows.go`,
+  `auth_sha1_windows.go`, `lys_transport_absent_unix.go` and
+  `lys_signal_fds_other.go` are gone. lys runs on Linux only (DRM, memfd,
+  logind, PAM and udev throughout the module), so they were never built.
+  The remaining files carry no build constraint naming a system;
+  `conn_other.go` and `auth_default_other.go`, upstream's names for
+  everything but darwin and windows, are `conn_session.go` and
+  `auth_default.go`. `godbus_no_tcp` alone still selects files.
 - Import path: every source imports `github.com/stubbedev/lys/lib/third_party/godbus`
   in place of `github.com/godbus/dbus/v5`, and the copy has no go.mod
   of its own. Upstream's tests, CI files and fuzz corpus are not

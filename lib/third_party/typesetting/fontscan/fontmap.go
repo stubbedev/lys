@@ -186,8 +186,11 @@ func cacheDir(userProvided string) (string, error) {
 	if userProvided != "" {
 		return userProvided, nil
 	}
-	// load an existing index
-	return platformCacheDir()
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return "", fmt.Errorf("resolving index cache path: %w", err)
+	}
+	return dir, nil
 }
 
 // initSystemFonts scans the system fonts into systemFonts, once per process.
