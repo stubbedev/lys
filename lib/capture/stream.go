@@ -6,6 +6,9 @@ import (
 	"image"
 	"slices"
 	"sync"
+	"sync/atomic"
+
+	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 )
 
 // streamRing is the number of shm buffers a Stream rotates through:
@@ -41,7 +44,7 @@ type StreamFrame struct {
 	// Width, Height and Stride are the frame's layout.
 	Width, Height, Stride int
 
-	stream  *Stream
+	stream  *streamCapture
 	buf     *shmBuffer
 	yInvert bool
 }
@@ -60,19 +63,32 @@ func (f *StreamFrame) Frame() (*Frame, error) {
 	return out, nil
 }
 
-// Stream captures one source continuously on its own connection and
-// goroutine, from the first Latest on, before which it holds nothing open
-// on the source: an output, a window or the cast
-// target through an ext-image-copy-capture session, or an output or a
-// region of one through wlr-screencopy where that is the protocol that
-// can. Either way a frame's capture completes only when the source
-// changed, so a static screen costs no copies at all. A source that
-// resizes gets a ring of its new size, which Info then reports.
-// Consumers poll Latest and copy the newest frame out. Err says why the
-// loop ended on its own: ErrSessionStopped, ErrFailed after repeated
-// refusals, or a dispatch failure.
+// Stream is a consumer's handle on the continuous capture of one source.
+// The Streams of a source open in a process share one capture, which
+// runs on its own connection and goroutine from the first Latest on,
+// before which it holds nothing open on the source: an output, a window
+// or the cast target through an ext-image-copy-capture session, or an
+// output or a region of one through wlr-screencopy where that is the
+// protocol that can. Either way a frame's capture completes only when
+// the source changed, so a static screen costs no copies at all, and a
+// Stream that joins a running capture starts from its latest frame: a
+// wlroots compositor (sway) gives a session that joins another on the
+// same window no frame until the window changes. A source that resizes
+// gets a ring of its new size, which Info then reports. Consumers poll
+// Latest and copy the newest frame out. Err says why the capture ended
+// on its own: ErrSessionStopped, ErrFailed after repeated refusals, or a
+// dispatch failure.
 type Stream struct {
+	*streamCapture
+	closed atomic.Bool
+}
+
+// streamCapture is the capture the Streams of one source share; refs
+// counts them, under openStreams.mu.
+type streamCapture struct {
 	captureLoop
+	source streamSource
+	refs   int
 	frames streamFrames
 	start  sync.Once
 	// slots are each ring buffer's frame events and number, reused frame
@@ -116,11 +132,63 @@ type streamFrames interface {
 	destroy() error
 }
 
+// streamSource is what a capture captures, on which compositor socket:
+// the key its Streams share it under.
+type streamSource struct {
+	socket string
+	kind   streamKind
+	name   string
+	region image.Rectangle
+	cursor bool
+}
+
+type streamKind uint8
+
+const (
+	streamOutput streamKind = iota
+	streamRegion
+	streamToplevel
+	streamDynamic
+)
+
+// openStreams are the captures open in the process, one per source.
+var openStreams streamRegistry
+
+type streamRegistry struct {
+	mu       sync.Mutex
+	captures map[streamSource]*streamCapture
+}
+
+// join is a new Stream on the running capture of src, nil when none runs.
+func (r *streamRegistry) join(src streamSource) *Stream {
+	sc, ok := r.captures[src]
+	if !ok || sc.ended() {
+		return nil
+	}
+	sc.refs++
+	return &Stream{streamCapture: sc}
+}
+
+// release drops one Stream of sc, closing sc with the last.
+func (r *streamRegistry) release(sc *streamCapture) error {
+	r.mu.Lock()
+	sc.refs--
+	last := sc.refs == 0
+	if last && r.captures[sc.source] == sc {
+		delete(r.captures, sc.source)
+	}
+	r.mu.Unlock()
+	if !last {
+		return nil
+	}
+	return sc.close()
+}
+
 // OpenOutputStream starts continuous capture of the output with the
 // given connector name, painting the cursor when cursor is set: through
 // ext-image-copy where the compositor offers it, else wlr-screencopy.
 func OpenOutputStream(outputName string, cursor bool) (*Stream, error) {
-	return openStream(func(c *Client) (streamFrames, StreamInfo, error) {
+	return openStream(streamSource{kind: streamOutput, name: outputName, cursor: cursor}, func(c *Client) (streamFrames, StreamInfo, error) {
 		o, err := outputNamed(c, outputName)
 		if err != nil {
 			return nil, StreamInfo{}, err
@@ -141,7 +209,7 @@ func OpenRegionStream(outputName string, region image.Rectangle, cursor bool) (*
 	if region.Empty() {
 		return nil, fmt.Errorf("capture: empty region %v", region)
 	}
-	return openStream(func(c *Client) (streamFrames, StreamInfo, error) {
+	return openStream(streamSource{kind: streamRegion, name: outputName, region: region, cursor: cursor}, func(c *Client) (streamFrames, StreamInfo, error) {
 		o, err := outputNamed(c, outputName)
 		if err != nil {
 			return nil, StreamInfo{}, err
@@ -154,7 +222,7 @@ func OpenRegionStream(outputName string, region image.Rectangle, cursor bool) (*
 // OpenToplevelStream starts continuous capture of the window with the
 // given ext-foreign-toplevel identifier.
 func OpenToplevelStream(identifier string, cursor bool) (*Stream, error) {
-	return openStream(func(c *Client) (streamFrames, StreamInfo, error) {
+	return openStream(streamSource{kind: streamToplevel, name: identifier, cursor: cursor}, func(c *Client) (streamFrames, StreamInfo, error) {
 		t, err := toplevelIdentified(c, identifier)
 		if err != nil {
 			return nil, StreamInfo{}, err
@@ -167,17 +235,49 @@ func OpenToplevelStream(identifier string, cursor bool) (*Stream, error) {
 // OpenDynamicStream starts continuous capture of the compositor's cast
 // target, following it to whatever it points at.
 func OpenDynamicStream(cursor bool) (*Stream, error) {
-	return openStream(func(c *Client) (streamFrames, StreamInfo, error) {
+	return openStream(streamSource{kind: streamDynamic, cursor: cursor}, func(c *Client) (streamFrames, StreamInfo, error) {
 		f, err := c.sessionFrames(Dynamic{}, cursor)
 		return f, StreamInfo{}, err
 	})
 }
 
-// openStream connects, opens the source's frames with open, and
-// allocates the ring for their layout. It returns once Info is known;
+// openStream is a Stream on the running capture of src on the compositor
+// WAYLAND_DISPLAY names, or on a new one, which opens the source's frames
+// with open on a connection of its own. It returns once Info is known;
 // nothing is captured until the first Latest.
-func openStream(open func(*Client) (streamFrames, StreamInfo, error)) (*Stream, error) {
-	client, err := Connect()
+func openStream(src streamSource, open func(*Client) (streamFrames, StreamInfo, error)) (*Stream, error) {
+	socket, err := wl.SocketPath("")
+	if err != nil {
+		return nil, fmt.Errorf("capture: connect: %w", err)
+	}
+	src.socket = socket
+	openStreams.mu.Lock()
+	s := openStreams.join(src)
+	openStreams.mu.Unlock()
+	if s != nil {
+		return s, nil
+	}
+	sc, err := newStreamCapture(src, open)
+	if err != nil {
+		return nil, err
+	}
+	openStreams.mu.Lock()
+	defer openStreams.mu.Unlock()
+	if s := openStreams.join(src); s != nil {
+		return s, sc.close()
+	}
+	sc.refs = 1
+	if openStreams.captures == nil {
+		openStreams.captures = make(map[streamSource]*streamCapture)
+	}
+	openStreams.captures[src] = sc
+	return &Stream{streamCapture: sc}, nil
+}
+
+// newStreamCapture connects, opens the source's frames with open, and
+// allocates the ring for their layout.
+func newStreamCapture(src streamSource, open func(*Client) (streamFrames, StreamInfo, error)) (*streamCapture, error) {
+	client, err := ConnectTo(src.socket)
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +285,7 @@ func openStream(open func(*Client) (streamFrames, StreamInfo, error)) (*Stream, 
 	if err != nil {
 		return nil, errors.Join(err, client.Close())
 	}
-	s := &Stream{captureLoop: newCaptureLoop(client), frames: frames, info: info, latest: -1, slots: make([]streamSlot, streamRing)}
+	s := &streamCapture{captureLoop: newCaptureLoop(client), source: src, frames: frames, info: info, latest: -1, slots: make([]streamSlot, streamRing)}
 	if err := s.allocRing(); err != nil {
 		s.unmap()
 		return nil, errors.Join(err, frames.destroy(), client.Close())
@@ -195,7 +295,7 @@ func openStream(open func(*Client) (streamFrames, StreamInfo, error)) (*Stream, 
 
 // allocRing replaces the ring with one of the frames' current layout.
 // Frames published from the old ring read nothing afterwards.
-func (s *Stream) allocRing() error {
+func (s *streamCapture) allocRing() error {
 	p, err := s.frames.layout()
 	if err != nil {
 		return err
@@ -226,7 +326,7 @@ func (s *Stream) allocRing() error {
 }
 
 // Info is the frames' geometry now.
-func (s *Stream) Info() StreamInfo {
+func (s *streamCapture) Info() StreamInfo {
 	s.pubMu.Lock()
 	defer s.pubMu.Unlock()
 	return s.info
@@ -235,7 +335,7 @@ func (s *Stream) Info() StreamInfo {
 // Latest copies the most recent published frame into dst, reusing its
 // Damage's storage, and reports false before the first. The first call
 // starts the capture.
-func (s *Stream) Latest(dst *StreamFrame) bool {
+func (s *streamCapture) Latest(dst *StreamFrame) bool {
 	s.start.Do(func() { go s.run() })
 	s.pubMu.Lock()
 	defer s.pubMu.Unlock()
@@ -249,7 +349,7 @@ func (s *Stream) Latest(dst *StreamFrame) bool {
 // (ForgetBuffers) get the whole frame. It returns the bytes copied, and
 // false before the first frame, once the stream is closed, or when dst
 // is too short for the frame. The first call starts the capture.
-func (s *Stream) Read(dst []byte, f *StreamFrame) (int, bool) {
+func (s *streamCapture) Read(dst []byte, f *StreamFrame) (int, bool) {
 	s.start.Do(func() { go s.run() })
 	s.memMu.RLock()
 	defer s.memMu.RUnlock()
@@ -267,16 +367,16 @@ func (s *Stream) Read(dst []byte, f *StreamFrame) (int, bool) {
 	return f.buf.readRects(dst, rects), true
 }
 
-// ForgetBuffers has every buffer's next Read copy the whole frame: the
-// buffers it filled were dropped, and whatever now lies at their address
-// holds none of it.
-func (s *Stream) ForgetBuffers() {
+// ForgetBuffers has every buffer's next Read copy the whole frame, those
+// of the source's other Streams too: the buffers it filled were dropped,
+// and whatever now lies at their address holds none of it.
+func (s *streamCapture) ForgetBuffers() {
 	s.pubMu.Lock()
 	defer s.pubMu.Unlock()
 	s.readGen++
 }
 
-func (s *Stream) latestLocked(dst *StreamFrame) bool {
+func (s *streamCapture) latestLocked(dst *StreamFrame) bool {
 	if s.latest < 0 {
 		return false
 	}
@@ -291,10 +391,17 @@ func (s *Stream) latestLocked(dst *StreamFrame) bool {
 	return true
 }
 
-// Close stops the capture goroutine, waits for it, and drops the
-// connection and the ring. Frames already handed out read nothing
-// afterwards.
+// Close ends the Stream. The last of a source's Streams stops the capture
+// goroutine, waits for it, and drops the connection and the ring; frames
+// already handed out read nothing afterwards. Closing twice is a no-op.
 func (s *Stream) Close() error {
+	if s.closed.Swap(true) {
+		return nil
+	}
+	return openStreams.release(s.streamCapture)
+}
+
+func (s *streamCapture) close() error {
 	s.start.Do(func() { go s.run() })
 	if !s.stop() {
 		return nil
@@ -303,7 +410,7 @@ func (s *Stream) Close() error {
 	return s.client.Close()
 }
 
-func (s *Stream) unmap() {
+func (s *streamCapture) unmap() {
 	s.memMu.Lock()
 	defer s.memMu.Unlock()
 	for _, b := range s.ring {
@@ -314,7 +421,7 @@ func (s *Stream) unmap() {
 
 // run is the capture loop: round-robin a ring slot, capture one frame
 // into it, publish it when ready, until the source goes away or Close.
-func (s *Stream) run() {
+func (s *streamCapture) run() {
 	defer close(s.done)
 	defer func() { _ = s.frames.destroy() }()
 	var seq uint64
@@ -358,7 +465,7 @@ func (s *Stream) run() {
 
 // publish makes the frame just captured into slot the latest, numbered
 // seq.
-func (s *Stream) publish(slot int, seq uint64, yInvert bool) {
+func (s *streamCapture) publish(slot int, seq uint64, yInvert bool) {
 	s.pubMu.Lock()
 	s.slots[slot].seq, s.slots[slot].yInvert = seq, yInvert
 	s.latest = slot

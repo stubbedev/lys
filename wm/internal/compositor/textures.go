@@ -70,7 +70,6 @@ type syncRenderer interface {
 }
 
 func (c *Compositor) Committed(s *surface.Surface) error {
-	c.cursorCommitted(s)
 	if c.lagging {
 		c.lagging, c.layoutDirty = false, true
 		if err := c.scheduleAll(); err != nil {
@@ -86,7 +85,7 @@ func (c *Compositor) Committed(s *surface.Surface) error {
 	_, stillDrawable := c.textures[s]
 	root := s.Root()
 	reach := c.footprintMoved(s, root) || drawable != stillDrawable
-	err := errors.Join(c.noteCommit(s, reach || s.Restacked()), c.updateCursorSessions())
+	err := errors.Join(c.cursorCommitted(s), c.noteCommit(s, reach || s.Restacked()), c.updateCursorSessions())
 	if reach {
 		err = errors.Join(err, c.refreshPointer())
 	}

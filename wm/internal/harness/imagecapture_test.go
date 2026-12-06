@@ -291,6 +291,25 @@ func TestImageCopyCaptureOfAHiddenWindow(t *testing.T) {
 	}
 }
 
+func TestASessionJoiningACapturedStillWindowGetsItsFirstFrame(t *testing.T) {
+	t.Parallel()
+	h := StartWith(t, func(*compositor.Config) {}, small)
+	c := testclient.Connect(t, h.Socket())
+	w := c.Window("captured", quadrants)
+	c.DispatchUntil("the window to map", w.Mapped)
+	quiesce(t, h, c, w)
+	r := newCaptureRig(t, h, c)
+	held, heldView := r.windowSession()
+	r.first(held, heldView.size)
+	f, _ := r.waiting(held, heldView.size)
+	joined, joinedView := r.windowSession()
+	r.first(joined, joinedView.size)
+	r.waiting(joined, joinedView.size)
+	if err := c.Display.Roundtrip(); err != nil || f.ready || f.failed {
+		t.Fatalf("the joining session's first frame finished the held session's waiting frame: %+v (%v)", *f, err)
+	}
+}
+
 func TestImageCopyCaptureFollowsAPlaneCursor(t *testing.T) {
 	t.Parallel()
 	h := StartWithCursorPlanes(t, plane, func(*compositor.Config) {}, small)
@@ -313,6 +332,44 @@ func TestImageCopyCaptureFollowsAPlaneCursor(t *testing.T) {
 	}
 	if n := presentCount(h); n != presents {
 		t.Fatalf("moving the plane cursor presented %d frames", n-presents)
+	}
+}
+
+func TestACursorImageChangeWithoutMotionReachesTheCapturesThatPaintIt(t *testing.T) {
+	t.Parallel()
+	r := inputOn(t, StartWithCursorPlanes(t, plane, func(*compositor.Config) {}, small))
+	r.expect("kb_enter win", "enter win 80,50", "frame")
+	cursor := r.c.Surface()
+	attach := func(b, g, red byte) {
+		t.Helper()
+		if err := errors.Join(cursor.Attach(r.c.Buffer(image.Pt(8, 8), 0, testclient.Fill(b, g, red)), 0, 0), cursor.DamageBuffer(0, 0, 8, 8), cursor.Commit()); err != nil {
+			t.Fatal(err)
+		}
+		r.c.Sync()
+	}
+	attach(0, 0, 0xff)
+	if err := r.in.Pointer.SetCursor(r.in.Serial, cursor, 4, 4); err != nil {
+		t.Fatal(err)
+	}
+	r.c.Sync()
+	r.h.Eventually("the client cursor on the plane", func(b *headless.Backend, c *compositor.Compositor) bool {
+		return b.Outputs()[0].Cursor().Visible() && showing(77, 47, [3]byte{0xff, 0, 0})(b, c)
+	})
+	quiesce(t, r.h, r.c, r.w)
+	rig := newCaptureRig(t, r.h, r.c)
+	bare, bareView := rig.outputSession(0)
+	painted, paintedView := rig.outputSession(ceic.ExtImageCopyCaptureManagerV1OptionsPaintCursors)
+	rig.first(bare, bareView.size)
+	rig.first(painted, paintedView.size)
+	f, _ := rig.waiting(bare, bareView.size)
+	g, pix := rig.waiting(painted, paintedView.size)
+	attach(0, 0xff, 0)
+	r.c.DispatchUntil("a frame of the recoloured cursor", func() bool { return g.ready || g.failed })
+	if g.failed || !image.Pt(80, 50).In(g.damage) || rgbAt(pix, paintedView.size.X*4, 80, 50) != [3]byte{0, 0xff, 0} {
+		t.Fatalf("frame %+v shows %v at the cursor", *g, rgbAt(pix, paintedView.size.X*4, 80, 50))
+	}
+	if err := r.c.Display.Roundtrip(); err != nil || f.ready || f.failed {
+		t.Fatalf("the recoloured cursor finished the frame of a capture without cursors: %+v (%v)", *f, err)
 	}
 }
 

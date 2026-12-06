@@ -35,11 +35,19 @@ func (l *captureLoop) Done() <-chan struct{} { return l.done }
 // Err is why the capture loop ended on its own; nil while it runs and
 // after Close.
 func (l *captureLoop) Err() error {
+	if !l.ended() {
+		return nil
+	}
+	return l.err
+}
+
+// ended reports whether the loop ended.
+func (l *captureLoop) ended() bool {
 	select {
 	case <-l.done:
-		return l.err
+		return true
 	default:
-		return nil
+		return false
 	}
 }
 

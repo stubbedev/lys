@@ -230,3 +230,51 @@ func TestReadRectsCopiesOnlyTheRects(t *testing.T) {
 		t.Errorf("read %v (%d bytes)", dst, n)
 	}
 }
+
+// The Streams of one source share its capture: a second starts from the
+// first one's latest frame, as no session of its own would get one from a
+// still window on wlroots, and the capture runs until the last of them
+// closes.
+func TestTheStreamsOfASourceShareItsCapture(t *testing.T) {
+	startFakeCompositor(t)
+	a, err := OpenToplevelStream("id-1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := latestSeq(t, a, 0)
+	opened := make(chan *Stream, 1)
+	go func() {
+		b, err := OpenToplevelStream("id-1", false)
+		if err != nil {
+			t.Error(err)
+		}
+		opened <- b
+	}()
+	b := waittest.For(t, opened, "the second stream to open")
+	if b == nil {
+		return
+	}
+	var got StreamFrame
+	if !b.Latest(&got) || got.Seq != first.Seq {
+		t.Fatalf("the second stream starts from %+v, want the first one's frame %d", got, first.Seq)
+	}
+	if err := errors.Join(a.Close(), a.Close()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-b.Done():
+		t.Fatalf("closing the first stream twice ended the capture: %v", b.Err())
+	default:
+	}
+	if !b.Latest(&got) || got.Seq != first.Seq {
+		t.Fatalf("after the first stream closed the second reads %+v", got)
+	}
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-b.Done():
+	default:
+		t.Fatal("the capture runs on after its last stream closed")
+	}
+}

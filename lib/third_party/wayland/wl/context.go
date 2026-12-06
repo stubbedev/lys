@@ -217,7 +217,7 @@ var ErrXdgRuntimeDirNotSet = errors.New("variable XDG_RUNTIME_DIR not set in the
 // wl_display_connect, an absolute addr is the socket's path as is, and a
 // relative one names a socket in XDG_RUNTIME_DIR.
 func Connect(addr string) (ret *Display, err error) {
-	addr, err = socketPath(addr)
+	addr, err = SocketPath(addr)
 	if err != nil {
 		return nil, err
 	}
@@ -250,8 +250,8 @@ func (ctx *Context) newDisplay() *Display {
 	return d
 }
 
-// socketPath resolves the socket Connect dials for addr.
-func socketPath(addr string) (string, error) {
+// SocketPath resolves the socket Connect dials for addr.
+func SocketPath(addr string) (string, error) {
 	if addr == "" {
 		addr = os.Getenv("WAYLAND_DISPLAY")
 	}

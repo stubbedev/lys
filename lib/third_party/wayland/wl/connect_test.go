@@ -15,20 +15,20 @@ func TestSocketPath(t *testing.T) {
 		{"wayland-1", "/run/user/1000/wayland-1"},
 		{"/tmp/compositor/wayland-0", "/tmp/compositor/wayland-0"},
 	} {
-		if got, err := socketPath(c.addr); err != nil || got != c.want {
-			t.Errorf("socketPath(%q) = %q, %v; want %q", c.addr, got, err, c.want)
+		if got, err := SocketPath(c.addr); err != nil || got != c.want {
+			t.Errorf("SocketPath(%q) = %q, %v; want %q", c.addr, got, err, c.want)
 		}
 	}
 	t.Setenv("WAYLAND_DISPLAY", "/tmp/compositor/wayland-0")
-	if got, _ := socketPath(""); got != "/tmp/compositor/wayland-0" {
+	if got, _ := SocketPath(""); got != "/tmp/compositor/wayland-0" {
 		t.Errorf("an absolute WAYLAND_DISPLAY resolved to %q", got)
 	}
 
 	t.Setenv("XDG_RUNTIME_DIR", "")
-	if got, err := socketPath("/tmp/compositor/wayland-0"); err != nil || got != "/tmp/compositor/wayland-0" {
+	if got, err := SocketPath("/tmp/compositor/wayland-0"); err != nil || got != "/tmp/compositor/wayland-0" {
 		t.Errorf("an absolute addr without XDG_RUNTIME_DIR = %q, %v", got, err)
 	}
-	if _, err := socketPath("wayland-0"); !errors.Is(err, ErrXdgRuntimeDirNotSet) {
+	if _, err := SocketPath("wayland-0"); !errors.Is(err, ErrXdgRuntimeDirNotSet) {
 		t.Errorf("a relative addr without XDG_RUNTIME_DIR: err = %v, want ErrXdgRuntimeDirNotSet", err)
 	}
 }

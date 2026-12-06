@@ -53,14 +53,19 @@ func TestWindowShareFollowsTheWindowFromTheStart(t *testing.T) {
 	label := widget.NewLabel(treetest.Font(t), 14, "shared", render.RGBA(255, 255, 255, 255))
 	id := sharedWindow(t, a, label)
 
-	src := windowShareSource(t, id)
-	last := nextFrame(t, src, 0)
+	still := windowShareSource(t, id)
+	first := nextFrame(t, still, 0)
 	for range 15 {
-		if h, ok := frameHash(src); ok && h != last {
+		if h, ok := frameHash(still); ok && h != first {
 			t.Fatal("a still window streamed a changed frame")
 		}
 	}
 
+	src := windowShareSource(t, id)
+	last := nextFrame(t, src, 0)
+	if last != first {
+		t.Fatal("a second share of the still window streamed another frame than the first share")
+	}
 	seen := map[uint64]bool{last: true}
 	for i := range 5 {
 		a.Invoke(func() { label.SetText(fmt.Sprintf("frame %d", i)) })

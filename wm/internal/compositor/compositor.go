@@ -791,7 +791,7 @@ func (c *Compositor) Reconfigure(cfg Config) error {
 	c.outputOverrides = nil
 	c.submap = ""
 	c.stateChanged()
-	err = errors.Join(gestureErr, c.effects.Offer(!c.decor.Blur.Withhold), c.dropDecor(), c.dropShaders(), c.seat.Reconfigure(pending), c.repeat.stop(), c.adoptCursorBehavior(cfg.CursorBehavior), c.syncColorManagement(), c.syncHotkeys(), c.applyOutputRules(), c.syncVirtualOutputs(), c.scheduleAll())
+	err = errors.Join(gestureErr, c.effects.Offer(!c.decor.Blur.Withhold), c.dropDecor(), c.dropShaders(), c.seat.Reconfigure(pending), c.repeat.stop(), c.adoptCursorBehavior(cfg.CursorBehavior), c.cursorMoved(), c.syncColorManagement(), c.syncHotkeys(), c.applyOutputRules(), c.syncVirtualOutputs(), c.scheduleAll())
 	for _, o := range c.outputs {
 		c.shaderOf(o)
 	}

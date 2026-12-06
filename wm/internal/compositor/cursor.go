@@ -137,8 +137,7 @@ func (c *Compositor) loadCursorLater(key cursorKey) {
 			c.report(err)
 			return nil
 		}
-		c.cursorGen++
-		return c.scheduleAll()
+		return errors.Join(c.CursorChanged(), c.scheduleAll())
 	})
 }
 
@@ -514,10 +513,11 @@ func inTree(root, s *surface.Surface) bool {
 	return false
 }
 
-func (c *Compositor) cursorCommitted(s *surface.Surface) {
+func (c *Compositor) cursorCommitted(s *surface.Surface) error {
 	if cur, ok := c.seat.Cursor().(seat.SurfaceCursor); ok && inTree(cur.Surface, s) {
-		c.cursorGen++
+		return c.CursorChanged()
 	}
+	return nil
 }
 
 func (c *Compositor) CursorChanged() error {

@@ -279,7 +279,7 @@ type captureSession struct {
 	frame     *captureFrame
 	scratch   captureScratch
 	damage    region.Set
-	cursorAt  image.Rectangle
+	cursorAt  cursorShot
 	shown     cursorShot
 	captured  bool
 	committed bool
@@ -442,15 +442,16 @@ func (c *Compositor) noteCursor(o *output.Output, repaint bool) error {
 			errs = append(errs, err)
 			continue
 		}
-		if box == s.cursorAt {
+		shot := cursorShot{box: box, gen: c.cursorGen}
+		if shot == s.cursorAt {
 			continue
 		}
-		for _, r := range []image.Rectangle{s.cursorAt, box} {
+		for _, r := range []image.Rectangle{s.cursorAt.box, box} {
 			if r = r.Intersect(area); !r.Empty() {
 				s.damage.Add(r.Sub(area.Min))
 			}
 		}
-		s.cursorAt = box
+		s.cursorAt = shot
 		if _, window := c.resolved(s.source).(windowSource); window || !repaint {
 			errs = append(errs, c.wakeCaptures(o))
 		}
@@ -586,7 +587,8 @@ func (f *captureFrame) run() error {
 			return nil
 		}
 		box, err := s.c.cursorBounds(o)
-		s.cursorAt, s.shown = box, cursorShot{box: box, gen: s.c.cursorGen}
+		s.cursorAt = cursorShot{box: box, gen: s.c.cursorGen}
+		s.shown = s.cursorAt
 		return err
 	}
 	k.done = func(at time.Duration, err error) error {
