@@ -81,7 +81,6 @@ func (p *fakePortal) watched(handle dbus.ObjectPath) bool {
 
 func (p *fakePortal) Ask(sender dbus.Sender, what string, opts map[string]dbus.Variant) (dbus.ObjectPath, *dbus.Error) {
 	token, _ := opts["handle_token"].Value().(string)
-	p.asked <- []any{what, token}
 	handle := dbus.ObjectPath(handlePrefix + strings.NewReplacer(":", "", ".", "_").Replace(string(sender)) + "/" + token)
 	if p.client != nil {
 		handle = elsewhere
@@ -101,6 +100,7 @@ func (p *fakePortal) Ask(sender dbus.Sender, what string, opts map[string]dbus.V
 			}
 		}
 	})
+	p.asked <- []any{what, token}
 	return handle, nil
 }
 
@@ -174,6 +174,7 @@ func TestTheWaitEndsWithItsContextAndWithTheConnection(t *testing.T) {
 	if _, _, err := call(t, ctx); !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrClosed) {
 		t.Errorf("Call past its deadline = %v, want the deadline", err)
 	}
+	<-held.asked
 	held.stop()
 
 	conn := dbustest.SessionConn(t)
