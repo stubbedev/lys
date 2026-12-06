@@ -18,6 +18,7 @@
 package text
 
 import (
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
@@ -91,17 +92,60 @@ func clusterRun(rs []rune, at int) (start, end, scanned int) {
 }
 
 // safeBoundary returns the last position at or before at that is a
-// cluster boundary whatever precedes it: 0, or between two ASCII runes
-// other than CR LF, since no rule joins an ASCII rune to an ASCII rune
-// after it but CR LF.
+// cluster boundary whatever precedes it: 0, or between two runes no
+// rule joins whatever surrounds them — two ASCII runes other than CR
+// LF, or two standalone runes.
 func safeBoundary(rs []rune, at int) int {
 	for p := at; p > 0; p-- {
 		a, b := rs[p-1], rs[p]
-		if a < utf8.RuneSelf && b < utf8.RuneSelf && (a != '\r' || b != '\n') {
+		if a < utf8.RuneSelf && b < utf8.RuneSelf {
+			if a != '\r' || b != '\n' {
+				return p
+			}
+			continue
+		}
+		if standalone(a) && standalone(b) {
 			return p
 		}
 	}
 	return 0
+}
+
+// standalone reports whether r's Grapheme_Cluster_Break is Other and
+// no rule joins it to a neighbour that is Other too: a letter, number,
+// punctuation, symbol or space outside Hangul and joinNeighbours. A
+// boundary between two standalone runes holds whatever surrounds them:
+// neither is Prepend, Extend, ZWJ, SpacingMark, a Hangul jamo or a
+// regional indicator, and the rules that reach further back (emoji ZWJ
+// sequences, Indic conjuncts, regional-indicator pairs) need one of
+// those directly before the later rune. CJK and unpointed Hebrew or
+// Arabic prose is standalone throughout.
+func standalone(r rune) bool {
+	return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S, unicode.Zs) &&
+		!unicode.In(r, unicode.Hangul, joinNeighbours)
+}
+
+// joinNeighbours holds the letters, numbers, punctuation and symbols
+// whose Grapheme_Cluster_Break is not Other: Prepend letters, SpacingMark
+// letters, Extend letters, regional indicators and emoji modifiers.
+var joinNeighbours = &unicode.RangeTable{
+	R16: []unicode.Range16{
+		{Lo: 0x0d4e, Hi: 0x0d4e, Stride: 1},
+		{Lo: 0x0e33, Hi: 0x0e33, Stride: 1},
+		{Lo: 0x0eb3, Hi: 0x0eb3, Stride: 1},
+		{Lo: 0xff9e, Hi: 0xff9f, Stride: 1},
+	},
+	R32: []unicode.Range32{
+		{Lo: 0x111c2, Hi: 0x111c3, Stride: 1},
+		{Lo: 0x1193f, Hi: 0x1193f, Stride: 1},
+		{Lo: 0x11941, Hi: 0x11941, Stride: 1},
+		{Lo: 0x11a3a, Hi: 0x11a3a, Stride: 1},
+		{Lo: 0x11a84, Hi: 0x11a89, Stride: 1},
+		{Lo: 0x11d46, Hi: 0x11d46, Stride: 1},
+		{Lo: 0x11f02, Hi: 0x11f02, Stride: 1},
+		{Lo: 0x1f1e6, Hi: 0x1f1ff, Stride: 1},
+		{Lo: 0x1f3fb, Hi: 0x1f3ff, Stride: 1},
+	},
 }
 
 // clusters segments rs around the positions it is asked about, one

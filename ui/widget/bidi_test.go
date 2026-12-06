@@ -199,6 +199,65 @@ func TestTextAreaVisualArrows(t *testing.T) {
 	}
 }
 
+// Under a right-to-left base, logical column 0 and the line end can sit
+// mid-line on screen: the arrows step on through the visual order from
+// them, and cross to a neighbouring line only at the visual edge, the
+// previous line's end from the logical start side and the next line's
+// start from the other.
+func TestTextAreaRTLArrowsReachEveryPosition(t *testing.T) {
+	ta := NewTextArea(bidiFace(t), 14, render.RGB(255, 255, 255))
+	ta.SetDirection(DirectionRTL)
+	ta.SetText("first\nabc xyz אבג\nlast")
+	ta.SetCursor(1, 0)
+	ta.KeyAction(KeyLeft, 0)
+	if line, col := ta.CursorPos(); line != 1 || col != 7 {
+		t.Fatalf("left from 1:0 = %d:%d, want 1:7", line, col)
+	}
+	ta.SetCursor(1, 11)
+	ta.KeyAction(KeyRight, 0)
+	if line, col := ta.CursorPos(); line != 1 || col != 10 {
+		t.Fatalf("right from 1:11 = %d:%d, want 1:10", line, col)
+	}
+	ta.SetCursor(1, 11)
+	ta.KeyAction(KeyLeft, 0)
+	if line, col := ta.CursorPos(); line != 2 || col != 0 {
+		t.Errorf("left from the visual left edge 1:11 = %d:%d, want 2:0", line, col)
+	}
+	ta.SetCursor(1, 6)
+	ta.KeyAction(KeyRight, 0)
+	if line, col := ta.CursorPos(); line != 0 || col != 5 {
+		t.Errorf("right from the visual right edge 1:6 = %d:%d, want 0:5", line, col)
+	}
+}
+
+// Under a left-to-right base the visual edges are the logical ends:
+// Left at column 0 moves to the previous line's end and Right at the
+// end to the next line's start; at the document's ends they stay put.
+func TestTextAreaLTRArrowsCrossLinesAtTheEnds(t *testing.T) {
+	ta := NewTextArea(bidiFace(t), 14, render.RGB(255, 255, 255))
+	ta.SetText("first\nabc xyz\nlast")
+	ta.SetCursor(1, 0)
+	ta.KeyAction(KeyLeft, 0)
+	if line, col := ta.CursorPos(); line != 0 || col != 5 {
+		t.Errorf("left from 1:0 = %d:%d, want 0:5", line, col)
+	}
+	ta.SetCursor(1, 7)
+	ta.KeyAction(KeyRight, 0)
+	if line, col := ta.CursorPos(); line != 2 || col != 0 {
+		t.Errorf("right from 1:7 = %d:%d, want 2:0", line, col)
+	}
+	ta.SetCursor(0, 0)
+	ta.KeyAction(KeyLeft, 0)
+	if line, col := ta.CursorPos(); line != 0 || col != 0 {
+		t.Errorf("left from the document start = %d:%d, want 0:0", line, col)
+	}
+	ta.SetCursor(2, 4)
+	ta.KeyAction(KeyRight, 0)
+	if line, col := ta.CursorPos(); line != 2 || col != 4 {
+		t.Errorf("right from the document end = %d:%d, want 2:4", line, col)
+	}
+}
+
 // A line's directional runs resolve on its first arrow or word step and
 // serve every later one until an edit of the line or a direction
 // change drops them; the steps after an edit walk the edited text's
