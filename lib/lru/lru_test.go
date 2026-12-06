@@ -84,3 +84,39 @@ func TestEvictingHearsEachEntryTheBudgetPushesOut(t *testing.T) {
 		t.Errorf("DropAll handed %v to the eviction hook, want nothing", heard[2:])
 	}
 }
+
+func TestRemoveDropsOneEntryAndItsCost(t *testing.T) {
+	var evicted []int
+	c := NewEvicting[int, int](100, func(k, _ int) { evicted = append(evicted, k) })
+	if c.Remove(1) {
+		t.Error("an empty cache removed an entry")
+	}
+	c.Put(1, 1, 40)
+	c.Put(2, 2, 40)
+	c.Put(3, 3, 20)
+	if !c.Remove(2) {
+		t.Fatal("a cached entry was not removed")
+	}
+	if c.Remove(2) {
+		t.Error("an entry was removed twice")
+	}
+	if _, ok := c.Get(2); ok {
+		t.Error("a removed entry is still served")
+	}
+	c.Put(4, 4, 40)
+	for _, k := range []int{1, 3, 4} {
+		if _, ok := c.Get(k); !ok {
+			t.Errorf("entry %d was evicted though the removal freed its room", k)
+		}
+	}
+	if len(evicted) != 0 {
+		t.Errorf("evicted %v, want none: a removal is no eviction", evicted)
+	}
+	if !c.Remove(1) || !c.Remove(3) || !c.Remove(4) || c.Len() != 0 {
+		t.Errorf("removing every entry left %d", c.Len())
+	}
+	c.Put(5, 5, 100)
+	if _, ok := c.Get(5); !ok || c.Len() != 1 {
+		t.Error("an emptied cache does not take a full-budget entry")
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -112,5 +113,59 @@ func TestBackgroundImageURLForms(t *testing.T) {
 	v := b2.style(b2)
 	if v.Bg.Painted() {
 		t.Error("none cleared nothing")
+	}
+}
+
+func TestARewrittenBackgroundImageRepaintsWithItsNewPixels(t *testing.T) {
+	resetWatches(t)
+	var armed [][]string
+	var changed func()
+	SetStylesheetWatcher(func(dirs []string, fn func()) (func(), error) {
+		armed, changed = append(armed, dirs), fn
+		return func() {}, nil
+	})
+	t.Cleanup(func() { SetStylesheetWatcher(nil) })
+	before := cssImages
+	cssImages = newCSSImageCache(cssImageBudget)
+	t.Cleanup(func() {
+		cssImages = before
+		resetWatches(t)
+	})
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "avatar.png")
+	replace := func(name string, data []byte) {
+		t.Helper()
+		tmp := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(tmp, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(tmp, filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	replace("avatar.png", testPNG(t, color.NRGBA{R: 255, A: 255}))
+	loadCSS(t, `box.photo { background-color: #0000ff; background-image: url("`+path+`"); }`)
+	b := NewBox(Column, 0, 0)
+	b.AddClass("photo")
+	if c := pxAt(paintPixels(t, b, 40, 30), 40, 20, 15); !isRed(c) {
+		t.Fatalf("the box center is %#08x, want the image's red", uint32(c))
+	}
+	if len(armed) == 0 || !slices.Contains(armed[len(armed)-1], dir) {
+		t.Fatalf("the watch covers %v, want the image's directory %s", armed, dir)
+	}
+	decoded, _ := cssImages.settled(path)
+
+	replace("other.png", testPNG(t, color.NRGBA{G: 255, A: 255}))
+	changed()
+	if icon, settled := cssImages.settled(path); !settled || icon != decoded {
+		t.Fatal("a change to another file of the directory dropped the image")
+	}
+
+	replace("avatar.png", testPNG(t, color.NRGBA{G: 255, A: 255}))
+	changed()
+	c := pxAt(paintPixels(t, b, 40, 30), 40, 20, 15)
+	if c.A() < 128 || c.G() < 128 || c.R() > 64 {
+		t.Errorf("after the rewrite the box center is %#08x, want the new green", uint32(c))
 	}
 }

@@ -605,6 +605,9 @@ func resetWatches(t *testing.T) {
 	watchMu.Lock()
 	watches, watchDirs, watchStop = nil, nil, nil
 	watchMu.Unlock()
+	imageFilesMu.Lock()
+	clear(imageFiles)
+	imageFilesMu.Unlock()
 }
 
 // fakeStylesheetWatcher records the watches hot reload arms: scheduled[0]

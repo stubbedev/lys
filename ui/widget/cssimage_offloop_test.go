@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/lru"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -133,7 +132,7 @@ func bytesReplaceOne(format, path string) string {
 func smallCSSImages(t *testing.T, budget int) {
 	t.Helper()
 	before := cssImages
-	cssImages = cssImageCache{imgs: lru.New[string, cssImage](budget)}
+	cssImages = newCSSImageCache(budget)
 	t.Cleanup(func() { cssImages = before })
 }
 

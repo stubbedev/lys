@@ -4,6 +4,10 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"maps"
+	"path/filepath"
+	"slices"
+	"sync"
 
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/lru"
@@ -14,6 +18,7 @@ import (
 
 type cssImage struct {
 	icon      *render.Icon
+	file      styleFile
 	published bool
 }
 
@@ -23,9 +28,109 @@ type cssImageCache struct {
 
 const cssImageBudget = 32 << 20
 
-var cssImages = cssImageCache{imgs: lru.New[string, cssImage](cssImageBudget)}
+var cssImages = newCSSImageCache(cssImageBudget)
+
+func newCSSImageCache(budget int) cssImageCache {
+	return cssImageCache{imgs: lru.NewEvicting(budget, func(path string, _ cssImage) { unwatchImage(path) })}
+}
+
+var (
+	imageFilesMu sync.Mutex
+	imageFiles   = map[string]styleFile{}
+)
+
+func unwatchImage(path string) {
+	imageFilesMu.Lock()
+	defer imageFilesMu.Unlock()
+	delete(imageFiles, path)
+}
+
+func watchImage(f styleFile) {
+	watchMu.Lock()
+	defer watchMu.Unlock()
+	imageFilesMu.Lock()
+	imageFiles[f.path] = f
+	imageFilesMu.Unlock()
+	rearmWatchLocked()
+}
+
+func watchedImageDirsLocked(dirs []string) []string {
+	imageFilesMu.Lock()
+	defer imageFilesMu.Unlock()
+	for path := range imageFiles {
+		dirs = append(dirs, filepath.Dir(path))
+	}
+	return dirs
+}
 
 type cssImageKey string
+
+type cssImageWatchKey struct{}
+
+type cssImageReload struct {
+	was styleFile
+	img cssImage
+	err error
+}
+
+func cssImagesChanged() {
+	imageFilesMu.Lock()
+	files := slices.Collect(maps.Values(imageFiles))
+	imageFilesMu.Unlock()
+	if len(files) == 0 {
+		return
+	}
+	var reloads []cssImageReload
+	loadAsset(cssImageWatchKey{}, currentLoop(), func() {
+		for _, f := range files {
+			if f.changed() {
+				reloads = append(reloads, reloadCSSImage(f))
+			}
+		}
+	}, func() {
+		applied := false
+		for _, r := range reloads {
+			applied = applyCSSImageReload(r) || applied
+		}
+		if applied {
+			bumpStyleGen("css image")
+		}
+	})
+}
+
+func reloadCSSImage(was styleFile) cssImageReload {
+	file, err := statStyleFile(was.path)
+	if err != nil {
+		return cssImageReload{was: was, err: err}
+	}
+	icon, err := decodeCSSImage(was.path)
+	return cssImageReload{was: was, img: cssImage{icon: icon, file: file, published: true}, err: err}
+}
+
+func applyCSSImageReload(r cssImageReload) bool {
+	path := r.was.path
+	imageFilesMu.Lock()
+	current := imageFiles[path] == r.was
+	if current {
+		delete(imageFiles, path)
+	}
+	imageFilesMu.Unlock()
+	if !current {
+		return false
+	}
+	if r.err != nil {
+		style.Warn(fmt.Sprintf("url(%s): %v", path, r.err))
+	}
+	if r.img.file.path == "" {
+		return cssImages.imgs.Remove(path)
+	}
+	if _, cached := cssImages.imgs.Get(path); !cached {
+		return false
+	}
+	cssImages.imgs.Put(path, r.img, cssImageCost(path, r.img.icon))
+	watchImage(r.img.file)
+	return true
+}
 
 // bgImageFor is the decoded image of a url() file, nil while it decodes
 // and for one that does not load: the box then paints its background
@@ -54,9 +159,10 @@ func (c *cssImageCache) settled(path string) (*render.Icon, bool) {
 func (c *cssImageCache) decode(path string) error {
 	var err error
 	c.imgs.Fetch(path, func() (cssImage, int) {
+		file, _ := statStyleFile(path)
 		var icon *render.Icon
 		icon, err = decodeCSSImage(path)
-		return cssImage{icon: icon}, cssImageCost(path, icon)
+		return cssImage{icon: icon, file: file}, cssImageCost(path, icon)
 	})
 	return err
 }
@@ -66,8 +172,14 @@ func (c *cssImageCache) publish(path string) bool {
 	if !ok {
 		return false
 	}
+	if img.published {
+		return true
+	}
 	img.published = true
 	c.imgs.Put(path, img, cssImageCost(path, img.icon))
+	if img.file.path != "" {
+		watchImage(img.file)
+	}
 	return true
 }
 

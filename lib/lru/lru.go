@@ -156,6 +156,22 @@ func (c *Cache[K, V]) pushNewest(it heapslab.Item[entry[K, V]]) {
 	c.newest = it
 }
 
+// Remove drops key's entry, reporting whether there was one; the
+// evicted hook is not called, as nothing was pushed out.
+func (c *Cache[K, V]) Remove(key K) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	it, ok := c.entries[key]
+	if !ok {
+		return false
+	}
+	c.unlink(it)
+	delete(c.entries, key)
+	c.live -= it.Value().cost
+	c.pool.Put(it)
+	return true
+}
+
 // Len returns the number of cached entries.
 func (c *Cache[K, V]) Len() int {
 	c.mu.Lock()

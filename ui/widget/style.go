@@ -963,6 +963,7 @@ func rearmWatchLocked() {
 			dirs = append(dirs, filepath.Dir(f.path))
 		}
 	}
+	dirs = watchedImageDirsLocked(dirs)
 	slices.Sort(dirs)
 	dirs = slices.Compact(dirs)
 	if slices.Equal(dirs, watchDirs) {
@@ -985,7 +986,9 @@ func rearmWatchLocked() {
 	watchStop, watchDirs = stop, dirs
 }
 
-// stylesheetsChanged reloads each file-backed sheet whose files moved.
+// stylesheetsChanged reloads each file-backed sheet whose files moved,
+// and drops each stylesheet image whose file moved, for the repaint to
+// decode it again.
 func stylesheetsChanged() {
 	watchMu.Lock()
 	ws := slices.Clone(watches)
@@ -993,6 +996,7 @@ func stylesheetsChanged() {
 	for _, s := range ws {
 		s.reloadIfChanged()
 	}
+	cssImagesChanged()
 }
 
 // reloadIfChanged stats the stylesheet's files off the loop and rereads
