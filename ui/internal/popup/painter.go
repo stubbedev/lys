@@ -146,7 +146,7 @@ func (pc *Painter) create() (*buffer.Buffer, error) {
 // retires its targets for shared-memory buffers.
 func (pc *Painter) dropGPU() {
 	pc.gpu = nil
-	pc.pool.Resize(pc.create)
+	pc.pool.Resize(pc.create, buffer.DropContent)
 	pc.damage.Full(render.Rect{W: pc.w, H: pc.h})
 }
 
@@ -220,7 +220,7 @@ func (pc *Painter) Pass(now time.Time) (bool, error) {
 	if w, h := pc.p.Size(); w != pc.w || h != pc.h {
 		// The popup was re-placed at a new size: buffers of the old one
 		// retire as they come back.
-		pc.pool.Resize(pc.create)
+		pc.pool.Resize(pc.create, buffer.DropContent)
 		pc.w, pc.h = w, h
 		pc.damage.Full(render.Rect{W: w, H: h})
 	}

@@ -56,7 +56,7 @@ func TestCreateResizeCloseWindowsReturnsFds(t *testing.T) {
 		for _, sz := range sizes {
 			// Resizes rebuild the pool exactly like the draw loop
 			// does: free buffers disposed, held ones preserved.
-			p.Resize(arenaBuffer(arena, sz[0], sz[1]))
+			p.Resize(arenaBuffer(arena, sz[0], sz[1]), KeepContent)
 			var held []*Buffer
 			for range 3 { // fill the rotation: every buffer busy
 				b, err := p.Acquire()
@@ -237,7 +237,7 @@ func TestPoolReuseAcrossGrowthKeepsDataValid(t *testing.T) {
 	}
 	for _, size := range [][2]int{{240, 80}, {300, 90}, {180, 60}, {300, 90}} {
 		w, h = size[0], size[1]
-		p.Resize(func() (*Buffer, error) { return arena.Acquire(w, h, 1) })
+		p.Resize(func() (*Buffer, error) { return arena.Acquire(w, h, 1) }, KeepContent)
 		for i := range 4 {
 			b, err := p.Acquire()
 			if err != nil {

@@ -56,7 +56,7 @@ func TestResizeStepsPunchNothing(t *testing.T) {
 	p := New(create, 3)
 	for step := range 50 {
 		w = 64 + step
-		p.Resize(create)
+		p.Resize(create, KeepContent)
 		b, err := p.Acquire()
 		if err != nil {
 			t.Fatalf("acquire at step %d: %v", step, err)

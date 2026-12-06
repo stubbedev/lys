@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -136,7 +137,7 @@ func TestResizeRebuildsAtNewSize(t *testing.T) {
 
 	old := map[*Buffer]bool{a: true, b: true}
 
-	p.Resize(countingCreate(&created, 200, 40))
+	p.Resize(countingCreate(&created, 200, 40), KeepContent)
 
 	got, err := p.Acquire()
 	if err != nil {
@@ -184,7 +185,7 @@ func TestResizePreservesHandedOutBuffers(t *testing.T) {
 		t.Fatalf("arena live = %d, want 1", arena.Live())
 	}
 
-	p.Resize(arenaBuffer(arena, 200, 40))
+	p.Resize(arenaBuffer(arena, 200, 40), KeepContent)
 	if held.Data == nil {
 		t.Fatal("resize must preserve a handed-out buffer's storage")
 	}
@@ -227,7 +228,7 @@ func TestRetiredCapDropsOldest(t *testing.T) {
 			gen = append(gen, b)
 		}
 		generations = append(generations, gen)
-		p.Resize(countingCreate(&created, 100, 20)) // all busy -> all preserved
+		p.Resize(countingCreate(&created, 100, 20), KeepContent) // all busy -> all preserved
 		if len(p.retired) > p.capacity {
 			t.Fatalf("retired = %d, must stay capped at %d", len(p.retired), p.capacity)
 		}
@@ -373,7 +374,7 @@ func TestRetiredSweepFreesSlotsForReuse(t *testing.T) {
 	p.Resize(func() (*Buffer, error) {
 		created++
 		return arena.Acquire(size, 20, 1)
-	})
+	}, KeepContent)
 	for _, b := range slices.Clone(p.retired) {
 		b.Release() // compositor returns everything: slots retire eagerly
 	}
@@ -605,7 +606,7 @@ func TestFrontAndCopyRect(t *testing.T) {
 			}
 		}
 	}
-	p.Resize(p.create)
+	p.Resize(p.create, KeepContent)
 	if p.Front() != nil {
 		t.Error("the front survived a resize")
 	}
@@ -704,7 +705,7 @@ func TestAResizedBufferKeepsTheLastFramesPixels(t *testing.T) {
 		a.Data[i] = 9
 	}
 	p.Presented(a, &Region{})
-	p.Resize(countingCreate(&created, 120, 60))
+	p.Resize(countingCreate(&created, 120, 60), KeepContent)
 	if !a.pinned || a.freed && a.arena != nil {
 		t.Fatal("the last frame's buffer was not kept for the copy")
 	}
@@ -727,7 +728,7 @@ func TestAResizedBufferKeepsTheLastFramesPixels(t *testing.T) {
 	}
 
 	p.Presented(b, &Region{})
-	p.Resize(countingCreate(&created, 80, 40))
+	p.Resize(countingCreate(&created, 80, 40), KeepContent)
 	c, err := p.Acquire()
 	if err != nil {
 		t.Fatal(err)
@@ -744,7 +745,7 @@ func TestAPinnedBufferOutlivesItsRelease(t *testing.T) {
 	a := New(countingCreate(new(int), 10, 10), 2)
 	b, _ := a.Acquire()
 	a.Presented(b, &Region{})
-	a.Resize(countingCreate(new(int), 12, 12))
+	a.Resize(countingCreate(new(int), 12, 12), KeepContent)
 	b.Release()
 	if b.Data == nil || !b.pinned {
 		t.Fatal("a release dropped the pinned buffer before the copy")
@@ -789,7 +790,7 @@ func TestMovesAfterAResizeCopyWithinTheKeptBuffer(t *testing.T) {
 		t.Errorf("before any present moves copy from %p, want nothing", got)
 	}
 	p.Presented(a, &Region{})
-	p.Resize(countingCreate(new(int), 50, 30))
+	p.Resize(countingCreate(new(int), 50, 30), KeepContent)
 	b, _ := p.Acquire()
 	if got := p.MoveSource(b); got != b {
 		t.Errorf("after a resize moves copy from %p, want the new buffer %p", got, b)
@@ -802,6 +803,69 @@ func TestMovesAfterAResizeCopyWithinTheKeptBuffer(t *testing.T) {
 	c, _ := p.Acquire()
 	if got := p.MoveSource(c); got != b {
 		t.Errorf("after a present moves copy from %p, want the front %p", got, b)
+	}
+}
+
+func targetCreate(w, h int) func() (*Buffer, error) {
+	return func() (*Buffer, error) {
+		return &Buffer{Width: w, Height: h, Scale: 1, Stale: RegionOf(render.Rect{W: w, H: h}), Target: &gpu.Target{}}, nil
+	}
+}
+
+func TestAResizedTargetCarriesTheLastSizesTarget(t *testing.T) {
+	p := New(targetCreate(40, 30), 3)
+	a, _ := p.Acquire()
+	p.Presented(a, &Region{})
+	p.Resize(targetCreate(50, 30), KeepContent)
+	b, err := p.Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.MoveSource(b); got != a {
+		t.Errorf("moves after a resize copy from %p, want the last size's target %p", got, a)
+	}
+	from := p.CopyForward(b)
+	if from != a {
+		t.Fatalf("the first target of the new size carries from %p, want the last size's %p", from, a)
+	}
+	if got := Carried(b, from); got != (render.Rect{W: 40, H: 30}) {
+		t.Errorf("the carry holds %v, want the 40x30 both share", got)
+	}
+	if !a.pinned {
+		t.Error("the carried target was not pinned for the frames reading it")
+	}
+	p.Presented(b, &Region{})
+	c, _ := p.Acquire()
+	p.Presented(c, &Region{})
+	if a.pinned || p.prior != nil {
+		t.Error("the carried target stayed pinned past the two presents its copy reads it in")
+	}
+}
+
+func TestADroppedContentCarriesNothing(t *testing.T) {
+	for name, create := range map[string]func(w, h int) func() (*Buffer, error){
+		"shared memory": func(w, h int) func() (*Buffer, error) { return countingCreate(new(int), w, h) },
+		"GPU targets":   targetCreate,
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := New(create(40, 30), 3)
+			a, _ := p.Acquire()
+			p.Presented(a, &Region{})
+			p.Resize(create(80, 60), DropContent)
+			if a.pinned || p.prior != nil {
+				t.Fatal("a dropped content pinned the last frame")
+			}
+			b, _ := p.Acquire()
+			if from := p.CopyForward(b); from != nil {
+				t.Errorf("a dropped content carries from %p", from)
+			}
+			if p.MoveSource(b) != nil {
+				t.Error("a dropped content leaves moves a source")
+			}
+			if got, want := b.Stale.Area(), 80*60; got != want || p.CopiedPixels() != 0 {
+				t.Errorf("stale %d px after %d copied, want all %d and none copied", got, p.CopiedPixels(), want)
+			}
+		})
 	}
 }
 
@@ -824,7 +888,7 @@ func (d *dragWindow) frame(t *testing.T, w, h int) (resizes int) {
 	t.Helper()
 	before := d.a.Resizes()
 	if w != d.w || h != d.h {
-		d.p.Resize(arenaBuffer(d.a, w, h))
+		d.p.Resize(arenaBuffer(d.a, w, h), KeepContent)
 		d.w, d.h = w, h
 	}
 	b, err := d.p.Acquire()
@@ -907,7 +971,7 @@ func TestTheFirstBufferOfANewSizeFitsBesideTheLastOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.Presented(b, &Region{})
-	p.Resize(arenaBuffer(a, 946, 1062))
+	p.Resize(arenaBuffer(a, 946, 1062), KeepContent)
 	c, err := p.Acquire()
 	if err != nil {
 		t.Fatal(err)
@@ -933,7 +997,7 @@ func TestAKeptBufferGivesItsSlotBackOnceCopied(t *testing.T) {
 		if released {
 			b.Release()
 		}
-		p.Resize(arenaBuffer(a, 120, 60))
+		p.Resize(arenaBuffer(a, 120, 60), KeepContent)
 		c, err := p.Acquire()
 		if err != nil {
 			t.Fatal(err)

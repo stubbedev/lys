@@ -10,7 +10,7 @@
 // pool's stale bookkeeping keeps partial repaints correct when the
 // acquired buffer's content is older than the last frame; a fresh or
 // rescaled buffer is fully stale and falls back to a full repaint, and a
-// resized shared-memory buffer keeps the last frame's pixels at their
+// resized buffer keeps the last frame's pixels at their
 // origin, stale only in the band the window grew by.
 //
 // Coordinates: the widget tree lives in logical (surface) pixels end to
@@ -657,7 +657,7 @@ func (w *hostWindow) owe(r render.Rect) {
 }
 
 func (w *hostWindow) reallocate() {
-	w.pool.Resize(w.allocator())
+	w.pool.Resize(w.allocator(), buffer.DropContent)
 	bw, bh := w.layoutSize()
 	w.damage.Full(render.Rect{W: bw, H: bh})
 	w.dirty = true
@@ -766,7 +766,7 @@ func (w *hostWindow) syncSize() bool {
 	}
 	w.lastW, w.lastH = bw, bh
 	w.resized = true
-	w.pool.Resize(w.allocator())
+	w.pool.Resize(w.allocator(), buffer.KeepContent)
 	w.syncGeometry()
 	// A viewport's destination is the surface's logical size: it must
 	// follow every resize, or the compositor shows the new buffer
@@ -823,7 +823,7 @@ func (w *hostWindow) rescale(frac120 uint32) {
 		_ = w.sc.Apply(frac120, bw, bh)
 	}
 	w.scaleApplied = true
-	w.pool.Resize(w.allocator())
+	w.pool.Resize(w.allocator(), buffer.DropContent)
 	for _, g := range w.gpu {
 		g.rescaled()
 	}
@@ -1281,7 +1281,7 @@ func (w *hostWindow) useRenderer(r *gpuRenderer) {
 // fully stale, so the next frame repaints everything.
 func (w *hostWindow) dropRenderer() {
 	w.renderer = nil
-	w.pool.Resize(w.allocator())
+	w.pool.Resize(w.allocator(), buffer.DropContent)
 }
 
 // paintTree paints the window's tree onto cv within the device region:

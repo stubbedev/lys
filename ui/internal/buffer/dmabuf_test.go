@@ -83,7 +83,7 @@ func TestADmabufAllocatesNothingWhereItIsAsked(t *testing.T) {
 	if len(asked) != 1 || p.buffers[0].Target != nil {
 		t.Fatalf("%d allocations asked, target %v: want one asked and none made here", len(asked), p.buffers[0].Target)
 	}
-	p.Resize(func() (*Buffer, error) { return nil, errors.New("not used") })
+	p.Resize(func() (*Buffer, error) { return nil, errors.New("not used") }, KeepContent)
 	asked[0](nil, gpu.ErrDeviceClosed)
 	if n := p.Pending(); n != 0 {
 		t.Errorf("an allocation ended by its device's close left %d buffers tracked", n)

@@ -113,6 +113,8 @@ func (b *Buffer) Release() {
 	}
 }
 
+func (b *Buffer) hasContent() bool { return b.Data != nil || b.Target != nil }
+
 // Busy reports whether the compositor still holds the buffer.
 func (b *Buffer) Busy() bool {
 	return b.busy
@@ -466,7 +468,22 @@ func (p *Pool) MoveSource(b *Buffer) *Buffer {
 // CopiedPixels counts the pixels CopyForward copied on the CPU so far.
 func (p *Pool) CopiedPixels() int { return p.copied }
 
-// Resize swaps the pool to a new buffer size. Free buffers are disposed
+// Content is what the first buffer a Resize leads to makes of the pixels
+// the pool showed last.
+type Content uint8
+
+const (
+	// KeepContent carries them over at their origin: the window changed
+	// size at the device scale and buffer kind it had, so the new buffer
+	// repaints only the bands it grew by and what the frame damaged.
+	KeepContent Content = iota
+	// DropContent discards them: a rescale, a renderer change or new
+	// buffer modifiers, after which the frame repaints the whole surface.
+	DropContent
+)
+
+// Resize swaps the pool to a new buffer source, keeping or dropping the
+// pixels shown last as content says. Free buffers are disposed
 // on the spot; buffers the compositor still holds are preserved - their
 // wl_buffer objects and arena slots stay alive until the release event
 // lands, so a resize never paints over memory the compositor reads.
@@ -474,10 +491,10 @@ func (p *Pool) CopiedPixels() int { return p.copied }
 // oldest frame's buffer instead of stacking unbounded pending buffers
 // (destroying a busy wl_buffer is allowed; its release simply never
 // arrives, and its slot stays reserved until the arena closes).
-func (p *Pool) Resize(create func() (*Buffer, error)) {
+func (p *Pool) Resize(create func() (*Buffer, error), content Content) {
 	p.create = create
 	p.unpinPrior()
-	if p.front != nil && p.front.Data != nil {
+	if content == KeepContent && p.front != nil && p.front.hasContent() {
 		p.prior, p.front.pinned = p.front, true
 	}
 	p.front = nil
