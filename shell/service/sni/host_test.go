@@ -497,8 +497,10 @@ func TestHostKeepsOnlyTheWantedPixmaps(t *testing.T) {
 	for _, name := range pixmapProps {
 		props.SetMust(ItemIface, name, wirePixmaps(0xbb, 16, 20, 64))
 	}
-	if err := conn.Emit("/StatusNotifierItem", ItemIface+".NewIcon"); err != nil {
-		t.Fatal(err)
+	for _, member := range []string{"NewIcon", "NewAttentionIcon", "NewOverlayIcon"} {
+		if err := conn.Emit("/StatusNotifierItem", ItemIface+"."+member); err != nil {
+			t.Fatal(err)
+		}
 	}
 	waitPixmaps(0xbb, 20)
 

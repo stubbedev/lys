@@ -48,6 +48,14 @@ func (answer frozenGetAll) GetAll(string) (map[string]dbus.Variant, *dbus.Error)
 	return answer(), nil
 }
 
+func (answer frozenGetAll) Get(_, name string) (dbus.Variant, *dbus.Error) {
+	v, ok := answer()[name]
+	if !ok {
+		return dbus.Variant{}, dbus.NewError(dbusx.ErrUnknownProperty, []any{name})
+	}
+	return v, nil
+}
+
 // An item that stops answering holds up nothing but its own snapshot:
 // while its read is under way the host re-reads the other items, takes
 // new ones, forgets the ones that leave, and closes.

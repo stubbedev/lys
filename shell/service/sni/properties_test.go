@@ -1,0 +1,217 @@
+package sni
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
+)
+
+type countedProps struct {
+	mu    sync.Mutex
+	props map[string]dbus.Variant
+	reads map[string]int
+}
+
+func (c *countedProps) Get(_, name string) (dbus.Variant, *dbus.Error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	v, ok := c.props[name]
+	if !ok {
+		return dbus.Variant{}, dbus.NewError(dbusx.ErrUnknownProperty, []any{name})
+	}
+	c.reads[name]++
+	return v, nil
+}
+
+func (c *countedProps) GetAll(string) (map[string]dbus.Variant, *dbus.Error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for name := range c.props {
+		c.reads[name]++
+	}
+	return maps.Clone(c.props), nil
+}
+
+func (c *countedProps) set(name string, v any) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.props[name] = dbus.MakeVariant(v)
+}
+
+func (c *countedProps) readsOf(name string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.reads[name]
+}
+
+func tooltip(title string) any {
+	return struct {
+		Icon        string
+		Pixmaps     []Pixmap
+		Title, Body string
+	}{"", []Pixmap{}, title, ""}
+}
+
+func pixmapOf(size int32) []Pixmap {
+	return []Pixmap{{Width: size, Height: size, Data: make([]byte, size*size*4)}}
+}
+
+type countedItem struct {
+	conn  *dbus.Conn
+	props *countedProps
+	store *Store
+}
+
+func startCountedItem(t *testing.T) *countedItem {
+	t.Helper()
+	bus := dbustest.Start(t)
+	store := NewStore()
+	host, err := NewHostOn(bus.Conn(t), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = host.Close() })
+	t.Cleanup(host.WantPixmapSize(64))
+	conn := bus.Conn(t)
+	props := &countedProps{reads: map[string]int{}, props: map[string]dbus.Variant{
+		"Id":         dbus.MakeVariant("counted"),
+		"Title":      dbus.MakeVariant("first title"),
+		"Status":     dbus.MakeVariant("Active"),
+		"IconName":   dbus.MakeVariant("first-icon"),
+		"IconPixmap": dbus.MakeVariant(pixmapOf(64)),
+		"ToolTip":    dbus.MakeVariant(tooltip("tip 0")),
+	}}
+	if err := conn.Export(props, "/StatusNotifierItem", dbusx.PropertiesInterface); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Object(WatcherName, WatcherPath).Call(WatcherIface+".RegisterStatusNotifierItem", 0, "/StatusNotifierItem").Err; err != nil {
+		t.Fatal(err)
+	}
+	waitItems(t, store, func(i []Item) bool { return len(i) == 1 && i[0].Tooltip.Title == "tip 0" })
+	return &countedItem{conn: conn, props: props, store: store}
+}
+
+func (it *countedItem) emit(t *testing.T, member string) {
+	t.Helper()
+	if err := it.conn.Emit("/StatusNotifierItem", ItemIface+"."+member); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (it *countedItem) requireReads(t *testing.T, want map[string]int) {
+	t.Helper()
+	for name, n := range want {
+		if got := it.props.readsOf(name); got != n {
+			t.Errorf("%s was read %d times, want %d", name, got, n)
+		}
+	}
+}
+
+func TestTextSignalsReadOnlyTheirProperty(t *testing.T) {
+	it := startCountedItem(t)
+	const n = 20
+	for i := 1; i <= n; i++ {
+		it.props.set("ToolTip", tooltip(fmt.Sprint("tip ", i)))
+		it.emit(t, "NewToolTip")
+	}
+	waitItems(t, it.store, func(i []Item) bool { return i[0].Tooltip.Title == fmt.Sprint("tip ", n) })
+	it.props.set("Title", "second title")
+	it.emit(t, "NewTitle")
+	it.props.set("Status", "NeedsAttention")
+	it.emit(t, "NewStatus")
+	items := waitItems(t, it.store, func(i []Item) bool {
+		return i[0].Title == "second title" && i[0].Status == StatusNeedsAttention
+	})
+	it.requireReads(t, map[string]int{"IconPixmap": 1, "IconName": 1, "Id": 1, "Title": 2, "Status": 2})
+	if got := it.props.readsOf("ToolTip"); got < 2 || got > n+1 {
+		t.Errorf("ToolTip was read %d times over %d signals, want between 2 and %d", got, n, n+1)
+	}
+	if items[0].ID != "counted" || len(items[0].IconPixmap) != 1 || items[0].IconName != "first-icon" {
+		t.Errorf("a text signal lost the properties it did not read: %+v", items[0])
+	}
+}
+
+func TestAnIconSignalRereadsTheIconAlone(t *testing.T) {
+	it := startCountedItem(t)
+	it.props.set("IconName", "second-icon")
+	it.props.set("IconPixmap", pixmapOf(32))
+	it.props.set("Title", "unannounced title")
+	it.emit(t, "NewIcon")
+	items := waitItems(t, it.store, func(i []Item) bool { return i[0].IconName == "second-icon" })
+	if len(items[0].IconPixmap) != 1 || items[0].IconPixmap[0].Width != 32 {
+		t.Errorf("NewIcon kept the pixmaps %+v, want the 32 px one", items[0].IconPixmap)
+	}
+	if items[0].Title != "first title" {
+		t.Errorf("NewIcon read the title %q", items[0].Title)
+	}
+	it.requireReads(t, map[string]int{"IconPixmap": 2, "IconName": 2, "Title": 1, "ToolTip": 1})
+}
+
+func TestPropertiesChangedRereadsTheNamedProperties(t *testing.T) {
+	it := startCountedItem(t)
+	it.props.set("Title", "changed title")
+	if err := it.conn.Emit("/StatusNotifierItem", dbusx.PropertiesInterface+".PropertiesChanged", ItemIface,
+		map[string]dbus.Variant{"Title": dbus.MakeVariant("changed title")}, []string{"Unknown"}); err != nil {
+		t.Fatal(err)
+	}
+	waitItems(t, it.store, func(i []Item) bool { return i[0].Title == "changed title" })
+	it.requireReads(t, map[string]int{"IconPixmap": 1, "Title": 2, "ToolTip": 1})
+}
+
+func TestAnUnknownSignalRereadsTheWholeItem(t *testing.T) {
+	it := startCountedItem(t)
+	it.props.set("Title", "renamed")
+	it.emit(t, "NewSomethingElse")
+	waitItems(t, it.store, func(i []Item) bool { return i[0].Title == "renamed" })
+	it.requireReads(t, map[string]int{"IconPixmap": 2, "Title": 2, "ToolTip": 2})
+}
+
+func TestAPropertyTheItemDropsReadsAsAbsent(t *testing.T) {
+	it := startCountedItem(t)
+	it.props.mu.Lock()
+	delete(it.props.props, "ToolTip")
+	it.props.mu.Unlock()
+	it.emit(t, "NewToolTip")
+	waitItems(t, it.store, func(i []Item) bool { return i[0].Tooltip == Tooltip{} })
+}
+
+func TestAFailedPropertyReadIsReportedAndKeepsTheSnapshot(t *testing.T) {
+	bus := dbustest.Start(t)
+	store := NewStore()
+	reported := make(chan error, 4)
+	host, err := newHost(bus.Conn(t), store, answerTimeout, func(err error) { reported <- err })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = host.Close() })
+	item := startItem(t, bus, "plain")
+	item.register(t)
+	waitItems(t, store, func(i []Item) bool { return len(i) == 1 })
+	if err := item.conn.Export(failingGet{}, "/StatusNotifierItem", dbusx.PropertiesInterface); err != nil {
+		t.Fatal(err)
+	}
+	if err := item.conn.Emit("/StatusNotifierItem", ItemIface+".NewTitle"); err != nil {
+		t.Fatal(err)
+	}
+	got := waittest.For(t, reported, "the failed read of the title")
+	if !strings.Contains(got.Error(), "Get Title") {
+		t.Errorf("reported %v, want the failed Get of Title", got)
+	}
+	if items := store.Items(); items[0].Title != "plain title" {
+		t.Errorf("a failed read changed the title to %q", items[0].Title)
+	}
+}
+
+type failingGet struct{}
+
+func (failingGet) Get(string, string) (dbus.Variant, *dbus.Error) {
+	return dbus.Variant{}, dbus.MakeFailedError(errors.New("broken item"))
+}

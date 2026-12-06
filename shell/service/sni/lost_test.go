@@ -32,7 +32,7 @@ func playedHost(t *testing.T, bus *dbustest.Bus, store *Store) *Host {
 
 func (h *Host) answerOf(t *testing.T, address string) reading {
 	t.Helper()
-	h.track(address)
+	h.track(address, everyProperty)
 	answer := waittest.For(t, h.results, "answer of "+address)
 	if answer.err != nil {
 		t.Fatalf("read %s: %v", address, answer.err)
@@ -125,7 +125,7 @@ func TestAnAnswerIsOrderedAgainstTheLossOfItsName(t *testing.T) {
 		conn := bus.Conn(t)
 		ownName(t, conn, itemName, dbus.NameFlagDoNotQueue, dbus.RequestNameReplyPrimaryOwner)
 		frozen := freeze(t, conn, map[string]dbus.Variant{"Id": dbus.MakeVariant("taken again")})
-		h.track(itemName + "/StatusNotifierItem")
+		h.track(itemName+"/StatusNotifierItem", everyProperty)
 		waittest.For(t, frozen.asked, "read of the item")
 		if _, err := conn.ReleaseName(itemName); err != nil {
 			t.Fatal(err)

@@ -281,12 +281,12 @@ func (h *Host) run() {
 		case loss := <-h.vanished:
 			h.nameLost(loss)
 		case reg := <-h.tracks:
-			h.track(reg)
+			h.track(reg, everyProperty)
 		case res := <-h.results:
 			h.finish(res)
 		case <-h.retrack:
 			for _, it := range h.store.Items() {
-				h.track(it.Bus + it.Path)
+				h.track(it.Bus+it.Path, everyProperty)
 			}
 		}
 	}
@@ -365,7 +365,7 @@ func (h *Host) externalRoutes() []dbusx.Route {
 				}
 				switch name {
 				case WatcherIface + ".StatusNotifierItemRegistered":
-					h.track(reg)
+					h.track(reg, everyProperty)
 				case WatcherIface + ".StatusNotifierItemUnregistered":
 					bus, path := ParseAddress(reg)
 					h.forget(bus, path)
@@ -412,17 +412,20 @@ var (
 )
 
 // followItem watches the signals of the item at path on bus: any of
-// the item's (NewIcon, NewAttentionIcon, NewOverlayIcon, NewStatus,
-// NewTitle, NewToolTip, NewMenu, ... and PropertiesChanged) has the
-// signal loop read it again while f is still its follow, and a change
+// the item's has the signal loop read again, while f is still its
+// follow, the properties it announces (signalProperties, and those
+// PropertiesChanged names), and a change
 // of its menu ticks the menu's open feeds.
 func (h *Host) followItem(bus, path string) (*itemFollow, error) {
 	key := bus + path
 	f := &itemFollow{}
-	changed := func() {
+	changed := func(want properties) {
+		if want == 0 {
+			return
+		}
 		h.onLoop(func() {
 			if h.follows[key] == f {
-				h.track(key)
+				h.track(key, want)
 			}
 		})
 	}
@@ -434,11 +437,11 @@ func (h *Host) followItem(bus, path string) (*itemFollow, error) {
 	}
 	watch, err := dbusx.WatchSignals(h.ctx, h.conn, dbusx.FromOwner(bus), h.failed,
 		dbusx.OnOthers(ItemIface, dbus.ObjectPath(path), func(sig *dbus.Signal) error {
-			changed()
+			changed(signalProperties(strings.TrimPrefix(sig.Name, ItemIface+".")))
 			return sig.CloseFDs()
 		}),
-		dbusx.On(dbusx.PropertiesChanged, dbus.ObjectPath(path), func(dbusx.ChangedProperties, dbus.Sequence) error {
-			changed()
+		dbusx.On(dbusx.PropertiesChanged, dbus.ObjectPath(path), func(c dbusx.ChangedProperties, _ dbus.Sequence) error {
+			changed(changedProperties(c))
 			return nil
 		}).WithArg0(ItemIface),
 		dbusx.OnUnder(menuLayoutUpdated, "/", menuChanged),
@@ -545,11 +548,12 @@ func (h *Host) probe(name string) bool {
 	return h.conn.Object(name, "/StatusNotifierItem").CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, ItemIface, "Id").Store(&v) == nil
 }
 
-// read is one read of an item under way. again says the item was to be
-// read once more meanwhile: what this read brings may predate that.
+// read is one read of an item under way. again are the properties to
+// read once more, asked for meanwhile: what this read brings may
+// predate that.
 // lost are the names that lost their owner meanwhile.
 type read struct {
-	again bool
+	again properties
 	lost  []nameLoss
 }
 
@@ -584,23 +588,29 @@ func (h *Host) requestTrack(reg string) {
 	}
 }
 
-// track starts reading one item, off the signal loop, which finish
-// hears from. An item has one read under way at most: asked for again
-// meanwhile, it is read once more when that one ends. The read of an
+// track starts reading the wanted properties of one item, off the
+// signal loop, which finish hears from; an item not stored yet is read
+// whole. An item has one read under way at most: asked for again
+// meanwhile, it is read once more when that one ends, for every
+// property asked for since. The read of an
 // item whose signals nothing follows yet follows them first, so no
 // change after its answer goes unheard.
-func (h *Host) track(reg string) {
+func (h *Host) track(reg string, want properties) {
 	bus, path := ParseAddress(reg)
 	if r, reading := h.reads[bus+path]; reading {
-		r.again = true
+		r.again |= want
 		return
 	}
 	r := &read{}
 	h.reads[bus+path] = r
 	sizes := h.wantedPixmapSizes()
 	follow := h.follows[bus+path] == nil
+	base, known := h.store.Get(bus + path)
+	if !known {
+		base, want = Item{Bus: bus, Path: path}, everyProperty
+	}
 	h.work.Go(func() {
-		res := h.read(bus, path, sizes, follow)
+		res := h.read(base, want, sizes, follow)
 		res.of = r
 		select {
 		case h.results <- res:
@@ -616,8 +626,9 @@ func (h *Host) track(reg string) {
 }
 
 // read follows the item's signals when follow says so, and fetches the
-// item and the owner of its bus name, which have the timeout to answer.
-func (h *Host) read(bus, path string, sizes []int, follow bool) reading {
+// wanted properties of the item over base and the owner of its bus name, which have the timeout to answer.
+func (h *Host) read(base Item, want properties, sizes []int, follow bool) reading {
+	bus, path := base.Bus, base.Path
 	res := reading{bus: bus, path: path, owner: bus}
 	if follow {
 		if res.follow, res.err = h.followItem(bus, path); res.err != nil {
@@ -626,7 +637,7 @@ func (h *Host) read(bus, path string, sizes []int, follow bool) reading {
 	}
 	ctx, cancel := h.answer()
 	defer cancel()
-	if res.item, res.answered, res.err = readItem(ctx, h.conn, bus, path, sizes); res.err == nil && !strings.HasPrefix(bus, ":") {
+	if res.item, res.answered, res.err = readProperties(ctx, h.conn, base, want, sizes); res.err == nil && !strings.HasPrefix(bus, ":") {
 		res.owner, res.err = dbusx.NameOwner(ctx, h.conn, bus)
 	}
 	if res.err != nil {
@@ -658,8 +669,8 @@ func (h *Host) finish(res reading) {
 		h.owners[key] = res.owner
 		h.store.Put(res.item)
 	}
-	if res.of.again {
-		h.track(key)
+	if res.of.again != 0 {
+		h.track(key, res.of.again)
 		return
 	}
 	if _, tracked := h.owners[key]; !tracked {
@@ -744,97 +755,6 @@ func (h *Host) notifyMenu(key string) {
 		default:
 		}
 	}
-}
-
-// readItem fetches the SNI property set, keeping of each pixmap
-// property the pixmaps picked for sizes; answered is the sequence of
-// the item's answer on conn.
-func readItem(ctx context.Context, conn *dbus.Conn, bus, path string, sizes []int) (it *Item, answered dbus.Sequence, err error) {
-	call := conn.Object(bus, dbus.ObjectPath(path)).CallWithContext(ctx, dbusx.PropertiesInterface+".GetAll", 0, ItemIface)
-	var props map[string]dbus.Variant
-	if err := call.Store(&props); err != nil {
-		return nil, dbus.NoSequence, fmt.Errorf("%s.GetAll: %w", dbusx.PropertiesInterface, err)
-	}
-	it = &Item{Bus: bus, Path: path}
-	str := func(name string) string {
-		if v, ok := props[name]; ok {
-			switch s := v.Value().(type) {
-			case string:
-				return s
-			case dbus.ObjectPath:
-				return string(s)
-			}
-		}
-		return ""
-	}
-	it.ID = str("Id")
-	it.Title = str("Title")
-	it.Category = ParseCategory(str("Category"))
-	it.Status = ParseStatus(str("Status"))
-	if v, ok := props["ItemIsMenu"]; ok {
-		it.ItemIsMenu, _ = v.Value().(bool)
-	}
-	it.IconName = str("IconName")
-	it.OverlayIconName = str("OverlayIconName")
-	it.AttentionName = str("AttentionIconName")
-	it.IconThemePath = str("IconThemePath")
-	it.MenuPath = str("Menu")
-	pixmaps := func(name string) []Pixmap {
-		v, ok := props[name]
-		if !ok {
-			return nil
-		}
-		return keepPixmaps(parsePixmaps(v.Value()), sizes)
-	}
-	it.IconPixmap = pixmaps("IconPixmap")
-	it.AttentionIconPixmap = pixmaps("AttentionIconPixmap")
-	it.OverlayIconPixmap = pixmaps("OverlayIconPixmap")
-	if tooltip, ok := props["ToolTip"]; ok {
-		it.Tooltip = parseTooltip(tooltip.Value())
-	}
-	return it, call.ResponseSequence, nil
-}
-
-// parsePixmaps converts the spec's a(iiay) list, dropping a pixmap
-// whose data is shorter than its size.
-func parsePixmaps(v any) []Pixmap {
-	rows, ok := v.([][]any)
-	if !ok {
-		if anyRows, ok := v.([]any); ok {
-			for _, r := range anyRows {
-				if tuple, ok := r.([]any); ok {
-					rows = append(rows, tuple)
-				}
-			}
-		}
-	}
-	var out []Pixmap
-	for _, tuple := range rows {
-		if len(tuple) != 3 {
-			continue
-		}
-		w, _ := tuple[0].(int32)
-		hgt, _ := tuple[1].(int32)
-		data, _ := tuple[2].([]byte)
-		if w <= 0 || hgt <= 0 || int64(len(data)) < int64(w)*int64(hgt)*4 {
-			continue
-		}
-		out = append(out, Pixmap{Width: w, Height: hgt, Data: data})
-	}
-	return out
-}
-
-// parseTooltip converts the spec's (sa(iiay)ss).
-func parseTooltip(v any) Tooltip {
-	tuple, ok := v.([]any)
-	if len(tuple) != 4 || !ok {
-		return Tooltip{}
-	}
-	tip := Tooltip{}
-	tip.IconName, _ = tuple[0].(string)
-	tip.Title, _ = tuple[2].(string)
-	tip.Description, _ = tuple[3].(string)
-	return tip
 }
 
 // Close ends the calls under way, waits for the loop and everything
