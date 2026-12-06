@@ -102,9 +102,10 @@ func (r *ProgressRing) SetChild(w Widget) {
 func (r *ProgressRing) Child() Widget { return r.child }
 
 // Children returns the centered widget.
-func (r *ProgressRing) Children() []Widget { return r.appendChildren(nil) }
+func (r *ProgressRing) Children() []Widget { return r.AppendChildren(nil) }
 
-func (r *ProgressRing) appendChildren(buf []Widget) []Widget { return appendNonNil(buf, r.child) }
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (r *ProgressRing) AppendChildren(buf []Widget) []Widget { return appendNonNil(buf, r.child) }
 
 // diameter is the ring's side: the larger of min-width and min-height,
 // progressRingSize when neither is set.

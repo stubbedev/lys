@@ -347,8 +347,8 @@ func (p *Paned) Children() []Widget {
 	return out
 }
 
-// appendChildren appends the panes, matching Children.
-func (p *Paned) appendChildren(buf []Widget) []Widget {
+// AppendChildren appends the panes, matching Children.
+func (p *Paned) AppendChildren(buf []Widget) []Widget {
 	if p.start != nil {
 		buf = append(buf, p.start)
 	}

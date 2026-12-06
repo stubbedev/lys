@@ -99,12 +99,10 @@ func (h *fingerHands) screen(u unitRect) render.Rect {
 	}
 }
 
-func (h *fingerHands) Children() []widget.Widget {
-	out := make([]widget.Widget, len(h.handles))
-	for i, fh := range h.handles {
-		out[i] = fh
-	}
-	return out
+func (h *fingerHands) Children() []widget.Widget { return h.AppendChildren(nil) }
+
+func (h *fingerHands) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return appendWidgets(buf, h.handles)
 }
 
 func (h *fingerHands) Measure(axis widget.Axis, _ int) widget.Sizes {

@@ -193,11 +193,15 @@ type windowArea struct {
 }
 
 // Children are the legend.
-func (a *windowArea) Children() []widget.Widget {
+func (a *windowArea) Children() []widget.Widget { return a.AppendChildren(nil) }
+
+// AppendChildren appends the legend onto buf, the buffered tree walks'
+// form.
+func (a *windowArea) AppendChildren(buf []widget.Widget) []widget.Widget {
 	if a.legend == nil {
-		return nil
+		return buf
 	}
-	return []widget.Widget{a.legend}
+	return append(buf, a.legend)
 }
 
 // Arrange lays the legend centred at the bottom of the surface.

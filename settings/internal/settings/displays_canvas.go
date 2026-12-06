@@ -68,12 +68,10 @@ func (c *displaysCanvas) layout() {
 	c.Invalidate()
 }
 
-func (c *displaysCanvas) Children() []widget.Widget {
-	out := make([]widget.Widget, len(c.handles))
-	for i, h := range c.handles {
-		out[i] = h
-	}
-	return out
+func (c *displaysCanvas) Children() []widget.Widget { return c.AppendChildren(nil) }
+
+func (c *displaysCanvas) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return appendWidgets(buf, c.handles)
 }
 
 func (c *displaysCanvas) Measure(axis widget.Axis, _ int) widget.Sizes {

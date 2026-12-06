@@ -318,6 +318,11 @@ func (r *columnRow) HitTest(p widget.Point) widget.Widget {
 // Children exposes the cells to the tree walks and the cascade.
 func (r *columnRow) Children() []widget.Widget { return r.kids }
 
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (r *columnRow) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, r.Children()...)
+}
+
 // crumbTrail lays the breadcrumbs out in a row, spacing apart, a
 // separator before each but the first: the crumbs that do not fit give
 // way from the start, so the folder shown stays in view; when it alone
@@ -453,6 +458,11 @@ func (t *crumbTrail) HitTest(p widget.Point) widget.Widget {
 // Children exposes the crumbs and separators to the tree walks and the
 // cascade.
 func (t *crumbTrail) Children() []widget.Widget { return t.kids }
+
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (t *crumbTrail) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, t.Children()...)
+}
 
 // emptyState is what the file views show over a listing with no rows:
 // a large, dim icon over a line saying why, Nautilus's status page.

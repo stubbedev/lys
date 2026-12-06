@@ -67,9 +67,10 @@ func (s *SwipeDismiss) Child() Widget { return s.child }
 func (s *SwipeDismiss) Offset() float64 { return s.dx }
 
 // Children is the child.
-func (s *SwipeDismiss) Children() []Widget { return s.appendChildren(nil) }
+func (s *SwipeDismiss) Children() []Widget { return s.AppendChildren(nil) }
 
-func (s *SwipeDismiss) appendChildren(buf []Widget) []Widget { return append(buf, s.child) }
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (s *SwipeDismiss) AppendChildren(buf []Widget) []Widget { return append(buf, s.child) }
 
 // Measure is the child's size.
 func (s *SwipeDismiss) Measure(axis Axis, forSize int) Sizes {

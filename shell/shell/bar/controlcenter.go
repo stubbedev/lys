@@ -148,7 +148,12 @@ func (v *controlCenterView) Arrange(r render.Rect) {
 
 func (v *controlCenterView) Paint(cv *render.Canvas) { widget.PaintChild(cv, v.root) }
 
-func (v *controlCenterView) Children() []widget.Widget { return []widget.Widget{v.root} }
+func (v *controlCenterView) Children() []widget.Widget { return v.AppendChildren(nil) }
+
+// AppendChildren appends the children onto buf, the buffered tree walks' form.
+func (v *controlCenterView) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, v.root)
+}
 
 func (v *controlCenterView) HitTest(pt widget.Point) widget.Widget { return v.root.HitTest(pt) }
 

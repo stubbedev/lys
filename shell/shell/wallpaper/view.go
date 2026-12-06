@@ -259,13 +259,16 @@ func fillOutside(cv *render.Canvas, outer, inner render.Rect, c render.Color) {
 func (v *view) HitTest(p widget.Point) widget.Widget { return v.HitLeaf(v, p) }
 
 // Children lists the images being shown.
-func (v *view) Children() []widget.Widget {
-	var out []widget.Widget
+func (v *view) Children() []widget.Widget { return v.AppendChildren(nil) }
+
+// AppendChildren appends the images being shown onto buf, the buffered
+// tree walks' form.
+func (v *view) AppendChildren(buf []widget.Widget) []widget.Widget {
 	if v.prev != nil {
-		out = append(out, v.prev.pic)
+		buf = append(buf, v.prev.pic)
 	}
 	if v.cur != nil {
-		out = append(out, v.cur.pic)
+		buf = append(buf, v.cur.pic)
 	}
-	return out
+	return buf
 }

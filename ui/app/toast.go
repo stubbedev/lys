@@ -288,6 +288,12 @@ func (l *toastLayer) Children() []widget.Widget {
 	return l.children
 }
 
+// AppendChildren appends Children onto buf, the buffered tree walks'
+// form.
+func (l *toastLayer) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, l.Children()...)
+}
+
 // syncChildren rebuilds the cached children view after a structural
 // change.
 func (l *toastLayer) syncChildren() {

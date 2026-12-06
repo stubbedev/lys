@@ -95,6 +95,12 @@ func (o *Overlay) Children() []widget.Widget {
 	return o.kids[:]
 }
 
+// AppendChildren appends Children onto buf, the buffered tree walks'
+// form.
+func (o *Overlay) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, o.Children()...)
+}
+
 // Measure implements widget.Widget, passing through to the root.
 func (o *Overlay) Measure(axis widget.Axis, forSize int) widget.Sizes {
 	if o.root == nil {

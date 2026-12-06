@@ -311,8 +311,8 @@ func (l *itemLine) kids() []Widget {
 // Children are the line's parts.
 func (l *itemLine) Children() []Widget { return l.kids() }
 
-// appendChildren appends the line's parts, matching Children.
-func (l *itemLine) appendChildren(buf []Widget) []Widget { return append(buf, l.kids()...) }
+// AppendChildren appends the line's parts, matching Children.
+func (l *itemLine) AppendChildren(buf []Widget) []Widget { return append(buf, l.kids()...) }
 
 // appendStyleKids is the line's parts (styleKids).
 func (l *itemLine) appendStyleKids(buf []Widget) []Widget { return append(buf, l.kids()...) }

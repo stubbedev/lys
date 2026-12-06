@@ -54,13 +54,13 @@ type childser interface {
 	Children() []Widget
 }
 
-// childBuf is the damage walk's child source: the same snapshot
+// ChildAppender is the damage walk's child source: the same snapshot
 // Children() returns, appended into a buffer the walk reuses across
 // the whole traversal instead of a fresh slice per container per
 // frame. Implementations must match Children() in order and membership;
 // TestChildWalkMatchesChildren pins that over every container.
-type childBuf interface {
-	appendChildren(buf []Widget) []Widget
+type ChildAppender interface {
+	AppendChildren(buf []Widget) []Widget
 }
 
 // damageGen counts every mark that can turn a tree dirty: a widget

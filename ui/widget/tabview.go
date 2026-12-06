@@ -332,9 +332,10 @@ func (v *TabView) notify() {
 }
 
 // Children exposes the visible page for traversal.
-func (v *TabView) Children() []Widget { return v.appendChildren(nil) }
+func (v *TabView) Children() []Widget { return v.AppendChildren(nil) }
 
-func (v *TabView) appendChildren(buf []Widget) []Widget {
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (v *TabView) AppendChildren(buf []Widget) []Widget {
 	if v.selected == nil {
 		return buf
 	}

@@ -110,12 +110,10 @@ func (s *cornerScreen) dots() []render.Rect {
 	return []render.Rect{{X: left, Y: top, W: d, H: d}, {X: right, Y: top, W: d, H: d}, {X: left, Y: bottom, W: d, H: d}, {X: right, Y: bottom, W: d, H: d}}
 }
 
-func (s *cornerScreen) Children() []widget.Widget {
-	out := make([]widget.Widget, len(s.handles))
-	for i, c := range s.handles {
-		out[i] = c
-	}
-	return out
+func (s *cornerScreen) Children() []widget.Widget { return s.AppendChildren(nil) }
+
+func (s *cornerScreen) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return appendWidgets(buf, s.handles)
 }
 
 func (s *cornerScreen) Measure(axis widget.Axis, _ int) widget.Sizes {

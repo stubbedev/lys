@@ -361,6 +361,11 @@ func (c *previewCanvas) Paint(cv *render.Canvas) {
 // Children is the cells, for the style cascade and hover.
 func (c *previewCanvas) Children() []widget.Widget { return c.cells }
 
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (c *previewCanvas) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, c.Children()...)
+}
+
 // HitTest descends into the topmost cell under p: the last one painted.
 func (c *previewCanvas) HitTest(p widget.Point) widget.Widget {
 	for _, cell := range slices.Backward(c.cells) {

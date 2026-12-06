@@ -141,7 +141,7 @@ func (s *boxSpan) within(cv *render.Canvas, b *Box) (kids []int, ok bool) {
 func (b *Box) appendDamageKids(buf []Widget, clip render.Rect) []Widget {
 	if !b.span.culls() || !b.span.drained {
 		b.span.drained = b.span.ordered
-		return b.appendChildren(buf)
+		return b.AppendChildren(buf)
 	}
 	lo, hi := rectSpan(clip, b.span.axis)
 	for _, i := range b.spanRun(nil, lo, hi) {

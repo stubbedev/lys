@@ -200,8 +200,10 @@ func (s *rangeSlider) valueAt(x int) float64 {
 	return s.spec.axis.at(float64(x-t.X)/float64(t.W), s.top())
 }
 
-func (s *rangeSlider) Children() []widget.Widget {
-	return []widget.Widget{s.thumbs[0], s.thumbs[1]}
+func (s *rangeSlider) Children() []widget.Widget { return s.AppendChildren(nil) }
+
+func (s *rangeSlider) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, s.thumbs[0], s.thumbs[1])
 }
 
 func (s *rangeSlider) Measure(axis widget.Axis, _ int) widget.Sizes {

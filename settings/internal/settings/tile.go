@@ -70,6 +70,15 @@ func (k *kit) disabledInk() render.Color {
 	return c
 }
 
+// appendWidgets appends ws onto buf as widgets: a picture's spots,
+// thumbs and icons, for its buffered child walk.
+func appendWidgets[W widget.Widget](buf []widget.Widget, ws []W) []widget.Widget {
+	for _, w := range ws {
+		buf = append(buf, w)
+	}
+	return buf
+}
+
 // spot is the focus stand-in of one spot a picture draws and hit-tests
 // itself, a screen corner or a finger: it takes no room and no pointer,
 // and Enter or Space while it has the focus runs activate. The picture

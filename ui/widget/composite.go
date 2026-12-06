@@ -142,8 +142,8 @@ func (c *composite) HitTest(p Point) Widget {
 // accessibility tree reach the widgets a composite is built from.
 func (c *composite) Children() []Widget { return []Widget{c.root} }
 
-// appendChildren appends the root, matching Children.
-func (c *composite) appendChildren(buf []Widget) []Widget { return append(buf, c.root) }
+// AppendChildren appends the root, matching Children.
+func (c *composite) AppendChildren(buf []Widget) []Widget { return append(buf, c.root) }
 
 // appendStyleKids is the root (styleKids).
 func (c *composite) appendStyleKids(buf []Widget) []Widget { return append(buf, c.root) }

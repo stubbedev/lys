@@ -171,8 +171,8 @@ func (s *Stack) Children() []Widget {
 	return nil
 }
 
-// appendChildren appends the visible child, matching Children.
-func (s *Stack) appendChildren(buf []Widget) []Widget {
+// AppendChildren appends the visible child, matching Children.
+func (s *Stack) AppendChildren(buf []Widget) []Widget {
 	if k, ok := s.kids[s.visible]; ok {
 		return append(buf, k)
 	}
@@ -210,9 +210,9 @@ func (s *Stack) SetEnabled(enabled bool) {
 // able to survive a callback that mutates the container.
 func (o *Overlay) Children() []Widget { return slices.Clone(o.kids) }
 
-// appendChildren appends the overlay's children in add order, matching
+// AppendChildren appends the overlay's children in add order, matching
 // Children.
-func (o *Overlay) appendChildren(buf []Widget) []Widget {
+func (o *Overlay) AppendChildren(buf []Widget) []Widget {
 	return append(buf, o.kids...)
 }
 
@@ -790,8 +790,8 @@ func (s *Scroll) Children() []Widget {
 	return []Widget{s.child}
 }
 
-// appendChildren appends the wrapped child, matching Children.
-func (s *Scroll) appendChildren(buf []Widget) []Widget {
+// AppendChildren appends the wrapped child, matching Children.
+func (s *Scroll) AppendChildren(buf []Widget) []Widget {
 	if s.child != nil {
 		return append(buf, s.child)
 	}

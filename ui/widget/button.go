@@ -215,10 +215,10 @@ func (b *Button) InsertRune(r rune) {
 }
 
 // Children returns the button's content.
-func (b *Button) Children() []Widget { return b.appendChildren(nil) }
+func (b *Button) Children() []Widget { return b.AppendChildren(nil) }
 
-// appendChildren is Children into buf, for the walks that reuse one.
-func (b *Button) appendChildren(buf []Widget) []Widget {
+// AppendChildren is Children into buf, for the walks that reuse one.
+func (b *Button) AppendChildren(buf []Widget) []Widget {
 	if b.child == nil {
 		return buf
 	}

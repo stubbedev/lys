@@ -145,7 +145,12 @@ func (p *webcamPreview) Paint(cv *render.Canvas) {
 }
 
 // Children exposes the boxes to the tree walks.
-func (p *webcamPreview) Children() []widget.Widget { return []widget.Widget{p.frame, p.cam} }
+func (p *webcamPreview) Children() []widget.Widget { return p.AppendChildren(nil) }
+
+// AppendChildren appends the children onto buf, the buffered tree walks' form.
+func (p *webcamPreview) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, p.frame, p.cam)
+}
 
 func (p *webcamPreview) HitTest(pt widget.Point) widget.Widget { return p.HitLeaf(p, pt) }
 

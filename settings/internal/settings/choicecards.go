@@ -168,11 +168,13 @@ func (c *choiceCard) labelLines() []cardLine {
 	return out
 }
 
-func (c *choiceCard) Children() []widget.Widget {
+func (c *choiceCard) Children() []widget.Widget { return c.AppendChildren(nil) }
+
+func (c *choiceCard) AppendChildren(buf []widget.Widget) []widget.Widget {
 	if c.icon == nil {
-		return nil
+		return buf
 	}
-	return []widget.Widget{c.icon}
+	return append(buf, c.icon)
 }
 
 func (c *choiceCard) Arrange(r render.Rect) {

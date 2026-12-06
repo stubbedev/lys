@@ -86,12 +86,10 @@ func (p *positionPicker) cellRect(c cell) render.Rect {
 	return render.Rect{X: s.X + c.col*cw + (cw-mw)/2, Y: s.Y + c.row*ch + (ch-mh)/2, W: mw, H: mh}
 }
 
-func (p *positionPicker) Children() []widget.Widget {
-	out := make([]widget.Widget, len(p.handles))
-	for i, h := range p.handles {
-		out[i] = h
-	}
-	return out
+func (p *positionPicker) Children() []widget.Widget { return p.AppendChildren(nil) }
+
+func (p *positionPicker) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return appendWidgets(buf, p.handles)
 }
 
 func (p *positionPicker) Measure(axis widget.Axis, _ int) widget.Sizes {

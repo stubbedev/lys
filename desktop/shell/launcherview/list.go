@@ -158,13 +158,19 @@ func (l *List) Paint(cv *render.Canvas) {
 // Children exposes the visible rows to the style cascade and hover.
 func (l *List) Children() []widget.Widget {
 	first, last := l.visible()
-	out := make([]widget.Widget, 0, last-first)
+	return l.AppendChildren(make([]widget.Widget, 0, last-first))
+}
+
+// AppendChildren appends the visible rows onto buf, the buffered tree
+// walks' form.
+func (l *List) AppendChildren(buf []widget.Widget) []widget.Widget {
+	first, last := l.visible()
 	for i := first; i < last; i++ {
 		if w, ok := l.rows[i]; ok {
-			out = append(out, w)
+			buf = append(buf, w)
 		}
 	}
-	return out
+	return buf
 }
 
 // HitTest descends into the row under p.

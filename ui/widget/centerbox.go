@@ -46,9 +46,10 @@ func appendNonNil(buf []Widget, ws ...Widget) []Widget {
 }
 
 // Children exposes the slots in start, center, end order.
-func (b *CenterBox) Children() []Widget { return b.appendChildren(nil) }
+func (b *CenterBox) Children() []Widget { return b.AppendChildren(nil) }
 
-func (b *CenterBox) appendChildren(buf []Widget) []Widget {
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (b *CenterBox) AppendChildren(buf []Widget) []Widget {
 	return appendNonNil(buf, b.start, b.center, b.end)
 }
 

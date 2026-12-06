@@ -101,13 +101,13 @@ func (f *Fixed) Remove(w Widget) bool {
 // Children exposes the children in put order, the order focus
 // traversal and painting follow.
 func (f *Fixed) Children() []Widget {
-	return f.appendChildren(make([]Widget, 0, len(f.child)))
+	return f.AppendChildren(make([]Widget, 0, len(f.child)))
 }
 
-// appendChildren appends the children in put order, matching Children
+// AppendChildren appends the children in put order, matching Children
 // - the snapshot the per-frame damage walk buffers instead of a fresh
 // slice per container per frame.
-func (f *Fixed) appendChildren(buf []Widget) []Widget {
+func (f *Fixed) AppendChildren(buf []Widget) []Widget {
 	for _, c := range f.child {
 		buf = append(buf, c.w)
 	}

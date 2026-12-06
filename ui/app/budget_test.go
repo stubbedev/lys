@@ -315,3 +315,16 @@ func TestAllocBudgetSurfaceStateFrame(t *testing.T) {
 		})
 	}
 }
+
+// A damage walk over a popover's root appends its content into the
+// collector's buffer: a frame of a shown popover allocates nothing for
+// the root.
+func TestAllocBudgetPopoverRootDamageWalk(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	root := &popoverKeyRoot{content: widget.NewBox(widget.Column, 0, 0)}
+	var damage widget.DamageCollector
+	damage.Collect(root)
+	if n := testbuild.Mallocs(func() { damage.Collect(root) }); n != 0 {
+		t.Errorf("a damage walk over a popover root allocated %d objects, want none", n)
+	}
+}

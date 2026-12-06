@@ -276,9 +276,9 @@ func (c *ColorChooser) Children() []Widget {
 	return kids
 }
 
-// appendChildren appends the entry and optional buttons, matching
+// AppendChildren appends the entry and optional buttons, matching
 // Children.
-func (c *ColorChooser) appendChildren(buf []Widget) []Widget {
+func (c *ColorChooser) AppendChildren(buf []Widget) []Widget {
 	buf = append(buf, c.hex)
 	if c.custom != nil {
 		buf = append(buf, c.addTo)

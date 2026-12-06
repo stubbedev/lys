@@ -236,12 +236,12 @@ func (g *Grid) Remove(w Widget) bool {
 // rows, a spanning child visited at its origin cell - regardless of the
 // order attachments arrived in.
 func (g *Grid) Children() []Widget {
-	return g.appendChildren(make([]Widget, 0, len(g.child)))
+	return g.AppendChildren(make([]Widget, 0, len(g.child)))
 }
 
-// appendChildren appends the children in the same row-major order
+// AppendChildren appends the children in the same row-major order
 // Children builds.
-func (g *Grid) appendChildren(buf []Widget) []Widget {
+func (g *Grid) AppendChildren(buf []Widget) []Widget {
 	sorted := slices.Clone(g.child)
 	slices.SortStableFunc(sorted, func(a, b *gridChild) int {
 		if a.row != b.row {

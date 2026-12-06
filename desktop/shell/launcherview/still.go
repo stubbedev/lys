@@ -53,6 +53,11 @@ func (st *Still) Paint(cv *render.Canvas) {
 // Children is the panel.
 func (st *Still) Children() []widget.Widget { st.kids[0] = st.panel; return st.kids[:] }
 
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (st *Still) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, st.Children()...)
+}
+
 // HitTest descends into the panel.
 func (st *Still) HitTest(p widget.Point) widget.Widget {
 	b := st.Bounds()

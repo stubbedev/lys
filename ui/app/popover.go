@@ -463,7 +463,12 @@ func (r *popoverKeyRoot) ShownRect() render.Rect { return widget.ShownRect(popov
 func (r *popoverKeyRoot) BackdropRegion() []render.Rect { return widget.BackdropRegion(r.content) }
 
 // Children exposes the content to the tree walks (damage, focus).
-func (r *popoverKeyRoot) Children() []widget.Widget { return []widget.Widget{r.content} }
+func (r *popoverKeyRoot) Children() []widget.Widget { return r.AppendChildren(nil) }
+
+// AppendChildren appends the children onto buf, the buffered tree walks' form.
+func (r *popoverKeyRoot) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, r.content)
+}
 
 // HitTest is the content's own hit, so the widget under the pointer
 // (a button, an entry) takes the press, and the root itself off the

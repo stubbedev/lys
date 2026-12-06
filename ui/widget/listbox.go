@@ -174,9 +174,10 @@ func (l *ListBox) RowAt(i int) *ListBoxRow {
 // Children returns the rows in order, then the placeholder: what tree
 // walks (the restyle pass, focus traversal, the accessibility bridge)
 // descend into, as for every container.
-func (l *ListBox) Children() []Widget { return l.appendChildren(make([]Widget, 0, len(l.rows)+1)) }
+func (l *ListBox) Children() []Widget { return l.AppendChildren(make([]Widget, 0, len(l.rows)+1)) }
 
-func (l *ListBox) appendChildren(buf []Widget) []Widget {
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (l *ListBox) AppendChildren(buf []Widget) []Widget {
 	for _, r := range l.rows {
 		buf = append(buf, r)
 	}
@@ -635,9 +636,10 @@ func (r *ListBoxRow) KeyAction(a KeyAction, mods Mods) { r.box.KeyAction(a, mods
 func (r *ListBoxRow) SelectAll() { r.box.SelectAll() }
 
 // Children returns the header (if any) and the child widget.
-func (r *ListBoxRow) Children() []Widget { return r.appendChildren(nil) }
+func (r *ListBoxRow) Children() []Widget { return r.AppendChildren(nil) }
 
-func (r *ListBoxRow) appendChildren(buf []Widget) []Widget {
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (r *ListBoxRow) AppendChildren(buf []Widget) []Widget {
 	if r.header == nil {
 		return append(buf, r.child)
 	}

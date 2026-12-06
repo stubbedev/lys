@@ -815,6 +815,11 @@ func (a *pageArea) Paint(cv *render.Canvas) {
 
 func (a *pageArea) Children() []widget.Widget { return a.kids[:] }
 
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (a *pageArea) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, a.Children()...)
+}
+
 func (a *pageArea) HitTest(p widget.Point) widget.Widget { return a.HitLeaf(a, p) }
 
 func (a *pageArea) claimScroll(e widget.ScrollEvent) bool {

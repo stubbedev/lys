@@ -498,6 +498,11 @@ func (l *searchList) Paint(cv *render.Canvas) {
 // Children are the rows in view.
 func (l *searchList) Children() []widget.Widget { return l.shown }
 
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (l *searchList) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, l.Children()...)
+}
+
 // HitTest descends into the row under p.
 func (l *searchList) HitTest(p widget.Point) widget.Widget {
 	b := l.Bounds()

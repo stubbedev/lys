@@ -405,8 +405,8 @@ func (m *Morph) Children() []Widget {
 	return []Widget{m.child}
 }
 
-// appendChildren appends the wrapped child, matching Children.
-func (m *Morph) appendChildren(buf []Widget) []Widget {
+// AppendChildren appends the wrapped child, matching Children.
+func (m *Morph) AppendChildren(buf []Widget) []Widget {
 	if m.child != nil {
 		return append(buf, m.child)
 	}

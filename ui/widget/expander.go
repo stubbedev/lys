@@ -127,8 +127,8 @@ func (e *Expander) Children() []Widget {
 	return nil
 }
 
-// appendChildren appends the open expander's child, matching Children.
-func (e *Expander) appendChildren(buf []Widget) []Widget {
+// AppendChildren appends the open expander's child, matching Children.
+func (e *Expander) AppendChildren(buf []Widget) []Widget {
 	if e.open && e.child != nil {
 		return append(buf, e.child)
 	}

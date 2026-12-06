@@ -89,8 +89,8 @@ func (p *Pile) Remove(w Widget) {
 // Children returns the cards, front first.
 func (p *Pile) Children() []Widget { return slices.Clone(p.kids) }
 
-// appendChildren is Children into buf.
-func (p *Pile) appendChildren(buf []Widget) []Widget { return append(buf, p.kids...) }
+// AppendChildren is Children into buf.
+func (p *Pile) AppendChildren(buf []Widget) []Widget { return append(buf, p.kids...) }
 
 // SetExpanded lays the cards out as a column (true) or stacks them.
 func (p *Pile) SetExpanded(on bool) {

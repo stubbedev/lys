@@ -844,8 +844,8 @@ func (r *Revealer) Children() []Widget {
 	return []Widget{r.child}
 }
 
-// appendChildren appends the shown child, matching Children.
-func (r *Revealer) appendChildren(buf []Widget) []Widget {
+// AppendChildren appends the shown child, matching Children.
+func (r *Revealer) AppendChildren(buf []Widget) []Widget {
 	if r.showing() {
 		return append(buf, r.child)
 	}

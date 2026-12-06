@@ -1689,8 +1689,8 @@ func (s *styleTargeter) StyleChildren() []style.Node {
 	if s.n.kidsGen != gen {
 		var kids []Widget
 		switch t := s.w.(type) {
-		case childBuf:
-			kids = t.appendChildren(kids)
+		case ChildAppender:
+			kids = t.AppendChildren(kids)
 		case childser:
 			kids = append(kids, t.Children()...)
 		}
@@ -1791,8 +1791,8 @@ func visibleSiblings(n *node, w Widget) ([]Widget, int) {
 	if pn.sibsGen != gen {
 		out := pn.sibs[:0]
 		switch p := n.parent.(type) {
-		case childBuf:
-			out = p.appendChildren(out)
+		case ChildAppender:
+			out = p.AppendChildren(out)
 		case childser:
 			out = append(out, p.Children()...)
 		case interface{ appendStyleKids([]Widget) []Widget }:
@@ -2738,8 +2738,8 @@ func appendStyleKids(w Widget, buf []Widget) []Widget {
 	switch c := w.(type) {
 	case interface{ appendStyleKids([]Widget) []Widget }:
 		return c.appendStyleKids(buf)
-	case childBuf:
-		return c.appendChildren(buf)
+	case ChildAppender:
+		return c.AppendChildren(buf)
 	case childser:
 		return append(buf, c.Children()...)
 	}

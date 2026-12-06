@@ -71,8 +71,8 @@ func (s *kidStack) each(fill func(kids []Widget) []Widget, visit func(Widget)) {
 // when w can append them itself.
 func appendKids(w Widget, kids []Widget) []Widget {
 	switch c := w.(type) {
-	case childBuf:
-		return c.appendChildren(kids)
+	case ChildAppender:
+		return c.AppendChildren(kids)
 	case childser:
 		return append(kids, c.Children()...)
 	}

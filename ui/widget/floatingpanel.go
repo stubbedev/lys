@@ -211,9 +211,10 @@ func (f *FloatingPanel) ClickAt(Point) {
 }
 
 // Children are the panel and its grip.
-func (f *FloatingPanel) Children() []Widget { return f.appendChildren(nil) }
+func (f *FloatingPanel) Children() []Widget { return f.AppendChildren(nil) }
 
-func (f *FloatingPanel) appendChildren(buf []Widget) []Widget { return append(buf, f.panel, f.grip) }
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (f *FloatingPanel) AppendChildren(buf []Widget) []Widget { return append(buf, f.panel, f.grip) }
 
 // InputRegion implements InputRegioner: the panel alone when presses
 // outside pass through, everywhere when OnOutside takes them.
@@ -323,9 +324,9 @@ func (h *panelHandle) Arrange(r render.Rect) {
 
 func (h *panelHandle) Paint(cv *render.Canvas) { PaintChild(cv, h.child) }
 
-func (h *panelHandle) Children() []Widget { return h.appendChildren(nil) }
+func (h *panelHandle) Children() []Widget { return h.AppendChildren(nil) }
 
-func (h *panelHandle) appendChildren(buf []Widget) []Widget { return append(buf, h.child) }
+func (h *panelHandle) AppendChildren(buf []Widget) []Widget { return append(buf, h.child) }
 
 func (h *panelHandle) HitTest(p Point) Widget {
 	if hit := HitChild(h.child, p); hit != nil && interactiveWithin(hit, h) {

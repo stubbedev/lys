@@ -127,6 +127,11 @@ func (r *panelRoot) Paint(cv *render.Canvas) {
 // Children is the panel.
 func (r *panelRoot) Children() []widget.Widget { r.kids[0] = r.f.box; return r.kids[:] }
 
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (r *panelRoot) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, r.Children()...)
+}
+
 // BackdropRegion is what the compositor blurs: the panel's rounded box as
 // it shows this frame, never the output around it.
 func (r *panelRoot) BackdropRegion() []render.Rect {
@@ -173,6 +178,11 @@ func (s *panelStage) Paint(cv *render.Canvas) {
 
 // Children is the content.
 func (s *panelStage) Children() []widget.Widget { s.kids[0] = s.f.content; return s.kids[:] }
+
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (s *panelStage) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, s.Children()...)
+}
 
 // HitTest descends into the content.
 func (s *panelStage) HitTest(p widget.Point) widget.Widget {

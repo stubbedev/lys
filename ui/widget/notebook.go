@@ -374,8 +374,8 @@ func (n *Notebook) Children() []Widget {
 	return nil
 }
 
-// appendChildren appends the selected tab, matching Children.
-func (n *Notebook) appendChildren(buf []Widget) []Widget {
+// AppendChildren appends the selected tab, matching Children.
+func (n *Notebook) AppendChildren(buf []Widget) []Widget {
 	if n.selected < len(n.tabs) {
 		return append(buf, n.tabs[n.selected].w)
 	}

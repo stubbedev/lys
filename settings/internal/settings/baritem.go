@@ -235,12 +235,10 @@ func (d *mouseDrawing) parts() []render.Rect {
 	}
 }
 
-func (d *mouseDrawing) Children() []widget.Widget {
-	out := make([]widget.Widget, len(d.handles))
-	for i, h := range d.handles {
-		out[i] = h
-	}
-	return out
+func (d *mouseDrawing) Children() []widget.Widget { return d.AppendChildren(nil) }
+
+func (d *mouseDrawing) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return appendWidgets(buf, d.handles)
 }
 
 func (d *mouseDrawing) Measure(axis widget.Axis, _ int) widget.Sizes {

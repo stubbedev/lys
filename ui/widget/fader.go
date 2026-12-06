@@ -73,8 +73,8 @@ func (f *Fader) Children() []Widget {
 	return []Widget{f.child}
 }
 
-// appendChildren appends the wrapped child, matching Children.
-func (f *Fader) appendChildren(buf []Widget) []Widget {
+// AppendChildren appends the wrapped child, matching Children.
+func (f *Fader) AppendChildren(buf []Widget) []Widget {
 	if f.child != nil {
 		return append(buf, f.child)
 	}

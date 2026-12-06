@@ -126,13 +126,13 @@ type arrangeStamp struct {
 // Children exposes the box's children in append order for focus
 // traversal.
 func (b *Box) Children() []Widget {
-	return b.appendChildren(make([]Widget, 0, len(b.child)))
+	return b.AppendChildren(make([]Widget, 0, len(b.child)))
 }
 
-// appendChildren appends the box's children in append order, matching
+// AppendChildren appends the box's children in append order, matching
 // Children — the snapshot the per-frame damage walk buffers instead of
 // a fresh slice per container per frame.
-func (b *Box) appendChildren(buf []Widget) []Widget {
+func (b *Box) AppendChildren(buf []Widget) []Widget {
 	for _, c := range b.child {
 		buf = append(buf, c.w)
 	}

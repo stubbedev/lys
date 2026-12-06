@@ -142,12 +142,10 @@ func (p *monitorPicker) rects() []displays.Rect {
 	return out
 }
 
-func (p *monitorPicker) Children() []widget.Widget {
-	out := make([]widget.Widget, len(p.handles))
-	for i, h := range p.handles {
-		out[i] = h
-	}
-	return out
+func (p *monitorPicker) Children() []widget.Widget { return p.AppendChildren(nil) }
+
+func (p *monitorPicker) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return appendWidgets(buf, p.handles)
 }
 
 func (p *monitorPicker) Measure(axis widget.Axis, _ int) widget.Sizes {

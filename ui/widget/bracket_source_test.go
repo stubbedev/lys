@@ -32,6 +32,17 @@ var brackets = map[string][]string{
 // handing down to a type it embeds, and a node's, the bookkeeping that
 // records a rect and shapes nothing.
 func TestNothingRunsAWidgetOutsideTheBracket(t *testing.T) {
+	eachModulePackage(t, func(fset *token.FileSet, files []*ast.File) {
+		for _, at := range directCalls(fset, files) {
+			t.Errorf("%s calls %s outside the bracket: use %s", at.pos, at.method, strings.Join(brackets[at.method], " or "))
+		}
+	})
+}
+
+// eachModulePackage runs fn over the non-test Go files of every
+// package directory in the module, and fails when it finds none.
+func eachModulePackage(t *testing.T, fn func(*token.FileSet, []*ast.File)) {
+	t.Helper()
 	if _, err := os.Stat(filepath.Join(moduleRoot, "go.mod")); err != nil {
 		t.Fatalf("%s is not the module root: %v", moduleRoot, err)
 	}
@@ -46,11 +57,9 @@ func TestNothingRunsAWidgetOutsideTheBracket(t *testing.T) {
 		if path != moduleRoot && strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata" || d.Name() == "third_party" || d.Name() == "vendor" {
 			return filepath.SkipDir
 		}
-		n, direct := directCalls(t, path)
-		files += n
-		for _, at := range direct {
-			t.Errorf("%s calls %s outside the bracket: use %s", at.pos, at.method, strings.Join(brackets[at.method], " or "))
-		}
+		fset, parsed := parseSources(t, path)
+		files += len(parsed)
+		fn(fset, parsed)
 		return nil
 	})
 	if err != nil {
@@ -59,6 +68,28 @@ func TestNothingRunsAWidgetOutsideTheBracket(t *testing.T) {
 	if files == 0 {
 		t.Fatal("no sources found")
 	}
+}
+
+// parseSources parses dir's non-test Go files.
+func parseSources(t *testing.T, dir string) (*token.FileSet, []*ast.File) {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	var files []*ast.File
+	for _, p := range paths {
+		if strings.HasSuffix(p, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, p, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, f)
+	}
+	return fset, files
 }
 
 // The check flags a child's direct Arrange and Paint and passes a
@@ -97,7 +128,7 @@ func (n *node) paintMoving(cv int, w kid) { w.Paint(cv) }
 	if err := os.WriteFile(filepath.Join(dir, "p.go"), []byte(src), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, got := directCalls(t, dir)
+	got := directCalls(parseSources(t, dir))
 	want := []directCall{{":16:2", "Arrange"}, {":19:8", "Arrange"}, {":23:2", "Paint"}}
 	if len(got) != len(want) {
 		t.Fatalf("direct calls = %v, want %v", got, want)
@@ -112,27 +143,9 @@ func (n *node) paintMoving(cv int, w kid) { w.Paint(cv) }
 // directCall is a call of a bracketed method outside its bracket.
 type directCall struct{ pos, method string }
 
-// directCalls returns the calls of the bracketed methods in dir's
-// non-test Go files that run outside their bracket, and how many files
-// it read.
-func directCalls(t *testing.T, dir string) (int, []directCall) {
-	t.Helper()
-	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	fset := token.NewFileSet()
-	var files []*ast.File
-	for _, p := range paths {
-		if strings.HasSuffix(p, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(fset, p, nil, parser.SkipObjectResolution)
-		if err != nil {
-			t.Fatal(err)
-		}
-		files = append(files, f)
-	}
+// directCalls returns the calls of the bracketed methods in one
+// package's files that run outside their bracket.
+func directCalls(fset *token.FileSet, files []*ast.File) []directCall {
 	embeds := embeddedFields(files)
 	var out []directCall
 	for _, f := range files {
@@ -160,7 +173,7 @@ func directCalls(t *testing.T, dir string) (int, []directCall) {
 			})
 		}
 	}
-	return len(files), out
+	return out
 }
 
 func statementCall(n ast.Node) (*ast.CallExpr, bool) {

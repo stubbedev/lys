@@ -353,8 +353,8 @@ func (s *Sheet) Children() []Widget {
 	return []Widget{s.root}
 }
 
-// appendChildren appends what Children holds.
-func (s *Sheet) appendChildren(buf []Widget) []Widget {
+// AppendChildren appends what Children holds.
+func (s *Sheet) AppendChildren(buf []Widget) []Widget {
 	if s.showing() {
 		return append(buf, s.root, s.panel)
 	}

@@ -261,8 +261,8 @@ func snapPosFor(axis Axis, s *Scroll, b render.Rect, align style.SnapAlignK, pad
 // walk's child order.
 func eachDescendant(w Widget, fn func(Widget)) {
 	var kids []Widget
-	if cb, ok := w.(childBuf); ok {
-		kids = cb.appendChildren(nil)
+	if cb, ok := w.(ChildAppender); ok {
+		kids = cb.AppendChildren(nil)
 	} else if cs, ok := w.(childser); ok {
 		kids = cs.Children()
 	}

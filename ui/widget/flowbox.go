@@ -301,9 +301,10 @@ func (f *FlowBox) IndexAt(p Point) int {
 }
 
 // Children exposes the FlowBoxChild wrappers.
-func (f *FlowBox) Children() []Widget { return f.appendChildren(make([]Widget, 0, len(f.kids))) }
+func (f *FlowBox) Children() []Widget { return f.AppendChildren(make([]Widget, 0, len(f.kids))) }
 
-func (f *FlowBox) appendChildren(buf []Widget) []Widget {
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (f *FlowBox) AppendChildren(buf []Widget) []Widget {
 	for _, c := range f.kids {
 		buf = append(buf, c)
 	}
@@ -576,9 +577,10 @@ func (c *FlowBoxChild) focusable() bool { return c.box.focusable() }
 func (c *FlowBoxChild) SelectAll() { c.box.SelectAll() }
 
 // Children is the wrapped widget.
-func (c *FlowBoxChild) Children() []Widget { return c.appendChildren(nil) }
+func (c *FlowBoxChild) Children() []Widget { return c.AppendChildren(nil) }
 
-func (c *FlowBoxChild) appendChildren(buf []Widget) []Widget { return append(buf, c.child) }
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (c *FlowBoxChild) AppendChildren(buf []Widget) []Widget { return append(buf, c.child) }
 
 // paintCSSBox paints a container's own stylesheet layers (background,
 // gradient, border, shadow) when it has any.

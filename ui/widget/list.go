@@ -1293,10 +1293,11 @@ func (l *List) appendStyleKids(buf []Widget) []Widget {
 // screen, each the proxy around its model widget. Rows off screen do
 // not exist.
 func (l *List) Children() []Widget {
-	return l.appendChildren(make([]Widget, 0, len(l.rows)))
+	return l.AppendChildren(make([]Widget, 0, len(l.rows)))
 }
 
-func (l *List) appendChildren(buf []Widget) []Widget {
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (l *List) AppendChildren(buf []Widget) []Widget {
 	for _, r := range l.realized() {
 		buf = append(buf, r)
 	}
@@ -1326,9 +1327,9 @@ func (r *listRow) modelPosition() (int, int) { return r.idx + 1, r.list.model.le
 // Children is the row widget, which the proxy lays out in its content
 // box: the walks reach it through the proxy, the damage walk taking
 // what changed inside a row rather than the whole row.
-func (r *listRow) Children() []Widget { return r.appendChildren(nil) }
+func (r *listRow) Children() []Widget { return r.AppendChildren(nil) }
 
-func (r *listRow) appendChildren(buf []Widget) []Widget { return append(buf, r.row) }
+func (r *listRow) AppendChildren(buf []Widget) []Widget { return append(buf, r.row) }
 
 // SetSingleClickActivate makes a plain click activate the row
 // (OnActivate) as well as select it, GTK's single-click-activate: a

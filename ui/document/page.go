@@ -773,6 +773,11 @@ func (p *page) setKids() {
 // Children are the probes and the widgets of the rows placed.
 func (p *page) Children() []widget.Widget { return p.kids }
 
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (p *page) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, p.Children()...)
+}
+
 // pageStep is how far a page key scrolls: the view's height but a line.
 func (p *page) pageStep() int {
 	view := p.host.AxisRange(widget.Column).Page

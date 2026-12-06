@@ -123,6 +123,11 @@ func (m *outputMap) HitTest(p widget.Point) widget.Widget {
 
 func (m *outputMap) Children() []widget.Widget { return m.cards }
 
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (m *outputMap) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, m.Children()...)
+}
+
 // gridColumns is how many window cards share a row: the configured
 // maximum, capped by the card count, never under the minimum.
 func gridColumns(n, minPerRow, maxPerRow int) int {

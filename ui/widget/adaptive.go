@@ -401,10 +401,10 @@ func (c *Carousel) syncNav() {
 }
 
 // Children are the pages and the previous and next buttons.
-func (c *Carousel) Children() []Widget { return c.appendChildren(nil) }
+func (c *Carousel) Children() []Widget { return c.AppendChildren(nil) }
 
-// appendChildren appends the pages and the buttons, matching Children.
-func (c *Carousel) appendChildren(buf []Widget) []Widget {
+// AppendChildren appends the pages and the buttons, matching Children.
+func (c *Carousel) AppendChildren(buf []Widget) []Widget {
 	return append(append(buf, c.pages...), c.nav[0], c.nav[1])
 }
 

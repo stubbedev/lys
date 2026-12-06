@@ -105,15 +105,11 @@ func levelBand(i, n int) (lo, hi float64) {
 	return levelPercent * float64(i) / float64(n), levelPercent * float64(i+1) / float64(n)
 }
 
-func (l *levelBands) widgets() []widget.Widget {
-	out := make([]widget.Widget, 0, len(l.icons)+1)
+func (l *levelBands) appendWidgets(buf []widget.Widget) []widget.Widget {
 	if l.muted != nil {
-		out = append(out, l.muted)
+		buf = append(buf, l.muted)
 	}
-	for _, icon := range l.icons {
-		out = append(out, icon)
-	}
-	return out
+	return appendWidgets(buf, l.icons)
 }
 
 func (l *levelBands) leftPad() int {
@@ -163,7 +159,7 @@ func (l *levelBands) paint(b *thresholdBar, cv *render.Canvas) {
 		x := b.xOf(min(l.floor, levelPercent))
 		cv.RoundedRect(render.Rect{X: t.X, Y: t.Y, W: max(1, x-t.X), H: t.H}, t.H/2, th.DisabledText())
 	}
-	for _, w := range l.widgets() {
+	for _, w := range l.appendWidgets(nil) {
 		widget.PaintChild(cv, w)
 	}
 }

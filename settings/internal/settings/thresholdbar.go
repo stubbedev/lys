@@ -143,15 +143,14 @@ func (b *thresholdBar) colorOf(m map[string]any) render.Color {
 	return th.Accent
 }
 
-func (b *thresholdBar) Children() []widget.Widget {
-	out := make([]widget.Widget, len(b.stops))
-	for i, s := range b.stops {
-		out[i] = s
-	}
+func (b *thresholdBar) Children() []widget.Widget { return b.AppendChildren(nil) }
+
+func (b *thresholdBar) AppendChildren(buf []widget.Widget) []widget.Widget {
+	buf = appendWidgets(buf, b.stops)
 	if b.levels != nil {
-		out = append(out, b.levels.widgets()...)
+		buf = b.levels.appendWidgets(buf)
 	}
-	return out
+	return buf
 }
 
 func (b *thresholdBar) Measure(axis widget.Axis, _ int) widget.Sizes {

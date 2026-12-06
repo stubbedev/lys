@@ -521,8 +521,8 @@ func (c *Calendar) Arrange(r render.Rect) {
 // damage walk; the day cells are painted geometry, not widgets.
 func (c *Calendar) Children() []Widget { return []Widget{c.nav[0], c.nav[1]} }
 
-// appendChildren appends the navigation buttons, matching Children.
-func (c *Calendar) appendChildren(buf []Widget) []Widget { return append(buf, c.nav[0], c.nav[1]) }
+// AppendChildren appends the navigation buttons, matching Children.
+func (c *Calendar) AppendChildren(buf []Widget) []Widget { return append(buf, c.nav[0], c.nav[1]) }
 
 // inRange reports d strictly between a picked range's ends.
 func (c *Calendar) inRange(d Date) bool {

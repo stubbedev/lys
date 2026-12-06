@@ -564,6 +564,11 @@ func (c *CodeView) Paint(cv *render.Canvas) {
 // measure.
 func (c *CodeView) Children() []widget.Widget { return c.kids }
 
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (c *CodeView) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, c.Children()...)
+}
+
 // HitTest makes the view the leaf the pointer lands on.
 func (c *CodeView) HitTest(p widget.Point) widget.Widget { return c.HitLeaf(c, p) }
 

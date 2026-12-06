@@ -244,7 +244,10 @@ func (p *panelBox) Arrange(r render.Rect) {
 func (p *panelBox) Paint(cv *render.Canvas) { widget.PaintChild(cv, p.child) }
 
 // Children exposes the content to the tree walks.
-func (p *panelBox) Children() []widget.Widget { return []widget.Widget{p.child} }
+func (p *panelBox) Children() []widget.Widget { return p.AppendChildren(nil) }
+
+// AppendChildren appends the children onto buf, the buffered tree walks' form.
+func (p *panelBox) AppendChildren(buf []widget.Widget) []widget.Widget { return append(buf, p.child) }
 
 // HitTest is the content's.
 func (p *panelBox) HitTest(pt widget.Point) widget.Widget { return p.child.HitTest(pt) }

@@ -501,6 +501,11 @@ func (a *area) syncLegend() {
 // Children are the legends.
 func (a *area) Children() []widget.Widget { return a.legends }
 
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (a *area) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, a.Children()...)
+}
+
 // Arrange lays each legend centred at the bottom of the surface. An
 // arrangement that moved, hid or showed a legend, as a press and a
 // release swap them, owes the whole surface, the legend's shadow

@@ -96,7 +96,12 @@ func (v *dashboardView) Arrange(r render.Rect) {
 
 func (v *dashboardView) Paint(cv *render.Canvas) { widget.PaintChild(cv, v.root) }
 
-func (v *dashboardView) Children() []widget.Widget { return []widget.Widget{v.root} }
+func (v *dashboardView) Children() []widget.Widget { return v.AppendChildren(nil) }
+
+// AppendChildren appends the children onto buf, the buffered tree walks' form.
+func (v *dashboardView) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, v.root)
+}
 
 func (v *dashboardView) HitTest(pt widget.Point) widget.Widget { return v.root.HitTest(pt) }
 
