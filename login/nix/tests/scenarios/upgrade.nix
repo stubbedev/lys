@@ -81,6 +81,7 @@ in {
   script = nodes: ''
     import shlex
     import time
+    from datetime import timedelta
 
     UPGRADE_TO_FIRST = "${nodes.machine.systemd.services.lys-login.serviceConfig.ExecReload}"
     FIRST = "${first}"
@@ -236,6 +237,7 @@ in {
     if locked_hint(sid) != "yes":
         raise Exception("logind does not have the session locked")
     machine.screenshot("upgrade-02-locked")
+    machine.wait_until_fails("systemctl is-active --quiet user@$(id -u lys-greeter).service", timeout=timedelta(seconds=60))
     code, out = machine.execute(SWITCH.format("refusing") + " 2>&1")
     print(out)
     if code == 0:
