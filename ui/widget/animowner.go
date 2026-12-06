@@ -65,6 +65,7 @@ func Host(root Widget, clock *anim.Clock) (unhost func()) {
 func unlistHosted(t *treeTop, c *anim.Clock) {
 	if lastOnClock(t, c) {
 		sharedShots.dropClock(c)
+		unseenParks.dropClock(c)
 	}
 }
 
@@ -158,19 +159,6 @@ func (n *node) hostClock() *anim.Clock {
 	return nil
 }
 
-func onScreen(w Widget) bool {
-	n := nodeOf(w)
-	if n == nil || n.bounds.Empty() {
-		return false
-	}
-	for a := w; a != nil; a = parentOf(a) {
-		if !ownVisible(a) {
-			return false
-		}
-	}
-	return n.hostClock() != nil
-}
-
 // ScheduleAnimation starts l on the clock of the host whose tree holds
 // the widget, now or, while no hosted tree holds it, once one does
 // (AttachAnimations): anim.Owner.
@@ -196,7 +184,9 @@ func (n *node) ScheduleAnimation(l *anim.Launch) {
 // them, for each widget a tree hosted on clock holds now, on clock. Each
 // application's loop calls it with its own clock once its windows have
 // arranged, so it touches only the trees that application hosts; a test
-// that hosts a tree and arranges it calls it before it ticks.
+// that hosts a tree and arranges it calls it before it ticks. It also
+// resumes the looping animations that parked while their widget could
+// not be seen and that it can be seen in now (onScreen).
 func AttachAnimations(clock *anim.Clock) {
 	checkLoop("AttachAnimations")
 	hostedTops.mu.Lock()
@@ -205,6 +195,7 @@ func AttachAnimations(clock *anim.Clock) {
 	for _, t := range tops {
 		t.settle(clock)
 	}
+	unseenParks.wake(clock)
 }
 
 func (t *treeTop) settle(startOn *anim.Clock) {

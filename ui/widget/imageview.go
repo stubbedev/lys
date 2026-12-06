@@ -434,8 +434,12 @@ func (v *ImageView) Arrange(r render.Rect) {
 	if !v.fit {
 		v.setView(imageViewState{zoom: v.zoom, cx: v.cx, cy: v.cy})
 	}
-	v.play.sync(v, animationOf(v.src), &v.gen)
+	v.syncPlayback()
 }
+
+func (v *ImageView) syncPlayback() { v.play.sync(v, animationOf(v.src), &v.gen) }
+
+func (v *ImageView) resumeSeen() { v.syncPlayback() }
 
 // HitTest makes the whole box the target.
 func (v *ImageView) HitTest(p Point) Widget { return v.HitLeaf(v, p) }
