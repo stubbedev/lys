@@ -24,9 +24,9 @@ type socketShell struct{ shell *wlr.ZwlrLayerShellV1 }
 func (s socketShell) LayerShell() *wlr.ZwlrLayerShellV1 { return s.shell }
 func (s socketShell) LayerShellVersion() uint32         { return 4 }
 
-// socketLayer is a layer surface of size w x h anchored on the bottom
-// edge, whose requests go to a socket nobody answers.
-func socketLayer(t *testing.T, w, h uint32) *layersurface.Surface {
+// socketDisplay connects to a socket whose peer hands every byte the
+// client sends to serve, and nothing back.
+func socketDisplay(t *testing.T, serve func(io.Reader)) *wl.Display {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "wayland")
 	l, err := net.Listen("unix", path)
@@ -42,16 +42,23 @@ func socketLayer(t *testing.T, w, h uint32) *layersurface.Surface {
 	if err != nil {
 		t.Fatal(err)
 	}
-	drained := make(chan struct{})
+	served := make(chan struct{})
 	go func() {
-		_, _ = io.Copy(io.Discard, peer)
-		close(drained)
+		serve(peer)
+		close(served)
 	}()
 	t.Cleanup(func() {
 		_ = display.Context().Close()
-		<-drained
+		<-served
 		_ = peer.Close()
 	})
+	return display
+}
+
+// socketSurface binds the layer shell and the compositor on display and
+// makes a layer surface of size w x h anchored on the bottom edge.
+func socketSurface(t *testing.T, display *wl.Display, w, h uint32) (*wl.Surface, *layersurface.Surface) {
+	t.Helper()
 	ctx := display.Context()
 	reg, err := display.GetRegistry()
 	if err != nil {
@@ -73,6 +80,15 @@ func socketLayer(t *testing.T, w, h uint32) *layersurface.Surface {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return surf, ls
+}
+
+// socketLayer is a layer surface of size w x h anchored on the bottom
+// edge, whose requests go to a socket nobody answers.
+func socketLayer(t *testing.T, w, h uint32) *layersurface.Surface {
+	t.Helper()
+	display := socketDisplay(t, func(r io.Reader) { _, _ = io.Copy(io.Discard, r) })
+	_, ls := socketSurface(t, display, w, h)
 	return ls
 }
 

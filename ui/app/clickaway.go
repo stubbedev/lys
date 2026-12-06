@@ -6,12 +6,12 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/debug"
-	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/layersurface"
+	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 )
 
@@ -242,6 +242,7 @@ type layerCatcher struct {
 	surf     *wl.Surface
 	ls       *layersurface.Surface
 	viewport *wlr.WpViewport
+	sc       *scale.Applier
 	buf      *buffer.Buffer
 	attached bool
 	gone     bool
@@ -266,6 +267,9 @@ func newLayerCatcher(sess *wlsession.Session, out *wlsession.Output, press, rele
 	}()
 	if c.viewport, err = vp.GetViewport(surf); err != nil {
 		return c, fmt.Errorf("get viewport: %w", err)
+	}
+	if c.sc, err = scale.Over(surf, c.viewport); err != nil {
+		return c, err
 	}
 	if c.buf, err = buffer.NewFile(sess.Shm(), 1, 1, 1); err != nil {
 		return c, fmt.Errorf("allocate pixel: %w", err)
@@ -297,7 +301,7 @@ func (c *layerCatcher) configured() {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	err := c.viewport.SetDestination(intconv.Clamp[int32](w), intconv.Clamp[int32](h))
+	err := c.sc.Apply(scale.Denom, w, h)
 	if err == nil && !c.attached {
 		err = c.surf.Attach(c.buf.WL, 0, 0)
 		c.attached = err == nil
