@@ -110,8 +110,9 @@ func BenchmarkDrawText(b *testing.B) {
 }
 
 // BenchmarkDrawTextCold draws one shaped line with the glyph atlas
-// drained every op: the rasterization cost a cache-miss draw pays, the
-// before number of BenchmarkDrawText.
+// drained and the line's resolved glyphs forgotten every op: the
+// rasterization cost a cache-miss draw pays, the before number of
+// BenchmarkDrawText.
 func BenchmarkDrawTextCold(b *testing.B) {
 	tf := testTypeface(b)
 	cv, _ := newTestCanvas(400, 32)
@@ -119,6 +120,7 @@ func BenchmarkDrawTextCold(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		glyphs.dropAll()
+		clear(s.plan.glyphs)
 		tf.Draw(cv, s, 0, 24, RGB(255, 255, 255))
 	}
 }
@@ -178,5 +180,14 @@ func BenchmarkPaintGradient(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		c.PaintGradient(Rect{W: w, H: h}, Corners{}, g)
+	}
+}
+
+func BenchmarkLineDiagonal(b *testing.B) {
+	const n = 1000
+	c := New(make([]byte, Stride(n+8)*(n+8)), Stride(n+8), n+8, n+8)
+	b.ReportAllocs()
+	for b.Loop() {
+		c.Line(2, 2, n, n, 2, RGB(200, 40, 40))
 	}
 }

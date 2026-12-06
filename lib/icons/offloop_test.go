@@ -1,7 +1,6 @@
 package icons
 
 import (
-	"image"
 	"sync"
 	"testing"
 
@@ -110,23 +109,5 @@ func TestFallbackMemoDoesNotOutliveAReset(t *testing.T) {
 	c.InvalidateTheme()
 	if _, ok := c.PeekFallback("flag-extra"); ok {
 		t.Error("the answer survived the reset that may have changed it")
-	}
-}
-
-func TestTintIntoMatchesIconTint(t *testing.T) {
-	src := image.NewRGBA(image.Rect(0, 0, 3, 2))
-	for i := range src.Pix {
-		src.Pix[i] = uint8(i * 19)
-	}
-	ic, err := render.IconFromImage(src, 3, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const tint = render.Color(0x80c04020)
-	want := ic.Tint(tint).Image()
-	dst := image.NewRGBA(want.Rect)
-	TintInto(dst, ic.Image(), tint)
-	if string(dst.Pix) != string(want.Pix) {
-		t.Errorf("TintInto %v, Icon.Tint %v", dst.Pix, want.Pix)
 	}
 }

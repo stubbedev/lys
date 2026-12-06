@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"image"
+	"iter"
 	"math"
 	"slices"
 	"unsafe"
@@ -936,10 +937,32 @@ func (f *frame) Line(s render.State, x0, y0, x1, y1, width int, col render.Color
 	}
 	g := render.LineOf(x0, y0, x1, y1, width, f.num, f.denom)
 	p := shaded(kindLine, s, 0)
-	p.quad, p.cols[0] = quadOf(s.Bounds), uint32(col)
+	p.cols[0] = uint32(col)
 	p.box, p.radii = [4]float32{g.AX, g.AY, g.DX, g.DY}, [4]float32{g.InvLen2, g.Half}
-	f.drawOn(s, nil, pipeOver, p)
+	for q := range lineQuads(g, s.Bounds) {
+		p.quad = quadOf(q)
+		f.drawOn(s, nil, pipeOver, p)
+	}
 }
+
+func lineQuads(g render.LineGeometry, b render.Rect) iter.Seq[render.Rect] {
+	return func(yield func(render.Rect) bool) {
+		strip := max(int(math.Ceil(4*float64(g.Half)+2)), (b.H+maxLineStrips-1)/maxLineStrips)
+		for y0 := b.Y; y0 < b.Y+b.H; y0 += strip {
+			y1 := min(y0+strip, b.Y+b.H)
+			from, to := b.X+b.W, b.X
+			for y := y0; y < y1; y++ {
+				a, z := g.RowSpan(y)
+				from, to = min(from, max(a, b.X)), max(to, min(z, b.X+b.W))
+			}
+			if to > from && !yield(render.Rect{X: from, Y: y0, W: to - from, H: y1 - y0}) {
+				return
+			}
+		}
+	}
+}
+
+const maxLineStrips = 64
 
 func (f *frame) Shadow(s render.State, r render.Rect, cornerRadius, blur int, col render.Color) {
 	if f.err != nil || col.A() == 0 {

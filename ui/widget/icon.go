@@ -114,7 +114,7 @@ type iconRetint struct {
 }
 
 func (r *iconRetint) fill(base *render.Icon, tint Color) {
-	icons.TintInto(r.target(base.Image().Rect), base.Image(), tint)
+	render.TintInto(r.target(base.Image().Rect), base.Image(), tint)
 	r.commit()
 }
 

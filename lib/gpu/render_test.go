@@ -1212,3 +1212,22 @@ func TestRenderColorGlyphs(t *testing.T) {
 		})
 	}
 }
+
+func TestALongDiagonalLineDrawsAlongItselfAsTheCPUDoes(t *testing.T) {
+	d := openDevice(t)
+	const w, h = 300, 300
+	red := render.RGBA(220, 40, 50, 255)
+	parity(t, d, w, h, 3, 2, 1, func(cv *render.Canvas, _ int) {
+		cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
+		cv.Line(2, 3, 195, 190, 2, red)
+		cv.Line(10, 150, 190, 140, 3, red)
+		cv.Line(100, 10, 101, 195, 1, red)
+	})
+	area := 0
+	for q := range lineQuads(render.LineOf(2, 3, 195, 190, 2, 3, 2), render.Rect{W: w, H: h}) {
+		area += q.W * q.H
+	}
+	if area == 0 || area > w*h/10 {
+		t.Errorf("the diagonal draws quads of %d pixels, want a tenth of its %d px box at most", area, w*h)
+	}
+}

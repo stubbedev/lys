@@ -4022,6 +4022,7 @@
       "image",
       "image/color",
       "io",
+      "iter",
       "maps",
       "math",
       "math/bits",
@@ -4175,7 +4176,6 @@
       "fmt",
       "golang.org/x/sys/unix",
       "hash/crc32",
-      "image",
       "io",
       "io/fs",
       "iter",
@@ -4199,6 +4199,7 @@
       "lib/waittest"
     ],
     "testExternal": [
+      "image",
       "image/color",
       "image/png",
       "maps",

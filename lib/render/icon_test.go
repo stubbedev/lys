@@ -698,3 +698,31 @@ func BenchmarkLoadSVG(b *testing.B) {
 		}
 	}
 }
+
+func TestATintKeepsEachPixelsAlphaAsTheTintsCoverage(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 3, 2))
+	for i := range src.Pix {
+		src.Pix[i] = uint8(i * 19)
+	}
+	ic, err := IconFromImage(src, 3, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tint := RGBA(0xc0, 0x40, 0x20, 0x80)
+	dst := image.NewRGBA(src.Rect)
+	TintInto(dst, src, tint)
+	tinted := ic.Tint(tint).Image()
+	for y := range 2 {
+		for x := range 3 {
+			a := uint32(src.RGBAAt(x, y).A)
+			want := [4]uint8{uint8(uint32(tint.R()) * a / 255), uint8(uint32(tint.G()) * a / 255), uint8(uint32(tint.B()) * a / 255), uint8(uint32(tint.A()) * a / 255)}
+			o := dst.PixOffset(x, y)
+			if got := [4]uint8(dst.Pix[o : o+4]); got != want {
+				t.Errorf("TintInto at (%d,%d) = %v, want %v", x, y, got, want)
+			}
+			if got := [4]uint8(tinted.Pix[o : o+4]); got != want {
+				t.Errorf("Icon.Tint at (%d,%d) = %v, want %v", x, y, got, want)
+			}
+		}
+	}
+}

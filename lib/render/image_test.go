@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"math"
@@ -399,5 +400,29 @@ func TestStillHoldsThePixelsDrawnFrom(t *testing.T) {
 	}
 	if s := NewStillImage(rgba); Still(s) != s {
 		t.Error("Still changed a still image")
+	}
+}
+
+func TestDrawImageRectSamplesTheColumnsTheDivisionPicks(t *testing.T) {
+	img := image.NewRGBA(image.Rect(3, 2, 3+13, 2+7))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(i*29 + 7)
+	}
+	for _, full := range []Rect{{X: 2, Y: 1, W: 40, H: 21}, {X: 5, Y: 4, W: 5, H: 3}, {X: 0, Y: 0, W: 13, H: 7}, {X: 7, Y: 3, W: 27, H: 30}} {
+		for _, clip := range []Rect{{W: 64, H: 48}, {X: 9, Y: 5, W: 11, H: 6}} {
+			got := New(make([]byte, Stride(64)*48), Stride(64), 64, 48)
+			got.clip = clip
+			got.blendSampled(img, full, clip.Intersect(full))
+			want := New(make([]byte, Stride(64)*48), Stride(64), 64, 48)
+			d := clip.Intersect(full)
+			b := img.Bounds()
+			for py := d.Y; py < d.Y+d.H; py++ {
+				for px := d.X; px < d.X+d.W; px++ {
+					sx, sy := b.Min.X+(px-full.X)*b.Dx()/full.W, b.Min.Y+(py-full.Y)*b.Dy()/full.H
+					want.blend(px, py, rgbaColor(img, sx, sy))
+				}
+			}
+			assertSamePixels(t, fmt.Sprintf("full %+v clip %+v", full, clip), got, want)
+		}
 	}
 }

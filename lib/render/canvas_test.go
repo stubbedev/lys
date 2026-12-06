@@ -395,3 +395,49 @@ func TestMapBoxIsNarrowerThanMapRectOnlyOffTheDeviceGrid(t *testing.T) {
 		t.Errorf("off the grid: box %v, cover %v, want 72 inside 73", box, cover)
 	}
 }
+
+func TestALinesRowSpanHoldsEveryPixelItCovers(t *testing.T) {
+	lines := [][5]int{
+		{2, 10, 18, 10, 3},
+		{1, 1, 22, 22, 2},
+		{30, 5, 31, 70, 1},
+		{40, 40, 40, 40, 5},
+		{5, 60, 90, 52, 4},
+		{70, 3, 12, 77, 7},
+		{50, 50, 51, 50, 1},
+		{10, 70, 80, 8, 2},
+	}
+	for _, sc := range [][2]int{{1, 1}, {3, 2}, {5, 4}, {2, 1}} {
+		for _, l := range lines {
+			g := LineOf(l[0], l[1], l[2], l[3], l[4], sc[0], sc[1])
+			for y := -20; y < 200; y++ {
+				from, to := g.RowSpan(y)
+				for x := -20; x < 200; x++ {
+					if (x < from || x >= to) && g.Coverage(x, y) > 0 {
+						t.Fatalf("line %v at %d/%d: (%d,%d) is covered %v outside its row's span [%d, %d)", l, sc[0], sc[1], x, y, g.Coverage(x, y), from, to)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestALongDiagonalLinesSpansGrowWithItsLengthTimesItsWidth(t *testing.T) {
+	const n, width = 1000, 2
+	g := LineOf(0, 0, n, n, width, 1, 1)
+	visited := 0
+	for y := -width; y < n+2*width; y++ {
+		from, to := g.RowSpan(y)
+		visited += max(0, to-from)
+	}
+	if limit := 10 * n * width; visited > limit {
+		t.Errorf("a %d px diagonal %d px wide spans %d pixels, want at most %d, nowhere near its %d px box", n, width, visited, limit, n*n)
+	}
+	h := LineOf(0, 5, n, 5, width, 1, 1)
+	if from, to := h.RowSpan(5); from > 0 || to < n {
+		t.Errorf("a horizontal line's row spans [%d, %d), want all of [0, %d)", from, to, n)
+	}
+	if from, to := h.RowSpan(9); to > from {
+		t.Errorf("a horizontal line %d px wide spans [%d, %d) four rows away", width, from, to)
+	}
+}

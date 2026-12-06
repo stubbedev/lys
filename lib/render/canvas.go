@@ -584,7 +584,8 @@ func (c *Canvas) Line(x0, y0, x1, y1, width int, col Color) {
 
 	ln := LineOf(x0, y0, x1, y1, width, c.num, c.denom)
 	for y := bx.Y; y < bx.Y+bx.H; y++ {
-		for x := bx.X; x < bx.X+bx.W; x++ {
+		from, to := ln.RowSpan(y)
+		for x := max(from, bx.X); x < min(to, bx.X+bx.W); x++ {
 			cov := ln.Coverage(x, y)
 			if cov == 0 {
 				continue
@@ -615,6 +616,44 @@ func LineOf(x0, y0, x1, y1, width, num, denom int) LineGeometry {
 		g.InvLen2 = Reciprocal(len2)
 	}
 	return g
+}
+
+// RowSpan is the columns [from, to) of device row y outside which the
+// stroke covers nothing: the capsule's chord through the row's pixel
+// centers, worked out from its two caps and its band, a pixel wider on
+// each side than the float32 coverage can reach.
+func (g LineGeometry) RowSpan(y int) (from, to int) {
+	r := float64(g.Half) + 0.5
+	py := float64(y) + 0.5
+	ax, ay := float64(g.AX), float64(g.AY)
+	dx, dy := float64(g.DX), float64(g.DY)
+	lo, hi := math.Inf(1), math.Inf(-1)
+	widen := func(x float64) { lo, hi = min(lo, x), max(hi, x) }
+	for _, end := range [2][2]float64{{ax, ay}, {ax + dx, ay + dy}} {
+		if off := py - end[1]; math.Abs(off) <= r {
+			w := math.Sqrt(r*r - off*off)
+			widen(end[0] - w)
+			widen(end[0] + w)
+		}
+	}
+	if l := math.Sqrt(float64(dx*dx) + float64(dy*dy)); l > 0 {
+		nx, ny := -dy/l*r, dx/l*r
+		corners := [4][2]float64{{ax + nx, ay + ny}, {ax + dx + nx, ay + dy + ny}, {ax + dx - nx, ay + dy - ny}, {ax - nx, ay - ny}}
+		for i, p := range corners {
+			q := corners[(i+1)%4]
+			switch {
+			case p[1] == q[1] && p[1] == py:
+				widen(p[0])
+				widen(q[0])
+			case (p[1]-py)*(q[1]-py) <= 0 && p[1] != q[1]:
+				widen(p[0] + (py-p[1])*(q[0]-p[0])/(q[1]-p[1]))
+			}
+		}
+	}
+	if lo > hi {
+		return 0, 0
+	}
+	return int(math.Floor(lo-0.5)) - 1, int(math.Floor(hi-0.5)) + 2
 }
 
 // Coverage is the stroke's coverage of pixel (x, y): its center's
@@ -689,12 +728,19 @@ func (c *Canvas) DrawImage(img image.Image, x, y int) {
 func (c *Canvas) blendSampled(img image.Image, full, dst Rect) {
 	b := img.Bounds()
 	rgba := rgbaOf(img)
+	k0 := (dst.X - full.X) * b.Dx()
+	sx0, rem0 := b.Min.X+k0/full.W, k0%full.W
+	step, stepRem := b.Dx()/full.W, b.Dx()%full.W
 	for py := dst.Y; py < dst.Y+dst.H; py++ {
 		sy := b.Min.Y + (py-full.Y)*b.Dy()/full.H
+		sx, rem := sx0, rem0
 		for px := dst.X; px < dst.X+dst.W; px++ {
-			sx := b.Min.X + (px-full.X)*b.Dx()/full.W
 			if src := pixelColor(img, rgba, sx, sy); src != 0 {
 				c.blend(px, py, src)
+			}
+			sx, rem = sx+step, rem+stepRem
+			if rem >= full.W {
+				sx, rem = sx+1, rem-full.W
 			}
 		}
 	}

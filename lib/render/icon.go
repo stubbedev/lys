@@ -226,23 +226,31 @@ func (i *Icon) Size() (int, int) {
 // multi-color art goes monochrome - which is the symbolic-icon
 // contract. A translucent tint yields a translucent result.
 func (i *Icon) Tint(tint Color) *Icon {
-	src := i.img
-	w, h := src.Bounds().Dx(), src.Bounds().Dy()
-	out := image.NewRGBA(image.Rect(0, 0, w, h))
-	tr, tg, tb, ta := uint32(tint.R()), uint32(tint.G()), uint32(tint.B()), uint32(tint.A())
-	for y := range h {
-		for x := range w {
-			a := uint32(src.RGBAAt(x, y).A)
-			o := out.PixOffset(x, y)
-			out.Pix[o+0] = uint8(min(tr*a/255, 255))
-			out.Pix[o+1] = uint8(min(tg*a/255, 255))
-			out.Pix[o+2] = uint8(min(tb*a/255, 255))
-			out.Pix[o+3] = uint8(min(ta*a/255, 255))
-		}
-	}
+	b := i.img.Bounds()
+	out := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	TintInto(out, i.img.RGBA, tint)
 	tinted := stillIcon(out, i.num, i.denom)
 	tinted.states = i.states
 	return tinted
+}
+
+// TintInto writes src recolored to tint into dst, a raster of its
+// size, as Icon.Tint recolors: each pixel keeps only its alpha, which
+// scales tint.
+func TintInto(dst, src *image.RGBA, tint Color) {
+	tr, tg, tb, ta := uint32(tint.R()), uint32(tint.G()), uint32(tint.B()), uint32(tint.A())
+	w, h := src.Rect.Dx(), src.Rect.Dy()
+	for y := range h {
+		from := src.Pix[y*src.Stride:][:4*w]
+		to := dst.Pix[y*dst.Stride:][:4*w]
+		for x := 3; x < len(from); x += 4 {
+			a := uint32(from[x])
+			to[x-3] = uint8(min(tr*a/255, 255))
+			to[x-2] = uint8(min(tg*a/255, 255))
+			to[x-1] = uint8(min(tb*a/255, 255))
+			to[x] = uint8(min(ta*a/255, 255))
+		}
+	}
 }
 
 // Image is the icon's raster, premultiplied, shared by every draw:
