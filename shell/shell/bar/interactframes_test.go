@@ -423,3 +423,56 @@ func TestNotificationCentreReconcilesItsList(t *testing.T) {
 		t.Errorf("a new app built %d items, want 1", got)
 	}
 }
+
+// TestAnArrivalBelowTheTopMeasuresOnlyItsGroup is the gate for an
+// arrival from an app below the top of the notification centre: its
+// group moves to the front and is the one group the frame measures
+// again, where every group it passed restyled its whole subtree under
+// the theme's structural selectors and the frame remeasured all 19
+// others. It counts work, never time.
+func TestAnArrivalBelowTheTopMeasuresOnlyItsGroup(t *testing.T) {
+	f := notifFrameDropdown(t, treetest.DrawRecorded, treetest.ReportSizes[0].Num)
+	v := f.view.(*notificationView)
+	moved := onLoopOf(f.ctx, func() *notifGroup { return v.groups[notifScrollApps/2] })
+	shown := onLoopOf(f.ctx, func() map[*notifGroup][]*notifications.Notification {
+		out := make(map[*notifGroup][]*notifications.Notification, len(v.groups))
+		for _, g := range v.groups {
+			out[g] = g.notifs
+		}
+		return out
+	})
+	measures := func() map[*notifGroup]int {
+		return onLoopOf(f.ctx, func() map[*notifGroup]int {
+			out := make(map[*notifGroup]int, len(v.groups))
+			for _, g := range v.groups {
+				out[g] = widget.MeasureCount(g)
+			}
+			return out
+		})
+	}
+	before := measures()
+	f.ctx.Notifications.Notify(moved.app, 0, "", "Arrived", "", nil, 0)
+	waittest.Until(t, func() bool { return onLoopOf(f.ctx, func() bool { return v.groups[0] == moved }) }, "the arrival's group moved to the front")
+	f.frame(t)
+	after := measures()
+	if after[moved] == before[moved] {
+		t.Error("the arrival's group measured nothing, though it shows a new item")
+	}
+	untouched := onLoopOf(f.ctx, func() map[*notifGroup]bool {
+		out := make(map[*notifGroup]bool, len(v.groups))
+		for _, g := range v.groups {
+			if g != moved && slices.Equal(shown[g], g.notifs) {
+				out[g] = true
+			}
+		}
+		return out
+	})
+	if len(untouched) < notifScrollApps-2 {
+		t.Fatalf("the arrival changed %d groups' notifications, want the moved one and at most the one losing its oldest", notifScrollApps-len(untouched))
+	}
+	for g, n := range after {
+		if untouched[g] && n != before[g] {
+			t.Errorf("group %s measured %d times again, want 0", g.app, n-before[g])
+		}
+	}
+}

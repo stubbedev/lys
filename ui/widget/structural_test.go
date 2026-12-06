@@ -2,6 +2,7 @@ package widget
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -99,9 +100,20 @@ func TestStructuralChangesRestyleAsAWholeRestyleWould(t *testing.T) {
 	list.InsertAt(0, added, false)
 	order = append([]*Box{added}, order...)
 	check("inserted first")
-	list.Move(0, 4)
-	order = append(append(append([]*Box{}, order[1:5]...), order[0]), order[5:]...)
-	check("moved")
+	move := func(from, to int) {
+		t.Helper()
+		list.Move(from, to)
+		r := order[from]
+		order = slices.Insert(slices.Delete(slices.Clone(order), from, from+1), to, r)
+		check(fmt.Sprintf("moved %d to %d", from, to))
+	}
+	move(0, 4)
+	move(4, 0)
+	move(2, 4)
+	move(4, 1)
+	move(len(order)-1, 0)
+	move(0, len(order)-1)
+	move(1, 2)
 	list.Remove(order[len(order)-1])
 	order = order[:len(order)-1]
 	check("removed last")
@@ -138,6 +150,34 @@ func TestAnAppendRestylesAFewSiblings(t *testing.T) {
 	}
 	if dirty > 5 {
 		t.Errorf("appending a row marked %d widgets to restyle, want the few at the ends", dirty)
+	}
+}
+
+// A move restyles only the rows from its old index to its new one, and
+// below them only the subjects of the rules reading a position above
+// themselves: the rows outside it keep their positions and their
+// styles, and a row's child no such rule styles keeps its own.
+func TestAMoveRestylesOnlyTheRowsItShifts(t *testing.T) {
+	loadCSS(t, `.r:first-child { color: #010000; } .r:nth-child(odd) { opacity: 0.5; } .r:first-child .t { color: #030000; }`)
+	list, rows := structuralRows(20, func(int) bool { return false })
+	for _, r := range rows {
+		u := NewBox(Row, 0, 0)
+		u.AddClass("u")
+		r.Append(u, false)
+	}
+	styleSnapshot(list)
+	list.Move(10, 5)
+	for i, r := range list.Children() {
+		inside := i >= 5 && i <= 10
+		if got := nodeOf(r).styleDirty; got != inside {
+			t.Errorf("row %d marked to restyle: %v, want %v", i, got, inside)
+		}
+		for _, k := range styleKids(r) {
+			subject := k.(*Box).HasClass("t")
+			if got := nodeOf(k).styleDirty; got != (inside && subject) {
+				t.Errorf("row %d's child .t=%v marked to restyle: %v, want %v", i, subject, got, inside && subject)
+			}
+		}
 	}
 }
 

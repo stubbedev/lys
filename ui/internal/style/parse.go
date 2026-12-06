@@ -236,10 +236,10 @@ type Sensitivity struct {
 	// StructEmpty reports :empty: a change of a widget's children
 	// restyles the widget itself.
 	StructEmpty bool
-	// StructBelow reports a structural fact or a sibling combinator left
-	// of a descendant or child combinator: a sibling it moves restyles
-	// its subtree, not itself alone.
-	StructBelow bool
+	// StructBelow are the subjects of the rules reading a structural
+	// fact or a sibling combinator left of a descendant or child
+	// combinator: what a sibling it moves restyles below itself.
+	StructBelow Subjects
 	// SiblingStates are the state bits some selector tests on a
 	// compound read on a sibling: left of a sibling combinator, or in
 	// an :nth-*(... of S). Position alone (:last-child) reads none.
@@ -1555,7 +1555,7 @@ func (p *parser) add(sel selector, block, start *Block) {
 	}
 	right := &sel.parts[len(sel.parts)-1]
 	key := bucketKeyOf(right)
-	s.noteSelector(&sel, readSelf, key)
+	s.noteSelector(&sel, readSelf, key, false)
 	for i := range block.decls {
 		d := &block.decls[i]
 		if d.name == "display" || d.name == "position" {
@@ -1662,6 +1662,11 @@ func (s *Subjects) Union(o *Subjects) {
 	}
 }
 
+// Empty reports whether no node is a subject.
+func (s *Subjects) Empty() bool {
+	return !s.All && len(s.IDs) == 0 && len(s.Classes) == 0 && len(s.Elements) == 0
+}
+
 // Has reports whether a node of element, id and classes is a subject.
 func (s *Subjects) Has(element, id string, classes []string) bool {
 	return s.All || s.Elements[element] || id != "" && s.IDs[id] || slices.ContainsFunc(classes, func(c string) bool { return s.Classes[c] })
@@ -1690,11 +1695,11 @@ func combRead(comb byte) factRead {
 }
 
 // noteSelector records the facts sel's compounds test, its rightmost
-// compound read at right.
-func (s *Sheet) noteSelector(sel *selector, right factRead, subject bucketKey) {
+// compound read at right, and left of a descendant or child combinator
+// when below.
+func (s *Sheet) noteSelector(sel *selector, right factRead, subject bucketKey, below bool) {
 	last := len(sel.parts) - 1
-	s.noteCompound(&sel.parts[last], right, subject)
-	below := right == readAncestor
+	s.noteCompound(&sel.parts[last], right, subject, below)
 	for i := last - 1; i >= 0; i-- {
 		comb := sel.combs[i]
 		below = below || combRead(comb) == readAncestor
@@ -1704,10 +1709,10 @@ func (s *Sheet) noteSelector(sel *selector, right factRead, subject bucketKey) {
 		case '~':
 			s.sens.Structural, s.sens.StructLater = true, true
 		}
-		if below && (comb == '+' || comb == '~' || positional(&sel.parts[i])) {
-			s.sens.StructBelow = true
+		if below && (comb == '+' || comb == '~') {
+			s.sens.StructBelow.add(subject)
 		}
-		s.noteCompound(&sel.parts[i], combRead(comb), subject)
+		s.noteCompound(&sel.parts[i], combRead(comb), subject, below)
 	}
 }
 
@@ -1720,14 +1725,18 @@ const structPositions = structFirst | structLast | structOnly | structEmpty | st
 // having children.
 func positional(c *compound) bool { return c.structs&structPositions != 0 || len(c.nths) > 0 }
 
-// noteCompound records the facts c tests where they are read, and its
-// functional pseudo-classes' arguments: a :not() or :is() argument is
-// read where c is, an :nth-*(of S) argument on c's siblings, and a
-// :has() argument on c's following siblings or below c, where the
-// :has() sensitivity covers it.
-func (s *Sheet) noteCompound(c *compound, read factRead, subject bucketKey) {
+// noteCompound records the facts c tests where they are read, left of
+// a descendant or child combinator when below, and its functional
+// pseudo-classes' arguments: a :not() or :is() argument is read where
+// c is, an :nth-*(of S) argument on c's siblings, and a :has() argument
+// on c's following siblings or below c, where the :has() sensitivity
+// covers it.
+func (s *Sheet) noteCompound(c *compound, read factRead, subject bucketKey, below bool) {
 	if positional(c) {
 		s.sens.Structural = true
+		if below {
+			s.sens.StructBelow.add(subject)
+		}
 	}
 	if c.structs&(structFirst|structLast|structOnly|structFirstOf|structLastOf|structOnlyOf) != 0 {
 		s.sens.StructEdges = true
@@ -1758,20 +1767,20 @@ func (s *Sheet) noteCompound(c *compound, read factRead, subject bucketKey) {
 	for _, lists := range [...][]isList{c.not, c.isLists} {
 		for i := range lists {
 			for j := range lists[i].sels {
-				s.noteSelector(&lists[i].sels[j], read, subject)
+				s.noteSelector(&lists[i].sels[j], read, subject, below)
 			}
 		}
 	}
 	for i := range c.nths {
 		for j := range c.nths[i].of {
-			s.noteSelector(&c.nths[i].of[j], readSibling, subject)
+			s.noteSelector(&c.nths[i].of[j], readSibling, subject, below)
 		}
 	}
 	for i := range c.has {
 		s.sens.HasRelational = true
 		for j := range c.has[i] {
 			arg := &c.has[i][j]
-			s.noteSelector(&arg.sel, hasRead(arg.comb), subject)
+			s.noteSelector(&arg.sel, hasRead(arg.comb), subject, below)
 		}
 	}
 }

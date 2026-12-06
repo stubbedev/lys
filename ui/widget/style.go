@@ -127,9 +127,12 @@ type sensitivity struct {
 	stateSubjects [16]style.Subjects
 	// structural is style.Sensitivity's Structural, and the struct*
 	// facts its Struct* ones: which siblings a change restyles.
-	structural                                        bool
-	structEdges, structNth, structNthLast             bool
-	structNext, structLater, structEmpty, structBelow bool
+	structural                            bool
+	structEdges, structNth, structNthLast bool
+	structNext, structLater, structEmpty  bool
+	// structBelow is style.Sensitivity's StructBelow: what a moved
+	// sibling restyles below itself.
+	structBelow style.Subjects
 	// media reports whether any loaded sheet carries @media or
 	// @container rules or anything names a viewport or container unit:
 	// the viewport and preference setters restyle only then (containers
@@ -364,7 +367,7 @@ func publishCascade() (missing []*style.FontFace) {
 		c.sens.structNext = c.sens.structNext || sn.StructNext
 		c.sens.structLater = c.sens.structLater || sn.StructLater
 		c.sens.structEmpty = c.sens.structEmpty || sn.StructEmpty
-		c.sens.structBelow = c.sens.structBelow || sn.StructBelow
+		c.sens.structBelow.Union(&sn.StructBelow)
 		c.sens.has = c.sens.has || sn.HasRelational
 		c.sens.pseudo = c.sens.pseudo || sn.Pseudo
 		c.sens.counters = c.sens.counters || sn.Counters
@@ -2743,31 +2746,48 @@ func appendStyleKids(w Widget, buf []Widget) []Widget {
 	return buf
 }
 
-// restyleChildren marks stale the children of w a loaded structural
-// selector may now match differently: a child was added at, removed
-// from or moved to each index of at among w's style kids, or, with no
-// index, anywhere (hidden or shown). Only the siblings the loaded
-// selectors read move: the first and last two for :first-child and
-// kin, those around the change for +, from it on for :nth-child and ~,
-// up to it for :nth-last-child; their subtrees only when a selector
-// reads a position above its subject, and w itself for :empty. Without
-// a structural selector it is free; a box appended to row by row marks
-// a constant few each time.
-func restyleChildren(w Widget, at ...int) {
+// childChange is where a container's style kids changed: a child
+// added or removed at an index shifts every kid after it, a moved one
+// only the kids from its old index to its new one.
+type childChange struct {
+	lo, hi int
+	shifts bool
+}
+
+// childAt is a child added at or removed from index i.
+func childAt(i int) childChange { return childChange{lo: i, hi: i, shifts: true} }
+
+// childMoved is the child at index from moved to index to.
+func childMoved(from, to int) childChange { return childChange{lo: min(from, to), hi: max(from, to)} }
+
+// restyleChildren marks stale every child of w and their subtrees, a
+// loaded structural selector may now match differently after a change
+// anywhere among them (hidden or shown). Without a structural selector
+// it is free.
+func restyleChildren(w Widget) {
+	if cascadeOf().sens.structural {
+		restyleSubtree(w)
+	}
+}
+
+// restyleChange marks stale the children of w a loaded structural
+// selector may now match differently after c. Only the siblings the
+// loaded selectors read move (movedSiblings), and below each the
+// subjects of the rules reading a position above them, and w itself
+// for :empty. Without a structural selector it is free; a box appended
+// to row by row marks a constant few each time.
+func restyleChange(w Widget, c childChange) {
 	sens := &cascadeOf().sens
 	if !sens.structural {
-		return
-	}
-	if len(at) == 0 {
-		restyleSubtree(w)
 		return
 	}
 	if n := nodeOf(w); sens.structEmpty && n != nil && n.cs != nil {
 		n.markStyleDirty()
 	}
+	below := subtreeReach{subjects: &sens.structBelow}
 	withKidStack(func(s *kidStack) {
 		s.each(func(kids []Widget) []Widget {
-			return movedSiblings(appendStyleKids(w, kids), at, sens)
+			return movedSiblings(appendStyleKids(w, kids), c, sens)
 		}, func(k Widget) {
 			n := nodeOf(k)
 			if n == nil {
@@ -2778,8 +2798,8 @@ func restyleChildren(w Widget, at ...int) {
 				return
 			}
 			n.markStyleDirty()
-			if sens.structBelow {
-				restyleBelow(s, k, wholeSubtree)
+			if !below.none() {
+				restyleBelow(s, k, below)
 			}
 		})
 	})
@@ -2798,39 +2818,40 @@ func settledVisible(w Widget) bool {
 }
 
 // movedSiblings keeps, in place, the shown kids whose structural match
-// a change at each index of at may move, by their positions among the
-// shown kids, as structural selectors count them. It reads a kid's
-// shown state as it last settled (settledVisible): computing a style
-// here would run the restyle a change owes once a change instead of
-// once a frame.
-func movedSiblings(kids []Widget, at []int, sens *sensitivity) []Widget {
-	shown := 0
-	for _, k := range kids {
-		if settledVisible(k) {
-			shown++
+// c may move, by their positions among the shown kids, as structural
+// selectors count them. A shift moves the first and last two for
+// :first-child and kin, those around it for +, from it on for
+// :nth-child and ~, up to it for :nth-last-child; a move only the kids
+// from its old index to its new one, and the one after them for +. It
+// reads a kid's shown state as it last settled (settledVisible):
+// computing a style here would run the restyle a change owes once a
+// change instead of once a frame.
+func movedSiblings(kids []Widget, c childChange, sens *sensitivity) []Widget {
+	shown, lo, hi := 0, 0, 0
+	for i, k := range kids {
+		if !settledVisible(k) {
+			continue
 		}
-	}
-	var pos [2]int
-	for j, a := range at[:min(len(at), len(pos))] {
-		for _, k := range kids[:min(max(a, 0), len(kids))] {
-			if settledVisible(k) {
-				pos[j]++
-			}
+		if i < c.lo {
+			lo++
 		}
+		if i < c.hi {
+			hi++
+		}
+		shown++
 	}
+	edge := func(q int) bool { return q <= 1 || q >= shown-2 }
 	moved := func(q int) bool {
-		if sens.structEdges && (q <= 1 || q >= shown-2) {
-			return true
+		if !c.shifts {
+			inside := q >= lo && q <= hi
+			return inside && sens.structEdges && (edge(q) || q == lo || q == hi) ||
+				inside && (sens.structNth || sens.structNthLast || sens.structLater || sens.structNext) ||
+				sens.structNext && q == hi+1
 		}
-		for _, p := range pos[:min(len(at), len(pos))] {
-			switch {
-			case sens.structNext && q >= p-1 && q <= p+1,
-				(sens.structNth || sens.structLater) && q >= p,
-				sens.structNthLast && q <= p:
-				return true
-			}
-		}
-		return false
+		return sens.structEdges && edge(q) ||
+			sens.structNext && q >= lo-1 && q <= lo+1 ||
+			(sens.structNth || sens.structLater) && q >= lo ||
+			sens.structNthLast && q <= lo
 	}
 	out, q := kids[:0], 0
 	for _, k := range kids {
@@ -2882,21 +2903,27 @@ func (n *node) invalidateState(changed style.State) {
 // subtreeReach is which nodes below a flipped one a restyle takes:
 // every one when whole, else the subjects of the rules reading one of
 // the states on an ancestor (style.Sensitivity's
-// AncestorStateSubjects), the invalidation sets of a browser's style
-// engine. A node it takes restyles its own subtree in turn when its
-// inherited values move.
+// AncestorStateSubjects) and the subjects, the invalidation sets of a
+// browser's style engine. A node it takes restyles its own subtree in
+// turn when its inherited values move.
 type subtreeReach struct {
-	whole  bool
-	states style.State
+	whole    bool
+	states   style.State
+	subjects *style.Subjects
 }
 
 var wholeSubtree = subtreeReach{whole: true}
 
-func (r subtreeReach) none() bool { return !r.whole && r.states == 0 }
+func (r subtreeReach) none() bool {
+	return !r.whole && r.states == 0 && (r.subjects == nil || r.subjects.Empty())
+}
 
 // takes reports whether the restyle takes n, the node of w.
 func (r subtreeReach) takes(n *node, w Widget) bool {
 	if r.whole {
+		return true
+	}
+	if r.subjects != nil && r.subjects.Has(n.elementOf(w), n.id, n.classes.list()) {
 		return true
 	}
 	subs := &cascadeOf().sens.stateSubjects

@@ -49,3 +49,41 @@ func TestAncestorStateSubjectsAreTheRulesSubjects(t *testing.T) {
 		t.Error("a state no rule reads on an ancestor restyles a subject")
 	}
 }
+
+func TestStructBelowIsTheSubjectsOfRulesReadingAPositionAbove(t *testing.T) {
+	s := parseOne(t, `
+		.row:first-child .title { color: #ff0000; }
+		.row:not(:last-child) > .note { color: #ff0000; }
+		.row + .row #close { color: #ff0000; }
+		.row:nth-child(odd) { color: #ff0000; }
+		.row ~ .row { color: #ff0000; }
+		.pane:first-child label.hint { color: #ff0000; }
+	`)
+	below := &s.Sensitivity().StructBelow
+	for _, c := range []struct {
+		element, id string
+		classes     []string
+		want        bool
+	}{
+		{"label", "", []string{"title"}, true},
+		{"label", "", []string{"note"}, true},
+		{"button", "close", nil, true},
+		{"label", "", []string{"hint"}, true},
+		{"box", "", []string{"row"}, false},
+		{"box", "", []string{"pane"}, false},
+		{"label", "", nil, false},
+	} {
+		if got := below.Has(c.element, c.id, c.classes); got != c.want {
+			t.Errorf("a moved sibling restyles %s#%s%v below it: %v, want %v", c.element, c.id, c.classes, got, c.want)
+		}
+	}
+	if below.All {
+		t.Error("a moved sibling restyles every node below it, though no rule reading a position above files under the universal bucket")
+	}
+	if !parseOne(t, `.row:first-child label { color: #ff0000; }`).Sensitivity().StructBelow.Elements["label"] {
+		t.Error("an element subject below a position is not one")
+	}
+	if e := parseOne(t, `.row:first-child { color: #ff0000; } .a + .b { color: #ff0000; }`).Sensitivity().StructBelow; !e.Empty() {
+		t.Errorf("rules reading positions on their subjects alone restyle below a moved sibling: %+v", e)
+	}
+}
