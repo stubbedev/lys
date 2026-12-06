@@ -75,6 +75,19 @@ func (c *Clock) stopper(t *timer) func() bool {
 	}
 }
 
+// Armed is how many timers wait for the clock to reach them.
+func (c *Clock) Armed() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n := 0
+	for _, t := range c.timers {
+		if !t.done {
+			n++
+		}
+	}
+	return n
+}
+
 // Advance moves the clock d forward, running every timer due by then
 // in due order (arming order breaks ties), each with Now at its due
 // instant and outside the clock's lock, so a callback may arm more.

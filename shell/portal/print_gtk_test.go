@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -70,6 +71,7 @@ func newGTKPrintRig(t *testing.T) *gtkPrintRig {
 		KeySym:       treetest.KeySym,
 		Font:         treetest.Font(t),
 		CUPS:         g.srv.Client(),
+		Clock:        fakeclock.New(),
 		RefreshEvery: time.Hour,
 		Home:         g.home,
 		User:         "u",

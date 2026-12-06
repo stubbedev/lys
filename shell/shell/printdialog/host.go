@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
+	"github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/service/dnssd"
 	"github.com/stubbedev/lys/shell/shell/dialogqueue"
@@ -74,8 +75,9 @@ type Deps struct {
 	// LPOptions is the user's lpoptions file, whose Default names the
 	// printer they chose over the scheduler's; "" for none.
 	LPOptions string
-	// RefreshEvery is how often the selected printer's state is read
-	// again while the dialog is open.
+	// RefreshEvery is how often, on Clock, the selected printer's state
+	// is read again while the dialog is open.
+	Clock        clock.Clock
 	RefreshEvery time.Duration
 	// DNSSD browses the network for driverless printers while the
 	// dialog is open; nil, or a nil client while the system bus is not

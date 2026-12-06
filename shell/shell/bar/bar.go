@@ -681,7 +681,7 @@ func (s *shellStart) mount() {
 	s.down.addAsync(func() func() { return serveClipboardCopy(s.session, copyTextOffLoop(application, baseCtx.Clipboard)) })
 	focused := screenshot.CompositorFocus{Hyprland: baseCtx.Hyprland}.FocusedOutput
 	s.down.addAsync(func() func() {
-		return servePortalHosts(s.session, application, sess.Outputs, current.Load, focused, font, theme.Sheet, s.systemUp.Load)
+		return servePortalHosts(s.session, application, sess.Outputs, current.Load, focused, font, theme.Sheet, s.systemUp.Load, baseCtx.Clock)
 	})
 	baseCtx.Screenshot = captureSvc.trigger
 	baseCtx.ReadScreen = captureSvc.read

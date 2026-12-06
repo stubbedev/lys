@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/ui/app"
@@ -51,6 +52,7 @@ func headlessDialog(t *testing.T, a *app.Application) *Dialog {
 		KeySym:       a.KeySym,
 		Font:         treetest.Font(t),
 		CUPS:         &fakeScheduler{printers: []ipp.Printer{{Name: "office", State: ipp.StateIdle, Accepting: true}}},
+		Clock:        fakeclock.New(),
 		RefreshEvery: time.Hour,
 		PickOutput:   func(string, func(string)) {},
 		Home:         t.TempDir(),

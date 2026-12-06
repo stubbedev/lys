@@ -26,7 +26,7 @@ func idlePrinter(extra ...ipp.Attr) []ipp.Attr {
 }
 
 // overIPP points the harness's dialog at a fake scheduler on loopback,
-// reading printer state again every refresh.
+// reading printer state again every refresh of the harness's clock.
 func overIPP(t *testing.T, hs *harness, refresh time.Duration) *ipptest.Server {
 	t.Helper()
 	srv := ipptest.Start(t)
@@ -105,10 +105,12 @@ func TestTheDefaultPrinterIsSelected(t *testing.T) {
 
 // The selected printer's state follows the scheduler while the dialog
 // is open, in its row and without touching the form; closing the
-// dialog stops asking.
+// dialog disarms the next read, so it asks nothing more however long
+// the clock runs.
 func TestPrinterStateIsLive(t *testing.T) {
+	const refresh = time.Minute
 	hs := newHarness(t)
-	srv := overIPP(t, hs, 10*time.Millisecond)
+	srv := overIPP(t, hs, refresh)
 	srv.SetPrinter("office", idlePrinter(ipp.String(ipp.TagText, "printer-location", "Hall"))...)
 	got, c := hs.prepare(t)
 	dropdowns := treetest.All[*widget.Dropdown](c.Root)
@@ -123,6 +125,7 @@ func TestPrinterStateIsLive(t *testing.T) {
 		ipp.String(ipp.TagText, "printer-location", "Hall"),
 		ipp.String(ipp.TagKeyword, "printer-state-reasons", "media-empty-error"),
 		ipp.String(ipp.TagKeyword, "media-supported", "iso_a4_210x297mm", "iso_a5_148x210mm"))
+	hs.clock.Advance(refresh)
 	hs.until(t, "the row to read the refreshed state", func() bool { return detail.Text() == "Hall · Paused · Out of paper" })
 	hs.do(func() {
 		if copies.Value() != 3 || dropdowns[dropPaper].Selection() != "A5" || hs.h.sheet.details[0] != detail {
@@ -131,8 +134,11 @@ func TestPrinterStateIsLive(t *testing.T) {
 	})
 	hs.do(func() { treetest.Button(t, c.Root, "Cancel").OnClick() })
 	<-got
+	if n := hs.clock.Armed(); n != 0 {
+		t.Errorf("the closed dialog left %d reads armed", n)
+	}
 	asked := len(srv.Ops())
-	time.Sleep(quietWindow)
+	hs.clock.Advance(10 * refresh)
 	if after := srv.Ops()[asked:]; len(after) != 0 {
 		t.Errorf("the closed dialog asked %v", after)
 	}

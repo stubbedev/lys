@@ -13182,6 +13182,7 @@
       "lib/render",
       "lib/third_party/godbus",
       "lib/xdg",
+      "shell/internal/clock",
       "shell/internal/ipp",
       "shell/internal/statefile",
       "shell/service/dnssd",
@@ -13216,6 +13217,7 @@
       "time"
     ],
     "testImports": [
+      "desktop/fakeclock",
       "desktop/shell/treetest",
       "lib/dbustest",
       "lib/logtest",

@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -48,6 +47,8 @@ type sheet struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 	refreshing bool
+	// unfollow disarms the next state read, once follow armed it.
+	unfollow func() bool
 
 	// cupsQueues are the scheduler's queues once it answered, network
 	// the printers found over DNS-SD, browser the browse finding them.
@@ -414,7 +415,7 @@ func (s *sheet) load() {
 			if q, ok := s.selected(); ok && !picked {
 				s.setForm(initialForm(s.h.presets.withPreset(s.r, s.appID, q.name), q.caps), q.caps)
 			}
-			go s.follow()
+			s.follow()
 		})
 	}()
 }
@@ -427,16 +428,15 @@ func cupsQueue(p ipp.Printer) queue {
 // follow reads the selected printer's state again every RefreshEvery
 // until the sheet closes.
 func (s *sheet) follow() {
-	t := time.NewTicker(s.h.d.RefreshEvery)
-	defer t.Stop()
-	for {
-		select {
-		case <-s.ctx.Done():
-			return
-		case <-t.C:
-			s.h.d.Invoke(s.refreshSelected)
-		}
-	}
+	s.unfollow = s.h.d.Clock.AfterFunc(s.h.d.RefreshEvery, func() {
+		s.h.d.Invoke(func() {
+			if s.ctx.Err() != nil {
+				return
+			}
+			s.refreshSelected()
+			s.follow()
+		})
+	})
 }
 
 // refreshSelected reads the selected printer's state off the loop and
@@ -485,6 +485,9 @@ func (s *sheet) setDetail(i int, detail string) {
 // close stops the loading, the state reads and the browsing.
 func (s *sheet) close() {
 	s.cancel()
+	if s.unfollow != nil {
+		s.unfollow()
+	}
 	if s.browser != nil {
 		stopBrowsing(s.browser)
 		s.browser = nil

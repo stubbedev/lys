@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
@@ -90,6 +91,8 @@ type harness struct {
 	home  string
 	// picked is the file the file chooser answers, "" for a cancel.
 	picked string
+	// clock is the one the dialog reads printer state again on.
+	clock *fakeclock.Clock
 }
 
 func newHarness(t *testing.T) *harness {
@@ -98,7 +101,7 @@ func newHarness(t *testing.T) *harness {
 	cfg := config.Defaults()
 	cfg.Animations.Enabled = false
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	hs := &harness{fakeScheduler: &fakeScheduler{}, opened: make(chan app.LayerConfig, 4), home: t.TempDir()}
+	hs := &harness{fakeScheduler: &fakeScheduler{}, opened: make(chan app.LayerConfig, 4), home: t.TempDir(), clock: fakeclock.New()}
 	hs.printers = []ipp.Printer{{Name: "office", Location: "Hall", State: ipp.StateIdle, Accepting: true}}
 	hs.h = New(Deps{
 		Config: func() *config.Config { return cfg },
@@ -113,6 +116,7 @@ func newHarness(t *testing.T) *harness {
 		KeySym:       treetest.KeySym,
 		Font:         face,
 		CUPS:         hs.fakeScheduler,
+		Clock:        hs.clock,
 		RefreshEvery: time.Hour,
 		PickOutput: func(_ string, chosen func(string)) {
 			hs.mu.Lock()

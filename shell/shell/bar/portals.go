@@ -27,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
+	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/service/dnssd"
@@ -85,7 +86,7 @@ const printerRefresh = 3 * time.Second
 // CUPS' IPP). Without a bus the portal answers those requests
 // "other". The returned stop ends the hosts once the loop has ended,
 // freeing what the file chooser still holds.
-func servePortalHosts(conn *dbus.Conn, application *app.Application, outputs func() []*app.Output, current func() *config.Config, focused func() (string, bool), font render.Font, sheet *widget.Stylesheet, system func() *dbus.Conn) (stop func()) {
+func servePortalHosts(conn *dbus.Conn, application *app.Application, outputs func() []*app.Output, current func() *config.Config, focused func() (string, bool), font render.Font, sheet *widget.Stylesheet, system func() *dbus.Conn, clk timeclock.Clock) (stop func()) {
 	if conn == nil {
 		log.Print("portal hosts: no session bus")
 		return func() {}
@@ -169,6 +170,7 @@ func servePortalHosts(conn *dbus.Conn, application *app.Application, outputs fun
 		Sheet:        sheet,
 		CUPS:         cups,
 		LPOptions:    filepath.Join(home, ".cups", "lpoptions"),
+		Clock:        clk,
 		RefreshEvery: printerRefresh,
 		PresetsFile:  presetsFile,
 		DNSSD: func() *dnssd.Client {
