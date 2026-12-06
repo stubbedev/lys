@@ -66,7 +66,12 @@ func (a *Application) gpuSurfaceFor(area *widget.GPUArea) (widget.GPUSurface, er
 	if err != nil {
 		return nil, fmt.Errorf("app: GPUArea: %w", err)
 	}
-	s := &gpuSurface{app: a, hw: hw, area: area, subsurface: ss, scale: scale.Over(ss.surf, ss.vp)}
+	sc, err := scale.Over(ss.surf, ss.vp)
+	if err != nil {
+		ss.destroy()
+		return nil, fmt.Errorf("app: GPUArea: %w", err)
+	}
+	s := &gpuSurface{app: a, hw: hw, area: area, subsurface: ss, scale: sc}
 	s.pacing.Follow(a.sess, ss.surf)
 	hw.gpu = append(hw.gpu, s)
 	debug.Log("frame", "GPUArea surface %d below %d", ss.surf.Id(), parent.Id())

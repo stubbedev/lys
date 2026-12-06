@@ -265,7 +265,7 @@ func opaqueFor(background render.Color, opaque bool) bool {
 	return opaque || background.A() == 255
 }
 
-func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int, root widget.Widget, hooks windowHooks, dnd *dragdrop.Controller, primary *primarySelection, clock *anim.Clock, animKind surfx.Kind, destroy func()) *hostWindow {
+func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int, root widget.Widget, hooks windowHooks, dnd *dragdrop.Controller, primary *primarySelection, clock *anim.Clock, animKind surfx.Kind, destroy func()) (*hostWindow, error) {
 	if initialScale < 1 {
 		initialScale = 1
 	}
@@ -280,6 +280,14 @@ func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int,
 		tip:       &tooltipCtl{since: time.Now()},
 		dirty:     true,
 		destroy:   destroy,
+	}
+	// Wire the scale state before anything can commit: with the
+	// fractional protocols the compositor's preferred_scale events (the
+	// initial one included) land in rescale; without them the window
+	// keeps the integer scale it was created with.
+	sc, err := scale.New(sess, host.HostSurface(), w.rescale)
+	if err != nil {
+		return nil, fmt.Errorf("app: window: %w", err)
 	}
 	w.surf = wireSurface{wl: host.HostSurface(), comp: sess.Compositor(), sess: sess, sync: &w.surfSync}
 	w.pacing.OnShown(w.notePresented)
@@ -336,11 +344,6 @@ func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int,
 	w.newBuffer = w.create
 	w.pool = buffer.New(w.allocator(), buffer.SurfaceBuffers)
 	w.watchFeedback()
-	// Wire the scale state before anything can commit: with the
-	// fractional protocols the compositor's preferred_scale events (the
-	// initial one included) land in rescale; without them the window
-	// keeps the integer scale it was created with.
-	sc := scale.New(sess, host.HostSurface(), w.rescale)
 	w.sc, w.scaleKnown = sc, !sc.Fractional()
 	input := &surfaceInput{
 		sess: sess, surf: host.HostSurface(),
@@ -371,7 +374,7 @@ func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int,
 	if dnd != nil {
 		dnd.Bind(host.HostSurface(), input)
 	}
-	return w
+	return w, nil
 }
 
 const spareKeep = 30 * time.Second
