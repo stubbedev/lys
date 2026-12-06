@@ -38,13 +38,16 @@ func lysWMOutput(t *testing.T, name string) (wmipc.Output, bool) {
 // stream is that output's size, and closing the session removes it.
 func TestScreenCastVirtualOnLysWM(t *testing.T) {
 	r := newRig(t, func(b *Backend) {
+		lyswmtest.Headless(t)
 		b.screenCast = newScreenCast(b.conn, b.sessions, b.castReminder(), screenStreams{openDevice: openVulkanAllocator}.start, lysWMGeometry)
 	})
-	lyswmtest.Headless(t)
 	pwtest.Start(t)
 	serveDialogs(t, r, true)
-	if v, err := r.obj.GetProperty(ScreenCastIface + ".AvailableSourceTypes"); err != nil || v.Value() != uint32(7) {
-		t.Fatalf("on lys-wm AvailableSourceTypes = %v, %v", v, err)
+	if got := announcedSources(t, r); got != pickedSources|sourceVirtual {
+		t.Fatalf("on lys-wm AvailableSourceTypes %#x was announced", got)
+	}
+	if got := readSources(t, r); got != pickedSources|sourceVirtual {
+		t.Fatalf("on lys-wm AvailableSourceTypes = %#x", got)
 	}
 	r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceVirtual)})
 	code, res := r.castStart(t)

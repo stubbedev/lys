@@ -2,8 +2,10 @@ package portal
 
 import (
 	"errors"
+	"sync"
 
 	"github.com/stubbedev/lys/desktop/service/lyswm"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/wmipc"
 
@@ -42,16 +44,73 @@ func createLysWMOutput(size virtualSize) (string, error) {
 }
 
 // availableSources is what the session can share: monitors and windows,
-// and virtual outputs while lys-wm makes them.
+// and virtual outputs while lys-wm makes them. It asks nobody: property
+// reads are answered in order, so a read that waited on lys-wm would
+// hold up every other.
 func (c *screenCast) availableSources() uint32 {
-	offered, err := c.virtualOffered()
-	if err != nil && !errors.Is(err, lyswm.ErrNotRunning) {
-		warnf("screencast: virtual outputs are not offered: %v", err)
-	}
-	if offered {
+	if c.virtualOffered.Load() {
 		return pickedSources | sourceVirtual
 	}
 	return pickedSources
+}
+
+// followVirtual learns, off the property reads, whether the running
+// lys-wm makes virtual outputs, and announces through changes the
+// AvailableSourceTypes that adds, and again the one that drops once that
+// lys-wm is gone. A lys-wm answers the same for as long as it runs, so
+// it is asked once. The returned func stops following.
+func (c *screenCast) followVirtual(changes *dbusx.PropertyChanges) (stop func()) {
+	quit := make(chan struct{})
+	var following sync.WaitGroup
+	following.Go(func() { c.learnVirtual(changes, quit) })
+	return func() {
+		close(quit)
+		following.Wait()
+	}
+}
+
+func (c *screenCast) learnVirtual(changes *dbusx.PropertyChanges, quit <-chan struct{}) {
+	ticks, unwatch, err := c.watchLysWM()
+	if errors.Is(err, lyswm.ErrNotRunning) {
+		return
+	}
+	if err != nil {
+		warnf("screencast: virtual outputs are not offered: follow lys-wm: %v", err)
+		return
+	}
+	defer unwatch()
+	offered, err := c.probeVirtual()
+	if err != nil {
+		warnf("screencast: virtual outputs are not offered: %v", err)
+		return
+	}
+	if offered {
+		c.announceVirtual(changes, true)
+	}
+	for {
+		select {
+		case <-quit:
+			return
+		case _, open := <-ticks:
+			if open {
+				continue
+			}
+			if offered {
+				c.announceVirtual(changes, false)
+			}
+			return
+		}
+	}
+}
+
+func (c *screenCast) announceVirtual(changes *dbusx.PropertyChanges, offered bool) {
+	err := changes.Announce(ObjectPath, ScreenCastIface, func() map[string]any {
+		c.virtualOffered.Store(offered)
+		return map[string]any{"AvailableSourceTypes": c.availableSources()}
+	})
+	if err != nil {
+		warnf("screencast: announce the source types: %v", err)
+	}
 }
 
 // virtualStream streams a virtual output the session made: closing it

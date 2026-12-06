@@ -113,7 +113,7 @@ func (f *fakeStarts) screenCast(b *Backend) *screenCast {
 	c := newScreenCast(b.conn, b.sessions, reminder, f.start, f.outputs)
 	c.toplevels = func() ([]capture.Toplevel, error) { return f.toplevels.Load(), nil }
 	c.displays = func() (map[string]displayID, error) { return f.displays.Load(), nil }
-	c.virtualOffered, c.createVirtual, c.removeVirtual = f.virtual.offeredNow, f.virtual.create, f.virtual.remove
+	c.watchLysWM, c.probeVirtual, c.createVirtual, c.removeVirtual = f.virtual.watch, f.virtual.probe, f.virtual.create, f.virtual.remove
 	c.dynamicOffered = func() (bool, error) { return f.dynamic.Load(), nil }
 	return c
 }
@@ -149,14 +149,25 @@ func (f *fakeStarts) start(t sharepicker.Target, cursor cursorMode, fps uint32) 
 }
 
 func castRig(t *testing.T, fail ...string) (*rig, *fakeStarts) {
+	f := failingStarts(fail...)
+	return castRigOf(t, f), f
+}
+
+// failingStarts are fake streams whose starts of the payloads fail.
+func failingStarts(fail ...string) *fakeStarts {
 	f := &fakeStarts{fail: map[string]bool{}}
 	for _, p := range fail {
 		f.fail[p] = true
 	}
-	r := newRig(t, func(b *Backend) {
+	return f
+}
+
+// castRigOf is a rig casting through f, as it stands when serving
+// starts.
+func castRigOf(t *testing.T, f *fakeStarts) *rig {
+	return newRig(t, func(b *Backend) {
 		b.screenCast = f.screenCast(b)
 	})
-	return r, f
 }
 
 func (r *rig) castSession(t *testing.T, options Vardict) {

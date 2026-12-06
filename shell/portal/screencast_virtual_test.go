@@ -4,24 +4,43 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
 
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 
 // fakeVirtual is lys-wm's virtual outputs: offered says whether it makes
-// them, created and removed record what the portal asked.
+// them, failure fails the question and stall, when set, holds it until
+// closed; probes counts the questions. lys-wm leaves when gone closes,
+// and never while it is nil. All but offered are set before serving.
 type fakeVirtual struct {
 	offered dbustest.Var[bool]
+	failure error
+	stall   chan struct{}
+	probes  atomic.Int32
+	gone    chan struct{}
 	created dbustest.Var[[]virtualSize]
 	removed dbustest.Var[[]string]
 }
 
-func (f *fakeVirtual) offeredNow() (bool, error) { return f.offered.Load(), nil }
+func (f *fakeVirtual) probe() (bool, error) {
+	f.probes.Add(1)
+	if f.stall != nil {
+		<-f.stall
+	}
+	return f.offered.Load(), f.failure
+}
+
+func (f *fakeVirtual) watch() (<-chan struct{}, func(), error) {
+	return f.gone, func() {}, nil
+}
 
 func (f *fakeVirtual) create(size virtualSize) (string, error) {
 	var name string
@@ -41,28 +60,144 @@ func (f *fakeVirtual) remove(name string) error {
 // share picker and the dialogs served; yes is the user's answer.
 func virtualRig(t *testing.T, yes bool, fail ...string) (*rig, *fakeStarts, *fakeSharePicker, *fakeDialogs) {
 	t.Helper()
-	r, f := castRig(t, fail...)
+	f := failingStarts(fail...)
 	f.virtual.offered.Store(true)
+	r := castRigOf(t, f)
+	if got := announcedSources(t, r); got != pickedSources|sourceVirtual {
+		t.Fatalf("lys-wm makes virtual outputs, but AvailableSourceTypes %#x was announced", got)
+	}
 	return r, f, serveSharePicker(t, r, "/screen:DP-1"), serveDialogs(t, r, yes)
 }
 
-func TestScreenCastOffersVirtualOnlyWhereLysWMMakesOutputs(t *testing.T) {
-	r, f := castRig(t)
-	if v, err := r.obj.GetProperty(ScreenCastIface + ".AvailableSourceTypes"); err != nil || v.Value() != uint32(3) {
-		t.Fatalf("without virtual outputs AvailableSourceTypes = %v, %v", v, err)
+func sourcesChange(s *dbus.Signal) bool {
+	return s.Name == dbusx.PropertiesInterface+".PropertiesChanged" && len(s.Body) > 0 && s.Body[0] == ScreenCastIface
+}
+
+// announcedSources waits for the backend to announce
+// AvailableSourceTypes and returns what it announced.
+func announcedSources(t *testing.T, r *rig) uint32 {
+	t.Helper()
+	for {
+		s := waittest.For(t, r.signals, "the backend to announce AvailableSourceTypes")
+		if !sourcesChange(s) {
+			continue
+		}
+		changed, _ := s.Body[1].(map[string]dbus.Variant)
+		v, ok := changed["AvailableSourceTypes"].Value().(uint32)
+		if !ok {
+			t.Fatalf("PropertiesChanged %v does not carry AvailableSourceTypes", s.Body)
+		}
+		return v
 	}
+}
+
+func readSources(t *testing.T, r *rig) uint32 {
+	t.Helper()
+	v, err := r.obj.GetProperty(ScreenCastIface + ".AvailableSourceTypes")
+	if err != nil {
+		t.Fatalf("read AvailableSourceTypes: %v", err)
+	}
+	return v.Value().(uint32)
+}
+
+func selectVirtual(t *testing.T, r *rig) uint32 {
+	t.Helper()
 	if code, _ := r.interactive(t, ScreenCastIface+".CreateSession", handle, sessA, "org.app", Vardict{}); code != ResponseSuccess {
 		t.Fatal("CreateSession failed")
 	}
-	if code, _ := r.interactive(t, ScreenCastIface+".SelectSources", handle, sessA, "org.app", Vardict{"types": dbus.MakeVariant(sourceVirtual)}); code != ResponseOther {
+	code, _ := r.interactive(t, ScreenCastIface+".SelectSources", handle, sessA, "org.app", Vardict{"types": dbus.MakeVariant(sourceVirtual)})
+	return code
+}
+
+func TestScreenCastOffersVirtualOnlyWhereLysWMMakesOutputs(t *testing.T) {
+	f := &fakeStarts{fail: map[string]bool{}}
+	r := castRigOf(t, f)
+	waittest.Until(t, func() bool { return f.virtual.probes.Load() == 1 }, "lys-wm to be asked")
+	if got := readSources(t, r); got != pickedSources {
+		t.Fatalf("without virtual outputs AvailableSourceTypes = %#x", got)
+	}
+	if code := selectVirtual(t, r); code != ResponseOther {
 		t.Errorf("SelectSources of a virtual source lys-wm cannot make = %d, want other", code)
 	}
-	f.virtual.offered.Store(true)
-	if v, err := r.obj.GetProperty(ScreenCastIface + ".AvailableSourceTypes"); err != nil || v.Value() != uint32(7) {
-		t.Fatalf("with virtual outputs AvailableSourceTypes = %v, %v", v, err)
+	noSignal(t, r.signals, sourcesChange, "AvailableSourceTypes announced for a lys-wm without virtual outputs")
+
+	r, _, _, _ = virtualRig(t, true)
+	if got := readSources(t, r); got != pickedSources|sourceVirtual {
+		t.Fatalf("with virtual outputs AvailableSourceTypes = %#x", got)
 	}
-	if code, _ := r.interactive(t, ScreenCastIface+".SelectSources", handle, sessA, "org.app", Vardict{"types": dbus.MakeVariant(sourceVirtual)}); code != ResponseSuccess {
+	if code := selectVirtual(t, r); code != ResponseSuccess {
 		t.Errorf("SelectSources of a virtual source = %d", code)
+	}
+}
+
+// lys-wm is asked once, however often the source types are read.
+func TestReadingTheSourceTypesAsksLysWMOnce(t *testing.T) {
+	r, f, _, _ := virtualRig(t, true)
+	for range 5 {
+		if got := readSources(t, r); got != pickedSources|sourceVirtual {
+			t.Fatalf("AvailableSourceTypes = %#x", got)
+		}
+	}
+	if probes := f.virtual.probes.Load(); probes != 1 {
+		t.Errorf("5 reads asked lys-wm %d times, want 1", probes)
+	}
+}
+
+// Once the lys-wm that made virtual outputs is gone, the change is
+// announced and the next read and selection no longer offer them.
+func TestVirtualOutputsGoWithTheLysWMThatMadeThem(t *testing.T) {
+	f := &fakeStarts{fail: map[string]bool{}, virtual: fakeVirtual{gone: make(chan struct{})}}
+	f.virtual.offered.Store(true)
+	r := castRigOf(t, f)
+	if got := announcedSources(t, r); got != pickedSources|sourceVirtual {
+		t.Fatalf("announced %#x", got)
+	}
+	close(f.virtual.gone)
+	if got := announcedSources(t, r); got != pickedSources {
+		t.Fatalf("lys-wm gone, announced %#x", got)
+	}
+	if got := readSources(t, r); got != pickedSources {
+		t.Fatalf("lys-wm gone, AvailableSourceTypes = %#x", got)
+	}
+	if code := selectVirtual(t, r); code != ResponseOther {
+		t.Errorf("lys-wm gone, SelectSources of a virtual source = %d, want other", code)
+	}
+	if probes := f.virtual.probes.Load(); probes != 1 {
+		t.Errorf("lys-wm asked %d times, want 1", probes)
+	}
+}
+
+// A lys-wm that does not answer whether it makes virtual outputs holds
+// up no property read: neither the source types, which do not offer
+// them, nor the lockdown read queued behind.
+func TestAStalledLysWMHoldsUpNoPropertyRead(t *testing.T) {
+	f := &fakeStarts{fail: map[string]bool{}, virtual: fakeVirtual{stall: make(chan struct{})}}
+	f.virtual.offered.Store(true)
+	r := castRigOf(t, f)
+	t.Cleanup(func() { close(f.virtual.stall) })
+	waittest.Until(t, func() bool { return f.virtual.probes.Load() == 1 }, "lys-wm to be asked")
+	sources := r.obj.Go(dbusx.PropertiesInterface+".Get", 0, make(chan *dbus.Call, 1), ScreenCastIface, "AvailableSourceTypes")
+	camera := r.obj.Go(dbusx.PropertiesInterface+".Get", 0, make(chan *dbus.Call, 1), LockdownIface, cameraLockdown)
+	var offered dbus.Variant
+	if err := waittest.For(t, sources.Done, "the source types").Store(&offered); err != nil || offered.Value() != pickedSources {
+		t.Errorf("AvailableSourceTypes = %v, %v; want %#x", offered, err, pickedSources)
+	}
+	var locked dbus.Variant
+	if err := waittest.For(t, camera.Done, "the camera lockdown").Store(&locked); err != nil || locked.Value() != false {
+		t.Errorf("%s = %v, %v", cameraLockdown, locked, err)
+	}
+}
+
+// A lys-wm that cannot say whether it makes virtual outputs offers none,
+// and nothing is announced.
+func TestAFailedProbeOffersNoVirtualOutputs(t *testing.T) {
+	f := &fakeStarts{fail: map[string]bool{}, virtual: fakeVirtual{failure: errors.New("lys-wm: read the createoutput answer: EOF")}}
+	f.virtual.offered.Store(true)
+	r := castRigOf(t, f)
+	waittest.Until(t, func() bool { return f.virtual.probes.Load() == 1 }, "lys-wm to be asked")
+	noSignal(t, r.signals, sourcesChange, "AvailableSourceTypes announced after a failed probe")
+	if got := readSources(t, r); got != pickedSources {
+		t.Fatalf("a failed probe offers %#x", got)
 	}
 }
 
@@ -224,12 +359,5 @@ func TestVirtualTokensKeepOnlyASize(t *testing.T) {
 		if g, ok := decodeRestore(onWire(t, restoreToken{restoreVendor, restoreV3, dbus.MakeVariant(grant)})); ok {
 			t.Errorf("%s decoded: %+v", name, g)
 		}
-	}
-}
-
-func TestAvailableSourcesSurviveAFailedProbe(t *testing.T) {
-	c := &screenCast{virtualOffered: func() (bool, error) { return false, errors.New("lys-wm: read the createoutput answer: EOF") }}
-	if got := c.availableSources(); got != pickedSources {
-		t.Fatalf("a failed probe offers %#x", got)
 	}
 }

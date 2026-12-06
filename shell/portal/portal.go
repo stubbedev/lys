@@ -120,9 +120,10 @@ func (b *Backend) interfaces() []dbusx.Interface {
 // Serve has the connection answer property reads in order, mounts the
 // interfaces, learns the notification daemon's capabilities and follows
 // them, claims BusName (failing loudly when another backend owns it
-// rather than queueing and idling forever) and starts the settings
-// watcher and the notification action forwarder. The returned stop ends
-// all three, runs every live session's cleanup and drops the name.
+// rather than queueing and idling forever) and starts the settings and
+// lockdown watchers, the notification action forwarder and the
+// follower of lys-wm's virtual outputs. The returned stop ends
+// them all, runs every live session's cleanup and drops the name.
 func (b *Backend) Serve() (stop func(), err error) {
 	changes := dbusx.OrderPropertyChanges(b.conn)
 	if _, err := dbusx.Export(b.conn, ObjectPath, b.interfaces()...); err != nil {
@@ -145,8 +146,10 @@ func (b *Backend) Serve() (stop func(), err error) {
 	}
 	unwatch := b.settings.watch(b.conn)
 	unwatchLockdown := lockdown{b.cfg}.watch(changes)
+	unfollowVirtual := b.screenCast.followVirtual(changes)
 	return func() {
 		b.shortcuts.close()
+		unfollowVirtual()
 		unwatchLockdown()
 		unwatch()
 		unfollow()

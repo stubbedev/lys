@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/drmconn"
@@ -64,11 +65,16 @@ type screenCast struct {
 	// displays are the monitors behind the connectors (readDisplays; a
 	// fake in tests).
 	displays func() (map[string]displayID, error)
-	// virtualOffered, createVirtual and removeVirtual ask lys-wm whether
-	// it makes virtual outputs, make one and remove it (a fake in tests).
-	virtualOffered func() (bool, error)
-	createVirtual  func(virtualSize) (string, error)
-	removeVirtual  func(name string) error
+	// watchLysWM follows lys-wm until it is gone, probeVirtual asks it
+	// whether it makes virtual outputs, createVirtual and removeVirtual
+	// make one and remove it (fakes in tests).
+	watchLysWM    func() (ticks <-chan struct{}, stop func(), err error)
+	probeVirtual  func() (bool, error)
+	createVirtual func(virtualSize) (string, error)
+	removeVirtual func(name string) error
+	// virtualOffered is whether the running lys-wm makes virtual outputs,
+	// as followVirtual last learned.
+	virtualOffered atomic.Bool
 	// dynamicOffered asks the compositor whether it offers its cast
 	// target as a capture source (a fake in tests).
 	dynamicOffered func() (bool, error)
@@ -91,7 +97,7 @@ func newScreenCast(conn *dbus.Conn, s *sessions, reminder castReminder, start fu
 	return &screenCast{
 		conn: conn, sessions: s, reminder: reminder, start: start, outputs: outputs, focused: lysWMFocusedOutput, windows: lyswm.Windows,
 		toplevels: listToplevels, displays: func() (map[string]displayID, error) { return readDisplays(drmconn.Dir) },
-		virtualOffered: lyswm.OffersVirtualOutputs, createVirtual: createLysWMOutput, removeVirtual: lyswm.RemoveOutput,
+		watchLysWM: watchLysWMOutputs, probeVirtual: lyswm.OffersVirtualOutputs, createVirtual: createLysWMOutput, removeVirtual: lyswm.RemoveOutput,
 		dynamicOffered: dynamicCaptureOffered,
 	}
 }
