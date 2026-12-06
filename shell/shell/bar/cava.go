@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/shell/cavaview"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
@@ -51,39 +52,13 @@ type cavaAnalyzer struct {
 
 // cavaBarSlot hands frames to one bar's loop: the newest frame, with one call
 // waiting at a time.
-type cavaBarSlot struct {
-	paint *cavaview.Spectrum
-	post  func(func())
-	apply func()
-
-	mu      sync.Mutex
-	values  []float64
-	spare   []float64
-	waiting bool
-}
+type cavaBarSlot = feed.Gather[[]float64, []float64]
 
 func newCavaBarSlot(paint *cavaview.Spectrum, post func(func())) *cavaBarSlot {
-	s := &cavaBarSlot{paint: paint, post: post, values: make([]float64, paint.Bars()), spare: make([]float64, paint.Bars())}
-	s.apply = func() {
-		s.mu.Lock()
-		s.values, s.spare = s.spare, s.values
-		s.waiting = false
-		frame := s.values
-		s.paint.SetFrame(frame)
-		s.mu.Unlock()
-	}
-	return s
-}
-
-func (s *cavaBarSlot) give(frame []float64) {
-	s.mu.Lock()
-	copy(s.spare, frame)
-	queue := !s.waiting
-	s.waiting = true
-	s.mu.Unlock()
-	if queue {
-		s.post(s.apply)
-	}
+	bars := paint.Bars()
+	return feed.NewGather(post, make([]float64, bars), make([]float64, bars),
+		func(values *[]float64, frame []float64) { copy(*values, frame) },
+		func(values *[]float64) { paint.SetFrame(*values) })
 }
 
 func goEvery(every time.Duration, fn func()) func() {
@@ -170,7 +145,7 @@ func (a *cavaAnalyzer) tick() {
 	park := !moved && analyzer.Silent(a.samples)
 	if moved {
 		for slot := range a.bars {
-			slot.give(a.frame)
+			slot.Give(a.frame)
 		}
 	}
 	if park {

@@ -8,11 +8,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -259,32 +259,19 @@ func newHyprlandWorkspaces(ctx ModuleContext) (Module, error) {
 // pumpHyprEvents hands the events worth a read to deliver on the loop: one
 // call waits on the loop at a time, with every event since the last.
 func pumpHyprEvents(events <-chan hyprland.Event, worth func(hyprland.Event) bool, onLoop func(func()), deliver func(hyprland.Event)) {
-	var (
-		mu      sync.Mutex
-		batch   []hyprland.Event
-		waiting bool
-	)
-	for ev := range events {
-		if !worth(ev) {
-			continue
-		}
-		mu.Lock()
-		batch = append(batch, ev)
-		queue := !waiting
-		waiting = true
-		mu.Unlock()
-		if !queue {
-			continue
-		}
-		onLoop(func() {
-			mu.Lock()
-			due := batch
-			batch, waiting = nil, false
-			mu.Unlock()
-			for _, ev := range due {
+	batches := feed.NewGather(onLoop, []hyprland.Event(nil), []hyprland.Event(nil),
+		func(batch *[]hyprland.Event, ev hyprland.Event) { *batch = append(*batch, ev) },
+		func(batch *[]hyprland.Event) {
+			for _, ev := range *batch {
 				deliver(ev)
 			}
+			clear(*batch)
+			*batch = (*batch)[:0]
 		})
+	for ev := range events {
+		if worth(ev) {
+			batches.Give(ev)
+		}
 	}
 }
 

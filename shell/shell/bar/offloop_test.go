@@ -602,9 +602,18 @@ func TestHyprlandPumpPostsOnlyWhatMatters(t *testing.T) {
 		t.Fatalf("%d calls on the loop, want the one the first relevant event queued", len(posted))
 	}
 	posted[0]()
-	if len(delivered) != 3 {
-		t.Errorf("the loop's call delivered %d events, want the three that matter", len(delivered))
+	want := []hyprland.EventKind{hyprland.EventOpenWindow, hyprland.EventCloseWindow, hyprland.EventMoveWindow}
+	if got := kindsOf(delivered); !slices.Equal(got, want) {
+		t.Errorf("the loop's call delivered %v, want the three that matter in order, %v", got, want)
 	}
+}
+
+func kindsOf(events []hyprland.Event) []hyprland.EventKind {
+	kinds := make([]hyprland.EventKind, len(events))
+	for i, ev := range events {
+		kinds[i] = ev.Kind
+	}
+	return kinds
 }
 
 func TestAServiceWriteIsBoundedByTheOffLoopTimeout(t *testing.T) {

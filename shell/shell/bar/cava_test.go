@@ -334,3 +334,33 @@ func TestCavaOneCaptureAndAnalyzerForTwoBars(t *testing.T) {
 		t.Errorf("the bars show %v and %v, want the same frame", bar1.Values(), bar2.Values())
 	}
 }
+
+func TestACavaSlotShowsTheNewestOfABurstOnceWithoutAllocating(t *testing.T) {
+	paint := cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, 1, false)
+	var posted []func()
+	slot := newCavaBarSlot(paint, func(fn func()) { posted = append(posted, fn) })
+	frame := make([]float64, 10)
+	for v := range 5 {
+		frame[0] = float64(v+1) / 10
+		slot.Give(frame)
+	}
+	if len(posted) != 1 {
+		t.Fatalf("%d calls waiting on the loop for 5 frames, want 1", len(posted))
+	}
+	posted[0]()
+	want := cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, 1, false)
+	want.SetFrame(frame)
+	if got := paint.Values(); !slices.Equal(got, want.Values()) {
+		t.Errorf("the bar shows %v, want the newest frame's %v", got, want.Values())
+	}
+	posted = posted[:0]
+	if allocs := testing.AllocsPerRun(100, func() {
+		slot.Give(frame)
+		slot.Give(frame)
+		fn := posted[0]
+		posted = posted[:0]
+		fn()
+	}); allocs != 0 {
+		t.Errorf("%.1f allocs per frame handed to the bar, want 0", allocs)
+	}
+}
