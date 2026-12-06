@@ -121,7 +121,7 @@ func TestForgetAndRetireWaitForThePendingList(t *testing.T) {
 	if px, n := renderImage(t, d, tg, rec); px != red || n != 0 {
 		t.Errorf("the pending List drew %v with %d uploads, want %v from the kept texture", px, n, red)
 	}
-	if _, kept := d.stills.slots[imageKeyOf(old.RGBA, old.ID)]; kept {
+	if _, kept := d.stills.slots[rgbaTexels(old.RGBA).key(old.ID)]; kept {
 		t.Error("the forgotten raster's atlas slot outlived the frame")
 	}
 	if freed.Load() {

@@ -61,7 +61,7 @@ type State struct {
 type Player interface {
 	ClearDevice(s State, r Rect, col Color)
 	FillRectDevice(s State, r Rect, col Color)
-	DrawCanvasDevice(s State, src *Canvas, x, y int)
+	DrawRetained(s State, src RetainedFrame, x, y int)
 	DrawLayerAt(s State, src *Layer, x, y int)
 	RoundedRect(s State, r Rect, radius int, col Color)
 	Line(s State, x0, y0, x1, y1, width int, col Color)
@@ -112,7 +112,7 @@ type opKind uint8
 const (
 	opClear opKind = iota
 	opFill
-	opCanvas
+	opRetained
 	opLayerAt
 	opRoundedRect
 	opLine
@@ -180,29 +180,29 @@ type glyphOp struct {
 
 // opArgs is a call's arguments; only the fields its kind passes on are set.
 type opArgs struct {
-	kind  opKind
-	r     Rect
-	col   Color
-	cols  [4]Color
-	radii Corners
-	ins   Insets
-	i     [5]int
-	f     [6]float64
-	img   image.Image
-	cv    *Canvas
-	icon  *Icon
-	path  *Path
-	grad  Gradient
-	tile  Tile
-	sh    BoxShadow
-	aff   Affine
-	m3    M3
-	mode  BlendMode
-	filt  *Filters
-	shape FilterShape
-	layer *Layer
-	other *Layer
-	flag  bool
+	kind     opKind
+	r        Rect
+	col      Color
+	cols     [4]Color
+	radii    Corners
+	ins      Insets
+	i        [5]int
+	f        [6]float64
+	img      image.Image
+	retained RetainedFrame
+	icon     *Icon
+	path     *Path
+	grad     Gradient
+	tile     Tile
+	sh       BoxShadow
+	aff      Affine
+	m3       M3
+	mode     BlendMode
+	filt     *Filters
+	shape    FilterShape
+	layer    *Layer
+	other    *Layer
+	flag     bool
 }
 
 // NewRecorder returns a canvas that records into a fresh List instead
@@ -389,8 +389,8 @@ func (l *List) Play(p Player) {
 			p.ClearDevice(s, a.r, a.col)
 		case opFill:
 			p.FillRectDevice(s, a.r, a.col)
-		case opCanvas:
-			p.DrawCanvasDevice(s, a.cv, a.i[0], a.i[1])
+		case opRetained:
+			p.DrawRetained(s, a.retained, a.i[0], a.i[1])
 		case opLayerAt:
 			p.DrawLayerAt(s, a.layer, a.i[0], a.i[1])
 		case opRoundedRect:
@@ -496,8 +496,8 @@ func (p rasterPlayer) ClearDevice(s State, r Rect, col Color) { p.on(s).ClearDev
 
 func (p rasterPlayer) FillRectDevice(s State, r Rect, col Color) { p.on(s).FillRectDevice(r, col) }
 
-func (p rasterPlayer) DrawCanvasDevice(s State, src *Canvas, x, y int) {
-	p.on(s).DrawCanvasDevice(src, x, y)
+func (p rasterPlayer) DrawRetained(s State, src RetainedFrame, x, y int) {
+	p.on(s).DrawCanvasDevice(src.cv, x, y)
 }
 
 func (p rasterPlayer) DrawLayerAt(s State, src *Layer, x, y int) {

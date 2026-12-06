@@ -462,17 +462,18 @@ func (c *Canvas) FillRectDevice(r Rect, col Color) {
 }
 
 // DrawCanvasDevice paints src over c with its top-left device pixel
-// at (x, y), one to one - a retained surface's canvas drawn back at
-// the scale it was allocated at. Like DrawImageDevice it clips to c's
-// clip, blends through c's opacity, and overwrites where both pixels
-// are opaque.
+// at (x, y), one to one - a layer's or a raster canvas's pixels drawn
+// back at the scale they were laid down at. Like DrawImageDevice it
+// clips to c's clip, blends through c's opacity, and overwrites where
+// both pixels are opaque. A recording canvas draws only a layer's
+// canvas so; a raster canvas it shows is a RetainedCanvas, drawn with
+// DrawRetained.
 func (c *Canvas) DrawCanvasDevice(src *Canvas, x, y int) {
 	if c.rec != nil {
-		if src.owner != nil {
-			c.record(opArgs{kind: opLayerAt, layer: src.owner, i: [5]int{x, y}})
-			return
+		if src.owner == nil {
+			panic("render: DrawCanvasDevice of a raster canvas onto a recording one; draw a RetainedCanvas with DrawRetained")
 		}
-		c.record(opArgs{kind: opCanvas, cv: src, i: [5]int{x, y}})
+		c.record(opArgs{kind: opLayerAt, layer: src.owner, i: [5]int{x, y}})
 		return
 	}
 	if c.round.Active() {

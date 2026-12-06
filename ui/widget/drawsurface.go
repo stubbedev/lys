@@ -21,8 +21,7 @@ type DrawSurface struct {
 	node
 	w, h int
 
-	buf []byte
-	cv  *render.Canvas
+	px *render.RetainedCanvas
 	// OnResize redraws the whole surface into the fresh backing
 	// canvas; it runs on the loop, from the paint that reallocated.
 	OnResize func(cv *render.Canvas)
@@ -43,11 +42,6 @@ func (d *DrawSurface) SetContentSize(w, h int) {
 	d.InvalidateLayout()
 }
 
-// Canvas returns the backing canvas, or nil before the surface first
-// drew or painted. It carries the device scale the pixels were laid
-// down at; draw through Draw, which also schedules the repaint.
-func (d *DrawSurface) Canvas() *render.Canvas { return d.cv }
-
 // Draw runs fn over the backing canvas with drawing clipped to r, a
 // rect in the surface's own logical pixels, and schedules a repaint of
 // exactly that rect. fn must draw only inside r: the clip enforces it,
@@ -59,11 +53,8 @@ func (d *DrawSurface) Draw(r render.Rect, fn func(cv *render.Canvas)) {
 		return
 	}
 	num, denom := d.scale()
-	dev := render.MapRect(render.Rect{W: d.bounds.W, H: d.bounds.H}, num, denom)
-	d.ensure(dev.W, dev.H, num, denom)
-	prev := d.cv.PushClip(r)
-	fn(d.cv)
-	d.cv.PopClip(prev)
+	d.ensure(num, denom)
+	d.px.Draw(r, fn)
 	d.InvalidateRect(render.Rect{
 		X: d.bounds.X + r.X, Y: d.bounds.Y + r.Y, W: r.W, H: r.H,
 	}.Intersect(d.bounds))
@@ -72,40 +63,27 @@ func (d *DrawSurface) Draw(r render.Rect, fn func(cv *render.Canvas)) {
 // scale is the device scale the backing pixels are laid down at: the
 // one the last paint saw, or 1x before the first paint.
 func (d *DrawSurface) scale() (num, denom int) {
-	if d.cv == nil {
+	if d.px == nil {
 		return 1, 1
 	}
-	return d.cv.DeviceScale()
+	return d.px.DeviceScale()
 }
 
-// ensure brings the backing canvas to w x h device pixels at the given
-// scale, reusing the buffer when it already fits. A size change at the
-// same scale keeps the overlapping pixels and clears the rest; any
-// other change reallocates from transparent and hands the canvas to
-// OnResize.
-func (d *DrawSurface) ensure(w, h, num, denom int) {
-	if d.cv != nil {
-		r := d.cv.Rect()
-		on, od := d.cv.DeviceScale()
-		if on == num && od == denom {
-			if r.W == w && r.H == h {
-				return
-			}
-			stride, old := render.Stride(w), render.Stride(r.W)
-			cw, ch := min(r.W, w), min(r.H, h)
-			buf := make([]byte, stride*h)
-			for y := range ch {
-				copy(buf[y*stride:y*stride+cw*4], d.buf[y*old:y*old+cw*4])
-			}
-			d.buf = buf
-			d.cv = render.NewScaled(buf, stride, w, h, num, denom)
+// ensure brings the backing canvas to the surface's size at the given
+// device scale. A size change at the same scale keeps the overlapping
+// pixels and clears the rest; any other change reallocates from
+// transparent and hands the canvas to OnResize.
+func (d *DrawSurface) ensure(num, denom int) {
+	dev := render.MapRect(render.Rect{W: d.bounds.W, H: d.bounds.H}, num, denom)
+	if d.px != nil {
+		if on, od := d.px.DeviceScale(); on == num && od == denom {
+			d.px.Resize(dev.W, dev.H)
 			return
 		}
 	}
-	d.buf = make([]byte, render.Stride(w)*h)
-	d.cv = render.NewScaled(d.buf, render.Stride(w), w, h, num, denom)
+	d.px = render.NewRetainedCanvas(dev.W, dev.H, num, denom)
 	if d.OnResize != nil {
-		d.OnResize(d.cv)
+		d.px.DrawDevice(d.px.Rect(), d.OnResize)
 	}
 }
 
@@ -123,11 +101,9 @@ func (d *DrawSurface) Paint(cv *render.Canvas) {
 	if d.bounds.Empty() {
 		return
 	}
-	num, denom := cv.DeviceScale()
-	r := render.MapRect(render.Rect{W: d.bounds.W, H: d.bounds.H}, num, denom)
-	d.ensure(r.W, r.H, num, denom)
+	d.ensure(cv.DeviceScale())
 	at := cv.MapRect(d.bounds)
-	cv.DrawCanvasDevice(d.cv, at.X, at.Y)
+	cv.DrawRetained(d.px, at.X, at.Y)
 }
 
 // HitTest makes the whole surface the target.

@@ -16,7 +16,7 @@ type listScene struct {
 	face   *Typeface
 	icon   *Icon
 	img    *image.RGBA
-	raster *Canvas
+	raster *RetainedCanvas
 	kept   *Layer
 	frame  int
 }
@@ -38,8 +38,8 @@ func newListScene(t *testing.T) *listScene {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raster := New(make([]byte, Stride(8)*8), Stride(8), 8, 8)
-	raster.RoundedRect(raster.Rect(), 3, RGBA(200, 30, 60, 200))
+	raster := NewRetainedCanvas(8, 8, 1, 1)
+	raster.Draw(raster.Rect(), func(cv *Canvas) { cv.RoundedRect(cv.Rect(), 3, RGBA(200, 30, 60, 200)) })
 	return &listScene{face: face, icon: icon, img: img, raster: raster}
 }
 
@@ -73,7 +73,7 @@ func (s *listScene) paint(cv *Canvas) {
 	p.LineTo(100, 78)
 	p.Close()
 	cv.FillPath(p, red)
-	cv.DrawCanvasDevice(s.raster, 120, 20)
+	cv.DrawRetained(s.raster, 120, 20)
 	s.face.DrawAligned(cv, "Ag fx", Rect{X: 2, Y: 82, W: 60, H: 18}, 13, RGBA(240, 240, 240, 255), AlignStart)
 
 	prev := cv.PushAlpha(0.7)

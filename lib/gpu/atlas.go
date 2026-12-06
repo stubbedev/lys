@@ -234,9 +234,10 @@ func atlased(img render.StillImage) bool {
 // stillSlot is where img, which atlased holds, sits on the still atlas
 // page, uploading it first if it is new; false after an error.
 func (f *frame) stillSlot(img render.StillImage) (image.Point, bool) {
-	b := img.Rect
-	return f.slot(&f.d.stills, imageKeyOf(img.RGBA, img.ID), b.Dx(), b.Dy(), func(out []byte) {
+	t := rgbaTexels(img.RGBA)
+	b := t.rect
+	return f.slot(&f.d.stills, t.key(img.ID), b.Dx(), b.Dy(), func(out []byte) {
 		f.stats.imageBytes += len(out)
-		copyRows(out, img.RGBA, b)
+		copyRows(out, t, b)
 	})
 }

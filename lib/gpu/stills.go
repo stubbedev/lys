@@ -42,7 +42,7 @@ func (st *stillUploads) forget(gone map[render.ImageID]struct{}) {
 	}
 }
 
-func (d *Device) startStillUpload(key imageKey, img *image.RGBA) {
+func (d *Device) startStillUpload(key imageKey, t texels) {
 	st := &d.images.stills
 	if _, ok := st.pending[key]; ok {
 		return
@@ -50,13 +50,13 @@ func (d *Device) startStillUpload(key imageKey, img *image.RGBA) {
 	if st.pending == nil {
 		st.pending = map[imageKey]*stillUpload{}
 	}
-	b := img.Rect
+	b := t.rect
 	u := &stillUpload{key: key, w: b.Dx(), h: b.Dy()}
 	st.pending[key] = u
 	release := render.Hold()
 	st.wg.Go(func() {
 		defer release()
-		err := d.prepareStill(u, img)
+		err := d.prepareStill(u, t)
 		st.mu.Lock()
 		defer st.mu.Unlock()
 		if err != nil {
@@ -67,13 +67,13 @@ func (d *Device) startStillUpload(key imageKey, img *image.RGBA) {
 	})
 }
 
-func (d *Device) prepareStill(u *stillUpload, img *image.RGBA) error {
+func (d *Device) prepareStill(u *stillUpload, t texels) error {
 	staging, err := d.newBuffer(u.w*u.h*4, vk.BufferUsageTransferSrcBit)
 	if err != nil {
 		return err
 	}
-	copyRows(staging.mapped, img, img.Rect)
-	s, err := d.newImageSurface(u.w, u.h)
+	copyRows(staging.mapped, t, t.rect)
+	s, err := d.newSampledSurface(u.w, u.h, t.format)
 	if err != nil {
 		staging.close()
 		return err

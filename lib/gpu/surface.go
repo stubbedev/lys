@@ -59,11 +59,6 @@ func (d *Device) newSurfaceIn(w, h int, vf vk.Format) (*surface, error) {
 	return d.allocSurface(w, h, vf, vk.ImageUsageTransferDstBit|vk.ImageUsageTransferSrcBit|vk.ImageUsageColorAttachmentBit|vk.ImageUsageSampledBit)
 }
 
-// newImageSurface allocates a surface for an image's pixels.
-func (d *Device) newImageSurface(w, h int) (*surface, error) {
-	return d.newSampledSurface(w, h, stillTexels.format)
-}
-
 // newSampledSurface allocates a surface in vf that uploads fill and draws
 // sample, never drawn into.
 func (d *Device) newSampledSurface(w, h int, vf vk.Format) (*surface, error) {

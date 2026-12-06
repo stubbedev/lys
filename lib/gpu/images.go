@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/vk"
 )
 
 // maxImages bounds the image textures kept, well inside the descriptor
@@ -47,49 +48,73 @@ type imageKey struct {
 	rect   image.Rectangle
 }
 
-// imageKeyOf is the key of img's pixels, of raster identity id.
-func imageKeyOf(img *image.RGBA, id render.ImageID) imageKey {
-	b := img.Rect
-	if id != 0 {
-		return imageKey{id: id, rect: b}
-	}
-	return imageKey{pix: &img.Pix[img.PixOffset(b.Min.X, b.Min.Y)], stride: img.Stride, rect: b}
+// texels are a raster's premultiplied pixels as memory holds them,
+// stride bytes a row from rect's first, and the format a texture of
+// them takes: an *image.RGBA's R, G, B, A or a canvas's B, G, R, A.
+type texels struct {
+	pix    []byte
+	stride int
+	rect   image.Rectangle
+	format vk.Format
 }
 
-// imageTexture is img's pixels at version on the GPU, uploading them on
-// their first draw and again when the version moves. id is the raster's
+// rgbaTexels are img's pixels.
+func rgbaTexels(img *image.RGBA) texels {
+	return texels{pix: img.Pix, stride: img.Stride, rect: img.Rect, format: stillTexels.format}
+}
+
+// retainedTexels are a retained canvas's pixels as frame drew them.
+func retainedTexels(frame render.RetainedFrame) texels {
+	pix, stride, area := frame.Pixels()
+	return texels{pix: pix, stride: stride, rect: image.Rect(area.X, area.Y, area.X+area.W, area.Y+area.H), format: surfaceFormat}
+}
+
+// offset is where the pixel at (x, y) starts in pix.
+func (t texels) offset(x, y int) int { return (y-t.rect.Min.Y)*t.stride + (x-t.rect.Min.X)*4 }
+
+// key is the key of t's pixels, of raster identity id.
+func (t texels) key(id render.ImageID) imageKey {
+	if id != 0 {
+		return imageKey{id: id, rect: t.rect}
+	}
+	return imageKey{pix: &t.pix[t.offset(t.rect.Min.X, t.rect.Min.Y)], stride: t.stride, rect: t.rect}
+}
+
+// imageTexture is t's pixels at version on the GPU, uploading them on
+// their first draw and again when the version moves, then only dirty
+// when the texture holds version dirtySince. id is the raster's
 // identity, zero for one identified by its pixels' address. A texture
 // this frame already drew at another version cannot change under that
 // draw, so the image then has none.
-func (f *frame) imageTexture(img *image.RGBA, id render.ImageID, version, dirtySince uint64, dirty image.Rectangle) (*surface, bool) {
-	b := img.Rect
-	if b.Empty() || len(img.Pix) == 0 {
+func (f *frame) imageTexture(t texels, id render.ImageID, version, dirtySince uint64, dirty image.Rectangle) (*surface, bool) {
+	b := t.rect
+	if b.Empty() || len(t.pix) == 0 {
 		return nil, false
 	}
 	ims := &f.d.images
-	key := imageKeyOf(img, id)
-	if t, ok := ims.byImage[key]; ok {
-		if t.readyAfter > f.d.completed {
+	key := t.key(id)
+	if tex, ok := ims.byImage[key]; ok {
+		if tex.readyAfter > f.d.completed {
 			f.d.incomplete = true
 			return nil, true
 		}
-		if t.version != version {
-			if t.used == ims.frames {
+		if tex.version != version {
+			if tex.used == ims.frames {
 				return nil, false
 			}
 			area := b
-			if t.version == dirtySince && dirty.In(b) && !dirty.Empty() {
+			if tex.version == dirtySince && dirty.In(b) && !dirty.Empty() {
 				area = dirty
 			}
-			t.version = version
-			f.stageImage(t.s, img, area)
+			tex.version = version
+			f.stageImage(tex.s, t, area)
 		}
-		t.used = ims.frames
-		return t.s, true
+		tex.used = ims.frames
+		return tex.s, true
 	}
 	if version == 0 && id != 0 && b.Dx()*b.Dy()*4 >= stillWorkerBytes {
 		f.d.incomplete = true
-		f.d.startStillUpload(key, img)
+		f.d.startStillUpload(key, t)
 		return nil, true
 	}
 	if ims.limit == 0 {
@@ -98,7 +123,7 @@ func (f *frame) imageTexture(img *image.RGBA, id render.ImageID, version, dirtyS
 	if len(ims.byImage) >= ims.limit {
 		f.d.evictLRU()
 	}
-	s, err := f.d.newImageSurface(b.Dx(), b.Dy())
+	s, err := f.d.newSampledSurface(b.Dx(), b.Dy(), t.format)
 	if err == nil {
 		err = s.ready()
 	}
@@ -110,12 +135,12 @@ func (f *frame) imageTexture(img *image.RGBA, id render.ImageID, version, dirtyS
 		ims.byImage = map[imageKey]*imageTexture{}
 	}
 	ims.byImage[key] = &imageTexture{s: s, version: version, used: ims.frames}
-	f.stageImage(s, img, b)
+	f.stageImage(s, t, b)
 	return s, true
 }
 
-// stageImage uploads the pixels of area, within img's rect, into its texture s.
-func (f *frame) stageImage(s *surface, img *image.RGBA, area image.Rectangle) {
+// stageImage uploads the pixels of area, within t's rect, into its texture s.
+func (f *frame) stageImage(s *surface, t texels, area image.Rectangle) {
 	f.stats.textureUploads++
 	n := area.Dx() * area.Dy() * 4
 	f.stats.imageBytes += n
@@ -123,15 +148,16 @@ func (f *frame) stageImage(s *surface, img *image.RGBA, area image.Rectangle) {
 	if out == nil {
 		return
 	}
-	f.uploads = append(f.uploads, upload{dst: s, region: area.Sub(img.Rect.Min), offset: off, rowLength: area.Dx()})
-	copyRows(out, img, area)
+	f.uploads = append(f.uploads, upload{dst: s, region: area.Sub(t.rect.Min), offset: off, rowLength: area.Dx()})
+	copyRows(out, t, area)
 }
 
-func copyRows(out []byte, img *image.RGBA, area image.Rectangle) {
+// copyRows packs the rows of area, within t's rect, into out.
+func copyRows(out []byte, t texels, area image.Rectangle) {
 	row := area.Dx() * 4
 	for y := area.Min.Y; y < area.Max.Y; y++ {
-		at := img.PixOffset(area.Min.X, y)
-		copy(out[(y-area.Min.Y)*row:], img.Pix[at:at+row])
+		at := t.offset(area.Min.X, y)
+		copy(out[(y-area.Min.Y)*row:], t.pix[at:at+row])
 	}
 }
 

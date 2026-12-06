@@ -1189,6 +1189,36 @@ func fixtureFont(t *testing.T, path string) *render.Typeface {
 	return tf
 }
 
+// A retained canvas draws from its texture as the CPU blits it, faded,
+// clipped and at a fractional scale, before and after a draw changes
+// part of it.
+func TestRenderRetainedCanvas(t *testing.T) {
+	d := openDevice(t)
+	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
+		w, h := 160*sc[0]/sc[1], 100*sc[0]/sc[1]
+		src := render.NewRetainedCanvas(90*sc[0]/sc[1], 60*sc[0]/sc[1], sc[0], sc[1])
+		src.Draw(render.Rect{W: 90, H: 60}, func(cv *render.Canvas) {
+			cv.RoundedRect(render.Rect{X: 4, Y: 4, W: 80, H: 50}, 8, render.RGBA(30, 90, 200, 200))
+		})
+		parity(t, d, w, h, sc[0], sc[1], 3, func(cv *render.Canvas, frame int) {
+			if frame == 2 {
+				src.Draw(render.Rect{X: 20, Y: 10, W: 30, H: 20}, func(cv *render.Canvas) {
+					cv.FillRect(render.Rect{X: 20, Y: 10, W: 30, H: 20}, render.RGB(240, 200, 20))
+				})
+			}
+			cv.Clear(cv.Rect(), render.RGB(16, 18, 24))
+			at := cv.MapRect(render.Rect{X: 6, Y: 6})
+			cv.DrawRetained(src, at.X, at.Y)
+			prev := cv.PushAlpha(0.5)
+			clip := cv.PushClip(render.Rect{X: 70, Y: 40, W: 60, H: 40})
+			at = cv.MapRect(render.Rect{X: 60, Y: 30})
+			cv.DrawRetained(src, at.X, at.Y)
+			cv.PopClip(clip)
+			cv.PopAlpha(prev)
+		})
+	}
+}
+
 // Black-and-white bitmap strikes draw from the mask atlas as the CPU
 // tints them, at the strike's size and scaled, faded and clipped.
 func TestRenderBlackAndWhiteStrikes(t *testing.T) {

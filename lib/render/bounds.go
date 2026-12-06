@@ -9,8 +9,8 @@ func (c *Canvas) bounds(o *opArgs) Rect {
 	switch o.kind {
 	case opClear, opFill:
 		return o.r
-	case opCanvas:
-		return Rect{X: o.i[0], Y: o.i[1], W: o.cv.w, H: o.cv.h}
+	case opRetained:
+		return Rect{X: o.i[0], Y: o.i[1], W: o.retained.cv.w, H: o.retained.cv.h}
 	case opLayerAt:
 		return Rect{X: o.i[0], Y: o.i[1], W: o.layer.cv.w, H: o.layer.cv.h}
 	case opRoundedRect, opImageCover, opImageRect, opGrain, opBorder, opRRect, opGradient, opGradientTiles, opImageTiles:

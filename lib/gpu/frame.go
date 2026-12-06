@@ -912,8 +912,19 @@ func (f *frame) FillRectDevice(s render.State, r render.Rect, col render.Color) 
 	f.drawOn(s, nil, pipeOver, p)
 }
 
-func (f *frame) DrawCanvasDevice(s render.State, src *render.Canvas, x, y int) {
-	f.sprite(s, "DrawCanvasDevice", func(cv *render.Canvas) { cv.DrawCanvasDevice(src, x, y) })
+func (f *frame) DrawRetained(s render.State, src render.RetainedFrame, x, y int) {
+	if f.err != nil {
+		return
+	}
+	d := src.Dirty
+	tex, ok := f.imageTexture(retainedTexels(src), src.ID, src.Version, src.DirtySince, image.Rect(d.X, d.Y, d.X+d.W, d.Y+d.H))
+	if !ok {
+		f.sprite(s, "DrawRetained", func(cv *render.Canvas) { cv.DrawCanvasDevice(src.Canvas(), x, y) })
+		return
+	}
+	p := shaded(kindTexture, s, flagOpaqueStores)
+	p.quad, p.inner = quadOf(s.Bounds), [4]float32{float32(x), float32(y)}
+	f.drawImageTex(s, texRef{s: tex}, p)
 }
 
 func (f *frame) DrawLayerAt(s render.State, src *render.Layer, x, y int) {
@@ -1018,10 +1029,10 @@ func (f *frame) texture(img image.Image) (texRef, bool) {
 			at, ok := f.stillSlot(v)
 			return texRef{s: f.d.stills.page, at: at}, ok
 		}
-		s, ok := f.imageTexture(v.RGBA, v.ID, 0, 0, image.Rectangle{})
+		s, ok := f.imageTexture(rgbaTexels(v.RGBA), v.ID, 0, 0, image.Rectangle{})
 		return texRef{s: s}, ok
 	case render.VersionedImage:
-		s, ok := f.imageTexture(v.RGBA, v.ID, v.Version, v.DirtySince, v.Dirty)
+		s, ok := f.imageTexture(rgbaTexels(v.RGBA), v.ID, v.Version, v.DirtySince, v.Dirty)
 		return texRef{s: s}, ok
 	}
 	return texRef{}, false

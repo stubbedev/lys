@@ -334,11 +334,42 @@ func TestAStillPastTheAtlasCapGetsItsOwnTexture(t *testing.T) {
 	if st := renderIcons(t, d, tg, big); st.MemoryAllocations == 0 || st.TextureUploads != 1 {
 		t.Errorf("a %d-pixel still allocated %d times with %d uploads, want its own texture", atlasStillMax+1, st.MemoryAllocations, st.TextureUploads)
 	}
-	if _, ok := d.images.byImage[imageKeyOf(big[0].Image(), big[0].Still().ID)]; !ok {
+	if _, ok := d.images.byImage[rgbaTexels(big[0].Image()).key(big[0].Still().ID)]; !ok {
 		t.Error("the big still has no texture of its own")
 	}
 	if len(d.stills.slots) != 1 {
 		t.Errorf("the atlas holds %d stills, want only the small icon", len(d.stills.slots))
+	}
+}
+
+// A retained canvas draws from a texture it keeps: the first frame
+// uploads it whole, a frame of the unchanged canvas uploads nothing, and
+// one after a draw uploads only the draw's rect; none rasterizes a
+// sprite.
+func TestARetainedCanvasUploadsOnlyItsDamage(t *testing.T) {
+	d := openDevice(t)
+	tg := newTarget(t, d, 200, 120)
+	src := render.NewRetainedCanvas(120, 80, 1, 1)
+	src.Draw(src.Rect(), func(cv *render.Canvas) { cv.FillRect(cv.Rect(), render.RGB(30, 90, 200)) })
+	dirty := render.Rect{X: 10, Y: 12, W: 14, H: 9}
+	var stats []FrameStats
+	for frame := range 3 {
+		if frame == 2 {
+			src.Draw(dirty, func(cv *render.Canvas) { cv.FillRect(cv.Rect(), render.RGB(240, 200, 20)) })
+		}
+		rec := render.NewRecorder(200, 120, 1, 1)
+		rec.Clear(rec.Rect(), render.RGB(16, 16, 16))
+		rec.DrawRetained(src, 30, 20)
+		if err := d.Render(rec.Recording(), tg); err != nil {
+			t.Fatal(err)
+		}
+		rec.Recording().End()
+		stats = append(stats, d.LastFrameStats())
+	}
+	for i, want := range []struct{ uploads, bytes int }{{1, 120 * 80 * 4}, {0, 0}, {1, dirty.W * dirty.H * 4}} {
+		if st := stats[i]; st.SpritePixels != 0 || st.TextureUploads != want.uploads || st.ImageBytes != want.bytes {
+			t.Errorf("frame %d rasterized %d sprite pixels and uploaded %d textures of %d bytes, want none, %d and %d", i, st.SpritePixels, st.TextureUploads, st.ImageBytes, want.uploads, want.bytes)
+		}
 	}
 }
 
