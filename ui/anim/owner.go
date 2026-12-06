@@ -24,7 +24,8 @@ type Launch struct {
 	start     func(c *Clock) (cancel func())
 	started   atomic.Bool
 	cancelled atomic.Bool
-	stop      atomic.Pointer[func()]
+	stopped   atomic.Bool
+	stop      func()
 }
 
 // Start runs the animation on c. A second Start, or one after the
@@ -33,10 +34,10 @@ func (l *Launch) Start(c *Clock) {
 	if l.cancelled.Load() || !l.started.CompareAndSwap(false, true) {
 		return
 	}
-	stop := l.start(c)
-	l.stop.Store(&stop)
+	l.stop = l.start(c)
+	l.stopped.Store(true)
 	if l.cancelled.Load() {
-		stop()
+		l.stop()
 	}
 }
 
@@ -46,9 +47,16 @@ func (l *Launch) Cancelled() bool { return l.cancelled.Load() }
 
 func (l *Launch) cancel() {
 	l.cancelled.Store(true)
-	if stop := l.stop.Load(); stop != nil {
-		(*stop)()
+	if l.stopped.Load() {
+		l.stop()
 	}
+}
+
+func (l *Launch) rewind() {
+	l.started.Store(false)
+	l.cancelled.Store(false)
+	l.stopped.Store(false)
+	l.stop = nil
 }
 
 func schedule(o Owner, start func(c *Clock) (cancel func())) Cancel {

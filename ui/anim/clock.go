@@ -61,6 +61,18 @@ type driver struct {
 	dead atomic.Bool
 }
 
+type alarm struct {
+	at   time.Time
+	ring func()
+	gen  uint64
+	set  bool
+}
+
+type ringing struct {
+	a   *alarm
+	gen uint64
+}
+
 type firing struct {
 	fn    func(float64)
 	eased float64
@@ -80,6 +92,8 @@ type Clock struct {
 	drivers  []*driver
 	running  []*driver
 	firings  []firing
+	alarms   []*alarm
+	rings    []ringing
 	lastTick time.Time
 	launched time.Time
 	stopped  bool
@@ -94,7 +108,40 @@ func (c *Clock) Stop() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.active, c.drivers = nil, nil
+	for _, a := range c.alarms {
+		a.set = false
+		a.gen++
+	}
+	c.alarms = nil
 	c.stopped = true
+}
+
+func (c *Clock) setAlarm(a *alarm, at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stopped {
+		return
+	}
+	a.at = at
+	a.gen++
+	c.launched = animclock.Now()
+	if !a.set {
+		a.set = true
+		c.alarms = append(c.alarms, a)
+	}
+}
+
+func (c *Clock) clearAlarm(a *alarm) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	a.gen++
+	if !a.set {
+		return
+	}
+	a.set = false
+	if i := slices.Index(c.alarms, a); i >= 0 {
+		c.alarms = slices.Delete(c.alarms, i, i+1)
+	}
 }
 
 func (c *Clock) launch(pieces []piece) (cancel func()) {
@@ -130,6 +177,9 @@ func (c *Clock) drive(fn func(now time.Time) bool) (cancel func()) {
 func (c *Clock) Active() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if len(c.alarms) > 0 {
+		return true
+	}
 	for _, d := range c.drivers {
 		if !d.dead.Load() {
 			return true
@@ -183,6 +233,15 @@ func (c *Clock) nextDeadline(now time.Time, pace Pace) (time.Time, bool) {
 		if !d.dead.Load() {
 			next, found = frame, true
 			break
+		}
+	}
+	for _, a := range c.alarms {
+		at := a.at
+		if pace != PaceTimer && at.Before(frame) {
+			at = frame
+		}
+		if !found || at.Before(next) {
+			next, found = at, true
 		}
 	}
 	for _, s := range c.active {
@@ -243,6 +302,19 @@ func (c *Clock) Tick(now time.Time) bool {
 	}
 	clear(c.active[len(keep):])
 	c.active = keep
+	rings := c.rings
+	c.rings = nil
+	set := c.alarms[:0]
+	for _, a := range c.alarms {
+		if now.Before(a.at) {
+			set = append(set, a)
+			continue
+		}
+		a.set = false
+		rings = append(rings, ringing{a: a, gen: a.gen})
+	}
+	clear(c.alarms[len(set):])
+	c.alarms = set
 	c.lastTick = now
 	stepped := append(c.running[:0], c.drivers...)
 	c.running = nil
@@ -256,6 +328,13 @@ func (c *Clock) Tick(now time.Time) bool {
 		ran = true
 	}
 	clear(due)
+	for _, r := range rings {
+		if c.rang(r) {
+			r.a.ring()
+			ran = true
+		}
+	}
+	clear(rings)
 	for _, d := range stepped {
 		if d.dead.Load() {
 			continue
@@ -267,8 +346,14 @@ func (c *Clock) Tick(now time.Time) bool {
 	}
 	clear(stepped)
 	c.mu.Lock()
-	c.firings, c.running = due[:0], stepped[:0]
+	c.firings, c.running, c.rings = due[:0], stepped[:0], rings[:0]
 	c.drivers = slices.DeleteFunc(c.drivers, func(d *driver) bool { return d.dead.Load() })
 	c.mu.Unlock()
 	return ran
+}
+
+func (c *Clock) rang(r ringing) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return r.a.gen == r.gen
 }

@@ -177,7 +177,10 @@ func (n *node) ScheduleAnimation(l *anim.Launch) {
 		t.pending.Add(1)
 	}
 	st := n.rareState()
-	st.awaiting = append(slices.DeleteFunc(st.awaiting, (*anim.Launch).Cancelled), l)
+	st.awaiting = slices.DeleteFunc(st.awaiting, (*anim.Launch).Cancelled)
+	if !slices.Contains(st.awaiting, l) {
+		st.awaiting = append(st.awaiting, l)
+	}
 }
 
 // AttachAnimations starts what widgets launched while no hosted tree held

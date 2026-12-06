@@ -2,9 +2,12 @@ package widget
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
+
+	"github.com/stubbedev/lys/ui/anim"
 )
 
 func TestAWheelTickIntoAScrollAllocatesNothing(t *testing.T) {
@@ -25,5 +28,27 @@ func TestASearchKeystrokeLaunchesNothing(t *testing.T) {
 	hostSearch(t, s)
 	if allocs := testing.AllocsPerRun(100, s.fireChanged); allocs != 0 {
 		t.Errorf("a keystroke's search settle allocates %v times, want 0", allocs)
+	}
+}
+
+func TestATimerRestartedWhileUnhostedWaitsAsOneLaunch(t *testing.T) {
+	c := pinAnimClock(t)
+	w := newStub(10, 10)
+	fired := 0
+	var tm anim.Timer
+	tm.Bind(w, func() { fired++ })
+	for range 5 {
+		tm.Restart(time.Second)
+		tm.Stop()
+	}
+	tm.Restart(time.Second)
+	if n := len(nodeOf(w).rare.awaiting); n != 1 {
+		t.Errorf("an unhosted widget holds %d launches of one timer, want 1", n)
+	}
+	c.host(t, w)
+	AttachAnimations(&c.clock)
+	c.drive()
+	if fired != 1 {
+		t.Errorf("the timer fired %d times once hosted, want 1", fired)
 	}
 }

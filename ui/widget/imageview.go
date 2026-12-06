@@ -159,6 +159,7 @@ type imageViewPinch struct {
 // nil img shows nothing.
 func NewImageView(img image.Image, o exif.Orientation) *ImageView {
 	v := &ImageView{budget: DefaultImageViewBudget}
+	v.play.bind(v)
 	v.SetElement("imageview")
 	v.SetImage(img, o)
 	return v
@@ -218,7 +219,7 @@ func (v *ImageView) show(img, standIn image.Image, size image.Point, o exif.Orie
 	v.key = memKey()
 	v.fit, v.zoom, v.cx, v.cy = true, 0, 0, 0
 	v.grab, v.pinch = imageViewGrab{}, imageViewPinch{}
-	v.play.restart(v, animationOf(img), &v.gen)
+	v.play.restart(v)
 	v.InvalidateLayout()
 }
 
@@ -437,7 +438,9 @@ func (v *ImageView) Arrange(r render.Rect) {
 	v.syncPlayback()
 }
 
-func (v *ImageView) syncPlayback() { v.play.sync(v, animationOf(v.src), &v.gen) }
+func (v *ImageView) syncPlayback() { v.play.sync(v) }
+
+func (v *ImageView) animation() *render.Animation { return animationOf(v.src) }
 
 func (v *ImageView) resumeSeen() { v.syncPlayback() }
 

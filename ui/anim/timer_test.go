@@ -65,8 +65,8 @@ func TestTimerRestartMovesTheDeadlineAndLaunchesNothing(t *testing.T) {
 		t.Errorf("a restart allocated %v times, want 0", allocs)
 	}
 	last := r.now
-	if wakes := r.settle(); wakes != 2 {
-		t.Errorf("a moved deadline woke the clock %d times, want 2: the old deadline and the new", wakes)
+	if wakes := r.settle(); wakes != 1 {
+		t.Errorf("a moved deadline woke the clock %d times, want 1: at the new deadline alone", wakes)
 	}
 	if len(r.fired) != 1 || r.fired[0] != last.Add(time.Second) {
 		t.Errorf("fired at %v, want once a second after the last restart %v", r.fired, last.Add(time.Second))
@@ -115,4 +115,87 @@ func TestTimerRestartBeforeBindPanics(t *testing.T) {
 	}()
 	var tm Timer
 	tm.Restart(time.Second)
+}
+
+func TestATimerRearmedFromItsCallbackAllocatesNothing(t *testing.T) {
+	r := newTimerRig(t)
+	fires := 0
+	r.timer.Bind(&r.clock, func() {
+		fires++
+		r.timer.Restart(100 * time.Millisecond)
+	})
+	r.timer.Restart(100 * time.Millisecond)
+	r.wake()
+	allocs := testing.AllocsPerRun(100, func() {
+		if !r.wake() {
+			t.Fatal("the rearmed timer left the clock idle")
+		}
+	})
+	if allocs != 0 {
+		t.Errorf("a fired timer rearming allocated %v times per period, want 0", allocs)
+	}
+	if fires < 100 {
+		t.Errorf("fired %d times, want once per period", fires)
+	}
+}
+
+func TestATimerStoppedAndRestartedFiresOnceAtTheNewDeadline(t *testing.T) {
+	r := newTimerRig(t)
+	start := r.now
+	r.timer.Restart(100 * time.Millisecond)
+	r.timer.Stop()
+	r.timer.Restart(300 * time.Millisecond)
+	allocs := testing.AllocsPerRun(100, func() {
+		r.timer.Stop()
+		r.timer.Restart(300 * time.Millisecond)
+	})
+	if allocs != 0 {
+		t.Errorf("a stop and restart allocated %v times, want 0", allocs)
+	}
+	if wakes := r.settle(); wakes != 1 || len(r.fired) != 1 || r.fired[0] != start.Add(300*time.Millisecond) {
+		t.Errorf("woke %d times and fired at %v, want once at %v", wakes, r.fired, start.Add(300*time.Millisecond))
+	}
+}
+
+func TestATimerStoppedByAnotherInTheSameTickDoesNotFire(t *testing.T) {
+	r := newTimerRig(t)
+	var other Timer
+	otherFired := false
+	other.Bind(&r.clock, func() { otherFired = true })
+	r.timer.Bind(&r.clock, func() { other.Stop() })
+	r.timer.Restart(100 * time.Millisecond)
+	other.Restart(100 * time.Millisecond)
+	r.settle()
+	if otherFired {
+		t.Error("a timer stopped by a callback of the same tick fired")
+	}
+	if other.Pending() {
+		t.Error("a stopped timer is still pending")
+	}
+}
+
+func TestATimerOnAStoppedClockNeverFires(t *testing.T) {
+	r := newTimerRig(t)
+	r.timer.Restart(100 * time.Millisecond)
+	r.clock.Stop()
+	r.timer.Restart(50 * time.Millisecond)
+	if r.settle() != 0 || len(r.fired) != 0 {
+		t.Errorf("a timer on a stopped clock fired %v", r.fired)
+	}
+}
+
+func TestATimerWaitsForItsOwnersClock(t *testing.T) {
+	r := newTimerRig(t)
+	o := &heldOwner{}
+	r.timer.Bind(o, func() { r.fired = append(r.fired, r.now) })
+	r.timer.Restart(100 * time.Millisecond)
+	r.timer.Stop()
+	r.timer.Restart(200 * time.Millisecond)
+	start := r.now
+	for _, l := range o.held {
+		l.Start(&r.clock)
+	}
+	if wakes := r.settle(); wakes != 1 || len(r.fired) != 1 || r.fired[0] != start.Add(200*time.Millisecond) {
+		t.Errorf("woke %d times and fired at %v, want once at %v", wakes, r.fired, start.Add(200*time.Millisecond))
+	}
 }

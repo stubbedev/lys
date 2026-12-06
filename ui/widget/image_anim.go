@@ -10,69 +10,70 @@ import (
 
 // imagePlayback steps an animated source (a GIF or APNG decoded to a
 // render.Animation) on the animation clock: each frame holds for its
-// delay - a scheduled deadline, no goroutine or timer - and repaints
-// only its widget's rect. It plays only while the widget is arranged on
-// screen, stops after the animation's loop count on its last frame,
-// and under reduced motion shows the first frame still. Image and
-// ImageView both step their animations through it.
+// delay on one anim.Timer, which parks the clock until it is due and
+// allocates nothing per frame, and repaints only its widget's rect. It
+// plays only while the widget is on screen, stops after the
+// animation's loop count on its last frame, and under reduced motion
+// shows the first frame still. Image and ImageView both step their
+// animations through it, binding it once at construction.
 type imagePlayback struct {
-	frame  int
-	plays  int
-	cancel anim.Cancel
+	frame int
+	plays int
+	next  anim.Timer
 }
 
-func (p *imagePlayback) restart(w Widget, a *render.Animation, gen *uint64) {
-	p.stop()
+type animatedImage interface {
+	Widget
+	animation() *render.Animation
+}
+
+func (p *imagePlayback) bind(w animatedImage) {
+	p.next.Bind(nodeOf(w), func() { p.advance(w) })
+}
+
+func (p *imagePlayback) restart(w animatedImage) {
+	p.next.Stop()
 	p.frame, p.plays = 0, 0
-	p.sync(w, a, gen)
+	p.sync(w)
 }
 
-func (p *imagePlayback) stop() {
-	if p.cancel != nil {
-		p.cancel()
-		p.cancel = nil
-	}
-}
+func (p *imagePlayback) stop() { p.next.Stop() }
 
-// sync schedules the next frame of a while w shows it; gen is w's
-// source generation, which a new source moves on, so a frame scheduled
-// for the old one does nothing.
-func (p *imagePlayback) sync(w Widget, a *render.Animation, gen *uint64) {
-	done := a != nil && a.Loops > 0 && p.plays >= a.Loops
-	if a == nil || anim.Instant() || done {
-		p.stop()
+// sync holds the shown frame for its delay while w shows its animation,
+// and stops otherwise.
+func (p *imagePlayback) sync(w animatedImage) {
+	a := w.animation()
+	if a == nil || anim.Instant() || a.Loops > 0 && p.plays >= a.Loops {
+		p.next.Stop()
 		return
 	}
 	if !onScreen(w) {
-		p.stop()
+		p.next.Stop()
 		nodeOf(w).parkUnseen()
 		return
 	}
-	if p.cancel != nil {
+	if !p.next.Pending() {
+		p.next.Restart(a.Frames[p.frame].Delay)
+	}
+}
+
+func (p *imagePlayback) advance(w animatedImage) {
+	if !onScreen(w) {
+		nodeOf(w).parkUnseen()
 		return
 	}
-	want := *gen
-	p.cancel = anim.Play(nodeOf(w), anim.Delay(a.Frames[p.frame].Delay), anim.Animate(0, func(float64) {
-		p.cancel = nil
-		if *gen != want {
+	a := w.animation()
+	next := p.frame + 1
+	if next == len(a.Frames) {
+		p.plays++
+		if a.Loops > 0 && p.plays >= a.Loops {
 			return
 		}
-		if !onScreen(w) {
-			nodeOf(w).parkUnseen()
-			return
-		}
-		next := p.frame + 1
-		if next == len(a.Frames) {
-			p.plays++
-			if a.Loops > 0 && p.plays >= a.Loops {
-				return
-			}
-			next = 0
-		}
-		p.frame = next
-		nodeOf(w).Invalidate()
-		p.sync(w, a, gen)
-	}))
+		next = 0
+	}
+	p.frame = next
+	nodeOf(w).Invalidate()
+	p.sync(w)
 }
 
 func frameOf(img image.Image, i int) (image.Image, int) {
@@ -109,10 +110,10 @@ func (im *Image) Arrange(r render.Rect) {
 }
 
 // restartPlayback rewinds for a new source.
-func (im *Image) restartPlayback() { im.play.restart(im, im.animation(), &im.gen) }
+func (im *Image) restartPlayback() { im.play.restart(im) }
 
 // syncPlayback schedules the next frame when the image should be
 // playing, and stops it otherwise.
-func (im *Image) syncPlayback() { im.play.sync(im, im.animation(), &im.gen) }
+func (im *Image) syncPlayback() { im.play.sync(im) }
 
 func (im *Image) resumeSeen() { im.syncPlayback() }

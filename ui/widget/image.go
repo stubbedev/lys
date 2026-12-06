@@ -160,7 +160,7 @@ type Image struct {
 // (render.NewImageID), so a GPU renderer updates its texture in place.
 // A nil img paints nothing.
 func NewImage(img image.Image) *Image {
-	im := &Image{}
+	im := newImage()
 	im.setSource(imageSource{kind: imageRaster, img: img, key: memKey()})
 	return im
 }
@@ -169,22 +169,32 @@ func NewImage(img image.Image) *Image {
 // jpeg, gif) on a goroutine at its first paint and draws it scaled by
 // the widget's policy.
 func NewFileImage(path string) *Image {
-	return &Image{src: imageSource{kind: imageFile, path: path}}
+	im := newImage()
+	im.src = imageSource{kind: imageFile, path: path}
+	return im
 }
 
 // NewURLImage returns an image widget that fetches an image over
 // http(s) on a goroutine at its first paint and draws it scaled by the
 // widget's policy.
 func NewURLImage(url string) *Image {
-	return &Image{src: imageSource{kind: imageURL, url: url}}
+	im := newImage()
+	im.src = imageSource{kind: imageURL, url: url}
+	return im
 }
 
 // NewBytesImage returns an image widget around encoded image bytes
 // (png, jpeg, gif), decoded synchronously from the cache when possible.
 // name only labels decode errors.
 func NewBytesImage(data []byte, name string) *Image {
-	im := &Image{}
+	im := newImage()
 	im.setSource(imageSource{kind: imageBytes, data: data, name: name, key: hashKey(data)})
+	return im
+}
+
+func newImage() *Image {
+	im := &Image{}
+	im.play.bind(im)
 	return im
 }
 
