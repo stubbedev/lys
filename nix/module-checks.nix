@@ -66,6 +66,49 @@
     lysDisplayManager = stateful "lys-login";
     greetd = stateful "greetd";
     nothing = (nixos every).config;
+    desktop = extra:
+      (inputs.nixpkgs.lib.nixosSystem {
+        modules = [
+          self.nixosModules.lys
+          {
+            nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
+            system.stateVersion = lib.trivial.release;
+            boot.loader.grub.enable = false;
+            fileSystems."/" = {
+              device = "/dev/vda";
+              fsType = "ext4";
+            };
+            programs.lys.enable = true;
+          }
+          extra
+        ];
+      }).config;
+    desktopHome = extra: (home [self.homeModules.lys {programs.lys.enable = true;} extra]).config;
+    nixosParts = config: {
+      inherit (config.programs.lys-wm) enable;
+      shell = config.programs.lys-shell.enable;
+      settings = config.programs.lys-settings.enable;
+      greeter = config.programs.lys-login.greeter.enable;
+      lock = config.programs.lys-login.lock.enable;
+      files = config.programs.lys-files.enable;
+      power = config.services.lys-power.enable;
+      secrets = config.services.lys-secrets.enable;
+      splash = config.boot.lys-splash.enable;
+    };
+    homeParts = config: {
+      wm = config.programs.lys-wm.enable;
+      shell = config.programs.lys-shell.enable;
+      polkit = config.services.lys-polkit.enable;
+      files = config.programs.lys-files.enable && config.programs.lys-files.defaultApplication;
+      viewer = config.programs.lys-viewer.enable && config.programs.lys-viewer.defaultApplication;
+    };
+    off = parts: lib.attrNames (lib.filterAttrs (_: on: !on) parts);
+    on = parts: lib.attrNames (lib.filterAttrs (_: on: on) parts);
+    instantiates = drv: lib.hasSuffix ".drv" (builtins.unsafeDiscardStringContext drv.drvPath);
+    failed = config: map (a: a.message) (builtins.filter (a: !a.assertion) config.assertions);
+    whole = desktop {};
+    wholeHome = desktopHome {};
+    withoutSplash = desktop {boot.lys-splash.enable = false;};
   in {
     checks.lys-modules-twice = pkgs.runCommand "lys-modules-twice" {} ''
       ${declaredOnce "NixOS" (nixos (twice (lib.attrValues self.nixosModules)))}
@@ -108,6 +151,22 @@
         (( checked >= 3 )) || { echo "only $checked StateDirectory= lines in the lys units; the check reads the wrong place" >&2; exit 1; }
         touch $out
       ''
+    );
+
+    checks.lys-modules-desktop = pkgs.runCommand "lys-modules-desktop" {} (
+      expect "NixOS: the desktop leaves off ${toString (off (nixosParts whole))}" (off (nixosParts whole) == [])
+      + expect "NixOS: the desktop fails its assertions: ${toString (failed whole)}" (failed whole == [])
+      + expect "NixOS: the greeter is not shown in the session's lys-wm" (whole.programs.lys-login.greeter.compositorPackage == whole.programs.lys-wm.package)
+      + expect "NixOS: the desktop has no accounts service" (whole.systemd.services ? lys-users)
+      + expect "NixOS: turning the splash off turned off ${toString (lib.remove "splash" (off (nixosParts withoutSplash)))}" (off (nixosParts withoutSplash) == ["splash"])
+      + expect "NixOS: without the desktop, ${toString (on (nixosParts (desktop {programs.lys.enable = lib.mkForce false;})))} is on" (on (nixosParts (desktop {programs.lys.enable = lib.mkForce false;})) == [])
+      + expect "home-manager: the desktop leaves off ${toString (off (homeParts wholeHome))}" (off (homeParts wholeHome) == [])
+      + expect "home-manager: the desktop fails its assertions: ${toString (failed wholeHome)}" (failed wholeHome == [])
+      + expect "home-manager: lys-shell does not bind to the lys-wm session" (wholeHome.programs.lys-shell.systemd.target == "lys-wm-session.target")
+      + expect "home-manager: without the desktop, ${toString (on (homeParts (desktopHome {programs.lys.enable = lib.mkForce false;})))} is on" (on (homeParts (desktopHome {programs.lys.enable = lib.mkForce false;})) == [])
+      + expect "NixOS: the desktop's system does not evaluate" (instantiates whole.system.build.toplevel)
+      + expect "home-manager: the desktop's activation does not evaluate" (instantiates wholeHome.home.activationPackage)
+      + "touch $out\n"
     );
   };
 }

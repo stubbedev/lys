@@ -5,9 +5,12 @@ The repository is one flake, `github:stubbedev/lys`. It provides:
 | Output | What it is |
 | --- | --- |
 | `packages.<system>.lys-<app>` | Each app: `lys-shell`, `lys-wm`, `lys-login`, `lys-settings`, `lys-polkit`, `lys-power`, `lys-secrets`, `lys-splash` |
-| `nixosModules.lys-<app>` | NixOS modules for lys-shell, lys-wm, lys-login, lys-settings, lys-power, lys-secrets and lys-splash |
+| `nixosModules.lys-<app>` | NixOS modules for lys-shell, lys-wm, lys-login, lys-settings, lys-files, lys-power, lys-secrets and lys-splash |
 | `homeModules.lys-<app>` | home-manager modules for lys-shell, lys-wm, lys-login, lys-settings, lys-polkit, lys-secrets, lys-viewer and lys-files |
+| `nixosModules.lys`, `homeModules.lys` | The whole desktop, below |
 | `overlays.default` | Adds every lys package to `pkgs` |
+
+Every module can be imported any number of times, from any number of files.
 
 ## The whole desktop
 
@@ -22,47 +25,52 @@ The repository is one flake, `github:stubbedev/lys`. It provides:
     nixosConfigurations.host = nixpkgs.lib.nixosSystem {
       modules = [
         ./configuration.nix
-        lys.nixosModules.lys-wm
-        lys.nixosModules.lys-shell
-        lys.nixosModules.lys-login
-        lys.nixosModules.lys-power
-        lys.nixosModules.lys-secrets
-        lys.nixosModules.lys-splash
+        lys.nixosModules.lys
         home-manager.nixosModules.home-manager
-        ({config, ...}: {
-          programs.lys-wm.enable = true;
-          programs.lys-shell.enable = true;
-          programs.lys-login = {
-            greeter.enable = true;
-            greeter.compositorPackage = config.programs.lys-wm.package;
-            lock.enable = true;
-          };
-          services.lys-power.enable = true;
-          services.lys-secrets.enable = true;
-          boot.lys-splash.enable = true;
+        {
+          programs.lys.enable = true;
 
           home-manager.users.alice = {
-            imports = [lys.homeModules.lys-polkit];
-            services.lys-polkit.enable = true;
+            imports = [lys.homeModules.lys];
+            programs.lys.enable = true;
           };
-        })
+        }
       ];
     };
   };
 }
 ```
 
-This gives:
+On NixOS, `programs.lys.enable` gives:
 
 - lys-wm with its session, portal routing and login limits;
-- lys-shell with lys-settings, as the portal backend for every interface;
-- lys-login as `display-manager.service`, and the lock screen's PAM service;
+- lys-shell with lys-settings and its accounts service, as the portal backend for every interface;
+- lys-login as `display-manager.service`, showing the greeter in the session's lys-wm, and the lock screen's PAM service;
+- lys-files with its udev rule for phones and cameras;
 - lys-power managing the battery's charge limit and the power profile;
 - lys-secrets as the Secret Service, unlocked when you log in;
-- lys-splash in the systemd initrd;
-- lys-polkit as the polkit agent of alice's session.
+- lys-splash in the systemd initrd, with a silent console.
 
-Leave out any module you do not want. Each app's page has its options:
+In home-manager, it gives lys-wm with its session as `wayland.systemd.target`,
+lys-shell bound to it, lys-polkit as the session's polkit agent, and
+lys-viewer and lys-files as the [default applications](#default-applications).
+
+Each part is set with `mkDefault`, so the app's own option turns it off:
+`boot.lys-splash.enable = false;` keeps everything else.
+
+### A root erased at boot
+
+`programs.lys.persistence` lists the directories the enabled lys services
+keep state in under `/var/lib`, each with its owner and mode, in the shape the
+[impermanence](https://github.com/nix-community/impermanence) module takes:
+
+```nix
+{config, ...}: {
+  environment.persistence."/persist".directories = config.programs.lys.persistence;
+}
+```
+
+Each app's page has its options:
 
 | App | Module | Options |
 | --- | --- | --- |
