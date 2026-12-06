@@ -2818,6 +2818,7 @@
     "testImports": [
       "desktop/thumbnail/thumbnailtest",
       "lib/logtest",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
     ],
