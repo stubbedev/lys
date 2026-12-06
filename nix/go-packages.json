@@ -11762,7 +11762,6 @@
   },
   "shell/service/privacy": {
     "imports": [
-      "desktop/desktopentry",
       "desktop/feed",
       "desktop/fswatch",
       "desktop/service/pulse"

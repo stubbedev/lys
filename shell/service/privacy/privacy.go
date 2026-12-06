@@ -18,7 +18,6 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/desktop/service/pulse"
@@ -72,9 +71,9 @@ type CameraUser struct {
 
 // ScanCameras lists the processes of uid under procRoot (/proc) with
 // one of devices open, by reading their file descriptor links, each
-// named by its desktop entry in appDirs; the processes it may not read
-// are someone else's and are skipped.
-func ScanCameras(procRoot string, uid int, devices, appDirs []string) ([]CameraUser, error) {
+// named by describe from the name it was started under; the processes
+// it may not read are someone else's and are skipped.
+func ScanCameras(procRoot string, uid int, devices []string, describe func(appID string) (name, icon string)) ([]CameraUser, error) {
 	if len(devices) == 0 {
 		return nil, nil
 	}
@@ -104,7 +103,7 @@ func ScanCameras(procRoot string, uid int, devices, appDirs []string) ([]CameraU
 		if !ok {
 			continue
 		}
-		name, _ := desktopentry.Describe(func(id string) (desktopentry.App, bool) { return desktopentry.FindApp(appDirs, id) }, binary)
+		name, _ := describe(binary)
 		out = append(out, CameraUser{PID: pid, Name: name, Device: device})
 	}
 	slices.SortFunc(out, func(a, b CameraUser) int { return cmp.Compare(a.PID, b.PID) })
@@ -170,7 +169,7 @@ func videoDevices(devDir string) ([]string, error) {
 // /proc once.
 type Cameras struct {
 	devDir, procRoot string
-	appDirs          []string
+	describe         func(appID string) (name, icon string)
 	uid              int
 	dir, nodes       *fswatch.Watcher
 	changes          feed.Tick
@@ -190,9 +189,8 @@ const nodeEvents = unix.IN_OPEN | unix.IN_CLOSE_WRITE | unix.IN_CLOSE_NOWRITE
 const dirEvents = unix.IN_CREATE | unix.IN_DELETE
 
 // WatchCameras starts following the cameras of devDir (/dev) held by
-// uid's processes under procRoot (/proc), named by their desktop entries
-// in appDirs.
-func WatchCameras(devDir, procRoot string, uid int, appDirs []string) (*Cameras, error) {
+// uid's processes under procRoot (/proc), named by describe.
+func WatchCameras(devDir, procRoot string, uid int, describe func(appID string) (name, icon string)) (*Cameras, error) {
 	dir, err := fswatch.New(dirEvents, false)
 	if err != nil {
 		return nil, fmt.Errorf("privacy: watching %s: %w", devDir, err)
@@ -201,7 +199,7 @@ func WatchCameras(devDir, procRoot string, uid int, appDirs []string) (*Cameras,
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("privacy: watching the camera nodes: %w", err), dir.Close())
 	}
-	c := &Cameras{devDir: devDir, procRoot: procRoot, appDirs: appDirs, uid: uid, dir: dir, nodes: nodes, done: make(chan struct{})}
+	c := &Cameras{devDir: devDir, procRoot: procRoot, describe: describe, uid: uid, dir: dir, nodes: nodes, done: make(chan struct{})}
 	if err := dir.Add(devDir); err != nil {
 		return nil, errors.Join(fmt.Errorf("privacy: watching %s: %w", devDir, err), c.Close())
 	}
@@ -248,7 +246,7 @@ func (c *Cameras) rescan() error {
 		c.watched = append(c.watched, d)
 		c.mu.Unlock()
 	}
-	users, err := ScanCameras(c.procRoot, c.uid, devices, c.appDirs)
+	users, err := ScanCameras(c.procRoot, c.uid, devices, c.describe)
 	if err != nil {
 		return err
 	}
