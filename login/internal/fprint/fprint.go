@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/login/fprintd"
@@ -73,7 +74,7 @@ func Verify(ctx context.Context, conn *dbus.Conn, user string, onResult func(Res
 	statuses := make(chan verifyStatus)
 	watching, stopWatching := context.WithCancel(context.WithoutCancel(ctx))
 	w, err := dbusx.WatchSignals(watching, conn, dbusx.FromOwner(fprintd.BusName),
-		dbusx.Logged(fmt.Sprintf("fprint: a status of %s", dev)),
+		logutil.Logged(fmt.Sprintf("fprint: a status of %s", dev)),
 		dbusx.On(verifyStatusSignal, dev, func(s verifyStatus, _ dbus.Sequence) error {
 			select {
 			case statuses <- s:

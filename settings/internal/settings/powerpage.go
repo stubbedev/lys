@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/power/charge"
@@ -127,7 +128,7 @@ func (c *systemPower) changes(ctx context.Context) (<-chan struct{}, error) {
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("follow lys-power's power mode: %w", err), stopBattery())
 	}
-	policy := chargestate.Follow(c.conn, dbusx.Logged("settings: follow the charge policy"))
+	policy := chargestate.Follow(c.conn, logutil.Logged("settings: follow the charge policy"))
 	policyTicks, unsubscribe := policy.Subscribe()
 	go func() {
 		<-ctx.Done()

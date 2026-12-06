@@ -4,7 +4,7 @@ import (
 	"context"
 	"log"
 
-	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
@@ -15,7 +15,7 @@ func startSleepReports(system, session *dbus.Conn) func() {
 	if system == nil || session == nil {
 		return func() {}
 	}
-	monitor := sleepreport.Follow(system, dbusx.Logged("sleep report"))
+	monitor := sleepreport.Follow(system, logutil.Logged("sleep report"))
 	life, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {

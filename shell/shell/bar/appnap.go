@@ -12,8 +12,8 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/pulse"
-	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/power/nap"
@@ -89,7 +89,7 @@ func runAppNap(ctx context.Context, d appNapDeps) error {
 	}
 	n := appnap.NewNapper(appnap.NewSystemd(d.session, nap.NewClient(d.system), sysDir))
 	ticks := mergeTicks(ctx, windows.Ticks(), audio, inhibits, supply, d.reloads)
-	appnap.Run(ctx, n, src, ticks, dbusx.Logged("app nap"))
+	appnap.Run(ctx, n, src, ticks, logutil.Logged("app nap"))
 	return nil
 }
 

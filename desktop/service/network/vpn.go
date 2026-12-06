@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/userdb"
@@ -153,7 +154,7 @@ func newVPNService(ctx context.Context, n nm, settings *Settings, agent *Agent, 
 		case <-ctx.Done():
 		}
 	}
-	failed := dbusx.Logged("network: VPNs")
+	failed := logutil.Logged("network: VPNs")
 	nmWatch, err := dbusx.WatchSignals(ctx, n.conn, dbusx.FromOwner(networkmanager.BusName), failed, s.nmRoutes(ctx, post, restart)...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("network: watch VPNs: %w", err)

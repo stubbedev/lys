@@ -11,8 +11,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/lyswm"
-	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/power/energy"
@@ -51,7 +51,7 @@ func startAppEnergy(ctx *ModuleContext, system, session *dbus.Conn) func() {
 	if system == nil {
 		return func() {}
 	}
-	monitor := appenergy.Follow(system, dbusx.Logged("energy"))
+	monitor := appenergy.Follow(system, logutil.Logged("energy"))
 	ctx.AppEnergy = appEnergy{Monitor: monitor, session: session, uid: intconv.Must[uint32](os.Getuid())}
 	return func() {
 		if err := monitor.Close(); err != nil {
@@ -174,6 +174,6 @@ func (s *energySection) follow(life context.Context) {
 	if src == nil {
 		return
 	}
-	s.ctx.Go(func() { src.Watch(life, dbusx.Logged("energy")) })
+	s.ctx.Go(func() { src.Watch(life, logutil.Logged("energy")) })
 	followTicks(life, src.Subscribe, func() { s.ctx.Invoke(s.apply) })
 }

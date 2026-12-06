@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -67,7 +68,7 @@ func Follow(conn *dbus.Conn, describe Describe) (*Apps, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &Apps{conn: conn, describe: describe, proc: procRoot, cancel: cancel}
 	watch, err := dbusx.WatchSignals(ctx, conn, dbusx.FromOwner(BusName),
-		dbusx.Logged("background apps"),
+		logutil.Logged("background apps"),
 		dbusx.OnOthers(dbusx.PropertiesInterface, Path, func(sig *dbus.Signal) error {
 			a.refresh(ctx)
 			return sig.CloseFDs()

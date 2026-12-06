@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -80,7 +81,7 @@ func Follow(conn *dbus.Conn) (*Shares, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Shares{conn: conn, cancel: cancel}
 	watch, err := dbusx.WatchSignals(ctx, conn, dbusx.FromOwner(BusName),
-		dbusx.Logged("screen shares"),
+		logutil.Logged("screen shares"),
 		dbusx.On(Changed, Path, func(struct{}, dbus.Sequence) error {
 			s.refresh(ctx)
 			return nil

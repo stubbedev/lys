@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -581,7 +582,7 @@ func (w *Wifi) watchJoin(ctx context.Context, progress func(DeviceState), join f
 	defer cancel()
 	transitions := make(chan deviceTransition, 32)
 	watch, err := dbusx.WatchSignals(ctx, w.nm.conn, dbusx.FromOwner(networkmanager.BusName),
-		dbusx.Logged("network"),
+		logutil.Logged("network"),
 		dbusx.On(deviceStateChanged, w.Device, func(change deviceTransition, _ dbus.Sequence) error {
 			select {
 			case transitions <- change:

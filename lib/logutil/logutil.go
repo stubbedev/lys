@@ -23,12 +23,19 @@
 // Error — terminal conditions only: the compositor raised a fatal
 // protocol error against this client.
 //
+// # Programs
+//
+// Logged is for the programs themselves, not library code: it hands a
+// program's error sink, such as a D-Bus watch's failed, to the standard
+// logger the program set up.
+//
 // The lysdebug build-tag trace facility (package debug) is a
 // different concern — compile-out traces, not runtime logging — and
 // stays independent of this package.
 package logutil
 
 import (
+	"log"
 	"log/slog"
 	"sync"
 )
@@ -66,4 +73,10 @@ func L() *slog.Logger {
 		return discard()
 	}
 	return logger
+}
+
+// Logged logs each error it is told of to the standard logger, under
+// what.
+func Logged(what string) func(error) {
+	return func(err error) { log.Printf("%s: %v", what, err) }
 }

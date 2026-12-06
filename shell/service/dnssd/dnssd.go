@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -105,7 +106,7 @@ func (c *Client) Browse(ctx context.Context, types []string, found func(Service)
 	server := c.conn.Object(BusName, serverPath)
 	created := make(chan struct{})
 	watch, err := dbusx.WatchSignals(context.WithoutCancel(ctx), c.conn, dbusx.FromOwner(BusName),
-		dbusx.Logged("dnssd"),
+		logutil.Logged("dnssd"),
 		b.routes(created, server, found, removed)...)
 	if err != nil {
 		return nil, fmt.Errorf("dnssd: watching browsers: %w", err)

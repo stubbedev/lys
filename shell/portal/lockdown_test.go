@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -37,7 +38,7 @@ func TestALockdownReadOfTheOlderValueIsAnsweredBeforeItsChangeIsAnnounced(t *tes
 	cfg := config.Load(t.TempDir(), config.DiscardDiagnostics)
 	bus := dbustest.Start(t)
 	server := bus.Conn(t)
-	changes := dbusx.OrderPropertyChanges(server, dbusx.Logged("lockdown"))
+	changes := dbusx.OrderPropertyChanges(server, logutil.Logged("lockdown"))
 	l := lockdown{cfg}
 	exported := l.iface()
 	held := dbusxtest.Hold(exported.Properties[cameraLockdown])

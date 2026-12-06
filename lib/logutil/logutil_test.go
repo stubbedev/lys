@@ -2,6 +2,8 @@ package logutil
 
 import (
 	"bytes"
+	"errors"
+	"log"
 	"log/slog"
 	"strings"
 	"sync"
@@ -77,4 +79,24 @@ func TestConcurrentSetAndLog(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+func TestLoggedWritesToTheStandardLoggerNotTheLibraryLogger(t *testing.T) {
+	var std, library lockedBuffer
+	flags, out := log.Flags(), log.Writer()
+	t.Cleanup(func() {
+		log.SetFlags(flags)
+		log.SetOutput(out)
+		Set(nil)
+	})
+	log.SetFlags(0)
+	log.SetOutput(&std)
+	Set(slog.New(slog.NewTextHandler(&library, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	Logged("charge")(errors.New("announce the state: bus gone"))
+	if got, want := std.String(), "charge: announce the state: bus gone\n"; got != want {
+		t.Errorf("standard logger got %q, want %q", got, want)
+	}
+	if got := library.String(); got != "" {
+		t.Errorf("library logger got %q, want nothing: Logged is the program's sink", got)
+	}
 }

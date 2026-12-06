@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -100,7 +101,7 @@ func (d *Daemon) service() dbusx.Service {
 }
 
 func (d *Daemon) serve(conn *dbus.Conn, s dbusx.Service) (func(), error) {
-	changes := dbusx.OrderPropertyChanges(conn, dbusx.Logged("nightlight"))
+	changes := dbusx.OrderPropertyChanges(conn, logutil.Logged("nightlight"))
 	release, err := dbusx.Serve(conn, s)
 	if err != nil {
 		return nil, err

@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -198,7 +199,7 @@ func lysShellService(svc *Service) dbusx.Service {
 }
 
 func serveLysShell(conn *dbus.Conn, svc *Service, s dbusx.Service) (func(), error) {
-	changes := dbusx.OrderPropertyChanges(conn, dbusx.Logged("notifications"))
+	changes := dbusx.OrderPropertyChanges(conn, logutil.Logged("notifications"))
 	events, stop := svc.Subscribe()
 	release, err := dbusx.Serve(conn, s)
 	if err != nil {

@@ -2,8 +2,8 @@ package dbusx
 
 import (
 	"context"
-	"log"
 
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -17,7 +17,7 @@ import (
 func Ticks(ctx context.Context, conn *dbus.Conn, from Sender, what string, routes func(tick func()) []Route) (ticks <-chan struct{}, stop func() error, err error) {
 	feed := make(chan struct{}, 1)
 	watch, err := WatchSignals(ctx, conn, from,
-		Logged(what),
+		logutil.Logged(what),
 		routes(func() {
 			select {
 			case feed <- struct{}{}:
@@ -32,9 +32,4 @@ func Ticks(ctx context.Context, conn *dbus.Conn, from Sender, what string, route
 		close(feed)
 	}()
 	return feed, watch.Stop, nil
-}
-
-// Logged logs each error it is told of under what.
-func Logged(what string) func(error) {
-	return func(err error) { log.Printf("%s: %v", what, err) }
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -78,7 +79,7 @@ func (s sysService) ticks(ctx context.Context, what string) (<-chan struct{}, er
 		}
 	}
 	w, err := dbusx.WatchSignals(ctx, s.conn, dbusx.FromOwner(s.name),
-		dbusx.Logged("settings: follow "+what),
+		logutil.Logged("settings: follow "+what),
 		dbusx.On(dbusx.PropertiesChanged, s.path, func(changed dbusx.ChangedProperties, _ dbus.Sequence) error {
 			if changed.Interface == s.iface {
 				tick()

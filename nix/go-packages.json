@@ -1382,6 +1382,7 @@
     "imports": [
       "desktop/feed",
       "lib/dbusx",
+      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -1603,6 +1604,7 @@
       "desktop/service/network/secrets",
       "lib/dbusx",
       "lib/logind",
+      "lib/logutil",
       "lib/networkmanager",
       "lib/third_party/godbus",
       "lib/userdb"
@@ -3596,6 +3598,7 @@
   },
   "lib/dbusx": {
     "imports": [
+      "lib/logutil",
       "lib/third_party/godbus",
       "lib/third_party/godbus/introspect"
     ],
@@ -3603,7 +3606,6 @@
       "context",
       "errors",
       "fmt",
-      "log",
       "maps",
       "os",
       "reflect",
@@ -4530,6 +4532,7 @@
   },
   "lib/logutil": {
     "external": [
+      "log",
       "log/slog",
       "sync"
     ],
@@ -4538,6 +4541,7 @@
     ],
     "testExternal": [
       "bytes",
+      "errors",
       "strings",
       "testing"
     ]
@@ -7331,6 +7335,7 @@
     "imports": [
       "lib/dbusx",
       "lib/logind",
+      "lib/logutil",
       "lib/third_party/godbus",
       "login/fprintd"
     ],
@@ -7860,6 +7865,7 @@
     "imports": [
       "lib/dbusx",
       "lib/intconv",
+      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -7903,6 +7909,7 @@
   "power/autobrightness": {
     "imports": [
       "lib/dbusx",
+      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -7926,6 +7933,7 @@
     "imports": [
       "lib/busauth",
       "lib/dbusx",
+      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -8019,6 +8027,7 @@
     "imports": [
       "lib/dbusx",
       "lib/intconv",
+      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -8707,6 +8716,7 @@
     "imports": [
       "lib/busauth",
       "lib/dbusx",
+      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -8736,6 +8746,7 @@
     "imports": [
       "lib/busauth",
       "lib/dbusx",
+      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -8760,6 +8771,7 @@
   "power/sleep": {
     "imports": [
       "lib/dbusx",
+      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -9076,6 +9088,7 @@
     "imports": [
       "lib/atomicfile",
       "lib/dbusx",
+      "lib/logutil",
       "lib/third_party/godbus",
       "secrets/control",
       "secrets/internal/keyring",
@@ -9255,6 +9268,7 @@
   "secrets/vault": {
     "imports": [
       "lib/dbusx",
+      "lib/logutil",
       "lib/third_party/godbus",
       "lib/vaultserver"
     ],
@@ -9572,6 +9586,7 @@
       "lib/icons",
       "lib/intconv",
       "lib/logind",
+      "lib/logutil",
       "lib/pam",
       "lib/pulse/native",
       "lib/render",
@@ -10652,6 +10667,7 @@
       "lib/gpu",
       "lib/intconv",
       "lib/logind",
+      "lib/logutil",
       "lib/pipewire",
       "lib/portaldialogs",
       "lib/portalsettings",
@@ -10862,6 +10878,7 @@
       "desktop/desktopentry",
       "desktop/feed",
       "lib/dbusx",
+      "lib/logutil",
       "lib/third_party/godbus",
       "lib/xdg"
     ],
@@ -11055,6 +11072,7 @@
   "shell/service/dnssd": {
     "imports": [
       "lib/dbusx",
+      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -11172,6 +11190,7 @@
       "desktop/service/idleinhibit/inhibitduration",
       "lib/dbusx",
       "lib/intconv",
+      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -11648,6 +11667,7 @@
       "desktop/tzdb",
       "lib/atomicfile",
       "lib/dbusx",
+      "lib/logutil",
       "lib/memfd",
       "lib/third_party/godbus",
       "lib/third_party/gomath",
@@ -11701,6 +11721,7 @@
       "lib/fdnotify",
       "lib/fileuri",
       "lib/intconv",
+      "lib/logutil",
       "lib/third_party/godbus",
       "lib/xdg",
       "shell/internal/clock"
@@ -11899,6 +11920,7 @@
     "imports": [
       "desktop/feed",
       "lib/dbusx",
+      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -11966,6 +11988,7 @@
   "shell/service/shellipc": {
     "imports": [
       "lib/dbusx",
+      "lib/logutil",
       "lib/third_party/godbus",
       "lib/third_party/godbus/introspect"
     ],
@@ -12017,6 +12040,7 @@
       "desktop/feed",
       "lib/dbusx",
       "lib/intconv",
+      "lib/logutil",
       "lib/third_party/godbus",
       "lib/third_party/godbus/prop"
     ],
@@ -12153,6 +12177,7 @@
     "imports": [
       "desktop/i18n",
       "lib/dbusx",
+      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -12331,6 +12356,7 @@
       "lib/glibclocale",
       "lib/intconv",
       "lib/logind",
+      "lib/logutil",
       "lib/networkmanager",
       "lib/portaldialogs",
       "lib/render",

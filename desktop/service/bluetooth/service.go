@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/desktop/feed"
@@ -146,7 +147,7 @@ func New(ctx context.Context, conn *dbus.Conn, role AgentRole) (*Service, error)
 func (s *Service) follow(ctx context.Context) error {
 	loaded := make(chan struct{})
 	watch, err := dbusx.WatchSignals(context.Background(), s.conn, dbusx.FromOwner(BusName),
-		dbusx.Logged("bluetooth"),
+		logutil.Logged("bluetooth"),
 		s.routes(loaded)...)
 	if err != nil {
 		return fmt.Errorf("bluetooth: watch BlueZ: %w", err)

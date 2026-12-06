@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -154,7 +155,7 @@ type Watcher struct {
 // malformed one is logged and skipped.
 func (c *Client) Watch(ctx context.Context, w Watcher) error {
 	watch, err := dbusx.WatchSignals(ctx, c.conn, dbusx.FromOwner(ServiceName),
-		dbusx.Logged("vault: skip a signal"),
+		logutil.Logged("vault: skip a signal"),
 		dbusx.On(changed, ServicePath, func(raw wireStatus, _ dbus.Sequence) error {
 			st, err := fromWire(raw)
 			if err != nil {

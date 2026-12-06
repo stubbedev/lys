@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/busauth"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -102,7 +103,7 @@ func Serve(conn *dbus.Conn, h Handler, initial State) (*Server, func(), error) {
 }
 
 func newServer(conn *dbus.Conn, initial State) *Server {
-	return &Server{changes: dbusx.OrderPropertyChanges(conn, dbusx.Logged(ServiceName)), state: toWire(initial)}
+	return &Server{changes: dbusx.OrderPropertyChanges(conn, logutil.Logged(ServiceName)), state: toWire(initial)}
 }
 
 func (s *Server) service(conn *dbus.Conn, h Handler) dbusx.Service {

@@ -25,6 +25,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/secrets/control"
@@ -859,7 +860,7 @@ func (s *Service) lockCollectionLocked(c *collection) {
 func (s *Service) watchLeavers() error {
 	watching, cancel := context.WithCancel(context.Background())
 	w, err := dbusx.WatchSignals(watching, s.conn, dbusx.FromBus(),
-		dbusx.Logged("secrets: watch bus clients"),
+		logutil.Logged("secrets: watch bus clients"),
 		dbusx.OnNameLost(s.closeSessionsOfLeaver))
 	if err != nil {
 		cancel()

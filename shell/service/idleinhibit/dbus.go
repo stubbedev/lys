@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -29,7 +30,7 @@ func NewDaemon(state *State) *Daemon { return &Daemon{state: state} }
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
 	d.conn = conn
 	departed, err := dbusx.WatchSignals(context.Background(), conn, dbusx.FromBus(),
-		dbusx.Logged("idle inhibit"),
+		logutil.Logged("idle inhibit"),
 		dbusx.OnNameLost(func(name string, _ dbus.Sequence) error {
 			d.state.ReleaseOwner(name)
 			return nil

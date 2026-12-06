@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -34,7 +35,7 @@ func Serve(conn *dbus.Conn, initial State, resume func(context.Context) error) (
 }
 
 func newServer(conn *dbus.Conn, initial State, resume func(context.Context) error) *Server {
-	return &Server{changes: dbusx.OrderPropertyChanges(conn, dbusx.Logged(ServiceName)), resume: resume, state: initial, room: RoomUnknown}
+	return &Server{changes: dbusx.OrderPropertyChanges(conn, logutil.Logged(ServiceName)), resume: resume, state: initial, room: RoomUnknown}
 }
 
 func (s *Server) service() dbusx.Service {

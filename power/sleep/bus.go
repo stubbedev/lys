@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -29,7 +30,7 @@ func Serve(conn *dbus.Conn, reports []Report) (*Server, func(), error) {
 }
 
 func newServer(conn *dbus.Conn, reports []Report) *Server {
-	return &Server{changes: dbusx.OrderPropertyChanges(conn, dbusx.Logged(ServiceName)), reports: toWires(reports)}
+	return &Server{changes: dbusx.OrderPropertyChanges(conn, logutil.Logged(ServiceName)), reports: toWires(reports)}
 }
 
 func (s *Server) service() dbusx.Service {

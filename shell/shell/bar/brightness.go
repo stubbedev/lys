@@ -10,7 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
-	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -51,7 +51,7 @@ func startAutoBrightness(ctx *ModuleContext, conn *dbus.Conn, keyboard *kbdlight
 	if conn == nil {
 		return func() {}
 	}
-	auto, err := brightness.FollowAuto(conn, dbusx.Logged("brightness"))
+	auto, err := brightness.FollowAuto(conn, logutil.Logged("brightness"))
 	if err != nil {
 		log.Printf("brightness: %v", err)
 		return func() {}

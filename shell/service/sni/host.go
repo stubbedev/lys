@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -109,7 +110,7 @@ func (h *Host) Synced() <-chan struct{} { return h.synced }
 // the roles: when no watcher is running, this process becomes the
 // watcher and hosts against itself.
 func NewHostOn(conn *dbus.Conn, store *Store) (*Host, error) {
-	return newHost(conn, store, answerTimeout, dbusx.Logged("sni"))
+	return newHost(conn, store, answerTimeout, logutil.Logged("sni"))
 }
 
 func newHost(conn *dbus.Conn, store *Store, timeout time.Duration, failed func(error)) (*Host, error) {
@@ -215,7 +216,7 @@ func (h *Host) registerHost() error {
 // the host asks who that is.
 func (h *Host) subscribe() error {
 	names, err := dbusx.WatchSignals(context.Background(), h.conn, dbusx.FromBus(),
-		dbusx.Logged("sni"),
+		logutil.Logged("sni"),
 		dbusx.OnNameLost(func(name string, announced dbus.Sequence) error {
 			select {
 			case h.vanished <- nameLoss{name: name, announced: announced}:

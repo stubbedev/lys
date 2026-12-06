@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -319,7 +320,7 @@ func service(state *State, hooks Hooks) dbusx.Service {
 }
 
 func serve(conn *dbus.Conn, state *State, s dbusx.Service) (func(), error) {
-	changes := dbusx.OrderPropertyChanges(conn, dbusx.Logged("shell ipc"))
+	changes := dbusx.OrderPropertyChanges(conn, logutil.Logged("shell ipc"))
 	release, err := dbusx.Serve(conn, s)
 	if err != nil {
 		return nil, err
