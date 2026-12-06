@@ -165,6 +165,34 @@ func TestCommitTimingHoldsAnUpdateUntilItsTime(t *testing.T) {
 	t.Logf("presented %v after its target", after.at-target)
 }
 
+func TestTheHarnessSettlesOnlyOnceNoCommitWaits(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small)
+	pc := pace(t, h)
+	w := pc.window(t)
+	quiesce(t, h, pc.c, w)
+	h.Hold()
+	timer, err := pc.timing.GetTimer(w.Surface)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := h.Now() + 100*time.Millisecond
+	timed := pc.update(t, w.Surface, pc.c.Buffer(w.Size, 0, testclient.Fill(0, 0xff, 0)), func() error { return timer.SetTimestamp(timestamp(target)) })
+	pc.c.Sync()
+	h.Do(func(b *headless.Backend, c *compositor.Compositor) error {
+		if settled(b, c) {
+			t.Error("the harness settled while the compositor held a commit for its time")
+		}
+		return nil
+	})
+	h.AdvanceTo(target)
+	h.stepHeldTo(settled)
+	pc.c.DispatchUntil("the timed update answered", answered(timed))
+	if !slices.Equal(timed.log, []string{"presented"}) {
+		t.Fatalf("the timed update was %v once the harness settled, want presented", timed.log)
+	}
+}
+
 func TestPacingProtocolErrors(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {

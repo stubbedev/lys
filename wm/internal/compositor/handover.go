@@ -75,6 +75,10 @@ func (c *Compositor) Resume() error {
 	return c.scheduleAll()
 }
 
+func (c *Compositor) CommitWaiting() bool {
+	return c.surfaces.Busy() != ""
+}
+
 func (c *Compositor) Busy() string {
 	if why := c.surfaces.Busy(); why != "" {
 		return why

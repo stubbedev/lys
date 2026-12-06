@@ -67,12 +67,30 @@ func newCostScene(t *testing.T, start gpuStarter) *costScene {
 	bar.Stop()
 	s.wall = s.c.Window(costWallTitle, quadrants)
 	s.c.DispatchUntil("the wall to map", s.wall.Mapped)
-	s.wall.Stop()
 	s.pointer(t, image.Pt(100, 100))
-	settle(t, s.h)
+	quiesce(t, s.h, s.c, s.wall)
 	s.h.Hold()
 	s.frames(costSettle)
+	t.Cleanup(func() {
+		if t.Failed() {
+			s.logWindows(t)
+		}
+	})
 	return s
+}
+
+func (s *costScene) logWindows(t *testing.T) {
+	t.Helper()
+	s.h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
+		snap := c.Snapshot()
+		for _, o := range snap.Outputs {
+			t.Logf("output %s shows workspace %d", o.Name, o.Workspace)
+		}
+		for _, w := range snap.Windows {
+			t.Logf("window %q on workspace %d at %v, focused %v", w.Title, w.Workspace, w.Rect, w.Focused)
+		}
+		return nil
+	})
 }
 
 // frames draws n refreshes of the held clock.
@@ -108,6 +126,13 @@ func (s *costScene) measure(t *testing.T, name string, act func()) costRun {
 	if err != nil {
 		t.Fatalf("read the frame trace of %s: %v", name, err)
 	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			for _, fr := range frames {
+				t.Logf("%s: %s %v frame at %v, animating %v, repaint %d px, carried %d px, draws %d", name, fr.Output, fr.Kind, fr.Start, fr.Animating, fr.Cost.RepaintPx, fr.Cost.CarriedPx, fr.Cost.Draws)
+			}
+		}
+	})
 	run := costRun{name: name}
 	for _, fr := range frames {
 		if fr.Kind == frametrace.Composited {
