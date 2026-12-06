@@ -54,7 +54,7 @@ func upright(t *testing.T, buf *soft.Buffer, tr render.Transform) *soft.Buffer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.DrawTexture(tex, render.FRect{W: float64(size.X), H: float64(size.Y)}, image.Rectangle{Max: logical}, tr.Invert(), 1, render.Mask{})
+	p.DrawTexture(tex, render.FRect{W: float64(size.X), H: float64(size.Y)}.Source(), image.Rectangle{Max: logical}, tr.Invert(), 1, render.Mask{})
 	if err := p.End(); err != nil {
 		t.Fatal(err)
 	}

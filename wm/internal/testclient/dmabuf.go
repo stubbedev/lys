@@ -196,7 +196,7 @@ func readBack(r *vulkan.Renderer, b gpu.DMABUF) (pix []byte, err error) {
 	if err != nil {
 		return nil, err
 	}
-	p.DrawTexture(tex, render.FRect{W: float64(b.Size.X), H: float64(b.Size.Y)}, all, render.Normal, 1, render.Mask{})
+	p.DrawTexture(tex, render.FRect{W: float64(b.Size.X), H: float64(b.Size.Y)}.Source(), all, render.Normal, 1, render.Mask{})
 	if err := p.End(); err != nil {
 		return nil, err
 	}

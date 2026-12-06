@@ -1,8 +1,9 @@
 // glassBackdrop is the backdrop at px, bent through the bezel inside box
 // as render.RefractPlan.At bends it: along the edge's normal, by amount
 // at the edge falling off quadratically to none invBezel's reciprocal
-// inside it. perPixel is one target pixel in texture coordinates.
-vec4 glassBackdrop(sampler2D tex, vec2 uv, vec2 px, vec2 perPixel, vec4 box, float radius, float invBezel, float amount) {
+// inside it, sampled within reach. perPixel is one target pixel in texture
+// coordinates.
+vec4 glassBackdrop(sampler2D tex, vec2 uv, vec4 reach, vec2 px, vec2 perPixel, vec4 box, float radius, float invBezel, float amount) {
     if (amount > 0.0) {
         float d = roundRectDistance(px, box, radius);
         float k = 1.0 + d * invBezel;
@@ -16,7 +17,7 @@ vec4 glassBackdrop(sampler2D tex, vec2 uv, vec2 px, vec2 perPixel, vec4 box, flo
             }
         }
     }
-    return SAMPLE(tex, uv);
+    return SAMPLE(tex, clamp(uv, reach.xy, reach.zw));
 }
 
 // glassAdjust is Glass.Adjust: saturate(), brightness() and contrast()

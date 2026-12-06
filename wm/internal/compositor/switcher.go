@@ -308,7 +308,7 @@ func (c *Compositor) drawSwitcher(pass *frame, o *output.Output, shown []*surfac
 		}
 		drawn := t.target.Size()
 		pass.ops = append(pass.ops, drawOp{
-			tex: t.target.Texture(), src: render.FRect{W: float64(drawn.X), H: float64(drawn.Y)}, dst: dst, alpha: 1, version: t.version,
+			tex: t.target.Texture(), src: render.FRect{W: float64(drawn.X), H: float64(drawn.Y)}.Source(), dst: dst, alpha: 1, version: t.version,
 			mask: render.Mask{Keep: render.RoundRect{Rect: dst, Radius: radius}}, depicts: t.w.top.Surface(),
 		})
 	}

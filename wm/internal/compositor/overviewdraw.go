@@ -227,7 +227,7 @@ func (c *Compositor) drawOverviewStrip(pass *frame, o *output.Output, v *overvie
 		}
 		drawn := t.target.Size()
 		pass.ops = append(pass.ops, drawOp{
-			tex: t.target.Texture(), src: render.FRect{W: float64(drawn.X), H: float64(drawn.Y)}, dst: dst, alpha: in, version: t.version,
+			tex: t.target.Texture(), src: render.FRect{W: float64(drawn.X), H: float64(drawn.Y)}.Source(), dst: dst, alpha: in, version: t.version,
 			mask: render.Mask{Keep: render.RoundRect{Rect: dst, Radius: radius}},
 		})
 		c.drawOverviewRim(pass, o, dst, radius, in)
@@ -474,7 +474,7 @@ func (c *Compositor) drawOverviewLabel(pass *frame, o *output.Output, text strin
 	x = min(max(x, 0), screen.X-w)
 	dst := image.Rect(x, y, x+w, y+h)
 	size := tex.Size()
-	pass.ops = append(pass.ops, drawOp{tex: tex, src: render.FRect{W: float64(size.X), H: float64(size.Y)}, dst: dst, alpha: in, mask: render.Mask{Keep: render.RoundRect{Rect: dst, Radius: float32(h) / 2}}})
+	pass.ops = append(pass.ops, drawOp{tex: tex, src: render.FRect{W: float64(size.X), H: float64(size.Y)}.Source(), dst: dst, alpha: in, mask: render.Mask{Keep: render.RoundRect{Rect: dst, Radius: float32(h) / 2}}})
 	return nil
 }
 

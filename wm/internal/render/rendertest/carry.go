@@ -19,8 +19,8 @@ func slideScene(tx Textures, shift int, changed bool) func(render.Pass) {
 		wall := image.Rect(6, 4, 70, 44).Add(at)
 		p.FillRect(wall, render.Color(0xff306090), render.Mask{Keep: render.RoundRect{Rect: wall, Radius: 7}})
 		p.FillRect(image.Rect(10, 30, 50, 42).Add(at), render.Color(0x80402000), render.Mask{})
-		p.DrawTexture(tx.ARGB, render.FRect{W: 7, H: 5}, image.Rect(12, 8, 33, 23).Add(at), render.Normal, 1, render.Mask{})
-		p.DrawTexture(tx.XRGB, render.FRect{W: 7, H: 5}, image.Rect(40, 8, 47, 13).Add(at), render.Rotate90, 0.5, render.Mask{})
+		p.DrawTexture(tx.ARGB, render.FRect{W: 7, H: 5}.Source(), image.Rect(12, 8, 33, 23).Add(at), render.Normal, 1, render.Mask{})
+		p.DrawTexture(tx.XRGB, render.FRect{W: 7, H: 5}.Source(), image.Rect(40, 8, 47, 13).Add(at), render.Rotate90, 0.5, render.Mask{})
 		if changed {
 			p.FillRect(image.Rect(30, 20, 44, 34), render.Color(0xff00c000), render.Mask{})
 		}

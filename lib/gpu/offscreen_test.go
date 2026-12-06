@@ -36,8 +36,8 @@ func TestAnOffscreenTargetIsSampledByALaterPass(t *testing.T) {
 		})
 		runPass(t, d, dst, []image.Rectangle{{Max: dst.Size()}}, func(p *Pass) {
 			p.Clear(render.Color(0xff000000))
-			p.DrawTexture(tx, FRect{W: 4, H: 2}, image.Rect(0, 0, 4, 2), TransformNormal, 1, Mask{})
-			p.DrawTexture(tx, FRect{W: 4, H: 2}, image.Rect(4, 0, 8, 2), TransformNormal, 0.5, Mask{})
+			p.DrawTexture(tx, FRect{W: 4, H: 2}.Source(), image.Rect(0, 0, 4, 2), TransformNormal, 1, Mask{})
+			p.DrawTexture(tx, FRect{W: 4, H: 2}.Source(), image.Rect(4, 0, 8, 2), TransformNormal, 0.5, Mask{})
 		})
 	}
 	check := func(left, right color.RGBA) {
@@ -58,7 +58,7 @@ func TestAnOffscreenTargetIsSampledByALaterPass(t *testing.T) {
 	draw(color.RGBA{200, 200, 0, 255}, color.RGBA{0, 100, 100, 255})
 	check(color.RGBA{200, 200, 0, 255}, color.RGBA{0, 100, 100, 255})
 	runPass(t, d, src, []image.Rectangle{{Max: src.Size()}}, func(p *Pass) {
-		p.DrawTexture(red, FRect{W: 1, H: 1}, image.Rect(0, 0, 4, 2), TransformNormal, 1, Mask{})
+		p.DrawTexture(red, FRect{W: 1, H: 1}.Source(), image.Rect(0, 0, 4, 2), TransformNormal, 1, Mask{})
 	})
 	if err := tx.Update(image.Rect(0, 0, 1, 1), 4, make([]byte, 4)); err == nil {
 		t.Error("a target's texture took an upload")
@@ -67,7 +67,7 @@ func TestAnOffscreenTargetIsSampledByALaterPass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.DrawTexture(tx, FRect{W: 4, H: 2}, image.Rect(0, 0, 4, 2), TransformNormal, 1, Mask{})
+	p.DrawTexture(tx, FRect{W: 4, H: 2}.Source(), image.Rect(0, 0, 4, 2), TransformNormal, 1, Mask{})
 	if err := p.End(); err == nil {
 		t.Error("a pass drew its own target")
 	}
@@ -191,7 +191,7 @@ func TestDrawGlassMatchesGo(t *testing.T) {
 			defer next.Close()
 			runPass(t, d, next, []image.Rectangle{{Max: next.Size()}}, func(p *Pass) {
 				p.Clear(render.Color(0))
-				p.DrawGlass(tx, c.src, c.dst, 0.75, c.m, c.g)
+				p.DrawGlass(tx, c.src.Source(), c.dst, 0.75, c.m, c.g)
 			})
 			got := readTarget(t, next)
 			m := c.g.Mask(c.m, c.dst)
@@ -239,13 +239,13 @@ func TestDrawGlassRefusesBadInput(t *testing.T) {
 	plain := Glass{Saturation: 1, Brightness: 1, Contrast: 1}
 	all := image.Rect(0, 0, 8, 8)
 	for name, draw := range map[string]func(*Pass){
-		"a negative factor": func(p *Pass) { p.DrawGlass(tx, FRect{W: 8, H: 8}, all, 1, Mask{}, Glass{Saturation: -1}) },
+		"a negative factor": func(p *Pass) { p.DrawGlass(tx, FRect{W: 8, H: 8}.Source(), all, 1, Mask{}, Glass{Saturation: -1}) },
 		"a falloff": func(p *Pass) {
-			p.DrawGlass(tx, FRect{W: 8, H: 8}, all, 1, Mask{Falloff: Falloff{Range: 2, Power: 1}}, plain)
+			p.DrawGlass(tx, FRect{W: 8, H: 8}.Source(), all, 1, Mask{Falloff: Falloff{Range: 2, Power: 1}}, plain)
 		},
-		"a merge":                   func(p *Pass) { p.DrawGlass(tx, FRect{W: 8, H: 8}, all, 1, Mask{Merge: all}, plain) },
-		"a source past the texture": func(p *Pass) { p.DrawGlass(tx, FRect{W: 9, H: 8}, all, 1, Mask{}, plain) },
-		"an alpha above one":        func(p *Pass) { p.DrawGlass(tx, FRect{W: 8, H: 8}, all, 2, Mask{}, plain) },
+		"a merge":                   func(p *Pass) { p.DrawGlass(tx, FRect{W: 8, H: 8}.Source(), all, 1, Mask{Merge: all}, plain) },
+		"a source past the texture": func(p *Pass) { p.DrawGlass(tx, FRect{W: 9, H: 8}.Source(), all, 1, Mask{}, plain) },
+		"an alpha above one":        func(p *Pass) { p.DrawGlass(tx, FRect{W: 8, H: 8}.Source(), all, 2, Mask{}, plain) },
 	} {
 		p, err := d.Begin(dst, []image.Rectangle{all})
 		if err != nil {
@@ -281,7 +281,7 @@ func TestDrawGlassGoesThroughTheColorTransform(t *testing.T) {
 		runPass(t, d, dst, []image.Rectangle{all}, func(p *Pass) {
 			p.Clear(render.Color(0))
 			p.SetColor(ct)
-			p.DrawGlass(tx, FRect{W: 8, H: 8}, all, 1, Mask{}, identity)
+			p.DrawGlass(tx, FRect{W: 8, H: 8}.Source(), all, 1, Mask{}, identity)
 		})
 		return readTarget(t, dst).RGBAAt(4, 4)
 	}

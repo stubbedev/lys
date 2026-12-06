@@ -70,7 +70,7 @@ func (s *sharedTarget) shown() render.Color {
 	whole := image.Rectangle{Max: sharedSize}
 	rendertest.Paint(s.t, s.r, seen, render.Region{whole}, func(p render.Pass) {
 		p.Clear(render.Color(0))
-		p.DrawTexture(tex, render.FRect{W: float64(sharedSize.X), H: float64(sharedSize.Y)}, whole, render.Normal, 1, render.Mask{})
+		p.DrawTexture(tex, render.FRect{W: float64(sharedSize.X), H: float64(sharedSize.Y)}.Source(), whole, render.Normal, 1, render.Mask{})
 	})
 	pix := make([]byte, sharedSize.X*sharedSize.Y*4)
 	if err := seen.Read(pix, sharedSize.X*4); err != nil {

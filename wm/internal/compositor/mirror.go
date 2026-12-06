@@ -92,7 +92,7 @@ func (c *Compositor) mirrorFrame(m *mirror) error {
 		if sc := c.sceneOf(src); sc.composed != nil {
 			from := sc.composed.Size()
 			upright := m.transform.Size(size)
-			p.DrawTexture(sc.composed.Texture(), render.FRect{W: float64(from.X), H: float64(from.Y)}, m.transform.Rect(letterboxed(from, upright), upright), m.transform, 1, render.Mask{})
+			p.DrawTexture(sc.composed.Texture(), render.FRect{W: float64(from.X), H: float64(from.Y)}.Source(), m.transform.Rect(letterboxed(from, upright), upright), m.transform, 1, render.Mask{})
 			m.draws++
 		}
 	})

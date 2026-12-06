@@ -176,7 +176,7 @@ func benchCompositor(b *testing.B, windows, updates, retires int) {
 		p.Clear(render.Color(0xff000000))
 		for j, tx := range textures {
 			dst := image.Rect(j*16, j*16, j*16+64, j*16+64)
-			p.DrawTexture(tx, FRect{W: 64, H: 64}, dst, TransformNormal, 1, Mask{})
+			p.DrawTexture(tx, FRect{W: 64, H: 64}.Source(), dst, TransformNormal, 1, Mask{})
 		}
 		if err := p.End(); err != nil {
 			b.Fatal(err)

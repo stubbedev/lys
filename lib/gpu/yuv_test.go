@@ -187,7 +187,7 @@ func drawYUV(t *testing.T, d *Device, b dmabuf.Buffer, c *YCbCr) color.RGBA {
 	}
 	defer tg.Close()
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-		p.DrawTexture(tx, FRect{W: float64(b.Width), H: float64(b.Height)}, image.Rectangle{Max: tg.Size()}, TransformNormal, 1, Mask{})
+		p.DrawTexture(tx, FRect{W: float64(b.Width), H: float64(b.Height)}.Source(), image.Rectangle{Max: tg.Size()}, TransformNormal, 1, Mask{})
 	})
 	return readTarget(t, tg).RGBAAt(b.Width/2, b.Height/2)
 }
@@ -398,7 +398,7 @@ func TestPacked444KeepsItsAlphaOrIgnoresPadding(t *testing.T) {
 		defer tx.Close()
 		tg := filled(t, d, image.Pt(8, 8), color.RGBA{})
 		runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-			p.DrawTexture(tx, FRect{W: 8, H: 8}, image.Rect(0, 0, 8, 8), TransformNormal, 1, Mask{})
+			p.DrawTexture(tx, FRect{W: 8, H: 8}.Source(), image.Rect(0, 0, 8, 8), TransformNormal, 1, Mask{})
 		})
 		got := readTarget(t, tg).RGBAAt(4, 4)
 		if !within(color.RGBA{A: got.A}, color.RGBA{A: want}, 2) {

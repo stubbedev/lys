@@ -27,8 +27,8 @@ func (s *snapshot) texture() render.Texture {
 	return s.target.Texture()
 }
 
-func (s *snapshot) src() render.FRect {
-	return render.FRect{W: float64(s.size.X), H: float64(s.size.Y)}
+func (s *snapshot) src() render.Source {
+	return render.FRect{W: float64(s.size.X), H: float64(s.size.Y)}.Source()
 }
 
 func (s *snapshot) destroy() error {
@@ -205,8 +205,7 @@ func (c *Compositor) renderOffscreen(o *output.Output, f *frame, area image.Rect
 }
 
 func (c *Compositor) replayInto(tt render.TextureTarget, f *frame, area image.Rectangle, out colorOut) error {
-	drawn := image.Rectangle{Max: area.Size().Add(image.Pt(1, 1))}.Intersect(image.Rectangle{Max: tt.Size()})
-	p, err := c.renderer.Begin(tt, render.Region{drawn})
+	p, err := c.renderer.Begin(tt, render.Region{{Max: area.Size()}})
 	if err != nil {
 		return err
 	}
@@ -345,7 +344,7 @@ func (c *Compositor) drawMorph(pass *frame, o *output.Output, w *window, v view,
 	}
 	smooth := float32(min(a.Dx(), a.Dy(), b.Dx(), b.Dy())) / 2
 	pass.ops = append(pass.ops, drawOp{
-		tex: w.jelly.Texture(), src: render.FRect{W: float64(a.Dx()), H: float64(a.Dy())}, dst: a.Union(b), alpha: 1, version: w.jellyVersion,
+		tex: w.jelly.Texture(), src: render.FRect{W: float64(a.Dx()), H: float64(a.Dy())}.Source(), dst: a.Union(b), alpha: 1, version: w.jellyVersion,
 		mask: render.Mask{Keep: render.RoundRect{Rect: a, Radius: c.outerRadius(o, w)}, Merge: b, Smooth: smooth},
 	})
 	return nil

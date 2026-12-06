@@ -67,9 +67,9 @@ func TestACarryLeavesOutWhatElseChanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	still := drawOp{tex: tex, src: render.FRect{W: 10, H: 10}, dst: image.Rect(200, 100, 230, 130), alpha: 1, transform: render.Normal}
+	still := drawOp{tex: tex, src: render.FRect{W: 10, H: 10}.Source(), dst: image.Rect(200, 100, 230, 130), alpha: 1, transform: render.Normal}
 	s := &surface.Surface{}
-	committed := drawOp{surface: s, size: image.Pt(300, 160), dst: image.Rect(60, 20, 360, 180), alpha: 1, transform: render.Normal, tex: still.tex, src: render.FRect{W: 10, H: 10}}
+	committed := drawOp{surface: s, size: image.Pt(300, 160), dst: image.Rect(60, 20, 360, 180), alpha: 1, transform: render.Normal, tex: still.tex, src: render.FRect{W: 10, H: 10}.Source()}
 	moved := committed
 	moved.dst = image.Rect(50, 20, 350, 180)
 	for name, c := range map[string]struct {

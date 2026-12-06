@@ -116,7 +116,7 @@ func (c *Compositor) paintFrame(o *output.Output, sc *scene, f backend.Frame, bo
 	size := bounds.Size()
 	p.SetColor(c.plans.Of(hc.working.Description(), hc.signal))
 	c.holes.covering(func() {
-		p.DrawTexture(sc.working.Texture(), render.FRect{W: float64(size.X), H: float64(size.Y)}, bounds, render.Normal, 1, render.Mask{})
+		p.DrawTexture(sc.working.Texture(), render.FRect{W: float64(size.X), H: float64(size.Y)}.Source(), bounds, render.Normal, 1, render.Mask{})
 	})
 	c.tintComposited(p, bounds)
 	return repaint, p.End()

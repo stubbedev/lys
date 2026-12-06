@@ -6,6 +6,7 @@ layout(push_constant) uniform Draw {
     vec4 cut;
     vec4 radii;
     vec4 merge;
+    vec4 reach;
 } draw;
 
 #include "mask.glsl"

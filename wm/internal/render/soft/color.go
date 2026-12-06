@@ -196,11 +196,13 @@ func (p *pass) drawFloat(tex *texture, dst image.Rectangle, alpha float32, m ren
 	}
 }
 
-func (p *pass) glassFloat(tex *texture, src render.FRect, dst image.Rectangle, alpha float32, m render.Mask, g render.Glass) {
+func (p *pass) glassFloat(tex *texture, src render.Source, dst image.Rectangle, alpha float32, m render.Mask, g render.Glass) {
 	plan := g.RefractPlan(m.Keep)
 	bends := g.Refracts()
 	w, h := float32(tex.size.X), float32(tex.size.Y)
-	kx, ky := float32(src.W)/float32(dst.Dx()), float32(src.H)/float32(dst.Dy())
+	r := src.Rect
+	kx, ky := float32(r.W)/float32(dst.Dx()), float32(r.H)/float32(dst.Dy())
+	reach := within(src)
 	for _, d := range p.damage.Rects() {
 		clip := dst.Intersect(d)
 		for y := clip.Min.Y; y < clip.Max.Y; y++ {
@@ -209,14 +211,15 @@ func (p *pass) glassFloat(tex *texture, src render.FRect, dst image.Rectangle, a
 				if k <= 0 {
 					continue
 				}
-				sx := float32(src.X) + float32((float32(x-dst.Min.X)+0.5)*kx)
-				sy := float32(src.Y) + float32((float32(y-dst.Min.Y)+0.5)*ky)
+				sx := float32(r.X) + float32((float32(x-dst.Min.X)+0.5)*kx)
+				sy := float32(r.Y) + float32((float32(y-dst.Min.Y)+0.5)*ky)
 				if bends {
 					if dx, dy, ok := plan.At(x, y); ok {
 						sx += float32(float32(dx) / 256 * kx)
 						sy += float32(float32(dy) / 256 * ky)
 					}
 				}
+				sx, sy = reach(sx, sy)
 				c := scaled(g.Adjust(scaled(tex.bilinear(sx/w, sy/h), 255)), float32(1.0/255))
 				p.put(x, y, scaled(p.through(c), k))
 			}

@@ -783,10 +783,10 @@ func (f *VideoFrame) destroy() {
 // DrawFrame blends src of f's picture, a frame the caller holds, scaled
 // to dst and turned by tr, at alpha over dst's damaged part within m,
 // its colours converted by the stream's YCbCr matrix, range and chroma
-// siting: DrawTexture for a decoded frame. src is in the picture's
-// pixels, within its Size. A picture still decoding is waited for on the
-// GPU: the pass's submission runs after the decode, and nothing waits
-// here.
+// siting: DrawTexture for a decoded frame, of src as its content. src
+// is in the picture's pixels, within its Size. A picture still decoding
+// is waited for on the GPU: the pass's submission runs after the decode,
+// and nothing waits here.
 func (p *Pass) DrawFrame(f *VideoFrame, src FRect, dst image.Rectangle, tr Transform, alpha float32, m Mask) {
 	if !p.open("DrawFrame") {
 		return
@@ -808,7 +808,7 @@ func (p *Pass) DrawFrame(f *VideoFrame, src FRect, dst image.Rectangle, tr Trans
 		return
 	}
 	src.X, src.Y = src.X+float64(f.rect.Min.X), src.Y+float64(f.rect.Min.Y)
-	p.drawTexture(f.tex, src, dst, tr, alpha, m, f.decoding())
+	p.drawTexture(f.tex, src.Source(), dst, tr, alpha, m, f.decoding())
 }
 
 // frame is a free frame of the session's size to decode into: one the

@@ -97,7 +97,7 @@ func (c *Compositor) drawConfigNotice(pass *frame, o *output.Output) error {
 			continue
 		}
 		size := tex.Size()
-		pass.ops = append(pass.ops, drawOp{tex: tex, src: render.FRect{W: float64(size.X), H: float64(size.Y)}, dst: image.Rect(0, i*height, width, (i+1)*height), alpha: 1})
+		pass.ops = append(pass.ops, drawOp{tex: tex, src: render.FRect{W: float64(size.X), H: float64(size.Y)}.Source(), dst: image.Rect(0, i*height, width, (i+1)*height), alpha: 1})
 	}
 	return nil
 }

@@ -39,11 +39,11 @@ func DrawEffects(p Pass, e Effects) {
 			p.FillRect(dst, effectTranslucent, rounded)
 			p.FillGradient(dst, Gradient{Stops: e.Stops, To: [2]float32{1, 1}, Alpha: 1}, Mask{})
 			for _, t := range e.Textures {
-				p.DrawTexture(t, pixel, dst, Normal, 1, Mask{})
-				p.DrawTexture(t, scaled, dst, Normal, 0.5, rounded)
+				p.DrawTexture(t, pixel.Source(), dst, Normal, 1, Mask{})
+				p.DrawTexture(t, scaled.Source(), dst, Normal, 0.5, rounded)
 			}
 			for _, s := range e.Sources {
-				p.DrawGlass(s, scaled, dst, 1, Mask{}, Glass{Saturation: 1, Brightness: 1, Contrast: 1, Bezel: 1, Amount: 1})
+				p.DrawGlass(s, scaled.Source(), dst, 1, Mask{}, Glass{Saturation: 1, Brightness: 1, Contrast: 1, Bezel: 1, Amount: 1})
 			}
 		}
 		p.ClearCut()

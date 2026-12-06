@@ -235,8 +235,10 @@ func tenToEight(v uint32) uint8 {
 
 type FRect = lgpu.FRect
 
-func CheckDraw(texture image.Point, src FRect, transform Transform, alpha float32, m Mask) error {
-	if err := m.Check(); err != nil {
+type Source = lgpu.Source
+
+func CheckDraw(texture image.Point, src Source, transform Transform, alpha float32, m Mask) error {
+	if err := errors.Join(src.Check(texture), m.Check()); err != nil {
 		return err
 	}
 	switch {
@@ -244,13 +246,11 @@ func CheckDraw(texture image.Point, src FRect, transform Transform, alpha float3
 		return fmt.Errorf("render: invalid transform %d", transform)
 	case !(alpha >= 0 && alpha <= 1):
 		return fmt.Errorf("render: alpha %v outside [0, 1]", alpha)
-	case !(src.W > 0 && src.H > 0 && src.X >= 0 && src.Y >= 0) || src.X+src.W > float64(texture.X) || src.Y+src.H > float64(texture.Y):
-		return fmt.Errorf("render: source %+v outside texture %v", src, texture)
 	}
 	return nil
 }
 
-func CheckGlass(texture image.Point, src FRect, alpha float32, m Mask, g Glass) error {
+func CheckGlass(texture image.Point, src Source, alpha float32, m Mask, g Glass) error {
 	if err := g.Check(m); err != nil {
 		return err
 	}
@@ -511,26 +511,26 @@ type Pass interface {
 	FillGradient(r image.Rectangle, g Gradient, m Mask)
 	Kawase(t Texture, dst image.Rectangle, offset float32, up bool)
 	FillGoo(r image.Rectangle, c Color, g Goo)
-	DrawTexture(t Texture, src FRect, dst image.Rectangle, transform Transform, alpha float32, m Mask)
+	DrawTexture(t Texture, src Source, dst image.Rectangle, transform Transform, alpha float32, m Mask)
 	DrawScreenShader(s ScreenShader, t Texture, dst image.Rectangle, seconds float32)
-	DrawGlass(t Texture, src FRect, dst image.Rectangle, alpha float32, m Mask, g Glass)
+	DrawGlass(t Texture, src Source, dst image.Rectangle, alpha float32, m Mask, g Glass)
 	End() error
 }
 
 type LostPass struct{}
 
-func (LostPass) SetColor(*ColorTransform)                                              {}
-func (LostPass) SetCut(Texture, AlphaCut)                                              {}
-func (LostPass) ClearCut()                                                             {}
-func (LostPass) Clear(Color)                                                           {}
-func (LostPass) FillRect(image.Rectangle, Color, Mask)                                 {}
-func (LostPass) FillGradient(image.Rectangle, Gradient, Mask)                          {}
-func (LostPass) Kawase(Texture, image.Rectangle, float32, bool)                        {}
-func (LostPass) FillGoo(image.Rectangle, Color, Goo)                                   {}
-func (LostPass) DrawTexture(Texture, FRect, image.Rectangle, Transform, float32, Mask) {}
-func (LostPass) DrawScreenShader(ScreenShader, Texture, image.Rectangle, float32)      {}
-func (LostPass) DrawGlass(Texture, FRect, image.Rectangle, float32, Mask, Glass)       {}
-func (LostPass) End() error                                                            { return nil }
+func (LostPass) SetColor(*ColorTransform)                                               {}
+func (LostPass) SetCut(Texture, AlphaCut)                                               {}
+func (LostPass) ClearCut()                                                              {}
+func (LostPass) Clear(Color)                                                            {}
+func (LostPass) FillRect(image.Rectangle, Color, Mask)                                  {}
+func (LostPass) FillGradient(image.Rectangle, Gradient, Mask)                           {}
+func (LostPass) Kawase(Texture, image.Rectangle, float32, bool)                         {}
+func (LostPass) FillGoo(image.Rectangle, Color, Goo)                                    {}
+func (LostPass) DrawTexture(Texture, Source, image.Rectangle, Transform, float32, Mask) {}
+func (LostPass) DrawScreenShader(ScreenShader, Texture, image.Rectangle, float32)       {}
+func (LostPass) DrawGlass(Texture, Source, image.Rectangle, float32, Mask, Glass)       {}
+func (LostPass) End() error                                                             { return nil }
 
 type LostRead struct {
 	Pix    []byte

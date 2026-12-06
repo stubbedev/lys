@@ -85,8 +85,8 @@ func TestATextureWhoseClearAFailedSubmissionDroppedIsClearedByItsNextUse(t *test
 		t.Fatal(err)
 	}
 	runPass(t, d, tg, all, func(p *Pass) {
-		p.DrawTexture(fresh, FRect{W: 4, H: 4}, image.Rect(0, 0, 4, 8), TransformNormal, 1, Mask{})
-		p.DrawTexture(updated, FRect{W: 4, H: 4}, image.Rect(4, 0, 8, 8), TransformNormal, 1, Mask{})
+		p.DrawTexture(fresh, FRect{W: 4, H: 4}.Source(), image.Rect(0, 0, 4, 8), TransformNormal, 1, Mask{})
+		p.DrawTexture(updated, FRect{W: 4, H: 4}.Source(), image.Rect(4, 0, 8, 8), TransformNormal, 1, Mask{})
 	})
 	img := readTarget(t, tg)
 	if got := img.RGBAAt(1, 1); got != (color.RGBA{255, 0, 0, 255}) {

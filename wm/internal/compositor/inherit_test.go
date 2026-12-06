@@ -42,7 +42,7 @@ type textureSkippingPass struct {
 	from uint64
 }
 
-func (p *textureSkippingPass) DrawTexture(t render.Texture, src render.FRect, dst image.Rectangle, transform render.Transform, alpha float32, m render.Mask) {
+func (p *textureSkippingPass) DrawTexture(t render.Texture, src render.Source, dst image.Rectangle, transform render.Transform, alpha float32, m render.Mask) {
 	if p.r.skipping {
 		p.r.skipped++
 		return

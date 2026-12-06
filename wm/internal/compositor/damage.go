@@ -24,7 +24,7 @@ type drawOp struct {
 	fill      bool
 	color     render.Color
 	tex       render.Texture
-	src       render.FRect
+	src       render.Source
 	dst       image.Rectangle
 	transform render.Transform
 	alpha     float32
@@ -70,15 +70,16 @@ func (op drawOp) piece(p image.Rectangle) drawOp {
 	return op
 }
 
-func (op *drawOp) pieceSrc() render.FRect {
+func (op *drawOp) pieceSrc() render.Source {
 	if op.whole.Empty() {
 		return op.src
 	}
 	toBuffer := op.transform.Invert()
 	part, full := toBuffer.Rect(op.dst.Sub(op.whole.Min), op.whole.Size()), toBuffer.Size(op.whole.Size())
-	x, w := subSpan(op.src.X, op.src.W, part.Min.X, part.Dx(), full.X)
-	y, h := subSpan(op.src.Y, op.src.H, part.Min.Y, part.Dy(), full.Y)
-	return render.FRect{X: x, Y: y, W: w, H: h}
+	r := op.src.Rect
+	x, w := subSpan(r.X, r.W, part.Min.X, part.Dx(), full.X)
+	y, h := subSpan(r.Y, r.H, part.Min.Y, part.Dy(), full.Y)
+	return render.Source{Rect: render.FRect{X: x, Y: y, W: w, H: h}, Content: op.src.Content}
 }
 
 func subSpan(from, extent float64, at, n, whole int) (start, length float64) {
@@ -262,12 +263,12 @@ func (f *frame) FillRect(r image.Rectangle, c render.Color) {
 	f.ops = append(f.ops, drawOp{fill: true, color: c, dst: r, opaque: c.A() == 0xff})
 }
 
-func (f *frame) DrawTexture(t render.Texture, src render.FRect, dst image.Rectangle, transform render.Transform, alpha float32) {
+func (f *frame) DrawTexture(t render.Texture, src render.Source, dst image.Rectangle, transform render.Transform, alpha float32) {
 	f.ops = append(f.ops, drawOp{tex: t, src: src, dst: dst, transform: transform, alpha: alpha})
 }
 
 func (f *frame) drawMasked(t render.Texture, src render.FRect, dst image.Rectangle, m render.Mask) {
-	f.ops = append(f.ops, drawOp{tex: t, src: src, dst: dst, transform: render.Normal, alpha: 1, mask: m})
+	f.ops = append(f.ops, drawOp{tex: t, src: src.Source(), dst: dst, transform: render.Normal, alpha: 1, mask: m})
 }
 
 func (f *frame) fillMasked(r image.Rectangle, c render.Color, m render.Mask) {
@@ -287,7 +288,7 @@ func (f *frame) fillSurface(s *surface.Surface, dst image.Rectangle, c render.Co
 }
 
 func (f *frame) drawSurface(s *surface.Surface, space *colorspace.Description, t render.Texture, src render.FRect, dst image.Rectangle, transform render.Transform, alpha float32, opaque bool, m render.Mask) {
-	f.ops = append(f.ops, drawOp{tex: t, src: src, dst: dst, transform: transform, alpha: alpha, surface: s, size: s.Size(), opaque: opaque && alpha == 1, mask: m, space: space})
+	f.ops = append(f.ops, drawOp{tex: t, src: src.Source(), dst: dst, transform: transform, alpha: alpha, surface: s, size: s.Size(), opaque: opaque && alpha == 1, mask: m, space: space})
 }
 
 func mapRect(r, src, dst image.Rectangle) image.Rectangle {

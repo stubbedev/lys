@@ -157,7 +157,7 @@ func TestPartialRepaintsMatchAFullRepaint(t *testing.T) {
 func (f *frame) drawSurfaceOp(m *modelSurface) {
 	dst := image.Rectangle{Min: m.at, Max: m.at.Add(m.size)}
 	f.ops = append(f.ops, drawOp{
-		tex: m.tex, src: render.FRect{W: float64(m.size.X), H: float64(m.size.Y)}, dst: dst,
+		tex: m.tex, src: render.FRect{W: float64(m.size.X), H: float64(m.size.Y)}.Source(), dst: dst,
 		transform: render.Normal, alpha: m.alpha, surface: m.s, size: m.size, opaque: m.opaque && m.alpha == 1,
 	})
 }

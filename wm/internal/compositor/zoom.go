@@ -177,7 +177,9 @@ func (c *Compositor) drawZoom(p render.Pass, o *output.Output, sc *scene, bounds
 		p.SetColor(c.plans.Of(hc.working.Description(), hc.signal))
 		to.to = hc.signal
 	}
-	c.holes.covering(func() { p.DrawTexture(sc.working.Texture(), sc.zoom.shown, bounds, render.Normal, 1, render.Mask{}) })
+	c.holes.covering(func() {
+		p.DrawTexture(sc.working.Texture(), sc.zoom.shown.Source(), bounds, render.Normal, 1, render.Mask{})
+	})
 	if err := c.zoomCursor(o, sc, z); err != nil {
 		return err
 	}
@@ -208,7 +210,7 @@ func (c *Compositor) zoomCursor(o *output.Output, sc *scene, z *outputZoom) erro
 		size := ct.tex.Size()
 		op := &z.cursor.ops[0]
 		op.tex = ct.tex
-		op.src = render.FRect{W: float64(size.X), H: float64(size.Y)}
+		op.src = render.FRect{W: float64(size.X), H: float64(size.Y)}.Source()
 		corner := tip.Sub(scalePoint(ct.hotspot, k))
 		op.dst = image.Rectangle{Min: corner, Max: corner.Add(scalePoint(ct.size, k))}
 		return nil

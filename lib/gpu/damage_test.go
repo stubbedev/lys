@@ -135,7 +135,7 @@ func TestATextureOutsideTheDamageGetsNoBarrier(t *testing.T) {
 	}
 	before := src.s.layout
 	runPass(t, d, tg, []image.Rectangle{image.Rect(40, 40, 48, 48)}, func(p *Pass) {
-		p.DrawTexture(tex, FRect{W: 8, H: 8}, image.Rect(0, 0, 8, 8), TransformNormal, 1, Mask{})
+		p.DrawTexture(tex, FRect{W: 8, H: 8}.Source(), image.Rect(0, 0, 8, 8), TransformNormal, 1, Mask{})
 	})
 	if src.s.layout != before {
 		t.Errorf("a texture drawn outside the damage moved from layout %d to %d", before, src.s.layout)

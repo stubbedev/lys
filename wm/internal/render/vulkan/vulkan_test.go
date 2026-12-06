@@ -90,16 +90,16 @@ func TestMisuseFailsPrecisely(t *testing.T) {
 	if _, err := r.Begin(tg, nil); err == nil {
 		t.Fatal("a second Begin was accepted")
 	}
-	p.DrawTexture(rendertest.Load(t, other).ARGB, render.FRect{W: 7, H: 5}, image.Rect(0, 0, 7, 5), render.Normal, 1, render.Mask{})
+	p.DrawTexture(rendertest.Load(t, other).ARGB, render.FRect{W: 7, H: 5}.Source(), image.Rect(0, 0, 7, 5), render.Normal, 1, render.Mask{})
 	if err := p.End(); err == nil || !strings.Contains(err.Error(), "another renderer") {
 		t.Fatalf("a foreign texture: %v", err)
 	}
 	for name, draw := range map[string]func(render.Pass){
 		"source outside texture": func(p render.Pass) {
-			p.DrawTexture(rendertest.Load(t, r).ARGB, render.FRect{W: 8, H: 5}, image.Rect(0, 0, 8, 5), render.Normal, 1, render.Mask{})
+			p.DrawTexture(rendertest.Load(t, r).ARGB, render.FRect{W: 8, H: 5}.Source(), image.Rect(0, 0, 8, 5), render.Normal, 1, render.Mask{})
 		},
 		"alpha above one": func(p render.Pass) {
-			p.DrawTexture(rendertest.Load(t, r).ARGB, render.FRect{W: 7, H: 5}, image.Rect(0, 0, 7, 5), render.Normal, 2, render.Mask{})
+			p.DrawTexture(rendertest.Load(t, r).ARGB, render.FRect{W: 7, H: 5}.Source(), image.Rect(0, 0, 7, 5), render.Normal, 2, render.Mask{})
 		},
 	} {
 		p, err := r.Begin(tg, nil)
@@ -138,6 +138,11 @@ func TestScaledDrawsKeepFlatColor(t *testing.T) {
 	rendertest.ScaledDrawsKeepFlatColor(t, r, target(t, r, rendertest.ScaledSize))
 }
 
+func TestADrawSamplesNothingOutsideItsContent(t *testing.T) {
+	r := testenv.Vulkan(t)
+	rendertest.ContentBoundsTheSample(t, r, target(t, r, rendertest.ContentTargetSize))
+}
+
 func TestMaskEdgesMatchTheSoftwareRendererAcrossA4KOutput(t *testing.T) {
 	r := testenv.Vulkan(t)
 	rendertest.MaskEdgesAcrossA4KOutput(t, r, target(t, r, rendertest.FourKStrip))
@@ -164,8 +169,8 @@ func TestASteadyPassDoesNotAllocate(t *testing.T) {
 			return
 		}
 		p.FillRect(image.Rect(0, 0, 32, 32), render.Color(0xff000000), render.Mask{})
-		p.DrawTexture(tex.ARGB, whole, image.Rectangle{Max: rendertest.TexSize}, render.Normal, 1, render.Mask{})
-		p.DrawTexture(tex.XRGB, whole, image.Rectangle{Max: rendertest.TexSize}.Add(image.Pt(8, 8)), render.Normal, 1, render.Mask{})
+		p.DrawTexture(tex.ARGB, whole.Source(), image.Rectangle{Max: rendertest.TexSize}, render.Normal, 1, render.Mask{})
+		p.DrawTexture(tex.XRGB, whole.Source(), image.Rectangle{Max: rendertest.TexSize}.Add(image.Pt(8, 8)), render.Normal, 1, render.Mask{})
 		if err := p.End(); err != nil && failed == nil {
 			failed = err
 		}

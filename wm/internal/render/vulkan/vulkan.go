@@ -1019,7 +1019,7 @@ func (p *pass) FillGradient(r image.Rectangle, g render.Gradient, m render.Mask)
 	p.p.FillGradient(r, lgpu.Gradient{Stops: tex.t, From: g.From, To: g.To, Alpha: g.Alpha}, m)
 }
 
-func (p *pass) DrawTexture(t render.Texture, src render.FRect, dst image.Rectangle, transform render.Transform, alpha float32, m render.Mask) {
+func (p *pass) DrawTexture(t render.Texture, src render.Source, dst image.Rectangle, transform render.Transform, alpha float32, m render.Mask) {
 	tex, ok := t.(*texture)
 	switch {
 	case !ok || tex.r != p.r:
@@ -1111,7 +1111,7 @@ func (p *pass) DrawScreenShader(s render.ScreenShader, t render.Texture, dst ima
 	p.p.DrawFragmentShader(sh.s, tex.t, dst, [4]float32{seconds, float32(dst.Dx()), float32(dst.Dy())})
 }
 
-func (p *pass) DrawGlass(t render.Texture, src render.FRect, dst image.Rectangle, alpha float32, m render.Mask, g render.Glass) {
+func (p *pass) DrawGlass(t render.Texture, src render.Source, dst image.Rectangle, alpha float32, m render.Mask, g render.Glass) {
 	tex, ok := t.(*texture)
 	switch {
 	case !ok || tex.r != p.r:

@@ -60,7 +60,7 @@ func TestPassMasksFillsAndTexturesLikeTheCoverage(t *testing.T) {
 	shadowArea := image.Rect(33, 23, 47, 32)
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
 		p.Clear(render.Color(0))
-		p.DrawTexture(tx, FRect{W: 1, H: 1}, window.Keep.Rect, TransformNormal, 1, window)
+		p.DrawTexture(tx, FRect{W: 1, H: 1}.Source(), window.Keep.Rect, TransformNormal, 1, window)
 		p.FillRect(ring.Keep.Rect, colorOf(red), ring)
 		p.FillRect(shadowArea, render.Color(0xc8000000), shadow)
 	})
@@ -219,7 +219,7 @@ func TestPassMergesASecondRectangleIntoAMask(t *testing.T) {
 	m := Mask{Keep: RoundRect{Rect: image.Rect(4, 4, 20, 28), Radius: 5}, Merge: image.Rect(26, 8, 44, 20), Smooth: 12}
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
 		p.Clear(render.Color(0))
-		p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 48, 32), TransformNormal, 1, m)
+		p.DrawTexture(tx, FRect{W: 1, H: 1}.Source(), image.Rect(0, 0, 48, 32), TransformNormal, 1, m)
 	})
 	img := readTarget(t, tg)
 	col := color.RGBA{0xc0, 0x40, 0x80, 0xff}

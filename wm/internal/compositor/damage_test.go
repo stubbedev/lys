@@ -240,7 +240,7 @@ func draggedFloat(windows []*surface.Surface, bounds, at image.Rectangle) []draw
 	ops := []drawOp{{fill: true, color: render.Color(0xff000000), dst: bounds, opaque: true}}
 	for i, s := range windows {
 		ops = append(ops, drawOp{
-			surface: s, size: image.Pt(w, bounds.Dy()), src: render.FRect{W: float64(w), H: float64(bounds.Dy())},
+			surface: s, size: image.Pt(w, bounds.Dy()), src: render.FRect{W: float64(w), H: float64(bounds.Dy())}.Source(),
 			dst: image.Rect(i*w, 0, (i+1)*w, bounds.Dy()), alpha: 1, opaque: true, transform: render.Normal,
 		})
 	}
@@ -304,7 +304,7 @@ func TestPartialRepaintsOfSplitOpsMatchAFullRepaint(t *testing.T) {
 			f := sc.begin()
 			f.FillRect(bounds, Background)
 			f.ops = append(f.ops, drawOp{
-				tex: tex, surface: under, size: size, src: render.FRect{W: float64(size.X), H: float64(size.Y)},
+				tex: tex, surface: under, size: size, src: render.FRect{W: float64(size.X), H: float64(size.Y)}.Source(),
 				dst: bounds, alpha: 1, opaque: true, transform: render.Normal,
 			})
 			f.FillRect(at, render.Straight{R: byte(step), G: 40, B: 90, A: 0xff}.Premultiply())
@@ -397,7 +397,7 @@ func TestABlurRedrawAllocatesNothingOnceItsChainExists(t *testing.T) {
 	}
 	c := &Compositor{renderer: r}
 	pb := &pendingBlur{cache: &blurCache{}, spec: chainSpec{offset: 2, passes: 2}, area: area}
-	below := []drawOp{{tex: tex, src: render.FRect{W: 64, H: 48}, dst: area, alpha: 1}}
+	below := []drawOp{{tex: tex, src: render.FRect{W: 64, H: 48}.Source(), dst: area, alpha: 1}}
 	redraw := func() {
 		if _, err := c.renderBlur(r.NewTextureTarget, pb, below, colorOut{plans: &c.plans}, nil); err != nil {
 			t.Fatal(err)
@@ -427,7 +427,7 @@ func TestOverlayCandidatesAreOpaqueUntransformedAndUnderNothing(t *testing.T) {
 	bounds := image.Rect(0, 0, 1920, 1080)
 	video := image.Rect(100, 100, 900, 700)
 	op := func() drawOp {
-		return drawOp{surface: &surface.Surface{}, dst: video, src: render.FRect{W: 800, H: 600}, alpha: 1, opaque: true, transform: render.Normal}
+		return drawOp{surface: &surface.Surface{}, dst: video, src: render.FRect{W: 800, H: 600}.Source(), alpha: 1, opaque: true, transform: render.Normal}
 	}
 	bg := drawOp{fill: true, color: render.Color(0xff000000), dst: bounds, opaque: true}
 	cases := []struct {
@@ -440,7 +440,7 @@ func TestOverlayCandidatesAreOpaqueUntransformedAndUnderNothing(t *testing.T) {
 		{"something beside it", []drawOp{bg, op(), {fill: true, dst: image.Rect(1000, 50, 1200, 200)}}, 1},
 		{"a translucent window", []drawOp{bg, func() drawOp { o := op(); o.opaque = false; return o }()}, -1},
 		{"a rotated window", []drawOp{bg, func() drawOp { o := op(); o.transform = render.Rotate90; return o }()}, -1},
-		{"a scaled window", []drawOp{bg, func() drawOp { o := op(); o.src.W = 400; return o }()}, 1},
+		{"a scaled window", []drawOp{bg, func() drawOp { o := op(); o.src.Rect.W = 400; return o }()}, 1},
 		{"a border ring around it", []drawOp{bg, op(), {fill: true, dst: video.Inset(-4), mask: render.Mask{Keep: render.RoundRect{Rect: video.Inset(-4), Radius: 6}, Cut: render.RoundRect{Rect: video}}}}, 1},
 		{"a ring that cuts into it", []drawOp{bg, op(), {fill: true, dst: video.Inset(-4), mask: render.Mask{Keep: render.RoundRect{Rect: video.Inset(-4), Radius: 6}, Cut: render.RoundRect{Rect: video.Inset(20), Radius: 2}}}}, -1},
 		{"a rounded window", []drawOp{bg, func() drawOp {
@@ -450,7 +450,7 @@ func TestOverlayCandidatesAreOpaqueUntransformedAndUnderNothing(t *testing.T) {
 		}()}, -1},
 		{"a small window", []drawOp{bg, func() drawOp {
 			o := op()
-			o.dst, o.src = image.Rect(0, 0, 100, 100), render.FRect{W: 100, H: 100}
+			o.dst, o.src = image.Rect(0, 0, 100, 100), render.FRect{W: 100, H: 100}.Source()
 			return o
 		}()}, -1},
 	}
@@ -471,7 +471,7 @@ func TestAnOverlaidOpIsLeftOutOfThePrimaryPlaneButNotACapture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := frame{ops: []drawOp{{tex: tex, src: render.FRect{W: 4, H: 4}, dst: image.Rect(0, 0, 4, 4), alpha: 1, transform: render.Normal, overlay: true}}}
+	f := frame{ops: []drawOp{{tex: tex, src: render.FRect{W: 4, H: 4}.Source(), dst: image.Rect(0, 0, 4, 4), alpha: 1, transform: render.Normal, overlay: true}}}
 	draw := func(replay func(render.Pass)) byte {
 		b := soft.NewBuffer(4, 4)
 		p, err := r.Begin(b, render.Region{image.Rect(0, 0, 4, 4)})
@@ -489,5 +489,18 @@ func TestAnOverlaidOpIsLeftOutOfThePrimaryPlaneButNotACapture(t *testing.T) {
 	}
 	if got := draw(func(p render.Pass) { f.replayFrom(p, image.Point{}, colorOut{}) }); got != 0xff {
 		t.Fatalf("a capture left out the overlaid op: %#x", got)
+	}
+}
+
+func TestAPieceOfADrawSamplesItsShareOfTheRectWithinTheWholeContent(t *testing.T) {
+	content := render.FRect{X: 2, Y: 4, W: 100, H: 50}
+	op := drawOp{src: render.Source{Rect: render.FRect{X: 2, Y: 4, W: 50, H: 50}, Content: content}, dst: image.Rect(0, 0, 200, 100), transform: render.Normal}
+	if got := op.pieceSrc(); got != op.src {
+		t.Errorf("a whole draw samples %+v, want its own %+v", got, op.src)
+	}
+	piece := op.piece(image.Rect(100, 0, 200, 100))
+	want := render.Source{Rect: render.FRect{X: 27, Y: 4, W: 25, H: 50}, Content: content}
+	if got := piece.pieceSrc(); got != want {
+		t.Errorf("the right half samples %+v, want %+v", got, want)
 	}
 }

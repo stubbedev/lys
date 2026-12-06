@@ -59,7 +59,7 @@ func (c *Compositor) present(o *output.Output, sc *scene, repaint render.Region)
 		return false, err
 	}
 	c.holes.covering(func() {
-		p.DrawTexture(sc.composed.Texture(), render.FRect{W: float64(size.X), H: float64(size.Y)}, image.Rectangle{Max: o.Backend().State().Mode.Size}, t, 1, render.Mask{})
+		p.DrawTexture(sc.composed.Texture(), render.FRect{W: float64(size.X), H: float64(size.Y)}.Source(), image.Rectangle{Max: o.Backend().State().Mode.Size}, t, 1, render.Mask{})
 	})
 	if err := p.End(); err != nil {
 		o.Backend().AbortFrame()

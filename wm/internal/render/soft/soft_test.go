@@ -82,7 +82,7 @@ func TestTransformsMoveCornersCounterClockwise(t *testing.T) {
 	for _, c := range cases {
 		b := soft.NewBuffer(2, 2)
 		frame(t, r, b, full(b), func(p render.Pass) {
-			p.DrawTexture(tex, render.FRect{W: 2, H: 2}, bounds(b), c.tr, 1, render.Mask{})
+			p.DrawTexture(tex, render.FRect{W: 2, H: 2}.Source(), bounds(b), c.tr, 1, render.Mask{})
 		})
 		got := [4][4]byte{at(b, 0, 0), at(b, 1, 0), at(b, 0, 1), at(b, 1, 1)}
 		if want := [4][4]byte{c.tl, c.tr2, c.bl, c.br}; got != want {
@@ -96,7 +96,7 @@ func TestSwappedTransformsFillTheTransposedRect(t *testing.T) {
 	tex := newTex(t, r, render.ARGB8888, 3, 1, red, green, blue)
 	b := soft.NewBuffer(1, 3)
 	frame(t, r, b, full(b), func(p render.Pass) {
-		p.DrawTexture(tex, render.FRect{W: 3, H: 1}, bounds(b), render.Rotate90, 1, render.Mask{})
+		p.DrawTexture(tex, render.FRect{W: 3, H: 1}.Source(), bounds(b), render.Rotate90, 1, render.Mask{})
 	})
 	if got := [3][4]byte{at(b, 0, 0), at(b, 0, 1), at(b, 0, 2)}; got != [3][4]byte{blue, green, red} {
 		t.Fatalf("a 3x1 row rotated 90 degrees counter-clockwise reads %v top to bottom", got)
@@ -164,9 +164,9 @@ func TestTextureAlphaAndFormats(t *testing.T) {
 	b := soft.NewBuffer(3, 1)
 	frame(t, r, b, full(b), func(p render.Pass) {
 		p.FillRect(bounds(b), render.Color(0xff0000ff), render.Mask{})
-		p.DrawTexture(translucent, render.FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), render.Normal, 1, render.Mask{})
-		p.DrawTexture(ignored, render.FRect{W: 1, H: 1}, image.Rect(1, 0, 2, 1), render.Normal, 1, render.Mask{})
-		p.DrawTexture(ignored, render.FRect{W: 1, H: 1}, image.Rect(2, 0, 3, 1), render.Normal, 0.5, render.Mask{})
+		p.DrawTexture(translucent, render.FRect{W: 1, H: 1}.Source(), image.Rect(0, 0, 1, 1), render.Normal, 1, render.Mask{})
+		p.DrawTexture(ignored, render.FRect{W: 1, H: 1}.Source(), image.Rect(1, 0, 2, 1), render.Normal, 1, render.Mask{})
+		p.DrawTexture(ignored, render.FRect{W: 1, H: 1}.Source(), image.Rect(2, 0, 3, 1), render.Normal, 0.5, render.Mask{})
 	})
 	want := [3][4]byte{px(0x7f, 0, 0x80, 0xff), green, px(0x7f, 0x80, 0, 0xff)}
 	if got := [3][4]byte{at(b, 0, 0), at(b, 1, 0), at(b, 2, 0)}; got != want {
@@ -183,7 +183,7 @@ func TestTextureUpdateCopiesOnlyDamage(t *testing.T) {
 	}
 	b := soft.NewBuffer(2, 1)
 	frame(t, r, b, full(b), func(p render.Pass) {
-		p.DrawTexture(tex, render.FRect{W: 2, H: 1}, bounds(b), render.Normal, 1, render.Mask{})
+		p.DrawTexture(tex, render.FRect{W: 2, H: 1}.Source(), bounds(b), render.Normal, 1, render.Mask{})
 	})
 	if got := [2][4]byte{at(b, 0, 0), at(b, 1, 0)}; got != [2][4]byte{red, blue} {
 		t.Fatalf("pixels %v: only the damaged pixel should change, and XRGB stays opaque", got)
@@ -208,19 +208,19 @@ func TestInvalidDrawsFailAtEnd(t *testing.T) {
 	destroyed.Destroy()
 	cases := map[string]func(render.Pass){
 		"source outside texture": func(p render.Pass) {
-			p.DrawTexture(tex, render.FRect{X: 1, W: 2, H: 2}, image.Rect(0, 0, 1, 1), render.Normal, 1, render.Mask{})
+			p.DrawTexture(tex, render.FRect{X: 1, W: 2, H: 2}.Source(), image.Rect(0, 0, 1, 1), render.Normal, 1, render.Mask{})
 		},
 		"other renderer": func(p render.Pass) {
-			p.DrawTexture(other, render.FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), render.Normal, 1, render.Mask{})
+			p.DrawTexture(other, render.FRect{W: 1, H: 1}.Source(), image.Rect(0, 0, 1, 1), render.Normal, 1, render.Mask{})
 		},
 		"destroyed": func(p render.Pass) {
-			p.DrawTexture(destroyed, render.FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), render.Normal, 1, render.Mask{})
+			p.DrawTexture(destroyed, render.FRect{W: 1, H: 1}.Source(), image.Rect(0, 0, 1, 1), render.Normal, 1, render.Mask{})
 		},
 		"alpha above one": func(p render.Pass) {
-			p.DrawTexture(tex, render.FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), render.Normal, 2, render.Mask{})
+			p.DrawTexture(tex, render.FRect{W: 1, H: 1}.Source(), image.Rect(0, 0, 1, 1), render.Normal, 2, render.Mask{})
 		},
 		"invalid transform": func(p render.Pass) {
-			p.DrawTexture(tex, render.FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), 9, 1, render.Mask{})
+			p.DrawTexture(tex, render.FRect{W: 1, H: 1}.Source(), image.Rect(0, 0, 1, 1), 9, 1, render.Mask{})
 		},
 		"negative radius": func(p render.Pass) {
 			p.FillRect(image.Rect(0, 0, 1, 1), red4, render.Mask{Keep: render.RoundRect{Rect: image.Rect(0, 0, 1, 1), Radius: -1}})
@@ -258,7 +258,7 @@ func TestMasksScaleEachPixelByItsCoverage(t *testing.T) {
 	window := render.Mask{Keep: render.RoundRect{Rect: image.Rect(2, 2, 14, 22), Radius: 5}}
 	ring := render.Mask{Keep: render.RoundRect{Rect: image.Rect(16, 2, 30, 22), Radius: 6}, Cut: render.RoundRect{Rect: image.Rect(18, 4, 28, 20), Radius: 4}}
 	frame(t, r, b, full(b), func(p render.Pass) {
-		p.DrawTexture(white, render.FRect{W: 1, H: 1}, window.Keep.Rect, render.Normal, 1, window)
+		p.DrawTexture(white, render.FRect{W: 1, H: 1}.Source(), window.Keep.Rect, render.Normal, 1, window)
 		p.FillRect(ring.Keep.Rect, red4, ring)
 	})
 	edges := 0
@@ -313,17 +313,17 @@ func TestGoldenScene(t *testing.T) {
 				size = image.Pt(12, 16)
 			}
 			origin := image.Pt(4+(i%4)*22, 4+(i/4)*22)
-			p.DrawTexture(tex, render.FRect{W: 8, H: 6}, image.Rectangle{Min: origin, Max: origin.Add(size)}, tr, 1, render.Mask{})
+			p.DrawTexture(tex, render.FRect{W: 8, H: 6}.Source(), image.Rectangle{Min: origin, Max: origin.Add(size)}, tr, 1, render.Mask{})
 		}
-		p.DrawTexture(tex, render.FRect{X: 2, Y: 1, W: 3.5, H: 2.5}, image.Rect(4, 48, 32, 60), render.Normal, 1, render.Mask{})
-		p.DrawTexture(tex, render.FRect{W: 8, H: 6}, image.Rect(36, 48, 52, 60), render.Normal, 0.5, render.Mask{})
-		p.DrawTexture(glass, render.FRect{W: 2, H: 1}, image.Rect(56, 48, 92, 60), render.Normal, 1, render.Mask{})
+		p.DrawTexture(tex, render.FRect{X: 2, Y: 1, W: 3.5, H: 2.5}.Source(), image.Rect(4, 48, 32, 60), render.Normal, 1, render.Mask{})
+		p.DrawTexture(tex, render.FRect{W: 8, H: 6}.Source(), image.Rect(36, 48, 52, 60), render.Normal, 0.5, render.Mask{})
+		p.DrawTexture(glass, render.FRect{W: 2, H: 1}.Source(), image.Rect(56, 48, 92, 60), render.Normal, 1, render.Mask{})
 		p.FillRect(image.Rect(0, 0, 96, 2), render.Color(0x80804000), render.Mask{})
 	})
 	golden.Assert(t, "scene", b)
 	frame(t, r, b, render.Region{image.Rect(10, 10, 40, 30), image.Rect(60, 40, 90, 60)}, func(p render.Pass) {
 		p.FillRect(bounds(b), render.Color(0x80006000), render.Mask{})
-		p.DrawTexture(tex, render.FRect{W: 8, H: 6}, bounds(b), render.Rotate180, 1, render.Mask{})
+		p.DrawTexture(tex, render.FRect{W: 8, H: 6}.Source(), bounds(b), render.Rotate180, 1, render.Mask{})
 	})
 	golden.Assert(t, "damage", b)
 }
@@ -342,7 +342,7 @@ func BenchmarkDrawTexture(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		p.DrawTexture(tex, render.FRect{W: 1920, H: 1080}, bounds(out), render.Normal, 1, render.Mask{})
+		p.DrawTexture(tex, render.FRect{W: 1920, H: 1080}.Source(), bounds(out), render.Normal, 1, render.Mask{})
 		if err := p.End(); err != nil {
 			b.Fatal(err)
 		}
@@ -494,6 +494,35 @@ func TestEachCopyOfPixelsCountsOneUpload(t *testing.T) {
 func TestTargetsCountAndPassesSubmitNothing(t *testing.T) {
 	r := soft.New()
 	rendertest.TargetsAndSubmitsCount(t, r, soft.NewBuffer(rendertest.Size.X, rendertest.Size.Y), 0)
+}
+
+func TestADrawSamplesNothingOutsideItsContent(t *testing.T) {
+	size := rendertest.ContentTargetSize
+	rendertest.ContentBoundsTheSample(t, soft.New(), soft.NewBuffer(size.X, size.Y))
+}
+
+func TestAFractionalContentBoundsANearestSample(t *testing.T) {
+	r := soft.New()
+	tx, err := r.NewTexture(render.ARGB8888, image.Pt(2, 1), 8, []byte{0, 0, 0xff, 0xff, 0xff, 0, 0, 0xff})
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf := soft.NewBuffer(1, 1)
+	for _, c := range []struct {
+		name string
+		src  render.Source
+		want byte
+	}{
+		{"content reaching just past texel 1's centre", render.Source{Rect: render.FRect{X: 0.6, W: 0.2, H: 1}, Content: render.FRect{X: 0.6, W: 0.9, H: 1}}, 0xff},
+		{"the whole texture", render.Source{Rect: render.FRect{X: 0.6, W: 0.2, H: 1}, Content: render.FRect{W: 2, H: 1}}, 0},
+	} {
+		rendertest.Paint(t, r, buf, render.Region{{Max: image.Pt(1, 1)}}, func(p render.Pass) {
+			p.DrawTexture(tx, c.src, image.Rect(0, 0, 1, 1), render.Normal, 1, render.Mask{})
+		})
+		if got := buf.Pix[0]; got != c.want {
+			t.Errorf("a draw within %s sampled blue %#x, want %#x", c.name, got, c.want)
+		}
+	}
 }
 
 func TestAKawaseLevelOverwritesItsTargetWithoutAClear(t *testing.T) {

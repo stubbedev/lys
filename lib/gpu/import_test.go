@@ -130,7 +130,7 @@ func TestImportTextureSamplesAUdmabuf(t *testing.T) {
 	defer tg.Close()
 	draw := func() color.RGBA {
 		runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-			p.DrawTexture(tx, FRect{W: w, H: h}, image.Rect(0, 0, w, h), TransformNormal, 1, Mask{})
+			p.DrawTexture(tx, FRect{W: w, H: h}.Source(), image.Rect(0, 0, w, h), TransformNormal, 1, Mask{})
 		})
 		return readTarget(t, tg).RGBAAt(3, 1)
 	}
@@ -184,7 +184,7 @@ func TestImportRoundTripsAnExportedTarget(t *testing.T) {
 			t.Fatal(err)
 		}
 		runPass(t, d, dst, []image.Rectangle{{Max: dst.Size()}}, func(p *Pass) {
-			p.DrawTexture(tx, FRect{W: 8, H: 8}, image.Rect(0, 0, 8, 8), TransformNormal, 1, Mask{})
+			p.DrawTexture(tx, FRect{W: 8, H: 8}.Source(), image.Rect(0, 0, 8, 8), TransformNormal, 1, Mask{})
 		})
 		img := readTarget(t, dst)
 		for _, c := range []struct {

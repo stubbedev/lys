@@ -54,17 +54,17 @@ func TestAfterPrepareNoPassBuildsAPipeline(t *testing.T) {
 			}
 			r := image.Rect(0, 0, 16, 16)
 			p.FillRect(r, render.Color(0xff000000), Mask{})
-			p.DrawTexture(tex, FRect{W: 8, H: 8}, r, TransformNormal, 1, Mask{})
+			p.DrawTexture(tex, FRect{W: 8, H: 8}.Source(), r, TransformNormal, 1, Mask{})
 			p.FillGradient(r, Gradient{Stops: stops, To: [2]float32{16, 0}, Alpha: 1}, Mask{})
-			p.DrawGlass(tex, FRect{W: 8, H: 8}, r, 1, Mask{}, Glass{Saturation: 1, Brightness: 1, Contrast: 1})
+			p.DrawGlass(tex, FRect{W: 8, H: 8}.Source(), r, 1, Mask{}, Glass{Saturation: 1, Brightness: 1, Contrast: 1})
 			if !colored {
 				p.Kawase(tex, r, 1, false)
 				p.FillGoo(r, render.Color(0xff000000), Goo{A: RoundRect{Rect: r}, B: RoundRect{Rect: r}})
 			}
 			p.SetCut(tex, AlphaCut{Src: FRect{W: 8, H: 8}, Dst: r, Threshold: 0.5})
 			p.FillRect(r, render.Color(0xff000000), Mask{})
-			p.DrawTexture(tex, FRect{W: 8, H: 8}, r, TransformNormal, 1, Mask{})
-			p.DrawGlass(tex, FRect{W: 8, H: 8}, r, 1, Mask{}, Glass{Saturation: 1, Brightness: 1, Contrast: 1})
+			p.DrawTexture(tex, FRect{W: 8, H: 8}.Source(), r, TransformNormal, 1, Mask{})
+			p.DrawGlass(tex, FRect{W: 8, H: 8}.Source(), r, 1, Mask{}, Glass{Saturation: 1, Brightness: 1, Contrast: 1})
 			p.ClearCut()
 			if p.Incomplete() {
 				t.Error("a prepared pass skipped a draw")
@@ -164,7 +164,7 @@ func TestPrepareForBuildsWhatAnOffscreenTargetsDrawsTakeOnce(t *testing.T) {
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
 		r := image.Rect(0, 0, 8, 8)
 		p.FillRect(r, render.Color(0xffff0000), Mask{})
-		p.DrawTexture(tex, FRect{W: 8, H: 8}, r, TransformNormal, 1, Mask{})
+		p.DrawTexture(tex, FRect{W: 8, H: 8}.Source(), r, TransformNormal, 1, Mask{})
 		p.Kawase(tex, r, 1, false)
 		if p.Incomplete() {
 			t.Error("a pass into a target PrepareFor prepared skipped a draw")
@@ -267,7 +267,7 @@ func TestAYUVTextureImportedAfterPrepareDrawsCompleteOnceItSettles(t *testing.T)
 			if colored {
 				p.SetColor(&ct)
 			}
-			p.DrawTexture(tx, FRect{W: 8, H: 8}, image.Rect(0, 0, 8, 8), TransformNormal, 1, Mask{})
+			p.DrawTexture(tx, FRect{W: 8, H: 8}.Source(), image.Rect(0, 0, 8, 8), TransformNormal, 1, Mask{})
 			if p.Incomplete() {
 				t.Errorf("colored %v: a YUV draw after the worker settled was skipped", colored)
 			}

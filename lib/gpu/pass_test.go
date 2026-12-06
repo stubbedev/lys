@@ -87,7 +87,7 @@ func TestPassDrawsThroughEveryTransform(t *testing.T) {
 		}
 		runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
 			p.Clear(render.Color(0))
-			p.DrawTexture(tx, FRect{W: 3, H: 2}, image.Rect(1, 1, 1+w, 1+h), tr, 1, Mask{})
+			p.DrawTexture(tx, FRect{W: 3, H: 2}.Source(), image.Rect(1, 1, 1+w, 1+h), tr, 1, Mask{})
 		})
 		img := readTarget(t, tg)
 		for y, row := range want {
@@ -113,7 +113,7 @@ func TestPassSamplesAFractionalSourceBilinearly(t *testing.T) {
 	}
 	defer tg.Close()
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-		p.DrawTexture(tx, FRect{X: 0.5, W: 1, H: 1}, image.Rect(0, 0, 1, 1), TransformNormal, 1, Mask{})
+		p.DrawTexture(tx, FRect{X: 0.5, W: 1, H: 1}.Source(), image.Rect(0, 0, 1, 1), TransformNormal, 1, Mask{})
 	})
 	if got := readTarget(t, tg).RGBAAt(0, 0); !within(got, color.RGBA{128, 128, 128, 255}, 1) {
 		t.Errorf("the fractional source sampled %v, want midway grey", got)
@@ -130,8 +130,8 @@ func TestPassBlendsAtAlpha(t *testing.T) {
 	defer tg.Close()
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
 		p.Clear(render.Color(0xff0000ff))
-		p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), TransformNormal, 0.5, Mask{})
-		p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(1, 0, 2, 1), TransformNormal, 1, Mask{})
+		p.DrawTexture(tx, FRect{W: 1, H: 1}.Source(), image.Rect(0, 0, 1, 1), TransformNormal, 0.5, Mask{})
+		p.DrawTexture(tx, FRect{W: 1, H: 1}.Source(), image.Rect(1, 0, 2, 1), TransformNormal, 1, Mask{})
 	})
 	img := readTarget(t, tg)
 	if got := img.RGBAAt(0, 0); !within(got, color.RGBA{128, 0, 127, 255}, 1) {
@@ -156,7 +156,7 @@ func TestPassChangesOnlyTheDamage(t *testing.T) {
 	runPass(t, d, tg, []image.Rectangle{a, b, image.Rect(-4, -4, 100, 0)}, func(p *Pass) {
 		p.Clear(render.Color(0xffff0000))
 		p.FillRect(image.Rect(0, 0, 8, 8), render.Color(0x80000000), Mask{})
-		p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 8, 8), TransformNormal, 1, Mask{})
+		p.DrawTexture(tx, FRect{W: 1, H: 1}.Source(), image.Rect(0, 0, 8, 8), TransformNormal, 1, Mask{})
 	})
 	img := readTarget(t, tg)
 	inside := color.RGBA{63, 0, 0, 255}
@@ -242,14 +242,16 @@ func TestPassFailsOnBadCalls(t *testing.T) {
 	closed.Close()
 	whole := []image.Rectangle{{Max: tg.Size()}}
 	for name, call := range map[string]func(p *Pass){
-		"transform": func(p *Pass) { p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), 8, 1, Mask{}) },
-		"alpha":     func(p *Pass) { p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), 0, 1.5, Mask{}) },
+		"transform": func(p *Pass) { p.DrawTexture(tx, FRect{W: 1, H: 1}.Source(), image.Rect(0, 0, 1, 1), 8, 1, Mask{}) },
+		"alpha":     func(p *Pass) { p.DrawTexture(tx, FRect{W: 1, H: 1}.Source(), image.Rect(0, 0, 1, 1), 0, 1.5, Mask{}) },
 		"NaN alpha": func(p *Pass) {
-			p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), 0, float32(math.NaN()), Mask{})
+			p.DrawTexture(tx, FRect{W: 1, H: 1}.Source(), image.Rect(0, 0, 1, 1), 0, float32(math.NaN()), Mask{})
 		},
-		"source outside": func(p *Pass) { p.DrawTexture(tx, FRect{X: 1.5, W: 1, H: 1}, image.Rect(0, 0, 1, 1), 0, 1, Mask{}) },
-		"empty source":   func(p *Pass) { p.DrawTexture(tx, FRect{W: 0, H: 1}, image.Rect(0, 0, 1, 1), 0, 1, Mask{}) },
-		"closed texture": func(p *Pass) { p.DrawTexture(closed, FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), 0, 1, Mask{}) },
+		"source outside": func(p *Pass) {
+			p.DrawTexture(tx, FRect{X: 1.5, W: 1, H: 1}.Source(), image.Rect(0, 0, 1, 1), 0, 1, Mask{})
+		},
+		"empty source":   func(p *Pass) { p.DrawTexture(tx, FRect{W: 0, H: 1}.Source(), image.Rect(0, 0, 1, 1), 0, 1, Mask{}) },
+		"closed texture": func(p *Pass) { p.DrawTexture(closed, FRect{W: 1, H: 1}.Source(), image.Rect(0, 0, 1, 1), 0, 1, Mask{}) },
 	} {
 		p, err := d.Begin(tg, whole)
 		if err != nil {
@@ -324,7 +326,7 @@ func TestASteadyPassDoesNotAllocate(t *testing.T) {
 		}
 		p.Clear(render.Color(0xff000000))
 		p.FillRect(image.Rect(0, 0, 32, 32), render.Color(0xff000000), Mask{})
-		p.DrawTexture(tx, FRect{W: 2, H: 2}, image.Rect(0, 0, 32, 32), TransformNormal, 1, Mask{})
+		p.DrawTexture(tx, FRect{W: 2, H: 2}.Source(), image.Rect(0, 0, 32, 32), TransformNormal, 1, Mask{})
 		if err := p.End(); err != nil {
 			t.Fatal(err)
 		}
@@ -345,9 +347,9 @@ func TestAPassRecordsNothingForDrawsOutsideTheDamage(t *testing.T) {
 	tx := newTexture(t, d, fourcc.ARGB8888, 1, 1, [][4]byte{{1, 2, 3, 255}})
 	inside, outside := image.Rect(0, 0, 8, 8), image.Rect(16, 16, 24, 24)
 	runPass(t, d, tg, []image.Rectangle{inside}, func(p *Pass) {
-		p.DrawTexture(tx, FRect{W: 1, H: 1}, outside, TransformNormal, 1, Mask{})
+		p.DrawTexture(tx, FRect{W: 1, H: 1}.Source(), outside, TransformNormal, 1, Mask{})
 		p.FillRect(inside, render.Color(0xff000000), Mask{})
-		p.DrawTexture(tx, FRect{W: 1, H: 1}, outside, TransformNormal, 1, Mask{})
+		p.DrawTexture(tx, FRect{W: 1, H: 1}.Source(), outside, TransformNormal, 1, Mask{})
 	})
 	if err := d.Finish(); err != nil {
 		t.Fatal(err)
@@ -419,9 +421,9 @@ func TestOpaqueDrawsRunWithBlendingOffAndTranslucentOnesBlend(t *testing.T) {
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
 		p.Clear(render.Color(0xff0000ff))
 		p.FillRect(image.Rect(0, 0, 1, 1), render.Color(0xffff0000), Mask{})
-		p.DrawTexture(rgbx, FRect{W: 1, H: 1}, image.Rect(1, 0, 2, 1), TransformNormal, 1, Mask{})
-		p.DrawTexture(argb, FRect{W: 1, H: 1}, image.Rect(2, 0, 3, 1), TransformNormal, 1, Mask{})
-		p.DrawTexture(rgbx, FRect{W: 1, H: 1}, image.Rect(3, 0, 4, 1), TransformNormal, 0.5, Mask{})
+		p.DrawTexture(rgbx, FRect{W: 1, H: 1}.Source(), image.Rect(1, 0, 2, 1), TransformNormal, 1, Mask{})
+		p.DrawTexture(argb, FRect{W: 1, H: 1}.Source(), image.Rect(2, 0, 3, 1), TransformNormal, 1, Mask{})
+		p.DrawTexture(rgbx, FRect{W: 1, H: 1}.Source(), image.Rect(3, 0, 4, 1), TransformNormal, 0.5, Mask{})
 	})
 	if got := d.OpaqueRuns() - before; got != 1 {
 		t.Errorf("%d runs with blending off, want one: the opaque fill and the RGBX texture at full alpha", got)

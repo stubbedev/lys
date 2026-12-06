@@ -19,6 +19,49 @@ type FRect struct {
 	X, Y, W, H float64
 }
 
+// Source is what a draw samples of a texture: Rect, laid over the
+// destination, out of Content, the part of the texture holding what it
+// shows. Filtering reads no texel outside Content, so a draw of a piece
+// of Content blends at the piece's edges with the rest of Content, and
+// at Content's own edges with nothing beyond it.
+type Source struct {
+	Rect, Content FRect
+}
+
+// Source is a draw of all of r, the content.
+func (r FRect) Source() Source {
+	return Source{Rect: r, Content: r}
+}
+
+// Check reports a source that does not fit a texture of size: an empty
+// Rect or Content, or one outside the texture.
+func (s Source) Check(size image.Point) error {
+	for _, r := range [2]FRect{s.Rect, s.Content} {
+		if !(r.W > 0 && r.H > 0 && r.X >= 0 && r.Y >= 0 && r.X+r.W <= float64(size.X) && r.Y+r.H <= float64(size.Y)) {
+			return fmt.Errorf("gpu: source %+v outside a %v texture", s, size)
+		}
+	}
+	return nil
+}
+
+// Reach is where filtering may sample in Content, in texels: from lo to
+// hi along x and y, the centres of Content's outermost texels, or the
+// middle of an axis narrower than one texel.
+func (s Source) Reach() (lo, hi [2]float64) {
+	c := s.Content
+	for i, span := range [2][2]float64{{c.X, c.W}, {c.Y, c.H}} {
+		in := min(0.5, span[1]/2)
+		lo[i], hi[i] = span[0]+in, span[0]+span[1]-in
+	}
+	return lo, hi
+}
+
+func (s Source) reach(size image.Point) [4]float32 {
+	lo, hi := s.Reach()
+	w, h := float64(size.X), float64(size.Y)
+	return [4]float32{float32(lo[0] / w), float32(lo[1] / h), float32(hi[0] / w), float32(hi[1] / h)}
+}
+
 // Pass draws a compositor's frame into a Target, every call clipped to
 // the damage it began with. The first bad call fails the pass: End
 // reports it and draws nothing. The device reuses it for its next Begin,
@@ -357,12 +400,13 @@ func (p *Pass) Kawase(t *Texture, dst image.Rectangle, offset float32, up bool) 
 	p.add(passOp{kind: opTexture, dst: dst, tex: t, set: set, pipe: p.ct.kawase, layout: p.d.comp.layout, dc: dc, opaque: true})
 }
 
-// DrawTexture blends src of t, scaled to dst and turned by tr, at
-// alpha over dst's damaged part within m. tr is the buffer transform of the
-// texture's content: under Transform90, dst's x runs along src's y and
-// dst's y against src's x. A draw that maps whole source pixels one to
-// one samples them as they are; any other samples bilinearly.
-func (p *Pass) DrawTexture(t *Texture, src FRect, dst image.Rectangle, tr Transform, alpha float32, m Mask) {
+// DrawTexture blends src's Rect of t, scaled to dst and turned by tr, at
+// alpha over dst's damaged part within m, sampling nothing outside src's
+// Content. tr is the buffer transform of the texture's content: under
+// Transform90, dst's x runs along the Rect's y and dst's y against its x.
+// A draw that maps whole source pixels one to one samples them as they
+// are; any other samples bilinearly.
+func (p *Pass) DrawTexture(t *Texture, src Source, dst image.Rectangle, tr Transform, alpha float32, m Mask) {
 	if !p.open("DrawTexture") {
 		return
 	}
@@ -384,7 +428,7 @@ func (p *Pass) DrawTexture(t *Texture, src FRect, dst image.Rectangle, tr Transf
 // is open and not the pass's target: what DrawFrame shares with it.
 // after is what another queue signals once it has written t, for the
 // pass's submission to wait for; none for the zero value.
-func (p *Pass) drawTexture(t *Texture, src FRect, dst image.Rectangle, tr Transform, alpha float32, m Mask, after timelineWait) {
+func (p *Pass) drawTexture(t *Texture, src Source, dst image.Rectangle, tr Transform, alpha float32, m Mask, after timelineWait) {
 	switch {
 	case tr < TransformNormal || tr > TransformFlipped270:
 		p.fail(fmt.Errorf("gpu: transform %d is no wl_output transform", tr))
@@ -392,11 +436,8 @@ func (p *Pass) drawTexture(t *Texture, src FRect, dst image.Rectangle, tr Transf
 	case !(alpha >= 0 && alpha <= 1):
 		p.fail(fmt.Errorf("gpu: alpha %v outside [0, 1]", alpha))
 		return
-	case !(src.W > 0 && src.H > 0 && src.X >= 0 && src.Y >= 0 && src.X+src.W <= float64(t.w) && src.Y+src.H <= float64(t.h)):
-		p.fail(fmt.Errorf("gpu: source %+v outside a %dx%d texture", src, t.w, t.h))
-		return
 	}
-	if err := m.Check(); err != nil {
+	if err := errors.Join(src.Check(image.Pt(t.w, t.h)), m.Check()); err != nil {
 		p.fail(err)
 		return
 	}
@@ -404,7 +445,8 @@ func (p *Pass) drawTexture(t *Texture, src FRect, dst image.Rectangle, tr Transf
 		return
 	}
 	f := filterLinear
-	if t.nearest || whole(src) && transformSize(tr, image.Pt(int(src.W), int(src.H))) == dst.Size() {
+	r := src.Rect
+	if t.nearest || whole(r) && transformSize(tr, image.Pt(int(r.W), int(r.H))) == dst.Size() {
 		f = filterNearest
 	}
 	set, err := t.set(f)
@@ -412,9 +454,9 @@ func (p *Pass) drawTexture(t *Texture, src FRect, dst image.Rectangle, tr Transf
 		p.fail(err)
 		return
 	}
-	dc := drawConstants{target: [4]float32{2: alpha}}
+	dc := drawConstants{target: [4]float32{2: alpha}, reach: src.reach(image.Pt(t.w, t.h))}
 	dc.setMask(m)
-	for i, uv := range textureCorners(src, tr, image.Pt(t.w, t.h)) {
+	for i, uv := range textureCorners(r, tr, image.Pt(t.w, t.h)) {
 		dc.extra[i/2][i%2*2], dc.extra[i/2][i%2*2+1] = uv[0], uv[1]
 	}
 	op := passOp{kind: opTexture, dst: dst, tex: t, after: after, set: set, pipe: p.ct.tex, layout: p.d.comp.layout, dc: dc}

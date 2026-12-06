@@ -58,6 +58,7 @@ func (c *Compositor) drawWobble(pass *frame, o *output.Output, w *window, from i
 		return float64(tile.Min.X) + float64(tile.Dx()*i)/float64(cols) + float64(dx*scale), float64(tile.Min.Y) + float64(tile.Dy()*j)/float64(rows) + float64(dy*scale)
 	}
 	round := func(v float64) int { return int(math.Round(v)) }
+	content := render.FRect{W: float64(tile.Dx()), H: float64(tile.Dy())}
 	for j := range rows {
 		for i := range cols {
 			lx0, ly0 := node(i, j)
@@ -69,7 +70,7 @@ func (c *Compositor) drawWobble(pass *frame, o *output.Output, w *window, from i
 				continue
 			}
 			src := render.FRect{X: float64(tile.Dx()*i) / float64(cols), Y: float64(tile.Dy()*j) / float64(rows), W: float64(tile.Dx()) / float64(cols), H: float64(tile.Dy()) / float64(rows)}
-			pass.ops = append(pass.ops, drawOp{tex: w.jelly.Texture(), src: src, dst: dst, alpha: 1, version: w.jellyVersion})
+			pass.ops = append(pass.ops, drawOp{tex: w.jelly.Texture(), src: render.Source{Rect: src, Content: content}, dst: dst, alpha: 1, version: w.jellyVersion})
 		}
 	}
 	return nil

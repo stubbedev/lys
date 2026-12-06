@@ -641,7 +641,7 @@ func (c *Compositor) drawTabBars(pass *frame, o *output.Output) {
 				pass.drawMasked(tex, src, dst, corners)
 				continue
 			}
-			pass.DrawTexture(tex, src, dst, render.Normal, 1)
+			pass.DrawTexture(tex, src.Source(), dst, render.Normal, 1)
 		}
 		if moved != bar.Rect {
 			pass.remap(from, deviceRect(o, bar.Rect), deviceRect(o, moved))

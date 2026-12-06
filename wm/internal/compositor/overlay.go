@@ -61,7 +61,7 @@ func (op *drawOp) paints(r image.Rectangle) bool {
 
 func (op *drawOp) overlayable(bounds image.Rectangle) bool {
 	return op.surface != nil && op.covers() && op.transform == render.Normal && op.alpha == 1 && op.whole.Empty() &&
-		op.dst != bounds && op.dst.In(bounds) && op.dst.Dx()*op.dst.Dy() >= overlayMinPixels && op.src.W > 0 && op.src.H > 0
+		op.dst != bounds && op.dst.In(bounds) && op.dst.Dx()*op.dst.Dy() >= overlayMinPixels && op.src.Rect.W > 0 && op.src.Rect.H > 0
 }
 
 type overlayShown struct {
@@ -105,7 +105,7 @@ func (c *Compositor) assignOverlays(o *output.Output, sc *scene, bounds image.Re
 		if !isImported || !colorspace.Passthrough(op.space, c.scanoutTarget(o)) {
 			continue
 		}
-		layers[n] = backend.Overlay{Key: t.buffer, Buffer: c.overlayBuffer(t.buffer, op.surface), At: backend.Placement{Src: op.src, Dst: op.dst}, Release: c.imported[t.buffer].left}
+		layers[n] = backend.Overlay{Key: t.buffer, Buffer: c.overlayBuffer(t.buffer, op.surface), At: backend.Placement{Src: op.src.Rect, Dst: op.dst}, Release: c.imported[t.buffer].left}
 		ops[n], buffers[n] = op, t.buffer
 		n++
 	}

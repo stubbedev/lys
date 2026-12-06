@@ -763,7 +763,7 @@ func (p *pass) FillGradient(r image.Rectangle, g render.Gradient, m render.Mask)
 	}
 }
 
-func (p *pass) DrawTexture(t render.Texture, src render.FRect, dst image.Rectangle, transform render.Transform, alpha float32, m render.Mask) {
+func (p *pass) DrawTexture(t render.Texture, src render.Source, dst image.Rectangle, transform render.Transform, alpha float32, m render.Mask) {
 	tex, ok := t.(*texture)
 	switch {
 	case !p.active:
@@ -791,8 +791,8 @@ func (p *pass) DrawTexture(t render.Texture, src render.FRect, dst image.Rectang
 	}
 	masked := p.masked(m)
 	horizontal, vertical := transform.Axes()
-	p.cols = sampleMap(p.cols[:0], dst.Dx(), horizontal, src, tex.size)
-	p.rows = sampleMap(p.rows[:0], dst.Dy(), vertical, src, tex.size)
+	p.cols = sampleMap(p.cols[:0], dst.Dx(), horizontal, src)
+	p.rows = sampleMap(p.rows[:0], dst.Dy(), vertical, src)
 	swap := transform.SwapsAxes()
 	if p.floatPath(tex) {
 		p.drawFloat(tex, dst, alpha, m, swap)
@@ -844,7 +844,7 @@ func drawRow(out, src []byte, cols []int, from, to, origin int) {
 	}
 }
 
-func (p *pass) DrawGlass(t render.Texture, src render.FRect, dst image.Rectangle, alpha float32, m render.Mask, g render.Glass) {
+func (p *pass) DrawGlass(t render.Texture, src render.Source, dst image.Rectangle, alpha float32, m render.Mask, g render.Glass) {
 	tex, ok := t.(*texture)
 	switch {
 	case !p.active:
@@ -877,10 +877,12 @@ func (p *pass) DrawGlass(t render.Texture, src render.FRect, dst image.Rectangle
 	plan := g.RefractPlan(m.Keep)
 	bends := g.Refracts()
 	w, h := float32(tex.size.X), float32(tex.size.Y)
-	kx, ky := float32(src.W)/float32(dst.Dx()), float32(src.H)/float32(dst.Dy())
+	r := src.Rect
+	kx, ky := float32(r.W)/float32(dst.Dx()), float32(r.H)/float32(dst.Dy())
 	b := func(f float32) byte { return byte(min(max(f+0.5, 0), 255)) }
-	direct := kx == 1 && ky == 1 && src.X == math.Trunc(src.X) && src.Y == math.Trunc(src.Y)
-	ix, iy := int(src.X)-dst.Min.X, int(src.Y)-dst.Min.Y
+	direct := kx == 1 && ky == 1 && r.X == math.Trunc(r.X) && r.Y == math.Trunc(r.Y)
+	ix, iy := int(r.X)-dst.Min.X, int(r.Y)-dst.Min.Y
+	reach := within(src)
 	for _, d := range p.damage.Rects() {
 		clip := dst.Intersect(d)
 		for y := clip.Min.Y; y < clip.Max.Y; y++ {
@@ -900,8 +902,7 @@ func (p *pass) DrawGlass(t render.Texture, src render.FRect, dst image.Rectangle
 					at := tex.pix[(y+iy)*tex.stride+(x+ix)*4:]
 					c = g.Adjust([4]float32{float32(at[2]), float32(at[1]), float32(at[0]), float32(at[3])})
 				} else {
-					sx := float32(src.X) + float32((float32(x-dst.Min.X)+0.5)*kx) + float32(float32(dx)/256*kx)
-					sy := float32(src.Y) + float32((float32(y-dst.Min.Y)+0.5)*ky) + float32(float32(dy)/256*ky)
+					sx, sy := reach(float32(r.X)+float32((float32(x-dst.Min.X)+0.5)*kx)+float32(float32(dx)/256*kx), float32(r.Y)+float32((float32(y-dst.Min.Y)+0.5)*ky)+float32(float32(dy)/256*ky))
 					s := lgpu.Bilinear(tex.pix, tex.stride, tex.size.X, tex.size.Y, sx/w, sy/h)
 					c = g.Adjust([4]float32{s[2], s[1], s[0], s[3]})
 				}
@@ -916,20 +917,28 @@ func (p *pass) DrawGlass(t render.Texture, src render.FRect, dst image.Rectangle
 	}
 }
 
-func sampleMap(out []int, n int, a render.Axis, src render.FRect, size image.Point) []int {
-	origin, extent, limit := src.X, src.W, size.X
+func sampleMap(out []int, n int, a render.Axis, src render.Source) []int {
+	origin, extent := src.Rect.X, src.Rect.W
 	if a.Source == 1 {
-		origin, extent, limit = src.Y, src.H, size.Y
+		origin, extent = src.Rect.Y, src.Rect.H
 	}
+	lo, hi := src.Reach()
 	for i := range n {
 		f := (float64(i) + 0.5) / float64(n)
 		if a.Reversed {
 			f = 1 - f
 		}
-		s := int(math.Floor(origin + float64(f*extent)))
-		out = append(out, min(max(s, 0), limit-1))
+		out = append(out, int(math.Floor(min(max(origin+float64(f*extent), lo[a.Source]), hi[a.Source]))))
 	}
 	return out
+}
+
+func within(src render.Source) func(x, y float32) (float32, float32) {
+	lo, hi := src.Reach()
+	x0, y0, x1, y1 := float32(lo[0]), float32(lo[1]), float32(hi[0]), float32(hi[1])
+	return func(x, y float32) (float32, float32) {
+		return min(max(x, x0), x1), min(max(y, y0), y1)
+	}
 }
 
 func (p *pass) SetCut(t render.Texture, c render.AlphaCut) {

@@ -128,11 +128,11 @@ func TestPassDrawsThroughAColorTransformLikeApply(t *testing.T) {
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
 		p.Clear(colorOf(see))
 		p.SetColor(&sdrToPQ)
-		p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 2, 2), TransformNormal, 1, Mask{})
+		p.DrawTexture(tx, FRect{W: 1, H: 1}.Source(), image.Rect(0, 0, 2, 2), TransformNormal, 1, Mask{})
 		p.FillRect(image.Rect(2, 0, 4, 2), colorOf(in), Mask{})
 		p.FillGradient(image.Rect(4, 0, 6, 2), Gradient{Stops: stops, From: [2]float32{4, 0}, To: [2]float32{6, 0}, Alpha: 1}, Mask{})
 		p.SetColor(nil)
-		p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(6, 0, 8, 2), TransformNormal, 1, Mask{})
+		p.DrawTexture(tx, FRect{W: 1, H: 1}.Source(), image.Rect(6, 0, 8, 2), TransformNormal, 1, Mask{})
 	})
 	img := readTarget(t, tg)
 	want := wantColor(sdrToPQ.Apply(premul(in)))
@@ -171,13 +171,13 @@ func TestAFloatTargetKeepsLightAboveOne(t *testing.T) {
 	runPass(t, d, work, []image.Rectangle{{Max: work.Size()}}, func(p *Pass) {
 		p.Clear(render.Color(0xff000000))
 		p.SetColor(&four)
-		p.DrawTexture(src, FRect{W: 1, H: 1}, image.Rect(0, 0, 2, 2), TransformNormal, 1, Mask{})
-		p.DrawTexture(src, FRect{W: 1, H: 1}, image.Rect(2, 0, 4, 2), TransformNormal, 0.5, Mask{})
+		p.DrawTexture(src, FRect{W: 1, H: 1}.Source(), image.Rect(0, 0, 2, 2), TransformNormal, 1, Mask{})
+		p.DrawTexture(src, FRect{W: 1, H: 1}.Source(), image.Rect(2, 0, 4, 2), TransformNormal, 0.5, Mask{})
 	})
 	runPass(t, d, out, []image.Rectangle{{Max: out.Size()}}, func(p *Pass) {
 		p.Clear(render.Color(0xff000000))
 		p.SetColor(&quarter)
-		p.DrawTexture(tx, FRect{W: 4, H: 2}, image.Rect(0, 0, 4, 2), TransformNormal, 1, Mask{})
+		p.DrawTexture(tx, FRect{W: 4, H: 2}.Source(), image.Rect(0, 0, 4, 2), TransformNormal, 1, Mask{})
 	})
 	img := readTarget(t, out)
 	if got := img.RGBAAt(0, 0); !within(got, color.RGBA{255, 255, 255, 255}, 1) {
@@ -203,7 +203,7 @@ func TestColorSlotsSurviveManyTransforms(t *testing.T) {
 		runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
 			p.Clear(render.Color(0xff000000))
 			p.SetColor(&tr)
-			p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), TransformNormal, 1, Mask{})
+			p.DrawTexture(tx, FRect{W: 1, H: 1}.Source(), image.Rect(0, 0, 1, 1), TransformNormal, 1, Mask{})
 		})
 		if i%97 != 0 {
 			continue

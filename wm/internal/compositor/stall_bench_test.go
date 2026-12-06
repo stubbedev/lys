@@ -95,7 +95,7 @@ func benchShmUpload(b *testing.B, r render.Renderer, size image.Point, rect imag
 		if err != nil {
 			b.Fatal(err)
 		}
-		p.DrawTexture(tex, render.FRect{W: 16, H: 16}, image.Rectangle{Max: target.Size()}, render.Normal, 1, render.Mask{})
+		p.DrawTexture(tex, render.FRect{W: 16, H: 16}.Source(), image.Rectangle{Max: target.Size()}, render.Normal, 1, render.Mask{})
 		if err := p.End(); err != nil {
 			b.Fatal(err)
 		}

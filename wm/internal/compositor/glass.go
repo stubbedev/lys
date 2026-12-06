@@ -87,7 +87,7 @@ func (c *Compositor) drawGrain(pass *frame, o *output.Output, r image.Rectangle,
 	at.Y = max(at.Y, 0) % max(tile.size.Y-r.Dy()+1, 1)
 	a := float32(gtext.GrainStrength(float64(strength))) / 255
 	pass.ops = append(pass.ops, drawOp{
-		tex: tile.tex, src: render.FRect{X: float64(at.X), Y: float64(at.Y), W: float64(r.Dx()), H: float64(r.Dy())}, dst: r,
+		tex: tile.tex, src: render.FRect{X: float64(at.X), Y: float64(at.Y), W: float64(r.Dx()), H: float64(r.Dy())}.Source(), dst: r,
 		alpha: float32(alpha * a), mask: m,
 	})
 	return nil

@@ -119,7 +119,7 @@ func TestARenderedDmabufCarriesItsFrame(t *testing.T) {
 			t.Fatal(err)
 		}
 		runPass(t, b, dst, []image.Rectangle{{Max: dst.Size()}}, func(p *Pass) {
-			p.DrawTexture(tx, FRect{X: 1, Y: 1, W: 1, H: 1}, image.Rect(0, 0, 1, 1), TransformNormal, 1, Mask{})
+			p.DrawTexture(tx, FRect{X: 1, Y: 1, W: 1, H: 1}.Source(), image.Rect(0, 0, 1, 1), TransformNormal, 1, Mask{})
 		})
 		if got := readTarget(t, dst).RGBAAt(0, 0); got != want {
 			t.Errorf("frame %d: the consumer sampled %v, want %v", frame, got, want)

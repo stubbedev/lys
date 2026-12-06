@@ -530,7 +530,7 @@ func checkLinearBytes(t *testing.T, r *vulkan.Renderer, s *vulkanStack, modifier
 		t.Fatal(err)
 	}
 	p.Clear(render.Color(0))
-	p.DrawTexture(tex, render.FRect{W: 16, H: 8}, image.Rectangle{Max: size}, render.Normal, 1, render.Mask{})
+	p.DrawTexture(tex, render.FRect{W: 16, H: 8}.Source(), image.Rectangle{Max: size}, render.Normal, 1, render.Mask{})
 	if err := p.End(); err != nil {
 		t.Fatal(err)
 	}

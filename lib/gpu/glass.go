@@ -80,12 +80,13 @@ func (g Glass) Adjust(c [4]float32) [4]float32 {
 	return [4]float32{step(r), step(gr), step(b), c[3]}
 }
 
-// DrawGlass blends src of t, scaled to dst and bent and adjusted by g, at
+// DrawGlass blends src's Rect of t, scaled to dst and bent and adjusted by g, at
 // alpha over dst's damaged part within m, always sampling linearly, so
-// that a bent pixel lands between texels. The bezel runs along m's Keep,
+// that a bent pixel lands between texels, never outside src's Content.
+// The bezel runs along m's Keep,
 // or along dst without one, and the adjusted colour goes through what
 // SetColor set. The pipeline is built at the first draw.
-func (p *Pass) DrawGlass(t *Texture, src FRect, dst image.Rectangle, alpha float32, m Mask, g Glass) {
+func (p *Pass) DrawGlass(t *Texture, src Source, dst image.Rectangle, alpha float32, m Mask, g Glass) {
 	if !p.open("DrawGlass") {
 		return
 	}
@@ -105,11 +106,8 @@ func (p *Pass) DrawGlass(t *Texture, src FRect, dst image.Rectangle, alpha float
 	case !(alpha >= 0 && alpha <= 1):
 		p.fail(fmt.Errorf("gpu: alpha %v outside [0, 1]", alpha))
 		return
-	case !(src.W > 0 && src.H > 0 && src.X >= 0 && src.Y >= 0 && src.X+src.W <= float64(t.w) && src.Y+src.H <= float64(t.h)):
-		p.fail(fmt.Errorf("gpu: source %+v outside a %dx%d texture", src, t.w, t.h))
-		return
 	}
-	if err := g.Check(m); err != nil {
+	if err := errors.Join(src.Check(image.Pt(t.w, t.h)), g.Check(m)); err != nil {
 		p.fail(err)
 		return
 	}
@@ -136,10 +134,11 @@ func (p *Pass) DrawGlass(t *Texture, src FRect, dst image.Rectangle, alpha float
 		p.fail(err)
 		return
 	}
-	dc := drawConstants{target: [4]float32{2: alpha}}
+	dc := drawConstants{target: [4]float32{2: alpha}, reach: src.reach(image.Pt(t.w, t.h))}
 	dc.setMask(g.Mask(m, dst))
-	u0, v0 := float32(src.X/float64(t.w)), float32(src.Y/float64(t.h))
-	u1, v1 := float32((src.X+src.W)/float64(t.w)), float32((src.Y+src.H)/float64(t.h))
+	r := src.Rect
+	u0, v0 := float32(r.X/float64(t.w)), float32(r.Y/float64(t.h))
+	u1, v1 := float32((r.X+r.W)/float64(t.w)), float32((r.Y+r.H)/float64(t.h))
 	dc.extra = [2][4]float32{{u0, v0, u1, v0}, {u0, v1, u1, v1}}
 	dc.merge = [4]float32{g.Saturation, g.Brightness, g.Contrast}
 	if g.Refracts() {

@@ -88,7 +88,7 @@ func TestARefillWaitsForTheReaderBeforeIt(t *testing.T) {
 		runPass(t, a, read, []image.Rectangle{all}, func(p *Pass) {
 			p.Clear(colorOf(frame))
 			for range busyDraws {
-				p.DrawTexture(tex, FRect{W: float64(w), H: float64(h)}, all, TransformNormal, 0.5, Mask{})
+				p.DrawTexture(tex, FRect{W: float64(w), H: float64(h)}.Source(), all, TransformNormal, 0.5, Mask{})
 			}
 		})
 		if err := a.signalFrame(); err != nil {
@@ -154,7 +154,7 @@ func busyFence(t *testing.T, d *Device) handout {
 	since := monotonic()
 	runPass(t, d, tg, []image.Rectangle{all}, func(p *Pass) {
 		for range busyDraws {
-			p.DrawTexture(tex, FRect{W: 1, H: 1}, all, TransformNormal, 0.5, Mask{})
+			p.DrawTexture(tex, FRect{W: 1, H: 1}.Source(), all, TransformNormal, 0.5, Mask{})
 		}
 	})
 	if err := d.Publish(tg); err != nil {
@@ -226,7 +226,7 @@ func dmabufUses(t *testing.T, a, b *Device) []dmabufUse {
 		{"a pass into an imported target", imported.sync.fds[0], dmabuf.Write, false, func() error { clearTarget(t, b, imported, color.RGBA{0, 255, 0, 255}); return nil }},
 		{"a pass sampling an imported texture", sampled.Dmabuf().Planes[0].FD, dmabuf.Read, false, func() error {
 			runPass(t, b, dst, []image.Rectangle{{Max: dst.Size()}}, func(p *Pass) {
-				p.DrawTexture(tex, FRect{W: w, H: h}, image.Rectangle{Max: dst.Size()}, TransformNormal, 1, Mask{})
+				p.DrawTexture(tex, FRect{W: w, H: h}.Source(), image.Rectangle{Max: dst.Size()}, TransformNormal, 1, Mask{})
 			})
 			return nil
 		}},

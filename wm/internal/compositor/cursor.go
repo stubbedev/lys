@@ -203,7 +203,7 @@ func (c *Compositor) drawCursor(pass *frame, o *output.Output, shown []*surface.
 	}
 	tip := c.cursorTip(o)
 	src := ct.tex.Size()
-	pass.DrawTexture(ct.tex, render.FRect{W: float64(src.X), H: float64(src.Y)}, image.Rectangle{Min: tip.Sub(hotspot), Max: tip.Sub(hotspot).Add(size)}, render.Normal, 1)
+	pass.DrawTexture(ct.tex, render.FRect{W: float64(src.X), H: float64(src.Y)}.Source(), image.Rectangle{Min: tip.Sub(hotspot), Max: tip.Sub(hotspot).Add(size)}, render.Normal, 1)
 	return shown, nil
 }
 
@@ -362,7 +362,7 @@ func (c *Compositor) surfacePixels() (*cursorPixels, bool) {
 	}
 	op := c.cursorOps.ops[0]
 	full := render.FRect{W: float64(cp.size.X), H: float64(cp.size.Y)}
-	if op.surface != cur.Surface || op.space != nil || op.transform != render.Normal || op.alpha != 1 || op.src != full || op.dst.Size() != cp.size {
+	if op.surface != cur.Surface || op.space != nil || op.transform != render.Normal || op.alpha != 1 || op.src != full.Source() || op.dst.Size() != cp.size {
 		return nil, false
 	}
 	return cp, true

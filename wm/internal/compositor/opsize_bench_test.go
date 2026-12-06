@@ -19,7 +19,7 @@ func BenchmarkClipAndDiffOf100Ops(b *testing.B) {
 		f.ops = f.ops[:0]
 		for i, s := range surfaces {
 			x, y := i*30+shift, i*15
-			f.ops = append(f.ops, drawOp{surface: s, size: image.Pt(800, 600), src: render.FRect{W: 800, H: 600}, dst: image.Rect(x, y, x+800, y+600), alpha: 1, opaque: i%3 == 0, transform: render.Normal})
+			f.ops = append(f.ops, drawOp{surface: s, size: image.Pt(800, 600), src: render.FRect{W: 800, H: 600}.Source(), dst: image.Rect(x, y, x+800, y+600), alpha: 1, opaque: i%3 == 0, transform: render.Normal})
 		}
 		f.cursorFrom = len(f.ops)
 		f.clip()

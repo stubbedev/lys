@@ -398,6 +398,7 @@ func (c *Compositor) drawBlur(pass *frame, o *output.Output, g glassDraw) {
 		m.Keep.Rect = under
 	}
 	tint := scaleColor(look.Tint, g.alpha)
+	backdrop := render.FRect{W: float64(area.Dx()), H: float64(area.Dy())}
 	for _, r := range g.shape {
 		r = r.Intersect(area)
 		if r.Empty() {
@@ -405,7 +406,7 @@ func (c *Compositor) drawBlur(pass *frame, o *output.Output, g glassDraw) {
 		}
 		src := r.Sub(area.Min)
 		pass.ops = append(pass.ops, drawOp{
-			src: render.FRect{X: float64(src.Min.X), Y: float64(src.Min.Y), W: float64(src.Dx()), H: float64(src.Dy())}, dst: r,
+			src: render.Source{Rect: render.FRect{X: float64(src.Min.X), Y: float64(src.Min.Y), W: float64(src.Dx()), H: float64(src.Dy())}, Content: backdrop}, dst: r,
 			alpha: g.alpha, mask: m, glass: handle, pending: pending, opaque: g.mica && g.alpha == 1,
 		})
 		if tint.A() > 0 {

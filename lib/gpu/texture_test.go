@@ -274,7 +274,7 @@ func TestUploadsTravelWithTheirPass(t *testing.T) {
 	}
 	runPass(t, d, tg, all, func(p *Pass) {
 		for i, tx := range textures {
-			p.DrawTexture(tx, FRect{W: 2, H: 2}, image.Rect(i*2, 0, i*2+2, 8), TransformNormal, 1, Mask{})
+			p.DrawTexture(tx, FRect{W: 2, H: 2}.Source(), image.Rect(i*2, 0, i*2+2, 8), TransformNormal, 1, Mask{})
 		}
 	})
 	if err := d.Flush(); err != nil {

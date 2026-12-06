@@ -333,7 +333,7 @@ func (a *blitAllocator) blitOnce(s *shared, dst render.Target, size image.Point)
 	if err != nil {
 		return err
 	}
-	p.DrawTexture(s.tex, render.FRect{W: float64(size.X), H: float64(size.Y)}, all, render.Normal, 1, render.Mask{})
+	p.DrawTexture(s.tex, render.FRect{W: float64(size.X), H: float64(size.Y)}.Source(), all, render.Normal, 1, render.Mask{})
 	return p.End()
 }
 

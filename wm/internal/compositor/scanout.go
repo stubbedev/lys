@@ -75,7 +75,7 @@ func (c *Compositor) scanout(o *output.Output, sc *scene, op drawOp, alone bool)
 	if !op.covers() || !slices.Contains(scanoutFormats, d.Format) {
 		return false, nil
 	}
-	shown, err := out.Scanout(b, d, backend.Placement{Src: op.src, Dst: o.Transform().Rect(op.dst, o.PixelSize())}, c.imported[b].left, c.tears(op.surface))
+	shown, err := out.Scanout(b, d, backend.Placement{Src: op.src.Rect, Dst: o.Transform().Rect(op.dst, o.PixelSize())}, c.imported[b].left, c.tears(op.surface))
 	if err != nil || !shown {
 		return false, err
 	}

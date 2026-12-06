@@ -9,6 +9,6 @@ layout(location = 0) in vec2 vUV;
 layout(location = 0) out vec4 color;
 
 void main() {
-    vec4 s = texture(tex, vUV);
+    vec4 s = texture(tex, clamp(vUV, draw.reach.xy, draw.reach.zw));
     color = COLORED(vec4(ycbcrToRGB(s.r, s.g, s.b), s.a)) * (draw.target.z * maskCoverage(gl_FragCoord.xy, draw.keep, draw.cut, draw.radii, draw.merge, draw.target.w));
 }

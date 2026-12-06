@@ -47,7 +47,7 @@ func BenchmarkBlurChainRedraw(b *testing.B) {
 			tex := benchBackdrop(b, r, area.Size())
 			c := &Compositor{renderer: r}
 			pb := &pendingBlur{cache: &blurCache{}, spec: chainSpec{offset: 8, passes: 2}, area: area}
-			below := []drawOp{{tex: tex, src: render.FRect{W: 1000, H: 600}, dst: area, alpha: 1}}
+			below := []drawOp{{tex: tex, src: render.FRect{W: 1000, H: 600}.Source(), dst: area, alpha: 1}}
 			b.Cleanup(func() { _ = pb.cache.destroy() })
 			for b.Loop() {
 				if _, err := c.renderBlur(r.NewTextureTarget, pb, below, colorOut{plans: &c.plans}, nil); err != nil {
@@ -82,9 +82,9 @@ func BenchmarkGlassComposite(b *testing.B) {
 				name string
 				draw func(render.Pass)
 			}{
-				{"plain", func(p render.Pass) { p.DrawTexture(tex, src, image.Rectangle{Max: size}, render.Normal, 1, m) }},
-				{"colour", func(p render.Pass) { p.DrawGlass(tex, src, image.Rectangle{Max: size}, 1, m, colour) }},
-				{"refraction", func(p render.Pass) { p.DrawGlass(tex, src, image.Rectangle{Max: size}, 1, m, full) }},
+				{"plain", func(p render.Pass) { p.DrawTexture(tex, src.Source(), image.Rectangle{Max: size}, render.Normal, 1, m) }},
+				{"colour", func(p render.Pass) { p.DrawGlass(tex, src.Source(), image.Rectangle{Max: size}, 1, m, colour) }},
+				{"refraction", func(p render.Pass) { p.DrawGlass(tex, src.Source(), image.Rectangle{Max: size}, 1, m, full) }},
 			} {
 				b.Run(d.name, func(b *testing.B) {
 					for b.Loop() {

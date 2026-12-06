@@ -92,7 +92,7 @@ func TestFreeingResourcesNeverWaitsForTheGPU(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				p.DrawTexture(tex, FRect{W: float64(size), H: float64(size)}, image.Rect(0, 0, 8, 8), TransformNormal, 1, Mask{})
+				p.DrawTexture(tex, FRect{W: float64(size), H: float64(size)}.Source(), image.Rect(0, 0, 8, 8), TransformNormal, 1, Mask{})
 				if err := p.End(); err != nil {
 					t.Fatal(err)
 				}
@@ -400,7 +400,7 @@ func TestATextureAnUnfinishedPassSampledOutlivesItsClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.DrawTexture(tex, FRect{W: 8, H: 8}, image.Rect(0, 0, 8, 8), TransformNormal, 1, Mask{})
+	p.DrawTexture(tex, FRect{W: 8, H: 8}.Source(), image.Rect(0, 0, 8, 8), TransformNormal, 1, Mask{})
 	if err := p.End(); err != nil {
 		t.Fatal(err)
 	}

@@ -259,7 +259,7 @@ func TestAChangeUnderABlurRefiltersOnlyWhatItsReachTouchesAndMatchesAWholeRedraw
 	if err != nil {
 		t.Fatal(err)
 	}
-	below := []drawOp{{tex: tex, src: render.FRect{W: 256, H: 192}, dst: area, alpha: 1}}
+	below := []drawOp{{tex: tex, src: render.FRect{W: 256, H: 192}.Source(), dst: area, alpha: 1}}
 	spec := chainSpec{offset: 1.5, passes: 2}
 	c := &Compositor{renderer: r}
 	partial := &pendingBlur{cache: &blurCache{}, spec: spec, area: area}
@@ -303,7 +303,7 @@ func TestAPartialBlurRedrawAllocatesNothing(t *testing.T) {
 	}
 	c := &Compositor{renderer: r}
 	pb := &pendingBlur{cache: &blurCache{}, spec: chainSpec{offset: 2, passes: 2}, area: area}
-	below := []drawOp{{tex: tex, src: render.FRect{W: 128, H: 96}, dst: area, alpha: 1}}
+	below := []drawOp{{tex: tex, src: render.FRect{W: 128, H: 96}.Source(), dst: area, alpha: 1}}
 	if _, err := c.renderBlur(r.NewTextureTarget, pb, below, colorOut{plans: &c.plans}, nil); err != nil {
 		t.Fatal(err)
 	}
