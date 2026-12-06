@@ -224,3 +224,48 @@ func TestALandedFaceRelaysOutTheRowThatMissedItInAScrollShift(t *testing.T) {
 		t.Error("the row that missed the face in the scroll shift's arrange kept its measure")
 	}
 }
+
+type paintShaper struct {
+	stub
+	face render.Font
+	text string
+}
+
+func (p *paintShaper) Measure(axis Axis, forSize int) Sizes {
+	if s, ok := p.measureHit(axis, forSize); ok {
+		return s
+	}
+	return p.measureStore(axis, forSize, p.stub.Measure(axis, forSize))
+}
+
+func (p *paintShaper) Paint(*render.Canvas) { p.face.Shape(p.text, 14) }
+
+// The tab overview paints each page into its thumbnail: a miss in that
+// paint is the page's, so once the face lands the page lays out again,
+// and a page whose paint missed nothing keeps its measure.
+func TestALandedFaceRelaysOutThePageWhoseThumbnailMissedIt(t *testing.T) {
+	f := newFakeInvoker(t)
+	chain, release := missingFace(t)
+	missing := &paintShaper{face: chain, text: "a你"}
+	covered := &paintShaper{face: chain, text: "ab"}
+	v := NewTabView()
+	v.Append(missing, "missing")
+	v.Append(covered, "covered")
+	o := NewTabOverview(testFace(t), 12, v, v)
+	arrangeTree(t, o, 640, 480)
+	o.SetOpen(true)
+	missing.Measure(Row, Unknown)
+	covered.Measure(Row, Unknown)
+	missingMisses, coveredMisses := missing.measureMissCount(), covered.measureMissCount()
+
+	close(release)
+	f.drain(t, 1)
+	missing.Measure(Row, Unknown)
+	covered.Measure(Row, Unknown)
+	if missing.measureMissCount() == missingMisses {
+		t.Error("the page whose thumbnail missed the face kept its measure")
+	}
+	if n := covered.measureMissCount() - coveredMisses; n != 0 {
+		t.Errorf("the page whose thumbnail missed nothing measured %d more times", n)
+	}
+}

@@ -324,6 +324,6 @@ func snapshot(w Widget, width, height int) *image.NRGBA {
 	cv := render.New(data, stride, width, height)
 	cv.Clear(cv.Rect(), Current().Bg)
 	ArrangeOwn(w, render.Rect{W: width, H: height})
-	w.Paint(cv)
+	PaintRoot(cv, w)
 	return render.NRGBA(data, stride, width, height)
 }
