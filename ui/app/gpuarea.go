@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -42,6 +43,10 @@ var (
 	// has since closed (the area left the screen or the window closed):
 	// import it again in the next OnFrame.
 	ErrGPUSurfaceGone = errors.New("app: the GPUArea surface this buffer belonged to is gone")
+	// ErrGPUImagesHeld reports a PresentImage while the compositor
+	// still reads every image buffer the area rotates: present the
+	// next image from the next OnFrame.
+	ErrGPUImagesHeld = errors.New("app: the compositor holds every GPUArea image buffer")
 
 	errForeignBuffer   = errors.New("app: the buffer was imported by another GPUArea")
 	errBufferDestroyed = errors.New("app: the GPUArea buffer was destroyed")
@@ -86,7 +91,15 @@ type gpuSurface struct {
 	held    bool
 	plan    framepace.Frame
 	planned bool
+	// images rotates the shared-memory buffers PresentImage fills, of
+	// imageSize.
+	images    *buffer.Pool
+	imageSize buffer.Size
 }
+
+// gpuImageBuffers is how many image buffers a GPUArea rotates: one on
+// screen, one the compositor may still read, one to fill.
+const gpuImageBuffers = 3
 
 func (s *gpuSurface) deviceSize() widget.Size {
 	if s.vp == nil {
@@ -221,26 +234,52 @@ func (s *gpuSurface) PresentImage(img *image.RGBA) error {
 	if s.closed {
 		return ErrGPUSurfaceGone
 	}
-	w, h := img.Rect.Dx(), img.Rect.Dy()
-	if w <= 0 || h <= 0 {
+	size := buffer.Size{W: img.Rect.Dx(), H: img.Rect.Dy()}
+	if size.W <= 0 || size.H <= 0 {
 		return fmt.Errorf("app: GPUArea image %v is empty", img.Rect)
 	}
-	b, err := buffer.NewFile(s.app.sess.Shm(), w, h, 1)
+	b, err := s.imageBuffer(size)
+	if errors.Is(err, buffer.ErrBusy) {
+		return ErrGPUImagesHeld
+	}
 	if err != nil {
-		return fmt.Errorf("app: GPUArea image buffer %dx%d: %w", w, h, err)
+		return fmt.Errorf("app: GPUArea image buffer %dx%d: %w", size.W, size.H, err)
 	}
-	for y := range h {
-		src := img.Pix[img.PixOffset(img.Rect.Min.X, img.Rect.Min.Y+y):][:4*w]
-		dst := b.Data[y*b.Stride:][:4*w]
-		for x := 0; x < len(src); x += 4 {
-			dst[x], dst[x+1], dst[x+2], dst[x+3] = src[x+2], src[x+1], src[x], src[x+3]
-		}
-	}
-	if err := s.commit(b.WL, w, h); err != nil {
-		buffer.Cancel(b)
+	argbFromRGBA(b.Data, b.Stride, img)
+	if err := s.commit(b.WL, size.W, size.H); err != nil {
+		b.Release()
 		return err
 	}
 	return nil
+}
+
+// imageBuffer is a free image buffer of size, the rotation rebuilt at
+// that size when the images changed size.
+func (s *gpuSurface) imageBuffer(size buffer.Size) (*buffer.Buffer, error) {
+	if s.images == nil || size != s.imageSize {
+		create := func() (*buffer.Buffer, error) { return buffer.NewFile(s.app.sess.Shm(), size.W, size.H, 1) }
+		if s.images == nil {
+			s.images = buffer.New(create, gpuImageBuffers)
+		} else {
+			s.images.Resize(create, buffer.DropContent)
+		}
+		s.imageSize = size
+	}
+	return s.images.Acquire()
+}
+
+// argbFromRGBA writes img, premultiplied RGBA bytes, into dst, rows of
+// stride bytes in wl_shm's ARGB8888: little-endian BGRA bytes.
+func argbFromRGBA(dst []byte, stride int, img *image.RGBA) {
+	w, h := img.Rect.Dx(), img.Rect.Dy()
+	for y := range h {
+		src := img.Pix[img.PixOffset(img.Rect.Min.X, img.Rect.Min.Y+y):][:4*w]
+		row := dst[y*stride:][:4*w]
+		for x := 0; x < len(src); x += 4 {
+			v := binary.LittleEndian.Uint32(src[x:])
+			binary.LittleEndian.PutUint32(row[x:], v&0xff00ff00|v>>16&0xff|v&0xff<<16)
+		}
+	}
 }
 
 func (s *gpuSurface) Import(d dmabuf.Buffer) (widget.GPUBuffer, error) {
@@ -308,6 +347,9 @@ func (s *gpuSurface) Close() {
 		b.drop()
 	}
 	s.buffers, s.waiting = nil, nil
+	if s.images != nil {
+		s.images.Close()
+	}
 	s.destroy()
 	s.hw.gpu = slices.DeleteFunc(s.hw.gpu, func(o *gpuSurface) bool { return o == s })
 	s.hw.dirty = true

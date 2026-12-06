@@ -12,8 +12,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	sys "github.com/stubbedev/lys/lib/third_party/wayland/os"
 )
 
@@ -32,10 +30,9 @@ type Context struct {
 	inStart   int
 	control   []byte
 	sock      socketIO
-	pollFn    func(fd uintptr)
-	pollFds   [1]unix.PollFd
-	pollErr   error
-	closed    atomic.Bool
+	// recvs counts the recvmsg calls.
+	recvs  int
+	closed atomic.Bool
 
 	// The compositor requires client-allocated ids to arrive in the order
 	// they were allocated: libwayland's wl_map rejects a new id that is

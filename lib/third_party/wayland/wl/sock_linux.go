@@ -22,6 +22,8 @@ type socketIO struct {
 	raw      syscall.RawConn
 	sendFn   func(uintptr)
 	recvFn   func(uintptr) bool
+	tryFn    func(uintptr)
+	tried    bool
 	sendHdr  unix.Msghdr
 	sendIov  unix.Iovec
 	sendN    int
@@ -58,6 +60,7 @@ func (ctx *Context) openSocket() error {
 	ctx.sock.file, ctx.sock.raw = file, raw
 	ctx.sock.sendFn = ctx.sendOnce
 	ctx.sock.recvFn = ctx.recvOnce
+	ctx.sock.tryFn = ctx.tryRecv
 	return nil
 }
 
@@ -106,6 +109,7 @@ func (ctx *Context) recvOnce(fd uintptr) bool {
 	s := &ctx.sock
 	for {
 		n, _, errno := unix.Syscall(unix.SYS_RECVMSG, fd, uintptr(unsafe.Pointer(&s.recvHdr)), unix.MSG_DONTWAIT|unix.MSG_CMSG_CLOEXEC)
+		ctx.recvs++
 		switch errno {
 		case unix.EINTR:
 			continue
@@ -120,15 +124,25 @@ func (ctx *Context) recvOnce(fd uintptr) bool {
 	}
 }
 
-// socketRecv reads into b and control, waiting in Go's poller under the read
-// deadline, without the address net.UnixConn's ReadMsgUnix allocates.
-func (ctx *Context) socketRecv(b, control []byte) (n, oobn, flags int, err error) {
+func (ctx *Context) tryRecv(fd uintptr) { ctx.sock.tried = ctx.recvOnce(fd) }
+
+// socketRecv reads into b and control, with recvWait waiting in Go's poller
+// under the read deadline, with recvNow in one recvmsg, without the address
+// net.UnixConn's ReadMsgUnix allocates.
+func (ctx *Context) socketRecv(b, control []byte, mode recvMode) (n, oobn, flags int, err error) {
 	s := &ctx.sock
 	s.recvHdr = unix.Msghdr{Iov: &s.recvIov, Iovlen: 1, Control: unsafe.SliceData(control)}
 	s.recvHdr.SetControllen(len(control))
 	s.recvIov.Base = unsafe.SliceData(b)
 	s.recvIov.SetLen(len(b))
-	if err := s.raw.Read(s.recvFn); err != nil {
+	if mode == recvNow {
+		if err := s.raw.Control(s.tryFn); err != nil {
+			return 0, 0, 0, ctx.closedOr(err)
+		}
+		if !s.tried {
+			return 0, 0, 0, errNothingToRead
+		}
+	} else if err := s.raw.Read(s.recvFn); err != nil {
 		return 0, 0, 0, ctx.closedOr(err)
 	}
 	if s.recvErr != nil {

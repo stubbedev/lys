@@ -8,8 +8,6 @@ import (
 	stdos "os"
 	"sync"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/stubbedev/lys/lib/third_party/wayland/os"
 )
 
@@ -84,14 +82,14 @@ func (ctx *Context) readEvent() (*Event, error) {
 
 func (ctx *Context) fill(n int) ([]byte, error) {
 	for len(ctx.in)-ctx.inStart < n {
-		if err := ctx.readOnce(n); err != nil {
+		if err := ctx.readOnce(n, recvWait); err != nil {
 			return nil, err
 		}
 	}
 	return ctx.in[ctx.inStart : ctx.inStart+n], nil
 }
 
-func (ctx *Context) readOnce(n int) error {
+func (ctx *Context) readOnce(n int, mode recvMode) error {
 	ctx.flushBeforeRead()
 	if ctx.inStart > 0 {
 		ctx.in = ctx.in[:copy(ctx.in, ctx.in[ctx.inStart:])]
@@ -102,7 +100,7 @@ func (ctx *Context) readOnce(n int) error {
 		copy(grown, ctx.in)
 		ctx.in = grown
 	}
-	m, err := ctx.read(ctx.in[len(ctx.in):cap(ctx.in)])
+	m, err := ctx.read(ctx.in[len(ctx.in):cap(ctx.in)], mode)
 	if m > 0 {
 		ctx.in = ctx.in[:len(ctx.in)+m]
 	}
@@ -123,24 +121,28 @@ func (ctx *Context) ReadReady() (bool, error) {
 	if err := ctx.unusable(); err != nil {
 		return false, err
 	}
-	ctx.flushBeforeRead()
-	if ctx.pollFn == nil {
-		ctx.pollFn = ctx.pollReadable
-	}
-	if err := ctx.sock.raw.Control(ctx.pollFn); err != nil {
-		return false, fmt.Errorf("wl: readiness poll: %w", ctx.closedOr(err))
-	}
-	if ctx.pollErr != nil {
-		return false, fmt.Errorf("wl: readiness poll: %w", ctx.pollErr)
-	}
-	if ctx.pollFds[0].Revents == 0 {
+	switch err := ctx.readOnce(headerSize, recvNow); {
+	case errors.Is(err, errNothingToRead):
 		return false, nil
-	}
-	if err := ctx.readOnce(headerSize); err != nil {
+	case err != nil:
 		return true, err
 	}
 	return true, nil
 }
+
+// recvMode says whether a socket read waits for data.
+type recvMode uint8
+
+const (
+	// recvWait waits in Go's poller until data arrives.
+	recvWait recvMode = iota
+	// recvNow reads what is waiting, failing with errNothingToRead when
+	// nothing is.
+	recvNow
+)
+
+// errNothingToRead is a recvNow read of a socket with no data waiting.
+var errNothingToRead = errors.New("wl: nothing to read")
 
 // WaitReadable blocks until the socket may have data or is closed; a
 // wakeup with nothing to read is possible. It is the one call that may
@@ -165,22 +167,11 @@ func (ctx *Context) WaitReadable() error {
 	return nil
 }
 
-func (ctx *Context) pollReadable(fd uintptr) {
-	ctx.pollFds[0] = unix.PollFd{Fd: int32(fd), Events: unix.POLLIN}
-	for {
-		_, err := unix.Poll(ctx.pollFds[:], 0)
-		if err != unix.EINTR {
-			ctx.pollErr = err
-			return
-		}
-	}
-}
-
-func (ctx *Context) read(b []byte) (int, error) {
+func (ctx *Context) read(b []byte, mode recvMode) (int, error) {
 	if ctx.control == nil {
 		ctx.control = make([]byte, controlLen())
 	}
-	n, oobn, flags, err := ctx.socketRecv(b, ctx.control)
+	n, oobn, flags, err := ctx.socketRecv(b, ctx.control, mode)
 	if oobn > 0 {
 		if qerr := ctx.queueFDs(ctx.control[:oobn]); qerr != nil {
 			return n, qerr

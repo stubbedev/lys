@@ -69,6 +69,9 @@ type Frame struct {
 	margin    time.Duration
 	start     time.Time
 	committed time.Time
+	// held is a frame begun while a wake was armed: it does not spend
+	// the hold-off's patience.
+	held bool
 }
 
 // Wake reports when a frame owed at now should start: the deadline and
@@ -100,12 +103,10 @@ func (p *Pacer) Armed() (time.Time, bool) { return p.armed, !p.armed.IsZero() }
 // start aims at the vblank Wake chose and counts its cost from that
 // start, so a late wake-up is part of the cost the next frames budget
 // for; any other frame aims at the first vblank its cost and the margin
-// still reach.
+// still reach. A frame begun and never committed (nothing to paint, a
+// busy pool) spends nothing.
 func (p *Pacer) Begin(now time.Time) Frame {
-	f := Frame{start: now, margin: p.effective()}
-	if p.armed.IsZero() && p.holdOff > 0 {
-		p.holdOff--
-	}
+	f := Frame{start: now, margin: p.effective(), held: !p.armed.IsZero()}
 	switch {
 	case !p.armed.IsZero() && !p.armed.After(now):
 		f.start, f.target = p.armed, p.aim
@@ -120,9 +121,12 @@ func (p *Pacer) Begin(now time.Time) Frame {
 // next frames budget for the dearest of the last costSamples, the
 // latest the loop handled a presentation (Heard) and a sixteenth of a
 // refresh. Until warmSamples frames were timed, every frame starts at
-// once.
+// once. A frame that started at once spends one of a hold-off's frames.
 func (p *Pacer) Committed(f *Frame, at time.Time) {
 	f.committed = at
+	if !f.held && p.holdOff > 0 {
+		p.holdOff--
+	}
 	p.costs[p.nextCost] = max(at.Sub(f.start), 0)
 	p.nextCost = (p.nextCost + 1) % costSamples
 	p.sampled = min(p.sampled+1, warmSamples)

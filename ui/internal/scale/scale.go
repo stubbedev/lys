@@ -47,6 +47,9 @@ type Controller struct {
 	viewport viewportWire
 	frac     *wlr.WpScaleV1
 	cropped  [2]int
+	// applied is the scale state Apply last sent: the viewport
+	// destination, or the integer buffer scale with no viewport.
+	applied applied
 	// onPreferred receives every preferred_scale event, including the
 	// initial one the compositor sends right after get_fractional_scale.
 	onPreferred func(frac120 uint32)
@@ -113,6 +116,14 @@ func (c *Controller) Destroy() error {
 	return errors.Join(errs...)
 }
 
+// applied is a surface's published scale state: a viewport destination
+// w x h, or with no viewport the integer buffer scale. The zero value is
+// nothing sent: a destination is positive and a buffer scale at least 1.
+type applied struct {
+	w, h  int
+	scale int32
+}
+
 // Fractional reports whether the surface follows the fractional-scale
 // protocol; false means the integer set_buffer_scale fallback.
 func (c *Controller) Fractional() bool { return c.viewport != nil || c.frac != nil }
@@ -129,15 +140,30 @@ func (c *Controller) SetTransform(transform int32) error {
 // set (the buffer scale stays 1); integer surfaces get the rounded-up
 // buffer scale. It is a no-op while the surface has no size yet - the
 // destination must be positive - so callers re-apply once the first
-// configure arrived.
+// configure arrived - and sends nothing when the surface already has
+// that state.
 func (c *Controller) Apply(frac120 uint32, w, h int) error {
 	if c.surf == nil || w <= 0 || h <= 0 {
 		return nil
 	}
+	want := applied{scale: intconv.Clamp[int32](IntegerScale(frac120))}
 	if c.viewport != nil {
-		return c.viewport.SetDestination(intconv.Clamp[int32](w), intconv.Clamp[int32](h))
+		want = applied{w: w, h: h}
 	}
-	return c.surf.SetBufferScale(intconv.Clamp[int32](IntegerScale(frac120)))
+	if want == c.applied {
+		return nil
+	}
+	var err error
+	if c.viewport != nil {
+		err = c.viewport.SetDestination(intconv.Clamp[int32](w), intconv.Clamp[int32](h))
+	} else {
+		err = c.surf.SetBufferScale(want.scale)
+	}
+	if err != nil {
+		return err
+	}
+	c.applied = want
+	return nil
 }
 
 // Crops reports whether the surface can show a corner of its buffers

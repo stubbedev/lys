@@ -115,3 +115,17 @@ func (p *Popover) PaceStats(a *Application) framepace.Stats {
 
 // RendererStarted reports whether a has started its GPU renderer.
 func (a *Application) RendererStarted() bool { return a.gpuTried }
+
+// GPUImageBuffers is how many image buffers a's GPUAreas rotate.
+func (a *Application) GPUImageBuffers() int {
+	n := 0
+	for _, w := range a.windows {
+		for _, s := range w.gpu {
+			if s.images != nil {
+				k, _ := s.images.Footprint()
+				n += k
+			}
+		}
+	}
+	return n
+}

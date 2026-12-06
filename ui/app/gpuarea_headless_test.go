@@ -94,6 +94,41 @@ func TestHeadlessGPUAreaShowsImagesBelowTheWindow(t *testing.T) {
 	}
 }
 
+// Images of one size rotate through a fixed set of buffers, however
+// many frames present them.
+func TestHeadlessGPUAreaReusesItsImageBuffers(t *testing.T) {
+	wltest.Require(t)
+	const frames = 20
+	img := solidImage(gpuFrame, 64, 64)
+	done := make(chan int, 1)
+	var presented int
+	inproc.Show(t, func(a *app.Application, out *app.Output) error {
+		area := widget.NewGPUArea()
+		area.OnFrame = func(widget.GPUFrame) {
+			if presented == frames {
+				return
+			}
+			if err := area.PresentImage(img); err != nil {
+				t.Error(err)
+			}
+			if presented++; presented == frames {
+				done <- a.GPUImageBuffers()
+			}
+		}
+		_, err := a.NewLayer(app.LayerConfig{
+			Output:    out,
+			Layer:     app.LayerOverlay,
+			Anchor:    app.AnchorTop | app.AnchorBottom | app.AnchorLeft | app.AnchorRight,
+			Namespace: "lys-ui-gpuarea-reuse-test",
+			Root:      area,
+		})
+		return err
+	})
+	if n := waittest.For(t, done, "the GPUArea to present its frames"); n < 1 || n > 3 {
+		t.Errorf("%d frames left %d image buffers, want them rotated through at most 3", frames, n)
+	}
+}
+
 func TestHeadlessGPUAreaPresentsDmabufs(t *testing.T) {
 	wltest.Require(t)
 	const w, h = 64, 64

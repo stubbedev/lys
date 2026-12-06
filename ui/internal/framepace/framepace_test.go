@@ -142,6 +142,30 @@ func TestAnOverrunHoldsPacingOffAndALaggedFrameChangesNothing(t *testing.T) {
 	}
 }
 
+// A hold-off lasts its patience in frames committed: wake-ups that drew
+// nothing (no damage, a busy pool) begin frames and spend none of it.
+func TestFramesNeverCommittedSpendNoHoldOff(t *testing.T) {
+	var p Pacer
+	presented(&p, 0)
+	at, _ := p.Wake(vblank(0))
+	p.Presented(frameAt(&p, at, p.cost()+time.Millisecond), vblank(2), refresh)
+	if p.holdOff != patienceStart {
+		t.Fatalf("hold-off %d after an overrun, want %d", p.holdOff, patienceStart)
+	}
+	for range 3 * patienceStart {
+		p.Wake(vblank(2))
+		p.Begin(vblank(2))
+	}
+	if p.holdOff != patienceStart {
+		t.Errorf("hold-off %d after frames begun and skipped, want %d", p.holdOff, patienceStart)
+	}
+	f := p.Begin(vblank(2))
+	p.Committed(&f, vblank(2))
+	if p.holdOff != patienceStart-1 {
+		t.Errorf("hold-off %d after a committed frame, want %d", p.holdOff, patienceStart-1)
+	}
+}
+
 func TestHitsShrinkTheMarginToTheEdgeThenWaitForThePatience(t *testing.T) {
 	var p Pacer
 	presented(&p, 0)

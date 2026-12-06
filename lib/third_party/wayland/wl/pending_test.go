@@ -60,6 +60,33 @@ func TestBufferedAndReadReadyDrainABurst(t *testing.T) {
 	}
 }
 
+// ReadReady makes one recvmsg a call: it reads what waits, or finds
+// nothing, without a readiness poll first.
+func TestReadReadyIsOneRecvmsg(t *testing.T) {
+	ctx, sock := newSocketContext(t)
+	p := NewPointer(ctx)
+	if _, err := syscall.Write(sock, pointerMotions(p, 1)); err != nil {
+		t.Fatal(err)
+	}
+	before := ctx.recvs
+	if read, err := ctx.ReadReady(); err != nil || !read || !ctx.Buffered() {
+		t.Fatalf("ReadReady with an event waiting = %v, %v, buffered %v; want it read", read, err, ctx.Buffered())
+	}
+	if n := ctx.recvs - before; n != 1 {
+		t.Errorf("reading the waiting event took %d recvmsg calls, want 1", n)
+	}
+	if err := ctx.Run(); err != nil {
+		t.Fatal(err)
+	}
+	before = ctx.recvs
+	if read, err := ctx.ReadReady(); err != nil || read || ctx.Buffered() {
+		t.Fatalf("ReadReady on a drained socket = %v, %v, buffered %v; want nothing read", read, err, ctx.Buffered())
+	}
+	if n := ctx.recvs - before; n != 1 {
+		t.Errorf("finding nothing took %d recvmsg calls, want 1", n)
+	}
+}
+
 func TestBufferedHoldsBackAPartialEvent(t *testing.T) {
 	ctx, sock := newSocketContext(t)
 	p := NewPointer(ctx)

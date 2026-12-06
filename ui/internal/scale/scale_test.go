@@ -10,12 +10,14 @@ import (
 // fakeSurface records the wl_surface scale requests.
 type fakeSurface struct {
 	scale     int32
+	scales    int
 	transform int32
 	err       error
 }
 
 func (f *fakeSurface) SetBufferScale(s int32) error {
 	f.scale = s
+	f.scales++
 	return f.err
 }
 
@@ -27,6 +29,7 @@ func (f *fakeSurface) SetBufferTransform(t int32) error {
 // fakeViewport records the wp_viewport destination requests.
 type fakeViewport struct {
 	destW, destH int32
+	dests        int
 	sources      [][4]float32
 	destroyed    int
 	err          error
@@ -39,6 +42,7 @@ func (f *fakeViewport) SetSource(x, y, w, h float32) error {
 
 func (f *fakeViewport) SetDestination(w, h int32) error {
 	f.destW, f.destH = w, h
+	f.dests++
 	return f.err
 }
 
@@ -129,6 +133,60 @@ func TestApplyFractionalSetsDestination(t *testing.T) {
 	}
 	if surf.scale != 0 {
 		t.Errorf("set_buffer_scale = %d, want untouched (must stay 1 in fractional mode)", surf.scale)
+	}
+}
+
+// Apply sends the scale state once: frames at one size send one
+// destination, and a size change sends the new one; without a viewport
+// the buffer scale goes out when the integer scale changes, not when
+// the size does.
+func TestApplySendsOnlyAChange(t *testing.T) {
+	vp := &fakeViewport{}
+	c := &Controller{surf: &fakeSurface{}, viewport: vp}
+	for range 5 {
+		if err := c.Apply(150, 100, 50); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if vp.dests != 1 {
+		t.Errorf("5 frames at 100x50 sent %d destinations, want 1", vp.dests)
+	}
+	if err := c.Apply(150, 120, 50); err != nil {
+		t.Fatal(err)
+	}
+	if vp.dests != 2 || vp.destW != 120 {
+		t.Errorf("a resize to 120x50 left %d destinations, the last %dx%d, want a second at 120x50", vp.dests, vp.destW, vp.destH)
+	}
+
+	surf := &fakeSurface{}
+	c = &Controller{surf: surf}
+	for _, size := range [][2]int{{100, 50}, {120, 50}} {
+		if err := c.Apply(150, size[0], size[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.Apply(240, 120, 50); err != nil {
+		t.Fatal(err)
+	}
+	if surf.scales != 1 {
+		t.Errorf("scales 150, 150, 240 at two sizes sent %d buffer scales, want 1 (both round up to 2)", surf.scales)
+	}
+	if err := c.Apply(360, 120, 50); err != nil {
+		t.Fatal(err)
+	}
+	if surf.scales != 2 || surf.scale != 3 {
+		t.Errorf("scale 360 left %d buffer scales, the last %d, want a second at 3", surf.scales, surf.scale)
+	}
+}
+
+// A send that failed is not taken for sent: the next Apply tries again.
+func TestApplyRetriesAFailedSend(t *testing.T) {
+	vp := &fakeViewport{err: errors.New("boom")}
+	c := &Controller{surf: &fakeSurface{}, viewport: vp}
+	_ = c.Apply(150, 100, 50)
+	vp.err = nil
+	if err := c.Apply(150, 100, 50); err != nil || vp.dests != 2 {
+		t.Errorf("the apply after a failed one sent %d destinations with %v, want it sent again", vp.dests, err)
 	}
 }
 
