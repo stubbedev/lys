@@ -144,7 +144,7 @@ func (b *Backend) Serve() (stop func(), err error) {
 		unforward = func() {}
 	}
 	unwatch := b.settings.watch(b.conn)
-	unwatchLockdown := lockdown{b.cfg}.watch(b.conn)
+	unwatchLockdown := lockdown{b.cfg}.watch(changes)
 	return func() {
 		b.shortcuts.close()
 		unwatchLockdown()

@@ -7,7 +7,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/dbusx"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 // LockdownIface is the policy the frontend consults before allowing
@@ -42,21 +41,22 @@ func (l lockdown) iface() dbusx.Interface {
 	return dbusx.Interface{Name: LockdownIface, Methods: struct{}{}, Properties: props}
 }
 
-// watch emits PropertiesChanged for the properties a config change
+// watch announces through changes the properties a config change
 // flips, so the frontend's cached proxy follows. The returned func
 // stops.
-func (l lockdown) watch(conn *dbus.Conn) (stop func()) {
+func (l lockdown) watch(changes *dbusx.PropertyChanges) (stop func()) {
 	return l.cfg.Subscribe(func(old, new *config.Config) {
-		changed := map[string]dbus.Variant{}
+		changed := map[string]any{}
 		for _, p := range lockdownProps {
 			if now := p.read(new.Portal.Lockdown); now != p.read(old.Portal.Lockdown) {
-				changed[p.name] = dbus.MakeVariant(now)
+				changed[p.name] = now
 			}
 		}
-		if len(changed) > 0 {
-			if err := dbusx.PropertiesChanged.Emit(conn, ObjectPath, dbusx.ChangedProperties{Interface: LockdownIface, Changed: changed}); err != nil {
-				log.Printf("lockdown: announce %v: %v", slices.Sorted(maps.Keys(changed)), err)
-			}
+		if len(changed) == 0 {
+			return
+		}
+		if err := changes.Announce(ObjectPath, LockdownIface, func() map[string]any { return changed }); err != nil {
+			log.Printf("lockdown: announce %v: %v", slices.Sorted(maps.Keys(changed)), err)
 		}
 	})
 }
