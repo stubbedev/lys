@@ -3,6 +3,8 @@ package scale
 import (
 	"errors"
 	"image"
+	"net"
+	"path/filepath"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
@@ -370,5 +372,50 @@ func TestShowSendsTheSourceOnlyWhenItChanges(t *testing.T) {
 	}
 	if err := (&Applier{surf: &fakeSurface{}}).Show(image.Rect(0, 0, 8, 8)); err == nil {
 		t.Error("a surface without a viewport showed part of its buffers")
+	}
+}
+
+// closedGlobals binds wp_viewporter and wp_fractional_scale_manager_v1
+// on a connection that is closed already, so creating an object of
+// either fails.
+func closedGlobals(t *testing.T) (*wlr.WpViewporter, *wlr.WpScaleManagerV1) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "wayland")
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	display, err := wl.Connect(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = peer.Close() })
+	ctx := display.Context()
+	vp, mgr := wlr.NewWpViewporter(ctx), wlr.NewWpScaleManagerV1(ctx)
+	if err := ctx.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return vp, mgr
+}
+
+// A compositor offering the fractional-scale protocols whose objects
+// cannot be made fails the controller, where one without them scales by
+// the integer buffer scale.
+func TestAFailedProtocolObjectFailsTheController(t *testing.T) {
+	vp, mgr := closedGlobals(t)
+	if c, err := wire(&wl.Surface{}, vp, nil, nil); err == nil || c != nil {
+		t.Errorf("wire with a failing viewport = %v, %v, want an error", c, err)
+	}
+	if c, err := wire(&wl.Surface{}, nil, mgr, nil); err == nil || c != nil {
+		t.Errorf("wire with a failing fractional scale = %v, %v, want an error", c, err)
+	}
+	c, err := wire(&wl.Surface{}, nil, nil, nil)
+	if err != nil || c.Fractional() {
+		t.Errorf("wire without the protocols = %v, %v, want an integer controller", c, err)
 	}
 }

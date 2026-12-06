@@ -1,5 +1,5 @@
 // Package scale owns one surface's buffer scaling: the integer
-// wl_surface fallback, the optional wp_viewporter and
+// wl_surface scale, the optional wp_viewporter and
 // wp_fractional_scale_v1 objects, and the output transform. Compositors
 // without the fractional-scale protocols keep the exact integer
 // behavior; feature detection happens at bind time in internal/wlsession.
@@ -14,6 +14,7 @@ package scale
 
 import (
 	"errors"
+	"fmt"
 	"image"
 
 	"github.com/stubbedev/lys/lib/intconv"
@@ -81,10 +82,11 @@ type Controller struct {
 
 // New wires surf for scaling on sess. With the fractional-scale protocol
 // it attaches wp_viewport and wp_fractional_scale objects and reports
-// every preferred_scale event through fn; without them the controller
-// falls back to integer wl_surface.set_buffer_scale and fn never fires.
-// A missing protocol object (bind or creation failure) degrades the same
-// way, per-feature.
+// every preferred_scale event through fn; a compositor without them
+// (or no session) leaves the controller on integer
+// wl_surface.set_buffer_scale, Fractional false, and fn never fires.
+// Failing to create an object of a protocol the compositor offers is an
+// error, never a quiet drop to the integer scale.
 //
 // Only one Controller may exist per surface: wp_viewporter allows a
 // single wp_viewport per wl_surface, and a second get_viewport is a
@@ -92,23 +94,35 @@ type Controller struct {
 // every tooltip, via a duplicate controller on the popup surface).
 // Surfaces owned by popup.Popup get their controller from Popup.Scale.
 func New(sess *wlsession.Session, surf *wl.Surface, fn func(frac120 uint32)) (*Controller, error) {
+	if sess == nil {
+		return wire(surf, nil, nil, fn)
+	}
+	return wire(surf, sess.Viewporter(), sess.FractionalScaleManager(), fn)
+}
+
+// wire is New over the bound globals, nil where the compositor lacks
+// one.
+func wire(surf *wl.Surface, vp *wlr.WpViewporter, mgr *wlr.WpScaleManagerV1, fn func(frac120 uint32)) (*Controller, error) {
 	if surf == nil {
 		return nil, errNoSurface
 	}
 	c := &Controller{surf: surf, onPreferred: fn}
-	if sess == nil {
-		return c, nil
-	}
-	if vp := sess.Viewporter(); vp != nil {
-		if v, err := vp.GetViewport(surf); err == nil {
-			c.viewport = v
+	if vp != nil {
+		v, err := vp.GetViewport(surf)
+		if err != nil {
+			v.Unregister()
+			return nil, fmt.Errorf("scale: get viewport: %w", err)
 		}
+		c.viewport = v
 	}
-	if mgr := sess.FractionalScaleManager(); mgr != nil {
-		if f, err := mgr.GetScale(surf); err == nil {
-			c.frac = f
-			f.AddPreferredScaleHandler(c)
+	if mgr != nil {
+		f, err := mgr.GetScale(surf)
+		if err != nil {
+			f.Unregister()
+			return nil, errors.Join(fmt.Errorf("scale: get fractional scale: %w", err), c.Destroy())
 		}
+		c.frac = f
+		f.AddPreferredScaleHandler(c)
 	}
 	return c, nil
 }
