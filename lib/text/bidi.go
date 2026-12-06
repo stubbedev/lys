@@ -374,10 +374,10 @@ func (c *bidiLRU) put(key bidiKey, val resolution, cost int) {
 // visual left for negative delta, visual right for positive, through
 // the caret boundaries in the order runs, rs's BidiRuns, lay them out.
 // at snaps to its cluster first, so a caret parked mid-cluster joins
-// the sequence; the ends come back as that snapped boundary, so a
-// caret at an edge stays put. It segments only the clusters it steps
-// across, never the whole of rs.
-func VisualStep(rs []rune, runs []Run, at, delta int) int {
+// the sequence; at a visual end there is no further boundary that way,
+// and it returns the snapped boundary with ok false. It segments only
+// the clusters it steps across, never the whole of rs.
+func VisualStep(rs []rune, runs []Run, at, delta int) (b int, ok bool) {
 	w := visualWalk{clusters{rs: rs}, runs}
 	return w.step(at, delta)
 }
@@ -388,7 +388,7 @@ func VisualStep(rs []rune, runs []Run, at, delta int) int {
 // ctrl+arrows land on the word edge the eye sees — word ends moving
 // visually right, word starts moving visually left, gaps skipped
 // whole, exactly the edges WordEnd and WordStart land on in logical
-// order. Like VisualStep the ends come back as the snapped boundary.
+// order. The ends come back as the snapped boundary.
 func VisualWordStep(rs []rune, runs []Run, at, delta int) int {
 	w := visualWalk{clusters{rs: rs}, runs}
 	return w.wordStep(at, delta)
@@ -405,15 +405,15 @@ type visualWalk struct {
 }
 
 // step is VisualStep over the walk.
-func (w *visualWalk) step(at, delta int) int {
+func (w *visualWalk) step(at, delta int) (int, bool) {
 	v, b, ok := w.place(at)
 	if !ok {
-		return b
+		return b, false
 	}
 	if _, c, ok := w.move(v, b, sign(delta)); ok {
-		return c
+		return c, true
 	}
-	return b
+	return b, false
 }
 
 // wordStep is VisualWordStep over the walk.

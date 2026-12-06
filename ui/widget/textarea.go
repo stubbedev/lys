@@ -628,8 +628,8 @@ func (t *TextArea) TextLen() int { return len(t.lines) }
 // negative delta, right for positive — the mapping the arrow keys move
 // by over mixed-direction lines, through the line's directional runs.
 // The column it lands on stays a logical index, snapped to a grapheme
-// cluster.
-func (t *TextArea) visualStep(l, at, delta int) int {
+// cluster; ok is false at the line's visual edge.
+func (t *TextArea) visualStep(l, at, delta int) (col int, ok bool) {
 	return text.VisualStep(t.lines[l], t.lineRuns(l), at, delta)
 }
 
@@ -856,35 +856,40 @@ func (t *TextArea) wordAfter(c pos) (pos, pos) {
 // CursorPos returns the cursor as line/column.
 func (t *TextArea) CursorPos() (line, col int) { return t.cursor.line, t.cursor.col }
 
-// move collapses the selection, then moves the cursor without touching
-// the anchor when extend is set. A horizontal delta steps one visual
-// unit — a grapheme cluster, mapped through the line's resolved
-// direction so the arrow keys move where the eye looks (#57, #68);
-// vertical motion carries the column, and the landed column snaps to
-// its line's clusters.
-func (t *TextArea) move(delta pos, extend bool) {
+// stepHorizontal moves the cursor one visual unit, a grapheme cluster
+// mapped through the line's resolved direction so the arrow keys move
+// where the eye looks (#57, #68), without touching the anchor when
+// extend is set. Past the line's visual edge it crosses to the
+// neighbouring line: the previous line's end when the edge is the
+// line's logical start side — visual left under a left-to-right base,
+// visual right under a right-to-left one — the next line's start
+// otherwise. Without extend an active selection collapses to its
+// logical start moving left and its end moving right instead.
+func (t *TextArea) stepHorizontal(delta int, extend bool) {
 	t.clearPreedit()
 	if !extend {
-		if _, _, active := t.Selection(); active {
-			start, _ := t.ordered()
-			t.cursor, t.anchor = start, start
-			if delta == (pos{}) {
-				t.panToCaret()
-				t.Invalidate()
-				return
+		if start, end, active := t.Selection(); active {
+			edge := end
+			if delta < 0 {
+				edge = start
 			}
+			t.cursor, t.anchor = edge, edge
+			t.Invalidate()
+			return
 		}
 	}
 	c := t.clamp(t.cursor)
-	c.line += delta.line
-	l := t.clamp(c).line
+	col, ok := t.visualStep(c.line, c.col, delta)
+	backward := delta < 0 != text.RTL(string(t.lines[c.line]), t.dir)
 	switch {
-	case delta.col > 0:
-		c.col = t.visualStep(l, c.col, 1)
-	case delta.col < 0:
-		c.col = t.visualStep(l, c.col, -1)
+	case ok:
+		c.col = col
+	case backward && c.line > 0:
+		c = pos{c.line - 1, len(t.lines[c.line-1])}
+	case !backward && c.line < len(t.lines)-1:
+		c = pos{c.line + 1, 0}
 	default:
-		c.col = min(c.col, len(t.lines[l]))
+		return
 	}
 	t.cursor = t.clamp(c)
 	if !extend {
@@ -1613,56 +1618,13 @@ func (t *TextArea) KeyAction(a KeyAction, mods Mods) {
 			t.wordTo(-1, shift)
 			return
 		}
-		c := t.clamp(t.cursor)
-		if !shift {
-			if _, _, active := t.Selection(); active {
-				start, _ := t.ordered()
-				t.cursor, t.anchor = start, start
-				t.Invalidate()
-				return
-			}
-		}
-		switch {
-		case c.col > 0:
-			t.move(pos{col: -1}, shift)
-		case c.line > 0:
-			t.cursor = t.clamp(pos{c.line - 1, len(t.lines[c.line-1])})
-			if !shift {
-				t.anchor = t.cursor
-			}
-			t.hasPref = false
-			t.panToCaret()
-			t.Invalidate()
-		}
+		t.stepHorizontal(-1, shift)
 	case KeyRight:
 		if ctrl {
 			t.wordTo(1, shift)
 			return
 		}
-		c := t.clamp(t.cursor)
-		if !shift {
-			if _, _, active := t.Selection(); active {
-				end := t.cursor
-				if t.cursor.line < t.anchor.line || (t.cursor.line == t.anchor.line && t.cursor.col < t.anchor.col) {
-					end = t.anchor
-				}
-				t.cursor, t.anchor = end, end
-				t.Invalidate()
-				return
-			}
-		}
-		switch {
-		case c.col < len(t.lines[c.line]):
-			t.move(pos{col: 1}, shift)
-		case c.line < len(t.lines)-1:
-			t.cursor = t.clamp(pos{c.line + 1, 0})
-			if !shift {
-				t.anchor = t.cursor
-			}
-			t.hasPref = false
-			t.panToCaret()
-			t.Invalidate()
-		}
+		t.stepHorizontal(1, shift)
 	case KeyUp:
 		t.moveVertical(-1, shift)
 	case KeyDown:
