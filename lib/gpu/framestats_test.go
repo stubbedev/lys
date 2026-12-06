@@ -347,7 +347,7 @@ func TestAStillPastTheAtlasCapGetsItsOwnTexture(t *testing.T) {
 func TestColorGlyphsDrawFromTheirTextures(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 400, 200)
-	face := colorFont(t, "twemoji_smiley-glyf_colr_1.ttf")
+	face := fixtureFont(t, "color/twemoji_smiley-glyf_colr_1.ttf")
 	smiley := face.Shape("\U0001F601", 32)
 	var first, again FrameStats
 	for frame := range 2 {
@@ -372,6 +372,35 @@ func TestColorGlyphsDrawFromTheirTextures(t *testing.T) {
 	}
 }
 
+// Black-and-white bitmap strikes draw from the mask atlas, never
+// rasterized as sprites, and a frame drawing them again uploads nothing.
+func TestBlackAndWhiteStrikesDrawFromTheMaskAtlas(t *testing.T) {
+	d := openDevice(t)
+	tg := newTarget(t, d, 400, 200)
+	line := fixtureFont(t, "bitmap/mono-strike.otb").Shape("WoWoW", 18)
+	var first, again FrameStats
+	for frame := range 2 {
+		rec := render.NewRecorder(400, 200, 3, 2)
+		for i := range 20 {
+			line.Draw(rec, (i%4)*60, 30+(i/4)*30, render.RGB(20, 20, 20))
+		}
+		if err := d.Render(rec.Recording(), tg); err != nil {
+			t.Fatal(err)
+		}
+		rec.Recording().End()
+		if frame == 0 {
+			first = d.LastFrameStats()
+		}
+		again = d.LastFrameStats()
+	}
+	if first.SpritePixels != 0 || first.MaskBytes == 0 {
+		t.Errorf("the first frame of 100 strike glyphs rasterized %d sprite pixels with %d mask bytes, want none and their masks'", first.SpritePixels, first.MaskBytes)
+	}
+	if again.SpritePixels != 0 || again.MaskBytes != 0 || again.TextureUploads != 0 {
+		t.Errorf("drawing 100 strike glyphs again rasterized %d sprite pixels with %d mask bytes and %d uploads, want none", again.SpritePixels, again.MaskBytes, again.TextureUploads)
+	}
+}
+
 // A text color change uploads again only the color glyphs that paint
 // the text color: the smiley's raster stays, U+F0B00 of the COLR test
 // font, painted in the foreground, renders anew.
@@ -385,7 +414,7 @@ func TestATextColorChangeUploadsOnlyForegroundGlyphs(t *testing.T) {
 		{"twemoji_smiley-glyf_colr_1.ttf", "\U0001F601", 0},
 		{"test_glyphs-glyf_colr_1.ttf", "\U000F0B00", 1},
 	} {
-		shaped := colorFont(t, tc.font).Shape(tc.text, 32)
+		shaped := fixtureFont(t, "color/"+tc.font).Shape(tc.text, 32)
 		for _, col := range []render.Color{render.RGB(240, 240, 240), render.RGB(200, 30, 30)} {
 			rec := render.NewRecorder(200, 80, 1, 1)
 			shaped.Draw(rec, 10, 50, col)

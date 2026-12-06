@@ -178,11 +178,10 @@ func rasterize(face *render.Typeface, pens []pen, px, dx float64) (glyphRaster, 
 	var box image.Rectangle
 	for _, p := range pens {
 		penX, penY := float64(p.x*px)+dx, p.y*px
-		mask := render.GlyphRasterOf(face, p.gid, p.scale*px, penX, penY, render.RGB(255, 255, 255)).Mask()
-		if mask == nil {
+		mask, rect, ok := render.GlyphRasterOf(face, p.gid, p.scale*px, penX, penY, render.RGB(255, 255, 255)).Mask()
+		if !ok {
 			continue
 		}
-		rect := mask.Bounds(penX, penY)
 		at := image.Rect(rect.X, rect.Y, rect.X+rect.W, rect.Y+rect.H)
 		parts = append(parts, part{mask, at})
 		box = box.Union(at)

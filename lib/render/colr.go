@@ -43,9 +43,11 @@ type colrPainter struct {
 type layer []float32
 
 // colrBuffers are the float buffers painters free, layers and masks
-// alike, taken again by the next paint op and the next glyph.
+// alike, taken again by the next paint op and the next glyph, and the
+// scratch every PaintGlyph's outline rasterizes into.
 type colrBuffers struct {
-	free [][]float32
+	free  [][]float32
+	glyph glyphScratch
 }
 
 var colrBufferPool sync.Pool
@@ -487,7 +489,7 @@ func (p *colrPainter) glyphMask(gid font.GID, m Affine, clip []float32) []float3
 	if !ok || len(o.Segments) == 0 {
 		return mask
 	}
-	g := rasterOutlineXform(o, m)
+	g := p.bufs.glyph.rasterXform(o, m)
 	for y := range g.h {
 		by := y + g.oy
 		if by < 0 || by >= p.h {

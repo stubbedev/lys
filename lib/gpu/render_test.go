@@ -1174,10 +1174,11 @@ func TestRenderImageMappedMatchesTheCPUAndUploadsOnce(t *testing.T) {
 	}
 }
 
-// colorFont is a color font of the render package's fixtures.
-func colorFont(t *testing.T, name string) *render.Typeface {
+// fixtureFont is a font of the render package's fixtures, its path
+// under their testdata.
+func fixtureFont(t *testing.T, path string) *render.Typeface {
 	t.Helper()
-	data, err := os.ReadFile("../render/testdata/color/" + name)
+	data, err := os.ReadFile("../render/testdata/" + path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1188,11 +1189,31 @@ func colorFont(t *testing.T, name string) *render.Typeface {
 	return tf
 }
 
+// Black-and-white bitmap strikes draw from the mask atlas as the CPU
+// tints them, at the strike's size and scaled, faded and clipped.
+func TestRenderBlackAndWhiteStrikes(t *testing.T) {
+	d := openDevice(t)
+	face := fixtureFont(t, "bitmap/mono-strike.otb")
+	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
+		w, h := 160*sc[0]/sc[1], 80*sc[0]/sc[1]
+		parity(t, d, w, h, sc[0], sc[1], 2, func(cv *render.Canvas, _ int) {
+			cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
+			face.Shape("WoW", 12).Draw(cv, 4, 20, render.RGB(240, 240, 240))
+			prev := cv.PushAlpha(0.5)
+			face.Shape("oWo", 20).Draw(cv, 40, 30, render.RGB(240, 120, 40))
+			cv.PopAlpha(prev)
+			clip := cv.PushClip(render.Rect{X: 4, Y: 40, W: 30, H: 14})
+			face.Shape("WW", 24).Draw(cv, 4, 66, render.RGB(240, 240, 240))
+			cv.PopClip(clip)
+		})
+	}
+}
+
 // Color glyphs, COLR, OT-SVG and sbix, draw from their rasters as the
 // CPU blends them, faded, brightened and clipped.
 func TestRenderColorGlyphs(t *testing.T) {
 	d := openDevice(t)
-	faces := []*render.Typeface{colorFont(t, "twemoji_smiley-glyf_colr_1.ttf"), colorFont(t, "twemoji_smiley-picosvg.ttf"), colorFont(t, "twemoji_smiley-sbix.ttf")}
+	faces := []*render.Typeface{fixtureFont(t, "color/twemoji_smiley-glyf_colr_1.ttf"), fixtureFont(t, "color/twemoji_smiley-picosvg.ttf"), fixtureFont(t, "color/twemoji_smiley-sbix.ttf")}
 	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
 		w, h := 200*sc[0]/sc[1], 110*sc[0]/sc[1]
 		parity(t, d, w, h, sc[0], sc[1], 2, func(cv *render.Canvas, _ int) {

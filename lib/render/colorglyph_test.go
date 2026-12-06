@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-// loadColor loads a color test face from testdata/color.
-func loadColor(t *testing.T, name string) *Typeface {
+// loadFixtureFont loads a test face from its path under testdata.
+func loadFixtureFont(t *testing.T, path string) *Typeface {
 	t.Helper()
-	data, err := os.ReadFile("testdata/color/" + name)
+	data, err := os.ReadFile("testdata/" + path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestColorGlyphsPaintColor(t *testing.T) {
 		{"twemoji_smiley-picosvg.ttf", "\U0001F601"},
 		{"BungeeColor-Regular.ttf", "B"},
 	} {
-		if n := colorCount(loadColor(t, tc.font), tc.text); n < 3 {
+		if n := colorCount(loadFixtureFont(t, "color/"+tc.font), tc.text); n < 3 {
 			t.Errorf("%s paints %d colors, want a color glyph", tc.font, n)
 		}
 	}
@@ -67,9 +67,9 @@ func TestColorGlyphForeground(t *testing.T) {
 // OT-SVG and the sbix bitmap path side by side, a run of COLRv1 test
 // glyphs (gradients, transforms, composites), and COLRv0 text.
 func TestGoldenColorGlyphs(t *testing.T) {
-	smileys := []*Typeface{loadColor(t, "twemoji_smiley-glyf_colr_1.ttf"), loadColor(t, "twemoji_smiley-picosvg.ttf"), loadColor(t, "twemoji_smiley-sbix.ttf")}
-	tests := loadColor(t, "test_glyphs-glyf_colr_1.ttf")
-	bungee := loadColor(t, "BungeeColor-Regular.ttf")
+	smileys := []*Typeface{loadFixtureFont(t, "color/twemoji_smiley-glyf_colr_1.ttf"), loadFixtureFont(t, "color/twemoji_smiley-picosvg.ttf"), loadFixtureFont(t, "color/twemoji_smiley-sbix.ttf")}
+	tests := loadFixtureFont(t, "color/test_glyphs-glyf_colr_1.ttf")
+	bungee := loadFixtureFont(t, "color/BungeeColor-Regular.ttf")
 	goldenCanvas(t, "color-glyphs", 420, 200, func(cv *Canvas) {
 		for i, f := range smileys {
 			f.Draw(cv, f.Shape("\U0001F601", 40), 8+i*56, 48, RGB(255, 255, 255))
@@ -116,8 +116,8 @@ func inkBox(t *testing.T, f *Typeface, s string, px float64, penX, penY int) Rec
 
 func TestABitmapGlyphSitsWhereItsOutlineTwinDoes(t *testing.T) {
 	const smiley, px, penX, penY = "\U0001F601", 96, 32, 160
-	bitmap := inkBox(t, loadColor(t, "twemoji_smiley-sbix.ttf"), smiley, px, penX, penY)
-	outline := inkBox(t, loadColor(t, "twemoji_smiley-glyf_colr_1.ttf"), smiley, px, penX, penY)
+	bitmap := inkBox(t, loadFixtureFont(t, "color/twemoji_smiley-sbix.ttf"), smiley, px, penX, penY)
+	outline := inkBox(t, loadFixtureFont(t, "color/twemoji_smiley-glyf_colr_1.ttf"), smiley, px, penX, penY)
 	const tolerance = 2
 	if d := (bitmap.Y + bitmap.H/2) - (outline.Y + outline.H/2); d < -tolerance || d > tolerance {
 		t.Errorf("the bitmap smiley %v sits %dpx from its COLR twin %v", bitmap, d, outline)
@@ -162,7 +162,7 @@ func TestABitmapGlyphWithoutBearingsKeepsItsBottomOnTheBaseline(t *testing.T) {
 // A color glyph's opaque pixels take the brightness as its others do,
 // while an image's opaque pixels store as they are.
 func TestColorGlyphPixelsTakeTheBrightnessAndImagePixelsKeepTheirs(t *testing.T) {
-	face := loadColor(t, "twemoji_smiley-glyf_colr_1.ttf")
+	face := loadFixtureFont(t, "color/twemoji_smiley-glyf_colr_1.ttf")
 	paint := func(bright float64, draw func(cv *Canvas)) []byte {
 		buf := make([]byte, Stride(64)*64)
 		cv := New(buf, Stride(64), 64, 64)

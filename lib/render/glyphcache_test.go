@@ -174,9 +174,9 @@ func TestBitmapStrikeScaleCached(t *testing.T) {
 	s := tf.Shape("\U0001F600", 16)
 
 	cvCold, cold := newTestCanvas(64, 64)
-	bitmapScales.dropAll()
+	bitmapStrikes.dropAll()
 	tf.Draw(cvCold, s, 8, 50, RGB(255, 255, 255))
-	if n := bitmapScales.len(); n != 1 {
+	if n := bitmapStrikes.len(); n != 1 {
 		t.Fatalf("cold emoji draw cached %d scaled strikes, want 1", n)
 	}
 
@@ -185,15 +185,15 @@ func TestBitmapStrikeScaleCached(t *testing.T) {
 	if !bytes.Equal(cold, warm) {
 		t.Fatal("warm emoji draw differs from the cold resample")
 	}
-	if bitmapScales.len() != 1 {
-		t.Errorf("repeat emoji draws left %d scaled strikes cached, want 1", bitmapScales.len())
+	if bitmapStrikes.len() != 1 {
+		t.Errorf("repeat emoji draws left %d scaled strikes cached, want 1", bitmapStrikes.len())
 	}
 
 	// A different size rescales: distinct key, its own entry.
 	cvBig, _ := newTestCanvas(96, 96)
 	tf.Draw(cvBig, tf.Shape("\U0001F600", 32), 8, 80, RGB(255, 255, 255))
-	if bitmapScales.len() != 2 {
-		t.Errorf("a second size produced %d cached strikes total, want 2", bitmapScales.len())
+	if bitmapStrikes.len() != 2 {
+		t.Errorf("a second size produced %d cached strikes total, want 2", bitmapStrikes.len())
 	}
 }
 
@@ -217,24 +217,25 @@ func TestGlyphRasterSpaceGlyphBlitsNothing(t *testing.T) {
 // one leaves only the scaled strike behind, in the budgeted scale cache
 // (#18).
 func TestBitmapGlyphsKeepNoPixels(t *testing.T) {
-	tf := loadColor(t, "twemoji_smiley-sbix.ttf")
+	tf := loadFixtureFont(t, "color/twemoji_smiley-sbix.ttf")
 	gid, ok := tf.face.NominalGlyph('\U0001F601')
 	if !ok {
 		t.Fatal("the sbix fixture has no smiley")
 	}
-	bitmapScales.dropAll()
+	bitmapStrikes.dropAll()
 	scale := 32 / tf.upem
 	if _, at, ok := bitmapPlacement(tf, gid, scale, 4, 40); !ok || at.Empty() {
 		t.Fatalf("the smiley's bitmap has no placement (%v, %v)", at, ok)
 	}
-	if n := bitmapScales.len(); n != 0 {
+	if n := bitmapStrikes.len(); n != 0 {
 		t.Errorf("placing a bitmap glyph scaled %d strikes, want none", n)
 	}
-	scaled, _, at, ok := bitmapStrikeOf(tf, gid, scale, 4, 40)
-	if !ok || scaled.Rect.Dx() != at.W || scaled.Rect.Dy() != at.H {
-		t.Fatalf("the drawn strike is %v for a %v placement", scaled.Rect, at)
+	_, place, _ := bitmapPlacement(tf, gid, scale, 4, 40)
+	r, ok := bitmapStrikeRaster(tf, gid, scale, 4, 40)
+	if _, at, color := r.Color(); !ok || !color || at != place {
+		t.Fatalf("the drawn strike covers %v for a %v placement", at, place)
 	}
-	if n := bitmapScales.len(); n != 1 {
+	if n := bitmapStrikes.len(); n != 1 {
 		t.Errorf("drawing a bitmap glyph cached %d scaled strikes, want 1", n)
 	}
 }
@@ -353,5 +354,70 @@ func TestAColdGlyphRasterAllocatesOnlyItsMask(t *testing.T) {
 	})
 	if extra := cold - cached; extra != 2 {
 		t.Errorf("rasterizing a glyph allocates %v times besides the atlas entry, want 2: its mask and the mask's header", extra)
+	}
+}
+
+// A black-and-white bitmap strike resolves to a coverage mask the text
+// color tints, placed where its strike sits: one mask for every pen and
+// color. A color strike stays a color raster.
+func TestBlackAndWhiteStrikesAreCoverageMasks(t *testing.T) {
+	tf := loadFixtureFont(t, "bitmap/mono-strike.otb")
+	gid := glyphOf(t, tf, 'W')
+	scale := 24 / tf.upem
+	var masks []*GlyphMask
+	for _, pen := range [][2]float64{{4, 30}, {37.25, 30.5}} {
+		_, place, ok := bitmapPlacement(tf, gid, scale, pen[0], pen[1])
+		if !ok {
+			t.Fatal("W has no bitmap placement")
+		}
+		r := GlyphRasterOf(tf, gid, scale, pen[0], pen[1], RGB(200, 30, 30))
+		m, at, ok := r.Mask()
+		if !ok || at != place {
+			t.Fatalf("W at %v resolved to mask %v covering %v, want a mask covering %v", pen, ok, at, place)
+		}
+		if _, _, color := r.Color(); color {
+			t.Errorf("W at %v resolved to a color raster too", pen)
+		}
+		masks = append(masks, m)
+	}
+	if masks[0] != masks[1] {
+		t.Error("W at two pens resolved to two masks, want one")
+	}
+	smiley := loadFixtureFont(t, "color/twemoji_smiley-sbix.ttf")
+	r := GlyphRasterOf(smiley, glyphOf(t, smiley, 0x1F601), 32/smiley.upem, 4, 40, RGB(200, 30, 30))
+	if _, _, mask := r.Mask(); mask {
+		t.Error("the sbix smiley resolved to a coverage mask")
+	}
+	if _, _, color := r.Color(); !color {
+		t.Error("the sbix smiley resolved to no color raster")
+	}
+}
+
+// Text in a black-and-white strike face paints its strike's pixels in
+// the text color, and nothing outside its placement.
+func TestBlackAndWhiteStrikesPaintInTheTextColor(t *testing.T) {
+	tf := loadFixtureFont(t, "bitmap/mono-strike.otb")
+	const w, h = 64, 32
+	col := RGB(200, 30, 30)
+	cv, data := newTestCanvas(w, h)
+	tf.Draw(cv, tf.Shape("W", 12), 8, 20, col)
+	_, place, _ := bitmapPlacement(tf, glyphOf(t, tf, 'W'), 12/tf.upem, 8, 20)
+	full := 0
+	for y := range h {
+		for x := range w {
+			px := pxAt(data, Stride(w), x, y)
+			if px == 0 {
+				continue
+			}
+			if !place.Contains(x, y) {
+				t.Fatalf("pixel (%d, %d) is %v outside W's placement %v", x, y, px, place)
+			}
+			if px == col {
+				full++
+			}
+		}
+	}
+	if full == 0 {
+		t.Error("W painted no pixel in the text color")
 	}
 }

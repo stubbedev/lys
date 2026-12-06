@@ -85,7 +85,7 @@ type Typeface struct {
 	// strikePpem is the pixels-per-em of the largest embedded bitmap
 	// strike (0 when the face has none), and bitmaps caches what each
 	// bitmap glyph is (its size, never its pixels: those decode only to
-	// scale, and bitmapScales keeps the scaled result). Both fill
+	// scale, and bitmapStrikes keeps the scaled result). Both fill
 	// lazily; color emoji faces hit them on every draw.
 	strikePpem float64
 	strikeRead bool
@@ -780,7 +780,7 @@ func (rg resolvedGlyph) draw(cv *Canvas, clip Rect, p glyphPen, col Color) {
 	switch rg.source {
 	case glyphOutline:
 		if cv.rec != nil {
-			cv.recordGlyph(glyphOp{face: p.face, raster: GlyphRaster{mask: rg.mask}, scale: p.scale, penX: p.x, penY: p.y, gid: p.gid, col: col})
+			cv.recordGlyph(glyphOp{face: p.face, raster: outlineGlyphRaster(rg.mask, p.x, p.y), scale: p.scale, penX: p.x, penY: p.y, gid: p.gid, col: col})
 			return
 		}
 		at := rg.mask.bounds(p.x, p.y)
@@ -809,15 +809,13 @@ func drawGlyph(cv *Canvas, clip Rect, t *Typeface, gid font.GID, scale, penX, pe
 	g.draw(cv, clip)
 }
 
-// draw paints g from its raster into the clip, a glyph without one
-// from its black-and-white strike.
+// draw paints g from its raster into the clip.
 func (g *glyphOp) draw(cv *Canvas, clip Rect) {
 	if cv.round.Active() {
 		cv.rounded(func() { g.draw(cv, clip.Intersect(cv.clip)) })
 		return
 	}
-	if m := g.raster.Mask(); m != nil {
-		at := m.bounds(g.penX, g.penY)
+	if m, at, ok := g.raster.Mask(); ok {
 		blitMask(cv, clip, m, at.X, at.Y, g.col)
 		return
 	}
@@ -825,9 +823,7 @@ func (g *glyphOp) draw(cv *Canvas, clip Rect) {
 		if r := at.Intersect(clip); !r.Empty() {
 			cv.drawRGBADevice(img.RGBA, at.X, at.Y, image.Rect(r.X, r.Y, r.X+r.W, r.Y+r.H), opaqueShaded)
 		}
-		return
 	}
-	drawMonoBitmapGlyph(cv, clip, g.face, g.gid, g.scale, g.penX, g.penY, g.col)
 }
 
 // DrawGlyph paints one glyph of face with its baseline pen at the
@@ -839,13 +835,8 @@ func (c *Canvas) DrawGlyph(face *Typeface, gid font.GID, scale, penX, penY float
 
 // bounds is the device rect g covers.
 func (g *glyphOp) bounds() Rect {
-	if at, ok := g.raster.bounds(g.penX, g.penY); ok {
-		return at
-	}
-	if _, at, ok := bitmapPlacement(g.face, g.gid, g.scale, g.penX, g.penY); ok {
-		return at
-	}
-	return Rect{}
+	at, _ := g.raster.bounds()
+	return at
 }
 
 // blitMask tints one 8bpp coverage raster with col and blends it at
@@ -904,46 +895,17 @@ func bitmapPlacement(t *Typeface, gid font.GID, scale, penX, penY float64) (bitm
 	return bg, Rect{X: int(math.Floor(penX + float64(bg.left*scale))), Y: int(math.Round(penY - float64(bg.top*scale))), W: w, H: h}, true
 }
 
-// bitmapStrikeOf is gid's embedded bitmap scaled to the device em and
-// its bitmapPlacement. The scaled strike comes from the scale cache
-// (the PNG decode and CatmullRom resample are the expensive half; see
-// cachedScaledBitmap), preserving the device-scale rasterization
-// contract; PNG and black-and-white formats decode, others report
-// false.
-func bitmapStrikeOf(t *Typeface, gid font.GID, scale, penX, penY float64) (StillImage, bool, Rect, bool) {
+// bitmapStrikeRaster is gid's embedded bitmap scaled to the device em
+// at its bitmapPlacement, from the strike cache (see
+// cachedBitmapStrike); PNG and black-and-white formats decode, others
+// report false.
+func bitmapStrikeRaster(t *Typeface, gid font.GID, scale, penX, penY float64) (GlyphRaster, bool) {
 	bg, at, ok := bitmapPlacement(t, gid, scale, penX, penY)
 	if !ok {
-		return StillImage{}, false, Rect{}, false
+		return GlyphRaster{}, false
 	}
-	scaled, ok := cachedScaledBitmap(t, gid, at.W, at.H)
-	if !ok {
-		return StillImage{}, false, Rect{}, false
-	}
-	return scaled, bg.mono, at, true
-}
-
-// drawMonoBitmapGlyph blits gid's black-and-white strike, its
-// coverage tinted with col, at its bitmapStrikeOf placement; nothing
-// for a glyph without one.
-func drawMonoBitmapGlyph(cv *Canvas, clip Rect, t *Typeface, gid font.GID, scale, penX, penY float64, col Color) {
-	scaled, mono, at, ok := bitmapStrikeOf(t, gid, scale, penX, penY)
-	if !ok || !mono {
-		return
-	}
-	r := at.Intersect(clip)
-	for py := r.Y; py < r.Y+r.H; py++ {
-		row := scaled.Pix[scaled.PixOffset(r.X-at.X, py-at.Y):]
-		for px := r.X; px < r.X+r.W; px++ {
-			m := uint32(row[(px-r.X)*4+3])
-			if m == 0 {
-				continue
-			}
-			cv.blend(px, py, Color((uint32(col.A())*m/255)<<24|
-				(uint32(col.R())*m/255)<<16|
-				(uint32(col.G())*m/255)<<8|
-				(uint32(col.B())*m)/255))
-		}
-	}
+	r, ok := cachedBitmapStrike(t, gid, at.W, at.H, bg.mono)
+	return r.placed(at), ok
 }
 
 // bitmap returns what gid's embedded bitmap is; ok is false when the

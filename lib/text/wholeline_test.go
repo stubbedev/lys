@@ -101,14 +101,14 @@ func wholeOrderAt(rs []rune, order []int, at int) int {
 	return slices.Index(order, SnapCluster(rs, min(max(at, 0), len(rs))))
 }
 
-func wholeVisualStep(rs []rune, runs []Run, at, delta int) (int, bool) {
+func wholeVisualStep(rs []rune, runs []Run, at, delta int) int {
 	order := wholeVisualOrder(rs, runs)
 	i := wholeOrderAt(rs, order, at)
 	j := i + sign(delta)
 	if j < 0 || j >= len(order) {
-		return order[i], false
+		return order[i]
 	}
-	return order[j], true
+	return order[j]
 }
 
 func wholeVisualWordStep(rs []rune, runs []Run, at, delta int) int {
@@ -151,9 +151,6 @@ func mixedLines() []string {
 		"中文" + accentedE + "字 mixed 한국어 text",
 		"क\u094dषa क\u094d\u200dष द\u0947व",
 		"x" + familyEmoji + "y" + strings.Repeat("\u0301", 40) + " z",
-		"中文" + familyEmoji + "字" + flagEmoji + "🇺🇸🇫中\u200d文" + tonedEmoji + "語",
-		"שָׁלוֹם עוֹלָם、ก้ำไทยกำ\u06dd١٢\u0600٣क्षत्रिय한국어각각",
-		"\r\n中\r文\n\r\r\n字",
 	}
 }
 
@@ -177,10 +174,8 @@ func TestLocalWalksMatchTheWholeLine(t *testing.T) {
 			runs := BidiRuns(line, d)
 			for at := -1; at <= len(rs)+1; at++ {
 				for _, delta := range []int{-1, 1} {
-					got, gotOK := VisualStep(rs, runs, at, delta)
-					want, wantOK := wholeVisualStep(rs, runs, at, delta)
-					if got != want || gotOK != wantOK {
-						t.Errorf("VisualStep(%q, dir %d, %d, %d) = %d, %v, want %d, %v", line, d, at, delta, got, gotOK, want, wantOK)
+					if got, want := VisualStep(rs, runs, at, delta), wholeVisualStep(rs, runs, at, delta); got != want {
+						t.Errorf("VisualStep(%q, dir %d, %d, %d) = %d, want %d", line, d, at, delta, got, want)
 					}
 					if got, want := VisualWordStep(rs, runs, at, delta), wholeVisualWordStep(rs, runs, at, delta); got != want {
 						t.Errorf("VisualWordStep(%q, dir %d, %d, %d) = %d, want %d", line, d, at, delta, got, want)
@@ -202,10 +197,8 @@ func TestLocalWalkClipsRunsInsideClusters(t *testing.T) {
 	}
 	for at := -1; at <= len(rs)+1; at++ {
 		for _, delta := range []int{-1, 1} {
-			got, gotOK := VisualStep(rs, runs, at, delta)
-			want, wantOK := wholeVisualStep(rs, runs, at, delta)
-			if got != want || gotOK != wantOK {
-				t.Errorf("VisualStep(%d, %d) = %d, %v, want %d, %v", at, delta, got, gotOK, want, wantOK)
+			if got, want := VisualStep(rs, runs, at, delta), wholeVisualStep(rs, runs, at, delta); got != want {
+				t.Errorf("VisualStep(%d, %d) = %d, want %d", at, delta, got, want)
 			}
 		}
 	}

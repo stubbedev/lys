@@ -838,7 +838,7 @@ func (e *Entry) stepVisually(delta int) {
 	runs := text.BidiRuns(disp, e.effDir())
 	step := max(min(delta, 1), -1)
 	for range max(delta, -delta) {
-		e.cursor, _ = text.VisualStep(rs, runs, e.cursor, step)
+		e.cursor = text.VisualStep(rs, runs, e.cursor, step)
 	}
 }
 

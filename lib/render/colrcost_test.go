@@ -20,8 +20,8 @@ func glyphOf(t *testing.T, face *Typeface, r rune) font.GID {
 // A COLR glyph that never paints the text color renders once for every
 // text color; one that paints it renders again for a new color.
 func TestColorGlyphsKeyOnTheTextColorOnlyWhenTheyPaintIt(t *testing.T) {
-	smiley := loadColor(t, "twemoji_smiley-glyf_colr_1.ttf")
-	tests := loadColor(t, "test_glyphs-glyf_colr_1.ttf")
+	smiley := loadFixtureFont(t, "color/twemoji_smiley-glyf_colr_1.ttf")
+	tests := loadFixtureFont(t, "color/test_glyphs-glyf_colr_1.ttf")
 	fg, ok := foregroundGlyph(tests)
 	if !ok {
 		t.Fatal("the COLR test font has no glyph painting the text color")
@@ -61,10 +61,10 @@ func foregroundGlyph(face *Typeface) (font.GID, bool) {
 }
 
 // Rendering a 48px COLR smiley allocates its raster and little besides:
-// the painter reuses its layers.
+// the painter reuses its layers and its glyph masks.
 func TestRenderingACOLRGlyphAllocatesLittle(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
-	face := loadColor(t, "twemoji_smiley-glyf_colr_1.ttf")
+	face := loadFixtureFont(t, "color/twemoji_smiley-glyf_colr_1.ttf")
 	gid := glyphOf(t, face, 0x1F601)
 	scale := 48 / face.upem
 	render := func() {
@@ -75,8 +75,8 @@ func TestRenderingACOLRGlyphAllocatesLittle(t *testing.T) {
 	got := testbuild.AllocatedAfter(render, render)
 	img, _, _, _ := renderCOLR(face, gid, scale, 0, 0, RGB(255, 255, 255))
 	t.Logf("%d allocations, %d bytes a render, raster %d bytes", got.Mallocs, got.Bytes, len(img.Pix))
-	if got.Mallocs > 24 {
-		t.Errorf("a render allocates %d times, want at most 24", got.Mallocs)
+	if got.Mallocs > 13 {
+		t.Errorf("a render allocates %d times, want at most 13", got.Mallocs)
 	}
 	if limit := uint64(2 * len(img.Pix)); got.Bytes > limit {
 		t.Errorf("a render allocates %d bytes, want at most %d, twice its raster", got.Bytes, limit)

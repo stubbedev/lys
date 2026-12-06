@@ -71,6 +71,14 @@ The variable COLRv1 build (test_glyphs-glyf_colr_1_variable) is not
 bundled: go-text/typesetting v0.3.5 cannot parse its item variation
 store (LONG_WORDS delta sets), so its COLR table never loads.
 
+## bitmap/
+
+`mono-strike.otb`, a bitmap-only font of one black-and-white strike
+(EBLC/EBDT) that `monoStrikeFont` in render/bitmapfixture_test.go
+builds: the black-and-white strike tests in render and gpu draw it.
+`TestTheMonoStrikeFixtureIsCurrent` holds the file to the builder;
+`UPDATE_GOLDEN=1` rewrites it.
+
 ## images/
 
 `blue-purple-pink.lossy.webp` and `blue-purple-pink.lossless.webp`,

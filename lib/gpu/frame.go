@@ -1336,22 +1336,21 @@ func (f *frame) maskUpload(mask *image.Alpha, box render.Rect) (image.Point, boo
 }
 
 func (f *frame) Glyph(s render.State, face *render.Typeface, gid font.GID, scale, penX, penY float64, col render.Color, r render.GlyphRaster) {
-	if f.err != nil || f.rasterGlyph(s, penX, penY, col, r) {
+	if f.err != nil || f.rasterGlyph(s, col, r) {
 		return
 	}
 	f.sprite(s, "Glyph", func(cv *render.Canvas) { cv.DrawGlyph(face, gid, scale, penX, penY, col) })
 }
 
 // rasterGlyph draws a glyph from its raster: its mask from the mask
-// atlas tinted with col, its color raster as the still it is; false for
-// a glyph without one or a raster the GPU keeps no texture for.
-func (f *frame) rasterGlyph(s render.State, penX, penY float64, col render.Color, r render.GlyphRaster) bool {
-	if m := r.Mask(); m != nil {
+// atlas tinted with col, its color raster as the still it is, nothing
+// for a blank glyph; false for a raster the GPU keeps no texture for.
+func (f *frame) rasterGlyph(s render.State, col render.Color, r render.GlyphRaster) bool {
+	if m, at, ok := r.Mask(); ok {
 		pos, ok := f.maskSlot(m)
 		if !ok {
 			return false
 		}
-		at := m.Bounds(penX, penY)
 		p := shaded(kindMask, s, 0)
 		p.quad, p.inner, p.cols[0] = quadOf(s.Bounds), [4]float32{float32(at.X - pos.X), float32(at.Y - pos.Y)}, uint32(col)
 		f.drawOn(s, f.d.masks.page, pipeOver, p)
@@ -1359,7 +1358,7 @@ func (f *frame) rasterGlyph(s render.State, penX, penY float64, col render.Color
 	}
 	img, at, ok := r.Color()
 	if !ok {
-		return false
+		return true
 	}
 	tex, ok := f.texture(img)
 	if !ok {
