@@ -2,7 +2,6 @@ package widget
 
 import (
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -98,11 +97,17 @@ func (s TextScheme) Style(class string) (SchemeStyle, bool) {
 	return SchemeStyle{}, false
 }
 
-// hlLine caches one line's spans and the states around them.
+// hlLine caches one line's spans and the states around them, unstyled
+// until the highlighter styles it and again once the line is edited.
 type hlLine struct {
-	text    []rune
 	in, out int
 	spans   []TextSpan
+	styled  bool
+}
+
+// lineRange is the logical lines [from, to); empty when from >= to.
+type lineRange struct {
+	from, to int
 }
 
 // SetLineNumbers shows the line-number gutter at the text's left.
@@ -126,7 +131,11 @@ func (t *TextArea) AutoIndent() bool { return t.autoIndent }
 // SetHighlighter styles the text with h through scheme; a nil h paints
 // it plain.
 func (t *TextArea) SetHighlighter(h Highlighter, scheme TextScheme) {
-	t.highlighter, t.scheme, t.hl = h, scheme, nil
+	t.highlighter, t.scheme = h, scheme
+	for i := range t.perLine {
+		t.perLine[i].hl = hlLine{}
+	}
+	t.hlDirty = lineRange{0, len(t.lines)}
 	t.Invalidate()
 }
 
@@ -197,29 +206,51 @@ func (t *TextArea) textNodeLeft() int {
 	return boxOf(t.text.style(&t.text), render.Insets{}).outer().Left
 }
 
-// updateHighlight brings the span cache up to the lines: a line is
-// styled again when its text or the state it starts in changed.
+// restyleLines follows an edit that made lines start through end n
+// lines, whose highlights the edit left unstyled: the unstyled range
+// moves with the lines after the edit and grows to cover the n.
+func (t *TextArea) restyleLines(start, end, n int) {
+	d := t.hlDirty
+	switch {
+	case d.from >= d.to:
+		d = lineRange{start, start}
+	case d.to > end+1:
+		d.to += n - (end + 1 - start)
+	case d.to > start:
+		d.to = start
+	}
+	t.hlDirty = lineRange{min(d.from, start), max(d.to, start+n)}
+}
+
+// updateHighlight brings the highlights up to the lines: from the first
+// unstyled line, a line is styled again when it is unstyled or the
+// state it starts in changed, and the walk stops at the first line past
+// the unstyled range that starts in the state it was styled with.
 func (t *TextArea) updateHighlight() {
 	if t.highlighter == nil {
-		t.hl = t.hl[:0]
 		return
 	}
-	if len(t.hl) > len(t.lines) {
-		t.hl = t.hl[:len(t.lines)]
+	d := t.hlDirty
+	t.hlDirty = lineRange{}
+	if d.from >= d.to {
+		return
 	}
 	state := 0
-	for i, line := range t.lines {
-		if i < len(t.hl) && t.hl[i].in == state && slices.Equal(t.hl[i].text, line) {
-			state = t.hl[i].out
+	if d.from > 0 {
+		state = t.perLine[d.from-1].hl.out
+	}
+	for i := d.from; i < len(t.lines); i++ {
+		e := &t.perLine[i].hl
+		if e.styled && e.in == state {
+			if i >= d.to {
+				return
+			}
+			state = e.out
 			continue
 		}
-		spans, out := t.highlighter.Highlight(line, state)
-		entry := hlLine{text: slices.Clone(line), in: state, out: out, spans: spans}
-		if i < len(t.hl) {
-			t.hl[i] = entry
-		} else {
-			t.hl = append(t.hl, entry)
-		}
+		spans, out := t.highlighter.Highlight(t.lines[i], state)
+		*e = hlLine{in: state, out: out, spans: spans, styled: true}
+		t.hlStyled++
 		state = out
 	}
 }
@@ -228,12 +259,13 @@ func (t *TextArea) updateHighlight() {
 // styles. A right-to-left line, and the line holding composing text
 // (its columns are not the logical ones), draw plain.
 func (t *TextArea) drawRow(cv *render.Canvas, r visualRow, line []rune, sh *render.ShapedText, px float64, rowX, baseline int, textCol render.Color, rtl bool, fade func(render.Color) render.Color) {
-	if t.highlighter == nil || rtl || r.line >= len(t.hl) || (t.composing() && r.line == t.peAt.line) {
+	hl := t.perLine[r.line].hl
+	if t.highlighter == nil || rtl || !hl.styled || (t.composing() && r.line == t.peAt.line) {
 		sh.Draw(cv, rowX, baseline, textCol)
 		return
 	}
 	spanRow{
-		line: line, from: r.startCol, to: r.endCol, spans: t.hl[r.line].spans, scheme: t.scheme,
+		line: line, from: r.startCol, to: r.endCol, spans: hl.spans, scheme: t.scheme,
 		shaped: sh, x: rowX, baseline: baseline, color: textCol, fade: fade,
 		face: t.schemeFace, px: px, dir: t.dir,
 	}.draw(cv)

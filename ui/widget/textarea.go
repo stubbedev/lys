@@ -92,13 +92,15 @@ type TextArea struct {
 
 	// The code view (codeview.go): the line-number gutter, Enter's
 	// indent copy, the highlighter with its scheme and styled faces,
-	// the per-line highlight cache, and the caret last revealed.
+	// the lines whose highlights are unstyled and a count of the lines
+	// styled, and the caret last revealed.
 	lineNumbers bool
 	autoIndent  bool
 	highlighter Highlighter
 	scheme      TextScheme
 	variants    VariantFunc
-	hl          []hlLine
+	hlDirty     lineRange
+	hlStyled    int
 	revealed    pos
 	revealedOK  bool
 
@@ -116,13 +118,21 @@ type visualRow struct {
 }
 
 // areaLine is one logical line's state beside its runes: its layout,
-// and its horizontal pan for a line wider than the viewport (only
+// its highlight, and its horizontal pan for a line wider than the viewport (only
 // possible with wrap off), the display x of the line's first on-show
 // pixel. The pan is view state — never an undo entry; wrap-on rows fit
 // the width and read it as zero.
 type areaLine struct {
 	metrics lineMetrics
+	hl      hlLine
 	pan     int
+}
+
+// edited drops what an edit of the line's runes invalidates: its layout
+// and its highlight, keeping its pan.
+func (l *areaLine) edited() {
+	l.metrics.stale()
+	l.hl = hlLine{}
 }
 
 // lineMetrics is one logical line's layout as on show: its width on
@@ -529,7 +539,8 @@ func (t *TextArea) replace(start, end pos, ins []rune) pos {
 func (t *TextArea) spliceLines(start, end pos, ins []rune) pos {
 	if start.line == end.line && !slices.Contains(ins, '\n') {
 		t.lines[start.line] = slices.Replace(t.lines[start.line], start.col, end.col, ins...)
-		t.perLine[start.line].metrics.stale()
+		t.perLine[start.line].edited()
+		t.restyleLines(start.line, start.line, 1)
 		return pos{start.line, start.col + len(ins)}
 	}
 	tail := slices.Clone(t.lines[end.line][end.col:])
@@ -549,6 +560,7 @@ func (t *TextArea) spliceLines(start, end pos, ins []rune) pos {
 	repl[last] = append(repl[last], tail...)
 	t.lines = slices.Replace(t.lines, start.line, end.line+1, repl...)
 	t.perLine = slices.Replace(t.perLine, start.line, end.line+1, make([]areaLine, len(repl))...)
+	t.restyleLines(start.line, end.line, len(repl))
 	return at
 }
 

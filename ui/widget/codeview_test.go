@@ -2,6 +2,7 @@ package widget
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -166,6 +167,98 @@ func TestTextAreaHighlightCache(t *testing.T) {
 	if h.calls != 8 || !slices.Equal(h.states[5:], []int{0, 0, 0}) {
 		t.Errorf("after the quote went: %d calls, states %v", h.calls, h.states)
 	}
+}
+
+// assertHighlightFresh fails when ta's highlight cache differs from
+// styling every line afresh with h.
+func assertHighlightFresh(t *testing.T, ta *TextArea, h Highlighter) {
+	t.Helper()
+	state := 0
+	for i, line := range ta.lines {
+		spans, out := h.Highlight(line, state)
+		if e := ta.perLine[i].hl; !e.styled || e.in != state || e.out != out || !slices.Equal(e.spans, spans) {
+			t.Fatalf("line %d cached %+v, want in %d out %d spans %v", i, e, state, out, spans)
+		}
+		state = out
+	}
+}
+
+// An edit restyles the lines it rewrote and the lines whose starting
+// state it changed, not every line after it (#742).
+func TestTextAreaHighlightSplicesEdits(t *testing.T) {
+	lines := make([]string, 2000)
+	for i := range lines {
+		lines[i] = "line " + strconv.Itoa(i)
+	}
+	doc := strings.Join(lines, "\n")
+	painted := func(t *testing.T) (*TextArea, *spanHL) {
+		t.Helper()
+		ta := newTextArea(t, doc)
+		h := &spanHL{to: 2, class: "x"}
+		ta.SetHighlighter(h, TextScheme{})
+		areaShot(ta, 200, 120)
+		return ta, h
+	}
+	restyled := func(ta *TextArea, edit func()) int {
+		before := ta.hlStyled
+		edit()
+		areaShot(ta, 200, 120)
+		return ta.hlStyled - before
+	}
+
+	t.Run("enter on line 5 restyles the two lines it made", func(t *testing.T) {
+		ta, h := painted(t)
+		if got := restyled(ta, func() { ta.SetCursor(5, 2); ta.KeyAction(KeyEnter, 0) }); got != 2 {
+			t.Errorf("enter restyled %d lines, want 2", got)
+		}
+		assertHighlightFresh(t, ta, h)
+	})
+
+	t.Run("joining lines restyles the joined line", func(t *testing.T) {
+		ta, h := painted(t)
+		if got := restyled(ta, func() { ta.SetCursor(5, 0); ta.Backspace() }); got != 1 {
+			t.Errorf("a join restyled %d lines, want 1", got)
+		}
+		assertHighlightFresh(t, ta, h)
+	})
+
+	t.Run("edits far apart between paints restyle each alone", func(t *testing.T) {
+		ta, h := painted(t)
+		got := restyled(ta, func() {
+			ta.SetCursor(1500, 0)
+			ta.Insert("a\nb\nc")
+			ta.SetCursor(5, 0)
+			ta.Insert("x")
+			ta.SetCursor(900, 0)
+			ta.Backspace()
+		})
+		if got != 5 {
+			t.Errorf("three edits restyled %d lines, want 5", got)
+		}
+		assertHighlightFresh(t, ta, h)
+	})
+
+	t.Run("a string opened and closed restyles the lines between", func(t *testing.T) {
+		ta, h := painted(t)
+		got := restyled(ta, func() {
+			ta.SetCursor(20, 0)
+			ta.InsertRune('"')
+			ta.SetCursor(5, 0)
+			ta.InsertRune('"')
+		})
+		if got != 16 {
+			t.Errorf("a string from line 5 to line 20 restyled %d lines, want 16", got)
+		}
+		assertHighlightFresh(t, ta, h)
+	})
+
+	t.Run("an unclosed string restyles every line after it", func(t *testing.T) {
+		ta, h := painted(t)
+		if got := restyled(ta, func() { ta.SetCursor(30, 0); ta.InsertRune('"') }); got != 1970 {
+			t.Errorf("an unclosed string on line 30 restyled %d lines, want 1970", got)
+		}
+		assertHighlightFresh(t, ta, h)
+	})
 }
 
 func TestTextAreaBoldUsesTheVariant(t *testing.T) {
