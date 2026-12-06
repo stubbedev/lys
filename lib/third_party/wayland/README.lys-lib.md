@@ -159,3 +159,11 @@ zombies.
 No initialisation: importing `wl` runs no code (`TestImportingCostsNothing`).
 `userDataMap` is a `sync.Map` value, where upstream allocated one at import,
 and `controlLen` a function, where upstream called `os.CmsgSpace` at import.
+
+### Linux only
+
+`wl/sock_other.go`, `os/scm.go` and `os/scm_darwin.go` are gone, and
+`os/scm_linux.go` builds on Linux alone. lys runs on Linux only (DRM, memfd,
+logind, PAM and udev throughout the module), so the copies for other systems
+were never built, and `wl`'s had stopped compiling. `wl` and `os` build on
+Linux through their `_linux.go` files.

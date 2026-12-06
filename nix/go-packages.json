@@ -6345,7 +6345,6 @@
   },
   "lib/third_party/wayland/os": {
     "external": [
-      "errors",
       "fmt",
       "golang.org/x/sys/unix",
       "os",

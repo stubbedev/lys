@@ -1,6 +1,3 @@
-//go:build aix || dragonfly || freebsd || linux || netbsd || openbsd || solaris
-// +build aix dragonfly freebsd linux netbsd openbsd solaris
-
 package os
 
 import (
