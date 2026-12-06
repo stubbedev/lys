@@ -63,9 +63,12 @@ type ImageView struct {
 	key      string
 	tileKeys []string
 	level    *imageViewLevel
+	// outgoing is the copy shown while a crossing makes the copy that
+	// replaces it, kept until the new one has drawn whole.
+	outgoing *imageViewLevel
 	// shown is the level the view last drew whole, -1 before its first
 	// paint and shownStandIn while it draws a stand-in; job, the goroutine
-	// making a new level's tiles, nil when none does.
+	// making a new level and its tiles, nil when none does.
 	shown int
 	job   *imageViewJob
 	// size is the stored picture's size, whatever src is; standIn, a
@@ -127,9 +130,13 @@ func (l *imageViewLevel) release() {
 	}
 }
 
-// imageViewJob is a goroutine making a level's tiles off the loop; stop
-// tells it the view let go of them, so it makes no more.
-type imageViewJob struct{ stop atomic.Bool }
+// imageViewJob is a goroutine making level shrink, or only its tiles,
+// off the loop; stop tells it the view let go of them, so it makes no
+// more.
+type imageViewJob struct {
+	shrink int
+	stop   atomic.Bool
+}
 
 type imageViewState struct {
 	fit    bool
@@ -234,6 +241,9 @@ func (v *ImageView) SetBudget(bytes int) {
 	v.budget = bytes
 	if v.level != nil && len(v.level.img.Pix) > bytes {
 		v.freeLevel()
+	}
+	if v.outgoing != nil && len(v.outgoing.img.Pix) > bytes {
+		v.freeOutgoing()
 	}
 	v.Invalidate()
 }
@@ -590,6 +600,7 @@ func (v *ImageView) dropRasters() {
 	}
 	v.dropTiles()
 	v.freeLevel()
+	v.freeOutgoing()
 	v.dropStandIn()
 }
 
@@ -620,11 +631,16 @@ func (v *ImageView) levelKey(shrink int) string {
 	return v.tileKey(shrink)
 }
 
-func (v *ImageView) dropTiles() {
+// stopJob tells the job, if any, that the view lets go of what it makes.
+func (v *ImageView) stopJob() {
 	if v.job != nil {
 		v.job.stop.Store(true)
 		v.job = nil
 	}
+}
+
+func (v *ImageView) dropTiles() {
+	v.stopJob()
 	for _, k := range v.tileKeys {
 		imgcache.Default().InvalidateSource(k)
 	}
@@ -638,6 +654,78 @@ func (v *ImageView) freeLevel() {
 	level := v.level
 	v.level = nil
 	level.release()
+}
+
+func (v *ImageView) freeOutgoing() {
+	if v.outgoing == nil {
+		return
+	}
+	level := v.outgoing
+	v.outgoing = nil
+	level.release()
+}
+
+// adopt makes level the copy the view holds, keeping the copy shown as
+// outgoing until a frame draws level whole.
+func (v *ImageView) adopt(level *imageViewLevel) {
+	if v.outgoing == nil && v.level != nil && v.level.shrink == v.shown {
+		v.outgoing, v.level = v.level, nil
+	}
+	v.freeLevel()
+	v.level = level
+}
+
+// showLevel records that level shrink drew whole: the stand-in and an
+// outgoing copy it replaces go, and an outgoing copy it is becomes the
+// one held.
+func (v *ImageView) showLevel(shrink int) {
+	v.shown = shrink
+	v.dropStandIn()
+	if v.outgoing == nil {
+		return
+	}
+	if v.outgoing.shrink != shrink {
+		v.freeOutgoing()
+		return
+	}
+	v.freeLevel()
+	v.level, v.outgoing = v.outgoing, nil
+}
+
+// heldLevel is the copy downsampled by 1<<shrink the view holds, nil
+// when it holds none.
+func (v *ImageView) heldLevel(shrink int) *imageViewLevel {
+	for _, l := range [...]*imageViewLevel{v.level, v.outgoing} {
+		if l != nil && l.shrink == shrink {
+			return l
+		}
+	}
+	return nil
+}
+
+// levelSource is what level shrink is made from: the coarsest copy the
+// view holds finer than it, held once more for the maker to release,
+// or the source itself, nil.
+func (v *ImageView) levelSource(shrink int) (image.Image, *imageViewLevel) {
+	var from *imageViewLevel
+	for _, l := range [...]*imageViewLevel{v.level, v.outgoing} {
+		if l != nil && l.shrink < shrink && (from == nil || l.shrink > from.shrink) {
+			from = l
+		}
+	}
+	if from == nil {
+		return v.src, nil
+	}
+	return from.img, from.hold()
+}
+
+// fillLevel resamples from, the source or a finer copy of it, into
+// level.
+func fillLevel(level *imageViewLevel, from image.Image) error {
+	if err := render.ResampleTo(level.img, from, from.Bounds()); err != nil {
+		return fmt.Errorf("widget: ImageView: resampling a %v level: %w", level.img.Rect.Size(), err)
+	}
+	return nil
 }
 
 func (v *ImageView) tileKey(shrink int) string {
@@ -674,20 +762,26 @@ func (v *ImageView) shrinkFor(zd float64) int {
 	}
 }
 
-func (v *ImageView) levelFor(shrink int) (*image.RGBA, error) {
-	if v.level != nil && v.level.shrink == shrink {
-		return v.level.img, nil
+// levelFor is level shrink of frame, made in place when the view does
+// not hold it: a paint without a loop to make it off.
+func (v *ImageView) levelFor(shrink int, frame image.Image) (image.Image, error) {
+	if base, ok := v.readyLevel(shrink, frame); ok {
+		return base, nil
 	}
-	v.freeLevel()
 	level, err := newImageViewLevel(shrink, v.src.Bounds())
 	if err != nil {
 		return nil, err
 	}
-	if err := render.ResampleTo(level.img, v.src, v.src.Bounds()); err != nil {
-		level.release()
-		return nil, fmt.Errorf("widget: ImageView: resampling a %v level: %w", level.img.Rect.Size(), err)
+	from, held := v.levelSource(shrink)
+	err = fillLevel(level, from)
+	if held != nil {
+		held.release()
 	}
-	v.level = level
+	if err != nil {
+		level.release()
+		return nil, err
+	}
+	v.adopt(level)
 	return level.img, nil
 }
 
@@ -750,6 +844,9 @@ func (v *ImageView) Paint(cv *render.Canvas) {
 	s := v.current()
 	zd := s.zoom * scale
 	shrink := v.shrinkFor(zd)
+	if v.job != nil && v.job.shrink != shrink {
+		v.stopJob()
+	}
 	frame, index := frameOf(v.src, v.play.frame)
 	place := v.placement(s, box, zd)
 	if v.src == v.standIn {
@@ -760,23 +857,18 @@ func (v *ImageView) Paint(cv *render.Canvas) {
 		}
 		return
 	}
-	if l := currentLoop(); l != nil && v.shown != -1 && v.shown != shrink && animationOf(v.src) == nil {
-		if old, ok := v.readyLevel(v.shown, frame); ok {
-			v.paintCrossing(cv, clip, place, shrink, old, frame, index, l)
+	if l := currentLoop(); l != nil && animationOf(v.src) == nil {
+		if _, ready := v.readyLevel(shrink, frame); !ready || v.shown != shrink {
+			v.paintCrossing(cv, clip, place, shrink, frame, index, l)
 			return
 		}
 	}
-	base := frame
-	if shrink > 0 {
-		lvl, err := v.levelFor(shrink)
-		if err != nil {
-			imageWarn(err)
-			return
-		}
-		base = lvl
+	base, err := v.levelFor(shrink, frame)
+	if err != nil {
+		imageWarn(err)
+		return
 	}
-	v.shown = shrink
-	v.dropStandIn()
+	v.showLevel(shrink)
 	key := v.tileKey(shrink)
 	ax, ay := place.axes(base)
 	for t := range ax.covering(ay, clip) {
@@ -821,8 +913,8 @@ func (v *ImageView) readyLevel(shrink int, frame image.Image) (image.Image, bool
 	if shrink == 0 {
 		return frame, true
 	}
-	if v.level != nil && v.level.shrink == shrink {
-		return v.level.img, true
+	if l := v.heldLevel(shrink); l != nil {
+		return l.img, true
 	}
 	return nil, false
 }
@@ -831,28 +923,16 @@ func (v *ImageView) readyLevel(shrink int, frame image.Image) (image.Image, bool
 // the loop draws what it has, so a level's uploads spread over frames.
 const imageViewChunk = 16
 
-// paintCrossing draws a frame whose zoom crossed from the level shown to
-// level shrink: the new level's tiles it holds, and under each it does
-// not the old level's, while a goroutine makes the rest off the loop,
-// each chunk landing in a frame of its own. A new level that is a copy
-// the view does not hold is made off the loop too when the old one is
-// the source itself, so the view never holds two copies; a crossing
-// between two copies makes the new one on the loop, as a first paint,
-// holding the old one until the frame has drawn from it.
-func (v *ImageView) paintCrossing(cv *render.Canvas, clip render.Rect, place placement, shrink int, old, frame image.Image, index int, l *eventLoop) {
+// paintCrossing draws a frame whose level shrink the view has not drawn
+// whole: the new level's tiles it holds, and under each it does not
+// what the view drew before (under), while a goroutine makes the rest
+// off the loop, and the level first when the view does not hold it,
+// each chunk landing in a frame of its own.
+func (v *ImageView) paintCrossing(cv *render.Canvas, clip render.Rect, place placement, shrink int, frame image.Image, index int, l *eventLoop) {
+	under := v.under(cv, place, frame, index)
 	base, ready := v.readyLevel(shrink, frame)
-	if !ready && v.shown != 0 && v.shown != shownStandIn {
-		defer v.level.hold().release()
-		lvl, err := v.levelFor(shrink)
-		if err != nil {
-			imageWarn(err)
-			return
-		}
-		base, ready = lvl, true
-	}
-	oax, oay := place.axes(old)
-	okey, key := v.levelKey(v.shown), v.tileKey(shrink)
-	lacks := false
+	key := v.tileKey(shrink)
+	lacks := !ready
 	if ready {
 		ax, ay := place.axes(base)
 		for t := range ax.covering(ay, clip) {
@@ -861,21 +941,13 @@ func (v *ImageView) paintCrossing(cv *render.Canvas, clip render.Rect, place pla
 				continue
 			}
 			lacks = true
-			prev := cv.PushClipDevice(t.covers)
-			for u := range oax.covering(oay, t.covers) {
-				v.paintTile(cv, old, okey, index, oax, oay, u)
-			}
-			cv.PopClip(prev)
+			under(t.covers)
 		}
 	} else {
-		lacks = true
-		for u := range oax.covering(oay, clip) {
-			v.paintTile(cv, old, okey, index, oax, oay, u)
-		}
+		under(clip)
 	}
 	if !lacks {
-		v.shown = shrink
-		v.dropStandIn()
+		v.showLevel(shrink)
 		return
 	}
 	if v.job == nil {
@@ -883,28 +955,67 @@ func (v *ImageView) paintCrossing(cv *render.Canvas, clip render.Rect, place pla
 	}
 }
 
+// under draws, within a device rect, what stands in for a level not
+// drawn yet: the tiles of the level shown when the view holds it, and
+// otherwise frame itself sampled through the map, as the GPU samples
+// the texture it keeps of it.
+func (v *ImageView) under(cv *render.Canvas, place placement, frame image.Image, index int) func(render.Rect) {
+	if old, ok := v.readyLevel(v.shown, frame); ok {
+		oax, oay := place.axes(old)
+		okey := v.levelKey(v.shown)
+		return func(r render.Rect) {
+			prev := cv.PushClipDevice(r)
+			for u := range oax.covering(oay, r) {
+				v.paintTile(cv, old, okey, index, oax, oay, u)
+			}
+			cv.PopClip(prev)
+		}
+	}
+	b := frame.Bounds()
+	m := render.Translate(place.cx-float64(place.at.cx*place.zd), place.cy-float64(place.at.cy*place.zd)).
+		Mul(render.Scale(place.zd, place.zd)).
+		Mul(orientMap(place.o, float64(b.Dx()), float64(b.Dy()))).
+		Mul(render.Translate(-float64(b.Min.X), -float64(b.Min.Y)))
+	return func(r render.Rect) {
+		prev := cv.PushClipDevice(r)
+		cv.DrawImageMapped(frame, render.Rect{X: b.Min.X, Y: b.Min.Y, W: b.Dx(), H: b.Dy()}, m)
+		cv.PopClip(prev)
+	}
+}
+
+// orientMap maps a stored w x h raster onto the picture o shows, as
+// o.Shown places each point.
+func orientMap(o exif.Orientation, w, h float64) render.Affine {
+	e, f := o.Shown(0, 0, w, h)
+	a, b := o.Shown(1, 0, w, h)
+	c, d := o.Shown(0, 1, w, h)
+	return render.Affine{A: a - e, B: b - f, C: c - e, D: d - f, E: e, F: f}
+}
+
 // prepare makes off the loop the tiles of level shrink, base, that the
-// clip shows, and the level first when base is nil, telling the loop to
-// draw again after each chunk. The goroutine holds what it reads, the
-// level and, through render.Hold, the source, until it ends, and stops
-// making tiles once the view lets go of them (dropTiles); the loop then
-// drops those it made.
+// clip shows, and the level first when base is nil, from the nearest
+// finer copy the view holds or the source, telling the loop to draw
+// again after each chunk. The goroutine holds what it reads, the levels
+// and, through render.Hold, the source, until it ends, and stops making
+// tiles once the view lets go of them (stopJob); the loop then drops
+// those it made, and a level it made that the view no longer wants.
 func (v *ImageView) prepare(l *eventLoop, shrink int, base image.Image, key string, index int, place placement, clip render.Rect) {
-	gen, src := v.gen, v.src
-	var level *imageViewLevel
+	gen := v.gen
+	var level, held *imageViewLevel
+	var from image.Image
 	fresh := base == nil
-	switch {
-	case fresh:
-		lvl, err := newImageViewLevel(shrink, src.Bounds())
+	if fresh {
+		lvl, err := newImageViewLevel(shrink, v.src.Bounds())
 		if err != nil {
 			imageWarn(err)
 			return
 		}
 		level = lvl
-	case v.level != nil && base == image.Image(v.level.img):
-		level = v.level.hold()
+		from, held = v.levelSource(shrink)
+	} else if lvl := v.heldLevel(shrink); lvl != nil {
+		level = lvl.hold()
 	}
-	job := &imageViewJob{}
+	job := &imageViewJob{shrink: shrink}
 	v.job = job
 	settle := owe(&v.node)
 	unhold := render.Hold()
@@ -933,18 +1044,21 @@ func (v *ImageView) prepare(l *eventLoop, shrink int, base image.Image, key stri
 			defer level.release()
 		}
 		if fresh {
-			if err := render.ResampleTo(level.img, src, src.Bounds()); err != nil {
-				finish(fmt.Errorf("widget: ImageView: resampling a %v level: %w", level.img.Rect.Size(), err))
+			err := fillLevel(level, from)
+			if held != nil {
+				held.release()
+			}
+			if err != nil {
+				finish(err)
 				return
 			}
 			adopted := level.hold()
 			l.invoke(func() {
-				if gen != v.gen {
+				if v.job != job {
 					adopted.release()
 					return
 				}
-				v.freeLevel()
-				v.level = adopted
+				v.adopt(adopted)
 			})
 			base = level.img
 		}

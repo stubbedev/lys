@@ -433,7 +433,7 @@ func TestImageViewMakesANewLevelOffTheLoop(t *testing.T) {
 	loop := newImageViewLoop(t)
 	src := largeGray(2400, 1800)
 	v := NewImageView(src, exif.TopLeft)
-	paintView(t, v, 400, 300)
+	settledView(t, loop, v, 400, 300)
 	if v.shown != v.shrinkFor(v.current().zoom) || v.shown == 0 {
 		t.Fatalf("the fitted view shows level %d", v.shown)
 	}

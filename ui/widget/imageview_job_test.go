@@ -1,6 +1,8 @@
 package widget
 
 import (
+	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"runtime"
@@ -139,7 +141,7 @@ func TestImageViewTileWorkHoldsThePictureItReads(t *testing.T) {
 	loop := newImageViewLoop(t)
 	src := newHeldPicture(largeGray(1200, 900))
 	v := NewImageView(src, exif.TopLeft)
-	paintView(t, v, 400, 300)
+	settledView(t, loop, v, 400, 300)
 	settleRetires(t)
 	v.ZoomActualSize()
 	paintView(t, v, 400, 300)
@@ -184,7 +186,7 @@ func TestImageViewTileWorkHoldsTheLevelItReads(t *testing.T) {
 	loop := newImageViewLoop(t)
 	baseline := imageViewPixels.Stats().Live
 	v := NewImageView(largeGray(2400, 1800), exif.TopLeft)
-	paintView(t, v, 400, 300)
+	settledView(t, loop, v, 400, 300)
 	fitted := v.shown
 	if fitted <= 0 || v.level == nil {
 		t.Fatalf("the fitted view shows level %d from %+v, want a downsampled copy", fitted, v.level)
@@ -219,40 +221,219 @@ func TestImageViewTileWorkHoldsTheLevelItReads(t *testing.T) {
 	}
 }
 
-// A zoom crossing between two downsampled copies makes the new one on
-// the loop and draws the old one under the new tiles it lacks: the old
-// copy stays until that frame has drawn from it, so the frame shows the
-// picture under every tile, never memory already handed back.
-func TestImageViewCrossingBetweenCopiesDrawsTheOldOneWhole(t *testing.T) {
+// countedPicture is a picture that counts the pixels read of it.
+type countedPicture struct {
+	*image.Gray
+	reads atomic.Int64
+}
+
+func (p *countedPicture) At(x, y int) color.Color {
+	p.reads.Add(1)
+	return p.Gray.At(x, y)
+}
+
+// settledView paints v, lets the work its paint started land, and paints
+// it again, as a view whose level has come.
+func settledView(t *testing.T, loop *imageViewLoop, v *ImageView, w, h int) *image.NRGBA {
+	t.Helper()
+	paintView(t, v, w, h)
+	loop.settle()
+	return paintView(t, v, w, h)
+}
+
+// wholeView is what a view of src draws with no loop to work off, its
+// levels made in place, at the zoom set leaves it.
+func wholeView(t *testing.T, src image.Image, o exif.Orientation, set func(*ImageView), w, h int) *image.NRGBA {
+	t.Helper()
+	if currentLoop() != nil {
+		t.Fatal("wholeView draws without a loop, and one is bound")
+	}
+	v := NewImageView(src, o)
+	defer v.detach()
+	paintView(t, v, w, h)
+	set(v)
+	return paintView(t, v, w, h)
+}
+
+// nearFrame fails unless got shows want's pixels within tolerance,
+// every seventh pixel each way, away from the picture's edges, where a
+// sampled picture and its tiles round apart.
+func nearFrame(t *testing.T, what string, got, want *image.NRGBA, tolerance int) {
+	t.Helper()
+	b := got.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y += 7 {
+		for x := b.Min.X; x < b.Max.X; x += 7 {
+			g, w := got.NRGBAAt(x, y), want.NRGBAAt(x, y)
+			if nearEdge(want, x, y) {
+				continue
+			}
+			if g.A != w.A || abs(int(g.R)-int(w.R)) > tolerance {
+				t.Fatalf("%s shows %v at (%d, %d), want the picture's %v", what, g, x, y, w)
+			}
+		}
+	}
+}
+
+func nearEdge(img *image.NRGBA, x, y int) bool {
+	a := img.NRGBAAt(x, y).A
+	for dy := -1; dy <= 1; dy++ {
+		for dx := -1; dx <= 1; dx++ {
+			if p := image.Pt(x+dx, y+dy); p.In(img.Rect) && img.NRGBAAt(p.X, p.Y).A != a {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// A picture's first paint makes no copy of it on the loop: the frame
+// samples the picture itself through the map, reading pixels for the
+// box rather than the picture, in the orientation it shows, while one
+// piece of work makes the fitted copy, after which the view draws it as
+// a view making it in place does.
+func TestImageViewFirstPaintMakesItsCopyOffTheLoop(t *testing.T) {
+	for _, o := range []exif.Orientation{exif.TopLeft, exif.RightTop, exif.BottomLeft} {
+		t.Run(fmt.Sprint(o), func(t *testing.T) { firstPaintOffTheLoop(t, o) })
+	}
+}
+
+func firstPaintOffTheLoop(t *testing.T, o exif.Orientation) {
 	imgcache.Default().Reset()
 	t.Cleanup(imgcache.Default().Reset)
+	src := &countedPicture{Gray: largeGray(2400, 1800)}
+	want := wholeView(t, src.Gray, o, func(*ImageView) {}, 400, 300)
+	loop := newImageViewLoop(t)
+	v := NewImageView(src, o)
+	first := paintView(t, v, 400, 300)
+	if reads := src.reads.Load(); reads > 4*400*300 {
+		t.Errorf("orientation %d: the first paint read %d of the picture's pixels, want at most 4 a device pixel", o, reads)
+	}
+	if v.level != nil {
+		t.Errorf("orientation %d: the first paint made a level of %v on the loop", o, v.level.img.Rect.Size())
+	}
+	work := loop.takeWork()
+	if len(work) != 1 {
+		t.Fatalf("orientation %d: the first paint started %d pieces of work, want 1", o, len(work))
+	}
+	nearFrame(t, "the first paint", first, want, 3)
+	for _, w := range work {
+		w()
+	}
+	loop.drain()
+	loop.settle()
+	landed := paintView(t, v, 400, 300)
+	if v.shown <= 0 || v.level == nil || v.level.shrink != v.shown {
+		t.Fatalf("orientation %d: once the work landed the view shows level %d holding %+v, want the fitted copy", o, v.shown, v.level)
+	}
+	if !bytes.Equal(landed.Pix, want.Pix) {
+		t.Errorf("orientation %d: once its copy landed the view differs from one making it in place", o)
+	}
+	v.detach()
+	loop.drain()
+}
+
+// A zoom crossing between two downsampled copies makes the new one off
+// the loop and draws the old one meanwhile, whole: the crossing frame
+// reads no pixel of the picture, and once the work lands the view draws
+// the new copy and lets the old one go. A copy coarser than the one
+// shown is made from it, never from the picture.
+func TestImageViewCrossingBetweenCopiesMakesTheNewOneOffTheLoop(t *testing.T) {
+	imgcache.Default().Reset()
+	t.Cleanup(imgcache.Default().Reset)
+	src := &countedPicture{Gray: largeGray(2400, 1800)}
+	steps := []struct {
+		name      string
+		set       func(*ImageView)
+		fromWhole bool
+		want      *image.NRGBA
+	}{
+		{name: "zooming in", set: func(v *ImageView) { v.SetZoom(0.2) }, fromWhole: true},
+		{name: "zooming out", set: func(v *ImageView) { v.ZoomToFit() }},
+	}
+	for i := range steps {
+		steps[i].want = wholeView(t, src.Gray, exif.TopLeft, steps[i].set, 400, 300)
+	}
 	loop := newImageViewLoop(t)
 	baseline := imageViewPixels.Stats().Live
-	src := largeGray(8000, 6000)
 	v := NewImageView(src, exif.TopLeft)
-	paintView(t, v, 400, 300)
-	from := v.shown
-	imgcache.Default().Reset()
-	v.SetZoom(0.2)
-	crossing := paintView(t, v, 400, 300)
-	if from <= 0 || v.level == nil || v.level.shrink == from || v.level.shrink == 0 {
-		t.Fatalf("the crossing went from level %d to %+v, want between two downsampled copies", from, v.level)
-	}
-	loop.settle()
-	SetInvoker(nil)
-	whole := NewImageView(src, exif.TopLeft)
-	paintView(t, whole, 400, 300)
-	whole.SetZoom(0.2)
-	drawn := paintView(t, whole, 400, 300)
-	whole.detach()
-	for _, p := range []image.Point{{0, 0}, {200, 150}, {399, 299}} {
-		if got, want := crossing.NRGBAAt(p.X, p.Y), drawn.NRGBAAt(p.X, p.Y); got.A != 255 || int(got.R)-int(want.R) > 2 || int(want.R)-int(got.R) > 2 {
-			t.Errorf("the crossing frame shows %v at %v, want the picture's %v", got, p, want)
+	settledView(t, loop, v, 400, 300)
+	coarse := v.shown
+	for _, step := range steps {
+		shown := v.shown
+		imgcache.Default().Reset()
+		src.reads.Store(0)
+		step.set(v)
+		crossing := paintView(t, v, 400, 300)
+		if reads := src.reads.Load(); reads != 0 {
+			t.Errorf("%s: the crossing frame read %d of the picture's pixels on the loop, want none", step.name, reads)
 		}
+		if v.shown != shown || v.level == nil || v.level.shrink != shown {
+			t.Fatalf("%s: the crossing frame shows level %d holding %+v, want level %d as before", step.name, v.shown, v.level, shown)
+		}
+		work := loop.takeWork()
+		if len(work) != 1 {
+			t.Fatalf("%s: the crossing started %d pieces of work, want 1", step.name, len(work))
+		}
+		nearFrame(t, step.name+": the crossing frame", crossing, step.want, 3)
+		work[0]()
+		loop.drain()
+		if reads := src.reads.Load(); (reads != 0) != step.fromWhole {
+			t.Errorf("%s: making the new copy read %d of the picture's pixels", step.name, reads)
+		}
+		loop.settle()
+		landed := paintView(t, v, 400, 300)
+		if v.shown == shown || v.level == nil || v.level.shrink != v.shown || v.outgoing != nil {
+			t.Fatalf("%s: once the work landed the view shows level %d holding %+v and %+v, want the new copy alone", step.name, v.shown, v.level, v.outgoing)
+		}
+		if live := imageViewPixels.Stats().Live - baseline; live != 1 {
+			t.Errorf("%s: once the new copy drew whole the view holds %d levels, want 1", step.name, live)
+		}
+		nearFrame(t, step.name+": the landed frame", landed, step.want, 2)
+	}
+	if v.shown != coarse {
+		t.Errorf("zoomed back out the view shows level %d, want the fitted %d", v.shown, coarse)
 	}
 	v.detach()
 	loop.drain()
 	if live := imageViewPixels.Stats().Live - baseline; live != 0 {
 		t.Errorf("once the view left %d level allocations stayed, want none", live)
 	}
+}
+
+// A zoom that crosses back before the work making a new copy lands
+// stops that work: the view draws the copy it holds, and the copy the
+// stopped work makes is let go, never adopted.
+func TestImageViewCrossingBackStopsTheWorkMakingANewCopy(t *testing.T) {
+	imgcache.Default().Reset()
+	t.Cleanup(imgcache.Default().Reset)
+	loop := newImageViewLoop(t)
+	baseline := imageViewPixels.Stats().Live
+	v := NewImageView(largeGray(2400, 1800), exif.TopLeft)
+	settledView(t, loop, v, 400, 300)
+	fitted := v.shown
+	v.SetZoom(0.2)
+	paintView(t, v, 400, 300)
+	work := loop.takeWork()
+	if len(work) != 1 || v.job == nil {
+		t.Fatalf("the crossing started %d pieces of work, want 1", len(work))
+	}
+	v.ZoomToFit()
+	paintView(t, v, 400, 300)
+	if v.job != nil {
+		t.Error("crossing back kept the work making a copy the view no longer wants")
+	}
+	work[0]()
+	loop.drain()
+	paintView(t, v, 400, 300)
+	if v.shown != fitted || v.level == nil || v.level.shrink != fitted || v.outgoing != nil {
+		t.Errorf("after the stopped work ended the view shows level %d holding %+v and %+v, want the fitted copy alone", v.shown, v.level, v.outgoing)
+	}
+	if live := imageViewPixels.Stats().Live - baseline; live != 1 {
+		t.Errorf("after the stopped work ended %d levels are live, want the fitted one", live)
+	}
+	if work := loop.takeWork(); len(work) != 0 {
+		t.Errorf("the fitted view started %d pieces of work, want none", len(work))
+	}
+	v.detach()
+	loop.drain()
 }
