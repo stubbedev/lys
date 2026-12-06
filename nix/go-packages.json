@@ -3637,10 +3637,13 @@
     "imports": [
       "lib/dbustest",
       "lib/dbusx",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "lib/waittest"
     ],
     "external": [
       "errors",
+      "fmt",
+      "slices",
       "strings",
       "sync",
       "testing"
