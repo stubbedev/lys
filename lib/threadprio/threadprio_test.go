@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -142,9 +143,12 @@ func TestANiceRaiseWithoutTheLimitOrRtkitKeepsTheThreadAsItWasWithTheDefinedErro
 func TestARealtimeRaiseRefusedSCHED_RRAndNiceAsksRtkitForNiceMinusTen(t *testing.T) {
 	threadpriotest.WithoutRTPrio(t)
 	threadpriotest.WithoutNiceAllowance(t)
-	asked := make(chan rtkittest.Request, 4)
+	var mu sync.Mutex
+	var last rtkittest.Request
 	bus := rtkittest.Serve(t, func(req rtkittest.Request) *dbus.Error {
-		asked <- req
+		mu.Lock()
+		last = req
+		mu.Unlock()
 		if req.Method == rtkittest.Realtime {
 			return dbus.MakeFailedError(errors.New("realtime refused"))
 		}
@@ -155,11 +159,8 @@ func TestARealtimeRaiseRefusedSCHED_RRAndNiceAsksRtkitForNiceMinusTen(t *testing
 	if o.err != nil || o.level != NiceThroughRtkit {
 		t.Fatalf("the raise reached %v with %v, want %v", o.level, o.err, NiceThroughRtkit)
 	}
-	close(asked)
-	var last rtkittest.Request
-	for req := range asked {
-		last = req
-	}
+	mu.Lock()
+	defer mu.Unlock()
 	if last.Method != rtkittest.HighPriority || last.Value != LoopNice {
 		t.Fatalf("rtkit was last asked for %+v, want nice %d", last, LoopNice)
 	}
