@@ -86,7 +86,6 @@ func readAuthority(hostname, display string) (
 			return name0, data0, nil
 		}
 	}
-	panic("unreachable")
 }
 
 // readAuthorityFromCookieHex decodes a hexadecimal MIT-MAGIC-COOKIE-1 string.

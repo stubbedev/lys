@@ -292,7 +292,7 @@ schema:
 
 # Static analysis of every package with go vet.
 vet:
-    go vet $(go list ./... | grep -v /third_party/xgb)
+    go vet ./...
 
 # Fail on any float product fused into an FMA, which rounds differently from amd64.
 no-fused:
