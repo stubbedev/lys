@@ -12,6 +12,7 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"maps"
 	"os"
 	"path/filepath"
@@ -730,6 +731,9 @@ func (g *gen) returns(d *ast.FuncDecl, name string) bool {
 	return false
 }
 
+// resultsOK reports a method a builder can call for its effect alone:
+// one that returns no error, and is no appender, whose result, the
+// buffer it was handed grown, is all it does.
 func resultsOK(d *ast.FuncDecl) bool {
 	if d.Type.Results == nil {
 		return true
@@ -739,7 +743,14 @@ func resultsOK(d *ast.FuncDecl) bool {
 			return false
 		}
 	}
-	return true
+	return !appender(d.Type)
+}
+
+// appender reports the append-into-a-buffer shape, func(buf T) T.
+func appender(ft *ast.FuncType) bool {
+	ps, rs := ft.Params.List, ft.Results.List
+	return len(ps) == 1 && len(ps[0].Names) <= 1 && len(rs) == 1 && len(rs[0].Names) == 0 &&
+		types.ExprString(ps[0].Type) == types.ExprString(rs[0].Type)
 }
 
 func isFunc(t ast.Expr) bool {

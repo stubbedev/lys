@@ -15288,12 +15288,16 @@
       "go/format",
       "go/parser",
       "go/token",
+      "go/types",
       "maps",
       "os",
       "path/filepath",
       "slices",
       "strings",
       "unicode"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "ui/internal/window": {
