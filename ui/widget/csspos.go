@@ -67,10 +67,20 @@ func arrangeAt(w Widget, v *style.Values, r render.Rect) {
 			t.unculling++
 			defer func() { t.unculling-- }()
 		}
-		prev := n.shapeAs()
-		defer n.shapedAs(prev)
 	}
+	arrangeOwn(w, r)
+}
+
+// arrangeOwn is w's own Arrange, charging what it shapes to w.
+func arrangeOwn(w Widget, r render.Rect) {
+	n := nodeOf(w)
+	if n == nil {
+		w.Arrange(r)
+		return
+	}
+	prev := n.shapeAs()
 	w.Arrange(r)
+	n.shapedAs(prev)
 }
 
 // contentBoxOf is the content box of w's last arranged bounds: the
@@ -228,7 +238,7 @@ func placeOutOfFlow(w Widget, v *style.Values, static Point, cb render.Rect) {
 		W: width,
 		H: height,
 	}
-	w.Arrange(layoutMarginOf(w).Shrink(r))
+	arrangeOwn(w, layoutMarginOf(w).Shrink(r))
 }
 
 // stackKey orders one child in its container's paint: the CSS painting

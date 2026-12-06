@@ -144,3 +144,47 @@ func TestALandedFaceRepaintsAnEntryThatPaintedTheMiss(t *testing.T) {
 		t.Errorf("the landed face repainted %v, not the entry at %v that painted the miss", damage, e.Bounds())
 	}
 }
+
+type arrangeShaper struct {
+	stub
+	face render.Font
+	text string
+}
+
+func (a *arrangeShaper) Measure(axis Axis, forSize int) Sizes {
+	if s, ok := a.measureHit(axis, forSize); ok {
+		return s
+	}
+	return a.measureStore(axis, forSize, a.stub.Measure(axis, forSize))
+}
+
+func (a *arrangeShaper) Arrange(r render.Rect) {
+	a.stub.Arrange(r)
+	a.face.Shape(a.text, 14)
+}
+
+func TestALandedFaceRelaysOutOnlyTheOutOfFlowChildThatMissedItInArrange(t *testing.T) {
+	loadCSS(t, `.anchor { position: relative; } .pin { position: absolute; left: 0; top: 0; }`)
+	f := newFakeInvoker(t)
+	chain, release := missingFace(t)
+	pinned := &arrangeShaper{face: chain, text: "a你"}
+	pinned.nat = Size{W: 40, H: 20}
+	pinned.AddClass("pin")
+	sibling := newStub(30, 20)
+	row := NewBox(Row, 0, 0)
+	row.AddClass("anchor")
+	row.Append(sibling, false)
+	row.Append(pinned, false)
+	arrangeTree(t, row, 300, 30)
+	siblingMisses, pinnedMisses := sibling.measureMissCount(), pinned.measureMissCount()
+
+	close(release)
+	f.drain(t, 1)
+	relaidOut(row, 300, 30)
+	if pinned.measureMissCount() == pinnedMisses {
+		t.Error("the out-of-flow child that missed the face in its arrange kept its measure")
+	}
+	if n := sibling.measureMissCount() - siblingMisses; n != 0 {
+		t.Errorf("the anchor's in-flow child measured %d more times", n)
+	}
+}
