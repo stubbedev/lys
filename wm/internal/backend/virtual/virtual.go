@@ -70,6 +70,7 @@ func New(l *loop.Loop, r render.Renderer, h Handler, name string, m backend.Mode
 	m.Preferred = true
 	o := &Output{name: name, mode: m, state: backend.OutputState{Mode: m}, renderer: r, handler: h, now: l.Now}
 	o.clock = backend.NewFrameClock(l.Compose, o.frameReady, o.runFrame, &backend.Latch{
+		Now: o.now,
 		Wait: func() time.Duration {
 			now := o.now()
 			return o.budget.Deadline(o.pacing(), now) - now
@@ -200,9 +201,10 @@ func (o *Output) frameReady() bool {
 
 func (o *Output) runFrame() error {
 	o.frames++
-	o.started, o.aimedAt = o.now(), 0
-	if p := o.pacing(); p.Anchored(o.started) {
-		o.aimedAt = p.Aim(o.started)
+	now := o.now()
+	o.started, o.aimedAt = o.clock.Started(now), 0
+	if p := o.pacing(); p.Anchored(now) {
+		o.aimedAt = p.Aim(now)
 	}
 	if err := o.handler.Frame(o); err != nil {
 		return err

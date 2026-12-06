@@ -182,6 +182,7 @@ func (b *Backend) AddNamedOutput(name string, modes ...backend.Mode) (*Output, e
 		timing:      timingOf(b.loop),
 	}
 	o.clock = backend.NewFrameClock(b.loop.Compose, o.frameReady, o.runFrame, &backend.Latch{
+		Now: b.loop.Now,
 		Wait: func() time.Duration {
 			now := b.loop.Now()
 			if o.vrr && o.frameCap > 0 && o.lastShown != 0 {
@@ -543,8 +544,8 @@ func (o *Output) frameReady() bool {
 func (o *Output) runFrame() error {
 	o.frames++
 	o.budget.Started()
-	o.frameStart = o.backend.loop.Now()
-	o.aimedAt = o.pacing().Aim(o.frameStart)
+	now := o.backend.loop.Now()
+	o.frameStart, o.aimedAt = o.clock.Started(now), o.pacing().Aim(now)
 	if err := o.backend.handler.Frame(o); err != nil {
 		return err
 	}

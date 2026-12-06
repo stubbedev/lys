@@ -6,6 +6,7 @@ import (
 )
 
 type Latch struct {
+	Now  func() time.Duration
 	Wait func() time.Duration
 	Wake func(after time.Duration) error
 }
@@ -19,6 +20,8 @@ type FrameClock struct {
 	requested bool
 	queued    bool
 	waiting   bool
+	latched   bool
+	due       time.Duration
 }
 
 func NewFrameClock(idle func(func() error), ready func() bool, frame func() error, latch *Latch) *FrameClock {
@@ -54,7 +57,7 @@ func (f *FrameClock) Kick() error {
 	}
 	if f.latch != nil {
 		if wait := f.latch.Wait(); wait > 0 {
-			f.waiting = true
+			f.waiting, f.latched, f.due = true, false, f.latch.Now()+wait
 			return f.latch.Wake(wait)
 		}
 	}
@@ -65,16 +68,33 @@ func (f *FrameClock) Kick() error {
 
 func (f *FrameClock) Woke() error {
 	f.waiting = false
-	return f.Kick()
+	queued := f.queued
+	err := f.Kick()
+	f.latched = !queued && f.queued
+	return err
+}
+
+func (f *FrameClock) Due() time.Duration {
+	return f.due
+}
+
+func (f *FrameClock) Started(now time.Duration) time.Duration {
+	if f.latched {
+		return min(f.due, now)
+	}
+	return now
 }
 
 func (f *FrameClock) fire() error {
 	f.queued = false
 	if !f.requested || !f.ready() {
+		f.latched = false
 		return nil
 	}
 	f.requested = false
-	return f.frame()
+	err := f.frame()
+	f.latched = false
+	return err
 }
 
 const (

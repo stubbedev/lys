@@ -879,11 +879,9 @@ func (b *Backend) light(c kdrm.Connector, t *tiling) error {
 		o.tiles, o.tileMode, t.tiles = t.tiles, t.mode, nil
 	}
 	o.clock = backend.NewFrameClock(b.loop.Compose, o.frameReady, o.runFrame, &backend.Latch{
+		Now:  func() time.Duration { return o.b.now() },
 		Wait: o.frameWait,
-		Wake: func(after time.Duration) error {
-			o.frameDue = o.b.now() + after
-			return o.latch.Arm(after)
-		},
+		Wake: func(after time.Duration) error { return o.latch.Arm(after) },
 	})
 	o.colorErr, o.vrrHold = errNoEDID, defaultVRRHold
 	if blob, ok := props["EDID"]; ok && blob.Value != 0 {
@@ -1150,7 +1148,6 @@ type Output struct {
 	planesLatch   *loop.Timer
 	planesWaiting bool
 	latch         *loop.Timer
-	frameDue      time.Duration
 	empties       int
 	idleAt        time.Duration
 	idleSeq       uint64
@@ -1870,7 +1867,7 @@ func (o *Output) ExpectFrameWork(pixels int) {
 
 func (o *Output) runFrame() error {
 	o.budget.Started()
-	o.frameStart = o.b.now()
+	o.frameStart = o.clock.Started(o.b.now())
 	o.framing = true
 	err := o.b.handler.Frame(o)
 	o.framing = false
@@ -2647,7 +2644,7 @@ func (o *Output) frameCarriesPlanes() bool {
 	}
 	now := o.b.now()
 	next, _ := backend.NextVblank(o.vblank(now), now, modeOf(o.mode).Interval())
-	return o.frameDue < next
+	return o.clock.Due() < next
 }
 
 func (o *Output) commitPlanes(cursor bool) error {

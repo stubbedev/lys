@@ -277,6 +277,7 @@ func (b *Backend) AddOutput() (*Output, error) {
 	b.next++
 	o := &Output{backend: b, name: fmt.Sprintf("NESTED-%d", b.next)}
 	o.clock = backend.NewFrameClock(b.loop.Compose, o.frameReady, o.runFrame, &backend.Latch{
+		Now:  b.loop.Now,
 		Wait: o.latchWait,
 		Wake: func(after time.Duration) error { return o.latch.ArmFrame(after) },
 	})
@@ -469,9 +470,10 @@ func (o *Output) frameReady() bool {
 }
 
 func (o *Output) runFrame() error {
-	o.started, o.aimedAt = o.backend.loop.Now(), 0
-	if p := o.host.pacing(); p.Refresh > 0 && p.Anchored(o.started) {
-		o.aimedAt = p.Aim(o.started)
+	now := o.backend.loop.Now()
+	o.started, o.aimedAt = o.clock.Started(now), 0
+	if p := o.host.pacing(); p.Refresh > 0 && p.Anchored(now) {
+		o.aimedAt = p.Aim(now)
 	}
 	if err := o.backend.handler.Frame(o); err != nil || o.callbackPending {
 		return err

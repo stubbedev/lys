@@ -106,6 +106,7 @@ func TestAFrameClockWaitsForItsLatchDeadline(t *testing.T) {
 	var wakes []time.Duration
 	ahead := true
 	clock := NewFrameClock(q.add, func() bool { return true }, func() error { frames++; return nil }, &Latch{
+		Now: func() time.Duration { return 0 },
 		Wait: func() time.Duration {
 			if ahead {
 				return 5 * time.Millisecond
@@ -139,6 +140,7 @@ func TestAFrameClockSaysWhetherItsFrameIsQueuedOrWaiting(t *testing.T) {
 	var q idleQueue
 	ahead := true
 	clock := NewFrameClock(q.add, func() bool { return true }, func() error { return nil }, &Latch{
+		Now: func() time.Duration { return 0 },
 		Wait: func() time.Duration {
 			if ahead {
 				return 5 * time.Millisecond
@@ -512,6 +514,7 @@ func TestAHintedFrameLatchesEarlierInProportionToItsWork(t *testing.T) {
 	var f *FrameClock
 	clock := now
 	f = NewFrameClock(func(func() error) {}, func() bool { return true }, func() error { return nil }, &Latch{
+		Now:  func() time.Duration { return clock },
 		Wait: func() time.Duration { return b.Deadline(uncapped(last, interval), clock) - clock },
 		Wake: func(after time.Duration) error { woke = append(woke, after); return nil },
 	})
@@ -594,5 +597,58 @@ func TestTheLeadIsTheBudgetOfTheRenderTimesWithoutAFramesExpectedWork(t *testing
 	b.Sample(time.Second)
 	if got := b.Lead(interval); got != interval {
 		t.Errorf("lead %v after renders slower than a refresh, want the refresh", got)
+	}
+}
+
+type latchRig struct {
+	now, wait time.Duration
+	queue     idleQueue
+	ready     bool
+	starts    []time.Duration
+	clock     *FrameClock
+}
+
+func newLatchRig() *latchRig {
+	r := &latchRig{ready: true}
+	r.clock = NewFrameClock(r.queue.add, func() bool { return r.ready }, func() error {
+		r.starts = append(r.starts, r.clock.Started(r.now))
+		return nil
+	}, &Latch{
+		Now:  func() time.Duration { return r.now },
+		Wait: func() time.Duration { return r.wait },
+		Wake: func(time.Duration) error { return nil },
+	})
+	return r
+}
+
+func TestAFrameTheLatchReleasesLateStartsAtItsDeadline(t *testing.T) {
+	r := newLatchRig()
+	r.now, r.wait = 10*time.Millisecond, 5*time.Millisecond
+	must(t, r.clock.Request())
+	r.now, r.wait = 19*time.Millisecond, 0
+	must(t, r.clock.Woke())
+	r.queue.run(t)
+	if !slices.Equal(r.starts, []time.Duration{15 * time.Millisecond}) {
+		t.Fatalf("a frame its latch released 4 ms late started at %v, want its deadline at 15ms", r.starts)
+	}
+	must(t, r.clock.Request())
+	r.queue.run(t)
+	if !slices.Equal(r.starts, []time.Duration{15 * time.Millisecond, 19 * time.Millisecond}) {
+		t.Fatalf("a frame with no latch to wait for started at %v, want now", r.starts[1:])
+	}
+}
+
+func TestAFrameTheLatchWokeBeforeItWasReadyStartsWhenItRuns(t *testing.T) {
+	r := newLatchRig()
+	r.now, r.wait = 10*time.Millisecond, 5*time.Millisecond
+	must(t, r.clock.Request())
+	r.now, r.wait, r.ready = 15*time.Millisecond, 0, false
+	must(t, r.clock.Woke())
+	r.queue.run(t)
+	r.now, r.ready = 30*time.Millisecond, true
+	must(t, r.clock.Kick())
+	r.queue.run(t)
+	if !slices.Equal(r.starts, []time.Duration{30 * time.Millisecond}) {
+		t.Fatalf("a frame that waited past its latch to be ready started at %v, want when it ran, 30ms", r.starts)
 	}
 }

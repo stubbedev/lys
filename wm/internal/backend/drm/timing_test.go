@@ -517,3 +517,64 @@ func TestAnIdleRefreshAfterAFlipWithoutASequenceHasNone(t *testing.T) {
 		t.Fatalf("an idle refresh after a flip at sequence 0 presented %+v, want sequence 0 like the flip's and the refresh period", p)
 	}
 }
+
+func (r *rig) frameBehindLoopWork(o *Output, work time.Duration) (deadline time.Duration) {
+	r.t.Helper()
+	for range 32 {
+		o.budget.Sample(time.Millisecond)
+	}
+	r.refreshStart(o)
+	deadline = r.now() + o.frameWait()
+	busy, err := r.l.AddTimer(func() error {
+		r.advance(work)
+		return nil
+	})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.t.Cleanup(func() { _ = busy.Remove() })
+	if err := busy.Arm(deadline - r.now()); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := o.ScheduleFrame(); err != nil {
+		r.t.Fatal(err)
+	}
+	r.committedSince("the frame behind the loop's work", o, 0)
+	return deadline
+}
+
+func TestLoopWorkBetweenTheLatchAndTheFrameCountsAsRenderTime(t *testing.T) {
+	r := start(t)
+	o := r.lit()
+	interval := modeOf(o.mode).Interval()
+	const work = 500 * time.Microsecond
+	deadline := r.frameBehindLoopWork(o, work)
+	if o.renderStart != deadline {
+		t.Fatalf("a frame that started %v after its latch at %v times its render from %v, want the latch", r.now()-deadline, deadline, o.renderStart)
+	}
+	r.b.fenceTime = func(int) (time.Duration, bool, error) { return deadline + work + time.Millisecond, true, nil }
+	r.dev.flip(t, 10, 2)
+	r.until("the frame's flip", func() bool { return !o.inFlight() })
+	if got, want := o.budget.Budget(interval), work+time.Millisecond+3*time.Millisecond; got != want {
+		t.Fatalf("after %v of loop work and 1 ms of rendering behind the latch the budget is %v, want %v", work, got, want)
+	}
+}
+
+func TestAFrameNotHeldByItsLatchTimesItsRenderFromItsStart(t *testing.T) {
+	r := start(t)
+	o := r.lit()
+	interval := modeOf(o.mode).Interval()
+	for range 32 {
+		o.budget.Sample(time.Millisecond)
+	}
+	next := r.refreshStart(o)
+	r.at(next - o.budget.Budget(interval) + time.Millisecond)
+	started := r.now()
+	if err := o.ScheduleFrame(); err != nil {
+		t.Fatal(err)
+	}
+	r.committedSince("a frame past its latch", o, 0)
+	if o.renderStart != started {
+		t.Fatalf("a frame requested past its latch times its render from %v, want its start at %v", o.renderStart, started)
+	}
+}
