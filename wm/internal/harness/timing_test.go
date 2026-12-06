@@ -36,9 +36,13 @@ func (f *feedbackEvents) SyncOutput(*cpt.WpPresentationFeedback, *cw.WlOutput) e
 	return nil
 }
 
+func presentationTime(secHi, secLo, nsec uint32) time.Duration {
+	return time.Duration(uint64(secHi)<<32|uint64(secLo))*time.Second + time.Duration(nsec)
+}
+
 func (f *feedbackEvents) Presented(_ *cpt.WpPresentationFeedback, secHi, secLo, nsec, refresh, seqHi, seqLo uint32, flags cpt.WpPresentationFeedbackKind) error {
 	_ = f.log.Note("presented")
-	f.at = time.Duration(uint64(secHi)<<32|uint64(secLo))*time.Second + time.Duration(nsec)
+	f.at = presentationTime(secHi, secLo, nsec)
 	f.refresh, f.flags, f.seq = refresh, flags, uint64(seqHi)<<32|uint64(seqLo)
 	return nil
 }

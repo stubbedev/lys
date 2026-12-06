@@ -593,6 +593,9 @@ func (c *Compositor) updateEntered(o *output.Output) error {
 			}
 		}
 	}
+	if err := c.answerHeld(); err != nil {
+		errs = append(errs, err)
+	}
 	return errors.Join(errs...)
 }
 
@@ -617,16 +620,15 @@ func (c *Compositor) Presented(b backend.Output, p backend.Presentation) error {
 		sc.last = p
 		sc.flips++
 	}
-	refresh := outputRefresh(b, p)
 	var errs error
 	for _, s := range c.shown[o] {
-		if c.presentsOn(s, o) {
-			c.outputResources = o.AppendResources(c.outputResources[:0], s.Client())
-			errs = errors.Join(errs, s.Presented(c.outputResources, p.Time, refresh, p.Variable, p.Seq, sc.feedbackKind(s, kind, p.Idle)))
-		}
-		if sc.culled[s] {
+		held, err := c.presentedOn(o, s, p, sc.feedbackKind(s, kind, p.Idle))
+		errs = errors.Join(errs, err)
+		switch {
+		case held:
+		case sc.culled[s]:
 			errs = errors.Join(errs, c.throttleFrames(s))
-		} else {
+		default:
 			errs = errors.Join(errs, s.FrameDone(wire.Millis(p.Time)))
 		}
 	}

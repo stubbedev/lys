@@ -56,6 +56,10 @@ func (s *Surface) Latch() {
 	s.current.feedbacks = s.current.feedbacks[:0]
 }
 
+func (s *Surface) FeedbackLatched() bool {
+	return len(s.latchedFeedbacks) > 0
+}
+
 func feedbackRefresh(refresh time.Duration, variable bool, version uint32) time.Duration {
 	if variable && version < 2 {
 		return 0

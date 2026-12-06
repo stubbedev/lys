@@ -507,6 +507,7 @@ func (c *Compositor) disable(o *output.Output) error {
 			e.outputs = slices.DeleteFunc(e.outputs, func(x *output.Output) bool { return x == o })
 		}
 	}
+	errs = append(errs, c.answerHeld())
 	for _, w := range c.windows {
 		if w.output == o {
 			w.output = nil
