@@ -121,10 +121,22 @@ func (ret *WpPresentationFeedback) initWpPresentationFeedback() {
 	ret.privateWpPresentationFeedbackDiscardeds = make(map[WpPresentationFeedbackDiscardedHandler]struct{})
 }
 
+// Reset drops every handler of a retired WpPresentationFeedback, which NewWpPresentationFeedback reuses
+func (p *WpPresentationFeedback) Reset() {
+	p.mu.Lock()
+	clear(p.privateWpPresentationFeedbackSyncOutputs)
+	clear(p.privateWpPresentationFeedbackPresenteds)
+	clear(p.privateWpPresentationFeedbackDiscardeds)
+	p.mu.Unlock()
+}
+
 // NewWpPresentationFeedback is a constructor for the WpPresentationFeedback object
 func NewWpPresentationFeedback(ctx *Context) *WpPresentationFeedback {
-	ret := new(WpPresentationFeedback)
-	ret.initWpPresentationFeedback()
+	ret, ok := Reused[*WpPresentationFeedback](ctx)
+	if !ok {
+		ret = new(WpPresentationFeedback)
+		ret.initWpPresentationFeedback()
+	}
 	ctx.Register(ret)
 	return ret
 }

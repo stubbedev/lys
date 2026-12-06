@@ -150,9 +150,10 @@ retires the id of a `Reusable` proxy, destroyed by either side, the proxy drops
 its handlers and its constructor takes it back, handler maps and all, rather
 than allocating a proxy and a map per event again. Zombies keep their proxy for
 this. The scanner's `-reuse` names the interfaces to generate this for
-(`ext_image_copy_capture_frame_v1` in `wlr`). A proxy must not be used once
-destroyed, as with libwayland's `wl_proxy_destroy`; a client that also
-unregisters ids on `delete_id` itself turns them back into zombies.
+(`ext_image_copy_capture_frame_v1` and `wp_presentation_feedback` in `wlr`). A
+proxy must not be used once destroyed, as with libwayland's `wl_proxy_destroy`;
+a client that also unregisters ids on `delete_id` itself turns them back into
+zombies.
 `wl/reuse_test.go` holds the tests.
 
 No initialisation: importing `wl` runs no code (`TestImportingCostsNothing`).
