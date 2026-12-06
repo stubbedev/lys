@@ -8,28 +8,34 @@ import (
 
 type unseenCase struct {
 	name  string
-	build func(content Widget) (root Widget, reveal func())
+	build func(t *testing.T, content Widget) (root Widget, reveal func())
 }
 
 func unseenCases() []unseenCase {
 	return []unseenCase{
-		{name: "hidden stack page", build: func(content Widget) (Widget, func()) {
+		{name: "hidden stack page", build: func(_ *testing.T, content Widget) (Widget, func()) {
 			s := NewStack().Add("other", newStub(300, 200)).Add("page", content)
 			s.SetTransition(StackNone, 0)
 			s.Show("other")
 			return s, func() { s.Show("page") }
 		}},
-		{name: "scrolled out of view", build: func(content Widget) (Widget, func()) {
+		{name: "scrolled out of view", build: func(_ *testing.T, content Widget) (Widget, func()) {
 			col := NewBox(Column, 0, 0).Append(newStub(300, 800), false).Append(content, false)
 			s := NewScroll(col)
 			return s, func() { s.SetOffset(0, 760) }
 		}},
-		{name: "closed revealer", build: func(content Widget) (Widget, func()) {
+		{name: "carousel page off to the side", build: func(t *testing.T, content Widget) (Widget, func()) {
+			c := NewCarousel(adaptiveFace(t), 14)
+			c.Append(newStub(300, 200))
+			c.Append(content)
+			return c, func() { c.SetPage(1) }
+		}},
+		{name: "closed revealer", build: func(_ *testing.T, content Widget) (Widget, func()) {
 			r := NewRevealer(content)
 			r.SetTransition(RevealNone)
 			return NewBox(Column, 0, 0).Append(r, false), func() { r.SetRevealed(true) }
 		}},
-		{name: "visibility hidden", build: func(content Widget) (Widget, func()) {
+		{name: "visibility hidden", build: func(_ *testing.T, content Widget) (Widget, func()) {
 			content.(*Box).AddClass("hid")
 			return NewBox(Column, 0, 0).Append(content, false), func() { content.(*Box).RemoveClass("hid") }
 		}},
@@ -57,7 +63,7 @@ func TestLoopingAnimationsParkWhileNoPaintReachesThem(t *testing.T) {
 			kf.AddClass("kf")
 			kf.SetSizeRequest(20, 20)
 			content := NewBox(Column, 0, 0).Append(sp, false).Append(kf, false)
-			root, reveal := tc.build(content)
+			root, reveal := tc.build(t, content)
 			c.host(t, root)
 			for range 2 {
 				unseenFrame(root)
@@ -102,7 +108,7 @@ func TestOnScreenFollowsThePaintWalk(t *testing.T) {
 			loadCSS(t, `.hid { visibility: hidden; }`)
 			sp := NewSpinner(24)
 			content := NewBox(Column, 0, 0).Append(sp, false)
-			root, reveal := tc.build(content)
+			root, reveal := tc.build(t, content)
 			c.host(t, root)
 			unseenFrame(root)
 			if onScreen(sp) {

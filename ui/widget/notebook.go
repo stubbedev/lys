@@ -382,6 +382,13 @@ func (n *Notebook) appendChildren(buf []Widget) []Widget {
 	return buf
 }
 
+func (n *Notebook) pageRect() render.Rect {
+	h := n.strip.height
+	return render.Rect{X: n.bounds.X, Y: n.bounds.Y + h, W: n.bounds.W, H: max(0, n.bounds.H-h)}
+}
+
+func (n *Notebook) damageClip() (render.Rect, bool, bool) { return n.pageRect(), true, false }
+
 func (n *Notebook) showsChild(kid Widget) bool {
 	return n.selected < len(n.tabs) && sameWidget(n.tabs[n.selected].w, kid)
 }
@@ -425,10 +432,8 @@ func (n *Notebook) Arrange(r render.Rect) {
 	ArrangeOwn(&n.header.tabs, n.strip.tabs)
 	n.scrollStrip(n.scroll) // a wider strip may have less to scroll
 	n.applyReveal()
-	h := n.strip.height
-	page := render.Rect{X: r.X, Y: r.Y + h, W: r.W, H: max(0, r.H-h)}
 	if n.selected < len(n.tabs) {
-		arrangeChild(n.tabs[n.selected].w, page)
+		arrangeChild(n.tabs[n.selected].w, n.pageRect())
 		setParents(n, n.tabs[n.selected].w)
 	}
 }
@@ -651,11 +656,7 @@ func (n *Notebook) Paint(cv *render.Canvas) {
 		}
 	}
 	if n.selected < len(n.tabs) {
-		h := n.strip.height
-		prev := cv.PushClip(render.Rect{
-			X: n.bounds.X, Y: n.bounds.Y + h,
-			W: n.bounds.W, H: max(0, n.bounds.H-h),
-		})
+		prev := cv.PushClip(n.pageRect())
 		PaintChild(cv, n.tabs[n.selected].w)
 		cv.PopClip(prev)
 	}

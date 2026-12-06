@@ -471,8 +471,8 @@ func (c *Carousel) Arrange(r render.Rect) {
 	ArrangeOwn(c.nav[1], render.Rect{X: r.X + r.W - carouselNavInset - carouselNav, Y: y, W: carouselNav, H: carouselNav})
 }
 
-// Paint draws the visible pages clipped, then the indicator dots and
-// the buttons.
+// Paint draws, clipped to the carousel, the visible pages, then the
+// indicator dots and the buttons.
 func (c *Carousel) Paint(cv *render.Canvas) {
 	th := Current()
 	prev := cv.PushClip(c.bounds)
@@ -481,7 +481,6 @@ func (c *Carousel) Paint(cv *render.Canvas) {
 			PaintChild(cv, p)
 		}
 	}
-	cv.PopClip(prev)
 	if n := len(c.pages); n > 1 {
 		dot := 5
 		total := n * (dot*2 + 4)
@@ -499,7 +498,10 @@ func (c *Carousel) Paint(cv *render.Canvas) {
 	for _, b := range c.nav {
 		PaintChild(cv, b)
 	}
+	cv.PopClip(prev)
 }
+
+func (c *Carousel) damageClip() (render.Rect, bool, bool) { return c.bounds, true, false }
 
 // HitTest resolves the buttons, else the carousel itself.
 func (c *Carousel) HitTest(p Point) Widget {

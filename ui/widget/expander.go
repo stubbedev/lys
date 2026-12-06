@@ -256,6 +256,8 @@ func (e *Expander) arrangeChild(r render.Rect) {
 	arrangeChild(e.child, e.childRect)
 }
 
+func (e *Expander) damageClip() (render.Rect, bool, bool) { return e.childRect, true, false }
+
 // headerH is the header row's height.
 func (e *Expander) headerH() int {
 	if e.face == nil {
