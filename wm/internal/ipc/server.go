@@ -25,6 +25,7 @@ import (
 
 const (
 	maxRequest    = 64 << 10
+	requestBuffer = 512
 	ioTimeout     = 5 * time.Second
 	acceptBackoff = 100 * time.Millisecond
 	watchBacklog  = 256
@@ -282,14 +283,28 @@ func readRequest(conn *net.UnixConn, r *bufio.Reader, timeout time.Duration) ([]
 	if err := conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
 		return nil, err
 	}
-	line, err := r.ReadSlice('\n')
-	switch {
-	case errors.Is(err, bufio.ErrBufferFull):
-		return nil, fmt.Errorf("%w: longer than %d bytes", ErrBadRequest, maxRequest)
-	case errors.Is(err, io.EOF) && len(line) > 0:
+	line, err := readLine(r)
+	if errors.Is(err, io.EOF) && len(line) > 0 {
 		return line, nil
 	}
 	return line, err
+}
+
+func readLine(r *bufio.Reader) ([]byte, error) {
+	var line []byte
+	for {
+		frag, err := r.ReadSlice('\n')
+		if len(line)+len(frag) > maxRequest {
+			return nil, fmt.Errorf("%w: longer than %d bytes", ErrBadRequest, maxRequest)
+		}
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			if line == nil {
+				return frag, err
+			}
+			return append(line, frag...), err
+		}
+		line = append(line, frag...)
+	}
 }
 
 func write(conn *net.UnixConn, line []byte) error {
@@ -352,7 +367,7 @@ func onLoop[T any](s *Server, f func() (T, error)) (T, error) {
 
 func (s *Server) serve(conn *net.UnixConn) {
 	defer s.forget(conn)
-	r := bufio.NewReaderSize(conn, maxRequest)
+	r := bufio.NewReaderSize(conn, requestBuffer)
 	line, err := readRequest(conn, r, s.readTimeout)
 	if err != nil {
 		if !errors.Is(err, io.EOF) {

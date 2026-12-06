@@ -238,3 +238,24 @@ func TestDoRefusesACapture(t *testing.T) {
 		t.Errorf("Do(capture) = %v, want a bad request pointing at OpenCapture", err)
 	}
 }
+
+func TestACaptureOfManySmallCommandsPassesTheRequestCapAndALongOneIsRefused(t *testing.T) {
+	r := start(t)
+	c, lines, fc := r.capture()
+	n := maxRequest/len(`{"command":"enable"}`+"\n") + 1
+	for range n {
+		if err := c.Send(EnableCapture{}); err != nil {
+			t.Fatal(err)
+		}
+		if l := next(t, lines); l != `{"event":"applied"}` {
+			t.Fatalf("event %s, want each command acknowledged", l)
+		}
+	}
+	if _, err := c.cn.c.Write([]byte(strings.Repeat(" ", maxRequest) + `{"command":"enable"}` + "\n")); err != nil {
+		t.Fatal(err)
+	}
+	if l := next(t, lines); !strings.HasPrefix(l, `{"event":"error","error":"a capture command: ipc: bad request: longer than 65536 bytes"`) {
+		t.Errorf("event %s, want the long command refused", l)
+	}
+	r.closedCapture(fc)
+}

@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
 
@@ -219,6 +220,50 @@ func TestQueriesAndDispatch(t *testing.T) {
 	}
 	if resp := r.raw(`{"request":"version"}`); resp.Error != "" || string(resp.Result) != "1" {
 		t.Fatalf("a request without a newline: %+v", resp)
+	}
+}
+
+func TestARequestIsCappedAtItsLengthNotByItsBuffer(t *testing.T) {
+	r := start(t)
+	version := `{"request":"version"}`
+	padded := func(n int) string { return strings.Repeat(" ", n-len(version)-1) + version + "\n" }
+	for _, n := range []int{requestBuffer + 1, 3 * requestBuffer, maxRequest} {
+		if resp := r.raw(padded(n)); resp.Error != "" || string(resp.Result) != "1" {
+			t.Errorf("a request of %d bytes: %+v", n, resp)
+		}
+	}
+	if resp := r.raw(padded(maxRequest + 1)); resp.Error != "ipc: bad request: longer than 65536 bytes" {
+		t.Errorf("a request of %d bytes: %+v", maxRequest+1, resp)
+	}
+}
+
+func TestAnsweringARequestAllocatesNoBufferTheSizeOfTheCap(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	r := start(t)
+	r.do(func(f *fake) { f.snap.Workspaces = []Workspace{{ID: 1}, {ID: 2}} })
+	request := []byte(`{"request":"workspaces"}` + "\n")
+	reply := make([]byte, 4096)
+	ask := func() {
+		c, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: r.path, Net: "unix"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		if _, err := c.Write(request); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Read(reply); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const asks = 50
+	allocated := testbuild.AllocatedAfter(ask, func() {
+		for range asks {
+			ask()
+		}
+	})
+	if per := allocated.Bytes / asks; per >= 8<<10 {
+		t.Errorf("answering a workspaces request allocated %d bytes, want under 8 KiB", per)
 	}
 }
 

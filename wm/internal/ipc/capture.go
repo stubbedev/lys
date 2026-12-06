@@ -281,10 +281,10 @@ func (s *Server) capture(conn *net.UnixConn, r *bufio.Reader) {
 
 func (s *Server) readCapture(r *bufio.Reader, stream *captureStream, session CaptureSession) error {
 	for {
-		line, err := r.ReadSlice('\n')
+		line, err := readLine(r)
 		switch {
-		case errors.Is(err, bufio.ErrBufferFull):
-			return fmt.Errorf("%w: a capture command longer than %d bytes", ErrBadRequest, maxRequest)
+		case errors.Is(err, ErrBadRequest):
+			return fmt.Errorf("a capture command: %w", err)
 		case errors.Is(err, io.EOF), errors.Is(err, net.ErrClosed):
 			return nil
 		case err != nil:
