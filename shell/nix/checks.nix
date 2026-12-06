@@ -56,17 +56,35 @@
           # Every wrapped binary finds the Vulkan loader: lys-ui renders on
           # the GPU through it and silently stays on the CPU without it, and
           # NixOS has no global library path to fall back on.
-          # The modules install the settings app unless told not to.
+          # The modules install the settings app unless told not to. On NixOS
+          # the app comes with the accounts service its Users page changes
+          # accounts through: the D-Bus activation file the package carries
+          # names lys-users.service, so the package without the unit fails
+          # every change with "unknown unit". Importing the settings module
+          # beside the shell's is the same configuration.
           lys-shell-settings-app =
             let
               settingsPkg = self.packages.${pkgs.stdenv.hostPlatform.system}.lys-settings;
-              nixos = enable: (nixosWith { settingsApp.enable = enable; }).environment.systemPackages;
+              nixosConfig = enable: nixosWith { settingsApp.enable = enable; };
+              nixos = enable: (nixosConfig enable).environment.systemPackages;
               home = enable: (homeWith { settingsApp.enable = enable; }).home.packages;
               has = packages: lib.elem settingsPkg packages;
+              usersService =
+                config:
+                lib.elem settingsPkg config.systemd.packages
+                && lib.elem settingsPkg config.services.dbus.packages
+                && config.systemd.services ? lys-users;
+              alongside = nixosWithModules [
+                self.nixosModules.lys-settings
+                { programs.lys-settings.enable = true; }
+              ];
             in
             pkgs.runCommand "lys-shell-settings-app" { } ''
               ${lib.optionalString (!has (nixos true)) "echo 'NixOS: enabled, and not installed' >&2; exit 1"}
               ${lib.optionalString (has (nixos false)) "echo 'NixOS: disabled, and installed' >&2; exit 1"}
+              ${lib.optionalString (!usersService (nixosConfig true)) "echo 'NixOS: enabled, without the accounts service' >&2; exit 1"}
+              ${lib.optionalString (usersService (nixosConfig false)) "echo 'NixOS: disabled, and the accounts service installed' >&2; exit 1"}
+              ${lib.optionalString (!usersService alongside) "echo 'NixOS: with the settings module imported too, no accounts service' >&2; exit 1"}
               ${lib.optionalString (!has (home true)) "echo 'home-manager: enabled, and not installed' >&2; exit 1"}
               ${lib.optionalString (has (home false)) "echo 'home-manager: disabled, and installed' >&2; exit 1"}
               touch $out

@@ -28,6 +28,7 @@ in {
         users = lib.attrNames config.users.users;
       });
     in {
+      key = "lys-settings-nixos";
       imports = [options];
       config = lib.mkIf cfg.enable {
         environment.systemPackages = [cfg.package];

@@ -50,6 +50,7 @@ let
 in
 {
   imports = [
+    self.nixosModules.lys-settings
     (lib.mkRemovedOptionModule [ "programs" "lys-shell" "secrets" "enable" ] ''
       lys-secrets moved to its own flake, github:stubbedev/lys-secrets: import
       its nixosModules.lys-secrets or .lys-login and set `services.lys-secrets.enable = true;`.
@@ -92,8 +93,10 @@ in
         default = true;
         description = ''
           Install lys-settings, the settings app the launcher, the dashboard and
-          `lys-shell panel settings` open. It is a package of its own; without it
-          those find nothing to open, and the launcher offers no settings pages.
+          `lys-shell panel settings` open, through `programs.lys-settings`, so the
+          accounts service its Users page changes accounts through comes with it.
+          It is a package of its own; without it those find nothing to open, and
+          the launcher offers no settings pages.
         '';
       };
 
@@ -226,10 +229,11 @@ in
   config = lib.mkIf cfg.enable (
     lib.mkMerge [
       {
-        environment.systemPackages = [
-          cfg.package
-        ]
-        ++ lib.optional cfg.settingsApp.enable cfg.settingsApp.package;
+        environment.systemPackages = [ cfg.package ];
+        programs.lys-settings = lib.mkIf cfg.settingsApp.enable {
+          enable = true;
+          inherit (cfg.settingsApp) package;
+        };
         services.userdbd.enable = true;
 
         systemd.user.services.lys-shell = lib.mkIf cfg.systemd.enable (
