@@ -93,7 +93,8 @@ func blendStep(from, to time.Duration) (num, den int) {
 		return 1, 1
 	case to < from:
 		left := float64(to) / float64(from)
-		return int(math.Round((1 - left*left*left) * blendOne)), blendOne
+		cube := float64(left * left * left)
+		return int(math.Round(float64((1 - cube) * blendOne))), blendOne
 	}
 	return 0, 1
 }
