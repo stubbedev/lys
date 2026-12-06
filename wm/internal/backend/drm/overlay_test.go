@@ -171,3 +171,81 @@ func TestAPairThePlanesCannotShowTogetherKeepsTheTopOne(t *testing.T) {
 		t.Fatalf("a pair over the planes' budget settled on mask %b after %d tests, want the top video alone after 3", mask, total)
 	}
 }
+
+func (r *rig) overlayFrame(o *Output, layer backend.Overlay, seq uint32) (shown bool, tested int) {
+	r.t.Helper()
+	n := len(r.dev.commits)
+	if o.TestOverlays([]backend.Overlay{layer}) != 1 {
+		return false, tests(r.dev.commits[n:], 0)
+	}
+	if err := o.SetOverlays([]backend.Overlay{layer}); err != nil {
+		r.t.Fatal(err)
+	}
+	if flip, err := o.FlipOverlays(); err != nil || flip != backend.OverlaysFlipped {
+		r.t.Fatalf("FlipOverlays = %d, %v", flip, err)
+	}
+	r.dev.flip(r.t, 10, seq)
+	r.until("the overlay's flip", func() bool { return !o.inFlight() })
+	return true, tests(r.dev.commits[n:], 0)
+}
+
+func TestAnOverlayDraggedAcrossTheOutputIsTestedOnce(t *testing.T) {
+	r, o := yuvOverlayRig(t, true)
+	video := nv12(20, gpu.YUVEncoding{Coefficients: gpu.BT709, Range: gpu.LimitedRange})
+	total := 0
+	for frame := range 60 {
+		dst := image.Rect(100, 100, 740, 460).Add(image.Pt(7*frame, 3*frame))
+		shown, n := r.overlayFrame(o, overlayLayer(&fakeBuffer{video}, video, dst, func() error { return nil }), uint32(frame)+2)
+		if !shown {
+			t.Fatalf("frame %d at %v left the overlay plane", frame, dst)
+		}
+		total += n
+	}
+	if total != 1 {
+		t.Fatalf("a 60-frame drag made %d test commits, want 1", total)
+	}
+}
+
+func TestAnOverlayIsTestedAgainWhenItsSizeOrFormatChanges(t *testing.T) {
+	r, o := yuvOverlayRig(t, true)
+	video := nv12(20, gpu.YUVEncoding{Coefficients: gpu.BT709, Range: gpu.LimitedRange})
+	rgb := gpu.DMABUF{Size: video.Size, Format: scanoutFormat, Modifier: fourcc.Linear, Planes: []gpu.Plane{{FD: 21, Stride: uint32(video.Size.X) * 4}}}
+	seq := uint32(2)
+	for _, step := range []struct {
+		what   string
+		buffer gpu.DMABUF
+		dst    image.Rectangle
+		tests  int
+	}{
+		{"the first frame", video, image.Rect(100, 100, 740, 460), 1},
+		{"a move", video, image.Rect(200, 150, 840, 510), 0},
+		{"a resize", video, image.Rect(200, 150, 1000, 600), 1},
+		{"another format", rgb, image.Rect(200, 150, 1000, 600), 1},
+	} {
+		shown, n := r.overlayFrame(o, overlayLayer(&fakeBuffer{step.buffer}, step.buffer, step.dst, func() error { return nil }), seq)
+		seq++
+		if !shown || n != step.tests {
+			t.Fatalf("%s: shown %v after %d test commits, want %d", step.what, shown, n, step.tests)
+		}
+	}
+}
+
+func TestAnOverlayRefusedInOnePlaceIsTestedAgainInAnother(t *testing.T) {
+	r, o := yuvOverlayRig(t, true)
+	video := nv12(20, gpu.YUVEncoding{Coefficients: gpu.BT709, Range: gpu.LimitedRange})
+	layer := func(dst image.Rectangle) backend.Overlay {
+		return overlayLayer(&fakeBuffer{video}, video, dst, func() error { return nil })
+	}
+	r.dev.refuseOverlay = true
+	refusedAt := image.Rect(100, 100, 740, 460)
+	if shown, n := r.overlayFrame(o, layer(refusedAt), 2); shown || n != 1 {
+		t.Fatalf("a refused overlay: shown %v after %d test commits", shown, n)
+	}
+	if shown, n := r.overlayFrame(o, layer(refusedAt), 2); shown || n != 0 {
+		t.Fatalf("an overlay refused where it stays: shown %v after %d test commits, want none", shown, n)
+	}
+	r.dev.refuseOverlay = false
+	if shown, n := r.overlayFrame(o, layer(refusedAt.Add(image.Pt(50, 0))), 2); !shown || n != 1 {
+		t.Fatalf("an overlay moved from where it was refused: shown %v after %d test commits, want one", shown, n)
+	}
+}

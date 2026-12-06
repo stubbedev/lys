@@ -1120,8 +1120,8 @@ type Output struct {
 	overlayNext   overlayUses
 	overlayQueued overlayUses
 	overlayShown  overlayUses
-	overlayTested map[overlayTest]bool
-	overlaySets   map[overlaySet]bool
+	overlayTested verdicts[overlayShape, backend.Placement]
+	overlaySets   verdicts[overlayShapes, overlayPlacements]
 	damageBlob    uint32
 	damageRects   render.Region
 	damageBytes   []byte
@@ -2301,7 +2301,7 @@ func (o *Output) TearFrame(tear bool) {
 type planeKey struct {
 	primary, cursor uint32
 	primaryAt       backend.Placement
-	overlay         overlaySet
+	overlay         overlayShapes
 	cursorClipped   bool
 	hotspot         image.Point
 	flags           uint32
@@ -2311,7 +2311,8 @@ const testedPlaneStates = 16
 
 func (o *Output) planeKey(fb, flags uint32) planeKey {
 	k := planeKey{primary: fb, flags: flags, primaryAt: o.primaryNext}
-	k.overlay = o.overlayNext.set()
+	set := o.overlayNext.set()
+	k.overlay = set.shapes()
 	if c := o.cursor; c != nil && c.visible {
 		k.cursor, k.cursorClipped, k.hotspot = c.pending.fb, c.clipped(), c.hotspot
 	}
@@ -2342,8 +2343,7 @@ func (o *Output) remember(key planeKey, ok bool) {
 
 func (b *Backend) forgetTests(fb uint32) {
 	for _, o := range b.outputs {
-		maps.DeleteFunc(o.tested, func(k planeKey, _ bool) bool { return k.primary == fb || k.overlay.holds(fb) })
-		o.forgetOverlayTests(fb)
+		maps.DeleteFunc(o.tested, func(k planeKey, _ bool) bool { return k.primary == fb })
 	}
 }
 

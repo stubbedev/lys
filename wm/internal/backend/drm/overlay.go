@@ -4,11 +4,12 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"maps"
+	"image"
 	"slices"
 
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/gpu"
+	"github.com/stubbedev/lys/wm/internal/render"
 )
 
 const (
@@ -34,14 +35,53 @@ type overlayUse struct {
 	release func() error
 }
 
+type overlayShape struct {
+	plane  uint32
+	buffer gpu.FormatModifier
+	size   image.Point
+	src    render.FRect
+	dst    image.Point
+	yuv    planeYUV
+}
+
 type overlayTest struct {
-	plane uint32
+	shape overlayShape
 	fb    uint32
 	at    backend.Placement
-	yuv   planeYUV
 }
 
 type overlaySet [backend.MaxOverlayPlanes]overlayTest
+
+type (
+	overlayShapes     [backend.MaxOverlayPlanes]overlayShape
+	overlayPlacements [backend.MaxOverlayPlanes]backend.Placement
+)
+
+type verdict[P comparable] struct {
+	passed    bool
+	refusedAt P
+}
+
+type verdicts[K, P comparable] map[K]verdict[P]
+
+func (v verdicts[K, P]) lookup(k K, at P) (passed, seen bool) {
+	got, ok := v[k]
+	if !ok || !got.passed && got.refusedAt != at {
+		return false, false
+	}
+	return got.passed, true
+}
+
+func (v *verdicts[K, P]) remember(k K, at P, passed bool) {
+	if *v == nil || len(*v) >= testedOverlays {
+		*v = verdicts[K, P]{}
+	}
+	got := verdict[P]{passed: passed}
+	if !passed {
+		got.refusedAt = at
+	}
+	(*v)[k] = got
+}
 
 type overlayUses [backend.MaxOverlayPlanes]*overlayUse
 
@@ -55,8 +95,20 @@ func (u *overlayUses) set() overlaySet {
 	return s
 }
 
-func (s *overlaySet) holds(fb uint32) bool {
-	return slices.ContainsFunc(s[:], func(t overlayTest) bool { return t.fb == fb })
+func (s *overlaySet) shapes() overlayShapes {
+	var shapes overlayShapes
+	for i, t := range s {
+		shapes[i] = t.shape
+	}
+	return shapes
+}
+
+func (s *overlaySet) placements() overlayPlacements {
+	var at overlayPlacements
+	for i, t := range s {
+		at[i] = t.at
+	}
+	return at
 }
 
 type overlayFlip struct {
@@ -100,7 +152,8 @@ func (o *Output) layerTest(i int, l backend.Overlay) (overlayTest, *clientFB, bo
 	if err != nil {
 		return overlayTest{}, nil, false
 	}
-	return overlayTest{plane: p.id, fb: cf.fb, at: l.At, yuv: yuv}, cf, true
+	shape := overlayShape{plane: p.id, buffer: gpu.FormatModifier{Format: l.Buffer.Format, Modifier: l.Buffer.Modifier}, size: l.Buffer.Size, src: l.At.Src, dst: l.At.Dst.Size(), yuv: yuv}
+	return overlayTest{shape: shape, fb: cf.fb, at: l.At}, cf, true
 }
 
 func (o *Output) TestOverlays(layers []backend.Overlay) uint {
@@ -115,7 +168,7 @@ func (o *Output) TestOverlays(layers []backend.Overlay) uint {
 		if !ok {
 			continue
 		}
-		passed, seen := o.overlayTested[t]
+		passed, seen := o.overlayTested.lookup(t.shape, t.at)
 		if !seen {
 			if spent {
 				continue
@@ -124,7 +177,7 @@ func (o *Output) TestOverlays(layers []backend.Overlay) uint {
 			var alone overlaySet
 			alone[i] = t
 			passed = o.testOverlays(alone)
-			o.rememberOverlay(t, passed)
+			o.overlayTested.remember(t.shape, t.at, passed)
 		}
 		if passed {
 			set[i] = t
@@ -132,11 +185,11 @@ func (o *Output) TestOverlays(layers []backend.Overlay) uint {
 		}
 	}
 	for len(taken) > 1 {
-		passed, seen := o.overlaySets[set]
+		passed, seen := o.overlaySets.lookup(set.shapes(), set.placements())
 		if !seen && !spent {
 			spent = true
 			passed = o.testOverlays(set)
-			o.rememberOverlaySet(set, passed)
+			o.overlaySets.remember(set.shapes(), set.placements(), passed)
 			seen = true
 		}
 		if seen && passed {
@@ -160,20 +213,6 @@ func (o *Output) testOverlays(set overlaySet) bool {
 		}
 	}
 	return o.test(planeFlags) == nil
-}
-
-func (o *Output) rememberOverlay(t overlayTest, ok bool) {
-	if o.overlayTested == nil || len(o.overlayTested) >= testedOverlays {
-		o.overlayTested = map[overlayTest]bool{}
-	}
-	o.overlayTested[t] = ok
-}
-
-func (o *Output) rememberOverlaySet(s overlaySet, ok bool) {
-	if o.overlaySets == nil || len(o.overlaySets) >= testedOverlays {
-		o.overlaySets = map[overlaySet]bool{}
-	}
-	o.overlaySets[s] = ok
 }
 
 func (o *Output) overlayYUV(p *plane, d gpu.DMABUF) (planeYUV, error) {
@@ -219,9 +258,9 @@ func (o *Output) placeOverlay(p *plane, t overlayTest) {
 	p.set(r, "FB_ID", uint64(t.fb))
 	p.set(r, "CRTC_ID", uint64(o.crtc.id))
 	p.setRects(r, t.at.Src, t.at.Dst)
-	if t.yuv.set {
-		p.set(r, propColorEncoding, t.yuv.encoding)
-		p.set(r, propColorRange, t.yuv.rng)
+	if yuv := t.shape.yuv; yuv.set {
+		p.set(r, propColorEncoding, yuv.encoding)
+		p.set(r, propColorRange, yuv.rng)
 	}
 }
 
@@ -339,14 +378,9 @@ func (o *Output) overlayRefused() error {
 	}
 	set := o.overlayNext.set()
 	if layers := slices.DeleteFunc(slices.Clone(set[:]), func(t overlayTest) bool { return t.fb == 0 }); len(layers) == 1 {
-		o.rememberOverlay(layers[0], false)
+		o.overlayTested.remember(layers[0].shape, layers[0].at, false)
 	} else {
-		o.rememberOverlaySet(set, false)
+		o.overlaySets.remember(set.shapes(), set.placements(), false)
 	}
 	return o.dropUnsent()
-}
-
-func (o *Output) forgetOverlayTests(fb uint32) {
-	maps.DeleteFunc(o.overlayTested, func(t overlayTest, _ bool) bool { return t.fb == fb })
-	maps.DeleteFunc(o.overlaySets, func(s overlaySet, _ bool) bool { return s.holds(fb) })
 }
