@@ -15506,6 +15506,9 @@
     ],
     "testExternal": [
       "encoding/binary",
+      "go/ast",
+      "go/parser",
+      "go/token",
       "golang.org/x/image/font/gofont/gobold",
       "golang.org/x/image/font/gofont/gomono",
       "golang.org/x/image/font/gofont/goregular",
@@ -15513,6 +15516,7 @@
       "image/gif",
       "image/jpeg",
       "image/png",
+      "io/fs",
       "log",
       "log/slog",
       "net/http/httptest",
