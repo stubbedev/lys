@@ -439,12 +439,12 @@ func blendRows(t *testing.T) []blendRow {
 			// internal quantize+floor+round chain within tol 1.
 			name: "Shadow",
 			tol:  1,
-			why:  "full-coverage interior reproduces col exactly, leaving over()'s +/-1; the falloff ring is held to the published coverage by the AA sweep",
+			why:  "the interior is the box's, untouched; the falloff ring is held to the published coverage by the AA sweep",
 			paint: func(t *testing.T, cv *Canvas, col Color) {
 				cv.Shadow(shadowRowRect, shadowRowRadius, shadowRowBlur, col)
 			},
 			probes: []probe{
-				{25, 19, blendID, probeOver}, // inside the rect: full shadow coverage
+				{25, 19, blendID, probeUntouched},
 				{2, 2, blendID, probeUntouched},
 				{60, 37, blendID, probeUntouched},
 			},
@@ -452,7 +452,7 @@ func blendRows(t *testing.T) []blendRow {
 				region:   Rect{X: 14, Y: 7, W: 36, H: 24},
 				draw:     func(cv *Canvas, col Color) { cv.Shadow(shadowRowRect, shadowRowRadius, shadowRowBlur, col) },
 				analytic: shadowRowCoverage(),
-				minFull:  280,
+				minFull:  0,
 				minPart:  240,
 			},
 		},

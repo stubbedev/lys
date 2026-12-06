@@ -9,6 +9,7 @@ package render
 
 import (
 	"bytes"
+	"math"
 	"testing"
 )
 
@@ -24,11 +25,9 @@ func TestShadowFalloff(t *testing.T) {
 	rect := Rect{X: 10, Y: 10, W: 30, H: 20}
 	_, data := paintShadow(rect, 5, 8, RGB(0, 0, 0), RGB(250, 250, 250))
 
-	t.Run("interior is full strength", func(t *testing.T) {
-		// A black shadow over near-white bg: full coverage darkens to
-		// the shadow color; alpha must have saturated.
-		if got := pxAt(data, Stride(80), 25, 20); got.A() != 255 {
-			t.Errorf("interior alpha = %d, want 255", got.A())
+	t.Run("interior is the box's", func(t *testing.T) {
+		if got := pxAt(data, Stride(80), 25, 20); got != RGB(250, 250, 250) {
+			t.Errorf("interior = %#08x, want the background", uint32(got))
 		}
 	})
 
@@ -108,7 +107,7 @@ func TestShadowUnderPushAlpha(t *testing.T) {
 	cv.Shadow(rect, 5, 8, col)
 	cv.PopAlpha(prev)
 
-	for _, p := range [][2]int{{25, 20}, {42, 20}, {44, 21}} {
+	for _, p := range [][2]int{{8, 20}, {42, 20}, {44, 21}} {
 		gotPx := pxAt(data, Stride(80), p[0], p[1])
 		// The PushAlpha factor (128) multiplies the premultiplied
 		// source channels — at the coverage the raster publishes for
@@ -267,5 +266,52 @@ func TestARectShadowsMaskDoesNotGrowWithItsBox(t *testing.T) {
 	}
 	if bw*bh > 100*100 {
 		t.Errorf("the mask is %dx%d for a radius of 8 and a blur of 24", bw, bh)
+	}
+}
+
+func TestShadowPaintsOnlyOutsideItsBoxAsTheKernelTail(t *testing.T) {
+	col, bg := RGBA(10, 20, 30, 200), RGB(250, 250, 250)
+	for _, tc := range []struct {
+		rect         Rect
+		radius, blur int
+	}{
+		{Rect{X: 15, Y: 12, W: 40, H: 30}, 0, 8},
+		{Rect{X: 15, Y: 12, W: 40, H: 30}, 9, 6},
+		{Rect{X: 20, Y: 20, W: 9, H: 7}, 3, 3},
+	} {
+		cv, data := newTestCanvas(80, 60)
+		cv.Clear(cv.Rect(), bg)
+		cv.touched = 0
+		cv.Shadow(tc.rect, tc.radius, tc.blur, col)
+		radius := float32(min(tc.radius, min(tc.rect.W, tc.rect.H)/2))
+		tail, half := shadowTail(tc.blur)
+		inside := 0
+		for y := range 60 {
+			for x := range 80 {
+				d := sdRoundRect(float32(x)+0.5, float32(y)+0.5, tc.rect, radius)
+				got := pxAt(data, Stride(80), x, y)
+				switch {
+				case d <= -0.5:
+					inside++
+					if got != bg {
+						t.Errorf("%+v: (%d,%d) inside the box = %#08x, want the background", tc, x, y, uint32(got))
+					}
+				case d >= 0.5:
+					want := bg
+					if j := int(math.Round(float64(d))); j <= half {
+						want = coverageScale(col, min(cov255(tail[j]), 255)).over(bg)
+					}
+					if got != want {
+						t.Errorf("%+v: (%d,%d) outside the box = %#08x, want the kernel tail's %#08x", tc, x, y, uint32(got), uint32(want))
+					}
+				}
+			}
+		}
+		if inside == 0 {
+			t.Fatalf("%+v: no pixel inside the box", tc)
+		}
+		if limit := 80*60 - inside; cv.Touched() > limit {
+			t.Errorf("%+v: wrote %d pixels, more than the %d outside the box", tc, cv.Touched(), limit)
+		}
 	}
 }

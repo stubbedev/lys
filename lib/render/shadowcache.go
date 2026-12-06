@@ -96,9 +96,9 @@ func shadowInset(blur, num, denom int) int {
 
 // buildRectShadow computes the coverage field once: the signed distance
 // to the (radius-rounded, device-space) core rect, mapped through the
-// cumulative Gaussian kernel. Pixels inside the silhouette are full;
-// coverage then falls off monotonically and reaches zero at the kernel
-// extent, which is also the box inset.
+// cumulative Gaussian kernel. Pixels inside the silhouette are empty;
+// past its edge coverage starts full, falls off monotonically and
+// reaches zero at the kernel extent, which is also the box inset.
 func buildRectShadow(k shadowKey) *ShadowMask {
 	inset := k.blur + 1
 	rect := Rect{X: inset, Y: inset, W: k.w, H: k.h}
@@ -147,15 +147,14 @@ func shadowTail(devBlur int) (tail []float32, half int) {
 	return tail, half
 }
 
-// tailCoverage quantizes the kernel tail at signed distance d: full
-// inside the silhouette, zero past the kernel extent.
+// tailCoverage quantizes the kernel tail at signed distance d, outside
+// the silhouette's own anti-aliased coverage: none inside it, which
+// the shadow leaves to the box, full at its edge, zero past the kernel
+// extent.
 func tailCoverage(tail []float32, half int, d float32) uint8 {
-	if d <= 0 {
-		return 255
-	}
-	j := int(math.Round(float64(d)))
+	j := int(math.Round(float64(max(d, 0))))
 	if j > half {
 		return 0
 	}
-	return uint8(min(cov255(tail[j]), 255))
+	return uint8(min(cov255(float32(tail[j]*(1-coverage(d)))), 255))
 }
