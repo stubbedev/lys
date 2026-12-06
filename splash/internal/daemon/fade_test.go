@@ -49,6 +49,15 @@ func lysPicture(t *testing.T) []byte {
 	return pix
 }
 
+// introTicks is how many of the throbber's phases the intro lasts.
+const introTicks = int((theme.IntroFade + FrameInterval - 1) / FrameInterval)
+
+// mostFadeFrames is the most frames a fade lasting d can present: one
+// first, then one at most every fadeFrameFloor.
+func mostFadeFrames(d time.Duration) int {
+	return 1 + int(d/fadeFrameFloor)
+}
+
 func pausedRun(t *testing.T, s setup) *run {
 	t.Helper()
 	s.screens, s.size, s.keep = 1, pictureSize, true
@@ -61,8 +70,8 @@ func pausedRun(t *testing.T, s setup) *run {
 func TestTheIntroFadesInWhilePausedThenTheLoopIdles(t *testing.T) {
 	t.Parallel()
 	r := pausedRun(t, setup{})
-	if got := r.presents(); got < 2 || got > 1+theme.IntroPhases {
-		t.Errorf("%d presents for the first frame and the intro, want 2 to %d", got, 1+theme.IntroPhases)
+	if got := r.presents(); got < 2 || got > 1+mostFadeFrames(theme.IntroFade) {
+		t.Errorf("%d presents for the first frame and the intro, want 2 to %d", got, 1+mostFadeFrames(theme.IntroFade))
 	}
 	r.holdsStill(t, "a paused splash after its intro")
 }
@@ -82,8 +91,8 @@ func TestDeactivateFadesTheGroupOutRecordsTheFrameAndThenDrawsNothing(t *testing
 	r.settles(t)
 	from := r.presents()
 	r.call(t, protocol.Deactivate{}, protocol.Ack{})
-	if got := r.presents() - from; got < 1 || got > theme.LeavePhases {
-		t.Errorf("%d presents for the leave, want 1 to %d", got, theme.LeavePhases)
+	if got := r.presents() - from; got < 1 || got > mostFadeFrames(theme.LeaveFade) {
+		t.Errorf("%d presents for the leave, want 1 to %d", got, mostFadeFrames(theme.LeaveFade))
 	}
 	r.display.mu.Lock()
 	deactivated := r.display.deactivated
@@ -131,8 +140,8 @@ func TestAQuitRetainingFadesOutAndTheRecordGoesWithTheSplash(t *testing.T) {
 	if err := r.finished(t); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.presents() - from; got < 1 || got > theme.LeavePhases {
-		t.Errorf("%d presents for the leave, want 1 to %d", got, theme.LeavePhases)
+	if got := r.presents() - from; got < 1 || got > mostFadeFrames(theme.LeaveFade) {
+		t.Errorf("%d presents for the leave, want 1 to %d", got, mostFadeFrames(theme.LeaveFade))
 	}
 	if !bytes.Equal(r.screen().picture(), lysPicture(t)) {
 		t.Error("the retained frame is not the shared picture")
@@ -166,8 +175,8 @@ func TestSIGTERMAtShutdownFadesOutBeforeTheFrameStays(t *testing.T) {
 	if err := r.finished(t); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.presents() - from; got < 1 || got > theme.LeavePhases {
-		t.Errorf("%d presents for the shutdown's leave, want 1 to %d", got, theme.LeavePhases)
+	if got := r.presents() - from; got < 1 || got > mostFadeFrames(theme.LeaveFade) {
+		t.Errorf("%d presents for the shutdown's leave, want 1 to %d", got, mostFadeFrames(theme.LeaveFade))
 	}
 	if !r.display.retained || !bytes.Equal(r.screen().picture(), lysPicture(t)) {
 		t.Errorf("retained %v: the frame that stays is not the logo alone", r.display.retained)
@@ -194,8 +203,8 @@ func TestARetainedQuitAtTheEndOfAShutdownFadesOutOnceAndTheSplashStays(t *testin
 					t.Errorf("logged %d times %s by the quit's answer, want once; logged:\n%s", n, want, logs.String())
 				}
 			}
-			if got := r.presents() - from; got < 1 || got > theme.LeavePhases {
-				t.Errorf("%d presents for the leave, want 1 to %d", got, theme.LeavePhases)
+			if got := r.presents() - from; got < 1 || got > mostFadeFrames(theme.LeaveFade) {
+				t.Errorf("%d presents for the leave, want 1 to %d", got, mostFadeFrames(theme.LeaveFade))
 			}
 			if !bytes.Equal(r.screen().picture(), lysPicture(t)) {
 				t.Error("the frame after the quit is not the logo alone")
@@ -394,8 +403,8 @@ func TestAMessageCrossfadesOnlyTheGroup(t *testing.T) {
 	s.mu.Lock()
 	presents := slices.Clone(s.presents[from:])
 	s.mu.Unlock()
-	if len(presents) < 1 || len(presents) > theme.CrossfadePhases {
-		t.Errorf("%d presents for a crossfade, want 1 to %d", len(presents), theme.CrossfadePhases)
+	if len(presents) < 1 || len(presents) > mostFadeFrames(theme.CrossfadeFade) {
+		t.Errorf("%d presents for a crossfade, want 1 to %d", len(presents), mostFadeFrames(theme.CrossfadeFade))
 	}
 	for _, p := range presents {
 		if p.Dy() >= l.Dy()/2 || p.Min.Y < l.Dy()/2 {
@@ -468,9 +477,9 @@ func TestACardSwitchRedrawsWhatTheOldCardShowed(t *testing.T) {
 		atOnce  bool
 		settled func(s theme.State) bool
 	}{
-		{"paused once the intro landed", true, func(r *theme.Renderer, phase int) theme.State { return r.Intro(theme.State{Phase: phase}) }, theme.Frames, theme.IntroPhases, 0, true, nil},
-		{"paused mid-intro", true, func(r *theme.Renderer, phase int) theme.State { return r.Intro(theme.State{Phase: phase}) }, 2, 4, theme.IntroPhases - 4, false, nil},
-		{"running mid-intro", false, func(r *theme.Renderer, phase int) theme.State { return r.Intro(theme.State{Phase: phase}) }, 2, 4, theme.IntroPhases, false, nil},
+		{"paused once the intro landed", true, func(r *theme.Renderer, phase int) theme.State { return r.Intro(theme.State{Phase: phase}) }, theme.Frames, introTicks, 0, true, nil},
+		{"paused mid-intro", true, func(r *theme.Renderer, phase int) theme.State { return r.Intro(theme.State{Phase: phase}) }, 2, 4, introTicks - 4, false, nil},
+		{"running mid-intro", false, func(r *theme.Renderer, phase int) theme.State { return r.Intro(theme.State{Phase: phase}) }, 2, 4, introTicks, false, nil},
 		{"mid-ease", false, func(_ *theme.Renderer, phase int) theme.State { s := easing; s.Phase = phase; return s }, 2, 5, 8, true, func(s theme.State) bool { return s.Progress.Left == 0 }},
 	}
 	for _, tc := range tests {
@@ -494,12 +503,14 @@ func TestACardSwitchRedrawsWhatTheOldCardShowed(t *testing.T) {
 					paused:   tc.paused,
 					ticking:  true,
 					phaseAt:  clock.Now(),
+					fadeAt:   clock.Now(),
 					started:  clock.Now(),
 				}
 				frame := func() {
 					t.Helper()
 					clock.advance(FrameInterval)
 					d.step()
+					d.stepFade()
 					if err := d.redraw(); err != nil {
 						t.Fatal(err)
 					}
@@ -572,4 +583,93 @@ func TestThePictureSaysOnceEachTimeItComesToRest(t *testing.T) {
 	r.call(t, protocol.HideSplash{}, protocol.Ack{})
 	r.call(t, protocol.ShowSplash{}, protocol.Ack{})
 	rested(3, "the splash shown again to come to rest")
+}
+
+func TestALeaveFadesOneFramePerVblankWithAMonotonicBlend(t *testing.T) {
+	t.Parallel()
+	const refresh = time.Second / 144
+	for _, tc := range []struct {
+		name   string
+		theme  theme.Theme
+		frames func() (least, most int)
+	}{
+		{"motion", theme.Default(), func() (int, int) {
+			n := int(theme.LeaveFade / refresh)
+			return n, n + 2
+		}},
+		{"reduced motion", *stillTheme(), func() (int, int) { return 1, 1 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			clock := newFakeClock()
+			r, err := theme.NewRenderer(tc.theme, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := newScreen(pictureSize)
+			s.vblank = true
+			d := &daemon{
+				cfg:      Config{RasterizeLogo: theme.RasterizeLogo, SaveLastFrame: keepNoFrame, ForgetLastFrame: forgetNoFrame, Clock: clock, Log: slog.New(slog.DiscardHandler)},
+				display:  &fakeDisplay{screens: []Screen{s}},
+				renderer: r,
+				drawn:    map[Screen]drawnScreen{},
+				state:    theme.State{Message: "Starting"},
+				paused:   true,
+				started:  clock.Now(),
+			}
+			if err := d.redraw(); err != nil {
+				t.Fatal(err)
+			}
+			s.landed()
+			target := lysPicture(t)
+			distance := func() int {
+				n := 0
+				for i, b := range s.frame.Pix {
+					n += max(int(b)-int(target[i]), int(target[i])-int(b))
+				}
+				return n
+			}
+			before := len(s.presents)
+			last := distance()
+			d.state = r.Leave(d.state)
+			d.stepFade()
+			if err := d.redraw(); err != nil {
+				t.Fatal(err)
+			}
+			for vblanks := 0; d.state.Fading() || d.state != d.settled; vblanks++ {
+				if vblanks > 2*int(theme.LeaveFade/refresh) {
+					t.Fatalf("the leave still runs after %d vblanks", vblanks)
+				}
+				presented := len(s.presents)
+				clock.advance(refresh / 2)
+				d.stepFade()
+				if d.state != d.settled && !s.Shown() {
+					t.Fatal("the fade moved on while its last frame waited for its vblank")
+				}
+				clock.advance(refresh - refresh/2)
+				s.landed()
+				d.stepFade()
+				if err := d.redraw(); err != nil {
+					t.Fatal(err)
+				}
+				if n := len(s.presents) - presented; n > 1 {
+					t.Fatalf("%d frames presented within one vblank", n)
+				}
+				now := distance()
+				if now > last {
+					t.Fatalf("vblank %d: the group moved away from the picture the leave lands on: %d from %d", vblanks, now, last)
+				}
+				last = now
+			}
+			s.landed()
+			last = distance()
+			least, most := tc.frames()
+			if n := len(s.presents) - before; n < least || n > most {
+				t.Errorf("the leave presented %d frames over %v at %v a vblank, want %d to %d", n, theme.LeaveFade, refresh, least, most)
+			}
+			if last != 0 {
+				t.Errorf("the leave landed %d away from the shared picture", last)
+			}
+		})
+	}
 }

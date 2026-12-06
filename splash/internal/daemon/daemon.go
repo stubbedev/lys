@@ -32,6 +32,11 @@ import (
 // FrameInterval is how long one of the throbber's phases lasts.
 const FrameInterval = time.Second / 30
 
+// fadeFrameFloor is the least time between two frames of a fade. A fade
+// otherwise draws its next frame once the last one is on every screen, one
+// per vblank, its progress read from the clock.
+const fadeFrameFloor = time.Second / 240
+
 // A screen whose frame fails to reach the display is tried again after a wait
 // that doubles from the first to the last, so a lost master or a broken driver
 // costs neither a commit per frame nor a log record per frame.
@@ -282,9 +287,14 @@ type daemon struct {
 	// phaseAt, the start of the phase showing, or for retryAt, the first retry
 	// of a failing screen. ticking says the animation is running and rearm that
 	// the deadline has to be worked out again.
-	timer       Timer
-	phaseAt     time.Time
-	retryAt     time.Time
+	timer   Timer
+	phaseAt time.Time
+	retryAt time.Time
+	// fadeAt is the time up to which the fade's progress is applied, zero
+	// with none running; fadeWake is when its next frame is due while the
+	// screens wait for nothing, zero when a flip wakes the loop for it.
+	fadeAt      time.Time
+	fadeWake    time.Time
 	ticking     bool
 	rearm       bool
 	capsWatched bool
@@ -392,7 +402,7 @@ func (d *daemon) tick() <-chan time.Time {
 			d.phaseAt = d.cfg.Clock.Now()
 		}
 	}
-	if !animating && d.retryAt.IsZero() && d.capsAt.IsZero() {
+	if !animating && d.retryAt.IsZero() && d.capsAt.IsZero() && d.fadeWake.IsZero() {
 		if d.rearm {
 			d.rearm = false
 			d.timer.Stop()
@@ -410,6 +420,9 @@ func (d *daemon) untilNextChange() time.Duration {
 	next := d.retryAt
 	if !d.capsAt.IsZero() {
 		next = earliest(next, d.capsAt)
+	}
+	if !d.fadeWake.IsZero() {
+		next = earliest(next, d.fadeWake)
 	}
 	if d.ticking {
 		if n := d.phasesToNextPicture(); n > 0 {
@@ -442,11 +455,43 @@ func (d *daemon) step() {
 	phases := now.Sub(d.phaseAt) / FrameInterval
 	d.phaseAt = d.phaseAt.Add(phases * FrameInterval)
 	if d.paused {
-		d.state = d.state.AdvanceFade(int(phases))
 		return
 	}
 	d.state = d.state.Advance(int(phases))
 	d.estimate(now)
+}
+
+// stepFade moves a running fade on by the time since its last frame, once
+// that frame is on every screen and at least fadeFrameFloor ago. The timer
+// wakes the loop fadeFrameFloor after a frame, for screens that show a frame
+// at once; a frame still flipping waits for its flip instead.
+func (d *daemon) stepFade() {
+	if !d.state.Fading() || !d.showsPicture() {
+		d.fadeAt = time.Time{}
+		d.wakeFadeAt(time.Time{})
+		return
+	}
+	now := d.cfg.Clock.Now()
+	if d.fadeAt.IsZero() {
+		d.fadeAt = now
+	}
+	if !d.framesShown() {
+		d.wakeFadeAt(time.Time{})
+		return
+	}
+	if due := d.fadeAt.Add(fadeFrameFloor); now.Before(due) {
+		d.wakeFadeAt(due)
+		return
+	}
+	d.state = d.state.AdvanceFade(now.Sub(d.fadeAt))
+	d.fadeAt = now
+	d.wakeFadeAt(now.Add(fadeFrameFloor))
+}
+
+func (d *daemon) wakeFadeAt(t time.Time) {
+	if !t.Equal(d.fadeWake) {
+		d.fadeWake, d.rearm = t, true
+	}
 }
 
 func (d *daemon) bootClockRuns() bool {
@@ -475,9 +520,6 @@ func (d *daemon) estimate(now time.Time) {
 
 func (d *daemon) phasesToNextPicture() int {
 	if d.paused {
-		if d.state.Fading() && !d.state.Hidden && len(d.drawn) > 0 {
-			return 1
-		}
 		return 0
 	}
 	n := 0
@@ -520,7 +562,7 @@ func (d *daemon) announcePrompt() {
 // still says every screen shows the picture the splash holds: drawn, its
 // flip landed, and nothing on it left to animate.
 func (d *daemon) still() bool {
-	if !d.showsPicture() || d.stale || d.state != d.settled || d.animating() || len(d.drawn) != len(d.screens) {
+	if !d.showsPicture() || d.stale || d.state != d.settled || d.state.Fading() || d.animating() || len(d.drawn) != len(d.screens) {
 		return false
 	}
 	for _, s := range d.screens {
@@ -543,6 +585,7 @@ func (d *daemon) announceStill() {
 func (d *daemon) loop(ctx context.Context) error {
 	defer d.timer.Stop()
 	d.looping = true
+	d.stepFade()
 	stopped := ctx.Done()
 	for {
 		var reply func() error
@@ -602,11 +645,13 @@ func (d *daemon) loop(ctx context.Context) error {
 		if d.graphics && !d.details {
 			d.state = d.renderer.Crossfade(d.settled, d.state)
 		}
+		d.stepFade()
 		if d.state != d.settled {
 			d.rearm = true
 		}
 		if d.stale || d.state != d.settled {
 			err = errors.Join(err, d.redraw())
+			d.stepFade()
 		}
 		d.announcePrompt()
 		d.announceStill()

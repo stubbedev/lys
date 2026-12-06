@@ -6,6 +6,7 @@ import (
 	"image"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/render"
@@ -42,12 +43,39 @@ func (v variant) shown(f kms.Frame) kms.Frame {
 	return dev
 }
 
+const (
+	introFrames     = 9
+	crossfadeFrames = 5
+	leaveFrames     = 9
+)
+
 func steps(first State, n int) []State {
+	total, frames := fadeOf(first.Fade.Kind)
 	out := []State{first}
 	for range n {
-		out = append(out, out[len(out)-1].Advance(1))
+		out = append(out, fadeFrame(out[len(out)-1], total, frames))
 	}
 	return out
+}
+
+func fadeOf(k FadeKind) (time.Duration, int) {
+	switch k {
+	case FadeIn:
+		return IntroFade, introFrames
+	case Crossfade:
+		return CrossfadeFade, crossfadeFrames
+	case FadeOut:
+		return LeaveFade, leaveFrames
+	}
+	return 0, 1
+}
+
+func fadeFrame(s State, total time.Duration, n int) State {
+	return s.Advance(1).AdvanceFade(fadeStep(total, n))
+}
+
+func fadeStep(total time.Duration, n int) time.Duration {
+	return (total + time.Duration(n) - 1) / time.Duration(n)
 }
 
 func drawAll(t *testing.T, r *Renderer, f kms.Frame, scale int, states []State) {
@@ -98,8 +126,8 @@ func TestFadeGoldens(t *testing.T) {
 		{"intro-bgrt-mid", bgrtLogo(), steps(withBGRT.Intro(State{Phase: 30}), 4)},
 		{"crossfade-mid", nil, append([]State{boot}, steps(r.Crossfade(boot, prompt), 2)...)},
 		{"leave-mid", nil, append([]State{prompt}, steps(r.Leave(prompt), 4)...)},
-		{"handover", nil, append([]State{prompt}, steps(r.Leave(prompt), LeavePhases)...)},
-		{"handover-bgrt", bgrtLogo(), append([]State{prompt}, steps(withBGRT.Leave(prompt), LeavePhases)...)},
+		{"handover", nil, append([]State{prompt}, steps(r.Leave(prompt), leaveFrames)...)},
+		{"handover-bgrt", bgrtLogo(), append([]State{prompt}, steps(withBGRT.Leave(prompt), leaveFrames)...)},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -128,11 +156,11 @@ func TestAFadeEndsExactlyOnItsTargetInABoundedNumberOfFrames(t *testing.T) {
 		within  []image.Rectangle
 		landsOn string
 	}{
-		{"the lys logo and the group fade in from black", nil, nil, r.Intro(State{Phase: 30}), IntroPhases, []image.Rectangle{l.Group, l.Logo}, "boot"},
-		{"the group fades in beside the firmware's logo", bgrtLogo(), nil, withBGRT.Intro(State{Phase: 30}), IntroPhases, []image.Rectangle{withBGRT.layout(size, 1).Group}, "boot-bgrt"},
-		{"a message crossfades the group", nil, &State{Phase: 4}, r.Crossfade(State{Phase: 4}, State{Message: "Starting Disk Encryption", Phase: 4}), CrossfadePhases, []image.Rectangle{l.Group}, "message"},
-		{"a prompt crossfades the group", nil, &State{Phase: 3}, r.Crossfade(boot, State{Phase: 3, Prompt: password(rootPrompt, 7)}), CrossfadePhases, []image.Rectangle{l.Group}, "password"},
-		{"a leave fades the group out", nil, &prompt, r.Leave(prompt), LeavePhases, []image.Rectangle{l.Group}, "handover"},
+		{"the lys logo and the group fade in from black", nil, nil, r.Intro(State{Phase: 30}), introFrames, []image.Rectangle{l.Group, l.Logo}, "boot"},
+		{"the group fades in beside the firmware's logo", bgrtLogo(), nil, withBGRT.Intro(State{Phase: 30}), introFrames, []image.Rectangle{withBGRT.layout(size, 1).Group}, "boot-bgrt"},
+		{"a message crossfades the group", nil, &State{Phase: 4}, r.Crossfade(State{Phase: 4}, State{Message: "Starting Disk Encryption", Phase: 4}), crossfadeFrames, []image.Rectangle{l.Group}, "message"},
+		{"a prompt crossfades the group", nil, &State{Phase: 3}, r.Crossfade(boot, State{Phase: 3, Prompt: password(rootPrompt, 7)}), crossfadeFrames, []image.Rectangle{l.Group}, "password"},
+		{"a leave fades the group out", nil, &prompt, r.Leave(prompt), leaveFrames, []image.Rectangle{l.Group}, "handover"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -162,11 +190,8 @@ func TestAFadeEndsExactlyOnItsTargetInABoundedNumberOfFrames(t *testing.T) {
 				if !cur.Fading() {
 					break
 				}
-				if n := rr.PhasesToNextPicture(cur, size, 1); n != 1 {
-					t.Errorf("a fade's next picture is %d phases away, want the next phase", n)
-				}
 				was := cur
-				prev, cur = &was, cur.Advance(1)
+				prev, cur = &was, fadeFrame(cur, tc.to.Fade.Left, tc.phases)
 			}
 			if frames == 0 || frames > tc.phases {
 				t.Errorf("%d frames, want between 1 and %d", frames, tc.phases)
@@ -190,7 +215,7 @@ func TestALeaveLandsOnTheSharedPicture(t *testing.T) {
 		for _, v := range variants[:2] {
 			r := renderer(t, Default(), bgrt)
 			f := v.frame()
-			drawAll(t, r, f, v.scale, append([]State{prompt}, steps(r.Leave(prompt), LeavePhases)...))
+			drawAll(t, r, f, v.scale, append([]State{prompt}, steps(r.Leave(prompt), leaveFrames)...))
 			if !bytes.Equal(f.Pix, picture(t, v.size, v.scale, bgrt).Pix) {
 				t.Errorf("bgrt %v, scale %d: the frame a leave lands on differs from the shared picture the greeter paints", bgrt != nil, v.scale)
 			}
@@ -204,7 +229,7 @@ func TestTheFirmwaresLogoStaysStillThroughTheIntro(t *testing.T) {
 	b := bgrtLogo()
 	r := renderer(t, Default(), b)
 	f := frame(size)
-	states := steps(r.Intro(State{Phase: 30}), IntroPhases)
+	states := steps(r.Intro(State{Phase: 30}), introFrames)
 	draw(t, r, f, 1, nil, states[0])
 	if !bytes.Equal(f.Pix, picture(t, size, 1, b).Pix) {
 		t.Error("the intro's first frame is not the firmware's logo alone on black")
@@ -234,9 +259,6 @@ func TestReducedMotionCuts(t *testing.T) {
 	to := r.Crossfade(boot, prompt)
 	if to.Fading() {
 		t.Fatalf("with reduced motion a prompt crossfades: %+v", to.Fade)
-	}
-	if n := r.PhasesToNextPicture(to, size, 1); n == 1 {
-		t.Errorf("with reduced motion a prompt asks for the next phase as a fade would")
 	}
 	draw(t, r, f, 1, &boot, to)
 	fresh := frame(size)
@@ -272,12 +294,12 @@ func TestAChangeInTheMiddleOfAFadeLandsOnTheNewStateWithoutLeftovers(t *testing.
 		if d := draw(t, r, f, 1, &prev, cur); !d.Empty() {
 			frames++
 		}
-		prev, cur = cur, cur.Advance(1)
+		prev, cur = cur, fadeFrame(cur, CrossfadeFade, crossfadeFrames)
 	}
 	message := cur
 	message.Prompt, message.Ask, message.Message = Prompt{}, Ask{}, "Mounting /home"
 	cur = r.Crossfade(prev, message)
-	if cur.Fade.Left != CrossfadePhases {
+	if cur.Fade.Left != CrossfadeFade {
 		t.Fatalf("a change mid-fade restarted the fade at %+v", cur.Fade)
 	}
 	for {
@@ -287,9 +309,9 @@ func TestAChangeInTheMiddleOfAFadeLandsOnTheNewStateWithoutLeftovers(t *testing.
 		if !cur.Fading() {
 			break
 		}
-		prev, cur = cur, cur.Advance(1)
+		prev, cur = cur, fadeFrame(cur, CrossfadeFade, crossfadeFrames)
 	}
-	if frames > 2+CrossfadePhases {
+	if frames > 2+crossfadeFrames {
 		t.Errorf("%d frames for two crossfades, the first cut short after 2 phases", frames)
 	}
 	fresh := frame(size)
@@ -310,7 +332,7 @@ func TestALeaveDuringTheIntroStillFadesTheLogoIn(t *testing.T) {
 	if !left.Fade.Logo {
 		t.Fatalf("a leave mid-intro leaves the half-faded logo out of its fade: %+v", left.Fade)
 	}
-	drawAll(t, r, f, 1, append([]State{states[len(states)-1]}, steps(left, LeavePhases)...))
+	drawAll(t, r, f, 1, append([]State{states[len(states)-1]}, steps(left, leaveFrames)...))
 	if !bytes.Equal(f.Pix, picture(t, size, 1, nil).Pix) {
 		t.Error("a leave mid-intro does not land on the whole logo")
 	}
@@ -320,7 +342,7 @@ func TestAScreenLitMidFadeLandsWithTheOthers(t *testing.T) {
 	t.Parallel()
 	size := image.Pt(800, 600)
 	r := renderer(t, Default(), nil)
-	states := steps(r.Intro(State{Phase: 30}), IntroPhases)
+	states := steps(r.Intro(State{Phase: 30}), introFrames)
 	late := frame(size)
 	drawAll(t, r, late, 1, states[4:])
 	early := frame(size)
@@ -328,7 +350,7 @@ func TestAScreenLitMidFadeLandsWithTheOthers(t *testing.T) {
 	if !bytes.Equal(late.Pix, early.Pix) {
 		t.Error("a screen lit half way through the intro lands elsewhere than one lit at its start")
 	}
-	cross := append([]State{boot}, steps(r.Crossfade(boot, prompt), CrossfadePhases)...)
+	cross := append([]State{boot}, steps(r.Crossfade(boot, prompt), crossfadeFrames)...)
 	f := frame(size)
 	drawAll(t, r, f, 1, cross[3:])
 	fresh := frame(size)
@@ -345,17 +367,17 @@ func TestAFadeLandsOnTheFullDrawOfItsStateAtEveryPhase(t *testing.T) {
 		name  string
 		start func(r *Renderer, phase int) []State
 	}{
-		{"intro", func(r *Renderer, phase int) []State { return steps(r.Intro(State{Phase: phase}), IntroPhases) }},
+		{"intro", func(r *Renderer, phase int) []State { return steps(r.Intro(State{Phase: phase}), introFrames) }},
 		{"paused intro", func(r *Renderer, phase int) []State {
 			out := []State{r.Intro(State{Phase: phase})}
-			for range IntroPhases {
-				out = append(out, out[len(out)-1].AdvanceFade(1))
+			for range introFrames {
+				out = append(out, out[len(out)-1].AdvanceFade(fadeStep(IntroFade, introFrames)))
 			}
 			return out
 		}},
 		{"crossfade", func(r *Renderer, phase int) []State {
 			from := State{Phase: phase}
-			return append([]State{from}, steps(r.Crossfade(from, State{Phase: phase, Message: "Starting Disk Encryption"}), CrossfadePhases)...)
+			return append([]State{from}, steps(r.Crossfade(from, State{Phase: phase, Message: "Starting Disk Encryption"}), crossfadeFrames)...)
 		}},
 	}
 	for _, throbber := range []Throbber{Spinner, Dots} {
@@ -390,11 +412,14 @@ func TestAFadeShortOfItsEndIsNotItsTarget(t *testing.T) {
 	t.Parallel()
 	size := image.Pt(1280, 800)
 	r := renderer(t, Default(), nil)
-	states := steps(r.Intro(State{Phase: 1}), IntroPhases-1)
+	states := []State{r.Intro(State{Phase: 1})}
+	for range introFrames - 1 {
+		states = append(states, fadeFrame(states[len(states)-1], IntroFade, introFrames))
+	}
 	faded := frame(size)
 	drawAll(t, r, faded, 1, states)
 	whole := frame(size)
-	draw(t, renderer(t, Default(), nil), whole, 1, nil, states[len(states)-1].AdvanceFade(1))
+	draw(t, renderer(t, Default(), nil), whole, 1, nil, states[len(states)-1].AdvanceFade(IntroFade))
 	if _, ok := firstDifference(faded, whole); !ok {
 		t.Error("a fade one phase short of its end already shows its target")
 	}
@@ -430,11 +455,8 @@ func TestNoFadeWhileHiddenOrLeaving(t *testing.T) {
 	if s := r.Crossfade(left, again); s.Fade != left.Fade {
 		t.Errorf("a message during a leave changed its fade to %+v", s.Fade)
 	}
-	if s := r.Leave(left.Advance(3)); s.Fade.Left != LeavePhases-3 {
+	if s := r.Leave(left.AdvanceFade(LeaveFade / 3)); s.Fade.Left != LeaveFade-LeaveFade/3 {
 		t.Errorf("a second leave restarted the first: %+v", s.Fade)
-	}
-	if r.PhasesToNextPicture(State{Hidden: true, Fade: Fade{Kind: Crossfade, Left: 3}}, image.Pt(800, 600), 1) != 0 {
-		t.Error("a hidden fade asks for frames")
 	}
 	if s := left.Returned(); s.Leaving || s.Fading() {
 		t.Errorf("a splash shown again is %+v", s)

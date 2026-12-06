@@ -2,6 +2,8 @@ package theme
 
 import (
 	"image"
+	"math"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 
@@ -18,22 +20,22 @@ const (
 
 type Fade struct {
 	Kind FadeKind
-	Left int
+	Left time.Duration
 	Logo bool
 }
 
 const (
-	IntroPhases     = 9
-	CrossfadePhases = 5
-	LeavePhases     = 9
+	IntroFade     = 300 * time.Millisecond
+	CrossfadeFade = time.Second / 6
+	LeaveFade     = 300 * time.Millisecond
 )
 
 func (s State) Fading() bool {
 	return s.Fade.Left > 0
 }
 
-func (s State) AdvanceFade(n int) State {
-	s.Fade.Left = max(s.Fade.Left-n, 0)
+func (s State) AdvanceFade(d time.Duration) State {
+	s.Fade.Left = max(s.Fade.Left-d, 0)
 	return s
 }
 
@@ -53,7 +55,7 @@ func (r *Renderer) Intro(s State) State {
 	if r.theme.ReducedMotion {
 		return s
 	}
-	s.Fade = Fade{Kind: FadeIn, Left: IntroPhases, Logo: r.bgrt == nil}
+	s.Fade = Fade{Kind: FadeIn, Left: IntroFade, Logo: r.bgrt == nil}
 	return s
 }
 
@@ -61,7 +63,7 @@ func (r *Renderer) Crossfade(from, to State) State {
 	if r.theme.ReducedMotion || from.Hidden || to.Hidden || to.Leaving || from.scene() == to.scene() {
 		return to
 	}
-	to.Fade = Fade{Kind: Crossfade, Left: CrossfadePhases, Logo: to.Fading() && to.Fade.Logo}
+	to.Fade = Fade{Kind: Crossfade, Left: CrossfadeFade, Logo: to.Fading() && to.Fade.Logo}
 	return to
 }
 
@@ -74,7 +76,7 @@ func (r *Renderer) Leave(s State) State {
 	if r.theme.ReducedMotion || s.Hidden {
 		return s
 	}
-	s.Fade = Fade{Kind: FadeOut, Left: LeavePhases, Logo: logo}
+	s.Fade = Fade{Kind: FadeOut, Left: LeaveFade, Logo: logo}
 	return s
 }
 
@@ -83,12 +85,15 @@ func (s State) Returned() State {
 	return s
 }
 
-func blendStep(from, to int) (num, den int) {
+const blendOne = 1 << 24
+
+func blendStep(from, to time.Duration) (num, den int) {
 	switch {
 	case to == 0:
 		return 1, 1
 	case to < from:
-		return from*from*from - to*to*to, from * from * from
+		left := float64(to) / float64(from)
+		return int(math.Round((1 - left*left*left) * blendOne)), blendOne
 	}
 	return 0, 1
 }

@@ -521,9 +521,6 @@ func (r *Renderer) PhasesToNextPicture(s State, size image.Point, scale int) int
 	if s.Hidden {
 		return 0
 	}
-	if s.Fading() {
-		return 1
-	}
 	switch indicatorOf(s) {
 	case lockShown:
 		return s.Ask.phasesToNextPicture()

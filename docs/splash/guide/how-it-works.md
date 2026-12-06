@@ -92,10 +92,12 @@ flipped with atomic commits at most once per vblank.
 
 ## Fades
 
-Every fade blends only its own rectangles toward the next state's picture, one
-frame per phase of the 30 Hz frame loop and eased so most of the change comes
-first, and lands exactly on that picture. The loop wakes for each of its frames
-and goes back to idle after the last, and a fade runs while the progress is
+Every fade blends only its own rectangles toward the next state's picture,
+eased so most of the change comes first, and lands exactly on that picture. Its
+frames follow the display, not the throbber's 30 Hz phases: the next frame is
+drawn once the last one's page flip has landed on every screen, one per vblank
+up to 240 Hz, its progress read from the clock when it is drawn. The loop goes
+back to idle after the last frame, and a fade runs while the progress is
 paused, so a `deactivate` never waits on it.
 
 | Fade | Length | What blends |
