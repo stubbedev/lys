@@ -120,7 +120,7 @@ type Renderer struct {
 	face    *render.Typeface
 	bgrt    *splashframe.BGRT
 	logos   map[logoKey]*render.Icon
-	steps   map[throbberStep][]byte
+	steps   map[throbberStep]*render.Canvas
 	cv      render.Canvas
 	scratch []byte
 }
@@ -145,7 +145,7 @@ func NewRenderer(t Theme, bgrt *splashframe.BGRT) (*Renderer, error) {
 	if t.Logo == LysLogo {
 		bgrt = nil
 	}
-	return &Renderer{theme: t, face: face, bgrt: bgrt, logos: map[logoKey]*render.Icon{}, steps: map[throbberStep][]byte{}}, nil
+	return &Renderer{theme: t, face: face, bgrt: bgrt, logos: map[logoKey]*render.Icon{}, steps: map[throbberStep]*render.Canvas{}}, nil
 }
 
 type layout struct {
@@ -201,7 +201,7 @@ func (r *Renderer) Draw(f kms.Frame, scale int, prev *State, cur State) (kms.Dam
 		return kms.Damage{}, nil
 	}
 	var damage kms.Damage
-	r.redrawIndicator(f, cv, l, *prev, cur, &damage)
+	r.redrawIndicator(cv, l, *prev, cur, &damage)
 	from, to := r.textRows(l, *prev), r.textRows(l, cur)
 	for i := range to {
 		if from[i].text != to[i].text {
@@ -494,7 +494,7 @@ func (r *Renderer) percentText(s State) rowText {
 	return t
 }
 
-func (r *Renderer) redrawIndicator(f kms.Frame, cv *render.Canvas, l layout, prev, cur State, damage *kms.Damage) {
+func (r *Renderer) redrawIndicator(cv *render.Canvas, l layout, prev, cur State, damage *kms.Damage) {
 	from, to := indicatorOf(prev), indicatorOf(cur)
 	switch {
 	case from != to:
@@ -509,7 +509,7 @@ func (r *Renderer) redrawIndicator(f kms.Frame, cv *render.Canvas, l layout, pre
 			damage.Add(r.redrawLine(cv, l.percent(), r.percentText(prev), r.percentText(cur), textPx(tokens.Caption, l.Scale), render.AlignStart))
 		}
 	case to == throbberShown && r.step(prev.Phase) != r.step(cur.Phase):
-		r.stepThrobber(f, cv, l, prev.Phase, cur.Phase, damage)
+		r.stepThrobber(cv, l, prev.Phase, cur.Phase, damage)
 	case to == lockShown && prev.Ask.breath() != cur.Ask.breath():
 		r.clear(cv, l.Throb)
 		r.lock(cv, l, cur.Ask)
@@ -552,31 +552,10 @@ func (r *Renderer) throbberPhasesToNextPicture(phase int) int {
 // changed to damage: the two dots that swap, or the whole of a spinner. Each
 // picture is computed per pixel once and copied from then on, since a boot
 // repeats the same few dozen for as long as it lasts.
-func (r *Renderer) stepThrobber(f kms.Frame, cv *render.Canvas, l layout, from, to int, damage *kms.Damage) {
-	at := l.Throb
-	if !at.In(image.Rectangle{Max: f.Size}) {
-		r.clear(cv, at)
-		r.throbber(cv, l, to)
-		damage.Add(at)
-		return
-	}
-	key := throbberStep{l.Scale, r.step(to)}
-	row := at.Dx() * kms.BytesPerPixel
-	saved, cached := r.steps[key]
-	if !cached {
-		r.clear(cv, at)
-		r.throbber(cv, l, to)
-		saved = make([]byte, row*at.Dy())
-		r.steps[key] = saved
-		for y := range at.Dy() {
-			copy(saved[y*row:][:row], f.Pix[(at.Min.Y+y)*f.Stride+at.Min.X*kms.BytesPerPixel:])
-		}
-	}
+func (r *Renderer) stepThrobber(cv *render.Canvas, l layout, from, to int, damage *kms.Damage) {
 	if r.theme.Throbber != Dots {
-		if cached {
-			restore(f, saved, at, at)
-		}
-		damage.Add(at)
+		r.throbber(cv, l, to)
+		damage.Add(l.Throb)
 		return
 	}
 	for i := range dotCount {
@@ -584,9 +563,9 @@ func (r *Renderer) stepThrobber(f kms.Frame, cv *render.Canvas, l layout, from, 
 			continue
 		}
 		dot := l.dot(i)
-		if cached {
-			restore(f, saved, at, dot)
-		}
+		clip := cv.PushClip(rect(dot))
+		r.throbber(cv, l, to)
+		cv.PopClip(clip)
 		damage.Add(dot)
 	}
 }
@@ -601,16 +580,6 @@ func (r *Renderer) dotColor(i, step int) render.Color {
 	return r.dim()
 }
 
-// restore copies region of the picture saved of rectangle at back to the frame.
-func restore(f kms.Frame, saved []byte, at, region image.Rectangle) {
-	row := at.Dx() * kms.BytesPerPixel
-	n := region.Dx() * kms.BytesPerPixel
-	for y := region.Min.Y; y < region.Max.Y; y++ {
-		x := (region.Min.X - at.Min.X) * kms.BytesPerPixel
-		copy(f.Pix[y*f.Stride+region.Min.X*kms.BytesPerPixel:][:n], saved[(y-at.Min.Y)*row+x:][:n])
-	}
-}
-
 func (l layout) dotSize() int {
 	return splashframe.IndicatorPx * l.Scale / 4
 }
@@ -623,11 +592,32 @@ func (l layout) dot(i int) image.Rectangle {
 	return image.Rect(x, c.Y-d/2, x+d, c.Y-d/2+d)
 }
 
+// throbber paints the throbber at phase over its square, background
+// included, from a picture of the step drawn once per scale in the square's
+// own coordinates, so every screen shows a step in the same pixels.
 func (r *Renderer) throbber(cv *render.Canvas, l layout, phase int) {
+	cv.DrawCanvasDevice(r.throbberStep(l, r.step(phase)), l.Throb.Min.X, l.Throb.Min.Y)
+}
+
+func (r *Renderer) throbberStep(l layout, step int) *render.Canvas {
+	key := throbberStep{l.Scale, step}
+	if pic, ok := r.steps[key]; ok {
+		return pic
+	}
+	size := l.Throb.Size()
+	pic := render.New(make([]byte, render.Stride(size.X)*size.Y), render.Stride(size.X), size.X, size.Y)
+	square := l
+	square.Throb = image.Rectangle{Max: size}
+	pic.ClearDevice(rect(square.Throb), r.theme.Background)
+	r.drawThrobber(pic, square, step)
+	r.steps[key] = pic
+	return pic
+}
+
+func (r *Renderer) drawThrobber(cv *render.Canvas, l layout, step int) {
 	dim := r.dim()
 	c := l.Throb.Min.Add(l.Throb.Max).Div(2)
 	size := float64(splashframe.IndicatorPx * l.Scale)
-	step := r.step(phase)
 	switch r.theme.Throbber {
 	case Spinner:
 		width := float64(size / 8)

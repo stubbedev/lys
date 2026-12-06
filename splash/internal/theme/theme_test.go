@@ -633,3 +633,49 @@ func TestSwitchingStatesNeverMovesTheLogoOrTheThrobber(t *testing.T) {
 func known(p protocol.Percent) Progress {
 	return Progress{}.Toward(p)
 }
+
+func square(f kms.Frame, at image.Rectangle) []byte {
+	out := make([]byte, 0, at.Dx()*at.Dy()*kms.BytesPerPixel)
+	for y := at.Min.Y; y < at.Max.Y; y++ {
+		out = append(out, f.Pix[y*f.Stride+at.Min.X*kms.BytesPerPixel:][:at.Dx()*kms.BytesPerPixel]...)
+	}
+	return out
+}
+
+func TestAThrobberStepShowsTheSamePixelsWhereverItsSquareLies(t *testing.T) {
+	t.Parallel()
+	sizes := []image.Point{{1024, 768}, {768, 1024}}
+	for _, kind := range []Throbber{Spinner, Dots} {
+		th := Default()
+		th.Throbber = kind
+		for _, scale := range []int{1, 2} {
+			r := renderer(t, th, nil)
+			pictures := map[int][]byte{}
+			for phase := range Frames {
+				var seen []byte
+				for _, size := range sizes {
+					size = size.Mul(scale)
+					at := r.layout(size, scale).Throb
+					whole := frame(size)
+					draw(t, r, whole, scale, nil, State{Phase: phase})
+					stepped := frame(size)
+					before := State{Phase: phase + Frames - 1}
+					draw(t, r, stepped, scale, nil, before)
+					draw(t, r, stepped, scale, &before, State{Phase: phase})
+					got := square(whole, at)
+					if !bytes.Equal(square(stepped, at), got) {
+						t.Errorf("throbber %d at scale %d on %v: phase %d stepped to from the one before differs from it drawn whole", kind, scale, size, phase)
+					}
+					if seen != nil && !bytes.Equal(got, seen) {
+						t.Errorf("throbber %d at scale %d: phase %d shows other pixels on %v than on %v", kind, scale, phase, size, sizes[0].Mul(scale))
+					}
+					seen = got
+				}
+				pictures[r.step(phase)] = seen
+			}
+			if len(pictures) < 2 || bytes.Equal(pictures[0], pictures[1]) {
+				t.Errorf("throbber %d at scale %d: its first two steps show the same pixels, so the comparison above proves nothing", kind, scale)
+			}
+		}
+	}
+}
