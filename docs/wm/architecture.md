@@ -596,7 +596,10 @@ a frame after direct scanout repaint instead.
   `Pass.DrawGlass` (`GlassGLSL` on GPUs, `render.RefractPlan` in software).
   Mica is the look over a shared chain of the layers below the windows.
 - **Overview**: windows draw live; workspace thumbnails are cached targets,
-  redrawn at most one per output per frame after a commit damages them.
+  redrawn at most one per output per frame after a commit damages them. The
+  bind or swipe that opens it first draws the active workspace's thumbnail
+  and filters the mica backdrop, then starts the animation clock, so no
+  animated frame makes targets or runs filter passes.
 - **Screen shaders**: the output's ops replay into a retained image drawn
   through the shader. `internal/shader` type-checks a GLSL ES 1.00 subset and
   emits GLSL, SPIR-V (validated by `spirv-val` in tests) and a Go program.

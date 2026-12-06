@@ -198,38 +198,55 @@ func (c *Compositor) openOverview(scope wm.OverviewScope) error {
 	if c.overviewHolds() || !c.canOpenOverview() {
 		return nil
 	}
-	now := c.clock()
 	c.ensureOverview(scope)
-	c.overview.progress.Set(1, now, c.animations.Curve(anim.Overview))
-	return c.enterOverview(now)
+	prepared := c.prepareOverview()
+	c.overview.progress.Set(1, c.clock(), c.animations.Curve(anim.Overview))
+	return errors.Join(prepared, c.enterOverview())
 }
 
-func (c *Compositor) enterOverview(now time.Duration) error {
-	return errors.Join(c.syncOverview(now), c.takeOverviewInput(), c.prepareFirstFrame(), c.scheduleAll())
+func (c *Compositor) enterOverview() error {
+	return errors.Join(c.takeOverviewInput(), c.scheduleAll())
 }
 
-func (c *Compositor) prepareFirstFrame() error {
+func (c *Compositor) prepareOverview() error {
+	errs := []error{c.syncOverview(c.clock())}
 	c.frameTime = c.aimedAny(c.clock())
-	var errs []error
 	for _, o := range c.outputs {
 		v, ok := c.overview.views[o]
 		if !ok || !c.outputLive(o) {
 			continue
 		}
-		errs = append(errs, c.drawOverviewSelection(&c.overview.scratch, o, v, 1, 1))
-		if !c.overview.progress.Done(c.frameTime) {
-			continue
-		}
-		for _, t := range v.spaces {
-			if t.id != v.workspace || t.target != nil || t.rect.Empty() {
-				continue
-			}
-			if err := c.refreshThumb(o, v, t); err != nil {
-				errs = append(errs, fmt.Errorf("the first thumbnail of workspace %d: %w", t.id, err))
-			}
-		}
+		c.prepareOverviewBackdrop(o)
+		errs = append(errs, c.drawOverviewSelection(&c.overview.scratch, o, v, 1, 1), c.prepareActiveThumb(o, v))
 	}
 	return errors.Join(errs...)
+}
+
+func (c *Compositor) prepareOverviewBackdrop(o *output.Output) {
+	if !c.overviewStyle.Blur {
+		return
+	}
+	f := &c.overview.scratch
+	f.reset()
+	bounds := image.Rectangle{Max: o.PixelSize()}
+	f.FillRect(bounds, Background)
+	c.drawLayers(f, o, belowWindows, nil)
+	f.background = len(f.ops)
+	f.sharedBlur = true
+	c.drawOverviewBackdrop(f, o, 1)
+	c.resolveBlurs(o, f, 0, nil)
+}
+
+func (c *Compositor) prepareActiveThumb(o *output.Output, v *overviewView) error {
+	for _, t := range v.spaces {
+		if t.id != v.workspace || t.target != nil && !t.dirty || t.rect.Empty() {
+			continue
+		}
+		if err := c.refreshThumb(o, v, t); err != nil {
+			return fmt.Errorf("the first thumbnail of workspace %d: %w", t.id, err)
+		}
+	}
+	return nil
 }
 
 func (c *Compositor) ensureOverview(scope wm.OverviewScope) {
@@ -294,16 +311,17 @@ func (c *Compositor) driveOverview(b binds.GestureBind, at time.Duration) (drive
 	if !c.canOpenOverview() {
 		return nil, nil
 	}
-	now := c.clock()
 	d := &overviewDrive{c: c, sign: 1, wasOpen: c.overviewHolds()}
 	if b.Direction == binds.SwipeVertical {
 		d.sign = -1
 	}
 	c.ensureOverview(b.Scope)
 	d.ov = c.overview
+	prepared := c.prepareOverview()
+	now := c.clock()
 	d.ov.progress.Grab(now)
 	d.ov.progress.Track(d.ov.progress.At(now), at)
-	return d, c.enterOverview(now)
+	return d, errors.Join(prepared, c.enterOverview())
 }
 
 func (d *overviewDrive) live() bool {

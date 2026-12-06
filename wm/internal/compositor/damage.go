@@ -827,9 +827,13 @@ func (sc *scene) draws(t render.Texture) bool {
 }
 
 func (sc *scene) begin() *frame {
-	sc.cur.ops, sc.cur.cursorFrom, sc.cur.background, sc.cur.sharedBlur, sc.cur.debugOps = sc.cur.ops[:0], 0, -1, false, 0
-	sc.cur.blurs, sc.cur.below, sc.cur.rims = sc.cur.blurs[:0], sc.cur.below[:0], sc.cur.rims[:0]
+	sc.cur.reset()
 	return &sc.cur
+}
+
+func (f *frame) reset() {
+	f.ops, f.cursorFrom, f.background, f.sharedBlur, f.debugOps = f.ops[:0], 0, -1, false, 0
+	f.blurs, f.below, f.rims = f.blurs[:0], f.below[:0], f.rims[:0]
 }
 
 func (sc *scene) invalidate() {
