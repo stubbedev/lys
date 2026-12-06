@@ -2038,7 +2038,7 @@ func (o *Output) commitPresent(s *scanout) error {
 		o.late, o.lateFence = s, fence
 		return nil
 	}
-	if o.kms == kmsFlip && !o.tearFrame && o.cursor != nil && o.cursor.visible {
+	if o.kms == kmsFlip && !o.tearFrame && o.cursor != nil && o.cursor.visible && !o.b.movesCursorsAsync() {
 		if wait := o.planesWait(); wait > 0 {
 			o.late, o.lateFence, o.inflight = s, fence, latched
 			return o.commitLatch.Arm(wait)
@@ -2232,7 +2232,7 @@ func (o *Output) Scanout(key backend.ScanoutKey, d gpu.DMABUF, at backend.Placem
 	o.sentOverlay()
 	cf.shown++
 	o.primaryAt = at
-	if o.cursor != nil && !torn {
+	if o.cursor != nil && o.flightCursor && !torn {
 		o.cursor.sent()
 	}
 	o.lit, o.inflight, o.queued, o.torn, o.extraFlips = true, kernelFlip, s, torn, len(o.tiles)
@@ -2361,7 +2361,7 @@ func (o *Output) submit(s *scanout, fence backend.Fence, flags uint32) error {
 		return err
 	}
 	o.primaryAt = o.primaryNext
-	if o.cursor != nil {
+	if o.cursor != nil && o.flightCursor {
 		o.cursor.sent()
 	}
 	o.contentDirty, o.vrrSent = false, o.vrr
@@ -2405,7 +2405,7 @@ func (o *Output) frame(s *scanout, fence backend.Fence) {
 	}
 	o.addOverlay()
 	o.flightCursor = false
-	if c := o.cursor; c != nil && (c.dirty || o.kms != kmsFlip) {
+	if c := o.cursor; c != nil && (c.dirty && !o.movesCursorAfterFrame() || o.kms != kmsFlip) {
 		c.add()
 		o.flightCursor = true
 	}

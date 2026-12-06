@@ -16,16 +16,26 @@ func (o *Output) LegacyCursorMoves() uint64 {
 	return o.legacyMoves
 }
 
+func (b *Backend) movesCursorsAsync() bool {
+	return b.legacyCursorOff == nil && slices.Contains(asyncCursorDrivers, b.driver)
+}
+
+func (c *cursor) onlyMoves() bool {
+	want, was := c.wanted(), c.onPlane
+	return c.dirty && c.refused == nil && want.shown && was.shown && want.fb == was.fb && want.hotspot == was.hotspot && want.at != was.at
+}
+
+func (o *Output) movesCursorAfterFrame() bool {
+	c := o.cursor
+	return o.b.movesCursorsAsync() && c != nil && c.onlyMoves() && o.kms == kmsFlip && !o.tearFrame && !o.vrr
+}
+
 func (o *Output) legacyCursorMoves() bool {
 	b, c := o.b, o.cursor
-	if b.legacyCursorOff != nil || !slices.Contains(asyncCursorDrivers, b.driver) || c == nil || !c.dirty || c.refused != nil {
+	if !b.movesCursorsAsync() || c == nil || !c.onlyMoves() {
 		return false
 	}
-	if o.inflight != kernelFlip || o.flightCursor || o.torn || o.kms != kmsFlip || !o.lit || o.power != powerOn || b.paused || o.vrrSent {
-		return false
-	}
-	want, was := c.wanted(), c.onPlane
-	return want.shown && was.shown && want.fb == was.fb && want.hotspot == was.hotspot && want.at != was.at
+	return o.inflight == kernelFlip && !o.flightCursor && !o.torn && o.kms == kmsFlip && o.lit && o.power == powerOn && !b.paused && !o.vrrSent
 }
 
 func (o *Output) moveCursorAsync() (bool, error) {
