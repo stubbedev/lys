@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/layersurface"
+	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -101,6 +102,10 @@ func newLayerRefitHarness(t *testing.T, cfg LayerConfig, bodyH int) *layerRefitH
 	root.Append(lift, false)
 	h := 40 + bodyH
 	ph := newPaintHarness(root, 200, h)
+	if layerMotion(cfg) != surfx.KindStill {
+		ph.wnd.morph = widget.NewMorph(ph.wnd.router.Root)
+		ph.wnd.router.Root = ph.wnd.morph
+	}
 	ls := socketLayer(t, 200, uint32(h))
 	ph.wnd.layer = &LayerWindow{
 		app: &Application{sess: &wlsession.Session{}},
@@ -221,5 +226,34 @@ func TestALayerAtRestShrinksItsGutter(t *testing.T) {
 	h.frame()
 	if h.wnd.layer.gutter >= was {
 		t.Errorf("at rest the collapse kept the gutter %d, want it shrunk below %d", h.wnd.layer.gutter, was)
+	}
+}
+
+// A stack growing and shrinking by whole notifications moves its paint
+// gutter on each refit: that frame lays the content out at the size it
+// asked for, so the frame after the configure finds the content where
+// it was and paints only the band the content itself changed, showing
+// what a whole repaint would.
+func TestAMovedGutterPaintsTheBandAfterConfigure(t *testing.T) {
+	h := newLayerRefitHarness(t, LayerConfig{}, 400)
+	h.warm(nil, 4)
+	h.configure()
+	h.warm(nil, 2)
+	for _, bodyH := range []int{500, 400, 600} {
+		was := h.wnd.layer.gutter
+		h.body.SetContentSize(200, bodyH)
+		h.frame()
+		if h.wnd.layer.gutter == was {
+			t.Fatalf("body %d: the gutter stayed %d, want it moved", bodyH, was)
+		}
+		h.configure()
+		painted, _ := h.frame()
+		h.wholePaint(t, "after the configure")
+		bw, bh := h.wnd.layoutSize()
+		h.wnd.damage.Full(render.Rect{W: bw, H: bh})
+		whole, _ := h.frame()
+		if 2*painted > whole {
+			t.Errorf("body %d: the frame after the configure painted %d px, want at most half the %d of a whole repaint", bodyH, painted, whole)
+		}
 	}
 }

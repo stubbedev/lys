@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+
+	"github.com/stubbedev/lys/ui/anim"
 )
 
 // resizeTree is a flat column holding a fixed 40x20 box at its top left,
@@ -104,5 +106,61 @@ func TestAClampResizedInPlaceMovesItsChildByWholeDevicePixels(t *testing.T) {
 		if len(moves) != 1 || moves[0].DX%2 != 0 || moves[0].DY != 0 {
 			t.Errorf("at %d the clamp moved its child by %v, want one move by whole device pixels", w, moves)
 		}
+	}
+}
+
+// morphResizeTree is resizeTree's column inside a Morph at reveal and
+// visual, the morph arranged at 300x200 and drained.
+func morphResizeTree(t *testing.T, reveal float64, visual anim.Visual) *Morph {
+	t.Helper()
+	content := NewBox(Column, 0, 0)
+	content.AppendAligned(newStub(40, 20), false, AlignStart)
+	m := NewMorph(content)
+	m.SetReveal(reveal, visual)
+	arrangeTree(t, m, 300, 200)
+	CollectDamage(m)
+	return m
+}
+
+// A surface's morph at rest paints only its content, so resized in
+// place it owes the bands its edges crossed, as the content does, not
+// its whole surface.
+func TestAMorphAtRestResizedInPlaceOwesTheBandsItsEdgesCrossed(t *testing.T) {
+	for _, visual := range []anim.Visual{anim.VisualGrow, anim.VisualFade} {
+		m := morphResizeTree(t, 1, visual)
+		m.Arrange(render.Rect{W: 260, H: 230})
+		rects, _ := CollectDamage(m)
+		right, bottom := render.Rect{X: 260, W: 40, H: 230}, render.Rect{Y: 200, W: 300, H: 30}
+		for _, r := range rects {
+			if !holds(right, r) && !holds(bottom, r) {
+				t.Errorf("visual %v: the resize owes %v, outside the bands %v and %v", visual, r, right, bottom)
+			}
+		}
+		if !covered(rects, render.Rect{X: 260, W: 40, H: 200}) || !covered(rects, render.Rect{Y: 200, W: 260, H: 30}) {
+			t.Errorf("visual %v: the resize owes %v, short of the bands its edges crossed", visual, rects)
+		}
+	}
+}
+
+// A morph mid-motion scales its content about a point of its bounds, and
+// one with a plate paints that plate for its content: resized, either
+// repaints everything it covers.
+func TestAMorphThatDrawsMoreThanItsContentResizedOwesItsWholeInk(t *testing.T) {
+	for _, c := range []struct {
+		reveal float64
+		visual anim.Visual
+	}{{0.5, anim.VisualGrow}, {1.05, anim.VisualGrow}, {0.5, anim.VisualLift}} {
+		m := morphResizeTree(t, c.reveal, c.visual)
+		m.Arrange(render.Rect{W: 300, H: 230})
+		if rects, _ := CollectDamage(m); !covered(rects, render.Rect{W: 300, H: 230}) {
+			t.Errorf("reveal %v visual %v: the resize owes %v, want the whole morph", c.reveal, c.visual, rects)
+		}
+	}
+	m := morphResizeTree(t, 1, anim.VisualGrow)
+	m.SetPlate(0, func(cv *render.Canvas, r render.Rect) { cv.FillRect(r, 0xff000000) })
+	CollectDamage(m)
+	m.Arrange(render.Rect{W: 300, H: 230})
+	if rects, _ := CollectDamage(m); !covered(rects, render.Rect{W: 300, H: 230}) {
+		t.Errorf("plated: the resize owes %v, want the whole morph", rects)
 	}
 }

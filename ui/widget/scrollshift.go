@@ -451,8 +451,11 @@ func flatPaint(n *node, w Widget) bool {
 // outside the kit that paints only its children; and edge, how far left
 // of that edge it paints what follows the edge (a scroll's bars).
 func anchoredWidth(w Widget) (edge int, ok bool) {
-	if s, ok := w.(*Sheet); ok {
-		return 0, !s.showing()
+	switch v := w.(type) {
+	case *Sheet:
+		return 0, !v.showing()
+	case *Morph:
+		return 0, v.paintsOnlyChild()
 	}
 	b, ok := w.(inkBounder)
 	if !ok {
@@ -575,7 +578,7 @@ func (s *Sheet) clearOver(_ *DamageCollector, self Widget, _ render.Rect) bool {
 }
 
 func (m *Morph) clearOver(c *DamageCollector, _ Widget, area render.Rect) bool {
-	if m.reveal < 1 {
+	if !m.atRest() {
 		return false
 	}
 	var ok bool
@@ -678,6 +681,9 @@ func (n *node) ownInkBounded(w Widget) bool {
 func (n *node) resizeBands(r render.Rect) ([2]render.Rect, bool) {
 	b := n.bounds
 	edge, anchored := anchoredWidth(n.self)
+	if m, ok := n.self.(*Morph); ok && !m.paintsOnlyChild() {
+		return [2]render.Rect{}, false
+	}
 	if n.self == nil || r.X != b.X || r.Y != b.Y || r.W != b.W && !anchored || !flatPaint(n, n.self) {
 		return [2]render.Rect{}, false
 	}

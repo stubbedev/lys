@@ -165,6 +165,17 @@ func (l *LayerWindow) refit(root widget.Widget, morph *widget.Morph, animating b
 	return refitNone
 }
 
+func (l *LayerWindow) layoutRect(buf render.Rect) render.Rect {
+	c := l.ls.Config()
+	if l.fit.w && c.Width != 0 {
+		buf.W = int(c.Width)
+	}
+	if l.fit.h && c.Height != 0 {
+		buf.H = int(c.Height)
+	}
+	return buf
+}
+
 // contentFit resolves the requested size against the content as
 // fittedSize does, then grows it by the content's paint gutter, which
 // it reports too.

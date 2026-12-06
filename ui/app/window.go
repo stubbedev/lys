@@ -1137,9 +1137,13 @@ func (w *hostWindow) draw() bool {
 	// nothing); Arrange invalidates the old rect of anything that moved,
 	// so the drain below sees moves from this frame too. All tree
 	// coordinates are logical pixels.
+	layout := render.Rect{W: bw, H: bh}
+	if w.layer != nil {
+		layout = w.layer.layoutRect(layout)
+	}
 	w.hostRoot()
 	w.noteScale()
-	widget.ArrangeOwn(w.router.Root, render.Rect{X: 0, Y: 0, W: bw, H: bh})
+	widget.ArrangeOwn(w.router.Root, layout)
 	// Arranging a new subtree parents it, and a widget first measured
 	// without ancestors resolved no scoped stylesheet: settle the layout
 	// before painting rather than showing a frame of constructor styles.
@@ -1147,11 +1151,11 @@ func (w *hostWindow) draw() bool {
 	// widget it is called on: what stays pending then is a subtree that
 	// arranging restyled, not the root's own unmeasured cache.
 	for range maxLayoutPasses {
-		widget.SizeWithin(w.router.Root, widget.Size{W: bw, H: bh})
+		widget.SizeWithin(w.router.Root, widget.Size{W: layout.W, H: layout.H})
 		if !widget.LayoutPending(w.router.Root) {
 			break
 		}
-		widget.ArrangeOwn(w.router.Root, render.Rect{X: 0, Y: 0, W: bw, H: bh})
+		widget.ArrangeOwn(w.router.Root, layout)
 	}
 	if report := widget.MeasureMissReport(); report != "" {
 		debug.Log("measure", "%dx%d layout missed the measure cache: %s", bw, bh, report)

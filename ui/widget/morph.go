@@ -190,6 +190,12 @@ func (m *Morph) shownContent() render.Rect {
 	return m.content()
 }
 
+func (m *Morph) atRest() bool {
+	return m.reveal == 1 || m.visual == anim.VisualFade && m.reveal >= 1
+}
+
+func (m *Morph) paintsOnlyChild() bool { return m.plate == nil && m.atRest() }
+
 // paintAtRest paints the backing and the child, unanimated.
 func (m *Morph) paintAtRest(cv *render.Canvas) {
 	if m.plate != nil {
@@ -243,7 +249,7 @@ func (m *Morph) Paint(cv *render.Canvas) {
 	switch {
 	case r <= 0 || m.child == nil:
 		return
-	case m.visual == anim.VisualFade && r >= 1, m.visual != anim.VisualFade && r == 1:
+	case m.atRest():
 		m.paintAtRest(cv)
 		return
 	case m.visual == anim.VisualFade:
