@@ -181,7 +181,10 @@ func (t *popupTimer) remaining(now time.Time) time.Duration {
 type Service struct {
 	mu   sync.Mutex
 	next uint32
-	dnd  dndFile
+	// stamped is the newest Key Stamp handed out: every notification is
+	// stamped after it.
+	stamped int64
+	dnd     dndFile
 	// recent is the newest part of the history, oldest first by Key:
 	// at most memory notifications, the rest only in the store.
 	recent []*Notification
@@ -465,7 +468,7 @@ func (s *Service) NotifyHints(appName string, replacesID uint32, appIcon, summar
 		Body:             body,
 		Actions:          withPurposes(ParseActions(actions), h.purposes),
 		ExpireMS:         expireTimeout,
-		Added:            s.clock.Now(),
+		Added:            s.stampLocked(),
 		Urgency:          h.urgency,
 		ImagePath:        h.imagePath,
 		DesktopEntry:     h.desktopEntry,
@@ -513,6 +516,19 @@ func (s *Service) NotifyHints(appName string, replacesID uint32, appIcon, summar
 	})
 	s.notify(Event{Kind: EventAdd, Notif: n, Replaced: reused})
 	return n.ID
+}
+
+// stampLocked is the arrival time of a new notification: now, or a
+// millisecond past the newest stamp when now is not past it, so that
+// every notification's Key differs from every other's, a replacement's
+// from the one it replaces included. The caller holds mu.
+func (s *Service) stampLocked() time.Time {
+	now := s.clock.Now()
+	if behind := s.stamped + 1 - now.UnixMilli(); behind > 0 {
+		now = now.Add(time.Duration(behind) * time.Millisecond)
+	}
+	s.stamped = now.UnixMilli()
+	return now
 }
 
 // storedOwner is the app owning id in the store, for a replaces_id past
@@ -997,6 +1013,9 @@ func (s *Service) AttachStore(st *Store) error {
 	s.store = st
 	s.total = total
 	s.next = max(s.next, maxID)
+	if len(newest) > 0 {
+		s.stamped = max(s.stamped, newest[0].Key().Stamp)
+	}
 	s.recent = make([]*Notification, 0, len(newest))
 	for _, n := range slices.Backward(newest) {
 		s.recent = append(s.recent, n)

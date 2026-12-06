@@ -679,6 +679,56 @@ func TestNotificationDropdownPagesTheHistory(t *testing.T) {
 	})
 }
 
+// A reread of a history mostly past the in-memory window, read again
+// from the store as new values, builds no item: an item matches its
+// notification by Key, not by the value a read returned. A replacement
+// of an entry only on disk builds that one item, showing its new text.
+func TestNotificationCentreRereadsStoredEntriesWithoutBuilding(t *testing.T) {
+	svc := newNotifTestService(t)
+	notifytest.AttachStore(t, svc)
+	memory, err := notifypolicy.NewMemoryLimit(notifypolicy.MinHistoryMemory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetHistoryLimits(memory, notifypolicy.DefaultStoredLimit())
+	const apps, sent = 10, 30
+	ids := make([]uint32, sent)
+	for i := range sent {
+		ids[i] = svc.Notify("app"+strconv.Itoa(i%apps), 0, "", "n"+strconv.Itoa(i), "", nil, 0)
+	}
+	ctx := newTestContext(t, config.Defaults())
+	ctx.Notifications = svc
+	v := openView(t, ctx, notificationDropdown).(*notificationView)
+	items := func() map[*notifItem]bool { return onLoopOf(ctx, func() map[*notifItem]bool { return shownItems(v) }) }
+	reread := func() {
+		t.Helper()
+		doOnLoopOf(ctx, v.rebuild)
+		waitHeadless(t, "the reread shown", func() bool { return !v.loading })
+	}
+	before := items()
+	if len(before) != sent {
+		t.Fatalf("the centre shows %d items, want all %d", len(before), sent)
+	}
+	reread()
+	if got := builtItems(before, items()); got != 0 {
+		t.Errorf("a reread built %d items, want 0", got)
+	}
+
+	stored := ids[0]
+	svc.Notify("app0", stored, "", "replaced", "", nil, 0)
+	waitHeadless(t, "the replacement shown", func() bool {
+		for it := range shownItems(v) {
+			if it.n.ID == stored {
+				return itemText(it.main, "title") == "replaced"
+			}
+		}
+		return false
+	})
+	if got := builtItems(before, items()); got != 1 {
+		t.Errorf("a replacement of a stored entry built %d items, want 1", got)
+	}
+}
+
 // Both clears leave the loop free and the dropdown follows them at once,
 // however long the bus takes; each app still gets its closed signal, and
 // the other group's do not go out.

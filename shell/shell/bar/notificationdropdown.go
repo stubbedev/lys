@@ -406,7 +406,8 @@ func newNotifGroup(v *notificationView, data notifyui.Group) *notifGroup {
 }
 
 // update refreshes the group icon (always the mapped one of the newest)
-// and reconciles the items.
+// and reconciles the items by Key: an item still showing its very
+// notification stays, read again from the store or not.
 func (g *notifGroup) update(notifs []*notifications.Notification) {
 	g.icon.SetThemeName(notifyui.ResolveIcon(config.IconSourceMapped, notifs[0]).Name)
 	g.notifs = notifs
@@ -418,13 +419,13 @@ func (g *notifGroup) update(notifs []*notifications.Notification) {
 	}
 	visible := notifs[:min(len(notifs), limit)]
 	g.overflow = len(notifs) - len(visible)
-	shown := make(map[*notifications.Notification]*notifItem, len(g.items))
+	shown := make(map[notifications.Key]*notifItem, len(g.items))
 	for _, it := range g.items {
-		shown[it.n] = it
+		shown[it.n.Key()] = it
 	}
 	items := make([]*notifItem, len(visible))
 	for i, n := range visible {
-		it, ok := shown[n]
+		it, ok := shown[n.Key()]
 		if !ok {
 			it = newNotifItem(g.view, n)
 		}

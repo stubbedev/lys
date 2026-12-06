@@ -995,3 +995,75 @@ func TestShutdownLandsTheWritesAndClosesTheStore(t *testing.T) {
 		t.Errorf("a service without a store: %v", err)
 	}
 }
+
+// Every notification's Key names it alone: a burst within one instant,
+// a replacement in the same instant as the one it replaces (in memory
+// or only on disk), and a notification after a restore of entries
+// stamped ahead of the clock each take a stamp past the newest one. A
+// notification arriving after the newest stamp keeps the clock's time.
+func TestEveryNotificationHasItsOwnKey(t *testing.T) {
+	st, path := openTestStore(t)
+	svc := newStoredService(t, st)
+	memory, _ := notifypolicy.NewMemoryLimit(notifypolicy.MinHistoryMemory)
+	svc.SetHistoryLimits(memory, notifypolicy.DefaultStoredLimit())
+	now := testClock(svc).Now()
+	first := svc.Notify("mail", 0, "", "first", "", nil, 0)
+	for i := range notifypolicy.MinHistoryMemory {
+		svc.Notify("chat", 0, "", "burst "+strconv.Itoa(i), "", nil, 0)
+	}
+	replaced := svc.Notify("mail", first, "", "first again", "", nil, 0)
+	settle(svc)
+	if replaced != first {
+		t.Fatalf("the replacement took id %d, want %d", replaced, first)
+	}
+	history, err := svc.Page(nil, MaxPage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := map[Key]bool{}
+	for i, n := range history {
+		if keys[n.Key()] {
+			t.Errorf("%q has the key %v of another notification", n.Summary, n.Key())
+		}
+		keys[n.Key()] = true
+		if i > 0 && history[i-1].Key().Stamp <= n.Key().Stamp {
+			t.Errorf("%q is stamped %d, not before the newer %q's %d", n.Summary, n.Key().Stamp, history[i-1].Summary, history[i-1].Key().Stamp)
+		}
+	}
+	if len(history) != notifypolicy.MinHistoryMemory+1 {
+		t.Errorf("the history holds %d, want %d", len(history), notifypolicy.MinHistoryMemory+1)
+	}
+	if got := history[0]; got.Summary != "first again" || got.Key().Stamp != now.UnixMilli()+notifypolicy.MinHistoryMemory+1 {
+		t.Errorf("the newest is %q stamped %d, want the replacement stamped %d", got.Summary, got.Key().Stamp, now.UnixMilli()+notifypolicy.MinHistoryMemory+1)
+	}
+	newest := history[0].Key().Stamp
+
+	again, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = again.Close() })
+	restored := newService(t)
+	restored.UseClock(fakeclock.New())
+	if err := restored.AttachStore(again); err != nil {
+		t.Fatal(err)
+	}
+	id := restored.Notify("mail", 0, "", "after the restore", "", nil, 0)
+	if n := findIn(restored, id); n == nil || n.Key().Stamp != newest+1 {
+		t.Errorf("a notification after a restore of newer stamps is %+v, want it stamped %d", n, newest+1)
+	}
+
+	advance(svc, time.Hour)
+	later := testClock(svc).Now()
+	id = svc.Notify("mail", 0, "", "an hour on", "", nil, 0)
+	if n := findIn(svc, id); n == nil || !n.Added.Equal(later) {
+		t.Errorf("a notification past the newest stamp is %+v, want it added at %v", n, later)
+	}
+}
+
+// findIn is s's notification id, from the history or the popups.
+func findIn(s *Service, id uint32) *Notification {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.findLocked(id)
+}

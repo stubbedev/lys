@@ -9,7 +9,10 @@ import (
 const MaxPage = 500
 
 // Key orders the history, the store's (timestamp, id) index: arrival in
-// Unix milliseconds, then id, which breaks ties within a millisecond.
+// Unix milliseconds, then id. The service stamps every notification
+// after the one before, so a Key names one notification: a replacement,
+// which keeps its id, takes a new one, and a notification read again
+// from the store keeps its own.
 type Key struct {
 	Stamp int64
 	ID    uint32
