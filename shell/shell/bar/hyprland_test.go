@@ -409,7 +409,7 @@ func TestHyprlandActiveOnOtherMonitor(t *testing.T) {
 func TestHyprlandUrgencyFromEvents(t *testing.T) {
 	_, m := newTestHypr(t, nil)
 	handleNow(t, m, hyprland.Event{Kind: hyprland.EventUrgent, Address: "bb"})
-	if m.blinkStop == nil || !m.blinkOn {
+	if m.blink.stop == nil || !m.blink.on {
 		t.Fatal("urgent window did not start the blink")
 	}
 	if !slices.Contains(m.models[1].Classes, "urgent") {
@@ -421,13 +421,13 @@ func TestHyprlandUrgencyFromEvents(t *testing.T) {
 		t.Fatal("focusing an unrelated window cleared urgency")
 	}
 	handleNow(t, m, hyprland.Event{Kind: hyprland.EventActiveWindowV2, Address: "bb"})
-	if len(m.urgent) != 0 || m.blinkStop != nil || slices.Contains(m.models[1].Classes, "urgent") {
+	if len(m.urgent) != 0 || m.blink.stop != nil || slices.Contains(m.models[1].Classes, "urgent") {
 		t.Error("focusing the urgent window left the pulse running")
 	}
 	// Switching to the urgent window's workspace clears it too.
 	handleNow(t, m, hyprland.Event{Kind: hyprland.EventUrgent, Address: "aa"})
 	handleNow(t, m, hyprland.Event{Kind: hyprland.EventWorkspaceV2, ID: 1, Name: "1"})
-	if len(m.urgent) != 0 || m.blinkStop != nil {
+	if len(m.urgent) != 0 || m.blink.stop != nil {
 		t.Error("activating the workspace kept its urgency")
 	}
 }
@@ -445,11 +445,14 @@ func TestHyprlandPerIconUrgency(t *testing.T) {
 	if len(one.AppIcons) != 2 || one.AppIcons[0].Urgent || !one.AppIcons[1].Urgent {
 		t.Errorf("icons = %+v, want firefox's icon urgent", one.AppIcons)
 	}
-	// The blink's off phase clears the icon.
-	m.blinkOn = false
-	m.render()
-	if m.models[1].AppIcons[1].Urgent {
-		t.Error("off phase kept the icon urgent")
+	// The pulse's off phase unmarks the icon and builds no button.
+	icon := treetest.WithClass(m.strip.Segments().Segment(1), "workspace-icon")[1]
+	if !widget.HasClass(icon, "urgent") {
+		t.Fatal("the urgent window's icon starts unmarked with the pulse on")
+	}
+	m.blink.tick()
+	if widget.HasClass(icon, "urgent") || !m.models[1].AppIcons[1].Urgent {
+		t.Error("the off phase kept the icon marked, or dropped the model's urgency")
 	}
 }
 
@@ -458,7 +461,7 @@ func TestHyprlandStaleUrgencyPrunedOnClientChange(t *testing.T) {
 	handleNow(t, m, hyprland.Event{Kind: hyprland.EventUrgent, Address: "bb"})
 	f.set("j/clients", `[{"address":"0xaa","class":"kitty","title":"t","workspace":{"id":1,"name":"1"}}]`)
 	handleNow(t, m, hyprland.Event{Kind: hyprland.EventCloseWindow, Address: "bb"})
-	if len(m.urgent) != 0 || m.blinkStop != nil {
+	if len(m.urgent) != 0 || m.blink.stop != nil {
 		t.Error("closed urgent window still tracked")
 	}
 }
@@ -734,12 +737,12 @@ func TestHyprlandUrgentThenActiveInOneBatchEndsUnblinked(t *testing.T) {
 	}
 	m.pending = []hyprland.Event{{Kind: hyprland.EventUrgent, Address: "bb"}, {Kind: hyprland.EventActiveWindowV2, Address: "bb"}}
 	m.apply(s)
-	if len(m.urgent) != 0 || m.blinkStop != nil || m.blinkOn || slices.Contains(m.models[1].Classes, "urgent") {
-		t.Errorf("urgent then focused in one batch left urgency %v, blink %v, classes %v", m.urgent, m.blinkOn, m.models[1].Classes)
+	if len(m.urgent) != 0 || m.blink.stop != nil || slices.Contains(m.models[1].Classes, "urgent") {
+		t.Errorf("urgent then focused in one batch left urgency %v, pulse running %v, classes %v", m.urgent, m.blink.stop != nil, m.models[1].Classes)
 	}
 	m.pending = []hyprland.Event{{Kind: hyprland.EventUrgent, Address: "bb"}}
 	m.apply(s)
-	if !m.blinkOn || !slices.Contains(m.models[1].Classes, "urgent") {
+	if m.blink.stop == nil || !m.blink.on || !slices.Contains(m.models[1].Classes, "urgent") {
 		t.Errorf("an urgent window alone did not pulse: classes %v", m.models[1].Classes)
 	}
 }

@@ -105,6 +105,19 @@ func (h *pollHub) resumed() {
 
 func (h *pollHub) waitWork() { h.work.Wait() }
 
+// watch has m told, through refreshStale off the loop, of every time the
+// session goes idle or locked or comes back, until the returned func.
+func (h *pollHub) watch(m pollMember) (unwatch func()) {
+	h.mu.Lock()
+	h.members[m] = struct{}{}
+	h.mu.Unlock()
+	return func() {
+		h.mu.Lock()
+		delete(h.members, m)
+		h.mu.Unlock()
+	}
+}
+
 // pollSource starts what fires a sampler until ctx ends, on goroutines
 // spawn starts, each returning once ctx has ended; pace is what an
 // interval of the sampler's lasts now.

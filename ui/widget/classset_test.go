@@ -57,3 +57,23 @@ func TestClassListsKeepTheirOrderAcrossChanges(t *testing.T) {
 		t.Errorf("SetClasses() left %v", w.Classes())
 	}
 }
+
+// Toggling a class off and on again, as a pulse does twice a second,
+// allocates nothing once both lists exist: removing copied the list
+// first (#779).
+func TestTogglingAClassAllocatesNothing(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	w := NewSpacer(0, 0)
+	w.AddClass("segment", "urgent", "occupied")
+	toggle := func() {
+		w.SetClass("urgent", false)
+		w.SetClass("urgent", true)
+	}
+	toggle()
+	if allocs := testing.AllocsPerRun(100, toggle); allocs != 0 {
+		t.Errorf("toggling a class allocates %v times, want none", allocs)
+	}
+	if got := w.Classes(); !slices.Equal(got, []string{"segment", "occupied", "urgent"}) {
+		t.Errorf("classes after the toggles %v, want segment occupied urgent", got)
+	}
+}

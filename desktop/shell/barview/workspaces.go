@@ -59,7 +59,7 @@ type WorkspaceAppIcon struct {
 }
 
 // WorkspaceButton is what one workspace's button shows. Urgent is the
-// workspace's urgency while the blink is on.
+// workspace's urgency; the strip pulses it (WorkspaceStrip.SetUrgentPhase).
 type WorkspaceButton struct {
 	Flavor   WorkspaceFlavor
 	WS       Workspace
@@ -309,17 +309,20 @@ func windowsOn(windows []WorkspaceWindow, workspace uint64) []WorkspaceWindow {
 	return out
 }
 
-func collectAppIcons(windows []WorkspaceWindow, dedupe bool, urgent map[uint64]bool) []WorkspaceAppIcon {
+// collectAppIcons is one icon per window, or per app with dedupe, in
+// window order; an icon is urgent when markUrgent and a window it stands
+// for is.
+func collectAppIcons(windows []WorkspaceWindow, dedupe, markUrgent bool) []WorkspaceAppIcon {
 	out := make([]WorkspaceAppIcon, 0, len(windows))
 	for _, w := range windows {
 		if dedupe {
 			if i := slices.IndexFunc(out, func(a WorkspaceAppIcon) bool { return a.Name == w.Icon }); i >= 0 {
 				out[i].WindowIDs = append(out[i].WindowIDs, w.ID)
-				out[i].Urgent = out[i].Urgent || urgent[w.ID]
+				out[i].Urgent = out[i].Urgent || markUrgent && w.Urgent
 				continue
 			}
 		}
-		out = append(out, WorkspaceAppIcon{Name: w.Icon, WindowIDs: []uint64{w.ID}, Urgent: urgent[w.ID]})
+		out = append(out, WorkspaceAppIcon{Name: w.Icon, WindowIDs: []uint64{w.ID}, Urgent: markUrgent && w.Urgent})
 	}
 	return out
 }
@@ -345,7 +348,7 @@ func AnyUrgentWorkspace(displayed []Workspace, windows []WorkspaceWindow) bool {
 // WorkspaceButtons is one button per workspace the config displays on
 // barMonitor's bar, in order. Tags arrive already selected and
 // ordered.
-func WorkspaceButtons(flavor WorkspaceFlavor, all []Workspace, windows []WorkspaceWindow, cfg config.CompositorWorkspacesConfig, barMonitor string, vertical, blinkOn bool) []WorkspaceButton {
+func WorkspaceButtons(flavor WorkspaceFlavor, all []Workspace, windows []WorkspaceWindow, cfg config.CompositorWorkspacesConfig, barMonitor string, vertical bool) []WorkspaceButton {
 	displayed := all
 	if flavor == FlavorWorkspaces {
 		displayed = collectDisplayed(all, workspaceFilter{
@@ -357,18 +360,9 @@ func WorkspaceButtons(flavor WorkspaceFlavor, all []Workspace, windows []Workspa
 	}
 	out := make([]WorkspaceButton, 0, len(displayed))
 	for _, ws := range displayed {
-		on := windowsOn(windows, ws.ID)
-		urgentWindows := map[uint64]bool{}
-		if blinkOn {
-			for _, w := range on {
-				if w.Urgent {
-					urgentWindows[w.ID] = true
-				}
-			}
-		}
-		m := WorkspaceButton{Flavor: flavor, WS: ws, Urgent: ws.Urgent && blinkOn}
+		m := WorkspaceButton{Flavor: flavor, WS: ws, Urgent: ws.Urgent}
 		if cfg.AppIconsShow {
-			m.AppIcons = collectAppIcons(on, cfg.AppIconsDedupe, urgentWindows)
+			m.AppIcons = collectAppIcons(windowsOn(windows, ws.ID), cfg.AppIconsDedupe, cfg.UrgentShow)
 		}
 		var style config.WorkspaceStyle
 		var styled bool

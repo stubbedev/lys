@@ -201,8 +201,6 @@ type hyprlandWorkspaces struct {
 	focusedMonitor string
 	rules          map[int]string
 	urgent         map[string]bool
-	blinkOn        bool
-	blinkStop      func()
 	reads          *offLoopRead[hyprSnapshot]
 	pending        []hyprland.Event
 	rulesDue       atomic.Bool
@@ -452,7 +450,7 @@ func (m *hyprlandWorkspaces) render() {
 	}
 	m.models = make([]barview.WorkspaceButton, 0, len(m.filtered))
 	for _, ws := range m.filtered {
-		isUrgent := m.blinkOn && m.cfg.UrgentShow && m.hasUrgentWindow(ws.id)
+		isUrgent := m.cfg.UrgentShow && m.hasUrgentWindow(ws.id)
 		var urgentAddrs map[string]bool
 		if isUrgent && perIcon {
 			urgentAddrs = m.urgent
@@ -529,31 +527,9 @@ func (m *hyprlandWorkspaces) pruneUrgent() {
 	}
 }
 
-func (m *hyprlandWorkspaces) startBlink() {
-	m.stopBlink()
-	m.blinkOn = true
-	if m.ctx.App == nil {
-		m.blinkStop = func() {}
-		return
-	}
-	m.blinkStop = m.ctx.App.Every(cwsBlinkInterval, func() {
-		m.blinkOn = !m.blinkOn
-		m.render()
-	})
-}
-
-func (m *hyprlandWorkspaces) stopBlink() {
-	if m.blinkStop != nil {
-		m.blinkStop()
-		m.blinkStop = nil
-	}
-	m.blinkOn = false
-}
-
-func (m *hyprlandWorkspaces) stopBlinkIfNoUrgent() {
-	if len(m.urgent) == 0 {
-		m.stopBlink()
-	}
+// syncBlink pulses the strip exactly while a window is urgent.
+func (m *hyprlandWorkspaces) syncBlink() {
+	m.blink.set(m.cfg.UrgentShow && len(m.urgent) > 0)
 }
 
 func (m *hyprlandWorkspaces) workspaceMonitor(id int) (string, bool) {
@@ -649,7 +625,7 @@ func (m *hyprlandWorkspaces) handle(ev hyprland.Event) hyprSync {
 			return hyprSyncNone
 		}
 		m.clearUrgentFor(ev.ID)
-		m.stopBlinkIfNoUrgent()
+		m.syncBlink()
 		delete(m.activeAny, m.activeID)
 		m.activeAny[ev.ID] = true
 		m.activeID = ev.ID
@@ -660,7 +636,7 @@ func (m *hyprlandWorkspaces) handle(ev hyprland.Event) hyprSync {
 			return hyprSyncNone
 		}
 		m.clearUrgentFor(ev.ID)
-		m.stopBlinkIfNoUrgent()
+		m.syncBlink()
 		m.activeID = ev.ID
 		return m.syncAfterActiveChange()
 	case hyprland.EventCreateWspcV2, hyprland.EventDestroyWspcV2, hyprland.EventMoveWorkspaceV2,
@@ -670,18 +646,15 @@ func (m *hyprlandWorkspaces) handle(ev hyprland.Event) hyprSync {
 		return hyprSyncRebuild
 	case hyprland.EventOpenWindow, hyprland.EventCloseWindow, hyprland.EventMoveWindow, hyprland.EventMoveWindowV2:
 		m.pruneUrgent()
-		m.stopBlinkIfNoUrgent()
+		m.syncBlink()
 		return hyprSyncRebuild
 	case hyprland.EventUrgent:
-		wasEmpty := len(m.urgent) == 0
 		m.urgent[ev.Address] = true
-		if wasEmpty {
-			m.startBlink()
-		}
+		m.syncBlink()
 		return hyprSyncRender
 	case hyprland.EventActiveWindowV2:
 		delete(m.urgent, ev.Address)
-		m.stopBlinkIfNoUrgent()
+		m.syncBlink()
 		return hyprSyncRender
 	}
 	return hyprSyncNone
@@ -733,8 +706,8 @@ func (m *hyprlandWorkspaces) Root() widget.Widget { return m.strip.Segments() }
 
 func (m *hyprlandWorkspaces) ownsChrome() {}
 
-// Stop releases the blink timer.
-func (m *hyprlandWorkspaces) Stop() { m.stopBlink() }
+// Stop releases the pulse.
+func (m *hyprlandWorkspaces) Stop() { m.blink.close() }
 
 // workspaceWindows is what a workspace preview shows: the workspace's
 // mapped windows where Hyprland places them.

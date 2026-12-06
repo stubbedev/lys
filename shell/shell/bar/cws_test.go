@@ -9,10 +9,12 @@ import (
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/anim"
@@ -365,14 +367,14 @@ func TestCwsBlinkRunsOnlyWhileUrgent(t *testing.T) {
 	urgent.Urgent = true
 	f := newFakeCws([]barview.Workspace{urgent}, nil)
 	m := newTestCws(t, config.DefaultsWorkspaces().View(compositor.Niri), f)
-	if m.blinkStop == nil || !m.blinkOn {
+	if m.blink.stop == nil || !m.blink.on {
 		t.Fatal("urgent workspace: blink not started on")
 	}
 	if seg := m.strip.Segments().Segment(0); !widget.HasClass(seg, "urgent") || !widget.HasClass(seg, "occupied") {
 		t.Errorf("blink on: segment carries %v, want urgent and still occupied", seg.Classes())
 	}
-	m.blinkTick()
-	if m.blinkOn || widget.HasClass(m.strip.Segments().Segment(0), "urgent") {
+	m.blink.tick()
+	if m.blink.on || widget.HasClass(m.strip.Segments().Segment(0), "urgent") {
 		t.Error("tick did not toggle the pulse off")
 	}
 	// Urgency clears: the blink stops and stays off.
@@ -380,19 +382,19 @@ func TestCwsBlinkRunsOnlyWhileUrgent(t *testing.T) {
 	if err := readAndApply(m.read, m.apply); err != nil {
 		t.Fatal(err)
 	}
-	if m.blinkStop != nil || m.blinkOn {
+	if m.blink.stop != nil || widget.HasClass(m.strip.Segments().Segment(0), "urgent") {
 		t.Error("blink still running without urgency")
 	}
 	// An urgent window on a displayed workspace also starts it; one on
 	// a hidden workspace does not.
 	f.windows = []cwsWindow{{id: 7, workspace: 99, hasWorkspace: true, urgent: true}}
 	_ = readAndApply(m.read, m.apply)
-	if m.blinkStop != nil {
+	if m.blink.stop != nil {
 		t.Error("an urgent window on an undisplayed workspace started the blink")
 	}
 	f.windows[0].workspace = 1
 	_ = readAndApply(m.read, m.apply)
-	if m.blinkStop == nil {
+	if m.blink.stop == nil {
 		t.Error("an urgent window on a displayed workspace did not start the blink")
 	}
 }
@@ -412,7 +414,7 @@ func TestCwsUrgentPulseFadesTheSegment(t *testing.T) {
 	if has, _ := paintCwsBar(m, bar, size); has(0, occupied) {
 		t.Error("pulse on: the label paints at full strength")
 	}
-	m.blinkTick()
+	m.blink.tick()
 	if has, _ := paintCwsBar(m, bar, size); !has(0, occupied) {
 		t.Error("pulse off: the label is still faded")
 	}
@@ -464,7 +466,7 @@ func TestCwsKeepsContentThatStillShowsTheSame(t *testing.T) {
 	m := newTestCws(t, config.DefaultsWorkspaces().View(compositor.Sway), f)
 	first, second := segmentLabel(m, 0), segmentLabel(m, 1)
 	for range 3 {
-		m.blinkTick()
+		m.blink.tick()
 		if segmentLabel(m, 0) != first || segmentLabel(m, 1) != second {
 			t.Fatal("a blink rebuilt the labels")
 		}
@@ -500,11 +502,11 @@ func TestCwsAppIconUrgencyBlinksOnTheKeptIcon(t *testing.T) {
 	if !widget.HasClass(icon, "urgent") {
 		t.Fatal("the urgent window's icon starts unmarked with the blink on")
 	}
-	m.blinkTick()
+	m.blink.tick()
 	if icons()[0] != icon || widget.HasClass(icon, "urgent") {
 		t.Errorf("the blink off left %v, kept %v", icon.(interface{ Classes() []string }).Classes(), icons()[0] == icon)
 	}
-	m.blinkTick()
+	m.blink.tick()
 	if icons()[0] != icon || !widget.HasClass(icon, "urgent") {
 		t.Errorf("the blink on left %v, kept %v", icon.(interface{ Classes() []string }).Classes(), icons()[0] == icon)
 	}
@@ -551,12 +553,29 @@ func TestCwsSwitchMovesTheLabelColors(t *testing.T) {
 	}
 }
 
-func TestCwsBlinkAllocatesLittle(t *testing.T) {
+// A pulse of the urgent marks builds no button and allocates nothing,
+// on cws and on Hyprland: the blink rebuilt every workspace model twice a
+// second (57 allocations a tick, #779).
+func TestCwsBlinkAllocatesNothing(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
 	if !testhome.Alone(t) {
 		return
 	}
 	m := newTestCws(t, config.DefaultsWorkspaces().View(compositor.Sway), newFakeCws(cwsCostWorkspaces(), nil))
-	if got := testing.AllocsPerRun(100, m.blinkTick); got > 100 {
-		t.Fatalf("a blink allocates %.0f times, want at most 100", got)
+	models := &m.models[0]
+	if got := testing.AllocsPerRun(100, m.blink.tick); got != 0 {
+		t.Errorf("a cws pulse allocates %.0f times, want none", got)
+	}
+	if &m.models[0] != models {
+		t.Error("a cws pulse built the models again")
+	}
+	_, h := newTestHypr(t, nil)
+	handleNow(t, h, hyprland.Event{Kind: hyprland.EventUrgent, Address: "bb"})
+	hmodels := &h.models[0]
+	if got := testing.AllocsPerRun(100, h.blink.tick); got != 0 {
+		t.Errorf("a Hyprland pulse allocates %.0f times, want none", got)
+	}
+	if &h.models[0] != hmodels {
+		t.Error("a Hyprland pulse rendered the models again")
 	}
 }

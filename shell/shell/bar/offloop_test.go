@@ -476,19 +476,19 @@ func TestHeadlessHyprlandLoopRunsWhileAReadIsBlocked(t *testing.T) {
 
 func TestWorkspacesEndOfStreamLeavesTheBlinkToTheLoop(t *testing.T) {
 	stopped, closed := 0, 0
-	m := &cwsModule{
-		blinkStop: func() { stopped++ },
-		backend:   closedCounter{closed: &closed},
-	}
+	urgent := occupiedWS(1, 1, "DP-1")
+	urgent.Urgent = true
+	m := newTestCws(t, config.DefaultsWorkspaces().View(compositor.Niri), closedCounter{cwsBackend: newFakeCws([]barview.Workspace{urgent}, nil), closed: &closed})
+	m.blink.stop = func() { stopped++ }
 	m.closeIPC()
-	if stopped != 0 || m.blinkStop == nil {
+	if stopped != 0 || m.blink.stop == nil {
 		t.Errorf("the event stream's goroutine stopped the blink timer %d times", stopped)
 	}
 	if closed != 1 {
 		t.Errorf("closing the IPC closed the backend %d times, want once", closed)
 	}
 	m.Stop()
-	if stopped != 1 || m.blinkStop != nil {
+	if stopped != 1 || m.blink.stop != nil {
 		t.Errorf("Stop stopped the blink timer %d times, want 1", stopped)
 	}
 	if closed != 1 {
@@ -515,9 +515,9 @@ func TestHeadlessRetiringAGenerationStopsTheWorkspacesBlink(t *testing.T) {
 		t.Fatal(r.err)
 	}
 	m := r.module.(*cwsModule)
-	apptest.Until(t, a, "an urgent window starts the blink", func() bool { return m.blinkStop != nil })
+	apptest.Until(t, a, "an urgent window starts the blink", func() bool { return m.blink.stop != nil })
 	apptest.On(a, func() struct{} { ctx.gen.retire(); return struct{}{} })
-	if apptest.On(a, func() bool { return m.blinkStop != nil }) {
+	if apptest.On(a, func() bool { return m.blink.stop != nil }) {
 		t.Error("the blink timer outlived its generation")
 	}
 }

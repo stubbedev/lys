@@ -2,7 +2,6 @@ package barview
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/ui/widget"
@@ -22,6 +21,16 @@ func classesIn(w widget.Widget) []string {
 	return out
 }
 
+func countOf(classes []string, class string) int {
+	n := 0
+	for _, c := range classes {
+		if c == class {
+			n++
+		}
+	}
+	return n
+}
+
 func testStrip(t *testing.T, cfg *config.Config, c config.CompositorWorkspacesConfig) *WorkspaceStrip {
 	t.Helper()
 	return NewWorkspaceStrip(cfg, c, compositor.Niri, nil, treetest.Font(t), WorkspaceHandlers{})
@@ -38,12 +47,12 @@ func TestWorkspaceSegmentContent(t *testing.T) {
 	s.cfg.AppIconsShow = true
 	apps := WorkspaceButton{Label: "1", HasLabel: true, AppIcons: []WorkspaceAppIcon{{Name: "foot"}, {Name: "firefox", Urgent: true}}}
 	got := classesIn(s.segmentContent(apps, &segmentShown{}))
-	for _, class := range []string{"workspace-label", "workspace-divider", "workspace-icons", "urgent"} {
+	for _, class := range []string{"workspace-label", "workspace-divider", "workspace-icons"} {
 		if !slices.Contains(got, class) {
 			t.Errorf("app icons on: content classes %v miss %q", got, class)
 		}
 	}
-	if slices.Contains(got, "workspace-icon-empty") || strings.Count(strings.Join(got, " "), "workspace-icon ") != 2 {
+	if slices.Contains(got, "workspace-icon-empty") || countOf(got, "workspace-icon") != 2 {
 		t.Errorf("two apps: content classes %v, want their two icons and no empty one", got)
 	}
 	if got := classesIn(s.segmentContent(WorkspaceButton{Label: "1", HasLabel: true}, &segmentShown{})); !slices.Contains(got, "workspace-icon-empty") {
@@ -65,7 +74,7 @@ func TestAStripBindsOnlyTheHandlersItIsGiven(t *testing.T) {
 	c := cfg.Workspaces.View(compositor.Niri)
 	var selected []int
 	s := NewWorkspaceStrip(cfg, c, compositor.Unknown, nil, treetest.Font(t), WorkspaceHandlers{Select: func(i int) { selected = append(selected, i) }})
-	s.Set(WorkspaceButtons(FlavorWorkspaces, []Workspace{occupiedWS(1, 1, "DP-1"), occupiedWS(2, 2, "DP-1")}, nil, c, "", false, false))
+	s.Set(WorkspaceButtons(FlavorWorkspaces, []Workspace{occupiedWS(1, 1, "DP-1"), occupiedWS(2, 2, "DP-1")}, nil, c, "", false))
 	router, p := treetest.Pointer(s.Segments(), s.Segments().Segment(1), 500, 40)
 	router.Press(widget.BTNLeft, p, 0)
 	router.Release(widget.BTNLeft, p)

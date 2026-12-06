@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"sync"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
@@ -18,9 +17,6 @@ import (
 
 	"github.com/stubbedev/lys/shell/internal/appicons"
 )
-
-// cwsBlinkInterval is the urgent pulse half-period.
-const cwsBlinkInterval = 500 * time.Millisecond
 
 // cwsBackend is one compositor's side of the module: the snapshot,
 // the focus actions the click bindings map to, and the event stream.
@@ -56,6 +52,7 @@ type cwsView struct {
 	kind         compositor.Kind
 	flavor       barview.WorkspaceFlavor
 	strip        *barview.WorkspaceStrip
+	blink        *urgentBlink
 	actions      cwsActions
 	otherMonitor *config.ColorValue
 	preview      *windowPreview
@@ -74,10 +71,6 @@ type cwsModule struct {
 	windows    []cwsWindow
 	shown      []barview.WorkspaceWindow
 	models     []barview.WorkspaceButton
-
-	blinkOn    bool
-	blinkStop  func()
-	urgentSeen bool
 	firstRead
 }
 
@@ -141,7 +134,6 @@ func (m *cwsModule) apply(s cwsSnapshot) {
 	m.workspaces, m.windows = s.workspaces, s.windows
 	m.shown = m.shownWindows(s.windows)
 	m.rebuild()
-	m.syncBlink()
 	if f, ok := m.backend.(cwsTitleFilter); ok {
 		f.hideTitles(m.models, m.windows)
 	}
@@ -155,57 +147,16 @@ type cwsTitleFilter interface {
 // rebuild recomputes the button models from the cached snapshot and
 // shows them; models equal to those shown touch no widget.
 func (m *cwsModule) rebuild() {
-	models := barview.WorkspaceButtons(m.flavor, m.workspaces, m.shown, m.cfg, m.ctx.Connector, m.strip.Vertical(), m.blinkOn)
+	models := barview.WorkspaceButtons(m.flavor, m.workspaces, m.shown, m.cfg, m.ctx.Connector, m.strip.Vertical())
 	displayed := make([]barview.Workspace, len(models))
 	for i, model := range models {
 		displayed[i] = model.WS
 	}
-	m.urgentSeen = m.cfg.UrgentShow && barview.AnyUrgentWorkspace(displayed, m.shown)
-	if m.models != nil && slices.EqualFunc(models, m.models, barview.WorkspaceButton.Same) {
-		return
+	if m.models == nil || !slices.EqualFunc(models, m.models, barview.WorkspaceButton.Same) {
+		m.models = models
+		m.strip.Set(m.models)
 	}
-	m.models = models
-	m.strip.Set(m.models)
-}
-
-// syncBlink runs the pulse exactly while something
-// displayed is urgent.
-func (m *cwsModule) syncBlink() {
-	switch {
-	case m.urgentSeen && m.blinkStop == nil:
-		m.startBlink()
-	case !m.urgentSeen && m.blinkStop != nil:
-		m.stopBlink()
-	}
-}
-
-// startBlink: on immediately, then toggling.
-func (m *cwsModule) startBlink() {
-	m.stopBlink()
-	m.blinkOn = true
-	m.rebuild()
-	if m.ctx.App == nil {
-		m.blinkStop = func() {}
-		return
-	}
-	m.blinkStop = m.ctx.App.Every(cwsBlinkInterval, m.blinkTick)
-}
-
-// blinkTick is the BlinkTick arm: flip and rebuild from the cache.
-func (m *cwsModule) blinkTick() {
-	m.blinkOn = !m.blinkOn
-	m.rebuild()
-}
-
-func (m *cwsModule) stopBlink() {
-	if m.blinkStop != nil {
-		m.blinkStop()
-		m.blinkStop = nil
-	}
-	if m.blinkOn {
-		m.blinkOn = false
-		m.rebuild()
-	}
+	m.blink.set(m.cfg.UrgentShow && barview.AnyUrgentWorkspace(displayed, m.shown))
 }
 
 // dispatchClick runs action for a clicked workspace.
@@ -257,12 +208,9 @@ func (m *cwsModule) Root() widget.Widget { return m.strip.Segments() }
 // component draws its own segments.
 func (m *cwsModule) ownsChrome() {}
 
-// Stop releases the timer and the IPC.
+// Stop releases the pulse and the IPC.
 func (m *cwsModule) Stop() {
-	if m.blinkStop != nil {
-		m.blinkStop()
-		m.blinkStop = nil
-	}
+	m.blink.close()
 	mountOffLoop(m.ctx, m.closeIPC)
 }
 

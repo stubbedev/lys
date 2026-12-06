@@ -133,11 +133,11 @@ func SampleWorkspaces(cfg *config.Config, font render.Font, on compositor.Kind) 
 	strip := NewWorkspaceStrip(cfg, c, compositor.Unknown, nil, WorkspaceFace(font), WorkspaceHandlers{})
 	switch on {
 	case compositor.Mango:
-		strip.Set(WorkspaceButtons(FlavorTags, sampleWorkspaces, sampleWindows(c, 0), c, "", strip.Vertical(), false))
+		strip.Set(WorkspaceButtons(FlavorTags, sampleWorkspaces, sampleWindows(c, 0), c, "", strip.Vertical()))
 	case compositor.Hyprland:
 		strip.Set(sampleHyprland(cfg.Workspaces, c, strip.Vertical()))
 	default:
-		strip.Set(WorkspaceButtons(FlavorWorkspaces, sampleWorkspaces, sampleWindows(c, 0), c, "", strip.Vertical(), false))
+		strip.Set(WorkspaceButtons(FlavorWorkspaces, sampleWorkspaces, sampleWindows(c, 0), c, "", strip.Vertical()))
 	}
 	return strip
 }
@@ -171,7 +171,7 @@ func sampleHyprland(workspaces config.WorkspacesConfig, c config.CompositorWorks
 		shifted[i] = ws
 		rules[ws.Num] = sampleHyprMonitor
 	}
-	buttons := WorkspaceButtons(FlavorHyprland, shifted, sampleWindows(c, sampleHyprShift), c, sampleHyprMonitor, vertical, false)
+	buttons := WorkspaceButtons(FlavorHyprland, shifted, sampleWindows(c, sampleHyprShift), c, sampleHyprMonitor, vertical)
 	numbering := NewHyprNumbering(workspaces, sampleHyprMonitor, rules)
 	for i, b := range buttons {
 		buttons[i].Label, buttons[i].HasLabel = numbering.Label(b.WS.Num, b.WS.Name), true

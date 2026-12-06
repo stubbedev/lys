@@ -386,11 +386,11 @@ func TestCwsUrgentPulseFadesTheActiveIndicator(t *testing.T) {
 	if got := rest(); got == accent {
 		t.Error("pulse on: the indicator paints at full strength")
 	}
-	m.blinkTick()
+	m.blink.tick()
 	if got := rest(); got != accent {
 		t.Errorf("pulse off: the indicator paints %#08x, want %#08x", uint32(got), uint32(accent))
 	}
-	m.blinkTick()
+	m.blink.tick()
 	if got := rest(); got == accent {
 		t.Error("pulse back on: the indicator paints at full strength")
 	}

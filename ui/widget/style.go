@@ -1313,8 +1313,13 @@ func (n *node) RemoveClass(names ...string) {
 	if len(changed) == 0 {
 		return
 	}
-	kept := slices.DeleteFunc(n.Classes(), func(c string) bool { return slices.Contains(changed, c) })
-	n.classes = classSetOf(kept)
+	var kept *classSet
+	for _, c := range n.classes.list() {
+		if !slices.Contains(changed, c) {
+			kept = kept.with(c)
+		}
+	}
+	n.classes = kept
 	n.invalidateClasses(changed)
 }
 

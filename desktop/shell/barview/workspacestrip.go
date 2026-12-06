@@ -45,6 +45,8 @@ type WorkspaceStrip struct {
 	handlers WorkspaceHandlers
 	shown    []WorkspaceButton
 	segShown []segmentShown
+	// urgentOff is the pulse's off phase: the urgent marks hidden.
+	urgentOff bool
 }
 
 type workspaceSizes struct {
@@ -154,7 +156,6 @@ func (s *WorkspaceStrip) Set(models []WorkspaceButton) {
 		seg := segs.Segment(i)
 		shown := &s.segShown[i]
 		segs.SetSegmentState(i, segmentState(model))
-		segs.SetSegmentUrgent(i, hasClass(model.Classes, "urgent"))
 		classes := slices.DeleteFunc(slices.Clone(model.Classes), segmentOwned)
 		if !slices.Equal(shown.classes, classes) {
 			seg.RemoveClass(shown.classes...)
@@ -175,21 +176,40 @@ func (s *WorkspaceStrip) Set(models []WorkspaceButton) {
 		if i >= kept {
 			s.bind(i, seg)
 		}
-		if shown.sameContent(model, s.cfg) {
-			for j, app := range model.AppIcons {
-				shown.appIcons[j].SetClass("urgent", app.Urgent)
-			}
-			continue
+		if !shown.sameContent(model, s.cfg) {
+			segs.SetSegmentContent(i, s.segmentContent(model, shown))
 		}
-		segs.SetSegmentContent(i, s.segmentContent(model, shown))
+		s.markUrgent(i, model)
 	}
 	if active >= 0 && hadActive && models[active].WS.ID == previous {
 		segs.ShiftActive(active)
 	} else {
 		segs.SetActive(active)
 	}
-	s.dressDrop(models, active, activeOverride)
 	s.shown = models
+	s.dressDrop(active, activeOverride)
+}
+
+// SetUrgentPhase shows the urgent marks, on, or hides them, the pulse's
+// off phase, touching nothing else: a pulse builds no button.
+func (s *WorkspaceStrip) SetUrgentPhase(on bool) {
+	if s.urgentOff == !on {
+		return
+	}
+	s.urgentOff = !on
+	for i, model := range s.shown {
+		s.markUrgent(i, model)
+	}
+	s.markDropUrgent(s.segs.Active())
+}
+
+// markUrgent marks segment i and its app icons urgent as model is, in
+// the pulse's on phase.
+func (s *WorkspaceStrip) markUrgent(i int, model WorkspaceButton) {
+	s.segs.SetSegmentUrgent(i, !s.urgentOff && hasClass(model.Classes, "urgent"))
+	for j, app := range model.AppIcons {
+		s.segShown[i].appIcons[j].SetClass("urgent", !s.urgentOff && app.Urgent)
+	}
 }
 
 func (s *WorkspaceStrip) bind(i int, seg *widget.Button) {
@@ -213,15 +233,22 @@ func (s *WorkspaceStrip) shownActive() (uint64, bool) {
 	return s.shown[i].WS.ID, true
 }
 
-func (s *WorkspaceStrip) dressDrop(models []WorkspaceButton, active int, override string) {
-	var classes []string
-	if active >= 0 {
-		classes = models[active].Classes
-	}
+func (s *WorkspaceStrip) dressDrop(active int, override string) {
 	drop := s.segs.EnableDrop()
 	drop.SetInlineStyle(override)
-	drop.SetClass("urgent", hasClass(classes, "urgent") && !hasClass(classes, "urgent-application"))
-	drop.SetClass("special", hasClass(classes, "special"))
+	drop.SetClass("special", active >= 0 && hasClass(s.shown[active].Classes, "special"))
+	s.markDropUrgent(active)
+}
+
+// markDropUrgent marks the active mark urgent as the active button is,
+// in the pulse's on phase, unless its app icons carry the urgency.
+func (s *WorkspaceStrip) markDropUrgent(active int) {
+	urgent := false
+	if active >= 0 {
+		classes := s.shown[active].Classes
+		urgent = !s.urgentOff && hasClass(classes, "urgent") && !hasClass(classes, "urgent-application")
+	}
+	s.segs.EnableDrop().SetClass("urgent", urgent)
 }
 
 func segmentOwned(class string) bool {
@@ -283,7 +310,6 @@ func (s *WorkspaceStrip) segmentContent(model WorkspaceButton, shown *segmentSho
 		for _, app := range model.AppIcons {
 			icon := widget.NewThemeIcon(app.Name, s.sizes.icon)
 			icon.AddClass("workspace-icon")
-			icon.SetClass("urgent", app.Urgent)
 			icons.Append(icon, false)
 			shown.appNames, shown.appIcons = append(shown.appNames, app.Name), append(shown.appIcons, icon)
 		}

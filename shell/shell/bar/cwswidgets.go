@@ -21,6 +21,7 @@ func newCwsRow(m *cwsView, previewOf func(ws barview.Workspace) []previewWindow)
 		Scroll:  m.scroll,
 		Hover:   m.hoverSegment,
 	})
+	m.blink = newUrgentBlink(m.strip, m.ctx.Polls, loopEvery(m.ctx), m.ctx.Invoke)
 	if !m.cfg.WindowPreviews {
 		return
 	}

@@ -212,35 +212,36 @@ func TestWorkspaceAppIconsDedupeOrderAndUrgency(t *testing.T) {
 	if len(on) != 3 || on[0].ID != 1 || on[1].ID != 3 || on[2].ID != 2 {
 		t.Fatalf("windows on 1 = %+v, want layout order", on)
 	}
-	icons := collectAppIcons(on, cfg.AppIconsDedupe, map[uint64]bool{2: true})
+	icons := collectAppIcons(on, cfg.AppIconsDedupe, true)
 	if len(icons) != 2 || !reflect.DeepEqual(icons[1].WindowIDs, []uint64{3, 2}) || !icons[1].Urgent || icons[0].Urgent {
 		t.Fatalf("deduped = %+v", icons)
 	}
 	cfg.AppIconsDedupe = false
-	if icons := collectAppIcons(on, cfg.AppIconsDedupe, nil); len(icons) != 3 {
-		t.Fatalf("no dedupe = %+v, want one icon per window", icons)
+	if icons := collectAppIcons(on, cfg.AppIconsDedupe, false); len(icons) != 3 || slices.ContainsFunc(icons, func(a WorkspaceAppIcon) bool { return a.Urgent }) {
+		t.Fatalf("no dedupe, unmarked = %+v, want one icon per window, none urgent", icons)
 	}
 }
 
-func TestWorkspaceBuildModelsBlinkGatesUrgency(t *testing.T) {
+func TestWorkspaceBuildModelsCarryUrgencyWhateverThePulse(t *testing.T) {
 	cfg := config.DefaultsWorkspaces().View(compositor.Sway)
+	cfg.AppIconsShow = true
 	urgent := occupiedWS(1, 1, "DP-1")
 	urgent.Urgent = true
 	all := []Workspace{urgent}
-	on := WorkspaceButtons(FlavorWorkspaces, all, nil, cfg, "DP-1", false, true)
-	if !hasClass(on[0].Classes, "urgent") {
-		t.Errorf("blink on: classes %v miss urgent", on[0].Classes)
+	windows := []WorkspaceWindow{{ID: 2, Workspace: 1, HasWorkspace: true, Icon: "chat", Urgent: true}}
+	m := WorkspaceButtons(FlavorWorkspaces, all, windows, cfg, "DP-1", false)
+	if !hasClass(m[0].Classes, "urgent") || !m[0].Urgent || !m[0].AppIcons[0].Urgent {
+		t.Errorf("an urgent workspace: classes %v, urgent %v, icon urgent %v; want all marked", m[0].Classes, m[0].Urgent, m[0].AppIcons[0].Urgent)
 	}
-	off := WorkspaceButtons(FlavorWorkspaces, all, nil, cfg, "DP-1", false, false)
-	if hasClass(off[0].Classes, "urgent") {
-		t.Errorf("blink off: classes %v carry urgent", off[0].Classes)
+	if again := WorkspaceButtons(FlavorWorkspaces, all, windows, cfg, "DP-1", false); !slices.EqualFunc(m, again, WorkspaceButton.Same) {
+		t.Error("the same snapshot built buttons that differ")
 	}
 	cfg.UrgentShow = false
-	if m := WorkspaceButtons(FlavorWorkspaces, all, nil, cfg, "DP-1", false, true); hasClass(m[0].Classes, "urgent") {
-		t.Error("urgent-show = false still marks the class")
+	if m := WorkspaceButtons(FlavorWorkspaces, all, windows, cfg, "DP-1", false); hasClass(m[0].Classes, "urgent") || m[0].AppIcons[0].Urgent {
+		t.Errorf("urgent-show = false still marks: classes %v, icon urgent %v", m[0].Classes, m[0].AppIcons[0].Urgent)
 	}
 	cfg.UrgentShow, cfg.UrgentMode = true, config.UrgentApplication
-	if m := WorkspaceButtons(FlavorWorkspaces, all, nil, cfg, "DP-1", false, true); !hasClass(m[0].Classes, "urgent-application") {
+	if m := WorkspaceButtons(FlavorWorkspaces, all, windows, cfg, "DP-1", false); !hasClass(m[0].Classes, "urgent-application") {
 		t.Error("urgent-mode application misses its class")
 	}
 }
@@ -249,7 +250,7 @@ func TestWorkspaceClassesMatchComputeCSSClasses(t *testing.T) {
 	cfg := config.DefaultsWorkspaces().View(compositor.Niri)
 	ws := occupiedWS(5, 2, "DP-1")
 	ws.Active, ws.Focused, ws.Name, ws.HasName = true, true, "web", true
-	m := WorkspaceButtons(FlavorWorkspaces, []Workspace{ws}, nil, cfg, "", true, false)
+	m := WorkspaceButtons(FlavorWorkspaces, []Workspace{ws}, nil, cfg, "", true)
 	want := []string{"workspace", "active", "focused", "indicator-background", "vertical", "ws-id-5", "ws-name-web"}
 	if !reflect.DeepEqual(m[0].Classes, want) {
 		t.Errorf("classes = %v, want %v", m[0].Classes, want)
