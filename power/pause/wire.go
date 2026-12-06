@@ -86,25 +86,33 @@ type Handler interface {
 }
 
 type Server struct {
-	conn *dbus.Conn
+	changes *dbusx.PropertyChanges
 
 	mu    sync.Mutex
 	state wireState
 }
 
 func Serve(conn *dbus.Conn, h Handler, initial State) (*Server, func(), error) {
-	s := &Server{conn: conn, state: toWire(initial)}
-	release, err := dbusx.Serve(conn, dbusx.Service{
+	s := newServer(conn, initial)
+	release, err := dbusx.Serve(conn, s.service(conn, h))
+	if err != nil {
+		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
+	}
+	return s, release, nil
+}
+
+func newServer(conn *dbus.Conn, initial State) *Server {
+	return &Server{changes: dbusx.OrderPropertyChanges(conn), state: toWire(initial)}
+}
+
+func (s *Server) service(conn *dbus.Conn, h Handler) dbusx.Service {
+	return dbusx.Service{
 		Name:       ServiceName,
 		Path:       ServicePath,
 		Interface:  Interface,
 		Methods:    methods{conn: conn, h: h},
 		Properties: dbusx.Getters{Property: func() any { return s.snapshot() }},
-	})
-	if err != nil {
-		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
 	}
-	return s, release, nil
 }
 
 func (s *Server) snapshot() wireState {
@@ -115,11 +123,13 @@ func (s *Server) snapshot() wireState {
 
 func (s *Server) Publish(st State) error {
 	wire := toWire(st)
-	s.mu.Lock()
-	s.state = wire
-	s.mu.Unlock()
-	if err := dbusx.PropertiesChanged.Emit(s.conn, ServicePath, dbusx.ChangedProperties{Interface: Interface, Changed: map[string]dbus.Variant{Property: dbus.MakeVariant(wire)}}); err != nil {
-		return fmt.Errorf("emit %s: %w", Property, err)
+	if err := s.changes.Announce(ServicePath, Interface, func() map[string]any {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.state = wire
+		return map[string]any{Property: wire}
+	}); err != nil {
+		return fmt.Errorf("announce %s: %w", Property, err)
 	}
 	return nil
 }

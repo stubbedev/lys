@@ -2,7 +2,6 @@ package dbusx_test
 
 import (
 	"sync"
-	"sync/atomic"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -54,37 +53,13 @@ func (f *changesFixture) read() *dbus.Call {
 }
 
 func TestAReadOfTheOlderValueIsAnsweredBeforeTheChangeIsAnnounced(t *testing.T) {
-	reading, release := make(chan struct{}), make(chan struct{})
-	var held atomic.Bool
+	var held *dbusxtest.Held
 	f := startChanges(t, func(f *changesFixture) func() any {
-		return func() any {
-			v := f.value()
-			if held.CompareAndSwap(false, true) {
-				close(reading)
-				<-release
-			}
-			return v
-		}
+		held = dbusxtest.Hold(f.value)
+		return held.Get
 	})
-	read := f.read()
-	waittest.For(t, reading, "the read to take the older value")
-	applied := make(chan struct{})
-	announced := make(chan error, 1)
-	go func() {
-		announced <- f.changes.Announce(path, iface, func() map[string]any {
-			defer close(applied)
-			return f.turnOn()
-		})
-	}()
-	waittest.For(t, applied, "the change to be applied")
-	close(release)
-	if done := waittest.For(t, read.Done, "the read's reply"); done.Err != nil {
-		t.Fatalf("read: %v", done.Err)
-	}
-	if err := waittest.For(t, announced, "the announcement"); err != nil {
-		t.Fatalf("announce: %v", err)
-	}
-	f.wire.Require(t, "reply false", "signal true")
+	announce := func() error { return f.changes.Announce(path, iface, f.turnOn) }
+	f.wire.RequireReadAnsweredFirst(t, held, iface, announce, func() bool { return f.value() == true }, false, true)
 }
 
 func TestAReadAfterAnAnnouncementHasTheNewerValue(t *testing.T) {
@@ -103,6 +78,17 @@ func TestAnAnnouncementForAnInterfaceNotExportedFailsUnsent(t *testing.T) {
 	err := f.changes.Announce(path, "dev.stubbe.lys.Missing1", f.turnOn)
 	if !isDBusError(err, dbusx.ErrUnknownIface) {
 		t.Fatalf("announce on a missing interface = %v, want UnknownInterface", err)
+	}
+	if err := f.changes.Announce(path, iface, f.turnOn); err != nil {
+		t.Fatalf("announce: %v", err)
+	}
+	f.wire.Require(t, "signal true")
+}
+
+func TestAChangeThatChangedNothingIsNotAnnounced(t *testing.T) {
+	f := startChanges(t, func(f *changesFixture) func() any { return f.value })
+	if err := f.changes.Announce(path, "dev.stubbe.lys.Missing1", func() map[string]any { return nil }); err != nil {
+		t.Fatalf("announcing no change read the interface back and sent: %v", err)
 	}
 	if err := f.changes.Announce(path, iface, f.turnOn); err != nil {
 		t.Fatalf("announce: %v", err)

@@ -1587,6 +1587,7 @@
     "testImports": [
       "desktop/fakeclock",
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/testhome",
       "lib/third_party/godbus/prop",
       "lib/waittest"
@@ -3628,7 +3629,6 @@
       "net",
       "path/filepath",
       "runtime",
-      "sync/atomic",
       "syscall",
       "testing"
     ]
@@ -3641,11 +3641,14 @@
       "lib/waittest"
     ],
     "external": [
+      "bytes",
+      "encoding/binary",
       "errors",
       "fmt",
       "slices",
       "strings",
       "sync",
+      "sync/atomic",
       "testing"
     ]
   },
@@ -6639,6 +6642,7 @@
   "lib/upower/upowertest": {
     "imports": [
       "lib/dbusx",
+      "lib/dbusx/dbusxtest",
       "lib/third_party/godbus",
       "lib/upower"
     ],
@@ -9650,6 +9654,7 @@
       "desktop/shell/treetest",
       "lib/capture",
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/fdtest",
       "lib/glibclocale/glibclocaletest",
       "lib/golden",
@@ -12147,6 +12152,7 @@
     "testImports": [
       "desktop/i18n/locales/shell",
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/testhome",
       "lib/waittest",
       "shell/service/udisks/udiskstest"
@@ -12162,6 +12168,7 @@
     "imports": [
       "lib/dbustest",
       "lib/dbusx",
+      "lib/dbusx/dbusxtest",
       "lib/third_party/godbus",
       "shell/service/udisks"
     ],

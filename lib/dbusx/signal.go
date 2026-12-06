@@ -130,8 +130,28 @@ func (s Signal[T]) closeUndeclared(sig *dbus.Signal) error {
 	return dbus.CloseFDs(sig.Body[len(s.arguments().args):])
 }
 
+func (s Signal[T]) routed() Signal[T] { return s }
+
 func (s Signal[T]) declaration() (iface string, sig introspect.Signal) {
 	return s.iface, introspect.Signal{Name: s.member, Args: s.arguments().args}
+}
+
+// Received is a signal routed and decoded here but never emitted
+// directly: what sends it orders it against other messages itself.
+type Received[T any] struct{ signal Signal[T] }
+
+// Name is the signal's full name, interface and member, as a received
+// dbus.Signal carries it.
+func (r Received[T]) Name() string { return r.signal.Name() }
+
+// Decode reads a received signal as this one, as Signal.Decode does.
+func (r Received[T]) Decode(sig *dbus.Signal) (T, error) { return r.signal.Decode(sig) }
+
+func (r Received[T]) routed() Signal[T] { return r.signal }
+
+// Routed is a signal a watch routes: a Signal or a Received.
+type Routed[T any] interface {
+	routed() Signal[T]
 }
 
 // SignalDecl is a Signal as an Interface declares it, whatever it

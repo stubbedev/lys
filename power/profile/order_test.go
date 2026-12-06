@@ -1,0 +1,20 @@
+package profile
+
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+)
+
+func TestAProfileReadBeforeAChangeIsAnsweredBeforeTheChangeIsAnnounced(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	s := newServer(conn, Balanced)
+	wire, held := dbusxtest.ServeHolding(t, bus, conn, s.service(conn, nil), Property, dbusx.Serve)
+	wire.RequireReadAnsweredFirst(t, held, Interface,
+		func() error { return s.Publish(PowerSaver) },
+		func() bool { return s.snapshot() == PowerSaver },
+		string(Balanced), string(PowerSaver))
+}

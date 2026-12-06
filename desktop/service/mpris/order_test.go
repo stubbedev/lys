@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -87,7 +88,7 @@ func TestAChangeSentWhileANewPlayerIsReadIsNotOvertakenByTheRead(t *testing.T) {
 	t.Cleanup(func() { _ = marker.Stop() })
 	held.setStatus("Playing")
 	change := dbusx.ChangedProperties{Interface: PlayerIface, Changed: map[string]dbus.Variant{"PlaybackStatus": dbus.MakeVariant("Playing")}, Invalidated: []string{}}
-	if err := dbusx.PropertiesChanged.Emit(player, ObjectPath, change); err != nil {
+	if err := dbusxtest.EmitPropertiesChanged(player, ObjectPath, change); err != nil {
 		t.Fatal(err)
 	}
 	if err := markerTick.Emit(player, "/", struct{}{}); err != nil {

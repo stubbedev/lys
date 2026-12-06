@@ -9,25 +9,33 @@ import (
 )
 
 type Server struct {
-	conn *dbus.Conn
+	changes *dbusx.PropertyChanges
 
 	mu     sync.Mutex
 	report wireReport
 }
 
 func Serve(conn *dbus.Conn, watch func()) (*Server, func(), error) {
-	s := &Server{conn: conn, report: toWire(Report{Source: SourceNone})}
-	release, err := dbusx.Serve(conn, dbusx.Service{
+	s := newServer(conn)
+	release, err := dbusx.Serve(conn, s.service(watch))
+	if err != nil {
+		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
+	}
+	return s, release, nil
+}
+
+func newServer(conn *dbus.Conn) *Server {
+	return &Server{changes: dbusx.OrderPropertyChanges(conn), report: toWire(Report{Source: SourceNone})}
+}
+
+func (s *Server) service(watch func()) dbusx.Service {
+	return dbusx.Service{
 		Name:       ServiceName,
 		Path:       ServicePath,
 		Interface:  Interface,
 		Methods:    methods{watch},
 		Properties: dbusx.Getters{Property: func() any { return s.snapshot() }},
-	})
-	if err != nil {
-		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
 	}
-	return s, release, nil
 }
 
 func (s *Server) snapshot() wireReport {
@@ -46,11 +54,13 @@ func (s *Server) Publish(r Report) error {
 		}
 	}
 	wire := toWire(r)
-	s.mu.Lock()
-	s.report = wire
-	s.mu.Unlock()
-	if err := dbusx.PropertiesChanged.Emit(s.conn, ServicePath, dbusx.ChangedProperties{Interface: Interface, Changed: map[string]dbus.Variant{Property: dbus.MakeVariant(wire)}}); err != nil {
-		return fmt.Errorf("emit %s covering %s: %w", Property, r.Covered, err)
+	if err := s.changes.Announce(ServicePath, Interface, func() map[string]any {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.report = wire
+		return map[string]any{Property: wire}
+	}); err != nil {
+		return fmt.Errorf("announce %s covering %s: %w", Property, r.Covered, err)
 	}
 	return nil
 }

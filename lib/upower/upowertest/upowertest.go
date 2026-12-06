@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/upower"
 )
@@ -152,7 +153,7 @@ func (f *Fake) Set(t testing.TB, path dbus.ObjectPath, changed map[string]any) {
 		variants[name] = dbus.MakeVariant(value)
 	}
 	f.mu.Unlock()
-	if err := dbusx.PropertiesChanged.Emit(f.conn, path, dbusx.ChangedProperties{
+	if err := dbusxtest.EmitPropertiesChanged(f.conn, path, dbusx.ChangedProperties{
 		Interface: upower.DeviceInterface,
 		Changed:   variants,
 	}); err != nil {
@@ -188,7 +189,7 @@ func (f *Fake) SetOnBattery(t testing.TB, on bool) {
 	if same {
 		return
 	}
-	if err := dbusx.PropertiesChanged.Emit(f.conn, upower.ServicePath, dbusx.ChangedProperties{
+	if err := dbusxtest.EmitPropertiesChanged(f.conn, upower.ServicePath, dbusx.ChangedProperties{
 		Interface: upower.Interface,
 		Changed:   map[string]dbus.Variant{"OnBattery": dbus.MakeVariant(on)},
 	}); err != nil {

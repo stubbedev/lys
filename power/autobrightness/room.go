@@ -53,15 +53,16 @@ func (s *Server) PublishRoom(room Room) error {
 	if _, err := ParseRoom(room.String()); err != nil {
 		return fmt.Errorf("publish %s: %w", RoomProperty, err)
 	}
-	s.mu.Lock()
-	same := s.room == room
-	s.room = room
-	s.mu.Unlock()
-	if same {
-		return nil
-	}
-	if err := dbusx.PropertiesChanged.Emit(s.conn, ServicePath, dbusx.ChangedProperties{Interface: Interface, Changed: map[string]dbus.Variant{RoomProperty: dbus.MakeVariant(room.String())}}); err != nil {
-		return fmt.Errorf("emit %s change to %s: %w", RoomProperty, room, err)
+	if err := s.changes.Announce(ServicePath, Interface, func() map[string]any {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.room == room {
+			return nil
+		}
+		s.room = room
+		return map[string]any{RoomProperty: room.String()}
+	}); err != nil {
+		return fmt.Errorf("announce %s change to %s: %w", RoomProperty, room, err)
 	}
 	return nil
 }

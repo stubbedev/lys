@@ -39,10 +39,10 @@ func GetAll(ctx context.Context, obj dbus.BusObject, iface string) (map[string]d
 // an error.
 func ChangedProperty[T any](sig *dbus.Signal, path dbus.ObjectPath, iface, name string) (T, bool, error) {
 	var zero T
-	if sig.Path != path || !PropertiesChanged.named(sig.Name) {
+	if sig.Path != path || !PropertiesChanged.signal.named(sig.Name) {
 		return zero, false, nil
 	}
-	changed, err := PropertiesChanged.Decode(sig)
+	changed, err := PropertiesChanged.signal.Decode(sig)
 	if err != nil {
 		return zero, false, fmt.Errorf("%s from %s at %s: %w", sig.Name, sig.Sender, path, err)
 	}

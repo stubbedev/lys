@@ -11,7 +11,7 @@ import (
 
 // Server publishes the reports.
 type Server struct {
-	conn *dbus.Conn
+	changes *dbusx.PropertyChanges
 
 	mu      sync.Mutex
 	reports []Wire
@@ -20,17 +20,25 @@ type Server struct {
 // Serve takes ServiceName on conn and serves reports, oldest first, until
 // release.
 func Serve(conn *dbus.Conn, reports []Report) (*Server, func(), error) {
-	s := &Server{conn: conn, reports: toWires(reports)}
-	release, err := dbusx.Serve(conn, dbusx.Service{
-		Name:       ServiceName,
-		Path:       ServicePath,
-		Interface:  Interface,
-		Properties: dbusx.Getters{Property: func() any { return s.snapshot() }},
-	})
+	s := newServer(conn, reports)
+	release, err := dbusx.Serve(conn, s.service())
 	if err != nil {
 		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
 	}
 	return s, release, nil
+}
+
+func newServer(conn *dbus.Conn, reports []Report) *Server {
+	return &Server{changes: dbusx.OrderPropertyChanges(conn), reports: toWires(reports)}
+}
+
+func (s *Server) service() dbusx.Service {
+	return dbusx.Service{
+		Name:       ServiceName,
+		Path:       ServicePath,
+		Interface:  Interface,
+		Properties: dbusx.Getters{Property: func() any { return s.snapshot() }},
+	}
 }
 
 func (s *Server) snapshot() []Wire {
@@ -42,11 +50,13 @@ func (s *Server) snapshot() []Wire {
 // Publish replaces the reports, oldest first, and announces them.
 func (s *Server) Publish(reports []Report) error {
 	wire := toWires(reports)
-	s.mu.Lock()
-	s.reports = wire
-	s.mu.Unlock()
-	if err := dbusx.PropertiesChanged.Emit(s.conn, ServicePath, dbusx.ChangedProperties{Interface: Interface, Changed: map[string]dbus.Variant{Property: dbus.MakeVariant(wire)}}); err != nil {
-		return fmt.Errorf("emit %s with %d sleeps: %w", Property, len(reports), err)
+	if err := s.changes.Announce(ServicePath, Interface, func() map[string]any {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.reports = wire
+		return map[string]any{Property: wire}
+	}); err != nil {
+		return fmt.Errorf("announce %s with %d sleeps: %w", Property, len(reports), err)
 	}
 	return nil
 }

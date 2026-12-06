@@ -166,31 +166,41 @@ func (d *lysShellDaemon) page(before *Key, limit uint32) ([]ListRow, *dbus.Error
 // announces Dnd, DndReason and DndUntil in a PropertiesChanged whenever
 // do-not-disturb changes, until the returned release.
 func ServeLysShell(conn *dbus.Conn, svc *Service) (func(), error) {
+	return serveLysShell(conn, svc, lysShellService(svc))
+}
+
+func focusProperties(f Focus) map[string]any {
+	return map[string]any{
+		"Dnd":       f.On,
+		"DndReason": f.Reason.String(),
+		"DndUntil":  unixOrZero(f.Until),
+	}
+}
+
+func lysShellService(svc *Service) dbusx.Service {
 	d := &lysShellDaemon{svc: svc}
 	d.popupDuration.Store(defaultPopupDuration)
-	focus := func(f Focus) map[string]dbus.Variant {
-		return map[string]dbus.Variant{
-			"Dnd":       dbus.MakeVariant(f.On),
-			"DndReason": dbus.MakeVariant(f.Reason.String()),
-			"DndUntil":  dbus.MakeVariant(unixOrZero(f.Until)),
-		}
-	}
 	properties := dbusx.Getters{
 		"PopupDuration": func() any { return d.popupDuration.Load() },
 		"Count":         func() any { return intconv.Clamp[uint32](svc.Count()) },
 		"PopupCount":    func() any { return intconv.Clamp[uint32](len(svc.Popups())) },
 	}
-	for name := range focus(Focus{}) {
-		properties[name] = func() any { return focus(svc.Focus())[name].Value() }
+	for name := range focusProperties(Focus{}) {
+		properties[name] = func() any { return focusProperties(svc.Focus())[name] }
 	}
-	events, stop := svc.Subscribe()
-	release, err := dbusx.Serve(conn, dbusx.Service{
+	return dbusx.Service{
 		Name:       LysShellName,
 		Path:       LysShellPath,
 		Interface:  LysShellName,
 		Methods:    d,
 		Properties: properties,
-	})
+	}
+}
+
+func serveLysShell(conn *dbus.Conn, svc *Service, s dbusx.Service) (func(), error) {
+	changes := dbusx.OrderPropertyChanges(conn)
+	events, stop := svc.Subscribe()
+	release, err := dbusx.Serve(conn, s)
 	if err != nil {
 		stop()
 		return nil, err
@@ -202,8 +212,7 @@ func ServeLysShell(conn *dbus.Conn, svc *Service) (func(), error) {
 			if ev.Kind != EventDnd {
 				continue
 			}
-			changed := dbusx.ChangedProperties{Interface: LysShellName, Changed: focus(svc.Focus()), Invalidated: []string{}}
-			if err := dbusx.PropertiesChanged.Emit(conn, LysShellPath, changed); err != nil {
+			if err := changes.Announce(LysShellPath, LysShellName, func() map[string]any { return focusProperties(svc.Focus()) }); err != nil {
 				log.Printf("notifications: announce the do-not-disturb change: %v", err)
 			}
 		}

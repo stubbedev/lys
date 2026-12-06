@@ -35,9 +35,10 @@ type PropertyChanges struct {
 
 // OrderPropertyChanges has conn answer property reads (Get, GetAll) one
 // at a time in arrival order and returns what announces changes to the
-// properties exported on it. Call it before anything is exported on
-// conn, so that no read is answered out of order; a getter must then
-// not wait on another read of conn.
+// properties exported on it. Call it before exporting what it announces,
+// so that no read of it is answered out of order; a getter on conn must
+// then not wait on another read of conn. Each service on conn may order
+// its own: they share the one lane of reads.
 func OrderPropertyChanges(conn *dbus.Conn) *PropertyChanges {
 	conn.DispatchInOrder(PropertiesInterface, "Get", "GetAll")
 	return &PropertyChanges{conn: conn}
@@ -45,13 +46,17 @@ func OrderPropertyChanges(conn *dbus.Conn) *PropertyChanges {
 
 // Announce applies change, which returns the properties of iface at path
 // it changed with their new values, and sends their PropertiesChanged
-// after the reply to every read of the older values. Announcements run
+// after the reply to every read of the older values; a change that
+// returns none announces nothing. Announcements run
 // one at a time, so their signals go out in the order their changes
 // were applied. Announce must not run in a getter of conn.
 func (c *PropertyChanges) Announce(path dbus.ObjectPath, iface string, change func() map[string]any) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	changed := change()
+	if len(changed) == 0 {
+		return nil
+	}
 	if err := c.settle(path, iface); err != nil {
 		return err
 	}
@@ -59,7 +64,7 @@ func (c *PropertyChanges) Announce(path dbus.ObjectPath, iface string, change fu
 	for name, v := range changed {
 		variants[name] = dbus.MakeVariant(v)
 	}
-	return PropertiesChanged.Emit(c.conn, path, ChangedProperties{Interface: iface, Changed: variants, Invalidated: []string{}})
+	return PropertiesChanged.signal.Emit(c.conn, path, ChangedProperties{Interface: iface, Changed: variants, Invalidated: []string{}})
 }
 
 // settle reads iface at path from the connection itself, over the bus,

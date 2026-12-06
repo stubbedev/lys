@@ -13,8 +13,8 @@ import (
 const resumeTimeout = 10 * time.Second
 
 type Server struct {
-	conn   *dbus.Conn
-	resume func(context.Context) error
+	changes *dbusx.PropertyChanges
+	resume  func(context.Context) error
 
 	mu    sync.Mutex
 	state State
@@ -25,8 +25,20 @@ func Serve(conn *dbus.Conn, initial State, resume func(context.Context) error) (
 	if _, err := ParseState(initial.String()); err != nil {
 		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
 	}
-	s := &Server{conn: conn, resume: resume, state: initial, room: RoomUnknown}
-	release, err := dbusx.Serve(conn, dbusx.Service{
+	s := newServer(conn, initial, resume)
+	release, err := dbusx.Serve(conn, s.service())
+	if err != nil {
+		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
+	}
+	return s, release, nil
+}
+
+func newServer(conn *dbus.Conn, initial State, resume func(context.Context) error) *Server {
+	return &Server{changes: dbusx.OrderPropertyChanges(conn), resume: resume, state: initial, room: RoomUnknown}
+}
+
+func (s *Server) service() dbusx.Service {
+	return dbusx.Service{
 		Name:      ServiceName,
 		Path:      ServicePath,
 		Interface: Interface,
@@ -35,11 +47,7 @@ func Serve(conn *dbus.Conn, initial State, resume func(context.Context) error) (
 			Property:     func() any { return s.snapshot().String() },
 			RoomProperty: func() any { return s.roomSnapshot().String() },
 		},
-	})
-	if err != nil {
-		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
 	}
-	return s, release, nil
 }
 
 func (s *Server) snapshot() State {
@@ -52,15 +60,16 @@ func (s *Server) Publish(state State) error {
 	if _, err := ParseState(state.String()); err != nil {
 		return fmt.Errorf("publish %s: %w", Property, err)
 	}
-	s.mu.Lock()
-	same := s.state == state
-	s.state = state
-	s.mu.Unlock()
-	if same {
-		return nil
-	}
-	if err := dbusx.PropertiesChanged.Emit(s.conn, ServicePath, dbusx.ChangedProperties{Interface: Interface, Changed: map[string]dbus.Variant{Property: dbus.MakeVariant(state.String())}}); err != nil {
-		return fmt.Errorf("emit %s change to %s: %w", Property, state, err)
+	if err := s.changes.Announce(ServicePath, Interface, func() map[string]any {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.state == state {
+			return nil
+		}
+		s.state = state
+		return map[string]any{Property: state.String()}
+	}); err != nil {
+		return fmt.Errorf("announce %s change to %s: %w", Property, state, err)
 	}
 	return nil
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/tzdb"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/lib/glibclocale/glibclocaletest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -69,7 +70,7 @@ func (f *fakeSys) set(key string, v any) {
 	f.mu.Lock()
 	f.props[key] = v
 	f.mu.Unlock()
-	_ = dbusx.PropertiesChanged.Emit(f.conn, f.path, dbusx.ChangedProperties{Interface: f.iface, Changed: map[string]dbus.Variant{key: dbus.MakeVariant(v)}, Invalidated: []string{}})
+	_ = dbusxtest.EmitPropertiesChanged(f.conn, f.path, dbusx.ChangedProperties{Interface: f.iface, Changed: map[string]dbus.Variant{key: dbus.MakeVariant(v)}, Invalidated: []string{}})
 }
 
 func (f *fakeSys) getters() dbusx.Getters {

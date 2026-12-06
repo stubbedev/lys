@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/shell/service/udisks"
@@ -197,7 +198,7 @@ func (u *UDisks) set(path dbus.ObjectPath, iface, key string, value dbus.Variant
 	if !ok {
 		return dbus.NewError(errFailed, []any{"no " + iface + " at " + string(path)})
 	}
-	if err := dbusx.PropertiesChanged.Emit(u.conn, path, dbusx.ChangedProperties{Interface: iface, Changed: map[string]dbus.Variant{key: value}, Invalidated: []string{}}); err != nil {
+	if err := dbusxtest.EmitPropertiesChanged(u.conn, path, dbusx.ChangedProperties{Interface: iface, Changed: map[string]dbus.Variant{key: value}, Invalidated: []string{}}); err != nil {
 		return dbus.MakeFailedError(err)
 	}
 	return nil

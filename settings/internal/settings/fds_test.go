@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/login/fprintd"
@@ -35,14 +36,14 @@ func TestAPropertiesWatchClosesTheDescriptorsOfEverySignalItGets(t *testing.T) {
 		return dbusx.ChangedProperties{Interface: iface, Changed: map[string]dbus.Variant{"Handle": dbus.MakeVariant(pipe.Write)}, Invalidated: []string{}}
 	}
 	impostor := bus.Conn(t)
-	if err := dbusx.PropertiesChanged.Emit(impostor, timedatePath, carrying(timedateName)); err != nil {
+	if err := dbusxtest.EmitPropertiesChanged(impostor, timedatePath, carrying(timedateName)); err != nil {
 		t.Fatal(err)
 	}
 	flushed(t, impostor)
-	if err := dbusx.PropertiesChanged.Emit(owner, timedatePath, carrying("org.example.Other")); err != nil {
+	if err := dbusxtest.EmitPropertiesChanged(owner, timedatePath, carrying("org.example.Other")); err != nil {
 		t.Fatal(err)
 	}
-	if err := dbusx.PropertiesChanged.Emit(owner, timedatePath, carrying(timedateName)); err != nil {
+	if err := dbusxtest.EmitPropertiesChanged(owner, timedatePath, carrying(timedateName)); err != nil {
 		t.Fatal(err)
 	}
 	if got := waittest.For(t, changes, "the routed change"); len(got) != 1 {

@@ -29,8 +29,10 @@ func (c ChangedProperties) closeLent() error {
 type lent interface{ closeLent() error }
 
 // PropertiesChanged is the signal an object sends when properties of
-// one of its interfaces change.
-var PropertiesChanged = NewSignal[ChangedProperties](PropertiesInterface, "PropertiesChanged")
+// one of its interfaces change. A service here announces it through
+// PropertyChanges, which sends it after the reply to every read of the
+// older values.
+var PropertiesChanged = Received[ChangedProperties]{signal: Signal[ChangedProperties]{iface: PropertiesInterface, member: "PropertiesChanged"}}
 
 // ObjectManagerInterface is where an object manager announces the
 // objects below it gaining and losing interfaces (InterfacesAdded,
@@ -192,8 +194,8 @@ func (f arg0Filter) narrow(match []dbus.MatchOption) []dbus.MatchOption {
 // signal may carry arguments after those s declares (Signal.Decode);
 // their descriptors are closed, as are those of a ChangedProperties or
 // an AddedInterfaces once handle returns.
-func On[T any](s Signal[T], path dbus.ObjectPath, handle func(T, dbus.Sequence) error) Route {
-	return on(s, objects{path: path}, func(_ dbus.ObjectPath, v T, sent dbus.Sequence) error {
+func On[T any](s Routed[T], path dbus.ObjectPath, handle func(T, dbus.Sequence) error) Route {
+	return on(s.routed(), objects{path: path}, func(_ dbus.ObjectPath, v T, sent dbus.Sequence) error {
 		return handle(v, sent)
 	})
 }
@@ -202,8 +204,8 @@ func On[T any](s Signal[T], path dbus.ObjectPath, handle func(T, dbus.Sequence) 
 // namespace and every object below it, as the D-Bus match rule's
 // path_namespace says. handle also gets the path of the object that
 // sent the signal.
-func OnUnder[T any](s Signal[T], namespace dbus.ObjectPath, handle func(dbus.ObjectPath, T, dbus.Sequence) error) Route {
-	return on(s, objects{path: namespace, below: true}, handle)
+func OnUnder[T any](s Routed[T], namespace dbus.ObjectPath, handle func(dbus.ObjectPath, T, dbus.Sequence) error) Route {
+	return on(s.routed(), objects{path: namespace, below: true}, handle)
 }
 
 func on[T any](s Signal[T], at objects, handle func(dbus.ObjectPath, T, dbus.Sequence) error) Route {

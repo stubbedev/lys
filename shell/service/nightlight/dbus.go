@@ -30,7 +30,7 @@ const PreviewLength = 5 * time.Second
 type Daemon struct {
 	mu       sync.Mutex
 	on       bool
-	conn     *dbus.Conn
+	changes  *dbusx.PropertyChanges
 	switchTo func(on bool)
 	preview  func(temp int)
 }
@@ -61,15 +61,22 @@ func (d *Daemon) Preview(temp uint32) *dbus.Error {
 // Show records whether the filter is on and announces a change.
 func (d *Daemon) Show(on bool) {
 	d.mu.Lock()
-	changed := d.on != on
-	d.on = on
-	conn := d.conn
+	changes := d.changes
 	d.mu.Unlock()
-	if !changed || conn == nil {
+	apply := func() map[string]any {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if d.on == on {
+			return nil
+		}
+		d.on = on
+		return map[string]any{EnabledProperty: on}
+	}
+	if changes == nil {
+		apply()
 		return
 	}
-	announce := dbusx.ChangedProperties{Interface: ServiceName, Changed: map[string]dbus.Variant{EnabledProperty: dbus.MakeVariant(on)}, Invalidated: []string{}}
-	if err := dbusx.PropertiesChanged.Emit(conn, ServicePath, announce); err != nil {
+	if err := changes.Announce(ServicePath, ServiceName, apply); err != nil {
 		log.Printf("nightlight: announce the switch: %v", err)
 	}
 }
@@ -82,22 +89,31 @@ func (d *Daemon) enabled() bool {
 
 // Export serves the daemon on conn under ServiceName.
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
-	release, err := dbusx.Serve(conn, dbusx.Service{
+	return d.serve(conn, d.service())
+}
+
+func (d *Daemon) service() dbusx.Service {
+	return dbusx.Service{
 		Name:       ServiceName,
 		Path:       ServicePath,
 		Interface:  ServiceName,
 		Methods:    d,
 		Properties: dbusx.Getters{EnabledProperty: func() any { return d.enabled() }},
-	})
+	}
+}
+
+func (d *Daemon) serve(conn *dbus.Conn, s dbusx.Service) (func(), error) {
+	changes := dbusx.OrderPropertyChanges(conn)
+	release, err := dbusx.Serve(conn, s)
 	if err != nil {
 		return nil, err
 	}
 	d.mu.Lock()
-	d.conn = conn
+	d.changes = changes
 	d.mu.Unlock()
 	return func() {
 		d.mu.Lock()
-		d.conn = nil
+		d.changes = nil
 		d.mu.Unlock()
 		release()
 	}, nil

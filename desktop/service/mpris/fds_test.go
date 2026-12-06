@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -15,7 +16,7 @@ func changedWith(iface string, fd dbus.UnixFD) dbusx.ChangedProperties {
 
 func emitChanged(t *testing.T, conn *dbus.Conn, c dbusx.ChangedProperties) {
 	t.Helper()
-	if err := dbusx.PropertiesChanged.Emit(conn, ObjectPath, c); err != nil {
+	if err := dbusxtest.EmitPropertiesChanged(conn, ObjectPath, c); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -1,9 +1,12 @@
 package dbusxtest
 
 import (
+	"bytes"
+	"encoding/binary"
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -19,6 +22,7 @@ import (
 type Wire struct {
 	Conn     *dbus.Conn
 	from     string
+	path     dbus.ObjectPath
 	property string
 	mu       sync.Mutex
 	seen     []string
@@ -28,7 +32,7 @@ type Wire struct {
 // announced at path.
 func DialWire(t testing.TB, bus *dbustest.Bus, from string, path dbus.ObjectPath, property string) *Wire {
 	t.Helper()
-	w := &Wire{from: from, property: property}
+	w := &Wire{from: from, path: path, property: property}
 	conn, err := dbus.Connect(bus.Address, dbus.WithIncomingInterceptor(w.intercept))
 	if err != nil {
 		t.Fatalf("connect %s: %v", bus.Address, err)
@@ -78,4 +82,94 @@ func (w *Wire) Require(t testing.TB, want ...string) {
 	if got := w.read(); !slices.Equal(got, want) {
 		t.Errorf("the client received %q, want %q", got, want)
 	}
+}
+
+// Held is a property getter whose first read is held once it has taken
+// its value, until the Wire that made the read releases it.
+type Held struct {
+	get              func() any
+	taken            atomic.Bool
+	reading, release chan struct{}
+}
+
+// Hold holds the first read of get.
+func Hold(get func() any) *Held {
+	return &Held{get: get, reading: make(chan struct{}), release: make(chan struct{})}
+}
+
+// Get is the getter to export in place of the one held.
+func (h *Held) Get() any {
+	v := h.get()
+	if h.taken.CompareAndSwap(false, true) {
+		close(h.reading)
+		<-h.release
+	}
+	return v
+}
+
+// RequireReadAnsweredFirst reads the property of iface, whose getter is
+// held, and once the read holds the older value has change apply newer,
+// which applied reports. It then releases the read and requires its
+// reply, carrying older, to reach the client before the signal
+// announcing newer.
+func (w *Wire) RequireReadAnsweredFirst(t testing.TB, held *Held, iface string, change func() error, applied func() bool, older, newer any) {
+	t.Helper()
+	read := w.Conn.Object(w.from, w.path).Go(dbusx.PropertiesInterface+".Get", 0, make(chan *dbus.Call, 1), iface, w.property)
+	waittest.For(t, held.reading, "the read to take the older value")
+	changed := make(chan error, 1)
+	go func() { changed <- change() }()
+	waittest.Until(t, applied, "the change to apply")
+	close(held.release)
+	if done := waittest.For(t, read.Done, "the read's reply"); done.Err != nil {
+		t.Fatalf("read %s.%s: %v", iface, w.property, done.Err)
+	}
+	if err := waittest.For(t, changed, "the change"); err != nil {
+		t.Fatalf("change %s.%s: %v", iface, w.property, err)
+	}
+	w.Require(t, "reply "+onTheWire(t, older), "signal "+onTheWire(t, newer))
+}
+
+// onTheWire is v as a Wire records it: a variant as a peer decodes it.
+func onTheWire(t testing.TB, v any) string {
+	t.Helper()
+	sent := &dbus.Message{Type: dbus.TypeSignal, Headers: map[dbus.HeaderField]dbus.Variant{
+		dbus.FieldPath:      dbus.MakeVariant(dbus.ObjectPath("/")),
+		dbus.FieldInterface: dbus.MakeVariant(dbusx.PropertiesInterface),
+		dbus.FieldMember:    dbus.MakeVariant("Get"),
+		dbus.FieldSignature: dbus.MakeVariant(dbus.SignatureOf(dbus.MakeVariant(v))),
+	}, Body: []any{dbus.MakeVariant(v)}}
+	var buf bytes.Buffer
+	if err := sent.EncodeTo(&buf, binary.LittleEndian); err != nil {
+		t.Fatalf("encode %v: %v", v, err)
+	}
+	received, err := dbus.DecodeMessage(&buf)
+	if err != nil {
+		t.Fatalf("decode %v: %v", v, err)
+	}
+	return fmt.Sprint(received.Body[0])
+}
+
+// EmitPropertiesChanged sends c from the object at path on conn as it
+// is, unordered against the replies of conn: a fake of a service outside
+// lys, or a peer forging the signal.
+func EmitPropertiesChanged(conn *dbus.Conn, path dbus.ObjectPath, c dbusx.ChangedProperties) error {
+	if err := conn.Emit(path, dbusx.PropertiesChanged.Name(), c.Interface, c.Changed, c.Invalidated); err != nil {
+		return fmt.Errorf("emit %s at %s: %w", dbusx.PropertiesChanged.Name(), path, err)
+	}
+	return nil
+}
+
+// ServeHolding serves s on conn, a connection to bus, through serve with
+// the first read of its property name held, and dials a Wire recording
+// what conn sends of name.
+func ServeHolding(t testing.TB, bus *dbustest.Bus, conn *dbus.Conn, s dbusx.Service, name string, serve func(*dbus.Conn, dbusx.Service) (func(), error)) (*Wire, *Held) {
+	t.Helper()
+	held := Hold(s.Properties[name])
+	s.Properties[name] = held.Get
+	release, err := serve(conn, s)
+	if err != nil {
+		t.Fatalf("serve %s: %v", s.Name, err)
+	}
+	t.Cleanup(release)
+	return DialWire(t, bus, conn.Names()[0], s.Path, name), held
 }

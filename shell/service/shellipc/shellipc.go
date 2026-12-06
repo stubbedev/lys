@@ -35,7 +35,7 @@ type State struct {
 	// announceMu orders the announcements, so the last one sent carries
 	// the latest values; announce is nil while nothing serves the state.
 	announceMu sync.Mutex
-	announce   func(changed map[string]dbus.Variant)
+	announce   func(changed map[string]any)
 }
 
 // NewState builds an empty state; onHidden (may be nil) observes every
@@ -106,22 +106,22 @@ func (s *State) changed(c change) {
 	if s.announce == nil {
 		return
 	}
-	props := make(map[string]dbus.Variant, 3)
+	props := make(map[string]any, 3)
 	if c.connectors {
-		props["Connectors"] = dbus.MakeVariant(s.connectorList())
+		props["Connectors"] = s.connectorList()
 	}
 	if c.hidden {
-		props["BarHidden"] = dbus.MakeVariant(s.hiddenSorted())
+		props["BarHidden"] = s.hiddenSorted()
 	}
 	if c.started {
-		props["Started"] = dbus.MakeVariant(s.isStarted())
+		props["Started"] = s.isStarted()
 	}
 	s.announce(props)
 }
 
 // announceTo has every later change announced through announce, nil
 // for none.
-func (s *State) announceTo(announce func(changed map[string]dbus.Variant)) {
+func (s *State) announceTo(announce func(changed map[string]any)) {
 	s.announceMu.Lock()
 	defer s.announceMu.Unlock()
 	s.announce = announce
@@ -303,23 +303,31 @@ func (d *daemon) VpnSsoCallback(uri string) *dbus.Error {
 // release, each change of its Connectors, BarHidden or Started is
 // announced with PropertiesChanged.
 func Serve(conn *dbus.Conn, state *State, hooks Hooks) (func(), error) {
-	d := &daemon{state: state, hooks: hooks}
-	release, err := dbusx.Serve(conn, dbusx.Service{
+	return serve(conn, state, service(state, hooks))
+}
+
+func service(state *State, hooks Hooks) dbusx.Service {
+	return dbusx.Service{
 		Name:      ServiceName,
 		Path:      ServicePath,
 		Interface: ServiceName,
-		Methods:   d,
+		Methods:   &daemon{state: state, hooks: hooks},
 		Properties: dbusx.Getters{
 			"BarHidden":  func() any { return state.hiddenSorted() },
 			"Connectors": func() any { return state.connectorList() },
 			"Started":    func() any { return state.isStarted() },
 		},
-	})
+	}
+}
+
+func serve(conn *dbus.Conn, state *State, s dbusx.Service) (func(), error) {
+	changes := dbusx.OrderPropertyChanges(conn)
+	release, err := dbusx.Serve(conn, s)
 	if err != nil {
 		return nil, err
 	}
-	state.announceTo(func(changed map[string]dbus.Variant) {
-		if err := dbusx.PropertiesChanged.Emit(conn, ServicePath, dbusx.ChangedProperties{Interface: ServiceName, Changed: changed}); err != nil {
+	state.announceTo(func(changed map[string]any) {
+		if err := changes.Announce(ServicePath, ServiceName, func() map[string]any { return changed }); err != nil {
 			log.Printf("shell ipc: announce %v: %v", slices.Sorted(maps.Keys(changed)), err)
 		}
 	})

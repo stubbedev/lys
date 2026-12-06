@@ -1,0 +1,21 @@
+package pause
+
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+)
+
+func TestAPauseReadBeforeAChangeIsAnsweredBeforeTheChangeIsAnnounced(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	older, newer := State{}, State{Resumed: true}
+	s := newServer(conn, older)
+	wire, held := dbusxtest.ServeHolding(t, bus, conn, s.service(conn, nil), Property, dbusx.Serve)
+	wire.RequireReadAnsweredFirst(t, held, Interface,
+		func() error { return s.Publish(newer) },
+		func() bool { return s.snapshot().Resumed },
+		toWire(older), toWire(newer))
+}

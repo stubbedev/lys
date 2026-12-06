@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 
@@ -208,7 +209,7 @@ func TestWatchIgnoresAnotherConnection(t *testing.T) {
 	impostor := u.Client(t)
 	for _, err := range []error{
 		dbusx.InterfacesRemoved.Emit(impostor, udisks.ManagerPath, dbusx.RemovedInterfaces{Object: stickPart, Interfaces: []string{udisks.BlockIface}}),
-		dbusx.PropertiesChanged.Emit(impostor, stickPart, dbusx.ChangedProperties{Interface: udisks.BlockIface, Changed: map[string]dbus.Variant{"Size": dbus.MakeVariant(uint64(1))}, Invalidated: []string{}}),
+		dbusxtest.EmitPropertiesChanged(impostor, stickPart, dbusx.ChangedProperties{Interface: udisks.BlockIface, Changed: map[string]dbus.Variant{"Size": dbus.MakeVariant(uint64(1))}, Invalidated: []string{}}),
 		impostor.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err,
 	} {
 		if err != nil {

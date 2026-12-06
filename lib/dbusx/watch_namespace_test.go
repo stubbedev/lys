@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -189,7 +190,7 @@ func TestAPropertiesChangedHandlerBorrowsTheDescriptorsInItsValues(t *testing.T)
 	}
 	t.Cleanup(func() { _ = watch.Stop() })
 
-	if err := dbusx.PropertiesChanged.Emit(w.service, watchedPath, dbusx.ChangedProperties{
+	if err := dbusxtest.EmitPropertiesChanged(w.service, watchedPath, dbusx.ChangedProperties{
 		Interface:   watchedIface,
 		Changed:     map[string]dbus.Variant{"Pipe": dbus.MakeVariant(pipe.Write)},
 		Invalidated: []string{},

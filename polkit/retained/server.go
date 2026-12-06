@@ -19,7 +19,7 @@ type Revoker interface {
 const revokeTimeout = 10 * time.Second
 
 type Server struct {
-	conn    *dbus.Conn
+	changes *dbusx.PropertyChanges
 	revoker Revoker
 
 	mu   sync.Mutex
@@ -27,18 +27,26 @@ type Server struct {
 }
 
 func Serve(conn *dbus.Conn, revoker Revoker) (*Server, func(), error) {
-	s := &Server{conn: conn, revoker: revoker, list: []wire{}}
-	release, err := dbusx.Serve(conn, dbusx.Service{
+	s := newServer(conn, revoker)
+	release, err := dbusx.Serve(conn, s.service())
+	if err != nil {
+		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
+	}
+	return s, release, nil
+}
+
+func newServer(conn *dbus.Conn, revoker Revoker) *Server {
+	return &Server{changes: dbusx.OrderPropertyChanges(conn), revoker: revoker, list: []wire{}}
+}
+
+func (s *Server) service() dbusx.Service {
+	return dbusx.Service{
 		Name:       ServiceName,
 		Path:       ServicePath,
 		Interface:  Interface,
 		Methods:    methods{s},
 		Properties: dbusx.Getters{Property: func() any { return s.snapshot() }},
-	})
-	if err != nil {
-		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
 	}
-	return s, release, nil
 }
 
 func (s *Server) snapshot() []wire {
@@ -52,17 +60,16 @@ func (s *Server) Publish(list []Authorization) error {
 	if err != nil {
 		return fmt.Errorf("publish %s: %w", Property, err)
 	}
-	s.mu.Lock()
-	same := slices.Equal(s.list, next)
-	if !same {
+	if err := s.changes.Announce(ServicePath, Interface, func() map[string]any {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if slices.Equal(s.list, next) {
+			return nil
+		}
 		s.list = next
-	}
-	s.mu.Unlock()
-	if same {
-		return nil
-	}
-	if err := dbusx.PropertiesChanged.Emit(s.conn, ServicePath, dbusx.ChangedProperties{Interface: Interface, Changed: map[string]dbus.Variant{Property: dbus.MakeVariant(next)}}); err != nil {
-		return fmt.Errorf("emit %s change: %w", Property, err)
+		return map[string]any{Property: next}
+	}); err != nil {
+		return fmt.Errorf("announce %s change: %w", Property, err)
 	}
 	return nil
 }
