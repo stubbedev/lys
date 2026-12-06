@@ -239,12 +239,7 @@ func (o *videoOutput) open(a *Application, hw *hostWindow, subc *wl.Subcomposito
 	if err != nil {
 		return fmt.Errorf("app: video: %w", err)
 	}
-	sc, err := scale.Over(ss.surf, ss.vp)
-	if err != nil {
-		ss.destroy()
-		return fmt.Errorf("app: video: %w", err)
-	}
-	o.app, o.hw, o.subsurface, o.scale, o.wake = a, hw, ss, sc, wake
+	o.app, o.hw, o.subsurface, o.scale, o.wake = a, hw, ss, scale.Over(ss.surf, ss.vp), wake
 	for i := range o.ring {
 		o.ring[i].out = o
 	}

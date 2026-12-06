@@ -1990,6 +1990,7 @@ settings-users-unavailable = De accounts op deze computer kunnen niet worden gel
 settings-users-others-unreadable = De andere accounts kunnen niet worden gelezen
 settings-fingerprint-unavailable = De vingerafdruklezer is niet bereikbaar
 settings-wm-unreadable = De instellingen van lys-wm kunnen niet worden gelezen
+settings-wm-reading = De instellingen van lys-wm worden gelezen…
 settings-sys-reading = { $service } wordt gevraagd…
 settings-region-formats-unreadable = De opmaakinstellingen kunnen niet worden gelezen
 settings-region-locales-unreadable = De geïnstalleerde talen kunnen niet worden opgesomd

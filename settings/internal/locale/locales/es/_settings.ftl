@@ -2001,6 +2001,7 @@ settings-users-unavailable = No se pueden leer las cuentas de este equipo, así 
 settings-users-others-unreadable = No se pueden leer las demás cuentas
 settings-fingerprint-unavailable = No se puede acceder al lector de huellas
 settings-wm-unreadable = No se pueden leer los ajustes de lys-wm
+settings-wm-reading = Leyendo los ajustes de lys-wm…
 settings-sys-reading = Preguntando a { $service }…
 settings-region-formats-unreadable = No se pueden leer los ajustes de formato
 settings-region-locales-unreadable = No se pueden listar los idiomas instalados

@@ -77,11 +77,14 @@ type window struct {
 	onClose, onResetAll func()
 	pending             launch
 	presented           bool
+	// replay is the launch opened onto a page waiting for lys-wm's
+	// config, opened again once it lands.
+	replay launch
 }
 
 func newWindow(k *kit, cfg *config.Config, after func(time.Duration, func())) *window {
 	w := &window{k: k, sections: layout(cfg, k.parts), after: after, pages: map[string]*builtPage{}, live: map[string]bool{}}
-	k.nav, k.openPage = w.sections, w.openPage
+	k.nav, k.openPage, k.onWMOpened = w.sections, w.openPage, w.wmOpened
 	w.index = settingIndex(w.sections)
 	w.finder = newSettingSearch(w.index)
 	w.stack = widget.NewStack()
@@ -439,6 +442,23 @@ func (w *window) refresh() {
 	}
 }
 
+// wmOpened builds again the pages built while lys-wm's config was being
+// opened: the open one in place, the rest when next shown.
+func (w *window) wmOpened() {
+	for _, id := range slices.Sorted(maps.Keys(w.pages)) {
+		switch {
+		case !w.pages[id].awaitsWM:
+		case id == w.pageID:
+			w.rebuildOpen()
+		default:
+			w.drop(id)
+		}
+	}
+	if l := w.replay; l != (launch{}) {
+		w.open(l)
+	}
+}
+
 // rebuildOpen builds the open page again in place of the one shown,
 // handing the keys to the row of the same setting when a row of the old
 // page held them.
@@ -461,9 +481,13 @@ func (w *window) rebuildOpen() {
 func (w *window) open(l launch) {
 	if l.setting != "" {
 		w.openSetting(l.setting)
-		return
+	} else {
+		w.openPage(l.page)
 	}
-	w.openPage(l.page)
+	w.replay = launch{}
+	if w.page != nil && w.page.awaitsWM {
+		w.replay = l
+	}
 }
 
 func (w *window) pageOf(l launch) string {

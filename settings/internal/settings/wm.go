@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"maps"
@@ -81,24 +82,58 @@ func (n wmNotice) showOn(s *stateParts) {
 	}
 }
 
-// wmBackend is lys-wm's config, asked for once per process: its schema
-// and built-in config come from the lys-wm installed, which does not
-// change under a running window. The files are read again once per page
-// build, and parsed only when they changed since.
+// errWMOpening is lys-wm's config still being opened off the loop: a page
+// built meanwhile is built again once it lands.
+var errWMOpening = errors.New("settings: lys-wm's config is still being read")
+
+// wmBackend is lys-wm's config, opened once per process off the loop: its
+// schema and built-in config come from the lys-wm installed, which does
+// not change under a running window. Until it lands the answer is
+// errWMOpening, and the page being built is marked to be built again. The
+// files are read again once per page build, and parsed only when they
+// changed since.
 func (k *kit) wmBackend() (*wmBackend, error) {
-	if k.wm != nil {
+	if k.wm == nil && k.wmErr == nil {
+		k.openWM()
+	}
+	switch {
+	case k.wm != nil:
 		if k.wmReadIn != k.builds {
 			k.wm.reread()
 			k.wmReadIn = k.builds
 		}
 		return k.wm, nil
+	case k.wmErr != nil:
+		return nil, k.wmErr
 	}
-	w, err := openWM(k, wmconfig.Exec)
-	if err != nil {
-		return nil, err
+	if k.page != nil {
+		k.page.awaitsWM = true
 	}
-	k.wm, k.wmReadIn = w, k.builds
-	return w, nil
+	return nil, errWMOpening
+}
+
+// openWM opens lys-wm's config off the loop through k.wmRun, once: a
+// second call while it runs, or after it landed, starts nothing.
+func (k *kit) openWM() {
+	if k.wmOpening || k.wm != nil || k.wmErr != nil {
+		return
+	}
+	k.wmOpening = true
+	run := k.wmRun
+	type opened struct {
+		w   *wmBackend
+		err error
+	}
+	asyncAlways(k, func() opened {
+		w, err := openWM(k, run)
+		return opened{w, err}
+	}, func(o opened) {
+		k.wmOpening = false
+		k.wm, k.wmErr, k.wmReadIn = o.w, o.err, k.builds
+		if k.onWMOpened != nil {
+			k.onWMOpened()
+		}
+	})
 }
 
 func openWM(k *kit, run wmconfig.Runner) (*wmBackend, error) {
@@ -119,34 +154,63 @@ func openWM(k *kit, run wmconfig.Runner) (*wmBackend, error) {
 		return nil, fmt.Errorf("lys-wm's built-in config: %w", err)
 	}
 	w := &wmBackend{k: k, file: file, run: run, schema: schema, builtIn: builtIn, normals: map[string]any{}, baseNormals: map[string]any{}, defaults: map[string]any{}}
-	w.reread()
+	w.take(readWM(file, w.read, w.readOK))
 	return w, nil
 }
 
 func wmPath(path string) []string { return strings.Split(path, ".") }
 
+// wmRead is the config and override files as one read found them: fresh
+// says they were read whole, their stamp having moved since the read
+// before; err is why they could not be read.
+type wmRead struct {
+	stamp     wmconfig.Stamp
+	stamped   bool
+	fresh     bool
+	tree      map[string]any
+	exists    bool
+	overrides map[string]any
+	readOnly  error
+	err       error
+}
+
+// readWM reads the config and override files, whole only when their stamp
+// moved since last; it touches nothing but the files, so it runs on or
+// off the loop.
+func readWM(file *wmconfig.File, last wmconfig.Stamp, lastOK bool) wmRead {
+	stamp, stampErr := file.Stamp()
+	if stampErr == nil && lastOK && stamp == last {
+		return wmRead{stamp: stamp, stamped: true}
+	}
+	tree, exists, err := file.Read()
+	if err != nil {
+		return wmRead{err: err}
+	}
+	overrides, err := file.Overrides()
+	if err != nil {
+		return wmRead{err: err}
+	}
+	return wmRead{stamp: stamp, stamped: stampErr == nil, fresh: true, tree: tree, exists: exists, overrides: overrides, readOnly: file.Writable()}
+}
+
 // reread reads the config and override files again, parsing them only
 // when their stamp moved since they were last read.
-func (w *wmBackend) reread() {
+func (w *wmBackend) reread() { w.take(readWM(w.file, w.read, w.readOK)) }
+
+// take makes r what the rows read.
+func (w *wmBackend) take(r wmRead) {
 	t := locale.T()
-	stamp, stamped := w.file.Stamp()
-	if stamped != nil || !w.readOK || stamp != w.read {
-		tree, exists, err := w.file.Read()
-		if err != nil {
-			w.show(wmNotice{kind: stateError, summary: t.Get("wm-status-unreadable"), err: err})
-			return
-		}
-		overrides, err := w.file.Overrides()
-		if err != nil {
-			w.show(wmNotice{kind: stateError, summary: t.Get("wm-status-unreadable"), err: err})
-			return
-		}
-		w.tree, w.exists, w.overrides = tree, exists, overrides
+	if r.err != nil {
+		w.show(wmNotice{kind: stateError, summary: t.Get("wm-status-unreadable"), err: r.err})
+		return
+	}
+	if r.fresh {
+		w.tree, w.exists, w.overrides = r.tree, r.exists, r.overrides
 		w.merged = wmconfig.Merge(w.base(), w.overrides)
 		clear(w.normals)
 		clear(w.baseNormals)
-		w.read, w.readOK = stamp, stamped == nil
-		w.readOnly = w.file.Writable()
+		w.read, w.readOK = r.stamp, r.stamped
+		w.readOnly = r.readOnly
 		w.parses++
 	}
 	if w.readOnly != nil {
@@ -470,7 +534,7 @@ func (k *kit) resetAll() {
 	if !k.parts.wm {
 		return
 	}
-	file, err := wmconfig.Open(os.Getenv, wmconfig.Exec)
+	file, err := wmconfig.Open(os.Getenv, k.wmRun)
 	if err != nil {
 		log.Printf("settings: reset-all: %v", err)
 		return
@@ -539,26 +603,30 @@ func (w *wmBackend) flush() {
 	}
 	w.busy = true
 	batch := slices.Clone(w.pending)
+	file, last, lastOK := w.file, w.read, w.readOK
 	type applied struct {
 		reload wmconfig.Reload
 		err    error
+		read   wmRead
 	}
 	asyncAlways(w.k, func() applied {
-		reload, err := w.file.Apply(batch)
-		return applied{reload, err}
+		reload, err := file.Apply(batch)
+		return applied{reload, err, readWM(file, last, lastOK)}
 	}, func(r applied) {
 		w.busy = false
 		w.pending = slices.DeleteFunc(w.pending, func(e wmconfig.Edit) bool {
 			return slices.ContainsFunc(batch, func(b wmconfig.Edit) bool { return reflect.DeepEqual(b, e) })
 		})
-		w.settled(r.reload, r.err)
+		w.settled(r.reload, r.err, r.read)
 		w.flush()
 	})
 }
 
-func (w *wmBackend) settled(reload wmconfig.Reload, err error) {
+// settled shows how a batch of edits went, read the files as they stand
+// after it.
+func (w *wmBackend) settled(reload wmconfig.Reload, err error, read wmRead) {
 	w.show(wmNotice{})
-	w.reread()
+	w.take(read)
 	switch {
 	case err != nil:
 		w.notApplied(err)

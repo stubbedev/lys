@@ -123,8 +123,6 @@ func (p *ProgressBar) Arrange(r render.Rect) {
 	p.pulse.arranged()
 }
 
-func (p *ProgressBar) resumeSeen() { p.pulse.sync() }
-
 // Paint draws the trough and the fill: the fraction, or the block.
 func (p *ProgressBar) Paint(cv *render.Canvas) {
 	if p.activity {

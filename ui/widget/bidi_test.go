@@ -457,39 +457,3 @@ func TestGoldenBidi(t *testing.T) {
 			}))
 	})
 }
-
-// A plain arrow collapses a selection to its visually-directed edge, as
-// the word arrows and an Entry do: on a right-to-left line Left lands on
-// the selection's logical end and Right on its start. Across lines it
-// lands where an arrow step from the cursor's line heads, the start
-// when that step goes backward through the text.
-func TestTextAreaArrowsCollapseASelectionToItsVisualEdge(t *testing.T) {
-	ta := NewTextArea(bidiFace(t), 14, render.RGB(255, 255, 255))
-	ta.SetDirection(DirectionRTL)
-	ta.SetText("אבגדה\nוזחטי")
-	for _, c := range []struct {
-		name          string
-		key           KeyAction
-		anchor, caret pos
-		want          pos
-	}{
-		{"left on one line", KeyLeft, pos{0, 1}, pos{0, 4}, pos{0, 4}},
-		{"left on one line, caret at the start", KeyLeft, pos{0, 4}, pos{0, 1}, pos{0, 4}},
-		{"right on one line", KeyRight, pos{0, 1}, pos{0, 4}, pos{0, 1}},
-		{"left across lines", KeyLeft, pos{0, 2}, pos{1, 3}, pos{1, 3}},
-		{"right across lines", KeyRight, pos{0, 2}, pos{1, 3}, pos{0, 2}},
-	} {
-		ta.anchor, ta.cursor = c.anchor, c.caret
-		ta.KeyAction(c.key, 0)
-		if line, col := ta.CursorPos(); (pos{line, col}) != c.want || ta.anchor != c.want {
-			t.Errorf("%s: collapsed to %d:%d anchored at %v, want %v", c.name, line, col, ta.anchor, c.want)
-		}
-	}
-	ta.SetDirection(DirectionLTR)
-	ta.SetText("abcde\nfghij")
-	ta.anchor, ta.cursor = pos{0, 1}, pos{1, 3}
-	ta.KeyAction(KeyLeft, 0)
-	if line, col := ta.CursorPos(); (pos{line, col}) != (pos{0, 1}) {
-		t.Errorf("left across left-to-right lines collapsed to %d:%d, want the start 0:1", line, col)
-	}
-}

@@ -5,7 +5,6 @@ import (
 	"image"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 )
 
@@ -319,27 +318,8 @@ func TestAnApplierSendsOnlyChanges(t *testing.T) {
 
 // Over without a viewport scales by the integer buffer scale.
 func TestOverWithoutAViewportIsInteger(t *testing.T) {
-	a, err := Over(&wl.Surface{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if a.viewport != nil {
+	if a := Over(nil, nil); a.viewport != nil {
 		t.Errorf("Over without a viewport holds %v", a.viewport)
-	}
-}
-
-// Neither constructor takes a nil surface: one would pass Apply's check
-// for a surface as a non-nil interface and send on nothing.
-func TestANilSurfaceIsRefused(t *testing.T) {
-	if c, err := New(nil, nil, nil); !errors.Is(err, errNoSurface) || c != nil {
-		t.Errorf("New(nil surface) = %v, %v, want %v", c, err, errNoSurface)
-	}
-	if a, err := Over(nil, nil); !errors.Is(err, errNoSurface) || a != nil {
-		t.Errorf("Over(nil surface) = %v, %v, want %v", a, err, errNoSurface)
-	}
-	c, err := New(nil, &wl.Surface{}, nil)
-	if err != nil || c.surf == nil {
-		t.Errorf("New(surface) = %v, %v, want a controller over it", c, err)
 	}
 }
 

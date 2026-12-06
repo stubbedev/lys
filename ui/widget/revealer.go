@@ -807,8 +807,6 @@ func (r *Revealer) appendChildren(buf []Widget) []Widget {
 	return buf
 }
 
-func (r *Revealer) showsChild(Widget) bool { return r.showing() }
-
 // appendStyleKids is the child, shown or not (styleKids): a hidden
 // child keeps its cascade, so a reveal starts from its styled look.
 func (r *Revealer) appendStyleKids(buf []Widget) []Widget {

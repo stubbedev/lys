@@ -2001,6 +2001,7 @@ settings-users-unavailable = Gli account di questo computer non possono essere l
 settings-users-others-unreadable = Impossibile leggere gli altri account
 settings-fingerprint-unavailable = Impossibile raggiungere il lettore di impronte
 settings-wm-unreadable = Impossibile leggere le impostazioni di lys-wm
+settings-wm-reading = Lettura delle impostazioni di lys-wm…
 settings-sys-reading = Richiesta a { $service }…
 settings-region-formats-unreadable = Impossibile leggere le impostazioni dei formati
 settings-region-locales-unreadable = Impossibile elencare le lingue installate

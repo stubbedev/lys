@@ -265,7 +265,6 @@ func (n *node) driveAnimations(now time.Time) {
 	}
 	na.parked = !onScreen(n.self)
 	if na.parked {
-		n.parkUnseen()
 		return
 	}
 	remaining := 0.0
@@ -299,7 +298,6 @@ func (n *node) driveAnimations(now time.Time) {
 			na.drive()
 			na.drive = nil
 			na.parked = true
-			n.parkUnseen()
 			return
 		}
 		at := animclock.Now()

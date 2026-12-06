@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"errors"
 	"log"
 	"math"
 	"slices"
@@ -233,7 +234,10 @@ type settingsPage struct {
 	live bool
 	// closed says the page was released: the work off the loop it began
 	// no longer writes into it.
-	closed    bool
+	closed bool
+	// awaitsWM says the page was built while lys-wm's config was being
+	// opened, and is built again once it lands.
+	awaitsWM  bool
 	k         *kit
 	sections  []*sectionCondition
 	advanced  []*foldedSection
@@ -399,6 +403,20 @@ func (b notifyingBackend) slot(path string) slot {
 // cannot be read.
 const wmUnreachableIcon = "ld-app-window-symbolic"
 
+// wmMissing is the card standing for lys-wm's settings while err keeps
+// them from the page: reading while they are being opened, unreadable
+// once they could not be.
+func (k *kit) wmMissing(err error) *cardState {
+	t := locale.T()
+	s := k.cardState()
+	if errors.Is(err, errWMOpening) {
+		s.Loading(t.Get("settings-wm-reading"))
+		return s
+	}
+	s.Unavailable(wmUnreachableIcon, t.Get("settings-wm-unreadable"), err)
+	return s
+}
+
 // buildPage lays out a page whole.
 func buildPage(k *kit, spec pageSpec) *settingsPage { return buildPageIn(k, spec, false) }
 
@@ -426,8 +444,7 @@ func buildPageIn(k *kit, spec pageSpec, across bool) *settingsPage {
 	if spec.wm || spec.wmLead {
 		w, err := k.wmBackend()
 		if err != nil {
-			missing := k.cardState()
-			missing.Unavailable(wmUnreachableIcon, t.Get("settings-wm-unreadable"), err)
+			missing := k.wmMissing(err)
 			card := widget.NewBox(widget.Column, 0, 0)
 			card.AddClass(css.Card)
 			card.Append(widget.NewItemGroup(missing), false)
@@ -577,7 +594,6 @@ func (p *settingsPage) buildSection(spec pageSpec, s sectionSpec, be backend, co
 // before it lands.
 func (p *settingsPage) buildRows(spec pageSpec, s sectionSpec, be backend, conditional func(), rows *widget.ItemGroup, first int) {
 	k := p.k
-	t := locale.T()
 	defer k.buildingOn(p.spins)()
 	defer buildingPage(k, p)()
 	outer, outerAt, outerEnd := p.placing, p.at, p.end
@@ -590,8 +606,7 @@ func (p *settingsPage) buildRows(spec pageSpec, s sectionSpec, be backend, condi
 			w, err := k.wmBackend()
 			if err != nil {
 				if wmMissing == nil {
-					wmMissing = k.cardState()
-					wmMissing.Unavailable(wmUnreachableIcon, t.Get("settings-wm-unreadable"), err)
+					wmMissing = k.wmMissing(err)
 					rows.Append(wmMissing)
 				}
 				p.takeTargets(len(rs.flat()))

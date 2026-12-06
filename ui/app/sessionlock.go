@@ -299,16 +299,13 @@ func (a *Application) newLockWindow(lock *sessionlock.Lock, out *Output, content
 	}
 	// KindStill: no enter/exit tween. The first frame must be the
 	// finished lock content, and teardown on unlock is immediate.
-	hw, err := a.newWindow(&lockHost{s: ls}, scale, content.Root, windowHooks{
+	hw := a.newWindow(&lockHost{s: ls}, scale, content.Root, windowHooks{
 		background: content.Background,
 		opaque:     opaqueFor(content.Background, false),
 		onPress:    content.OnPress,
 		onMove:     content.OnPointerMove,
 		onKey:      content.OnKey,
 	}, content.OnClosed, surfx.KindStill)
-	if err != nil {
-		return nil, err
-	}
 	if out.Transform != 0 && hw.sc != nil {
 		_ = hw.sc.SetTransform(out.Transform)
 	}

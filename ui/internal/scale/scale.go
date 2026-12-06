@@ -23,8 +23,6 @@ import (
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 )
 
-var errNoSurface = errors.New("scale: no wl_surface to scale")
-
 // Denom is the fixed denominator of the 120-based fractional-scale wire
 // units.
 const Denom = 120
@@ -58,15 +56,12 @@ type Applier struct {
 // Over is an Applier for surf, scaled through vp, the wp_viewport its
 // owner made for it and destroys, nil without wp_viewporter: a
 // subsurface that follows its window's preferred scale.
-func Over(surf *wl.Surface, vp *wlr.WpViewport) (*Applier, error) {
-	if surf == nil {
-		return nil, errNoSurface
-	}
+func Over(surf *wl.Surface, vp *wlr.WpViewport) *Applier {
 	a := &Applier{surf: surf}
 	if vp != nil {
 		a.viewport = vp
 	}
-	return a, nil
+	return a
 }
 
 // Controller is one surface's scale state. The zero value is unusable;
@@ -91,13 +86,10 @@ type Controller struct {
 // fatal protocol error that kills the connection (it once took down
 // every tooltip, via a duplicate controller on the popup surface).
 // Surfaces owned by popup.Popup get their controller from Popup.Scale.
-func New(sess *wlsession.Session, surf *wl.Surface, fn func(frac120 uint32)) (*Controller, error) {
-	if surf == nil {
-		return nil, errNoSurface
-	}
+func New(sess *wlsession.Session, surf *wl.Surface, fn func(frac120 uint32)) *Controller {
 	c := &Controller{surf: surf, onPreferred: fn}
-	if sess == nil {
-		return c, nil
+	if sess == nil || surf == nil {
+		return c
 	}
 	if vp := sess.Viewporter(); vp != nil {
 		if v, err := vp.GetViewport(surf); err == nil {
@@ -110,7 +102,7 @@ func New(sess *wlsession.Session, surf *wl.Surface, fn func(frac120 uint32)) (*C
 			f.AddPreferredScaleHandler(c)
 		}
 	}
-	return c, nil
+	return c
 }
 
 // HandleWpScaleV1PreferredScale implements the wp_fractional_scale_v1

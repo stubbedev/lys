@@ -210,10 +210,7 @@ func New(sess *wlsession.Session, clock *anim.Clock, cfg Config) (*Popup, error)
 	}
 	debug.Log("input", "popup surface %d created", surf.Id())
 	p := &Popup{WLSurface: surf, clock: clock, w: intconv.Clamp[int32](cfg.Width), h: intconv.Clamp[int32](cfg.Height), sess: sess, gravity: cfg.Gravity, gutter: cfg.Gutter, cfg: cfg}
-	if p.sc, err = scale.New(sess, surf, nil); err != nil {
-		_ = surf.Destroy()
-		return nil, fmt.Errorf("popup: %w", err)
-	}
+	p.sc = scale.New(sess, surf, nil)
 	p.fx = surfx.NewCoordinator(clock, cfg.Kind, p, func() bool { return widget.Current().Moves() })
 	// The gutter is display-only: clicks in it route to whatever is
 	// beneath instead of landing on a shadow pixel. Sealed at open (and

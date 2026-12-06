@@ -61,9 +61,12 @@ func audioDaemonSources() ([]devicechoice.Source, bool) {
 	return sources, true
 }
 
-// webcamDevice is webcam_device_select.
+// webcamDevice is webcam_device_select: automatic alone at first, the
+// cameras once their probe off the loop lands.
 var webcamDevice = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-	return newDeviceChoice(k, s, cameraChoices())
+	c := newDeviceChoice(k, s, devicechoice.NoCameras())
+	async(k, cameraChoices, func(devices []devicechoice.DeviceChoice) { c.setOptions(deviceOptions(devices)) })
+	return c
 })
 
 // microphoneDevice is microphone_device_select: the default alone at

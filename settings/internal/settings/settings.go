@@ -19,6 +19,7 @@ import (
 
 	"github.com/stubbedev/lys/settings/internal/accounts"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
 
 // appID is the window's application id (dev.stubbe.lys.settings, the
@@ -71,6 +72,7 @@ func Run(page, setting string) error {
 		face: app.FontFallback(face), mono: app.FontFallback(mono), monoVariants: app.FontVariants(mono),
 		store: store{svc}, invoke: application.Invoke, parts: installed,
 		background:     func(fn func()) { go fn() },
+		wmRun:          wmconfig.Exec,
 		systemBus:      dialSystemBus,
 		network:        func() (netControl, error) { return openNetwork(dialSystemBus) },
 		statuses:       tileStatuses,
@@ -107,6 +109,9 @@ func Run(page, setting string) error {
 		return err
 	}
 	defer stop()
+	if installed.wm {
+		k.openWM()
+	}
 	w.request(launch{page: page, setting: setting})
 	w.focusPage()
 	if err := application.AddAccel("ctrl+f", widget.NewAction("settings.search", w.focusSearch)); err != nil {

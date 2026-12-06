@@ -2000,6 +2000,7 @@ settings-users-unavailable = The accounts on this computer cannot be read, so th
 settings-users-others-unreadable = The other accounts cannot be read
 settings-fingerprint-unavailable = The fingerprint reader cannot be reached
 settings-wm-unreadable = lys-wm’s settings cannot be read
+settings-wm-reading = Reading lys-wm’s settings…
 settings-sys-reading = Asking { $service }…
 settings-region-formats-unreadable = The format settings cannot be read
 settings-region-locales-unreadable = The installed languages cannot be listed

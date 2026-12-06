@@ -1991,6 +1991,7 @@ settings-users-unavailable = As contas deste computador não podem ser lidas, po
 settings-users-others-unreadable = Não é possível ler as outras contas
 settings-fingerprint-unavailable = Não é possível contactar o leitor de impressões digitais
 settings-wm-unreadable = Não é possível ler as definições do lys-wm
+settings-wm-reading = A ler as definições do lys-wm…
 settings-sys-reading = A perguntar a { $service }…
 settings-region-formats-unreadable = Não é possível ler as definições de formato
 settings-region-locales-unreadable = Não é possível listar os idiomas instalados

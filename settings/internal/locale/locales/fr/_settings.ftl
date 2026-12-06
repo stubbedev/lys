@@ -2003,6 +2003,7 @@ settings-users-unavailable = Les comptes de cet ordinateur ne peuvent pas être 
 settings-users-others-unreadable = Impossible de lire les autres comptes
 settings-fingerprint-unavailable = Impossible de joindre le lecteur d’empreintes
 settings-wm-unreadable = Impossible de lire les réglages de lys-wm
+settings-wm-reading = Lecture des réglages de lys-wm…
 settings-sys-reading = Interrogation de { $service }…
 settings-region-formats-unreadable = Impossible de lire les réglages de format
 settings-region-locales-unreadable = Impossible de lister les langues installées

@@ -21,6 +21,7 @@ import (
 
 	"github.com/stubbedev/lys/settings/internal/accounts"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
 
 // rowDescriptionLines caps the rows a row's description wraps to, past
@@ -52,11 +53,18 @@ type kit struct {
 	// the toast whose Undo puts the latest removal back (offerUndo).
 	toast   func(text string, life time.Duration) (*widget.Toast, error)
 	undoing *widget.Toast
-	// wm is lys-wm's config once a page of it was opened, read again
+	// wm is lys-wm's config once it was opened off the loop, read again
 	// once per page build: builds counts the builds begun, wmReadIn the
-	// one it was read in. onWMChange refreshes the window when a change
-	// to it settled.
+	// one it was read in; wmErr is why it could not be opened, wmOpening
+	// that it is being opened, through wmRun, the runner of lys-wm's
+	// programs. onWMOpened builds again the pages built while it was
+	// opening; onWMChange refreshes the window when a change to it
+	// settled.
 	wm         *wmBackend
+	wmErr      error
+	wmOpening  bool
+	wmRun      wmconfig.Runner
+	onWMOpened func()
 	installed  *installedCache
 	listed     *listedLocales
 	builds     int

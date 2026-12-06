@@ -119,14 +119,7 @@ func renderDragIcon(sess *wlsession.Session, w widget.Widget, frac120 uint32) dr
 		debug.Log("frame", "dnd icon surface: %v", err)
 		return nil
 	}
-	sc, err := scale.New(sess, surf, nil)
-	if err != nil {
-		_ = surf.Destroy()
-		buffer.Cancel(b)
-		debug.Log("frame", "dnd icon scale: %v", err)
-		return nil
-	}
-	icon := &dragIcon{surf: surf, sc: sc}
+	icon := &dragIcon{surf: surf, sc: scale.New(sess, surf, nil)}
 	_ = icon.sc.Apply(frac120, size.W, size.H)
 	attach := func(err error, what string) bool {
 		if err != nil {
