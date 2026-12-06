@@ -182,7 +182,7 @@ func (c *offLoopCopy) finished(done func(error) error, err error) error {
 }
 
 func (c *offLoopCopy) start(done func(error) error) error {
-	pending, err := c.target.ReadAsync()
+	pending, err := c.target.ReadAsync(render.Region{{Max: c.target.Size()}})
 	if err != nil {
 		return done(fmt.Errorf("start the read of a frame: %w", err))
 	}

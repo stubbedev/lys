@@ -17996,6 +17996,7 @@
     "imports": [
       "lib/fourcc",
       "lib/gpu",
+      "lib/intconv",
       "wm/internal/gpu",
       "wm/internal/render",
       "wm/internal/shader"

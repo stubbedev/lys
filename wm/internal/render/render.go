@@ -363,7 +363,7 @@ type PendingRead interface {
 
 type AsyncReadTarget interface {
 	ReadTarget
-	ReadAsync() (PendingRead, error)
+	ReadAsync(changed Region) (PendingRead, error)
 }
 
 type AsyncReader interface {
@@ -424,21 +424,22 @@ func SoftwareDevice(name string) bool {
 }
 
 type Counts struct {
-	Passes      uint64
-	Filters     uint64
-	Uploads     uint64
-	GPUWaits    uint64
-	Submits     uint64
-	Targets     uint64
-	Readbacks   uint64
-	Clears      uint64
-	Imports     uint64
-	ResetChecks uint64
-	Programs    uint64
-	ColdDraws   uint64
-	Incomplete  uint64
-	Skipped     uint64
-	CopiedBytes uint64
+	Passes          uint64
+	Filters         uint64
+	Uploads         uint64
+	GPUWaits        uint64
+	Submits         uint64
+	Targets         uint64
+	Readbacks       uint64
+	Clears          uint64
+	Imports         uint64
+	ResetChecks     uint64
+	Programs        uint64
+	ColdDraws       uint64
+	Incomplete      uint64
+	Skipped         uint64
+	CopiedBytes     uint64
+	DownloadedBytes uint64
 }
 
 func (c *Counts) Copied(dst image.Rectangle) {

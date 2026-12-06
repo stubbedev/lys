@@ -22,6 +22,65 @@ func filled(t *testing.T, d *Device, size image.Point, c color.RGBA) *Target {
 	return tg
 }
 
+func wholeOf(size image.Point) []image.Rectangle {
+	return []image.Rectangle{{Max: size}}
+}
+
+// pixelAt is the readback's pixel at x, y after its copy finished.
+func pixelAt(t *testing.T, r *Readback, x, y int) color.RGBA {
+	t.Helper()
+	pix, stride, err := r.Pixels()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := y*stride + x*4
+	return color.RGBA{pix[i+2], pix[i+1], pix[i], pix[i+3]}
+}
+
+// A copy of rects downloads only them, clipped to the target, and leaves
+// the rest of the readback as the copy before left it.
+func TestAReadbackCopiesOnlyTheRectsAndKeepsTheRest(t *testing.T) {
+	d := openDevice(t)
+	size := image.Pt(8, 6)
+	blue, red := color.RGBA{B: 0xff, A: 0xff}, color.RGBA{R: 0xff, A: 0xff}
+	tg := filled(t, d, size, blue)
+	r, err := d.NewReadback(size.X, size.Y)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	copyAndWait := func(rects []image.Rectangle) int {
+		t.Helper()
+		n, err := r.Copy(tg, rects)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Wait(); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := copyAndWait(wholeOf(size)); n != size.X*size.Y*4 {
+		t.Fatalf("a whole copy queued %d bytes", n)
+	}
+	runPass(t, d, tg, wholeOf(size), func(p *Pass) { p.Clear(colorOf(red)) })
+	changed := image.Rect(2, 1, 6, 5)
+	if n := copyAndWait([]image.Rectangle{changed, image.Rect(20, 20, 30, 30)}); n != 4*4*4 {
+		t.Fatalf("a copy of a 4x4 rect and one off the target queued %d bytes, want 64", n)
+	}
+	for y := range size.Y {
+		for x := range size.X {
+			want := blue
+			if image.Pt(x, y).In(changed) {
+				want = red
+			}
+			if got := pixelAt(t, r, x, y); got != want {
+				t.Fatalf("pixel %d,%d reads %v, want %v", x, y, got, want)
+			}
+		}
+	}
+}
+
 // The readback is the path a device without dmabufs or sync_files takes,
 // lavapipe without /dev/udmabuf among them, so the test takes both away.
 func TestAReadbackNeedsNoDmabufAndSeesTheFrameCopied(t *testing.T) {
@@ -37,7 +96,7 @@ func TestAReadbackNeedsNoDmabufAndSeesTheFrameCopied(t *testing.T) {
 	defer r.Close()
 	for _, c := range []color.RGBA{blue, {R: 0xff, A: 0xff}} {
 		runPass(t, d, tg, []image.Rectangle{{Max: size}}, func(p *Pass) { p.Clear(colorOf(c)) })
-		if err := r.Copy(tg); err != nil {
+		if _, err := r.Copy(tg, wholeOf(size)); err != nil {
 			t.Fatal(err)
 		}
 		runPass(t, d, tg, []image.Rectangle{{Max: size}}, func(p *Pass) { p.Clear(render.Color(0xff00ff00)) })
@@ -75,7 +134,7 @@ func TestAReadbackRefusesWhatItCannotCopy(t *testing.T) {
 	if _, _, err := r.Pixels(); err == nil {
 		t.Error("Pixels with no copy took")
 	}
-	if err := r.Copy(filled(t, d, image.Pt(8, 4), color.RGBA{A: 0xff})); err == nil {
+	if _, err := r.Copy(filled(t, d, image.Pt(8, 4), color.RGBA{A: 0xff}), wholeOf(image.Pt(8, 4))); err == nil {
 		t.Error("a copy of another size took")
 	}
 	blank, err := d.NewOffscreen(size.X, size.Y)
@@ -83,11 +142,11 @@ func TestAReadbackRefusesWhatItCannotCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer blank.Close()
-	if err := r.Copy(blank); err == nil {
+	if _, err := r.Copy(blank, wholeOf(size)); err == nil {
 		t.Error("a copy of a target never drawn took")
 	}
 	r.Close()
-	if err := r.Copy(filled(t, d, size, color.RGBA{A: 0xff})); err == nil {
+	if _, err := r.Copy(filled(t, d, size, color.RGBA{A: 0xff}), wholeOf(size)); err == nil {
 		t.Error("a copy into a closed readback took")
 	}
 }
@@ -104,7 +163,7 @@ func TestAReadbackIsIdleOnlyWhileNoCopyRuns(t *testing.T) {
 	if !r.Idle() {
 		t.Fatal("a readback never copied into is not idle")
 	}
-	if err := r.Copy(tg); err != nil {
+	if _, err := r.Copy(tg, wholeOf(size)); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.Wait(); err != nil {
@@ -132,7 +191,7 @@ func TestAReadbackOnALostDeviceReportsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	if err := r.Copy(tg); err != nil {
+	if _, err := r.Copy(tg, wholeOf(size)); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.Wait(); err != nil {

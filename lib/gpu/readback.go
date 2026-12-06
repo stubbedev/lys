@@ -42,48 +42,57 @@ func (d *Device) NewReadback(width, height int) (*Readback, error) {
 	return r, nil
 }
 
-// Copy queues copying src, a target of the readback's size that has been
-// drawn, over what the readback held. A copy still running refuses it.
-func (r *Readback) Copy(src *Target) error {
+// Copy queues copying the rects of src, a target of the readback's size
+// that has been drawn, clipped to it, over what the readback held there;
+// the rest keeps what earlier copies left. It returns the bytes it
+// queued. A copy still running refuses it.
+func (r *Readback) Copy(src *Target, rects []image.Rectangle) (int, error) {
 	d := r.d
 	switch {
 	case r.closed || src == nil || src.closed:
-		return errors.New("gpu: Readback.Copy with a closed readback or target")
+		return 0, errors.New("gpu: Readback.Copy with a closed readback or target")
 	case src.s.d != d:
-		return errors.New("gpu: Readback.Copy across devices")
+		return 0, errors.New("gpu: Readback.Copy across devices")
 	case src.Size() != image.Pt(r.w, r.h):
-		return fmt.Errorf("gpu: Readback.Copy of a %v target into a %dx%d readback", src.Size(), r.w, r.h)
+		return 0, fmt.Errorf("gpu: Readback.Copy of a %v target into a %dx%d readback", src.Size(), r.w, r.h)
 	case src.s.layout == vk.ImageLayoutUndefined:
-		return errors.New("gpu: Readback.Copy of a target never drawn")
+		return 0, errors.New("gpu: Readback.Copy of a target never drawn")
 	case src.s.vf == floatTargetFormat:
-		return errors.New("gpu: Readback.Copy of a float target")
+		return 0, errors.New("gpu: Readback.Copy of a float target")
 	}
 	if r.copied {
 		if s := d.cmds.GetFenceStatus(d.device, r.fence); s != vk.Success {
 			if s == vk.NotReady {
-				return errors.New("gpu: Readback.Copy while a copy is running")
+				return 0, errors.New("gpu: Readback.Copy while a copy is running")
 			}
-			return fmt.Errorf("gpu: vkGetFenceStatus (readback): %w", resultError(s))
+			return 0, fmt.Errorf("gpu: vkGetFenceStatus (readback): %w", resultError(s))
 		}
 		if err := resetFence(d, r.fence); err != nil {
-			return err
+			return 0, err
 		}
 		r.copied = false
 	}
+	bounds, n := image.Rect(0, 0, r.w, r.h), 0
 	err := d.submitAsync(func(cb vk.CommandBuffer) {
 		src.acquire(cb, dmabuf.Read)
-		src.s.download(cb, image.Rect(0, 0, r.w, r.h), r.buf, 0)
+		for _, rect := range rects {
+			if rect = rect.Intersect(bounds); rect.Empty() {
+				continue
+			}
+			src.s.download(cb, rect, r.buf, (rect.Min.Y*r.w+rect.Min.X)*4, r.w)
+			n += rect.Dx() * rect.Dy() * 4
+		}
 		d.hostReadBarrier(cb)
 		src.release(cb)
 	}, submission{})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if s := d.cmds.QueueSubmit(d.queue, 0, nil, r.fence); s != vk.Success {
-		return fmt.Errorf("gpu: vkQueueSubmit (readback fence): %w", resultError(s))
+		return 0, fmt.Errorf("gpu: vkQueueSubmit (readback fence): %w", resultError(s))
 	}
 	r.copied = true
-	return nil
+	return n, nil
 }
 
 // Wait blocks until the last Copy is done, on any goroutine, while the

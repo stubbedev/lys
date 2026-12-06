@@ -109,15 +109,14 @@ func (c *Compositor) readAsync(r render.AsyncReader, b *shm.Buffer, scratch *cap
 	if !oneShot {
 		read.owner, scratch.read = scratch, read
 	}
+	painted := render.Region{image.Rectangle{Max: k.size}}
 	if kept && k.partial {
-		err = c.paintRegion(target, k, k.repaint)
-	} else {
-		err = c.paintRegion(target, k, render.Region{image.Rectangle{Max: k.size}})
+		painted = k.repaint
 	}
-	if err != nil {
+	if err := c.paintRegion(target, k, painted); err != nil {
 		return read.end(err)
 	}
-	if read.pending, err = target.ReadAsync(); err != nil {
+	if read.pending, err = target.ReadAsync(painted); err != nil {
 		return read.end(err)
 	}
 	dst, err := b.MapForWriting()

@@ -242,7 +242,7 @@ func TestAnOverlayUploadAfterATimedOutOneLeavesItsStagingToTheCopy(t *testing.T)
 		t.Helper()
 		r := image.Rect(0, 0, s.w, s.h)
 		img, err := d.readPixels(r, s.vf, false, func(cb vk.CommandBuffer, staging *buffer) {
-			s.download(cb, r, staging, 0)
+			s.download(cb, r, staging, 0, 0)
 			d.hostReadBarrier(cb)
 		})
 		if err != nil {

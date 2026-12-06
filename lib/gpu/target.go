@@ -222,7 +222,7 @@ func (t *Target) ReadRect(r image.Rectangle) (*image.RGBA, error) {
 	}
 	return t.s.d.readPixels(r, t.s.vf, false, func(cb vk.CommandBuffer, staging *buffer) {
 		t.acquire(cb, dmabuf.Read)
-		t.s.download(cb, r, staging, 0)
+		t.s.download(cb, r, staging, 0, 0)
 		t.s.d.hostReadBarrier(cb)
 		t.release(cb)
 	})

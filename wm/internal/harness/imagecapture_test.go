@@ -888,7 +888,7 @@ func testACaptureRepaintsOnlyTheDamageSinceTheLastCapture(t *testing.T, start gp
 	r := newCaptureRig(t, h, c)
 	session, view := open(r)
 	r.first(session, view.size)
-	before := capturedPixels(h)
+	before, downloaded := capturedPixels(h), downloadedBytes(h)
 	next, partial := r.waiting(session, view.size)
 	buf := c.Buffer(w.Logical, 1, testclient.Fill(0, 0xff, 0))
 	if err := errors.Join(w.Surface.Attach(buf, 0, 0), w.Surface.Damage(0, 0, 4, 4), w.Surface.Commit(), c.Display.Flush()); err != nil {
@@ -901,6 +901,9 @@ func testACaptureRepaintsOnlyTheDamageSinceTheLastCapture(t *testing.T, start gp
 	area := next.damage.Dx() * next.damage.Dy()
 	if got := capturedPixels(h) - before; got == 0 || got > uint64(area) || next.damage == (image.Rectangle{Max: view.size}) {
 		t.Fatalf("a capture repainted %d pixels for damage %v of %v", got, next.damage, view.size)
+	}
+	if got := downloadedBytes(h) - downloaded; got == 0 || got > uint64(area*4) {
+		t.Fatalf("a capture downloaded %d bytes for damage %v", got, next.damage)
 	}
 	fresh, freshView := open(r)
 	if whole := r.first(fresh, freshView.size); !bytes.Equal(partial, whole) {
@@ -938,6 +941,15 @@ func capturedPixels(h *Harness) uint64 {
 	var n uint64
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
 		n = comp.CapturedPixels()
+		return nil
+	})
+	return n
+}
+
+func downloadedBytes(h *Harness) uint64 {
+	var n uint64
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		n = b.Renderer().Counts().DownloadedBytes
 		return nil
 	})
 	return n

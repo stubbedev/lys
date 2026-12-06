@@ -191,12 +191,13 @@ func fullBarrier(d *Device, cb vk.CommandBuffer, img vk.Image, from, to vk.Image
 	d.cmds.CmdPipelineBarrier(cb, stages, stages, 0, 0, nil, 0, nil, 1, b)
 }
 
-// download records copying s's region r into b at offset, rows tight.
-func (s *surface) download(cb vk.CommandBuffer, r image.Rectangle, b *buffer, offset int) {
+// download records copying s's region r into b at offset, rowLength
+// pixels apart (0: rows tight).
+func (s *surface) download(cb vk.CommandBuffer, r image.Rectangle, b *buffer, offset, rowLength int) {
 	s.to(cb, vk.ImageLayoutTransferSrcOptimal)
 	region := &s.d.args.region
 	*region = vk.BufferImageCopy{
-		BufferOffset:     intconv.Must[vk.DeviceSize](offset),
+		BufferOffset: intconv.Must[vk.DeviceSize](offset), BufferRowLength: intconv.Must[uint32](rowLength),
 		ImageSubresource: vk.ImageSubresourceLayers{AspectMask: vk.ImageAspectFlags(vk.ImageAspectColorBit), LayerCount: 1},
 		ImageOffset:      offset3D(r.Min),
 		ImageExtent:      extent3D(r.Dx(), r.Dy()),

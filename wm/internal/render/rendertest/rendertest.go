@@ -361,9 +361,11 @@ func glass(t *testing.T, r render.Renderer, target render.ReadTarget, s *soft.Re
 	Compare(t, buf, target, GlassTolerance)
 }
 
+var markedRegion = render.Region{image.Rect(0, 0, 5, 3)}
+
 func PaintMarked(t *testing.T, r render.Renderer, target render.Target) {
 	t.Helper()
-	Paint(t, r, target, render.Region{image.Rect(0, 0, 5, 3)}, func(p render.Pass) {
+	Paint(t, r, target, markedRegion, func(p render.Pass) {
 		p.FillRect(image.Rect(0, 0, 5, 3), render.Color(0xff0000ff), render.Mask{})
 		p.FillRect(image.Rect(1, 0, 2, 1), render.Color(0xffff0000), render.Mask{})
 		p.FillRect(image.Rect(4, 2, 5, 3), render.Color(0xff00ff00), render.Mask{})
@@ -702,11 +704,11 @@ func AsyncReadSeesItsFrame(t *testing.T, r render.AsyncReader) {
 	})
 	for round := range 2 {
 		PaintMarked(t, rr, target)
-		pending, err := target.ReadAsync()
+		pending, err := target.ReadAsync(markedRegion)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := target.ReadAsync(); err == nil {
+		if _, err := target.ReadAsync(markedRegion); err == nil {
 			t.Fatal("a second read was started while one was pending")
 		}
 		Paint(t, rr, target, render.Region{image.Rect(0, 0, 5, 3)}, func(p render.Pass) {
@@ -731,14 +733,14 @@ func AsyncReadSeesItsFrame(t *testing.T, r render.AsyncReader) {
 		}
 		CheckMarked(t, got)
 	}
-	pending, err := target.ReadAsync()
+	pending, err := target.ReadAsync(markedRegion)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := errors.Join(pending.Wait(), pending.Release()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := target.ReadAsync(); err != nil {
+	if _, err := target.ReadAsync(markedRegion); err != nil {
 		t.Fatalf("a read after one released unmapped: %v", err)
 	}
 }

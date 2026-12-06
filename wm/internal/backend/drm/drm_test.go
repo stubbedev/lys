@@ -3103,7 +3103,7 @@ type asyncTarget struct {
 	p *asyncPrimary
 }
 
-func (t *asyncTarget) ReadAsync() (render.PendingRead, error) {
+func (t *asyncTarget) ReadAsync(render.Region) (render.PendingRead, error) {
 	t.p.reads++
 	size := t.Size()
 	pix := make([]byte, size.X*size.Y*4)

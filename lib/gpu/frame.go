@@ -700,7 +700,7 @@ func (f *frame) record(cb vk.CommandBuffer, final bool) {
 			d.cmds.CmdCopyImage(cb, st.src.image, vk.ImageLayoutTransferSrcOptimal, st.dst.image, vk.ImageLayoutTransferDstOptimal, 1, &d.args.copy)
 		case stepDownload:
 			end()
-			st.dst.download(cb, st.region.Sub(st.at), d.readback, st.offset)
+			st.dst.download(cb, st.region.Sub(st.at), d.readback, st.offset, 0)
 		case stepDraw:
 			sampled, sampled2 := st.tex, st.tex2
 			if sampled == nil {

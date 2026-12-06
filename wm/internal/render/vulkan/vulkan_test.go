@@ -152,6 +152,62 @@ func TestAnAsyncReadSeesTheFrameItWasStartedAfter(t *testing.T) {
 	rendertest.AsyncReadSeesItsFrame(t, testenv.Vulkan(t))
 }
 
+func readAsyncNow(t *testing.T, tg render.AsyncReadTarget, changed render.Region) []byte {
+	t.Helper()
+	pending, err := tg.ReadAsync(changed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pending.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	pix, stride, err := pending.Map()
+	if err != nil {
+		t.Fatal(err)
+	}
+	size := tg.Size()
+	got := make([]byte, size.Y*rendertest.MarkedStride)
+	for y := range size.Y {
+		copy(got[y*rendertest.MarkedStride:], pix[y*stride:y*stride+size.X*4])
+	}
+	if err := pending.Release(); err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestAnAsyncReadDownloadsOnlyWhatChangedSinceTheTargetsLast(t *testing.T) {
+	r := testenv.Vulkan(t)
+	tg, err := r.NewAsyncTarget(image.Pt(5, 3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tg.Destroy() })
+	corner := render.Region{image.Rect(0, 0, 2, 1)}
+	rendertest.PaintMarked(t, r, tg)
+	before := r.Counts().DownloadedBytes
+	readAsyncNow(t, tg, corner)
+	if got := r.Counts().DownloadedBytes - before; got != 5*3*4 {
+		t.Fatalf("a target's first read downloaded %d bytes, want all 60 though only a corner changed", got)
+	}
+	rendertest.Paint(t, r, tg, corner, func(p render.Pass) {
+		p.FillRect(corner[0], render.Color(0xffffffff), render.Mask{})
+	})
+	before = r.Counts().DownloadedBytes
+	got := readAsyncNow(t, tg, corner)
+	if n := r.Counts().DownloadedBytes - before; n != 2*1*4 {
+		t.Fatalf("a read after a 2x1 change downloaded %d bytes, want 8", n)
+	}
+	for _, c := range []struct {
+		at   image.Point
+		want [4]byte
+	}{{image.Pt(0, 0), [4]byte{0xff, 0xff, 0xff, 0xff}}, {image.Pt(1, 0), [4]byte{0xff, 0xff, 0xff, 0xff}}, {image.Pt(4, 2), [4]byte{0, 0xff, 0, 0xff}}, {image.Pt(3, 1), [4]byte{0xff, 0, 0, 0xff}}} {
+		if px := [4]byte(got[c.at.Y*rendertest.MarkedStride+c.at.X*4:]); px != c.want {
+			t.Errorf("%v: %v, want %v", c.at, px, c.want)
+		}
+	}
+}
+
 func readOnce(t *testing.T, r *vulkan.Renderer, size image.Point) {
 	t.Helper()
 	tg, err := r.NewAsyncTarget(size)
@@ -161,7 +217,7 @@ func readOnce(t *testing.T, r *vulkan.Renderer, size image.Point) {
 	rendertest.Paint(t, r, tg, render.Region{image.Rectangle{Max: size}}, func(p render.Pass) {
 		p.FillRect(image.Rectangle{Max: size}, render.Color(0xff0000ff), render.Mask{})
 	})
-	pending, err := tg.ReadAsync()
+	pending, err := tg.ReadAsync(render.Region{image.Rectangle{Max: size}})
 	if err != nil {
 		t.Fatal(err)
 	}

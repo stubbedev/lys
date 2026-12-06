@@ -414,7 +414,8 @@ func (c *Compositor) readCursor(r render.AsyncReader, hw *hwCursor, o *output.Ou
 		}
 	}
 	read := &cursorRead{c: c, hw: hw, o: o, target: target, hotspot: hotspot}
-	p, err := c.renderer.Begin(target, render.Region{image.Rectangle{Max: size}})
+	whole := render.Region{image.Rectangle{Max: size}}
+	p, err := c.renderer.Begin(target, whole)
 	if err != nil {
 		return errors.Join(err, target.Destroy())
 	}
@@ -423,7 +424,7 @@ func (c *Compositor) readCursor(r render.AsyncReader, hw *hwCursor, o *output.Ou
 	if err := p.End(); err != nil {
 		return errors.Join(err, target.Destroy())
 	}
-	if read.pending, err = target.ReadAsync(); err != nil {
+	if read.pending, err = target.ReadAsync(whole); err != nil {
 		return errors.Join(err, target.Destroy())
 	}
 	hw.reading = read

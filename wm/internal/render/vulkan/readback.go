@@ -6,6 +6,7 @@ import (
 	"image"
 
 	lgpu "github.com/stubbedev/lys/lib/gpu"
+	"github.com/stubbedev/lys/lib/intconv"
 
 	"github.com/stubbedev/lys/wm/internal/render"
 )
@@ -51,7 +52,7 @@ type pendingRead struct {
 	released bool
 }
 
-func (t *Target) ReadAsync() (render.PendingRead, error) {
+func (t *Target) ReadAsync(changed render.Region) (render.PendingRead, error) {
 	if t.reading != nil {
 		return nil, fmt.Errorf("vulkan: a read of the %v target is still pending", t.Size())
 	}
@@ -63,11 +64,13 @@ func (t *Target) ReadAsync() (render.PendingRead, error) {
 		if err != nil {
 			return nil, err
 		}
-		t.back = rb
+		t.back, changed = rb, render.Region{{Max: t.size}}
 	}
-	if err := t.back.Copy(t.t); err != nil {
+	n, err := t.back.Copy(t.t, changed)
+	if err != nil {
 		return nil, fmt.Errorf("vulkan: copy the %v target into its readback: %w", t.Size(), err)
 	}
+	t.r.counts.DownloadedBytes += intconv.Must[uint64](n)
 	t.reading = &pendingRead{r: t.r, t: t, size: t.size, rb: t.back}
 	return t.reading, nil
 }
