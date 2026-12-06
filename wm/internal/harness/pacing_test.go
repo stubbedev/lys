@@ -249,6 +249,9 @@ func TestAClientCommittingTwiceAFrameIsShownEveryRefresh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	pc.c.Sync()
+	settle(t, h)
+	h.Hold()
 	const frames = 24
 	shown := make([]*feedbackEvents, frames)
 	for i := range shown {
@@ -257,9 +260,11 @@ func TestAClientCommittingTwiceAFrameIsShownEveryRefresh(t *testing.T) {
 			t.Fatal(err)
 		}
 		shown[i] = pc.update(t, w.Surface, pc.c.Buffer(w.Size, i%2, quadrants), f.SetBarrier)
-		if err := errors.Join(f.WaitBarrier(), w.Surface.Commit(), pc.c.Display.Flush()); err != nil {
+		if err := errors.Join(f.WaitBarrier(), w.Surface.Commit()); err != nil {
 			t.Fatal(err)
 		}
+		pc.c.Sync()
+		h.stepHeldTo(quiet)
 		pc.c.DispatchUntil("the frame callback", func() bool { return done })
 	}
 	pc.c.DispatchUntil("every frame answered", answered(shown...))
