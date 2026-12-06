@@ -53,8 +53,11 @@ func TestTicksOverAStillOutputStartOneCopy(t *testing.T) {
 	if got := src.startedCopies(); len(got) != 1 || got[0] != "b" {
 		t.Fatalf("%d ticks over a still output started copies into %v, want one into the back buffer", ticks, got)
 	}
-	src.results <- errors.New("the session ended")
-	_ = d.close()
+	ended := errors.New("the session ended")
+	src.results <- ended
+	if _, err := d.close(); !errors.Is(err, ended) {
+		t.Fatalf("close returned %v, want the woken copy's %v", err, ended)
+	}
 }
 
 // A change mid-recording lands in the back buffer, which the next tick
@@ -83,7 +86,7 @@ func TestAChangeIsTheNextTicksFrame(t *testing.T) {
 	}
 	waittest.For(t, src.started, "the retry")
 	src.results <- errors.New("closed")
-	if bufs := d.close(); bufs != [2]string{"b", "a"} && bufs != [2]string{"a", "b"} {
+	if bufs, _ := d.close(); bufs != [2]string{"b", "a"} && bufs != [2]string{"a", "b"} {
 		t.Fatalf("close handed back %v", bufs)
 	}
 }

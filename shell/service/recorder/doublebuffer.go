@@ -41,11 +41,12 @@ func (d *doubleBuffer[B]) advance() (B, error) {
 }
 
 // close waits for a running copy, which the caller must have woken by
-// ending its capture, and hands back both buffers.
-func (d *doubleBuffer[B]) close() [2]B {
+// ending its capture, and hands back both buffers and the copy's error.
+func (d *doubleBuffer[B]) close() ([2]B, error) {
+	var err error
 	if d.copying {
-		_ = <-d.landed
+		err = <-d.landed
 		d.copying = false
 	}
-	return d.bufs
+	return d.bufs, err
 }

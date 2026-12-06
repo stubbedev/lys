@@ -227,7 +227,11 @@ func (s *screen) Close() error {
 		}
 	}
 	if s.frames != nil {
-		for _, b := range s.frames.close() {
+		bufs, cerr := s.frames.close()
+		if !errors.Is(cerr, capture.ErrClosed) {
+			err = errors.Join(err, cerr)
+		}
+		for _, b := range bufs {
 			b.close()
 		}
 	}
