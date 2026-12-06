@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -135,11 +136,19 @@ type overviewMotion struct {
 	Settled frametrace.Stat `json:"settled"`
 }
 
+func drawn(f frametrace.Frame) bool {
+	return f.Kind != frametrace.Between
+}
+
 func overviewTarget(frames []frametrace.Frame) (float64, bool) {
-	if len(frames) == 0 {
+	first, last := slices.IndexFunc(frames, drawn), len(frames)-1
+	if first < 0 {
 		return 0, false
 	}
-	from, to := frames[0].Cost.Overview, frames[len(frames)-1].Cost.Overview
+	for !drawn(frames[last]) {
+		last--
+	}
+	from, to := frames[first].Cost.Overview, frames[last].Cost.Overview
 	target := math.Round(to)
 	return target, from != to && math.Abs(to-target) <= overviewNearly
 }

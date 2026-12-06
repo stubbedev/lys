@@ -94,11 +94,14 @@ func TestOverviewStepsReportHowLongTheMotionTakes(t *testing.T) {
 	frame := func(start time.Duration, p float64) frametrace.Frame {
 		return frametrace.Frame{Output: "A", Kind: frametrace.Composited, Start: start, Present: start + 10, Refresh: 10, Animating: true, Cost: frametrace.Cost{Overview: p}}
 	}
+	between := func(start time.Duration) frametrace.Frame {
+		return frametrace.Frame{Output: "A", Kind: frametrace.Between, Start: start, Cost: frametrace.Cost{Passes: 3}}
+	}
 	marks := []mark{{step: "open", from: 0, to: 100}, {step: "still", from: 100, to: 200}, {step: "close", from: 200, to: 300}}
 	r := buildReport(frametrace.Header{Device: "x"}, 1, marks, nil, []frametrace.Frame{
-		frame(10, 0.5), frame(20, 0.96), frame(30, 1), frame(40, 1),
+		frame(10, 0.5), frame(20, 0.96), frame(30, 1), frame(40, 1), between(50),
 		frame(110, 1), frame(120, 1),
-		frame(210, 0.5), frame(220, 0.01), frame(230, 0), frame(240, 0),
+		between(205), frame(210, 0.5), frame(220, 0.01), frame(230, 0), frame(240, 0),
 	})
 	for _, want := range []struct {
 		step            int

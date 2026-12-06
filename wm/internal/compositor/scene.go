@@ -31,7 +31,7 @@ func (c *Compositor) liveFrame(o *output.Output) error {
 		return c.frame(o)
 	}
 	b := o.Backend()
-	c.frames.Begin(b.Name())
+	c.frames.Begin(b.Name(), c.spent())
 	err := c.frame(o)
 	c.frames.End(b.Name(), c.animating(o, c.frameTime), c.frameCost(o))
 	return err
@@ -48,23 +48,28 @@ func (c *Compositor) kawase(p render.Pass, from render.Texture, dst image.Rectan
 
 func (c *Compositor) frameCost(o *output.Output) frametrace.Cost {
 	sc := c.sceneOf(o)
+	cost := c.spent()
+	cost.Draws = uint64(len(sc.prev.ops))
+	cost.DamageRects = uint64(max(len(sc.damage.Rects()), len(sc.repaint.Rects())))
+	cost.Overview = c.OverviewProgress(c.frameTime)
+	return cost
+}
+
+func (c *Compositor) spent() frametrace.Cost {
 	now := c.renderer.Counts()
 	copied := c.copiedBytes.Load()
 	cost := frametrace.Cost{
-		Draws:       uint64(len(sc.prev.ops)),
-		Passes:      now.Passes - c.tracedCounts.Passes,
-		Filters:     now.Filters - c.tracedCounts.Filters,
-		Uploads:     now.Uploads - c.tracedCounts.Uploads,
-		GPUWaits:    now.GPUWaits - c.tracedCounts.GPUWaits,
-		Thumbs:      c.tallied.thumbs - c.traced.thumbs,
-		DamageRects: uint64(max(len(sc.damage.Rects()), len(sc.repaint.Rects()))),
-		Submits:     now.Submits - c.tracedCounts.Submits,
-		Targets:     now.Targets - c.tracedCounts.Targets,
-		FilterPx:    c.tallied.filterPx - c.traced.filterPx,
-		RepaintPx:   c.tallied.repaintPx - c.traced.repaintPx,
-		CarriedPx:   c.tallied.carriedPx - c.traced.carriedPx,
-		Copied:      copied - c.traced.copied,
-		Overview:    c.OverviewProgress(c.frameTime),
+		Passes:    now.Passes - c.tracedCounts.Passes,
+		Filters:   now.Filters - c.tracedCounts.Filters,
+		Uploads:   now.Uploads - c.tracedCounts.Uploads,
+		GPUWaits:  now.GPUWaits - c.tracedCounts.GPUWaits,
+		Thumbs:    c.tallied.thumbs - c.traced.thumbs,
+		Submits:   now.Submits - c.tracedCounts.Submits,
+		Targets:   now.Targets - c.tracedCounts.Targets,
+		FilterPx:  c.tallied.filterPx - c.traced.filterPx,
+		RepaintPx: c.tallied.repaintPx - c.traced.repaintPx,
+		CarriedPx: c.tallied.carriedPx - c.traced.carriedPx,
+		Copied:    copied - c.traced.copied,
 	}
 	c.tracedCounts, c.traced = now, c.tallied
 	c.traced.copied = copied

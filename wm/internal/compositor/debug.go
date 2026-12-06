@@ -174,9 +174,7 @@ func (c *Compositor) startDebugTrace(path string) error {
 		return fmt.Errorf("compositor: start the frame trace %s: %w", path, err)
 	}
 	c.recorders.trace = r
-	c.tracedCounts, c.traced = c.renderer.Counts(), c.tallied
-	c.traced.copied = c.copiedBytes.Load()
-	c.frames = r
+	c.TraceFrames(r)
 	return nil
 }
 

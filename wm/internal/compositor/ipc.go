@@ -19,6 +19,7 @@ import (
 )
 
 func (c *Compositor) TraceFrames(r *frametrace.Recorder) {
+	c.spent()
 	c.frames = r
 }
 

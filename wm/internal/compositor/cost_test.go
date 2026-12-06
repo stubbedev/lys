@@ -41,6 +41,25 @@ func TestAFrameCostCountsWhatItFilteredRepaintedAllocatedAndCopied(t *testing.T)
 	}
 }
 
+func TestWorkSpentBeforeAFrameBeginsIsNotChargedToIt(t *testing.T) {
+	r := soft.New()
+	c := &Compositor{renderer: r, scenes: map[*output.Output]*scene{}}
+	o := &output.Output{}
+	if _, err := r.NewTextureTarget(image.Pt(16, 16)); err != nil {
+		t.Fatal(err)
+	}
+	c.tallied.thumbs++
+	if between := c.spent(); between.Targets != 1 || between.Thumbs != 1 {
+		t.Fatalf("the work between frames = %+v, want the target and the thumbnail", between)
+	}
+	if _, err := r.NewTextureTarget(image.Pt(8, 8)); err != nil {
+		t.Fatal(err)
+	}
+	if cost := c.frameCost(o); cost.Targets != 1 || cost.Thumbs != 0 {
+		t.Fatalf("the frame's cost = %+v, want only the target made inside it", cost)
+	}
+}
+
 func TestAFadeBelowAChannelStepLeavesTheOpsAsTheyWere(t *testing.T) {
 	op := drawOp{alpha: 0.6, opaque: true}
 	fill := drawOp{fill: true, color: render.Color{R: 0x80, A: 0xff}}

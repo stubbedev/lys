@@ -78,10 +78,15 @@ func costStat(runs [][]Frame, of func(*Cost) uint64) CostStat {
 		var run, runWorst uint64
 		first := true
 		for i := range frames {
+			v := of(&frames[i].Cost)
+			if frames[i].Kind == Between {
+				run += v
+				continue
+			}
 			if frames[i].Kind != Composited {
 				continue
 			}
-			v := of(&frames[i].Cost)
+			total += v
 			all = append(all, v)
 			run += v
 			runWorst = max(runWorst, v)
@@ -90,7 +95,6 @@ func costStat(runs [][]Frame, of func(*Cost) uint64) CostStat {
 			}
 			first = false
 		}
-		total += run
 		s.RunWorst = max(s.RunWorst, run)
 		if !seen || runWorst < s.Repeated {
 			s.Repeated, seen = runWorst, true
@@ -142,10 +146,13 @@ func Summarize(runs [][]Frame, continuous bool) Summary {
 	var s Summary
 	var interval, cpu, gpu, latency, sched, gcPause []time.Duration
 	for _, frames := range runs {
-		s.Frames += len(frames)
 		last := map[string]*Frame{}
 		for i := range frames {
 			f := &frames[i]
+			if f.Kind == Between {
+				continue
+			}
+			s.Frames++
 			cpu = append(cpu, f.CPU)
 			sched, gcPause = append(sched, f.Sched), append(gcPause, f.GCPause)
 			prev := last[f.Output]

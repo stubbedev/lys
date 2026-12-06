@@ -30,7 +30,7 @@ func BenchmarkRecorderFrame(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		r.Begin("HEADLESS-1")
+		r.Begin("HEADLESS-1", Cost{})
 		now += time.Millisecond
 		r.Submit("HEADLESS-1")
 		r.End("HEADLESS-1", true, Cost{})

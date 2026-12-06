@@ -119,3 +119,8 @@ running session.
   is waited for between submit and present, reported as `gpu_source: wait`.
 - Allocation and I/O counts come from `runtime.ReadMemStats` and
   `/proc/self/io` at both ends of each frame, outside the `cpu` column.
+- A frame's counts are what it did between its start and its end. What the
+  compositor did between two frames (an action preparing an animation's
+  thumbnails and backdrop, a commit's upload) is a line of its own with
+  `kind: between`, written before the next frame: it counts toward a play's
+  `_per_run` and `_per_settle` totals, never toward a `_per_frame` limit.

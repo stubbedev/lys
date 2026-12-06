@@ -111,7 +111,7 @@ func (g *rig) frames() []Frame {
 }
 
 func (g *rig) frame(act func()) {
-	g.r.Begin("A")
+	g.r.Begin("A", Cost{})
 	g.now += time.Millisecond
 	act()
 	g.now += time.Millisecond
@@ -125,7 +125,7 @@ func (g *rig) flip(at time.Duration) {
 
 func TestANilRecorderDoesNothing(t *testing.T) {
 	var r *Recorder
-	r.Begin("A")
+	r.Begin("A", Cost{})
 	r.Submit("A")
 	r.Scanout("A")
 	r.Drop("A")
@@ -142,7 +142,7 @@ func TestAFenceTimesTheGPUFromSubmitToSignal(t *testing.T) {
 	submitted := g.now - time.Millisecond
 	g.flip(g.now + 5*time.Millisecond)
 	g.signal[0] = submitted + 3*time.Millisecond
-	g.r.Begin("A")
+	g.r.Begin("A", Cost{})
 	g.r.End("A", false, Cost{})
 	frames := g.frames()
 	if len(frames) != 2 {
@@ -333,10 +333,10 @@ func TestTheRecordersOwnWaitIsNotAFrameCost(t *testing.T) {
 		sync.now = &g.now
 		return sync
 	})
-	g.r.Begin("A")
+	g.r.Begin("A", Cost{})
 	g.r.Submit("A")
 	g.r.End("A", false, Cost{GPUWaits: 1})
-	g.r.Begin("A")
+	g.r.Begin("A", Cost{})
 	g.r.Submit("A")
 	g.r.End("A", false, Cost{GPUWaits: 3})
 	g.flip(time.Second)
@@ -355,7 +355,7 @@ func TestAFenceRequestThatWaitedIsNotAFrameCost(t *testing.T) {
 		sync.now = &g.now
 		return sync
 	})
-	g.r.Begin("A")
+	g.r.Begin("A", Cost{})
 	g.r.Submit("A")
 	g.r.End("A", false, Cost{GPUWaits: 1})
 	g.flip(time.Second)
@@ -370,7 +370,7 @@ func TestAFencedFrameKeepsEveryGPUWait(t *testing.T) {
 		sync.now = &g.now
 		return sync
 	})
-	g.r.Begin("A")
+	g.r.Begin("A", Cost{})
 	g.r.Submit("A")
 	g.r.End("A", false, Cost{GPUWaits: 1})
 	g.flip(time.Second)
@@ -381,9 +381,9 @@ func TestAFencedFrameKeepsEveryGPUWait(t *testing.T) {
 
 func TestCountsFromFramesThatDrewNothingReachTheNextOneThatDid(t *testing.T) {
 	g := newRig(t, nil)
-	g.r.Begin("A")
+	g.r.Begin("A", Cost{})
 	g.r.End("A", false, Cost{Uploads: 3, Thumbs: 1, Passes: 2, Filters: 4, Draws: 9, DamageRects: 9})
-	g.r.Begin("A")
+	g.r.Begin("A", Cost{})
 	g.r.Submit("A")
 	g.r.End("A", false, Cost{Uploads: 1, Draws: 5, DamageRects: 2})
 	g.flip(time.Second)
@@ -457,9 +457,9 @@ func TestTheFirstComposedFrameOfARunIsLeftOutOfAfterFirst(t *testing.T) {
 
 func TestNewCountsFromFramesThatDrewNothingReachTheNextOneThatDid(t *testing.T) {
 	g := newRig(t, nil)
-	g.r.Begin("A")
+	g.r.Begin("A", Cost{})
 	g.r.End("A", false, Cost{Submits: 1, Targets: 2, FilterPx: 300, RepaintPx: 40, Copied: 5000})
-	g.r.Begin("A")
+	g.r.Begin("A", Cost{})
 	g.r.Submit("A")
 	g.r.End("A", false, Cost{Submits: 1, RepaintPx: 60})
 	g.flip(time.Second)
@@ -527,5 +527,48 @@ func TestSummaryReportsSchedulerLatencyAndGCPauses(t *testing.T) {
 	s := Summarize([][]Frame{{{Kind: Empty, Sched: time.Millisecond, GCPause: 2 * time.Millisecond}, {Kind: Composited, Sched: 3 * time.Millisecond}}}, false)
 	if s.Sched.Worst != 3*time.Millisecond || s.GCPause.Worst != 2*time.Millisecond || s.Sched.Samples != 2 {
 		t.Fatalf("sched %+v, gc %+v", s.Sched, s.GCPause)
+	}
+}
+
+func TestWorkBetweenFramesIsItsOwnRecordAndNotTheNextFramesCost(t *testing.T) {
+	g := newRig(t, nil)
+	g.r.Begin("A", Cost{Passes: 5, Targets: 4, Filters: 3})
+	g.r.Submit("A")
+	g.r.End("A", true, Cost{Passes: 1, Draws: 7})
+	g.flip(time.Second)
+	g.r.Begin("A", Cost{})
+	g.r.Submit("A")
+	g.r.End("A", true, Cost{Passes: 2})
+	g.flip(2 * time.Second)
+	frames := g.frames()
+	if len(frames) != 3 {
+		t.Fatalf("frames = %+v, want the work between frames and two frames", frames)
+	}
+	if b := frames[0]; b.Kind != Between || b.Cost != (Cost{Passes: 5, Targets: 4, Filters: 3}) {
+		t.Fatalf("the work between frames = %+v", b)
+	}
+	if f := frames[1]; f.Kind != Composited || f.Cost.Passes != 1 || f.Cost.Targets != 0 || f.Cost.Filters != 0 {
+		t.Fatalf("the frame after work between frames = %+v, want only its own pass", f)
+	}
+	if f := frames[2]; f.Kind != Composited || f.Cost.Passes != 2 {
+		t.Fatalf("a frame with nothing done before it = %+v", f)
+	}
+}
+
+func TestWorkBetweenFramesCountsForItsRunButNoFrame(t *testing.T) {
+	ms := func(n int) time.Duration { return time.Duration(n) * time.Millisecond }
+	frame := func(passes uint64) Frame {
+		return Frame{Output: "A", Kind: Composited, CPU: ms(1), Present: ms(10), Cost: Cost{Passes: passes, Filters: passes}}
+	}
+	between := Frame{Output: "A", Kind: Between, Cost: Cost{Passes: 9, Filters: 9}}
+	s := Summarize([][]Frame{{between, frame(1), frame(2)}}, false)
+	if c := s.Cost.Passes; c.Worst != 2 || c.P50 != 1 || c.AfterFirst != 2 || c.Repeated != 2 || c.Mean != 1.5 {
+		t.Fatalf("per-frame passes = %+v, want the work between frames left out", c)
+	}
+	if got := s.Cost.Filters.RunWorst; got != 12 {
+		t.Fatalf("filters per run = %d, want 12 with the work between frames", got)
+	}
+	if s.Frames != 2 || s.CPU.Samples != 2 || s.Presented != 2 {
+		t.Fatalf("summary = %+v, want the work between frames counted as no frame", s)
 	}
 }

@@ -34,6 +34,7 @@ const (
 	Scanout    Kind = "scanout"
 	Empty      Kind = "empty"
 	Dropped    Kind = "dropped"
+	Between    Kind = "between"
 )
 
 type GPUSource string
@@ -248,7 +249,7 @@ func (r *Recorder) track(output string) *track {
 	return t
 }
 
-func (r *Recorder) Begin(output string) {
+func (r *Recorder) Begin(output string, between Cost) {
 	if r == nil {
 		return
 	}
@@ -258,10 +259,13 @@ func (r *Recorder) Begin(output string) {
 			t.queue[i].Kind = Dropped
 		}
 	}
+	now := r.clock.Now()
+	if between != (Cost{}) {
+		t.queue = append(t.queue, pending{Output: output, Kind: Between, Start: now, GPUSource: GPUNone, Cost: between, fd: -1})
+	}
 	r.settle(t)
 	t.allocs, t.fileIO = r.usage(output)
 	t.ioTid = r.ioTid
-	now := r.clock.Now()
 	t.open = true
 	t.frame = pending{Output: output, Kind: Empty, Start: now, GPUSource: GPUNone, Refresh: t.refresh, fd: -1}
 	if t.refresh > 0 {
