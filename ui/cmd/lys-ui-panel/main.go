@@ -137,7 +137,7 @@ func dumpFrame(path string) error {
 	data := make([]byte, render.Stride(panelWidth)*dumpH)
 	cv := render.New(data, render.Stride(panelWidth), panelWidth, dumpH)
 	cv.Clear(cv.Rect(), bgColor)
-	root.Arrange(render.Rect{W: panelWidth, H: dumpH})
+	widget.ArrangeOwn(root, render.Rect{W: panelWidth, H: dumpH})
 	root.Paint(cv)
 	return writePNG(data, panelWidth, dumpH, path)
 }

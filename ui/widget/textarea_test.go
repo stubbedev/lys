@@ -3,6 +3,7 @@ package widget
 import (
 	"strings"
 	"testing"
+	"unsafe"
 
 	"github.com/stubbedev/lys/lib/render"
 )
@@ -121,4 +122,35 @@ func TestTextAreaEditing(t *testing.T) {
 			t.Error("document must collapse to a single empty line")
 		}
 	})
+}
+
+// An accessibility pass over an unchanged area reads the contents it
+// joined on the pass before; an edit, a set, an undo and the initial
+// empty document each read what the area holds.
+func TestTextAreaTextJoinsOncePerEdit(t *testing.T) {
+	ta := newTextArea(t, "")
+	if got := Describe(ta).Text; got != "" {
+		t.Fatalf("a new area describes %q, want empty", got)
+	}
+	ta.SetText(strings.Repeat("a line of the document\n", 1999) + "last")
+	first := Describe(ta).Text
+	if allocs := testing.AllocsPerRun(10, func() { _ = ta.Text() }); allocs != 0 {
+		t.Errorf("reading an unchanged 2,000-line area allocates %v times, want 0", allocs)
+	}
+	if second := Describe(ta).Text; unsafe.StringData(second) != unsafe.StringData(first) {
+		t.Error("a second accessibility pass over an unchanged area joined the document again")
+	}
+	ta.SetCursor(1999, 4)
+	ta.Insert("é")
+	if got := ta.Text(); !strings.HasSuffix(got, "\nlasté") || len(got) != len(first)+len("é") {
+		t.Errorf("after an insert Text ends %q, want the insert", got[len(got)-10:])
+	}
+	ta.Undo()
+	if got := ta.Text(); got != first {
+		t.Error("after an undo Text differs from the document before the insert")
+	}
+	ta.SetText("x\ny")
+	if got := ta.Text(); got != "x\ny" {
+		t.Errorf("after SetText Text = %q, want %q", got, "x\ny")
+	}
 }

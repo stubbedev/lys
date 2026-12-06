@@ -308,7 +308,7 @@ func (l *toastLayer) Measure(axis widget.Axis, forSize int) widget.Sizes {
 // centered along it: the newest card hugs the edge, older ones grow
 // toward the interior.
 func (l *toastLayer) Arrange(win render.Rect) {
-	l.root.Arrange(win)
+	widget.ArrangeOwn(l.root, win)
 	if len(l.slots) == 0 {
 		return
 	}
@@ -324,7 +324,7 @@ func (l *toastLayer) Arrange(win render.Rect) {
 		y := r.Y + l.margin
 		for _, t := range slices.Backward(l.slots) {
 			rect := l.slotRect(t, avail, r, y)
-			t.Arrange(rect)
+			widget.ArrangeOwn(t, rect)
 			y += rect.H + toastSpacing
 		}
 		return
@@ -333,7 +333,7 @@ func (l *toastLayer) Arrange(win render.Rect) {
 	for _, t := range slices.Backward(l.slots) {
 		rect := l.slotRect(t, avail, r, y)
 		rect.Y -= rect.H
-		t.Arrange(rect)
+		widget.ArrangeOwn(t, rect)
 		y -= rect.H + toastSpacing
 	}
 }

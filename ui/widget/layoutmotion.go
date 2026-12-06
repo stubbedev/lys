@@ -171,11 +171,11 @@ func (n *node) paintMoving(cv *render.Canvas, w Widget) {
 	if c.Empty() {
 		return
 	}
-	w.Arrange(c)
+	ArrangeOwn(w, c)
 	prev := cv.PushClip(n.ink.Grow(c))
 	w.Paint(cv)
 	cv.PopClip(prev)
-	w.Arrange(t)
+	ArrangeOwn(w, t)
 }
 
 // ShownRect is the rect w is shown at: its laid-out bounds, or

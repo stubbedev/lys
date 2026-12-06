@@ -473,7 +473,7 @@ func (s *showcase) mapped(w, h int) {
 	s.shown = true
 	log.Printf("lys-ui-hello: mapped at %dx%d", w, h)
 	app.Trace("demo", "mapped %dx%d", w, h)
-	s.root.Arrange(render.Rect{W: w, H: h})
+	widget.ArrangeOwn(s.root, render.Rect{W: w, H: h})
 	mw, mh := widget.MediaViewportOf(s.root)
 	app.Trace("demo", "media viewport %dx%d", mw, mh)
 	app.Trace("demo", "css before %q after %q",

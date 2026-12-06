@@ -214,7 +214,7 @@ func (s *Sheet) Arrange(r render.Rect) {
 	if !s.showing() {
 		return
 	}
-	s.panel.Arrange(s.panelRect(s.sheetRect()))
+	ArrangeOwn(s.panel, s.panelRect(s.sheetRect()))
 	setParents(s, s.panel)
 }
 

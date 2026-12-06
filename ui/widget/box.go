@@ -717,7 +717,7 @@ func (b *Box) Arrange(r render.Rect) {
 				arrangeGone(c.w)
 			default:
 				if !heldBack(c.w) {
-					c.w.Arrange(render.Rect{})
+					ArrangeOwn(c.w, render.Rect{})
 				}
 			}
 		}

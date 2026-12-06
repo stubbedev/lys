@@ -138,7 +138,7 @@ func run() error {
 		traced = true
 		ww, wh := w.Size()
 		app.Trace("demo", "mapped %dx%d", ww, wh)
-		root.Arrange(render.Rect{X: 0, Y: 0, W: ww, H: wh})
+		widget.ArrangeOwn(root, render.Rect{X: 0, Y: 0, W: ww, H: wh})
 		b := list.Bounds()
 		for i := range rows {
 			app.Trace("demo", "row %d center (%d,%d)", i, b.X+b.W/2, b.Y+i*rowH+rowH/2)

@@ -112,7 +112,7 @@ func (o *Overlay) Arrange(r render.Rect) {
 		return
 	}
 	widget.SetParents(o, o.root)
-	o.root.Arrange(r)
+	widget.ArrangeOwn(o.root, r)
 }
 
 // HitTest implements widget.Widget, passing through to the root so

@@ -188,3 +188,39 @@ func TestALandedFaceRelaysOutOnlyTheOutOfFlowChildThatMissedItInArrange(t *testi
 		t.Errorf("the anchor's in-flow child measured %d more times", n)
 	}
 }
+
+// A container that arranges a part itself, as a scrolled box moves its
+// rows by arranging each at its shifted slot, charges a miss in the
+// part's arrange to the part: once the face lands the row's own measure
+// is dropped, not only the box's.
+func TestALandedFaceRelaysOutTheRowThatMissedItInAScrollShift(t *testing.T) {
+	f := newFakeInvoker(t)
+	chain, release := missingFace(t)
+	col := NewBox(Column, 0, 0)
+	rows := make([]*arrangeShaper, 40)
+	for i := range rows {
+		rows[i] = &arrangeShaper{face: chain}
+		rows[i].nat = Size{W: 200, H: 20}
+		col.Append(rows[i], false)
+	}
+	sc := NewScroll(col)
+	r := render.Rect{W: 400, H: 100}
+	arrangeTree(t, sc, r.W, r.H)
+	shifted := rows[2]
+	shifted.text = "a你"
+	arranges := shifted.arranges
+	sc.SetOffset(0, 10)
+	sc.Arrange(r)
+	if shifted.arranges == arranges {
+		t.Fatal("the scroll step did not arrange the row")
+	}
+	shifted.Measure(Row, Unknown)
+	misses := shifted.measureMissCount()
+
+	close(release)
+	f.drain(t, 1)
+	shifted.Measure(Row, Unknown)
+	if shifted.measureMissCount() == misses {
+		t.Error("the row that missed the face in the scroll shift's arrange kept its measure")
+	}
+}

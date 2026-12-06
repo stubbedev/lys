@@ -52,9 +52,9 @@ func (s *dragStack) Paint(cv *render.Canvas) {
 	cv.RoundedRect(front, th.Radius, th.CardColor())
 	if fb, ok := s.front.(Boundser); ok {
 		was := fb.Bounds()
-		s.front.Arrange(front)
+		ArrangeOwn(s.front, front)
 		PaintChild(cv, s.front)
-		s.front.Arrange(was)
+		ArrangeOwn(s.front, was)
 	}
 	badge := render.Rect{X: front.X + front.W - 22, Y: front.Y + 2, W: 20, H: 18}
 	cv.RoundedRect(badge, 9, th.Accent)

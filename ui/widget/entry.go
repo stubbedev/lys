@@ -1347,13 +1347,13 @@ func (e *Entry) paintPlaceholder(cv *render.Canvas, c render.Rect, enabled bool,
 func (e *Entry) paintIcons(cv *render.Canvas) {
 	if e.leading != nil {
 		if r := e.leadingRect(); !r.Empty() {
-			e.leading.Arrange(r)
+			ArrangeOwn(e.leading, r)
 			PaintChild(cv, e.leading)
 		}
 	}
 	if e.trailing != nil {
 		if r := e.trailingRect(); !r.Empty() {
-			e.trailing.Arrange(r)
+			ArrangeOwn(e.trailing, r)
 			PaintChild(cv, e.trailing)
 		}
 	}
@@ -1419,10 +1419,10 @@ func (e *Entry) Arrange(r render.Rect) {
 	}
 	e.node.Arrange(field)
 	if e.leading != nil {
-		e.leading.Arrange(e.leadingRect())
+		ArrangeOwn(e.leading, e.leadingRect())
 	}
 	if e.trailing != nil {
-		e.trailing.Arrange(e.trailingRect())
+		ArrangeOwn(e.trailing, e.trailingRect())
 	}
 	e.panToCaret()
 }

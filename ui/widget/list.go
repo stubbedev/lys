@@ -473,7 +473,7 @@ func (l *List) layoutRows() {
 		// Parent first: the row measures and styles inside Arrange, and
 		// its cascade must reach the stylesheets above the list.
 		setParents(l, w)
-		w.Arrange(l.cellRect(i))
+		ArrangeOwn(w, l.cellRect(i))
 	}
 }
 
@@ -1144,7 +1144,7 @@ func (r *listRow) Arrange(rect render.Rect) {
 	border, inner := boxRects(boxOf(r.style(r), render.Insets{}), rect)
 	r.node.Arrange(border)
 	setParents(r, r.row)
-	r.row.Arrange(inner)
+	ArrangeOwn(r.row, inner)
 }
 
 // Paint draws the row's CSS box behind the row widget — GTK's `row`:

@@ -101,9 +101,9 @@ func renderDragIcon(sess *wlsession.Session, w widget.Widget, frac120 uint32) dr
 	// The icon paints a live widget of the tree: it is laid out at the
 	// icon's origin for the paint and put back where the window has it.
 	if bs, ok := w.(widget.Boundser); ok {
-		defer w.Arrange(bs.Bounds())
+		defer widget.ArrangeOwn(w, bs.Bounds())
 	}
-	w.Arrange(render.Rect{X: 0, Y: 0, W: size.W, H: size.H})
+	widget.ArrangeOwn(w, render.Rect{X: 0, Y: 0, W: size.W, H: size.H})
 	cv := render.NewScaled(b.Data, b.Stride, b.Width, b.Height, int(frac120), scale.Denom)
 	w.Paint(cv)
 	surf, err := sess.Compositor().CreateSurface()

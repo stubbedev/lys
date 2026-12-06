@@ -507,7 +507,7 @@ func (m *Menu) Paint(cv *render.Canvas) {
 	cw := m.contents.style(&m.contents)
 	_, inside := boxRects(boxOf(v, render.Insets{}), m.bounds)
 	_, rowsRect := boxRects(boxOf(cw, menuContentsPad), inside)
-	m.contents.Arrange(rowsRect)
+	ArrangeOwn(&m.contents, rowsRect)
 	cradii := radiusOr(cw, 0)
 	cfx := pushEffects(cv, cw, rowsRect, cradii)
 	paintBoxBehind(cfx.cv, cw, rowsRect, cradii, borderOf(cw), pickc(0, cw, style.PropBackgroundColor, 0))
@@ -526,7 +526,7 @@ func (m *Menu) Paint(cv *render.Canvas) {
 		pad := boxOf(rv, menuRowPad)
 		_, rowContent := boxRects(pad, slotRect)
 		row := pad.margin.Shrink(slotRect)
-		rp.Arrange(row)
+		ArrangeOwn(rp, row)
 		rradii := radiusOr(rv, t.Radius)
 		rfx := pushEffects(cv, rv, row, rradii)
 		var hoverBg render.Color
@@ -550,7 +550,7 @@ func (m *Menu) Paint(cv *render.Canvas) {
 			// switch re-resolves it) and paints centered in its slot.
 			setParents(m, it.Icon)
 			sz := SizeWithin(it.Icon, Size{W: slot, H: row.H})
-			it.Icon.Arrange(render.Rect{X: x, Y: row.Y + (row.H-sz.H)/2, W: sz.W, H: sz.H})
+			ArrangeOwn(it.Icon, render.Rect{X: x, Y: row.Y + (row.H-sz.H)/2, W: sz.W, H: sz.H})
 			PaintChild(cv, it.Icon)
 		}
 		x += slot

@@ -53,7 +53,7 @@ func fitBounds(out *wlsession.Output, all []*wlsession.Output) widget.Size {
 func naturalSize(root widget.Widget, limit widget.Size, pinW bool) widget.Size {
 	size := sizeIn(root, limit, pinW)
 	for range maxLayoutPasses {
-		root.Arrange(render.Rect{W: size.W, H: size.H})
+		widget.ArrangeOwn(root, render.Rect{W: size.W, H: size.H})
 		if !widget.LayoutPending(root) {
 			break
 		}
@@ -177,7 +177,7 @@ func fitLayer(root widget.Widget, fit fitAxes, req [2]uint32, cur [2]int, gutter
 	width, height := fittedSize(root, fit, req[0], req[1], cur, out, all, measure)
 	content := widget.Size{W: int(width), H: int(height)}
 	if fit.w && fit.h {
-		root.Arrange(render.Rect{X: gutter, Y: gutter, W: content.W, H: content.H})
+		widget.ArrangeOwn(root, render.Rect{X: gutter, Y: gutter, W: content.W, H: content.H})
 	}
 	gutter = paintGutter(root, content, fit, cfg)
 	grow := intconv.Clamp[uint32](2 * gutter)

@@ -449,7 +449,7 @@ func (f *FlowBox) Arrange(r render.Rect) {
 			} else if last && k > 0 && f.justify == JustifySpread {
 				x = inner.X + inner.W - cw // the spread's rounding remainder
 			}
-			c.Arrange(render.Rect{X: x, Y: y, W: cw, H: h})
+			ArrangeOwn(c, render.Rect{X: x, Y: y, W: cw, H: h})
 			setParents(f, c)
 			x += cw + f.colSpacing + gap
 		}

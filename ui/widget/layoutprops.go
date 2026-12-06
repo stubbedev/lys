@@ -298,7 +298,7 @@ func arrangeGone(w Widget) {
 		LinkBelow(w)
 		return
 	}
-	w.Arrange(render.Rect{})
+	ArrangeOwn(w, render.Rect{})
 	if n != nil {
 		n.gone = true
 	}

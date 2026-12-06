@@ -197,7 +197,7 @@ func (n *node) settleCulled() {
 	wasCulling := t.shift.culling
 	t.shift.culling = false
 	t.unculling++
-	top.self.Arrange(top.slot)
+	ArrangeOwn(top.self, top.slot)
 	t.unculling--
 	t.shift.culling = wasCulling
 	t.endShift(st)
@@ -279,7 +279,7 @@ func (b *Box) shiftTo(t *treeState, r render.Rect) {
 			n.shifts++
 			n.slot = b.trueSlot(n)
 			n.shiftSeen = b.lag
-			c.w.Arrange(n.slot)
+			ArrangeOwn(c.w, n.slot)
 		}
 		b.keepInk(ink, solid, closed, dx, dy)
 		return
@@ -302,7 +302,7 @@ func (b *Box) shiftTo(t *treeState, r render.Rect) {
 			n.bubbleInk()
 			continue
 		}
-		c.w.Arrange(n.slot)
+		ArrangeOwn(c.w, n.slot)
 	}
 }
 

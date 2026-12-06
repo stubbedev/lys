@@ -716,7 +716,7 @@ func (p *page) place(r render.Rect, view int) {
 		}
 		row := p.rowRect(r, i)
 		for _, pt := range l.parts {
-			pt.w.Arrange(render.Rect{X: r.X + pt.at.X, Y: row.Y + pt.at.Y, W: pt.at.W, H: pt.at.H})
+			widget.ArrangeOwn(pt.w, render.Rect{X: r.X + pt.at.X, Y: row.Y + pt.at.Y, W: pt.at.W, H: pt.at.H})
 		}
 		if l.fresh {
 			l.fresh = false

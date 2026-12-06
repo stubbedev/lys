@@ -425,7 +425,7 @@ func (l *ListBox) Arrange(r render.Rect) {
 			continue
 		}
 		h := measureChild(l, r, Column, inner.W).Nat
-		r.Arrange(render.Rect{X: inner.X, Y: y, W: inner.W, H: h})
+		ArrangeOwn(r, render.Rect{X: inner.X, Y: y, W: inner.W, H: h})
 		setParents(l, r)
 		y += h
 	}

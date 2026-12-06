@@ -511,9 +511,9 @@ func (c *Calendar) Arrange(r render.Rect) {
 	side := c.cell - 4
 	y := r.Y + (c.titleH-side)/2
 	firstX, _ := c.monthOrigin(0)
-	c.nav[0].Arrange(render.Rect{X: firstX, Y: y, W: side, H: side})
+	ArrangeOwn(c.nav[0], render.Rect{X: firstX, Y: y, W: side, H: side})
 	lastX, _ := c.monthOrigin(c.months - 1)
-	c.nav[1].Arrange(render.Rect{X: lastX + c.monthWidth() - side, Y: y, W: side, H: side})
+	ArrangeOwn(c.nav[1], render.Rect{X: lastX + c.monthWidth() - side, Y: y, W: side, H: side})
 	setParents(c, c.nav[0], c.nav[1])
 }
 

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/text"
@@ -57,6 +58,10 @@ type TextArea struct {
 	// hist is the undo/redo history; every mutation records into it.
 	hist    undoStack[areaEdit]
 	textRev uint64
+	// joined is the contents Text last joined, at revision joinedRev:
+	// the empty document at revision 0 until the first edit.
+	joined    string
+	joinedRev uint64
 
 	// readOnly freezes user edits the same way Entry.readOnly does:
 	// typing, paste, composition, delete, and undo/redo no-op, while
@@ -308,13 +313,30 @@ type pos struct {
 // CursorName reports the text caret shape while hovered.
 func (t *TextArea) CursorName() string { return cursorText }
 
-// Text returns the contents, lines joined with newlines.
+// Text returns the contents, lines joined with newlines, joined once
+// per edit: reading an unchanged area again copies nothing.
 func (t *TextArea) Text() string {
-	parts := make([]string, len(t.lines))
-	for i, l := range t.lines {
-		parts[i] = string(l)
+	if t.joinedRev == t.textRev {
+		return t.joined
 	}
-	return strings.Join(parts, "\n")
+	n := len(t.lines) - 1
+	for _, l := range t.lines {
+		for _, r := range l {
+			n += utf8.RuneLen(r)
+		}
+	}
+	var b strings.Builder
+	b.Grow(n)
+	for i, l := range t.lines {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		for _, r := range l {
+			b.WriteRune(r)
+		}
+	}
+	t.joined, t.joinedRev = b.String(), t.textRev
+	return t.joined
 }
 
 // record lands a one-shot edit in the history and reports the change.

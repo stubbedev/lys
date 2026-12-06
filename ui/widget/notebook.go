@@ -417,8 +417,8 @@ func (n *Notebook) Measure(axis Axis, forSize int) Sizes {
 func (n *Notebook) Arrange(r render.Rect) {
 	n.node.Arrange(r)
 	n.strip = n.layoutStrip(r)
-	n.header.Arrange(n.strip.header)
-	n.header.tabs.Arrange(n.strip.tabs)
+	ArrangeOwn(&n.header, n.strip.header)
+	ArrangeOwn(&n.header.tabs, n.strip.tabs)
 	n.scrollStrip(n.scroll) // a wider strip may have less to scroll
 	n.applyReveal()
 	h := n.strip.height
@@ -613,7 +613,7 @@ func (n *Notebook) Paint(cv *render.Canvas) {
 	for i, t := range n.tabs {
 		rect := n.tabRect(i)
 		tp := t.part
-		tp.Arrange(rect)
+		ArrangeOwn(tp, rect)
 		tv := tp.style(tp)
 		var fill render.Color
 		if i == n.selected {
@@ -641,7 +641,7 @@ func (n *Notebook) Paint(cv *render.Canvas) {
 	cv.PopClip(strip)
 	for k, r := range n.arrowRects() {
 		if !r.Empty() {
-			n.arrows[k].Arrange(r)
+			ArrangeOwn(n.arrows[k], r)
 			setParents(n, n.arrows[k])
 			PaintChild(cv, n.arrows[k])
 		}

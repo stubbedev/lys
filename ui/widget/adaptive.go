@@ -467,8 +467,8 @@ func (c *Carousel) Arrange(r render.Rect) {
 		x += r.W
 	}
 	y := r.Y + (r.H-carouselNav)/2
-	c.nav[0].Arrange(render.Rect{X: r.X + carouselNavInset, Y: y, W: carouselNav, H: carouselNav})
-	c.nav[1].Arrange(render.Rect{X: r.X + r.W - carouselNavInset - carouselNav, Y: y, W: carouselNav, H: carouselNav})
+	ArrangeOwn(c.nav[0], render.Rect{X: r.X + carouselNavInset, Y: y, W: carouselNav, H: carouselNav})
+	ArrangeOwn(c.nav[1], render.Rect{X: r.X + r.W - carouselNavInset - carouselNav, Y: y, W: carouselNav, H: carouselNav})
 }
 
 // Paint draws the visible pages clipped, then the indicator dots and

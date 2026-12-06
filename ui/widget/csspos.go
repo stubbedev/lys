@@ -68,11 +68,15 @@ func arrangeAt(w Widget, v *style.Values, r render.Rect) {
 			defer func() { t.unculling-- }()
 		}
 	}
-	arrangeOwn(w, r)
+	ArrangeOwn(w, r)
 }
 
-// arrangeOwn is w's own Arrange, charging what it shapes to w.
-func arrangeOwn(w Widget, r render.Rect) {
+// ArrangeOwn arranges w in r, charging what its arrange shapes to w, so
+// a rune shaped with its face on its way lays w out again once the face
+// lands. Every arrange of a widget goes through it or arrangeChild: a
+// container arranging a part, a host arranging a window's or surface's
+// root.
+func ArrangeOwn(w Widget, r render.Rect) {
 	n := nodeOf(w)
 	if n == nil {
 		w.Arrange(r)
@@ -238,7 +242,7 @@ func placeOutOfFlow(w Widget, v *style.Values, static Point, cb render.Rect) {
 		W: width,
 		H: height,
 	}
-	arrangeOwn(w, layoutMarginOf(w).Shrink(r))
+	ArrangeOwn(w, layoutMarginOf(w).Shrink(r))
 }
 
 // stackKey orders one child in its container's paint: the CSS painting

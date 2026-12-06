@@ -488,7 +488,7 @@ func (d *Dropdown) Paint(cv *render.Canvas) {
 // the selected row's icon at the label's start.
 func (d *Dropdown) Arrange(r render.Rect) {
 	d.node.Arrange(r)
-	d.faceBtn.Arrange(r)
+	ArrangeOwn(&d.faceBtn, r)
 	d.arrangeFace()
 }
 
@@ -500,7 +500,7 @@ func (d *Dropdown) arrangeFace() {
 		return
 	}
 	sz := SizeWithin(ic, Size{W: d.bounds.W, H: d.bounds.H})
-	ic.Arrange(render.Rect{X: d.bounds.X + dropdownLabelX, Y: d.bounds.Y + (d.bounds.H-sz.H)/2, W: sz.W, H: sz.H})
+	ArrangeOwn(ic, render.Rect{X: d.bounds.X + dropdownLabelX, Y: d.bounds.Y + (d.bounds.H-sz.H)/2, W: sz.W, H: sz.H})
 }
 
 // faceLayout returns the face's icon, nil without one, with the

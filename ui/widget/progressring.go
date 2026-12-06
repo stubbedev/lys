@@ -133,8 +133,8 @@ func (r *ProgressRing) Arrange(rect render.Rect) {
 	r.node.Arrange(border)
 	side := min(inner.W, inner.H)
 	sq := alignRect(inner, Size{W: side, H: side}, AlignCenter, AlignCenter)
-	r.trough.Arrange(sq)
-	r.trough.fill.Arrange(sq)
+	ArrangeOwn(&r.trough, sq)
+	ArrangeOwn(&r.trough.fill, sq)
 	if r.child == nil {
 		return
 	}

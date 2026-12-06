@@ -271,7 +271,7 @@ func (p *Paned) Paint(cv *render.Canvas) {
 	}
 	sv := p.sep.style(&p.sep)
 	rect := p.sepRect()
-	p.sep.Arrange(rect)
+	ArrangeOwn(&p.sep, rect)
 	radii := radiusOr(sv, min(rect.W, rect.H)/2)
 	fx := pushEffects(cv, sv, rect, radii)
 	cv = fx.cv

@@ -239,10 +239,10 @@ func (c *ColorChooser) Arrange(r render.Rect) {
 	c.alphaStrip = render.Rect{X: c.hueStrip.X + c.hueStrip.W + 8, Y: c.sv.Y, W: 24, H: 160}
 	entryY := c.sv.Y + c.sv.H + 8
 	entryH := lineH + 10
-	c.hex.Arrange(render.Rect{X: c.sv.X, Y: entryY, W: 160 + 8 + 24, H: entryH})
+	ArrangeOwn(c.hex, render.Rect{X: c.sv.X, Y: entryY, W: 160 + 8 + 24, H: entryH})
 	btnX := c.hex.Bounds().X + c.hex.Bounds().W + 8
 	if c.custom != nil {
-		c.addTo.Arrange(render.Rect{X: btnX, Y: entryY, W: c.addTo.Measure(Row, Unknown).Nat, H: entryH})
+		ArrangeOwn(c.addTo, render.Rect{X: btnX, Y: entryY, W: c.addTo.Measure(Row, Unknown).Nat, H: entryH})
 		c.addTo.OnClick = func() {
 			if c.addPick != nil {
 				c.addPick(c.Color())
@@ -251,7 +251,7 @@ func (c *ColorChooser) Arrange(r render.Rect) {
 		btnX = c.addTo.Bounds().X + c.addTo.Bounds().W + 8
 	}
 	if c.eyedrop != nil {
-		c.pickFrom.Arrange(render.Rect{X: btnX, Y: entryY, W: c.pickFrom.Measure(Row, Unknown).Nat, H: entryH})
+		ArrangeOwn(c.pickFrom, render.Rect{X: btnX, Y: entryY, W: c.pickFrom.Measure(Row, Unknown).Nat, H: entryH})
 		c.pickFrom.OnClick = c.eyedrop
 	}
 	setParents(c, c.hex)

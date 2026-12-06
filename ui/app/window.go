@@ -1131,7 +1131,7 @@ func (w *hostWindow) draw() bool {
 	// coordinates are logical pixels.
 	w.hostRoot()
 	w.noteScale()
-	w.router.Root.Arrange(render.Rect{X: 0, Y: 0, W: bw, H: bh})
+	widget.ArrangeOwn(w.router.Root, render.Rect{X: 0, Y: 0, W: bw, H: bh})
 	// Arranging a new subtree parents it, and a widget first measured
 	// without ancestors resolved no scoped stylesheet: settle the layout
 	// before painting rather than showing a frame of constructor styles.
@@ -1143,7 +1143,7 @@ func (w *hostWindow) draw() bool {
 		if !widget.LayoutPending(w.router.Root) {
 			break
 		}
-		w.router.Root.Arrange(render.Rect{X: 0, Y: 0, W: bw, H: bh})
+		widget.ArrangeOwn(w.router.Root, render.Rect{X: 0, Y: 0, W: bw, H: bh})
 	}
 	if report := widget.MeasureMissReport(); report != "" {
 		debug.Log("measure", "%dx%d layout missed the measure cache: %s", bw, bh, report)

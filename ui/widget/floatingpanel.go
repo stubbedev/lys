@@ -159,7 +159,7 @@ func (f *FloatingPanel) Arrange(r render.Rect) {
 	ArrangeAsChild(f.panel, f.rect)
 	f.grip.mark = f.gripRect()
 	corner := render.Rect{X: f.rect.X + f.rect.W - panelGripPx, Y: f.rect.Y + f.rect.H - panelGripPx, W: panelGripPx, H: panelGripPx}
-	f.grip.Arrange(corner.Union(f.grip.mark))
+	ArrangeOwn(f.grip, corner.Union(f.grip.mark))
 	setParents(f, f.grip)
 	if f.settling {
 		f.settling = false

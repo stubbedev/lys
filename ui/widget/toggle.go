@@ -154,7 +154,7 @@ func (s *Switch) placeKnob() {
 	kw, kh := picki(kv, style.PropMinWidth, d), picki(kv, style.PropMinHeight, d)
 	off, on := content.X+m.Left, content.X+content.W-m.Right-kw
 	kx := off + int(math.Round(float64(on-off)*s.progress))
-	s.knob.Arrange(render.Rect{X: kx, Y: content.Y + m.Top + (d-kh)/2, W: kw, H: kh})
+	ArrangeOwn(&s.knob, render.Rect{X: kx, Y: content.Y + m.Top + (d-kh)/2, W: kw, H: kh})
 }
 
 // Paint draws the track and knob. The knob sits at the right when on,
@@ -411,7 +411,7 @@ func (c *CheckButton) Paint(cv *render.Canvas) {
 	if c.group != nil {
 		radii = radiusOr(kv, box.W/2)
 	}
-	c.check.Arrange(box)
+	ArrangeOwn(&c.check, box)
 	paintBoxBehindCol(cv, kv, box, radii, ring, pickc(0, kv, style.PropBackgroundColor, fill), cols)
 	if src := kv.IconSource; src != "" && (c.checked || c.Inconsistent()) {
 		// The stylesheet's themed mark (`-gtk-icon-source`) replaces the
@@ -448,7 +448,7 @@ func (c *CheckButton) drawThemedMark(cv *render.Canvas, name string, box render.
 		setParents(c, c.mark)
 	}
 	sz := SizeWithin(c.mark, Size{W: box.W, H: box.H})
-	c.mark.Arrange(render.Rect{X: box.X + (box.W-sz.W)/2, Y: box.Y + (box.H-sz.H)/2, W: sz.W, H: sz.H})
+	ArrangeOwn(c.mark, render.Rect{X: box.X + (box.W-sz.W)/2, Y: box.Y + (box.H-sz.H)/2, W: sz.W, H: sz.H})
 	PaintChild(cv, c.mark)
 }
 

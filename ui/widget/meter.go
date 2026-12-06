@@ -89,7 +89,7 @@ func (m *meter) Arrange(r render.Rect) {
 	border, inner := boxRects(boxOf(m.style(m.self), render.Insets{}), r)
 	m.node.Arrange(border)
 	h := min(inner.H, m.troughSize().H)
-	m.trough.Arrange(render.Rect{X: inner.X, Y: inner.Y + (inner.H-h)/2, W: inner.W, H: h})
+	ArrangeOwn(&m.trough, render.Rect{X: inner.X, Y: inner.Y + (inner.H-h)/2, W: inner.W, H: h})
 }
 
 // paintMeter draws the trough, then the fill over the [from, to)

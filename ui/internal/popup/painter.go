@@ -259,7 +259,7 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 	}
 	w, h := p.Size()
 	_ = p.sc.Apply(pc.frac120, w, h)
-	pc.visual.Arrange(render.Rect{W: w, H: h})
+	widget.ArrangeOwn(pc.visual, render.Rect{W: w, H: h})
 	pc.syncSurface()
 	bounds := render.Rect{W: w, H: h}
 	pc.collect(bounds)

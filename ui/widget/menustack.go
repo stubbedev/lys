@@ -132,7 +132,7 @@ func (s *MenuStack) Arrange(r render.Rect) {
 	s.bounds = r
 	top := s.Top()
 	setParents(s, top)
-	top.Arrange(r)
+	ArrangeOwn(top, r)
 }
 
 // Paint draws the visible level.
