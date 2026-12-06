@@ -116,31 +116,7 @@ headless:
 # packaging grants, which the loop priority tests need. `just docker gpu-host`
 # renders on the host's GPU. Memory is capped, as the race suite runs many binaries.
 docker recipe="check" memory="10g":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    dir=$(mktemp -d)
-    trap 'rm -rf "$dir"' EXIT
-    nix print-dev-env .#ui > "$dir/env.sh"
-    printf 'root:x:0:0::/root:/bin/sh\nlys-ui:x:%s:%s::/go/home:/bin/sh\n' "$(id -u)" "$(id -g)" > "$dir/passwd"
-    printf 'root:x:0:\nlys-ui:x:%s:\n' "$(id -g)" > "$dir/group"
-    bash=$(nix build --inputs-from . --no-link --print-out-paths nixpkgs#bash^out)/bin/bash
-    certs=$(nix build --inputs-from . --no-link --print-out-paths nixpkgs#cacert^out)/etc/ssl/certs/ca-bundle.crt
-    docker volume create lys-ui-go > /dev/null
-    docker run --rm -v lys-ui-go:/go debian:trixie-slim chown "$(id -u):$(id -g)" /go
-    gpu=()
-    for node in /dev/dri/renderD* /dev/nvidia*; do
-        [[ -c "$node" ]] && gpu+=(--device "$node" --group-add "$(stat -c %g "$node")")
-    done
-    if [[ -e /run/opengl-driver ]]; then
-        gpu+=(-v /run/opengl-driver:/run/opengl-driver:ro)
-    fi
-    for var in LYS_TEST_ARGS LYS_TEST_PACKAGES; do
-        [[ -v $var ]] && gpu+=(-e "$var")
-    done
-    docker run --rm --init --user "$(id -u):$(id -g)" --cap-add SYS_PTRACE --device /dev/kvm --ulimit nice=30:30 --ulimit rtprio=1:1 "${gpu[@]}" \
-        --memory {{ quote(memory) }} --memory-swap {{ quote(memory) }} --pids-limit 4096 --tmpfs /dev/shm:rw,nosuid,nodev,exec,size=1g,mode=1777 \
-        -v /nix/store:/nix/store:ro -v "$dir/env.sh:/env.sh:ro" -v "$dir/passwd:/etc/passwd:ro" -v "$dir/group:/etc/group:ro" -v "$(git rev-parse --show-toplevel):/src" -v lys-ui-go:/go -w /src/ui -e SSL_CERT_FILE="$certs" \
-        debian:trixie-slim "$bash" -c 'source /env.sh && export HOME=/go/home GOMODCACHE=/go/mod GOCACHE=/go/cache TMPDIR=/tmp FONTCONFIG_FILE="$LYS_UI_TEST_FONTCONFIG" && unset XDG_RUNTIME_DIR WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS && mkdir -p "$HOME" && exec just "$1"' docker {{ quote(recipe) }}
+    @{{ quote(source_directory() / ".." / "scripts" / "container.sh") }} --gpu --forward LYS_TEST_ARGS --forward LYS_TEST_PACKAGES --alias FONTCONFIG_FILE=LYS_UI_TEST_FONTCONFIG ui {{ quote(recipe) }} {{ quote(memory) }} -- --cap-add SYS_PTRACE --device /dev/kvm --ulimit nice=30:30 --ulimit rtprio=1:1
 
 # `check` plus the headless input gate - what CI runs. The gate is
 # required there: LYS_TEST_HEADLESS=1 turns every skip into a failure.

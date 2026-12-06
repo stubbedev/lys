@@ -141,31 +141,7 @@ gpu-host:
 # suite runs many binaries. `just docker gpu-host` renders on the host's
 # GPU.
 docker recipe="gates" memory="10g":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    dir=$(mktemp -d)
-    trap 'rm -rf "$dir"' EXIT
-    nix print-dev-env .#lib > "$dir/env.sh"
-    printf 'root:x:0:0::/root:/bin/sh\nlys-lib:x:%s:%s::/go/home:/bin/sh\n' "$(id -u)" "$(id -g)" > "$dir/passwd"
-    printf 'root:x:0:\nlys-lib:x:%s:\n' "$(id -g)" > "$dir/group"
-    bash=$(nix build --inputs-from . --no-link --print-out-paths nixpkgs#bash^out)/bin/bash
-    certs=$(nix build --inputs-from . --no-link --print-out-paths nixpkgs#cacert^out)/etc/ssl/certs/ca-bundle.crt
-    docker volume create lys-lib-go > /dev/null
-    docker run --rm -v lys-lib-go:/go debian:trixie-slim chown "$(id -u):$(id -g)" /go
-    gpu=()
-    for node in /dev/dri/renderD* /dev/nvidia*; do
-        [[ -c "$node" ]] && gpu+=(--device "$node" --group-add "$(stat -c %g "$node")")
-    done
-    if [[ -e /run/opengl-driver ]]; then
-        gpu+=(-v /run/opengl-driver:/run/opengl-driver:ro)
-    fi
-    for var in LYS_TEST_ARGS LYS_TEST_PACKAGES; do
-        [[ -v $var ]] && gpu+=(-e "$var")
-    done
-    docker run --rm --init --user "$(id -u):$(id -g)" --cap-add SYS_PTRACE --device /dev/kvm --ulimit nice=30:30 --ulimit rtprio=1:1 "${gpu[@]}" \
-        --memory {{ quote(memory) }} --memory-swap {{ quote(memory) }} --pids-limit 4096 --tmpfs /dev/shm:rw,nosuid,nodev,exec,size=1g,mode=1777 \
-        -v /nix/store:/nix/store:ro -v "$dir/env.sh:/env.sh:ro" -v "$dir/passwd:/etc/passwd:ro" -v "$dir/group:/etc/group:ro" -v "$(git rev-parse --show-toplevel):/src" -v lys-lib-go:/go -w /src/lib -e SSL_CERT_FILE="$certs" \
-        debian:trixie-slim "$bash" -c 'source /env.sh && export HOME=/go/home GOMODCACHE=/go/mod GOCACHE=/go/cache GOLANGCI_LINT_CACHE=/go/lint TMPDIR=/tmp && unset XDG_RUNTIME_DIR WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS PIPEWIRE_REMOTE PIPEWIRE_RUNTIME_DIR && mkdir -p "$HOME" && exec just "$1"' docker {{ quote(recipe) }}
+    @{{ quote(source_directory() / ".." / "scripts" / "container.sh") }} --gpu --forward LYS_TEST_ARGS --forward LYS_TEST_PACKAGES lib {{ quote(recipe) }} {{ quote(memory) }} -- --cap-add SYS_PTRACE --device /dev/kvm --ulimit nice=30:30 --ulimit rtprio=1:1
 
 # Run the suite under the race detector. It needs cgo, so only this
 # recipe enables it, with the dev shell's pinned C compiler
