@@ -156,7 +156,7 @@ func (m *Menu) open(cfg *config.Config, shown []Action, focus int) {
 	scale := float64(cfg.Styling.Scale)
 	th := widget.Current()
 	row := &buttonRow{Box: widget.NewBox(widget.Row, th.Spacing, 3*th.Padding), buttons: make([]*widget.Button, 0, len(shown))}
-	row.AddClass(css.Glass, "power-menu-surface")
+	row.AddClass(css.BlurBehind, "power-menu-surface")
 	row.SetHomogeneous(true)
 	for _, a := range shown {
 		b := m.button(a, scale)

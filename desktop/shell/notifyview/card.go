@@ -117,7 +117,7 @@ func NewCard(cfg *config.Config, font render.Font, now time.Time, c Content, h H
 	th := widget.Current()
 	k := &Card{font: font, px: widgets.TextPx(styling.Body, float64(cfg.Styling.Scale)), handlers: h, shown: c}
 	k.Root = widget.NewBox(widget.Column, 0, 0)
-	k.Root.AddClass(css.Card, css.Glass, "notification-popup-card", UrgencyClass(c.Urgency))
+	k.Root.AddClass(css.Card, css.BlurBehind, "notification-popup-card", UrgencyClass(c.Urgency))
 	if notif.PopupShadow {
 		k.Root.AddClass("shadow")
 	}

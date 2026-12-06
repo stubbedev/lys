@@ -88,7 +88,7 @@ Details: [Architecture](architecture.md), [CSS](css.md), [Appearance](appearance
 | fonts | system lookup (`app.Font`, `FontWeighted`, `FontFamilies`), per-rune fallback chains, color emoji (CBDT/sbix, COLRv0/v1, OT-SVG), variable fonts |
 | theming | typed `Theme` palette with copying `With*`, dark/light/high-contrast presets, WCAG guard |
 | CSS | GTK-flavoured stylesheets above the palette: selectors, `@define-color`, transitions, `@keyframes`, flexbox, grid, effects; files at chosen priorities (`AddStylesheetFile`), hot-reloaded through inotify |
-| glass surfaces | the `css.Glass`, `css.LiquidGlass` and `css.Frosted` style classes; behind-window and behind-popover blur through ext_background_effect_v1 (`WindowConfig`, `LayerConfig` and `PopoverConfig.BackgroundBlur`) |
+| glass surfaces | the `css.Glass`, `css.LiquidGlass` and `css.Frosted` style classes, and `css.BlurBehind`, the glass of a window the compositor blurs behind; behind-window and behind-popover blur through ext_background_effect_v1 (`WindowConfig`, `LayerConfig` and `PopoverConfig.BackgroundBlur`) |
 | GTK settings | `gtksettings`: GTK 4's settings.ini |
 | desktop settings | lys-lib's `portalsettings`: the appearance, icon theme and font xdg-desktop-portal publishes, followed live, for programs that draw without an `app.Application` |
 | icon themes | freedesktop spec in pure Go, live icon-theme following; lys-lib's `icontheme` for programs that draw icons without widgets |

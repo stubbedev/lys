@@ -1007,7 +1007,7 @@ func TestCardContent(t *testing.T) {
 	if treetest.WithClass(c.Head, "notification-popup-icon") == nil || treetest.WithClass(c.Head, "notification-popup-time") == nil {
 		t.Error("the top row lacks the icon or the age")
 	}
-	if !c.Root.HasClass("critical") || !c.Root.HasClass("urgency-bar") || !c.Root.HasClass("notification-popup-card") || !c.Root.HasClass(css.Glass) {
+	if !c.Root.HasClass("critical") || !c.Root.HasClass("urgency-bar") || !c.Root.HasClass("notification-popup-card") || !c.Root.HasClass(css.BlurBehind) {
 		t.Errorf("classes = %v", c.Root.Classes())
 	}
 	if c.Root.HasClass("shadow") != cfg.PopupShadow {

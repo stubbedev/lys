@@ -148,3 +148,29 @@ func TestSwipeDismissFades(t *testing.T) {
 		t.Errorf("halfway out the card paints alpha %d, want about half", got.A())
 	}
 }
+
+// Arranging a card at rest where it already is owes no repaint: a
+// window arranges its root every frame, and every frame repainted every
+// popup card (#777). A drag that moves the card still owes its fade.
+func TestSwipeDismissRepaintsOnlyAMove(t *testing.T) {
+	c := pinAnimClock(t)
+	sc := newSwipeCard(t, c)
+	CollectDamage(sc.s)
+	sc.s.Arrange(sc.s.Bounds())
+	if rects, any := CollectDamage(sc.s); any {
+		t.Errorf("arranging the resting card again damaged %v, want nothing", rects)
+	}
+	sc.r.Move(Point{X: 50, Y: 30})
+	sc.r.Press(BTNLeft, Point{X: 50, Y: 30}, 0)
+	c.set(c.now().Add(16 * time.Millisecond))
+	sc.r.Move(Point{X: 90, Y: 30})
+	rects, any := CollectDamage(sc.s)
+	if !any || !coversRect(rects, sc.s.Bounds()) {
+		t.Errorf("a 40px drag damaged %v, want the card's bounds %v", rects, sc.s.Bounds())
+	}
+	sc.s.Arrange(sc.s.Bounds())
+	if rects, any := CollectDamage(sc.s); any {
+		t.Errorf("arranging the dragged card again at its offset damaged %v, want nothing", rects)
+	}
+	sc.r.Release(BTNLeft, Point{X: 90, Y: 30})
+}

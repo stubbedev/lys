@@ -238,14 +238,14 @@ func TestRowIsHomogeneousAndUnpinned(t *testing.T) {
 	}
 }
 
-// The surface is lys-ui's glass and each action a flat button,
-// a square tile of the menu's own size.
+// The surface is lys-ui's glass the compositor blurs behind, and each
+// action a flat button, a square tile of the menu's own size.
 func TestActionsAreFlatTilesOnGlass(t *testing.T) {
 	h := newHarness(t)
 	h.m.Show()
 	root := h.opened[0].Root
-	if surface := treetest.WithClass(root, "power-menu-surface"); len(surface) != 1 || !widget.HasClass(surface[0], css.Glass) {
-		t.Error("the surface is not lys-ui's glass")
+	if surface := treetest.WithClass(root, "power-menu-surface"); len(surface) != 1 || !widget.HasClass(surface[0], css.BlurBehind) {
+		t.Error("the surface is not lys-ui's glass the compositor blurs behind")
 	}
 	for _, b := range h.buttons(t) {
 		if !b.HasClass(css.Flat) || b.SizeRequest() != (widget.Size{W: buttonPx, H: buttonPx}) {

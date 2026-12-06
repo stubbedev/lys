@@ -91,6 +91,17 @@ func (s *SwipeDismiss) place() {
 	r := s.bounds
 	r.X += int(math.Round(s.dx))
 	arrangeChild(s.child, r)
+}
+
+// moveTo takes the child to offset dx and repaints the fade it shows
+// there; the child's arrangement owes where it was and is. The same
+// offset owes nothing.
+func (s *SwipeDismiss) moveTo(dx float64) {
+	if dx == s.dx {
+		return
+	}
+	s.dx = dx
+	s.place()
 	s.Invalidate()
 }
 
@@ -181,8 +192,7 @@ func (s *SwipeDismiss) drag(dx float64) {
 		s.vel = (dx - s.lastX) / dt
 	}
 	s.lastX, s.lastT = dx, now
-	s.dx = dx
-	s.place()
+	s.moveTo(dx)
 }
 
 // release sends the child out when it went far or fast enough that
@@ -208,8 +218,7 @@ func (s *SwipeDismiss) release() {
 // settled takes the spring's position; reaching the far side fires
 // OnDismiss, once.
 func (s *SwipeDismiss) settled(x float64) {
-	s.dx = x
-	s.place()
+	s.moveTo(x)
 	if s.out != 0 && !s.dismissed && x == float64(s.out)*float64(max(1, s.bounds.W)) {
 		s.dismissed = true
 		if s.OnDismiss != nil {

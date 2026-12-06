@@ -22,7 +22,7 @@ func TestViewFollowsTheEvent(t *testing.T) {
 			t.Errorf("label %v pins ink %#08x over the stylesheet", l.Classes(), uint32(l.Color()))
 		}
 	}
-	if !slices.Equal(v.container.Classes(), []string{"osd", css.Glass, "muted", "bordered", css.Card}) {
+	if !slices.Equal(v.container.Classes(), []string{"osd", css.BlurBehind, "muted", "bordered", css.Card}) {
 		t.Errorf("slider classes %v", v.container.Classes())
 	}
 	if !v.sliderHeader.Visible() || !v.bar.Visible() || v.toggleHeader.Visible() {
@@ -33,7 +33,7 @@ func TestViewFollowsTheEvent(t *testing.T) {
 	}
 
 	v.Apply(Toggle("Caps Lock", "ld-a-large-small-symbolic", false), cfg)
-	if !slices.Equal(v.container.Classes(), []string{"osd", css.Glass, "toggle-off", "bordered", css.Card}) {
+	if !slices.Equal(v.container.Classes(), []string{"osd", css.BlurBehind, "toggle-off", "bordered", css.Card}) {
 		t.Errorf("toggle classes %v", v.container.Classes())
 	}
 	if v.sliderHeader.Visible() || v.bar.Visible() || !v.toggleHeader.Visible() {
@@ -44,7 +44,7 @@ func TestViewFollowsTheEvent(t *testing.T) {
 	}
 
 	v.Apply(Toast("Done", "").WithClass("success"), cfg)
-	if !slices.Equal(v.container.Classes(), []string{"osd", css.Glass, "bordered", "success", css.Card}) {
+	if !slices.Equal(v.container.Classes(), []string{"osd", css.BlurBehind, "bordered", "success", css.Card}) {
 		t.Errorf("toast classes %v", v.container.Classes())
 	}
 	if v.toggleIcon.Visible() || v.toggleLabel.Text() != "Done" {

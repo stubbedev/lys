@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/internal/style"
+	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 // cssInsets is one widget's resolved box: margin, border, and padding.
@@ -216,7 +217,8 @@ type BackdropRegioner interface {
 // BackdropRegion is the region behind root's tree a compositor blurs:
 // the rounded border boxes, at the rects they show at, of the shown
 // widgets whose style blurs their backdrop (backdrop-filter, the glass
-// family). A glass root is the whole region. A tree without any is the
+// family) or that carry css.BlurBehind, glass whose blur the compositor
+// alone draws. A glass root is the whole region. A tree without any is the
 // root's own box, a window blurred behind as a whole.
 //
 // The answer is kept on root until a widget moved, restyled, or the tree
@@ -264,7 +266,7 @@ func backdropShape(root Widget) []render.Rect {
 		if n == nil || !IsVisible(w) || !shown(w) {
 			return n == nil
 		}
-		if v := n.style(w); !v.Has(style.PropBackdropFilter) || v.Backdrop.Empty() {
+		if v := n.style(w); !n.hasClass(css.BlurBehind) && (!v.Has(style.PropBackdropFilter) || v.Backdrop.Empty()) {
 			return true
 		}
 		shape = append(shape, render.RoundedRectRegion(ShownRect(w), CornerRadii(w))...)

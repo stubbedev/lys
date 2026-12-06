@@ -115,7 +115,7 @@ func (ev Event) Duration(cfg config.OsdConfig) time.Duration {
 // toggle-off (a toggle turned off), bordered (osd.border), and a toast's
 // class.
 func classes(ev Event, border bool) []string {
-	out := []string{"osd", css.Glass}
+	out := []string{"osd", css.BlurBehind}
 	if ev.kind == kindSlider && ev.muted {
 		out = append(out, "muted")
 	}

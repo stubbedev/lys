@@ -6,6 +6,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
+
+	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 func glassTree(t *testing.T) (root, glass *Box, spin *Spinner, c *animClock) {
@@ -79,5 +81,30 @@ func TestBackdropRegionFollowsWhatItReads(t *testing.T) {
 		glass.SetVisible(true)
 		glass.AddClass("glass")
 		layoutTo(200, 200)
+	}
+}
+
+// A .blur-behind box is in the region the compositor blurs, its own
+// rect and not the root's, while its damage stays its own: no filter of
+// its own reads the pixels around it (#777).
+func TestBlurBehindMarksTheRegionWithoutWideningDamage(t *testing.T) {
+	behind := NewBox(Column, 0, 0)
+	behind.AddClass(css.BlurBehind)
+	behind.SetSizeRequest(100, 50)
+	beside := NewBox(Column, 0, 0)
+	beside.SetSizeRequest(100, 50)
+	root := NewBox(Column, 4, 0).Append(behind, false).Append(beside, false)
+	arrangeTree(t, root, 200, 200)
+	region := render.Rect{}
+	for _, r := range BackdropRegion(root) {
+		region = region.Union(r)
+	}
+	if region != behind.Bounds() {
+		t.Errorf("region spans %v, want the blur-behind box %v alone", region, behind.Bounds())
+	}
+	CollectDamage(root)
+	beside.Invalidate()
+	if rects, _ := CollectDamage(root); coversRect(rects, behind.Bounds()) {
+		t.Errorf("a repaint beside the blur-behind box damaged %v, which takes the box %v too", rects, behind.Bounds())
 	}
 }

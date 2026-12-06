@@ -47,6 +47,11 @@ const (
 	// Glass is clear glass: a translucent surface over a blurred,
 	// saturated backdrop.
 	Glass = "glass"
+	// BlurBehind is Glass on a window that asks the compositor to blur
+	// the desktop behind it: the same surface without a backdrop-filter
+	// of its own, which would see only the window's own pixels and
+	// widen every repaint near it by the blur's reach.
+	BlurBehind = "blur-behind"
 	// Frosted is frosted glass: a heavier blur under a whiter tint and
 	// a fine grain, so the surface reads as etched.
 	Frosted = "frosted"

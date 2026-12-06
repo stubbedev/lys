@@ -127,6 +127,42 @@ func TestGlassBlurUnavailableIsOpaque(t *testing.T) {
 	}
 }
 
+// .blur-behind is .glass without its backdrop-filter, for a window the
+// compositor blurs behind (#777): the same surface, no filter of its
+// own to widen every repaint, and the same opaque fallback where the
+// blur is not in effect, on the surface or on its window's root.
+func TestBlurBehindIsGlassWithoutItsBackdrop(t *testing.T) {
+	SetTheme(DarkTheme())
+	defer SetTheme(nil)
+	glass := NewBox(Column, 0, 0)
+	glass.AddClass(css.Glass)
+	behind := NewBox(Column, 0, 0)
+	behind.AddClass(css.BlurBehind)
+	g, b := glass.style(glass), behind.style(behind)
+	if g.Backdrop.N == 0 {
+		t.Fatal(".glass has no backdrop-filter; the test proves nothing")
+	}
+	if b.Backdrop.N != 0 {
+		t.Errorf(".blur-behind carries a backdrop-filter of %d ops, want none", b.Backdrop.N)
+	}
+	if b.Background != g.Background || b.BorderWidth != g.BorderWidth || b.BorderColor != g.BorderColor || b.Radius != g.Radius || b.Shadow != g.Shadow {
+		t.Errorf(".blur-behind's surface differs from .glass's: %+v against %+v", b, g)
+	}
+	behind.AddClass(css.BlurUnavailable)
+	if v := behind.style(behind); v.Background != Current().CardColor() {
+		t.Errorf("fallback background %08x, want the opaque card color %08x", uint32(v.Background), uint32(Current().CardColor()))
+	}
+	root := NewBox(Column, 0, 0)
+	root.AddClass(css.BlurUnavailable)
+	inner := NewBox(Column, 0, 0)
+	inner.AddClass(css.BlurBehind)
+	root.Append(inner, false)
+	arrangeTree(t, root, 100, 100)
+	if v := inner.style(inner); v.Background != Current().CardColor() {
+		t.Errorf("fallback under a blur-unavailable root %08x, want the opaque card color %08x", uint32(v.Background), uint32(Current().CardColor()))
+	}
+}
+
 // .liquid-glass over a busy backdrop, in both palettes: the stripes
 // bend through the rim and run straight through the middle (#197).
 func TestGoldenLiquidGlass(t *testing.T) {
