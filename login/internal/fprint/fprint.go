@@ -73,7 +73,7 @@ func Verify(ctx context.Context, conn *dbus.Conn, user string, onResult func(Res
 	statuses := make(chan verifyStatus)
 	watching, stopWatching := context.WithCancel(context.WithoutCancel(ctx))
 	w, err := dbusx.WatchSignals(watching, conn, dbusx.FromOwner(fprintd.BusName),
-		func(err error) { log.Printf("fprint: a status of %s: %v", dev, err) },
+		dbusx.Logged(fmt.Sprintf("fprint: a status of %s", dev)),
 		dbusx.On(verifyStatusSignal, dev, func(s verifyStatus, _ dbus.Sequence) error {
 			select {
 			case statuses <- s:

@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"maps"
 	"net"
 	"net/netip"
@@ -106,7 +105,7 @@ func (c *Client) Browse(ctx context.Context, types []string, found func(Service)
 	server := c.conn.Object(BusName, serverPath)
 	created := make(chan struct{})
 	watch, err := dbusx.WatchSignals(context.WithoutCancel(ctx), c.conn, dbusx.FromOwner(BusName),
-		func(err error) { log.Printf("dnssd: %v", err) },
+		dbusx.Logged("dnssd"),
 		b.routes(created, server, found, removed)...)
 	if err != nil {
 		return nil, fmt.Errorf("dnssd: watching browsers: %w", err)

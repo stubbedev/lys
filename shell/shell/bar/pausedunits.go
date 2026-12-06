@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/pause"
@@ -24,7 +25,7 @@ func startPausedUnits(ctx *ModuleContext, system, session *dbus.Conn) func() {
 	if system == nil {
 		return func() {}
 	}
-	monitor := pausedunits.Follow(system, intconv.Must[uint32](os.Getuid()), func(err error) { log.Printf("paused units: %v", err) })
+	monitor := pausedunits.Follow(system, intconv.Must[uint32](os.Getuid()), dbusx.Logged("paused units"))
 	ctx.PausedUnits = monitor
 	life, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

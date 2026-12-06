@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"maps"
 	"slices"
 	"sync"
@@ -70,7 +69,7 @@ func newSettings(ctx context.Context, n nm) (*Settings, func() error, error) {
 	s := &Settings{nm: n, owner: ownerName(ctx), pluginDirs: pluginDirectories}
 	loaded := make(chan struct{})
 	watch, err := dbusx.WatchSignals(ctx, n.conn, dbusx.FromOwner(networkmanager.BusName),
-		func(err error) { log.Printf("network: settings: %v", err) },
+		dbusx.Logged("network: settings"),
 		s.routes(ctx, loaded)...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("network: watch settings: %w", err)

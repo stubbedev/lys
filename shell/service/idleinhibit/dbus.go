@@ -29,7 +29,7 @@ func NewDaemon(state *State) *Daemon { return &Daemon{state: state} }
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
 	d.conn = conn
 	departed, err := dbusx.WatchSignals(context.Background(), conn, dbusx.FromBus(),
-		func(err error) { log.Printf("idle inhibit: %v", err) },
+		dbusx.Logged("idle inhibit"),
 		dbusx.OnNameLost(func(name string, _ dbus.Sequence) error {
 			d.state.ReleaseOwner(name)
 			return nil

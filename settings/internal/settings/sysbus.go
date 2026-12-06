@@ -3,7 +3,6 @@ package settings
 import (
 	"context"
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -79,7 +78,7 @@ func (s sysService) ticks(ctx context.Context, what string) (<-chan struct{}, er
 		}
 	}
 	w, err := dbusx.WatchSignals(ctx, s.conn, dbusx.FromOwner(s.name),
-		func(err error) { log.Printf("settings: follow %s: %v", what, err) },
+		dbusx.Logged("settings: follow "+what),
 		dbusx.On(dbusx.PropertiesChanged, s.path, func(changed dbusx.ChangedProperties, _ dbus.Sequence) error {
 			if changed.Interface == s.iface {
 				tick()

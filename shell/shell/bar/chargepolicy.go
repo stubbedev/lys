@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/charge"
 
@@ -26,7 +27,7 @@ func startCharge(ctx *ModuleContext, system *dbus.Conn) func() {
 	if system == nil {
 		return func() {}
 	}
-	monitor := chargestate.Follow(system, func(err error) { log.Printf("charge policy: %v", err) })
+	monitor := chargestate.Follow(system, dbusx.Logged("charge policy"))
 	ctx.Charge = monitor
 	store, clk := ctx.Calendar, ctx.Clock
 	if store == nil || clk == nil {
@@ -48,7 +49,7 @@ func startCharge(ctx *ModuleContext, system *dbus.Conn) func() {
 	go func() {
 		defer close(done)
 		monitor.PassDepartures(life, clk, func(now time.Time) time.Time { return departure(store, now) }, changes,
-			func(err error) { log.Printf("charge policy: pass the next departure: %v", err) })
+			dbusx.Logged("charge policy: pass the next departure"))
 	}()
 	return closeCharge(monitor, func() {
 		cancel()

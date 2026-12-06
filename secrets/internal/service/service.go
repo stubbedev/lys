@@ -859,7 +859,7 @@ func (s *Service) lockCollectionLocked(c *collection) {
 func (s *Service) watchLeavers() error {
 	watching, cancel := context.WithCancel(context.Background())
 	w, err := dbusx.WatchSignals(watching, s.conn, dbusx.FromBus(),
-		func(err error) { log.Printf("secrets: watch bus clients: %v", err) },
+		dbusx.Logged("secrets: watch bus clients"),
 		dbusx.OnNameLost(s.closeSessionsOfLeaver))
 	if err != nil {
 		cancel()

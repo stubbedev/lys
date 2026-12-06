@@ -80,7 +80,7 @@ func Follow(conn *dbus.Conn) (*Shares, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Shares{conn: conn, cancel: cancel}
 	watch, err := dbusx.WatchSignals(ctx, conn, dbusx.FromOwner(BusName),
-		func(err error) { log.Printf("screen shares: %v", err) },
+		dbusx.Logged("screen shares"),
 		dbusx.On(Changed, Path, func(struct{}, dbus.Sequence) error {
 			s.refresh(ctx)
 			return nil

@@ -154,7 +154,7 @@ type Watcher struct {
 // malformed one is logged and skipped.
 func (c *Client) Watch(ctx context.Context, w Watcher) error {
 	watch, err := dbusx.WatchSignals(ctx, c.conn, dbusx.FromOwner(ServiceName),
-		func(err error) { log.Printf("vault: skip a signal: %v", err) },
+		dbusx.Logged("vault: skip a signal"),
 		dbusx.On(changed, ServicePath, func(raw wireStatus, _ dbus.Sequence) error {
 			st, err := fromWire(raw)
 			if err != nil {

@@ -153,7 +153,7 @@ func newVPNService(ctx context.Context, n nm, settings *Settings, agent *Agent, 
 		case <-ctx.Done():
 		}
 	}
-	failed := func(err error) { log.Printf("network: VPNs: %v", err) }
+	failed := dbusx.Logged("network: VPNs")
 	nmWatch, err := dbusx.WatchSignals(ctx, n.conn, dbusx.FromOwner(networkmanager.BusName), failed, s.nmRoutes(ctx, post, restart)...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("network: watch VPNs: %w", err)

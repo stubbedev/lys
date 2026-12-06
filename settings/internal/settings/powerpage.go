@@ -127,7 +127,7 @@ func (c *systemPower) changes(ctx context.Context) (<-chan struct{}, error) {
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("follow lys-power's power mode: %w", err), stopBattery())
 	}
-	policy := chargestate.Follow(c.conn, func(err error) { log.Printf("settings: follow the charge policy: %v", err) })
+	policy := chargestate.Follow(c.conn, dbusx.Logged("settings: follow the charge policy"))
 	policyTicks, unsubscribe := policy.Subscribe()
 	go func() {
 		<-ctx.Done()

@@ -194,7 +194,7 @@ func (c *Client) WatchFilesystems(added func(dbus.ObjectPath)) (stop func(), err
 // watch routes UDisks2's signals to routes until the returned stop.
 func (c *Client) watch(what string, routes ...dbusx.Route) (stop func(), err error) {
 	watch, err := dbusx.WatchSignals(context.Background(), c.conn, dbusx.FromOwner(BusName),
-		func(err error) { log.Printf("udisks: %v", err) }, routes...)
+		dbusx.Logged("udisks"), routes...)
 	if err != nil {
 		return nil, fmt.Errorf("udisks: watching %s: %w", what, err)
 	}

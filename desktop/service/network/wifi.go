@@ -581,7 +581,7 @@ func (w *Wifi) watchJoin(ctx context.Context, progress func(DeviceState), join f
 	defer cancel()
 	transitions := make(chan deviceTransition, 32)
 	watch, err := dbusx.WatchSignals(ctx, w.nm.conn, dbusx.FromOwner(networkmanager.BusName),
-		func(err error) { log.Printf("network: %v", err) },
+		dbusx.Logged("network"),
 		dbusx.On(deviceStateChanged, w.Device, func(change deviceTransition, _ dbus.Sequence) error {
 			select {
 			case transitions <- change:

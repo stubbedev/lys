@@ -146,7 +146,7 @@ func New(ctx context.Context, conn *dbus.Conn, role AgentRole) (*Service, error)
 func (s *Service) follow(ctx context.Context) error {
 	loaded := make(chan struct{})
 	watch, err := dbusx.WatchSignals(context.Background(), s.conn, dbusx.FromOwner(BusName),
-		func(err error) { log.Printf("bluetooth: %v", err) },
+		dbusx.Logged("bluetooth"),
 		s.routes(loaded)...)
 	if err != nil {
 		return fmt.Errorf("bluetooth: watch BlueZ: %w", err)
