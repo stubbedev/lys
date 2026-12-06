@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -612,12 +613,13 @@ func TestAShowAfterADismissalReusesTheTree(t *testing.T) {
 		t.Error("the kept tree must reveal again")
 	}
 	h.fire(t, dismiss)
+	testbuild.SkipAllocBudget(t)
 	allocs := testing.AllocsPerRun(20, func() {
 		h.osd.Show(osdview.Slider("c", "", 3, false))
 		h.fire(t, dismiss)
 	})
 	t.Logf("a show after a dismissal: %v allocations", allocs)
-	if allocs > 16 {
+	if allocs > 10 {
 		t.Errorf("a show after a dismissal allocates %v, want the tree kept", allocs)
 	}
 }
