@@ -95,6 +95,25 @@ func (b *shmBuffer) readInto(dst []byte, yInvert bool) int {
 	return n
 }
 
+// readRects copies the rects of b's top-down rows, clipped to its size,
+// into dst at the same place, returning the bytes copied.
+func (b *shmBuffer) readRects(dst []byte, rects []Rect) int {
+	if b.data == nil {
+		return 0
+	}
+	bpp := b.format.BytesPerPixel()
+	n := 0
+	for _, r := range rects {
+		x0, y0 := max(r.X, 0), max(r.Y, 0)
+		x1, y1 := min(r.X+r.Width, b.width), min(r.Y+r.Height, b.height)
+		for y := y0; y < y1; y++ {
+			row := y * b.stride
+			n += copy(dst[row+x0*bpp:row+x1*bpp], b.data[row+x0*bpp:row+x1*bpp])
+		}
+	}
+	return n
+}
+
 // release destroys the wl_buffer and drops the client mapping.
 func (b *shmBuffer) release() {
 	if b.wl != nil {

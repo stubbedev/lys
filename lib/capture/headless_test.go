@@ -155,8 +155,8 @@ func TestHeadlessOutputCapture(t *testing.T) {
 		if s.Err() != nil {
 			t.Errorf("Err after Close = %v, want nil", s.Err())
 		}
-		if n := frame.ReadInto(make([]byte, 16)); n != 0 {
-			t.Errorf("ReadInto after Close copied %d bytes, want 0", n)
+		if n, ok := s.Read(make([]byte, frame.Stride*frame.Height), &frame); ok || n != 0 {
+			t.Errorf("Read after Close copied %d bytes (%v), want none", n, ok)
 		}
 	})
 	t.Run("an unknown output is an error", func(t *testing.T) {

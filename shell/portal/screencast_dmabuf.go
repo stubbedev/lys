@@ -282,11 +282,18 @@ func (w *castCapture) Close() error {
 	return s.Close()
 }
 
+// shmSource is the shared-memory source a gpuSource feeds a consumer that
+// takes no dmabufs from, and tells of dropped buffers.
+type shmSource interface {
+	pipewire.Resizable
+	pipewire.Restarter
+}
+
 // gpuSource is a pipewire.DmabufSource over a target's capture; a
 // consumer that takes only shared memory is fed by the shm source, whose
 // size it then reports.
 type gpuSource struct {
-	shm      pipewire.Resizable
+	shm      shmSource
 	dev      gpuAllocator
 	cap      gpuCapturer
 	format   fourcc.Format
@@ -377,7 +384,7 @@ func copyFirstFrame(c gpuCapturer, b *gpuBuffer) error {
 // shm frames' size (the format may differ: a GPU compositor's shm is
 // 24-bit, its dmabufs 32-bit), and the first of layouts that probe sets
 // the modifier the stream offers.
-func newGPUSource(shm pipewire.Resizable, dev gpuAllocator, c gpuCapturer, offered capture.DmabufFormat, layouts []dmabufprobe.Layout, probe copyProbe) (*gpuSource, error) {
+func newGPUSource(shm shmSource, dev gpuAllocator, c gpuCapturer, offered capture.DmabufFormat, layouts []dmabufprobe.Layout, probe copyProbe) (*gpuSource, error) {
 	format := capture.FormatFromFourcc(offered.Fourcc)
 	width, errW := intconv.Exact[uint32](offered.Width)
 	height, errH := intconv.Exact[uint32](offered.Height)
@@ -496,10 +503,11 @@ func (s *gpuSource) startCopy(b *streamBuffer) {
 // NotifyFrames has each ended copy wake the producer.
 func (s *gpuSource) NotifyFrames(wake func()) { s.wake = wake }
 
-// Restart gives the buffers that follow dropped ones a session of their
-// own, once the session in use has taken a copy; it wakes a copy waiting
-// on the old one.
+// Restart tells the shm source of the dropped buffers and gives the
+// buffers that follow them a session of their own, once the session in
+// use has taken a copy; it wakes a copy waiting on the old one.
 func (s *gpuSource) Restart() {
+	s.shm.Restart()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.gpu || !s.copied || s.closed {

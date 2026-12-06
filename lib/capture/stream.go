@@ -30,9 +30,9 @@ type StreamInfo struct {
 	Transform Transform
 }
 
-// StreamFrame is one captured frame a Stream published, copied out by
-// Latest. Its pixels stay in a ring buffer the capture goroutine reuses a
-// couple of frames later, so copy them out (ReadInto, Frame) promptly.
+// StreamFrame is one captured frame a Stream published, described by
+// Latest or Read. Its pixels stay in a ring buffer the capture goroutine
+// reuses a couple of frames later, so copy them out (Frame) promptly.
 type StreamFrame struct {
 	// Seq increments per published frame; an unchanged Seq means
 	// nothing new was captured (the screen is static).
@@ -44,18 +44,6 @@ type StreamFrame struct {
 	stream  *Stream
 	buf     *shmBuffer
 	yInvert bool
-}
-
-// ReadInto copies the frame's pixels upright, in Stride-byte rows, into
-// dst, returning the bytes copied; 0 once the stream is closed or its
-// ring was reallocated for a new size.
-func (f *StreamFrame) ReadInto(dst []byte) int {
-	f.stream.memMu.RLock()
-	defer f.stream.memMu.RUnlock()
-	if f.stream.unmapped {
-		return 0
-	}
-	return f.buf.readInto(dst, f.yInvert)
 }
 
 // Frame copies the pixels out into a standalone Frame.
@@ -98,6 +86,10 @@ type Stream struct {
 	info   StreamInfo
 	ring   []*shmBuffer
 	latest int
+	// reads is what changed in each buffer Read filled since it did,
+	// under readGen, which a new ring or ForgetBuffers moves on.
+	reads   bufferDamage[*byte]
+	readGen uint64
 
 	// memMu guards the ring mappings against Close or a resize unmapping
 	// them under a consumer's copy.
@@ -224,6 +216,7 @@ func (s *Stream) allocRing() error {
 	s.pubMu.Lock()
 	old := s.ring
 	s.ring, s.latest = ring, -1
+	s.readGen++
 	s.info.Width, s.info.Height, s.info.Stride, s.info.Format = p.width, p.height, p.stride, p.format
 	s.pubMu.Unlock()
 	for _, b := range old {
@@ -246,6 +239,44 @@ func (s *Stream) Latest(dst *StreamFrame) bool {
 	s.start.Do(func() { go s.run() })
 	s.pubMu.Lock()
 	defer s.pubMu.Unlock()
+	return s.latestLocked(dst)
+}
+
+// Read copies the most recent published frame upright, in Stride-byte
+// rows, into dst and describes it in f as Latest does. Into a dst whose
+// first byte a Read filled before, it copies only what changed since;
+// a frame of a new size, a dst it never filled and one it forgot
+// (ForgetBuffers) get the whole frame. It returns the bytes copied, and
+// false before the first frame, once the stream is closed, or when dst
+// is too short for the frame. The first call starts the capture.
+func (s *Stream) Read(dst []byte, f *StreamFrame) (int, bool) {
+	s.start.Do(func() { go s.run() })
+	s.memMu.RLock()
+	defer s.memMu.RUnlock()
+	s.pubMu.Lock()
+	defer s.pubMu.Unlock()
+	if s.unmapped || !s.latestLocked(f) || len(dst) < f.Stride*f.Height {
+		return 0, false
+	}
+	key := &dst[0]
+	rects, whole := s.reads.stale(key, s.readGen)
+	s.reads.current(key, s.readGen)
+	if whole || f.yInvert {
+		return f.buf.readInto(dst, f.yInvert), true
+	}
+	return f.buf.readRects(dst, rects), true
+}
+
+// ForgetBuffers has every buffer's next Read copy the whole frame: the
+// buffers it filled were dropped, and whatever now lies at their address
+// holds none of it.
+func (s *Stream) ForgetBuffers() {
+	s.pubMu.Lock()
+	defer s.pubMu.Unlock()
+	s.readGen++
+}
+
+func (s *Stream) latestLocked(dst *StreamFrame) bool {
 	if s.latest < 0 {
 		return false
 	}
@@ -331,6 +362,7 @@ func (s *Stream) publish(slot int, seq uint64, yInvert bool) {
 	s.pubMu.Lock()
 	s.slots[slot].seq, s.slots[slot].yInvert = seq, yInvert
 	s.latest = slot
+	s.reads.changed(s.slots[slot].events.info.Damage)
 	s.pubMu.Unlock()
 }
 

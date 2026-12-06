@@ -255,7 +255,8 @@ func videoFormat(f capture.Format) pipewire.VideoFormat {
 }
 
 // extSource hands the producer the capture.Stream's newest frame, once
-// each, and again after stillRefresh while the source stays still. Its
+// each, and again after stillRefresh while the source stays still,
+// copying into each buffer only what changed since it last filled it. Its
 // frames follow the source's size: Size reports the stream's layout, the
 // producer renegotiates to it, and a frame of another layout is skipped.
 type extSource struct {
@@ -276,9 +277,13 @@ func (e *extSource) Size() (width, height, stride uint32) {
 	return intconv.Clamp[uint32](info.Width), intconv.Clamp[uint32](info.Height), intconv.Clamp[uint32](info.Stride)
 }
 
-// Restart has the next fill send the latest frame again: a consumer's
-// new buffers hold nothing, and a still source brings no newer one.
-func (e *extSource) Restart() { e.sent = false }
+// Restart has the next fill send the latest frame again, whole: a
+// consumer's new buffers hold nothing, and a still source brings no newer
+// one.
+func (e *extSource) Restart() {
+	e.sent = false
+	e.stream.ForgetBuffers()
+}
 
 func (e *extSource) Fill(dst []byte) ([]pipewire.Rect, bool) {
 	if !e.stream.Latest(&e.frame) {
@@ -292,11 +297,15 @@ func (e *extSource) Fill(dst []byte) ([]pipewire.Rect, bool) {
 	if e.sent && f.Seq == e.seq && now.Sub(e.at) < stillRefresh {
 		return nil, false
 	}
-	if f.ReadInto(dst) == 0 {
+	if _, ok := e.stream.Read(dst, f); !ok || f.Width != e.width || f.Height != e.height || f.Stride != e.stride {
 		return nil, false
 	}
+	var damage []pipewire.Rect
+	if e.sent && f.Seq == e.seq+1 {
+		damage = rects(f.Damage)
+	}
 	e.seq, e.sent, e.at = f.Seq, true, now
-	return rects(f.Damage), true
+	return damage, true
 }
 
 // castPointer is the pointer a metadata cursor mode stream carries: the
@@ -460,7 +469,7 @@ func (g gpuStream) close() {
 // startGPU readies target's zero-copy source on a capture connection of
 // its own, beside shm, the source of its shared-memory consumers. Any
 // failure is errNoDmabuf: the caller streams shm alone.
-func (st screenStreams) startGPU(target sharepicker.Target, cur castCursor, shm pipewire.Resizable) (gpuStream, error) {
+func (st screenStreams) startGPU(target sharepicker.Target, cur castCursor, shm shmSource) (gpuStream, error) {
 	c, err := capture.Connect()
 	if err != nil {
 		return gpuStream{}, fmt.Errorf("%w: %w", errNoDmabuf, err)
@@ -476,7 +485,7 @@ func (st screenStreams) startGPU(target sharepicker.Target, cur castCursor, shm 
 	return gpuStream{}, fmt.Errorf("%w: %w", errNoDmabuf, err)
 }
 
-func (st screenStreams) openGPU(c *capture.Client, target sharepicker.Target, cursor bool, shm pipewire.Resizable) (gpuStream, error) {
+func (st screenStreams) openGPU(c *capture.Client, target sharepicker.Target, cursor bool, shm shmSource) (gpuStream, error) {
 	open, probe, err := dmabufOpener(c, target, cursor)
 	if err != nil {
 		return gpuStream{}, err

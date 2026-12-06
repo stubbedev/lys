@@ -31,6 +31,8 @@ type fakeCompositor struct {
 	ifaces map[uint32]string
 	next   uint32
 
+	writeMu sync.Mutex
+
 	mu sync.Mutex
 	// frames counts the session frames captured; only the first lands, as
 	// a still window copies only a session's first frame, unless live.
@@ -38,6 +40,9 @@ type fakeCompositor struct {
 	// live is how many of a session's first frames land, each with
 	// fakeDamage, when not zero.
 	live int
+	// waiting are the session frames captured past live, unanswered
+	// until land.
+	waiting []waitingFrame
 	// buffers names each frame's attached buffer, and captured are the
 	// frames captured, each with the buffer and the damage_buffer it
 	// carried.
@@ -220,9 +225,40 @@ func (f *fakeCompositor) sendFd(id uint32, opcode uint16, fd int, args ...[]byte
 	if fd >= 0 {
 		oob = unix.UnixRights(fd)
 	}
+	f.writeMu.Lock()
+	defer f.writeMu.Unlock()
 	if _, _, err := f.conn.WriteMsgUnix(msg, oob, nil); err != nil && !errors.Is(err, unix.EPIPE) {
 		f.t.Errorf("fake compositor: send event %d of %d: %v", opcode, id, err)
 	}
+}
+
+// waitingFrame is a session frame captured past live: its id and number.
+type waitingFrame struct {
+	id uint32
+	n  int
+}
+
+// waitingNow is the frames waiting for land.
+func (f *fakeCompositor) waitingNow() []waitingFrame {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.waiting)
+}
+
+// land answers the oldest waiting frame with its fakeDamage.
+func (f *fakeCompositor) land() {
+	f.mu.Lock()
+	if len(f.waiting) == 0 {
+		f.mu.Unlock()
+		f.t.Error("fake compositor: no frame waits to land")
+		return
+	}
+	w := f.waiting[0]
+	f.waiting = f.waiting[1:]
+	f.mu.Unlock()
+	d := fakeDamage(w.n)
+	f.send(w.id, 1, wireU32(uint32(d.Min.X)), wireU32(uint32(d.Min.Y)), wireU32(uint32(d.Dx())), wireU32(uint32(d.Dy())))
+	f.send(w.id, 3)
 }
 
 // gone answers a destructor request.
@@ -375,7 +411,11 @@ func (f *fakeCompositor) request(id uint32, opcode uint16, body []byte) {
 			}
 			if n == 0 || n < live {
 				f.send(id, 3) // ready
+				return
 			}
+			f.mu.Lock()
+			f.waiting = append(f.waiting, waitingFrame{id: id, n: n})
+			f.mu.Unlock()
 		}
 	case "source", "wl_buffer", "params":
 		if opcode == 0 {

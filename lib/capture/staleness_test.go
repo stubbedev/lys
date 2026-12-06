@@ -8,7 +8,7 @@ import (
 )
 
 func TestABufferIsStaleByTheFramesPublishedSinceItWasFilled(t *testing.T) {
-	var b bufferDamage
+	var b bufferDamage[*wl.Buffer]
 	a, c := &wl.Buffer{}, &wl.Buffer{}
 	if _, whole := b.stale(a, 1); !whole {
 		t.Fatal("a new buffer is not damaged whole")
@@ -43,7 +43,7 @@ func TestABufferIsStaleByTheFramesPublishedSinceItWasFilled(t *testing.T) {
 }
 
 func TestASessionForgetsTheOldestOfTooManyBuffers(t *testing.T) {
-	var b bufferDamage
+	var b bufferDamage[*wl.Buffer]
 	bufs := make([]*wl.Buffer, maxStaleBuffers+1)
 	for i := range bufs {
 		bufs[i] = &wl.Buffer{}

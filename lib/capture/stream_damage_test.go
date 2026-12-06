@@ -164,3 +164,69 @@ func TestReadIntoTurnsBottomUpRowsUpright(t *testing.T) {
 		t.Errorf("a released buffer read %d bytes", n)
 	}
 }
+
+// A Read into a buffer it filled before copies only what changed since:
+// nothing while the source is still, the damage of the frames between,
+// and the whole frame into a buffer it never filled, after
+// ForgetBuffers, and never into one too short for the frame.
+func TestAStreamReadCopiesOnlyWhatChangedSinceItFilledTheBuffer(t *testing.T) {
+	f := startFakeCompositor(t)
+	f.mu.Lock()
+	f.live = 1
+	f.mu.Unlock()
+	s, err := OpenOutputStream("FAKE-1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	whole := fakeSessionSize.X * fakeSessionSize.Y * 4
+	a, b := make([]byte, whole), make([]byte, whole)
+	var got StreamFrame
+	n := 0
+	waittest.Until(t, func() bool {
+		var ok bool
+		n, ok = s.Read(a, &got)
+		return ok
+	}, "the first frame")
+	if n != whole || got.Seq != 0 {
+		t.Fatalf("the first read copied %d bytes of frame %d, want %d of frame 0", n, got.Seq, whole)
+	}
+	if n, ok := s.Read(a, &got); !ok || n != 0 {
+		t.Errorf("a still source's read copied %d bytes (%v), want none", n, ok)
+	}
+	waittest.Until(t, func() bool { return len(f.waitingNow()) > 0 }, "the next frame captured")
+	for range 2 {
+		f.land()
+		waittest.Until(t, func() bool { return len(f.waitingNow()) > 0 }, "the next frame captured")
+	}
+	latestSeq(t, s, 2)
+	if n, ok := s.Read(a, &got); !ok || got.Seq != 2 || n != 2*10*5*4 {
+		t.Errorf("a read after two 10x5 changes copied %d bytes of frame %d (%v), want 400 of frame 2", n, got.Seq, ok)
+	}
+	if n, _ := s.Read(b, &got); n != whole {
+		t.Errorf("a read into a new buffer copied %d bytes, want %d", n, whole)
+	}
+	s.ForgetBuffers()
+	if n, _ := s.Read(a, &got); n != whole {
+		t.Errorf("a read after ForgetBuffers copied %d bytes, want %d", n, whole)
+	}
+	if n, ok := s.Read(make([]byte, whole-1), &got); ok || n != 0 {
+		t.Errorf("a read into a short buffer copied %d bytes (%v)", n, ok)
+	}
+}
+
+// readRects copies only the rects, clipped to the buffer, at their place.
+func TestReadRectsCopiesOnlyTheRects(t *testing.T) {
+	b := &shmBuffer{data: []byte{
+		1, 1, 1, 1, 2, 2, 2, 2, 9, 9, 9, 9,
+		3, 3, 3, 3, 4, 4, 4, 4, 9, 9, 9, 9,
+	}, width: 2, height: 2, stride: 12, format: FormatXRGB8888}
+	dst := make([]byte, 24)
+	want := []byte{
+		0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0,
+		3, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0,
+	}
+	if n := b.readRects(dst, []Rect{{X: 1, Y: 0, Width: 5, Height: 1}, {X: -1, Y: 1, Width: 2, Height: 3}}); n != 8 || !slices.Equal(dst, want) {
+		t.Errorf("read %v (%d bytes)", dst, n)
+	}
+}

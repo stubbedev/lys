@@ -114,6 +114,8 @@ func (f fixedShm) Size() (width, height, stride uint32) { return f.width, f.heig
 
 func (fixedShm) Fill([]byte) ([]pipewire.Rect, bool) { return nil, true }
 
+func (fixedShm) Restart() {}
+
 func offer() capture.DmabufFormat {
 	return capture.DmabufFormat{Fourcc: fourcc.XRGB8888, Width: 64, Height: 32}
 }

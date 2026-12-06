@@ -290,7 +290,7 @@ type copySession struct {
 	// session on the source itself.
 	cursor *wlr.ImageCopyCaptureCursorSessionV1
 	state  *sessionState
-	damage bufferDamage
+	damage bufferDamage[*wl.Buffer]
 }
 
 // openSession opens a session on src and dispatches until its first

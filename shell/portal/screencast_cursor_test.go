@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"image"
@@ -403,5 +404,44 @@ func TestARegionOfAStillOutputCapturesOnlyWhatChanges(t *testing.T) {
 	}
 	if frames != moves {
 		t.Fatalf("%d moves in the region captured %d frames", moves, frames)
+	}
+}
+
+// Each buffer an output's stream fills holds the frame it was filled with,
+// though a fill copies only what changed since that buffer's last: moves
+// of a painted-in pointer, filled into two buffers in turn, leave each
+// holding what the frame holds.
+func TestAStreamsBuffersHoldTheirFrameThoughOnlyChangesAreCopied(t *testing.T) {
+	r := newCursorRig(t)
+	s, err := capture.OpenOutputStream(r.target.Name, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	src := &extSource{stream: s}
+	_, height, stride := src.Size()
+	bufs := [2][]byte{make([]byte, stride*height), make([]byte, stride*height)}
+	var seen uint64
+	for i := range 8 {
+		if i > 0 {
+			r.move(at(i))
+			waittest.Until(t, func() bool {
+				var f capture.StreamFrame
+				return s.Latest(&f) && f.Seq > seen
+			}, fmt.Sprintf("move %d captured", i))
+		}
+		dst := bufs[i%2]
+		waittest.Until(t, func() bool {
+			_, ok := src.Fill(dst)
+			return ok
+		}, fmt.Sprintf("fill %d", i))
+		seen = src.frame.Seq
+		want, err := src.frame.Frame()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(dst, want.Data) {
+			t.Fatalf("fill %d, of frame %d, holds other pixels than the frame", i, seen)
+		}
 	}
 }

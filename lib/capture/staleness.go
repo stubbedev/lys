@@ -1,7 +1,5 @@
 package capture
 
-import "github.com/stubbedev/lys/lib/third_party/wayland/wl"
-
 // maxStaleBuffers bounds the buffers a session keeps the staleness of; a
 // buffer it forgot is damaged whole.
 const maxStaleBuffers = 8
@@ -13,22 +11,22 @@ const maxStaleRects = 16
 // staleBuffer is what changed on the source since buf was last filled,
 // under the constraints of generation gen: rects, or all of it when
 // whole.
-type staleBuffer struct {
-	buf   *wl.Buffer
+type staleBuffer[K comparable] struct {
+	buf   K
 	gen   uint64
 	rects []Rect
 	whole bool
 }
 
-// bufferDamage keeps, per buffer a session fills, the union of the
-// damage of the frames published since that buffer was last filled: what
-// its next frame asks the compositor to copy.
-type bufferDamage struct {
-	buffers []staleBuffer
+// bufferDamage keeps, per buffer filled with a source's frames, the union
+// of the damage of the frames published since that buffer was last
+// filled: what its next fill has to copy.
+type bufferDamage[K comparable] struct {
+	buffers []staleBuffer[K]
 	evict   int
 }
 
-func (b *bufferDamage) entry(buf *wl.Buffer) *staleBuffer {
+func (b *bufferDamage[K]) entry(buf K) *staleBuffer[K] {
 	for i := range b.buffers {
 		if b.buffers[i].buf == buf {
 			return &b.buffers[i]
@@ -40,7 +38,7 @@ func (b *bufferDamage) entry(buf *wl.Buffer) *staleBuffer {
 // stale is what buf needs copied under the constraints of generation
 // gen: rects, or the whole buffer when whole, as for a buffer never
 // filled or filled under other constraints.
-func (b *bufferDamage) stale(buf *wl.Buffer, gen uint64) (rects []Rect, whole bool) {
+func (b *bufferDamage[K]) stale(buf K, gen uint64) (rects []Rect, whole bool) {
 	e := b.entry(buf)
 	if e == nil || e.whole || e.gen != gen {
 		return nil, true
@@ -51,24 +49,33 @@ func (b *bufferDamage) stale(buf *wl.Buffer, gen uint64) (rects []Rect, whole bo
 // filled records a frame into buf under generation gen: when ready, its
 // damage (empty for the whole frame) goes stale in every other buffer
 // and buf is current; otherwise buf holds nothing it can be trusted for.
-func (b *bufferDamage) filled(buf *wl.Buffer, gen uint64, damage []Rect, ready bool) {
+func (b *bufferDamage[K]) filled(buf K, gen uint64, damage []Rect, ready bool) {
 	if ready {
-		for i := range b.buffers {
-			if e := &b.buffers[i]; e.buf != buf {
-				e.add(damage)
-			}
-		}
+		b.changed(damage)
 	}
+	b.current(buf, gen).whole = !ready
+}
+
+// changed makes damage (empty for the whole frame) stale in every buffer.
+func (b *bufferDamage[K]) changed(damage []Rect) {
+	for i := range b.buffers {
+		b.buffers[i].add(damage)
+	}
+}
+
+// current records that buf holds the newest frame of generation gen.
+func (b *bufferDamage[K]) current(buf K, gen uint64) *staleBuffer[K] {
 	e := b.entry(buf)
 	if e == nil {
 		e = b.insert(buf)
 	}
-	e.gen, e.whole, e.rects = gen, !ready, e.rects[:0]
+	e.gen, e.whole, e.rects = gen, false, e.rects[:0]
+	return e
 }
 
-func (b *bufferDamage) insert(buf *wl.Buffer) *staleBuffer {
+func (b *bufferDamage[K]) insert(buf K) *staleBuffer[K] {
 	if len(b.buffers) < maxStaleBuffers {
-		b.buffers = append(b.buffers, staleBuffer{buf: buf, rects: make([]Rect, 0, maxStaleRects)})
+		b.buffers = append(b.buffers, staleBuffer[K]{buf: buf, rects: make([]Rect, 0, maxStaleRects)})
 		return &b.buffers[len(b.buffers)-1]
 	}
 	e := &b.buffers[b.evict]
@@ -77,7 +84,7 @@ func (b *bufferDamage) insert(buf *wl.Buffer) *staleBuffer {
 	return e
 }
 
-func (e *staleBuffer) add(damage []Rect) {
+func (e *staleBuffer[K]) add(damage []Rect) {
 	if len(damage) == 0 {
 		e.whole = true
 	}
