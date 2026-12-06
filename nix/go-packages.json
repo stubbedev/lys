@@ -471,6 +471,7 @@
       "sync"
     ],
     "testExternal": [
+      "slices",
       "testing"
     ]
   },
@@ -15610,6 +15611,7 @@
     "testImports": [
       "desktop/dochelper/dochelpertest",
       "desktop/icons",
+      "desktop/mime/mimetest",
       "desktop/resources",
       "desktop/shell/treetest",
       "lib/fdtest",

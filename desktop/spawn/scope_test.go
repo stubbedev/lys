@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -97,7 +98,7 @@ func TestDetachedRunsInItsOwnScope(t *testing.T) {
 	m := &fakeManager{scopes: map[string]map[string]dbus.Variant{}}
 	onBus(t, m)
 	cmd := running(t, "/usr/bin/my-app")
-	name := ScopeName(shellLauncher, "my-app", cmd.Process.Pid)
+	name := scopeName(shellLauncher, "my-app", cmd.Process.Pid, AppSlice)
 	scope, ok := m.scope(name)
 	if !ok {
 		t.Fatalf("no scope %s; asked for %v", name, m.scopes)
@@ -120,9 +121,10 @@ func TestScopedRunsUnderTheSliceItIsGiven(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 		scopes.moves.Wait()
-		scope, ok := m.scope(ScopeName(shellLauncher, "lys-login", cmd.Process.Pid))
+		want := map[Slice]string{AppSlice: "app-", SessionSlice: "session-"}[slice] + `lys\x2dshell-lys\x2dlogin-` + strconv.Itoa(cmd.Process.Pid) + ".scope"
+		scope, ok := m.scope(want)
 		if !ok {
-			t.Fatalf("no scope for %s; asked for %v", slice, m.scopes)
+			t.Fatalf("no scope %s for %s; asked for %v", want, slice, m.scopes)
 		}
 		if got, _ := scope["Slice"].Value().(string); got != slice.String() {
 			t.Errorf("a scope asked under %s runs under %q", slice, got)
@@ -219,15 +221,28 @@ func TestScopeMoverReconnectsAfterTheBusCloses(t *testing.T) {
 }
 
 func TestScopeName(t *testing.T) {
-	for _, c := range []struct{ launcher, name, want string }{
-		{shellLauncher, "org.mozilla.firefox", `app-lys\x2dshell-org.mozilla.firefox-7.scope`},
-		{shellLauncher, "/usr/bin/my-app", `app-lys\x2dshell-my\x2dapp-7.scope`},
-		{shellLauncher, ".hidden", `app-lys\x2dshell-\x2ehidden-7.scope`},
-		{shellLauncher, "a b", `app-lys\x2dshell-a\x20b-7.scope`},
-		{"lys-wm", "ghostty", `app-lys\x2dwm-ghostty-7.scope`},
+	for _, c := range []struct {
+		launcher, name string
+		slice          Slice
+		want           string
+	}{
+		{shellLauncher, "org.mozilla.firefox", AppSlice, `app-lys\x2dshell-org.mozilla.firefox-7.scope`},
+		{shellLauncher, "/usr/bin/my-app", AppSlice, `app-lys\x2dshell-my\x2dapp-7.scope`},
+		{shellLauncher, ".hidden", AppSlice, `app-lys\x2dshell-\x2ehidden-7.scope`},
+		{shellLauncher, "a b", AppSlice, `app-lys\x2dshell-a\x20b-7.scope`},
+		{"lys-wm", "ghostty", AppSlice, `app-lys\x2dwm-ghostty-7.scope`},
+		{shellLauncher, "lys-login", SessionSlice, `session-lys\x2dshell-lys\x2dlogin-7.scope`},
 	} {
-		if got := ScopeName(c.launcher, c.name, 7); got != c.want {
-			t.Errorf("ScopeName(%q, %q) = %s, want %s", c.launcher, c.name, got, c.want)
+		if got := scopeName(c.launcher, c.name, 7, c.slice); got != c.want {
+			t.Errorf("scopeName(%q, %q, %s) = %s, want %s", c.launcher, c.name, c.slice, got, c.want)
+		}
+	}
+}
+
+func TestStartScopeRefusesAnUnknownSliceBeforeAskingTheBus(t *testing.T) {
+	for _, slice := range []Slice{0, SessionSlice + 1} {
+		if err := StartScope(t.Context(), nil, shellLauncher, "x", 7, slice); err == nil || !strings.Contains(err.Error(), "is not a slice") {
+			t.Errorf("a scope under %s: %v, want refused as no slice", slice, err)
 		}
 	}
 }
@@ -261,7 +276,7 @@ func TestSettleReturnsOnceEveryStartedCommandIsInItsScope(t *testing.T) {
 		release()
 	}()
 	Settle()
-	if _, ok := m.scope(ScopeName(shellLauncher, "held", cmd.Process.Pid)); !ok {
+	if _, ok := m.scope(scopeName(shellLauncher, "held", cmd.Process.Pid, AppSlice)); !ok {
 		t.Error("Settle returned before the scope of the started command was made")
 	}
 }

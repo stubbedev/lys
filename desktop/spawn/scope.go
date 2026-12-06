@@ -32,14 +32,14 @@ const (
 	SessionSlice
 )
 
-var sliceUnits = [...]string{AppSlice: "app.slice", SessionSlice: "session.slice"}
+var sliceStems = [...]string{AppSlice: "app", SessionSlice: "session"}
 
 // String is the slice's unit name.
 func (s Slice) String() string {
 	if s < AppSlice || s > SessionSlice {
 		return fmt.Sprintf("Slice(%d)", uint8(s))
 	}
-	return sliceUnits[s]
+	return sliceStems[s] + ".slice"
 }
 
 // Detached starts cmd with no stdio in a session and a systemd scope of its
@@ -126,12 +126,17 @@ func intoScope(ctx context.Context, conn *dbus.Conn, pid int, name string, slice
 	if !running {
 		return nil
 	}
-	return StartScope(ctx, conn, ScopeName(shellLauncher, name, pid), pid, slice)
+	return StartScope(ctx, conn, shellLauncher, name, pid, slice)
 }
 
-// StartScope asks the systemd user manager on conn to move pid into unit,
-// a scope of its own under slice that is collected once it ends.
-func StartScope(ctx context.Context, conn *dbus.Conn, unit string, pid int, slice Slice) error {
+// StartScope asks the systemd user manager on conn to move pid, which
+// launcher started as name, into a scope of its own under slice, named by
+// scopeName, that is collected once it ends.
+func StartScope(ctx context.Context, conn *dbus.Conn, launcher, name string, pid int, slice Slice) error {
+	if slice < AppSlice || slice > SessionSlice {
+		return fmt.Errorf("start a scope for pid %d: %v is not a slice", pid, slice)
+	}
+	unit := scopeName(launcher, name, pid, slice)
 	unitPID, err := intconv.Exact[uint32](pid)
 	if err != nil {
 		return fmt.Errorf("pid %d: %w", pid, err)
@@ -159,11 +164,12 @@ func StartScope(ctx context.Context, conn *dbus.Conn, unit string, pid int, slic
 
 const shellLauncher = "lys-shell"
 
-// ScopeName is the unit a process launcher started runs in:
-// app-<launcher>-<name>-<pid>.scope, launcher and the base name of name
+// scopeName is the unit a process launcher started runs in under slice:
+// <slice>-<launcher>-<name>-<pid>.scope, app-… for an application and
+// session-… for a session component, launcher and the base name of name
 // escaped as systemd-escape does.
-func ScopeName(launcher, name string, pid int) string {
-	return "app-" + escapeUnit(launcher) + "-" + escapeUnit(filepath.Base(name)) + "-" + strconv.Itoa(pid) + ".scope"
+func scopeName(launcher, name string, pid int, slice Slice) string {
+	return sliceStems[slice] + "-" + escapeUnit(launcher) + "-" + escapeUnit(filepath.Base(name)) + "-" + strconv.Itoa(pid) + ".scope"
 }
 
 // Program is the program a shell command line names: its first word, or

@@ -119,7 +119,7 @@ func (s *Session) Close() error {
 func (s *Session) Scope(pid int, command string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	if err := spawn.StartScope(ctx, s.conn, spawn.ScopeName(Launcher, spawn.Program(command), pid), pid, spawn.AppSlice); err != nil {
+	if err := spawn.StartScope(ctx, s.conn, Launcher, spawn.Program(command), pid, spawn.AppSlice); err != nil {
 		return fmt.Errorf("systemd: %w", err)
 	}
 	return nil

@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/mime/mimetest"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
@@ -38,20 +39,25 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 
 func testDB(t *testing.T) *mime.Database {
 	t.Helper()
-	dir := t.TempDir()
-	globs := "50:image/png:*.png\n50:image/jpeg:*.jpg\n50:image/gif:*.gif\n50:video/mp4:*.mp4\n50:video/x-y4m:*.y4m\n" +
-		"50:text/plain:*.txt\n50:application/pdf:*.pdf\n50:application/epub+zip:*.epub\n50:image/x-portable-pixmap:*.ppm\n"
-	subclasses := "image/x-portable-pixmap image/x-portable-anymap\n"
-	for name, body := range map[string]string{"globs2": globs, "subclasses": subclasses} {
-		path := filepath.Join(dir, "mime", name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
+	y4m := t.TempDir()
+	writeFile(t, filepath.Join(y4m, "mime", "globs2"), []byte("50:video/x-y4m:*.y4m\n"))
+	real := mimetest.Dir(t, map[string]string{"subclasses": "image/x-portable-pixmap image/x-portable-anymap\n"})
+	return mime.Load([]string{real, y4m})
+}
+
+func TestTheSuiteNamesTypesFromTheRealMIMEDatabase(t *testing.T) {
+	db := testDB(t)
+	for name, want := range map[string]string{"a.webp": "image/webp", "a.png": "image/png", "a.y4m": "video/x-y4m", "a.ppm": "image/x-portable-pixmap"} {
+		if got := db.TypeByName(name); got != want {
+			t.Errorf("%s is %q, want %q", name, got, want)
 		}
 	}
-	return mime.Load([]string{dir})
+	if !db.IsA("image/x-portable-pixmap", "image/x-portable-anymap") {
+		t.Error("a pixmap is not an anymap")
+	}
+	if got := db.TypeByName("a.unknownext"); got != "application/octet-stream" {
+		t.Errorf("an unknown extension is %q, want application/octet-stream", got)
+	}
 }
 
 func writeFile(t *testing.T, path string, data []byte) string {
