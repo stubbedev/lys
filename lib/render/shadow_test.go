@@ -128,15 +128,15 @@ func TestShadowUnderPushAlpha(t *testing.T) {
 }
 
 func TestShadowCacheReuse(t *testing.T) {
-	shadows.counts()
-	t.Cleanup(func() { shadows.counts() })
+	shadows.TakeCounts()
+	t.Cleanup(func() { shadows.TakeCounts() })
 
 	rect := Rect{X: 10, Y: 10, W: 20, H: 10}
 	cv1, d1 := newTestCanvas(60, 40)
 	cv1.Clear(cv1.Rect(), RGB(250, 250, 250))
 	cv1.Shadow(rect, 4, 6, RGB(0, 0, 0))
 
-	hits, misses := shadows.counts()
+	hits, misses := shadows.TakeCounts()
 	if misses != 1 || hits != 0 {
 		t.Fatalf("first paint: misses=%d hits=%d, want 1 miss, 0 hits", misses, hits)
 	}
@@ -148,7 +148,7 @@ func TestShadowCacheReuse(t *testing.T) {
 	cv2.Clear(cv2.Rect(), RGB(250, 250, 250))
 	cv2.Shadow(rect, 4, 6, RGB(0, 0, 0))
 
-	h, m := shadows.counts()
+	h, m := shadows.TakeCounts()
 	hits, misses = hits+h, misses+m
 	if misses != 1 || hits != 1 {
 		t.Errorf("second paint: misses=%d hits=%d, want the cached raster (1 miss, 1 hit)", misses, hits)
@@ -164,7 +164,7 @@ func TestShadowCacheReuse(t *testing.T) {
 	cv3, _ := newTestCanvas(60, 40)
 	cv3.Clear(cv3.Rect(), RGB(250, 250, 250))
 	cv3.Shadow(rect, 4, 6, RGB(255, 0, 0))
-	h, m = shadows.counts()
+	h, m = shadows.TakeCounts()
 	hits, misses = hits+h, misses+m
 	if misses != 1 || hits != 2 {
 		t.Errorf("recolored paint rebuilt the raster: misses=%d hits=%d, want 1 miss, 2 hits", misses, hits)
@@ -195,8 +195,8 @@ func TestShadowKernelBounded(t *testing.T) {
 // and the shadow's geometry only: a repaint, moved or recolored, reuses
 // the raster and paints the same pixels relative to the box.
 func TestBoxShadowCacheReuse(t *testing.T) {
-	boxShadows.counts()
-	t.Cleanup(func() { boxShadows.counts() })
+	boxShadows.TakeCounts()
+	t.Cleanup(func() { boxShadows.TakeCounts() })
 	paint := func(at Rect, col Color) []byte {
 		cv, d := newTestCanvas(80, 60)
 		cv.Clear(cv.Rect(), RGB(250, 250, 250))
@@ -206,7 +206,7 @@ func TestBoxShadowCacheReuse(t *testing.T) {
 	first := paint(Rect{X: 20, Y: 15, W: 30, H: 20}, RGBA(0, 0, 0, 160))
 	again := paint(Rect{X: 20, Y: 15, W: 30, H: 20}, RGBA(0, 0, 0, 160))
 	paint(Rect{X: 26, Y: 18, W: 30, H: 20}, RGBA(200, 0, 0, 160))
-	hits, misses := boxShadows.counts()
+	hits, misses := boxShadows.TakeCounts()
 	if misses != 1 || hits != 2 {
 		t.Errorf("misses=%d hits=%d, want one build reused by the repaint, the move and the recolor", misses, hits)
 	}
@@ -253,7 +253,7 @@ func TestARectShadowsMaskDoesNotGrowWithItsBox(t *testing.T) {
 		t.Fatal("no shadow")
 	}
 	bw, bh := base.Size()
-	shadows.counts()
+	shadows.TakeCounts()
 	for i := 1; i <= 100; i++ {
 		m, _, _, _, _ := RectShadow(Rect{W: 100 + i*7, H: 100 + i*3}, 8, 24, 1, 1)
 		if m != base {
@@ -261,7 +261,7 @@ func TestARectShadowsMaskDoesNotGrowWithItsBox(t *testing.T) {
 			t.Fatalf("a %dx%d box has its own %dx%d mask, want the %dx%d one", 100+i*7, 100+i*3, w, h, bw, bh)
 		}
 	}
-	if _, misses := shadows.counts(); misses != 0 {
+	if _, misses := shadows.TakeCounts(); misses != 0 {
 		t.Errorf("a resize rebuilt the mask %d times", misses)
 	}
 	if bw*bh > 100*100 {

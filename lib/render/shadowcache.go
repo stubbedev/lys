@@ -12,6 +12,7 @@ package render
 import (
 	"math"
 
+	"github.com/stubbedev/lys/lib/lru"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
@@ -69,7 +70,7 @@ func RectShadow(r Rect, cornerRadius, blur, num, denom int) (m *ShadowMask, box 
 	devRadius := max(0, min(divCeil(cornerRadius*num, denom), min(box.W, box.H)/2))
 	coreW, coreH = rectShadowCore(box.W, devRadius), rectShadowCore(box.H, devRadius)
 	key := shadowKey{w: coreW, h: coreH, radius: devRadius, blur: devBlur}
-	m = shadows.fetch(key, func() (*ShadowMask, int) { return costed(buildRectShadow(key)) })
+	m = shadows.Fetch(key, func() (*ShadowMask, int) { return costed(buildRectShadow(key)) })
 	return m, box, coreW, coreH, true
 }
 
@@ -86,7 +87,7 @@ type shadowKey struct {
 	w, h, radius, blur int
 }
 
-var shadows = newLRU[shadowKey, *ShadowMask](rasterCacheBudget)
+var shadows = lru.New[shadowKey, *ShadowMask](rasterCacheBudget)
 
 // shadowInset is how far a Shadow's raster reaches past its device
 // box: the device blur, clamped, and a pixel.

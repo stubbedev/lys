@@ -7,6 +7,7 @@ import (
 	"image"
 	"math"
 
+	"github.com/stubbedev/lys/lib/lru"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 )
 
@@ -53,7 +54,7 @@ type colorRaster struct {
 	ox, oy int
 }
 
-var colorGlyphs = newLRU[colorKey, *colorRaster](glyphCacheBudget)
+var colorGlyphs = lru.New[colorKey, *colorRaster](glyphCacheBudget)
 
 // colorOf memoizes which color source gid has, so the common
 // monochrome glyph costs one map lookup per draw.
@@ -87,7 +88,7 @@ func colorRasterOf(t *Typeface, gid font.GID, scale, penX, penY float64, col Col
 	}
 	fx, fy := penX-math.Floor(penX), penY-math.Floor(penY)
 	key := colorKey{face: t, gid: gid, scale: scale, fx: subpixelBucket(fx), fy: subpixelBucket(fy), fg: col}
-	return colorGlyphs.fetch(key, func() (*colorRaster, int) {
+	return colorGlyphs.Fetch(key, func() (*colorRaster, int) {
 		var img *image.RGBA
 		var ox, oy int
 		var good bool

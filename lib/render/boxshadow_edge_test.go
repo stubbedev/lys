@@ -67,17 +67,17 @@ func TestABoxShadowsBoundsAreItsMasksSpan(t *testing.T) {
 // Recording a box shadow builds no mask: its bounds come from its
 // geometry, and the mask is made when the List plays, once.
 func TestRecordingABoxShadowBuildsNoMask(t *testing.T) {
-	boxShadows.counts()
-	t.Cleanup(func() { boxShadows.counts() })
+	boxShadows.TakeCounts()
+	t.Cleanup(func() { boxShadows.TakeCounts() })
 	rec := NewRecorder(400, 300, 180, 120)
 	rec.BoxShadow(Rect{X: 40, Y: 30, W: 300, H: 200}, UniformCorners(16), BoxShadow{Y: 8, Blur: 32, Color: RGBA(0, 0, 0, 90)})
 	l := rec.Recording()
 	defer l.End()
-	if hits, misses := boxShadows.counts(); hits+misses != 0 {
+	if hits, misses := boxShadows.TakeCounts(); hits+misses != 0 {
 		t.Fatalf("recording the shadow looked its mask up %d times, want none", hits+misses)
 	}
 	l.Raster(New(make([]byte, Stride(600)*450), Stride(600), 600, 450))
-	if _, misses := boxShadows.counts(); misses != 1 {
+	if _, misses := boxShadows.TakeCounts(); misses != 1 {
 		t.Errorf("playing the shadow built %d masks, want 1", misses)
 	}
 }

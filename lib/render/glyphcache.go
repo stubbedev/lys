@@ -19,6 +19,7 @@ import (
 	"golang.org/x/image/draw"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/lru"
 	"github.com/stubbedev/lys/lib/render/internal/autofit"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 	ot "github.com/stubbedev/lys/lib/third_party/typesetting/font/opentype"
@@ -146,12 +147,12 @@ func (g *GlyphMask) bounds(penX, penY float64) Rect {
 }
 
 var (
-	glyphs = newLRU[glyphKey, *GlyphMask](glyphCacheBudget)
+	glyphs = lru.New[glyphKey, *GlyphMask](glyphCacheBudget)
 	// bitmapStrikes caches embedded bitmap strikes scaled to device
 	// size, unplaced: the color-emoji PNGs as color rasters, the
 	// black-and-white strikes as coverage masks. The scale is the
 	// expensive half (CatmullRom over a PNG-sized source).
-	bitmapStrikes = newLRU[bitmapKey, GlyphRaster](glyphCacheBudget)
+	bitmapStrikes = lru.New[bitmapKey, GlyphRaster](glyphCacheBudget)
 )
 
 // subpixelBucket quantizes the fractional part of a pen coordinate:
@@ -185,7 +186,7 @@ func cachedOutlineRaster(t *Typeface, gid font.GID, scale, penX, penY float64) (
 		fx:    penBucket(penX),
 		fy:    penBucket(penY),
 	}
-	g := glyphs.fetch(key, func() (*GlyphMask, int) { return rasterOutline(t, gid, scale, key) })
+	g := glyphs.Fetch(key, func() (*GlyphMask, int) { return rasterOutline(t, gid, scale, key) })
 	return g, g != nil
 }
 
@@ -339,7 +340,7 @@ func (sc *glyphScratch) raster(origin devicePoint, trace func(pathBuilder)) glyp
 // the scaled result: the PNG-sized source is decoded for the scale and
 // dropped.
 func cachedBitmapStrike(t *Typeface, gid font.GID, w, h int, mono bool) (GlyphRaster, bool) {
-	r := bitmapStrikes.fetch(bitmapKey{face: t, gid: gid, w: w, h: h}, func() (GlyphRaster, int) {
+	r := bitmapStrikes.Fetch(bitmapKey{face: t, gid: gid, w: w, h: h}, func() (GlyphRaster, int) {
 		src := bitmapPixels(t.face, gid)
 		if src == nil {
 			return GlyphRaster{}, negativeEntryCost

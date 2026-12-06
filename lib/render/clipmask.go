@@ -8,6 +8,7 @@ import (
 	"math"
 	"sync"
 
+	"github.com/stubbedev/lys/lib/lru"
 	"github.com/stubbedev/lys/lib/third_party/vector"
 	"github.com/stubbedev/lys/lib/unorm"
 )
@@ -194,7 +195,7 @@ type pathMaskKey struct {
 
 type pathMask struct{ covRaster }
 
-var pathMasks = newLRU[pathMaskKey, *pathMask](rasterCacheBudget)
+var pathMasks = lru.New[pathMaskKey, *pathMask](rasterCacheBudget)
 
 var pathHashSeeding struct {
 	once sync.Once
@@ -242,7 +243,7 @@ func PathCoverageMask(p *Path, num, denom int) (CoverageMask, Rect, bool) {
 	if at.Empty() || at.W*at.H > maxCachedPathMask {
 		return nil, Rect{}, false
 	}
-	m := pathMasks.fetch(pathMaskKey{hash: p.contentHash(scale, at), w: at.W, h: at.H}, func() (*pathMask, int) {
+	m := pathMasks.Fetch(pathMaskKey{hash: p.contentHash(scale, at), w: at.W, h: at.H}, func() (*pathMask, int) {
 		sc := takePathScratch()
 		defer pathScratches.Put(sc)
 		cov := sc.coverage(p, at, scale)

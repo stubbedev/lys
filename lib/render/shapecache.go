@@ -10,7 +10,6 @@ package render
 // new key and the stale one ages out.
 
 import (
-	"fmt"
 	"hash/maphash"
 	"math"
 	"slices"
@@ -18,8 +17,7 @@ import (
 	"unicode/utf8"
 	"unsafe"
 
-	"github.com/stubbedev/memory-go/heapslab"
-
+	"github.com/stubbedev/lys/lib/lru"
 	"github.com/stubbedev/lys/lib/text"
 )
 
@@ -69,14 +67,14 @@ const (
 // shaper itself) runs outside the lock, so concurrent misses on one
 // Typeface remain as unsafe as ever - the same contract Typeface has
 // always had.
-var shapes = newLRU[shapeKey, *ShapedText](shapeCacheBudget)
+var shapes = lru.New[shapeKey, *ShapedText](shapeCacheBudget)
 
 // cachedShape returns the shape of text at px for font under base
 // direction d, filling the cache on a miss. The returned pointer is
 // shared: ShapedText is immutable once built, so every caller may keep
 // and read it freely.
 func cachedShape(font Font, px float64, s string, d text.Direction, fill func() *ShapedText) *ShapedText {
-	return shapes.fetch(shapeKey{font: font, gen: FallbackGeneration(font), px: px, text: s, dir: d}, costedShape(fill))
+	return shapes.Fetch(shapeKey{font: font, gen: FallbackGeneration(font), px: px, text: s, dir: d}, costedShape(fill))
 }
 
 // runeKey identifies one shaped rune. The same font identity and size
@@ -91,13 +89,13 @@ type runeKey struct {
 
 // runeShapes is the rune-keyed half of the shaping cache, serving the
 // per-rune probes (Font.ShapeRune). Same LRU, same cost model.
-var runeShapes = newLRU[runeKey, *ShapedText](runeShapeCacheBudget)
+var runeShapes = lru.New[runeKey, *ShapedText](runeShapeCacheBudget)
 
 // cachedShapeRune returns the shape of one rune at px for font,
 // filling the cache on a miss; the fill must produce what Shape of the
 // one-rune string would, so both caches agree entry for entry.
 func cachedShapeRune(font Font, px float64, r rune, fill func() *ShapedText) *ShapedText {
-	return runeShapes.fetch(runeKey{font: font, gen: FallbackGeneration(font), px: px, r: r}, costedShape(fill))
+	return runeShapes.Fetch(runeKey{font: font, gen: FallbackGeneration(font), px: px, r: r}, costedShape(fill))
 }
 
 // The rune-keyed half of the line cache: widgets that hold their
@@ -213,158 +211,5 @@ func dropRuneLines() {
 	runeLineMu.Lock()
 	defer runeLineMu.Unlock()
 	runeLines = [runeLineSets][runeLineWays]runeLineEntry{}
-	runeShapes.dropAll()
-}
-
-// lru is a mutex-guarded LRU map with a byte budget. Entries move to
-// the front on hit; eviction walks the back when a put pushes the total
-// over budget, always keeping the freshly inserted entry. K must not
-// retain more than the caller intends; V's cost is computed by callers
-// and passed to put. Entries live in chunks of a pool, linked newest to
-// oldest, so an insert after eviction reuses the evicted entry's slot
-// and the collector tracks a chunk, not each entry.
-type lru[K comparable, V any] struct {
-	gets    uint64
-	misses  uint64
-	mu      sync.Mutex
-	entries map[K]heapslab.Item[lruEntry[K, V]]
-	pool    *heapslab.Pool[lruEntry[K, V]]
-	newest  heapslab.Item[lruEntry[K, V]]
-	oldest  heapslab.Item[lruEntry[K, V]]
-	live    int
-	budget  int
-}
-
-type lruEntry[K comparable, V any] struct {
-	key          K
-	val          V
-	cost         int
-	newer, older heapslab.Item[lruEntry[K, V]]
-}
-
-const lruChunk = 64
-
-// newLRU is an empty cache of budget, which holds nothing until its
-// first put: a package-level cache costs its importer no code.
-func newLRU[K comparable, V any](budget int) *lru[K, V] {
-	return &lru[K, V]{budget: budget}
-}
-
-// get returns the cached value, marking it most recently used.
-func (c *lru[K, V]) get(key K) (V, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.gets++
-	it, ok := c.entries[key]
-	if !ok {
-		c.misses++
-		var zero V
-		return zero, false
-	}
-	c.unlink(it)
-	c.pushNewest(it)
-	return it.Value().val, true
-}
-
-func (c *lru[K, V]) fetch(key K, build func() (V, int)) V {
-	if v, ok := c.get(key); ok {
-		return v
-	}
-	v, cost := build()
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if it, ok := c.entries[key]; ok {
-		c.unlink(it)
-		c.pushNewest(it)
-		return it.Value().val
-	}
-	c.putLocked(key, v, cost)
-	return v
-}
-
-// put inserts or refreshes an entry and evicts least-recently-used
-// entries while the total cost exceeds the budget. The new entry always
-// survives: a cache that evicts what it was just asked for is useless.
-func (c *lru[K, V]) put(key K, val V, cost int) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.putLocked(key, val, cost)
-}
-
-func (c *lru[K, V]) putLocked(key K, val V, cost int) {
-	if it, ok := c.entries[key]; ok {
-		c.unlink(it)
-		c.pushNewest(it)
-		e := it.Value()
-		c.live += cost - e.cost
-		e.val, e.cost = val, cost
-	} else {
-		if c.entries == nil {
-			pool, err := heapslab.NewPool[lruEntry[K, V]](lruChunk)
-			if err != nil {
-				panic(fmt.Sprintf("render: the cache's entry pool: %v", err))
-			}
-			c.entries, c.pool = make(map[K]heapslab.Item[lruEntry[K, V]]), pool
-		}
-		it := c.pool.Get()
-		*it.Value() = lruEntry[K, V]{key: key, val: val, cost: cost}
-		c.entries[key] = it
-		c.pushNewest(it)
-		c.live += cost
-	}
-	for c.live > c.budget && c.oldest != c.newest {
-		old := c.oldest
-		e := old.Value()
-		c.unlink(old)
-		delete(c.entries, e.key)
-		c.live -= e.cost
-		c.pool.Put(old)
-	}
-}
-
-func (c *lru[K, V]) unlink(it heapslab.Item[lruEntry[K, V]]) {
-	e := it.Value()
-	if e.newer.IsNil() {
-		c.newest = e.older
-	} else {
-		e.newer.Value().older = e.older
-	}
-	if e.older.IsNil() {
-		c.oldest = e.newer
-	} else {
-		e.older.Value().newer = e.newer
-	}
-	e.newer, e.older = heapslab.Item[lruEntry[K, V]]{}, heapslab.Item[lruEntry[K, V]]{}
-}
-
-func (c *lru[K, V]) pushNewest(it heapslab.Item[lruEntry[K, V]]) {
-	e := it.Value()
-	e.older = c.newest
-	if c.newest.IsNil() {
-		c.oldest = it
-	} else {
-		c.newest.Value().newer = it
-	}
-	c.newest = it
-}
-
-// len returns the number of cached entries.
-func (c *lru[K, V]) len() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return len(c.entries)
-}
-
-// dropAll empties the cache. Tests use it to pin miss-path costs and
-// to keep caches fixture-local; no production caller evicts wholesale
-// (the budget LRU is the only production eviction).
-func (c *lru[K, V]) dropAll() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.pool != nil {
-		c.pool.Free()
-	}
-	c.entries, c.pool = nil, nil
-	c.newest, c.oldest = heapslab.Item[lruEntry[K, V]]{}, heapslab.Item[lruEntry[K, V]]{}
-	c.live = 0
+	runeShapes.DropAll()
 }

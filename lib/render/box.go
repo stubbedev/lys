@@ -11,6 +11,7 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/lru"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
@@ -547,7 +548,7 @@ func (c *Canvas) boxShadowSpan(r Rect, radii Corners, s BoxShadow) Rect {
 func (c *Canvas) boxShadowRaster(r Rect, radii Corners, s BoxShadow) (Rect, *ShadowMask, int, int, Rect) {
 	dev := c.MapRect(r)
 	kw, kh, rc := shadowCore(dev, radii, s, c.num, c.denom)
-	ras := boxShadows.fetch(boxShadowKey{
+	ras := boxShadows.Fetch(boxShadowKey{
 		w: kw, h: kh, rc: rc,
 		x: s.X, y: s.Y, blur: s.Blur, spread: s.Spread, inset: s.Inset,
 		num: c.num, denom: c.denom,
@@ -670,7 +671,7 @@ func BoxShadowMask(r Rect, radii Corners, s BoxShadow, num, denom int) (m *Shado
 	return m, box, coreW, coreH
 }
 
-var boxShadows = newLRU[boxShadowKey, *ShadowMask](rasterCacheBudget)
+var boxShadows = lru.New[boxShadowKey, *ShadowMask](rasterCacheBudget)
 
 // buildBoxShadow rasterizes one shadow layer's coverage for a w x h
 // device box at the origin: an outer shadow is the box offset and

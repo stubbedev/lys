@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"fmt"
 	"image"
-	"sync"
 
 	"github.com/stubbedev/lys/lib/icons"
+	"github.com/stubbedev/lys/lib/lru"
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/internal/style"
@@ -18,63 +18,68 @@ type cssImage struct {
 }
 
 type cssImageCache struct {
-	mu   sync.Mutex
-	imgs map[string]cssImage
+	imgs *lru.Cache[string, cssImage]
 }
 
-var cssImages = cssImageCache{imgs: map[string]cssImage{}}
+const cssImageBudget = 32 << 20
+
+var cssImages = cssImageCache{imgs: lru.New[string, cssImage](cssImageBudget)}
 
 type cssImageKey string
 
 // bgImageFor is the decoded image of a url() file, nil while it decodes
 // and for one that does not load: the box then paints its background
-// color alone. It reads nothing; the restyle that saw the url asked for
-// the file.
+// color alone. It reads nothing: the restyle that saw the url asked for
+// the file, and a file the budget evicted since is asked for again for
+// the widget painting, which paints again once it lands.
 func bgImageFor(path string) *render.Icon {
-	icon, _ := cssImages.settled(path)
-	return icon
+	if path == "" {
+		return nil
+	}
+	img, ok := cssImages.imgs.Get(path)
+	if !ok {
+		if n := shapingNode.Load(); n != nil {
+			requestCSSImage(path, n)
+		}
+		return nil
+	}
+	return img.icon
 }
 
 func (c *cssImageCache) settled(path string) (*render.Icon, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	img := c.imgs[path]
-	return img.icon, img.published
-}
-
-func (c *cssImageCache) decoded(path string) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	_, ok := c.imgs[path]
-	return ok
+	img, ok := c.imgs.Get(path)
+	return img.icon, ok && img.published
 }
 
 func (c *cssImageCache) decode(path string) error {
-	if c.decoded(path) {
-		return nil
-	}
-	icon, err := decodeCSSImage(path)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if _, ok := c.imgs[path]; !ok {
-		c.imgs[path] = cssImage{icon: icon}
-	}
+	var err error
+	c.imgs.Fetch(path, func() (cssImage, int) {
+		var icon *render.Icon
+		icon, err = decodeCSSImage(path)
+		return cssImage{icon: icon}, cssImageCost(path, icon)
+	})
 	return err
 }
 
 func (c *cssImageCache) publish(path string) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	img, ok := c.imgs[path]
+	img, ok := c.imgs.Get(path)
 	if !ok {
 		return false
 	}
 	img.published = true
-	c.imgs[path] = img
+	c.imgs.Put(path, img, cssImageCost(path, img.icon))
 	return true
 }
 
-func requestCSSImage(path string, w Widget) {
+func cssImageCost(path string, icon *render.Icon) int {
+	if icon == nil {
+		return len(path)
+	}
+	w, h := icon.Size()
+	return w * h * 4
+}
+
+func requestCSSImage(path string, n *node) {
 	if path == "" {
 		return
 	}
@@ -83,19 +88,19 @@ func requestCSSImage(path string, w Widget) {
 	}
 	l := currentLoop()
 	var owed func()
-	if n := nodeOf(w); n != nil && l != nil {
+	if n != nil && l != nil {
 		owed = owe(n)
 	}
-	loadCSSImage(path, w, l, owed)
+	loadCSSImage(path, n, l, owed)
 }
 
-func loadCSSImage(path string, w Widget, l *eventLoop, owed func()) {
+func loadCSSImage(path string, n *node, l *eventLoop, owed func()) {
 	var failed error
 	loadAsset(cssImageKey(path), l, func() {
 		failed = cssImages.decode(path)
 	}, func() {
 		if !cssImages.publish(path) {
-			loadCSSImage(path, w, l, owed)
+			loadCSSImage(path, n, l, owed)
 			return
 		}
 		if failed != nil {
@@ -104,8 +109,8 @@ func loadCSSImage(path string, w Widget, l *eventLoop, owed func()) {
 		if owed != nil {
 			owed()
 		}
-		if inv, ok := w.(interface{ Invalidate() }); ok && l != nil {
-			inv.Invalidate()
+		if n != nil && l != nil {
+			n.Invalidate()
 		}
 	})
 }
@@ -126,21 +131,21 @@ func decodeCSSImage(path string) (*render.Icon, error) {
 
 const cssImageLimit = 64 << 20
 
-func requestStyleImages(v *style.Values, w Widget) {
+func (n *node) requestStyleImages(v *style.Values) {
 	for _, src := range v.Bg.Images {
-		requestCSSImage(src.URL, w)
+		requestCSSImage(src.URL, n)
 	}
-	requestCSSImage(v.Mask.Image.URL, w)
-	requestCSSImage(v.BorderImage.Source.URL, w)
+	requestCSSImage(v.Mask.Image.URL, n)
+	requestCSSImage(v.BorderImage.Source.URL, n)
 }
 
-func (n *node) requestPseudoImages(w Widget) {
+func (n *node) requestPseudoImages() {
 	if n.pseudo == nil {
 		return
 	}
 	for i := range n.pseudo {
 		pv := &n.pseudo[i]
-		requestStyleImages(pv, w)
-		requestCSSImage(pv.ContentURL, w)
+		n.requestStyleImages(pv)
+		requestCSSImage(pv.ContentURL, n)
 	}
 }

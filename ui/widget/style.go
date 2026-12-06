@@ -2163,7 +2163,7 @@ func (n *node) restyle(w Widget) *style.Values {
 	n.styleSeen = gen
 	n.styleDirty = false
 	if c.sens.pseudo {
-		n.requestPseudoImages(w)
+		n.requestPseudoImages()
 	}
 	if !firstStyle && !n.transitioning() && n.anims == nil && n.lastStyle().Equal(v) {
 		n.shareSettled(v, computed, in)
@@ -2175,7 +2175,7 @@ func (n *node) restyle(w Widget) *style.Values {
 	n.settleStyle(v)
 	n.shareSettled(v, computed, in)
 	t.endCompute()
-	requestStyleImages(n.cs, w)
+	n.requestStyleImages(n.cs)
 	n.ink = inkOf(n.cs)
 	n.transitionValues(old, n.cs, firstStyle)
 	n.syncAnimation(n.cs)

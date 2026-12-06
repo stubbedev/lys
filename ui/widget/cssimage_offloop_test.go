@@ -7,8 +7,10 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/lru"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -126,4 +128,71 @@ func TestStylesheetImageFailureSettlesAndWarns(t *testing.T) {
 
 func bytesReplaceOne(format, path string) string {
 	return string(bytes.Replace([]byte(format), []byte("%s"), []byte(path), 1))
+}
+
+func smallCSSImages(t *testing.T, budget int) {
+	t.Helper()
+	before := cssImages
+	cssImages = cssImageCache{imgs: lru.New[string, cssImage](budget)}
+	t.Cleanup(func() { cssImages = before })
+}
+
+func TestStylesheetImagesStayWithinTheirBudget(t *testing.T) {
+	const side, images = 8, 1000
+	smallCSSImages(t, 64*side*side*4)
+	img := image.NewNRGBA(image.Rect(0, 0, side, side))
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for i := range images {
+		path := filepath.Join(dir, strconv.Itoa(i)+".png")
+		if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		requestCSSImage(path, nil)
+		if icon, settled := cssImages.settled(path); !settled || icon == nil {
+			t.Fatalf("image %d did not settle", i)
+		}
+	}
+	if n := cssImages.imgs.Len(); n != 64 {
+		t.Fatalf("%d distinct images keep %d decoded, want the 64 the budget holds", images, n)
+	}
+}
+
+func TestAnEvictedStylesheetImageLoadsAgainForTheWidgetPaintingIt(t *testing.T) {
+	smallCSSImages(t, cssImageBudget)
+	f := newFakeInvoker(t)
+	path := filepath.Join(t.TempDir(), "red.png")
+	if err := os.WriteFile(path, []byte(redPNG(t)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	addCSS(t, bytesReplaceOne(`.i { background-image: url("%s"); }`, path), 900)
+	w := &boxLayersLeaf{}
+	w.AddClass("i")
+	SizeWithin(w, Size{W: 30, H: 30})
+	w.Arrange(render.Rect{W: 30, H: 30})
+	paint := func() render.Color {
+		data := make([]byte, render.Stride(30)*30)
+		PaintRoot(render.New(data, render.Stride(30), 30, 30), w)
+		return centerOf(data, 30, 30)
+	}
+	paint()
+	settleAssets(t, f)
+	if got := paint(); got != render.RGB(255, 0, 0) {
+		t.Fatalf("center = %v before the eviction, want the file's red", got)
+	}
+	CollectDamage(w)
+	cssImages.imgs.DropAll()
+	if got := paint(); got == render.RGB(255, 0, 0) {
+		t.Fatal("the evicted image still painted")
+	}
+	settleAssets(t, f)
+	if _, any := CollectDamage(w); !any {
+		t.Fatal("the image loaded again repainted nothing")
+	}
+	if got := paint(); got != render.RGB(255, 0, 0) {
+		t.Errorf("center = %v after the image loaded again, want the file's red", got)
+	}
 }

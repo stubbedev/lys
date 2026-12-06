@@ -58,21 +58,21 @@ func TestABoxShadowCacheHoldsMoreThanThirtyTwoLiveMasks(t *testing.T) {
 	for blur := range 40 {
 		BoxShadowMask(box, UniformCorners(6), shadow(blur), 1, 1)
 	}
-	boxShadows.counts()
-	t.Cleanup(func() { boxShadows.counts() })
+	boxShadows.TakeCounts()
+	t.Cleanup(func() { boxShadows.TakeCounts() })
 	for range 3 {
 		for blur := range 40 {
 			BoxShadowMask(box, UniformCorners(6), shadow(blur), 1, 1)
 		}
 	}
-	if hits, misses := boxShadows.counts(); misses != 0 || hits != 120 {
+	if hits, misses := boxShadows.TakeCounts(); misses != 0 || hits != 120 {
 		t.Errorf("40 live shadows in rotation: %d hits, %d misses, want every lookup a hit", hits, misses)
 	}
 }
 
 func TestAPillWhoseWidthAnimatesBuildsOneMask(t *testing.T) {
-	boxShadows.counts()
-	t.Cleanup(func() { boxShadows.counts() })
+	boxShadows.TakeCounts()
+	t.Cleanup(func() { boxShadows.TakeCounts() })
 	s := BoxShadow{Y: 3, Blur: 10, Color: RGBA(0, 0, 0, 90)}
 	first, _, _, _ := BoxShadowMask(Rect{W: 300, H: 40}, UniformCorners(999), s, 3, 2)
 	for frame := 1; frame < 60; frame++ {
@@ -80,7 +80,7 @@ func TestAPillWhoseWidthAnimatesBuildsOneMask(t *testing.T) {
 			t.Fatalf("frame %d built its own mask", frame)
 		}
 	}
-	if hits, misses := boxShadows.counts(); misses != 1 || hits != 59 {
+	if hits, misses := boxShadows.TakeCounts(); misses != 1 || hits != 59 {
 		t.Errorf("60 frames of a widening pill: %d hits, %d misses, want one build", hits, misses)
 	}
 }
@@ -89,8 +89,8 @@ func TestABoxShadowsMaskChangesWithItsRadiusOrBlur(t *testing.T) {
 	box := Rect{W: 300, H: 40}
 	s := BoxShadow{Y: 3, Blur: 10, Color: RGBA(0, 0, 0, 90)}
 	base, _, _, _ := BoxShadowMask(box, UniformCorners(12), s, 1, 1)
-	boxShadows.counts()
-	t.Cleanup(func() { boxShadows.counts() })
+	boxShadows.TakeCounts()
+	t.Cleanup(func() { boxShadows.TakeCounts() })
 	blurred := s
 	blurred.Blur++
 	if m, _, _, _ := BoxShadowMask(box, UniformCorners(13), s, 1, 1); m == base {
@@ -99,7 +99,7 @@ func TestABoxShadowsMaskChangesWithItsRadiusOrBlur(t *testing.T) {
 	if m, _, _, _ := BoxShadowMask(box, UniformCorners(12), blurred, 1, 1); m == base {
 		t.Error("a changed blur reused the old mask")
 	}
-	if _, misses := boxShadows.counts(); misses != 2 {
+	if _, misses := boxShadows.TakeCounts(); misses != 2 {
 		t.Errorf("a changed radius and a changed blur built %d masks, want 2", misses)
 	}
 }

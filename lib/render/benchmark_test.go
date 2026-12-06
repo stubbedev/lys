@@ -119,7 +119,7 @@ func BenchmarkDrawTextCold(b *testing.B) {
 	s := tf.Shape("the quick brown fox jumps over the lazy dog", 14)
 	b.ReportAllocs()
 	for b.Loop() {
-		glyphs.dropAll()
+		glyphs.DropAll()
 		clear(s.plan.glyphs)
 		tf.Draw(cv, s, 0, 24, RGB(255, 255, 255))
 	}
@@ -152,7 +152,7 @@ func BenchmarkRasterizeGlyphsCold(b *testing.B) {
 	scale := 14 / tf.upem
 	b.ReportAllocs()
 	for b.Loop() {
-		glyphs.dropAll()
+		glyphs.DropAll()
 		for _, gid := range gids {
 			cachedOutlineRaster(tf, gid, scale, 0, 0)
 		}

@@ -4527,6 +4527,16 @@
       "testing"
     ]
   },
+  "lib/lru": {
+    "external": [
+      "fmt",
+      "github.com/stubbedev/memory-go/heapslab",
+      "sync"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/media/aac": {
     "imports": [
       "lib/intconv",
@@ -5316,6 +5326,7 @@
   "lib/render": {
     "imports": [
       "lib/intconv",
+      "lib/lru",
       "lib/motion",
       "lib/render/internal/autofit",
       "lib/text",
@@ -5340,7 +5351,6 @@
       "fmt",
       "github.com/kettek/apng",
       "github.com/stubbedev/memory-go",
-      "github.com/stubbedev/memory-go/heapslab",
       "golang.org/x/image/draw",
       "golang.org/x/image/math/fixed",
       "golang.org/x/image/webp",
@@ -15487,6 +15497,7 @@
       "lib/intconv",
       "lib/intern",
       "lib/logutil",
+      "lib/lru",
       "lib/render",
       "lib/text",
       "lib/third_party/gomath",

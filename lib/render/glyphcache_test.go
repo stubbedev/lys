@@ -16,7 +16,7 @@ func TestGlyphAtlasWarmDrawMatchesCold(t *testing.T) {
 	s := tf.Shape("atlas warm/cold", 16)
 
 	cvCold, dataCold := newTestCanvas(300, 40)
-	glyphs.dropAll()
+	glyphs.DropAll()
 	tf.Draw(cvCold, s, 4, 30, RGB(255, 255, 255))
 
 	cvWarm, dataWarm := newTestCanvas(300, 40)
@@ -44,33 +44,33 @@ func TestGlyphAtlasReuse(t *testing.T) {
 	tf := testTypeface(t)
 
 	t.Run("repeat draws add no entries", func(t *testing.T) {
-		glyphs.dropAll()
+		glyphs.DropAll()
 		cv, _ := newTestCanvas(300, 40)
 		tf.Draw(cv, tf.Shape("reuse", 16), 4, 30, RGB(255, 255, 255))
-		afterOne := glyphs.len()
+		afterOne := glyphs.Len()
 		for range 5 {
 			cv2, _ := newTestCanvas(300, 40)
 			tf.Draw(cv2, tf.Shape("reuse", 16), 4, 30, RGB(255, 255, 255))
 		}
-		if glyphs.len() != afterOne {
-			t.Errorf("repeat draws grew the atlas from %d to %d entries", afterOne, glyphs.len())
+		if glyphs.Len() != afterOne {
+			t.Errorf("repeat draws grew the atlas from %d to %d entries", afterOne, glyphs.Len())
 		}
 	})
 
 	t.Run("integer pen offsets share entries", func(t *testing.T) {
-		glyphs.dropAll()
+		glyphs.DropAll()
 		cv, _ := newTestCanvas(320, 40)
 		tf.Draw(cv, tf.Shape("aa", 16), 4, 30, RGB(255, 255, 255))
-		n := glyphs.len()
+		n := glyphs.Len()
 		tf.Draw(cv, tf.Shape("aa", 16), 5, 30, RGB(255, 255, 255)) // +1 px
 		tf.Draw(cv, tf.Shape("aa", 16), 9, 31, RGB(255, 255, 255)) // +1 px down
-		if glyphs.len() != n {
-			t.Errorf("whole-pixel offsets grew the atlas from %d to %d", n, glyphs.len())
+		if glyphs.Len() != n {
+			t.Errorf("whole-pixel offsets grew the atlas from %d to %d", n, glyphs.Len())
 		}
 	})
 
 	t.Run("subpixel offsets quantize into buckets", func(t *testing.T) {
-		glyphs.dropAll()
+		glyphs.DropAll()
 		// Fractional pens arise inside the line (advances are
 		// 26.6), so exercise cachedOutlineRaster at fractional x
 		// directly: 4.25 and 4.29 land in one bucket, 4.0 in
@@ -79,11 +79,11 @@ func TestGlyphAtlasReuse(t *testing.T) {
 		gid := s.runs[0].out.Glyphs[0].GlyphID
 		scale := 16.0 / tf.upem
 		cachedOutlineRaster(tf, gid, scale, 4.0, 30.0)
-		n := glyphs.len()
+		n := glyphs.Len()
 		cachedOutlineRaster(tf, gid, scale, 4.25, 30.0)
 		cachedOutlineRaster(tf, gid, scale, 4.27, 30.0)
 		cachedOutlineRaster(tf, gid, scale, 4.29, 30.0)
-		if got := glyphs.len() - n; got != 1 {
+		if got := glyphs.Len() - n; got != 1 {
 			t.Errorf("nearby fractional offsets produced %d entries, want 1 (one bucket)", got)
 		}
 	})
@@ -92,16 +92,16 @@ func TestGlyphAtlasReuse(t *testing.T) {
 		s := tf.Shape("b", 16)
 		gid := s.runs[0].out.Glyphs[0].GlyphID
 		scale := 16.0 / tf.upem
-		glyphs.dropAll()
+		glyphs.DropAll()
 		first, _ := cachedOutlineRaster(tf, gid, scale, 4.26, 30.0)
-		glyphs.dropAll()
+		glyphs.DropAll()
 		cachedOutlineRaster(tf, gid, scale, 4.49, 30.0)
-		glyphs.dropAll()
+		glyphs.DropAll()
 		second, _ := cachedOutlineRaster(tf, gid, scale, 4.49, 30.0)
 		if !bytes.Equal(first.mask, second.mask) || first.ox != second.ox || first.w != second.w {
 			t.Error("two pens in one bucket rasterized different masks: the cache keeps whichever came first")
 		}
-		glyphs.dropAll()
+		glyphs.DropAll()
 		other, _ := cachedOutlineRaster(tf, gid, scale, 4.51, 30.0)
 		if bytes.Equal(first.mask, other.mask) {
 			t.Error("pens in different buckets share one mask: the bucket offset is not applied")
@@ -109,14 +109,14 @@ func TestGlyphAtlasReuse(t *testing.T) {
 	})
 
 	t.Run("device scale changes the key", func(t *testing.T) {
-		glyphs.dropAll()
+		glyphs.DropAll()
 		data := make([]byte, Stride(320)*40)
 		cv2x := NewScaled(data, Stride(320), 320, 40, 2, 1)
 		tf.Draw(cv2x, tf.Shape("s", 16), 4, 30, RGB(255, 255, 255))
-		n := glyphs.len()
+		n := glyphs.Len()
 		cv1x, _ := newTestCanvas(320, 40)
 		tf.Draw(cv1x, tf.Shape("s", 16), 4, 30, RGB(255, 255, 255))
-		if glyphs.len() != n+1 {
+		if glyphs.Len() != n+1 {
 			t.Error("a 2x raster reused the 1x mask: the scale is missing from the key")
 		}
 	})
@@ -174,9 +174,9 @@ func TestBitmapStrikeScaleCached(t *testing.T) {
 	s := tf.Shape("\U0001F600", 16)
 
 	cvCold, cold := newTestCanvas(64, 64)
-	bitmapStrikes.dropAll()
+	bitmapStrikes.DropAll()
 	tf.Draw(cvCold, s, 8, 50, RGB(255, 255, 255))
-	if n := bitmapStrikes.len(); n != 1 {
+	if n := bitmapStrikes.Len(); n != 1 {
 		t.Fatalf("cold emoji draw cached %d scaled strikes, want 1", n)
 	}
 
@@ -185,15 +185,15 @@ func TestBitmapStrikeScaleCached(t *testing.T) {
 	if !bytes.Equal(cold, warm) {
 		t.Fatal("warm emoji draw differs from the cold resample")
 	}
-	if bitmapStrikes.len() != 1 {
-		t.Errorf("repeat emoji draws left %d scaled strikes cached, want 1", bitmapStrikes.len())
+	if bitmapStrikes.Len() != 1 {
+		t.Errorf("repeat emoji draws left %d scaled strikes cached, want 1", bitmapStrikes.Len())
 	}
 
 	// A different size rescales: distinct key, its own entry.
 	cvBig, _ := newTestCanvas(96, 96)
 	tf.Draw(cvBig, tf.Shape("\U0001F600", 32), 8, 80, RGB(255, 255, 255))
-	if bitmapStrikes.len() != 2 {
-		t.Errorf("a second size produced %d cached strikes total, want 2", bitmapStrikes.len())
+	if bitmapStrikes.Len() != 2 {
+		t.Errorf("a second size produced %d cached strikes total, want 2", bitmapStrikes.Len())
 	}
 }
 
@@ -222,12 +222,12 @@ func TestBitmapGlyphsKeepNoPixels(t *testing.T) {
 	if !ok {
 		t.Fatal("the sbix fixture has no smiley")
 	}
-	bitmapStrikes.dropAll()
+	bitmapStrikes.DropAll()
 	scale := 32 / tf.upem
 	if _, at, ok := bitmapPlacement(tf, gid, scale, 4, 40); !ok || at.Empty() {
 		t.Fatalf("the smiley's bitmap has no placement (%v, %v)", at, ok)
 	}
-	if n := bitmapStrikes.len(); n != 0 {
+	if n := bitmapStrikes.Len(); n != 0 {
 		t.Errorf("placing a bitmap glyph scaled %d strikes, want none", n)
 	}
 	_, place, _ := bitmapPlacement(tf, gid, scale, 4, 40)
@@ -235,7 +235,7 @@ func TestBitmapGlyphsKeepNoPixels(t *testing.T) {
 	if _, at, color := r.Color(); !ok || !color || at != place {
 		t.Fatalf("the drawn strike covers %v for a %v placement", at, place)
 	}
-	if n := bitmapStrikes.len(); n != 1 {
+	if n := bitmapStrikes.Len(); n != 1 {
 		t.Errorf("drawing a bitmap glyph cached %d scaled strikes, want 1", n)
 	}
 }
@@ -249,21 +249,16 @@ func TestPlayingARecordedGlyphLooksNothingUp(t *testing.T) {
 	rec := NewRecorder(200, 40, 1, 1)
 	defer rec.Recording().End()
 	shaped.Draw(rec, 4, 20, RGB(0, 0, 0))
-	glyphs.mu.Lock()
-	before := glyphs.gets
-	glyphs.mu.Unlock()
+	glyphLookups()
 	rec.Recording().Raster(New(make([]byte, Stride(200)*40), Stride(200), 200, 40))
-	glyphs.mu.Lock()
-	defer glyphs.mu.Unlock()
-	if n := glyphs.gets - before; n != 0 {
+	if n := glyphLookups(); n != 0 {
 		t.Errorf("playing a recording made %d glyph cache lookups, want 0", n)
 	}
 }
 
-func glyphGets() uint64 {
-	glyphs.mu.Lock()
-	defer glyphs.mu.Unlock()
-	return glyphs.gets
+func glyphLookups() int {
+	hits, misses := glyphs.TakeCounts()
+	return hits + misses
 }
 
 func TestRecordingAWarmLineLooksNothingUp(t *testing.T) {
@@ -278,10 +273,10 @@ func TestRecordingAWarmLineLooksNothingUp(t *testing.T) {
 		return rec.Recording()
 	}
 	record().End()
-	before := glyphGets()
+	glyphLookups()
 	warm := record()
 	defer warm.End()
-	if n := glyphGets() - before; n != 0 {
+	if n := glyphLookups(); n != 0 {
 		t.Errorf("recording a warm line made %d glyph cache lookups, want 0", n)
 	}
 	if warm.Len() == 0 {
@@ -298,11 +293,11 @@ func TestRecordingALineAtANewScaleLooksItsGlyphsUp(t *testing.T) {
 	rec := NewRecorder(300, 40, 1, 1)
 	shaped.Draw(rec, 4, 20, RGB(0, 0, 0))
 	rec.Recording().End()
-	before := glyphGets()
+	glyphLookups()
 	rescaled := NewRecorder(300, 40, 2, 1)
 	defer rescaled.Recording().End()
 	shaped.Draw(rescaled, 4, 20, RGB(0, 0, 0))
-	if n := glyphGets() - before; n == 0 {
+	if n := glyphLookups(); n == 0 {
 		t.Error("recording a line at a new device scale looked no glyph up, so it reused masks of the old scale")
 	}
 }
@@ -345,11 +340,11 @@ func TestAColdGlyphRasterAllocatesOnlyItsMask(t *testing.T) {
 	}
 	key := glyphKey{face: tf, scale: scale, gid: gid}
 	cached := testing.AllocsPerRun(50, func() {
-		glyphs.dropAll()
-		glyphs.put(key, g, len(g.mask))
+		glyphs.DropAll()
+		glyphs.Put(key, g, len(g.mask))
 	})
 	cold := testing.AllocsPerRun(50, func() {
-		glyphs.dropAll()
+		glyphs.DropAll()
 		cachedOutlineRaster(tf, gid, scale, 0, 0)
 	})
 	if extra := cold - cached; extra != 2 {

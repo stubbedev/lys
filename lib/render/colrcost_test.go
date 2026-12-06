@@ -35,14 +35,14 @@ func TestColorGlyphsKeyOnTheTextColorOnlyWhenTheyPaintIt(t *testing.T) {
 		{"smiley", smiley, glyphOf(t, smiley, 0x1F601), false},
 		{"foreground", tests, fg, true},
 	} {
-		colorGlyphs.dropAll()
-		colorGlyphs.counts()
+		colorGlyphs.DropAll()
+		colorGlyphs.TakeCounts()
 		for _, col := range []Color{RGB(240, 240, 240), RGB(200, 30, 30)} {
 			if colorRasterOf(tc.face, tc.gid, 32.0/tc.face.upem, 10, 40, col) == nil {
 				t.Fatalf("%s: no color raster", tc.name)
 			}
 		}
-		_, misses := colorGlyphs.counts()
+		_, misses := colorGlyphs.TakeCounts()
 		if want := map[bool]int{false: 1, true: 2}[tc.rerender]; misses != want {
 			t.Errorf("%s in two text colors rendered %d times, want %d", tc.name, misses, want)
 		}

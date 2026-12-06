@@ -418,7 +418,7 @@ func TestShapedTextDrawMatchesPerGlyphDrawAcrossPhases(t *testing.T) {
 		s := tf.shapeUncached("Wavy fig, ffi & 0.5", 13, text.DirectionAuto)
 		for step, at := range [][2]int{{3, 20}, {3, 20}, {4, 21}, {3, 20}, {5, 22}, {5, 22}, {5, 22}, {6, 23}, {6, 23}} {
 			if step == 6 {
-				glyphs.dropAll()
+				glyphs.DropAll()
 			}
 			const w, h = 200, 60
 			got := make([]byte, Stride(w)*h)
