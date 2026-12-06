@@ -2,6 +2,7 @@ package widget
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 )
@@ -120,5 +121,40 @@ func TestOnScreenFollowsThePaintWalk(t *testing.T) {
 				t.Error("onScreen fails for a spinner the paint reaches")
 			}
 		})
+	}
+}
+
+func TestALeavingStackPageAnimatesUntilTheSwitchEnds(t *testing.T) {
+	c := pinAnimClock(t)
+	sp := NewSpinner(24)
+	sp.SetSpinning(true)
+	s := NewStack().Add("leaving", NewBox(Column, 0, 0).Append(sp, false)).Add("shown", newStub(300, 200))
+	s.SetTransition(StackCrossfade, 200*time.Millisecond)
+	s.Show("leaving")
+	c.host(t, s)
+	unseenFrame(s)
+	AttachAnimations(&c.clock)
+
+	s.Show("shown")
+	for s.Switching() {
+		unseenFrame(s)
+		AttachAnimations(&c.clock)
+		angle := sp.angle
+		if !c.step() {
+			t.Fatal("the switch stopped scheduling before it ended")
+		}
+		if s.Switching() && sp.angle == angle {
+			t.Fatalf("the leaving page's spinner froze mid-switch at %v", angle)
+		}
+	}
+
+	unseenFrame(s)
+	AttachAnimations(&c.clock)
+	if onScreen(sp) {
+		t.Error("onScreen holds for the left page once the switch ended")
+	}
+	c.step()
+	if c.active() || c.scheduled() {
+		t.Errorf("the left page's spinner keeps the clock: active %v, scheduled %v", c.active(), c.scheduled())
 	}
 }

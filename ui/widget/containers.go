@@ -89,7 +89,12 @@ func (s *Stack) Add(name string, w Widget) *Stack {
 
 // shows reports whether the page under name is on screen: the visible
 // one, or the one a switch is leaving.
-func (s *Stack) shows(name string) bool { return name == s.visible || name == s.prev }
+func (s *Stack) shows(name string) bool {
+	shown := s.shownPages()
+	return slices.Contains(shown[:], name)
+}
+
+func (s *Stack) shownPages() [2]string { return [2]string{s.visible, s.prev} }
 
 // pagesChanged owes the layout a change of a page: one that shows owes
 // the stack's pixels too, a hidden one only its measure, so adding or
@@ -175,8 +180,12 @@ func (s *Stack) appendChildren(buf []Widget) []Widget {
 }
 
 func (s *Stack) showsChild(kid Widget) bool {
-	k, ok := s.kids[s.visible]
-	return ok && sameWidget(k, kid)
+	for _, name := range s.shownPages() {
+		if k, ok := s.kids[name]; ok && sameWidget(k, kid) {
+			return true
+		}
+	}
+	return false
 }
 
 // appendStyleKids is every page, shown or not (styleKids): a hidden
