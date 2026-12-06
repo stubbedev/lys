@@ -41,8 +41,8 @@ func commits(b *headless.Backend) uint64 {
 func TestAContentRuleMakesAnUntaggedXGameAGame(t *testing.T) {
 	t.Parallel()
 	testenv.Require(t, xwayland.Path(os.Getenv))
-	open := func(l *loop.Loop) (*headless.Backend, error) {
-		b := headless.New(l)
+	open := func(l *loop.Loop, report func(error)) (*headless.Backend, error) {
+		b := headless.New(l, report)
 		b.EnableAdaptiveSync()
 		return b, nil
 	}

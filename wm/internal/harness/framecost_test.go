@@ -174,7 +174,7 @@ func (s *costScene) motion(t *testing.T, name string) costRun {
 // lys-wm without the wire trace, whose log of every message would count
 // in a frame's allocations; with planes, each output has a cursor plane.
 func onEachCostRenderer(t *testing.T, planes bool, test func(t *testing.T, start gpuStarter)) {
-	open := func(backend func(*loop.Loop) (*headless.Backend, error)) func(*loop.Loop) (*headless.Backend, error) {
+	open := func(backend func(*loop.Loop, func(error)) (*headless.Backend, error)) func(*loop.Loop, func(error)) (*headless.Backend, error) {
 		if planes {
 			return withCursorPlanes(backend, image.Pt(64, 64))
 		}

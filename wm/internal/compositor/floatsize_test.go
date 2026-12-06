@@ -13,6 +13,7 @@ import (
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
 	cxd "github.com/stubbedev/lys/wm/internal/protocol/client/xdgdecoration"
 	cxdg "github.com/stubbedev/lys/wm/internal/protocol/client/xdgshell"
+	"github.com/stubbedev/lys/wm/internal/testenv"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
@@ -92,7 +93,7 @@ func floatingRig(t *testing.T, configure ...func(*Config)) (*rig, *cxdg.XdgWmBas
 	t.Helper()
 	var b *headless.Backend
 	r := setupWith(t, func(l *loop.Loop, _ *spyRenderer) backend.Backend {
-		b = headless.New(l)
+		b = headless.New(l, testenv.Report(t))
 		if _, err := b.AddOutput(backend.Mode{Size: image.Pt(1600, 1200), RefreshMHz: 60000}); err != nil {
 			t.Fatal(err)
 		}

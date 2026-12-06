@@ -19,9 +19,9 @@ import (
 
 type panelStarter func(t *testing.T, panel render.Transform, configure func(*compositor.Config)) *Harness
 
-func mounted(open func(*loop.Loop) (*headless.Backend, error), panel render.Transform, inherit bool) func(*loop.Loop) (*headless.Backend, error) {
-	return func(l *loop.Loop) (*headless.Backend, error) {
-		b, err := open(l)
+func mounted(open func(*loop.Loop, func(error)) (*headless.Backend, error), panel render.Transform, inherit bool) func(*loop.Loop, func(error)) (*headless.Backend, error) {
+	return func(l *loop.Loop, report func(error)) (*headless.Backend, error) {
+		b, err := open(l, report)
 		if err != nil {
 			return nil, err
 		}

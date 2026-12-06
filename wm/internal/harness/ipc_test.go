@@ -194,8 +194,7 @@ func TestSubmapAndLayoutAreQueriedWithoutWaitingForAChange(t *testing.T) {
 	t.Cleanup(func() { _ = dk.Close() })
 	var comp *compositor.Compositor
 	h := StartWith(t, func(cfg *compositor.Config) {
-		next := compositor.PlainConfig(dk, cfg.Font)
-		next.Report = cfg.Report
+		next := compositor.PlainConfig(dk, cfg.Font, cfg.Report)
 		cfg.Hooks.Reload = func() func() error { return func() error { return comp.Reconfigure(next) } }
 	}, small)
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
@@ -230,8 +229,7 @@ func TestNextLayoutCyclesThroughIPC(t *testing.T) {
 	t.Cleanup(func() { _ = two.Close() })
 	var comp *compositor.Compositor
 	h := StartWith(t, func(cfg *compositor.Config) {
-		next := compositor.PlainConfig(two, cfg.Font)
-		next.Report = cfg.Report
+		next := compositor.PlainConfig(two, cfg.Font, cfg.Report)
 		cfg.Hooks.Reload = func() func() error { return func() error { return comp.Reconfigure(next) } }
 	}, small)
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {

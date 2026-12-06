@@ -10,12 +10,13 @@ import (
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/loop"
+	"github.com/stubbedev/lys/wm/internal/testenv"
 )
 
 func TestCloseRemovesEveryTimerTheCompositorAdded(t *testing.T) {
 	var b *headless.Backend
 	r := setupWith(t, func(l *loop.Loop, _ *spyRenderer) backend.Backend {
-		b = headless.New(l)
+		b = headless.New(l, testenv.Report(t))
 		if _, err := b.AddOutput(backend.Mode{Size: image.Pt(640, 480), RefreshMHz: 60000}); err != nil {
 			t.Fatal(err)
 		}

@@ -14,7 +14,7 @@ import (
 
 func defaultLook(cfg *compositor.Config) {
 	report, rules := cfg.Report, cfg.Rules
-	*cfg = compositor.DefaultConfig(cfg.Seat.Keymap, cfg.Font)
+	*cfg = compositor.DefaultConfig(cfg.Seat.Keymap, cfg.Font, cfg.Report)
 	cfg.Report, cfg.Rules = report, rules
 	cfg.Decor.Blur.Size, cfg.Decor.Blur.Passes = 3, 2
 	for speed, e := range cfg.Slower {

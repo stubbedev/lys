@@ -673,8 +673,8 @@ func TestADisplayWithoutHDRStaysSDRAndSaysSo(t *testing.T) {
 func TestARendererWithoutAWorkingSpaceStaysSDRAndSaysSo(t *testing.T) {
 	t.Parallel()
 	var r reports
-	open := func(l *loop.Loop) (*headless.Backend, error) {
-		b := headless.New(l)
+	open := func(l *loop.Loop, report func(error)) (*headless.Backend, error) {
+		b := headless.New(l, report)
 		b.RefuseWorkingSpace()
 		return b, nil
 	}

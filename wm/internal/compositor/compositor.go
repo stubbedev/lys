@@ -165,13 +165,13 @@ func DefaultSettings() wm.Settings {
 	return s
 }
 
-func PlainConfig(keymap *xkb.Keymap, font *gtext.Typeface) Config {
+func PlainConfig(keymap *xkb.Keymap, font *gtext.Typeface, report func(error)) Config {
 	return Config{
 		Seat:           seat.Config{Keymap: keymap, RepeatRate: seat.DefaultRepeatRate, RepeatDelay: seat.DefaultRepeatDelay},
 		Cursor:         CursorConfig{Size: DefaultCursorSize},
 		WM:             PlainSettings(),
 		Swallow:        Swallow{Proc: procFS},
-		Report:         func(err error) { fmt.Fprintln(os.Stderr, "lys-wm:", err) },
+		Report:         report,
 		ExecOutput:     ExecOutput{Stdout: os.Stdout, Stderr: os.Stderr},
 		Decor:          PlainDecor(),
 		Font:           font,
@@ -190,8 +190,8 @@ func PlainConfig(keymap *xkb.Keymap, font *gtext.Typeface) Config {
 	}
 }
 
-func DefaultConfig(keymap *xkb.Keymap, font *gtext.Typeface) Config {
-	cfg := PlainConfig(keymap, font)
+func DefaultConfig(keymap *xkb.Keymap, font *gtext.Typeface, report func(error)) Config {
+	cfg := PlainConfig(keymap, font, report)
 	cfg.WM, cfg.Decor, cfg.Animations = DefaultSettings(), DefaultDecor(DefaultAccent), anim.MustResolve(anim.DefaultMotion())
 	cfg.Slower = map[render.Speed]Effects{}
 	for _, s := range SlowerSpeeds {

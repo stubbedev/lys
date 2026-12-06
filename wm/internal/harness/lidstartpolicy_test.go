@@ -30,8 +30,8 @@ func TestAStartWithTheLidClosedAppliesTheLidPolicy(t *testing.T) {
 			t.Parallel()
 			var suspends atomic.Int32
 			h := start(t, setup{
-				open: func(l *loop.Loop) (*headless.Backend, error) {
-					b := headless.New(l)
+				open: func(l *loop.Loop, report func(error)) (*headless.Backend, error) {
+					b := headless.New(l, report)
 					for _, name := range c.outputs {
 						if _, err := b.AddNamedOutput(name, small); err != nil {
 							return nil, err

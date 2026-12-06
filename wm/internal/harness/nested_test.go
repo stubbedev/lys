@@ -69,7 +69,7 @@ func startNestedOn(t *testing.T, host *Harness, renderer nested.Renderer, config
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := compositor.PlainConfig(testenv.Keymap(t), testenv.Font(t))
+	cfg := compositor.PlainConfig(testenv.Keymap(t), testenv.Font(t), testenv.Report(t))
 	cfg.Report = func(err error) { t.Errorf("nested lys-wm reported: %v", err) }
 	cfg.Hooks.Spawner = spawner
 	configure(&cfg)

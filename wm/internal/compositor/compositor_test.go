@@ -126,7 +126,7 @@ func boot(t *testing.T, open func(*loop.Loop, server.Options) (*server.Display, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := PlainConfig(testenv.Keymap(t), testenv.Font(t))
+	cfg := PlainConfig(testenv.Keymap(t), testenv.Font(t), testenv.Report(t))
 	configure(&cfg)
 	if r.comp, err = New(l, disp, back(l, r.renderer), cfg); err != nil {
 		t.Fatal(err)
@@ -336,7 +336,7 @@ func TestAFailedStartReturnsItsError(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer disp.Close()
-	c, err := New(l, disp, rendererBackend{unsyncable{soft.New()}}, PlainConfig(testenv.Keymap(t), testenv.Font(t)))
+	c, err := New(l, disp, rendererBackend{unsyncable{soft.New()}}, PlainConfig(testenv.Keymap(t), testenv.Font(t), testenv.Report(t)))
 	if c != nil || err == nil || !strings.Contains(err.Error(), "no render node") {
 		t.Fatalf("New = %v, %v; want the render node error", c, err)
 	}

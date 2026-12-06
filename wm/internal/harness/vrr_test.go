@@ -15,8 +15,8 @@ import (
 
 func startAdaptive(t *testing.T, configure func(*compositor.Config), modes ...backend.Mode) *Harness {
 	t.Helper()
-	open := func(l *loop.Loop) (*headless.Backend, error) {
-		b := headless.New(l)
+	open := func(l *loop.Loop, report func(error)) (*headless.Backend, error) {
+		b := headless.New(l, report)
 		b.EnableAdaptiveSync()
 		return b, nil
 	}

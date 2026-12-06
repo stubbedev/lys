@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -76,8 +75,8 @@ func timingOf(l *loop.Loop) frameTiming {
 	return measuredTiming
 }
 
-func New(l *loop.Loop) *Backend {
-	b := &Backend{loop: l, renderer: soft.New(), swapchain: 1, fenceTime: kdrm.SyncFileSignalTime, report: func(err error) { fmt.Fprintln(os.Stderr, "lys-wm:", err) }}
+func New(l *loop.Loop, report func(error)) *Backend {
+	b := &Backend{loop: l, renderer: soft.New(), swapchain: 1, fenceTime: kdrm.SyncFileSignalTime, report: report}
 	b.keyboard = &Keyboard{device: device{b, "headless-keyboard", backend.Keyboard}}
 	b.pointer = &Pointer{device: device{b, "headless-pointer", backend.Pointer}}
 	b.touch = &Touch{device{b, "headless-touch", backend.Touch}}
@@ -85,12 +84,12 @@ func New(l *loop.Loop) *Backend {
 	return b
 }
 
-func NewVulkan(l *loop.Loop) (*Backend, error) {
+func NewVulkan(l *loop.Loop, report func(error)) (*Backend, error) {
 	r, err := vulkan.OpenDefault()
 	if err != nil {
 		return nil, fmt.Errorf("headless: %w", err)
 	}
-	b := New(l)
+	b := New(l, report)
 	b.renderer, b.closeGPU = r, r.Close
 	return b, nil
 }

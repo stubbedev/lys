@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/surface"
+	"github.com/stubbedev/lys/wm/internal/testenv"
 )
 
 type offThreadRenderer struct {
@@ -45,7 +46,7 @@ func TestAFrameWithAnIncompletePassIsRedrawnWhole(t *testing.T) {
 	var b offThreadBackend
 	size := image.Pt(320, 240)
 	r := setupWith(t, func(l *loop.Loop, _ *spyRenderer) backend.Backend {
-		hb := headless.New(l)
+		hb := headless.New(l, testenv.Report(t))
 		if _, err := hb.AddOutput(backend.Mode{Size: size, RefreshMHz: 60000}); err != nil {
 			t.Fatal(err)
 		}
@@ -98,7 +99,7 @@ func TestAFrameWhoseCoveringDrawIsSkippedIsNeverPresented(t *testing.T) {
 	var b offThreadBackend
 	size := image.Pt(320, 240)
 	r := setupWith(t, func(l *loop.Loop, _ *spyRenderer) backend.Backend {
-		hb := headless.New(l)
+		hb := headless.New(l, testenv.Report(t))
 		if _, err := hb.AddOutput(backend.Mode{Size: size, RefreshMHz: 60000}); err != nil {
 			t.Fatal(err)
 		}

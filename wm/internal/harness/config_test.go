@@ -39,8 +39,7 @@ func TestReloadSwapsBindsKeymapAndRepeat(t *testing.T) {
 			bindSpec{chord: "SUPER + Return", action: "exec echo old >> " + log},
 			bindSpec{chord: "SUPER + Q", action: "reload"},
 		)(cfg)
-		next = compositor.PlainConfig(dk, cfg.Font)
-		next.Report = cfg.Report
+		next = compositor.PlainConfig(dk, cfg.Font, cfg.Report)
 		next.Seat.RepeatRate, next.Seat.RepeatDelay = 10, 700
 		next.Decor.BorderWidth = 3
 		withBinds(t, bindSpec{chord: "SUPER + R", action: "exec echo new >> " + log})(&next)

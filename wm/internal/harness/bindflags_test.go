@@ -209,8 +209,7 @@ func TestBindsAreQueriedAndAnnouncedOnReload(t *testing.T) {
 			bindSpec{chord: "SUPER", action: "exec launcher", description: "Open the launcher"},
 			bindSpec{chord: "SUPER + Q", action: "kill", flags: binds.Flags{Release: true, InhibitProof: true, Cooldown: ms(250)}},
 		)(cfg)
-		next = compositor.PlainConfig(cfg.Seat.Keymap, cfg.Font)
-		next.Report = cfg.Report
+		next = compositor.PlainConfig(cfg.Seat.Keymap, cfg.Font, cfg.Report)
 		withBinds(t, bindSpec{chord: "SUPER + R", action: "reload", description: "Reload the config"})(&next)
 	}, small)
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {

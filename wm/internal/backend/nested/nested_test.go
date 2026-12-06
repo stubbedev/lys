@@ -136,7 +136,7 @@ func TestNestedInSway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	comp, err := compositor.New(l, display, b, compositor.PlainConfig(testenv.Keymap(t), testenv.Font(t)))
+	comp, err := compositor.New(l, display, b, compositor.PlainConfig(testenv.Keymap(t), testenv.Font(t), testenv.Report(t)))
 	if err != nil {
 		t.Fatal(errors.Join(err, display.Close()))
 	}

@@ -41,6 +41,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/powerprofile"
 	"github.com/stubbedev/lys/wm/internal/render"
+	"github.com/stubbedev/lys/wm/internal/report"
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/session"
 	"github.com/stubbedev/lys/wm/internal/spawn"
@@ -184,11 +185,11 @@ func chooseRenderer(requested string, kind backendKind) (rendererKind, error) {
 	return 0, fmt.Errorf("%w: the %s backend takes no renderer %q (available: %s)", errUnavailableRenderer, kind, requested, strings.Join(names, ", "))
 }
 
-func openHeadless(l *loop.Loop, renderer rendererKind) (*headless.Backend, error) {
+func openHeadless(l *loop.Loop, renderer rendererKind, report func(error)) (*headless.Backend, error) {
 	if renderer == vulkanRenderer {
-		return headless.NewVulkan(l)
+		return headless.NewVulkan(l, report)
 	}
-	return headless.New(l), nil
+	return headless.New(l, report), nil
 }
 
 type opened struct {
@@ -212,11 +213,11 @@ func openBackend(kind backendKind, renderer rendererKind, l *loop.Loop, opts nat
 		}
 		return opened{Backend: n, switchVT: n.switchVT, configureInput: n.input.Reconfigure, lid: n.lidPolicy(), lidClosed: n.lidClosed, onPower: n.onPower, native: n}, nil
 	}
-	b, err := openOther(kind, renderer, l)
+	b, err := openOther(kind, renderer, l, report)
 	return opened{Backend: b, configureInput: hostInput}, err
 }
 
-func openOther(kind backendKind, renderer rendererKind, l *loop.Loop) (backend.Backend, error) {
+func openOther(kind backendKind, renderer rendererKind, l *loop.Loop, report func(error)) (backend.Backend, error) {
 	hint := func(err error) error {
 		if err != nil && renderer != softRenderer {
 			return fmt.Errorf("%w (run with --renderer soft to render in software)", err)
@@ -235,7 +236,7 @@ func openOther(kind backendKind, renderer rendererKind, l *loop.Loop) (backend.B
 		b, err := nested.New(l, host, opts)
 		return b, hint(err)
 	}
-	b, err := openHeadless(l, renderer)
+	b, err := openHeadless(l, renderer, report)
 	if err != nil {
 		return nil, hint(err)
 	}
@@ -280,10 +281,11 @@ type source struct {
 	keymaps         *xkb.Compiler
 	getenv          func(string) string
 	notices         io.Writer
+	report          func(error)
 }
 
-func newSource(path, runtime string, getenv func(string) string, notices io.Writer) (source, error) {
-	s := source{path: path, explicit: path != "", runtime: runtime, runtimeExplicit: runtime != "", keymaps: xkb.NewCompiler(getenv), getenv: getenv, notices: notices}
+func newSource(path, runtime string, getenv func(string) string, notices io.Writer, report func(error)) (source, error) {
+	s := source{path: path, explicit: path != "", runtime: runtime, runtimeExplicit: runtime != "", keymaps: xkb.NewCompiler(getenv), getenv: getenv, notices: notices, report: report}
 	if !s.explicit {
 		var err error
 		if s.path, err = configPath(getenv); err != nil {
@@ -351,7 +353,7 @@ func (s source) load(accent render.Color) (loaded, error) {
 	if err != nil {
 		return loaded{}, err
 	}
-	cfg, err := file.Compositor(keymaps, font)
+	cfg, err := file.Compositor(keymaps, font, s.report)
 	if err != nil {
 		return loaded{}, errors.Join(err, keymaps.Close())
 	}
@@ -360,7 +362,7 @@ func (s source) load(accent render.Color) (loaded, error) {
 
 func printHandoverInfo(path, runtime string, getenv func(string) string, out io.Writer) error {
 	info := preflightInfo{Format: handover.Format, Holder: session.HolderProtocol}
-	s, err := newSource(path, runtime, getenv, os.Stderr)
+	s, err := newSource(path, runtime, getenv, os.Stderr, report.Now(os.Stderr))
 	if err != nil {
 		return err
 	}
@@ -379,7 +381,7 @@ func printHandoverInfo(path, runtime string, getenv func(string) string, out io.
 }
 
 func checkConfigFile(path, runtime string, getenv func(string) string) error {
-	s, err := newSource(path, runtime, getenv, io.Discard)
+	s, err := newSource(path, runtime, getenv, io.Discard, report.Now(os.Stderr))
 	if err != nil {
 		return err
 	}
@@ -401,7 +403,7 @@ type effectiveConfig struct {
 }
 
 func printEffectiveConfig(path, runtime string, getenv func(string) string, out io.Writer) error {
-	s, err := newSource(path, runtime, getenv, os.Stderr)
+	s, err := newSource(path, runtime, getenv, os.Stderr, report.Now(os.Stderr))
 	if err != nil {
 		return err
 	}
@@ -624,7 +626,10 @@ func run(args []string) (err error) {
 	if dbg.wire {
 		trace = os.Stderr
 	}
-	src, err := newSource(*path, *runtime, os.Getenv, os.Stderr)
+	started := time.Now()
+	reports := report.Start(os.Stderr, func() time.Duration { return time.Since(started) })
+	defer leave(reports.Close)
+	src, err := newSource(*path, *runtime, os.Getenv, os.Stderr, reports.Report)
 	if err != nil {
 		return err
 	}

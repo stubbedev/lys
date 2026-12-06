@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/looptest"
 	"github.com/stubbedev/lys/wm/internal/render"
+	"github.com/stubbedev/lys/wm/internal/testenv"
 )
 
 var _ backend.Backend = (*Backend)(nil)
@@ -67,7 +68,7 @@ func setup(t *testing.T) (*loop.Loop, *Backend, *recorder) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := New(l)
+	b := New(l, testenv.Report(t))
 	t.Cleanup(func() {
 		if err := b.Close(); err != nil {
 			t.Error(err)
@@ -315,7 +316,7 @@ func TestHandlerErrorsStopTheLoop(t *testing.T) {
 	if err := l.Run(); !errors.Is(err, boom) {
 		t.Fatalf("Run = %v, want the frame handler's error", err)
 	}
-	if err := New(l).Keyboard().Key(1, true); err == nil {
+	if err := New(l, testenv.Report(t)).Keyboard().Key(1, true); err == nil {
 		t.Fatal("input before Start was accepted")
 	}
 }
@@ -452,7 +453,7 @@ func fencedOutput(t *testing.T) (*Backend, *Output) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = l.Close() })
-	b := New(l)
+	b := New(l, testenv.Report(t))
 	o, err := b.AddOutput(backend.Mode{Size: image.Pt(16, 16), RefreshMHz: 60000, Preferred: true})
 	if err != nil {
 		t.Fatal(err)
@@ -601,7 +602,7 @@ func virtualOutput(t *testing.T, renderer func(render.Renderer) render.Renderer)
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = l.Close() })
-	b := New(l)
+	b := New(l, testenv.Report(t))
 	b.renderer = renderer(b.renderer)
 	b.fenceTime = func(int) (time.Duration, bool, error) { return clock.Now(), true, nil }
 	o, err := b.AddOutput(backend.Mode{Size: image.Pt(16, 16), RefreshMHz: 60000, Preferred: true})
@@ -674,7 +675,7 @@ func framesLeadingVblanksAfterRendersThatTook(t *testing.T, took time.Duration) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := New(l)
+	b := New(l, testenv.Report(t))
 	t.Cleanup(func() {
 		if err := errors.Join(b.Close(), l.Close()); err != nil {
 			t.Error(err)
@@ -755,7 +756,7 @@ func TestAHeadlessOutputIsAnInternalPanelByItsName(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = l.Close() })
-	b := New(l)
+	b := New(l, testenv.Report(t))
 	for name, internal := range map[string]bool{"eDP-1": true, "LVDS-1": true, "DSI-2": true, "DP-1": false, "HDMI-A-1": false, "headless-1": false} {
 		o, err := b.AddNamedOutput(name, backend.Mode{Size: image.Pt(64, 64), RefreshMHz: 60000})
 		if err != nil {
@@ -773,7 +774,7 @@ func TestAHeadlessOutputRefusesAModeItDoesNotHave(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = l.Close() })
-	o, err := New(l).AddOutput(backend.Mode{Size: image.Pt(64, 64), RefreshMHz: 60000}, backend.Mode{Size: image.Pt(32, 32), RefreshMHz: 30000})
+	o, err := New(l, testenv.Report(t)).AddOutput(backend.Mode{Size: image.Pt(64, 64), RefreshMHz: 60000}, backend.Mode{Size: image.Pt(32, 32), RefreshMHz: 30000})
 	if err != nil {
 		t.Fatal(err)
 	}

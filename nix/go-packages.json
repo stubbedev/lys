@@ -15652,6 +15652,7 @@
       "wm/internal/loop",
       "wm/internal/powerprofile",
       "wm/internal/render",
+      "wm/internal/report",
       "wm/internal/server",
       "wm/internal/session",
       "wm/internal/spawn",
@@ -15920,14 +15921,14 @@
       "image",
       "image/color",
       "math",
-      "os",
       "slices",
       "strings",
       "time"
     ],
     "testImports": [
       "lib/testhome",
-      "wm/internal/looptest"
+      "wm/internal/looptest",
+      "wm/internal/testenv"
     ],
     "testExternal": [
       "testing"
@@ -17866,6 +17867,26 @@
       "strings",
       "testing",
       "time"
+    ]
+  },
+  "wm/internal/report": {
+    "external": [
+      "fmt",
+      "io",
+      "strconv",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "bytes",
+      "errors",
+      "golang.org/x/sys/unix",
+      "os",
+      "strings",
+      "testing"
     ]
   },
   "wm/internal/scanner": {

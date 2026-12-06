@@ -180,3 +180,7 @@ func SocketDir(t testing.TB) string {
 	})
 	return dir
 }
+
+func Report(t testing.TB) func(error) {
+	return func(err error) { t.Logf("reported: %v", err) }
+}

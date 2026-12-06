@@ -73,7 +73,7 @@ type advance struct {
 }
 
 type setup struct {
-	open      func(*loop.Loop) (*headless.Backend, error)
+	open      func(*loop.Loop, func(error)) (*headless.Backend, error)
 	configure func(*compositor.Config)
 	traced    bool
 	xwayland  func(error)
@@ -86,8 +86,8 @@ func Start(t *testing.T, modes ...backend.Mode) *Harness {
 	return StartWith(t, func(*compositor.Config) {}, modes...)
 }
 
-func softBackend(l *loop.Loop) (*headless.Backend, error) {
-	return headless.New(l), nil
+func softBackend(l *loop.Loop, report func(error)) (*headless.Backend, error) {
+	return headless.New(l, report), nil
 }
 
 func StartWith(t *testing.T, configure func(*compositor.Config), modes ...backend.Mode) *Harness {
@@ -95,9 +95,9 @@ func StartWith(t *testing.T, configure func(*compositor.Config), modes ...backen
 	return start(t, setup{open: softBackend, configure: configure, traced: true}, modes...)
 }
 
-func withCursorPlanes(open func(*loop.Loop) (*headless.Backend, error), size image.Point) func(*loop.Loop) (*headless.Backend, error) {
-	return func(l *loop.Loop) (*headless.Backend, error) {
-		b, err := open(l)
+func withCursorPlanes(open func(*loop.Loop, func(error)) (*headless.Backend, error), size image.Point) func(*loop.Loop, func(error)) (*headless.Backend, error) {
+	return func(l *loop.Loop, report func(error)) (*headless.Backend, error) {
+		b, err := open(l, report)
 		if err != nil {
 			return nil, err
 		}
@@ -112,8 +112,8 @@ func StartWithCursorPlanes(t *testing.T, size image.Point, configure func(*compo
 
 func StartInherited(t *testing.T, configure func(*compositor.Config), modes ...backend.Mode) *Harness {
 	t.Helper()
-	open := func(l *loop.Loop) (*headless.Backend, error) {
-		b := headless.New(l)
+	open := func(l *loop.Loop, report func(error)) (*headless.Backend, error) {
+		b := headless.New(l, report)
 		b.InheritFrames()
 		return b, nil
 	}
@@ -158,8 +158,8 @@ func (r *rendererTurn) hold(t testing.TB) {
 	})
 }
 
-func vulkanBackend(l *loop.Loop) (*headless.Backend, error) {
-	return headless.NewVulkan(l)
+func vulkanBackend(l *loop.Loop, report func(error)) (*headless.Backend, error) {
+	return headless.NewVulkan(l, report)
 }
 
 func StartVulkan(t *testing.T, configure func(*compositor.Config), modes ...backend.Mode) *Harness {
@@ -173,8 +173,8 @@ func StartInheritedVulkan(t *testing.T, configure func(*compositor.Config), mode
 	t.Helper()
 	vulkanTurn.hold(t)
 	testenv.Vulkan(t)
-	open := func(l *loop.Loop) (*headless.Backend, error) {
-		b, err := vulkanBackend(l)
+	open := func(l *loop.Loop, report func(error)) (*headless.Backend, error) {
+		b, err := vulkanBackend(l, report)
 		if err != nil {
 			return nil, err
 		}
@@ -243,7 +243,7 @@ func start(t testing.TB, s setup, modes ...backend.Mode) *Harness {
 	if h.display, err = server.New(h.loop, opts); err != nil {
 		t.Fatalf("harness: %v", err)
 	}
-	if h.backend, err = s.open(h.loop); err != nil {
+	if h.backend, err = s.open(h.loop, testenv.Report(t)); err != nil {
 		t.Fatalf("harness: %v", err)
 	}
 	for _, m := range modes {
@@ -254,8 +254,7 @@ func start(t testing.TB, s setup, modes ...backend.Mode) *Harness {
 	if h.spawner, err = spawn.Start(); err != nil {
 		t.Fatalf("harness: %v", err)
 	}
-	cfg := compositor.PlainConfig(testenv.Keymap(t), testenv.Font(t))
-	cfg.Report = func(err error) { t.Errorf("compositor reported: %v", err) }
+	cfg := compositor.PlainConfig(testenv.Keymap(t), testenv.Font(t), func(err error) { t.Errorf("compositor reported: %v", err) })
 	cfg.Hooks.Spawner = h.spawner
 	cfg.Decor.BorderWidth = 0
 	cfg.SleepGrace = defaultSleepGrace

@@ -133,7 +133,7 @@ func TestTheTabFontIsBuiltInUnlessTheConfigNamesOne(t *testing.T) {
 
 func testSource(t *testing.T, path string, explicit bool) source {
 	t.Helper()
-	return source{path: path, explicit: explicit, runtime: filepath.Join(filepath.Dir(path), config.RuntimeFile), keymaps: testenv.XKBCompiler(t), getenv: os.Getenv, notices: io.Discard}
+	return source{path: path, explicit: explicit, runtime: filepath.Join(filepath.Dir(path), config.RuntimeFile), keymaps: testenv.XKBCompiler(t), getenv: os.Getenv, notices: io.Discard, report: testenv.Report(t)}
 }
 
 func (s source) withRuntime(path string) source {
@@ -632,7 +632,7 @@ func TestCheckConfigPrintsNothingWhenItAcceptsTheBuiltInConfig(t *testing.T) {
 		t.Fatalf("printed %q, %v", printed, err)
 	}
 	var notices strings.Builder
-	s, err := newSource("", "", getenv, &notices)
+	s, err := newSource("", "", getenv, &notices, testenv.Report(t))
 	if err != nil {
 		t.Fatal(err)
 	}

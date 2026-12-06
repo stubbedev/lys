@@ -22,8 +22,8 @@ func startVulkanSwapchain(t *testing.T, buffers int, configure func(*compositor.
 	t.Helper()
 	vulkanTurn.hold(t)
 	testenv.VulkanDMABUFs(t)
-	open := func(l *loop.Loop) (*headless.Backend, error) {
-		b, err := vulkanBackend(l)
+	open := func(l *loop.Loop, report func(error)) (*headless.Backend, error) {
+		b, err := vulkanBackend(l, report)
 		if err != nil {
 			return nil, err
 		}

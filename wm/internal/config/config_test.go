@@ -402,7 +402,7 @@ func TestTheBuiltInConfigBuildsACompositorConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := file.Compositor(xkb.Keymaps{Seat: testenv.Keymap(t)}, testenv.Font(t))
+	cfg, err := file.Compositor(xkb.Keymaps{Seat: testenv.Keymap(t)}, testenv.Font(t), testenv.Report(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -419,7 +419,7 @@ func TestTheBuiltInConfigCanLeaveTheSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := file.Compositor(xkb.Keymaps{Seat: testenv.Keymap(t)}, testenv.Font(t))
+	cfg, err := file.Compositor(xkb.Keymaps{Seat: testenv.Keymap(t)}, testenv.Font(t), testenv.Report(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -714,7 +714,7 @@ outputs:
 	if file.Outputs.Fallback.HotCorners != nil {
 		t.Errorf("an output without hot_corners overrides them: %+v", file.Outputs.Fallback.HotCorners)
 	}
-	cfg, err := file.Compositor(xkb.Keymaps{Seat: testenv.Keymap(t)}, testenv.Font(t))
+	cfg, err := file.Compositor(xkb.Keymaps{Seat: testenv.Keymap(t)}, testenv.Font(t), testenv.Report(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -924,7 +924,7 @@ func compositorOf(t *testing.T, text string) compositor.Config {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := file.Compositor(xkb.Keymaps{Seat: testenv.Keymap(t)}, testenv.Font(t))
+	cfg, err := file.Compositor(xkb.Keymaps{Seat: testenv.Keymap(t)}, testenv.Font(t), testenv.Report(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1607,7 +1607,7 @@ func TestBindFlagsDescriptionsAndModifierTaps(t *testing.T) {
 	} {
 		file, err := Parse("t.yaml", []byte(text))
 		if err == nil {
-			_, err = file.Compositor(xkb.Keymaps{Seat: testenv.Keymap(t)}, testenv.Font(t))
+			_, err = file.Compositor(xkb.Keymaps{Seat: testenv.Keymap(t)}, testenv.Font(t), testenv.Report(t))
 		}
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v, want %q", text, err, want)

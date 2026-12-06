@@ -2175,13 +2175,13 @@ func (c Config) resolveBinds(r binds.Resolver) ([]binds.Bind, error) {
 	return out, errors.Join(errs...)
 }
 
-func (c Config) Compositor(keymaps xkb.Keymaps, font *gtext.Typeface) (compositor.Config, error) {
+func (c Config) Compositor(keymaps xkb.Keymaps, font *gtext.Typeface, report func(error)) (compositor.Config, error) {
 	keymap := keymaps.Seat
 	b, err := c.resolveBinds(keymap)
 	if err != nil {
 		return compositor.Config{}, err
 	}
-	cfg := compositor.DefaultConfig(keymap, font)
+	cfg := compositor.DefaultConfig(keymap, font, report)
 	cfg.Seat.RepeatRate, cfg.Seat.RepeatDelay = c.RepeatRate, c.RepeatDelay
 	cfg.Seat.StickyKeys, cfg.Seat.SlowKeys = c.StickyKeys, c.SlowKeys
 	cfg.Seat.NumLock, cfg.Seat.Devices = c.NumLock, keymaps.Devices

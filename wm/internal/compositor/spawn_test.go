@@ -126,7 +126,7 @@ func TestACursorMissShowsWhatIsThereAndLoadsOffTheLoop(t *testing.T) {
 }
 
 func TestExecsWriteToTheProcessOutputUnlessTheConfigNamesAnother(t *testing.T) {
-	cfg := PlainConfig(testenv.Keymap(t), testenv.Font(t))
+	cfg := PlainConfig(testenv.Keymap(t), testenv.Font(t), testenv.Report(t))
 	if cfg.ExecOutput != (ExecOutput{Stdout: os.Stdout, Stderr: os.Stderr}) {
 		t.Fatalf("the plain config execs with %+v, want the process's stdout and stderr", cfg.ExecOutput)
 	}

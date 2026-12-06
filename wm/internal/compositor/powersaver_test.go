@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/loop"
+	"github.com/stubbedev/lys/wm/internal/testenv"
 )
 
 func TestLowRefreshModeTakesTheSlowestModeOfTheSizeAtOrAboveTheRate(t *testing.T) {
@@ -51,7 +52,7 @@ func TestThePowerSaverAtStartPicksTheFirstMode(t *testing.T) {
 	}{{true, 60000}, {false, 120000}} {
 		var b *headless.Backend
 		r := setupWith(t, func(l *loop.Loop, _ *spyRenderer) backend.Backend {
-			b = headless.New(l)
+			b = headless.New(l, testenv.Report(t))
 			if _, err := b.AddNamedOutput("eDP-1", backend.Mode{Size: big, RefreshMHz: 120000}, backend.Mode{Size: big, RefreshMHz: 60000}); err != nil {
 				t.Fatal(err)
 			}
@@ -75,7 +76,7 @@ func TestPowerSaverChangesTheLitPanelsModeOnlyWhenItNextLights(t *testing.T) {
 	big := image.Pt(2880, 1800)
 	var b *headless.Backend
 	r := setupWith(t, func(l *loop.Loop, _ *spyRenderer) backend.Backend {
-		b = headless.New(l)
+		b = headless.New(l, testenv.Report(t))
 		if _, err := b.AddNamedOutput("eDP-1", backend.Mode{Size: big, RefreshMHz: 120000, Preferred: true}, backend.Mode{Size: big, RefreshMHz: 60000}); err != nil {
 			t.Fatal(err)
 		}
@@ -134,7 +135,7 @@ func TestAPanelThatInheritedItsFrameStartsInTheFramesMode(t *testing.T) {
 	big := image.Pt(2880, 1800)
 	var b *headless.Backend
 	r := setupWith(t, func(l *loop.Loop, _ *spyRenderer) backend.Backend {
-		b = headless.New(l)
+		b = headless.New(l, testenv.Report(t))
 		b.InheritFrames()
 		if _, err := b.AddNamedOutput("eDP-1", backend.Mode{Size: big, RefreshMHz: 120000, Preferred: true}, backend.Mode{Size: big, RefreshMHz: 60000}); err != nil {
 			t.Fatal(err)
