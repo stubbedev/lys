@@ -84,12 +84,7 @@ func TestACommitDeadlineFollowsTheOutputsLatchAcrossAModeChange(t *testing.T) {
 	})
 	cfg.Outputs = compositor.OutputRules{Named: []compositor.OutputRule{{Match: wm.OutputMatch{Name: "HEADLESS-1"}, Mode: compositor.ExactMode{Size: image.Pt(160, 100), RefreshMHz: halfRate.RefreshMHz}}}}
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error { return comp.Reconfigure(cfg) })
-	c.DispatchUntil("the lead at the new mode", func() bool {
-		if err := w.Redraw(); err != nil {
-			t.Fatal(err)
-		}
-		return near(shown.last(), half30)
-	})
+	c.DispatchUntil("the lead at the new mode", func() bool { return near(shown.last(), half30) })
 	if len(hidden.got) != 0 {
 		t.Errorf("a surface never presented got leads %v", hidden.got)
 	}
