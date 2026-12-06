@@ -73,7 +73,9 @@ type ClickDecliner interface {
 	TakesClickAt(p Point) bool
 }
 
-// DragMover receives pointer motion while the widget is pressed.
+// DragMover receives pointer motion while the widget is pressed. A
+// window routes motion once a frame, so a drag hears the position the
+// frame's motions reached, not each of them.
 type DragMover interface {
 	DragMove(p Point)
 }

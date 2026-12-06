@@ -128,7 +128,7 @@ func TestEdgePressGrabsResizeInsteadOfWidgetPress(t *testing.T) {
 
 	t.Run("a corner press starts the resize with the press serial", func(t *testing.T) {
 		in, grabs := resizeProbe(t, root, 300, 200)
-		in.HandlePointerMotion(298, 198) // bottom-right handle, over the button
+		motionFrame(in, 298, 198) // bottom-right handle, over the button
 		in.HandlePointerButton(widget.BTNLeft, 1, 4242)
 		if len(*grabs) != 1 {
 			t.Fatalf("resize grab sent %d times, want once", len(*grabs))
@@ -152,7 +152,7 @@ func TestEdgePressGrabsResizeInsteadOfWidgetPress(t *testing.T) {
 	t.Run("an interior press stays a widget press", func(t *testing.T) {
 		in, grabs := resizeProbe(t, root, 300, 200)
 		bb := btn.Bounds()
-		in.HandlePointerMotion(float64(bb.X+bb.W/2), float64(bb.Y+bb.H/2))
+		motionFrame(in, float64(bb.X+bb.W/2), float64(bb.Y+bb.H/2))
 		in.HandlePointerButton(widget.BTNLeft, 1, 1)
 		in.HandlePointerButton(widget.BTNLeft, 0, 2)
 		if len(*grabs) != 0 {
@@ -170,11 +170,11 @@ func TestEdgeHoverShowsResizeCursor(t *testing.T) {
 	root.Arrange(render.Rect{X: 0, Y: 0, W: 300, H: 200})
 	in, _ := resizeProbe(t, root, 300, 200)
 
-	in.HandlePointerMotion(298, 198)
+	motionFrame(in, 298, 198)
 	if in.lastCursor != "bottom_right_corner" {
 		t.Errorf("corner hover cursor = %q, want bottom_right_corner", in.lastCursor)
 	}
-	in.HandlePointerMotion(150, 100)
+	motionFrame(in, 150, 100)
 	if in.lastCursor != "" {
 		t.Errorf("interior hover cursor = %q, want the widget default", in.lastCursor)
 	}

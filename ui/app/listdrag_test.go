@@ -51,9 +51,9 @@ func TestListDragsTheSelectionOut(t *testing.T) {
 	l.SelectAll()
 	dnd := &fakeDnD{}
 	in := newDragTestInput(l, dnd)
-	in.HandlePointerMotion(10, 30)
+	motionFrame(in, 10, 30)
 	in.HandlePointerButton(widget.BTNLeft, 1, 7)
-	in.HandlePointerMotion(10, 70)
+	motionFrame(in, 10, 70)
 	if len(dnd.starts) != 1 || len(*dragged) != 1 || !slices.Equal((*dragged)[0], []int{0, 1, 2, 3}) {
 		t.Fatalf("%d drags carrying %v, want one of the whole selection", len(dnd.starts), *dragged)
 	}
@@ -73,9 +73,9 @@ func TestListUnselectedPressRubberBands(t *testing.T) {
 	l.Select(0)
 	dnd := &fakeDnD{}
 	in := newDragTestInput(l, dnd)
-	in.HandlePointerMotion(10, 30)
+	motionFrame(in, 10, 30)
 	in.HandlePointerButton(widget.BTNLeft, 1, 7)
-	in.HandlePointerMotion(10, 70)
+	motionFrame(in, 10, 70)
 	in.HandlePointerButton(widget.BTNLeft, 0, 8)
 	if len(dnd.starts) != 0 || len(*dragged) != 0 {
 		t.Fatalf("a press on an unselected row dragged %v", *dragged)
@@ -89,9 +89,9 @@ func TestListUnselectedPressRubberBands(t *testing.T) {
 	plain.SelectAll()
 	dnd = &fakeDnD{}
 	in = newDragTestInput(plain, dnd)
-	in.HandlePointerMotion(10, 30)
+	motionFrame(in, 10, 30)
 	in.HandlePointerButton(widget.BTNLeft, 1, 7)
-	in.HandlePointerMotion(10, 70)
+	motionFrame(in, 10, 70)
 	if len(dnd.starts) != 0 {
 		t.Error("a list without DragContent started a drag")
 	}

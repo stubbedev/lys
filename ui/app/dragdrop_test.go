@@ -167,9 +167,9 @@ func TestDragGestureStartsDataDeviceDrag(t *testing.T) {
 	in := newDragTestInput(root, dnd)
 
 	// Press on the card, then move past the threshold.
-	in.HandlePointerMotion(5, 5)
+	motionFrame(in, 5, 5)
 	in.HandlePointerButton(widget.BTNLeft, 1, 4242)
-	in.HandlePointerMotion(20, 5)
+	motionFrame(in, 20, 5)
 
 	if len(dnd.starts) != 1 {
 		t.Fatalf("start_drag sent %d times, want once", len(dnd.starts))
@@ -203,7 +203,7 @@ func TestDragGestureStartsDataDeviceDrag(t *testing.T) {
 	}
 
 	// A later motion after the gesture latched must not re-start it.
-	in.HandlePointerMotion(40, 5)
+	motionFrame(in, 40, 5)
 	if len(dnd.starts) != 1 {
 		t.Errorf("start_drag sent %d times, want one per gesture", len(dnd.starts))
 	}
@@ -215,9 +215,9 @@ func TestDragGestureGuards(t *testing.T) {
 		dnd := &fakeDnD{}
 		in := newDragTestInput(rowOf(card), dnd)
 
-		in.HandlePointerMotion(5, 5)
+		motionFrame(in, 5, 5)
 		in.HandlePointerButton(widget.BTNLeft, 1, 1)
-		in.HandlePointerMotion(10, 5) // 5px < the 8px threshold
+		motionFrame(in, 10, 5) // 5px < the 8px threshold
 
 		if len(dnd.starts) != 0 {
 			t.Errorf("start_drag sent %d times below the threshold", len(dnd.starts))
@@ -233,9 +233,9 @@ func TestDragGestureGuards(t *testing.T) {
 		dnd := &fakeDnD{}
 		in := newDragTestInput(rowOf(card), dnd)
 
-		in.HandlePointerMotion(5, 5)
+		motionFrame(in, 5, 5)
 		in.HandlePointerButton(widget.BTNLeft, 1, 1)
-		in.HandlePointerMotion(30, 5)
+		motionFrame(in, 30, 5)
 
 		if len(dnd.starts) != 0 {
 			t.Errorf("a refusing source started %d drags", len(dnd.starts))
@@ -247,9 +247,9 @@ func TestDragGestureGuards(t *testing.T) {
 		dnd := &fakeDnD{startErr: errors.New("no data device")}
 		in := newDragTestInput(rowOf(card), dnd)
 
-		in.HandlePointerMotion(5, 5)
+		motionFrame(in, 5, 5)
 		in.HandlePointerButton(widget.BTNLeft, 1, 1)
-		in.HandlePointerMotion(15, 5) // past the threshold, still on the card
+		motionFrame(in, 15, 5) // past the threshold, still on the card
 		if len(dnd.starts) != 1 {
 			t.Fatalf("start_drag sent %d times", len(dnd.starts))
 		}

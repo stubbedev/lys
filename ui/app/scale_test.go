@@ -205,7 +205,7 @@ func TestLogicalHitTestsAtFractionalScales(t *testing.T) {
 		// logical point must hit it at any device scale.
 		bb := btn.Bounds()
 		cx, cy := float64(bb.X+bb.W/2), float64(bb.Y+bb.H/2)
-		in.HandlePointerMotion(cx, cy)
+		motionFrame(in, cx, cy)
 		if hovered := in.router.Hovered(); boundsOf(hovered) != bb {
 			t.Errorf("frac %d: point (%.0f,%.0f) hovered %T at %+v, want the button at %+v",
 				frac, cx, cy, hovered, boundsOf(hovered), bb)
@@ -221,7 +221,7 @@ func TestLogicalHitTestsAtFractionalScales(t *testing.T) {
 		// A click inside the entry focuses it; the caret rect stays
 		// surface-local, never buffer-sized.
 		eb := entry.Bounds()
-		in.HandlePointerMotion(float64(eb.X+eb.W-5), float64(eb.Y+5))
+		motionFrame(in, float64(eb.X+eb.W-5), float64(eb.Y+5))
 		in.HandlePointerButton(widget.BTNLeft, 1, 2)
 		in.HandlePointerButton(widget.BTNLeft, 0, 2)
 		if in.router.Focused() != widget.Widget(entry) {

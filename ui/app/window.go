@@ -1096,6 +1096,7 @@ func (w *hostWindow) blurActive() bool { return w.blur.Active() }
 // the pacer. It reports whether the loop may continue; drawErr carries the
 // failure.
 func (w *hostWindow) draw() bool {
+	w.input.flushMotion()
 	frame := w.pacing.Pacer.Begin(animclock.Now())
 	w.paintedPixels, w.lastDamage = 0, w.lastDamage[:0]
 	refit := refitNone

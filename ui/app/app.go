@@ -110,7 +110,10 @@ type surfaceInput struct {
 	// paste, copy-on-select) shared by the application's windows.
 	primary *primarySelection
 
-	x, y       float64
+	x, y float64
+	// moveOwed is a motion to x, y the tree has not seen: motion routes
+	// once a frame, and before any other pointer, touch or key event.
+	moveOwed   bool
 	inside     bool
 	entered    func()
 	lastCursor string
@@ -150,13 +153,31 @@ func (in *surfaceInput) HandlePointerEnter(x, y float64) {
 	in.move(x, y)
 }
 
-// HandlePointerMotion implements wlsession.SurfacePointerHandler.
+// HandlePointerMotion implements wlsession.SurfacePointerHandler: the
+// position is kept and routed by flushMotion, so the motions a frame
+// gathers cost one hit test, and widgets the pointer only crossed
+// between two frames never turn hovered.
 func (in *surfaceInput) HandlePointerMotion(x, y float64) {
+	in.x, in.y = x, y
 	if in.dropInput() {
-		in.x, in.y = x, y
 		return
 	}
-	in.move(x, y)
+	in.moveOwed = true
+	in.request()
+}
+
+// flushMotion routes the motion the tree has not seen yet, at the
+// position the pointer reached. A modal dialog that opened since owns
+// the pointer, and the motion goes nowhere.
+func (in *surfaceInput) flushMotion() {
+	if !in.moveOwed {
+		return
+	}
+	in.moveOwed = false
+	if in.dropInput() {
+		return
+	}
+	in.move(in.x, in.y)
 }
 
 // HandleRelativeMotion implements wlsession.SurfaceRelativeHandler.
@@ -170,12 +191,16 @@ func (in *surfaceInput) HandleRelativeMotion(dx, dy, rawDX, rawDY float64) {
 
 // TouchMove implements widget.TouchPointer: an emulating contact
 // moves the pointer through the same path as a real one.
-func (in *surfaceInput) TouchMove(p widget.Point) { in.move(float64(p.X), float64(p.Y)) }
+func (in *surfaceInput) TouchMove(p widget.Point) {
+	in.flushMotion()
+	in.move(float64(p.X), float64(p.Y))
+}
 
 // TouchPress implements widget.TouchPointer: the contact's down is a
 // left press - window-frame grabs and drag sources included - with the
 // touch-down serial.
 func (in *surfaceInput) TouchPress(p widget.Point) {
+	in.flushMotion()
 	in.move(float64(p.X), float64(p.Y))
 	in.HandlePointerButton(widget.BTNLeft, 1, in.Serial)
 }
@@ -183,6 +208,7 @@ func (in *surfaceInput) TouchPress(p widget.Point) {
 // TouchRelease implements widget.TouchPointer: the lift releases, and
 // the finger leaves - it does not hover.
 func (in *surfaceInput) TouchRelease(p widget.Point) {
+	in.flushMotion()
 	in.HandlePointerButton(widget.BTNLeft, 0, in.Serial)
 	in.router.Leave()
 	in.request()
@@ -191,6 +217,7 @@ func (in *surfaceInput) TouchRelease(p widget.Point) {
 // TouchCancel implements widget.TouchPointer: a gesture took the
 // contact; the press ends without a click.
 func (in *surfaceInput) TouchCancel() {
+	in.flushMotion()
 	in.router.CancelPress()
 	in.router.Leave()
 	in.request()
@@ -242,6 +269,7 @@ func (in *surfaceInput) cursorAt(x, y float64) string {
 
 // HandlePointerButton implements wlsession.SurfacePointerHandler.
 func (in *surfaceInput) HandlePointerButton(button, state, serial uint32) {
+	in.flushMotion()
 	if in.dropInput() {
 		return
 	}
@@ -321,6 +349,7 @@ func (in *surfaceInput) HandlePointerButton(button, state, serial uint32) {
 // from the horizontal axis, dy from the vertical, both positive
 // downward/rightward.
 func (in *surfaceInput) HandlePointerAxis(dx, dy float64) {
+	in.flushMotion()
 	if in.dropInput() {
 		return
 	}
@@ -337,6 +366,7 @@ func (in *surfaceInput) HandlePointerAxis(dx, dy float64) {
 // without a click, since its release will never arrive. The shape
 // cache reset above makes the next enter re-apply the cursor.
 func (in *surfaceInput) HandlePointerLeave() {
+	in.flushMotion()
 	// Forget the shape even while a modal blocks this window: the
 	// session restores the default arrow on leave, and a stale cache
 	// would skip the next re-apply on re-entry.
@@ -859,6 +889,7 @@ func (r *keyRepeater) nextDeadline() (time.Time, bool) {
 // HandlePointerScrollPixels implements wlsession.SurfacePreciseScroller:
 // touchpad scrolling by the pixels the fingers moved.
 func (in *surfaceInput) HandlePointerScrollPixels(dx, dy float64) {
+	in.flushMotion()
 	if in.dropInput() {
 		return
 	}
@@ -870,6 +901,7 @@ func (in *surfaceInput) HandlePointerScrollPixels(dx, dy float64) {
 // HandlePointerScrollEnd implements wlsession.SurfaceScrollEnder: the
 // fingers lifted; a kinetic scroller glides on.
 func (in *surfaceInput) HandlePointerScrollEnd() {
+	in.flushMotion()
 	if in.dropInput() {
 		return
 	}

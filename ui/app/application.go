@@ -1373,6 +1373,9 @@ func (a *Application) routeKey(keycode uint32, mods wlsession.Mods) {
 // window - consulting only the app-level hook silently dropped every
 // Config.OnKey a client passed to Run, so Escape-to-close never fired.
 func (a *Application) deliverKey(tr keyTranslator, keycode uint32, mods wlsession.Mods) {
+	for _, w := range a.windows {
+		w.input.flushMotion()
+	}
 	sym := tr.KeySym(keycode)
 	if a.cancelDragKey(sym) {
 		return
