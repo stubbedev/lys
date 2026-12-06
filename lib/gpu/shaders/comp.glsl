@@ -32,13 +32,15 @@ layout(set = CUT_SET, binding = 0) uniform sampler2D cutTex;
 layout(set = CUT_SET, binding = 1) uniform Cut {
     vec4 axes;
     vec4 base;
+    vec4 dst;
+    vec4 reach;
 } cutBlock;
 #ifndef SAMPLE
 #define SAMPLE texture
 #endif
 #define CUT_SAMPLER sampler2D
 #include "cut.glsl"
-#define CUT_COVERAGE cutCoverage(cutTex, gl_FragCoord.xy, cutBlock.axes, cutBlock.base)
+#define CUT_COVERAGE cutCoverage(cutTex, gl_FragCoord.xy, cutBlock.axes, cutBlock.base, cutBlock.dst, cutBlock.reach)
 #else
 #define CUT_COVERAGE 1.0
 #endif

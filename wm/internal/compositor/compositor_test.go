@@ -436,6 +436,48 @@ func TestASmallSurfaceKeepsTheRoomyTextureItWasResizedInto(t *testing.T) {
 	})
 }
 
+func TestADamagedUploadIntoARoomyTextureCopiesExactlyItsDamage(t *testing.T) {
+	r := setup(t)
+	_, pool := r.pool(128 * 128 * 4)
+	rel := &releases{}
+	s, err := r.wlComp.CreateSurface(struct{ cw.WlSurfaceHandler }{})
+	must(t, err)
+	commit := func(w, h int32, damage image.Rectangle) {
+		t.Helper()
+		b, err := pool.CreateBuffer(rel, 0, w, h, 128*4, cw.WlShmFormatXrgb8888)
+		must(t, err)
+		must(t, s.Attach(b, 0, 0), s.DamageBuffer(int32(damage.Min.X), int32(damage.Min.Y), int32(damage.Dx()), int32(damage.Dy())), s.Commit())
+		r.roundtrip()
+	}
+	commit(24, 24, image.Rect(0, 0, 24, 24))
+	commit(32, 32, image.Rect(0, 0, 32, 32))
+	var before uint64
+	r.on(func() {
+		tex := r.renderer.textures[len(r.renderer.textures)-1]
+		if got := tex.Size(); got != image.Pt(64, 64) {
+			t.Fatalf("the resized surface's texture is %v, want a roomy 64x64", got)
+		}
+		tex.updates, tex.staged = nil, nil
+		before = r.renderer.Counts().CopiedBytes
+	})
+	for _, damage := range []image.Rectangle{image.Rect(16, 16, 32, 32), image.Rect(31, 0, 32, 5), image.Rect(2, 3, 9, 7)} {
+		commit(32, 32, damage)
+		r.on(func() {
+			tex := r.renderer.textures[len(r.renderer.textures)-1]
+			copied := append(tex.updates, tex.staged...)
+			if len(copied) != 1 || copied[0] != damage {
+				t.Errorf("damage %v copied %v, want exactly the damage", damage, copied)
+			}
+			want := uint64(damage.Dx() * damage.Dy() * 4)
+			if got := r.renderer.Counts().CopiedBytes - before; got != want {
+				t.Errorf("damage %v copied %d bytes, want %d", damage, got, want)
+			}
+			tex.updates, tex.staged = nil, nil
+			before = r.renderer.Counts().CopiedBytes
+		})
+	}
+}
+
 func TestAResizeWithinATexturesRoomMakesNoNewTexture(t *testing.T) {
 	r := setup(t)
 	mem, pool := r.pool(256 * 256 * 4)

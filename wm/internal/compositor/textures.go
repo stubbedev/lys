@@ -261,7 +261,7 @@ func (c *Compositor) upload(s *surface.Surface, b *shm.Buffer) error {
 		}
 		tex, err := c.renderer.NewBlankTexture(b.Format(), size)
 		if err == nil {
-			if err = updateRects(tex, b.Size(), c.uploadRects, px); err != nil {
+			if err = updateRects(tex, c.uploadRects, px); err != nil {
 				err = errors.Join(err, tex.Destroy())
 			}
 		}
@@ -277,27 +277,16 @@ func (c *Compositor) upload(s *surface.Surface, b *shm.Buffer) error {
 }
 
 func (c *Compositor) updateTexture(t uploaded, s *surface.Surface, px render.Pixels) error {
-	if err := updateRects(t.tex, t.size, c.uploadRects, px); err != nil {
+	if err := updateRects(t.tex, c.uploadRects, px); err != nil {
 		return fmt.Errorf("compositor: upload wl_surface@%d: %w", s.Resource().Base().ID(), err)
 	}
 	return nil
 }
 
-func updateRects(tex render.Texture, size image.Point, rects []image.Rectangle, px render.Pixels) error {
-	room := tex.Size()
+func updateRects(tex render.Texture, rects []image.Rectangle, px render.Pixels) error {
 	for _, r := range rects {
 		if err := px.Into(tex, r, r.Min); err != nil {
 			return err
-		}
-		if r.Max.X == size.X && room.X > size.X {
-			if err := px.Into(tex, image.Rect(size.X, r.Min.Y, size.X+1, r.Max.Y), image.Pt(size.X-1, r.Min.Y)); err != nil {
-				return err
-			}
-		}
-		if r.Max.Y == size.Y && room.Y > size.Y {
-			if err := px.Into(tex, image.Rect(r.Min.X, size.Y, r.Max.X, size.Y+1), image.Pt(r.Min.X, size.Y-1)); err != nil {
-				return err
-			}
 		}
 	}
 	return nil

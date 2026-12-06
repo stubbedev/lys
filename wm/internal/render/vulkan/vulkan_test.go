@@ -320,6 +320,11 @@ func TestAlphaCuts(t *testing.T) {
 	rendertest.AlphaCuts(t, r, target(t, r, rendertest.CutTargetSize()))
 }
 
+func TestAlphaCutsOfARoomyTextureMatchTheExactOne(t *testing.T) {
+	r := testenv.Vulkan(t)
+	rendertest.RoomyAlphaCuts(t, r, target(t, r, rendertest.RoomyCutTargetSize()))
+}
+
 func TestAlphaCutOverDMABUFOnHardware(t *testing.T) {
 	r, node := hardware(t)
 	rendertest.AlphaCutOverDMABUF(t, r, node, target(t, r, rendertest.CutTargetSize()))

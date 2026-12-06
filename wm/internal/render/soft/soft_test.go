@@ -542,6 +542,11 @@ func TestAlphaCuts(t *testing.T) {
 	rendertest.AlphaCuts(t, soft.New(), soft.NewBuffer(size.X, size.Y))
 }
 
+func TestAlphaCutsOfARoomyTextureMatchTheExactOne(t *testing.T) {
+	size := rendertest.RoomyCutTargetSize()
+	rendertest.RoomyAlphaCuts(t, soft.New(), soft.NewBuffer(size.X, size.Y))
+}
+
 func TestACarriedSlideEqualsTheSlideDrawnWhole(t *testing.T) {
 	rendertest.Carries(t, soft.New(), func() render.ReadTarget { return soft.NewBuffer(rendertest.CarrySize.X, rendertest.CarrySize.Y) })
 }

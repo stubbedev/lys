@@ -16,9 +16,9 @@ func TestCutUniformsFollowTheTransform(t *testing.T) {
 		x, y   float32
 		s, tex float32
 	}{
-		{TransformNormal, 10.5, 20.5, 0.5 / 8, 0.5 / 4},
-		{Transform180, 10.5, 20.5, 1 - 0.5/8, 1 - 0.5/4},
-		{TransformFlipped, 10.5, 20.5, 1 - 0.5/8, 0.5 / 4},
+		{TransformNormal, 11.5, 21.5, 0.75 / 4, 0.75 / 2},
+		{Transform180, 11.5, 21.5, 1 - 0.75/4, 1 - 0.75/2},
+		{TransformFlipped, 11.5, 21.5, 1 - 0.75/4, 0.75 / 2},
 	} {
 		u := AlphaCut{Src: FRect{W: 4, H: 2}, Dst: image.Rect(10, 20, 18, 24), Transform: c.tr, Threshold: 0.5}.Uniforms(size, false)
 		s, tt, on := u.UV(c.x, c.y)
@@ -36,6 +36,61 @@ func TestCutUniformsFollowTheTransform(t *testing.T) {
 	opaque := AlphaCut{Src: FRect{W: 4, H: 2}, Dst: image.Rect(0, 0, 4, 2), Threshold: 0.5}.Uniforms(size, true)
 	if !opaque.Keeps(0) {
 		t.Error("an opaque texture's cut drops a texel")
+	}
+}
+
+func TestACutSamplesOnlyItsSourceAndKeepsNothingOutsideItsDestination(t *testing.T) {
+	u := AlphaCut{Src: FRect{X: 1, Y: 1, W: 4, H: 2}, Dst: image.Rect(10, 20, 26, 24), Threshold: 0.5}.Uniforms(image.Pt(8, 4), false)
+	for _, c := range []struct {
+		x, y float32
+		s, t float32
+		on   bool
+	}{
+		{10.5, 20.5, 1.5 / 8, 1.5 / 4, true},
+		{25.5, 23.5, 4.5 / 8, 2.5 / 4, true},
+		{17.5, 21.5, 2.875 / 8, 1.75 / 4, true},
+		{26.5, 21.5, 4.5 / 8, 1.75 / 4, false},
+		{9.5, 19.5, 1.5 / 8, 1.5 / 4, false},
+	} {
+		s, tt, on := u.UV(c.x, c.y)
+		if on != c.on || abs32(s-c.s) > 1e-6 || abs32(tt-c.t) > 1e-6 {
+			t.Errorf("at (%v, %v): uv (%v, %v) on %v, want (%v, %v) on %v", c.x, c.y, s, tt, on, c.s, c.t, c.on)
+		}
+	}
+}
+
+func TestACutOfARoomyTextureMatchesTheCutOfTheExactOne(t *testing.T) {
+	d := openDevice(t)
+	alphas := [4]byte{0, 0x30, 0x80, 0xff}
+	shape := func(w, h int, margin byte) *Texture {
+		px := make([][4]byte, w*h)
+		for i := range px {
+			px[i][3] = margin
+		}
+		for x, a := range alphas {
+			px[x][3] = a
+		}
+		return newTexture(t, d, fourcc.ARGB8888, w, h, px)
+	}
+	size := image.Pt(20, 3)
+	red := colorOf(color.RGBA{0xff, 0, 0, 0xff})
+	cut := func(tx *Texture) *image.RGBA {
+		return drawn(t, d, size, func(p *Pass) {
+			for y, c := range []struct {
+				tr        Transform
+				threshold float32
+			}{{TransformNormal, 0.9}, {Transform180, 0.9}, {TransformNormal, 0.1}} {
+				p.SetCut(tx, AlphaCut{Src: FRect{W: 4, H: 1}, Dst: image.Rect(0, y, 16, y+1), Transform: c.tr, Threshold: c.threshold})
+				p.FillRect(image.Rect(0, y, size.X, y+1), red, Mask{})
+			}
+		})
+	}
+	want := cut(shape(4, 1, 0))
+	for _, margin := range []byte{0, 0xff} {
+		got := cut(shape(8, 2, margin))
+		if diff := differences(got, want, 1); len(diff) > 0 {
+			t.Errorf("a cut over a roomy texture with margin alpha %#x differs from the exact texture's at %v", margin, diff)
+		}
 	}
 }
 

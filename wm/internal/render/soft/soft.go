@@ -456,7 +456,7 @@ func (p *pass) coverage(m render.Mask, x, y int) float32 {
 		return 0
 	}
 	size := p.cut.size
-	tx, ty := min(int(s*float32(size.X)), size.X-1), min(int(t*float32(size.Y)), size.Y-1)
+	tx, ty := int(s*float32(size.X)), int(t*float32(size.Y))
 	if !p.cutU.Keeps(float32(p.cut.pix[ty*p.cut.stride+tx*4+3]) / 0xff) {
 		return 0
 	}

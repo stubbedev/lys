@@ -20,8 +20,9 @@ var CutGLSL string
 
 // AlphaCut keeps a draw only where a texture's alpha is above Threshold:
 // the texture's Src region laid over Dst, in target pixels, through
-// Transform, as DrawTexture lays it. Outside Dst nothing is kept. A
-// texture sampling opaque has alpha 1 everywhere.
+// Transform, as DrawTexture lays Src as its whole content. Outside Dst
+// nothing is kept, and filtering reads no texel outside Src. A texture
+// sampling opaque has alpha 1 everywhere.
 type AlphaCut struct {
 	Src       FRect
 	Dst       image.Rectangle
@@ -47,9 +48,12 @@ func (c AlphaCut) Check(size image.Point) error {
 }
 
 // CutUniforms is an AlphaCut over one texture as CutGLSL reads it: the
-// texture coordinate's change per target pixel along x and y, then its
-// value at the target's origin, the threshold and 1 for an opaque texture.
-type CutUniforms [2][4]float32
+// texture coordinate's change per target pixel along x and y, its value
+// at the target's origin with the threshold and 1 for an opaque texture,
+// Dst, and the reach of Src in normalised texture coordinates.
+type CutUniforms struct {
+	axes, base, dst, reach [4]float32
+}
 
 // Uniforms packs c over a texture of size, opaque when it samples opaque.
 func (c AlphaCut) Uniforms(size image.Point, opaque bool) CutUniforms {
@@ -64,22 +68,26 @@ func (c AlphaCut) Uniforms(size image.Point, opaque bool) CutUniforms {
 		full = 1
 	}
 	return CutUniforms{
-		{ax[0], ax[1], ay[0], ay[1]},
-		{o[0] - float32(x0*ax[0]) - float32(y0*ay[0]), o[1] - float32(x0*ax[1]) - float32(y0*ay[1]), c.Threshold, full},
+		axes:  [4]float32{ax[0], ax[1], ay[0], ay[1]},
+		base:  [4]float32{o[0] - float32(x0*ax[0]) - float32(y0*ay[0]), o[1] - float32(x0*ax[1]) - float32(y0*ay[1]), c.Threshold, full},
+		dst:   [4]float32{x0, y0, float32(c.Dst.Max.X), float32(c.Dst.Max.Y)},
+		reach: c.Src.Source().reach(size),
 	}
 }
 
-// UV is the normalised texture coordinate under the target point (x, y),
-// and whether it lies on the texture.
+// UV is the normalised texture coordinate the cut samples under the
+// target point (x, y), within Src's reach, and whether the point lies in
+// Dst.
 func (u CutUniforms) UV(x, y float32) (s, t float32, on bool) {
-	s = u[1][0] + float32(x*u[0][0]) + float32(y*u[0][2])
-	t = u[1][1] + float32(x*u[0][1]) + float32(y*u[0][3])
-	return s, t, s >= 0 && t >= 0 && s <= 1 && t <= 1
+	s = u.base[0] + float32(x*u.axes[0]) + float32(y*u.axes[2])
+	t = u.base[1] + float32(x*u.axes[1]) + float32(y*u.axes[3])
+	s, t = min(max(s, u.reach[0]), u.reach[2]), min(max(t, u.reach[1]), u.reach[3])
+	return s, t, x >= u.dst[0] && y >= u.dst[1] && x < u.dst[2] && y < u.dst[3]
 }
 
 // Keeps reports whether a texel of alpha a keeps what is drawn over it.
 func (u CutUniforms) Keeps(a float32) bool {
-	return max(a, u[1][3]) > u[1][2]
+	return max(a, u.base[3]) > u.base[2]
 }
 
 // textureCorners are the normalised texture coordinates DrawTexture
@@ -272,7 +280,7 @@ func (d *Device) cutSet(t *Texture, c AlphaCut) (vk.DescriptorSet, error) {
 	i := cs.free[n-1]
 	cs.free = cs.free[:n-1]
 	u := c.Uniforms(image.Pt(t.w, t.h), t.pf.opaque)
-	copy(cs.buf.mapped[i*cutSlotBytes:], unsafe.Slice((*byte)(unsafe.Pointer(&u[0])), unsafe.Sizeof(u)))
+	copy(cs.buf.mapped[i*cutSlotBytes:], unsafe.Slice((*byte)(unsafe.Pointer(&u)), unsafe.Sizeof(u)))
 	ii := vk.DescriptorImageInfo{Sampler: d.comp.samplers[filterLinear], ImageView: t.view, ImageLayout: vk.ImageLayoutShaderReadOnlyOptimal}
 	w := vk.WriteDescriptorSet{SType: vk.StructureTypeWriteDescriptorSet, DstSet: cs.sets[i], DescriptorCount: 1, DescriptorType: vk.DescriptorTypeCombinedImageSampler, PImageInfo: &ii}
 	d.cmds.UpdateDescriptorSets(d.device, 1, &w, 0, nil)

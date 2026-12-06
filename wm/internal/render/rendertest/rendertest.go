@@ -1465,6 +1465,55 @@ func AlphaCutOverDMABUF(t *testing.T, g GPU, node string, target render.ReadTarg
 	cutRows(t, g, target, shape)
 }
 
+func RoomyCutTargetSize() image.Point { return image.Pt(20, 3) }
+
+func RoomyAlphaCuts(t *testing.T, r render.Renderer, target render.ReadTarget) {
+	t.Helper()
+	size := RoomyCutTargetSize()
+	shape := func(room image.Point, margin byte) render.Texture {
+		pix := make([]byte, room.X*room.Y*4)
+		for i := 3; i < len(pix); i += 4 {
+			pix[i] = margin
+		}
+		for x, a := range cutAlphas {
+			pix[x*4+3] = a
+		}
+		tex, err := r.NewTexture(render.ARGB8888, room, room.X*4, pix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { check(t, tex.Destroy) })
+		return tex
+	}
+	cut := func(tex render.Texture) []byte {
+		Paint(t, r, target, render.Region{{Max: size}}, func(p render.Pass) {
+			p.Clear(render.Color(0))
+			for y, c := range []struct {
+				tr        render.Transform
+				threshold float32
+			}{{render.Normal, 0.9}, {render.Rotate180, 0.9}, {render.Normal, 0.1}} {
+				p.SetCut(tex, render.AlphaCut{Src: render.FRect{W: 4, H: 1}, Dst: image.Rect(0, y, 16, y+1), Transform: lgpu.Transform(c.tr), Threshold: c.threshold})
+				p.FillRect(image.Rect(0, y, size.X, y+1), render.Color(0xffff0000), render.Mask{})
+			}
+		})
+		got := make([]byte, size.X*size.Y*4)
+		if err := target.Read(got, size.X*4); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	want := cut(shape(image.Pt(4, 1), 0))
+	for _, margin := range []byte{0, 0xff} {
+		got := cut(shape(image.Pt(8, 2), margin))
+		for i := 0; i < len(got); i += 4 {
+			if px, w := [4]byte(got[i:]), [4]byte(want[i:]); !near(px, w) {
+				x, y := i/4%size.X, i/4/size.X
+				t.Errorf("a cut over a roomy texture with margin alpha %#x: pixel (%d, %d) is %v, want %v as over the exact texture", margin, x, y, px, w)
+			}
+		}
+	}
+}
+
 func cutRows(t *testing.T, r render.Renderer, target render.ReadTarget, shape render.Texture) {
 	t.Helper()
 	green, err := r.NewTexture(render.ARGB8888, image.Pt(1, 1), 4, []byte{0, 0xff, 0, 0xff})
