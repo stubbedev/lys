@@ -436,6 +436,8 @@ func TestImageStaleAsyncResultDropped(t *testing.T) {
 	if fired != 0 {
 		t.Errorf("OnLoaded fired %d times for a stale load, want 0", fired)
 	}
+	paintImage(im, 6, 6, 1, 1)
+	settleAssets(t, inv)
 	data, dev := paintImage(im, 6, 6, 1, 1)
 	if got := px(data, dev, 0, 0); got != render.RGB(0xff, 0, 0) && got != render.RGB(0xff, 0xff, 0) && got != render.RGB(0, 0, 0xff) {
 		t.Errorf("pixel = %v, want the replacement image's quadrant colors", got)
@@ -530,6 +532,7 @@ func TestImageURLFetch(t *testing.T) {
 	if got := px(data, dev, 3, 3); got != render.RGB(0, 0xff, 0) {
 		t.Errorf("pixel = %v, want green from the fetched PNG", got)
 	}
+	settleAssets(t, inv)
 	if fired != 1 {
 		t.Errorf("OnLoaded fired %d times, want 1", fired)
 	}
@@ -633,7 +636,8 @@ func TestWidgetImagesStayTexturable(t *testing.T) {
 	} {
 		SizeWithin(tc.w, Size{W: tc.size, H: tc.size})
 		tc.w.Arrange(render.Rect{W: tc.size, H: tc.size})
-		imgs := drawnImages(tc.w, tc.size, tc.size)
+		c := captureImages(tc.w, tc.size, tc.size)
+		imgs := append(c.imgs, c.mapped...)
 		if len(imgs) == 0 {
 			t.Fatalf("%s: drew no image", tc.name)
 		}
@@ -805,5 +809,59 @@ func TestImagePasteMimesAreTheCallersOwn(t *testing.T) {
 	im.PasteMimes()[0] = "x-mutated"
 	if got := im.PasteMimes(); !slices.Equal(got, transfer.ImageMimes()) {
 		t.Errorf("PasteMimes = %v after a caller changed its copy, want %v", got, transfer.ImageMimes())
+	}
+}
+
+func TestAResampleMissDrawsAStandInAndResamplesOffTheLoop(t *testing.T) {
+	resetImageCache(t)
+	f := newFakeInvoker(t)
+	release := occupyAssetWorkers(t)
+	im := NewImage(quadImage())
+	const side = 9
+	SizeWithin(im, Size{W: side, H: side})
+	im.Arrange(render.Rect{W: side, H: side})
+	_, before := cacheStats()
+	var miss *imageCaptor
+	onTime(t, "a paint missing its raster", func() { miss = captureImages(im, side, side) })
+	if _, misses := cacheStats(); misses != before {
+		t.Errorf("a paint missing its raster resampled %d times on the loop", misses-before)
+	}
+	if len(miss.mapped) != 1 || len(miss.imgs) != 0 {
+		t.Fatalf("the miss drew %d stand-ins through a map and %d rasters, want one stand-in", len(miss.mapped), len(miss.imgs))
+	}
+	if _, ok := miss.mapped[0].(render.StillImage); !ok {
+		t.Errorf("the stand-in is a %T, which a GPU renderer cannot keep", miss.mapped[0])
+	}
+	CollectDamage(im)
+	release()
+	settleAssets(t, f)
+	if _, misses := cacheStats(); misses != before+1 {
+		t.Errorf("the settled resample ran %d times, want once", misses-before)
+	}
+	if _, owed := CollectDamage(im); !owed {
+		t.Error("the settled resample left the image undamaged")
+	}
+	settled := captureImages(im, side, side)
+	if len(settled.mapped) != 0 || len(settled.imgs) != 1 {
+		t.Fatalf("the settled paint drew %d stand-ins and %d rasters, want the raster", len(settled.mapped), len(settled.imgs))
+	}
+	got, ok := settled.imgs[0].(render.StillImage)
+	if !ok {
+		t.Fatalf("the settled paint drew a %T", settled.imgs[0])
+	}
+	want := render.Resample(quadImage(), image.Rect(0, 0, 4, 4), side, side)
+	if !bytes.Equal(got.Pix, want.Pix) {
+		t.Error("the settled raster is not the source resampled to the device size")
+	}
+}
+
+func TestAPastedImageDrawsItsOwnPixelsWhereAnotherWasScaled(t *testing.T) {
+	resetImageCache(t)
+	im := NewImage(quadImage())
+	paintImage(im, 8, 8, 1, 1)
+	im.PasteImage(solidPNG(t, 4, 4, color.NRGBA{B: 0xff, A: 0xff}), "image/png")
+	data, dev := paintImage(im, 8, 8, 1, 1)
+	if got := px(data, dev, 1, 1); got != render.RGB(0, 0, 0xff) {
+		t.Errorf("the pasted image paints %v where it is blue, the raster of the image it replaced", got)
 	}
 }

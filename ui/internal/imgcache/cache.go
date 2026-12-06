@@ -152,11 +152,8 @@ func (c *Cache) Source(key string, decode func() (image.Image, error)) (image.Im
 // has ended (render.Retire), so a caller draws it and keeps nothing.
 func (c *Cache) Raster(key RasterKey, fill func(dst *image.RGBA) error) (render.StillImage, error) {
 	c.mu.Lock()
-	if e, ok := c.items[key]; ok {
-		c.touchLocked(e)
-		c.hits++
+	if raster, ok := c.peekLocked(key); ok {
 		c.mu.Unlock()
-		raster, _ := e.img.(render.StillImage)
 		return raster, nil
 	}
 	c.misses++
@@ -176,6 +173,25 @@ func (c *Cache) Raster(key RasterKey, fill func(dst *image.RGBA) error) (render.
 	defer c.mu.Unlock()
 	c.storeLocked(&entry{key: key, img: img, bytes: pixelBytes(img.Rect), mem: mem})
 	return img, nil
+}
+
+// Peek returns the raster cached for key, resampling nothing: false
+// on a miss, which Raster fills.
+func (c *Cache) Peek(key RasterKey) (render.StillImage, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.peekLocked(key)
+}
+
+func (c *Cache) peekLocked(key RasterKey) (render.StillImage, bool) {
+	e, ok := c.items[key]
+	if !ok {
+		return render.StillImage{}, false
+	}
+	c.touchLocked(e)
+	c.hits++
+	raster, _ := e.img.(render.StillImage)
+	return raster, true
 }
 
 // SetForget sets what drops an evicted raster's GPU texture, nil for

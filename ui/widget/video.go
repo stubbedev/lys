@@ -462,15 +462,10 @@ func (p *videoView) Paint(cv *render.Canvas) {
 		return
 	}
 	if frame.Version == 0 && frame.ID != 0 {
-		raster, err := imgcache.Default().Raster(imgcache.RasterKey{Image: frame.ID, Src: srcRect, W: dw, H: dh}, func(dst *image.RGBA) error {
-			return render.ResampleTo(dst, frame.RGBA, srcRect)
-		})
-		if err != nil {
-			imageWarn(err)
+		if raster, ok := resampled(imgcache.RasterKey{Image: frame.ID, Src: srcRect, W: dw, H: dh}, frame.RGBA, srcRect, p); ok {
+			cv.DrawImageDevice(raster, dx, dy)
 			return
 		}
-		cv.DrawImageDevice(raster, dx, dy)
-		return
 	}
 	drawScaled(cv, frame, srcRect, render.Rect{X: dx, Y: dy, W: dw, H: dh})
 }

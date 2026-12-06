@@ -334,21 +334,14 @@ func (im *Image) Paint(cv *render.Canvas) {
 			return
 		}
 	}
-	if im.src.key == "" {
-		cv.DrawImageDevice(render.Resample(pic, srcRect, dw, dh), dx, dy)
+	dstDev := render.Rect{X: dx, Y: dy, W: dw, H: dh}
+	if _, versioned := pic.(render.VersionedImage); versioned {
+		drawScaled(cv, pic, srcRect, dstDev)
 		return
 	}
-	raster, err := imgcache.Default().Raster(imgcache.RasterKey{
-		Source: im.src.key,
-		Frame:  frame,
-		Src:    srcRect,
-		W:      dw,
-		H:      dh,
-	}, func(dst *image.RGBA) error {
-		return render.ResampleTo(dst, pic, srcRect)
-	})
-	if err != nil {
-		imageWarn(err)
+	raster, ok := resampled(imgcache.RasterKey{Source: im.src.key, Frame: frame, Src: srcRect, W: dw, H: dh}, pic, srcRect, im)
+	if !ok {
+		drawScaled(cv, pic, srcRect, dstDev)
 		return
 	}
 	if last, ok := im.drawn.(render.StillImage); !ok || last != raster {
@@ -444,6 +437,10 @@ func (im *Image) applyPaste(gen uint64, img image.Image, err error) {
 	if gen != im.gen {
 		return
 	}
+	if old := im.src.key; old != "" {
+		imgcache.Default().InvalidateSource(old)
+	}
+	im.src = imageSource{kind: imageRaster, img: img, key: memKey()}
 	im.img, im.loadErr, im.loaded, im.loading = img, err, true, false
 	im.restartPlayback()
 	if err == nil && im.OnPasteImage != nil {
@@ -660,6 +657,27 @@ func hashKey(data []byte) string {
 
 func memKey() string {
 	return "mem:" + strconv.FormatUint(memSourceSeq.Add(1), 10)
+}
+
+func resampled(key imgcache.RasterKey, pic image.Image, src image.Rectangle, owner interface{ Invalidate() }) (render.StillImage, bool) {
+	cache := imgcache.Default()
+	if raster, ok := cache.Peek(key); ok {
+		return raster, true
+	}
+	l := currentLoop()
+	var err error
+	loadAsset(key, l, func() {
+		_, err = cache.Raster(key, func(dst *image.RGBA) error { return render.ResampleTo(dst, pic, src) })
+	}, func() {
+		if err != nil {
+			imageWarn(err)
+			return
+		}
+		if l != nil {
+			owner.Invalidate()
+		}
+	})
+	return cache.Peek(key)
 }
 
 func drawScaled(cv *render.Canvas, img image.Image, src image.Rectangle, dst render.Rect) {

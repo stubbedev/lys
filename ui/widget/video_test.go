@@ -226,3 +226,27 @@ func TestHiddenControlsDoNotFollowAPlayingStream(t *testing.T) {
 		t.Errorf("shown controls read %q, want the position", got)
 	}
 }
+
+func TestAScaledStillFrameResamplesOffTheLoop(t *testing.T) {
+	resetImageCache(t)
+	s := testStream(t, 1)
+	pumpUntil(t, func() bool { return s.Frame().RGBA != nil })
+	f := newFakeInvoker(t)
+	release := occupyAssetWorkers(t)
+	v := NewVideo(testFace(t), 13, s)
+	const w, h = 80, 40
+	SizeWithin(v, Size{W: w, H: h})
+	v.view.Arrange(render.Rect{W: w, H: h})
+	_, before := cacheStats()
+	var miss *imageCaptor
+	onTime(t, "a paint missing its raster", func() { miss = captureImages(v.view, w, h) })
+	if _, misses := cacheStats(); misses != before || len(miss.mapped) != 1 || len(miss.imgs) != 0 {
+		t.Fatalf("the miss resampled %d times and drew %d stand-ins and %d rasters, want 0, 1 and 0", misses-before, len(miss.mapped), len(miss.imgs))
+	}
+	release()
+	settleAssets(t, f)
+	settled := captureImages(v.view, w, h)
+	if _, misses := cacheStats(); misses != before+1 || len(settled.mapped) != 0 || len(settled.imgs) != 1 {
+		t.Errorf("settled: resampled %d times and drew %d stand-ins and %d rasters, want 1, 0 and 1", misses-before, len(settled.mapped), len(settled.imgs))
+	}
+}
