@@ -405,7 +405,15 @@ func pixelColor(img image.Image, rgba *image.RGBA, x, y int) Color {
 	if rgba != nil {
 		return rgbaColor(rgba, x, y)
 	}
-	r, g, b, a := img.At(x, y).RGBA()
+	var r, g, b, a uint32
+	switch v := img.(type) {
+	case *image.YCbCr:
+		r, g, b, a = v.YCbCrAt(x, y).RGBA()
+	case *image.NRGBA:
+		r, g, b, a = v.NRGBAAt(x, y).RGBA()
+	default:
+		r, g, b, a = img.At(x, y).RGBA()
+	}
 	return Color(a>>8<<24 | r>>8<<16 | g>>8<<8 | b>>8)
 }
 

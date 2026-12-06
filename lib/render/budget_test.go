@@ -129,3 +129,21 @@ func TestDrawImageRectSamplesTheSamePixelsThroughTheFastPath(t *testing.T) {
 		}
 	}
 }
+
+// TestAllocBudgetDrawImageMappedDecoded pins the mapped draw of the
+// pictures a decoder hands over, YCbCr and NRGBA: reading a
+// texel allocates no color, so a scaled picture's paint costs a few
+// allocations, not one per texel it samples.
+func TestAllocBudgetDrawImageMappedDecoded(t *testing.T) {
+	const budget = 4
+	cv, _ := newTestCanvas(64, 64)
+	r := image.Rect(0, 0, 200, 200)
+	for _, img := range []image.Image{image.NewYCbCr(r, image.YCbCrSubsampleRatio420), image.NewNRGBA(r)} {
+		m := Scale(0.3, 0.3)
+		cv.DrawImageMapped(img, Rect{W: 200, H: 200}, m)
+		allocs := testing.AllocsPerRun(20, func() { cv.DrawImageMapped(img, Rect{W: 200, H: 200}, m) })
+		if allocs > budget {
+			t.Errorf("DrawImageMapped of a %T allocates %v allocs/op, budget %d", img, allocs, budget)
+		}
+	}
+}
