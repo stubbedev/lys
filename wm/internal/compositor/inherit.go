@@ -22,7 +22,13 @@ import (
 type inheritedFade struct {
 	frame *gpu.Buffer
 	tex   render.Texture
+	curve anim.Curve
 	alpha anim.Tween[float64]
+}
+
+func (f *inheritedFade) start(now time.Duration) {
+	f.alpha.Jump(1)
+	f.alpha.Set(0, now, f.curve)
 }
 
 const DefaultInheritTimeout = 30 * time.Second
@@ -36,6 +42,13 @@ type inheritHold struct {
 func showsInherited(o *output.Output) bool {
 	in, ok := o.Backend().(backend.Inheriting)
 	return ok && in.Inherited()
+}
+
+func (c *Compositor) holeRule(o *output.Output) holeRule {
+	if showsInherited(o) || c.adopting != nil && !c.adopting.shown[o] {
+		return everySkip
+	}
+	return hidingSkips
 }
 
 func (c *Compositor) keepInherited(o *output.Output) error {
@@ -124,8 +137,8 @@ func (c *Compositor) fadeFromInherited(o *output.Output, now time.Duration) {
 		c.report(errors.Join(fmt.Errorf("compositor: read the frame %s inherited: %w; lys-wm cuts from it instead of fading", o.Backend().Name(), err), frame.Close()))
 		return
 	}
-	f := &inheritedFade{frame: frame, tex: tex, alpha: anim.NewTween(1.0, anim.Lerp)}
-	f.alpha.Set(0, now, curve)
+	f := &inheritedFade{frame: frame, tex: tex, curve: curve, alpha: anim.NewTween(1.0, anim.Lerp)}
+	f.start(now)
 	c.inheritFades[o] = f
 }
 
@@ -185,6 +198,9 @@ func (c *Compositor) drawInheritedFade(pass *frame, o *output.Output, bounds ima
 	f := c.inheritFades[o]
 	if f == nil {
 		return
+	}
+	if showsInherited(o) {
+		f.start(c.frameTime)
 	}
 	alpha := min(max(f.alpha.At(c.frameTime), 0), 1)
 	if alpha <= 0 {

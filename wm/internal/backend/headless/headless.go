@@ -76,7 +76,11 @@ func timingOf(l *loop.Loop) frameTiming {
 }
 
 func New(l *loop.Loop, report func(error)) *Backend {
-	b := &Backend{loop: l, renderer: soft.New(), swapchain: 1, fenceTime: kdrm.SyncFileSignalTime, report: report}
+	return NewWith(l, soft.New(), report)
+}
+
+func NewWith(l *loop.Loop, r render.Renderer, report func(error)) *Backend {
+	b := &Backend{loop: l, renderer: r, swapchain: 1, fenceTime: kdrm.SyncFileSignalTime, report: report}
 	b.keyboard = &Keyboard{device: device{b, "headless-keyboard", backend.Keyboard}}
 	b.pointer = &Pointer{device: device{b, "headless-pointer", backend.Pointer}}
 	b.touch = &Touch{device{b, "headless-touch", backend.Touch}}
@@ -89,8 +93,8 @@ func NewVulkan(l *loop.Loop, report func(error)) (*Backend, error) {
 	if err != nil {
 		return nil, fmt.Errorf("headless: %w", err)
 	}
-	b := New(l, report)
-	b.renderer, b.closeGPU = r, r.Close
+	b := NewWith(l, r, report)
+	b.closeGPU = r.Close
 	return b, nil
 }
 

@@ -74,7 +74,7 @@ func (c *Compositor) present(o *output.Output, sc *scene, repaint render.Region)
 }
 
 func (c *Compositor) presentComplete(o *output.Output, repaint render.Region) (bool, error) {
-	if c.holes.found {
+	if c.holes.withholds() {
 		o.Backend().AbortFrame()
 		c.frames.Drop(o.Backend().Name())
 		return false, nil

@@ -173,15 +173,16 @@ func StartInheritedVulkan(t *testing.T, configure func(*compositor.Config), mode
 	t.Helper()
 	vulkanTurn.hold(t)
 	testenv.Vulkan(t)
-	open := func(l *loop.Loop, report func(error)) (*headless.Backend, error) {
-		b, err := vulkanBackend(l, report)
-		if err != nil {
-			return nil, err
-		}
-		b.InheritFrames()
-		return b, nil
+	return start(t, setup{open: inheritedVulkanBackend, configure: configure, traced: true}, modes...)
+}
+
+func inheritedVulkanBackend(l *loop.Loop, report func(error)) (*headless.Backend, error) {
+	b, err := vulkanBackend(l, report)
+	if err != nil {
+		return nil, err
 	}
-	return start(t, setup{open: open, configure: configure, traced: true}, modes...)
+	b.InheritFrames()
+	return b, nil
 }
 
 func StartVulkanWithCursorPlanes(t *testing.T, size image.Point, configure func(*compositor.Config), modes ...backend.Mode) *Harness {

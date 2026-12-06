@@ -44,7 +44,7 @@ func TestKioskBecomesTheCompositorWithTheGreeterAsItsOneProgram(t *testing.T) {
 	runtimeDir := t.TempDir()
 	seen := filepath.Join(dir, "seen")
 	compositor := filepath.Join(dir, "lys-wm")
-	if err := os.WriteFile(compositor, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" \"GREETD_SOCK=$GREETD_SOCK\" > "+seen+"\n"), 0o755); err != nil {
+	if err := os.WriteFile(compositor, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" \"GREETD_SOCK=$GREETD_SOCK\" \"XDG_CACHE_HOME=$XDG_CACHE_HOME\" > "+seen+"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	cmd, stderr := kioskCommand(t, runtimeDir, compositor, greetArgs...)
@@ -56,7 +56,7 @@ func TestKioskBecomesTheCompositorWithTheGreeterAsItsOneProgram(t *testing.T) {
 		t.Fatalf("the compositor did not run: %v, stderr %q", err, stderr.String())
 	}
 	config := filepath.Join(runtimeDir, "kiosk.yaml")
-	if want := "--config\n" + config + "\nGREETD_SOCK=/run/greetd-test.sock\n"; string(said) != want {
+	if want := "--config\n" + config + "\nGREETD_SOCK=/run/greetd-test.sock\nXDG_CACHE_HOME=" + filepath.Join(dir, "cache") + "\n"; string(said) != want {
 		t.Errorf("the compositor was started with\n%s\nwant\n%s", said, want)
 	}
 	data, err := os.ReadFile(config)

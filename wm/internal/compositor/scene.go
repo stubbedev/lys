@@ -186,7 +186,7 @@ func (c *Compositor) render(o *output.Output) error {
 		return err
 	}
 	c.frameTime = c.aimed(o, c.clock())
-	c.holes = holeWatch{r: c.renderer}
+	c.holes = watchHoles(c.renderer, c.holeRule(o))
 	c.prepareSwitch(o)
 	if err := c.settleOverview(c.frameTime); err != nil {
 		return err

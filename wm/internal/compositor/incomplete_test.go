@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/render"
+	"github.com/stubbedev/lys/wm/internal/render/soft"
 	"github.com/stubbedev/lys/wm/internal/surface"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 )
@@ -35,34 +36,27 @@ func (r *offThreadRenderer) BuildOffThread() error {
 	return nil
 }
 
-type offThreadBackend struct {
-	*headless.Backend
-	r *offThreadRenderer
-}
-
-func (b offThreadBackend) Renderer() render.Renderer { return b.r }
-
 func TestAFrameWithAnIncompletePassIsRedrawnWhole(t *testing.T) {
-	var b offThreadBackend
 	size := image.Pt(320, 240)
+	ot := &offThreadRenderer{Renderer: soft.New()}
+	var b *headless.Backend
 	r := setupWith(t, func(l *loop.Loop, _ *spyRenderer) backend.Backend {
-		hb := headless.New(l, testenv.Report(t))
-		if _, err := hb.AddOutput(backend.Mode{Size: size, RefreshMHz: 60000}); err != nil {
+		b = headless.NewWith(l, ot, testenv.Report(t))
+		if _, err := b.AddOutput(backend.Mode{Size: size, RefreshMHz: 60000}); err != nil {
 			t.Fatal(err)
 		}
-		b = offThreadBackend{Backend: hb, r: &offThreadRenderer{Renderer: hb.Renderer()}}
 		return b
 	}, func(*Config) {})
 	o := b.Outputs()[0]
 	r.on(func() {
-		if b.r.offThread != 0 {
-			t.Errorf("a compositor nobody raised asked its renderer to build off the thread %d times", b.r.offThread)
+		if ot.offThread != 0 {
+			t.Errorf("a compositor nobody raised asked its renderer to build off the thread %d times", ot.offThread)
 		}
 		if err := r.comp.BuildOffThread(); err != nil {
 			t.Fatal(err)
 		}
-		if b.r.offThread != 1 {
-			t.Errorf("BuildOffThread asked the renderer %d times, want once", b.r.offThread)
+		if ot.offThread != 1 {
+			t.Errorf("BuildOffThread asked the renderer %d times, want once", ot.offThread)
 		}
 	})
 	r.until("the first frames to settle", func() bool { return o.Frames() > 0 && !o.FrameOwed() })
@@ -72,7 +66,7 @@ func TestAFrameWithAnIncompletePassIsRedrawnWhole(t *testing.T) {
 		r.on(func() {
 			frames = o.Frames()
 			if incomplete {
-				b.r.incomplete++
+				ot.incomplete++
 			}
 			if err := o.ScheduleFrame(); err != nil {
 				t.Fatal(err)
@@ -96,21 +90,21 @@ func TestAFrameWithAnIncompletePassIsRedrawnWhole(t *testing.T) {
 }
 
 func TestAFrameWhoseCoveringDrawIsSkippedIsNeverPresented(t *testing.T) {
-	var b offThreadBackend
 	size := image.Pt(320, 240)
+	ot := &offThreadRenderer{Renderer: soft.New()}
+	var b *headless.Backend
 	r := setupWith(t, func(l *loop.Loop, _ *spyRenderer) backend.Backend {
-		hb := headless.New(l, testenv.Report(t))
-		if _, err := hb.AddOutput(backend.Mode{Size: size, RefreshMHz: 60000}); err != nil {
+		b = headless.NewWith(l, ot, testenv.Report(t))
+		if _, err := b.AddOutput(backend.Mode{Size: size, RefreshMHz: 60000}); err != nil {
 			t.Fatal(err)
 		}
-		b = offThreadBackend{Backend: hb, r: &offThreadRenderer{Renderer: hb.Renderer()}}
 		return b
 	}, func(*Config) {})
 	o := b.Outputs()[0]
 	r.until("the first frames to settle", func() bool { return o.Frames() > 0 && !o.FrameOwed() })
 	var presents, frames uint64
 	r.on(func() {
-		presents, frames, b.r.skipping = o.Presents(), o.Frames(), true
+		presents, frames, ot.skipping = o.Presents(), o.Frames(), true
 		if err := o.ScheduleFrame(); err != nil {
 			t.Fatal(err)
 		}
@@ -120,7 +114,7 @@ func TestAFrameWhoseCoveringDrawIsSkippedIsNeverPresented(t *testing.T) {
 		if n := o.Presents() - presents; n != 0 {
 			t.Errorf("%d frames whose covering draws were skipped were presented, want none", n)
 		}
-		b.r.skipping = false
+		ot.skipping = false
 	})
 	r.until("a complete frame to be presented", func() bool { return o.Presents() > presents && !o.FrameOwed() })
 	if d := o.LastDamage(); len(d) != 1 || d[0] != (image.Rectangle{Max: size}) {

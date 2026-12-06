@@ -185,6 +185,10 @@ func kioskMode(args []string) int {
 		fmt.Fprintln(os.Stderr, "lys-login kiosk:", err)
 		return 1
 	}
+	if err := greeter.ApplyCacheDir(greet.StatePath); err != nil {
+		fmt.Fprintln(os.Stderr, "lys-login kiosk:", err)
+		return 1
+	}
 	if err := kiosk.AwaitDevices(xdg.OS, uaccess.SystemRoots); err != nil {
 		fmt.Fprintln(os.Stderr, "lys-login kiosk:", err)
 		return 1

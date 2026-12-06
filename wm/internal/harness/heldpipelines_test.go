@@ -5,10 +5,15 @@ import (
 	"image"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/stubbedev/lys/lib/udmabuf"
+
+	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
+	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/render/soft"
 	"github.com/stubbedev/lys/wm/internal/render/vulkan"
 	"github.com/stubbedev/lys/wm/internal/testclient"
@@ -81,12 +86,12 @@ func saturated(p [3]byte) bool {
 	return p != [3]byte{} && !slices.ContainsFunc(p[:], func(c byte) bool { return c != 0 && c != 0xff })
 }
 
-func startVulkanBuildingOffThread(t *testing.T, configure func(*compositor.Config), modes ...backend.Mode) (*Harness, func()) {
+func startVulkanBuildingOffThread(t *testing.T, open func(*loop.Loop, func(error)) (*headless.Backend, error), configure func(*compositor.Config), modes ...backend.Mode) (*Harness, func()) {
 	t.Helper()
 	vulkanTurn.hold(t)
 	testenv.Vulkan(t)
 	var release func()
-	h := start(t, setup{open: vulkanBackend, configure: configure, traced: true, beforeRun: func(b *headless.Backend, c *compositor.Compositor) error {
+	h := start(t, setup{open: open, configure: configure, traced: true, beforeRun: func(b *headless.Backend, c *compositor.Compositor) error {
 		r, ok := b.Renderer().(*vulkan.Renderer)
 		if !ok {
 			return fmt.Errorf("the harness renderer is a %T, not Vulkan", b.Renderer())
@@ -105,7 +110,7 @@ func TestFramesDrawnBeforeTheStartupPipelinesAreBuiltShowOnlyDrawnContent(t *tes
 	if raceEnabled {
 		t.Skip("the pipelines a worker builds are the Vulkan renderer's")
 	}
-	h, release := startVulkanBuildingOffThread(t, func(*compositor.Config) {}, small)
+	h, release := startVulkanBuildingOffThread(t, vulkanBackend, func(*compositor.Config) {}, small)
 	h.Eventually(fmt.Sprintf("%d passes to skip a draw whose pipeline is held", heldPasses), func(b *headless.Backend, _ *compositor.Compositor) bool {
 		return b.Renderer().Counts().Incomplete >= heldPasses
 	})
@@ -122,5 +127,52 @@ func TestFramesDrawnBeforeTheStartupPipelinesAreBuiltShowOnlyDrawnContent(t *tes
 		if box, n := notColor(f.Image, image.Rectangle{Max: small.Size}, background, []image.Rectangle{cursor}); n > 0 {
 			t.Errorf("frame %d of %d shown while the startup pipelines were held has %d pixels in %v the compositor never drew", i+1, len(held), n, box)
 		}
+	}
+}
+
+func TestAnInheritedFrameStaysWhileTheStartupPipelinesOfTheClientCoveringItAreHeld(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the pipelines a worker builds are the Vulkan renderer's")
+	}
+	probe, err := udmabuf.New(4096)
+	if err != nil {
+		t.Skipf("the headless backend makes the inherited frame a udmabuf: %v", err)
+	}
+	if err := probe.Close(); err != nil {
+		t.Fatal(err)
+	}
+	d := time.Hour
+	off, on := false, true
+	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.FadeIn: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	h, release := startVulkanBuildingOffThread(t, inheritedVulkanBackend, func(cfg *compositor.Config) { cfg.Animations = table }, small)
+	c := testclient.Connect(t, h.Socket())
+	w := c.Window("greeter", quadrants)
+	c.DispatchUntil("the window to map", w.Mapped)
+	var incomplete uint64
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		incomplete = b.Renderer().Counts().Incomplete
+		return nil
+	})
+	h.Eventually(fmt.Sprintf("%d passes over the covering client to skip a draw whose pipeline is held", heldPasses), func(b *headless.Backend, _ *compositor.Compositor) bool {
+		_ = b.Outputs()[0].ScheduleFrame()
+		return b.Renderer().Counts().Incomplete >= incomplete+heldPasses
+	})
+	if presents, inherited := takeover(h); presents != 0 || !inherited {
+		t.Fatalf("lys-wm presented %d frames over the inherited one while the pipelines drawing its client were held (still inherited: %v)", presents, inherited)
+	}
+	release()
+	h.Eventually("the frame that replaces the inherited one", func(b *headless.Backend, _ *compositor.Compositor) bool {
+		return b.Outputs()[0].Takeover() != nil
+	})
+	var first [3]byte
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		first = pixel(b.Outputs()[0].Takeover(), 1, 1)
+		return nil
+	})
+	if inherited := [3]byte{headless.InheritedColor.R, headless.InheritedColor.G, headless.InheritedColor.B}; !near(first, inherited) {
+		t.Fatalf("the first frame over the inherited one shows %v at (1, 1), not the inherited %v its fade starts from", first, inherited)
 	}
 }
