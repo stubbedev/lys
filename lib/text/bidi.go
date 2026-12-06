@@ -8,8 +8,8 @@
 //
 // Positions stay rune indexes. BidiRuns returns the runs in visual
 // left-to-right order while the spans it carries stay logical, and
-// VisualOrder flattens the runs into the caret boundary sequence arrow
-// keys step through. The resolver runs the full algorithm (explicit
+// VisualStep walks the runs' caret boundaries in the order arrow keys
+// step through. The resolver runs the full algorithm (explicit
 // formatting characters and bracket pairs included), and the reorder
 // here is exact for natural text — parity runs are then level runs —
 // and approximate where explicit embeddings nest same-parity levels,
@@ -370,105 +370,184 @@ func (c *bidiLRU) put(key bidiKey, val resolution, cost int) {
 	}
 }
 
-// VisualOrder returns the caret boundaries of rs in visual left-to-right
-// order under runs — the sequence the arrow keys step through. Elements
-// are cluster-snapped rune indexes in [0, len(rs)], each appearing once,
-// leftmost first; the logical order of the text never changes. Editing
-// stays logical: callers move within this sequence and keep the rune
-// indexes it hands back.
-func VisualOrder(rs []rune, runs []Run) []int {
-	starts := ClusterStarts(rs)
-	order := make([]int, 0, len(starts))
-	emitted := make([]bool, len(starts))
-	emit := func(k int) {
-		if !emitted[k] {
-			emitted[k] = true
-			order = append(order, starts[k])
-		}
-	}
-	for _, r := range runs {
-		if r.End <= r.Start {
-			continue
-		}
-		// Runs never split a grapheme cluster, but the clip keeps the
-		// mapping total if a run boundary ever lands mid-cluster.
-		k0 := clusterIndex(starts, r.Start)
-		k1 := clusterIndex(starts, r.End-1)
-		if r.RTL {
-			for k := k1 + 1; k >= k0; k-- {
-				emit(k)
-			}
-			continue
-		}
-		for k := k0; k <= k1+1; k++ {
-			emit(k)
-		}
-	}
-	for k := range starts {
-		emit(k)
-	}
-	return order
+// VisualStep returns the boundary one visual step from at along rs:
+// visual left for negative delta, visual right for positive, through
+// the caret boundaries in the order runs, rs's BidiRuns, lay them out.
+// at snaps to its cluster first, so a caret parked mid-cluster joins
+// the sequence; the ends come back as that snapped boundary, so a
+// caret at an edge stays put. It segments only the clusters it steps
+// across, never the whole of rs.
+func VisualStep(rs []rune, runs []Run, at, delta int) int {
+	w := visualWalk{clusters{rs: rs}, runs}
+	return w.step(at, delta)
 }
 
-// VisualStep returns the boundary one visual step from at: visual left
-// for negative delta, visual right for positive, over the visual
-// boundary order. at snaps to its cluster first, so a caret parked
-// mid-cluster joins the sequence; the ends come back unchanged, so a
-// caret at an edge stays put.
-func VisualStep(rs []rune, order []int, at, delta int) int {
-	i := orderAt(rs, order, at)
-	if i < 0 {
-		return at
-	}
-	step := max(min(delta, 1), -1)
-	j := i + step
-	if j < 0 || j >= len(order) {
-		return order[i] // off the sequence: stay at the snapped boundary
-	}
-	return order[j]
-}
-
-// VisualWordStep returns the boundary one visual word away from at:
-// over the shared word segmentation (words.go) walked in visual order,
-// so ctrl+arrows land on the word edge the eye sees — word ends moving
+// VisualWordStep returns the boundary one visual word away from at
+// along rs: over the shared word segmentation (words.go) walked in the
+// visual order runs, rs's BidiRuns, lay the boundaries out, so
+// ctrl+arrows land on the word edge the eye sees — word ends moving
 // visually right, word starts moving visually left, gaps skipped
 // whole, exactly the edges WordEnd and WordStart land on in logical
-// order. Word classes come from rs; order carries the visual sequence.
-// Like VisualStep the ends come back unchanged.
-func VisualWordStep(rs []rune, order []int, at, delta int) int {
-	i := orderAt(rs, order, at)
-	if i < 0 {
-		return at
-	}
-	starts := ClusterStarts(rs)
-	word := func(b int) bool { return IsWordRune(rs[starts[clusterIndex(starts, b)]]) }
-	// A word ends at b when the cluster before it is a word and the
-	// one at it is not (or b is the slice end); starts mirrors it.
-	isEnd := func(b int) bool {
-		return b > 0 && word(b-1) && (b == len(rs) || !word(b))
-	}
-	isStart := func(b int) bool {
-		return b < len(rs) && word(b) && (b == 0 || !word(b-1))
-	}
-	step := max(min(delta, 1), -1)
-	for j := i + step; j >= 0 && j < len(order); j += step {
-		if b := order[j]; step > 0 && isEnd(b) || step < 0 && isStart(b) {
-			return b
-		}
-	}
-	return order[i] // no word edge in that direction: the snapped boundary
+// order. Like VisualStep the ends come back as the snapped boundary.
+func VisualWordStep(rs []rune, runs []Run, at, delta int) int {
+	w := visualWalk{clusters{rs: rs}, runs}
+	return w.wordStep(at, delta)
 }
 
-// orderAt returns the position of at's cluster in the visual order, -1
-// when the order cannot place it.
-func orderAt(rs []rune, order []int, at int) int {
-	if len(order) == 0 {
+// visualWalk steps through the caret boundaries of rs in visual order:
+// run by run in the visual order of runs, each run's cluster
+// boundaries ascending when it lays out left to right and descending
+// when right to left, a boundary two runs share belonging to the
+// visually first. A position is a run index and a boundary.
+type visualWalk struct {
+	clusters
+	runs []Run
+}
+
+// step is VisualStep over the walk.
+func (w *visualWalk) step(at, delta int) int {
+	v, b, ok := w.place(at)
+	if !ok {
+		return b
+	}
+	if _, c, ok := w.move(v, b, sign(delta)); ok {
+		return c
+	}
+	return b
+}
+
+// wordStep is VisualWordStep over the walk.
+func (w *visualWalk) wordStep(at, delta int) int {
+	v, b, ok := w.place(at)
+	if !ok {
+		return b
+	}
+	step := sign(delta)
+	for u, c := v, b; ; {
+		u, c, ok = w.move(u, c, step)
+		if !ok {
+			return b
+		}
+		if step > 0 && w.endsWord(c) || step < 0 && w.startsWord(c) {
+			return c
+		}
+	}
+}
+
+// sign is delta's direction, -1 or 1, a zero delta stepping right.
+func sign(delta int) int {
+	if delta < 0 {
 		return -1
 	}
-	b := SnapCluster(rs, min(max(at, 0), len(rs)))
-	for i, o := range order {
-		if o == b {
-			return i
+	return 1
+}
+
+// endsWord reports whether a word ends at boundary b: the cluster
+// before it is a word cluster and the one at it is not, or b is the end.
+func (w *visualWalk) endsWord(b int) bool {
+	return b > 0 && IsWordRune(w.rs[w.prev(b)]) && (b == len(w.rs) || !IsWordRune(w.rs[b]))
+}
+
+// startsWord reports whether a word starts at boundary b, endsWord's
+// mirror.
+func (w *visualWalk) startsWord(b int) bool {
+	return b < len(w.rs) && IsWordRune(w.rs[b]) && (b == 0 || !IsWordRune(w.rs[w.prev(b)]))
+}
+
+// place snaps at to its cluster and finds the run it belongs to; the
+// one boundary of an empty rs, or one no run holds, has no place to
+// step from.
+func (w *visualWalk) place(at int) (v, b int, ok bool) {
+	b = w.snap(at)
+	v = w.owner(b)
+	return v, b, v >= 0
+}
+
+// move returns the position one step from boundary b of run v in the
+// visual direction step, skipping boundaries a visually earlier run
+// holds; ok is false past either end.
+func (w *visualWalk) move(v, b, step int) (int, int, bool) {
+	for {
+		c, ok := w.within(v, b, step)
+		if !ok {
+			if v = w.nextRun(v, step); v < 0 {
+				return 0, 0, false
+			}
+			c = w.entry(v, step)
+		}
+		if w.owner(c) == v {
+			return v, c, true
+		}
+		b = c
+	}
+}
+
+// nextRun returns the next non-empty run from v in the direction step,
+// -1 past the end.
+func (w *visualWalk) nextRun(v, step int) int {
+	for v += step; v >= 0 && v < len(w.runs); v += step {
+		if w.runs[v].End > w.runs[v].Start {
+			return v
+		}
+	}
+	return -1
+}
+
+// bounds returns the first and last boundary of run v: the start of the
+// cluster its first rune sits in and the end of the one its last rune
+// sits in, so a run edge inside a cluster still yields whole clusters.
+func (w *visualWalk) bounds(v int) (lo, hi int) {
+	r := w.runs[v]
+	return w.snap(r.Start), w.next(r.End - 1)
+}
+
+// entry returns the boundary run v is entered at moving in the visual
+// direction step: its visually leftmost boundary moving right, its
+// rightmost moving left.
+func (w *visualWalk) entry(v, step int) int {
+	lo, hi := w.bounds(v)
+	if step > 0 != w.runs[v].RTL {
+		return lo
+	}
+	return hi
+}
+
+// within returns the boundary of run v one visual step from b in the
+// direction step, false when b is the run's last that way.
+func (w *visualWalk) within(v, b, step int) (int, bool) {
+	lo, hi := w.bounds(v)
+	if step > 0 != w.runs[v].RTL {
+		return w.next(b), b < hi
+	}
+	return w.prev(b), b > lo
+}
+
+// owner returns the visually first run whose boundaries hold boundary
+// b, -1 when none does. Boundary b belongs to run r when it lies in
+// [r.Start, r.End], or when it starts the cluster r.Start sits inside,
+// or ends the one r.End-1 sits inside; the neighbouring clusters of b
+// are segmented only when a run edge asks.
+func (w *visualWalk) owner(b int) int {
+	after, before := -1, -1
+	for v, r := range w.runs {
+		switch {
+		case r.End <= r.Start:
+		case b >= r.Start && b <= r.End:
+			return v
+		case b < r.Start:
+			if after < 0 {
+				after = w.next(b)
+			}
+			if after > r.Start {
+				return v
+			}
+		default:
+			if before < 0 {
+				before = w.prev(b)
+			}
+			if before < r.End {
+				return v
+			}
 		}
 	}
 	return -1

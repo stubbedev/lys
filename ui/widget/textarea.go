@@ -65,12 +65,14 @@ type TextArea struct {
 	readOnly bool
 
 	// perLine holds each logical line's layout, measured under
-	// metricsKey, and its pan, line for line: an edit drops only the
-	// lines it touched, and the rest move with their lines.
-	// lineLayouts counts the line widths and wraps computed.
-	perLine     []areaLine
-	metricsKey  metricsKey
-	lineLayouts int
+	// metricsKey, its directional runs and its pan, line for line: an
+	// edit drops only the lines it touched, and the rest move with their
+	// lines. lineLayouts counts the line widths and wraps computed,
+	// bidiResolves the lines' directional runs.
+	perLine      []areaLine
+	metricsKey   metricsKey
+	lineLayouts  int
+	bidiResolves int
 	// rowPaints counts the rows painted.
 	rowPaints int
 
@@ -118,21 +120,30 @@ type visualRow struct {
 }
 
 // areaLine is one logical line's state beside its runes: its layout,
-// its highlight, and its horizontal pan for a line wider than the viewport (only
+// its highlight, its directional runs under the area's direction, which
+// arrow and word motion step through, and its horizontal pan for a line wider than the viewport (only
 // possible with wrap off), the display x of the line's first on-show
 // pixel. The pan is view state — never an undo entry; wrap-on rows fit
 // the width and read it as zero.
 type areaLine struct {
 	metrics lineMetrics
 	hl      hlLine
+	bidi    lineBidi
 	pan     int
 }
 
-// edited drops what an edit of the line's runes invalidates: its layout
-// and its highlight, keeping its pan.
+// edited drops what an edit of the line's runes invalidates: its
+// layout, its highlight and its directional runs, keeping its pan.
 func (l *areaLine) edited() {
 	l.metrics.stale()
 	l.hl = hlLine{}
+	l.bidi = lineBidi{}
+}
+
+// lineBidi is one logical line's directional runs, once resolved.
+type lineBidi struct {
+	runs     []text.Run
+	resolved bool
 }
 
 // lineMetrics is one logical line's layout as on show: its width on
@@ -183,6 +194,9 @@ func (t *TextArea) SetDirection(d Direction) {
 		return
 	}
 	t.dir = d
+	for i := range t.perLine {
+		t.perLine[i].bidi = lineBidi{}
+	}
 	t.hasPref = false
 	t.panToCaret()
 	t.InvalidateLayout()
@@ -610,22 +624,32 @@ func (t *TextArea) reflow(from, to int, was layoutSig) {
 // TextLen returns the number of logical lines, for tests and callers.
 func (t *TextArea) TextLen() int { return len(t.lines) }
 
-// visualStep moves column at one visual step along line — left for
+// visualStep moves column at one visual step along line l — left for
 // negative delta, right for positive — the mapping the arrow keys move
-// by over mixed-direction lines, through the shared resolution
-// (internal/text). The column it lands on stays a logical index,
-// snapped to a grapheme cluster.
-func (t *TextArea) visualStep(line []rune, at, delta int) int {
-	order := text.VisualOrder(line, text.BidiRuns(string(line), t.dir))
-	return text.VisualStep(line, order, at, delta)
+// by over mixed-direction lines, through the line's directional runs.
+// The column it lands on stays a logical index, snapped to a grapheme
+// cluster.
+func (t *TextArea) visualStep(l, at, delta int) int {
+	return text.VisualStep(t.lines[l], t.lineRuns(l), at, delta)
 }
 
 // visualWordStep returns the column one visual word away from at along
-// line: the shared word segmentation walked in visual order, so
+// line l: the shared word segmentation walked in visual order, so
 // ctrl+arrows land on the word edge the eye sees.
-func (t *TextArea) visualWordStep(line []rune, at, delta int) int {
-	order := text.VisualOrder(line, text.BidiRuns(string(line), t.dir))
-	return text.VisualWordStep(line, order, at, delta)
+func (t *TextArea) visualWordStep(l, at, delta int) int {
+	return text.VisualWordStep(t.lines[l], t.lineRuns(l), at, delta)
+}
+
+// lineRuns returns line l's directional runs under the area's
+// direction (internal/text), resolving them on the line's first step
+// after an edit or a direction change.
+func (t *TextArea) lineRuns(l int) []text.Run {
+	b := &t.perLine[l].bidi
+	if !b.resolved {
+		t.bidiResolves++
+		b.runs, b.resolved = text.BidiRuns(string(t.lines[l]), t.dir), true
+	}
+	return b.runs
 }
 
 // ensureRows rebuilds the visual row cache for the given available
@@ -853,14 +877,14 @@ func (t *TextArea) move(delta pos, extend bool) {
 	}
 	c := t.clamp(t.cursor)
 	c.line += delta.line
-	line := t.lines[t.clamp(c).line]
+	l := t.clamp(c).line
 	switch {
 	case delta.col > 0:
-		c.col = t.visualStep(line, c.col, 1)
+		c.col = t.visualStep(l, c.col, 1)
 	case delta.col < 0:
-		c.col = t.visualStep(line, c.col, -1)
+		c.col = t.visualStep(l, c.col, -1)
 	default:
-		c.col = min(c.col, len(line))
+		c.col = min(c.col, len(t.lines[l]))
 	}
 	t.cursor = t.clamp(c)
 	if !extend {
@@ -930,7 +954,7 @@ func (t *TextArea) wordTo(delta int, extend bool) {
 		}
 	}
 	c := t.clamp(t.cursor)
-	col := t.visualWordStep(t.lines[c.line], c.col, delta)
+	col := t.visualWordStep(c.line, c.col, delta)
 	if col == c.col {
 		return // line boundary: nothing to step to on this line
 	}

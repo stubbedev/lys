@@ -18,7 +18,6 @@
 package text
 
 import (
-	"slices"
 	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
@@ -41,16 +40,6 @@ func ClusterStarts(rs []rune) []int {
 		starts = append(starts, i)
 	}
 	return starts
-}
-
-// clusterIndex returns the index into a ClusterStarts table of the
-// cluster containing at: its start boundary is starts[k] <= at.
-func clusterIndex(starts []int, at int) int {
-	i, found := slices.BinarySearch(starts, at)
-	if found {
-		return i
-	}
-	return i - 1
 }
 
 // ClusterRun returns the [start, end) rune span of the grapheme cluster
@@ -115,17 +104,55 @@ func safeBoundary(rs []rune, at int) int {
 	return 0
 }
 
-// SnapCluster returns at snapped down to the boundary of the cluster
-// containing it — the leftmost caret position at or before at.
-func SnapCluster(rs []rune, at int) int {
+// clusters segments rs around the positions it is asked about, one
+// cluster at a time, and counts the runes it segmented: the work a walk
+// over rs costs.
+type clusters struct {
+	rs      []rune
+	scanned int
+}
+
+// run is ClusterRun over c.rs.
+func (c *clusters) run(at int) (start, end int) {
+	start, end, n := clusterRun(c.rs, at)
+	c.scanned += n
+	return start, end
+}
+
+// snap is SnapCluster over c.rs.
+func (c *clusters) snap(at int) int {
 	if at <= 0 {
 		return 0
 	}
-	if at >= len(rs) {
-		return len(rs)
+	if at >= len(c.rs) {
+		return len(c.rs)
 	}
-	start, _ := ClusterRun(rs, at)
+	start, _ := c.run(at)
 	return start
+}
+
+// prev is PrevCluster over c.rs.
+func (c *clusters) prev(at int) int {
+	if at <= 0 {
+		return 0
+	}
+	return c.snap(min(at, len(c.rs)) - 1)
+}
+
+// next is NextCluster over c.rs.
+func (c *clusters) next(at int) int {
+	if at >= len(c.rs) {
+		return len(c.rs)
+	}
+	_, end := c.run(max(at, 0))
+	return end
+}
+
+// SnapCluster returns at snapped down to the boundary of the cluster
+// containing it — the leftmost caret position at or before at.
+func SnapCluster(rs []rune, at int) int {
+	c := clusters{rs: rs}
+	return c.snap(at)
 }
 
 // SnapClusterForward returns at snapped up to the nearest cluster
@@ -152,10 +179,8 @@ func SnapClusterForward(rs []rune, at int) int {
 // containing at-1 whole. The slice start comes back unchanged, so a
 // caret at 0 stays put.
 func PrevCluster(rs []rune, at int) int {
-	if at <= 0 {
-		return 0
-	}
-	return SnapCluster(rs, min(at, len(rs))-1)
+	c := clusters{rs: rs}
+	return c.prev(at)
 }
 
 // NextCluster returns the caret-right and Delete target for position
@@ -163,11 +188,8 @@ func PrevCluster(rs []rune, at int) int {
 // cluster whole. The slice end comes back unchanged, so a caret at the
 // end stays put.
 func NextCluster(rs []rune, at int) int {
-	if at >= len(rs) {
-		return len(rs)
-	}
-	_, end := ClusterRun(rs, max(at, 0))
-	return end
+	c := clusters{rs: rs}
+	return c.next(at)
 }
 
 // ContinuesCluster reports whether typing next directly after prev

@@ -835,10 +835,10 @@ func (e *Entry) stepClusters(delta int) {
 func (e *Entry) stepVisually(delta int) {
 	disp := e.displayText()
 	rs := []rune(disp)
-	order := text.VisualOrder(rs, text.BidiRuns(disp, e.effDir()))
+	runs := text.BidiRuns(disp, e.effDir())
 	step := max(min(delta, 1), -1)
 	for range max(delta, -delta) {
-		e.cursor = text.VisualStep(rs, order, e.cursor, step)
+		e.cursor = text.VisualStep(rs, runs, e.cursor, step)
 	}
 }
 
@@ -930,10 +930,7 @@ func (e *Entry) wordTo(delta int, extend bool) {
 			return
 		}
 	}
-	disp := e.displayText()
-	rs := []rune(disp)
-	order := text.VisualOrder(rs, text.BidiRuns(disp, e.effDir()))
-	e.cursor = text.VisualWordStep(e.runes, order, e.cursor, delta)
+	e.cursor = text.VisualWordStep(e.runes, text.BidiRuns(e.displayText(), e.effDir()), e.cursor, delta)
 	if !extend {
 		e.anchor = e.cursor
 	}

@@ -379,11 +379,34 @@ func TestBidiRunsDisplayOrder(t *testing.T) {
 	}
 }
 
+// visualSequence is the caret boundary sequence VisualStep walks over
+// rs, leftmost first: stepped left from 0 until it stays put, then
+// right until it does.
+func visualSequence(rs []rune, runs []Run) []int {
+	b := 0
+	for {
+		l := VisualStep(rs, runs, b, -1)
+		if l == b {
+			break
+		}
+		b = l
+	}
+	seq := []int{b}
+	for {
+		r := VisualStep(rs, runs, b, 1)
+		if r == b {
+			return seq
+		}
+		seq = append(seq, r)
+		b = r
+	}
+}
+
 // TestVisualOrder pins the caret boundary sequence the arrow keys walk.
 func TestVisualOrder(t *testing.T) {
 	t.Run("pure LTR is the logical order", func(t *testing.T) {
 		rs := []rune("abc def")
-		order := VisualOrder(rs, BidiRuns(string(rs), DirectionAuto))
+		order := visualSequence(rs, BidiRuns(string(rs), DirectionAuto))
 		want := []int{0, 1, 2, 3, 4, 5, 6, 7}
 		if !slices.Equal(order, want) {
 			t.Errorf("order = %v, want %v", order, want)
@@ -391,7 +414,7 @@ func TestVisualOrder(t *testing.T) {
 	})
 	t.Run("pure RTL reads right to left", func(t *testing.T) {
 		rs := []rune("אבג")
-		order := VisualOrder(rs, BidiRuns(string(rs), DirectionAuto))
+		order := visualSequence(rs, BidiRuns(string(rs), DirectionAuto))
 		want := []int{3, 2, 1, 0}
 		if !slices.Equal(order, want) {
 			t.Errorf("order = %v, want %v", order, want)
@@ -399,7 +422,7 @@ func TestVisualOrder(t *testing.T) {
 	})
 	t.Run("mixed line crosses at the run junction", func(t *testing.T) {
 		rs := []rune("abc אבג")
-		order := VisualOrder(rs, BidiRuns(string(rs), DirectionAuto))
+		order := visualSequence(rs, BidiRuns(string(rs), DirectionAuto))
 		want := []int{0, 1, 2, 3, 4, 7, 6, 5}
 		if !slices.Equal(order, want) {
 			t.Errorf("order = %v, want %v", order, want)
@@ -407,7 +430,7 @@ func TestVisualOrder(t *testing.T) {
 	})
 	t.Run("numbers stay left to right inside RTL", func(t *testing.T) {
 		rs := []rune("אבג 123")
-		order := VisualOrder(rs, BidiRuns(string(rs), DirectionAuto))
+		order := visualSequence(rs, BidiRuns(string(rs), DirectionAuto))
 		// Visual: the digits leftmost (logical 4..6 in order), then the
 		// Hebrew word reversed.
 		want := []int{4, 5, 6, 7, 3, 2, 1, 0}
@@ -417,7 +440,7 @@ func TestVisualOrder(t *testing.T) {
 	})
 	t.Run("every boundary appears exactly once", func(t *testing.T) {
 		rs := []rune("hello אבג 123 world")
-		order := VisualOrder(rs, BidiRuns(string(rs), DirectionAuto))
+		order := visualSequence(rs, BidiRuns(string(rs), DirectionAuto))
 		got := slices.Clone(order)
 		slices.Sort(got)
 		want := make([]int, len(rs)+1)
@@ -432,25 +455,25 @@ func TestVisualOrder(t *testing.T) {
 
 func TestVisualStep(t *testing.T) {
 	rs := []rune("abc אבג")
-	order := VisualOrder(rs, BidiRuns(string(rs), DirectionAuto))
+	runs := BidiRuns(string(rs), DirectionAuto)
 	t.Run("LTR side steps logically", func(t *testing.T) {
-		if got := VisualStep(rs, order, 1, 1); got != 2 {
+		if got := VisualStep(rs, runs, 1, 1); got != 2 {
 			t.Errorf("right from 1 = %d, want 2", got)
 		}
-		if got := VisualStep(rs, order, 1, -1); got != 0 {
+		if got := VisualStep(rs, runs, 1, -1); got != 0 {
 			t.Errorf("left from 1 = %d, want 0", got)
 		}
 	})
 	t.Run("crossing the junction walks around the Hebrew block", func(t *testing.T) {
-		if got := VisualStep(rs, order, 3, 1); got != 4 {
+		if got := VisualStep(rs, runs, 3, 1); got != 4 {
 			t.Errorf("right from 3 = %d, want 4", got)
 		}
 		// Boundary 4 sits at the Hebrew block's left edge; the next
 		// boundary to the right is the block's other edge, logical 7.
-		if got := VisualStep(rs, order, 4, 1); got != 7 {
+		if got := VisualStep(rs, runs, 4, 1); got != 7 {
 			t.Errorf("right from 4 = %d, want 7", got)
 		}
-		if got := VisualStep(rs, order, 4, -1); got != 3 {
+		if got := VisualStep(rs, runs, 4, -1); got != 3 {
 			t.Errorf("left from 4 = %d, want 3", got)
 		}
 	})
@@ -458,76 +481,76 @@ func TestVisualStep(t *testing.T) {
 		// Boundaries 5 and 6 sit between the Hebrew letters, visually
 		// ordered after 7: right from 6 climbs toward א, left from 5
 		// drops toward ג.
-		if got := VisualStep(rs, order, 5, -1); got != 6 {
+		if got := VisualStep(rs, runs, 5, -1); got != 6 {
 			t.Errorf("left from 5 = %d, want 6", got)
 		}
-		if got := VisualStep(rs, order, 6, 1); got != 5 {
+		if got := VisualStep(rs, runs, 6, 1); got != 5 {
 			t.Errorf("right from 6 = %d, want 5", got)
 		}
-		if got := VisualStep(rs, order, 7, 1); got != 6 {
+		if got := VisualStep(rs, runs, 7, 1); got != 6 {
 			t.Errorf("right from 7 = %d, want 6", got)
 		}
 	})
 	t.Run("the visual ends come back unchanged", func(t *testing.T) {
-		if got := VisualStep(rs, order, 0, -1); got != 0 {
+		if got := VisualStep(rs, runs, 0, -1); got != 0 {
 			t.Errorf("left from 0 = %d, want 0", got)
 		}
-		if got := VisualStep(rs, order, 5, 1); got != 5 {
+		if got := VisualStep(rs, runs, 5, 1); got != 5 {
 			t.Errorf("right from the visual end = %d, want 5", got)
 		}
 	})
 	t.Run("positions inside a cluster snap first", func(t *testing.T) {
 		marked := []rune("a\u0301ב")
-		mOrder := VisualOrder(marked, BidiRuns(string(marked), DirectionAuto))
+		mRuns := BidiRuns(string(marked), DirectionAuto)
 		// Rune 1 is the combining mark inside "á": stepping right
 		// crosses the whole cluster to the next boundary.
-		if got := VisualStep(marked, mOrder, 1, 1); got != 2 {
+		if got := VisualStep(marked, mRuns, 1, 1); got != 2 {
 			t.Errorf("right from the mark = %d, want 2", got)
 		}
-		if got := VisualStep(marked, mOrder, 1, -1); got != 0 {
+		if got := VisualStep(marked, mRuns, 1, -1); got != 0 {
 			t.Errorf("left from the mark = %d, want 0", got)
 		}
 	})
 }
 
 func TestVisualWordStep(t *testing.T) {
-	newOrder := func(s string) ([]rune, []int) {
+	newRuns := func(s string) ([]rune, []Run) {
 		rs := []rune(s)
-		return rs, VisualOrder(rs, BidiRuns(string(rs), DirectionAuto))
+		return rs, BidiRuns(string(rs), DirectionAuto)
 	}
 	t.Run("word ends rightward, stops at the end", func(t *testing.T) {
-		rs, order := newOrder("alpha beta")
+		rs, runs := newRuns("alpha beta")
 		for _, c := range []struct{ at, want int }{{0, 5}, {5, 10}, {10, 10}, {3, 5}, {6, 10}} {
-			if got := VisualWordStep(rs, order, c.at, 1); got != c.want {
+			if got := VisualWordStep(rs, runs, c.at, 1); got != c.want {
 				t.Errorf("word right from %d = %d, want %d", c.at, got, c.want)
 			}
 		}
 	})
 	t.Run("word starts leftward, stops at the start", func(t *testing.T) {
-		rs, order := newOrder("alpha beta")
+		rs, runs := newRuns("alpha beta")
 		for _, c := range []struct{ at, want int }{{10, 6}, {6, 0}, {0, 0}, {8, 6}} {
-			if got := VisualWordStep(rs, order, c.at, -1); got != c.want {
+			if got := VisualWordStep(rs, runs, c.at, -1); got != c.want {
 				t.Errorf("word left from %d = %d, want %d", c.at, got, c.want)
 			}
 		}
 	})
 	t.Run("mixed line steps through the Hebrew block", func(t *testing.T) {
-		rs, order := newOrder("alpha אבג beta")
+		rs, runs := newRuns("alpha אבג beta")
 		// From after "alpha" (5, the Hebrew block's left edge): word
 		// right steps across the block to its far edge (9); word right
 		// again lands at beta's end.
-		if got := VisualWordStep(rs, order, 5, 1); got != 9 {
+		if got := VisualWordStep(rs, runs, 5, 1); got != 9 {
 			t.Errorf("word right from 5 = %d, want 9 (far edge of the Hebrew word)", got)
 		}
-		if got := VisualWordStep(rs, order, 9, 1); got != 14 {
+		if got := VisualWordStep(rs, runs, 9, 1); got != 14 {
 			t.Errorf("word right from 9 = %d, want 14 (end of beta)", got)
 		}
 		// Word left from beta's start (10) crosses the block to its
 		// start boundary (6); from there on to the line start.
-		if got := VisualWordStep(rs, order, 10, -1); got != 6 {
+		if got := VisualWordStep(rs, runs, 10, -1); got != 6 {
 			t.Errorf("word left from 10 = %d, want 6 (start of the Hebrew word)", got)
 		}
-		if got := VisualWordStep(rs, order, 6, -1); got != 0 {
+		if got := VisualWordStep(rs, runs, 6, -1); got != 0 {
 			t.Errorf("word left from 6 = %d, want 0", got)
 		}
 	})

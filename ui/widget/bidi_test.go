@@ -8,6 +8,7 @@ package widget
 // Cantarell covers no Hebrew.
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -195,6 +196,81 @@ func TestTextAreaVisualArrows(t *testing.T) {
 	ta.KeyAction(KeyLeft, 0)
 	if _, col := ta.CursorPos(); col != 3 {
 		t.Fatalf("left from 4 = %d, want 3", col)
+	}
+}
+
+// A line's directional runs resolve on its first arrow or word step and
+// serve every later one until an edit of the line or a direction
+// change drops them; the steps after an edit walk the edited text's
+// runs.
+func TestTextAreaResolvesALinesRunsOnce(t *testing.T) {
+	ta := NewTextArea(bidiFace(t), 14, render.RGB(255, 255, 255))
+	ta.SetText("abc xyz\nsecond line")
+	ta.SetCursor(0, 4)
+	for range 3 {
+		ta.KeyAction(KeyRight, 0)
+	}
+	ta.MoveWord(-1)
+	if ta.bidiResolves != 1 {
+		t.Fatalf("four steps on one line resolved %d times, want 1", ta.bidiResolves)
+	}
+	ta.SetCursor(1, 2)
+	ta.KeyAction(KeyLeft, 0)
+	ta.SetCursor(0, 2)
+	ta.KeyAction(KeyLeft, 0)
+	if ta.bidiResolves != 2 {
+		t.Fatalf("steps on a second line and back resolved %d times, want 2", ta.bidiResolves)
+	}
+
+	ta.SetCursor(0, 7)
+	ta.Insert(" אבג")
+	ta.SetCursor(0, 8)
+	ta.KeyAction(KeyRight, 0)
+	if _, col := ta.CursorPos(); col != 11 {
+		t.Errorf("right from 8 after the edit = %d, want 11, the Hebrew word's far edge", col)
+	}
+	if ta.bidiResolves != 3 {
+		t.Errorf("a step after an edit resolved %d times in all, want 3", ta.bidiResolves)
+	}
+	ta.SetCursor(1, 2)
+	ta.KeyAction(KeyLeft, 0)
+	if ta.bidiResolves != 3 {
+		t.Errorf("an edit of line 0 re-resolved line 1: %d resolves, want 3", ta.bidiResolves)
+	}
+
+	ta.SetDirection(DirectionRTL)
+	ta.SetCursor(0, 7)
+	ta.KeyAction(KeyRight, 0)
+	if _, col := ta.CursorPos(); col != 0 {
+		t.Errorf("right from 7 under RTL = %d, want 0, across the space to the Latin run's left edge", col)
+	}
+	if ta.bidiResolves != 4 {
+		t.Errorf("a step after a direction change resolved %d times in all, want 4", ta.bidiResolves)
+	}
+}
+
+// An arrow or word step on a 500,000-rune line, its runs resolved,
+// allocates nothing.
+func TestTextAreaStepOnALongLineAllocatesNothing(t *testing.T) {
+	ta := NewTextArea(bidiFace(t), 14, render.RGB(255, 255, 255))
+	half := strings.Repeat("word ", 50000)
+	ta.SetText(half + "אבג " + half)
+	mid := len(ta.lines[0]) / 2
+	for _, c := range []struct {
+		name string
+		f    func()
+	}{
+		{"visual step", func() { ta.visualStep(0, mid, 1) }},
+		{"visual word step", func() { ta.visualWordStep(0, mid, -1) }},
+		{"word start", func() { ta.wordBefore(pos{0, mid}) }},
+		{"word end", func() { ta.wordAfter(pos{0, mid}) }},
+	} {
+		if allocs := testing.AllocsPerRun(20, c.f); allocs != 0 {
+			t.Errorf("a %s allocates %v, want 0", c.name, allocs)
+		}
+	}
+	if ta.bidiResolves != 1 {
+		t.Errorf("the steps resolved the line %d times, want 1", ta.bidiResolves)
 	}
 }
 

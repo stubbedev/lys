@@ -34,68 +34,32 @@ import "unicode"
 // digit, or an underscore. It is the single word-class rule behind
 // word motion, word deletion, double-click selection, and typing-run
 // coalescing. The class applies to a whole grapheme cluster through
-// its first rune (wordCluster below); the continuation runes of a
-// cluster never carry a class of their own.
+// its first rune; the continuation runes of a cluster never carry a
+// class of their own.
 func IsWordRune(r rune) bool {
 	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
-}
-
-// wordCluster classifies the cluster starting at rs[start] by its first
-// rune: the cluster is a word cluster when that rune is, so marks and
-// modifiers inherit their base's class.
-func wordCluster(rs []rune, start int) bool { return IsWordRune(rs[start]) }
-
-// WordBoundaries reports, for every gap between the runes of rs,
-// whether a word boundary sits there: element i covers the gap before
-// rune i, element len(rs) the gap after the last rune. Boundaries sit
-// between grapheme clusters only — never inside one — and where the
-// word class changes: the edges of the word-cluster runs.
-func WordBoundaries(rs []rune) []bool {
-	b := make([]bool, len(rs)+1)
-	b[0] = true
-	starts := ClusterStarts(rs)
-	for k := 1; k+1 < len(starts); k++ {
-		if wordCluster(rs, starts[k-1]) != wordCluster(rs, starts[k]) {
-			b[starts[k]] = true
-		}
-	}
-	b[len(rs)] = true
-	return b
 }
 
 // WordStart returns the column word-left motion lands on: the start of
 // the word at or before at, stepping back over any gap (whitespace,
 // punctuation) in between. Clusters are atomic: at snaps to its
-// cluster first, and the walk steps cluster-wise. at is clamped into
-// [0, len(rs)]; the slice start is returned unchanged, so a caret at 0
-// stays put.
+// cluster first, and the walk steps cluster-wise, segmenting only the
+// clusters it crosses. at is clamped into [0, len(rs)]; the slice start
+// is returned unchanged, so a caret at 0 stays put.
 func WordStart(rs []rune, at int) int {
-	starts := ClusterStarts(rs)
-	k := clusterIndex(starts, min(max(at, 0), len(rs)))
-	for k > 0 && !wordCluster(rs, starts[k-1]) {
-		k--
-	}
-	for k > 0 && wordCluster(rs, starts[k-1]) {
-		k--
-	}
-	return starts[k]
+	c := clusters{rs: rs}
+	return c.wordStart(at)
 }
 
 // WordEnd returns the column word-right motion lands on: the end of
 // the word at or after at, stepping over any gap in between. Clusters
 // are atomic: at snaps to its cluster first, and the walk steps
-// cluster-wise. at is clamped into [0, len(rs)]; the slice end is
-// returned unchanged, so a caret at the end stays put.
+// cluster-wise, segmenting only the clusters it crosses. at is clamped
+// into [0, len(rs)]; the slice end is returned unchanged, so a caret at
+// the end stays put.
 func WordEnd(rs []rune, at int) int {
-	starts := ClusterStarts(rs)
-	k := clusterIndex(starts, min(max(at, 0), len(rs)))
-	for k < len(starts)-1 && !wordCluster(rs, starts[k]) {
-		k++
-	}
-	for k < len(starts)-1 && wordCluster(rs, starts[k]) {
-		k++
-	}
-	return starts[k]
+	c := clusters{rs: rs}
+	return c.wordEnd(at)
 }
 
 // WordRun returns the span of the same-class run containing at: a
@@ -105,20 +69,49 @@ func WordEnd(rs []rune, at int) int {
 // empty slice yields (0, 0). Double-click selection uses this, so what
 // it grabs is exactly what the ctrl+arrows steps land on.
 func WordRun(rs []rune, at int) (start, end int) {
-	if len(rs) == 0 {
+	c := clusters{rs: rs}
+	return c.wordRun(at)
+}
+
+// wordStart is WordStart over c.rs.
+func (c *clusters) wordStart(at int) int {
+	return c.backOver(c.backOver(c.snap(at), false), true)
+}
+
+// wordEnd is WordEnd over c.rs.
+func (c *clusters) wordEnd(at int) int {
+	return c.forwardOver(c.forwardOver(c.snap(at), false), true)
+}
+
+// wordRun is WordRun over c.rs.
+func (c *clusters) wordRun(at int) (start, end int) {
+	if len(c.rs) == 0 {
 		return 0, 0
 	}
-	starts := ClusterStarts(rs)
-	last := len(starts) - 2
-	k := clusterIndex(starts, min(max(at, 0), len(rs)-1))
-	class := wordCluster(rs, starts[k])
-	start = k
-	for start > 0 && wordCluster(rs, starts[start-1]) == class {
-		start--
+	start, end = c.run(at)
+	word := IsWordRune(c.rs[start])
+	return c.backOver(start, word), c.forwardOver(end, word)
+}
+
+// backOver steps boundary b back over the clusters before it while
+// their class, read off each cluster's first rune so marks and
+// modifiers inherit their base's, is word.
+func (c *clusters) backOver(b int, word bool) int {
+	for b > 0 {
+		p := c.prev(b)
+		if IsWordRune(c.rs[p]) != word {
+			break
+		}
+		b = p
 	}
-	end = k
-	for end < last && wordCluster(rs, starts[end+1]) == class {
-		end++
+	return b
+}
+
+// forwardOver steps boundary b forward over the clusters from it while
+// their class is word, backOver's mirror.
+func (c *clusters) forwardOver(b int, word bool) int {
+	for b < len(c.rs) && IsWordRune(c.rs[b]) == word {
+		b = c.next(b)
 	}
-	return starts[start], starts[end+1]
+	return b
 }

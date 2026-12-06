@@ -5,25 +5,30 @@ import (
 	"testing"
 )
 
-// wordsOf extracts the word runs the boundaries bracket: spans that
-// start at a boundary on a word rune and run to the next boundary.
-func wordsOf(rs []rune, b []bool) []string {
-	var out []string
-	for i := 0; i < len(rs); i++ {
-		if !b[i] || !IsWordRune(rs[i]) {
-			continue
+// wordSpans returns the [start, end) spans of the words of rs, walked
+// run by run with WordRun.
+func wordSpans(rs []rune) [][2]int {
+	var out [][2]int
+	for at := 0; at < len(rs); {
+		start, end := WordRun(rs, at)
+		if IsWordRune(rs[start]) {
+			out = append(out, [2]int{start, end})
 		}
-		j := i + 1
-		for j < len(rs) && !b[j] {
-			j++
-		}
-		out = append(out, string(rs[i:j]))
-		i = j - 1
+		at = end
 	}
 	return out
 }
 
-func TestWordBoundaries(t *testing.T) {
+// wordsOf returns the words of rs, wordSpans as text.
+func wordsOf(rs []rune) []string {
+	var out []string
+	for _, w := range wordSpans(rs) {
+		out = append(out, string(rs[w[0]:w[1]]))
+	}
+	return out
+}
+
+func TestWords(t *testing.T) {
 	tests := []struct {
 		name string
 		in   string
@@ -43,15 +48,7 @@ func TestWordBoundaries(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rs := []rune(tt.in)
-			b := WordBoundaries(rs)
-			if len(b) != len(rs)+1 {
-				t.Fatalf("WordBoundaries len = %d, want %d", len(b), len(rs)+1)
-			}
-			if !b[0] || !b[len(rs)] {
-				t.Fatalf("slice edges must be boundaries: first=%v last=%v", b[0], b[len(rs)])
-			}
-			if got := wordsOf(rs, b); !reflect.DeepEqual(got, tt.want) {
+			if got := wordsOf([]rune(tt.in)); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("words = %q, want %q", got, tt.want)
 			}
 		})
@@ -155,15 +152,8 @@ func TestWordRun(t *testing.T) {
 func TestWordRunAgreesWithSteps(t *testing.T) {
 	for _, in := range []string{"foo.bar baz", "æøå.blåbær", "a  b"} {
 		rs := []rune(in)
-		b := WordBoundaries(rs)
-		for at := range rs {
-			if !b[at] || !IsWordRune(rs[at]) {
-				continue // only word starts open a span
-			}
-			start, end := WordRun(rs, at)
-			if start != at {
-				t.Fatalf("WordRun(%q, %d) start = %d, want the word start", in, at, start)
-			}
+		for _, w := range wordSpans(rs) {
+			start, end := w[0], w[1]
 			if got := WordEnd(rs, start); got != end {
 				t.Errorf("%q: WordEnd(%d) = %d, want the WordRun end %d", in, start, got, end)
 			}
