@@ -383,3 +383,16 @@ that way. Upstream's parse failed softly and those fonts went unindexed; here it
 walked, once whatever links to it, and so is a font root that is itself a link.
 A file that is not regular is skipped, and one unreadable font is logged and
 skipped instead of ending the scan.
+
+### Fixed-size bitmap indexes read every glyph's own image
+
+Not upstream yet (lys#760).
+
+`font/bitmaps.go`: index format 5 cut glyph `i`'s image at
+`(ImageSize+1)*i` instead of `ImageSize*(i+1)`, so glyph 0 had no image and
+glyph `i` had `i` bytes. Index formats 2 and 5 also refused every image format
+that carries its own metrics, so Terminus's `.otb` (index format 2, image
+format 1), which FreeType reads, lost its whole bitmap table. Both formats now
+share `parseFixedSizeImage`: an image format with metrics in its data is read
+with them, one without takes the index's. `font/lys_bitmap_test.go` holds the
+tests, over constructed EBLC and EBDT tables.

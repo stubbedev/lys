@@ -306,31 +306,27 @@ func parseIndexSubTable3(header tables.BitmapSubtable, index tables.IndexData3, 
 	return out, nil
 }
 
-type bitmapDataStandalone []byte
-
 type indexSubTable2 struct {
-	glyphs  []bitmapDataStandalone
-	format  uint16
-	metrics tables.BigGlyphMetrics
+	glyphs []bitmapImage
+	format uint16
 }
 
 func (idx indexSubTable2) imageFor(gid gID, first, last gID) *bitmapImage {
 	if gid < first || gid > last {
 		return nil
 	}
-	return &bitmapImage{image: idx.glyphs[gid-first], metrics: idx.metrics.SmallGlyphMetrics}
+	return &idx.glyphs[gid-first]
 }
 
 // imageData starts at the image (table[imageDataOffset:])
 func parseIndexSubTable2(header tables.BitmapSubtable, index tables.IndexData2, imageData []byte) (indexSubTable2, error) {
 	out := indexSubTable2{
-		format:  header.ImageFormat,
-		metrics: index.BigMetrics,
-		glyphs:  make([]bitmapDataStandalone, int(header.LastGlyph)-int(header.FirstGlyph)+1),
+		format: header.ImageFormat,
+		glyphs: make([]bitmapImage, int(header.LastGlyph)-int(header.FirstGlyph)+1),
 	}
 	for i := range out.glyphs {
 		var err error
-		out.glyphs[i], err = parseBitmapDataStandalone(imageData, index.ImageSize*uint32(i), index.ImageSize*uint32(i+1), header.ImageFormat)
+		out.glyphs[i], err = parseFixedSizeImage(imageData, index.ImageSize, i, header.ImageFormat, index.BigMetrics)
 		if err != nil {
 			return out, fmt.Errorf("invalid bitmap index format 2: %s", err)
 		}
@@ -379,10 +375,9 @@ func parseIndexSubTable4(header tables.BitmapSubtable, index tables.IndexData4, 
 }
 
 type indexSubTable5 struct {
-	glyphIndexes []gID                  // sorted by glyph index
-	glyphs       []bitmapDataStandalone // corresponding to glyphIndexes
+	glyphIndexes []gID         // sorted by glyph index
+	glyphs       []bitmapImage // corresponding to glyphIndexes
 	format       uint16
-	metrics      tables.BigGlyphMetrics
 }
 
 func (idx indexSubTable5) imageFor(gid gID, first, last gID) *bitmapImage {
@@ -398,7 +393,7 @@ func (idx indexSubTable5) imageFor(gid gID, first, last gID) *bitmapImage {
 		} else if entry < gid {
 			i = h + 1
 		} else {
-			return &bitmapImage{image: idx.glyphs[h], metrics: idx.metrics.SmallGlyphMetrics}
+			return &idx.glyphs[h]
 		}
 	}
 	return nil
@@ -408,19 +403,31 @@ func (idx indexSubTable5) imageFor(gid gID, first, last gID) *bitmapImage {
 func parseIndexSubTable5(header tables.BitmapSubtable, index tables.IndexData5, imageData []byte) (indexSubTable5, error) {
 	out := indexSubTable5{
 		format:       header.ImageFormat,
-		metrics:      index.BigMetrics,
 		glyphIndexes: index.GlyphIdArray,
-		glyphs:       make([]bitmapDataStandalone, len(index.GlyphIdArray)),
+		glyphs:       make([]bitmapImage, len(index.GlyphIdArray)),
 	}
 
 	for i := range out.glyphs {
 		var err error
-		out.glyphs[i], err = parseBitmapDataStandalone(imageData, index.ImageSize*uint32(i), (index.ImageSize+1)*uint32(i), header.ImageFormat)
+		out.glyphs[i], err = parseFixedSizeImage(imageData, index.ImageSize, i, header.ImageFormat, index.BigMetrics)
 		if err != nil {
 			return out, fmt.Errorf("invalid bitmap index format 5: %s", err)
 		}
 	}
 	return out, nil
+}
+
+func parseFixedSizeImage(imageData []byte, size uint32, i int, format uint16, metrics tables.BigGlyphMetrics) (bitmapImage, error) {
+	start, end := uint64(size)*uint64(i), uint64(size)*uint64(i+1)
+	if end > uint64(len(imageData)) {
+		return bitmapImage{}, fmt.Errorf("invalid bitmap data table (EOF for [%d,%d])", start, end)
+	}
+	switch format {
+	case 4, 5, 19:
+		image, err := parseBitmapDataStandalone(imageData, uint32(start), uint32(end), format)
+		return bitmapImage{image: image, metrics: metrics.SmallGlyphMetrics}, err
+	}
+	return parseBitmapDataMetrics(imageData, tables.Offset32(start), tables.Offset32(end), format)
 }
 
 func parseBitmapDataMetrics(imageData []byte, start, end tables.Offset32, imageFormat uint16) (bitmapImage, error) {
@@ -445,7 +452,7 @@ func parseBitmapDataMetrics(imageData []byte, start, end tables.Offset32, imageF
 	}
 }
 
-func parseBitmapDataStandalone(imageData []byte, start, end uint32, format uint16) (bitmapDataStandalone, error) {
+func parseBitmapDataStandalone(imageData []byte, start, end uint32, format uint16) ([]byte, error) {
 	if len(imageData) < int(end) || start > end {
 		return nil, fmt.Errorf("invalid bitmap data table (EOF for [%d,%d])", start, end)
 	}
