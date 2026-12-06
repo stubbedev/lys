@@ -1,10 +1,13 @@
 package style
 
 import (
+	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // affineNear compares two transforms' matrices entrywise within tol.
@@ -19,6 +22,13 @@ func affineM(a, b render.Affine, tol float64) bool {
 		}
 	}
 	return true
+}
+
+// frameValues is the Values with stop f's value of longhand p loaded.
+func frameValues(f *Keyframe, p Prop) *Values {
+	var v Values
+	f.load(&v, p)
+	return &v
 }
 
 // first returns the shorthand's first animation.
@@ -48,13 +58,13 @@ func TestKeyframesParse(t *testing.T) {
 	if kf.Frames[0].Offset != 0 || kf.Frames[3].Offset != 1 {
 		t.Errorf("endpoints %v %v, want from 0 and to 1", kf.Frames[0].Offset, kf.Frames[3].Offset)
 	}
-	if !kf.Frames[0].Props.Has(PropOpacity) || kf.Frames[0].V.Opacity != 1 {
+	if !kf.Frames[0].Props.Has(PropOpacity) || frameValues(&kf.Frames[0], PropOpacity).Opacity != 1 {
 		t.Error("the from stop lost its opacity")
 	}
-	if !kf.Frames[1].Props.Has(PropIconTransform) || !affineNear(kf.Frames[1].V.IconXform, Xform{M: render.Rotate(90)}, 1e-9) {
+	if !kf.Frames[1].Props.Has(PropIconTransform) || !affineNear(frameValues(&kf.Frames[1], PropIconTransform).IconXform, Xform{M: render.Rotate(90)}, 1e-9) {
 		t.Error("the 50% stop icon transform, want 90deg")
 	}
-	if !kf.Frames[3].Props.Has(PropIconTransform) || !affineNear(kf.Frames[3].V.IconXform, Xform{M: render.Rotate(180)}, 1e-9) {
+	if !kf.Frames[3].Props.Has(PropIconTransform) || !affineNear(frameValues(&kf.Frames[3], PropIconTransform).IconXform, Xform{M: render.Rotate(180)}, 1e-9) {
 		t.Error("the to stop icon transform, want 0.5turn = 180")
 	}
 	if kf.Props != SetOf(PropOpacity, PropIconTransform) {
@@ -205,5 +215,78 @@ func TestAnimationSample(t *testing.T) {
 		if ok != c.ok || ok && math.Abs(p-c.p) > 1e-9 {
 			t.Errorf("%s: progress %v ok %v, want %v %v", c.name, p, ok, c.p, c.ok)
 		}
+	}
+}
+
+// A stop's kept values are what parsing its declarations in order into
+// one Values gives, the later declaration of a longhand winning and a
+// node-reading value parsed against the parse-time root, and Apply
+// interpolates between those values.
+func TestKeyframeStopsComputeLikeTheirDeclarationsParsed(t *testing.T) {
+	stops := [][]string{
+		{
+			"opacity: 0.1", "opacity: 0.3", "color: #102030", "padding: 1px 2px", "transform: rotate(10deg)",
+			"font-size: 2em", "box-shadow: 0 1px 2px #000000", "margin-left: auto", "width: 40px",
+		},
+		{
+			"opacity: 0.9", "color: #a0b0c0", "padding: 5px 6px 7px 8px", "transform: rotate(90deg) scale(2)",
+			"font-size: 10px", "box-shadow: 2px 3px 4px #ff0000", "margin-left: 4px", "width: 50%", "padding-top: 9px",
+		},
+	}
+	parsed := make([]Values, len(stops))
+	var css strings.Builder
+	css.WriteString("@keyframes k {")
+	for i, decls := range stops {
+		parsed[i] = initialValues()
+		cx := ctx{rem: parseRem, em: parseRem}
+		for _, d := range decls {
+			name, val, _ := strings.Cut(d, ": ")
+			if !propTable[name].parse(tokenize(val), &cx, &parsed[i]) {
+				t.Fatalf("%s did not parse", d)
+			}
+			parsed[i].Set = parsed[i].Set.Or(propTable[name].covers)
+		}
+		fmt.Fprintf(&css, " %d%% { %s; }", i*100, strings.Join(decls, "; "))
+	}
+	css.WriteString(" }")
+	kf := parseOne(t, css.String()).Keyframes("k")
+	if kf == nil || len(kf.Frames) != len(stops) {
+		t.Fatal("the keyframes did not parse into every stop")
+	}
+	for i := range kf.Frames {
+		f := &kf.Frames[i]
+		if f.Props != parsed[i].Set {
+			t.Errorf("stop %d declares %v, want %v", i, f.Props, parsed[i].Set)
+		}
+		f.Props.Each(func(p Prop) {
+			if !EqualLonghand(frameValues(f, p), &parsed[i], p) {
+				t.Errorf("stop %d keeps longhand %d unlike its declarations parse", i, p)
+			}
+		})
+	}
+	under := initialValues()
+	for _, progress := range []float64{0, 0.3, 0.5, 1} {
+		got := under
+		kf.Apply(&got, &under, progress, &TimingLinear, false, CompReplace)
+		kf.Props.Each(func(p Prop) {
+			want := under
+			Interpolate(&want, &parsed[0], &parsed[1], p, TimingLinear.At(progress, false))
+			if !EqualLonghand(&got, &want, p) {
+				t.Errorf("at %v longhand %d animates unlike its parsed stops", progress, p)
+			}
+		})
+	}
+}
+
+// Sampling a keyframes rule allocates nothing: the stops load into
+// pooled scratch Values.
+func TestApplyingKeyframesAllocatesNothing(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	kf := parseOne(t, `@keyframes k { from { opacity: 0; transform: rotate(0deg); color: #000000; }
+		to { opacity: 1; transform: rotate(90deg); color: #ffffff; } }`).Keyframes("k")
+	under := initialValues()
+	v := under
+	if got := testing.AllocsPerRun(100, func() { kf.Apply(&v, &under, 0.4, &TimingLinear, false, CompReplace) }); got != 0 {
+		t.Errorf("applying keyframes allocated %v times per run", got)
 	}
 }

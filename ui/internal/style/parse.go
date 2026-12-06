@@ -757,10 +757,12 @@ func keyframeOffsets(ts []token) []float64 {
 // animation-timing-function eases the interval the stop starts; the
 // animation and transition longhands, !important declarations, custom
 // properties and var() values do not animate and drop with a warning.
+// A longhand keeps the value its last declaration kept, or, from one
+// that reads the node, the value its parse gives here.
 func (p *parser) keyframe(decls []decl) Keyframe {
-	k := Keyframe{V: new(Values)}
-	*k.V = initialValues()
+	var k Keyframe
 	cx := ctx{rem: parseRem, em: parseRem}
+	animates := make([]*decl, 0, len(decls))
 	for i := range decls {
 		d := &decls[i]
 		switch {
@@ -775,14 +777,37 @@ func (p *parser) keyframe(decls []decl) Keyframe {
 			p.warnf("keyframe declaration skipped: %q does not animate here", d.name)
 		case !d.covers.And(transitionProps.Or(animationProps).With(PropAnimComposition)).Empty():
 			p.warnf("keyframe declaration skipped: %q is not animatable", d.name)
-		case !d.parse(d.val, &cx, k.V):
+		case d.pre == nil && !p.parseScratch(d, &cx):
 			p.warnf("keyframe declaration skipped: %s: %s", d.name, badText(rawText(p.src, d.val)))
 		default:
 			k.Props = k.Props.Or(d.covers)
+			animates = append(animates, d)
 		}
 	}
-	k.V.Set = k.Props
+	mark := p.a.kept.lists.mark()
+	k.Props.Each(func(l Prop) {
+		var d *decl
+		for _, a := range slices.Backward(animates) {
+			if a.covers.Has(l) {
+				d = a
+				break
+			}
+		}
+		if d.pre != nil {
+			p.a.kept.lists.push(d.pre[d.covers.rank(l)])
+			return
+		}
+		p.parseScratch(d, &cx)
+		p.a.kept.lists.push(longhands[l].keep(&p.a.kept, &p.scratch))
+	})
+	k.kept = p.a.kept.lists.take(mark)
 	return k
+}
+
+// parseScratch parses d alone into the parser's scratch Values.
+func (p *parser) parseScratch(d *decl, cx *ctx) bool {
+	p.scratch = initialValues()
+	return d.parse(d.val, cx, &p.scratch)
 }
 
 func (p *parser) warnAt(name string) {

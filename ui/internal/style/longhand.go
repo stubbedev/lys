@@ -25,7 +25,7 @@ func at[T any](f func(*Values) *T) longhand { return field[T](f) }
 func (f field[T]) copy(dst, src *Values) { *f(dst) = *f(src) }
 
 func (f field[T]) keep(k *keeps, src *Values) any {
-	x := slabOf[T](k).new()
+	x := keepIn[T](k)
 	*x = *f(src)
 	return x
 }
@@ -67,7 +67,7 @@ func (p pair) copy(dst, src *Values) {
 }
 
 func (p pair) keep(k *keeps, src *Values) any {
-	x := k.pairs.new()
+	x := keepIn[[2]any](k)
 	*x = [2]any{p[0].keep(k, src), p[1].keep(k, src)}
 	return x
 }
@@ -79,11 +79,19 @@ func (p pair) load(dst *Values, kept any) {
 }
 
 // keeps holds the longhand values a parse keeps, one slab per field
-// type, and each declaration's list of them.
+// type, and each declaration's list of them. A nil keeps keeps each
+// value in an allocation of its own, for a value kept outside a parse.
 type keeps struct {
 	slabs map[reflect.Type]any
-	pairs slab[[2]any]
 	lists stack[any]
+}
+
+// keepIn is room for one kept T: in k's slab, or alone when k is nil.
+func keepIn[T any](k *keeps) *T {
+	if k == nil {
+		return new(T)
+	}
+	return slabOf[T](k).new()
 }
 
 // slabOf is k's slab of T values.
@@ -105,6 +113,14 @@ func (k *keeps) keepCovered(covers PropSet, src *Values) []any {
 	mark := k.lists.mark()
 	covers.Each(func(p Prop) { k.lists.push(longhands[p].keep(k, src)) })
 	return k.lists.take(mark)
+}
+
+// keepAlone keeps the longhands of covers from src, in Prop order, each
+// in an allocation of its own.
+func keepAlone(covers PropSet, src *Values) []any {
+	out := make([]any, 0, covers.Len())
+	covers.Each(func(p Prop) { out = append(out, longhands[p].keep(nil, src)) })
+	return out
 }
 
 // copyProp copies longhand p's computed value from src to dst.

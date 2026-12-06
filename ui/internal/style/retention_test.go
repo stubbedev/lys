@@ -1,10 +1,14 @@
 package style
 
 import (
+	"fmt"
 	"runtime"
 	"strings"
 	"testing"
+	"unsafe"
 	"weak"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 const retentionCSS = `
@@ -70,5 +74,85 @@ func TestParsedValuesStillResolveAfterTheStreamIsGone(t *testing.T) {
 				t.Errorf("%s lost its value", d.name)
 			}
 		}
+	}
+}
+
+// wholeValues is the size of one Values, what a kept value used to
+// cost.
+const wholeValues = int64(unsafe.Sizeof(Values{}))
+
+// retained is the heap bytes build's result holds once collected.
+func retained(build func() any) int64 {
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	x := build()
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	runtime.KeepAlive(x)
+	return int64(after.HeapAlloc) - int64(before.HeapAlloc)
+}
+
+// A keyframe stop keeps the values of the longhands it declares, not a
+// whole Values: a sheet of many stops retains a few hundred bytes each.
+func TestKeyframeStopsKeepOnlyTheirLonghands(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	const stops = 400
+	var css strings.Builder
+	css.WriteString("@keyframes k {\n")
+	for i := range stops {
+		fmt.Fprintf(&css, "%g%% { opacity: 0.%d; color: #%06x; transform: rotate(%ddeg); }\n", float64(i)*100/stops, i%10, i, i)
+	}
+	css.WriteString("}\n")
+	src := css.String()
+	var sheet *Sheet
+	got := retained(func() any { sheet = Parse(src); return sheet })
+	if kf := sheet.Keyframes("k"); kf == nil || len(kf.Frames) != stops {
+		t.Fatal("the keyframes did not parse into every stop")
+	}
+	if perStop := got / stops; perStop > wholeValues/3 {
+		t.Errorf("a sheet retains %d bytes per keyframe stop, want under a third of a %d-byte Values", perStop, wholeValues)
+	}
+}
+
+// A cached var() substitution keeps the values of the longhands its
+// declaration covers, not a whole Values.
+func TestVarSubstitutionsKeepOnlyTheirLonghands(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	const decls = 200
+	var css strings.Builder
+	for i := range decls {
+		fmt.Fprintf(&css, "box.c%d { --w: %dpx; padding-top: var(--w); }\n", i, i)
+	}
+	layers := []Layer{{Sheet: Parse(css.String()), Priority: PriorityApplication}}
+	compute := func() {
+		var sc Scratch
+		var v Values
+		for i := range decls {
+			Compute(layers, el("box", fmt.Sprintf("c%d", i)), nil, nil, Env{Rem: 16}, &sc, &v)
+			if v.Padding.Top != i {
+				t.Fatalf("box.c%d computed padding-top %d", i, v.Padding.Top)
+			}
+		}
+	}
+	got := retained(func() any { compute(); return layers })
+	cached := 0
+	for _, r := range layers[0].Sheet.rules {
+		for _, d := range r.block.decls {
+			if d.subs != nil && !d.custom {
+				for i := range d.subs.ways {
+					if p := d.subs.ways[i].Load(); p != nil && p.ok {
+						cached++
+					}
+				}
+			}
+		}
+	}
+	if cached != decls {
+		t.Fatalf("%d substitutions cached, want one per declaration, %d", cached, decls)
+	}
+	if perDecl := got / decls; perDecl > wholeValues/10 {
+		t.Errorf("computing retains %d bytes per cached substitution, want under a tenth of a %d-byte Values", perDecl, wholeValues)
 	}
 }

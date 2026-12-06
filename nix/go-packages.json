@@ -15228,7 +15228,8 @@
       "lib/testbuild"
     ],
     "testExternal": [
-      "testing"
+      "testing",
+      "unsafe"
     ]
   },
   "ui/internal/surfx": {

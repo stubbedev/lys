@@ -27,13 +27,34 @@ type Keyframes struct {
 
 // Keyframe is one stop of a keyframes rule: its offset in the
 // iteration, the longhands it declares with their computed values,
-// and its own animation-timing-function, which eases the interval
-// from it to the next stop (nil: the animation's).
+// kept one per longhand in Prop order, and its own
+// animation-timing-function, which eases the interval from it to the
+// next stop (nil: the animation's).
 type Keyframe struct {
 	Offset float64
 	Props  PropSet
-	V      *Values
+	kept   []any
 	Timing *Timing
+}
+
+// load writes the stop's value of longhand p, one it declares, into
+// dst and marks it set there.
+func (f *Keyframe) load(dst *Values, p Prop) {
+	longhands[p].load(dst, f.kept[f.Props.rank(p)])
+	dst.Set = dst.Set.With(p)
+}
+
+// EqualLonghand reports whether f and g declare longhand p alike.
+func (f *Keyframe) EqualLonghand(g *Keyframe, p Prop) bool {
+	if !f.Props.Has(p) || !g.Props.Has(p) {
+		return f.Props.Has(p) == g.Props.Has(p)
+	}
+	pair, _ := longhandPairs.Get().(*[2]Values)
+	defer longhandPairs.Put(pair)
+	pair[0].Set, pair[1].Set = PropSet{}, PropSet{}
+	f.load(&pair[0], p)
+	g.load(&pair[1], p)
+	return EqualLonghand(&pair[0], &pair[1], p)
 }
 
 // Animation is one computed animation: which @keyframes rule runs, for
@@ -232,10 +253,12 @@ func (a *Animation) End() float64 {
 // the animation — by comp. A longhand missing from the 0% or 100% stop
 // takes under's value there.
 func (kf *Keyframes) Apply(dst, under *Values, progress float64, timing *Timing, before bool, comp uint8) {
+	scratch, _ := longhandPairs.Get().(*[2]Values)
+	defer longhandPairs.Put(scratch)
 	for i, word := range kf.Props.words() {
 		for ; word != 0; word &= word - 1 {
 			p := propAt(i, bits.TrailingZeros64(word))
-			kf.applyProp(dst, under, p, progress, timing, before)
+			kf.applyProp(dst, under, scratch, p, progress, timing, before)
 			if comp != CompReplace {
 				Compose(dst, under, p)
 			}
@@ -244,18 +267,19 @@ func (kf *Keyframes) Apply(dst, under *Values, progress float64, timing *Timing,
 }
 
 // kfStop is one stop of a longhand's property-specific keyframes; a
-// nil v is a stop synthesized from the underlying value.
+// nil f is a stop synthesized from the underlying value.
 type kfStop struct {
 	off float64
-	v   *Values
+	f   *Keyframe
 	tm  *Timing
 }
 
 // applyProp interpolates one longhand over its property-specific
 // keyframes (web-animations-1 §5.3.3): the stops declaring it, with
 // under synthesized at 0 and 1 where none does; the interval is the
-// last stop at or before progress and the one after it.
-func (kf *Keyframes) applyProp(dst, under *Values, p Prop, progress float64, timing *Timing, before bool) {
+// last stop at or before progress and the one after it, whose values
+// load into scratch.
+func (kf *Keyframes) applyProp(dst, under *Values, scratch *[2]Values, p Prop, progress float64, timing *Timing, before bool) {
 	var buf [16]kfStop
 	stops := buf[:0]
 	for i := range kf.Frames {
@@ -267,7 +291,7 @@ func (kf *Keyframes) applyProp(dst, under *Values, p Prop, progress float64, tim
 		if f.Timing != nil {
 			tm = f.Timing
 		}
-		stops = append(stops, kfStop{off: f.Offset, v: f.V, tm: tm})
+		stops = append(stops, kfStop{off: f.Offset, f: f, tm: tm})
 	}
 	if len(stops) == 0 || stops[0].off != 0 {
 		stops = slices.Insert(stops, 0, kfStop{off: 0, tm: timing})
@@ -286,14 +310,18 @@ func (kf *Keyframes) applyProp(dst, under *Values, p Prop, progress float64, tim
 	if b.off > a.off {
 		local = (progress - a.off) / (b.off - a.off)
 	}
-	av, bv := a.v, b.v
-	if av == nil {
-		av = under
+	Interpolate(dst, a.values(&scratch[0], under, p), b.values(&scratch[1], under, p), p, a.tm.At(local, before))
+}
+
+// values is the stop's Values holding longhand p: under for a
+// synthesized stop, else scratch with the stop's value loaded.
+func (s kfStop) values(scratch, under *Values, p Prop) *Values {
+	if s.f == nil {
+		return under
 	}
-	if bv == nil {
-		bv = under
-	}
-	Interpolate(dst, av, bv, p, a.tm.At(local, before))
+	scratch.Set = PropSet{}
+	s.f.load(scratch, p)
+	return scratch
 }
 
 // parseAnimation parses the animation shorthand (css-animations-1

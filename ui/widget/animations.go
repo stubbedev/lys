@@ -243,7 +243,7 @@ func keyframesHold(kf *style.Keyframes, progress float64) (lo, hi float64, ok bo
 				b = f
 			}
 		}
-		if a == nil || b == nil || !style.EqualLonghand(a.V, b.V, p) {
+		if a == nil || b == nil || !a.EqualLonghand(b, p) {
 			ok = false
 			return
 		}

@@ -249,6 +249,11 @@ func (s PropSet) rank(p Prop) int {
 	return n
 }
 
+// Len is how many members the set has.
+func (s PropSet) Len() int {
+	return bits.OnesCount64(s.lo) + bits.OnesCount64(s.mid) + bits.OnesCount64(s.hi)
+}
+
 // Empty reports whether the set has no member.
 func (s PropSet) Empty() bool { return s == PropSet{} }
 

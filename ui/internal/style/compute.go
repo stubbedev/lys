@@ -334,22 +334,27 @@ func (sc *Scratch) apply(d *decl, p Prop, dst *Values, vars *Vars, cx *ctx) bool
 		longhands[p].load(dst, d.pre[d.covers.rank(p)])
 		return true
 	}
-	src, ok := sc.parse(d, vars, cx)
-	if ok {
+	kept, src, ok := sc.parse(d, vars, cx)
+	switch {
+	case !ok:
+	case kept != nil:
+		longhands[p].load(dst, kept[d.covers.rank(p)])
+	default:
 		copyProp(dst, src, p)
 	}
 	return ok
 }
 
-// parse substitutes and parses d once per compute.
-func (sc *Scratch) parse(d *decl, vars *Vars, cx *ctx) (*Values, bool) {
+// parse substitutes and parses d once per compute: the values a cached
+// substitution kept, or else the Values parsed in the scratch.
+func (sc *Scratch) parse(d *decl, vars *Vars, cx *ctx) (kept []any, src *Values, ok bool) {
 	for i := range sc.parsed {
 		if sc.parsed[i].d == d {
-			return &sc.parsed[i].v, sc.parsed[i].ok
+			return nil, &sc.parsed[i].v, sc.parsed[i].ok
 		}
 	}
 	ts := d.val
-	ok := true
+	ok = true
 	if d.hasVar {
 		ts, ok = substitute(sc.subBuf[:0], d.val, func(name string) ([]token, bool) { return sc.lookup(vars, name) }, 0)
 		sc.subBuf = ts[:0]
@@ -358,28 +363,31 @@ func (sc *Scratch) parse(d *decl, vars *Vars, cx *ctx) (*Values, bool) {
 	}
 	if ok && d.subs != nil {
 		if p := d.subs.find(ts, cx.rem); p != nil {
-			return &p.v, p.ok
+			return p.kept, nil, p.ok
 		}
 	}
 	sc.parsed = append(sc.parsed, parsedDecl{d: d})
 	e := &sc.parsed[len(sc.parsed)-1]
 	e.v = initialValues()
 	if !ok {
-		return &e.v, false
+		return nil, &e.v, false
 	}
 	dep, usedRem := cx.dep, cx.usedRem
 	cx.dep, cx.usedRem = false, false
 	e.ok = d.parse(ts, cx, &e.v)
 	sc.parses++
 	if d.subs != nil && !cx.dep {
-		p := &varParse{toks: slices.Clone(ts), v: e.v, ok: e.ok}
+		p := &varParse{toks: slices.Clone(ts), ok: e.ok}
+		if e.ok {
+			p.kept = keepAlone(d.covers, &e.v)
+		}
 		if cx.usedRem {
 			p.rem = cx.rem
 		}
 		d.subs.add(p)
 	}
 	cx.dep, cx.usedRem = cx.dep || dep, cx.usedRem || usedRem
-	return &e.v, e.ok
+	return nil, &e.v, e.ok
 }
 
 // varParseWays is how many substitutions of one var() value its
@@ -396,13 +404,15 @@ type varParses struct {
 	next atomic.Uint32
 }
 
-// varParse is one cached substitution's parse.
+// varParse is one cached substitution's parse: the values of the
+// longhands its declaration covers, kept one per longhand in Prop
+// order, none when it did not parse.
 type varParse struct {
 	toks []token
 	// rem is the rem base the parse read, zero when it read none.
-	rem float64
-	v   Values
-	ok  bool
+	rem  float64
+	kept []any
+	ok   bool
 }
 
 // find returns the cached parse of the substituted tokens ts under
