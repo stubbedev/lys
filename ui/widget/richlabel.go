@@ -261,13 +261,17 @@ func runFace(f render.Font, st TextStyle) render.Font {
 	if st.LetterSpacing == 0 && st.Features == "" {
 		return f
 	}
-	switch t := f.(type) {
+	base, sp := render.SpacingOf(f)
+	switch t := base.(type) {
 	case *render.Typeface:
-		return t.WithFeatureSpec(st.Features).Spaced(st.LetterSpacing)
+		base = t.WithFeatureSpec(st.Features)
 	case *render.Chain:
-		return t.WithFeatureSpec(st.Features).Spaced(st.LetterSpacing)
+		base = t.WithFeatureSpec(st.Features)
+	default:
+		return f
 	}
-	return f
+	sp.Letter = st.LetterSpacing
+	return render.WithSpacing(base, sp)
 }
 
 // styleRestyled implements styleRestyler: a changed letter spacing or

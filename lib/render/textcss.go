@@ -1,7 +1,6 @@
 package render
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -16,26 +15,6 @@ import (
 // word-spacing widens and justify distributes space across.
 func WordSep(r rune) bool {
 	return r == ' ' || r == '\u00a0' || r == '\u3000'
-}
-
-// WordSpaced returns the face shaping with px of word spacing added
-// after every word separator (CSS word-spacing): like letter spacing,
-// the advances themselves carry it, so measuring, wrapping, and
-// painting agree. Memoized; zero returns the face itself.
-func (t *Typeface) WordSpaced(px float64) *Typeface {
-	if px == t.word {
-		return t
-	}
-	if v, ok := t.worded[px]; ok {
-		return v
-	}
-	c := *t
-	c.word, c.tabular, c.worded, c.featured = px, nil, nil, nil
-	if t.worded == nil {
-		t.worded = map[float64]*Typeface{}
-	}
-	t.worded[px] = &c
-	return &c
 }
 
 // WithFeatureSpec returns the face shaping with the OpenType features
@@ -57,7 +36,7 @@ func (t *Typeface) WithFeatureSpec(spec string) *Typeface {
 	c := *t
 	c.features = feats
 	c.shaper = shaping.HarfbuzzShaper{}
-	c.tabular, c.worded, c.featured = nil, nil, nil
+	c.tabular, c.featured = nil, nil
 	if t.featured == nil {
 		t.featured = map[string]*Typeface{}
 	}
@@ -89,16 +68,6 @@ func parseFeatureSpec(spec string) ([]shaping.FontFeature, bool) {
 		feats = append(feats, shaping.FontFeature{Tag: ot.MustNewTag(strings.ToLower(tag)), Value: uint32(f)})
 	}
 	return feats, true
-}
-
-// WordSpaced returns the chain shaping with px of word spacing after
-// every word separator, whichever face a rune lands on (see
-// Typeface.WordSpaced).
-func (c *Chain) WordSpaced(px float64) *Chain {
-	if px == c.word {
-		return c
-	}
-	return c.variant(fmt.Sprintf("ws:%g", px), func(n *Chain) { n.word = px })
 }
 
 // WithFeatureSpec returns the chain shaping with the OpenType features

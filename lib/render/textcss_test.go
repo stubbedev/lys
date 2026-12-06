@@ -25,17 +25,11 @@ func fixtureFace(t *testing.T) *Typeface {
 func TestWordSpacingAdvances(t *testing.T) {
 	f := fixtureFace(t)
 	plain := f.Shape("a b c", 20)
-	wide := f.WordSpaced(4).Shape("a b c", 20)
+	wide := WithSpacing(f, Spacing{Word: 4}).Shape("a b c", 20)
 	if got := wide.Advance() - plain.Advance(); got < 7.9 || got > 8.1 {
 		t.Errorf("word spacing 4px over 2 separators grew %v, want 8", got)
 	}
-	if f.WordSpaced(0) != f {
-		t.Error("WordSpaced(0) is not the face itself")
-	}
-	if f.WordSpaced(4).WordSpaced(4) != f.WordSpaced(4) {
-		t.Error("WordSpaced is not memoized")
-	}
-	noSpaces := f.WordSpaced(4).Shape("abc", 20)
+	noSpaces := WithSpacing(f, Spacing{Word: 4}).Shape("abc", 20)
 	if noSpaces.Advance() != f.Shape("abc", 20).Advance() {
 		t.Error("word spacing changed a run without separators")
 	}

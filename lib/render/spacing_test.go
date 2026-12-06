@@ -1,0 +1,61 @@
+package render
+
+import "testing"
+
+func TestSpacingIsNoFaceOfItsOwn(t *testing.T) {
+	f := testTypeface(t)
+	chain := NewChain(f)
+	for _, base := range []Font{f, chain} {
+		if got := WithSpacing(base, Spacing{}); got != base {
+			t.Errorf("zero spacing over %T is %T, want the font itself", base, got)
+		}
+		sp := WithSpacing(base, Spacing{Letter: 3, Word: 2})
+		if got, s := SpacingOf(sp); got != base || s != (Spacing{Letter: 3, Word: 2}) {
+			t.Errorf("SpacingOf %T is %T and %v, want the font and its spacing", base, got, s)
+		}
+		if WithSpacing(base, Spacing{Letter: 3, Word: 2}) != sp {
+			t.Errorf("equal spacing over one %T is two fonts", base)
+		}
+		if got := WithSpacing(sp, Spacing{Letter: 5}); got != WithSpacing(base, Spacing{Letter: 5}) {
+			t.Errorf("respacing %T stacks the spacing", base)
+		}
+		if got := WithSpacing(sp, Spacing{}); got != base {
+			t.Errorf("zeroing the spacing of %T keeps a spaced font", base)
+		}
+	}
+}
+
+func TestEverySpacingSharesOneShapePerValue(t *testing.T) {
+	f := testTypeface(t)
+	three := WithSpacing(f, Spacing{Letter: 3}).Shape("Hello", 20)
+	if WithSpacing(f, Spacing{Letter: 3}).Shape("Hello", 20) != three {
+		t.Error("the same spacing shapes the line again")
+	}
+	if WithSpacing(f, Spacing{Letter: 4}).Shape("Hello", 20) == three {
+		t.Error("a different spacing reuses the 3px line")
+	}
+	if f.Shape("Hello", 20) == three {
+		t.Error("the unspaced face reuses the 3px line")
+	}
+}
+
+func TestASpacingTransitionRasterizesNoGlyphTwice(t *testing.T) {
+	f := testTypeface(t)
+	for _, font := range []Font{f, NewChain(f)} {
+		glyphs.dropAll()
+		draw := func(sp Spacing) {
+			cv, _ := newTestCanvas(600, 40)
+			s := WithSpacing(font, sp)
+			s.Draw(cv, s.Shape("letter spacing", 16), 4, 30, RGB(255, 255, 255))
+		}
+		draw(Spacing{})
+		first := glyphs.len()
+		for px := 1; px <= 40; px++ {
+			draw(Spacing{Letter: float64(px), Word: float64(px % 3)})
+			draw(Spacing{Letter: float64(40 - px)})
+		}
+		if got := glyphs.len(); got != first {
+			t.Errorf("%T: 80 whole-pixel spacings grew the glyph cache from %d to %d entries", font, first, got)
+		}
+	}
+}

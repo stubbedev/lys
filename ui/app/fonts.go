@@ -82,6 +82,7 @@ func FontVariants(base *render.Typeface) widget.VariantFunc {
 // itself. nil yields nil (a rich label without variants).
 func FontVariantsOf(face render.Font) widget.VariantFunc {
 	var base *render.Typeface
+	face, _ = render.SpacingOf(face)
 	switch f := face.(type) {
 	case *render.Chain:
 		base = f.Primary()

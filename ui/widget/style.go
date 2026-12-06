@@ -1082,6 +1082,7 @@ func resolveFace(family string, weight int, base render.Font) (render.Font, bool
 // fontFamilyOf is the family f shapes with: a typeface's own, a
 // fallback chain's primary's; "" for anything else.
 func fontFamilyOf(f render.Font) string {
+	f, _ = render.SpacingOf(f)
 	switch f := f.(type) {
 	case *render.Typeface:
 		return f.Family()
@@ -3067,7 +3068,8 @@ func pickf(v *style.Values, p style.Prop, def float64) float64 {
 // font-optical-sizing is auto, the OpenType features of
 // font-feature-settings and the font-variant family (explicit
 // settings win per tag), and letter and word spacing. Every derived
-// face is memoized, so the shaping cache keeps hitting.
+// face is memoized and the spacing is a value over it, not a face, so
+// the shaping and glyph caches keep hitting.
 func styledFace(f render.Font, v *style.Values, weight, px int) render.Font {
 	vars := cascadeVariations(v, weight, px)
 	feats := faceFeatureSpec(v)
@@ -3078,15 +3080,16 @@ func styledFace(f render.Font, v *style.Values, weight, px int) render.Font {
 	if v.Has(style.PropWordSpacing) {
 		word = v.WordSpacing
 	}
-	switch t := f.(type) {
+	base, _ := render.SpacingOf(f)
+	switch t := base.(type) {
 	case *render.Typeface:
-		t = t.WithVariations(vars...).WithFeatureSpec(feats).Spaced(letter).WordSpaced(word)
-		return t
+		base = t.WithVariations(vars...).WithFeatureSpec(feats)
 	case *render.Chain:
-		t = t.WithVariations(vars...).WithFeatureSpec(feats).Spaced(letter).WordSpaced(word)
-		return t
+		base = t.WithVariations(vars...).WithFeatureSpec(feats)
+	default:
+		return f
 	}
-	return f
+	return render.WithSpacing(base, render.Spacing{Letter: letter, Word: word})
 }
 
 // faceKey is what a cascade-styled face depends on.

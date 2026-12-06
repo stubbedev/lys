@@ -14,18 +14,14 @@ func TestLetterSpacing(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := f.Shape("Hello", 20)
-	sp := f.Spaced(3)
-	spaced := sp.Shape("Hello", 20)
+	spaced := WithSpacing(f, Spacing{Letter: 3}).Shape("Hello", 20)
 	if d := spaced.Advance() - base.Advance(); d < 14.9 || d > 15.1 {
 		t.Errorf("five clusters at 3px added %v, want 15", d)
 	}
 	if spaced.CaretX(2)-base.CaretX(2) < 5.9 || spaced.CaretX(2)-base.CaretX(2) > 6.1 {
 		t.Errorf("caret 2 moved %v, want 6", spaced.CaretX(2)-base.CaretX(2))
 	}
-	if f.Spaced(3) != sp || f.Spaced(0) != f || sp.Spaced(3) != sp {
-		t.Error("Spaced is not memoized")
-	}
-	chain := NewChain(f).Spaced(3)
+	chain := WithSpacing(NewChain(f), Spacing{Letter: 3})
 	if d := chain.Shape("Hello", 20).Advance() - base.Advance(); d < 14.9 || d > 15.1 {
 		t.Errorf("chain spacing added %v", d)
 	}
@@ -112,7 +108,7 @@ func TestGoldenDecorations(t *testing.T) {
 			sh.Draw(cv, 8, 24+i*26, white)
 			sh.DrawDecoration(cv, 8, 24+i*26, l.d, white)
 		}
-		sp := f.Spaced(4)
+		sp := WithSpacing(f, Spacing{Letter: 4})
 		sp.Draw(cv, sp.Shape("spaced", 16), 170, 24, white)
 	})
 }

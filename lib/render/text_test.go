@@ -415,7 +415,7 @@ func TestShapedTextDrawMatchesPerGlyphDrawAcrossPhases(t *testing.T) {
 	tf := testTypeface(t)
 	col := RGBA(230, 120, 40, 200)
 	for _, sc := range [][2]int{{1, 1}, {2, 1}, {5, 4}, {3, 2}, {7, 6}} {
-		s := tf.shapeUncached("Wavy fig, ffi & 0.5", 13, text.DirectionAuto)
+		s := tf.shapeUncached("Wavy fig, ffi & 0.5", 13, text.DirectionAuto, Spacing{})
 		for step, at := range [][2]int{{3, 20}, {3, 20}, {4, 21}, {3, 20}, {5, 22}, {5, 22}, {5, 22}, {6, 23}, {6, 23}} {
 			if step == 6 {
 				glyphs.DropAll()
@@ -438,7 +438,7 @@ func TestShapedTextDrawMatchesPerGlyphDrawAcrossPhases(t *testing.T) {
 
 func TestTextSitsOnAWholeDevicePixelBaselineAtEveryScale(t *testing.T) {
 	tf := testTypeface(t)
-	s := tf.shapeUncached("H", 14, text.DirectionAuto)
+	s := tf.shapeUncached("H", 14, text.DirectionAuto, Spacing{})
 	col := RGBA(0, 0, 0, 255)
 	for _, sc := range [][2]int{{1, 1}, {5, 4}, {3, 2}, {7, 4}, {2, 1}} {
 		for _, baseline := range []int{16, 17, 18, 19} {
@@ -466,7 +466,7 @@ func TestTextSitsOnAWholeDevicePixelBaselineAtEveryScale(t *testing.T) {
 
 func TestShapedTextDrawAtAlternatingPhasesAllocatesNothing(t *testing.T) {
 	tf := testTypeface(t)
-	s := tf.shapeUncached("the quick brown fox", 14, text.DirectionAuto)
+	s := tf.shapeUncached("the quick brown fox", 14, text.DirectionAuto, Spacing{})
 	const w, h = 200, 40
 	cv := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, 5, 4)
 	x := 0

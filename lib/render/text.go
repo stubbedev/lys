@@ -61,6 +61,7 @@ type Font interface {
 var (
 	_ Font = (*Typeface)(nil)
 	_ Font = (*Chain)(nil)
+	_ Font = spaced{}
 )
 
 // Typeface is a loaded font plus the machinery to shape and rasterize it.
@@ -107,14 +108,6 @@ type Typeface struct {
 	// colors memoizes each glyph's color source (colorglyph.go).
 	colors map[font.GID]colorSource
 
-	// letter is the letter spacing (px) shaping adds after every
-	// cluster; spaced memoizes the Spaced variants.
-	letter float64
-	spaced map[float64]*Typeface
-	// word is the word spacing (px) shaping adds after every word
-	// separator; worded memoizes the WordSpaced variants.
-	word   float64
-	worded map[float64]*Typeface
 	// featured memoizes the WithFeatureSpec twins, keyed by the
 	// canonical feature list the variant came from.
 	featured map[string]*Typeface
@@ -157,26 +150,6 @@ func (t *Typeface) Metrics() FaceMetrics {
 		t.metrics.LineHeight = float64(ext.Ascender-ext.Descender+ext.LineGap) / t.upem
 	}
 	return t.metrics
-}
-
-// Spaced returns the face shaping with px of letter spacing after
-// every cluster (CSS letter-spacing): the advances themselves carry it,
-// so measuring, caret placement, and painting agree. Memoized; zero
-// returns the face itself.
-func (t *Typeface) Spaced(px float64) *Typeface {
-	if px == t.letter {
-		return t
-	}
-	if v, ok := t.spaced[px]; ok {
-		return v
-	}
-	c := *t
-	c.letter, c.tabular, c.spaced, c.worded, c.featured = px, nil, nil, nil, nil
-	if t.spaced == nil {
-		t.spaced = map[float64]*Typeface{}
-	}
-	t.spaced[px] = &c
-	return &c
 }
 
 // Tabular returns the face shaping with the tnum OpenType feature on:
@@ -328,7 +301,7 @@ func (t *Typeface) Shape(s string, px float64) *ShapedText {
 // ShapeDir lays text out under base direction d; see Shape and
 // text.Direction.
 func (t *Typeface) ShapeDir(s string, px float64, d text.Direction) *ShapedText {
-	return cachedShape(t, px, s, d, func() *ShapedText { return t.shapeUncached(s, px, d) })
+	return shapeDir(t, t, Spacing{}, s, px, d)
 }
 
 // ShapeRune shapes one rune; see Font.ShapeRune. Identical result to
@@ -336,9 +309,7 @@ func (t *Typeface) ShapeDir(s string, px float64, d text.Direction) *ShapedText 
 // but the cache keys on the rune, so per-rune probes (wrap measurement
 // walks one rune at a time) stay allocation-free in the steady state.
 func (t *Typeface) ShapeRune(r rune, px float64) *ShapedText {
-	return cachedShapeRune(t, px, r, func() *ShapedText {
-		return t.shapeUncached(string(r), px, text.DirectionAuto)
-	})
+	return shapeRune(t, t, Spacing{}, r, px)
 }
 
 // ShapeRunes shapes a rune slice; see Font.ShapeRunes.
@@ -348,22 +319,22 @@ func (t *Typeface) ShapeRunes(rs []rune, px float64) *ShapedText {
 
 // ShapeDirRunes shapes a rune slice under d; see Font.ShapeDirRunes.
 func (t *Typeface) ShapeDirRunes(rs []rune, px float64, d text.Direction) *ShapedText {
-	return cachedShapeRunes(t, px, rs, d, func() *ShapedText {
-		return t.shapeUncached(string(rs), px, d)
-	})
+	return shapeDirRunes(t, t, Spacing{}, rs, px, d)
 }
 
 // shapeUncached does the actual shaping work, bypassing the cache.
-func (t *Typeface) shapeUncached(s string, px float64, d text.Direction) *ShapedText {
+func (t *Typeface) shapeUncached(s string, px float64, d text.Direction, sp Spacing) *ShapedText {
 	if s == "" {
-		return newShapedText(s, px, text.RTL(s, d), []shapedRun{t.shapeRun(nil, px, 0, false, t.letter, t.word)})
+		return newShapedText(s, px, text.RTL(s, d), []shapedRun{t.shapeRun(nil, px, 0, false, sp)})
 	}
 	runs := make([]shapedRun, 0, 1)
 	bidiPieces(s, d, func(piece []rune, start int, rtl bool) {
-		runs = append(runs, t.shapeRun(piece, px, start, rtl, t.letter, t.word))
+		runs = append(runs, t.shapeRun(piece, px, start, rtl, sp))
 	})
 	return newShapedText(s, px, text.RTL(s, d), runs)
 }
+
+func (t *Typeface) heard(s *ShapedText) *ShapedText { return s }
 
 // bidiPieces walks s's directional runs - internal/text.BidiRuns, the
 // one resolution every text path shares - in visual order, yielding
@@ -385,10 +356,9 @@ func newShapedText(text string, px float64, rtl bool, runs []shapedRun) *ShapedT
 }
 
 // shapeRun shapes runes as one run positioned at rune indexes
-// [start, end) of the line, shaped right to left when rtl, with letter
-// px of spacing added after every cluster and word px after every
-// word separator.
-func (t *Typeface) shapeRun(runes []rune, px float64, start int, rtl bool, letter, word float64) shapedRun {
+// [start, end) of the line, shaped right to left when rtl, with sp
+// added to the advances.
+func (t *Typeface) shapeRun(runes []rune, px float64, start int, rtl bool, sp Spacing) shapedRun {
 	dir := di.DirectionLTR
 	if rtl {
 		dir = di.DirectionRTL
@@ -403,11 +373,11 @@ func (t *Typeface) shapeRun(runes []rune, px float64, start int, rtl bool, lette
 		FontFeatures: t.features,
 	})
 	scaleToSize(&run, px)
-	if letter != 0 {
-		addLetterSpacing(&run, f266(letter))
+	if sp.Letter != 0 {
+		addLetterSpacing(&run, f266(sp.Letter))
 	}
-	if word != 0 {
-		addWordSpacing(&run, runes, f266(word))
+	if sp.Word != 0 {
+		addWordSpacing(&run, runes, f266(sp.Word))
 	}
 	return shapedRun{face: t, out: run, start: start, end: start + len(runes), rtl: rtl}
 }
@@ -1227,11 +1197,8 @@ type Chain struct {
 	picks    map[rune]*Typeface
 	// tabular shapes every run through its face's tnum twin.
 	tabular bool
-	// letter is the letter spacing (px) every run shapes with, word
-	// the word spacing (px), and features the canonical OpenType
-	// feature list every run shapes under.
-	letter   float64
-	word     float64
+	// features is the canonical OpenType feature list every run
+	// shapes under.
 	features string
 	// variants memoizes the derived chains (Tabular, WithVariations)
 	// by kind, so a style pass asking again gets the same chain - the
@@ -1323,15 +1290,6 @@ func (c *Chain) variant(key string, derive func(n *Chain)) *Chain {
 	return &n
 }
 
-// Spaced returns the chain shaping with px of letter spacing after
-// every cluster, whichever face a rune lands on (see Typeface.Spaced).
-func (c *Chain) Spaced(px float64) *Chain {
-	if px == c.letter {
-		return c
-	}
-	return c.variant(fmt.Sprintf("ls:%g", px), func(n *Chain) { n.letter = px })
-}
-
 // faceFor returns the face rune r shapes with; pending while the face
 // that covers it is on its way, the primary standing in.
 func (c *Chain) faceFor(r rune) (f *Typeface, pending bool) {
@@ -1387,14 +1345,12 @@ func (c *Chain) Shape(s string, px float64) *ShapedText {
 // ShapeDir shapes under base direction d; see Chain.Shape and
 // text.Direction.
 func (c *Chain) ShapeDir(s string, px float64, d text.Direction) *ShapedText {
-	return c.heard(cachedShape(c, px, s, d, func() *ShapedText { return c.shapeUncached(s, px, d) }))
+	return shapeDir(c, c, Spacing{}, s, px, d)
 }
 
 // ShapeRune shapes one rune; see Font.ShapeRune and Chain.Shape.
 func (c *Chain) ShapeRune(r rune, px float64) *ShapedText {
-	return c.heard(cachedShapeRune(c, px, r, func() *ShapedText {
-		return c.shapeUncached(string(r), px, text.DirectionAuto)
-	}))
+	return shapeRune(c, c, Spacing{}, r, px)
 }
 
 // ShapeRunes shapes a rune slice; see Font.ShapeRunes.
@@ -1404,9 +1360,7 @@ func (c *Chain) ShapeRunes(rs []rune, px float64) *ShapedText {
 
 // ShapeDirRunes shapes a rune slice under d; see Font.ShapeDirRunes.
 func (c *Chain) ShapeDirRunes(rs []rune, px float64, d text.Direction) *ShapedText {
-	return c.heard(cachedShapeRunes(c, px, rs, d, func() *ShapedText {
-		return c.shapeUncached(string(rs), px, d)
-	}))
+	return shapeDirRunes(c, c, Spacing{}, rs, px, d)
 }
 
 // heard passes s on, telling the listener when it shaped with a rune
@@ -1421,9 +1375,9 @@ func (c *Chain) heard(s *ShapedText) *ShapedText {
 // shapeUncached does the run-splitting and shaping work, bypassing the
 // cache: each directional run splits per covering face, shaped with its
 // own embedding direction.
-func (c *Chain) shapeUncached(s string, px float64, d text.Direction) *ShapedText {
+func (c *Chain) shapeUncached(s string, px float64, d text.Direction, sp Spacing) *ShapedText {
 	if s == "" {
-		return newShapedText(s, px, text.RTL(s, d), []shapedRun{c.primary.shapeRun(nil, px, 0, false, c.letter, c.word)})
+		return newShapedText(s, px, text.RTL(s, d), []shapedRun{c.primary.shapeRun(nil, px, 0, false, sp)})
 	}
 	runs := make([]shapedRun, 0, 1)
 	pending := false
@@ -1439,7 +1393,7 @@ func (c *Chain) shapeUncached(s string, px float64, d text.Direction) *ShapedTex
 				}
 				pending = pending || missed
 			}
-			runs = append(runs, f.shapeRun(piece[i:j], px, start+i, rtl, c.letter, c.word))
+			runs = append(runs, f.shapeRun(piece[i:j], px, start+i, rtl, sp))
 			i = j
 		}
 	})
