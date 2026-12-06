@@ -325,3 +325,33 @@ func TestImportTakesPackedPlanesElsewhere(t *testing.T) {
 	}
 	tx.Close()
 }
+
+func TestATargetsRowsMeetTheDevicesAlignment(t *testing.T) {
+	d := exportingDevice(t)
+	linearOrSkip(t, d, d.TargetModifiers, fourcc.XRGB8888)
+	const w, h = 301, 203
+	for _, stride := range []uint32{w * 4, 1216} {
+		u := newUdmabuf(t, int(stride)*h)
+		tg, err := d.ImportTarget(dmabuf.Buffer{Width: w, Height: h, Format: fourcc.XRGB8888, Modifier: fourcc.Linear, Planes: []dmabuf.Plane{{FD: u.FD, Stride: stride}}})
+		if stride%uint32(d.TargetRowAlignment()) != 0 {
+			if !errors.Is(err, ErrTargetRows) {
+				t.Fatalf("%s imported rows of %d bytes as a target: %v, want ErrTargetRows", d.Name(), stride, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%s imports no target with rows of %d bytes: %v", d.Name(), stride, err)
+		}
+		runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
+			p.Clear(render.Color(0xff0000ff))
+		})
+		if err := d.Finish(); err != nil {
+			t.Fatal(err)
+		}
+		last := int(stride)*(h-1) + (w-1)*4
+		if got := [4]byte(u.Mem[last:]); got != [4]byte{255, 0, 0, 255} {
+			t.Errorf("rows of %d bytes: the last pixel is %v, want blue", stride, got)
+		}
+		tg.Close()
+	}
+}

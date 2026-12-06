@@ -61,10 +61,12 @@ func (m gbmMemory) drawable(size image.Point, format fourcc.Format, modifiers []
 	if use == scannedOut {
 		usage |= gpu.UseScanout
 	}
-	bo, err := m.gbm.Allocate(size, format, modifiers, usage)
+	align := m.gpu.TargetRowAlignment()
+	bo, err := m.gbm.Allocate(image.Pt((size.X+align-1)/align*align, size.Y), format, modifiers, usage)
 	if err != nil {
 		return drawable{}, err
 	}
+	bo.Size = size
 	target, err := m.gpu.ImportTarget(bo.DMABUF)
 	if err != nil {
 		return drawable{}, errors.Join(fmt.Errorf("%w: a %v buffer with modifier %v: %w", errUndrawable, format, bo.Modifier, err), bo.Close())

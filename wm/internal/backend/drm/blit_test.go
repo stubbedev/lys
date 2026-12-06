@@ -62,6 +62,7 @@ type fakeRenderer struct {
 	native    bool
 	unlinear  bool
 	mainError error
+	rows      int
 }
 
 func (r *fakeRenderer) RenderableModifiers(fourcc.Format) ([]fourcc.Modifier, error) {
@@ -95,6 +96,8 @@ func (r *fakeRenderer) Begin(target render.Target, damage render.Region, carry .
 
 func (r *fakeRenderer) MainDevice() (uint64, error) { return 0, r.mainError }
 
+func (r *fakeRenderer) TargetRowAlignment() int { return r.rows }
+
 func (r *fakeRenderer) NativeFences() bool { return r.native }
 
 func (r *fakeRenderer) SyncFile() (int, error) {
@@ -113,7 +116,7 @@ func (r *fakeRenderer) Finish() error {
 }
 
 func fakeStack(world *blitWorld, name string, native bool) *gpuAllocator {
-	r := &fakeRenderer{Renderer: soft.New(), world: world, name: name, native: native, mainError: errors.New("this fake opens no Vulkan device")}
+	r := &fakeRenderer{Renderer: soft.New(), world: world, name: name, native: native, mainError: errors.New("this fake opens no Vulkan device"), rows: 1}
 	return &gpuAllocator{dev: device{kernel: &fakeDevice{}}, path: "/dev/dri/" + name, mem: gbmMemory{gbm: fakeGBM{world}, gpu: r}, gpu: r, closeGPU: func() error { return nil }}
 }
 

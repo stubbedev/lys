@@ -270,6 +270,10 @@ func (r *Renderer) Device() *lgpu.Device {
 	return r.d
 }
 
+func (r *Renderer) TargetRowAlignment() int {
+	return r.d.TargetRowAlignment()
+}
+
 func (r *Renderer) CopyToLinear(dst *lgpu.Linear, src *lgpu.Target, rects []image.Rectangle) error {
 	if r.lost != nil {
 		return nil

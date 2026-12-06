@@ -25,6 +25,7 @@ type gpuRenderer interface {
 	render.Renderer
 	RenderableModifiers(format fourcc.Format) ([]fourcc.Modifier, error)
 	ImportTarget(b gpu.DMABUF) (render.ReadTarget, error)
+	TargetRowAlignment() int
 	ImportTexture(b gpu.DMABUF) (render.Texture, error)
 	MainDevice() (uint64, error)
 	NativeFences() bool

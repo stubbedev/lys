@@ -441,7 +441,11 @@ func (d *Device) importTexture(b dmabuf.Buffer, c YCbCr) (*Texture, error) {
 // exported target it is handed back to its consumer after each pass,
 // and a pass waits on the GPU for the fences the buffer's other users
 // left on it. Its Dmabuf has no planes: b's fds stay the caller's.
+// Rows that start off TargetRowAlignment fail with ErrTargetRows.
 func (d *Device) ImportTarget(b dmabuf.Buffer) (*Target, error) {
+	if err := d.drawsInto(b); err != nil {
+		return nil, err
+	}
 	im, _, err := d.importImage(b, targetImport)
 	if err != nil {
 		return nil, err
@@ -459,4 +463,14 @@ func (d *Device) ImportTarget(b dmabuf.Buffer) (*Target, error) {
 	}
 	d.targets[t] = struct{}{}
 	return t, nil
+}
+
+func (d *Device) drawsInto(b dmabuf.Buffer) error {
+	align := uint32(d.TargetRowAlignment()) //nolint:gosec // 1 or 16
+	for i, p := range b.Planes {
+		if p.Offset%align != 0 || p.Stride%align != 0 {
+			return fmt.Errorf("%w: %s draws into rows at multiples of %d bytes, and plane %d of a %dx%d %s dmabuf starts at %d with rows of %d", ErrTargetRows, d.name, align, i, b.Width, b.Height, b.Format, p.Offset, p.Stride)
+		}
+	}
+	return nil
 }

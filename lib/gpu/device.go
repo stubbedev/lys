@@ -42,6 +42,23 @@ var ErrNoDevice = errors.New("gpu: no Vulkan device draws")
 // ErrNoDmabuf reports a device that cannot render into dmabufs.
 var ErrNoDmabuf = errors.New("gpu: the device does not export dmabufs")
 
+// ErrTargetRows is what ImportTarget wraps when the device cannot draw
+// into the rows of a dmabuf: their pitch or start is no multiple of
+// TargetRowAlignment.
+var ErrTargetRows = errors.New("gpu: the device draws into no rows laid out like these")
+
+const cpuRowAlignment = 16
+
+// TargetRowAlignment is the multiple of bytes every row of a dmabuf
+// the device draws into starts at: 16 on lavapipe, whose rasterizer
+// stores aligned 16-byte blocks and faults on any other row, 1 on a GPU.
+func (d *Device) TargetRowAlignment() int {
+	if d.cpu {
+		return cpuRowAlignment
+	}
+	return 1
+}
+
 // exportExtensions are what rendering into exported dmabufs needs.
 var exportExtensions = []string{
 	"VK_KHR_external_memory_fd",
@@ -81,6 +98,7 @@ type Device struct {
 	ycbcr           bool
 	vulkan13        bool
 	mapsPlanesWhole bool
+	cpu             bool
 	// video is the video encode queue, nil on a device that encodes
 	// none; videoWhy says why for each codec it does not encode.
 	video    *videoQueue
@@ -363,7 +381,8 @@ func (d *Device) pick(p vk.PhysicalDevice, exporting bool, sel selection) error 
 			d.phys, d.family, d.name, d.exports, d.maxDim = p, uint32(i), name, exporting, int(props.Limits.MaxImageDimension2D)
 			d.cacheUUID = props.PipelineCacheUUID
 			d.work = nil
-			if props.DeviceType == vk.PhysicalDeviceTypeCpu {
+			d.cpu = props.DeviceType == vk.PhysicalDeviceTypeCpu
+			if d.cpu {
 				d.work = processCPUTime
 			}
 			d.renderNode, d.renderDev = "", 0
