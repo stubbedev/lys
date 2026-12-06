@@ -13,7 +13,7 @@ import (
 
 var (
 	redPixel        = [3]byte{0xff, 0, 0}
-	backgroundPixel = [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	backgroundPixel = [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 )
 
 func TestAnAlphaModifierFadesASurface(t *testing.T) {

@@ -2,12 +2,12 @@ package gpu
 
 import (
 	"image"
-	"image/color"
 	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dmabuf"
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 func TestCopyToLinearWritesAUdmabuf(t *testing.T) {
@@ -37,8 +37,8 @@ func TestCopyToLinearWritesAUdmabuf(t *testing.T) {
 	defer src.Close()
 	t.Logf("copying from a target in modifier %s", exported.Dmabuf().Modifier)
 	runPass(t, d, src, []image.Rectangle{{Max: src.Size()}}, func(p *Pass) {
-		p.Clear(color.RGBA{0, 0, 255, 255})
-		p.FillRect(image.Rect(8, 4, 24, 12), color.RGBA{0, 255, 0, 255}, Mask{})
+		p.Clear(render.Color(0xff0000ff))
+		p.FillRect(image.Rect(8, 4, 24, 12), render.Color(0xff00ff00), Mask{})
 	})
 	const stride = 256
 	u := newUdmabuf(t, 1<<20)
@@ -112,7 +112,7 @@ func TestImportLinearRefusesBadBuffers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tg.Close()
-	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(color.RGBA{}) })
+	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(render.Color(0)) })
 	if err := d.CopyToLinear(l, tg, []image.Rectangle{{Max: tg.Size()}}); err == nil {
 		t.Error("a 4x4 target copied into an 8x8 buffer")
 	}

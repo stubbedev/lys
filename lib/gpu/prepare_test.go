@@ -35,7 +35,7 @@ func TestAfterPrepareNoPassBuildsAPipeline(t *testing.T) {
 	awaitPrepared(t, d)
 	tg := newTarget(t, d, 32, 32)
 	src := newTarget(t, d, 8, 8)
-	runPass(t, d, src, []image.Rectangle{{Max: src.Size()}}, func(p *Pass) { p.Clear(color.RGBA{A: 0xff}) })
+	runPass(t, d, src, []image.Rectangle{{Max: src.Size()}}, func(p *Pass) { p.Clear(render.Color(0xff000000)) })
 	tex, err := src.Texture()
 	if err != nil {
 		t.Fatal(err)
@@ -53,16 +53,16 @@ func TestAfterPrepareNoPassBuildsAPipeline(t *testing.T) {
 				p.SetColor(&ct)
 			}
 			r := image.Rect(0, 0, 16, 16)
-			p.FillRect(r, color.RGBA{A: 0xff}, Mask{})
+			p.FillRect(r, render.Color(0xff000000), Mask{})
 			p.DrawTexture(tex, FRect{W: 8, H: 8}, r, TransformNormal, 1, Mask{})
 			p.FillGradient(r, Gradient{Stops: stops, To: [2]float32{16, 0}, Alpha: 1}, Mask{})
 			p.DrawGlass(tex, FRect{W: 8, H: 8}, r, 1, Mask{}, Glass{Saturation: 1, Brightness: 1, Contrast: 1})
 			if !colored {
 				p.Kawase(tex, r, 1, false)
-				p.FillGoo(r, color.RGBA{A: 0xff}, Goo{A: RoundRect{Rect: r}, B: RoundRect{Rect: r}})
+				p.FillGoo(r, render.Color(0xff000000), Goo{A: RoundRect{Rect: r}, B: RoundRect{Rect: r}})
 			}
 			p.SetCut(tex, AlphaCut{Src: FRect{W: 8, H: 8}, Dst: r, Threshold: 0.5})
-			p.FillRect(r, color.RGBA{A: 0xff}, Mask{})
+			p.FillRect(r, render.Color(0xff000000), Mask{})
 			p.DrawTexture(tex, FRect{W: 8, H: 8}, r, TransformNormal, 1, Mask{})
 			p.DrawGlass(tex, FRect{W: 8, H: 8}, r, 1, Mask{}, Glass{Saturation: 1, Brightness: 1, Contrast: 1})
 			p.ClearCut()
@@ -81,7 +81,7 @@ func TestPipelineBuildsCountsTheFirstDrawOfAPipelineOnly(t *testing.T) {
 	tg := newTarget(t, d, 8, 8)
 	fill := func() {
 		runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-			p.FillRect(image.Rect(0, 0, 8, 8), color.RGBA{R: 0xff, A: 0xff}, Mask{})
+			p.FillRect(image.Rect(0, 0, 8, 8), render.Color(0xffff0000), Mask{})
 		})
 	}
 	before := d.PipelineBuilds()
@@ -116,7 +116,7 @@ func TestBeforeBuildRunsBeforeEachPipelineADrawBuilds(t *testing.T) {
 	builtFirst = d.PipelineBuilds()
 	fill := func() {
 		runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-			p.FillRect(image.Rect(0, 0, 8, 8), color.RGBA{R: 0xff, A: 0xff}, Mask{})
+			p.FillRect(image.Rect(0, 0, 8, 8), render.Color(0xffff0000), Mask{})
 		})
 	}
 	fill()
@@ -156,14 +156,14 @@ func TestPrepareForBuildsWhatAnOffscreenTargetsDrawsTakeOnce(t *testing.T) {
 	if ok, err := d.Prepared(); err != nil || !ok {
 		t.Fatalf("a second PrepareFor of a prepared format left work: %v, %v", ok, err)
 	}
-	runPass(t, d, src, []image.Rectangle{{Max: src.Size()}}, func(p *Pass) { p.Clear(color.RGBA{A: 0xff}) })
+	runPass(t, d, src, []image.Rectangle{{Max: src.Size()}}, func(p *Pass) { p.Clear(render.Color(0xff000000)) })
 	tex, err := src.Texture()
 	if err != nil {
 		t.Fatal(err)
 	}
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
 		r := image.Rect(0, 0, 8, 8)
-		p.FillRect(r, color.RGBA{R: 0xff, A: 0xff}, Mask{})
+		p.FillRect(r, render.Color(0xffff0000), Mask{})
 		p.DrawTexture(tex, FRect{W: 8, H: 8}, r, TransformNormal, 1, Mask{})
 		p.Kawase(tex, r, 1, false)
 		if p.Incomplete() {
@@ -291,10 +291,10 @@ func TestAPassBeforeItsPipelineExistsSkipsTheDrawAndSaysSo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p.Clear(color.RGBA{A: 0xff})
+		p.Clear(render.Color(0xff000000))
 		cleared := p.Skipped()
-		p.FillRect(image.Rect(0, 0, 8, 8), red, Mask{})
-		p.FillRect(image.Rect(2, 2, 6, 6), red, Mask{})
+		p.FillRect(image.Rect(0, 0, 8, 8), colorOf(red), Mask{})
+		p.FillRect(image.Rect(2, 2, 6, 6), colorOf(red), Mask{})
 		incomplete := p.Incomplete()
 		want := uint64(0)
 		if incomplete {

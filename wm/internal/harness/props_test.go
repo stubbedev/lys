@@ -39,7 +39,7 @@ func TestAnIdleInhibitRuleHoldsOffIdleWhileTheWindowShows(t *testing.T) {
 func TestACapturedRuleTurnsTheBorderRedWhileACaptureRuns(t *testing.T) {
 	t.Parallel()
 	yes := true
-	red := render.SolidBorder(render.Color{R: 0xff, A: 0xff})
+	red := render.SolidBorder(render.Straight{R: 0xff, A: 0xff})
 	h := StartWith(t, func(cfg *compositor.Config) {
 		cfg.Decor.BorderWidth = 4
 		cfg.WM.Gaps = wm.Gaps{}
@@ -49,7 +49,7 @@ func TestACapturedRuleTurnsTheBorderRedWhileACaptureRuns(t *testing.T) {
 	c.DispatchUntil("shared to map", c.Window("shared", fillGreen).Mapped)
 	edge := [3]byte{0xff, 0, 0}
 	h.Eventually("the usual border", func(b *headless.Backend, comp *compositor.Compositor) bool {
-		return pixel(snapshot(b.Outputs()[0]), 1, 50) != edge && pixel(snapshot(b.Outputs()[0]), 1, 50) != [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+		return pixel(snapshot(b.Outputs()[0]), 1, 50) != edge && pixel(snapshot(b.Outputs()[0]), 1, 50) != [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	})
 	r := newCaptureRig(t, h, c)
 	session, _ := r.outputSession(0)
@@ -66,7 +66,7 @@ func TestPerWindowLookRulesApply(t *testing.T) {
 	t.Parallel()
 	no := false
 	width, square := 6, 0
-	thick := render.SolidBorder(render.Color{G: 0xff, A: 0xff})
+	thick := render.SolidBorder(render.Straight{G: 0xff, A: 0xff})
 	h := StartWith(t, func(cfg *compositor.Config) {
 		cfg.Decor = compositor.DefaultDecor(compositor.DefaultAccent)
 		cfg.Decor.BorderWidth, cfg.Decor.Rounding = 1, 8

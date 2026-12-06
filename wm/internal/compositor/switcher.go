@@ -273,7 +273,7 @@ func (c *Compositor) refreshSwitcherThumb(o *output.Output, sw *switcher, t *swi
 	if err != nil {
 		return err
 	}
-	pass.Clear(render.Color{})
+	pass.Clear(render.Color(0))
 	f.replayFrom(pass, image.Point{}, c.sceneOut(o))
 	if err := pass.End(); err != nil {
 		return err
@@ -303,7 +303,7 @@ func (c *Compositor) drawSwitcher(pass *frame, o *output.Output, shown []*surfac
 		dst := deviceRect(o, t.rect)
 		shown = append(shown, t.surfaces...)
 		if t.version == 0 {
-			pass.fillMasked(dst, c.decor.Tab.Inactive.Background, render.Mask{Keep: render.RoundRect{Rect: dst, Radius: radius}})
+			pass.fillMasked(dst, c.decor.Tab.Inactive.Background.Premultiply(), render.Mask{Keep: render.RoundRect{Rect: dst, Radius: radius}})
 			continue
 		}
 		drawn := t.target.Size()

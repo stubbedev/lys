@@ -4,12 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/color"
 	"math"
 	"slices"
 	"unsafe"
 
 	"github.com/stubbedev/lys/lib/dmabuf"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
 
@@ -190,23 +190,12 @@ func (p *Pass) open(call string) bool {
 	return p.err == nil
 }
 
-func premultiplied(c color.RGBA) ([4]float32, error) {
-	if c.R > c.A || c.G > c.A || c.B > c.A {
-		return [4]float32{}, fmt.Errorf("gpu: color %v is not premultiplied", c)
-	}
-	return [4]float32{float32(c.R) / 255, float32(c.G) / 255, float32(c.B) / 255, float32(c.A) / 255}, nil
-}
-
 // Clear sets the damage to c, premultiplied.
-func (p *Pass) Clear(c color.RGBA) {
+func (p *Pass) Clear(c render.Color) {
 	if !p.open("Clear") {
 		return
 	}
-	col, err := premultiplied(c)
-	if err != nil {
-		p.fail(err)
-		return
-	}
+	col := c.Unit()
 	p.add(passOp{kind: opClear, dc: drawConstants{extra: [2][4]float32{p.coloredFill(col)}}})
 }
 
@@ -219,15 +208,11 @@ func (dc *drawConstants) setMask(m Mask) {
 }
 
 // FillRect blends c, premultiplied, over r's damaged part within m.
-func (p *Pass) FillRect(r image.Rectangle, c color.RGBA, m Mask) {
+func (p *Pass) FillRect(r image.Rectangle, c render.Color, m Mask) {
 	if !p.open("FillRect") || r.Empty() {
 		return
 	}
-	col, err := premultiplied(c)
-	if err != nil {
-		p.fail(err)
-		return
-	}
+	col := c.Unit()
 	if err := m.Check(); err != nil {
 		p.fail(err)
 		return
@@ -241,7 +226,8 @@ func (p *Pass) FillRect(r image.Rectangle, c color.RGBA, m Mask) {
 			p.fail(err)
 			return
 		}
-	case c.A == 0xff && m == (Mask{}):
+	case c.A() == 0xff && m == (Mask{}):
+		var err error
 		if op.pipe, op.opaque, err = p.d.opaquePipeline(p.ct, opaqueFill); err != nil {
 			p.fail(err)
 			return
@@ -332,15 +318,11 @@ func (g Goo) check() error {
 
 // FillGoo blends c, premultiplied, over the blob g covers within r's
 // damaged part.
-func (p *Pass) FillGoo(r image.Rectangle, c color.RGBA, g Goo) {
+func (p *Pass) FillGoo(r image.Rectangle, c render.Color, g Goo) {
 	if !p.open("FillGoo") || r.Empty() {
 		return
 	}
-	col, err := premultiplied(c)
-	if err != nil {
-		p.fail(err)
-		return
-	}
+	col := c.Unit()
 	if err := g.check(); err != nil {
 		p.fail(err)
 		return

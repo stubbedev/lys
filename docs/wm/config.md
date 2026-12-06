@@ -38,7 +38,7 @@ Schema `format`s for string keys:
 
 | Format | Keys | Value | Empty |
 | --- | --- | --- | --- |
-| `lys-wm-color` | every colour | A palette name or `#rrggbb[aa]` | Refused |
+| `lys-wm-color` | every colour | A palette name or `#rgb[a]` or `#rrggbb[aa]` | Refused |
 | `lys-wm-font-file` | `tabs.font` | A TrueType or OpenType file; relative to lys-wm's working directory | The built-in Inter Regular |
 | `lys-wm-icon-theme` | `tabs.icon_theme` | An installed freedesktop icon theme's directory name; never a path | `Adwaita` |
 | `lys-wm-xkb-layout` | `input.keyboard.layout` | Layout names, comma-separated without spaces: `us,dk` | `XKB_DEFAULT_*`, when every keyboard key is empty |
@@ -301,10 +301,10 @@ pointer stays hidden until the first such event. Pointer size comes from
 
 ## Colours
 
-A colour is a palette name or `#rrggbb[aa]`. The palette is
+A colour is a palette name or `#rgb[a]` or `#rrggbb[aa]`. The palette is
 [Catppuccin Mocha](https://catppuccin.com/palette) (`mauve`, `crust`,
 `surface0`, …) plus `accent`. `palette` adds or overrides names, with
-`#rrggbb[aa]` values:
+`#rgb[a]` or `#rrggbb[aa]` values:
 
 ```yaml
 palette:

@@ -456,6 +456,6 @@ func TestRulesMatchingATagSetAfterMappingFloatAndTintTheWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.DispatchUntil("the tagged window floated at its rule's size", func() bool { return w.Logical == image.Pt(40, 90) })
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	h.Eventually("the tagged window at its rule's opacity", at(blend(white, bg, 0.25)))
 }

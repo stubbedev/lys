@@ -93,7 +93,7 @@ func TestAClientMinimizesItself(t *testing.T) {
 	if err := errors.Join(w.Toplevel.SetMinimized(), c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	h.Eventually("the background", showing(50, 50, bg))
 	h.dispatch("focuswindow 1")
 	h.Eventually("the window back from focuswindow", showing(50, 50, gray))
@@ -106,7 +106,7 @@ func TestForeignToplevelsSeeAndChangeMinimized(t *testing.T) {
 	gray := [3]byte{0x60, 0x60, 0x60}
 	win := c.Window("taskbar", testclient.Fill(gray[0], gray[1], gray[2]))
 	c.DispatchUntil("the window to map", win.Mapped)
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	h.Eventually("the window", showing(50, 50, gray))
 	watcher := testclient.Connect(t, h.Socket())
 	mgr, err := cwft.NewZwlrForeignToplevelManagerV1(watcher.Display, 3, &wlrWatcher{toplevels: map[*cwft.ZwlrForeignToplevelHandleV1]*wlrToplevel{}})
@@ -161,7 +161,7 @@ func TestAGenieHeadsForTheTaskbarRectangle(t *testing.T) {
 	h.Hold()
 	h.dispatch("minimize")
 	h.Advance(999 * time.Millisecond)
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	h.Eventually("the window down to the corner the panel named", func(b *headless.Backend, comp *compositor.Compositor) bool {
 		return showing(100, 50, bg)(b, comp) && showing(30, 20, bg)(b, comp) && showing(12, 90, bg)(b, comp)
 	})
@@ -223,7 +223,7 @@ func testAGenieCollapsesTowardTheNearestEdgeAndComesBack(t *testing.T, start gpu
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	gray := [3]byte{0x60, 0x60, 0x60}
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	w := c.Window("genie", testclient.Fill(gray[0], gray[1], gray[2]))
 	c.DispatchUntil("the window to map", w.Mapped)
 	h.dispatch("togglefloating")
@@ -258,7 +258,7 @@ func TestReversingAGenieMidwayKeepsItsPlace(t *testing.T) {
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	gray := [3]byte{0x60, 0x60, 0x60}
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	w := c.Window("genie", testclient.Fill(gray[0], gray[1], gray[2]))
 	c.DispatchUntil("the window to map", w.Mapped)
 	h.Eventually("the window", showing(5, 5, gray))
@@ -315,7 +315,7 @@ func TestAGenieDrawsItsWindowOnceUntilTheWindowChanges(t *testing.T) {
 		}
 		c := testclient.Connect(t, h.Socket())
 		gray := [3]byte{0x60, 0x60, 0x60}
-		bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+		bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 		green := [3]byte{0, 0xc0, 0}
 		painted := gray
 		w := c.Window("genie", func(pix []byte, _ int, _ image.Point, _ int) {
@@ -376,7 +376,7 @@ func TestAGenieRestoreTakesTheMinimizeSnapshotsTarget(t *testing.T) {
 		}
 		c := testclient.Connect(t, h.Socket())
 		gray := [3]byte{0x60, 0x60, 0x60}
-		bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+		bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 		w := c.Window("genie", testclient.Fill(gray[0], gray[1], gray[2]))
 		c.DispatchUntil("the window to map", w.Mapped)
 		h.dispatch("togglefloating")

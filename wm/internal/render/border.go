@@ -11,16 +11,16 @@ import (
 const MaxBorderColors = 10
 
 type Border struct {
-	colors [MaxBorderColors]Color
+	colors [MaxBorderColors]Straight
 	n      int
 	angle  float64
 }
 
-func SolidBorder(c Color) Border {
-	return Border{colors: [MaxBorderColors]Color{c}, n: 1}
+func SolidBorder(c Straight) Border {
+	return Border{colors: [MaxBorderColors]Straight{c}, n: 1}
 }
 
-func GradientBorder(colors []Color, degrees float64) (Border, error) {
+func GradientBorder(colors []Straight, degrees float64) (Border, error) {
 	if len(colors) < 2 || len(colors) > MaxBorderColors {
 		return Border{}, fmt.Errorf("render: a gradient border takes 2 to %d colours, not %d", MaxBorderColors, len(colors))
 	}
@@ -32,7 +32,7 @@ func GradientBorder(colors []Color, degrees float64) (Border, error) {
 	return b, nil
 }
 
-func (b Border) Colors() []Color {
+func (b Border) Colors() []Straight {
 	return b.colors[:b.n]
 }
 
@@ -41,7 +41,7 @@ func (b Border) Gradient() bool {
 }
 
 type BorderStops struct {
-	colors [MaxBorderColors]Color
+	colors [MaxBorderColors]Straight
 	n      int
 }
 

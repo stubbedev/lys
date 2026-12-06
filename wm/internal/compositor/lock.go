@@ -15,8 +15,8 @@ import (
 )
 
 var (
-	LockedColour    = render.Color{A: 0xff}
-	AbandonedColour = render.Color{R: 0x60, A: 0xff}
+	LockedColour    = render.Color(0xff000000)
+	AbandonedColour = render.Color(0xff600000)
 )
 
 func (c *Compositor) LockChanged() error {

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/media/demux"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // A device works until a test arms a loss, then fails its next
@@ -22,7 +23,7 @@ func TestLoseForTestingLosesTheDeviceAtItsNextSubmission(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		p.Clear(color.RGBA{0, 255, 0, 255})
+		p.Clear(render.Color(0xff00ff00))
 		if err := p.End(); err != nil {
 			return err
 		}

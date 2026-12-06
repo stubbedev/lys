@@ -36,3 +36,35 @@ func TestFormatHexRoundTrips(t *testing.T) {
 		t.Errorf("a transparent color formats as %q, want #00000000", got)
 	}
 }
+
+func TestParseStraightHexKeepsTheChannelsAsWritten(t *testing.T) {
+	for s, want := range map[string]Straight{
+		"#f808":     {R: 0xff, G: 0x88, A: 0x88},
+		"#1e1e2e80": {R: 0x1e, G: 0x1e, B: 0x2e, A: 0x80},
+		"#ffffff":   {R: 0xff, G: 0xff, B: 0xff, A: 0xff},
+	} {
+		got, ok := ParseStraightHex(s)
+		if !ok || got != want {
+			t.Errorf("ParseStraightHex(%q) = %+v, %v; want %+v", s, got, ok, want)
+		}
+		if f := FormatStraightHex(got); len(s) > 5 && f != s {
+			t.Errorf("FormatStraightHex(%+v) = %q, want %q", got, f, s)
+		}
+	}
+	if got, ok := ParseStraightHex("#12345"); ok {
+		t.Errorf("ParseStraightHex(#12345) = %+v, want rejected", got)
+	}
+}
+
+func TestStraightPremultipliesToNearest(t *testing.T) {
+	for s, want := range map[Straight]Color{
+		{R: 0x1e, G: 0x1e, B: 0x2e, A: 0x80}: 0x800f0f17,
+		{R: 0xff, A: 0x80}:                   0x80800000,
+		{R: 0x7f, G: 0x7f, B: 0x7f, A: 0x80}: 0x80404040,
+		{R: 0xff, G: 0xff, B: 0xff, A: 0}:    0,
+	} {
+		if got := s.Premultiply(); got != want {
+			t.Errorf("%+v premultiplies to %#08x, want %#08x", s, uint32(got), uint32(want))
+		}
+	}
+}

@@ -388,7 +388,7 @@ func (c *Compositor) loadCursor(hw *hwCursor, o *output.Output, box image.Rectan
 	if err != nil {
 		return err
 	}
-	p.Clear(render.Color{})
+	p.Clear(render.Color(0))
 	c.cursorOps.replayFrom(p, origin, colorOut{plans: &c.plans})
 	if err := p.End(); err != nil {
 		return err
@@ -418,7 +418,7 @@ func (c *Compositor) readCursor(r render.AsyncReader, hw *hwCursor, o *output.Ou
 	if err != nil {
 		return errors.Join(err, target.Destroy())
 	}
-	p.Clear(render.Color{})
+	p.Clear(render.Color(0))
 	c.cursorOps.replayFrom(p, box.Min, colorOut{plans: &c.plans})
 	if err := p.End(); err != nil {
 		return errors.Join(err, target.Destroy())

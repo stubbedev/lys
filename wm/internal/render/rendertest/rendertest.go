@@ -92,8 +92,8 @@ func Paint(t *testing.T, r render.Renderer, target render.Target, damage render.
 
 func Scene(tx Textures) func(render.Pass) {
 	return func(p render.Pass) {
-		p.FillRect(image.Rect(0, 0, 64, 48), render.Color{R: 0x1e, G: 0x1e, B: 0x2e, A: 0xff}, render.Mask{})
-		p.FillRect(image.Rect(4, 30, 40, 46), render.Color{R: 0x40, G: 0x20, B: 0x00, A: 0x80}, render.Mask{})
+		p.FillRect(image.Rect(0, 0, 64, 48), render.Color(0xff1e1e2e), render.Mask{})
+		p.FillRect(image.Rect(4, 30, 40, 46), render.Color(0x80402000), render.Mask{})
 		for i := range render.Flipped270 + 1 {
 			size := i.Size(TexSize)
 			at := image.Pt(1+(int(i)%4)*9, 1+int(i)/4*9)
@@ -107,7 +107,7 @@ func Scene(tx Textures) func(render.Pass) {
 
 func MaskScene(tx Textures) func(render.Pass) {
 	return func(p render.Pass) {
-		p.FillRect(image.Rect(0, 0, 64, 48), render.Color{R: 0x1e, G: 0x1e, B: 0x2e, A: 0xff}, render.Mask{})
+		p.FillRect(image.Rect(0, 0, 64, 48), render.Color(0xff1e1e2e), render.Mask{})
 		window := render.Mask{Keep: render.RoundRect{Rect: image.Rect(3, 4, 31, 29), Radius: 7.5}}
 		pill := render.Mask{Keep: render.RoundRect{Rect: image.Rect(3, 31, 33, 45), Radius: 30}}
 		for x := 3; x < 31; x += 7 {
@@ -123,20 +123,20 @@ func MaskScene(tx Textures) func(render.Pass) {
 			Keep: render.RoundRect{Rect: image.Rect(34, 3, 61, 45), Radius: 9},
 			Cut:  render.RoundRect{Rect: image.Rect(37, 6, 58, 42), Radius: 6},
 		}
-		p.FillRect(ring.Keep.Rect, render.Color{R: 0xcb, G: 0xa6, B: 0xf7, A: 0xff}, ring)
-		p.FillRect(image.Rect(40, 10, 56, 38), render.Color{R: 0x20, G: 0x40, B: 0x10, A: 0x80}, render.Mask{Keep: render.RoundRect{Rect: image.Rect(40, 10, 56, 38), Radius: 4.25}})
+		p.FillRect(ring.Keep.Rect, render.Color(0xffcba6f7), ring)
+		p.FillRect(image.Rect(40, 10, 56, 38), render.Color(0x80204010), render.Mask{Keep: render.RoundRect{Rect: image.Rect(40, 10, 56, 38), Radius: 4.25}})
 		shadow := render.Mask{
 			Keep:    render.RoundRect{Rect: image.Rect(12, 12, 24, 22), Radius: 3},
 			Cut:     render.RoundRect{Rect: image.Rect(14, 13, 22, 20), Radius: 2},
 			Falloff: render.Falloff{Range: 5.5, Power: 3},
 		}
-		p.FillRect(shadow.Keep.Rect.Inset(-6), render.Color{A: 0xc0}, shadow)
+		p.FillRect(shadow.Keep.Rect.Inset(-6), render.Color(0xc0000000), shadow)
 		melt := render.Mask{Keep: render.RoundRect{Rect: image.Rect(36, 4, 46, 16), Radius: 3}, Merge: image.Rect(50, 6, 60, 14), Smooth: 8}
 		for x := 36; x < 60; x += 7 {
 			p.DrawTexture(tx.XRGB, render.FRect{W: 7, H: 5}, image.Rect(x, 4, x+7, 9), render.Normal, 1, melt)
 			p.DrawTexture(tx.XRGB, render.FRect{W: 7, H: 5}, image.Rect(x, 9, x+7, 14), render.Normal, 1, melt)
 		}
-		p.FillGoo(image.Rect(0, 24, 64, 48), render.Color{R: 0x60, G: 0x30, B: 0x10, A: 0xa0}, render.Goo{
+		p.FillGoo(image.Rect(0, 24, 64, 48), render.Color(0xa0603010), render.Goo{
 			A:      render.RoundRect{Rect: image.Rect(4, 28, 20, 44), Radius: 5},
 			B:      render.RoundRect{Rect: image.Rect(28, 32, 60, 42), Radius: 3},
 			Smooth: 9,
@@ -148,7 +148,7 @@ const GradientTolerance = 2
 
 func GradientScene(tx Textures) func(render.Pass) {
 	return func(p render.Pass) {
-		p.FillRect(image.Rect(0, 0, 64, 48), render.Color{R: 0x1e, G: 0x1e, B: 0x2e, A: 0xff}, render.Mask{})
+		p.FillRect(image.Rect(0, 0, 64, 48), render.Color(0xff1e1e2e), render.Mask{})
 		border := render.Mask{Keep: render.RoundRect{Rect: image.Rect(2, 2, 62, 46), Radius: 5}, Cut: render.RoundRect{Rect: image.Rect(4, 4, 60, 44), Radius: 3}}
 		p.FillGradient(border.Keep.Rect, render.Gradient{Stops: tx.Stops, From: [2]float32{10, 40}, To: [2]float32{54, 8}, Alpha: 1}, border)
 		p.FillGradient(image.Rect(10, 10, 30, 30), render.Gradient{Stops: tx.Stops, From: [2]float32{30, 10}, To: [2]float32{10, 10}, Alpha: 0.6}, render.Mask{})
@@ -182,7 +182,7 @@ func offscreen(t *testing.T, r render.Renderer, target render.ReadTarget, rtx Te
 	Compare(t, want.Buffer, rtt, 1)
 	sample := func(tt render.TextureTarget) func(render.Pass) {
 		return func(p render.Pass) {
-			p.Clear(render.Color{R: 0x10, G: 0x20, B: 0x30, A: 0xff})
+			p.Clear(render.Color(0xff102030))
 			window := image.Rect(6, 5, 6+Size.X/2, 5+Size.Y/2)
 			p.DrawTexture(tt.Texture(), render.FRect{W: float64(Size.X / 2), H: float64(Size.Y / 2)}, window, render.Normal, 0.75, render.Mask{Keep: render.RoundRect{Rect: window, Radius: 6}})
 			p.DrawTexture(tt.Texture(), render.FRect{X: 10, Y: 8, W: 16, H: 20}, image.Rect(40, 20, 60, 36), render.Rotate90, 1, render.Mask{})
@@ -211,7 +211,7 @@ func GlassScene(tx render.Texture) func(render.Pass) {
 	src := render.FRect{W: float64(Size.X), H: float64(Size.Y)}
 	all := image.Rectangle{Max: Size}
 	return func(p render.Pass) {
-		p.Clear(render.Color{})
+		p.Clear(render.Color(0))
 		p.DrawGlass(tx, src, all, 1, render.Mask{}, render.Glass{Saturation: 1.6, Brightness: 0.8, Contrast: 1.3})
 		p.DrawGlass(tx, src, image.Rect(4, 4, 44, 28), 0.75, render.Mask{Keep: render.RoundRect{Rect: image.Rect(6, 5, 40, 26), Radius: 7}}, render.Glass{Saturation: 1, Brightness: 1, Contrast: 1, Bezel: 8, Amount: 6})
 		p.DrawGlass(tx, src, image.Rect(30, 20, 60, 44), 1, render.Mask{}, render.Glass{Saturation: 0.4, Brightness: 1.1, Contrast: 0.9, Bezel: 5, Amount: 3})
@@ -242,7 +242,7 @@ func kawase(t *testing.T, r render.Renderer, rtt render.TextureTarget, s *soft.R
 		})
 		area := render.Region{image.Rectangle{Max: step.size}}
 		Paint(t, r, rnext, area, func(p render.Pass) {
-			p.Clear(render.Color{})
+			p.Clear(render.Color(0))
 			p.Kawase(rprev.Texture(), image.Rectangle{Max: step.size}, 1.5, step.up)
 		})
 		want, ok := snext.(*soft.TextureTarget)
@@ -250,7 +250,7 @@ func kawase(t *testing.T, r render.Renderer, rtt render.TextureTarget, s *soft.R
 			t.Fatalf("the software renderer made a %T", snext)
 		}
 		Paint(t, s, snext, area, func(p render.Pass) {
-			p.Clear(render.Color{})
+			p.Clear(render.Color(0))
 			p.Kawase(sprev.Texture(), image.Rectangle{Max: step.size}, 1.5, step.up)
 		})
 		Compare(t, want.Buffer, rnext, KawaseTolerance)
@@ -327,8 +327,8 @@ func Parity(t *testing.T, r render.Renderer, target render.ReadTarget) {
 
 	cleared := render.Region{image.Rect(3, 4, 21, 15)}
 	clear := func(p render.Pass) {
-		p.Clear(render.Color{B: 0x20, A: 0x40})
-		p.FillRect(image.Rect(0, 0, 10, 10), render.Color{R: 0x40, A: 0x80}, render.Mask{})
+		p.Clear(render.Color(0x40000020))
+		p.FillRect(image.Rect(0, 0, 10, 10), render.Color(0x80400000), render.Mask{})
 	}
 	Paint(t, r, target, cleared, clear)
 	Paint(t, s, buf, cleared, clear)
@@ -349,10 +349,10 @@ func glass(t *testing.T, r render.Renderer, target render.ReadTarget, s *soft.Re
 			}
 		})
 		Paint(t, rd, tt, full, func(p render.Pass) {
-			p.Clear(render.Color{R: 0x10, G: 0x20, B: 0x30, A: 0xff})
-			p.FillRect(image.Rect(0, 0, Size.X/2, Size.Y/2), render.Color{R: 0xe0, G: 0x40, B: 0x10, A: 0xff}, render.Mask{})
-			p.FillRect(image.Rect(Size.X/2, Size.Y/2, Size.X, Size.Y), render.Color{R: 0x30, G: 0xa0, B: 0x80, A: 0xff}, render.Mask{})
-			p.FillRect(image.Rect(10, 8, 38, 28), render.Color{R: 0x20, G: 0x10, B: 0x30, A: 0x80}, render.Mask{})
+			p.Clear(render.Color(0xff102030))
+			p.FillRect(image.Rect(0, 0, Size.X/2, Size.Y/2), render.Color(0xffe04010), render.Mask{})
+			p.FillRect(image.Rect(Size.X/2, Size.Y/2, Size.X, Size.Y), render.Color(0xff30a080), render.Mask{})
+			p.FillRect(image.Rect(10, 8, 38, 28), render.Color(0x80201030), render.Mask{})
 		})
 		return tt
 	}
@@ -364,9 +364,9 @@ func glass(t *testing.T, r render.Renderer, target render.ReadTarget, s *soft.Re
 func PaintMarked(t *testing.T, r render.Renderer, target render.Target) {
 	t.Helper()
 	Paint(t, r, target, render.Region{image.Rect(0, 0, 5, 3)}, func(p render.Pass) {
-		p.FillRect(image.Rect(0, 0, 5, 3), render.Color{B: 0xff, A: 0xff}, render.Mask{})
-		p.FillRect(image.Rect(1, 0, 2, 1), render.Color{R: 0xff, A: 0xff}, render.Mask{})
-		p.FillRect(image.Rect(4, 2, 5, 3), render.Color{G: 0xff, A: 0xff}, render.Mask{})
+		p.FillRect(image.Rect(0, 0, 5, 3), render.Color(0xff0000ff), render.Mask{})
+		p.FillRect(image.Rect(1, 0, 2, 1), render.Color(0xffff0000), render.Mask{})
+		p.FillRect(image.Rect(4, 2, 5, 3), render.Color(0xff00ff00), render.Mask{})
 	})
 }
 
@@ -403,25 +403,25 @@ func ReadKeepsTheStridePadding(t *testing.T, r render.Renderer, target render.Re
 }
 
 func Encode(f render.Format, c render.Color) []byte {
-	lo, hi := c.B, c.R
+	lo, hi := c.B(), c.R()
 	if f.RGBOrder() {
 		lo, hi = hi, lo
 	}
-	a := c.A
+	a := c.A()
 	if f.Opaque() {
 		a = 0
 	}
 	if !f.TenBit() {
-		return []byte{lo, c.G, hi, a}
+		return []byte{lo, c.G(), hi, a}
 	}
 	ten := func(v uint8) uint32 { return uint32(v) * 0x3ff / 0xff }
-	return binary.LittleEndian.AppendUint32(nil, uint32(a>>6)<<30|ten(hi)<<20|ten(c.G)<<10|ten(lo))
+	return binary.LittleEndian.AppendUint32(nil, uint32(a>>6)<<30|ten(hi)<<20|ten(c.G())<<10|ten(lo))
 }
 
 func EveryFormat(t *testing.T, r render.Renderer, target render.ReadTarget) {
 	t.Helper()
-	c := render.Color{R: 0xff, G: 0xaa, B: 0x55, A: 0xff}
-	want := [4]byte{c.B, c.G, c.R, c.A}
+	c := render.Color(0xffffaa55)
+	want := [4]byte{c.B(), c.G(), c.R(), c.A()}
 	if !slices.Contains(r.Formats(), render.XBGR2101010) {
 		t.Errorf("%T offers %v, without 10-bit formats", r, r.Formats())
 	}
@@ -433,7 +433,7 @@ func EveryFormat(t *testing.T, r render.Renderer, target render.ReadTarget) {
 		if got := drawn(t, r, target, tex); got != want {
 			t.Errorf("%T: format %d drew %v, want %v", r, f, got, want)
 		}
-		if err := tex.Update(image.Rect(0, 0, 1, 1), 4, Encode(f, render.Color{A: 0xff})); err != nil {
+		if err := tex.Update(image.Rect(0, 0, 1, 1), 4, Encode(f, render.Color(0xff000000))); err != nil {
 			t.Fatal(err)
 		}
 		if got := drawn(t, r, target, tex); got != [4]byte{0, 0, 0, 0xff} {
@@ -460,7 +460,7 @@ func drawn(t *testing.T, r render.Renderer, target render.ReadTarget, tex render
 var uploadSize = image.Pt(640, 512)
 
 func uploadPixel(x, y int, seed byte) render.Color {
-	return render.Color{R: seed ^ byte(y>>8), G: byte(y), B: byte(x), A: 0xff} //nolint:gosec // the pattern keeps the low bits
+	return render.Straight{R: seed ^ byte(y>>8), G: byte(y), B: byte(x), A: 0xff}.Premultiply() //nolint:gosec // the pattern keeps the low bits
 }
 
 func paddedPixels(size image.Point, stride int, seed byte) []byte {
@@ -468,7 +468,7 @@ func paddedPixels(size image.Point, stride int, seed byte) []byte {
 	for y := range size.Y {
 		for x := range size.X {
 			c := uploadPixel(x, y, seed)
-			copy(data[y*stride+x*4:], []byte{c.B, c.G, c.R, c.A})
+			copy(data[y*stride+x*4:], []byte{c.B(), c.G(), c.R(), c.A()})
 		}
 	}
 	return data
@@ -516,7 +516,7 @@ func checkUpload(t *testing.T, r render.Renderer, target render.ReadTarget, tex 
 		for x := range uploadSize.X {
 			c := uploadPixel(x, y, seed(image.Pt(x, y)))
 			at := (y*uploadSize.X + x) * 4
-			if want := [4]byte{c.B, c.G, c.R, c.A}; [4]byte(got[at:at+4]) != want {
+			if want := [4]byte{c.B(), c.G(), c.R(), c.A()}; [4]byte(got[at:at+4]) != want {
 				t.Fatalf("pixel (%d,%d) = %v, want %v", x, y, got[at:at+4], want)
 			}
 		}
@@ -569,7 +569,7 @@ func SurvivesAFaultingUpload(t *testing.T, r render.Renderer, target render.Read
 	t.Helper()
 	size := image.Pt(16, 16)
 	data := faultingMemory(t, size.X*size.Y*4)
-	c := render.Color{R: 0xff, G: 0xaa, B: 0x55, A: 0xff}
+	c := render.Color(0xffffaa55)
 	good := bytes.Repeat(Encode(render.ARGB8888, c), size.X*size.Y)
 	tex, err := r.NewTexture(render.ARGB8888, size, size.X*4, good)
 	if err != nil {
@@ -581,7 +581,7 @@ func SurvivesAFaultingUpload(t *testing.T, r render.Renderer, target render.Read
 	if err := tex.Update(image.Rectangle{Max: size}, size.X*4, good); err != nil {
 		t.Fatalf("update after a fault: %v", err)
 	}
-	if got, want := drawn(t, r, target, tex), [4]byte{c.B, c.G, c.R, c.A}; got != want {
+	if got, want := drawn(t, r, target, tex), [4]byte{c.B(), c.G(), c.R(), c.A()}; got != want {
 		t.Errorf("drew %v after a fault, want %v", got, want)
 	}
 }
@@ -598,11 +598,11 @@ func StreamedUpdatesStayInOrder(t *testing.T, r render.Renderer, target render.R
 	}
 	defer func() { _ = tex.Destroy() }()
 	for i := range 64 {
-		c := render.Color{R: byte(i * 3), G: byte(255 - i), B: byte(i), A: 0xff}
+		c := render.Straight{R: byte(i * 3), G: byte(255 - i), B: byte(i), A: 0xff}.Premultiply()
 		if err := tex.Update(image.Rectangle{Max: size}, size.X*4, bytes.Repeat(Encode(render.ARGB8888, c), size.X*size.Y)); err != nil {
 			t.Fatal(err)
 		}
-		if got, want := drawn(t, r, target, tex), [4]byte{c.B, c.G, c.R, c.A}; got != want {
+		if got, want := drawn(t, r, target, tex), [4]byte{c.B(), c.G(), c.R(), c.A()}; got != want {
 			t.Fatalf("update %d drew %v, want %v", i, got, want)
 		}
 	}
@@ -617,9 +617,9 @@ var (
 func OverlappingDamageBlendsOnce(t *testing.T, r render.Renderer, target render.ReadTarget) {
 	t.Helper()
 	all := image.Rectangle{Max: DamageSize}
-	Paint(t, r, target, render.Region{all}, func(p render.Pass) { p.FillRect(all, render.Color{A: 0xff}, render.Mask{}) })
+	Paint(t, r, target, render.Region{all}, func(p render.Pass) { p.FillRect(all, render.Color(0xff000000), render.Mask{}) })
 	Paint(t, r, target, render.Region{image.Rect(0, 0, 3, 1), image.Rect(1, 0, 4, 1), image.Rect(1, 0, 2, 1)}, func(p render.Pass) {
-		p.FillRect(all, render.Color{R: 0x80, A: 0x80}, render.Mask{})
+		p.FillRect(all, render.Color(0x80800000), render.Mask{})
 	})
 	pix := make([]byte, 16)
 	if err := target.Read(pix, 16); err != nil {
@@ -648,7 +648,7 @@ func ScaledDrawsKeepFlatColor(t *testing.T, r render.Renderer, target render.Rea
 		}
 	})
 	Paint(t, r, target, render.Region{image.Rectangle{Max: ScaledSize}}, func(p render.Pass) {
-		p.FillRect(image.Rectangle{Max: ScaledSize}, render.Color{A: 0xff}, render.Mask{})
+		p.FillRect(image.Rectangle{Max: ScaledSize}, render.Color(0xff000000), render.Mask{})
 		p.DrawTexture(tx, render.FRect{X: 0.5, Y: 0.5, W: 3, H: 3}, image.Rect(2, 2, 12, 17), render.Rotate270, 1, render.Mask{})
 	})
 	got := make([]byte, 20*20*4)
@@ -673,8 +673,8 @@ func MaskEdgesAcrossA4KOutput(t *testing.T, r render.Renderer, target render.Rea
 		Cut:  render.RoundRect{Rect: image.Rect(3797, 6, 3818, 42), Radius: 6},
 	}
 	draw := func(p render.Pass) {
-		p.Clear(render.Color{A: 0xff})
-		p.FillRect(ring.Keep.Rect, render.Color{R: 0xff, G: 0xff, B: 0xff, A: 0xff}, ring)
+		p.Clear(render.Color(0xff000000))
+		p.FillRect(ring.Keep.Rect, render.Color(0xffffffff), ring)
 	}
 	full := render.Region{image.Rectangle{Max: FourKStrip}}
 	Paint(t, r, target, full, draw)
@@ -710,7 +710,7 @@ func AsyncReadSeesItsFrame(t *testing.T, r render.AsyncReader) {
 			t.Fatal("a second read was started while one was pending")
 		}
 		Paint(t, rr, target, render.Region{image.Rect(0, 0, 5, 3)}, func(p render.Pass) {
-			p.FillRect(image.Rect(0, 0, 5, 3), render.Color{R: 0xff, G: 0xff, A: 0xff}, render.Mask{})
+			p.FillRect(image.Rect(0, 0, 5, 3), render.Color(0xffffff00), render.Mask{})
 		})
 		if err := pending.Wait(); err != nil {
 			t.Fatal(err)
@@ -800,8 +800,8 @@ func DMABUFTextures(t *testing.T, g GPU, node string) {
 	}
 	defer check(t, client.Destroy)
 	Paint(t, g, client, render.Region{image.Rect(0, 0, 8, 8)}, func(p render.Pass) {
-		p.FillRect(image.Rect(0, 0, 8, 8), render.Color{B: 0x80, A: 0x80}, render.Mask{})
-		p.FillRect(image.Rect(0, 0, 4, 8), render.Color{R: 0xff, A: 0xff}, render.Mask{})
+		p.FillRect(image.Rect(0, 0, 8, 8), render.Color(0x80000080), render.Mask{})
+		p.FillRect(image.Rect(0, 0, 4, 8), render.Color(0xffff0000), render.Mask{})
 	})
 	if err := g.Finish(); err != nil {
 		t.Fatal(err)
@@ -820,7 +820,7 @@ func DMABUFTextures(t *testing.T, g GPU, node string) {
 	}
 	defer check(t, fb.Destroy)
 	Paint(t, g, fb, render.Region{image.Rect(0, 0, 16, 8)}, func(p render.Pass) {
-		p.FillRect(image.Rect(0, 0, 16, 8), render.Color{G: 0xff, A: 0xff}, render.Mask{})
+		p.FillRect(image.Rect(0, 0, 16, 8), render.Color(0xff00ff00), render.Mask{})
 		p.DrawTexture(tex, render.FRect{W: 8, H: 8}, image.Rect(8, 0, 16, 8), render.Flipped, 1, render.Mask{})
 	})
 	got := make([]byte, 16*8*4)
@@ -947,7 +947,7 @@ func FrameFencesReportTheGPUFinishing(t *testing.T, g GPU) {
 	defer check(t, fb.Destroy)
 	start := loop.Monotonic()
 	Paint(t, g, fb, render.Region{{Max: Size}}, func(p render.Pass) {
-		p.FillRect(image.Rectangle{Max: Size}, render.Color{G: 0xff, A: 0xff}, render.Mask{})
+		p.FillRect(image.Rectangle{Max: Size}, render.Color(0xff00ff00), render.Mask{})
 	})
 	fd, err := g.SyncFile()
 	if err != nil {
@@ -1030,7 +1030,7 @@ func ScreenShaders(t *testing.T, r render.Renderer, target render.ReadTarget, so
 		}
 		draw := func(sh render.ScreenShader, tex render.Texture) func(render.Pass) {
 			return func(p render.Pass) {
-				p.Clear(render.Color{A: 0xff})
+				p.Clear(render.Color(0xff000000))
 				p.DrawScreenShader(sh, tex, image.Rectangle{Max: Size}, 1.25)
 			}
 		}
@@ -1068,7 +1068,7 @@ type Finisher interface {
 func GPUWaitsCountOnlyWaits(t *testing.T, r Finisher, target render.Target) {
 	t.Helper()
 	fill := func(p render.Pass) {
-		p.FillRect(image.Rect(0, 0, 8, 8), render.Color{R: 0xff, A: 0xff}, render.Mask{})
+		p.FillRect(image.Rect(0, 0, 8, 8), render.Color(0xffff0000), render.Mask{})
 	}
 	Paint(t, r, target, render.Region{image.Rect(0, 0, 8, 8)}, fill)
 	if err := r.Finish(); err != nil {
@@ -1125,7 +1125,7 @@ func benchFrame(b *testing.B, g Finisher, target render.Target, tex render.Textu
 		if err != nil {
 			b.Fatal(err)
 		}
-		p.FillRect(bounds, render.Color{R: 0x20, G: 0x20, B: 0x20, A: 0xff}, render.Mask{})
+		p.FillRect(bounds, render.Color(0xff202020), render.Mask{})
 		for i := range windows {
 			at := image.Pt(i*(BenchOutput.X-size.X)/windows, i*(BenchOutput.Y-size.Y)/windows)
 			dst := image.Rectangle{Min: at, Max: at.Add(size)}
@@ -1164,9 +1164,9 @@ func OpaqueRunsWithoutBlending(t *testing.T, r render.Renderer, target render.Re
 	size := image.Pt(64, 64)
 	before := runs()
 	Paint(t, r, target, render.Region{image.Rectangle{Max: size}}, func(p render.Pass) {
-		p.Clear(render.Color{B: 0xff, A: 0xff})
-		p.FillRect(image.Rect(0, 0, 32, 64), render.Color{R: 0xff, A: 0xff}, render.Mask{})
-		p.FillRect(image.Rect(16, 0, 48, 64), render.Color{R: 0x40, A: 0x80}, render.Mask{})
+		p.Clear(render.Color(0xff0000ff))
+		p.FillRect(image.Rect(0, 0, 32, 64), render.Color(0xffff0000), render.Mask{})
+		p.FillRect(image.Rect(16, 0, 48, 64), render.Color(0x80400000), render.Mask{})
 	})
 	if got := runs() - before; got != 1 {
 		t.Fatalf("%d runs of opaque ops, want the one", got)
@@ -1235,7 +1235,7 @@ func TargetsAndSubmitsCount(t *testing.T, r render.Renderer, target render.Targe
 	before = r.Counts()
 	for range 3 {
 		Paint(t, r, target, render.Region{image.Rect(0, 0, 8, 8)}, func(p render.Pass) {
-			p.FillRect(image.Rect(0, 0, 8, 8), render.Color{R: 0xff, A: 0xff}, render.Mask{})
+			p.FillRect(image.Rect(0, 0, 8, 8), render.Color(0xffff0000), render.Mask{})
 		})
 	}
 	if got := r.Counts().Submits - before.Submits; got != 0 {
@@ -1271,8 +1271,8 @@ func KawaseOverwrites(t *testing.T, r render.Renderer) {
 		}
 	})
 	whole := func(size int) render.Region { return render.Region{image.Rect(0, 0, size, size)} }
-	Paint(t, r, src, whole(16), func(p render.Pass) { p.Clear(render.Color{R: 0x40, A: 0x80}) })
-	Paint(t, r, dst, whole(8), func(p render.Pass) { p.Clear(render.Color{B: 0xff, A: 0xff}) })
+	Paint(t, r, src, whole(16), func(p render.Pass) { p.Clear(render.Color(0x80400000)) })
+	Paint(t, r, dst, whole(8), func(p render.Pass) { p.Clear(render.Color(0xff0000ff)) })
 	Paint(t, r, dst, whole(8), func(p render.Pass) { p.Kawase(src.Texture(), image.Rect(0, 0, 8, 8), 1.5, false) })
 	want := soft.NewBuffer(8, 8)
 	for i := 0; i < len(want.Pix); i += 4 {
@@ -1308,7 +1308,7 @@ func ReadRowsWritesOnlyThoseRows(t *testing.T, r render.Renderer, target render.
 func solid(c render.Color, size image.Point) []byte {
 	pix := make([]byte, size.X*size.Y*4)
 	for i := 0; i < len(pix); i += 4 {
-		pix[i], pix[i+1], pix[i+2], pix[i+3] = c.B, c.G, c.R, c.A
+		pix[i], pix[i+1], pix[i+2], pix[i+3] = c.B(), c.G(), c.R(), c.A()
 	}
 	return pix
 }
@@ -1325,7 +1325,7 @@ func readPixel(t *testing.T, target render.ReadTarget, at image.Point) render.Co
 
 func SurvivesALostDevice(t *testing.T, r render.Renderer) {
 	t.Helper()
-	red, green, blue := render.Color{R: 0xff, A: 0xff}, render.Color{G: 0xff, A: 0xff}, render.Color{B: 0xff, A: 0xff}
+	red, green, blue := render.Color(0xffff0000), render.Color(0xff00ff00), render.Color(0xff0000ff)
 	small := image.Pt(4, 4)
 	tex, err := r.NewTexture(render.ARGB8888, small, small.X*4, solid(red, small))
 	if err != nil {
@@ -1342,7 +1342,7 @@ func SurvivesALostDevice(t *testing.T, r render.Renderer) {
 	whole := render.Region{{Max: image.Pt(8, 8)}}
 	src := render.FRect{W: 4, H: 4}
 	Paint(t, r, target, whole, func(p render.Pass) {
-		p.Clear(render.Color{})
+		p.Clear(render.Color(0))
 		p.DrawTexture(tex, src, image.Rect(0, 0, 4, 4), render.Normal, 1, render.Mask{})
 	})
 	if got := readPixel(t, target, image.Pt(1, 1)); got != red {
@@ -1361,7 +1361,7 @@ func SurvivesALostDevice(t *testing.T, r render.Renderer) {
 	if err != nil {
 		t.Fatalf("a texture made while the device is lost: %v", err)
 	}
-	Paint(t, r, target, whole, func(p render.Pass) { p.Clear(render.Color{}) })
+	Paint(t, r, target, whole, func(p render.Pass) { p.Clear(render.Color(0)) })
 	if err := tex.Update(image.Rectangle{Max: small}, small.X*4, solid(green, small)); err != nil {
 		t.Fatalf("an upload while the device is lost: %v", err)
 	}
@@ -1382,7 +1382,7 @@ func SurvivesALostDevice(t *testing.T, r render.Renderer) {
 	}
 	Paint(t, r, tt, render.Region{{Max: small}}, func(p render.Pass) { p.Clear(red) })
 	Paint(t, r, target, whole, func(p render.Pass) {
-		p.Clear(render.Color{})
+		p.Clear(render.Color(0))
 		p.DrawTexture(tex, src, image.Rect(0, 0, 4, 4), render.Normal, 1, render.Mask{})
 		p.DrawTexture(during, src, image.Rect(4, 0, 8, 4), render.Normal, 1, render.Mask{})
 		p.DrawTexture(tt.Texture(), src, image.Rect(0, 4, 4, 8), render.Normal, 1, render.Mask{})
@@ -1390,7 +1390,7 @@ func SurvivesALostDevice(t *testing.T, r render.Renderer) {
 	for _, want := range []struct {
 		at image.Point
 		c  render.Color
-	}{{image.Pt(1, 1), green}, {image.Pt(5, 1), blue}, {image.Pt(1, 5), red}, {image.Pt(5, 5), render.Color{}}} {
+	}{{image.Pt(1, 1), green}, {image.Pt(5, 1), blue}, {image.Pt(1, 5), red}, {image.Pt(5, 5), render.Color(0)}} {
 		if got := readPixel(t, target, want.at); got != want.c {
 			t.Errorf("after recovering, %v drew %v, want %v", want.at, got, want.c)
 		}
@@ -1449,9 +1449,9 @@ func AlphaCutOverDMABUF(t *testing.T, g GPU, node string, target render.ReadTarg
 	}
 	defer check(t, client.Destroy)
 	Paint(t, g, client, render.Region{image.Rect(0, 0, 4, 1)}, func(p render.Pass) {
-		p.Clear(render.Color{})
+		p.Clear(render.Color(0))
 		for x, a := range cutAlphas {
-			p.FillRect(image.Rect(x, 0, x+1, 1), render.Color{A: a}, render.Mask{})
+			p.FillRect(image.Rect(x, 0, x+1, 1), render.Color(uint32(a)<<24), render.Mask{})
 		}
 	})
 	if err := g.Finish(); err != nil {
@@ -1477,7 +1477,7 @@ func cutRows(t *testing.T, r render.Renderer, target render.ReadTarget, shape re
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { check(t, opaque.Destroy) })
-	red := render.Color{R: 0xff, A: 0xff}
+	red := render.Color(0xffff0000)
 	identity := render.ColorTransform{Matrix: [9]float32{1, 0, 0, 0, 1, 0, 0, 0, 1}, Scale: 1}
 	glass := render.Glass{Saturation: 1, Brightness: 1, Contrast: 1}
 	row := func(y int) image.Rectangle { return image.Rect(0, y, 4, y+1) }
@@ -1485,7 +1485,7 @@ func cutRows(t *testing.T, r render.Renderer, target render.ReadTarget, shape re
 		return render.AlphaCut{Src: render.FRect{W: 4, H: 1}, Dst: row(y), Transform: lgpu.Transform(tr), Threshold: threshold}
 	}
 	Paint(t, r, target, render.Region{{Max: CutTargetSize()}}, func(p render.Pass) {
-		p.Clear(render.Color{})
+		p.Clear(render.Color(0))
 		p.SetCut(shape, cut(0, render.Normal, 0.25))
 		p.FillRect(row(0), red, render.Mask{})
 		p.SetCut(shape, cut(1, render.Rotate180, 0.25))
@@ -1531,7 +1531,7 @@ func cutRows(t *testing.T, r render.Renderer, target render.ReadTarget, shape re
 
 func DestroyedTargetsAreReused(t *testing.T, r render.Renderer) {
 	t.Helper()
-	red, green := render.Color{R: 0xff, A: 0xff}, render.Color{G: 0xff, A: 0xff}
+	red, green := render.Color(0xffff0000), render.Color(0xff00ff00)
 	size := image.Pt(12, 6)
 	for _, kind := range []struct {
 		name string
@@ -1571,7 +1571,7 @@ func DestroyedTargetsAreReused(t *testing.T, r render.Renderer) {
 			t.Fatal(err)
 		}
 		Paint(t, r, out, render.Region{{Max: size}}, func(p render.Pass) {
-			p.Clear(render.Color{})
+			p.Clear(render.Color(0))
 			p.DrawTexture(again.Texture(), render.FRect{W: float64(size.X), H: float64(size.Y)}, image.Rectangle{Max: size}, render.Normal, 1, render.Mask{})
 		})
 		if got := readPixel(t, out, image.Pt(3, 3)); got != green {

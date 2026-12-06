@@ -43,7 +43,7 @@ func testInactiveWindowsAndRuledWindowsAreTranslucent(t *testing.T, start gpuSta
 	}, tall)
 	c := testclient.Connect(t, h.Socket())
 	white := [3]byte{0xff, 0xff, 0xff}
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	at := func(x, y int, want [3]byte) func(*headless.Backend, *compositor.Compositor) bool {
 		return func(b *headless.Backend, _ *compositor.Compositor) bool {
 			return near(pixel(snapshot(b.Outputs()[0]), x, y), want)

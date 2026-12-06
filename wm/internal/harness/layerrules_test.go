@@ -43,7 +43,7 @@ func TestLayerRulesPickEachLayersAnimation(t *testing.T) {
 		c.DispatchUntil(namespace+" to map", l.Mapped)
 	}
 	red := [3]byte{0xff, 0, 0}
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	opened := h.Hold()
 	open("sliding", cwlr.ZwlrLayerSurfaceV1AnchorTop|cwlr.ZwlrLayerSurfaceV1AnchorLeft)
 	open("fading", cwlr.ZwlrLayerSurfaceV1AnchorTop|cwlr.ZwlrLayerSurfaceV1AnchorRight)

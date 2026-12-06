@@ -14,15 +14,15 @@ const carryStep = 5
 
 func slideScene(tx Textures, shift int, changed bool) func(render.Pass) {
 	return func(p render.Pass) {
-		p.FillRect(image.Rectangle{Max: CarrySize}, render.Color{R: 0x1e, G: 0x1e, B: 0x2e, A: 0xff}, render.Mask{})
+		p.FillRect(image.Rectangle{Max: CarrySize}, render.Color(0xff1e1e2e), render.Mask{})
 		at := image.Pt(shift, 0)
 		wall := image.Rect(6, 4, 70, 44).Add(at)
-		p.FillRect(wall, render.Color{R: 0x30, G: 0x60, B: 0x90, A: 0xff}, render.Mask{Keep: render.RoundRect{Rect: wall, Radius: 7}})
-		p.FillRect(image.Rect(10, 30, 50, 42).Add(at), render.Color{R: 0x40, G: 0x20, B: 0x00, A: 0x80}, render.Mask{})
+		p.FillRect(wall, render.Color(0xff306090), render.Mask{Keep: render.RoundRect{Rect: wall, Radius: 7}})
+		p.FillRect(image.Rect(10, 30, 50, 42).Add(at), render.Color(0x80402000), render.Mask{})
 		p.DrawTexture(tx.ARGB, render.FRect{W: 7, H: 5}, image.Rect(12, 8, 33, 23).Add(at), render.Normal, 1, render.Mask{})
 		p.DrawTexture(tx.XRGB, render.FRect{W: 7, H: 5}, image.Rect(40, 8, 47, 13).Add(at), render.Rotate90, 0.5, render.Mask{})
 		if changed {
-			p.FillRect(image.Rect(30, 20, 44, 34), render.Color{G: 0xc0, A: 0xff}, render.Mask{})
+			p.FillRect(image.Rect(30, 20, 44, 34), render.Color(0xff00c000), render.Mask{})
 		}
 	}
 }
@@ -61,7 +61,7 @@ func Carries(t *testing.T, r render.Renderer, newTarget func() render.ReadTarget
 		if !self {
 			prev := newTarget()
 			Paint(t, r, prev, whole, slideScene(tx, 0, false))
-			Paint(t, r, tg, whole, func(p render.Pass) { p.FillRect(whole[0], render.Color{R: 0xff, A: 0xff}, render.Mask{}) })
+			Paint(t, r, tg, whole, func(p render.Pass) { p.FillRect(whole[0], render.Color(0xffff0000), render.Mask{}) })
 			from = prev
 		}
 		p, err := r.Begin(tg, damage, render.Carry{From: from, Rects: moved, Offset: image.Pt(-carryStep, 0)})

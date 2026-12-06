@@ -167,8 +167,8 @@ func testFrame(t *testing.T, r render.Renderer, target render.ReadTarget, what s
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.FillRect(image.Rectangle{Max: size}, render.Color{G: 0x80, B: 0xff, A: 0xff}, render.Mask{})
-	p.FillRect(image.Rect(0, 0, 8, 8), render.Color{R: 0xff, A: 0xff}, render.Mask{})
+	p.FillRect(image.Rectangle{Max: size}, render.Color(0xff0080ff), render.Mask{})
+	p.FillRect(image.Rect(0, 0, 8, 8), render.Color(0xffff0000), render.Mask{})
 	if err := p.End(); err != nil {
 		t.Fatal(err)
 	}

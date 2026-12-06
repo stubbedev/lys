@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 func TestMaskCoverage(t *testing.T) {
@@ -61,10 +62,10 @@ func TestPassMasksFillsAndTexturesLikeTheCoverage(t *testing.T) {
 	shadow := Mask{Keep: RoundRect{Rect: image.Rect(36, 26, 44, 30), Radius: 2}, Cut: RoundRect{Rect: image.Rect(38, 27, 42, 29), Radius: 1}, Falloff: Falloff{Range: 3, Power: 2.5}}
 	shadowArea := image.Rect(33, 23, 47, 32)
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-		p.Clear(color.RGBA{})
+		p.Clear(render.Color(0))
 		p.DrawTexture(tx, FRect{W: 1, H: 1}, window.Keep.Rect, TransformNormal, 1, window)
-		p.FillRect(ring.Keep.Rect, red, ring)
-		p.FillRect(shadowArea, color.RGBA{0, 0, 0, 200}, shadow)
+		p.FillRect(ring.Keep.Rect, colorOf(red), ring)
+		p.FillRect(shadowArea, render.Color(0xc8000000), shadow)
 	})
 	img := readTarget(t, tg)
 	green := color.RGBA{0, 0xc8, 0, 255}
@@ -121,7 +122,7 @@ func TestPassRefusesANegativeMaskRadius(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.FillRect(image.Rect(0, 0, 1, 1), color.RGBA{A: 255}, Mask{Keep: RoundRect{Rect: image.Rect(0, 0, 1, 1), Radius: -1}})
+	p.FillRect(image.Rect(0, 0, 1, 1), render.Color(0xff000000), Mask{Keep: RoundRect{Rect: image.Rect(0, 0, 1, 1), Radius: -1}})
 	if err := p.End(); err == nil {
 		t.Fatal("a negative radius was accepted")
 	}
@@ -173,7 +174,7 @@ func TestPassFillsGradientsLikeGradientAt(t *testing.T) {
 	ring := Mask{Keep: RoundRect{Rect: image.Rect(2, 2, 38, 22), Radius: 6}, Cut: RoundRect{Rect: image.Rect(6, 6, 34, 18), Radius: 3}}
 	from, to := [2]float32{4, 20}, [2]float32{36, 3}
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-		p.Clear(color.RGBA{})
+		p.Clear(render.Color(0))
 		p.FillGradient(ring.Keep.Rect, Gradient{Stops: tx, From: from, To: to, Alpha: 0.75}, ring)
 	})
 	img := readTarget(t, tg)
@@ -216,8 +217,8 @@ func TestPassFillsGooLikeGooCoverage(t *testing.T) {
 	g := Goo{A: RoundRect{Rect: image.Rect(4, 6, 20, 26), Radius: 6}, B: RoundRect{Rect: image.Rect(26, 4, 44, 18), Radius: 4}, Smooth: 10}
 	col := color.RGBA{0x40, 0x80, 0xc0, 0xff}
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-		p.Clear(color.RGBA{})
-		p.FillGoo(image.Rect(0, 0, 48, 32), col, g)
+		p.Clear(render.Color(0))
+		p.FillGoo(image.Rect(0, 0, 48, 32), colorOf(col), g)
 	})
 	img := readTarget(t, tg)
 	bridged := false
@@ -250,7 +251,7 @@ func TestPassMergesASecondRectangleIntoAMask(t *testing.T) {
 	tx := newTexture(t, d, fourcc.XRGB8888, 1, 1, [][4]byte{{0x80, 0x40, 0xc0, 0}})
 	m := Mask{Keep: RoundRect{Rect: image.Rect(4, 4, 20, 28), Radius: 5}, Merge: image.Rect(26, 8, 44, 20), Smooth: 12}
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-		p.Clear(color.RGBA{})
+		p.Clear(render.Color(0))
 		p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 48, 32), TransformNormal, 1, m)
 	})
 	img := readTarget(t, tg)

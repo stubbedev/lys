@@ -7,16 +7,17 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func slideScene(p *Pass, w, h, shift int) {
-	p.Clear(color.RGBA{30, 30, 30, 255})
+	p.Clear(render.Color(0xff1e1e1e))
 	for col := range 12 {
 		x := col*16 + shift
-		p.FillRect(image.Rect(x, 4, x+10, h-4), color.RGBA{uint8(col * 20), 90, uint8(240 - col*15), 255}, Mask{})
+		p.FillRect(image.Rect(x, 4, x+10, h-4), colorOf(color.RGBA{uint8(col * 20), 90, uint8(240 - col*15), 255}), Mask{})
 	}
-	p.FillRect(image.Rect(shift+8, 8, shift+40, 30), color.RGBA{100, 50, 0, 128}, Mask{Keep: RoundRect{Rect: image.Rect(shift+8, 8, shift+40, 30), Radius: 6}})
+	p.FillRect(image.Rect(shift+8, 8, shift+40, 30), render.Color(0x80643200), Mask{Keep: RoundRect{Rect: image.Rect(shift+8, 8, shift+40, 30), Radius: 6}})
 }
 
 func drawSlide(t *testing.T, d *Device, tg *Target, damage []image.Rectangle, shift int, carry ...Carry) {
@@ -106,7 +107,7 @@ func TestAPassDrawsItsDamageOverACarry(t *testing.T) {
 			t.Fatal(err)
 		}
 		slideScene(p, w, h, step)
-		p.FillRect(changed, color.RGBA{0, 200, 0, 255}, Mask{})
+		p.FillRect(changed, render.Color(0xff00c800), Mask{})
 		if err := p.End(); err != nil {
 			t.Fatal(err)
 		}
@@ -131,7 +132,7 @@ func TestAPassCarriesWithoutDrawsAndOverwritesWhole(t *testing.T) {
 	whole := []image.Rectangle{{Max: image.Pt(w, h)}}
 	red, blue := color.RGBA{200, 0, 0, 255}, color.RGBA{0, 0, 200, 255}
 	fill := func(tg *Target, c color.RGBA) {
-		runPass(t, d, tg, whole, func(p *Pass) { p.FillRect(whole[0], c, Mask{}) })
+		runPass(t, d, tg, whole, func(p *Pass) { p.FillRect(whole[0], colorOf(c), Mask{}) })
 	}
 	src, dst := newTarget(t, d, w, h), newTarget(t, d, w, h)
 	fill(src, red)
@@ -151,7 +152,7 @@ func TestAPassCarriesWithoutDrawsAndOverwritesWhole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.FillRect(whole[0], blue, Mask{})
+	p.FillRect(whole[0], colorOf(blue), Mask{})
 	if err := p.End(); err != nil {
 		t.Fatal(err)
 	}
@@ -173,9 +174,9 @@ func TestAPassCarriesWhatTheBatchDrewBefore(t *testing.T) {
 	for kind, open := range passTargets(t, d, w, h) {
 		t.Run(kind, func(t *testing.T) {
 			src, dst := open(), open()
-			runPass(t, d, dst, whole, func(p *Pass) { p.FillRect(whole[0], color.RGBA{0, 0, 200, 255}, Mask{}) })
-			runPass(t, d, src, whole, func(p *Pass) { p.FillRect(whole[0], color.RGBA{0, 0, 9, 255}, Mask{}) })
-			runPass(t, d, src, whole, func(p *Pass) { p.FillRect(whole[0], color.RGBA{200, 0, 0, 255}, Mask{}) })
+			runPass(t, d, dst, whole, func(p *Pass) { p.FillRect(whole[0], render.Color(0xff0000c8), Mask{}) })
+			runPass(t, d, src, whole, func(p *Pass) { p.FillRect(whole[0], render.Color(0xff000009), Mask{}) })
+			runPass(t, d, src, whole, func(p *Pass) { p.FillRect(whole[0], render.Color(0xffc80000), Mask{}) })
 			p, err := d.Begin(dst, nil, Carry{From: src, Rects: []image.Rectangle{image.Rect(0, 0, 8, h)}})
 			if err != nil {
 				t.Fatal(err)
@@ -204,7 +205,7 @@ func TestAPassRefusesACarryItCannotMake(t *testing.T) {
 	}
 	t.Cleanup(float.Close)
 	for _, x := range []*Target{tg, drawn, closed, float} {
-		runPass(t, d, x, whole, func(p *Pass) { p.Clear(color.RGBA{A: 255}) })
+		runPass(t, d, x, whole, func(p *Pass) { p.Clear(render.Color(0xff000000)) })
 	}
 	closed.Close()
 	for name, c := range map[string]struct {
@@ -251,7 +252,7 @@ func TestASteadyCarryingPassDoesNotAllocate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p.Clear(color.RGBA{A: 255})
+		p.Clear(render.Color(0xff000000))
 		if err := p.End(); err != nil {
 			t.Fatal(err)
 		}

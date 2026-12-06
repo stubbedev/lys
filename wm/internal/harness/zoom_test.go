@@ -220,7 +220,7 @@ func TestACursorPlaneHidesWhileZoomedAndComesBack(t *testing.T) {
 	h.dispatch("zoom set 2")
 	h.Eventually("the plane hidden and the arrow in the frame, twice as big", func(b *headless.Backend, _ *compositor.Compositor) bool {
 		o := b.Outputs()[0]
-		bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+		bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 		return !o.Cursor().Visible() && pixel(primary(o), 82, 56) != bg && pixel(primary(o), 84, 74) != bg
 	})
 	settle(t, h)
@@ -228,7 +228,7 @@ func TestACursorPlaneHidesWhileZoomedAndComesBack(t *testing.T) {
 	movePointer(h, 40, 25)
 	h.Eventually("the arrow at the pointer in the frame", func(b *headless.Backend, _ *compositor.Compositor) bool {
 		o := b.Outputs()[0]
-		return !o.Cursor().Visible() && pixel(primary(o), 42, 31) != [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+		return !o.Cursor().Visible() && pixel(primary(o), 42, 31) != [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	})
 	if planeOf(h).moves != moves {
 		t.Error("the hidden plane moved")

@@ -322,7 +322,7 @@ func (src cursorSource) area(c *Compositor) (*output.Output, image.Rectangle, bo
 }
 
 func (cursorSource) paint(c *Compositor, o *output.Output, _ image.Rectangle, _ bool, _ wm.CaptureKind) (render.Color, func(render.Pass) error) {
-	return render.Color{}, c.pointerDraw(o)
+	return render.Color(0), c.pointerDraw(o)
 }
 
 func (goneSource) area(*Compositor) (*output.Output, image.Rectangle, bool) {
@@ -330,7 +330,7 @@ func (goneSource) area(*Compositor) (*output.Output, image.Rectangle, bool) {
 }
 
 func (goneSource) paint(*Compositor, *output.Output, image.Rectangle, bool, wm.CaptureKind) (render.Color, func(render.Pass) error) {
-	return render.Color{}, func(render.Pass) error { return nil }
+	return render.Color(0), func(render.Pass) error { return nil }
 }
 
 func (s *captureSession) target() (*output.Output, image.Rectangle, bool) {

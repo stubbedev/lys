@@ -78,7 +78,7 @@ func testAMovedWindowAnimatesOnTheFrameClock(t *testing.T, start gpuStarter) {
 	}, tall)
 	c := testclient.Connect(t, h.Socket())
 	gray := [3]byte{0x60, 0x60, 0x60}
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	w := c.Window("moved", testclient.Fill(gray[0], gray[1], gray[2]))
 	c.DispatchUntil("the window to map", w.Mapped)
 	h.Eventually("the window over the whole output", showing(5, 5, gray))
@@ -175,7 +175,7 @@ func testWindowsPopInAndOutWhileTheyFade(t *testing.T, start gpuStarter) {
 	}, tall)
 	slack := frameSlack(tall, d)
 	white := [3]byte{0xff, 0xff, 0xff}
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	showingNear := func(x, y int, want [3]byte) func(*headless.Backend, *compositor.Compositor) bool {
 		return func(b *headless.Backend, _ *compositor.Compositor) bool {
 			return near(pixel(snapshot(b.Outputs()[0]), x, y), want)
@@ -273,7 +273,7 @@ func testALayerSurfaceLeavesByEnlargingWhileItFades(t *testing.T, start gpuStart
 	h := start(t, func(cfg *compositor.Config) {
 		cfg.Animations = table
 	}, tall)
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	shell := testclient.Connect(t, h.Socket())
 	bar := shell.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(barColor[2], barColor[1], barColor[0]))
 	shell.DispatchUntil("the bar to map", bar.Mapped)
@@ -316,7 +316,7 @@ func testLayerSurfacesSlideInAndFadeOut(t *testing.T, start gpuStarter) {
 	h := start(t, func(cfg *compositor.Config) {
 		cfg.Animations = table
 	}, tall)
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	shell := testclient.Connect(t, h.Socket())
 	opened := h.Hold()
 	bar := shell.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(barColor[2], barColor[1], barColor[0]))
@@ -360,7 +360,7 @@ func testAFocusChangeFadesTheOpacityOfBothWindows(t *testing.T, start gpuStarter
 	}, tall)
 	slack := frameSlack(tall, d)
 	white := [3]byte{0xff, 0xff, 0xff}
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	look := func(lx, rx float64) func(*headless.Backend, *compositor.Compositor) bool {
 		return func(b *headless.Backend, _ *compositor.Compositor) bool {
 			buf := snapshot(b.Outputs()[0])
@@ -403,8 +403,8 @@ func testBorderColoursChangeAtOnceAndGradientsTurnOnlyTheRing(t *testing.T, star
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
-	red, blue := render.Color{R: 0xff, A: 0xff}, render.Color{B: 0xff, A: 0xff}
-	gradient, err := render.GradientBorder([]render.Color{red, blue}, 0)
+	red, blue := render.Straight{R: 0xff, A: 0xff}, render.Straight{B: 0xff, A: 0xff}
+	gradient, err := render.GradientBorder([]render.Straight{red, blue}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -472,8 +472,8 @@ func startBorderScene(t *testing.T, start gpuStarter, motion map[anim.Event]anim
 		cfg.Rules = rules
 		cfg.Decor = compositor.PlainDecor()
 		cfg.Decor.BorderWidth = 4
-		cfg.Decor.ActiveBorder = render.SolidBorder(render.Color{R: 0xff, A: 0xff})
-		cfg.Decor.InactiveBorder = render.SolidBorder(render.Color{B: 0xff, A: 0xff})
+		cfg.Decor.ActiveBorder = render.SolidBorder(render.Straight{R: 0xff, A: 0xff})
+		cfg.Decor.InactiveBorder = render.SolidBorder(render.Straight{B: 0xff, A: 0xff})
 	}, tall)
 	return borderScene{Harness: h, client: testclient.Connect(t, h.Socket())}
 }
@@ -730,7 +730,7 @@ func testAnElasticDragBendsTheWindowAndItSettlesFlat(t *testing.T, start gpuStar
 		return errors.Join(o.MoveTo(p, 45.0/160, 30.0/100), o.Frame(), o.Button(btnLeft, true), o.Frame(), o.MoveTo(p, 75.0/160, 30.0/100), o.Frame())
 	})
 	h.Advance(2 * small.Interval())
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	h.Eventually("the grabbed corner at the pointer while the far corner lags", func(b *headless.Backend, comp *compositor.Compositor) bool {
 		return showing(72, 27, blueColor)(b, comp) && showing(146, 72, bg)(b, comp)
 	})
@@ -781,7 +781,7 @@ func testAGooWorkspaceSwitchMeltsTheWindowsTogether(t *testing.T, start gpuStart
 	h.AdvanceTo(switched + 500*time.Millisecond)
 	h.Eventually("the blob showing through both half-faded workspaces", func(b *headless.Backend, _ *compositor.Compositor) bool {
 		g := int(pixel(snapshot(b.Outputs()[0]), 40, 100)[1])
-		bg := int(compositor.Background.G)
+		bg := int(compositor.Background.G())
 		without := (0xff*3 + bg) / 4
 		return g < without-4 || g > without+4
 	})
@@ -837,5 +837,5 @@ func testANewWindowBudsOffItsNeighbour(t *testing.T, start gpuStarter) {
 }
 
 func halfFadedIn(got, c [3]byte) bool {
-	return nearProgress(got, c, [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}, 0.5, frameSlack(tall, time.Second))
+	return nearProgress(got, c, [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}, 0.5, frameSlack(tall, time.Second))
 }

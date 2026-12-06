@@ -6,9 +6,15 @@ import "strings"
 // in straight alpha, a short form doubling each digit — into a
 // premultiplied Color through [RGBA].
 func ParseHex(s string) (Color, bool) {
+	c, ok := ParseStraightHex(s)
+	return RGBA(c.R, c.G, c.B, c.A), ok
+}
+
+// ParseStraightHex reads the forms [ParseHex] reads, keeping straight alpha.
+func ParseStraightHex(s string) (Straight, bool) {
 	digits, ok := strings.CutPrefix(s, "#")
 	if !ok {
-		return 0, false
+		return Straight{}, false
 	}
 	ch := [4]uint8{3: 0xff}
 	switch len(digits) {
@@ -16,7 +22,7 @@ func ParseHex(s string) (Color, bool) {
 		for i := range len(digits) {
 			v, ok := hexDigit(digits[i])
 			if !ok {
-				return 0, false
+				return Straight{}, false
 			}
 			ch[i] = v * 0x11
 		}
@@ -25,21 +31,27 @@ func ParseHex(s string) (Color, bool) {
 			hi, ok1 := hexDigit(digits[2*i])
 			lo, ok2 := hexDigit(digits[2*i+1])
 			if !ok1 || !ok2 {
-				return 0, false
+				return Straight{}, false
 			}
 			ch[i] = hi<<4 | lo
 		}
 	default:
-		return 0, false
+		return Straight{}, false
 	}
-	return RGBA(ch[0], ch[1], ch[2], ch[3]), true
+	return Straight{R: ch[0], G: ch[1], B: ch[2], A: ch[3]}, true
 }
 
 // FormatHex writes c as the hex form [ParseHex] reads back, in straight
 // alpha: #rrggbb when opaque, #rrggbbaa otherwise.
 func FormatHex(c Color) string {
-	const digits = "0123456789abcdef"
 	ch := c.Straight()
+	return FormatStraightHex(Straight{R: ch[0], G: ch[1], B: ch[2], A: ch[3]})
+}
+
+// FormatStraightHex writes c as [FormatHex] does, without unpremultiplying.
+func FormatStraightHex(c Straight) string {
+	const digits = "0123456789abcdef"
+	ch := [4]uint8{c.R, c.G, c.B, c.A}
 	n := len(ch)
 	if ch[3] == 0xff {
 		n--

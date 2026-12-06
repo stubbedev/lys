@@ -66,8 +66,8 @@ import (
 )
 
 var (
-	Background = render.Color{R: 0x1e, G: 0x1e, B: 0x2e, A: 0xff}
-	letterbox  = render.Color{A: 0xff}
+	Background = render.Color(0xff1e1e2e)
+	letterbox  = render.Color(0xff000000)
 )
 
 type Config struct {

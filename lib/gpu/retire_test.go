@@ -144,7 +144,7 @@ func TestFreeingResourcesNeverWaitsForTheGPU(t *testing.T) {
 					ct := ColorTransform{Matrix: [9]float32{1 + float32(i)/1000, 0, 0, 0, 1, 0, 0, 0, 1}, Scale: 1}
 					p.SetColor(&ct)
 				}
-				p.Clear(color.RGBA{})
+				p.Clear(render.Color(0))
 				if err := p.End(); err != nil {
 					t.Fatal(err)
 				}

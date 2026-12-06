@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
@@ -245,7 +246,7 @@ func TestPublishDoesNotAllocate(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				p.Clear(color.RGBA{0, 255, 0, 255})
+				p.Clear(render.Color(0xff00ff00))
 				if err := p.End(); err != nil {
 					t.Fatal(err)
 				}

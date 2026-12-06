@@ -72,7 +72,7 @@ func testGapsSeparateTiledWindowsAndReloadRearranges(t *testing.T, start gpuStar
 	c.DispatchUntil("both windows tiled with gaps", func() bool {
 		return left.Logical == image.Pt(71, 110) && right.Logical == image.Pt(71, 110)
 	})
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	h.Eventually("the inner gap shows the background", showing(79, 60, bg))
 	h.Eventually("the outer gap shows the background", showing(2, 60, bg))
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error { return comp.Reconfigure(next) })
@@ -97,7 +97,7 @@ func testRoundedWindowsAndBorders(t *testing.T, start gpuStarter) {
 	c.DispatchUntil("left to map", left.Mapped)
 	right := c.Window("right", testclient.Fill(0x30, 0x80, 0x30))
 	c.DispatchUntil("right to map", right.Mapped)
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	h.Eventually("the right window's rounded corner shows the background", showing(83, 6, bg))
 	h.Eventually("the right window's border along its straight edge", showing(83, 60, [3]byte{0xcb, 0xa6, 0xf7}))
 	h.assertGolden("rounded")
@@ -153,12 +153,12 @@ func testATranslucentBorderBlendsWithoutDroppingFrames(t *testing.T, start gpuSt
 		cfg.Report = r.report
 		cfg.Decor = compositor.PlainDecor()
 		cfg.Decor.BorderWidth = 4
-		cfg.Decor.ActiveBorder = render.SolidBorder(render.Color{R: 0xff, A: 0x80})
+		cfg.Decor.ActiveBorder = render.SolidBorder(render.Straight{R: 0xff, A: 0x80})
 	}, tall)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("bordered", testclient.Fill(0x60, 0x60, 0x60))
 	c.DispatchUntil("the window to map", w.Mapped)
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	over := func(src int, dst byte) byte { return byte(src + (int(dst)*0x7f+127)/255) }
 	want := [3]byte{over(0x80, bg[0]), over(0, bg[1]), over(0, bg[2])}
 	h.Eventually("the half-transparent red border over the background", func(b *headless.Backend, _ *compositor.Compositor) bool {
@@ -184,13 +184,13 @@ func testAFloatingWindowCastsARoundedShadow(t *testing.T, start gpuStarter) {
 	h := start(t, func(cfg *compositor.Config) {
 		cfg.Decor = compositor.PlainDecor()
 		cfg.Decor.BorderWidth, cfg.Decor.Rounding = 1, 6
-		cfg.Decor.Shadow = compositor.Shadow{Enabled: true, Range: 12, Power: 2, Offset: image.Pt(3, 5), Scale: 1, Active: render.Color{A: 0xc0}, Inactive: render.Color{A: 0xc0}}
+		cfg.Decor.Shadow = compositor.Shadow{Enabled: true, Range: 12, Power: 2, Offset: image.Pt(3, 5), Scale: 1, Active: render.Straight{A: 0xc0}, Inactive: render.Straight{A: 0xc0}}
 		cfg.Rules = []wm.Rule{{Match: wm.Match{Title: regexp.MustCompile(`^float$`)}, Mode: wm.RuleFloat, Size: wm.Px(70, 40)}}
 	}, tall)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("float", testclient.Fill(0xe0, 0xe0, 0xe0))
 	c.DispatchUntil("the floating window to map", w.Mapped)
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	h.Eventually("the shadow darkens the background below the window", func(b *headless.Backend, _ *compositor.Compositor) bool {
 		got := pixel(snapshot(b.Outputs()[0]), 80, 88)
 		return got[0] < bg[0] && got != [3]byte{}
@@ -204,8 +204,8 @@ func TestAGradientBorderRunsAlongItsAngle(t *testing.T) {
 }
 
 func testAGradientBorderRunsAlongItsAngle(t *testing.T, start gpuStarter) {
-	red, blue := render.Color{R: 0xff, A: 0xff}, render.Color{B: 0xff, A: 0xff}
-	border, err := render.GradientBorder([]render.Color{red, blue}, 45)
+	red, blue := render.Straight{R: 0xff, A: 0xff}, render.Straight{B: 0xff, A: 0xff}
+	border, err := render.GradientBorder([]render.Straight{red, blue}, 45)
 	if err != nil {
 		t.Fatal(err)
 	}

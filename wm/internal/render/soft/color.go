@@ -8,6 +8,7 @@ import (
 	"math"
 
 	lgpu "github.com/stubbedev/lys/lib/gpu"
+	lrender "github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/wm/internal/render"
 )
@@ -115,16 +116,12 @@ func (p *pass) through(c [4]float32) [4]float32 {
 	return p.color.Apply(c)
 }
 
-func floats(c render.Color) [4]float32 {
-	return [4]float32{float32(c.R) / 255, float32(c.G) / 255, float32(c.B) / 255, float32(c.A) / 255}
-}
-
 func scaled(c [4]float32, k float32) [4]float32 {
 	return [4]float32{float32(c[0] * k), float32(c[1] * k), float32(c[2] * k), float32(c[3] * k)}
 }
 
 func (p *pass) clearFloat(c render.Color) {
-	v := p.through(floats(c))
+	v := p.through(c.Unit())
 	for _, d := range p.damage.Rects() {
 		for y := d.Min.Y; y < d.Max.Y; y++ {
 			for x := d.Min.X; x < d.Max.X; x++ {
@@ -140,7 +137,7 @@ func (p *pass) clearFloat(c render.Color) {
 }
 
 func (p *pass) fillFloat(r image.Rectangle, c render.Color, cover func(x, y int) float32) {
-	v := p.through(floats(c))
+	v := p.through(c.Unit())
 	for _, d := range p.damage.Rects() {
 		clip := r.Intersect(d)
 		for y := clip.Min.Y; y < clip.Max.Y; y++ {
@@ -163,7 +160,7 @@ func (p *pass) gradientFloat(r image.Rectangle, g render.Gradient, stops []color
 					continue
 				}
 				c := lgpu.GradientAt(g.From, g.To, stops, float32(x)+0.5, float32(y)+0.5)
-				p.put(x, y, scaled(p.through(floats(render.Color{R: c.R, G: c.G, B: c.B, A: c.A})), k))
+				p.put(x, y, scaled(p.through(lrender.ColorFromBytes([]byte{c.B, c.G, c.R, c.A}).Unit()), k))
 			}
 		}
 	}

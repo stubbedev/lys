@@ -3,7 +3,6 @@ package harness
 import (
 	"errors"
 	"image"
-	"image/color"
 	"regexp"
 	"testing"
 	"time"
@@ -25,7 +24,7 @@ const glassParityTolerance = 3
 
 var (
 	glassCentre = image.Pt(80, 50)
-	glassTint   = color.RGBA{R: 0x20, B: 0x10, A: 0x40}
+	glassTint   = render.Color(0x40200010)
 )
 
 func glassOn(t *testing.T, start gpuStarter, paint testclient.Painter, configure func(*compositor.Config)) *Harness {
@@ -108,8 +107,8 @@ func TestGlassColourIsTheBackdropAdjustedThenTinted(t *testing.T) {
 		for _, at := range []image.Point{{60, 42}, {100, 42}, {60, 58}, {100, 58}, {75, 46}} {
 			p := pixel(plain, at.X, at.Y)
 			a := g.Adjust([4]float32{float32(p[0]), float32(p[1]), float32(p[2]), 255})
-			k := 1 - float32(glassTint.A)/255
-			want := [3]float32{float32(glassTint.R) + a[0]*k, float32(glassTint.G) + a[1]*k, float32(glassTint.B) + a[2]*k}
+			k := 1 - float32(glassTint.A())/255
+			want := [3]float32{float32(glassTint.R()) + a[0]*k, float32(glassTint.G()) + a[1]*k, float32(glassTint.B()) + a[2]*k}
 			have := pixel(got, at.X, at.Y)
 			for c := range 3 {
 				if d := want[c] - float32(have[c]); d > 3 || d < -3 {

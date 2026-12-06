@@ -84,7 +84,7 @@ func (h *seatHandler) Frame(o backend.Output) error {
 	}
 	shade := uint8(0x20 * (h.frames % 8))
 	for _, r := range region {
-		p.FillRect(r, render.Color{R: shade, G: 0x40, B: 0x80, A: 0xff}, render.Mask{})
+		p.FillRect(r, render.Straight{R: shade, G: 0x40, B: 0x80, A: 0xff}.Premultiply(), render.Mask{})
 	}
 	h.frames++
 	damage := h.damage

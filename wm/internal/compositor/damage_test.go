@@ -24,7 +24,7 @@ func TestSceneDiffAndBufferAge(t *testing.T) {
 	bounds := image.Rect(0, 0, 100, 100)
 	bg := drawOp{fill: true, color: Background, dst: bounds}
 	box := func(x int) drawOp {
-		return drawOp{fill: true, color: render.Color{A: 0xff}, dst: image.Rect(x, 0, x+10, 10)}
+		return drawOp{fill: true, color: render.Color(0xff000000), dst: image.Rect(x, 0, x+10, 10)}
 	}
 	sc := newScene()
 	sc.frameWith(bg, box(0))
@@ -36,7 +36,7 @@ func TestSceneDiffAndBufferAge(t *testing.T) {
 	if d := sc.diff(bounds, false); !d.Empty() {
 		t.Fatalf("an identical frame damaged %v", d.Rects())
 	}
-	sc.begin().FillRect(image.Rect(60, 60, 70, 70), render.Color{A: 0xff})
+	sc.begin().FillRect(image.Rect(60, 60, 70, 70), render.Color(0xff000000))
 	sc.frameWith(bg, box(0))
 	if d := sc.diff(bounds, false); !d.Empty() {
 		t.Fatalf("an abandoned frame left ops behind: %v", d.Rects())
@@ -113,7 +113,7 @@ func TestAPointFloorsToItsPixel(t *testing.T) {
 
 func TestCullingDropsOpsHiddenBehindOpaqueOnes(t *testing.T) {
 	bounds := image.Rect(0, 0, 100, 100)
-	bg := drawOp{fill: true, color: render.Color{A: 0xff}, dst: bounds, opaque: true}
+	bg := drawOp{fill: true, color: render.Color(0xff000000), dst: bounds, opaque: true}
 	wallpaper := drawOp{dst: bounds, alpha: 1, opaque: true}
 	bar := drawOp{dst: image.Rect(0, 0, 100, 20), alpha: 1, opaque: true}
 	translucent := drawOp{dst: image.Rect(10, 10, 30, 30), alpha: 1}
@@ -155,7 +155,7 @@ func (*nopPass) FillRect(image.Rectangle, render.Color, render.Mask) {}
 func benchFrame() *frame {
 	f := &frame{}
 	for range 100 {
-		f.FillRect(image.Rect(0, 0, 10, 10), render.Color{R: 1, A: 0xff})
+		f.FillRect(image.Rect(0, 0, 10, 10), render.Color(0xff010000))
 	}
 	return f
 }
@@ -190,7 +190,7 @@ func TestManyDamageRectsStayAtTheCapWithoutCollapsing(t *testing.T) {
 	boxes := func(n int) []drawOp {
 		ops := []drawOp{bg}
 		for i := range n {
-			ops = append(ops, drawOp{fill: true, color: render.Color{A: 0xff}, dst: image.Rect(i*20, 0, i*20+10, 10)})
+			ops = append(ops, drawOp{fill: true, color: render.Color(0xff000000), dst: image.Rect(i*20, 0, i*20+10, 10)})
 		}
 		return ops
 	}
@@ -222,13 +222,13 @@ func diffOf(prev, cur []drawOp, bounds image.Rectangle) *region.Set {
 
 func TestAnInsertedOpDamagesOnlyItself(t *testing.T) {
 	bounds := image.Rect(0, 0, 3840, 2160)
-	prev := []drawOp{{fill: true, color: render.Color{A: 255}, dst: bounds, opaque: true}}
+	prev := []drawOp{{fill: true, color: render.Color(0xff000000), dst: bounds, opaque: true}}
 	for i := range 8 {
 		x := 60 + i*460
 		prev = append(prev, drawOp{surface: &surface.Surface{}, size: image.Pt(400, 1800), dst: image.Rect(x, 100, x+400, 1900), alpha: 1})
 	}
 	box := image.Rect(70, 110, 170, 150)
-	cur := slices.Insert(slices.Clone(prev), 2, drawOp{fill: true, color: render.Color{R: 10, A: 255}, dst: box, opaque: true})
+	cur := slices.Insert(slices.Clone(prev), 2, drawOp{fill: true, color: render.Color(0xff0a0000), dst: box, opaque: true})
 	d := diffOf(prev, cur, bounds)
 	if got, want := d.Area(), box.Dx()*box.Dy(); got > 2*want {
 		t.Fatalf("inserting a %v op damaged %d px in %d rects, want at most %d", box, got, len(d.Rects()), 2*want)
@@ -237,14 +237,14 @@ func TestAnInsertedOpDamagesOnlyItself(t *testing.T) {
 
 func draggedFloat(windows []*surface.Surface, bounds, at image.Rectangle) []drawOp {
 	w := bounds.Dx() / len(windows)
-	ops := []drawOp{{fill: true, color: render.Color{A: 255}, dst: bounds, opaque: true}}
+	ops := []drawOp{{fill: true, color: render.Color(0xff000000), dst: bounds, opaque: true}}
 	for i, s := range windows {
 		ops = append(ops, drawOp{
 			surface: s, size: image.Pt(w, bounds.Dy()), src: render.FRect{W: float64(w), H: float64(bounds.Dy())},
 			dst: image.Rect(i*w, 0, (i+1)*w, bounds.Dy()), alpha: 1, opaque: true, transform: render.Normal,
 		})
 	}
-	ops = append(ops, drawOp{fill: true, color: render.Color{R: 9, A: 255}, dst: at, opaque: true})
+	ops = append(ops, drawOp{fill: true, color: render.Color(0xff090000), dst: at, opaque: true})
 	f := frame{ops: ops, cursorFrom: len(ops)}
 	f.clip()
 	return slices.Clone(f.ops)
@@ -307,7 +307,7 @@ func TestPartialRepaintsOfSplitOpsMatchAFullRepaint(t *testing.T) {
 				tex: tex, surface: under, size: size, src: render.FRect{W: float64(size.X), H: float64(size.Y)},
 				dst: bounds, alpha: 1, opaque: true, transform: render.Normal,
 			})
-			f.FillRect(at, render.Color{R: byte(step), G: 40, B: 90, A: 0xff})
+			f.FillRect(at, render.Straight{R: byte(step), G: 40, B: 90, A: 0xff}.Premultiply())
 			f.cursorFrom = len(f.ops)
 			full := slices.Clone(f.ops)
 			want := soft.NewBuffer(size.X, size.Y)
@@ -357,7 +357,7 @@ func TestACommitHiddenByAnOpaqueOpDamagesNothing(t *testing.T) {
 	s := &surface.Surface{}
 	f := frame{ops: []drawOp{
 		{surface: s, size: bounds.Size(), dst: bounds, alpha: 1, transform: render.Normal},
-		{fill: true, color: render.Color{A: 255}, dst: image.Rect(200, 200, 700, 600), opaque: true},
+		{fill: true, color: render.Color(0xff000000), dst: image.Rect(200, 200, 700, 600), opaque: true},
 	}, cursorFrom: 2}
 	f.clip()
 	sc := newScene()
@@ -429,7 +429,7 @@ func TestOverlayCandidatesAreOpaqueUntransformedAndUnderNothing(t *testing.T) {
 	op := func() drawOp {
 		return drawOp{surface: &surface.Surface{}, dst: video, src: render.FRect{W: 800, H: 600}, alpha: 1, opaque: true, transform: render.Normal}
 	}
-	bg := drawOp{fill: true, color: render.Color{A: 255}, dst: bounds, opaque: true}
+	bg := drawOp{fill: true, color: render.Color(0xff000000), dst: bounds, opaque: true}
 	cases := []struct {
 		name string
 		ops  []drawOp

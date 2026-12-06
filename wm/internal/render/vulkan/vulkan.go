@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/color"
 	"path/filepath"
 	"slices"
 
@@ -957,10 +956,6 @@ func (r *Renderer) begin(target render.Target, damage render.Region, carry []ren
 	return r.pass, nil
 }
 
-func rgba(c render.Color) color.RGBA {
-	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
-}
-
 func (p *pass) SetColor(t *render.ColorTransform) {
 	p.p.SetColor(t)
 }
@@ -980,15 +975,15 @@ func (p *pass) ClearCut() {
 
 func (p *pass) Clear(c render.Color) {
 	p.r.counts.Clears++
-	p.p.Clear(rgba(c))
+	p.p.Clear(c)
 }
 
 func (p *pass) FillRect(r image.Rectangle, c render.Color, m render.Mask) {
-	p.p.FillRect(r, rgba(c), m)
+	p.p.FillRect(r, c, m)
 }
 
 func (p *pass) FillGoo(r image.Rectangle, c render.Color, g render.Goo) {
-	p.p.FillGoo(r, rgba(c), g)
+	p.p.FillGoo(r, c, g)
 }
 
 func (p *pass) Kawase(t render.Texture, dst image.Rectangle, offset float32, up bool) {

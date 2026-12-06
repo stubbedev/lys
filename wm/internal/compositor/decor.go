@@ -18,7 +18,7 @@ import (
 )
 
 type TabColors struct {
-	Background, Text render.Color
+	Background, Text render.Straight
 }
 
 type StateColors struct {
@@ -56,7 +56,7 @@ type Shadow struct {
 	Sharp            bool
 	Offset           image.Point
 	Scale            float64
-	Active, Inactive render.Color
+	Active, Inactive render.Straight
 }
 
 type Decor struct {
@@ -73,18 +73,18 @@ type Decor struct {
 }
 
 var (
-	mauve    = render.Color{R: 0xcb, G: 0xa6, B: 0xf7, A: 0xff}
-	crust    = render.Color{R: 0x11, G: 0x11, B: 0x1b, A: 0xff}
-	surface0 = render.Color{R: 0x31, G: 0x32, B: 0x44, A: 0xff}
-	textFg   = render.Color{R: 0xcd, G: 0xd6, B: 0xf4, A: 0xff}
-	red      = render.Color{R: 0xf3, G: 0x8b, B: 0xa8, A: 0xff}
+	mauve    = render.Straight{R: 0xcb, G: 0xa6, B: 0xf7, A: 0xff}
+	crust    = render.Straight{R: 0x11, G: 0x11, B: 0x1b, A: 0xff}
+	surface0 = render.Straight{R: 0x31, G: 0x32, B: 0x44, A: 0xff}
+	textFg   = render.Straight{R: 0xcd, G: 0xd6, B: 0xf4, A: 0xff}
+	red      = render.Straight{R: 0xf3, G: 0x8b, B: 0xa8, A: 0xff}
 
-	shellSurface = render.Color{R: 0x1c, G: 0x1c, B: 0x2c, A: 0xff}
-	shellText    = render.Color{R: 0xd4, G: 0xd6, B: 0xe8, A: 0xff}
-	shellMuted   = render.Color{R: 0x8a, G: 0x8c, B: 0xa4, A: 0xff}
-	shellRed     = render.Color{R: 0xe4, G: 0x68, B: 0x70, A: 0xff}
-	shellYellow  = render.Color{R: 0xe0, G: 0xb8, B: 0x70, A: 0xff}
-	shellGreen   = render.Color{R: 0x68, G: 0xc8, B: 0x98, A: 0xff}
+	shellSurface = render.Straight{R: 0x1c, G: 0x1c, B: 0x2c, A: 0xff}
+	shellText    = render.Straight{R: 0xd4, G: 0xd6, B: 0xe8, A: 0xff}
+	shellMuted   = render.Straight{R: 0x8a, G: 0x8c, B: 0xa4, A: 0xff}
+	shellRed     = render.Straight{R: 0xe4, G: 0x68, B: 0x70, A: 0xff}
+	shellYellow  = render.Straight{R: 0xe0, G: 0xb8, B: 0x70, A: 0xff}
+	shellGreen   = render.Straight{R: 0x68, G: 0xc8, B: 0x98, A: 0xff}
 )
 
 func PlainDecor() Decor {
@@ -95,8 +95,8 @@ func PlainDecor() Decor {
 		Blur:        Blur{Size: 8, Passes: 1, Mica: Mica{Size: micaSize, Passes: micaPasses}},
 		Shadow: Shadow{
 			Range: 4, Power: 3, Scale: 1,
-			Active:   render.Color{R: 0x1a, G: 0x1a, B: 0x1a, A: 0xee},
-			Inactive: render.Color{R: 0x1a, G: 0x1a, B: 0x1a, A: 0xee},
+			Active:   render.Straight{R: 0x1a, G: 0x1a, B: 0x1a, A: 0xee},
+			Inactive: render.Straight{R: 0x1a, G: 0x1a, B: 0x1a, A: 0xee},
 		},
 		ActiveBorder:   render.SolidBorder(mauve),
 		InactiveBorder: render.SolidBorder(crust),
@@ -121,18 +121,18 @@ func PlainDecor() Decor {
 const lookUnit = 8
 
 var (
-	DefaultAccent = render.Color{R: 0xe0, G: 0x94, B: 0x7a, A: 0xff}
-	lookHairline  = render.Color{R: 0xff, G: 0xff, B: 0xff, A: 0x14}
+	DefaultAccent = render.Straight{R: 0xe0, G: 0x94, B: 0x7a, A: 0xff}
+	lookHairline  = render.Straight{R: 0xff, G: 0xff, B: 0xff, A: 0x14}
 )
 
-func DefaultDecor(accent render.Color) Decor {
+func DefaultDecor(accent render.Straight) Decor {
 	d := PlainDecor()
 	d.Rounding = lookUnit
 	d.ActiveBorder, d.InactiveBorder = render.SolidBorder(accent), render.SolidBorder(lookHairline)
 	d.Shadow = Shadow{
 		Enabled: true, Range: 24, Power: 2, Scale: 1, Offset: image.Pt(0, 8),
-		Active:   render.Color{A: 0x60},
-		Inactive: render.Color{A: 0x38},
+		Active:   render.Straight{A: 0x60},
+		Inactive: render.Straight{A: 0x38},
 	}
 	d.Blur = Blur{Size: 6, Passes: 2, Look: wm.Look{SaturationShift: 0.3}, Mica: d.Blur.Mica}
 	d.Titlebar.Height = 24
@@ -151,7 +151,7 @@ type Look struct {
 	Overview OverviewStyle
 }
 
-func DefaultLook(s render.Speed, accent render.Color) Look {
+func DefaultLook(s render.Speed, accent render.Straight) Look {
 	l := Look{Decor: DefaultDecor(accent), Motion: anim.DefaultMotion(), Overview: DefaultOverviewStyle()}
 	if s == render.GPU {
 		return l
@@ -184,16 +184,12 @@ type labelKey struct {
 	colors   TabColors
 	centered bool
 	inset    int
-	light    render.Color
+	light    render.Straight
 }
 
 type label struct {
 	tex  render.Texture
 	used bool
-}
-
-func lysUIColor(c render.Color) gtext.Color {
-	return gtext.RGBA(c.R, c.G, c.B, c.A)
 }
 
 type labelSlot struct {
@@ -277,8 +273,8 @@ func rasterLabel(font *gtext.Typeface, key labelKey, pad int) ([]byte, error) {
 	stride := key.size.X * 4
 	pix := make([]byte, stride*key.size.Y)
 	cv := gtext.New(pix, stride, key.size.X, key.size.Y)
-	cv.Clear(gtext.Rect{W: key.size.X, H: key.size.Y}, lysUIColor(key.colors.Background))
-	if key.light != (render.Color{}) {
+	cv.Clear(gtext.Rect{W: key.size.X, H: key.size.Y}, key.colors.Background.Premultiply())
+	if key.light != (render.Straight{}) {
 		drawLight(cv, font, key)
 		return pix, nil
 	}
@@ -309,17 +305,17 @@ func rasterLabel(font *gtext.Typeface, key labelKey, pad int) ([]byte, error) {
 	if key.centered {
 		align = gtext.AlignCenter
 	}
-	font.DrawAligned(cv, text, box, float64(key.px), lysUIColor(key.colors.Text), align)
+	font.DrawAligned(cv, text, box, float64(key.px), key.colors.Text.Premultiply(), align)
 	return pix, nil
 }
 
 func drawLight(cv *gtext.Canvas, font *gtext.Typeface, key labelKey) {
 	d := key.size.Y / 2
-	cv.RoundedRect(gtext.Rect{X: (key.size.X - d) / 2, Y: (key.size.Y - d) / 2, W: d, H: d}, d/2, lysUIColor(key.light))
+	cv.RoundedRect(gtext.Rect{X: (key.size.X - d) / 2, Y: (key.size.Y - d) / 2, W: d, H: d}, d/2, key.light.Premultiply())
 	if key.text == "" {
 		return
 	}
-	font.DrawAligned(cv, key.text, gtext.Rect{W: key.size.X, H: key.size.Y}, float64(key.px), lysUIColor(key.colors.Text), gtext.AlignCenter)
+	font.DrawAligned(cv, key.text, gtext.Rect{W: key.size.X, H: key.size.Y}, float64(key.px), key.colors.Text.Premultiply(), gtext.AlignCenter)
 }
 
 func labelIcon(key labelKey, pad int) (*gtext.Icon, int, error) {
@@ -381,7 +377,7 @@ func (c *Compositor) opacity(w *window) float32 {
 }
 
 func (c *Compositor) dimAroundColor() render.Color {
-	return render.Color{A: uint8(math.Round(float64(c.decor.Dim.Strength) * 0xff))}
+	return render.Straight{A: uint8(math.Round(float64(c.decor.Dim.Strength) * 0xff))}.Premultiply()
 }
 
 func (c *Compositor) outerRadius(o *output.Output, w *window) float32 {
@@ -491,7 +487,7 @@ func ringStrips(outer, inner image.Rectangle, cut float32) [4]image.Rectangle {
 
 func scaleColor(c render.Color, a float32) render.Color {
 	k := func(v uint8) uint8 { return uint8(math.Round(float64(v) * float64(a))) }
-	return render.Color{R: k(c.R), G: k(c.G), B: k(c.B), A: k(c.A)}
+	return gtext.ColorFromBytes([]byte{k(c.B()), k(c.G()), k(c.R()), k(c.A())})
 }
 
 func (c *Compositor) drawBorder(pass *frame, o *output.Output, w *window) {
@@ -545,7 +541,7 @@ func (c *Compositor) borderStops(b render.Border) (render.Texture, error) {
 	pix := make([]byte, 0, 4*len(b.Colors()))
 	for _, col := range b.Colors() {
 		p := col.Premultiply()
-		pix = append(pix, p.B, p.G, p.R, p.A)
+		pix = append(pix, p.B(), p.G(), p.R(), p.A())
 	}
 	t, err := c.renderer.NewTexture(render.ARGB8888, image.Pt(len(b.Colors()), 1), 4*len(b.Colors()), pix)
 	if err != nil {
@@ -633,9 +629,9 @@ func (c *Compositor) drawTabBars(pass *frame, o *output.Output) {
 			tex := c.label(o, labelKey{text: title, icon: icon, theme: c.icons, size: dst.Size(), px: o.Scale().ToDevice(c.decor.Tab.TextHeight), colors: colors}, labelSlot{window: id})
 			if tex == nil {
 				if corners != (render.Mask{}) && (tab == 0 || tab == n-1) {
-					pass.fillMasked(dst, colors.Background, corners)
+					pass.fillMasked(dst, colors.Background.Premultiply(), corners)
 				} else {
-					pass.FillRect(dst, colors.Background)
+					pass.FillRect(dst, colors.Background.Premultiply())
 				}
 				continue
 			}

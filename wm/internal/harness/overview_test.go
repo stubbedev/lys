@@ -420,6 +420,47 @@ func TestArrowsReachTheStrip(t *testing.T) {
 	})
 }
 
+func TestATranslucentTabTextInksThePlusPremultipliedOnce(t *testing.T) {
+	t.Parallel()
+	onEachConfiguredRenderer(t, testATranslucentTabTextInksThePlusPremultipliedOnce)
+}
+
+func testATranslucentTabTextInksThePlusPremultipliedOnce(t *testing.T, start gpuStarter) {
+	for name, ink := range map[string]render.Straight{
+		"brighter than its alpha": {R: 0xff, A: 0x80},
+		"darker than its alpha":   {R: 0x1e, A: 0x80},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var r reports
+			h := start(t, func(cfg *compositor.Config) {
+				cfg.Report = r.report
+				plainOverview(cfg)
+				cfg.Decor.Tab.Inactive.Text = ink
+			}, overviewMode)
+			c := testclient.Connect(t, h.Socket())
+			w := c.Window("one", testclient.Fill(0, 0, 0xff))
+			c.DispatchUntil("the window to map", w.Mapped)
+			h.Hold()
+			h.dispatch("overview show")
+			h.Advance(time.Minute)
+			shot := h.Rendered(0)
+			plus := planOf(h, 0).Plus
+			mid := centre(plus)
+			arm := image.Pt(mid.X-min(plus.Dx(), plus.Dy())/16, mid.Y)
+			under := pixel(shot, arm.X, arm.Y+4)
+			p := ink.Premultiply()
+			blend := func(src uint8, dst byte) byte { return src + byte((uint32(dst)*uint32(0xff-p.A())+127)/255) }
+			want := [3]byte{blend(p.R(), under[0]), blend(p.G(), under[1]), blend(p.B(), under[2])}
+			if got := pixel(shot, arm.X, arm.Y); !within(got, want, 1) {
+				t.Errorf("the plus's arm is %v over glass %v, want %v", got, under, want)
+			}
+			if errs := r.take(); len(errs) != 0 {
+				t.Fatalf("reports %v", errs)
+			}
+		})
+	}
+}
+
 func TestTheThumbnailsSwitchAndThePlusCreates(t *testing.T) {
 	t.Parallel()
 	h := Start(t, overviewMode)
@@ -604,7 +645,7 @@ func TestLockWinsOverTheOverview(t *testing.T) {
 	l := lockSession(t, h)
 	l.seen("locked")
 	h.expectOverview(false)
-	h.Eventually("the desktop blanked", showing(5, 5, [3]byte{compositor.LockedColour.R, compositor.LockedColour.G, compositor.LockedColour.B}))
+	h.Eventually("the desktop blanked", showing(5, 5, [3]byte{compositor.LockedColour.R(), compositor.LockedColour.G(), compositor.LockedColour.B()}))
 	h.dispatch("overview show")
 	h.expectOverview(false)
 	l.cover(overviewMode.Size, 0xff, 0, 0)
@@ -1187,7 +1228,7 @@ func TestAThumbnailOfFineLinesIsGrey(t *testing.T) {
 
 func TestABorderStaysWholeAsAWindowShrinks(t *testing.T) {
 	t.Parallel()
-	magenta := render.Color{R: 0xff, B: 0xff, A: 0xff}
+	magenta := render.Straight{R: 0xff, B: 0xff, A: 0xff}
 	want := [3]byte{0xff, 0, 0xff}
 	onEachConfiguredRenderer(t, func(t *testing.T, start gpuStarter) {
 		h := start(t, func(cfg *compositor.Config) {
@@ -1521,7 +1562,7 @@ func onlySlot(t *testing.T, h *Harness) image.Rectangle {
 
 func TestAnIconifiedXWindowThatNeverDrewHoldsATileInTheRow(t *testing.T) {
 	t.Parallel()
-	tile := render.Color{R: 0xc0, G: 0x20, B: 0xa0, A: 0xff}
+	tile := render.Straight{R: 0xc0, G: 0x20, B: 0xa0, A: 0xff}
 	h := StartXwaylandWith(t, func(cfg *compositor.Config) {
 		plainOverview(cfg)
 		cfg.Decor.Tab.Inactive.Background = tile
@@ -1549,7 +1590,7 @@ func TestAnIconifiedXWindowThatNeverDrewHoldsATileInTheRow(t *testing.T) {
 func TestAWindowWhoseBufferIsGoneKeepsItsTileEvenDragged(t *testing.T) {
 	t.Parallel()
 	onEachDMABUFRenderer(t, func(t *testing.T, start gpuStarter) {
-		tile := render.Color{R: 0xc0, G: 0x20, B: 0xa0, A: 0xff}
+		tile := render.Straight{R: 0xc0, G: 0x20, B: 0xa0, A: 0xff}
 		h := start(t, func(cfg *compositor.Config) {
 			cfg.Animations = springTable(t)
 			plainOverview(cfg)
@@ -1990,7 +2031,7 @@ func TestABarCommittingNoDamageRedrawsNoThumbnail(t *testing.T) {
 
 func TestTheStripIsGlassOverTheBlurredLayers(t *testing.T) {
 	t.Parallel()
-	magenta := render.Color{R: 0xff, B: 0xff, A: 0xff}
+	magenta := render.Straight{R: 0xff, B: 0xff, A: 0xff}
 	onEachConfiguredRenderer(t, func(t *testing.T, start gpuStarter) {
 		h := start(t, func(cfg *compositor.Config) {
 			plainOverview(cfg)

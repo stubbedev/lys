@@ -39,7 +39,7 @@ func sharedModifiers(t *testing.T, a, b *Device) []fourcc.Modifier {
 
 func clearTarget(t *testing.T, d *Device, tg *Target, c color.RGBA) {
 	t.Helper()
-	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(c) })
+	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(colorOf(c)) })
 }
 
 // A writer on another device, as a compositor filling a screencast buffer
@@ -86,7 +86,7 @@ func TestARefillWaitsForTheReaderBeforeIt(t *testing.T) {
 		}
 		since := monotonic()
 		runPass(t, a, read, []image.Rectangle{all}, func(p *Pass) {
-			p.Clear(frame)
+			p.Clear(colorOf(frame))
 			for range busyDraws {
 				p.DrawTexture(tex, FRect{W: float64(w), H: float64(h)}, all, TransformNormal, 0.5, Mask{})
 			}
@@ -477,11 +477,11 @@ func TestARefilledSourceEncodesTheFrameItHeld(t *testing.T) {
 			all := image.Rectangle{Max: fill.Size()}
 			publish := func(col color.RGBA) {
 				runPass(t, writer, fill, []image.Rectangle{all}, func(p *Pass) {
-					p.Clear(color.RGBA{A: 255})
+					p.Clear(render.Color(0xff000000))
 					for range busyDraws {
-						p.FillRect(all, color.RGBA{A: 128}, Mask{})
+						p.FillRect(all, render.Color(0x80000000), Mask{})
 					}
-					p.FillRect(all, color.RGBA{col.R / 255 * 254, col.G / 255 * 254, col.B / 255 * 254, 254}, Mask{})
+					p.FillRect(all, colorOf(color.RGBA{col.R / 255 * 254, col.G / 255 * 254, col.B / 255 * 254, 254}), Mask{})
 				})
 				if err := writer.Publish(fill); err != nil {
 					t.Fatal(err)

@@ -4,6 +4,8 @@ import (
 	"image"
 	"image/color"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/render"
 )
 
 func TestReadRectReadsBackOnlyItsRowsAndMatchesTheFullFrame(t *testing.T) {
@@ -11,9 +13,9 @@ func TestReadRectReadsBackOnlyItsRowsAndMatchesTheFullFrame(t *testing.T) {
 	const w, h = 64, 48
 	tg := newTarget(t, d, w, h)
 	runPass(t, d, tg, nil, func(p *Pass) {
-		p.Clear(color.RGBA{A: 0xff})
-		p.FillRect(image.Rect(0, 10, w, 20), color.RGBA{R: 0xff, A: 0xff}, Mask{})
-		p.FillRect(image.Rect(5, 30, 40, 31), color.RGBA{G: 0xff, A: 0xff}, Mask{})
+		p.Clear(render.Color(0xff000000))
+		p.FillRect(image.Rect(0, 10, w, 20), render.Color(0xffff0000), Mask{})
+		p.FillRect(image.Rect(5, 30, 40, 31), render.Color(0xff00ff00), Mask{})
 	})
 	full := readTarget(t, tg)
 	rows := image.Rect(0, 15, w, 32)
@@ -47,7 +49,7 @@ func TestAReadBackWhoseWaitTimesOutKeepsItsStagingUntilTheCopyFinishes(t *testin
 	const w, h = 32, 16
 	tg := newTarget(t, d, w, h)
 	red := color.RGBA{R: 0xff, A: 0xff}
-	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(red) })
+	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(colorOf(red)) })
 	if err := d.Finish(); err != nil {
 		t.Fatal(err)
 	}

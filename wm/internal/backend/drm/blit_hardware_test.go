@@ -64,12 +64,7 @@ func stackOn(t *testing.T, card string, open openStack) *gpuAllocator {
 	return a
 }
 
-var quadrantColors = [4]render.Color{
-	{R: 0xff, A: 0xff},
-	{G: 0xff, A: 0xff},
-	{B: 0xff, A: 0xff},
-	{R: 0xff, G: 0xff, A: 0xff},
-}
+var quadrantColors = [4]render.Color{0xffff0000, 0xff00ff00, 0xff0000ff, 0xffffff00}
 
 func quadrant(i int, size image.Point) image.Rectangle {
 	half := size.Div(2)
@@ -168,8 +163,8 @@ func blitThroughACopy(t *testing.T, open openStack, frames int) {
 		q := quadrant(i, size)
 		for _, at := range []image.Point{q.Min, q.Max.Sub(image.Pt(1, 1))} {
 			o := at.Y*size.X*4 + at.X*4
-			if got := [3]byte{pix[o+2], pix[o+1], pix[o]}; got != [3]byte{c.R, c.G, c.B} {
-				t.Errorf("quadrant %d shows %v at %v, want %v", i, got, at, [3]byte{c.R, c.G, c.B})
+			if got := [3]byte{pix[o+2], pix[o+1], pix[o]}; got != [3]byte{c.R(), c.G(), c.B()} {
+				t.Errorf("quadrant %d shows %v at %v, want %v", i, got, at, [3]byte{c.R(), c.G(), c.B()})
 			}
 		}
 	}
@@ -270,8 +265,8 @@ func blitBetweenStacks(t *testing.T, node string, openPrimary, openLocal openSta
 		q := quadrant(i, size)
 		for _, at := range []image.Point{q.Min, q.Max.Sub(image.Pt(1, 1))} {
 			o := at.Y*size.X*4 + at.X*4
-			if got := [3]byte{pix[o+2], pix[o+1], pix[o]}; got != [3]byte{c.R, c.G, c.B} {
-				t.Errorf("quadrant %d shows %v at %v, want %v", i, got, at, [3]byte{c.R, c.G, c.B})
+			if got := [3]byte{pix[o+2], pix[o+1], pix[o]}; got != [3]byte{c.R(), c.G(), c.B()} {
+				t.Errorf("quadrant %d shows %v at %v, want %v", i, got, at, [3]byte{c.R(), c.G(), c.B()})
 			}
 		}
 	}

@@ -3,7 +3,6 @@ package gpu
 import (
 	"errors"
 	"image"
-	"image/color"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -174,7 +173,7 @@ func benchCompositor(b *testing.B, windows, updates, retires int) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		p.Clear(color.RGBA{A: 255})
+		p.Clear(render.Color(0xff000000))
 		for j, tx := range textures {
 			dst := image.Rect(j*16, j*16, j*16+64, j*16+64)
 			p.DrawTexture(tx, FRect{W: 64, H: 64}, dst, TransformNormal, 1, Mask{})

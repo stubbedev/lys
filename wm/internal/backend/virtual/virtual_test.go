@@ -104,7 +104,7 @@ func paint(t *testing.T, o backend.Output, frames int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.FillRect(image.Rectangle{Max: mode.Size}, render.Color{G: byte(frames), A: 0xff}, render.Mask{})
+	p.FillRect(image.Rectangle{Max: mode.Size}, render.Straight{G: byte(frames), A: 0xff}.Premultiply(), render.Mask{})
 	if err := errors.Join(p.End(), o.Present(nil)); err != nil {
 		t.Fatal(err)
 	}

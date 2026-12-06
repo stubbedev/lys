@@ -33,7 +33,7 @@ func mappedToplevels(n int) func(*headless.Backend, *compositor.Compositor) bool
 }
 
 func notBackground(b *soft.Buffer, r image.Rectangle) int {
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	n := 0
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		for x := r.Min.X; x < r.Max.X; x++ {

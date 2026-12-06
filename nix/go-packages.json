@@ -13797,6 +13797,12 @@
       "time"
     ],
     "testExternal": [
+      "go/ast",
+      "go/parser",
+      "go/token",
+      "io/fs",
+      "path/filepath",
+      "strings",
       "testing"
     ]
   },
@@ -15046,9 +15052,13 @@
       "ui/internal/wlsession"
     ],
     "external": [
-      "errors"
+      "errors",
+      "fmt",
+      "image"
     ],
     "testExternal": [
+      "net",
+      "path/filepath",
       "testing"
     ]
   },
@@ -16228,7 +16238,6 @@
       "golang.org/x/image/draw",
       "golang.org/x/sys/unix",
       "image",
-      "image/color",
       "io",
       "io/fs",
       "iter",
@@ -16298,13 +16307,11 @@
       "bytes",
       "embed",
       "encoding/binary",
-      "encoding/hex",
       "encoding/json",
       "errors",
       "fmt",
       "go.yaml.in/yaml/v3",
       "image",
-      "image/color",
       "maps",
       "math",
       "os",
@@ -17774,6 +17781,7 @@
     "imports": [
       "lib/gpu",
       "lib/intconv",
+      "lib/render",
       "lib/third_party/gomath",
       "wm/internal/region",
       "wm/internal/shader"
@@ -17825,6 +17833,7 @@
   "wm/internal/render/soft": {
     "imports": [
       "lib/gpu",
+      "lib/render",
       "wm/internal/region",
       "wm/internal/render",
       "wm/internal/shader"
@@ -17866,7 +17875,6 @@
       "fmt",
       "golang.org/x/sys/unix",
       "image",
-      "image/color",
       "path/filepath",
       "slices"
     ],
@@ -18528,7 +18536,6 @@
       "errors",
       "fmt",
       "image",
-      "image/color",
       "maps",
       "math",
       "path/filepath",

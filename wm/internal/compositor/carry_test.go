@@ -16,8 +16,8 @@ func slidWall(x int, extra ...drawOp) []drawOp {
 	wall := image.Rect(x, 20, x+300, 180)
 	ops := []drawOp{
 		{fill: true, color: Background, dst: carryBounds, opaque: true},
-		{fill: true, color: render.Color{R: 0x30, G: 0x60, B: 0x90, A: 0xff}, dst: wall, opaque: true, mask: render.Mask{Keep: render.RoundRect{Rect: wall, Radius: 8}}},
-		{fill: true, color: render.Color{R: 0x40, A: 0x80}, dst: image.Rect(x+20, 40, x+120, 90)},
+		{fill: true, color: render.Color(0xff306090), dst: wall, opaque: true, mask: render.Mask{Keep: render.RoundRect{Rect: wall, Radius: 8}}},
+		{fill: true, color: render.Color(0x80400000), dst: image.Rect(x+20, 40, x+120, 90)},
 	}
 	return append(ops, extra...)
 }
@@ -79,8 +79,8 @@ func TestACarryLeavesOutWhatElseChanged(t *testing.T) {
 	}{
 		"an op that stayed over the slide": {slidWall(50, still), slidWall(60, still), nil, still.dst},
 		"an op that changed over the slide": {
-			slidWall(50, drawOp{fill: true, color: render.Color{G: 0xff, A: 0xff}, dst: image.Rect(300, 50, 320, 70)}),
-			slidWall(60, drawOp{fill: true, color: render.Color{B: 0xff, A: 0xff}, dst: image.Rect(310, 50, 330, 70)}),
+			slidWall(50, drawOp{fill: true, color: render.Color(0xff00ff00), dst: image.Rect(300, 50, 320, 70)}),
+			slidWall(60, drawOp{fill: true, color: render.Color(0xff0000ff), dst: image.Rect(310, 50, 330, 70)}),
 			nil, image.Rect(310, 50, 330, 70),
 		},
 		"a commit to a surface that slid": {slidWall(50, moved), slidWall(60, committed), map[*surface.Surface][]image.Rectangle{s: {image.Rect(100, 50, 140, 90)}}, image.Rect(160, 70, 200, 110)},
@@ -105,7 +105,7 @@ func TestNoCarryWithoutASlide(t *testing.T) {
 	}{
 		"an identical frame":           {slidWall(50), slidWall(50), true},
 		"a carry the output forbids":   {slidWall(50), slidWall(60), false},
-		"a wall that grew as it moved": {slidWall(50), append(slidWall(60)[:1:1], drawOp{fill: true, color: render.Color{A: 0xff}, dst: image.Rect(60, 20, 380, 180), opaque: true}), true},
+		"a wall that grew as it moved": {slidWall(50), append(slidWall(60)[:1:1], drawOp{fill: true, color: render.Color(0xff000000), dst: image.Rect(60, 20, 380, 180), opaque: true}), true},
 	} {
 		sc := newScene()
 		sc.prev.ops, sc.cur.ops = c.prev, c.cur

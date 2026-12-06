@@ -34,8 +34,8 @@ func startGroupScene(t *testing.T) groupScene {
 		cfg.Animations = table
 		cfg.Decor = compositor.PlainDecor()
 		cfg.Decor.BorderWidth = 4
-		cfg.Decor.ActiveBorder = render.SolidBorder(render.Color{R: 0xff, A: 0xff})
-		cfg.Decor.InactiveBorder = render.SolidBorder(render.Color{B: 0xff, A: 0xff})
+		cfg.Decor.ActiveBorder = render.SolidBorder(render.Straight{R: 0xff, A: 0xff})
+		cfg.Decor.InactiveBorder = render.SolidBorder(render.Straight{B: 0xff, A: 0xff})
 	}, tall)
 	s := groupScene{Harness: h}
 	for _, title := range groupTitles {

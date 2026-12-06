@@ -18,7 +18,7 @@ func newFocusLook() focusLook {
 	return focusLook{opacity: anim.NewTween(1.0, anim.Lerp), dim: anim.NewTween(0.0, anim.Lerp), shadow: anim.NewTween([4]uint8{}, anim.LerpColor)}
 }
 
-func colorWords(c render.Color) [4]uint8 {
+func colorWords(c render.Straight) [4]uint8 {
 	return [4]uint8{c.R, c.G, c.B, c.A}
 }
 
@@ -65,12 +65,12 @@ func (c *Compositor) shownOpacity(w *window) float32 {
 }
 
 func (c *Compositor) shownDim(w *window) render.Color {
-	return render.Color{A: uint8(float64(min(max(w.look.dim.At(c.frameTime), 0), 1)*0xff) + 0.5)}
+	return render.Straight{A: uint8(float64(min(max(w.look.dim.At(c.frameTime), 0), 1)*0xff) + 0.5)}.Premultiply()
 }
 
-func (c *Compositor) shownShadow(w *window) render.Color {
+func (c *Compositor) shownShadow(w *window) render.Straight {
 	v := w.look.shadow.At(c.frameTime)
-	return render.Color{R: v[0], G: v[1], B: v[2], A: v[3]}
+	return render.Straight{R: v[0], G: v[1], B: v[2], A: v[3]}
 }
 
 func (c *Compositor) borderTarget(w *window) render.Border {

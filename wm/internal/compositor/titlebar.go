@@ -40,11 +40,11 @@ const (
 )
 
 type TitlebarLights struct {
-	Close, Minimize, Maximize render.Color
+	Close, Minimize, Maximize render.Straight
 }
 
-func (l TitlebarLights) of(b TitlebarButton) render.Color {
-	return [...]render.Color{TitlebarMinimize: l.Minimize, TitlebarMaximize: l.Maximize, TitlebarClose: l.Close}[b]
+func (l TitlebarLights) of(b TitlebarButton) render.Straight {
+	return [...]render.Straight{TitlebarMinimize: l.Minimize, TitlebarMaximize: l.Maximize, TitlebarClose: l.Close}[b]
 }
 
 type Titlebars struct {
@@ -147,7 +147,7 @@ func (c *Compositor) drawBarLabel(pass *frame, o *output.Output, r image.Rectang
 	tex := c.label(o, key, labelSlot{})
 	if tex == nil {
 		if key.colors.Background.A != 0 {
-			pass.fillMasked(dst, key.colors.Background, mask)
+			pass.fillMasked(dst, key.colors.Background.Premultiply(), mask)
 		}
 		return
 	}

@@ -19,9 +19,9 @@ import (
 const debugFade = 8
 
 var (
-	damageTint = render.Color{R: 0xff, G: 0x20, B: 0x40, A: 0xff}.Premultiply()
-	opaqueTint = render.Color{G: 0xc0, B: 0x60, A: 0x50}.Premultiply()
-	planesTint = render.Color{R: 0x60, G: 0x30, B: 0xff, A: 0x40}.Premultiply()
+	damageTint = render.Straight{R: 0xff, G: 0x20, B: 0x40, A: 0xff}.Premultiply()
+	opaqueTint = render.Straight{G: 0xc0, B: 0x60, A: 0x50}.Premultiply()
+	planesTint = render.Straight{R: 0x60, G: 0x30, B: 0xff, A: 0x40}.Premultiply()
 )
 
 const damageAlpha = 0.45

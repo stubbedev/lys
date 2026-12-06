@@ -5,6 +5,8 @@ import (
 	"image"
 	"image/color"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/render"
 )
 
 //go:embed testdata/fragment_test.frag.spv
@@ -23,7 +25,7 @@ func TestAFragmentShaderDrawsATextureThroughItself(t *testing.T) {
 	}
 	defer dst.Close()
 	whole := []image.Rectangle{{Max: src.Size()}}
-	runPass(t, d, src, whole, func(p *Pass) { p.Clear(color.RGBA{0x40, 0, 0, 0xff}) })
+	runPass(t, d, src, whole, func(p *Pass) { p.Clear(render.Color(0xff400000)) })
 	tx, err := src.Texture()
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +38,7 @@ func TestAFragmentShaderDrawsATextureThroughItself(t *testing.T) {
 		t.Fatal(err)
 	}
 	runPass(t, d, dst, whole, func(p *Pass) {
-		p.Clear(color.RGBA{A: 0xff})
+		p.Clear(render.Color(0xff000000))
 		p.DrawFragmentShader(s, tx, image.Rectangle{Max: dst.Size()}, [4]float32{0.5})
 	})
 	img := readTarget(t, dst)

@@ -232,7 +232,7 @@ func TestAClientKeepingItsBufferAnswersAndIsNotStretched(t *testing.T) {
 	cl.Sync()
 	h.Eventually("the answer landed the change", landed)
 	h.stillShows("its buffer as it is", 70, 50, greenColor)
-	h.stillShows("nothing stretched over the rest of its frame", 150, 50, [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B})
+	h.stillShows("nothing stretched over the rest of its frame", 150, 50, [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()})
 	if s := h.holds(); s.Expired != 0 {
 		t.Errorf("holds %+v, want none expired", s)
 	}
@@ -390,7 +390,7 @@ func TestAWindowsLookLandsWithItsChange(t *testing.T) {
 		c.DispatchUntil("the answer", func() bool { return w.Logical == small.Size })
 		c.Sync()
 		h.Eventually("the fullscreen landed", landed)
-		want := blend(white, [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}, 0.5)
+		want := blend(white, [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}, 0.5)
 		if got := pixel(h.Rendered(0), 15, 15); !near(got, want) {
 			t.Errorf("a landed fullscreen window shows %v, want its half opacity, %v", got, want)
 		}
@@ -405,7 +405,7 @@ func TestAWorkspaceSwitchIsNotHeldBackByAFrozenClient(t *testing.T) {
 	cl.DispatchUntil("left halved", func() bool { return left.Logical.X == 80 })
 	cl.Sync()
 	h.Eventually("the layout landed", landed)
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	h.dispatch("workspace 2")
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
 		if c.Holding() {
@@ -483,7 +483,7 @@ func testAnimationsStartFromTheLandingAndRetargetFromWhatIsShown(t *testing.T, s
 		h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error { return comp.Reconfigure(cfg) })
 	}
 	gray := [3]byte{0x60, 0x60, 0x60}
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	c, w := open(t, h, "moved", testclient.Fill(gray[0], gray[1], gray[2]))
 	h.Eventually("the window over the output", showing(5, 5, gray))
 

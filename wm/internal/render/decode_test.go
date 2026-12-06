@@ -16,7 +16,7 @@ func TestDecodeRowDecodesEveryPixelAsDecode(t *testing.T) {
 		f.DecodeRow(got)
 		for i := 0; i < len(row); i += 4 {
 			c := f.Decode(row[i : i+4])
-			if want := []byte{c.B, c.G, c.R, c.A}; !bytes.Equal(got[i:i+4], want) {
+			if want := []byte{c.B(), c.G(), c.R(), c.A()}; !bytes.Equal(got[i:i+4], want) {
 				t.Fatalf("format %d pixel %d: DecodeRow %v, Decode %v", f, i/4, got[i:i+4], want)
 			}
 		}

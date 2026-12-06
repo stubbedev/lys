@@ -200,7 +200,7 @@ func packPoint(p image.Point) uint64 {
 func (op *drawOp) contentHash() uint64 {
 	w := op.mapped()
 	h := mixHash(packPoint(w.Min), packPoint(w.Max))
-	h = mixHash(h, uint64(op.color.R)|uint64(op.color.G)<<8|uint64(op.color.B)<<16|uint64(op.color.A)<<24|uint64(math.Float32bits(op.alpha))<<32)
+	h = mixHash(h, uint64(op.color.R())|uint64(op.color.G())<<8|uint64(op.color.B())<<16|uint64(op.color.A())<<24|uint64(math.Float32bits(op.alpha))<<32)
 	return mixHash(h, op.version)
 }
 
@@ -259,7 +259,7 @@ type frame struct {
 }
 
 func (f *frame) FillRect(r image.Rectangle, c render.Color) {
-	f.ops = append(f.ops, drawOp{fill: true, color: c, dst: r, opaque: c.A == 0xff})
+	f.ops = append(f.ops, drawOp{fill: true, color: c, dst: r, opaque: c.A() == 0xff})
 }
 
 func (f *frame) DrawTexture(t render.Texture, src render.FRect, dst image.Rectangle, transform render.Transform, alpha float32) {
@@ -271,7 +271,7 @@ func (f *frame) drawMasked(t render.Texture, src render.FRect, dst image.Rectang
 }
 
 func (f *frame) fillMasked(r image.Rectangle, c render.Color, m render.Mask) {
-	f.ops = append(f.ops, drawOp{fill: true, color: c, dst: r, opaque: c.A == 0xff, mask: m})
+	f.ops = append(f.ops, drawOp{fill: true, color: c, dst: r, opaque: c.A() == 0xff, mask: m})
 }
 
 func (f *frame) fillGradient(r image.Rectangle, g render.Gradient, m render.Mask) {
@@ -283,7 +283,7 @@ func (f *frame) fillGoo(r image.Rectangle, c render.Color, g render.Goo) {
 }
 
 func (f *frame) fillSurface(s *surface.Surface, dst image.Rectangle, c render.Color, m render.Mask) {
-	f.ops = append(f.ops, drawOp{fill: true, color: c, dst: dst, surface: s, size: s.Size(), opaque: c.A == 0xff, mask: m})
+	f.ops = append(f.ops, drawOp{fill: true, color: c, dst: dst, surface: s, size: s.Size(), opaque: c.A() == 0xff, mask: m})
 }
 
 func (f *frame) drawSurface(s *surface.Surface, space *colorspace.Description, t render.Texture, src render.FRect, dst image.Rectangle, transform render.Transform, alpha float32, opaque bool, m render.Mask) {
@@ -497,7 +497,7 @@ func replayOp(p render.Pass, op *drawOp, origin image.Point) {
 		p.FillGradient(op.dst.Sub(origin), mapGradient(op.gradient, func(v [2]float32) [2]float32 {
 			return [2]float32{v[0] - float32(origin.X), v[1] - float32(origin.Y)}
 		}), m)
-	case op.fill && op.color == (render.Color{}):
+	case op.fill && op.color == 0:
 	case op.fill:
 		p.FillRect(op.dst.Sub(origin), op.color, m)
 	case op.glass != (unique.Handle[render.Glass]{}):

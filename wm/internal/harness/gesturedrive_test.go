@@ -230,7 +230,7 @@ func TestASwipeRubberBandsAtTheEnds(t *testing.T) {
 		for range 20 {
 			r.swipe(20, 0)
 		}
-		bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+		bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 		r.h.Eventually("some of the way against the resistance", both(showing(5, 30, bg), showing(100, 30, redColor)))
 		r.h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 			if got := pixel(snapshot(b.Outputs()[0]), 40, 30); got != redColor {

@@ -23,7 +23,7 @@ func TestUpdateStoresEachFormatDecoded(t *testing.T) {
 		for y := range size.Y {
 			for x := range size.X {
 				c := f.Decode(data[y*stride+x*4:])
-				want = append(want, c.B, c.G, c.R, c.A)
+				want = append(want, c.B(), c.G(), c.R(), c.A())
 			}
 		}
 		if got := tex.(*texture).pix; !bytes.Equal(got, want) {

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/color"
 	"maps"
 	"os"
 	"path/filepath"
@@ -78,7 +77,7 @@ func TestExampleConfig(t *testing.T) {
 	if mx := in.Devices["Logitech MX Master 3"]; len(in.Devices) != 1 || *mx.AccelProfile != session.AccelAdaptive || !*mx.NaturalScroll {
 		t.Errorf("devices %+v", in.Devices)
 	}
-	if cfg.Decor.BorderWidth != 2 || cfg.Decor.ActiveBorder != render.SolidBorder(render.Color{R: 0xff, G: 0x88, A: 0xff}) || cfg.Decor.Tab.Height != 18 || cfg.Decor.Tab.Urgent.Text != (render.Color{A: 0xff}) {
+	if cfg.Decor.BorderWidth != 2 || cfg.Decor.ActiveBorder != render.SolidBorder(render.Straight{R: 0xff, G: 0x88, A: 0xff}) || cfg.Decor.Tab.Height != 18 || cfg.Decor.Tab.Urgent.Text != (render.Straight{A: 0xff}) {
 		t.Errorf("decor %+v", cfg.Decor)
 	}
 	if cfg.Decor.Opacity != (compositor.Opacity{Active: 1, Inactive: 0.9, Fullscreen: 1}) {
@@ -93,10 +92,10 @@ func TestExampleConfig(t *testing.T) {
 	if c, err := Parse("t.yaml", []byte("rules:\n  - {title: ^Open, dim_around: true}\n")); err != nil || !wm.Decide(c.Rules, wm.Subject{AppID: "", Title: "Open File"}).DimAround {
 		t.Errorf("a rule's dim_around: %+v, %v", c.Rules, err)
 	}
-	if s := cfg.Decor.Shadow; !s.Enabled || s.Range != 12 || s.Power != compositor.DefaultDecor(compositor.DefaultAccent).Shadow.Power || s.Offset != image.Pt(2, 4) || s.Scale != 1 || s.Active != (render.Color{A: 0x80}) || s.Inactive != s.Active {
+	if s := cfg.Decor.Shadow; !s.Enabled || s.Range != 12 || s.Power != compositor.DefaultDecor(compositor.DefaultAccent).Shadow.Power || s.Offset != image.Pt(2, 4) || s.Scale != 1 || s.Active != (render.Straight{A: 0x80}) || s.Inactive != s.Active {
 		t.Errorf("decoration.shadow parsed to %+v", s)
 	}
-	if c, err := Parse("t.yaml", []byte("borders:\n  active: {colors: [mauve, \"#00ff0080\"], angle: 45}\n")); err != nil || !slices.Equal(c.Decor.ActiveBorder.Colors(), []render.Color{{R: 0xcb, G: 0xa6, B: 0xf7, A: 0xff}, {G: 0xff, A: 0x80}}) {
+	if c, err := Parse("t.yaml", []byte("borders:\n  active: {colors: [mauve, \"#00ff0080\"], angle: 45}\n")); err != nil || !slices.Equal(c.Decor.ActiveBorder.Colors(), []render.Straight{{R: 0xcb, G: 0xa6, B: 0xf7, A: 0xff}, {G: 0xff, A: 0x80}}) {
 		t.Errorf("a gradient border: %+v, %v", c.Decor.ActiveBorder, err)
 	}
 	if c, err := Parse("t.yaml", []byte("decoration:\n  blur:\n    xray: true\n")); err != nil || !c.Decor.Blur.XRay {
@@ -347,7 +346,7 @@ func TestErrorsNameFileLineAndKey(t *testing.T) {
 		"gaps:\n  inner: -2\n":                                                  "t.yaml:2: gaps.inner: -2 is not zero or more",
 		"gaps:\n  outer: [1, 2]\n":                                              "t.yaml:2: gaps.outer: [1 2] is not zero or more, or a list of four",
 		"gaps:\n  outer: [1, 2, -3, 4]\n":                                       "t.yaml:2: gaps.outer: [1 2 -3 4] is not zero or more",
-		"palette:\n  accent: orange\n":                                          `t.yaml:2: palette.accent: "orange" is not #rrggbb[aa]`,
+		"palette:\n  accent: orange\n":                                          `t.yaml:2: palette.accent: "orange" is not #rgb[a] or #rrggbb[aa]`,
 		"input:\n  touchpad:\n    click_method: tap\n":                          `t.yaml:3: input.touchpad.click_method: "tap" is not one of button_areas, clickfinger, none`,
 		"input:\n  pointer:\n    accel_speed: 2\n":                              "t.yaml:3: input.pointer.accel_speed: 2 is not from -1 to 1",
 		"input:\n  pointer:\n    scroll_factor: 0\n":                            "t.yaml:3: input.pointer.scroll_factor: 0 is not above 0 to 100",
@@ -521,7 +520,7 @@ rules:
 		t.Fatal(err)
 	}
 	want := wm.Look{
-		Tint:            color.RGBA{R: 0x80, A: 0x80},
+		Tint:            render.Color(0x80800000),
 		SaturationShift: 0.5, BrightnessShift: -0.25, ContrastShift: 0.25, Grain: 0.1,
 		Refraction: wm.Refraction{Bezel: 12, Amount: 6},
 		Specular:   wm.Specular{Strength: 0.5, Width: 2},
@@ -529,7 +528,7 @@ rules:
 	if c.Decor.Blur.Look != want {
 		t.Errorf("look %+v, want %+v", c.Decor.Blur.Look, want)
 	}
-	if m := c.Decor.Blur.Mica; m != (compositor.Mica{Enabled: true, Size: 20, Passes: 3, Tint: color.RGBA{G: 0x40, A: 0x40}}) {
+	if m := c.Decor.Blur.Mica; m != (compositor.Mica{Enabled: true, Size: 20, Passes: 3, Tint: render.Color(0x40004000)}) {
 		t.Errorf("mica %+v", m)
 	}
 	d := wm.Decide(c.Rules, wm.Subject{AppID: "foot", Title: ""})
@@ -959,7 +958,7 @@ func TestTiledWindowsBlurLiveOnlyWhenTheConfigAsks(t *testing.T) {
 }
 
 func TestTheDesktopAccentColoursTheFocusUnlessTheConfigNamesAColour(t *testing.T) {
-	desktop := render.Color{R: 0x12, G: 0x34, B: 0x56, A: 0xff}
+	desktop := render.Straight{R: 0x12, G: 0x34, B: 0x56, A: 0xff}
 	parse := func(t *testing.T, text string) Config {
 		t.Helper()
 		cfg, err := ParseLayers(desktop, Layer{Source: SourceConfig, File: "t.yaml", Data: []byte(text)})
@@ -986,7 +985,7 @@ func TestTheDesktopAccentColoursTheFocusUnlessTheConfigNamesAColour(t *testing.T
 		t.Errorf("the default active tab is %+v, want the desktop accent", got)
 	}
 
-	gradient, err := render.GradientBorder([]render.Color{desktop, mocha["blue"]}, 45)
+	gradient, err := render.GradientBorder([]render.Straight{desktop, mocha["blue"]}, 45)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -994,7 +993,7 @@ func TestTheDesktopAccentColoursTheFocusUnlessTheConfigNamesAColour(t *testing.T
 		t.Errorf("a gradient naming accent is %+v, want it from the desktop accent", got)
 	}
 
-	explicit := render.Color{R: 0xff, G: 0x88, A: 0xff}
+	explicit := render.Straight{R: 0xff, G: 0x88, A: 0xff}
 	for name, text := range map[string]string{
 		"an explicit border":  "borders:\n  active: \"#ff8800\"\n",
 		"an explicit palette": "palette:\n  accent: \"#ff8800\"\n",
@@ -1223,7 +1222,7 @@ func TestBehaviourRules(t *testing.T) {
 		t.Errorf("mpv windowed matched is_fullscreen: %+v", d.Props)
 	}
 	d = wm.Decide(c.Rules, wm.Subject{AppID: "foot", State: wm.WindowState{Captured: true}})
-	if d.ActiveBorder == nil || d.ActiveBorder.Colors()[0] != (render.Color{R: 0xf3, G: 0x8b, B: 0xa8, A: 0xff}) || d.BorderWidth == nil || *d.BorderWidth != 3 || d.Rounding == nil || *d.Rounding != 0 || d.Shadow == nil || *d.Shadow || d.DimInactive == nil {
+	if d.ActiveBorder == nil || d.ActiveBorder.Colors()[0] != (render.Straight{R: 0xf3, G: 0x8b, B: 0xa8, A: 0xff}) || d.BorderWidth == nil || *d.BorderWidth != 3 || d.Rounding == nil || *d.Rounding != 0 || d.Shadow == nil || *d.Shadow || d.DimInactive == nil {
 		t.Errorf("captured foot: %+v", d.Props)
 	}
 	d = wm.Decide(c.Rules, wm.Subject{AppID: "gimp"})
@@ -1736,10 +1735,10 @@ func TestOneColorOfATabOrTitleBarStateKeepsTheOtherAtItsDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	def := compositor.DefaultDecor(compositor.DefaultAccent)
-	if got := cfg.Decor.Tab.Urgent; got.Background != (render.Color{R: 0x11, G: 0x22, B: 0x33, A: 0xff}) || got.Text != def.Tab.Urgent.Text {
+	if got := cfg.Decor.Tab.Urgent; got.Background != (render.Straight{R: 0x11, G: 0x22, B: 0x33, A: 0xff}) || got.Text != def.Tab.Urgent.Text {
 		t.Errorf("tabs.urgent = %+v, want the set background and the default text %+v", got, def.Tab.Urgent.Text)
 	}
-	if got := cfg.Decor.Titlebar.Active; got.Text != (render.Color{R: 0x44, G: 0x55, B: 0x66, A: 0xff}) || got.Background != def.Titlebar.Active.Background {
+	if got := cfg.Decor.Titlebar.Active; got.Text != (render.Straight{R: 0x44, G: 0x55, B: 0x66, A: 0xff}) || got.Background != def.Titlebar.Active.Background {
 		t.Errorf("titlebars.active = %+v, want the set text and the default background %+v", got, def.Titlebar.Active.Background)
 	}
 	if _, err := Parse("t.yaml", []byte("tabs:\n  urgent:\n    background: nope\n")); err == nil || !strings.Contains(err.Error(), "tabs.urgent.background") {
@@ -1774,6 +1773,28 @@ func TestRememberAndAboveLayersParseIntoTheRule(t *testing.T) {
 	for _, key := range []string{"remember", "above_layers"} {
 		if _, err := Parse("t.yaml", []byte("rules:\n  - {app_id: ^viewer$, "+key+": sometimes}\n")); err == nil {
 			t.Errorf("%s: sometimes parsed", key)
+		}
+	}
+}
+
+func TestAColourTakesEveryCSSHexForm(t *testing.T) {
+	for text, want := range map[string]render.Straight{
+		`"#abc"`:      {R: 0xaa, G: 0xbb, B: 0xcc, A: 0xff},
+		`"#abc8"`:     {R: 0xaa, G: 0xbb, B: 0xcc, A: 0x88},
+		`"#aabbcc"`:   {R: 0xaa, G: 0xbb, B: 0xcc, A: 0xff},
+		`"#aabbcc80"`: {R: 0xaa, G: 0xbb, B: 0xcc, A: 0x80},
+	} {
+		cfg, err := Parse("t.yaml", []byte("palette:\n  x: "+text+"\ntabs:\n  urgent:\n    background: x\n    text: "+text+"\n"))
+		if err != nil {
+			t.Fatalf("%s: %v", text, err)
+		}
+		if got := cfg.Decor.Tab.Urgent; got.Background != want || got.Text != want {
+			t.Errorf("%s gives %+v, want %+v in straight alpha", text, got, want)
+		}
+	}
+	for _, text := range []string{`"#ab"`, `"#abcde"`, `"abc"`, `"#abg"`} {
+		if _, err := Parse("t.yaml", []byte("tabs:\n  urgent:\n    text: "+text+"\n")); err == nil || !strings.Contains(err.Error(), "tabs.urgent.text") {
+			t.Errorf("%s: %v, want refused", text, err)
 		}
 	}
 }

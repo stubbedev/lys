@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
 
@@ -125,10 +126,10 @@ func TestPassDrawsThroughAColorTransformLikeApply(t *testing.T) {
 	stops := newTexture(t, d, fourcc.ARGB8888, 2, 1, [][4]byte{{in.B, in.G, in.R, in.A}, {in.B, in.G, in.R, in.A}})
 	see := color.RGBA{0, 0, 0, 255}
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-		p.Clear(see)
+		p.Clear(colorOf(see))
 		p.SetColor(&sdrToPQ)
 		p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 2, 2), TransformNormal, 1, Mask{})
-		p.FillRect(image.Rect(2, 0, 4, 2), in, Mask{})
+		p.FillRect(image.Rect(2, 0, 4, 2), colorOf(in), Mask{})
 		p.FillGradient(image.Rect(4, 0, 6, 2), Gradient{Stops: stops, From: [2]float32{4, 0}, To: [2]float32{6, 0}, Alpha: 1}, Mask{})
 		p.SetColor(nil)
 		p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(6, 0, 8, 2), TransformNormal, 1, Mask{})
@@ -168,13 +169,13 @@ func TestAFloatTargetKeepsLightAboveOne(t *testing.T) {
 	four := ColorTransform{Matrix: [9]float32{4, 0, 0, 0, 4, 0, 0, 0, 4}, Scale: 1}
 	quarter := ColorTransform{Matrix: [9]float32{0.25, 0, 0, 0, 0.25, 0, 0, 0, 0.25}, Scale: 1}
 	runPass(t, d, work, []image.Rectangle{{Max: work.Size()}}, func(p *Pass) {
-		p.Clear(color.RGBA{0, 0, 0, 255})
+		p.Clear(render.Color(0xff000000))
 		p.SetColor(&four)
 		p.DrawTexture(src, FRect{W: 1, H: 1}, image.Rect(0, 0, 2, 2), TransformNormal, 1, Mask{})
 		p.DrawTexture(src, FRect{W: 1, H: 1}, image.Rect(2, 0, 4, 2), TransformNormal, 0.5, Mask{})
 	})
 	runPass(t, d, out, []image.Rectangle{{Max: out.Size()}}, func(p *Pass) {
-		p.Clear(color.RGBA{0, 0, 0, 255})
+		p.Clear(render.Color(0xff000000))
 		p.SetColor(&quarter)
 		p.DrawTexture(tx, FRect{W: 4, H: 2}, image.Rect(0, 0, 4, 2), TransformNormal, 1, Mask{})
 	})
@@ -200,7 +201,7 @@ func TestColorSlotsSurviveManyTransforms(t *testing.T) {
 		tr := ColorTransform{Matrix: [9]float32{k, 0, 0, 0, k, 0, 0, 0, k}, Scale: 1}
 		tr.Knee = float32(i)
 		runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-			p.Clear(color.RGBA{A: 255})
+			p.Clear(render.Color(0xff000000))
 			p.SetColor(&tr)
 			p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), TransformNormal, 1, Mask{})
 		})

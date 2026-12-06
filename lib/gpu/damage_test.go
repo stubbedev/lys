@@ -2,7 +2,6 @@ package gpu
 
 import (
 	"image"
-	"image/color"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -119,7 +118,7 @@ func TestARenderPassCoversTheDamageAlone(t *testing.T) {
 		t.Errorf("a frame's render area is %+v", a)
 	}
 	damage := []image.Rectangle{image.Rect(3, 4, 7, 8), image.Rect(20, 30, 21, 31)}
-	runPass(t, d, tg, damage, func(p *Pass) { p.Clear(color.RGBA{A: 0xff}) })
+	runPass(t, d, tg, damage, func(p *Pass) { p.Clear(render.Color(0xff000000)) })
 	if a := d.args.passBegin.RenderArea; a.Offset.X != 3 || a.Offset.Y != 4 || a.Extent.Width != 18 || a.Extent.Height != 27 {
 		t.Errorf("a pass's render area is %+v", a)
 	}
@@ -129,7 +128,7 @@ func TestATextureOutsideTheDamageGetsNoBarrier(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 64, 64)
 	src := newTarget(t, d, 8, 8)
-	runPass(t, d, src, []image.Rectangle{{Max: src.Size()}}, func(p *Pass) { p.Clear(color.RGBA{A: 0xff}) })
+	runPass(t, d, src, []image.Rectangle{{Max: src.Size()}}, func(p *Pass) { p.Clear(render.Color(0xff000000)) })
 	tex, err := src.Texture()
 	if err != nil {
 		t.Fatal(err)

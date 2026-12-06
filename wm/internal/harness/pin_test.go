@@ -55,7 +55,7 @@ func runPinnedSwitch(t *testing.T, withPip bool) pinRun {
 	h.dispatch("workspace 2")
 	h.AdvanceTo(switched + 500*time.Millisecond)
 	h.Eventually("the switch halfway", func(b *headless.Backend, comp *compositor.Compositor) bool {
-		return showing(10, 10, [3]byte{0xff, 0, 0})(b, comp) && showing(120, 10, [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B})(b, comp)
+		return showing(10, 10, [3]byte{0xff, 0, 0})(b, comp) && showing(120, 10, [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()})(b, comp)
 	})
 	h.Do(func(b *headless.Backend, comp *compositor.Compositor) error {
 		run.mid, _ = comp.FrameCost(comp.Outputs()[0])

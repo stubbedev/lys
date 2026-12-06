@@ -5,11 +5,9 @@ package config
 import (
 	_ "embed"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"image"
-	"image/color"
 	"maps"
 	"math"
 	"os"
@@ -775,7 +773,7 @@ type Config struct {
 
 const accentName = "accent"
 
-var mocha = map[string]render.Color{
+var mocha = map[string]render.Straight{
 	"rosewater": rgb(0xf5e0dc), "flamingo": rgb(0xf2cdcd), "pink": rgb(0xf5c2e7), "mauve": rgb(0xcba6f7),
 	"red": rgb(0xf38ba8), "maroon": rgb(0xeba0ac), "peach": rgb(0xfab387), "yellow": rgb(0xf9e2af),
 	"green": rgb(0xa6e3a1), "teal": rgb(0x94e2d5), "sky": rgb(0x89dceb), "sapphire": rgb(0x74c7ec),
@@ -785,15 +783,15 @@ var mocha = map[string]render.Color{
 	"mantle": rgb(0x181825), "crust": rgb(0x11111b),
 }
 
-func rgb(v uint32) render.Color {
+func rgb(v uint32) render.Straight {
 	var b [4]byte
 	binary.BigEndian.PutUint32(b[:], v)
-	return render.Color{R: b[1], G: b[2], B: b[3], A: 0xff}
+	return render.Straight{R: b[1], G: b[2], B: b[3], A: 0xff}
 }
 
 type parser struct {
 	layered
-	palette  map[string]render.Color
+	palette  map[string]render.Straight
 	errs     []error
 	warnings []error
 }
@@ -859,35 +857,18 @@ func (p *parser) iconTheme(a At[string]) string {
 	return a.V
 }
 
-func parseHex(s string) (render.Color, bool) {
-	digits, ok := strings.CutPrefix(s, "#")
-	if !ok {
-		return render.Color{}, false
-	}
-	b, err := hex.DecodeString(digits)
-	switch {
-	case err != nil:
-		return render.Color{}, false
-	case len(b) == 3:
-		return render.Color{R: b[0], G: b[1], B: b[2], A: 0xff}, true
-	case len(b) == 4:
-		return render.Color{R: b[0], G: b[1], B: b[2], A: b[3]}, true
-	}
-	return render.Color{}, false
-}
-
-func (p *parser) color(a At[string], key string, fallback render.Color) render.Color {
+func (p *parser) color(a At[string], key string, fallback render.Straight) render.Straight {
 	if c, ok := p.palette[a.V]; ok {
 		return c
 	}
-	if c, ok := parseHex(a.V); ok {
+	if c, ok := gtext.ParseStraightHex(a.V); ok {
 		return c
 	}
-	p.fail(a.Line, key, "%q is neither a palette colour nor #rrggbb[aa]", a.V)
+	p.fail(a.Line, key, "%q is neither a palette colour nor #rgb[a] or #rrggbb[aa]", a.V)
 	return fallback
 }
 
-func (p *parser) optColor(a *At[string], key string, fallback render.Color) render.Color {
+func (p *parser) optColor(a *At[string], key string, fallback render.Straight) render.Straight {
 	if a == nil {
 		return fallback
 	}
@@ -1098,13 +1079,13 @@ func (p *parser) border(a *At[rawBorder], key string, fallback render.Border) re
 	if a == nil {
 		return fallback
 	}
-	colors := make([]render.Color, 0, len(a.V.Colors))
+	colors := make([]render.Straight, 0, len(a.V.Colors))
 	for i, c := range a.V.Colors {
 		k := key
 		if len(a.V.Colors) > 1 {
 			k = fmt.Sprintf("%s.colors[%d]", key, i)
 		}
-		colors = append(colors, p.color(c, k, render.Color{}))
+		colors = append(colors, p.color(c, k, render.Straight{}))
 	}
 	if len(colors) == 1 {
 		return render.SolidBorder(colors[0])
@@ -1138,11 +1119,11 @@ const (
 	defaultSpecularWidth = 1
 )
 
-func (p *parser) tint(a *At[string], key string) color.RGBA {
+func (p *parser) tint(a *At[string], key string) render.Color {
 	if a == nil {
-		return color.RGBA{}
+		return 0
 	}
-	return color.RGBA(p.color(*a, key, render.Color{}).Premultiply())
+	return p.color(*a, key, render.Straight{}).Premultiply()
 }
 
 func (p *parser) look(r rawLook, key string) wm.LookOverride {
@@ -1957,13 +1938,13 @@ func Parse(file string, data []byte) (Config, error) {
 	return ParseLayers(compositor.DefaultAccent, Layer{Source: SourceConfig, File: file, Data: data})
 }
 
-func ParseLayers(accent render.Color, layers ...Layer) (Config, error) {
+func ParseLayers(accent render.Straight, layers ...Layer) (Config, error) {
 	doc, l, err := merged(layers)
 	if err != nil {
 		return Config{}, err
 	}
 	file := l.files[0]
-	p := &parser{layered: l, palette: map[string]render.Color{}}
+	p := &parser{layered: l, palette: map[string]render.Straight{}}
 	p.unknownKeys(doc, reflect.TypeFor[rawConfig](), "")
 	var raw rawConfig
 	if doc.Kind != 0 {
@@ -1975,9 +1956,9 @@ func ParseLayers(accent render.Color, layers ...Layer) (Config, error) {
 	p.palette[accentName] = accent
 	for _, name := range slices.Sorted(maps.Keys(raw.Palette)) {
 		a := raw.Palette[name]
-		c, ok := parseHex(a.V)
+		c, ok := gtext.ParseStraightHex(a.V)
 		if !ok {
-			p.fail(a.Line, "palette."+name, "%q is not #rrggbb[aa]", a.V)
+			p.fail(a.Line, "palette."+name, "%q is not #rgb[a] or #rrggbb[aa]", a.V)
 		}
 		p.palette[name] = c
 	}

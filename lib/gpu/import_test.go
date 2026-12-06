@@ -53,8 +53,8 @@ func TestImportTargetDrawsIntoAUdmabuf(t *testing.T) {
 	defer tg.Close()
 	damage := image.Rect(2, 2, 6, 5)
 	runPass(t, d, tg, []image.Rectangle{damage}, func(p *Pass) {
-		p.Clear(color.RGBA{0, 0, 255, 255})
-		p.FillRect(image.Rect(4, 0, 16, 8), color.RGBA{0, 255, 0, 255}, Mask{})
+		p.Clear(render.Color(0xff0000ff))
+		p.FillRect(image.Rect(4, 0, 16, 8), render.Color(0xff00ff00), Mask{})
 	})
 	at := func(x, y int) [4]byte {
 		if err := d.Finish(); err != nil {
@@ -77,7 +77,7 @@ func TestImportTargetDrawsIntoAUdmabuf(t *testing.T) {
 		}
 	}
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-		p.FillRect(image.Rect(0, 0, 1, 1), color.RGBA{0, 0, 0, 255}, Mask{})
+		p.FillRect(image.Rect(0, 0, 1, 1), render.Color(0xff000000), Mask{})
 	})
 	if got := at(3, 3); got != [4]byte{255, 0, 0, 255} {
 		t.Errorf("a second pass lost the first's pixels: %v", got)
@@ -93,7 +93,7 @@ func TestImportTargetDrawsIntoAUdmabuf(t *testing.T) {
 	if err := d.Render(render.NewRecorder(w, h, 1, 1).Recording(), rgba); err == nil {
 		t.Error("a render.List rendered into an XBGR8888 target")
 	}
-	runPass(t, d, rgba, []image.Rectangle{image.Rect(0, 0, 1, 1)}, func(p *Pass) { p.Clear(color.RGBA{255, 0, 0, 255}) })
+	runPass(t, d, rgba, []image.Rectangle{image.Rect(0, 0, 1, 1)}, func(p *Pass) { p.Clear(render.Color(0xffff0000)) })
 	if got := at(0, 0); got != [4]byte{255, 0, 0, 255} {
 		t.Errorf("red cleared into XBGR8888 is %v in memory", got)
 	}
@@ -167,14 +167,14 @@ func TestImportRoundTripsAnExportedTarget(t *testing.T) {
 			t.Fatal(err)
 		}
 		runPass(t, d, src, []image.Rectangle{{Max: src.Size()}}, func(p *Pass) {
-			p.Clear(color.RGBA{255, 0, 0, 255})
-			p.FillRect(image.Rect(0, 4, 8, 8), color.RGBA{0, 0, 255, 255}, Mask{})
+			p.Clear(render.Color(0xffff0000))
+			p.FillRect(image.Rect(0, 4, 8, 8), render.Color(0xff0000ff), Mask{})
 		})
 		into, err := d.ImportTarget(src.Dmabuf())
 		if err != nil {
 			t.Fatal(err)
 		}
-		runPass(t, d, into, []image.Rectangle{image.Rect(0, 0, 2, 2)}, func(p *Pass) { p.Clear(color.RGBA{0, 255, 0, 255}) })
+		runPass(t, d, into, []image.Rectangle{image.Rect(0, 0, 2, 2)}, func(p *Pass) { p.Clear(render.Color(0xff00ff00)) })
 		tx, err := d.ImportTexture(src.Dmabuf())
 		if err != nil {
 			t.Fatal(err)

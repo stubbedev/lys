@@ -95,7 +95,6 @@ func TestMisuseFailsPrecisely(t *testing.T) {
 		t.Fatalf("a foreign texture: %v", err)
 	}
 	for name, draw := range map[string]func(render.Pass){
-		"not premultiplied": func(p render.Pass) { p.FillRect(image.Rect(0, 0, 1, 1), render.Color{R: 0xff, A: 0x10}, render.Mask{}) },
 		"source outside texture": func(p render.Pass) {
 			p.DrawTexture(rendertest.Load(t, r).ARGB, render.FRect{W: 8, H: 5}, image.Rect(0, 0, 8, 5), render.Normal, 1, render.Mask{})
 		},
@@ -164,7 +163,7 @@ func TestASteadyPassDoesNotAllocate(t *testing.T) {
 			failed = err
 			return
 		}
-		p.FillRect(image.Rect(0, 0, 32, 32), render.Color{A: 0xff}, render.Mask{})
+		p.FillRect(image.Rect(0, 0, 32, 32), render.Color(0xff000000), render.Mask{})
 		p.DrawTexture(tex.ARGB, whole, image.Rectangle{Max: rendertest.TexSize}, render.Normal, 1, render.Mask{})
 		p.DrawTexture(tex.XRGB, whole, image.Rectangle{Max: rendertest.TexSize}.Add(image.Pt(8, 8)), render.Normal, 1, render.Mask{})
 		if err := p.End(); err != nil && failed == nil {
@@ -394,7 +393,7 @@ func TestAFrameThatSkippedADrawDrawsItOnceItsPipelineIsBuilt(t *testing.T) {
 	if err := r.BuildOffThread(); err != nil {
 		t.Fatal(err)
 	}
-	red := render.Color{R: 0xff, A: 0xff}
+	red := render.Color(0xffff0000)
 	check := func(when string) {
 		t.Helper()
 		tt := target(t, r, image.Pt(2, 2))
@@ -403,7 +402,7 @@ func TestAFrameThatSkippedADrawDrawsItOnceItsPipelineIsBuilt(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			p.Clear(render.Color{})
+			p.Clear(render.Color(0))
 			p.FillRect(image.Rect(0, 0, 2, 2), red, render.Mask{})
 			return p.End()
 		}); n != 0 {
@@ -413,7 +412,7 @@ func TestAFrameThatSkippedADrawDrawsItOnceItsPipelineIsBuilt(t *testing.T) {
 		if err := tt.Read(pix, 2*4); err != nil {
 			t.Fatal(err)
 		}
-		if got := (render.Color{R: pix[2], G: pix[1], B: pix[0], A: pix[3]}); got != red {
+		if got := render.ARGB8888.Decode(pix); got != red {
 			t.Errorf("%s: the completed frame drew %v, want %v", when, got, red)
 		}
 	}

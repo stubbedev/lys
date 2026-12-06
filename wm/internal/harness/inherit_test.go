@@ -90,7 +90,7 @@ func TestAnInheritedFrameGivesWayWhenNoClientDraws(t *testing.T) {
 		first = pixel(b.Outputs()[0].Takeover(), 1, 1)
 		return nil
 	})
-	if bg := compositor.Background; first != [3]byte{bg.R, bg.G, bg.B} {
+	if bg := compositor.Background; first != [3]byte{bg.R(), bg.G(), bg.B()} {
 		t.Fatalf("the frame drawn after the timeout shows %v, not the background", first)
 	}
 	if got := r.take(); len(got) != 1 || !strings.Contains(got[0].Error(), "no client drew on HEADLESS-1 within "+timeout.String()) {

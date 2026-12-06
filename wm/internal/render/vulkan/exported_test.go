@@ -69,7 +69,7 @@ func (s *sharedTarget) shown() render.Color {
 	}
 	whole := image.Rectangle{Max: sharedSize}
 	rendertest.Paint(s.t, s.r, seen, render.Region{whole}, func(p render.Pass) {
-		p.Clear(render.Color{})
+		p.Clear(render.Color(0))
 		p.DrawTexture(tex, render.FRect{W: float64(sharedSize.X), H: float64(sharedSize.Y)}, whole, render.Normal, 1, render.Mask{})
 	})
 	pix := make([]byte, sharedSize.X*sharedSize.Y*4)
@@ -110,7 +110,7 @@ func (s *sharedTarget) holdsTheSameMemory(fd int) bool {
 
 func (s *sharedTarget) survivesALostDeviceAndItsTarget(free func() error) {
 	s.t.Helper()
-	red, blue := render.Color{R: 0xff, A: 0xff}, render.Color{B: 0xff, A: 0xff}
+	red, blue := render.Color(0xffff0000), render.Color(0xff0000ff)
 	s.paint(red)
 	if got := s.shown(); got != red {
 		s.t.Fatalf("before the loss a holder of the dmabuf sees %v, want %v", got, red)

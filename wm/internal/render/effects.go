@@ -11,8 +11,8 @@ type Effects struct {
 }
 
 var (
-	effectOpaque      = Color{R: 0x80, G: 0x40, B: 0x20, A: 0xff}
-	effectTranslucent = Color{R: 0x40, G: 0x20, B: 0x10, A: 0x80}
+	effectOpaque      = Color(0xff804020)
+	effectTranslucent = Color(0x80402010)
 )
 
 func DrawEffects(p Pass, e Effects) {

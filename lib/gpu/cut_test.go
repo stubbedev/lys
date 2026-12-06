@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 func TestCutUniformsFollowTheTransform(t *testing.T) {
@@ -63,11 +64,11 @@ func TestPassCutsFillsTexturesAndGlassByAlpha(t *testing.T) {
 	}
 	glass := Glass{Saturation: 1, Brightness: 1, Contrast: 1}
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-		p.Clear(color.RGBA{})
+		p.Clear(render.Color(0))
 		p.SetCut(shape, cut(0, TransformNormal, 0.25))
-		p.FillRect(row(0), red, Mask{})
+		p.FillRect(row(0), colorOf(red), Mask{})
 		p.SetCut(shape, cut(1, Transform180, 0.25))
-		p.FillRect(row(1), red, Mask{})
+		p.FillRect(row(1), colorOf(red), Mask{})
 		p.SetCut(shape, cut(2, TransformNormal, 0.1))
 		p.DrawTexture(green, FRect{W: 1, H: 1}, row(2), TransformNormal, 1, Mask{})
 		p.SetCut(shape, cut(3, TransformNormal, 0.6))
@@ -79,9 +80,9 @@ func TestPassCutsFillsTexturesAndGlassByAlpha(t *testing.T) {
 		p.DrawGlass(green, FRect{W: 1, H: 1}, row(5), 1, Mask{}, glass)
 		p.SetColor(nil)
 		p.SetCut(opaque, cut(6, TransformNormal, 0.9))
-		p.FillRect(row(6), red, Mask{})
+		p.FillRect(row(6), colorOf(red), Mask{})
 		p.ClearCut()
-		p.FillRect(row(7), red, Mask{})
+		p.FillRect(row(7), colorOf(red), Mask{})
 	})
 	img := readTarget(t, tg)
 	g := color.RGBA{0, 0xff, 0, 0xff}

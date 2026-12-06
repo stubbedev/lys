@@ -118,7 +118,7 @@ func TestFramesDrawnBeforeTheStartupPipelinesAreBuiltShowOnlyDrawnContent(t *tes
 	release()
 	h.Eventually("the compositor to owe no frame", quiet)
 	complete := h.shown()
-	background := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	background := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	cursor, _ := notColor(complete, image.Rectangle{Max: small.Size}, background, nil)
 	if cursor.Dx() > cursorReach || cursor.Dy() > cursorReach {
 		t.Fatalf("the complete frame shows %v not the background, more than the cursor covers", cursor)

@@ -161,7 +161,7 @@ func TestAShakeGrowsTheCursorAndAStraightDashDoesNot(t *testing.T) {
 		snap := snapshot(b.Outputs()[0])
 		x, y := c.Cursor()
 		tip := [2]int{int(x), int(y)}
-		return tip[0]+30 < snap.W && pixel(snap, tip[0]+2, tip[1]+30) != [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+		return tip[0]+30 < snap.W && pixel(snap, tip[0]+2, tip[1]+30) != [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	})
 	settled := func(_ *headless.Backend, c *compositor.Compositor) bool {
 		return c.CursorGrowth() == 1 && !c.Animating(c.Outputs()[0])

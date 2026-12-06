@@ -6,6 +6,8 @@ import (
 	"image/color"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/render"
 )
 
 func filled(t *testing.T, d *Device, size image.Point, c color.RGBA) *Target {
@@ -15,7 +17,7 @@ func filled(t *testing.T, d *Device, size image.Point, c color.RGBA) *Target {
 		t.Fatal(err)
 	}
 	t.Cleanup(tg.Close)
-	runPass(t, d, tg, []image.Rectangle{{Max: size}}, func(p *Pass) { p.Clear(c) })
+	runPass(t, d, tg, []image.Rectangle{{Max: size}}, func(p *Pass) { p.Clear(colorOf(c)) })
 	return tg
 }
 
@@ -33,11 +35,11 @@ func TestAReadbackNeedsNoDmabufAndSeesTheFrameCopied(t *testing.T) {
 	}
 	defer r.Close()
 	for _, c := range []color.RGBA{blue, {R: 0xff, A: 0xff}} {
-		runPass(t, d, tg, []image.Rectangle{{Max: size}}, func(p *Pass) { p.Clear(c) })
+		runPass(t, d, tg, []image.Rectangle{{Max: size}}, func(p *Pass) { p.Clear(colorOf(c)) })
 		if err := r.Copy(tg); err != nil {
 			t.Fatal(err)
 		}
-		runPass(t, d, tg, []image.Rectangle{{Max: size}}, func(p *Pass) { p.Clear(color.RGBA{G: 0xff, A: 0xff}) })
+		runPass(t, d, tg, []image.Rectangle{{Max: size}}, func(p *Pass) { p.Clear(render.Color(0xff00ff00)) })
 		done := make(chan error, 1)
 		go func() { done <- r.Wait() }()
 		if err := <-done; err != nil {

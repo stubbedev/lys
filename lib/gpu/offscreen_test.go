@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 func TestAnOffscreenTargetIsSampledByALaterPass(t *testing.T) {
@@ -30,11 +31,11 @@ func TestAnOffscreenTargetIsSampledByALaterPass(t *testing.T) {
 	red := newTexture(t, d, fourcc.ARGB8888, 1, 1, [][4]byte{{0, 0, 200, 255}})
 	draw := func(left, right color.RGBA) {
 		runPass(t, d, src, []image.Rectangle{{Max: src.Size()}}, func(p *Pass) {
-			p.Clear(left)
-			p.FillRect(image.Rect(2, 0, 4, 2), right, Mask{})
+			p.Clear(colorOf(left))
+			p.FillRect(image.Rect(2, 0, 4, 2), colorOf(right), Mask{})
 		})
 		runPass(t, d, dst, []image.Rectangle{{Max: dst.Size()}}, func(p *Pass) {
-			p.Clear(color.RGBA{0, 0, 0, 255})
+			p.Clear(render.Color(0xff000000))
 			p.DrawTexture(tx, FRect{W: 4, H: 2}, image.Rect(0, 0, 4, 2), TransformNormal, 1, Mask{})
 			p.DrawTexture(tx, FRect{W: 4, H: 2}, image.Rect(4, 0, 8, 2), TransformNormal, 0.5, Mask{})
 		})
@@ -108,9 +109,9 @@ func TestKawasePassesMatchKawaseAt(t *testing.T) {
 	}
 	defer src.Close()
 	runPass(t, d, src, []image.Rectangle{{Max: src.Size()}}, func(p *Pass) {
-		p.Clear(color.RGBA{0x10, 0x20, 0x30, 0xff})
-		p.FillRect(image.Rect(4, 4, 14, 20), color.RGBA{0xe0, 0x40, 0, 0xff}, Mask{})
-		p.FillRect(image.Rect(18, 2, 30, 10), color.RGBA{0, 0x60, 0x80, 0x80}, Mask{})
+		p.Clear(render.Color(0xff102030))
+		p.FillRect(image.Rect(4, 4, 14, 20), render.Color(0xffe04000), Mask{})
+		p.FillRect(image.Rect(18, 2, 30, 10), render.Color(0x80006080), Mask{})
 	})
 	prev := src
 	for i, step := range []struct {
@@ -128,7 +129,7 @@ func TestKawasePassesMatchKawaseAt(t *testing.T) {
 		}
 		defer next.Close()
 		runPass(t, d, next, []image.Rectangle{{Max: step.size}}, func(p *Pass) {
-			p.Clear(color.RGBA{})
+			p.Clear(render.Color(0))
 			p.Kawase(tx, image.Rectangle{Max: step.size}, 1.5, step.up)
 		})
 		got := readTarget(t, next)
@@ -158,10 +159,10 @@ func TestDrawGlassMatchesGo(t *testing.T) {
 	}
 	defer src.Close()
 	runPass(t, d, src, []image.Rectangle{{Max: src.Size()}}, func(p *Pass) {
-		p.Clear(color.RGBA{0x10, 0x20, 0x30, 0xff})
-		p.FillRect(image.Rect(0, 0, 24, 18), color.RGBA{0xe0, 0x40, 0x10, 0xff}, Mask{})
-		p.FillRect(image.Rect(24, 18, 48, 36), color.RGBA{0x30, 0xa0, 0x80, 0xff}, Mask{})
-		p.FillRect(image.Rect(10, 8, 38, 28), color.RGBA{0x20, 0x10, 0x30, 0x80}, Mask{})
+		p.Clear(render.Color(0xff102030))
+		p.FillRect(image.Rect(0, 0, 24, 18), render.Color(0xffe04010), Mask{})
+		p.FillRect(image.Rect(24, 18, 48, 36), render.Color(0xff30a080), Mask{})
+		p.FillRect(image.Rect(10, 8, 38, 28), render.Color(0x80201030), Mask{})
 	})
 	tx, err := src.Texture()
 	if err != nil {
@@ -189,7 +190,7 @@ func TestDrawGlassMatchesGo(t *testing.T) {
 			}
 			defer next.Close()
 			runPass(t, d, next, []image.Rectangle{{Max: next.Size()}}, func(p *Pass) {
-				p.Clear(color.RGBA{})
+				p.Clear(render.Color(0))
 				p.DrawGlass(tx, c.src, c.dst, 0.75, c.m, c.g)
 			})
 			got := readTarget(t, next)
@@ -265,7 +266,7 @@ func TestDrawGlassGoesThroughTheColorTransform(t *testing.T) {
 	}
 	defer src.Close()
 	all := image.Rect(0, 0, 8, 8)
-	runPass(t, d, src, []image.Rectangle{all}, func(p *Pass) { p.Clear(color.RGBA{0x40, 0x80, 0xc0, 0xff}) })
+	runPass(t, d, src, []image.Rectangle{all}, func(p *Pass) { p.Clear(render.Color(0xff4080c0)) })
 	tx, err := src.Texture()
 	if err != nil {
 		t.Fatal(err)
@@ -278,7 +279,7 @@ func TestDrawGlassGoesThroughTheColorTransform(t *testing.T) {
 		}
 		defer dst.Close()
 		runPass(t, d, dst, []image.Rectangle{all}, func(p *Pass) {
-			p.Clear(color.RGBA{})
+			p.Clear(render.Color(0))
 			p.SetColor(ct)
 			p.DrawGlass(tx, FRect{W: 8, H: 8}, all, 1, Mask{}, identity)
 		})

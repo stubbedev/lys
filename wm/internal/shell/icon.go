@@ -198,7 +198,7 @@ func copyIcon(b *shm.Buffer) (*image.RGBA, error) {
 			dst := img.Pix[y*img.Stride : y*img.Stride+4*size.X]
 			for x := 0; x < len(src); x += 4 {
 				c := format.Decode(src[x : x+4])
-				dst[x], dst[x+1], dst[x+2], dst[x+3] = c.R, c.G, c.B, c.A
+				dst[x], dst[x+1], dst[x+2], dst[x+3] = c.R(), c.G(), c.B(), c.A()
 			}
 		}
 		return nil

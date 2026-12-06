@@ -19,7 +19,7 @@ func (c *Compositor) layerCut(o *output.Output, e *layer) (render.Texture, rende
 		return nil, render.AlphaCut{}, false
 	}
 	if f, fill := t.(filled); fill {
-		return nil, render.AlphaCut{}, float32(f.color.A)/0xff > *threshold
+		return nil, render.AlphaCut{}, float32(f.color.A())/0xff > *threshold
 	}
 	return t.texture(), render.AlphaCut{
 		Src:       s.BufferSource(),

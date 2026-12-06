@@ -332,7 +332,7 @@ type loaded struct {
 	warnings  []error
 }
 
-func (s source) load(accent render.Color) (loaded, error) {
+func (s source) load(accent render.Straight) (loaded, error) {
 	layers, err := s.read()
 	if err != nil {
 		return loaded{}, err
@@ -443,7 +443,7 @@ func sessionVars(config [][2]string, exported systemd.Environment, getenv func(s
 type reloader struct {
 	source
 	loading        sync.Mutex
-	accent         render.Color
+	accent         render.Straight
 	cursor         compositor.CursorConfig
 	comp           *compositor.Compositor
 	exit           func() error
@@ -458,7 +458,7 @@ func (s *reloader) reload() func() error {
 	return func() error { return s.apply(next, err) }
 }
 
-func (s *reloader) follow(accent render.Color) bool {
+func (s *reloader) follow(accent render.Straight) bool {
 	s.loading.Lock()
 	defer s.loading.Unlock()
 	if s.accent == accent {
@@ -817,7 +817,7 @@ func run(args []string) (err error) {
 			s.comp.ScopeCommands(sess.Scope)
 		}
 	}
-	listen := desktopListeners{accent: func(accent render.Color) {
+	listen := desktopListeners{accent: func(accent render.Straight) {
 		if !s.follow(accent) {
 			return
 		}

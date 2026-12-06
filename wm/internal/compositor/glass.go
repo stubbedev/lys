@@ -100,9 +100,9 @@ const (
 
 var rimStops = func() render.Border {
 	alphas := [8]uint8{0xff, 0x96, 0x32, 0, 0, 0, 0x28, 0x6e}
-	colors := make([]render.Color, len(alphas))
+	colors := make([]render.Straight, len(alphas))
 	for i, a := range alphas {
-		colors[i] = render.Color{R: 0xff, G: 0xff, B: 0xff, A: a}
+		colors[i] = render.Straight{R: 0xff, G: 0xff, B: 0xff, A: a}
 	}
 	b, err := render.GradientBorder(colors, 0)
 	if err != nil {

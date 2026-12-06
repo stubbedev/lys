@@ -3,7 +3,6 @@ package wm
 import (
 	"fmt"
 	"image"
-	"image/color"
 	"regexp"
 	"strconv"
 	"strings"
@@ -38,7 +37,7 @@ type Specular struct {
 }
 
 type Look struct {
-	Tint                                            color.RGBA
+	Tint                                            render.Color
 	SaturationShift, BrightnessShift, ContrastShift float32
 	Grain                                           float32
 	Refraction                                      Refraction
@@ -46,7 +45,7 @@ type Look struct {
 }
 
 type LookOverride struct {
-	Tint                                            *color.RGBA
+	Tint                                            *render.Color
 	SaturationShift, BrightnessShift, ContrastShift *float32
 	Grain                                           *float32
 	Refraction                                      *Refraction

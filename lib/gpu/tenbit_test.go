@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dmabuf"
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
 
@@ -74,7 +75,7 @@ func TestTenBitTexturesDrawUnrounded(t *testing.T) {
 		tx := newTexture(t, d, c.tex, 1, 1, [][4]byte{c.px})
 		tg := tenBitTarget(t, d, c.target, 2, 1)
 		runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-			p.Clear(color.RGBA{})
+			p.Clear(render.Color(0))
 			p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), TransformNormal, 1, Mask{})
 		})
 		got := targetBytes(t, tg)

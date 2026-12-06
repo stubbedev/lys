@@ -45,7 +45,7 @@ func TestBuiltinArrowFollowsThePointer(t *testing.T) {
 		return errors.Join(b.Pointer().MoveTo(b.Outputs()[0], 0.1, 0.1), b.Pointer().Frame())
 	})
 	h.Eventually("the arrow at its new place", arrowAt(image.Pt(16, 10)))
-	h.Eventually("the old place cleared", showing(81, 58, [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}))
+	h.Eventually("the old place cleared", showing(81, 58, [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}))
 }
 
 func TestClientCursorSurfaceAndHiding(t *testing.T) {
@@ -131,7 +131,7 @@ func TestCursorPlaneMovesWithoutRepainting(t *testing.T) {
 	settle(t, h)
 	h.Rendered(0)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		if got := pixel(primary(b.Outputs()[0]), 81, 58); got != [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B} {
+		if got := pixel(primary(b.Outputs()[0]), 81, 58); got != [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()} {
 			t.Errorf("the frame itself drew the cursor: %v", got)
 		}
 		return nil

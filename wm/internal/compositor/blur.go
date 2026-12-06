@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/color"
 	"math"
 	"slices"
 	"time"
@@ -30,7 +29,7 @@ type Blur struct {
 type Mica struct {
 	Enabled      bool
 	Size, Passes int
-	Tint         color.RGBA
+	Tint         render.Color
 }
 
 const (
@@ -364,7 +363,7 @@ func (c *Compositor) drawBlur(pass *frame, o *output.Output, g glassDraw) {
 	look := *g.look
 	if g.mica {
 		spec = c.micaSpec(o)
-		if t := c.decor.Blur.Mica.Tint; t.A > 0 {
+		if t := c.decor.Blur.Mica.Tint; t.A() > 0 {
 			look.Tint = t
 		}
 	}
@@ -398,7 +397,7 @@ func (c *Compositor) drawBlur(pass *frame, o *output.Output, g glassDraw) {
 	if glass.Refracts() && m.Keep.Rect.Empty() {
 		m.Keep.Rect = under
 	}
-	tint := scaleColor(render.Color(look.Tint), g.alpha)
+	tint := scaleColor(look.Tint, g.alpha)
 	for _, r := range g.shape {
 		r = r.Intersect(area)
 		if r.Empty() {
@@ -409,7 +408,7 @@ func (c *Compositor) drawBlur(pass *frame, o *output.Output, g glassDraw) {
 			src: render.FRect{X: float64(src.Min.X), Y: float64(src.Min.Y), W: float64(src.Dx()), H: float64(src.Dy())}, dst: r,
 			alpha: g.alpha, mask: m, glass: handle, pending: pending, opaque: g.mica && g.alpha == 1,
 		})
-		if tint.A > 0 {
+		if tint.A() > 0 {
 			pass.fillMasked(r, tint, m)
 		}
 		if look.Grain > 0 {
@@ -536,7 +535,7 @@ func (c *Compositor) renderBlur(newTarget func(image.Point) (render.TextureTarge
 	if err != nil {
 		return false, err
 	}
-	p.Clear(render.Color{})
+	p.Clear(render.Color(0))
 	replayOps(below, p, area.Min, to, false, nil)
 	if err := p.End(); err != nil {
 		return false, err

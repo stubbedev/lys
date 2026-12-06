@@ -115,7 +115,7 @@ func (s *sway) pixel(t *testing.T, x, y int) [3]byte {
 
 func (s *sway) eventuallyShows(t *testing.T, x, y int) {
 	t.Helper()
-	want := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	want := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	waittest.UntilSlow(t, func() bool { return s.pixel(t, x, y) == want }, fmt.Sprintf("host pixel (%d, %d) to show lys-wm's background %v", x, y, want))
 }
 
@@ -492,8 +492,8 @@ func checkLinearBytes(t *testing.T, r *vulkan.Renderer, s *vulkanStack, modifier
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.Clear(render.Color{R: 0xff, A: 0xff})
-	p.FillRect(image.Rect(0, 4, 16, 8), render.Color{B: 0xff, A: 0xff}, render.Mask{})
+	p.Clear(render.Color(0xffff0000))
+	p.FillRect(image.Rect(0, 4, 16, 8), render.Color(0xff0000ff), render.Mask{})
 	if err := p.End(); err != nil {
 		t.Fatal(err)
 	}
@@ -529,7 +529,7 @@ func checkLinearBytes(t *testing.T, r *vulkan.Renderer, s *vulkanStack, modifier
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.Clear(render.Color{})
+	p.Clear(render.Color(0))
 	p.DrawTexture(tex, render.FRect{W: 16, H: 8}, image.Rectangle{Max: size}, render.Normal, 1, render.Mask{})
 	if err := p.End(); err != nil {
 		t.Fatal(err)

@@ -10,7 +10,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/xsync"
 )
 
-var backgroundColor = [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+var backgroundColor = [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 
 func TestANewXWindowIsNotShownUntilItAnswersItsTile(t *testing.T) {
 	t.Parallel()

@@ -3,13 +3,13 @@ package gpu
 import (
 	"errors"
 	"image"
-	"image/color"
 	"reflect"
 	"testing"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
 
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
 
@@ -39,7 +39,7 @@ func TestALostDeviceIsAnErrorCallersRecognise(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			p.Clear(color.RGBA{A: 0xff})
+			p.Clear(render.Color(0xff000000))
 			if err := p.End(); err != nil {
 				return err
 			}
@@ -61,7 +61,7 @@ func TestALostDeviceIsAnErrorCallersRecognise(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(color.RGBA{A: 0xff}) })
+			runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(render.Color(0xff000000)) })
 			if err := d.Flush(); err != nil {
 				t.Fatal(err)
 			}
@@ -79,7 +79,7 @@ func TestAFencePollFindingALostDeviceFailsTheNextSubmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(color.RGBA{A: 0xff}) })
+	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(render.Color(0xff000000)) })
 	if err := d.Flush(); err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestAFencePollFindingALostDeviceFailsTheNextSubmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.Clear(color.RGBA{A: 0xff})
+	p.Clear(render.Color(0xff000000))
 	if err := p.End(); !errors.Is(err, ErrDeviceLost) {
 		t.Fatalf("a pass after a poll found the device lost: %v, want ErrDeviceLost", err)
 	}

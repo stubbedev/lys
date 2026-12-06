@@ -19,7 +19,7 @@ type desktopFollower struct {
 }
 
 type desktopListeners struct {
-	accent func(render.Color)
+	accent func(render.Straight)
 	sleep  func(logind.PowerAction)
 }
 
@@ -55,12 +55,12 @@ func (f *desktopFollower) Close() {
 	}
 }
 
-func desktopAccent(a appearance.Accent) render.Color {
+func desktopAccent(a appearance.Accent) render.Straight {
 	c, ok := a.Color()
 	if !ok {
 		return compositor.DefaultAccent
 	}
-	return render.Color{R: c.R(), G: c.G(), B: c.B(), A: 0xff}
+	return render.Straight{R: c.R(), G: c.G(), B: c.B(), A: 0xff}
 }
 
 type desktopSleep struct {

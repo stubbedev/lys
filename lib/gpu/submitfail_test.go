@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
 
@@ -30,7 +31,7 @@ func TestAFailedSubmissionTakesItsWaitsWithIt(t *testing.T) {
 	d.waits = append(d.waits, fence)
 	d.awaitTimeline(timelineWait{semaphore: absent, value: 7})
 	d.signalTimeline(timelineWait{semaphore: absent, value: 8})
-	runPass(t, d, tg, all, func(p *Pass) { p.Clear(color.RGBA{255, 0, 0, 255}) })
+	runPass(t, d, tg, all, func(p *Pass) { p.Clear(render.Color(0xffff0000)) })
 	submitted := d.Submissions()
 	d.fault = vk.ErrorOutOfDeviceMemory
 	if err := d.Flush(); err == nil || !strings.Contains(err.Error(), "vkQueueSubmit") {
@@ -42,7 +43,7 @@ func TestAFailedSubmissionTakesItsWaitsWithIt(t *testing.T) {
 	if d.batch != 0 || d.Submissions() != submitted {
 		t.Errorf("the failed submission left a batch open (%v) or counted (%d, was %d)", d.batch != 0, d.Submissions(), submitted)
 	}
-	runPass(t, d, tg, all, func(p *Pass) { p.Clear(color.RGBA{0, 255, 0, 255}) })
+	runPass(t, d, tg, all, func(p *Pass) { p.Clear(render.Color(0xff00ff00)) })
 	if err := d.Finish(); err != nil {
 		t.Fatalf("the submission after a failed one: %v", err)
 	}
@@ -55,7 +56,7 @@ func TestATextureWhoseClearAFailedSubmissionDroppedIsClearedByItsNextUse(t *test
 	d := openDevice(t)
 	tg := newTarget(t, d, 8, 8)
 	all := []image.Rectangle{{Max: tg.Size()}}
-	runPass(t, d, tg, all, func(p *Pass) { p.Clear(color.RGBA{255, 0, 0, 255}) })
+	runPass(t, d, tg, all, func(p *Pass) { p.Clear(render.Color(0xffff0000)) })
 	if err := d.Finish(); err != nil {
 		t.Fatal(err)
 	}

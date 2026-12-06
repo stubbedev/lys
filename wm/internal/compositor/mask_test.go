@@ -12,7 +12,7 @@ import (
 func TestRoundedOpsCullOnlyWhatTheirSolidPartCovers(t *testing.T) {
 	window := image.Rect(10, 10, 110, 90)
 	rounded := render.Mask{Keep: render.RoundRect{Rect: window, Radius: 8}}
-	opaque := render.Color{R: 0x40, A: 0xff}
+	opaque := render.Color(0xff400000)
 	var f frame
 	f.FillRect(image.Rect(0, 0, 120, 100), opaque)
 	f.FillRect(image.Rect(10, 10, 14, 14), opaque)
@@ -38,8 +38,8 @@ func TestRoundedOpsCullOnlyWhatTheirSolidPartCovers(t *testing.T) {
 func TestRemapMovesMasksWithTheirOps(t *testing.T) {
 	var f frame
 	m := render.Mask{Keep: render.RoundRect{Rect: image.Rect(0, 0, 100, 50), Radius: 6}}
-	f.fillMasked(image.Rect(0, 0, 100, 50), render.Color{A: 0xff}, m)
-	f.FillRect(image.Rect(10, 10, 20, 20), render.Color{A: 0xff})
+	f.fillMasked(image.Rect(0, 0, 100, 50), render.Color(0xff000000), m)
+	f.FillRect(image.Rect(10, 10, 20, 20), render.Color(0xff000000))
 	f.remap(0, image.Rect(0, 0, 100, 50), image.Rect(50, 25, 100, 50))
 	if got := f.ops[0]; got.dst != image.Rect(50, 25, 100, 50) || got.mask.Keep.Rect != got.dst || got.mask.Cut.Rect != (image.Rectangle{}) {
 		t.Fatalf("remapped to %v with mask %+v", got.dst, got.mask)

@@ -11,7 +11,7 @@ func TestTheDamageOverlayFillsEachDamageRectAndFadesToNoDamage(t *testing.T) {
 	bounds := image.Rect(0, 0, 100, 100)
 	bg := drawOp{fill: true, color: Background, dst: bounds}
 	box := func(x int) drawOp {
-		return drawOp{fill: true, color: render.Color{A: 0xff}, dst: image.Rect(x, 0, x+10, 10)}
+		return drawOp{fill: true, color: render.Color(0xff000000), dst: image.Rect(x, 0, x+10, 10)}
 	}
 	d := &debugOverlays{damage: true}
 	sc := newScene()

@@ -149,7 +149,7 @@ func TestABlitShowsTheFrameThePrimaryDrewWhicheverRendererEachCardRuns(t *testin
 			if err != nil {
 				t.Fatal(err)
 			}
-			p.FillRect(image.Rectangle{Max: size}, render.Color{R: 0xff, A: 0xff}, render.Mask{})
+			p.FillRect(image.Rectangle{Max: size}, render.Color(0xffff0000), render.Mask{})
 			if err := p.End(); err != nil {
 				t.Fatal(err)
 			}

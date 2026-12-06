@@ -7,6 +7,8 @@ import (
 	"maps"
 	"slices"
 
+	gtext "github.com/stubbedev/lys/lib/render"
+
 	"github.com/stubbedev/lys/wm/internal/dmabuf"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/output"
@@ -54,7 +56,7 @@ type filled struct {
 
 func (filled) texture() render.Texture { return nil }
 
-func (t filled) opaque() bool { return t.color.A == 0xff }
+func (t filled) opaque() bool { return t.color.A() == 0xff }
 
 type dmabufRenderer interface {
 	dmabuf.Importer
@@ -205,7 +207,7 @@ func (c *Compositor) attach(s *surface.Surface) error {
 				return err
 			}
 		}
-		c.textures[s] = filled{render.Color{B: p[0], G: p[1], R: p[2], A: p[3]}}
+		c.textures[s] = filled{gtext.ColorFromBytes(p)}
 		return b.Release()
 	default:
 		return fmt.Errorf("compositor: no upload path for buffers of type %T", b)

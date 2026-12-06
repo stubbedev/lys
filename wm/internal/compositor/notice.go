@@ -16,8 +16,8 @@ const (
 )
 
 var noticeColors = TabColors{
-	Background: render.Color{R: 0xb0, G: 0x20, B: 0x20, A: 0xff},
-	Text:       render.Color{R: 0xff, G: 0xff, B: 0xff, A: 0xff},
+	Background: render.Straight{R: 0xb0, G: 0x20, B: 0x20, A: 0xff},
+	Text:       render.Straight{R: 0xff, G: 0xff, B: 0xff, A: 0xff},
 }
 
 type ConfigProblems struct {
@@ -93,7 +93,7 @@ func (c *Compositor) drawConfigNotice(pass *frame, o *output.Output) error {
 	for i, line := range c.noticeLines() {
 		tex := c.label(o, labelKey{text: line, size: image.Pt(width, height), px: px, colors: noticeColors}, labelSlot{notice: i + 1})
 		if tex == nil {
-			pass.FillRect(image.Rect(0, i*height, width, (i+1)*height), noticeColors.Background)
+			pass.FillRect(image.Rect(0, i*height, width, (i+1)*height), noticeColors.Background.Premultiply())
 			continue
 		}
 		size := tex.Size()

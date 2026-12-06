@@ -13,6 +13,7 @@ import (
 
 	lgpu "github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/intconv"
+	lrender "github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/wm/internal/region"
 	"github.com/stubbedev/lys/wm/internal/shader"
@@ -26,6 +27,8 @@ type (
 	Glass          = lgpu.Glass
 	ColorTransform = lgpu.ColorTransform
 	AlphaCut       = lgpu.AlphaCut
+	Color          = lrender.Color
+	Straight       = lrender.Straight
 )
 
 type Transform uint8
@@ -179,18 +182,18 @@ func (f Format) TenBit() bool {
 }
 
 func (f Format) Decode(px []byte) Color {
-	c := Color{B: px[0], G: px[1], R: px[2], A: px[3]}
+	c := [4]byte{px[0], px[1], px[2], px[3]}
 	if f.TenBit() {
 		v := binary.LittleEndian.Uint32(px)
-		c = Color{B: tenToEight(v), G: tenToEight(v >> 10), R: tenToEight(v >> 20), A: uint8(v>>30) * 0x55}
+		c = [4]byte{tenToEight(v), tenToEight(v >> 10), tenToEight(v >> 20), uint8(v>>30) * 0x55}
 	}
 	if f.RGBOrder() {
-		c.R, c.B = c.B, c.R
+		c[0], c[2] = c[2], c[0]
 	}
 	if f.Opaque() {
-		c.A = 0xff
+		c[3] = 0xff
 	}
-	return c
+	return lrender.ColorFromBytes(c[:])
 }
 
 func (f Format) DecodeRow(row []byte) {
@@ -228,19 +231,6 @@ func (f Format) DecodeRow(row []byte) {
 
 func tenToEight(v uint32) uint8 {
 	return uint8(((v&0x3ff)*0xff + 0x3ff/2) / 0x3ff)
-}
-
-type Color struct {
-	R, G, B, A uint8
-}
-
-func (c Color) Premultiply() Color {
-	k := func(v uint8) uint8 { return intconv.Must[uint8]((uint32(v)*uint32(c.A) + 127) / 255) }
-	return Color{R: k(c.R), G: k(c.G), B: k(c.B), A: c.A}
-}
-
-func (c Color) Premultiplied() bool {
-	return c.R <= c.A && c.G <= c.A && c.B <= c.A
 }
 
 type FRect = lgpu.FRect

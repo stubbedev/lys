@@ -33,7 +33,7 @@ func (r *rig) drawRed(o *Output) uint64 {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	p.FillRect(image.Rect(0, 0, 4, 4), render.Color{R: 0xff, A: 0xff}, render.Mask{})
+	p.FillRect(image.Rect(0, 0, 4, 4), render.Color(0xffff0000), render.Mask{})
 	if err := errors.Join(p.End(), o.Present(nil)); err != nil {
 		r.t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestAnOffLoopCopyMovesOnlyTheRowsPaintedSinceItsBufferWasLastCopied(t *test
 		if err != nil {
 			t.Fatal(err)
 		}
-		p.FillRect(image.Rectangle{Max: size}, render.Color{R: 0xff, A: 0xff}, render.Mask{})
+		p.FillRect(image.Rectangle{Max: size}, render.Color(0xffff0000), render.Mask{})
 		n := len(r.dev.commits)
 		if err := errors.Join(p.End(), o.Present(damage)); err != nil {
 			t.Fatal(err)
@@ -228,7 +228,7 @@ func TestASynchronousCopyReadsBackOnlyTheRowsPaintedSinceItsBufferWasLastCopied(
 		if err != nil {
 			t.Fatal(err)
 		}
-		p.FillRect(image.Rectangle{Max: size}, render.Color{R: 0xff, A: 0xff}, render.Mask{})
+		p.FillRect(image.Rectangle{Max: size}, render.Color(0xffff0000), render.Mask{})
 		if err := errors.Join(p.End(), o.Present(damage)); err != nil {
 			t.Fatal(err)
 		}

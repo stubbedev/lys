@@ -210,7 +210,7 @@ func (c *Compositor) replayInto(tt render.TextureTarget, f *frame, area image.Re
 	if err != nil {
 		return err
 	}
-	p.Clear(render.Color{})
+	p.Clear(render.Color(0))
 	f.replayFrom(p, area.Min, out)
 	return p.End()
 }

@@ -86,7 +86,7 @@ func TestTheDesktopAccentIsTheBuiltInOneUntilTheDesktopPublishesOne(t *testing.T
 	if got := desktopAccent(appearance.Accent{}); got != compositor.DefaultAccent {
 		t.Errorf("no published accent gives %+v, want the built-in %+v", got, compositor.DefaultAccent)
 	}
-	want := render.Color{R: 0x33, G: 0x66, B: 0x99, A: 0xff}
+	want := render.Straight{R: 0x33, G: 0x66, B: 0x99, A: 0xff}
 	if got := desktopAccent(appearance.Accent{R: 0.2, G: 0.4, B: 0.6, Known: true}); got != want {
 		t.Errorf("a published accent gives %+v, want %+v", got, want)
 	}
@@ -97,7 +97,7 @@ func TestFollowingTheSameAccentAgainAsksForNoReload(t *testing.T) {
 	if s.follow(compositor.DefaultAccent) {
 		t.Error("the accent it already has asked for a reload")
 	}
-	next := render.Color{R: 1, A: 0xff}
+	next := render.Straight{R: 0x01, A: 0xff}
 	if !s.follow(next) || s.accent != next {
 		t.Errorf("a new accent asked for no reload, or was not kept: %+v", s.accent)
 	}
@@ -114,7 +114,7 @@ func TestTheLidFollowsTheSleepTheDesktopPublishes(t *testing.T) {
 	portal.sleep = "hibernate"
 	portal.mu.Unlock()
 	var d desktopSleep
-	f := followDesktop(desktopListeners{accent: func(render.Color) {}, sleep: d.follow})
+	f := followDesktop(desktopListeners{accent: func(render.Straight) {}, sleep: d.follow})
 	t.Cleanup(f.Close)
 	waittest.Until(t, func() bool { return d.sleep() == logind.Hibernate }, "the published hibernate")
 	portal.setSleep(t, "suspend-then-hibernate")

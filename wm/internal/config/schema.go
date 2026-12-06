@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"time"
 
+	gtext "github.com/stubbedev/lys/lib/render"
+
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/binds"
@@ -100,7 +102,7 @@ func sidesValue(in wm.Insets) any {
 func builtInPalette() map[string]string {
 	out := make(map[string]string, len(mocha))
 	for name, c := range mocha {
-		out[name] = hexColor(c)
+		out[name] = gtext.FormatStraightHex(c)
 	}
 	return out
 }
@@ -175,18 +177,11 @@ func schemaCurves() []schemaCurve {
 	return out
 }
 
-func colorName(c render.Color) string {
+func colorName(c render.Straight) string {
 	if c == compositor.DefaultAccent {
 		return accentName
 	}
-	return hexColor(c)
-}
-
-func hexColor(c render.Color) string {
-	if c.A == 0xff {
-		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
-	}
-	return fmt.Sprintf("#%02x%02x%02x%02x", c.R, c.G, c.B, c.A)
+	return gtext.FormatStraightHex(c)
 }
 
 func short(v float32) float64 {
@@ -265,7 +260,7 @@ func annotations() map[string]annotation {
 		"gaps.inner":                             atLeastAnn(0, s.Gaps.Inner),
 		"gaps.outer":                             {def: sidesValue(s.Gaps.Outer)},
 		"borders.active":                         {def: accentName},
-		"borders.inactive":                       {def: hexColor(d.InactiveBorder.Colors()[0])},
+		"borders.inactive":                       {def: gtext.FormatStraightHex(d.InactiveBorder.Colors()[0])},
 		"borders.active.colors":                  borderColors,
 		"borders.inactive.colors":                borderColors,
 		"palette":                                {def: builtInPalette()},
@@ -281,8 +276,8 @@ func annotations() map[string]annotation {
 		"decoration.shadow.sharp":                {def: d.Shadow.Sharp},
 		"decoration.shadow.scale":                above(0, 1, d.Shadow.Scale),
 		"decoration.shadow.offset":               {minItems: new(2), maxItems: new(2), def: []int{d.Shadow.Offset.X, d.Shadow.Offset.Y}},
-		"decoration.shadow.color":                colorAnn(hexColor(d.Shadow.Active)),
-		"decoration.shadow.color_inactive":       colorAnn(hexColor(d.Shadow.Inactive)),
+		"decoration.shadow.color":                colorAnn(gtext.FormatStraightHex(d.Shadow.Active)),
+		"decoration.shadow.color_inactive":       colorAnn(gtext.FormatStraightHex(d.Shadow.Inactive)),
 		"decoration.blur.enabled":                {def: d.Blur.Enabled},
 		"decoration.blur.size":                   atLeastAnn(1, d.Blur.Size),
 		"decoration.blur.passes":                 at(1, 4, d.Blur.Passes),
@@ -404,8 +399,8 @@ func annotations() map[string]annotation {
 			out[section+"."+state+".text"] = colorAnn(colorName(c.Text))
 		}
 	}
-	for light, c := range map[string]render.Color{"close": d.Titlebar.Lights.Close, "minimize": d.Titlebar.Lights.Minimize, "maximize": d.Titlebar.Lights.Maximize} {
-		out["titlebars.lights."+light] = colorAnn(hexColor(c))
+	for light, c := range map[string]render.Straight{"close": d.Titlebar.Lights.Close, "minimize": d.Titlebar.Lights.Minimize, "maximize": d.Titlebar.Lights.Maximize} {
+		out["titlebars.lights."+light] = colorAnn(gtext.FormatStraightHex(c))
 	}
 	for k := range compositor.CornerCount {
 		out["hot_corners."+k.String()] = annotation{def: false}

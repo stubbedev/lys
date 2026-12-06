@@ -8,9 +8,14 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
+
+func colorOf(c color.RGBA) render.Color {
+	return render.ColorFromBytes([]byte{c.B, c.G, c.R, c.A})
+}
 
 func newTexture(t *testing.T, d *Device, f fourcc.Format, w, h int, px [][4]byte) *Texture {
 	t.Helper()
@@ -81,7 +86,7 @@ func TestPassDrawsThroughEveryTransform(t *testing.T) {
 			t.Fatal(err)
 		}
 		runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-			p.Clear(color.RGBA{})
+			p.Clear(render.Color(0))
 			p.DrawTexture(tx, FRect{W: 3, H: 2}, image.Rect(1, 1, 1+w, 1+h), tr, 1, Mask{})
 		})
 		img := readTarget(t, tg)
@@ -124,7 +129,7 @@ func TestPassBlendsAtAlpha(t *testing.T) {
 	}
 	defer tg.Close()
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-		p.Clear(color.RGBA{0, 0, 255, 255})
+		p.Clear(render.Color(0xff0000ff))
 		p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), TransformNormal, 0.5, Mask{})
 		p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(1, 0, 2, 1), TransformNormal, 1, Mask{})
 	})
@@ -145,12 +150,12 @@ func TestPassChangesOnlyTheDamage(t *testing.T) {
 	}
 	defer tg.Close()
 	green := color.RGBA{0, 255, 0, 255}
-	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(green) })
+	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(colorOf(green)) })
 	a, b := image.Rect(1, 1, 5, 5), image.Rect(3, 3, 7, 7)
 	tx := newTexture(t, d, fourcc.ARGB8888, 1, 1, [][4]byte{{0, 0, 0, 128}})
 	runPass(t, d, tg, []image.Rectangle{a, b, image.Rect(-4, -4, 100, 0)}, func(p *Pass) {
-		p.Clear(color.RGBA{255, 0, 0, 255})
-		p.FillRect(image.Rect(0, 0, 8, 8), color.RGBA{0, 0, 0, 128}, Mask{})
+		p.Clear(render.Color(0xffff0000))
+		p.FillRect(image.Rect(0, 0, 8, 8), render.Color(0x80000000), Mask{})
 		p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 8, 8), TransformNormal, 1, Mask{})
 	})
 	img := readTarget(t, tg)
@@ -182,8 +187,8 @@ func TestPassIntoADmabufTarget(t *testing.T) {
 	defer tg.Close()
 	for range 2 {
 		runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-			p.Clear(color.RGBA{0, 0, 255, 255})
-			p.FillRect(image.Rect(4, 4, 8, 8), color.RGBA{255, 255, 255, 255}, Mask{})
+			p.Clear(render.Color(0xff0000ff))
+			p.FillRect(image.Rect(4, 4, 8, 8), render.Color(0xffffffff), Mask{})
 		})
 	}
 	img := readTarget(t, tg)
@@ -208,7 +213,7 @@ func TestABatchHoldsItsTargetUntilItEnds(t *testing.T) {
 	defer tg.Close()
 	for range 2 {
 		runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-			p.Clear(color.RGBA{0, 0, 255, 255})
+			p.Clear(render.Color(0xff0000ff))
 		})
 		if !tg.held {
 			t.Fatal("a pass handed its target back before the batch ended")
@@ -237,10 +242,8 @@ func TestPassFailsOnBadCalls(t *testing.T) {
 	closed.Close()
 	whole := []image.Rectangle{{Max: tg.Size()}}
 	for name, call := range map[string]func(p *Pass){
-		"unpremultiplied clear": func(p *Pass) { p.Clear(color.RGBA{255, 0, 0, 128}) },
-		"unpremultiplied fill":  func(p *Pass) { p.FillRect(image.Rect(0, 0, 1, 1), color.RGBA{0, 9, 0, 8}, Mask{}) },
-		"transform":             func(p *Pass) { p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), 8, 1, Mask{}) },
-		"alpha":                 func(p *Pass) { p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), 0, 1.5, Mask{}) },
+		"transform": func(p *Pass) { p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), 8, 1, Mask{}) },
+		"alpha":     func(p *Pass) { p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), 0, 1.5, Mask{}) },
 		"NaN alpha": func(p *Pass) {
 			p.DrawTexture(tx, FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), 0, float32(math.NaN()), Mask{})
 		},
@@ -270,7 +273,7 @@ func TestPassFailsOnBadCalls(t *testing.T) {
 	if err := p.End(); err == nil {
 		t.Error("a pass ended twice")
 	}
-	p.Clear(color.RGBA{})
+	p.Clear(render.Color(0))
 	if p.err == nil {
 		t.Error("a call after End went unnoticed")
 	}
@@ -319,8 +322,8 @@ func TestASteadyPassDoesNotAllocate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p.Clear(color.RGBA{A: 255})
-		p.FillRect(image.Rect(0, 0, 32, 32), color.RGBA{A: 255}, Mask{})
+		p.Clear(render.Color(0xff000000))
+		p.FillRect(image.Rect(0, 0, 32, 32), render.Color(0xff000000), Mask{})
 		p.DrawTexture(tx, FRect{W: 2, H: 2}, image.Rect(0, 0, 32, 32), TransformNormal, 1, Mask{})
 		if err := p.End(); err != nil {
 			t.Fatal(err)
@@ -343,7 +346,7 @@ func TestAPassRecordsNothingForDrawsOutsideTheDamage(t *testing.T) {
 	inside, outside := image.Rect(0, 0, 8, 8), image.Rect(16, 16, 24, 24)
 	runPass(t, d, tg, []image.Rectangle{inside}, func(p *Pass) {
 		p.DrawTexture(tx, FRect{W: 1, H: 1}, outside, TransformNormal, 1, Mask{})
-		p.FillRect(inside, color.RGBA{A: 255}, Mask{})
+		p.FillRect(inside, render.Color(0xff000000), Mask{})
 		p.DrawTexture(tx, FRect{W: 1, H: 1}, outside, TransformNormal, 1, Mask{})
 	})
 	if err := d.Finish(); err != nil {
@@ -364,7 +367,7 @@ func TestAPassSetsTheScissorOncePerDamageRect(t *testing.T) {
 	all := image.Rect(0, 0, 32, 32)
 	runPass(t, d, tg, []image.Rectangle{all}, func(p *Pass) {
 		for range 5 {
-			p.FillRect(image.Rect(4, 4, 12, 12), color.RGBA{A: 255}, Mask{})
+			p.FillRect(image.Rect(4, 4, 12, 12), render.Color(0xff000000), Mask{})
 		}
 	})
 	if err := d.Finish(); err != nil {
@@ -384,9 +387,9 @@ func TestAScissorOnTheDamageStillClipsToTheDraw(t *testing.T) {
 	defer tg.Close()
 	black, white := color.RGBA{A: 255}, color.RGBA{255, 255, 255, 255}
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-		p.Clear(black)
-		p.FillRect(image.Rect(4, 4, 8, 8), white, Mask{})
-		p.FillRect(image.Rect(10, 10, 12, 12), white, Mask{})
+		p.Clear(colorOf(black))
+		p.FillRect(image.Rect(4, 4, 8, 8), colorOf(white), Mask{})
+		p.FillRect(image.Rect(10, 10, 12, 12), colorOf(white), Mask{})
 	})
 	img := readTarget(t, tg)
 	for y := range 16 {
@@ -414,8 +417,8 @@ func TestOpaqueDrawsRunWithBlendingOffAndTranslucentOnesBlend(t *testing.T) {
 	argb := newTexture(t, d, fourcc.ARGB8888, 1, 1, [][4]byte{{0, 0, 128, 128}})
 	before := d.OpaqueRuns()
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-		p.Clear(color.RGBA{0, 0, 255, 255})
-		p.FillRect(image.Rect(0, 0, 1, 1), color.RGBA{255, 0, 0, 255}, Mask{})
+		p.Clear(render.Color(0xff0000ff))
+		p.FillRect(image.Rect(0, 0, 1, 1), render.Color(0xffff0000), Mask{})
 		p.DrawTexture(rgbx, FRect{W: 1, H: 1}, image.Rect(1, 0, 2, 1), TransformNormal, 1, Mask{})
 		p.DrawTexture(argb, FRect{W: 1, H: 1}, image.Rect(2, 0, 3, 1), TransformNormal, 1, Mask{})
 		p.DrawTexture(rgbx, FRect{W: 1, H: 1}, image.Rect(3, 0, 4, 1), TransformNormal, 0.5, Mask{})
@@ -440,8 +443,8 @@ func TestAMaskedOpaqueFillStillBlends(t *testing.T) {
 	defer tg.Close()
 	before := d.OpaqueRuns()
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-		p.Clear(color.RGBA{0, 0, 255, 255})
-		p.FillRect(image.Rect(0, 0, 8, 8), color.RGBA{255, 0, 0, 255}, Mask{Keep: RoundRect{Rect: image.Rect(0, 0, 8, 8), Radius: 4}})
+		p.Clear(render.Color(0xff0000ff))
+		p.FillRect(image.Rect(0, 0, 8, 8), render.Color(0xffff0000), Mask{Keep: RoundRect{Rect: image.Rect(0, 0, 8, 8), Radius: 4}})
 	})
 	if got := d.OpaqueRuns() - before; got != 0 {
 		t.Errorf("a rounded fill ran with blending off %d times", got)
@@ -459,7 +462,7 @@ func TestAKawaseLevelOverwritesItsTargetWithoutClearOrLoad(t *testing.T) {
 	}
 	defer src.Close()
 	blue := color.RGBA{0, 0, 0x40, 0x80}
-	runPass(t, d, src, []image.Rectangle{{Max: src.Size()}}, func(p *Pass) { p.Clear(blue) })
+	runPass(t, d, src, []image.Rectangle{{Max: src.Size()}}, func(p *Pass) { p.Clear(colorOf(blue)) })
 	tx, err := src.Texture()
 	if err != nil {
 		t.Fatal(err)
@@ -474,10 +477,10 @@ func TestAKawaseLevelOverwritesItsTargetWithoutClearOrLoad(t *testing.T) {
 		name  string
 		clear bool
 	}{{"after a clear", true}, {"alone", false}} {
-		runPass(t, d, level, all, func(p *Pass) { p.Clear(color.RGBA{255, 0, 0, 255}) })
+		runPass(t, d, level, all, func(p *Pass) { p.Clear(render.Color(0xffff0000)) })
 		runPass(t, d, level, all, func(p *Pass) {
 			if c.clear {
-				p.Clear(color.RGBA{})
+				p.Clear(render.Color(0))
 			}
 			p.Kawase(tx, image.Rectangle{Max: level.Size()}, 1, false)
 		})
@@ -506,14 +509,14 @@ func TestAPassThatLeavesPixelsUndrawnLoadsTheTarget(t *testing.T) {
 	}
 	defer tg.Close()
 	red, white := color.RGBA{255, 0, 0, 255}, color.RGBA{255, 255, 255, 255}
-	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(red) })
+	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(colorOf(red)) })
 	for _, c := range []struct {
 		name   string
 		damage image.Rectangle
 		draw   func(p *Pass)
 	}{
-		{"a whole-target pass of a small fill", image.Rect(0, 0, 8, 8), func(p *Pass) { p.FillRect(image.Rect(0, 0, 4, 4), white, Mask{}) }},
-		{"a partial clear", image.Rect(0, 0, 4, 4), func(p *Pass) { p.Clear(white) }},
+		{"a whole-target pass of a small fill", image.Rect(0, 0, 8, 8), func(p *Pass) { p.FillRect(image.Rect(0, 0, 4, 4), colorOf(white), Mask{}) }},
+		{"a partial clear", image.Rect(0, 0, 4, 4), func(p *Pass) { p.Clear(colorOf(white)) }},
 	} {
 		runPass(t, d, tg, []image.Rectangle{c.damage}, c.draw)
 		if err := d.Finish(); err != nil {
@@ -540,13 +543,13 @@ func TestAPassUnderPartialDamageDrawsNothingAFullOpaqueFillHides(t *testing.T) {
 	}
 	defer tg.Close()
 	red, green, blue := color.RGBA{255, 0, 0, 255}, color.RGBA{0, 255, 0, 255}, color.RGBA{0, 0, 255, 255}
-	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(red) })
+	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(colorOf(red)) })
 	damage := image.Rect(0, 0, 8, 8)
 	runPass(t, d, tg, []image.Rectangle{damage}, func(p *Pass) {
-		p.FillRect(image.Rect(0, 0, 6, 6), blue, Mask{})
-		p.FillRect(image.Rect(2, 2, 8, 8), color.RGBA{A: 128}, Mask{})
-		p.FillRect(image.Rectangle{Max: tg.Size()}, green, Mask{})
-		p.FillRect(image.Rect(0, 0, 2, 2), color.RGBA{0, 0, 128, 128}, Mask{})
+		p.FillRect(image.Rect(0, 0, 6, 6), colorOf(blue), Mask{})
+		p.FillRect(image.Rect(2, 2, 8, 8), render.Color(0x80000000), Mask{})
+		p.FillRect(image.Rectangle{Max: tg.Size()}, colorOf(green), Mask{})
+		p.FillRect(image.Rect(0, 0, 2, 2), render.Color(0x80000080), Mask{})
 	})
 	if err := d.Finish(); err != nil {
 		t.Fatal(err)

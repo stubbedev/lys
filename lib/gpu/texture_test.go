@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
@@ -262,7 +263,7 @@ func TestUploadsTravelWithTheirPass(t *testing.T) {
 		defer textures[i].Close()
 	}
 	all := []image.Rectangle{{Max: tg.Size()}}
-	runPass(t, d, tg, all, func(p *Pass) { p.Clear(color.RGBA{A: 255}) })
+	runPass(t, d, tg, all, func(p *Pass) { p.Clear(render.Color(0xff000000)) })
 	if err := d.Finish(); err != nil {
 		t.Fatal(err)
 	}

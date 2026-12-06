@@ -106,9 +106,9 @@ func TestSwappedTransformsFillTheTransposedRect(t *testing.T) {
 func TestFillRectBlendsAndClipsToDamage(t *testing.T) {
 	r := soft.New()
 	b := soft.NewBuffer(4, 1)
-	frame(t, r, b, full(b), func(p render.Pass) { p.FillRect(bounds(b), render.Color{A: 0xff}, render.Mask{}) })
+	frame(t, r, b, full(b), func(p render.Pass) { p.FillRect(bounds(b), render.Color(0xff000000), render.Mask{}) })
 	frame(t, r, b, render.Region{image.Rect(1, 0, 3, 1)}, func(p render.Pass) {
-		p.FillRect(bounds(b), render.Color{R: 0x80, A: 0x80}, render.Mask{})
+		p.FillRect(bounds(b), render.Color(0x80800000), render.Mask{})
 	})
 	want := [4][4]byte{black, px(0, 0, 0x80, 0xff), px(0, 0, 0x80, 0xff), black}
 	if got := [4][4]byte{at(b, 0, 0), at(b, 1, 0), at(b, 2, 0), at(b, 3, 0)}; got != want {
@@ -119,9 +119,9 @@ func TestFillRectBlendsAndClipsToDamage(t *testing.T) {
 func TestOverlappingDamageBlendsOnce(t *testing.T) {
 	r := soft.New()
 	b := soft.NewBuffer(4, 1)
-	frame(t, r, b, full(b), func(p render.Pass) { p.FillRect(bounds(b), render.Color{A: 0xff}, render.Mask{}) })
+	frame(t, r, b, full(b), func(p render.Pass) { p.FillRect(bounds(b), render.Color(0xff000000), render.Mask{}) })
 	frame(t, r, b, render.Region{image.Rect(0, 0, 3, 1), image.Rect(1, 0, 4, 1), image.Rect(1, 0, 2, 1)}, func(p render.Pass) {
-		p.FillRect(bounds(b), render.Color{R: 0x80, A: 0x80}, render.Mask{})
+		p.FillRect(bounds(b), render.Color(0x80800000), render.Mask{})
 	})
 	for x := range 4 {
 		if got := at(b, x, 0); got != px(0, 0, 0x80, 0xff) {
@@ -133,8 +133,8 @@ func TestOverlappingDamageBlendsOnce(t *testing.T) {
 func TestClearReplacesTheDamageWithoutBlending(t *testing.T) {
 	r := soft.New()
 	b := soft.NewBuffer(4, 1)
-	frame(t, r, b, full(b), func(p render.Pass) { p.FillRect(bounds(b), render.Color{A: 0xff}, render.Mask{}) })
-	frame(t, r, b, render.Region{image.Rect(1, 0, 3, 1)}, func(p render.Pass) { p.Clear(render.Color{G: 0x40, A: 0x40}) })
+	frame(t, r, b, full(b), func(p render.Pass) { p.FillRect(bounds(b), render.Color(0xff000000), render.Mask{}) })
+	frame(t, r, b, render.Region{image.Rect(1, 0, 3, 1)}, func(p render.Pass) { p.Clear(render.Color(0x40004000)) })
 	want := [4][4]byte{black, px(0, 0x40, 0, 0x40), px(0, 0x40, 0, 0x40), black}
 	if got := [4][4]byte{at(b, 0, 0), at(b, 1, 0), at(b, 2, 0), at(b, 3, 0)}; got != want {
 		t.Fatalf("pixels %v, want %v: translucent green replacing black inside the damage only", got, want)
@@ -144,7 +144,7 @@ func TestClearReplacesTheDamageWithoutBlending(t *testing.T) {
 func TestReadCopiesRowsAtAnyStride(t *testing.T) {
 	r := soft.New()
 	b := soft.NewBuffer(2, 2)
-	frame(t, r, b, render.Region{image.Rect(1, 1, 2, 2)}, func(p render.Pass) { p.Clear(render.Color{B: 0x10, A: 0x20}) })
+	frame(t, r, b, render.Region{image.Rect(1, 1, 2, 2)}, func(p render.Pass) { p.Clear(render.Color(0x20000010)) })
 	pix := make([]byte, 2*12)
 	if err := b.Read(pix, 12); err != nil {
 		t.Fatal(err)
@@ -163,7 +163,7 @@ func TestTextureAlphaAndFormats(t *testing.T) {
 	ignored := newTex(t, r, render.XRGB8888, 1, 1, px(0, 0xff, 0, 0))
 	b := soft.NewBuffer(3, 1)
 	frame(t, r, b, full(b), func(p render.Pass) {
-		p.FillRect(bounds(b), render.Color{B: 0xff, A: 0xff}, render.Mask{})
+		p.FillRect(bounds(b), render.Color(0xff0000ff), render.Mask{})
 		p.DrawTexture(translucent, render.FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), render.Normal, 1, render.Mask{})
 		p.DrawTexture(ignored, render.FRect{W: 1, H: 1}, image.Rect(1, 0, 2, 1), render.Normal, 1, render.Mask{})
 		p.DrawTexture(ignored, render.FRect{W: 1, H: 1}, image.Rect(2, 0, 3, 1), render.Normal, 0.5, render.Mask{})
@@ -222,7 +222,6 @@ func TestInvalidDrawsFailAtEnd(t *testing.T) {
 		"invalid transform": func(p render.Pass) {
 			p.DrawTexture(tex, render.FRect{W: 1, H: 1}, image.Rect(0, 0, 1, 1), 9, 1, render.Mask{})
 		},
-		"not premultiplied": func(p render.Pass) { p.FillRect(image.Rect(0, 0, 1, 1), render.Color{R: 0xff, A: 0x10}, render.Mask{}) },
 		"negative radius": func(p render.Pass) {
 			p.FillRect(image.Rect(0, 0, 1, 1), red4, render.Mask{Keep: render.RoundRect{Rect: image.Rect(0, 0, 1, 1), Radius: -1}})
 		},
@@ -250,7 +249,7 @@ func TestInvalidDrawsFailAtEnd(t *testing.T) {
 	}
 }
 
-var red4 = render.Color{R: 0xff, A: 0xff}
+var red4 = render.Color(0xffff0000)
 
 func TestMasksScaleEachPixelByItsCoverage(t *testing.T) {
 	r := soft.New()
@@ -307,7 +306,7 @@ func TestGoldenScene(t *testing.T) {
 	tex := checker(t, r, 8, 6)
 	glass := newTex(t, r, render.ARGB8888, 2, 1, px(0, 0x40, 0, 0x40), px(0x40, 0, 0, 0x80))
 	frame(t, r, b, full(b), func(p render.Pass) {
-		p.FillRect(bounds(b), render.Color{R: 0x20, G: 0x20, B: 0x30, A: 0xff}, render.Mask{})
+		p.FillRect(bounds(b), render.Color(0xff202030), render.Mask{})
 		for i, tr := range []render.Transform{render.Normal, render.Rotate90, render.Rotate180, render.Rotate270, render.Flipped, render.Flipped90, render.Flipped180, render.Flipped270} {
 			size := image.Pt(16, 12)
 			if tr.SwapsAxes() {
@@ -319,11 +318,11 @@ func TestGoldenScene(t *testing.T) {
 		p.DrawTexture(tex, render.FRect{X: 2, Y: 1, W: 3.5, H: 2.5}, image.Rect(4, 48, 32, 60), render.Normal, 1, render.Mask{})
 		p.DrawTexture(tex, render.FRect{W: 8, H: 6}, image.Rect(36, 48, 52, 60), render.Normal, 0.5, render.Mask{})
 		p.DrawTexture(glass, render.FRect{W: 2, H: 1}, image.Rect(56, 48, 92, 60), render.Normal, 1, render.Mask{})
-		p.FillRect(image.Rect(0, 0, 96, 2), render.Color{R: 0x80, G: 0x40, A: 0x80}, render.Mask{})
+		p.FillRect(image.Rect(0, 0, 96, 2), render.Color(0x80804000), render.Mask{})
 	})
 	golden.Assert(t, "scene", b)
 	frame(t, r, b, render.Region{image.Rect(10, 10, 40, 30), image.Rect(60, 40, 90, 60)}, func(p render.Pass) {
-		p.FillRect(bounds(b), render.Color{G: 0x60, A: 0x80}, render.Mask{})
+		p.FillRect(bounds(b), render.Color(0x80006000), render.Mask{})
 		p.DrawTexture(tex, render.FRect{W: 8, H: 6}, bounds(b), render.Rotate180, 1, render.Mask{})
 	})
 	golden.Assert(t, "damage", b)
@@ -420,7 +419,7 @@ func TestHalvingAtOffsetOneIsTheKawaseOfTheRest(t *testing.T) {
 	dst := image.Rect(3, 2, 3+w/2, 2+h/2)
 	b := soft.NewBuffer(40, 30)
 	frame(t, r, b, render.Region{{Max: image.Pt(40, 30)}}, func(p render.Pass) {
-		p.Clear(render.Color{})
+		p.Clear(render.Color(0))
 		p.Kawase(tex, dst, 1, false)
 	})
 	sample := func(u, v float32) [4]float32 { return lgpu.Bilinear(data, w*4, w, h, u, v) }
@@ -451,7 +450,7 @@ func TestHalvingKeepsToTheDamageAndOverwrites(t *testing.T) {
 	half := px(0x40, 0x40, 0x40, 0x80)
 	tex := newTex(t, r, render.ARGB8888, 4, 2, half, half, half, half, half, half, half, half)
 	b := soft.NewBuffer(2, 1)
-	frame(t, r, b, render.Region{{Max: image.Pt(2, 1)}}, func(p render.Pass) { p.Clear(render.Color{B: 0xff, A: 0xff}) })
+	frame(t, r, b, render.Region{{Max: image.Pt(2, 1)}}, func(p render.Pass) { p.Clear(render.Color(0xff0000ff)) })
 	frame(t, r, b, render.Region{{Min: image.Pt(1, 0), Max: image.Pt(2, 1)}}, func(p render.Pass) {
 		p.Kawase(tex, image.Rect(0, 0, 2, 1), 1, false)
 	})

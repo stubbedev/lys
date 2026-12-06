@@ -83,7 +83,7 @@ func TestSessionLockCoversTheDesktopAndTakesTheKeyboard(t *testing.T) {
 	r.expect("kb_enter win", "enter win 80,50", "frame")
 	l := lockSession(t, r.h)
 	l.seen("locked")
-	r.h.Eventually("the desktop blanked", showing(5, 5, [3]byte{compositor.LockedColour.R, compositor.LockedColour.G, compositor.LockedColour.B}))
+	r.h.Eventually("the desktop blanked", showing(5, 5, [3]byte{compositor.LockedColour.R(), compositor.LockedColour.G(), compositor.LockedColour.B()}))
 	r.expect("kb_leave win", "leave win", "frame")
 	l.cover(image.Pt(160, 100), 0xff, 0, 0)
 	if !slices.Contains(l.log, "configure 160x100") {
@@ -110,21 +110,21 @@ func TestAnAbandonedLockStaysUntilANewLockerTakesOver(t *testing.T) {
 	if err := errors.Join(second.lock.UnlockAndDestroy(), second.c.Display.Roundtrip()); err != nil {
 		t.Fatalf("a refused lock unlocking: %v", err)
 	}
-	locked := [3]byte{compositor.LockedColour.R, compositor.LockedColour.G, compositor.LockedColour.B}
+	locked := [3]byte{compositor.LockedColour.R(), compositor.LockedColour.G(), compositor.LockedColour.B()}
 	if got := pixel(h.Rendered(0), 5, 5); got != locked {
 		t.Fatalf("after a refused lock's unlock_and_destroy the screen shows %v, not the lock colour", got)
 	}
 	if err := first.c.Display.Close(); err != nil {
 		t.Fatal(err)
 	}
-	h.Eventually("the abandoned lock colour", showing(5, 5, [3]byte{compositor.AbandonedColour.R, compositor.AbandonedColour.G, compositor.AbandonedColour.B}))
+	h.Eventually("the abandoned lock colour", showing(5, 5, [3]byte{compositor.AbandonedColour.R(), compositor.AbandonedColour.G(), compositor.AbandonedColour.B()}))
 	third := lockSession(t, h)
 	third.seen("locked")
-	h.Eventually("the lock colour with a live locker", showing(5, 5, [3]byte{compositor.LockedColour.R, compositor.LockedColour.G, compositor.LockedColour.B}))
+	h.Eventually("the lock colour with a live locker", showing(5, 5, [3]byte{compositor.LockedColour.R(), compositor.LockedColour.G(), compositor.LockedColour.B()}))
 	if err := errors.Join(third.lock.UnlockAndDestroy(), third.c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
-	h.Eventually("unlocked", showing(5, 5, [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}))
+	h.Eventually("unlocked", showing(5, 5, [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}))
 }
 
 func TestOnlyLockedBindsRunWhileLocked(t *testing.T) {
@@ -209,8 +209,8 @@ func TestOutputsAddedWhileLockedStayBlank(t *testing.T) {
 	})
 	h.Eventually("the new output blank", func(b *headless.Backend, _ *compositor.Compositor) bool {
 		outs := b.Outputs()
-		return len(outs) == 2 && pixel(snapshot(outs[1]), 5, 5) == [3]byte{compositor.LockedColour.R, compositor.LockedColour.G, compositor.LockedColour.B} &&
-			pixel(snapshot(outs[0]), 150, 90) == [3]byte{compositor.LockedColour.R, compositor.LockedColour.G, compositor.LockedColour.B}
+		return len(outs) == 2 && pixel(snapshot(outs[1]), 5, 5) == [3]byte{compositor.LockedColour.R(), compositor.LockedColour.G(), compositor.LockedColour.B()} &&
+			pixel(snapshot(outs[0]), 150, 90) == [3]byte{compositor.LockedColour.R(), compositor.LockedColour.G(), compositor.LockedColour.B()}
 	})
 }
 

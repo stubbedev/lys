@@ -41,11 +41,11 @@ func heavyPass(t *testing.T, d *Device, tg *Target, units int, last color.RGBA) 
 	t.Helper()
 	all := image.Rectangle{Max: tg.Size()}
 	runPass(t, d, tg, []image.Rectangle{all}, func(p *Pass) {
-		p.Clear(color.RGBA{A: 255})
+		p.Clear(render.Color(0xff000000))
 		for range units {
-			p.FillRect(all, color.RGBA{A: 128}, Mask{})
+			p.FillRect(all, render.Color(0x80000000), Mask{})
 		}
-		p.FillRect(image.Rect(0, 0, 4, 4), last, Mask{})
+		p.FillRect(image.Rect(0, 0, 4, 4), colorOf(last), Mask{})
 	})
 }
 
@@ -271,7 +271,7 @@ func TestWaitSyncFileTakesTheFD(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tg.Close()
-	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(color.RGBA{0, 0, 0, 255}) })
+	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(render.Color(0xff000000)) })
 	var p [2]int
 	if err := unix.Pipe(p[:]); err != nil {
 		t.Fatal(err)
@@ -305,7 +305,7 @@ func TestWaitSyncFileOfASignalledFenceHoldsNoSemaphore(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tg.Close()
-	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(color.RGBA{A: 255}) })
+	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(render.Color(0xff000000)) })
 	fd, err := d.SyncFile()
 	if err != nil {
 		t.Fatal(err)
@@ -344,9 +344,9 @@ func TestSemaphoresServeFrameAfterFrame(t *testing.T) {
 		want := color.RGBA{uint8(frame), 0, 0, 255}
 		runPass(t, d, tg, all, func(p *Pass) {
 			for i := range 20 {
-				p.FillRect(all[0], color.RGBA{uint8(i), 0, 0, 255}, Mask{})
+				p.FillRect(all[0], colorOf(color.RGBA{uint8(i), 0, 0, 255}), Mask{})
 			}
-			p.FillRect(all[0], want, Mask{})
+			p.FillRect(all[0], colorOf(want), Mask{})
 		})
 		fd, err := d.SyncFile()
 		if err != nil {
@@ -381,7 +381,7 @@ func TestASteadyFrameCreatesNoSemaphoreOrFence(t *testing.T) {
 	defer tg.Close()
 	all := []image.Rectangle{{Max: tg.Size()}}
 	for range 64 {
-		runPass(t, d, tg, all, func(p *Pass) { p.Clear(color.RGBA{A: 255}) })
+		runPass(t, d, tg, all, func(p *Pass) { p.Clear(render.Color(0xff000000)) })
 		fd, err := d.SyncFile()
 		if err != nil {
 			t.Fatal(err)
@@ -412,7 +412,7 @@ func TestFrameDoneReadsTheLastPassOnce(t *testing.T) {
 	}
 	var last time.Duration
 	for range 2 * queryRing {
-		runPass(t, d, tg, all, func(p *Pass) { p.Clear(color.RGBA{A: 255}) })
+		runPass(t, d, tg, all, func(p *Pass) { p.Clear(render.Color(0xff000000)) })
 		if err := d.Finish(); err != nil {
 			t.Fatal(err)
 		}
@@ -429,7 +429,7 @@ func TestFrameDoneReadsTheLastPassOnce(t *testing.T) {
 
 func clearPass(t *testing.T, d *Device, tg *Target) {
 	t.Helper()
-	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(color.RGBA{A: 255}) })
+	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) { p.Clear(render.Color(0xff000000)) })
 }
 
 func flushedPass(t *testing.T, d *Device, tg *Target) {
@@ -719,7 +719,7 @@ func TestAFrameOfPassesIsOneSubmission(t *testing.T) {
 	}
 	want := color.RGBA{0, 0, 0xff, 0xff}
 	before := d.Submissions()
-	runPass(t, d, chain[0], []image.Rectangle{{Max: chain[0].Size()}}, func(p *Pass) { p.Clear(want) })
+	runPass(t, d, chain[0], []image.Rectangle{{Max: chain[0].Size()}}, func(p *Pass) { p.Clear(colorOf(want)) })
 	for i, tg := range chain[1:] {
 		tx, err := chain[i].Texture()
 		if err != nil {

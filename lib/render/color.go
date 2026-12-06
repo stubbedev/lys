@@ -23,6 +23,23 @@ func RGBA(r, g, b, a uint8) Color {
 	return Color(aa<<24 | rr<<16 | gg<<8 | bb)
 }
 
+// Straight is a color in straight alpha, as configuration and CSS write
+// it; [Straight.Premultiply] is the only way from it to a [Color].
+type Straight struct {
+	R, G, B, A uint8
+}
+
+// Premultiply scales each channel by alpha, rounding to nearest.
+func (s Straight) Premultiply() Color {
+	k := func(v uint8) uint32 { return (uint32(v)*uint32(s.A) + 127) / 255 }
+	return Color(uint32(s.A)<<24 | k(s.R)<<16 | k(s.G)<<8 | k(s.B))
+}
+
+// Unit returns the channels in R, G, B, A order, each over 255.
+func (c Color) Unit() [4]float32 {
+	return [4]float32{float32(c.R()) / 255, float32(c.G()) / 255, float32(c.B()) / 255, float32(c.A()) / 255}
+}
+
 // A returns the alpha channel.
 func (c Color) A() uint8 { return uint8(c >> 24) }
 

@@ -35,7 +35,7 @@ func TestTitlebarsParse(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := styled.Decor.Titlebar
-	if got.Side != compositor.TitlebarRight || got.Active.Background != (render.Color{R: 0x10, G: 0x20, B: 0x30, A: 0xff}) || got.Lights.Close != (render.Color{R: 0x40, G: 0x50, B: 0x60, A: 0xff}) || got.Lights.Minimize != def.Decor.Titlebar.Lights.Minimize {
+	if got.Side != compositor.TitlebarRight || got.Active.Background != (render.Straight{R: 0x10, G: 0x20, B: 0x30, A: 0xff}) || got.Lights.Close != (render.Straight{R: 0x40, G: 0x50, B: 0x60, A: 0xff}) || got.Lights.Minimize != def.Decor.Titlebar.Lights.Minimize {
 		t.Fatalf("styled titlebars %+v", got)
 	}
 	for text, problem := range map[string]string{

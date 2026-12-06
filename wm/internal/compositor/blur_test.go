@@ -124,7 +124,7 @@ func TestABlurWhoseLevelsAreSkippedIsDroppedAndRedrawnWhole(t *testing.T) {
 	newTarget := func(size image.Point) (render.TextureTarget, error) { return r.NewTextureTarget(size) }
 	b := &blurCache{}
 	area := image.Rect(0, 0, 64, 64)
-	below := []drawOp{{fill: true, dst: area, color: render.Color{R: 0xff, A: 0xff}, opaque: true}}
+	below := []drawOp{{fill: true, dst: area, color: render.Color(0xffff0000), opaque: true}}
 	spec := chainSpec{offset: 2, passes: 2}
 	for _, skipping := range []bool{true, false} {
 		r.skipping = skipping

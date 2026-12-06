@@ -112,7 +112,7 @@ func (c *Compositor) drawOverviewBackdrop(pass *frame, o *output.Output, in floa
 		c.drawBlur(pass, o, glassDraw{shape: c.sceneOf(o).blurs.one(bounds), extent: bounds, alpha: in, look: &overviewGlass, mica: true})
 	}
 	if d := c.overviewStyle.Dim; d > 0 {
-		pass.FillRect(bounds, render.Color{A: uint8(math.Round(float64(d * in * 0xff)))})
+		pass.FillRect(bounds, render.Straight{A: uint8(math.Round(float64(d * in * 0xff)))}.Premultiply())
 	}
 }
 
@@ -152,7 +152,7 @@ func (c *Compositor) drawOverviewEntry(pass *frame, o *output.Output, e overview
 func (c *Compositor) drawOverviewWindow(pass *frame, o *output.Output, w *window, at image.Rectangle, p, alpha float64, shown []*surface.Surface) []*surface.Surface {
 	if !c.drawable(w.top.Surface()) {
 		r := deviceRect(o, at)
-		pass.fillMasked(r, scaleColor(c.decor.Tab.Inactive.Background, float32(alpha)), render.Mask{Keep: render.RoundRect{Rect: r, Radius: deviceLength(o, overviewRadius)}})
+		pass.fillMasked(r, scaleColor(c.decor.Tab.Inactive.Background.Premultiply(), float32(alpha)), render.Mask{Keep: render.RoundRect{Rect: r, Radius: deviceLength(o, overviewRadius)}})
 		return shown
 	}
 	painted := len(pass.ops)
@@ -243,7 +243,7 @@ func (c *Compositor) drawOverviewStrip(pass *frame, o *output.Output, v *overvie
 	arm := max(o.Scale().ToDevice(overviewPlusArm), 1)
 	span := min(dst.Dx(), dst.Dy()) / 4
 	mid := dst.Min.Add(dst.Size().Div(2))
-	ink := scaleColor(c.decor.Tab.Inactive.Text, in)
+	ink := c.overviewInk(1, in)
 	pass.FillRect(image.Rect(mid.X-span/2, mid.Y-arm/2, mid.X+span/2, mid.Y-arm/2+arm), ink)
 	pass.FillRect(image.Rect(mid.X-arm/2, mid.Y-span/2, mid.X-arm/2+arm, mid.Y+span/2), ink)
 }
@@ -392,7 +392,7 @@ func (c *Compositor) refreshThumb(o *output.Output, v *overviewView, t *overview
 		if err != nil {
 			return err
 		}
-		step.Clear(render.Color{})
+		step.Clear(render.Color(0))
 		c.kawase(step, from.Texture(), image.Rectangle{Max: to.Size()}, region, 1, false)
 		if err := step.End(); err != nil {
 			return err

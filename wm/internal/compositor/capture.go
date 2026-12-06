@@ -34,7 +34,7 @@ type captureRenderer interface {
 	SyncFile() (int, error)
 }
 
-var opaque = render.Color{A: 0xff}
+var opaque = render.Color(0xff000000)
 
 type captureTarget interface {
 	fill(c *Compositor, k *capture, finish func(error) error) error

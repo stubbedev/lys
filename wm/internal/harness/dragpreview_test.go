@@ -15,7 +15,7 @@ import (
 )
 
 var (
-	previewBackground = [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	previewBackground = [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	mauveBorder       = [3]byte{0xcb, 0xa6, 0xf7}
 )
 

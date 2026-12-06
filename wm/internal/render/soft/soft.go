@@ -430,10 +430,6 @@ func (p *pass) Clear(c render.Color) {
 		p.fail(errors.New("soft: Clear outside a pass"))
 		return
 	}
-	if !c.Premultiplied() {
-		p.fail(fmt.Errorf("soft: color %+v is not premultiplied", c))
-		return
-	}
 	if p.floatPath(nil) {
 		p.clearFloat(c)
 		return
@@ -442,7 +438,7 @@ func (p *pass) Clear(c render.Color) {
 		for y := d.Min.Y; y < d.Max.Y; y++ {
 			row := p.buf.Pix[y*p.buf.Stride:]
 			for x := d.Min.X; x < d.Max.X; x++ {
-				row[x*4], row[x*4+1], row[x*4+2], row[x*4+3] = c.B, c.G, c.R, c.A
+				row[x*4], row[x*4+1], row[x*4+2], row[x*4+3] = c.B(), c.G(), c.R(), c.A()
 			}
 		}
 	}
@@ -504,10 +500,6 @@ func (p *pass) FillRect(r image.Rectangle, c render.Color, m render.Mask) {
 		p.fail(errors.New("soft: FillRect outside a pass"))
 		return
 	}
-	if !c.Premultiplied() {
-		p.fail(fmt.Errorf("soft: color %+v is not premultiplied", c))
-		return
-	}
 	if err := m.Check(); err != nil {
 		p.fail(err)
 		return
@@ -530,9 +522,9 @@ func (p *pass) FillRect(r image.Rectangle, c render.Color, m render.Mask) {
 				switch k {
 				case 0:
 				case 0xff:
-					over(row[x*4:x*4+4], c.B, c.G, c.R, c.A)
+					over(row[x*4:x*4+4], c.B(), c.G(), c.R(), c.A())
 				default:
-					over(row[x*4:x*4+4], scale(c.B, k), scale(c.G, k), scale(c.R, k), scale(c.A, k))
+					over(row[x*4:x*4+4], scale(c.B(), k), scale(c.G(), k), scale(c.R(), k), scale(c.A(), k))
 				}
 			}
 		}
@@ -543,9 +535,6 @@ func (p *pass) FillGoo(r image.Rectangle, c render.Color, g render.Goo) {
 	switch {
 	case !p.active:
 		p.fail(errors.New("soft: FillGoo outside a pass"))
-		return
-	case !c.Premultiplied():
-		p.fail(fmt.Errorf("soft: color %+v is not premultiplied", c))
 		return
 	case g.A.Rect.Empty() || g.B.Rect.Empty() || !(g.Smooth >= 0) || !(g.A.Radius >= 0) || !(g.B.Radius >= 0):
 		p.fail(fmt.Errorf("soft: goo %+v is not two rounded rectangles with a smoothing of zero or more", g))
@@ -563,9 +552,9 @@ func (p *pass) FillGoo(r image.Rectangle, c render.Color, g render.Goo) {
 				switch k := toByte(lgpu.GooCoverage(g, float32(x)+0.5, float32(y)+0.5)); k {
 				case 0:
 				case 0xff:
-					over(row[x*4:x*4+4], c.B, c.G, c.R, c.A)
+					over(row[x*4:x*4+4], c.B(), c.G(), c.R(), c.A())
 				default:
-					over(row[x*4:x*4+4], scale(c.B, k), scale(c.G, k), scale(c.R, k), scale(c.A, k))
+					over(row[x*4:x*4+4], scale(c.B(), k), scale(c.G(), k), scale(c.R(), k), scale(c.A(), k))
 				}
 			}
 		}

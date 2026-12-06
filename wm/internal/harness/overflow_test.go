@@ -18,7 +18,7 @@ func testABufferLargerThanItsFrameStaysInsideIt(t *testing.T, start gpuStarter) 
 		heldForever(cfg)
 		cfg.WM.Gaps = wm.Gaps{Inner: 20}
 	}, small)
-	bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	c, w := open(t, h, "big", fillGreen)
 	h.Eventually("the window over the output", showing(150, 50, greenColor))
 	w.Stop()
