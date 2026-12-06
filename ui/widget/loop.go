@@ -36,9 +36,7 @@ func (l *loop) set(on bool) {
 		l.stop()
 		return
 	}
-	if onScreen(l.owner) {
-		l.start()
-	}
+	l.sync()
 }
 
 // arranged syncs the loop with the owner's visibility: only the
@@ -48,11 +46,22 @@ func (l *loop) arranged() {
 	if l.on {
 		nodeOf(l.owner).scratch().volatility++
 	}
+	l.sync()
+}
+
+func (l *loop) sync() {
 	switch {
 	case !onScreen(l.owner):
-		l.stop()
+		l.park()
 	case l.on && l.cancel == nil:
 		l.start()
+	}
+}
+
+func (l *loop) park() {
+	l.stop()
+	if l.on {
+		nodeOf(l.owner).parkUnseen()
 	}
 }
 
@@ -71,6 +80,7 @@ func (l *loop) start() {
 	l.cancel = anim.Drive(nodeOf(l.owner), func(now time.Time) bool {
 		if !onScreen(l.owner) {
 			l.cancel = nil
+			nodeOf(l.owner).parkUnseen()
 			return false
 		}
 		l.step(float64(now.Sub(started)%l.period) / float64(l.period))

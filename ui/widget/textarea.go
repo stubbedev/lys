@@ -886,24 +886,15 @@ func (t *TextArea) CursorPos() (line, col int) { return t.cursor.line, t.cursor.
 // line's logical start side — visual left under a left-to-right base,
 // visual right under a right-to-left one — the next line's start
 // otherwise. Without extend an active selection collapses to its
-// logical start moving left and its end moving right instead.
+// visually-directed edge instead.
 func (t *TextArea) stepHorizontal(delta int, extend bool) {
 	t.clearPreedit()
-	if !extend {
-		if start, end, active := t.Selection(); active {
-			edge := end
-			if delta < 0 {
-				edge = start
-			}
-			t.cursor, t.anchor = edge, edge
-			t.Invalidate()
-			return
-		}
+	if !extend && t.collapseToEdge(delta) {
+		return
 	}
 	c := t.clamp(t.cursor)
 	col, ok := t.visualStep(c.line, c.col, delta)
-	backward := delta < 0 != text.RTL(string(t.lines[c.line]), t.dir)
-	switch {
+	switch backward := t.backward(c.line, delta); {
 	case ok:
 		c.col = col
 	case backward && c.line > 0:
@@ -966,19 +957,8 @@ func (t *TextArea) moveVertical(dline int, extend bool) {
 // edge, the standard first-press behavior.
 func (t *TextArea) wordTo(delta int, extend bool) {
 	t.clearPreedit()
-	if !extend {
-		if _, _, active := t.Selection(); active {
-			start, end := t.ordered()
-			edge := end
-			if t.visualEdge(delta, start, end) == start {
-				edge = start
-			}
-			t.cursor, t.anchor = edge, edge
-			t.hasPref = false
-			t.panToCaret()
-			t.Invalidate()
-			return
-		}
+	if !extend && t.collapseToEdge(delta) {
+		return
 	}
 	c := t.clamp(t.cursor)
 	col := t.visualWordStep(c.line, c.col, delta)
@@ -994,16 +974,29 @@ func (t *TextArea) wordTo(delta int, extend bool) {
 	t.Invalidate()
 }
 
-// visualEdge returns which of two logical positions on one line sits
-// further in the visual direction delta points: the caret table's x,
-// which follows mixed-direction lines, decides.
-func (t *TextArea) visualEdge(delta int, a, b pos) pos {
-	xa := t.shapeLine(t.lines[a.line]).CaretX(a.col)
-	xb := t.shapeLine(t.lines[b.line]).CaretX(b.col)
-	if delta < 0 == (xa < xb) {
-		return a
+func (t *TextArea) collapseToEdge(delta int) bool {
+	start, end, active := t.Selection()
+	if !active {
+		return false
 	}
-	return b
+	edge := end
+	if start.line == end.line {
+		sh := t.shapeLine(t.lines[start.line])
+		if delta < 0 == (sh.CaretX(start.col) < sh.CaretX(end.col)) {
+			edge = start
+		}
+	} else if t.backward(t.clamp(t.cursor).line, delta) {
+		edge = start
+	}
+	t.cursor, t.anchor = edge, edge
+	t.hasPref = false
+	t.panToCaret()
+	t.Invalidate()
+	return true
+}
+
+func (t *TextArea) backward(line, delta int) bool {
+	return delta < 0 != text.RTL(string(t.lines[line]), t.dir)
 }
 
 // MoveWord moves the cursor one visual word within its line: the word

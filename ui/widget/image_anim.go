@@ -39,8 +39,13 @@ func (p *imagePlayback) stop() {
 // for the old one does nothing.
 func (p *imagePlayback) sync(w Widget, a *render.Animation, gen *uint64) {
 	done := a != nil && a.Loops > 0 && p.plays >= a.Loops
-	if a == nil || !onScreen(w) || anim.Instant() || done {
+	if a == nil || anim.Instant() || done {
 		p.stop()
+		return
+	}
+	if !onScreen(w) {
+		p.stop()
+		nodeOf(w).parkUnseen()
 		return
 	}
 	if p.cancel != nil {
@@ -49,7 +54,11 @@ func (p *imagePlayback) sync(w Widget, a *render.Animation, gen *uint64) {
 	want := *gen
 	p.cancel = anim.Play(nodeOf(w), anim.Delay(a.Frames[p.frame].Delay), anim.Animate(0, func(float64) {
 		p.cancel = nil
-		if *gen != want || !onScreen(w) {
+		if *gen != want {
+			return
+		}
+		if !onScreen(w) {
+			nodeOf(w).parkUnseen()
 			return
 		}
 		next := p.frame + 1
@@ -105,3 +114,5 @@ func (im *Image) restartPlayback() { im.play.restart(im, im.animation(), &im.gen
 // syncPlayback schedules the next frame when the image should be
 // playing, and stops it otherwise.
 func (im *Image) syncPlayback() { im.play.sync(im, im.animation(), &im.gen) }
+
+func (im *Image) resumeSeen() { im.syncPlayback() }

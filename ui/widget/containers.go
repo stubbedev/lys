@@ -174,6 +174,11 @@ func (s *Stack) appendChildren(buf []Widget) []Widget {
 	return buf
 }
 
+func (s *Stack) showsChild(kid Widget) bool {
+	k, ok := s.kids[s.visible]
+	return ok && sameWidget(k, kid)
+}
+
 // appendStyleKids is every page, shown or not (styleKids): a hidden
 // page keeps its cascade, so a restyle reaches it before it shows.
 func (s *Stack) appendStyleKids(buf []Widget) []Widget {

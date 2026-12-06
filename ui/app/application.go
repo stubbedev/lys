@@ -655,7 +655,7 @@ func (a *Application) openWindow(w *Window, cfg WindowConfig) (*hostWindow, erro
 		return nil, fmt.Errorf("app: %w", err)
 	}
 	w.win = win
-	hw := a.newWindow(win, max(cfg.Scale, 1), cfg.Root, windowHooks{
+	hw, err := a.newWindow(win, max(cfg.Scale, 1), cfg.Root, windowHooks{
 		background:  cfg.Background,
 		opaque:      opaqueFor(cfg.Background, cfg.Opaque),
 		onPress:     cfg.OnPress,
@@ -666,6 +666,9 @@ func (a *Application) openWindow(w *Window, cfg WindowConfig) (*hostWindow, erro
 		blur:        cfg.BackgroundBlur,
 		onPresented: cfg.OnPresented,
 	}, cfg.OnClosed, w.kind)
+	if err != nil {
+		return nil, err
+	}
 	hw.win = w
 	if cfg.Parent != nil {
 		w.SetTransientFor(cfg.Parent)
@@ -761,7 +764,7 @@ func (a *Application) openLayer(l *LayerWindow, cfg LayerConfig) (*hostWindow, e
 		return nil, err
 	}
 	l.ls = ls
-	hw := a.newWindow(&layerHost{ls: ls, out: cfg.Output}, max(scale, 1), cfg.Root, windowHooks{
+	hw, err := a.newWindow(&layerHost{ls: ls, out: cfg.Output}, max(scale, 1), cfg.Root, windowHooks{
 		background:  cfg.Background,
 		opaque:      opaqueFor(cfg.Background, cfg.Opaque),
 		onPress:     cfg.OnPress,
@@ -772,6 +775,9 @@ func (a *Application) openLayer(l *LayerWindow, cfg LayerConfig) (*hostWindow, e
 		blur:        cfg.BackgroundBlur,
 		onPresented: cfg.OnPresented,
 	}, cfg.OnClosed, layerMotion(cfg))
+	if err != nil {
+		return nil, err
+	}
 	hw.layer = l
 	setGutter(hw.morph, l.gutter)
 	// A rotated output's transform must be published before the first
@@ -818,11 +824,14 @@ func (h *layerHost) Size() (int, int) {
 // toplevels open and close instantly — while KindOverlay (layer
 // surfaces) and KindDialog get enter/exit tweens whose exit keeps the
 // loop alive until it lands.
-func (a *Application) newWindow(host surfaceOwner, scale int, root widget.Widget, hooks windowHooks, onClosed func(), animKind surfx.Kind) *hostWindow {
+func (a *Application) newWindow(host surfaceOwner, scale int, root widget.Widget, hooks windowHooks, onClosed func(), animKind surfx.Kind) (*hostWindow, error) {
 	hooks.onClosed = onClosed
 	ov := windowRoot(root)
 	ov.SetOn(a.inspectOn)
-	w := newHostWindow(a.sess, host, scale, ov, hooks, a.dnd, a.primary, &a.anim, animKind, hostCloser(host))
+	w, err := newHostWindow(a.sess, host, scale, ov, hooks, a.dnd, a.primary, &a.anim, animKind, hostCloser(host))
+	if err != nil {
+		return nil, err
+	}
 	w.styleRoot = root
 	// A renderer that failed draws nothing: Run reports the failure
 	// before the loop's first draw.
@@ -841,7 +850,7 @@ func (a *Application) newWindow(host surfaceOwner, scale int, root widget.Widget
 	widget.MarkA11yChanged()
 	// Wake the parked loop so a new window paints promptly.
 	a.sess.WakeAfter(0)
-	return w
+	return w, nil
 }
 
 // WindowRoot is root as every window hosts it, for a harness that draws

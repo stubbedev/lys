@@ -382,6 +382,10 @@ func (n *Notebook) appendChildren(buf []Widget) []Widget {
 	return buf
 }
 
+func (n *Notebook) showsChild(kid Widget) bool {
+	return n.selected < len(n.tabs) && sameWidget(n.tabs[n.selected].w, kid)
+}
+
 // SetEnabled turns the notebook's subtree on or off through the
 // per-query enable walk, like Box. Like Stack, hidden pages stay
 // untouched: they are not painted, so they need no repaint.

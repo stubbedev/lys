@@ -60,6 +60,8 @@ func (s *Spinner) Arrange(r render.Rect) {
 	s.spin.arranged()
 }
 
+func (s *Spinner) resumeSeen() { s.spin.sync() }
+
 // Measure wants a size×size square.
 func (s *Spinner) Measure(axis Axis, forSize int) Sizes {
 	if sz, ok := s.measureHit(axis, forSize); ok {
