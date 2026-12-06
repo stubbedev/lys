@@ -15,6 +15,7 @@ type kernelDevice interface {
 	FD() int
 	Path() string
 	Number() (uint64, error)
+	Driver() (string, error)
 	Cap(capability uint64) (uint64, error)
 	Resources() (kdrm.Resources, error)
 	Connector(id uint32) (kdrm.Connector, error)
@@ -78,6 +79,11 @@ func (d device) Path() string {
 func (d device) Number() (uint64, error) {
 	n, err := d.kernel.Number()
 	return n, d.lost(err)
+}
+
+func (d device) Driver() (string, error) {
+	name, err := d.kernel.Driver()
+	return name, d.lost(err)
 }
 
 func (d device) Cap(capability uint64) (uint64, error) {

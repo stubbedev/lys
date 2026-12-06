@@ -15877,7 +15877,6 @@
       "iter",
       "maps",
       "math",
-      "os",
       "path/filepath",
       "slices",
       "strconv",
@@ -15893,6 +15892,7 @@
       "wm/internal/testenv"
     ],
     "testExternal": [
+      "os",
       "runtime",
       "sync/atomic",
       "testing"

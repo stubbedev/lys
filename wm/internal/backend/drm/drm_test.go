@@ -89,6 +89,7 @@ type splash struct {
 }
 
 type fakeDevice struct {
+	driver             string
 	legacyCursorMoves  []legacyCursorMove
 	refuseLegacyCursor error
 	onLegacyCursorMove func()
@@ -207,6 +208,8 @@ func (f *fakeDevice) CRTCSequence(crtc uint32) (kdrm.Vblank, error) {
 }
 
 func (f *fakeDevice) Number() (uint64, error) { return fakeNumber, nil }
+
+func (f *fakeDevice) Driver() (string, error) { return f.driver, nil }
 
 func (f *fakeDevice) Cap(c uint64) (uint64, error) {
 	if f.removed {
@@ -3401,5 +3404,17 @@ func TestAReclaimedCardRestatesItsModeAndTurnsOffThePlanesItDoesNotHold(t *testi
 	}
 	if frame.flags&kdrm.AtomicAllowModeset == 0 || frame.values[[2]uint32{o.primary.id, propPlaneCRTC}] != uint64(o.crtc.id) || frame.values[[2]uint32{o.crtc.id, propActive}] != 1 {
 		t.Fatalf("the first frame after the reclaim restates neither the mode nor the plane: %+v", frame)
+	}
+}
+
+func TestTheDriverIsTheOneTheDeviceNames(t *testing.T) {
+	for _, driver := range []string{"i915", ""} {
+		r := boot(t, func(d *fakeDevice) allocator {
+			d.driver = driver
+			return &fakeAlloc{soft: soft.New()}
+		})
+		if r.b.driver != driver {
+			t.Errorf("a device naming driver %q gave %q", driver, r.b.driver)
+		}
 	}
 }

@@ -10,8 +10,6 @@ import (
 	"iter"
 	"maps"
 	"math"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -265,7 +263,9 @@ func newBackend(l *loop.Loop, dev device, alloc allocator, opts Options) (*Backe
 	if b.number, err = dev.Number(); err != nil {
 		return nil, err
 	}
-	b.driver = driverOf(b.number)
+	if b.driver, err = dev.Driver(); err != nil {
+		return nil, fmt.Errorf("drm: name the driver of %s: %w", dev.Path(), err)
+	}
 	res, err := dev.Resources()
 	if err != nil {
 		return nil, err
@@ -313,14 +313,6 @@ func newBackend(l *loop.Loop, dev device, alloc allocator, opts Options) (*Backe
 		return nil, err
 	}
 	return b, nil
-}
-
-func driverOf(number uint64) string {
-	link, err := os.Readlink(fmt.Sprintf("/sys/dev/char/%d:%d/device/driver", unix.Major(number), unix.Minor(number)))
-	if err != nil {
-		return ""
-	}
-	return filepath.Base(link)
 }
 
 func deepLayouts(formats []fourcc.Format, blob []byte, renderable []layout) ([]layout, error) {
