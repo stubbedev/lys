@@ -534,3 +534,13 @@ func TestACarryIntoAWorkingTargetIsRefused(t *testing.T) {
 func TestDestroyedTargetsAreReused(t *testing.T) {
 	rendertest.DestroyedTargetsAreReused(t, soft.New())
 }
+
+func TestStagedUploadsCopyEveryPixel(t *testing.T) {
+	size := rendertest.UploadTargetSize()
+	rendertest.StagedUploads(t, soft.New(), soft.NewBuffer(size.X, size.Y), 4)
+}
+
+func TestStagedUploadsSurviveALostDevice(t *testing.T) {
+	size := rendertest.UploadTargetSize()
+	rendertest.StagedUploadsSurviveALostDevice(t, soft.New(), soft.NewBuffer(size.X, size.Y))
+}

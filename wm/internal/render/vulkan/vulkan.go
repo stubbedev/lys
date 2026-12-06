@@ -51,6 +51,9 @@ type Renderer struct {
 	shaders   map[*screenShader]struct{}
 	carried   []lgpu.Carry
 	pools     [floatTarget + 1]render.TargetPool[pooled]
+	stagings  map[*staging]struct{}
+	spare     []*staging
+	closed    bool
 }
 
 type pooled struct {
@@ -84,6 +87,7 @@ func newRenderer(d *lgpu.Device, s source) *Renderer {
 	r := &Renderer{
 		d: d, source: s,
 		textures: map[*texture]struct{}{}, targets: map[*Target]struct{}{}, linears: map[*linearCopy]struct{}{}, shaders: map[*screenShader]struct{}{},
+		stagings: map[*staging]struct{}{},
 	}
 	d.BeforeBuild(r.compiling)
 	return r
@@ -195,6 +199,9 @@ func (r *Renderer) Recover() error {
 		return fmt.Errorf("vulkan: a new device after a device loss: %w", err)
 	}
 	r.d, r.lost = d, nil
+	for s := range r.stagings {
+		s.h = nil
+	}
 	d.BeforeBuild(r.compiling)
 	if r.offThread {
 		if err := r.prepareWithOffscreen(nil); err != nil {
@@ -284,6 +291,11 @@ func (r *Renderer) Close() error {
 		errs = append(errs, l.closeDmabuf())
 	}
 	r.drainPools()
+	r.closed = true
+	for _, s := range r.spare {
+		errs = append(errs, s.close())
+	}
+	r.spare = nil
 	r.d.Close()
 	return errors.Join(errs...)
 }
@@ -361,7 +373,33 @@ func (t *texture) update(dst image.Rectangle, stride int, data []byte) error {
 	if t.r.lost != nil {
 		return nil
 	}
+	t.r.counts.Copied(dst)
 	return t.r.note(t.t.Update(dst, stride, data))
+}
+
+func (t *texture) UpdateStaged(dst image.Rectangle, st render.Staging, offset, stride int) error {
+	t.r.counts.Uploads++
+	s, ok := st.(*staging)
+	if !ok || s.r != t.r {
+		return fmt.Errorf("vulkan: update from a staging of another renderer (%T)", st)
+	}
+	if offset < 0 || offset > s.n {
+		return fmt.Errorf("vulkan: staging offset %d outside %d bytes", offset, s.n)
+	}
+	if err := render.CheckUpdate(t.Size(), dst, stride, s.n-offset); err != nil {
+		return err
+	}
+	if t.r.lost != nil {
+		return nil
+	}
+	if !t.r.d.ImportsHostMemory() {
+		return t.update(dst, stride, s.Bytes()[offset:])
+	}
+	h, err := s.imported()
+	if err != nil || h == nil {
+		return err
+	}
+	return t.r.note(t.t.UpdateFromHost(dst, h, offset, stride))
 }
 
 func (t *texture) Destroy() error {

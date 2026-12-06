@@ -22,12 +22,18 @@ import (
 type spyTexture struct {
 	render.Texture
 	updates   []image.Rectangle
+	staged    []image.Rectangle
 	destroyed bool
 }
 
 func (t *spyTexture) Update(dst image.Rectangle, stride int, data []byte) error {
 	t.updates = append(t.updates, dst)
 	return t.Texture.Update(dst, stride, data)
+}
+
+func (t *spyTexture) UpdateStaged(dst image.Rectangle, st render.Staging, offset, stride int) error {
+	t.staged = append(t.staged, dst)
+	return t.Texture.UpdateStaged(dst, st, offset, stride)
 }
 
 func (t *spyTexture) Destroy() error {
@@ -248,6 +254,49 @@ func (r *rig) texel(tex *spyTexture, x, y int) [4]byte {
 	return [4]byte(b.Pix[i : i+4])
 }
 
+func TestALargeCommitUploadsFromItsStagedCopyAndASmallOneInPlace(t *testing.T) {
+	r := setup(t)
+	const side = 1024
+	mem, pool := r.pool(side * side * 4)
+	rel := &releases{}
+	b, err := pool.CreateBuffer(rel, 0, side, side, side*4, cw.WlShmFormatXrgb8888)
+	must(t, err)
+	s, err := r.wlComp.CreateSurface(struct{ cw.WlSurfaceHandler }{})
+	must(t, err)
+	must(t, s.Attach(b, 0, 0), s.DamageBuffer(0, 0, side, side), s.Commit())
+	waittest.Until(t, func() bool { r.roundtrip(); return rel.n == 1 }, "the first commit to apply")
+	r.on(func() { r.renderer.textures[0].updates = nil })
+	mem[(5*side+7)*4] = 0x44
+	must(t, s.Attach(b, 0, 0), s.DamageBuffer(0, 0, side, side), s.Commit())
+	waittest.Until(t, func() bool { r.roundtrip(); return rel.n == 2 }, "the staged commit to apply")
+	r.on(func() {
+		if len(r.renderer.textures) != 1 {
+			t.Errorf("%d textures, want one", len(r.renderer.textures))
+			return
+		}
+		tex := r.renderer.textures[0]
+		if len(tex.updates) != 0 || len(tex.staged) != 1 || tex.staged[0] != image.Rect(0, 0, side, side) {
+			t.Errorf("a full-damage commit updated %v in place and %v from its staged copy, want only the whole buffer staged", tex.updates, tex.staged)
+		}
+		if got := r.texel(tex, 7, 5)[0]; got != 0x44 {
+			t.Errorf("staged texel = %#x, want 0x44", got)
+		}
+		tex.staged = nil
+	})
+	mem[(9*side+9)*4] = 0x55
+	must(t, s.Attach(b, 0, 0), s.DamageBuffer(9, 9, 1, 1), s.Commit())
+	waittest.Until(t, func() bool { r.roundtrip(); return rel.n == 3 }, "the small commit to apply")
+	r.on(func() {
+		tex := r.renderer.textures[0]
+		if len(tex.staged) != 0 || len(tex.updates) != 1 || tex.updates[0] != image.Rect(9, 9, 10, 10) {
+			t.Errorf("a one-pixel commit updated %v in place and %v staged, want the pixel in place", tex.updates, tex.staged)
+		}
+		if got := r.texel(tex, 9, 9)[0]; got != 0x55 {
+			t.Errorf("damaged texel = %#x, want 0x55", got)
+		}
+	})
+}
+
 func TestCommitUploadsDamageOnceAndReleases(t *testing.T) {
 	r := setup(t)
 	mem, pool := r.pool(4 * 4 * 4 * 2)
@@ -267,7 +316,9 @@ func TestCommitUploadsDamageOnceAndReleases(t *testing.T) {
 	r.on(func() {
 		if len(r.renderer.textures) != 1 || r.renderer.textures[0].Size() != image.Pt(4, 4) {
 			t.Errorf("textures %v, want one 4x4 upload", len(r.renderer.textures))
+			return
 		}
+		r.renderer.textures[0].updates = nil
 	})
 	mem[(1*4+1)*4] = 0x22
 	mem[(3*4+3)*4] = 0x33

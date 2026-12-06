@@ -16246,6 +16246,7 @@
     ],
     "testImports": [
       "lib/testhome",
+      "lib/udmabuf",
       "lib/waittest",
       "wm/internal/backend/headless",
       "wm/internal/protocol/client/kdeserverdecoration",
@@ -18164,6 +18165,7 @@
       "wm/internal/protocol/client/xdgshell",
       "wm/internal/protocol/client/xdgtopleveltag",
       "wm/internal/render",
+      "wm/internal/render/soft",
       "wm/internal/wlclient"
     ],
     "testExternal": [
@@ -18189,19 +18191,19 @@
       "image",
       "os",
       "runtime/debug",
-      "slices",
-      "sync",
       "sync/atomic"
     ],
     "testImports": [
       "lib/testhome",
       "lib/waittest",
       "wm/internal/protocol/client/wayland",
+      "wm/internal/render/soft",
       "wm/internal/testenv",
       "wm/internal/wlclient"
     ],
     "testExternal": [
       "path/filepath",
+      "slices",
       "testing"
     ]
   },

@@ -13,6 +13,7 @@ import (
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/render"
+	"github.com/stubbedev/lys/wm/internal/render/soft"
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/surface"
 	"github.com/stubbedev/lys/wm/internal/testenv"
@@ -39,8 +40,33 @@ func (r *reader) Committed(s *surface.Surface) error {
 
 func (r *reader) Destroyed(*surface.Surface) error { return nil }
 
+type countingStager struct {
+	r                *soft.Renderer
+	staged, released int
+}
+
+type countedStaging struct {
+	render.Staging
+	c *countingStager
+}
+
+func (c *countingStager) Stage(n int) (render.Staging, error) {
+	s, err := c.r.Stage(n)
+	if err != nil {
+		return nil, err
+	}
+	c.staged++
+	return countedStaging{s, c}, nil
+}
+
+func (s countedStaging) Release() error {
+	s.c.released++
+	return s.Staging.Release()
+}
+
 type env struct {
 	t      *testing.T
+	stager *countingStager
 	loop   *loop.Loop
 	disp   *server.Display
 	dir    string
@@ -80,14 +106,14 @@ func setup(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, loop: l, dir: dir, reader: &reader{}, done: make(chan error, 1)}
+	e := &env{t: t, loop: l, dir: dir, reader: &reader{}, stager: &countingStager{r: soft.New()}, done: make(chan error, 1)}
 	if e.disp, err = server.New(l, server.Options{RuntimeDir: dir, Report: func(err error) { t.Error(err) }}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := surface.New(e.disp, e.reader); err != nil {
 		t.Fatal(err)
 	}
-	if e.m, err = New(e.disp, l, []render.Format{render.ARGB8888, render.XRGB8888}); err != nil {
+	if e.m, err = New(e.disp, l, e.stager, []render.Format{render.ARGB8888, render.XRGB8888}); err != nil {
 		t.Fatal(err)
 	}
 	go func() { e.done <- l.Run() }()
@@ -211,7 +237,7 @@ func TestFormatsComeFromTheRenderer(t *testing.T) {
 	if !slices.Equal(c.formats.got, []cw.WlShmFormat{cw.WlShmFormatArgb8888, cw.WlShmFormatXrgb8888}) {
 		t.Fatalf("formats = %v", c.formats.got)
 	}
-	if _, err := New(nil, nil, []render.Format{render.XRGB8888}); err == nil {
+	if _, err := New(nil, nil, soft.New(), []render.Format{render.XRGB8888}); err == nil {
 		t.Fatal("a renderer without ARGB8888 was accepted")
 	}
 }
@@ -391,15 +417,20 @@ func TestAnUntrustedPoolIsCopiedOffTheLoop(t *testing.T) {
 	c.roundtrip()
 	var pixels [][]byte
 	var touches uint64
+	var staged, released int
 	waittest.Until(t, func() bool {
 		e.onLoop(func() error {
 			pixels, touches = e.reader.pixels, e.m.LoopTouches()
+			staged, released = e.stager.staged, e.stager.released
 			return nil
 		})
 		return len(pixels) != 0
 	}, "the commit to apply once its copy finished")
 	if touches != 0 {
 		t.Fatalf("%d reads touched an untrusted pool on the loop", touches)
+	}
+	if staged != 1 || released != 1 {
+		t.Fatalf("%d stagings made and %d released for one read commit, want 1 and 1", staged, released)
 	}
 	if !slices.Equal(pixels[0], []byte{0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a}) {
 		t.Fatalf("staged pixels %v", pixels[0])

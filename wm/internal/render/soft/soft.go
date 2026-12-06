@@ -98,12 +98,48 @@ func (t *texture) update(dst image.Rectangle, stride int, data []byte) error {
 	if err := render.CheckUpdate(t.size, dst, stride, len(data)); err != nil {
 		return err
 	}
+	t.owner.counts.Copied(dst)
 	for y := dst.Min.Y; y < dst.Max.Y; y++ {
 		row := t.pix[y*t.stride+dst.Min.X*4 : y*t.stride+dst.Max.X*4]
 		copy(row, data[(y-dst.Min.Y)*stride:])
 		t.format.DecodeRow(row)
 	}
 	return nil
+}
+
+func (t *texture) UpdateStaged(dst image.Rectangle, st render.Staging, offset, stride int) error {
+	s, ok := st.(*staging)
+	if !ok || s.r != t.owner {
+		return fmt.Errorf("soft: update from a staging of another renderer (%T)", st)
+	}
+	if offset < 0 || offset > len(s.pix) {
+		return fmt.Errorf("soft: staging offset %d outside %d bytes", offset, len(s.pix))
+	}
+	return t.Update(dst, stride, s.pix[offset:])
+}
+
+type staging struct {
+	r   *Renderer
+	pix []byte
+}
+
+func (s *staging) Bytes() []byte { return s.pix }
+
+func (s *staging) Release() error {
+	s.r.spare = s.pix[:0]
+	return nil
+}
+
+func (r *Renderer) Stage(n int) (render.Staging, error) {
+	if n <= 0 {
+		return nil, fmt.Errorf("soft: a staging of %d bytes", n)
+	}
+	pix := r.spare[:0]
+	r.spare = nil
+	if cap(pix) < n {
+		pix = make([]byte, n)
+	}
+	return &staging{r: r, pix: pix[:n]}, nil
 }
 
 func (t *texture) Destroy() error {
@@ -120,6 +156,7 @@ type Renderer struct {
 	gen      uint64
 	textures render.TargetPool[[]byte]
 	working  render.TargetPool[[]float32]
+	spare    []byte
 }
 
 func forget[T any](T) {}

@@ -45,45 +45,63 @@ func BenchmarkStallShmUpload(b *testing.B) {
 	}
 	benchRenderer(b, "vulkan", func(b *testing.B, r render.Renderer) {
 		for _, d := range damages {
-			b.Run(d.name, func(b *testing.B) {
-				stride := d.size.X * 4
-				pix := make([]byte, stride*d.size.Y)
-				for i := range pix {
-					pix[i] = byte(i)
+			for _, staged := range []bool{false, true} {
+				name := d.name
+				if staged {
+					name += "-staged"
 				}
-				tex, err := r.NewTexture(render.ARGB8888, d.size, stride, pix)
-				if err != nil {
-					b.Fatal(err)
-				}
-				defer func() { _ = tex.Destroy() }()
-				target, err := r.NewTarget(image.Pt(16, 16))
-				if err != nil {
-					b.Fatal(err)
-				}
-				defer func() { _ = target.Destroy() }()
-				data := pix[d.rect.Min.Y*stride+d.rect.Min.X*4:]
-				samples := make([]time.Duration, 0, 1024)
-				b.SetBytes(int64(d.rect.Dx() * d.rect.Dy() * 4))
-				b.ReportAllocs()
-				for b.Loop() {
-					at := time.Now()
-					if err := tex.Update(d.rect, stride, data); err != nil {
-						b.Fatal(err)
-					}
-					samples = append(samples, time.Since(at))
-					p, err := r.Begin(target, render.Region{image.Rectangle{Max: target.Size()}})
-					if err != nil {
-						b.Fatal(err)
-					}
-					p.DrawTexture(tex, render.FRect{W: 16, H: 16}, image.Rectangle{Max: target.Size()}, render.Normal, 1, render.Mask{})
-					if err := p.End(); err != nil {
-						b.Fatal(err)
-					}
-				}
-				reportLatencies(b, samples)
-			})
+				b.Run(name, func(b *testing.B) { benchShmUpload(b, r, d.size, d.rect, staged) })
+			}
 		}
 	})
+}
+
+func benchShmUpload(b *testing.B, r render.Renderer, size image.Point, rect image.Rectangle, staged bool) {
+	stride := size.X * 4
+	s, err := r.Stage(stride * size.Y)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer func() { _ = s.Release() }()
+	pix := s.Bytes()
+	for i := range pix {
+		pix[i] = byte(i)
+	}
+	px := render.Pixels{Data: pix, Stride: stride}
+	if staged {
+		px.Staging = s
+	}
+	tex, err := r.NewTexture(render.ARGB8888, size, stride, pix)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer func() { _ = tex.Destroy() }()
+	target, err := r.NewTarget(image.Pt(16, 16))
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer func() { _ = target.Destroy() }()
+	samples := make([]time.Duration, 0, 1024)
+	b.SetBytes(int64(rect.Dx() * rect.Dy() * 4))
+	b.ReportAllocs()
+	copied := r.Counts().CopiedBytes
+	for b.Loop() {
+		at := time.Now()
+		if err := px.Into(tex, rect, rect.Min); err != nil {
+			b.Fatal(err)
+		}
+		samples = append(samples, time.Since(at))
+		p, err := r.Begin(target, render.Region{image.Rectangle{Max: target.Size()}})
+		if err != nil {
+			b.Fatal(err)
+		}
+		p.DrawTexture(tex, render.FRect{W: 16, H: 16}, image.Rectangle{Max: target.Size()}, render.Normal, 1, render.Mask{})
+		if err := p.End(); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ReportMetric(float64(r.Counts().CopiedBytes-copied)/float64(b.N), "loop-copied-B/op")
+	reportLatencies(b, samples)
 }
 
 func dropPageCache(b *testing.B, path string) {

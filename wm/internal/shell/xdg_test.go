@@ -22,6 +22,7 @@ import (
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	sxdg "github.com/stubbedev/lys/wm/internal/protocol/server/xdgshell"
 	"github.com/stubbedev/lys/wm/internal/render"
+	"github.com/stubbedev/lys/wm/internal/render/soft"
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/shm"
 	"github.com/stubbedev/lys/wm/internal/surface"
@@ -144,7 +145,7 @@ func setup(t *testing.T, configure ...func(*recorder)) *env {
 	if _, err := surface.New(e.disp, noSurfaces{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := shm.New(e.disp, l, []render.Format{render.ARGB8888, render.XRGB8888}); err != nil {
+	if _, err := shm.New(e.disp, l, soft.New(), []render.Format{render.ARGB8888, render.XRGB8888}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.disp.AddGlobal(sw.WlSeatInterface, 1, func(c *server.Client, id wire.ObjectID, v uint32) error {

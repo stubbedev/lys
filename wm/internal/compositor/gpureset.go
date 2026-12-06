@@ -81,7 +81,7 @@ func (c *Compositor) reupload() error {
 		}
 		c.reuploads++
 		c.uploadRects = append(c.uploadRects[:0], image.Rectangle{Max: u.size})
-		errs = append(errs, b.Read(func(data []byte, stride int) error { return c.updateTexture(u, s, data, stride) }))
+		errs = append(errs, b.ReadPixels(func(px render.Pixels) error { return c.updateTexture(u, s, px) }))
 	}
 	return errors.Join(errs...)
 }

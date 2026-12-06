@@ -208,6 +208,7 @@ func (c *Commands) LoadDevice(device Device) error {
 	// VK_KHR_external_memory_fd and VK_EXT_image_drm_format_modifier:
 	// exporting an image's memory as a dmabuf and reading its layout.
 	c.getMemoryFdKHR = c.deviceProcAddr(device, "vkGetMemoryFdKHR")
+	c.getMemoryHostPointerPropertiesEXT = c.deviceProcAddr(device, "vkGetMemoryHostPointerPropertiesEXT")
 	c.getMemoryFdPropertiesKHR = c.deviceProcAddr(device, "vkGetMemoryFdPropertiesKHR")
 	c.getImageDrmFormatModifierPropertiesEXT = c.deviceProcAddr(device, "vkGetImageDrmFormatModifierPropertiesEXT")
 	c.createImageView = c.deviceProcAddr(device, "vkCreateImageView")

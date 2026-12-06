@@ -1631,3 +1631,99 @@ func DestroyedTargetsAreReused(t *testing.T, r render.Renderer) {
 		t.Fatal(err)
 	}
 }
+
+func stagedPixels(t *testing.T, r render.Renderer, stride int, seed byte) render.Staging {
+	t.Helper()
+	s, err := r.Stage(stride * uploadSize.Y)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy(s.Bytes(), paddedPixels(uploadSize, stride, seed))
+	return s
+}
+
+// StagedUploads holds a texture to staged pixels, whole and in part,
+// copying perPixel bytes on the calling goroutine for each pixel it
+// uploads. The target is UploadTargetSize.
+func StagedUploads(t *testing.T, r render.Renderer, target render.ReadTarget, perPixel uint64) {
+	t.Helper()
+	stride := uploadSize.X*4 + 8
+	tex, err := r.NewBlankTexture(render.ARGB8888, uploadSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tex.Destroy() }()
+	all := image.Rectangle{Max: uploadSize}
+	part := image.Rect(50, 20, 610, 500)
+	before := r.Counts()
+	first := stagedPixels(t, r, stride, 1)
+	if err := (render.Pixels{Data: first.Bytes(), Stride: stride, Staging: first}).Into(tex, all, all.Min); err != nil {
+		t.Fatal(err)
+	}
+	second := stagedPixels(t, r, stride, 2)
+	if err := tex.UpdateStaged(part, second, part.Min.Y*stride+part.Min.X*4, stride); err != nil {
+		t.Fatal(err)
+	}
+	after := r.Counts()
+	if got, want := after.CopiedBytes-before.CopiedBytes, perPixel*uint64(all.Dx()*all.Dy()+part.Dx()*part.Dy()); got != want { //nolint:gosec // the areas are positive
+		t.Errorf("two staged uploads copied %d bytes, want %d", got, want)
+	}
+	if got := after.Uploads - before.Uploads; got != 2 {
+		t.Errorf("two staged uploads counted %d uploads", got)
+	}
+	checkUpload(t, r, target, tex, func(p image.Point) byte {
+		if p.In(part) {
+			return 2
+		}
+		return 1
+	})
+	if err := tex.UpdateStaged(all, second, len(second.Bytes())-stride, stride); err == nil {
+		t.Error("an update past the staging's end was taken")
+	}
+	if err := tex.UpdateStaged(all, foreignStaging{}, 0, stride); err == nil {
+		t.Error("an update from a staging the renderer did not make was taken")
+	}
+	if err := errors.Join(first.Release(), second.Release()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Stage(0); err == nil {
+		t.Error("an empty staging was made")
+	}
+}
+
+type foreignStaging struct{}
+
+func (foreignStaging) Bytes() []byte  { return make([]byte, 1<<22) }
+func (foreignStaging) Release() error { return nil }
+
+// StagedUploadsSurviveALostDevice fills a staging before the device is
+// lost and uploads it after the renderer recovered.
+func StagedUploadsSurviveALostDevice(t *testing.T, r render.Renderer, target render.ReadTarget) {
+	t.Helper()
+	stride := uploadSize.X * 4
+	tex, err := r.NewBlankTexture(render.ARGB8888, uploadSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tex.Destroy() }()
+	all := image.Rectangle{Max: uploadSize}
+	used := stagedPixels(t, r, stride, 3)
+	if err := tex.UpdateStaged(all, used, 0, stride); err != nil {
+		t.Fatal(err)
+	}
+	filled := stagedPixels(t, r, stride, 4)
+	r.LoseDevice()
+	if err := tex.UpdateStaged(all, used, 0, stride); err != nil {
+		t.Fatalf("a staged upload while the device is lost: %v", err)
+	}
+	if err := r.Recover(); err != nil {
+		t.Fatal(err)
+	}
+	if err := tex.UpdateStaged(all, filled, 0, stride); err != nil {
+		t.Fatal(err)
+	}
+	checkUpload(t, r, target, tex, func(image.Point) byte { return 4 })
+	if err := errors.Join(used.Release(), filled.Release()); err != nil {
+		t.Fatal(err)
+	}
+}

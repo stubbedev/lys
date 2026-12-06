@@ -393,7 +393,31 @@ type Texture interface {
 	Working() bool
 	Size() image.Point
 	Update(dst image.Rectangle, stride int, data []byte) error
+	UpdateStaged(dst image.Rectangle, s Staging, offset, stride int) error
 	Destroy() error
+}
+
+type Staging interface {
+	Bytes() []byte
+	Release() error
+}
+
+type Stager interface {
+	Stage(n int) (Staging, error)
+}
+
+type Pixels struct {
+	Data    []byte
+	Stride  int
+	Staging Staging
+}
+
+func (p Pixels) Into(tex Texture, dst image.Rectangle, from image.Point) error {
+	at := from.Y*p.Stride + from.X*4
+	if p.Staging != nil {
+		return tex.UpdateStaged(dst, p.Staging, at, p.Stride)
+	}
+	return tex.Update(dst, p.Stride, p.Data[at:])
 }
 
 // ScreenShader is a shader program in the form a renderer draws with.
@@ -427,6 +451,11 @@ type Counts struct {
 	ColdDraws   uint64
 	Incomplete  uint64
 	Skipped     uint64
+	CopiedBytes uint64
+}
+
+func (c *Counts) Copied(dst image.Rectangle) {
+	c.CopiedBytes += intconv.Must[uint64](dst.Dx() * dst.Dy() * 4)
 }
 
 type OffThreadBuilder interface {
@@ -434,6 +463,7 @@ type OffThreadBuilder interface {
 }
 
 type Renderer interface {
+	Stager
 	Speed() Speed
 	Counts() Counts
 	Formats() []Format

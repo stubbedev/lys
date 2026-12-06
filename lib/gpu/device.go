@@ -98,9 +98,12 @@ type Device struct {
 	linears   map[*Linear]struct{}
 	readbacks map[*Readback]struct{}
 	decoders  map[*VideoDecoder]struct{}
-	upload    *buffer
-	comp      compositor
-	active    *Pass
+	hosts     map[*HostBuffer]struct{}
+	// hostImports is whether the device imports HostMemory.
+	hostImports bool
+	upload      *buffer
+	comp        compositor
+	active      *Pass
 	// closed marks a device Close released.
 	closed bool
 	// pixels holds the CPU scratch canvases off the Go heap: the
@@ -251,7 +254,7 @@ func open(sel selection) (*Device, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Device{cmds: cmds, instance: instance, targets: map[*Target]struct{}{}, buffers: map[*Buffer]struct{}{}, textures: map[*Texture]struct{}{}, linears: map[*Linear]struct{}{}, readbacks: map[*Readback]struct{}{}, decoders: map[*VideoDecoder]struct{}{}}
+	d := &Device{cmds: cmds, instance: instance, targets: map[*Target]struct{}{}, buffers: map[*Buffer]struct{}{}, textures: map[*Texture]struct{}{}, linears: map[*Linear]struct{}{}, readbacks: map[*Readback]struct{}{}, decoders: map[*VideoDecoder]struct{}{}, hosts: map[*HostBuffer]struct{}{}}
 	d.masks.texels, d.stills.texels = maskTexels, stillTexels
 	d.waitLimit = fenceTimeout
 	d.inflight = make([]inflight, 0, queryRing)
@@ -374,6 +377,7 @@ func (d *Device) pick(p vk.PhysicalDevice, exporting bool, sel selection) error 
 			d.implicitFences = d.syncFiles && exporting && props.VendorID != nvidiaVendor
 			d.mapsPlanesWhole = props.VendorID == nvidiaVendor
 			d.ycbcr = d.probeYCbCr(p)
+			d.hostImports = d.probeHostImports(p, have)
 			timelines := d.sync2 && d.probeTimeline(p)
 			d.video, d.videoWhy = d.probeVideo(p, d.sync2, timelines, have)
 			d.decode, d.decodeWhy = d.probeDecode(p, d.sync2, timelines, d.ycbcr, have)
@@ -402,6 +406,9 @@ func (d *Device) open() error {
 		exts = append(exts, exportExtensions...)
 	}
 	exts = append(exts, d.timingExts...)
+	if d.hostImports {
+		exts = append(exts, hostMemoryExtension)
+	}
 	f13 := vk.PhysicalDeviceVulkan13Features{SType: vk.StructureTypePhysicalDeviceVulkan13Features, Synchronization2: vk.True}
 	if d.sync2 {
 		dci.PNext = (*uintptr)(unsafe.Pointer(&f13))
@@ -524,6 +531,9 @@ func (d *Device) Close() {
 	}
 	for r := range d.readbacks {
 		r.Close()
+	}
+	for h := range d.hosts {
+		h.Close()
 	}
 	d.closeDevice()
 }

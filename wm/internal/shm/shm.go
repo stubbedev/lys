@@ -8,8 +8,6 @@ import (
 	"image"
 	"os"
 	"runtime/debug"
-	"slices"
-	"sync"
 	"sync/atomic"
 
 	"golang.org/x/sys/unix"
@@ -40,15 +38,11 @@ type Manager struct {
 	order       []sw.WlShmFormat
 	loop        *loop.Loop
 	localMemory func(fd int) bool
+	stager      render.Stager
 	loopTouches uint64
-	stagingMu   sync.Mutex
-	stagingFree [][]byte
 }
 
-const (
-	stagedPixels    = 1 << 20
-	maxFreeStagings = 2
-)
+const stagedPixels = 1 << 20
 
 func isLocalMemory(fd int) bool {
 	var st unix.Statfs_t
@@ -66,29 +60,8 @@ func (m *Manager) LoopTouches() uint64 {
 	return m.loopTouches
 }
 
-func (m *Manager) takeStaging(n int) []byte {
-	m.stagingMu.Lock()
-	for i, free := range m.stagingFree {
-		if cap(free) >= n {
-			m.stagingFree = slices.Delete(m.stagingFree, i, i+1)
-			m.stagingMu.Unlock()
-			return free[:n]
-		}
-	}
-	m.stagingMu.Unlock()
-	return make([]byte, n)
-}
-
-func (m *Manager) recycleStaging(pix []byte) {
-	m.stagingMu.Lock()
-	defer m.stagingMu.Unlock()
-	if len(m.stagingFree) < maxFreeStagings {
-		m.stagingFree = append(m.stagingFree, pix)
-	}
-}
-
-func New(d *server.Display, l *loop.Loop, formats []render.Format) (*Manager, error) {
-	m := &Manager{formats: map[sw.WlShmFormat]render.Format{}, loop: l, localMemory: isLocalMemory}
+func New(d *server.Display, l *loop.Loop, stager render.Stager, formats []render.Format) (*Manager, error) {
+	m := &Manager{formats: map[sw.WlShmFormat]render.Format{}, loop: l, stager: stager, localMemory: isLocalMemory}
 	for _, f := range formats {
 		wf, ok := wireFormats[f]
 		if !ok {
@@ -191,7 +164,7 @@ func (p *pool) CreateBuffer(obj *sw.WlShmPool, res *sw.WlBuffer, offset, width, 
 	}
 	b := &Buffer{pool: p, resource: res, offset: int(offset), size: size, stride: int(stride), format: f}
 	p.refs++
-	b.Backing = surface.NewBacking(res, func() error { return errors.Join(b.dropWriter(), p.unref()) })
+	b.Backing = surface.NewBacking(res, func() error { return errors.Join(b.dropWriter(), b.dropStages(), p.unref()) })
 	return b, nil
 }
 
@@ -253,12 +226,13 @@ type Buffer struct {
 	format   render.Format
 	writer   *Mapping
 	stages   []*staged
+	gone     bool
 }
 
 type staged struct {
-	pix  []byte
-	err  error
-	done bool
+	staging render.Staging
+	err     error
+	done    bool
 }
 
 func (b *Buffer) Size() image.Point {
@@ -285,26 +259,36 @@ func (b *Buffer) Write(f func(data []byte, stride int) error) (err error) {
 	return b.guard(b.within(m, 0), f)
 }
 
-func (b *Buffer) Read(f func(data []byte, stride int) error) (err error) {
-	if s := b.takeStaged(); s != nil {
+func (b *Buffer) Read(f func(data []byte, stride int) error) error {
+	return b.ReadPixels(func(px render.Pixels) error { return f(px.Data, px.Stride) })
+}
+
+func (b *Buffer) ReadPixels(f func(px render.Pixels) error) error {
+	s, err := b.takeStaged()
+	if err != nil {
+		return err
+	}
+	if s != nil {
 		if s.err != nil {
-			return s.err
+			return errors.Join(s.err, s.staging.Release())
 		}
-		defer b.pool.m.recycleStaging(s.pix)
-		return f(s.pix, b.stride)
+		return errors.Join(f(render.Pixels{Data: s.staging.Bytes(), Stride: b.stride, Staging: s.staging}), s.staging.Release())
 	}
 	if !b.pool.local {
 		b.pool.m.loopTouches++
 	}
-	return b.guard(b.within(b.pool.mapping, 0), f)
+	return b.guard(b.within(b.pool.mapping, 0), func(data []byte, stride int) error {
+		return f(render.Pixels{Data: data, Stride: stride})
+	})
 }
 
 func (b *Buffer) LocalMemory() bool {
 	return b.pool.local
 }
 
-func (b *Buffer) takeStaged() *staged {
+func (b *Buffer) takeStaged() (*staged, error) {
 	var newest *staged
+	var errs []error
 	kept := b.stages[:0]
 	for _, s := range b.stages {
 		switch {
@@ -313,13 +297,29 @@ func (b *Buffer) takeStaged() *staged {
 		case newest == nil:
 			newest = s
 		default:
-			b.pool.m.recycleStaging(newest.pix)
+			errs = append(errs, newest.staging.Release())
 			newest = s
 		}
 	}
 	clear(b.stages[len(kept):])
 	b.stages = kept
-	return newest
+	return newest, errors.Join(errs...)
+}
+
+func (b *Buffer) dropStages() error {
+	b.gone = true
+	var errs []error
+	kept := b.stages[:0]
+	for _, s := range b.stages {
+		if s.done {
+			errs = append(errs, s.staging.Release())
+			continue
+		}
+		kept = append(kept, s)
+	}
+	clear(b.stages[len(kept):])
+	b.stages = kept
+	return errors.Join(errs...)
 }
 
 func (b *Buffer) AwaitWriter(c surface.Awaiter) error {
@@ -327,21 +327,29 @@ func (b *Buffer) AwaitWriter(c surface.Awaiter) error {
 	if p.local && c.DamagedPixels() < stagedPixels {
 		return nil
 	}
+	from := b.within(p.mapping, 0)
+	st, err := p.m.stager.Stage(len(from))
+	if err != nil {
+		return fmt.Errorf("shm: stage a %v buffer: %w", b.size, err)
+	}
 	release := c.Await()
-	s := &staged{}
+	s := &staged{staging: st}
 	b.stages = append(b.stages, s)
 	p.refs++
 	p.copying++
-	from := b.within(p.mapping, 0)
+	to := st.Bytes()
 	go func() {
-		s.pix = p.m.takeStaging(len(from))
 		s.err = b.guard(from, func(data []byte, _ int) error {
-			copy(s.pix, data)
+			copy(to, data)
 			return nil
 		})
 		p.m.loop.Hand("a staged buffer", func() error {
 			s.done = true
-			return errors.Join(p.copied(), release())
+			errs := []error{p.copied(), release()}
+			if b.gone {
+				errs = append(errs, b.dropStages())
+			}
+			return errors.Join(errs...)
 		})
 	}()
 	return nil

@@ -239,23 +239,24 @@ func (c *Compositor) upload(s *surface.Surface, b *shm.Buffer) error {
 			}
 		}
 	}
-	return b.Read(func(data []byte, stride int) error {
+	return b.ReadPixels(func(px render.Pixels) error {
 		if seat.IsCursorSurface(s) {
-			c.keepCursorPixels(s, b.Format(), b.Size(), data, stride)
+			c.keepCursorPixels(s, b.Format(), b.Size(), px.Data, px.Stride)
 		}
 		if reusable {
 			t.size = b.Size()
 			c.textures[s] = t
-			return c.updateTexture(t, s, data, stride)
+			return c.updateTexture(t, s, px)
 		}
-		var tex render.Texture
-		var err error
+		size := b.Size()
 		if ok {
-			if tex, err = c.renderer.NewBlankTexture(b.Format(), roomyTextureSize(b.Size())); err == nil {
-				err = updateRects(tex, b.Size(), c.uploadRects, data, stride)
+			size = roomyTextureSize(size)
+		}
+		tex, err := c.renderer.NewBlankTexture(b.Format(), size)
+		if err == nil {
+			if err = updateRects(tex, b.Size(), c.uploadRects, px); err != nil {
+				err = errors.Join(err, tex.Destroy())
 			}
-		} else {
-			tex, err = c.renderer.NewTexture(b.Format(), b.Size(), stride, data)
 		}
 		if err != nil {
 			return fmt.Errorf("compositor: upload wl_surface@%d: %w", s.Resource().Base().ID(), err)
@@ -268,26 +269,26 @@ func (c *Compositor) upload(s *surface.Surface, b *shm.Buffer) error {
 	})
 }
 
-func (c *Compositor) updateTexture(t uploaded, s *surface.Surface, data []byte, stride int) error {
-	if err := updateRects(t.tex, t.size, c.uploadRects, data, stride); err != nil {
+func (c *Compositor) updateTexture(t uploaded, s *surface.Surface, px render.Pixels) error {
+	if err := updateRects(t.tex, t.size, c.uploadRects, px); err != nil {
 		return fmt.Errorf("compositor: upload wl_surface@%d: %w", s.Resource().Base().ID(), err)
 	}
 	return nil
 }
 
-func updateRects(tex render.Texture, size image.Point, rects []image.Rectangle, data []byte, stride int) error {
+func updateRects(tex render.Texture, size image.Point, rects []image.Rectangle, px render.Pixels) error {
 	room := tex.Size()
 	for _, r := range rects {
-		if err := tex.Update(r, stride, data[r.Min.Y*stride+r.Min.X*4:]); err != nil {
+		if err := px.Into(tex, r, r.Min); err != nil {
 			return err
 		}
 		if r.Max.X == size.X && room.X > size.X {
-			if err := tex.Update(image.Rect(size.X, r.Min.Y, size.X+1, r.Max.Y), stride, data[r.Min.Y*stride+(size.X-1)*4:]); err != nil {
+			if err := px.Into(tex, image.Rect(size.X, r.Min.Y, size.X+1, r.Max.Y), image.Pt(size.X-1, r.Min.Y)); err != nil {
 				return err
 			}
 		}
 		if r.Max.Y == size.Y && room.Y > size.Y {
-			if err := tex.Update(image.Rect(r.Min.X, size.Y, r.Max.X, size.Y+1), stride, data[(size.Y-1)*stride+r.Min.X*4:]); err != nil {
+			if err := px.Into(tex, image.Rect(r.Min.X, size.Y, r.Max.X, size.Y+1), image.Pt(r.Min.X, size.Y-1)); err != nil {
 				return err
 			}
 		}

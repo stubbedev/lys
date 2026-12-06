@@ -477,3 +477,98 @@ func TestACarriedSlideEqualsTheSlideDrawnWhole(t *testing.T) {
 func TestDestroyedTargetsAreReused(t *testing.T) {
 	rendertest.DestroyedTargetsAreReused(t, testenv.Vulkan(t))
 }
+
+func stagedCopyPerPixel(r *vulkan.Renderer) uint64 {
+	if r.Device().ImportsHostMemory() {
+		return 0
+	}
+	return 4
+}
+
+func TestStagedUploadsCopyNothingWhereTheDeviceImportsThem(t *testing.T) {
+	r := testenv.Vulkan(t)
+	rendertest.StagedUploads(t, r, target(t, r, rendertest.UploadTargetSize()), stagedCopyPerPixel(r))
+}
+
+func TestStagedUploadsSurviveALostDevice(t *testing.T) {
+	r := testenv.Vulkan(t)
+	rendertest.StagedUploadsSurviveALostDevice(t, r, target(t, r, rendertest.UploadTargetSize()))
+}
+
+func TestA4KStagedCommitCopiesNoBytesOnTheLoop(t *testing.T) {
+	r := testenv.Vulkan(t)
+	if !r.Device().ImportsHostMemory() {
+		t.Skipf("%s does not import host memory", r.DeviceName())
+	}
+	size := image.Pt(3840, 2160)
+	tex, err := r.NewBlankTexture(render.ARGB8888, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tex.Destroy() }()
+	s, err := r.Stage(size.X * size.Y * 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := r.Counts().CopiedBytes
+	if err := tex.UpdateStaged(image.Rectangle{Max: size}, s, 0, size.X*4); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Counts().CopiedBytes - before; got != 0 {
+		t.Fatalf("a 4K staged upload copied %d bytes on the loop", got)
+	}
+	direct := make([]byte, size.X*size.Y*4)
+	if err := tex.Update(image.Rectangle{Max: size}, size.X*4, direct); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := r.Counts().CopiedBytes-before, uint64(len(direct)); got != want {
+		t.Fatalf("a 4K direct upload copied %d bytes on the loop, want %d", got, want)
+	}
+	if err := s.Release(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAStagingIsNotReusedWhileTheGPUReadsIt(t *testing.T) {
+	r := testenv.Vulkan(t)
+	if !r.Device().ImportsHostMemory() {
+		t.Skipf("%s does not import host memory", r.DeviceName())
+	}
+	size := image.Pt(64, 64)
+	tex, err := r.NewBlankTexture(render.ARGB8888, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tex.Destroy() }()
+	n := size.X * size.Y * 4
+	read, err := r.Stage(n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tex.UpdateStaged(image.Rectangle{Max: size}, read, 0, size.X*4); err != nil {
+		t.Fatal(err)
+	}
+	if err := read.Release(); err != nil {
+		t.Fatal(err)
+	}
+	busy, err := r.Stage(n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if &busy.Bytes()[0] == &read.Bytes()[0] {
+		t.Fatal("a staging the GPU has yet to copy from was handed out again")
+	}
+	if err := r.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := r.Stage(n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if &again.Bytes()[0] != &read.Bytes()[0] {
+		t.Fatal("a staging the GPU finished with was not reused")
+	}
+	if err := errors.Join(busy.Release(), again.Release()); err != nil {
+		t.Fatal(err)
+	}
+}

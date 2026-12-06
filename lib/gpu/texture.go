@@ -141,27 +141,12 @@ func (t *Texture) Format() fourcc.Format { return t.format }
 // Update copies pix into r of the texture, rows stride bytes apart;
 // the rest of the texture keeps what it held.
 func (t *Texture) Update(r image.Rectangle, stride int, pix []byte) error {
-	if t.closed {
-		return errors.New("gpu: update of a closed texture")
-	}
-	if t.foreign() {
-		return errors.New("gpu: an imported texture is written by its producer, not uploaded")
-	}
-	if t.surf != nil {
-		return errors.New("gpu: a target's texture is drawn by a Pass, not uploaded")
-	}
-	if r.Empty() || !r.In(image.Rectangle{Max: t.Size()}) {
-		return fmt.Errorf("gpu: update %v outside a %dx%d texture", r, t.w, t.h)
+	if err := t.checkUpdate(r, stride, len(pix)); err != nil {
+		return err
 	}
 	px := t.pf.size
 	row := r.Dx() * px
-	if stride < row || stride%px != 0 {
-		return fmt.Errorf("gpu: stride %d for rows of %d bytes in %d-byte pixels", stride, row, px)
-	}
 	n := stride*(r.Dy()-1) + row
-	if len(pix) < n {
-		return fmt.Errorf("gpu: %d bytes for %v at stride %d, want %d", len(pix), r, stride, n)
-	}
 	d := t.d
 	at, err := d.reserveUpload(row * r.Dy())
 	if err != nil {
@@ -179,23 +164,56 @@ func (t *Texture) Update(r image.Rectangle, stride int, pix []byte) error {
 	if err != nil {
 		return err
 	}
+	t.recordCopy(cb, d.upload.buf, at, r.Dx(), r)
+	if d.batchBytes >= flushBatchBytes {
+		return d.flushBatch()
+	}
+	return d.endBatchOp()
+}
+
+// checkUpdate refuses an upload into r from n bytes, rows stride bytes
+// apart, that the texture does not take or the bytes do not hold.
+func (t *Texture) checkUpdate(r image.Rectangle, stride, n int) error {
+	if t.closed {
+		return errors.New("gpu: update of a closed texture")
+	}
+	if t.foreign() {
+		return errors.New("gpu: an imported texture is written by its producer, not uploaded")
+	}
+	if t.surf != nil {
+		return errors.New("gpu: a target's texture is drawn by a Pass, not uploaded")
+	}
+	if r.Empty() || !r.In(image.Rectangle{Max: t.Size()}) {
+		return fmt.Errorf("gpu: update %v outside a %dx%d texture", r, t.w, t.h)
+	}
+	px := t.pf.size
+	row := r.Dx() * px
+	if stride < row || stride%px != 0 {
+		return fmt.Errorf("gpu: stride %d for rows of %d bytes in %d-byte pixels", stride, row, px)
+	}
+	if want := stride*(r.Dy()-1) + row; n < want {
+		return fmt.Errorf("gpu: %d bytes for %v at stride %d, want %d", n, r, stride, want)
+	}
+	return nil
+}
+
+// recordCopy records copying r of the texture from buf at offset, rows
+// rowLength texels apart, into cb.
+func (t *Texture) recordCopy(cb vk.CommandBuffer, buf vk.Buffer, offset, rowLength int, r image.Rectangle) {
+	d := t.d
 	t.ready(cb)
 	t.batched = d.nextSubmission()
 	fullBarrier(d, cb, t.image, vk.ImageLayoutShaderReadOnlyOptimal, vk.ImageLayoutTransferDstOptimal, vk.QueueFamilyIgnored, vk.QueueFamilyIgnored)
 	region := &d.args.region
 	*region = vk.BufferImageCopy{
-		BufferOffset:     intconv.Must[vk.DeviceSize](at),
-		BufferRowLength:  intconv.Must[uint32](r.Dx()),
+		BufferOffset:     intconv.Must[vk.DeviceSize](offset),
+		BufferRowLength:  intconv.Must[uint32](rowLength),
 		ImageSubresource: vk.ImageSubresourceLayers{AspectMask: vk.ImageAspectFlags(vk.ImageAspectColorBit), LayerCount: 1},
 		ImageOffset:      offset3D(r.Min),
 		ImageExtent:      extent3D(r.Dx(), r.Dy()),
 	}
-	d.cmds.CmdCopyBufferToImage(cb, d.upload.buf, t.image, vk.ImageLayoutTransferDstOptimal, 1, region)
+	d.cmds.CmdCopyBufferToImage(cb, buf, t.image, vk.ImageLayoutTransferDstOptimal, 1, region)
 	fullBarrier(d, cb, t.image, vk.ImageLayoutTransferDstOptimal, vk.ImageLayoutShaderReadOnlyOptimal, vk.QueueFamilyIgnored, vk.QueueFamilyIgnored)
-	if d.batchBytes >= flushBatchBytes {
-		return d.flushBatch()
-	}
-	return d.endBatchOp()
 }
 
 // stagedCommands is the open batch's command buffer for a command that
