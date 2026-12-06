@@ -7,18 +7,21 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/wallclock"
 	"github.com/stubbedev/lys/ui/widget"
+
+	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 )
 
 // firstOpenBudgets are what each dropdown's first open may cost, from
 // building it to its card landed and its opening's work done: file-system
 // syscalls (openat, getdents64, the stat family, readlink, access) and
-// files opened, 1.5 times what was measured (#492): the calendar reads
-// the time zone (1 and 1), quick settings and audio read nothing. The
+// files opened, 1.5 times what was measured (#492): none of them reads
+// anything, the time zone being loaded as the bar's wall clock starts. The
 // hardware quick settings reads and lists from /proc and /sys is the
 // machine's, logged and not counted.
 var firstOpenBudgets = map[string]struct{ files, opened int }{
-	"calendar":  {files: 2, opened: 2},
+	"calendar":  {files: 0, opened: 0},
 	"dashboard": {files: 0, opened: 0},
 	"audio":     {files: 0, opened: 0},
 }
@@ -54,6 +57,11 @@ func TestDropdownFirstOpenReadsWithinBudget(t *testing.T) {
 				if err := widget.PreloadThemeIcon("fixture-0", 8, 120, 120); err != nil {
 					t.Fatalf("the bar's icons, looked up as it starts: %v", err)
 				}
+				clk, err := timeclock.NewWall(wallclock.LocaltimePath)
+				if err != nil {
+					t.Fatalf("the bar's wall clock, started as it starts: %v", err)
+				}
+				t.Cleanup(func() { _ = clk.Close() })
 				return func() {
 					buildFrameDropdown(t, ctx, treetest.DrawRaster, 120, dd.name, dd.build).open(t)
 				}

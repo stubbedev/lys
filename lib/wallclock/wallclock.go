@@ -45,7 +45,7 @@ func NewSystemClock(invoke func(func()), zonePath string) (*SystemClock, error) 
 		return nil, fmt.Errorf("wallclock: create a wall clock timer: %w", err)
 	}
 	c := &SystemClock{invoke: invoke, fd: fd, timer: os.NewFile(uintptr(fd), "timerfd"), path: zonePath}
-	c.zone.Store(time.Local)
+	c.zone.Store(LoadZone())
 	c.wg.Go(c.readTimer)
 	if _, fixed := os.LookupEnv("TZ"); !fixed {
 		if err := c.watchZone(); err != nil {
@@ -53,6 +53,15 @@ func NewSystemClock(invoke func(func()), zonePath string) (*SystemClock, error) 
 		}
 	}
 	return c, nil
+}
+
+// LoadZone is the zone the runtime starts in, time.Local, read now. The
+// runtime reads it on its first use, wherever that is: the first time a
+// clock shows or a log line is stamped. A program loads it as it starts, so
+// that read stays off its loop.
+func LoadZone() *time.Location {
+	_ = time.Local.String()
+	return time.Local
 }
 
 // Now is the time in the current zone.
