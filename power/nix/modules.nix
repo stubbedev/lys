@@ -1,6 +1,5 @@
 {self, ...}: {
-  flake.nixosModules.lys-power = {
-    key = "lys-power";
-    imports = [(import ./nixos-module.nix self)];
+  flake.nixosModules = import ../../nix/keyed.nix "nixosModules" {
+    lys-power = import ./nixos-module.nix self;
   };
 }

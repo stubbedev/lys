@@ -53,8 +53,7 @@
       '';
     };
   };
-in {
-  flake.nixosModules.lys-wm = {
+  nixosModule = {
     config,
     lib,
     pkgs,
@@ -116,7 +115,7 @@ in {
     ]);
   };
 
-  flake.homeModules.lys-wm = {
+  homeModule = {
     config,
     lib,
     pkgs,
@@ -237,4 +236,7 @@ in {
       };
     };
   };
+in {
+  flake.nixosModules = import ../../nix/keyed.nix "nixosModules" {lys-wm = nixosModule;};
+  flake.homeModules = import ../../nix/keyed.nix "homeModules" {lys-wm = homeModule;};
 }

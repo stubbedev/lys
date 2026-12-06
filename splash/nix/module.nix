@@ -1,5 +1,5 @@
-{self, ...}: {
-  flake.nixosModules.lys-splash = {
+{self, ...}: let
+  module = {
     config,
     lib,
     pkgs,
@@ -65,4 +65,6 @@
       environment.etc."lys-splash/theme.yaml" = lib.mkIf (cfg.theme != {}) {source = themeFile;};
     };
   };
+in {
+  flake.nixosModules = import ../../nix/keyed.nix "nixosModules" {lys-splash = module;};
 }
