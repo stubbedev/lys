@@ -87,17 +87,12 @@ func Wake(ctx context.Context, m networkmanager.Manager) (Outcome, error) {
 // Run checks NetworkManager after every resume until ctx ends.
 func Run(ctx context.Context, conn *dbus.Conn, log *slog.Logger) error {
 	resumes := make(chan struct{}, 4)
-	watch, err := dbusx.WatchSignals(ctx, conn, dbusx.FromOwner(logind.BusName), func(err error) { log.Warn("reading a logind signal", "err", err) },
-		dbusx.On(logind.PrepareForSleep, logind.ManagerPath, func(s logind.Sleep, _ dbus.Sequence) error {
-			if s.Start {
-				return nil
-			}
-			select {
-			case resumes <- struct{}{}:
-			case <-ctx.Done():
-			}
-			return nil
-		}))
+	watch, err := logind.NewManager(conn).FollowResumes(ctx, func(err error) { log.Warn("reading a logind signal", "err", err) }, func() {
+		select {
+		case resumes <- struct{}{}:
+		case <-ctx.Done():
+		}
+	})
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil

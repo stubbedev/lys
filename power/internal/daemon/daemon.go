@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/busauth"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logind"
 
 	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/power/internal/chargepolicy"
@@ -39,8 +40,10 @@ type Result struct {
 	OnAC       bool
 	HasBattery bool
 	// ProfileSet is the profile an AC edge switched to, "" when none
-	// was; ProfileErr is why the switch failed.
+	// was; ProfileDrift the knobs found moved off the active profile
+	// between edges and set back; ProfileErr why either failed.
 	ProfileSet     profile.Profile
+	ProfileDrift   []string
 	ProfileErr     error
 	RecordedUnplug bool
 	ClearedFullNow bool
@@ -58,7 +61,7 @@ type Result struct {
 func (r Result) Discharging() bool { return r.HasBattery && !r.OnAC }
 
 func (r Result) Changed() bool {
-	return r.ProfileSet != "" || r.RecordedUnplug || r.ClearedFullNow || r.Applied != nil
+	return r.ProfileSet != "" || len(r.ProfileDrift) > 0 || r.RecordedUnplug || r.ClearedFullNow || r.Applied != nil
 }
 
 // LogValue renders the result for structured logs.
@@ -68,6 +71,9 @@ func (r Result) LogValue() slog.Value {
 		slog.String("profile", string(r.ProfileSet)),
 		slog.Bool("recorded_unplug", r.RecordedUnplug),
 		slog.Bool("cleared_full_now", r.ClearedFullNow),
+	}
+	if len(r.ProfileDrift) > 0 {
+		attrs = append(attrs, slog.Any("profile_drift", r.ProfileDrift))
 	}
 	if r.Applied != nil {
 		attrs = append(attrs, slog.String("thresholds", fmt.Sprintf("%d/%d", r.Applied.Start, r.Applied.End)))
@@ -126,6 +132,8 @@ func Eval(cfg config.Config, log *slog.Logger, now time.Time, pc ProfileSetter) 
 			return result, err
 		}
 		result.ProfileSet, result.ProfileErr = applyProfile(log, pc, onAC)
+	} else {
+		result.ProfileDrift, result.ProfileErr = keepProfile(log, pc)
 	}
 
 	if prev == acMains && cur == acBattery {
@@ -189,13 +197,25 @@ func applyProfile(log *slog.Logger, pc ProfileSetter, onAC bool) (profile.Profil
 	return want, nil
 }
 
+func keepProfile(log *slog.Logger, pc ProfileSetter) ([]string, error) {
+	if pc == nil {
+		return nil, nil
+	}
+	drifted, err := pc.Reapply()
+	if err != nil {
+		log.Error("keeping the power profile", "err", err)
+	}
+	return drifted, err
+}
+
 // Run evaluates the policy until the context is canceled. It sleeps until
 // something can change the outcome: an AC edge (udev's power_supply
 // events), a
 // charge-to-full request (inotify on the runtime directory), the next
 // time-based change Eval reports (a wall-clock timer that survives suspend
 // and clock changes), a change to the units paused on battery, a new
-// charge limit, a display connected or disconnected, or SIGHUP.
+// charge limit, a display connected or disconnected, a resume, every
+// ProfileRecheck while there is a power profile to keep, or SIGHUP.
 // On battery it pauses the units chosen for it and on AC resumes them,
 // retrying every Tick while any of that fails. Without udev's events it
 // falls back to checking the power source every Tick. ready runs once, after the first evaluation applied and every
@@ -210,6 +230,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() 
 	var pauses <-chan struct{}
 	var chargeChanges *charges
 	var limits <-chan struct{}
+	var resumes chan struct{}
 	conn, err := dbusx.DialSystem(ctx, config.BusTimeout)
 	if err != nil {
 		log.Warn("system bus unavailable: the power profile is not published", "err", err)
@@ -222,6 +243,24 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() 
 		return err
 	}
 	defer releaseProfile()
+	if conn != nil && pc != nil {
+		resumes = make(chan struct{}, 1)
+		watch, err := logind.NewManager(conn).FollowResumes(ctx, func(err error) { log.Warn("reading a logind signal", "err", err) }, func() {
+			select {
+			case resumes <- struct{}{}:
+			default:
+			}
+		})
+		if err != nil {
+			log.Warn("resumes unseen, the power profile is checked on its timer alone", "err", err)
+		} else {
+			defer func() {
+				if err := watch.Stop(); err != nil && !errors.Is(err, dbusx.ErrDisconnected) {
+					log.Warn("stopping the resume watch", "err", err)
+				}
+			}()
+		}
+	}
 	if conn != nil {
 		discharging = make(chan bool, 1)
 		energyDone := make(chan struct{})
@@ -344,6 +383,9 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() 
 		if supplies == nil {
 			next = earliest(next, now.Add(config.Tick))
 		}
+		if pc != nil {
+			next = earliest(next, now.Add(config.ProfileRecheck))
+		}
 		if err := timer.Arm(next); err != nil {
 			return err
 		}
@@ -363,6 +405,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() 
 		case <-pauses:
 		case <-limits:
 		case <-displays.wakes():
+		case <-resumes:
 		case <-hup:
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -87,7 +88,7 @@ func TestEachProfileWritesItsChoices(t *testing.T) {
 		tr.platform("custom", platformChoices)
 		tr.policy("0", "default", eppChoices)
 		tr.policy("4", "default", eppChoices)
-		if err := tr.knobs().Apply(p); err != nil {
+		if _, err := tr.knobs().Apply(p); err != nil {
 			t.Fatalf("%s: %v", p, err)
 		}
 		got := [3]string{tr.read(platform), tr.read(policy("0")), tr.read(policy("4"))}
@@ -113,7 +114,7 @@ func TestADriverWithoutTheChoiceGetsTheNearest(t *testing.T) {
 		tr := newTree(t)
 		tr.platform("custom", tc.platformOffer)
 		tr.policy("0", "power", tc.eppOffer)
-		if err := tr.knobs().Apply(tc.p); err != nil {
+		if _, err := tr.knobs().Apply(tc.p); err != nil {
 			t.Fatalf("%s on %q / %q: %v", tc.p, tc.platformOffer, tc.eppOffer, err)
 		}
 		if got := [2]string{tr.read(platform), tr.read(policy("0"))}; got != [2]string{tc.wantPlatform, tc.wantPolicy} {
@@ -127,7 +128,7 @@ func TestADriverWithNoUsableChoiceIsTheDefinedError(t *testing.T) {
 	tr := newTree(t)
 	tr.platform("custom", "custom")
 	tr.policy("0", "default", eppChoices)
-	err := tr.knobs().Apply(profile.PowerSaver)
+	_, err := tr.knobs().Apply(profile.PowerSaver)
 	if !errors.Is(err, ErrNoChoice) {
 		t.Fatalf("Apply = %v, want %v", err, ErrNoChoice)
 	}
@@ -149,7 +150,7 @@ func TestAWriteFailureIsReported(t *testing.T) {
 		return orig(path, value)
 	}
 	t.Cleanup(func() { writeAttr = orig })
-	err := tr.knobs().Apply(profile.PowerSaver)
+	_, err := tr.knobs().Apply(profile.PowerSaver)
 	if !errors.Is(err, busy) || !strings.Contains(err.Error(), policy("0")) {
 		t.Errorf("Apply = %v, want %v naming %s", err, busy, policy("0"))
 	}
@@ -165,8 +166,87 @@ func TestAKnobAlreadyThereIsNotWritten(t *testing.T) {
 	orig := writeAttr
 	writeAttr = func(path, _ string) error { return errors.New("wrote " + path) }
 	t.Cleanup(func() { writeAttr = orig })
-	if err := tr.knobs().Apply(profile.PowerSaver); err != nil {
-		t.Errorf("Apply = %v, want nothing written", err)
+	if written, err := tr.knobs().Apply(profile.PowerSaver); err != nil || len(written) != 0 {
+		t.Errorf("Apply = %v, %v; want nothing written", written, err)
+	}
+}
+
+func recordWrites(t *testing.T, then func(path string)) *[]string {
+	t.Helper()
+	var paths []string
+	orig := writeAttr
+	writeAttr = func(path, value string) error {
+		paths = append(paths, path)
+		if err := orig(path, value); err != nil {
+			return err
+		}
+		then(path)
+		return nil
+	}
+	t.Cleanup(func() { writeAttr = orig })
+	return &paths
+}
+
+func TestThePlatformProfileIsWrittenBeforeTheEnergyPreferences(t *testing.T) {
+	tr := newTree(t)
+	tr.platform("balanced", platformChoices)
+	tr.policy("0", "default", eppChoices)
+	tr.policy("4", "default", eppChoices)
+	writes := recordWrites(t, func(string) {})
+	written, err := tr.knobs().Apply(profile.Performance)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{filepath.Join(tr.sys, platform), filepath.Join(tr.sys, policy("0")), filepath.Join(tr.sys, policy("4"))}
+	if !slices.Equal(*writes, want) || !slices.Equal(written, want) {
+		t.Errorf("wrote %v, reported %v; want %v in that order", *writes, written, want)
+	}
+}
+
+func TestAKnobTheKernelDoesNotKeepIsTheDefinedError(t *testing.T) {
+	tr := newTree(t)
+	tr.platform("balanced", platformChoices)
+	tr.policy("0", "default", eppChoices)
+	recordWrites(t, func(path string) {
+		if path == filepath.Join(tr.sys, policy("0")) {
+			tr.write(policy("0"), "balance_performance")
+		}
+	})
+	written, err := tr.knobs().Apply(profile.Performance)
+	if !errors.Is(err, ErrNotKept) || !strings.Contains(err.Error(), policy("0")) || !strings.Contains(err.Error(), "balance_performance") {
+		t.Fatalf("Apply = %v, want %v naming %s and what it reads", err, ErrNotKept, policy("0"))
+	}
+	if len(written) != 2 {
+		t.Errorf("reported %v written, want the platform profile and the policy", written)
+	}
+	if got := tr.read(platform); got != "performance" {
+		t.Errorf("the platform profile reads %q beside the policy that moved, want performance", got)
+	}
+}
+
+func TestAKnobMovedSinceIsWrittenBackAndAStableOneIsLeftAlone(t *testing.T) {
+	tr := newTree(t)
+	tr.platform("balanced", platformChoices)
+	tr.policy("0", "default", eppChoices)
+	tr.policy("4", "default", eppChoices)
+	k := tr.knobs()
+	if _, err := k.Apply(profile.Performance); err != nil {
+		t.Fatal(err)
+	}
+	writes := recordWrites(t, func(string) {})
+	if written, err := k.Apply(profile.Performance); err != nil || len(written) != 0 || len(*writes) != 0 {
+		t.Fatalf("a second apply over knobs that stayed reported %v, %v and wrote %v; want nothing", written, err, *writes)
+	}
+	tr.write(policy("4"), "balance_performance")
+	written, err := k.Apply(profile.Performance)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{filepath.Join(tr.sys, policy("4"))}; !slices.Equal(written, want) || !slices.Equal(*writes, want) {
+		t.Errorf("after policy4 moved, wrote %v and reported %v; want %v alone", *writes, written, want)
+	}
+	if got := tr.read(policy("4")); got != "performance" {
+		t.Errorf("policy4 reads %q, want performance back", got)
 	}
 }
 

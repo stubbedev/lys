@@ -25,6 +25,8 @@ import (
 // can use.
 var ErrNoChoice = errors.New("profiles: the driver offers no choice for the profile")
 
+var ErrNotKept = errors.New("profiles: the knob did not keep the choice written")
+
 // nearest lists, per profile and knob, the choices nearest the profile
 // first. The platform profile's are the kernel's platform_profile names;
 // the preferences are the cpufreq drivers' energy_performance_preference
@@ -80,36 +82,50 @@ func Find(sys string) (Knobs, error) {
 func (k Knobs) Empty() bool { return len(k.knobs) == 0 }
 
 // Apply sets every knob to its choice nearest p, writing only those not
-// already there. A knob that fails does not stop the others; every
-// failure is in the error.
-func (k Knobs) Apply(p profile.Profile) error {
+// already there, and returns the knobs it wrote. The platform profile is
+// written before the energy preferences, since firmware may move those
+// along with it. Every knob written is read back. A knob that fails does
+// not stop the others; every failure is in the error.
+func (k Knobs) Apply(p profile.Profile) ([]string, error) {
+	var written []string
 	errs := make([]error, 0, len(k.knobs))
 	for _, kn := range k.knobs {
-		errs = append(errs, kn.apply(p))
+		wrote, err := kn.apply(p)
+		if wrote {
+			written = append(written, kn.path)
+		}
+		errs = append(errs, err)
 	}
-	return errors.Join(errs...)
+	return written, errors.Join(errs...)
 }
 
-func (kn knob) apply(p profile.Profile) error {
+func (kn knob) apply(p profile.Profile) (wrote bool, err error) {
 	choices, err := readFields(kn.choices)
 	if err != nil {
-		return err
+		return false, err
 	}
 	want, ok := choose(kn.nearest[p], choices)
 	if !ok {
-		return fmt.Errorf("%w: %s offers %v, none of %v for %s", ErrNoChoice, kn.path, choices, kn.nearest[p], p)
+		return false, fmt.Errorf("%w: %s offers %v, none of %v for %s", ErrNoChoice, kn.path, choices, kn.nearest[p], p)
 	}
 	current, err := readFields(kn.path)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if slices.Equal(current, []string{want}) {
-		return nil
+		return false, nil
 	}
 	if err := writeAttr(kn.path, want); err != nil {
-		return fmt.Errorf("profiles: write %s to %s for %s: %w", want, kn.path, p, err)
+		return false, fmt.Errorf("profiles: write %s to %s for %s: %w", want, kn.path, p, err)
 	}
-	return nil
+	kept, err := readFields(kn.path)
+	if err != nil {
+		return true, err
+	}
+	if !slices.Equal(kept, []string{want}) {
+		return true, fmt.Errorf("%w: wrote %s to %s for %s, it reads %v", ErrNotKept, want, kn.path, p, kept)
+	}
+	return true, nil
 }
 
 // choose is the first of nearest the driver offers.

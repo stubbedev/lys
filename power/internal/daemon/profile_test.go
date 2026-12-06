@@ -4,10 +4,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/logind/logindtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 
@@ -76,12 +79,72 @@ func TestAProfileIsAppliedKeptAndLoadedAgain(t *testing.T) {
 		t.Errorf("a restart on battery loads %q, want the performance last set", again.Active())
 	}
 	f.platformProfile(t, "low-power", "low-power balanced performance")
-	if err := again.Reapply(); err != nil {
+	if _, err := again.Reapply(); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.sysRead(t, platformProfile); got != "performance" {
 		t.Errorf("after a reapply platform_profile = %q, want performance", got)
 	}
+}
+
+func TestAnEvaluationSetsBackAKnobThatDriftedAndLeavesStableOnesAlone(t *testing.T) {
+	f := newFixture(t)
+	f.platformProfile(t, "balanced", "low-power balanced performance")
+	epp := "devices/system/cpu/cpufreq/policy0/energy_performance_preference"
+	f.sysWrite(t, epp, "default")
+	f.sysWrite(t, "devices/system/cpu/cpufreq/policy0/energy_performance_available_preferences", "default performance balance_performance balance_power power")
+	pp, err := daemon.LoadProfile(f.cfg, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := f.evalWith(t, pp); r.ProfileSet != profile.Performance {
+		t.Fatalf("the first evaluation on AC set %q, want performance", r.ProfileSet)
+	}
+	if r := f.evalWith(t, pp); r.Changed() || len(r.ProfileDrift) != 0 || r.ProfileErr != nil {
+		t.Fatalf("an evaluation over knobs that stayed: %+v, want nothing changed", r)
+	}
+	f.sysWrite(t, epp, "balance_performance")
+	r := f.evalWith(t, pp)
+	if want := []string{filepath.Join(f.cfg.SysDir, epp)}; !slices.Equal(r.ProfileDrift, want) || !r.Changed() || r.ProfileErr != nil {
+		t.Fatalf("after the preference drifted: drift %v, changed %t, err %v; want %v set back", r.ProfileDrift, r.Changed(), r.ProfileErr, want)
+	}
+	if got := f.sysRead(t, epp); got != "performance" {
+		t.Errorf("the drifted preference reads %q, want performance back", got)
+	}
+	if got := f.sysRead(t, platformProfile); got != "performance" {
+		t.Errorf("platform_profile = %q, want performance", got)
+	}
+}
+
+func TestARunSetsBackADriftedPreferenceOnResume(t *testing.T) {
+	f := newFixture(t)
+	f.platformProfile(t, "balanced", "low-power balanced performance")
+	epp := "devices/system/cpu/cpufreq/policy0/energy_performance_preference"
+	f.sysWrite(t, epp, "default")
+	f.sysWrite(t, "devices/system/cpu/cpufreq/policy0/energy_performance_available_preferences", "default performance balance_performance balance_power power")
+	fake := logindtest.Start(t, logindtest.Config{})
+	readies := make(chan struct{}, 1)
+	runFixtureOn(t, f, fake.Bus, func() error {
+		readies <- struct{}{}
+		return nil
+	})
+	waittest.For(t, readies, "lys-power to report ready")
+	if got := f.sysRead(t, epp); got != "performance" {
+		t.Fatalf("the preference reads %q at start, want performance on AC", got)
+	}
+	f.sysWrite(t, epp, "balance_performance")
+	fake.PrepareForSleep(t, true)
+	fake.PrepareForSleep(t, false)
+	waittest.UntilShowing(t, func() bool { return f.sysRead(t, epp) == "performance" }, "the resume to set the drifted preference back", func() string { return f.sysRead(t, epp) })
+}
+
+func (f *fixture) evalWith(t *testing.T, pc daemon.ProfileSetter) daemon.Result {
+	t.Helper()
+	r, err := daemon.Eval(f.cfg, f.log, time.Date(2026, 1, 5, 16, 0, 0, 0, time.UTC), pc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
 }
 
 func TestAProfileThatCannotBeAppliedIsNotKept(t *testing.T) {

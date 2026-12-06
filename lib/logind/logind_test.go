@@ -834,3 +834,33 @@ func TestFollowLidOnAZeroManagerFails(t *testing.T) {
 		t.Fatal("FollowLid on a zero Manager succeeded")
 	}
 }
+
+func TestFollowResumesRunsOnEveryWakeAndNeverOnSleep(t *testing.T) {
+	t.Parallel()
+	fake, m := manager(t, logindtest.Config{Display: display})
+	resumes := make(chan struct{}, 8)
+	w, err := m.FollowResumes(t.Context(), func(err error) { t.Errorf("failed: %v", err) }, func() { resumes <- struct{}{} })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := w.Stop(); err != nil {
+			t.Errorf("Stop: %v", err)
+		}
+	})
+	for range 2 {
+		fake.PrepareForSleep(t, true)
+		fake.PrepareForSleep(t, false)
+		waittest.For(t, resumes, "a resume")
+	}
+	if n := len(resumes); n != 0 {
+		t.Fatalf("%d more resumes than the two wakes", n)
+	}
+}
+
+func TestFollowResumesOnAZeroManagerFails(t *testing.T) {
+	t.Parallel()
+	if _, err := (logind.Manager{}).FollowResumes(t.Context(), func(error) {}, func() {}); err == nil {
+		t.Fatal("FollowResumes on a zero Manager succeeded")
+	}
+}

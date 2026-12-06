@@ -53,7 +53,8 @@ const (
 	HistMax = 60
 	// Tick is how soon the daemon retries a failed evaluation, and how
 	// often it checks the power source when no udev events reach it.
-	Tick = time.Minute
+	Tick           = time.Minute
+	ProfileRecheck = 5 * time.Minute
 	// BusTimeout bounds connecting to the system bus.
 	BusTimeout = 5 * time.Second
 	// PauseTimeout bounds one round of pausing and resuming units.

@@ -24,10 +24,12 @@ import (
 // ProfileAction is the polkit action that switches the power profile.
 const ProfileAction polkit.Action = "dev.stubbe.lys.power.profile"
 
-// ProfileSetter switches the power profile. A nil one means the machine
-// has no profile knobs, and profile handling is skipped.
+// ProfileSetter switches the power profile and keeps the knobs at it. A
+// nil one means the machine has no profile knobs, and profile handling is
+// skipped.
 type ProfileSetter interface {
 	Set(p profile.Profile) error
+	Reapply() ([]string, error)
 }
 
 // PowerProfile is the active power profile: applied to the knobs, kept
@@ -96,7 +98,7 @@ func OpenProfile(ctx context.Context, cfg config.Config, log *slog.Logger, conn 
 		}
 		return nil, err
 	}
-	if err := pp.Reapply(); err != nil {
+	if _, err := pp.Reapply(); err != nil {
 		log.Error("setting the power profile at start", "err", err)
 	}
 	return pp, nil
@@ -129,14 +131,16 @@ func (pp *PowerProfile) Active() profile.Profile {
 }
 
 // Reapply sets the knobs to the active profile again, as a start after a
-// reboot needs.
-func (pp *PowerProfile) Reapply() error {
+// reboot needs and as a knob something else moved needs, and returns the
+// knobs it had to write.
+func (pp *PowerProfile) Reapply() ([]string, error) {
 	pp.mu.Lock()
 	defer pp.mu.Unlock()
-	if err := pp.knobs.Apply(pp.active); err != nil {
-		return fmt.Errorf("applying the power profile %s: %w", pp.active, err)
+	written, err := pp.knobs.Apply(pp.active)
+	if err != nil {
+		return written, fmt.Errorf("applying the power profile %s: %w", pp.active, err)
 	}
-	return nil
+	return written, nil
 }
 
 // Set applies p, then keeps and publishes it. A knob that cannot be set
@@ -144,7 +148,7 @@ func (pp *PowerProfile) Reapply() error {
 func (pp *PowerProfile) Set(p profile.Profile) error {
 	pp.mu.Lock()
 	defer pp.mu.Unlock()
-	if err := pp.knobs.Apply(p); err != nil {
+	if _, err := pp.knobs.Apply(p); err != nil {
 		return fmt.Errorf("applying the power profile %s: %w", p, err)
 	}
 	if err := statefile.Write(pp.path, []byte(p)); err != nil {

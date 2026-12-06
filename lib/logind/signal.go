@@ -221,6 +221,28 @@ func (m Manager) FollowLid(ctx context.Context, failed func(error), onChange fun
 	return closed, w, nil
 }
 
+// FollowResumes runs resumed, on the watch's goroutine and in arrival
+// order, each time logind announces the system has woken from a sleep.
+// failed gets an announcement that could not be decoded and the watch's
+// own failure.
+func (m Manager) FollowResumes(ctx context.Context, failed func(error), resumed func()) (*Watch, error) {
+	if m.obj.conn == nil {
+		return nil, fmt.Errorf("logind: follow resumes: %w", errZeroHandle)
+	}
+	signals, err := dbusx.WatchSignals(ctx, m.obj.conn, dbusx.FromOwner(BusName),
+		func(err error) { failed(fmt.Errorf("logind: %w", err)) },
+		dbusx.On(PrepareForSleep, ManagerPath, func(s Sleep, _ dbus.Sequence) error {
+			if !s.Start {
+				resumed()
+			}
+			return nil
+		}))
+	if err != nil {
+		return nil, fmt.Errorf("logind: follow resumes: %w", err)
+	}
+	return &Watch{signals: signals, object: ManagerPath}, nil
+}
+
 type lidChange struct {
 	closed bool
 	seq    dbus.Sequence

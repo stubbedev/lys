@@ -8141,6 +8141,7 @@
     "imports": [
       "lib/busauth",
       "lib/dbusx",
+      "lib/logind",
       "lib/polkit",
       "lib/third_party/godbus",
       "lib/udevmonitor",
@@ -8180,12 +8181,14 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/logind/logindtest",
       "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
       "io",
       "path/filepath",
+      "slices",
       "testing"
     ]
   },
@@ -8479,11 +8482,11 @@
       "os",
       "path/filepath",
       "strconv",
-      "strings",
-      "time"
+      "strings"
     ],
     "testExternal": [
-      "testing"
+      "testing",
+      "time"
     ]
   },
   "power/internal/sleepcheck": {

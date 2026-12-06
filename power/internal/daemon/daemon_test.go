@@ -16,10 +16,16 @@ import (
 	"github.com/stubbedev/lys/power/profile"
 )
 
-// fakeProfiles records Set calls, failing them with fail.
+// fakeProfiles records Set and Reapply calls, failing them with fail.
 type fakeProfiles struct {
-	sets []profile.Profile
-	fail error
+	sets      []profile.Profile
+	reapplies int
+	fail      error
+}
+
+func (f *fakeProfiles) Reapply() ([]string, error) {
+	f.reapplies++
+	return nil, f.fail
 }
 
 func (f *fakeProfiles) Set(p profile.Profile) error {
@@ -167,6 +173,9 @@ func TestTimerDoesNotRestompProfile(t *testing.T) {
 
 	if len(f.profiles.sets) != 1 {
 		t.Errorf("sets = %v, want a hand-picked profile to survive edge-less runs", f.profiles.sets)
+	}
+	if f.profiles.reapplies != 1 {
+		t.Errorf("reapplies = %d, want the edge-less run to check the active profile once and the edge to set it", f.profiles.reapplies)
 	}
 }
 
