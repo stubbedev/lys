@@ -6,6 +6,8 @@ self: {
 }: let
   cfg = config.services.lys-power;
 in {
+  imports = [../../nix/persistence.nix];
+
   options.services.lys-power = {
     enable = lib.mkEnableOption "lys-power, adaptive battery charging and power profile switching";
 
@@ -89,6 +91,7 @@ in {
       environment.systemPackages = [cfg.package];
       systemd.packages = [cfg.package];
       systemd.tmpfiles.packages = [cfg.package];
+      programs.lys.persistence = [{directory = "/var/lib/lys-power";}];
       environment.etc."systemd/system-sleep/lys-power".source = "${cfg.package}/lib/systemd/system-sleep/lys-power";
       services.dbus.packages = [cfg.package];
       services.upower.enable = true;

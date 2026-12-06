@@ -13,6 +13,7 @@ let
   oneLine = lib.types.strMatching vpnKeyfile.oneLine;
   secretFile = lib.types.addCheck lib.types.externalPath (path: !lib.hasInfix "\n" path);
   vpnProfileName = "[A-Za-z0-9_-]+";
+  vpnStateDirectory = "lys-shell/vpn-profiles";
   declaredVpnProfiles = pkgs.linkFarm "lys-shell-vpn-profiles" (
     lib.mapAttrsToList (name: profile: {
       name = vpnKeyfile.fileName name;
@@ -51,6 +52,7 @@ in
 {
   imports = [
     self.nixosModules.lys-settings
+    ../../nix/persistence.nix
     (lib.mkRemovedOptionModule [ "programs" "lys-shell" "secrets" "enable" ] ''
       lys-secrets moved to its own flake, github:stubbedev/lys-secrets: import
       its nixosModules.lys-secrets or .lys-login and set `services.lys-secrets.enable = true;`.
@@ -301,6 +303,12 @@ in
       })
 
       (lib.mkIf networkmanager.enable {
+        programs.lys.persistence = [
+          {
+            directory = "/var/lib/${vpnStateDirectory}";
+            mode = "0700";
+          }
+        ];
         systemd.services.lys-shell-vpn-profiles = {
           description = "lys-shell's declared VPN profiles";
           wantedBy = [ "multi-user.target" ];
@@ -313,7 +321,7 @@ in
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
-            StateDirectory = "lys-shell/vpn-profiles";
+            StateDirectory = vpnStateDirectory;
             StateDirectoryMode = "0700";
             UMask = "0077";
             ExecStart = lib.getExe writeVpnProfiles;

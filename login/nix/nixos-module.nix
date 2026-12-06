@@ -11,6 +11,15 @@ self: {
   # Directory the greeter remembers the last-selected session in. Must be
   # writable by the greeter's user; the tmpfiles rules below create it.
   greeterStateDir = "/var/lib/lys-greeter";
+  greeterState = user: {
+    directory = greeterStateDir;
+    inherit user;
+    group = user;
+    mode = "0700";
+  };
+  greeterStateRule = user: let
+    state = greeterState user;
+  in "d ${state.directory} ${state.mode} ${state.user} ${state.group} -";
 
   packagedService =
     lib.filterAttrs (key: _: !(lib.hasPrefix "Exec" key) && key != "Environment")
@@ -175,6 +184,7 @@ self: {
   '';
 in {
   imports = [
+    ../../nix/persistence.nix
     (lib.mkRemovedOptionModule ["programs" "lys-login" "lock" "pamService"] ''
       lock.enable declares the PAM service lys-shell's lock screen uses by
       default, ${lockService}, so the two always agree. To authenticate the
@@ -422,9 +432,8 @@ in {
 
       # Persist the last-selected session. Owned by the greetd user (`greeter`)
       # so the greeter can write it; 0700 since only that user needs it.
-      systemd.tmpfiles.rules = [
-        "d ${greeterStateDir} 0700 greeter greeter -"
-      ];
+      systemd.tmpfiles.rules = [(greeterStateRule "greeter")];
+      programs.lys.persistence = [(greeterState "greeter")];
     })
 
     (lib.mkIf (cfg.greeter.enable && cfg.greeter.displayManager == "lys-login") {
@@ -452,8 +461,10 @@ in {
       security.polkit.enable = lib.mkDefault true;
       security.pam.services.lys-login-autologin.text = passwordlessStack;
       security.pam.services.lys-login-fingerprint.text = passwordlessStack;
-      systemd.tmpfiles.rules = [
-        "d ${greeterStateDir} 0700 lys-greeter lys-greeter -"
+      systemd.tmpfiles.rules = [(greeterStateRule "lys-greeter")];
+      programs.lys.persistence = [
+        (greeterState "lys-greeter")
+        {directory = "/var/lib/lys-login";}
       ];
       systemd.defaultUnit = "graphical.target";
       systemd.services.lys-splash-quit = lib.mkIf (cfg.greeter.splashPackage != null && (config.boot.lys-splash.enable or false)) {

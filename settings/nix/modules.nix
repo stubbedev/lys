@@ -26,7 +26,7 @@
       users = lib.attrNames config.users.users;
     });
   in {
-    imports = [options];
+    imports = [options ../../nix/persistence.nix];
     config = lib.mkIf cfg.enable {
       environment.systemPackages = [cfg.package];
       services.dbus.packages = [cfg.package];
@@ -34,6 +34,7 @@
       systemd.services.lys-users.serviceConfig.ExecStart = ["" "${cfg.package}/libexec/lys-users --nixos ${declared}"];
       security.polkit.enable = lib.mkDefault true;
       services.userdbd.enable = true;
+      programs.lys.persistence = [{directory = "/var/lib/lys/avatars";}];
     };
   };
 
