@@ -345,10 +345,20 @@ func TestARepeatedReloadThatTurnsRepeatOffStopsIt(t *testing.T) {
 		comp = c
 		return nil
 	})
+	h.Hold()
+	reloaded := func(want int) {
+		t.Helper()
+		h.Eventually(fmt.Sprintf("reload %d to land", want), func(_ *headless.Backend, c *compositor.Compositor) bool {
+			return !c.ReloadPending() && reloads >= want
+		})
+	}
 	h.key(keySuper, true)
 	h.key(keyQ, true)
-	h.Eventually("the repeat to reload", func(*headless.Backend, *compositor.Compositor) bool { return reloads >= 2 })
+	reloaded(1)
+	h.Advance(50 * time.Millisecond)
+	reloaded(2)
 	h.Advance(200 * time.Millisecond)
+	reloaded(2)
 	h.key(keyQ, false)
 	h.key(keySuper, false)
 	h.Do(func(*headless.Backend, *compositor.Compositor) error {
