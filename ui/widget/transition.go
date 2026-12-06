@@ -201,7 +201,7 @@ func (g *trGroup) eased(raw float64) float64 {
 	if dur <= 0 {
 		return 1
 	}
-	at := float64(g.skip()) + raw*float64(dur-g.skip())
+	at := float64(g.skip()) + float64(raw*float64(dur-g.skip()))
 	return g.timing.Timing.At(math.Min(math.Max(at/float64(dur), 0), 1), false)
 }
 
