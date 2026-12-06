@@ -85,3 +85,43 @@ func TestASwitchStepOwesWhatItsPagesMakeItChange(t *testing.T) {
 		t.Errorf("a step of a slide owes %v, want the stack %v", got, s.Bounds())
 	}
 }
+
+// Each step of a cross-fade writes every pixel of the stack once, one
+// blend of the two kept pages, and repaints neither page; under a clip
+// it writes only the clipped pixels.
+func TestACrossFadeStepBlendsEachPixelOnce(t *testing.T) {
+	c := pinAnimClock(t)
+	s := stackAt(t, c, StackCrossfade)
+	a, b := s.Page("a").(*solidLeaf), s.Page("b").(*solidLeaf)
+	var damage DamageCollector
+	damage.Collect(s)
+	paintStack(s)
+	s.Show("b")
+	damage.Collect(s)
+	paintStack(s)
+	paints := a.paints + b.paints
+	cv := render.New(make([]byte, render.Stride(80)*60), render.Stride(80), 80, 60)
+	area := s.Bounds().W * s.Bounds().H
+	for range 3 {
+		advance(c, 20*time.Millisecond)
+		damage.Collect(s)
+		cv.Clear(cv.Rect(), revealBG)
+		cv.ResetTouched()
+		s.Paint(cv)
+		if got := cv.ResetTouched(); got != area {
+			t.Errorf("a cross-fade step wrote %d pixels, want each of the stack's %d once", got, area)
+		}
+	}
+	if got := a.paints + b.paints - paints; got != 0 {
+		t.Errorf("cross-fade steps painted the pages %d times, want the kept layers blended", got)
+	}
+	advance(c, 20*time.Millisecond)
+	damage.Collect(s)
+	tile := render.Rect{X: 30, Y: 25, W: 8, H: 4}
+	prev := cv.PushClipDevice(tile)
+	s.Paint(cv)
+	cv.PopClip(prev)
+	if got := cv.ResetTouched(); got != tile.W*tile.H {
+		t.Errorf("a step clipped to %v wrote %d pixels, want its %d", tile, got, tile.W*tile.H)
+	}
+}
