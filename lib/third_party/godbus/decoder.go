@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"io"
 	"reflect"
+	"strings"
 	"unsafe"
 )
 
@@ -282,6 +283,10 @@ func (dec *decoder) decode(s string, depth int) any {
 		if length > maxArrayLen {
 			panic(FormatError("input exceeds array size limitation"))
 		}
+		if len(sig) == 1 && strings.IndexByte(bulkElements, sig[0]) >= 0 {
+			dec.align(sigAlignment(sig))
+			return dec.decodeBulk(s, int(length))
+		}
 		// capacity can be determined only for fixed-size element types
 		var capacity int
 		if s := sigByteSize(sig); s != 0 {
@@ -329,6 +334,59 @@ func (dec *decoder) decode(s string, depth int) any {
 	default:
 		panic(SignatureError{Sig: s})
 	}
+}
+
+const bulkElements = "ynqixtud"
+
+func (dec *decoder) decodeBulk(s string, length int) any {
+	size := sigByteSize(s[1:])
+	if length%size != 0 {
+		panic(FormatError("array length is not a multiple of its element size"))
+	}
+	if size == 1 {
+		b := dec.readFresh(length)
+		dec.pos += length
+		return b
+	}
+	dec.read2buf(length)
+	dec.pos += length
+	n := length / size
+	v := reflect.MakeSlice(dec.typeFor(s), n, n)
+	p := v.UnsafePointer()
+	switch size {
+	case 2:
+		fill(unsafe.Slice((*uint16)(p), n), dec.buf, dec.order.Uint16)
+	case 4:
+		fill(unsafe.Slice((*uint32)(p), n), dec.buf, dec.order.Uint32)
+	case 8:
+		fill(unsafe.Slice((*uint64)(p), n), dec.buf, dec.order.Uint64)
+	}
+	return v.Interface()
+}
+
+func fill[T uint16 | uint32 | uint64](dst []T, src []byte, get func([]byte) T) {
+	size := int(unsafe.Sizeof(T(0)))
+	for i := range dst {
+		dst[i] = get(src[i*size:])
+	}
+}
+
+func (dec *decoder) readFresh(n int) []byte {
+	if r, ok := dec.in.(interface{ Len() int }); ok {
+		if r.Len() < n {
+			panic(io.ErrUnexpectedEOF)
+		}
+		b := make([]byte, n)
+		if _, err := io.ReadFull(dec.in, b); err != nil {
+			panic(err)
+		}
+		return b
+	}
+	b, err := readFull(dec.in, nil, n)
+	if err != nil {
+		panic(err)
+	}
+	return b
 }
 
 // sigByteSize tries to calculates size of the given signature in bytes.

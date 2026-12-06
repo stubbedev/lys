@@ -191,6 +191,14 @@ Drop the copy once upstream carries every fix below.
   and a connection's lone `ThawUnit` (lys-power resuming a user's unit)
   never got its reply. A transport without descriptors still sends BEGIN
   after OK. Pinned by `TestBeginGoesOutWithTheUnixFDNegotiation`.
+- `decoder.go`, `decodeBulk`: an array of a fixed-size number (`y`, `n`,
+  `q`, `i`, `u`, `x`, `t`, `d`) decodes in one read into one slice of its
+  type, byte-swapped by the message's order. Upstream boxed every element
+  into an `any` and appended it through reflection: a 256x256 tray icon
+  pixmap (`a(iiay)`) cost 262k allocations and 7.4 MB. A length that is
+  not a multiple of the element size is a `FormatError`, where upstream
+  read into whatever followed the array. Pinned by
+  `lys_bulk_array_test.go`.
 - Linux only: `conn_darwin.go`, `conn_windows.go`, `conn_js.go`,
   `transport_darwin.go`, `transport_zos.go`, the BSDs'
   `transport_unixcred_*.go`, `auth_default_windows.go`,
