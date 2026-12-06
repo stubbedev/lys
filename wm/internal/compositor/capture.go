@@ -303,11 +303,9 @@ func (c *Compositor) outputDraw(o *output.Output, region image.Rectangle, cursor
 		if !cursor {
 			return nil
 		}
-		ops := frame{ops: last.ops[last.cursorFrom:]}
-		if len(ops.ops) == 0 {
-			if _, err := c.drawCursor(&ops, o, nil); err != nil {
-				return err
-			}
+		var ops frame
+		if _, err := c.drawCursor(&ops, o, nil); err != nil {
+			return err
 		}
 		ops.replayFrom(p, region.Min, to)
 		return nil

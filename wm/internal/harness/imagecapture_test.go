@@ -1172,6 +1172,34 @@ func testAFrameReadBackAcrossANewSizeFailsOnceAndTheSessionCarriesOn(t *testing.
 	}
 }
 
+func TestACursorMoveCapturedBeforeItsRepaintShowsTheMovedCursor(t *testing.T) {
+	t.Parallel()
+	theme := testenv.CursorTheme(t)
+	h := StartWith(t, func(cfg *compositor.Config) { cfg.Cursor.Theme = theme }, small)
+	c := testclient.Connect(t, h.Socket())
+	settle(t, h)
+	r := newCaptureRig(t, h, c)
+	session, view := r.outputSession(ceic.ExtImageCopyCaptureManagerV1OptionsPaintCursors)
+	before := r.first(session, view.size)
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		return errors.Join(b.Pointer().MoveTo(b.Outputs()[0], 0.2, 0.3), b.Pointer().Frame())
+	})
+	f, _, moved := grab(t, c, session, view.size)
+	c.DispatchUntil("the frame of the moved cursor", func() bool { return f.ready || f.failed })
+	if f.failed {
+		t.Fatal("the frame of the moved cursor failed")
+	}
+	settle(t, h)
+	fresh, freshView := r.outputSession(ceic.ExtImageCopyCaptureManagerV1OptionsPaintCursors)
+	after := r.first(fresh, freshView.size)
+	if bytes.Equal(before, after) {
+		t.Fatal("the move left the output as it was")
+	}
+	if !bytes.Equal(moved, after) {
+		t.Fatalf("a frame captured before the move's repaint does not show the moved cursor (it shows the old one: %v)", bytes.Equal(moved, before))
+	}
+}
+
 func TestACursorMoveCapturedBeforeItsRepaintIsCapturedOnce(t *testing.T) {
 	t.Parallel()
 	theme := testenv.CursorTheme(t)
