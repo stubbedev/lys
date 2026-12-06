@@ -367,8 +367,11 @@ func TestAMaskStagesOneByteAPixel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := got.RGBAAt(30, 30); c.A < 200 {
-		t.Errorf("the shadow's inside drew %v", c)
+	if c := got.RGBAAt(18, 30); c.A == 0 {
+		t.Error("the shadow's ring drew nothing")
+	}
+	if c := got.RGBAAt(30, 30); c.A != 0 {
+		t.Errorf("the shadow's inside drew %v, the box's to paint", c)
 	}
 }
 
