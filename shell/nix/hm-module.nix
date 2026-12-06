@@ -9,7 +9,15 @@ self:
 let
   cfg = config.programs.lys-shell;
   followsLysWm = options.programs ? lys-wm && config.programs.lys-wm.enable;
-  sessionComponent = import ./session-component.nix lib;
+  userUnits = import ./user-units.nix lib {
+    inherit (cfg) package;
+    inherit (cfg.systemd) target;
+  };
+  userService =
+    unit:
+    lib.recursiveUpdate unit {
+      Unit.X-RestartIfChanged = lib.mkIf followsLysWm false;
+    };
   units =
     lib.optionalAttrs cfg.systemd.enable { "lys-shell.service" = cfg.package; }
     // lib.optionalAttrs cfg.portal.enable { "xdg-desktop-portal-lys-shell.service" = cfg.package; };
@@ -192,37 +200,7 @@ in
         source = yamlFormat.generate "lys-shell-config.yaml" cfg.settings;
       };
 
-      systemd.user.services.lys-shell = lib.mkIf cfg.systemd.enable {
-        Unit = {
-          Description = "lys-shell desktop shell";
-          PartOf = [ cfg.systemd.target ];
-          # D-Bus activation (a Notify before the shell is up) must not start
-          # the shell outside the session: with no compositor it exits, and
-          # Restart= would loop it. Requisite fails that start at once.
-          Requisite = [ cfg.systemd.target ];
-          X-RestartIfChanged = lib.mkIf followsLysWm false;
-          # The recorder captures via the xdg-desktop-portal ScreenCast interface
-          # over PipeWire; order after (and weakly want) both so they're up when
-          # the shell starts. Wants is weak: a missing unit just logs, never
-          # blocks the shell.
-          After = [
-            cfg.systemd.target
-            "pipewire.service"
-            "xdg-desktop-portal.service"
-          ];
-          Wants = [
-            "pipewire.service"
-            "xdg-desktop-portal.service"
-          ];
-        };
-        Service = {
-          ExecStart = "${lib.getExe cfg.package} shell";
-          Restart = "on-failure";
-          RestartSec = 3;
-        }
-        // sessionComponent;
-        Install.WantedBy = [ cfg.systemd.target ];
-      };
+      systemd.user.services.lys-shell = lib.mkIf cfg.systemd.enable (userService userUnits.lys-shell);
 
       # User-level xdg-desktop-portal backend: discovery (.portal), D-Bus
       # activation, routing, and the activated service. The frontend reads these
@@ -252,28 +230,9 @@ in
         source = "${cfg.package}/share/lys-shell/lys-shell-portals.conf";
       };
 
-      systemd.user.services.xdg-desktop-portal-lys-shell = lib.mkIf cfg.portal.enable {
-        Unit = {
-          Description = "lys-shell xdg-desktop-portal backend";
-          PartOf = [ cfg.systemd.target ];
-          # MUST NOT be After/Requires xdg-desktop-portal.service: the frontend
-          # activates this backend (StartServiceByName) while still activating
-          # itself, so ordering the backend after the frontend deadlocks both
-          # until 25s D-Bus timeouts break it and the frontend fails. The session
-          # target ordering is enough.
-          After = [ cfg.systemd.target ];
-          X-RestartIfChanged = lib.mkIf followsLysWm false;
-        };
-        # D-Bus-activated by the frontend via the .portal's DBusName; no WantedBy.
-        Service = {
-          Type = "dbus";
-          BusName = "org.freedesktop.impl.portal.desktop.lys";
-          ExecStart = "${lib.getExe cfg.package} portal";
-          Restart = "on-failure";
-          RestartSec = 3;
-        }
-        // sessionComponent;
-      };
+      systemd.user.services.xdg-desktop-portal-lys-shell = lib.mkIf cfg.portal.enable (
+        userService userUnits.xdg-desktop-portal-lys-shell
+      );
     }
   );
 }

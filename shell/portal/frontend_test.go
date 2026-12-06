@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/fileuri"
@@ -23,14 +24,16 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 
+	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 
 const (
-	frontendName     = "org.freedesktop.portal.Desktop"
-	frontendPath     = dbus.ObjectPath("/org/freedesktop/portal/desktop")
-	publicRemote     = "org.freedesktop.portal.RemoteDesktop"
-	publicScreenCast = "org.freedesktop.portal.ScreenCast"
+	frontendName       = "org.freedesktop.portal.Desktop"
+	frontendPath       = dbus.ObjectPath("/org/freedesktop/portal/desktop")
+	publicRemote       = "org.freedesktop.portal.RemoteDesktop"
+	publicScreenCast   = "org.freedesktop.portal.ScreenCast"
+	publicNotification = "org.freedesktop.portal.Notification"
 )
 
 // frontend is the real xdg-desktop-portal on a rig's bus, routed to the
@@ -438,5 +441,30 @@ func TestFrontendServesTheToolkitKeys(t *testing.T) {
 		if v.Signature().String() != k.signature || v.Value() != k.want {
 			t.Errorf("ReadOne %s %s = %#v (%s), want %#v (%s)", k.ns, k.key, v.Value(), v.Signature(), k.want, k.signature)
 		}
+	}
+}
+
+// The frontend starts with no notification daemon running and offers
+// the options of the one that appears later, which it learns from the
+// backend's announcement.
+func TestFrontendOffersTheOptionsOfADaemonThatAppearsLater(t *testing.T) {
+	r := newRig(t, nil)
+	f := startFrontend(t, r, t.TempDir())
+	read := func() (categories, purposes []string) {
+		t.Helper()
+		v, err := f.obj.GetProperty(publicNotification + ".SupportedOptions")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return options(t, v)
+	}
+	if categories, purposes := read(); len(categories) != 0 || len(purposes) != 0 {
+		t.Fatalf("before any daemon the frontend offers category %v, button-purpose %v", categories, purposes)
+	}
+	signals, _ := dbusxtest.Signals(t, f.conn, 16, dbus.WithMatchObjectPath(frontendPath), dbus.WithMatchInterface(dbusx.PropertiesInterface), dbus.WithMatchMember("PropertiesChanged"), dbus.WithMatchArg(0, publicNotification))
+	serveCapsNotifyd(t, r, notifications.Capabilities)
+	waittest.For(t, signals, "the frontend to relay the SupportedOptions change")
+	if categories, purposes := read(); !slices.Equal(purposes, allPurposes) || !slices.Equal(categories, allCategories) {
+		t.Errorf("the frontend offers button-purpose %v, category %v; want %v, %v", purposes, categories, allPurposes, allCategories)
 	}
 }

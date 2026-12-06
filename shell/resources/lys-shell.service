@@ -3,6 +3,10 @@ Description=lys-shell desktop shell
 PartOf=graphical-session.target
 After=graphical-session.target
 Requisite=graphical-session.target
+# Not After=/Wants= xdg-desktop-portal.service: the frontend reads the lys
+# backend's notification options while starting, and the notification
+# daemon is this unit, so ordering it after the frontend makes each wait
+# for the other. The recorder reaches the portal over D-Bus when it records.
 StartLimitIntervalSec=30
 StartLimitBurst=5
 

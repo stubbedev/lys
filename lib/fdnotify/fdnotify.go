@@ -133,10 +133,12 @@ func Close(ctx context.Context, conn *dbus.Conn, id uint32) error {
 	return nil
 }
 
-// Capabilities are the optional features the daemon supports.
+// Capabilities are the optional features the daemon running now
+// supports. It never starts a daemon: without one running, the error is
+// the bus's NameHasNoOwner (dbusx.Unowned).
 func Capabilities(ctx context.Context, conn *dbus.Conn) ([]string, error) {
 	var caps []string
-	if err := daemon(conn).CallWithContext(ctx, CapabilitiesMethod, 0).Store(&caps); err != nil {
+	if err := daemon(conn).CallWithContext(ctx, CapabilitiesMethod, dbus.FlagNoAutoStart).Store(&caps); err != nil {
 		return nil, fmt.Errorf("notification daemon capabilities: %w", err)
 	}
 	return caps, nil

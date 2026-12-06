@@ -51,6 +51,12 @@ var processConfigHome = os.Getenv("XDG_CONFIG_HOME")
 // the host's userdbd.
 func newRig(t *testing.T, edit func(*Backend)) *rig {
 	t.Helper()
+	return newRigOn(t, dbustest.Start(t), edit)
+}
+
+// newRigOn is newRig on a bus of the test's own.
+func newRigOn(t *testing.T, bus *dbustest.Bus, edit func(*Backend)) *rig {
+	t.Helper()
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv(wmipc.SocketEnv, "")
@@ -61,7 +67,6 @@ func newRig(t *testing.T, edit func(*Backend)) *rig {
 		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 		t.Setenv("XDG_CONFIG_DIRS", t.TempDir())
 	}
-	bus := dbustest.Start(t)
 	cfg := config.Load(t.TempDir(), config.DiscardDiagnostics)
 	client := bus.Conn(t)
 	signals, _ := dbusxtest.Signals(t, client, 64, dbus.WithMatchObjectPath(ObjectPath))

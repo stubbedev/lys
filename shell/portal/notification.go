@@ -75,6 +75,10 @@ type notifier struct {
 	// them no ask could be answered.
 	listening atomic.Bool
 	sounds    *soundCache
+	// caps are the capabilities the daemon last answered with, nil
+	// before any daemon did; learning lets one ask at a time.
+	caps     atomic.Pointer[[]string]
+	learning sync.Mutex
 }
 
 func newNotifier(conn *dbus.Conn) *notifier {

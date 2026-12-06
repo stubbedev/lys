@@ -3884,6 +3884,7 @@
     ],
     "testExternal": [
       "errors",
+      "path/filepath",
       "slices",
       "strings",
       "testing"

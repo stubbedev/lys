@@ -1,13 +1,17 @@
 package portal
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
 
 	"github.com/stubbedev/lys/shell/service/notifications"
 )
@@ -33,40 +37,161 @@ func serveCapsNotifyd(t *testing.T, r *rig, caps []string) *fakeNotifyd {
 	return f
 }
 
+// activatedNotifydEnv has the test binary, started by the bus to own
+// fdnotify.Interface, serve the daemon's capabilities instead of the
+// tests.
+const activatedNotifydEnv = "LYS_PORTAL_TEST_ACTIVATED_NOTIFYD"
+
+// serveActivatedNotifyd owns fdnotify.Interface on the bus that started
+// the process until the bus closes the connection.
+func serveActivatedNotifyd() int {
+	conn, err := dbustest.StarterConn()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer func() { _ = conn.Close() }()
+	if err := conn.Export(capsNotifyd{caps: notifications.Capabilities}, fdnotify.Path, fdnotify.Interface); err != nil {
+		fmt.Fprintln(os.Stderr, "notifyd: export:", err)
+		return 1
+	}
+	if reply, err := conn.RequestName(fdnotify.Interface, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		fmt.Fprintf(os.Stderr, "notifyd: own %s: %v %v\n", fdnotify.Interface, reply, err)
+		return 1
+	}
+	<-conn.Context().Done()
+	return 0
+}
+
 func supported(t *testing.T, r *rig) (categories, purposes []string) {
 	t.Helper()
 	v, err := r.obj.GetProperty(NotificationIface + ".SupportedOptions")
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts, _ := v.Value().(map[string]dbus.Variant)
+	return options(t, v)
+}
+
+func options(t *testing.T, v dbus.Variant) (categories, purposes []string) {
+	t.Helper()
+	opts, ok := v.Value().(map[string]dbus.Variant)
+	if !ok {
+		t.Fatalf("SupportedOptions = %v, want a{sv}", v)
+	}
 	categories, _ = opts["category"].Value().([]string)
 	purposes, _ = opts["button-purpose"].Value().([]string)
 	return categories, purposes
 }
 
+// optionsChange reports a PropertiesChanged of the Notification
+// interface.
+func optionsChange(s *dbus.Signal) bool {
+	return s.Name == dbusx.PropertiesInterface+".PropertiesChanged" && len(s.Body) > 0 && s.Body[0] == NotificationIface
+}
+
+// announcedOptions waits for the backend to announce SupportedOptions
+// and returns what it announced.
+func announcedOptions(t *testing.T, r *rig) (categories, purposes []string) {
+	t.Helper()
+	for {
+		s := waittest.For(t, r.signals, "the backend to announce SupportedOptions")
+		if !optionsChange(s) {
+			continue
+		}
+		changed, _ := s.Body[1].(map[string]dbus.Variant)
+		v, ok := changed["SupportedOptions"]
+		if !ok {
+			t.Fatalf("PropertiesChanged %v does not carry SupportedOptions", s.Body)
+		}
+		return options(t, v)
+	}
+}
+
+var (
+	allPurposes   = []string{"im.reply-with-text", "call.accept", "call.decline", "call.hang-up"}
+	allCategories = []string{"im.received", "call.incoming", "call.ongoing", "call.missed", "alarm.ringing", "alarm.pending"}
+)
+
 func TestSupportedOptionsFollowTheDaemonsCapabilities(t *testing.T) {
 	r := newRig(t, nil)
 	serveCapsNotifyd(t, r, notifications.Capabilities)
-	categories, purposes := supported(t, r)
-	if want := []string{"im.reply-with-text", "call.accept", "call.decline", "call.hang-up"}; !slices.Equal(purposes, want) {
-		t.Errorf("button-purpose = %v, want %v", purposes, want)
+	categories, purposes := announcedOptions(t, r)
+	if !slices.Equal(purposes, allPurposes) || !slices.Equal(categories, allCategories) {
+		t.Errorf("announced button-purpose %v, category %v; want %v, %v", purposes, categories, allPurposes, allCategories)
 	}
-	if want := []string{"im.received", "call.incoming", "call.ongoing", "call.missed", "alarm.ringing", "alarm.pending"}; !slices.Equal(categories, want) {
-		t.Errorf("category = %v, want %v", categories, want)
+	categories, purposes = supported(t, r)
+	if !slices.Equal(purposes, allPurposes) || !slices.Equal(categories, allCategories) {
+		t.Errorf("read button-purpose %v, category %v; want %v, %v", purposes, categories, allPurposes, allCategories)
 	}
+	noSignal(t, r.signals, optionsChange, "SupportedOptions announced again for the same daemon")
 }
 
 func TestADaemonWithoutInlineReplyOffersNoReplyPurpose(t *testing.T) {
 	r := newRig(t, nil)
 	serveCapsNotifyd(t, r, []string{"body", "actions"})
-	categories, purposes := supported(t, r)
+	categories, purposes := announcedOptions(t, r)
 	if slices.Contains(purposes, "im.reply-with-text") {
 		t.Errorf("button-purpose = %v offers a reply the daemon cannot take", purposes)
 	}
 	if !slices.Contains(purposes, "call.accept") || slices.Contains(categories, "call.incoming") || !slices.Contains(categories, "im.received") {
 		t.Errorf("categories %v, purposes %v", categories, purposes)
 	}
+}
+
+func TestADaemonRunningBeforeTheBackendIsKnownAtTheFirstRead(t *testing.T) {
+	bus := dbustest.Start(t)
+	f := &fakeNotifyd{conn: bus.Conn(t)}
+	if err := f.conn.Export(capsNotifyd{f, notifications.Capabilities}, fdnotify.Path, fdnotify.Interface); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.conn.RequestName(fdnotify.Interface, dbus.NameFlagDoNotQueue); err != nil {
+		t.Fatal(err)
+	}
+	r := newRigOn(t, bus, nil)
+	if categories, purposes := supported(t, r); !slices.Equal(purposes, allPurposes) || !slices.Equal(categories, allCategories) {
+		t.Errorf("first read: button-purpose %v, category %v; want %v, %v", purposes, categories, allPurposes, allCategories)
+	}
+}
+
+// Reading SupportedOptions never starts the daemon: the portal frontend
+// reads it while starting, and lys-shell, which the daemon's activation
+// starts, waited on the frontend. Once a daemon runs, one announcement
+// carries what it meets.
+func TestReadingSupportedOptionsStartsNoDaemon(t *testing.T) {
+	t.Setenv(activatedNotifydEnv, "1")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newRigOn(t, dbustest.Start(t, dbustest.Service{Name: fdnotify.Interface, Exec: []string{exe}}), nil)
+	categories, purposes := supported(t, r)
+	if len(categories) != 0 || len(purposes) != 0 {
+		t.Errorf("without a running daemon: category %v, button-purpose %v; want none", categories, purposes)
+	}
+	var owned bool
+	if err := r.client.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, fdnotify.Interface).Store(&owned); err != nil {
+		t.Fatal(err)
+	}
+	if owned {
+		t.Fatalf("reading SupportedOptions started %s", fdnotify.Interface)
+	}
+	noSignal(t, r.signals, optionsChange, "SupportedOptions announced without a daemon")
+
+	serveCapsNotifyd(t, r, notifications.Capabilities)
+	categories, purposes = announcedOptions(t, r)
+	if !slices.Equal(purposes, allPurposes) || !slices.Equal(categories, allCategories) {
+		t.Errorf("announced button-purpose %v, category %v; want %v, %v", purposes, categories, allPurposes, allCategories)
+	}
+	noSignal(t, r.signals, optionsChange, "SupportedOptions announced twice for one daemon")
+}
+
+func TestWithoutADaemonNoOptionIsSupportedOrAnnounced(t *testing.T) {
+	r := newRig(t, nil)
+	categories, purposes := supported(t, r)
+	if len(categories) != 0 || len(purposes) != 0 {
+		t.Errorf("without a daemon: category %v, button-purpose %v; want none", categories, purposes)
+	}
+	noSignal(t, r.signals, optionsChange, "SupportedOptions announced without a daemon")
 }
 
 func TestAReplyReachesTheAppAsItsActionsParameter(t *testing.T) {

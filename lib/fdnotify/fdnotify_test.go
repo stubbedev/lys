@@ -3,12 +3,15 @@ package fdnotify_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -157,5 +160,18 @@ func TestCapabilitiesAreTheDaemons(t *testing.T) {
 
 func TestCapabilitiesWithoutADaemonFail(t *testing.T) {
 	_, err := fdnotify.Capabilities(context.Background(), dbustest.Start(t).Conn(t))
-	requireServiceUnknown(t, err, "notification daemon capabilities")
+	requireUnowned(t, err)
+}
+
+func TestCapabilitiesNeverStartADaemon(t *testing.T) {
+	bus := dbustest.Start(t, dbustest.Service{Name: fdnotify.Interface, Exec: []string{filepath.Join(t.TempDir(), "never-started")}})
+	_, err := fdnotify.Capabilities(context.Background(), bus.Conn(t))
+	requireUnowned(t, err)
+}
+
+func requireUnowned(t *testing.T, err error) {
+	t.Helper()
+	if !strings.Contains(fmt.Sprint(err), "notification daemon capabilities") || !dbusx.Unowned(err) {
+		t.Fatalf("without a running daemon: %v, want the bus's answer that nobody owns %s", err, fdnotify.Interface)
+	}
 }

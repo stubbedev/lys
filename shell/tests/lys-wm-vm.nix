@@ -403,6 +403,23 @@ in
             protection = run(f"systemctl --user show -p Slice -p MemoryLow -p ManagedOOMPreference -p OOMScoreAdjust {unit}").split()
             if sorted(protection) != ["ManagedOOMPreference=avoid", "MemoryLow=268435456", "OOMScoreAdjust=100", "Slice=session.slice"]:
                 raise Exception(f"{unit} runs with {protection}, want the session component's memory protection")
+        journal = machine.succeed("journalctl -b --no-pager -o cat").splitlines()
+        listening = next(i for i, line in enumerate(journal) if line.startswith("lys-wm: listening on"))
+        shell_started = next(i for i, line in enumerate(journal) if line.startswith("Started lys-shell desktop shell"))
+        between = [line for line in journal[listening:shell_started] if line.startswith(("Starting ", "Started "))]
+        print("unit jobs between lys-wm listening and lys-shell:", between)
+        if shell_started < listening or len(between) > 2 or any("Portal" in line for line in between):
+            raise Exception(f"lys-shell started at journal line {shell_started}, lys-wm listened at {listening}, with these jobs between: {between}")
+        timeouts = [line for line in journal if "notification daemon capabilities" in line or "context deadline exceeded" in line]
+        if timeouts:
+            raise Exception(f"a D-Bus call timed out at login: {timeouts}")
+        shell_deps = run("systemctl --user show -P After -P Wants lys-shell.service")
+        if "xdg-desktop-portal.service" in shell_deps:
+            raise Exception(f"lys-shell.service orders itself after the portal frontend: {shell_deps}")
+        offered = run("busctl --user get-property org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.Notification SupportedOptions")
+        for option in ("im.reply-with-text", "call.accept", "call.incoming"):
+            if f'"{option}"' not in offered:
+                raise Exception(f"the portal offers {offered.strip()}, without {option}")
         shell_pid = run("systemctl --user show -P MainPID lys-shell.service").strip()
         shell_oom = machine.succeed(f"cat /proc/{shell_pid}/oom_score_adj").strip()
         if shell_oom != "100":

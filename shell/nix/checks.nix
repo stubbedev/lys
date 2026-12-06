@@ -277,6 +277,61 @@
               grep -qF "keeping $PWD/$written" out || ${fail "keeping the edited profile is not said"}
               touch $out
             '';
+          # The NixOS and home-manager units are the packaged ones: every
+          # line of a resource unit is in the NixOS unit file and in the
+          # home-manager unit, with the package's own binary.
+          lys-shell-user-units =
+            let
+              shell = {
+                systemd.enable = true;
+                portal.enable = true;
+              };
+              nixos = (nixosWith shell).systemd.user.units;
+              home = (homeWith shell).systemd.user.services;
+              resources = {
+                lys-shell = ../resources/lys-shell.service;
+                xdg-desktop-portal-lys-shell = ../resources/xdg-desktop-portal-lys-shell.service;
+              };
+              packaged = lib.mapAttrs (
+                _: lib.mapAttrsRecursive (
+                  _: value:
+                  lib.replaceStrings [ "/usr/bin/lys-shell" ] [ (lib.getExe pkg) ] (
+                    lib.concatStringsSep " " (lib.toList value)
+                  )
+                )
+              ) (lib.mapAttrs (_: import ./unit-file.nix lib) resources);
+              homeMisses = lib.concatLists (
+                lib.mapAttrsToList (
+                  name: sections:
+                  lib.concatLists (
+                    lib.mapAttrsToList (
+                      section: keys:
+                      lib.mapAttrsToList (key: _: "${name} ${section}.${key}") (
+                        lib.filterAttrs (
+                          key: value:
+                          lib.concatStringsSep " " (lib.toList (home.${name}.${section}.${key} or [ ])) != value
+                        ) keys
+                      )
+                    ) sections
+                  )
+                ) packaged
+              );
+            in
+            pkgs.runCommand "lys-shell-user-units" { } ''
+              ${lib.optionalString (homeMisses != [ ]) "echo 'the home-manager units differ from the packaged ones in ${toString homeMisses}' >&2; exit 1"}
+              ${lib.concatStrings (
+                lib.mapAttrsToList (name: resource: ''
+                  unit=${nixos."${name}.service".unit}/${name}.service
+                  sed 's|/usr/bin/lys-shell|${lib.getExe pkg}|' ${resource} | grep -E '^[A-Za-z]+=' | while IFS= read -r line; do
+                    grep -qxF "$line" "$unit" || { echo "the NixOS $unit misses $line" >&2; exit 1; }
+                  done
+                '') resources
+              )}
+              if grep -q 'xdg-desktop-portal\.service' ${nixos."lys-shell.service".unit}/lys-shell.service; then
+                echo "lys-shell.service waits for the portal frontend, which waits for lys-shell" >&2; exit 1
+              fi
+              touch $out
+            '';
           lys-shell-session-component =
             let
               want = {
@@ -333,7 +388,7 @@
               fi
               ${lib.optionalString (builtins.length activated != 1) "echo 'NixOS: systemd.enable, and the bus has no activation for the notifications' >&2; exit 1"}
               ${lib.optionalString (nixosActivations false != [ ]) "echo 'NixOS: systemd disabled, and the bus activates a unit that does not exist' >&2; exit 1"}
-              ${lib.optionalString (!lib.elem "graphical-session.target" nixosUnit.requisite) "echo 'NixOS: an activation outside the session starts the shell with no compositor' >&2; exit 1"}
+              ${lib.optionalString (!lib.elem "graphical-session.target" (lib.toList (nixosUnit.unitConfig.Requisite or [ ]))) "echo 'NixOS: an activation outside the session starts the shell with no compositor' >&2; exit 1"}
               ${lib.optionalString (homeActivation true != notificationsActivation) "echo 'home-manager: systemd.enable, and the bus has no activation for the notifications' >&2; exit 1"}
               ${lib.optionalString (homeActivation false != null) "echo 'home-manager: systemd disabled, and the bus activates a unit that does not exist' >&2; exit 1"}
               ${lib.concatMapStrings (p: ''

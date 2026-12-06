@@ -33,7 +33,17 @@ let
     text = builtins.readFile ./vpn-profiles.sh;
   };
   followsLysWm = options.programs ? lys-wm && config.programs.lys-wm.enable;
-  sessionComponent = import ./session-component.nix lib;
+  userUnits = import ./user-units.nix lib {
+    inherit (cfg) package;
+    inherit (cfg.systemd) target;
+  };
+  userService = unit: {
+    description = unit.Unit.Description;
+    unitConfig = removeAttrs unit.Unit [ "Description" ];
+    serviceConfig = unit.Service;
+    wantedBy = unit.Install.WantedBy or [ ];
+    restartIfChanged = !followsLysWm;
+  };
   units =
     lib.optionalAttrs cfg.systemd.enable { "lys-shell.service" = cfg.package; }
     // lib.optionalAttrs cfg.portal.enable { "xdg-desktop-portal-lys-shell.service" = cfg.package; };
@@ -222,37 +232,14 @@ in
         ++ lib.optional cfg.settingsApp.enable cfg.settingsApp.package;
         services.userdbd.enable = true;
 
-        systemd.user.services.lys-shell = lib.mkIf cfg.systemd.enable {
-          description = "lys-shell desktop shell";
-          partOf = [ cfg.systemd.target ];
-          # The recorder captures via the xdg-desktop-portal ScreenCast interface
-          # over PipeWire; order after (and weakly want) both so they're up when
-          # the shell starts. Wants is weak: a missing unit just logs.
-          after = [
-            cfg.systemd.target
-            "pipewire.service"
-            "xdg-desktop-portal.service"
-          ];
-          wants = [
-            "pipewire.service"
-            "xdg-desktop-portal.service"
-          ];
-          wantedBy = [ cfg.systemd.target ];
-          # D-Bus activation (a Notify before the shell is up) must not start
-          # the shell outside the session: with no compositor it exits, and
-          # Restart= would loop it. Requisite fails that start at once.
-          requisite = [ cfg.systemd.target ];
-          # NixOS gives a unit a PATH of its own; the shell starts programs
-          # from the system profile, `lys-login lock` among them.
-          path = [ "/run/current-system/sw" ];
-          restartIfChanged = !followsLysWm;
-          serviceConfig = {
-            ExecStart = "${lib.getExe cfg.package} shell";
-            Restart = "on-failure";
-            RestartSec = 3;
+        systemd.user.services.lys-shell = lib.mkIf cfg.systemd.enable (
+          userService userUnits.lys-shell
+          // {
+            # NixOS gives a unit a PATH of its own; the shell starts programs
+            # from the system profile, `lys-login lock` among them.
+            path = [ "/run/current-system/sw" ];
           }
-          // sessionComponent;
-        };
+        );
 
         # A notification sent before the shell is up starts the user service
         # and waits for it.
@@ -277,29 +264,7 @@ in
           xdgOpenUsePortal = lib.mkDefault true;
         };
 
-        # The frontend D-Bus-activates this via the .portal's DBusName /
-        # SystemdService; it is not wantedBy the session (started on demand).
-        #
-        # MUST NOT be After/Requires xdg-desktop-portal.service: the frontend
-        # activates this backend (StartServiceByName) while it is still itself
-        # activating, so ordering the backend after the frontend deadlocks both
-        # — the frontend blocks on the backend's interfaces, the backend blocks
-        # on the frontend finishing — until 25s D-Bus timeouts break it and the
-        # frontend fails. graphical-session.target ordering is enough.
-        systemd.user.services.xdg-desktop-portal-lys-shell = {
-          description = "lys-shell xdg-desktop-portal backend";
-          restartIfChanged = !followsLysWm;
-          partOf = [ "graphical-session.target" ];
-          after = [ "graphical-session.target" ];
-          serviceConfig = {
-            Type = "dbus";
-            BusName = "org.freedesktop.impl.portal.desktop.lys";
-            ExecStart = "${lib.getExe cfg.package} portal";
-            Restart = "on-failure";
-            RestartSec = 3;
-          }
-          // sessionComponent;
-        };
+        systemd.user.services.xdg-desktop-portal-lys-shell = userService userUnits.xdg-desktop-portal-lys-shell;
       })
 
       {

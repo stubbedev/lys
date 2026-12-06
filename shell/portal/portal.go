@@ -117,17 +117,24 @@ func (b *Backend) interfaces() []dbusx.Interface {
 	return ifaces
 }
 
-// Serve mounts the interfaces, claims BusName (failing loudly when
-// another backend owns it rather than queueing and idling forever) and
-// starts the settings watcher and the notification action forwarder.
-// The returned stop ends both, runs
-// every live session's cleanup and drops the name.
+// Serve has the connection answer property reads in order, mounts the
+// interfaces, learns the notification daemon's capabilities and follows
+// them, claims BusName (failing loudly when another backend owns it
+// rather than queueing and idling forever) and starts the settings
+// watcher and the notification action forwarder. The returned stop ends
+// all three, runs every live session's cleanup and drops the name.
 func (b *Backend) Serve() (stop func(), err error) {
+	changes := dbusx.OrderPropertyChanges(b.conn)
 	if _, err := dbusx.Export(b.conn, ObjectPath, b.interfaces()...); err != nil {
 		return nil, fmt.Errorf("cannot register D-Bus object: %w", err)
 	}
+	unfollow, err := b.notifier.followCapabilities(changes)
+	if err != nil {
+		return nil, err
+	}
 	release, err := dbusx.Own(b.conn, BusName)
 	if err != nil {
+		unfollow()
 		return nil, fmt.Errorf("cannot request D-Bus name: %w", err)
 	}
 	unforward, err := b.notifier.forward()
@@ -142,6 +149,7 @@ func (b *Backend) Serve() (stop func(), err error) {
 		b.shortcuts.close()
 		unwatchLockdown()
 		unwatch()
+		unfollow()
 		unforward()
 		b.sessions.clearAll()
 		b.windows.close()
