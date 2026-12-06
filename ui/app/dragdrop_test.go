@@ -420,3 +420,30 @@ func TestRenderDragIconToleratesMissingPieces(t *testing.T) {
 		t.Error("icon rendered for a nil widget")
 	}
 }
+
+// The motion that crosses the threshold starts the drag at once, while
+// the press's grab lasts, without waiting for the window's next frame.
+func TestADragStartsAtTheMotionThatCrossesTheThreshold(t *testing.T) {
+	dnd := &fakeDnD{}
+	in := newDragTestInput(rowOf(&dragStub{}), dnd)
+	motionFrame(in, 5, 5)
+	in.HandlePointerButton(widget.BTNLeft, 1, 7)
+	in.HandlePointerMotion(20, 5)
+	if len(dnd.starts) != 1 {
+		t.Errorf("start_drag sent %d times before the frame, want once", len(dnd.starts))
+	}
+}
+
+// A press on what is no drag source keeps its motions for the frame.
+func TestAPressOnNoDragSourceRoutesMotionOncePerFrame(t *testing.T) {
+	in, cells, _ := cellRow(t)
+	in.dnd = &fakeDnD{}
+	motionFrame(in, 5, 10)
+	in.HandlePointerButton(widget.BTNLeft, 1, 1)
+	before := hits(cells)
+	in.HandlePointerMotion(25, 10)
+	in.HandlePointerMotion(45, 10)
+	if n := hits(cells) - before; n != 0 {
+		t.Errorf("two motions of a press before the frame hit tested %d times, want none yet", n)
+	}
+}

@@ -156,13 +156,20 @@ func (in *surfaceInput) HandlePointerEnter(x, y float64) {
 // HandlePointerMotion implements wlsession.SurfacePointerHandler: the
 // position is kept and routed by flushMotion, so the motions a frame
 // gathers cost one hit test, and widgets the pointer only crossed
-// between two frames never turn hovered.
+// between two frames never turn hovered. A press on a drag source
+// routes each motion until the drag starts: start_drag must reach the
+// compositor while the press's grab lasts, not at a frame after the
+// release.
 func (in *surfaceInput) HandlePointerMotion(x, y float64) {
 	in.x, in.y = x, y
 	if in.dropInput() {
 		return
 	}
 	in.motion.Note()
+	if _, armed := in.dragSource(); armed {
+		in.flushMotion()
+		return
+	}
 	in.request()
 }
 

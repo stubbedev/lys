@@ -42,10 +42,7 @@ type dragController interface {
 // crossed the threshold over a widget.DragSource. Called from the
 // pointer-motion path while the implicit grab is live.
 func (in *surfaceInput) startDrag() {
-	if in.dragStarted || in.dnd == nil || in.dnd.Dragging() {
-		return
-	}
-	src, ok := in.router.Pressed().(widget.DragSource)
+	src, ok := in.dragSource()
 	if !ok {
 		return
 	}
@@ -76,6 +73,16 @@ func (in *surfaceInput) startDrag() {
 	// pressed widget must not keep following the pointer as a DragMover.
 	in.router.CancelPress()
 	in.request()
+}
+
+// dragSource is the pressed widget when its press may still become a
+// drag: no drag started from it yet and none runs.
+func (in *surfaceInput) dragSource() (widget.DragSource, bool) {
+	if in.dragStarted || in.dnd == nil || in.dnd.Dragging() {
+		return nil, false
+	}
+	src, ok := in.router.Pressed().(widget.DragSource)
+	return src, ok
 }
 
 // renderDragIcon paints w standalone into a fresh shm-backed surface
