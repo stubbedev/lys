@@ -42,19 +42,19 @@ func TestEverySpacingSharesOneShapePerValue(t *testing.T) {
 func TestASpacingTransitionRasterizesNoGlyphTwice(t *testing.T) {
 	f := testTypeface(t)
 	for _, font := range []Font{f, NewChain(f)} {
-		glyphs.dropAll()
+		glyphs.DropAll()
 		draw := func(sp Spacing) {
 			cv, _ := newTestCanvas(600, 40)
 			s := WithSpacing(font, sp)
 			s.Draw(cv, s.Shape("letter spacing", 16), 4, 30, RGB(255, 255, 255))
 		}
 		draw(Spacing{})
-		first := glyphs.len()
+		first := glyphs.Len()
 		for px := 1; px <= 40; px++ {
 			draw(Spacing{Letter: float64(px), Word: float64(px % 3)})
 			draw(Spacing{Letter: float64(40 - px)})
 		}
-		if got := glyphs.len(); got != first {
+		if got := glyphs.Len(); got != first {
 			t.Errorf("%T: 80 whole-pixel spacings grew the glyph cache from %d to %d entries", font, first, got)
 		}
 	}
