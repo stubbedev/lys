@@ -151,6 +151,9 @@ func mixedLines() []string {
 		"中文" + accentedE + "字 mixed 한국어 text",
 		"क\u094dषa क\u094d\u200dष द\u0947व",
 		"x" + familyEmoji + "y" + strings.Repeat("\u0301", 40) + " z",
+		"中文" + familyEmoji + "字" + flagEmoji + "🇺🇸🇫中\u200d文" + tonedEmoji + "語",
+		"שָׁלוֹם עוֹלָם、ก้ำไทยกำ\u06dd١٢\u0600٣क्षत्रिय한국어각각",
+		"\r\n中\r文\n\r\r\n字",
 	}
 }
 

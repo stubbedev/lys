@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
 )
@@ -225,6 +227,63 @@ func TestWordsOverClusters(t *testing.T) {
 			}
 			if got := WordStart(rs, end); got != start {
 				t.Errorf("%q: WordStart(%d) = %d, want the WordRun start %d", in, end, got, start)
+			}
+		}
+	}
+}
+
+// joins reports whether uniseg segments a directly followed by b as one
+// cluster.
+func joins(a, b rune) bool {
+	return uniseg.GraphemeClusterCount(string([]rune{a, b})) == 1
+}
+
+// Every standalone rune is one uniseg never joins to a standalone rune
+// on either side, nor to a Hangul jamo, a regional indicator, an emoji
+// or a line feed after it: no Prepend, Extend, ZWJ, SpacingMark, Hangul
+// or regional indicator hides in the class, so a boundary between two
+// of them is safe whatever surrounds it.
+func TestStandaloneRunesNeverJoin(t *testing.T) {
+	after := []rune{'x', 'א', '中', 'ᄀ', 'ᅡ', 'ᆨ', '가', '각', '🇦', '😀', '\n'}
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		if !standalone(r) {
+			continue
+		}
+		if joins('x', r) {
+			t.Errorf("standalone %U joins the rune before it", r)
+		}
+		for _, b := range after {
+			if joins(r, b) {
+				t.Errorf("standalone %U joins %U after it", r, b)
+			}
+		}
+	}
+}
+
+// A rune with a joining Grapheme_Cluster_Break is never standalone.
+func TestJoiningRunesAreNotStandalone(t *testing.T) {
+	for _, r := range []rune{'́', 'ִ', '‍', 'ः', 'ำ', '؀', 'ൎ', 'ᄀ', '가', '🇦', '\U0001f3fb', 'ﾞ', '\r', '\n'} {
+		if standalone(r) {
+			t.Errorf("%U is standalone", r)
+		}
+	}
+}
+
+// A caret step on a long line of CJK or unpointed Hebrew, which holds
+// no ASCII pair, segments a bounded number of runes, and lands where
+// the whole-line segmentation does.
+func TestClusterRunIsLocalOnNonASCIIProse(t *testing.T) {
+	for _, unit := range []string{"中文字", "שלום עולם ", "日本語のテキスト。"} {
+		rs := []rune(strings.Repeat(unit, 500000/utf8.RuneCountInString(unit)))
+		at := len(rs) / 2
+		if _, _, scanned := clusterRun(rs, at); scanned > clusterBuf {
+			t.Errorf("a step in %q prose segmented %d runes, want at most %d", unit, scanned, clusterBuf)
+		}
+		starts := ClusterStarts(rs[:1000])
+		for i := range 1000 {
+			k := clusterIndex(starts, i)
+			if start, end := ClusterRun(rs, i); start != starts[k] || end != starts[k+1] {
+				t.Errorf("ClusterRun(%q prose, %d) = [%d, %d), want [%d, %d)", unit, i, start, end, starts[k], starts[k+1])
 			}
 		}
 	}
