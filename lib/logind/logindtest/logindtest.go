@@ -109,6 +109,9 @@ type Logind struct {
 	conn    *dbus.Conn
 	changes *dbusx.PropertyChanges
 
+	unsentMu sync.Mutex
+	unsent   []error
+
 	mu         sync.Mutex
 	sessions   map[logind.SessionID]*session
 	lidClosed  bool
@@ -195,7 +198,8 @@ func StartUnit(t testing.TB, cfg Config) *Logind {
 func Serve(t testing.TB, bus *dbustest.Bus, cfg Config) *Logind {
 	t.Helper()
 	conn := bus.Conn(t)
-	l := &Logind{Bus: bus, cfg: cfg, conn: conn, changes: dbusx.OrderPropertyChanges(conn), sessions: map[logind.SessionID]*session{}, refusals: map[string]*dbus.Error{}, challenges: map[string]chan Prompt{}, ended: make(chan struct{})}
+	l := &Logind{Bus: bus, cfg: cfg, conn: conn, sessions: map[logind.SessionID]*session{}, refusals: map[string]*dbus.Error{}, challenges: map[string]chan Prompt{}, ended: make(chan struct{})}
+	l.changes = dbusx.OrderPropertyChanges(conn, l.failed)
 	t.Cleanup(l.hooks.wait)
 	t.Cleanup(func() { close(l.ended) })
 	for _, id := range []logind.SessionID{cfg.Own, cfg.Display} {
@@ -294,6 +298,35 @@ func (l *Logind) announce(t testing.TB, id logind.SessionID, send func(*session)
 		return false
 	}
 	return sent(t, send(s))
+}
+
+func (l *Logind) failed(err error) {
+	l.unsentMu.Lock()
+	defer l.unsentMu.Unlock()
+	l.unsent = append(l.unsent, err)
+}
+
+// send has emit send a signal after the announcements before it, as
+// logind's one connection orders them, and waits for it: the fake's
+// caller is a test, which reads what logind sent once the call returns.
+// The error is emit's, with those of the announcements before it.
+func (l *Logind) send(emit func() error) error {
+	done := make(chan error, 1)
+	l.changes.Send(func() error {
+		err := emit()
+		l.unsentMu.Lock()
+		defer l.unsentMu.Unlock()
+		done <- errors.Join(append(l.unsent, err)...)
+		l.unsent = nil
+		return nil
+	})
+	return <-done
+}
+
+// change announces what change changed and waits for the signal.
+func (l *Logind) change(path dbus.ObjectPath, iface string, change func() map[string]any) error {
+	l.changes.Announce(path, iface, change)
+	return l.send(func() error { return nil })
 }
 
 func sent(t testing.TB, err error) bool {
@@ -430,7 +463,7 @@ func (l *Logind) setIdleHint(s *session, idle bool) error {
 // property name of s is now v, after the replies to every read of the
 // older value.
 func (l *Logind) changeSession(s *session, name string, v any, set func()) error {
-	return l.changes.Announce(s.path, logind.SessionInterface, func() map[string]any {
+	return l.change(s.path, logind.SessionInterface, func() map[string]any {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		set()
@@ -450,7 +483,7 @@ func (l *Logind) SetLidClosed(closed bool) {
 // state is answered before the signal goes out.
 func (l *Logind) SwitchLid(t testing.TB, closed bool) bool {
 	t.Helper()
-	return sent(t, l.changes.Announce(logind.ManagerPath, logind.ManagerInterface, func() map[string]any {
+	return sent(t, l.change(logind.ManagerPath, logind.ManagerInterface, func() map[string]any {
 		l.SetLidClosed(closed)
 		return map[string]any{"LidClosed": closed}
 	}))
@@ -461,7 +494,7 @@ func (l *Logind) SwitchLid(t testing.TB, closed bool) bool {
 // without changing the manager.
 func (l *Logind) AnnounceManagerProperty(t testing.TB, name string, v any) bool {
 	t.Helper()
-	return sent(t, l.changes.Announce(logind.ManagerPath, logind.ManagerInterface, func() map[string]any {
+	return sent(t, l.change(logind.ManagerPath, logind.ManagerInterface, func() map[string]any {
 		return map[string]any{name: v}
 	}))
 }
@@ -503,28 +536,36 @@ func (l *Logind) PrepareForSleep(t testing.TB, start bool) bool {
 	l.mu.Lock()
 	l.sleeping = start
 	l.mu.Unlock()
-	return sent(t, logind.PrepareForSleep.Emit(l.conn, logind.ManagerPath, logind.Sleep{Start: start}))
+	return sent(t, l.send(func() error {
+		return logind.PrepareForSleep.Emit(l.conn, logind.ManagerPath, logind.Sleep{Start: start})
+	}))
 }
 
 // Lock emits session id's Lock signal, as `loginctl lock-session` has
 // logind do.
 func (l *Logind) Lock(t testing.TB, id logind.SessionID) bool {
 	t.Helper()
-	return l.announce(t, id, func(s *session) error { return logind.Lock.Emit(l.conn, s.path, logind.Locked{}) })
+	return l.announce(t, id, func(s *session) error {
+		return l.send(func() error { return logind.Lock.Emit(l.conn, s.path, logind.Locked{}) })
+	})
 }
 
 // Unlock emits session id's Unlock signal, as `loginctl unlock-session`
 // has logind do.
 func (l *Logind) Unlock(t testing.TB, id logind.SessionID) bool {
 	t.Helper()
-	return l.announce(t, id, func(s *session) error { return logind.Unlock.Emit(l.conn, s.path, logind.Unlocked{}) })
+	return l.announce(t, id, func(s *session) error {
+		return l.send(func() error { return logind.Unlock.Emit(l.conn, s.path, logind.Unlocked{}) })
+	})
 }
 
 // PauseDevice emits session id's PauseDevice for d.
 func (l *Logind) PauseDevice(t testing.TB, id logind.SessionID, d logind.Device, kind logind.PauseKind) bool {
 	t.Helper()
 	return l.announce(t, id, func(s *session) error {
-		return logind.PauseDevice.Emit(l.conn, s.path, logind.DevicePaused{Major: d.Major, Minor: d.Minor, Kind: kind})
+		return l.send(func() error {
+			return logind.PauseDevice.Emit(l.conn, s.path, logind.DevicePaused{Major: d.Major, Minor: d.Minor, Kind: kind})
+		})
 	})
 }
 
@@ -538,7 +579,9 @@ func (l *Logind) ResumeDevice(t testing.TB, id logind.SessionID, d logind.Device
 			return fmt.Errorf("open the device stand-in: %w", err)
 		}
 		defer func() { _ = f.Close() }()
-		return logind.ResumeDevice.Emit(l.conn, s.path, logind.DeviceResumed{Major: d.Major, Minor: d.Minor, FD: dbus.UnixFD(intconv.Must[int32](f.Fd()))})
+		return l.send(func() error {
+			return logind.ResumeDevice.Emit(l.conn, s.path, logind.DeviceResumed{Major: d.Major, Minor: d.Minor, FD: dbus.UnixFD(intconv.Must[int32](f.Fd()))})
+		})
 	})
 }
 
@@ -634,7 +677,9 @@ func (m manager) sleep(method string, event Event, interactive bool) *dbus.Error
 	m.l.sleeping = true
 	m.l.mu.Unlock()
 	m.l.record(event)
-	if err := logind.PrepareForSleep.Emit(m.l.conn, logind.ManagerPath, logind.Sleep{Start: true}); err != nil {
+	if err := m.l.send(func() error {
+		return logind.PrepareForSleep.Emit(m.l.conn, logind.ManagerPath, logind.Sleep{Start: true})
+	}); err != nil {
 		return failed(err)
 	}
 	return nil
@@ -711,7 +756,7 @@ func (m manager) Inhibit(what, who, why, mode string) (*os.File, *dbus.Error) {
 
 func (l *Logind) lock(s *session) *dbus.Error {
 	l.record(EventLock)
-	if err := logind.Lock.Emit(l.conn, s.path, logind.Locked{}); err != nil {
+	if err := l.send(func() error { return logind.Lock.Emit(l.conn, s.path, logind.Locked{}) }); err != nil {
 		return failed(err)
 	}
 	if hook := l.OnLock.Load(); hook != nil {

@@ -107,24 +107,36 @@ func (h *Held) Get() any {
 	return v
 }
 
-// RequireReadAnsweredFirst reads the property of iface, whose getter is
-// held, and once the read holds the older value has change apply newer,
-// which applied reports. It then releases the read and requires its
-// reply, carrying older, to reach the client before the signal
-// announcing newer.
-func (w *Wire) RequireReadAnsweredFirst(t testing.TB, held *Held, iface string, change func() error, applied func() bool, older, newer any) {
+// Release lets the held read return.
+func (h *Held) Release() { close(h.release) }
+
+// ReadHeld reads the property of iface, whose getter is held, and
+// returns once the read has taken its value and is held.
+func (w *Wire) ReadHeld(t testing.TB, held *Held, iface string) *dbus.Call {
 	t.Helper()
 	read := w.Conn.Object(w.from, w.path).Go(dbusx.PropertiesInterface+".Get", 0, make(chan *dbus.Call, 1), iface, w.property)
 	waittest.For(t, held.reading, "the read to take the older value")
+	return read
+}
+
+// RequireReadAnsweredFirst reads the property of iface, whose getter is
+// held, and once the read holds the older value has change apply newer,
+// which applied reports. change must return while the read is still
+// held: announcing never waits on the bus. It then releases the read
+// and requires its reply, carrying older, to reach the client before
+// the signal announcing newer.
+func (w *Wire) RequireReadAnsweredFirst(t testing.TB, held *Held, iface string, change func() error, applied func() bool, older, newer any) {
+	t.Helper()
+	read := w.ReadHeld(t, held, iface)
 	changed := make(chan error, 1)
 	go func() { changed <- change() }()
+	if err := waittest.For(t, changed, "the change to return while the older read is held"); err != nil {
+		t.Fatalf("change %s.%s: %v", iface, w.property, err)
+	}
 	waittest.Until(t, applied, "the change to apply")
-	close(held.release)
+	held.Release()
 	if done := waittest.For(t, read.Done, "the read's reply"); done.Err != nil {
 		t.Fatalf("read %s.%s: %v", iface, w.property, done.Err)
-	}
-	if err := waittest.For(t, changed, "the change"); err != nil {
-		t.Fatalf("change %s.%s: %v", iface, w.property, err)
 	}
 	w.Require(t, "reply "+onTheWire(t, older), "signal "+onTheWire(t, newer))
 }

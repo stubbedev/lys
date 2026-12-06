@@ -76,7 +76,7 @@ func Serve(conn *dbus.Conn, h Handler, initial Profile) (*Server, func(), error)
 }
 
 func newServer(conn *dbus.Conn, initial Profile) *Server {
-	return &Server{changes: dbusx.OrderPropertyChanges(conn), active: initial}
+	return &Server{changes: dbusx.OrderPropertyChanges(conn, dbusx.Logged(ServiceName)), active: initial}
 }
 
 func (s *Server) service(conn *dbus.Conn, h Handler) dbusx.Service {
@@ -96,8 +96,8 @@ func (s *Server) snapshot() Profile {
 }
 
 // Publish replaces the active profile and announces it when it changed.
-func (s *Server) Publish(p Profile) error {
-	if err := s.changes.Announce(ServicePath, Interface, func() map[string]any {
+func (s *Server) Publish(p Profile) {
+	s.changes.Announce(ServicePath, Interface, func() map[string]any {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if s.active == p {
@@ -105,10 +105,7 @@ func (s *Server) Publish(p Profile) error {
 		}
 		s.active = p
 		return map[string]any{Property: string(p)}
-	}); err != nil {
-		return fmt.Errorf("announce %s: %w", Property, err)
-	}
-	return nil
+	})
 }
 
 type methods struct {

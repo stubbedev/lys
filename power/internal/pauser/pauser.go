@@ -178,9 +178,7 @@ func (p *Pauser) publish() {
 	if p.server == nil {
 		return
 	}
-	if err := p.server.Publish(p.state()); err != nil {
-		p.log.Error("publishing the paused units", "err", err)
-	}
+	p.server.Publish(p.state())
 }
 
 func (p *Pauser) change(edit func(*stored)) error {

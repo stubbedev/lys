@@ -3604,6 +3604,7 @@
       "errors",
       "fmt",
       "log",
+      "maps",
       "os",
       "reflect",
       "slices",
@@ -3618,14 +3619,18 @@
       "lib/fdtest",
       "lib/intconv",
       "lib/sockdir",
+      "lib/srcroot",
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
       "encoding/xml",
+      "go/ast",
+      "go/parser",
+      "go/token",
       "golang.org/x/sys/unix",
-      "maps",
+      "io/fs",
       "net",
       "path/filepath",
       "runtime",
@@ -7865,6 +7870,14 @@
       "slices",
       "sync",
       "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/dbusx/dbusxtest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "power/attention": {
@@ -7901,6 +7914,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -7924,6 +7938,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/intconv",
       "lib/testhome"
     ],
@@ -8023,6 +8038,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -8707,6 +8723,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/intconv",
       "lib/testhome"
     ],
@@ -8730,6 +8747,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/intconv",
       "lib/testhome"
     ],
@@ -8755,6 +8773,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -10677,7 +10696,6 @@
       "io",
       "io/fs",
       "log",
-      "maps",
       "math/bits",
       "os",
       "os/exec",
@@ -10728,6 +10746,7 @@
       "hash/fnv",
       "image/color",
       "image/png",
+      "maps",
       "path",
       "regexp",
       "syscall",
@@ -11644,7 +11663,6 @@
       "fmt",
       "golang.org/x/sys/unix",
       "io/fs",
-      "log",
       "math",
       "os",
       "path/filepath",
@@ -11657,6 +11675,7 @@
     "testImports": [
       "desktop/daytime",
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/testhome",
       "lib/waittest",
       "lib/wltest"
@@ -11957,14 +11976,13 @@
       "errors",
       "fmt",
       "io",
-      "log",
-      "maps",
       "slices",
       "sort",
       "sync"
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/testhome",
       "lib/waittest"
     ],

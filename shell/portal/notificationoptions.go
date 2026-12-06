@@ -117,13 +117,10 @@ func (n *notifier) learnCapabilities(changes *dbusx.PropertyChanges) {
 	if known := n.caps.Load(); known != nil && slices.Equal(*known, caps) {
 		return
 	}
-	err = changes.Announce(ObjectPath, NotificationIface, func() map[string]any {
+	changes.Announce(ObjectPath, NotificationIface, func() map[string]any {
 		n.caps.Store(&caps)
 		return map[string]any{"SupportedOptions": n.supportedOptions()}
 	})
-	if err != nil {
-		warnf("notification: announce the supported options: %v", err)
-	}
 }
 
 // soundHints maps the v2 sound option: "silent" suppresses the sound,

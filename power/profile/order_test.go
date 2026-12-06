@@ -14,7 +14,7 @@ func TestAProfileReadBeforeAChangeIsAnsweredBeforeTheChangeIsAnnounced(t *testin
 	s := newServer(conn, Balanced)
 	wire, held := dbusxtest.ServeHolding(t, bus, conn, s.service(conn, nil), Property, dbusx.Serve)
 	wire.RequireReadAnsweredFirst(t, held, Interface,
-		func() error { return s.Publish(PowerSaver) },
+		func() error { s.Publish(PowerSaver); return nil },
 		func() bool { return s.snapshot() == PowerSaver },
 		string(Balanced), string(PowerSaver))
 }

@@ -125,7 +125,7 @@ func (b *Backend) interfaces() []dbusx.Interface {
 // follower of lys-wm's virtual outputs. The returned stop ends
 // them all, runs every live session's cleanup and drops the name.
 func (b *Backend) Serve() (stop func(), err error) {
-	changes := dbusx.OrderPropertyChanges(b.conn)
+	changes := dbusx.OrderPropertyChanges(b.conn, dbusx.Logged("portal"))
 	if _, err := dbusx.Export(b.conn, ObjectPath, b.interfaces()...); err != nil {
 		return nil, fmt.Errorf("cannot register D-Bus object: %w", err)
 	}

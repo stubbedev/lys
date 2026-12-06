@@ -34,7 +34,7 @@ func Serve(conn *dbus.Conn, initial State, resume func(context.Context) error) (
 }
 
 func newServer(conn *dbus.Conn, initial State, resume func(context.Context) error) *Server {
-	return &Server{changes: dbusx.OrderPropertyChanges(conn), resume: resume, state: initial, room: RoomUnknown}
+	return &Server{changes: dbusx.OrderPropertyChanges(conn, dbusx.Logged(ServiceName)), resume: resume, state: initial, room: RoomUnknown}
 }
 
 func (s *Server) service() dbusx.Service {
@@ -60,7 +60,7 @@ func (s *Server) Publish(state State) error {
 	if _, err := ParseState(state.String()); err != nil {
 		return fmt.Errorf("publish %s: %w", Property, err)
 	}
-	if err := s.changes.Announce(ServicePath, Interface, func() map[string]any {
+	s.changes.Announce(ServicePath, Interface, func() map[string]any {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if s.state == state {
@@ -68,9 +68,7 @@ func (s *Server) Publish(state State) error {
 		}
 		s.state = state
 		return map[string]any{Property: state.String()}
-	}); err != nil {
-		return fmt.Errorf("announce %s change to %s: %w", Property, state, err)
-	}
+	})
 	return nil
 }
 

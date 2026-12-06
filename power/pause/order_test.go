@@ -15,7 +15,7 @@ func TestAPauseReadBeforeAChangeIsAnsweredBeforeTheChangeIsAnnounced(t *testing.
 	s := newServer(conn, older)
 	wire, held := dbusxtest.ServeHolding(t, bus, conn, s.service(conn, nil), Property, dbusx.Serve)
 	wire.RequireReadAnsweredFirst(t, held, Interface,
-		func() error { return s.Publish(newer) },
+		func() error { s.Publish(newer); return nil },
 		func() bool { return s.snapshot().Resumed },
 		toWire(older), toWire(newer))
 }

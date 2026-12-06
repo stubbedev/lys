@@ -146,9 +146,7 @@ func (r *rig) until(t *testing.T, what string, ok func(pause.State, bool) bool) 
 
 func (r *rig) publish(t *testing.T, st pause.State) {
 	t.Helper()
-	if err := r.server.Publish(st); err != nil {
-		t.Fatal(err)
-	}
+	r.server.Publish(st)
 	r.until(t, "the published state", func(got pause.State, _ bool) bool { return len(got.Entries) == len(st.VisibleTo(me()).Entries) })
 }
 

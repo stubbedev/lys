@@ -104,13 +104,10 @@ func (c *screenCast) learnVirtual(changes *dbusx.PropertyChanges, quit <-chan st
 }
 
 func (c *screenCast) announceVirtual(changes *dbusx.PropertyChanges, offered bool) {
-	err := changes.Announce(ObjectPath, ScreenCastIface, func() map[string]any {
+	changes.Announce(ObjectPath, ScreenCastIface, func() map[string]any {
 		c.virtualOffered.Store(offered)
 		return map[string]any{"AvailableSourceTypes": c.availableSources()}
 	})
-	if err != nil {
-		warnf("screencast: announce the source types: %v", err)
-	}
 }
 
 // virtualStream streams a virtual output the session made: closing it

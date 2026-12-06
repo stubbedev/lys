@@ -82,9 +82,7 @@ func TestDeparturesArePassedOnceEachAndAgainWhenLysPowerReturns(t *testing.T) {
 		t.Fatalf("passed %v, want the meeting %v", got, meeting)
 	}
 	changes <- struct{}{}
-	if err := server.Publish(charge.State{Limit: charge.Limit80, Reason: charge.ReasonEvent, FullBy: meeting, Dock: charge.DockDocked}); err != nil {
-		t.Fatal(err)
-	}
+	server.Publish(charge.State{Limit: charge.Limit80, Reason: charge.ReasonEvent, FullBy: meeting, Dock: charge.DockDocked})
 	clk.Advance(time.Hour)
 	if got := next(t, h); !got.Equal(flight) {
 		t.Fatalf("passed %v after the meeting began, want the flight %v; an unchanged departure was passed again", got, flight)

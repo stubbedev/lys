@@ -1,7 +1,6 @@
 package nightlight
 
 import (
-	"log"
 	"sync"
 	"time"
 
@@ -76,9 +75,7 @@ func (d *Daemon) Show(on bool) {
 		apply()
 		return
 	}
-	if err := changes.Announce(ServicePath, ServiceName, apply); err != nil {
-		log.Printf("nightlight: announce the switch: %v", err)
-	}
+	changes.Announce(ServicePath, ServiceName, apply)
 }
 
 func (d *Daemon) enabled() bool {
@@ -103,7 +100,7 @@ func (d *Daemon) service() dbusx.Service {
 }
 
 func (d *Daemon) serve(conn *dbus.Conn, s dbusx.Service) (func(), error) {
-	changes := dbusx.OrderPropertyChanges(conn)
+	changes := dbusx.OrderPropertyChanges(conn, dbusx.Logged("nightlight"))
 	release, err := dbusx.Serve(conn, s)
 	if err != nil {
 		return nil, err

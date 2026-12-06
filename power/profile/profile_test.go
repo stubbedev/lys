@@ -137,9 +137,7 @@ func TestTheActiveProfileCrossesTheBusAndChangesAreAnnounced(t *testing.T) {
 	signals := make(chan *dbus.Signal, 4)
 	conn.Signal(signals)
 	for _, p := range []profile.Profile{profile.PowerSaver, profile.PowerSaver, profile.Balanced} {
-		if err := server.Publish(p); err != nil {
-			t.Fatal(err)
-		}
+		server.Publish(p)
 	}
 	for _, want := range []profile.Profile{profile.PowerSaver, profile.Balanced} {
 		if got := nextProfile(t, signals); got != want {

@@ -173,19 +173,13 @@ func TestTheStateCrossesTheBusAndChangesAreAnnounced(t *testing.T) {
 
 	full := time.Unix(time.Date(2026, 11, 23, 8, 30, 0, 0, time.UTC).Unix(), 0)
 	next := charge.State{Limit: charge.Limit85, Reason: charge.ReasonUnplug, FullBy: full, Dock: charge.DockUndocked}
-	if err := server.Publish(next); err != nil {
-		t.Fatal(err)
-	}
+	server.Publish(next)
 	if got := nextState(t, signals); got != next {
 		t.Errorf("announced %+v, want %+v", got, next)
 	}
-	if err := server.Publish(next); err != nil {
-		t.Fatal(err)
-	}
+	server.Publish(next)
 	third := charge.State{Limit: charge.Limit85, Reason: charge.ReasonRequested, Dock: charge.DockUndocked}
-	if err := server.Publish(third); err != nil {
-		t.Fatal(err)
-	}
+	server.Publish(third)
 	if got := nextState(t, signals); got != third {
 		t.Errorf("announced %+v after an unchanged state, want only %+v", got, third)
 	}

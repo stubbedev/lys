@@ -36,7 +36,7 @@ func Serve(conn *dbus.Conn, revoker Revoker) (*Server, func(), error) {
 }
 
 func newServer(conn *dbus.Conn, revoker Revoker) *Server {
-	return &Server{changes: dbusx.OrderPropertyChanges(conn), revoker: revoker, list: []wire{}}
+	return &Server{changes: dbusx.OrderPropertyChanges(conn, dbusx.Logged(ServiceName)), revoker: revoker, list: []wire{}}
 }
 
 func (s *Server) service() dbusx.Service {
@@ -60,7 +60,7 @@ func (s *Server) Publish(list []Authorization) error {
 	if err != nil {
 		return fmt.Errorf("publish %s: %w", Property, err)
 	}
-	if err := s.changes.Announce(ServicePath, Interface, func() map[string]any {
+	s.changes.Announce(ServicePath, Interface, func() map[string]any {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if slices.Equal(s.list, next) {
@@ -68,9 +68,7 @@ func (s *Server) Publish(list []Authorization) error {
 		}
 		s.list = next
 		return map[string]any{Property: next}
-	}); err != nil {
-		return fmt.Errorf("announce %s change: %w", Property, err)
-	}
+	})
 	return nil
 }
 

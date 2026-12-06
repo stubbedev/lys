@@ -47,9 +47,7 @@ func TestTheSleepsAreReadAndEveryNewListAnnounced(t *testing.T) {
 		t.Fatalf("Sleeps = %+v, %v; want %+v", got, err, first)
 	}
 	want := []sleep.Report{first, shallow()}
-	if err := s.Publish(want); err != nil {
-		t.Fatal(err)
-	}
+	s.Publish(want)
 	for {
 		rs, ok, err := sleep.Changed(waittest.For(t, ch, "a Sleeps change"))
 		if err != nil {

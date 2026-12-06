@@ -29,7 +29,7 @@ func Serve(conn *dbus.Conn, reports []Report) (*Server, func(), error) {
 }
 
 func newServer(conn *dbus.Conn, reports []Report) *Server {
-	return &Server{changes: dbusx.OrderPropertyChanges(conn), reports: toWires(reports)}
+	return &Server{changes: dbusx.OrderPropertyChanges(conn, dbusx.Logged(ServiceName)), reports: toWires(reports)}
 }
 
 func (s *Server) service() dbusx.Service {
@@ -48,17 +48,14 @@ func (s *Server) snapshot() []Wire {
 }
 
 // Publish replaces the reports, oldest first, and announces them.
-func (s *Server) Publish(reports []Report) error {
+func (s *Server) Publish(reports []Report) {
 	wire := toWires(reports)
-	if err := s.changes.Announce(ServicePath, Interface, func() map[string]any {
+	s.changes.Announce(ServicePath, Interface, func() map[string]any {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.reports = wire
 		return map[string]any{Property: wire}
-	}); err != nil {
-		return fmt.Errorf("announce %s with %d sleeps: %w", Property, len(reports), err)
-	}
-	return nil
+	})
 }
 
 // Client reads the reports.

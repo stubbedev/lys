@@ -102,7 +102,7 @@ func Serve(conn *dbus.Conn, h Handler, initial State) (*Server, func(), error) {
 }
 
 func newServer(conn *dbus.Conn, initial State) *Server {
-	return &Server{changes: dbusx.OrderPropertyChanges(conn), state: toWire(initial)}
+	return &Server{changes: dbusx.OrderPropertyChanges(conn, dbusx.Logged(ServiceName)), state: toWire(initial)}
 }
 
 func (s *Server) service(conn *dbus.Conn, h Handler) dbusx.Service {
@@ -121,17 +121,14 @@ func (s *Server) snapshot() wireState {
 	return s.state
 }
 
-func (s *Server) Publish(st State) error {
+func (s *Server) Publish(st State) {
 	wire := toWire(st)
-	if err := s.changes.Announce(ServicePath, Interface, func() map[string]any {
+	s.changes.Announce(ServicePath, Interface, func() map[string]any {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.state = wire
 		return map[string]any{Property: wire}
-	}); err != nil {
-		return fmt.Errorf("announce %s: %w", Property, err)
-	}
-	return nil
+	})
 }
 
 type methods struct {

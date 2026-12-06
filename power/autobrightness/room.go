@@ -53,7 +53,7 @@ func (s *Server) PublishRoom(room Room) error {
 	if _, err := ParseRoom(room.String()); err != nil {
 		return fmt.Errorf("publish %s: %w", RoomProperty, err)
 	}
-	if err := s.changes.Announce(ServicePath, Interface, func() map[string]any {
+	s.changes.Announce(ServicePath, Interface, func() map[string]any {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if s.room == room {
@@ -61,9 +61,7 @@ func (s *Server) PublishRoom(room Room) error {
 		}
 		s.room = room
 		return map[string]any{RoomProperty: room.String()}
-	}); err != nil {
-		return fmt.Errorf("announce %s change to %s: %w", RoomProperty, room, err)
-	}
+	})
 	return nil
 }
 

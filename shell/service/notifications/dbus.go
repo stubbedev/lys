@@ -198,7 +198,7 @@ func lysShellService(svc *Service) dbusx.Service {
 }
 
 func serveLysShell(conn *dbus.Conn, svc *Service, s dbusx.Service) (func(), error) {
-	changes := dbusx.OrderPropertyChanges(conn)
+	changes := dbusx.OrderPropertyChanges(conn, dbusx.Logged("notifications"))
 	events, stop := svc.Subscribe()
 	release, err := dbusx.Serve(conn, s)
 	if err != nil {
@@ -212,9 +212,7 @@ func serveLysShell(conn *dbus.Conn, svc *Service, s dbusx.Service) (func(), erro
 			if ev.Kind != EventDnd {
 				continue
 			}
-			if err := changes.Announce(LysShellPath, LysShellName, func() map[string]any { return focusProperties(svc.Focus()) }); err != nil {
-				log.Printf("notifications: announce the do-not-disturb change: %v", err)
-			}
+			changes.Announce(LysShellPath, LysShellName, func() map[string]any { return focusProperties(svc.Focus()) })
 		}
 	}()
 	return func() {

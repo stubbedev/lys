@@ -64,9 +64,7 @@ func TestTheProfileFeedTicksAndLeavesTheSharedConnectionAsItWas(t *testing.T) {
 		t.Fatal("a tick before the profile changed")
 	default:
 	}
-	if err := server.Publish(profile.Performance); err != nil {
-		t.Fatal(err)
-	}
+	server.Publish(profile.Performance)
 	var open bool
 	waittest.Until(t, func() bool {
 		select {

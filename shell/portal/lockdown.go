@@ -1,10 +1,6 @@
 package portal
 
 import (
-	"log"
-	"maps"
-	"slices"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/dbusx"
 )
@@ -55,8 +51,6 @@ func (l lockdown) watch(changes *dbusx.PropertyChanges) (stop func()) {
 		if len(changed) == 0 {
 			return
 		}
-		if err := changes.Announce(ObjectPath, LockdownIface, func() map[string]any { return changed }); err != nil {
-			log.Printf("lockdown: announce %v: %v", slices.Sorted(maps.Keys(changed)), err)
-		}
+		changes.Announce(ObjectPath, LockdownIface, func() map[string]any { return changed })
 	})
 }

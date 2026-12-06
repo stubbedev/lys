@@ -1,9 +1,6 @@
 package portal
 
 import (
-	"bytes"
-	"log"
-	"os"
 	"strings"
 	"testing"
 
@@ -11,26 +8,25 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 const cameraLockdown = "disable-camera"
 
-func TestALockdownChangeThatCannotBeAnnouncedIsLogged(t *testing.T) {
+func TestALockdownChangeThatCannotBeAnnouncedIsReported(t *testing.T) {
 	cfg := config.Load(t.TempDir(), config.DiscardDiagnostics)
 	conn := dbustest.Start(t).Conn(t)
-	stop := lockdown{cfg}.watch(dbusx.OrderPropertyChanges(conn))
+	failed := make(chan error, 1)
+	stop := lockdown{cfg}.watch(dbusx.OrderPropertyChanges(conn, func(err error) { failed <- err }))
 	t.Cleanup(stop)
 	if err := conn.Close(); err != nil {
 		t.Fatal(err)
 	}
-	var logged bytes.Buffer
-	log.SetOutput(&logged)
-	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	if err := cfg.SetByPath("portal.lockdown."+cameraLockdown, true); err != nil {
 		t.Fatal(err)
 	}
-	if got := logged.String(); !strings.Contains(got, "lockdown: announce [disable-camera]") {
-		t.Fatalf("logged %q, want the failed announcement", got)
+	if err := waittest.For(t, failed, "the failed announcement"); !strings.Contains(err.Error(), LockdownIface) {
+		t.Fatalf("the announcement failed with %v, want it to name %s", err, LockdownIface)
 	}
 }
 
@@ -41,7 +37,7 @@ func TestALockdownReadOfTheOlderValueIsAnsweredBeforeItsChangeIsAnnounced(t *tes
 	cfg := config.Load(t.TempDir(), config.DiscardDiagnostics)
 	bus := dbustest.Start(t)
 	server := bus.Conn(t)
-	changes := dbusx.OrderPropertyChanges(server)
+	changes := dbusx.OrderPropertyChanges(server, dbusx.Logged("lockdown"))
 	l := lockdown{cfg}
 	exported := l.iface()
 	held := dbusxtest.Hold(exported.Properties[cameraLockdown])

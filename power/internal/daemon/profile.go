@@ -155,11 +155,8 @@ func (pp *PowerProfile) Set(p profile.Profile) error {
 		return fmt.Errorf("storing the power profile %s: %w", p, err)
 	}
 	pp.active = p
-	if pp.server == nil {
-		return nil
-	}
-	if err := pp.server.Publish(p); err != nil {
-		return fmt.Errorf("publishing the power profile %s: %w", p, err)
+	if pp.server != nil {
+		pp.server.Publish(p)
 	}
 	return nil
 }

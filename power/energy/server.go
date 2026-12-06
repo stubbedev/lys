@@ -25,7 +25,7 @@ func Serve(conn *dbus.Conn, watch func()) (*Server, func(), error) {
 }
 
 func newServer(conn *dbus.Conn) *Server {
-	return &Server{changes: dbusx.OrderPropertyChanges(conn), report: toWire(Report{Source: SourceNone})}
+	return &Server{changes: dbusx.OrderPropertyChanges(conn, dbusx.Logged(ServiceName)), report: toWire(Report{Source: SourceNone})}
 }
 
 func (s *Server) service(watch func()) dbusx.Service {
@@ -54,14 +54,12 @@ func (s *Server) Publish(r Report) error {
 		}
 	}
 	wire := toWire(r)
-	if err := s.changes.Announce(ServicePath, Interface, func() map[string]any {
+	s.changes.Announce(ServicePath, Interface, func() map[string]any {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.report = wire
 		return map[string]any{Property: wire}
-	}); err != nil {
-		return fmt.Errorf("announce %s covering %s: %w", Property, r.Covered, err)
-	}
+	})
 	return nil
 }
 

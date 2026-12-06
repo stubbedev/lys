@@ -161,9 +161,7 @@ func (c *charges) publish(st charge.State) {
 		c.server, c.release = server, release
 		return
 	}
-	if err := c.server.Publish(st); err != nil {
-		c.log.Error("publishing the charge policy", "err", err)
-	}
+	c.server.Publish(st)
 }
 
 func (c *charges) close() {

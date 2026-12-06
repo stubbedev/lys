@@ -54,9 +54,7 @@ func (r *rig) serve(t *testing.T, reports []sleep.Report) {
 
 func (r *rig) publish(t *testing.T, reports []sleep.Report) {
 	t.Helper()
-	if err := r.server.Publish(reports); err != nil {
-		t.Fatal(err)
-	}
+	r.server.Publish(reports)
 }
 
 func start(t *testing.T, initial []sleep.Report) (*rig, *sleepreport.Monitor) {

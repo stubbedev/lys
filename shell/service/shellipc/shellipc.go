@@ -5,8 +5,6 @@
 package shellipc
 
 import (
-	"log"
-	"maps"
 	"slices"
 	"sort"
 	"sync"
@@ -321,15 +319,13 @@ func service(state *State, hooks Hooks) dbusx.Service {
 }
 
 func serve(conn *dbus.Conn, state *State, s dbusx.Service) (func(), error) {
-	changes := dbusx.OrderPropertyChanges(conn)
+	changes := dbusx.OrderPropertyChanges(conn, dbusx.Logged("shell ipc"))
 	release, err := dbusx.Serve(conn, s)
 	if err != nil {
 		return nil, err
 	}
 	state.announceTo(func(changed map[string]any) {
-		if err := changes.Announce(ServicePath, ServiceName, func() map[string]any { return changed }); err != nil {
-			log.Printf("shell ipc: announce %v: %v", slices.Sorted(maps.Keys(changed)), err)
-		}
+		changes.Announce(ServicePath, ServiceName, func() map[string]any { return changed })
 	})
 	return func() {
 		state.announceTo(nil)

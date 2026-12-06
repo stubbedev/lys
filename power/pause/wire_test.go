@@ -157,9 +157,7 @@ func TestTheStateIsReadAndEveryNewOneAnnounced(t *testing.T) {
 		Entries: []pause.Entry{{Unit: docker, Status: pause.StatusPaused}, {Unit: timer, Status: pause.StatusPauseFailed, Err: "Unit backup.timer not loaded."}},
 		Resumed: true,
 	}
-	if err := s.Publish(want); err != nil {
-		t.Fatal(err)
-	}
+	s.Publish(want)
 	if got, err := client.State(ctx); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("read %+v, %v; want %+v", got, err, want)
 	}

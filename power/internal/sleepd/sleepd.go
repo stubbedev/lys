@@ -170,9 +170,7 @@ func (s *state) woke(ctx context.Context) {
 		return
 	}
 	s.reports = reports
-	if err := s.server.Publish(reports); err != nil {
-		s.log.Error("publishing the sleep report", "err", err)
-	}
+	s.server.Publish(reports)
 }
 
 func ignoreDisconnect(err error) error {
