@@ -344,7 +344,7 @@ func TestCommitUploadsDamageOnceAndReleases(t *testing.T) {
 	must(t, s.Attach(big, 0, 0), s.Commit())
 	r.roundtrip()
 	r.on(func() {
-		if len(r.renderer.textures) != 2 || !r.renderer.textures[0].destroyed || r.renderer.textures[1].Size() != image.Pt(textureRoundUp, textureRoundUp) {
+		if len(r.renderer.textures) != 2 || !r.renderer.textures[0].destroyed || r.renderer.textures[1].Size() != image.Pt(8, 16) {
 			t.Error("a new buffer size did not replace the texture")
 		}
 	})
@@ -391,6 +391,43 @@ func TestAFailedStartReturnsItsError(t *testing.T) {
 	if c != nil || err == nil || !strings.Contains(err.Error(), "no render node") {
 		t.Fatalf("New = %v, %v; want the render node error", c, err)
 	}
+}
+
+func TestASmallSurfaceKeepsTheRoomyTextureItWasResizedInto(t *testing.T) {
+	r := setup(t)
+	_, pool := r.pool(128 * 128 * 4)
+	rel := &releases{}
+	s, err := r.wlComp.CreateSurface(struct{ cw.WlSurfaceHandler }{})
+	must(t, err)
+	commit := func(w, h int32) {
+		t.Helper()
+		b, err := pool.CreateBuffer(rel, 0, w, h, 128*4, cw.WlShmFormatXrgb8888)
+		must(t, err)
+		must(t, s.Attach(b, 0, 0), s.DamageBuffer(0, 0, w, h), s.Commit())
+		r.roundtrip()
+	}
+	commit(24, 24)
+	commit(32, 32)
+	made := 0
+	r.on(func() { made = len(r.renderer.textures) })
+	for range 10 {
+		commit(32, 32)
+	}
+	commit(40, 36)
+	r.on(func() {
+		if got := len(r.renderer.textures); got != made {
+			t.Errorf("11 commits within a 32x32 surface's room made %d textures", got-made)
+		}
+		if got := r.renderer.textures[made-1].Size(); got != image.Pt(64, 64) {
+			t.Errorf("the roomy texture of a 32x32 surface is %v, want twice its sides", got)
+		}
+	})
+	commit(65, 40)
+	r.on(func() {
+		if got := len(r.renderer.textures); got != made+1 {
+			t.Errorf("growing past the room made %d textures, want one", got-made)
+		}
+	})
 }
 
 func TestAResizeWithinATexturesRoomMakesNoNewTexture(t *testing.T) {

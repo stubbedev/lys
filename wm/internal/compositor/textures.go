@@ -213,8 +213,9 @@ func (c *Compositor) attach(s *surface.Surface) error {
 }
 
 const (
-	textureRoundUp    = 128
-	textureMostUnused = 4
+	textureRoundUp     = 128
+	textureRoomPerSide = 2
+	textureMostUnused  = textureRoomPerSide * textureRoomPerSide
 )
 
 func textureHolds(tex, size image.Point) bool {
@@ -222,7 +223,11 @@ func textureHolds(tex, size image.Point) bool {
 }
 
 func roomyTextureSize(size image.Point) image.Point {
-	return image.Pt((size.X+textureRoundUp-1)/textureRoundUp*textureRoundUp, (size.Y+textureRoundUp-1)/textureRoundUp*textureRoundUp)
+	return image.Pt(roomyTextureSide(size.X), roomyTextureSide(size.Y))
+}
+
+func roomyTextureSide(n int) int {
+	return min((n+textureRoundUp-1)/textureRoundUp*textureRoundUp, textureRoomPerSide*n)
 }
 
 func (c *Compositor) upload(s *surface.Surface, b *shm.Buffer) error {

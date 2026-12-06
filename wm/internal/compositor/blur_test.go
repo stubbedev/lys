@@ -95,7 +95,7 @@ func TestABlurAreaFollowsAShapeWithoutReallocating(t *testing.T) {
 	var b blurCache
 	small := image.Rect(10, 10, 60, 60)
 	first := b.areaFor(small, bounds)
-	if first.Size() != image.Pt(textureRoundUp, textureRoundUp) || !small.In(first) {
+	if first.Size() != image.Pt(100, 100) || !small.In(first) {
 		t.Errorf("the first draw takes area %v, want a rounded-up area holding %v", first, small)
 	}
 	b.chain, b.area = []render.TextureTarget{countedTarget{}}, first
@@ -113,7 +113,7 @@ func TestABlurAreaFollowsAShapeWithoutReallocating(t *testing.T) {
 	}
 	b.area = image.Rect(0, 0, 512, 512)
 	tiny := image.Rect(10, 10, 20, 20)
-	if got := b.areaFor(tiny, bounds); got.Size() != image.Pt(textureRoundUp, textureRoundUp) {
+	if got := b.areaFor(tiny, bounds); got.Size() != image.Pt(20, 20) {
 		t.Errorf("a shape far smaller than the area takes area %v, want a new rounded-up one", got)
 	}
 }
