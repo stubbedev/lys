@@ -186,31 +186,39 @@ func (r *gpuRenderer) refuse(err error) {
 		"device", r.name, "named_by_compositor", r.plan.hasNode, "err", err)
 }
 
-// renderer is the application's GPU renderer; nil draws on the CPU. Under
-// LYS_UI_RENDERER=gpu the device opens here, and a GPU that cannot draw for
-// this compositor is an error. Otherwise it opens on a worker, the windows
-// drawing on the CPU until it is there (adoptRenderer).
+// renderer is the application's GPU renderer; nil draws on the CPU, its
+// error the failure under LYS_UI_RENDERER=gpu. NewApplication starts it
+// (startRendering); an Application built without it starts it here.
 func (a *Application) renderer() (*gpuRenderer, error) {
-	if a.gpuTried {
-		return a.gpu, a.gpuErr
+	if !a.gpuTried {
+		a.startRendering()
 	}
+	return a.gpu, a.gpuErr
+}
+
+// startRendering starts the GPU renderer once, as soon as the session
+// names the compositor's dmabuf device: under LYS_UI_RENDERER=gpu the
+// device opens here, and a GPU that cannot draw for this compositor is an
+// error. Otherwise it opens on a worker, the windows drawing on the CPU
+// until it is there (adoptRenderer).
+func (a *Application) startRendering() {
 	a.gpuTried = true
 	mode := os.Getenv(rendererEnv)
 	switch mode {
 	case "cpu":
-		return nil, nil
+		return
 	case "", "auto":
 		plan, err := a.rendererPlan()
 		if err != nil {
 			logutil.L().Info("app: no GPU renderer; every window draws on the CPU", "err", err)
-			return nil, nil
+			return
 		}
 		a.startRenderer(plan, openRenderer)
-		return nil, nil
+		return
 	case "gpu":
 	default:
 		a.gpuErr = fmt.Errorf("app: %s=%q: want cpu, gpu or auto", rendererEnv, mode)
-		return nil, a.gpuErr
+		return
 	}
 	plan, err := a.rendererPlan()
 	var r *gpuRenderer
@@ -219,11 +227,34 @@ func (a *Application) renderer() (*gpuRenderer, error) {
 	}
 	if err != nil {
 		a.gpuErr = fmt.Errorf("app: %s=gpu: %w", rendererEnv, err)
-		return nil, a.gpuErr
+		return
 	}
 	r.required = true
 	a.installRenderer(r)
-	return r, nil
+}
+
+// rendererSettleWait bounds how long WhenRendererSettled waits for the
+// renderer opening on its worker.
+const rendererSettleWait = 500 * time.Millisecond
+
+// WhenRendererSettled runs fn on the loop once the GPU renderer opening on
+// its worker has reached the windows or failed, and at the latest after
+// rendererSettleWait; at once when none is opening. A surface whose
+// entrance animates over a picture already on screen starts it here, so
+// the windows move to the GPU before the animation and not halfway
+// through it. Call it on the loop.
+func (a *Application) WhenRendererSettled(fn func()) {
+	if !a.gpuPending {
+		fn()
+		return
+	}
+	var stop func()
+	settled := sync.OnceFunc(func() {
+		stop()
+		fn()
+	})
+	stop = a.Every(rendererSettleWait, settled)
+	a.gpuWaiting = append(a.gpuWaiting, gpuWaiter{wake: settled})
 }
 
 type rendererPlan struct {

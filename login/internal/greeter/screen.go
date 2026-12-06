@@ -66,7 +66,10 @@ type deps struct {
 	keyboardHeld  func() bool
 	quit          func()
 	whenPresented func(fn func()) error
-	after         func(d time.Duration) <-chan time.Time
+	// rendererSettled runs fn once the windows' GPU renderer has reached
+	// them or failed: the form's fade over the splash starts there.
+	rendererSettled func(fn func())
+	after           func(d time.Duration) <-chan time.Time
 	// wall is the clock the greeter shows.
 	wall loginscreen.WallClock
 	now  func() time.Time
@@ -243,12 +246,18 @@ func (s *screen) start() {
 func (s *screen) markPresented() {
 	s.presented = true
 	if s.over != nil {
-		s.over.start()
-		if s.d.focused() == nil && s.first != nil {
-			s.d.focus(s.first)
-		}
+		s.d.rendererSettled(s.fadeIn)
 	}
 	s.announceReady()
+}
+
+// fadeIn starts the form's fade over the splash's picture and gives the
+// first field the keyboard.
+func (s *screen) fadeIn() {
+	s.over.start()
+	if s.d.focused() == nil && s.first != nil {
+		s.d.focus(s.first)
+	}
 }
 
 // announceReady logs, once, the moment what is typed reaches the form:

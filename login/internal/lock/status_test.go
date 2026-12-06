@@ -217,6 +217,8 @@ type invokeQueue chan func()
 
 func (q invokeQueue) Invoke(fn func()) { q <- fn }
 
+func (invokeQueue) WhenRendererSettled(fn func()) { fn() }
+
 func TestAFingerprintMatchUnlocksWithoutAPassword(t *testing.T) {
 	r := newStatusRig(t, nil)
 	r.lock(t)

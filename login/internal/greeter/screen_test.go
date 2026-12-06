@@ -75,6 +75,9 @@ type rig struct {
 	convs      []*fakeHandle
 	starts     []auth.Start
 	presented  []func()
+	// rendering holds what waits for the renderer while it opens; nil
+	// runs it at once, as with none opening.
+	rendering  *[]func()
 	timeout    chan time.Time
 	connectErr error
 	focused    widget.Widget
@@ -169,6 +172,13 @@ func buildRig(t *testing.T, edit func(*Init), r *rig) *rig {
 		whenPresented: func(fn func()) error {
 			r.presented = append(r.presented, fn)
 			return nil
+		},
+		rendererSettled: func(fn func()) {
+			if r.rendering == nil {
+				fn()
+				return
+			}
+			*r.rendering = append(*r.rendering, fn)
 		},
 		after: func(time.Duration) <-chan time.Time { return r.timeout },
 		wall:  &fakeWall{r: r},

@@ -58,6 +58,7 @@ type locker interface {
 // events run on.
 type loop interface {
 	Invoke(func())
+	WhenRendererSettled(func())
 }
 
 // Deps are the screen's collaborators; New fills the production ones.
@@ -434,8 +435,13 @@ func (s *Screen) buildFace(*app.Output) app.LockSurface {
 	f.prompt.Entry.SetEnabled(s.inputOn)
 	f.prompt.SetFingerprint(s.reader.Shown())
 	f.scrim.SetVisible(s.blanked)
-	// The background is opaque at once; the prompt reveals over it.
-	reveal.Show(f.prompt.Reveal, s.anims, config.AnimLock)
+	// The background is opaque at once; the prompt reveals over it once the
+	// renderer settled, so it does not move to the GPU mid-reveal.
+	s.d.Loop.WhenRendererSettled(func() {
+		if !s.leaving {
+			reveal.Show(f.prompt.Reveal, s.anims, config.AnimLock)
+		}
+	})
 	s.faces = append(s.faces, f)
 	return app.LockSurface{
 		Root:       surface.Root,

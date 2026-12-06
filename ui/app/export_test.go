@@ -112,3 +112,6 @@ func (p *Popover) PaceStats(a *Application) framepace.Stats {
 	}
 	return framepace.Stats{}
 }
+
+// RendererStarted reports whether a has started its GPU renderer.
+func (a *Application) RendererStarted() bool { return a.gpuTried }

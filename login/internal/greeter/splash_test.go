@@ -157,6 +157,25 @@ func TestTheGreetersUIFadesInOverTheSplashOnceShown(t *testing.T) {
 	}
 }
 
+func TestTheGreetersUIFadesInOnlyOnceTheRendererSettled(t *testing.T) {
+	r := splashRig(t, nil, lysFrame(image.Pt(800, 600), 1))
+	r.keyboard, r.treeFocus = true, true
+	var opening []func()
+	r.rendering = &opening
+	r.s.start()
+	r.s.markPresented()
+	if r.s.over.fade.Revealed() || r.focused != nil {
+		t.Fatalf("the greeter's UI started fading in (%v), focus on %T, while the renderer was still opening", r.s.over.fade.Revealed(), r.focused)
+	}
+	if len(opening) != 1 {
+		t.Fatalf("%d entrances wait for the renderer, want the fade alone", len(opening))
+	}
+	opening[0]()
+	if !r.s.over.fade.Revealed() || r.focused != r.s.prompt.Username {
+		t.Errorf("once the renderer settled the greeter's UI is revealed: %v, focus on %T; want the fade started and the username field focused", r.s.over.fade.Revealed(), r.focused)
+	}
+}
+
 func TestTheGreeterSaysOnceWhenItsFormHasFadedInOverTheSplash(t *testing.T) {
 	const faded = "greeter: the form faded in over the splash's frame on Virtual-1"
 	logs := logtest.Capture(t)

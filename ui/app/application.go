@@ -57,7 +57,8 @@ type Application struct {
 	gpuLanding atomic.Pointer[gpuRenderer]
 	gpuOpen    func(rendererPlan) (*gpuRenderer, error)
 	// gpuPending marks a renderer opening on a worker, and gpuWaiting
-	// the wakes of the Videos waiting for it to decode on (videotexture.go).
+	// the wakes of the Videos waiting for it to decode on (videotexture.go)
+	// and of WhenRendererSettled.
 	gpuPending bool
 	gpuWaiting []gpuWaiter
 	// videoMemory allocates a Video surface's buffers (video.go).
@@ -233,7 +234,9 @@ func WithSessionBus(conn *dbus.Conn) Option {
 	return func(a *Application) { a.sessionBus = conn }
 }
 
-// NewApplication binds an application to a connected session.
+// NewApplication binds an application to a connected session and starts
+// opening its GPU renderer, so that the device is there, or nearly, by
+// the first window.
 func NewApplication(sess *wlsession.Session, opts ...Option) *Application {
 	a := &Application{
 		sess:         sess,
@@ -289,6 +292,7 @@ func NewApplication(sess *wlsession.Session, opts ...Option) *Application {
 	if doctorRequested() {
 		fmt.Fprint(os.Stdout, inspect.Doctor(sess, inspect.DoctorOptions{}))
 	}
+	a.startRendering()
 	return a
 }
 

@@ -76,10 +76,21 @@ func (f *fakeLocker) Release() {
 
 func (f *fakeLocker) Focus(w widget.Widget) { f.focused = append(f.focused, w) }
 
-// fakeLoop runs invokes inline.
-type fakeLoop struct{}
+// fakeLoop runs invokes inline, and what waits for the renderer at once
+// unless opening holds it.
+type fakeLoop struct {
+	opening *[]func()
+}
 
 func (l *fakeLoop) Invoke(fn func()) { fn() }
+
+func (l *fakeLoop) WhenRendererSettled(fn func()) {
+	if l.opening == nil {
+		fn()
+		return
+	}
+	*l.opening = append(*l.opening, fn)
+}
 
 // fakeAuth records conversations; the test drives their events.
 type fakeAuth struct {
@@ -226,6 +237,29 @@ func (h *harness) eachFace(t *testing.T, fn func(*face)) {
 	for _, f := range h.s.faces {
 		fn(f)
 	}
+}
+
+func TestThePromptRevealsOnlyOnceTheRendererSettled(t *testing.T) {
+	h := newHarness(t, nil)
+	var opening []func()
+	h.loop.opening = &opening
+	h.lock(t)
+	h.eachFace(t, func(f *face) {
+		if f.prompt.Reveal.Revealed() {
+			t.Error("a prompt started revealing while the renderer was still opening")
+		}
+	})
+	if len(opening) != len(h.s.faces) {
+		t.Fatalf("%d reveals wait for the renderer, want one per face (%d)", len(opening), len(h.s.faces))
+	}
+	for _, fn := range opening {
+		fn()
+	}
+	h.eachFace(t, func(f *face) {
+		if !f.prompt.Reveal.Revealed() {
+			t.Error("a prompt did not reveal once the renderer settled")
+		}
+	})
 }
 
 func TestLockCoversOutputsAndReportsTheHint(t *testing.T) {

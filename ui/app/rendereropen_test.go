@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -101,5 +102,121 @@ func TestARendererLandingAfterTheLoopEndedIsClosed(t *testing.T) {
 	}
 	if a.gpu != nil {
 		t.Error("a renderer landed after the loop was installed")
+	}
+}
+
+func TestAnEntranceWaitsForTheRendererToReachTheWindows(t *testing.T) {
+	if _, err := gputest.SetupTest(t); err != nil {
+		t.Fatal(err)
+	}
+	h := newPaintHarness(widget.NewSpacer(40, 30), 40, 30)
+	woke := make(chan struct{}, 8)
+	a := &Application{windows: []*hostWindow{h.wnd}}
+	a.wake = func(d time.Duration) {
+		if d == 0 {
+			woke <- struct{}{}
+		}
+	}
+	release := make(chan struct{})
+	a.startRenderer(rendererPlan{}, func(rendererPlan) (*gpuRenderer, error) {
+		<-release
+		dev, err := gpu.Open()
+		if err != nil {
+			return nil, err
+		}
+		return deviceRenderer(dev), nil
+	})
+	entered, onGPU := 0, false
+	a.WhenRendererSettled(func() {
+		entered++
+		onGPU = h.wnd.renderer != nil && h.wnd.renderer == a.gpu
+	})
+	if entered != 0 {
+		t.Fatal("the entrance started while the renderer was still opening")
+	}
+	close(release)
+	waittest.ForSlow(t, woke, "the worker's answer")
+	for _, fn := range a.queues.drain() {
+		fn()
+	}
+	if a.gpu == nil {
+		if gputest.Enabled() {
+			t.Fatal("no renderer landed")
+		}
+		t.Skip("no GPU")
+	}
+	t.Cleanup(a.closeRenderer)
+	if entered != 1 || !onGPU {
+		t.Errorf("the entrance started %d times, on the GPU: %v; want once, after the window moved to the renderer", entered, onGPU)
+	}
+	a.pump(time.Now().Add(2 * rendererSettleWait))
+	if entered != 1 {
+		t.Errorf("the entrance's bound started it again: %d starts", entered)
+	}
+}
+
+func TestAnEntranceStartsOnTheCPUWhenTheRendererFails(t *testing.T) {
+	h := newPaintHarness(widget.NewSpacer(40, 30), 40, 30)
+	woke := make(chan struct{}, 8)
+	a := &Application{windows: []*hostWindow{h.wnd}}
+	a.wake = func(d time.Duration) {
+		if d == 0 {
+			woke <- struct{}{}
+		}
+	}
+	release := make(chan struct{})
+	a.startRenderer(rendererPlan{}, func(rendererPlan) (*gpuRenderer, error) {
+		<-release
+		return nil, errors.New("no device")
+	})
+	entered := 0
+	a.WhenRendererSettled(func() { entered++ })
+	if entered != 0 {
+		t.Fatal("the entrance started while the renderer was still opening")
+	}
+	close(release)
+	waittest.ForSlow(t, woke, "the worker's answer")
+	for _, fn := range a.queues.drain() {
+		fn()
+	}
+	if entered != 1 || h.wnd.renderer != nil {
+		t.Errorf("after the renderer failed the entrance started %d times, the window renderer %v; want once, on the CPU", entered, h.wnd.renderer)
+	}
+}
+
+func TestAnEntranceWaitsForTheRendererOnlyUpToItsBound(t *testing.T) {
+	a := &Application{}
+	a.wake = func(time.Duration) {}
+	release := make(chan struct{})
+	a.startRenderer(rendererPlan{}, func(rendererPlan) (*gpuRenderer, error) {
+		<-release
+		return nil, errors.New("no device")
+	})
+	t.Cleanup(func() {
+		close(release)
+		a.gpuOpening.Wait()
+	})
+	entered := 0
+	a.WhenRendererSettled(func() { entered++ })
+	a.pump(time.Now())
+	if entered != 0 {
+		t.Fatal("the entrance started before its bound while the renderer was still opening")
+	}
+	a.pump(time.Now().Add(rendererSettleWait))
+	if entered != 1 {
+		t.Fatalf("the entrance started %d times once its bound passed, want once", entered)
+	}
+	a.wakeGPUWaiting()
+	if entered != 1 {
+		t.Errorf("the renderer settling after the bound started the entrance again: %d starts", entered)
+	}
+}
+
+func TestAnEntranceWithNoRendererOpeningStartsAtOnce(t *testing.T) {
+	a := &Application{}
+	entered := 0
+	a.WhenRendererSettled(func() { entered++ })
+	if entered != 1 {
+		t.Errorf("with no renderer opening the entrance started %d times, want once at once", entered)
 	}
 }
