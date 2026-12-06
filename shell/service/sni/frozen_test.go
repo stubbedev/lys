@@ -139,6 +139,7 @@ func TestTheHostReportsTheItemThatNeverAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer host.Close()
+	waittest.For(t, host.Synced(), "the host's first look over the bus")
 	stuck := startItem(t, bus, "stuck")
 	frozen := freeze(t, stuck.conn, nil)
 	stuck.register(t)
