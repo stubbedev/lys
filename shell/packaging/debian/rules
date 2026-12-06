@@ -20,6 +20,8 @@ override_dh_auto_install:
 
 	install -d debian/lys-shell/usr/lib/systemd/user
 	install -m 0644 lys-shell.service xdg-desktop-portal-lys-shell.service debian/lys-shell/usr/lib/systemd/user/
+	install -D -m 0644 session-component.conf debian/lys-shell/usr/lib/systemd/user/lys-shell.service.d/session-component.conf
+	install -D -m 0644 session-component.conf debian/lys-shell/usr/lib/systemd/user/xdg-desktop-portal-lys-shell.service.d/session-component.conf
 
 	install -d debian/lys-shell/usr/share/xdg-desktop-portal/portals
 	install -m 0644 lys-shell.portal debian/lys-shell/usr/share/xdg-desktop-portal/portals/lys-shell.portal

@@ -82,15 +82,16 @@ func New(enabled func() bool, onLocked func(), locked func() (bool, error)) *Cli
 	}
 }
 
-// startScoped starts cmd in a scope of its own, so restarting the shell's
-// unit does not end the lock; its log goes to the shell's.
+// startScoped starts cmd in a scope of its own under the session slice, so
+// restarting the shell's unit does not end the lock and memory pressure on
+// the user's apps does not end it either; its log goes to the shell's.
 func startScoped(cmd *exec.Cmd) (io.Reader, error) {
 	cmd.Stderr = os.Stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
 	}
-	if err := spawn.Scoped(cmd, "lys-login"); err != nil {
+	if err := spawn.Scoped(cmd, "lys-login", spawn.SessionSlice); err != nil {
 		return nil, err
 	}
 	return out, nil

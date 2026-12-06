@@ -110,6 +110,34 @@ func TestDetachedRunsInItsOwnScope(t *testing.T) {
 	}
 }
 
+func TestScopedRunsUnderTheSliceItIsGiven(t *testing.T) {
+	m := &fakeManager{scopes: map[string]map[string]dbus.Variant{}}
+	onBus(t, m)
+	for _, slice := range []Slice{SessionSlice, AppSlice} {
+		cmd := exec.Command("sleep", "30")
+		if err := Scoped(cmd, "lys-login", slice); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+		scopes.moves.Wait()
+		scope, ok := m.scope(ScopeName(shellLauncher, "lys-login", cmd.Process.Pid))
+		if !ok {
+			t.Fatalf("no scope for %s; asked for %v", slice, m.scopes)
+		}
+		if got, _ := scope["Slice"].Value().(string); got != slice.String() {
+			t.Errorf("a scope asked under %s runs under %q", slice, got)
+		}
+	}
+}
+
+func TestSliceNames(t *testing.T) {
+	for slice, want := range map[Slice]string{AppSlice: "app.slice", SessionSlice: "session.slice", 0: "Slice(0)", 3: "Slice(3)"} {
+		if got := slice.String(); got != want {
+			t.Errorf("Slice %d is %q, want %q", uint8(slice), got, want)
+		}
+	}
+}
+
 func TestDetachedWithoutSystemdJustStarts(t *testing.T) {
 	onBus(t, nil)
 	logs := logtest.Capture(t)
@@ -164,7 +192,7 @@ func TestScopeMoveEndsAtItsDeadline(t *testing.T) {
 	t.Cleanup(sync.OnceFunc(func() { close(m.hold) }))
 	mover := &scopeMover{timeout: 50 * time.Millisecond}
 	t.Cleanup(func() { _ = mover.conn.Close() })
-	if err := mover.move(os.Getpid(), "held"); !errors.Is(err, context.DeadlineExceeded) {
+	if err := mover.move(os.Getpid(), "held", AppSlice); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("move against a silent manager: %v, want its deadline", err)
 	}
 	if !mover.conn.Connected() {
@@ -176,13 +204,13 @@ func TestScopeMoverReconnectsAfterTheBusCloses(t *testing.T) {
 	m := &fakeManager{scopes: map[string]map[string]dbus.Variant{}}
 	onBus(t, m)
 	mover := &scopeMover{timeout: 5 * time.Second}
-	if err := mover.move(os.Getpid(), "first"); err != nil {
+	if err := mover.move(os.Getpid(), "first", AppSlice); err != nil {
 		t.Fatal(err)
 	}
 	first := mover.conn
 	_ = first.Close()
 	t.Cleanup(func() { _ = mover.conn.Close() })
-	if err := mover.move(os.Getpid(), "second"); err != nil {
+	if err := mover.move(os.Getpid(), "second", AppSlice); err != nil {
 		t.Fatalf("move after the connection closed: %v", err)
 	}
 	if mover.conn == first {

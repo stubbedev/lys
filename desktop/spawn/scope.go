@@ -22,27 +22,48 @@ const scopeTimeout = 5 * time.Second
 
 var scopes = &scopeMover{timeout: scopeTimeout}
 
+// Slice is the systemd user slice a scope runs under: AppSlice for the
+// user's applications, SessionSlice for the session's own components.
+type Slice uint8
+
+// The slices a scope runs under.
+const (
+	AppSlice Slice = iota + 1
+	SessionSlice
+)
+
+var sliceUnits = [...]string{AppSlice: "app.slice", SessionSlice: "session.slice"}
+
+// String is the slice's unit name.
+func (s Slice) String() string {
+	if s < AppSlice || s > SessionSlice {
+		return fmt.Sprintf("Slice(%d)", uint8(s))
+	}
+	return sliceUnits[s]
+}
+
 // Detached starts cmd with no stdio in a session and a systemd scope of its
-// own, named for name, and reaps it in the background.
+// own under AppSlice, named for name, and reaps it in the background.
 func Detached(cmd *exec.Cmd, name string) error {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
-	if err := Scoped(cmd, name); err != nil {
+	if err := Scoped(cmd, name, AppSlice); err != nil {
 		return err
 	}
 	go func() { _ = cmd.Wait() }()
 	return nil
 }
 
-// Scoped starts cmd in a session of its own and asks for its scope in the
-// background, for the caller to wait on; the error is a failure to start.
-func Scoped(cmd *exec.Cmd, name string) error {
+// Scoped starts cmd in a session of its own and asks for its scope under
+// slice in the background, for the caller to wait on; the error is a
+// failure to start.
+func Scoped(cmd *exec.Cmd, name string, slice Slice) error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
 	pid := cmd.Process.Pid
 	scopes.moves.Go(func() {
-		if err := scopes.move(pid, name); err != nil {
+		if err := scopes.move(pid, name, slice); err != nil {
 			log.Printf("spawn: %s runs in the shell's cgroup and stops with it: %v", name, err)
 		}
 	})
@@ -62,14 +83,14 @@ type scopeMover struct {
 	conn *dbus.Conn
 }
 
-func (s *scopeMover) move(pid int, name string) error {
+func (s *scopeMover) move(pid int, name string, slice Slice) error {
 	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
 	defer cancel()
 	conn, err := s.session(ctx)
 	if err != nil {
 		return err
 	}
-	err = intoScope(ctx, conn, pid, name)
+	err = intoScope(ctx, conn, pid, name, slice)
 	if err == nil || conn.Connected() || ctx.Err() != nil {
 		return err
 	}
@@ -77,7 +98,7 @@ func (s *scopeMover) move(pid int, name string) error {
 	if err != nil {
 		return err
 	}
-	return intoScope(ctx, conn, pid, name)
+	return intoScope(ctx, conn, pid, name, slice)
 }
 
 func (s *scopeMover) session(ctx context.Context) (*dbus.Conn, error) {
@@ -97,7 +118,7 @@ func (s *scopeMover) session(ctx context.Context) (*dbus.Conn, error) {
 	return conn, nil
 }
 
-func intoScope(ctx context.Context, conn *dbus.Conn, pid int, name string) error {
+func intoScope(ctx context.Context, conn *dbus.Conn, pid int, name string, slice Slice) error {
 	var running bool
 	if err := conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, systemd1.BusName).Store(&running); err != nil {
 		return fmt.Errorf("look up the systemd user manager: %w", err)
@@ -105,12 +126,12 @@ func intoScope(ctx context.Context, conn *dbus.Conn, pid int, name string) error
 	if !running {
 		return nil
 	}
-	return StartScope(ctx, conn, ScopeName(shellLauncher, name, pid), pid)
+	return StartScope(ctx, conn, ScopeName(shellLauncher, name, pid), pid, slice)
 }
 
 // StartScope asks the systemd user manager on conn to move pid into unit,
-// a scope of its own under app.slice that is collected once it ends.
-func StartScope(ctx context.Context, conn *dbus.Conn, unit string, pid int) error {
+// a scope of its own under slice that is collected once it ends.
+func StartScope(ctx context.Context, conn *dbus.Conn, unit string, pid int, slice Slice) error {
 	unitPID, err := intconv.Exact[uint32](pid)
 	if err != nil {
 		return fmt.Errorf("pid %d: %w", pid, err)
@@ -120,7 +141,7 @@ func StartScope(ctx context.Context, conn *dbus.Conn, unit string, pid int) erro
 		Value dbus.Variant
 	}{
 		{"PIDs", dbus.MakeVariant([]uint32{unitPID})},
-		{"Slice", dbus.MakeVariant("app.slice")},
+		{"Slice", dbus.MakeVariant(slice.String())},
 		{"CollectMode", dbus.MakeVariant("inactive-or-failed")},
 	}
 	aux := []struct {

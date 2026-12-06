@@ -277,6 +277,36 @@
               grep -qF "keeping $PWD/$written" out || ${fail "keeping the edited profile is not said"}
               touch $out
             '';
+          lys-shell-session-component =
+            let
+              want = {
+                Slice = "session.slice";
+                MemoryLow = "256M";
+                ManagedOOMPreference = "avoid";
+                OOMScoreAdjust = "100";
+              };
+              shell = {
+                systemd.enable = true;
+                portal.enable = true;
+              };
+              nixos = (nixosWith shell).systemd.user.services;
+              home = (homeWith shell).systemd.user.services;
+              units = {
+                "NixOS lys-shell" = nixos.lys-shell.serviceConfig;
+                "NixOS portal" = nixos.xdg-desktop-portal-lys-shell.serviceConfig;
+                "home-manager lys-shell" = home.lys-shell.Service;
+                "home-manager portal" = home.xdg-desktop-portal-lys-shell.Service;
+              };
+              wrong = lib.filterAttrs (_: config: lib.filterAttrs (key: value: (config.${key} or null) != value) want != { }) units;
+            in
+            pkgs.runCommand "lys-shell-session-component" { } ''
+              ${lib.optionalString (import ./session-component.nix lib != want) "echo 'resources/session-component.conf reads as ${builtins.toJSON (import ./session-component.nix lib)}' >&2; exit 1"}
+              ${lib.optionalString (wrong != { }) "echo 'these units miss the session component settings: ${toString (builtins.attrNames wrong)}' >&2; exit 1"}
+              for unit in ${./../resources/lys-shell.service} ${./../resources/xdg-desktop-portal-lys-shell.service}; do
+                if grep -q '^Slice=' "$unit"; then echo "$unit sets its slice beside the drop-in" >&2; exit 1; fi
+              done
+              touch $out
+            '';
           # A notification sent before the shell is up waits for the shell:
           # the modules hand org.freedesktop.Notifications to the bus, which
           # starts the user service for it, only when there is that service.

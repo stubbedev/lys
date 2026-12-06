@@ -25,7 +25,7 @@ func runQuiet(cmd string) {
 	c := exec.Command("sh", "-c", cmd) //nolint:gosec // the command comes from the user's own config
 	var stderr bytes.Buffer
 	c.Stderr = &stderr
-	err := Scoped(c, Program(cmd))
+	err := Scoped(c, Program(cmd), AppSlice)
 	scopes.moves.Done()
 	if err != nil {
 		log.Printf("cannot spawn command %q: %v", cmd, err)

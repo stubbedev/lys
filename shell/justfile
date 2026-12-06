@@ -218,6 +218,7 @@ archive version arch=arch() dist="dist":
         resources/dev.stubbe.lys.*.service \
         resources/xdg-desktop-portal-lys-shell.service \
         resources/lys-shell-portals.conf \
+        resources/session-component.conf \
         "${staging}/"
     tar czf "${staging}.tar.gz" "${staging}"
     rm -rf "${staging}"
@@ -237,6 +238,8 @@ smoke-test package:
     }
 
     for file in /usr/lib/systemd/user/lys-shell.service \
+        /usr/lib/systemd/user/lys-shell.service.d/session-component.conf \
+        /usr/lib/systemd/user/xdg-desktop-portal-lys-shell.service.d/session-component.conf \
         /usr/share/xdg-desktop-portal/portals/lys-shell.portal \
         /usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.lys.service; do
         [[ -f ${file} ]] || fail "${file} is missing"

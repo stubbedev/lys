@@ -33,6 +33,7 @@ let
     text = builtins.readFile ./vpn-profiles.sh;
   };
   followsLysWm = options.programs ? lys-wm && config.programs.lys-wm.enable;
+  sessionComponent = import ./session-component.nix lib;
   units =
     lib.optionalAttrs cfg.systemd.enable { "lys-shell.service" = cfg.package; }
     // lib.optionalAttrs cfg.portal.enable { "xdg-desktop-portal-lys-shell.service" = cfg.package; };
@@ -249,8 +250,8 @@ in
             ExecStart = "${lib.getExe cfg.package} shell";
             Restart = "on-failure";
             RestartSec = 3;
-            Slice = "session.slice";
-          };
+          }
+          // sessionComponent;
         };
 
         # A notification sent before the shell is up starts the user service
@@ -296,8 +297,8 @@ in
             ExecStart = "${lib.getExe cfg.package} portal";
             Restart = "on-failure";
             RestartSec = 3;
-            Slice = "session.slice";
-          };
+          }
+          // sessionComponent;
         };
       })
 

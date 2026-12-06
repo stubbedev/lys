@@ -70,7 +70,7 @@ lysGo.build {
     install -Dm0644 shell/resources/dev.stubbe.lys.vpn-sso-callback.desktop -t $out/share/applications
     go tool install-icons $out/share/icons/hicolor/scalable/actions
     # Reference copy of the systemd user unit; the modules define their own.
-    install -Dm0644 shell/resources/lys-shell.service -t $out/share/lys-shell
+    install -Dm0644 shell/resources/lys-shell.service shell/resources/session-component.conf -t $out/share/lys-shell
     # The activation of org.freedesktop.Notifications through that unit, for
     # the modules to install with it.
     substitute shell/resources/org.freedesktop.Notifications.service \

@@ -395,6 +395,18 @@ in
             wait(f"the bar on {o['name']}", lambda o=o: colors(*bar_strip(o)) > 2, tries=120)
         shot("01-bars")
 
+        def cgroup(command):
+            return machine.succeed(f"cat /proc/$(pgrep -o -u ${user} -f '^[^ ]*{command}')/cgroup").strip()
+
+        for unit in ("lys-shell.service", "xdg-desktop-portal-lys-shell.service"):
+            protection = run(f"systemctl --user show -p Slice -p MemoryLow -p ManagedOOMPreference -p OOMScoreAdjust {unit}").split()
+            if sorted(protection) != ["ManagedOOMPreference=avoid", "MemoryLow=268435456", "OOMScoreAdjust=100", "Slice=session.slice"]:
+                raise Exception(f"{unit} runs with {protection}, want the session component's memory protection")
+        shell_pid = run("systemctl --user show -P MainPID lys-shell.service").strip()
+        shell_oom = machine.succeed(f"cat /proc/{shell_pid}/oom_score_adj").strip()
+        if shell_oom != "100":
+            raise Exception(f"lys-shell's oom_score_adj is {shell_oom}, want 100")
+
         def shell_execs(since):
             records = machine.execute("ausearch --raw -k user-exec")[1]
             return [
@@ -439,6 +451,8 @@ in
         if foot["rect"]["y"] - out["rect"]["y"] < 20:
             raise Exception(f"the window starts at {foot['rect']} on {out}: the bar reserves no space")
         wait("foot focused", lambda: wmctl("activewindow") is not None and wmctl("activewindow")["app_id"] == "foot")
+        if "/app.slice/" not in cgroup("foot"):
+            raise Exception(f"foot runs in {cgroup('foot')}, want a scope under app.slice")
         time.sleep(2)
         shot("02-foot-focused")
 
@@ -583,6 +597,8 @@ in
 
         run("lys-shell lock")
         wait("the session lock", lambda: count("lock: session locked (2 monitors)") == 1)
+        if "/session.slice/" not in cgroup("lys-login lock"):
+            raise Exception(f"the lock screen runs in {cgroup('lys-login lock')}, want a scope under session.slice")
         time.sleep(1)
         shot("10-locked")
         machine.send_chars("${password}\n")

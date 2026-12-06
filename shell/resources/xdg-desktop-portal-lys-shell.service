@@ -13,7 +13,6 @@ BusName=org.freedesktop.impl.portal.desktop.lys
 ExecStart=/usr/bin/lys-shell portal
 Restart=on-failure
 RestartSec=3
-Slice=session.slice
 
 [Install]
 WantedBy=graphical-session.target

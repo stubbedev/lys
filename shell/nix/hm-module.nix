@@ -9,6 +9,7 @@ self:
 let
   cfg = config.programs.lys-shell;
   followsLysWm = options.programs ? lys-wm && config.programs.lys-wm.enable;
+  sessionComponent = import ./session-component.nix lib;
   units =
     lib.optionalAttrs cfg.systemd.enable { "lys-shell.service" = cfg.package; }
     // lib.optionalAttrs cfg.portal.enable { "xdg-desktop-portal-lys-shell.service" = cfg.package; };
@@ -218,8 +219,8 @@ in
           ExecStart = "${lib.getExe cfg.package} shell";
           Restart = "on-failure";
           RestartSec = 3;
-          Slice = "session.slice";
-        };
+        }
+        // sessionComponent;
         Install.WantedBy = [ cfg.systemd.target ];
       };
 
@@ -270,8 +271,8 @@ in
           ExecStart = "${lib.getExe cfg.package} portal";
           Restart = "on-failure";
           RestartSec = 3;
-          Slice = "session.slice";
-        };
+        }
+        // sessionComponent;
       };
     }
   );
