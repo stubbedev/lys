@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/binds"
 	"github.com/stubbedev/lys/wm/internal/output"
-	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/surface"
 	"github.com/stubbedev/lys/wm/internal/wm"
 	"github.com/stubbedev/lys/wm/internal/xkb"
@@ -256,20 +255,20 @@ func (c *Compositor) overviewMoveSelected(d wm.Direction) error {
 
 func (c *Compositor) flyInto(w *window, o *output.Output, s wm.State, dest wm.WorkspaceID, from image.Rectangle, now time.Duration) error {
 	curve := c.animations.Curve(anim.Overview)
-	var tt render.TextureTarget
+	var shot *snapshot
 	if curve != anim.Instant && o != nil {
 		var err error
-		if tt, err = c.snapshot(w, withBorder); err != nil {
+		if shot, err = c.snapshot(w, withBorder); err != nil {
 			return err
 		}
 	}
-	if err := c.update(s, nil); err != nil || tt == nil {
-		if tt != nil {
-			return errors.Join(err, tt.Destroy())
+	if err := c.update(s, nil); err != nil || shot == nil {
+		if shot != nil {
+			return errors.Join(err, shot.destroy())
 		}
 		return err
 	}
-	cl := &closing{snapshot: tt, output: o, level: windowLevel, motion: anim.NewTween(from, anim.LerpRect), fade: anim.NewTween(1.0, anim.Lerp)}
+	cl := &closing{snapshot: shot, output: o, level: windowLevel, motion: anim.NewTween(from, anim.LerpRect), fade: anim.NewTween(1.0, anim.Lerp)}
 	cl.motion.Set(overviewThumbGoal(s, o, dest), now, curve)
 	cl.fade.Set(0, now, curve)
 	c.closing = append(c.closing, cl)

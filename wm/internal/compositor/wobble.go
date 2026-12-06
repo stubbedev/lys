@@ -94,14 +94,7 @@ func (c *Compositor) renderJelly(pass *frame, o *output.Output, w *window, area 
 		return nil
 	}
 	f := frame{ops: ops}
-	drawn := image.Rectangle{Max: size.Add(image.Pt(1, 1))}.Intersect(image.Rectangle{Max: w.jelly.Size()})
-	p, err := c.renderer.Begin(w.jelly, render.Region{drawn})
-	if err != nil {
-		return err
-	}
-	p.Clear(render.Color{})
-	f.replayFrom(p, area.Min, out)
-	if err := p.End(); err != nil {
+	if err := c.replayInto(w.jelly, &f, area, out); err != nil {
 		return err
 	}
 	c.jellyGen++

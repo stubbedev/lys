@@ -360,3 +360,39 @@ func TestAGenieDrawsItsWindowOnceUntilTheWindowChanges(t *testing.T) {
 		h.Eventually("the window whole in its new colour", showing(80, 45, green))
 	})
 }
+
+func TestAGenieRestoreTakesTheMinimizeSnapshotsTarget(t *testing.T) {
+	t.Parallel()
+	onEachConfiguredRenderer(t, func(t *testing.T, start gpuStarter) {
+		h := start(t, func(cfg *compositor.Config) {
+			cfg.Animations = genieTable(t, time.Second)
+		}, small)
+		targets := func() (n uint64) {
+			h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+				n = b.Renderer().Counts().Targets
+				return nil
+			})
+			return n
+		}
+		c := testclient.Connect(t, h.Socket())
+		gray := [3]byte{0x60, 0x60, 0x60}
+		bg := [3]byte{compositor.Background.R, compositor.Background.G, compositor.Background.B}
+		w := c.Window("genie", testclient.Fill(gray[0], gray[1], gray[2]))
+		c.DispatchUntil("the window to map", w.Mapped)
+		h.dispatch("togglefloating")
+		c.DispatchUntil("a floating window", func() bool { return w.Logical == image.Pt(80, 50) })
+		h.Eventually("the window in the middle", showing(80, 45, gray))
+		minimized := h.Hold()
+		h.dispatch("minimize")
+		restored := minimized + time.Second + small.Interval()
+		h.AdvanceTo(restored)
+		h.Eventually("the window gone", showing(80, 45, bg))
+		before := targets()
+		h.dispatch("restore")
+		h.AdvanceTo(restored + 2*time.Second)
+		h.Eventually("the window back", showing(80, 45, gray))
+		if got := targets() - before; got != 0 {
+			t.Fatalf("the restore made %d targets, want its genie drawn into the target the minimize snapshot handed back", got)
+		}
+	})
+}

@@ -7,7 +7,6 @@ import (
 
 	"github.com/stubbedev/lys/wm/internal/anim"
 	swlr "github.com/stubbedev/lys/wm/internal/protocol/server/wlrlayershell"
-	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/surface"
 )
 
@@ -72,7 +71,7 @@ func (c *Compositor) layerAppear(l *layer, now time.Duration) {
 	l.fade.Set(1, now, curve)
 }
 
-func (c *Compositor) layerSnapshot(l *layer) (render.TextureTarget, error) {
+func (c *Compositor) layerSnapshot(l *layer) (*snapshot, error) {
 	if !l.placed || l.snapshot != nil {
 		return nil, nil
 	}
@@ -81,11 +80,11 @@ func (c *Compositor) layerSnapshot(l *layer) (render.TextureTarget, error) {
 	if len(f.ops) == 0 {
 		return nil, nil
 	}
-	tt, err := c.renderOffscreen(l.output, &f, deviceRect(l.output, l.bounds()))
+	s, err := c.renderOffscreen(l.output, &f, deviceRect(l.output, l.bounds()))
 	if err != nil {
 		return nil, fmt.Errorf("compositor: snapshot the %q layer surface: %w", l.surface.Namespace(), err)
 	}
-	return tt, nil
+	return s, nil
 }
 
 func (c *Compositor) layerClosing(l *layer, now time.Duration) error {
@@ -94,10 +93,10 @@ func (c *Compositor) layerClosing(l *layer, now time.Duration) error {
 	if _, animated := c.layerStyle(l, anim.LayersOut); curve == anim.Instant || !animated {
 		return nil
 	}
-	tt := l.snapshot
-	if tt == nil {
+	s := l.snapshot
+	if s == nil {
 		var err error
-		if tt, err = c.layerSnapshot(l); err != nil || tt == nil {
+		if s, err = c.layerSnapshot(l); err != nil || s == nil {
 			return err
 		}
 	}
@@ -107,7 +106,7 @@ func (c *Compositor) layerClosing(l *layer, now time.Duration) error {
 	}
 	l.snapshot, l.frost = nil, nil
 	end, alpha := c.layerStyled(anim.LayersOut, l)
-	cl := &closing{snapshot: tt, frost: fr, output: l.output, level: level{layer: l.surface.Current().Layer}, motion: anim.NewTween(l.motion.At(now).Add(l.output.Position()), anim.LerpRect), fade: anim.NewTween(1.0, anim.Lerp)}
+	cl := &closing{snapshot: s, frost: fr, output: l.output, level: level{layer: l.surface.Current().Layer}, motion: anim.NewTween(l.motion.At(now).Add(l.output.Position()), anim.LerpRect), fade: anim.NewTween(1.0, anim.Lerp)}
 	cl.motion.Set(end, now, curve)
 	cl.fade.Set(alpha, now, curve)
 	c.closing = append(c.closing, cl)

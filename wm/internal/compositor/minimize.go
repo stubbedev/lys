@@ -187,8 +187,8 @@ func (c *Compositor) startMinimize(w *window, now time.Duration) error {
 		at, to = w.genie.from, w.genie.to
 		w.genie = nil
 	}
-	tt, err := c.snapshot(w, withBorder)
-	if err != nil || tt == nil {
+	s, err := c.snapshot(w, withBorder)
+	if err != nil || s == nil {
 		return err
 	}
 	if to.Empty() {
@@ -196,7 +196,7 @@ func (c *Compositor) startMinimize(w *window, now time.Duration) error {
 	}
 	progress.Set(1, now, curve)
 	c.closing = append(c.closing, &closing{
-		snapshot: tt, output: w.output, level: windowLevel,
+		snapshot: s, output: w.output, level: windowLevel,
 		motion: anim.NewTween(at, anim.LerpRect), fade: anim.NewTween(1.0, anim.Lerp),
 		genie: &genie{window: w, from: at, to: to, progress: progress, fades: c.minimizeFades()},
 	})

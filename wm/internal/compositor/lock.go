@@ -151,12 +151,12 @@ func (c *Compositor) LockReleasing() error {
 		bounds := image.Rectangle{Max: o.PixelSize()}
 		var f frame
 		c.drawLocked(&f, o, bounds, nil, 1)
-		tt, err := c.renderOffscreen(o, &f, bounds)
+		s, err := c.renderOffscreen(o, &f, bounds)
 		if err != nil {
 			return fmt.Errorf("compositor: snapshot the lock on %s: %w", o.Backend().Name(), err)
 		}
-		if tt != nil {
-			c.lockSnapshots[o] = tt
+		if s != nil {
+			c.lockSnapshots[o] = s
 		}
 	}
 	return nil
@@ -171,12 +171,11 @@ func (c *Compositor) lockFading(now time.Duration) bool {
 }
 
 func (c *Compositor) drawLockSnapshot(pass *frame, o *output.Output, bounds image.Rectangle, alpha float64) {
-	tt := c.lockSnapshots[o]
-	if tt == nil || alpha <= 0 {
+	s := c.lockSnapshots[o]
+	if s == nil || alpha <= 0 {
 		return
 	}
-	size := tt.Size()
-	pass.DrawTexture(tt.Texture(), render.FRect{W: float64(size.X), H: float64(size.Y)}, bounds, render.Normal, float32(alpha))
+	pass.DrawTexture(s.texture(), s.src(), bounds, render.Normal, float32(alpha))
 }
 
 func (c *Compositor) settleLockFade(now time.Duration) error {
@@ -187,12 +186,12 @@ func (c *Compositor) settleLockFade(now time.Duration) error {
 }
 
 func (c *Compositor) dropLockSnapshotOn(o *output.Output) error {
-	tt, ok := c.lockSnapshots[o]
+	s, ok := c.lockSnapshots[o]
 	if !ok {
 		return nil
 	}
 	delete(c.lockSnapshots, o)
-	return c.releaseTarget(tt)
+	return c.releaseTarget(s.target)
 }
 
 func (c *Compositor) dropLockSnapshots() error {

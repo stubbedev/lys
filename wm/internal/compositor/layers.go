@@ -25,7 +25,7 @@ type layer struct {
 	appeared bool
 	motion   anim.Tween[image.Rectangle]
 	fade     anim.Tween[float64]
-	snapshot render.TextureTarget
+	snapshot *snapshot
 	frost    *frost
 	props    wm.LayerProps
 	ruled    bool
@@ -175,7 +175,7 @@ func (c *Compositor) LayerDestroyed(l *shell.LayerSurface) error {
 		err = c.layerClosing(e, c.clock())
 	}
 	if e.snapshot != nil {
-		err = errors.Join(err, e.snapshot.Destroy())
+		err = errors.Join(err, e.snapshot.destroy())
 	}
 	c.layers = slices.DeleteFunc(c.layers, func(x *layer) bool { return x == e })
 	return errors.Join(err, c.layersChanged(e.output))

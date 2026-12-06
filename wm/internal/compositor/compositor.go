@@ -366,7 +366,7 @@ type Compositor struct {
 	blanked            map[*output.Output]bool
 	lockFade           anim.Tween[float64]
 	lockShown          bool
-	lockSnapshots      map[*output.Output]render.TextureTarget
+	lockSnapshots      map[*output.Output]*snapshot
 	idle               *idle.Manager
 	extLists           []*extList
 	wlrManagers        []*wlrManager
@@ -602,7 +602,7 @@ func New(l *loop.Loop, display *server.Display, b backend.Backend, cfg Config) (
 		blanked:        map[*output.Output]bool{},
 		lockFade:       anim.NewTween(0.0, anim.Lerp),
 		presence:       cursorPresence{grow: anim.NewMotion(1)},
-		lockSnapshots:  map[*output.Output]render.TextureTarget{},
+		lockSnapshots:  map[*output.Output]*snapshot{},
 		captures:       map[*output.Output][]*capture{},
 		reads:          map[*asyncRead]struct{}{},
 		scannedOut:     map[*dmabuf.Buffer]*scannedOut{},

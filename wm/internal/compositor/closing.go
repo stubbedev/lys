@@ -18,8 +18,25 @@ import (
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
+type snapshot struct {
+	target render.TextureTarget
+	size   image.Point
+}
+
+func (s *snapshot) texture() render.Texture {
+	return s.target.Texture()
+}
+
+func (s *snapshot) src() render.FRect {
+	return render.FRect{W: float64(s.size.X), H: float64(s.size.Y)}
+}
+
+func (s *snapshot) destroy() error {
+	return s.target.Destroy()
+}
+
 type closing struct {
-	snapshot render.TextureTarget
+	snapshot *snapshot
 	output   *output.Output
 	level    level
 	bud      image.Rectangle
@@ -152,7 +169,7 @@ const (
 	withoutBorder
 )
 
-func (c *Compositor) snapshot(w *window, border snapshotBorder) (render.TextureTarget, error) {
+func (c *Compositor) snapshot(w *window, border snapshotBorder) (*snapshot, error) {
 	o := w.output
 	if o == nil || !w.visible || w.snapshot != nil {
 		return nil, nil
@@ -166,51 +183,56 @@ func (c *Compositor) snapshot(w *window, border snapshotBorder) (render.TextureT
 	if border == withBorder {
 		c.drawBorder(&f, o, w)
 	}
-	tt, err := c.renderOffscreen(o, &f, deviceRect(o, w.tile))
+	s, err := c.renderOffscreen(o, &f, deviceRect(o, w.tile))
 	if err != nil {
 		return nil, fmt.Errorf("compositor: snapshot window %d: %w", w.id, err)
 	}
-	return tt, nil
+	return s, nil
 }
 
-func (c *Compositor) renderOffscreen(o *output.Output, f *frame, area image.Rectangle) (render.TextureTarget, error) {
+func (c *Compositor) renderOffscreen(o *output.Output, f *frame, area image.Rectangle) (*snapshot, error) {
 	if area.Empty() {
 		return nil, nil
 	}
-	tt, err := c.newSceneTarget(o, area.Size())
+	tt, err := c.newSceneTarget(o, roomyTextureSize(area.Size()))
 	if err != nil {
 		return nil, err
 	}
-	p, err := c.renderer.Begin(tt, render.Region{{Max: area.Size()}})
-	if err != nil {
+	if err := c.replayInto(tt, f, area, c.sceneOut(o)); err != nil {
 		return nil, errors.Join(err, tt.Destroy())
+	}
+	return &snapshot{target: tt, size: area.Size()}, nil
+}
+
+func (c *Compositor) replayInto(tt render.TextureTarget, f *frame, area image.Rectangle, out colorOut) error {
+	drawn := image.Rectangle{Max: area.Size().Add(image.Pt(1, 1))}.Intersect(image.Rectangle{Max: tt.Size()})
+	p, err := c.renderer.Begin(tt, render.Region{drawn})
+	if err != nil {
+		return err
 	}
 	p.Clear(render.Color{})
-	f.replayFrom(p, area.Min, c.sceneOut(o))
-	if err := p.End(); err != nil {
-		return nil, errors.Join(err, tt.Destroy())
-	}
-	return tt, nil
+	f.replayFrom(p, area.Min, out)
+	return p.End()
 }
 
 func (c *Compositor) keepSnapshot(s *surface.Surface) error {
 	if e := c.layerWithSurface(s); e != nil && c.animations.Curve(anim.LayersOut) != anim.Instant {
-		tt, err := c.layerSnapshot(e)
-		if err != nil || tt == nil {
+		shot, err := c.layerSnapshot(e)
+		if err != nil || shot == nil {
 			return err
 		}
-		e.snapshot, e.frost = tt, c.layerFrost(e)
+		e.snapshot, e.frost = shot, c.layerFrost(e)
 		return nil
 	}
 	w := c.windowWithSurface(s)
 	if w == nil || !c.closeAnimated() {
 		return nil
 	}
-	tt, err := c.snapshot(w, withoutBorder)
-	if err != nil || tt == nil {
+	shot, err := c.snapshot(w, withoutBorder)
+	if err != nil || shot == nil {
 		return err
 	}
-	w.snapshot, w.frost = tt, c.windowFrost(w)
+	w.snapshot, w.frost = shot, c.windowFrost(w)
 	return nil
 }
 
@@ -218,10 +240,10 @@ func (c *Compositor) startClosing(w *window, now time.Duration) error {
 	if !c.closeAnimated() || c.stillWindow(w) {
 		return nil
 	}
-	tt, fr := w.snapshot, w.frost
-	if tt == nil {
+	s, fr := w.snapshot, w.frost
+	if s == nil {
 		var err error
-		if tt, err = c.snapshot(w, withoutBorder); err != nil || tt == nil {
+		if s, err = c.snapshot(w, withoutBorder); err != nil || s == nil {
 			return err
 		}
 		fr = c.windowFrost(w)
@@ -231,7 +253,7 @@ func (c *Compositor) startClosing(w *window, now time.Duration) error {
 	if at, ok := c.overviewRect(w, now); ok {
 		start, goal = at, at
 	}
-	cl := &closing{snapshot: tt, frost: fr, output: w.output, level: windowLevel, motion: anim.NewTween(start, anim.LerpRect), fade: anim.NewTween(1.0, anim.Lerp)}
+	cl := &closing{snapshot: s, frost: fr, output: w.output, level: windowLevel, motion: anim.NewTween(start, anim.LerpRect), fade: anim.NewTween(1.0, anim.Lerp)}
 	if curve := c.animations.Curve(anim.WindowsOut); curve != anim.Instant {
 		style := c.windowStyle(w, anim.WindowsOut)
 		end := styled(style, w.output.Logical(), goal)
@@ -253,10 +275,9 @@ func (c *Compositor) drawClosing(pass *frame, o *output.Output, at level) {
 			continue
 		}
 		if cl.genie != nil {
-			c.drawGenie(pass, o, cl.genie, cl.snapshot.Texture(), cl.snapshot.Size(), 0)
+			c.drawGenie(pass, o, cl.genie, cl.snapshot.texture(), cl.snapshot.size, 0)
 			continue
 		}
-		size := cl.snapshot.Size()
 		a := fadeStep(cl.fade.At(c.frameTime))
 		if !cl.bud.Empty() {
 			now := cl.motion.At(c.frameTime)
@@ -264,13 +285,13 @@ func (c *Compositor) drawClosing(pass *frame, o *output.Output, at level) {
 		}
 		box := deviceRect(o, cl.motion.At(c.frameTime))
 		rims := c.drawFrost(pass, o, cl, box, a)
-		pass.DrawTexture(cl.snapshot.Texture(), render.FRect{W: float64(size.X), H: float64(size.Y)}, box, render.Normal, a)
+		pass.DrawTexture(cl.snapshot.texture(), cl.snapshot.src(), box, render.Normal, a)
 		c.drawFrostRims(pass, o, cl, rims, box, a)
 	}
 }
 
 func (c *Compositor) dropClosing(cl *closing) error {
-	return c.releaseTarget(cl.snapshot)
+	return c.releaseTarget(cl.snapshot.target)
 }
 
 func (c *Compositor) finishClosing(o *output.Output, now time.Duration) error {
@@ -291,7 +312,7 @@ func (c *Compositor) dropClosingOn(o *output.Output) error {
 		if cl.output != o {
 			return false
 		}
-		errs = append(errs, cl.snapshot.Destroy())
+		errs = append(errs, cl.snapshot.destroy())
 		return true
 	})
 	return errors.Join(errs...)
@@ -300,7 +321,7 @@ func (c *Compositor) dropClosingOn(o *output.Output) error {
 func (c *Compositor) dropAllClosing() error {
 	var errs []error
 	for _, cl := range c.closing {
-		errs = append(errs, cl.snapshot.Destroy())
+		errs = append(errs, cl.snapshot.destroy())
 	}
 	c.closing = nil
 	return errors.Join(errs...)

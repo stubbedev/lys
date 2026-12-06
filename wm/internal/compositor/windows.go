@@ -51,7 +51,7 @@ type window struct {
 	looked        bool
 	border        render.Border
 	borderAngle   anim.Tween[float64]
-	snapshot      render.TextureTarget
+	snapshot      *snapshot
 	frost         *frost
 	decided       decided
 	wobble        *anim.Wobble

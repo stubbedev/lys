@@ -58,12 +58,12 @@ func (c *Compositor) rebuildGPU() error {
 	return errors.Join(errs...)
 }
 
-func dropSnapshot(t *render.TextureTarget) error {
-	if *t == nil {
+func dropSnapshot(s **snapshot) error {
+	if *s == nil {
 		return nil
 	}
-	err := (*t).Destroy()
-	*t = nil
+	err := (*s).destroy()
+	*s = nil
 	return err
 }
 
