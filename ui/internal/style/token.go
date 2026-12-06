@@ -2,7 +2,6 @@ package style
 
 import (
 	"iter"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -310,8 +309,23 @@ func blockEnd(ts []token, i int) int {
 	return len(ts)
 }
 
+// viewsOnStack is how many views splitTop and components hold before
+// their result grows to the heap: inlined at a call whose result does
+// not escape, the first ones live in the caller's frame.
+const viewsOnStack = 8
+
 // splitTop splits ts on the separator kind at nesting depth zero.
-func splitTop(ts []token, sep tokKind) [][]token { return slices.Collect(eachTop(ts, sep)) }
+func splitTop(ts []token, sep tokKind) [][]token {
+	return appendTop(make([][]token, 0, viewsOnStack), ts, sep)
+}
+
+// appendTop appends splitTop's parts to views.
+func appendTop(views [][]token, ts []token, sep tokKind) [][]token {
+	for part := range eachTop(ts, sep) {
+		views = append(views, part)
+	}
+	return views
+}
 
 // eachTop yields splitTop's parts without collecting them: the parsers
 // that run per node (a value with a var() or a named color) iterate
@@ -356,7 +370,17 @@ func splitArgs(args []token, parts [][]token) bool {
 // components splits a value into its top-level component values,
 // dropping the whitespace between them: `1px solid calc(2 * 3px)`
 // yields three components, the function kept whole.
-func components(ts []token) [][]token { return slices.Collect(eachComponent(ts)) }
+func components(ts []token) [][]token {
+	return appendComponents(make([][]token, 0, viewsOnStack), ts)
+}
+
+// appendComponents appends ts's components to views.
+func appendComponents(views [][]token, ts []token) [][]token {
+	for c := range eachComponent(ts) {
+		views = append(views, c)
+	}
+	return views
+}
 
 // eachComponent yields components' values without collecting them.
 func eachComponent(ts []token) iter.Seq[[]token] {

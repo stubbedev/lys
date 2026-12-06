@@ -307,8 +307,9 @@ func mustHighContrast(t *testing.T) *styling.Palette {
 
 // Every GUI process compiles the bundle at start: parsing the static
 // stylesheet and preparing lys-ui's theme layer are the bulk of it, and
-// each stays within the allocations the parser's slabs reach (8,222 and
-// 6,015 before them, 14,539 for the whole compile).
+// each stays within the allocations the parser's slabs and stack-held
+// token views reach (8,222 and 6,015 before the slabs, 14,539 for the
+// whole compile; 798, 793 and 1,792 before the views).
 func TestCompilingTheStartBundleStaysWithinItsAllocationBudget(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	isolateConfigDir(t)
@@ -324,9 +325,9 @@ func TestCompilingTheStartBundleStaysWithinItsAllocationBudget(t *testing.T) {
 		budget uint64
 		run    func()
 	}{
-		{"parsing the static stylesheet", 820, func() { widget.ParseStylesheet(styling.StaticCSS) }},
-		{"preparing lys-ui's theme layer", 820, func() { widget.PrepareTheme(theme) }},
-		{"compiling the bundle", 1850, func() { Compile(cfg) }},
+		{"parsing the static stylesheet", 530, func() { widget.ParseStylesheet(styling.StaticCSS) }},
+		{"preparing lys-ui's theme layer", 460, func() { widget.PrepareTheme(theme) }},
+		{"compiling the bundle", 1200, func() { Compile(cfg) }},
 	} {
 		if got := testbuild.Mallocs(c.run); got > c.budget {
 			t.Errorf("%s allocates %d times, budget %d", c.what, got, c.budget)

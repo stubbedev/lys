@@ -254,6 +254,8 @@ func colorInto(get func(v *Values) *render.Color) func([]token, *ctx, *Values) b
 }
 
 // lengthInto parses one length into an int field.
+//
+//go:noinline
 func lengthInto(get func(v *Values) *int, negative bool) func([]token, *ctx, *Values) bool {
 	return func(ts []token, cx *ctx, v *Values) bool {
 		comps := components(ts)
@@ -276,6 +278,8 @@ func sideInto(get func(v *Values) *int, negative bool) func([]token, *ctx, *Valu
 
 // cornerInto parses one corner radius (a second, elliptical radius is
 // accepted and dropped: corners are circular here).
+//
+//go:noinline
 func cornerInto(get func(v *Values) *int) func([]token, *ctx, *Values) bool {
 	return func(ts []token, cx *ctx, v *Values) bool {
 		comps := components(ts)
@@ -338,6 +342,8 @@ func expandSides(vals []int) (Sides, bool) {
 
 // sidesInto parses a 1-4 length shorthand (padding, margin,
 // border-width).
+//
+//go:noinline
 func sidesInto(get func(v *Values) *Sides, negative bool) func([]token, *ctx, *Values) bool {
 	return func(ts []token, cx *ctx, v *Values) bool {
 		var vals []int
@@ -409,6 +415,7 @@ func borderStyleOf(ts []token) (BorderStyle, bool) {
 	return 0, false
 }
 
+//go:noinline
 func borderStyleInto(side int) func([]token, *ctx, *Values) bool {
 	return func(ts []token, _ *ctx, v *Values) bool {
 		comps := components(ts)

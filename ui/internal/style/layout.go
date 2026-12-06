@@ -472,6 +472,8 @@ var (
 
 // enumInto parses one keyword out of names, the enum's values in
 // order: names[i] computes to T(i).
+//
+//go:noinline
 func enumInto[T ~uint8](get func(v *Values) *T, names ...string) func([]token, *ctx, *Values) bool {
 	return func(ts []token, _ *ctx, v *Values) bool {
 		k, ok := keywordOf[T](components(ts), names)
@@ -567,6 +569,8 @@ func sizingOf(comps [][]token, cx *ctx, f sizingForms) (Sizing, bool) {
 }
 
 // sizingInto parses one sizing value into the slot the getter returns.
+//
+//go:noinline
 func sizingInto(get func(v *Values) *Sizing, f sizingForms) func([]token, *ctx, *Values) bool {
 	return func(ts []token, cx *ctx, v *Values) bool {
 		s, ok := sizingOf(components(ts), cx, f)
@@ -607,6 +611,8 @@ func marginSideOf(c []token, cx *ctx) (n int, auto, ok bool) {
 }
 
 // marginInto parses one margin longhand, side by the Sides index.
+//
+//go:noinline
 func marginInto(side int) func([]token, *ctx, *Values) bool {
 	return func(ts []token, cx *ctx, v *Values) bool {
 		comps := components(ts)
@@ -657,6 +663,8 @@ func integerOf(comps [][]token, cx *ctx) (int, bool) {
 }
 
 // intInto parses one integer (order).
+//
+//go:noinline
 func intInto(get func(v *Values) *int) func([]token, *ctx, *Values) bool {
 	return func(ts []token, cx *ctx, v *Values) bool {
 		n, ok := integerOf(components(ts), cx)
@@ -694,6 +702,8 @@ func factorOf(ts []token, cx *ctx) (float64, bool) {
 }
 
 // factorInto parses flex-grow or flex-shrink.
+//
+//go:noinline
 func factorInto(get func(v *Values) *float64) func([]token, *ctx, *Values) bool {
 	return func(ts []token, cx *ctx, v *Values) bool {
 		comps := components(ts)
@@ -806,6 +816,8 @@ func gapOf(c []token, cx *ctx) (Length, bool) {
 }
 
 // gapInto parses row-gap or column-gap.
+//
+//go:noinline
 func gapInto(get func(v *Values) *Length) func([]token, *ctx, *Values) bool {
 	return func(ts []token, cx *ctx, v *Values) bool {
 		comps := components(ts)
@@ -1051,6 +1063,8 @@ func alignOf(comps [][]token, allowed alignKinds) (BoxAlign, bool) {
 }
 
 // alignInto parses one alignment property.
+//
+//go:noinline
 func alignInto(get func(v *Values) *BoxAlign, allowed alignKinds) func([]token, *ctx, *Values) bool {
 	return func(ts []token, _ *ctx, v *Values) bool {
 		a, ok := alignOf(components(ts), allowed)

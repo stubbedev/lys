@@ -84,6 +84,8 @@ func listAt[T any](l []T, i int, def T) T {
 
 // timeListInto parses a comma list of times into the slot get names;
 // negative values only where neg allows (delays).
+//
+//go:noinline
 func timeListInto(get func(*Values) *[]float64, neg bool) func([]token, *ctx, *Values) bool {
 	return func(ts []token, cx *ctx, v *Values) bool {
 		var out []float64
@@ -100,6 +102,8 @@ func timeListInto(get func(*Values) *[]float64, neg bool) func([]token, *ctx, *V
 }
 
 // timingListInto parses a comma list of timing functions.
+//
+//go:noinline
 func timingListInto(get func(*Values) *[]Timing) func([]token, *ctx, *Values) bool {
 	return func(ts []token, cx *ctx, v *Values) bool {
 		var out []Timing
@@ -117,6 +121,8 @@ func timingListInto(get func(*Values) *[]Timing) func([]token, *ctx, *Values) bo
 
 // keywordListInto parses a comma list of one-keyword entries through
 // names.
+//
+//go:noinline
 func keywordListInto(names map[string]uint8, get func(*Values) *[]uint8) func([]token, *ctx, *Values) bool {
 	return func(ts []token, _ *ctx, v *Values) bool {
 		var out []uint8

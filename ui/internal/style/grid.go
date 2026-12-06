@@ -657,6 +657,8 @@ func autoTracksOf(comps [][]token, cx *ctx) (*AutoTracks, bool) {
 }
 
 // autoTracksInto parses grid-auto-columns or grid-auto-rows.
+//
+//go:noinline
 func autoTracksInto(get func(l *Layout) **AutoTracks) func([]token, *ctx, *Values) bool {
 	return func(ts []token, cx *ctx, v *Values) bool {
 		a, ok := autoTracksOf(components(ts), cx)
