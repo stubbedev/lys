@@ -248,41 +248,45 @@ var sortNames = [...]string{"name", "size", "modified", "kind"}
 // SortByName orders directories first, then each by name.
 func SortByName(entries []Entry) { sortEntries(entries, SortName, true, columns{}) }
 
-// sortEntries orders directories first, then by the column as cols
-// read it: folders by their item count under Size, and by name under
-// Kind, which is one for them all.
+// sortEntries orders entries as compareEntries does.
 func sortEntries(entries []Entry, key SortColumn, asc bool, cols columns) {
-	byName := func(a, b Entry) int { return compareFold(a.Name(), b.Name()) }
-	slices.SortStableFunc(entries, func(a, b Entry) int {
-		if a.IsDir != b.IsDir {
-			if a.IsDir {
-				return -1
-			}
-			return 1
+	slices.SortFunc(entries, func(a, b Entry) int { return compareEntries(a, b, key, asc, cols) })
+}
+
+// compareEntries orders directories first, then by the column as cols
+// read it: folders by their item count under Size, and by name under
+// Kind, which is one for them all; entries the column ties keep path
+// order whichever the direction, so the order is total.
+func compareEntries(a, b Entry, key SortColumn, asc bool, cols columns) int {
+	if a.IsDir != b.IsDir {
+		if a.IsDir {
+			return -1
 		}
-		var c int
-		switch {
-		case key == SortSize && a.IsDir:
-			c = cmp.Or(cmp.Compare(cols.itemsKey(a), cols.itemsKey(b)), byName(a, b))
-		case key == SortSize:
-			c = cmp.Compare(a.Size, b.Size)
-		case key == SortModified:
-			c = a.Modified.Compare(b.Modified)
-		case key == SortKind && !a.IsDir:
-			c = cmp.Or(compareFold(cols.kind(a), cols.kind(b)), byName(a, b))
-		default:
-			c = byName(a, b)
-		}
-		if !asc {
-			c = -c
-		}
-		return c
-	})
+		return 1
+	}
+	byName := func() int { return compareFold(a.Name(), b.Name()) }
+	var c int
+	switch {
+	case key == SortSize && a.IsDir:
+		c = cmp.Or(cmp.Compare(cols.itemsKey(a), cols.itemsKey(b)), byName())
+	case key == SortSize:
+		c = cmp.Compare(a.Size, b.Size)
+	case key == SortModified:
+		c = a.Modified.Compare(b.Modified)
+	case key == SortKind && !a.IsDir:
+		c = cmp.Or(compareFold(cols.kind(a), cols.kind(b)), byName())
+	default:
+		c = byName()
+	}
+	if !asc {
+		c = -c
+	}
+	return cmp.Or(c, strings.Compare(a.Path, b.Path))
 }
 
 // searchRank scores a recursive hit, lower first: an exact name before
 // a prefix before a substring, then shallower under root, then the
-// earlier the match falls in the name.
+// earlier the match falls in the name. query is lower case.
 func searchRank(e Entry, root, query string) [3]int {
 	name := strings.ToLower(e.Name())
 	class := 2
@@ -304,14 +308,45 @@ func searchRank(e Entry, root, query string) [3]int {
 	return [3]int{class, depth, pos}
 }
 
-// SortSearch orders recursive hits by relevance, then by path so the
-// order is stable.
-func SortSearch(entries []Entry, root, query string) {
+// match is a recursive search hit and its searchRank.
+type match struct {
+	entry Entry
+	rank  [3]int
+}
+
+// compareMatches orders hits by relevance, then by path so the order is
+// total.
+func compareMatches(a, b match) int {
+	return cmp.Or(cmp.Compare(a.rank[0], b.rank[0]), cmp.Compare(a.rank[1], b.rank[1]), cmp.Compare(a.rank[2], b.rank[2]), strings.Compare(a.entry.Path, b.entry.Path))
+}
+
+// rankMatches ranks recursive hits for query under root, each once, and
+// sorts them; safe off the loop.
+func rankMatches(entries []Entry, root, query string) []match {
 	q := strings.ToLower(query)
-	slices.SortFunc(entries, func(a, b Entry) int {
-		ra, rb := searchRank(a, root, q), searchRank(b, root, q)
-		return cmp.Or(slices.Compare(ra[:], rb[:]), strings.Compare(a.Path, b.Path))
-	})
+	ranked := make([]match, len(entries))
+	for i, e := range entries {
+		ranked[i] = match{entry: e, rank: searchRank(e, root, q)}
+	}
+	slices.SortFunc(ranked, compareMatches)
+	return ranked
+}
+
+// mergeMatches merges batch, sorted, into found, sorted, in place from
+// the back.
+func mergeMatches(found, batch []match) []match {
+	i, j := len(found)-1, len(batch)-1
+	found = slices.Grow(found, len(batch))[:len(found)+len(batch)]
+	for k := len(found) - 1; j >= 0; k-- {
+		if i >= 0 && compareMatches(found[i], batch[j]) > 0 {
+			found[k] = found[i]
+			i--
+			continue
+		}
+		found[k] = batch[j]
+		j--
+	}
+	return found
 }
 
 // textFilter is the search box's predicate over a basename: a

@@ -108,6 +108,13 @@ func BenchmarkListDir(b *testing.B) {
 	}
 }
 
+// applied is an update the loop already applied.
+var applied = func() <-chan struct{} {
+	ran := make(chan struct{})
+	close(ran)
+	return ran
+}()
+
 // followCount is what followDir hands over for a watched folder.
 type followCount struct {
 	updates chan dirUpdate
@@ -126,7 +133,10 @@ func follow(t *testing.T, dir string) followCount {
 	f := followCount{updates: make(chan dirUpdate, 1024)}
 	done := make(chan struct{})
 	go func() {
-		followDir(w, testMounts, dir, FilesAndFolders, func(u dirUpdate) { f.updates <- u })
+		followDir(w, testMounts, dir, FilesAndFolders, func(u dirUpdate) <-chan struct{} {
+			f.updates <- u
+			return applied
+		})
 		close(done)
 	}()
 	t.Cleanup(func() {
@@ -251,7 +261,10 @@ func TestLostChangesRescanOnce(t *testing.T) {
 	}
 	close(src.ticks)
 	var updates []dirUpdate
-	followDir(src, testMounts, browsertest.Tree(t), FilesAndFolders, func(u dirUpdate) { updates = append(updates, u) })
+	followDir(src, testMounts, browsertest.Tree(t), FilesAndFolders, func(u dirUpdate) <-chan struct{} {
+		updates = append(updates, u)
+		return applied
+	})
 	if len(updates) != 2 || !updates[0].rescan || updates[1].rescan || len(updates[1].changes) != 1 {
 		t.Errorf("updates %+v, want one rescan then one change", updates)
 	}

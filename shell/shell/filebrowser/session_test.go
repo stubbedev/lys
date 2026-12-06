@@ -113,7 +113,7 @@ func TestSessionNavigationClearsTheSearch(t *testing.T) {
 	s := open(t, FilesAndFolders, root, nil)
 	s.recursive = true
 	s.setSearch("a")
-	s.addFound("a", []Entry{entry(filepath.Join(root, "pics", "a.png"), false, 0)})
+	s.addFound("a", rankMatches([]Entry{entry(filepath.Join(root, "pics", "a.png"), false, 0)}, s.dir, "a"))
 	s.goTo(filepath.Join(root, "pics"))
 	if s.search != "" || s.found != nil {
 		t.Errorf("search %q / %d found survived navigation", s.search, len(s.found))
@@ -134,18 +134,18 @@ func TestSessionRecursiveResultsAreForTheCurrentQueryOnly(t *testing.T) {
 	s.setSearch("a")
 	deep := entry(filepath.Join(root, "pics", "a.png"), false, 0)
 	txt := entry(filepath.Join(root, "b.txt"), false, 0)
-	if !s.addFound("a", []Entry{deep, txt}) {
+	if !s.addFound("a", rankMatches([]Entry{deep, txt}, s.dir, "a")) {
 		t.Fatal("a batch for the live query was dropped")
 	}
 	// The type filter still applies; the label is relative.
 	if len(s.entries) != 1 || s.displayName(s.entries[0]) != filepath.Join("pics", "a.png") {
 		t.Fatalf("entries = %v", names(s.entries))
 	}
-	if s.addFound("old", []Entry{deep}) {
+	if s.addFound("old", rankMatches([]Entry{deep}, s.dir, "old")) {
 		t.Error("a superseded query's batch was kept")
 	}
 	s.recursive = false
-	if s.addFound("a", []Entry{deep}) {
+	if s.addFound("a", rankMatches([]Entry{deep}, s.dir, "a")) {
 		t.Error("a batch after the toggle went off was kept")
 	}
 	// Without recursion the label is the basename.

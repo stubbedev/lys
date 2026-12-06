@@ -881,8 +881,10 @@ func (c *Browser) watch(dir string) {
 }
 
 func (c *Browser) followWatched(w watchSource, dir string, s *session) {
-	followDir(w, c.mounts, dir, s.kinds, func(u dirUpdate) {
+	followDir(w, c.mounts, dir, s.kinds, func(u dirUpdate) <-chan struct{} {
+		ran := make(chan struct{})
 		c.d.Invoke(func() {
+			defer close(ran)
 			if c.s != s || c.watcher != w || s.dir != dir {
 				return
 			}
@@ -898,6 +900,7 @@ func (c *Browser) followWatched(w watchSource, dir string, s *session) {
 				c.relistKeeping(keep)
 			}
 		})
+		return ran
 	})
 }
 
@@ -915,19 +918,56 @@ type dirUpdate struct {
 }
 
 // followDir states every burst of changes src reports in dir, off the
-// loop, and hands it to apply, until src closes.
-func followDir(src changeSource, mounts *vfs.Mounts, dir string, kinds Kinds, apply func(dirUpdate)) {
-	for range src.Changed() {
-		b := src.Take()
-		switch {
-		case b.Rescan:
-			apply(dirUpdate{rescan: true})
-		case len(b.Events) > 0:
-			names := make([]string, len(b.Events))
-			for i, e := range b.Events {
-				names[i] = e.Name
+// loop, and hands it to apply, until src closes. It takes the next
+// burst only once the channel apply returns closes, the update applied:
+// changes coming meanwhile merge in src, so a stream of them is applied
+// at the rate the loop applies them, never queued one apply each.
+func followDir(src changeSource, mounts *vfs.Mounts, dir string, kinds Kinds, apply func(dirUpdate) <-chan struct{}) {
+	ticks := src.Changed()
+	for range ticks {
+		for {
+			u, ok := stateBatch(src.Take(), mounts, dir, kinds)
+			if !ok {
+				break
 			}
-			apply(dirUpdate{changes: statChanges(mounts, dir, names, kinds)})
+			more, open := awaitApplied(apply(u), ticks)
+			if !open {
+				return
+			}
+			if !more {
+				break
+			}
+		}
+	}
+}
+
+// stateBatch is the update a batch makes, false for an empty one.
+func stateBatch(b fswatch.Batch, mounts *vfs.Mounts, dir string, kinds Kinds) (dirUpdate, bool) {
+	switch {
+	case b.Rescan:
+		return dirUpdate{rescan: true}, true
+	case len(b.Events) > 0:
+		names := make([]string, len(b.Events))
+		for i, e := range b.Events {
+			names[i] = e.Name
+		}
+		return dirUpdate{changes: statChanges(mounts, dir, names, kinds)}, true
+	}
+	return dirUpdate{}, false
+}
+
+// awaitApplied waits for applied to close, taking the ticks that come
+// meanwhile: more when one did, open false when ticks closed first.
+func awaitApplied(applied <-chan struct{}, ticks <-chan struct{}) (more, open bool) {
+	for {
+		select {
+		case <-applied:
+			return more, true
+		case _, ok := <-ticks:
+			if !ok {
+				return false, false
+			}
+			more = true
 		}
 	}
 }
@@ -1487,7 +1527,7 @@ func (c *Browser) landItems(set *itemSet, key itemKey, n int) {
 	}
 	if c.s.view.sort == SortSize && len(set.waiting) == 0 && !c.s.searching() {
 		c.selectNext = c.selectedPaths()
-		c.s.refresh()
+		c.s.resort()
 		c.relistKeeping("")
 		c.applySelectNext()
 	}
@@ -1857,8 +1897,9 @@ func (c *Browser) setSearch(query string) {
 	s, root, hidden, mounts := c.s, c.s.dir, c.s.hidden, c.mounts
 	c.offLoop.Go(func() {
 		WalkSearch(ctx, mounts, root, query, s.kinds, hidden, func(found []Entry) {
+			ranked := rankMatches(found, root, query)
 			c.d.Invoke(func() {
-				if ctx.Err() == nil && c.s == s && s.addFound(query, found) {
+				if ctx.Err() == nil && c.s == s && s.addFound(query, ranked) {
 					c.relist()
 				}
 			})

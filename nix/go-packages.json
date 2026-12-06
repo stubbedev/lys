@@ -12737,6 +12737,7 @@
       "image/jpeg",
       "image/png",
       "math",
+      "math/rand/v2",
       "net",
       "net/http",
       "net/http/httptest",

@@ -184,8 +184,11 @@ func TestFormatModifiedReadsDaysAgainstNow(t *testing.T) {
 
 func TestSearchRanksCloseAndWellMatchedFirst(t *testing.T) {
 	mk := func(rel string) Entry { return entry("/home/u/"+rel, false, 0) }
-	entries := []Entry{mk("a/b/c/d/deep-php-helper.rs"), mk("php.ini"), mk("src/php-config.txt"), mk("vendor/x/y/php")}
-	SortSearch(entries, "/home/u", "PHP")
+	ranked := rankMatches([]Entry{mk("a/b/c/d/deep-php-helper.rs"), mk("php.ini"), mk("src/php-config.txt"), mk("vendor/x/y/php")}, "/home/u", "PHP")
+	entries := make([]Entry, len(ranked))
+	for i, m := range ranked {
+		entries[i] = m.entry
+	}
 	want := []string{"php", "php.ini", "php-config.txt", "deep-php-helper.rs"}
 	if got := names(entries); !slices.Equal(got, want) {
 		t.Errorf("search order = %v, want %v", got, want)

@@ -1,6 +1,7 @@
 package filebrowser
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -46,16 +47,23 @@ type session struct {
 	search    string
 	recursive bool
 	hidden    bool
-	// found accumulates the streamed recursive matches for search.
-	found []Entry
+	// found accumulates the streamed recursive matches for search, in
+	// rank order.
+	found []match
 
 	view view
 	// cols read the Size and Kind columns the view sorts by, a file's
-	// kind once per name through kindCache: a name's kind is its type's,
-	// and a sort asks it of each name many times.
-	cols      columns
-	kindCache map[string]string
-	// entries is what the view shows, in order.
+	// kind once per name through kindCache and a folder's item count
+	// once a sort through itemsCache: a sort asks them of each entry
+	// many times, and an entry found again in ordered must compare as
+	// it did when it was placed.
+	cols       columns
+	kindCache  map[string]string
+	itemsCache map[string]itemCount
+	// ordered is all in the view's order, kept as changes come and sorted
+	// whole only when the listing or the order changes; entries is what
+	// the view shows of it (or of found), in order.
+	ordered []Entry
 	entries []Entry
 
 	back, forward []string
@@ -65,8 +73,8 @@ type session struct {
 // until the first refresh; listings are read at once until request is
 // replaced.
 func newSession(mounts *vfs.Mounts, kinds Kinds, folder string, files func(string) bool, home string, v view, cols columns) *session {
-	s := &session{mounts: mounts, kinds: kinds, files: files, view: v, kindCache: map[string]string{}}
-	s.cols = columns{kind: func(e Entry) string { return s.kindOf(e, cols.kind) }, items: cols.items}
+	s := &session{mounts: mounts, kinds: kinds, files: files, view: v, kindCache: map[string]string{}, itemsCache: map[string]itemCount{}}
+	s.cols = columns{kind: func(e Entry) string { return s.kindOf(e, cols.kind) }, items: func(e Entry) (int, bool) { return s.itemsOf(e, cols.items) }}
 	s.request = func(dir string) { s.setListing(dir, s.read(dir)) }
 	s.dir = startDir(folder, home)
 	return s
@@ -105,20 +113,36 @@ func (s *session) kindOf(e Entry, kind func(Entry) string) string {
 	return k
 }
 
+// itemCount is a folder's item count as columns.items reads it.
+type itemCount struct {
+	n     int
+	known bool
+}
+
+// itemsOf is the folder e's item count as items reads it, read once
+// until the listing sorts again.
+func (s *session) itemsOf(e Entry, items func(Entry) (int, bool)) (int, bool) {
+	c, ok := s.itemsCache[e.Path]
+	if !ok {
+		c.n, c.known = items(e)
+		s.itemsCache[e.Path] = c
+	}
+	return c.n, c.known
+}
+
 // searching reports a recursive search in progress: the rows are its
 // matches, labelled relative to dir.
 func (s *session) searching() bool { return s.recursive && s.search != "" }
 
-// refresh recomputes entries: the cached listing (or the recursive
-// matches) through the hidden rules, the type filter (files only) and
-// the search text, then sorted by the column, or by relevance while
-// searching. A folder not listed yet is requested, and shows nothing
-// until its listing arrives.
+// refresh recomputes entries: the cached listing in the view's order
+// (or the recursive matches, by relevance) through the hidden rules,
+// the type filter (files only) and the search text. A folder not listed
+// yet is requested, and shows nothing until its listing arrives.
 func (s *session) refresh() {
 	if !s.searching() && s.listed != s.dir {
 		s.listed, s.all, s.hiddenNames, s.listErr, s.loading, s.pending = s.dir, nil, nil, nil, true, nil
 		clear(s.kindCache)
-		s.entries = s.entries[:0]
+		s.ordered, s.entries = s.ordered[:0], s.entries[:0]
 		s.request(s.dir)
 		return
 	}
@@ -163,9 +187,45 @@ func (s *session) setListing(dir string, l listing) bool {
 	s.all, s.hiddenNames, s.listErr, s.loading = l.entries, l.hidden, l.err, false
 	pending := s.pending
 	s.pending = nil
+	s.sortListing()
 	s.patch(pending)
 	s.partition()
 	return true
+}
+
+// sortListing puts the listing in the view's order whole, each folder's
+// item count read again.
+func (s *session) sortListing() {
+	clear(s.itemsCache)
+	s.ordered = append(s.ordered[:0], s.all...)
+	sortEntries(s.ordered, s.view.sort, s.view.asc, s.cols)
+}
+
+// resort sorts the listing whole again and recomputes entries: the
+// order changed, or the folder counts the Size column sorts by did.
+func (s *session) resort() {
+	s.sortListing()
+	s.refresh()
+}
+
+// compare is the view's order.
+func (s *session) compare(a, b Entry) int {
+	return compareEntries(a, b, s.view.sort, s.view.asc, s.cols)
+}
+
+// place puts e where the view's order has it.
+func (s *session) place(e Entry) {
+	i, _ := slices.BinarySearchFunc(s.ordered, e, s.compare)
+	s.ordered = slices.Insert(s.ordered, i, e)
+}
+
+// unplace takes e, which place put, out of the view's order.
+func (s *session) unplace(e Entry) {
+	i, found := slices.BinarySearchFunc(s.ordered, e, s.compare)
+	if !found {
+		panic(fmt.Sprintf("filebrowser: %s is listed but not in the view's order", e.Path))
+	}
+	s.ordered = slices.Delete(s.ordered, i, i+1)
 }
 
 // dirChange is one name in a listed folder as stated after it changed:
@@ -209,7 +269,8 @@ func (s *session) applyChanges(dir string, changes []dirChange) bool {
 	return true
 }
 
-// patch applies changes to the listing, kept sorted by path.
+// patch applies changes to the listing, kept sorted by path, and to its
+// view order.
 func (s *session) patch(changes []dirChange) {
 	prefix := dirPrefix(s.listed)
 	for _, c := range changes {
@@ -218,6 +279,12 @@ func (s *session) patch(changes []dirChange) {
 		}
 		path := prefix + c.name
 		i, found := slices.BinarySearchFunc(s.all, path, func(e Entry, p string) int { return strings.Compare(e.Path, p) })
+		if found {
+			s.unplace(s.all[i])
+		}
+		if c.present {
+			s.place(c.entry)
+		}
 		switch {
 		case c.present && found:
 			s.all[i] = c.entry
@@ -229,34 +296,33 @@ func (s *session) patch(changes []dirChange) {
 	}
 }
 
-// partition filters and sorts the listing (or the matches) into
-// entries.
+// partition filters the listing in the view's order, or the matches,
+// which matched the query on the walk, in rank order, into entries.
 func (s *session) partition() {
-	source := s.all
-	if s.searching() {
-		source = s.found
-	}
-	match := newTextFilter(s.search)
 	s.entries = s.entries[:0]
-	for _, e := range source {
-		name := e.Name()
-		if !s.hidden && hiddenName(name, s.hiddenNames) {
-			continue
-		}
-		if !e.IsDir && s.files != nil && !s.files(name) {
-			continue
-		}
-		// Recursive matches already matched the query on the walk.
-		if !s.searching() && !match.matches(name) {
-			continue
-		}
-		s.entries = append(s.entries, e)
-	}
 	if s.searching() {
-		SortSearch(s.entries, s.dir, s.search)
-	} else {
-		sortEntries(s.entries, s.view.sort, s.view.asc, s.cols)
+		for _, m := range s.found {
+			if s.passes(m.entry) {
+				s.entries = append(s.entries, m.entry)
+			}
+		}
+		return
 	}
+	query := newTextFilter(s.search)
+	for _, e := range s.ordered {
+		if s.passes(e) && query.matches(e.Name()) {
+			s.entries = append(s.entries, e)
+		}
+	}
+}
+
+// passes reports e passing the hidden rules and the type filter.
+func (s *session) passes(e Entry) bool {
+	name := e.Name()
+	if !s.hidden && hiddenName(name, s.hiddenNames) {
+		return false
+	}
+	return e.IsDir || s.files == nil || s.files(name)
 }
 
 // displayName is a row's label: the basename, or the path below dir
@@ -276,13 +342,14 @@ func (s *session) setSearch(query string) {
 	s.refresh()
 }
 
-// addFound appends a batch of recursive matches for query; a batch
-// for a superseded query, or after the toggle went off, is dropped.
-func (s *session) addFound(query string, batch []Entry) bool {
+// addFound merges a batch of recursive matches for query, ranked and
+// sorted by rankMatches, into those found; a batch for a superseded
+// query, or after the toggle went off, is dropped.
+func (s *session) addFound(query string, batch []match) bool {
 	if query != s.search || !s.recursive {
 		return false
 	}
-	s.found = append(s.found, batch...)
+	s.found = mergeMatches(s.found, batch)
 	s.refresh()
 	return true
 }
@@ -355,7 +422,7 @@ func (s *session) sortBy(column SortColumn) {
 // setSort sorts by column, ascending when asc.
 func (s *session) setSort(column SortColumn, asc bool) {
 	s.view.sort, s.view.asc = column, asc
-	s.refresh()
+	s.resort()
 }
 
 // ResolvePath resolves typed text to the location it names: a
