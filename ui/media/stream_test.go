@@ -482,3 +482,43 @@ func TestAudioOpenFailureReachesTheLoop(t *testing.T) {
 		}
 	})
 }
+
+func TestAStreamWakesAtItsFrameRateNotTheDisplays(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		clock := new(anim.Clock)
+		s := newStream(clock, seekableFake{&fakeSource{frames: 100, failAt: -1}}, "test", noAudio)
+		const vblank = time.Second / 120
+		wakes, drew := 0, false
+		display := func(frames int) {
+			for range frames {
+				time.Sleep(vblank)
+				synctest.Wait()
+				now := time.Now()
+				if !clock.Active() || !drew && !clock.Due(now, anim.PaceTimer) {
+					drew = false
+					continue
+				}
+				drew = clock.Tick(now)
+				if drew {
+					wakes++
+				}
+			}
+		}
+		display(12)
+		s.Play()
+		wakes, drew = 0, true
+		first := s.frameSeq
+		display(120)
+		fps := int(time.Second / fakeStep)
+		if wakes > fps+1 {
+			t.Errorf("a %d fps stream woke %d times in a second on a 120 Hz display, want one wake a frame", fps, wakes)
+		}
+		if shown := int(s.frameSeq - first); shown < fps-1 {
+			t.Errorf("a %d fps stream showed %d frames in a second, want every frame", fps, shown)
+		}
+		s.Close()
+		if err := s.Wait(); err != nil {
+			t.Error(err)
+		}
+	})
+}

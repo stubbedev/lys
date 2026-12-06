@@ -78,6 +78,7 @@ type Stream struct {
 	subs    []subscription
 	nextSub int
 	ticker  anim.Cancel
+	due     anim.Timer
 }
 
 // NewStream plays src, named name in the desktop's volume mixer, on
@@ -93,6 +94,7 @@ func newStream(owner anim.Owner, src Source, name string, openOut openAudioFunc)
 	s := &Stream{owner: owner, name: name, src: src, info: src.Info(), openOut: openOut, curGen: -1, eofGen: -1, volume: 1, audioWork: worker.New(audioQueueDepth)}
 	s.seeker, _ = src.(Seeker)
 	s.audible, _ = src.(Audible)
+	s.due.Bind(owner, func() { s.advance(animclock.Now()) })
 	switch v := src.(type) {
 	case TextureSource:
 		s.tex = newTextureVideo(v)
@@ -697,11 +699,49 @@ func (s *Stream) active() bool {
 	return !s.closed && s.err == nil && (s.playing || s.awaitingFrame())
 }
 
+// sync paces the stream: while it plays with the next frame decoded,
+// one wake at that frame's presentation time, or the end's past the
+// last; while a frame it waits for decodes, every frame of the clock;
+// otherwise not at all.
 func (s *Stream) sync() {
-	switch on := s.active(); {
+	on := s.active()
+	if in, ok := s.nextPresentation(); on && ok {
+		s.stopTicker()
+		s.due.Restart(in)
+		return
+	}
+	s.due.Stop()
+	switch {
 	case on && s.ticker == nil:
 		s.launchTicker()
-	case !on && s.ticker != nil:
+	case !on:
+		s.stopTicker()
+	}
+}
+
+func (s *Stream) nextPresentation() (time.Duration, bool) {
+	switch {
+	case !s.playing || s.awaitingFrame():
+		return 0, false
+	case s.audio == nil && s.anchorAt.IsZero():
+		return 0, true
+	}
+	var at time.Duration
+	switch {
+	case s.tex != nil && len(s.tex.queue) > 0:
+		at = s.tex.queue[0].PTS()
+	case s.tex == nil && len(s.queue) > 0:
+		at = s.queue[0].pts
+	case s.videoDone():
+		at = s.end()
+	default:
+		return 0, false
+	}
+	return max(at-s.pos, 0), true
+}
+
+func (s *Stream) stopTicker() {
+	if s.ticker != nil {
 		s.ticker()
 		s.ticker = nil
 	}
