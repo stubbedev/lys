@@ -479,8 +479,15 @@ func TestAHeldHarnessClockRunsAFrameWhoseLatchIsOpenWithoutMoving(t *testing.T) 
 	var before uint64
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		before = b.Outputs()[0].Frames()
-		return b.Outputs()[0].ScheduleFrame()
+		if err := b.Outputs()[0].ScheduleFrame(); err != nil {
+			return err
+		}
+		if !h.loop.Composing() {
+			return fmt.Errorf("a frame asked for past its latch on a held clock at %v was not queued to compose", open)
+		}
+		return nil
 	})
+	h.stepHeldTo(func(b *headless.Backend, _ *compositor.Compositor) bool { return b.Outputs()[0].Frames() > before })
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		if got := b.Outputs()[0].Frames() - before; got != 1 {
 			return fmt.Errorf("a frame asked for past its latch on a held clock at %v ran %d times, want once", open, got)
