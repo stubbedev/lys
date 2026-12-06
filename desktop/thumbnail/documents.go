@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"image"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -68,29 +67,29 @@ func (e *runError) Unwrap() error { return e.err }
 // the error its exit status tells (dochelper.ExitError), wrapping what
 // it printed; one that writes nothing, more than helperMaxBytes or an
 // image that does not decode fails too.
-func (h docHelper) thumbnail(ctx context.Context, c *core, input string, size int) (image.Image, error) {
+func (h docHelper) thumbnail(ctx context.Context, c *core, input string, size int) (made, error) {
 	dir, err := os.MkdirTemp("", "lys-docthumb-")
 	if err != nil {
-		return nil, fmt.Errorf("%s on %s: %w", dochelper.Program, input, err)
+		return made{}, fmt.Errorf("%s on %s: %w", dochelper.Program, input, err)
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	output := filepath.Join(dir, outputName)
 	req := dochelper.Request{Input: input, Output: output, Size: size, Memory: DocumentMemory, FontDirs: h.fontDirs}
 	if err := h.run(ctx, req, c.runTimeout); err != nil {
-		return nil, fmt.Errorf("%s on %s: %w", dochelper.Program, input, err)
+		return made{}, fmt.Errorf("%s on %s: %w", dochelper.Program, input, err)
 	}
 	info, err := os.Stat(output)
 	if err != nil {
-		return nil, fmt.Errorf("%s on %s wrote nothing: %w", dochelper.Program, input, err)
+		return made{}, fmt.Errorf("%s on %s wrote nothing: %w", dochelper.Program, input, err)
 	}
 	if info.Size() > helperMaxBytes {
-		return nil, fmt.Errorf("%s on %s wrote %d bytes, more than %d", dochelper.Program, input, info.Size(), helperMaxBytes)
+		return made{}, fmt.Errorf("%s on %s wrote %d bytes, more than %d", dochelper.Program, input, info.Size(), helperMaxBytes)
 	}
-	img, err := c.decodeWithin(ctx, output)
+	pic, err := c.decodeWithin(ctx, output, size)
 	if err != nil {
-		return nil, fmt.Errorf("%s on %s: %w", dochelper.Program, input, err)
+		return made{}, fmt.Errorf("%s on %s: %w", dochelper.Program, input, err)
 	}
-	return img, nil
+	return made{img: pic.Image, held: pic.Decoded}, nil
 }
 
 // run runs lys-docthumb on req, started as dochelper.Command starts

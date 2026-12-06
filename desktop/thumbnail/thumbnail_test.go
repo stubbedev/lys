@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"golang.org/x/image/draw"
 
+	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
 )
 
@@ -48,9 +49,9 @@ func photo(t *testing.T, w, h int) string {
 func countDecodes(th *Thumbnailer) *atomic.Int32 {
 	var n atomic.Int32
 	decode := th.core.decode
-	th.core.decode = func(ctx context.Context, path string) (image.Image, error) {
+	th.core.decode = func(ctx context.Context, path string, side int) (imagedecode.Scaled, error) {
 		n.Add(1)
-		return decode(ctx, path)
+		return decode(ctx, path, side)
 	}
 	return &n
 }
@@ -172,9 +173,9 @@ func TestAnOversizedSourceIsRefused(t *testing.T) {
 	}
 }
 
-// A photo's thumbnail is the centred square of the full decode scaled
-// down, pixel for pixel as the chooser drew it before the thumbnails
-// moved off the heap.
+// A photo's thumbnail is the centred square of the photo scaled down:
+// decoded at a scale-down of its coefficients, it differs from the full
+// decode's by no more than the transform rounds.
 func TestSquareMatchesTheFullDecode(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	src := image.NewRGBA(image.Rect(0, 0, 600, 400))
@@ -211,9 +212,28 @@ func TestSquareMatchesTheFullDecode(t *testing.T) {
 	if got.Image.ID == 0 {
 		t.Error("the thumbnail has no identity to forget it by")
 	}
-	if !bytes.Equal(got.Image.Pix, want.Pix) || got.Image.Rect != want.Rect {
-		t.Error("the thumbnail differs from the full decode's centred square")
+	if got.Image.Rect != want.Rect {
+		t.Fatalf("the thumbnail is %v, want %v", got.Image.Rect, want.Rect)
 	}
+	diff := 0
+	for i := range want.Pix {
+		diff += abs(int(got.Image.Pix[i]) - int(want.Pix[i]))
+	}
+	if mean := float64(diff) / float64(len(want.Pix)); mean > squareTolerance {
+		t.Errorf("the thumbnail differs from the full decode's centred square by %.2f a channel on average, want at most %v", mean, squareTolerance)
+	}
+}
+
+// squareTolerance is how far a thumbnail decoded scaled may differ from
+// one of the full decode, a channel on average: the two filter the
+// picture's sharp edges apart.
+const squareTolerance = 2.0
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 func TestDecodesRasterImagesByExtension(t *testing.T) {

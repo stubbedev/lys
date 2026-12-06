@@ -97,15 +97,18 @@ type Thumbnailer struct {
 	core *core
 }
 
-// core is what a Thumbnailer holds. decode opens a raster image, store
-// writes a cache file whole, the document helper (found on first use)
+// core is what a Thumbnailer holds: mem the rasters it makes, decodes
+// the pixels of the pictures it decodes them from. decode opens a
+// raster image as small as keeps both its sides at least side pixels,
+// store writes a cache file whole, the document helper (found on first use)
 // runs for at most runTimeout each, and frames reads a video's keyframe
 // back from the GPU within it.
 type core struct {
 	mem        memory.Shared
+	decodes    memory.Shared
 	workers    chan struct{}
 	budget     *Budget
-	decode     func(ctx context.Context, path string) (image.Image, error)
+	decode     func(ctx context.Context, path string, side int) (imagedecode.Scaled, error)
 	store      func(path string, data []byte) error
 	runTimeout time.Duration
 	documents  func() (docHelper, error)
@@ -124,8 +127,11 @@ func New(cfg Config) *Thumbnailer {
 	}
 	c := &core{
 		workers: make(chan struct{}, Workers), budget: cfg.Budget,
-		decode: imagedecode.OpenContext, store: storeThumbnail, runTimeout: cfg.RunTimeout,
+		store: storeThumbnail, runTimeout: cfg.RunTimeout,
 		frames: newGPUWorker(gpu.Open, gpuIdle),
+	}
+	c.decode = func(ctx context.Context, path string, side int) (imagedecode.Scaled, error) {
+		return imagedecode.OpenAtLeast(ctx, &c.decodes, path, side)
 	}
 	c.documents = sync.OnceValues(func() (docHelper, error) {
 		h, err := newDocHelper(cfg.DocumentHelper)
@@ -151,10 +157,11 @@ func (th *Thumbnailer) Square(ctx context.Context, path, mimeType string, px int
 	var out Raster
 	err := th.withWorker(ctx, func() error {
 		src, err := th.source(ctx, path, mimeType, px)
-		if err == nil {
-			out, err = th.squareCrop(src.img, px)
+		if err != nil {
+			return err
 		}
-		return err
+		out, err = th.squareCrop(src.img, px)
+		return errors.Join(err, src.free())
 	})
 	return out, err
 }
@@ -168,7 +175,7 @@ func (th *Thumbnailer) Fit(ctx context.Context, path, mimeType string, w, h int)
 	var out Raster
 	var size image.Point
 	err := th.withWorker(ctx, func() error {
-		var src image.Image
+		var src source
 		var err error
 		if isRaster(path) {
 			var info os.FileInfo
@@ -176,16 +183,15 @@ func (th *Thumbnailer) Fit(ctx context.Context, path, mimeType string, w, h int)
 			if info, err = os.Stat(path); err == nil {
 				pic, err = th.core.decodePicture(ctx, path, info, max(w, h))
 			}
-			src, size = pic.img, pic.size
+			src, size = source{img: pic.img, held: pic.held}, pic.size
 		} else {
-			var cached source
-			cached, err = th.source(ctx, path, mimeType, flavorFor(max(w, h)).px)
-			src = cached.img
+			src, err = th.source(ctx, path, mimeType, flavorFor(max(w, h)).px)
 		}
-		if err == nil {
-			out, err = th.fitRaster(src, w, h)
+		if err != nil {
+			return err
 		}
-		return err
+		out, err = th.fitRaster(src.img, w, h)
+		return errors.Join(err, src.free())
 	})
 	return out, size, err
 }
@@ -201,15 +207,10 @@ func (th *Thumbnailer) Image(ctx context.Context, path, mimeType string, px int)
 			return err
 		}
 		b := src.img.Bounds()
-		size := FitSize(b, px, px)
-		if size == b.Size() {
-			out = src.img
-			return nil
-		}
-		dst := image.NewRGBA(image.Rectangle{Max: size})
+		dst := image.NewRGBA(image.Rectangle{Max: FitSize(b, px, px)})
 		draw.ApproxBiLinear.Scale(dst, dst.Bounds(), src.img, b, draw.Src, nil)
 		out = dst
-		return nil
+		return src.free()
 	})
 	return out, err
 }
@@ -226,10 +227,10 @@ func (th *Thumbnailer) File(ctx context.Context, path, mimeType string, px int) 
 			return err
 		}
 		if src.file == "" {
-			return ErrNone
+			return errors.Join(ErrNone, src.free())
 		}
 		out = src.file
-		return nil
+		return src.free()
 	})
 	return out, err
 }
@@ -246,12 +247,16 @@ func (th *Thumbnailer) withWorker(ctx context.Context, fn func() error) error {
 	return fn()
 }
 
-// source is an image a thumbnail is made from, and the cache file
-// holding it ("" for none).
+// source is an image a thumbnail is made from, the cache file holding
+// it ("" for none), and the pixels off the Go heap img lies in, which
+// free frees (none for an image on the heap).
 type source struct {
 	img  image.Image
 	file string
+	held imagedecode.Decoded
 }
+
+func (s source) free() error { return s.held.Free() }
 
 // source is the image a thumbnail of px is made from: the one the
 // cache holds, else, unless a fresh fail entry says making one failed
@@ -324,20 +329,21 @@ func (th *Thumbnailer) sourceIn(ctx context.Context, tc thumbCache, mimeType str
 		return source{}, err
 	}
 	if tc.root == "" {
-		return source{img: m.img}, nil
+		return source{img: m.img, held: m.held}, nil
 	}
 	if err := th.cache(tc, m, flavor); err != nil {
 		log.Printf("thumbnail: caching the thumbnail of %s: %v", tc.uri, err)
-		return source{img: m.img}, nil
+		return source{img: m.img, held: m.held}, nil
 	}
-	return source{img: m.img, file: tc.path(flavor.dir)}, nil
+	return source{img: m.img, file: tc.path(flavor.dir), held: m.held}, nil
 }
 
-// made is a thumbnail's image and its source's pixel size as shown,
-// zero where it is not known.
+// made is a thumbnail's image, its source's pixel size as shown, zero
+// where it is not known, and the pixels off the Go heap img lies in.
 type made struct {
 	img  image.Image
 	size image.Point
+	held imagedecode.Decoded
 }
 
 // Makes reports whether lys makes thumbnails of the file at path of
@@ -359,54 +365,59 @@ func (c *core) make(ctx context.Context, path string, info os.FileInfo, mimeType
 		if err != nil {
 			return made{}, err
 		}
-		img, err := h.thumbnail(ctx, c, path, size)
-		return made{img: img}, err
+		return h.thumbnail(ctx, c, path, size)
 	case isVideo(mimeType):
 		return c.videoFrame(ctx, path, size)
 	}
 	return made{}, ErrNoDecoder
 }
 
-// decodePicture decodes a raster image within the byte budget, as its
-// EXIF orientation shows it: a picture stored turned or mirrored is
-// first scaled to fit a box side square, then turned upright.
+// decodePicture decodes a raster image within the byte budget, no
+// smaller than a box side square holds and as small as its format
+// decodes, as its EXIF orientation shows it: a picture stored turned or
+// mirrored is first scaled to fit the box, then turned upright.
 func (c *core) decodePicture(ctx context.Context, path string, info os.FileInfo, box int) (made, error) {
 	if info.Size() > maxSourceBytes {
 		return made{}, ErrTooLarge
 	}
-	img, err := c.decodeWithin(ctx, path)
+	pic, err := c.decodeWithin(ctx, path, box)
 	if err != nil {
 		return made{}, err
 	}
-	b := img.Bounds()
 	orient := imagedecode.Orientation(path)
 	if orient == exif.TopLeft {
-		return made{img: img, size: b.Size()}, nil
+		return made{img: pic.Image, size: pic.Size, held: pic.Decoded}, nil
 	}
+	b := pic.Image.Bounds()
 	stored := image.NewRGBA(image.Rectangle{Max: FitSize(b, box, box)})
-	draw.ApproxBiLinear.Scale(stored, stored.Rect, img, b, draw.Src, nil)
+	draw.ApproxBiLinear.Scale(stored, stored.Rect, pic.Image, b, draw.Src, nil)
+	if err := pic.Free(); err != nil {
+		return made{}, fmt.Errorf("thumbnail: freeing the decode of %s: %w", path, err)
+	}
 	w, h := orient.Size(stored.Rect.Dx(), stored.Rect.Dy())
 	shown := image.NewRGBA(image.Rect(0, 0, w, h))
 	if err := orient.Draw(shown, stored); err != nil {
 		return made{}, fmt.Errorf("thumbnail: turning %s upright: %w", path, err)
 	}
-	sw, sh := orient.Size(b.Dx(), b.Dy())
+	sw, sh := orient.Size(pic.Size.X, pic.Size.Y)
 	return made{img: shown, size: image.Pt(sw, sh)}, nil
 }
 
-// decodeWithin decodes the image file at path once the bytes its pixels
-// take are free in the budget.
-func (c *core) decodeWithin(ctx context.Context, path string) (image.Image, error) {
+// decodeWithin decodes the image file at path, no smaller than side on
+// either side, once the bytes its whole decode takes are free in the
+// budget: a scaled decode of a progressive JPEG still holds every
+// coefficient while it runs.
+func (c *core) decodeWithin(ctx context.Context, path string, side int) (imagedecode.Scaled, error) {
 	need, err := imagedecode.DecodeBytes(path)
 	if err != nil {
-		return nil, err
+		return imagedecode.Scaled{}, err
 	}
 	release, err := c.budget.Acquire(ctx, need)
 	if err != nil {
-		return nil, err
+		return imagedecode.Scaled{}, err
 	}
 	defer release()
-	return c.decode(ctx, path)
+	return c.decode(ctx, path, side)
 }
 
 // cache writes m, fitted to flavor, as the file's thumbnail there.

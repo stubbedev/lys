@@ -25,3 +25,23 @@ func TestAStandInScalesAsFarAsTheViewAllows(t *testing.T) {
 		}
 	}
 }
+
+// A picture only a little larger than the size wanted decodes whole:
+// no scale-down keeps both its sides at least that large.
+func TestAtLeastShiftKeepsBothSides(t *testing.T) {
+	for _, c := range []struct {
+		size  image.Point
+		side  int
+		shift uint
+	}{
+		{image.Pt(6000, 4000), 256, 3},
+		{image.Pt(4000, 300), 256, 0},
+		{image.Pt(1024, 1024), 256, 2},
+		{image.Pt(1020, 1020), 256, 1},
+		{image.Pt(100, 100), 256, 0},
+	} {
+		if got := atLeastShift(c.size, c.side); got != c.shift {
+			t.Errorf("a %v picture for %d pixels decodes at 1/%d, want 1/%d", c.size, c.side, 1<<got, 1<<c.shift)
+		}
+	}
+}
