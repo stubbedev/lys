@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
@@ -126,7 +127,7 @@ func New(application *app.Application, svc *notifications.Service, cfg *config.C
 		outputs: outputs,
 		now:     time.Now,
 		minter:  notifyui.Minter(application),
-		launch:  notifyui.OpenLink,
+		launch:  func(uri, token string) error { return notifyui.OpenLink(opener.Shared().Wait(), uri, token) },
 		look:    look,
 		cards:   make(map[uint32]*card),
 	}

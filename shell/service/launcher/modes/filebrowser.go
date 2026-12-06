@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shlex"
 	"github.com/stubbedev/lys/lib/xdg"
 	"golang.org/x/sys/unix"
@@ -68,17 +69,19 @@ type fileEntry struct {
 // FileBrowser is filebrowser and recursivebrowser.
 type FileBrowser struct {
 	cfg     FileBrowserConfig
+	resolve func() opener.Resolver
 	current string
 	entries []fileEntry
 }
 
-// NewFileBrowser roots the browser at the configured directory.
-func NewFileBrowser(cfg FileBrowserConfig) *FileBrowser {
+// NewFileBrowser roots the browser at the configured directory, opening
+// a file with the default app resolve gives.
+func NewFileBrowser(cfg FileBrowserConfig, resolve func() opener.Resolver) *FileBrowser {
 	current := os.Getenv("HOME")
 	if cfg.Directory != "" {
 		current = xdg.ExpandHome(cfg.Directory, os.Getenv("HOME"))
 	}
-	return &FileBrowser{cfg: cfg, current: current}
+	return &FileBrowser{cfg: cfg, resolve: resolve, current: current}
 }
 
 // Name is filebrowser or recursivebrowser.
@@ -120,20 +123,20 @@ func (f *FileBrowser) state(ctx context.Context) launcher.ModeState {
 }
 
 func (f *FileBrowser) open(ctx context.Context, path string) launcher.Action {
-	if err := openFile(path, f.cfg.Command, f.cfg.Terminal); err != nil {
+	if err := openFile(f.resolve(), path, f.cfg.Command, f.cfg.Terminal); err != nil {
 		return failed(f.state(ctx), RanFailed(filepath.Base(path), err), err)
 	}
 	return launcher.ActionClose{}
 }
 
-// openFile opens path with command, or in its default app when command
-// is blank.
-func openFile(path, command, terminal string) error {
+// openFile opens path with command, or in its default app of r when
+// command is blank.
+func openFile(r opener.Resolver, path, command, terminal string) error {
 	if strings.TrimSpace(command) != "" {
 		launcher.RunShell(command + " " + shlex.MustQuote(path))
 		return nil
 	}
-	return launcher.Open(path, terminal, "")
+	return launcher.Open(r, path, terminal, "")
 }
 
 // Load lists the current directory.

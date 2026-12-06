@@ -53,10 +53,7 @@ func writeEntry(t *testing.T, dir, id, exec string) {
 func countingIndex(t *testing.T) (*Index, *atomic.Int32) {
 	t.Helper()
 	builds := &atomic.Int32{}
-	ix, err := watchIndex(systemSources, func() Resolver { builds.Add(1); return System() })
-	if err != nil {
-		t.Fatal(err)
-	}
+	ix := watchIndex(systemSources, func() Resolver { builds.Add(1); return Scan() })
 	t.Cleanup(ix.Close)
 	return ix, builds
 }
@@ -173,5 +170,54 @@ func TestIndexRebuildsOnlyForWhatABuildReads(t *testing.T) {
 	}
 	if !w.relevant(fswatch.Batch{Rescan: true}) {
 		t.Error("lost events do not rebuild the index")
+	}
+}
+
+func TestWaitWaitsForTheFirstBuildAndResolverNever(t *testing.T) {
+	apps, _, _ := indexDirs(t)
+	writeEntry(t, apps, "one", "prog")
+	release := make(chan struct{})
+	ix := watchIndex(systemSources, func() Resolver { <-release; return Scan() })
+	t.Cleanup(ix.Close)
+	if _, ok := ix.Resolver(); ok {
+		t.Fatal("Resolver answered before the first build landed")
+	}
+	waited := make(chan Resolver, 1)
+	go func() { waited <- ix.Wait() }()
+	select {
+	case <-waited:
+		t.Fatal("Wait answered before the first build landed")
+	case <-time.After(10 * time.Millisecond):
+	}
+	close(release)
+	select {
+	case r := <-waited:
+		if got := ids(r); !slices.Equal(got, []string{"one.desktop"}) {
+			t.Fatalf("Wait answered %q, want the first build's one.desktop", got)
+		}
+	case <-time.After(indexHang):
+		t.Fatal("Wait never answered after the first build landed")
+	}
+}
+
+func TestOpenerOverTheIndexScansOnce(t *testing.T) {
+	apps, _, _ := indexDirs(t)
+	writeEntry(t, apps, "one", "prog")
+	ix, builds := countingIndex(t)
+	open := Opener(ix.Wait, func() (string, error) { return "", os.ErrNotExist })
+	for range 3 {
+		if handled, err := open("gopher://example.com", ""); handled || err != nil {
+			t.Fatalf("a scheme no app declares = %v %v, want unhandled", handled, err)
+		}
+	}
+	if n := builds.Load(); n != 1 {
+		t.Fatalf("three opens built the index %d times, want the one first build", n)
+	}
+}
+
+func TestSharedIsOneIndexForTheProcess(t *testing.T) {
+	first := Shared()
+	if Shared() != first {
+		t.Fatal("two calls of Shared made two indexes")
 	}
 }

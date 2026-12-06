@@ -9843,6 +9843,7 @@
       "desktop/identity",
       "desktop/launchermatch",
       "desktop/logging",
+      "desktop/opener",
       "desktop/portal/permissions",
       "desktop/resources",
       "desktop/service/lyswm",
@@ -11305,6 +11306,7 @@
       "desktop/config",
       "desktop/desktopentry",
       "desktop/i18n",
+      "desktop/opener",
       "desktop/pango",
       "desktop/service/clipboard",
       "desktop/service/hyprland",
@@ -11380,6 +11382,7 @@
       "desktop/i18n",
       "desktop/identity",
       "desktop/launchermatch",
+      "desktop/opener",
       "desktop/pango",
       "desktop/service/clipboard",
       "desktop/settingspage",
@@ -12745,6 +12748,7 @@
       "desktop/i18n",
       "desktop/launchermatch",
       "desktop/mime",
+      "desktop/opener",
       "desktop/pango",
       "desktop/shell/launcherview",
       "desktop/shell/layers",
@@ -12879,6 +12883,7 @@
   "shell/shell/notifyui": {
     "imports": [
       "desktop/config",
+      "desktop/opener",
       "desktop/shell/notifyview",
       "lib/fileuri",
       "shell/internal/appicons",
@@ -12948,6 +12953,7 @@
       "desktop/config",
       "desktop/feed",
       "desktop/i18n",
+      "desktop/opener",
       "desktop/shell/layers",
       "desktop/shell/notifyview",
       "desktop/shell/reveal",
@@ -13016,6 +13022,7 @@
       "time"
     ],
     "testImports": [
+      "desktop/mime",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "lib/testhome",

@@ -64,13 +64,13 @@ func authSignal(e *portaldialogs.Emitter) func(string, portaldialogs.AuthAction)
 const setDefaultTimeout = 5 * time.Second
 
 // setDefault is the app chooser's "always use": SetDefaults of the
-// user's resolver as it is then, of one type for the app that asked,
-// with the portal's choices in store.
-func setDefault(store permissions.Store) func(id, contentType, requester string) error {
+// installed apps' resolver, of one type for the app that asked, with
+// the portal's choices in store.
+func setDefault(resolve func() opener.Resolver, store permissions.Store) func(id, contentType, requester string) error {
 	return func(id, contentType, requester string) error {
 		ctx, cancel := context.WithTimeout(context.Background(), setDefaultTimeout)
 		defer cancel()
-		return opener.System().SetDefaults(ctx, store, id, []string{contentType}, requester)
+		return resolve().SetDefaults(ctx, store, id, []string{contentType}, requester)
 	}
 }
 
@@ -139,18 +139,21 @@ func servePortalHosts(conn *dbus.Conn, application *app.Application, outputs fun
 	if _, err := filechooser.NewDaemon(chooser).Export(conn); err != nil {
 		log.Printf("file chooser: daemon: %v", err)
 	}
+	resolve := opener.Shared().Wait
 	dialogs := dialoghost.New(dialoghost.Deps{
-		Config:     current,
-		Now:        time.Now,
-		Open:       dialogOpener[dialoghost.Window](application),
-		Invoke:     application.Invoke,
-		KeySym:     application.KeySym,
-		Font:       font,
-		Sheet:      sheet,
-		Candidates: dialoghost.CandidateApps,
-		SetDefault: setDefault(permissions.Store{Conn: conn}),
+		Config: current,
+		Now:    time.Now,
+		Open:   dialogOpener[dialoghost.Window](application),
+		Invoke: application.Invoke,
+		KeySym: application.KeySym,
+		Font:   font,
+		Sheet:  sheet,
+		Candidates: func(choices []string, contentType string) []desktopentry.App {
+			return dialoghost.CandidateApps(resolve(), choices, contentType)
+		},
+		SetDefault: setDefault(resolve, permissions.Store{Conn: conn}),
 		PickImage:  func(chosen func(string)) { pickImage(application, chooser, chosen) },
-		Describe:   describeApp,
+		Describe:   describeApp(resolve),
 		Signal:     authSignal(portaldialogs.NewEmitter(conn)),
 	})
 	if _, err := portaldialogs.NewDaemon(dialogs).Export(conn); err != nil {
@@ -300,10 +303,8 @@ func pickOutput(application *app.Application, chooser *filechooser.Chooser, sugg
 	}()
 }
 
-// describeApp names the app a portal request comes from, from its
-// desktop entry.
-func describeApp(appID string) (name, icon string) {
-	return desktopentry.Describe(desktopentry.ApplicationDirs(), appID)
+func describeApp(resolve func() opener.Resolver) func(appID string) (name, icon string) {
+	return func(appID string) (string, string) { return desktopentry.Describe(resolve().App, appID) }
 }
 
 // currentUser names print jobs' owner: $USER, else the account.

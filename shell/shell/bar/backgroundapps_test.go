@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -100,7 +101,7 @@ func followBackgroundApps(t *testing.T, serve bool) (*fakeMonitor, *stopRecorder
 		}
 		t.Cleanup(release)
 	}
-	apps, err := backgroundapps.Follow(bus.Conn(t), describeApp)
+	apps, err := backgroundapps.Follow(bus.Conn(t), describeApp(opener.Scan))
 	if err != nil {
 		t.Fatal(err)
 	}

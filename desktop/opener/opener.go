@@ -133,7 +133,7 @@ func (r Resolver) Handler(t Target) (desktopentry.App, string, error) {
 }
 
 // Open parses target and opens it in ctx with its default app, typed
-// by r's mimetype database (System is the user's as they are now).
+// by r's mimetype database.
 func (r Resolver) Open(target string, ctx desktopentry.LaunchContext) error {
 	t, err := ParseTarget(target)
 	if err != nil {
@@ -151,7 +151,7 @@ func (r Resolver) Open(target string, ctx desktopentry.LaunchContext) error {
 
 // Opener is Open as a lys app's application opens with it
 // (app.WithOpener): uri with its default app in the resolver resolve
-// gives for each open (System, the lists as they are then), raised by
+// gives for each open (Shared().Wait, the last build), raised by
 // token, a Terminal=true app inside the terminal terminal finds. It
 // reports a target no app opens as unhandled, so the portal's app
 // chooser lets the user pick one.

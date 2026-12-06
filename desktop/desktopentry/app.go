@@ -67,17 +67,22 @@ type entryFile struct {
 	id, path string
 }
 
-// walk lists the .desktop files of the application dirs, the earlier
-// dir winning a desktop id.
+// walk lists the .desktop files of the application dirs, a dir that is
+// a symlink followed and its files named under it, the earlier dir
+// winning a desktop id.
 func walk(dirs []string) []entryFile {
 	seen := map[string]bool{}
 	var out []entryFile
 	for _, dir := range dirs {
-		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		root, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			continue
+		}
+		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || filepath.Ext(path) != ".desktop" {
 				return nil //nolint:nilerr // an unreadable subtree is skipped, as gio does
 			}
-			rel, rerr := filepath.Rel(dir, path)
+			rel, rerr := filepath.Rel(root, path)
 			if rerr != nil {
 				return nil //nolint:nilerr // cannot happen under WalkDir
 			}
@@ -86,7 +91,7 @@ func walk(dirs []string) []entryFile {
 				return nil
 			}
 			seen[id] = true
-			out = append(out, entryFile{id: id, path: path})
+			out = append(out, entryFile{id: id, path: filepath.Join(dir, rel)})
 			return nil
 		})
 	}
@@ -701,13 +706,14 @@ func linkOf(f entryFile, kf *KeyFile) (Link, bool) {
 
 // Describe names the app a desktop-portal request comes from, for the
 // dialogs asking on its behalf: the desktop entry's display name and
-// icon for appID (a desktop id without ".desktop"), the bare id when no
-// entry matches, and "An application" for a host app (no id).
-func Describe(dirs []string, appID string) (name, icon string) {
+// icon for appID (a desktop id without ".desktop") as find looks its
+// desktop id up, the bare id when no entry matches, and "An
+// application" for a host app (no id).
+func Describe(find func(id string) (App, bool), appID string) (name, icon string) {
 	if appID == "" {
 		return "An application", ""
 	}
-	app, ok := FindApp(dirs, FileID(appID))
+	app, ok := find(FileID(appID))
 	if !ok {
 		return appID, ""
 	}

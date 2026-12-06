@@ -185,7 +185,7 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 		}
 		return terminal.Detect(cfg.Launcher.Terminal)
 	}
-	opts := []app.Option{app.WithOpener(opener.Opener(opener.System, term))}
+	opts := []app.Option{app.WithOpener(opener.Opener(opener.Shared().Wait, term))}
 	if session != nil {
 		opts = append(opts, app.WithSessionBus(session))
 	}

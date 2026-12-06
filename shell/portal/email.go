@@ -21,12 +21,15 @@ import (
 // The frontend turns the app's attachment_fds into the attachments
 // list of paths it passes here; a mail client that cannot take them is
 // a failure, never a compose window silently missing the files.
-type email struct{ conn *dbus.Conn }
+type email struct {
+	conn    *dbus.Conn
+	resolve func() opener.Resolver
+}
 
-func emailIface(conn *dbus.Conn) dbusx.Interface {
+func emailIface(conn *dbus.Conn, resolve func() opener.Resolver) dbusx.Interface {
 	return dbusx.Interface{
 		Name:    "org.freedesktop.impl.portal.Email",
-		Methods: email{conn},
+		Methods: email{conn, resolve},
 	}
 }
 
@@ -38,7 +41,7 @@ func (e email) ComposeEmail(handle dbus.ObjectPath, appID, parent string, option
 	}
 	defer c.end()
 	token, _ := optString(options, "activation_token")
-	if err := composeEmail(options, token); err != nil {
+	if err := composeEmail(e.resolve(), options, token); err != nil {
 		warnf("email: %v", err)
 		return ResponseOther, Vardict{}, nil
 	}
@@ -51,13 +54,13 @@ const mailtoType = "x-scheme-handler/mailto"
 var errNoMailClient = errors.New("no application is the default for " + mailtoType)
 
 // composeEmail opens the request's compose window in the default mail
-// client, raised by token ("" for none).
-func composeEmail(options Vardict, token string) error {
+// client of r, raised by token ("" for none).
+func composeEmail(r opener.Resolver, options Vardict, token string) error {
 	m, err := parseMessage(options)
 	if err != nil {
 		return err
 	}
-	app, ok := opener.System().Default(mailtoType)
+	app, ok := r.Default(mailtoType)
 	if !ok {
 		return errNoMailClient
 	}

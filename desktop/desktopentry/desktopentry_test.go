@@ -503,13 +503,14 @@ func TestDescribe(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "applications/org.example.Viewer.desktop", "[Desktop Entry]\nType=Application\nName=Viewer\nIcon=viewer-icon\nExec=true\n")
 	dirs := []string{filepath.Join(dir, "applications")}
-	if name, icon := Describe(dirs, "org.example.Viewer"); name != "Viewer" || icon != "viewer-icon" {
+	find := func(id string) (App, bool) { return FindApp(dirs, id) }
+	if name, icon := Describe(find, "org.example.Viewer"); name != "Viewer" || icon != "viewer-icon" {
 		t.Errorf("known app = %q %q", name, icon)
 	}
-	if name, icon := Describe(dirs, "org.unknown.App"); name != "org.unknown.App" || icon != "" {
+	if name, icon := Describe(find, "org.unknown.App"); name != "org.unknown.App" || icon != "" {
 		t.Errorf("unknown app = %q %q", name, icon)
 	}
-	if name, _ := Describe(dirs, ""); name != "An application" {
+	if name, _ := Describe(find, ""); name != "An application" {
 		t.Errorf("host app = %q", name)
 	}
 }
@@ -589,5 +590,52 @@ func TestKeyFileLinesEndAsBufioScansThem(t *testing.T) {
 	}
 	if _, err := ParseKeyFile([]byte("[Desktop Entry]\r\nName\r\n")); !errors.Is(err, ErrMalformed) {
 		t.Errorf("a CRLF line without = parsed: %v", err)
+	}
+}
+
+func TestASymlinkedApplicationsDirIsListedUnderItsOwnPath(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "store/apps/viewer.desktop", "[Desktop Entry]\nType=Application\nName=Viewer\nExec=true\n")
+	write(t, root, "store/apps/sub/editor.desktop", "[Desktop Entry]\nType=Application\nName=Editor\nExec=true\n")
+	profile := filepath.Join(root, "profile", "applications")
+	if err := os.MkdirAll(filepath.Dir(profile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "store", "apps"), profile); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, a := range AllApps([]string{profile}) {
+		got = append(got, a.ID+"="+a.Path)
+	}
+	want := []string{"sub-editor.desktop=" + filepath.Join(profile, "sub", "editor.desktop"), "viewer.desktop=" + filepath.Join(profile, "viewer.desktop")}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the symlinked applications dir lists %q, want %q", got, want)
+	}
+}
+
+func TestSymlinkLoopsListNothingAndEnd(t *testing.T) {
+	root := t.TempDir()
+	a, b := filepath.Join(root, "a"), filepath.Join(root, "b")
+	if err := os.Symlink(b, a); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(a, b); err != nil {
+		t.Fatal(err)
+	}
+	apps := filepath.Join(root, "apps")
+	write(t, apps, "viewer.desktop", "[Desktop Entry]\nType=Application\nName=Viewer\nExec=true\n")
+	if err := os.Symlink(apps, filepath.Join(apps, "again")); err != nil {
+		t.Fatal(err)
+	}
+	if got := AllApps([]string{a}); len(got) != 0 {
+		t.Errorf("a symlink loop lists %d apps", len(got))
+	}
+	var ids []string
+	for _, app := range AllApps([]string{apps}) {
+		ids = append(ids, app.ID)
+	}
+	if !reflect.DeepEqual(ids, []string{"viewer.desktop"}) {
+		t.Errorf("a dir linking to itself lists %q, want its one app once", ids)
 	}
 }

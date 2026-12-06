@@ -66,7 +66,7 @@ type Deps struct {
 	// Font shapes the labels; Sheet styles the surface.
 	Font  render.Font
 	Sheet *widget.Stylesheet
-	// Describe names the app asking to share (desktopentry.Describe);
+	// Describe names the app asking to share, asked off the loop;
 	// nil for a request no portal app makes (the XDPH plugin).
 	Describe func(appID string) (name, icon string)
 }
@@ -154,8 +154,9 @@ func New(a *app.Application, d Deps, gate *regionoverlay.Gate, region *regionove
 func (p *Picker) Pick(c portaldialogs.Caller, r Request) string {
 	ch := make(chan string, 1)
 	toplevels := sharepreview.ParseList(r.WindowList)
+	requester := p.describe(c)
 	p.invoke(func() {
-		p.queue.Enqueue(c.Handle, func() { p.show(c, ch, toplevels, r) }, func() { ch <- "" })
+		p.queue.Enqueue(c.Handle, func() { p.show(c, requester, ch, toplevels, r) }, func() { ch <- "" })
 	})
 	return <-ch
 }
@@ -215,10 +216,10 @@ func (p *Picker) Dismiss(handle string) {
 
 // show re-reads the config and maps the surface for one request with
 // its enter transition.
-func (p *Picker) show(c portaldialogs.Caller, ch chan string, toplevels []sharepreview.Toplevel, r Request) {
+func (p *Picker) show(c portaldialogs.Caller, requester string, ch chan string, toplevels []sharepreview.Toplevel, r Request) {
 	p.snapshot()
 	p.reply, p.allowToken, p.multiple, p.pending = ch, r.AllowToken, r.Multiple, nil
-	p.requester, p.caller = p.describe(c), c
+	p.requester, p.caller = requester, c
 	p.previews, p.endPreviews = context.WithCancel(context.Background())
 	if r.Sources&SourceOutputs == 0 {
 		p.open(toplevels, r.Sources, outputsRead{})

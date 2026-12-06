@@ -81,7 +81,7 @@ func Run(paths []string, service bool) error {
 	}
 	defer svc.Close()
 	term := func() (string, error) { return terminal.Detect(svc.Config().Launcher.Terminal) }
-	started, err := apptheme.Start("lys-files", svc.Config(), fontPx, app.WithOpener(opener.Opener(opener.System, term)))
+	started, err := apptheme.Start("lys-files", svc.Config(), fontPx, app.WithOpener(opener.Opener(opener.Shared().Wait, term)))
 	if err != nil {
 		return fmt.Errorf("files: %w", err)
 	}
@@ -111,12 +111,7 @@ func Run(paths []string, service bool) error {
 	}()
 	network := newNetwork(home, session)
 	defer network.Close()
-	apps, err := opener.WatchSystem()
-	if err != nil {
-		return fmt.Errorf("files: index the installed apps: %w", err)
-	}
-	defer apps.Close()
-	h := &host{app: application, db: mime.System(), svc: svc, apps: apps, activate: application.RequestActivationToken, start: spawn.Detached}
+	h := &host{app: application, db: mime.System(), svc: svc, apps: opener.Shared(), activate: application.RequestActivationToken, start: spawn.Detached}
 	defer h.work.Wait()
 	shown := make(chan struct{})
 	w := &window{app: application, theme: theme, host: h, shown: shown, presented: sync.OnceFunc(func() { close(shown) })}

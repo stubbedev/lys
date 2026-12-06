@@ -29,21 +29,35 @@ type Index struct {
 	ready    bool
 	stop     chan struct{}
 	done     chan struct{}
+	first    chan struct{}
 	// built ticks after each build lands.
 	built chan struct{}
 }
 
-// WatchSystem starts the index of the system's resolver (System) over
-// the application directories, the mimeapps.list directories and
-// $PATH as they stand, and as they change, until Close.
-func WatchSystem() (*Index, error) { return watchIndex(systemSources, System) }
+var shared = sync.OnceValue(func() *Index { return watchIndex(systemSources, Scan) })
+
+// Shared is the process's one index of the system's resolver over the
+// application directories, the mimeapps.list directories and $PATH as
+// they stand and as they change, started by its first caller and kept
+// for the life of the process: every lookup of an installed app in a
+// process reads it, so the process scans once, and never on the
+// goroutine asking.
+func Shared() *Index { return shared() }
 
 // Resolver is the resolver the last build made; false before the first
-// build landed.
+// build landed. It never waits, for a UI loop.
 func (ix *Index) Resolver() (Resolver, bool) {
 	ix.mu.Lock()
 	defer ix.mu.Unlock()
 	return ix.resolver, ix.ready
+}
+
+// Wait is the resolver the last build made, waiting for the first
+// build to land; never on a UI loop.
+func (ix *Index) Wait() Resolver {
+	<-ix.first
+	r, _ := ix.Resolver()
+	return r
 }
 
 // Close stops following changes and waits for a build running to end.
@@ -52,42 +66,45 @@ func (ix *Index) Close() {
 	<-ix.done
 }
 
-func watchIndex(sources func() indexSources, build func() Resolver) (*Index, error) {
-	w, err := watchSources(sources())
-	if err != nil {
-		return nil, err
-	}
-	ix := &Index{stop: make(chan struct{}), done: make(chan struct{}), built: make(chan struct{}, 1)}
-	go ix.run(w, sources, build)
-	return ix, nil
+func watchIndex(sources func() indexSources, build func() Resolver) *Index {
+	ix := &Index{stop: make(chan struct{}), done: make(chan struct{}), first: make(chan struct{}), built: make(chan struct{}, 1)}
+	go ix.run(sources, build)
+	return ix
 }
 
-// run builds, then waits for a change to what the build read, watches
-// what a build reads now, before building again, so a change while it
-// builds is never missed: following symlinks swapped and directories
-// created since.
-func (ix *Index) run(w *sourceWatch, sources func() indexSources, build func() Resolver) {
+// run watches what a build reads, then builds, so a change while it
+// builds is never missed, then waits for a change and starts over:
+// following symlinks swapped and directories created since. An index
+// that cannot watch keeps its last build.
+func (ix *Index) run(sources func() indexSources, build func() Resolver) {
 	defer close(ix.done)
 	for {
-		r := build()
-		ix.mu.Lock()
-		ix.resolver, ix.ready = r, true
-		ix.mu.Unlock()
-		select {
-		case ix.built <- struct{}{}:
-		default:
+		w, err := watchSources(sources())
+		ix.land(build())
+		if err != nil {
+			log.Printf("opener: the installed apps stop following changes: %v", err)
+			<-ix.stop
+			return
 		}
 		changed := w.wait(ix.stop)
 		w.close()
 		if !changed {
 			return
 		}
-		var err error
-		if w, err = watchSources(sources()); err != nil {
-			log.Printf("opener: the installed apps stop following changes: %v", err)
-			<-ix.stop
-			return
-		}
+	}
+}
+
+func (ix *Index) land(r Resolver) {
+	ix.mu.Lock()
+	ix.resolver = r
+	if !ix.ready {
+		ix.ready = true
+		close(ix.first)
+	}
+	ix.mu.Unlock()
+	select {
+	case ix.built <- struct{}{}:
+	default:
 	}
 }
 

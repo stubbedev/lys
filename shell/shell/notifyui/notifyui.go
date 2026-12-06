@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/ui/app"
@@ -170,6 +171,6 @@ func OpenableLink(href string) bool {
 	return false
 }
 
-// OpenLink opens uri with the user's default app for its scheme,
+// OpenLink opens uri with the default app r resolves for its scheme,
 // handing it token to raise its window ("" hands none).
-func OpenLink(uri, token string) error { return launcher.Open(uri, "", token) }
+func OpenLink(r opener.Resolver, uri, token string) error { return launcher.Open(r, uri, "", token) }

@@ -182,7 +182,7 @@ func TestFrontendHandsEmailAttachmentsOver(t *testing.T) {
 	}
 
 	thunderbird := desktop.Handler(t, "thunderbird", mailtoType)
-	r := newRig(t, nil)
+	r := emailRig(t)
 	if code := compose(startFrontend(t, r, t.TempDir())); code != ResponseSuccess {
 		t.Errorf("ComposeEmail = %d", code)
 	}
@@ -193,7 +193,7 @@ func TestFrontendHandsEmailAttachmentsOver(t *testing.T) {
 
 	mail := desktop.Handler(t, "mail", mailtoType)
 	desktop.Write(t, "config/mimeapps.list", "[Default Applications]\n"+mailtoType+"=mail.desktop;\n")
-	r = newRig(t, nil)
+	r = emailRig(t)
 	if code := compose(startFrontend(t, r, t.TempDir())); code != ResponseOther {
 		t.Errorf("ComposeEmail with a client taking no attachments = %d, want other", code)
 	}

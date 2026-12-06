@@ -6,6 +6,7 @@ import (
 	"log"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -33,7 +34,7 @@ func startBackgroundApps(ctx *ModuleContext, conn *dbus.Conn) func() {
 	if conn == nil {
 		return func() {}
 	}
-	apps, err := backgroundapps.Follow(conn, describeApp)
+	apps, err := backgroundapps.Follow(conn, describeApp(opener.Shared().Wait))
 	if err != nil {
 		log.Printf("background-apps: %v", err)
 		return func() {}

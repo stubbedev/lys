@@ -804,17 +804,19 @@ func (h *Dialogs) hide() {
 	})
 }
 
-// CandidateApps is the chooser's list: the given
-// app ids' entries, else the apps that open the type, else every app.
-func CandidateApps(choices []string, contentType string) []desktopentry.App {
+// CandidateApps is the chooser's list from the installed apps r: the
+// given app ids' entries, else the apps that open the type, else every
+// app.
+func CandidateApps(r opener.Resolver, choices []string, contentType string) []desktopentry.App {
 	if len(choices) > 0 {
-		ids := make([]string, len(choices))
-		for i, id := range choices {
-			ids[i] = desktopentry.FileID(id)
+		apps := make([]desktopentry.App, 0, len(choices))
+		for _, id := range choices {
+			if a, ok := r.App(desktopentry.FileID(id)); ok {
+				apps = append(apps, a)
+			}
 		}
-		return desktopentry.FindApps(desktopentry.ApplicationDirs(), ids)
+		return apps
 	}
-	r := opener.System()
 	if contentType != "" {
 		if apps := r.Apps(contentType); len(apps) > 0 {
 			return apps

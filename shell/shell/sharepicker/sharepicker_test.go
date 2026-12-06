@@ -586,3 +586,32 @@ func TestTheDynamicPageAnswersTheCastTarget(t *testing.T) {
 		t.Fatalf("the Dynamic card answered %q", got)
 	}
 }
+
+func TestPickNamesTheRequesterOffTheLoop(t *testing.T) {
+	p, _ := testPicker(t, config.DefaultsSharePicker(), false, false)
+	var asked, onLoop int
+	p.d.Describe = func(appID string) (string, string) {
+		asked++
+		if widget.OnLoop() {
+			onLoop++
+		}
+		return appID, ""
+	}
+	loop := make(chan func(), 1)
+	p.invoke = func(fn func()) { loop <- fn }
+	answers := make(chan string, 1)
+	go func() {
+		answers <- p.Pick(portaldialogs.Caller{Handle: "/r/next", AppID: "org.meet"}, Request{Sources: SourceWindows})
+	}()
+	unmark := widget.MarkLoop()
+	defer unmark()
+	(<-loop)()
+	go p.Dismiss("/r/next")
+	(<-loop)()
+	if got := <-answers; got != "" {
+		t.Fatalf("a dismissed request answered %q", got)
+	}
+	if asked != 1 || onLoop != 0 {
+		t.Fatalf("Describe ran %d times, %d of them on the loop; want once, off it", asked, onLoop)
+	}
+}

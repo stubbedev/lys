@@ -205,8 +205,9 @@ func TestPickingABrowserWritesItsThreeKeysAtOnceFromOneScan(t *testing.T) {
 	if !strings.HasPrefix(got, "# mine\n[Added Associations]\nimage/png=chromium.desktop;\n") {
 		t.Fatalf("the rest of the file changed: %q", got)
 	}
+	written := opener.Scan()
 	for _, mimeType := range []string{"x-scheme-handler/http", "x-scheme-handler/https", "text/html"} {
-		if a, ok := opener.System().Default(mimeType); !ok || a.ID != "chromium.desktop" {
+		if a, ok := written.Default(mimeType); !ok || a.ID != "chromium.desktop" {
 			t.Errorf("%s resolves to %q, want chromium.desktop", mimeType, a.ID)
 		}
 	}

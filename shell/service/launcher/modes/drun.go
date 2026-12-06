@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/shlex"
 
@@ -95,13 +96,14 @@ type Drun struct {
 	history *launcher.History
 	entries []drunEntry
 	// dirs is the application search path (tests point it elsewhere).
-	dirs []string
+	dirs    []string
+	resolve func() opener.Resolver
 }
 
-// NewDrun builds the mode; a nil history disables frecency and
-// recording.
-func NewDrun(cfg DrunConfig, history *launcher.History) *Drun {
-	return &Drun{cfg: cfg, history: history, dirs: desktopentry.ApplicationDirs()}
+// NewDrun builds the mode, opening a link with the default app resolve
+// gives; a nil history disables frecency and recording.
+func NewDrun(cfg DrunConfig, history *launcher.History, resolve func() opener.Resolver) *Drun {
+	return &Drun{cfg: cfg, history: history, dirs: desktopentry.ApplicationDirs(), resolve: resolve}
 }
 
 // Name is "drun".
@@ -306,5 +308,5 @@ func (d *Drun) openLink(url string) error {
 		launcher.RunShell(d.cfg.URLLauncher + " " + shlex.MustQuote(url))
 		return nil
 	}
-	return launcher.Open(url, d.cfg.Terminal, "")
+	return launcher.Open(d.resolve(), url, d.cfg.Terminal, "")
 }

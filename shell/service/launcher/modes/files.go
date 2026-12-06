@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/opener"
 
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -39,7 +40,8 @@ type FilesConfig struct {
 	// (launcher.ShowItem).
 	ShowItem func(ctx context.Context, path string) error
 	// Open opens a file in its default app; nil opens it with the
-	// desktop's opener, running a Terminal=true app in Terminal.
+	// default app NewFiles' resolve gives, running a Terminal=true app
+	// in Terminal.
 	Open func(path string) error
 }
 
@@ -52,10 +54,10 @@ type Files struct {
 }
 
 // NewFiles builds the mode over cfg.Index.
-func NewFiles(cfg FilesConfig) *Files {
+func NewFiles(cfg FilesConfig, resolve func() opener.Resolver) *Files {
 	if cfg.Open == nil {
 		terminal := cfg.Terminal
-		cfg.Open = func(path string) error { return openFile(path, "", terminal) }
+		cfg.Open = func(path string) error { return openFile(resolve(), path, "", terminal) }
 	}
 	return &Files{cfg: cfg}
 }

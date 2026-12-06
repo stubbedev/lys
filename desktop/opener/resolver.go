@@ -68,9 +68,11 @@ func NewResolver(db *mime.Database, apps []desktopentry.App) Resolver {
 	return r
 }
 
-// System is the resolver over the system's mimetype database, its
-// installed apps and its mimeapps.list files as they are now.
-func System() Resolver {
+// Scan is the resolver over the system's mimetype database, its
+// installed apps and its mimeapps.list files as they are now, read on
+// the caller's goroutine: for a process that resolves once, or a test.
+// A process that resolves again, or on a UI loop, reads Shared.
+func Scan() Resolver {
 	return NewResolver(mime.System(), desktopentry.AllApps(desktopentry.ApplicationDirs()))
 }
 
@@ -227,6 +229,15 @@ func (r Resolver) appsAt(order []int) []desktopentry.App {
 		out[i] = r.apps[at]
 	}
 	return out
+}
+
+// App is the installed app of desktop id.
+func (r Resolver) App(id string) (desktopentry.App, bool) {
+	i, ok := r.byID[id]
+	if !ok {
+		return desktopentry.App{}, false
+	}
+	return r.apps[i], true
 }
 
 // All is every app the resolver knows.

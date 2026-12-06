@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/desktop/terminal"
 
@@ -55,7 +56,7 @@ func terminalDesktop(t *testing.T) (viewer, browser, term openertest.Tool) {
 
 func TestOpenRefusesATerminalHandlerWithoutATerminal(t *testing.T) {
 	viewer, browser, term := terminalDesktop(t)
-	err := Open("gopher://host/page", "", "")
+	err := Open(opener.Scan(), "gopher://host/page", "", "")
 	if _, ok := errors.AsType[*terminal.NotFoundError](err); !ok {
 		t.Fatalf("a terminal handler with no terminal = %v, want a terminal.NotFoundError", err)
 	}
@@ -67,7 +68,7 @@ func TestOpenRefusesATerminalHandlerWithoutATerminal(t *testing.T) {
 	if viewer.HasRun() || term.HasRun() {
 		t.Error("the handler ran without a terminal")
 	}
-	if err := Open("https://example.com/", "", "tok"); err != nil {
+	if err := Open(opener.Scan(), "https://example.com/", "", "tok"); err != nil {
 		t.Fatalf("a handler that needs no terminal, with none installed = %v", err)
 	}
 	if got := browser.Ran(t); got != "https://example.com/|tok" {
@@ -77,7 +78,7 @@ func TestOpenRefusesATerminalHandlerWithoutATerminal(t *testing.T) {
 
 func TestOpenRunsATerminalHandlerInTheConfiguredTerminal(t *testing.T) {
 	viewer, _, term := terminalDesktop(t)
-	if err := Open("gopher://host/page", "term", ""); err != nil {
+	if err := Open(opener.Scan(), "gopher://host/page", "term", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := term.Ran(t); got != "-e viewer gopher://host/page|" {

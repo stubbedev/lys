@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/launchermatch"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/lib/xdg"
 
@@ -195,7 +196,7 @@ func buildMode(name string, opts launcheripc.SessionOptions, cfg *config.Config,
 	l := cfg.Launcher
 	switch name {
 	case "drun":
-		return modes.NewDrun(drunConfig(opts, l), history)
+		return modes.NewDrun(drunConfig(opts, l), history, opener.Shared().Wait)
 	case "run":
 		return modes.NewRun(runConfig(opts, l), history)
 	case "window":
@@ -205,9 +206,9 @@ func buildMode(name string, opts launcheripc.SessionOptions, cfg *config.Config,
 	case "ssh":
 		return modes.NewSSH(sshConfig(opts, l), history)
 	case "filebrowser":
-		return modes.NewFileBrowser(fileBrowserConfig(l, false))
+		return modes.NewFileBrowser(fileBrowserConfig(l, false), opener.Shared().Wait)
 	case "recursivebrowser":
-		return modes.NewFileBrowser(fileBrowserConfig(l, true))
+		return modes.NewFileBrowser(fileBrowserConfig(l, true), opener.Shared().Wait)
 	case "files":
 		if deps.files == nil {
 			return nil
@@ -219,7 +220,7 @@ func buildMode(name string, opts launcheripc.SessionOptions, cfg *config.Config,
 		return modes.NewFiles(modes.FilesConfig{
 			Index: index, Home: os.Getenv("HOME"), Terminal: deref(opts.Terminal, l.Terminal),
 			Negate: matcherOptions(opts, l).NegationChar, ShowItem: deps.showItem,
-		})
+		}, opener.Shared().Wait)
 	case "keys":
 		return modes.NewKeys(bindings)
 	case "calc":

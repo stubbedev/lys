@@ -21,7 +21,7 @@ const (
 const webSearchSample = "lys desktop"
 
 func openWithDefaultApp(uri string) error {
-	return opener.System().Open(uri, desktopentry.LaunchContext{})
+	return opener.Shared().Wait().Open(uri, desktopentry.LaunchContext{})
 }
 
 type webEngine struct{ name, url string }

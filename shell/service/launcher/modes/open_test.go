@@ -5,13 +5,14 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/lib/fileuri"
 )
 
 func TestDrunLinksOpenWithTheBuiltInOpenerByDefault(t *testing.T) {
 	browser := openertest.New(t).Handler(t, "browser", "x-scheme-handler/https")
-	if err := NewDrun(DefaultDrunConfig(), nil).launch(drunEntry{isLink: true, url: "https://example.com/a b"}); err != nil {
+	if err := NewDrun(DefaultDrunConfig(), nil, opener.Scan).launch(drunEntry{isLink: true, url: "https://example.com/a b"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := browser.Ran(t); got != "https://example.com/a b|" {
@@ -25,7 +26,7 @@ func TestDrunLinksOpenWithTheConfiguredURLLauncher(t *testing.T) {
 	mine := desktop.Tool(t, "mylauncher")
 	cfg := DefaultDrunConfig()
 	cfg.URLLauncher = "mylauncher --flag"
-	if err := NewDrun(cfg, nil).launch(drunEntry{isLink: true, url: "https://example.com/'q'"}); err != nil {
+	if err := NewDrun(cfg, nil, opener.Scan).launch(drunEntry{isLink: true, url: "https://example.com/'q'"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := mine.Ran(t); got != "--flag https://example.com/'q'|" {
@@ -42,7 +43,7 @@ func TestFileBrowserOpensFilesWithTheBuiltInOpenerByDefault(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	wantClosed(t, NewFileBrowser(DefaultFileBrowserConfig()).open(bg, dir))
+	wantClosed(t, NewFileBrowser(DefaultFileBrowserConfig(), opener.Scan).open(bg, dir))
 	if got := files.Ran(t); got != fileuri.FromPath(dir)+"|" {
 		t.Errorf("the directory handler ran with %q, want the directory's file URI", got)
 	}

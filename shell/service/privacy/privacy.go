@@ -104,7 +104,7 @@ func ScanCameras(procRoot string, uid int, devices, appDirs []string) ([]CameraU
 		if !ok {
 			continue
 		}
-		name, _ := desktopentry.Describe(appDirs, binary)
+		name, _ := desktopentry.Describe(func(id string) (desktopentry.App, bool) { return desktopentry.FindApp(appDirs, id) }, binary)
 		out = append(out, CameraUser{PID: pid, Name: name, Device: device})
 	}
 	slices.SortFunc(out, func(a, b CameraUser) int { return cmp.Compare(a.PID, b.PID) })

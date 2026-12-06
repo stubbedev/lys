@@ -378,13 +378,13 @@ func ssoWaitEnded(ctx context.Context) error {
 
 // openBrowser hands a URL to the desktop's browser. A variable so tests
 // can play the browser.
-var openBrowser = openInBrowser
+var openBrowser = func(url string) error { return openInBrowser(opener.Shared().Wait(), url) }
 
-// openInBrowser opens the URL with the user's default browser, its
+// openInBrowser opens the URL with the user's default browser of r, its
 // scheme's handler, rather than a configured one: the sign-in has to
 // land in the browser the user is already signed into their IdP with.
-func openInBrowser(url string) error {
-	if err := opener.System().Open(url, desktopentry.LaunchContext{}); err != nil {
+func openInBrowser(r opener.Resolver, url string) error {
+	if err := r.Open(url, desktopentry.LaunchContext{}); err != nil {
 		log.Printf("vpn: cannot open a browser for the VPN sign-in: %v", err)
 		return authError("cannot open a browser to sign in with")
 	}

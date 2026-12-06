@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -59,6 +60,7 @@ type Backend struct {
 	// account is the user the Account portal offers (useraccount.Current;
 	// a fake user database in tests).
 	account func() (useraccount.Account, error)
+	resolve func() opener.Resolver
 }
 
 // New builds the backend over a session-bus connection and the config.
@@ -67,7 +69,7 @@ func New(conn *dbus.Conn, cfg *config.Service) *Backend {
 		conn: conn, cfg: cfg, sessions: newSessions(conn),
 		settings: newSettings(cfg, xdg.OS),
 		spawn:    detach, logind: &logind{}, notifier: newNotifier(conn),
-		account: useraccount.Current,
+		account: useraccount.Current, resolve: opener.Shared().Wait,
 	}
 	b.inhibitor = newInhibitor(conn, b.sessions, b.logind)
 	if dir, ok := xdg.OS.DataDir(identity.Name); ok {
@@ -95,7 +97,7 @@ func (b *Backend) interfaces() []dbusx.Interface {
 		lockdown{b.cfg}.iface(),
 		background{b.conn, b.notifier, b.windows}.iface(),
 		usbIface(b.conn),
-		emailIface(b.conn),
+		emailIface(b.conn, b.resolve),
 		secretIface(b.conn, b.cfg),
 		b.inhibitor.iface(),
 		screenshotIface(b.conn),

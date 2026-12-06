@@ -64,7 +64,7 @@ func Run(paths []string) error {
 	face := app.FontFallback(typeface)
 	db := mime.System()
 	sources := preview.Sources{MIME: db, Thumbnails: thumbnail.New(thumbnail.Config{}), Pictures: preview.NewPictures(preview.PictureBudget)}
-	h := &host{app: application, db: db, face: face}
+	h := &host{app: application, db: db, apps: opener.Shared(), face: face}
 	defer h.work.Wait()
 	v := New(Config{
 		Font: face, MIME: db, Bin: bin, Host: h,
@@ -103,6 +103,7 @@ type host struct {
 	app  *app.Application
 	win  *app.Window
 	db   *mime.Database
+	apps *opener.Index
 	face render.Font
 	work sync.WaitGroup
 }
@@ -147,7 +148,7 @@ func (h *host) OpenWith(anchor widget.Boundser, path string) {
 			log.Printf("viewer: the type of %s, taken from its name: %v", path, err)
 			mimeType = h.db.TypeByName(path)
 		}
-		apps := otherApps(opener.NewResolver(h.db, desktopentry.AllApps(desktopentry.ApplicationDirs())), mimeType)
+		apps := otherApps(h.apps.Wait(), mimeType)
 		h.Invoke(func() { h.openWithMenu(anchor, path, apps) })
 	})
 }
@@ -177,7 +178,7 @@ func (h *host) OpenURI(uri string) {
 			log.Printf("viewer: open %s without an activation token: %v", uri, err)
 		}
 		h.Spawn(func() {
-			err := opener.System().Open(uri, desktopentry.LaunchContext{ActivationToken: token})
+			err := h.apps.Wait().Open(uri, desktopentry.LaunchContext{ActivationToken: token})
 			if err == nil {
 				return
 			}

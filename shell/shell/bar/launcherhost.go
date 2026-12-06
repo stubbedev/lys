@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/lib/render"
@@ -144,7 +145,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, browser
 			controls.wallpaper = openPicker
 		}
 		d := search.Deps{
-			Env:           search.RealEnv(cfg.Launcher.Terminal, ctx.RunPower),
+			Env:           search.RealEnv(opener.Shared().Wait, cfg.Launcher.Terminal, ctx.RunPower),
 			Windows:       modes.DetectWindows(),
 			Browser:       browser,
 			Toggles:       controls.toggles,

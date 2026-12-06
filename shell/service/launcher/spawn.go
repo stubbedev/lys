@@ -66,13 +66,13 @@ func RenderInTerminal(template, configured string, values map[string]string) (st
 	return rendered, nil
 }
 
-// Open opens target, an absolute path or a URI, with the user's default
-// app for its mimetype, handing the app token to raise its window ("" hands
+// Open opens target, an absolute path or a URI, with the default app r
+// resolves for its mimetype, handing the app token to raise its window ("" hands
 // none). A Terminal=true app runs inside the terminal terminal.Detect
 // resolves from configured, which is asked only for such an app: with no terminal the
 // error wraps its *terminal.NotFoundError.
-func Open(target, configured, token string) error {
-	return opener.System().Open(target, AppContext(configured, token))
+func Open(r opener.Resolver, target, configured, token string) error {
+	return r.Open(target, AppContext(configured, token))
 }
 
 // AppContext is what the shell starts a desktop entry with: token raises

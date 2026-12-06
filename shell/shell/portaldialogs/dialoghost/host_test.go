@@ -18,6 +18,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
@@ -677,16 +679,15 @@ func TestCandidateAppsTakeAppIDs(t *testing.T) {
 	}
 	installApp(t, apps, "org.example.Viewer.desktop", "Image Viewer")
 	installApp(t, apps, "org.example.Editor.desktop", "Text Editor")
-	t.Setenv("XDG_DATA_HOME", data)
-	t.Setenv("XDG_DATA_DIRS", t.TempDir())
+	r := opener.NewResolver(mime.Load(nil), desktopentry.AllApps([]string{apps}))
 	var ids []string
-	for _, a := range CandidateApps([]string{"org.example.Editor", "org.example.Viewer"}, "") {
+	for _, a := range CandidateApps(r, []string{"org.example.Editor", "org.example.Viewer"}, "") {
 		ids = append(ids, a.AppID())
 	}
 	if !slices.Equal(ids, []string{"org.example.Editor", "org.example.Viewer"}) {
 		t.Errorf("candidates = %q, want both choices in order", ids)
 	}
-	if got := CandidateApps([]string{"org.example.Viewer.desktop"}, ""); len(got) != 0 {
+	if got := CandidateApps(r, []string{"org.example.Viewer.desktop"}, ""); len(got) != 0 {
 		t.Errorf("a desktop-file id choice listed %v", got)
 	}
 }

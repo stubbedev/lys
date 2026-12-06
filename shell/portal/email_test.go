@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -120,7 +121,7 @@ func TestEmailOpensTheDefaultMailtoHandler(t *testing.T) {
 	other := desktop.Handler(t, "othermail", mailtoType)
 	mail := desktop.Handler(t, "mail", mailtoType)
 	desktop.Write(t, "config/mimeapps.list", "[Default Applications]\n"+mailtoType+"=mail.desktop;\n")
-	r := newRig(t, nil)
+	r := emailRig(t)
 	opts := Vardict{
 		"address":          dbus.MakeVariant("a@b.com"),
 		"subject":          dbus.MakeVariant("Hi there"),
@@ -142,7 +143,7 @@ func TestEmailOpensTheDefaultMailtoHandler(t *testing.T) {
 func TestEmailIgnoresAttachmentFds(t *testing.T) {
 	desktop := openertest.New(t)
 	mail := desktop.Handler(t, "mail", mailtoType)
-	r := newRig(t, nil)
+	r := emailRig(t)
 	opts := Vardict{
 		"address":        dbus.MakeVariant("a@b.com"),
 		"attachment_fds": dbus.MakeVariant([]dbus.UnixFD{}),
@@ -158,7 +159,7 @@ func TestEmailIgnoresAttachmentFds(t *testing.T) {
 func TestEmailAttachesThroughTheClientsCommandLine(t *testing.T) {
 	desktop := openertest.New(t)
 	thunderbird := desktop.Handler(t, "thunderbird", mailtoType)
-	r := newRig(t, nil)
+	r := emailRig(t)
 	opts := Vardict{
 		"address":          dbus.MakeVariant("a@b.com"),
 		"attachments":      dbus.MakeVariant([]string{"/doc/a.txt"}),
@@ -175,7 +176,7 @@ func TestEmailAttachesThroughTheClientsCommandLine(t *testing.T) {
 func TestEmailFailsForAClientWithoutAttachments(t *testing.T) {
 	desktop := openertest.New(t)
 	mail := desktop.Handler(t, "mail", mailtoType)
-	r := newRig(t, nil)
+	r := emailRig(t)
 	opts := Vardict{
 		"address":     dbus.MakeVariant("a@b.com"),
 		"attachments": dbus.MakeVariant([]string{"/doc/a.txt"}),
@@ -190,11 +191,16 @@ func TestEmailFailsForAClientWithoutAttachments(t *testing.T) {
 
 func TestEmailFailsWithoutAHandler(t *testing.T) {
 	openertest.New(t)
-	if err := composeEmail(Vardict{"address": dbus.MakeVariant("a@b.com")}, ""); !errors.Is(err, errNoMailClient) {
+	if err := composeEmail(opener.Scan(), Vardict{"address": dbus.MakeVariant("a@b.com")}, ""); !errors.Is(err, errNoMailClient) {
 		t.Errorf("err = %v, want %v", err, errNoMailClient)
 	}
-	r := newRig(t, nil)
+	r := emailRig(t)
 	if code, _ := r.interactive(t, emailIfaceName, handle, "org.app", "", Vardict{}); code != ResponseOther {
 		t.Errorf("code = %d, want other", code)
 	}
+}
+
+func emailRig(t *testing.T) *rig {
+	t.Helper()
+	return newRig(t, func(b *Backend) { b.resolve = opener.Scan })
 }

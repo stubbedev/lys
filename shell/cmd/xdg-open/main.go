@@ -90,7 +90,7 @@ type session struct {
 
 func main() {
 	os.Exit(int(run(os.Args[1:], os.Stdout, os.Stderr, session{
-		resolve:  opener.System,
+		resolve:  opener.Scan,
 		terminal: configuredTerminal,
 		settle:   spawn.Settle,
 		portal:   func(uri string) error { return portalOpen(context.Background(), uri) },
