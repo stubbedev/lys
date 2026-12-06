@@ -170,3 +170,13 @@ func BenchmarkWrapUnlimited(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkPaintGradient(b *testing.B) {
+	const w, h = 1000, 800
+	c := New(make([]byte, Stride(w)*h), Stride(w), w, h)
+	g := Linear(45, GradientStop{Pos: 0, Color: RGB(200, 40, 40)}, GradientStop{Pos: 0.4, Color: RGB(40, 200, 40)}, GradientStop{Pos: 1, Color: RGBA(20, 20, 160, 200)})
+	b.ReportAllocs()
+	for b.Loop() {
+		c.PaintGradient(Rect{W: w, H: h}, Corners{}, g)
+	}
+}

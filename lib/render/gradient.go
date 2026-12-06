@@ -1,6 +1,7 @@
 package render
 
 import (
+	"encoding/binary"
 	"math"
 
 	"github.com/stubbedev/lys/lib/third_party/gomath"
@@ -117,21 +118,47 @@ func (c *Canvas) PaintGradient(r Rect, radii Corners, g Gradient) {
 	b32, rc32 := b.array(), rc
 	sp := c.span(b)
 	solid := solidSpan(b32, rc32, sp)
+	s := newStopSampler(g.Stops, g.Extend)
 	for y := sp.Y; y < sp.Y+sp.H; y++ {
-		solidRow := y >= solid.Y && y < solid.Y+solid.H
+		py := float32(y) + 0.5
+		x0, x1 := sp.X, sp.X
+		if y >= solid.Y && y < solid.Y+solid.H {
+			x0, x1 = solid.X, solid.X+solid.W
+		}
 		for x := sp.X; x < sp.X+sp.W; x++ {
-			px, py := float32(x)+0.5, float32(y)+0.5
-			if solidRow && x >= solid.X && x < solid.X+solid.W {
-				c.blend(x, y, sampleStops(g.Stops, g.Extend, m.At(px, py)))
+			if x == x0 && x1 > x0 {
+				c.gradientRun(&s, &m, x0, x1, y)
+				x = x1 - 1
 				continue
 			}
+			px := float32(x) + 0.5
 			cov := coverage(sdBoxF(px, py, b32, rc32))
 			if cov <= 0 {
 				continue
 			}
-			blendCovF(c, x, y, sampleStops(g.Stops, g.Extend, m.At(px, py)), cov)
+			blendCovF(c, x, y, s.sample(m.At(px, py)), cov)
 		}
 	}
+}
+
+func (c *Canvas) gradientRun(s *stopSampler, m *GradientMap, x0, x1, y int) {
+	py := float32(y) + 0.5
+	if (c.bright != 0 && c.bright != 1) || c.alphaScale != 255 {
+		for x := x0; x < x1; x++ {
+			c.blend(x, y, s.sample(m.At(float32(x)+0.5, py)))
+		}
+		return
+	}
+	row := c.data[c.at(x0, y):c.at(x1, y)]
+	for i, x := 0, x0; x < x1; i, x = i+4, x+1 {
+		col := s.sample(m.At(float32(x)+0.5, py))
+		px := row[i : i+4 : i+4]
+		if col.A() != 0xff {
+			col = col.over(Color(binary.LittleEndian.Uint32(px)))
+		}
+		binary.LittleEndian.PutUint32(px, uint32(col))
+	}
+	c.touched += x1 - x0
 }
 
 // GradientMap maps device pixel centers to gradient positions for one
@@ -312,7 +339,10 @@ func extendT[F float32 | float64](t, lo, hi F, ext Extend) F {
 	if span <= 0 {
 		return t
 	}
-	inv := Reciprocal(span)
+	return foldT(t, lo, span, Reciprocal(span), ext)
+}
+
+func foldT[F float32 | float64](t, lo, span, inv F, ext Extend) F {
 	switch ext {
 	case ExtendRepeat:
 		return lo + modFloor(t-lo, span, inv)
@@ -333,7 +363,49 @@ func modFloor[F float32 | float64](x, y, invY F) F {
 	return x - F(y*F(math.Floor(float64(F(x*invY))))) //nolint:unconvert // the conversion rounds the product, so it cannot fuse into an FMA
 }
 
-// sampleStops is the color at position t of sorted stops under ext.
-func sampleStops(stops []GradientStop, ext Extend, t float32) Color {
-	return gradientAt(stops, extendT(t, float32(stops[0].Pos), float32(stops[len(stops)-1].Pos), ext))
+type stopSampler struct {
+	stops         []GradientStop
+	ext           Extend
+	lo, span, inv float32
+	seg, invSeg   int
+	segInv        float32
+}
+
+func newStopSampler(stops []GradientStop, ext Extend) stopSampler {
+	lo, hi := float32(stops[0].Pos), float32(stops[len(stops)-1].Pos)
+	s := stopSampler{stops: stops, ext: ext, lo: lo, span: hi - lo, seg: 1}
+	if s.span > 0 {
+		s.inv = Reciprocal(s.span)
+	}
+	return s
+}
+
+func (s *stopSampler) sample(t float32) Color {
+	if s.span > 0 {
+		t = foldT(t, s.lo, s.span, s.inv, s.ext)
+	}
+	stops := s.stops
+	if t <= float32(stops[0].Pos) {
+		return stops[0].Color
+	}
+	i, n := s.seg, len(stops)
+	for i < n && t > float32(stops[i].Pos) {
+		i++
+	}
+	for i > 1 && t <= float32(stops[i-1].Pos) {
+		i--
+	}
+	s.seg = i
+	if i == n {
+		return stops[n-1].Color
+	}
+	a, b := stops[i-1], stops[i]
+	ap, bp := float32(a.Pos), float32(b.Pos)
+	if bp-ap <= 0 {
+		return b.Color
+	}
+	if s.invSeg != i {
+		s.invSeg, s.segInv = i, Reciprocal(bp-ap)
+	}
+	return lerp32(a.Color, b.Color, (t-ap)*s.segInv)
 }

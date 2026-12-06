@@ -87,9 +87,9 @@ func (src Color) overClamped(dst Color) Color {
 // lerp32 is the color f of the way from a to b, each channel
 // a + (b-a)*f in float32, rounded half up.
 func lerp32(a, b Color, f float32) Color {
-	ch := func(x, y uint8) uint32 {
-		v := float32(x) + float32((float32(y)-float32(x))*f)
-		return uint32(v + 0.5)
-	}
-	return Color(ch(a.A(), b.A())<<24 | ch(a.R(), b.R())<<16 | ch(a.G(), b.G())<<8 | ch(a.B(), b.B()))
+	return Color(lerpChannel(a.A(), b.A(), f)<<24 | lerpChannel(a.R(), b.R(), f)<<16 | lerpChannel(a.G(), b.G(), f)<<8 | lerpChannel(a.B(), b.B(), f))
+}
+
+func lerpChannel(x, y uint8, f float32) uint32 {
+	return uint32(float32(x) + float32((float32(y)-float32(x))*f) + 0.5)
 }

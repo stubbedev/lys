@@ -120,9 +120,8 @@ func (c *Canvas) PaintGradientTiles(g Gradient, t Tile, clip Rect, radii Corners
 	if !ok {
 		return
 	}
-	c.paintTiles(tg, func(u, v float32) Color {
-		return sampleStops(g.Stops, g.Extend, m.At(u, v))
-	})
+	s := newStopSampler(g.Stops, g.Extend)
+	c.paintTiles(tg, func(u, v float32) Color { return s.sample(m.At(u, v)) })
 }
 
 // TileMap is g's mapping over one tile of t at device scale num/denom:

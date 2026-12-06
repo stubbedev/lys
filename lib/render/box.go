@@ -521,27 +521,6 @@ func SideReciprocals(w [4]float32) [4]float32 {
 	return inv
 }
 
-// gradientAt samples the stop list at t, in float32 as At computes t:
-// between two stops each channel lerps and rounds half up.
-func gradientAt(stops []GradientStop, t float32) Color {
-	if t <= float32(stops[0].Pos) {
-		return stops[0].Color
-	}
-	for i := 1; i < len(stops); i++ {
-		a, b := stops[i-1], stops[i]
-		bp := float32(b.Pos)
-		if t > bp {
-			continue
-		}
-		ap := float32(a.Pos)
-		if bp-ap <= 0 {
-			return b.Color
-		}
-		return lerp32(a.Color, b.Color, (t-ap)*Reciprocal(bp-ap))
-	}
-	return stops[len(stops)-1].Color
-}
-
 // boxShadowRaster is BoxShadow's cached raster for the box r, the
 // box's device rect, the raster's core size, and the device rect the
 // shadow covers once the core is stretched to the box.

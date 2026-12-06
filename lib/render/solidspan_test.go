@@ -22,7 +22,8 @@ func refPaintGradient(c *Canvas, r Rect, radii Corners, g Gradient) {
 			if cov <= 0 {
 				continue
 			}
-			blendCovF(c, x, y, sampleStops(g.Stops, g.Extend, m.At(px, py)), cov)
+			s := newStopSampler(g.Stops, g.Extend)
+			blendCovF(c, x, y, s.sample(m.At(px, py)), cov)
 		}
 	}
 }
@@ -82,10 +83,14 @@ func TestPaintGradientMatchesThePerPixelCoverage(t *testing.T) {
 	}
 	for i, bc := range boxCases() {
 		for j, g := range grads {
-			got, want := bc.canvas(), bc.canvas()
-			got.PaintGradient(bc.r, bc.radii, g)
-			refPaintGradient(want, bc.r, bc.radii, g)
-			assertSamePixels(t, fmt.Sprintf("case %d %+v gradient %d", i, bc, j), got, want)
+			for _, alpha := range []float64{1, 0.5} {
+				got, want := bc.canvas(), bc.canvas()
+				got.PushAlpha(alpha)
+				want.PushAlpha(alpha)
+				got.PaintGradient(bc.r, bc.radii, g)
+				refPaintGradient(want, bc.r, bc.radii, g)
+				assertSamePixels(t, fmt.Sprintf("case %d %+v gradient %d alpha %v", i, bc, j, alpha), got, want)
+			}
 		}
 	}
 }
@@ -129,5 +134,50 @@ func TestSolidSpanOfABoxTooThinIsEmpty(t *testing.T) {
 	b := [4]float32{4, 4, 7, 40}
 	if got := solidSpan(b, [4]float32{2, 2, 2, 2}, Rect{W: 100, H: 100}); !got.Empty() {
 		t.Errorf("a 3 px wide box with 2 px corners has the solid span %+v, want none", got)
+	}
+}
+
+func TestAStopSamplerCarriedAcrossPixelsSamplesAsAFreshOne(t *testing.T) {
+	stops := []GradientStop{
+		{Pos: 0.1, Color: RGB(200, 0, 0)},
+		{Pos: 0.3, Color: RGBA(0, 120, 0, 120)},
+		{Pos: 0.3, Color: RGB(0, 0, 220)},
+		{Pos: 0.3, Color: RGB(10, 10, 10)},
+		{Pos: 0.7, Color: RGBA(90, 90, 0, 90)},
+		{Pos: 0.9, Color: RGB(255, 255, 255)},
+	}
+	ts := []float32{-1, 0.1, 0.2, 0.3, 0.30001, 0.6, 0.95, 0.5, 0.3, 0.29, 0.05, 0.7, 0.9, 2.4, 0.31, -0.2}
+	for i := range 400 {
+		ts = append(ts, float32((i*37)%400)/300-0.2)
+	}
+	for _, ext := range []Extend{ExtendPad, ExtendRepeat, ExtendReflect} {
+		carried := newStopSampler(stops, ext)
+		for _, v := range ts {
+			fresh := newStopSampler(stops, ext)
+			if got, want := carried.sample(v), fresh.sample(v); got != want {
+				t.Errorf("extend %d at %v: the carried sampler gives %#08x, a fresh one %#08x", ext, v, uint32(got), uint32(want))
+			}
+		}
+	}
+}
+
+func TestPaintGradientVisitsEachPixelOnceAndAllocatesNothing(t *testing.T) {
+	const w, h = 120, 90
+	c := New(make([]byte, Stride(w)*h), Stride(w), w, h)
+	g := Linear(45, GradientStop{Pos: 0, Color: RGB(200, 40, 40)}, GradientStop{Pos: 0.4, Color: RGB(40, 200, 40)}, GradientStop{Pos: 1, Color: RGBA(20, 20, 160, 200)})
+	box := Rect{X: 10, Y: 5, W: 100, H: 80}
+	if n := testing.AllocsPerRun(3, func() { c.PaintGradient(box, Corners{}, g) }); n != 0 {
+		t.Errorf("a gradient allocated %v times", n)
+	}
+	c.touched = 0
+	c.PaintGradient(box, Corners{}, g)
+	if c.Touched() != box.W*box.H {
+		t.Errorf("a %dx%d gradient wrote %d pixels", box.W, box.H, c.Touched())
+	}
+	c.touched = 0
+	c.PushAlpha(0)
+	c.PaintGradient(box, Corners{}, g)
+	if c.Touched() != 0 {
+		t.Errorf("a gradient at no opacity wrote %d pixels", c.Touched())
 	}
 }
