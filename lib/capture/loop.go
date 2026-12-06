@@ -2,6 +2,18 @@ package capture
 
 import "sync/atomic"
 
+// errInterrupted is a wait for the compositor that its loop's stop or
+// its session's Close ended first. It is an ErrClosed.
+var errInterrupted error = interrupted{}
+
+type interrupted struct{}
+
+func (interrupted) Error() string {
+	return ErrClosed.Error() + ": the wait for the compositor was ended"
+}
+
+func (interrupted) Unwrap() error { return ErrClosed }
+
 // captureLoop is the life of a goroutine capturing on a Client of its
 // own: stopping asks it to end, done closes once it has, and err is why
 // it ended on its own.

@@ -3,6 +3,7 @@ package capture
 import (
 	"errors"
 	"fmt"
+	"image"
 	"slices"
 	"sync"
 )
@@ -16,12 +17,14 @@ const streamRing = 3
 // fail before a Stream gives up.
 const maxStreamFailures = 8
 
-// StreamInfo is the geometry a Stream negotiated, fixed for its
-// lifetime: what a consumer (a PipeWire producer, say) advertises.
+// StreamInfo is the geometry of a Stream's frames: what a consumer (a
+// PipeWire producer, say) advertises. Width, Height, Stride and Format
+// follow the source when it resizes.
 type StreamInfo struct {
 	Width, Height, Stride int
 	Format                Format
-	// RefreshMHz is the output's current refresh rate, 0 if unknown.
+	// RefreshMHz is the output's refresh rate when the stream opened, 0
+	// for a window or the cast target, or if unknown.
 	RefreshMHz int32
 	// Transform is the output's transform when the stream opened.
 	Transform Transform
@@ -35,137 +38,224 @@ type StreamFrame struct {
 	// nothing new was captured (the screen is static).
 	Seq uint64
 	FrameInfo
+	// Width, Height and Stride are the frame's layout.
+	Width, Height, Stride int
 
-	stream *Stream
-	buf    *shmBuffer
+	stream  *Stream
+	buf     *shmBuffer
+	yInvert bool
 }
 
-// ReadInto copies the frame's pixels (Info().Stride-byte rows) into
-// dst, returning the bytes copied; 0 once the stream is closed.
+// ReadInto copies the frame's pixels upright, in Stride-byte rows, into
+// dst, returning the bytes copied; 0 once the stream is closed or its
+// ring was reallocated for a new size.
 func (f *StreamFrame) ReadInto(dst []byte) int {
 	f.stream.memMu.RLock()
 	defer f.stream.memMu.RUnlock()
 	if f.stream.unmapped {
 		return 0
 	}
-	return f.buf.readInto(dst)
+	return f.buf.readInto(dst, f.yInvert)
 }
 
 // Frame copies the pixels out into a standalone Frame.
 func (f *StreamFrame) Frame() (*Frame, error) {
 	f.stream.memMu.RLock()
 	defer f.stream.memMu.RUnlock()
-	if f.stream.unmapped {
+	if f.stream.unmapped || f.buf.data == nil {
 		return nil, ErrClosed
 	}
-	out := f.buf.frame(nil)
+	out := f.buf.frame()
+	out.YInvert = f.yInvert
 	out.Transform = f.Transform
 	out.Damage = slices.Clone(f.Damage)
 	return out, nil
 }
 
-// Stream captures one output continuously through
-// ext-image-copy-capture on its own connection and goroutine. Unlike
-// repeated screencopy, the session negotiates its constraints once,
-// and a frame's capture completes only when the output's content
-// changed: a static screen costs no copies at all. Consumers poll
-// Latest and copy the newest frame out. Err says why the loop ended on its
-// own: ErrSessionStopped, ErrReconfigured, ErrFailed after repeated
+// Stream captures one source continuously on its own connection and
+// goroutine, from the first Latest on, before which it holds nothing open
+// on the source: an output, a window or the cast
+// target through an ext-image-copy-capture session, or an output or a
+// region of one through wlr-screencopy where that is the protocol that
+// can. Either way a frame's capture completes only when the source
+// changed, so a static screen costs no copies at all. A source that
+// resizes gets a ring of its new size, which Info then reports.
+// Consumers poll Latest and copy the newest frame out. Err says why the
+// loop ended on its own: ErrSessionStopped, ErrFailed after repeated
 // refusals, or a dispatch failure.
 type Stream struct {
 	captureLoop
-	info StreamInfo
-	ring []*shmBuffer
+	frames streamFrames
+	start  sync.Once
 	// slots are each ring buffer's frame events and number, reused frame
 	// after frame.
 	slots []streamSlot
 
-	// pubMu guards latest and the published slot's events against the
-	// capture goroutine, which captures into another slot meanwhile.
+	// pubMu guards info, ring, latest and the published slot's events
+	// against the capture goroutine, which captures into another slot
+	// meanwhile.
 	pubMu  sync.Mutex
+	info   StreamInfo
+	ring   []*shmBuffer
 	latest int
 
-	// memMu guards the ring mappings against Close unmapping them
-	// under a consumer's copy.
+	// memMu guards the ring mappings against Close or a resize unmapping
+	// them under a consumer's copy.
 	memMu    sync.RWMutex
 	unmapped bool
 }
 
 type streamSlot struct {
-	events frameState
-	seq    uint64
+	events  frameState
+	seq     uint64
+	yInvert bool
+}
+
+// streamFrames is how a Stream captures its source's frames.
+type streamFrames interface {
+	// next captures the next frame into buf, recording it in fs, and
+	// reports whether its rows are bottom-up. errInterrupted is a wait
+	// the stream's stop ended, ErrReconfigured a source whose layout
+	// changed, ErrSessionStopped a source that went away, and an
+	// ErrFailed a refused copy.
+	next(wait frameWait, buf *shmBuffer, fs *frameState) (yInvert bool, err error)
+	// layout is the shm buffer the source's frames take now.
+	layout() (shmParams, error)
+	destroy() error
 }
 
 // OpenOutputStream starts continuous capture of the output with the
-// given connector name, painting the cursor when cursor is set. It
-// returns once the session negotiated its constraints and the buffer
-// ring exists, so Info is final; the capture goroutine is running.
-// ErrUnsupported means the compositor lacks the ext capture protocols:
-// fall back to per-frame screencopy.
+// given connector name, painting the cursor when cursor is set: through
+// ext-image-copy where the compositor offers it, else wlr-screencopy.
 func OpenOutputStream(outputName string, cursor bool) (*Stream, error) {
+	return openStream(func(c *Client) (streamFrames, StreamInfo, error) {
+		o, err := outputNamed(c, outputName)
+		if err != nil {
+			return nil, StreamInfo{}, err
+		}
+		info := StreamInfo{RefreshMHz: o.RefreshMHz, Transform: o.Transform}
+		if !c.HasOutputCapture() {
+			f, err := c.screencopyFrames(o, nil, cursor)
+			return f, info, err
+		}
+		f, err := c.sessionFrames(o, cursor)
+		return f, info, err
+	})
+}
+
+// OpenRegionStream starts continuous capture of a region of the output,
+// in its logical coordinates, through wlr-screencopy.
+func OpenRegionStream(outputName string, region image.Rectangle, cursor bool) (*Stream, error) {
+	if region.Empty() {
+		return nil, fmt.Errorf("capture: empty region %v", region)
+	}
+	return openStream(func(c *Client) (streamFrames, StreamInfo, error) {
+		o, err := outputNamed(c, outputName)
+		if err != nil {
+			return nil, StreamInfo{}, err
+		}
+		f, err := c.screencopyFrames(o, &region, cursor)
+		return f, StreamInfo{RefreshMHz: o.RefreshMHz, Transform: o.Transform}, err
+	})
+}
+
+// OpenToplevelStream starts continuous capture of the window with the
+// given ext-foreign-toplevel identifier.
+func OpenToplevelStream(identifier string, cursor bool) (*Stream, error) {
+	return openStream(func(c *Client) (streamFrames, StreamInfo, error) {
+		t, err := toplevelIdentified(c, identifier)
+		if err != nil {
+			return nil, StreamInfo{}, err
+		}
+		f, err := c.sessionFrames(t, cursor)
+		return f, StreamInfo{}, err
+	})
+}
+
+// OpenDynamicStream starts continuous capture of the compositor's cast
+// target, following it to whatever it points at.
+func OpenDynamicStream(cursor bool) (*Stream, error) {
+	return openStream(func(c *Client) (streamFrames, StreamInfo, error) {
+		f, err := c.sessionFrames(Dynamic{}, cursor)
+		return f, StreamInfo{}, err
+	})
+}
+
+// openStream connects, opens the source's frames with open, and
+// allocates the ring for their layout. It returns once Info is known;
+// nothing is captured until the first Latest.
+func openStream(open func(*Client) (streamFrames, StreamInfo, error)) (*Stream, error) {
 	client, err := Connect()
 	if err != nil {
 		return nil, err
 	}
-	s, err := openStream(client, outputName, cursor)
+	frames, info, err := open(client)
 	if err != nil {
-		_ = client.Close()
-		return nil, err
+		return nil, errors.Join(err, client.Close())
+	}
+	s := &Stream{captureLoop: newCaptureLoop(client), frames: frames, info: info, latest: -1, slots: make([]streamSlot, streamRing)}
+	if err := s.allocRing(); err != nil {
+		s.unmap()
+		return nil, errors.Join(err, frames.destroy(), client.Close())
 	}
 	return s, nil
 }
 
-func openStream(client *Client, outputName string, cursor bool) (*Stream, error) {
-	out, ok := client.OutputByName(outputName)
-	if !ok {
-		return nil, fmt.Errorf("capture: output %q not found", outputName)
-	}
-	client.mu.Lock()
-	defer client.mu.Unlock()
-	cs, err := client.openSession(out, cursor, Screencast)
+// allocRing replaces the ring with one of the frames' current layout.
+// Frames published from the old ring read nothing afterwards.
+func (s *Stream) allocRing() error {
+	p, err := s.frames.layout()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	k := cs.state.current
-	format, stride, err := k.layout()
-	if err != nil {
-		return nil, errors.Join(err, cs.destroy())
-	}
-	s := &Stream{
-		captureLoop: newCaptureLoop(client),
-		latest:      -1,
-		info: StreamInfo{
-			Width: k.width, Height: k.height, Stride: stride,
-			Format: format, RefreshMHz: out.RefreshMHz, Transform: out.Transform,
-		},
-	}
+	ring := make([]*shmBuffer, 0, streamRing)
 	for range streamRing {
-		buf, err := newShmBuffer(client.shm, s.info.Width, s.info.Height, s.info.Stride, s.info.Format)
+		buf, err := newShmBuffer(s.client.shm, p.width, p.height, p.stride, p.format)
 		if err != nil {
-			s.unmap()
-			return nil, errors.Join(err, cs.destroy())
+			for _, b := range ring {
+				b.release()
+			}
+			return err
 		}
-		s.ring = append(s.ring, buf)
+		ring = append(ring, buf)
 	}
-	s.slots = make([]streamSlot, streamRing)
-	go s.run(cs)
-	return s, nil
+	s.memMu.Lock()
+	defer s.memMu.Unlock()
+	s.pubMu.Lock()
+	old := s.ring
+	s.ring, s.latest = ring, -1
+	s.info.Width, s.info.Height, s.info.Stride, s.info.Format = p.width, p.height, p.stride, p.format
+	s.pubMu.Unlock()
+	for _, b := range old {
+		b.release()
+	}
+	return nil
 }
 
-// Info is the negotiated geometry.
-func (s *Stream) Info() StreamInfo { return s.info }
+// Info is the frames' geometry now.
+func (s *Stream) Info() StreamInfo {
+	s.pubMu.Lock()
+	defer s.pubMu.Unlock()
+	return s.info
+}
 
 // Latest copies the most recent published frame into dst, reusing its
-// Damage's storage, and reports false before the first.
+// Damage's storage, and reports false before the first. The first call
+// starts the capture.
 func (s *Stream) Latest(dst *StreamFrame) bool {
+	s.start.Do(func() { go s.run() })
 	s.pubMu.Lock()
 	defer s.pubMu.Unlock()
 	if s.latest < 0 {
 		return false
 	}
-	sl := &s.slots[s.latest]
+	sl, buf := &s.slots[s.latest], s.ring[s.latest]
 	damage := append(dst.Damage[:0], sl.events.info.Damage...)
-	*dst = StreamFrame{Seq: sl.seq, FrameInfo: sl.events.info, stream: s, buf: s.ring[s.latest]}
+	*dst = StreamFrame{
+		Seq: sl.seq, FrameInfo: sl.events.info,
+		Width: buf.width, Height: buf.height, Stride: buf.stride,
+		stream: s, buf: buf, yInvert: sl.yInvert,
+	}
 	dst.Damage = damage
 	return true
 }
@@ -174,6 +264,7 @@ func (s *Stream) Latest(dst *StreamFrame) bool {
 // connection and the ring. Frames already handed out read nothing
 // afterwards.
 func (s *Stream) Close() error {
+	s.start.Do(func() { go s.run() })
 	if !s.stop() {
 		return nil
 	}
@@ -191,36 +282,30 @@ func (s *Stream) unmap() {
 }
 
 // run is the capture loop: round-robin a ring slot, capture one frame
-// into it, publish it when ready, until the session stops or Close.
-func (s *Stream) run(cs *copySession) {
+// into it, publish it when ready, until the source goes away or Close.
+func (s *Stream) run() {
 	defer close(s.done)
-	defer func() { _ = cs.destroy() }()
+	defer func() { _ = s.frames.destroy() }()
 	var seq uint64
 	slot, failures := 0, 0
 	wait := s.wait()
 	for !s.stopping.Load() {
-		buf, fs := s.ring[slot], &s.slots[slot].events
-		err := cs.captureFrame(wait, buf.wl, buf.wlWidth, buf.wlHeight, fs)
-		if err != nil {
-			s.fail(err)
-			return
-		}
-		if !fs.finished() && !cs.state.stopped {
-			// Interrupted by Close; the loop re-checks the stop flag.
-			continue
-		}
-		err = cs.verdict(fs)
+		sl := &s.slots[slot]
+		yInvert, err := s.frames.next(wait, s.ring[slot], &sl.events)
 		switch {
 		case err == nil:
+		case errors.Is(err, errInterrupted):
+			continue
+		case errors.Is(err, ErrReconfigured):
+			if err := s.allocRing(); err != nil {
+				s.fail(fmt.Errorf("capture: reallocate the stream's buffers for the source's new size: %w", err))
+				return
+			}
+			continue
 		case errors.Is(err, ErrSessionStopped):
 			s.fail(err)
 			return
-		case cs.state.current.width != s.info.Width || cs.state.current.height != s.info.Height:
-			// The output changed mode: the ring no longer fits the
-			// session's constraints, so every further copy would fail.
-			s.fail(ErrReconfigured)
-			return
-		default:
+		case errors.Is(err, ErrFailed):
 			// A transient refusal is retried; a compositor that keeps
 			// refusing would otherwise spin this loop hot.
 			failures++
@@ -229,19 +314,175 @@ func (s *Stream) run(cs *copySession) {
 				return
 			}
 			continue
+		default:
+			s.fail(err)
+			return
 		}
 		failures = 0
-		s.publish(slot, seq)
+		s.publish(slot, seq, yInvert)
 		seq++
-		slot = (slot + 1) % len(s.ring)
+		slot = (slot + 1) % streamRing
 	}
 }
 
 // publish makes the frame just captured into slot the latest, numbered
 // seq.
-func (s *Stream) publish(slot int, seq uint64) {
+func (s *Stream) publish(slot int, seq uint64, yInvert bool) {
 	s.pubMu.Lock()
-	s.slots[slot].seq = seq
+	s.slots[slot].seq, s.slots[slot].yInvert = seq, yInvert
 	s.latest = slot
 	s.pubMu.Unlock()
 }
+
+// sessionStream is streamFrames over an ext-image-copy session on src.
+// The session that negotiates the stream's first layout is closed again,
+// and the one that captures opens with the first frame: a session held
+// open while nothing reads it would claim the source (a window takes one
+// session at a time on wlroots compositors) and cost the compositor its
+// damage tracking for nothing.
+type sessionStream struct {
+	c      *Client
+	src    Source
+	cursor bool
+	// first is the layout the negotiating session took; cs is the
+	// capturing session, nil until the first frame.
+	first shmParams
+	cs    *copySession
+}
+
+func (c *Client) sessionFrames(src Source, cursor bool) (*sessionStream, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cs, err := c.openSession(src, cursor, Screencast)
+	if err != nil {
+		return nil, err
+	}
+	first, err := sessionLayout(cs)
+	if err := errors.Join(err, cs.destroy()); err != nil {
+		return nil, err
+	}
+	return &sessionStream{c: c, src: src, cursor: cursor, first: first}, nil
+}
+
+func sessionLayout(cs *copySession) (shmParams, error) {
+	k := cs.state.current
+	format, stride, err := k.layout()
+	if err != nil {
+		return shmParams{}, err
+	}
+	return shmParams{width: k.width, height: k.height, stride: stride, format: format}, nil
+}
+
+func (f *sessionStream) open() error {
+	f.c.mu.Lock()
+	defer f.c.mu.Unlock()
+	cs, err := f.c.openSession(f.src, f.cursor, Screencast)
+	if err != nil {
+		return err
+	}
+	f.cs = cs
+	return nil
+}
+
+func (f *sessionStream) next(wait frameWait, buf *shmBuffer, fs *frameState) (bool, error) {
+	if f.cs == nil {
+		if err := f.open(); err != nil {
+			return false, err
+		}
+		if k := f.cs.state.current; k.width != buf.width || k.height != buf.height {
+			return false, fmt.Errorf("%w: the source is %dx%d since the stream opened", ErrReconfigured, k.width, k.height)
+		}
+	}
+	if err := f.cs.captureFrame(wait, buf.wl, buf.wlWidth, buf.wlHeight, fs); err != nil {
+		return false, err
+	}
+	if !fs.finished() && !f.cs.state.stopped {
+		return false, errInterrupted
+	}
+	err := f.cs.verdict(fs)
+	if err == nil || errors.Is(err, ErrSessionStopped) {
+		return false, err
+	}
+	if k := f.cs.state.current; k.width != buf.width || k.height != buf.height {
+		return false, fmt.Errorf("%w: %w", ErrReconfigured, err)
+	}
+	return false, err
+}
+
+func (f *sessionStream) layout() (shmParams, error) {
+	if f.cs == nil {
+		return f.first, nil
+	}
+	return sessionLayout(f.cs)
+}
+
+func (f *sessionStream) destroy() error {
+	if f.cs == nil {
+		return nil
+	}
+	return f.cs.destroy()
+}
+
+// screencopyStream is streamFrames over wlr-screencopy, of an output or
+// the region of it when one is set: one frame request per frame, the
+// first copied at once, every later one with copy_with_damage.
+type screencopyStream struct {
+	c      *Client
+	output Output
+	region *image.Rectangle
+	cursor bool
+	// params is the shm layout the compositor advertised last; fresh is
+	// whether the next copy takes the frame at once.
+	params shmParams
+	fresh  bool
+}
+
+// screencopyFrames reads the layout the frames take from a frame
+// request it then drops, without copying.
+func (c *Client) screencopyFrames(o Output, region *image.Rectangle, cursor bool) (*screencopyStream, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	st, frame, err := c.startScreencopy(o, region, cursor)
+	if err != nil {
+		return nil, err
+	}
+	err = c.awaitAdvertised(frameWait{client: c}, st)
+	_ = frame.Destroy()
+	if err != nil {
+		return nil, err
+	}
+	if st.shm == nil {
+		return nil, errNoBuffer
+	}
+	return &screencopyStream{c: c, output: o, region: region, cursor: cursor, params: *st.shm, fresh: true}, nil
+}
+
+func (f *screencopyStream) next(wait frameWait, buf *shmBuffer, fs *frameState) (bool, error) {
+	st, frame, err := f.c.startScreencopy(f.output, f.region, f.cursor)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = frame.Destroy() }()
+	if err := f.c.awaitAdvertised(wait, st); err != nil {
+		return false, f.c.screencopyFailed(f.output, err)
+	}
+	if st.shm == nil {
+		return false, errNoBuffer
+	}
+	if *st.shm != f.params {
+		f.params, f.fresh = *st.shm, true
+		return false, fmt.Errorf("%w: the frames now take a %dx%d buffer", ErrReconfigured, st.shm.width, st.shm.height)
+	}
+	if err := f.c.copyIntoAs(wait, frame, st, buf.wl, !f.fresh && f.c.scVersion >= 2); err != nil {
+		return false, f.c.screencopyFailed(f.output, err)
+	}
+	f.fresh = false
+	fs.reset()
+	fs.info.Damage = append(fs.info.Damage, st.damage...)
+	fs.ready = true
+	return st.flags&screencopyYInvert != 0, nil
+}
+
+func (f *screencopyStream) layout() (shmParams, error) { return f.params, nil }
+
+func (*screencopyStream) destroy() error { return nil }

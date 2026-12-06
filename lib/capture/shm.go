@@ -74,21 +74,26 @@ func (b *shmBuffer) matches(width, height, stride int, format Format) bool {
 	return b.width == width && b.height == height && b.stride == stride && b.format == format
 }
 
-// frame copies the buffer's pixels into a Frame. dst is reused when it
-// is large enough.
-func (b *shmBuffer) frame(dst []byte) *Frame {
-	n := b.stride * b.height
-	if cap(dst) < n {
-		dst = make([]byte, n)
-	}
-	dst = dst[:n]
+// frame copies the buffer's pixels into a Frame.
+func (b *shmBuffer) frame() *Frame {
+	dst := make([]byte, b.stride*b.height)
 	copy(dst, b.data)
 	return &Frame{Width: b.width, Height: b.height, Stride: b.stride, Format: b.format, Data: dst}
 }
 
-// readInto copies the buffer's pixels into dst, returning the bytes
-// copied.
-func (b *shmBuffer) readInto(dst []byte) int { return copy(dst, b.data) }
+// readInto copies the buffer's pixels into dst top-down, undoing
+// bottom-up rows when yInvert, returning the bytes copied.
+func (b *shmBuffer) readInto(dst []byte, yInvert bool) int {
+	if !yInvert || b.data == nil {
+		return copy(dst, b.data)
+	}
+	n := 0
+	for row := range min(b.height, len(dst)/b.stride) {
+		src := b.data[(b.height-1-row)*b.stride:]
+		n += copy(dst[row*b.stride:(row+1)*b.stride], src[:b.stride])
+	}
+	return n
+}
 
 // release destroys the wl_buffer and drops the client mapping.
 func (b *shmBuffer) release() {

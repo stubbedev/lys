@@ -46,6 +46,11 @@ type fakeCompositor struct {
 	// regions are the regions the screencopy frames asked for.
 	regions []image.Rectangle
 	copies  int
+	// copyKinds are the screencopy copies' opcodes, 0 for copy and 2 for
+	// copy_with_damage; a still output answers no copy_with_damage, as
+	// a screen that never changes.
+	copyKinds []uint16
+	still     bool
 	// session is the capture session opened last.
 	session uint32
 	// oneshot are the frames and sessions declared one-shot, frameSession
@@ -468,8 +473,13 @@ func (f *fakeCompositor) screencopyFrame(id uint32, opcode uint16) {
 	case 0, 2: // copy, copy_with_damage
 		f.mu.Lock()
 		f.copies++
+		f.copyKinds = append(f.copyKinds, opcode)
 		f.declared = append(f.declared, f.oneshot[id])
+		still := f.still && opcode == 2
 		f.mu.Unlock()
+		if still {
+			return
+		}
 		f.send(id, 1, wireU32(0))
 		f.send(id, 2, wireU32(0), wireU32(0), wireU32(0))
 	case 1:
@@ -642,7 +652,12 @@ func TestARegionsDmabufFramesAreItsOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.CopyOutputRegionDmabuf(o, region, false, buf); err != nil {
+	session, err := c.OpenRegionDmabufCapture(o, region, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	if _, err := session.Capture(buf); err != nil {
 		t.Fatal(err)
 	}
 	f.mu.Lock()
@@ -656,8 +671,8 @@ func TestARegionsDmabufFramesAreItsOwn(t *testing.T) {
 	if _, err := c.DmabufRegionFormat(o, image.Rectangle{}, false); err == nil {
 		t.Error("an empty region has a format")
 	}
-	if err := c.CopyOutputRegionDmabuf(o, image.Rectangle{}, false, buf); err == nil {
-		t.Error("an empty region copied")
+	if _, err := c.OpenRegionDmabufCapture(o, image.Rectangle{}, false); err == nil {
+		t.Error("an empty region opened a capture")
 	}
 }
 
@@ -678,6 +693,7 @@ func TestAStreamAsksOnlyForWhatChangedSinceABufferWasFilled(t *testing.T) {
 			t.Error(err)
 		}
 	}()
+	s.Latest(&StreamFrame{})
 	var captured []fakeCapture
 	waittest.Until(t, func() bool {
 		f.mu.Lock()

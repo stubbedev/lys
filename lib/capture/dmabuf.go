@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"slices"
+	"sync/atomic"
 
 	"github.com/stubbedev/lys/lib/dmabuf"
 	"github.com/stubbedev/lys/lib/dmabufwl"
@@ -102,7 +103,7 @@ func (c *Client) dmabufFormat(o Output, region *image.Rectangle, cursor bool) (D
 	if err != nil {
 		return DmabufFormat{}, err
 	}
-	err = c.awaitAdvertised(st)
+	err = c.awaitAdvertised(frameWait{client: c}, st)
 	_ = frame.Destroy()
 	if err != nil {
 		// A failed probe is transient: do not cache it.
@@ -212,52 +213,154 @@ func (b *DmabufBuffer) Destroy() {
 	b.wl = nil
 }
 
-// CopyOutputDmabuf copies the output's next frame into an imported
-// dmabuf without waiting for it to change (a plain screencopy copy):
-// what a stream filling at its own rate, or a probe of an idle output,
-// needs. CaptureOutputDmabuf waits for damage instead, and reports it.
-func (c *Client) CopyOutputDmabuf(o Output, cursor bool, buf *DmabufBuffer) error {
-	_, err := c.captureDmabuf(o, nil, cursor, buf, false)
-	return err
+// DmabufCapture copies a source's frames into dmabufs the caller
+// imports on its Client: a DmabufSession, or a ScreencopySession where
+// ext-image-copy cannot capture the source. Its first frame is copied at
+// once; every later Capture waits until the source changes. Close wakes
+// a waiting Capture, from any goroutine.
+type DmabufCapture interface {
+	Formats() ([]DmabufFormat, error)
+	Capture(buf *DmabufBuffer) (FrameInfo, error)
+	Close() error
 }
 
-// CopyOutputRegionDmabuf is CopyOutputDmabuf for a region of the output, in
-// its logical coordinates, into a buffer of its DmabufRegionFormat.
-func (c *Client) CopyOutputRegionDmabuf(o Output, region image.Rectangle, cursor bool, buf *DmabufBuffer) error {
-	if region.Empty() {
-		return fmt.Errorf("capture: empty region %v", region)
+// OpenOutputDmabufCapture opens the capture of a whole output into
+// dmabufs: an ext-image-copy session where the compositor offers one,
+// else wlr-screencopy.
+func (c *Client) OpenOutputDmabufCapture(o Output, cursor bool) (DmabufCapture, error) {
+	if c.HasOutputCapture() {
+		return asCapture(c.OpenDmabufSession(o, cursor))
 	}
-	_, err := c.captureDmabuf(o, &region, cursor, buf, false)
-	return err
+	return asCapture(c.openScreencopySession(o, nil, cursor))
 }
 
-// CaptureOutputDmabuf copies one screencopy frame of the output
-// straight into an imported dmabuf (zero copy: no shm readback). It
-// returns the frame's damage. Fencing is the caller's: reuse a buffer
-// only after its consumer finished reading it.
-func (c *Client) CaptureOutputDmabuf(o Output, cursor bool, buf *DmabufBuffer) ([]Rect, error) {
-	return c.captureDmabuf(o, nil, cursor, buf, c.scVersion >= 2)
-}
-
-func (c *Client) captureDmabuf(o Output, region *image.Rectangle, cursor bool, buf *DmabufBuffer, withDamage bool) ([]Rect, error) {
-	if buf == nil || buf.client != c {
-		return nil, errors.New("capture: dmabuf buffer is not from this client")
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if buf.wl == nil {
-		return nil, errors.New("capture: dmabuf buffer was destroyed")
-	}
-	st, frame, err := c.startScreencopy(o, region, cursor)
+// asCapture is an opened capture as a DmabufCapture, nil with its error.
+func asCapture[T DmabufCapture](s T, err error) (DmabufCapture, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s, nil
+}
+
+// OpenRegionDmabufCapture opens the capture of a region of an output, in
+// its logical coordinates, into dmabufs through wlr-screencopy, the one
+// protocol that copies a region.
+func (c *Client) OpenRegionDmabufCapture(o Output, region image.Rectangle, cursor bool) (DmabufCapture, error) {
+	if region.Empty() {
+		return nil, fmt.Errorf("capture: empty region %v", region)
+	}
+	return asCapture(c.openScreencopySession(o, &region, cursor))
+}
+
+// ScreencopySession is a DmabufCapture over wlr-screencopy, of an output
+// or of the region of it when one is set. Its frames after the first are
+// copied with copy_with_damage (screencopy v2+), which waits until the
+// output changes and reports what did; on screencopy v1 every frame is
+// copied at once.
+type ScreencopySession struct {
+	client *Client
+	output Output
+	region *image.Rectangle
+	cursor bool
+	// format is the dmabuf layout the frames take now; fresh is whether
+	// the next frame is the session's first, copied at once.
+	format  DmabufFormat
+	fresh   bool
+	closing atomic.Bool
+}
+
+func (c *Client) openScreencopySession(o Output, region *image.Rectangle, cursor bool) (*ScreencopySession, error) {
+	format, err := c.dmabufFormat(o, region, cursor)
+	if err != nil {
+		return nil, err
+	}
+	return &ScreencopySession{client: c, output: o, region: region, cursor: cursor, format: format, fresh: true}, nil
+}
+
+// Formats is the one dmabuf layout the frames take now: it changes when
+// Capture reports ErrReconfigured.
+func (s *ScreencopySession) Formats() ([]DmabufFormat, error) {
+	s.client.mu.Lock()
+	defer s.client.mu.Unlock()
+	if err := s.usable(); err != nil {
+		return nil, err
+	}
+	f := s.format
+	f.Modifiers = slices.Clone(f.Modifiers)
+	return []DmabufFormat{f}, nil
+}
+
+func (s *ScreencopySession) usable() error {
+	if s.closing.Load() {
+		return fmt.Errorf("%w: the screencopy session is closed", ErrClosed)
+	}
+	return s.client.usable()
+}
+
+// Capture copies the next frame into buf, an import of a dmabuf in
+// Formats, and reports what changed. ErrReconfigured means the output
+// changed mode and the frames take another size, ErrSessionStopped that
+// the output went away, ErrFailed that the compositor refused the copy,
+// and ErrClosed that Close ended the wait.
+func (s *ScreencopySession) Capture(buf *DmabufBuffer) (FrameInfo, error) {
+	c := s.client
+	if buf == nil || buf.client != c {
+		return FrameInfo{}, errors.New("capture: the dmabuf buffer is not from the session's client")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := s.usable(); err != nil {
+		return FrameInfo{}, err
+	}
+	if buf.wl == nil {
+		return FrameInfo{}, errors.New("capture: the dmabuf buffer was destroyed")
+	}
+	st, frame, err := c.startScreencopy(s.output, s.region, s.cursor)
+	if err != nil {
+		return FrameInfo{}, err
+	}
 	defer func() { _ = frame.Destroy() }()
-	if err := c.awaitAdvertised(st); err != nil {
-		return nil, err
+	wait := frameWait{client: c, yield: true, quit: &s.closing}
+	if err := c.awaitAdvertised(wait, st); err != nil {
+		return FrameInfo{}, c.screencopyFailed(s.output, err)
 	}
-	if err := c.copyIntoAs(frame, st, buf.wl, withDamage); err != nil {
-		return nil, err
+	if st.dmabuf == nil {
+		return FrameInfo{}, fmt.Errorf("%w: the compositor no longer offers output %q's frames in a dmabuf", ErrFailed, s.output.Name)
 	}
-	return st.damage, nil
+	if st.dmabuf.Width != s.format.Width || st.dmabuf.Height != s.format.Height {
+		s.resized(st.dmabuf.Width, st.dmabuf.Height)
+		return FrameInfo{}, fmt.Errorf("%w: the frames now take %dx%d buffers", ErrReconfigured, st.dmabuf.Width, st.dmabuf.Height)
+	}
+	if buf.Attrs.Width != s.format.Width || buf.Attrs.Height != s.format.Height {
+		return FrameInfo{}, fmt.Errorf("capture: a %dx%d dmabuf does not fit the %dx%d frames; allocate against Formats", buf.Attrs.Width, buf.Attrs.Height, s.format.Width, s.format.Height)
+	}
+	if err := c.copyIntoAs(wait, frame, st, buf.wl, !s.fresh && c.scVersion >= 2); err != nil {
+		return FrameInfo{}, c.screencopyFailed(s.output, err)
+	}
+	s.fresh = false
+	return FrameInfo{Damage: st.damage}, nil
+}
+
+// resized takes the frames' new size, for this session and for the
+// client's later probes of the target.
+func (s *ScreencopySession) resized(width, height int) {
+	s.format.Width, s.format.Height = width, height
+	target := probeTarget{output: s.output.wl}
+	if s.region != nil {
+		target.region = *s.region
+	}
+	s.client.dmabufProbe[target] = dmabufProbe{format: s.format, offered: true}
+}
+
+// Close ends the session, waking a Capture waiting for the output to
+// change. The imported buffers stay the caller's to destroy. Closing
+// twice is a no-op.
+func (s *ScreencopySession) Close() error {
+	if s.closing.Swap(true) {
+		return nil
+	}
+	if _, err := s.client.display.Sync(); err != nil {
+		return fmt.Errorf("capture: wake the screencopy session's capture: %w", err)
+	}
+	return nil
 }

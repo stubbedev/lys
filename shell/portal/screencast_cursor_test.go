@@ -83,15 +83,18 @@ type castView struct {
 	frames   uint64
 }
 
-// stream starts the output's stream in mode with its consumer linked;
-// the output streams from the shared-memory ext-image-copy session, as
-// lys-wm's software renderer offers no dmabuf.
-func (r *cursorRig) stream(mode cursorMode) *castView {
+// stream starts the output's stream in mode with its consumer linked.
+func (r *cursorRig) stream(mode cursorMode) *castView { return r.streamOf(r.target, mode) }
+
+// streamOf starts target's stream in mode with its consumer linked; it
+// streams from a shared-memory capture.Stream, as lys-wm's software
+// renderer offers no dmabuf.
+func (r *cursorRig) streamOf(target sharepicker.Target, mode cursorMode) *castView {
 	r.t.Helper()
-	s := r.start(r.target, mode)
+	s := r.start(target, mode)
 	ext, ok := s.(*pipewireStream).source.(*extSource)
 	if !ok {
-		r.t.Fatalf("lys-wm's output streams from %T, not the ext-image-copy session", s.(*pipewireStream).source)
+		r.t.Fatalf("lys-wm's %s streams from %T, not a capture.Stream", target.Payload(), s.(*pipewireStream).source)
 	}
 	return &castView{t: r.t, consumer: pwtest.Consume(r.t, screencastNode), ext: ext}
 }
@@ -368,5 +371,37 @@ func TestTheMetadataCursorModePlacesThePointerInARegion(t *testing.T) {
 	b := v.until("the pointer back in the region", pointerAt(50, 30), none)
 	if b.Cursor.Bitmap == nil || b.Cursor.Bitmap.Width != 16 {
 		t.Fatalf("the pointer came back into the region without its image: %+v", *b.Cursor)
+	}
+}
+
+// A region of a still output streams from a damage-driven capture: the
+// buffers it sends while nothing changes are its one frame sent again,
+// and capture nothing; each move of a pointer painted into it is one
+// capture.
+func TestARegionOfAStillOutputCapturesOnlyWhatChanges(t *testing.T) {
+	r := newCursorRig(t)
+	region := sharepicker.Target{Kind: sharepicker.TargetRegion, Name: r.target.Name, X: 100, Y: 50, Width: 400, Height: 300}
+	v := r.streamOf(region, cursorEmbedded)
+	none := func(pwtest.Buffer) {}
+	v.until("the first frame", func(b pwtest.Buffer) bool { return b.Size > 0 }, none)
+	v.settle(none)
+	const resends = 2
+	for range resends {
+		v.until("the still frame sent again", func(b pwtest.Buffer) bool { return b.Size > 0 }, none)
+	}
+	if n := v.captured(); n != 0 {
+		t.Fatalf("%d buffers of a still region captured %d frames", resends, n)
+	}
+	const moves = 10
+	frames := uint64(0)
+	for i := range moves {
+		r.move(uint32(150+i*5), 100)
+		waittest.Until(t, func() bool {
+			frames += v.captured()
+			return frames > uint64(i)
+		}, fmt.Sprintf("move %d to capture a frame", i))
+	}
+	if frames != moves {
+		t.Fatalf("%d moves in the region captured %d frames", moves, frames)
 	}
 }

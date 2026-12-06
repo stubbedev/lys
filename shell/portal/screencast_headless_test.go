@@ -73,11 +73,16 @@ func TestHeadlessGPUStream(t *testing.T) {
 	}
 	pwtest.Start(t)
 	streams := screenStreams{openDevice: openVulkanAllocator}
-	s, err := streams.startGPU(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: outs[0].Name}, castCursor{}, 30)
+	s, err := streams.start(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: outs[0].Name}, cursorHidden, 30)
 	if err != nil {
-		t.Fatalf("the zero-copy path declined: %v", err)
+		t.Fatal(err)
 	}
 	defer s.Close()
+	if src := s.(*pipewireStream).source; src == nil {
+		t.Fatal("no source")
+	} else if _, ok := src.(*gpuSource); !ok {
+		t.Fatalf("the output streams from %T, not the zero-copy source", src)
+	}
 	if w, h := s.Size(); w <= 0 || h <= 0 || s.NodeID() == 0 {
 		t.Errorf("stream %dx%d node %d", w, h, s.NodeID())
 	}

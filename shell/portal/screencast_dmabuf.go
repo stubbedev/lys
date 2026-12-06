@@ -3,8 +3,8 @@ package portal
 import (
 	"errors"
 	"fmt"
-	"image"
 	"sync"
+	"time"
 
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/dmabuf"
@@ -16,14 +16,14 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The zero-copy path: an output's or a region's screencopy frames land straight in
-// buffers lys-lib's Vulkan device allocates on the DRM device the
-// compositor names, in a modifier it imports, one bound to each PipeWire
-// buffer for the stream's life, which the consumer imports as dmabufs.
-// A compositor that names no device or modifier, no Vulkan device behind
-// it, a format offered only as shm, no modifier both sides take, an
-// allocation or copy the compositor refuses: the stream stays on shared
-// memory (errNoDmabuf, logged by screenStreams.start).
+// The zero-copy path: a target's frames land straight in buffers
+// lys-lib's Vulkan device allocates on the DRM device the compositor
+// names, in a modifier it imports, one bound to each PipeWire buffer,
+// which the consumer imports as dmabufs. A compositor that names no
+// device or modifier, no Vulkan device behind it, a format offered only
+// as shm, no modifier both sides take, an allocation the compositor
+// refuses: the stream stays on shared memory (errNoDmabuf, logged by
+// screenStreams.startCapture).
 
 // gpuAllocator is the device the source allocates from.
 type gpuAllocator interface {
@@ -127,54 +127,8 @@ func (v *vulkanAllocation) Close() {
 	v.b.Close()
 }
 
-// gpuCapturer is the capture connection the source copies with.
-type gpuCapturer interface {
-	importer
-	CopyInto(o capture.Output, cursor bool, buf importedBuffer) error
-}
-
 // importedBuffer is the compositor's import of one buffer.
 type importedBuffer interface{ Destroy() }
-
-// screencopy is the gpuCapturer over a capture client, of a whole output or
-// the region of it when one is set.
-type screencopy struct {
-	c      *capture.Client
-	region *image.Rectangle
-}
-
-func (s screencopy) Import(d dmabuf.Buffer) (importedBuffer, error) { return s.c.ImportDmabuf(d) }
-
-// CopyInto takes the next frame without waiting for damage: the stream
-// fills at its own rate, and an idle output must not stall the loop.
-func (s screencopy) CopyInto(o capture.Output, cursor bool, buf importedBuffer) error {
-	b, ok := buf.(*capture.DmabufBuffer)
-	if !ok {
-		return errors.New("screencast: a buffer this client did not import")
-	}
-	if s.region != nil {
-		return s.c.CopyOutputRegionDmabuf(o, *s.region, cursor, b)
-	}
-	return s.c.CopyOutputDmabuf(o, cursor, b)
-}
-
-// gpuSource is a pipewire.DmabufSource over screencopy into GPU
-// buffers; a consumer that takes only shared memory is fed by the shm
-// source.
-type gpuSource struct {
-	pipewire.Source // the shm fallback
-	dev             gpuAllocator
-	cap             gpuCapturer
-	output          capture.Output
-	cursor          bool
-	format          fourcc.Format
-	video           pipewire.VideoFormat
-	width, height   uint32
-	modifier        fourcc.Modifier
-	render          bool
-	// watch ends the stream when a failed copy finds the output gone.
-	watch *vanishWatch
-}
 
 // gpuBuffer is one bound buffer: the allocation, its single plane and
 // modifier, and the compositor's import of it.
@@ -192,19 +146,6 @@ func (b *gpuBuffer) Stride() uint32 { return b.plane.Stride }
 func (b *gpuBuffer) Release() {
 	b.imported.Destroy()
 	b.alloc.Close()
-}
-
-func (s *gpuSource) Modifier() fourcc.Modifier { return s.modifier }
-
-func (s *gpuSource) DmabufVideoFormat() pipewire.VideoFormat { return s.video }
-
-// AllocDmabuf allocates and imports one buffer at the probed modifier.
-func (s *gpuSource) AllocDmabuf() (pipewire.Dmabuf, error) {
-	return s.alloc(dmabufprobe.Layout{Modifier: s.modifier, Render: s.render})
-}
-
-func (s *gpuSource) alloc(layout dmabufprobe.Layout) (*gpuBuffer, error) {
-	return allocImported(s.dev, s.cap, s.width, s.height, s.format, layout)
 }
 
 // importer is the capture connection a buffer is imported on.
@@ -237,48 +178,234 @@ func allocImported(dev gpuAllocator, imp importer, width, height uint32, format 
 	return &gpuBuffer{alloc: t, plane: d.Planes[0], modifier: d.Modifier, imported: imported}, nil
 }
 
-// FillDmabuf screencopies the output into the bound buffer.
-func (s *gpuSource) FillDmabuf(d pipewire.Dmabuf) ([]pipewire.Rect, bool) {
-	b, ok := d.(*gpuBuffer)
-	if !ok {
-		return nil, false
-	}
-	// A plain copy reports no damage: the whole frame changed.
-	if err := s.cap.CopyInto(s.output, s.cursor, b.imported); err != nil {
-		if s.watch != nil {
-			s.watch.failed()
-		}
-		return nil, false
-	}
-	return nil, true
-}
-
 // errNoDmabuf is a stream the zero-copy path does not take.
 var errNoDmabuf = errors.New("screencast: no dmabuf path")
 
-// probeGPUSource readies the zero-copy path for an output whose shm
-// frames are first's: the compositor must offer the same size as a
-// dmabuf, and a buffer in the first of layouts that allocates, imports
-// and takes a frame sets the modifier the stream offers. Declining every
-// layout names why each failed.
-func probeGPUSource(shm pipewire.Source, dev gpuAllocator, c gpuCapturer, offered capture.DmabufFormat, layouts []dmabufprobe.Layout, o capture.Output, cursor bool, first *capture.Frame) (*gpuSource, error) {
-	// The size must match the stream's; the format may differ (a GPU
-	// compositor's shm is 24-bit, its dmabufs 32-bit) but must be one
-	// packed 32-bit layout.
-	format := capture.FormatFromFourcc(offered.Fourcc)
-	if offered.Width != first.Width || offered.Height != first.Height || format.BytesPerPixel() != 4 {
-		return nil, fmt.Errorf("%w: a %v %dx%d dmabuf for a %dx%d stream", errNoDmabuf, format, offered.Width, offered.Height, first.Width, first.Height)
+// A target streams zero-copy over a capture of its own into the
+// stream's GPU buffers (capture.DmabufCapture: an ext-image-copy session
+// for an output, a window or the cast target, wlr-screencopy for a
+// region), opened once the consumer takes the GPU buffers. The buffers
+// are allocated on the device and in a modifier the capture names. The
+// capture waits for the target to change before it copies, so the copies
+// run on a goroutine of their own and never on PipeWire's: a buffer
+// handed to the source starts a copy into it, and goes out the next time
+// it is handed over once the copy landed. The buffers follow the
+// target's size: a resize ends the copy with capture.ErrReconfigured,
+// Size reports the new size, and the producer renegotiates and allocates
+// anew. Only a capture's first frame is copied without waiting, so when a
+// consumer drops its buffers (a preview handing over to the real share),
+// the next ones get a new capture, or a still target would never fill
+// them: Electron takes a window with two consumers in turn, a
+// thumbnail's and the share's, and the first took the capture's only
+// frame. A target still for stillRefresh gets a new capture too, which
+// keeps a still share moving at about one frame a second.
+
+// stillRefresh is how often a still source sends its frame again.
+const stillRefresh = time.Second
+
+// gpuCapturer is the target's capture on its connection.
+type gpuCapturer interface {
+	importer
+	// Open opens the capture unless one is open; Formats and Capture
+	// need it.
+	Open() error
+	Formats() ([]capture.DmabufFormat, error)
+	Capture(importedBuffer) (capture.FrameInfo, error)
+	// Close ends the capture if open, waking a Capture that waits; Open
+	// starts a new one, whose first frame is copied at once.
+	Close() error
+}
+
+// castCapture is the gpuCapturer over a capture client, opening its
+// captures with open. mu guards s only: a Capture waits without it, and
+// Close wakes that wait.
+type castCapture struct {
+	c    *capture.Client
+	open func() (capture.DmabufCapture, error)
+	mu   sync.Mutex
+	s    capture.DmabufCapture
+}
+
+func (w *castCapture) Import(d dmabuf.Buffer) (importedBuffer, error) { return w.c.ImportDmabuf(d) }
+
+func (w *castCapture) Open() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.s != nil {
+		return nil
 	}
+	s, err := w.open()
+	if err != nil {
+		return fmt.Errorf("screencast: open the capture: %w", err)
+	}
+	w.s = s
+	return nil
+}
+
+func (w *castCapture) session() (capture.DmabufCapture, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.s == nil {
+		return nil, fmt.Errorf("screencast: the capture: %w", capture.ErrClosed)
+	}
+	return w.s, nil
+}
+
+func (w *castCapture) Formats() ([]capture.DmabufFormat, error) {
+	s, err := w.session()
+	if err != nil {
+		return nil, err
+	}
+	return s.Formats()
+}
+
+func (w *castCapture) Capture(buf importedBuffer) (capture.FrameInfo, error) {
+	b, ok := buf.(*capture.DmabufBuffer)
+	if !ok {
+		return capture.FrameInfo{}, errors.New("screencast: a buffer the capture's client did not import")
+	}
+	s, err := w.session()
+	if err != nil {
+		return capture.FrameInfo{}, err
+	}
+	return s.Capture(b)
+}
+
+func (w *castCapture) Close() error {
+	w.mu.Lock()
+	s := w.s
+	w.s = nil
+	w.mu.Unlock()
+	if s == nil {
+		return nil
+	}
+	return s.Close()
+}
+
+// gpuSource is a pipewire.DmabufSource over a target's capture; a
+// consumer that takes only shared memory is fed by the shm source, whose
+// size it then reports.
+type gpuSource struct {
+	shm      pipewire.Resizable
+	dev      gpuAllocator
+	cap      gpuCapturer
+	format   fourcc.Format
+	video    pipewire.VideoFormat
+	modifier fourcc.Modifier
+	render   bool
+	// watch ends the stream: the target went away, or its new size
+	// takes no buffer of the stream's.
+	watch *vanishWatch
+
+	mu sync.Mutex
+	// width and height are the session's buffer size; gpu is set once
+	// the consumer took the GPU buffers.
+	width, height uint32
+	gpu           bool
+	// copied is whether the session took a copy, so that only a new
+	// capture would fill new buffers from a still target.
+	copied bool
+	// refresh is how long a copy waits for the target to change before
+	// a new session takes its frame anyway; refreshing is set while one
+	// wakes the copy for that.
+	refresh    time.Duration
+	refreshing bool
+	// inflight is the buffer a copy is running into; ready are the
+	// buffers whose copy landed, with its damage; orphaned are buffers
+	// the producer released while their copy ran, freed when it ends.
+	inflight *streamBuffer
+	ready    map[*streamBuffer][]pipewire.Rect
+	orphaned map[*streamBuffer]bool
+	closed   bool
+	// failing is whether copies fail, logged when that starts and stops.
+	failing bool
+	copies  sync.WaitGroup
+	// wake tells the producer a copy ended, so it need not poll; nil until
+	// it asks.
+	wake func()
+}
+
+// streamBuffer is one of the stream's GPU buffers.
+type streamBuffer struct {
+	*gpuBuffer
+	src           *gpuSource
+	width, height uint32
+}
+
+// Release frees the buffer, or, while a copy runs into it, has the copy
+// free it when it ends.
+func (b *streamBuffer) Release() {
+	s := b.src
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.ready, b)
+	if s.inflight == b {
+		s.orphaned[b] = true
+		return
+	}
+	b.gpuBuffer.Release()
+}
+
+// copyProbe is whether a layout's probe copies a frame into its buffer.
+type copyProbe uint8
+
+const (
+	// probeImport takes the first layout that allocates and imports: a
+	// window's or the cast target's capture may copy its first frame
+	// only once the target next changes (a wlroots compositor holding a
+	// joining session back), which a still one may not do for a long
+	// time.
+	probeImport copyProbe = iota
+	// probeFirstFrame also has a capture of its own copy its first frame
+	// into the buffer, which an output's and a region's do at once: a
+	// compositor may import a layout it cannot render into (linear on
+	// NVIDIA).
+	probeFirstFrame
+)
+
+// copyFirstFrame copies the first frame of a capture of its own into b.
+func copyFirstFrame(c gpuCapturer, b *gpuBuffer) error {
+	if err := c.Open(); err != nil {
+		return err
+	}
+	_, err := c.Capture(b.imported)
+	return errors.Join(err, c.Close())
+}
+
+// newGPUSource readies the zero-copy path for a target whose shm frames
+// are shm's: the capture's preferred packed 32-bit format must have the
+// shm frames' size (the format may differ: a GPU compositor's shm is
+// 24-bit, its dmabufs 32-bit), and the first of layouts that probe sets
+// the modifier the stream offers.
+func newGPUSource(shm pipewire.Resizable, dev gpuAllocator, c gpuCapturer, offered capture.DmabufFormat, layouts []dmabufprobe.Layout, probe copyProbe) (*gpuSource, error) {
+	format := capture.FormatFromFourcc(offered.Fourcc)
 	width, errW := intconv.Exact[uint32](offered.Width)
 	height, errH := intconv.Exact[uint32](offered.Height)
 	if err := errors.Join(errW, errH); err != nil {
 		return nil, fmt.Errorf("%w: a %dx%d dmabuf: %w", errNoDmabuf, offered.Width, offered.Height, err)
 	}
-	s := &gpuSource{
-		Source: shm, dev: dev, cap: c, output: o, cursor: cursor,
-		format: offered.Fourcc, video: videoFormat(format), width: width, height: height,
+	if shmWidth, shmHeight, _ := shm.Size(); width != shmWidth || height != shmHeight || format.BytesPerPixel() != 4 {
+		return nil, fmt.Errorf("%w: a %v %dx%d dmabuf for a %dx%d stream", errNoDmabuf, format, width, height, shmWidth, shmHeight)
 	}
-	modifier, layout, err := dmabufprobe.First(layouts, s.probe)
+	s := &gpuSource{
+		shm: shm, dev: dev, cap: c, format: offered.Fourcc, video: videoFormat(format),
+		width: width, height: height, watch: newVanishWatch(),
+		ready: map[*streamBuffer][]pipewire.Rect{}, orphaned: map[*streamBuffer]bool{},
+		refresh: stillRefresh,
+	}
+	modifier, layout, err := dmabufprobe.First(layouts, func(l dmabufprobe.Layout) (fourcc.Modifier, error) {
+		b, err := allocImported(dev, c, width, height, s.format, l)
+		if err != nil {
+			return 0, err
+		}
+		defer b.Release()
+		if probe == probeFirstFrame {
+			if err := copyFirstFrame(c, b); err != nil {
+				return 0, fmt.Errorf("copy a frame into the probe buffer: %w", err)
+			}
+		}
+		return b.modifier, nil
+	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v: %w", errNoDmabuf, format, err)
 	}
@@ -286,16 +413,221 @@ func probeGPUSource(shm pipewire.Source, dev gpuAllocator, c gpuCapturer, offere
 	return s, nil
 }
 
-// probe allocates a buffer in layout and screencopies into it,
-// returning the modifier it was allocated in when the copy lands.
-func (s *gpuSource) probe(layout dmabufprobe.Layout) (fourcc.Modifier, error) {
-	probe, err := s.alloc(layout)
+func (s *gpuSource) Fill(dst []byte) ([]pipewire.Rect, bool) { return s.shm.Fill(dst) }
+
+func (s *gpuSource) Modifier() fourcc.Modifier { return s.modifier }
+
+func (s *gpuSource) DmabufVideoFormat() pipewire.VideoFormat { return s.video }
+
+// Size is the layout of the frames the consumer takes: the session's
+// buffer size once it took the GPU buffers, else the shm frames'.
+func (s *gpuSource) Size() (width, height, stride uint32) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.gpu {
+		return s.shm.Size()
+	}
+	return s.width, s.height, s.width * 4
+}
+
+// AllocDmabuf opens the session if this is the first GPU buffer, and
+// allocates and imports one buffer of the session's current size at the
+// probed modifier.
+func (s *gpuSource) AllocDmabuf() (pipewire.Dmabuf, error) {
+	s.mu.Lock()
+	if !s.gpu {
+		if err := s.cap.Open(); err != nil {
+			s.mu.Unlock()
+			return nil, err
+		}
+		s.gpu = true
+		s.resize()
+	}
+	width, height := s.width, s.height
+	s.mu.Unlock()
+	b, err := allocImported(s.dev, s.cap, width, height, s.format, dmabufprobe.Layout{Modifier: s.modifier, Render: s.render})
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	defer probe.Release()
-	if err := s.cap.CopyInto(s.output, s.cursor, probe.imported); err != nil {
-		return 0, fmt.Errorf("screencopy into the probe buffer: %w", err)
+	return &streamBuffer{gpuBuffer: b, src: s, width: width, height: height}, nil
+}
+
+// FillDmabuf sends d once a copy into it landed, and otherwise starts
+// one into it when none runs.
+func (s *gpuSource) FillDmabuf(d pipewire.Dmabuf) ([]pipewire.Rect, bool) {
+	b, ok := d.(*streamBuffer)
+	if !ok || b.src != s {
+		return nil, false
 	}
-	return probe.modifier, nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if damage, ok := s.ready[b]; ok {
+		delete(s.ready, b)
+		return damage, true
+	}
+	s.startCopy(b)
+	return nil, false
+}
+
+// PrepareDmabuf starts the next copy as the last frame goes out, so a
+// changing target has a frame ready every cycle.
+func (s *gpuSource) PrepareDmabuf(d pipewire.Dmabuf) {
+	b, ok := d.(*streamBuffer)
+	if !ok || b.src != s {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.startCopy(b)
+}
+
+// startCopy runs a copy into b unless one runs, the source closed, or b
+// is of a size the session left behind. s.mu is held.
+func (s *gpuSource) startCopy(b *streamBuffer) {
+	if s.inflight != nil || s.closed || b.width != s.width || b.height != s.height {
+		return
+	}
+	s.inflight = b
+	s.copied = true
+	s.copies.Add(1)
+	go s.copyInto(b)
+}
+
+// NotifyFrames has each ended copy wake the producer.
+func (s *gpuSource) NotifyFrames(wake func()) { s.wake = wake }
+
+// Restart gives the buffers that follow dropped ones a session of their
+// own, once the session in use has taken a copy; it wakes a copy waiting
+// on the old one.
+func (s *gpuSource) Restart() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.gpu || !s.copied || s.closed {
+		return
+	}
+	s.copied = false
+	if err := s.cap.Close(); err != nil {
+		warnf("screencast: close the capture to restart it: %v", err)
+	}
+	if err := s.cap.Open(); err != nil {
+		warnf("screencast: restart the capture: %v", err)
+		s.watch.end()
+		return
+	}
+	s.resize()
+}
+
+// wakeForRefresh ends the wait of a copy into b that is still running,
+// for copyInto to take the target's frame from a new capture.
+func (s *gpuSource) wakeForRefresh(b *streamBuffer) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.inflight != b || s.closed || s.orphaned[b] {
+		return
+	}
+	s.refreshing = true
+	if err := s.cap.Close(); err != nil {
+		warnf("screencast: close the still target's capture: %v", err)
+	}
+}
+
+// capture copies the target into b, refreshing while it does not change.
+func (s *gpuSource) capture(b *streamBuffer) (capture.FrameInfo, error) {
+	for {
+		s.mu.Lock()
+		refresh := s.refresh
+		s.mu.Unlock()
+		wake := time.AfterFunc(refresh, func() { s.wakeForRefresh(b) })
+		info, err := s.cap.Capture(b.imported)
+		wake.Stop()
+		s.mu.Lock()
+		refreshing := s.refreshing && !s.closed && !s.orphaned[b]
+		s.refreshing = false
+		if !refreshing {
+			s.mu.Unlock()
+			return info, err
+		}
+		openErr := s.cap.Open()
+		s.mu.Unlock()
+		if openErr != nil {
+			return capture.FrameInfo{}, fmt.Errorf("reopen the still target's capture: %w", openErr)
+		}
+		if err == nil {
+			return info, nil
+		}
+	}
+}
+
+// copyInto runs one copy into b and files its outcome.
+func (s *gpuSource) copyInto(b *streamBuffer) {
+	defer s.copies.Done()
+	defer func() {
+		if s.wake != nil {
+			s.wake()
+		}
+	}()
+	info, err := s.capture(b)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.inflight = nil
+	if s.orphaned[b] {
+		delete(s.orphaned, b)
+		b.gpuBuffer.Release()
+		return
+	}
+	switch {
+	case err == nil:
+		if s.failing {
+			warnf("screencast: capture recovered")
+			s.failing = false
+		}
+		s.ready[b] = rects(info.Damage)
+	case errors.Is(err, capture.ErrClosed):
+	case errors.Is(err, capture.ErrSessionStopped):
+		s.watch.end()
+	case errors.Is(err, capture.ErrReconfigured):
+		s.resize()
+	default:
+		if !s.failing {
+			warnf("screencast: capture failing: %v", err)
+			s.failing = true
+		}
+	}
+}
+
+// resize takes the session's buffer size; a session whose constraints
+// take no dmabuf of the stream's format ends the stream, as nothing can
+// be copied into it any more.
+func (s *gpuSource) resize() {
+	formats, err := s.cap.Formats()
+	if err == nil {
+		for _, f := range formats {
+			if f.Fourcc != s.format {
+				continue
+			}
+			width, errW := intconv.Exact[uint32](f.Width)
+			height, errH := intconv.Exact[uint32](f.Height)
+			if err = errors.Join(errW, errH); err == nil {
+				s.width, s.height = width, height
+				return
+			}
+		}
+		if err == nil {
+			err = fmt.Errorf("no %v format among %d", s.format, len(formats))
+		}
+	}
+	warnf("screencast: the resized target takes no buffer of the stream's: %v", err)
+	s.watch.end()
+}
+
+// Close ends the session, waits for the copy it wakes, and frees what
+// that copy held. The producer must have released its buffers first.
+func (s *gpuSource) Close() {
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
+	if err := s.cap.Close(); err != nil {
+		warnf("screencast: close the capture: %v", err)
+	}
+	s.copies.Wait()
 }

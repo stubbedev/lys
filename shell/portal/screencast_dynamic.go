@@ -35,11 +35,3 @@ func isDynamic(t sharepicker.Target) bool { return t.Kind == sharepicker.TargetD
 func onOutput(t sharepicker.Target) bool {
 	return t.Kind == sharepicker.TargetOutput || t.Kind == sharepicker.TargetRegion
 }
-
-// sessionTargetName names a window or the cast target in the log.
-func sessionTargetName(t sharepicker.Target) string {
-	if isDynamic(t) {
-		return "the cast target"
-	}
-	return "window " + t.Name
-}

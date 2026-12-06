@@ -143,7 +143,7 @@ func TestRememberedSourceGoneAsksAgain(t *testing.T) {
 		if _, serr := os.Stat(saved); !errors.Is(serr, os.ErrNotExist) {
 			t.Errorf("%q: still remembered: %v", content, serr)
 		}
-		if err == nil || !strings.Contains(err.Error(), "output HEADLESS-1 offers no screencopy into GPU memory") {
+		if err == nil || !strings.Contains(err.Error(), "output HEADLESS-1 offers no capture into GPU memory") {
 			t.Errorf("%q: %v, want pixman's sway to offer no GPU capture", content, err)
 		}
 	}

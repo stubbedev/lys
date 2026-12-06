@@ -123,13 +123,27 @@ func (c *Client) Refresh() error {
 	return c.roundtrip()
 }
 
+// lists reports whether o is one of the outputs the client lists now.
+func (c *Client) lists(o Output) bool {
+	return o.wl != nil && slices.ContainsFunc(c.outputs, func(s *outputState) bool { return s.out.wl == o.wl })
+}
+
+// outputNamed finds the output with the connector name on c.
+func outputNamed(c *Client, name string) (Output, error) {
+	o, ok := c.OutputByName(name)
+	if !ok {
+		return Output{}, fmt.Errorf("capture: output %q not found", name)
+	}
+	return o, nil
+}
+
 // imageSource implements Source: an output capture source. An output's
 // sessions claim nothing: they may overlap.
 func (o Output) imageSource(c *Client) (*wlr.ImageCaptureSourceV1, func(), error) {
 	if c.copyCapture == nil || c.outputSource == nil {
 		return nil, nil, fmt.Errorf("%w: %s + %s", ErrUnsupported, ifaceCopyCapture, ifaceOutputSource)
 	}
-	if o.wl == nil || !slices.ContainsFunc(c.outputs, func(s *outputState) bool { return s.out.wl == o.wl }) {
+	if !c.lists(o) {
 		return nil, nil, fmt.Errorf("capture: output %q is not one of this client's", o.Name)
 	}
 	source, err := c.outputSource.CreateSource(o.wl)

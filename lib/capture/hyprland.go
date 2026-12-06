@@ -96,7 +96,7 @@ func (c *Client) CaptureHyprlandWindow(address uint64, opts Options) (*Frame, er
 	if st.failed {
 		return nil, ErrFailed
 	}
-	out := buf.frame(opts.Dst)
+	out := buf.frame()
 	out.YInvert = st.flags&screencopyYInvert != 0
 	out.Damage = st.damage
 	return out, nil

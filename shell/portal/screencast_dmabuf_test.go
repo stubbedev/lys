@@ -89,11 +89,9 @@ type fakeImport struct{ destroyed *int }
 
 func (f fakeImport) Destroy() { *f.destroyed++ }
 
-// fakeCopy imports and captures, or refuses either.
+// fakeCopy imports, or refuses to.
 type fakeCopy struct {
-	rejectImport, failCapture bool
-	// failCopies fails that many copies before the rest land.
-	failCopies          int
+	rejectImport        bool
 	imported, destroyed int
 	got                 []dmabuf.Buffer
 }
@@ -107,51 +105,66 @@ func (f *fakeCopy) Import(d dmabuf.Buffer) (importedBuffer, error) {
 	return fakeImport{&f.destroyed}, nil
 }
 
-func (f *fakeCopy) CopyInto(capture.Output, bool, importedBuffer) error {
-	if f.failCapture || f.failCopies > 0 {
-		f.failCopies--
-		return errors.New("copy failed")
-	}
-	return nil
-}
+// fixedShm is a shared-memory source of one 64x32 XRGB layout.
+type fixedShm struct{ width, height, stride uint32 }
 
-var shmFrame = &capture.Frame{Width: 64, Height: 32, Stride: 256, Format: capture.FormatXRGB8888}
+func shm64x32() fixedShm { return fixedShm{64, 32, 256} }
+
+func (f fixedShm) Size() (width, height, stride uint32) { return f.width, f.height, f.stride }
+
+func (fixedShm) Fill([]byte) ([]pipewire.Rect, bool) { return nil, true }
 
 func offer() capture.DmabufFormat {
 	return capture.DmabufFormat{Fourcc: fourcc.XRGB8888, Width: 64, Height: 32}
 }
 
+// probing is a session whose captures land at once, failing the first
+// fails of them.
+func probing(fails int) *fakeSession {
+	s := newFakeSession()
+	s.atOnce, s.failCopies = true, fails
+	return s
+}
+
 func TestProbeTakesTheModifierAndReleasesTheProbe(t *testing.T) {
-	dev, cp := &fakeDevice{}, &fakeCopy{}
-	src, err := probeGPUSource(nil, dev, cp, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, capture.Output{}, true, shmFrame)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if src.Modifier() != 7 || len(dev.asked) != 1 || !slices.Equal(dev.asked[0], linearOnly) {
-		t.Errorf("modifier %s asked %v, want the offered modifiers probed and the device's pick streamed", src.Modifier(), dev.asked)
-	}
-	if open(dev.fds[0]) || cp.destroyed != 1 {
-		t.Errorf("the probe buffer leaked: fd open %v, imports destroyed %d", open(dev.fds[0]), cp.destroyed)
-	}
-	if d := cp.got[0]; d.Format != fourcc.XRGB8888 || d.Width != 64 || d.Modifier != 7 || len(d.Planes) != 1 || d.Planes[0].Stride != 256 {
-		t.Errorf("imported %+v", d)
+	for _, probe := range []copyProbe{probeImport, probeFirstFrame} {
+		dev, sess := &fakeDevice{}, probing(0)
+		src, err := newGPUSource(shm64x32(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probe)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if src.Modifier() != 7 || len(dev.asked) != 1 || !slices.Equal(dev.asked[0], linearOnly) {
+			t.Errorf("modifier %s asked %v, want the offered modifiers probed and the device's pick streamed", src.Modifier(), dev.asked)
+		}
+		if open(dev.fds[0]) || sess.destroyed != 1 {
+			t.Errorf("the probe buffer leaked: fd open %v, imports destroyed %d", open(dev.fds[0]), sess.destroyed)
+		}
+		if d := sess.got[0]; d.Format != fourcc.XRGB8888 || d.Width != 64 || d.Modifier != 7 || len(d.Planes) != 1 || d.Planes[0].Stride != 256 {
+			t.Errorf("imported %+v", d)
+		}
+		wantCopies := map[copyProbe]int{probeImport: 0, probeFirstFrame: 1}[probe]
+		if sess.copies != wantCopies || sess.opened != wantCopies || sess.closes != wantCopies {
+			t.Errorf("probe %d: %d copies in %d captures opened, %d closed, want %d of each", probe, sess.copies, sess.opened, sess.closes, wantCopies)
+		}
 	}
 }
 
 func TestProbeDeclines(t *testing.T) {
+	rejecting := probing(0)
+	rejecting.rejectImport = true
 	for name, c := range map[string]struct {
 		offered capture.DmabufFormat
 		dev     *fakeDevice
-		cp      *fakeCopy
+		sess    *fakeSession
 	}{
-		"a 24-bit dmabuf":   {capture.DmabufFormat{Fourcc: capture.FormatBGR888.Fourcc(), Width: 64, Height: 32}, &fakeDevice{}, &fakeCopy{}},
-		"another size":      {capture.DmabufFormat{Fourcc: fourcc.XRGB8888, Width: 32, Height: 32}, &fakeDevice{}, &fakeCopy{}},
-		"no allocation":     {offer(), &fakeDevice{fail: true}, &fakeCopy{}},
-		"two planes":        {offer(), &fakeDevice{planes: 2}, &fakeCopy{}},
-		"a rejected import": {offer(), &fakeDevice{}, &fakeCopy{rejectImport: true}},
-		"a failed copy":     {offer(), &fakeDevice{}, &fakeCopy{failCapture: true}},
+		"a 24-bit dmabuf":   {capture.DmabufFormat{Fourcc: capture.FormatBGR888.Fourcc(), Width: 64, Height: 32}, &fakeDevice{}, probing(0)},
+		"another size":      {capture.DmabufFormat{Fourcc: fourcc.XRGB8888, Width: 32, Height: 32}, &fakeDevice{}, probing(0)},
+		"no allocation":     {offer(), &fakeDevice{fail: true}, probing(0)},
+		"two planes":        {offer(), &fakeDevice{planes: 2}, probing(0)},
+		"a rejected import": {offer(), &fakeDevice{}, rejecting},
+		"a failed copy":     {offer(), &fakeDevice{}, probing(1)},
 	} {
-		_, err := probeGPUSource(nil, c.dev, c.cp, c.offered, []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, capture.Output{}, false, shmFrame)
+		_, err := newGPUSource(shm64x32(), c.dev, c.sess, c.offered, []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeFirstFrame)
 		if !errors.Is(err, errNoDmabuf) {
 			t.Errorf("%s: err = %v, want errNoDmabuf (stay on shm)", name, err)
 		}
@@ -160,8 +173,8 @@ func TestProbeDeclines(t *testing.T) {
 				t.Errorf("%s: a buffer leaked", name)
 			}
 		}
-		if c.cp.imported != c.cp.destroyed {
-			t.Errorf("%s: %d imports, %d destroyed", name, c.cp.imported, c.cp.destroyed)
+		if c.sess.imported != c.sess.destroyed {
+			t.Errorf("%s: %d imports, %d destroyed", name, c.sess.imported, c.sess.destroyed)
 		}
 	}
 }
@@ -170,28 +183,27 @@ func TestProbeDeclines(t *testing.T) {
 // NVIDIA) gets the device's tiling, allocated for rendering into, instead
 // of shared memory, and the stream's buffers follow it; when every
 // layout fails, the error names each one and no buffer is left behind.
+// A probe that only imports takes linear.
 func TestProbeFallsBackFromLinearToTheTiling(t *testing.T) {
 	const tiled fourcc.Modifier = 0x300000000606012
 	layouts := []dmabufprobe.Layout{{Modifier: fourcc.Linear}, {Modifier: tiled, Render: true}}
-	dev, cp := &fakeDevice{echo: true}, &fakeCopy{failCopies: 1}
-	src, err := probeGPUSource(nil, dev, cp, offer(), layouts, capture.Output{}, false, shmFrame)
+	dev, sess := &fakeDevice{echo: true}, probing(1)
+	src, err := newGPUSource(shm64x32(), dev, sess, offer(), layouts, probeFirstFrame)
 	if err != nil {
 		t.Fatalf("a failed linear copy declined the GPU: %v", err)
 	}
 	if src.Modifier() != tiled || len(dev.asked) != 2 || dev.targets != 1 {
 		t.Errorf("streams modifier %s after asking %v with %d render targets, want the tiling after linear, as a render target", src.Modifier(), dev.asked, dev.targets)
 	}
-	d, err := src.AllocDmabuf()
-	if err != nil || dev.targets != 2 {
-		t.Fatalf("the stream's buffer: err %v, %d render targets, want the probed tiling as a render target", err, dev.targets)
+	if sess.imported != sess.destroyed {
+		t.Errorf("%d probes imported, %d destroyed", sess.imported, sess.destroyed)
 	}
-	d.Release()
-	if cp.imported != cp.destroyed {
-		t.Errorf("%d probes imported, %d destroyed", cp.imported, cp.destroyed)
+	if src, err := newGPUSource(shm64x32(), &fakeDevice{echo: true}, probing(1), offer(), layouts, probeImport); err != nil || src.Modifier() != fourcc.Linear {
+		t.Errorf("a probe that only imports took %v, %v; want linear", src, err)
 	}
 
-	dev, cp = &fakeDevice{echo: true}, &fakeCopy{failCapture: true}
-	_, err = probeGPUSource(nil, dev, cp, offer(), layouts, capture.Output{}, false, shmFrame)
+	dev = &fakeDevice{echo: true}
+	_, err = newGPUSource(shm64x32(), dev, probing(2), offer(), layouts, probeFirstFrame)
 	if !errors.Is(err, errNoDmabuf) || !strings.Contains(err.Error(), "modifier linear:") || !strings.Contains(err.Error(), "modifier 0x0300000000606012:") {
 		t.Errorf("every layout failing gave %v, want errNoDmabuf naming both", err)
 	}
@@ -200,7 +212,7 @@ func TestProbeFallsBackFromLinearToTheTiling(t *testing.T) {
 			t.Error("a declined probe leaked its buffer")
 		}
 	}
-	if _, err := probeGPUSource(nil, &fakeDevice{}, &fakeCopy{}, offer(), nil, capture.Output{}, false, shmFrame); !errors.Is(err, errNoDmabuf) {
+	if _, err := newGPUSource(shm64x32(), &fakeDevice{}, probing(0), offer(), nil, probeImport); !errors.Is(err, errNoDmabuf) {
 		t.Errorf("no layout at all gave %v, want errNoDmabuf", err)
 	}
 }
@@ -212,53 +224,12 @@ func (otherDmabuf) Offset() uint32 { return 0 }
 func (otherDmabuf) Stride() uint32 { return 0 }
 func (otherDmabuf) Release()       {}
 
-func TestGPUSourceAllocatesAtTheModifierAndFillsInPlace(t *testing.T) {
-	dev, cp := &fakeDevice{}, &fakeCopy{}
-	src, err := probeGPUSource(nil, dev, cp, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, capture.Output{}, false, shmFrame)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var _ pipewire.DmabufSource = src
-	d, err := src.AllocDmabuf()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := dev.asked[len(dev.asked)-1]; !slices.Equal(got, []fourcc.Modifier{7}) {
-		t.Errorf("allocated with %v, want the probed modifier", got)
-	}
-	if d.Stride() != 256 || d.Fd() < 0 {
-		t.Errorf("buffer stride %d fd %d", d.Stride(), d.Fd())
-	}
-	damage, ok := src.FillDmabuf(d)
-	if !ok || damage != nil {
-		t.Errorf("fill = %v %v, want a whole frame", damage, ok)
-	}
-	if _, ok := src.FillDmabuf(otherDmabuf{}); ok {
-		t.Error("a buffer the source did not allocate filled")
-	}
-	cp.failCapture = true
-	if _, ok := src.FillDmabuf(d); ok {
-		t.Error("a failed copy reported a frame")
-	}
-	fd := d.Fd()
-	d.Release()
-	if open(fd) || cp.destroyed != cp.imported {
-		t.Errorf("release: fd open %v, %d of %d imports destroyed", open(fd), cp.destroyed, cp.imported)
-	}
-}
-
-func TestScreencopyRejectsAForeignBuffer(t *testing.T) {
-	if err := (screencopy{}).CopyInto(capture.Output{}, false, fakeImport{new(int)}); err == nil {
-		t.Error("a buffer another client imported was captured into")
-	}
-}
-
 // A GPU compositor's shm and dmabuf formats differ: the stream offers
 // each its own.
 func TestProbeTakesADmabufFormatOtherThanTheShmOne(t *testing.T) {
-	shm24 := &capture.Frame{Width: 64, Height: 32, Stride: 192, Format: capture.FormatBGR888}
+	shm24 := fixedShm{64, 32, 192}
 	offered := capture.DmabufFormat{Fourcc: capture.FormatABGR8888.Fourcc(), Width: 64, Height: 32}
-	src, err := probeGPUSource(nil, &fakeDevice{}, &fakeCopy{}, offered, []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, capture.Output{}, false, shm24)
+	src, err := newGPUSource(shm24, &fakeDevice{}, probing(0), offered, []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeFirstFrame)
 	if err != nil {
 		t.Fatal(err)
 	}

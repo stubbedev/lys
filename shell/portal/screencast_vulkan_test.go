@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/dmabufprobe"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/pipewire"
 	"github.com/stubbedev/lys/lib/pipewire/pwtest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -59,7 +60,7 @@ func isDmabuf(fd int) bool {
 // the PipeWire side gets one of the same layout, and releasing either
 // closes its fd.
 func TestVulkanBuffersAreLinearXRGBDmabufs(t *testing.T) {
-	dev, cp := realDevice(t), &fakeCopy{}
+	dev, cp := realDevice(t), probing(0)
 	mods, err := dev.ExportModifiers(fourcc.XRGB8888)
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +69,7 @@ func TestVulkanBuffersAreLinearXRGBDmabufs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src, err := probeGPUSource(nil, dev, cp, offer(), dmabufprobe.Layouts(mods, rendered, mods), capture.Output{}, false, shmFrame)
+	src, err := newGPUSource(shm64x32(), dev, cp, offer(), dmabufprobe.Layouts(mods, rendered, mods), probeFirstFrame)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,9 +97,8 @@ func TestVulkanBuffersAreLinearXRGBDmabufs(t *testing.T) {
 	if !isDmabuf(fd) || d.Stride() != probe.Planes[0].Stride {
 		t.Errorf("the PipeWire buffer: fd %d dmabuf %v stride %d, want a dmabuf of stride %d", fd, isDmabuf(fd), d.Stride(), probe.Planes[0].Stride)
 	}
-	if _, ok := src.FillDmabuf(d); !ok {
-		t.Error("the bound buffer took no frame")
-	}
+	t.Cleanup(src.Close)
+	waittest.Until(t, func() bool { _, ok := src.FillDmabuf(d); return ok }, "a frame copied into the bound buffer")
 	d.Release()
 	if isDmabuf(fd) {
 		t.Error("releasing the PipeWire buffer left its dmabuf open")
@@ -109,8 +109,8 @@ func TestVulkanBuffersAreLinearXRGBDmabufs(t *testing.T) {
 // implicit layout, which Vulkan never allocates) declines the stream,
 // naming both lists, with nothing left imported.
 func TestVulkanDeclinesWithoutASharedModifier(t *testing.T) {
-	dev, cp := realDevice(t), &fakeCopy{}
-	_, err := probeGPUSource(nil, dev, cp, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Invalid, Render: true}}, capture.Output{}, false, shmFrame)
+	dev, cp := realDevice(t), probing(0)
+	_, err := newGPUSource(shm64x32(), dev, cp, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Invalid, Render: true}}, probeFirstFrame)
 	if !errors.Is(err, errNoDmabuf) || !strings.Contains(err.Error(), "none of the modifiers") {
 		t.Fatalf("err = %v, want errNoDmabuf naming the modifier lists", err)
 	}
@@ -156,23 +156,11 @@ func TestOutputStreamTakesTheGPUOrSaysWhyNot(t *testing.T) {
 
 	logged := logtest.Capture(t)
 	streams := screenStreams{openDevice: openVulkanAllocator}
-	s, err := streams.startGPU(output, castCursor{}, 30)
-	if err != nil {
-		t.Fatalf("the zero-copy path declined: %v", err)
-	}
-	s.Close()
+	zeroCopy(t, streams, output).Close()
 	region := sharepicker.Target{Kind: sharepicker.TargetRegion, Name: output.Name, X: 10, Y: 20, Width: 200, Height: 100}
-	s, err = streams.startGPU(region, castCursor{}, 30)
-	if err != nil {
-		t.Fatalf("the zero-copy path declined a region: %v", err)
-	}
+	s := zeroCopy(t, streams, region)
 	if w, h := s.Size(); w != 200 || h != 100 {
 		t.Errorf("the region's stream is %dx%d, want 200x100", w, h)
-	}
-	s.Close()
-	s, err = streams.start(output, cursorHidden, 30)
-	if err != nil {
-		t.Fatal(err)
 	}
 	s.Close()
 	if got := logged.String(); got != "" {
@@ -192,6 +180,25 @@ func TestOutputStreamTakesTheGPUOrSaysWhyNot(t *testing.T) {
 	if got := logged.String(); got != want {
 		t.Errorf("logged %q, want once %q", got, want)
 	}
+}
+
+// zeroCopy starts target's stream, which must take the GPU.
+func zeroCopy(t *testing.T, streams screenStreams, target sharepicker.Target) screenStream {
+	t.Helper()
+	s, err := streams.start(target, cursorHidden, 30)
+	if err != nil {
+		t.Fatalf("%s: %v", target.Payload(), err)
+	}
+	if src := s.(*pipewireStream).source; !isGPU(src) {
+		s.Close()
+		t.Fatalf("%s streams from %T, not zero-copy", target.Payload(), src)
+	}
+	return s
+}
+
+func isGPU(src pipewire.Source) bool {
+	_, ok := src.(*gpuSource)
+	return ok
 }
 
 // sharedWindow maps a window on a's sway, showing label, and returns
@@ -258,10 +265,7 @@ func TestWindowStreamTakesTheGPUOrSaysWhyNot(t *testing.T) {
 
 	logged := logtest.Capture(t)
 	streams := screenStreams{openDevice: openVulkanAllocator}
-	s, err := streams.startWindowGPU(window.Name, castCursor{}, 30)
-	if err != nil {
-		t.Fatalf("the zero-copy path declined: %v", err)
-	}
+	s := zeroCopy(t, streams, window)
 	w, h := s.Size()
 	if w <= 0 || h <= 0 || s.NodeID() == 0 {
 		t.Fatalf("the GPU stream is %dx%d on node %d", w, h, s.NodeID())
@@ -273,21 +277,16 @@ func TestWindowStreamTakesTheGPUOrSaysWhyNot(t *testing.T) {
 		}
 	}
 	s.Close()
-	s, err = streams.start(window, cursorHidden, 30)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.Close()
 	if got := logged.String(); got != "" {
 		t.Errorf("a zero-copy window stream logged %q", got)
 	}
 
 	noVulkan := errors.New("no Vulkan device")
-	s, err = screenStreams{openDevice: func(uint64) (gpuAllocator, error) { return nil, noVulkan }}.start(window, cursorHidden, 30)
+	shm, err := screenStreams{openDevice: func(uint64) (gpuAllocator, error) { return nil, noVulkan }}.start(window, cursorHidden, 30)
 	if err != nil {
 		t.Fatalf("no Vulkan device failed the stream instead of falling back: %v", err)
 	}
-	defer s.Close()
+	defer shm.Close()
 	want := "portal: screencast: window " + window.Name + " streams through shared memory: screencast: no dmabuf path: no Vulkan device\n"
 	if got := logged.String(); got != want {
 		t.Errorf("logged %q, want once %q", got, want)
@@ -311,12 +310,13 @@ func TestWindowSessionCopiesIntoTheStreamsBuffers(t *testing.T) {
 	if !ok {
 		t.Fatal("the shared window is gone")
 	}
-	grab := toplevelGrab(c, tl, false)
-	first, err := grab(nil)
+	shm, err := capture.OpenToplevelStream(id, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	offered, err := sessionDmabufFormat(c, tl, false)
+	t.Cleanup(func() { _ = shm.Close() })
+	open := sessionOpener(c, tl, false)
+	offered, err := preferredDmabufFormat(open)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +324,7 @@ func TestWindowSessionCopiesIntoTheStreamsBuffers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src, err := newWindowGPUSource(newSnapshotSource(grab, first, newVanishWatch(toplevelGone(c, id))), dev, &sourceSession{c: c, src: tl}, offered, layouts)
+	src, err := newGPUSource(&extSource{stream: shm}, dev, &castCapture{c: c, open: open}, offered, layouts, probeImport)
 	if err != nil {
 		t.Fatalf("the zero-copy path declined: %v", err)
 	}

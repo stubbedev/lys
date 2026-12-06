@@ -30,20 +30,35 @@ var ErrNoVideoEncoder = gpu.ErrNoVideoEncoder
 var errOutputGone = errors.New("recorder: the output is gone")
 
 // screen is an output captured into GPU memory: the capture connection,
-// the Vulkan device behind the DRM device the compositor names, and one
-// buffer on it, in the first modifier that probes, that the compositor
-// copies each frame of the whole output into. source is the part of
-// that buffer recorded: all of it for an output, a region's pixels for
-// a region.
+// the Vulkan device behind the DRM device the compositor names, and two
+// buffers on it, in the first modifier that probes, that a damage-driven
+// capture copies frames of the whole output into, one while the other
+// holds the latest frame. source is the part of a buffer recorded: all
+// of it for an output, a region's pixels for a region.
 type screen struct {
 	client   *capture.Client
 	output   capture.Output
-	cursor   bool
+	capture  capture.DmabufCapture
 	dev      *gpu.Device
-	buf      *gpu.Buffer
-	frame    *capture.DmabufBuffer
+	frames   *doubleBuffer[screenBuffer]
 	modifier fourcc.Modifier
 	source   image.Rectangle
+}
+
+// screenBuffer is one of the screen's buffers and the compositor's
+// import of it.
+type screenBuffer struct {
+	buf      *gpu.Buffer
+	imported *capture.DmabufBuffer
+}
+
+func (b screenBuffer) close() {
+	if b.imported != nil {
+		b.imported.Destroy()
+	}
+	if b.buf != nil {
+		b.buf.Close()
+	}
 }
 
 // openScreen opens target, an output or a region of one in its logical
@@ -60,15 +75,15 @@ func openScreen(target sharepicker.Target, cursor bool, logical LogicalSize, ope
 	if !ok {
 		return nil, errors.Join(fmt.Errorf("%w: %s", errOutputGone, output), closeClient(c, output))
 	}
-	s := &screen{client: c, output: o, cursor: cursor}
+	s := &screen{client: c, output: o}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, s.Close())
 		}
 	}()
-	offered, err := c.DmabufFormat(o, cursor)
+	offered, err := outputDmabufFormat(c, o, cursor)
 	if err != nil {
-		return nil, fmt.Errorf("recorder: output %s offers no screencopy into GPU memory: %w", output, err)
+		return nil, fmt.Errorf("recorder: output %s offers no capture into GPU memory: %w", output, err)
 	}
 	if s.source, err = targetSource(target, logical, image.Pt(offered.Width, offered.Height), o.Transform); err != nil {
 		return nil, err
@@ -83,16 +98,42 @@ func openScreen(target sharepicker.Target, cursor bool, logical LogicalSize, ope
 	if err != nil {
 		return nil, fmt.Errorf("recorder: the modifiers %s allocates %v in: %w", s.dev.Name(), offered.Fourcc, err)
 	}
-	probed, layout, err := dmabufprobe.First(dmabufprobe.Layouts(offered.Modifiers, nil, exported), func(l dmabufprobe.Layout) (*probedBuffer, error) {
-		return s.probe(offered, l.Modifier)
+	probed, layout, err := dmabufprobe.First(dmabufprobe.Layouts(offered.Modifiers, nil, exported), func(l dmabufprobe.Layout) (probedBuffer, error) {
+		return s.probe(offered, l.Modifier, cursor)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("recorder: output %s: no %dx%d %v buffer on %s takes its frames: %w", output, offered.Width, offered.Height, offered.Fourcc, s.dev.Name(), err)
 	}
-	s.buf, s.frame, s.modifier = probed.buf, probed.frame, layout.Modifier
+	s.capture, s.modifier = probed.capture, layout.Modifier
+	back, err := s.allocate(offered, layout.Modifier)
+	if err != nil {
+		probed.buf.close()
+		return nil, fmt.Errorf("recorder: output %s: the second buffer: %w", output, err)
+	}
+	s.frames = newDoubleBuffer(probed.buf, back, func(b screenBuffer) error {
+		_, err := s.capture.Capture(b.imported)
+		return err
+	})
 	log.Printf("recorder: capturing %s (%dx%d %v, transform %d, recording %v) on %s in modifier %s", target.Payload(), offered.Width, offered.Height,
 		offered.Fourcc, o.Transform, s.source, s.dev.Name(), s.modifier)
 	return s, nil
+}
+
+// outputDmabufFormat is the dmabuf layout the output's capture prefers,
+// read from a capture opened for it and closed again.
+func outputDmabufFormat(c *capture.Client, o capture.Output, cursor bool) (capture.DmabufFormat, error) {
+	probe, err := c.OpenOutputDmabufCapture(o, cursor)
+	if err != nil {
+		return capture.DmabufFormat{}, err
+	}
+	formats, err := probe.Formats()
+	if err := errors.Join(err, probe.Close()); err != nil {
+		return capture.DmabufFormat{}, err
+	}
+	if len(formats) == 0 {
+		return capture.DmabufFormat{}, errors.New("the capture offers no dmabuf format")
+	}
+	return formats[0], nil
 }
 
 // targetSource is the part of the output's buffer target records: the
@@ -128,29 +169,46 @@ func requireH264(d *gpu.Device) error {
 	return fmt.Errorf("recorder: %w", err)
 }
 
+// probedBuffer is a buffer a capture of its own copied its first frame
+// into.
 type probedBuffer struct {
-	buf   *gpu.Buffer
-	frame *capture.DmabufBuffer
+	buf     screenBuffer
+	capture capture.DmabufCapture
 }
 
 // probe allocates a buffer in modifier, has the compositor import it,
-// and copies a frame into it.
-func (s *screen) probe(offered capture.DmabufFormat, modifier fourcc.Modifier) (*probedBuffer, error) {
+// and has a new capture of the output copy its first frame into it: the
+// capture the recording then goes on with.
+func (s *screen) probe(offered capture.DmabufFormat, modifier fourcc.Modifier, cursor bool) (probedBuffer, error) {
+	b, err := s.allocate(offered, modifier)
+	if err != nil {
+		return probedBuffer{}, err
+	}
+	k, err := s.client.OpenOutputDmabufCapture(s.output, cursor)
+	if err != nil {
+		b.close()
+		return probedBuffer{}, fmt.Errorf("open the capture: %w", err)
+	}
+	if _, err := k.Capture(b.imported); err != nil {
+		b.close()
+		return probedBuffer{}, errors.Join(fmt.Errorf("copy a frame into it: %w", err), k.Close())
+	}
+	return probedBuffer{buf: b, capture: k}, nil
+}
+
+// allocate allocates a buffer of offered's size and format in modifier
+// and has the compositor import it.
+func (s *screen) allocate(offered capture.DmabufFormat, modifier fourcc.Modifier) (screenBuffer, error) {
 	b, err := s.dev.NewBuffer(offered.Width, offered.Height, offered.Fourcc, []fourcc.Modifier{modifier})
 	if err != nil {
-		return nil, err
+		return screenBuffer{}, err
 	}
-	frame, err := s.client.ImportDmabuf(b.Dmabuf())
+	imported, err := s.client.ImportDmabuf(b.Dmabuf())
 	if err != nil {
 		b.Close()
-		return nil, fmt.Errorf("import: %w", err)
+		return screenBuffer{}, fmt.Errorf("import: %w", err)
 	}
-	if err := s.client.CopyOutputDmabuf(s.output, s.cursor, frame); err != nil {
-		frame.Destroy()
-		b.Close()
-		return nil, fmt.Errorf("screencopy into it: %w", err)
-	}
-	return &probedBuffer{buf: b, frame: frame}, nil
+	return screenBuffer{buf: b, imported: imported}, nil
 }
 
 // frameSize is the recorded frame's size in pixels: the source turned
@@ -159,18 +217,24 @@ func (s *screen) frameSize() image.Point {
 	return uprightSize(s.source.Size(), s.output.Transform)
 }
 
-// Close releases the buffer, the device and the connection.
+// Close ends the capture, waits for a copy it wakes, and releases the
+// buffers, the device and the connection.
 func (s *screen) Close() error {
-	if s.frame != nil {
-		s.frame.Destroy()
+	var err error
+	if s.capture != nil {
+		if cerr := s.capture.Close(); cerr != nil {
+			err = fmt.Errorf("recorder: close the capture of %s: %w", s.output.Name, cerr)
+		}
 	}
-	if s.buf != nil {
-		s.buf.Close()
+	if s.frames != nil {
+		for _, b := range s.frames.close() {
+			b.close()
+		}
 	}
 	if s.dev != nil {
 		s.dev.Close()
 	}
-	return closeClient(s.client, s.output.Name)
+	return errors.Join(err, closeClient(s.client, s.output.Name))
 }
 
 func closeClient(c *capture.Client, output string) error {
@@ -228,27 +292,28 @@ func (v *gpuVideo) SetOverlay(img *image.RGBA, dst image.Rectangle) error {
 	return v.enc.SetOverlay(img, dst)
 }
 
-// Frame copies the output into the buffer and encodes it. A failed copy
-// skips the frame, unless the output is gone, which ends the recording.
+// Frame encodes the output's latest frame: the one a copy that landed
+// since the last tick brought, else the last one again, so a still
+// output costs the compositor no copy and the file keeps its frame rate.
+// A failed copy keeps the last frame, unless the output is gone or
+// changed size, which ends the recording.
 func (v *gpuVideo) Frame(pts time.Duration) ([]gpu.Packet, error) {
-	if err := v.s.client.CopyOutputDmabuf(v.s.output, v.s.cursor, v.s.frame); err != nil {
-		if rerr := v.s.client.Refresh(); rerr != nil {
-			return nil, fmt.Errorf("recorder: the compositor connection failed after a failed copy (%w): %w", err, rerr)
+	front, err := v.s.frames.advance()
+	switch {
+	case err == nil:
+		if v.failing {
+			log.Printf("recorder: copying %s recovered", v.s.output.Name)
+			v.failing = false
 		}
-		if _, ok := v.s.client.OutputByName(v.s.output.Name); !ok {
-			return nil, fmt.Errorf("%w: %s", errOutputGone, v.s.output.Name)
-		}
-		if !v.failing {
-			log.Printf("recorder: copying %s failing, frames skipped: %v", v.s.output.Name, err)
-			v.failing = true
-		}
-		return nil, nil
+	case errors.Is(err, capture.ErrSessionStopped):
+		return nil, fmt.Errorf("%w: %s", errOutputGone, v.s.output.Name)
+	case errors.Is(err, capture.ErrReconfigured):
+		return nil, fmt.Errorf("recorder: output %s changed size mid-recording: %w", v.s.output.Name, err)
+	case !v.failing:
+		log.Printf("recorder: copying %s failing, the last frame repeated: %v", v.s.output.Name, err)
+		v.failing = true
 	}
-	if v.failing {
-		log.Printf("recorder: copying %s recovered", v.s.output.Name)
-		v.failing = false
-	}
-	pkts, err := v.enc.Encode(v.s.buf, pts)
+	pkts, err := v.enc.Encode(front.buf, pts)
 	if err != nil {
 		return nil, fmt.Errorf("recorder: encode the frame at %v: %w", pts, err)
 	}

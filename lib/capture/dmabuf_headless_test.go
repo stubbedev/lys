@@ -103,11 +103,11 @@ func TestHeadlessDmabufCapture(t *testing.T) {
 	// Some GPUs (NVIDIA among them) import a linear dmabuf for
 	// sampling only and cannot render the copy into it; the
 	// compositor then fails the copy, which is its verdict, not ours.
-	if _, err := c.CaptureOutputDmabuf(out, false, buf); errors.Is(err, capture.ErrFailed) {
+	if err := copyFrame(c, out, buf); errors.Is(err, capture.ErrFailed) {
 		t.Skip("compositor cannot render into a linear udmabuf on this GPU")
 	}
 	wltest.Eventually(t, "red frame in the dmabuf", func() error {
-		if _, err := c.CaptureOutputDmabuf(out, false, buf); err != nil {
+		if err := copyFrame(c, out, buf); err != nil {
 			return err
 		}
 		f := &capture.Frame{Width: format.Width, Height: format.Height, Stride: stride, Format: capture.FormatFromFourcc(format.Fourcc), Data: mem}
@@ -119,41 +119,67 @@ func TestHeadlessDmabufCapture(t *testing.T) {
 	})
 }
 
-// TestHeadlessDmabufCopyTakesAnIdleFrame pins the plain copy: on an
-// output that has not changed since the last capture, the damage copy
-// waits for a change, while CopyOutputDmabuf takes the next frame and
-// returns.
-func TestHeadlessDmabufCopyTakesAnIdleFrame(t *testing.T) {
+// copyFrame copies the output's frame into buf at once: the first frame
+// of a capture of its own.
+func copyFrame(c *capture.Client, out capture.Output, buf *capture.DmabufBuffer) error {
+	s, err := c.OpenOutputDmabufCapture(out, false)
+	if err != nil {
+		return err
+	}
+	_, err = s.Capture(buf)
+	return errors.Join(err, s.Close())
+}
+
+// TestHeadlessDmabufCaptureWaitsOnAnIdleOutput pins the damage-driven
+// capture: its first frame of an idle output lands at once, the next
+// waits for the output to change until Close ends that wait, which
+// a frame copied at once would have beaten.
+func TestHeadlessDmabufCaptureWaitsOnAnIdleOutput(t *testing.T) {
 	wltest.Require(t)
 	c := captureClient(t)
 	if !c.HasDmabuf() {
 		t.Skip("compositor offers no linux-dmabuf (CPU renderer)")
 	}
 	out := c.Outputs()[0]
-	format, err := c.DmabufFormat(out, false)
+	session, err := c.OpenOutputDmabufCapture(out, false)
 	if err != nil {
-		t.Skipf("no dmabuf screencopy target: %v", err)
+		t.Skipf("no dmabuf capture: %v", err)
 	}
-	stride := format.Width * 4
-	fd, _ := newUdmabuf(t, (stride*format.Height+4095)&^4095)
-	buf, err := c.ImportDmabuf(dmabuf.Buffer{
-		Width: format.Width, Height: format.Height, Format: format.Fourcc,
-		Planes: []dmabuf.Plane{{FD: fd, Stride: uint32(stride)}},
-	})
+	formats, err := session.Formats()
 	if err != nil {
-		t.Skipf("import: %v", err)
+		t.Fatal(err)
+	}
+	format := formats[0]
+	d, err := gpu.OpenNode(format.Device)
+	if errors.Is(err, gpu.ErrNoVulkan) {
+		t.Skipf("no Vulkan: %v", err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	gbuf, err := d.NewBuffer(format.Width, format.Height, format.Fourcc, format.Modifiers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gbuf.Close()
+	buf, err := c.ImportDmabuf(gbuf.Dmabuf())
+	if err != nil {
+		t.Fatal(err)
 	}
 	defer buf.Destroy()
-	for i := range 3 {
-		done := make(chan error, 1)
-		go func() { done <- c.CopyOutputDmabuf(out, false, buf) }()
-		err := waittest.For(t, done, fmt.Sprintf("copy %d of an idle output", i))
-		if errors.Is(err, capture.ErrFailed) {
-			t.Skip("compositor cannot render into a linear udmabuf on this GPU")
-		}
-		if err != nil {
-			t.Fatalf("copy %d: %v", i, err)
-		}
+	first := make(chan error, 1)
+	go func() { _, err := session.Capture(buf); first <- err }()
+	if err := waittest.For(t, first, "the first frame of an idle output"); err != nil {
+		t.Fatalf("first frame: %v", err)
+	}
+	second := make(chan error, 1)
+	go func() { _, err := session.Capture(buf); second <- err }()
+	if err := session.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := waittest.For(t, second, "Close to end the wait"); !errors.Is(err, capture.ErrClosed) {
+		t.Fatalf("the waiting capture ended with %v, want ErrClosed", err)
 	}
 }
 
@@ -199,7 +225,7 @@ func TestHeadlessDmabufCaptureIntoGPUBuffer(t *testing.T) {
 	defer imported.Destroy()
 	t.Logf("%s buffer in modifier %s", d.Name(), buf.Dmabuf().Modifier)
 	wltest.Eventually(t, "red frame in the GPU buffer", func() error {
-		if err := c.CopyOutputDmabuf(out, false, imported); err != nil {
+		if err := copyFrame(c, out, imported); err != nil {
 			return err
 		}
 		img, err := buf.ReadPixels()
@@ -283,7 +309,7 @@ func TestHeadlessDmabufTransformedOutput(t *testing.T) {
 					return err
 				}
 				defer imported.Destroy()
-				if err := c.CopyOutputDmabuf(out, false, imported); err != nil {
+				if err := copyFrame(c, out, imported); err != nil {
 					return err
 				}
 				img, err := buf.ReadPixels()

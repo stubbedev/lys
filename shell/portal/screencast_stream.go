@@ -70,26 +70,14 @@ func (s *pipewireStream) Serial() uint64              { return s.producer.Serial
 func (s *pipewireStream) Size() (width, height int32) { return s.width, s.height }
 func (s *pipewireStream) Ended() <-chan struct{}      { return s.ended }
 
-// vanishWatch closes ended the first time a failed capture finds its
-// target gone: a closed window or an unplugged output ends the stream,
-// a transient copy failure does not.
+// vanishWatch closes ended the first time end is called: the target
+// went away.
 type vanishWatch struct {
-	gone  func() bool
 	once  sync.Once
 	ended chan struct{}
 }
 
-func newVanishWatch(gone func() bool) *vanishWatch {
-	return &vanishWatch{gone: gone, ended: make(chan struct{})}
-}
-
-// failed checks the target after a failed capture; a source without a
-// watch never ends by itself.
-func (v *vanishWatch) failed() {
-	if v != nil && v.gone() {
-		v.end()
-	}
-}
+func newVanishWatch() *vanishWatch { return &vanishWatch{ended: make(chan struct{})} }
 
 // end ends the stream, once.
 func (v *vanishWatch) end() { v.once.Do(func() { close(v.ended) }) }
@@ -133,47 +121,76 @@ type castCursor struct {
 	pointer *castPointer
 }
 
-// startCapture opens the capture for target and its producer. An
-// output, a region and a window stream zero-copy when the compositor and
-// the GPU allow; else, logged with the reason, an output streams from an
-// ext-image-copy session (damage-driven: a static screen sends nothing
-// new), and a compositor without it, a region, and a window take one
-// screencopy or toplevel capture per frame.
+// startCapture opens the capture for target and its producer. Every
+// target streams from a damage-driven capture: a frame goes out only
+// when the target changed. A consumer of GPU buffers takes them
+// zero-copy when the compositor and the GPU allow; else, logged with the
+// reason, and for a consumer of shared memory, the frames come from a
+// shared-memory capture.Stream, which starts capturing on the first
+// frame such a consumer asks for.
 func (st screenStreams) startCapture(target sharepicker.Target, cur castCursor, fps uint32) (screenStream, error) {
-	if target.Kind == sharepicker.TargetWindow || target.Kind == sharepicker.TargetDynamic {
-		s, err := st.startSessionTarget(target, cur, fps)
-		if err == nil {
-			return s, nil
-		}
-		if !errors.Is(err, errNoDmabuf) {
-			return nil, err
-		}
-		warnf("screencast: %s streams through shared memory: %v", sessionTargetName(target), err)
+	shm, err := openTargetStream(target, cur.paint)
+	if err != nil {
+		return nil, fmt.Errorf("screencast: capture %s: %w", targetName(target), err)
 	}
-	if target.Kind == sharepicker.TargetOutput || target.Kind == sharepicker.TargetRegion {
-		s, err := st.startGPU(target, cur, fps)
-		if err == nil {
-			return s, nil
-		}
-		if !errors.Is(err, errNoDmabuf) {
-			return nil, err
-		}
-		if target.Kind == sharepicker.TargetRegion {
-			warnf("screencast: a region of output %s streams through shared memory: %v", target.Name, err)
-			return startSnapshotStream(target, cur, fps)
-		}
-		warnf("screencast: output %s streams through shared memory: %v", target.Name, err)
-		if s, err := capture.OpenOutputStream(target.Name, cur.paint); err == nil {
-			info := s.Info()
-			return startProducer(producerGeometry{
-				width: info.Width, height: info.Height, stride: info.Stride, format: info.Format,
-				fps: effectiveFPS(fps, info.RefreshMHz), transform: uint32(info.Transform),
-			}, &extSource{stream: s}, cur.pointer, s.Done(), func() { _ = s.Close() })
-		} else if !errors.Is(err, capture.ErrUnsupported) {
-			return nil, err
-		}
+	info := shm.Info()
+	g := producerGeometry{
+		width: info.Width, height: info.Height, stride: info.Stride, format: info.Format,
+		fps: effectiveFPS(fps, info.RefreshMHz), transform: uint32(info.Transform),
 	}
-	return startSnapshotStream(target, cur, fps)
+	ext := &extSource{stream: shm}
+	gpu, err := st.startGPU(target, cur, ext)
+	if errors.Is(err, errNoDmabuf) {
+		warnf("screencast: %s streams through shared memory: %v", targetName(target), err)
+		return startProducer(g, ext, cur.pointer, shm.Done(), func() { _ = shm.Close() })
+	}
+	if err != nil {
+		_ = shm.Close()
+		return nil, err
+	}
+	return startProducer(g, gpu.src, cur.pointer, firstOf(shm.Done(), gpu.src.watch.ended), func() {
+		gpu.close()
+		_ = shm.Close()
+	})
+}
+
+// openTargetStream opens the shared-memory capture of target.
+func openTargetStream(target sharepicker.Target, cursor bool) (*capture.Stream, error) {
+	switch target.Kind {
+	case sharepicker.TargetWindow:
+		return capture.OpenToplevelStream(target.Name, cursor)
+	case sharepicker.TargetDynamic:
+		return capture.OpenDynamicStream(cursor)
+	case sharepicker.TargetRegion:
+		return capture.OpenRegionStream(target.Name, *regionOf(target), cursor)
+	}
+	return capture.OpenOutputStream(target.Name, cursor)
+}
+
+// targetName names a target in the log.
+func targetName(t sharepicker.Target) string {
+	switch t.Kind {
+	case sharepicker.TargetWindow:
+		return "window " + t.Name
+	case sharepicker.TargetDynamic:
+		return "the cast target"
+	case sharepicker.TargetRegion:
+		return "a region of output " + t.Name
+	}
+	return "output " + t.Name
+}
+
+// firstOf closes once a or b does.
+func firstOf(a, b <-chan struct{}) <-chan struct{} {
+	out := make(chan struct{})
+	go func() {
+		defer close(out)
+		select {
+		case <-a:
+		case <-b:
+		}
+	}()
+	return out
 }
 
 // producerGeometry is the stream's fixed layout, from its first frame.
@@ -237,18 +254,30 @@ func videoFormat(f capture.Format) pipewire.VideoFormat {
 	return pipewire.VideoBGRx
 }
 
-// extSource hands the producer the ext-image-copy stream's newest
-// frame, once each.
+// extSource hands the producer the capture.Stream's newest frame, once
+// each, and again after stillRefresh while the source stays still. Its
+// frames follow the source's size: Size reports the stream's layout, the
+// producer renegotiates to it, and a frame of another layout is skipped.
 type extSource struct {
 	stream *capture.Stream
 	frame  capture.StreamFrame
 	seq    uint64
 	sent   bool
 	at     time.Time
+	// width, height and stride are the layout Size reported last, the
+	// one the producer's buffers have.
+	width, height, stride int
+}
+
+// Size is the stream's layout now.
+func (e *extSource) Size() (width, height, stride uint32) {
+	info := e.stream.Info()
+	e.width, e.height, e.stride = info.Width, info.Height, info.Stride
+	return intconv.Clamp[uint32](info.Width), intconv.Clamp[uint32](info.Height), intconv.Clamp[uint32](info.Stride)
 }
 
 // Restart has the next fill send the latest frame again: a consumer's
-// new buffers hold nothing, and a still output brings no newer one.
+// new buffers hold nothing, and a still source brings no newer one.
 func (e *extSource) Restart() { e.sent = false }
 
 func (e *extSource) Fill(dst []byte) ([]pipewire.Rect, bool) {
@@ -256,6 +285,9 @@ func (e *extSource) Fill(dst []byte) ([]pipewire.Rect, bool) {
 		return nil, false
 	}
 	f := &e.frame
+	if f.Width != e.width || f.Height != e.height || f.Stride != e.stride || len(dst) < f.Stride*f.Height {
+		return nil, false
+	}
 	now := time.Now()
 	if e.sent && f.Seq == e.seq && now.Sub(e.at) < stillRefresh {
 		return nil, false
@@ -359,121 +391,6 @@ func rects(damage []capture.Rect) []pipewire.Rect {
 	return out
 }
 
-// snapshotSource captures a fresh frame on every fill. Its frames may
-// change size (a resized window): Size reports the newest layout, and
-// the producer renegotiates the stream to it.
-type snapshotSource struct {
-	grab                  func(dst []byte) (*capture.Frame, error)
-	width, height, stride int
-	buf                   []byte
-	watch                 *vanishWatch
-	// failing is whether the captures fail, logged when that starts
-	// and when it stops rather than per frame.
-	failing bool
-}
-
-func newSnapshotSource(grab func([]byte) (*capture.Frame, error), first *capture.Frame, watch *vanishWatch) *snapshotSource {
-	return &snapshotSource{grab: grab, width: first.Width, height: first.Height, stride: first.Stride, buf: first.Data, watch: watch}
-}
-
-// Size is the newest frame's layout.
-func (s *snapshotSource) Size() (width, height, stride uint32) {
-	return intconv.Clamp[uint32](s.width), intconv.Clamp[uint32](s.height), intconv.Clamp[uint32](s.stride)
-}
-
-func (s *snapshotSource) Fill(dst []byte) ([]pipewire.Rect, bool) {
-	f, err := s.grab(s.buf)
-	if err != nil {
-		if !s.failing {
-			warnf("screencast: capture failing: %v", err)
-			s.failing = true
-		}
-		s.watch.failed()
-		return nil, false
-	}
-	if s.failing {
-		warnf("screencast: capture recovered")
-		s.failing = false
-	}
-	s.buf = f.Data
-	// A frame of a new layout does not fit the negotiated buffers: it
-	// is skipped, and Size makes the producer renegotiate.
-	if f.Width != s.width || f.Height != s.height || f.Stride != s.stride {
-		s.width, s.height, s.stride = f.Width, f.Height, f.Stride
-		return nil, false
-	}
-	if len(dst) < s.stride*s.height {
-		return nil, false
-	}
-	copyRows(dst, f)
-	return rects(f.Damage), true
-}
-
-// copyRows copies the frame top-down, undoing a y-inverted screencopy.
-func copyRows(dst []byte, f *capture.Frame) {
-	if !f.YInvert {
-		copy(dst, f.Data[:f.Stride*f.Height])
-		return
-	}
-	for row := range f.Height {
-		src := f.Data[(f.Height-1-row)*f.Stride:]
-		copy(dst[row*f.Stride:(row+1)*f.Stride], src[:f.Stride])
-	}
-}
-
-// startSnapshotStream captures per frame on a connection of its own.
-func startSnapshotStream(target sharepicker.Target, cur castCursor, fps uint32) (screenStream, error) {
-	c, err := capture.Connect()
-	if err != nil {
-		return nil, fmt.Errorf("cannot connect to wayland: %w", err)
-	}
-	var grab func([]byte) (*capture.Frame, error)
-	var gone func() bool
-	var refresh int32
-	var transform capture.Transform
-	switch target.Kind {
-	case sharepicker.TargetOutput, sharepicker.TargetRegion:
-		o, ok := findOutput(c, target.Name)
-		if !ok {
-			_ = c.Close()
-			return nil, fmt.Errorf("output '%s' is gone", target.Name)
-		}
-		gone = outputGone(c, target.Name)
-		refresh, transform = o.RefreshMHz, o.Transform
-		grab = outputGrab(c, o, regionOf(target), cur.paint)
-	case sharepicker.TargetWindow:
-		t, ok := findToplevel(c, target.Name)
-		if !ok {
-			_ = c.Close()
-			return nil, fmt.Errorf("window '%s' is gone", target.Name)
-		}
-		grab = toplevelGrab(c, t, cur.paint)
-		gone = toplevelGone(c, target.Name)
-	case sharepicker.TargetDynamic:
-		if !c.HasDynamicCapture() {
-			_ = c.Close()
-			return nil, fmt.Errorf("%w: the compositor offers no cast target", capture.ErrUnsupported)
-		}
-		grab, gone = dynamicGrab(c, cur.paint), never
-	}
-	first, err := grab(nil)
-	if err != nil {
-		_ = c.Close()
-		return nil, fmt.Errorf("initial capture failed: %w", err)
-	}
-	watch := newVanishWatch(gone)
-	src := newSnapshotSource(grab, first, watch)
-	return startProducer(producerGeometry{
-		width: first.Width, height: first.Height, stride: first.Stride, format: first.Format,
-		fps: effectiveFPS(fps, refresh), transform: uint32(transform),
-	}, src, cur.pointer, watch.ended, func() { _ = c.Close() })
-}
-
-// outputGone reports, on each call, whether the output left.
-func outputGone(c *capture.Client, name string) func() bool {
-	return func() bool { _, ok := findOutput(c, name); return !ok }
-}
-
 func findOutput(c *capture.Client, name string) (capture.Output, bool) {
 	for _, o := range c.Outputs() {
 		if o.Name == name {
@@ -496,27 +413,6 @@ func findToplevel(c *capture.Client, id string) (capture.Toplevel, bool) {
 	return capture.Toplevel{}, false
 }
 
-// never is the cast target's vanish check: it follows the target, and
-// ends only with its capture session.
-func never() bool { return false }
-
-// dynamicGrab captures the cast target per call, into dst when it fits.
-func dynamicGrab(c *capture.Client, cursor bool) func(dst []byte) (*capture.Frame, error) {
-	opts := capture.Options{Cursor: cursor}
-	return func(dst []byte) (*capture.Frame, error) { opts.Dst = dst; return c.CaptureDynamic(opts) }
-}
-
-// toplevelGone reports, on each call, whether the window closed.
-func toplevelGone(c *capture.Client, id string) func() bool {
-	return func() bool { _, ok := findToplevel(c, id); return !ok }
-}
-
-// toplevelGrab captures a window per call, into dst when it fits.
-func toplevelGrab(c *capture.Client, t capture.Toplevel, cursor bool) func(dst []byte) (*capture.Frame, error) {
-	opts := capture.Options{Cursor: cursor}
-	return func(dst []byte) (*capture.Frame, error) { opts.Dst = dst; return c.CaptureToplevel(t, opts) }
-}
-
 // regionOf is a region target's rectangle of its output; nil for a whole
 // output.
 func regionOf(t sharepicker.Target) *image.Rectangle {
@@ -525,54 +421,6 @@ func regionOf(t sharepicker.Target) *image.Rectangle {
 	}
 	r := image.Rect(int(t.X), int(t.Y), int(t.X+t.Width), int(t.Y+t.Height))
 	return &r
-}
-
-// outputGrab captures an output, or the region of it when one is given, per
-// call, into dst when it fits.
-func outputGrab(c *capture.Client, o capture.Output, region *image.Rectangle, cursor bool) func(dst []byte) (*capture.Frame, error) {
-	opts := capture.Options{Cursor: cursor}
-	if region == nil {
-		return func(dst []byte) (*capture.Frame, error) { opts.Dst = dst; return c.CaptureOutput(o, opts) }
-	}
-	return func(dst []byte) (*capture.Frame, error) {
-		opts.Dst = dst
-		return c.CaptureOutputRegion(o, *region, opts)
-	}
-}
-
-// sessionDmabufFormat is the dmabuf layout a capture session on src
-// prefers, read from a session opened for it and closed again: the
-// stream opens its own only once a consumer takes the GPU buffers.
-func sessionDmabufFormat(c *capture.Client, src capture.Source, cursor bool) (capture.DmabufFormat, error) {
-	session, err := c.OpenDmabufSession(src, cursor)
-	if err != nil {
-		return capture.DmabufFormat{}, err
-	}
-	formats, err := session.Formats()
-	if err := errors.Join(err, session.Close()); err != nil {
-		return capture.DmabufFormat{}, err
-	}
-	if len(formats) == 0 {
-		return capture.DmabufFormat{}, errors.New("the capture session offers no dmabuf format")
-	}
-	return formats[0], nil
-}
-
-// connectForDmabuf connects a zero-copy stream's capture client, and
-// its fail closes the client and marks any error errNoDmabuf, so the
-// caller takes the shared-memory paths.
-func connectForDmabuf() (*capture.Client, func(error) (screenStream, error), error) {
-	c, err := capture.Connect()
-	if err != nil {
-		return nil, nil, fmt.Errorf("%w: %w", errNoDmabuf, err)
-	}
-	return c, func(err error) (screenStream, error) {
-		_ = c.Close()
-		if errors.Is(err, errNoDmabuf) {
-			return nil, err
-		}
-		return nil, fmt.Errorf("%w: %w", errNoDmabuf, err)
-	}, nil
 }
 
 // deviceLayouts opens the device the compositor names for offered and
@@ -596,117 +444,108 @@ func (st screenStreams) deviceLayouts(offered capture.DmabufFormat) (gpuAllocato
 	return dev, dmabufprobe.Layouts(offered.Modifiers, rendered, exported), nil
 }
 
-// startGPU streams an output or a region of one zero-copy when the
-// compositor and the GPU allow (screencast_dmabuf.go); errNoDmabuf otherwise,
-// and the caller takes the shared-memory paths.
-func (st screenStreams) startGPU(target sharepicker.Target, cur castCursor, fps uint32) (screenStream, error) {
-	c, fail, err := connectForDmabuf()
+// gpuStream is a target's zero-copy source and what it holds open.
+type gpuStream struct {
+	src *gpuSource
+	dev gpuAllocator
+	c   *capture.Client
+}
+
+func (g gpuStream) close() {
+	g.src.Close()
+	g.dev.Close()
+	_ = g.c.Close()
+}
+
+// startGPU readies target's zero-copy source on a capture connection of
+// its own, beside shm, the source of its shared-memory consumers. Any
+// failure is errNoDmabuf: the caller streams shm alone.
+func (st screenStreams) startGPU(target sharepicker.Target, cur castCursor, shm pipewire.Resizable) (gpuStream, error) {
+	c, err := capture.Connect()
 	if err != nil {
-		return nil, err
+		return gpuStream{}, fmt.Errorf("%w: %w", errNoDmabuf, err)
 	}
-	output := target.Name
-	o, ok := findOutput(c, output)
-	if !ok {
-		return fail(fmt.Errorf("output '%s' is gone", output))
+	g, err := st.openGPU(c, target, cur.paint, shm)
+	if err == nil {
+		return g, nil
 	}
-	region := regionOf(target)
-	var offered capture.DmabufFormat
-	if region != nil {
-		offered, err = c.DmabufRegionFormat(o, *region, cur.paint)
-	} else {
-		offered, err = c.DmabufFormat(o, cur.paint)
+	_ = c.Close()
+	if errors.Is(err, errNoDmabuf) {
+		return gpuStream{}, err
 	}
+	return gpuStream{}, fmt.Errorf("%w: %w", errNoDmabuf, err)
+}
+
+func (st screenStreams) openGPU(c *capture.Client, target sharepicker.Target, cursor bool, shm pipewire.Resizable) (gpuStream, error) {
+	open, probe, err := dmabufOpener(c, target, cursor)
 	if err != nil {
-		return fail(err)
+		return gpuStream{}, err
 	}
-	grab := outputGrab(c, o, region, cur.paint)
-	first, err := grab(nil)
+	offered, err := preferredDmabufFormat(open)
 	if err != nil {
-		return fail(err)
+		return gpuStream{}, err
 	}
 	dev, layouts, err := st.deviceLayouts(offered)
 	if err != nil {
-		return fail(err)
+		return gpuStream{}, err
 	}
-	watch := newVanishWatch(outputGone(c, output))
-	shm := newSnapshotSource(grab, first, watch)
-	src, err := probeGPUSource(shm, dev, screencopy{c: c, region: region}, offered, layouts, o, cur.paint, first)
+	src, err := newGPUSource(shm, dev, &castCapture{c: c, open: open}, offered, layouts, probe)
 	if err != nil {
 		dev.Close()
-		return fail(err)
+		return gpuStream{}, err
 	}
-	src.watch = watch
-	return startProducer(producerGeometry{
-		width: first.Width, height: first.Height, stride: first.Stride, format: first.Format,
-		fps: effectiveFPS(fps, o.RefreshMHz), transform: uint32(o.Transform),
-	}, src, cur.pointer, watch.ended, func() {
-		dev.Close()
-		_ = c.Close()
-	})
+	return gpuStream{src: src, dev: dev, c: c}, nil
 }
 
-// startWindowGPU streams a window zero-copy over a capture session of
-// its own (screencast_window.go) when the compositor and the GPU allow;
-// errNoDmabuf otherwise, and the caller takes the shared-memory path.
-func (st screenStreams) startWindowGPU(id string, cur castCursor, fps uint32) (screenStream, error) {
-	c, fail, err := connectForDmabuf()
-	if err != nil {
-		return nil, err
+// dmabufOpener opens target's captures into dmabufs on c, and says how
+// a layout is probed: an ext-image-copy session on a window or the cast
+// target, the output's capture for an output, and screencopy for a
+// region.
+func dmabufOpener(c *capture.Client, target sharepicker.Target, cursor bool) (func() (capture.DmabufCapture, error), copyProbe, error) {
+	switch target.Kind {
+	case sharepicker.TargetWindow:
+		t, ok := findToplevel(c, target.Name)
+		if !ok {
+			return nil, 0, fmt.Errorf("window '%s' is gone", target.Name)
+		}
+		return sessionOpener(c, t, cursor), probeImport, nil
+	case sharepicker.TargetDynamic:
+		return sessionOpener(c, capture.Dynamic{}, cursor), probeImport, nil
 	}
-	t, ok := findToplevel(c, id)
+	o, ok := findOutput(c, target.Name)
 	if !ok {
-		return fail(fmt.Errorf("window '%s' is gone", id))
+		return nil, 0, fmt.Errorf("output '%s' is gone", target.Name)
 	}
-	return st.startSessionGPU(c, fail, t, toplevelGrab(c, t, cur.paint), toplevelGone(c, id), cur, fps)
+	if r := regionOf(target); r != nil {
+		return func() (capture.DmabufCapture, error) { return c.OpenRegionDmabufCapture(o, *r, cursor) }, probeFirstFrame, nil
+	}
+	return func() (capture.DmabufCapture, error) { return c.OpenOutputDmabufCapture(o, cursor) }, probeFirstFrame, nil
 }
 
-// startSessionTarget streams a window or the cast target zero-copy.
-func (st screenStreams) startSessionTarget(target sharepicker.Target, cur castCursor, fps uint32) (screenStream, error) {
-	if target.Kind == sharepicker.TargetDynamic {
-		return st.startDynamicGPU(cur, fps)
+func sessionOpener(c *capture.Client, src capture.Source, cursor bool) func() (capture.DmabufCapture, error) {
+	return func() (capture.DmabufCapture, error) {
+		s, err := c.OpenDmabufSession(src, cursor)
+		if err != nil {
+			return nil, err
+		}
+		return s, nil
 	}
-	return st.startWindowGPU(target.Name, cur, fps)
 }
 
-// startDynamicGPU streams the cast target zero-copy as startWindowGPU
-// streams a window; it never vanishes, only follows the target.
-func (st screenStreams) startDynamicGPU(cur castCursor, fps uint32) (screenStream, error) {
-	c, fail, err := connectForDmabuf()
+// preferredDmabufFormat is the dmabuf layout the captures open prefers,
+// read from one opened for it and closed again: the stream opens its own
+// only once a consumer takes the GPU buffers.
+func preferredDmabufFormat(open func() (capture.DmabufCapture, error)) (capture.DmabufFormat, error) {
+	probe, err := open()
 	if err != nil {
-		return nil, err
+		return capture.DmabufFormat{}, err
 	}
-	return st.startSessionGPU(c, fail, capture.Dynamic{}, dynamicGrab(c, cur.paint), never, cur, fps)
-}
-
-// startSessionGPU streams src over a capture session of its own on c,
-// fed by grab for a consumer of shared memory, ending once gone says the
-// source went away.
-func (st screenStreams) startSessionGPU(c *capture.Client, fail func(error) (screenStream, error), source capture.Source, grab func([]byte) (*capture.Frame, error), gone func() bool, cur castCursor, fps uint32) (screenStream, error) {
-	first, err := grab(nil)
-	if err != nil {
-		return fail(err)
+	formats, err := probe.Formats()
+	if err := errors.Join(err, probe.Close()); err != nil {
+		return capture.DmabufFormat{}, err
 	}
-	offered, err := sessionDmabufFormat(c, source, cur.paint)
-	if err != nil {
-		return fail(err)
+	if len(formats) == 0 {
+		return capture.DmabufFormat{}, errors.New("the capture offers no dmabuf format")
 	}
-	dev, layouts, err := st.deviceLayouts(offered)
-	if err != nil {
-		return fail(err)
-	}
-	watch := newVanishWatch(gone)
-	ws := &sourceSession{c: c, src: source, cursor: cur.paint}
-	src, err := newWindowGPUSource(newSnapshotSource(grab, first, watch), dev, ws, offered, layouts)
-	if err != nil {
-		dev.Close()
-		return fail(err)
-	}
-	return startProducer(producerGeometry{
-		width: first.Width, height: first.Height, stride: first.Stride, format: first.Format,
-		fps: effectiveFPS(fps, 0),
-	}, src, cur.pointer, watch.ended, func() {
-		src.Close()
-		dev.Close()
-		_ = c.Close()
-	})
+	return formats[0], nil
 }

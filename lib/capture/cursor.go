@@ -3,7 +3,6 @@ package capture
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"sync"
 
 	"github.com/stubbedev/lys/lib/wlr"
@@ -51,30 +50,14 @@ type Cursor struct {
 // connector name. ErrUnsupported means the compositor offers no cursor
 // sessions or the seat has no pointer.
 func OpenOutputCursor(outputName string) (*Cursor, error) {
-	return openCursor(func(c *Client) (Source, error) {
-		out, ok := c.OutputByName(outputName)
-		if !ok {
-			return nil, fmt.Errorf("capture: output %q not found", outputName)
-		}
-		return out, nil
-	})
+	return openCursor(func(c *Client) (Source, error) { return outputNamed(c, outputName) })
 }
 
 // OpenToplevelCursor follows the pointer over the window with the given
 // ext-foreign-toplevel identifier. ErrUnsupported means the compositor
 // offers no cursor sessions on windows or the seat has no pointer.
 func OpenToplevelCursor(identifier string) (*Cursor, error) {
-	return openCursor(func(c *Client) (Source, error) {
-		list, err := c.Toplevels()
-		if err != nil {
-			return nil, err
-		}
-		i := slices.IndexFunc(list, func(t Toplevel) bool { return t.Identifier == identifier })
-		if i < 0 {
-			return nil, fmt.Errorf("capture: window %q not found", identifier)
-		}
-		return list[i], nil
-	})
+	return openCursor(func(c *Client) (Source, error) { return toplevelIdentified(c, identifier) })
 }
 
 func openCursor(find func(*Client) (Source, error)) (*Cursor, error) {

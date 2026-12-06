@@ -89,6 +89,20 @@ func (c *Client) Toplevels() ([]Toplevel, error) {
 	return out, nil
 }
 
+// toplevelIdentified finds the window with the ext-foreign-toplevel
+// identifier on c.
+func toplevelIdentified(c *Client, identifier string) (Toplevel, error) {
+	list, err := c.Toplevels()
+	if err != nil {
+		return Toplevel{}, err
+	}
+	i := slices.IndexFunc(list, func(t Toplevel) bool { return t.Identifier == identifier })
+	if i < 0 {
+		return Toplevel{}, fmt.Errorf("capture: window %q not found", identifier)
+	}
+	return list[i], nil
+}
+
 // CaptureToplevel copies one frame of a window through
 // ext-image-copy-capture: a capture source from the toplevel handle, a
 // session whose constraints size the shm buffer, and one frame.
@@ -148,7 +162,7 @@ func (c *Client) captureSourceOnce(src Source, opts Options) (_ *Frame, err erro
 	defer func() { err = errors.Join(err, cs.destroy()) }()
 	for range maxOneShotResizes + 1 {
 		gen := cs.state.generation
-		out, fs, err := c.copyOnce(cs, opts)
+		out, fs, err := c.copyOnce(cs)
 		switch {
 		case err != nil:
 			return nil, err
@@ -165,7 +179,7 @@ func (c *Client) captureSourceOnce(src Source, opts Options) (_ *Frame, err erro
 // copyOnce copies one frame of cs into a fresh shm buffer laid out by the
 // session's current constraints: the frame when it is ready, else nil and
 // the failed frame's events.
-func (c *Client) copyOnce(cs *copySession, opts Options) (*Frame, *frameState, error) {
+func (c *Client) copyOnce(cs *copySession) (*Frame, *frameState, error) {
 	k := cs.state.current
 	format, stride, err := k.layout()
 	if err != nil {
@@ -183,7 +197,7 @@ func (c *Client) copyOnce(cs *copySession, opts Options) (*Frame, *frameState, e
 	if !fs.ready {
 		return nil, fs, nil
 	}
-	out := buf.frame(opts.Dst)
+	out := buf.frame()
 	out.Transform = fs.info.Transform
 	out.Damage = fs.info.Damage
 	return out, fs, nil

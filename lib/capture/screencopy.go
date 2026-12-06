@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"errors"
 	"fmt"
 	"image"
 
@@ -34,14 +35,6 @@ type Options struct {
 	Cursor bool
 	// Intent is what the capture is for; the zero value is Screencast.
 	Intent Intent
-	// Dst is reused for the frame's pixels when it is large enough,
-	// sparing the continuous-capture paths an allocation per frame.
-	Dst []byte
-	// AwaitDamage waits for the output to change before copying and
-	// reports what changed in Frame.Damage (copy_with_damage, screencopy
-	// v2+): what a continuous capture paces itself on. Without it the
-	// copy takes the next frame, so a static screen still captures.
-	AwaitDamage bool
 }
 
 // shmParams is one advertised wl_shm buffer layout.
@@ -148,7 +141,8 @@ func (c *Client) screencopy1(o Output, region *image.Rectangle, opts Options) (*
 	if err := c.declareScreencopy(frame, opts.Intent); err != nil {
 		return nil, err
 	}
-	if err := c.awaitAdvertised(st); err != nil {
+	wait := frameWait{client: c}
+	if err := c.awaitAdvertised(wait, st); err != nil {
 		return nil, err
 	}
 	if st.shm == nil {
@@ -158,10 +152,10 @@ func (c *Client) screencopy1(o Output, region *image.Rectangle, opts Options) (*
 	if err != nil {
 		return nil, err
 	}
-	if err := c.copyIntoAs(frame, st, buf.wl, opts.AwaitDamage && c.scVersion >= 2); err != nil {
+	if err := c.copyIntoAs(wait, frame, st, buf.wl, false); err != nil {
 		return nil, err
 	}
-	out := buf.frame(opts.Dst)
+	out := buf.frame()
 	out.YInvert = st.flags&screencopyYInvert != 0
 	out.Damage = st.damage
 	return out, nil
@@ -225,13 +219,13 @@ func (c *Client) declareSession(session *wlr.ImageCopyCaptureSessionV1, intent I
 	return nil
 }
 
-// awaitAdvertised dispatches until the compositor sent every buffer
-// layout it offers (buffer_done on screencopy v3+, the shm buffer event
-// before that). Deciding earlier races the buffer / linux_dmabuf /
+// awaitAdvertised waits, as wait does, until the compositor sent every
+// buffer layout it offers (buffer_done on screencopy v3+, the shm buffer
+// event before that). Deciding earlier races the buffer / linux_dmabuf /
 // buffer_done sequence, whose first two arrive in unspecified order.
-func (c *Client) awaitAdvertised(st *copyState) error {
+func (c *Client) awaitAdvertised(wait frameWait, st *copyState) error {
 	v3 := c.scVersion >= 3
-	err := c.dispatchUntil(func() bool {
+	advertised := func() bool {
 		if st.failed {
 			return true
 		}
@@ -239,9 +233,12 @@ func (c *Client) awaitAdvertised(st *copyState) error {
 			return st.bufferDone
 		}
 		return st.shm != nil
-	})
-	if err != nil {
+	}
+	if err := wait.until(advertised); err != nil {
 		return err
+	}
+	if !advertised() {
+		return errInterrupted
 	}
 	if st.failed {
 		return ErrFailed
@@ -249,9 +246,10 @@ func (c *Client) awaitAdvertised(st *copyState) error {
 	return nil
 }
 
-// copyIntoAs is copyInto choosing the request: copy_with_damage waits
-// for the output to change, a plain copy takes the next frame.
-func (c *Client) copyIntoAs(frame *wlr.ZwlrScreencopyFrameV1, st *copyState, target *wl.Buffer, withDamage bool) error {
+// copyIntoAs copies the frame into target and waits, as wait does, for
+// its verdict: copy_with_damage waits for the output to change, a plain
+// copy takes the next frame.
+func (c *Client) copyIntoAs(wait frameWait, frame *wlr.ZwlrScreencopyFrameV1, st *copyState, target *wl.Buffer, withDamage bool) error {
 	var err error
 	if withDamage {
 		err = frame.CopyWithDamage(target)
@@ -261,13 +259,31 @@ func (c *Client) copyIntoAs(frame *wlr.ZwlrScreencopyFrameV1, st *copyState, tar
 	if err != nil {
 		return fmt.Errorf("capture: screencopy copy: %w", err)
 	}
-	if err := c.dispatchUntil(st.finished); err != nil {
+	if err := wait.until(st.finished); err != nil {
 		return err
+	}
+	if !st.finished() {
+		return errInterrupted
 	}
 	if st.failed {
 		return ErrFailed
 	}
 	return nil
+}
+
+// screencopyFailed is err, a failed screencopy of o, or ErrSessionStopped
+// once a roundtrip shows o left: an unplugged output fails its copies.
+func (c *Client) screencopyFailed(o Output, err error) error {
+	if !errors.Is(err, ErrFailed) {
+		return err
+	}
+	if rerr := c.roundtrip(); rerr != nil {
+		return errors.Join(err, rerr)
+	}
+	if !c.lists(o) {
+		return ErrSessionStopped
+	}
+	return err
 }
 
 // reuseSlot returns the client's shm slot, reallocated only when the

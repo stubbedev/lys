@@ -458,7 +458,12 @@ func TestHeadlessRegionDmabuf(t *testing.T) {
 	}
 	target := allocate(t, c, []capture.DmabufFormat{format})
 	wltest.Eventually(t, "red region in the dmabuf", func() error {
-		if err := c.CopyOutputRegionDmabuf(out, region, false, target.imported); err != nil {
+		session, err := c.OpenRegionDmabufCapture(out, region, false)
+		if err != nil {
+			return err
+		}
+		_, err = session.Capture(target.imported)
+		if err := errors.Join(err, session.Close()); err != nil {
 			return err
 		}
 		img, err := target.buf.ReadPixels()

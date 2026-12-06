@@ -15,27 +15,18 @@ import (
 )
 
 // windowShareSource is the shared-memory source a window share streams
-// from, on a connection of the test's own.
-func windowShareSource(t *testing.T, id string) *snapshotSource {
+// from, on a connection of its own.
+func windowShareSource(t *testing.T, id string) *extSource {
 	t.Helper()
-	c, err := capture.Connect()
+	s, err := capture.OpenToplevelStream(id, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = c.Close() })
-	tl, ok := findToplevel(c, id)
-	if !ok {
-		t.Fatal("the shared window is gone")
-	}
-	grab := toplevelGrab(c, tl, false)
-	first, err := grab(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return newSnapshotSource(grab, first, newVanishWatch(toplevelGone(c, id)))
+	t.Cleanup(func() { _ = s.Close() })
+	return &extSource{stream: s}
 }
 
-func frameHash(src *snapshotSource) (uint64, bool) {
+func frameHash(src *extSource) (uint64, bool) {
 	_, height, stride := src.Size()
 	dst := make([]byte, int(stride)*int(height))
 	if _, ok := src.Fill(dst); !ok {
@@ -46,7 +37,7 @@ func frameHash(src *snapshotSource) (uint64, bool) {
 	return h.Sum64(), true
 }
 
-func nextFrame(t *testing.T, src *snapshotSource, unlike uint64) uint64 {
+func nextFrame(t *testing.T, src *extSource, unlike uint64) uint64 {
 	t.Helper()
 	var h uint64
 	waittest.UntilSlow(t, func() bool {
@@ -62,18 +53,15 @@ func TestWindowShareFollowsTheWindowFromTheStart(t *testing.T) {
 	label := widget.NewLabel(treetest.Font(t), 14, "shared", render.RGBA(255, 255, 255, 255))
 	id := sharedWindow(t, a, label)
 
-	still := windowShareSource(t, id)
-	first := nextFrame(t, still, 0)
+	src := windowShareSource(t, id)
+	last := nextFrame(t, src, 0)
 	for range 15 {
-		if h, ok := frameHash(still); ok && h != first {
+		if h, ok := frameHash(src); ok && h != last {
 			t.Fatal("a still window streamed a changed frame")
 		}
 	}
 
-	src := windowShareSource(t, id)
-	seen := map[uint64]bool{}
-	last := nextFrame(t, src, 0)
-	seen[last] = true
+	seen := map[uint64]bool{last: true}
 	for i := range 5 {
 		a.Invoke(func() { label.SetText(fmt.Sprintf("frame %d", i)) })
 		last = nextFrame(t, src, last)

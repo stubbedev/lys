@@ -27,12 +27,17 @@ import (
 // lands one at a time.
 type fakeSession struct {
 	fakeCopy
-	formats  []capture.DmabufFormat
-	results  chan error
-	started  chan struct{}
-	closeErr error
-	openErr  error
-	opened   int
+	// atOnce lands each copy at once, after failing failCopies of them;
+	// copies counts the copies that landed so.
+	atOnce     bool
+	failCopies int
+	copies     int
+	formats    []capture.DmabufFormat
+	results    chan error
+	started    chan struct{}
+	closeErr   error
+	openErr    error
+	opened     int
 
 	mu     sync.Mutex
 	closed chan struct{}
@@ -77,6 +82,14 @@ func (f *fakeSession) Capture(importedBuffer) (capture.FrameInfo, error) {
 	if opened == 0 {
 		return capture.FrameInfo{}, errors.New("a capture on a session never opened")
 	}
+	if f.atOnce {
+		if f.failCopies > 0 {
+			f.failCopies--
+			return capture.FrameInfo{}, capture.ErrFailed
+		}
+		f.copies++
+		return capture.FrameInfo{}, nil
+	}
 	f.started <- struct{}{}
 	select {
 	case err := <-f.results:
@@ -103,7 +116,7 @@ func (f *fakeSession) Close() error {
 
 // land answers the running copy with err and waits until the source
 // filed it.
-func (f *fakeSession) land(t *testing.T, s *windowGPUSource, err error) {
+func (f *fakeSession) land(t *testing.T, s *gpuSource, err error) {
 	t.Helper()
 	waittest.For(t, f.started, "a copy to start")
 	f.results <- err
@@ -114,14 +127,10 @@ func (f *fakeSession) land(t *testing.T, s *windowGPUSource, err error) {
 	}, "the copy to be filed")
 }
 
-func windowShm() *snapshotSource {
-	return newSnapshotSource(func([]byte) (*capture.Frame, error) { return shmFrame, nil }, shmFrame, newVanishWatch(func() bool { return true }))
-}
-
-func newWindowHarness(t *testing.T) (*windowGPUSource, *fakeSession, *fakeDevice) {
+func newWindowHarness(t *testing.T) (*gpuSource, *fakeSession, *fakeDevice) {
 	t.Helper()
 	dev, sess := &fakeDevice{}, newFakeSession()
-	src, err := newWindowGPUSource(windowShm(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}})
+	src, err := newGPUSource(shm64x32(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +293,7 @@ func TestWindowSourceFreesABufferReleasedMidCopyWhenTheCopyEnds(t *testing.T) {
 // declines a session format of another size or not packed 32-bit.
 func TestWindowSourceProbe(t *testing.T) {
 	dev, sess := &fakeDevice{echo: true}, newFakeSession()
-	src, err := newWindowGPUSource(windowShm(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}})
+	src, err := newGPUSource(shm64x32(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,13 +304,13 @@ func TestWindowSourceProbe(t *testing.T) {
 		{Fourcc: fourcc.XRGB8888, Width: 65, Height: 32},
 		{Fourcc: capture.FormatBGR888.Fourcc(), Width: 64, Height: 32},
 	} {
-		if _, err := newWindowGPUSource(windowShm(), dev, newFakeSession(), offered, []dmabufprobe.Layout{{Modifier: fourcc.Linear}}); !errors.Is(err, errNoDmabuf) {
+		if _, err := newGPUSource(shm64x32(), dev, newFakeSession(), offered, []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport); !errors.Is(err, errNoDmabuf) {
 			t.Errorf("%+v: err = %v, want errNoDmabuf", offered, err)
 		}
 	}
 	rejecting := newFakeSession()
 	rejecting.rejectImport = true
-	if _, err := newWindowGPUSource(windowShm(), dev, rejecting, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}); !errors.Is(err, errNoDmabuf) {
+	if _, err := newGPUSource(shm64x32(), dev, rejecting, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport); !errors.Is(err, errNoDmabuf) {
 		t.Errorf("every import rejected: err = %v, want errNoDmabuf", err)
 	}
 }
