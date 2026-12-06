@@ -256,6 +256,7 @@ in
     programs.lys-shell = {
       enable = true;
       systemd.enable = true;
+      systemd.target = "lys-wm-session.target";
     };
     programs.lys-login = {
       enable = true;
@@ -908,7 +909,8 @@ in
         machine.succeed(f"kill {xterm}")
         wait("the X11 window to close", lambda: layout() == before, tries=30)
 
-        run("systemctl --user restart lys-wm-upgrade.service")
+        run("systemctl --user stop lys-wm-upgrade.service")
+        run("timeout 60 systemctl --user start lys-wm-session.target")
         agree("${packages.lys-wm}", "${packages.lys-shell}", "the retried upgrade once nothing refuses it")
         machine.fail("pgrep -x -u ${user} Xwayland")
         survived(before, "the retried upgrade")

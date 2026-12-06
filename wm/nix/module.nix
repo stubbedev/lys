@@ -22,7 +22,7 @@
         [[ $pid != 0 ]] || continue
         exe=$(${pkgs.coreutils}/bin/readlink "/proc/$pid/exe") || continue
         [[ $(${pkgs.systemd}/bin/systemctl --user show -P ExecStart "$unit") =~ (/nix/store/[^/\ \;]+) ]]
-        [[ $exe == "''${BASH_REMATCH[1]}"/* ]] || ${pkgs.systemd}/bin/systemctl --user restart "$unit"
+        [[ $exe == "''${BASH_REMATCH[1]}"/* ]] || ${pkgs.systemd}/bin/systemctl --user --no-block restart "$unit"
       done
     ''} ${lib.escapeShellArgs (lib.attrNames cfg.clients)}";
     triggers = lib.attrValues cfg.clients;
