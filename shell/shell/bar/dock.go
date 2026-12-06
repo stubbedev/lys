@@ -595,6 +595,8 @@ func (s *dockSurface) InputRegion() []render.Rect {
 type dockHost struct {
 	app *app.Application
 	rt  *barRuntime
+	// after runs the docks' auto-hide timers, loopAfter of app.
+	after func(time.Duration, func()) func()
 }
 
 // open shows one output's dock.
@@ -644,7 +646,7 @@ func (w *dockWindow) build(ctx ModuleContext, cfg config.DockConfig) {
 		}
 	}
 	w.cfg = cfg
-	w.dock = newDock(ctx, cfg, w.output, loopAfter(w.host.app))
+	w.dock = newDock(ctx, cfg, w.output, w.host.after)
 	w.dock.rested = w.reserve
 	w.root.Clear()
 	w.root.Append(w.dock.surface, false)

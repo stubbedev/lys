@@ -749,7 +749,7 @@ func (s *shellStart) mount() {
 		application.Invoke(func() { bars.apply(hidden) })
 	})
 	bars.publishTo(visibility.SetConnectors)
-	docks := newSurfaceSet((&dockHost{app: application, rt: rt}).open, awaitWallpaper)
+	docks := newSurfaceSet((&dockHost{app: application, rt: rt, after: loopAfter(application)}).open, awaitWallpaper)
 	s.down.add(func() {
 		bars.close()
 		docks.close()

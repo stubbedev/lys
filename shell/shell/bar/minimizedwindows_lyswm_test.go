@@ -402,7 +402,7 @@ func TestTheDockSurfaceReservesItsEdgeUnlessItAutoHides(t *testing.T) {
 		ctx.Tasks = newTaskHub(appToplevels{a}, a.Invoke)
 		output = out
 		var err error
-		window, err = (&dockHost{app: a, rt: &barRuntime{ctx: ctx}}).open(out, cfg)
+		window, err = (&dockHost{app: a, rt: &barRuntime{ctx: ctx}, after: loopAfter(a)}).open(out, cfg)
 		return err
 	})
 	const probeID = "org.example.TiledProbe"
