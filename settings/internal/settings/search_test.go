@@ -21,6 +21,7 @@ func searchFor(t *testing.T, s *widget.SearchEntry, text string) {
 	clock := new(anim.Clock)
 	defer widget.Host(widget.RootOf(s), clock)()
 	s.SetText(text)
+	widget.AttachAnimations(clock)
 	clock.Tick(time.Now())
 }
 
