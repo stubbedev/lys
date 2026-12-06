@@ -1,8 +1,9 @@
 package config
 
 import (
-	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -85,20 +86,38 @@ func ExamplePath(dir string) string { return filepath.Join(dir, "config.yaml.exa
 // yaml-language-server modeline points editors at.
 func SchemaPath(dir string) string { return filepath.Join(dir, "schema.json") }
 
-// EnsureSchemaCurrent writes schema.json unless it already holds what
-// this binary generates.
-func EnsureSchemaCurrent(dir string) error {
+// EnsureSchemaCurrent writes current to schema.json in dir unless the
+// file already holds it.
+func EnsureSchemaCurrent(dir, current string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // the user's config dir
 		return fmt.Errorf("create the config dir %s: %w", dir, err)
 	}
 	schemaPath := SchemaPath(dir)
-	current := []byte(GenerateSchema())
-	existing, err := os.ReadFile(schemaPath) //nolint:gosec // schema.json in the config dir
-	if err == nil && bytes.Equal(existing, current) {
+	if holds(schemaPath, current) {
 		return nil
 	}
-	if err := atomicfile.WriteFile(schemaPath, current, 0o644); err != nil {
+	if err := atomicfile.WriteFile(schemaPath, []byte(current), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", schemaPath, err)
 	}
 	return nil
+}
+
+func holds(path, want string) bool {
+	f, err := os.Open(path) //nolint:gosec // schema.json in the config dir
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	var buf [8 << 10]byte
+	rest := want
+	for {
+		n, err := f.Read(buf[:])
+		if n > len(rest) || string(buf[:n]) != rest[:n] {
+			return false
+		}
+		rest = rest[n:]
+		if err != nil {
+			return errors.Is(err, io.EOF) && rest == ""
+		}
+	}
 }

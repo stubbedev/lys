@@ -82,18 +82,6 @@ test *args:
 race:
     CGO_ENABLED=1 {{ go }} test -race ${LYS_TEST_ARGS--shuffle=on} ${LYS_TEST_PACKAGES:-./...}
 
-# The committed config schema must be what the binary generates.
-schema-check:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    got=$(mktemp)
-    trap 'rm -f "$got"' EXIT
-    {{ go }} run ./cmd/lys-shell config schema --stdout > "$got"
-    if ! diff -u schema/lys-shell-config.schema.json "$got"; then
-        echo "Config schema is out of date: run \`just schema\`." >&2
-        exit 1
-    fi
-
 # Run a recipe in the flake's dev shell inside a throwaway debian container,
 # so nothing the tests start (sway, dbus, pipewire, the portal) reaches the
 # desktop session: no host runtime dir, display or session bus. The nix
@@ -152,9 +140,9 @@ clockwatch-vm:
 # it runs as a separate job.
 check: plain race
 
-# Every release gate but the race detector, in order: vet, lint, test, the
-# schema check, and the release build.
-plain: vet lint no-fused test schema-check dist
+# Every release gate but the race detector, in order: vet, lint, test and
+# the release build.
+plain: vet lint no-fused test dist
 
 # Check the screen recorder on this machine's GPU (run it in the dev
 # shell): a private headless sway renders on the first render node with
@@ -172,8 +160,8 @@ recorder-check:
 
 # ─────────────────────────── Generated files ───────────────────────────
 
-# Regenerate the committed config JSON schema. Its $id embeds the version,
-# so the release flow rewrites it on every bump.
+# Regenerate the committed config JSON schema, which lys-shell embeds;
+# shell/schema's test fails while it differs from the generated one.
 schema:
     {{ go }} run ./cmd/lys-shell config schema --stdout > schema/lys-shell-config.schema.json
 

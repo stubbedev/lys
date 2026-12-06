@@ -127,13 +127,15 @@ type schemaGen struct {
 }
 
 // GenerateSchema returns the JSON Schema of the whole config, indented
-// by two spaces with sorted keys (the `lys-shell config schema --stdout`
-// output and the committed schema/lys-shell-config.schema.json).
+// by two spaces with sorted keys and ending in a newline (the
+// `lys-shell config schema --stdout` output and the committed
+// shell/schema/lys-shell-config.schema.json, which lys-shell embeds).
 func GenerateSchema() string {
 	var b bytes.Buffer
 	if err := json.Indent(&b, []byte(marshalJSON(generateSchemaTree())), "", "  "); err != nil {
 		panic(fmt.Sprintf("config: the generated schema is not JSON: %v", err))
 	}
+	b.WriteByte('\n')
 	return b.String()
 }
 

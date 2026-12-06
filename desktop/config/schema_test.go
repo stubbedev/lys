@@ -58,7 +58,7 @@ func TestGenerateSchemaIsIndented(t *testing.T) {
 	if err := json.Indent(&indented, compact.Bytes(), "", "  "); err != nil {
 		t.Fatal(err)
 	}
-	if got != indented.String() {
+	if got != indented.String()+"\n" {
 		t.Error("the schema is not indented by two spaces")
 	}
 	if !strings.HasPrefix(got, "{\n  \"$defs\": {\n    \"") {

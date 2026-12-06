@@ -1,9 +1,10 @@
 # lys-shell config JSON Schema
 
 `lys-shell-config.schema.json` is the JSON Schema for the complete lys-shell
-configuration. It is generated from the config types in `config/` and kept current by
-`just check` (its `schema-check` step fails if this file drifts from the
-generated output).
+configuration. It is generated from the config types in `desktop/config/`,
+embedded in lys-shell (package `schema`), which writes it to the config
+directory, and kept current by this package's test, which fails if the file
+drifts from the generated output.
 
 Regenerate it after changing any config type:
 

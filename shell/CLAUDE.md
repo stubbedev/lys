@@ -11,7 +11,7 @@ nix develop .#shell -c just shell::dist   # pure-Go binaries (no cgo) into shell
 just in shell test          # go test ./...
 just in shell vet           # go vet ./...
 just in shell lint          # golangci-lint fmt --diff + golangci-lint run
-just in shell check         # vet + lint + test + race + schema-check + dist, run before every commit
+just in shell check         # vet + lint + test + race + dist, run before every commit
 just shell::docker check    # any recipe in the dev shell inside a container, away from the desktop session
 just shell::hyprland-vms    # the shell, then lys-ui's suite, on Hyprland in one NixOS VM boot (KVM)
 just shell::lys-wm-vm       # the shell on lys-wm in a NixOS VM (KVM): desktop-vms-session

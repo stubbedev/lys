@@ -126,8 +126,8 @@ what besides its Go imports it depends on (a VM test that boots another
 component's package). `gate-runners` names the runners that run only some of
 the Go gates, and which: aarch64 runs only the gates whose result depends on
 the architecture (`test`, `build`, `test-lysdebug`, `atspi`,
-`atspi-verify`, `dist`), and vet, lint, formatting, `no-fused`, `vuln` and
-`schema-check` run on x86_64 alone; `ci/affected` refuses a gate no runner
+`atspi-verify`, `dist`), and vet, lint, formatting, `no-fused` and `vuln`
+run on x86_64 alone; `ci/affected` refuses a gate no runner
 runs, and `just gates` applies the same list on the machine it runs on.
 x86_64 runs every gate but `test`: every component with a test gate but
 polkit and splash has a race suite, which runs the same tests under the race

@@ -258,6 +258,7 @@
       "desktop/icons",
       "desktop/resources",
       "lib/logtest",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -5917,6 +5918,7 @@
       "lib/waittest"
     ],
     "testExternal": [
+      "math",
       "path/filepath",
       "testing",
       "time"
@@ -9883,6 +9885,7 @@
       "shell/internal/lockcli",
       "shell/internal/widgetipc",
       "shell/portal",
+      "shell/schema",
       "shell/service/brightness",
       "shell/service/clipboardipc",
       "shell/service/idleinhibit",
@@ -10716,6 +10719,20 @@
       "path",
       "regexp",
       "syscall",
+      "testing"
+    ]
+  },
+  "shell/schema": {
+    "external": [
+      "embed"
+    ],
+    "embeds": [
+      "shell/schema/lys-shell-config.schema.json"
+    ],
+    "testImports": [
+      "desktop/config"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -11973,7 +11990,8 @@
       "desktop/feed",
       "lib/dbusx",
       "lib/intconv",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "lib/third_party/godbus/prop"
     ],
     "external": [
       "bytes",
@@ -11990,10 +12008,10 @@
     "testImports": [
       "lib/dbustest",
       "lib/testhome",
-      "lib/third_party/godbus/prop",
       "lib/waittest"
     ],
     "testExternal": [
+      "maps",
       "strconv",
       "sync/atomic",
       "testing"
@@ -12906,7 +12924,8 @@
       "shell/internal/appicons",
       "shell/service/launcher",
       "shell/service/notifications",
-      "ui/app"
+      "ui/app",
+      "ui/widget"
     ],
     "external": [
       "errors",
@@ -14928,6 +14947,9 @@
       "errors",
       "fmt"
     ],
+    "testImports": [
+      "lib/testbuild"
+    ],
     "testExternal": [
       "encoding/binary",
       "io",
@@ -16832,6 +16854,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
       "wm/internal/testenv"
