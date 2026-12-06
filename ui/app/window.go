@@ -1097,7 +1097,11 @@ func (w *hostWindow) blurActive() bool { return w.blur.Active() }
 // failure.
 func (w *hostWindow) draw() bool {
 	frame := w.pacing.Pacer.Begin(animclock.Now())
-	refitted := w.layer != nil && w.styleRoot != nil && w.layer.refit(w.styleRoot, w.morph)
+	w.paintedPixels, w.lastDamage = 0, w.lastDamage[:0]
+	refit := refitNone
+	if w.layer != nil && w.styleRoot != nil {
+		refit = w.layer.refit(w.styleRoot, w.morph)
+	}
 	// Resize before acquiring: Resize retires the free buffers at the
 	// new size and keeps the ones the compositor still holds until
 	// their release, so running it after Acquire would retire the very
@@ -1105,6 +1109,11 @@ func (w *hostWindow) draw() bool {
 	// also marks the frame dirty even without input, and the frame
 	// commits a buffer of the new size whatever it damaged.
 	w.syncSize()
+	if refit == refitSized && !w.resized && w.pool.Front() != nil {
+		debug.Log("frame", "draw held for the configure of the size asked")
+		w.dirty = true
+		return w.commitState()
+	}
 	bw, bh := w.lastW, w.lastH
 	w.reportSize(bw, bh)
 	// Publish the wire scale state on the first draw with a real size:
@@ -1159,10 +1168,9 @@ func (w *hostWindow) draw() bool {
 		}
 	}
 	w.damage.Add(bufBounds, w.focusChangeRects()...)
-	if refitted {
+	if refit == refitMoved {
 		w.damage.Full(bufBounds)
 	}
-	w.paintedPixels, w.lastDamage = 0, w.lastDamage[:0]
 	if w.damage.Empty() && !w.resized {
 		debug.Log("frame", "draw skipped: nothing damaged")
 		if w.stateOwed && w.pool.Front() != nil {

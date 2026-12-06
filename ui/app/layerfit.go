@@ -106,15 +106,31 @@ func fittedSize(root widget.Widget, fit fitAxes, width, height uint32, cur [2]in
 	return width, height
 }
 
+// layerRefit is what refit asked of the compositor for the next
+// commit.
+type layerRefit uint8
+
+const (
+	// refitNone asked for nothing.
+	refitNone layerRefit = iota
+	// refitSized asked for a new size with the content where it was in
+	// the surface: the buffer at the old size stays right until the
+	// configure brings the new one.
+	refitSized
+	// refitMoved moved the paint gutter, and with it the content inside
+	// the surface, and the margins that keep it in place on screen: the
+	// commit carrying those margins must show the content at its new
+	// offset.
+	refitMoved
+)
+
 // refit runs before each frame of a layer surface with content-sized
 // axes: when the content's natural size or its paint gutter moved, the
 // surface asks for the new size and margins, which land with this
 // frame's commit; the compositor's configure then resizes the buffers.
-// It reports whether it asked, so the frame commits even with nothing
-// damaged.
-func (l *LayerWindow) refit(root widget.Widget, morph *widget.Morph) bool {
+func (l *LayerWindow) refit(root widget.Widget, morph *widget.Morph) layerRefit {
 	if !l.fit.any() || l.ls.Closed() {
-		return false
+		return refitNone
 	}
 	sc := l.ls.Config()
 	nw, nh, gutter := l.contentFit(root, l.fit, sc.Width, sc.Height, measureOnly)
@@ -131,7 +147,13 @@ func (l *LayerWindow) refit(root widget.Widget, morph *widget.Morph) bool {
 	if err != nil {
 		debug.Log("frame", "layer content size: %v", err)
 	}
-	return bool(sized || moved)
+	switch {
+	case bool(moved):
+		return refitMoved
+	case bool(sized):
+		return refitSized
+	}
+	return refitNone
 }
 
 // contentFit resolves the requested size against the content as
