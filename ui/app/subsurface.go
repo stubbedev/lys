@@ -73,9 +73,10 @@ func (s *subsurface) destroy() {
 }
 
 // subsurfaceHoles are the bounds of the GPUArea and Video surfaces
-// under the window, where it is not opaque.
+// under the window, where it is not opaque, in a scratch the next call
+// reuses.
 func (w *hostWindow) subsurfaceHoles() []render.Rect {
-	var holes []render.Rect
+	holes := w.holes[:0]
 	for _, s := range w.gpu {
 		if !s.bounds.Empty() {
 			holes = append(holes, s.bounds)
@@ -86,5 +87,6 @@ func (w *hostWindow) subsurfaceHoles() []render.Rect {
 			holes = append(holes, s.bounds)
 		}
 	}
+	w.holes = holes
 	return holes
 }

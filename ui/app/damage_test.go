@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"slices"
 	"testing"
 	"time"
 
@@ -120,7 +121,7 @@ func (f *fakeSurface) show(i int, shown bool) {
 
 func (f *fakeSurface) SetOpaqueRegion(w, h int, holes []render.Rect) error {
 	f.opaque = append(f.opaque, render.Rect{W: w, H: h})
-	f.holes = append(f.holes, holes)
+	f.holes = append(f.holes, slices.Clone(holes))
 	return nil
 }
 

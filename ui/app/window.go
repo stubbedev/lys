@@ -68,8 +68,9 @@ type hostWindow struct {
 	win *Window
 	// inputRegion is the last region applied from styleRoot
 	// (InputRegioner), regionSet whether one was.
-	inputRegion []render.Rect
-	regionSet   bool
+	inputRegion  []render.Rect
+	regionSet    bool
+	marginRegion [1]render.Rect
 	// layer is the handle of a NewLayer surface (nil otherwise).
 	layer *LayerWindow
 	// styleRoot is the tree the window styles — the widget marked as
@@ -213,6 +214,7 @@ type hostWindow struct {
 	opaqueSet        bool
 	opaqueW, opaqueH int
 	opaqueHoles      []render.Rect
+	holes            []render.Rect
 	// gpu are the GPUArea surfaces under this window, in creation
 	// order; their bounds are the opaque region's holes.
 	gpu []*gpuSurface
@@ -551,7 +553,8 @@ func (w *hostWindow) wantedInputRegion() ([]render.Rect, bool) {
 		return nil, false
 	}
 	bw, bh := w.layoutSize()
-	return []render.Rect{{X: m, Y: m, W: bw - 2*m, H: bh - 2*m}}, true
+	w.marginRegion[0] = render.Rect{X: m, Y: m, W: bw - 2*m, H: bh - 2*m}
+	return w.marginRegion[:], true
 }
 
 // SealInput implements surfx.Driver: an empty input region, committed,
@@ -980,7 +983,8 @@ func (w *hostWindow) syncOpaque(bw, bh int) {
 		debug.Log("frame", "opaque region: %v", err)
 		return
 	}
-	w.opaqueSet, w.opaqueW, w.opaqueH, w.opaqueHoles = true, bw, bh, holes
+	w.opaqueSet, w.opaqueW, w.opaqueH = true, bw, bh
+	w.opaqueHoles = append(w.opaqueHoles[:0], holes...)
 	debug.Log("frame", "opaque region %dx%d less %d holes", bw, bh, len(holes))
 }
 

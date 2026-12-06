@@ -287,3 +287,31 @@ func imeBudgetFace(tb testing.TB) *render.Typeface {
 	}
 	return face
 }
+
+func TestAllocBudgetSurfaceStateFrame(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	for name, setup := range map[string]func(h *paintHarness){
+		"a window inside a margin": func(h *paintHarness) {
+			h.wnd.host = &marginHost{w: 320, h: 200, margin: 16}
+		},
+		"an opaque window over a GPU area": func(h *paintHarness) {
+			h.wnd.cfg.background = render.RGB(30, 30, 46)
+			h.wnd.cfg.opaque = true
+			h.wnd.gpu = append(h.wnd.gpu, &gpuSurface{hw: h.wnd, bounds: render.Rect{X: 4, Y: 4, W: 20, H: 10}})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			progress := widget.NewProgressBar(0)
+			h := newPaintHarness(widget.NewBox(widget.Column, 8, 8).Append(progress, false), 320, 200)
+			setup(h)
+			frame := func() {
+				progress.SetValue(progress.Value() + 0.05)
+				h.frame()
+			}
+			h.warm(frame, 3)
+			if allocs := testing.AllocsPerRun(50, frame); allocs != 0 {
+				t.Errorf("a frame allocates %v", allocs)
+			}
+		})
+	}
+}
