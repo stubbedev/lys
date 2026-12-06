@@ -149,6 +149,7 @@ func TestIdleDesktopNeverWakes(t *testing.T) {
 	w := c.Window("idle", quadrants)
 	c.DispatchUntil("the window to map", w.Mapped)
 	settle(t, h)
+	h.Advance(compositor.TargetTrimAfter)
 	before := h.Wakeups()
 	h.Advance(300 * time.Millisecond)
 	if woke := h.Wakeups() - before; woke > 2 {

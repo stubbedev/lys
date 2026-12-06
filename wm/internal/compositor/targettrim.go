@@ -7,7 +7,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/loop"
 )
 
-const targetTrimAfter = time.Second
+const TargetTrimAfter = time.Second
 
 type targetTrim struct {
 	timer *loop.Timer
@@ -21,14 +21,14 @@ func (c *Compositor) keepTargets() error {
 		return nil
 	}
 	c.trim.armed = true
-	return c.trim.timer.Arm(targetTrimAfter)
+	return c.trim.timer.Arm(TargetTrimAfter)
 }
 
 func (c *Compositor) trimDue() error {
 	c.trim.armed = false
-	if idle := c.clock() - c.trim.last; idle < targetTrimAfter {
+	if idle := c.clock() - c.trim.last; idle < TargetTrimAfter {
 		c.trim.armed = true
-		return c.trim.timer.Arm(targetTrimAfter - idle)
+		return c.trim.timer.Arm(TargetTrimAfter - idle)
 	}
 	var errs []error
 	for _, sc := range c.scenes {

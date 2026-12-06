@@ -40,7 +40,7 @@ func TestFreedTargetsAreTrimmedOnlyAfterASecondWithoutFrames(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	now = targetTrimAfter
+	now = TargetTrimAfter
 	if err := c.trimDue(); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestFreedTargetsAreTrimmedOnlyAfterASecondWithoutFrames(t *testing.T) {
 	if !c.trim.armed {
 		t.Fatal("the trim was not put off until a second after the last frame")
 	}
-	now = 600*time.Millisecond + targetTrimAfter
+	now = 600*time.Millisecond + TargetTrimAfter
 	if err := c.trimDue(); err != nil {
 		t.Fatal(err)
 	}
