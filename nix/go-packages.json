@@ -1695,6 +1695,7 @@
     "testImports": [
       "desktop/opener/openertest",
       "desktop/service/network/openconnect/openconnecttest",
+      "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
@@ -2568,6 +2569,7 @@
   "desktop/spawn": {
     "imports": [
       "lib/intconv",
+      "lib/isolation",
       "lib/systemd1",
       "lib/third_party/godbus"
     ],
@@ -4415,6 +4417,13 @@
       "testing"
     ]
   },
+  "lib/isolation": {
+    "external": [
+      "errors",
+      "os",
+      "testing"
+    ]
+  },
   "lib/keymapfd": {
     "external": [
       "errors",
@@ -5548,6 +5557,7 @@
   "lib/testhome": {
     "imports": [
       "lib/dbusx",
+      "lib/isolation",
       "lib/pulse/native",
       "lib/third_party/godbus",
       "lib/third_party/wayland/wl",

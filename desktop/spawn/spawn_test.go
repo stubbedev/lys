@@ -1,11 +1,14 @@
 package spawn
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/isolation"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -33,5 +36,19 @@ func TestQuietEmptyRunsNothing(t *testing.T) {
 	scopes.moves.Wait()
 	if logs.String() != "" {
 		t.Errorf("an empty command logged %q", logs.String())
+	}
+}
+
+// A test binary lib/testhome did not isolate starts nothing: its programs
+// and session bus would be those of whoever runs the tests.
+func TestAnUnisolatedTestBinaryStartsNothing(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "ran")
+	t.Setenv(isolation.Env, "")
+	cmd := exec.Command("sh", "-c", "touch "+marker)
+	if err := Detached(cmd, "sh"); !errors.Is(err, isolation.ErrUnisolated) {
+		t.Fatalf("an unisolated test binary's start returned %v, want ErrUnisolated", err)
+	}
+	if cmd.Process != nil {
+		t.Fatal("an unisolated test binary started the program")
 	}
 }

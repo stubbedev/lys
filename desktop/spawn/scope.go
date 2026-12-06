@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/isolation"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -55,8 +56,12 @@ func Detached(cmd *exec.Cmd, name string) error {
 
 // Scoped starts cmd in a session of its own and asks for its scope under
 // slice in the background, for the caller to wait on; the error is a
-// failure to start.
+// failure to start, or a test binary lib/testhome did not isolate, whose
+// programs and session bus would be the host's.
 func Scoped(cmd *exec.Cmd, name string, slice Slice) error {
+	if err := isolation.Check(); err != nil {
+		return fmt.Errorf("spawn: start %s: %w", name, err)
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return err

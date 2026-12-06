@@ -26,6 +26,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/isolation"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
@@ -42,7 +43,7 @@ import (
 const SessionEnv = "LYS_TEST_SESSION"
 
 const (
-	isolatedEnv   = "LYS_TESTHOME"
+	isolatedEnv   = isolation.Env
 	runtimeEnv    = "XDG_RUNTIME_DIR"
 	sessionBusEnv = "DBUS_SESSION_BUS_ADDRESS"
 	systemBusEnv  = "DBUS_SYSTEM_BUS_ADDRESS"
