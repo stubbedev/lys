@@ -14617,7 +14617,6 @@
       "lib/intconv",
       "lib/logutil",
       "lib/render",
-      "lib/third_party/wayland/os",
       "lib/third_party/wayland/wl",
       "lib/third_party/wayland/wlclient",
       "lib/wlr",
@@ -14633,7 +14632,8 @@
       "slices",
       "strconv",
       "sync",
-      "time"
+      "time",
+      "unsafe"
     ],
     "testImports": [
       "lib/fdtest",

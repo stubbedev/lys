@@ -1287,7 +1287,10 @@ func (a *Application) trimBuffers() {
 		w.noteFootprint()
 		spares = spares || w.pool.Spares(w.reserve())
 	}
-	buffer.TrimArenas()
+	if !slices.ContainsFunc(a.windows, (*hostWindow).active) {
+		buffer.TrimArenas()
+	}
+	spares = spares || buffer.Reclaimable()
 	if a.gpu != nil {
 		a.gpu.dmabufs.Expire(animclock.Now())
 		spares = spares || a.gpu.dmabufs.Kept() > 0

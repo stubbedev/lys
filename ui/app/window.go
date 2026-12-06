@@ -98,11 +98,14 @@ type hostWindow struct {
 	// (possibly on another goroutine) into the loop pass.
 	kick atomic.Bool
 
-	pool       *buffer.Pool
-	spareOwed  bool
-	surfSync   buffer.SurfaceSync
-	anim       *anim.Clock
-	animatedAt time.Time
+	pool      *buffer.Pool
+	spareOwed bool
+	surfSync  buffer.SurfaceSync
+	anim      *anim.Clock
+	// activeAt is when the window last animated or resized: within
+	// spareKeep of it the window keeps its spares and the session arena
+	// its freed pages.
+	activeAt time.Time
 	// footprint is the pool's buffer count and bytes as last logged
 	// (LYS_DEBUG=frame).
 	footprint [2]int
@@ -373,8 +376,12 @@ func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int,
 
 const spareKeep = 30 * time.Second
 
+func (w *hostWindow) active() bool {
+	return animclock.Now().Sub(w.activeAt) < spareKeep
+}
+
 func (w *hostWindow) trimPool() {
-	if animclock.Now().Sub(w.animatedAt) < spareKeep {
+	if w.active() {
 		return
 	}
 	w.pool.Trim(w.reserve())
@@ -828,6 +835,7 @@ func (w *hostWindow) syncSize() bool {
 	}
 	w.lastW, w.lastH = bw, bh
 	w.resized = true
+	w.activeAt = animclock.Now()
 	if bucketing != w.cropping || !bucketing || !w.pool.Reshape(w.content()) {
 		w.pool.Resize(w.allocator(), buffer.KeepContent)
 	}
@@ -1286,7 +1294,7 @@ func (w *hostWindow) draw() bool {
 		w.dirty = true
 	}
 	if w.anim.Active() {
-		w.animatedAt = animclock.Now()
+		w.activeAt = animclock.Now()
 	}
 	if w.anim.Active() || w.cropping {
 		if err := w.pool.Prepare(); err != nil {

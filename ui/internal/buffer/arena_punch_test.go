@@ -24,7 +24,14 @@ func filled(t *testing.T, a *Arena, w, h int) *Buffer {
 	for i := range b.Data {
 		b.Data[i] = 0xff
 	}
+	a.joinPrefault(true)
 	return b
+}
+
+func idle(a *Arena) {
+	for range trimAge {
+		a.Trim()
+	}
 }
 
 func TestRetireLeavesTheFreedSlotForTrim(t *testing.T) {
@@ -32,12 +39,18 @@ func TestRetireLeavesTheFreedSlotForTrim(t *testing.T) {
 	t.Cleanup(func() { _ = a.Close() })
 	w := unix.Getpagesize() / 4
 	b := filled(t, a, w, 8)
-	if got := allocatedPages(t, a); got != 8 {
-		t.Fatalf("allocated pages = %d with the buffer drawn, want 8", got)
+	if got := allocatedPages(t, a); got != 16 {
+		t.Fatalf("allocated pages = %d with the buffer drawn, want its 8 and the 8 of headroom the growth populated", got)
 	}
 	Cancel(b)
 	if a.punches != 0 {
 		t.Errorf("retire punched %d times, want none: a resize frees slots each step", a.punches)
+	}
+	for range trimAge - 1 {
+		a.Trim()
+	}
+	if a.punches != 0 || allocatedPages(t, a) != 16 {
+		t.Errorf("a Trim within %d intervals of the free punched %d times", trimAge, a.punches)
 	}
 	a.Trim()
 	if got := allocatedPages(t, a); got != 0 {
@@ -70,7 +83,7 @@ func TestResizeStepsPunchNothing(t *testing.T) {
 	if !a.reclaimable() {
 		t.Error("the freed slots are not left for Trim")
 	}
-	a.Trim()
+	idle(a)
 	if a.punches == 0 || a.reclaimable() {
 		t.Errorf("Trim made %d fallocate calls, reclaimable %v: want the free ranges punched", a.punches, a.reclaimable())
 	}
@@ -81,7 +94,7 @@ func TestReusedPunchedSlotIsZeroAndUsable(t *testing.T) {
 	t.Cleanup(func() { _ = a.Close() })
 	w := unix.Getpagesize() / 4
 	Cancel(filled(t, a, w, 8))
-	a.Trim()
+	idle(a)
 	size := a.Size()
 	b, err := a.Acquire(w, 8, 1)
 	if err != nil {
@@ -106,6 +119,9 @@ func TestReusedPunchedSlotIsZeroAndUsable(t *testing.T) {
 	if got := allocatedPages(t, a); got != 8 {
 		t.Errorf("allocated pages = %d after redraw, want 8", got)
 	}
+	if a.coldTakes != 2 {
+		t.Errorf("%d takes populated their slot, want the first and the punched one", a.coldTakes)
+	}
 }
 
 func TestRetireFreesEveryPageOfASlotBetweenLiveNeighbors(t *testing.T) {
@@ -115,9 +131,10 @@ func TestRetireFreesEveryPageOfASlotBetweenLiveNeighbors(t *testing.T) {
 	first := filled(t, a, w, 1)
 	second := filled(t, a, w, 1)
 	third := filled(t, a, w, 1)
+	idle(a)
 	drawn := allocatedPages(t, a)
 	Cancel(second)
-	a.Trim()
+	idle(a)
 	if got := allocatedPages(t, a); got != drawn-2 {
 		t.Errorf("allocated pages = %d after freeing a 1.5-page slot between live ones, want %d: a page it shares with a neighbor stays resident", got, drawn-2)
 	}
@@ -130,8 +147,77 @@ func TestRetireFreesEveryPageOfASlotBetweenLiveNeighbors(t *testing.T) {
 	}
 	Cancel(first)
 	Cancel(third)
-	a.Trim()
+	idle(a)
 	if got := allocatedPages(t, a); got != 0 {
 		t.Errorf("allocated pages = %d with every slot free, want 0", got)
+	}
+}
+
+func TestADragUnderTrimsTakesOnlyResidentSlots(t *testing.T) {
+	a := NewArena(nil)
+	t.Cleanup(func() { _ = a.Close() })
+	w := 640
+	create := func() (*Buffer, error) { return a.Acquire(w, 400, 1) }
+	p := New(create, SurfaceBuffers)
+	step := func(i int) {
+		w = 640 + 16*i
+		p.Resize(create, KeepContent)
+		b, err := p.Acquire()
+		if err != nil {
+			t.Fatalf("acquire at step %d: %v", i, err)
+		}
+		p.Presented(b, &Region{})
+		b.Release()
+	}
+	for i := range 4 {
+		step(i)
+	}
+	a.joinPrefault(true)
+	cold, resizes := a.coldTakes, a.resizes
+	for i := range 60 {
+		step(4 + i)
+		if i%10 == 9 {
+			a.joinPrefault(true)
+			a.Trim()
+		}
+	}
+	if a.resizes == resizes {
+		t.Fatal("the drag never grew the pool")
+	}
+	if n := a.coldTakes - cold - (a.resizes - resizes); n != 0 {
+		t.Errorf("60 drag steps under trims took %d slots whose pages were not resident besides the growths' own, want 0", n)
+	}
+	p.Close()
+}
+
+func TestTrimArenasPunchesOnlyWhatStayedFreeForTwoIntervals(t *testing.T) {
+	a := NewArena(nil)
+	t.Cleanup(func() { _ = a.Close() })
+	w := unix.Getpagesize() / 4
+	early := filled(t, a, w, 8)
+	live := filled(t, a, w, 8)
+	late := filled(t, a, w, 8)
+	idle(a)
+	punched := a.punches
+	Cancel(early)
+	a.Trim()
+	Cancel(late)
+	a.Trim()
+	a.punches -= punched
+	if a.punches != 1 {
+		t.Fatalf("a Trim punched %d ranges, want the one free for two intervals", a.punches)
+	}
+	if !a.reclaimable() {
+		t.Error("a slot freed one interval ago was punched")
+	}
+	a.Trim()
+	if a.reclaimable() {
+		t.Error("a slot free for two intervals stayed resident")
+	}
+	live.refresh()
+	for i, v := range live.Data {
+		if v != 0xff {
+			t.Fatalf("the live buffer's byte %d = %#x after its neighbors were punched", i, v)
+		}
 	}
 }

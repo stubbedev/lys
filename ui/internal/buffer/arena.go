@@ -14,11 +14,11 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"unsafe"
 
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/render"
-	wlos "github.com/stubbedev/lys/lib/third_party/wayland/os"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 	"golang.org/x/sys/unix"
@@ -31,6 +31,7 @@ type slot struct {
 	offset   int
 	bytes    int
 	resident bool
+	freedAt  int
 }
 
 // Arena is one session's shared wl_shm pool. It is not safe for
@@ -50,6 +51,17 @@ type Arena struct {
 	live    int    // sub-allocations handed out and not yet retired
 	punches int
 	resizes int // growths of the pool once created: wl_shm_pool.resize and a remap each
+	// trims counts Trim calls; a slot freed at trims t is punched from
+	// trims t+trimAge on.
+	trims int
+	// coldTakes counts the slots take handed out with pages not
+	// resident, which it populated before the frame wrote them.
+	coldTakes int
+	// core is mincore's page vector, kept for the next take.
+	core []byte
+	// prefault is the worker populating the headroom the last growth
+	// mapped, nil when none runs or its result was taken.
+	prefault *prefault
 
 	// lastFormat is the shm format the most recent wire buffer creation
 	// advertised (buffer.Format); an inspection point for the format
@@ -105,7 +117,9 @@ func Reclaimable() bool {
 	return false
 }
 
-// TrimArenas gives every session arena's freed slots back to the kernel.
+// TrimArenas gives every session arena's slots freed trimAge calls ago
+// back to the kernel. Call it only while no window resizes or animates:
+// a slot punched mid-drag faults its pages in again on the next step.
 func TrimArenas() {
 	arenas.Lock()
 	defer arenas.Unlock()
@@ -192,13 +206,15 @@ func (a *Arena) take(need int) (slot, error) {
 		}
 	}
 	if best >= 0 {
+		a.joinPrefault(a.prefault != nil && a.prefault.covers(a.free[best]))
 		s := a.free[best]
 		a.free = append(a.free[:best], a.free[best+1:]...)
 		if s.bytes >= 2*need {
-			a.put(slot{offset: s.offset + need, bytes: s.bytes - need, resident: s.resident})
+			a.put(slot{offset: s.offset + need, bytes: s.bytes - need, resident: s.resident, freedAt: s.freedAt})
 			s.bytes = need
-			s.resident = false
 		}
+		a.populate(s)
+		s.resident = false
 		return s, nil
 	}
 
@@ -211,10 +227,93 @@ func (a *Arena) take(need int) (slot, error) {
 		return slot{}, err
 	}
 	s := slot{offset: oldSize, bytes: need}
+	a.populate(s)
 	// The new space beyond the allocation stays in the free list; the
-	// geometric headroom is only useful if it is reachable.
-	a.put(slot{offset: s.offset + need, bytes: a.size - s.offset - need})
+	// geometric headroom is only useful if it is reachable. A worker
+	// populates it meanwhile.
+	headroom := slot{offset: s.offset + need, bytes: a.size - s.offset - need}
+	a.put(headroom)
+	a.startPrefault(headroom)
 	return s, nil
+}
+
+// populate makes the pages of a slot that are not resident resident
+// before the frame writes them: one madvise rather than a page fault per
+// page.
+func (a *Arena) populate(s slot) {
+	if a.resident(s) {
+		return
+	}
+	a.coldTakes++
+	if err := unix.Madvise(a.data[s.offset:s.offset+s.bytes], unix.MADV_POPULATE_WRITE); err != nil {
+		logutil.L().Warn("buffer: populate a pool slot; its pages fault in as the frame writes them", slog.Int("offset", s.offset), slog.Int("bytes", s.bytes), slog.Any("err", err))
+	}
+}
+
+func (a *Arena) resident(s slot) bool {
+	page := unix.Getpagesize()
+	pages := (s.bytes + page - 1) / page
+	a.core = slices.Grow(a.core[:0], pages)[:pages]
+	_, _, errno := unix.Syscall(unix.SYS_MINCORE, uintptr(unsafe.Pointer(&a.data[s.offset])), uintptr(s.bytes), uintptr(unsafe.Pointer(&a.core[0]))) //nolint:gosec // the kernel fills the page vector of a range of the mapping during the call
+	if errno != 0 {
+		logutil.L().Warn("buffer: mincore a pool slot; it is populated", slog.Int("offset", s.offset), slog.Int("bytes", s.bytes), slog.Any("err", errno))
+		return false
+	}
+	return !slices.ContainsFunc(a.core, func(c byte) bool { return c&1 == 0 })
+}
+
+// prefault is one worker populating a range of the mapping.
+type prefault struct {
+	s    slot
+	done chan struct{}
+	err  error
+}
+
+func (a *Arena) startPrefault(s slot) {
+	if s.bytes <= 0 {
+		return
+	}
+	p := &prefault{s: s, done: make(chan struct{})}
+	pages := a.data[s.offset : s.offset+s.bytes]
+	go func() {
+		defer close(p.done)
+		p.err = unix.Madvise(pages, unix.MADV_POPULATE_WRITE)
+	}()
+	a.prefault = p
+}
+
+func (p *prefault) covers(s slot) bool {
+	return s.offset < p.s.offset+p.s.bytes && p.s.offset < s.offset+s.bytes
+}
+
+// joinPrefault takes the prefault worker's result once it is done, or,
+// with wait, once it finishes: the free slots within the range it
+// populated are resident from then on, freed now for Trim's age.
+func (a *Arena) joinPrefault(wait bool) {
+	p := a.prefault
+	if p == nil {
+		return
+	}
+	if wait {
+		<-p.done
+	} else {
+		select {
+		case <-p.done:
+		default:
+			return
+		}
+	}
+	a.prefault = nil
+	if p.err != nil {
+		logutil.L().Warn("buffer: populate the pool's new headroom; its pages fault in as frames write them", slog.Int("offset", p.s.offset), slog.Int("bytes", p.s.bytes), slog.Any("err", p.err))
+		return
+	}
+	for i := range a.free {
+		f := &a.free[i]
+		if f.offset >= p.s.offset && f.offset+f.bytes <= p.s.offset+p.s.bytes {
+			f.resident, f.freedAt = true, a.trims
+		}
+	}
 }
 
 // ensure grows the pool to size bytes: truncate the file, follow with
@@ -243,29 +342,44 @@ func (a *Arena) ensure(size int) error {
 	} else {
 		a.resizes++
 	}
-	data, err := wlos.Mmap(int(a.file.Fd()), 0, size, wlos.ProtRead|wlos.ProtWrite, wlos.MapShared)
-	if err != nil {
-		return fmt.Errorf("buffer: mmap: %w", err)
-	}
 	if a.shm != nil {
 		if a.pool == nil {
 			pool, err := a.shm.CreatePool(a.file.Fd(), wireSize)
 			if err != nil {
-				_ = wlos.Munmap(data)
 				return fmt.Errorf("buffer: wl_shm.create_pool: %w", err)
 			}
 			a.pool = pool
 		} else if err := a.pool.Resize(wireSize); err != nil {
-			_ = wlos.Munmap(data)
 			return fmt.Errorf("buffer: wl_shm_pool.resize: %w", err)
 		}
 	}
-	if a.data != nil {
-		_ = wlos.Munmap(a.data)
-		a.gen++ // outstanding Data windows now hang off the old mapping
+	if err := a.remap(size); err != nil {
+		return err
+	}
+	a.size = size
+	return nil
+}
+
+// remap maps size bytes of the file: the first time with mmap, after
+// that by moving the mapping with mremap, which keeps the pages already
+// resident instead of faulting them in again. It waits out a prefault
+// still populating the old mapping.
+func (a *Arena) remap(size int) error {
+	if a.data == nil {
+		data, err := unix.Mmap(int(a.file.Fd()), 0, size, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+		if err != nil {
+			return fmt.Errorf("buffer: mmap %d bytes: %w", size, err)
+		}
+		a.data = data
+		return nil
+	}
+	a.joinPrefault(true)
+	data, err := unix.Mremap(a.data, size, unix.MREMAP_MAYMOVE)
+	if err != nil {
+		return fmt.Errorf("buffer: mremap %d to %d bytes: %w", len(a.data), size, err)
 	}
 	a.data = data
-	a.size = size
+	a.gen++
 	return nil
 }
 
@@ -286,12 +400,14 @@ func (a *Arena) put(s slot) {
 	if i > 0 && a.free[i-1].offset+a.free[i-1].bytes == s.offset {
 		a.free[i-1].bytes += a.free[i].bytes
 		a.free[i-1].resident = a.free[i-1].resident || a.free[i].resident
+		a.free[i-1].freedAt = max(a.free[i-1].freedAt, a.free[i].freedAt)
 		a.free = append(a.free[:i], a.free[i+1:]...)
 		i--
 	}
 	if i+1 < len(a.free) && a.free[i].offset+a.free[i].bytes == a.free[i+1].offset {
 		a.free[i].bytes += a.free[i+1].bytes
 		a.free[i].resident = a.free[i].resident || a.free[i+1].resident
+		a.free[i].freedAt = max(a.free[i].freedAt, a.free[i+1].freedAt)
 		a.free = append(a.free[:i+1], a.free[i+2:]...)
 	}
 }
@@ -300,14 +416,19 @@ func (a *Arena) reclaimable() bool {
 	return slices.ContainsFunc(a.free, func(s slot) bool { return s.resident })
 }
 
-// Trim gives the pages of every slot freed since the last Trim back to
-// the kernel. A resize frees and retakes slots each step, so retire
-// leaves that to this idle-paced call: one fallocate per free range,
-// however many buffers came and went.
+// trimAge is how many Trims a freed slot stays resident through: a slot
+// a window may take back within an interval keeps its pages.
+const trimAge = 2
+
+// Trim gives the pages of every slot freed trimAge Trims ago back to the
+// kernel. A resize frees and retakes slots each step, so retire leaves
+// that to this idle-paced call: one fallocate per free range, however
+// many buffers came and went.
 func (a *Arena) Trim() {
+	a.trims++
 	for i := range a.free {
 		s := &a.free[i]
-		if !s.resident {
+		if !s.resident || a.trims-s.freedAt < trimAge {
 			continue
 		}
 		s.resident = false
@@ -351,7 +472,7 @@ func (a *Arena) retire(b *Buffer) {
 		b.WL = nil
 	}
 	s := b.slot
-	s.resident = true
+	s.resident, s.freedAt = true, a.trims
 	a.put(s)
 	a.live--
 	b.arena = nil
@@ -388,13 +509,16 @@ func (a *Arena) Resizes() int { return a.resizes }
 // the mapping.
 func (a *Arena) Close() error {
 	a.closed = true
+	a.joinPrefault(true)
 	var err error
 	if a.pool != nil {
 		err = a.pool.Destroy()
 		a.pool = nil
 	}
 	if a.data != nil {
-		_ = wlos.Munmap(a.data)
+		if uerr := unix.Munmap(a.data); err == nil {
+			err = uerr
+		}
 		a.data = nil
 	}
 	if a.file != nil {

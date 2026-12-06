@@ -1319,3 +1319,37 @@ func TestAGPUWindowPreparesASpareWhenThePointerEnters(t *testing.T) {
 		}
 	}
 }
+
+func TestTheArenaKeepsFreedPagesWhileAWindowResizes(t *testing.T) {
+	buffer.CloseArenas(nil)
+	t.Cleanup(func() { buffer.CloseArenas(nil) })
+	h, _, _, advance := spinnerHarness(t)
+	host := &fakeHost{w: 200, h: 100}
+	h.wnd.host = host
+	h.frame()
+	freed, err := buffer.NewFile(nil, 64, 64, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffer.Cancel(freed)
+	a := &Application{windows: []*hostWindow{h.wnd}, stopTrim: func() {}}
+	host.resizeTo(210, 100)
+	h.wnd.syncSize()
+	for range 3 {
+		advance(bufferTrimInterval)
+		a.trimBuffers()
+	}
+	if !buffer.Reclaimable() {
+		t.Fatal("trims within spareKeep of a resize punched the freed pages a drag takes back")
+	}
+	if a.stopTrim == nil {
+		t.Fatal("the trim timer stopped with pages left to punch")
+	}
+	advance(spareKeep)
+	for range 2 {
+		a.trimBuffers()
+	}
+	if buffer.Reclaimable() {
+		t.Error("two trims after the window settled left the freed pages resident")
+	}
+}
