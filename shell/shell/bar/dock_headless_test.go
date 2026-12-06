@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/vinput"
+	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/ui/app"
 )
 
@@ -116,6 +117,7 @@ func autoHidingDockRevealsAtTheEdge(t *testing.T) {
 	if hidden.rest == 0 || hidden.width != hidden.rest {
 		t.Fatalf("the strip is %d wide, want the shown panel's %d", hidden.width, hidden.rest)
 	}
+	apptest.Drawn(t, application, apptest.On(application, w.layer.HostSurface), w.root.Invalidate)
 	cursor(ow/2, oh-1)
 	cursor(ow/2+1, oh-1)
 	wait("the pointer at the edge to reveal it", func(s state) bool { return !s.hidden && s.height > revealPx })
