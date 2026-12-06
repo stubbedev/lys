@@ -1104,6 +1104,7 @@ const (
 type Output struct {
 	flightCursor  bool
 	legacyMoves   uint64
+	legacyMovedAt time.Duration
 	adding        uint32
 	spare         []*scanout
 	overlays      []*plane
@@ -2557,28 +2558,30 @@ func (o *Output) timeFrame(flip time.Duration) error {
 
 const planeFlags = uint32(kdrm.AtomicNonblock | kdrm.AtomicPageFlipEvent)
 
+type planeUpdate uint8
+
+const (
+	planesHeld planeUpdate = iota
+	planesLegacyMove
+	planesColor
+	planesCursor
+)
+
 func (o *Output) planesDue() error {
 	o.planesWaiting = false
 	if o.vrrSent {
 		return o.flushPlanes()
 	}
-	cursor, pending := o.pendingPlanes()
-	if !pending {
-		return nil
-	}
-	return o.sendPlanes(cursor)
+	return o.sendPlanes(o.pendingPlanes())
 }
 
 func (o *Output) flushPlanes() error {
-	if _, err := o.moveCursorAsync(); err != nil {
-		return err
-	}
-	cursor, pending := o.pendingPlanes()
-	if !pending {
+	update := o.pendingPlanes()
+	if update == planesHeld {
 		return nil
 	}
-	if !o.color.dirty() {
-		if wait := o.cursorWait(); wait > 0 {
+	if update == planesLegacyMove || !o.color.dirty() {
+		if wait := o.planeUpdateWait(update); wait > 0 {
 			if o.planesWaiting {
 				return nil
 			}
@@ -2586,22 +2589,44 @@ func (o *Output) flushPlanes() error {
 			return o.planesLatch.Arm(wait)
 		}
 	}
-	return o.sendPlanes(cursor)
+	return o.sendPlanes(update)
 }
 
-func (o *Output) pendingPlanes() (cursor, pending bool) {
+func (o *Output) planeUpdateWait(update planeUpdate) time.Duration {
+	if update == planesLegacyMove {
+		return o.legacyMoveWait()
+	}
+	return o.cursorWait()
+}
+
+func (o *Output) pendingPlanes() planeUpdate {
 	c := o.cursor
-	cursor = c != nil && c.dirty
+	cursor := c != nil && c.dirty
 	if cursor && c.settled() {
 		c.dirty, cursor = false, false
 	}
-	if !cursor && !o.color.dirty() || !o.lit || o.kms != kmsFlip || o.power != powerOn || o.b.paused || o.inFlight() || o.frameCarriesPlanes() {
-		return cursor, false
+	switch {
+	case cursor && o.legacyCursorMoves():
+		return planesLegacyMove
+	case !cursor && !o.color.dirty() || !o.lit || o.kms != kmsFlip || o.power != powerOn || o.b.paused || o.inFlight() || o.frameCarriesPlanes():
+		return planesHeld
+	case cursor:
+		return planesCursor
 	}
-	return cursor, true
+	return planesColor
 }
 
-func (o *Output) sendPlanes(cursor bool) error {
+func (o *Output) sendPlanes(update planeUpdate) error {
+	switch update {
+	case planesHeld:
+		return nil
+	case planesLegacyMove:
+		return o.moveCursorAsync()
+	}
+	return o.commitPlaneUpdate(update == planesCursor)
+}
+
+func (o *Output) commitPlaneUpdate(cursor bool) error {
 	c := o.cursor
 	err := o.commitPlanes(cursor)
 	if cursor && err != nil && o.cursorRefused(err) {

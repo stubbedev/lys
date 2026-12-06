@@ -29,6 +29,15 @@ func (r *rig) finishFlip(o *Output) {
 	r.until("the flip", func() bool { return !o.inFlight() })
 }
 
+func (r *rig) planeLead(o *Output) {
+	r.t.Helper()
+	if !o.planesWaiting {
+		r.t.Fatalf("no plane update waits for the plane lead")
+	}
+	r.advance(o.legacyMoveWait())
+	r.until("the plane lead", func() bool { return !o.planesWaiting })
+}
+
 func asyncCursorRig(t *testing.T, driver string) (*rig, *Output, *cursor) {
 	t.Helper()
 	r := start(t)
@@ -45,6 +54,10 @@ func TestACursorMoveDuringACompositedFlipTakesTheLegacyPath(t *testing.T) {
 	if err := c.MoveCursor(at); err != nil {
 		t.Fatal(err)
 	}
+	if len(r.dev.legacyCursorMoves) != 0 {
+		t.Fatalf("legacy moves %+v before the plane lead, want the move held for it", r.dev.legacyCursorMoves)
+	}
+	r.planeLead(o)
 	if got := r.dev.legacyCursorMoves; len(got) != 1 || got[0] != (legacyCursorMove{crtc: o.crtc.id, at: at.Sub(cursorHotspot), hotspot: cursorHotspot}) {
 		t.Fatalf("legacy moves %+v, want the one to %v on CRTC %d", got, at.Sub(cursorHotspot), o.crtc.id)
 	}
@@ -58,6 +71,50 @@ func TestACursorMoveDuringACompositedFlipTakesTheLegacyPath(t *testing.T) {
 	}
 	if len(r.reports) != 0 {
 		t.Errorf("reports %v", r.reports)
+	}
+}
+
+func TestCursorMotionDuringAFlipIssuesOneLegacyMovePerRefresh(t *testing.T) {
+	r, o, c := asyncCursorRig(t, "amdgpu")
+	r.flipInFlight(o)
+	commits := len(r.dev.commits)
+	const motions = 16
+	var last image.Point
+	for i := range motions {
+		last = image.Pt(100+i, 60)
+		if err := c.MoveCursor(last); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.planeLead(o)
+	if got := r.dev.legacyCursorMoves; len(got) != 1 || got[0].at != last.Sub(cursorHotspot) {
+		t.Fatalf("%d motions during one flip took legacy moves %+v, want one to the last position %v", motions, got, last.Sub(cursorHotspot))
+	}
+	if len(r.dev.commits) != commits {
+		t.Fatalf("%d motions during one flip took %d atomic commits, want none", motions, len(r.dev.commits)-commits)
+	}
+}
+
+func TestACursorMoveAfterThisRefreshsLegacyMoveWaitsForTheNextPlaneLead(t *testing.T) {
+	r, o, c := asyncCursorRig(t, "amdgpu")
+	r.flipInFlight(o)
+	if err := c.MoveCursor(image.Pt(100, 60)); err != nil {
+		t.Fatal(err)
+	}
+	r.planeLead(o)
+	interval := modeOf(o.mode).Interval()
+	sent := r.now()
+	r.advance(backend.PlaneLead / 2)
+	next := image.Pt(140, 90)
+	if err := c.MoveCursor(next); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(r.dev.legacyCursorMoves); got != 1 {
+		t.Fatalf("a move after this refresh's plane lead took legacy move %d in the same refresh, want it carried to the next", got)
+	}
+	r.planeLead(o)
+	if got := r.dev.legacyCursorMoves; len(got) != 2 || got[1].at != next.Sub(cursorHotspot) || r.now() < sent+interval {
+		t.Fatalf("legacy moves %+v by %v, want the second to %v at the next plane lead %v", got, r.now(), next.Sub(cursorHotspot), sent+interval)
 	}
 }
 
@@ -119,6 +176,7 @@ func TestARefusedOrBlockingLegacyMoveTurnsThePathOff(t *testing.T) {
 			if err := cur.MoveCursor(image.Pt(100, 60)); err != nil {
 				t.Fatal(err)
 			}
+			r.planeLead(o)
 			if len(r.dev.legacyCursorMoves) != c.moved || len(r.reports) != 1 || !strings.Contains(r.reports[0].Error(), c.report) {
 				t.Fatalf("%d legacy moves, reports %v; want %d and one report saying %q", len(r.dev.legacyCursorMoves), r.reports, c.moved, c.report)
 			}
@@ -131,8 +189,8 @@ func TestARefusedOrBlockingLegacyMoveTurnsThePathOff(t *testing.T) {
 			if err := cur.MoveCursor(image.Pt(140, 90)); err != nil {
 				t.Fatal(err)
 			}
-			if len(r.dev.legacyCursorMoves) != c.moved {
-				t.Errorf("a move during the next flip took the turned-off legacy path: %d moves", len(r.dev.legacyCursorMoves))
+			if len(r.dev.legacyCursorMoves) != c.moved || o.planesWaiting {
+				t.Errorf("a move during the next flip took the turned-off legacy path: %d moves, waiting for a plane lead %v", len(r.dev.legacyCursorMoves), o.planesWaiting)
 			}
 		})
 	}
@@ -166,6 +224,10 @@ func TestAFrameWithTheCursorShownCommitsAtOnceWhereLegacyMovesWork(t *testing.T)
 	got := applied(r.dev.commits[commits:])
 	if len(got) != 1 || movesTheCursor(got[0]) {
 		t.Fatalf("the frame committed %+v, want one commit that leaves the cursor to the legacy move", got)
+	}
+	r.planeLead(o)
+	if r.now() != vblank-backend.PlaneLead {
+		t.Fatalf("the legacy move went at %v, want the plane lead at %v", r.now(), vblank-backend.PlaneLead)
 	}
 	if got := r.dev.legacyCursorMoves[moves:]; len(got) != 1 || got[0].at != to.Sub(cursorHotspot) {
 		t.Fatalf("legacy moves %+v after the frame, want the one to %v", got, to.Sub(cursorHotspot))
