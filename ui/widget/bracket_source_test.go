@@ -7,20 +7,31 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
 const moduleRoot = "../.."
 
-// Every arrange of a widget runs inside the bracket that charges what
-// it shapes to it: a container arranges a child through arrangeChild or
-// ArrangeOwn, never by calling the child's Arrange, so a fallback-font
-// miss is never charged to the wrong widget. The only direct calls left
-// are the bracket's own, a widget's Arrange handing down to a type it
-// embeds, and a node's Arrange, the bookkeeping that records a rect and
-// shapes nothing.
-func TestNothingArrangesAWidgetOutsideTheBracket(t *testing.T) {
+// brackets maps each widget method that must run inside a bracket to
+// the functions that are the bracket: a container arranges a child
+// through arrangeChild or ArrangeOwn and paints one through PaintChild,
+// a host its root through ArrangeOwn and PaintRoot, and a container a
+// part it records into a layer of its own through paintOwn; paintMoving
+// and paintShared run inside PaintChild's.
+var brackets = map[string][]string{
+	"Arrange": {"ArrangeOwn"},
+	"Paint":   {"PaintChild", "PaintRoot", "paintOwn", "paintMoving", "paintShared"},
+}
+
+// Every arrange and paint of a widget runs inside the bracket that
+// charges what it shapes, and what its paint reads of the theme, to it,
+// so a fallback-font miss is never charged to the wrong widget. The
+// only direct calls left are the bracket's own, a widget's method
+// handing down to a type it embeds, and a node's, the bookkeeping that
+// records a rect and shapes nothing.
+func TestNothingRunsAWidgetOutsideTheBracket(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(moduleRoot, "go.mod")); err != nil {
 		t.Fatalf("%s is not the module root: %v", moduleRoot, err)
 	}
@@ -35,10 +46,10 @@ func TestNothingArrangesAWidgetOutsideTheBracket(t *testing.T) {
 		if path != moduleRoot && strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata" || d.Name() == "third_party" || d.Name() == "vendor" {
 			return filepath.SkipDir
 		}
-		n, direct := directArranges(t, path)
+		n, direct := directCalls(t, path)
 		files += n
 		for _, at := range direct {
-			t.Errorf("%s calls Arrange outside the bracket: use arrangeChild or ArrangeOwn", at)
+			t.Errorf("%s calls %s outside the bracket: use %s", at.pos, at.method, strings.Join(brackets[at.method], " or "))
 		}
 		return nil
 	})
@@ -50,10 +61,10 @@ func TestNothingArrangesAWidgetOutsideTheBracket(t *testing.T) {
 	}
 }
 
-// The check flags a child's direct Arrange and passes a super-call,
-// through a type embedded at any depth, a node's Arrange and the
-// bracket's own.
-func TestDirectArrangesFindsAChildsArrange(t *testing.T) {
+// The check flags a child's direct Arrange and Paint and passes a
+// super-call, through a type embedded at any depth, a node's and the
+// brackets' own.
+func TestDirectCallsFindsAChildsArrangeAndPaint(t *testing.T) {
 	src := `package p
 type node struct{}
 type composite struct{ node }
@@ -74,22 +85,37 @@ func (b *box) Arrange(r int) {
 	_ = b.tiles.Arrange(r).Windows
 	defer b.child.Arrange(r)
 }
+func (b *box) Paint(cv int) {
+	b.composite.Paint(cv)
+	b.child.Paint(cv)
+}
 func ArrangeOwn(w kid, r int) { w.Arrange(r) }
+func PaintChild(cv int, w kid) { w.Paint(cv) }
+func (n *node) paintMoving(cv int, w kid) { w.Paint(cv) }
 `
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "p.go"), []byte(src), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, got := directArranges(t, dir)
-	if len(got) != 2 || !strings.HasSuffix(got[0], ":16:2") || !strings.HasSuffix(got[1], ":19:8") {
-		t.Errorf("direct arranges = %v, want only the child's at lines 16 and 19", got)
+	_, got := directCalls(t, dir)
+	want := []directCall{{":16:2", "Arrange"}, {":19:8", "Arrange"}, {":23:2", "Paint"}}
+	if len(got) != len(want) {
+		t.Fatalf("direct calls = %v, want %v", got, want)
+	}
+	for i, w := range want {
+		if !strings.HasSuffix(got[i].pos, w.pos) || got[i].method != w.method {
+			t.Errorf("direct call %d = %v, want %s at line:col %s", i, got[i], w.method, w.pos)
+		}
 	}
 }
 
-// directArranges returns the positions of the Arrange calls in dir's
-// non-test Go files that run outside the bracket, and how many files it
-// read.
-func directArranges(t *testing.T, dir string) (int, []string) {
+// directCall is a call of a bracketed method outside its bracket.
+type directCall struct{ pos, method string }
+
+// directCalls returns the calls of the bracketed methods in dir's
+// non-test Go files that run outside their bracket, and how many files
+// it read.
+func directCalls(t *testing.T, dir string) (int, []directCall) {
 	t.Helper()
 	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	if err != nil {
@@ -108,11 +134,11 @@ func directArranges(t *testing.T, dir string) (int, []string) {
 		files = append(files, f)
 	}
 	embeds := embeddedFields(files)
-	var out []string
+	var out []directCall
 	for _, f := range files {
 		for _, decl := range f.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil || fn.Recv == nil && fn.Name.Name == "ArrangeOwn" {
+			if !ok || fn.Body == nil {
 				continue
 			}
 			recv, recvType := receiver(fn)
@@ -122,10 +148,14 @@ func directArranges(t *testing.T, dir string) (int, []string) {
 					return true
 				}
 				sel, ok := call.Fun.(*ast.SelectorExpr)
-				if !ok || sel.Sel.Name != "Arrange" || superCall(sel.X, recv, recvType, embeds) {
+				if !ok {
 					return true
 				}
-				out = append(out, fset.Position(call.Pos()).String())
+				own, bracketed := brackets[sel.Sel.Name]
+				if !bracketed || slices.Contains(own, fn.Name.Name) || superCall(sel.X, recv, recvType, embeds) {
+					return true
+				}
+				out = append(out, directCall{fset.Position(call.Pos()).String(), sel.Sel.Name})
 				return true
 			})
 		}
@@ -201,9 +231,9 @@ func typeName(e ast.Expr) string {
 	return ""
 }
 
-// superCall reports whether x, the value Arrange is called on, is a
+// superCall reports whether x, the value a bracketed method is called on, is a
 // node, the receiver's own embedded part, or the receiver itself, whose
-// Arrange then is the promoted one.
+// method then is the promoted one.
 func superCall(x ast.Expr, recv, recvType string, embeds map[string][]string) bool {
 	if id, ok := x.(*ast.Ident); ok {
 		return recv != "" && id.Name == recv

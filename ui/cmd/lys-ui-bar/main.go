@@ -133,7 +133,7 @@ func dumpFrame(path string) error {
 	cv := render.New(data, render.Stride(w), w, h)
 	cv.Clear(cv.Rect(), bgColor)
 	widget.ArrangeOwn(root, render.Rect{W: w, H: h})
-	root.Paint(cv)
+	widget.PaintRoot(cv, root)
 	img := render.NRGBA(data, render.Stride(w), w, h)
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {

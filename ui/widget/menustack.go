@@ -136,7 +136,7 @@ func (s *MenuStack) Arrange(r render.Rect) {
 }
 
 // Paint draws the visible level.
-func (s *MenuStack) Paint(cv *render.Canvas) { s.Top().Paint(cv) }
+func (s *MenuStack) Paint(cv *render.Canvas) { PaintChild(cv, s.Top()) }
 
 // Children exposes the visible level to the tree walks (damage,
 // accessibility).

@@ -83,7 +83,7 @@ func TestARevealerLayerRecordedInAnIncompleteGPUFrameIsRecordedAgain(t *testing.
 	w.renderer = &gpuRenderer{
 		name: "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
 		render: func(l *render.List, _ *gpu.Target, _ []gpu.Carry, _ bool) (gpuFrame, error) {
-			l.Paint(render.NewScaled(make([]byte, render.Stride(120)*60), render.Stride(120), 120, 60, scale.Denom, scale.Denom))
+			l.Raster(render.NewScaled(make([]byte, render.Stride(120)*60), render.Stride(120), 120, 60, scale.Denom, scale.Denom))
 			return gpuFrame{incomplete: incomplete}, nil
 		},
 	}

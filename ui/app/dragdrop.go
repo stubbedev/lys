@@ -112,7 +112,7 @@ func renderDragIcon(sess *wlsession.Session, w widget.Widget, frac120 uint32) dr
 	}
 	widget.ArrangeOwn(w, render.Rect{X: 0, Y: 0, W: size.W, H: size.H})
 	cv := render.NewScaled(b.Data, b.Stride, b.Width, b.Height, int(frac120), scale.Denom)
-	w.Paint(cv)
+	widget.PaintRoot(cv, w)
 	surf, err := sess.Compositor().CreateSurface()
 	if err != nil {
 		buffer.Cancel(b)

@@ -251,7 +251,7 @@ func TestCompositeCrossFadeRecordsOneOpThatPlaysAsTheRasterOne(t *testing.T) {
 		t.Fatalf("recorded %v, want it to end in one cross-fade over and hold no scratch layer", kinds)
 	}
 	got := New(make([]byte, Stride(compositeW)*compositeH), Stride(compositeW), compositeW, compositeH)
-	l.Paint(got)
+	l.Raster(got)
 	ref := New(make([]byte, Stride(compositeW)*compositeH), Stride(compositeW), compositeW, compositeH)
 	rf, rt := ref.Layer(nil, whole), ref.Layer(nil, whole)
 	rf.Canvas().FillRect(Rect{W: 20, H: 10}, RGB(200, 10, 10))

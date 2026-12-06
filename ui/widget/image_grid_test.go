@@ -33,7 +33,7 @@ func paintImageAt(t *testing.T, im *Image, x, y int) []byte {
 	rec := render.NewRecorder(gridCanvas, gridCanvas, gridNum, gridDenom)
 	draw(rec)
 	replayed := make([]byte, stride*gridCanvas)
-	rec.Recording().Paint(render.NewScaled(replayed, stride, gridCanvas, gridCanvas, gridNum, gridDenom))
+	rec.Recording().Raster(render.NewScaled(replayed, stride, gridCanvas, gridCanvas, gridNum, gridDenom))
 	if !bytes.Equal(direct, replayed) {
 		t.Fatalf("image at %d,%d: the recorded paint, replayed, differs from painting directly", x, y)
 	}

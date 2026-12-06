@@ -1452,12 +1452,21 @@ func PaintChild(cv *render.Canvas, w Widget) {
 // paints a child: what its paint reads of the theme is tracked, so a
 // theme change repaints it only when it read the theme.
 func PaintRoot(cv *render.Canvas, w Widget) {
+	if n := nodeOf(w); n != nil {
+		n.rootTracked = true
+	}
+	paintOwn(cv, w)
+}
+
+// paintOwn paints w as PaintRoot does, charging what its paint reads of
+// the theme and shapes to w, without marking it a root: a part a
+// container records into a layer of its own.
+func paintOwn(cv *render.Canvas, w Widget) {
 	n := nodeOf(w)
 	if n == nil {
 		w.Paint(cv)
 		return
 	}
-	n.rootTracked = true
 	prev, shaper := n.readTheme(), n.shapeAs()
 	w.Paint(cv)
 	themeReader.Store(prev)

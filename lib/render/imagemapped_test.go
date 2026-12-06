@@ -89,7 +89,7 @@ func TestDrawImageMappedRecordsWhatItDraws(t *testing.T) {
 		rec.DrawImageMapped(img, Rect{X: 0, Y: 0, W: 64, H: 64}, m)
 		l := rec.Recording()
 		got := New(make([]byte, Stride(compositeW)*compositeH), Stride(compositeW), compositeW, compositeH)
-		l.Paint(got)
+		l.Raster(got)
 		l.End()
 		want := New(make([]byte, Stride(compositeW)*compositeH), Stride(compositeW), compositeW, compositeH)
 		want.DrawImageMapped(img, Rect{X: 0, Y: 0, W: 64, H: 64}, m)

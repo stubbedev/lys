@@ -76,7 +76,7 @@ func TestRecordingABoxShadowBuildsNoMask(t *testing.T) {
 	if hits, misses := boxShadows.counts(); hits+misses != 0 {
 		t.Fatalf("recording the shadow looked its mask up %d times, want none", hits+misses)
 	}
-	l.Paint(New(make([]byte, Stride(600)*450), Stride(600), 600, 450))
+	l.Raster(New(make([]byte, Stride(600)*450), Stride(600), 600, 450))
 	if _, misses := boxShadows.counts(); misses != 1 {
 		t.Errorf("playing the shadow built %d masks, want 1", misses)
 	}

@@ -281,7 +281,7 @@ func CornerAlphas(root widget.Widget) [4]byte {
 	stride := render.Stride(size.W)
 	px := make([]byte, stride*size.H)
 	widget.ArrangeOwn(root, render.Rect{W: size.W, H: size.H})
-	root.Paint(render.New(px, stride, size.W, size.H))
+	widget.PaintRoot(render.New(px, stride, size.W, size.H), root)
 	alpha := func(x, y int) byte { return px[y*stride+x*4+3] }
 	return [4]byte{alpha(0, 0), alpha(size.W-1, 0), alpha(size.W-1, size.H-1), alpha(0, size.H-1)}
 }

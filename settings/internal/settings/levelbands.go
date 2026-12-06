@@ -164,6 +164,6 @@ func (l *levelBands) paint(b *thresholdBar, cv *render.Canvas) {
 		cv.RoundedRect(render.Rect{X: t.X, Y: t.Y, W: max(1, x-t.X), H: t.H}, t.H/2, th.DisabledText())
 	}
 	for _, w := range l.widgets() {
-		w.Paint(cv)
+		widget.PaintChild(cv, w)
 	}
 }

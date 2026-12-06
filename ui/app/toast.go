@@ -353,9 +353,9 @@ func (l *toastLayer) slotRect(t *widget.Toast, avail widget.Size, r render.Rect,
 
 // Paint draws the wrapped root, then the toasts on top.
 func (l *toastLayer) Paint(cv *render.Canvas) {
-	l.root.Paint(cv)
+	widget.PaintRoot(cv, l.root)
 	for _, t := range l.slots {
-		t.Paint(cv)
+		widget.PaintRoot(cv, t)
 	}
 }
 

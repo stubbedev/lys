@@ -61,7 +61,7 @@ func TestAnEffectLayerPaintsOnlyWhatTheDamageReads(t *testing.T) {
 			full := New(make([]byte, Stride(w)*h), Stride(w), w, h)
 			rec := NewRecorder(w, h, 1, 1)
 			effectScene(rec, region, fl(), path)
-			rec.Recording().Paint(full)
+			rec.Recording().Raster(full)
 			rec.Recording().End()
 
 			damaged := New(make([]byte, Stride(w)*h), Stride(w), w, h)
@@ -69,7 +69,7 @@ func TestAnEffectLayerPaintsOnlyWhatTheDamageReads(t *testing.T) {
 			prev := rec.PushClipDevice(damage)
 			effectScene(rec, region, fl(), path)
 			rec.PopClip(prev)
-			rec.Recording().Paint(damaged)
+			rec.Recording().Raster(damaged)
 			rec.Recording().End()
 
 			for y := damage.Y; y < damage.Y+damage.H; y++ {

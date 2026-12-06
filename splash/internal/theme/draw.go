@@ -223,7 +223,7 @@ func (r *Renderer) whole(cv *render.Canvas, l layout, s State) error {
 	}
 	blank := s.Fading() && s.Fade.Kind == FadeIn
 	if !blank || !s.Fade.Logo {
-		splashframe.Mark{Image: img, At: l.Logo}.Paint(cv)
+		splashframe.Mark{Image: img, At: l.Logo}.Draw(cv)
 	}
 	if !blank {
 		r.group(cv, l, s)
@@ -369,7 +369,7 @@ func (r *Renderer) logo(cv *render.Canvas, l layout) error {
 	if err != nil {
 		return err
 	}
-	splashframe.Mark{Image: img, At: l.Logo}.Paint(cv)
+	splashframe.Mark{Image: img, At: l.Logo}.Draw(cv)
 	return nil
 }
 

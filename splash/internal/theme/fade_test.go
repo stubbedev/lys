@@ -104,7 +104,7 @@ func picture(t *testing.T, size image.Point, scale int, bgrt *splashframe.BGRT) 
 		}
 		return splashframe.LysMark(size, scale, icon)
 	}()
-	splashframe.Picture{Background: Default().Background, Mark: mark}.Paint(render.NewScaled(f.Pix, f.Stride, f.Size.X, f.Size.Y, 1, 1))
+	splashframe.Picture{Background: Default().Background, Mark: mark}.Draw(render.NewScaled(f.Pix, f.Stride, f.Size.X, f.Size.Y, 1, 1))
 	return f
 }
 

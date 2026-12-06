@@ -141,7 +141,7 @@ func TestListPaintMatchesDirect(t *testing.T) {
 				seen[o.kind] = true
 			}
 			got := make([]byte, Stride(w)*h)
-			rec.Recording().Paint(NewScaled(got, Stride(w), w, h, sc[0], sc[1]))
+			rec.Recording().Raster(NewScaled(got, Stride(w), w, h, sc[0], sc[1]))
 			if !bytes.Equal(want, got) {
 				t.Fatalf("scale %d/%d frame %d: replay differs from direct painting at %d pixels", sc[0], sc[1], frame, diffBytes(want, got))
 			}

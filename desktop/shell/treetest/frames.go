@@ -565,7 +565,7 @@ func (d *Frames) draw(t testing.TB, st *FrameStat, regions []render.Rect, carry 
 func (d *Frames) play(t testing.TB, l *render.List, carry []gpu.Carry) (gpu.FrameStats, time.Duration) {
 	t.Helper()
 	if d.mode == DrawRecorded {
-		l.Paint(d.cv.Reset(d.buf, render.Stride(d.dw), d.dw, d.dh, d.num, 120))
+		l.Raster(d.cv.Reset(d.buf, render.Stride(d.dw), d.dw, d.dh, d.num, 120))
 		return gpu.FrameStats{}, 0
 	}
 	var submit time.Duration

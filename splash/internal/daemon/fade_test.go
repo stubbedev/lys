@@ -45,7 +45,7 @@ func lysPicture(t *testing.T) []byte {
 	}
 	pix := make([]byte, pictureSize.X*pictureSize.Y*4)
 	cv := render.NewScaled(pix, pictureSize.X*4, pictureSize.X, pictureSize.Y, 1, 1)
-	splashframe.Picture{Background: theme.Default().Background, Mark: splashframe.LysMark(pictureSize, 1, icon)}.Paint(cv)
+	splashframe.Picture{Background: theme.Default().Background, Mark: splashframe.LysMark(pictureSize, 1, icon)}.Draw(cv)
 	return pix
 }
 

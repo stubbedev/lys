@@ -667,7 +667,7 @@ func TestRevealerLayerIsReusedOnlyByItsOwnList(t *testing.T) {
 		rec.Clear(rec.Rect(), revealBG)
 		r.Paint(rec)
 		data := make([]byte, render.Stride(80)*60)
-		rec.Recording().Paint(render.New(data, render.Stride(80), 80, 60))
+		rec.Recording().Raster(render.New(data, render.Stride(80), 80, 60))
 		return data
 	}
 	frame(a)
@@ -823,7 +823,7 @@ func TestRevealerLandingInAListCompositesBeforeItsLayerIsFreed(t *testing.T) {
 		rec.Clear(rec.Rect(), revealBG)
 		r.Paint(rec)
 		got = make([]byte, render.Stride(80)*60)
-		rec.Recording().Paint(render.New(got, render.Stride(80), 80, 60))
+		rec.Recording().Raster(render.New(got, render.Stride(80), 80, 60))
 	}
 	rec.Recording().End()
 	if leaf.paints != 1 {

@@ -74,7 +74,7 @@ func main() {
 one drawing routine serves both renderers:
 
 - `gpu.Device.Render` draws the list on the GPU.
-- `List.Paint` rasterizes it onto a canvas, identical to painting directly.
+- `List.Raster` rasterizes it onto a canvas, identical to painting directly.
 - `List.Play` hands its calls to any `Player`.
 
 A list references its inputs without copying them; play it within the frame

@@ -125,7 +125,7 @@ func (h *handOver) paint(cv *render.Canvas) {
 		h.say("greeter: the first frame is the splash's background without its logo: %v", err)
 		return
 	}
-	p.Paint(cv)
+	p.Draw(cv)
 	h.say("greeter: the first frame on %s takes over the splash's: the logo at %v on %dx%d", h.output(), p.Mark.At, size.X, size.Y)
 }
 

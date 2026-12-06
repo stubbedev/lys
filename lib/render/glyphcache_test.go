@@ -252,7 +252,7 @@ func TestPlayingARecordedGlyphLooksNothingUp(t *testing.T) {
 	glyphs.mu.Lock()
 	before := glyphs.gets
 	glyphs.mu.Unlock()
-	rec.Recording().Paint(New(make([]byte, Stride(200)*40), Stride(200), 200, 40))
+	rec.Recording().Raster(New(make([]byte, Stride(200)*40), Stride(200), 200, 40))
 	glyphs.mu.Lock()
 	defer glyphs.mu.Unlock()
 	if n := glyphs.gets - before; n != 0 {
@@ -323,7 +323,7 @@ func TestARecordedLinePaintsWhatTheRasterPathPaints(t *testing.T) {
 	defer rec.Recording().End()
 	shaped.Draw(rec, 4, 20, col)
 	shaped.Draw(rec, 4, 20, col)
-	rec.Recording().Paint(New(played, Stride(w), w, h))
+	rec.Recording().Raster(New(played, Stride(w), w, h))
 	if !bytes.Equal(direct, played) {
 		t.Error("a recorded line played back differs from the raster path")
 	}

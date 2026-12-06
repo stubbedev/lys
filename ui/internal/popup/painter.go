@@ -460,7 +460,7 @@ func (pc *Painter) paint(b *buffer.Buffer, carry []gpu.Carry, regions []render.R
 		for _, region := range regions {
 			prev := cv.PushClipDevice(region)
 			cv.ClearDevice(region, render.Color(0))
-			pc.visual.Paint(cv)
+			widget.PaintRoot(cv, pc.visual)
 			cv.PopClip(prev)
 		}
 	}

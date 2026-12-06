@@ -43,7 +43,7 @@ func painted(r *rig, size image.Point) []byte {
 
 func pictureOf(p splashframe.Picture, size image.Point) []byte {
 	data := make([]byte, render.Stride(size.X)*size.Y)
-	p.Paint(render.NewScaled(data, render.Stride(size.X), size.X, size.Y, 1, 1))
+	p.Draw(render.NewScaled(data, render.Stride(size.X), size.X, size.Y, 1, 1))
 	return data
 }
 

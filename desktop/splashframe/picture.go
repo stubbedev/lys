@@ -39,8 +39,8 @@ func (b *BGRT) Mark(frame image.Point) Mark {
 	return Mark{Image: b.Image, At: b.Rect(frame)}
 }
 
-// Paint blends the logo onto cv, one raster pixel to one device pixel.
-func (m Mark) Paint(cv *render.Canvas) {
+// Draw blends the logo onto cv, one raster pixel to one device pixel.
+func (m Mark) Draw(cv *render.Canvas) {
 	cv.DrawImageDevice(m.Image, m.At.Min.X, m.At.Min.Y)
 }
 
@@ -51,8 +51,8 @@ type Picture struct {
 	Mark       Mark
 }
 
-// Paint fills cv's clip with the picture.
-func (p Picture) Paint(cv *render.Canvas) {
+// Draw fills cv's clip with the picture.
+func (p Picture) Draw(cv *render.Canvas) {
 	cv.ClearDevice(cv.Rect(), p.Background)
-	p.Mark.Paint(cv)
+	p.Mark.Draw(cv)
 }

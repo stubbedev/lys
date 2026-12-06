@@ -141,7 +141,7 @@ func NewGolden(t *testing.T, w Widget, name string, opts ...goldenOption) {
 		rec := render.NewRecorder(bw, bh, 1, 1)
 		draw(rec)
 		buf := make([]byte, stride*bh)
-		rec.Recording().Paint(render.New(buf, stride, bw, bh))
+		rec.Recording().Raster(render.New(buf, stride, bw, bh))
 		if gputest.Enabled() {
 			checkGoldenGPU(t, name, rec.Recording(), buf, bw, bh)
 		}

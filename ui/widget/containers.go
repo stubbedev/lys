@@ -475,7 +475,7 @@ func (s *Stack) update(cv *render.Canvas, i int, page Widget, dev render.Rect) {
 	lc := s.layers[i].Canvas()
 	prev := lc.PushClipDevice(owed)
 	lc.ClearDevice(owed, 0)
-	page.Paint(lc)
+	paintOwn(lc, page)
 	lc.PopClip(prev)
 }
 
@@ -492,7 +492,7 @@ func (s *Stack) keepLayer(cv *render.Canvas, i int, page Widget, dev render.Rect
 	}
 	s.layers[i] = cv.Layer(s.layers[i], dev)
 	s.fadeKnown = false
-	page.Paint(s.layers[i].Canvas())
+	paintOwn(s.layers[i].Canvas(), page)
 	s.kept[i] = keptPage{page: nodeOf(page), stamp: layerStampOf(cv, dev), landing: true}
 }
 

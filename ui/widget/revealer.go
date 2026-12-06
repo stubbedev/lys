@@ -630,7 +630,7 @@ func (r *Revealer) Paint(cv *render.Canvas) {
 	} else {
 		r.subDamaged, r.stamp = false, layerStampOf(cv, region)
 		r.layer = cv.Layer(layer, region)
-		r.child.Paint(r.layer.Canvas())
+		paintOwn(r.layer.Canvas(), r.child)
 	}
 	if clip {
 		prev := cv.PushClipDevice(dev)
@@ -655,7 +655,7 @@ func (r *Revealer) paintSlid(cv *render.Canvas, layer *render.Layer) {
 	} else {
 		r.subDamaged, r.stamp = false, layerStampOf(cv, rest)
 		r.layer = cv.Layer(layer, rest)
-		r.child.Paint(r.layer.Canvas())
+		paintOwn(r.layer.Canvas(), r.child)
 	}
 	prev := cv.PushClipDevice(cv.MapRect(r.bounds))
 	cv.Composite(r.layer, rest, render.Translate(float64(at.X-rest.X), float64(at.Y-rest.Y)), 1)

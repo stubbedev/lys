@@ -54,7 +54,7 @@ func TestEndedListRefusesUse(t *testing.T) {
 	l.End()
 	l.End()
 	for name, use := range map[string]func(){
-		"play":   func() { l.Paint(New(make([]byte, Stride(4)*4), Stride(4), 4, 4)) },
+		"play":   func() { l.Raster(New(make([]byte, Stride(4)*4), Stride(4), 4, 4)) },
 		"record": func() { rec.DrawImageDevice(img, 0, 0) },
 	} {
 		func() {

@@ -115,7 +115,7 @@ func TestARecordedRoundedClipPlaysAsTheRasterDrawsIt(t *testing.T) {
 	rec := NewRecorder(w, h, 3, 2)
 	paint(rec)
 	played := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, 3, 2)
-	rec.Recording().Paint(played)
+	rec.Recording().Raster(played)
 	if !bytes.Equal(direct.data, played.data) {
 		t.Error("the recorded rounded clip plays back other pixels than the raster canvas drew")
 	}

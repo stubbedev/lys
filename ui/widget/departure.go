@@ -113,7 +113,7 @@ func (b *Box) paintDepartures(cv *render.Canvas) {
 			shown.H = int(float64(float64(shown.H)*d.left) + 0.5)
 		}
 		d.layer = cv.Layer(d.layer, dev)
-		d.w.Paint(d.layer.Canvas())
+		paintOwn(d.layer.Canvas(), d.w)
 		num, denom := cv.DeviceScale()
 		f := float64(num) / float64(denom)
 		prev := cv.PushClip(shown)

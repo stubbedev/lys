@@ -282,7 +282,7 @@ func TestAPictureIsTheBackgroundAndTheLogoAlone(t *testing.T) {
 	bg := render.RGB(0x10, 0x20, 0x30)
 	data := make([]byte, size.X*size.Y*4)
 	cv := render.NewScaled(data, size.X*4, size.X, size.Y, 1, 1)
-	Picture{Background: bg, Mark: b.Mark(size)}.Paint(cv)
+	Picture{Background: bg, Mark: b.Mark(size)}.Draw(cv)
 	at := b.Rect(size)
 	for y := range size.Y {
 		for x := range size.X {

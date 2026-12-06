@@ -460,11 +460,11 @@ func (l *List) Play(p Player) {
 	}
 }
 
-// Paint rasterizes l onto dst, a raster canvas of the recording's size
+// Raster rasterizes l onto dst, a raster canvas of the recording's size
 // and scale: the pixels painting directly onto dst would have made.
-func (l *List) Paint(dst *Canvas) {
+func (l *List) Raster(dst *Canvas) {
 	if dst.rec != nil {
-		panic("render: Paint onto a recording canvas")
+		panic("render: Raster onto a recording canvas")
 	}
 	l.Play(rasterPlayer{dst: dst})
 }

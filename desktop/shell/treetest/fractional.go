@@ -51,7 +51,7 @@ func FractionalFirstPaint(t *testing.T, num int, makeIcon func(post func(func())
 	}
 	dev := (16*num + 119) / 120
 	data := make([]byte, render.Stride(dev)*dev)
-	icon.Paint(render.NewScaled(data, render.Stride(dev), dev, dev, num, 120))
+	widget.PaintRoot(render.NewScaled(data, render.Stride(dev), dev, dev, num, 120), icon)
 	at := (dev/2)*render.Stride(dev) + (dev/2)*4
 	return data[at : at+4]
 }

@@ -617,7 +617,7 @@ func TestIconAtScaleCoversItsLogicalSize(t *testing.T) {
 			if recorded {
 				rec := NewRecorder(w, h, tc.num, tc.denom)
 				tc.ic.DrawXformed(rec, 10, 10, tc.m)
-				rec.Recording().Paint(cv)
+				rec.Recording().Raster(cv)
 			} else {
 				tc.ic.DrawXformed(cv, 10, 10, tc.m)
 			}

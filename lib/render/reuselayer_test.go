@@ -45,7 +45,7 @@ func TestALayerReusedInTheNextListCompositesAsFirstRecorded(t *testing.T) {
 				}
 			}
 			frames[frame] = make([]byte, Stride(w)*h)
-			rec.Recording().Paint(NewScaled(frames[frame], Stride(w), w, h, sc[0], sc[1]))
+			rec.Recording().Raster(NewScaled(frames[frame], Stride(w), w, h, sc[0], sc[1]))
 			want := make([]byte, Stride(w)*h)
 			if reusedScene(NewScaled(want, Stride(w), w, h, sc[0], sc[1]), &direct) != (frame == 1) {
 				t.Fatalf("scale %d/%d frame %d: the raster ReuseLayer disagrees", sc[0], sc[1], frame)
@@ -103,7 +103,7 @@ func TestReuseLayerOnARecordingNeedsAPlayedBacking(t *testing.T) {
 	region := Rect{X: 2, Y: 2, W: 8, H: 8}
 	rec := NewRecorder(w, h, 1, 1)
 	play := func() {
-		rec.Recording().Paint(New(make([]byte, Stride(w)*h), Stride(w), w, h))
+		rec.Recording().Raster(New(make([]byte, Stride(w)*h), Stride(w), w, h))
 	}
 	l := rec.Layer(nil, region)
 	if rec.ReuseLayer(l, region) {

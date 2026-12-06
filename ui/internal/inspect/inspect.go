@@ -131,7 +131,7 @@ func (o *Overlay) Paint(cv *render.Canvas) {
 	if o.root == nil {
 		return
 	}
-	o.root.Paint(cv)
+	widget.PaintChild(cv, o.root)
 	if o.on {
 		PaintAnnotations(cv, widget.InspectTree(o.root, o.router))
 	}

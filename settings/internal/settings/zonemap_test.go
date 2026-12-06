@@ -282,7 +282,7 @@ func TestTheMapDrawsItsLandBandAndPinsInEitherTheme(t *testing.T) {
 			rec := render.NewRecorder(w, h, 1, 1)
 			draw(rec)
 			replayed := make([]byte, stride*h)
-			rec.Recording().Paint(render.New(replayed, stride, w, h))
+			rec.Recording().Raster(render.New(replayed, stride, w, h))
 			if !bytes.Equal(direct, replayed) {
 				t.Fatal("the recorded map, replayed, differs from painting it directly")
 			}

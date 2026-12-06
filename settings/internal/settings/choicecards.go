@@ -195,7 +195,7 @@ func (c *choiceCard) Paint(cv *render.Canvas) {
 		cv.PopClip(prev)
 	}
 	if c.icon != nil {
-		c.icon.Paint(cv)
+		widget.PaintChild(cv, c.icon)
 	}
 	selected := c.value == c.owner.current
 	switch {
