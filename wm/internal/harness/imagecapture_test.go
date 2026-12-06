@@ -855,10 +855,22 @@ func testShmCapturesLeaveTheLoopFreeOnHardware(t *testing.T, start gpuStarter) {
 
 func TestACaptureRepaintsOnlyTheDamageSinceTheLastCapture(t *testing.T) {
 	t.Parallel()
-	onEachGPURenderer(t, testACaptureRepaintsOnlyTheDamageSinceTheLastCapture)
+	for _, source := range []struct {
+		name string
+		open func(*captureRig) (*ceic.ExtImageCopyCaptureSessionV1, *captureView)
+	}{
+		{"output", func(r *captureRig) (*ceic.ExtImageCopyCaptureSessionV1, *captureView) { return r.outputSession(0) }},
+		{"window", (*captureRig).windowSession},
+	} {
+		t.Run(source.name, func(t *testing.T) {
+			onEachGPURenderer(t, func(t *testing.T, start gpuStarter) {
+				testACaptureRepaintsOnlyTheDamageSinceTheLastCapture(t, start, source.open)
+			})
+		})
+	}
 }
 
-func testACaptureRepaintsOnlyTheDamageSinceTheLastCapture(t *testing.T, start gpuStarter) {
+func testACaptureRepaintsOnlyTheDamageSinceTheLastCapture(t *testing.T, start gpuStarter, open func(*captureRig) (*ceic.ExtImageCopyCaptureSessionV1, *captureView)) {
 	h := start(t, func(*compositor.Config) {}, small)
 	async := false
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
@@ -874,7 +886,7 @@ func testACaptureRepaintsOnlyTheDamageSinceTheLastCapture(t *testing.T, start gp
 	c.DispatchUntil("the window to map", w.Mapped)
 	quiesce(t, h, c, w)
 	r := newCaptureRig(t, h, c)
-	session, view := r.outputSession(0)
+	session, view := open(r)
 	r.first(session, view.size)
 	before := capturedPixels(h)
 	next, partial := r.waiting(session, view.size)
@@ -887,10 +899,10 @@ func testACaptureRepaintsOnlyTheDamageSinceTheLastCapture(t *testing.T, start gp
 		t.Fatalf("the next frame %+v", *next)
 	}
 	area := next.damage.Dx() * next.damage.Dy()
-	if got := capturedPixels(h) - before; got == 0 || got > uint64(area) {
-		t.Fatalf("a capture repainted %d pixels for damage %v", got, next.damage)
+	if got := capturedPixels(h) - before; got == 0 || got > uint64(area) || next.damage == (image.Rectangle{Max: view.size}) {
+		t.Fatalf("a capture repainted %d pixels for damage %v of %v", got, next.damage, view.size)
 	}
-	fresh, freshView := r.outputSession(0)
+	fresh, freshView := open(r)
 	if whole := r.first(fresh, freshView.size); !bytes.Equal(partial, whole) {
 		t.Fatal("the partly repainted capture differs from a whole one")
 	}

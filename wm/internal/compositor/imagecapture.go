@@ -269,22 +269,23 @@ func (c *Compositor) updateCursorSessions() error {
 }
 
 type captureSession struct {
-	c        *Compositor
-	cl       *server.Client
-	res      *seic.ExtImageCopyCaptureSessionV1
-	offer    *dmabufOffer
-	source   captureSource
-	cursor   bool
-	size     image.Point
-	frame    *captureFrame
-	scratch  captureScratch
-	damage   region.Set
-	cursorAt image.Rectangle
-	shown    cursorShot
-	captured bool
-	stopped  bool
-	kind     wm.CaptureKind
-	blocked  []image.Rectangle
+	c         *Compositor
+	cl        *server.Client
+	res       *seic.ExtImageCopyCaptureSessionV1
+	offer     *dmabufOffer
+	source    captureSource
+	cursor    bool
+	size      image.Point
+	frame     *captureFrame
+	scratch   captureScratch
+	damage    region.Set
+	cursorAt  image.Rectangle
+	shown     cursorShot
+	captured  bool
+	committed bool
+	stopped   bool
+	kind      wm.CaptureKind
+	blocked   []image.Rectangle
 }
 
 func (src outputSource) area(c *Compositor) (*output.Output, image.Rectangle, bool) {
@@ -407,19 +408,20 @@ func (s *captureSession) noteDamage(o *output.Output, frame *region.Set, cursorO
 	}
 }
 
-func (c *Compositor) noteCommit(sf *surface.Surface) error {
+func (c *Compositor) noteCommit(sf *surface.Surface, reshaped bool) error {
 	var errs []error
-	errs = append(errs, c.noteWindowCopies(sf))
+	errs = append(errs, c.noteWindowCopies(sf, reshaped))
 	for _, s := range c.captureSessions {
 		src, ok := c.resolved(s.source).(windowSource)
 		if !ok || s.stopped || !c.inWindow(src.window, sf) || s.kind == wm.Screencast && c.decision(src.window).BlockOutFrom.Blocks(s.kind) {
 			continue
 		}
 		o, area, ok := s.target()
-		if !ok {
+		if !ok || area.Empty() {
 			continue
 		}
-		s.damage.Add(image.Rectangle{Max: area.Size()})
+		c.windowCommitDamage(src.window, sf, s.kind, reshaped, s.damage.Add)
+		s.committed = true
 		errs = append(errs, c.wakeCaptures(o))
 	}
 	return errors.Join(errs...)
@@ -566,7 +568,7 @@ func (f *captureFrame) run() error {
 	f.start(k)
 	k.waits = func(*region.Set) bool {
 		_, area, _ := s.target()
-		return area.Empty() || (s.captured && s.damage.Empty())
+		return area.Empty() || s.captured && s.damage.Empty() && !s.committed
 	}
 	var damage []image.Rectangle
 	k.painted = func() error {
@@ -576,9 +578,9 @@ func (f *captureFrame) run() error {
 			damage = slices.Clone(s.damage.Rects())
 			f.damage.AddSet(&s.damage)
 			f.damage.Clip(image.Rectangle{Max: size})
-			k.partial, k.repaint, k.update = true, damage, slices.Clone(f.damage.Rects())
+			k.partial, k.repaint, k.update = true, damage, append(render.Region{}, f.damage.Rects()...)
 		}
-		s.captured = true
+		s.captured, s.committed = true, false
 		s.damage.Reset()
 		if !s.cursor {
 			return nil

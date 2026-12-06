@@ -197,15 +197,16 @@ func (f hyprlandFrame) invalidBuffer(err error) error {
 }
 
 type copyFrame struct {
-	c       *Compositor
-	events  copyEvents
-	source  captureSource
-	size    image.Point
-	cursor  bool
-	dmabufs bool
-	damage  region.Set
-	since   *screencopyDamage
-	kind    wm.CaptureKind
+	c         *Compositor
+	events    copyEvents
+	source    captureSource
+	size      image.Point
+	cursor    bool
+	dmabufs   bool
+	damage    region.Set
+	committed bool
+	since     *screencopyDamage
+	kind      wm.CaptureKind
 	frameLife
 }
 
@@ -294,7 +295,7 @@ func (f *copyFrame) copy(wl *sw.WlBuffer, waitForDamage bool) error {
 			if !isWindow {
 				addDamage(&f.damage, d, area)
 			}
-			return f.damage.Empty()
+			return f.damage.Empty() && !f.committed
 		}
 	}
 	k.done = func(at time.Duration, err error) error {
@@ -337,14 +338,15 @@ func (f *copyFrame) target(wl *sw.WlBuffer) (captureTarget, error) {
 	return nil, fmt.Errorf("%w: neither a shared-memory nor a dmabuf buffer", errConstraints)
 }
 
-func (c *Compositor) noteWindowCopies(s *surface.Surface) error {
+func (c *Compositor) noteWindowCopies(s *surface.Surface, reshaped bool) error {
 	var errs []error
 	for _, f := range c.windowCopies {
 		src, ok := f.source.(windowSource)
-		if !ok || f.state != frameCapturing || !c.inWindow(src.window, s) {
+		if !ok || f.state != frameCapturing || src.window.output == nil || !c.inWindow(src.window, s) {
 			continue
 		}
-		f.damage.Add(image.Rectangle{Max: f.size})
+		c.windowCommitDamage(src.window, s, f.kind, reshaped, f.damage.Add)
+		f.committed = true
 		if o := f.pending.output; c.sceneOf(o).replayable() {
 			errs = append(errs, c.wakeCaptures(o))
 		} else {

@@ -113,6 +113,9 @@ func (c *Compositor) captureTarget(r captureRenderer, b *dmabuf.Buffer) (render.
 }
 
 func (c *Compositor) paintRegion(target render.Target, k *capture, repaint render.Region) error {
+	if len(repaint) == 0 {
+		return nil
+	}
 	c.capturedPixels += uint64(repaint.Area()) //nolint:gosec // an area is not negative
 	p, err := c.renderer.Begin(target, repaint)
 	if err != nil {
@@ -321,12 +324,7 @@ func (c *Compositor) windowDraw(w *window, cursor bool, kind wm.CaptureKind) fun
 			return nil
 		}
 		var f frame
-		if c.decision(w).BlockOutFrom.Blocks(kind) {
-			f.FillRect(deviceRect(w.output, w.rect), opaque)
-		} else {
-			c.drawTree(&f, w.output, w.top.Surface(), c.windowOrigin(w), nil)
-			c.drawPopups(&f, w.output, c.popups(w), nil, popupBlur{})
-		}
+		c.recordWindow(&f, w, kind)
 		if cursor {
 			if _, err := c.drawCursor(&f, w.output, nil); err != nil {
 				return err
@@ -334,6 +332,39 @@ func (c *Compositor) windowDraw(w *window, cursor bool, kind wm.CaptureKind) fun
 		}
 		f.replayFrom(p, c.windowRegion(w).Min, c.captureOut(w.output))
 		return nil
+	}
+}
+
+func (c *Compositor) recordWindow(f *frame, w *window, kind wm.CaptureKind) {
+	if c.decision(w).BlockOutFrom.Blocks(kind) {
+		f.FillRect(deviceRect(w.output, w.rect), opaque)
+		return
+	}
+	c.drawTree(f, w.output, w.top.Surface(), c.windowOrigin(w), nil)
+	c.drawPopups(f, w.output, c.popups(w), nil, popupBlur{})
+}
+
+func (c *Compositor) windowCommitDamage(w *window, s *surface.Surface, kind wm.CaptureKind, reshaped bool, add func(image.Rectangle)) {
+	area := c.windowRegion(w)
+	bounds := image.Rectangle{Max: area.Size()}
+	if reshaped {
+		add(bounds)
+		return
+	}
+	f := &c.windowDamageFrame
+	f.reset()
+	c.recordWindow(f, w, kind)
+	damage := s.Damage()
+	for i := range f.ops {
+		op := &f.ops[i]
+		if op.surface != s || op.size.X <= 0 || op.size.Y <= 0 {
+			continue
+		}
+		for _, r := range damage {
+			if r = op.deviceDamage(r).Sub(area.Min).Intersect(bounds); !r.Empty() {
+				add(r)
+			}
+		}
 	}
 }
 

@@ -433,6 +433,7 @@ type Compositor struct {
 	maskedOps          []drawOp
 	blockedScratch     []image.Rectangle
 	exceptScratch      []image.Rectangle
+	windowDamageFrame  frame
 	overview           *overview
 	overviewStyle      OverviewStyle
 	switcherStyle      SwitcherStyle

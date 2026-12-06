@@ -36,6 +36,7 @@ type commit struct {
 	opaque       region.Region
 	input        region.Region
 	stack        []*Surface
+	restacked    bool
 	subPos       image.Point
 	source       render.FRect
 }
@@ -58,7 +59,7 @@ func (r *recorder) Committed(s *Surface) error {
 	if r.quiet {
 		return nil
 	}
-	c := commit{s: s, attached: s.Attached(), bufferDamage: regionOf(s.BufferDamage()), size: s.Size(), damage: regionOf(s.Damage()), offset: s.Offset(), scale: s.Scale(), opaque: s.Opaque(), input: s.Input(), stack: slices.Collect(s.Stack()), source: s.BufferSource()}
+	c := commit{s: s, attached: s.Attached(), bufferDamage: regionOf(s.BufferDamage()), size: s.Size(), damage: regionOf(s.Damage()), offset: s.Offset(), scale: s.Scale(), opaque: s.Opaque(), input: s.Input(), stack: slices.Collect(s.Stack()), restacked: s.Restacked(), source: s.BufferSource()}
 	if s.Subsurface() != nil {
 		c.subPos = s.Subsurface().Position()
 	}
@@ -610,6 +611,31 @@ func TestSubsurfaceStackingAppliesOnParentCommit(t *testing.T) {
 	e.roundtrip()
 	if got := ids(e.last(parent).stack); !slices.Equal(got, []wire.ObjectID{pid, aid, bid}) {
 		t.Fatalf("stack %v, want b above a", got)
+	}
+}
+
+func TestACommitSaysWhetherItMovedOrRestackedASubsurface(t *testing.T) {
+	e := setup(t, 6)
+	parent, a, b := e.surface(), e.surface(), e.surface()
+	e.subsurface(a, parent)
+	sb := e.subsurface(b, parent)
+	must(t, parent.Commit())
+	e.roundtrip()
+	for _, c := range []struct {
+		name      string
+		act       func() error
+		restacked bool
+	}{
+		{"a plain commit", func() error { return nil }, false},
+		{"a moved subsurface", func() error { return sb.SetPosition(5, 7) }, true},
+		{"the same position again", func() error { return sb.SetPosition(5, 7) }, false},
+		{"a restacked subsurface", func() error { return sb.PlaceBelow(parent) }, true},
+	} {
+		must(t, c.act(), parent.Commit())
+		e.roundtrip()
+		if got := e.last(parent).restacked; got != c.restacked {
+			t.Errorf("%s: restacked %v, want %v", c.name, got, c.restacked)
+		}
 	}
 }
 

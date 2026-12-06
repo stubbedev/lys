@@ -147,6 +147,61 @@ func TestAToplevelExportCapturesAWindowByItsForeignToplevelHandle(t *testing.T) 
 	})
 }
 
+func (r *exportRig) damageOf(h *Harness, commit func() error) (damage, whole image.Rectangle) {
+	r.t.Helper()
+	f, _ := r.shot(true)
+	settle(r.t, h)
+	if err := errors.Join(commit(), r.c.Display.Flush()); err != nil {
+		r.t.Fatal(err)
+	}
+	r.c.DispatchUntil("the export after the commit", func() bool { return f.ready || f.failed })
+	if f.failed {
+		r.t.Fatalf("the export after the commit failed: %+v", *f)
+	}
+	return f.damage, image.Rectangle{Max: f.size}
+}
+
+func TestAToplevelExportReportsTheCommittedDamageWhereItLiesInTheWindow(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small)
+	c := testclient.Connect(t, h.Socket())
+	w := c.Window("exported", quadrants)
+	child := c.Surface()
+	sub, err := c.Subcompositor.GetSubsurface(child, w.Surface)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(sub.SetPosition(30, 20), sub.SetDesync(), child.Attach(c.Buffer(image.Pt(20, 10), 1, testclient.Fill(0, 0xff, 0)), 0, 0), child.Commit()); err != nil {
+		t.Fatal(err)
+	}
+	c.DispatchUntil("the window to map", w.Mapped)
+	quiesce(t, h, c, w)
+	r := newExportRig(t, c)
+	top, _ := r.damageOf(h, func() error {
+		return errors.Join(w.Surface.Attach(c.Buffer(w.Logical, 1, quadrants), 0, 0), w.Surface.Damage(8, 8, 4, 4), w.Surface.Commit())
+	})
+	if top.Size() != image.Pt(4, 4) {
+		t.Fatalf("a 4x4 commit to the window's surface reported damage %v, want 4x4", top)
+	}
+	origin := top.Min.Sub(image.Pt(8, 8))
+
+	inSub, _ := r.damageOf(h, func() error {
+		return errors.Join(child.Attach(c.Buffer(image.Pt(20, 10), 1, testclient.Fill(0, 0, 0xff)), 0, 0), child.Damage(2, 3, 4, 4), child.Commit())
+	})
+	if want := image.Rect(32, 23, 36, 27).Add(origin); inSub != want {
+		t.Fatalf("a 4x4 commit to a subsurface at 30,20 reported damage %v, want %v", inSub, want)
+	}
+
+	if none, _ := r.damageOf(h, w.Surface.Commit); !none.Empty() {
+		t.Fatalf("a commit without damage reported damage %v, want a frame with none", none)
+	}
+
+	moved, whole := r.damageOf(h, func() error { return errors.Join(sub.SetPosition(40, 30), w.Surface.Commit()) })
+	if moved != whole {
+		t.Fatalf("a commit that moved a subsurface reported damage %v, want the whole window %v", moved, whole)
+	}
+}
+
 func TestAToplevelExportOfAHiddenWindowFollowsItsCommits(t *testing.T) {
 	t.Parallel()
 	h := Start(t, small)

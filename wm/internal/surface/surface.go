@@ -227,6 +227,7 @@ type Surface struct {
 	sub              *Subsurface
 	order            []*Surface
 	pendingOrder     []*Surface
+	restacked        bool
 	viewport         *viewport
 	fractional       *fractional
 	preferred        uint32
@@ -514,6 +515,10 @@ func (s *Surface) StackTopDown() iter.Seq[*Surface] {
 	}
 }
 
+func (s *Surface) Restacked() bool {
+	return s.restacked
+}
+
 func (s *Surface) Subsurface() *Subsurface {
 	return s.sub
 }
@@ -722,6 +727,9 @@ func (s *Surface) apply(u *Update) (err error) {
 	}
 	s.current.merge(st)
 	s.current.set = 0
+	s.restacked = !slices.Equal(s.order, s.pendingOrder) || slices.ContainsFunc(s.pendingOrder, func(child *Surface) bool {
+		return child != s && child.sub.position != child.sub.pendingPosition
+	})
 	s.order = append(s.order[:0], s.pendingOrder...)
 	for _, child := range s.order {
 		if child != s {

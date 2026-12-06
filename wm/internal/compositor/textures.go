@@ -86,7 +86,7 @@ func (c *Compositor) Committed(s *surface.Surface) error {
 	_, stillDrawable := c.textures[s]
 	root := s.Root()
 	reach := c.footprintMoved(s, root) || drawable != stillDrawable
-	err := errors.Join(c.noteCommit(s), c.updateCursorSessions())
+	err := errors.Join(c.noteCommit(s, reach || s.Restacked()), c.updateCursorSessions())
 	if reach {
 		err = errors.Join(err, c.refreshPointer())
 	}
