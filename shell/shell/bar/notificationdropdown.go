@@ -246,10 +246,11 @@ func (v *notificationView) loadMore() {
 	v.readInto(slices.Clone(v.notifs), notifPageSize)
 }
 
-// regroup rebuilds the groups over what has been read: stale groups go,
-// existing ones take their new notifications (keeping their
-// expansion), new ones are added, and the list takes the newest-first
-// order. A failed read shows the error page when nothing was read, and
+// regroup reconciles the groups with what has been read: stale groups
+// go, existing ones take their new notifications (keeping their
+// expansion and every item still showing its notification), new ones
+// are added, and the list takes the newest-first order, moving the
+// groups it keeps. A failed read shows the error page when nothing was read, and
 // the read alert over what was.
 func (v *notificationView) regroup() {
 	notifs := v.notifs
@@ -274,10 +275,11 @@ func (v *notificationView) regroup() {
 		next = append(next, g)
 	}
 	v.groups = next
-	v.list.Clear()
-	for _, g := range next {
-		v.list.Append(g, false)
+	want := make([]widget.Widget, len(next))
+	for i, g := range next {
+		want[i] = g
 	}
+	notifyui.Reconcile(notifyui.BoxChildren(v.list), want)
 }
 
 func (v *notificationView) refreshTimes() {
@@ -416,23 +418,34 @@ func (g *notifGroup) update(notifs []*notifications.Notification) {
 	}
 	visible := notifs[:min(len(notifs), limit)]
 	g.overflow = len(notifs) - len(visible)
-	same := slices.EqualFunc(g.items, visible, func(it *notifItem, n *notifications.Notification) bool {
-		return it.n.ID == n.ID
-	})
-	if !same {
-		g.items = g.items[:0]
-		g.list.Clear()
-		g.appendItems(visible)
+	shown := make(map[*notifications.Notification]*notifItem, len(g.items))
+	for _, it := range g.items {
+		shown[it.n] = it
 	}
+	items := make([]*notifItem, len(visible))
+	for i, n := range visible {
+		it, ok := shown[n]
+		if !ok {
+			it = newNotifItem(g.view, n)
+		}
+		items[i] = it
+	}
+	g.setItems(items)
 	g.sync()
 }
 
-func (g *notifGroup) appendItems(notifs []*notifications.Notification) {
-	for _, n := range notifs {
-		it := newNotifItem(g.view, n)
-		g.items = append(g.items, it)
-		g.list.Append(it)
+// setItems makes items the group's rows, in order, moving the ones it
+// keeps; an unchanged list touches nothing.
+func (g *notifGroup) setItems(items []*notifItem) {
+	if slices.Equal(g.items, items) {
+		return
 	}
+	g.items = items
+	rows := make([]widget.Widget, len(items))
+	for i, it := range items {
+		rows[i] = it
+	}
+	g.list.SetItems(rows...)
 }
 
 // sync follows expanded and overflow.
@@ -457,18 +470,18 @@ func (g *notifGroup) sync() {
 func (g *notifGroup) toggle() {
 	g.expanded = !g.expanded
 	if !g.expanded && len(g.items) > notifMaxVisibleItems {
-		g.items = g.items[:notifMaxVisibleItems]
-		g.list.Clear()
-		for _, it := range g.items {
-			g.list.Append(it)
-		}
+		g.setItems(g.items[:notifMaxVisibleItems:notifMaxVisibleItems])
 		g.overflow = len(g.notifs) - notifMaxVisibleItems
 	}
 	g.sync()
 }
 
 func (g *notifGroup) showAll() {
-	g.appendItems(g.notifs[len(g.items):])
+	items := slices.Clip(g.items)
+	for _, n := range g.notifs[len(g.items):] {
+		items = append(items, newNotifItem(g.view, n))
+	}
+	g.setItems(items)
 	g.overflow = 0
 	g.sync()
 }

@@ -377,59 +377,20 @@ func (p *Popups) refreshStack(st *stack) {
 		c.Count.SetText("+" + strconv.Itoa(len(ids)-1))
 		c.Count.SetVisible(front && !expanded && len(ids) > 1)
 	}
-	reconcileChildren(pileChildren(st.pile), want)
+	notifyui.Reconcile(pileChildren(st.pile), want)
 	st.pile.SetExpanded(expanded)
 	st.clear.SetVisible(expanded && len(ids) > 1)
-}
-
-// children is a container's child list as reconcileChildren edits it.
-type children struct {
-	list   func() []widget.Widget
-	remove func(widget.Widget)
-	insert func(i int, w widget.Widget)
-	// move takes the child at from to to, keeping it attached.
-	move func(from, to int)
-}
-
-// reconcileChildren makes the children want, in order, detaching none
-// that stays: each keeps its layout motion and the pointer's hover.
-func reconcileChildren(c children, want []widget.Widget) {
-	for _, w := range c.list() {
-		if !slices.Contains(want, w) {
-			c.remove(w)
-		}
-	}
-	for i, w := range want {
-		have := c.list()
-		switch at := slices.Index(have, w); {
-		case at == i:
-		case at >= 0:
-			c.move(at, i)
-		default:
-			c.insert(i, w)
-		}
-	}
-}
-
-// boxChildren edits a box's children.
-func boxChildren(b *widget.Box) children {
-	return children{
-		list:   b.Children,
-		remove: func(w widget.Widget) { b.Remove(w) },
-		insert: func(i int, w widget.Widget) { b.InsertAt(i, w, false) },
-		move:   b.Move,
-	}
 }
 
 // pileChildren edits a pile's cards. A pile has no move; its cards
 // never reorder (a card enters at the front and leaves), so a move
 // detaches and reinserts.
-func pileChildren(p *widget.Pile) children {
-	return children{
-		list:   p.Children,
-		remove: p.Remove,
-		insert: p.Insert,
-		move: func(from, to int) {
+func pileChildren(p *widget.Pile) notifyui.Children {
+	return notifyui.Children{
+		List:   p.Children,
+		Remove: p.Remove,
+		Insert: p.Insert,
+		Move: func(from, to int) {
 			w := p.Children()[from]
 			p.Remove(w)
 			p.Insert(to, w)
@@ -613,7 +574,7 @@ func (p *Popups) layout() {
 	if len(p.stacks) == 0 {
 		if p.win != nil {
 			win := p.win
-			reconcileChildren(boxChildren(p.root), nil)
+			notifyui.Reconcile(notifyui.BoxChildren(p.root), nil)
 			p.win, p.winOut, p.root = nil, nil, nil
 			win.Close()
 		}
@@ -648,7 +609,7 @@ func (p *Popups) placeStacks(b *widget.Box) {
 	for i, st := range p.stacks {
 		want[i] = st.root
 	}
-	reconcileChildren(boxChildren(b), want)
+	notifyui.Reconcile(notifyui.BoxChildren(b), want)
 }
 
 // ensureWindow maps the popup surface on out at the configured

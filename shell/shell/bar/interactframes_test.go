@@ -2,6 +2,7 @@ package bar
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/service/brightness"
+	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 // The drags and scrolls the interaction frame cost report and gates
@@ -295,3 +297,129 @@ func TestSliderDragsPaintOnlyTheirSlider(t *testing.T) {
 // sliderDragAllocs is a drag frame's allocation budget: the knob's and
 // the reading's paint, no layout.
 const sliderDragAllocs = 16
+
+// shownItems is every item the notification centre's groups show.
+func shownItems(v *notificationView) map[*notifItem]bool {
+	out := map[*notifItem]bool{}
+	for _, g := range v.groups {
+		for _, it := range g.items {
+			out[it] = true
+		}
+	}
+	return out
+}
+
+// builtItems is how many of after's items before did not hold.
+func builtItems(before, after map[*notifItem]bool) int {
+	n := 0
+	for it := range after {
+		if !before[it] {
+			n++
+		}
+	}
+	return n
+}
+
+// reread rereads the history as a change does and waits for it to show.
+func (f *frameDropdown) reread(t *testing.T) {
+	t.Helper()
+	v := f.view.(*notificationView)
+	doOnLoopOf(f.ctx, v.rebuild)
+	waittest.Until(t, func() bool { return onLoopOf(f.ctx, func() bool { return !v.loading }) }, "the reread shown")
+}
+
+// TestNotificationCentreReconcilesItsList is the history gate for the
+// notification centre at the owner's scale through the GPU path's
+// recording: a reread that changes nothing, as every reopen does, builds
+// no widget and paints nothing, where the list was cleared and built
+// again (858,452 device px, 13,329 allocations); an arrival builds its
+// one item and measures none of the untouched groups again, where the
+// group built its every visible item and the frame remeasured all 19
+// others; a replacement shows its new text, where an item matched by id
+// alone kept showing the old one; and a dismissal and a new app take
+// exactly their item and their group. It counts work, never time.
+func TestNotificationCentreReconcilesItsList(t *testing.T) {
+	f := notifFrameDropdown(t, treetest.DrawRecorded, treetest.ReportSizes[0].Num)
+	v := f.view.(*notificationView)
+	svc := f.ctx.Notifications
+	items := func() map[*notifItem]bool {
+		return onLoopOf(f.ctx, func() map[*notifItem]bool { return shownItems(v) })
+	}
+	widgets := func() int { return onLoopOf(f.ctx, func() int { return widget.CountWidgets(v.list) }) }
+
+	before, count := items(), widgets()
+	f.reread(t)
+	if fr := f.frame(t); fr.Painted != 0 {
+		t.Errorf("an unchanged reread paints %d device px, want 0", fr.Painted)
+	}
+	if after := items(); builtItems(before, after) != 0 || len(after) != len(before) || widgets() != count {
+		t.Errorf("an unchanged reread built %d items, %d widgets now against %d", builtItems(before, after), widgets(), count)
+	}
+
+	shown := onLoopOf(f.ctx, func() map[*notifGroup][]*notifications.Notification {
+		out := map[*notifGroup][]*notifications.Notification{}
+		for _, g := range v.groups {
+			out[g] = g.notifs
+		}
+		return out
+	})
+	before = items()
+	front := onLoopOf(f.ctx, func() string { return v.groups[0].app })
+	svc.Notify(front, 0, "", "Arrived", "", nil, 0)
+	waittest.Until(t, func() bool {
+		return onLoopOf(f.ctx, func() bool { return v.groups[0].items[0].n.Summary == "Arrived" })
+	}, "the arrival shown")
+	untouched := func() int {
+		return onLoopOf(f.ctx, func() int {
+			n := 0
+			for _, g := range v.groups {
+				if slices.Equal(shown[g], g.notifs) {
+					n += widget.MeasureCount(g)
+				}
+			}
+			return n
+		})
+	}
+	measured := untouched()
+	f.frame(t)
+	if got := untouched() - measured; got != 0 {
+		t.Errorf("an arrival measured the untouched groups %d times, want 0", got)
+	}
+	if got := builtItems(before, items()); got != 1 {
+		t.Errorf("an arrival built %d items, want 1", got)
+	}
+
+	id := onLoopOf(f.ctx, func() uint32 { return v.groups[0].items[0].n.ID })
+	svc.Notify(front, id, "", "Replaced", "", nil, 0)
+	waittest.Until(t, func() bool {
+		return onLoopOf(f.ctx, func() bool {
+			it := v.groups[0].items[0]
+			return it.n.ID == id && itemText(it.main, "title") == "Replaced"
+		})
+	}, "the replacement's summary shown")
+
+	before = items()
+	gone := onLoopOf(f.ctx, func() *notifItem { return v.groups[1].items[1] })
+	svc.Close(gone.n.ID, notifications.Dismissed)
+	waittest.Until(t, func() bool { return onLoopOf(f.ctx, func() bool { return !shownItems(v)[gone] }) }, "the dismissal shown")
+	after := items()
+	for it := range before {
+		if it != gone && !after[it] {
+			t.Errorf("a dismissal dropped item %d besides the dismissed %d", it.n.ID, gone.n.ID)
+		}
+	}
+	if got := builtItems(before, after); got > 1 {
+		t.Errorf("a dismissal built %d items, want at most the one the page reads in its place", got)
+	}
+
+	groups := onLoopOf(f.ctx, func() []*notifGroup { return slices.Clone(v.groups) })
+	before = after
+	svc.Notify("newapp", 0, "", "First", "", nil, 0)
+	waittest.Until(t, func() bool { return onLoopOf(f.ctx, func() bool { return v.groups[0].app == "newapp" }) }, "the new app's group shown")
+	if got := onLoopOf(f.ctx, func() []*notifGroup { return slices.Clone(v.groups[1:]) }); !slices.Equal(got, groups) {
+		t.Errorf("a new app changed the other groups: %d groups after %d", len(got), len(groups))
+	}
+	if got := builtItems(before, items()); got != 1 {
+		t.Errorf("a new app built %d items, want 1", got)
+	}
+}

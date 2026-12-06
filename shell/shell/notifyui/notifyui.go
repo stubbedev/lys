@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/internal/appicons"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -174,3 +175,50 @@ func OpenableLink(href string) bool {
 // OpenLink opens uri with the default app r resolves for its scheme,
 // handing it token to raise its window ("" hands none).
 func OpenLink(r opener.Resolver, uri, token string) error { return launcher.Open(r, uri, "", token) }
+
+// Children is a container's child list as Reconcile edits it.
+type Children struct {
+	List   func() []widget.Widget
+	Remove func(widget.Widget)
+	Insert func(i int, w widget.Widget)
+	// Move takes the child at from to to, keeping it attached.
+	Move func(from, to int)
+}
+
+// Reconcile makes the children want, in order, detaching none that
+// stays: each keeps its layout, its motion and the pointer's hover. A
+// list already in order is left untouched.
+func Reconcile(c Children, want []widget.Widget) {
+	have := c.List()
+	removed := false
+	for _, w := range have {
+		if !slices.Contains(want, w) {
+			c.Remove(w)
+			removed = true
+		}
+	}
+	if removed {
+		have = c.List()
+	}
+	for i, w := range want {
+		switch at := slices.Index(have, w); {
+		case at == i:
+			continue
+		case at >= 0:
+			c.Move(at, i)
+		default:
+			c.Insert(i, w)
+		}
+		have = c.List()
+	}
+}
+
+// BoxChildren edits a box's children.
+func BoxChildren(b *widget.Box) Children {
+	return Children{
+		List:   b.Children,
+		Remove: func(w widget.Widget) { b.Remove(w) },
+		Insert: func(i int, w widget.Widget) { b.InsertAt(i, w, false) },
+		Move:   b.Move,
+	}
+}
