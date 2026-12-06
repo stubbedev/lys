@@ -3,6 +3,8 @@ package widget
 import (
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // typeClock steps past the type-ahead idle timeout without disturbing
@@ -67,7 +69,7 @@ func TestDropdownTypeAheadOpen(t *testing.T) {
 
 	// The idle timeout clears the chain: a later key starts fresh.
 	typeClock(c, t)
-	if list.typeAhead.typed != "" {
+	if len(list.typeAhead.typed) != 0 {
 		t.Errorf("chain %q survived the idle timeout", list.typeAhead.typed)
 	}
 	list.InsertRune('a')
@@ -116,7 +118,7 @@ func TestDropdownTypeAheadClosed(t *testing.T) {
 	if !dd.Opened() {
 		t.Fatal("Space stopped opening the closed dropdown")
 	}
-	if dd.typeAhead.typed != "" {
+	if len(dd.typeAhead.typed) != 0 {
 		t.Errorf("Space joined the type-ahead chain: %q", dd.typeAhead.typed)
 	}
 }
@@ -128,14 +130,14 @@ func TestDropdownTypeAheadUnmatchedKeysPassThrough(t *testing.T) {
 	pinAnimClock(t)
 	dd, host := newDropdown(t, "apple", "banana")
 	dd.InsertRune('q')
-	if dd.typeAhead.typed != "" || dd.Selected() != 0 {
+	if len(dd.typeAhead.typed) != 0 || dd.Selected() != 0 {
 		t.Error("an unmatched key on the face left state behind")
 	}
 
 	dd.Open()
 	list := openedList(t, dd, host)
 	list.InsertRune('q')
-	if list.typeAhead.typed != "" || list.highlight != 0 {
+	if len(list.typeAhead.typed) != 0 || list.highlight != 0 {
 		t.Errorf("an unmatched key left %q, highlight %d", list.typeAhead.typed, list.highlight)
 	}
 	list.KeyAction(KeyDown, 0)
@@ -151,5 +153,27 @@ func TestDropdownTypeAheadUnmatchedKeysPassThrough(t *testing.T) {
 	dd.InsertRune(' ')
 	if !dd.Opened() {
 		t.Error("Space-opens broke after unmatched type-ahead")
+	}
+}
+
+func TestATypeAheadKeyAllocatesNothing(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	c := pinAnimClock(t)
+	dd, _ := newDropdown(t, "Apple", "Apricot", "Banana", "Ångström", "Cherry")
+	c.host(t, dd)
+	keys := []rune{'a', 'P', 'r', 'b', 'Å', 'n', 'a', 'a'}
+	want := []int{0, 0, 1, 2, 3, 3, 0, 1}
+	chain := func() {
+		typeClock(c, t)
+		for i, k := range keys {
+			dd.InsertRune(k)
+			if dd.Selected() != want[i] {
+				t.Fatalf("key %d %q selected %d, want %d", i, k, dd.Selected(), want[i])
+			}
+		}
+	}
+	chain()
+	if allocs := testing.AllocsPerRun(50, chain); allocs != 0 {
+		t.Errorf("a chain of %d type-ahead keys allocates %v times, want 0", len(keys), allocs)
 	}
 }
