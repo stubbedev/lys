@@ -33,6 +33,7 @@ type ProgressBar struct {
 	activity bool
 	pos, dir float64
 	pulse    loop
+	block    quantum[render.Rect]
 }
 
 // NewProgressBar returns a progress bar at value clamped to [0, 1].
@@ -45,7 +46,10 @@ func NewProgressBar(value float64) *ProgressBar {
 	p.pulse = loop{period: pulsePeriod, owner: p, step: func(t float64) {
 		// A triangle wave: across and back once per period.
 		p.pos = (1 - pulseBlock) * (1 - math.Abs(float64(2*t)-1))
-		p.repaintRect(p.trough.fill.ink.Grow(p.trough.bounds))
+		was := p.block.shown
+		if p.block.moved(p.fillInk(p.pos, p.pos+pulseBlock)) {
+			p.repaintRect(was.Union(p.block.shown))
+		}
 	}}
 	return p
 }
@@ -129,6 +133,7 @@ func (p *ProgressBar) resumeSeen() { p.pulse.sync() }
 func (p *ProgressBar) Paint(cv *render.Canvas) {
 	if p.activity {
 		p.paintMeter(cv, p.pos, p.pos+pulseBlock)
+		p.block.shown = p.fillInk(p.pos, p.pos+pulseBlock)
 		return
 	}
 	p.paintMeter(cv, 0, p.value)

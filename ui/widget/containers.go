@@ -720,6 +720,7 @@ type Scroll struct {
 	// request for the same target would restart the same animation, so
 	// the wheel path (one fadeTo per tick) skips it.
 	alpha      float64
+	barLook    quantum[barLook]
 	fadeTarget float64
 	hovered    bool
 	cancelFade anim.Cancel
@@ -980,11 +981,20 @@ func (s *Scroll) invalidateBars() {
 	if !s.ShowBars {
 		return
 	}
-	if track, _ := s.vBarGeometry(); track.W > 0 {
-		s.InvalidateRect(track)
+	was := s.barLook.shown
+	if !s.barLook.moved(barSpecOf(s.style(s)).at(s.alpha)) {
+		return
 	}
-	if track, _ := s.hBarGeometry(); track.H > 0 {
-		s.InvalidateRect(track)
+	tracks := was.track.A() > 0 || s.barLook.shown.track.A() > 0
+	for _, bar := range [...]func() (render.Rect, render.Rect){s.vBarGeometry, s.hBarGeometry} {
+		track, thumb := bar()
+		switch {
+		case track.Empty():
+		case tracks:
+			s.repaintRect(track)
+		default:
+			s.repaintRect(thumb)
+		}
 	}
 }
 

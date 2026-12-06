@@ -113,19 +113,30 @@ func (m *meter) paintMeter(cv *render.Canvas, from, to float64) {
 	if m.troughFill != nil {
 		trough = m.troughFill(fill)
 	}
-	_, inner := boxRects(boxOf(tv, render.Insets{}), box)
 	paintBoxBehind(cv, tv, box, radiusOr(tv, tr), borderOf(tv), pickc(0, tv, style.PropBackgroundColor, trough))
-	x0, x1 := int(float64(inner.W)*from), int(float64(inner.W)*to)
-	if x1 <= x0 {
+	fr := m.fillRect(tv, from, to)
+	if fr.Empty() {
 		return
 	}
-	fr := render.Rect{X: inner.X + x0, Y: inner.Y, W: x1 - x0, H: inner.H}
 	m.trough.fill.place(fr)
 	fv := m.trough.fill.style(&m.trough.fill)
-	fxp := pushEffects(cv, fv, fr, radiusOr(fv, inner.H/2))
+	fxp := pushEffects(cv, fv, fr, radiusOr(fv, fr.H/2))
 	cv = fxp.cv
-	paintBoxBehind(cv, fv, fr, radiusOr(fv, inner.H/2), borderOf(fv), pickc(0, fv, style.PropBackgroundColor, fill))
+	paintBoxBehind(cv, fv, fr, radiusOr(fv, fr.H/2), borderOf(fv), pickc(0, fv, style.PropBackgroundColor, fill))
 	fxp.pop()
+}
+
+func (m *meter) fillRect(tv *style.Values, from, to float64) render.Rect {
+	_, inner := boxRects(boxOf(tv, render.Insets{}), m.trough.bounds)
+	x0, x1 := int(float64(inner.W)*from), int(float64(inner.W)*to)
+	if x1 <= x0 {
+		return render.Rect{}
+	}
+	return render.Rect{X: inner.X + x0, Y: inner.Y, W: x1 - x0, H: inner.H}
+}
+
+func (m *meter) fillInk(from, to float64) render.Rect {
+	return m.trough.fill.ink.Grow(m.fillRect(m.trough.style(&m.trough), from, to))
 }
 
 // fallback resolves an optional themed color.

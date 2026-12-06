@@ -92,6 +92,7 @@ type Revealer struct {
 	edge       Edge
 	reveal     bool
 	progress   float64
+	shown      quantum[revealFrame]
 	cancel     anim.Cancel
 	onDone     func(revealed bool)
 	layer      *render.Layer
@@ -239,6 +240,7 @@ func (r *Revealer) startTransition() {
 		from = r.fadeFrom
 		r.setProgress(from)
 	}
+	r.shown.shown = r.frame()
 	r.cancel = anim.Play(r, anim.Animate(r.duration, func(t float64) {
 		if t >= 1 {
 			r.cancel = nil
@@ -315,13 +317,7 @@ func (r *Revealer) SetCollapse(collapse bool) {
 func (r *Revealer) Collapse() bool { return r.collapse }
 
 // collapses reports whether the slot follows the progress.
-func (r *Revealer) collapses() bool {
-	switch r.shownTransition() {
-	case RevealSlideUp, RevealSlideDown, RevealSlideLeft, RevealSlideRight:
-		return r.collapse
-	}
-	return false
-}
+func (r *Revealer) collapses() bool { return r.collapse && r.slides() }
 
 // vertical reports a slide along y.
 func (r *Revealer) vertical() bool {
@@ -362,6 +358,10 @@ func (r *Revealer) setProgress(p float64) {
 	}
 	r.progress = p
 	r.resettleInk()
+	if !r.shown.moved(r.frame()) {
+		r.dropLandedLayer()
+		return
+	}
 	if r.fadesSurface(p) && r.drawnOpaque && r.shownTransition() == RevealFade {
 		return
 	}
@@ -449,9 +449,54 @@ func (r *Revealer) Measure(axis Axis, forSize int) Sizes {
 		// at the slot's.
 		return r.measureStore(axis, forSize, measureChild(r, r.child, axis, Unknown))
 	}
-	nat := measureChild(r, r.child, axis, forSize).Nat
-	t := anim.EaseInOutCubic(r.progress)
-	return r.measureStore(axis, forSize, FixedSizes(int(roundHalfUp(float64(float64(nat)*t)))))
+	return r.measureStore(axis, forSize, FixedSizes(r.collapsedExtent(measureChild(r, r.child, axis, forSize).Nat)))
+}
+
+func (r *Revealer) collapsedExtent(nat int) int {
+	return int(roundHalfUp(float64(float64(nat) * anim.EaseInOutCubic(r.progress))))
+}
+
+type revealFrame struct {
+	progress float64
+	extent   int
+	slide    render.Affine
+}
+
+func (r *Revealer) frame() revealFrame {
+	switch {
+	case r.child == nil:
+		return revealFrame{}
+	case r.collapses():
+		axis, across := r.slideAxis(), r.bounds.W
+		if axis == Row {
+			across = r.bounds.H
+		}
+		return revealFrame{extent: r.collapsedExtent(measureChild(r, r.child, axis, across).Nat)}
+	case r.slides():
+		num, denom := DeviceScaleOf(r)
+		if num <= 0 {
+			num = denom
+		}
+		m, _, _ := r.transform(render.MapRect(r.bounds, num, denom), r.progress)
+		return revealFrame{slide: m}
+	}
+	return revealFrame{progress: r.progress}
+}
+
+func (r *Revealer) slides() bool {
+	switch r.shownTransition() {
+	case RevealSlideUp, RevealSlideDown, RevealSlideLeft, RevealSlideRight:
+		return true
+	}
+	return false
+}
+
+func (r *Revealer) dropLandedLayer() {
+	if r.layer == nil || r.progress != 0 && r.progress != 1 {
+		return
+	}
+	render.Retire(r.layer.Free)
+	r.layer = nil
 }
 
 // slideAxis is the axis a slide runs along.

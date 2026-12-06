@@ -222,14 +222,33 @@ func strokeCheck(cv *render.Canvas, cx, cy, r int, col render.Color) {
 // half-span r, rotated ang radians from right-pointing - the stroke the
 // dropdown face and every Symbol chevron share.
 func strokeChevron(cv *render.Canvas, cx, cy, r int, ang float64, col render.Color) {
+	strokeChevronAt(cv, chevronAt(cx, cy, r, ang), col)
+}
+
+type chevronPoints struct{ ax, ay, tx, ty, bx, by int }
+
+func chevronAt(cx, cy, r int, ang float64) chevronPoints {
 	c, s := gomath.Cos(ang), gomath.Sin(ang)
 	rot := func(px, py float64) (int, int) {
 		return cx + int(math.Round(float64(px*c)-float64(py*s))), cy + int(math.Round(float64(px*s)+float64(py*c)))
 	}
 	h := float64(r)
-	tx, ty := rot(h/2, 0)
-	ax, ay := rot(-h/2, -h)
-	bx, by := rot(-h/2, h)
-	cv.Line(ax, ay, tx, ty, 1, col)
-	cv.Line(tx, ty, bx, by, 1, col)
+	var p chevronPoints
+	p.tx, p.ty = rot(h/2, 0)
+	p.ax, p.ay = rot(-h/2, -h)
+	p.bx, p.by = rot(-h/2, h)
+	return p
 }
+
+func strokeChevronAt(cv *render.Canvas, p chevronPoints, col render.Color) {
+	cv.Line(p.ax, p.ay, p.tx, p.ty, 1, col)
+	cv.Line(p.tx, p.ty, p.bx, p.by, 1, col)
+}
+
+func (p chevronPoints) ink() render.Rect {
+	x0, x1 := min(p.ax, p.tx, p.bx), max(p.ax, p.tx, p.bx)
+	y0, y1 := min(p.ay, p.ty, p.by), max(p.ay, p.ty, p.by)
+	return render.UniformInsets(chevronInkReach).Grow(render.Rect{X: x0, Y: y0, W: x1 - x0 + 1, H: y1 - y0 + 1})
+}
+
+const chevronInkReach = 2

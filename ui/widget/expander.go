@@ -44,6 +44,7 @@ type Expander struct {
 	// off it.
 	progress float64
 	cancel   anim.Cancel
+	shown    quantum[expanderFrame]
 	hovered  bool
 	// titleNode and arrow are the header's style nodes (`expander >
 	// title`, `title > arrow`): the title's color paints the caption,
@@ -159,16 +160,52 @@ func (e *Expander) animate() {
 		return
 	}
 	from := e.progress
+	e.shown.shown = e.frame()
 	e.cancel = anim.Play(e, anim.Animate(expanderDuration, func(t float64) {
 		if t >= 1 {
 			e.progress = e.target() // the landing lands exactly
 		} else {
 			e.progress = from + float64((e.target()-from)*t)
 		}
-		// The height change re-measures the branch; the repaint is
-		// this expander's own bounds.
-		e.InvalidateLayout()
+		e.settleFrame()
 	}))
+}
+
+type expanderFrame struct {
+	body    Sizes
+	chevron chevronPoints
+}
+
+func (e *Expander) frame() expanderFrame {
+	f := expanderFrame{chevron: e.chevron()}
+	if e.child != nil {
+		f.body = e.shownBody(measureChild(e, e.child, Column, max(0, e.bounds.W-2*bodyPadX)))
+	}
+	return f
+}
+
+func (e *Expander) settleFrame() {
+	was := e.shown.shown
+	if !e.shown.moved(e.frame()) {
+		return
+	}
+	if e.shown.shown.body != was.body {
+		e.InvalidateLayout()
+		return
+	}
+	e.repaintRect(was.chevron.ink().Union(e.shown.shown.chevron.ink()))
+}
+
+func (e *Expander) shownBody(body Sizes) Sizes {
+	shown := func(n int) int { return int(float64(float64(n)*e.progress) + 0.5) }
+	return Sizes{Min: shown(body.Min), Nat: shown(body.Nat)}
+}
+
+func (e *Expander) chevron() chevronPoints {
+	head := e.headerRect()
+	cx := head.X + head.W - headerPadX - chevronSize/2
+	cy := head.Y + head.H/2
+	return chevronAt(cx, cy, chevronSize/3, math.Pi/2+float64(math.Pi*math01(e.progress)))
 }
 
 // target is the progress the open state asks for.
@@ -263,9 +300,7 @@ func (e *Expander) Measure(axis Axis, forSize int) Sizes {
 		if width != Unknown {
 			width = max(0, width-2*bodyPadX)
 		}
-		body := measureChild(e, e.child, Column, width)
-		shown := func(n int) int { return int(float64(float64(n)*e.progress) + 0.5) }
-		req = req.plus(Sizes{Min: shown(body.Min), Nat: shown(body.Nat)})
+		req = req.plus(e.shownBody(measureChild(e, e.child, Column, width)))
 	}
 	return e.measureStore(axis, forSize, req)
 }
@@ -282,9 +317,7 @@ func (e *Expander) Paint(cv *render.Canvas) {
 		cv.RoundedRect(head, th.Radius, th.SurfaceHover)
 	}
 	av := e.arrow.style(&e.arrow)
-	cx := head.X + head.W - headerPadX - chevronSize/2
-	cy := head.Y + head.H/2
-	strokeChevron(cv, cx, cy, chevronSize/3, math.Pi/2+float64(math.Pi*math01(e.progress)), pickc(0, av, style.PropColor, th.TextMuted))
+	strokeChevronAt(cv, e.chevron(), pickc(0, av, style.PropColor, th.TextMuted))
 	if e.face != nil {
 		sh := e.face.Shape(e.title, e.sizePx)
 		baseline := head.Y + (head.H-sh.LineHeight())/2 + int(sh.Ascent()+0.5)

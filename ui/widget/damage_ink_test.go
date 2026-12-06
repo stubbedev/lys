@@ -73,7 +73,7 @@ func TestProgressRingEasesInsideItsSquare(t *testing.T) {
 	}
 }
 
-func TestProgressPulseDamagesItsTroughAlone(t *testing.T) {
+func TestProgressPulseDamagesItsBlockAlone(t *testing.T) {
 	c := pinAnimClock(t)
 	bar := NewProgressBar(0)
 	bar.SetPulsing(true)
@@ -82,7 +82,7 @@ func TestProgressPulseDamagesItsTroughAlone(t *testing.T) {
 	r := render.Rect{W: 400, H: 100}
 	SizeWithin(root, Size{W: 400, H: 100})
 	rects := stepDamage(t, c, root, r)
-	if got := render.UnionAll(rects); got != bar.trough.bounds || bar.trough.bounds.H >= r.H {
-		t.Errorf("pulse step damaged %+v, want only the trough %+v of the %+v bar", got, bar.trough.bounds, bar.Bounds())
+	if got := render.UnionAll(rects); got.Empty() || got.Intersect(bar.trough.bounds) != got || got.W*2 > bar.trough.bounds.W {
+		t.Errorf("pulse step damaged %+v, want the moving block inside the trough %+v of the %+v bar", got, bar.trough.bounds, bar.Bounds())
 	}
 }

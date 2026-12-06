@@ -99,7 +99,8 @@ func (b barSpec) thickness() int {
 // the scrollbar-color pair and scrollbar-width thickness. none draws
 // nothing.
 func paintScrollbar(cv *render.Canvas, track, thumb render.Rect, alpha float64, spec barSpec) {
-	if spec.width == style.BarWidthNone || alpha <= 0 {
+	look := spec.at(alpha)
+	if look == (barLook{}) {
 		return
 	}
 	if t := spec.thickness(); t < min(track.W, track.H) {
@@ -112,10 +113,19 @@ func paintScrollbar(cv *render.Canvas, track, thumb render.Rect, alpha float64, 
 			thumb.H = t
 		}
 	}
-	if spec.track.A() > 0 {
-		cv.RoundedRect(track, min(track.W, track.H)/2, scaleAlpha(spec.track, alpha/3))
+	if look.track.A() > 0 {
+		cv.RoundedRect(track, min(track.W, track.H)/2, look.track)
 	}
-	cv.RoundedRect(thumb, min(thumb.W, thumb.H)/2, scaleAlpha(spec.thumb, alpha))
+	cv.RoundedRect(thumb, min(thumb.W, thumb.H)/2, look.thumb)
+}
+
+type barLook struct{ thumb, track render.Color }
+
+func (b barSpec) at(alpha float64) barLook {
+	if b.width == style.BarWidthNone || alpha <= 0 {
+		return barLook{}
+	}
+	return barLook{thumb: scaleAlpha(b.thumb, alpha), track: scaleAlpha(b.track, alpha/3)}
 }
 
 // Adjustable is a scroll position a Scrollbar shows and drives - GTK's
