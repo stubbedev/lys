@@ -515,6 +515,10 @@ func (w *Window) Mapped() bool {
 	return w.drawn > 0
 }
 
+func (w *Window) Shown() bool {
+	return w.Frames > 0
+}
+
 func (w *Window) draw() error {
 	if w.destroyed {
 		return nil

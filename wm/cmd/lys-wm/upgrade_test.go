@@ -253,16 +253,16 @@ func TestUpgradeKeepsClientsWindowsAndLayout(t *testing.T) {
 	s := startProcess(t, binary, "")
 	c := testclient.Connect(t, s.waylandSocket())
 	a := c.Window("first", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the first window to map", a.Mapped)
+	c.DispatchUntil("the first window on screen", a.Shown)
 	c.Sync()
 	b := c.Window("second", testclient.Fill(0, 0xff, 0))
-	c.DispatchUntil("the second window to map", b.Mapped)
+	c.DispatchUntil("the second window on screen", b.Shown)
 	c.Sync()
 	if _, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindDispatch, Action: "workspace 3"}); err != nil {
 		t.Fatal(err)
 	}
 	third := c.Window("third", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the third window to map", third.Mapped)
+	c.DispatchUntil("the third window on screen", third.Shown)
 	c.Sync()
 	before := stable(s.windows())
 	if len(before) != 3 {
@@ -350,7 +350,7 @@ func TestAFailedUpgradeLeavesTheSessionRunningAndSaysWhy(t *testing.T) {
 	s := startProcess(t, binary, "")
 	c := testclient.Connect(t, s.waylandSocket())
 	w := c.Window("kept", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	c.DispatchUntil("the window on screen", w.Shown)
 	c.Sync()
 	before := stable(s.windows())
 
@@ -397,7 +397,7 @@ func TestUpgradeTwiceThenTheSessionEndsCleanly(t *testing.T) {
 	s := startProcess(t, binary, "")
 	c := testclient.Connect(t, s.waylandSocket())
 	w := c.Window("kept", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	c.DispatchUntil("the window on screen", w.Shown)
 	c.Sync()
 	before := stable(s.windows())
 	var last ipc.UpgradeResult
@@ -485,13 +485,13 @@ func TestUpgradeKeepsEveryRoleAClientHolds(t *testing.T) {
 	clipboard := c.Clipboard(seat)
 	source := c.DataSource(map[string]string{"text/plain": "copied"})
 	w := c.Window("main", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	c.DispatchUntil("the window on screen", w.Shown)
 	c.Sync()
 	bar := c.Layer(testclient.LayerSpec{Anchor: cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorRight, Size: image.Pt(0, 30), ExclusiveZone: 30}, testclient.Fill(0, 0xff, 0))
-	c.DispatchUntil("the bar to map", bar.Mapped)
+	c.DispatchUntil("the bar on screen", bar.Shown)
 	c.Sync()
 	menu := c.Popup(w, testclient.Placement{Size: image.Pt(40, 30), Anchor: image.Rect(10, 10, 11, 11), Edge: cxdg.XdgPositionerAnchorBottomRight, Gravity: cxdg.XdgPositionerGravityBottomRight}, nil, testclient.Fill(0x80, 0x80, 0x80))
-	c.DispatchUntil("the menu to map", menu.Mapped)
+	c.DispatchUntil("the menu on screen", menu.Shown)
 	c.Sync()
 	child := c.Surface()
 	sub, err := c.Subcompositor.GetSubsurface(child, w.Surface)
@@ -558,7 +558,7 @@ func TestUpgradeKeepsEveryRoleAClientHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	opened := c.Window("after", testclient.Fill(0, 0xff, 0))
-	c.DispatchUntil("a new window to map", opened.Mapped)
+	c.DispatchUntil("a new window on screen", opened.Shown)
 	c.Sync()
 	if ws := stable(s.windows()); len(ws) != 2 {
 		t.Fatalf("after a new window: %+v", ws)
@@ -643,7 +643,7 @@ func TestUpgradeKeepsAWindowOfDMABUFs(t *testing.T) {
 	s := startProcess(t, binary, "", "--renderer", "vulkan")
 	c := testclient.Connect(t, s.waylandSocket())
 	w := c.WindowWith("gpu", testclient.Fill(0xff, 0, 0), nil)
-	c.DispatchUntil("the window to map", w.Mapped)
+	c.DispatchUntil("the window on screen", w.Shown)
 	c.Sync()
 	w.Stop()
 	show := func(what string, b *testclient.DMABUF) {
@@ -691,7 +691,7 @@ func TestWithoutTheSwitchNoHolderRunsAndUpgradeSaysHowToTurnItOn(t *testing.T) {
 	}
 	c := testclient.Connect(t, s.waylandSocket())
 	w := c.Window("kept", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	c.DispatchUntil("the window on screen", w.Shown)
 	c.Sync()
 	result, err := s.upgrade(buildCopy(t, binary))
 	if err != nil || !strings.HasPrefix(result.Refused, "refused, nothing changed") || !strings.Contains(result.Refused, "--holder") {
@@ -745,7 +745,7 @@ func TestUpgradeKeepsWindowsWhoseObjectsAreNumberedOutOfOrder(t *testing.T) {
 		w.Stop()
 		return nil
 	})
-	c.DispatchUntil("the first window's only frame", func() bool { return first.Frames > 0 })
+	c.DispatchUntil("the first window's only frame", first.Shown)
 	for _, region := range spare {
 		if err := region.Destroy(); err != nil {
 			t.Fatal(err)
@@ -766,7 +766,7 @@ func TestUpgradeKeepsWindowsWhoseObjectsAreNumberedOutOfOrder(t *testing.T) {
 	}
 	c.Sync()
 	second := c.Window("second", testclient.Fill(0, 0xff, 0))
-	c.DispatchUntil("the second window to map", second.Mapped)
+	c.DispatchUntil("the second window on screen", second.Shown)
 	c.Sync()
 	if second.Surface.Base().ID() >= first.Surface.Base().ID() {
 		t.Fatalf("the later window's surface is %d, the first's %d; the test needs them out of order", second.Surface.Base().ID(), first.Surface.Base().ID())
@@ -785,7 +785,7 @@ func TestUpgradeKeepsWindowsWhoseObjectsAreNumberedOutOfOrder(t *testing.T) {
 		}
 	}
 	opened := c.Window("third", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("a new window to map", opened.Mapped)
+	c.DispatchUntil("a new window on screen", opened.Shown)
 	c.Sync()
 	for _, w := range s.windows() {
 		if w.Title == "third" && w.ID <= before[len(before)-1].ID {
@@ -799,11 +799,11 @@ func TestUpgradeSurvivesAClientLeavingWhileTheNewBinaryStarts(t *testing.T) {
 	s := startProcess(t, binary, "")
 	stays := testclient.Connect(t, s.waylandSocket())
 	kept := stays.Window("stays", testclient.Fill(0xff, 0, 0))
-	stays.DispatchUntil("the kept window to map", kept.Mapped)
+	stays.DispatchUntil("the kept window on screen", kept.Shown)
 	stays.Sync()
 	leaves := testclient.Connect(t, s.waylandSocket())
 	gone := leaves.Window("leaves", testclient.Fill(0, 0xff, 0))
-	leaves.DispatchUntil("the other window to map", gone.Mapped)
+	leaves.DispatchUntil("the other window on screen", gone.Shown)
 	leaves.Sync()
 	gate := t.TempDir()
 	next := buildCopy(t, binary)
@@ -846,7 +846,7 @@ func TestANewBinaryFailingAfterItAdoptedLeavesTheSocketsInPlace(t *testing.T) {
 	s := startProcess(t, binary, "")
 	c := testclient.Connect(t, s.waylandSocket())
 	w := c.Window("kept", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	c.DispatchUntil("the window on screen", w.Shown)
 	c.Sync()
 	next := buildCopy(t, binary)
 	wrapper := script(t, `case "$1" in --handover-info) exec `+next+` "$@";; esac
@@ -857,7 +857,7 @@ XDG_RUNTIME_DIR= exec `+next+` "$@"
 	}
 	later := testclient.Connect(t, s.waylandPath)
 	opened := later.Window("later", testclient.Fill(0, 0xff, 0))
-	later.DispatchUntil("a client that connects after the failure to map", opened.Mapped)
+	later.DispatchUntil("the window of a client that connects after the failure on screen", opened.Shown)
 	later.Sync()
 	if ws := s.windows(); len(ws) != 2 {
 		t.Fatalf("windows %+v", ws)
@@ -872,14 +872,14 @@ func TestUpgradeUnderClientChurn(t *testing.T) {
 	s := startProcess(t, binary, "")
 	stays := testclient.Connect(t, s.waylandSocket())
 	kept := stays.Window("stays", testclient.Fill(0xff, 0, 0))
-	stays.DispatchUntil("the kept window to map", kept.Mapped)
+	stays.DispatchUntil("the kept window on screen", kept.Shown)
 	stays.Sync()
 	for round := range 6 {
 		churn := make([]*testclient.Client, 6)
 		for i := range churn {
 			churn[i] = testclient.Connect(t, s.waylandSocket())
 			w := churn[i].Window("churn", testclient.Fill(0, 0xff, 0))
-			churn[i].DispatchUntil("a churn window to map", w.Mapped)
+			churn[i].DispatchUntil("a churn window on screen", w.Shown)
 		}
 		done := make(chan error, 1)
 		next := buildCopy(t, binary)
@@ -1126,7 +1126,7 @@ func TestUpgradeToTheFileTheSessionRunsChangesNothing(t *testing.T) {
 		s := start(t, binary, "")
 		c := testclient.Connect(t, s.waylandSocket())
 		w := c.Window("kept", testclient.Fill(0xff, 0, 0))
-		c.DispatchUntil(name+": the window to map", w.Mapped)
+		c.DispatchUntil(name+": the window on screen", w.Shown)
 		c.Sync()
 		before := stable(s.windows())
 		var pids []int

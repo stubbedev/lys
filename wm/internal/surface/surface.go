@@ -254,12 +254,16 @@ type Update struct {
 }
 
 func (u *Update) Buffer() Buffer {
-	for _, st := range slices.Backward(u.s.unapplied()) {
+	return u.s.latestBuffer(u.s.unapplied())
+}
+
+func (s *Surface) latestBuffer(states []*state) Buffer {
+	for _, st := range slices.Backward(states) {
 		if st.set&fieldBuffer != 0 {
 			return st.buffer
 		}
 	}
-	return u.s.current.buffer
+	return s.current.buffer
 }
 
 func (u *Update) Surface() *Surface {
@@ -281,8 +285,11 @@ func (u *Update) Await() func() error {
 }
 
 func (u *Update) DamagedPixels() int {
-	if u.s.current.buffer == nil {
-		return 0
+	states := u.s.unapplied()
+	before := u.s.latestBuffer(states[:len(states)-1])
+	if b := u.s.pending.buffer; u.s.pending.set&fieldBuffer != 0 && b != nil && (before == nil || before.Size() != b.Size()) {
+		size := b.Size()
+		return size.X * size.Y
 	}
 	scale := max(u.s.pending.scale, 1)
 	return u.s.pending.bufferDamage.Area() + u.s.pending.damage.Area()*int(scale)*int(scale)

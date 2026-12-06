@@ -265,7 +265,13 @@ func TestALargeCommitUploadsFromItsStagedCopyAndASmallOneInPlace(t *testing.T) {
 	must(t, err)
 	must(t, s.Attach(b, 0, 0), s.DamageBuffer(0, 0, side, side), s.Commit())
 	waittest.Until(t, func() bool { r.roundtrip(); return rel.n == 1 }, "the first commit to apply")
-	r.on(func() { r.renderer.textures[0].updates = nil })
+	r.on(func() {
+		tex := r.renderer.textures[0]
+		if len(tex.updates) != 0 || len(tex.staged) != 1 || tex.staged[0] != image.Rect(0, 0, side, side) {
+			t.Errorf("a window's first commit updated %v in place and %v from its staged copy, want only the whole buffer staged", tex.updates, tex.staged)
+		}
+		tex.updates, tex.staged = nil, nil
+	})
 	mem[(5*side+7)*4] = 0x44
 	must(t, s.Attach(b, 0, 0), s.DamageBuffer(0, 0, side, side), s.Commit())
 	waittest.Until(t, func() bool { r.roundtrip(); return rel.n == 2 }, "the staged commit to apply")

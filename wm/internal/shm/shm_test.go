@@ -2,6 +2,7 @@ package shm
 
 import (
 	"errors"
+	"image"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -434,6 +435,44 @@ func TestAnUntrustedPoolIsCopiedOffTheLoop(t *testing.T) {
 	}
 	if !slices.Equal(pixels[0], []byte{0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a}) {
 		t.Fatalf("staged pixels %v", pixels[0])
+	}
+}
+
+func TestALargeCommitOfANewSizeIsStagedOffTheLoopAndASmallDamageIsReadOnIt(t *testing.T) {
+	e := setup(t)
+	c := e.connect()
+	const w, h, stride = 3840, 2160, 3840 * 4
+	m := newMemfd(t, stride*h)
+	p := c.pool(m)
+	s, err := c.comp.CreateSurface(struct{ cw.WlSurfaceHandler }{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit := func(b *cw.WlBuffer, damage image.Rectangle, commits int) (staged int) {
+		t.Helper()
+		if err := errors.Join(s.Attach(b, 0, 0), s.DamageBuffer(int32(damage.Min.X), int32(damage.Min.Y), int32(damage.Dx()), int32(damage.Dy())), s.Commit()); err != nil {
+			t.Fatal(err)
+		}
+		c.roundtrip()
+		waittest.Until(t, func() bool {
+			var read int
+			e.onLoop(func() error {
+				staged, read = e.stager.staged, len(e.reader.pixels)
+				return nil
+			})
+			return read >= commits
+		}, "the commit to apply")
+		return staged
+	}
+	small := image.Rect(0, 0, 4, 4)
+	if staged := commit(c.buffer(p, 0, w, h, stride, cw.WlShmFormatArgb8888), small, 1); staged != 1 {
+		t.Fatalf("a 4K window's first commit made %d stagings, want it copied off the loop", staged)
+	}
+	if staged := commit(c.buffer(p, 0, w, h, stride, cw.WlShmFormatArgb8888), small, 2); staged != 1 {
+		t.Fatalf("a same-size commit damaging 16 pixels made %d stagings in all, want it read on the loop", staged)
+	}
+	if staged := commit(c.buffer(p, 0, w, h-1, stride, cw.WlShmFormatArgb8888), small, 3); staged != 2 {
+		t.Fatalf("a 4K commit of a new size made %d stagings in all, want it copied off the loop", staged)
 	}
 }
 

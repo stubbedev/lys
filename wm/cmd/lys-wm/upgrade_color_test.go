@@ -259,8 +259,7 @@ func TestUpgradeCarriesColorManagement(t *testing.T) {
 		}
 		return tag.SetImageDescription(parametric, ccm.WpColorManagerV1RenderIntentPerceptual)
 	})
-	c.DispatchUntil("the window to map", w.Mapped)
-	c.DispatchUntil("the window's first frame on screen", func() bool { return w.Frames > 0 })
+	c.DispatchUntil("the window's first frame on screen", w.Shown)
 	wl, err := cw.NewWlOutput(c.Display, 4, outputEvents{ev})
 	if err != nil {
 		t.Fatal(err)
