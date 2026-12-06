@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/animclock"
+	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/internal/touchinput"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -612,5 +613,65 @@ func TestAnIdlePopupHoldsNoFrame(t *testing.T) {
 		if at, held := painter.Deadline(); held {
 			t.Fatalf("an idle popup holds a frame until %v", at)
 		}
+	}
+}
+
+// hitCounter counts the hit tests routed into it.
+type hitCounter struct {
+	widget.Box
+	hits int
+	at   widget.Point
+}
+
+func (h *hitCounter) HitTest(p widget.Point) widget.Widget {
+	h.hits++
+	h.at = p
+	return h
+}
+
+// Ten motions over a popup route nothing until its frame, which routes
+// the last position once; a press after motions lands where they put
+// the pointer, through one hit test for them.
+func TestPopupMotionRoutesOnceAFrame(t *testing.T) {
+	p, _ := wireFreePopup(t, surfx.KindMenu)
+	p.w, p.h = 40, 20
+	visual := widget.NewSpacer(40, 20)
+	pc := p.NewPainter(&wlsession.Session{}, nil, 0, visual, render.RGB(0, 0, 0))
+	p.HandleSurfaceConfigure(xdg.SurfaceConfigureEvent{Serial: 1})
+	p.sc = &scale.Controller{}
+	for {
+		if _, err := pc.pool.Acquire(); err != nil {
+			break
+		}
+	}
+	probe := &hitCounter{}
+	p.WLSurface = &wl.Surface{}
+	rec := &recordedInput{attached: map[*wl.Surface]bool{}}
+	detach, _ := p.AttachInput(rec, &widget.Router{Root: probe}, nil)
+	t.Cleanup(detach)
+	for i := range 10 {
+		p.input.HandlePointerMotion(float64(i), 5)
+	}
+	if probe.hits != 0 {
+		t.Fatalf("ten motions routed %d hit tests before the frame, want none", probe.hits)
+	}
+	if !pc.Owes() && !p.dirty.Load() {
+		t.Fatal("the motions owed no frame")
+	}
+	_, _ = pc.Pass(time.Now())
+	if probe.hits != 1 || probe.at != (widget.Point{X: 9, Y: 5}) {
+		t.Errorf("the frame routed %d hit tests, the last at %v; want one at the last position (9,5)", probe.hits, probe.at)
+	}
+	_, _ = pc.Pass(time.Now())
+	if probe.hits != 1 {
+		t.Errorf("a frame without motion routed %d hit tests in all, want still one", probe.hits)
+	}
+
+	for i := range 10 {
+		p.input.HandlePointerMotion(20, float64(i))
+	}
+	p.input.HandlePointerButton(widget.BTNLeft, 1, 0)
+	if probe.at != (widget.Point{X: 20, Y: 9}) {
+		t.Errorf("the press after the motions routed the pointer to %v, want (20,9)", probe.at)
 	}
 }

@@ -89,6 +89,9 @@ type Popup struct {
 	// painter is the frame pipeline whoever paints this surface built
 	// (Run internally, or the application loop for tooltips).
 	painter *Painter
+	// input routes the surface's pointer while AttachInput's hold lasts;
+	// nil otherwise.
+	input *popupInput
 	// cfg is the placement the popup opened with, for a reposition at
 	// a new size; repositions counts the requests (their tokens).
 	cfg         Config
@@ -665,7 +668,19 @@ func (p *Popup) AttachInput(sess inputSession, router *widget.Router, onPress fu
 	}
 	surf := p.WLSurface
 	sess.SetSurfaceInput(surf, input)
-	return func() { sess.SetSurfaceInput(surf, nil) }, pointerAt
+	p.input = input
+	return func() {
+		sess.SetSurfaceInput(surf, nil)
+		p.input = nil
+	}, pointerAt
+}
+
+// flushMotion routes the pointer motion the popup's tree has not seen,
+// as the frame about to paint reads it.
+func (p *Popup) flushMotion() {
+	if p.input != nil {
+		p.input.flushMotion()
+	}
 }
 
 // inputSession is what a popup's input needs from its session.
@@ -690,6 +705,8 @@ type popupInput struct {
 	dismissed func() bool
 	router    *widget.Router
 	pointer   *struct{ x, y float64 }
+	// motion is a motion to pointer the tree has not seen.
+	motion touchinput.Motion
 	// mods reads the keyboard modifiers held.
 	mods      func() widget.Mods
 	markDirty func()
@@ -713,21 +730,46 @@ func (in *popupInput) applyCursor() {
 // HandlePointerEnter implements wlsession.SurfacePointerHandler.
 func (in *popupInput) HandlePointerEnter(x, y float64) { in.move(x, y) }
 
-// HandlePointerMotion implements wlsession.SurfacePointerHandler.
-func (in *popupInput) HandlePointerMotion(x, y float64) { in.move(x, y) }
+// HandlePointerMotion implements wlsession.SurfacePointerHandler: the
+// position is kept and routed by flushMotion, once a frame, as a
+// window's is.
+func (in *popupInput) HandlePointerMotion(x, y float64) {
+	if in.dismissed() {
+		return
+	}
+	in.pointer.x, in.pointer.y = x, y
+	in.motion.Note()
+	in.markDirty()
+}
+
+// flushMotion routes the motion the tree has not seen yet, at the
+// position the pointer reached.
+func (in *popupInput) flushMotion() {
+	if !in.motion.Take() || in.dismissed() {
+		return
+	}
+	in.route()
+}
 
 func (in *popupInput) move(x, y float64) {
 	if in.dismissed() {
 		return
 	}
 	in.pointer.x, in.pointer.y = x, y
-	in.router.Move(widget.Point{X: int(x), Y: int(y)})
-	in.applyCursor()
+	in.route()
 	in.markDirty()
+}
+
+// route feeds the pointer's position to the router and the cursor
+// shape. The frame it changes is owed already: the motion marked it.
+func (in *popupInput) route() {
+	in.router.Move(widget.Point{X: int(in.pointer.x), Y: int(in.pointer.y)})
+	in.applyCursor()
 }
 
 // HandlePointerButton implements wlsession.SurfacePointerHandler.
 func (in *popupInput) HandlePointerButton(button, state, _ uint32) {
+	in.flushMotion()
 	if in.dismissed() {
 		return
 	}
@@ -750,6 +792,7 @@ func (in *popupInput) pressed() {
 
 // HandleTouchDown implements wlsession.SurfaceTouchHandler.
 func (in *popupInput) HandleTouchDown(id int32, x, y float64, serial uint32) {
+	in.flushMotion()
 	live := !in.dismissed()
 	in.Input.HandleTouchDown(id, x, y, serial)
 	if live {
@@ -760,6 +803,7 @@ func (in *popupInput) HandleTouchDown(id int32, x, y float64, serial uint32) {
 // HandlePointerAxis implements wlsession.SurfacePointerHandler: the
 // wheel scrolls whatever scrolls under the pointer, as in a window.
 func (in *popupInput) HandlePointerAxis(dx, dy float64) {
+	in.flushMotion()
 	if in.dismissed() {
 		return
 	}
@@ -772,12 +816,14 @@ func (in *popupInput) HandlePointerAxis(dx, dy float64) {
 // device went away, so the whole gesture ends: an in-flight press is
 // cancelled without a click, its release will never arrive.
 func (in *popupInput) HandlePointerLeave() {
+	in.flushMotion()
 	in.shape = ""
 	in.router.PointerLost()
 }
 
 // HandlePointerScrollPixels implements wlsession.SurfacePreciseScroller.
 func (in *popupInput) HandlePointerScrollPixels(dx, dy float64) {
+	in.flushMotion()
 	if in.dismissed() {
 		return
 	}
@@ -787,6 +833,7 @@ func (in *popupInput) HandlePointerScrollPixels(dx, dy float64) {
 
 // HandlePointerScrollEnd implements wlsession.SurfaceScrollEnder.
 func (in *popupInput) HandlePointerScrollEnd() {
+	in.flushMotion()
 	if in.dismissed() {
 		return
 	}

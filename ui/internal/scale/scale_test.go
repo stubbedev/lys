@@ -283,3 +283,41 @@ func TestCropShowsTheBuffersCornerOnlyWhenItChanges(t *testing.T) {
 		t.Error("a surface without a viewport cropped")
 	}
 }
+
+// An Applier without a viewport sends the integer buffer scale once per
+// scale, whatever the size; with one, the destination once per size.
+func TestAnApplierSendsOnlyChanges(t *testing.T) {
+	surf := &fakeSurface{}
+	a := &Applier{surf: surf}
+	for _, s := range []struct {
+		frac120 uint32
+		w, h    int
+	}{{120, 10, 10}, {120, 20, 20}, {110, 20, 20}, {240, 20, 20}, {240, 30, 20}} {
+		if err := a.Apply(s.frac120, s.w, s.h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if surf.scales != 2 || surf.scale != 2 {
+		t.Errorf("without a viewport: %d buffer scales sent, the last %d; want 2, the last 2", surf.scales, surf.scale)
+	}
+	vp := &fakeViewport{}
+	a = &Applier{surf: &fakeSurface{}, viewport: vp}
+	for _, s := range []struct {
+		frac120 uint32
+		w, h    int
+	}{{150, 10, 10}, {180, 10, 10}, {180, 20, 10}, {180, 20, 10}} {
+		if err := a.Apply(s.frac120, s.w, s.h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if vp.dests != 2 || vp.destW != 20 || vp.destH != 10 {
+		t.Errorf("with a viewport: %d destinations sent, the last %dx%d; want 2, the last 20x10", vp.dests, vp.destW, vp.destH)
+	}
+}
+
+// Over without a viewport scales by the integer buffer scale.
+func TestOverWithoutAViewportIsInteger(t *testing.T) {
+	if a := Over(nil, nil); a.viewport != nil {
+		t.Errorf("Over without a viewport holds %v", a.viewport)
+	}
+}

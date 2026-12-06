@@ -66,7 +66,7 @@ func (a *Application) gpuSurfaceFor(area *widget.GPUArea) (widget.GPUSurface, er
 	if err != nil {
 		return nil, fmt.Errorf("app: GPUArea: %w", err)
 	}
-	s := &gpuSurface{app: a, hw: hw, area: area, subsurface: ss}
+	s := &gpuSurface{app: a, hw: hw, area: area, subsurface: ss, scale: scale.Over(ss.surf, ss.vp)}
 	s.pacing.Follow(a.sess, ss.surf)
 	hw.gpu = append(hw.gpu, s)
 	debug.Log("frame", "GPUArea surface %d below %d", ss.surf.Id(), parent.Id())
@@ -78,6 +78,8 @@ type gpuSurface struct {
 	hw   *hostWindow
 	area *widget.GPUArea
 	subsurface
+	// scale publishes the window's device scale on the area's surface.
+	scale   scaleApplier
 	bounds  render.Rect
 	armed   bool
 	owed    bool
@@ -125,12 +127,13 @@ func (s *gpuSurface) Place(r render.Rect) {
 	}
 }
 
+// scaleApplier publishes a surface's device scale (scale.Applier).
+type scaleApplier interface {
+	Apply(frac120 uint32, w, h int) error
+}
+
 func (s *gpuSurface) applyScale() {
-	if s.vp != nil {
-		s.check(s.vp.SetDestination(intconv.Clamp[int32](s.bounds.W), intconv.Clamp[int32](s.bounds.H)))
-		return
-	}
-	s.check(s.surf.SetBufferScale(intconv.Clamp[int32](scale.IntegerScale(s.hw.frac120))))
+	s.check(s.scale.Apply(s.hw.frac120, s.bounds.W, s.bounds.H))
 }
 
 func (s *gpuSurface) rescaled() {

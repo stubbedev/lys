@@ -40,16 +40,34 @@ type viewportWire interface {
 	Destroy() error
 }
 
-// Controller is one surface's scale state. The zero value is unusable;
-// build with New.
-type Controller struct {
+// Applier publishes one surface's device scale, sending only what
+// changed. A Controller is one; Over makes one for a surface whose
+// preferred scale and viewport another owner keeps.
+type Applier struct {
 	surf     surfaceWire
 	viewport viewportWire
-	frac     *wlr.WpScaleV1
-	cropped  [2]int
 	// applied is the scale state Apply last sent: the viewport
 	// destination, or the integer buffer scale with no viewport.
 	applied applied
+}
+
+// Over is an Applier for surf, scaled through vp, the wp_viewport its
+// owner made for it and destroys, nil without wp_viewporter: a
+// subsurface that follows its window's preferred scale.
+func Over(surf *wl.Surface, vp *wlr.WpViewport) *Applier {
+	a := &Applier{surf: surf}
+	if vp != nil {
+		a.viewport = vp
+	}
+	return a
+}
+
+// Controller is one surface's scale state. The zero value is unusable;
+// build with New.
+type Controller struct {
+	Applier
+	frac    *wlr.WpScaleV1
+	cropped [2]int
 	// onPreferred receives every preferred_scale event, including the
 	// initial one the compositor sends right after get_fractional_scale.
 	onPreferred func(frac120 uint32)
@@ -142,27 +160,27 @@ func (c *Controller) SetTransform(transform int32) error {
 // destination must be positive - so callers re-apply once the first
 // configure arrived - and sends nothing when the surface already has
 // that state.
-func (c *Controller) Apply(frac120 uint32, w, h int) error {
-	if c.surf == nil || w <= 0 || h <= 0 {
+func (a *Applier) Apply(frac120 uint32, w, h int) error {
+	if a.surf == nil || w <= 0 || h <= 0 {
 		return nil
 	}
 	want := applied{scale: intconv.Clamp[int32](IntegerScale(frac120))}
-	if c.viewport != nil {
+	if a.viewport != nil {
 		want = applied{w: w, h: h}
 	}
-	if want == c.applied {
+	if want == a.applied {
 		return nil
 	}
 	var err error
-	if c.viewport != nil {
-		err = c.viewport.SetDestination(intconv.Clamp[int32](w), intconv.Clamp[int32](h))
+	if a.viewport != nil {
+		err = a.viewport.SetDestination(intconv.Clamp[int32](w), intconv.Clamp[int32](h))
 	} else {
-		err = c.surf.SetBufferScale(want.scale)
+		err = a.surf.SetBufferScale(want.scale)
 	}
 	if err != nil {
 		return err
 	}
-	c.applied = want
+	a.applied = want
 	return nil
 }
 

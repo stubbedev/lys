@@ -128,12 +128,21 @@ const (
 // axes: when the content's natural size or its paint gutter moved, the
 // surface asks for the new size and margins, which land with this
 // frame's commit; the compositor's configure then resizes the buffers.
-func (l *LayerWindow) refit(root widget.Widget, morph *widget.Morph) layerRefit {
+// While animating, the gutter only grows: a shrinking gutter would move
+// the content inside the surface and repaint it whole on every frame of
+// a collapse, so it waits for the first refit after the animations
+// settle.
+func (l *LayerWindow) refit(root widget.Widget, morph *widget.Morph, animating bool) layerRefit {
 	if !l.fit.any() || l.ls.Closed() {
 		return refitNone
 	}
 	sc := l.ls.Config()
 	nw, nh, gutter := l.contentFit(root, l.fit, sc.Width, sc.Height, measureOnly)
+	l.gutterHeld = animating && gutter < l.gutter
+	if l.gutterHeld {
+		grow := intconv.Clamp[uint32](2 * (l.gutter - gutter))
+		nw, nh, gutter = nw+grow, nh+grow, l.gutter
+	}
 	var moved layersurface.Sent
 	if gutter != l.gutter {
 		l.gutter = gutter

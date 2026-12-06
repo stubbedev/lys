@@ -6,11 +6,13 @@ import (
 	"net"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/layersurface"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
@@ -176,5 +178,48 @@ func TestALayerRefitOnTheFirstFramePaints(t *testing.T) {
 	h.body.SetContentSize(200, 30)
 	if painted, _ := h.frame(); painted == 0 || h.surf.attaches != 1 {
 		t.Errorf("the first frame painted %d px and attached %d buffers, want it painted and attached", painted, h.surf.attaches)
+	}
+}
+
+// A surface collapsing while an animation runs keeps the gutter it had:
+// its refit frames commit the size alone and paint nothing, where a
+// moved gutter repaints the surface whole, and the first frame once the
+// animations settle shrinks the gutter to what the content needs.
+func TestALayerHoldsItsGutterWhileAnimating(t *testing.T) {
+	h := newLayerRefitHarness(t, LayerConfig{}, 400)
+	h.warm(nil, 4)
+	h.configure()
+	h.warm(nil, 2)
+	held := h.wnd.layer.gutter
+	cancel := anim.Start(h.body, time.Minute, func(float64) {})
+	if !h.wnd.anim.Active() {
+		t.Fatal("the animation did not start")
+	}
+	for _, bodyH := range []int{300, 200, 100} {
+		h.body.SetContentSize(200, bodyH)
+		if painted, _ := h.frame(); painted != 0 || h.wnd.layer.gutter != held {
+			t.Errorf("body %d while animating: the refit frame painted %d px with the gutter %d, want 0 px and the gutter kept at %d", bodyH, painted, h.wnd.layer.gutter, held)
+		}
+		h.configure()
+		h.frame()
+	}
+	cancel()
+	h.frame()
+	if h.wnd.layer.gutter >= held {
+		t.Errorf("settled, the gutter stayed %d, want it shrunk below %d", h.wnd.layer.gutter, held)
+	}
+}
+
+// Without an animation a collapse shrinks the gutter on its refit.
+func TestALayerAtRestShrinksItsGutter(t *testing.T) {
+	h := newLayerRefitHarness(t, LayerConfig{}, 400)
+	h.warm(nil, 4)
+	h.configure()
+	h.warm(nil, 2)
+	was := h.wnd.layer.gutter
+	h.body.SetContentSize(200, 100)
+	h.frame()
+	if h.wnd.layer.gutter >= was {
+		t.Errorf("at rest the collapse kept the gutter %d, want it shrunk below %d", h.wnd.layer.gutter, was)
 	}
 }

@@ -111,9 +111,9 @@ type surfaceInput struct {
 	primary *primarySelection
 
 	x, y float64
-	// moveOwed is a motion to x, y the tree has not seen: motion routes
-	// once a frame, and before any other pointer, touch or key event.
-	moveOwed   bool
+	// motion is a motion to x, y the tree has not seen: it routes once
+	// a frame, and before any other pointer, touch or key event.
+	motion     touchinput.Motion
 	inside     bool
 	entered    func()
 	lastCursor string
@@ -162,7 +162,7 @@ func (in *surfaceInput) HandlePointerMotion(x, y float64) {
 	if in.dropInput() {
 		return
 	}
-	in.moveOwed = true
+	in.motion.Note()
 	in.request()
 }
 
@@ -170,11 +170,7 @@ func (in *surfaceInput) HandlePointerMotion(x, y float64) {
 // position the pointer reached. A modal dialog that opened since owns
 // the pointer, and the motion goes nowhere.
 func (in *surfaceInput) flushMotion() {
-	if !in.moveOwed {
-		return
-	}
-	in.moveOwed = false
-	if in.dropInput() {
+	if !in.motion.Take() || in.dropInput() {
 		return
 	}
 	in.move(in.x, in.y)

@@ -1101,7 +1101,7 @@ func (w *hostWindow) draw() bool {
 	w.paintedPixels, w.lastDamage = 0, w.lastDamage[:0]
 	refit := refitNone
 	if w.layer != nil && w.styleRoot != nil {
-		refit = w.layer.refit(w.styleRoot, w.morph)
+		refit = w.layer.refit(w.styleRoot, w.morph, w.anim.Active())
 	}
 	// Resize before acquiring: Resize retires the free buffers at the
 	// new size and keeps the ones the compositor still holds until
@@ -1304,6 +1304,8 @@ func (w *hostWindow) draw() bool {
 	}
 	if w.anim.Active() {
 		w.activeAt = animclock.Now()
+	} else if w.layer != nil && w.layer.gutterHeld {
+		w.dirty = true
 	}
 	if w.anim.Active() || w.cropping {
 		if err := w.pool.Prepare(); err != nil {

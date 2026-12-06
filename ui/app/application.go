@@ -1730,6 +1730,10 @@ type LayerWindow struct {
 	// itself (paintGutter): the surface is that much larger on every
 	// side and its margins that much smaller.
 	gutter int
+	// gutterHeld is a gutter larger than the content needs, kept while
+	// an animation ran so its refits do not move the content inside the
+	// surface; the first refit once the animations settle shrinks it.
+	gutterHeld bool
 }
 
 // Close closes the layer surface from the client side: the exit tween

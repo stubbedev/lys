@@ -2,8 +2,10 @@ package app
 
 import (
 	"image"
+	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
@@ -33,5 +35,26 @@ func TestARGBFromRGBA(t *testing.T) {
 	}
 	if allocs := testing.AllocsPerRun(10, func() { argbFromRGBA(dst, stride, img) }); testbuild.AllocBudgetsHold && allocs != 0 {
 		t.Errorf("converting allocates %v times, want none", allocs)
+	}
+}
+
+type recordedScale struct{ applied [][3]int }
+
+func (r *recordedScale) Apply(frac120 uint32, w, h int) error {
+	r.applied = append(r.applied, [3]int{int(frac120), w, h})
+	return nil
+}
+
+// A GPUArea's surface publishes its window's scale for its logical size
+// through its scale applier, which alone decides what goes on the wire.
+func TestAGPUAreaScalesThroughItsApplier(t *testing.T) {
+	rec := &recordedScale{}
+	hw := &hostWindow{frac120: 150}
+	s := &gpuSurface{hw: hw, scale: rec, bounds: render.Rect{W: 40, H: 30}}
+	s.applyScale()
+	hw.frac120 = 240
+	s.applyScale()
+	if want := [][3]int{{150, 40, 30}, {240, 40, 30}}; !slices.Equal(rec.applied, want) {
+		t.Errorf("the area applied %v, want %v", rec.applied, want)
 	}
 }

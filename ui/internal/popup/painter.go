@@ -223,6 +223,7 @@ func (pc *Painter) Pass(now time.Time) (bool, error) {
 		return true, nil
 	}
 	pc.dirty.Store(false)
+	pc.p.flushMotion()
 	if pc.gpu != nil && pc.gpu.Failed() {
 		pc.dropGPU()
 	}
