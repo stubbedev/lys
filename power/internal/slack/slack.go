@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/stubbedev/lys/power/internal/meter"
 	"github.com/stubbedev/lys/power/internal/sysfs"
@@ -25,7 +24,7 @@ type Tree struct {
 	Proc   string
 }
 
-func (t Tree) SetTimerSlack(uid uint32, unit nap.Unit, slack time.Duration) error {
+func (t Tree) SetTimerSlack(uid uint32, unit nap.Unit, slack nap.Slack) error {
 	dir, err := t.unitDir(uid, unit)
 	if err != nil {
 		return err
@@ -34,7 +33,7 @@ func (t Tree) SetTimerSlack(uid uint32, unit nap.Unit, slack time.Duration) erro
 	if err != nil {
 		return err
 	}
-	value := strconv.FormatInt(int64(slack), 10)
+	value := strconv.FormatInt(slack.Duration().Nanoseconds(), 10)
 	for _, tid := range tids {
 		if err := t.set(uid, tid, value); err != nil {
 			return err

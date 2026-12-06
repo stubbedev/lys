@@ -95,15 +95,33 @@ const (
 type Treatment struct {
 	CPUWeight  Weight
 	IOWeight   Weight
-	TimerSlack time.Duration
+	TimerSlack Slack
 	Cores      Cores
 	Frozen     bool
 }
 
-const NappingSlack = 50 * time.Millisecond
+type Slack struct{ d time.Duration }
+
+const MaxSlack = time.Second
 
 var (
-	Awake  = Treatment{CPUWeight: WeightUnset, IOWeight: WeightUnset, Cores: CoresAll}
+	DefaultSlack = Slack{50 * time.Microsecond}
+	NappingSlack = Slack{50 * time.Millisecond}
+)
+
+func ParseSlack(ns uint64) (Slack, error) {
+	if ns == 0 || ns > uint64(MaxSlack) {
+		return Slack{}, fmt.Errorf("timer slack %d ns: want more than 0 and at most %v", ns, MaxSlack)
+	}
+	return Slack{time.Duration(ns)}, nil
+}
+
+func (s Slack) Duration() time.Duration { return s.d }
+
+func (s Slack) String() string { return s.d.String() }
+
+var (
+	Awake  = Treatment{CPUWeight: WeightUnset, IOWeight: WeightUnset, TimerSlack: DefaultSlack, Cores: CoresAll}
 	Napped = Treatment{CPUWeight: NappingWeight, IOWeight: NappingWeight, TimerSlack: NappingSlack, Cores: CoresAll}
 )
 

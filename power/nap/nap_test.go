@@ -2,6 +2,7 @@ package nap
 
 import (
 	"testing"
+	"time"
 )
 
 var hidden = Activity{Windows: 2}
@@ -11,7 +12,7 @@ func TestAnAppWhoseWindowsAreAllHiddenNaps(t *testing.T) {
 	if got != Napped {
 		t.Fatalf("a hidden, silent app: %+v, want %+v", got, Napped)
 	}
-	if got.CPUWeight >= WeightUnset || got.IOWeight >= WeightUnset || got.TimerSlack <= 0 {
+	if got.CPUWeight >= WeightUnset || got.IOWeight >= WeightUnset || got.TimerSlack.Duration() <= Awake.TimerSlack.Duration() {
 		t.Fatalf("a napping app keeps its weights or slack: %+v", got)
 	}
 }
@@ -91,5 +92,29 @@ func TestLevelsRoundTripTheirNames(t *testing.T) {
 	}
 	if _, err := Level(0).MarshalText(); err == nil {
 		t.Error("the zero level marshalled")
+	}
+}
+
+func TestAnAwakeAppGetsTheKernelsDefaultSlackWrittenOutNeverZero(t *testing.T) {
+	if got := Awake.TimerSlack.Duration(); got != 50*time.Microsecond {
+		t.Fatalf("awake slack %v, want the kernel's default 50µs: 0 resets a thread born napped to 50 ms", got)
+	}
+}
+
+func TestSlackIsMoreThanZeroAndAtMostTheMaximum(t *testing.T) {
+	for _, ns := range []uint64{1, 50_000, uint64(MaxSlack)} {
+		got, err := ParseSlack(ns)
+		if err != nil {
+			t.Errorf("%d ns: %v", ns, err)
+			continue
+		}
+		if got.Duration() != time.Duration(ns) {
+			t.Errorf("%d ns parsed to %v", ns, got)
+		}
+	}
+	for _, ns := range []uint64{0, uint64(MaxSlack) + 1, 1 << 63} {
+		if got, err := ParseSlack(ns); err == nil {
+			t.Errorf("%d ns was accepted as %v", ns, got)
+		}
 	}
 }

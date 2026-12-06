@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
 
@@ -17,7 +16,7 @@ import (
 type call struct {
 	uid   uint32
 	unit  nap.Unit
-	slack time.Duration
+	slack nap.Slack
 }
 
 type recorder struct {
@@ -26,7 +25,7 @@ type recorder struct {
 	fail  error
 }
 
-func (r *recorder) SetTimerSlack(uid uint32, unit nap.Unit, slack time.Duration) error {
+func (r *recorder) SetTimerSlack(uid uint32, unit nap.Unit, slack nap.Slack) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls = append(r.calls, call{uid, unit, slack})
@@ -56,17 +55,19 @@ func TestTheCallersUserAsksForItsUnitsSlack(t *testing.T) {
 	if got := r.taken(); len(got) != 1 || got[0] != want {
 		t.Fatalf("calls %+v, want %+v", got, want)
 	}
+	obj := bus.Conn(t).Object(nap.ServiceName, nap.ServicePath)
 	for _, bad := range []struct {
-		unit  nap.Unit
-		slack time.Duration
+		unit string
+		ns   uint64
 	}{
-		{"../user-0.slice", 0},
-		{"app.slice/app-x.scope", 0},
-		{"app-x", 0},
-		{"app-x.scope", 2 * nap.MaxSlack},
+		{"../user-0.slice", 1},
+		{"app.slice/app-x.scope", 1},
+		{"app-x", 1},
+		{"app-x.scope", 0},
+		{"app-x.scope", 2 * uint64(nap.MaxSlack)},
 	} {
-		if err := client.SetTimerSlack(ctx, bad.unit, bad.slack); err == nil {
-			t.Errorf("unit %q with slack %v was accepted", bad.unit, bad.slack)
+		if err := obj.CallWithContext(ctx, nap.Interface+"."+nap.SetTimerSlackName, 0, bad.unit, bad.ns).Err; err == nil {
+			t.Errorf("unit %q with slack %d ns was accepted", bad.unit, bad.ns)
 		}
 	}
 	if got := len(r.taken()); got != 1 {
@@ -75,7 +76,7 @@ func TestTheCallersUserAsksForItsUnitsSlack(t *testing.T) {
 	r.mu.Lock()
 	r.fail = errors.New("no such unit")
 	r.mu.Unlock()
-	if err := client.SetTimerSlack(ctx, "app-gone-1.scope", 0); err == nil || !strings.Contains(err.Error(), "no such unit") {
+	if err := client.SetTimerSlack(ctx, "app-gone-1.scope", nap.DefaultSlack); err == nil || !strings.Contains(err.Error(), "no such unit") {
 		t.Fatalf("a failing write answered %v, want its error", err)
 	}
 }

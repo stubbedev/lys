@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -16,7 +15,6 @@ const (
 	ServicePath       = dbus.ObjectPath("/dev/stubbe/lys/Nap")
 	Interface         = "dev.stubbe.lys.Nap1"
 	SetTimerSlackName = "SetTimerSlack"
-	MaxSlack          = time.Second
 )
 
 type Unit string
@@ -28,15 +26,8 @@ func ParseUnit(name string) (Unit, error) {
 	return Unit(name), nil
 }
 
-func ParseSlack(ns uint64) (time.Duration, error) {
-	if ns > uint64(MaxSlack) {
-		return 0, fmt.Errorf("timer slack %d ns: at most %v", ns, MaxSlack)
-	}
-	return time.Duration(ns), nil
-}
-
 type Slacker interface {
-	SetTimerSlack(uid uint32, unit Unit, slack time.Duration) error
+	SetTimerSlack(uid uint32, unit Unit, slack Slack) error
 }
 
 func Serve(conn *dbus.Conn, s Slacker) (func(), error) {
@@ -82,8 +73,8 @@ func NewClient(conn *dbus.Conn) *Client {
 	return &Client{obj: conn.Object(ServiceName, ServicePath)}
 }
 
-func (c *Client) SetTimerSlack(ctx context.Context, unit Unit, slack time.Duration) error {
-	ns, err := intconv.Exact[uint64](slack.Nanoseconds())
+func (c *Client) SetTimerSlack(ctx context.Context, unit Unit, slack Slack) error {
+	ns, err := intconv.Exact[uint64](slack.Duration().Nanoseconds())
 	if err != nil {
 		return fmt.Errorf("timer slack %v on %s: %w", slack, unit, err)
 	}

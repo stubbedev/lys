@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -22,7 +21,7 @@ var ErrNoEfficiencyCores = errors.New("this machine has no efficiency cores the 
 
 // Slacker sets the timer slack of a unit's threads, as lys-power does.
 type Slacker interface {
-	SetTimerSlack(ctx context.Context, unit nap.Unit, slack time.Duration) error
+	SetTimerSlack(ctx context.Context, unit nap.Unit, slack nap.Slack) error
 }
 
 // Systemd applies changes through the user's systemd manager and a Slacker.

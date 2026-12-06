@@ -10,7 +10,6 @@ import (
 	"slices"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -83,7 +82,7 @@ func (m manager) ThawUnit(name string) *dbus.Error {
 
 type slacker struct{ j *journal }
 
-func (s slacker) SetTimerSlack(_ context.Context, unit nap.Unit, slack time.Duration) error {
+func (s slacker) SetTimerSlack(_ context.Context, unit nap.Unit, slack nap.Slack) error {
 	s.j.note("slack %s %v", unit, slack)
 	return nil
 }
@@ -139,7 +138,7 @@ func TestNappingLowersWeightsAndSlackAndFocusRestoresThemAtOnce(t *testing.T) {
 	want = []string{
 		fmt.Sprintf("set %s CPUWeight=%d runtime=true", chrome, unset),
 		fmt.Sprintf("set %s IOWeight=%d runtime=true", chrome, unset),
-		fmt.Sprintf("slack %s 0s", chrome),
+		fmt.Sprintf("slack %s 50µs", chrome),
 	}
 	if got := j.take(); !slices.Equal(got, want) {
 		t.Fatalf("focus:\n got %q\nwant %q", got, want)
@@ -221,7 +220,7 @@ func TestTheSessionEndingWakesEveryNappingApp(t *testing.T) {
 	close(ticks)
 	waittest.For(t, done, "the napper to stop")
 	got := j.take()
-	if !slices.Contains(got, fmt.Sprintf("set %s CPUWeight=20 runtime=true", chrome)) || got[len(got)-1] != fmt.Sprintf("slack %s 0s", chrome) {
+	if !slices.Contains(got, fmt.Sprintf("set %s CPUWeight=20 runtime=true", chrome)) || got[len(got)-1] != fmt.Sprintf("slack %s 50µs", chrome) {
 		t.Fatalf("a session that napped Chrome and ended: %q, want the nap and then its waking", got)
 	}
 }
