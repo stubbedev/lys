@@ -168,7 +168,7 @@ func newPaintHarness(root widget.Widget, w, hgt int) *paintHarness {
 	}
 	ph.wnd.surf = ph.surf
 	ph.wnd.pacing.OnShown(ph.wnd.notePresented)
-	ph.wnd.input = &surfaceInput{router: ph.wnd.router}
+	ph.wnd.input = &surfaceInput{router: ph.wnd.router, entered: ph.wnd.oweSpare}
 	// The fake allocator hangs off newBuffer, not the pool, so a live
 	// rescale's pool rebuild keeps allocating fakes at the new size -
 	// and a configure-driven resize too: the size is read at
@@ -1237,6 +1237,84 @@ func TestAScrollInARoundedBoxCopiesClearOfItsCorners(t *testing.T) {
 				t.Errorf("%s: step %d painted %d px, want at most %d", tc.name, step, painted, tc.most)
 			}
 			assertShowsWholePaint(t, h, step)
+		}
+	}
+}
+
+func TestAGPUWindowHoldingInputKeepsASpareThroughIdle(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		holds   func(h *paintHarness)
+		reserve int
+	}{
+		{"under the pointer", func(h *paintHarness) { h.wnd.input.HandlePointerEnter(1, 1) }, 2},
+		{"without input", func(*paintHarness) {}, 1},
+		{"after the pointer left", func(h *paintHarness) {
+			h.wnd.input.HandlePointerEnter(1, 1)
+			h.wnd.input.HandlePointerLeave()
+		}, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h, sp, made, advance := spinnerHarness(t)
+			h.wnd.renderer = &gpuRenderer{name: "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {}}
+			h.wnd.input.request = func() {}
+			c.holds(h)
+			h.frame()
+			sp.SetSpinning(true)
+			spin(h, advance, 8)
+			sp.SetSpinning(false)
+			h.frame()
+			for _, b := range h.bufs {
+				if b.Busy() && b != h.wnd.pool.Front() {
+					b.Release()
+				}
+			}
+			advance(spareKeep)
+			for range 2 {
+				h.wnd.trimPool()
+			}
+			if n, _ := h.wnd.pool.Footprint(); n != c.reserve {
+				t.Fatalf("the idle window holds %d buffers, want %d", n, c.reserve)
+			}
+			if c.reserve == 1 {
+				return
+			}
+			h.wnd.newBuffer = func() (*buffer.Buffer, error) {
+				*made++
+				return buffer.NewDmabuf(func(int, int, func(*gpu.Target, error)) {}, nil, 200, 100, 1, func(error) {})
+			}
+			before, deferred, commits := *made, h.wnd.pool.Deferrals(), h.surf.commits
+			sp.SetSpinning(true)
+			advance(16 * time.Millisecond)
+			h.frame()
+			if h.surf.commits != commits+1 || *made != before || h.wnd.pool.Deferrals() != deferred {
+				t.Errorf("the first frame after idle committed %d, allocated %d and deferred %d times, want one commit and neither",
+					h.surf.commits-commits, *made-before, h.wnd.pool.Deferrals()-deferred)
+			}
+		})
+	}
+}
+
+func TestAGPUWindowPreparesASpareWhenThePointerEnters(t *testing.T) {
+	for _, gpuDrawn := range []bool{true, false} {
+		h, _, _, advance := spinnerHarness(t)
+		if gpuDrawn {
+			h.wnd.renderer = &gpuRenderer{name: "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {}}
+		}
+		h.wnd.input.request = func() {}
+		h.frame()
+		advance(spareKeep)
+		h.wnd.trimPool()
+		h.wnd.input.HandlePointerEnter(1, 1)
+		if err := h.wnd.readySpare(); err != nil {
+			t.Fatal(err)
+		}
+		want := 1
+		if gpuDrawn {
+			want = 2
+		}
+		if n, _ := h.wnd.pool.Footprint(); n != want {
+			t.Errorf("GPU %v: after the pointer entered the window holds %d buffers, want %d", gpuDrawn, n, want)
 		}
 	}
 }

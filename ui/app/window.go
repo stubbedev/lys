@@ -99,6 +99,7 @@ type hostWindow struct {
 	kick atomic.Bool
 
 	pool       *buffer.Pool
+	spareOwed  bool
 	surfSync   buffer.SurfaceSync
 	anim       *anim.Clock
 	animatedAt time.Time
@@ -343,6 +344,7 @@ func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int,
 		frac:        func() uint32 { return w.frac120 },
 		startResize: w.startResize,
 		startMove:   w.startMove,
+		entered:     w.oweSpare,
 		primary:     primary,
 	}
 	// The edge probe exists only where the resize grab does (toplevels);
@@ -370,7 +372,34 @@ func (w *hostWindow) trimPool() {
 	if animclock.Now().Sub(w.animatedAt) < spareKeep {
 		return
 	}
-	w.pool.Trim()
+	w.pool.Trim(w.reserve())
+}
+
+func (w *hostWindow) reserve() buffer.Reserve {
+	if w.renderer == nil || !w.holdsInput() {
+		return buffer.NoReserve
+	}
+	return buffer.OneSpare
+}
+
+func (w *hostWindow) holdsInput() bool {
+	return w.input.inside || w.sess != nil && w.sess.KeyboardFocus() == w.host.HostSurface()
+}
+
+func (w *hostWindow) oweSpare() { w.spareOwed = true }
+
+func (w *hostWindow) readySpare() error {
+	if !w.spareOwed {
+		return nil
+	}
+	w.spareOwed = false
+	if w.reserve() == buffer.NoReserve {
+		return nil
+	}
+	if err := w.pool.Prepare(); err != nil {
+		return fmt.Errorf("app: prepare a spare buffer: %w", err)
+	}
+	return nil
 }
 
 // noteFootprint logs, in lysdebug builds, what the window's buffers

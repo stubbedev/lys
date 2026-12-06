@@ -543,17 +543,39 @@ func (p *Pool) Reclaim() {
 	}
 }
 
+// Reserve is how many buffers a Trim keeps beyond the one a frame
+// needs, used or not.
+type Reserve uint8
+
+const (
+	// NoReserve keeps none: the surface draws rarely, and its next frame
+	// may allocate.
+	NoReserve Reserve = iota
+	// OneSpare keeps one: the surface is about to draw, and its next
+	// frame finds a free buffer while the compositor holds the front.
+	OneSpare
+)
+
 // Trim disposes of the free buffers no Acquire handed out since the
-// previous Trim, the front aside: a surface that stopped drawing, or
-// draws slower than the compositor releases, keeps only what its
-// frames use. Acquire allocates again on demand, and a new buffer
-// repaints or copies forward what it lacks.
-func (p *Pool) Trim() {
+// previous Trim, the front aside and up to reserve kept: a surface that
+// stopped drawing, or draws slower than the compositor releases, keeps
+// only what its frames use. Acquire allocates again on demand, and a new
+// buffer repaints or copies forward what it lacks.
+func (p *Pool) Trim(reserve Reserve) {
 	kept := p.buffers[:0]
+	var scratch [SurfaceBuffers]*Buffer
+	idle := scratch[:0]
 	for _, b := range p.buffers {
 		used := b.used
 		b.used = false
 		if used || b.busy || b == p.front {
+			kept = append(kept, b)
+			continue
+		}
+		idle = append(idle, b)
+	}
+	for _, b := range idle {
+		if len(kept) < 1+int(reserve) {
 			kept = append(kept, b)
 			continue
 		}
@@ -564,8 +586,8 @@ func (p *Pool) Trim() {
 }
 
 // Spares reports whether the rotation holds a buffer beyond the one a
-// frame needs: what Trim may free.
-func (p *Pool) Spares() bool { return len(p.buffers) > 1 }
+// frame needs and reserve: what Trim may free.
+func (p *Pool) Spares(reserve Reserve) bool { return len(p.buffers) > 1+int(reserve) }
 
 // Footprint is how many buffers the pool holds, rotation and retired,
 // and their pixel bytes.

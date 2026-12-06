@@ -632,11 +632,11 @@ func TestTrimFreesSparesNoFrameUsed(t *testing.T) {
 	front.Release()
 	spare.Release()
 
-	p.Trim()
+	p.Trim(NoReserve)
 	if n, _ := p.Footprint(); n != 3 {
 		t.Fatalf("the first Trim freed buffers frames had just used: %d left, want 3", n)
 	}
-	p.Trim()
+	p.Trim(NoReserve)
 	if n, bytes := p.Footprint(); n != 2 || bytes != 2*100*20*4 {
 		t.Errorf("Trim kept %d buffers of %d bytes, want the front and the held one", n, bytes)
 	}
@@ -645,8 +645,8 @@ func TestTrimFreesSparesNoFrameUsed(t *testing.T) {
 	}
 	front.Release()
 	held.Release()
-	p.Trim()
-	if n, _ := p.Footprint(); n != 1 || p.Spares() {
+	p.Trim(NoReserve)
+	if n, _ := p.Footprint(); n != 1 || p.Spares(NoReserve) {
 		t.Errorf("an idle pool kept %d buffers, want only the front, which a frame just used", n)
 	}
 	if _, err := p.Acquire(); err != nil {
@@ -654,6 +654,28 @@ func TestTrimFreesSparesNoFrameUsed(t *testing.T) {
 	}
 	if _, err := p.Acquire(); err != nil || created != 4 {
 		t.Errorf("a trimmed pool allocated %d buffers in all (%v), want a fresh spare on demand", created, err)
+	}
+}
+
+func TestTrimKeepsTheSpareItReserves(t *testing.T) {
+	p := New(countingCreate(new(int), 100, 20), 3)
+	var bufs []*Buffer
+	for range 3 {
+		b, _ := p.Acquire()
+		bufs = append(bufs, b)
+	}
+	p.Presented(bufs[2], &Region{})
+	bufs[0].Release()
+	bufs[1].Release()
+	for range 2 {
+		p.Trim(OneSpare)
+	}
+	if n, _ := p.Footprint(); n != 2 || p.Spares(OneSpare) || !p.Spares(NoReserve) {
+		t.Errorf("a reserving Trim kept %d buffers, want the front and one spare", n)
+	}
+	p.Trim(NoReserve)
+	if n, _ := p.Footprint(); n != 1 || p.Spares(NoReserve) {
+		t.Errorf("Trim kept %d buffers, want the front alone", n)
 	}
 }
 

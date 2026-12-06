@@ -1001,7 +1001,7 @@ func (a *Application) settleWire() {
 func (a *Application) wireSession() {
 	a.sess.OnKey = a.routeKey
 	a.sess.OnKeyUp = func(keycode uint32) { a.keyUp(a.sess, keycode) }
-	a.sess.OnKeyboardFocus = a.rep.stop
+	a.sess.OnKeyboardFocus = a.keyboardFocusMoved
 	a.sess.OnIME = a.imeEvent
 	a.sess.OnIMEFocus = a.ime.reset
 	a.sess.OnLocks = a.locksChanged
@@ -1134,6 +1134,9 @@ func (a *Application) tick(step func() error, now time.Time) error {
 			}
 			w.shown = true
 		}
+		if err := w.readySpare(); err != nil {
+			return a.loopError(err)
+		}
 	}
 	a.armTrim()
 	if err := a.drivePopovers(now); err != nil {
@@ -1264,7 +1267,7 @@ func (a *Application) armTrim() {
 	if a.stopTrim != nil {
 		return
 	}
-	if !slices.ContainsFunc(a.windows, func(w *hostWindow) bool { return w.pool.Spares() }) && (a.gpu == nil || !a.gpu.drawn) && !buffer.Reclaimable() {
+	if !slices.ContainsFunc(a.windows, func(w *hostWindow) bool { return w.pool.Spares(w.reserve()) }) && (a.gpu == nil || !a.gpu.drawn) && !buffer.Reclaimable() {
 		return
 	}
 	a.stopTrim = a.Every(bufferTrimInterval, a.trimBuffers)
@@ -1282,7 +1285,7 @@ func (a *Application) trimBuffers() {
 	for _, w := range a.windows {
 		w.trimPool()
 		w.noteFootprint()
-		spares = spares || w.pool.Spares()
+		spares = spares || w.pool.Spares(w.reserve())
 	}
 	buffer.TrimArenas()
 	if a.gpu != nil && a.gpu.trimIdle() {
@@ -1497,6 +1500,19 @@ func (a *Application) focused() *hostWindow {
 		return a.windows[0]
 	}
 	return nil
+}
+
+func (a *Application) keyboardFocusMoved() {
+	a.rep.stop()
+	focus := a.sess.KeyboardFocus()
+	if focus == nil {
+		return
+	}
+	for _, w := range a.windows {
+		if w.host.HostSurface() == focus {
+			w.oweSpare()
+		}
+	}
 }
 
 // windowOf returns the window whose tree holds w, nil when none does

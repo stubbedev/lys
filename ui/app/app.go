@@ -111,6 +111,8 @@ type surfaceInput struct {
 	primary *primarySelection
 
 	x, y       float64
+	inside     bool
+	entered    func()
 	lastCursor string
 	// cursorPin, when set, overrides the hover-derived shape for the
 	// life of a gesture: edge resize and chrome drags pin a shape by
@@ -133,6 +135,10 @@ func (in *surfaceInput) dropInput() bool { return in.blocked != nil && in.blocke
 
 // HandlePointerEnter implements wlsession.SurfacePointerHandler.
 func (in *surfaceInput) HandlePointerEnter(x, y float64) {
+	in.inside = true
+	if in.entered != nil {
+		in.entered()
+	}
 	if in.dropInput() {
 		// The position still tracks while blocked: the block owns
 		// routing, not bookkeeping, so a press that arrives after the
@@ -335,6 +341,7 @@ func (in *surfaceInput) HandlePointerLeave() {
 	// session restores the default arrow on leave, and a stale cache
 	// would skip the next re-apply on re-entry.
 	in.lastCursor = ""
+	in.inside = false
 	if in.dropInput() {
 		return
 	}
