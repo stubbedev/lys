@@ -182,6 +182,7 @@ func TestAFeedbackAnotherOutputShowedWaitsForTheMainOutputOrItsLeaving(t *testin
 			c.DispatchUntil("the window to map", w.Mapped)
 			quiesce(t, h, c, w)
 			h.Hold()
+			h.pastVblank(0, 1)
 			h.dispatch("movetooutput HEADLESS-2")
 			fb := commitTimed(t, c, p, w, 1)
 			c.Sync()

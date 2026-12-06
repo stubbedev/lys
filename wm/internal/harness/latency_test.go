@@ -26,26 +26,21 @@ func newLatencyProbe(h *Harness) latencyProbe {
 	return latencyProbe{h: h, refresh: small.Interval()}
 }
 
-func (p latencyProbe) vblankGrid() time.Duration {
-	var last time.Duration
-	p.h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		last = b.Outputs()[0].LastVblank()
+func (h *Harness) pastVblank(i, eighths int) (at, vblank time.Duration) {
+	h.t.Helper()
+	h.stepHeldTo(quiet)
+	var refresh time.Duration
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		o := b.Outputs()[i]
+		vblank, refresh = o.LastVblank(), o.State().Mode.Interval()
 		return nil
 	})
-	return last
-}
-
-// to settles every frame owed and moves the clock to eighths/8 of a
-// refresh past a vblank, returning that instant and the vblank before it.
-func (p latencyProbe) to(eighths int) (at, vblank time.Duration) {
-	p.h.stepHeldTo(quiet)
-	last, now := p.vblankGrid(), p.h.Now()
-	vblank = last
-	for vblank+p.refresh*time.Duration(eighths)/8 <= now {
-		vblank += p.refresh
+	phase := refresh * time.Duration(eighths) / 8
+	for now := h.Now(); vblank+phase <= now; {
+		vblank += refresh
 	}
-	at = vblank + p.refresh*time.Duration(eighths)/8
-	p.h.AdvanceTo(at)
+	at = vblank + phase
+	h.AdvanceTo(at)
 	return at, vblank
 }
 
@@ -82,7 +77,7 @@ func TestPointerMotionOverAStillSceneShowsOnTheFirstVblankAFrameCanMake(t *testi
 	settle(t, h)
 	p := newLatencyProbe(h)
 	for i, eighths := range latencyPhases {
-		_, vblank := p.to(eighths)
+		_, vblank := h.pastVblank(0, eighths)
 		before := p.presents()
 		h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 			return errors.Join(b.Pointer().MoveTo(b.Outputs()[0], 0.2+0.1*float64(i), 0.5), b.Pointer().Frame())
@@ -100,9 +95,9 @@ func TestPointerMotionOverACursorPlaneMovesItForTheNextVblank(t *testing.T) {
 		return b.Outputs()[0].Cursor().Visible()
 	})
 	settle(t, h)
-	p := newLatencyProbe(h)
+	h.Hold()
 	for i, eighths := range latencyPhases {
-		p.to(eighths)
+		h.pastVblank(0, eighths)
 		before := planeOf(h)
 		h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 			return errors.Join(b.Pointer().MoveTo(b.Outputs()[0], 0.2+0.1*float64(i), 0.5), b.Pointer().Frame())
@@ -124,7 +119,7 @@ func TestAClientCommitShowsOnTheFirstVblankAFrameCanMake(t *testing.T) {
 	settle(t, h)
 	p := newLatencyProbe(h)
 	for i, eighths := range latencyPhases {
-		_, vblank := p.to(eighths)
+		_, vblank := h.pastVblank(0, eighths)
 		before := p.presents()
 		replace(t, c, w.Surface, w.Size, testclient.Fill(byte(40*i), 0x80, 0x20))
 		c.Sync()
@@ -138,9 +133,9 @@ func TestAnInputBatchWakesTheLoopOnceWhateverItsLength(t *testing.T) {
 	t.Parallel()
 	h := Start(t, small)
 	settle(t, h)
-	p := newLatencyProbe(h)
+	h.Hold()
 	wakes := func(events int) int {
-		p.to(1)
+		h.pastVblank(0, 1)
 		before := h.Wakeups()
 		h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 			var err error
