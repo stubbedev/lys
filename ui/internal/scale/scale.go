@@ -14,6 +14,7 @@ package scale
 
 import (
 	"errors"
+	"image"
 
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
@@ -49,6 +50,7 @@ type Applier struct {
 	// applied is the scale state Apply last sent: the viewport
 	// destination, or the integer buffer scale with no viewport.
 	applied applied
+	source  image.Rectangle
 }
 
 // Over is an Applier for surf, scaled through vp, the wp_viewport its
@@ -66,8 +68,7 @@ func Over(surf *wl.Surface, vp *wlr.WpViewport) *Applier {
 // build with New.
 type Controller struct {
 	Applier
-	frac    *wlr.WpScaleV1
-	cropped [2]int
+	frac *wlr.WpScaleV1
 	// onPreferred receives every preferred_scale event, including the
 	// initial one the compositor sends right after get_fractional_scale.
 	onPreferred func(frac120 uint32)
@@ -192,21 +193,29 @@ func (c *Controller) Crops() bool { return c.viewport != nil }
 // the next commit, scaled to the destination Apply set, or, with w and h
 // zero, the whole buffer again. It sends nothing when that is what the
 // surface shows already, and needs Crops.
-func (c *Controller) Crop(w, h int) error {
-	if c.cropped == [2]int{w, h} {
+func (c *Controller) Crop(w, h int) error { return c.Show(image.Rect(0, 0, w, h)) }
+
+// Show has the viewport show src of the buffers from the next commit,
+// scaled to the destination Apply set, or, src empty, the whole buffer
+// again, sending nothing when that is what the surface shows already.
+func (a *Applier) Show(src image.Rectangle) error {
+	if src.Empty() {
+		src = image.Rectangle{}
+	}
+	if src == a.source {
 		return nil
 	}
-	if c.viewport == nil {
-		return errors.New("scale: cropping a surface without a wp_viewport")
+	if a.viewport == nil {
+		return errors.New("scale: showing part of the buffers of a surface without a wp_viewport")
 	}
-	x, y, sw, sh := float32(0), float32(0), float32(w), float32(h)
-	if w == 0 && h == 0 {
-		x, y, sw, sh = -1, -1, -1, -1
+	x, y, w, h := float32(-1), float32(-1), float32(-1), float32(-1)
+	if !src.Empty() {
+		x, y, w, h = float32(src.Min.X), float32(src.Min.Y), float32(src.Dx()), float32(src.Dy())
 	}
-	if err := c.viewport.SetSource(x, y, sw, sh); err != nil {
+	if err := a.viewport.SetSource(x, y, w, h); err != nil {
 		return err
 	}
-	c.cropped = [2]int{w, h}
+	a.source = src
 	return nil
 }
 

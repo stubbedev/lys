@@ -2,6 +2,7 @@ package scale
 
 import (
 	"errors"
+	"image"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/wlr"
@@ -319,5 +320,35 @@ func TestAnApplierSendsOnlyChanges(t *testing.T) {
 func TestOverWithoutAViewportIsInteger(t *testing.T) {
 	if a := Over(nil, nil); a.viewport != nil {
 		t.Errorf("Over without a viewport holds %v", a.viewport)
+	}
+}
+
+// Show sends the part of the buffers the viewport shows once per
+// change, an empty part as the whole buffer, and refuses a surface
+// without a viewport.
+func TestShowSendsTheSourceOnlyWhenItChanges(t *testing.T) {
+	vp := &fakeViewport{}
+	a := &Applier{surf: &fakeSurface{}, viewport: vp}
+	for _, src := range []image.Rectangle{
+		image.Rect(4, 2, 36, 18), image.Rect(4, 2, 36, 18), image.Rect(0, 0, 32, 16),
+		image.Rect(5, 5, 5, 9),
+		{},
+		image.Rect(0, 0, 32, 16),
+	} {
+		if err := a.Show(src); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := [][4]float32{{4, 2, 32, 16}, {0, 0, 32, 16}, {-1, -1, -1, -1}, {0, 0, 32, 16}}
+	if len(vp.sources) != len(want) {
+		t.Fatalf("set_source %v, want %v", vp.sources, want)
+	}
+	for i := range want {
+		if vp.sources[i] != want[i] {
+			t.Errorf("set_source %d = %v, want %v", i, vp.sources[i], want[i])
+		}
+	}
+	if err := (&Applier{surf: &fakeSurface{}}).Show(image.Rect(0, 0, 8, 8)); err == nil {
+		t.Error("a surface without a viewport showed part of its buffers")
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/udmabuf"
 	"github.com/stubbedev/lys/lib/wlr"
 
+	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/media"
 	"github.com/stubbedev/lys/ui/widget"
@@ -221,6 +222,7 @@ type videoOutput struct {
 	hw  *hostWindow
 	subsurface
 	ring   [videoRing]videoBuffer
+	scale  *scale.Applier
 	wake   func()
 	bounds render.Rect
 	src    image.Rectangle
@@ -237,7 +239,7 @@ func (o *videoOutput) open(a *Application, hw *hostWindow, subc *wl.Subcomposito
 	if err != nil {
 		return fmt.Errorf("app: video: %w", err)
 	}
-	o.app, o.hw, o.subsurface, o.wake = a, hw, ss, wake
+	o.app, o.hw, o.subsurface, o.scale, o.wake = a, hw, ss, scale.Over(ss.surf, ss.vp), wake
 	for i := range o.ring {
 		o.ring[i].out = o
 	}
@@ -255,21 +257,25 @@ func (o *videoOutput) Place(dst render.Rect, src image.Rectangle) {
 	if o.closed || dst == o.bounds && src == o.src {
 		return
 	}
-	hide := dst.Empty() && !o.bounds.Empty()
+	was := o.bounds
 	o.bounds, o.src = dst, src
 	o.hw.dirty = true
-	if hide {
+	switch {
+	case dst.Empty() && !was.Empty():
 		o.check(o.surf.Attach(nil, 0, 0))
 		o.check(o.surf.Commit())
 		return
-	}
-	if dst.Empty() {
+	case dst.Empty():
 		return
 	}
-	o.check(o.sub.SetPosition(intconv.Clamp[int32](dst.X), intconv.Clamp[int32](dst.Y)))
-	o.check(o.vp.SetSource(float32(src.Min.X), float32(src.Min.Y), float32(src.Dx()), float32(src.Dy())))
-	o.check(o.vp.SetDestination(intconv.Clamp[int32](dst.W), intconv.Clamp[int32](dst.H)))
-	o.check(o.setOpaque(dst.W, dst.H))
+	if was.Empty() || dst.X != was.X || dst.Y != was.Y {
+		o.check(o.sub.SetPosition(intconv.Clamp[int32](dst.X), intconv.Clamp[int32](dst.Y)))
+	}
+	o.check(o.scale.Show(src))
+	o.check(o.scale.Apply(o.hw.frac120, dst.W, dst.H))
+	if dst.W != was.W || dst.H != was.H {
+		o.check(o.setOpaque(dst.W, dst.H))
+	}
 	o.check(o.surf.Commit())
 }
 

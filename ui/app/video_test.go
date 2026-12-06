@@ -29,7 +29,9 @@ const (
 	surfaceDamageBuffer             = 9
 	subcompositorGetSubsurface      = 1
 	viewporterGetViewport           = 1
+	viewportSetSource               = 1
 	viewportSetDestination          = 2
+	subsurfaceSetPosition           = 1
 	dmabufCreateParams              = 1
 	dmabufEventModifier             = 1
 	paramsCreate                    = 2
@@ -70,7 +72,11 @@ type videoCompositor struct {
 	contentType   map[uint32]uint32
 	destination   map[uint32][2]uint32
 	opaque        map[uint32]int
+	placed        videoPlacement
+	committed     videoPlacement
 }
+
+type videoPlacement struct{ positions, sources, destinations, opaque int }
 
 var videoGlobals = slices.Concat(kioskGlobals, []fakeGlobal{
 	{"wl_subcompositor", 1},
@@ -117,12 +123,22 @@ func (c *videoCompositor) request(iface string, obj, opcode uint32, body []byte)
 	defer c.mu.Unlock()
 	switch {
 	case iface == "wl_subcompositor" && opcode == subcompositorGetSubsurface:
+		c.f.objects[word(body, 0)] = "wl_subsurface"
 		c.video = word(body, 1)
+	case iface == "wl_subsurface" && opcode == subsurfaceSetPosition:
+		c.placed.positions++
+	case iface == "wp_viewport" && opcode == viewportSetSource:
+		if c.surfaceOf[obj] == c.video {
+			c.placed.sources++
+		}
 	case iface == "wp_viewporter" && opcode == viewporterGetViewport:
 		c.f.objects[word(body, 0)] = "wp_viewport"
 		c.surfaceOf[word(body, 0)] = word(body, 1)
 	case iface == "wp_viewport" && opcode == viewportSetDestination:
 		c.destination[c.surfaceOf[obj]] = [2]uint32{word(body, 0), word(body, 1)}
+		if c.surfaceOf[obj] == c.video {
+			c.placed.destinations++
+		}
 	case iface == "zwp_linux_dmabuf_v1" && opcode == dmabufCreateParams:
 		c.f.objects[word(body, 0)] = "zwp_linux_buffer_params_v1"
 	case iface == "zwp_linux_buffer_params_v1" && opcode == paramsCreate:
@@ -162,6 +178,9 @@ func (c *videoCompositor) surfaceRequest(surface, opcode uint32, body []byte) {
 		c.callbacks[surface] = append(c.callbacks[surface], word(body, 0))
 	case surfaceSetOpaqueRegion:
 		c.opaque[surface]++
+		if !window {
+			c.placed.opaque++
+		}
 	case surfaceCommit:
 		for _, cb := range c.callbacks[surface] {
 			c.f.send(cb, callbackEventDone, 0)
@@ -170,6 +189,8 @@ func (c *videoCompositor) surfaceRequest(surface, opcode uint32, body []byte) {
 		c.callbacks[surface] = c.callbacks[surface][:0]
 		if window {
 			c.windowCommits++
+		} else {
+			c.committed = c.placed
 		}
 		b, ok := c.pending[surface]
 		if !ok || b == 0 {
@@ -184,6 +205,12 @@ func (c *videoCompositor) surfaceRequest(surface, opcode uint32, body []byte) {
 			c.videoCommits++
 		}
 	}
+}
+
+func (c *videoCompositor) placement() videoPlacement {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.committed
 }
 
 type videoCounts struct{ buffers, videoCommits, windowDamage, windowCommits int }
@@ -415,4 +442,34 @@ func TestVideoWithoutYUVDmabufsPaintsIntoTheWindow(t *testing.T) {
 	if got := c.counts(); got.videoCommits != 0 || got.buffers != 0 || len(mem.written()) != 0 {
 		t.Errorf("a video surface without YUV formats: %+v, %d allocations", got, len(mem.written()))
 	}
+}
+
+// A video that moves keeps its size, and its subsurface takes the new
+// position alone: the viewport's source and destination and the opaque
+// region stay as they were sent. One that shrinks sends its destination
+// and opaque region again.
+func TestAMovedVideoSendsOnlyItsPosition(t *testing.T) {
+	c := newVideoCompositor(fourcc.YUV420, fourcc.NV12)
+	a, v, _ := showVideo(t, c, false)
+	c.awaitVideoCommits(t, 10)
+	rearrange := func(at func(render.Rect) render.Rect) {
+		done := make(chan struct{})
+		a.Invoke(func() {
+			widget.ArrangeOwn(v, at(v.Bounds()))
+			close(done)
+		})
+		<-done
+	}
+	before := c.placement()
+	rearrange(func(r render.Rect) render.Rect { r.Y += 10; return r })
+	waittest.UntilSlow(t, func() bool { return c.placement().positions > before.positions }, "the moved video's position committed")
+	if got := c.placement(); got.sources != before.sources || got.destinations != before.destinations || got.opaque != before.opaque {
+		t.Errorf("moving the video sent %d sources, %d destinations and %d opaque regions, want none", got.sources-before.sources, got.destinations-before.destinations, got.opaque-before.opaque)
+	}
+	before = c.placement()
+	rearrange(func(r render.Rect) render.Rect { r.W /= 2; return r })
+	waittest.UntilSlow(t, func() bool {
+		got := c.placement()
+		return got.destinations > before.destinations && got.opaque > before.opaque
+	}, "the shrunk video's destination and opaque region committed")
 }
