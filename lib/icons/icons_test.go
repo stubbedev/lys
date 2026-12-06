@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -860,4 +861,65 @@ func TestTheStrokeWeightRedrawsSymbolicIcons(t *testing.T) {
 	if again := inked("cross-symbolic"); again != regularCross {
 		t.Errorf("back at regular the cross inks %d pixels, want %d", again, regularCross)
 	}
+}
+
+func fillRasters(c *Cache, names []string, fracs ...uint32) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, name := range names {
+		for _, frac := range fracs {
+			c.insertLocked(cacheKey{nameSize{name, 16}, frac}, &cacheEntry{natural: &render.Icon{}})
+		}
+	}
+}
+
+func TestAPeekHitIsOneLookupAndAllocatesNothing(t *testing.T) {
+	c := New("")
+	names := make([]string, maxEntries)
+	for i := range names {
+		names[i] = "icon-" + strconv.Itoa(i)
+	}
+	fillRasters(c, names, 120)
+	c.entries.TakeCounts()
+	if _, ok := c.Peek(names[0], 16, 120); !ok {
+		t.Fatal("a cached raster missed")
+	}
+	if hits, misses := c.entries.TakeCounts(); hits != 1 || misses != 0 {
+		t.Errorf("a hit in a full cache made %d hits and %d misses, want the one hit", hits, misses)
+	}
+	if allocs := testing.AllocsPerRun(100, func() { c.Peek(names[maxEntries/2], 16, 120) }); allocs != 0 {
+		t.Errorf("a hit allocates %v times, want none", allocs)
+	}
+}
+
+func TestPeekNearestOffersOnlyTheScalesStillCached(t *testing.T) {
+	oldCap := maxEntries
+	maxEntries = 3
+	defer func() { maxEntries = oldCap }()
+	c := New("")
+	fillRasters(c, []string{"go"}, 120, 180, 240)
+	if r, ok := c.PeekNearest("go", 16, 170); !ok || r.entry != c.mustEntry(t, "go", 180) {
+		t.Fatal("the nearest scale, 180, was not offered for 170")
+	}
+	c.Peek("go", 16, 240)
+	fillRasters(c, []string{"other", "third"}, 120)
+	if got := c.scales[nameSize{"go", 16}]; !slices.Equal(got, []uint32{240}) {
+		t.Fatalf("the scale index holds %v for go at 16, want the one scale still cached, 240", got)
+	}
+	if r, ok := c.PeekNearest("go", 16, 170); !ok || r.entry != c.mustEntry(t, "go", 240) {
+		t.Errorf("with 120 and 180 evicted, 170 was offered %+v, want the 240 raster", r)
+	}
+	c.InvalidateTheme()
+	if _, ok := c.PeekNearest("go", 16, 170); ok || len(c.scales) != 0 {
+		t.Errorf("a reset left %v scales indexed", c.scales)
+	}
+}
+
+func (c *Cache) mustEntry(t *testing.T, name string, frac uint32) *cacheEntry {
+	t.Helper()
+	r, ok := c.Peek(name, 16, frac)
+	if !ok {
+		t.Fatalf("%s at %d is not cached", name, frac)
+	}
+	return r.entry
 }

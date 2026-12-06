@@ -27,6 +27,7 @@ type Cache[K comparable, V any] struct {
 	oldest  heapslab.Item[entry[K, V]]
 	live    int
 	budget  int
+	evicted func(K, V)
 }
 
 type entry[K comparable, V any] struct {
@@ -42,6 +43,13 @@ const chunk = 64
 // put: a package-level cache costs its importer no code.
 func New[K comparable, V any](budget int) *Cache[K, V] {
 	return &Cache[K, V]{budget: budget}
+}
+
+// NewEvicting is New that hands evicted each entry the budget pushes
+// out, under the cache's lock, for a caller keeping an index of what
+// the cache holds; DropAll hands it none.
+func NewEvicting[K comparable, V any](budget int, evicted func(K, V)) *Cache[K, V] {
+	return &Cache[K, V]{budget: budget, evicted: evicted}
 }
 
 // Get returns the cached value, marking it most recently used.
@@ -115,6 +123,9 @@ func (c *Cache[K, V]) putLocked(key K, val V, cost int) {
 		c.unlink(old)
 		delete(c.entries, e.key)
 		c.live -= e.cost
+		if c.evicted != nil {
+			c.evicted(e.key, e.val)
+		}
 		c.pool.Put(old)
 	}
 }

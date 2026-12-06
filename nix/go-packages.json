@@ -4171,6 +4171,7 @@
       "lib/atomicfile",
       "lib/debug",
       "lib/logutil",
+      "lib/lru",
       "lib/render",
       "lib/xdg"
     ],

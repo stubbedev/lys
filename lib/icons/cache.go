@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/stubbedev/lys/lib/lru"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -26,9 +27,13 @@ const (
 )
 
 type cacheKey struct {
+	nameSize
+	frac uint32
+}
+
+type nameSize struct {
 	name string
 	size int
-	frac uint32
 }
 
 type cacheEntry struct {
@@ -66,9 +71,8 @@ type Cache struct {
 	// it is unsubscribed: a registration is its pointer.
 	resetListeners []*func()
 
-	entries map[cacheKey]*cacheEntry
-	// order lists the keys from least to most recently used.
-	order     []cacheKey
+	entries   *lru.Cache[cacheKey, *cacheEntry]
+	scales    map[nameSize][]uint32
 	fallbacks map[string]string
 
 	// fsys is the file system lookups read.
@@ -96,7 +100,9 @@ const DefaultTheme = "Adwaita"
 // Lookups search the standard XDG paths until SetSearchPaths overrides
 // them.
 func New(name string) *Cache {
-	return &Cache{theme: name, entries: map[cacheKey]*cacheEntry{}, fallbacks: map[string]string{}, fsys: osFS{}}
+	c := &Cache{theme: name, scales: map[nameSize][]uint32{}, fallbacks: map[string]string{}, fsys: osFS{}}
+	c.entries = lru.NewEvicting(maxEntries, func(key cacheKey, _ *cacheEntry) { c.forgetScaleLocked(key) })
+	return c
 }
 
 var (
@@ -224,8 +230,8 @@ func (c *Cache) OnReset(fn func()) (unsubscribe func()) {
 // resetLocked drops every cached raster and bumps Generation; it
 // returns the reset listeners for the caller to run once unlocked.
 func (c *Cache) resetLocked() []func() {
-	c.entries = map[cacheKey]*cacheEntry{}
-	c.order = nil
+	c.entries.DropAll()
+	clear(c.scales)
 	clear(c.fallbacks)
 	c.index = nil
 	c.namespaceIndex = nil
@@ -279,7 +285,7 @@ func (c *Cache) load(name string, size int, frac120 uint32, tint render.Color, m
 	if tint == 0 {
 		mode = maskNone
 	}
-	e := c.ensure(cacheKey{name: name, size: size, frac: frac120})
+	e := c.ensure(cacheKey{nameSize{name, size}, frac120})
 	if e.err != nil {
 		return nil, e.err
 	}
@@ -312,14 +318,13 @@ type Raster struct {
 // Peek returns the icon if it is decoded, reading and decoding nothing:
 // what a paint calls.
 func (c *Cache) Peek(name string, size int, frac120 uint32) (Raster, bool) {
-	key := cacheKey{name: name, size: size, frac: frac120}
+	key := cacheKey{nameSize{name, size}, frac120}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	e, ok := c.entries[key]
+	e, ok := c.entries.Get(key)
 	if !ok {
 		return Raster{}, false
 	}
-	c.touchLocked(key)
 	return Raster{Icon: e.natural, Symbolic: e.symbolic, Err: e.err, entry: e}, true
 }
 
@@ -331,15 +336,13 @@ func (c *Cache) PeekNearest(name string, size int, frac120 uint32) (Raster, bool
 	defer c.mu.Unlock()
 	var best *cacheEntry
 	bestDist := uint32(0)
-	for _, key := range c.order {
-		if key.name != name || key.size != size {
-			continue
-		}
-		e := c.entries[key]
+	ns := nameSize{name, size}
+	for _, frac := range c.scales[ns] {
+		e, _ := c.entries.Get(cacheKey{ns, frac})
 		if e.err != nil {
 			continue
 		}
-		dist := max(key.frac, frac120) - min(key.frac, frac120)
+		dist := max(frac, frac120) - min(frac, frac120)
 		if best == nil || dist < bestDist {
 			best, bestDist = e, dist
 		}
@@ -354,15 +357,9 @@ func (c *Cache) PeekNearest(name string, size int, frac120 uint32) (Raster, bool
 // raster every caller with this tint shares.
 func (c *Cache) Tint(r Raster, tint render.Color) *render.Icon { return c.tintOf(r.entry, tint) }
 
-func (c *Cache) touchLocked(key cacheKey) {
-	i := slices.Index(c.order, key)
-	c.order = append(slices.Delete(c.order, i, i+1), key)
-}
-
 func (c *Cache) ensure(key cacheKey) *cacheEntry {
 	c.mu.Lock()
-	if e, ok := c.entries[key]; ok {
-		c.touchLocked(key)
+	if e, ok := c.entries.Get(key); ok {
 		c.mu.Unlock()
 		return e
 	}
@@ -377,7 +374,7 @@ func (c *Cache) ensure(key cacheKey) *cacheEntry {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if prior, ok := c.entries[key]; ok {
+	if prior, ok := c.entries.Get(key); ok {
 		return prior
 	}
 	if c.gen.Load() == gen {
@@ -389,12 +386,17 @@ func (c *Cache) ensure(key cacheKey) *cacheEntry {
 // insertLocked remembers an entry, the least recently used going past
 // the bound.
 func (c *Cache) insertLocked(key cacheKey, e *cacheEntry) {
-	c.entries[key] = e
-	c.order = append(c.order, key)
-	if len(c.order) > maxEntries {
-		delete(c.entries, c.order[0])
-		c.order = slices.Delete(c.order, 0, 1)
+	c.scales[key.nameSize] = append(c.scales[key.nameSize], key.frac)
+	c.entries.Put(key, e, 1)
+}
+
+func (c *Cache) forgetScaleLocked(key cacheKey) {
+	fracs := slices.DeleteFunc(c.scales[key.nameSize], func(f uint32) bool { return f == key.frac })
+	if len(fracs) == 0 {
+		delete(c.scales, key.nameSize)
+		return
 	}
+	c.scales[key.nameSize] = fracs
 }
 
 // Preload resolves and decodes an icon into the cache for a later
@@ -403,7 +405,7 @@ func (c *Cache) insertLocked(key cacheKey, e *cacheEntry) {
 // not wait for it. A failure is remembered as a paint's would be, and
 // returned, as it is to a later Preload of the same icon.
 func (c *Cache) Preload(name string, size int, frac120 uint32) error {
-	return c.ensure(cacheKey{name: name, size: size, frac: frac120}).err
+	return c.ensure(cacheKey{nameSize{name, size}, frac120}).err
 }
 
 // Cached reports whether a paint of this icon would find it decoded. It
@@ -414,7 +416,7 @@ func (c *Cache) Cached(name string, size int, frac120 uint32) bool {
 		return false
 	}
 	defer c.mu.Unlock()
-	_, ok := c.entries[cacheKey{name: name, size: size, frac: frac120}]
+	_, ok := c.entries.Get(cacheKey{nameSize{name, size}, frac120})
 	return ok
 }
 

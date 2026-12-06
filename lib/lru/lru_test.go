@@ -64,3 +64,23 @@ func TestLRUEntriesShareChunksAndEvictedSlotsAreReused(t *testing.T) {
 		t.Error("an entry older than the budget survived churn")
 	}
 }
+
+func TestEvictingHearsEachEntryTheBudgetPushesOut(t *testing.T) {
+	var heard []int
+	c := NewEvicting(2, func(k, v int) {
+		if v != k*10 {
+			t.Errorf("evicted %d with %d, want its own value", k, v)
+		}
+		heard = append(heard, k)
+	})
+	for k := range 4 {
+		c.Put(k, k*10, 1)
+	}
+	if len(heard) != 2 || heard[0] != 0 || heard[1] != 1 {
+		t.Fatalf("heard %v evicted, want the two coldest, 0 then 1", heard)
+	}
+	c.DropAll()
+	if len(heard) != 2 {
+		t.Errorf("DropAll handed %v to the eviction hook, want nothing", heard[2:])
+	}
+}
