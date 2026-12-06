@@ -76,15 +76,23 @@ func (c *Cache[K, V]) Fetch(key K, build func() (V, int)) V {
 		return v
 	}
 	v, cost := build()
+	kept, _ := c.Add(key, v, cost)
+	return kept
+}
+
+// Add stores val unless key is cached already, and returns what the
+// cache holds for key afterwards, with whether that is val: the first
+// of two racing builds is kept.
+func (c *Cache[K, V]) Add(key K, val V, cost int) (kept V, added bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if it, ok := c.entries[key]; ok {
 		c.unlink(it)
 		c.pushNewest(it)
-		return it.Value().val
+		return it.Value().val, false
 	}
-	c.putLocked(key, v, cost)
-	return v
+	c.putLocked(key, val, cost)
+	return val, true
 }
 
 // Put inserts or refreshes an entry and evicts least-recently-used
@@ -156,20 +164,42 @@ func (c *Cache[K, V]) pushNewest(it heapslab.Item[entry[K, V]]) {
 	c.newest = it
 }
 
-// Remove drops key's entry, reporting whether there was one; the
-// evicted hook is not called, as nothing was pushed out.
-func (c *Cache[K, V]) Remove(key K) bool {
+// Remove drops key's entry and returns its value, false when there was
+// none; the evicted hook is not called, as nothing was pushed out.
+func (c *Cache[K, V]) Remove(key K) (V, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	it, ok := c.entries[key]
 	if !ok {
-		return false
+		var zero V
+		return zero, false
 	}
+	e := it.Value()
+	val := e.val
 	c.unlink(it)
 	delete(c.entries, key)
-	c.live -= it.Value().cost
+	c.live -= e.cost
 	c.pool.Put(it)
-	return true
+	return val, true
+}
+
+// Each calls fn with every entry, newest first, under the cache's
+// lock: fn must not call the cache.
+func (c *Cache[K, V]) Each(fn func(K, V)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for it := c.newest; !it.IsNil(); {
+		e := it.Value()
+		fn(e.key, e.val)
+		it = e.older
+	}
+}
+
+// Cost is the total cost of the cached entries.
+func (c *Cache[K, V]) Cost() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.live
 }
 
 // Len returns the number of cached entries.

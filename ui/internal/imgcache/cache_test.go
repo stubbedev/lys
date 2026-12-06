@@ -2,6 +2,7 @@ package imgcache
 
 import (
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"testing"
@@ -157,8 +158,8 @@ func TestRasterHitDoesNotRebuild(t *testing.T) {
 	}
 }
 
-func TestLRUEvictsUnderEntryCap(t *testing.T) {
-	c := newWithLimits(2, 1<<30)
+func TestLRUEvictsTheLeastRecentUnderTheBudget(t *testing.T) {
+	c := newWithBudget(2 * 4)
 	builds := map[string]int{}
 	build := func(id string) func(dst *image.RGBA) error {
 		return func(dst *image.RGBA) error {
@@ -187,14 +188,14 @@ func TestLRUEvictsUnderEntryCap(t *testing.T) {
 		t.Errorf("a/c builds = %d/%d, want 1/1 (a's re-lookup hit, c was new)", builds["a"], builds["c"])
 	}
 	if _, rasters := c.Len(); rasters != 2 {
-		t.Errorf("rasters = %d, want the capped 2", rasters)
+		t.Errorf("rasters = %d, want the 2 the budget holds", rasters)
 	}
 }
 
 func TestByteCapEvictsLRU(t *testing.T) {
 	// One 2x1 raster costs 2*4 = 8 bytes; three entries need 24, so a
 	// 20-byte cap always evicts exactly the least recent one.
-	c := newWithLimits(100, 20)
+	c := newWithBudget(20)
 	builds := map[string]int{}
 	build := func(id string) func(dst *image.RGBA) error {
 		return func(dst *image.RGBA) error {
@@ -224,7 +225,7 @@ func TestByteCapEvictsLRU(t *testing.T) {
 func TestNewestSurvivesTinyBudget(t *testing.T) {
 	// A budget smaller than one entry degrades to no caching, never to
 	// churn or a negative byte count.
-	c := newWithLimits(100, 2)
+	c := newWithBudget(2)
 	builds := 0
 	build := func(dst *image.RGBA) error {
 		builds++
@@ -288,7 +289,7 @@ func TestReset(t *testing.T) {
 // lies; evicting it drops its GPU texture and frees its pages once no
 // recording can draw it, and Reset frees them all (#412).
 func TestRastersLiveOffTheHeapAndEvictionFreesThem(t *testing.T) {
-	c := newWithLimits(1, 1<<30)
+	c := newWithBudget(4 * 4 * 4)
 	var forgotten []render.ImageID
 	c.SetForget(func(id render.ImageID) { forgotten = append(forgotten, id) })
 	a := mustRaster(t, c, RasterKey{Source: "a", W: 4, H: 4}, func(dst *image.RGBA) error { fillRed(dst); return nil })
@@ -300,7 +301,7 @@ func TestRastersLiveOffTheHeapAndEvictionFreesThem(t *testing.T) {
 	}
 	mustRaster(t, c, RasterKey{Source: "b", W: 4, H: 4}, func(dst *image.RGBA) error { fillRed(dst); return nil })
 	if st := c.pixels.Stats(); st.Live != 1 {
-		t.Errorf("%d rasters live after evicting one under a one-entry cap", st.Live)
+		t.Errorf("%d rasters live after evicting one under a one-raster budget", st.Live)
 	}
 	if len(forgotten) != 1 || forgotten[0] != a.ID {
 		t.Errorf("forgot %v on eviction, want the evicted raster's %v", forgotten, a.ID)
@@ -315,7 +316,7 @@ func TestRastersLiveOffTheHeapAndEvictionFreesThem(t *testing.T) {
 }
 
 func TestRemovingAnEarlierForgetLeavesTheLaterOne(t *testing.T) {
-	c := newWithLimits(1, 1<<30)
+	c := newWithBudget(4 * 4 * 4)
 	var first, second []render.ImageID
 	removeFirst := c.SetForget(func(id render.ImageID) { first = append(first, id) })
 	removeSecond := c.SetForget(func(id render.ImageID) { second = append(second, id) })
@@ -333,5 +334,43 @@ func TestRemovingAnEarlierForgetLeavesTheLaterOne(t *testing.T) {
 	evict("c")
 	if len(first) != 0 || len(second) != 1 {
 		t.Errorf("after removing both an eviction told the first %d times and the second %d, want neither again", len(first), len(second))
+	}
+}
+
+func TestFailedSourcesStayWithinTheBudget(t *testing.T) {
+	c := newWithBudget(64)
+	for i := range 100 {
+		key := fmt.Sprintf("broken-%03d", i)
+		if _, err := c.Source(key, func() (image.Image, error) { return nil, errBoom }); !errors.Is(err, errBoom) {
+			t.Fatalf("%s decoded with %v, want the decode's error", key, err)
+		}
+	}
+	if sources, _ := c.Len(); sources > 64/len("broken-000") {
+		t.Errorf("%d failed sources cached under a 64-byte budget", sources)
+	}
+	if got := c.Bytes(); got > 64 {
+		t.Errorf("Bytes = %d, over the 64-byte budget", got)
+	}
+	decodes := 0
+	if _, err := c.Source("broken-099", func() (image.Image, error) { decodes++; return nil, nil }); !errors.Is(err, errBoom) || decodes != 0 {
+		t.Errorf("the newest failure was decoded again (%d) or lost its error (%v)", decodes, err)
+	}
+}
+
+func TestARacingRasterKeepsTheFirstAndFreesTheOther(t *testing.T) {
+	c := New()
+	key := RasterKey{Source: "s", W: 4, H: 4}
+	var second render.StillImage
+	first := mustRaster(t, c, key, func(dst *image.RGBA) error {
+		var err error
+		second, err = c.Raster(key, func(dst *image.RGBA) error { fillRed(dst); return nil })
+		fillRed(dst)
+		return err
+	})
+	if first.ID != second.ID {
+		t.Errorf("the racing fills returned rasters %v and %v, want the one kept", first.ID, second.ID)
+	}
+	if st := c.pixels.Stats(); st.Live != 1 {
+		t.Errorf("%d rasters live after a race, want the kept one", st.Live)
 	}
 }

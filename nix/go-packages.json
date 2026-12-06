@@ -4542,6 +4542,7 @@
       "sync"
     ],
     "testExternal": [
+      "slices",
       "testing"
     ]
   },
@@ -14904,15 +14905,16 @@
   },
   "ui/internal/imgcache": {
     "imports": [
+      "lib/lru",
       "lib/render"
     ],
     "external": [
-      "container/list",
       "fmt",
       "github.com/stubbedev/memory-go",
       "image",
       "image/draw",
-      "sync"
+      "sync",
+      "sync/atomic"
     ],
     "testExternal": [
       "errors",
