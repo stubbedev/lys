@@ -111,7 +111,12 @@ func Run(paths []string, service bool) error {
 	}()
 	network := newNetwork(home, session)
 	defer network.Close()
-	h := &host{app: application, db: mime.System(), svc: svc}
+	apps, err := opener.WatchSystem()
+	if err != nil {
+		return fmt.Errorf("files: index the installed apps: %w", err)
+	}
+	defer apps.Close()
+	h := &host{app: application, db: mime.System(), svc: svc, apps: apps, activate: application.RequestActivationToken, start: spawn.Detached}
 	defer h.work.Wait()
 	shown := make(chan struct{})
 	w := &window{app: application, theme: theme, host: h, shown: shown, presented: sync.OnceFunc(func() { close(shown) })}
@@ -344,11 +349,17 @@ func viewFile() string {
 
 // host is the file manager's Host over the application and its window.
 type host struct {
-	app  *app.Application
-	win  *app.Window
-	db   *mime.Database
-	svc  *config.Service
-	work sync.WaitGroup
+	app *app.Application
+	win *app.Window
+	db  *mime.Database
+	svc *config.Service
+	// apps is the installed apps, indexed off the loop; activate mints
+	// an activation token for a launch, handing it to done on the loop;
+	// start starts a detached program.
+	apps     *opener.Index
+	activate func(done func(token string, err error))
+	start    func(cmd *exec.Cmd, name string) error
+	work     sync.WaitGroup
 }
 
 func (h *host) Invoke(fn func()) { h.app.Invoke(fn) }
@@ -424,7 +435,7 @@ func (h *host) OpenFile(path string) {
 }
 
 func (h *host) Launch(a desktopentry.App, paths []string) {
-	h.app.RequestActivationToken(func(token string, err error) {
+	h.activate(func(token string, err error) {
 		if err != nil {
 			log.Printf("files: open in %s without an activation token: %v", a.ID, err)
 		}
@@ -446,28 +457,43 @@ func (h *host) Launch(a desktopentry.App, paths []string) {
 }
 
 func (h *host) OpenTerminal(dir string) {
-	term, err := terminal.Detect(h.svc.Config().Launcher.Terminal)
-	if err != nil {
-		log.Printf("files: open a terminal in %s: %v", dir, err)
-		h.Toast(locale.T().Get("files-terminal-failed"), nil)
-		return
-	}
-	h.app.RequestActivationToken(func(token string, err error) {
+	configured := h.svc.Config().Launcher.Terminal
+	h.activate(func(token string, err error) {
 		if err != nil {
-			log.Printf("files: open %s without an activation token: %v", term, err)
+			log.Printf("files: open a terminal in %s without an activation token: %v", dir, err)
 		}
-		cmd := exec.Command(term)
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "XDG_ACTIVATION_TOKEN="+token)
-		if err := spawn.Detached(cmd, term); err != nil {
-			log.Printf("files: open %s in %s: %v", term, dir, err)
-			h.Toast(locale.T().Get("files-terminal-failed"), nil)
-		}
+		h.Spawn(func() {
+			if err := h.openTerminal(configured, dir, token); err != nil {
+				log.Printf("files: open a terminal in %s: %v", dir, err)
+				h.Invoke(func() { h.Toast(locale.T().Get("files-terminal-failed"), nil) })
+			}
+		})
 	})
 }
 
+// openTerminal starts the terminal configured, else the one found, in
+// dir, activated by token; it blocks on the start, so it runs off the
+// loop.
+func (h *host) openTerminal(configured, dir, token string) error {
+	term, err := terminal.Detect(configured)
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(term) //nolint:gosec // the user's own terminal, as configured or found on $PATH
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "XDG_ACTIVATION_TOKEN="+token)
+	if err := h.start(cmd, term); err != nil {
+		return fmt.Errorf("start %s: %w", term, err)
+	}
+	return nil
+}
+
 func (h *host) Apps(mimeType string) []desktopentry.App {
-	return slices.DeleteFunc(opener.System().Apps(mimeType), func(a desktopentry.App) bool {
+	r, ok := h.apps.Resolver()
+	if !ok {
+		return nil
+	}
+	return slices.DeleteFunc(r.Apps(mimeType), func(a desktopentry.App) bool {
 		return a.ID == desktopentry.FileID(AppID)
 	})
 }

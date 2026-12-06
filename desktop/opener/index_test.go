@@ -1,0 +1,177 @@
+package opener
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/fswatch"
+)
+
+// indexHang stops a test whose index never builds again; it bounds a
+// hang, never the work counted.
+const indexHang = 10 * time.Second
+
+// indexDirs points the XDG directories and $PATH of the process at fresh
+// directories, the data home's applications directory not made yet.
+func indexDirs(t *testing.T) (apps, config, bin string) {
+	t.Helper()
+	root := t.TempDir()
+	data, config, bin := filepath.Join(root, "data"), filepath.Join(root, "config"), filepath.Join(root, "bin")
+	for _, dir := range []string{config, bin} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv("XDG_DATA_DIRS", filepath.Join(root, "nodata"))
+	t.Setenv("XDG_CONFIG_HOME", config)
+	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "noconfig"))
+	t.Setenv("PATH", bin)
+	if err := os.WriteFile(filepath.Join(bin, "prog"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(data, "applications"), config, bin
+}
+
+func writeEntry(t *testing.T, dir, id, exec string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	entry := "[Desktop Entry]\nType=Application\nName=" + id + "\nExec=" + exec + "\nMimeType=text/plain;\n"
+	if err := os.WriteFile(filepath.Join(dir, id+".desktop"), []byte(entry), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// countingIndex is the system index, counting its builds.
+func countingIndex(t *testing.T) (*Index, *atomic.Int32) {
+	t.Helper()
+	builds := &atomic.Int32{}
+	ix, err := watchIndex(systemSources, func() Resolver { builds.Add(1); return System() })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(ix.Close)
+	return ix, builds
+}
+
+func ids(r Resolver) []string {
+	var out []string
+	for _, a := range r.All() {
+		out = append(out, a.ID)
+	}
+	return out
+}
+
+// awaitApps waits for builds until the index lists want, failing past
+// indexHang.
+func awaitApps(t *testing.T, ix *Index, want []string) {
+	t.Helper()
+	deadline := time.After(indexHang)
+	for {
+		if r, ok := ix.Resolver(); ok && slices.Equal(ids(r), want) {
+			return
+		}
+		select {
+		case <-ix.built:
+		case <-deadline:
+			r, _ := ix.Resolver()
+			t.Fatalf("the index lists %q, want %q", ids(r), want)
+		}
+	}
+}
+
+// Every lookup rescanned the application directories and $PATH (#765):
+// lookups now read the index's last build, and only a change builds it
+// again.
+func TestIndexLookupsReadTheLastBuild(t *testing.T) {
+	apps, _, _ := indexDirs(t)
+	writeEntry(t, apps, "one", "prog")
+	ix, builds := countingIndex(t)
+	awaitApps(t, ix, []string{"one.desktop"})
+	for range 10 {
+		if r, ok := ix.Resolver(); !ok || len(r.Apps("text/plain")) != 1 {
+			t.Fatal("a lookup after the first build found no app for text/plain")
+		}
+	}
+	if n := builds.Load(); n != 1 {
+		t.Fatalf("ten lookups built the index %d times, want the one first build", n)
+	}
+}
+
+// An app installed after the index was built, in an applications
+// directory that did not exist yet, and one installed later in it, are
+// listed once they land.
+func TestIndexFollowsAppsInstalledLater(t *testing.T) {
+	apps, _, _ := indexDirs(t)
+	ix, _ := countingIndex(t)
+	awaitApps(t, ix, nil)
+	writeEntry(t, apps, "one", "prog")
+	awaitApps(t, ix, []string{"one.desktop"})
+	writeEntry(t, filepath.Join(apps, "sub"), "two", "prog")
+	awaitApps(t, ix, []string{"one.desktop", "sub-two.desktop"})
+	if err := os.Remove(filepath.Join(apps, "one.desktop")); err != nil {
+		t.Fatal(err)
+	}
+	awaitApps(t, ix, []string{"sub-two.desktop"})
+}
+
+// An applications directory reached through a symlink, swapped for one
+// to another tree, as a system switch swaps its profile, lists the new
+// tree's apps.
+func TestIndexFollowsASwappedSymlink(t *testing.T) {
+	apps, _, _ := indexDirs(t)
+	data := filepath.Dir(apps)
+	root := filepath.Dir(data)
+	first, second := filepath.Join(root, "first"), filepath.Join(root, "second")
+	writeEntry(t, filepath.Join(first, "applications"), "one", "prog")
+	writeEntry(t, filepath.Join(second, "applications"), "two", "prog")
+	if err := os.Symlink(first, data); err != nil {
+		t.Fatal(err)
+	}
+	ix, _ := countingIndex(t)
+	awaitApps(t, ix, []string{"one.desktop"})
+	swap := filepath.Join(root, "swap")
+	if err := os.Symlink(second, swap); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(swap, data); err != nil {
+		t.Fatal(err)
+	}
+	awaitApps(t, ix, []string{"two.desktop"})
+}
+
+// A program appearing on $PATH, or a mimeapps.list changing, builds the
+// index again; another file of a configuration directory does not.
+func TestIndexRebuildsOnlyForWhatABuildReads(t *testing.T) {
+	_, config, bin := indexDirs(t)
+	w, err := watchSources(systemSources())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.close()
+	for _, tc := range []struct {
+		event fswatch.Event
+		want  bool
+	}{
+		{fswatch.Event{Dir: bin, Name: "foot"}, true},
+		{fswatch.Event{Dir: config, Name: desktopentry.MimeAppsList}, true},
+		{fswatch.Event{Dir: config, Name: "sway-" + desktopentry.MimeAppsList}, true},
+		{fswatch.Event{Dir: config, Name: "zsh_history"}, false},
+		{fswatch.Event{Dir: filepath.Dir(config), Name: "data"}, true},
+		{fswatch.Event{Dir: filepath.Dir(config), Name: "unrelated"}, false},
+	} {
+		if got := w.relevant(fswatch.Batch{Events: []fswatch.Event{tc.event}}); got != tc.want {
+			t.Errorf("%s/%s changing rebuilds %v, want %v", tc.event.Dir, tc.event.Name, got, tc.want)
+		}
+	}
+	if !w.relevant(fswatch.Batch{Rescan: true}) {
+		t.Error("lost events do not rebuild the index")
+	}
+}

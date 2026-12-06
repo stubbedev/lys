@@ -142,3 +142,24 @@ func TestTwoLoopGoroutinesEachChangeTheirOwnTree(t *testing.T) {
 		t.Error("a mutation from a goroutine no loop marked, with both loops marked, did not trip the hook")
 	}
 }
+
+// OnLoop tells a marked loop goroutine from every other, and from the
+// same goroutine once its mark is dropped.
+func TestOnLoopNamesTheMarkedGoroutineAlone(t *testing.T) {
+	if OnLoop() {
+		t.Fatal("an unmarked goroutine reads as a loop")
+	}
+	unmark := MarkLoop()
+	if !OnLoop() {
+		t.Fatal("the marked goroutine does not read as a loop")
+	}
+	other := make(chan bool)
+	go func() { other <- OnLoop() }()
+	if <-other {
+		t.Error("another goroutine reads as the marked loop")
+	}
+	unmark()
+	if OnLoop() {
+		t.Error("the goroutine still reads as a loop once unmarked")
+	}
+}

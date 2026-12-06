@@ -35,19 +35,21 @@ type authDialog struct {
 // answer the prompt, cancel or pick another identity.
 func (h *Dialogs) Authenticate(c portaldialogs.Caller, r portaldialogs.AuthRequest) portaldialogs.AuthReply {
 	ch := make(chan portaldialogs.AuthReply, 1)
-	h.d.Invoke(func() { h.authStep(c, r, ch) })
+	who := h.describe(c)
+	h.d.Invoke(func() { h.authStep(c, who, r, ch) })
 	return <-ch
 }
 
 // ShowAuthentication shows the authentication dialog for the caller's
 // request, or updates the one showing, with its notes and no prompt.
 func (h *Dialogs) ShowAuthentication(c portaldialogs.Caller, r portaldialogs.AuthRequest) {
-	h.d.Invoke(func() { h.authStep(c, r, nil) })
+	who := h.describe(c)
+	h.d.Invoke(func() { h.authStep(c, who, r, nil) })
 }
 
-// authStep brings the dialog for c's handle to r: a new one queues for
+// authStep brings the dialog for c's handle, from who, to r: a new one queues for
 // its turn; one already open takes the step in place, mapped or not.
-func (h *Dialogs) authStep(c portaldialogs.Caller, r portaldialogs.AuthRequest, reply chan<- portaldialogs.AuthReply) {
+func (h *Dialogs) authStep(c portaldialogs.Caller, who requester, r portaldialogs.AuthRequest, reply chan<- portaldialogs.AuthReply) {
 	a, open := h.auths[c.Handle]
 	if open && a.reply != nil {
 		log.Printf("portal dialogs: authentication %s: a new step replaced the one waiting; it is cancelled", c.Handle)
@@ -59,7 +61,7 @@ func (h *Dialogs) authStep(c portaldialogs.Caller, r portaldialogs.AuthRequest, 
 		h.auths[c.Handle] = a
 		h.queue.Enqueue(c.Handle, func() {
 			h.answer = func(bool, string) { a.end() }
-			h.app, h.appIcon = h.d.Describe(c.AppID)
+			h.app, h.appIcon = who.name, who.icon
 			h.escape = func() { a.act(portaldialogs.AuthCancel{}) }
 			tree := a.build()
 			a.step(a.req, a.reply)

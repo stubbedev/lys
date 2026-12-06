@@ -62,6 +62,18 @@ func SetOffLoopHook(hook func(what string)) {
 	loopGuard.mu.Unlock()
 }
 
+// OnLoop reports whether the calling goroutine is a marked event-loop
+// goroutine, for blocking work to tell it would stall a loop.
+func OnLoop() bool {
+	if !loopGuard.armed.Load() {
+		return false
+	}
+	id := goroutineID()
+	loopGuard.mu.Lock()
+	defer loopGuard.mu.Unlock()
+	return loopGuard.loops[id] > 0
+}
+
 // checkLoop fires the off-loop hook when the guard is armed, a hook is
 // installed, and the caller is no marked loop goroutine.
 func checkLoop(what string) {

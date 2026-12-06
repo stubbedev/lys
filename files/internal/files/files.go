@@ -58,7 +58,8 @@ type Host interface {
 	OpenFile(path string)
 	Launch(a desktopentry.App, paths []string)
 	OpenTerminal(dir string)
-	// Apps are the apps that open mimeType, the default first.
+	// Apps are the apps that open mimeType, the default first, as the
+	// installed apps were last indexed: none before the first index.
 	Apps(mimeType string) []desktopentry.App
 }
 

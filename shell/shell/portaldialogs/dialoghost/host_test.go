@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -61,6 +62,17 @@ type harness struct {
 	signals chan signalled
 	// now is the loop clock the dialogs read; advance moves it.
 	now time.Time
+	// asked counts the Describe and Candidates calls, onLoop those made
+	// on the loop, which reads the application directories there.
+	asked, onLoop atomic.Int32
+}
+
+// ask counts a call of Describe or Candidates.
+func (hs *harness) ask() {
+	hs.asked.Add(1)
+	if widget.OnLoop() {
+		hs.onLoop.Add(1)
+	}
 }
 
 // advance moves the dialogs' clock on by d.
@@ -105,6 +117,7 @@ func newHarness(t *testing.T, apps []desktopentry.App) *harness {
 		KeySym: treetest.KeySym,
 		Font:   face,
 		Candidates: func(choices []string, _ string) []desktopentry.App {
+			hs.ask()
 			if len(choices) == 0 {
 				return apps
 			}
@@ -131,12 +144,18 @@ func newHarness(t *testing.T, apps []desktopentry.App) *harness {
 			}
 		},
 		Describe: func(appID string) (string, string) {
+			hs.ask()
 			if appID == "" {
 				return "An application", ""
 			}
 			return "App " + appID, ""
 		},
 		Signal: func(handle string, action portaldialogs.AuthAction) { hs.signals <- signalled{handle, action} },
+	})
+	t.Cleanup(func() {
+		if n := hs.onLoop.Load(); n != 0 {
+			t.Errorf("Describe or Candidates ran %d times on the loop, which they stall reading the application directories", n)
+		}
 	})
 	return hs
 }
@@ -146,6 +165,7 @@ func newHarness(t *testing.T, apps []desktopentry.App) *harness {
 func (hs *harness) do(fn func()) {
 	treetest.Loop.Lock()
 	defer treetest.Loop.Unlock()
+	defer widget.MarkLoop()()
 	fn()
 }
 
@@ -1355,4 +1375,31 @@ func TestADialogLogsWhereItsConfirmButtonShows(t *testing.T) {
 	}
 	hs.do(func() { treetest.Button(t, shortcuts.Root, "Save").OnClick() })
 	<-saved
+}
+
+// The portal dialogs named the app asking, and listed the chooser's apps,
+// on the loop, each a walk of the application directories (#765): both
+// are asked on the request's goroutine, the chooser with and without
+// choices, its update, and the authentication dialog.
+func TestTheDialogsAskForAppsOffTheLoop(t *testing.T) {
+	hs := newHarness(t, chooserApps(t))
+	got := make(chan string, 1)
+	for _, r := range []portaldialogs.ChooserRequest{{}, {Choices: []string{"org.example.Viewer"}}} {
+		go func() {
+			got <- hs.h.ChooseApplication(portaldialogs.Caller{Handle: "/r/a", AppID: "org.example.Asker"}, r)
+		}()
+		c := hs.open(t)
+		if !hs.h.UpdateChoices("/r/a", []string{"org.example.Editor"}) {
+			t.Fatal("UpdateChoices did not find the chooser showing")
+		}
+		hs.do(func() { treetest.Button(t, c.Root, "Cancel").OnClick() })
+		<-got
+	}
+	ch := hs.authenticate(authStep())
+	c := hs.open(t)
+	hs.do(func() { treetest.Button(t, c.Root, "Cancel").OnClick() })
+	reply(t, ch)
+	if n := hs.asked.Load(); n != 7 {
+		t.Errorf("the dialogs asked Describe and Candidates %d times, want 7: per chooser one each and one Candidates for its update, and one Describe for the authentication", n)
+	}
 }

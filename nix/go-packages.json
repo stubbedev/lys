@@ -1120,6 +1120,7 @@
   "desktop/opener": {
     "imports": [
       "desktop/desktopentry",
+      "desktop/fswatch",
       "desktop/mime",
       "desktop/portal/permissions",
       "lib/fileuri",
@@ -1131,9 +1132,12 @@
       "fmt",
       "io/fs",
       "log",
+      "os",
       "path/filepath",
       "slices",
-      "strings"
+      "strings",
+      "sync",
+      "syscall"
     ],
     "testImports": [
       "desktop/opener/openertest",
@@ -1144,9 +1148,10 @@
     ],
     "testExternal": [
       "maps",
-      "os",
       "reflect",
-      "testing"
+      "sync/atomic",
+      "testing",
+      "time"
     ]
   },
   "desktop/opener/openertest": {
@@ -13030,6 +13035,7 @@
       "os",
       "path/filepath",
       "sync",
+      "sync/atomic",
       "testing"
     ]
   },

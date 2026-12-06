@@ -72,7 +72,9 @@ type Deps struct {
 	Font  render.Font
 	Sheet *widget.Stylesheet
 	// Candidates are the apps offered for a type (desktopentry's
-	// RecommendedFor, else every app); SetDefault records the
+	// RecommendedFor, else every app), asked on the goroutine of the
+	// request, never on the loop, since it reads the application
+	// directories; SetDefault records the
 	// "always use" choice: the app of desktop id id becomes the
 	// default for contentType, and the choice the portal remembers for
 	// requester, the app that asked (opener.SetDefaults).
@@ -83,7 +85,9 @@ type Deps struct {
 	// cancel. It returns at once.
 	PickImage func(chosen func(path string))
 	// Describe names the app a request comes from: its display name
-	// and icon (desktopentry.Describe).
+	// and icon (desktopentry.Describe), asked on the goroutine of the
+	// request, never on the loop, since it reads the application
+	// directories.
 	Describe func(appID string) (name, icon string)
 	// Signal reports what the user did in an authentication dialog
 	// while no Authenticate call waits on it (portaldialogs.Emitter).
@@ -124,14 +128,24 @@ type Dialogs struct {
 	armedAt time.Time
 }
 
-// appChooser is one open app chooser request: the request, kept
-// current by UpdateChoices, while it shows the refresh refilling its
-// list from it, and once answered the desktop id the user chose to
-// always use, "" for none.
+// appChooser is one open app chooser request: the request and the apps
+// it offers, kept current by UpdateChoices, while it shows the refresh
+// refilling its list from them, and once answered the desktop id the
+// user chose to always use, "" for none.
 type appChooser struct {
 	req     portaldialogs.ChooserRequest
+	apps    []desktopentry.App
 	refresh func()
 	always  string
+}
+
+// requester is the app a request comes from, as Describe names it.
+type requester struct{ name, icon string }
+
+// describe names c's app, off the loop.
+func (h *Dialogs) describe(c portaldialogs.Caller) requester {
+	name, icon := h.d.Describe(c.AppID)
+	return requester{name, icon}
 }
 
 // New builds the host; nothing maps until a request.
@@ -146,10 +160,11 @@ func (h *Dialogs) ask(c portaldialogs.Caller, build func(answer func(bool, strin
 		choice string
 	}
 	ch := make(chan result, 1)
+	who := h.describe(c)
 	h.d.Invoke(func() {
 		h.queue.Enqueue(c.Handle, func() {
 			h.answer = func(ok bool, choice string) { ch <- result{ok, choice} }
-			h.app, h.appIcon = h.d.Describe(c.AppID)
+			h.app, h.appIcon = who.name, who.icon
 			h.escape = func() { h.finish(false, "") }
 			h.show(c, build(h.finish))
 		}, func() { ch <- result{} })
@@ -448,7 +463,7 @@ func (h *Dialogs) ConfirmInstall(c portaldialogs.Caller, r portaldialogs.Launche
 // is made the default before the choice is answered, off the loop, so
 // the portal finds its choice remembered before it records the pick.
 func (h *Dialogs) ChooseApplication(c portaldialogs.Caller, r portaldialogs.ChooserRequest) string {
-	ac := &appChooser{req: r}
+	ac := &appChooser{req: r, apps: h.d.Candidates(r.Choices, r.ContentType)}
 	if c.Handle != "" {
 		h.d.Invoke(func() { h.choosers[c.Handle] = ac })
 		defer h.d.Invoke(func() { delete(h.choosers, c.Handle) })
@@ -465,11 +480,29 @@ func (h *Dialogs) ChooseApplication(c portaldialogs.Caller, r portaldialogs.Choo
 // UpdateChoices replaces the choices of the app chooser open for
 // handle, refilling its list when it shows.
 func (h *Dialogs) UpdateChoices(handle string, choices []string) bool {
+	type open struct {
+		contentType string
+		ok          bool
+	}
+	asked := make(chan open, 1)
+	h.d.Invoke(func() {
+		ac, ok := h.choosers[handle]
+		if !ok {
+			asked <- open{}
+			return
+		}
+		asked <- open{ac.req.ContentType, true}
+	})
+	o := <-asked
+	if !o.ok {
+		return false
+	}
+	apps := h.d.Candidates(choices, o.contentType)
 	found := make(chan bool, 1)
 	h.d.Invoke(func() {
 		ac, ok := h.choosers[handle]
 		if ok {
-			ac.req.Choices = choices
+			ac.req.Choices, ac.apps = choices, apps
 			if ac.refresh != nil {
 				ac.refresh()
 			}
@@ -631,7 +664,7 @@ func (h *Dialogs) chooser(answer func(bool, string), ac *appChooser) *widget.Car
 		for list.Len() > 0 {
 			list.RemoveAt(list.Len() - 1)
 		}
-		apps = h.d.Candidates(ac.req.Choices, contentType)
+		apps = ac.apps
 		names = make([]string, len(apps))
 		for i, a := range apps {
 			names[i] = strings.ToLower(a.DisplayName())
