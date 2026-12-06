@@ -2,6 +2,7 @@ package widget
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	"github.com/stubbedev/lys/lib/third_party/gomath"
@@ -145,6 +146,7 @@ const (
 
 // contact is one finger.
 type contact struct {
+	id        int32
 	start, at Point
 }
 
@@ -161,8 +163,7 @@ type TouchTracker struct {
 	Pointer TouchPointer
 	Owner   anim.Owner
 
-	contacts  map[int32]*contact
-	order     []int32 // contact ids, oldest first
+	contacts  []contact
 	mode      touchMode
 	pinching  bool
 	d0, a0    float64 // the pair's starting distance and angle
@@ -182,10 +183,10 @@ func (t *TouchTracker) pointer() TouchPointer {
 // Down adds a contact at p.
 func (t *TouchTracker) Down(id int32, p Point) {
 	if t.contacts == nil {
-		t.contacts = map[int32]*contact{}
+		t.contacts = make([]contact, 0, 2)
+		t.longPress.Bind(t.Owner, t.longPressed)
 	}
-	t.contacts[id] = &contact{start: p, at: p}
-	t.order = append(t.order, id)
+	t.contacts = append(t.contacts, contact{id: id, start: p, at: p})
 	switch len(t.contacts) {
 	case 1:
 		if t.mode != touchIdle {
@@ -212,7 +213,7 @@ func (t *TouchTracker) Down(id int32, p Point) {
 
 // Motion moves contact id to p.
 func (t *TouchTracker) Motion(id int32, p Point) {
-	c := t.contacts[id]
+	c := t.contact(id)
 	if c == nil {
 		return
 	}
@@ -247,7 +248,7 @@ func (t *TouchTracker) Motion(id int32, p Point) {
 
 // Up lifts contact id.
 func (t *TouchTracker) Up(id int32) {
-	c := t.contacts[id]
+	c := t.contact(id)
 	if c == nil {
 		return
 	}
@@ -278,20 +279,13 @@ func (t *TouchTracker) Cancel() {
 		}
 	}
 	t.cancelLongPress()
-	clear(t.contacts)
-	t.order = t.order[:0]
+	t.contacts = t.contacts[:0]
 	t.mode = touchIdle
 }
 
 // remove forgets a lifted contact; the sequence ends with the last.
 func (t *TouchTracker) remove(id int32) {
-	delete(t.contacts, id)
-	for i, o := range t.order {
-		if o == id {
-			t.order = append(t.order[:i], t.order[i+1:]...)
-			break
-		}
-	}
+	t.contacts = slices.DeleteFunc(t.contacts, func(c contact) bool { return c.id == id })
 	if len(t.contacts) == 0 {
 		t.mode = touchIdle
 		t.pinching = false
@@ -300,18 +294,27 @@ func (t *TouchTracker) remove(id int32) {
 
 // pair is the two oldest contacts' positions.
 func (t *TouchTracker) pair() (Point, Point) {
-	return t.contacts[t.order[0]].at, t.contacts[t.order[1]].at
+	return t.contacts[0].at, t.contacts[1].at
+}
+
+// contact is the contact under id, nil when none is down.
+func (t *TouchTracker) contact(id int32) *contact {
+	for i := range t.contacts {
+		if t.contacts[i].id == id {
+			return &t.contacts[i]
+		}
+	}
+	return nil
 }
 
 // armLongPress schedules the long-press check on the animation clock.
 func (t *TouchTracker) armLongPress(id int32) {
 	t.pressID = id
-	t.longPress.Bind(t.Owner, t.longPressed)
 	t.longPress.Restart(longPressDelay)
 }
 
 func (t *TouchTracker) longPressed() {
-	c := t.contacts[t.pressID]
+	c := t.contact(t.pressID)
 	if t.mode != touchPointer || c == nil {
 		return
 	}

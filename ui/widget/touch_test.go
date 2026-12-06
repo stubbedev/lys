@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 
 	"github.com/stubbedev/lys/ui/anim"
 )
@@ -135,5 +136,25 @@ func TestCarouselSwipe(t *testing.T) {
 	r.Gesture(Gesture{Kind: GestureSwipe, Phase: GestureEnd, At: at})
 	if car.Page() != 1 {
 		t.Errorf("swiped to page %d, want 1", car.Page())
+	}
+}
+
+func TestATouchDownAllocatesNothing(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	c := pinAnimClock(t)
+	b := NewButton(NewLabel(goldenFace(t), 14, "Tap", DarkTheme().Text), 8, 4)
+	c.host(t, b)
+	tr := touchFixture(b, &c.clock)
+	tap := func() {
+		tr.Down(1, Point{X: 10, Y: 10})
+		tr.Up(1)
+	}
+	tap()
+	if allocs := testing.AllocsPerRun(100, tap); allocs != 0 {
+		t.Errorf("a touch down and up allocates %v times, want 0", allocs)
+	}
+	tr.Down(1, Point{X: 10, Y: 10})
+	if !c.scheduled() {
+		t.Error("a touch down armed no long press")
 	}
 }
