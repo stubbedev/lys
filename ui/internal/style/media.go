@@ -739,7 +739,7 @@ func evalSupports(ts []token) bool {
 		inner := trimWS(ts[1 : len(ts)-1])
 		if len(inner) > 0 && inner[0].kind == tkFunc && inner[0].s == "selector" {
 			args := trimWS(funcArgs(inner))
-			_, ok := parseSelectorList("", args)
+			_, ok := new(arena).selectorList("", args)
 			return ok
 		}
 		if len(inner) > 1 && inner[0].kind == tkIdent && inner[1].kind == tkColon {
@@ -749,7 +749,7 @@ func evalSupports(ts []token) bool {
 	}
 	if ts[0].kind == tkFunc && ts[0].s == "selector" {
 		args := trimWS(funcArgs(ts))
-		_, ok := parseSelectorList("", args)
+		_, ok := new(arena).selectorList("", args)
 		return ok
 	}
 	return false

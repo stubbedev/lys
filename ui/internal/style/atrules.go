@@ -442,7 +442,7 @@ func (p *parser) scopeRule(ts []token, i int) int {
 			p.warnf("@scope skipped: bad upper bound")
 			return end
 		}
-		upper, oku = parseSelectorList(p.src, up)
+		upper, oku = p.a.selectorList(p.src, up)
 		if !oku {
 			p.warnf("@scope skipped: bad upper selector")
 			return end

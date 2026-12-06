@@ -49,9 +49,15 @@ func TestKeptValuesAreIndependent(t *testing.T) {
 	if b[0].s != "b" || a[0].s != "a" {
 		t.Errorf("a growing value overwrote its neighbour: a %v b %v", a, b)
 	}
-	large := make([]token, keptChunk+1)
+	large := make([]token, slabMaxBytes)
 	if got := p.keep(large); len(got) != len(large) {
 		t.Errorf("a value over one chunk kept %d of %d tokens", len(got), len(large))
+	}
+	if got := p.keep([]token{}); got == nil {
+		t.Error("an empty value kept as no value")
+	}
+	if got := p.keep(nil); got != nil {
+		t.Errorf("no value kept as %v", got)
 	}
 }
 

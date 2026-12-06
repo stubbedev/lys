@@ -284,6 +284,8 @@ type selParser struct {
 	// with the nested argument parsers.
 	scope     []selector
 	usedScope *bool
+	// a is the parse's arena the selectors are built in.
+	a *arena
 }
 
 func (p *selParser) peek() (token, bool) {
@@ -299,26 +301,24 @@ func (p *selParser) skipWS() {
 	}
 }
 
-// parseSelectorList parses a comma-separated selector list; any invalid
-// member invalidates the whole list, per CSS.
-func parseSelectorList(src string, ts []token) ([]selector, bool) {
-	return parseSelectorListAt(src, ts, 0)
+// selectorList parses a comma-separated selector list in a; any
+// invalid member invalidates the whole list, per CSS.
+func (a *arena) selectorList(src string, ts []token) ([]selector, bool) {
+	top := selParser{src: src, a: a}
+	return top.members(ts, 0, strictList)
 }
 
-// parseScopedList parses a style rule's selector list inside an
-// @scope with root list root (css-cascade-6 §2.5.2): `:scope` matches
-// the scoping root, and a selector without one is relative to it —
+// scopedList parses a style rule's selector list inside an @scope
+// with root list root (css-cascade-6 §2.5.2): `:scope` matches the
+// scoping root, and a selector without one is relative to it —
 // prefixed with a zero-specificity root test and a descendant
 // combinator, `:where(:scope) sel`.
-func parseScopedList(src string, ts []token, root []selector) ([]selector, bool) {
-	var out []selector
-	for _, part := range splitTop(ts, tkComma) {
-		part = trimWS(part)
-		if len(part) == 0 {
-			return nil, false
-		}
+func (a *arena) scopedList(src string, ts []token, root []selector) ([]selector, bool) {
+	m := a.selectors.mark()
+	defer a.selectors.drop(m)
+	for part := range eachTop(ts, tkComma) {
 		used := false
-		p := selParser{src: src, ts: part, scope: root, usedScope: &used}
+		p := selParser{src: src, ts: trimWS(part), scope: root, usedScope: &used, a: a}
 		sel, ok := p.selector()
 		if !ok {
 			return nil, false
@@ -327,9 +327,9 @@ func parseScopedList(src string, ts []token, root []selector) ([]selector, bool)
 			sel.parts = append([]compound{{isLists: []isList{{sels: root, zero: true}}}}, sel.parts...)
 			sel.combs = append([]byte{' '}, sel.combs...)
 		}
-		out = append(out, sel)
+		a.selectors.push(sel)
 	}
-	return out, len(out) > 0
+	return a.selectors.take(m), true
 }
 
 // maxPseudoDepth bounds functional pseudo-class nesting (:is inside
@@ -337,73 +337,71 @@ func parseScopedList(src string, ts []token, root []selector) ([]selector, bool)
 // pathological stylesheets from recursing.
 const maxPseudoDepth = 8
 
-func parseSelectorListAt(src string, ts []token, depth int) ([]selector, bool) {
-	var out []selector
-	for _, part := range splitTop(ts, tkComma) {
-		part = trimWS(part)
-		if len(part) == 0 {
-			return nil, false
-		}
-		p := selParser{src: src, ts: part, depth: depth}
-		sel, ok := p.selector()
-		if !ok {
-			return nil, false
-		}
-		out = append(out, sel)
-	}
-	return out, len(out) > 0
-}
+// listKind is how a selector list treats an invalid member.
+type listKind uint8
 
-// sub is a parser for a functional pseudo-class's argument tokens one
-// nesting level down, under the same @scope.
-func (p *selParser) sub(ts []token) selParser {
-	return selParser{src: p.src, ts: ts, depth: p.depth + 1, scope: p.scope, usedScope: p.usedScope}
+const (
+	// strictList: an invalid member invalidates the list.
+	strictList listKind = iota
+	// forgivingList: an invalid member drops alone (:is() and
+	// :where()), and an empty result matches nothing.
+	forgivingList
+)
+
+// members parses ts's comma-separated selectors at nesting depth,
+// under p's @scope. p parses each member itself and is back where it
+// was after.
+func (p *selParser) members(ts []token, depth int, kind listKind) ([]selector, bool) {
+	m := p.a.selectors.mark()
+	defer p.a.selectors.drop(m)
+	at, pos, level := p.ts, p.pos, p.depth
+	defer func() { p.ts, p.pos, p.depth = at, pos, level }()
+	for part := range eachTop(ts, tkComma) {
+		p.ts, p.pos, p.depth = trimWS(part), 0, depth
+		sel, ok := p.selector()
+		switch {
+		case ok:
+			p.a.selectors.push(sel)
+		case kind == strictList:
+			return nil, false
+		}
+	}
+	return p.a.selectors.take(m), true
 }
 
 // list parses ts as a selector list one level down; any invalid
 // member invalidates it.
 func (p *selParser) list(ts []token) ([]selector, bool) {
-	var out []selector
-	for _, part := range splitTop(ts, tkComma) {
-		part = trimWS(part)
-		if len(part) == 0 {
-			return nil, false
-		}
-		sp := p.sub(part)
-		sel, ok := sp.selector()
-		if !ok {
-			return nil, false
-		}
-		out = append(out, sel)
-	}
-	return out, len(out) > 0
+	return p.members(ts, p.depth+1, strictList)
 }
 
-// forgivingList parses ts as a <forgiving-selector-list> one level
-// down (:is() and :where()): an invalid member drops alone, and an
-// empty result matches nothing.
-func (p *selParser) forgivingList(ts []token) []selector {
-	var out []selector
-	for _, part := range splitTop(ts, tkComma) {
-		part = trimWS(part)
-		if len(part) == 0 {
-			continue
-		}
-		sp := p.sub(part)
-		if sel, ok := sp.selector(); ok {
-			out = append(out, sel)
-		}
-	}
-	return out
+// forgivingSels parses ts as a <forgiving-selector-list> one level
+// down.
+func (p *selParser) forgivingSels(ts []token) []selector {
+	sels, _ := p.members(ts, p.depth+1, forgivingList)
+	return sels
 }
 
 // selector parses compounds joined by combinators.
 func (p *selParser) selector() (selector, bool) {
-	var sel selector
+	parts, combs := &p.a.compounds, &p.a.combs
+	pm, cm := parts.mark(), combs.mark()
+	defer parts.drop(pm)
+	defer combs.drop(cm)
+	if !p.compounds() {
+		return selector{}, false
+	}
+	return selector{parts: parts.take(pm), combs: combs.take(cm)}, true
+}
+
+// compounds pushes the selector's compounds and combinators onto the
+// arena's stacks.
+func (p *selParser) compounds() bool {
+	parts, combs := &p.a.compounds, &p.a.combs
 	for {
 		c, ok := p.compound()
 		if !ok {
-			return selector{}, false
+			return false
 		}
 		if c.partElem != "" {
 			// A desugared part pseudo-element (::placeholder, ...)
@@ -411,24 +409,21 @@ func (p *selParser) selector() (selector, bool) {
 			// compound of that element name. A compound that was only the
 			// pseudo-element contributes no part of its own.
 			if compoundHasSimple(&c) {
-				sel.parts = append(sel.parts, c)
-				sel.combs = append(sel.combs, ' ')
+				parts.push(c)
+				combs.push(' ')
 			}
-			sel.parts = append(sel.parts, compound{element: c.partElem})
-			if p.pos < len(p.ts) {
-				return selector{}, false
-			}
-			return sel, true
+			parts.push(compound{element: c.partElem})
+			return p.pos == len(p.ts)
 		}
-		sel.parts = append(sel.parts, c)
+		parts.push(c)
 		if c.pseudo != "" && p.pos < len(p.ts) {
-			return selector{}, false
+			return false
 		}
 		sawWS := p.pos < len(p.ts) && p.ts[p.pos].kind == tkWS
 		p.skipWS()
 		t, more := p.peek()
 		if !more {
-			return sel, true
+			return true
 		}
 		comb := byte(' ')
 		switch {
@@ -437,9 +432,9 @@ func (p *selParser) selector() (selector, bool) {
 			p.pos++
 			p.skipWS()
 		case !sawWS:
-			return selector{}, false
+			return false
 		}
-		sel.combs = append(sel.combs, comb)
+		combs.push(comb)
 	}
 }
 
@@ -454,6 +449,19 @@ func compoundHasSimple(c *compound) bool {
 // compound parses one compound selector. At least one simple selector is
 // required.
 func (p *selParser) compound() (compound, bool) {
+	classes := &p.a.classes
+	m := classes.mark()
+	defer classes.drop(m)
+	c, ok := p.simples()
+	if ok {
+		c.classes = classes.take(m)
+	}
+	return c, ok
+}
+
+// simples parses a compound's simple selectors, pushing its classes
+// onto the arena's stack.
+func (p *selParser) simples() (compound, bool) {
 	var c compound
 	seen := false
 	for p.pos < len(p.ts) {
@@ -476,7 +484,7 @@ func (p *selParser) compound() (compound, bool) {
 			if !ok || n.kind != tkIdent {
 				return compound{}, false
 			}
-			c.classes = append(c.classes, n.s)
+			p.a.classes.push(n.s)
 			p.pos++
 		case t.is('&') && p.scope != nil:
 			// Inside @scope, `&` is the scoping root with its
@@ -646,7 +654,7 @@ func (p *selParser) pseudo(c *compound) bool {
 			if p.depth >= maxPseudoDepth {
 				return false
 			}
-			c.isLists = append(c.isLists, isList{sels: p.forgivingList(args), zero: t.s == "where"})
+			c.isLists = append(c.isLists, isList{sels: p.forgivingSels(args), zero: t.s == "where"})
 			return true
 		case "has":
 			args, ok := p.hasArgs(args)

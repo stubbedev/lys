@@ -304,3 +304,32 @@ func mustHighContrast(t *testing.T) *styling.Palette {
 	p.HighContrast = true
 	return p
 }
+
+// Every GUI process compiles the bundle at start: parsing the static
+// stylesheet and preparing lys-ui's theme layer are the bulk of it, and
+// each stays within the allocations the parser's slabs reach (8,222 and
+// 6,015 before them, 14,539 for the whole compile).
+func TestCompilingTheStartBundleStaysWithinItsAllocationBudget(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	isolateConfigDir(t)
+	cfg := config.Defaults()
+	_, rendered, err := styling.ShellPalette(cfg.Styling)
+	if err != nil {
+		t.Fatal(err)
+	}
+	theme := WidgetTheme(rendered, cfg)
+	Compile(cfg)
+	for _, c := range []struct {
+		what   string
+		budget uint64
+		run    func()
+	}{
+		{"parsing the static stylesheet", 820, func() { widget.ParseStylesheet(styling.StaticCSS) }},
+		{"preparing lys-ui's theme layer", 820, func() { widget.PrepareTheme(theme) }},
+		{"compiling the bundle", 1850, func() { Compile(cfg) }},
+	} {
+		if got := testbuild.Mallocs(c.run); got > c.budget {
+			t.Errorf("%s allocates %d times, budget %d", c.what, got, c.budget)
+		}
+	}
+}

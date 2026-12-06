@@ -15190,6 +15190,7 @@
       "math",
       "math/bits",
       "path/filepath",
+      "reflect",
       "runtime",
       "slices",
       "sort",
@@ -15203,7 +15204,6 @@
       "lib/testbuild"
     ],
     "testExternal": [
-      "reflect",
       "testing"
     ]
   },

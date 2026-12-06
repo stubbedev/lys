@@ -1,7 +1,6 @@
 package widget
 
 import (
-	"fmt"
 	"math"
 	"slices"
 	"strconv"
@@ -510,6 +509,7 @@ func motionTokens(t *Theme) [][2]string {
 // rounds every rule in proportion; a step never below zero.
 func radii(css string, radius int) string {
 	var b strings.Builder
+	var digits [20]byte
 	for {
 		i := strings.Index(css, "{r")
 		if i < 0 {
@@ -526,7 +526,10 @@ func radii(css string, radius int) string {
 			continue
 		}
 		b.WriteString(css[:i])
-		b.WriteString(strconv.Itoa(max(0, radius+d)))
+		if b.Len() == 0 {
+			b.Grow(len(css))
+		}
+		b.Write(strconv.AppendInt(digits[:0], int64(max(0, radius+d)), 10))
 		b.WriteString("px")
 		css = css[i+2+n:]
 	}
@@ -552,21 +555,29 @@ func radiusStep(s string) (d, n int, ok bool) {
 // themeCSS renders the theme layer for t.
 func themeCSS(t *Theme) string {
 	var b strings.Builder
+	pair := func(head, a, mid, z, tail string) {
+		b.WriteString(head)
+		b.WriteString(a)
+		b.WriteString(mid)
+		b.WriteString(z)
+		b.WriteString(tail)
+	}
+	rule := func(r [2]string) { pair("", r[0], " { ", r[1], " }\n") }
 	for _, tok := range motionTokens(t) {
-		fmt.Fprintf(&b, "@-lys-define %s %s;\n", tok[0], tok[1])
+		pair("@-lys-define ", tok[0], " ", tok[1], ";\n")
 	}
 	for _, nc := range namedColors(t) {
-		fmt.Fprintf(&b, "@define-color %s %s;\n", nc[0], nc[1])
+		pair("@define-color ", nc[0], " ", nc[1], ";\n")
 	}
 	for _, r := range classRules {
-		fmt.Fprintf(&b, ".%s { %s }\n", r[0], r[1])
+		pair(".", r[0], " { ", r[1], " }\n")
 	}
 	for _, r := range controlRules() {
-		fmt.Fprintf(&b, "%s { %s }\n", r[0], r[1])
+		rule(r)
 	}
 	if t.IsDark() {
 		for _, r := range darkRules {
-			fmt.Fprintf(&b, "%s { %s }\n", r[0], r[1])
+			rule(r)
 		}
 	}
 	if t.Moves() {
@@ -575,7 +586,7 @@ func themeCSS(t *Theme) string {
 		b.WriteString("@keyframes lys-pulse { 50% { opacity: 0.5; } }\nskeleton { animation: lys-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }\n")
 	}
 	for _, r := range partRules {
-		fmt.Fprintf(&b, "%s { %s }\n", r[0], r[1])
+		rule(r)
 	}
 	return radii(b.String(), t.Radius)
 }

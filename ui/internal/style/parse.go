@@ -132,7 +132,9 @@ func (b *Block) Len() int {
 // declarations are warned about and dropped.
 func ParseDeclarations(css string) *Block {
 	p := parser{src: css}
-	decls := p.declarations(tokenize(css))
+	m := p.a.decls.mark()
+	p.declarations(tokenize(css))
+	decls := p.a.decls.take(m)
 	flows := false
 	for i := range decls {
 		if n := decls[i].name; n == "display" || n == "position" {
@@ -399,6 +401,7 @@ func parseSheet(css, base string, resolve ImportResolver, warn func(string)) *Sh
 	ts := tokenize(css)
 	p.stylesheet(ts)
 	s := &p.sheet
+	s.fileRules(p.keys)
 	s.shape, s.shaped = shapeOf(ts, p.varSpans), !p.imported
 	s.orderLayers()
 	for i := range s.rules {
@@ -410,19 +413,13 @@ func parseSheet(css, base string, resolve ImportResolver, warn func(string)) *Sh
 	return s
 }
 
-// keptChunk is how many tokens one allocation of a parser's kept values
-// holds.
-const keptChunk = 1024
-
-// keep moves ts out of the token stream, capacity clipped so that no value
-// can grow over the next one.
+// keep moves ts out of the token stream into the parse's slab; an empty
+// value stays a present one.
 func (p *parser) keep(ts []token) []token {
-	if cap(p.kept)-len(p.kept) < len(ts) {
-		p.kept = make([]token, 0, max(keptChunk, len(ts)))
+	if ts != nil && len(ts) == 0 {
+		return []token{}
 	}
-	at := len(p.kept)
-	p.kept = append(p.kept, ts...)
-	return p.kept[at:len(p.kept):len(p.kept)]
+	return p.a.tokens.clone(ts)
 }
 
 // parser walks the token stream once.
@@ -433,11 +430,21 @@ type parser struct {
 	// @import, whose source the shape does not cover.
 	varSpans [][2]int
 	imported bool
-	// kept holds the value tokens the sheet outlives the parse with, so the
-	// token stream itself, selectors and whitespace included, dies with it.
-	kept  []token
+	// a holds what the sheet outlives the parse with, value tokens
+	// moved out of the token stream among them, so the stream itself,
+	// selectors and whitespace included, dies with it.
+	a     arena
 	sheet Sheet
-	order int
+	// cx and scratch are the context and values a var-free
+	// declaration validates under.
+	cx      ctx
+	scratch Values
+	// keys are the bucket keys of the sheet's rules, by index.
+	keys []bucketKey
+	// refs is colorRefs' scratch, refNames the --names it built.
+	refs     []token
+	refNames map[string]string
+	order    int
 	// startBlock is the @starting-style block of the rule body being
 	// parsed; ruleBody attaches it to the rules it files.
 	startBlock *Block
@@ -594,7 +601,7 @@ func (p *parser) defineColor(ts []token, i int) int {
 		p.warnf("@define-color skipped: want `name value;`")
 		return next
 	}
-	val := colorRefs(trimWS(body[1:]))
+	val := p.colorRefs(trimWS(body[1:]))
 	if len(val) == 0 {
 		p.warnf("@define-color skipped: %s has no value", body[0].s)
 		return next
@@ -613,11 +620,13 @@ func (p *parser) defineColor(ts []token, i int) int {
 // colorRefs rewrites GTK named-color references (`@name`) into
 // `var(--name)`, the form the cascade resolves - what @define-color
 // declares and what the theme layer provides for the Adwaita names.
-func colorRefs(ts []token) []token {
+// The rewrite lives in the parser's scratch until the next call: the
+// caller keeps what it keeps of it before then.
+func (p *parser) colorRefs(ts []token) []token {
 	if !slices.ContainsFunc(ts, func(t token) bool { return t.kind == tkAt }) {
 		return ts
 	}
-	out := make([]token, 0, len(ts)+2)
+	out := p.refs[:0]
 	for _, t := range ts {
 		if t.kind != tkAt {
 			out = append(out, t)
@@ -625,10 +634,25 @@ func colorRefs(ts []token) []token {
 		}
 		out = append(out,
 			token{kind: tkFunc, s: "var", pos: t.pos, end: t.pos},
-			token{kind: tkIdent, s: "--" + t.s, pos: t.pos, end: t.end},
+			token{kind: tkIdent, s: p.refName(t.s), pos: t.pos, end: t.end},
 			token{kind: tkRParen, pos: t.end, end: t.end})
 	}
+	p.refs = out
 	return out
+}
+
+// refName is the custom property a named color @name reads, --name,
+// built once per name and parse.
+func (p *parser) refName(name string) string {
+	if ref, ok := p.refNames[name]; ok {
+		return ref
+	}
+	if p.refNames == nil {
+		p.refNames = map[string]string{}
+	}
+	ref := "--" + name
+	p.refNames[name] = ref
+	return ref
 }
 
 // keyframes parses one @keyframes rule into the sheet: the name, then
@@ -686,7 +710,10 @@ func (p *parser) keyframes(ts []token, i int) int {
 		}
 		prelude := trimWS(body[start:x])
 		stopEnd := blockEnd(body, x)
-		frame := p.keyframe(p.declarations(body[x+1 : stopEnd-1]))
+		m := p.a.decls.mark()
+		p.declarations(body[x+1 : stopEnd-1])
+		frame := p.keyframe(p.a.decls.top(m))
+		p.a.decls.drop(m)
 		for _, off := range keyframeOffsets(prelude) {
 			f := frame
 			f.Offset = off
@@ -1117,13 +1144,14 @@ func (p *parser) qualifiedRule(ts []token, i int) int {
 // its `&`s to the parent list (an absent `&` is the descendant form).
 func (p *parser) ruleBody(ts []token, parent []token) {
 	parent = trimWS(parent)
-	var decls []decl
+	m := p.a.decls.mark()
+	defer p.a.decls.drop(m)
 	start, seg := 0, 0
 	i := 0
 	for i < len(ts) {
 		switch ts[i].kind {
 		case tkLBrace:
-			decls = append(decls, p.declarationsHead(ts[start:i])...)
+			p.declarationsHead(ts[start:i])
 			prelude := trimWS(ts[seg:i])
 			end := blockEnd(ts, i)
 			inner := ts[min(i+1, len(ts)):max(end-1, 0)]
@@ -1136,7 +1164,7 @@ func (p *parser) ruleBody(ts []token, parent []token) {
 			seg = i
 		case tkAt:
 			if atSegmentStart(ts, seg, i) {
-				decls = append(decls, p.declarationsHead(ts[start:i])...)
+				p.declarationsHead(ts[start:i])
 				i = p.nestedAt(ts, i, parent)
 				start, seg = i, i
 			} else {
@@ -1146,11 +1174,12 @@ func (p *parser) ruleBody(ts []token, parent []token) {
 			i++
 		}
 	}
-	decls = append(decls, p.declarations(ts[start:])...)
-	if len(decls) == 0 || p.dead > 0 {
+	p.declarations(ts[start:])
+	if len(p.a.decls.top(m)) == 0 || p.dead > 0 {
 		return
 	}
-	block := &Block{decls: decls}
+	block := p.a.blocks.new()
+	block.decls = p.a.decls.take(m)
 	starting := p.startBlock
 	p.startBlock = nil
 	sels, ok := p.selectorList(parent)
@@ -1167,9 +1196,9 @@ func (p *parser) ruleBody(ts []token, parent []token) {
 // active @scope; one invalid member invalidates the list.
 func (p *parser) selectorList(ts []token) ([]selector, bool) {
 	if p.scope != nil {
-		return parseScopedList(p.src, ts, p.scope.root)
+		return p.a.scopedList(p.src, ts, p.scope.root)
 	}
-	return parseSelectorList(p.src, ts)
+	return p.a.selectorList(p.src, ts)
 }
 
 // atSegmentStart reports whether the token at i begins a fresh
@@ -1307,28 +1336,29 @@ func (p *parser) nestedAt(ts []token, i int, parent []token) int {
 		p.ruleBody(body, parent)
 		p.layerPath = save
 	case "starting-style":
-		p.startBlock = &Block{decls: p.declarations(body)}
+		m := p.a.decls.mark()
+		p.declarations(body)
+		p.startBlock = p.a.blocks.new()
+		p.startBlock.decls = p.a.decls.take(m)
 	default:
 		p.warnAt(ts[i].s)
 	}
 	return end
 }
 
-// declarationsHead parses the declarations ahead of a nested rule:
-// a colon-less entry is the nested selector's start, not a malformed
-// declaration, so it drops silently.
-func (p *parser) declarationsHead(ts []token) []decl {
-	var out []decl
-	for _, raw := range splitTop(ts, tkSemi) {
+// declarationsHead pushes the declarations ahead of a nested rule
+// onto the declaration stack: a colon-less entry is the nested
+// selector's start, not a malformed declaration, so it drops silently.
+func (p *parser) declarationsHead(ts []token) {
+	for raw := range eachTop(ts, tkSemi) {
 		raw = trimWS(raw)
 		if len(raw) == 0 || !hasTopColon(raw) || raw[0].is('&') {
 			continue
 		}
 		if d, ok := p.declaration(raw); ok {
-			out = append(out, d)
+			p.a.decls.push(d)
 		}
 	}
-	return out
 }
 
 func hasTopColon(ts []token) bool {
@@ -1344,21 +1374,18 @@ func hasTopColon(ts []token) bool {
 	return false
 }
 
-// declarations parses a declaration list, dropping malformed entries
-// with a warning.
-func (p *parser) declarations(ts []token) []decl {
-	var out []decl
-	for _, raw := range splitTop(ts, tkSemi) {
+// declarations pushes a declaration list onto the declaration stack,
+// dropping malformed entries with a warning.
+func (p *parser) declarations(ts []token) {
+	for raw := range eachTop(ts, tkSemi) {
 		raw = trimWS(raw)
 		if len(raw) == 0 {
 			continue
 		}
-		d, ok := p.declaration(raw)
-		if ok {
-			out = append(out, d)
+		if d, ok := p.declaration(raw); ok {
+			p.a.decls.push(d)
 		}
 	}
-	return out
 }
 
 // declaration parses `name: value`.
@@ -1376,7 +1403,7 @@ func (p *parser) declaration(ts []token) (decl, bool) {
 		return decl{}, false
 	}
 	name := ts[0].s
-	val, imp := takeImportant(colorRefs(trimWS(ts[j+1:])))
+	val, imp := takeImportant(p.colorRefs(trimWS(ts[j+1:])))
 	if val == nil {
 		p.warnf("declaration skipped: %s", badText(rawText(p.src, ts)))
 		return decl{}, false
@@ -1389,7 +1416,7 @@ func (p *parser) declaration(ts []token) (decl, bool) {
 		p.noteVar(name, val)
 		d.custom = true
 		if d.hasVar {
-			d.subs = new(varParses)
+			d.subs = p.a.subs.new()
 		}
 		return d, true
 	}
@@ -1420,22 +1447,23 @@ func (p *parser) declaration(ts []token) (decl, bool) {
 		return decl{}, false
 	}
 	if d.hasVar && d.wide == wideNone {
-		d.subs = new(varParses)
+		d.subs = p.a.subs.new()
 	}
 	if d.wide != wideNone || d.hasVar {
 		return d, true
 	}
 	// A var-free value is validated now: CSS drops an invalid
 	// declaration at parse time, so it never wins the cascade.
-	scratch := initialValues()
-	cx := ctx{rem: parseRem, em: parseRem, weight: 400}
-	if !d.parse(val, &cx, &scratch) {
+	p.scratch = initialValues()
+	p.cx = ctx{rem: parseRem, em: parseRem, weight: 400}
+	if !d.parse(val, &p.cx, &p.scratch) {
 		p.warnf("declaration skipped: %s: %s", name, badText(rawText(p.src, val)))
 		return decl{}, false
 	}
-	if !cx.dep {
-		d.pre = &scratch
-		if cx.usedRem {
+	if !p.cx.dep {
+		d.pre = p.a.values.new()
+		*d.pre = p.scratch
+		if p.cx.usedRem {
 			d.preRem = parseRem
 		}
 	}
@@ -1522,7 +1550,6 @@ func (p *parser) add(sel selector, block, start *Block) {
 		return
 	}
 	s := &p.sheet
-	idx := intconv.Clamp[int32](len(s.rules))
 	if p.scope != nil {
 		sel.upper = p.scope.upper
 	}
@@ -1572,25 +1599,60 @@ func (p *parser) add(sel selector, block, start *Block) {
 			s.sens.Revert = true
 		}
 	}
-	switch key.kind {
-	case bucketID:
-		if s.byID == nil {
-			s.byID = map[string][]int32{}
-		}
-		s.byID[key.name] = append(s.byID[key.name], idx)
-	case bucketClass:
-		if s.byClass == nil {
-			s.byClass = map[string][]int32{}
-		}
-		s.byClass[key.name] = append(s.byClass[key.name], idx)
-	case bucketElement:
-		if s.byElement == nil {
-			s.byElement = map[string][]int32{}
-		}
-		s.byElement[key.name] = append(s.byElement[key.name], idx)
-	default:
-		s.universal = append(s.universal, idx)
+	p.keys = append(p.keys, key)
+}
+
+// fileRules files every rule under its bucket, keys[i] rule i's: the
+// rule indices sorted by bucket, in source order within one, are one
+// array every bucket is a window of.
+func (s *Sheet) fileRules(keys []bucketKey) {
+	order := make([]int32, len(keys))
+	for i := range order {
+		order[i] = intconv.Clamp[int32](i)
 	}
+	slices.SortStableFunc(order, func(a, b int32) int {
+		ka, kb := keys[a], keys[b]
+		if ka.kind != kb.kind {
+			return int(ka.kind) - int(kb.kind)
+		}
+		return strings.Compare(ka.name, kb.name)
+	})
+	var distinct [bucketElement + 1]int
+	for i, r := range order {
+		if i == 0 || keys[r] != keys[order[i-1]] {
+			distinct[keys[r].kind]++
+		}
+	}
+	s.byID = bucketMap(distinct[bucketID])
+	s.byClass = bucketMap(distinct[bucketClass])
+	s.byElement = bucketMap(distinct[bucketElement])
+	for start := 0; start < len(order); {
+		key := keys[order[start]]
+		end := start + 1
+		for end < len(order) && keys[order[end]] == key {
+			end++
+		}
+		run := order[start:end:end]
+		switch key.kind {
+		case bucketID:
+			s.byID[key.name] = run
+		case bucketClass:
+			s.byClass[key.name] = run
+		case bucketElement:
+			s.byElement[key.name] = run
+		case bucketUniversal:
+			s.universal = run
+		}
+		start = end
+	}
+}
+
+// bucketMap is a bucket index for n names, nil for none.
+func bucketMap(n int) map[string][]int32 {
+	if n == 0 {
+		return nil
+	}
+	return make(map[string][]int32, n)
 }
 
 // bucketKind is what files a rule: its subject's id, else its first
