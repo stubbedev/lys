@@ -133,6 +133,7 @@ func NewDropdownRows(face render.Font, sizePx float64, items []DropdownRow, sele
 
 func buildDropdown(ctor string, face render.Font, sizePx float64, entries []DropdownRow, selected int) *Dropdown {
 	d := &Dropdown{face: requireFace(ctor, face), sizePx: sizePx, entries: entries, selected: -1}
+	d.typeAhead.bind(d)
 	d.faceBtn.SetElement("button")
 	d.faceArrow.SetElement("arrow")
 	setParents(d, &d.faceBtn)
@@ -567,7 +568,7 @@ func (d *Dropdown) InsertRune(r rune) {
 		d.Open()
 		return
 	}
-	next, ok := d.typeAhead.next(d, r, d.selected, len(d.entries), func(i int) (string, bool) {
+	next, ok := d.typeAhead.next(r, d.selected, len(d.entries), func(i int) (string, bool) {
 		return d.entries[i].Label, !d.entries[i].Header
 	})
 	if ok {

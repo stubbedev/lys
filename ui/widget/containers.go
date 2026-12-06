@@ -714,7 +714,7 @@ type Scroll struct {
 	dragStartOffY int
 
 	// auto-hide: bar alpha 0..1, the running fade's Cancel so a fresh
-	// fade replaces the previous one mid-flight, and cancelHide the
+	// fade replaces the previous one mid-flight, and hideBars the
 	// dwell after the last scroll or hover that ends in the fade out.
 	// fadeTarget is the target the running fade aims at: a second
 	// request for the same target would restart the same animation, so
@@ -723,7 +723,7 @@ type Scroll struct {
 	fadeTarget float64
 	hovered    bool
 	cancelFade anim.Cancel
-	cancelHide anim.Cancel
+	hideBars   anim.Timer
 
 	// watchers hear every range change (WatchRange) at the end of the
 	// Arrange that applies it; ranges is the pair they last heard, so an
@@ -799,7 +799,9 @@ func (s *Scroll) SetEnabled(enabled bool) {
 
 // NewScroll wraps child in a scrollable viewport.
 func NewScroll(child Widget) *Scroll {
-	return &Scroll{child: child}
+	s := &Scroll{child: child}
+	s.hideBars.Bind(s, s.dwelt)
+	return s
 }
 
 // SetChild replaces the wrapped child. The old child detaches like any
@@ -925,18 +927,14 @@ func (s *Scroll) showBars() {
 // animation clock, the dwell running before replaced; a hovered scroll
 // keeps its bars until the pointer leaves.
 func (s *Scroll) hideLater() {
-	if s.cancelHide != nil {
-		s.cancelHide()
-		s.cancelHide = nil
-	}
 	if s.hovered || !s.ShowBars {
+		s.hideBars.Stop()
 		return
 	}
-	s.cancelHide = anim.Play(s, anim.Delay(barDwell), anim.Animate(0, func(float64) {
-		s.cancelHide = nil
-		s.fadeTo(0)
-	}))
+	s.hideBars.Restart(barDwell)
 }
+
+func (s *Scroll) dwelt() { s.fadeTo(0) }
 
 // fadeTo animates the bar alpha toward to, canceling any fade still
 // running: the new tween's first callback takes over from the old

@@ -123,6 +123,7 @@ func NewCommandList(face render.Font, sizePx float64, groups ...CommandGroup) *C
 
 // build assembles the command under search, nil for none, over groups.
 func (c *Command) build(search *Box, groups []CommandGroup) {
+	c.typeAhead.bind(c)
 	c.column, c.list = NewBox(Column, 0, 0), NewBox(Column, 0, 4)
 	c.SetElement("command")
 	c.empty = NewLabel(c.face, c.sizePx, "No results found.", 0)
@@ -414,7 +415,7 @@ func (c *Command) InsertRune(r rune) {
 		c.pick()
 		return
 	}
-	next, ok := c.typeAhead.next(c, r, c.highlight, len(c.shown), func(i int) (string, bool) {
+	next, ok := c.typeAhead.next(r, c.highlight, len(c.shown), func(i int) (string, bool) {
 		return c.shown[i].item.Label, !c.shown[i].item.Disabled
 	})
 	if ok {

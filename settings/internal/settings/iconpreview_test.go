@@ -158,8 +158,8 @@ func TestAStatefulIconPreviewStepsThroughItsStatesWhileShown(t *testing.T) {
 	h.p.SetVisible(false)
 	h.paint()
 	h.wait(3 * iconStatePeriod)
-	if want := (initial + 2) % n; h.p.at != want || h.p.pending != nil {
-		t.Fatalf("hidden, the preview moved on to state %d (step pending %v), want %d", h.p.at, h.p.pending != nil, want)
+	if want := (initial + 2) % n; h.p.at != want || h.p.next.Pending() {
+		t.Fatalf("hidden, the preview moved on to state %d (step pending %v), want %d", h.p.at, h.p.next.Pending(), want)
 	}
 	h.p.SetVisible(true)
 	h.paint()
@@ -184,8 +184,8 @@ func TestAnIconPreviewStartsOverWithANewIcon(t *testing.T) {
 	h.paint()
 	h.wait(iconStatePeriod)
 	h.p.SetThemeName(config.BatteryAnimatedIcon)
-	if h.p.at != -1 || h.p.pending != nil {
-		t.Fatalf("a new icon kept the tour at state %d (step pending %v)", h.p.at, h.p.pending != nil)
+	if h.p.at != -1 || h.p.next.Pending() {
+		t.Fatalf("a new icon kept the tour at state %d (step pending %v)", h.p.at, h.p.next.Pending())
 	}
 	h.paint()
 	initial, states := h.initial(t)
@@ -209,8 +209,8 @@ func TestAStatefulIconPreviewHoldsUnderReducedMotion(t *testing.T) {
 	if len(h.p.IconStates()) < 2 {
 		t.Fatalf("the animated wifi icon declares the states %v", h.p.IconStates())
 	}
-	if h.p.at != -1 || h.p.pending != nil {
-		t.Errorf("under reduced motion the preview stepped to state %d (step pending %v)", h.p.at, h.p.pending != nil)
+	if h.p.at != -1 || h.p.next.Pending() {
+		t.Errorf("under reduced motion the preview stepped to state %d (step pending %v)", h.p.at, h.p.next.Pending())
 	}
 }
 
@@ -235,8 +235,8 @@ func TestAStatefulIconPreviewReturnsToItsInitialStateWhenMotionIsReduced(t *test
 	anim.SetReduced(true)
 	h.paint()
 	got := h.paint()
-	if h.p.at != -1 || h.p.pending != nil {
-		t.Fatalf("under reduced motion the preview stays at state %d (step pending %v)", h.p.at, h.p.pending != nil)
+	if h.p.at != -1 || h.p.next.Pending() {
+		t.Fatalf("under reduced motion the preview stays at state %d (step pending %v)", h.p.at, h.p.next.Pending())
 	}
 	fresh := newIconPreview(config.WifiAnimatedIcon, iconPreviewPx)
 	root := widget.NewBox(widget.Column, 0, 0)
@@ -268,8 +268,8 @@ func TestAPlainIconPreviewNeverSteps(t *testing.T) {
 	if h.p.IconStates() != nil || h.p.InitialIconState() != "" || h.p.Err() != nil {
 		t.Fatalf("the plain wifi icon has the states %v, initial %q (%v)", h.p.IconStates(), h.p.InitialIconState(), h.p.Err())
 	}
-	if h.p.at != -1 || h.p.pending != nil {
-		t.Errorf("a plain icon's preview stepped to state %d (step pending %v)", h.p.at, h.p.pending != nil)
+	if h.p.at != -1 || h.p.next.Pending() {
+		t.Errorf("a plain icon's preview stepped to state %d (step pending %v)", h.p.at, h.p.next.Pending())
 	}
 }
 

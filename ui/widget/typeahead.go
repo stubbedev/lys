@@ -16,16 +16,20 @@ const typeAheadTimeout = time.Second
 // typed prefix, case-insensitively, a repeated key cycles among the
 // rows sharing it, and the chain resets after typeAheadTimeout idle.
 type typeAhead struct {
-	typed  string
-	cancel anim.Cancel
+	typed string
+	idle  anim.Timer
 }
+
+func (t *typeAhead) bind(owner anim.Owner) { t.idle.Bind(owner, t.reset) }
+
+func (t *typeAhead) reset() { t.typed = "" }
 
 // next applies r to the chain over n rows, label(i) giving row i's
 // label and whether it takes part, and returns the row to move to from
 // current. A key that matches nothing reports false and leaves every
 // bit of state alone, so it never fights the keys around it. Each
 // accepted key restarts the idle timer.
-func (t *typeAhead) next(owner anim.Owner, r rune, current, n int, label func(i int) (string, bool)) (int, bool) {
+func (t *typeAhead) next(r rune, current, n int, label func(i int) (string, bool)) (int, bool) {
 	key := strings.ToLower(string(r))
 	prefix := t.typed + key
 	rows := prefixRows(prefix, n, label)
@@ -51,7 +55,7 @@ func (t *typeAhead) next(owner anim.Owner, r rune, current, n int, label func(i 
 		}
 	}
 	t.typed = prefix
-	t.arm(owner)
+	t.idle.Restart(typeAheadTimeout)
 	return target, true
 }
 
@@ -65,19 +69,4 @@ func prefixRows(prefix string, n int, label func(i int) (string, bool)) []int {
 		}
 	}
 	return rows
-}
-
-// arm (re)starts the idle timer that clears the chain; the delay keeps
-// its duration under reduced motion, like every timing skeleton.
-func (t *typeAhead) arm(owner anim.Owner) {
-	if t.cancel != nil {
-		t.cancel()
-	}
-	t.cancel = anim.Play(owner, anim.Sequence(
-		anim.Delay(typeAheadTimeout),
-		anim.Animate(0, func(float64) {
-			t.typed = ""
-			t.cancel = nil
-		}),
-	))
 }

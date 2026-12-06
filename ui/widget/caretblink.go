@@ -6,7 +6,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
 // The caret blinks as GTK's does: on for half of a gtk-cursor-blink-time
@@ -32,21 +31,21 @@ const (
 	caretBlinkFlips = int((caretBlinkTimeout - 1) / caretBlinkHalf)
 )
 
-// CaretBlink is a caret's blink phase and the one pending piece toggling it.
+// CaretBlink is a caret's blink phase and the one timer toggling it.
 type CaretBlink struct {
-	owner  anim.Owner
 	hidden bool
-	cancel anim.Cancel
 	dirty  func()
-	land   func(float64)
-	due    time.Time
+	flip   anim.Timer
 	flips  int
 }
 
 // Bind sets the widget whose caret blinks, which owns the blink, and the
 // repaint that damages the caret on each flip; a field binds them once,
 // at construction.
-func (b *CaretBlink) Bind(owner anim.Owner, repaint func()) { b.owner, b.dirty = owner, repaint }
+func (b *CaretBlink) Bind(owner anim.Owner, repaint func()) {
+	b.dirty = repaint
+	b.flip.Bind(owner, b.flipped)
+}
 
 // Hidden reports whether the caret is in its off phase.
 func (b *CaretBlink) Hidden() bool { return b.hidden }
@@ -62,35 +61,18 @@ func (b *CaretBlink) Restart() {
 	}
 	b.solid()
 	b.flips = 0
-	b.due = animclock.Now().Add(caretBlinkHalf)
-	if b.cancel == nil {
-		b.arm(caretBlinkHalf)
-	}
+	b.flip.Restart(caretBlinkHalf)
 }
 
-func (b *CaretBlink) arm(after time.Duration) {
-	if b.land == nil {
-		b.land = b.landed
-	}
-	b.cancel = anim.Play(b.owner, anim.Delay(after), anim.Animate(0, b.land))
-}
-
-func (b *CaretBlink) landed(float64) {
-	now := animclock.Now()
-	if now.Before(b.due) {
-		b.arm(b.due.Sub(now))
-		return
-	}
+func (b *CaretBlink) flipped() {
 	b.flips++
 	b.hidden = !b.hidden
 	b.dirty()
 	if b.flips >= caretBlinkFlips {
-		b.cancel = nil
 		b.solid()
 		return
 	}
-	b.due = now.Add(caretBlinkHalf)
-	b.arm(caretBlinkHalf)
+	b.flip.Restart(caretBlinkHalf)
 }
 
 func (b *CaretBlink) solid() {
@@ -102,10 +84,7 @@ func (b *CaretBlink) solid() {
 
 // Stop ends the blink with the caret solid.
 func (b *CaretBlink) Stop() {
-	if b.cancel != nil {
-		b.cancel()
-		b.cancel = nil
-	}
+	b.flip.Stop()
 	b.solid()
 }
 

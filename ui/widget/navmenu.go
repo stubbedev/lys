@@ -60,7 +60,7 @@ type NavigationMenu struct {
 	// open panel.
 	pointer, inViewport bool
 	pending             int
-	timer               anim.Cancel
+	timer               anim.Timer
 	close               func()
 
 	caret *anim.Spring
@@ -113,6 +113,7 @@ func NewNavigationMenu(face render.Font, items ...NavigationMenuItem) *Navigatio
 	})
 	m.initComposite(m, m.row)
 	m.boxed = true
+	m.timer.Bind(m, m.due)
 	return m
 }
 
@@ -159,27 +160,41 @@ func (m *NavigationMenu) hoverTrigger(i int) {
 // pending trigger's open after the open delay, closed after the close
 // grace once the pointer left the menu and the panel.
 func (m *NavigationMenu) settle() {
-	if m.timer != nil {
-		m.timer()
-		m.timer = nil
+	switch m.wants() {
+	case navMenuClose:
+		m.timer.Restart(navMenuCloseDelay)
+	case navMenuOpen:
+		m.timer.Restart(navMenuOpenDelay)
+	default:
+		m.timer.Stop()
 	}
+}
+
+type navMenuWant uint8
+
+const (
+	navMenuStay navMenuWant = iota
+	navMenuClose
+	navMenuOpen
+)
+
+func (m *NavigationMenu) wants() navMenuWant {
 	want := m.pointer || m.inViewport
 	switch {
 	case !want && m.active >= 0:
-		m.timer = anim.Start(m, navMenuCloseDelay, func(t float64) {
-			if t >= 1 {
-				m.timer = nil
-				m.dismiss()
-			}
-		})
+		return navMenuClose
 	case want && m.active < 0 && m.pending >= 0:
-		i := m.pending
-		m.timer = anim.Start(m, navMenuOpenDelay, func(t float64) {
-			if t >= 1 {
-				m.timer = nil
-				m.show(i, false)
-			}
-		})
+		return navMenuOpen
+	}
+	return navMenuStay
+}
+
+func (m *NavigationMenu) due() {
+	switch m.wants() {
+	case navMenuClose:
+		m.dismiss()
+	case navMenuOpen:
+		m.show(m.pending, false)
 	}
 }
 

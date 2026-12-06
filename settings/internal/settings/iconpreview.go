@@ -27,14 +27,16 @@ const iconStatePeriod = 1200 * time.Millisecond
 // A plain icon is never moved.
 type iconPreview struct {
 	*widget.Icon
-	pending anim.Cancel
+	next anim.Timer
 	// at is the index of the state the preview last stepped to, -1
 	// while it rests in the icon's initial state.
 	at int
 }
 
 func newIconPreview(name string, size int) *iconPreview {
-	return &iconPreview{Icon: widget.NewThemeIcon(name, size), at: -1}
+	p := &iconPreview{Icon: widget.NewThemeIcon(name, size), at: -1}
+	p.next.Bind(p, p.step)
+	return p
 }
 
 // Paint draws the icon, then arms its next step, or under reduced
@@ -53,20 +55,13 @@ func (p *iconPreview) SetThemeName(name string) {
 	if name == p.Name() {
 		return
 	}
-	p.cancelStep()
+	p.next.Stop()
 	p.at = -1
 	p.Icon.SetThemeName(name)
 }
 
-func (p *iconPreview) cancelStep() {
-	if p.pending != nil {
-		p.pending()
-		p.pending = nil
-	}
-}
-
 func (p *iconPreview) rest() {
-	p.cancelStep()
+	p.next.Stop()
 	if p.at < 0 {
 		return
 	}
@@ -75,14 +70,13 @@ func (p *iconPreview) rest() {
 }
 
 func (p *iconPreview) arm() {
-	if p.pending != nil || len(p.IconStates()) < 2 {
+	if p.next.Pending() || len(p.IconStates()) < 2 {
 		return
 	}
-	p.pending = anim.Play(p, anim.Delay(iconStatePeriod), anim.Animate(0, func(float64) { p.step() }))
+	p.next.Restart(iconStatePeriod)
 }
 
 func (p *iconPreview) step() {
-	p.pending = nil
 	if anim.Instant() {
 		p.rest()
 		return

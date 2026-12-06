@@ -73,7 +73,7 @@ func TestCaretBlinks(t *testing.T) {
 	if err := r.SetFocus(other); err != nil {
 		t.Fatal(err)
 	}
-	if e.blink.cancel != nil || e.blink.hidden {
+	if e.blink.flip.Pending() || e.blink.hidden {
 		t.Error("the blink outlived the focus")
 	}
 }
@@ -89,7 +89,7 @@ func TestCaretDoesNotBlinkUnderReducedMotion(t *testing.T) {
 	if err := (&Router{Root: root}).SetFocus(e); err != nil {
 		t.Fatal(err)
 	}
-	if e.blink.cancel != nil {
+	if e.blink.flip.Pending() {
 		t.Error("a blink started under reduced motion")
 	}
 }

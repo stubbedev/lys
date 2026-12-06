@@ -167,7 +167,8 @@ type TouchTracker struct {
 	pinching  bool
 	d0, a0    float64 // the pair's starting distance and angle
 	centroid  Point
-	longPress anim.Cancel
+	longPress anim.Timer
+	pressID   int32
 }
 
 // pointer is the emulation sink.
@@ -304,27 +305,24 @@ func (t *TouchTracker) pair() (Point, Point) {
 
 // armLongPress schedules the long-press check on the animation clock.
 func (t *TouchTracker) armLongPress(id int32) {
-	t.cancelLongPress()
-	t.longPress = anim.Play(t.Owner, anim.Delay(longPressDelay), anim.Animate(0, func(float64) {
-		t.longPress = nil
-		c := t.contacts[id]
-		if t.mode != touchPointer || c == nil {
-			return
-		}
-		if t.Router.Gesture(Gesture{Kind: GestureLongPress, Phase: GestureEnd, At: c.at, Fingers: 1}) {
-			t.pointer().TouchCancel()
-			t.mode = touchDone
-		}
-	}))
+	t.pressID = id
+	t.longPress.Bind(t.Owner, t.longPressed)
+	t.longPress.Restart(longPressDelay)
+}
+
+func (t *TouchTracker) longPressed() {
+	c := t.contacts[t.pressID]
+	if t.mode != touchPointer || c == nil {
+		return
+	}
+	if t.Router.Gesture(Gesture{Kind: GestureLongPress, Phase: GestureEnd, At: c.at, Fingers: 1}) {
+		t.pointer().TouchCancel()
+		t.mode = touchDone
+	}
 }
 
 // cancelLongPress drops a pending long-press check.
-func (t *TouchTracker) cancelLongPress() {
-	if t.longPress != nil {
-		t.longPress()
-		t.longPress = nil
-	}
-}
+func (t *TouchTracker) cancelLongPress() { t.longPress.Stop() }
 
 func midpoint(a, b Point) Point { return Point{X: (a.X + b.X) / 2, Y: (a.Y + b.Y) / 2} }
 

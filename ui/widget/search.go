@@ -33,7 +33,7 @@ type SearchEntry struct {
 	OnSearchChanged func(text string)
 
 	delay  time.Duration
-	cancel anim.Cancel
+	settle anim.Timer
 }
 
 // NewSearchEntry returns a search field with an optional placeholder.
@@ -50,6 +50,7 @@ func NewSearchEntry(face render.Font, sizePx float64, placeholder string) *Searc
 		return true
 	}
 	s.OnChanged = s.textChanged
+	s.settle.Bind(s, s.settled)
 	return s
 }
 
@@ -74,19 +75,7 @@ func (s *SearchEntry) textChanged(text string) {
 
 // fireChanged schedules the settled signal on the animation clock: the
 // next tick for a zero delay, the delay's completion tick otherwise.
-func (s *SearchEntry) fireChanged() {
-	if s.cancel != nil {
-		s.cancel()
-	}
-	if s.delay == 0 {
-		s.cancel = anim.Drive(s, func(time.Time) bool {
-			s.settled()
-			return false
-		})
-		return
-	}
-	s.cancel = anim.Play(s, anim.Delay(s.delay), anim.Animate(0, func(float64) { s.settled() }))
-}
+func (s *SearchEntry) fireChanged() { s.settle.Restart(s.delay) }
 
 func (s *SearchEntry) settled() {
 	if s.OnSearchChanged != nil {

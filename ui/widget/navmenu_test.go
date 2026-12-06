@@ -8,8 +8,14 @@ import (
 )
 
 func newTestNavMenu(t *testing.T) (*NavigationMenu, *fakeSurfaceHost, *int) {
+	m, host, docs, _ := newTestNavMenuClock(t)
+	return m, host, docs
+}
+
+func newTestNavMenuClock(t *testing.T) (*NavigationMenu, *fakeSurfaceHost, *int, *animClock) {
 	t.Helper()
 	t.Cleanup(anim.SetInstant(true))
+	c := pinAnimClock(t)
 	face := goldenFace(t)
 	docs := 0
 	m := NewNavigationMenu(face,
@@ -24,8 +30,8 @@ func newTestNavMenu(t *testing.T) (*NavigationMenu, *fakeSurfaceHost, *int) {
 	)
 	host := &fakeSurfaceHost{}
 	SetSurfaceHost(m, host)
-	arrangeTree(t, m, 600, 40)
-	return m, host, &docs
+	c.arrangeTree(t, m, 600, 40)
+	return m, host, &docs, c
 }
 
 // Clicking triggers swaps their panels in one viewport and moves the
@@ -53,16 +59,27 @@ func TestNavigationMenuClicks(t *testing.T) {
 // Resting the pointer on a trigger opens it; leaving the menu and the
 // panel closes it.
 func TestNavigationMenuHover(t *testing.T) {
-	m, host, _ := newTestNavMenu(t)
+	m, host, _, c := newTestNavMenuClock(t)
 	r := &Router{Root: m}
 	b := m.triggers[1].Bounds()
 	r.Move(Point{X: b.X + 2, Y: b.Y + 2})
+	if m.Active() != -1 {
+		t.Fatal("the panel opened before its delay")
+	}
+	wakes, took := c.wakesUntil(func() bool { return m.Active() == 1 })
 	if m.Active() != 1 {
 		t.Fatalf("hovering the trigger opened %d", m.Active())
 	}
+	if wakes != 1 || took != navMenuOpenDelay {
+		t.Errorf("the panel opened after %d wakes and %v, want 1 wake at %v", wakes, took, navMenuOpenDelay)
+	}
 	r.Leave()
+	wakes, took = c.wakesUntil(func() bool { return m.Active() == -1 })
 	if m.Active() != -1 || host.closed != 1 {
 		t.Error("leaving the menu kept the panel open")
+	}
+	if wakes != 1 || took != navMenuCloseDelay {
+		t.Errorf("the panel closed after %d wakes and %v, want 1 wake at %v", wakes, took, navMenuCloseDelay)
 	}
 }
 

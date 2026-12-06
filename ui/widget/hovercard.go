@@ -26,7 +26,7 @@ type HoverCard struct {
 	// trigger and card report the pointer or focus on the trigger and
 	// the pointer on the card.
 	trigger, card bool
-	timer         anim.Cancel
+	timer         anim.Timer
 	close         func()
 }
 
@@ -52,6 +52,7 @@ func NewHoverCard(trigger, content Widget) *HoverCard {
 	h.SetElement("hovercard")
 	h.initComposite(h, trigger)
 	h.boxed = true
+	h.timer.Bind(h, h.due)
 	return h
 }
 
@@ -75,29 +76,26 @@ func (h *HoverCard) FocusMoved(_, to Widget) {
 // after the open delay, closed after the close delay, nothing pending
 // when it already is what they ask.
 func (h *HoverCard) settle() {
-	want := h.trigger || h.card
-	if h.timer != nil {
-		h.timer()
-		h.timer = nil
-	}
+	want := h.wanted()
 	if want == h.Open() {
+		h.timer.Stop()
 		return
 	}
 	delay := hoverCardCloseDelay
 	if want {
 		delay = hoverCardOpenDelay
 	}
-	h.timer = anim.Start(h, delay, func(t float64) {
-		if t < 1 {
-			return
-		}
-		h.timer = nil
-		if want {
-			h.show()
-		} else {
-			h.hide()
-		}
-	})
+	h.timer.Restart(delay)
+}
+
+func (h *HoverCard) wanted() bool { return h.trigger || h.card }
+
+func (h *HoverCard) due() {
+	if h.wanted() {
+		h.show()
+		return
+	}
+	h.hide()
 }
 
 // show opens the card under the trigger.

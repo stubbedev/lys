@@ -13,9 +13,10 @@ func TestWidgetPopoversKeepTheirGap(t *testing.T) {
 	picker.trigger.OnClick()
 	dropdown, dropdownHost := newDropdown(t, "a", "b")
 	dropdown.Open()
-	card, trigger, cardHost := newTestHoverCard(t)
+	card, trigger, cardHost, cardClock := newTestHoverCard(t)
 	b := trigger.Bounds()
 	(&Router{Root: card}).Move(Point{X: b.X + 2, Y: b.Y + 2})
+	cardClock.wakesUntil(card.Open)
 	nav, navHost, _ := newTestNavMenu(t)
 	nav.triggers[0].OnClick()
 	for _, opened := range []struct {
