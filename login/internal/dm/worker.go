@@ -190,8 +190,9 @@ func awaitActive(ctx context.Context, m logind.Manager, activations *logind.Acti
 // logind has made the session the active one of its seat: the seat's
 // devices, which a compositor opens at once, are granted to the active
 // session alone. The watch for that is up before PAM opens the session,
-// as logind may announce it before pam_systemd returns.
-func openActive(open func() ([]string, error)) ([]string, logind.SessionID, error) {
+// as logind may announce it before pam_systemd returns. what names the
+// session in the log line that marks it active.
+func openActive(what string, open func() ([]string, error)) ([]string, logind.SessionID, error) {
 	ctx := context.Background()
 	conn, err := logind.Dial(ctx)
 	if err != nil {
@@ -214,13 +215,15 @@ func openActive(open func() ([]string, error)) ([]string, logind.SessionID, erro
 	if err := awaitActive(ctx, m, activations, id, activeWait); err != nil {
 		return nil, "", err
 	}
+	log.Printf("dm: %s: PAM opened logind session %s, now active", what, id)
 	return pamEnv, id, nil
 }
 
 // startAs starts argv as a, in the active session openActive opened for
 // it, in a session of its own with the VT as its controlling terminal
-// and standard input; output goes to the worker's log.
-func (o WorkerOptions) startAs(a account, argv, env []string) (*exec.Cmd, error) {
+// and standard input; output goes to the worker's log. what names it in
+// the log line that marks its start.
+func (o WorkerOptions) startAs(what string, a account, argv, env []string) (*exec.Cmd, error) {
 	tty, err := os.OpenFile(fmt.Sprintf("/dev/tty%d", o.VT), os.O_RDWR|syscall.O_NOCTTY, 0)
 	if err != nil {
 		return nil, fmt.Errorf("open the VT: %w", err)
@@ -236,6 +239,7 @@ func (o WorkerOptions) startAs(a account, argv, env []string) (*exec.Cmd, error)
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start %s as %s: %w", argv[0], a.name, err)
 	}
+	log.Printf("dm: %s: started %s as %s", what, argv[0], a.name)
 	return cmd, nil
 }
 
@@ -255,18 +259,20 @@ func RunGreeter(o WorkerOptions, greeterUser string, compositor, extraEnv []stri
 	defer func() {
 		if err := login.Close(); err != nil {
 			log.Printf("dm: greeter: %v", err)
+			return
 		}
+		log.Printf("dm: the greeter: PAM closed its session")
 	}()
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
 	defer signal.Stop(stop)
-	pamEnv, _, err := openActive(func() ([]string, error) {
+	pamEnv, _, err := openActive("the greeter", func() ([]string, error) {
 		return login.OpenSession(o.sessionEnv("greeter", greeterSessionType))
 	})
 	if err != nil {
 		return fmt.Errorf("greeter session: %w", err)
 	}
-	cmd, err := o.startAs(a, compositor, a.environ(pamEnv, extraEnv))
+	cmd, err := o.startAs("the greeter", a, compositor, a.environ(pamEnv, extraEnv))
 	if err != nil {
 		return err
 	}
@@ -537,7 +543,8 @@ func RunSession(o WorkerOptions, rw io.ReadWriter) error {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
 	defer signal.Stop(stop)
-	pamEnv, sessionID, err := openActive(func() ([]string, error) { return login.OpenSession(sessionEnv) })
+	what := "the session of " + login.User()
+	pamEnv, sessionID, err := openActive(what, func() ([]string, error) { return login.OpenSession(sessionEnv) })
 	if err != nil {
 		return ch.send(event{Kind: evFailed, Text: err.Error()})
 	}
@@ -548,7 +555,7 @@ func RunSession(o WorkerOptions, rw io.ReadWriter) error {
 		return ch.send(event{Kind: evFailed, Text: err.Error()})
 	}
 	defer func() { _ = held.Close() }()
-	cmd, err := o.startAs(a, argv, env)
+	cmd, err := o.startAs(what, a, argv, env)
 	if err != nil {
 		return ch.send(event{Kind: evFailed, Text: err.Error()})
 	}

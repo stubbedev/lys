@@ -300,6 +300,30 @@ def in_order(m, *steps):
         assert times[i - 1] < times[i], f"{steps[i]} at {times[i]}us came before {steps[i - 1]} at {times[i - 1]}us"
 
 
+login_steps = [
+    ("the splash answered its deactivate", r'msg="recorded the last frame for whoever takes the screen over"', None),
+    ("the greeter's PAM session is active", r"dm: the greeter: PAM opened logind session \S+, now active", 15),
+    ("the greeter's compositor started", r"dm: the greeter: started ", 5),
+    ("the greeter's first frame is on screen", r"dm: quit the splash: the greeter's first frame is on screen", None),
+    ("the daemon stops the greeter", r"dm: stop the greeter: alice logged in", None),
+    ("the greeter's PAM session closed", r"dm: the greeter: PAM closed its session", 15),
+    ("the greeter's worker exited", r"dm: the greeter's worker exited", 5),
+    ("the session's PAM opens", r"pam_unix\(lys-login:session\): session opened for user alice", 5),
+    ("the session's PAM session is active", r"dm: the session of alice: PAM opened logind session \S+, now active", 15),
+    ("the session's compositor started", r"dm: the session of alice: started ", 5),
+]
+
+
+def login_breakdown(m):
+    entries = journal(m)
+    times = [(what, when(entries, None, pattern), bound) for what, pattern, bound in login_steps]
+    for (before, t0, _), (after, t1, bound) in zip(times, times[1:]):
+        took = (t1 - t0) / 1e6
+        print(f"{after}: {took * 1000:.1f} ms after {before.removeprefix('the ')}")
+        assert t0 <= t1, f"{after} at {t1}us came before {before} at {t0}us"
+        assert bound is None or took < bound, f"{after} {took:.3f}s after {before.removeprefix('the ')}, over {bound}s"
+
+
 def failure_logs(m, logs):
     console = f"--- {m.name}'s console\n" + m.get_console_log()[-20000:]
     if not m.is_up():

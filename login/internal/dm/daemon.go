@@ -252,6 +252,18 @@ type greeted struct {
 	upgrade *pendingUpgrade
 }
 
+func (g greeted) why(err error) string {
+	switch {
+	case g.login != nil:
+		return g.login.user + " logged in"
+	case g.upgrade != nil:
+		return "an upgrade replaces this program"
+	case err != nil:
+		return err.Error()
+	}
+	return "its worker ended"
+}
+
 type greeterRequests struct {
 	vt       int
 	method   loginMethod
@@ -312,8 +324,10 @@ func (o Options) greet(ctx context.Context, vt int, upgrades <-chan *pendingUpgr
 	if g.login != nil {
 		handOff()
 	}
+	log.Printf("dm: stop the greeter: %s", g.why(err))
 	_ = gw.Process.Signal(syscall.SIGTERM)
 	<-exited
+	log.Printf("dm: the greeter's worker exited")
 	if g == (greeted{}) && err == nil {
 		err = &greeterExit{err: exitErr, output: tail.last()}
 	}

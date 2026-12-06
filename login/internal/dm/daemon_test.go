@@ -831,3 +831,21 @@ func TestAMalformedGreeterRequestIsAnError(t *testing.T) {
 		t.Fatalf("a malformed request ended with login %v, error %v; want the read error", l, err)
 	}
 }
+
+func TestTheGreeterStopsForTheReasonItsRunEnded(t *testing.T) {
+	failed := errors.New("the greeter's socket closed")
+	for _, tc := range []struct {
+		g    greeted
+		err  error
+		want string
+	}{
+		{greeted{login: &pendingLogin{user: "alice"}}, nil, "alice logged in"},
+		{greeted{upgrade: &pendingUpgrade{}}, nil, "an upgrade replaces this program"},
+		{greeted{}, failed, failed.Error()},
+		{greeted{}, nil, "its worker ended"},
+	} {
+		if got := tc.g.why(tc.err); got != tc.want {
+			t.Errorf("a greeter run that ended with %+v, %v stops because %q, want %q", tc.g, tc.err, got, tc.want)
+		}
+	}
+}
