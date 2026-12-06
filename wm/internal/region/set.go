@@ -87,6 +87,17 @@ func (s *Set) AddExcept(r image.Rectangle, except []image.Rectangle) {
 	}
 }
 
+func (s *Set) Subtract(r image.Rectangle) {
+	s.kept = s.kept[:0]
+	for _, p := range s.rects {
+		s.kept = lrender.AppendSubtracted(s.kept, p, r)
+	}
+	s.rects, s.kept = s.kept, s.rects
+	for s.limit > 0 && len(s.rects) > s.limit {
+		s.mergeCheapest()
+	}
+}
+
 func addedByUnion(a, b, u image.Rectangle) int {
 	return u.Dx()*u.Dy() - a.Dx()*a.Dy() - b.Dx()*b.Dy()
 }

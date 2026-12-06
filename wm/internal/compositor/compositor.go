@@ -377,6 +377,7 @@ type Compositor struct {
 	offLoopWork        sync.WaitGroup
 	captureSessions    []*captureSession
 	windowCopies       []*copyFrame
+	screencopyDamage   []*screencopyDamage
 	cursorSessions     []*cursorSession
 	scannedOut         map[*dmabuf.Buffer]*scannedOut
 	scannedFree        []*scannedOut

@@ -155,3 +155,34 @@ func TestACappedSetAddsWithoutAllocating(t *testing.T) {
 		t.Fatalf("%v allocations per reuse", allocs)
 	}
 }
+
+func TestSubtractKeepsOnlyWhatIsOutside(t *testing.T) {
+	s := Set{}
+	s.Add(image.Rect(0, 0, 10, 10))
+	s.Add(image.Rect(20, 0, 30, 10))
+	s.Subtract(image.Rect(0, 0, 10, 5))
+	if got := s.Area(); got != 150 || s.Covers(image.Rect(0, 0, 10, 5)) || !s.Covers(image.Rect(0, 5, 10, 10)) {
+		t.Fatalf("area %d: %v", got, s.Rects())
+	}
+	s.Subtract(image.Rect(-5, -5, 40, 40))
+	if !s.Empty() {
+		t.Fatalf("subtracting everything left %v", s.Rects())
+	}
+	allocs := testing.AllocsPerRun(100, func() {
+		s.Reset()
+		s.Add(image.Rect(0, 0, 10, 10))
+		s.Subtract(image.Rect(2, 2, 4, 4))
+	})
+	if allocs != 0 {
+		t.Fatalf("%v allocations per reuse", allocs)
+	}
+}
+
+func TestSubtractFromACappedSetStaysWithinItsLimit(t *testing.T) {
+	s := Capped(2)
+	s.Add(image.Rect(0, 0, 100, 100))
+	s.Subtract(image.Rect(40, 40, 60, 60))
+	if len(s.Rects()) > 2 || !s.Covers(image.Rect(0, 0, 100, 40)) || !s.Covers(image.Rect(0, 60, 100, 100)) {
+		t.Fatalf("a capped subtraction left %v", s.Rects())
+	}
+}

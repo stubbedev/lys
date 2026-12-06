@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"slices"
 	"time"
 
 	"github.com/stubbedev/lys/lib/fourcc"
@@ -54,29 +55,55 @@ func (screencopyManager) Destroy(*swsc.ZwlrScreencopyManagerV1) error {
 	return nil
 }
 
-func (m screencopyManager) CaptureOutput(_ *swsc.ZwlrScreencopyManagerV1, res *swsc.ZwlrScreencopyFrameV1, overlayCursor int32, wl *sw.WlOutput) (swsc.ZwlrScreencopyFrameV1Handler, error) {
-	return m.frame(res, overlayCursor != 0, wl, image.Rectangle{})
+func (m screencopyManager) CaptureOutput(mgr *swsc.ZwlrScreencopyManagerV1, res *swsc.ZwlrScreencopyFrameV1, overlayCursor int32, wl *sw.WlOutput) (swsc.ZwlrScreencopyFrameV1Handler, error) {
+	return m.frame(mgr, res, overlayCursor != 0, wl, image.Rectangle{})
 }
 
-func (m screencopyManager) CaptureOutputRegion(_ *swsc.ZwlrScreencopyManagerV1, res *swsc.ZwlrScreencopyFrameV1, overlayCursor int32, wl *sw.WlOutput, x, y, w, h int32) (swsc.ZwlrScreencopyFrameV1Handler, error) {
+func (m screencopyManager) CaptureOutputRegion(mgr *swsc.ZwlrScreencopyManagerV1, res *swsc.ZwlrScreencopyFrameV1, overlayCursor int32, wl *sw.WlOutput, x, y, w, h int32) (swsc.ZwlrScreencopyFrameV1Handler, error) {
 	r := image.Rect(int(x), int(y), int(x)+int(w), int(y)+int(h))
 	if r.Empty() {
 		r = image.Rect(int(x), int(y), int(x)+1, int(y)+1)
 	}
-	return m.frame(res, overlayCursor != 0, wl, r)
+	return m.frame(mgr, res, overlayCursor != 0, wl, r)
 }
 
-func (m screencopyManager) frame(res *swsc.ZwlrScreencopyFrameV1, cursor bool, wl *sw.WlOutput, logical image.Rectangle) (swsc.ZwlrScreencopyFrameV1Handler, error) {
+func (m screencopyManager) frame(mgr *swsc.ZwlrScreencopyManagerV1, res *swsc.ZwlrScreencopyFrameV1, cursor bool, wl *sw.WlOutput, logical image.Rectangle) (swsc.ZwlrScreencopyFrameV1Handler, error) {
 	o := m.c.layout.Owner(wl)
 	var source captureSource = goneSource{}
+	var since *screencopyDamage
 	if m.c.outputLive(o) {
 		if logical != (image.Rectangle{}) {
 			logical = logical.Sub(o.Position())
 		}
 		source = outputRegionSource{o, m.c.captureRegion(o, logical)}
+		since = m.c.screencopyDamageOf(mgr, o)
 	}
-	f := &copyFrame{c: m.c, events: wlrFrame{res}, source: source, cursor: cursor}
+	f := &copyFrame{c: m.c, events: wlrFrame{res}, source: source, cursor: cursor, since: since}
 	return screencopyCopy{f}, f.offer(m.dmabufs && res.Base().Version() >= 3)
+}
+
+type screencopyDamage struct {
+	manager *swsc.ZwlrScreencopyManagerV1
+	output  *output.Output
+	damage  region.Set
+}
+
+func (c *Compositor) screencopyDamageOf(mgr *swsc.ZwlrScreencopyManagerV1, o *output.Output) *screencopyDamage {
+	c.screencopyDamage = slices.DeleteFunc(c.screencopyDamage, func(d *screencopyDamage) bool { return !c.outputLive(d.output) })
+	if i := slices.IndexFunc(c.screencopyDamage, func(d *screencopyDamage) bool { return d.manager == mgr && d.output == o }); i >= 0 {
+		return c.screencopyDamage[i]
+	}
+	d := &screencopyDamage{manager: mgr, output: o, damage: region.Capped(maxDamageRects)}
+	server.Track(mgr, &c.screencopyDamage, d)
+	return d
+}
+
+func (c *Compositor) noteScreencopyDamage(o *output.Output, damage *region.Set) {
+	for _, d := range c.screencopyDamage {
+		if d.output == o {
+			d.damage.AddSet(damage)
+		}
+	}
 }
 
 type outputRegionSource struct {
@@ -177,6 +204,7 @@ type copyFrame struct {
 	cursor  bool
 	dmabufs bool
 	damage  region.Set
+	since   *screencopyDamage
 	kind    wm.CaptureKind
 	frameLife
 }
@@ -252,6 +280,15 @@ func (f *copyFrame) copy(wl *sw.WlBuffer, waitForDamage bool) error {
 	k := &capture{output: o, size: f.size, clear: clear, draw: draw, target: target}
 	f.start(k)
 	window, isWindow := f.source.(windowSource)
+	if f.since != nil {
+		if waitForDamage {
+			addDamage(&f.damage, &f.since.damage, area)
+		}
+		k.painted = func() error {
+			f.since.damage.Subtract(area)
+			return nil
+		}
+	}
 	if waitForDamage {
 		k.waits = func(d *region.Set) bool {
 			if !isWindow {
@@ -284,7 +321,7 @@ func (f *copyFrame) copy(wl *sw.WlBuffer, waitForDamage bool) error {
 		}
 		return errors.Join(errs...)
 	}
-	return f.c.queueCapture(k, waitForDamage)
+	return f.c.queueCapture(k, waitForDamage && f.damage.Empty())
 }
 
 func (f *copyFrame) target(wl *sw.WlBuffer) (captureTarget, error) {

@@ -209,6 +209,7 @@ func (c *Compositor) queueCapture(k *capture, waitForDamage bool) error {
 
 func (c *Compositor) runCaptures(o *output.Output) error {
 	sc := c.sceneOf(o)
+	c.noteScreencopyDamage(o, &sc.damage)
 	for _, s := range c.captureSessions {
 		s.noteDamage(o, &sc.damage, sc.cursorOnly)
 	}

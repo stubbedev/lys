@@ -118,6 +118,8 @@ func TestScreencopyCapturesOutputsAndRegions(t *testing.T) {
 		}
 
 		quiesce(t, h, c, w)
+		f, _, _ = screenshot(t, c, mgr, image.Rectangle{}, false)
+		c.DispatchUntil("the capture of the window at rest", func() bool { return f.ready || f.failed })
 		f, _, _ = screenshot(t, c, mgr, image.Rectangle{}, true)
 		settle(t, h)
 		if err := c.Display.Roundtrip(); err != nil || f.ready {
@@ -131,6 +133,49 @@ func TestScreencopyCapturesOutputsAndRegions(t *testing.T) {
 			t.Fatalf("a damage capture reported %v", f.damage)
 		}
 	})
+}
+
+func TestAScreencopyWithDamageCarriesWhatChangedSinceTheClientsLastFrame(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small)
+	c := testclient.Connect(t, h.Socket())
+	w := c.Window("shot", quadrants)
+	c.DispatchUntil("the window to map", w.Mapped)
+	quiesce(t, h, c, w)
+	mgr, err := cwsc.NewZwlrScreencopyManagerV1(c.Display, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Bind(mgr)
+	away := image.Rect(100, 60, 140, 90)
+	for _, region := range []image.Rectangle{{}, away} {
+		f, _, _ := screenshot(t, c, mgr, region, false)
+		c.DispatchUntil("the first capture", func() bool { return f.ready || f.failed })
+	}
+	if err := errors.Join(w.Surface.Attach(c.Buffer(w.Logical, 1, quadrants), 0, 0), w.Surface.Damage(0, 0, 10, 10), w.Surface.Commit(), c.Display.Flush()); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, h)
+	c.Sync()
+
+	untouched, _, _ := screenshot(t, c, mgr, away, true)
+	f, _, _ := screenshot(t, c, mgr, image.Rectangle{}, true)
+	c.DispatchUntil("the change made between frames", func() bool { return f.ready || f.failed })
+	if f.failed || !image.Rect(0, 0, 10, 10).In(f.damage) || f.damage == image.Rect(0, 0, 160, 100) {
+		t.Fatalf("the next damage capture %+v, want the change made between frames", *f)
+	}
+	settle(t, h)
+	c.Sync()
+	if untouched.ready || untouched.failed {
+		t.Fatalf("a region the change missed was captured with damage %v", untouched.damage)
+	}
+
+	again, _, _ := screenshot(t, c, mgr, image.Rectangle{}, true)
+	settle(t, h)
+	c.Sync()
+	if again.ready || again.failed {
+		t.Fatalf("a change already captured was captured again with damage %v", again.damage)
+	}
 }
 
 func TestADestroyedWaitingScreencopyIsNeverPainted(t *testing.T) {
