@@ -121,7 +121,7 @@ func (h *fingerHands) Arrange(r render.Rect) {
 	h.ox = float64(r.X) + float64((float64(r.W)-float64(w*h.scale))/2)
 	h.oy = float64(r.Y) + float64((float64(r.H)-float64(ht*h.scale))/2)
 	for i, fh := range h.handles {
-		fh.Arrange(h.screen(fingerUnit(i)))
+		widget.ArrangeOwn(fh, h.screen(fingerUnit(i)))
 	}
 }
 

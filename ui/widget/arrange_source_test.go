@@ -11,6 +11,8 @@ import (
 	"testing"
 )
 
+const moduleRoot = "../.."
+
 // Every arrange of a widget runs inside the bracket that charges what
 // it shapes to it: a container arranges a child through arrangeChild or
 // ArrangeOwn, never by calling the child's Arrange, so a fallback-font
@@ -19,15 +21,18 @@ import (
 // embeds, and a node's Arrange, the bookkeeping that records a rect and
 // shapes nothing.
 func TestNothingArrangesAWidgetOutsideTheBracket(t *testing.T) {
+	if _, err := os.Stat(filepath.Join(moduleRoot, "go.mod")); err != nil {
+		t.Fatalf("%s is not the module root: %v", moduleRoot, err)
+	}
 	files := 0
-	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(moduleRoot, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if !d.IsDir() {
 			return nil
 		}
-		if d.Name() == "testdata" || d.Name() == "third_party" {
+		if path != moduleRoot && strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata" || d.Name() == "third_party" || d.Name() == "vendor" {
 			return filepath.SkipDir
 		}
 		n, direct := directArranges(t, path)
@@ -53,15 +58,21 @@ func TestDirectArrangesFindsAChildsArrange(t *testing.T) {
 type node struct{}
 type composite struct{ node }
 type kid struct{ composite }
+type tiling struct{ Windows []int }
+type layout struct{}
+func (layout) Arrange(int) tiling { return tiling{} }
 type box struct {
 	composite
 	child kid
+	tiles layout
 }
 func (b *box) Arrange(r int) {
 	b.node.Arrange(r)
 	b.composite.Arrange(r)
 	b.child.Arrange(r)
 	b.child.node.Arrange(r)
+	_ = b.tiles.Arrange(r).Windows
+	defer b.child.Arrange(r)
 }
 func ArrangeOwn(w kid, r int) { w.Arrange(r) }
 `
@@ -70,8 +81,8 @@ func ArrangeOwn(w kid, r int) { w.Arrange(r) }
 		t.Fatal(err)
 	}
 	_, got := directArranges(t, dir)
-	if len(got) != 1 || !strings.HasSuffix(got[0], ":12:2") {
-		t.Errorf("direct arranges = %v, want only the child's at line 12", got)
+	if len(got) != 2 || !strings.HasSuffix(got[0], ":16:2") || !strings.HasSuffix(got[1], ":19:8") {
+		t.Errorf("direct arranges = %v, want only the child's at lines 16 and 19", got)
 	}
 }
 
@@ -106,7 +117,7 @@ func directArranges(t *testing.T, dir string) (int, []string) {
 			}
 			recv, recvType := receiver(fn)
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
-				call, ok := n.(*ast.CallExpr)
+				call, ok := statementCall(n)
 				if !ok {
 					return true
 				}
@@ -120,6 +131,19 @@ func directArranges(t *testing.T, dir string) (int, []string) {
 		}
 	}
 	return len(files), out
+}
+
+func statementCall(n ast.Node) (*ast.CallExpr, bool) {
+	switch s := n.(type) {
+	case *ast.ExprStmt:
+		call, ok := s.X.(*ast.CallExpr)
+		return call, ok
+	case *ast.DeferStmt:
+		return s.Call, true
+	case *ast.GoStmt:
+		return s.Call, true
+	}
+	return nil, false
 }
 
 // embeddedFields maps each struct type of files to the types it embeds.

@@ -518,13 +518,13 @@ func (c *CodeView) layoutRows() {
 		}
 		h := c.heightAt(i)
 		if item == codeMore {
-			c.more.Arrange(render.Rect{X: codeX, Y: y, W: c.codeW, H: h})
+			widget.ArrangeOwn(c.more, render.Rect{X: codeX, Y: y, W: c.codeW, H: h})
 			c.shown = append(c.shown, c.more)
 			break
 		}
 		row := c.rowFor(i)
-		row.num.Arrange(render.Rect{X: r.X, Y: y, W: c.gutterW, H: c.lineH})
-		row.code.Arrange(render.Rect{X: codeX, Y: y, W: c.codeW, H: h})
+		widget.ArrangeOwn(row.num, render.Rect{X: r.X, Y: y, W: c.gutterW, H: c.lineH})
+		widget.ArrangeOwn(row.code, render.Rect{X: codeX, Y: y, W: c.codeW, H: h})
 		c.shown = append(c.shown, row.num, row.code)
 		next = append(next, row)
 		y += h

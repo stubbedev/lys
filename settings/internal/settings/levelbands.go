@@ -127,12 +127,12 @@ func (l *levelBands) arrange(b *thresholdBar) {
 	t := b.track()
 	top := b.Bounds().Y + (levelRowH-levelIconPx)/2
 	if l.muted != nil {
-		l.muted.Arrange(render.Rect{X: t.X - l.leftPad() - thresholdStopR, Y: t.Y + (t.H-levelIconPx)/2, W: levelIconPx, H: levelIconPx})
+		widget.ArrangeOwn(l.muted, render.Rect{X: t.X - l.leftPad() - thresholdStopR, Y: t.Y + (t.H-levelIconPx)/2, W: levelIconPx, H: levelIconPx})
 	}
 	for i, icon := range l.icons {
 		lo, hi := levelBand(i, len(l.icons))
 		mid := (b.xOf(lo) + b.xOf(hi)) / 2
-		icon.Arrange(render.Rect{X: mid - levelIconPx/2, Y: top, W: levelIconPx, H: levelIconPx})
+		widget.ArrangeOwn(icon, render.Rect{X: mid - levelIconPx/2, Y: top, W: levelIconPx, H: levelIconPx})
 	}
 }
 

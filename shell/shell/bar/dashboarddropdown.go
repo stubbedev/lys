@@ -91,7 +91,7 @@ func (v *dashboardView) Measure(axis widget.Axis, forSize int) widget.Sizes {
 func (v *dashboardView) Arrange(r render.Rect) {
 	v.ArrangeSelf(r)
 	widget.SetParents(v, v.root)
-	v.root.Arrange(r)
+	widget.ArrangeOwn(v.root, r)
 }
 
 func (v *dashboardView) Paint(cv *render.Canvas) { widget.PaintChild(cv, v.root) }

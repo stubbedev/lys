@@ -161,7 +161,7 @@ func (p *monitorPicker) Arrange(r render.Rect) {
 	p.ArrangeSelf(r)
 	p.fit(p.rects(), r)
 	for i, h := range p.handles {
-		h.Arrange(p.screen(p.tiles[i].rect))
+		widget.ArrangeOwn(h, p.screen(p.tiles[i].rect))
 	}
 }
 

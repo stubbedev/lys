@@ -134,7 +134,7 @@ func (l *List) Arrange(r render.Rect) {
 	kids := make([]widget.Widget, 0, last-first)
 	for i := first; i < last; i++ {
 		w := l.rowAt(i)
-		w.Arrange(l.margin.Shrink(render.Rect{X: r.X, Y: r.Y + l.Edge() + (i-first)*l.rowH, W: r.W, H: l.rowH}))
+		widget.ArrangeOwn(w, l.margin.Shrink(render.Rect{X: r.X, Y: r.Y + l.Edge() + (i-first)*l.rowH, W: r.W, H: l.rowH}))
 		kids = append(kids, w)
 	}
 	widget.SetParents(l, kids...)

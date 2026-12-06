@@ -511,7 +511,7 @@ func (a *area) Arrange(r render.Rect) {
 	for i, l := range a.legends {
 		size := widget.SizeWithin(l, widget.Size{W: r.W, H: r.H})
 		at := render.Rect{X: r.X + (r.W-size.W)/2, Y: r.Y + r.H - legendMargin - size.H, W: size.W, H: size.H}
-		l.Arrange(at)
+		widget.ArrangeOwn(l, at)
 		if now := (placement{at: at, shown: widget.IsVisible(l)}); a.placed[i] != now {
 			a.placed[i] = now
 			a.Invalidate()

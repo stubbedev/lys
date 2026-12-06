@@ -343,7 +343,7 @@ func (c *previewCanvas) Arrange(r render.Rect) {
 	for i, cell := range c.cells {
 		rect := c.rects[i]
 		rect.X, rect.Y = rect.X+r.X, rect.Y+r.Y
-		cell.Arrange(rect)
+		widget.ArrangeOwn(cell, rect)
 	}
 	widget.SetParents(c, c.cells...)
 }

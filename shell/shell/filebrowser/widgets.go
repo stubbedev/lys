@@ -266,7 +266,7 @@ func (r *columnRow) Arrange(rect render.Rect) {
 	x := in.X
 	if r.icon != nil {
 		px := r.shape.iconPx
-		r.icon.Arrange(render.Rect{X: x, Y: in.Y + (in.H-px)/2, W: px, H: px})
+		widget.ArrangeOwn(r.icon, render.Rect{X: x, Y: in.Y + (in.H-px)/2, W: px, H: px})
 		x += r.leadX()
 	}
 	shown := shownColumns(in.W, r.shape.spacing, r.widths)
@@ -278,10 +278,10 @@ func (r *columnRow) Arrange(rect render.Rect) {
 			continue
 		}
 		right -= r.widths[i]
-		r.cols[i].Arrange(render.Rect{X: right, Y: in.Y, W: r.widths[i], H: in.H})
+		widget.ArrangeOwn(r.cols[i], render.Rect{X: right, Y: in.Y, W: r.widths[i], H: in.H})
 		right -= r.shape.spacing
 		if r.gaps[i] != nil {
-			r.gaps[i].Arrange(render.Rect{X: right, Y: in.Y, W: r.shape.spacing, H: in.H})
+			widget.ArrangeOwn(r.gaps[i], render.Rect{X: right, Y: in.Y, W: r.shape.spacing, H: in.H})
 		}
 	}
 	lead := render.Rect{X: x, Y: in.Y, W: right - x, H: in.H}
@@ -289,7 +289,7 @@ func (r *columnRow) Arrange(rect render.Rect) {
 		h := min(r.lead.Measure(widget.Column, lead.W).Nat, in.H)
 		lead.Y, lead.H = in.Y+(in.H-h)/2, h
 	}
-	r.lead.Arrange(lead)
+	widget.ArrangeOwn(r.lead, lead)
 }
 
 // setShown shows or hides a column's widget, nil for a missing gap.
@@ -432,7 +432,7 @@ func (t *crumbTrail) Arrange(rect render.Rect) {
 // center lays k out w wide at x, at its height, centred in rect.
 func (t *crumbTrail) center(k widget.Widget, x, w int, rect render.Rect) {
 	h := min(k.Measure(widget.Column, w).Nat, rect.H)
-	k.Arrange(render.Rect{X: x, Y: rect.Y + (rect.H-h)/2, W: w, H: h})
+	widget.ArrangeOwn(k, render.Rect{X: x, Y: rect.Y + (rect.H-h)/2, W: w, H: h})
 }
 
 func (t *crumbTrail) Paint(cv *render.Canvas) {

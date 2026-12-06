@@ -143,7 +143,7 @@ func (v *controlCenterView) Measure(axis widget.Axis, forSize int) widget.Sizes 
 func (v *controlCenterView) Arrange(r render.Rect) {
 	v.ArrangeSelf(r)
 	widget.SetParents(v, v.root)
-	v.root.Arrange(r)
+	widget.ArrangeOwn(v.root, r)
 }
 
 func (v *controlCenterView) Paint(cv *render.Canvas) { widget.PaintChild(cv, v.root) }

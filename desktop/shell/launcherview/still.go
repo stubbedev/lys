@@ -35,7 +35,7 @@ func (st *Still) Measure(widget.Axis, int) widget.Sizes { return widget.Sizes{} 
 func (st *Still) Arrange(r render.Rect) {
 	st.ArrangeSelf(r)
 	w, h := st.session.TargetIn(r, 0)
-	st.panel.Arrange(st.session.PlaceIn(r, w, h))
+	widget.ArrangeOwn(st.panel, st.session.PlaceIn(r, w, h))
 	st.kids[0] = st.panel
 	widget.SetParents(st, st.kids[:]...)
 }

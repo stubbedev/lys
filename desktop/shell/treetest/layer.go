@@ -48,7 +48,7 @@ func (l *Layer) Key(t testing.TB, name string) bool {
 	if l.Config.KeyCapture != nil && l.Config.KeyCapture(a) {
 		return true
 	}
-	l.Config.Root.Arrange(l.Size)
+	widget.ArrangeOwn(l.Config.Root, l.Size)
 	if a.Sym == xkb.KeyTab {
 		if a.Mods&app.ModShift != 0 {
 			l.Router.FocusPrev()

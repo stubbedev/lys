@@ -208,7 +208,7 @@ func (a *windowArea) Arrange(r render.Rect) {
 	}
 	widget.SetParents(a, a.legend)
 	size := widget.SizeWithin(a.legend, widget.Size{W: r.W, H: r.H})
-	a.legend.Arrange(render.Rect{X: r.X + (r.W-size.W)/2, Y: r.Y + r.H - legendMargin - size.H, W: size.W, H: size.H})
+	widget.ArrangeOwn(a.legend, render.Rect{X: r.X + (r.W-size.W)/2, Y: r.Y + r.H - legendMargin - size.H, W: size.W, H: size.H})
 }
 
 // Measure asks for nothing: the area takes the whole output.

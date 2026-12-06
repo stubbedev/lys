@@ -128,7 +128,7 @@ func (s *cornerScreen) Measure(axis widget.Axis, _ int) widget.Sizes {
 func (s *cornerScreen) Arrange(r render.Rect) {
 	s.ArrangeSelf(r)
 	for i, d := range s.dots() {
-		s.handles[i].Arrange(d)
+		widget.ArrangeOwn(s.handles[i], d)
 	}
 }
 

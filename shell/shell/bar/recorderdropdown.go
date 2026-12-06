@@ -125,8 +125,8 @@ func (p *webcamPreview) layOut() {
 	if b.Empty() {
 		return
 	}
-	p.frame.Arrange(render.Rect{X: b.X, Y: b.Y, W: int(p.pw), H: int(p.ph)})
-	p.cam.Arrange(render.Rect{X: b.X + int(p.camX), Y: b.Y + int(p.camY), W: int(p.cw), H: int(p.ch)})
+	widget.ArrangeOwn(p.frame, render.Rect{X: b.X, Y: b.Y, W: int(p.pw), H: int(p.ph)})
+	widget.ArrangeOwn(p.cam, render.Rect{X: b.X + int(p.camX), Y: b.Y + int(p.camY), W: int(p.cw), H: int(p.ch)})
 }
 
 // Measure asks for no width of its own, taking the width it is given,

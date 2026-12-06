@@ -87,7 +87,7 @@ func (c *displaysCanvas) Arrange(r render.Rect) {
 	c.ArrangeSelf(r)
 	c.fit(c.rects, r)
 	for i, h := range c.handles {
-		h.Arrange(c.screen(c.rects[i]))
+		widget.ArrangeOwn(h, c.screen(c.rects[i]))
 	}
 }
 

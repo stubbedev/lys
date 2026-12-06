@@ -105,7 +105,7 @@ func (r *panelRoot) Arrange(rect render.Rect) {
 	if first {
 		r.f.motion.snapSize(r.f.target(rect))
 	}
-	r.f.box.Arrange(r.f.motion.shownRect(rect))
+	widget.ArrangeOwn(r.f.box, r.f.motion.shownRect(rect))
 	widget.SetParents(r, r.Children()...)
 }
 
@@ -156,7 +156,7 @@ func (s *panelStage) Measure(widget.Axis, int) widget.Sizes { return widget.Size
 // Arrange lays the content at the panel's resting place.
 func (s *panelStage) Arrange(rect render.Rect) {
 	s.ArrangeSelf(rect)
-	s.f.content.Arrange(s.f.motion.contentRect(s.f.root.bounds()))
+	widget.ArrangeOwn(s.f.content, s.f.motion.contentRect(s.f.root.bounds()))
 	s.kids[0] = s.f.content
 	widget.SetParents(s, s.kids[:]...)
 }

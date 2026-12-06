@@ -798,7 +798,7 @@ func (a *pageArea) Measure(widget.Axis, int) widget.Sizes { return widget.Sizes{
 
 func (a *pageArea) Arrange(r render.Rect) {
 	a.ArrangeSelf(r)
-	a.picture.Arrange(r)
+	widget.ArrangeOwn(a.picture, r)
 	widget.SetParents(a, a.kids[:]...)
 	s := a.doc.deviceScale()
 	a.doc.arranged(image.Pt(int(float64(r.W)*s), int(float64(r.H)*s)))

@@ -104,7 +104,7 @@ func (p *positionPicker) Measure(axis widget.Axis, _ int) widget.Sizes {
 func (p *positionPicker) Arrange(r render.Rect) {
 	p.ArrangeSelf(r)
 	for _, h := range p.handles {
-		h.Arrange(p.cellRect(cellOf(h.key)))
+		widget.ArrangeOwn(h, p.cellRect(cellOf(h.key)))
 	}
 }
 

@@ -458,7 +458,7 @@ func (l *searchList) layoutRows() {
 			row := l.rowFor(i)
 			row.bind(i, l.rows[i], i == l.selected, number)
 			widget.SetParents(l, row)
-			row.Arrange(l.margin.Shrink(render.Rect{X: r.X, Y: r.Y + y - off, W: r.W, H: h}))
+			widget.ArrangeOwn(row, l.margin.Shrink(render.Rect{X: r.X, Y: r.Y + y - off, W: r.W, H: h}))
 			l.shown = append(l.shown, row)
 		}
 		y += h

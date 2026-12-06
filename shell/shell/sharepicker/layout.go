@@ -96,7 +96,7 @@ func (m *outputMap) Arrange(r render.Rect) {
 	for i, c := range m.cards {
 		cell := m.area.place(m.slots[i], r.W, r.H)
 		left, top, right, bottom := m.area.margins(m.slots[i], m.spacing)
-		c.Arrange(render.Rect{
+		widget.ArrangeOwn(c, render.Rect{
 			X: r.X + cell.X + left,
 			Y: r.Y + cell.Y + top,
 			W: max(cell.W-left-right, 0),

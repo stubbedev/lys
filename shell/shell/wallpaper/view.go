@@ -185,10 +185,10 @@ func (v *view) arrangeChildren() {
 	r := v.Bounds()
 	inX, inY, outX, outY := v.offsets(r)
 	if v.cur != nil {
-		v.cur.pic.Arrange(render.Rect{X: r.X + inX, Y: r.Y + inY, W: r.W, H: r.H})
+		widget.ArrangeOwn(v.cur.pic, render.Rect{X: r.X + inX, Y: r.Y + inY, W: r.W, H: r.H})
 	}
 	if v.prev != nil {
-		v.prev.pic.Arrange(render.Rect{X: r.X + outX, Y: r.Y + outY, W: r.W, H: r.H})
+		widget.ArrangeOwn(v.prev.pic, render.Rect{X: r.X + outX, Y: r.Y + outY, W: r.W, H: r.H})
 	}
 	widget.SetParents(v, v.Children()...)
 }

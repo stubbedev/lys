@@ -41,7 +41,7 @@ func FractionalFirstPaint(t *testing.T, num int, makeIcon func(post func(func())
 	widget.SetDeviceScale(root, num, 120)
 	icon := makeIcon(func(fn func()) { posted <- fn })
 	root.Append(icon, false)
-	root.Arrange(render.Rect{W: 16, H: 16})
+	widget.ArrangeOwn(root, render.Rect{W: 16, H: 16})
 	for !strings.HasSuffix(icon.Name(), ".svg") {
 		waittest.ForSlow(t, posted, "the icon to show its file")()
 	}

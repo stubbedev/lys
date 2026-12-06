@@ -179,7 +179,7 @@ func (c *choiceCard) Arrange(r render.Rect) {
 	c.ArrangeSelf(r)
 	if c.icon != nil {
 		pic, size := c.picRect(), choicePicH/2
-		c.icon.Arrange(render.Rect{X: pic.X + (pic.W-size)/2, Y: pic.Y + (pic.H-size)/2, W: size, H: size})
+		widget.ArrangeOwn(c.icon, render.Rect{X: pic.X + (pic.W-size)/2, Y: pic.Y + (pic.H-size)/2, W: size, H: size})
 	}
 }
 

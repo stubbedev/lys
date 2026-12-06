@@ -216,7 +216,7 @@ func (s *rangeSlider) Arrange(r render.Rect) {
 	t := s.track()
 	for _, th := range s.thumbs {
 		x := s.xOf(s.value(th.at))
-		th.Arrange(render.Rect{X: x - thresholdStopR, Y: t.Y + t.H/2 - thresholdStopR, W: 2 * thresholdStopR, H: 2 * thresholdStopR})
+		widget.ArrangeOwn(th, render.Rect{X: x - thresholdStopR, Y: t.Y + t.H/2 - thresholdStopR, W: 2 * thresholdStopR, H: 2 * thresholdStopR})
 	}
 }
 

@@ -174,7 +174,7 @@ func (b *thresholdBar) Arrange(r render.Rect) {
 	t := b.track()
 	for _, s := range b.stops {
 		x := b.xOf(b.stopValue(s))
-		s.Arrange(render.Rect{X: x - thresholdStopR, Y: t.Y + t.H/2 - thresholdStopR, W: 2 * thresholdStopR, H: 2 * thresholdStopR})
+		widget.ArrangeOwn(s, render.Rect{X: x - thresholdStopR, Y: t.Y + t.H/2 - thresholdStopR, W: 2 * thresholdStopR, H: 2 * thresholdStopR})
 	}
 	if b.levels != nil {
 		b.levels.arrange(b)

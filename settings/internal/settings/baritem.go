@@ -253,7 +253,7 @@ func (d *mouseDrawing) Measure(axis widget.Axis, _ int) widget.Sizes {
 func (d *mouseDrawing) Arrange(r render.Rect) {
 	d.ArrangeSelf(r)
 	for i, p := range d.parts() {
-		d.handles[i].Arrange(p)
+		widget.ArrangeOwn(d.handles[i], p)
 	}
 }
 

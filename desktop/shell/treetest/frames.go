@@ -452,7 +452,7 @@ func (d *Frames) frame(t testing.TB, st *FrameStat) {
 	t.Helper()
 	start := time.Now()
 	r := render.Rect{W: d.w, H: d.h}
-	d.root.Arrange(r)
+	widget.ArrangeOwn(d.root, r)
 	st.Arranges = 1
 	// As a window lays out (ui/app's draw): the root measured before each
 	// check, so what stays pending is a subtree arranging restyled.
@@ -461,7 +461,7 @@ func (d *Frames) frame(t testing.TB, st *FrameStat) {
 		if !widget.LayoutPending(d.root) {
 			break
 		}
-		d.root.Arrange(r)
+		widget.ArrangeOwn(d.root, r)
 		st.Arranges++
 	}
 	laid := time.Now()

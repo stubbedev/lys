@@ -164,7 +164,7 @@ func IconTheme(t *testing.T, names ...string) {
 // Ink counts the pixels w paints when laid out at its natural size.
 func Ink(w widget.Widget) int {
 	sz := widget.SizeWithin(w, widget.Size{W: 256, H: 256})
-	w.Arrange(render.Rect{W: max(sz.W, 1), H: max(sz.H, 1)})
+	widget.ArrangeOwn(w, render.Rect{W: max(sz.W, 1), H: max(sz.H, 1)})
 	data := make([]byte, render.Stride(256)*256)
 	cv := render.NewScaled(data, render.Stride(256), 256, 256, 1, 1)
 	w.Paint(cv)
@@ -181,7 +181,7 @@ func Ink(w widget.Widget) int {
 // with the pointer resting on target's centre, and that point: the real
 // input path, hit testing and the pointer and scroll hooks included.
 func Pointer(root widget.Widget, target widget.Boundser, w, h int) (*widget.Router, widget.Point) {
-	root.Arrange(render.Rect{W: w, H: h})
+	widget.ArrangeOwn(root, render.Rect{W: w, H: h})
 	b := target.Bounds()
 	p := widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 	r := &widget.Router{Root: root}

@@ -238,7 +238,7 @@ func (p *panelBox) Measure(axis widget.Axis, forSize int) widget.Sizes {
 func (p *panelBox) Arrange(r render.Rect) {
 	p.ArrangeSelf(r)
 	widget.SetParents(p, p.child)
-	p.child.Arrange(r)
+	widget.ArrangeOwn(p.child, r)
 }
 
 func (p *panelBox) Paint(cv *render.Canvas) { widget.PaintChild(cv, p.child) }

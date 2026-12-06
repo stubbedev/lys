@@ -49,7 +49,7 @@ func (c *Browser) Rename(path string, done func(name string)) bool {
 	view := c.activeView()
 	view.Select(i)
 	view.Refresh()
-	view.Arrange(view.Bounds())
+	widget.ArrangeOwn(view, view.Bounds())
 	c.Focus(entry)
 	return true
 }
