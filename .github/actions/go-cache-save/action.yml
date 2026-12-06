@@ -6,7 +6,8 @@ description: >-
   over an hour old, so an entry still older than 90 minutes went unused and is
   dropped before the save. Once the saved entry is on this ref, the job's
   older entries on it are deleted; when it is not, the save failed, nothing
-  is deleted and the step fails, and the plan job deletes the entries of Go jobs go-jobs no
+  is deleted and the step fails. A job that restored and compiled no Go has
+  no cache directory and saves nothing. The plan job deletes the entries of Go jobs go-jobs no
   longer has, once no job restores them, so the repository's caches stay
   under the 10 GB GitHub keeps, past which it evicts whole entries and jobs
   start cold. The calling
@@ -31,10 +32,13 @@ inputs:
 runs:
   using: composite
   steps:
-    - shell: bash
+    - id: trim
+      shell: bash
       env:
+        CACHED: ${{ inputs.path }}
         MARKED: ${{ inputs.marked }}
       run: |
+        set -euo pipefail
         while IFS= read -r dir; do
           if [ -d "$dir" ]; then
             before=$(du -sm "$dir" | cut -f1)
@@ -42,13 +46,23 @@ runs:
             echo "${dir}: ${before} MB restored and built, $(du -sm "$dir" | cut -f1) MB used and saved"
           fi
         done <<< "$MARKED"
+        held=false
+        while IFS= read -r dir; do
+          if [ -d "$dir" ]; then held=true; fi
+        done <<< "$CACHED"
+        if [[ $held == false ]]; then
+          echo "the job restored and compiled no Go, so it has no build cache to save"
+        fi
+        echo "held=${held}" >> "$GITHUB_OUTPUT"
 
-    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - if: steps.trim.outputs.held == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ inputs.path }}
         key: ${{ inputs.key }}
 
-    - shell: bash
+    - if: steps.trim.outputs.held == 'true'
+      shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
         KEY: ${{ inputs.key }}

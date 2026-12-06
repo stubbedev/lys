@@ -394,7 +394,9 @@ first runners. The jobs on the builds:
      only warns when its save fails. Once the entry is on the ref, the job
      deletes its older entries on the same ref (the workflows grant
      `actions: write` for it); when it is not, the save failed, the job
-     fails and deletes nothing. Each cancelled run's failed save used to
+     fails and deletes nothing; a job that restored and compiled no Go, as
+     splash's initramfs-tools image, has no cache directory and saves
+     nothing. Each cancelled run's failed save used to
      delete ui/2:gates ui/3:gates files' only entry, so runs 47577800666
      and 47582500893 compiled cold, doubled every step and ran past the 8
      minutes, whose saves failed the same way. Each job keeps one entry:
