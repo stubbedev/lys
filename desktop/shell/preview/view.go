@@ -146,6 +146,7 @@ func New(cfg Config) *View {
 		v.stack(small)
 	}
 	v.root.AddClass(cfg.Class)
+	widget.LinkBelow(v.root)
 	return v
 }
 

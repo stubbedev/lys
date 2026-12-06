@@ -1,6 +1,7 @@
 package quicklook
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -16,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
+	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/render"
@@ -65,7 +67,9 @@ func (w sizedWindow) SetSize(width, height int) {
 	}
 }
 
-func startLiveLook(t *testing.T) *liveLook {
+// startLiveLook starts Quick Look on a headless lys-wm, loading what it
+// shows through load, or the way it does by itself when load is nil.
+func startLiveLook(t *testing.T, load func(context.Context, preview.Request) preview.Content) *liveLook {
 	t.Helper()
 	lyswmtest.Headless(t)
 	sess, err := app.Connect()
@@ -94,7 +98,7 @@ func startLiveLook(t *testing.T) *liveLook {
 		}
 		return sizedWindow{Window: w, l: l}, nil
 	}
-	l.q = New(Deps{Windows: windows, Invoke: a.Invoke, Spawn: func(fn func()) { go fn() }, Font: font, Scale: func() float64 { return 1 }, MIME: browsertest.MIME(t)})
+	l.q = New(Deps{Windows: windows, Invoke: a.Invoke, Spawn: func(fn func()) { go fn() }, Font: font, Scale: func() float64 { return 1 }, MIME: browsertest.MIME(t), Load: load})
 	release := a.Hold()
 	done := make(chan struct{})
 	go func() {
@@ -215,11 +219,14 @@ func near(a, b image.Point, slack int) bool {
 
 // On a real lys-wm Quick Look is a floating window of its own, centred
 // on the output at the size it asked for, most of the output across for
-// a wide picture; its title strip drags it through lys-wm's interactive
-// move, lys-wm resizes it, its keys step the host and close it, and the
-// next Quick Look frames the item for itself where the last was left.
+// a wide picture, opened at the size the picture's header gave while it
+// loads and kept once it lands; its title strip drags it through
+// lys-wm's interactive move, lys-wm resizes it, its keys step the host
+// and close it, and the next Quick Look frames the item for itself where
+// the last was left.
 func TestQuickLookOnLysWM(t *testing.T) {
-	l := startLiveLook(t)
+	release := make(chan struct{})
+	l := startLiveLook(t, heldLoad(browsertest.MIME(t), release))
 	outs, err := lyswm.Outputs()
 	if err != nil || len(outs) == 0 {
 		t.Fatalf("lys-wm's outputs %v: %v", outs, err)
@@ -257,6 +264,12 @@ func TestQuickLookOnLysWM(t *testing.T) {
 		t.Errorf("Quick Look opened without the keyboard: %+v", w)
 	}
 	l.shoot("1-open")
+	close(release)
+	waittest.Until(t, func() bool {
+		shown := make(chan preview.Renderer, 1)
+		l.a.Invoke(func() { shown <- l.q.view.Renderer() })
+		return waittest.For(t, shown, "what Quick Look shows") == preview.Image
+	}, "the picture to land")
 
 	strips := make(chan image.Point, 1)
 	// The strip's bounds say where the pointer must press to drag, and a
@@ -280,14 +293,7 @@ func TestQuickLookOnLysWM(t *testing.T) {
 		return len(strips) > 0
 	}, "the title strip to be laid out")
 	strip := waittest.For(t, strips, "the title strip's place")
-	var last image.Rectangle
-	start := rectOf(l.window("Quick Look settled at its laid-out place", func(w wmipc.Window) bool {
-		r := rectOf(w.Rect)
-		settled := r == last
-		last = r
-		return settled
-	}).Rect)
-	content := start.Min.Add(start.Size().Sub(image.Pt(int(asked.Width), int(asked.Height))).Div(2))
+	content := opened.Min.Add(opened.Size().Sub(image.Pt(int(asked.Width), int(asked.Height))).Div(2))
 	at := content.Add(strip)
 	move := func(p image.Point) error {
 		return l.pointer.MotionAbsolute(uint32(p.X-output.Min.X), uint32(p.Y-output.Min.Y), uint32(output.Dx()), uint32(output.Dy()))
@@ -302,7 +308,7 @@ func TestQuickLookOnLysWM(t *testing.T) {
 		if err := errors.Join(move(at.Add(image.Pt(nudge, 0))), l.pointer.Roundtrip()); err != nil {
 			t.Fatal(err)
 		}
-		return rectOf(w.Rect).Min != start.Min
+		return rectOf(w.Rect).Min != opened.Min
 	})
 	for i := 1; i <= 4; i++ {
 		if err := errors.Join(move(at.Add(by.Mul(i).Div(4))), l.pointer.Roundtrip()); err != nil {
@@ -312,8 +318,10 @@ func TestQuickLookOnLysWM(t *testing.T) {
 	if err := errors.Join(l.pointer.Button(evButtonLeft, false), l.pointer.Roundtrip()); err != nil {
 		t.Fatal(err)
 	}
-	moved := start.Add(by)
-	l.window("Quick Look moved by its title strip", func(w wmipc.Window) bool { return near(rectOf(w.Rect).Min, moved.Min, 2) })
+	moved := opened.Add(by)
+	l.window("Quick Look moved by its title strip at the size it opened at", func(w wmipc.Window) bool {
+		return near(rectOf(w.Rect).Min, moved.Min, 2) && rectOf(w.Rect).Size() == opened.Size()
+	})
 	if err := lyswm.Dispatch("resizeactive 160 90"); err != nil {
 		t.Fatal(err)
 	}
@@ -358,7 +366,7 @@ func TestQuickLookOnLysWM(t *testing.T) {
 // the layer: Space there does not close Quick Look, as the launcher
 // closes it itself.
 func TestQuickLookShowsOverTheLauncherOnLysWM(t *testing.T) {
-	l := startLiveLook(t)
+	l := startLiveLook(t, nil)
 	outs, err := lyswm.Outputs()
 	if err != nil || len(outs) == 0 {
 		t.Fatalf("lys-wm's outputs %v: %v", outs, err)
@@ -411,7 +419,7 @@ func TestQuickLookShowsOverTheLauncherOnLysWM(t *testing.T) {
 // size Quick Look gives it around the centre the window already had, on
 // its output.
 func TestQuickLookFramesEachItemItStepsToOnLysWM(t *testing.T) {
-	l := startLiveLook(t)
+	l := startLiveLook(t, nil)
 	outs, err := lyswm.Outputs()
 	if err != nil || len(outs) == 0 {
 		t.Fatalf("lys-wm's outputs %v: %v", outs, err)

@@ -14,9 +14,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -64,6 +67,7 @@ type harness struct {
 }
 
 type options struct {
+	sheet  *widget.Stylesheet
 	opener bool
 	pages  bool
 	load   func(context.Context, preview.Request) preview.Content
@@ -113,6 +117,9 @@ func newHarness(t *testing.T, o options) *harness {
 	d.Windows.After = func(_ time.Duration, fn func()) func() {
 		h.waits = append(h.waits, fn)
 		return func() { h.stopped++ }
+	}
+	if o.sheet != nil {
+		d.Windows.Sheet = o.sheet
 	}
 	if o.opener {
 		d.OpenFile = func(path string) { h.opened = append(h.opened, path) }
@@ -309,6 +316,26 @@ func TestTheTitleStripDragsTheWindow(t *testing.T) {
 	w.cfg.OnPress(0x110, h.q.view.Root())
 	if w.moves != 2 {
 		t.Errorf("presses on the Open button and the content began moves, %d in all", w.moves)
+	}
+}
+
+// A picture still loading when Patience passes opens its window at the
+// size its tree lays out at, the theme's title strip in it, so the
+// window's first layout and the picture landing after it leave the
+// window at that size instead of resizing it under the user.
+func TestAPictureLandingAfterTheWindowsFirstLayoutKeepsItsSize(t *testing.T) {
+	release := make(chan struct{})
+	h := newHarness(t, options{load: heldLoad(browsertest.MIME(t), release), sheet: apptheme.New(config.Defaults()).Sheet})
+	h.q.Open(Item{Path: h.picture(4000, 1000)}, Look{})
+	h.waits[0]()
+	waittest.Until(t, func() bool { h.pump(); return len(h.windows) == 1 }, "the window at the header's size")
+	w := h.windows[0]
+	opened := size(w)
+	h.q.view.Root().Arrange(render.Rect{W: opened.X, H: opened.Y})
+	close(release)
+	waittest.Until(t, func() bool { h.pump(); return h.q.view.Renderer() == preview.Image }, "the picture to land")
+	if len(w.sizes) != 0 {
+		t.Errorf("the window opened at %v and was resized to %v once laid out and the picture landed", opened, w.sizes)
 	}
 }
 

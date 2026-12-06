@@ -540,6 +540,30 @@ func TestABareViewShowsNoDetailLineAndAnOpenIcon(t *testing.T) {
 	}
 }
 
+// A bare view frames content with the title strip as the view lays it
+// out, the stylesheet's rules for the strip in it, from before the view
+// was ever laid out: a window opened at that size keeps it through its
+// first layout.
+func TestABareViewFramesContentAsItLaysOutBeforeItsFirstLayout(t *testing.T) {
+	h := newHarness(t)
+	content := image.Pt(400, 100)
+	framed := func(sheet string) (before, after image.Point) {
+		v := h.view(func(c *Config) { c.Bare = true })
+		v.Root().AttachStylesheet(widget.NewStylesheet(sheet, widget.StylePriorityUser))
+		before = v.Framed(content)
+		lay(v.Root())
+		return before, v.Framed(content)
+	}
+	plainBefore, plainAfter := framed("")
+	styledBefore, styledAfter := framed(".preview-test > .preview-title { margin-bottom: 8px; border-bottom: 1px solid #000; }")
+	if plainBefore != plainAfter || styledBefore != styledAfter {
+		t.Errorf("framed before the first layout %v and %v, after it %v and %v", plainBefore, styledBefore, plainAfter, styledAfter)
+	}
+	if styledAfter.Sub(plainAfter) != image.Pt(0, 9) {
+		t.Errorf("a strip 9px taller by the stylesheet frames %v, without it %v", styledAfter, plainAfter)
+	}
+}
+
 // Fit fits what shows into new boxes: a picture shown takes the new
 // box at its aspect, and a load under way starts over for it.
 func TestFitRefitsWhatShows(t *testing.T) {
