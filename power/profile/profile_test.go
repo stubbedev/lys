@@ -136,12 +136,18 @@ func TestTheActiveProfileCrossesTheBusAndChangesAreAnnounced(t *testing.T) {
 	}
 	signals := make(chan *dbus.Signal, 4)
 	conn.Signal(signals)
-	for _, p := range []profile.Profile{profile.PowerSaver, profile.PowerSaver, profile.Balanced} {
-		server.Publish(p)
-	}
-	for _, want := range []profile.Profile{profile.PowerSaver, profile.Balanced} {
-		if got := nextProfile(t, signals); got != want {
-			t.Errorf("announced %q, want %q: an unchanged profile is not announced", got, want)
+	for _, step := range []struct {
+		publish []profile.Profile
+		want    profile.Profile
+	}{
+		{[]profile.Profile{profile.PowerSaver}, profile.PowerSaver},
+		{[]profile.Profile{profile.PowerSaver, profile.Balanced}, profile.Balanced},
+	} {
+		for _, p := range step.publish {
+			server.Publish(p)
+		}
+		if got := nextProfile(t, signals); got != step.want {
+			t.Errorf("announced %q, want %q: an unchanged profile is not announced", got, step.want)
 		}
 	}
 }

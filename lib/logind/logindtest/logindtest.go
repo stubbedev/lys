@@ -312,14 +312,16 @@ func (l *Logind) failed(err error) {
 // The error is emit's, with those of the announcements before it.
 func (l *Logind) send(emit func() error) error {
 	done := make(chan error, 1)
-	l.changes.Send(func() error {
+	if err := l.changes.Send(func() error {
 		err := emit()
 		l.unsentMu.Lock()
 		defer l.unsentMu.Unlock()
 		done <- errors.Join(append(l.unsent, err)...)
 		l.unsent = nil
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
 	return <-done
 }
 

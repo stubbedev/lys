@@ -157,14 +157,19 @@ func TestTheRoomIsUnknownUntilPublishedAndEveryChangeAnnounced(t *testing.T) {
 	if got, err := client.Room(t.Context()); err != nil || got != autobrightness.RoomUnknown {
 		t.Fatalf("Room before an estimate = %v, %v, want unknown", got, err)
 	}
-	for _, room := range []autobrightness.Room{autobrightness.RoomBright, autobrightness.RoomBright, autobrightness.RoomDim} {
-		if err := s.PublishRoom(room); err != nil {
-			t.Fatal(err)
+	publish := func(rooms ...autobrightness.Room) {
+		t.Helper()
+		for _, room := range rooms {
+			if err := s.PublishRoom(room); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
+	publish(autobrightness.RoomBright)
 	if got := nextRoom(t, signals); got != autobrightness.RoomBright {
 		t.Errorf("announced %v, want bright", got)
 	}
+	publish(autobrightness.RoomBright, autobrightness.RoomDim)
 	if got := nextRoom(t, signals); got != autobrightness.RoomDim {
 		t.Errorf("after a repeated bright, announced %v, want dim", got)
 	}
