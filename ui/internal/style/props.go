@@ -348,7 +348,8 @@ func sidesInto(top Prop, negative bool) propDef {
 		covers = covers.With(top + Prop(i))
 	}
 	return propDef{covers, func(ts []token, cx *ctx, v *Values) bool {
-		var vals []int
+		var buf [4]int
+		vals := buf[:0]
 		for _, c := range components(ts) {
 			l, ok := lengthOf(c, cx)
 			if !ok || l < 0 && !negative {

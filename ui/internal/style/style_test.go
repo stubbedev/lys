@@ -479,9 +479,10 @@ func TestInvalidValuesAreDropped(t *testing.T) {
 		c { margin: 1px 2px 3px 4px 5px; }
 		d { font-size: 0; }
 		e { opacity: 2; }
+		f { padding: 2px; padding: 1px 2px 3px 4px 5px; }
 	`)
-	if len(*warns) != 4 {
-		t.Errorf("got %d warnings, want 4: %v", len(*warns), *warns)
+	if len(*warns) != 5 {
+		t.Errorf("got %d warnings, want 5: %v", len(*warns), *warns)
 	}
 	if v := computeTree(s, el("a")); v.Padding.Top != 4 {
 		t.Errorf("negative padding replaced the valid one: %v", v.Padding)
@@ -491,6 +492,9 @@ func TestInvalidValuesAreDropped(t *testing.T) {
 	}
 	if v := computeTree(s, el("c")); v.Has(PropMarginTop) {
 		t.Error("a five-value margin applied")
+	}
+	if v := computeTree(s, el("f")); v.Padding != (Sides{2, 2, 2, 2}) {
+		t.Errorf("a five-value padding replaced the valid one: %v", v.Padding)
 	}
 	if v := computeTree(s, el("d")); v.Has(PropFontSize) {
 		t.Error("font-size 0 applied")
