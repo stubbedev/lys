@@ -170,24 +170,58 @@ func TestALayerRefitPaintsOnceAtTheNewSize(t *testing.T) {
 
 // A refit that moves the paint gutter moves the content inside the
 // surface in the same commit as the margins that keep it in place on
-// screen: that frame repaints the surface whole at its current size.
-func TestALayerRefitThatMovesTheGutterRepaintsWhole(t *testing.T) {
-	h := newLayerRefitHarness(t, LayerConfig{}, 20)
+// screen: that frame copies the surface's pixels along with the content
+// and paints only what changed and the bands the move exposed, at most
+// half a whole repaint, showing what a whole repaint would, as the
+// gutter grows and shrinks.
+func TestALayerRefitThatMovesTheGutterCopiesThePixels(t *testing.T) {
+	h := newLayerRefitHarness(t, LayerConfig{}, 400)
 	h.warm(nil, 4)
+	h.configure()
+	h.warm(nil, 2)
+	for _, bodyH := range []int{500, 400, 600} {
+		was := h.wnd.layer.gutter
+		attaches := h.surf.attaches
+		h.body.SetContentSize(200, bodyH)
+		painted, _ := h.frame()
+		if h.wnd.layer.gutter == was {
+			t.Fatalf("body %d: the gutter stayed %d, want it moved", bodyH, was)
+		}
+		if h.surf.attaches != attaches+1 {
+			t.Errorf("body %d: the frame that moved the gutter attached %d buffers, want one", bodyH, h.surf.attaches-attaches)
+		}
+		h.wholePaint(t, "the frame that moved the gutter")
+		bw, bh := h.wnd.layoutSize()
+		h.wnd.damage.Full(render.Rect{W: bw, H: bh})
+		if whole, _ := h.frame(); 2*painted > whole {
+			t.Errorf("body %d: the frame that moved the gutter painted %d px, want at most half the %d of a whole repaint", bodyH, painted, whole)
+		}
+		h.configure()
+		h.frame()
+	}
+}
+
+// A morph mid-motion paints its content scaled about its own bounds,
+// which the move does not carry: the frame that moves the gutter then
+// repaints the surface whole, and shows what a whole repaint would.
+func TestAMovingMorphRepaintsWholeWhenTheGutterMoves(t *testing.T) {
+	h := newLayerRefitHarness(t, LayerConfig{}, 400)
+	h.warm(nil, 4)
+	h.configure()
+	h.warm(nil, 2)
+	h.wnd.morph.SetReveal(0.5, anim.VisualGrow)
+	h.frame()
 	was := h.wnd.layer.gutter
-	attaches := h.surf.attaches
-	h.body.SetContentSize(200, 400)
+	h.body.SetContentSize(200, 500)
 	painted, _ := h.frame()
 	if h.wnd.layer.gutter == was {
-		t.Fatalf("the gutter stayed %d with the body grown, want it moved", was)
+		t.Fatalf("the gutter stayed %d, want it moved", was)
 	}
-	if h.surf.attaches != attaches+1 {
-		t.Errorf("the frame that moved the gutter attached %d buffers, want one", h.surf.attaches-attaches)
-	}
+	h.wholePaint(t, "the frame that moved the gutter mid-motion")
 	bw, bh := h.wnd.layoutSize()
 	h.wnd.damage.Full(render.Rect{W: bw, H: bh})
 	if whole, _ := h.frame(); painted != whole {
-		t.Errorf("the frame that moved the gutter painted %d px, want the %d of a whole repaint", painted, whole)
+		t.Errorf("mid-motion the frame that moved the gutter painted %d px, want the %d of a whole repaint", painted, whole)
 	}
 }
 
@@ -204,7 +238,7 @@ func TestALayerRefitOnTheFirstFramePaints(t *testing.T) {
 
 // A surface collapsing while an animation runs keeps the gutter it had:
 // its refit frames commit the size alone and paint nothing, where a
-// moved gutter repaints the surface whole, and the first frame once the
+// moved gutter moves the content inside the surface, and the first frame once the
 // animations settle shrinks the gutter to what the content needs.
 func TestALayerHoldsItsGutterWhileAnimating(t *testing.T) {
 	h := newLayerRefitHarness(t, LayerConfig{}, 400)

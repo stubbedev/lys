@@ -117,10 +117,10 @@ const (
 	// the surface: the buffer at the old size stays right until the
 	// configure brings the new one.
 	refitSized
-	// refitMoved moved the paint gutter, and with it the content inside
-	// the surface, and the margins that keep it in place on screen: the
-	// commit carrying those margins must show the content at its new
-	// offset.
+	// refitMoved moved the paint gutter and the margins that keep the
+	// content in place on screen: the commit carrying those margins must
+	// show the content at its new offset inside the surface, where the
+	// frame moves it (hostWindow.moveGutter).
 	refitMoved
 )
 
@@ -132,7 +132,7 @@ const (
 // the content inside the surface and repaint it whole on every frame of
 // a collapse, so it waits for the first refit after the animations
 // settle.
-func (l *LayerWindow) refit(root widget.Widget, morph *widget.Morph, animating bool) layerRefit {
+func (l *LayerWindow) refit(root widget.Widget, animating bool) layerRefit {
 	if !l.fit.any() || l.ls.Closed() {
 		return refitNone
 	}
@@ -146,7 +146,6 @@ func (l *LayerWindow) refit(root widget.Widget, morph *widget.Morph, animating b
 	var moved layersurface.Sent
 	if gutter != l.gutter {
 		l.gutter = gutter
-		setGutter(morph, gutter)
 		var err error
 		if moved, err = l.ls.SetMargin(l.shiftedMargin()); err != nil {
 			debug.Log("frame", "layer gutter margins: %v", err)

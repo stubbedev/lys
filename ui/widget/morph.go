@@ -141,6 +141,29 @@ func (m *Morph) SetPlate(inset int, plate func(cv *render.Canvas, content render
 	m.Invalidate()
 }
 
+// MoveInset moves the content to inset px inside the morph, arranged at
+// r, as a pure move of what it laid out at the inset it had: the content
+// keeps its size, and nothing in it owes damage for the move, whose
+// pixels the surface carries itself. It reports false, the morph owing
+// its whole ink instead, when the morph paints more than its child or
+// the content did not follow the move as it stood.
+func (m *Morph) MoveInset(inset int, r render.Rect) bool {
+	m.inset = inset
+	if !m.paintsOnlyChild() {
+		m.Invalidate()
+		ArrangeOwn(m, r)
+		return false
+	}
+	t := m.scratch()
+	st := t.beginShift(render.Rect{}, false)
+	ArrangeOwn(m, r)
+	if t.endShift(st) {
+		m.Invalidate()
+		return false
+	}
+	return true
+}
+
 // SetPlateOpaque declares that the plate fills the content rect with one
 // opaque color, its corners rounded no more than the morph's radius: a
 // Scroll inside it may then move its pixels on a step instead of

@@ -1110,9 +1110,10 @@ func (w *hostWindow) draw() bool {
 	w.input.flushMotion()
 	frame := w.pacing.Pacer.Begin(animclock.Now())
 	w.paintedPixels, w.lastDamage = 0, w.lastDamage[:0]
-	refit := refitNone
+	refit, gutter := refitNone, 0
 	if w.layer != nil && w.styleRoot != nil {
-		refit = w.layer.refit(w.styleRoot, w.morph, w.anim.Active())
+		gutter = w.layer.gutter
+		refit = w.layer.refit(w.styleRoot, w.anim.Active())
 	}
 	// Resize before acquiring: Resize retires the free buffers at the
 	// new size and keeps the ones the compositor still holds until
@@ -1146,19 +1147,13 @@ func (w *hostWindow) draw() bool {
 	}
 	w.hostRoot()
 	w.noteScale()
-	widget.ArrangeOwn(w.router.Root, layout)
-	// Arranging a new subtree parents it, and a widget first measured
-	// without ancestors resolved no scoped stylesheet: settle the layout
-	// before painting rather than showing a frame of constructor styles.
-	// The root is measured before each check, as no Arrange measures the
-	// widget it is called on: what stays pending then is a subtree that
-	// arranging restyled, not the root's own unmeasured cache.
-	for range maxLayoutPasses {
-		widget.SizeWithin(w.router.Root, widget.Size{W: layout.W, H: layout.H})
-		if !widget.LayoutPending(w.router.Root) {
-			break
-		}
-		widget.ArrangeOwn(w.router.Root, layout)
+	bufBounds := render.Rect{W: bw, H: bh}
+	if refit == refitMoved {
+		move := w.layer.gutter - gutter
+		w.arrange(render.Rect{W: layout.W - 2*move, H: layout.H - 2*move})
+		w.moveGutter(layout, bufBounds, move)
+	} else {
+		w.arrange(layout)
 	}
 	if report := widget.MeasureMissReport(); report != "" {
 		debug.Log("measure", "%dx%d layout missed the measure cache: %s", bw, bh, report)
@@ -1177,16 +1172,12 @@ func (w *hostWindow) draw() bool {
 
 	// Drain invalidations into the owed region, which is what lets a
 	// frame with nothing paintable skip the buffer entirely.
-	bufBounds := render.Rect{W: bw, H: bh}
 	if collectWindowDamage(&w.damage, w.router.Root, bufBounds) {
 		if report := widget.DamageReport(); report != "" {
 			debug.Log("damage", "%dx%d window owes bounds: %s", bw, bh, report)
 		}
 	}
 	w.damage.Add(bufBounds, w.focusChangeRects()...)
-	if refit == refitMoved {
-		w.damage.Full(bufBounds)
-	}
 	if w.damage.Empty() && !w.resized {
 		debug.Log("frame", "draw skipped: nothing damaged")
 		if w.stateOwed && w.pool.Front() != nil {
@@ -1333,6 +1324,51 @@ func (w *hostWindow) draw() bool {
 	debug.Log("frame", "frame committed, waiting for callback")
 	w.framePending = true
 	return true
+}
+
+// arrange lays the tree out in layout. Arranging a new subtree parents
+// it, and a widget first measured without ancestors resolved no scoped
+// stylesheet: the layout settles before painting rather than showing a
+// frame of constructor styles. The root is measured before each check,
+// as no Arrange measures the widget it is called on: what stays pending
+// then is a subtree that arranging restyled, not the root's own
+// unmeasured cache.
+func (w *hostWindow) arrange(layout render.Rect) {
+	widget.ArrangeOwn(w.router.Root, layout)
+	for range maxLayoutPasses {
+		widget.SizeWithin(w.router.Root, widget.Size{W: layout.W, H: layout.H})
+		if !widget.LayoutPending(w.router.Root) {
+			break
+		}
+		widget.ArrangeOwn(w.router.Root, layout)
+	}
+}
+
+// moveGutter moves the content of a layer surface by move on both axes
+// into the paint gutter refit moved, the tree laid out where the content
+// stood at its new size: the region drains what that layout changed,
+// then the morph moves the content as a whole into layout, so the frame
+// copies the surface's pixels and repaints only what changed and the
+// bands the move exposed. Content the move cannot carry, or a tree with
+// toasts floating over the morph, repaints whole.
+func (w *hostWindow) moveGutter(layout, bounds render.Rect, move int) {
+	if w.router.Root != w.morph {
+		setGutter(w.morph, w.layer.gutter)
+		w.arrange(layout)
+		w.damage.Full(bounds)
+		return
+	}
+	collectWindowDamage(&w.damage, w.router.Root, bounds)
+	if !w.morph.MoveInset(w.layer.gutter, layout) {
+		w.arrange(layout)
+		w.damage.Full(bounds)
+		return
+	}
+	w.damage.Shift(bounds, move, move)
+	if !w.lastRing.Empty() {
+		w.lastRing.X += move
+		w.lastRing.Y += move
+	}
 }
 
 func (w *hostWindow) commitState() bool {

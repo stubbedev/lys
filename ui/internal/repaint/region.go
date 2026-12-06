@@ -190,6 +190,25 @@ func cutOut(rs []image.Rectangle, cut image.Rectangle, scratch *[]image.Rectangl
 	return out
 }
 
+// Shift moves every pixel of bounds by dx, dy, the surface's tree having
+// moved alike as a whole: what the region owes moves with the pixels, a
+// view moving inside them is owed whole, and the frame copies them and
+// owes only the bands the move exposed.
+func (r *Region) Shift(bounds render.Rect, dx, dy int) {
+	r.demote(bounds)
+	kept := r.pending[:0]
+	for _, d := range r.pending {
+		d.X += dx
+		d.Y += dy
+		if d = d.Intersect(bounds); !d.Empty() {
+			kept = append(kept, d)
+		}
+	}
+	r.pending = kept
+	r.moves = append(r.moves, widget.ScrollMove{View: bounds, DX: dx, DY: dy})
+	r.Add(bounds, bounds.Subtract(buffer.MovedArea(bounds, dx, dy))...)
+}
+
 // Add owes rects, clipped to bounds, besides what the tree drained: a
 // focus ring that moved, or the whole surface.
 func (r *Region) Add(bounds render.Rect, rects ...render.Rect) {

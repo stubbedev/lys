@@ -151,3 +151,37 @@ func area(rs []render.Rect) int {
 	}
 	return total
 }
+
+// A shift copies the whole surface by the move: what was owed moves with
+// the pixels, a view moving inside them is owed whole, and the bands the
+// move exposed are owed besides; the copy lands in the next buffer.
+func TestAShiftCopiesTheSurfaceAndOwesTheExposedBands(t *testing.T) {
+	var r Region
+	bounds := render.Rect{W: 10, H: 8}
+	r.Add(bounds, render.Rect{X: 2, Y: 2, W: 2, H: 2})
+	r.moves = append(r.moves, widget.ScrollMove{View: render.Rect{X: 5, Y: 5, W: 2, H: 2}, DY: 1})
+	r.Shift(bounds, 3, -2)
+	want := []render.Rect{
+		{X: 5, Y: 0, W: 2, H: 2},
+		{X: 8, Y: 3, W: 2, H: 2},
+		{X: 0, Y: 0, W: 3, H: 6},
+		{X: 0, Y: 6, W: 10, H: 2},
+	}
+	if !slices.Equal(r.pending, want) {
+		t.Errorf("owed %v, want %v", r.pending, want)
+	}
+	front := &buffer.Buffer{Width: 10, Height: 8, Stride: 40, Data: make([]byte, 320)}
+	for i := range front.Data {
+		front.Data[i] = byte(i / 4)
+	}
+	b := &buffer.Buffer{Width: 10, Height: 8, Stride: 40, Data: make([]byte, 320)}
+	r.PlanBlits(b, front, scale.Denom)
+	r.Blit(b, front, nil)
+	for y := range 6 {
+		for x := 3; x < 10; x++ {
+			if got, want := b.Data[y*40+x*4], byte((y+2)*10+x-3); got != want {
+				t.Fatalf("pixel %d,%d = %d, want %d from %d,%d", x, y, got, want, x-3, y+2)
+			}
+		}
+	}
+}
