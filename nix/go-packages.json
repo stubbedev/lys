@@ -13031,6 +13031,7 @@
     ],
     "testImports": [
       "desktop/shell/treetest",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -16077,7 +16078,6 @@
     ],
     "testImports": [
       "lib/testhome",
-      "wm/internal/looptest",
       "wm/internal/testenv"
     ],
     "testExternal": [
