@@ -676,7 +676,7 @@ func resampled(key imgcache.RasterKey, pic image.Image, src image.Rectangle, own
 	}
 	l := currentLoop()
 	var err error
-	loadAsset(key, l, func() {
+	loadHeldAsset(key, l, func() {
 		_, err = cache.Raster(key, func(dst *image.RGBA) error { return render.ResampleTo(dst, pic, src) })
 	}, func() {
 		if err != nil {

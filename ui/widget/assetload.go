@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/assetfile"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 const maxAssetQueue = 1024
@@ -13,7 +14,14 @@ const maxAssetQueue = 1024
 type assetJob struct {
 	key     any
 	load    func()
+	release func()
 	waiters []assetWaiter
+}
+
+func (j *assetJob) unhold() {
+	if j.release != nil {
+		j.release()
+	}
 }
 
 type assetWaiter struct {
@@ -42,17 +50,29 @@ func newAssetQueue() *assetQueue {
 }
 
 func loadAsset(key any, l *eventLoop, load, done func()) {
+	queueAsset(key, l, load, done, nil)
+}
+
+func loadHeldAsset(key any, l *eventLoop, load, done func()) {
+	queueAsset(key, l, load, done, render.Hold)
+}
+
+func queueAsset(key any, l *eventLoop, load, done func(), hold func() (release func())) {
 	if l == nil {
+		if hold != nil {
+			defer hold()()
+		}
 		load()
 		done()
 		return
 	}
-	if dropped := assets.add(key, load, assetWaiter{loop: l, done: done}); dropped != nil {
+	if dropped := assets.add(key, load, hold, assetWaiter{loop: l, done: done}); dropped != nil {
+		dropped.unhold()
 		answer(dropped)
 	}
 }
 
-func (q *assetQueue) add(key any, load func(), w assetWaiter) (dropped *assetJob) {
+func (q *assetQueue) add(key any, load func(), hold func() (release func()), w assetWaiter) (dropped *assetJob) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if j, ok := q.jobs[key]; ok {
@@ -66,6 +86,9 @@ func (q *assetQueue) add(key any, load func(), w assetWaiter) (dropped *assetJob
 		dropped = oldest
 	}
 	j := &assetJob{key: key, load: load, waiters: []assetWaiter{w}}
+	if hold != nil {
+		j.release = hold()
+	}
 	q.jobs[key] = j
 	q.queue = append(q.queue, j)
 	if q.running < maxAssetWorkers {
@@ -83,6 +106,7 @@ func (q *assetQueue) run() {
 		q.queue = slices.Delete(q.queue, 0, 1)
 		q.mu.Unlock()
 		j.load()
+		j.unhold()
 		q.mu.Lock()
 		delete(q.jobs, j.key)
 		q.idle.Broadcast()
@@ -117,17 +141,22 @@ func answer(j *assetJob) {
 // writing (an icon index keeping its listings in the cache directory).
 func (q *assetQueue) end(l *eventLoop) {
 	q.mu.Lock()
-	defer q.mu.Unlock()
+	var dropped []*assetJob
 	q.queue = slices.DeleteFunc(q.queue, func(j *assetJob) bool {
 		j.waiters = slices.DeleteFunc(j.waiters, func(w assetWaiter) bool { return w.loop == l })
 		if len(j.waiters) > 0 {
 			return false
 		}
 		delete(q.jobs, j.key)
+		dropped = append(dropped, j)
 		return true
 	})
 	for q.awaitedBy(l) {
 		q.idle.Wait()
+	}
+	q.mu.Unlock()
+	for _, j := range dropped {
+		j.unhold()
 	}
 }
 
