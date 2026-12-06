@@ -295,3 +295,26 @@ func TestAppsBesidesLeavesOutTheAskingAppAlone(t *testing.T) {
 		t.Errorf("AppsBesides a type nothing opens = %v", got)
 	}
 }
+
+func TestDescriberNamesAnInstalledAppAndOnlyThatOne(t *testing.T) {
+	r := resolverOver(t, "lys", map[string]string{
+		userApps + "viewer.desktop": "[Desktop Entry]\nType=Application\nName=Viewer\nIcon=viewer-icon\nExec=sh\n",
+	})
+	asked := 0
+	describe := Describer(func() Resolver {
+		asked++
+		return r
+	})
+	if asked != 0 {
+		t.Fatalf("Describer resolved %d times before it was asked", asked)
+	}
+	if name, icon := describe("viewer"); name != "Viewer" || icon != "viewer-icon" {
+		t.Errorf("an installed app is described as %q, %q, want its name and icon", name, icon)
+	}
+	if name, icon := describe("missing.app"); name != "missing.app" || icon != "" {
+		t.Errorf("an app not installed is described as %q, %q, want its id and no icon", name, icon)
+	}
+	if name, icon := describe(""); name != "An application" || icon != "" {
+		t.Errorf("no app id is described as %q, %q, want a generic name", name, icon)
+	}
+}

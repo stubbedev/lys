@@ -9,8 +9,8 @@ import (
 	"os"
 	"sync/atomic"
 
-	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -33,7 +33,7 @@ type shareSource interface {
 }
 
 func watchCameras() (cameraSource, func(), error) {
-	c, err := privacy.WatchCameras("/dev", "/proc", os.Getuid(), desktopentry.ApplicationDirs())
+	c, err := privacy.WatchCameras("/dev", "/proc", os.Getuid(), opener.Describer(opener.Shared().Wait))
 	if err != nil {
 		return nil, nil, err
 	}

@@ -440,7 +440,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		s.sounds = announcer
 		s.down.add(stopSounds)
 	}
-	if cams, err := privacy.WatchCameras("/dev", "/proc", os.Getuid(), describeApp(opener.Shared().Wait)); err == nil {
+	if cams, err := privacy.WatchCameras("/dev", "/proc", os.Getuid(), opener.Describer(opener.Shared().Wait)); err == nil {
 		s.ctx.Cameras = cams
 		s.down.add(func() { _ = cams.Close() })
 	} else {

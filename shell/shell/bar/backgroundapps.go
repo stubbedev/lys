@@ -34,7 +34,7 @@ func startBackgroundApps(ctx *ModuleContext, conn *dbus.Conn) func() {
 	if conn == nil {
 		return func() {}
 	}
-	apps, err := backgroundapps.Follow(conn, describeApp(opener.Shared().Wait))
+	apps, err := backgroundapps.Follow(conn, opener.Describer(opener.Shared().Wait))
 	if err != nil {
 		log.Printf("background-apps: %v", err)
 		return func() {}

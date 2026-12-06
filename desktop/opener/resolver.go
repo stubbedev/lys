@@ -247,5 +247,11 @@ func (r Resolver) App(id string) (desktopentry.App, bool) {
 	return r.apps[i], true
 }
 
+// Describer names an app id by the installed app of the resolver
+// resolve returns when it is asked, as desktopentry.Describe does.
+func Describer(resolve func() Resolver) func(appID string) (name, icon string) {
+	return func(appID string) (string, string) { return desktopentry.Describe(resolve().App, appID) }
+}
+
 // All is every app the resolver knows.
 func (r Resolver) All() []desktopentry.App { return r.apps }

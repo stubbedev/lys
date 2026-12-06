@@ -101,7 +101,7 @@ func followBackgroundApps(t *testing.T, serve bool) (*fakeMonitor, *stopRecorder
 		}
 		t.Cleanup(release)
 	}
-	apps, err := backgroundapps.Follow(bus.Conn(t), describeApp(opener.Scan))
+	apps, err := backgroundapps.Follow(bus.Conn(t), opener.Describer(opener.Scan))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -153,7 +153,7 @@ func servePortalHosts(conn *dbus.Conn, application *app.Application, outputs fun
 		},
 		SetDefault: setDefault(resolve, permissions.Store{Conn: conn}),
 		PickImage:  func(chosen func(string)) { pickImage(application, chooser, chosen) },
-		Describe:   describeApp(resolve),
+		Describe:   opener.Describer(resolve),
 		Signal:     authSignal(portaldialogs.NewEmitter(conn)),
 	})
 	if _, err := portaldialogs.NewDaemon(dialogs).Export(conn); err != nil {
@@ -301,10 +301,6 @@ func pickOutput(application *app.Application, chooser *filechooser.Chooser, sugg
 			application.Invoke(func() { chosen(path) })
 		}
 	}()
-}
-
-func describeApp(resolve func() opener.Resolver) func(appID string) (name, icon string) {
-	return func(appID string) (string, string) { return desktopentry.Describe(resolve().App, appID) }
 }
 
 // currentUser names print jobs' owner: $USER, else the account.
