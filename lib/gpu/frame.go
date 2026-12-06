@@ -958,7 +958,7 @@ func (f *frame) Line(s render.State, x0, y0, x1, y1, width int, col render.Color
 
 func lineQuads(g render.LineGeometry, b render.Rect) iter.Seq[render.Rect] {
 	return func(yield func(render.Rect) bool) {
-		strip := max(int(math.Ceil(4*float64(g.Half)+2)), (b.H+maxLineStrips-1)/maxLineStrips)
+		strip := max(int(math.Ceil(float64(4*float64(g.Half))+2)), (b.H+maxLineStrips-1)/maxLineStrips)
 		for y0 := b.Y; y0 < b.Y+b.H; y0 += strip {
 			y1 := min(y0+strip, b.Y+b.H)
 			from, to := b.X+b.W, b.X

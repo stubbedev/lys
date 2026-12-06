@@ -632,13 +632,13 @@ func (g LineGeometry) RowSpan(y int) (from, to int) {
 	widen := func(x float64) { lo, hi = min(lo, x), max(hi, x) }
 	for _, end := range [2][2]float64{{ax, ay}, {ax + dx, ay + dy}} {
 		if off := py - end[1]; math.Abs(off) <= r {
-			w := math.Sqrt(r*r - off*off)
+			w := math.Sqrt(float64(r*r) - float64(off*off))
 			widen(end[0] - w)
 			widen(end[0] + w)
 		}
 	}
 	if l := math.Sqrt(float64(dx*dx) + float64(dy*dy)); l > 0 {
-		nx, ny := -dy/l*r, dx/l*r
+		nx, ny := float64(-dy/l*r), float64(dx/l*r)
 		corners := [4][2]float64{{ax + nx, ay + ny}, {ax + dx + nx, ay + dy + ny}, {ax + dx - nx, ay + dy - ny}, {ax - nx, ay - ny}}
 		for i, p := range corners {
 			q := corners[(i+1)%4]
