@@ -22,7 +22,7 @@ func TestClosedWindowStopsItsAnimations(t *testing.T) {
 	if !h.wnd.anim.Active() {
 		t.Fatal("a spinner in a drawn window schedules no frame")
 	}
-	h.wnd.release()
+	h.wnd.release(func() {})
 	for range 3 {
 		wake, ok := h.wnd.anim.Next(anim.PaceTimer)
 		if !ok {

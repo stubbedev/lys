@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -28,7 +29,7 @@ func TestWindowCloseReturnsPool(t *testing.T) {
 	if h.wnd.pool == nil {
 		t.Fatal("harness window has no pool")
 	}
-	h.wnd.release()
+	h.wnd.release(func() {})
 	if got := h.wnd.pool.Pending(); got != 0 {
 		t.Errorf("window closed with %d pending buffers: pool storage was not returned", got)
 	}
@@ -43,7 +44,7 @@ func TestWindowCloseWithHeldBuffersDefersThem(t *testing.T) {
 		t.Fatal(h.wnd.drawErr)
 	}
 
-	h.wnd.release()
+	h.wnd.release(func() {})
 	if got := h.wnd.pool.Pending(); got != 1 {
 		t.Fatalf("pending = %d, want the one buffer the compositor still holds", got)
 	}
@@ -68,7 +69,7 @@ func TestWindowCloseReclaimsHeldBuffersAfterTheSync(t *testing.T) {
 	if !h.wnd.draw() {
 		t.Fatal(h.wnd.drawErr)
 	}
-	h.wnd.release()
+	h.wnd.release(func() {})
 	if got := h.wnd.pool.Pending(); got != 1 || answer == nil {
 		t.Fatalf("pending = %d, sync sent %v; want the held buffer waiting on a sync", got, answer != nil)
 	}
@@ -87,7 +88,7 @@ func TestWindowCloseWithNothingHeldSendsNoSync(t *testing.T) {
 	for _, b := range h.bufs {
 		b.Release()
 	}
-	h.wnd.release()
+	h.wnd.release(func() {})
 }
 
 func budgetWindow(a *Application, host *fakeHost) *hostWindow {
@@ -131,5 +132,69 @@ func TestLoopDropsAClosedWindowAndItsSurface(t *testing.T) {
 		if kept == w {
 			t.Error("the window list's backing array still holds the closed window")
 		}
+	}
+}
+
+func freedArenaPages(t *testing.T) {
+	t.Helper()
+	buffer.CloseArenas(nil)
+	t.Cleanup(func() { buffer.CloseArenas(nil) })
+	freed, err := buffer.NewFile(nil, 64, 64, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffer.Cancel(freed)
+	if !buffer.Reclaimable() {
+		t.Fatal("a cancelled buffer left no freed pages")
+	}
+}
+
+func TestAClosedWindowGivesTheArenasFreedPagesBackOnceItsBuffersReturn(t *testing.T) {
+	h, _, _, _ := spinnerHarness(t)
+	var answer func()
+	h.wnd.afterSync = func(fn func()) error { answer = fn; return nil }
+	h.frame()
+	h.wnd.dirty = true
+	if !h.wnd.draw() {
+		t.Fatal(h.wnd.drawErr)
+	}
+	freedArenaPages(t)
+	a := &Application{}
+	h.wnd.release(a.purgeArenas)
+	if answer == nil {
+		t.Fatal("the window closed holding a buffer sent no sync")
+	}
+	if !buffer.Reclaimable() {
+		t.Fatal("the freed pages went back while the closed window's buffer was still held")
+	}
+	answer()
+	if buffer.Reclaimable() {
+		t.Error("the closed window's buffers came back and the freed pages stayed resident")
+	}
+}
+
+func TestAClosedWindowKeepsTheArenasFreedPagesWhileAnotherWindowIsActive(t *testing.T) {
+	h, _, _, _ := spinnerHarness(t)
+	h.frame()
+	for _, b := range h.bufs {
+		b.Release()
+	}
+	other, _, _, _ := spinnerHarness(t)
+	other.wnd.activeAt = animclock.Now()
+	freedArenaPages(t)
+	a := &Application{windows: []*hostWindow{other.wnd}}
+	h.wnd.release(a.purgeArenas)
+	if !buffer.Reclaimable() {
+		t.Error("a window closed while another resized gave back the freed pages a drag takes back")
+	}
+	a.windows = nil
+	h, _, _, _ = spinnerHarness(t)
+	h.frame()
+	for _, b := range h.bufs {
+		b.Release()
+	}
+	h.wnd.release(a.purgeArenas)
+	if buffer.Reclaimable() {
+		t.Error("a window closed with no other window active left the freed pages resident")
 	}
 }

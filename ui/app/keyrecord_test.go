@@ -146,7 +146,7 @@ func TestTheCompositorsShortcutsAreInhibitedExactlyWhileRecording(t *testing.T) 
 	}
 	f.rec.StartRecording()
 	tick()
-	f.app.windows[0].release()
+	f.app.windows[0].release(func() {})
 	if created != 2 || destroyed != 2 {
 		t.Fatalf("a window closed while recording: %d made, %d destroyed; want 2 and 2", created, destroyed)
 	}

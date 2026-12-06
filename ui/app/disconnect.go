@@ -104,12 +104,18 @@ func (a *Application) handleDisconnect(de *wlsession.DisconnectError) {
 	if reconnecting {
 		a.rebuildPlan = a.planRebuild()
 	}
-	for _, w := range a.windows {
-		a.toasts.closeHost(w.host)
-		w.release()
-	}
-	a.windows = nil
+	a.dropWindows()
 	if a.sess != nil {
 		a.sess.Close()
 	}
+}
+
+// dropWindows releases every window of a session that is going away:
+// the session's arenas close with it, so nothing is left to purge.
+func (a *Application) dropWindows() {
+	for _, w := range a.windows {
+		a.toasts.closeHost(w.host)
+		w.release(func() {})
+	}
+	a.windows = nil
 }

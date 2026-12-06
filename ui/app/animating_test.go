@@ -82,7 +82,7 @@ func TestAClosedApplicationsWidgetLaunchesNothingOnTheNext(t *testing.T) {
 			h.frame()
 			first.Close()
 			if closeWindow {
-				h.wnd.release()
+				h.wnd.release(func() {})
 			}
 
 			steps := 0

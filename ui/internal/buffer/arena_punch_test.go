@@ -221,3 +221,51 @@ func TestTrimArenasPunchesOnlyWhatStayedFreeForTwoIntervals(t *testing.T) {
 		}
 	}
 }
+
+func grownUnjoined(t *testing.T) (*Arena, *Buffer) {
+	t.Helper()
+	a := NewArena(nil)
+	t.Cleanup(func() { _ = a.Close() })
+	b, err := a.Acquire(unix.Getpagesize()/4, 8, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.prefault == nil {
+		t.Fatal("the growth started no worker populating its headroom")
+	}
+	<-a.prefault.done
+	return a, b
+}
+
+func TestTrimPunchesTheHeadroomAFinishedWorkerPopulated(t *testing.T) {
+	a, _ := grownUnjoined(t)
+	idle(a)
+	idle(a)
+	if a.reclaimable() {
+		t.Error("trims left the headroom resident")
+	}
+	if got := allocatedPages(t, a); got != 8 {
+		t.Errorf("allocated pages = %d after the headroom stayed free through %d trims, want the live buffer's 8", got, 2*trimAge)
+	}
+}
+
+func TestPurgePunchesEveryFreeSlotAtOnce(t *testing.T) {
+	a, b := grownUnjoined(t)
+	live, err := a.Acquire(unix.Getpagesize()/4, 8, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	Cancel(b)
+	a.Purge()
+	if a.reclaimable() {
+		t.Error("a purge left free slots resident")
+	}
+	if got := allocatedPages(t, a); got != 8 {
+		t.Errorf("allocated pages = %d after a purge, want the live buffer's 8", got)
+	}
+	Cancel(live)
+	a.Purge()
+	if got := allocatedPages(t, a); got != 0 {
+		t.Errorf("allocated pages = %d after a purge of an empty arena, want 0", got)
+	}
+}

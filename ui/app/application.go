@@ -1093,7 +1093,7 @@ func (a *Application) tick(step func() error, now time.Time) error {
 		if m, ok := a.toasts.takeHost(w.host); ok {
 			moved = append(moved, m)
 		}
-		w.release()
+		w.release(a.purgeArenas)
 		if w.cfg.onClosed != nil {
 			w.cfg.onClosed()
 		}
@@ -1291,7 +1291,7 @@ func (a *Application) trimBuffers() {
 		w.noteFootprint()
 		spares = spares || w.pool.Spares(w.reserve())
 	}
-	if !slices.ContainsFunc(a.windows, (*hostWindow).active) {
+	if !a.anyActive() {
 		buffer.TrimArenas()
 	}
 	spares = spares || buffer.Reclaimable()
@@ -1310,6 +1310,20 @@ func (a *Application) trimBuffers() {
 		a.stopTrim()
 		a.stopTrim = nil
 	}
+}
+
+// purgeArenas gives the session arena's free pages back at once after
+// a window closed, unless another window resized or animated within
+// spareKeep and a drag may take them back.
+func (a *Application) purgeArenas() {
+	if a.anyActive() {
+		return
+	}
+	buffer.PurgeArenas()
+}
+
+func (a *Application) anyActive() bool {
+	return slices.ContainsFunc(a.windows, (*hostWindow).active)
 }
 
 // updateTips advances the tooltip state machine of every window and

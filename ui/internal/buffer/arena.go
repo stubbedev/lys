@@ -128,6 +128,17 @@ func TrimArenas() {
 	}
 }
 
+// PurgeArenas gives every session arena's free pages back to the kernel
+// now, however recently they were freed. Call it when a surface closed
+// and no window resizes or animates: no drag is about to take them back.
+func PurgeArenas() {
+	arenas.Lock()
+	defer arenas.Unlock()
+	for _, a := range arenas.m {
+		a.Purge()
+	}
+}
+
 // NewArena returns an empty arena over shm.
 func NewArena(shm *wl.Shm) *Arena {
 	return &Arena{shm: shm}
@@ -426,9 +437,21 @@ const trimAge = 2
 // many buffers came and went.
 func (a *Arena) Trim() {
 	a.trims++
+	a.joinPrefault(false)
+	a.punchFree(trimAge)
+}
+
+// Purge gives the pages of every free slot back to the kernel, the
+// headroom a growth's worker is still populating included.
+func (a *Arena) Purge() {
+	a.joinPrefault(true)
+	a.punchFree(0)
+}
+
+func (a *Arena) punchFree(age int) {
 	for i := range a.free {
 		s := &a.free[i]
-		if !s.resident || a.trims-s.freedAt < trimAge {
+		if !s.resident || a.trims-s.freedAt < age {
 			continue
 		}
 		s.resident = false

@@ -445,8 +445,8 @@ func (w *hostWindow) hostRoot() {
 // Buffers the destroyed surface still held come back on their release
 // or, at the latest, with the compositor's answer to a sync sent after
 // the destroy (Pool.Reclaim); on a dead connection nothing is held any
-// more.
-func (w *hostWindow) release() {
+// more. reclaimed runs once the pool holds nothing more.
+func (w *hostWindow) release(reclaimed func()) {
 	w.pacing.Close()
 	if w.feedbackWatch != nil {
 		if err := w.feedbackWatch.Destroy(); err != nil {
@@ -485,12 +485,20 @@ func (w *hostWindow) release() {
 	}
 	pool := w.pool
 	pool.Close()
-	if pool.Pending() == 0 || w.afterSync == nil {
+	if pool.Pending() == 0 {
+		reclaimed()
 		return
 	}
-	if err := w.afterSync(pool.Reclaim); err != nil {
-		debug.Log("frame", "reclaim held buffers now: %v", err)
+	if w.afterSync == nil {
+		return
+	}
+	reclaim := func() {
 		pool.Reclaim()
+		reclaimed()
+	}
+	if err := w.afterSync(reclaim); err != nil {
+		debug.Log("frame", "reclaim held buffers now: %v", err)
+		reclaim()
 	}
 }
 

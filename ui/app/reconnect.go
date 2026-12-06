@@ -110,11 +110,7 @@ func (a *Application) reconnectAfter(err error) bool {
 	if rerr := a.rebuildWindows(plan); rerr != nil {
 		debug.Log("wire", "app: rebuild failed: %v", rerr)
 		a.dropCarriedToasts()
-		for _, w := range a.windows {
-			a.toasts.closeHost(w.host)
-			w.release()
-		}
-		a.windows = nil
+		a.dropWindows()
 		sess.Close()
 		return false
 	}
