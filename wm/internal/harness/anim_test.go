@@ -261,7 +261,7 @@ func TestALayerSurfaceLeavesByEnlargingWhileItFades(t *testing.T) {
 func testALayerSurfaceLeavesByEnlargingWhileItFades(t *testing.T, start gpuStarter) {
 	d := time.Second
 	off, on := false, true
-	fade, lift := anim.Style{Kind: anim.FadeStyle}, anim.Style{Kind: anim.Popin, Percent: 150}
+	fade, lift := anim.Style{Kind: anim.FadeStyle}, anim.Style{Kind: anim.Popin, Percent: 200}
 	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{
 		anim.Global:    {Enabled: &off},
 		anim.LayersOut: {Enabled: &on, Shape: anim.Linear, Duration: &d, Style: &lift},
