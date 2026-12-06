@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/waittest"
+
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/testclient"
@@ -98,19 +100,22 @@ func testABlurHiddenAWhile(t *testing.T, start gpuStarter, changes bool) {
 	cover := c.Window("cover", testclient.Fill(0, 0xff, 0))
 	c.DispatchUntil("the cover to map", cover.Mapped)
 	h.Eventually("the cover shown over the glass", shows([3]byte{0, 0xff, 0}))
-	pumpFrames(h, c, 6)
+	h.Hold()
+	stepFrames(h, c, 6)
 	if changes {
 		colour = blue
-		if err := errors.Join(behind.Redraw(), c.Display.Flush()); err != nil {
+		if err := behind.Redraw(); err != nil {
 			t.Fatal(err)
 		}
-		pumpFrames(h, c, 2)
+		stepFrames(h, c, 2)
 	}
 	_, redraws := framesAndBlurs(h)
 	targets := renderedTargets(h)
-	if err := errors.Join(cover.Destroy(), c.Display.Flush()); err != nil {
+	if err := cover.Destroy(); err != nil {
 		t.Fatal(err)
 	}
+	c.Sync()
+	h.stepHeldTo(quiet)
 	h.Eventually("the glass over what is behind it again", shows(colour))
 	settle(t, h)
 	_, after := framesAndBlurs(h)
@@ -191,6 +196,18 @@ func pumpFrames(h *Harness, c *testclient.Client, n uint64) {
 	h.t.Helper()
 	until := frames(h) + n
 	c.DispatchUntil("frames to pass", func() bool { return frames(h) >= until })
+}
+
+func stepFrames(h *Harness, c *testclient.Client, n uint64) {
+	h.t.Helper()
+	until := frames(h) + n
+	waittest.Until(h.t, func() bool {
+		c.Sync()
+		h.stepHeldTo(func(b *headless.Backend, _ *compositor.Compositor) bool {
+			return b.Outputs()[0].Frames() >= until || !b.Outputs()[0].FrameOwed()
+		})
+		return frames(h) >= until
+	}, "frames to pass on the held clock")
 }
 
 func tiledGlassRedraws(t *testing.T, live bool) uint64 {
