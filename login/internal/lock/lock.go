@@ -437,16 +437,26 @@ func (s *Screen) buildFace(*app.Output) app.LockSurface {
 	f.scrim.SetVisible(s.blanked)
 	// The background is opaque at once; the prompt reveals over it once the
 	// renderer settled, so it does not move to the GPU mid-reveal.
+	built := false
 	s.d.Loop.WhenRendererSettled(func() {
-		if !s.leaving {
-			reveal.Show(f.prompt.Reveal, s.anims, config.AnimLock)
+		if s.leaving {
+			return
+		}
+		reveal.Show(f.prompt.Reveal, s.anims, config.AnimLock)
+		if built && slices.Contains(s.faces, f) {
+			s.d.Locker.Focus(f.prompt.FocusTarget())
 		}
 	})
+	built = true
 	s.faces = append(s.faces, f)
+	var focus widget.Widget
+	if f.prompt.Reveal.Revealed() {
+		focus = f.prompt.FocusTarget()
+	}
 	return app.LockSurface{
 		Root:       surface.Root,
 		Background: blackout,
-		Focus:      f.prompt.FocusTarget(),
+		Focus:      focus,
 		OnKey:      func(*widget.Router, uint32, app.Mods) { s.keyPressed() },
 		OnClosed:   func() { s.dropFace(f) },
 	}

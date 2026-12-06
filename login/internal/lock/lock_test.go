@@ -2,6 +2,7 @@ package lock
 
 import (
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
@@ -41,6 +42,8 @@ type fakeLocker struct {
 	releases  int
 	focused   []widget.Widget
 	lockErr   error
+	routers   []*widget.Router
+	focusErrs []error
 }
 
 func (f *fakeLocker) Available() bool { return f.available }
@@ -62,6 +65,13 @@ func (f *fakeLocker) Lock(cfg app.SessionLockConfig) error {
 func (f *fakeLocker) plug() app.LockSurface {
 	s := f.cfg.Surface(&app.Output{})
 	f.surfaces = append(f.surfaces, s)
+	r := &widget.Router{Root: s.Root}
+	f.routers = append(f.routers, r)
+	if s.Focus != nil {
+		if err := r.SetFocus(s.Focus); err != nil {
+			f.focusErrs = append(f.focusErrs, err)
+		}
+	}
 	return s
 }
 
@@ -71,10 +81,33 @@ func (f *fakeLocker) Release() {
 	for _, s := range f.surfaces {
 		s.OnClosed()
 	}
-	f.surfaces = nil
+	f.surfaces, f.routers = nil, nil
 }
 
-func (f *fakeLocker) Focus(w widget.Widget) { f.focused = append(f.focused, w) }
+func (f *fakeLocker) Focus(w widget.Widget) {
+	f.focused = append(f.focused, w)
+	for _, r := range f.routers {
+		if err := r.SetFocus(w); !errors.Is(err, widget.ErrNotInTree) {
+			if err != nil {
+				f.focusErrs = append(f.focusErrs, err)
+			}
+			return
+		}
+	}
+	f.focusErrs = append(f.focusErrs, fmt.Errorf("focus %T: %w", w, widget.ErrNotInTree))
+}
+
+func (f *fakeLocker) focusedOn(t *testing.T, faces []*face) {
+	t.Helper()
+	if len(f.focusErrs) != 0 {
+		t.Errorf("focus failed: %v", f.focusErrs)
+	}
+	for i, r := range f.routers {
+		if want := faces[i].prompt.FocusTarget(); r.Focused() != want {
+			t.Errorf("surface %d focuses %T, want its prompt's %T", i, r.Focused(), want)
+		}
+	}
+}
 
 // fakeLoop runs invokes inline, and what waits for the renderer at once
 // unless opening holds it.
@@ -252,6 +285,11 @@ func TestThePromptRevealsOnlyOnceTheRendererSettled(t *testing.T) {
 	if len(opening) != len(h.s.faces) {
 		t.Fatalf("%d reveals wait for the renderer, want one per face (%d)", len(opening), len(h.s.faces))
 	}
+	for _, s := range h.locker.surfaces {
+		if s.Focus != nil {
+			t.Errorf("a surface asks to focus its hidden prompt's %T", s.Focus)
+		}
+	}
 	for _, fn := range opening {
 		fn()
 	}
@@ -260,6 +298,7 @@ func TestThePromptRevealsOnlyOnceTheRendererSettled(t *testing.T) {
 			t.Error("a prompt did not reveal once the renderer settled")
 		}
 	})
+	h.locker.focusedOn(t, h.s.faces)
 }
 
 func TestLockCoversOutputsAndReportsTheHint(t *testing.T) {
@@ -281,9 +320,13 @@ func TestLockCoversOutputsAndReportsTheHint(t *testing.T) {
 		}
 	})
 	for _, s := range h.locker.surfaces {
-		if s.Focus == nil || s.Background.A() != 255 {
-			t.Error("a lock surface must focus its entry and paint opaque")
+		if s.Background.A() != 255 {
+			t.Error("a lock surface must paint opaque")
 		}
+	}
+	h.locker.focusedOn(t, h.s.faces)
+	if len(h.locker.focused) != 0 {
+		t.Errorf("a prompt revealed as its surface was built asked for focus %d more times", len(h.locker.focused))
 	}
 	if len(h.hints) != 1 || !h.hints[0] {
 		t.Errorf("LockedHint calls = %v, want [true] once locked", h.hints)
