@@ -77,6 +77,7 @@ type gpuRenderer struct {
 	// closed, after which a target landing is dropped.
 	workers sync.WaitGroup
 	closed  bool
+	dmabufs buffer.Dmabufs
 	// drawn marks a frame since the buffer trim last looked, and
 	// trimmed a device trimmed since its last frame (trimIdle).
 	drawn, trimmed bool
@@ -391,8 +392,8 @@ func (r *gpuRenderer) newBufferIn(sess *wlsession.Session, bufW, bufH, scale int
 	if r.refused != nil {
 		return nil, fmt.Errorf("app: %s=gpu: %w", rendererEnv, r.refused)
 	}
-	b, err := buffer.NewDmabuf(r.allocateIn(mods), sess.Dmabuf(), bufW, bufH, scale, rejected)
-	if err != nil || r.timelines == nil || r.plan.syncobj == nil {
+	b, err := r.dmabufs.New(r.allocate, sess.Dmabuf(), bufW, bufH, scale, mods, rejected)
+	if err != nil || b.Timeline != nil || r.timelines == nil || r.plan.syncobj == nil {
 		return b, err
 	}
 	if b.Timeline, err = r.newTimeline(); err != nil {
@@ -440,23 +441,20 @@ func (r *gpuRenderer) syncFrame(b *buffer.Buffer, syncFile int) error {
 	return nil
 }
 
-func (r *gpuRenderer) allocateIn(mods []fourcc.Modifier) buffer.Allocate {
-	return func(w, h int, done func(*gpu.Target, error)) {
-		in := mods
-		if in == nil {
-			in = r.modifiers
-		}
-		r.workers.Go(func() {
-			t, err := r.prepare(w, h, in)
-			r.invoke(func() {
-				if r.closed {
-					done(nil, gpu.ErrDeviceClosed)
-					return
-				}
-				done(t, err)
-			})
-		})
+func (r *gpuRenderer) allocate(w, h int, mods []fourcc.Modifier, done func(*gpu.Target, error)) {
+	if mods == nil {
+		mods = r.modifiers
 	}
+	r.workers.Go(func() {
+		t, err := r.prepare(w, h, mods)
+		r.invoke(func() {
+			if r.closed {
+				done(nil, gpu.ErrDeviceClosed)
+				return
+			}
+			done(t, err)
+		})
+	})
 }
 
 const gpuBusyRetry = 4 * time.Millisecond
@@ -572,6 +570,7 @@ func (a *Application) releaseRenderer() {
 	}
 	r.closed = true
 	r.failVideos()
+	r.dmabufs.Close()
 	r.dev.Close()
 	r.workers.Wait()
 	if r.timelines != nil {

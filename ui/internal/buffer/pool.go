@@ -6,7 +6,9 @@ package buffer
 
 import (
 	"errors"
+	"time"
 
+	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
@@ -88,6 +90,10 @@ type Buffer struct {
 	// pool is the rotation this buffer belongs to; nil for one-shot
 	// buffers. Release events use it to leave the retired list.
 	pool *Pool
+
+	dmabufs *Dmabufs
+	mods    []fourcc.Modifier
+	keptAt  time.Time
 }
 
 // Release marks the buffer free for the next frame. Only the wayland
@@ -103,13 +109,16 @@ func (b *Buffer) Release() {
 	if b.pinned || !b.freed && b.pool != nil {
 		return // still in its pool's rotation, or pinned for a copy
 	}
-	b.closeTarget()
-	if b.arena != nil {
-		b.arena.retire(b)
-	}
 	if b.pool != nil {
 		b.pool.dropRetired(b)
 		b.pool = nil
+	}
+	if b.recycle() {
+		return
+	}
+	b.closeTarget()
+	if b.arena != nil {
+		b.arena.retire(b)
 	}
 }
 
@@ -252,6 +261,20 @@ func (p *Pool) Prepare() error {
 	if p.create == nil || len(p.buffers) != 1 || p.capacity < 2 {
 		return nil
 	}
+	return p.add()
+}
+
+// Warm allocates the first buffer ahead of the first frame, which then
+// finds its target allocated and imported while the surface waited for
+// its configure. A pool that holds a buffer already does nothing.
+func (p *Pool) Warm() error {
+	if p.create == nil || len(p.buffers) != 0 {
+		return nil
+	}
+	return p.add()
+}
+
+func (p *Pool) add() error {
 	b, err := p.create()
 	if err != nil {
 		return err
@@ -612,11 +635,7 @@ func (p *Pool) capRetired() {
 			oldest.arena.abandon(oldest)
 		}
 		oldest.freed = true
-		oldest.closeTarget()
-		if oldest.WL != nil {
-			_ = oldest.WL.Destroy()
-			oldest.WL = nil
-		}
+		oldest.destroy()
 	}
 }
 
@@ -644,11 +663,10 @@ func dispose(b *Buffer) {
 // free returns a buffer nobody reads anymore: its target, its wayland
 // object and its arena slot.
 func (b *Buffer) free() {
-	b.closeTarget()
-	if b.WL != nil {
-		_ = b.WL.Destroy()
-		b.WL = nil
+	if b.recycle() {
+		return
 	}
+	b.destroy()
 	if b.arena != nil {
 		b.arena.retire(b)
 	}

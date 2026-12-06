@@ -6799,6 +6799,8 @@
     ],
     "testExternal": [
       "encoding/binary",
+      "io",
+      "net",
       "slices",
       "testing"
     ]

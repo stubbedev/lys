@@ -58,7 +58,8 @@ type Painter struct {
 	visual  widget.Widget // the morph wrapper around the content, plate included
 	// w, h is the size the pool's buffers have, so a resize retires
 	// them.
-	w, h int
+	w, h    int
+	warmErr error
 	// damage is what the visual owes the next frame.
 	damage repaint.Region
 
@@ -98,7 +99,9 @@ func (b blurSurface) SetBlurRegion(rects []render.Rect) error {
 // NewPainter wraps root in the tween view (seeded from the
 // coordinator, so the first frame is the hidden or offset one, never a
 // flash of the finished surface) and returns the frame driver. A
-// non-nil gpu draws the frames on the GPU.
+// non-nil gpu draws the frames on the GPU, and its first buffer is
+// allocated here, while the popup waits for its configure; a failure
+// to is the first Pass's error.
 func (p *Popup) NewPainter(sess *wlsession.Session, gpu Renderer, frac120 uint32, root widget.Widget, bg render.Color) *Painter {
 	if frac120 == 0 {
 		frac120 = scale.Denom
@@ -127,6 +130,9 @@ func (p *Popup) NewPainter(sess *wlsession.Session, gpu Renderer, frac120 uint32
 	pc.unhost = widget.Host(pc.visual, pc.clock)
 	pc.w, pc.h = p.Size()
 	pc.dirty.Store(true)
+	if gpu != nil {
+		pc.warmErr = pc.pool.Warm()
+	}
 	p.painter = pc
 	return pc
 }
@@ -199,6 +205,9 @@ func (pc *Painter) TakeFrame() (ms uint32, arrived, pending bool) {
 func (pc *Painter) Pass(now time.Time) (bool, error) {
 	if pc.p.Destroyed() {
 		return false, nil
+	}
+	if err := pc.warmErr; err != nil {
+		return false, err
 	}
 	if !pc.p.configured {
 		return true, nil

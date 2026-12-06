@@ -1267,7 +1267,7 @@ func (a *Application) armTrim() {
 	if a.stopTrim != nil {
 		return
 	}
-	if !slices.ContainsFunc(a.windows, func(w *hostWindow) bool { return w.pool.Spares(w.reserve()) }) && (a.gpu == nil || !a.gpu.drawn) && !buffer.Reclaimable() {
+	if !slices.ContainsFunc(a.windows, func(w *hostWindow) bool { return w.pool.Spares(w.reserve()) }) && (a.gpu == nil || !a.gpu.drawn && a.gpu.dmabufs.Kept() == 0) && !buffer.Reclaimable() {
 		return
 	}
 	a.stopTrim = a.Every(bufferTrimInterval, a.trimBuffers)
@@ -1288,8 +1288,12 @@ func (a *Application) trimBuffers() {
 		spares = spares || w.pool.Spares(w.reserve())
 	}
 	buffer.TrimArenas()
-	if a.gpu != nil && a.gpu.trimIdle() {
-		spares = true
+	if a.gpu != nil {
+		a.gpu.dmabufs.Expire(animclock.Now())
+		spares = spares || a.gpu.dmabufs.Kept() > 0
+		if a.gpu.trimIdle() {
+			spares = true
+		}
 	}
 	if !spares {
 		// Idle: the pooled CPU layers, a whole canvas each, go too.

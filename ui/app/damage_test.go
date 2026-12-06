@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
@@ -1281,7 +1282,7 @@ func TestAGPUWindowHoldingInputKeepsASpareThroughIdle(t *testing.T) {
 			}
 			h.wnd.newBuffer = func() (*buffer.Buffer, error) {
 				*made++
-				return buffer.NewDmabuf(func(int, int, func(*gpu.Target, error)) {}, nil, 200, 100, 1, func(error) {})
+				return new(buffer.Dmabufs).New(func(int, int, []fourcc.Modifier, func(*gpu.Target, error)) {}, nil, 200, 100, 1, nil, func(error) {})
 			}
 			before, deferred, commits := *made, h.wnd.pool.Deferrals(), h.surf.commits
 			sp.SetSpinning(true)

@@ -16,11 +16,11 @@ import (
 	"github.com/stubbedev/lys/lib/wlr"
 )
 
-// Allocate makes a bufW x bufH GPU target off the loop and calls done with it
-// on the loop.
-type Allocate func(bufW, bufH int, done func(*gpu.Target, error))
+// Allocate makes a bufW x bufH GPU target in one of mods off the loop and
+// calls done with it on the loop.
+type Allocate func(bufW, bufH int, mods []fourcc.Modifier, done func(*gpu.Target, error))
 
-// NewDmabuf returns a bufW x bufH buffer the GPU renders into, pending: its
+// newDmabuf returns a bufW x bufH buffer the GPU renders into, pending: its
 // target is allocated through allocate, so the loop waits on no driver, and
 // then imported through mgr as a wl_buffer. Its Data is nil; a frame renders
 // into Target.
@@ -32,7 +32,7 @@ type Allocate func(bufW, bufH int, done func(*gpu.Target, error))
 // allocation or a refusal drops the buffer from its pool and reports the
 // error to rejected. A pool avoids the frame's wait for both through
 // Pool.Prepare.
-func NewDmabuf(allocate Allocate, mgr *wlr.ZwpDmabufV1, bufW, bufH, scale int, rejected func(error)) (*Buffer, error) {
+func newDmabuf(allocate Allocate, mgr *wlr.ZwpDmabufV1, bufW, bufH, scale int, mods []fourcc.Modifier, rejected func(error)) (*Buffer, error) {
 	w, err := intconv.Exact[int32](bufW)
 	if err != nil {
 		return nil, fmt.Errorf("buffer: dmabuf width: %w", err)
@@ -41,10 +41,10 @@ func NewDmabuf(allocate Allocate, mgr *wlr.ZwpDmabufV1, bufW, bufH, scale int, r
 	if err != nil {
 		return nil, fmt.Errorf("buffer: dmabuf height: %w", err)
 	}
-	b := &Buffer{Width: bufW, Height: bufH, Scale: scale, Stale: RegionOf(render.Rect{W: bufW, H: bufH}), pending: true}
+	b := &Buffer{Width: bufW, Height: bufH, Scale: scale, Stale: RegionOf(render.Rect{W: bufW, H: bufH}), pending: true, mods: mods}
 	imp := &dmabufImport{b: b, rejected: rejected, done: func() {}}
 	start := time.Now()
-	allocate(bufW, bufH, func(t *gpu.Target, err error) {
+	allocate(bufW, bufH, mods, func(t *gpu.Target, err error) {
 		imp.allocate = time.Since(start)
 		imp.allocated(mgr, t, w, h, err)
 	})

@@ -1,0 +1,98 @@
+package buffer
+
+import (
+	"slices"
+	"time"
+
+	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wlr"
+
+	"github.com/stubbedev/lys/ui/internal/animclock"
+)
+
+// RecycleFor is how long Dmabufs keeps a buffer a surface let go before
+// it frees it: long enough for a menu or tooltip opened again to take
+// its last buffers back, short enough that a closed one costs nothing
+// for long.
+const RecycleFor = 10 * time.Second
+
+// Dmabufs makes one GPU device's dmabuf buffers, and keeps the ones the
+// surfaces let go, imported and with their targets, for RecycleFor:
+// a surface of the same size and modifiers made in that time takes one
+// back instead of waiting for an allocation and an import. It keeps at
+// most SurfaceBuffers, the oldest going first. The zero value is ready.
+type Dmabufs struct {
+	kept   []*Buffer
+	closed bool
+}
+
+// New returns a bufW x bufH buffer for modifiers mods: one let go of
+// that size and modifiers, else a new one, pending its target, made
+// through allocate, and its import through mgr.
+func (d *Dmabufs) New(allocate Allocate, mgr *wlr.ZwpDmabufV1, bufW, bufH, scale int, mods []fourcc.Modifier, rejected func(error)) (*Buffer, error) {
+	if i := slices.IndexFunc(d.kept, func(b *Buffer) bool {
+		return b.Width == bufW && b.Height == bufH && slices.Equal(b.mods, mods)
+	}); i >= 0 {
+		b := d.kept[i]
+		d.kept = slices.Delete(d.kept, i, i+1)
+		b.Scale = scale
+		return b, nil
+	}
+	b, err := newDmabuf(allocate, mgr, bufW, bufH, scale, mods, rejected)
+	if err != nil {
+		return nil, err
+	}
+	b.dmabufs = d
+	return b, nil
+}
+
+// Kept is how many buffers wait to be taken back.
+func (d *Dmabufs) Kept() int { return len(d.kept) }
+
+// Expire frees the buffers let go RecycleFor or longer before now.
+func (d *Dmabufs) Expire(now time.Time) {
+	d.kept = slices.DeleteFunc(d.kept, func(b *Buffer) bool {
+		if now.Sub(b.keptAt) < RecycleFor {
+			return false
+		}
+		b.destroy()
+		return true
+	})
+}
+
+// Close frees every kept buffer and keeps none from now on: the device
+// is going away.
+func (d *Dmabufs) Close() {
+	d.closed = true
+	for _, b := range d.kept {
+		b.destroy()
+	}
+	d.kept = nil
+}
+
+func (d *Dmabufs) keep(b *Buffer) bool {
+	if d.closed || b.pending || b.Target == nil {
+		return false
+	}
+	if len(d.kept) == SurfaceBuffers {
+		d.kept[0].destroy()
+		d.kept = slices.Delete(d.kept, 0, 1)
+	}
+	b.busy, b.pinned, b.used, b.freed, b.pool = false, false, false, false, nil
+	b.Stale.Clear()
+	b.Stale.Add(render.Rect{W: b.Width, H: b.Height})
+	b.keptAt = animclock.Now()
+	d.kept = append(d.kept, b)
+	return true
+}
+
+func (b *Buffer) recycle() bool { return b.dmabufs != nil && b.dmabufs.keep(b) }
+
+func (b *Buffer) destroy() {
+	b.closeTarget()
+	if b.WL != nil {
+		_ = b.WL.Destroy()
+		b.WL = nil
+	}
+}

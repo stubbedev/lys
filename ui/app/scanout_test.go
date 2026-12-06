@@ -187,9 +187,9 @@ func TestATargetIsPreparedInTheModifiersAsked(t *testing.T) {
 		asked = append(asked, mods)
 		return nil, errors.New("no device")
 	}
-	r.allocateIn([]fourcc.Modifier{fourcc.Linear})(8, 8, func(*gpu.Target, error) {})
+	r.allocate(8, 8, []fourcc.Modifier{fourcc.Linear}, func(*gpu.Target, error) {})
 	r.workers.Wait()
-	r.allocateIn(nil)(8, 8, func(*gpu.Target, error) {})
+	r.allocate(8, 8, nil, func(*gpu.Target, error) {})
 	r.workers.Wait()
 	if want := [][]fourcc.Modifier{{fourcc.Linear}, {feedbackTiled, fourcc.Linear}}; !slices.EqualFunc(asked, want, slices.Equal) {
 		t.Errorf("targets prepared in %v, want %v", asked, want)

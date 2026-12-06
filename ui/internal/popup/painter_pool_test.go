@@ -3,6 +3,7 @@ package popup
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 
@@ -36,5 +37,55 @@ func TestAPopupFrameDrawsWhileTheLastReleaseIsOnItsWay(t *testing.T) {
 	held[0].Release()
 	if _, err := pc.pool.Acquire(); err != nil {
 		t.Errorf("after a release the frame found no buffer: %v", err)
+	}
+}
+
+type countingBuffers struct {
+	gpuFrames
+	made int
+}
+
+func (c *countingBuffers) NewBuffer(_ *wlsession.Session, w, h, _ int) (*buffer.Buffer, error) {
+	c.made++
+	return &buffer.Buffer{Width: w, Height: h}, nil
+}
+
+func TestAGPUPopupAllocatesItsFirstBufferBeforeItsConfigure(t *testing.T) {
+	for _, onGPU := range []bool{true, false} {
+		p, _ := wireFreePopup(t, surfx.KindMenu)
+		p.w, p.h = 40, 20
+		var r Renderer
+		buffers := &countingBuffers{}
+		if onGPU {
+			r = buffers
+		}
+		pc := p.NewPainter(&wlsession.Session{}, r, 0, widget.NewSpacer(40, 20), render.RGB(0, 0, 0))
+		if p.configured {
+			t.Fatal("the popup came configured")
+		}
+		want := 0
+		if onGPU {
+			want = 1
+		}
+		if n, _ := pc.pool.Footprint(); buffers.made != want || n != want {
+			t.Errorf("GPU %v: before its configure the popup made %d buffers and holds %d, want %d", onGPU, buffers.made, n, want)
+		}
+	}
+}
+
+type refusingBuffers struct{ gpuFrames }
+
+var errNoBuffer = errors.New("no buffer for you")
+
+func (*refusingBuffers) NewBuffer(*wlsession.Session, int, int, int) (*buffer.Buffer, error) {
+	return nil, errNoBuffer
+}
+
+func TestAPopupWhoseFirstBufferFailedEndsAtItsFirstPass(t *testing.T) {
+	p, _ := wireFreePopup(t, surfx.KindMenu)
+	p.w, p.h = 40, 20
+	pc := p.NewPainter(&wlsession.Session{}, &refusingBuffers{}, 0, widget.NewSpacer(40, 20), render.RGB(0, 0, 0))
+	if live, err := pc.Pass(time.Now()); live || !errors.Is(err, errNoBuffer) {
+		t.Errorf("the first pass = %v, %v; want the popup ended by the buffer's failure", live, err)
 	}
 }
