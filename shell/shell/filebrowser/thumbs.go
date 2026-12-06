@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/thumbnail"
+	"github.com/stubbedev/lys/lib/lru"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -20,13 +21,21 @@ type thumbKey struct {
 // thumbMaker makes a thumbnail px device pixels square, off the loop.
 type thumbMaker func(ctx context.Context, th *thumbnail.Thumbnailer, px int) (thumbnail.Raster, error)
 
-// thumbSet is one browse's thumbnails: found (nil for a file without
-// one), waiting the lookups asked for and not landed, queue those of
-// them not started, in the order they were asked, running how many
-// are started, and the context the lookups run under, cancelled when
-// the browse ends.
+// defaultThumbBudget is the most bytes of thumbnails a browse keeps of
+// the folder it shows: well over a screen of them at any scale.
+const defaultThumbBudget = 64 << 20
+
+// thumbSet is the thumbnails of the folder a browse shows: found (nil
+// for a file without one), within a byte budget that lets go of those
+// drawn least recently, evicted those it let go of and not freed yet,
+// waiting the lookups asked for and not landed, queue those of them
+// not started, in the order they were asked, running how many are
+// started, and the context the lookups run under, cancelled when the
+// browse ends or leaves the folder.
 type thumbSet struct {
-	found       map[thumbKey]*thumbnail.Raster
+	dir         string
+	found       *lru.Cache[thumbKey, *thumbnail.Raster]
+	evicted     []thumbnail.Raster
 	waiting     map[thumbKey]*thumbJob
 	queue       []*thumbJob
 	running     int
@@ -35,12 +44,66 @@ type thumbSet struct {
 	cancel      context.CancelFunc
 }
 
-func newThumbSet() *thumbSet {
+// newThumbSet is the thumbnails of dir, holding at most budget bytes.
+func newThumbSet(dir string, budget int) *thumbSet {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &thumbSet{
-		found: map[thumbKey]*thumbnail.Raster{}, waiting: map[thumbKey]*thumbJob{},
-		ctx: ctx, cancel: cancel,
+	ts := &thumbSet{dir: dir, waiting: map[thumbKey]*thumbJob{}, ctx: ctx, cancel: cancel}
+	ts.found = lru.NewEvicting(budget, func(_ thumbKey, r *thumbnail.Raster) {
+		if r != nil {
+			ts.evicted = append(ts.evicted, *r)
+		}
+	})
+	return ts
+}
+
+// takeEvicted hands over the thumbnails the budget let go of.
+func (ts *thumbSet) takeEvicted() []thumbnail.Raster {
+	out := ts.evicted
+	ts.evicted = nil
+	return out
+}
+
+// release ends the set's lookups and hands over every thumbnail it
+// holds, keeping none.
+func (ts *thumbSet) release() []thumbnail.Raster {
+	ts.cancel()
+	rasters := ts.takeEvicted()
+	ts.found.Each(func(_ thumbKey, r *thumbnail.Raster) {
+		if r != nil {
+			rasters = append(rasters, *r)
+		}
+	})
+	ts.found.DropAll()
+	ts.waiting, ts.queue = map[thumbKey]*thumbJob{}, nil
+	return rasters
+}
+
+// forgetThumbs frees thumbnails nothing draws any more: the renderer
+// forgets their textures, and their pixels go once every List recorded
+// until now has ended.
+func (c *Browser) forgetThumbs(rasters []thumbnail.Raster) {
+	if len(rasters) == 0 {
+		return
 	}
+	for _, r := range rasters {
+		c.d.ForgetImage(r.Image.ID)
+	}
+	th := c.thumbnailer
+	render.Retire(func() {
+		if err := th.Free(rasters...); err != nil {
+			log.Printf("file browser: freeing %d thumbnails: %v", len(rasters), err)
+		}
+	})
+}
+
+// showThumbsOf makes dir the folder whose thumbnails the browse keeps,
+// freeing those of the folder before.
+func (c *Browser) showThumbsOf(dir string) {
+	if c.thumbs.dir == dir {
+		return
+	}
+	c.forgetThumbs(c.thumbs.release())
+	c.thumbs = newThumbSet(dir, c.thumbBudget)
 }
 
 // thumbJob is a thumbnail lookup asked for: the slots showing their
@@ -55,11 +118,13 @@ type thumbJob struct {
 // thumbSlot is the themed icon a row shows for a file until its
 // thumbnail lands, when set puts the thumbnail in its place. A slot
 // that paints is in view, so it asks for its thumbnail again (want)
-// when the lookup was let go of as its row left the view.
+// when the lookup was let go of as its row left the view; again builds
+// the row's icon anew.
 type thumbSlot struct {
 	*widget.Icon
-	set  func(widget.Widget)
-	want func(*thumbSlot)
+	set   func(widget.Widget)
+	want  func(*thumbSlot)
+	again func()
 }
 
 // Paint draws the icon and asks for the thumbnail.
@@ -79,14 +144,16 @@ func (s *thumbSlot) Paint(cv *render.Canvas) {
 func (c *Browser) thumb(path string, px int, fallback string, set func(widget.Widget), make thumbMaker) widget.Widget {
 	key := thumbKey{path, px}
 	ts := c.thumbs
-	if done, ok := ts.found[key]; ok && done != nil {
-		return thumbImage(done.Image, px)
+	again := func() { set(c.thumb(path, px, fallback, set, make)) }
+	done, landed := ts.found.Get(key)
+	if landed && done != nil {
+		return c.thumbPicture(ts, key, done.Image, again)
 	}
 	icon := widget.NewThemeIcon(fallback, px)
-	if _, ended := ts.found[key]; ended || ts.ctx.Err() != nil {
+	if landed || ts.ctx.Err() != nil {
 		return icon
 	}
-	slot := &thumbSlot{Icon: icon, set: set}
+	slot := &thumbSlot{Icon: icon, set: set, again: again}
 	slot.want = func(s *thumbSlot) { c.wantThumb(ts, key, s, make) }
 	slot.want(slot)
 	return slot
@@ -98,7 +165,7 @@ func (c *Browser) wantThumb(ts *thumbSet, key thumbKey, slot *thumbSlot, make th
 	if ts.ctx.Err() != nil {
 		return
 	}
-	if _, landed := ts.found[key]; landed {
+	if _, landed := ts.found.Get(key); landed {
 		return
 	}
 	j := ts.waiting[key]
@@ -245,24 +312,63 @@ func (c *Browser) landThumb(ts *thumbSet, j *thumbJob, done thumbnail.Raster, er
 	delete(ts.waiting, j.key)
 	switch {
 	case err == nil:
-		ts.found[j.key] = &done
+		ts.found.Put(j.key, &done, len(done.Image.Pix))
 		for _, s := range j.slots {
-			s.set(thumbImage(done.Image, j.key.px))
+			s.set(c.thumbPicture(ts, j.key, done.Image, s.again))
 		}
+		c.forgetThumbs(ts.takeEvicted())
 	case errors.Is(err, context.Canceled):
 		again := &thumbJob{key: j.key, make: j.make, slots: j.slots}
 		ts.waiting[j.key] = again
 		ts.queue = append(ts.queue, again)
 	default:
-		ts.found[j.key] = nil
+		ts.found.Put(j.key, nil, 0)
 	}
 	c.dispatchThumbs(ts)
 }
 
-// thumbImage is a px square showing the thumbnail done.
-func thumbImage(done render.StillImage, px int) widget.Widget {
+// thumbPicture is a landed thumbnail a row shows, a px square. It draws
+// only while its set holds the raster, and draws it as recently used:
+// one the budget let go of is freed, so the row asks for its thumbnail
+// again (lost) instead.
+type thumbPicture struct {
+	*widget.Image
+	held  func() bool
+	lost  func()
+	asked bool
+}
+
+// Paint draws the thumbnail while it is held.
+func (p *thumbPicture) Paint(cv *render.Canvas) {
+	if p.held() {
+		p.Image.Paint(cv)
+		return
+	}
+	if !p.asked {
+		p.asked = true
+		p.lost()
+	}
+}
+
+// thumbPicture shows done, key's thumbnail in ts, building the row's
+// icon again once ts lets go of it.
+func (c *Browser) thumbPicture(ts *thumbSet, key thumbKey, done render.StillImage, again func()) *thumbPicture {
 	img := widget.NewImage(done)
 	img.SetScale(widget.ImageCover)
 	img.AddClass("file-chooser-thumb")
-	return widgets.Pin(img, px, px)
+	widgets.Pin(img, key.px, key.px)
+	return &thumbPicture{
+		Image: img,
+		held: func() bool {
+			r, ok := ts.found.Get(key)
+			return ok && r != nil && r.Image.ID == done.ID
+		},
+		lost: func() {
+			c.d.Invoke(func() {
+				if c.thumbs == ts {
+					again()
+				}
+			})
+		},
+	}
 }

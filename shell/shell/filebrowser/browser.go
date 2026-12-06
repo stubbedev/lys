@@ -290,12 +290,13 @@ type Browser struct {
 	// and pictures holds the pictures they decode.
 	previewLoader func(context.Context, preview.Request) preview.Content
 	pictures      *preview.Pictures
-	// thumbnailer makes the thumbnails; thumbs are the browse's,
-	// thumbWork the lookups running and the thumbnails they made that
-	// the loop has not taken yet, and spawnThumb what starts a lookup's
-	// worker.
+	// thumbnailer makes the thumbnails; thumbs are those of the folder
+	// the browse shows, at most thumbBudget bytes of them, thumbWork the
+	// lookups running and the thumbnails they made that the loop has not
+	// taken yet, and spawnThumb what starts a lookup's worker.
 	thumbnailer *thumbnail.Thumbnailer
 	thumbs      *thumbSet
+	thumbBudget int
 	thumbWork   handoff.Handoffs
 	spawnThumb  func(func())
 	// kinds names the types the Kind column shows; items are the
@@ -320,7 +321,7 @@ func New(d Deps, setFocus func(widget.Widget) error) *Browser {
 		panic(fmt.Sprintf("filebrowser: Deps.QuickLook: %v", err))
 	}
 	c := &Browser{
-		d: d, setFocus: setFocus, view: defaultView, columns: defaultColumns, thumbnailer: thumbnail.New(thumbnail.Config{}), thumbs: newThumbSet(),
+		d: d, setFocus: setFocus, view: defaultView, columns: defaultColumns, thumbnailer: thumbnail.New(thumbnail.Config{}), thumbs: newThumbSet("", defaultThumbBudget), thumbBudget: defaultThumbBudget,
 		mounts: d.Mounts, viewFile: statefile.File{Path: d.ViewFile}, pictures: preview.NewPictures(preview.PictureBudget),
 		now: time.Now, kinds: newKindNamer(d.MIME), items: newItemSet(), countSlots: make(chan struct{}, countWorkers),
 	}
@@ -367,8 +368,9 @@ func offLoopOr[T any](c *Browser, check func() T, then, dropped func(T)) {
 // thumbnails were let go of (Release).
 func (c *Browser) Begin(o Options) {
 	c.o, c.active = o, true
-	c.thumbs, c.items = newThumbSet(), newItemSet()
+	c.items = newItemSet()
 	c.s = newSession(c.mounts, o.Kinds, o.Folder, o.Files, c.d.Home, c.view, columns{kind: c.kinds.kind, items: c.itemCount})
+	c.thumbs = newThumbSet(c.s.dir, c.thumbBudget)
 	c.s.hidden, c.s.recursive, c.s.recentFile, c.s.trashDirs = c.hidden, c.recursive, c.d.RecentFile, c.d.TrashDirs
 	c.s.request = c.requestListing
 	c.build()
@@ -822,6 +824,7 @@ func statPath(mounts *vfs.Mounts, loc string) func() pathStat {
 // requestListing reads dir off the loop and lists it once read, unless
 // the browse moved on; it starts following dir on disk.
 func (c *Browser) requestListing(dir string) {
+	c.showThumbsOf(dir)
 	s := c.s
 	c.offLoop.Go(func() {
 		l := s.read(dir)
@@ -1552,25 +1555,7 @@ func (c *Browser) countFolders() {
 // pixels go once every List recorded until now has ended.
 func (c *Browser) Release() {
 	c.closePreviews()
-	set := c.thumbs
-	set.cancel()
-	rasters := make([]thumbnail.Raster, 0, len(set.found))
-	for _, r := range set.found {
-		if r != nil {
-			c.d.ForgetImage(r.Image.ID)
-			rasters = append(rasters, *r)
-		}
-	}
-	set.found, set.waiting, set.queue = map[thumbKey]*thumbnail.Raster{}, map[thumbKey]*thumbJob{}, nil
-	if len(rasters) == 0 {
-		return
-	}
-	th := c.thumbnailer
-	render.Retire(func() {
-		if err := th.Free(rasters...); err != nil {
-			log.Printf("file browser: freeing %d thumbnails: %v", len(rasters), err)
-		}
-	})
+	c.forgetThumbs(c.thumbs.release())
 }
 
 const closeTimeout = 5 * time.Second

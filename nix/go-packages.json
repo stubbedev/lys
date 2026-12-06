@@ -12670,6 +12670,7 @@
       "lib/atomicfile",
       "lib/fileuri",
       "lib/intconv",
+      "lib/lru",
       "lib/procstat",
       "lib/recentfiles",
       "lib/render",

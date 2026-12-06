@@ -139,22 +139,22 @@ func (s *thumbScene) shown() map[string]bool {
 // made counts the thumbnails the browse made, and of them those for
 // rows that are not among shown.
 func (s *thumbScene) made(shown map[string]bool) (made, unseen int) {
-	for k, r := range s.hs.c.thumbs.found {
+	s.hs.c.thumbs.found.Each(func(k thumbKey, r *thumbnail.Raster) {
 		if r == nil {
-			continue
+			return
 		}
 		made++
 		if !shown[k.path] {
 			unseen++
 		}
-	}
+	})
 	return made, unseen
 }
 
 // landed reports whether every row in view shows its thumbnail.
 func (s *thumbScene) landed() bool {
 	for p := range s.shown() {
-		r, ok := s.hs.c.thumbs.found[thumbKey{p, s.px()}]
+		r, ok := s.hs.c.thumbs.found.Get(thumbKey{p, s.px()})
 		if !ok || r == nil {
 			return false
 		}
@@ -177,9 +177,9 @@ func (s *thumbScene) untilLanded(t *testing.T, name string) treetest.Scenario {
 	waittest.Until(t, func() bool {
 		var done bool
 		s.hs.run(func() {
-			before := len(s.hs.c.thumbs.found)
+			before := s.hs.c.thumbs.found.Len()
 			f := s.d.Frame(t)
-			if len(s.hs.c.thumbs.found) != before || f.Painted > 0 {
+			if s.hs.c.thumbs.found.Len() != before || f.Painted > 0 {
 				landing.Frames = append(landing.Frames, f)
 			}
 			done = s.landed()
@@ -200,7 +200,7 @@ func (s *thumbScene) fling(t *testing.T, n, step int) (started, beforeView, made
 	hs := s.hs
 	var first map[string]bool
 	var base int
-	hs.run(func() { first, base = s.shown(), len(s.hs.c.thumbs.found) })
+	hs.run(func() { first, base = s.shown(), s.hs.c.thumbs.found.Len() })
 	from := s.started
 	hs.run(s.hold)
 	for range n {
@@ -215,7 +215,7 @@ func (s *thumbScene) fling(t *testing.T, n, step int) (started, beforeView, made
 		s.release()
 	})
 	s.untilLanded(t, "after the fling")
-	hs.run(func() { beforeView = len(s.hs.c.thumbs.found) - base })
+	hs.run(func() { beforeView = s.hs.c.thumbs.found.Len() - base })
 	hs.waitThumbs(t)
 	hs.run(func() {
 		for p := range first {
@@ -319,7 +319,7 @@ func TestALookupLetGoOfAsItsRowLeftAsksAgainBack(t *testing.T) {
 		hs.run(func() {
 			want := s.px() * treetest.ReportSizes[0].Num / 120
 			for p := range s.shown() {
-				if got := s.hs.c.thumbs.found[thumbKey{p, s.px()}].Image.Bounds().Dx(); got != want {
+				if got := foundThumb(s.hs.c.thumbs, thumbKey{p, s.px()}).Image.Bounds().Dx(); got != want {
 					t.Errorf("grid %v: %s's thumbnail is %d px, want the %d its row shows", grid, filepath.Base(p), got, want)
 				}
 			}

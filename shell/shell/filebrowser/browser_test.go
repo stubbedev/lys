@@ -312,7 +312,7 @@ func (hs *harness) waitThumb(t *testing.T, path string, px int) {
 func (hs *harness) thumbEnded(path string, px int) func() bool {
 	return func() bool {
 		var ok bool
-		hs.do(func() { _, ok = hs.c.thumbs.found[thumbKey{path, px}] })
+		hs.do(func() { _, ok = hs.c.thumbs.found.Get(thumbKey{path, px}) })
 		return ok
 	}
 }
@@ -334,11 +334,11 @@ func TestImageRowsGetThumbnails(t *testing.T) {
 	_ = f.Close()
 	hs.open(t, in(openFile, filepath.Join(hs.root, "pics")))
 	hs.waitThumb(t, real, rowIconPx)
-	if thumbs := treetest.All[*widget.Image](hs.viewRow(t, "real.png")); len(thumbs) != 1 || !thumbs[0].Loaded() {
+	if thumbs := treetest.All[*thumbPicture](hs.viewRow(t, "real.png")); len(thumbs) != 1 || !thumbs[0].Loaded() {
 		t.Errorf("the waiting row holds %d images, want its filled thumbnail", len(thumbs))
 	}
 	hs.do(func() {
-		again := treetest.All[*widget.Image](rows{hs.c, false}.Row(slices.Index(names(hs.c.s.entries), "real.png")))
+		again := treetest.All[*thumbPicture](rows{hs.c, false}.Row(slices.Index(names(hs.c.s.entries), "real.png")))
 		if len(again) != 1 || !again[0].Loaded() {
 			t.Error("a rebuilt row looked the thumbnail up again")
 		}
@@ -347,12 +347,12 @@ func TestImageRowsGetThumbnails(t *testing.T) {
 	// rebuilt one shows the icon without looking it up again.
 	broken := filepath.Join(hs.root, "pics", "a.png")
 	hs.waitThumb(t, broken, rowIconPx)
-	if row := hs.viewRow(t, "a.png"); len(treetest.All[*widget.Image](row)) != 0 || len(treetest.All[*thumbSlot](row)) != 1 {
+	if row := hs.viewRow(t, "a.png"); len(treetest.All[*thumbPicture](row)) != 0 || len(treetest.All[*thumbSlot](row)) != 1 {
 		t.Error("the undecodable image's waiting row lost its icon")
 	}
 	hs.do(func() {
 		again := rows{hs.c, false}.Row(slices.Index(names(hs.c.s.entries), "a.png"))
-		if len(treetest.All[*widget.Image](again)) != 0 || len(treetest.All[*widget.Icon](again)) == 0 || len(treetest.All[*thumbSlot](again)) != 0 {
+		if len(treetest.All[*thumbPicture](again)) != 0 || len(treetest.All[*widget.Icon](again)) == 0 || len(treetest.All[*thumbSlot](again)) != 0 {
 			t.Error("a rebuilt row of an undecodable image does not show its plain icon")
 		}
 		if _, asked := hs.c.thumbs.waiting[thumbKey{broken, rowIconPx}]; asked {

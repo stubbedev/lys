@@ -209,9 +209,9 @@ func (c *Cache[K, V]) Len() int {
 	return len(c.entries)
 }
 
-// DropAll empties the cache. Tests use it to pin miss-path costs and
-// to keep caches fixture-local; no production caller evicts wholesale
-// (the budget LRU is the only production eviction).
+// DropAll empties the cache, handing evicted nothing: a caller that
+// owns what it holds takes it (Each) first. Tests use it to pin
+// miss-path costs and to keep caches fixture-local.
 func (c *Cache[K, V]) DropAll() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
