@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/render"
+
 	"github.com/stubbedev/lys/ui/media"
 )
 
@@ -68,5 +70,41 @@ func TestGoldenVideoRefusedASurfacePaintsAsBefore(t *testing.T) {
 	NewGolden(t, v, "video-yuv-window", goldenFrame(96, 64))
 	if v.OffloadErr() == nil {
 		t.Error("the refusal left no reason")
+	}
+}
+
+func TestGoldenVideoScalesAPlayingFrameInTheWindow(t *testing.T) {
+	s := y4mStream(t, 32, 16, 3)
+	v := NewVideo(goldenFace(t), 13, s)
+	pumpUntil(t, func() bool { return s.Frame().RGBA != nil })
+	NewGolden(t, v, "video-yuv-window-scaled", goldenFrame(80, 64), goldenAfterArrange(func() { v.SetScale(ImageCover) }))
+}
+
+func TestAScaledVideoFrameDrawsTheFrameThroughAMap(t *testing.T) {
+	s := y4mStream(t, 32, 16, 3)
+	v := NewVideo(goldenFace(t), 13, s)
+	pumpUntil(t, func() bool { return s.Frame().RGBA != nil })
+	for _, tc := range []struct {
+		name         string
+		w, h         int
+		mapped, flat int
+	}{
+		{"scaled", 96, 48, 1, 0},
+		{"natural", 32, 16, 0, 1},
+	} {
+		SizeWithin(v, Size{W: tc.w, H: tc.h})
+		v.view.Arrange(render.Rect{W: tc.w, H: tc.h})
+		c := &imageCaptor{}
+		rec := render.NewRecorder(tc.w, tc.h, 1, 1)
+		v.view.Paint(rec)
+		rec.Recording().Play(c)
+		if len(c.mapped) != tc.mapped || len(c.imgs) != tc.flat {
+			t.Fatalf("%s: drew %d images through a map and %d one to one, want %d and %d", tc.name, len(c.mapped), len(c.imgs), tc.mapped, tc.flat)
+		}
+		for _, img := range append(c.mapped, c.imgs...) {
+			if f, ok := img.(render.VersionedImage); !ok || f.ID != s.Frame().ID || f.Version != s.Frame().Version {
+				t.Errorf("%s: drew %T, not the stream's frame", tc.name, img)
+			}
+		}
 	}
 }

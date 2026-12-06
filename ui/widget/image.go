@@ -661,3 +661,13 @@ func hashKey(data []byte) string {
 func memKey() string {
 	return "mem:" + strconv.FormatUint(memSourceSeq.Add(1), 10)
 }
+
+func drawScaled(cv *render.Canvas, img image.Image, src image.Rectangle, dst render.Rect) {
+	b := img.Bounds()
+	m := render.Translate(float64(dst.X), float64(dst.Y)).
+		Mul(render.Scale(float64(dst.W)/float64(src.Dx()), float64(dst.H)/float64(src.Dy()))).
+		Mul(render.Translate(float64(-b.Min.X-src.Min.X), float64(-b.Min.Y-src.Min.Y)))
+	prev := cv.PushClipDevice(dst)
+	cv.DrawImageMapped(img, render.Rect{X: b.Min.X, Y: b.Min.Y, W: b.Dx(), H: b.Dy()}, m)
+	cv.PopClip(prev)
+}

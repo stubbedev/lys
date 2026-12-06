@@ -238,15 +238,8 @@ type videoView struct {
 	offload    videoPlacement
 	offloadErr error
 	// show presents the frame to show on offload.
-	show   func() (bool, error)
-	shown  uint64
-	raster *image.RGBA
-	// rasterID is raster's identity, a new one with every new raster.
-	rasterID render.ImageID
-	drawn    uint64
-	src      image.Rectangle
-	// version moves with every resample into raster.
-	version uint64
+	show  func() (bool, error)
+	shown uint64
 }
 
 func (p *videoView) Measure(axis Axis, forSize int) Sizes {
@@ -479,13 +472,5 @@ func (p *videoView) Paint(cv *render.Canvas) {
 		cv.DrawImageDevice(raster, dx, dy)
 		return
 	}
-	if p.raster == nil || p.raster.Rect.Dx() != dw || p.raster.Rect.Dy() != dh {
-		p.raster, p.rasterID, p.drawn = image.NewRGBA(image.Rect(0, 0, dw, dh)), render.NewImageID(), 0
-	}
-	if p.drawn != seq || p.src != srcRect {
-		render.ResampleInto(p.raster, frame.RGBA, srcRect)
-		p.drawn, p.src = seq, srcRect
-		p.version++
-	}
-	cv.DrawImageDevice(render.VersionedImage{RGBA: p.raster, ID: p.rasterID, Version: p.version}, dx, dy)
+	drawScaled(cv, frame, srcRect, render.Rect{X: dx, Y: dy, W: dw, H: dh})
 }

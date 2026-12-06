@@ -567,11 +567,15 @@ func TestImageMeasureUnsettledThenNatural(t *testing.T) {
 	}
 }
 
-// imageCaptor records the images a recording draws; it takes no other
-// call.
+// imageCaptor records the images a recording draws, those it draws
+// through a map apart; it takes no other call.
 type imageCaptor struct {
 	render.Player
-	imgs []image.Image
+	imgs, mapped []image.Image
+}
+
+func (c *imageCaptor) DrawImageMapped(_ render.State, img image.Image, _ render.Rect, _ render.Affine) {
+	c.mapped = append(c.mapped, img)
 }
 
 func (c *imageCaptor) DrawImageDevice(_ render.State, img image.Image, _, _ int) {
@@ -595,11 +599,17 @@ func (c *imageCaptor) RoundedBorderSides(render.State, render.Rect, render.Corne
 // drawnImages paints w into a recording and returns the images it
 // draws.
 func drawnImages(w Widget, width, height int) []image.Image {
+	return captureImages(w, width, height).imgs
+}
+
+// captureImages paints w into a recording and returns the captor that
+// played it.
+func captureImages(w Widget, width, height int) *imageCaptor {
 	rec := render.NewRecorder(width, height, 1, 1)
 	w.Paint(rec)
 	c := &imageCaptor{}
 	rec.Recording().Play(c)
-	return c.imgs
+	return c
 }
 
 // Every image an Image, Avatar or ScreenPick draws is one a GPU

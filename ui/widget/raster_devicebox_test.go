@@ -55,7 +55,7 @@ func TestADeviceSizedVideoFrameDrawsOneToOneAtAnyLogicalOrigin(t *testing.T) {
 		pumpUntil(t, func() bool { return s.Frame().RGBA != nil })
 		_, before := cacheStats()
 		data := paintBoxAt(v, v.view.Paint, at[0], at[1])
-		if _, misses := cacheStats(); misses != before || v.view.raster != nil {
+		if _, misses := cacheStats(); misses != before {
 			t.Errorf("at %v: a %d px frame in a %d px video at scale %d/%d resampled", at, gridDev, gridSide, gridNum, gridDenom)
 		}
 		checkOneToOne(t, "video", at, src, data)

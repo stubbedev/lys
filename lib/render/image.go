@@ -5,8 +5,6 @@ import (
 	"image/draw"
 	"math"
 	"sync/atomic"
-
-	xdraw "golang.org/x/image/draw"
 )
 
 // ImageScale picks how an image fills the box its widget was arranged
@@ -154,14 +152,6 @@ func coverAxis(src, crop, box int, frac float64, off int) (d0, d1, s0, s1 int, o
 		return 0, 0, 0, 0, false
 	}
 	return (s0 - c) * box / crop, (s1 - c) * box / crop, s0, s1, true
-}
-
-// ResampleInto scales srcRect of src over all of dst bilinearly,
-// reusing dst's pixels: the per-frame path for video, where a cubic
-// kernel and a fresh raster per frame would cost more than the frame
-// budget allows.
-func ResampleInto(dst, src *image.RGBA, srcRect image.Rectangle) {
-	xdraw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, srcRect.Intersect(src.Bounds()), xdraw.Src, nil)
 }
 
 // DrawImageDevice blends img onto the canvas one-to-one in device

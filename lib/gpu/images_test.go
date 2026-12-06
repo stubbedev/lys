@@ -465,3 +465,30 @@ func TestSteadyTextNeverResetsTheAtlas(t *testing.T) {
 		t.Errorf("%d resets and %d evictions", d.masks.resets, d.masks.evictions)
 	}
 }
+
+func TestAScaledVersionedImageUploadsItsFrameAndRasterizesNothing(t *testing.T) {
+	d := openDevice(t)
+	tg := newTarget(t, d, 96, 48)
+	rec := render.NewRecorder(96, 48, 1, 1)
+	img := image.NewRGBA(image.Rect(0, 0, 32, 16))
+	id := render.NewImageID()
+	for version := uint64(1); version <= 3; version++ {
+		img.SetRGBA(int(version), 0, color.RGBA{R: 200, A: 255})
+		rec.ResetRecorder(96, 48, 1, 1)
+		rec.DrawImageMapped(render.VersionedImage{RGBA: img, ID: id, Version: version}, render.Rect{W: 32, H: 16}, render.Scale(3, 3))
+		if err := d.Render(rec.Recording(), tg); err != nil {
+			t.Fatal(err)
+		}
+		if st := d.LastFrameStats(); st.ImageBytes != 32*16*4 || st.SpritePixels != 0 {
+			t.Errorf("version %d: staged %d bytes and rasterized %d sprite pixels, want the frame's %d and none", version, st.ImageBytes, st.SpritePixels, 32*16*4)
+		}
+	}
+	rec.ResetRecorder(96, 48, 1, 1)
+	rec.DrawImageMapped(render.VersionedImage{RGBA: img, ID: id, Version: 3}, render.Rect{W: 32, H: 16}, render.Scale(3, 3))
+	if err := d.Render(rec.Recording(), tg); err != nil {
+		t.Fatal(err)
+	}
+	if st := d.LastFrameStats(); st.ImageBytes != 0 {
+		t.Errorf("an unchanged version staged %d bytes", st.ImageBytes)
+	}
+}
