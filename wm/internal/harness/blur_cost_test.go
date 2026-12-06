@@ -96,7 +96,9 @@ func testABlurHiddenAWhile(t *testing.T, start gpuStarter, changes bool) {
 			return near(pixel(snapshot(b.Outputs()[0]), 100, 40), want)
 		}
 	}
-	h.Eventually("the glass over red", shows(red))
+	h.Eventually("the glass frosted over red", func(b *headless.Backend, c *compositor.Compositor) bool {
+		return c.BlurRedraws() > 0 && shows(red)(b, c)
+	})
 	cover := c.Window("cover", testclient.Fill(0, 0xff, 0))
 	c.DispatchUntil("the cover to map", cover.Mapped)
 	h.Eventually("the cover shown over the glass", shows([3]byte{0, 0xff, 0}))
