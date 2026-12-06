@@ -59,8 +59,21 @@ jobs:
           substitute-only: ${{ inputs.substitute-only }}
           kvm: ${{ matrix.kvm }}
           userns: ${{ matrix.userns }}
-      - run: ${{ matrix.run }}
+      - id: command
+        name: ${{ matrix.run }}
         timeout-minutes: 8
+        env:
+          RUN: ${{ matrix.run }}
+        run: |
+          # shellcheck disable=SC2016
+          setsid --wait bash -c 'echo "$$" > "${RUNNER_TEMP}/command.sid" && exec bash -eo pipefail -c "$RUN"'
+      - name: Stop what the command left running
+        if: always() && steps.command.outcome != '' && steps.command.outcome != 'skipped'
+        timeout-minutes: 1
+        run: |
+          sid=$(< "${RUNNER_TEMP}/command.sid")
+          pkill -KILL -s "$sid" || [[ $? == 1 ]]
+          while pgrep -s "$sid" > /dev/null; do sleep 0.1; done
       - name: Save the Go build cache, also after a failure or the timeout
         if: always() && steps.setup.outputs.go-cache-save == 'true'
         uses: ./.github/actions/go-cache-save

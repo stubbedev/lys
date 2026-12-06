@@ -4,8 +4,9 @@ description: >-
   build and lint cache entries this job used: setup dated every restored entry
   two hours back, Go and golangci-lint date an entry they use to now when it is
   over an hour old, so an entry still older than 90 minutes went unused and is
-  dropped before the save. Once saved, the job's older entries on this ref
-  are deleted, and the plan job deletes the entries of Go jobs go-jobs no
+  dropped before the save. Once the saved entry is on this ref, the job's
+  older entries on it are deleted; when it is not, the save failed, nothing
+  is deleted and the step fails, and the plan job deletes the entries of Go jobs go-jobs no
   longer has, once no job restores them, so the repository's caches stay
   under the 10 GB GitHub keeps, past which it evicts whole entries and jobs
   start cold. The calling

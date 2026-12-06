@@ -385,10 +385,20 @@ first runners. The jobs on the builds:
      rather than every entry of the last five days: the repository's caches
      had grown past the 10 GB GitHub keeps, one job's to 1.9 GB that took 90 s
      to restore, and the eviction left Go lib to start cold in run
-     44897398937, without one cached test result. Once saved, the job
+     44897398937, without one cached test result. The command runs in a
+     session of its own, and before the save the job kills what is left of
+     that session and waits until it is gone: the runner's timeout and a
+     newer push's cancellation signal only the command's shell, so the
+     `go` and `golangci-lint` processes under it kept writing to the cache,
+     tar failed on files that changed as it read them, and the cache action
+     only warns when its save fails. Once the entry is on the ref, the job
      deletes its older entries on the same ref (the workflows grant
-     `actions: write` for it), so each job keeps one entry: two runs' worth
-     came to 10.7 GB, and the eviction left settings/2:gates desktop to
+     `actions: write` for it); when it is not, the save failed, the job
+     fails and deletes nothing. Each cancelled run's failed save used to
+     delete ui/2:gates ui/3:gates files' only entry, so runs 47577800666
+     and 47582500893 compiled cold, doubled every step and ran past the 8
+     minutes, whose saves failed the same way. Each job keeps one entry:
+     two runs' worth came to 10.7 GB, and the eviction left settings/2:gates desktop to
      compile cold past its ten minutes in the run on 3e961121a. A Go job's
      id follows its targets, so regrouping `go-jobs` renames jobs: every
      renamed job used to start cold, and cold race suites ran past ten
