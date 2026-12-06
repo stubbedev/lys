@@ -34,13 +34,19 @@ var interps [numProps]interp
 // discreteEq compares the discrete longhands a transition may flip
 // under transition-behavior: allow-discrete.
 var discreteEq = map[Prop]func(a, b *Values) bool{
-	PropIsolation:          func(a, b *Values) bool { return a.Isolate == b.Isolate },
-	PropBackfaceVisibility: func(a, b *Values) bool { return a.BackfaceHidden == b.BackfaceHidden },
-	PropLayoutMotion:       func(a, b *Values) bool { return a.LayoutMotion == b.LayoutMotion },
-	PropMixBlendMode:       func(a, b *Values) bool { return a.Blend == b.Blend },
-	PropAppearance:         func(a, b *Values) bool { return a.Appearance == b.Appearance },
-	PropCaretShape:         func(a, b *Values) bool { return a.CaretShape == b.CaretShape },
-	PropVisibility:         func(a, b *Values) bool { return a.Layout.Visibility == b.Layout.Visibility },
+	PropIsolation:          fieldEq[bool](PropIsolation),
+	PropBackfaceVisibility: fieldEq[bool](PropBackfaceVisibility),
+	PropLayoutMotion:       fieldEq[LayoutMotion](PropLayoutMotion),
+	PropMixBlendMode:       fieldEq[render.BlendMode](PropMixBlendMode),
+	PropAppearance:         fieldEq[Appearance](PropAppearance),
+	PropCaretShape:         fieldEq[CaretShape](PropCaretShape),
+	PropVisibility:         fieldEq[Visibility](PropVisibility),
+}
+
+// fieldEq compares longhand p, held in one field of a comparable T.
+func fieldEq[T comparable](p Prop) func(a, b *Values) bool {
+	get := fieldOf[T](p)
+	return func(a, b *Values) bool { return *get(a) == *get(b) }
 }
 
 // initial holds the CSS initial values the interpolation reads for an
@@ -52,67 +58,41 @@ var initial = func() Values {
 }()
 
 func init() {
-	colors := map[Prop]func(*Values) *render.Color{
-		PropColor:               func(v *Values) *render.Color { return &v.Color },
-		PropBackgroundColor:     func(v *Values) *render.Color { return &v.Background },
-		PropBorderTopColor:      func(v *Values) *render.Color { return &v.BorderColor[0] },
-		PropBorderRightColor:    func(v *Values) *render.Color { return &v.BorderColor[1] },
-		PropBorderBottomColor:   func(v *Values) *render.Color { return &v.BorderColor[2] },
-		PropBorderLeftColor:     func(v *Values) *render.Color { return &v.BorderColor[3] },
-		PropOutlineColor:        func(v *Values) *render.Color { return &v.OutlineColor },
-		PropCaretColor:          func(v *Values) *render.Color { return &v.CaretColor },
-		PropTextDecorationColor: func(v *Values) *render.Color { return &v.Decoration.Color },
+	for _, p := range []Prop{
+		PropColor, PropBackgroundColor, PropBorderTopColor, PropBorderRightColor,
+		PropBorderBottomColor, PropBorderLeftColor, PropCaretColor, PropTextDecorationColor,
+	} {
+		interps[p] = colorInterp(fieldOf[render.Color](p))
 	}
-	for p, get := range colors {
-		interps[p] = colorInterp(get)
+	interps[PropOutlineColor] = colorInterp(partOf[render.Color](PropOutlineColor, 0))
+	for _, p := range []Prop{
+		PropLetterSpacing, PropWordSpacing, PropFontSize, PropTextIndent, PropPerspective,
+		PropFlexGrow, PropFlexShrink,
+	} {
+		interps[p] = floatInterp(fieldOf[float64](p), math.Inf(-1), math.Inf(1), true)
 	}
-	floats := map[Prop]func(*Values) *float64{
-		PropLetterSpacing: func(v *Values) *float64 { return &v.LetterSpacing },
-		PropWordSpacing:   func(v *Values) *float64 { return &v.WordSpacing },
-		PropLineHeight:    func(v *Values) *float64 { return &v.LineHeight },
-		PropFontSize:      func(v *Values) *float64 { return &v.FontSize },
-		PropTextIndent:    func(v *Values) *float64 { return &v.TextIndent },
-		PropPerspective:   func(v *Values) *float64 { return &v.Perspective },
-		PropFlexGrow:      func(v *Values) *float64 { return &v.Layout.FlexGrow },
-		PropFlexShrink:    func(v *Values) *float64 { return &v.Layout.FlexShrink },
+	interps[PropLineHeight] = floatInterp(partOf[float64](PropLineHeight, 0), math.Inf(-1), math.Inf(1), true)
+	interps[PropOpacity] = floatInterp(fieldOf[float64](PropOpacity), 0, 1, false)
+	for _, p := range []Prop{PropFontWeight, PropOutlineWidth, PropOutlineOffset, PropZIndex, PropOrder} {
+		interps[p] = intInterp(fieldOf[int](p))
 	}
-	for p, get := range floats {
-		interps[p] = floatInterp(get, math.Inf(-1), math.Inf(1), true)
+	for i := range Prop(4) {
+		interps[PropPaddingTop+i] = intInterp(fieldOf[int](PropPaddingTop + i))
+		interps[PropMarginTop+i] = intInterp(partOf[int](PropMarginTop+i, 0))
+		interps[PropBorderTopWidth+i] = intInterp(fieldOf[int](PropBorderTopWidth + i))
+		interps[PropBorderTopLeftRadius+i] = intInterp(fieldOf[int](PropBorderTopLeftRadius + i))
+		interps[PropTop+i] = sizingInterp(fieldOf[Sizing](PropTop + i))
 	}
-	interps[PropOpacity] = floatInterp(func(v *Values) *float64 { return &v.Opacity }, 0, 1, false)
-	ints := map[Prop]func(*Values) *int{
-		PropFontWeight:    func(v *Values) *int { return &v.FontWeight },
-		PropOutlineWidth:  func(v *Values) *int { return &v.OutlineWidth },
-		PropOutlineOffset: func(v *Values) *int { return &v.OutlineOffset },
-		PropZIndex:        func(v *Values) *int { return &v.Layout.ZIndex },
-		PropOrder:         func(v *Values) *int { return &v.Layout.Order },
+	for _, p := range []Prop{
+		PropWidth, PropHeight, PropMinWidth, PropMinHeight, PropMaxWidth, PropMaxHeight,
+		PropFlexBasis,
+	} {
+		interps[p] = sizingInterp(fieldOf[Sizing](p))
 	}
-	for p, get := range ints {
-		interps[p] = intInterp(get)
-	}
-	for i := range 4 {
-		interps[PropPaddingTop+Prop(i)] = intInterp(func(v *Values) *int { return v.Padding.ptr(i) })
-		interps[PropMarginTop+Prop(i)] = intInterp(func(v *Values) *int { return v.Margin.ptr(i) })
-		interps[PropBorderTopWidth+Prop(i)] = intInterp(func(v *Values) *int { return v.BorderWidth.ptr(i) })
-		interps[PropBorderTopLeftRadius+Prop(i)] = intInterp(func(v *Values) *int { return v.Radius.ptr(i) })
-		interps[PropTop+Prop(i)] = sizingInterp(func(v *Values) *Sizing { return &v.Layout.Inset[i] })
-	}
-	sizings := map[Prop]func(*Values) *Sizing{
-		PropWidth:     func(v *Values) *Sizing { return &v.Layout.Width },
-		PropHeight:    func(v *Values) *Sizing { return &v.Layout.Height },
-		PropMinWidth:  func(v *Values) *Sizing { return &v.Layout.MinWidth },
-		PropMinHeight: func(v *Values) *Sizing { return &v.Layout.MinHeight },
-		PropMaxWidth:  func(v *Values) *Sizing { return &v.Layout.MaxWidth },
-		PropMaxHeight: func(v *Values) *Sizing { return &v.Layout.MaxHeight },
-		PropFlexBasis: func(v *Values) *Sizing { return &v.Layout.FlexBasis },
-	}
-	for p, get := range sizings {
-		interps[p] = sizingInterp(get)
-	}
-	interps[PropRowGap] = lengthInterp(func(v *Values) *Length { return &v.Layout.RowGap })
-	interps[PropColumnGap] = lengthInterp(func(v *Values) *Length { return &v.Layout.ColumnGap })
-	interps[PropTransform] = xformInterp(func(v *Values) *Xform { return &v.Transform })
-	interps[PropIconTransform] = xformInterp(func(v *Values) *Xform { return &v.IconXform })
+	interps[PropRowGap] = lengthInterp(fieldOf[Length](PropRowGap))
+	interps[PropColumnGap] = lengthInterp(fieldOf[Length](PropColumnGap))
+	interps[PropTransform] = xformInterp(fieldOf[Xform](PropTransform))
+	interps[PropIconTransform] = xformInterp(fieldOf[Xform](PropIconTransform))
 	interps[PropTransformOrigin] = interp{
 		lerp: func(dst, a, b *Values, t float64) bool {
 			for i := range 2 {

@@ -258,23 +258,23 @@ var gridContainerProps = setOf(PropGridTemplateColumns, PropGridTemplateRows, Pr
 // propTable.
 func gridPropDefs() map[string]propDef {
 	return map[string]propDef{
-		"grid-template-columns": {setOf(PropGridTemplateColumns), templateInto(func(l *Layout) **TrackList { return &l.GridTemplateColumns })},
-		"grid-template-rows":    {setOf(PropGridTemplateRows), templateInto(func(l *Layout) **TrackList { return &l.GridTemplateRows })},
+		"grid-template-columns": templateInto(PropGridTemplateColumns),
+		"grid-template-rows":    templateInto(PropGridTemplateRows),
 		"grid-template-areas":   {setOf(PropGridTemplateAreas), parseTemplateAreas},
 		"grid-template":         {setOf(PropGridTemplateColumns, PropGridTemplateRows, PropGridTemplateAreas), parseGridTemplate},
-		"grid-auto-columns":     {setOf(PropGridAutoColumns), autoTracksInto(func(l *Layout) **AutoTracks { return &l.GridAutoColumns })},
-		"grid-auto-rows":        {setOf(PropGridAutoRows), autoTracksInto(func(l *Layout) **AutoTracks { return &l.GridAutoRows })},
+		"grid-auto-columns":     autoTracksInto(PropGridAutoColumns),
+		"grid-auto-rows":        autoTracksInto(PropGridAutoRows),
 		"grid-auto-flow":        {setOf(PropGridAutoFlow), parseGridAutoFlow},
 		"grid":                  {gridContainerProps, parseGrid},
-		"grid-column-start":     {setOf(PropGridColumnStart), gridLineInto(func(l *Layout) *GridLine { return &l.GridColumnStart })},
-		"grid-column-end":       {setOf(PropGridColumnEnd), gridLineInto(func(l *Layout) *GridLine { return &l.GridColumnEnd })},
-		"grid-row-start":        {setOf(PropGridRowStart), gridLineInto(func(l *Layout) *GridLine { return &l.GridRowStart })},
-		"grid-row-end":          {setOf(PropGridRowEnd), gridLineInto(func(l *Layout) *GridLine { return &l.GridRowEnd })},
-		"grid-column":           {setOf(PropGridColumnStart, PropGridColumnEnd), gridAxisInto(func(l *Layout) (*GridLine, *GridLine) { return &l.GridColumnStart, &l.GridColumnEnd })},
-		"grid-row":              {setOf(PropGridRowStart, PropGridRowEnd), gridAxisInto(func(l *Layout) (*GridLine, *GridLine) { return &l.GridRowStart, &l.GridRowEnd })},
+		"grid-column-start":     gridLineInto(PropGridColumnStart),
+		"grid-column-end":       gridLineInto(PropGridColumnEnd),
+		"grid-row-start":        gridLineInto(PropGridRowStart),
+		"grid-row-end":          gridLineInto(PropGridRowEnd),
+		"grid-column":           gridAxisInto(PropGridColumnStart, PropGridColumnEnd),
+		"grid-row":              gridAxisInto(PropGridRowStart, PropGridRowEnd),
 		"grid-area":             {setOf(PropGridRowStart, PropGridColumnStart, PropGridRowEnd, PropGridColumnEnd), parseGridArea},
 		"justify-items":         {setOf(PropJustifyItems), parseJustifyItems},
-		"justify-self":          {setOf(PropJustifySelf), alignInto(func(v *Values) *BoxAlign { return &v.Layout.JustifySelf }, justifySelfKinds)},
+		"justify-self":          alignInto(PropJustifySelf, justifySelfKinds),
 		"place-items":           {setOf(PropAlignItems, PropJustifyItems), parsePlaceItems},
 		"place-self":            {setOf(PropAlignSelf, PropJustifySelf), parsePlaceSelf},
 	}
@@ -629,14 +629,15 @@ func subgridNamesOK(comps [][]token, cx *ctx) bool {
 }
 
 // templateInto parses grid-template-columns or grid-template-rows.
-func templateInto(get func(l *Layout) **TrackList) func([]token, *ctx, *Values) bool {
-	return func(ts []token, cx *ctx, v *Values) bool {
+func templateInto(p Prop) propDef {
+	get := fieldOf[*TrackList](p)
+	return propDef{setOf(p), func(ts []token, cx *ctx, v *Values) bool {
 		t, ok := templateOf(ts, cx)
 		if ok {
-			*get(&v.Layout) = t
+			*get(v) = t
 		}
 		return ok
-	}
+	}}
 }
 
 // autoTracksOf parses grid-auto-columns or grid-auto-rows: one or more
@@ -659,14 +660,15 @@ func autoTracksOf(comps [][]token, cx *ctx) (*AutoTracks, bool) {
 // autoTracksInto parses grid-auto-columns or grid-auto-rows.
 //
 //go:noinline
-func autoTracksInto(get func(l *Layout) **AutoTracks) func([]token, *ctx, *Values) bool {
-	return func(ts []token, cx *ctx, v *Values) bool {
+func autoTracksInto(p Prop) propDef {
+	get := fieldOf[*AutoTracks](p)
+	return propDef{setOf(p), func(ts []token, cx *ctx, v *Values) bool {
 		a, ok := autoTracksOf(components(ts), cx)
 		if ok {
-			*get(&v.Layout) = a
+			*get(v) = a
 		}
 		return ok
-	}
+	}}
 }
 
 // areaCellsOf splits one grid-template-areas string into its cell
@@ -989,14 +991,15 @@ func gridLineOf(ts []token, cx *ctx) (GridLine, bool) {
 }
 
 // gridLineInto parses one placement longhand.
-func gridLineInto(get func(l *Layout) *GridLine) func([]token, *ctx, *Values) bool {
-	return func(ts []token, cx *ctx, v *Values) bool {
+func gridLineInto(p Prop) propDef {
+	get := fieldOf[GridLine](p)
+	return propDef{setOf(p), func(ts []token, cx *ctx, v *Values) bool {
 		l, ok := gridLineOf(ts, cx)
 		if ok {
-			*get(&v.Layout) = l
+			*get(v) = l
 		}
 		return ok
-	}
+	}}
 }
 
 // omittedLine is the value an omitted placement line takes: the given
@@ -1028,19 +1031,19 @@ func gridLinesOf(ts []token, cx *ctx, max int) ([]GridLine, bool) {
 
 // gridAxisInto parses grid-column or grid-row: a start line and an
 // optional end line after a slash.
-func gridAxisInto(get func(l *Layout) (*GridLine, *GridLine)) func([]token, *ctx, *Values) bool {
-	return func(ts []token, cx *ctx, v *Values) bool {
+func gridAxisInto(startP, endP Prop) propDef {
+	start, end := fieldOf[GridLine](startP), fieldOf[GridLine](endP)
+	return propDef{setOf(startP, endP), func(ts []token, cx *ctx, v *Values) bool {
 		lines, ok := gridLinesOf(ts, cx, 2)
 		if !ok {
 			return false
 		}
-		start, end := get(&v.Layout)
-		*start, *end = lines[0], omittedLine(lines[0])
+		*start(v), *end(v) = lines[0], omittedLine(lines[0])
 		if len(lines) == 2 {
-			*end = lines[1]
+			*end(v) = lines[1]
 		}
 		return true
-	}
+	}}
 }
 
 // parseGridArea parses grid-area: row-start, column-start, row-end and

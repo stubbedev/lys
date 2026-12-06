@@ -1,6 +1,7 @@
 package style
 
 import (
+	"fmt"
 	"reflect"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -32,6 +33,26 @@ func (f field[T]) keep(k *keeps, src *Values) any {
 func (f field[T]) load(dst *Values, kept any) {
 	x, _ := kept.(*T)
 	*f(dst) = *x
+}
+
+// fieldOf is the field longhand p is held in, a T.
+func fieldOf[T any](p Prop) field[T] { return fieldIn[T](longhands[p], p) }
+
+// partOf is part i of the pair of fields longhand p is held in, a T.
+func partOf[T any](p Prop, i int) field[T] {
+	pr, ok := longhands[p].(pair)
+	if !ok {
+		panic(fmt.Sprintf("style: longhand %d is not held in a pair of fields", p))
+	}
+	return fieldIn[T](pr[i], p)
+}
+
+func fieldIn[T any](l longhand, p Prop) field[T] {
+	f, ok := l.(field[T])
+	if !ok {
+		panic(fmt.Sprintf("style: longhand %d is not held in a %s field", p, reflect.TypeFor[T]()))
+	}
+	return f
 }
 
 // pair is a longhand held in two parts of Values.

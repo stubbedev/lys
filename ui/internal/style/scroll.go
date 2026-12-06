@@ -104,17 +104,6 @@ func parseScrollBehavior(ts []token, cx *ctx, v *Values) bool {
 	return true
 }
 
-// parseScrollMargin parses the scroll-margin shorthand, negative
-// lengths allowed like margin.
-func parseScrollMargin(ts []token, cx *ctx, v *Values) bool {
-	return sidesInto(func(v *Values) *Sides { return &v.ScrollMargin }, true)(ts, cx, v)
-}
-
-// parseScrollPadding parses the scroll-padding shorthand.
-func parseScrollPadding(ts []token, cx *ctx, v *Values) bool {
-	return sidesInto(func(v *Values) *Sides { return &v.ScrollPad }, false)(ts, cx, v)
-}
-
 // parseScrollSnapType parses scroll-snap-type: none, or an axis
 // (x, y, block, inline, both) with an optional strictness
 // (proximity, mandatory).

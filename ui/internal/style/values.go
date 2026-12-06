@@ -375,9 +375,6 @@ func (s Sides) At(i int) int {
 	return [4]int{s.Top, s.Right, s.Bottom, s.Left}[i]
 }
 
-// ptr addresses side i.
-func (s *Sides) ptr(i int) *int { return [4]*int{&s.Top, &s.Right, &s.Bottom, &s.Left}[i] }
-
 // Corners is a per-corner radius set, clockwise from top-left.
 type Corners struct {
 	TopLeft, TopRight, BottomRight, BottomLeft int
@@ -386,11 +383,6 @@ type Corners struct {
 // At reads corner i, the same clockwise order as Sides.
 func (c Corners) At(i int) int {
 	return [4]int{c.TopLeft, c.TopRight, c.BottomRight, c.BottomLeft}[i]
-}
-
-// ptr addresses corner i.
-func (c *Corners) ptr(i int) *int {
-	return [4]*int{&c.TopLeft, &c.TopRight, &c.BottomRight, &c.BottomLeft}[i]
 }
 
 // BorderStyle is a border or outline line style. The subset draws solid

@@ -35,8 +35,8 @@ var propTable map[string]propDef
 
 func init() {
 	propTable = map[string]propDef{
-		"color":                 {setOf(PropColor), colorInto(func(v *Values) *render.Color { return &v.Color })},
-		"background-color":      {setOf(PropBackgroundColor), colorInto(func(v *Values) *render.Color { return &v.Background })},
+		"color":                 colorInto(PropColor),
+		"background-color":      colorInto(PropBackgroundColor),
 		"background-image":      {setOf(PropBackgroundImage), parseBackgroundImage},
 		"background":            {backgroundProps, parseBackground},
 		"background-size":       {setOf(PropBackgroundSize), parseBackgroundSize},
@@ -65,32 +65,32 @@ func init() {
 		"container-name":        {setOf(PropContainerName), parseContainerName},
 		"container":             {setOf(PropContainerName, PropContainerType), parseContainer},
 
-		"padding":        {setOf(PropPaddingTop, PropPaddingRight, PropPaddingBottom, PropPaddingLeft), sidesInto(func(v *Values) *Sides { return &v.Padding }, false)},
-		"padding-top":    {setOf(PropPaddingTop), sideInto(func(v *Values) *int { return &v.Padding.Top }, false)},
-		"padding-right":  {setOf(PropPaddingRight), sideInto(func(v *Values) *int { return &v.Padding.Right }, false)},
-		"padding-bottom": {setOf(PropPaddingBottom), sideInto(func(v *Values) *int { return &v.Padding.Bottom }, false)},
-		"padding-left":   {setOf(PropPaddingLeft), sideInto(func(v *Values) *int { return &v.Padding.Left }, false)},
+		"padding":        sidesInto(PropPaddingTop, false),
+		"padding-top":    lengthInto(PropPaddingTop, false),
+		"padding-right":  lengthInto(PropPaddingRight, false),
+		"padding-bottom": lengthInto(PropPaddingBottom, false),
+		"padding-left":   lengthInto(PropPaddingLeft, false),
 		"margin":         {setOf(PropMarginTop, PropMarginRight, PropMarginBottom, PropMarginLeft), parseMargin},
-		"margin-top":     {setOf(PropMarginTop), marginInto(0)},
-		"margin-right":   {setOf(PropMarginRight), marginInto(1)},
-		"margin-bottom":  {setOf(PropMarginBottom), marginInto(2)},
-		"margin-left":    {setOf(PropMarginLeft), marginInto(3)},
+		"margin-top":     marginInto(PropMarginTop),
+		"margin-right":   marginInto(PropMarginRight),
+		"margin-bottom":  marginInto(PropMarginBottom),
+		"margin-left":    marginInto(PropMarginLeft),
 
-		"border-width":        {borderWidths, sidesInto(func(v *Values) *Sides { return &v.BorderWidth }, false)},
-		"border-top-width":    {setOf(PropBorderTopWidth), sideInto(func(v *Values) *int { return &v.BorderWidth.Top }, false)},
-		"border-right-width":  {setOf(PropBorderRightWidth), sideInto(func(v *Values) *int { return &v.BorderWidth.Right }, false)},
-		"border-bottom-width": {setOf(PropBorderBottomWidth), sideInto(func(v *Values) *int { return &v.BorderWidth.Bottom }, false)},
-		"border-left-width":   {setOf(PropBorderLeftWidth), sideInto(func(v *Values) *int { return &v.BorderWidth.Left }, false)},
+		"border-width":        sidesInto(PropBorderTopWidth, false),
+		"border-top-width":    lengthInto(PropBorderTopWidth, false),
+		"border-right-width":  lengthInto(PropBorderRightWidth, false),
+		"border-bottom-width": lengthInto(PropBorderBottomWidth, false),
+		"border-left-width":   lengthInto(PropBorderLeftWidth, false),
 		"border-style":        {borderStyles, parseBorderStyles},
-		"border-top-style":    {setOf(PropBorderTopStyle), borderStyleInto(0)},
-		"border-right-style":  {setOf(PropBorderRightStyle), borderStyleInto(1)},
-		"border-bottom-style": {setOf(PropBorderBottomStyle), borderStyleInto(2)},
-		"border-left-style":   {setOf(PropBorderLeftStyle), borderStyleInto(3)},
+		"border-top-style":    borderStyleInto(PropBorderTopStyle),
+		"border-right-style":  borderStyleInto(PropBorderRightStyle),
+		"border-bottom-style": borderStyleInto(PropBorderBottomStyle),
+		"border-left-style":   borderStyleInto(PropBorderLeftStyle),
 		"border-color":        {borderColors, parseBorderColors},
-		"border-top-color":    {setOf(PropBorderTopColor), colorInto(func(v *Values) *render.Color { return &v.BorderColor[0] })},
-		"border-right-color":  {setOf(PropBorderRightColor), colorInto(func(v *Values) *render.Color { return &v.BorderColor[1] })},
-		"border-bottom-color": {setOf(PropBorderBottomColor), colorInto(func(v *Values) *render.Color { return &v.BorderColor[2] })},
-		"border-left-color":   {setOf(PropBorderLeftColor), colorInto(func(v *Values) *render.Color { return &v.BorderColor[3] })},
+		"border-top-color":    colorInto(PropBorderTopColor),
+		"border-right-color":  colorInto(PropBorderRightColor),
+		"border-bottom-color": colorInto(PropBorderBottomColor),
+		"border-left-color":   colorInto(PropBorderLeftColor),
 		"border":              {borderWidths.Or(borderStyles).Or(borderColors).Or(borderImageProps), borderSideInto(0b1111)},
 		"border-top":          {setOf(PropBorderTopWidth, PropBorderTopStyle, PropBorderTopColor), borderSideInto(0b0001)},
 		"border-right":        {setOf(PropBorderRightWidth, PropBorderRightStyle, PropBorderRightColor), borderSideInto(0b0010)},
@@ -98,18 +98,18 @@ func init() {
 		"border-left":         {setOf(PropBorderLeftWidth, PropBorderLeftStyle, PropBorderLeftColor), borderSideInto(0b1000)},
 
 		"border-radius":              {borderRadii, parseBorderRadius},
-		"border-top-left-radius":     {setOf(PropBorderTopLeftRadius), cornerInto(func(v *Values) *int { return &v.Radius.TopLeft })},
-		"border-top-right-radius":    {setOf(PropBorderTopRightRadius), cornerInto(func(v *Values) *int { return &v.Radius.TopRight })},
-		"border-bottom-right-radius": {setOf(PropBorderBottomRightRadius), cornerInto(func(v *Values) *int { return &v.Radius.BottomRight })},
-		"border-bottom-left-radius":  {setOf(PropBorderBottomLeftRadius), cornerInto(func(v *Values) *int { return &v.Radius.BottomLeft })},
+		"border-top-left-radius":     cornerInto(PropBorderTopLeftRadius),
+		"border-top-right-radius":    cornerInto(PropBorderTopRightRadius),
+		"border-bottom-right-radius": cornerInto(PropBorderBottomRightRadius),
+		"border-bottom-left-radius":  cornerInto(PropBorderBottomLeftRadius),
 
 		"box-shadow": {setOf(PropBoxShadow), parseBoxShadow},
 
 		"outline":        {setOf(PropOutlineWidth, PropOutlineStyle, PropOutlineColor), parseOutline},
-		"outline-width":  {setOf(PropOutlineWidth), lengthInto(func(v *Values) *int { return &v.OutlineWidth }, false)},
+		"outline-width":  lengthInto(PropOutlineWidth, false),
 		"outline-style":  {setOf(PropOutlineStyle), outlineStyleInto},
 		"outline-color":  {setOf(PropOutlineColor), parseOutlineColor},
-		"outline-offset": {setOf(PropOutlineOffset), lengthInto(func(v *Values) *int { return &v.OutlineOffset }, true)},
+		"outline-offset": lengthInto(PropOutlineOffset, true),
 
 		"border-spacing":      {setOf(PropBorderSpacing), parseBorderSpacing},
 		"border-image":        {borderImageProps, parseBorderImage},
@@ -131,37 +131,37 @@ func init() {
 		"transform-origin":        {setOf(PropTransformOrigin), parseTransformOrigin},
 		"font-feature-settings":   {setOf(PropFontFeatures), parseFontFeatures},
 		"font-variation-settings": {setOf(PropFontVariations), parseFontVariations},
-		"-gtk-icon-size":          {setOf(PropIconSize), lengthInto(func(v *Values) *int { return &v.IconSize }, false)},
+		"-gtk-icon-size":          lengthInto(PropIconSize, false),
 
 		"transition":                 {transitionProps, parseTransition},
 		"transition-property":        {setOf(PropTransitionProperty), parseTransitionProperty},
-		"transition-duration":        {setOf(PropTransitionDuration), timeListInto(func(v *Values) *[]float64 { return &v.Transition.Durations }, false)},
-		"transition-delay":           {setOf(PropTransitionDelay), timeListInto(func(v *Values) *[]float64 { return &v.Transition.Delays }, true)},
-		"transition-timing-function": {setOf(PropTransitionTiming), timingListInto(func(v *Values) *[]Timing { return &v.Transition.Timings })},
+		"transition-duration":        timeListInto(PropTransitionDuration, false),
+		"transition-delay":           timeListInto(PropTransitionDelay, true),
+		"transition-timing-function": timingListInto(PropTransitionTiming),
 		"transition-behavior":        {setOf(PropTransitionBehavior), parseTransitionBehavior},
 
 		"animation":                 {animationProps, parseAnimation},
 		"animation-name":            {setOf(PropAnimation), parseAnimationName},
-		"animation-duration":        {setOf(PropAnimDuration), timeListInto(func(v *Values) *[]float64 { return &v.Anim.Durations }, false)},
-		"animation-delay":           {setOf(PropAnimDelay), timeListInto(func(v *Values) *[]float64 { return &v.Anim.Delays }, true)},
-		"animation-timing-function": {setOf(PropAnimTiming), timingListInto(func(v *Values) *[]Timing { return &v.Anim.Timings })},
+		"animation-duration":        timeListInto(PropAnimDuration, false),
+		"animation-delay":           timeListInto(PropAnimDelay, true),
+		"animation-timing-function": timingListInto(PropAnimTiming),
 		"animation-iteration-count": {setOf(PropAnimIteration), parseAnimationIterations},
-		"animation-direction":       {setOf(PropAnimDirection), keywordListInto(animDirections, func(v *Values) *[]uint8 { return &v.Anim.Directions })},
-		"animation-fill-mode":       {setOf(PropAnimFill), keywordListInto(animFills, func(v *Values) *[]uint8 { return &v.Anim.Fills })},
+		"animation-direction":       keywordListInto(PropAnimDirection, animDirections),
+		"animation-fill-mode":       keywordListInto(PropAnimFill, animFills),
 		"animation-play-state":      {setOf(PropAnimationPlayState), parseAnimationPlayState},
-		"animation-composition":     {setOf(PropAnimComposition), keywordListInto(animCompositions, func(v *Values) *[]uint8 { return &v.Anim.Compositions })},
+		"animation-composition":     keywordListInto(PropAnimComposition, animCompositions),
 
 		"scroll-behavior":       {setOf(PropScrollBehavior), parseScrollBehavior},
-		"scroll-margin":         {scrollMarginProps, parseScrollMargin},
-		"scroll-margin-top":     {setOf(PropScrollMarginTop), sideInto(func(v *Values) *int { return &v.ScrollMargin.Top }, true)},
-		"scroll-margin-right":   {setOf(PropScrollMarginRight), sideInto(func(v *Values) *int { return &v.ScrollMargin.Right }, true)},
-		"scroll-margin-bottom":  {setOf(PropScrollMarginBottom), sideInto(func(v *Values) *int { return &v.ScrollMargin.Bottom }, true)},
-		"scroll-margin-left":    {setOf(PropScrollMarginLeft), sideInto(func(v *Values) *int { return &v.ScrollMargin.Left }, true)},
-		"scroll-padding":        {scrollPaddingProps, parseScrollPadding},
-		"scroll-padding-top":    {setOf(PropScrollPaddingTop), sideInto(func(v *Values) *int { return &v.ScrollPad.Top }, false)},
-		"scroll-padding-right":  {setOf(PropScrollPaddingRight), sideInto(func(v *Values) *int { return &v.ScrollPad.Right }, false)},
-		"scroll-padding-bottom": {setOf(PropScrollPaddingBottom), sideInto(func(v *Values) *int { return &v.ScrollPad.Bottom }, false)},
-		"scroll-padding-left":   {setOf(PropScrollPaddingLeft), sideInto(func(v *Values) *int { return &v.ScrollPad.Left }, false)},
+		"scroll-margin":         sidesInto(PropScrollMarginTop, true),
+		"scroll-margin-top":     lengthInto(PropScrollMarginTop, true),
+		"scroll-margin-right":   lengthInto(PropScrollMarginRight, true),
+		"scroll-margin-bottom":  lengthInto(PropScrollMarginBottom, true),
+		"scroll-margin-left":    lengthInto(PropScrollMarginLeft, true),
+		"scroll-padding":        sidesInto(PropScrollPaddingTop, false),
+		"scroll-padding-top":    lengthInto(PropScrollPaddingTop, false),
+		"scroll-padding-right":  lengthInto(PropScrollPaddingRight, false),
+		"scroll-padding-bottom": lengthInto(PropScrollPaddingBottom, false),
+		"scroll-padding-left":   lengthInto(PropScrollPaddingLeft, false),
 		"scroll-snap-type":      {setOf(PropScrollSnapType), parseScrollSnapType},
 		"scroll-snap-align":     {setOf(PropScrollSnapAlign), parseScrollSnapAlign},
 		"scroll-snap-stop":      {setOf(PropScrollSnapStop), parseScrollSnapStop},
@@ -178,7 +178,7 @@ func init() {
 		"text-decoration":       {textDecorationProps, parseTextDecoration},
 		"text-decoration-line":  {setOf(PropTextDecorationLine), parseTextDecorationLine},
 		"text-decoration-style": {setOf(PropTextDecorationStyle), parseTextDecorationStyle},
-		"text-decoration-color": {setOf(PropTextDecorationColor), colorInto(func(v *Values) *render.Color { return &v.Decoration.Color })},
+		"text-decoration-color": colorInto(PropTextDecorationColor),
 		"text-shadow":           {setOf(PropTextShadow), parseTextShadow},
 		"cursor":                {setOf(PropCursor), parseCursor},
 		"pointer-events":        {setOf(PropPointerEvents), parsePointerEvents},
@@ -225,9 +225,6 @@ var (
 	borderColors = setOf(PropBorderTopColor, PropBorderRightColor, PropBorderBottomColor, PropBorderLeftColor)
 	borderRadii  = setOf(PropBorderTopLeftRadius, PropBorderTopRightRadius, PropBorderBottomRightRadius,
 		PropBorderBottomLeftRadius)
-	scrollMarginProps  = setOf(PropScrollMarginTop, PropScrollMarginRight, PropScrollMarginBottom, PropScrollMarginLeft)
-	scrollPaddingProps = setOf(PropScrollPaddingTop, PropScrollPaddingRight, PropScrollPaddingBottom,
-		PropScrollPaddingLeft)
 	transitionProps = setOf(PropTransitionProperty, PropTransitionDuration, PropTransitionTiming, PropTransitionDelay,
 		PropTransitionBehavior)
 	animationProps = setOf(PropAnimation, PropAnimationPlayState, PropAnimDuration, PropAnimDelay,
@@ -241,23 +238,25 @@ var (
 		PropFontVariantEastAsian, PropFontVariantPosition, PropFontVariantAlternates)
 )
 
-// colorInto parses a single color into the slot the getter returns.
-func colorInto(get func(v *Values) *render.Color) func([]token, *ctx, *Values) bool {
-	return func(ts []token, cx *ctx, v *Values) bool {
+// colorInto parses a single color into longhand p.
+func colorInto(p Prop) propDef {
+	get := fieldOf[render.Color](p)
+	return propDef{setOf(p), func(ts []token, cx *ctx, v *Values) bool {
 		cv, ok := parseColor(ts, cx)
 		if !ok {
 			return false
 		}
 		*get(v) = cx.resolve(cv)
 		return true
-	}
+	}}
 }
 
-// lengthInto parses one length into an int field.
+// lengthInto parses one length into longhand p.
 //
 //go:noinline
-func lengthInto(get func(v *Values) *int, negative bool) func([]token, *ctx, *Values) bool {
-	return func(ts []token, cx *ctx, v *Values) bool {
+func lengthInto(p Prop, negative bool) propDef {
+	get := fieldOf[int](p)
+	return propDef{setOf(p), func(ts []token, cx *ctx, v *Values) bool {
 		comps := components(ts)
 		if len(comps) != 1 {
 			return false
@@ -268,20 +267,16 @@ func lengthInto(get func(v *Values) *int, negative bool) func([]token, *ctx, *Va
 		}
 		*get(v) = px(l)
 		return true
-	}
-}
-
-// sideInto parses one side length (padding-top, margin-left, ...).
-func sideInto(get func(v *Values) *int, negative bool) func([]token, *ctx, *Values) bool {
-	return lengthInto(get, negative)
+	}}
 }
 
 // cornerInto parses one corner radius (a second, elliptical radius is
 // accepted and dropped: corners are circular here).
 //
 //go:noinline
-func cornerInto(get func(v *Values) *int) func([]token, *ctx, *Values) bool {
-	return func(ts []token, cx *ctx, v *Values) bool {
+func cornerInto(p Prop) propDef {
+	get := fieldOf[int](p)
+	return propDef{setOf(p), func(ts []token, cx *ctx, v *Values) bool {
 		comps := components(ts)
 		if len(comps) < 1 || len(comps) > 2 {
 			return false
@@ -292,7 +287,7 @@ func cornerInto(get func(v *Values) *int) func([]token, *ctx, *Values) bool {
 		}
 		*get(v) = r
 		return true
-	}
+	}}
 }
 
 // radiusOf reads a corner radius; a percentage has no box to resolve
@@ -340,12 +335,19 @@ func expandSides(vals []int) (Sides, bool) {
 	return Sides{s[0], s[1], s[2], s[3]}, ok
 }
 
-// sidesInto parses a 1-4 length shorthand (padding, margin,
-// border-width).
+// sidesInto parses a 1-4 length shorthand (padding, border-width,
+// scroll-margin, scroll-padding) into the four side longhands from top
+// on.
 //
 //go:noinline
-func sidesInto(get func(v *Values) *Sides, negative bool) func([]token, *ctx, *Values) bool {
-	return func(ts []token, cx *ctx, v *Values) bool {
+func sidesInto(top Prop, negative bool) propDef {
+	var gets [4]field[int]
+	var covers PropSet
+	for i := range gets {
+		gets[i] = fieldOf[int](top + Prop(i))
+		covers = covers.With(top + Prop(i))
+	}
+	return propDef{covers, func(ts []token, cx *ctx, v *Values) bool {
 		var vals []int
 		for _, c := range components(ts) {
 			l, ok := lengthOf(c, cx)
@@ -354,13 +356,15 @@ func sidesInto(get func(v *Values) *Sides, negative bool) func([]token, *ctx, *V
 			}
 			vals = append(vals, px(l))
 		}
-		s, ok := expandSides(vals)
+		s, ok := expand4(vals)
 		if !ok {
 			return false
 		}
-		*get(v) = s
+		for i, get := range gets {
+			*get(v) = s[i]
+		}
 		return true
-	}
+	}}
 }
 
 // parseBorderRadius parses 1-4 radii (an elliptical `/` part is
@@ -416,8 +420,9 @@ func borderStyleOf(ts []token) (BorderStyle, bool) {
 }
 
 //go:noinline
-func borderStyleInto(side int) func([]token, *ctx, *Values) bool {
-	return func(ts []token, _ *ctx, v *Values) bool {
+func borderStyleInto(p Prop) propDef {
+	get := fieldOf[BorderStyle](p)
+	return propDef{setOf(p), func(ts []token, _ *ctx, v *Values) bool {
 		comps := components(ts)
 		if len(comps) != 1 {
 			return false
@@ -426,9 +431,9 @@ func borderStyleInto(side int) func([]token, *ctx, *Values) bool {
 		if !ok {
 			return false
 		}
-		v.BorderStyle[side] = st
+		*get(v) = st
 		return true
-	}
+	}}
 }
 
 func parseBorderStyles(ts []token, _ *ctx, v *Values) bool {

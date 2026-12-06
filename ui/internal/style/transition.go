@@ -82,12 +82,13 @@ func listAt[T any](l []T, i int, def T) T {
 	return l[i%len(l)]
 }
 
-// timeListInto parses a comma list of times into the slot get names;
+// timeListInto parses a comma list of times into longhand p;
 // negative values only where neg allows (delays).
 //
 //go:noinline
-func timeListInto(get func(*Values) *[]float64, neg bool) func([]token, *ctx, *Values) bool {
-	return func(ts []token, cx *ctx, v *Values) bool {
+func timeListInto(p Prop, neg bool) propDef {
+	get := fieldOf[[]float64](p)
+	return propDef{setOf(p), func(ts []token, cx *ctx, v *Values) bool {
 		var out []float64
 		for _, item := range splitTop(ts, tkComma) {
 			t, ok := timeOf(trimWS(item), cx)
@@ -98,14 +99,15 @@ func timeListInto(get func(*Values) *[]float64, neg bool) func([]token, *ctx, *V
 		}
 		*get(v) = out
 		return true
-	}
+	}}
 }
 
 // timingListInto parses a comma list of timing functions.
 //
 //go:noinline
-func timingListInto(get func(*Values) *[]Timing) func([]token, *ctx, *Values) bool {
-	return func(ts []token, cx *ctx, v *Values) bool {
+func timingListInto(p Prop) propDef {
+	get := fieldOf[[]Timing](p)
+	return propDef{setOf(p), func(ts []token, cx *ctx, v *Values) bool {
 		var out []Timing
 		for _, item := range splitTop(ts, tkComma) {
 			tm, ok := timingOf(trimWS(item), cx)
@@ -116,15 +118,16 @@ func timingListInto(get func(*Values) *[]Timing) func([]token, *ctx, *Values) bo
 		}
 		*get(v) = out
 		return true
-	}
+	}}
 }
 
 // keywordListInto parses a comma list of one-keyword entries through
 // names.
 //
 //go:noinline
-func keywordListInto(names map[string]uint8, get func(*Values) *[]uint8) func([]token, *ctx, *Values) bool {
-	return func(ts []token, _ *ctx, v *Values) bool {
+func keywordListInto(p Prop, names map[string]uint8) propDef {
+	get := fieldOf[[]uint8](p)
+	return propDef{setOf(p), func(ts []token, _ *ctx, v *Values) bool {
 		var out []uint8
 		for _, item := range splitTop(ts, tkComma) {
 			s, ok := identOf(components(item))
@@ -139,7 +142,7 @@ func keywordListInto(names map[string]uint8, get func(*Values) *[]uint8) func([]
 		}
 		*get(v) = out
 		return true
-	}
+	}}
 }
 
 // parseTransitionBehavior parses transition-behavior: a list of normal

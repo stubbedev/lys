@@ -318,51 +318,48 @@ var textWideProps = setOf(PropTextOverflow, PropLineClamp)
 // layoutPropDefs are the layout properties' definitions, merged into
 // propTable.
 func layoutPropDefs() map[string]propDef {
-	lay := func(f func(l *Layout) *Sizing) func(v *Values) *Sizing {
-		return func(v *Values) *Sizing { return f(&v.Layout) }
-	}
 	return map[string]propDef{
 		"display":  {setOf(PropDisplay), parseDisplay},
-		"position": {setOf(PropPosition), enumInto(func(v *Values) *Position { return &v.Layout.Position }, "static", "relative", "absolute", "fixed", "sticky")},
-		"top":      {setOf(PropTop), sizingInto(lay(func(l *Layout) *Sizing { return &l.Inset[0] }), insetForms)},
-		"right":    {setOf(PropRight), sizingInto(lay(func(l *Layout) *Sizing { return &l.Inset[1] }), insetForms)},
-		"bottom":   {setOf(PropBottom), sizingInto(lay(func(l *Layout) *Sizing { return &l.Inset[2] }), insetForms)},
-		"left":     {setOf(PropLeft), sizingInto(lay(func(l *Layout) *Sizing { return &l.Inset[3] }), insetForms)},
+		"position": enumInto[Position](PropPosition, "static", "relative", "absolute", "fixed", "sticky"),
+		"top":      sizingInto(PropTop, insetForms),
+		"right":    sizingInto(PropRight, insetForms),
+		"bottom":   sizingInto(PropBottom, insetForms),
+		"left":     sizingInto(PropLeft, insetForms),
 		"inset":    {setOf(PropTop, PropRight, PropBottom, PropLeft), parseInset},
 		"z-index":  {setOf(PropZIndex), parseZIndex},
 
-		"width":        {setOf(PropWidth), sizingInto(lay(func(l *Layout) *Sizing { return &l.Width }), sizeForms)},
-		"height":       {setOf(PropHeight), sizingInto(lay(func(l *Layout) *Sizing { return &l.Height }), sizeForms)},
-		"min-width":    {setOf(PropMinWidth), sizingInto(lay(func(l *Layout) *Sizing { return &l.MinWidth }), sizeForms)},
-		"min-height":   {setOf(PropMinHeight), sizingInto(lay(func(l *Layout) *Sizing { return &l.MinHeight }), sizeForms)},
-		"max-width":    {setOf(PropMaxWidth), sizingInto(lay(func(l *Layout) *Sizing { return &l.MaxWidth }), maxForms)},
-		"max-height":   {setOf(PropMaxHeight), sizingInto(lay(func(l *Layout) *Sizing { return &l.MaxHeight }), maxForms)},
-		"box-sizing":   {setOf(PropBoxSizing), enumInto(func(v *Values) *BoxSizing { return &v.Layout.BoxSizing }, "content-box", "border-box")},
+		"width":        sizingInto(PropWidth, sizeForms),
+		"height":       sizingInto(PropHeight, sizeForms),
+		"min-width":    sizingInto(PropMinWidth, sizeForms),
+		"min-height":   sizingInto(PropMinHeight, sizeForms),
+		"max-width":    sizingInto(PropMaxWidth, maxForms),
+		"max-height":   sizingInto(PropMaxHeight, maxForms),
+		"box-sizing":   enumInto[BoxSizing](PropBoxSizing, "content-box", "border-box"),
 		"aspect-ratio": {setOf(PropAspectRatio), parseAspectRatio},
 
 		"flex":            {setOf(PropFlexGrow, PropFlexShrink, PropFlexBasis), parseFlex},
-		"flex-grow":       {setOf(PropFlexGrow), factorInto(func(v *Values) *float64 { return &v.Layout.FlexGrow })},
-		"flex-shrink":     {setOf(PropFlexShrink), factorInto(func(v *Values) *float64 { return &v.Layout.FlexShrink })},
-		"flex-basis":      {setOf(PropFlexBasis), sizingInto(lay(func(l *Layout) *Sizing { return &l.FlexBasis }), basisForms)},
-		"flex-direction":  {setOf(PropFlexDirection), enumInto(func(v *Values) *FlexDirection { return &v.Layout.FlexDirection }, flexDirectionNames...)},
-		"flex-wrap":       {setOf(PropFlexWrap), enumInto(func(v *Values) *FlexWrap { return &v.Layout.FlexWrap }, flexWrapNames...)},
+		"flex-grow":       factorInto(PropFlexGrow),
+		"flex-shrink":     factorInto(PropFlexShrink),
+		"flex-basis":      sizingInto(PropFlexBasis, basisForms),
+		"flex-direction":  enumInto[FlexDirection](PropFlexDirection, flexDirectionNames...),
+		"flex-wrap":       enumInto[FlexWrap](PropFlexWrap, flexWrapNames...),
 		"flex-flow":       {setOf(PropFlexDirection, PropFlexWrap), parseFlexFlow},
-		"order":           {setOf(PropOrder), intInto(func(v *Values) *int { return &v.Layout.Order })},
-		"justify-content": {setOf(PropJustifyContent), alignInto(func(v *Values) *BoxAlign { return &v.Layout.JustifyContent }, justifyContentKinds)},
-		"align-items":     {setOf(PropAlignItems), alignInto(func(v *Values) *BoxAlign { return &v.Layout.AlignItems }, alignItemsKinds)},
-		"align-self":      {setOf(PropAlignSelf), alignInto(func(v *Values) *BoxAlign { return &v.Layout.AlignSelf }, alignSelfKinds)},
-		"align-content":   {setOf(PropAlignContent), alignInto(func(v *Values) *BoxAlign { return &v.Layout.AlignContent }, alignContentKinds)},
+		"order":           intInto(PropOrder),
+		"justify-content": alignInto(PropJustifyContent, justifyContentKinds),
+		"align-items":     alignInto(PropAlignItems, alignItemsKinds),
+		"align-self":      alignInto(PropAlignSelf, alignSelfKinds),
+		"align-content":   alignInto(PropAlignContent, alignContentKinds),
 		"place-content":   {setOf(PropAlignContent, PropJustifyContent), parsePlaceContent},
 		"gap":             {setOf(PropRowGap, PropColumnGap), parseGap},
-		"row-gap":         {setOf(PropRowGap), gapInto(func(v *Values) *Length { return &v.Layout.RowGap })},
-		"column-gap":      {setOf(PropColumnGap), gapInto(func(v *Values) *Length { return &v.Layout.ColumnGap })},
+		"row-gap":         gapInto(PropRowGap),
+		"column-gap":      gapInto(PropColumnGap),
 
 		"overflow":   {setOf(PropOverflowX, PropOverflowY), parseOverflow},
-		"overflow-x": {setOf(PropOverflowX), enumInto(func(v *Values) *Overflow { return &v.Layout.OverflowX }, overflowNames...)},
-		"overflow-y": {setOf(PropOverflowY), enumInto(func(v *Values) *Overflow { return &v.Layout.OverflowY }, overflowNames...)},
-		"visibility": {setOf(PropVisibility), enumInto(func(v *Values) *Visibility { return &v.Layout.Visibility }, "visible", "hidden", "collapse")},
-		"float":      {setOf(PropFloat), enumInto(func(v *Values) *Float { return &v.Layout.Float }, "none", "left", "right", "inline-start", "inline-end")},
-		"clear":      {setOf(PropClear), enumInto(func(v *Values) *Clear { return &v.Layout.Clear }, "none", "left", "right", "both", "inline-start", "inline-end")},
+		"overflow-x": enumInto[Overflow](PropOverflowX, overflowNames...),
+		"overflow-y": enumInto[Overflow](PropOverflowY, overflowNames...),
+		"visibility": enumInto[Visibility](PropVisibility, "visible", "hidden", "collapse"),
+		"float":      enumInto[Float](PropFloat, "none", "left", "right", "inline-start", "inline-end"),
+		"clear":      enumInto[Clear](PropClear, "none", "left", "right", "both", "inline-start", "inline-end"),
 
 		"object-fit":      {setOf(PropObjectFit), parseObjectFit},
 		"object-position": {setOf(PropObjectPosition), parseObjectPosition},
@@ -380,14 +377,15 @@ var (
 // order: names[i] computes to T(i).
 //
 //go:noinline
-func enumInto[T ~uint8](get func(v *Values) *T, names ...string) func([]token, *ctx, *Values) bool {
-	return func(ts []token, _ *ctx, v *Values) bool {
+func enumInto[T ~uint8](p Prop, names ...string) propDef {
+	get := fieldOf[T](p)
+	return propDef{setOf(p), func(ts []token, _ *ctx, v *Values) bool {
 		k, ok := keywordOf[T](components(ts), names)
 		if ok {
 			*get(v) = k
 		}
 		return ok
-	}
+	}}
 }
 
 // keywordOf finds the single identifier comps holds in names.
@@ -474,17 +472,18 @@ func sizingOf(comps [][]token, cx *ctx, f sizingForms) (Sizing, bool) {
 	return Sizing{Kind: SizingLength, Len: l}, true
 }
 
-// sizingInto parses one sizing value into the slot the getter returns.
+// sizingInto parses one sizing value into longhand p.
 //
 //go:noinline
-func sizingInto(get func(v *Values) *Sizing, f sizingForms) func([]token, *ctx, *Values) bool {
-	return func(ts []token, cx *ctx, v *Values) bool {
+func sizingInto(p Prop, f sizingForms) propDef {
+	get := fieldOf[Sizing](p)
+	return propDef{setOf(p), func(ts []token, cx *ctx, v *Values) bool {
 		s, ok := sizingOf(components(ts), cx, f)
 		if ok {
 			*get(v) = s
 		}
 		return ok
-	}
+	}}
 }
 
 // parseInset parses the inset shorthand: one to four top/right/bottom/
@@ -516,22 +515,22 @@ func marginSideOf(c []token, cx *ctx) (n int, auto, ok bool) {
 	return px(l), false, ok
 }
 
-// marginInto parses one margin longhand, side by the Sides index.
+// marginInto parses margin longhand p.
 //
 //go:noinline
-func marginInto(side int) func([]token, *ctx, *Values) bool {
-	return func(ts []token, cx *ctx, v *Values) bool {
+func marginInto(p Prop) propDef {
+	length, auto := partOf[int](p, 0), partOf[bool](p, 1)
+	return propDef{setOf(p), func(ts []token, cx *ctx, v *Values) bool {
 		comps := components(ts)
 		if len(comps) != 1 {
 			return false
 		}
-		n, auto, ok := marginSideOf(comps[0], cx)
+		n, isAuto, ok := marginSideOf(comps[0], cx)
 		if ok {
-			*v.Margin.ptr(side) = n
-			v.MarginAuto[side] = auto
+			*length(v), *auto(v) = n, isAuto
 		}
 		return ok
-	}
+	}}
 }
 
 // parseMargin parses the margin shorthand: one to four sides, each a
@@ -571,14 +570,15 @@ func integerOf(comps [][]token, cx *ctx) (int, bool) {
 // intInto parses one integer (order).
 //
 //go:noinline
-func intInto(get func(v *Values) *int) func([]token, *ctx, *Values) bool {
-	return func(ts []token, cx *ctx, v *Values) bool {
+func intInto(p Prop) propDef {
+	get := fieldOf[int](p)
+	return propDef{setOf(p), func(ts []token, cx *ctx, v *Values) bool {
 		n, ok := integerOf(components(ts), cx)
 		if ok {
 			*get(v) = n
 		}
 		return ok
-	}
+	}}
 }
 
 // parseZIndex parses z-index: auto (which stacks as 0) or an integer.
@@ -610,8 +610,9 @@ func factorOf(ts []token, cx *ctx) (float64, bool) {
 // factorInto parses flex-grow or flex-shrink.
 //
 //go:noinline
-func factorInto(get func(v *Values) *float64) func([]token, *ctx, *Values) bool {
-	return func(ts []token, cx *ctx, v *Values) bool {
+func factorInto(p Prop) propDef {
+	get := fieldOf[float64](p)
+	return propDef{setOf(p), func(ts []token, cx *ctx, v *Values) bool {
 		comps := components(ts)
 		if len(comps) != 1 {
 			return false
@@ -621,7 +622,7 @@ func factorInto(get func(v *Values) *float64) func([]token, *ctx, *Values) bool 
 			*get(v) = f
 		}
 		return ok
-	}
+	}}
 }
 
 // parseFlex parses the flex shorthand: none (0 0 auto), auto (1 1
@@ -724,8 +725,9 @@ func gapOf(c []token, cx *ctx) (Length, bool) {
 // gapInto parses row-gap or column-gap.
 //
 //go:noinline
-func gapInto(get func(v *Values) *Length) func([]token, *ctx, *Values) bool {
-	return func(ts []token, cx *ctx, v *Values) bool {
+func gapInto(p Prop) propDef {
+	get := fieldOf[Length](p)
+	return propDef{setOf(p), func(ts []token, cx *ctx, v *Values) bool {
 		comps := components(ts)
 		if len(comps) != 1 {
 			return false
@@ -735,7 +737,7 @@ func gapInto(get func(v *Values) *Length) func([]token, *ctx, *Values) bool {
 			*get(v) = l
 		}
 		return ok
-	}
+	}}
 }
 
 // parseGap parses the gap shorthand: a row gap and an optional column
@@ -971,14 +973,15 @@ func alignOf(comps [][]token, allowed alignKinds) (BoxAlign, bool) {
 // alignInto parses one alignment property.
 //
 //go:noinline
-func alignInto(get func(v *Values) *BoxAlign, allowed alignKinds) func([]token, *ctx, *Values) bool {
-	return func(ts []token, _ *ctx, v *Values) bool {
+func alignInto(p Prop, allowed alignKinds) propDef {
+	get := fieldOf[BoxAlign](p)
+	return propDef{setOf(p), func(ts []token, _ *ctx, v *Values) bool {
 		a, ok := alignOf(components(ts), allowed)
 		if ok {
 			*get(v) = a
 		}
 		return ok
-	}
+	}}
 }
 
 // parsePlaceContent parses place-content: align-content, then an

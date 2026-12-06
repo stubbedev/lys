@@ -3,6 +3,7 @@ package style
 import (
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/testbuild"
@@ -52,12 +53,27 @@ func fill(t *testing.T, v reflect.Value, n *int) {
 	}
 }
 
-func filledValues(t *testing.T) *Values {
+func filledValues(t *testing.T) *Values { return filledFrom(t, 0) }
+
+// filledFrom fills a Values from the leaf count n, so two fills from
+// counts apart hold different values in every leaf but the booleans.
+func filledFrom(t *testing.T, n int) *Values {
 	t.Helper()
 	var v Values
-	n := 0
 	fill(t, reflect.ValueOf(&v).Elem(), &n)
+	v.Shadow.N, v.TextShadow.N = len(v.Shadow.Layers), len(v.TextShadow.Layers)
 	return &v
+}
+
+// writesOnly reports whether write changes dst within the places of the
+// covered longhands only, and changes something there.
+func writesOnly(t *testing.T, covers PropSet, write func(dst *Values)) (inside, outside bool) {
+	t.Helper()
+	dst, before := filledFrom(t, 37), filledFrom(t, 37)
+	write(dst)
+	inside = !reflect.DeepEqual(dst, before)
+	covers.Each(func(p Prop) { copyProp(dst, before, p) })
+	return inside, !reflect.DeepEqual(dst, before)
 }
 
 // Every longhand has a place in Values, and copying it moves a value:
@@ -208,5 +224,83 @@ func TestCopyingLonghandsAllocatesNothing(t *testing.T) {
 	b.FontFamily = "other"
 	if EqualLonghand(a, b, PropFontFamily) {
 		t.Error("different font families compare equal")
+	}
+}
+
+// Every interpolation, composition and comparison reaches its longhand
+// through the place longhands gives it: it writes and reads that place
+// and nothing beside it.
+func TestInterpolationStaysInItsLonghandsPlace(t *testing.T) {
+	a, b := filledFrom(t, 0), filledFrom(t, 71)
+	smooth := 0
+	for p := range numProps {
+		ip := &interps[p]
+		if ip.lerp != nil {
+			ok := false
+			inside, outside := writesOnly(t, setOf(p), func(dst *Values) { ok = ip.lerp(dst, a, b, 0.5) })
+			if outside {
+				t.Errorf("interpolating longhand %d writes outside its place", p)
+			}
+			if ok && !inside {
+				t.Errorf("interpolating longhand %d wrote nothing", p)
+			}
+			if ok {
+				smooth++
+			}
+		}
+		if ip.add != nil {
+			if _, outside := writesOnly(t, setOf(p), func(dst *Values) { ip.add(dst, a) }); outside {
+				t.Errorf("composing longhand %d writes outside its place", p)
+			}
+		}
+		eq := longhandEq(p)
+		if eq == nil {
+			continue
+		}
+		elsewhere := *b
+		copyProp(&elsewhere, a, p)
+		if !eq(a, &elsewhere) {
+			t.Errorf("comparing longhand %d reads outside its place", p)
+		}
+		here := *a
+		copyProp(&here, &Values{}, p)
+		if eq(a, &here) {
+			t.Errorf("comparing longhand %d does not read its place", p)
+		}
+	}
+	if smooth < 30 {
+		t.Fatalf("only %d longhands interpolated between the filled values", smooth)
+	}
+}
+
+// A property that sets its longhands through their places writes those
+// longhands and nothing else.
+func TestAPropertyParserWritesOnlyTheLonghandsItCovers(t *testing.T) {
+	for _, d := range []string{
+		"color: #102030", "padding: 1px 2px 3px 4px", "padding-left: 3px", "margin-top: auto",
+		"border-width: 1px 2px", "border-bottom-style: dashed", "border-top-left-radius: 4px",
+		"outline-offset: -2px", "scroll-margin: 5px", "scroll-padding-top: 6px",
+		"transition-duration: 1s, 2s", "transition-timing-function: linear", "animation-direction: reverse",
+		"position: absolute", "top: 3px", "width: 50%", "flex-grow: 2", "order: 4", "row-gap: 7px",
+		"align-self: center", "grid-template-columns: 1fr 2fr", "grid-auto-rows: 20px",
+		"grid-row-start: 2", "grid-column: 1 / 3", "justify-self: end",
+	} {
+		name, val, _ := strings.Cut(d, ": ")
+		def, ok := propTable[name]
+		if !ok {
+			t.Fatalf("no property %s", name)
+		}
+		cx := ctx{rem: parseRem, em: parseRem, weight: 400}
+		parsed := false
+		inside, outside := writesOnly(t, def.covers, func(dst *Values) { parsed = def.parse(tokenize(val), &cx, dst) })
+		if !parsed {
+			t.Fatalf("%s did not parse", d)
+		}
+		if !inside {
+			t.Errorf("%s wrote nothing", d)
+		}
+		if outside {
+			t.Errorf("%s writes outside the longhands it covers", d)
+		}
 	}
 }
