@@ -8,6 +8,7 @@ import (
 
 	kdrm "github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fourcc"
+	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/gpu"
@@ -254,10 +255,71 @@ func TestAFlipRefusedBusyBehindAFrameStillCopyingCommitsOnceTheCopyFails(t *test
 		t.Fatalf("DP-2's frame refused busy is still held after DP-1's copy failed with no flip on the device: commits %+v, reports %v", r.dev.commits[n:], r.reports)
 	}
 	got := slices.DeleteFunc(slices.Clone(r.dev.commits[n:]), func(c commit) bool { return c.flags&kdrm.AtomicTestOnly != 0 || c.userData != 11 })
-	if len(got) != 2 || got[0].flags != planeFlags || got[1].flags != planeFlags&^kdrm.AtomicNonblock || !refused.inFlight() {
+	if len(got) != 3 || got[0].flags != planeFlags || got[1].flags != planeFlags || got[2].flags != planeFlags&^kdrm.AtomicNonblock || !refused.inFlight() {
 		t.Fatalf("DP-2's frame refused busy committed %+v, flipping %v", got, refused.inFlight())
 	}
 	if !slices.Contains(r.rec.log, "damaged DP-1") || slices.Contains(r.rec.log, "damaged DP-2") {
 		t.Fatalf("log %v, want DP-1's lost frame redrawn and DP-2's kept", r.rec.log)
+	}
+}
+
+func (r *rig) frameRefusedBusyWithNoFlipPending() (*Output, int) {
+	r.t.Helper()
+	o := r.lit()
+	r.dev.busyFlips = true
+	n := len(r.dev.commits)
+	if err := o.ScheduleFrame(); err != nil {
+		r.t.Fatal(err)
+	}
+	r.until("the frame refused busy", func() bool { return o.busy != nil })
+	if got := applied(r.dev.commits[n:]); len(got) != 1 || got[0].flags != planeFlags || o.inFlight() {
+		r.t.Fatalf("a frame refused busy with no flip pending committed %+v, flipping %v", got, o.inFlight())
+	}
+	return o, n
+}
+
+func applied(commits []commit) []commit {
+	return slices.DeleteFunc(slices.Clone(commits), func(c commit) bool { return c.flags&kdrm.AtomicTestOnly != 0 })
+}
+
+func TestAFlipRefusedBusyWithNoFlipPendingCommitsAtTheNextVblankWithoutBlocking(t *testing.T) {
+	r := start(t)
+	o, n := r.frameRefusedBusyWithNoFlipPending()
+	r.dev.busyFlips = false
+	r.until("the held frame's retry", func() bool { return o.inFlight() })
+	got := applied(r.dev.commits[n:])
+	if len(got) != 2 || got[1].flags != planeFlags || got[1].userData != 10 {
+		t.Fatalf("the held frame committed %+v", got)
+	}
+	if o.busy != nil || len(r.reports) != 0 || slices.Contains(r.rec.log, "damaged DP-1") {
+		t.Fatalf("held %v, reports %v, log %v", o.busy != nil, r.reports, r.rec.log)
+	}
+}
+
+func TestAFlipStillRefusedBusyAtTheNextVblankCommitsBlockingOnce(t *testing.T) {
+	r := start(t)
+	o, n := r.frameRefusedBusyWithNoFlipPending()
+	r.until("the held frame's retry", func() bool { return o.inFlight() })
+	got := applied(r.dev.commits[n:])
+	if len(got) != 3 || got[1].flags != planeFlags || got[2].flags != planeFlags&^kdrm.AtomicNonblock {
+		t.Fatalf("a frame refused busy twice committed %+v", got)
+	}
+	if o.busy != nil || len(r.reports) != 0 {
+		t.Fatalf("held %v, reports %v", o.busy != nil, r.reports)
+	}
+}
+
+func TestAFlipRefusedOtherThanBusyIsNotHeld(t *testing.T) {
+	r := start(t)
+	o := r.lit()
+	n := len(r.dev.commits)
+	r.dev.failCommits = unix.EIO
+	r.rec.retry = true
+	if err := o.ScheduleFrame(); err != nil {
+		t.Fatal(err)
+	}
+	r.until("the refused frame", func() bool { return r.rec.dropped > 0 })
+	if got := applied(r.dev.commits[n:]); o.busy != nil || len(got) == 0 || slices.ContainsFunc(got, func(c commit) bool { return c.flags != planeFlags }) {
+		t.Fatalf("a frame refused with EIO: held %v, commits %+v", o.busy != nil, got)
 	}
 }

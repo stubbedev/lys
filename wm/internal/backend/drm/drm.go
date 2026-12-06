@@ -922,6 +922,9 @@ func (b *Backend) light(c kdrm.Connector, t *tiling) error {
 	if o.commitLatch, err = b.loop.AddTimer(o.lateDue); err != nil {
 		return errors.Join(err, o.release())
 	}
+	if o.busyLatch, err = b.loop.AddTimer(o.busyDue); err != nil {
+		return errors.Join(err, o.release())
+	}
 	o.adding = routed
 	err = o.lightBest()
 	o.adding = 0
@@ -1083,6 +1086,13 @@ const (
 	kmsFlip
 )
 
+type busyResort uint8
+
+const (
+	holdsUntilVblank busyResort = iota
+	blocksWhenBusy
+)
+
 type vblankAnchor uint8
 
 const (
@@ -1186,6 +1196,7 @@ type Output struct {
 	frameCap      int
 	tearFrame     bool
 	commitLatch   *loop.Timer
+	busyLatch     *loop.Timer
 	late          *scanout
 	lateFence     backend.Fence
 	primaryAt     backend.Placement
@@ -2044,7 +2055,23 @@ func (o *Output) commitPresent(s *scanout) error {
 			return o.commitLatch.Arm(wait)
 		}
 	}
-	return o.commitFenced(s, fence)
+	return o.commitFenced(s, fence, holdsUntilVblank)
+}
+
+func (o *Output) busyDue() error {
+	s := o.busy
+	if s == nil || o.b.flipsPending() {
+		return nil
+	}
+	o.busy = nil
+	if !o.enabled || o.power != powerOn || o.b.paused || !slices.Contains(o.buffers, s) {
+		return nil
+	}
+	fd, err := s.fence()
+	if err != nil {
+		return o.heldFailed(err)
+	}
+	return o.heldFailed(o.commitFenced(s, backend.Fence(fd), blocksWhenBusy))
 }
 
 func (o *Output) lateDue() error {
@@ -2061,7 +2088,7 @@ func (o *Output) commitLate() error {
 	if !o.enabled || o.power != powerOn || o.b.paused || !slices.Contains(o.buffers, s) {
 		return fence.Close()
 	}
-	return o.heldFailed(o.commitFenced(s, fence))
+	return o.heldFailed(o.commitFenced(s, fence, holdsUntilVblank))
 }
 
 func (o *Output) commitPipelined() error {
@@ -2079,7 +2106,7 @@ func (o *Output) dropLate() error {
 	return o.lateFence.Drop()
 }
 
-func (o *Output) commitFenced(s *scanout, fence backend.Fence) error {
+func (o *Output) commitFenced(s *scanout, fence backend.Fence, resort busyResort) error {
 	var err error
 	flags := planeFlags
 	if o.kms == kmsModeset {
@@ -2094,9 +2121,9 @@ func (o *Output) commitFenced(s *scanout, fence backend.Fence) error {
 		err = o.submit(s, fence, flags)
 	}
 	busy := errors.Is(err, unix.EBUSY)
-	if busy && o.b.flipsPending() {
+	if busy && (o.b.flipsPending() || resort == holdsUntilVblank) {
 		o.busy = s
-		return errors.Join(o.dropRestated(), fence.Close())
+		return errors.Join(o.dropRestated(), o.holdUntilVblank(), fence.Close())
 	}
 	if busy {
 		err = o.submit(s, fence, flags&^kdrm.AtomicNonblock)
@@ -2128,6 +2155,15 @@ func (o *Output) commitFenced(s *scanout, fence backend.Fence) error {
 	o.kms, o.lit, o.inflight, o.torn, o.restate, o.extraFlips = kmsFlip, true, kernelFlip, torn, false, restated
 	o.queued = s
 	return nil
+}
+
+func (o *Output) holdUntilVblank() error {
+	if o.b.flipsPending() {
+		return nil
+	}
+	now := o.b.now()
+	next, _ := backend.NextVblank(o.vblank(now), now, modeOf(o.mode).Interval())
+	return o.busyLatch.Arm(next - now)
 }
 
 func (o *Output) setDamageClips(damage render.Region) {
@@ -2777,8 +2813,8 @@ func (o *Output) release() error {
 		o.modeBlob = 0
 	}
 	o.unbind()
-	err = errors.Join(err, o.latch.Remove(), o.pacer.Remove(), o.planesLatch.Remove(), o.commitLatch.Remove())
-	o.latch, o.pacer, o.planesLatch, o.commitLatch = nil, nil, nil, nil
+	err = errors.Join(err, o.latch.Remove(), o.pacer.Remove(), o.planesLatch.Remove(), o.commitLatch.Remove(), o.busyLatch.Remove())
+	o.latch, o.pacer, o.planesLatch, o.commitLatch, o.busyLatch = nil, nil, nil, nil, nil
 	if o.cursor != nil {
 		err = errors.Join(err, o.cursor.release())
 		o.cursor = nil
