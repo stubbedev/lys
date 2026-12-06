@@ -2,7 +2,6 @@ package headless
 
 import (
 	"errors"
-	"fmt"
 	"image"
 	"slices"
 	"strings"
@@ -15,7 +14,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/loop"
-	"github.com/stubbedev/lys/wm/internal/looptest"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 )
@@ -208,7 +206,7 @@ func TestFramesArePacedByRefresh(t *testing.T) {
 }
 
 func TestFramesRequestedBetweenVblanksMakeTheNextOne(t *testing.T) {
-	l, b, r := setup(t)
+	l, _, b, r := setupVirtual(t)
 	if err := b.Start(r); err != nil {
 		t.Fatal(err)
 	}
@@ -244,34 +242,27 @@ func TestFramesRequestedBetweenVblanksMakeTheNextOne(t *testing.T) {
 	if err := o.ScheduleFrame(); err != nil {
 		t.Fatal(err)
 	}
-	looptest.RunUntil(t, l, fmt.Sprintf("%d presentations at 100 Hz", want), func() bool { return len(r.presented) >= want })
-	// The wall clock decides when a frame renders: under load the
-	// client's request can land after the next vblank, and skipping it
-	// is then correct. What must hold whatever the load: a frame
-	// rendered before the next vblank is presented at exactly that one.
+	if err := l.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.presented) != want || len(renderedAt) != want {
+		t.Fatalf("%d presentations of %d frames rendered, want %d each", len(r.presented), len(renderedAt), want)
+	}
 	interval := mode100.Interval()
-	onTime := 0
 	for i := 1; i < len(r.presented); i++ {
 		prev, cur := r.presented[i-1], r.presented[i]
 		if renderedAt[i] >= prev.Time+interval {
-			if cur.Seq <= prev.Seq || cur.Time < renderedAt[i] {
-				t.Fatalf("presentation %d = %+v after %+v: a late frame went backwards", i, cur, prev)
-			}
-			continue
+			t.Fatalf("frame %d rendered %v after presentation %+v: the request %v after it did not make the next vblank", i, renderedAt[i]-prev.Time, prev, 2*time.Millisecond)
 		}
-		onTime++
 		if cur.Seq != prev.Seq+1 || cur.Time-prev.Time != interval {
 			t.Fatalf("presentation %d = %+v after %+v, rendered %v after it: want the next vblank, %v later",
 				i, cur, prev, renderedAt[i]-prev.Time, interval)
 		}
 	}
-	if onTime == 0 {
-		t.Fatal("no frame rendered between vblanks: the request never reached the frame clock in time")
-	}
 }
 
 func TestIdleOutputStaysQuiet(t *testing.T) {
-	l, b, r := setup(t)
+	l, _, b, r := setupVirtual(t)
 	if _, err := b.AddOutput(mode100); err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +277,7 @@ func TestIdleOutputStaysQuiet(t *testing.T) {
 }
 
 func TestCommitResizesAndDisables(t *testing.T) {
-	l, b, r := setup(t)
+	l, _, b, r := setupVirtual(t)
 	if err := b.Start(r); err != nil {
 		t.Fatal(err)
 	}
