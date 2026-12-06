@@ -187,6 +187,11 @@ type Pool struct {
 	deferrals int
 }
 
+// SurfaceBuffers is the capacity of a surface's pool: the buffer on
+// screen, the one whose release is still on its way when the frame
+// callback comes, and the one the next frame draws into.
+const SurfaceBuffers = 3
+
 // New returns a pool holding at most capacity buffers, allocated on demand
 // through create. A capacity below 1 is treated as 1.
 func New(create func() (*Buffer, error), capacity int) *Pool {

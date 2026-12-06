@@ -118,7 +118,7 @@ func (p *Popup) NewPainter(sess *wlsession.Session, gpu Renderer, frac120 uint32
 
 		contentFade: 1,
 	}
-	pc.pool = buffer.New(pc.create, 2)
+	pc.pool = buffer.New(pc.create, buffer.SurfaceBuffers)
 	pc.pacing.Follow(sess, pc.surf)
 	reveal, visual := p.fx.Visual()
 	p.anim = newAnimView(root, reveal, visual, p.gravity, p.gutter, pc.paintPlate)

@@ -323,7 +323,7 @@ func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int,
 	w.lastW, w.lastH = w.layoutSize()
 	w.syncGeometry()
 	w.newBuffer = w.create
-	w.pool = buffer.New(w.allocator(), 3)
+	w.pool = buffer.New(w.allocator(), buffer.SurfaceBuffers)
 	w.watchFeedback()
 	// Wire the scale state before anything can commit: with the
 	// fractional protocols the compositor's preferred_scale events (the
