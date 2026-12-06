@@ -13,7 +13,7 @@ With the lys flake as an input ([NixOS](/install/nixos)), import its module:
 
 | Option | Type | Default | Effect |
 | --- | --- | --- | --- |
-| `boot.lys-splash.enable` | bool | `false` | Installs the binary, theme and units into the systemd initrd and the system, the [shutdown hook](/splash/guide/how-it-works#shutdown) into the system, and adds `splash` to the kernel command line |
+| `boot.lys-splash.enable` | bool | `false` | Installs the binary, theme and units into the systemd initrd and the system, the [shutdown hook](/splash/guide/how-it-works#shutdown) into the system, adds `splash` to the kernel command line, and silences the console under it: `quiet`, `rd.systemd.show_status=auto`, `rd.udev.log_level=3` and `boot.consoleLogLevel = 3` (a default) |
 | `boot.lys-splash.package` | package | the flake's lys-splash | The package to run |
 | `boot.lys-splash.theme` | YAML attrs | `{}` | The fields of [`theme.yaml`](/splash/guide/configuration), written to `/etc/lys-splash/theme.yaml` in the initrd and the system |
 
@@ -60,8 +60,8 @@ order.
 
 When off, no lys-splash unit runs during boot or shutdown, and systemd's
 console agent asks for passwords. The splash units also do not run in a
-container. The NixOS module adds `splash`; on other systems add it to the
-bootloader's command line.
+container. The NixOS module adds `splash` and `quiet`; on other systems add
+them to the bootloader's command line.
 
 ## Check that it works
 

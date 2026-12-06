@@ -1,7 +1,8 @@
 # The NixOS module evaluates and puts the splash into the initrd: the
 # binary, the systemd password agent, the units and the theme are in the
 # initrd's image, the system has the units and splash on the kernel command
-# line, and its assertion fires next to boot.plymouth, naming both options.
+# line with a silent console, which a system without the splash keeps, and
+# its assertion fires next to boot.plymouth, naming both options.
 {
   pkgs,
   module,
@@ -29,6 +30,8 @@
     }).config;
   failed = config: map (a: a.message) (builtins.filter (a: !a.assertion) config.assertions);
   enabled = eval {};
+  disabled = eval {boot.lys-splash.enable = lib.mkForce false;};
+  silent = ["quiet" "rd.systemd.show_status=auto" "rd.udev.log_level=3" "loglevel=3"];
   splash = enabled.boot.lys-splash.package;
   withPlymouth = failed (eval {boot.plymouth.enable = true;});
   names = needles: messages: builtins.any (m: builtins.all (n: lib.hasInfix n m) needles) messages;
@@ -38,6 +41,8 @@ in
     expect "the module's assertions fail on their own: ${toString (failed enabled)}" (failed enabled == [])
     + expect "no assertion names boot.lys-splash.enable and boot.plymouth.enable: ${toString withPlymouth}" (names ["boot.lys-splash.enable" "boot.plymouth.enable"] withPlymouth)
     + expect "splash is not on the kernel command line" (builtins.elem "splash" enabled.boot.kernelParams)
+    + expect "the boot is not silent under the splash: ${toString enabled.boot.kernelParams}" (lib.all (p: builtins.elem p enabled.boot.kernelParams) silent)
+    + expect "the boot is silent without the splash: ${toString disabled.boot.kernelParams}" (!lib.any (p: builtins.elem p disabled.boot.kernelParams) silent)
     + expect "the system does not start lys-splash-quit" (builtins.elem "multi-user.target" enabled.systemd.services.lys-splash-quit.wantedBy)
     + expect "switching configuration restarts the boot splash on the running system" (!enabled.systemd.services.lys-splash-start.restartIfChanged)
     + ''

@@ -43,7 +43,8 @@
         }
       ];
 
-      boot.kernelParams = ["splash"];
+      boot.kernelParams = ["splash" "quiet" "rd.systemd.show_status=auto" "rd.udev.log_level=3"];
+      boot.consoleLogLevel = lib.mkDefault 3;
 
       boot.initrd.systemd = {
         packages = [cfg.package];
