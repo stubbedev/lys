@@ -214,6 +214,9 @@ type Scratch struct {
 	// down, layer below layer.
 	revertChain bool
 	chain       []chainEntry
+	// initial is the CSS initial values setInitial copies a longhand
+	// from, under the compute's currentColor.
+	initial Values
 
 	best      [numProps]uint64
 	win       [numProps]*decl

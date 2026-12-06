@@ -42,6 +42,10 @@ type Env struct {
 // treated as a cycle.
 const maxVarDepth = 32
 
+// noParent is the parent a root computes under: nothing set, nothing
+// inherited. Nothing writes it.
+var noParent Values
+
 // Compute runs the cascade for n: match every layer (and n's inline
 // block), resolve the node's custom properties over parent's, substitute
 // var() and parse the winning declarations, then inherit the unset
@@ -87,11 +91,9 @@ func (sc *Scratch) computeAll(layers []Layer, n Node, parent, old *Values, env E
 	sc.collect(layers, n)
 	sc.layers = layers
 
-	var pv *Values
-	if parent != nil {
-		pv = parent
-	} else {
-		pv = &Values{}
+	pv := parent
+	if pv == nil {
+		pv = &noParent
 	}
 	v.Vars = sc.resolveVars(pv.Vars)
 	switch {
@@ -188,8 +190,7 @@ func (sc *Scratch) computeStarting(v *Values, cx *ctx) {
 	}
 	st := initialValues()
 	sc.offeredStart.Each(func(p Prop) {
-		if src, ok := sc.parse(sc.winStart[p], v.Vars, cx); ok {
-			copyProp(&st, src, p)
+		if sc.apply(sc.winStart[p], p, &st, v.Vars, cx) {
 			st.Set = st.Set.With(p)
 		}
 	})
@@ -207,8 +208,7 @@ func (sc *Scratch) computeProp(p Prop, v, parent *Values, cx *ctx) PropSet {
 	wide := d.wide
 	if wide == wideRevertLayer {
 		if lo := sc.revertBelow(p, int(sc.bestLayer[p])); lo != nil && lo.wide != wideRevertLayer {
-			if src, ok := sc.parse(lo, v.Vars, cx); ok {
-				copyProp(v, src, p)
+			if sc.apply(lo, p, v, v.Vars, cx) {
 				v.Set = v.Set.With(p)
 				return PropSet{}
 			}
@@ -217,8 +217,7 @@ func (sc *Scratch) computeProp(p Prop, v, parent *Values, cx *ctx) PropSet {
 	}
 	if wide == wideRevert {
 		if lo := sc.revertOrigin(p, sc.best[p]); lo != nil {
-			if src, ok := sc.parse(lo, v.Vars, cx); ok {
-				copyProp(v, src, p)
+			if sc.apply(lo, p, v, v.Vars, cx) {
 				v.Set = v.Set.With(p)
 				return PropSet{}
 			}
@@ -226,9 +225,7 @@ func (sc *Scratch) computeProp(p Prop, v, parent *Values, cx *ctx) PropSet {
 		wide = wideUnset
 	}
 	if wide == wideNone {
-		src, ok := sc.parse(d, v.Vars, cx)
-		if ok {
-			copyProp(v, src, p)
+		if sc.apply(d, p, v, v.Vars, cx) {
 			v.Set = v.Set.With(p)
 			return PropSet{}
 		}
@@ -272,10 +269,10 @@ func (sc *Scratch) setInitial(p Prop, v *Values, cx *ctx) {
 	if layoutWideProps.Has(p) || textWideProps.Has(p) {
 		return
 	}
-	init := initialValues()
-	init.BorderColor = [4]render.Color{cx.color, cx.color, cx.color, cx.color}
-	init.OutlineColor, init.OutlineAuto = cx.color, true
-	copyProp(v, &init, p)
+	sc.initial = initialValues()
+	sc.initial.BorderColor = [4]render.Color{cx.color, cx.color, cx.color, cx.color}
+	sc.initial.OutlineColor, sc.initial.OutlineAuto = cx.color, true
+	copyProp(v, &sc.initial, p)
 	v.Set = v.Set.With(p)
 }
 
@@ -330,11 +327,22 @@ func (sc *Scratch) revertOrigin(p Prop, from uint64) *decl {
 	}
 }
 
+// apply writes d's value of longhand p into dst, reporting false for a
+// value invalid at computed-value time.
+func (sc *Scratch) apply(d *decl, p Prop, dst *Values, vars *Vars, cx *ctx) bool {
+	if d.pre != nil && (d.preRem == 0 || d.preRem == cx.rem) {
+		longhands[p].load(dst, d.pre[d.covers.rank(p)])
+		return true
+	}
+	src, ok := sc.parse(d, vars, cx)
+	if ok {
+		copyProp(dst, src, p)
+	}
+	return ok
+}
+
 // parse substitutes and parses d once per compute.
 func (sc *Scratch) parse(d *decl, vars *Vars, cx *ctx) (*Values, bool) {
-	if d.pre != nil && (d.preRem == 0 || d.preRem == cx.rem) {
-		return d.pre, true
-	}
 	for i := range sc.parsed {
 		if sc.parsed[i].d == d {
 			return &sc.parsed[i].v, sc.parsed[i].ok
@@ -1006,299 +1014,6 @@ func CopyLonghand(dst, src *Values, p Prop) {
 	dst.Set = dst.Set.Without(p)
 	if src.Has(p) {
 		dst.Set = dst.Set.With(p)
-	}
-}
-
-// copyProp copies longhand p's computed value from src to dst.
-func copyProp(dst, src *Values, p Prop) {
-	switch p {
-	case PropColor:
-		dst.Color = src.Color
-	case PropBackgroundColor:
-		dst.Background = src.Background
-	case PropBackgroundImage:
-		dst.Bg.Images = src.Bg.Images
-	case PropBackgroundSize:
-		dst.Bg.Sizes = src.Bg.Sizes
-	case PropBackgroundPosition:
-		dst.Bg.Positions = src.Bg.Positions
-	case PropBackgroundRepeat:
-		dst.Bg.Repeats = src.Bg.Repeats
-	case PropBackgroundClip:
-		dst.Bg.Clips = src.Bg.Clips
-	case PropBackgroundOrigin:
-		dst.Bg.Origins = src.Bg.Origins
-	case PropBackgroundAttachment:
-		dst.Bg.Attachments = src.Bg.Attachments
-	case PropBorderImageSource:
-		dst.BorderImage.Source = src.BorderImage.Source
-	case PropBorderImageSlice:
-		dst.BorderImage.Slice, dst.BorderImage.Fill = src.BorderImage.Slice, src.BorderImage.Fill
-	case PropBorderImageWidth:
-		dst.BorderImage.Width = src.BorderImage.Width
-	case PropBorderImageOutset:
-		dst.BorderImage.Outset = src.BorderImage.Outset
-	case PropBorderImageRepeat:
-		dst.BorderImage.Repeat = src.BorderImage.Repeat
-	case PropOpacity:
-		dst.Opacity = src.Opacity
-	case PropContainerType:
-		dst.ContainerType = src.ContainerType
-	case PropContainerName:
-		dst.ContainerNames = src.ContainerNames
-	case PropFilter:
-		dst.Brightness = src.Brightness
-		dst.Filter = src.Filter
-	case PropPaddingTop:
-		dst.Padding.Top = src.Padding.Top
-	case PropPaddingRight:
-		dst.Padding.Right = src.Padding.Right
-	case PropPaddingBottom:
-		dst.Padding.Bottom = src.Padding.Bottom
-	case PropPaddingLeft:
-		dst.Padding.Left = src.Padding.Left
-	case PropMarginTop:
-		dst.Margin.Top, dst.MarginAuto[0] = src.Margin.Top, src.MarginAuto[0]
-	case PropMarginRight:
-		dst.Margin.Right, dst.MarginAuto[1] = src.Margin.Right, src.MarginAuto[1]
-	case PropMarginBottom:
-		dst.Margin.Bottom, dst.MarginAuto[2] = src.Margin.Bottom, src.MarginAuto[2]
-	case PropMarginLeft:
-		dst.Margin.Left, dst.MarginAuto[3] = src.Margin.Left, src.MarginAuto[3]
-	case PropBorderTopWidth:
-		dst.BorderWidth.Top = src.BorderWidth.Top
-	case PropBorderRightWidth:
-		dst.BorderWidth.Right = src.BorderWidth.Right
-	case PropBorderBottomWidth:
-		dst.BorderWidth.Bottom = src.BorderWidth.Bottom
-	case PropBorderLeftWidth:
-		dst.BorderWidth.Left = src.BorderWidth.Left
-	case PropBorderTopStyle:
-		dst.BorderStyle[0] = src.BorderStyle[0]
-	case PropBorderRightStyle:
-		dst.BorderStyle[1] = src.BorderStyle[1]
-	case PropBorderBottomStyle:
-		dst.BorderStyle[2] = src.BorderStyle[2]
-	case PropBorderLeftStyle:
-		dst.BorderStyle[3] = src.BorderStyle[3]
-	case PropBorderTopColor:
-		dst.BorderColor[0] = src.BorderColor[0]
-	case PropBorderRightColor:
-		dst.BorderColor[1] = src.BorderColor[1]
-	case PropBorderBottomColor:
-		dst.BorderColor[2] = src.BorderColor[2]
-	case PropBorderLeftColor:
-		dst.BorderColor[3] = src.BorderColor[3]
-	case PropBorderTopLeftRadius:
-		dst.Radius.TopLeft = src.Radius.TopLeft
-	case PropBorderTopRightRadius:
-		dst.Radius.TopRight = src.Radius.TopRight
-	case PropBorderBottomRightRadius:
-		dst.Radius.BottomRight = src.Radius.BottomRight
-	case PropBorderBottomLeftRadius:
-		dst.Radius.BottomLeft = src.Radius.BottomLeft
-	case PropBoxShadow:
-		dst.Shadow = src.Shadow
-	case PropOutlineWidth:
-		dst.OutlineWidth = src.OutlineWidth
-	case PropOutlineStyle:
-		dst.OutlineStyle = src.OutlineStyle
-	case PropOutlineColor:
-		dst.OutlineColor, dst.OutlineAuto = src.OutlineColor, src.OutlineAuto
-	case PropOutlineOffset:
-		dst.OutlineOffset = src.OutlineOffset
-	case PropBorderSpacing:
-		dst.BorderSpacingH, dst.BorderSpacingV = src.BorderSpacingH, src.BorderSpacingV
-	case PropFontFamily:
-		dst.FontFamily = src.FontFamily
-	case PropFontSize:
-		dst.FontSize = src.FontSize
-	case PropFontWeight:
-		dst.FontWeight = src.FontWeight
-	case PropFontStyle:
-		dst.Italic = src.Italic
-	case PropLetterSpacing:
-		dst.LetterSpacing = src.LetterSpacing
-	case PropLineHeight:
-		dst.LineHeight, dst.LineHeightFactor = src.LineHeight, src.LineHeightFactor
-	case PropFontFeatures:
-		dst.Features = src.Features
-	case PropFontVariations:
-		dst.Variations = src.Variations
-	case PropTransform:
-		dst.Transform = src.Transform
-	case PropTransformOrigin:
-		dst.OriginFrac, dst.OriginPx = src.OriginFrac, src.OriginPx
-	case PropTextTransform:
-		dst.TextTransform = src.TextTransform
-	case PropIconSize:
-		dst.IconSize = src.IconSize
-	case PropTransitionProperty:
-		dst.Transition.Props = src.Transition.Props
-	case PropTransitionDuration:
-		dst.Transition.Durations = src.Transition.Durations
-	case PropTransitionTiming:
-		dst.Transition.Timings = src.Transition.Timings
-	case PropTransitionDelay:
-		dst.Transition.Delays = src.Transition.Delays
-	case PropAnimation:
-		dst.Anim.Names = src.Anim.Names
-	case PropAnimationPlayState:
-		dst.Anim.Running = src.Anim.Running
-	case PropAnimDuration:
-		dst.Anim.Durations = src.Anim.Durations
-	case PropAnimDelay:
-		dst.Anim.Delays = src.Anim.Delays
-	case PropAnimDirection:
-		dst.Anim.Directions = src.Anim.Directions
-	case PropAnimFill:
-		dst.Anim.Fills = src.Anim.Fills
-	case PropAnimTiming:
-		dst.Anim.Timings = src.Anim.Timings
-	case PropAnimIteration:
-		dst.Anim.Iterations = src.Anim.Iterations
-	case PropIconTransform:
-		dst.IconXform = src.IconXform
-	case PropIconSource:
-		dst.IconSource = src.IconSource
-	case PropIconPalette:
-		dst.PaletteTint = src.PaletteTint
-	case PropCaretColor:
-		dst.CaretColor = src.CaretColor
-	case PropTextDecorationLine:
-		dst.Decoration.Lines = src.Decoration.Lines
-	case PropTextDecorationStyle:
-		dst.Decoration.Style = src.Decoration.Style
-	case PropTextDecorationColor:
-		dst.Decoration.Color = src.Decoration.Color
-	case PropTextShadow:
-		dst.TextShadow = src.TextShadow
-	case PropFontPalette:
-		dst.Palette = src.Palette
-	case PropOverflowWrap:
-		dst.OverflowWrap = src.OverflowWrap
-	case PropCursor:
-		dst.Cursor = src.Cursor
-	case PropPointerEvents:
-		dst.PointerEvents = src.PointerEvents
-	case PropUserSelect:
-		dst.UserSelect = src.UserSelect
-	case PropCaretShape:
-		dst.CaretShape = src.CaretShape
-	case PropAccentColor:
-		dst.AccentColor, dst.AccentAuto = src.AccentColor, src.AccentAuto
-	case PropAppearance:
-		dst.Appearance = src.Appearance
-	case PropTouchAction:
-		dst.TouchAction = src.TouchAction
-	case PropTextAlign:
-		dst.TextAlign = src.TextAlign
-	case PropTextIndent:
-		dst.TextIndent = src.TextIndent
-	case PropWhiteSpace:
-		dst.WhiteSpace = src.WhiteSpace
-	case PropWordBreak:
-		dst.WordBreak = src.WordBreak
-	case PropLineBreak:
-		dst.LineBreak = src.LineBreak
-	case PropHyphens:
-		dst.Hyphens = src.Hyphens
-	case PropWordSpacing:
-		dst.WordSpacing = src.WordSpacing
-	case PropVerticalAlign:
-		dst.VerticalAlign, dst.VerticalAlignPx, dst.VerticalAlignPct = src.VerticalAlign, src.VerticalAlignPx, src.VerticalAlignPct
-	case PropLineClamp:
-		dst.LineClamp = src.LineClamp
-	case PropTextOverflow:
-		dst.Overflow = src.Overflow
-	case PropFontVariantCaps:
-		dst.VariantCaps = src.VariantCaps
-	case PropFontVariantNumeric:
-		dst.VariantNumeric = src.VariantNumeric
-	case PropFontVariantLigatures:
-		dst.VariantLig = src.VariantLig
-	case PropFontVariantEastAsian:
-		dst.VariantEA = src.VariantEA
-	case PropFontVariantPosition:
-		dst.VariantPos = src.VariantPos
-	case PropFontVariantAlternates:
-		dst.VariantAlt = src.VariantAlt
-	case PropFontSynthesis:
-		dst.Synthesis = src.Synthesis
-	case PropFontOpticalSizing:
-		dst.OpticalSizing = src.OpticalSizing
-	case PropDirection:
-		dst.Direction = src.Direction
-	case PropUnicodeBidi:
-		dst.UnicodeBidi = src.UnicodeBidi
-	case PropWritingMode:
-		dst.WritingMode = src.WritingMode
-	case PropBackdropFilter:
-		dst.Backdrop = src.Backdrop
-	case PropMixBlendMode:
-		dst.Blend = src.Blend
-	case PropIsolation:
-		dst.Isolate = src.Isolate
-	case PropClipPath:
-		dst.Clip = src.Clip
-	case PropMaskImage:
-		dst.Mask.Image = src.Mask.Image
-	case PropMaskPosition:
-		dst.Mask.Pos = src.Mask.Pos
-	case PropMaskSize:
-		dst.Mask.Size = src.Mask.Size
-	case PropMaskRepeat:
-		dst.Mask.Repeat = src.Mask.Repeat
-	case PropMaskMode:
-		dst.Mask.Luminance = src.Mask.Luminance
-	case PropPerspective:
-		dst.Perspective = src.Perspective
-	case PropTransformStyle:
-		dst.Preserve3D = src.Preserve3D
-	case PropBackfaceVisibility:
-		dst.BackfaceHidden = src.BackfaceHidden
-	case PropLayoutMotion:
-		dst.LayoutMotion = src.LayoutMotion
-	case PropScrollBehavior:
-		dst.ScrollSmooth = src.ScrollSmooth
-	case PropScrollMarginTop:
-		dst.ScrollMargin.Top = src.ScrollMargin.Top
-	case PropScrollMarginRight:
-		dst.ScrollMargin.Right = src.ScrollMargin.Right
-	case PropScrollMarginBottom:
-		dst.ScrollMargin.Bottom = src.ScrollMargin.Bottom
-	case PropScrollMarginLeft:
-		dst.ScrollMargin.Left = src.ScrollMargin.Left
-	case PropScrollPaddingTop:
-		dst.ScrollPad.Top = src.ScrollPad.Top
-	case PropScrollPaddingRight:
-		dst.ScrollPad.Right = src.ScrollPad.Right
-	case PropScrollPaddingBottom:
-		dst.ScrollPad.Bottom = src.ScrollPad.Bottom
-	case PropScrollPaddingLeft:
-		dst.ScrollPad.Left = src.ScrollPad.Left
-	case PropScrollSnapType:
-		dst.Snap = src.Snap
-	case PropScrollSnapAlign:
-		dst.SnapAlign = src.SnapAlign
-	case PropScrollSnapStop:
-		dst.SnapStopAlways = src.SnapStopAlways
-	case PropOverscrollX:
-		dst.Overscroll[0] = src.Overscroll[0]
-	case PropOverscrollY:
-		dst.Overscroll[1] = src.Overscroll[1]
-	case PropScrollbarColor:
-		dst.BarThumb, dst.BarTrack, dst.BarColorAuto = src.BarThumb, src.BarTrack, src.BarColorAuto
-	case PropScrollbarWidth:
-		dst.BarWidth = src.BarWidth
-	case PropScrollbarGutter:
-		dst.BarGutter = src.BarGutter
-	case PropTransitionBehavior:
-		dst.Transition.Discrete = src.Transition.Discrete
-	case PropAnimComposition:
-		dst.Anim.Compositions = src.Anim.Compositions
-	default:
-		copyLayoutProp(&dst.Layout, &src.Layout, p)
 	}
 }
 

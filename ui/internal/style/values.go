@@ -235,6 +235,20 @@ func (s PropSet) Has(p Prop) bool {
 	return s.hi&p.bit() != 0
 }
 
+// rank is how many members of the set come before p.
+func (s PropSet) rank(p Prop) int {
+	n := 0
+	for i, word := range s.words() {
+		switch {
+		case i < int(p/propWordBits):
+			n += bits.OnesCount64(word)
+		case i == int(p/propWordBits):
+			n += bits.OnesCount64(word & (p.bit() - 1))
+		}
+	}
+	return n
+}
+
 // Empty reports whether the set has no member.
 func (s PropSet) Empty() bool { return s == PropSet{} }
 

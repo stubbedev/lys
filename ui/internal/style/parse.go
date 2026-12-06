@@ -87,10 +87,10 @@ type decl struct {
 	// later wins among equal priority and specificity.
 	order int
 	// pre is the parsed value of a var-free declaration that read no
-	// node-dependent input (em, currentColor, the inherited weight): it
-	// is the same for every node, so compute copies it instead of
-	// re-parsing.
-	pre *Values
+	// node-dependent input (em, currentColor, the inherited weight), one
+	// kept longhand per member of covers in Prop order: it is the same
+	// for every node, so compute loads it instead of re-parsing.
+	pre []any
 	// preRem is the rem base pre was computed with, zero when it read
 	// none: a compute under another base re-parses.
 	preRem float64
@@ -1461,8 +1461,7 @@ func (p *parser) declaration(ts []token) (decl, bool) {
 		return decl{}, false
 	}
 	if !p.cx.dep {
-		d.pre = p.a.values.new()
-		*d.pre = p.scratch
+		d.pre = p.a.kept.keepCovered(d.covers, &p.scratch)
 		if p.cx.usedRem {
 			d.preRem = parseRem
 		}

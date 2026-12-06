@@ -2,6 +2,7 @@ package style
 
 import (
 	"math"
+	"sync"
 
 	"github.com/stubbedev/lys/lib/render"
 )
@@ -226,11 +227,17 @@ func EqualLonghand(a, b *Values, p Prop) bool {
 	if eq := longhandEq(p); eq != nil {
 		return eq(a, b)
 	}
-	var x, y Values
-	copyProp(&x, a, p)
-	copyProp(&y, b, p)
-	return x.Equal(&y)
+	pair, _ := longhandPairs.Get().(*[2]Values)
+	defer longhandPairs.Put(pair)
+	pair[0], pair[1] = Values{}, Values{}
+	copyProp(&pair[0], a, p)
+	copyProp(&pair[1], b, p)
+	return pair[0].Equal(&pair[1])
 }
+
+// longhandPairs are the Values EqualLonghand compares one longhand of a
+// and b in.
+var longhandPairs = sync.Pool{New: func() any { return new([2]Values) }}
 
 // longhandEq is the comparison of a longhand a transition can carry,
 // nil for the rest.

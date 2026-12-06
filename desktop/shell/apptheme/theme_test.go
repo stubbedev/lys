@@ -309,7 +309,9 @@ func mustHighContrast(t *testing.T) *styling.Palette {
 // stylesheet and preparing lys-ui's theme layer are the bulk of it, and
 // each stays within the allocations the parser's slabs and stack-held
 // token views reach (8,222 and 6,015 before the slabs, 14,539 for the
-// whole compile; 798, 793 and 1,792 before the views).
+// whole compile; 798, 793 and 1,792 before the views) and the bytes it
+// reaches keeping one value per longhand a var-free declaration sets
+// (3.42 MB, 3.14 MB and 6.86 MB with a whole Values per declaration).
 func TestCompilingTheStartBundleStaysWithinItsAllocationBudget(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	isolateConfigDir(t)
@@ -321,16 +323,20 @@ func TestCompilingTheStartBundleStaysWithinItsAllocationBudget(t *testing.T) {
 	theme := WidgetTheme(rendered, cfg)
 	Compile(cfg)
 	for _, c := range []struct {
-		what   string
-		budget uint64
-		run    func()
+		what           string
+		mallocs, bytes uint64
+		run            func()
 	}{
-		{"parsing the static stylesheet", 530, func() { widget.ParseStylesheet(styling.StaticCSS) }},
-		{"preparing lys-ui's theme layer", 460, func() { widget.PrepareTheme(theme) }},
-		{"compiling the bundle", 1200, func() { Compile(cfg) }},
+		{"parsing the static stylesheet", 590, 2_850_000, func() { widget.ParseStylesheet(styling.StaticCSS) }},
+		{"preparing lys-ui's theme layer", 505, 1_850_000, func() { widget.PrepareTheme(theme) }},
+		{"compiling the bundle", 1300, 4_950_000, func() { Compile(cfg) }},
 	} {
-		if got := testbuild.Mallocs(c.run); got > c.budget {
-			t.Errorf("%s allocates %d times, budget %d", c.what, got, c.budget)
+		got := testbuild.Allocated(c.run)
+		if got.Mallocs > c.mallocs {
+			t.Errorf("%s allocates %d times, budget %d", c.what, got.Mallocs, c.mallocs)
+		}
+		if got.Bytes > c.bytes {
+			t.Errorf("%s allocates %d bytes, budget %d", c.what, got.Bytes, c.bytes)
 		}
 	}
 }
