@@ -219,3 +219,67 @@ func TestTextAreaMeasureCapsNaturalWidth(t *testing.T) {
 		}
 	})
 }
+
+func TestTextAreaPansMoveWithTheirLines(t *testing.T) {
+	long := strings.Repeat("M", 40)
+	doc := strings.Repeat("short\n", 10) + long
+	panned := func(t *testing.T) *TextArea {
+		t.Helper()
+		ta := newUnwrappedArea(t, doc)
+		ta.SetCursor(10, 40)
+		if ta.linePan(10) <= 0 {
+			t.Fatalf("line 10 pan = %d, want panned", ta.linePan(10))
+		}
+		return ta
+	}
+
+	t.Run("a line inserted above shifts the pan down with its line", func(t *testing.T) {
+		ta := panned(t)
+		want := ta.linePan(10)
+		ta.SetCursor(3, 2)
+		ta.InsertRune('\n')
+		if got := ta.linePan(11); got != want {
+			t.Errorf("old line 10, now 11, pan = %d, want %d", got, want)
+		}
+		if got := ta.linePan(10); got != 0 {
+			t.Errorf("new line 10 pan = %d, want 0", got)
+		}
+	})
+
+	t.Run("a line removed above shifts the pan up with its line", func(t *testing.T) {
+		ta := panned(t)
+		want := ta.linePan(10)
+		ta.SetCursor(3, 0)
+		ta.KeyAction(KeyBackspace, 0)
+		if got := ta.linePan(9); got != want {
+			t.Errorf("old line 10, now 9, pan = %d, want %d", got, want)
+		}
+	})
+
+	t.Run("an edit within a line keeps every pan", func(t *testing.T) {
+		ta := panned(t)
+		before := make([]int, ta.TextLen())
+		for l := range before {
+			before[l] = ta.linePan(l)
+		}
+		ta.SetCursor(3, 2)
+		ta.InsertRune('x')
+		for l, want := range before {
+			if got := ta.linePan(l); got != want {
+				t.Errorf("line %d pan = %d, want %d", l, got, want)
+			}
+		}
+	})
+
+	t.Run("SetText starts every line unpanned", func(t *testing.T) {
+		ta := newUnwrappedArea(t, long)
+		ta.SetCursor(0, 40)
+		if ta.linePan(0) <= 0 {
+			t.Fatalf("pan = %d, want panned", ta.linePan(0))
+		}
+		ta.SetText(long + "M")
+		if got := ta.linePan(0); got != 0 {
+			t.Errorf("pan after SetText = %d, want 0", got)
+		}
+	})
+}

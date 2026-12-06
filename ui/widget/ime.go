@@ -336,10 +336,10 @@ func (t *TextArea) showPreedit(text []rune, at pos) {
 	from, to := at.line, at.line
 	if t.composing() {
 		from, to = min(from, t.peAt.line), max(to, t.peAt.line)
-		t.metrics[t.peAt.line].stale()
+		t.perLine[t.peAt.line].metrics.stale()
 	}
 	t.peText, t.peAt, t.peLine = text, at, nil
-	t.metrics[at.line].stale()
+	t.perLine[at.line].metrics.stale()
 	t.reflow(from, to, was)
 }
 

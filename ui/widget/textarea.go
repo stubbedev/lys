@@ -35,12 +35,6 @@ type TextArea struct {
 	prefX   float64 // preferred visual column for vertical motion
 	hasPref bool
 
-	// panX is the per-logical-line horizontal pan for lines wider than
-	// the viewport (only possible with wrap off): the display x of the
-	// line's first on-show pixel. View state — never an undo entry;
-	// wrap-on rows fit the width and read it as zero.
-	panX map[int]int
-
 	// MaxWidth caps the natural width Measure reports when not
 	// wrapping: a long line stops growing the layout at the cap and
 	// pans inside it instead — the text widgets' counterpart of
@@ -70,10 +64,11 @@ type TextArea struct {
 	// .SetReadOnly for the contract; SetText stays programmatic.
 	readOnly bool
 
-	// metrics holds each logical line's layout, line for line, measured
-	// under metricsKey: an edit drops only the lines it touched.
+	// perLine holds each logical line's layout, measured under
+	// metricsKey, and its pan, line for line: an edit drops only the
+	// lines it touched, and the rest move with their lines.
 	// lineLayouts counts the line widths and wraps computed.
-	metrics     []lineMetrics
+	perLine     []areaLine
 	metricsKey  metricsKey
 	lineLayouts int
 	// rowPaints counts the rows painted.
@@ -118,6 +113,16 @@ type visualRow struct {
 	line     int // logical line index
 	startCol int // first rune column (inclusive)
 	endCol   int // end rune column (exclusive)
+}
+
+// areaLine is one logical line's state beside its runes: its layout,
+// and its horizontal pan for a line wider than the viewport (only
+// possible with wrap off), the display x of the line's first on-show
+// pixel. The pan is view state — never an undo entry; wrap-on rows fit
+// the width and read it as zero.
+type areaLine struct {
+	metrics lineMetrics
+	pan     int
 }
 
 // lineMetrics is one logical line's layout as on show: its width on
@@ -221,7 +226,7 @@ func NewTextArea(face render.Font, sizePx float64, color render.Color) *TextArea
 		sizePx:  sizePx,
 		color:   color,
 		lines:   [][]rune{{}},
-		metrics: make([]lineMetrics, 1),
+		perLine: make([]areaLine, 1),
 		wrap:    true,
 	}
 	t.blink.Bind(t, t.repaintCaret)
@@ -310,7 +315,9 @@ func (t *TextArea) SetText(s string) {
 	t.cursor = pos{0, 0}
 	t.anchor = t.cursor
 	t.hasPref = false
-	t.panX = nil // a fresh document starts unpanned
+	for i := range t.perLine {
+		t.perLine[i].pan = 0
+	}
 	t.hist.reset()
 	t.notifyChanged()
 }
@@ -522,7 +529,7 @@ func (t *TextArea) replace(start, end pos, ins []rune) pos {
 func (t *TextArea) spliceLines(start, end pos, ins []rune) pos {
 	if start.line == end.line && !slices.Contains(ins, '\n') {
 		t.lines[start.line] = slices.Replace(t.lines[start.line], start.col, end.col, ins...)
-		t.metrics[start.line].stale()
+		t.perLine[start.line].metrics.stale()
 		return pos{start.line, start.col + len(ins)}
 	}
 	tail := slices.Clone(t.lines[end.line][end.col:])
@@ -541,7 +548,7 @@ func (t *TextArea) spliceLines(start, end pos, ins []rune) pos {
 	at := pos{start.line + last, len(repl[last])}
 	repl[last] = append(repl[last], tail...)
 	t.lines = slices.Replace(t.lines, start.line, end.line+1, repl...)
-	t.metrics = slices.Replace(t.metrics, start.line, end.line+1, make([]lineMetrics, len(repl))...)
+	t.perLine = slices.Replace(t.perLine, start.line, end.line+1, make([]areaLine, len(repl))...)
 	return at
 }
 
@@ -641,8 +648,8 @@ func (t *TextArea) metricsFace() (render.Font, float64) {
 	k := metricsKey{font: f, px: px, wrap: t.wrap, dir: t.dir, faces: render.FallbackGeneration(f)}
 	if k != t.metricsKey {
 		t.metricsKey = k
-		for i := range t.metrics {
-			t.metrics[i].stale()
+		for i := range t.perLine {
+			t.perLine[i].metrics.stale()
 		}
 		t.rowsValid = false
 	}
@@ -653,7 +660,7 @@ func (t *TextArea) metricsFace() (render.Font, float64) {
 // runes' advances summed as the wrap sums them, the shaped advance when
 // it does not wrap.
 func (t *TextArea) lineWidth(l int, f render.Font, px float64) float64 {
-	m := &t.metrics[l]
+	m := &t.perLine[l].metrics
 	if m.sized {
 		return m.width
 	}
@@ -676,7 +683,7 @@ func (t *TextArea) lineWidth(l int, f render.Font, px float64) float64 {
 // instead of disappearing. A line no wider than availW has none, read
 // off its width without a walk.
 func (t *TextArea) lineBreaks(l, availW int, f render.Font, px float64) []int {
-	m := &t.metrics[l]
+	m := &t.perLine[l].metrics
 	if m.wrapped && m.wrapW == availW {
 		return m.breaks
 	}
@@ -957,11 +964,7 @@ func (t *TextArea) wrapWidth() int {
 // pulls a stale pan back without waiting for the caret to visit.
 // Wrapping keeps every row inside the width, so it always reads zero.
 func (t *TextArea) linePan(l int) int {
-	p, ok := t.panX[l]
-	if !ok {
-		return 0
-	}
-	return t.clampPan(l, p)
+	return t.clampPan(l, t.perLine[l].pan)
 }
 
 // clampPan bounds a pan for line l: zero when the line fits the
@@ -1034,13 +1037,10 @@ func (t *TextArea) panToCaret() {
 	}
 }
 
-// setPan stores line l's pan, creating the map on first use. The value
-// is clamped, so stale entries cannot outlive a text or width change.
+// setPan stores line l's pan. The value is clamped, so stale entries
+// cannot outlive a text or width change.
 func (t *TextArea) setPan(l, x int) {
-	if t.panX == nil {
-		t.panX = map[int]int{}
-	}
-	t.panX[l] = t.clampPan(l, x)
+	t.perLine[l].pan = t.clampPan(l, x)
 }
 
 // caretIn maps a visual x offset to a column within the rune range of
@@ -1141,8 +1141,8 @@ func (t *TextArea) lineHeight() int {
 
 // Paint draws the wrapped rows, the selection highlight, the composing
 // text with its underline, and the cursor. An unwrapped line wider than
-// the viewport pans: its content draws at -panX[line], clipped to the
-// inner rect, per logical line. The placeholder only shows on an empty
+// the viewport pans: its content draws shifted left by its line's pan,
+// clipped to the inner rect, per logical line. The placeholder only shows on an empty
 // area and never pans. State colors follow Entry: disabled fills with
 // the derived disabled surface and fades the text; read-only keeps the
 // text and fades only the caret. The stylesheet's background-color,
