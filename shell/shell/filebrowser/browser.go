@@ -960,9 +960,16 @@ func stateBatch(b fswatch.Batch, mounts *vfs.Mounts, dir string, kinds Kinds) (d
 }
 
 // awaitApplied waits for applied to close, taking the ticks that come
-// meanwhile: more when one did, open false when ticks closed first.
+// meanwhile: more when one did, open false when ticks closed first. An
+// update applied already takes no tick, so a burst that came after it
+// is taken as its own.
 func awaitApplied(applied <-chan struct{}, ticks <-chan struct{}) (more, open bool) {
 	for {
+		select {
+		case <-applied:
+			return more, true
+		default:
+		}
 		select {
 		case <-applied:
 			return more, true
