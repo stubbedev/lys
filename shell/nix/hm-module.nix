@@ -150,8 +150,9 @@ in
 
       target = lib.mkOption {
         type = lib.types.str;
-        default = "graphical-session.target";
-        description = "Systemd target the lys-shell user service binds to.";
+        default = config.wayland.systemd.target;
+        defaultText = lib.literalExpression "config.wayland.systemd.target";
+        description = "Systemd target the lys-shell user service binds to: the Wayland session's, lys-wm-session.target where lys-wm runs.";
       };
     };
 

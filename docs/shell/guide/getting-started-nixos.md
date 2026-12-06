@@ -105,7 +105,8 @@ The store holds only the paths. The `lys-shell-vpn-profiles` service reads the f
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `enable`, `package`, `settingsApp.*`, `systemd.target` | as above | As in the NixOS module. |
+| `enable`, `package`, `settingsApp.*` | as above | As in the NixOS module. |
+| `systemd.target` | `config.wayland.systemd.target` | Target the service binds to: the Wayland session's, which the lys-wm module makes `lys-wm-session.target`. |
 | `systemd.enable` | `true` | Run `lys-shell shell` as a systemd user service, which a notification sent before the shell is up starts. Turn off if your compositor starts the shell. |
 | `settings` | `{}` | Written to `$XDG_CONFIG_HOME/lys-shell/config.yaml`. Empty leaves the file unmanaged. |
 | `autoInstallDependencies` | `false` | Install the user-space tools the config needs: the `styling.theme-provider` tool (matugen, wallust or pywal) and notmuch when `mail` is in the layout. |

@@ -176,6 +176,9 @@
           ];
         };
         unmanaged = home {};
+        withBash = homeWith {programs.bash.enable = true;} {};
+        disabled = homeWith {programs.lys-wm.enable = lib.mkForce false;} {};
+        sessionVars = "${unmanaged.home.sessionVariablesPackage}/etc/profile.d/hm-session-vars.sh";
         refused = pkgs.testers.testBuildFailure (configOf (home {bogus_key = 1;})).source;
         activation = pkgs.writeText "lys-wm-reload-activation" new.home.activation.lys-wm-reload.data;
         wm = self'.packages.lys-wm;
@@ -202,8 +205,14 @@
         assert !(unmanaged.xdg.configFile ? "lys-wm/config.yaml");
         assert !(unmanaged.home.activation ? lys-wm-reload);
         assert builtins.elem "reloadSystemd" new.home.activation.lys-wm-reload.after;
+        assert unmanaged.wayland.systemd.target == "lys-wm-session.target";
+        assert (homeWith {wayland.systemd.target = "other-session.target";} {}).wayland.systemd.target == "other-session.target";
+        assert disabled.wayland.systemd.target == "graphical-session.target";
+        assert !(disabled.home.file ? ".profile");
           pkgs.runCommand "lys-wm-hm-module" {nativeBuildInputs = [pkgs.python3];} ''
             grep -qx 1 ${refused}/testBuildFailure.exit
+            grep -qxF '. "${sessionVars}"' ${unmanaged.home-files}/.profile
+            grep -qF '${withBash.home.sessionVariablesPackage}/etc/profile.d/hm-session-vars.sh' ${withBash.home-files}/.profile
             grep -Eq '"module.x11.bell": ?false' ${unmanaged.home-files}/${bellOff}
             grep -Eq '"module.x11.bell": ?false' ${withPipewire.home-files}/${bellOff}
             grep -Eq '"default.clock.rate": ?48000' ${withPipewire.home-files}/.config/pipewire/pipewire.conf.d/10-rate.conf

@@ -53,6 +53,11 @@ adds `lys-wm-upgrade.service`, which moves a running session to the lys-wm
 of each new generation as on NixOS. It turns off PipeWire's X11 bell for the
 same reason as on NixOS, with
 `~/.config/pipewire/pipewire.conf.d/90-lys-no-x11-bell.conf`.
+It makes `lys-wm-session.target` home-manager's `wayland.systemd.target` (a
+default), so the session's services bind to the lys-wm session, and writes
+`~/.profile` to read `home.sessionVariables`, which the display manager's
+login shell runs before the session; with `programs.bash.enable` bash's own
+`~/.profile` does that instead.
 The display manager, portals, login limits and GPU drivers stay the host's:
 point the display manager at `lys-wm --systemd --holder` yourself.
 

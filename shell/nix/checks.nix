@@ -23,8 +23,8 @@
           ++ modules;
         }).config;
       nixosWith = shell: nixosWithModules [ { programs.lys-shell = shell; } ];
-      homeWith =
-        shell:
+      homeWithModules =
+        modules:
         (lib.evalModules {
           modules = [
             (import ./hm-module.nix self)
@@ -35,14 +35,17 @@
                 home.packages = lib.mkOption { type = lib.types.listOf lib.types.package; };
                 systemd = lib.mkOption { type = lib.types.anything; };
                 xdg = lib.mkOption { type = lib.types.anything; };
+                wayland.systemd.target = lib.mkOption {
+                  type = lib.types.str;
+                  default = "graphical-session.target";
+                };
               };
-              config.programs.lys-shell = {
-                enable = true;
-              }
-              // shell;
+              config.programs.lys-shell.enable = true;
             }
-          ];
+          ]
+          ++ modules;
         }).config;
+      homeWith = shell: homeWithModules [ { programs.lys-shell = shell; } ];
       notificationsActivation = import ./notifications-activation.nix pkg;
     in
     {
@@ -348,6 +351,23 @@
               if grep -q 'xdg-desktop-portal\.service' ${nixos."lys-shell.service".unit}/lys-shell.service; then
                 echo "lys-shell.service waits for the portal frontend, which waits for lys-shell" >&2; exit 1
               fi
+              touch $out
+            '';
+          # The home-manager unit binds to the Wayland session's target,
+          # lys-wm-session.target where lys-wm sets it, unless told otherwise.
+          lys-shell-session-target =
+            let
+              unit = modules: (homeWithModules modules).systemd.user.services.lys-shell;
+              inSession = unit [ { wayland.systemd.target = "lys-wm-session.target"; } ];
+              chosen = unit [
+                { wayland.systemd.target = "lys-wm-session.target"; }
+                { programs.lys-shell.systemd.target = "chosen.target"; }
+              ];
+              bound = target: u: u.Install.WantedBy == [ target ] && lib.elem target (lib.toList u.Unit.PartOf);
+            in
+            pkgs.runCommand "lys-shell-session-target" { } ''
+              ${lib.optionalString (!bound "lys-wm-session.target" inSession) "echo 'the unit does not bind to the Wayland session target' >&2; exit 1"}
+              ${lib.optionalString (!bound "chosen.target" chosen) "echo 'the unit does not bind to the target set for it' >&2; exit 1"}
               touch $out
             '';
           lys-shell-session-component =

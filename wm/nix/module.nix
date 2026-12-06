@@ -200,6 +200,10 @@
 
     config = lib.mkIf cfg.enable {
       home.packages = [cfg.package];
+      home.file.".profile".text = ''
+        . "${config.home.sessionVariablesPackage}/etc/profile.d/hm-session-vars.sh"
+      '';
+      wayland.systemd.target = lib.mkDefault sessionTarget;
       xdg.configFile."lys-wm/config.yaml" = lib.mkIf (cfg.settings != {}) {
         source = configFile;
       };
