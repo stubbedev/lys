@@ -11,10 +11,10 @@
 // Positions stay rune indexes; segmentation is a mapping on top. The
 // shaping caret table, the IME byte offsets, the wrap row cache, and
 // the undo snapshots are all rune-indexed, and ClusterRun maps between
-// the two views in O(log n) over the boundary table. The primitives
-// snap defensively in both directions, so even a position placed
-// mid-cluster (public SetCursor, a wrap row edge) degrades to the
-// enclosing cluster instead of corrupting text.
+// the two views by segmenting only around the position it is asked
+// about. The primitives snap defensively in both directions, so even a
+// position placed mid-cluster (public SetCursor, a wrap row edge)
+// degrades to the enclosing cluster instead of corrupting text.
 package text
 
 import (
@@ -55,14 +55,64 @@ func clusterIndex(starts []int, at int) int {
 
 // ClusterRun returns the [start, end) rune span of the grapheme cluster
 // containing at, with at clamped into [0, len(rs)]. The empty slice
-// yields (0, 0).
+// yields (0, 0). It segments from the nearest boundary at or before at
+// that holds whatever precedes it, so a caret step costs what lies
+// between that boundary and the cluster, not the whole of rs.
 func ClusterRun(rs []rune, at int) (start, end int) {
+	start, end, _ = clusterRun(rs, at)
+	return start, end
+}
+
+// clusterBuf is the bytes clusterRun encodes runes into at once; a
+// cluster longer than it grows the buffer.
+const clusterBuf = 128
+
+// clusterRun is ClusterRun, also counting the runes it segmented.
+// Segmentation restarts at a safe boundary: once a boundary is known,
+// no rule reaches back across it (CR LF, ZWJ joins and Indic conjuncts
+// never straddle one, and regional-indicator pairing restarts there),
+// so segmenting from it yields the clusters segmenting from 0 would.
+func clusterRun(rs []rune, at int) (start, end, scanned int) {
 	if len(rs) == 0 {
-		return 0, 0
+		return 0, 0, 0
 	}
-	starts := ClusterStarts(rs)
-	k := clusterIndex(starts, min(max(at, 0), len(rs)-1))
-	return starts[k], starts[k+1]
+	at = min(max(at, 0), len(rs)-1)
+	from := safeBoundary(rs, at)
+	start = from
+	var arr [clusterBuf]byte
+	buf, next, state := arr[:0], start, -1
+	for {
+		for next < len(rs) && len(buf)+utf8.UTFMax <= cap(buf) {
+			buf = utf8.AppendRune(buf, rs[next])
+			next++
+		}
+		cluster, rest, _, st := uniseg.FirstGraphemeCluster(buf, state)
+		if len(rest) == 0 && next < len(rs) {
+			buf = utf8.AppendRune(buf, rs[next])
+			next++
+			continue
+		}
+		end = start + utf8.RuneCount(cluster)
+		if end > at {
+			return start, end, next - from
+		}
+		buf = buf[:copy(buf, rest)]
+		start, state = end, st
+	}
+}
+
+// safeBoundary returns the last position at or before at that is a
+// cluster boundary whatever precedes it: 0, or between two ASCII runes
+// other than CR LF, since no rule joins an ASCII rune to an ASCII rune
+// after it but CR LF.
+func safeBoundary(rs []rune, at int) int {
+	for p := at; p > 0; p-- {
+		a, b := rs[p-1], rs[p]
+		if a < utf8.RuneSelf && b < utf8.RuneSelf && (a != '\r' || b != '\n') {
+			return p
+		}
+	}
+	return 0
 }
 
 // SnapCluster returns at snapped down to the boundary of the cluster

@@ -3,6 +3,7 @@ package text
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/rivo/uniseg"
@@ -39,6 +40,67 @@ func TestClusterStarts(t *testing.T) {
 				t.Errorf("sanity: uniseg sees %d clusters in %q, want %d", n, tt.in, len(tt.want)-1)
 			}
 		})
+	}
+}
+
+// ClusterRun segments only around at, and finds at every position the
+// cluster the whole-line table holds: across ZWJ joins, regional
+// indicator runs of either parity, combining marks, CR LF, Indic
+// conjuncts, Hangul syllables, prepended marks, and a cluster longer
+// than the scan's buffer.
+func TestClusterRunMatchesTheWholeLine(t *testing.T) {
+	zalgo := "a" + strings.Repeat("\u0301", 100)
+	lines := []string{
+		"",
+		"a",
+		"plain ascii words",
+		"x" + familyEmoji + "y" + familyEmoji + familyEmoji + "z",
+		"a🇩🇪🇫🇷🇺b",
+		"🇩🇪🇫🇷🇺🇸🇩🇪",
+		"ab🇩🇪c🇫🇷🇺d",
+		"caf" + accentedE + "s" + tonedEmoji + "!",
+		"line\r\nnext\r\r\n\n",
+		"\u0915\u094D\u0937a\u0915\u094D\u200D\u0937",
+		"\u1100\u1161\u11A8a\uAC00\u11A8",
+		"a\u0600\u0661b\u0600a",
+		"ab" + zalgo + "cd" + zalgo,
+		"a\u200D" + familyEmoji + "\u200D\u2764\uFE0Fb",
+		"中文" + accentedE + "字\u3099z",
+	}
+	for _, line := range lines {
+		rs := []rune(line)
+		starts := ClusterStarts(rs)
+		for at := -1; at <= len(rs)+1; at++ {
+			wantStart, wantEnd := 0, 0
+			if len(rs) > 0 {
+				k := clusterIndex(starts, min(max(at, 0), len(rs)-1))
+				wantStart, wantEnd = starts[k], starts[k+1]
+			}
+			if start, end := ClusterRun(rs, at); start != wantStart || end != wantEnd {
+				t.Errorf("ClusterRun(%q, %d) = [%d, %d), want [%d, %d)", line, at, start, end, wantStart, wantEnd)
+			}
+		}
+	}
+}
+
+// A caret step segments the runes around the caret, so it costs the
+// same on a short line as on a long one, and allocates nothing.
+func TestClusterRunCostIsLocal(t *testing.T) {
+	scannedAt := func(n int) int {
+		rs := []rune(strings.Repeat("word ", n) + familyEmoji + strings.Repeat(" word", n))
+		_, _, scanned := clusterRun(rs, 5*n+2)
+		return scanned
+	}
+	short, long := scannedAt(1000), scannedAt(100000)
+	if short != long {
+		t.Errorf("a step mid-line segmented %d runes on a short line and %d on a long one, want the same", short, long)
+	}
+	if long > clusterBuf {
+		t.Errorf("a step segmented %d runes, want at most the %d-byte buffer's worth", long, clusterBuf)
+	}
+	rs := []rune(strings.Repeat("word ", 10000))
+	if allocs := testing.AllocsPerRun(100, func() { NextCluster(rs, 25000) }); allocs != 0 {
+		t.Errorf("a caret step allocates %v, want 0", allocs)
 	}
 }
 

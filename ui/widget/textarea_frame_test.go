@@ -162,8 +162,8 @@ func TestTextAreaEditWideningTheWidestLineWidens(t *testing.T) {
 
 // Typing into a long document allocates what the keystroke changed, not
 // the document: the history records the inserted rune, never a copy of
-// every line (#699). The three are the recorded rune and the grapheme
-// snap's cluster table.
+// every line (#699). The one is the recorded rune: the grapheme snap
+// segments around the caret without a copy of the line (#743).
 func TestTextAreaTypingAllocatesPerKeystroke(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	f := newAreaFrames(t, 2000, verticalOnly)
@@ -171,7 +171,7 @@ func TestTextAreaTypingAllocatesPerKeystroke(t *testing.T) {
 	f.ta.hist.now = c.Now
 	f.ta.SetCursor(1000, 20)
 	f.ta.InsertRune('a')
-	const budget = 3
+	const budget = 1
 	if allocs := testing.AllocsPerRun(100, func() { f.ta.InsertRune('a') }); allocs > budget {
 		t.Errorf("a keystroke into 2,000 lines allocates %v, want at most %d", allocs, budget)
 	}
