@@ -334,6 +334,7 @@
         module = import ./module-check.nix {inherit pkgs module;};
       }
       // lib.optionalAttrs pkgs.stdenv.hostPlatform.isx86_64 {
+        initramfs-tools-ubuntu = import ./initramfs-tools-ubuntu.nix {inherit pkgs;};
         vms-greeter = vms "greeter" [
           {
             name = "boot";

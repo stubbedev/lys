@@ -1,8 +1,6 @@
 #!/bin/bash
 set -euo pipefail
 
-mirror="${1:?usage: initramfs-tools-image.sh <ubuntu mirror URI>}"
-
 step() {
 	echo "initramfs-tools: $1" >&2
 }
@@ -27,12 +25,15 @@ bounded() {
 
 export DEBIAN_FRONTEND=noninteractive
 
-step "pointing apt at ${mirror}"
-sed -i -E "s#^URIs: .*#URIs: ${mirror}#" /etc/apt/sources.list.d/ubuntu.sources
-printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' >/etc/apt/apt.conf.d/99lys-timeouts
+step "checking the container has no network"
+interfaces=(/sys/class/net/*)
+if [ "${interfaces[*]}" != /sys/class/net/lo ]; then
+	fail "the container has network interfaces besides lo: ${interfaces[*]}"
+fi
 
-bounded 60 "apt-get update from ${mirror}" apt-get update -qq --error-on=any
-bounded 120 "apt-get install from ${mirror}" apt-get install -qq -y --no-install-recommends initramfs-tools linux-image-virtual zstd
+debs=(/debs/*.deb)
+[ -e "${debs[0]}" ] || fail "no packages in /debs"
+bounded 120 "apt-get install of the ${#debs[@]} pinned packages" apt-get install -qq -y --no-install-recommends "${debs[@]}"
 
 step "checking plymouth is not installed"
 if dpkg -s plymouth >/dev/null 2>&1; then

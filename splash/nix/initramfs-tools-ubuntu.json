@@ -1,0 +1,117 @@
+{
+  "image": {
+    "tag": "noble-20261120.1",
+    "digest": "sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
+    "hash": "sha256-SJgPauHnVpFckk6Yxbt0UqeQ4WSCB1nvqB277BW8F0o="
+  },
+  "debs": [
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/a/adduser/adduser_3.137ubuntu1_all.deb",
+      "sha256": "542aff2395eb912a56833e11a78076342779689d8fede7adcf08d1d6b0d0cd8b"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/a/apparmor/libapparmor1_4.0.1really4.0.1-0ubuntu0.24.04.9_amd64.deb",
+      "sha256": "75b570d7517e24c3693c4503b4691ac1fd82934d93faa91460309f22104c5617"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/a/argon2/libargon2-1_0~20190702+dfsg-4build1_amd64.deb",
+      "sha256": "e2c50cb5c50ca598585397f4d4ce43e6f0b5e3ddc212c23b30bdb34ca4a61f66"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/b/busybox/busybox-initramfs_1.36.1-6ubuntu3.1_amd64.deb",
+      "sha256": "ca306983a443c8a32d99994f3490e8c6366c0f643c85ab12d835f15a043ec52b"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/c/cpio/cpio_2.15+dfsg-1ubuntu2.1_amd64.deb",
+      "sha256": "fbac731755302d218d785b4c391530e7773527f553e24946f9580636a47641b2"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/c/cryptsetup/libcryptsetup12_2.7.0-1ubuntu4.2_amd64.deb",
+      "sha256": "f6f6a7f35104da711997b52c92ab91ce1f47dd039d276d5beb797d713447c9f2"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/d/dhcpcd/dhcpcd-base_10.0.6-1ubuntu3.2_amd64.deb",
+      "sha256": "606672ce6eec804b6490e261c0afd77bfeedf73ff29aab165a464e1e8df43a43"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/d/dracut/dracut-install_060+5-1ubuntu3.4_amd64.deb",
+      "sha256": "89c56859f10c44da8fa6e1fd923511087caaefc733bd8836e6ef6d0f35d73409"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/i/initramfs-tools/initramfs-tools-bin_0.142ubuntu25.8_amd64.deb",
+      "sha256": "556a5afcb16ec4ec36b0bb0f0df6af6eef9a95141b7cca6740d4344cd24a4f0e"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/i/initramfs-tools/initramfs-tools-core_0.142ubuntu25.8_all.deb",
+      "sha256": "1a26fed5136ae049e5abc33995ac362f7af26bd7470e6a49c596474da0c3e1b8"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/i/initramfs-tools/initramfs-tools_0.142ubuntu25.8_all.deb",
+      "sha256": "3a75c03e5d409f4e266b3d908e3278a439a221d0576db55eab588cac9388cefe"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/j/json-c/libjson-c5_0.17-1build1_amd64.deb",
+      "sha256": "3ac608d78e9e981e14ba7ceb141a46e3dd3ae8d6dbb3a7ecafd2698fe9930584"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/k/klibc/klibc-utils_2.0.13-4ubuntu0.2_amd64.deb",
+      "sha256": "b0eae4b03e8c7f2b8c5dfca637183ed62d8e344fdad0aabf623b696eccfa4a36"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/k/klibc/libklibc_2.0.13-4ubuntu0.2_amd64.deb",
+      "sha256": "bf0f954755593208ea06f921aa27c45585196b7c44fc4d86c4c3f5c10f5d153e"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/k/kmod/kmod_31+20240202-2ubuntu7.2_amd64.deb",
+      "sha256": "687693dfad23c96570d96a1c7cc1b8709d31a93f82ac765a11b2bd9130f1dfae"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/k/kmod/libkmod2_31+20240202-2ubuntu7.2_amd64.deb",
+      "sha256": "a9cbdc424bc0a5c8af3d6445488a48de76df5ff4d76b7dab8aaf88f712358bbc"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/l/linux-base/linux-base_4.5ubuntu9+24.04.2_all.deb",
+      "sha256": "b6ea776f8a0b0ce788d8920b3d6a7843ac731ec12d41e6718da9294fdacff633"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/l/linux-meta/linux-image-virtual_6.8.0-151.151_amd64.deb",
+      "sha256": "ccb89e21e485aed0a78abca4a7dbc5b65f360ea33ab97a38b8ddcc773b3e84b6"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/l/linux-signed/linux-image-6.8.0-151-generic_6.8.0-151.151_amd64.deb",
+      "sha256": "0100b9df02a44fd4038bf4f0b98e3f8699bfb6c398d8eeac3c607af34f96a2f8"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/l/linux/linux-modules-6.8.0-151-generic_6.8.0-151.151_amd64.deb",
+      "sha256": "b1784b7a049c8b1841bcb464bb2b8d101a0c265bf2263059d815bef1f4aed91a"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/l/lvm2/libdevmapper1.02.1_1.02.185-3ubuntu3.2_amd64.deb",
+      "sha256": "0d43a02b9030a50edbc49c9580f88f01eef2b043baad1c6200672c39643c0efe"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/libz/libzstd/zstd_1.5.5+dfsg2-2build1.1_amd64.deb",
+      "sha256": "d7667f83e3a2caeaaecaca464d542ee6ccf537259a479622796c84afc96d6032"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/s/systemd/libsystemd-shared_255.4-1ubuntu8.19_amd64.deb",
+      "sha256": "f1da40ee32321000740cabe5cb4fe339350b8e83f2e98d0568695011fd4ec3eb"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/s/systemd/systemd-dev_255.4-1ubuntu8.19_all.deb",
+      "sha256": "f476e942684b1dc5a17ddfc5f375047bcdfe50f9ef57a43dcd74a18c93906622"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/s/systemd/systemd_255.4-1ubuntu8.19_amd64.deb",
+      "sha256": "40d77b8e62d3d2524ca1c4a9dbcfcd946c11ee730d859207d290b988952bcce7"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/s/systemd/udev_255.4-1ubuntu8.19_amd64.deb",
+      "sha256": "4300b4ffb8e6143afa65b3cccaaad8ceb01ac4306238ec65a17237dd61f947c9"
+    },
+    {
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/u/util-linux/libfdisk1_2.39.3-9ubuntu6.6_amd64.deb",
+      "sha256": "7f67b127d239f51218c1eb63c3b0c219bbf26f450349bed9ad5d9f10a6b80c1b"
+    }
+  ]
+}

@@ -964,7 +964,7 @@
         {
           "name": "initramfs-tools image",
           "runners": ["x86_64"],
-          "run": "just splash::initramfs-tools && just splash::initramfs-tools-stalled-mirror",
+          "run": "just splash::initramfs-tools-checks",
           "after-build": true
         }
       ],

@@ -40,41 +40,81 @@ fmt:
 # Install the compat output into Ubuntu as the install guide says, build an
 # initramfs-tools image there, and check it holds the splash, the plymouth and
 # plymouthd links, and the scripts in initramfs-tools' order (needs Docker).
-# Each step prints a line as it starts and fails by name past its time bound.
+# The image and every package it installs are the ones
+# nix/initramfs-tools-ubuntu.json pins, which Nix fetches once into the binary
+# cache, so the container runs with no network. Each step prints a line as it
+# starts and fails by name past its time bound: `just initramfs-tools` for the
+# compat output of lys-splash, `just initramfs-tools /some/compat` for another.
 [script("bash")]
-initramfs-tools image="ubuntu:24.04" mirror="http://azure.archive.ubuntu.com/ubuntu/":
+initramfs-tools compat="":
+    set -euo pipefail
+    compat={{ quote(compat) }}
+    if [[ -z "${compat}" ]]; then
+        compat="$(nix build --no-link --print-out-paths ..#lys-splash.compat)"
+    fi
+    ubuntu="$(nix build --no-link --print-out-paths ..#checks.{{ arch() }}-linux.splash-initramfs-tools-ubuntu)"
+    loaded="$(docker load --quiet --input "${ubuntu}/image.tar")"
+    image="${loaded#Loaded image: }"
+    [[ "${image}" != "${loaded}" ]] || { echo "initramfs-tools: docker load named no image: ${loaded}" >&2; exit 1; }
+    docker run --rm --network none -v /nix/store:/nix/store:ro -v "${ubuntu}/debs:/debs:ro" -v "${compat}:/compat:ro" \
+        -v "$PWD/scripts/initramfs-tools-image.sh:/initramfs-tools-image.sh:ro" "${image}" /initramfs-tools-image.sh
+
+# Run `initramfs-tools` on a compat output without lys-splash's initramfs-tools
+# hook, and check it fails naming the binary the hook puts in the image
+# (needs Docker).
+[script("bash")]
+initramfs-tools-no-hook:
     set -euo pipefail
     compat="$(nix build --no-link --print-out-paths ..#lys-splash.compat)"
-    docker run --rm -v "${compat}:/compat:ro" -v "$PWD/scripts/initramfs-tools-image.sh:/initramfs-tools-image.sh:ro" \
-        {{ quote(image) }} /initramfs-tools-image.sh {{ quote(mirror) }}
-
-# Run `initramfs-tools` against a mirror that accepts connections and never
-# answers, and check it fails within the apt-get update bound, naming the step
-# and the mirror (needs Docker).
-[script("bash")]
-initramfs-tools-stalled-mirror image="ubuntu:24.04":
-    set -euo pipefail
-    listener="$(docker run -d --rm {{ quote(image) }} perl -MIO::Socket::INET -e '
-      $| = 1;
-      my $server = IO::Socket::INET->new(LocalPort => 8080, Listen => 16, ReuseAddr => 1) or die "listening on 8080: $!";
-      print "listening\n";
-      my @held;
-      while (my $client = $server->accept) { push @held, $client }
-    ')"
-    trap 'docker rm -f "${listener}" >/dev/null' EXIT
-    for _ in $(seq 50); do
-        docker logs "${listener}" 2>&1 | grep -qx listening && break
-        sleep 0.2
-    done
-    docker logs "${listener}" 2>&1 | grep -qx listening || { echo "the stalled mirror never listened: $(docker logs "${listener}" 2>&1)" >&2; exit 1; }
-    mirror="http://$(docker inspect -f '{{{{range .NetworkSettings.Networks}}{{{{.IPAddress}}{{{{end}}' "${listener}"):8080/ubuntu/"
-    want="initramfs-tools: apt-get update from ${mirror} did not finish within "
-    start="${SECONDS}"
-    if output="$({{ quote(just_executable()) }} --justfile {{ quote(source_file()) }} initramfs-tools {{ quote(image) }} "${mirror}" 2>&1)"; then
+    broken="$(mktemp -d)"
+    trap 'rm -rf "${broken}"' EXIT
+    cp -R "${compat}/." "${broken}/"
+    chmod -R u+w "${broken}"
+    rm "${broken}/share/initramfs-tools/hooks/lys-splash"
+    want="initramfs-tools: the image has no usr/bin/lys-splash"
+    if output="$({{ quote(just_executable()) }} --justfile {{ quote(source_file()) }} initramfs-tools "${broken}" 2>&1)"; then
         printf '%s\n' "${output}" >&2
-        echo "initramfs-tools passed against the stalled mirror ${mirror}" >&2
+        echo "initramfs-tools passed on a compat output without the hook" >&2
         exit 1
     fi
     printf '%s\n' "${output}" >&2
-    grep -qF "${want}" <<<"${output}" || { echo "initramfs-tools failed without: ${want}" >&2; exit 1; }
-    echo "initramfs-tools failed on the stalled mirror after $((SECONDS - start))s, naming it"
+    grep -qxF "${want}" <<<"${output}" || { echo "initramfs-tools failed without: ${want}" >&2; exit 1; }
+    echo "initramfs-tools failed on a compat output without the hook, naming what it misses"
+
+# Run `initramfs-tools` and `initramfs-tools-no-hook` at the same time, as CI
+# does (needs Docker).
+[parallel]
+initramfs-tools-checks: initramfs-tools initramfs-tools-no-hook
+
+# Pin the Ubuntu image `initramfs-tools` runs in and the packages it installs
+# there, writing nix/initramfs-tools-ubuntu.json: Docker Hub's ubuntu at a
+# dated tag, by digest and hash, and initramfs-tools, linux-image-virtual and
+# zstd with every package they need beyond the image, by URL and hash, as a
+# snapshot of the Ubuntu archive on snapshot.ubuntu.com has them:
+# `just initramfs-tools-pin noble-20261120.1 20261201T000000Z` (needs Docker
+# and the network).
+[script("bash")]
+initramfs-tools-pin tag snapshot:
+    set -euo pipefail
+    prefetched="$(nix run --inputs-from .. nixpkgs#nix-prefetch-docker -- --image-name ubuntu --image-tag {{ quote(tag) }} --os linux --arch amd64 --json --quiet)"
+    digest="$(jq -r .imageDigest <<<"${prefetched}")"
+    hash="$(jq -r .hash <<<"${prefetched}")"
+    certs="$(nix build --no-link --print-out-paths --inputs-from .. nixpkgs#cacert)/etc/ssl/certs/ca-bundle.crt"
+    debs="$(docker run --rm -i --platform linux/amd64 -v "${certs}:/etc/ssl/certs/ca-certificates.crt:ro" "ubuntu@${digest}" \
+        bash -s -- "https://snapshot.ubuntu.com/ubuntu/{{ snapshot }}/" <<'EOF'
+    set -euo pipefail
+    sed -i -E "s#^URIs: .*#URIs: $1#" /etc/apt/sources.list.d/ubuntu.sources
+    apt-get update -qq --error-on=any
+    apt-get install -s --no-install-recommends initramfs-tools linux-image-virtual zstd >/tmp/plan
+    mapfile -t specs < <(awk '$1 == "Inst" { for (i = 3; i <= NF; i++) if ($i ~ /^\(/) { print $2 "=" substr($i, 2); break } }' /tmp/plan)
+    (( ${#specs[@]} > 0 )) || { echo "initramfs-tools-pin: apt plans to install nothing" >&2; exit 1; }
+    apt-cache show --no-all-versions "${specs[@]}" | awk -v archive="$1" '/^Filename: / { file = $2 } /^SHA256: / { print archive file, $2 }'
+    EOF
+    )"
+    pin="$(mktemp nix/initramfs-tools-ubuntu.json.XXXXXX)"
+    trap 'rm -f "${pin}"' EXIT
+    jq -R -n --arg tag {{ quote(tag) }} --arg digest "${digest}" --arg hash "${hash}" '{
+        image: {tag: $tag, digest: $digest, hash: $hash},
+        debs: [inputs | split(" ") | {url: .[0], sha256: .[1]}] | unique_by(.url)
+    }' <<<"${debs}" >"${pin}"
+    mv "${pin}" nix/initramfs-tools-ubuntu.json

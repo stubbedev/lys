@@ -39,8 +39,10 @@ Paths are under `splash/` in the repository.
 | `just build` | Compile-checks every package |
 | `just fmt` | `gofmt -w .` |
 | `just plymouth-client` | Runs the `plymouth-client` check |
-| `just initramfs-tools [image] [mirror]` | Builds an initramfs-tools image from the compat output in an Ubuntu container (default `ubuntu:24.04`, packages from the azure mirror) and checks it holds the binary, links and scripts in order; needs Docker. Each step prints a line as it starts and fails by name, the network steps naming the mirror, when it outlasts its bound (`splash/scripts/initramfs-tools-image.sh`). It does not boot the image |
-| `just initramfs-tools-stalled-mirror [image]` | Runs `initramfs-tools` against a mirror that accepts connections and never answers, and checks it fails within the `apt-get update` bound naming the step and the mirror; needs Docker |
+| `just initramfs-tools [compat]` | Builds an initramfs-tools image from the compat output in a pinned Ubuntu container with no network (`ubuntu:noble-20261120.1` by digest, its packages pinned .debs from snapshot.ubuntu.com, both fetched by Nix through `checks.splash-initramfs-tools-ubuntu`) and checks it holds the binary, links and scripts in order; needs Docker. Each step prints a line as it starts and fails by name when it outlasts its bound (`splash/scripts/initramfs-tools-image.sh`). It does not boot the image |
+| `just initramfs-tools-no-hook` | Runs `initramfs-tools` on a compat output without lys-splash's initramfs-tools hook and passes only if it fails naming `usr/bin/lys-splash`; needs Docker |
+| `just initramfs-tools-checks` | Runs both of the above at once, as CI does |
+| `just initramfs-tools-pin <tag> <snapshot>` | Regenerates `splash/nix/initramfs-tools-ubuntu.json`: the image of that tag by digest and the .debs its packages need from that snapshot |
 
 ## Nix
 
