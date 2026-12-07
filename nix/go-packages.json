@@ -715,14 +715,18 @@
       "lib/third_party/gomath"
     ],
     "external": [
+      "bufio",
       "bytes",
       "context",
+      "crypto/sha256",
       "embed",
+      "encoding/hex",
       "encoding/xml",
       "errors",
       "fmt",
       "io",
       "io/fs",
+      "maps",
       "os",
       "os/exec",
       "path",
@@ -733,7 +737,8 @@
       "time"
     ],
     "embeds": [
-      "desktop/icons/animated/art/export"
+      "desktop/icons/animated/art/export",
+      "desktop/icons/animated/art/export/stamps"
     ],
     "testImports": [
       "lib/golden"
