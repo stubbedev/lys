@@ -9,23 +9,11 @@ settings-modules-systray-icon-scale = Scala delle icone
 settings-modules-systray-item-gap = Distanza tra gli elementi
     .description = Distanza tra gli elementi dell'elenco delle attività e del dock; gli elementi dell'area di notifica seguono la spaziatura dei moduli della barra
 
-settings-modules-systray-internal-padding = Spaziatura alle estremità
-    .description = Spaziatura alle estremità del contenitore (sinistra/destra se orizzontale, alto/basso se verticale)
-
 settings-modules-systray-blacklist = Elenco di esclusione
     .description = Pattern glob degli elementi dell'area di notifica da nascondere
 
 settings-modules-systray-overrides = Personalizzazioni
     .description = Icone e colori personalizzati per gli elementi dell'area di notifica
-
-settings-modules-systray-border-show = Mostra il bordo
-    .description = Mostra un bordo attorno al contenitore
-
-settings-modules-systray-border-color = Colore del bordo
-    .description = Token del colore del bordo
-
-settings-modules-systray-button-bg-color = Sfondo del pulsante
-    .description = Colore di sfondo del contenitore
 
 ## Tray Item Override Configuration
 

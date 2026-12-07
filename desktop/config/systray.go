@@ -10,11 +10,6 @@ type SystrayConfig struct {
 	IconScale Size `cfg:"icon-scale"`
 	// Gap between the task list's and the dock's entries; the tray's own entries follow the bar's module spacing. Accepts a scale multiplier or pixels (e.g. `"6px"`).
 	ItemGap Size `cfg:"item-gap"`
-	// Padding at the ends of the container. Accepts a scale multiplier or pixels (e.g. `"8px"`).
-	//
-	// Applies to left/right edges for horizontal bars, or top/bottom edges
-	// for vertical bars.
-	InternalPadding Size `cfg:"internal-padding"`
 	// Glob patterns for tray items to hide.
 	//
 	// Matches against item ID or title.
@@ -33,25 +28,15 @@ type SystrayConfig struct {
 	//         color: blue
 	// ```
 	Overrides []TrayItemOverride `cfg:"overrides"`
-	// Display border around container.
-	BorderShow bool `cfg:"border-show"`
-	// Border color token.
-	BorderColor ColorValue `cfg:"border-color"`
-	// Container background color token.
-	ButtonBgColor ColorValue `cfg:"button-bg-color"`
 }
 
 // DefaultsSystray returns the schema defaults.
 func DefaultsSystray() SystrayConfig {
 	return SystrayConfig{
-		IconScale:       Size{Value: 1, Unit: SizeMultiplier},
-		ItemGap:         Size{Value: 0.25, Unit: SizeMultiplier},
-		InternalPadding: Size{Value: 0.5, Unit: SizeMultiplier},
-		Blacklist:       []string{},
-		Overrides:       []TrayItemOverride{},
-		BorderShow:      false,
-		BorderColor:     mustColor("border-accent"),
-		ButtonBgColor:   mustColor("bg-surface-elevated"),
+		IconScale: Size{Value: 1, Unit: SizeMultiplier},
+		ItemGap:   Size{Value: 0.25, Unit: SizeMultiplier},
+		Blacklist: []string{},
+		Overrides: []TrayItemOverride{},
 	}
 }
 

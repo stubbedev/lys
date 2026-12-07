@@ -73,20 +73,6 @@ func ButtonCSS(b config.ButtonConfig, bar config.BarConfig, s config.StylingConf
 		"}"
 }
 
-// ContainerCSS is a bar container's variable block: background, border color, and
-// the bar's button border width, zero while border-show is off.
-func ContainerCSS(c config.ContainerConfig, bar config.BarConfig, provider config.ThemeProvider) string {
-	width := 0
-	if c.BorderShow {
-		width = int(bar.ButtonBorderWidth)
-	}
-	return "* { " +
-		"--bar-container-bg: " + ResolveColorCSS(c.Background, c.DefaultBackground, provider) + "; " +
-		"--bar-container-border-color: " + ResolveColorCSS(c.BorderColor, c.DefaultBorderColor, provider) + "; " +
-		"--bar-container-border-width: " + strconv.Itoa(width) + "px; " +
-		"}"
-}
-
 // WorkspacesCSS is a workspaces module's variable block, the colors
 // workspaces.css reads: the state colors, the container background,
 // and the border-show border at the bar's button border width, zero

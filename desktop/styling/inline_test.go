@@ -196,28 +196,6 @@ func TestWorkspacesCSS(t *testing.T) {
 	}
 }
 
-func TestContainerCSS(t *testing.T) {
-	d := config.Defaults()
-	c, _ := d.ModuleContainer("cava")
-	want := "* { --bar-container-bg: var(--bg-surface-elevated); --bar-container-border-color: var(--border-accent); " +
-		"--bar-container-border-width: 0px; }"
-	if got := ContainerCSS(c, d.Bar, config.ThemeProviderLysShell); got != want {
-		t.Errorf("ContainerCSS defaults =\n%s\nwant\n%s", got, want)
-	}
-	c.BorderShow = true
-	c.Background = color(t, "#222222")
-	bar := d.Bar
-	bar.ButtonBorderWidth = 2
-	want = "* { --bar-container-bg: var(--bg-surface-elevated); --bar-container-border-color: var(--border-accent); " +
-		"--bar-container-border-width: 2px; }"
-	if got := ContainerCSS(c, bar, config.ThemeProviderMatugen); got != want {
-		t.Errorf("ContainerCSS shown border =\n%s\nwant\n%s", got, want)
-	}
-	if got := ContainerCSS(c, bar, config.ThemeProviderLysShell); !contains(got, "--bar-container-bg: #222222;") {
-		t.Errorf("lys-shell keeps the custom background:\n%s", got)
-	}
-}
-
 func providerStyling(p config.ThemeProvider) config.StylingConfig {
 	s := config.DefaultsStyling()
 	s.ColorExtractor.ThemeProvider = p

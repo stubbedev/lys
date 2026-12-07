@@ -55,15 +55,6 @@ settings-modules-cava-internal-padding = Marge intérieure
     .description = Marge intérieure aux extrémités du visualiseur en rem
     .description-pixels = Marge intérieure aux extrémités du visualiseur en pixels
 
-settings-modules-cava-button-bg-color = Couleur d'arrière-plan
-    .description = Couleur d'arrière-plan du module
-
-settings-modules-cava-border-show = Afficher la bordure
-    .description = Afficher une bordure autour du visualiseur
-
-settings-modules-cava-border-color = Couleur de la bordure
-    .description = Jeton de couleur de la bordure
-
 settings-modules-cava-left-click = Clic gauche
     .description = Action au clic gauche
 

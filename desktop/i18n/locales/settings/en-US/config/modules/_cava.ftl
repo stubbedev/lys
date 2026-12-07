@@ -55,15 +55,6 @@ settings-modules-cava-internal-padding = Internal Padding
     .description = Padding at the ends of the visualizer in rem
     .description-pixels = Padding at the ends of the visualizer in pixels
 
-settings-modules-cava-button-bg-color = Background Color
-    .description = Module background color
-
-settings-modules-cava-border-show = Show Border
-    .description = Display border around the visualizer
-
-settings-modules-cava-border-color = Border Color
-    .description = Border color token
-
 settings-modules-cava-left-click = Left Click
     .description = Action on left click
 

@@ -55,15 +55,6 @@ settings-modules-cava-internal-padding = Innenabstand
     .description = Abstand an den Enden der Visualisierung in rem
     .description-pixels = Abstand an den Enden der Visualisierung in Pixeln
 
-settings-modules-cava-button-bg-color = Hintergrundfarbe
-    .description = Hintergrundfarbe des Moduls
-
-settings-modules-cava-border-show = Rahmen anzeigen
-    .description = Rahmen um die Visualisierung anzeigen
-
-settings-modules-cava-border-color = Rahmenfarbe
-    .description = Farbtoken des Rahmens
-
 settings-modules-cava-left-click = Linksklick
     .description = Aktion bei Linksklick
 

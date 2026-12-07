@@ -151,13 +151,14 @@ type trayRow struct {
 	first, last render.Rect
 }
 
-// The tray keeps systray's internal-padding clear at both ends of its
-// row and nothing at either end when it is zero: the entries start and
-// end that far inside the row, which is twice that wider.
-func TestSystrayInternalPaddingPadsBothEndsOfTheRow(t *testing.T) {
-	layOut := func(pad config.Size) trayRow {
+// The tray pads neither end of its row: its first entry starts at the
+// row's start and its last ends at its end, so the gap to its
+// neighbours is the bar's module spacing alone, as between any two
+// modules. A wider bar spacing widens the gap between its entries.
+func TestSystrayRowIsFlushWithItsEntriesAndSpacedByTheBar(t *testing.T) {
+	layOut := func(spacing config.Size) trayRow {
 		cfg := config.Defaults()
-		cfg.Systray.InternalPadding = pad
+		cfg.Bar.ModuleSpacing = spacing
 		items := []*sni.Item{
 			{Bus: ":1.1", Path: "/a", ID: "app", IconName: "app"},
 			{Bus: ":1.2", Path: "/b", ID: "other", IconName: "other"},
@@ -172,13 +173,14 @@ func TestSystrayInternalPaddingPadsBothEndsOfTheRow(t *testing.T) {
 			return trayRow{width: size.W, first: m.order[0].button.Bounds(), last: m.order[1].button.Bounds()}
 		})
 	}
-	bare := layOut(config.Size{})
-	if bare.first.X != 0 || bare.last.X+bare.last.W != bare.width {
-		t.Fatalf("an unpadded tray: first entry %+v, last %+v, row %d wide; want them flush with both ends", bare.first, bare.last, bare.width)
-	}
-	padded := layOut(config.Px(6))
-	if padded.width != bare.width+12 || padded.first.X != 6 || padded.last.X+padded.last.W != padded.width-6 {
-		t.Errorf("a 6px pad: first entry %+v, last %+v, row %d wide (unpadded %d); want the row 12 wider with the entries 6 in from both ends", padded.first, padded.last, padded.width, bare.width)
+	for _, spacing := range []config.Size{config.Px(4), config.Px(10)} {
+		row := layOut(spacing)
+		if row.first.X != 0 || row.last.X+row.last.W != row.width {
+			t.Errorf("module spacing %+v: first entry %+v, last %+v, row %d wide; want them flush with both ends", spacing, row.first, row.last, row.width)
+		}
+		if gap, want := row.last.X-(row.first.X+row.first.W), int(spacing.Value); gap != want {
+			t.Errorf("module spacing %+v: entries %d apart, want %d", spacing, gap, want)
+		}
 	}
 }
 

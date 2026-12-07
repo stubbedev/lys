@@ -55,15 +55,6 @@ settings-modules-cava-internal-padding = Relleno interno
     .description = Relleno en los extremos del visualizador en rem
     .description-pixels = Relleno en los extremos del visualizador en píxeles
 
-settings-modules-cava-button-bg-color = Color de fondo
-    .description = Color de fondo del módulo
-
-settings-modules-cava-border-show = Mostrar el borde
-    .description = Muestra un borde alrededor del visualizador
-
-settings-modules-cava-border-color = Color del borde
-    .description = Token de color del borde
-
 settings-modules-cava-left-click = Clic izquierdo
     .description = Acción al hacer clic izquierdo
 

@@ -644,7 +644,6 @@ func systrayPage(*config.Config) pageSpec {
 		{title: "settings-section-general", rows: []rowSpec{
 			field(m+".icon-scale", sizeBase(config.SystrayIconBaseRem)),
 			field(m + ".item-gap"),
-			field(m + ".internal-padding"),
 		}},
 		{title: "settings-section-tray-patterns", advanced: true, rows: []rowSpec{
 			field(trayBlacklistPath, stringList),

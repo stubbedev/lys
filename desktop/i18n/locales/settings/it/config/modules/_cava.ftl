@@ -55,15 +55,6 @@ settings-modules-cava-internal-padding = Spaziatura interna
     .description = Spaziatura alle estremità del visualizzatore in rem
     .description-pixels = Spaziatura alle estremità del visualizzatore in pixel
 
-settings-modules-cava-button-bg-color = Colore di sfondo
-    .description = Colore di sfondo del modulo
-
-settings-modules-cava-border-show = Mostra il bordo
-    .description = Mostra un bordo attorno al visualizzatore
-
-settings-modules-cava-border-color = Colore del bordo
-    .description = Token del colore del bordo
-
 settings-modules-cava-left-click = Clic sinistro
     .description = Azione al clic sinistro
 

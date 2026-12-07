@@ -437,8 +437,7 @@ func newSystray(ctx ModuleContext) (Module, error) {
 		return nil, errSystrayNoStore
 	}
 	// The tray spaces its entries as a status group spaces its members:
-	// the bar's module spacing, and pads its row at both ends by
-	// systray's internal-padding.
+	// the bar's module spacing, and nothing at its ends.
 	m := &systrayModule{
 		ctx:     ctx,
 		store:   ctx.SNI,
@@ -447,7 +446,6 @@ func newSystray(ctx ModuleContext) (Module, error) {
 		root:    widget.NewBox(widget.Row, barview.ModuleSpacing(ctx.Config), 0),
 		scale:   deviceScale{1, 1},
 	}
-	m.root.SetPadding(barview.TrayRowPadding(ctx.Config))
 	m.root.AddClass("systray")
 	m.px.Store(int64(m.devicePx()))
 	m.want()

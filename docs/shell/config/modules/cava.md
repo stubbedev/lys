@@ -35,12 +35,9 @@ bar:
 | `style` | [`CavaStyle`](/shell/config/types#cava-style) | `"bars"` | Visualization rendering style. |
 | `direction` | [`CavaDirection`](/shell/config/types#cava-direction) | `"normal"` | Bar growth direction. |
 | `color` | [`ColorValue`](/shell/config/types#color-value) | `"accent"` | Bar color. |
-| `button-bg-color` | [`ColorValue`](/shell/config/types#color-value) | `"bg-surface-elevated"` | Module background color. |
 | `bar-width` | u32 | `6` | Width of each frequency bar in pixels. |
 | `bar-gap` | u32 | `1` | Gap between frequency bars in pixels. |
 | `internal-padding` | [`Size`](/shell/config/types#size) | `0.5` | Padding at the ends of the visualizer. Accepts a scale multiplier or pixels (e.g. `"8px"`). |
-| `border-show` | bool | `false` | Display border around the visualizer. |
-| `border-color` | [`ColorValue`](/shell/config/types#color-value) | `"border-accent"` | Border color. |
 | `left-click` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on left click. |
 | `right-click` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on right click. |
 | `middle-click` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on middle click. |
@@ -65,12 +62,9 @@ modules:
     style: bars
     direction: normal
     color: accent
-    button-bg-color: bg-surface-elevated
     bar-width: 6
     bar-gap: 1
     internal-padding: 0.5
-    border-show: false
-    border-color: border-accent
     left-click: ""
     right-click: ""
     middle-click: ""

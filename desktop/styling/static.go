@@ -27,7 +27,6 @@ var sheetOrder = []string{
 	"components/bar_button/block_prefix.css",
 	"components/bar_button/icon_square.css",
 	"components/bar_button/modifiers.css",
-	"components/bar_container/index.css",
 	"components/settings/window.css",
 	"components/settings/sidebar.css",
 	"components/settings/controls/yaml_editor.css",

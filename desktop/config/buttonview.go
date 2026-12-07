@@ -38,17 +38,6 @@ type ButtonConfig struct {
 	AutoIconColor CssToken
 }
 
-// ContainerConfig is a bar_container module's keys (cava, systray):
-// border-show, border-color, and button-bg-color, the container
-// background, plus the schema colors.
-type ContainerConfig struct {
-	BorderShow         bool
-	Background         ColorValue
-	BorderColor        ColorValue
-	DefaultBackground  ColorValue
-	DefaultBorderColor ColorValue
-}
-
 // ModuleButton is the bar-button view of the [modules.<name>] section
 // named by its schema key; ok is false for an unknown module. A key
 // the section lacks reads as off for border-show and as shown for
@@ -94,21 +83,6 @@ func buttonView(cur, def reflect.Value, module string) ButtonConfig {
 // default ink (the power and dashboard crates' BarButtonInit, and the
 // control center).
 var iconOnlyModules = map[string]bool{"power": true, "dashboard": true, "control-center": true}
-
-// ModuleContainer is the bar_container view of a module section.
-func (m *ModulesConfig) ModuleContainer(name string) (ContainerConfig, bool) {
-	cur, def, ok := moduleSection(m, name)
-	if !ok {
-		return ContainerConfig{}, false
-	}
-	return ContainerConfig{
-		BorderShow:         keyBool(cur, "border-show", false),
-		Background:         keyColor(cur, "button-bg-color"),
-		BorderColor:        keyColor(cur, "border-color"),
-		DefaultBackground:  keyColor(def, "button-bg-color"),
-		DefaultBorderColor: keyColor(def, "border-color"),
-	}, true
-}
 
 // moduleSection finds the named section in m and in the defaults.
 func moduleSection(m *ModulesConfig, name string) (cur, def reflect.Value, ok bool) {

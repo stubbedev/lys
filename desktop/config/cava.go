@@ -30,8 +30,6 @@ type CavaConfig struct {
 	Direction CavaDirection `cfg:"direction"`
 	// Bar color.
 	Color ColorValue `cfg:"color"`
-	// Module background color.
-	ButtonBgColor ColorValue `cfg:"button-bg-color"`
 	// Width of each frequency bar in pixels.
 	BarWidth uint32 `cfg:"bar-width"`
 	// Gap between frequency bars in pixels.
@@ -39,10 +37,6 @@ type CavaConfig struct {
 	// Padding at the ends of the visualizer. Accepts a scale multiplier or
 	// pixels (e.g. `"8px"`).
 	InternalPadding Size `cfg:"internal-padding"`
-	// Display border around the visualizer.
-	BorderShow bool `cfg:"border-show"`
-	// Border color.
-	BorderColor ColorValue `cfg:"border-color"`
 	// Action on left click.
 	LeftClick ClickAction `cfg:"left-click"`
 	// Action on right click.
@@ -71,12 +65,9 @@ func DefaultsCava() CavaConfig {
 		Style:           CavaStyleBars,
 		Direction:       CavaDirectionNormal,
 		Color:           mustColor("accent"),
-		ButtonBgColor:   mustColor("bg-surface-elevated"),
 		BarWidth:        6,
 		BarGap:          1,
 		InternalPadding: Size{Value: 0.5, Unit: SizeMultiplier},
-		BorderShow:      false,
-		BorderColor:     mustColor("border-accent"),
 		LeftClick:       ClickAction{},
 		RightClick:      ClickAction{},
 		MiddleClick:     ClickAction{},

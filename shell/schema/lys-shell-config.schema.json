@@ -1895,21 +1895,6 @@
           "default": 20,
           "description": "Number of frequency bars."
         },
-        "border-color": {
-          "$ref": "#/$defs/ColorValue",
-          "default": "border-accent",
-          "description": "Border color."
-        },
-        "border-show": {
-          "$ref": "#/$defs/boolean",
-          "default": false,
-          "description": "Display border around the visualizer."
-        },
-        "button-bg-color": {
-          "$ref": "#/$defs/ColorValue",
-          "default": "bg-surface-elevated",
-          "description": "Module background color."
-        },
         "color": {
           "$ref": "#/$defs/ColorValue",
           "default": "accent",
@@ -6232,9 +6217,6 @@
             "bar-gap": 1,
             "bar-width": 6,
             "bars": 20,
-            "border-color": "border-accent",
-            "border-show": false,
-            "button-bg-color": "bg-surface-elevated",
             "color": "accent",
             "direction": "normal",
             "framerate": 60,
@@ -6871,11 +6853,7 @@
           "$ref": "#/$defs/SystrayConfig",
           "default": {
             "blacklist": [],
-            "border-color": "border-accent",
-            "border-show": false,
-            "button-bg-color": "bg-surface-elevated",
             "icon-scale": 1.0,
-            "internal-padding": 0.5,
             "item-gap": 0.25,
             "overrides": []
           },
@@ -9900,30 +9878,10 @@
           "default": [],
           "description": "Glob patterns for tray items to hide.\n\nMatches against item ID or title.\nExample: `[\"*discord*\", \"Steam\"]`"
         },
-        "border-color": {
-          "$ref": "#/$defs/ColorValue",
-          "default": "border-accent",
-          "description": "Border color token."
-        },
-        "border-show": {
-          "$ref": "#/$defs/boolean",
-          "default": false,
-          "description": "Display border around container."
-        },
-        "button-bg-color": {
-          "$ref": "#/$defs/ColorValue",
-          "default": "bg-surface-elevated",
-          "description": "Container background color token."
-        },
         "icon-scale": {
           "$ref": "#/$defs/Size",
           "default": 1.0,
           "description": "Tray item icon size. Accepts a scale multiplier or pixels (e.g. `\"20px\"`)."
-        },
-        "internal-padding": {
-          "$ref": "#/$defs/Size",
-          "default": 0.5,
-          "description": "Padding at the ends of the container. Accepts a scale multiplier or pixels (e.g. `\"8px\"`).\n\nApplies to left/right edges for horizontal bars, or top/bottom edges\nfor vertical bars."
         },
         "item-gap": {
           "$ref": "#/$defs/Size",
@@ -12144,9 +12102,6 @@
           "bar-gap": 1,
           "bar-width": 6,
           "bars": 20,
-          "border-color": "border-accent",
-          "border-show": false,
-          "button-bg-color": "bg-surface-elevated",
           "color": "accent",
           "direction": "normal",
           "framerate": 60,
@@ -12687,11 +12642,7 @@
         },
         "systray": {
           "blacklist": [],
-          "border-color": "border-accent",
-          "border-show": false,
-          "button-bg-color": "bg-surface-elevated",
           "icon-scale": 1.0,
-          "internal-padding": 0.5,
           "item-gap": 0.25,
           "overrides": []
         },

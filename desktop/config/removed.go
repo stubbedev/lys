@@ -31,6 +31,13 @@ const microphoneIsItsOwnModule = "the microphone and the capture indicator moved
 
 const offVPNDrawsNothing = "removed: an off VPN draws nothing"
 
+// trayIsBarButtons is why the tray's container keys left: its entries
+// are bar buttons, spaced and edge-padded like the bar's other modules.
+const trayIsBarButtons = "removed: the tray's entries are bar buttons, spaced by bar.module-spacing and kept off the bar's ends by bar.padding-ends like every other module, with no container of their own"
+
+// cavaDrawsNoContainer is why the visualizer's container keys left.
+const cavaDrawsNoContainer = "removed: the visualizer draws its bars alone, with no container behind or around them"
+
 const vpnMarksTheLink = "removed: a VPN draws a lock into the connection icon, put in its -vpn and -vpn-connecting states, instead of an icon beside it"
 
 // removedKeys are, by section path, the keys the section no longer
@@ -69,6 +76,17 @@ var removedKeys = map[string][]removedKey{
 		{"vpn-disconnected-icon", offVPNDrawsNothing, "delete modules.network.vpn-disconnected-icon"},
 		{"vpn-connected-icon", vpnMarksTheLink, "delete modules.network.vpn-connected-icon"},
 		{"vpn-connecting-icon", vpnMarksTheLink, "delete modules.network.vpn-connecting-icon"},
+	},
+	"modules.systray": {
+		{"internal-padding", trayIsBarButtons, "delete modules.systray.internal-padding; bar.module-spacing and bar.padding-ends space the tray"},
+		{"border-show", trayIsBarButtons, "delete modules.systray.border-show"},
+		{"border-color", trayIsBarButtons, "delete modules.systray.border-color"},
+		{"button-bg-color", trayIsBarButtons, "delete modules.systray.button-bg-color"},
+	},
+	"modules.cava": {
+		{"border-show", cavaDrawsNoContainer, "delete modules.cava.border-show"},
+		{"border-color", cavaDrawsNoContainer, "delete modules.cava.border-color"},
+		{"button-bg-color", cavaDrawsNoContainer, "delete modules.cava.button-bg-color"},
 	},
 	"modules.screenshot": {{"ocr-languages", textReadingIsLys, "delete modules.screenshot.ocr-languages: `lys-shell screenshot text` reads Latin script in the UI's fonts and the installed sans-serif, serif and monospace ones"}},
 }

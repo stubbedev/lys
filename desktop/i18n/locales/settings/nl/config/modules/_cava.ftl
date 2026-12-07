@@ -47,15 +47,6 @@ settings-modules-cava-internal-padding = Interne opvulling
     .description = Opvulling aan de uiteinden van de visualisatie in rem
     .description-pixels = Opvulling aan de uiteinden van de visualisatie in pixels
 
-settings-modules-cava-button-bg-color = Achtergrondkleur
-    .description = Achtergrondkleur van de module
-
-settings-modules-cava-border-show = Rand tonen
-    .description = Rand rond de visualisatie tonen
-
-settings-modules-cava-border-color = Randkleur
-    .description = Kleurtoken van de rand
-
 settings-modules-cava-left-click = Linksklik
     .description = Actie bij linksklik
 

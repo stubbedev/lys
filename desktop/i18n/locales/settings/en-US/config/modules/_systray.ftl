@@ -9,23 +9,11 @@ settings-modules-systray-icon-scale = Icon Scale
 settings-modules-systray-item-gap = Item Gap
     .description = Gap between the task list's and the dock's entries; the tray's own entries follow the bar's module spacing
 
-settings-modules-systray-internal-padding = End Padding
-    .description = Padding at container ends (left/right for horizontal, top/bottom for vertical)
-
 settings-modules-systray-blacklist = Blacklist
     .description = Glob patterns for tray items to hide
 
 settings-modules-systray-overrides = Overrides
     .description = Custom icon and color overrides for tray items
-
-settings-modules-systray-border-show = Show Border
-    .description = Display border around container
-
-settings-modules-systray-border-color = Border Color
-    .description = Border color token
-
-settings-modules-systray-button-bg-color = Button Background
-    .description = Container background color
 
 ## Tray Item Override Configuration
 

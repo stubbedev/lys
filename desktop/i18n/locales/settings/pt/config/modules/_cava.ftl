@@ -47,15 +47,6 @@ settings-modules-cava-internal-padding = Preenchimento interno
     .description = Preenchimento nas extremidades do visualizador em rem
     .description-pixels = Preenchimento nas extremidades do visualizador em píxeis
 
-settings-modules-cava-button-bg-color = Cor de fundo
-    .description = Cor de fundo do módulo
-
-settings-modules-cava-border-show = Mostrar contorno
-    .description = Mostrar contorno à volta do visualizador
-
-settings-modules-cava-border-color = Cor do contorno
-    .description = Token da cor do contorno
-
 settings-modules-cava-left-click = Clique esquerdo
     .description = Ação ao clicar com o botão esquerdo
 
