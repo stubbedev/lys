@@ -74,8 +74,8 @@ jobs:
           sid=$(< "${RUNNER_TEMP}/command.sid")
           pkill -KILL -s "$sid" || [[ $? == 1 ]]
           while pgrep -s "$sid" > /dev/null; do sleep 0.1; done
-      - name: Save the Go build cache, also after a failure or the timeout
-        if: always() && steps.setup.outputs.go-cache-save == 'true'
+      - name: Save the Go build cache, also after a failure or the timeout, never after a cancel
+        if: ${{ !cancelled() && steps.setup.outputs.go-cache-save == 'true' }}
         uses: ./.github/actions/go-cache-save
         with:
           path: ${{ steps.setup.outputs.go-cache-path }}
