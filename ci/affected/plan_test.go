@@ -329,6 +329,56 @@ func TestAComponentWithNothingToBuildHasNoBuild(t *testing.T) {
 	}
 }
 
+func TestAComponentWithChecksAloneBuildsThemInTheSharedBuildOfItsRunners(t *testing.T) {
+	cfg := testConfig
+	cfg.Components = maps.Clone(testComponents)
+	cfg.Components["modules"] = Component{Depends: []string{"wm"}, Checks: []Runner{X86_64}}
+	if err := validate(cfg); err != nil {
+		t.Fatalf("validate refused a component with checks alone: %v", err)
+	}
+	p := plan(cfg, []string{"lib", "modules"}, everything)
+	want := []Matrix{
+		{ID: "build-lib-modules-x86-64", Name: "lib modules (x86_64)", Runner: "ubuntu-latest", Run: "just build-stage lib modules"},
+		{ID: "build-lib-aarch64", Name: "lib (aarch64)", Runner: "ubuntu-24.04-arm", Run: "just build-stage lib"},
+	}
+	if !slices.Equal(p.Builds, want) {
+		t.Fatalf("builds\n%+v\nwant\n%+v", p.Builds, want)
+	}
+	if p := plan(cfg, []string{"modules"}, everything); len(p.Jobs) != 0 || len(p.Shells) != 0 {
+		t.Fatalf("modules has only checks, yet the plan runs %+v and builds the dev shells %+v", p.Jobs, p.Shells)
+	}
+}
+
+func TestValidateRefusesChecksOnAnUnknownRunnerOrOneWhoseBuildHasThemAlready(t *testing.T) {
+	cfg := testConfig
+	cfg.Components = maps.Clone(testComponents)
+	lib := cfg.Components["lib"]
+	lib.Checks = []Runner{X86_64}
+	cfg.Components["lib"] = lib
+	wm := cfg.Components["wm"]
+	wm.Checks = []Runner{X86_64, "riscv"}
+	cfg.Components["wm"] = wm
+	wantErrors(t, validate(cfg), []string{
+		"lib builds its checks on x86_64, where the shared build builds them already for its Go suites",
+		"wm builds its checks on x86_64, where its lane's build builds them already",
+		`wm builds its checks on "riscv", which is no runner`,
+	})
+}
+
+func TestTheRepositorysModuleChecksBuildInABuildStage(t *testing.T) {
+	cfg, err := load(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := affected(cfg.Components, nil, []string{"nix/module-checks.nix"}, nil)
+	p := plan(cfg, names, []string{"nix/module-checks.nix"})
+	if !slices.ContainsFunc(p.Builds, func(m Matrix) bool {
+		return m.Runner == runnerLabels[X86_64] && slices.Contains(strings.Fields(m.Run), "modules")
+	}) {
+		t.Fatalf("a change to the module checks builds %+v, none of which builds modules' checks on x86_64, and no job after a build stage that pushed may build them", p.Builds)
+	}
+}
+
 func TestAPlanWithoutJobsBuildsNothing(t *testing.T) {
 	if p := plan(testConfig, []string{"polkit"}, everything); len(p.Builds) != 0 || len(p.Jobs) != 0 {
 		t.Fatalf("polkit has no jobs, yet the plan builds %+v and runs %+v", p.Builds, p.Jobs)

@@ -124,7 +124,9 @@ timeout. Every job's `timeout-minutes` is 10.
 (`gates`), whether it has a race suite (`race`), how its race suite and the
 gates `sharded-gates` names split into parts (`shards`), its
 further jobs (each a `run` command on named runners, with `after-build` when it
-uses its component's build rather than only a dev shell), its NixOS VM checks
+uses its component's build rather than only a dev shell), the runners whose
+shared build builds its Nix checks though it has no Go suite there
+(`checks`), its NixOS VM checks
 (`vms`, a list of jobs, each a list of checks run in one job), and
 what besides its Go imports it depends on (a VM test that boots another
 component's package). `gate-runners` names the runners that run only some of
@@ -258,8 +260,11 @@ another lane's build:
    the machine's `xchg` directory, and the run script boots that toplevel's
    kernel, initrd and `init`, as systemd-boot's entry would, under OVMF.
 2. **Shared build**, per architecture: every other component with Go suites
-   builds in one job, `just build-stage lib ui ...`, its packages and non-VM
-   checks. A component with neither (`repository`, `packaging`)
+   or `checks` there builds in one job, `just build-stage lib ui ...`, its
+   packages and non-VM checks. Building a check is running it, so a component
+   whose only work is Nix checks (`modules`, on x86_64) has no further job:
+   one after a build stage that pushed only substitutes and could not build
+   them. A component with none of these (`repository`, `packaging`)
    builds nothing. No job waits for it; the `ci` job does.
 3. **Dev shells**, per architecture: one job, `just build-shells lib ui ...`,
    builds the dev shells of the components with Go suites or packages there,

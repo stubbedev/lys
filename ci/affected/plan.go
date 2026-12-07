@@ -74,6 +74,7 @@ type Component struct {
 	Gates      []string       `json:"gates"`
 	Race       bool           `json:"race"`
 	Jobs       []Job          `json:"jobs"`
+	Checks     []Runner       `json:"checks"`
 	VMs        [][]string     `json:"vms"`
 	Shards     [][]ShardEntry `json:"shards"`
 }
@@ -296,6 +297,7 @@ func validate(cfg Config) error {
 	var errs []error
 	for _, name := range slices.Sorted(maps.Keys(cfg.Components)) {
 		c := cfg.Components[name]
+		errs = append(errs, cfg.validateChecks(name, c)...)
 		for _, dep := range c.Depends {
 			if _, ok := cfg.Components[dep]; !ok {
 				errs = append(errs, fmt.Errorf("%s depends on %q, which is no component", name, dep))
@@ -348,6 +350,21 @@ func validate(cfg Config) error {
 	errs = append(errs, validateGoJobs(cfg)...)
 	errs = append(errs, validatePackageInputs(cfg)...)
 	return errors.Join(errs...)
+}
+
+func (cfg Config) validateChecks(name string, c Component) []error {
+	var errs []error
+	for _, r := range c.Checks {
+		switch {
+		case runnerLabels[r] == "":
+			errs = append(errs, fmt.Errorf("%s builds its checks on %q, which is no runner", name, r))
+		case len(c.vmChecks(r)) > 0:
+			errs = append(errs, fmt.Errorf("%s builds its checks on %s, where its lane's build builds them already", name, r))
+		case len(cfg.suites(c, r)) > 0:
+			errs = append(errs, fmt.Errorf("%s builds its checks on %s, where the shared build builds them already for its Go suites", name, r))
+		}
+	}
+	return errs
 }
 
 // validatePackageInputs requires go.mod among the package inputs of a
@@ -857,7 +874,7 @@ func (cfg Config) sharedBuild(names []string, r Runner) (Matrix, bool) {
 	var shared []string
 	for _, name := range names {
 		c := cfg.Components[name]
-		if len(c.vmChecks(r)) == 0 && len(cfg.suites(c, r)) > 0 {
+		if len(c.vmChecks(r)) == 0 && (len(cfg.suites(c, r)) > 0 || slices.Contains(c.Checks, r)) {
 			shared = append(shared, name)
 		}
 	}

@@ -931,13 +931,7 @@
     "modules": {
       "paths": ["nix/keyed.nix", "nix/persistence.nix", "nix/modules.nix", "nix/module-checks.nix"],
       "depends": ["wm", "shell", "login", "settings", "viewer", "files", "polkit", "power", "secrets", "splash"],
-      "jobs": [
-        {
-          "name": "NixOS and home-manager modules",
-          "runners": ["x86_64"],
-          "run": "just checks modules-twice modules-persistence modules-desktop"
-        }
-      ]
+      "checks": ["x86_64"]
     }
   },
   "sharded-gates": ["test", "test-lysdebug"],
