@@ -74,6 +74,7 @@ func openXLSX(o *ooxml) (*Document, error) {
 		"table.grid td{border:0.75px solid " + xlsxGridColor + "}\n" +
 		"table{table-layout:fixed}\ntr.widths td{border:none;padding:0}\n" +
 		"h1{font-size:14px;margin:8px 0 4px}\na[href]{color:#0563c1}\n" +
+		"div.sheet{position:relative}\ndiv.drawing{position:absolute}\n" +
 		"div.notes{margin-top:12px;font-size:12px;font-family:" + cssFamily(c.defaultFont()) + "}\ndiv.notes p{margin:2px 0}\n")
 
 	for _, s := range c.readSheets(root) {
@@ -93,6 +94,9 @@ func openXLSX(o *ooxml) (*Document, error) {
 		}
 		if p == xlsxSheet {
 			return c.sheet, nil
+		}
+		if strings.HasPrefix(p, "xl/media/") && o.has(p) {
+			return o.read(p)
 		}
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, p)
 	}
@@ -145,6 +149,7 @@ func (c *xlsx) readShared() {
 // default height.
 type xlsxSheetLayout struct {
 	grid      bool
+	defColPx  int
 	colPx     []int
 	colHidden []bool
 	rowPx     int
@@ -170,6 +175,7 @@ func layoutOf(root *xnode, cols int) xlsxSheetLayout {
 			l.rowPx = int(float64(float64(h*4)/3) + 0.5)
 		}
 	}
+	l.defColPx = def
 	for i := range l.colPx {
 		l.colPx[i] = def
 	}
@@ -325,6 +331,7 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 		}
 		return w, h
 	}
+	b.WriteString(`<div class="sheet">`)
 	if l.grid {
 		b.WriteString(`<table class="grid">`)
 	} else {
@@ -389,6 +396,11 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 		blanks.row(&b, at)
 	}
 	b.WriteString("</table>")
+	c.writeDrawings(&b, part, path, xlsxGrid{l: l, defCol: l.defColPx, rowPx: func(at int) int {
+		_, h := pixels(0, at, xlsxSpan{rows: 1})
+		return h
+	}})
+	b.WriteString("</div>")
 	writeNotes(&b, notes)
 	b.WriteString("</body></html>")
 	c.o.spent += b.Len()

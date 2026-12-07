@@ -127,3 +127,14 @@ Thresholds take min, max, numbers, percents and percentiles
 (interpolated as PERCENTILE.INC). Rules by formula and by time period
 are not evaluated. A row's cells are laid out in the order of their
 columns, whatever order the part writes them in.
+
+### A sheet's pictures lie where they are anchored
+
+`html/xlsxdrawing.go`, `html/xlsx.go`: upstream ignored a sheet's
+drawing part. Its pictures now lie over the sheet's table where their
+anchors put them (between two cells, from a cell at a size, or at a
+place), at the anchor's size, each a link where its `hlinkClick`
+carries one (out of the workbook, or to a place in it). The workbook's
+media are served as parts of the document. Charts, shapes and groups
+are later patches. `xnode.content` reads an element's text whether or
+not the element is there.

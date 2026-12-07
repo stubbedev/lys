@@ -62,7 +62,7 @@ func (c *xlsx) sheetNotes(part string) []xlsxNote {
 			continue
 		}
 		for _, tc := range root.all("threadedComment") {
-			add(tc.at("ref"), xlsxNotePart{author: c.person(tc.at("personId")), markup: esc(tc.child("text").text)})
+			add(tc.at("ref"), xlsxNotePart{author: c.person(tc.at("personId")), markup: esc(tc.child("text").content())})
 		}
 	}
 	threaded := len(notes)

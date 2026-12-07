@@ -82,7 +82,7 @@ func (c *xlsx) cellValue(cell *xnode) xlsxValue {
 	case "inlineStr":
 		return xlsxValue{text: unescapeMarkup(stripTags(c.runsHTML(cell.child("is"))))}
 	case "str":
-		return xlsxValue{text: cell.child("v").text}
+		return xlsxValue{text: cell.child("v").content()}
 	case "b":
 		if raw == "1" || strings.EqualFold(raw, "true") {
 			return xlsxValue{text: "TRUE"}

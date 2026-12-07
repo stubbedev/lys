@@ -6126,7 +6126,9 @@
       "lib/golden"
     ],
     "testExternal": [
+      "image/color",
       "image/draw",
+      "image/png",
       "regexp",
       "testing"
     ]

@@ -124,6 +124,14 @@ func (n *xnode) val(name string) (string, bool) {
 	return "on", true
 }
 
+// content is the text an element holds, "" for none.
+func (n *xnode) content() string {
+	if n == nil {
+		return ""
+	}
+	return n.text
+}
+
 func (n *xnode) child(name string) *xnode {
 	if n == nil {
 		return nil
