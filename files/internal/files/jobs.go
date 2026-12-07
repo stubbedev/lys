@@ -33,6 +33,7 @@ const (
 	undoing
 	extracting
 	compressing
+	browsing
 )
 
 // progress is the message a running operation shows.
@@ -41,6 +42,7 @@ func (k kind) progress() string {
 		copying: "files-progress-copy", moving: "files-progress-move", deleting: "files-progress-delete",
 		trashing: "files-progress-trash", emptying: "files-progress-empty",
 		undoing: "files-progress-undo", extracting: "files-progress-extract", compressing: "files-progress-compress",
+		browsing: "files-progress-browse",
 	}[k]
 }
 
@@ -49,7 +51,7 @@ func (k kind) progress() string {
 func (k kind) failed(name string, err error) string {
 	tr := locale.T()
 	switch k {
-	case extracting:
+	case extracting, browsing:
 		return tr.Get(extractFailure(err), i18n.Str("name", name))
 	case compressing:
 		return tr.Get("files-compress-failed", i18n.Str("name", name))
@@ -213,7 +215,7 @@ func (jb *job) show() {
 // or the archive it extracts or makes.
 func (jb *job) progressText(p fileops.Progress) string {
 	tr := locale.T()
-	if jb.kind == extracting || jb.kind == compressing {
+	if jb.kind == extracting || jb.kind == compressing || jb.kind == browsing {
 		return tr.Get(jb.kind.progress(), i18n.Str("name", jb.name))
 	}
 	return tr.Get(jb.kind.progress(), i18n.Str("done", tr.Integer(p.Files)), i18n.Str("of", tr.Integer(p.TotalFiles)))

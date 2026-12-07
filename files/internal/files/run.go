@@ -116,7 +116,7 @@ func Run(paths []string, service bool) error {
 	shown := make(chan struct{})
 	w := &window{app: application, theme: theme, host: h, shown: shown, presented: sync.OnceFunc(func() { close(shown) })}
 	w.cfg = Config{
-		Host: h, Bin: bin, KeySym: application.KeySym, Sheet: theme.Sheet, FetchDir: fetchDir(),
+		Host: h, Bin: bin, KeySym: application.KeySym, Sheet: theme.Sheet, FetchDir: cacheDir("network"), BrowseDir: cacheDir("archives"),
 		Browser: filebrowser.Deps{
 			Invoke:         application.Invoke,
 			Font:           app.FontFallback(typeface),
@@ -300,15 +300,17 @@ func newNetwork(home string, session *dbus.Conn) *filebrowser.Network {
 	return filebrowser.NewSystemNetwork(home, os.Getenv("SSH_AUTH_SOCK"), keyring, servers)
 }
 
-// fetchDir is where files on network locations are copied to be opened,
-// "" without a cache directory.
-func fetchDir() string {
+// cacheDir is the folder name in the app's cache: files on network
+// locations are copied to "network" to be opened, archives extracted
+// to "archives" to be browsed. "" without a cache directory, which
+// opens and browses none.
+func cacheDir(name string) string {
 	dir, ok := xdg.OS.CacheDir("lys-files")
 	if !ok {
-		log.Print("files: no cache directory; files on network locations do not open in apps")
+		log.Printf("files: no cache directory; nothing is kept in %s", name)
 		return ""
 	}
-	return filepath.Join(dir, "network")
+	return filepath.Join(dir, name)
 }
 
 // copiesMax bounds the copies of files on network locations kept for

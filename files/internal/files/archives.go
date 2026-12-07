@@ -68,7 +68,10 @@ func (f *Files) archiveItems(t *tab, sel []filebrowser.Entry) []widget.MenuItem 
 		}})
 		if len(archives) == 1 && single.Format != archive.Stream {
 			stem := archive.Stem(filepath.Base(archives[0]))
-			items = append(items, widget.MenuItem{Label: tr.Get("files-extract-to", i18n.Str("name", stem)), OnClick: func() { f.extract(archives[0], stem) }})
+			items = append(items,
+				widget.MenuItem{Label: tr.Get("files-extract-to", i18n.Str("name", stem)), OnClick: func() { f.extract(archives[0], stem) }},
+				widget.MenuItem{Label: tr.Get("files-browse"), OnClick: func() { f.browse(archives[0]) }},
+			)
 		}
 	}
 	dir := t.b.Dir()
@@ -89,6 +92,99 @@ func (f *Files) archiveItems(t *tab, sel []filebrowser.Entry) []widget.MenuItem 
 		formats[i] = widget.MenuItem{Label: name, OnClick: func() { f.compress(dir, names, target, name) }}
 	}
 	return append(items, widget.MenuItem{Label: tr.Get("files-compress"), Items: formats})
+}
+
+// browse opens the archive at path as a read-only folder in a tab of
+// its own: what it holds is extracted into a private folder under the
+// browse folder, made read-only, and removed at Close.
+func (f *Files) browse(path string) { f.browseWith(path, "") }
+
+// browseWith is browse, the archive's encrypted entries decrypted with
+// password.
+func (f *Files) browseWith(path, password string) {
+	name := filepath.Base(path)
+	if f.cfg.BrowseDir == "" {
+		log.Printf("files: browse %s: no browse folder", path)
+		f.cfg.Host.Toast(locale.T().Get("files-extract-failed", i18n.Str("name", name)), nil)
+		return
+	}
+	root, stem := f.cfg.BrowseDir, archive.Stem(name)
+	var folder string
+	f.jobs.run(browsing, name, func(obs fileops.Observer) task {
+		return startTask(func(s *staged) error {
+			var err error
+			folder, err = browseInto(s.ctx, root, path, password, stem, reporter(obs))
+			return err
+		})
+	}, func(*fileops.Undo) {
+		f.browsed = append(f.browsed, filepath.Dir(folder))
+		f.newTab(folder, nil)
+	}, f.passwordRetry(path, func(password string) { f.browseWith(path, password) }))
+}
+
+// browseInto extracts the archive at path, decrypted with password,
+// into the folder stem of a private folder under root, makes it
+// read-only and returns it; on failure it leaves nothing.
+func browseInto(ctx context.Context, root, path, password, stem string, report func(archive.Progress)) (_ string, err error) {
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return "", err
+	}
+	private, err := os.MkdirTemp(root, "archive-")
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, removeStage(private))
+		}
+	}()
+	if _, err := extractInto(ctx, path, password, private, stem, report); err != nil {
+		return "", err
+	}
+	folder := filepath.Join(private, stem)
+	return folder, readOnly(folder)
+}
+
+// readOnly takes the write permission off everything under dir, the
+// folders last, so nothing in them is left writable; links are left
+// as they are.
+func readOnly(dir string) (err error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, root.Close()) }()
+	var dirs []string
+	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.IsDir():
+			dirs = append(dirs, p)
+			return nil
+		case d.Type()&fs.ModeSymlink != 0:
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		return root.Chmod(p, info.Mode().Perm()&^0o222)
+	})
+	for i := len(dirs) - 1; i >= 0 && err == nil; i-- {
+		err = root.Chmod(dirs[i], 0o555)
+	}
+	return err
+}
+
+// closeBrowsed removes the private folders of the archives browsed.
+func (f *Files) closeBrowsed() {
+	for _, dir := range f.browsed {
+		if err := removeStage(dir); err != nil {
+			log.Printf("files: remove the archive browsed in %s: %v", dir, err)
+		}
+	}
+	f.browsed = nil
 }
 
 // extractOnOpen extracts the archive at path into a folder of its name
@@ -117,22 +213,29 @@ func (f *Files) extractWith(path, folder, password string) {
 		return startStaged(filepath.Dir(path), obs, func(ctx context.Context, stage string, report func(archive.Progress)) ([]string, error) {
 			return extractInto(ctx, path, password, stage, folder, report)
 		})
-	}, nil, func(err error) bool {
+	}, nil, f.passwordRetry(path, func(password string) { f.extractWith(path, folder, password) }))
+}
+
+// passwordRetry is what an archive's job does on an error: when the
+// archive needs a password, or another, it asks for one and hands it
+// to retry.
+func (f *Files) passwordRetry(path string, retry func(password string)) func(error) bool {
+	return func(err error) bool {
 		wrong := errors.Is(err, archive.ErrPassword)
 		if !wrong && !errors.Is(err, archive.ErrEncrypted) {
 			return false
 		}
-		f.askPassword(path, folder, wrong)
+		f.askPassword(path, wrong, retry)
 		return true
-	})
+	}
 }
 
 // The responses of the password dialog.
 const answerExtract = "extract"
 
 // askPassword asks for the password of the archive at path, saying the
-// last was wrong when wrong, and extracts it with the one given.
-func (f *Files) askPassword(path, folder string, wrong bool) {
+// last was wrong when wrong, and hands the one given to retry.
+func (f *Files) askPassword(path string, wrong bool, retry func(password string)) {
 	tr := locale.T()
 	name := filepath.Base(path)
 	entry := widget.NewEntry(f.cfg.Browser.Font, widgets.TextPx(styling.Body, 1), 0)
@@ -154,7 +257,7 @@ func (f *Files) askPassword(path, folder string, wrong bool) {
 		Default: answerExtract, Cancel: answerCancel,
 		Answer: func(response string) {
 			if response == answerExtract {
-				f.extractWith(path, folder, entry.Text())
+				retry(entry.Text())
 			}
 		},
 	})
@@ -258,14 +361,27 @@ type staged struct {
 // startStaged runs work into a private folder in dir, then moves the
 // names it returns from there into dir.
 func startStaged(dir string, obs fileops.Observer, work func(ctx context.Context, stage string, report func(archive.Progress)) ([]string, error)) *staged {
+	return startTask(func(s *staged) error { return s.run(dir, obs, work) })
+}
+
+// startTask runs run in the background as a task, cancelled through
+// the context it gives.
+func startTask(run func(s *staged) error) *staged {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &staged{ctx: ctx, cancel: cancel, done: make(chan struct{})}
 	go func() {
 		defer close(s.done)
 		defer cancel()
-		s.err = s.run(dir, obs, work)
+		s.err = run(s)
 	}()
 	return s
+}
+
+// reporter tells obs how far an archive's extraction or creation is.
+func reporter(obs fileops.Observer) func(archive.Progress) {
+	return func(p archive.Progress) {
+		obs.Progress(fileops.Progress{Files: p.Entries, Bytes: p.Done, TotalBytes: p.Total, Current: p.Current})
+	}
 }
 
 func (s *staged) run(dir string, obs fileops.Observer, work func(context.Context, string, func(archive.Progress)) ([]string, error)) (err error) {
@@ -274,9 +390,7 @@ func (s *staged) run(dir string, obs fileops.Observer, work func(context.Context
 		return err
 	}
 	defer func() { err = errors.Join(err, removeStage(stage)) }()
-	names, err := work(s.ctx, stage, func(p archive.Progress) {
-		obs.Progress(fileops.Progress{Files: p.Entries, Bytes: p.Done, TotalBytes: p.Total, Current: p.Current})
-	})
+	names, err := work(s.ctx, stage, reporter(obs))
 	if err != nil {
 		return err
 	}

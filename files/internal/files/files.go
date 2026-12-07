@@ -82,14 +82,16 @@ type Question struct {
 
 // Config is what the file manager is built from. FetchDir is where a
 // file on a network location is copied to be opened in an app, ""
-// opening none.
+// opening none; BrowseDir is where archives browsed are extracted, ""
+// browsing none.
 type Config struct {
-	Host     Host
-	Browser  filebrowser.Deps
-	Bin      fileops.Bin
-	KeySym   keys.Translator
-	Sheet    *widget.Stylesheet
-	FetchDir string
+	Host      Host
+	Browser   filebrowser.Deps
+	Bin       fileops.Bin
+	KeySym    keys.Translator
+	Sheet     *widget.Stylesheet
+	FetchDir  string
+	BrowseDir string
 }
 
 // Files is the file manager's window: its tabs, the operations
@@ -106,6 +108,9 @@ type Files struct {
 	reopen []closedTab
 	jobs   *jobs
 	undos  []*fileops.Undo
+	// browsed are the private folders of the archives browsed, removed
+	// at Close.
+	browsed []string
 	// edits are the copies of files on network locations opened in
 	// apps, followed until Close.
 	edits []*edit
@@ -206,6 +211,7 @@ func (f *Files) Close() {
 	f.jobs.wait()
 	f.work.Wait()
 	f.closeEdits()
+	f.closeBrowsed()
 	for _, t := range f.tabs {
 		t.b.Close()
 	}

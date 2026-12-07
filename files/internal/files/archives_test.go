@@ -328,3 +328,58 @@ func TestAnEncryptedArchiveAsksForItsPassword(t *testing.T) {
 	}
 	hs.noStage(t, hs.root)
 }
+
+// Browse Contents opens an archive as a read-only folder in a tab of
+// its own, whose files copy out as any do; Close removes it.
+func TestBrowsingAnArchiveOpensItReadOnlyInATab(t *testing.T) {
+	hs := newArchiveHarness(t)
+	browse := t.TempDir()
+	hs.run(func() { hs.f.cfg.BrowseDir = browse })
+	hs.write(t, "pack.zip", zipped(t, "a.txt", "alpha", "dir/b.txt", "bravo"))
+	hs.open(hs.root)
+	hs.pick(t, "pack.zip")
+	hs.menu(t, msg("files-browse"))
+	tabs := hs.tabs()
+	if len(tabs) != 2 || filepath.Base(tabs[1]) != "pack" || !strings.HasPrefix(tabs[1], browse) {
+		t.Fatalf("tabs %v, want the archive's folder under %s", tabs, browse)
+	}
+	folder := tabs[1]
+	if data, err := os.ReadFile(filepath.Join(folder, "dir", "b.txt")); err != nil || string(data) != "bravo" {
+		t.Errorf("dir/b.txt: %q, %v", data, err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "new.txt"), nil, 0o600); err == nil {
+		t.Error("the browsed folder is writable")
+	}
+	if err := os.WriteFile(filepath.Join(folder, "a.txt"), nil, 0o600); err == nil {
+		t.Error("a browsed file is writable")
+	}
+	hs.do(func() { hs.f.transfer([]string{filepath.Join(folder, "a.txt")}, hs.root, false) })
+	if hs.read(t, "a.txt") != "alpha" {
+		t.Error("a browsed file did not copy out")
+	}
+	if hs.exists("pack") {
+		t.Error("browsing extracted beside the archive")
+	}
+	hs.run(func() { hs.f.closeBrowsed() })
+	if entries, err := os.ReadDir(browse); err != nil || len(entries) != 0 {
+		t.Errorf("Close left %v, %v", entries, err)
+	}
+}
+
+// Browsing an archive that fails leaves nothing in the browse folder
+// and no tab.
+func TestBrowsingADamagedArchiveLeavesNothing(t *testing.T) {
+	hs := newArchiveHarness(t)
+	browse := t.TempDir()
+	hs.run(func() { hs.f.cfg.BrowseDir = browse })
+	hs.write(t, "evil.tar", tarred(t, "../escaped.txt", "x"))
+	hs.open(hs.root)
+	hs.pick(t, "evil.tar")
+	hs.menu(t, msg("files-browse"))
+	if entries, err := os.ReadDir(browse); err != nil || len(entries) != 0 || len(hs.tabs()) != 1 {
+		t.Errorf("left %v, %v, tabs %v", entries, err, hs.tabs())
+	}
+	if !slices.Contains(hs.toasts, archiveMsg("files-extract-unsafe", "evil.tar")) {
+		t.Errorf("toasts %v", hs.toasts)
+	}
+}
