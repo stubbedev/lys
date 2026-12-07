@@ -1249,3 +1249,22 @@ func TestRar4FailsAsItShould(t *testing.T) {
 		}
 	}
 }
+
+func TestEncryptedSevenZipsOpenWithTheirPasswordAlone(t *testing.T) {
+	for _, name := range []string{"encrypted-contents.7z", "enchead-secret.7z", "aes-solid.7z"} {
+		path := filepath.Join("..", "sevenzip", "testdata", name)
+		dir, err := extractWith(t, path, "secret")
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if got := treeOf(t, dir); got["sub/hello.txt"] != "-rw-r--r-- hello from 7-Zip\n" {
+			t.Errorf("%s: %v", name, got)
+		}
+		for password, want := range map[string]error{"": ErrEncrypted, "wrong": ErrPassword} {
+			if _, err := extractWith(t, path, password); !errors.Is(err, want) {
+				t.Errorf("%s with %q: %v, want %v", name, password, err, want)
+			}
+		}
+	}
+}

@@ -3422,6 +3422,7 @@
   },
   "lib/archive": {
     "imports": [
+      "lib/ppmd",
       "lib/sevenzip"
     ],
     "external": [
@@ -5308,6 +5309,11 @@
       "testing"
     ]
   },
+  "lib/ppmd": {
+    "external": [
+      "encoding/binary"
+    ]
+  },
   "lib/procstat": {
     "imports": [
       "lib/intconv"
@@ -5609,9 +5615,15 @@
     ]
   },
   "lib/sevenzip": {
+    "imports": [
+      "lib/ppmd"
+    ],
     "external": [
       "bufio",
       "bytes",
+      "crypto/aes",
+      "crypto/cipher",
+      "crypto/sha256",
       "encoding/binary",
       "errors",
       "fmt",
@@ -5625,7 +5637,6 @@
       "unicode/utf16"
     ],
     "testExternal": [
-      "crypto/sha256",
       "encoding/hex",
       "maps",
       "os",

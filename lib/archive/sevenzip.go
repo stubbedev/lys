@@ -11,7 +11,7 @@ import (
 )
 
 func (a *Archive) walkSevenZip(ctx context.Context, visit func(Entry, io.Reader) error) error {
-	sz, err := sevenzip.Open(a.at, a.info.Size())
+	sz, err := sevenzip.Open(a.at, a.info.Size(), a.password)
 	if err != nil {
 		return entryError(a.name, sevenZipError(err))
 	}
@@ -84,6 +84,8 @@ func (eofReader) Read([]byte) (int, error) { return 0, io.EOF }
 // sevenZipError is err from lib/sevenzip as this package's error.
 func sevenZipError(err error) error {
 	switch {
+	case errors.Is(err, sevenzip.ErrPassword):
+		return fmt.Errorf("%w: %w", ErrPassword, err)
 	case errors.Is(err, sevenzip.ErrEncrypted):
 		return fmt.Errorf("%w: %w", ErrEncrypted, err)
 	case errors.Is(err, sevenzip.ErrUnsupported):

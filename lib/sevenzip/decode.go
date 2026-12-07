@@ -22,6 +22,7 @@ const (
 	methodBCJ   = "\x03\x03\x01\x03"
 	methodBCJ2  = "\x03\x03\x01\x1b"
 	methodLZMA2 = "\x21"
+	methodPPMd  = "\x03\x04\x01"
 	methodAES   = "\x06\xf1\x07\x01"
 )
 
@@ -95,22 +96,28 @@ func (c *cursor) seek(off uint64) error {
 		return c.err
 	}
 	if c.rd == nil {
-		c.rd, c.err = folderReader(c.a.r, c.a.size, c.a.main, c.folder)
-		if c.err != nil {
-			return c.err
+		rd, err := folderReader(c.a.r, c.a.size, c.a.main, c.folder, c.a.password)
+		if err != nil {
+			return c.fail(err)
 		}
+		c.rd = rd
 	}
 	if off < c.pos {
-		c.err = fmt.Errorf("%w: a file at %d of a folder read to %d", ErrMalformed, off, c.pos)
-		return c.err
+		return c.fail(fmt.Errorf("%w: a file at %d of a folder read to %d", ErrMalformed, off, c.pos))
 	}
 	if n, err := io.CopyN(io.Discard, c.rd, int64(off-c.pos)); err != nil { //nolint:gosec // within the folder's size
 		c.pos += uint64(n) //nolint:gosec // n is non-negative
-		c.err = malformed(err)
-		return c.err
+		return c.fail(malformed(err))
 	}
 	c.pos = off
 	return nil
+}
+
+// fail keeps err as the cursor's error, as ErrPassword when the
+// folder was decrypted.
+func (c *cursor) fail(err error) error {
+	c.err = passwordError(err, c.a.password != "" && c.a.main.folders[c.folder].encrypted())
+	return c.err
 }
 
 // contents reads one file of a folder, checked against its checksum.
@@ -143,16 +150,13 @@ func (c *contents) Read(p []byte) (int, error) {
 	_, _ = c.crc.Write(p[:n])
 	switch {
 	case c.read == c.size && c.want.defined && c.crc.Sum32() != c.want.crc:
-		c.cur.err = fmt.Errorf("%w: the checksum of %s does not match", ErrMalformed, c.name)
-		return n, c.cur.err
+		return n, c.cur.fail(fmt.Errorf("%w: the checksum of %s does not match", ErrMalformed, c.name))
 	case c.read == c.size:
 		return n, io.EOF
 	case errors.Is(err, io.EOF):
-		c.cur.err = fmt.Errorf("%w: %s ends after %d of its %d bytes", ErrMalformed, c.name, c.read, c.size)
-		return n, c.cur.err
+		return n, c.cur.fail(fmt.Errorf("%w: %s ends after %d of its %d bytes", ErrMalformed, c.name, c.read, c.size))
 	case err != nil:
-		c.cur.err = malformed(err)
-		return n, c.cur.err
+		return n, c.cur.fail(malformed(err))
 	}
 	return n, nil
 }
@@ -160,7 +164,7 @@ func (c *contents) Read(p []byte) (int, error) {
 // malformed is err from decompressing, as ErrMalformed unless it is
 // one of this package's errors.
 func malformed(err error) error {
-	if errors.Is(err, ErrMalformed) || errors.Is(err, ErrEncrypted) || errors.Is(err, ErrUnsupported) {
+	if errors.Is(err, ErrMalformed) || errors.Is(err, ErrEncrypted) || errors.Is(err, ErrPassword) || errors.Is(err, ErrUnsupported) {
 		return err
 	}
 	return fmt.Errorf("%w: %w", ErrMalformed, err)
@@ -168,7 +172,7 @@ func malformed(err error) error {
 
 // folderReader decompresses folder fi of s, whose packed streams lie in
 // r, size bytes long: the main output of its graph of coders.
-func folderReader(r io.ReaderAt, size int64, s streams, fi int) (io.Reader, error) {
+func folderReader(r io.ReaderAt, size int64, s streams, fi int, password string) (io.Reader, error) {
 	f := s.folders[fi]
 	first := 0
 	for _, prev := range s.folders[:fi] {
@@ -186,17 +190,18 @@ func folderReader(r io.ReaderAt, size int64, s streams, fi int) (io.Reader, erro
 		offsets[i] = off
 		off += s.packSizes[first+i]
 	}
-	g := graph{r: r, size: size, f: f, offsets: offsets, sizes: s.packSizes[first : first+len(f.packed)]}
+	g := graph{r: r, size: size, f: f, offsets: offsets, sizes: s.packSizes[first : first+len(f.packed)], password: password}
 	return g.output(f.main, 0)
 }
 
 // graph is a folder's coders being wired up.
 type graph struct {
-	r       io.ReaderAt
-	size    int64
-	f       folder
-	offsets []uint64
-	sizes   []uint64
+	password string
+	r        io.ReaderAt
+	size     int64
+	f        folder
+	offsets  []uint64
+	sizes    []uint64
 }
 
 // output is a reader of the folder's output o, depth coders deep.
@@ -218,7 +223,7 @@ func (g graph) output(o, depth int) (io.Reader, error) {
 				}
 				inputs[j] = in
 			}
-			return decoder(c, inputs, g.f.outSizes[o])
+			return decoder(c, inputs, g.f.outSizes[o], g.password)
 		}
 		firstIn, firstOut = firstIn+c.in, firstOut+c.out
 	}
@@ -253,7 +258,7 @@ func sectionOf(size int64, off, n uint64) (int64, error) {
 }
 
 // decoder reads the n bytes c decodes from its inputs.
-func decoder(c coder, inputs []io.Reader, n uint64) (io.Reader, error) {
+func decoder(c coder, inputs []io.Reader, n uint64, password string) (io.Reader, error) {
 	if string(c.method) == methodBCJ2 {
 		if len(inputs) != 4 {
 			return nil, fmt.Errorf("%w: BCJ2 of %d inputs", ErrMalformed, len(inputs))
@@ -297,8 +302,13 @@ func decoder(c coder, inputs []io.Reader, n uint64) (io.Reader, error) {
 			return nil, fmt.Errorf("%w: Delta properties of %d bytes", ErrMalformed, len(c.props))
 		}
 		return newDelta(src, int(c.props[0])+1), nil
+	case methodPPMd:
+		return newPPMd(c.props, src, n)
 	case methodAES:
-		return nil, ErrEncrypted
+		if password == "" {
+			return nil, ErrEncrypted
+		}
+		return newAES(c.props, src, password, n)
 	}
 	return nil, fmt.Errorf("%w: method %x", ErrUnsupported, c.method)
 }

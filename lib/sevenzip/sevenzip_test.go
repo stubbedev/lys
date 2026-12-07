@@ -170,7 +170,13 @@ func TestABrokenArchiveSaysWhy(t *testing.T) {
 // file's contents, "dir" for a folder.
 func contentsOf(t *testing.T, data []byte) (map[string]string, error) {
 	t.Helper()
-	a, err := Open(bytes.NewReader(data), int64(len(data)))
+	return contentsWith(t, data, "")
+}
+
+// contentsWith is contentsOf, decrypting with password.
+func contentsWith(t *testing.T, data []byte, password string) (map[string]string, error) {
+	t.Helper()
+	a, err := Open(bytes.NewReader(data), int64(len(data)), password)
 	if err != nil {
 		return nil, err
 	}
@@ -203,18 +209,23 @@ const (
 	tableSum = "d6df4ea366fa4ff305d8c91d84aee4e8f3b4e0e1bfeb4fb0bb03db7997301412"
 	wordsSum = "672b35ba3b1cfe1cd94bce34d0a59b2cc9b33b74dc83ac872c278b082173e683"
 	hello    = "hello from 7-Zip\n"
+	// proseSum is the SHA-256 of 142 KB of words, which overflow a
+	// PPMd model of 1 MiB, so it restarts.
+	proseSum = "6ffb17a41af983b39039c7c9aa45e4dd12a8784ee0ed5fbab2bcba2e59ff5a9a"
 )
 
 // Each method and filter 7-Zip writes decompresses to the files it
 // was given.
 func TestFilesDecompressWithEveryMethod(t *testing.T) {
 	for name, want := range map[string]map[string]string{
-		"lzma2.7z": {"emptydir": "dir", "sub": "dir", "empty.txt": "", "words.txt": wordsSum, "sub/hello.txt": hello},
-		"lzma.7z":  {"sub/hello.txt": hello, "words.txt": wordsSum},
-		"bcj.7z":   {"code.bin": codeSum},
-		"bcj2.7z":  {"code.bin": codeSum},
-		"delta.7z": {"table.bin": tableSum},
-		"copy.7z":  {"sub/hello.txt": hello},
+		"lzma2.7z":        {"emptydir": "dir", "sub": "dir", "empty.txt": "", "words.txt": wordsSum, "sub/hello.txt": hello},
+		"lzma.7z":         {"sub/hello.txt": hello, "words.txt": wordsSum},
+		"bcj.7z":          {"code.bin": codeSum},
+		"bcj2.7z":         {"code.bin": codeSum},
+		"delta.7z":        {"table.bin": tableSum},
+		"copy.7z":         {"sub/hello.txt": hello},
+		"ppmd.7z":         {"words.txt": wordsSum},
+		"ppmd-restart.7z": {"prose.txt": proseSum},
 	} {
 		got, err := contentsOf(t, fixture(t, name))
 		if err != nil {
@@ -271,7 +282,7 @@ func TestDamagedContentsAreMalformed(t *testing.T) {
 			t.Errorf("a damaged LZMA2 stream at %d reads with %v, want ErrMalformed", at, err)
 		}
 	}
-	a, err := Open(bytes.NewReader(flipped), int64(len(flipped)))
+	a, err := Open(bytes.NewReader(flipped), int64(len(flipped)), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +295,7 @@ func TestDamagedContentsAreMalformed(t *testing.T) {
 // in: an instruction cut by a read waits for the rest.
 func TestBCJConvertsAcrossReads(t *testing.T) {
 	data := fixture(t, "bcj.7z")
-	a, err := Open(bytes.NewReader(data), int64(len(data)))
+	a, err := Open(bytes.NewReader(data), int64(len(data)), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,6 +322,48 @@ func TestBCJConvertsAcrossReads(t *testing.T) {
 		out, err := io.ReadAll(b)
 		if err != nil || sum(string(out)) != codeSum {
 			t.Errorf("a buffer of %d: %v, %d bytes", size, err, len(out))
+		}
+	}
+}
+
+// A damaged PPMd stream fails as malformed, never as a short file.
+func TestADamagedPPMdStreamIsMalformed(t *testing.T) {
+	data := fixture(t, "ppmd.7z")
+	for at := startHeaderSize + 20; at < startHeaderSize+200; at += 40 {
+		damaged := slices.Clone(data)
+		damaged[at] ^= 0x5a
+		if _, err := contentsOf(t, damaged); !errors.Is(err, ErrMalformed) {
+			t.Errorf("a byte flipped at %d: %v, want ErrMalformed", at, err)
+		}
+	}
+}
+
+// Encrypted contents and headers open with their password alone: none
+// is ErrEncrypted, another ErrPassword.
+func TestEncryptionOpensWithItsPasswordAlone(t *testing.T) {
+	for name, want := range map[string]map[string]string{
+		"encrypted-contents.7z": {"sub/hello.txt": hello},
+		"enchead-secret.7z":     {"sub/hello.txt": hello, "words.txt": wordsSum},
+		"aes-solid.7z":          {"sub/hello.txt": hello, "words.txt": wordsSum, "code.bin": codeSum},
+	} {
+		data := fixture(t, name)
+		got, err := contentsWith(t, data, "secret")
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		for k, v := range got {
+			if len(v) > 64 {
+				got[k] = sum(v)
+			}
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("%s holds %v, want %v", name, got, want)
+		}
+		for password, wantErr := range map[string]error{"": ErrEncrypted, "wrong": ErrPassword, "Secret": ErrPassword} {
+			if _, err := contentsWith(t, data, password); !errors.Is(err, wantErr) {
+				t.Errorf("%s with %q: %v, want %v", name, password, err, wantErr)
+			}
 		}
 	}
 }

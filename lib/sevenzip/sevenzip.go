@@ -1,7 +1,7 @@
 // Package sevenzip reads 7z archives: what an archive holds from its
 // header (each entry's name, whether it is a folder, its size, its
 // permissions where the archive keeps them and when it was modified),
-// and each file's contents, decompressed with LZMA, LZMA2 or copy,
+// and each file's contents, decompressed with LZMA, LZMA2, PPMd or copy,
 // through the BCJ, BCJ2 and Delta filters, as 7-Zip writes them.
 // An archive encrypted with a password is ErrEncrypted.
 package sevenzip
@@ -22,11 +22,13 @@ const HeaderBytes = 64 << 20
 
 // The errors this package returns unwrap to one of these: a file that
 // is no 7z archive, whose header does not parse or whose contents fail
-// their checksum, a header or contents encrypted with a password, and a
-// method lys does not decode.
+// their checksum, a header or contents encrypted with a password given
+// none, or not decrypting with the one given, and a method lys does
+// not decode.
 var (
 	ErrMalformed   = errors.New("sevenzip: malformed")
 	ErrEncrypted   = errors.New("sevenzip: encrypted")
+	ErrPassword    = errors.New("sevenzip: wrong password")
 	ErrUnsupported = errors.New("sevenzip: unsupported")
 )
 
@@ -83,7 +85,7 @@ const (
 // List is every entry of the 7z archive r holds, size bytes long, in
 // the order its header lists them.
 func List(r io.ReaderAt, size int64) ([]Entry, error) {
-	a, err := Open(r, size)
+	a, err := Open(r, size, "")
 	if err != nil {
 		return nil, err
 	}
@@ -93,17 +95,19 @@ func List(r io.ReaderAt, size int64) ([]Entry, error) {
 // Archive is a 7z archive opened: its entries, and where each file's
 // contents are.
 type Archive struct {
-	r    io.ReaderAt
-	size int64
-	main streams
+	r        io.ReaderAt
+	size     int64
+	password string
+	main     streams
 	// entries are the archive's entries; stream is the substream of
 	// each, -1 for one without contents.
 	entries []Entry
 	stream  []int
 }
 
-// Open reads the header of the 7z archive r holds, size bytes long.
-func Open(r io.ReaderAt, size int64) (*Archive, error) {
+// Open reads the header of the 7z archive r holds, size bytes long,
+// password decrypting what is encrypted, "" for none.
+func Open(r io.ReaderAt, size int64, password string) (*Archive, error) {
 	var start [startHeaderSize]byte
 	if _, err := r.ReadAt(start[:], 0); err != nil {
 		return nil, fmt.Errorf("%w: reading the signature header: %w", ErrMalformed, err)
@@ -114,7 +118,7 @@ func Open(r io.ReaderAt, size int64) (*Archive, error) {
 	if crc32.ChecksumIEEE(start[12:]) != binary.LittleEndian.Uint32(start[8:]) {
 		return nil, fmt.Errorf("%w: the start header's checksum does not match", ErrMalformed)
 	}
-	a := &Archive{r: r, size: size}
+	a := &Archive{r: r, size: size, password: password}
 	off, n := binary.LittleEndian.Uint64(start[12:]), binary.LittleEndian.Uint64(start[20:])
 	if n == 0 {
 		return a, nil
@@ -126,21 +130,25 @@ func Open(r io.ReaderAt, size int64) (*Archive, error) {
 	if crc32.ChecksumIEEE(buf) != binary.LittleEndian.Uint32(start[28:]) {
 		return nil, fmt.Errorf("%w: the header's checksum does not match", ErrMalformed)
 	}
+	decrypted := false
 	for range maxEncodings {
 		p := &parser{b: buf}
 		switch id := p.number(); id {
 		case idHeader:
 			a.main, a.entries, a.stream = p.header()
 			if p.err != nil {
-				return nil, p.err
+				return nil, passwordError(p.err, decrypted)
 			}
 			return a, nil
 		case idEncodedHeader:
-			if buf, err = decodeHeader(r, size, p); err != nil {
-				return nil, err
+			var enc bool
+			buf, enc, err = decodeHeader(r, size, p, password)
+			decrypted = decrypted || enc
+			if err != nil {
+				return nil, passwordError(err, decrypted)
 			}
 		default:
-			return nil, fmt.Errorf("%w: a header starting with property %d", ErrMalformed, id)
+			return nil, passwordError(fmt.Errorf("%w: a header starting with property %d", ErrMalformed, id), decrypted)
 		}
 	}
 	return nil, fmt.Errorf("%w: a header encoded more than %d times", ErrMalformed, maxEncodings)
@@ -167,31 +175,43 @@ func readSection(r io.ReaderAt, size int64, off, n uint64) ([]byte, error) {
 }
 
 // decodeHeader decompresses the header the streams p is at describe.
-func decodeHeader(r io.ReaderAt, size int64, p *parser) ([]byte, error) {
+// decodeHeader decompresses the header the streams p is at describe,
+// decrypting it with password; true when it was encrypted.
+func decodeHeader(r io.ReaderAt, size int64, p *parser, password string) ([]byte, bool, error) {
 	s := p.streamsInfo()
 	if p.err != nil {
-		return nil, p.err
+		return nil, false, p.err
 	}
 	if len(s.folders) != 1 {
-		return nil, fmt.Errorf("%w: an encoded header of %d folders", ErrUnsupported, len(s.folders))
+		return nil, false, fmt.Errorf("%w: an encoded header of %d folders", ErrUnsupported, len(s.folders))
 	}
 	f := s.folders[0]
+	encrypted := f.encrypted()
 	n := f.unpackSize()
 	if n > HeaderBytes {
-		return nil, fmt.Errorf("%w: a header of %d bytes, past the %d read", ErrUnsupported, n, HeaderBytes)
+		return nil, encrypted, fmt.Errorf("%w: a header of %d bytes, past the %d read", ErrUnsupported, n, HeaderBytes)
 	}
-	src, err := folderReader(r, size, s, 0)
+	src, err := folderReader(r, size, s, 0, password)
 	if err != nil {
-		return nil, err
+		return nil, encrypted, err
 	}
 	buf := make([]byte, n)
 	if _, err := io.ReadFull(src, buf); err != nil {
-		return nil, fmt.Errorf("%w: decompressing the header: %w", ErrMalformed, err)
+		return nil, encrypted, fmt.Errorf("%w: decompressing the header: %w", ErrMalformed, err)
 	}
 	if f.hasCRC && crc32.ChecksumIEEE(buf) != f.crc {
-		return nil, fmt.Errorf("%w: the decompressed header's checksum does not match", ErrMalformed)
+		return nil, encrypted, fmt.Errorf("%w: the decompressed header's checksum does not match", ErrMalformed)
 	}
-	return buf, nil
+	return buf, encrypted, nil
+}
+
+// passwordError is err, as ErrPassword when what failed to read was
+// decrypted: a wrong password reads as garbage.
+func passwordError(err error, decrypted bool) error {
+	if decrypted && errors.Is(err, ErrMalformed) {
+		return fmt.Errorf("%w: %w", ErrPassword, err)
+	}
+	return err
 }
 
 // streams is what a streams info block says: where the packed streams
@@ -231,6 +251,16 @@ type folder struct {
 type bind struct{ in, out int }
 
 func (f folder) unpackSize() uint64 { return f.outSizes[f.main] }
+
+// encrypted reports whether a coder of f decrypts with AES.
+func (f folder) encrypted() bool {
+	for _, c := range f.coders {
+		if string(c.method) == methodAES {
+			return true
+		}
+	}
+	return false
+}
 
 // coder is one method a folder decodes with, its properties and how
 // many streams it takes and gives.

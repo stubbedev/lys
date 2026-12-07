@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+
+	"github.com/stubbedev/lys/lib/ppmd"
 )
 
 // RAR 2.9's compression, which RAR 3 and 4 write: LZ77 coded with
@@ -82,7 +84,8 @@ type rar29Decoder struct {
 	oldTable   [rar29NC + rar29DC + rar29LDC + rar29RC]byte
 	tables     bool
 	ppm        bool
-	ppmd       *ppmdH
+	ppmd       *ppmd.Model
+	rc         rarRange
 	escape     byte
 	oldDist    [4]uint64
 	lastLen    uint32
@@ -103,9 +106,7 @@ func newRar29Decoder(packed io.Reader, dict, size uint64) *rar29Decoder {
 func (d *rar29Decoder) next(packed io.Reader, size uint64, _ int) {
 	d.bits = newRarBits(packed)
 	d.startFile(size)
-	if d.ppmd != nil {
-		d.ppmd.rc.bits = &d.bits
-	}
+	d.rc.bits = &d.bits
 }
 
 func (d *rar29Decoder) Read(p []byte) (int, error) { return d.read(p, d.symbol) }

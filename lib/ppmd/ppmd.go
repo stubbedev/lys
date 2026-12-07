@@ -1,16 +1,17 @@
-package archive
+// Package ppmd is the PPMd variant H model that 7z and RAR 2.9 decode
+// with: contexts of up to the model's order over a heap of 12-byte
+// units, binary contexts predicted from their own counts and masked
+// ones from secondary escape estimation, the sub-allocator gluing its
+// free blocks as unrar's does. Each format brings its own range
+// decoder. The heap is a byte slice and every pointer an offset into
+// it, 0 for none; the text the model keeps grows from its start, the
+// units from the top down.
+package ppmd
 
-import (
-	"encoding/binary"
-	"fmt"
-)
+import "encoding/binary"
 
-// PPMd variant H, as RAR 2.9 codes with it: contexts of up to MaxOrder
-// symbols over a heap of 12-byte units, binary contexts predicted from
-// BinSumm and masked ones from secondary escape estimation, decoded
-// with RAR's carry-less range coder. The heap is a byte slice and every
-// pointer an offset into it, 0 for none; the text the model keeps
-// grows from its start, the units from the top down.
+// The model's constants: 12-byte units in 38 sizes, orders up to 64,
+// frequencies up to 124, and the scales of its probabilities.
 const (
 	ppmdUnit       = 12
 	ppmdIndexes    = 38
@@ -19,8 +20,6 @@ const (
 	ppmdIntBits    = 7
 	ppmdPeriodBits = 7
 	ppmdBinScale   = 1 << (ppmdIntBits + ppmdPeriodBits)
-	ppmdTop        = 1 << 24
-	ppmdBot        = 1 << 15
 	ppmdFreeStamp  = 0xffff
 )
 
@@ -97,44 +96,9 @@ func (s *ppmdSee) update() {
 	}
 }
 
-// ppmdRange is RAR's carry-less range decoder over the LZ stream's
-// bits, read a byte at a time.
-type ppmdRange struct {
-	bits           *rarBits
-	low, code, rng uint32
-}
-
-func (r *ppmdRange) init() {
-	r.low, r.code, r.rng = 0, 0, 0xffffffff
-	for range 4 {
-		r.code = r.code<<8 | r.bits.take(8)
-	}
-}
-
-func (r *ppmdRange) threshold(total uint32) uint32 {
-	r.rng /= total
-	return (r.code - r.low) / r.rng
-}
-
-func (r *ppmdRange) decode(start, size uint32) {
-	r.low += start * r.rng
-	r.rng *= size
-	for {
-		if r.low^(r.low+r.rng) >= ppmdTop {
-			if r.rng >= ppmdBot {
-				return
-			}
-			r.rng = -r.low & (ppmdBot - 1)
-		}
-		r.code = r.code<<8 | r.bits.take(8)
-		r.rng <<= 8
-		r.low <<= 8
-	}
-}
-
-// ppmdH is the model.
-type ppmdH struct {
-	rc         ppmdRange
+// Model is a PPMd variant H model, decoding with rc.
+type Model struct {
+	rc         RangeDecoder
 	heap       []byte
 	size       uint32
 	text       uint32
@@ -163,25 +127,25 @@ type ppmdH struct {
 }
 
 // The heap's fields.
-func (p *ppmdH) u16(at uint32) uint32 { return uint32(binary.LittleEndian.Uint16(p.heap[at:])) }
+func (p *Model) u16(at uint32) uint32 { return uint32(binary.LittleEndian.Uint16(p.heap[at:])) }
 
-func (p *ppmdH) setU16(at, v uint32) {
+func (p *Model) setU16(at, v uint32) {
 	binary.LittleEndian.PutUint16(p.heap[at:], uint16(v)) //nolint:gosec // a 16-bit field
 }
-func (p *ppmdH) u32(at uint32) uint32      { return binary.LittleEndian.Uint32(p.heap[at:]) }
-func (p *ppmdH) setU32(at, v uint32)       { binary.LittleEndian.PutUint32(p.heap[at:], v) }
-func (p *ppmdH) numStats(c uint32) uint32  { return p.u16(c) }
-func (p *ppmdH) summFreq(c uint32) uint32  { return p.u16(c + 2) }
-func (p *ppmdH) stats(c uint32) uint32     { return p.u32(c + 4) }
-func (p *ppmdH) suffix(c uint32) uint32    { return p.u32(c + 8) }
-func (p *ppmdH) oneState(c uint32) uint32  { return c + 2 }
-func (p *ppmdH) sym(s uint32) uint32       { return uint32(p.heap[s]) }
-func (p *ppmdH) freq(s uint32) uint32      { return uint32(p.heap[s+1]) }
-func (p *ppmdH) setFreq(s, v uint32)       { p.heap[s+1] = byte(v) } //nolint:gosec // a byte field
-func (p *ppmdH) successor(s uint32) uint32 { return p.u32(s + 2) }
-func (p *ppmdH) setSuccessor(s, v uint32)  { p.setU32(s+2, v) }
-func (p *ppmdH) copyState(dst, src uint32) { copy(p.heap[dst:dst+6], p.heap[src:src+6]) }
-func (p *ppmdH) swapStates(a, b uint32) {
+func (p *Model) u32(at uint32) uint32      { return binary.LittleEndian.Uint32(p.heap[at:]) }
+func (p *Model) setU32(at, v uint32)       { binary.LittleEndian.PutUint32(p.heap[at:], v) }
+func (p *Model) numStats(c uint32) uint32  { return p.u16(c) }
+func (p *Model) summFreq(c uint32) uint32  { return p.u16(c + 2) }
+func (p *Model) stats(c uint32) uint32     { return p.u32(c + 4) }
+func (p *Model) suffix(c uint32) uint32    { return p.u32(c + 8) }
+func (p *Model) oneState(c uint32) uint32  { return c + 2 }
+func (p *Model) sym(s uint32) uint32       { return uint32(p.heap[s]) }
+func (p *Model) freq(s uint32) uint32      { return uint32(p.heap[s+1]) }
+func (p *Model) setFreq(s, v uint32)       { p.heap[s+1] = byte(v) } //nolint:gosec // a byte field
+func (p *Model) successor(s uint32) uint32 { return p.u32(s + 2) }
+func (p *Model) setSuccessor(s, v uint32)  { p.setU32(s+2, v) }
+func (p *Model) copyState(dst, src uint32) { copy(p.heap[dst:dst+6], p.heap[src:src+6]) }
+func (p *Model) swapStates(a, b uint32) {
 	var t [6]byte
 	copy(t[:], p.heap[a:a+6])
 	copy(p.heap[a:a+6], p.heap[b:b+6])
@@ -190,18 +154,18 @@ func (p *ppmdH) swapStates(a, b uint32) {
 
 // The allocator: free lists of blocks of each size, single-linked
 // through a block's first four bytes.
-func (p *ppmdH) insertNode(node uint32, indx int) {
+func (p *Model) insertNode(node uint32, indx int) {
 	p.setU32(node, p.freeList[indx])
 	p.freeList[indx] = node
 }
 
-func (p *ppmdH) removeNode(indx int) uint32 {
+func (p *Model) removeNode(indx int) uint32 {
 	node := p.freeList[indx]
 	p.freeList[indx] = p.u32(node)
 	return node
 }
 
-func (p *ppmdH) splitBlock(ptr uint32, oldIndx, newIndx int) {
+func (p *Model) splitBlock(ptr uint32, oldIndx, newIndx int) {
 	diff := ppmdIndx2Units[oldIndx] - ppmdIndx2Units[newIndx]
 	ptr += ppmdIndx2Units[newIndx] * ppmdUnit
 	if i := ppmdUnits2Indx[diff-1]; ppmdIndx2Units[i] != diff {
@@ -215,9 +179,9 @@ func (p *ppmdH) splitBlock(ptr uint32, oldIndx, newIndx int) {
 
 // The glue list: blocks as Stamp, NU, next and prev, doubly linked
 // through the sentinel unit past the heap.
-func (p *ppmdH) next(b uint32) uint32 { return p.u32(b + 4) }
-func (p *ppmdH) prev(b uint32) uint32 { return p.u32(b + 8) }
-func (p *ppmdH) insertAt(b, at uint32) {
+func (p *Model) next(b uint32) uint32 { return p.u32(b + 4) }
+func (p *Model) prev(b uint32) uint32 { return p.u32(b + 8) }
+func (p *Model) insertAt(b, at uint32) {
 	n := p.next(at)
 	p.setU32(b+8, at)
 	p.setU32(b+4, n)
@@ -225,13 +189,13 @@ func (p *ppmdH) insertAt(b, at uint32) {
 	p.setU32(n+8, b)
 }
 
-func (p *ppmdH) remove(b uint32) {
+func (p *Model) remove(b uint32) {
 	pr, n := p.prev(b), p.next(b)
 	p.setU32(pr+4, n)
 	p.setU32(n+8, pr)
 }
 
-func (p *ppmdH) glueFreeBlocks() {
+func (p *Model) glueFreeBlocks() {
 	s0 := p.sentinel
 	p.setU32(s0+4, s0)
 	p.setU32(s0+8, s0)
@@ -272,7 +236,7 @@ func (p *ppmdH) glueFreeBlocks() {
 	}
 }
 
-func (p *ppmdH) allocUnitsRare(indx int) uint32 {
+func (p *Model) allocUnitsRare(indx int) uint32 {
 	if p.glueCount == 0 {
 		p.glueCount = 255
 		p.glueFreeBlocks()
@@ -300,7 +264,7 @@ func (p *ppmdH) allocUnitsRare(indx int) uint32 {
 	return b
 }
 
-func (p *ppmdH) allocUnits(nu uint32) uint32 {
+func (p *Model) allocUnits(nu uint32) uint32 {
 	indx := ppmdUnits2Indx[nu-1]
 	if p.freeList[indx] != 0 {
 		return p.removeNode(indx)
@@ -314,7 +278,7 @@ func (p *ppmdH) allocUnits(nu uint32) uint32 {
 	return p.allocUnitsRare(indx)
 }
 
-func (p *ppmdH) allocContext() uint32 {
+func (p *Model) allocContext() uint32 {
 	if p.hiUnit != p.loUnit {
 		p.hiUnit -= ppmdUnit
 		return p.hiUnit
@@ -325,7 +289,7 @@ func (p *ppmdH) allocContext() uint32 {
 	return p.allocUnitsRare(0)
 }
 
-func (p *ppmdH) expandUnits(old, oldNU uint32) uint32 {
+func (p *Model) expandUnits(old, oldNU uint32) uint32 {
 	i0, i1 := ppmdUnits2Indx[oldNU-1], ppmdUnits2Indx[oldNU]
 	if i0 == i1 {
 		return old
@@ -338,7 +302,7 @@ func (p *ppmdH) expandUnits(old, oldNU uint32) uint32 {
 	return b
 }
 
-func (p *ppmdH) shrinkUnits(old, oldNU, newNU uint32) uint32 {
+func (p *Model) shrinkUnits(old, oldNU, newNU uint32) uint32 {
 	i0, i1 := ppmdUnits2Indx[oldNU-1], ppmdUnits2Indx[newNU-1]
 	if i0 == i1 {
 		return old
@@ -353,8 +317,9 @@ func (p *ppmdH) shrinkUnits(old, oldNU, newNU uint32) uint32 {
 	return old
 }
 
-// start allocates a heap of size bytes and starts a model of maxOrder.
-func (p *ppmdH) start(size uint32, maxOrder int) {
+// Start allocates a heap of size bytes, unless the last was as large,
+// and starts a model of maxOrder.
+func (p *Model) Start(size uint32, maxOrder int) {
 	if p.size != size {
 		p.heap = make([]byte, 1+size+2*ppmdUnit)
 		p.size = size
@@ -366,7 +331,7 @@ func (p *ppmdH) start(size uint32, maxOrder int) {
 	p.dummy.shift = ppmdPeriodBits
 }
 
-func (p *ppmdH) restart() {
+func (p *Model) restart() {
 	p.charMask = [256]byte{}
 	p.freeList = [ppmdIndexes]uint32{}
 	p.text = 1
@@ -408,7 +373,7 @@ func (p *ppmdH) restart() {
 
 // createSuccessors makes the contexts the found state leads to from
 // the minimal context up, false when the heap is full.
-func (p *ppmdH) createSuccessors(skip bool) (uint32, bool) {
+func (p *Model) createSuccessors(skip bool) (uint32, bool) {
 	c := p.minContext
 	upBranch := p.successor(p.foundState)
 	var ps [ppmdMaxOrder]uint32
@@ -482,7 +447,7 @@ func (p *ppmdH) createSuccessors(skip bool) (uint32, bool) {
 	return c, true
 }
 
-func (p *ppmdH) updateModel() {
+func (p *Model) updateModel() {
 	fs := p.foundState
 	fsym, ffreq := p.sym(fs), p.freq(fs)
 	fSuccessor := p.successor(fs)
@@ -614,7 +579,7 @@ func (p *ppmdH) updateModel() {
 	p.minContext, p.maxContext = fSuccessor, fSuccessor
 }
 
-func (p *ppmdH) rescale() {
+func (p *Model) rescale() {
 	c := p.minContext
 	stats := p.stats(c)
 	oldNS := p.numStats(c)
@@ -686,8 +651,11 @@ func (p *ppmdH) rescale() {
 	p.foundState = p.stats(c)
 }
 
-// decodeChar decodes a symbol, -1 for a stream that does not decode.
-func (p *ppmdH) decodeChar() int {
+// DecodeSymbol decodes a symbol with rc, -1 for an escape past the
+// order-0 context, which ends a 7z stream, or a model a corrupt stream
+// broke.
+func (p *Model) DecodeSymbol(rc RangeDecoder) int {
+	p.rc = rc
 	if !p.valid(p.minContext) {
 		return -1
 	}
@@ -727,19 +695,19 @@ func (p *ppmdH) decodeChar() int {
 }
 
 // valid reports whether c lies in the units, past the text.
-func (p *ppmdH) valid(c uint32) bool { return c > p.text && c+ppmdUnit <= 1+p.size }
+func (p *Model) valid(c uint32) bool { return c > p.text && c+ppmdUnit <= 1+p.size }
 
-func (p *ppmdH) decodeSymbol1() bool {
+func (p *Model) decodeSymbol1() bool {
 	c := p.minContext
 	s := p.stats(c)
 	scale := p.summFreq(c)
-	count := p.rc.threshold(scale)
+	count := p.rc.Threshold(scale)
 	if count >= scale {
 		return false
 	}
 	hi := p.freq(s)
 	if count < hi {
-		p.rc.decode(0, hi)
+		p.rc.Decode(0, hi)
 		if 2*hi > scale {
 			p.prevSuccess = 1
 		} else {
@@ -759,13 +727,13 @@ func (p *ppmdH) decodeSymbol1() bool {
 		s += 6
 		hi += p.freq(s)
 		if hi > count {
-			p.rc.decode(hi-p.freq(s), p.freq(s))
+			p.rc.Decode(hi-p.freq(s), p.freq(s))
 			p.update1(s)
 			return true
 		}
 	}
 	p.hiBitsFlag = uint32(ppmdHB2Flag[p.sym(p.foundState)])
-	p.rc.decode(hi, scale-hi)
+	p.rc.Decode(hi, scale-hi)
 	p.numMasked = p.numStats(c)
 	p.foundState = 0
 	p.charMask[p.sym(s)] = p.escCount
@@ -776,7 +744,7 @@ func (p *ppmdH) decodeSymbol1() bool {
 	return true
 }
 
-func (p *ppmdH) update1(s uint32) {
+func (p *Model) update1(s uint32) {
 	c := p.minContext
 	p.foundState = s
 	p.setFreq(s, p.freq(s)+4)
@@ -791,14 +759,13 @@ func (p *ppmdH) update1(s uint32) {
 	}
 }
 
-func (p *ppmdH) decodeBinSymbol() {
+func (p *Model) decodeBinSymbol() {
 	c := p.minContext
 	rs := p.oneState(c)
 	p.hiBitsFlag = uint32(ppmdHB2Flag[p.sym(p.foundState)])
 	idx := p.prevSuccess + uint32(ppmdNS2BSIndx[p.numStats(p.suffix(c))-1]) + p.hiBitsFlag + 2*uint32(ppmdHB2Flag[p.sym(rs)]) + uint32((p.runLength>>26)&0x20)
 	bs := &p.binSumm[p.freq(rs)-1][idx]
-	if p.rc.threshold(ppmdBinScale) < uint32(*bs) {
-		p.rc.decode(0, uint32(*bs))
+	if p.rc.DecodeBit(uint32(*bs), ppmdBinScale) == 0 {
 		p.foundState = rs
 		if p.freq(rs) < 128 {
 			p.setFreq(rs, p.freq(rs)+1)
@@ -808,7 +775,6 @@ func (p *ppmdH) decodeBinSymbol() {
 		p.runLength++
 		return
 	}
-	p.rc.decode(uint32(*bs), ppmdBinScale-uint32(*bs))
 	*bs -= ppmdMean(*bs)
 	p.initEsc = uint32(ppmdExpEscape[*bs>>10])
 	p.numMasked = 1
@@ -819,7 +785,7 @@ func (p *ppmdH) decodeBinSymbol() {
 
 func ppmdMean(v uint16) uint16 { return (v + 1<<(ppmdPeriodBits-2)) >> ppmdPeriodBits }
 
-func (p *ppmdH) decodeSymbol2() bool {
+func (p *Model) decodeSymbol2() bool {
 	c := p.minContext
 	diff := p.numStats(c) - p.numMasked
 	var see *ppmdSee
@@ -856,7 +822,7 @@ func (p *ppmdH) decodeSymbol2() bool {
 		n++
 	}
 	scale += hi
-	count := p.rc.threshold(scale)
+	count := p.rc.Threshold(scale)
 	if count >= scale {
 		return false
 	}
@@ -871,7 +837,7 @@ func (p *ppmdH) decodeSymbol2() bool {
 			k++
 		}
 		s = ps[k]
-		p.rc.decode(hi-p.freq(s), p.freq(s))
+		p.rc.Decode(hi-p.freq(s), p.freq(s))
 		see.update()
 		p.foundState = s
 		p.setFreq(s, p.freq(s)+4)
@@ -883,7 +849,7 @@ func (p *ppmdH) decodeSymbol2() bool {
 		p.runLength = p.initRL
 		return true
 	}
-	p.rc.decode(hi, scale-hi)
+	p.rc.Decode(hi, scale-hi)
 	for _, s := range ps[:n] {
 		p.charMask[p.sym(s)] = p.escCount
 	}
@@ -892,135 +858,16 @@ func (p *ppmdH) decodeSymbol2() bool {
 	return true
 }
 
-// startPPM starts a PPMd block: a byte of flags and the order, the
-// heap's size in MiB and the escape symbol when they say, then the
-// range coder.
-func (d *rar29Decoder) startPPM() error {
-	flags := byte(d.bits.take(8)) //nolint:gosec // eight bits
-	reset := flags&0x20 != 0
-	var mb uint32
-	if reset {
-		mb = d.bits.take(8)
-	} else if d.ppmd == nil {
-		return fmt.Errorf("%w: a PPMd block without a model", ErrCorrupt)
-	}
-	if flags&0x40 != 0 {
-		d.escape = byte(d.bits.take(8)) //nolint:gosec // eight bits
-	}
-	if d.ppmd == nil {
-		d.ppmd = &ppmdH{}
-	}
-	d.ppmd.rc.bits = &d.bits
-	d.ppmd.rc.init()
-	if reset {
-		order := int(flags&0x1f) + 1
-		if order > 16 {
-			order = 16 + (order-16)*3
-		}
-		if order == 1 {
-			return fmt.Errorf("%w: a PPMd model of order 1", ErrCorrupt)
-		}
-		size := (mb + 1) << 20
-		if uint64(size) > Window {
-			return fmt.Errorf("%w: a PPMd model of %d bytes", ErrUnsupported, size)
-		}
-		d.ppmd.start(size, order)
-	}
-	if d.bits.overrun() {
-		return fmt.Errorf("%w: RAR data cut short", ErrCorrupt)
-	}
-	d.ppm, d.tables = true, true
-	return nil
-}
-
-// ppmChar decodes a symbol of the PPMd stream, which must decode.
-func (d *rar29Decoder) ppmChar() (byte, error) {
-	c := d.ppmd.decodeChar()
-	if c < 0 || d.bits.overrun() {
-		return 0, fmt.Errorf("%w: RAR PPMd data", ErrCorrupt)
-	}
-	return byte(c), nil //nolint:gosec // a symbol, below 256
-}
-
-// ppmSymbol decodes a symbol of the PPMd stream: a byte, or after the
-// escape byte a command: new tables, the file's end, a filter, a copy
-// or a run.
-func (d *rar29Decoder) ppmSymbol() error {
-	c, err := d.ppmChar()
-	if err != nil {
-		return err
-	}
-	if c != d.escape {
-		d.put(c)
-		return nil
-	}
-	cmd, err := d.ppmChar()
-	if err != nil {
-		return err
-	}
-	switch cmd {
-	case 0:
-		return d.readTables()
-	case 2:
-		d.finished = true
-		return nil
-	case 3:
-		code, err := d.ppmVMCode()
-		if err != nil {
-			return err
-		}
-		return d.addVMCode(code)
-	case 4:
-		var b [4]byte
-		for i := range b {
-			if b[i], err = d.ppmChar(); err != nil {
-				return err
-			}
-		}
-		dist := uint64(b[0])<<16 | uint64(b[1])<<8 | uint64(b[2])
-		return d.copy(uint32(b[3])+32, dist+2)
-	case 5:
-		n, err := d.ppmChar()
-		if err != nil {
-			return err
-		}
-		return d.copy(uint32(n)+4, 1)
-	}
-	d.put(c)
-	return nil
-}
-
-// ppmVMCode reads a filter's code from the PPMd stream.
-func (d *rar29Decoder) ppmVMCode() ([]byte, error) {
-	first, err := d.ppmChar()
-	if err != nil {
-		return nil, err
-	}
-	n := uint32(first&7) + 1
-	switch n {
-	case 7:
-		b, err := d.ppmChar()
-		if err != nil {
-			return nil, err
-		}
-		n = uint32(b) + 7
-	case 8:
-		hi, err := d.ppmChar()
-		if err != nil {
-			return nil, err
-		}
-		lo, err := d.ppmChar()
-		if err != nil {
-			return nil, err
-		}
-		n = uint32(hi)<<8 | uint32(lo)
-	}
-	code := make([]byte, 1+n)
-	code[0] = first
-	for i := range n {
-		if code[1+i], err = d.ppmChar(); err != nil {
-			return nil, err
-		}
-	}
-	return code, nil
+// RangeDecoder is the range decoder a format codes the model's
+// symbols with.
+type RangeDecoder interface {
+	// Threshold divides the range by total and is where the code lies
+	// in it.
+	Threshold(total uint32) uint32
+	// Decode takes the symbol from start, size long, of the total
+	// Threshold divided by.
+	Decode(start, size uint32)
+	// DecodeBit decodes a binary symbol, 0 with probability size0 of
+	// total.
+	DecodeBit(size0, total uint32) uint32
 }
