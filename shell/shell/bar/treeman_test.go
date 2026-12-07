@@ -98,8 +98,8 @@ func TestLoadFileAppliesTreeman(t *testing.T) {
 	}
 }
 
-// The watcher's update: the icon and severity class follow the worst
-// bucket, hide-if-empty collapses the module root on an empty daemon
+// The watcher's update: the icon follows the worst bucket, the classes
+// name the ending and a setup apart so both show at once, hide-if-empty collapses the module root on an empty daemon
 // and only then, and a missing treeman reads "--".
 func TestTreemanModuleFollowsBuckets(t *testing.T) {
 	cfg := config.Defaults()
@@ -119,24 +119,29 @@ func TestTreemanModuleFollowsBuckets(t *testing.T) {
 	}
 	cfg.Treeman.IconPreparing, cfg.Treeman.IconTearingDown, cfg.Treeman.IconFailed = "tb-loader-symbolic", "tb-trash-symbolic", "tb-x-symbolic"
 	for _, tc := range []struct {
-		status      treeman.Status
-		icon, class string
+		status   treeman.Status
+		icon     string
+		activity config.TreemanActivity
+		on       []string
 	}{
-		{treeman.Status{Total: 2, Stable: 1, Up: 1}, cfg.Treeman.IconPreparing, "preparing"},
-		{treeman.Status{Total: 2, Up: 1, Down: 1}, cfg.Treeman.IconTearingDown, "tearing-down"},
-		{treeman.Status{Total: 2, Stable: 1, Failed: 1}, cfg.Treeman.IconFailed, "failed"},
+		{treeman.Status{Total: 2, Stable: 1, Up: 1}, cfg.Treeman.IconPreparing, config.TreemanActivity{Preparing: true}, []string{"preparing"}},
+		{treeman.Status{Total: 1, Down: 1}, cfg.Treeman.IconTearingDown, config.TreemanActivity{Ending: config.TreemanEndingTearingDown}, []string{"tearing-down"}},
+		{treeman.Status{Total: 2, Up: 1, Down: 1}, cfg.Treeman.IconTearingDown, config.TreemanActivity{Ending: config.TreemanEndingTearingDown, Preparing: true}, []string{"tearing-down", "preparing"}},
+		{treeman.Status{Total: 2, Stable: 1, Failed: 1}, cfg.Treeman.IconFailed, config.TreemanActivity{Ending: config.TreemanEndingFailed}, []string{"failed"}},
+		{treeman.Status{Total: 3, Up: 1, Down: 1, Failed: 1}, cfg.Treeman.IconFailed, config.TreemanActivity{Ending: config.TreemanEndingFailed, Preparing: true}, []string{"failed", "preparing"}},
+		{treeman.Status{Total: 1, Stable: 1}, cfg.Treeman.IconName, config.TreemanActivity{}, nil},
 	} {
 		src.status = &tc.status
 		tm.refresh()
-		if tm.icon.Name() != tc.icon || !widget.HasClass(chrome, tc.class) {
-			t.Errorf("%+v: icon %q classes %v, want %q and .%s", tc.status, tm.icon.Name(), chrome.Classes(), tc.icon, tc.class)
+		if tm.icon.Name() != tc.icon {
+			t.Errorf("%+v: icon %q, want %q", tc.status, tm.icon.Name(), tc.icon)
 		}
-		if got := treemanDisplay(cfg.Treeman, &tc.status).state; string(got) != tc.class {
-			t.Errorf("%+v: state %q, want %q", tc.status, got, tc.class)
+		if got := treemanDisplay(cfg.Treeman, &tc.status).activity; got != tc.activity {
+			t.Errorf("%+v: activity %+v, want %+v", tc.status, got, tc.activity)
 		}
-		for _, other := range []string{"preparing", "tearing-down", "failed"} {
-			if other != tc.class && widget.HasClass(chrome, other) {
-				t.Errorf("%+v kept .%s", tc.status, other)
+		for _, class := range []string{"preparing", "tearing-down", "failed"} {
+			if want := slices.Contains(tc.on, class); widget.HasClass(chrome, class) != want {
+				t.Errorf("%+v: .%s on %v, want %v (classes %v)", tc.status, class, !want, want, chrome.Classes())
 			}
 		}
 	}

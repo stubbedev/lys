@@ -18,36 +18,22 @@
      stroke-linejoin="round">
     <path
        id="root"
-       d="M 14.5,5.5 A 2.5,2.5 0 0 1 12,8 2.5,2.5 0 0 1 9.5,5.5 2.5,2.5 0 0 1 12,3 2.5,2.5 0 0 1 14.5,5.5 Z" />
+       d="M 15,5 A 3,3 0 0 1 12,8 3,3 0 0 1 9,5 3,3 0 0 1 12,2 3,3 0 0 1 15,5 Z" />
     <path
        id="trunk"
-       d="M12 8L12 12" />
+       d="M12 8L12 10" />
     <path
        id="branch-left"
-       d="M12 12L8 12A2 2 0 0 0 6 14L6 16A2.5 2.5 0 1 0 6 21A2.5 2.5 0 1 0 6 16" />
+       d="M12 10C12 12.5 5.5 11.5 5.5 15A3 3 0 1 0 5.5 21A3 3 0 1 0 5.5 15" />
     <path
        id="branch-right"
-       d="M12 12L16 12A2 2 0 0 1 18 14L18 16A2.5 2.5 0 1 1 18 21A2.5 2.5 0 1 1 18 16" />
+       d="M12 10C12 12.5 18.5 11.5 18.5 15A3 3 0 1 1 18.5 21A3 3 0 1 1 18.5 15" />
     <path
-       id="stem-right"
-       d="M12 12L16 12A2 2 0 0 1 18 14L18 16" />
+       id="flow-left"
+       d="M12 10C12 12.5 5.5 11.5 5.5 15A3 3 0 1 0 5.5 21" />
     <path
-       id="leaf-right"
-       d="M18 16A2.5 2.5 0 1 1 18 21A2.5 2.5 0 1 1 18 16" />
-  </g>
-  <g
-     id="reaped"
-     fill="none"
-     stroke="#000"
-     stroke-width="1.5"
-     stroke-linecap="round"
-     stroke-linejoin="round">
-    <path
-       id="stem-right-dotted"
-       d="M14.4 12L14.41 12M16.78 12.16L16.79 12.17M18 14L18 14.01" />
-    <path
-       id="stem-right-dotted.bold"
-       d="M15.57 12L15.58 12M18 14L18 14.01" />
+       id="flow-right"
+       d="M12 10C12 12.5 18.5 11.5 18.5 15A3 3 0 1 1 18.5 21" />
   </g>
   <g
      id="failed"
@@ -58,9 +44,9 @@
      stroke-linejoin="round">
     <path
        id="cross-a"
-       d="M16.5 17L19.5 20" />
+       d="M3 15.5L8 20.5" />
     <path
        id="cross-b"
-       d="M19.5 17L16.5 20" />
+       d="M8 15.5L3 20.5" />
   </g>
 </svg>

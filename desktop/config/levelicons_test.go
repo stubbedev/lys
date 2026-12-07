@@ -325,7 +325,7 @@ func TestTheBundledAnimatedIconsDeclareTheirVocabulary(t *testing.T) {
 		NotificationAnimatedIcon:  {NotificationIdle, NotificationUnread, NotificationDnd},
 		IdleInhibitAnimatedIcon:   {IdleInhibitActive, IdleInhibitInactive},
 		ControlCenterAnimatedIcon: {ControlCenterClosed, ControlCenterOpen},
-		TreemanAnimatedIcon:       {TreemanReady, TreemanPreparing, TreemanTearingDown, TreemanFailed},
+		TreemanAnimatedIcon:       {TreemanReady, TreemanPreparing, TreemanTearingDown, TreemanFailed, TreemanTearingDownPreparing, TreemanFailedPreparing},
 	} {
 		svg, err := fs.ReadFile(resources.Icons, path.Join(resources.IconsDir, icon+".svg"))
 		if err != nil {
@@ -375,8 +375,8 @@ func TestEveryDefaultStateIsDeclared(t *testing.T) {
 	for _, icon := range d.IdleInhibit.Icons() {
 		choices = append(choices, icon.IconChoice)
 	}
-	for _, s := range []IconState{TreemanReady, TreemanPreparing, TreemanTearingDown, TreemanFailed} {
-		choices = append(choices, d.Treeman.StateIcon(s))
+	for _, a := range TreemanActivities() {
+		choices = append(choices, d.Treeman.ActivityIcon(a))
 	}
 	choices = append(choices, d.ControlCenter.IconWhile(false), d.ControlCenter.IconWhile(true))
 	for _, m := range []BarModule{ModuleAudio, ModuleMicrophone, ModuleBattery, ModuleBluetooth, ModuleBrightness, ModuleNetwork, ModuleNotifications, ModuleIdleInhibit} {
@@ -435,5 +435,37 @@ func TestEverySampleIconIsItsSampledStatesIcon(t *testing.T) {
 	}
 	if icon, ok := c.SampleIcon(ModuleCPU); !ok || icon != c.CPU.Icon() {
 		t.Errorf("the CPU's sample shows %+v, want its one icon", icon)
+	}
+}
+
+// Each activity has its own state, and the fixed icons fall back from
+// the worst ending to a setup to rest.
+func TestTreemanActivityPicksItsStateAndIcon(t *testing.T) {
+	c := TreemanConfig{IconName: "rest", IconPreparing: "up", IconTearingDown: "down", IconFailed: "x"}
+	for _, tc := range []struct {
+		activity TreemanActivity
+		state    IconState
+		icon     string
+	}{
+		{TreemanActivity{}, TreemanReady, "rest"},
+		{TreemanActivity{Preparing: true}, TreemanPreparing, "up"},
+		{TreemanActivity{Ending: TreemanEndingTearingDown}, TreemanTearingDown, "down"},
+		{TreemanActivity{Ending: TreemanEndingTearingDown, Preparing: true}, TreemanTearingDownPreparing, "down"},
+		{TreemanActivity{Ending: TreemanEndingFailed}, TreemanFailed, "x"},
+		{TreemanActivity{Ending: TreemanEndingFailed, Preparing: true}, TreemanFailedPreparing, "x"},
+	} {
+		if got := c.ActivityIcon(tc.activity); got != (IconChoice{Name: tc.icon, State: tc.state}) {
+			t.Errorf("%+v: %+v, want %s in %s", tc.activity, got, tc.icon, tc.state)
+		}
+	}
+	seen := map[IconState]TreemanActivity{}
+	for _, a := range TreemanActivities() {
+		if prev, ok := seen[a.State()]; ok {
+			t.Errorf("%+v and %+v share state %q", prev, a, a.State())
+		}
+		seen[a.State()] = a
+	}
+	if len(seen) != 6 {
+		t.Errorf("%d activities, want all six", len(seen))
 	}
 }

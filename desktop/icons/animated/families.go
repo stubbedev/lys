@@ -390,37 +390,53 @@ func controlCenter() Family {
 	}
 }
 
-// treeman is a repository's tree: its root at the top, a trunk, and a
-// crossbar that turns down into two worktrees, each a leaf. While a
-// worktree is prepared, its leaf waits faint and its stem grows from
-// the trunk towards it again and again. While one is reaped, its branch
-// draws back into the trunk and leaves a dotted trail, with a cross in
-// place of its leaf. On a failure the leaf unwinds back to the corner
-// and the cross is drawn where it was.
+// treeman is a repository and its worktrees: the repository a ring at
+// the top, a trunk, and two branches curving out into a ring each. The
+// left branch shows worktrees ending, the right those being set up, so
+// both show while they happen together. While one is set up, the right
+// branch waits faint and grows from the trunk halfway round its ring
+// again and again; while one is torn down, the left one waits faint and
+// flows from halfway round its ring back into the trunk again and again.
+// Held still, each stops halfway, apart from the resting tree. On a
+// failure the left ring unwinds to the branch's end and a cross the
+// ring's size is drawn in its place.
 func treeman() Family {
-	const (
-		ready       = config.TreemanReady
-		preparing   = config.TreemanPreparing
-		tearingDown = config.TreemanTearingDown
-		failed      = config.TreemanFailed
-	)
-	every := states{ready, preparing, tearingDown, failed}
-	ended := states{tearingDown, failed}
+	var every, endingLeft, tearingDown, failed, settingUp, idleRight states
+	for _, act := range config.TreemanActivities() {
+		st := act.State()
+		every = append(every, st)
+		switch act.Ending {
+		case config.TreemanEndingTearingDown:
+			tearingDown = append(tearingDown, st)
+		case config.TreemanEndingFailed:
+			failed = append(failed, st)
+			endingLeft = append(endingLeft, st)
+		default:
+			endingLeft = append(endingLeft, st)
+		}
+		if act.Preparing {
+			settingUp = append(settingUp, st)
+		} else {
+			idleRight = append(idleRight, st)
+		}
+	}
 	sprout := Motion{Transition: Draw, Duration: blendTime, Easing: EaseOut, Origin: FromStart}
+	flow := &Loop{Direction: Grow, Duration: growTime, Easing: EaseInOut}
 	return Family{
 		Name:    config.TreemanAnimatedIcon,
 		States:  every,
-		Initial: ready,
+		Initial: config.TreemanActivity{}.State(),
 		Layers: []Layer{
 			cut(a("treeman", "root"), every),
 			cut(a("treeman", "trunk"), every),
-			cut(a("treeman", "branch-left"), every),
-			{Stroke: a("treeman", "branch-right"), States: states{ready, failed}, Motion: sprout, Pose: &Pose{States: states{failed}, Keep: 2, Blend: blended}},
-			track(a("treeman", "leaf-right"), states{preparing}),
-			looping(a("treeman", "stem-right"), states{preparing}, &Loop{Direction: Grow, Duration: growTime, Easing: EaseInOut}),
-			lit(a("treeman", "stem-right-dotted"), states{tearingDown}, faded),
-			lit(a("treeman", "cross-a"), ended, drawn(FromMiddle, 0)),
-			lit(a("treeman", "cross-b"), ended, drawn(FromMiddle, stagger)),
+			{Stroke: a("treeman", "branch-left"), States: endingLeft, Motion: sprout, Pose: &Pose{States: failed, Keep: 1, Blend: blended}},
+			track(a("treeman", "branch-left"), tearingDown),
+			{Stroke: a("treeman", "flow-left"), States: tearingDown, Motion: Motion{Transition: Fade, Duration: fadeTime, Easing: EaseInOut, Origin: FromEnd}, Loop: flow},
+			lit(a("treeman", "cross-a"), failed, drawn(FromMiddle, 0)),
+			lit(a("treeman", "cross-b"), failed, drawn(FromMiddle, stagger)),
+			{Stroke: a("treeman", "branch-right"), States: idleRight, Motion: sprout},
+			track(a("treeman", "branch-right"), settingUp),
+			looping(a("treeman", "flow-right"), settingUp, flow),
 		},
 	}
 }

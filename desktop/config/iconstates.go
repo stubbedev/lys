@@ -153,12 +153,57 @@ const (
 	ControlCenterOpen   IconState = "open"
 )
 
-// The treeman icon's states, after the worst of the worktrees: all at
-// rest, one being prepared, one being torn down, one whose last
-// finalize failed.
+// The treeman icon's states, one per TreemanActivity: its left branch
+// shows the worktrees ending, its right branch those being set up, so
+// both show while they happen together.
 const (
-	TreemanReady       IconState = "ready"
-	TreemanPreparing   IconState = "preparing"
-	TreemanTearingDown IconState = "tearing-down"
-	TreemanFailed      IconState = "failed"
+	TreemanReady                IconState = "ready"
+	TreemanPreparing            IconState = "preparing"
+	TreemanTearingDown          IconState = "tearing-down"
+	TreemanFailed               IconState = "failed"
+	TreemanTearingDownPreparing IconState = "tearing-down-preparing"
+	TreemanFailedPreparing      IconState = "failed-preparing"
 )
+
+// TreemanEnding is the worst of how the worktrees end: none, one being
+// torn down, or one whose setup or prepare failed.
+type TreemanEnding uint8
+
+// TreemanEnding values, the worse last.
+const (
+	TreemanEndingNone TreemanEnding = iota
+	TreemanEndingTearingDown
+	TreemanEndingFailed
+)
+
+// TreemanActivity is what the worktrees are doing: the worst ending,
+// on the icon's left branch, and whether any is being set up, on its
+// right.
+type TreemanActivity struct {
+	Ending    TreemanEnding
+	Preparing bool
+}
+
+// treemanStates are the icon states by ending, then by preparing.
+var treemanStates = [...][2]IconState{
+	TreemanEndingNone:        {TreemanReady, TreemanPreparing},
+	TreemanEndingTearingDown: {TreemanTearingDown, TreemanTearingDownPreparing},
+	TreemanEndingFailed:      {TreemanFailed, TreemanFailedPreparing},
+}
+
+// State is the icon state showing a.
+func (a TreemanActivity) State() IconState {
+	if a.Preparing {
+		return treemanStates[a.Ending][1]
+	}
+	return treemanStates[a.Ending][0]
+}
+
+// TreemanActivities are every activity, at rest first.
+func TreemanActivities() []TreemanActivity {
+	out := make([]TreemanActivity, 0, 2*len(treemanStates))
+	for ending := range TreemanEnding(len(treemanStates)) {
+		out = append(out, TreemanActivity{Ending: ending}, TreemanActivity{Ending: ending, Preparing: true})
+	}
+	return out
+}

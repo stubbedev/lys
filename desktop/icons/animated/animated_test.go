@@ -129,7 +129,7 @@ func stateNames(in []config.IconState) []string {
 }
 
 func TestOnlyPassingStatesLoop(t *testing.T) {
-	passing := []config.IconState{config.WifiAcquiring, config.WiredAcquiring, config.BluetoothSearching, config.TreemanPreparing, config.TreemanTearingDown}
+	passing := []config.IconState{config.WifiAcquiring, config.WiredAcquiring, config.BluetoothSearching, config.TreemanPreparing, config.TreemanTearingDown, config.TreemanTearingDownPreparing, config.TreemanFailedPreparing}
 	for _, s := range config.VpnMarkable {
 		passing = append(passing, s.MarkedBy(config.VpnMarkConnecting))
 	}

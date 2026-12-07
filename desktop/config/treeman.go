@@ -14,14 +14,16 @@ type TreemanConfig struct {
 	// Module icon (shown when every worktree is resting-ready), put in
 	// the `ready` state.
 	IconName string `cfg:"icon-name"`
-	// Icon shown while any worktree is being prepared, put in the
-	// `preparing` state.
+	// Icon shown while any worktree is being prepared and none is being
+	// torn down or has failed, put in the `preparing` state.
 	IconPreparing string `cfg:"icon-preparing"`
-	// Icon shown while any worktree is being torn down, put in the
-	// `tearing-down` state.
+	// Icon shown while any worktree is being torn down and none has
+	// failed, put in the `tearing-down` state, or `tearing-down-preparing`
+	// while another is being prepared.
 	IconTearingDown string `cfg:"icon-tearing-down"`
 	// Icon shown when any worktree's last finalize errored, put in the
-	// `failed` state.
+	// `failed` state, or `failed-preparing` while another is being
+	// prepared.
 	IconFailed string `cfg:"icon-failed"`
 	// Collapse the module entirely when there are no active worktrees.
 	HideIfEmpty bool `cfg:"hide-if-empty"`

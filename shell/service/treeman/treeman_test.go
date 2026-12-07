@@ -16,22 +16,6 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
-func TestWorstBucket(t *testing.T) {
-	for _, tc := range []struct {
-		status Status
-		want   Bucket
-	}{
-		{Status{Total: 1, Stable: 1}, BucketStable},
-		{Status{Total: 2, Stable: 1, Up: 1}, BucketUp},
-		{Status{Total: 3, Stable: 1, Up: 1, Down: 1}, BucketDown},
-		{Status{Total: 4, Stable: 1, Up: 1, Down: 1, Failed: 1}, BucketFailed},
-	} {
-		if got := tc.status.WorstBucket(); got != tc.want {
-			t.Errorf("%+v: worst = %v, want %v", tc.status, got, tc.want)
-		}
-	}
-}
-
 func TestSocketPathLookup(t *testing.T) {
 	t.Setenv("TREEMAN_SOCKET", "/custom/treeman.sock")
 	t.Setenv("XDG_RUNTIME_DIR", "/run/user/1000")
@@ -124,8 +108,8 @@ func TestStatusComesFromTheJSONStatusCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitStatus(t, s, ticks, 3)
-	if got := s.Status().WorstBucket(); got != BucketFailed {
-		t.Errorf("worst = %v", got)
+	if got := s.Status(); got.Up != 1 || got.Failed != 1 {
+		t.Errorf("status = %+v, want one up and one failed", got)
 	}
 }
 

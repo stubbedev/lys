@@ -69,21 +69,23 @@ func (c StorageConfig) Icon() IconConfig { return IconWith(c.IconShow, c.IconNam
 
 // Icon is the treeman stable icon.
 func (c TreemanConfig) Icon() IconConfig {
-	return ChoiceIcon(c.IconShow, c.StateIcon(TreemanReady), c.IconColor)
+	return ChoiceIcon(c.IconShow, c.ActivityIcon(TreemanActivity{}), c.IconColor)
 }
 
-// StateIcon is the icon of the worktrees' worst state, put in it.
-func (c TreemanConfig) StateIcon(state IconState) IconChoice {
+// ActivityIcon is the icon showing what the worktrees are doing, put in
+// its state: the icon for the worst ending, else for preparing, else
+// the resting one. An animated icon shows both sides at once.
+func (c TreemanConfig) ActivityIcon(a TreemanActivity) IconChoice {
 	name := c.IconName
-	switch state {
-	case TreemanPreparing:
-		name = c.IconPreparing
-	case TreemanTearingDown:
-		name = c.IconTearingDown
-	case TreemanFailed:
+	switch {
+	case a.Ending == TreemanEndingFailed:
 		name = c.IconFailed
+	case a.Ending == TreemanEndingTearingDown:
+		name = c.IconTearingDown
+	case a.Preparing:
+		name = c.IconPreparing
 	}
-	return IconChoice{Name: name, State: state}
+	return IconChoice{Name: name, State: a.State()}
 }
 
 // Icon is the weather fallback icon.

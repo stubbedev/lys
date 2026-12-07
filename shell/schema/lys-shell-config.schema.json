@@ -10292,7 +10292,7 @@
         "icon-failed": {
           "$ref": "#/$defs/string",
           "default": "lys-treeman-animated-symbolic",
-          "description": "Icon shown when any worktree's last finalize errored, put in the\n`failed` state."
+          "description": "Icon shown when any worktree's last finalize errored, put in the\n`failed` state, or `failed-preparing` while another is being\nprepared."
         },
         "icon-name": {
           "$ref": "#/$defs/string",
@@ -10302,7 +10302,7 @@
         "icon-preparing": {
           "$ref": "#/$defs/string",
           "default": "lys-treeman-animated-symbolic",
-          "description": "Icon shown while any worktree is being prepared, put in the\n`preparing` state."
+          "description": "Icon shown while any worktree is being prepared and none is being\ntorn down or has failed, put in the `preparing` state."
         },
         "icon-show": {
           "$ref": "#/$defs/boolean",
@@ -10312,7 +10312,7 @@
         "icon-tearing-down": {
           "$ref": "#/$defs/string",
           "default": "lys-treeman-animated-symbolic",
-          "description": "Icon shown while any worktree is being torn down, put in the\n`tearing-down` state."
+          "description": "Icon shown while any worktree is being torn down and none has\nfailed, put in the `tearing-down` state, or `tearing-down-preparing`\nwhile another is being prepared."
         },
         "label-color": {
           "$ref": "#/$defs/ColorValue",

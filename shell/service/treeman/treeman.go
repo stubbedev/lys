@@ -28,7 +28,7 @@ import (
 // strings.
 type Bucket int
 
-// Buckets, most severe last for the comparison in WorstBucket.
+// Buckets, most severe last.
 const (
 	BucketStable Bucket = iota
 	BucketUp
@@ -132,19 +132,6 @@ type Status struct {
 	Failed uint32 `json:"failed"`
 	Class  string `json:"class"`
 	Repos  []Repo `json:"repos"`
-}
-
-// WorstBucket is the worst bucket across worktrees: failed > down > up > stable.
-func (s Status) WorstBucket() Bucket {
-	switch {
-	case s.Failed > 0:
-		return BucketFailed
-	case s.Down > 0:
-		return BucketDown
-	case s.Up > 0:
-		return BucketUp
-	}
-	return BucketStable
 }
 
 // socketName is treeman's socket in the directory it is found in.

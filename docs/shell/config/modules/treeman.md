@@ -24,9 +24,9 @@ bar:
 |---|---|---|---|
 | `format` | string | `"{{ total }}"` | Format string for the label. |
 | `icon-name` | string | `"lys-treeman-animated-symbolic"` | Module icon (shown when every worktree is resting-ready), put in the `ready` state. |
-| `icon-preparing` | string | `"lys-treeman-animated-symbolic"` | Icon shown while any worktree is being prepared, put in the `preparing` state. |
-| `icon-tearing-down` | string | `"lys-treeman-animated-symbolic"` | Icon shown while any worktree is being torn down, put in the `tearing-down` state. |
-| `icon-failed` | string | `"lys-treeman-animated-symbolic"` | Icon shown when any worktree's last finalize errored, put in the `failed` state. |
+| `icon-preparing` | string | `"lys-treeman-animated-symbolic"` | Icon shown while any worktree is being prepared and none is being torn down or has failed, put in the `preparing` state. |
+| `icon-tearing-down` | string | `"lys-treeman-animated-symbolic"` | Icon shown while any worktree is being torn down and none has failed, put in the `tearing-down` state, or `tearing-down-preparing` while another is being prepared. |
+| `icon-failed` | string | `"lys-treeman-animated-symbolic"` | Icon shown when any worktree's last finalize errored, put in the `failed` state, or `failed-preparing` while another is being prepared. |
 | `hide-if-empty` | bool | `false` | Collapse the module entirely when there are no active worktrees. |
 | `border-show` | bool | `false` | Display border around button. |
 | `icon-show` | bool | `true` | Display module icon. |
