@@ -8463,6 +8463,7 @@
       "log/slog"
     ],
     "testImports": [
+      "lib/dbustest",
       "lib/logind/logindtest",
       "lib/networkmanager/networkmanagertest",
       "lib/testhome",

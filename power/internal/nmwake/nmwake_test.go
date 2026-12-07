@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	"github.com/stubbedev/lys/lib/networkmanager/networkmanagertest"
@@ -138,53 +139,53 @@ func run(t *testing.T, m machine) records {
 			t.Errorf("the wake check ended with %v", err)
 		}
 	})
+	waittest.Until(t, func() bool {
+		return slices.ContainsFunc(dbustest.MatchRules(t, conn), func(rule string) bool {
+			return strings.Contains(rule, "member='PrepareForSleep'")
+		})
+	}, "the run following logind's resumes")
 	return logs
+}
+
+// resume has logind announce one resume and hands back the record of
+// the check it starts.
+func resume(t *testing.T, m machine, logs records) slog.Record {
+	t.Helper()
+	m.logind.PrepareForSleep(t, false)
+	return waittest.For(t, (<-chan slog.Record)(logs), "the check after the resume")
 }
 
 func TestARunWakesANetworkManagerAResumeLeftAsleep(t *testing.T) {
 	m := boot(t)
 	m.nm.SetSleeping(true)
 	logs := run(t, m)
-	waittest.Until(t, func() bool {
-		m.logind.PrepareForSleep(t, false)
-		return !m.nm.Sleeping()
-	}, "NetworkManager woken after the resume")
+	if rec := resume(t, m, logs); rec.Level != slog.LevelWarn {
+		t.Errorf("the check logged %q at %v, want the wake warned", rec.Message, rec.Level)
+	}
+	if m.nm.Sleeping() {
+		t.Error("NetworkManager still sleeps after the resume")
+	}
 	if got := m.nm.SleepCalls(); !slices.Equal(got, []bool{false}) {
 		t.Errorf("Sleep calls %v, want one wake", got)
 	}
-	for {
-		rec := waittest.For(t, (<-chan slog.Record)(logs), "the wake's log")
-		if rec.Level == slog.LevelWarn {
-			break
-		}
-	}
 }
 
-func TestARunLeavesNetworkManagerAloneAsTheMachineSleeps(t *testing.T) {
+func TestARunLeavesANetworkManagerWithNetworkingDisabledAsleep(t *testing.T) {
 	m := boot(t)
 	logs := run(t, m)
-	waittest.Until(t, func() bool {
-		m.logind.PrepareForSleep(t, false)
-		select {
-		case rec := <-logs:
-			return outcomeOf(rec) == Awake.String()
-		default:
-			return false
-		}
-	}, "the run checking an awake NetworkManager")
+	if got := outcomeOf(resume(t, m, logs)); got != Awake.String() {
+		t.Fatalf("the first check found %q, want awake", got)
+	}
 	m.nm.SetSleeping(true)
-	m.logind.PrepareForSleep(t, true)
 	m.nm.SetNetworkingEnabled(false)
-	m.logind.PrepareForSleep(t, false)
-	for {
-		rec := waittest.For(t, (<-chan slog.Record)(logs), "the check after the last resume")
-		if got := outcomeOf(rec); got == NetworkingDisabled.String() {
-			break
-		} else if got != Awake.String() {
-			t.Fatalf("a check found %q before the last resume's, want none but awake", got)
-		}
+	m.logind.PrepareForSleep(t, true)
+	if got := outcomeOf(resume(t, m, logs)); got != NetworkingDisabled.String() {
+		t.Errorf("the check after the resume found %q, want networking-disabled", got)
+	}
+	if !m.nm.Sleeping() {
+		t.Error("NetworkManager woken with its networking disabled")
 	}
 	if got := m.nm.SleepCalls(); len(got) != 0 {
-		t.Errorf("Sleep calls %v, want none: going to sleep is not a resume, and disabled networking stays disabled", got)
+		t.Errorf("Sleep calls %v, want none: disabled networking stays disabled", got)
 	}
 }
