@@ -45,6 +45,7 @@ type Harness struct {
 	skew       time.Duration
 	goal       time.Duration
 	advances   []advance
+	composed   []chan<- struct{}
 	display    *server.Display
 	backend    *headless.Backend
 	compositor *compositor.Compositor
@@ -235,6 +236,11 @@ func start(t testing.TB, s setup, modes ...backend.Mode) *Harness {
 	h.clock.WhenDry(h.dry)
 	h.loop.BeforeWait(func() error {
 		h.tick()
+		for _, c := range h.composed {
+			close(c)
+		}
+		clear(h.composed)
+		h.composed = h.composed[:0]
 		return nil
 	})
 	opts := server.Options{RuntimeDir: dir, Report: func(err error) { t.Errorf("server reported: %v", err) }}
@@ -512,6 +518,22 @@ func (h *Harness) Do(f func(b *headless.Backend, c *compositor.Compositor) error
 	}
 	if err := <-result; err != nil {
 		h.t.Fatal(err)
+	}
+}
+
+func (h *Harness) DoComposed(f func(b *headless.Backend, c *compositor.Compositor) error) {
+	h.t.Helper()
+	composed := make(chan struct{})
+	hang := time.NewTimer(testenv.HangLimit)
+	defer hang.Stop()
+	h.Do(func(b *headless.Backend, c *compositor.Compositor) error {
+		h.composed = append(h.composed, composed)
+		return f(b, c)
+	})
+	select {
+	case <-composed:
+	case <-hang.C:
+		h.t.Fatalf("harness: the compositor loop did not compose within %v", testenv.HangLimit)
 	}
 }
 

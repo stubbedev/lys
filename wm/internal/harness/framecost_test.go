@@ -102,7 +102,7 @@ func (s *costScene) frames(n int) {
 
 func (s *costScene) pointer(t *testing.T, at image.Point) {
 	t.Helper()
-	s.h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+	s.h.DoComposed(func(b *headless.Backend, _ *compositor.Compositor) error {
 		p := b.Pointer()
 		return errors.Join(p.MoveTo(b.Outputs()[0], float64(at.X)/float64(benchMode.Size.X), float64(at.Y)/float64(benchMode.Size.Y)), p.Frame())
 	})
