@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime/mimetest"
 	"github.com/stubbedev/lys/lib/archive"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
+	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/files/internal/locale"
 )
@@ -287,4 +288,43 @@ func TestRemoveStageRemovesFoldersTheArchiveLocked(t *testing.T) {
 	if _, err := os.Lstat(stage); !os.IsNotExist(err) {
 		t.Errorf("the stage is still there: %v", err)
 	}
+}
+
+// An encrypted archive asks for its password: a wrong one asks again
+// saying so and writes nothing, the right one extracts it, and Cancel
+// stops without a failure.
+func TestAnEncryptedArchiveAsksForItsPassword(t *testing.T) {
+	hs := newArchiveHarness(t)
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "lib", "archive", "testdata", "aes256.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs.write(t, "secret.zip", string(data))
+	hs.open(hs.root)
+	answer := func(password, response, title string) {
+		t.Helper()
+		q := hs.asking()
+		if q == nil || q.Title != archiveMsg(title, "secret.zip") {
+			t.Fatalf("asked %+v, want %s", q, title)
+		}
+		hs.run(func() { q.Content.(*widget.Entry).SetText(password) })
+		hs.answer(t, response)
+	}
+	hs.pick(t, "secret.zip")
+	hs.menu(t, archiveMsg("files-extract-to", "secret"))
+	answer("wrong", answerExtract, "files-password-title")
+	if hs.exists("secret") {
+		t.Error("a wrong password wrote the folder")
+	}
+	answer("", answerCancel, "files-password-wrong")
+	if hs.asking() != nil || hs.exists("secret") || len(hs.toasts) != 0 {
+		t.Errorf("Cancel left a question %v, the folder %v, toasts %v", hs.asking() != nil, hs.exists("secret"), hs.toasts)
+	}
+	hs.pick(t, "secret.zip")
+	hs.menu(t, archiveMsg("files-extract-to", "secret"))
+	answer("secret", answerExtract, "files-password-title")
+	if hs.read(t, "secret/sub/hello.txt") != "hello from 7-Zip\n" {
+		t.Error("the right password did not extract")
+	}
+	hs.noStage(t, hs.root)
 }

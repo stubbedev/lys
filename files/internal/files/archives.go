@@ -5,15 +5,19 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/archive"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/files/internal/locale"
@@ -102,18 +106,68 @@ func (f *Files) extractOnOpen(path string) {
 // a folder named folder there, or, with folder "", each thing it holds
 // beside it. What is extracted is put in place as a move is, a name
 // already taken there asking as a conflict.
-func (f *Files) extract(path, folder string) {
+func (f *Files) extract(path, folder string) { f.extractWith(path, folder, "") }
+
+// extractWith is extract, its encrypted entries decrypted with
+// password; an archive that needs one, or another, asks for it and
+// extracts again with what is given, whatever was written before
+// removed with the job's private folder.
+func (f *Files) extractWith(path, folder, password string) {
 	f.jobs.run(extracting, filepath.Base(path), func(obs fileops.Observer) task {
 		return startStaged(filepath.Dir(path), obs, func(ctx context.Context, stage string, report func(archive.Progress)) ([]string, error) {
-			return extractInto(ctx, path, stage, folder, report)
+			return extractInto(ctx, path, password, stage, folder, report)
 		})
-	}, nil)
+	}, nil, func(err error) bool {
+		wrong := errors.Is(err, archive.ErrPassword)
+		if !wrong && !errors.Is(err, archive.ErrEncrypted) {
+			return false
+		}
+		f.askPassword(path, folder, wrong)
+		return true
+	})
 }
 
-// extractInto extracts the archive at path into stage, or into the
-// folder folder made there, and returns the names it made in stage.
-func extractInto(ctx context.Context, path, stage, folder string, report func(archive.Progress)) (_ []string, err error) {
-	a, err := archive.Open(path)
+// The responses of the password dialog.
+const answerExtract = "extract"
+
+// askPassword asks for the password of the archive at path, saying the
+// last was wrong when wrong, and extracts it with the one given.
+func (f *Files) askPassword(path, folder string, wrong bool) {
+	tr := locale.T()
+	name := filepath.Base(path)
+	entry := widget.NewEntry(f.cfg.Browser.Font, widgets.TextPx(styling.Body, 1), 0)
+	entry.SetEcho(widget.EchoPassword)
+	entry.SetPlaceholder(tr.Get("files-password"))
+	entry.AddClass("files-password")
+	title := "files-password-title"
+	if wrong {
+		title = "files-password-wrong"
+	}
+	f.cfg.Host.Ask(Question{
+		Title:   tr.Get(title, i18n.Str("name", name)),
+		Body:    tr.Get("files-password-body"),
+		Content: entry,
+		Buttons: []app.DialogButton{
+			{Label: tr.Get("files-cancel"), Response: answerCancel, Role: app.ButtonRoleCancel},
+			{Label: tr.Get("files-extract"), Response: answerExtract, Role: app.ButtonRoleDefault},
+		},
+		Default: answerExtract, Cancel: answerCancel,
+		Answer: func(response string) {
+			if response == answerExtract {
+				f.extractWith(path, folder, entry.Text())
+			}
+		},
+	})
+	if err := f.cfg.Host.Focus(entry); err != nil && !errors.Is(err, widget.ErrNotInTree) {
+		log.Printf("files: focus the password of %s: %v", name, err)
+	}
+}
+
+// extractInto extracts the archive at path, decrypted with password,
+// into stage, or into the folder folder made there, and returns the
+// names it made in stage.
+func extractInto(ctx context.Context, path, password, stage, folder string, report func(archive.Progress)) (_ []string, err error) {
+	a, err := archive.OpenWithPassword(path, password)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +204,7 @@ func (f *Files) compress(dir string, names []string, target archive.Target, name
 		return startStaged(dir, obs, func(ctx context.Context, stage string, report func(archive.Progress)) ([]string, error) {
 			return []string{name}, create(ctx, filepath.Join(stage, name), target, dir, names, report)
 		})
-	}, nil)
+	}, nil, nil)
 }
 
 // create writes the archive of target at path, holding names in dir.

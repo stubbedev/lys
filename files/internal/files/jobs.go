@@ -103,6 +103,7 @@ type job struct {
 	js       *jobs
 	kind     kind
 	name     string
+	handled  func(error) bool
 	j        task
 	row      *widget.Box
 	label    *widget.Label
@@ -119,16 +120,17 @@ type job struct {
 // start runs op as k, showing its progress until it ends; done hears
 // what undoes it once it succeeded, or stopped after doing some of it.
 func (js *jobs) start(k kind, op fileops.Op, done func(*fileops.Undo)) {
-	js.run(k, "", func(obs fileops.Observer) task { return fileops.Start(op, obs) }, done)
+	js.run(k, "", func(obs fileops.Observer) task { return fileops.Start(op, obs) }, done, nil)
 }
 
 // run runs the task begin starts as k, about the file name for the
 // kinds whose messages name one, showing its progress until it ends;
 // done hears what undoes it once it succeeded, or stopped after doing
-// some of it.
-func (js *jobs) run(k kind, name string, begin func(fileops.Observer) task, done func(*fileops.Undo)) {
+// some of it; handled, when set, hears an error that was no cancel and
+// says whether it took care of it, else the failure is shown.
+func (js *jobs) run(k kind, name string, begin func(fileops.Observer) task, done func(*fileops.Undo), handled func(error) bool) {
 	f := js.f
-	jb := &job{js: js, kind: k, name: name, stop: make(chan struct{})}
+	jb := &job{js: js, kind: k, name: name, handled: handled, stop: make(chan struct{})}
 	jb.row = filebrowser.Section(widget.Row, "files-job")
 	jb.label = widget.NewLabel(f.cfg.Browser.Font, widgets.TextPx(styling.Body, 1), jb.progressText(fileops.Progress{}), 0)
 	jb.label.SetEllipsize(widget.EllipsizeEnd)
@@ -159,7 +161,7 @@ func (js *jobs) finish(jb *job, undo *fileops.Undo, err error, done func(*fileop
 	js.panel.Remove(jb.row)
 	js.running = slices.DeleteFunc(js.running, func(r *job) bool { return r == jb })
 	js.panel.SetVisible(len(js.running) > 0)
-	if err != nil && !errors.Is(err, context.Canceled) {
+	if err != nil && !errors.Is(err, context.Canceled) && (jb.handled == nil || !jb.handled(err)) {
 		log.Printf("files: %v", err)
 		js.f.cfg.Host.Toast(jb.kind.failed(jb.name, err), nil)
 	}
