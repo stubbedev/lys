@@ -70,11 +70,11 @@ func (a *Archive) walkZip(ctx context.Context, visit func(Entry, io.Reader) erro
 			e.Kind, e.Size = Dir, 0
 		case f.Mode()&fs.ModeSymlink != 0:
 			e.Kind, e.Size = Symlink, 0
-			if e.Link, err = zipLink(f, name); err != nil {
+			if e.Link, err = zipLink(f, name, a.password); err != nil {
 				return err
 			}
 		default:
-			body = &lazy{open: func() (io.ReadCloser, error) { return zipOpen(f, name) }}
+			body = &lazy{open: func() (io.ReadCloser, error) { return zipOpen(f, name, a.password) }}
 		}
 		err := visit(e, body)
 		if l, ok := body.(*lazy); ok {
@@ -145,8 +145,8 @@ func unicodePath(extra []byte, raw string) (string, bool) {
 }
 
 // zipLink is the target of the link f, its contents.
-func zipLink(f *zip.File, name string) (string, error) {
-	rc, err := zipOpen(f, name)
+func zipLink(f *zip.File, name, password string) (string, error) {
+	rc, err := zipOpen(f, name, password)
 	if err != nil {
 		return "", err
 	}
@@ -161,26 +161,46 @@ func zipLink(f *zip.File, name string) (string, error) {
 	return string(target), nil
 }
 
-// zipOpen reads f's contents: decompressed by its method, checked
-// against its size and checksum.
-func zipOpen(f *zip.File, name string) (io.ReadCloser, error) {
-	if f.Flags&zipFlagEncrypted != 0 {
+// zipOpen reads f's contents: decrypted with password when they are
+// encrypted, decompressed by their method, checked against their size
+// and checksum. An encrypted entry without a password is ErrEncrypted;
+// one whose password does not decrypt it is ErrPassword, which a
+// ZipCrypto entry, whose header checks only a byte, also is when its
+// contents do not decompress or match their checksum.
+func zipOpen(f *zip.File, name, password string) (io.ReadCloser, error) {
+	encrypted := f.Flags&zipFlagEncrypted != 0
+	if encrypted && password == "" {
 		return nil, entryError(name, ErrEncrypted)
 	}
 	raw, err := f.OpenRaw()
 	if err != nil {
 		return nil, entryError(name, corrupt(err))
 	}
-	rc, err := zipDecoder(f, raw)
+	src := raw
+	method, sum, bad := f.Method, true, ErrCorrupt
+	if encrypted {
+		var crc bool
+		if src, method, crc, err = zipDecrypt(f, raw, password); err != nil {
+			return nil, entryError(name, err)
+		}
+		sum = crc
+		if f.Method != zipAES {
+			bad = ErrPassword
+		}
+	}
+	rc, err := zipDecoder(f, method, src)
 	if err != nil {
+		if errors.Is(bad, ErrPassword) {
+			err = ErrPassword
+		}
 		return nil, entryError(name, err)
 	}
-	return &checked{rc: rc, name: name, want: f.CRC32, size: f.UncompressedSize64, crc: crc32.NewIEEE()}, nil
+	return &checked{rc: rc, name: name, want: f.CRC32, sum: sum, bad: bad, size: f.UncompressedSize64, crc: crc32.NewIEEE()}, nil
 }
 
-// zipDecoder decompresses raw as f's method says.
-func zipDecoder(f *zip.File, raw io.Reader) (io.ReadCloser, error) {
-	switch f.Method {
+// zipDecoder decompresses raw, f's contents, with method.
+func zipDecoder(f *zip.File, method uint16, raw io.Reader) (io.ReadCloser, error) {
+	switch method {
 	case zip.Store:
 		return io.NopCloser(raw), nil
 	case zip.Deflate:
@@ -204,7 +224,7 @@ func zipDecoder(f *zip.File, raw io.Reader) (io.ReadCloser, error) {
 		}
 		return io.NopCloser(xr), nil
 	}
-	return nil, fmt.Errorf("%w: zip compression method %d", ErrUnsupported, f.Method)
+	return nil, fmt.Errorf("%w: zip compression method %d", ErrUnsupported, method)
 }
 
 // zipLzmaReader reads an LZMA entry: a version, the size of the LZMA
@@ -230,12 +250,15 @@ func zipLzmaReader(f *zip.File, raw io.Reader) (io.ReadCloser, error) {
 	return io.NopCloser(lr), nil
 }
 
-// checked reads an entry's contents, failing with ErrCorrupt when they
-// are longer or shorter than their size or fail their checksum.
+// checked reads an entry's contents, failing with bad when they are
+// longer or shorter than their size, fail their checksum when sum says
+// it is kept, or do not decompress.
 type checked struct {
 	rc   io.ReadCloser
 	name string
 	want uint32
+	sum  bool
+	bad  error
 	size uint64
 	n    uint64
 	crc  hash.Hash32
@@ -247,19 +270,44 @@ func (c *checked) Read(p []byte) (int, error) {
 	_, _ = c.crc.Write(p[:n])
 	switch {
 	case c.n > c.size:
-		return n, entryError(c.name, fmt.Errorf("%w: more than its %d bytes", ErrCorrupt, c.size))
+		return n, entryError(c.name, fmt.Errorf("%w: more than its %d bytes", c.bad, c.size))
 	case err == nil && c.n < c.size:
 		return n, nil
+	case err != nil && !errors.Is(err, io.EOF) && errors.Is(c.bad, ErrPassword):
+		return n, entryError(c.name, fmt.Errorf("%w: %w", ErrPassword, err))
 	case err != nil && !errors.Is(err, io.EOF):
 		return n, entryError(c.name, corrupt(err))
 	}
 	if c.n < c.size {
-		return n, entryError(c.name, fmt.Errorf("%w: %d of its %d bytes", ErrCorrupt, c.n, c.size))
+		return n, entryError(c.name, fmt.Errorf("%w: %d of its %d bytes", c.bad, c.n, c.size))
 	}
-	if c.crc.Sum32() != c.want {
-		return n, entryError(c.name, fmt.Errorf("%w: its checksum does not match", ErrCorrupt))
+	if err == nil {
+		if err := c.end(); err != nil {
+			return n, err
+		}
+	}
+	if c.sum && c.crc.Sum32() != c.want {
+		return n, entryError(c.name, fmt.Errorf("%w: its checksum does not match", c.bad))
 	}
 	return n, io.EOF
+}
+
+// end reads the decoder to its end once the size is read, so what it
+// checks at its end, an AES entry's authentication, is checked.
+func (c *checked) end() error {
+	var b [1]byte
+	for range 16 {
+		n, err := c.rc.Read(b[:])
+		switch {
+		case n > 0:
+			return entryError(c.name, fmt.Errorf("%w: more than its %d bytes", c.bad, c.size))
+		case errors.Is(err, io.EOF):
+			return nil
+		case err != nil:
+			return entryError(c.name, corrupt(err))
+		}
+	}
+	return entryError(c.name, fmt.Errorf("%w: no end after its %d bytes", c.bad, c.size))
 }
 
 func (c *checked) Close() error { return c.rc.Close() }

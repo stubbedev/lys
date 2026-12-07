@@ -16,12 +16,13 @@ import (
 // Archive is an archive opened for reading. Its methods are not safe
 // for concurrent use, but Read may be called from any goroutine.
 type Archive struct {
-	kind Kind
-	path string
-	name string
-	info fs.FileInfo
-	file *os.File
-	at   counted
+	kind     Kind
+	password string
+	path     string
+	name     string
+	info     fs.FileInfo
+	file     *os.File
+	at       counted
 }
 
 // counted is a file whose bytes read are counted.
@@ -38,8 +39,12 @@ func (c counted) ReadAt(p []byte, off int64) (int, error) {
 
 // Open opens the archive at path and tells what it is by its content.
 // An archive lys does not read is ErrUnsupported, naming its format
-// where lys knows it.
-func Open(path string) (_ *Archive, err error) {
+// where lys knows it. Its encrypted entries fail with ErrEncrypted.
+func Open(path string) (*Archive, error) { return OpenWithPassword(path, "") }
+
+// OpenWithPassword is Open, the archive's encrypted entries decrypted
+// with password; one it does not decrypt fails with ErrPassword.
+func OpenWithPassword(path, password string) (_ *Archive, err error) {
 	f, err := os.Open(path) //nolint:gosec // the archive the user opened
 	if err != nil {
 		return nil, fmt.Errorf("archive: opening %s: %w", path, err)
@@ -56,7 +61,7 @@ func Open(path string) (_ *Archive, err error) {
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%w: %s is no regular file", ErrUnsupported, path)
 	}
-	a := &Archive{path: path, name: filepath.Base(path), info: info, file: f, at: counted{r: f, n: new(atomic.Int64)}}
+	a := &Archive{password: password, path: path, name: filepath.Base(path), info: info, file: f, at: counted{r: f, n: new(atomic.Int64)}}
 	head := make([]byte, min(info.Size(), int64(headBytes)))
 	if _, err := f.ReadAt(head, 0); err != nil {
 		return nil, fmt.Errorf("archive: reading %s: %w", path, err)

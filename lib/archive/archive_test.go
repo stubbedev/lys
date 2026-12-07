@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1120,5 +1121,70 @@ func TestRar5FailsAsItShould(t *testing.T) {
 	_, err = extract(t, put(t, "flipped.rar", flip(data, i)), 1<<40, DefaultLimits)
 	if !errors.Is(err, ErrCorrupt) {
 		t.Errorf("a flipped byte: %v, want ErrCorrupt", err)
+	}
+}
+
+// extractWith extracts the archive at path with password into a new
+// folder.
+func extractWith(t *testing.T, path, password string) (string, error) {
+	t.Helper()
+	a, err := OpenWithPassword(path, password)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = a.Close() }()
+	dir := t.TempDir()
+	return dir, Extract(context.Background(), a, dir, Options{Limits: DefaultLimits, Free: 1 << 40})
+}
+
+func TestEncryptedZipsOpenWithTheirPasswordAlone(t *testing.T) {
+	for _, name := range []string{"zipcrypto-7z.zip", "zipcrypto-infozip.zip", "aes128.zip", "aes256.zip"} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join("testdata", name)
+			dir, err := extractWith(t, path, "secret")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := summed(t, dir)
+			if !strings.HasSuffix(got["words.txt"], wordsSum) || !strings.HasSuffix(got["sub/hello.txt"], " hello from 7-Zip\n") {
+				t.Errorf("extracted %v", got)
+			}
+			for password, want := range map[string]error{"": ErrEncrypted, "wrong": ErrPassword, "secreT": ErrPassword} {
+				dir, err := extractWith(t, path, password)
+				if !errors.Is(err, want) {
+					t.Errorf("password %q: %v, want %v", password, err, want)
+				}
+				if n := written(t, dir); n != 0 {
+					t.Errorf("password %q: %d bytes written", password, n)
+				}
+			}
+		})
+	}
+	dir, err := extractWith(t, filepath.Join("testdata", "zipcrypto-stream.zip"), "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := treeOf(t, dir); !strings.HasSuffix(got["-"], " piped\n") {
+		t.Errorf("a ZipCrypto entry with a data descriptor: %v", got)
+	}
+}
+
+func TestATamperedAESEntryFailsItsAuthentication(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "aes256.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(zr.File, func(f *zip.File) bool { return f.Name == "words.txt" })
+	off, err := zr.File[i].DataOffset()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = extractWith(t, put(t, "tampered.zip", flip(data, int(off)+40)), "secret")
+	if !errors.Is(err, ErrCorrupt) {
+		t.Errorf("%v, want ErrCorrupt", err)
 	}
 }
