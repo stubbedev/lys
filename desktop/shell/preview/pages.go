@@ -40,7 +40,7 @@ type pageRead struct {
 }
 
 // pages shows a document whole, its pages one under another in a
-// scroll, each drawn by the document's helper once it scrolls near and
+// scroll (a workbook's sheets as tabs at its foot), each drawn by the document's helper once it scrolls near and
 // let go once it scrolls far away, one page drawing at a time. A page
 // drawn has its text and links read with it: a drag over it selects
 // its text, which the window copies as any selection, a click on a
@@ -55,6 +55,7 @@ type pages struct {
 	slots         []*pageSlot
 	doc           document
 	find          *finder
+	sheets        *sheetTabs
 	// outer is the scroll's width in logical pixels, kept what of it
 	// the scroll keeps for itself (its bar's gutter) as its last layout
 	// gave it, and width the width pages show at, outer less kept, so a
@@ -89,9 +90,11 @@ func newPages(font render.Font, invoke, spawn func(func()), openURI func(string)
 	p.scroll.ShowBars, p.scroll.VerticalOnly = true, true
 	p.scroll.WatchRange(p.refresh)
 	p.find = newFinder(font, p)
+	p.sheets = newSheetTabs(font)
 	p.root = widget.NewOverlay()
 	p.root.Append(p.scroll)
 	p.root.AppendAligned(p.find.bar, widget.AlignEnd, widget.AlignStart)
+	p.root.AppendAligned(p.sheets.bar, widget.AlignStart, widget.AlignEnd)
 	p.clear()
 	return p
 }
@@ -106,6 +109,7 @@ func (p *pages) show(d document, box image.Point) {
 		p.slots[i] = newPageSlot(p, i)
 		p.column.Append(p.slots[i], false)
 	}
+	p.sheets.show(d.info, func(page int) { p.showAt(page, 0) })
 	p.fit(box)
 }
 
@@ -146,6 +150,7 @@ func (p *pages) clear() {
 	p.drawn, p.failed, p.read = map[int]bool{}, map[int]bool{}, map[int]pageRead{}
 	p.selected, p.selection, p.gesture, p.pressed = -1, pagetext.Span{}, pagetext.Gesture{}, -1
 	p.find.end()
+	p.sheets.show(dochelper.Info{}, nil)
 	if !replace {
 		return
 	}
@@ -194,6 +199,7 @@ func (p *pages) refresh() {
 		p.kept = kept
 		p.fit(p.box)
 	}
+	p.sheets.mark(p.middlePage())
 	first, last := p.near()
 	for i := range p.drawn {
 		if i < first || i > last {
@@ -288,11 +294,21 @@ func (p *pages) top(page int) int {
 	return y
 }
 
-// topPage is the page at the top of the viewport.
-func (p *pages) topPage() int {
-	offset, y := p.scroll.AxisRange(widget.Column).Offset, 0
+// topPage is the page at the top of the viewport, and middlePage the
+// one across its middle.
+func (p *pages) topPage() int { return p.pageAt(p.scroll.AxisRange(widget.Column).Offset) }
+
+func (p *pages) middlePage() int {
+	view := p.scroll.AxisRange(widget.Column)
+	return p.pageAt(view.Offset + view.Page/2)
+}
+
+// pageAt is the page at y below the column's top, the gap under a page
+// its own.
+func (p *pages) pageAt(at int) int {
+	y := 0
 	for i := range p.slots {
-		if y += p.height(i) + pageGapPx; y > offset {
+		if y += p.height(i) + pageGapPx; y > at {
 			return i
 		}
 	}

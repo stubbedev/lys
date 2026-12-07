@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/folio/doc"
 	"github.com/stubbedev/lys/lib/third_party/folio/gfx"
+	"github.com/stubbedev/lys/lib/third_party/folio/html"
 	"github.com/stubbedev/lys/lib/third_party/folio/pdf"
 	"github.com/stubbedev/lys/lib/third_party/folio/raster"
 
@@ -39,13 +40,28 @@ func (d *Document) Info() (_ dochelper.Info, err error) {
 			return dochelper.Info{}, err
 		}
 	}
-	if pd, ok := d.d.Underlying().(*pdf.Document); ok {
-		if labels := pd.PageLabels(); len(labels) == n {
+	switch u := d.d.Underlying().(type) {
+	case *pdf.Document:
+		if labels := u.PageLabels(); len(labels) == n {
 			info.Labels = labels
 		}
+	case *html.Document:
+		info.Layout = layoutOf(u.Kind())
 	}
 	info.Outline = outline(d.d.Outline(), n)
 	return info, nil
+}
+
+// layoutOf is how the pages of a book of kind make it up: a
+// workbook's are its sheets, a presentation's its slides.
+func layoutOf(kind html.Kind) dochelper.Layout {
+	switch kind {
+	case html.KindXLSX:
+		return dochelper.Sheets
+	case html.KindPPTX:
+		return dochelper.Slides
+	}
+	return dochelper.Paged
 }
 
 // outline is folio's outline as dochelper's, an entry leading to a page

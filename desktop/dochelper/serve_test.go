@@ -341,9 +341,15 @@ func TestAMalformedReplyIsRefused(t *testing.T) {
 		"labels":        {Sizes: []Size{{1, 1}}, Labels: []string{"a", "b"}},
 		"an outline":    {Sizes: []Size{{1, 1}}, Outline: []Outline{{Title: "x", Page: 1}}},
 		"a deep one":    {Sizes: []Size{{1, 1}}, Outline: deep},
+		"a layout":      {Sizes: []Size{{1, 1}}, Layout: Slides + 1},
 	} {
 		if err := info.validate(); !errors.Is(err, errProtocol) {
 			t.Errorf("%s: %v, want errProtocol", name, err)
+		}
+	}
+	for _, l := range []Layout{Paged, Sheets, Slides} {
+		if err := (Info{Sizes: []Size{{1, 1}}, Layout: l}).validate(); err != nil {
+			t.Errorf("layout %d: %v", l, err)
 		}
 	}
 	if err := (Text{Lines: []Line{{Chars: []Char{{Rune: 'a', Box: Box{0, 0, math.Inf(1), 1}}}}}}).validate(); !errors.Is(err, errProtocol) {

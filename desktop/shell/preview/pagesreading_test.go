@@ -320,3 +320,30 @@ func TestAWorkbooksLinksShowAndLead(t *testing.T) {
 		t.Errorf("the link to the second sheet scrolled to %d, want %d, its page drawn %v", got, want, p.Drawn(1))
 	}
 }
+
+// A workbook shows a tab for each sheet, the first marked; a click on
+// another scrolls to its sheet and marks it. A document of pages shows
+// no tabs.
+func TestAWorkbookShowsItsSheetsAsTabs(t *testing.T) {
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "links.xlsx"), dochelpertest.LinkedWorkbook(t)))
+	p := f.v.pages
+	if p.doc.info.Layout != dochelper.Sheets {
+		t.Fatalf("the workbook's layout is %d, want its sheets", p.doc.info.Layout)
+	}
+	tabs := p.sheets.tabs
+	if !p.sheets.bar.Visible() || len(tabs) != 2 || tabs[0].AccessibleName() != "Links" || tabs[1].AccessibleName() != "Sheet 2" {
+		t.Fatalf("the workbook shows tabs %v, want Links and Sheet 2", len(tabs))
+	}
+	if p.sheets.marked() != 0 {
+		t.Errorf("tab %d is marked at the start, want the first", p.sheets.marked())
+	}
+	click(f.pointer(), widget.Point{X: tabs[1].Bounds().X + tabs[1].Bounds().W/2, Y: tabs[1].Bounds().Y + tabs[1].Bounds().H/2})
+	f.settle(t)
+	if got, want := p.scroll.AxisRange(widget.Column).Offset, min(p.top(1), p.scroll.AxisRange(widget.Column).Max()); got != want || p.sheets.marked() != 1 {
+		t.Errorf("the second tab scrolled to %d, want %d, and marks tab %d", got, want, p.sheets.marked())
+	}
+	r := readingLook(t)
+	if r.v.pages.sheets.bar.Visible() || len(r.v.pages.sheets.tabs) != 0 {
+		t.Error("a PDF shows sheet tabs")
+	}
+}

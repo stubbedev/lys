@@ -110,13 +110,26 @@ type Outline struct {
 	Children []Outline
 }
 
+// Layout is how a document's pages make it up, which a reader moves
+// through them by: pages of running text, the sheets of a workbook (its
+// outline's entries, a tab each) or the slides of a presentation.
+type Layout uint8
+
+// The layouts.
+const (
+	Paged Layout = iota
+	Sheets
+	Slides
+)
+
 // Info is what an open document says of itself: the size of each of
 // its pages, their labels (none, or one for each page; an empty label
-// is the page's number) and its outline.
+// is the page's number), its outline and how its pages make it up.
 type Info struct {
 	Sizes   []Size
 	Labels  []string
 	Outline []Outline
+	Layout  Layout
 }
 
 // Pages is how many pages the document has.
@@ -175,6 +188,9 @@ func (i Info) validate() error {
 		if !(s.W > 0 && s.W <= maxPagePoints && s.H > 0 && s.H <= maxPagePoints) {
 			return fmt.Errorf("%w: page %d is %gx%g points", errProtocol, p+1, s.W, s.H)
 		}
+	}
+	if i.Layout > Slides {
+		return fmt.Errorf("%w: layout %d", errProtocol, i.Layout)
 	}
 	if len(i.Labels) != 0 && len(i.Labels) != n {
 		return fmt.Errorf("%w: %d labels for %d pages", errProtocol, len(i.Labels), n)
