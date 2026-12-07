@@ -340,7 +340,7 @@ func (c *xlsx) gradient(g *xnode) xlsxFill {
 			v, _ := strconv.ParseFloat(g.at(name), 64)
 			return v
 		}
-		cx, cy := (at("left")+at("right"))/2, (at("top")+at("bottom"))/2
+		cx, cy := float64((at("left")+at("right"))/2), float64((at("top")+at("bottom"))/2)
 		grad = `<radialGradient id="f" cx="` + px(round2(cx)) + `" cy="` + px(round2(cy)) + `" r="1">` + stops.String() + `</radialGradient>`
 	} else {
 		deg, _ := strconv.ParseFloat(g.at("degree"), 64)
@@ -361,11 +361,11 @@ func (c *xlsx) gradient(g *xnode) xlsxFill {
 // across a unit square, corner to corner on the diagonals: 0 runs left
 // to right, 90 top to bottom.
 func xlsxDirection(deg float64) (x1, y1, x2, y2 float64) {
-	rad := deg * math.Pi / 180
+	rad := float64(float64(deg*math.Pi) / 180)
 	c, s := math.Cos(rad), math.Sin(rad)
 	m := math.Max(math.Abs(c), math.Abs(s))
 	c, s = c/m, s/m
-	return (1 - c) / 2, (1 - s) / 2, (1 + c) / 2, (1 + s) / 2
+	return float64((1 - c) / 2), float64((1 - s) / 2), float64((1 + c) / 2), float64((1 + s) / 2)
 }
 
 // The CSS each border style of a cell comes to.

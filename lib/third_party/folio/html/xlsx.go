@@ -200,7 +200,7 @@ func layoutOf(root *xnode, cols int) xlsxSheetLayout {
 // xlsxColPx is the pixels a column of width w (in characters of the
 // default font's widest digit, padding included) takes at 100%.
 func xlsxColPx(w float64) int {
-	return int(float64((float64(256*w)+float64(128/xlsxDigitPx))/256) * xlsxDigitPx)
+	return int(float64(float64((float64(256*w)+float64(128/xlsxDigitPx))/256) * xlsxDigitPx))
 }
 
 // xlsxRow is one row of a sheet's part: its number, its height in
@@ -580,7 +580,7 @@ func (c *xlsx) value(cell *xnode, format numFormat) (markup, color string, kind 
 				return esc(raw), "", xlsxText
 			}
 		}
-		raw = strconv.FormatFloat(at.Sub(c.epoch).Hours()/24, 'f', -1, 64)
+		raw = strconv.FormatFloat(float64(at.Sub(c.epoch).Hours()/24), 'f', -1, 64)
 	}
 	if raw == "" {
 		return "", "", xlsxText

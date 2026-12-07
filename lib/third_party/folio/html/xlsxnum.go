@@ -505,7 +505,7 @@ func (s numSection) numeric(v float64) string {
 		}
 	}
 	for range s.scale {
-		v /= 1000
+		v = float64(v / (1000))
 	}
 	var digits []string
 	exp := -1
@@ -542,7 +542,7 @@ func (s numSection) numeric(v float64) string {
 	rounded := strconv.FormatFloat(v, 'f', len(fracPart), 64)
 	ip, fp, _ := strings.Cut(rounded, ".")
 	if exp >= 0 && len(ip) > max(len(intPart), 1) && v != 0 {
-		v /= 10
+		v = float64(v / (10))
 		e++
 		rounded = strconv.FormatFloat(v, 'f', len(fracPart), 64)
 		ip, fp, _ = strings.Cut(rounded, ".")

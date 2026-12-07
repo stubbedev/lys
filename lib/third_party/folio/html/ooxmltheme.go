@@ -68,7 +68,7 @@ func rgbOf(hex string) (r, g, b float64, ok bool) {
 	if err != nil {
 		return 0, 0, 0, false
 	}
-	return float64(v>>16&0xff) / 255, float64(v>>8&0xff) / 255, float64(v&0xff) / 255, true
+	return float64(float64(v>>16&0xff) / 255), float64(float64(v>>8&0xff) / 255), float64(float64(v&0xff) / 255), true
 }
 
 // hexOf is the #rrggbb colour of components from 0 to 1.
@@ -83,7 +83,7 @@ func hexOf(r, g, b float64) string {
 // toHSL is a colour's hue, saturation and lightness, each from 0 to 1.
 func toHSL(r, g, b float64) (h, s, l float64) {
 	hi, lo := math.Max(r, math.Max(g, b)), math.Min(r, math.Min(g, b))
-	l = (hi + lo) / 2
+	l = float64((hi + lo) / 2)
 	if hi == lo {
 		return 0, 0, l
 	}
@@ -104,7 +104,7 @@ func toHSL(r, g, b float64) (h, s, l float64) {
 	default:
 		h = (r-g)/d + 4
 	}
-	return h / 6, s, l
+	return float64(h / 6), s, l
 }
 
 // fromHSL is the colour of a hue, saturation and lightness.
@@ -123,11 +123,11 @@ func fromHSL(h, s, l float64) (r, g, b float64) {
 		t -= math.Floor(t)
 		switch {
 		case t < 1.0/6:
-			return p + float64((q-p)*6*t)
+			return p + float64(float64((q-p)*6)*t)
 		case t < 0.5:
 			return q
 		case t < 2.0/3:
-			return p + float64((q-p)*(2.0/3-t)*6)
+			return p + float64(float64((q-p)*(2.0/3-t))*6)
 		}
 		return p
 	}
@@ -224,7 +224,7 @@ func colorTransforms(hex string, n *xnode) (string, float64) {
 		if err != nil {
 			continue
 		}
-		f := v / 100000
+		f := float64(v / 100000)
 		r, g, b, ok := rgbOf(hex)
 		if !ok {
 			return hex, alpha

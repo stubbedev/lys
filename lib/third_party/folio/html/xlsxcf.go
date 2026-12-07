@@ -343,7 +343,7 @@ func topTest(n *xnode, nums []float64) func(xlsxValue) bool {
 		slices.Reverse(sorted)
 	}
 	if n.at("percent") == "1" || n.at("percent") == "true" {
-		rank = max(1, int(float64(len(sorted)*min(rank, 100))/100))
+		rank = max(1, int(float64(float64(len(sorted)*min(rank, 100))/100)))
 	}
 	edge := sorted[min(rank, len(sorted))-1]
 	return func(v xlsxValue) bool {
@@ -411,12 +411,12 @@ func thresholds(cfvos []*xnode, nums []float64, vals map[[2]int]xlsxValue) []flo
 		case "max", "autoMax":
 			val = hi
 		case "percent":
-			val = lo + float64((hi-lo)*val)/100
+			val = lo + float64(float64((hi-lo)*val)/100)
 		case "percentile":
-			val = percentile(sorted, val/100)
+			val = percentile(sorted, float64(val/100))
 		default:
 			if !ok || !f.isNum {
-				val = lo + float64(hi-lo)*float64(i)/float64(max(len(cfvos)-1, 1))
+				val = lo + float64(float64(hi-lo)*float64(i))/float64(max(len(cfvos)-1, 1))
 			}
 		}
 		out[i] = val
@@ -621,8 +621,8 @@ func init() {
 		case 4:
 			q = `<circle cx="8" cy="8" r="6.5" fill="C"/>`
 		default:
-			a := float64(n) * math.Pi / 2
-			x, y := 8+6.5*math.Sin(a), 8-6.5*math.Cos(a)
+			a := float64(float64(float64(n)*math.Pi) / 2)
+			x, y := 8+float64(6.5*math.Sin(a)), 8-float64(6.5*math.Cos(a))
 			large := "0"
 			if n > 2 {
 				large = "1"

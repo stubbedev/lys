@@ -126,7 +126,7 @@ func readChart(root *xnode, theme ooxmlTheme) chart {
 		p.horiz = k.child("barDir").at("val") == "bar"
 		p.vary = on(k.child("varyColors"))
 		if h, err := strconv.ParseFloat(k.child("holeSize").at("val"), 64); err == nil {
-			p.hole = h / 100
+			p.hole = float64(h / 100)
 		} else if p.kind == "doughnut" {
 			p.hole = 0.5
 		}
@@ -366,7 +366,7 @@ func (d *chartDraw) draw() {
 	const pad = 8
 	d.x, d.y, d.pw, d.ph = pad, pad, d.w-2*pad, d.h-2*pad
 	if d.c.title != "" {
-		d.text(d.w/2, d.y+chartTitlePx, d.c.title, "middle", chartTitlePx, "#404040")
+		d.text(float64(d.w/2), d.y+chartTitlePx, d.c.title, "middle", chartTitlePx, "#404040")
 		d.y += chartTitlePx + 8
 		d.ph -= chartTitlePx + 8
 	}
@@ -457,7 +457,7 @@ func (d *chartDraw) legendRoom() {
 		for _, e := range d.legendEntries {
 			widest = max(widest, textWidth(e.name))
 		}
-		room := math.Min(widest+28, d.pw/3)
+		room := math.Min(widest+28, float64(d.pw/3))
 		d.pw -= room
 		if d.c.legend == "l" {
 			d.x += room
@@ -477,7 +477,7 @@ func (d *chartDraw) legend() {
 		for _, e := range d.legendEntries {
 			total += textWidth(e.name) + 24
 		}
-		x := (d.w - total) / 2
+		x := float64((d.w - total) / 2)
 		y := d.h - 8 - chartFontPx/2
 		if d.c.legend == "t" {
 			y = d.y - chartFontPx
@@ -492,10 +492,10 @@ func (d *chartDraw) legend() {
 		if d.c.legend == "l" {
 			x = 8
 		}
-		y := d.y + d.ph/2 - float64(len(d.legendEntries))*row/2
+		y := d.y + float64(d.ph/2) - float64(float64(float64(len(d.legendEntries))*row)/2)
 		for _, e := range d.legendEntries {
-			d.swatch(x, y+row/2-4, e.color)
-			d.text(x+12, y+row/2+4, e.name, "start", chartFontPx, "#595959")
+			d.swatch(x, y+float64(row/2)-4, e.color)
+			d.text(x+12, y+float64(row/2)+4, e.name, "start", chartFontPx, "#595959")
 			y += row
 		}
 	}
@@ -515,9 +515,11 @@ func (d *chartDraw) text(x, y float64, s, anchor string, size int, col string) {
 }
 
 // textWidth is about how wide s is at the chart's label size.
-func textWidth(s string) float64 { return float64(len([]rune(s))) * chartFontPx * 0.55 }
+func textWidth(s string) float64 { return float64(float64(float64(len([]rune(s)))*chartFontPx) * 0.55) }
 
-func f2(v float64) string { return strconv.FormatFloat(math.Round(v*100)/100, 'f', -1, 64) }
+func f2(v float64) string {
+	return strconv.FormatFloat(float64(math.Round(float64(v*100))/100), 'f', -1, 64)
+}
 
 // pie draws a pie's or doughnut's first series, from firstSliceAng
 // clockwise from the top, with its labels.
@@ -535,21 +537,21 @@ func (d *chartDraw) pie(p chartPlot) {
 	if total <= 0 {
 		return
 	}
-	cx, cy := d.x+d.pw/2, d.y+d.ph/2
-	r := math.Min(d.pw, d.ph)/2 - 4
-	inner := r * p.hole
-	at := p.firstAng * math.Pi / 180
+	cx, cy := d.x+float64(d.pw/2), d.y+float64(d.ph/2)
+	r := float64(math.Min(d.pw, d.ph)/2) - 4
+	inner := float64(r * p.hole)
+	at := float64(float64(p.firstAng*math.Pi) / 180)
 	for i, v := range s.vals {
 		if !(v > 0) {
 			continue
 		}
-		sweep := v / total * 2 * math.Pi
+		sweep := float64(float64(v/total*2) * math.Pi)
 		d.slice(cx, cy, r, inner, at, at+sweep, d.pointColor(s, i, p.vary || len(s.points) == 0))
 		if p.labels.value || p.labels.percent || p.labels.category {
-			mid := at + sweep/2
-			lr := (r + inner) / 2
+			mid := at + float64(sweep/2)
+			lr := float64((r + inner) / 2)
 			if inner == 0 {
-				lr = r * 0.65
+				lr = float64(r * 0.65)
 			}
 			var parts []string
 			if p.labels.category && i < len(s.cats) {
@@ -559,9 +561,9 @@ func (d *chartDraw) pie(p chartPlot) {
 				parts = append(parts, d.number(v, s.format))
 			}
 			if p.labels.percent {
-				parts = append(parts, strconv.Itoa(int(math.Round(v/total*100)))+"%")
+				parts = append(parts, strconv.Itoa(int(math.Round(float64(v/total*100))))+"%")
 			}
-			d.text(cx+lr*math.Sin(mid), cy-lr*math.Cos(mid)+4, strings.Join(parts, "\n"), "middle", chartFontPx, "#ffffff")
+			d.text(cx+float64(lr*math.Sin(mid)), cy-float64(lr*math.Cos(mid))+4, strings.Join(parts, "\n"), "middle", chartFontPx, "#ffffff")
 		}
 		at += sweep
 	}
@@ -570,7 +572,9 @@ func (d *chartDraw) pie(p chartPlot) {
 // slice draws a ring slice (a pie slice where inner is 0) from angle a0
 // to a1, clockwise from the top.
 func (d *chartDraw) slice(cx, cy, r, inner, a0, a1 float64, col string) {
-	pt := func(rad, a float64) string { return f2(cx+rad*math.Sin(a)) + " " + f2(cy-rad*math.Cos(a)) }
+	pt := func(rad, a float64) string {
+		return f2(cx+float64(rad*math.Sin(a))) + " " + f2(cy-float64(rad*math.Cos(a)))
+	}
 	large := "0"
 	if a1-a0 > math.Pi {
 		large = "1"
@@ -782,19 +786,19 @@ func niceTicks(lo, hi float64) []float64 {
 	if hi <= lo {
 		hi = lo + 1
 	}
-	raw := (hi - lo) / 5
+	raw := float64((hi - lo) / 5)
 	mag := math.Pow(10, math.Floor(math.Log10(raw)))
 	step := mag
 	for _, m := range []float64{1, 2, 5, 10} {
-		if raw <= m*mag {
-			step = m * mag
+		if raw <= float64(m*mag) {
+			step = float64(m * mag)
 			break
 		}
 	}
-	start := math.Floor(lo/step) * step
+	start := float64(math.Floor(lo/step) * step)
 	var out []float64
-	for v := start; v <= hi+step*1e-9 && len(out) < 50; v += step {
-		out = append(out, math.Round(v/step)*step)
+	for v := start; v <= hi+float64(step*1e-9) && len(out) < 50; v += step {
+		out = append(out, float64(math.Round(v/step)*step))
 	}
 	if out[len(out)-1] < hi {
 		out = append(out, out[len(out)-1]+step)
@@ -818,9 +822,9 @@ type chartAxes struct {
 func (a *chartAxes) valuePos(v float64) float64 {
 	f := (v - a.lo) / (a.hi - a.lo)
 	if a.horiz {
-		return a.x + f*a.w
+		return a.x + float64(f*a.w)
 	}
-	return a.y + a.h - f*a.h
+	return a.y + a.h - float64(f*a.h)
 }
 
 // band is where category i's band starts and how wide it is, the
@@ -828,10 +832,10 @@ func (a *chartAxes) valuePos(v float64) float64 {
 func (a *chartAxes) band(i int) (float64, float64) {
 	if a.horiz {
 		size := a.h / float64(a.n)
-		return a.y + float64(a.n-1-i)*size, size
+		return a.y + float64(float64(a.n-1-i)*size), size
 	}
 	size := a.w / float64(a.n)
-	return a.x + float64(i)*size, size
+	return a.x + float64(float64(i)*size), size
 }
 
 // point is where category i's point of a line or area lies along the
@@ -839,10 +843,10 @@ func (a *chartAxes) band(i int) (float64, float64) {
 // its edges, evenly from edge to edge.
 func (a *chartAxes) point(i int) float64 {
 	if a.onEdges && a.n > 1 {
-		return a.x + float64(i)*a.w/float64(a.n-1)
+		return a.x + float64(float64(i)*a.w)/float64(a.n-1)
 	}
 	at, size := a.band(i)
-	return at + size/2
+	return at + float64(size/2)
 }
 
 // grid draws the gridlines, the value labels and the category labels.
@@ -875,7 +879,7 @@ func (d *chartDraw) grid(a *chartAxes, ticks []float64, cats []string, axis char
 		}
 		if a.horiz {
 			at, size := a.band(i)
-			d.text(a.x-6, at+size/2+4, cats[i], "end", chartFontPx, "#595959")
+			d.text(a.x-6, at+float64(size/2)+4, cats[i], "end", chartFontPx, "#595959")
 			continue
 		}
 		d.text(a.point(i), a.y+a.h+chartFontPx+2, cats[i], "middle", chartFontPx, "#595959")
@@ -891,8 +895,8 @@ func (d *chartDraw) bars(a *chartAxes, p chartPlot) {
 	}
 	for i := range a.n {
 		at, size := a.band(i)
-		inner := size * 0.7
-		start := at + (size-inner)/2
+		inner := float64(size * 0.7)
+		start := at + float64((size-inner)/2)
 		pos, neg, total := 0.0, 0.0, 0.0
 		if p.grouping == "percentStacked" {
 			for _, s := range p.series {
@@ -920,7 +924,7 @@ func (d *chartDraw) bars(a *chartAxes, p chartPlot) {
 			off, thick := start, inner
 			if !stacked {
 				thick = inner / float64(n)
-				off = start + float64(k)*thick
+				off = start + float64(float64(k)*thick)
 			}
 			v0, v1 := a.valuePos(base), a.valuePos(base+v)
 			col := d.pointColor(s, i, p.vary && n == 1)
@@ -931,9 +935,9 @@ func (d *chartDraw) bars(a *chartAxes, p chartPlot) {
 			}
 			if p.labels.value {
 				if a.horiz {
-					d.text(math.Max(v0, v1)+3, off+thick/2+4, d.number(s.vals[i], s.format), "start", chartFontPx, "#404040")
+					d.text(math.Max(v0, v1)+3, off+float64(thick/2)+4, d.number(s.vals[i], s.format), "start", chartFontPx, "#404040")
 				} else {
-					d.text(off+thick/2, math.Min(v0, v1)-3, d.number(s.vals[i], s.format), "middle", chartFontPx, "#404040")
+					d.text(off+float64(thick/2), math.Min(v0, v1)-3, d.number(s.vals[i], s.format), "middle", chartFontPx, "#404040")
 				}
 			}
 		}
@@ -1071,8 +1075,8 @@ func (d *chartDraw) xy() {
 		return
 	}
 	if maxSize > 0 {
-		xhi += (xhi - math.Min(xlo, 0)) * 0.15
-		yhi += (yhi - math.Min(ylo, 0)) * 0.15
+		xhi += float64((xhi - math.Min(xlo, 0)) * 0.15)
+		yhi += float64((yhi - math.Min(ylo, 0)) * 0.15)
 	}
 	xt, yt := niceTicks(math.Min(xlo, 0), xhi), niceTicks(math.Min(ylo, 0), yhi)
 	if d.c.axis.min != nil || d.c.axis.max != nil {
@@ -1094,8 +1098,8 @@ func (d *chartDraw) xy() {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	px := func(v float64) float64 { return x0 + (v-xt[0])/(xt[len(xt)-1]-xt[0])*w }
-	py := func(v float64) float64 { return y0 + h - (v-yt[0])/(yt[len(yt)-1]-yt[0])*h }
+	px := func(v float64) float64 { return x0 + float64((v-xt[0])/(xt[len(xt)-1]-xt[0])*w) }
+	py := func(v float64) float64 { return y0 + h - float64((v-yt[0])/(yt[len(yt)-1]-yt[0])*h) }
 	for _, t := range yt {
 		if d.c.axis.gridlines {
 			d.b.WriteString(`<line x1="` + f2(x0) + `" y1="` + f2(py(t)) + `" x2="` + f2(x0+w) + `" y2="` + f2(py(t)) + `" stroke="#d9d9d9"/>`)
@@ -1106,7 +1110,7 @@ func (d *chartDraw) xy() {
 		d.text(px(t), y0+h+chartFontPx+2, generalNumber(t), "middle", chartFontPx, "#595959")
 	}
 	d.b.WriteString(`<line x1="` + f2(x0) + `" y1="` + f2(y0+h) + `" x2="` + f2(x0+w) + `" y2="` + f2(y0+h) + `" stroke="#bfbfbf"/>`)
-	maxR := math.Min(w, h) / 8
+	maxR := float64(math.Min(w, h) / 8)
 	for _, p := range d.c.plots {
 		for _, s := range p.series {
 			var pts []string
@@ -1118,7 +1122,7 @@ func (d *chartDraw) xy() {
 				switch p.kind {
 				case "bubble":
 					if i < len(s.sizes) && maxSize > 0 && s.sizes[i] > 0 {
-						r := maxR * math.Sqrt(s.sizes[i]/maxSize)
+						r := float64(maxR * math.Sqrt(s.sizes[i]/maxSize))
 						d.b.WriteString(`<circle cx="` + f2(x) + `" cy="` + f2(yy) + `" r="` + f2(r) + `" fill="` + d.pointColor(s, i, p.vary) + `" fill-opacity="0.75"/>`)
 					}
 				case "scatter":
@@ -1163,14 +1167,14 @@ func (d *chartDraw) radar(p chartPlot) {
 	}
 	ticks := niceTicks(0, hi)
 	top := ticks[len(ticks)-1]
-	cx, cy := d.x+d.pw/2, d.y+d.ph/2
-	r := math.Min(d.pw, d.ph)/2 - chartFontPx - 10
+	cx, cy := d.x+float64(d.pw/2), d.y+float64(d.ph/2)
+	r := float64(math.Min(d.pw, d.ph)/2) - chartFontPx - 10
 	if r <= 0 {
 		return
 	}
 	at := func(i int, v float64) (float64, float64) {
-		a := float64(i) * 2 * math.Pi / float64(n)
-		return cx + r*v/top*math.Sin(a), cy - r*v/top*math.Cos(a)
+		a := float64(float64(float64(i)*2)*math.Pi) / float64(n)
+		return cx + float64(float64(r*v)/top*math.Sin(a)), cy - float64(float64(r*v)/top*math.Cos(a))
 	}
 	for _, t := range ticks[1:] {
 		var ring []string
@@ -1186,7 +1190,7 @@ func (d *chartDraw) radar(p chartPlot) {
 		x, y := at(i, top)
 		d.b.WriteString(`<line x1="` + f2(cx) + `" y1="` + f2(cy) + `" x2="` + f2(x) + `" y2="` + f2(y) + `" stroke="#d9d9d9"/>`)
 		if i < len(cats) {
-			lx, ly := at(i, top*1.15)
+			lx, ly := at(i, float64(top*1.15))
 			d.text(lx, ly+4, cats[i], "middle", chartFontPx, "#595959")
 		}
 	}
