@@ -13,19 +13,21 @@ import (
 )
 
 // StatefulIcon is a GTK symbolic icon with states, rasterized once per
-// path at one pixel size: the whole path, and for paths that draw
-// themselves on or morph, each quantised step of that motion. A path
-// attached to another (gpa:attach-to) is rasterized once around the
-// point it rides by and placed along its target each frame. A frame
-// blends these masks; nothing is rasterized after the load.
+// path at one pixel size: the whole path in each of its poses, and for
+// paths that draw themselves on, morph or blend between poses, each
+// quantised step of that motion. A path attached to another
+// (gpa:attach-to) is rasterized once around the point it rides by and
+// placed along its target each frame. A frame blends these masks;
+// nothing is rasterized after the load.
 type StatefulIcon struct {
 	doc        *gpaDoc
 	w, h       int
 	fit        rasterx.Matrix2D
 	tracks     []*pathTrack
-	full       []*image.Alpha
-	transition [][]*image.Alpha
+	full       [][]*image.Alpha
+	transition [][][]*image.Alpha
 	animation  [][]*image.Alpha
+	tween      [][]*image.Alpha
 }
 
 type pathRaster struct {
@@ -35,8 +37,10 @@ type pathRaster struct {
 
 // LoadStatefulSVG rasterizes a stateful GTK symbolic icon (IsStatefulSVG)
 // at w x h pixels, its strokes weighted and snapped as LoadSymbolicSVG
-// does. The icon it returns shows the initial state at rest and carries
-// the StatefulIcon a player draws its other states and motion from.
+// does. A shape drawn for one weight only (lys:weight) is left out at
+// the others, so an icon can redraw what a heavier stroke would crowd.
+// The icon it returns shows the initial state at rest and carries the
+// StatefulIcon a player draws its other states and motion from.
 func LoadStatefulSVG(data []byte, w, h int, weight StrokeWeight) (*Icon, error) {
 	gdoc, err := parseGPA(data)
 	if err != nil {
@@ -55,6 +59,10 @@ func LoadStatefulSVG(data []byte, w, h int, weight StrokeWeight) (*Icon, error) 
 			return nil, errors.New("render: stateful svg uses a clip-path")
 		}
 	}
+	if err := keepWeight(gdoc, doc, weight); err != nil {
+		return nil, err
+	}
+	paths = doc.icon.SVGPaths
 	fit := snapStrokes(doc, m, w, h, weight)
 	s := &StatefulIcon{
 		doc:        gdoc,
@@ -62,9 +70,10 @@ func LoadStatefulSVG(data []byte, w, h int, weight StrokeWeight) (*Icon, error) 
 		h:          h,
 		fit:        fit,
 		tracks:     make([]*pathTrack, len(paths)),
-		full:       make([]*image.Alpha, len(paths)),
-		transition: make([][]*image.Alpha, len(paths)),
+		full:       make([][]*image.Alpha, len(paths)),
+		transition: make([][][]*image.Alpha, len(paths)),
 		animation:  make([][]*image.Alpha, len(paths)),
+		tween:      make([][]*image.Alpha, len(paths)),
 	}
 	local := make([]pathTrack, len(paths))
 	for i := range paths {
@@ -105,20 +114,52 @@ func (s *StatefulIcon) raster(local []pathTrack, i int) (pathRaster, error) {
 
 func (s *StatefulIcon) rasterPath(p *oksvg.SvgPath, i int, r pathRaster, local *pathTrack) error {
 	g := s.doc.paths[i]
-	s.full[i] = s.mask(p, r, nil)
 	stroked := p.Stroked()
-	length := pathLength(p, r.m)
-	if stroked && g.transitions() && g.transition.kind == gpaTransitionAnimate {
-		grow := gpaGrow(g.origin)
-		s.transition[i] = s.steps(p, r, length, gpaSteps, func(k int) gpaKeyframe {
-			return grow.at(float64(k)/gpaSteps, gpaEasingLinear)
-		})
+	shapes := []rasterx.Path{p.Path}
+	if g.pose != nil {
+		if g.transition.kind == gpaTransitionMorph {
+			return fmt.Errorf("render: stateful svg: shape #%d both morphs and changes pose", i)
+		}
+		if !stroked && g.pose.trim != gpaWhole {
+			return fmt.Errorf("render: stateful svg: shape #%d is filled, so lys:pose-trim has no stroke to trim", i)
+		}
+		alt, err := posedPath(p, g.pose.d)
+		if err != nil {
+			return fmt.Errorf("render: stateful svg: shape #%d: %w", i, err)
+		}
+		shapes = append(shapes, alt)
 	}
+	s.full[i] = make([]*image.Alpha, len(shapes))
+	s.transition[i] = make([][]*image.Alpha, len(shapes))
+	for pose, shape := range shapes {
+		q := *p
+		q.Path = shape
+		trim := g.trimOf(pose)
+		length := pathLength(&q, r.m)
+		s.full[i][pose] = s.mask(&q, r, trimmed(trim.clip([][2]float64{{0, 1}}), length))
+		if stroked && g.transitions() && g.transition.kind == gpaTransitionAnimate {
+			grow := gpaGrow(g.origin)
+			s.transition[i][pose] = s.steps(&q, r, length, gpaSteps, func(k int) [][2]float64 {
+				return trim.clip(grow.at(float64(k)/gpaSteps, gpaEasingLinear).intervals())
+			})
+		}
+	}
+	if g.posing() {
+		s.tween[i] = make([]*image.Alpha, gpaSteps+1)
+		for k := range s.tween[i] {
+			v := float64(k) / gpaSteps
+			q := *p
+			q.Path = lerpPath(shapes[0], shapes[1], v)
+			trim := gpaWhole.lerp(g.pose.trim, v)
+			s.tween[i][k] = s.mask(&q, r, trimmed(trim.clip([][2]float64{{0, 1}}), pathLength(&q, r.m)))
+		}
+	}
+	length := pathLength(p, r.m)
 	if stroked && g.animates() {
 		motion := g.motion()
 		n := motion.steps()
-		s.animation[i] = s.steps(p, r, length, n, func(k int) gpaKeyframe {
-			return motion.at(float64(k)/float64(n), g.animation.easing)
+		s.animation[i] = s.steps(p, r, length, n, func(k int) [][2]float64 {
+			return motion.at(float64(k)/float64(n), g.animation.easing).intervals()
 		})
 	}
 	if g.transition.kind != gpaTransitionMorph {
@@ -135,24 +176,30 @@ func (s *StatefulIcon) rasterPath(p *oksvg.SvgPath, i int, r pathRaster, local *
 	for k, a := range s.animation[i] {
 		s.animation[i][k] = filter(a).step(1)
 	}
-	source := filter(s.full[i])
-	s.full[i] = source.step(1)
+	source := filter(s.full[i][0])
+	s.full[i][0] = source.step(1)
 	if g.transitions() {
 		steps := make([]*image.Alpha, gpaSteps+1)
 		for k := range gpaSteps {
 			steps[k] = source.step(float64(k) / gpaSteps)
 		}
-		steps[gpaSteps] = s.full[i]
-		s.transition[i] = steps
+		steps[gpaSteps] = s.full[i][0]
+		s.transition[i][0] = steps
 	}
 	return nil
 }
 
-func (s *StatefulIcon) steps(p *oksvg.SvgPath, r pathRaster, length float64, n int, at func(k int) gpaKeyframe) []*image.Alpha {
+func trimmed(ivs [][2]float64, length float64) *dashed {
+	if len(ivs) == 1 && ivs[0] == [2]float64{0, 1} {
+		return nil
+	}
+	return &dashed{intervals: ivs, length: length}
+}
+
+func (s *StatefulIcon) steps(p *oksvg.SvgPath, r pathRaster, length float64, n int, at func(k int) [][2]float64) []*image.Alpha {
 	out := make([]*image.Alpha, n+1)
 	for k := range out {
-		ivs := at(k).intervals()
-		out[k] = s.mask(p, r, &dashed{intervals: ivs, length: length})
+		out[k] = s.mask(p, r, &dashed{intervals: at(k), length: length})
 	}
 	return out
 }
@@ -229,15 +276,17 @@ func (s *StatefulIcon) StateNamed(name string) (int, error) {
 func (s *StatefulIcon) maskFor(i int, f gpaPathFrame) *image.Alpha {
 	switch f.kind {
 	case gpaMaskTransition:
-		if steps := s.transition[i]; steps != nil {
+		if steps := s.transition[i][f.pose]; steps != nil {
 			return steps[f.step]
 		}
 	case gpaMaskAnimation:
 		if steps := s.animation[i]; steps != nil {
 			return steps[f.step]
 		}
+	case gpaMaskTween:
+		return s.tween[i][f.step]
 	}
-	return s.full[i]
+	return s.full[i][f.pose]
 }
 
 // Draw paints the icon as the player has it at now into dst, a raster of
@@ -343,4 +392,40 @@ func blendCoverage(dst *image.RGBA, mask *image.Alpha, opacity uint32) {
 			row[4*x+3] = over(row[4*x+3], uint32(m)*opacity/255)
 		}
 	}
+}
+
+func keepWeight(gdoc *gpaDoc, doc *svgDoc, weight StrokeWeight) error {
+	index := make([]int, len(gdoc.paths))
+	kept := 0
+	for i, p := range gdoc.paths {
+		index[i] = -1
+		if p.weight.drawnAt(weight) {
+			index[i] = kept
+			kept++
+		}
+	}
+	if kept == len(gdoc.paths) {
+		return nil
+	}
+	paths := make([]gpaPath, 0, kept)
+	svg := make([]oksvg.SvgPath, 0, kept)
+	clips := make([][]*oksvg.SvgIcon, 0, kept)
+	for i, p := range gdoc.paths {
+		if index[i] < 0 {
+			continue
+		}
+		if a := p.attach; a != nil {
+			if index[a.target] < 0 {
+				return fmt.Errorf("render: stateful svg: shape #%d rides shape #%d, which is not drawn at weight %s", i, a.target, weight)
+			}
+			moved := *a
+			moved.target = index[a.target]
+			p.attach = &moved
+		}
+		paths = append(paths, p)
+		svg = append(svg, doc.icon.SVGPaths[i])
+		clips = append(clips, doc.clips[i])
+	}
+	gdoc.paths, doc.icon.SVGPaths, doc.clips = paths, svg, clips
+	return nil
 }

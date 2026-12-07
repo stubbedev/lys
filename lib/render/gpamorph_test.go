@@ -49,14 +49,14 @@ func TestGoldenStatefulMorph(t *testing.T) {
 
 func TestStatefulMorphSteps(t *testing.T) {
 	icon := mustLoadStateful(t, morphSquareSVG, 32)
-	steps := icon.transition[0]
+	steps := icon.transition[0][0]
 	if len(steps) != gpaSteps+1 {
 		t.Fatalf("morph steps = %d, want %d", len(steps), gpaSteps+1)
 	}
-	if steps[gpaSteps] != icon.full[0] {
+	if steps[gpaSteps] != icon.full[0][0] {
 		t.Fatal("the last morph step is not the resting mask")
 	}
-	full := icon.full[0]
+	full := icon.full[0][0]
 	spread := 0
 	for i, v := range steps[0].Pix {
 		if v != 0 && full.Pix[i] == 0 {
@@ -70,7 +70,7 @@ func TestStatefulMorphSteps(t *testing.T) {
 		t.Fatalf("morph step 0 inks %d pixels, the path %d: want the blob wider", a, b)
 	}
 	plain := mustLoadStateful(t, strings.Replace(morphSquareSVG, "gpa:transition-type='morph'", "gpa:transition-type='fade'", 1), 32)
-	for i, want := range plain.full[0].Pix {
+	for i, want := range plain.full[0][0].Pix {
 		got := full.Pix[i]
 		if want == 0 && got != 0 || want >= 3 && got != want {
 			t.Fatalf("resting morph pixel %d = %d, the unfiltered path's %d: want the identity filter", i, got, want)
@@ -90,7 +90,7 @@ func TestStatefulMorphClipsToItsRegion(t *testing.T) {
 	if region.Dy() >= 48 || region.Dy() <= 0 {
 		t.Fatalf("region %v, want a band around the arc", region)
 	}
-	for k, step := range icon.transition[0] {
+	for k, step := range icon.transition[0][0] {
 		for y := range 48 {
 			for x := range 48 {
 				if step.Pix[y*step.Stride+x] != 0 && !(image.Point{X: x, Y: y}).In(region) {
@@ -131,10 +131,10 @@ func TestIconPlayerMorphPlaysBothWays(t *testing.T) {
 
 func TestStatefulMorphWithoutDurationFiltersAtRest(t *testing.T) {
 	icon := mustLoadStateful(t, strings.Replace(morphSquareSVG, "gpa:transition-duration='240ms'", "", 1), 32)
-	if icon.transition[0] != nil {
+	if icon.transition[0][0] != nil {
 		t.Fatal("a morph without a duration rasterized morph steps")
 	}
-	if icon.full[0] == nil || inked(icon.full[0]) == 0 {
+	if icon.full[0][0] == nil || inked(icon.full[0][0]) == 0 {
 		t.Fatal("a morph without a duration draws nothing at rest")
 	}
 }

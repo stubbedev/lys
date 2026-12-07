@@ -15,7 +15,8 @@ import "slices"
 // section's full dropdown in the panel's place, with a back button to
 // return.
 type ControlCenterConfig struct {
-	// Icon name to display.
+	// Icon name to display, put in the `closed` state and, while the
+	// control center is open, the `open` state.
 	IconName string `cfg:"icon-name"`
 	// Display border around button.
 	BorderShow bool `cfg:"border-show"`
@@ -43,7 +44,7 @@ type ControlCenterConfig struct {
 // DefaultsControlCenter returns the schema defaults.
 func DefaultsControlCenter() ControlCenterConfig {
 	return ControlCenterConfig{
-		IconName:    "lys-control-center-symbolic",
+		IconName:    ControlCenterAnimatedIcon,
 		BorderShow:  false,
 		BorderColor: mustColor("blue"),
 		IconColor:   mustColor("auto"),

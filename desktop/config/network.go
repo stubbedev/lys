@@ -61,15 +61,13 @@ type NetworkConfig struct {
 	LabelMaxLength uint32 `cfg:"label-max-length"`
 	// Button background color token.
 	ButtonBgColor ColorValue `cfg:"button-bg-color"`
-	// VPN icon beside the connection icon while a VPN is connected.
-	VpnConnectedIcon string `cfg:"vpn-connected-icon"`
-	// VPN icon beside the connection icon while a VPN connection is in flight.
-	VpnConnectingIcon string `cfg:"vpn-connecting-icon"`
-	// Whether a VPN icon shows beside the Wi-Fi/wired icon.
+	// Whether a VPN marks the Wi-Fi/wired icon.
 	//
-	// The connection icon always shows. `auto` adds the VPN icon while a
-	// VPN connects or is connected and draws nothing while every VPN is
-	// off, so a machine with no VPN looks as it would without the key.
+	// `auto` puts the connection icon in its VPN state while a VPN
+	// connects or is connected: a signal level or the wired link with
+	// `-vpn` (connected) or `-vpn-connecting` added, as `full-vpn`. The
+	// bundled icons draw a lock into the glyph there; an icon without
+	// states shows as it is.
 	VpnShow VpnShow `cfg:"vpn-show"`
 	// Action on left click.
 	LeftClick ClickAction `cfg:"left-click"`
@@ -106,8 +104,6 @@ func DefaultsNetwork() NetworkConfig {
 		LabelColor:            mustColor("fg-default"),
 		LabelMaxLength:        15,
 		ButtonBgColor:         mustColor("bg-surface-elevated"),
-		VpnConnectedIcon:      VpnAnimatedIcon,
-		VpnConnectingIcon:     VpnAnimatedIcon,
 		VpnShow:               VpnShowAuto,
 		LeftClick:             ParseClickAction("dropdown:network"),
 		RightClick:            ClickAction{},
@@ -124,14 +120,14 @@ func (c NetworkConfig) Clicks() ClickConfig {
 
 // VpnShow is part of the network module's configuration.
 //
-// Whether the VPN indicator is part of the network module.
+// Whether a VPN marks the network module's icon.
 type VpnShow string
 
 // VpnShow values.
 const (
-	// Show the VPN icon while a VPN connects or is connected.
+	// Mark the connection icon while a VPN connects or is connected.
 	VpnShowAuto VpnShow = "auto"
-	// Never show it; the dropdown still lists VPNs.
+	// Never mark it; the dropdown still lists VPNs.
 	VpnShowNever VpnShow = "never"
 )
 

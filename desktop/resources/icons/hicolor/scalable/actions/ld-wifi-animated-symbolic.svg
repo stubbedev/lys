@@ -1,36 +1,76 @@
-<svg xmlns='http://www.w3.org/2000/svg' xmlns:gpa='https://www.gtk.org/grappa'
+<svg xmlns='http://www.w3.org/2000/svg' xmlns:gpa='https://www.gtk.org/grappa' xmlns:lys='https://github.com/stubbedev/lys/icon'
      width='16' height='16' viewBox='0 0 16 16' gpa:version='1'
-     gpa:state-names='disabled offline acquiring zero low high full' gpa:state='offline'>
+     gpa:state-names='disabled offline acquiring zero low high full zero-vpn low-vpn high-vpn full-vpn zero-vpn-connecting low-vpn-connecting high-vpn-connecting full-vpn-connecting' gpa:state='offline'>
   <path d='M8.00 13.33L8.01 13.33' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00' stroke-opacity='0.35'
         gpa:stroke='foreground' gpa:states='disabled offline acquiring zero low high full'/>
-  <path d='M5.67 10.95C6.96 9.68 9.04 9.68 10.33 10.95' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00' stroke-opacity='0.35'
-        gpa:stroke='foreground' gpa:states='disabled offline acquiring zero low high full'/>
+  <path d='M5.67 10.95C5.98 10.65 6.34 10.41 6.74 10.25C7.14 10.08 7.57 10.00 8.00 10.00C8.43 10.00 8.86 10.08 9.26 10.25C9.66 10.41 10.02 10.65 10.33 10.95' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00' stroke-opacity='0.35'
+        gpa:stroke='foreground' gpa:states='disabled offline acquiring zero low high full zero-vpn low-vpn high-vpn full-vpn zero-vpn-connecting low-vpn-connecting high-vpn-connecting full-vpn-connecting' lys:weight='regular'
+        lys:pose-states='zero-vpn low-vpn high-vpn full-vpn zero-vpn-connecting low-vpn-connecting high-vpn-connecting full-vpn-connecting' lys:pose-duration='320ms' lys:pose-easing='ease-in-out'
+        lys:pose-d='M6.83 11.67C6.83 11.17 6.83 10.67 6.83 10.17C6.83 9.52 7.36 9.00 8.00 9.00C8.64 9.00 9.17 9.52 9.17 10.17C9.17 10.67 9.17 11.17 9.17 11.67'/>
+  <path d='M5.67 10.95C5.98 10.65 6.34 10.41 6.74 10.25C7.14 10.08 7.57 10.00 8.00 10.00C8.43 10.00 8.86 10.08 9.26 10.25C9.66 10.41 10.02 10.65 10.33 10.95' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00' stroke-opacity='0.35'
+        gpa:stroke='foreground' gpa:states='disabled offline acquiring zero low high full zero-vpn low-vpn high-vpn full-vpn zero-vpn-connecting low-vpn-connecting high-vpn-connecting full-vpn-connecting' lys:weight='bold'
+        lys:pose-states='zero-vpn low-vpn high-vpn full-vpn zero-vpn-connecting low-vpn-connecting high-vpn-connecting full-vpn-connecting' lys:pose-duration='320ms' lys:pose-easing='ease-in-out'
+        lys:pose-d='M6.67 12.33C6.67 12.00 6.67 11.67 6.67 11.33C6.67 10.60 7.26 10.00 8.00 10.00C8.74 10.00 9.33 10.60 9.33 11.33C9.33 11.67 9.33 12.00 9.33 12.33'/>
   <path d='M3.33 8.57C5.93 6.03 10.07 6.03 12.67 8.57' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00' stroke-opacity='0.35'
-        gpa:stroke='foreground' gpa:states='disabled offline acquiring zero low high full'/>
+        gpa:stroke='foreground' gpa:states='disabled offline acquiring zero low high full zero-vpn low-vpn high-vpn full-vpn zero-vpn-connecting low-vpn-connecting high-vpn-connecting full-vpn-connecting'/>
   <path d='M1.33 5.88C5.13 2.48 10.87 2.48 14.67 5.88' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00' stroke-opacity='0.35'
-        gpa:stroke='foreground' gpa:states='disabled offline acquiring zero low high full'/>
+        gpa:stroke='foreground' gpa:states='disabled offline acquiring zero low high full zero-vpn low-vpn high-vpn full-vpn zero-vpn-connecting low-vpn-connecting high-vpn-connecting full-vpn-connecting'/>
   <path d='M8.00 13.33L8.01 13.33' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
         gpa:stroke='foreground' gpa:states='zero low high full'
         gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'/>
-  <path d='M5.67 10.95C6.96 9.68 9.04 9.68 10.33 10.95' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
-        gpa:stroke='foreground' gpa:states='low high full'
-        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:origin='0.5'/>
+  <path d='M5.67 10.95C5.98 10.65 6.34 10.41 6.74 10.25C7.14 10.08 7.57 10.00 8.00 10.00C8.43 10.00 8.86 10.08 9.26 10.25C9.66 10.41 10.02 10.65 10.33 10.95' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='low high full low-vpn high-vpn full-vpn low-vpn-connecting high-vpn-connecting full-vpn-connecting' lys:weight='regular'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:origin='0.5'
+        lys:pose-states='low-vpn high-vpn full-vpn low-vpn-connecting high-vpn-connecting full-vpn-connecting' lys:pose-duration='320ms' lys:pose-easing='ease-in-out'
+        lys:pose-d='M6.83 11.67C6.83 11.17 6.83 10.67 6.83 10.17C6.83 9.52 7.36 9.00 8.00 9.00C8.64 9.00 9.17 9.52 9.17 10.17C9.17 10.67 9.17 11.17 9.17 11.67'/>
+  <path d='M5.67 10.95C5.98 10.65 6.34 10.41 6.74 10.25C7.14 10.08 7.57 10.00 8.00 10.00C8.43 10.00 8.86 10.08 9.26 10.25C9.66 10.41 10.02 10.65 10.33 10.95' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='low high full low-vpn high-vpn full-vpn low-vpn-connecting high-vpn-connecting full-vpn-connecting' lys:weight='bold'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:origin='0.5'
+        lys:pose-states='low-vpn high-vpn full-vpn low-vpn-connecting high-vpn-connecting full-vpn-connecting' lys:pose-duration='320ms' lys:pose-easing='ease-in-out'
+        lys:pose-d='M6.67 12.33C6.67 12.00 6.67 11.67 6.67 11.33C6.67 10.60 7.26 10.00 8.00 10.00C8.74 10.00 9.33 10.60 9.33 11.33C9.33 11.67 9.33 12.00 9.33 12.33'/>
   <path d='M3.33 8.57C5.93 6.03 10.07 6.03 12.67 8.57' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
-        gpa:stroke='foreground' gpa:states='high full'
+        gpa:stroke='foreground' gpa:states='high full high-vpn full-vpn high-vpn-connecting full-vpn-connecting'
         gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:transition-delay='70ms' gpa:origin='0.5'/>
   <path d='M1.33 5.88C5.13 2.48 10.87 2.48 14.67 5.88' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
-        gpa:stroke='foreground' gpa:states='full'
+        gpa:stroke='foreground' gpa:states='full full-vpn full-vpn-connecting'
         gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:transition-delay='140ms' gpa:origin='0.5'/>
-  <path d='M5.67 10.95C6.96 9.68 9.04 9.68 10.33 10.95' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+  <path d='M5.67 10.95C5.98 10.65 6.34 10.41 6.74 10.25C7.14 10.08 7.57 10.00 8.00 10.00C8.43 10.00 8.86 10.08 9.26 10.25C9.66 10.41 10.02 10.65 10.33 10.95' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
         gpa:stroke='foreground' gpa:states='acquiring'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'
         gpa:animation-type='automatic' gpa:animation-direction='in-out' gpa:animation-duration='550ms' gpa:animation-repeat='indefinite' gpa:animation-easing='ease-in-out'/>
   <path d='M3.33 8.57C5.93 6.03 10.07 6.03 12.67 8.57' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
         gpa:stroke='foreground' gpa:states='acquiring'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'
         gpa:animation-type='automatic' gpa:animation-direction='in-out' gpa:animation-duration='550ms' gpa:animation-repeat='indefinite' gpa:animation-easing='ease-in-out'/>
   <path d='M1.33 5.88C5.13 2.48 10.87 2.48 14.67 5.88' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
         gpa:stroke='foreground' gpa:states='acquiring'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'
         gpa:animation-type='automatic' gpa:animation-direction='in-out' gpa:animation-duration='550ms' gpa:animation-repeat='indefinite' gpa:animation-easing='ease-in-out'/>
   <path d='M1.33 1.33L14.67 14.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
         gpa:stroke='foreground' gpa:states='disabled'
         gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out'/>
+  <path d='M6.33 11.67L9.67 11.67C10.04 11.67 10.33 11.96 10.33 12.33L10.33 14.00C10.33 14.37 10.04 14.67 9.67 14.67L6.33 14.67C5.96 14.67 5.67 14.37 5.67 14.00L5.67 12.33C5.67 11.96 5.96 11.67 6.33 11.67Z' fill='rgb(0,0,0)' stroke='none'
+        gpa:fill='foreground' gpa:states='zero-vpn low-vpn high-vpn full-vpn' lys:weight='regular'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out' gpa:transition-delay='260ms'/>
+  <path d='M6.33 12.33L9.67 12.33C10.04 12.33 10.33 12.63 10.33 13.00L10.33 14.33C10.33 14.70 10.04 15.00 9.67 15.00L6.33 15.00C5.96 15.00 5.67 14.70 5.67 14.33L5.67 13.00C5.67 12.63 5.96 12.33 6.33 12.33Z' fill='rgb(0,0,0)' stroke='none'
+        gpa:fill='foreground' gpa:states='zero-vpn low-vpn high-vpn full-vpn' lys:weight='bold'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out' gpa:transition-delay='260ms'/>
+  <path d='M6.33 11.67L9.67 11.67C10.04 11.67 10.33 11.96 10.33 12.33L10.33 14.00C10.33 14.37 10.04 14.67 9.67 14.67L6.33 14.67C5.96 14.67 5.67 14.37 5.67 14.00L5.67 12.33C5.67 11.96 5.96 11.67 6.33 11.67Z' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='zero-vpn low-vpn high-vpn full-vpn' lys:weight='regular'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:transition-delay='70ms'/>
+  <path d='M6.33 12.33L9.67 12.33C10.04 12.33 10.33 12.63 10.33 13.00L10.33 14.33C10.33 14.70 10.04 15.00 9.67 15.00L6.33 15.00C5.96 15.00 5.67 14.70 5.67 14.33L5.67 13.00C5.67 12.63 5.96 12.33 6.33 12.33Z' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='zero-vpn low-vpn high-vpn full-vpn' lys:weight='bold'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:transition-delay='70ms'/>
+  <path d='M6.33 11.67L9.67 11.67C10.04 11.67 10.33 11.96 10.33 12.33L10.33 14.00C10.33 14.37 10.04 14.67 9.67 14.67L6.33 14.67C5.96 14.67 5.67 14.37 5.67 14.00L5.67 12.33C5.67 11.96 5.96 11.67 6.33 11.67Z' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00' stroke-opacity='0.35'
+        gpa:stroke='foreground' gpa:states='zero-vpn-connecting low-vpn-connecting high-vpn-connecting full-vpn-connecting' lys:weight='regular'/>
+  <path d='M6.33 12.33L9.67 12.33C10.04 12.33 10.33 12.63 10.33 13.00L10.33 14.33C10.33 14.70 10.04 15.00 9.67 15.00L6.33 15.00C5.96 15.00 5.67 14.70 5.67 14.33L5.67 13.00C5.67 12.63 5.96 12.33 6.33 12.33Z' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00' stroke-opacity='0.35'
+        gpa:stroke='foreground' gpa:states='zero-vpn-connecting low-vpn-connecting high-vpn-connecting full-vpn-connecting' lys:weight='bold'/>
+  <path d='M6.33 11.67L9.67 11.67C10.04 11.67 10.33 11.96 10.33 12.33L10.33 14.00C10.33 14.37 10.04 14.67 9.67 14.67L6.33 14.67C5.96 14.67 5.67 14.37 5.67 14.00L5.67 12.33C5.67 11.96 5.96 11.67 6.33 11.67Z' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='zero-vpn-connecting low-vpn-connecting high-vpn-connecting full-vpn-connecting' lys:weight='regular'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'
+        gpa:animation-type='automatic' gpa:animation-direction='segment' gpa:animation-duration='1200ms' gpa:animation-repeat='indefinite' gpa:animation-easing='linear' gpa:animation-segment='0.25'/>
+  <path d='M6.33 12.33L9.67 12.33C10.04 12.33 10.33 12.63 10.33 13.00L10.33 14.33C10.33 14.70 10.04 15.00 9.67 15.00L6.33 15.00C5.96 15.00 5.67 14.70 5.67 14.33L5.67 13.00C5.67 12.63 5.96 12.33 6.33 12.33Z' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='zero-vpn-connecting low-vpn-connecting high-vpn-connecting full-vpn-connecting' lys:weight='bold'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'
+        gpa:animation-type='automatic' gpa:animation-direction='segment' gpa:animation-duration='1200ms' gpa:animation-repeat='indefinite' gpa:animation-easing='linear' gpa:animation-segment='0.25'/>
 </svg>

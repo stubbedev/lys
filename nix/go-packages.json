@@ -132,6 +132,16 @@
       "os"
     ]
   },
+  "desktop/cmd/icon-art": {
+    "imports": [
+      "desktop/icons/animated"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "os"
+    ]
+  },
   "desktop/cmd/install-icons": {
     "imports": [
       "desktop/resources",
@@ -698,15 +708,23 @@
   "desktop/icons/animated": {
     "imports": [
       "desktop/config",
+      "desktop/icons",
       "desktop/resources",
-      "lib/atomicfile"
+      "lib/atomicfile",
+      "lib/render",
+      "lib/third_party/gomath"
     ],
     "external": [
       "bytes",
+      "context",
+      "embed",
       "encoding/xml",
       "errors",
       "fmt",
+      "io",
       "io/fs",
+      "os",
+      "os/exec",
       "path",
       "path/filepath",
       "slices",
@@ -714,12 +732,16 @@
       "strings",
       "time"
     ],
+    "embeds": [
+      "desktop/icons/animated/art/export"
+    ],
     "testImports": [
-      "lib/render"
+      "lib/golden"
     ],
     "testExternal": [
       "image",
-      "os",
+      "image/draw",
+      "math",
       "testing",
       "testing/fstest"
     ]

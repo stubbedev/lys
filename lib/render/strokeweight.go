@@ -34,10 +34,19 @@ func ParseStrokeWeight(name string) (StrokeWeight, bool) {
 	return StrokeRegular, false
 }
 
-// scale is the factor a weight puts on a stroke's source width: bold
+// StrokeWeights are every weight, lightest first.
+func StrokeWeights() []StrokeWeight {
+	out := make([]StrokeWeight, len(strokeWeightNames))
+	for w := range strokeWeightNames {
+		out[w] = StrokeWeight(w)
+	}
+	return out
+}
+
+// Scale is the factor a weight puts on a stroke's source width: bold
 // draws a 1.33px Lucide stroke at 2px on a 16px icon at 1x, 3px at 1.5x
 // and 4px at 2x, one whole step heavier at each.
-func (w StrokeWeight) scale() float64 {
+func (w StrokeWeight) Scale() float64 {
 	switch w {
 	case StrokeRegular:
 		return 1

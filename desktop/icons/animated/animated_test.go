@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -66,37 +67,44 @@ func TestEveryStateDrawsItsOwnPicture(t *testing.T) {
 			if !render.IsStatefulSVG(data) {
 				t.Fatal("not a stateful GTK icon")
 			}
-			ic, err := render.LoadStatefulSVG(data, px, px, render.StrokeRegular)
-			if err != nil {
-				t.Fatal(err)
-			}
-			st := ic.Stateful()
-			if got := st.States(); !slices.Equal(got, stateNames(f.States)) {
-				t.Fatalf("declared states = %v, want %v", got, f.States)
-			}
-			p := render.NewIconPlayer(st, 0)
-			p.Settle(true)
-			dst := image.NewRGBA(image.Rect(0, 0, px, px))
-			var pictures [][]byte
-			for i, s := range f.States {
-				n, err := st.StateNamed(string(s))
-				if err != nil {
-					t.Fatal(err)
-				}
-				p.SetState(st, n, time.Duration(i+1))
-				p.Draw(st, dst, 0, render.RGBA(255, 255, 255, 255))
-				pic := coverage(dst)
-				if !slices.ContainsFunc(pic, func(a byte) bool { return a > 0 }) {
-					t.Errorf("state %s draws nothing", s)
-				}
-				for j, prev := range pictures {
-					if visiblyDiffering(prev, pic) < minVisibleDifference {
-						t.Errorf("states %s and %s draw the same picture", f.States[j], s)
-					}
-				}
-				pictures = append(pictures, pic)
+			for _, w := range render.StrokeWeights() {
+				everyStateDrawsItsOwnPicture(t, f, data, px, w)
 			}
 		})
+	}
+}
+
+func everyStateDrawsItsOwnPicture(t *testing.T, f Family, data []byte, px int, w render.StrokeWeight) {
+	t.Helper()
+	ic, err := render.LoadStatefulSVG(data, px, px, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := ic.Stateful()
+	if got := st.States(); !slices.Equal(got, stateNames(f.States)) {
+		t.Fatalf("declared states = %v, want %v", got, f.States)
+	}
+	p := render.NewIconPlayer(st, 0)
+	p.Settle(true)
+	dst := image.NewRGBA(image.Rect(0, 0, px, px))
+	var pictures [][]byte
+	for i, s := range f.States {
+		n, err := st.StateNamed(string(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.SetState(st, n, time.Duration(i+1))
+		p.Draw(st, dst, 0, render.RGBA(255, 255, 255, 255))
+		pic := coverage(dst)
+		if !slices.ContainsFunc(pic, func(a byte) bool { return a > 0 }) {
+			t.Errorf("state %s draws nothing", s)
+		}
+		for j, prev := range pictures {
+			if visiblyDiffering(prev, pic) < minVisibleDifference {
+				t.Errorf("%s: states %s and %s draw the same picture", w, f.States[j], s)
+			}
+		}
+		pictures = append(pictures, pic)
 	}
 }
 
@@ -121,7 +129,10 @@ func stateNames(in []config.IconState) []string {
 }
 
 func TestOnlyPassingStatesLoop(t *testing.T) {
-	passing := []config.IconState{config.WifiAcquiring, config.WiredAcquiring, config.VpnConnecting, config.BluetoothSearching}
+	passing := []config.IconState{config.WifiAcquiring, config.WiredAcquiring, config.BluetoothSearching, config.TreemanPreparing, config.TreemanTearingDown}
+	for _, s := range config.VpnMarkable {
+		passing = append(passing, s.MarkedBy(config.VpnMarkConnecting))
+	}
 	for _, f := range Families() {
 		for i, l := range f.Layers {
 			if l.Loop == nil {
@@ -147,11 +158,15 @@ const testSource = `<?lys-format 4?>
 </svg>`
 
 func testSources(files map[string]string) *Sources {
-	fsys := fstest.MapFS{}
+	fsys, art := fstest.MapFS{}, fstest.MapFS{}
 	for name, body := range files {
+		if name, ok := strings.CutPrefix(name, "art:"); ok {
+			art[path.Join(artDir, artExportDir, name+".svg")] = &fstest.MapFile{Data: []byte(body)}
+			continue
+		}
 		fsys["icons/"+sourcePrefix+name+sourceSuffix] = &fstest.MapFile{Data: []byte(body)}
 	}
-	return &Sources{fsys: fsys, dir: "icons", cache: map[string][]sourceStroke{}}
+	return &Sources{fsys: fsys, dir: "icons", cache: map[string][]sourceStroke{}, artFS: art, art: map[string]map[string]sourceStroke{}}
 }
 
 func TestRenderWritesTheRecipe(t *testing.T) {

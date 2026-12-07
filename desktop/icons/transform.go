@@ -39,9 +39,17 @@ type symbolicPaths struct {
 // ToSymbolic converts svg to a symbolic icon; false when nothing can
 // be extracted.
 func ToSymbolic(svg string) (string, bool) {
+	paths, err := symbolic(svg)
+	if err != nil || len(paths.filled) == 0 {
+		return buildFallbackSVG(svg)
+	}
+	return buildGTKSVG(paths), true
+}
+
+func symbolic(svg string) (symbolicPaths, error) {
 	tree, err := usvg.Parse(svg)
 	if err != nil {
-		return buildFallbackSVG(svg)
+		return symbolicPaths{}, err
 	}
 	sourceSize := max(tree.Width, tree.Height)
 	scale := float32(1)
@@ -50,10 +58,42 @@ func ToSymbolic(svg string) (string, bool) {
 	}
 	var paths symbolicPaths
 	collectPaths(tree.Root, skpath.FromScale(scale, scale), &paths)
-	if len(paths.filled) == 0 {
-		return buildFallbackSVG(svg)
+	return paths, nil
+}
+
+// SourcePath is one shape of an icon's source on the 16-pixel grid a
+// symbolic icon is drawn on: a stroke's centreline with its pen, or a
+// fill.
+type SourcePath struct {
+	D string
+	// Stroke is the pen's width, cap, join and miter limit as the
+	// symbolic icon writes them; nil for a fill.
+	Stroke *SourcePen
+}
+
+// SourcePen is a stroke's pen in the attribute values of the symbolic
+// icon.
+type SourcePen struct {
+	Width, Cap, Join, Miter string
+}
+
+// ReadSource reads svg's shapes as ToSymbolic does, on the 16-pixel grid:
+// the stroke source it keeps beside the outlines it draws.
+func ReadSource(svg string) ([]SourcePath, error) {
+	paths, err := symbolic(svg)
+	if err != nil {
+		return nil, fmt.Errorf("read the svg: %w", err)
 	}
-	return buildGTKSVG(paths), true
+	out := make([]SourcePath, 0, len(paths.source))
+	for _, p := range paths.source {
+		sp := SourcePath{D: p.d}
+		if s := p.stroke; s != nil {
+			pen := penOf(s)
+			sp.Stroke = &pen
+		}
+		out = append(out, sp)
+	}
+	return out, nil
 }
 
 func collectPaths(g *usvg.Group, parent skpath.Transform, paths *symbolicPaths) {
@@ -266,11 +306,16 @@ var (
 	svgLineJoins = [...]string{skpath.JoinMiter: "miter", skpath.JoinMiterClip: "miter-clip", skpath.JoinRound: "round", skpath.JoinBevel: "bevel"}
 )
 
+func penOf(s *skpath.Stroke) SourcePen {
+	return SourcePen{Width: formatCoord(s.Width), Cap: svgLineCaps[s.LineCap], Join: svgLineJoins[s.LineJoin], Miter: formatCoord(s.MiterLimit)}
+}
+
 func writeStrokeAttrs(b *strings.Builder, s *skpath.Stroke) {
-	b.WriteString(" stroke-width='" + formatCoord(s.Width) + "'")
-	b.WriteString(" stroke-linecap='" + svgLineCaps[s.LineCap] + "'")
-	b.WriteString(" stroke-linejoin='" + svgLineJoins[s.LineJoin] + "'")
-	b.WriteString(" stroke-miterlimit='" + formatCoord(s.MiterLimit) + "'")
+	pen := penOf(s)
+	b.WriteString(" stroke-width='" + pen.Width + "'")
+	b.WriteString(" stroke-linecap='" + pen.Cap + "'")
+	b.WriteString(" stroke-linejoin='" + pen.Join + "'")
+	b.WriteString(" stroke-miterlimit='" + pen.Miter + "'")
 }
 
 func buildFillPathElement(d string) string {

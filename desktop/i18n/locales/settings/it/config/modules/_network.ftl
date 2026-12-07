@@ -32,14 +32,8 @@ settings-modules-network-no-internet-icon = Icona senza internet
 settings-modules-network-sign-in-icon = Icona di accesso
     .description = Icona mentre una connessione richiede l'accesso
 
-settings-modules-network-vpn-connected-icon = Icona VPN connessa
-    .description = Icona quando una VPN è connessa
-
-settings-modules-network-vpn-connecting-icon = Icona VPN in connessione
-    .description = Icona mentre è in corso una connessione VPN
-
 settings-modules-network-vpn-show = Mostra lo stato della VPN
-    .description = Quando lo stato della VPN sostituisce l'icona Wi-Fi/cablata
+    .description = Quando una VPN disegna un lucchetto nell'icona Wi-Fi/cablata
 
 
 settings-modules-network-border-show = Mostra il bordo

@@ -1,6 +1,7 @@
 package animated
 
 import (
+	"slices"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -15,7 +16,9 @@ const (
 
 type states = []config.IconState
 
-func s(icon string, path int) Stroke { return Stroke{Icon: icon, Path: path} }
+func s(icon string, path int) Stroke { return lucideStroke{icon: icon, path: path} }
+
+func a(art, id string) Stroke { return artStroke{art: art, id: id} }
 
 func drawn(origin Origin, delay time.Duration) Motion {
 	return Motion{Transition: Draw, Duration: drawTime, Delay: delay, Easing: EaseOut, Origin: origin}
@@ -34,14 +37,100 @@ func track(stroke Stroke, in states) Layer { return Layer{Stroke: stroke, States
 func cut(stroke Stroke, in states) Layer { return Layer{Stroke: stroke, States: in} }
 
 func looping(stroke Stroke, in states, l *Loop) Layer {
-	return Layer{Stroke: stroke, States: in, Loop: l}
+	return Layer{Stroke: stroke, States: in, Loop: l, Motion: faded}
 }
 
 // Families are the animated icons lys bundles, one per module.
 func Families() []Family {
-	return []Family{wifi(), wired(), vpn(), battery(), brightness(), speaker(), microphone(), bluetooth(), notifications()}
+	return []Family{wifi(), wired(), battery(), brightness(), speaker(), microphone(), bluetooth(), notifications(), idleInhibit(), controlCenter(), treeman()}
 }
 
+const (
+	blendTime     = 320 * time.Millisecond
+	sproutTime    = 160 * time.Millisecond
+	sproutStagger = 30 * time.Millisecond
+	growTime      = 1400 * time.Millisecond
+)
+
+var blended = Blend{Duration: blendTime, Easing: EaseInOut}
+
+func posed(stroke Stroke, in states, pose Pose) Layer {
+	return Layer{Stroke: stroke, States: in, Pose: &pose}
+}
+
+func toned(l Layer) Layer {
+	l.Dim = true
+	return l
+}
+
+// idleInhibit is an eye: open while something holds the session awake,
+// its lids closing over the pupil into a sleeping eye with lashes while
+// idle may come.
+func idleInhibit() Family {
+	const (
+		active   = config.IdleInhibitActive
+		inactive = config.IdleInhibitInactive
+	)
+	both := states{active, inactive}
+	closing := func(shape string) Pose {
+		return Pose{States: states{inactive}, Shape: a("idle-inhibit", shape), Blend: blended}
+	}
+	layers := []Layer{
+		toned(posed(a("idle-inhibit", "white"), both, closing("white-closed"))),
+		posed(a("idle-inhibit", "lid-upper"), both, closing("lid-closed")),
+		posed(a("idle-inhibit", "lid-lower"), both, closing("lid-closed")),
+		posed(a("idle-inhibit", "pupil"), both, closing("pupil-closed")),
+	}
+	for i, lash := range []string{"lash-middle", "lash-left", "lash-right"} {
+		sprout := Motion{Transition: Draw, Duration: sproutTime, Delay: time.Duration(i) * sproutStagger, Easing: EaseOut, Origin: FromStart}
+		layers = append(layers, lit(a("idle-inhibit", lash), states{inactive}, sprout))
+	}
+	return Family{
+		Name:    config.IdleInhibitAnimatedIcon,
+		States:  both,
+		Initial: inactive,
+		Layers:  layers,
+	}
+}
+
+// marked is each of in, then each of in marked by each of marks.
+func marked(in states, marks ...config.VpnMark) states {
+	out := append(states{}, in...)
+	for _, m := range marks {
+		for _, st := range in {
+			out = append(out, st.MarkedBy(m))
+		}
+	}
+	return out
+}
+
+// vpnMarks are the marks a VPN puts on the link: connected and
+// connecting.
+var vpnMarks = []config.VpnMark{config.VpnMarkConnected, config.VpnMarkConnecting}
+
+// chase runs a quarter of a closed stroke around it, as wired links
+// and VPNs being brought up show.
+var chase = &Loop{Direction: Segment, Duration: 1200 * time.Millisecond, Easing: Linear, Segment: 0.25}
+
+// locked is a VPN's lock in a link glyph, named by its art prefix: a
+// piece of its body chasing around the body's track while the VPN
+// connects, and once it is connected the body drawn on and filled in,
+// a shut lock.
+func locked(lock string, at states) []Layer {
+	connected, connecting := marked(at, config.VpnMarkConnected)[len(at):], marked(at, config.VpnMarkConnecting)[len(at):]
+	body := a("vpn-lock", lock+"-body")
+	return []Layer{
+		lit(a("vpn-lock", lock+"-fill"), connected, Motion{Transition: Fade, Duration: fadeTime, Delay: drawTime, Easing: EaseInOut}),
+		lit(body, connected, drawn(FromStart, stagger)),
+		track(body, connecting),
+		looping(body, connecting, chase),
+	}
+}
+
+// wifi is Lucide's Wi-Fi glyph lit arc by arc with the signal. While a
+// VPN marks it the dot fades and the inner arc folds down into a lock's
+// shackle, which keeps the inner arc's part in the signal, over a lock
+// body drawn where the dot was.
 func wifi() Family {
 	const (
 		disabled  = config.WifiDisabled
@@ -52,40 +141,55 @@ func wifi() Family {
 		high      = config.WifiHigh
 		full      = config.WifiFull
 	)
-	dot, outer, middle, inner, slash := s("wifi", 0), s("wifi", 1), s("wifi", 2), s("wifi", 3), s("wifi-off", 6)
-	every := states{disabled, offline, acquiring, zero, low, high, full}
+	dot, outer, middle, slash := s("wifi", 0), s("wifi", 1), s("wifi", 2), s("wifi-off", 6)
+	inner := a("vpn-lock", "wifi-inner")
+	levels := config.WifiLevels
+	vpn := marked(levels, vpnMarks...)[len(levels):]
+	every := append(states{disabled, offline, acquiring}, marked(levels, vpnMarks...)...)
+	unlocked := states{disabled, offline, acquiring, zero, low, high, full}
+	shackle := func(l Layer) Layer {
+		l.Pose = &Pose{States: slices.DeleteFunc(slices.Clone(l.States), func(st config.IconState) bool { return !slices.Contains(vpn, st) }), Shape: a("vpn-lock", "wifi-lock-shackle"), Blend: blended}
+		return l
+	}
+	lifted := states{low, high, full}
+	layers := []Layer{
+		track(dot, unlocked),
+		shackle(track(inner, every)),
+		track(middle, every),
+		track(outer, every),
+		lit(dot, levels, faded),
+		shackle(lit(inner, marked(lifted, vpnMarks...), drawn(FromMiddle, 0))),
+		lit(middle, marked(states{high, full}, vpnMarks...), drawn(FromMiddle, stagger)),
+		lit(outer, marked(states{full}, vpnMarks...), drawn(FromMiddle, 2*stagger)),
+		looping(inner, states{acquiring}, pulse),
+		looping(middle, states{acquiring}, pulse),
+		looping(outer, states{acquiring}, pulse),
+		lit(slash, states{disabled}, drawn(FromStart, 0)),
+	}
 	return Family{
 		Name:    config.WifiAnimatedIcon,
 		States:  every,
 		Initial: offline,
-		Layers: []Layer{
-			track(dot, every),
-			track(inner, every),
-			track(middle, every),
-			track(outer, every),
-			lit(dot, states{zero, low, high, full}, faded),
-			lit(inner, states{low, high, full}, drawn(FromMiddle, 0)),
-			lit(middle, states{high, full}, drawn(FromMiddle, stagger)),
-			lit(outer, states{full}, drawn(FromMiddle, 2*stagger)),
-			looping(inner, states{acquiring}, pulse),
-			looping(middle, states{acquiring}, pulse),
-			looping(outer, states{acquiring}, pulse),
-			lit(slash, states{disabled}, drawn(FromStart, 0)),
-		},
+		Layers:  append(layers, locked("wifi-lock", levels)...),
 	}
 }
 
+// wired is Lucide's Ethernet port with its pins drawn in while
+// connected. While a VPN marks it the pins give way to a lock in the
+// port.
 func wired() Family {
 	const (
 		connected    = config.WiredConnected
 		acquiring    = config.WiredAcquiring
 		disconnected = config.WiredDisconnected
 	)
+	plugged := marked(states{connected}, vpnMarks...)
 	body := s("ethernet-port", 3)
 	layers := []Layer{
-		cut(body, states{connected}),
+		cut(body, plugged),
 		track(body, states{connected, acquiring}),
-		looping(body, states{acquiring}, &Loop{Direction: Segment, Duration: 1200 * time.Millisecond, Easing: Linear, Segment: 0.25}),
+		looping(body, states{acquiring}, chase),
+		lit(a("vpn-lock", "wired-lock-shackle"), plugged[1:], drawn(FromStart, 0)),
 	}
 	for i, pin := range []int{4, 0, 1, 2} {
 		layers = append(layers, lit(s("ethernet-port", pin), states{connected}, drawn(FromStart, time.Duration(i)*stagger/2)))
@@ -95,31 +199,9 @@ func wired() Family {
 	}
 	return Family{
 		Name:    config.WiredAnimatedIcon,
-		States:  states{connected, acquiring, disconnected},
+		States:  append(plugged, acquiring, disconnected),
 		Initial: disconnected,
-		Layers:  layers,
-	}
-}
-
-func vpn() Family {
-	const (
-		connected    = config.VpnConnected
-		connecting   = config.VpnConnecting
-		disconnected = config.VpnDisconnected
-	)
-	body, shackle, open := s("lock", 0), s("lock", 1), s("lock-open", 1)
-	return Family{
-		Name:    config.VpnAnimatedIcon,
-		States:  states{connected, connecting, disconnected},
-		Initial: disconnected,
-		Layers: []Layer{
-			cut(body, states{connected, disconnected}),
-			track(body, states{connected, connecting, disconnected}),
-			lit(shackle, states{connected}, drawn(FromStart, 0)),
-			lit(open, states{disconnected}, drawn(FromStart, 0)),
-			track(shackle, states{connecting}),
-			looping(shackle, states{connecting}, pulse),
-		},
+		Layers:  append(layers, locked("wired-lock", states{connected})...),
 	}
 }
 
@@ -276,6 +358,67 @@ func notifications() Family {
 			cut(s("bell-off", 1), states{dnd}),
 			cut(s("bell-off", 3), states{dnd}),
 			lit(s("bell-off", 2), states{dnd}, drawn(FromStart, 0)),
+		},
+	}
+}
+
+// controlCenter is two switches, one off and one on, that slide over
+// while the control center is open: each knob glides along its track
+// and the tone under it follows, filling the track it turns on.
+func controlCenter() Family {
+	const (
+		closed = config.ControlCenterClosed
+		open   = config.ControlCenterOpen
+	)
+	both := states{closed, open}
+	flip := func(shape string, delay time.Duration) Pose {
+		return Pose{States: states{open}, Shape: a("control-center", shape), Blend: Blend{Duration: blendTime, Delay: delay, Easing: EaseInOut}}
+	}
+	const follow = 40 * time.Millisecond
+	return Family{
+		Name:    config.ControlCenterAnimatedIcon,
+		States:  both,
+		Initial: closed,
+		Layers: []Layer{
+			toned(posed(a("control-center", "fill-top"), both, flip("fill-top-on", 0))),
+			toned(posed(a("control-center", "fill-bottom"), both, flip("fill-bottom-off", follow))),
+			cut(a("control-center", "track-top"), both),
+			cut(a("control-center", "track-bottom"), both),
+			posed(a("control-center", "knob-top"), both, flip("knob-top-on", 0)),
+			posed(a("control-center", "knob-bottom"), both, flip("knob-bottom-off", follow)),
+		},
+	}
+}
+
+// treeman is a repository's root with two worktrees branching off it:
+// the new branch's stem grows again and again towards a faint leaf
+// while a worktree is prepared, its leaf withers again and again on a
+// faint stem while one is torn down, and on a failure its leaf unwinds
+// into the stem and a cross is drawn where it was.
+func treeman() Family {
+	const (
+		ready       = config.TreemanReady
+		preparing   = config.TreemanPreparing
+		tearingDown = config.TreemanTearingDown
+		failed      = config.TreemanFailed
+	)
+	every := states{ready, preparing, tearingDown, failed}
+	branch := a("treeman", "branch-right")
+	growth := func(d Direction) *Loop { return &Loop{Direction: d, Duration: growTime, Easing: EaseInOut} }
+	sprout := Motion{Transition: Draw, Duration: blendTime, Easing: EaseOut, Origin: FromStart}
+	return Family{
+		Name:    config.TreemanAnimatedIcon,
+		States:  every,
+		Initial: ready,
+		Layers: []Layer{
+			cut(a("treeman", "root"), every),
+			cut(a("treeman", "branch-left"), every),
+			{Stroke: branch, States: states{ready, failed}, Motion: sprout, Pose: &Pose{States: states{failed}, Keep: 1, Blend: blended}},
+			track(branch, states{preparing, tearingDown}),
+			looping(a("treeman", "stem-right"), states{preparing}, growth(Grow)),
+			looping(a("treeman", "leaf-right"), states{tearingDown}, growth(Shrink)),
+			lit(a("treeman", "cross-a"), states{failed}, drawn(FromStart, 0)),
+			lit(a("treeman", "cross-b"), states{failed}, drawn(FromStart, stagger)),
 		},
 	}
 }

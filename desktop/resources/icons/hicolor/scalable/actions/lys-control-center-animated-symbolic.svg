@@ -1,0 +1,32 @@
+<svg xmlns='http://www.w3.org/2000/svg' xmlns:gpa='https://www.gtk.org/grappa' xmlns:lys='https://github.com/stubbedev/lys/icon'
+     width='16' height='16' viewBox='0 0 16 16' gpa:version='1'
+     gpa:state-names='closed open' gpa:state='closed'>
+  <path d='M3.97 3.33L4.03 3.33C4.38 3.33 4.67 3.62 4.67 3.97L4.67 4.03C4.67 4.38 4.38 4.67 4.03 4.67L3.97 4.67C3.62 4.67 3.33 4.38 3.33 4.03L3.33 3.97C3.33 3.62 3.62 3.33 3.97 3.33Z' fill='rgb(0,0,0)' stroke='none' fill-opacity='0.2'
+        gpa:fill='foreground' gpa:states='closed open'
+        lys:pose-states='open' lys:pose-duration='320ms' lys:pose-easing='ease-in-out'
+        lys:pose-d='M3.93 1.33L12.07 1.33C13.51 1.33 14.67 2.49 14.67 3.93L14.67 4.07C14.67 5.51 13.51 6.67 12.07 6.67L3.93 6.67C2.49 6.67 1.33 5.51 1.33 4.07L1.33 3.93C1.33 2.49 2.49 1.33 3.93 1.33Z'/>
+  <path d='M3.93 9.33L12.07 9.33C13.51 9.33 14.67 10.49 14.67 11.93L14.67 12.07C14.67 13.51 13.51 14.67 12.07 14.67L3.93 14.67C2.49 14.67 1.33 13.51 1.33 12.07L1.33 11.93C1.33 10.49 2.49 9.33 3.93 9.33Z' fill='rgb(0,0,0)' stroke='none' fill-opacity='0.2'
+        gpa:fill='foreground' gpa:states='closed open'
+        lys:pose-states='open' lys:pose-duration='320ms' lys:pose-easing='ease-in-out' lys:pose-delay='40ms'
+        lys:pose-d='M3.97 11.33L4.03 11.33C4.38 11.33 4.67 11.62 4.67 11.97L4.67 12.03C4.67 12.38 4.38 12.67 4.03 12.67L3.97 12.67C3.62 12.67 3.33 12.38 3.33 12.03L3.33 11.97C3.33 11.62 3.62 11.33 3.97 11.33Z'/>
+  <path d='M3.93 1.33L12.07 1.33C13.51 1.33 14.67 2.49 14.67 3.93L14.67 4.07C14.67 5.51 13.51 6.67 12.07 6.67L3.93 6.67C2.49 6.67 1.33 5.51 1.33 4.07L1.33 3.93C1.33 2.49 2.49 1.33 3.93 1.33Z' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='closed open'/>
+  <path d='M3.93 9.33L12.07 9.33C13.51 9.33 14.67 10.49 14.67 11.93L14.67 12.07C14.67 13.51 13.51 14.67 12.07 14.67L3.93 14.67C2.49 14.67 1.33 13.51 1.33 12.07L1.33 11.93C1.33 10.49 2.49 9.33 3.93 9.33Z' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='closed open'/>
+  <path d='M5.33 4.00C5.33 4.74 4.74 5.33 4.00 5.33C3.26 5.33 2.67 4.74 2.67 4.00C2.67 3.26 3.26 2.67 4.00 2.67C4.74 2.67 5.33 3.26 5.33 4.00Z' fill='rgb(0,0,0)' stroke='none'
+        gpa:fill='foreground' gpa:states='closed open' lys:weight='regular'
+        lys:pose-states='open' lys:pose-duration='320ms' lys:pose-easing='ease-in-out'
+        lys:pose-d='M13.33 4.00C13.33 4.74 12.74 5.33 12.00 5.33C11.26 5.33 10.67 4.74 10.67 4.00C10.67 3.26 11.26 2.67 12.00 2.67C12.74 2.67 13.33 3.26 13.33 4.00Z'/>
+  <path d='M5.00 4.00C5.00 4.55 4.55 5.00 4.00 5.00C3.45 5.00 3.00 4.55 3.00 4.00C3.00 3.45 3.45 3.00 4.00 3.00C4.55 3.00 5.00 3.45 5.00 4.00Z' fill='rgb(0,0,0)' stroke='none'
+        gpa:fill='foreground' gpa:states='closed open' lys:weight='bold'
+        lys:pose-states='open' lys:pose-duration='320ms' lys:pose-easing='ease-in-out'
+        lys:pose-d='M13.00 4.00C13.00 4.55 12.55 5.00 12.00 5.00C11.45 5.00 11.00 4.55 11.00 4.00C11.00 3.45 11.45 3.00 12.00 3.00C12.55 3.00 13.00 3.45 13.00 4.00Z'/>
+  <path d='M13.33 12.00C13.33 12.74 12.74 13.33 12.00 13.33C11.26 13.33 10.67 12.74 10.67 12.00C10.67 11.26 11.26 10.67 12.00 10.67C12.74 10.67 13.33 11.26 13.33 12.00Z' fill='rgb(0,0,0)' stroke='none'
+        gpa:fill='foreground' gpa:states='closed open' lys:weight='regular'
+        lys:pose-states='open' lys:pose-duration='320ms' lys:pose-easing='ease-in-out' lys:pose-delay='40ms'
+        lys:pose-d='M5.33 12.00C5.33 12.74 4.74 13.33 4.00 13.33C3.26 13.33 2.67 12.74 2.67 12.00C2.67 11.26 3.26 10.67 4.00 10.67C4.74 10.67 5.33 11.26 5.33 12.00Z'/>
+  <path d='M13.00 12.00C13.00 12.55 12.55 13.00 12.00 13.00C11.45 13.00 11.00 12.55 11.00 12.00C11.00 11.45 11.45 11.00 12.00 11.00C12.55 11.00 13.00 11.45 13.00 12.00Z' fill='rgb(0,0,0)' stroke='none'
+        gpa:fill='foreground' gpa:states='closed open' lys:weight='bold'
+        lys:pose-states='open' lys:pose-duration='320ms' lys:pose-easing='ease-in-out' lys:pose-delay='40ms'
+        lys:pose-d='M5.00 12.00C5.00 12.55 4.55 13.00 4.00 13.00C3.45 13.00 3.00 12.55 3.00 12.00C3.00 11.45 3.45 11.00 4.00 11.00C4.55 11.00 5.00 11.45 5.00 12.00Z'/>
+</svg>

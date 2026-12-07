@@ -14,6 +14,9 @@ type barButton struct {
 
 	binding config.ClickConfig
 	onRun   func(action config.ClickAction, scroll bool)
+	// onHold hears the button's dropdown open and close; nil for a
+	// module that does not show it.
+	onHold func(open bool)
 }
 
 // newBarButton builds a module's bar button of its icon (nil for none)
@@ -41,6 +44,20 @@ func withBindings(button *barview.Button) *barButton {
 func (b *barButton) configure(title string, button config.ButtonConfig, binding config.ClickConfig, onRun func(action config.ClickAction, scroll bool)) {
 	b.binding, b.onRun = binding, onRun
 	b.Configure(title, button)
+}
+
+// HoldOpen marks the button while its dropdown is open, and tells the
+// module that shows it.
+func (b *barButton) HoldOpen(freezeLabel bool) func() {
+	release := b.Button.HoldOpen(freezeLabel)
+	if b.onHold == nil {
+		return release
+	}
+	b.onHold(true)
+	return func() {
+		release()
+		b.onHold(false)
+	}
 }
 
 // run fires one binding; scroll marks the scroll-up/down ones (the custom

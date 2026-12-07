@@ -139,7 +139,7 @@ func inkCentroid(img *image.RGBA) (x, y float64, ink int) {
 
 func TestAttachedMaskFollowsPlacement(t *testing.T) {
 	icon := mustLoadStateful(t, attachedArrowSVG, 48)
-	mask := icon.full[arrowHead]
+	mask := icon.full[arrowHead][0]
 	if mask.Rect.Dx() != 96 || mask.Rect.Dy() != 96 {
 		t.Fatalf("attached mask is %v, want twice the icon around the point it rides by", mask.Rect)
 	}
@@ -220,7 +220,7 @@ func TestLoadStatefulSVGAttachRejects(t *testing.T) {
 func TestStatefulDrawAttachedAndMorphAllocatesNothing(t *testing.T) {
 	svg := strings.Replace(attachedArrowSVG, "stroke-linecap='round'", "stroke-linecap='round' gpa:transition-type='morph' gpa:transition-duration='240ms'", 1)
 	icon := mustLoadStateful(t, svg, 48)
-	if icon.transition[arrowHead] == nil {
+	if icon.transition[arrowHead][0] == nil {
 		t.Fatal("the morphing arrowhead has no morph steps")
 	}
 	dst := image.NewRGBA(image.Rect(0, 0, 48, 48))

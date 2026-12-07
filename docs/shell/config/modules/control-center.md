@@ -31,7 +31,7 @@ bar:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `icon-name` | string | `"lys-control-center-symbolic"` | Icon name to display. |
+| `icon-name` | string | `"lys-control-center-animated-symbolic"` | Icon name to display, put in the `closed` state and, while the control center is open, the `open` state. |
 | `border-show` | bool | `false` | Display border around button. |
 | `sections` | array of [`ControlCenterSection`](/shell/config/types#control-center-section) | `[...]` | The sections the panel shows, top to bottom. A section left out is not shown, and one listed twice shows once, at its first place. |
 
@@ -58,7 +58,7 @@ bar:
 ```yaml
 modules:
   control-center:
-    icon-name: lys-control-center-symbolic
+    icon-name: lys-control-center-animated-symbolic
     border-show: false
     border-color: blue
     icon-color: auto

@@ -38,17 +38,11 @@ func (c BitwardenConfig) Icons() map[string]IconConfig {
 	}
 }
 
-// Idle-inhibit states.
-const (
-	IdleInhibitActive   = "active"
-	IdleInhibitInactive = "inactive"
-)
-
-// Icons maps each idle-inhibit state to its icon.
-func (c IdleInhibitConfig) Icons() map[string]IconConfig {
-	return map[string]IconConfig{
-		IdleInhibitActive:   IconWith(c.IconShow, c.IconActive, c.IconColor),
-		IdleInhibitInactive: IconWith(c.IconShow, c.IconInactive, c.IconColor),
+// Icons maps each idle-inhibit state to its icon, put in that state.
+func (c IdleInhibitConfig) Icons() map[IconState]IconConfig {
+	return map[IconState]IconConfig{
+		IdleInhibitActive:   ChoiceIcon(c.IconShow, IconChoice{Name: c.IconActive, State: IdleInhibitActive}, c.IconColor),
+		IdleInhibitInactive: ChoiceIcon(c.IconShow, IconChoice{Name: c.IconInactive, State: IdleInhibitInactive}, c.IconColor),
 	}
 }
 

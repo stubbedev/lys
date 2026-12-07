@@ -276,20 +276,56 @@ func TestMicIconChoices(t *testing.T) {
 	}
 }
 
+// withVpnMarks is in and each markable state of in marked by each mark.
+func withVpnMarks(in []IconState) []IconState {
+	out := slices.Clone(in)
+	for _, m := range []VpnMark{VpnMarkConnected, VpnMarkConnecting} {
+		for _, s := range in {
+			if marked := s.MarkedBy(m); marked != s {
+				out = append(out, marked)
+			}
+		}
+	}
+	return out
+}
+
+func TestAVpnMarksOnlyTheLinksConnectedStates(t *testing.T) {
+	for _, tc := range []struct {
+		state IconState
+		mark  VpnMark
+		want  IconState
+	}{
+		{WifiFull, VpnMarkConnected, "full-vpn"},
+		{WifiZero, VpnMarkConnecting, "zero-vpn-connecting"},
+		{WiredConnected, VpnMarkConnected, "connected-vpn"},
+		{WifiFull, VpnUnmarked, WifiFull},
+		{WifiAcquiring, VpnMarkConnected, WifiAcquiring},
+		{WifiOffline, VpnMarkConnecting, WifiOffline},
+		{WifiDisabled, VpnMarkConnected, WifiDisabled},
+		{WiredDisconnected, VpnMarkConnected, WiredDisconnected},
+	} {
+		if got := tc.state.MarkedBy(tc.mark); got != tc.want {
+			t.Errorf("%q marked by %d = %q, want %q", tc.state, tc.mark, got, tc.want)
+		}
+	}
+}
+
 // The animated icons lys bundles declare exactly the states of their
 // module's vocabulary, so a state the bar picks always exists and the
 // icon has none the bar never picks.
 func TestTheBundledAnimatedIconsDeclareTheirVocabulary(t *testing.T) {
 	for icon, vocabulary := range map[string][]IconState{
-		WifiAnimatedIcon:         append([]IconState{WifiDisabled, WifiOffline, WifiAcquiring}, WifiLevels...),
-		WiredAnimatedIcon:        {WiredConnected, WiredAcquiring, WiredDisconnected},
-		VpnAnimatedIcon:          {VpnConnected, VpnConnecting, VpnDisconnected},
-		BatteryAnimatedIcon:      append([]IconState{BatteryCharging, BatteryAlert}, BatteryLevels...),
-		BrightnessAnimatedIcon:   BrightnessLevels,
-		SpeakerAnimatedIcon:      append([]IconState{SpeakerMuted}, SpeakerLevels...),
-		MicAnimatedIcon:          {MicOn, MicOff},
-		BluetoothAnimatedIcon:    {BluetoothDisabled, BluetoothDisconnected, BluetoothConnected, BluetoothSearching},
-		NotificationAnimatedIcon: {NotificationIdle, NotificationUnread, NotificationDnd},
+		WifiAnimatedIcon:          withVpnMarks(append([]IconState{WifiDisabled, WifiOffline, WifiAcquiring}, WifiLevels...)),
+		WiredAnimatedIcon:         withVpnMarks([]IconState{WiredConnected, WiredAcquiring, WiredDisconnected}),
+		BatteryAnimatedIcon:       append([]IconState{BatteryCharging, BatteryAlert}, BatteryLevels...),
+		BrightnessAnimatedIcon:    BrightnessLevels,
+		SpeakerAnimatedIcon:       append([]IconState{SpeakerMuted}, SpeakerLevels...),
+		MicAnimatedIcon:           {MicOn, MicOff},
+		BluetoothAnimatedIcon:     {BluetoothDisabled, BluetoothDisconnected, BluetoothConnected, BluetoothSearching},
+		NotificationAnimatedIcon:  {NotificationIdle, NotificationUnread, NotificationDnd},
+		IdleInhibitAnimatedIcon:   {IdleInhibitActive, IdleInhibitInactive},
+		ControlCenterAnimatedIcon: {ControlCenterClosed, ControlCenterOpen},
+		TreemanAnimatedIcon:       {TreemanReady, TreemanPreparing, TreemanTearingDown, TreemanFailed},
 	} {
 		svg, err := fs.ReadFile(resources.Icons, path.Join(resources.IconsDir, icon+".svg"))
 		if err != nil {
@@ -330,7 +366,20 @@ func TestEveryDefaultStateIsDeclared(t *testing.T) {
 			d.Network.WifiSignalIcon(uint8(max(percent, 0))),
 		)
 	}
-	for _, m := range []BarModule{ModuleAudio, ModuleMicrophone, ModuleBattery, ModuleBluetooth, ModuleBrightness, ModuleNetwork, ModuleNotifications} {
+	for _, m := range []VpnMark{VpnMarkConnected, VpnMarkConnecting} {
+		for _, level := range WifiLevels {
+			choices = append(choices, IconChoice{Name: d.Network.WifiConnectedIcon, State: level.MarkedBy(m)})
+		}
+		choices = append(choices, IconChoice{Name: d.Network.WiredConnectedIcon, State: WiredConnected.MarkedBy(m)})
+	}
+	for _, icon := range d.IdleInhibit.Icons() {
+		choices = append(choices, icon.IconChoice)
+	}
+	for _, s := range []IconState{TreemanReady, TreemanPreparing, TreemanTearingDown, TreemanFailed} {
+		choices = append(choices, d.Treeman.StateIcon(s))
+	}
+	choices = append(choices, d.ControlCenter.IconWhile(false), d.ControlCenter.IconWhile(true))
+	for _, m := range []BarModule{ModuleAudio, ModuleMicrophone, ModuleBattery, ModuleBluetooth, ModuleBrightness, ModuleNetwork, ModuleNotifications, ModuleIdleInhibit} {
 		pre, _ := d.ModuleIcon(m)
 		sample, _ := d.SampleIcon(m)
 		choices = append(choices, pre.IconChoice, sample.IconChoice)
@@ -367,7 +416,7 @@ func TestEverySampleIconIsItsSampledStatesIcon(t *testing.T) {
 		ModuleBattery:     c.Battery.LevelIcon(sampleBatteryPercent),
 		ModuleBrightness:  c.Brightness.LevelIcon(sampleBrightnessPercent),
 		ModuleNetwork:     c.Network.WifiSignalIcon(sampleWifiStrength),
-		ModuleIdleInhibit: {Name: c.IdleInhibit.IconActive},
+		ModuleIdleInhibit: {Name: c.IdleInhibit.IconActive, State: IdleInhibitActive},
 		ModuleRecorder:    {Name: c.Recorder.IconRecording},
 		ModuleBitwarden:   {Name: c.Bitwarden.IconUnlocked},
 		ModuleNightlight:  {Name: c.Nightlight.IconOff},

@@ -85,7 +85,7 @@ func TestLoadFileAppliesTreeman(t *testing.T) {
 	if got := c.Treeman.IconFailed; got != "tb-x-symbolic" {
 		t.Errorf("icon-failed = %q", got)
 	}
-	if got := c.Treeman.IconPreparing; got != "ld-loader-circle-symbolic" {
+	if got := c.Treeman.IconPreparing; got != config.TreemanAnimatedIcon {
 		t.Errorf("icon-preparing default changed: %q", got)
 	}
 
@@ -117,6 +117,7 @@ func TestTreemanModuleFollowsBuckets(t *testing.T) {
 	if got := label.Text(); got != "1" || tm.icon.Name() != cfg.Treeman.IconName || !chrome.Visible() {
 		t.Fatalf("resting: label %q icon %q visible %v", got, tm.icon.Name(), chrome.Visible())
 	}
+	cfg.Treeman.IconPreparing, cfg.Treeman.IconTearingDown, cfg.Treeman.IconFailed = "tb-loader-symbolic", "tb-trash-symbolic", "tb-x-symbolic"
 	for _, tc := range []struct {
 		status      treeman.Status
 		icon, class string
@@ -129,6 +130,9 @@ func TestTreemanModuleFollowsBuckets(t *testing.T) {
 		tm.refresh()
 		if tm.icon.Name() != tc.icon || !widget.HasClass(chrome, tc.class) {
 			t.Errorf("%+v: icon %q classes %v, want %q and .%s", tc.status, tm.icon.Name(), chrome.Classes(), tc.icon, tc.class)
+		}
+		if got := treemanDisplay(cfg.Treeman, &tc.status).state; string(got) != tc.class {
+			t.Errorf("%+v: state %q, want %q", tc.status, got, tc.class)
 		}
 		for _, other := range []string{"preparing", "tearing-down", "failed"} {
 			if other != tc.class && widget.HasClass(chrome, other) {

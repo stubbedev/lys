@@ -11,13 +11,17 @@ type TreemanConfig struct {
 	// - `"{{ total }}"` - "7"
 	// - `"{{ total }} ({{ failed }}!)"` - "7 (1!)"
 	Format string `cfg:"format"`
-	// Module icon (shown when every worktree is resting-ready).
+	// Module icon (shown when every worktree is resting-ready), put in
+	// the `ready` state.
 	IconName string `cfg:"icon-name"`
-	// Icon shown while any worktree is being prepared.
+	// Icon shown while any worktree is being prepared, put in the
+	// `preparing` state.
 	IconPreparing string `cfg:"icon-preparing"`
-	// Icon shown while any worktree is being torn down.
+	// Icon shown while any worktree is being torn down, put in the
+	// `tearing-down` state.
 	IconTearingDown string `cfg:"icon-tearing-down"`
-	// Icon shown when any worktree's last finalize errored.
+	// Icon shown when any worktree's last finalize errored, put in the
+	// `failed` state.
 	IconFailed string `cfg:"icon-failed"`
 	// Collapse the module entirely when there are no active worktrees.
 	HideIfEmpty bool `cfg:"hide-if-empty"`
@@ -57,10 +61,10 @@ type TreemanConfig struct {
 func DefaultsTreeman() TreemanConfig {
 	return TreemanConfig{
 		Format:          "{{ total }}",
-		IconName:        "ld-graph-star-symbolic",
-		IconPreparing:   "ld-loader-circle-symbolic",
-		IconTearingDown: "ld-trash-2-symbolic",
-		IconFailed:      "ld-alert-triangle-symbolic",
+		IconName:        TreemanAnimatedIcon,
+		IconPreparing:   TreemanAnimatedIcon,
+		IconTearingDown: TreemanAnimatedIcon,
+		IconFailed:      TreemanAnimatedIcon,
 		HideIfEmpty:     false,
 		BorderShow:      false,
 		BorderColor:     mustColor("border-accent"),

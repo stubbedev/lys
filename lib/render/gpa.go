@@ -109,6 +109,8 @@ type gpaPath struct {
 	animation  gpaAnimationSpec
 	origin     float64
 	attach     *gpaAttachment
+	weight     gpaWeight
+	pose       *gpaPose
 }
 
 type gpaAttachment struct {
@@ -305,6 +307,8 @@ func (ps *gpaParser) attach() error {
 			err = fmt.Errorf("id %q names more than one element", a.id)
 		case attached[target]:
 			err = fmt.Errorf("shape #%d with id %q is itself attached", target, a.id)
+		case ps.doc.paths[target].pose != nil:
+			err = fmt.Errorf("shape #%d with id %q changes pose, so it has no one track to ride", target, a.id)
 		}
 		if err != nil {
 			return fmt.Errorf("render: parse gpa: shape #%d: gpa:attach-to=%q: %w", a.path, a.id, err)
@@ -485,6 +489,12 @@ func (doc *gpaDoc) readPath(attrs []xml.Attr) (gpaPath, *gpaPendingAttachment, e
 	}
 	if !automatic {
 		p.animation.direction = gpaDirectionNone
+	}
+	if err := doc.readLys(attrs, &p); err != nil {
+		return gpaPath{}, nil, err
+	}
+	if p.pose != nil && attach != nil {
+		return gpaPath{}, nil, errors.New("a posed shape cannot ride another")
 	}
 	return p, attach, nil
 }

@@ -28,14 +28,8 @@ settings-modules-network-no-internet-icon = Pictogram geen internet
 settings-modules-network-sign-in-icon = Pictogram aanmelden
     .description = Pictogram zolang een verbinding om aanmelding vraagt
 
-settings-modules-network-vpn-connected-icon = Pictogram VPN verbonden
-    .description = Pictogram als een VPN verbonden is
-
-settings-modules-network-vpn-connecting-icon = Pictogram VPN verbinden
-    .description = Pictogram terwijl een VPN-verbinding wordt opgezet
-
 settings-modules-network-vpn-show = VPN-status tonen
-    .description = Wanneer de VPN-status het Wi-Fi-/bekabeld-pictogram vervangt
+    .description = Wanneer een VPN een slot in het Wi-Fi-/bekabeld-pictogram tekent
 
 settings-modules-network-border-show = Rand tonen
     .description = Rand rond de knop tonen

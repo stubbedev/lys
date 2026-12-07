@@ -24,13 +24,20 @@ import (
 // opens the control center dropdown through the shared binding path.
 type controlCenterModule struct {
 	icon *widget.Icon
+	cfg  config.ControlCenterConfig
 }
 
 func newControlCenterModule(ctx ModuleContext) (Module, error) {
-	return &controlCenterModule{icon: barview.Icon(ctx.Config.ControlCenter.Icon())}, nil
+	cfg := ctx.Config.ControlCenter
+	return &controlCenterModule{icon: barview.Icon(cfg.Icon()), cfg: cfg}, nil
 }
 
 func (m *controlCenterModule) Root() widget.Widget { return m.icon }
+
+// heldOpen flips the icon's switches while the dropdown is open.
+func (m *controlCenterModule) heldOpen(open bool) {
+	barview.ShowIcon(m.icon, m.cfg.IconWhile(open))
+}
 
 // controlCenterMain is the control center's own page; every other page
 // is a section's dropdown.

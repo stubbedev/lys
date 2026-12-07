@@ -29,7 +29,9 @@ const textReadingIsLys = "removed: lys reads screen text itself, matching the fo
 // audio module.
 const microphoneIsItsOwnModule = "the microphone and the capture indicator moved from the audio module to the microphone module"
 
-const offVPNDrawsNothing = "removed: the VPN icon sits beside the connection icon only while a VPN connects or is connected, so an off VPN draws nothing"
+const offVPNDrawsNothing = "removed: an off VPN draws nothing"
+
+const vpnMarksTheLink = "removed: a VPN draws a lock into the connection icon, put in its -vpn and -vpn-connecting states, instead of an icon beside it"
 
 // removedKeys are, by section path, the keys the section no longer
 // reads. Setting one is an error diagnostic naming where it went, so a
@@ -63,7 +65,11 @@ var removedKeys = map[string][]removedKey{
 		{"lock-after", vaultMoved, "lys-secrets --vault-lock-after (services.lys-secrets.vault.lockAfter)"},
 		{"sync-interval", vaultMoved, "lys-secrets --vault-sync-interval (services.lys-secrets.vault.syncInterval)"},
 	},
-	"modules.network":    {{"vpn-disconnected-icon", offVPNDrawsNothing, "delete modules.network.vpn-disconnected-icon"}},
+	"modules.network": {
+		{"vpn-disconnected-icon", offVPNDrawsNothing, "delete modules.network.vpn-disconnected-icon"},
+		{"vpn-connected-icon", vpnMarksTheLink, "delete modules.network.vpn-connected-icon"},
+		{"vpn-connecting-icon", vpnMarksTheLink, "delete modules.network.vpn-connecting-icon"},
+	},
 	"modules.screenshot": {{"ocr-languages", textReadingIsLys, "delete modules.screenshot.ocr-languages: `lys-shell screenshot text` reads Latin script in the UI's fonts and the installed sans-serif, serif and monospace ones"}},
 }
 

@@ -1,5 +1,7 @@
 package config
 
+import "slices"
+
 // IconState names one state of a module's icon: the state a stateful
 // icon (a GTK symbolic icon with states) is moved to, so a change
 // animates instead of swapping one static icon for another. Each
@@ -19,13 +21,19 @@ type IconChoice struct {
 const (
 	WifiAnimatedIcon         = "ld-wifi-animated-symbolic"
 	WiredAnimatedIcon        = "ld-ethernet-animated-symbolic"
-	VpnAnimatedIcon          = "ld-vpn-animated-symbolic"
 	BatteryAnimatedIcon      = "ld-battery-animated-symbolic"
 	BrightnessAnimatedIcon   = "ld-brightness-animated-symbolic"
 	SpeakerAnimatedIcon      = "ld-volume-animated-symbolic"
 	MicAnimatedIcon          = "ld-mic-animated-symbolic"
 	BluetoothAnimatedIcon    = "ld-bluetooth-animated-symbolic"
 	NotificationAnimatedIcon = "ld-bell-animated-symbolic"
+)
+
+// The animated icons lys draws from its own art, one per module.
+const (
+	IdleInhibitAnimatedIcon   = "lys-idle-inhibit-animated-symbolic"
+	ControlCenterAnimatedIcon = "lys-control-center-animated-symbolic"
+	TreemanAnimatedIcon       = "lys-treeman-animated-symbolic"
 )
 
 // The wifi icon's states.
@@ -49,12 +57,32 @@ const (
 	WiredDisconnected IconState = "disconnected"
 )
 
-// The VPN icon's states.
+// VpnMark is how a VPN marks the link's icon: a lock in the Wi-Fi or
+// wired glyph while a VPN connects or is connected.
+type VpnMark uint8
+
+// VpnMark values.
 const (
-	VpnConnected    IconState = "connected"
-	VpnConnecting   IconState = "connecting"
-	VpnDisconnected IconState = "disconnected"
+	VpnUnmarked VpnMark = iota
+	VpnMarkConnecting
+	VpnMarkConnected
 )
+
+var vpnMarkSuffixes = [...]IconState{VpnMarkConnecting: "-vpn-connecting", VpnMarkConnected: "-vpn"}
+
+// VpnMarkable are the link states a VPN marks: the Wi-Fi signal's
+// levels and the wired link connected.
+var VpnMarkable = append(slices.Clone(WifiLevels), WiredConnected)
+
+// MarkedBy is the state with the VPN's mark: s itself while unmarked
+// or for a state no VPN marks, else its marked state, the Wi-Fi level
+// or the wired link with the lock.
+func (s IconState) MarkedBy(m VpnMark) IconState {
+	if m == VpnUnmarked || !slices.Contains(VpnMarkable, s) {
+		return s
+	}
+	return s + vpnMarkSuffixes[m]
+}
 
 // The battery icon's states.
 const (
@@ -109,4 +137,28 @@ const (
 	NotificationIdle   IconState = "idle"
 	NotificationUnread IconState = "unread"
 	NotificationDnd    IconState = "dnd"
+)
+
+// The idle-inhibit icon's states: an open eye while something holds
+// the session awake, a closed one while idle may come.
+const (
+	IdleInhibitActive   IconState = "active"
+	IdleInhibitInactive IconState = "inactive"
+)
+
+// The control center icon's states: its two switches flip over while
+// its dropdown is open.
+const (
+	ControlCenterClosed IconState = "closed"
+	ControlCenterOpen   IconState = "open"
+)
+
+// The treeman icon's states, after the worst of the worktrees: all at
+// rest, one being prepared, one being torn down, one whose last
+// finalize failed.
+const (
+	TreemanReady       IconState = "ready"
+	TreemanPreparing   IconState = "preparing"
+	TreemanTearingDown IconState = "tearing-down"
+	TreemanFailed      IconState = "failed"
 )

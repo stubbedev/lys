@@ -31,6 +31,10 @@ build:
 fmt:
     golangci-lint fmt
 
-# Regenerate the animated icons from the bundled Lucide icons' strokes.
+# Export lys's icon art through Inkscape, the shapes the animated icons draw.
+icon-art:
+    go run ./cmd/icon-art icons/animated/art "$(command -v inkscape)"
+
+# Regenerate the animated icons from the bundled Lucide icons' strokes and lys's icon art.
 generate:
     go generate ./icons/animated

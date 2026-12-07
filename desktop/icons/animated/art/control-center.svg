@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="24" height="24" viewBox="0 0 24 24" id="control-center">
+  <sodipodi:namedview id="view" inkscape:document-units="px" showgrid="true">
+    <inkscape:grid id="grid" type="xygrid" units="px" spacingx="1" spacingy="1" empspacing="2"/>
+  </sodipodi:namedview>
+  <g inkscape:groupmode="layer" inkscape:label="tone" id="tone" fill="#000" fill-opacity="0.35" stroke="none">
+    <rect id="fill-top" x="5" y="5" width="2" height="2" rx="0.95"/>
+    <rect id="fill-top-on" x="2" y="2" width="20" height="8" rx="3.9"/>
+    <rect id="fill-bottom" x="2" y="14" width="20" height="8" rx="3.9"/>
+    <rect id="fill-bottom-off" x="5" y="17" width="2" height="2" rx="0.95"/>
+  </g>
+  <g inkscape:groupmode="layer" inkscape:label="tracks" id="tracks" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect id="track-top" x="2" y="2" width="20" height="8" rx="3.9"/>
+    <rect id="track-bottom" x="2" y="14" width="20" height="8" rx="3.9"/>
+  </g>
+  <g inkscape:groupmode="layer" inkscape:label="knobs" id="knobs" fill="#000" stroke="none">
+    <circle id="knob-top" cx="6" cy="6" r="2"/>
+    <circle id="knob-top-on" cx="18" cy="6" r="2"/>
+    <circle id="knob-bottom" cx="18" cy="18" r="2"/>
+    <circle id="knob-bottom-off" cx="6" cy="18" r="2"/>
+    <circle id="knob-top.bold" cx="6" cy="6" r="1.5"/>
+    <circle id="knob-top-on.bold" cx="18" cy="6" r="1.5"/>
+    <circle id="knob-bottom.bold" cx="18" cy="18" r="1.5"/>
+    <circle id="knob-bottom-off.bold" cx="6" cy="18" r="1.5"/>
+  </g>
+</svg>

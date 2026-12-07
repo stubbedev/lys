@@ -171,21 +171,24 @@ const (
 	gpaMaskFull gpaMaskKind = iota
 	gpaMaskTransition
 	gpaMaskAnimation
+	gpaMaskTween
 )
 
 type gpaPathFrame struct {
 	opacity float64
 	kind    gpaMaskKind
 	step    int
+	pose    int
 }
 
 // IconPlayer is where a stateful icon is in its states: the current
-// one, the one it left and when it finished leaving, and when each path
-// last entered the states it shows in. Times are offsets from any fixed
-// epoch the caller keeps; the player reads no clock.
+// one, the one it left, when it finished leaving and when it finished
+// blending poses, and when each path last entered the states it shows
+// in. Times are offsets from any fixed epoch the caller keeps; the
+// player reads no clock.
 type IconPlayer struct {
 	state, previous int
-	exit            time.Duration
+	left, exit      time.Duration
 	entered         []time.Duration
 	settled         bool
 }
@@ -197,24 +200,27 @@ func NewIconPlayer(icon *StatefulIcon, now time.Duration) *IconPlayer {
 	for i := range entered {
 		entered[i] = now
 	}
-	return &IconPlayer{state: icon.doc.initial, previous: icon.doc.initial, exit: now, entered: entered}
+	return &IconPlayer{state: icon.doc.initial, previous: icon.doc.initial, left: now, exit: now, entered: entered}
 }
 
 // State is the player's current state.
 func (p *IconPlayer) State() int { return p.state }
 
 // SetState moves the player to state at now, as GTK sequences a state
-// change: the change itself waits for the longest out transition, every
-// leaving path's out transition ends as it lands and a leaving path
-// without one shows until then, and paths entering play their in
-// transitions and restart their automatic animations from that moment.
-// A change during a transition starts from the settled previous state.
+// change, with poses blended between its two halves: the paths leaving
+// go first, each out transition ending as the longest does and a
+// leaving path without one showing until then; then the paths in both
+// states that change pose blend to their new pose; then the paths
+// entering play their in transitions and restart their automatic
+// animations. A change during a transition starts from the settled
+// previous state.
 func (p *IconPlayer) SetState(icon *StatefulIcon, state int, now time.Duration) {
 	if state == p.state {
 		return
 	}
 	p.previous, p.state = p.state, state
-	p.exit = now + icon.outSpan(p.previous, state)
+	p.left = now + icon.leaveSpan(p.previous, state)
+	p.exit = p.left + icon.blendSpan(p.previous, state)
 	for i, path := range icon.doc.paths {
 		if path.shows(state) && !path.shows(p.previous) {
 			p.entered[i] = p.exit
@@ -225,7 +231,7 @@ func (p *IconPlayer) SetState(icon *StatefulIcon, state int, now time.Duration) 
 // Rest puts the player in state at now without a transition: what a
 // newly shown icon starts in. Its automatic animations start at now.
 func (p *IconPlayer) Rest(state int, now time.Duration) {
-	p.state, p.previous, p.exit = state, state, now
+	p.state, p.previous, p.left, p.exit = state, state, now, now
 	for i := range p.entered {
 		p.entered[i] = now
 	}
@@ -235,7 +241,7 @@ func (p *IconPlayer) Rest(state int, now time.Duration) {
 // automatic animations at rest - reduced motion.
 func (p *IconPlayer) Settle(on bool) { p.settled = on }
 
-func (icon *StatefulIcon) outSpan(from, to int) time.Duration {
+func (icon *StatefulIcon) leaveSpan(from, to int) time.Duration {
 	var span time.Duration
 	for _, path := range icon.doc.paths {
 		if path.shows(from) && !path.shows(to) && path.transitions() {
@@ -245,19 +251,32 @@ func (icon *StatefulIcon) outSpan(from, to int) time.Duration {
 	return span
 }
 
+func (icon *StatefulIcon) blendSpan(from, to int) time.Duration {
+	var span time.Duration
+	for _, path := range icon.doc.paths {
+		if path.shows(from) && path.shows(to) && path.reposes(from, to) {
+			span = max(span, path.pose.tween.delay+path.pose.tween.duration)
+		}
+	}
+	return span
+}
+
 func (p *IconPlayer) frame(path gpaPath, i int, now time.Duration) (gpaPathFrame, bool) {
 	shown, was := path.shows(p.state), path.shows(p.previous)
+	pose := path.poseIn(p.state)
 	if p.settled {
 		if !shown {
 			return gpaPathFrame{}, false
 		}
-		return gpaPathFrame{opacity: 1}, false
+		return gpaPathFrame{opacity: 1, pose: pose}, false
 	}
 	switch {
 	case !shown && !was:
 		return gpaPathFrame{}, false
 	case !shown:
-		return path.leave(p.exit - now)
+		f, moving := path.leave(p.left - now)
+		f.pose = path.poseIn(p.previous)
+		return f, moving
 	}
 	since := now - p.entered[i]
 	if since < 0 {
@@ -266,6 +285,12 @@ func (p *IconPlayer) frame(path gpaPath, i int, now time.Duration) (gpaPathFrame
 	f, moving := gpaPathFrame{opacity: 1}, false
 	if !was && path.transitions() {
 		f, moving = path.enter(since)
+	}
+	f.pose = pose
+	if was && path.reposes(p.previous, p.state) {
+		if tf, running := path.tween(now-p.left, pose); running {
+			f, moving = tf, true
+		}
 	}
 	if path.animates() {
 		if af, running := path.animate(since); running {
@@ -276,8 +301,7 @@ func (p *IconPlayer) frame(path gpaPath, i int, now time.Duration) (gpaPathFrame
 	return f, moving
 }
 
-func (p gpaPath) progress(t time.Duration) (float64, bool) {
-	tr := p.transition
+func (tr gpaTransitionSpec) progress(t time.Duration) (float64, bool) {
 	switch {
 	case t < tr.delay:
 		return 0, true
@@ -288,7 +312,7 @@ func (p gpaPath) progress(t time.Duration) (float64, bool) {
 }
 
 func (p gpaPath) enter(t time.Duration) (gpaPathFrame, bool) {
-	v, moving := p.progress(t)
+	v, moving := p.transition.progress(t)
 	if !moving {
 		return gpaPathFrame{opacity: 1}, false
 	}
@@ -316,6 +340,19 @@ func (p gpaPath) transitionFrame(v float64) gpaPathFrame {
 		return gpaPathFrame{opacity: 1, kind: gpaMaskTransition, step: int(math.Round(v * gpaSteps))}
 	}
 	return gpaPathFrame{opacity: 1}
+}
+
+func (p gpaPath) reposes(from, to int) bool {
+	return p.posing() && p.poseIn(from) != p.poseIn(to)
+}
+
+func (p gpaPath) tween(t time.Duration, to int) (gpaPathFrame, bool) {
+	v, moving := p.pose.tween.progress(t)
+	step := int(math.Round(v * gpaSteps))
+	if to == 0 {
+		step = gpaSteps - step
+	}
+	return gpaPathFrame{opacity: 1, kind: gpaMaskTween, step: step, pose: to}, moving
 }
 
 func (p gpaPath) animate(t time.Duration) (gpaPathFrame, bool) {

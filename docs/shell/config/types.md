@@ -1770,12 +1770,12 @@ modules: {dashboard: {user-session: {actions: [lock, log-out, reboot, power-off]
 
 ## VpnShow {#vpn-show}
 
-Whether the VPN indicator is part of the network module.
+Whether a VPN marks the network module's icon.
 
 | Value | Meaning |
 |---|---|
-| `"auto"` | Show the VPN icon while a VPN connects or is connected. |
-| `"never"` | Never show it; the dropdown still lists VPNs. |
+| `"auto"` | Mark the connection icon while a VPN connects or is connected. |
+| `"never"` | Never mark it; the dropdown still lists VPNs. |
 
 ## WallustBackend {#wallust-backend}
 

@@ -163,3 +163,23 @@ func TestTheRemovedVPNDisconnectedIconIsRefusedAndTheSectionStillApplies(t *test
 		t.Errorf("a network section without removed keys = %v", err)
 	}
 }
+
+func TestTheRemovedVPNIconsAreRefusedAndTheSectionStillApplies(t *testing.T) {
+	cfg, err := LoadFile(writeFile(t, t.TempDir(), "config.yaml", "modules:\n  network:\n    vpn-connected-icon: ld-lock-symbolic\n    vpn-connecting-icon: ld-lock-open-symbolic\n    label: always\n"))
+	got := map[string]string{}
+	for _, e := range unwrapJoined(err) {
+		if d, ok := errors.AsType[Diagnostic](e); ok && d.Title == "removed config key" {
+			got[d.Field("Field")] = d.Field("Reason")
+		}
+	}
+	want := map[string]string{
+		"modules.network.vpn-connected-icon":  vpnMarksTheLink,
+		"modules.network.vpn-connecting-icon": vpnMarksTheLink,
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("removed-key diagnostics %v, want %v", got, want)
+	}
+	if cfg.Network.Label != LabelAlways {
+		t.Errorf("the section's other keys did not apply: label is %q", cfg.Network.Label)
+	}
+}

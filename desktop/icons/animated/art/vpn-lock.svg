@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="24" height="24" viewBox="0 0 24 24" id="vpn-lock">
+  <sodipodi:namedview id="view" inkscape:document-units="px" showgrid="true">
+    <inkscape:grid id="grid" type="xygrid" units="px" spacingx="1" spacingy="1" empspacing="2"/>
+  </sodipodi:namedview>
+  <g inkscape:groupmode="layer" inkscape:label="wifi lock" id="wifi-lock" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path id="wifi-inner" d="M8.5 16.429C8.963 15.975 9.51 15.616 10.11 15.371C10.71 15.126 11.352 15 12 15C12.648 15 13.29 15.126 13.89 15.371C14.49 15.616 15.037 15.975 15.5 16.429"/>
+    <rect id="wifi-lock-body" x="8.5" y="17.5" width="7" height="4.5" rx="1"/>
+    <path id="wifi-lock-shackle" d="M10.25 17.5C10.25 16.75 10.25 16 10.25 15.25C10.25 14.284 11.034 13.5 12 13.5C12.966 13.5 13.75 14.284 13.75 15.25C13.75 16 13.75 16.75 13.75 17.5"/>
+    <rect id="wifi-lock-body.bold" x="8.5" y="18.5" width="7" height="4" rx="1"/>
+    <path id="wifi-lock-shackle.bold" d="M10 18.5C10 18 10 17.5 10 17C10 15.895 10.895 15 12 15C13.105 15 14 15.895 14 17C14 17.5 14 18 14 18.5"/>
+  </g>
+  <g inkscape:groupmode="layer" inkscape:label="wired lock" id="wired-lock" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect id="wired-lock-body" x="8.5" y="10.5" width="7" height="4.5" rx="1"/>
+    <path id="wired-lock-shackle" d="M10.25 10.5V9.25A1.75 1.75 0 0 1 13.75 9.25V10.5"/>
+    <rect id="wired-lock-body.bold" x="9.5" y="10" width="5" height="4.5" rx="1"/>
+    <path id="wired-lock-shackle.bold" d="M10.25 10.5V10.25A1.75 1.75 0 0 1 13.75 10.25V10.5"/>
+  </g>
+  <g inkscape:groupmode="layer" inkscape:label="lock fills" id="lock-fills" fill="#000" stroke="none">
+    <rect id="wifi-lock-fill" x="8.5" y="17.5" width="7" height="4.5" rx="1"/>
+    <rect id="wired-lock-fill" x="8.5" y="10.5" width="7" height="4.5" rx="1"/>
+    <rect id="wifi-lock-fill.bold" x="8.5" y="18.5" width="7" height="4" rx="1"/>
+    <rect id="wired-lock-fill.bold" x="9.5" y="10" width="5" height="4.5" rx="1"/>
+  </g>
+</svg>

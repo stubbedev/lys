@@ -408,6 +408,9 @@ func appendModule(row *widget.Box, item config.BarItem, ctx ModuleContext) error
 		handler = h
 	}
 	btn := asBarButton(ctx, root)
+	if h, ok := module.(interface{ heldOpen(open bool) }); ok {
+		btn.onHold = h.heldOpen
+	}
 	if item.Module == "dashboard" && ctx.Dropdowns != nil {
 		ctx.Dropdowns.setDashboardAnchor(ctx.Connector, btn)
 	}

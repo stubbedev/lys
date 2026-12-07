@@ -48,9 +48,7 @@ bar:
 | `tooltip` | bool | `true` | Show the module's state in a tooltip on hover. |
 | `label` | [`LabelMode`](/shell/config/types#label-mode) | `"hover"` | When the label beside the icon shows the network name (SSID for Wi-Fi, "Wired" for ethernet); `hover` grows it out while the pointer is on the module. |
 | `label-max-length` | u32 | `15` | Max label characters before truncation with ellipsis. Set to 0 to disable. |
-| `vpn-connected-icon` | string | `"ld-vpn-animated-symbolic"` | VPN icon beside the connection icon while a VPN is connected. |
-| `vpn-connecting-icon` | string | `"ld-vpn-animated-symbolic"` | VPN icon beside the connection icon while a VPN connection is in flight. |
-| `vpn-show` | [`VpnShow`](/shell/config/types#vpn-show) | `"auto"` | Whether a VPN icon shows beside the Wi-Fi/wired icon. |
+| `vpn-show` | [`VpnShow`](/shell/config/types#vpn-show) | `"auto"` | Whether a VPN marks the Wi-Fi/wired icon. |
 
 ::: details More about `wifi-signal-icons`
 
@@ -61,9 +59,11 @@ The signal percentage maps to the icons in equal steps: with three,
 
 ::: details More about `vpn-show`
 
-The connection icon always shows. `auto` adds the VPN icon while a
-VPN connects or is connected and draws nothing while every VPN is
-off, so a machine with no VPN looks as it would without the key.
+`auto` puts the connection icon in its VPN state while a VPN
+connects or is connected: a signal level or the wired link with
+`-vpn` (connected) or `-vpn-connecting` added, as `full-vpn`. The
+bundled icons draw a lock into the glyph there; an icon without
+states shows as it is.
 
 :::
 
@@ -113,8 +113,6 @@ modules:
     label-color: fg-default
     label-max-length: 15
     button-bg-color: bg-surface-elevated
-    vpn-connected-icon: ld-vpn-animated-symbolic
-    vpn-connecting-icon: ld-vpn-animated-symbolic
     vpn-show: auto
     left-click: dropdown:network
     right-click: ""

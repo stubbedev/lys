@@ -56,7 +56,7 @@ func TestLoadFileAppliesIdleInhibit(t *testing.T) {
 	if got := c.IdleInhibit.Icons()[config.IdleInhibitActive].Name; got != "tb-eye-symbolic" {
 		t.Errorf("icon-active = %q", got)
 	}
-	if got := c.IdleInhibit.Icons()[config.IdleInhibitInactive].Name; got != "ld-bed-symbolic" {
+	if got := c.IdleInhibit.Icons()[config.IdleInhibitInactive].Name; got != config.IdleInhibitAnimatedIcon {
 		t.Errorf("icon-inactive default changed: %q", got)
 	}
 
@@ -66,6 +66,22 @@ func TestLoadFileAppliesIdleInhibit(t *testing.T) {
 	// The schema puts no constraint on the format string.
 	if _, err := config.LoadFile(path); err != nil {
 		t.Errorf("empty format: accepted by the schema, got %v", err)
+	}
+}
+
+func TestIdleInhibitIconIsPutInTheInhibitorsState(t *testing.T) {
+	cfg := config.DefaultsIdleInhibit()
+	for active, want := range map[bool]config.IconChoice{
+		true:  {Name: config.IdleInhibitAnimatedIcon, State: config.IdleInhibitActive},
+		false: {Name: config.IdleInhibitAnimatedIcon, State: config.IdleInhibitInactive},
+	} {
+		if got := idleInhibitIcon(cfg, active); got != want {
+			t.Errorf("active %v: icon %+v, want %+v", active, got, want)
+		}
+	}
+	cfg.IconActive = "tb-eye-symbolic"
+	if got := idleInhibitIcon(cfg, true); got != (config.IconChoice{Name: "tb-eye-symbolic", State: config.IdleInhibitActive}) {
+		t.Errorf("a configured active icon shows as %+v", got)
 	}
 }
 
@@ -82,6 +98,10 @@ func TestIdleInhibitModuleFollowsState(t *testing.T) {
 	label := findLabel(module.Root())
 	if label.Text() != i18n.T("bar-idle-inhibit-off") {
 		t.Errorf("initial label = %q, want Off", label.Text())
+	}
+	m := module.(*idleInhibitModule)
+	if got := onHeadlessLoop(m.icon.Name); got != config.IdleInhibitAnimatedIcon {
+		t.Errorf("icon = %q, want the animated eye", got)
 	}
 
 	// Enabling the shared state flips the label (the module's follower

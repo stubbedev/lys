@@ -19,6 +19,7 @@
             inputs'.devtools.packages.go
             golangci-lint
             gofumpt
+            inkscape
             gopls
             delve
             strace

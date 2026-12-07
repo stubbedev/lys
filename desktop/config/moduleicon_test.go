@@ -14,7 +14,7 @@ func TestModuleIconIsTheIconTheModuleStartsWith(t *testing.T) {
 		want   IconConfig
 	}{
 		{ModuleBattery, cfg.Battery.Icon()},
-		{ModuleIdleInhibit, IconWith(cfg.IdleInhibit.IconShow, "sleep-symbolic", cfg.IdleInhibit.IconColor)},
+		{ModuleIdleInhibit, ChoiceIcon(cfg.IdleInhibit.IconShow, IconChoice{Name: "sleep-symbolic", State: IdleInhibitInactive}, cfg.IdleInhibit.IconColor)},
 		{ModuleDashboard, IconWith(true, DashboardFallbackIcon, cfg.Dashboard.IconColor)},
 		{ModuleScreenshot, IconWith(cfg.Screenshot.IconShow, cfg.Screenshot.Icon, cfg.Screenshot.IconColor)},
 		{CustomModule("vpn"), IconWith(def.IconShow, "shield-symbolic", def.IconColor)},

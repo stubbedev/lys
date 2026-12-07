@@ -83,16 +83,20 @@ func (m *idleInhibitModule) render() {
 	text := idleInhibitLabel(cfg.Format, snap.Active, snap.Duration, snap.RemainingS)
 	m.btn.SetLabel(text)
 	m.btn.SetDescription(idleTooltip(m.ctx.Idle, m.state))
-	if setter := m.icon; setter != nil {
-		icon := cfg.Icons()[config.IdleInhibitInactive]
-		if snap.Active {
-			icon = cfg.Icons()[config.IdleInhibitActive]
-		}
-		setter.SetThemeName(icon.Name)
+	if m.icon != nil {
+		barview.ShowIcon(m.icon, idleInhibitIcon(cfg, snap.Active))
 	}
 }
 
 func (m *idleInhibitModule) Root() widget.Widget { return m.btn }
+
+// idleInhibitIcon is the icon of the inhibitor's state, put in it.
+func idleInhibitIcon(cfg config.IdleInhibitConfig, active bool) config.IconChoice {
+	if active {
+		return cfg.Icons()[config.IdleInhibitActive].IconChoice
+	}
+	return cfg.Icons()[config.IdleInhibitInactive].IconChoice
+}
 
 // idleHolder keeps one Wayland idle inhibitor alive while the shared
 // state inhibits (the user's toggle or an app's hold), bound to an open

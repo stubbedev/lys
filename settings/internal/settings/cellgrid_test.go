@@ -18,8 +18,8 @@ func TestTheNetworkIconsAreAGridOfConnectionsByState(t *testing.T) {
 	spec := pageRow(t, "network", m+".wifi-disabled-icon")
 	want := []string{
 		m + ".wifi-offline-icon", m + ".wired-disconnected-icon",
-		m + ".wifi-acquiring-icon", m + ".wired-acquiring-icon", m + ".vpn-connecting-icon",
-		m + ".wifi-connected-icon", m + ".wired-connected-icon", m + ".vpn-connected-icon",
+		m + ".wifi-acquiring-icon", m + ".wired-acquiring-icon",
+		m + ".wifi-connected-icon", m + ".wired-connected-icon",
 		m + ".no-internet-icon", m + ".sign-in-icon",
 	}
 	if !slices.Equal(spec.also, want) {
@@ -34,20 +34,23 @@ func TestTheNetworkIconsAreAGridOfConnectionsByState(t *testing.T) {
 	}
 	labels := treetest.Labels(g)
 	tr := locale.T()
-	for _, key := range []string{"settings-wifi-title", "settings-wifi-wired", "settings-vpn-section", "settings-network-link", "settings-state-off", "settings-state-connected", "settings-state-no-internet"} {
+	for _, key := range []string{"settings-wifi-title", "settings-wifi-wired", "settings-network-link", "settings-state-off", "settings-state-connected", "settings-state-no-internet"} {
 		if !slices.Contains(labels, tr.Get(key)) {
 			t.Errorf("the grid lacks the heading %q: %q", tr.Get(key), labels)
 		}
 	}
-	vpn, ok := g.cells[1+slices.Index(want, m+".vpn-connected-icon")].(*iconEditor)
-	if !ok {
-		t.Fatalf("the VPN connected cell is a %T", g.cells[1+slices.Index(want, m+".vpn-connected-icon")])
+	if slices.Contains(labels, tr.Get("settings-vpn-section")) {
+		t.Errorf("the grid has a VPN column, though a VPN marks the link's icon: %q", labels)
 	}
-	if err := vpn.slot.set("ld-lock-symbolic"); err != nil {
+	wired, ok := g.cells[1+slices.Index(want, m+".wired-connected-icon")].(*iconEditor)
+	if !ok {
+		t.Fatalf("the wired connected cell is a %T", g.cells[1+slices.Index(want, m+".wired-connected-icon")])
+	}
+	if err := wired.slot.set("ld-lock-symbolic"); err != nil {
 		t.Fatal(err)
 	}
-	if v := k.store.value(m + ".vpn-connected-icon"); v != "ld-lock-symbolic" {
-		t.Errorf("the VPN connected cell wrote %v", v)
+	if v := k.store.value(m + ".wired-connected-icon"); v != "ld-lock-symbolic" {
+		t.Errorf("the wired connected cell wrote %v", v)
 	}
 }
 

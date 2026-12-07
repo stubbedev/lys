@@ -312,7 +312,7 @@ func TestIconPlayerAnimationRepeats(t *testing.T) {
 	icon := mustStateful(t, 24)
 	p := NewIconPlayer(icon, 0)
 	p.SetState(icon, 4, 0)
-	start := icon.outSpan(3, 4)
+	start := icon.leaveSpan(3, 4) + icon.blendSpan(3, 4)
 	frames, moving := playerFrames(p, icon, start+500*time.Millisecond)
 	if !moving || frames[wifiSweep].kind != gpaMaskAnimation || frames[wifiSweep].step != gpaSteps/2 {
 		t.Fatalf("sweep halfway through its first cycle = %+v", frames[wifiSweep])
@@ -363,7 +363,7 @@ func TestLoadStatefulSVGRestsInItsInitialState(t *testing.T) {
 
 func TestStatefulDrawSteps(t *testing.T) {
 	icon := mustStateful(t, 48)
-	steps := icon.transition[wifiOuter]
+	steps := icon.transition[wifiOuter][0]
 	if len(steps) != gpaSteps+1 {
 		t.Fatalf("outer transition steps = %d, want %d", len(steps), gpaSteps+1)
 	}
@@ -377,7 +377,7 @@ func TestStatefulDrawSteps(t *testing.T) {
 	if sum(steps[0]) != 0 {
 		t.Fatal("draw step 0 has ink")
 	}
-	if got, want := sum(steps[gpaSteps]), sum(icon.full[wifiOuter]); got != want {
+	if got, want := sum(steps[gpaSteps]), sum(icon.full[wifiOuter][0]); got != want {
 		t.Fatalf("last draw step coverage = %d, want the whole path's %d", got, want)
 	}
 	for k := 1; k <= gpaSteps; k++ {
@@ -385,7 +385,7 @@ func TestStatefulDrawSteps(t *testing.T) {
 			t.Fatalf("draw step %d covers less than step %d", k, k-1)
 		}
 	}
-	if icon.transition[wifiMiddle] != nil || icon.animation[wifiOuter] != nil || icon.transition[wifiDot] != nil {
+	if icon.transition[wifiMiddle][0] != nil || icon.animation[wifiOuter] != nil || icon.transition[wifiDot][0] != nil {
 		t.Fatal("masks rasterized for a motion the path does not have")
 	}
 	if n := len(icon.animation[wifiSweep]); n != gpaSteps+1 {

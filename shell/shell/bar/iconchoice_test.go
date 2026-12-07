@@ -19,7 +19,6 @@ func plainIcons() *config.Config {
 	n.WifiDisabledIcon, n.WifiAcquiringIcon, n.WifiOfflineIcon, n.WifiConnectedIcon = "wifi-disabled", "wifi-acquiring", "wifi-offline", "wifi-connected"
 	n.WifiSignalIcons = []string{"wifi-weak", "wifi-mid", "wifi-strong"}
 	n.WiredConnectedIcon, n.WiredAcquiringIcon, n.WiredDisconnectedIcon = "wired-connected", "wired-acquiring", "wired-disconnected"
-	n.VpnConnectedIcon, n.VpnConnectingIcon = "vpn-connected", "vpn-connecting"
 	cfg.Battery.LevelIcons = []string{"battery-empty", "battery-low", "battery-medium", "battery-full"}
 	cfg.Battery.ChargingIcon, cfg.Battery.AlertIcon = "battery-charging", "battery-alert"
 	cfg.Brightness.LevelIcons = []string{"sun-dim", "sun-medium", "sun"}
@@ -204,15 +203,28 @@ func TestNetworkIconChoices(t *testing.T) {
 	}, func(c *config.Config, s network.Snapshot) config.IconChoice {
 		return networkDisplay(c.Network, s, network.VPNDisconnected).link
 	})
-	checkChoices(t, config.VpnAnimatedIcon, []struct {
+	checkChoices(t, config.WifiAnimatedIcon, []struct {
 		name  string
 		in    network.VPNState
 		plain string
 		state config.IconState
 	}{
-		{"connected", network.VPNConnected, "vpn-connected", config.VpnConnected},
-		{"connecting", network.VPNConnecting, "vpn-connecting", config.VpnConnecting},
+		{"VPN connected", network.VPNConnected, "wifi-strong", "full-vpn"},
+		{"VPN connecting", network.VPNConnecting, "wifi-strong", "full-vpn-connecting"},
+		{"VPN failed", network.VPNFailed, "wifi-strong", config.WifiFull},
 	}, func(c *config.Config, s network.VPNState) config.IconChoice {
-		return networkDisplay(c.Network, wired(network.StatusConnected), s).vpn
+		return networkDisplay(c.Network, connected(100), s).link
+	})
+	checkChoices(t, config.WiredAnimatedIcon, []struct {
+		name  string
+		in    network.VPNState
+		plain string
+		state config.IconState
+	}{
+		{"VPN connected", network.VPNConnected, "wired-connected", "connected-vpn"},
+		{"VPN connecting", network.VPNConnecting, "wired-connected", "connected-vpn-connecting"},
+		{"VPN off", network.VPNDisconnected, "wired-connected", config.WiredConnected},
+	}, func(c *config.Config, s network.VPNState) config.IconChoice {
+		return networkDisplay(c.Network, wired(network.StatusConnected), s).link
 	})
 }

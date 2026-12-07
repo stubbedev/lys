@@ -32,14 +32,8 @@ settings-modules-network-no-internet-icon = Symbol für kein Internet
 settings-modules-network-sign-in-icon = Symbol für Anmeldung
     .description = Symbol, solange eine Verbindung eine Anmeldung verlangt
 
-settings-modules-network-vpn-connected-icon = Symbol für VPN verbunden
-    .description = Symbol, wenn ein VPN verbunden ist
-
-settings-modules-network-vpn-connecting-icon = Symbol für VPN-Verbindungsaufbau
-    .description = Symbol, während eine VPN-Verbindung aufgebaut wird
-
 settings-modules-network-vpn-show = VPN-Zustand anzeigen
-    .description = Wann der VPN-Zustand das WLAN-/Kabelsymbol ersetzt
+    .description = Wann ein VPN ein Schloss in das WLAN-/Kabelsymbol zeichnet
 
 
 settings-modules-network-border-show = Rahmen anzeigen

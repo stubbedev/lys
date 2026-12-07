@@ -2511,8 +2511,8 @@
         },
         "icon-name": {
           "$ref": "#/$defs/string",
-          "default": "lys-control-center-symbolic",
-          "description": "Icon name to display."
+          "default": "lys-control-center-animated-symbolic",
+          "description": "Icon name to display, put in the `closed` state and, while the\ncontrol center is open, the `open` state."
         },
         "left-click": {
           "$ref": "#/$defs/ClickAction",
@@ -3653,8 +3653,8 @@
         },
         "icon-active": {
           "$ref": "#/$defs/string",
-          "default": "ld-coffee-symbolic",
-          "description": "Icon when idle inhibitor is active."
+          "default": "lys-idle-inhibit-animated-symbolic",
+          "description": "Icon when idle inhibitor is active, put in the `active` state."
         },
         "icon-bg-color": {
           "$ref": "#/$defs/ColorValue",
@@ -3668,8 +3668,8 @@
         },
         "icon-inactive": {
           "$ref": "#/$defs/string",
-          "default": "ld-bed-symbolic",
-          "description": "Icon when idle inhibitor is inactive."
+          "default": "lys-idle-inhibit-animated-symbolic",
+          "description": "Icon when idle inhibitor is inactive, put in the `inactive` state."
         },
         "icon-show": {
           "$ref": "#/$defs/boolean",
@@ -6289,7 +6289,7 @@
             "border-show": false,
             "icon-bg-color": "blue",
             "icon-color": "auto",
-            "icon-name": "lys-control-center-symbolic",
+            "icon-name": "lys-control-center-animated-symbolic",
             "left-click": "dropdown:control-center",
             "middle-click": "",
             "right-click": "",
@@ -6369,10 +6369,10 @@
             "border-show": false,
             "button-bg-color": "bg-surface-elevated",
             "format": "{{ state }}",
-            "icon-active": "ld-coffee-symbolic",
+            "icon-active": "lys-idle-inhibit-animated-symbolic",
             "icon-bg-color": "green",
             "icon-color": "auto",
-            "icon-inactive": "ld-bed-symbolic",
+            "icon-inactive": "lys-idle-inhibit-animated-symbolic",
             "icon-show": true,
             "label-color": "fg-default",
             "label-max-length": 0,
@@ -6577,8 +6577,6 @@
             "scroll-up": "",
             "sign-in-icon": "ld-globe-symbolic",
             "tooltip": true,
-            "vpn-connected-icon": "ld-vpn-animated-symbolic",
-            "vpn-connecting-icon": "ld-vpn-animated-symbolic",
             "vpn-show": "auto",
             "wifi-acquiring-icon": "ld-wifi-animated-symbolic",
             "wifi-connected-icon": "ld-wifi-animated-symbolic",
@@ -6893,11 +6891,11 @@
             "hide-if-empty": false,
             "icon-bg-color": "accent",
             "icon-color": "auto",
-            "icon-failed": "ld-alert-triangle-symbolic",
-            "icon-name": "ld-graph-star-symbolic",
-            "icon-preparing": "ld-loader-circle-symbolic",
+            "icon-failed": "lys-treeman-animated-symbolic",
+            "icon-name": "lys-treeman-animated-symbolic",
+            "icon-preparing": "lys-treeman-animated-symbolic",
             "icon-show": true,
-            "icon-tearing-down": "ld-trash-2-symbolic",
+            "icon-tearing-down": "lys-treeman-animated-symbolic",
             "label-color": "fg-default",
             "label-max-length": 0,
             "label-show": true,
@@ -7346,20 +7344,10 @@
           "default": true,
           "description": "Show the module's state in a tooltip on hover."
         },
-        "vpn-connected-icon": {
-          "$ref": "#/$defs/string",
-          "default": "ld-vpn-animated-symbolic",
-          "description": "VPN icon beside the connection icon while a VPN is connected."
-        },
-        "vpn-connecting-icon": {
-          "$ref": "#/$defs/string",
-          "default": "ld-vpn-animated-symbolic",
-          "description": "VPN icon beside the connection icon while a VPN connection is in flight."
-        },
         "vpn-show": {
           "$ref": "#/$defs/VpnShow",
           "default": "auto",
-          "description": "Whether a VPN icon shows beside the Wi-Fi/wired icon.\n\nThe connection icon always shows. `auto` adds the VPN icon while a\nVPN connects or is connected and draws nothing while every VPN is\noff, so a machine with no VPN looks as it would without the key."
+          "description": "Whether a VPN marks the Wi-Fi/wired icon.\n\n`auto` puts the connection icon in its VPN state while a VPN\nconnects or is connected: a signal level or the wired link with\n`-vpn` (connected) or `-vpn-connecting` added, as `full-vpn`. The\nbundled icons draw a lock into the glyph there; an icon without\nstates shows as it is."
         },
         "wifi-acquiring-icon": {
           "$ref": "#/$defs/string",
@@ -10345,18 +10333,18 @@
         },
         "icon-failed": {
           "$ref": "#/$defs/string",
-          "default": "ld-alert-triangle-symbolic",
-          "description": "Icon shown when any worktree's last finalize errored."
+          "default": "lys-treeman-animated-symbolic",
+          "description": "Icon shown when any worktree's last finalize errored, put in the\n`failed` state."
         },
         "icon-name": {
           "$ref": "#/$defs/string",
-          "default": "ld-graph-star-symbolic",
-          "description": "Module icon (shown when every worktree is resting-ready)."
+          "default": "lys-treeman-animated-symbolic",
+          "description": "Module icon (shown when every worktree is resting-ready), put in\nthe `ready` state."
         },
         "icon-preparing": {
           "$ref": "#/$defs/string",
-          "default": "ld-loader-circle-symbolic",
-          "description": "Icon shown while any worktree is being prepared."
+          "default": "lys-treeman-animated-symbolic",
+          "description": "Icon shown while any worktree is being prepared, put in the\n`preparing` state."
         },
         "icon-show": {
           "$ref": "#/$defs/boolean",
@@ -10365,8 +10353,8 @@
         },
         "icon-tearing-down": {
           "$ref": "#/$defs/string",
-          "default": "ld-trash-2-symbolic",
-          "description": "Icon shown while any worktree is being torn down."
+          "default": "lys-treeman-animated-symbolic",
+          "description": "Icon shown while any worktree is being torn down, put in the\n`tearing-down` state."
         },
         "label-color": {
           "$ref": "#/$defs/ColorValue",
@@ -10474,16 +10462,16 @@
       "type": "object"
     },
     "VpnShow": {
-      "description": "Whether the VPN indicator is part of the network module.",
+      "description": "Whether a VPN marks the network module's icon.",
       "oneOf": [
         {
           "const": "auto",
-          "description": "Show the VPN icon while a VPN connects or is connected.",
+          "description": "Mark the connection icon while a VPN connects or is connected.",
           "type": "string"
         },
         {
           "const": "never",
-          "description": "Never show it; the dropdown still lists VPNs.",
+          "description": "Never mark it; the dropdown still lists VPNs.",
           "type": "string"
         }
       ]
@@ -12205,7 +12193,7 @@
           "border-show": false,
           "icon-bg-color": "blue",
           "icon-color": "auto",
-          "icon-name": "lys-control-center-symbolic",
+          "icon-name": "lys-control-center-animated-symbolic",
           "left-click": "dropdown:control-center",
           "middle-click": "",
           "right-click": "",
@@ -12269,10 +12257,10 @@
           "border-show": false,
           "button-bg-color": "bg-surface-elevated",
           "format": "{{ state }}",
-          "icon-active": "ld-coffee-symbolic",
+          "icon-active": "lys-idle-inhibit-animated-symbolic",
           "icon-bg-color": "green",
           "icon-color": "auto",
-          "icon-inactive": "ld-bed-symbolic",
+          "icon-inactive": "lys-idle-inhibit-animated-symbolic",
           "icon-show": true,
           "label-color": "fg-default",
           "label-max-length": 0,
@@ -12445,8 +12433,6 @@
           "scroll-up": "",
           "sign-in-icon": "ld-globe-symbolic",
           "tooltip": true,
-          "vpn-connected-icon": "ld-vpn-animated-symbolic",
-          "vpn-connecting-icon": "ld-vpn-animated-symbolic",
           "vpn-show": "auto",
           "wifi-acquiring-icon": "ld-wifi-animated-symbolic",
           "wifi-connected-icon": "ld-wifi-animated-symbolic",
@@ -12717,11 +12703,11 @@
           "hide-if-empty": false,
           "icon-bg-color": "accent",
           "icon-color": "auto",
-          "icon-failed": "ld-alert-triangle-symbolic",
-          "icon-name": "ld-graph-star-symbolic",
-          "icon-preparing": "ld-loader-circle-symbolic",
+          "icon-failed": "lys-treeman-animated-symbolic",
+          "icon-name": "lys-treeman-animated-symbolic",
+          "icon-preparing": "lys-treeman-animated-symbolic",
           "icon-show": true,
-          "icon-tearing-down": "ld-trash-2-symbolic",
+          "icon-tearing-down": "lys-treeman-animated-symbolic",
           "label-color": "fg-default",
           "label-max-length": 0,
           "label-show": true,

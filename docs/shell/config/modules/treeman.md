@@ -23,10 +23,10 @@ bar:
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `format` | string | `"{{ total }}"` | Format string for the label. |
-| `icon-name` | string | `"ld-graph-star-symbolic"` | Module icon (shown when every worktree is resting-ready). |
-| `icon-preparing` | string | `"ld-loader-circle-symbolic"` | Icon shown while any worktree is being prepared. |
-| `icon-tearing-down` | string | `"ld-trash-2-symbolic"` | Icon shown while any worktree is being torn down. |
-| `icon-failed` | string | `"ld-alert-triangle-symbolic"` | Icon shown when any worktree's last finalize errored. |
+| `icon-name` | string | `"lys-treeman-animated-symbolic"` | Module icon (shown when every worktree is resting-ready), put in the `ready` state. |
+| `icon-preparing` | string | `"lys-treeman-animated-symbolic"` | Icon shown while any worktree is being prepared, put in the `preparing` state. |
+| `icon-tearing-down` | string | `"lys-treeman-animated-symbolic"` | Icon shown while any worktree is being torn down, put in the `tearing-down` state. |
+| `icon-failed` | string | `"lys-treeman-animated-symbolic"` | Icon shown when any worktree's last finalize errored, put in the `failed` state. |
 | `hide-if-empty` | bool | `false` | Collapse the module entirely when there are no active worktrees. |
 | `border-show` | bool | `false` | Display border around button. |
 | `icon-show` | bool | `true` | Display module icon. |
@@ -77,10 +77,10 @@ bar:
 modules:
   treeman:
     format: '{{ total }}'
-    icon-name: ld-graph-star-symbolic
-    icon-preparing: ld-loader-circle-symbolic
-    icon-tearing-down: ld-trash-2-symbolic
-    icon-failed: ld-alert-triangle-symbolic
+    icon-name: lys-treeman-animated-symbolic
+    icon-preparing: lys-treeman-animated-symbolic
+    icon-tearing-down: lys-treeman-animated-symbolic
+    icon-failed: lys-treeman-animated-symbolic
     hide-if-empty: false
     border-show: false
     border-color: border-accent

@@ -12,9 +12,9 @@ import (
 type IdleInhibitConfig struct {
 	// Duration in minutes when service starts. 0 means indefinite.
 	StartupDuration IdleInhibitDuration `cfg:"startup-duration"`
-	// Icon when idle inhibitor is inactive.
+	// Icon when idle inhibitor is inactive, put in the `inactive` state.
 	IconInactive string `cfg:"icon-inactive"`
-	// Icon when idle inhibitor is active.
+	// Icon when idle inhibitor is active, put in the `active` state.
 	IconActive string `cfg:"icon-active"`
 	// Format string for the label.
 	//
@@ -60,8 +60,8 @@ type IdleInhibitConfig struct {
 func DefaultsIdleInhibit() IdleInhibitConfig {
 	return IdleInhibitConfig{
 		StartupDuration: mustIdleInhibitDuration(60),
-		IconInactive:    "ld-bed-symbolic",
-		IconActive:      "ld-coffee-symbolic",
+		IconInactive:    IdleInhibitAnimatedIcon,
+		IconActive:      IdleInhibitAnimatedIcon,
 		Format:          "{{ state }}",
 		BorderShow:      false,
 		BorderColor:     mustColor("green"),

@@ -28,15 +28,26 @@ func treemanVars(status *treeman.Status) map[string]string {
 func treemanCount(v uint32) string { return strconv.FormatUint(uint64(v), 10) }
 
 // treemanButton is the watcher's update: the label ("--" without a
-// status), the icon following the worst bucket, the severity class on
-// the module root, and whether hide-if-empty collapses it.
+// status), the worst bucket's state, which picks the icon and the
+// severity class on the module root, and whether hide-if-empty
+// collapses it.
 type treemanButton struct {
-	label, icon, severity string
-	visible               bool
+	label   string
+	state   config.IconState
+	visible bool
+}
+
+// severity is the class the state puts on the module root: its name,
+// none at rest.
+func (v treemanButton) severity() string {
+	if v.state == config.TreemanReady {
+		return ""
+	}
+	return string(v.state)
 }
 
 func treemanDisplay(cfg config.TreemanConfig, status *treeman.Status) treemanButton {
-	v := treemanButton{label: "--", icon: cfg.IconName, visible: !cfg.HideIfEmpty}
+	v := treemanButton{label: "--", state: config.TreemanReady, visible: !cfg.HideIfEmpty}
 	if status == nil {
 		return v
 	}
@@ -44,11 +55,11 @@ func treemanDisplay(cfg config.TreemanConfig, status *treeman.Status) treemanBut
 	v.visible = !cfg.HideIfEmpty || status.Total > 0
 	switch status.WorstBucket() {
 	case treeman.BucketFailed:
-		v.icon, v.severity = cfg.IconFailed, "failed"
+		v.state = config.TreemanFailed
 	case treeman.BucketDown:
-		v.icon, v.severity = cfg.IconTearingDown, "tearing-down"
+		v.state = config.TreemanTearingDown
 	case treeman.BucketUp:
-		v.icon, v.severity = cfg.IconPreparing, "preparing"
+		v.state = config.TreemanPreparing
 	}
 	return v
 }
@@ -94,34 +105,34 @@ func (m *treemanModule) refresh() {
 	text := v.label
 	m.btn.SetLabel(text)
 	if m.icon != nil {
-		m.icon.SetThemeName(v.icon)
+		barview.ShowIcon(m.icon, cfg.StateIcon(v.state))
 	}
 	m.show(v)
 }
 
 // show moves the severity class and visibility on the module root.
 func (m *treemanModule) show(v treemanButton) {
-	prev := m.view.severity
+	prev := m.view.severity()
 	m.view = v
 	if m.chrome == nil {
 		return
 	}
 	m.chrome.SetVisible(v.visible)
-	if prev == v.severity {
+	if prev == v.severity() {
 		return
 	}
 	if prev != "" {
 		m.chrome.RemoveClass(prev)
 	}
-	if v.severity != "" {
-		m.chrome.AddClass(v.severity)
+	if v.severity() != "" {
+		m.chrome.AddClass(v.severity())
 	}
 }
 
 func (m *treemanModule) setChrome(c moduleChrome) {
 	m.chrome = c
 	v := m.view
-	m.view.severity = ""
+	m.view.state = config.TreemanReady
 	m.show(v)
 }
 

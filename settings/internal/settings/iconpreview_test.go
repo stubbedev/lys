@@ -21,9 +21,9 @@ import (
 
 // animatedIcons are the stateful icons lys bundles, in name order.
 var animatedIcons = slices.Sorted(slices.Values([]string{
-	config.WifiAnimatedIcon, config.WiredAnimatedIcon, config.VpnAnimatedIcon, config.BatteryAnimatedIcon,
+	config.WifiAnimatedIcon, config.WiredAnimatedIcon, config.BatteryAnimatedIcon,
 	config.BrightnessAnimatedIcon, config.SpeakerAnimatedIcon, config.MicAnimatedIcon, config.BluetoothAnimatedIcon,
-	config.NotificationAnimatedIcon,
+	config.NotificationAnimatedIcon, config.IdleInhibitAnimatedIcon, config.ControlCenterAnimatedIcon, config.TreemanAnimatedIcon,
 }))
 
 // bundledIcons makes the icons lys bundles the only ones the icon theme

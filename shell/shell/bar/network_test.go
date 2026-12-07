@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/styling"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -106,10 +105,10 @@ func TestWifiStates(t *testing.T) {
 }
 
 // For every link state and VPN state, the link's icon and label are
-// linkDisplay's, never replaced; the VPN icon joins them only while a
-// VPN connects or is connected, an off or failed VPN adds nothing, and
-// vpn-show never adds nothing at any state.
-func TestVPNIconSitsBesideTheLinkIcon(t *testing.T) {
+// linkDisplay's; a VPN that connects or is connected only marks the
+// icon's state, an off or failed VPN marks nothing, and vpn-show never
+// marks nothing at any state.
+func TestAVPNMarksTheLinkIcon(t *testing.T) {
 	links := map[string]network.Snapshot{
 		"wifi":            {Primary: network.ConnectionWifi, WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnected, WifiSSID: "home", WifiStrength: 90},
 		"wifi connecting": {Primary: network.ConnectionWifi, WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnecting},
@@ -118,26 +117,44 @@ func TestVPNIconSitsBesideTheLinkIcon(t *testing.T) {
 		"wired down":      {Primary: network.ConnectionWired, HasWired: true},
 		"offline":         {Primary: network.ConnectionNone},
 	}
+	marks := map[network.VPNState]config.VpnMark{
+		network.VPNConnected:  config.VpnMarkConnected,
+		network.VPNConnecting: config.VpnMarkConnecting,
+	}
 	for _, cfg := range []config.NetworkConfig{config.Defaults().Network, plainIcons().Network} {
-		vpns := map[network.VPNState]config.IconChoice{
-			network.VPNConnected:  {Name: cfg.VpnConnectedIcon, State: config.VpnConnected},
-			network.VPNConnecting: {Name: cfg.VpnConnectingIcon, State: config.VpnConnecting},
-		}
 		for _, show := range []config.VpnShow{config.VpnShowAuto, config.VpnShowNever} {
 			cfg.VpnShow = show
 			for _, state := range []network.VPNState{network.VPNDisconnected, network.VPNFailed, network.VPNConnecting, network.VPNConnected} {
-				vpn, shown := vpns[state]
+				mark := marks[state]
 				if show == config.VpnShowNever {
-					vpn, shown = config.IconChoice{}, false
+					mark = config.VpnUnmarked
 				}
 				for name, snap := range links {
 					link, label := linkDisplay(cfg, snap)
-					want := networkFace{link: link, label: label, vpn: vpn, vpnShown: shown}
+					link.State = link.State.MarkedBy(mark)
+					want := networkFace{link: link, label: label}
 					if got := networkDisplay(cfg, snap, state); got != want {
 						t.Errorf("%s, %s, VPN %d: %+v, want %+v", show, name, state, got, want)
 					}
 				}
 			}
+		}
+	}
+	cfg := config.Defaults().Network
+	for _, tc := range []struct {
+		name string
+		snap network.Snapshot
+		vpn  network.VPNState
+		want config.IconState
+	}{
+		{"strong wifi, VPN up", links["wifi"], network.VPNConnected, "full-vpn"},
+		{"wired, VPN coming up", links["wired"], network.VPNConnecting, "connected-vpn-connecting"},
+		{"wifi connecting, VPN up", links["wifi connecting"], network.VPNConnected, config.WifiAcquiring},
+		{"offline, VPN up", links["offline"], network.VPNConnected, config.WifiOffline},
+		{"wired, VPN failed", links["wired"], network.VPNFailed, config.WiredConnected},
+	} {
+		if got := networkDisplay(cfg, tc.snap, tc.vpn).link.State; got != tc.want {
+			t.Errorf("%s: state %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }
@@ -221,64 +238,47 @@ func TestNetworkModuleRepaintsWhenConnectivityMoves(t *testing.T) {
 	painted("the read after the link went local again", "cloud-off", i18n.T("bar-network-no-internet"))
 }
 
-// The VPN icon appears beside the link's icon when a VPN comes up and
-// leaves when it goes down; the link's icon is the same widget all
-// along, in the button and showing the link.
-func TestNetworkModuleShowsTheVPNIconBesideTheLink(t *testing.T) {
-	cfg := plainIcons()
-	wired := network.Snapshot{Primary: network.ConnectionWired, HasWired: true, Wired: network.StatusConnected}
-	m := newTestNetworkModule(t, cfg, wired)
-	link, vpn := m.icon, m.vpnIcon
-	if link == nil || vpn == nil {
-		t.Fatal("the module did not build the link's icon and the VPN icon")
+// iconsIn are the icons in a widget tree.
+func iconsIn(w widget.Widget) []*widget.Icon {
+	if icon, ok := w.(*widget.Icon); ok {
+		return []*widget.Icon{icon}
 	}
-	size := widget.SizeWithin(m.btn, widget.Size{W: 1000, H: 100})
-	m.btn.Arrange(render.Rect{W: size.W, H: size.H})
-	button := &m.btn.BarButton.Button
-	if !widget.DescendsFrom(link, button) || !widget.DescendsFrom(vpn, button) {
-		t.Fatal("the button does not hold both icons")
+	var out []*widget.Icon
+	if box, ok := w.(interface{ Children() []widget.Widget }); ok {
+		for _, kid := range box.Children() {
+			out = append(out, iconsIn(kid)...)
+		}
 	}
-	for _, step := range []struct {
-		vpn  network.VPNState
-		want string
-	}{
-		{network.VPNDisconnected, ""},
-		{network.VPNConnecting, cfg.Network.VpnConnectingIcon},
-		{network.VPNConnected, cfg.Network.VpnConnectedIcon},
-		{network.VPNFailed, ""},
-		{network.VPNConnected, cfg.Network.VpnConnectedIcon},
-		{network.VPNDisconnected, ""},
-	} {
-		m.apply(networkRead{snap: wired, vpn: step.vpn})
-		m.btn.Arrange(render.Rect{W: size.W, H: size.H})
-		if m.icon != link || !link.Visible() || !widget.DescendsFrom(link, button) || link.Name() != cfg.Network.WiredConnectedIcon {
-			t.Errorf("VPN %d: the link's icon is %q (visible %v, same widget %v), want the wired icon kept", step.vpn, link.Name(), link.Visible(), m.icon == link)
-		}
-		if m.vpnIcon != vpn {
-			t.Errorf("VPN %d: the VPN icon was rebuilt", step.vpn)
-		}
-		if shown := vpn.Visible(); shown != (step.want != "") || shown && vpn.Name() != step.want {
-			t.Errorf("VPN %d: VPN icon visible %v %q, want %q", step.vpn, shown, vpn.Name(), step.want)
+	return out
+}
+
+// Whatever a VPN does, the module shows one icon, the link's, the same
+// widget all along: no second icon joins it.
+func TestNetworkModuleShowsOneIconWhateverTheVPN(t *testing.T) {
+	for name, cfg := range map[string]*config.Config{"bundled": config.Defaults(), "plain": plainIcons()} {
+		wired := network.Snapshot{Primary: network.ConnectionWired, HasWired: true, Wired: network.StatusConnected}
+		m := newTestNetworkModule(t, cfg, wired)
+		link := m.icon
+		for _, vpn := range []network.VPNState{network.VPNDisconnected, network.VPNConnecting, network.VPNConnected, network.VPNFailed, network.VPNConnected, network.VPNDisconnected} {
+			m.apply(networkRead{snap: wired, vpn: vpn})
+			if shownIcon(m.btn) != link || link.Name() != cfg.Network.WiredConnectedIcon {
+				t.Errorf("%s, VPN %d: the button shows %v, want the wired icon kept", name, vpn, shownIcon(m.btn))
+			}
+			if got := iconsIn(&m.btn.BarButton.Button); len(got) != 1 {
+				t.Errorf("%s, VPN %d: the button holds %d icons, want the link's alone", name, vpn, len(got))
+			}
 		}
 	}
 }
 
-// vpn-show never and icon-show off build no VPN icon, and the link's
-// icon stays the button's own.
-func TestNetworkModuleWithoutTheVPNIcon(t *testing.T) {
+// icon-show off builds no icon, a VPN or not.
+func TestNetworkModuleWithoutAnIcon(t *testing.T) {
 	wired := network.Snapshot{Primary: network.ConnectionWired, HasWired: true, Wired: network.StatusConnected}
-	never := config.Defaults()
-	never.Network.VpnShow = config.VpnShowNever
-	m := newTestNetworkModule(t, never, wired)
-	m.apply(networkRead{snap: wired, vpn: network.VPNConnected})
-	if m.vpnIcon != nil || shownIcon(m.btn) != m.icon || m.icon.Name() != never.Network.WiredConnectedIcon {
-		t.Error("vpn-show never: want the wired icon alone as the button's icon")
-	}
 	bare := config.Defaults()
 	bare.Network.IconShow = false
-	m = newTestNetworkModule(t, bare, wired)
+	m := newTestNetworkModule(t, bare, wired)
 	m.apply(networkRead{snap: wired, vpn: network.VPNConnected})
-	if m.icon != nil || m.vpnIcon != nil || shownIcon(m.btn) != nil {
+	if m.icon != nil || shownIcon(m.btn) != nil || len(iconsIn(&m.btn.BarButton.Button)) != 0 {
 		t.Error("icon-show off: the module built an icon")
 	}
 }

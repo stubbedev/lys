@@ -39,7 +39,18 @@ func (c NotificationConfig) Icon() IconConfig {
 }
 
 // Icon is the control center's icon; the module always shows it.
-func (c ControlCenterConfig) Icon() IconConfig { return IconWith(true, c.IconName, c.IconColor) }
+func (c ControlCenterConfig) Icon() IconConfig {
+	return ChoiceIcon(true, c.IconWhile(false), c.IconColor)
+}
+
+// IconWhile is the control center's icon, put in the state of its
+// dropdown being open or not.
+func (c ControlCenterConfig) IconWhile(open bool) IconChoice {
+	if open {
+		return IconChoice{Name: c.IconName, State: ControlCenterOpen}
+	}
+	return IconChoice{Name: c.IconName, State: ControlCenterClosed}
+}
 
 // Icon is the power icon; the power module always shows it.
 func (c PowerConfig) Icon() IconConfig { return IconWith(true, c.IconName, c.IconColor) }
@@ -57,7 +68,23 @@ func (c RamConfig) Icon() IconConfig { return IconWith(c.IconShow, c.IconName, c
 func (c StorageConfig) Icon() IconConfig { return IconWith(c.IconShow, c.IconName, c.IconColor) }
 
 // Icon is the treeman stable icon.
-func (c TreemanConfig) Icon() IconConfig { return IconWith(c.IconShow, c.IconName, c.IconColor) }
+func (c TreemanConfig) Icon() IconConfig {
+	return ChoiceIcon(c.IconShow, c.StateIcon(TreemanReady), c.IconColor)
+}
+
+// StateIcon is the icon of the worktrees' worst state, put in it.
+func (c TreemanConfig) StateIcon(state IconState) IconChoice {
+	name := c.IconName
+	switch state {
+	case TreemanPreparing:
+		name = c.IconPreparing
+	case TreemanTearingDown:
+		name = c.IconTearingDown
+	case TreemanFailed:
+		name = c.IconFailed
+	}
+	return IconChoice{Name: name, State: state}
+}
 
 // Icon is the weather fallback icon.
 func (c WeatherConfig) Icon() IconConfig { return IconWith(c.IconShow, c.IconName, c.IconColor) }
