@@ -188,8 +188,7 @@ func (c *Compositor) endDrag() error {
 			return fmt.Errorf("compositor: end the drag of window %d: %w", it.w.id, err)
 		}
 	}
-	c.hidePreview(c.clock())
-	if err := c.endDrop(it); err != nil {
+	if err := errors.Join(c.hidePreview(c.clock()), c.endDrop(it)); err != nil {
 		return fmt.Errorf("compositor: snap window %d: %w", it.w.id, err)
 	}
 	if it.mode == wm.DragMove && it.w.layer == wm.LayerTiled && it.w.tile != (image.Rectangle{}) {
@@ -200,10 +199,12 @@ func (c *Compositor) endDrag() error {
 	return errors.Join(c.refreshPointer(), c.seat.PointerFrame(), c.scheduleAll())
 }
 
-func (c *Compositor) markDragged() {
+func (c *Compositor) dragMoved() error {
+	now := c.clock()
 	if !c.dragPending {
-		c.dragPending, c.dragMovedAt = true, c.clock()
+		c.dragPending, c.dragMovedAt = true, now
 	}
+	return errors.Join(c.trackDragHold(), c.scheduleChanged(c.windowTrees(c.interaction.w, now, c.takeReached())))
 }
 
 var xdgEdgeBits = [...]struct {

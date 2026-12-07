@@ -182,13 +182,22 @@ func (c *Compositor) reaches(o *output.Output, t reshapedTree) bool {
 }
 
 func (c *Compositor) scheduleReached(trees []reshapedTree) error {
-	var errs []error
+	var err error
 	for _, o := range c.outputs {
-		if slices.ContainsFunc(trees, func(t reshapedTree) bool { return c.reaches(o, t) }) {
-			errs = append(errs, c.schedule(o))
+		if c.reachesAny(o, trees) {
+			err = errors.Join(err, c.schedule(o))
 		}
 	}
-	return errors.Join(errs...)
+	return err
+}
+
+func (c *Compositor) reachesAny(o *output.Output, trees []reshapedTree) bool {
+	for _, t := range trees {
+		if c.reaches(o, t) {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Compositor) drawnExtent(root *surface.Surface) image.Rectangle {

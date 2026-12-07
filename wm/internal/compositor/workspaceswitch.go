@@ -162,7 +162,7 @@ func nearest(ws []*window, r image.Rectangle) *window {
 	return best
 }
 
-func (c *Compositor) trackSwitches(now time.Duration) {
+func (c *Compositor) trackSwitches(now time.Duration, changed []reshapedTree) []reshapedTree {
 	curve := c.animations.Curve(anim.Workspaces)
 	for _, o := range c.outputs {
 		name := o.Backend().Name()
@@ -172,6 +172,7 @@ func (c *Compositor) trackSwitches(now time.Duration) {
 		if !ok || !had || prev == active {
 			continue
 		}
+		changed = append(changed, reshapedTree{at: o.Logical()})
 		c.setPeek(o, false, now)
 		sw, switching := c.switches[o]
 		if switching && (active == sw.from || active == sw.to) {
@@ -186,6 +187,7 @@ func (c *Compositor) trackSwitches(now time.Duration) {
 		sw.pos.Set(sw.sign(), now, curve)
 		c.switches[o] = sw
 	}
+	return changed
 }
 
 func (c *Compositor) workspaceView(o *output.Output, w *window) (view, bool) {

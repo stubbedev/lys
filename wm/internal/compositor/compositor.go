@@ -342,6 +342,8 @@ type Compositor struct {
 	hovered            *window
 	hoverHeld          bool
 	stateUpdates       uint64
+	relayouts          relayouts
+	reached            []reshapedTree
 	warps              uint64
 	pointerRefreshes   uint64
 	focusGrab          *focusGrab

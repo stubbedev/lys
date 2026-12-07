@@ -27,23 +27,18 @@ func (c *Compositor) popups(w *window) []placedPopup {
 	if !w.visible {
 		return nil
 	}
-	return c.popupTree(w.top.Popups(), w.rect.Min)
+	return appendPopups(nil, w.top.Popups(), w.rect.Min)
 }
 
-func (c *Compositor) popupTree(roots []*shell.Popup, origin image.Point) []placedPopup {
-	var out []placedPopup
-	var walk func(ps []*shell.Popup, parent image.Point)
-	walk = func(ps []*shell.Popup, parent image.Point) {
-		for _, p := range ps {
-			if !p.Mapped() {
-				continue
-			}
-			geometry := parent.Add(p.Box().Min)
-			out = append(out, placedPopup{p, geometry.Sub(p.Geometry().Min)})
-			walk(p.Popups(), geometry)
+func appendPopups(out []placedPopup, ps []*shell.Popup, parent image.Point) []placedPopup {
+	for _, p := range ps {
+		if !p.Mapped() {
+			continue
 		}
+		geometry := parent.Add(p.Box().Min)
+		out = append(out, placedPopup{p, geometry.Sub(p.Geometry().Min)})
+		out = appendPopups(out, p.Popups(), geometry)
 	}
-	walk(roots, origin)
 	return out
 }
 

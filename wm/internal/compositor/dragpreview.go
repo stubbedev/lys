@@ -89,13 +89,15 @@ func (c *Compositor) trackDrop(it *interaction, now time.Duration) error {
 		return err
 	}
 	if !ok {
-		c.hidePreview(now)
-		return nil
+		return c.hidePreview(now)
 	}
 	p := c.preview
 	if p == nil {
 		p = &dragPreview{motion: anim.NewRectMotion(it.w.tile), fade: anim.NewTween(0.0, anim.Lerp)}
 		c.preview = p
+	}
+	if p.target == target && p.fade.Target() == 1 {
+		return nil
 	}
 	if p.target != target {
 		p.target = target
@@ -104,16 +106,25 @@ func (c *Compositor) trackDrop(it *interaction, now time.Duration) error {
 	if p.fade.Target() != 1 {
 		p.fade.Set(1, now, c.animations.Curve(anim.FadeSnap))
 	}
-	return nil
+	return c.schedulePreview()
 }
 
-func (c *Compositor) hidePreview(now time.Duration) {
+func (c *Compositor) hidePreview(now time.Duration) error {
 	p := c.preview
 	if p == nil || p.target.Empty() {
-		return
+		return nil
 	}
 	p.target = image.Rectangle{}
 	p.fade.Set(0, now, c.animations.Curve(anim.FadeSnap))
+	return c.schedulePreview()
+}
+
+func (p *dragPreview) span() image.Rectangle {
+	return p.motion.Source().Union(p.motion.Target())
+}
+
+func (c *Compositor) schedulePreview() error {
+	return c.scheduleChanged(append(c.takeReached(), reshapedTree{at: c.preview.span()}))
 }
 
 func (c *Compositor) settlePreview(now time.Duration) {
@@ -124,7 +135,7 @@ func (c *Compositor) settlePreview(now time.Duration) {
 
 func (c *Compositor) previewMoves(o *output.Output, now time.Duration) bool {
 	p := c.preview
-	return p != nil && (!p.motion.Done(now) || !p.fade.Done(now) || p.target.Empty()) && p.motion.At(now).Overlaps(o.Logical())
+	return p != nil && (!p.motion.Done(now) || !p.fade.Done(now) || p.target.Empty()) && p.span().Overlaps(o.Logical())
 }
 
 func (c *Compositor) drawDragPreview(pass *frame, o *output.Output) {

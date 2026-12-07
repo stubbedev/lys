@@ -271,11 +271,10 @@ func (c *Compositor) land(expired bool) error {
 	if c.interaction == nil {
 		err = c.holdTimer.Disarm()
 	}
-	c.shownArranger = t.source
 	now := c.clock()
-	err = errors.Join(err, c.install(t.goal, now))
-	c.refreshLooks(now)
-	err = errors.Join(err, c.publish())
+	changed, installErr := c.install(t.source, now, c.takeReached())
+	err = errors.Join(err, installErr)
+	err = errors.Join(err, c.publish(c.refreshLooks(now, changed)))
 	c.releasing = true
 	for _, m := range t.members {
 		err = errors.Join(err, m.finish())

@@ -503,8 +503,7 @@ func (c *Compositor) touchMotion(e backend.TouchMotion) error {
 	t.at = c.touchPoint(c.inArea(t.area, e.X, e.Y))
 	c.touches[e.ID] = t
 	if c.draggedBy(touchInput{e.ID}) {
-		c.markDragged()
-		return errors.Join(c.trackDragHold(), c.scheduleAll())
+		return c.dragMoved()
 	}
 	if c.touchDrag(e.ID) {
 		return errors.Join(c.dragMotion(e.Time), c.scheduleAll())
@@ -586,8 +585,7 @@ func (c *Compositor) moveCursor(at time.Duration, next point) error {
 
 func (c *Compositor) pointerMoved(at time.Duration) error {
 	if c.interaction != nil {
-		c.markDragged()
-		return errors.Join(c.trackDragHold(), c.scheduleAll())
+		return errors.Join(c.dragMoved(), c.cursorMoved())
 	}
 	if c.picking != nil {
 		return c.cursorMoved()

@@ -173,8 +173,7 @@ func (d *windowDrive) moved(float64, time.Duration) error {
 	if !d.c.draggedBy(d.by) {
 		return nil
 	}
-	d.c.markDragged()
-	return d.c.scheduleAll()
+	return d.c.dragMoved()
 }
 
 func (d *windowDrive) released(time.Duration, bool) error {

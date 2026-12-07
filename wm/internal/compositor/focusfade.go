@@ -36,24 +36,30 @@ func (c *Compositor) shadowTarget(w *window) [4]uint8 {
 	return colorWords(c.decor.Shadow.Inactive)
 }
 
-func retarget[V comparable](t *anim.Tween[V], to V, now time.Duration, curve anim.Curve, jump bool) {
-	switch {
-	case jump:
+func retarget[V comparable](t *anim.Tween[V], to V, now time.Duration, curve anim.Curve, jump bool) bool {
+	if t.Target() == to && (!jump || t.At(now) == to) {
+		return false
+	}
+	if jump {
 		t.Jump(to)
-	case t.Target() != to:
+	} else {
 		t.Set(to, now, curve)
 	}
+	return true
 }
 
-func (c *Compositor) refreshLooks(now time.Duration) {
+func (c *Compositor) refreshLooks(now time.Duration, changed []reshapedTree) []reshapedTree {
 	for _, w := range c.windows {
 		jump := !w.looked
 		w.looked = true
-		retarget(&w.look.opacity, float64(c.opacity(w)), now, c.animations.Curve(anim.FadeSwitch), jump)
-		retarget(&w.look.dim, c.dimTarget(w), now, c.animations.Curve(anim.FadeDim), jump)
-		retarget(&w.look.shadow, c.shadowTarget(w), now, c.animations.Curve(anim.FadeShadow), jump)
-		c.refreshBorder(w, now, jump)
+		opacity := retarget(&w.look.opacity, float64(c.opacity(w)), now, c.animations.Curve(anim.FadeSwitch), jump)
+		dim := retarget(&w.look.dim, c.dimTarget(w), now, c.animations.Curve(anim.FadeDim), jump)
+		shadow := retarget(&w.look.shadow, c.shadowTarget(w), now, c.animations.Curve(anim.FadeShadow), jump)
+		if c.refreshBorder(w, now, jump) || opacity || dim || shadow {
+			changed = c.windowTrees(w, now, changed)
+		}
 	}
+	return changed
 }
 
 func (w *window) looking(now time.Duration) bool {
@@ -81,20 +87,21 @@ func (c *Compositor) borderTarget(w *window) render.Border {
 	return inactive
 }
 
-func (c *Compositor) refreshBorder(w *window, now time.Duration, first bool) {
+func (c *Compositor) refreshBorder(w *window, now time.Duration, first bool) bool {
 	if first {
 		_, w.border = c.borderColours(w)
 		w.borderAngle = anim.NewTween(1.0, anim.Lerp)
 	}
 	to := c.borderTarget(w)
 	if to == w.border {
-		return
+		return first
 	}
 	w.border = to
 	if to.Gradient() {
 		w.borderAngle = anim.NewTween(0.0, anim.Lerp)
 		w.borderAngle.Set(1, now, c.animations.Curve(anim.BorderAngle))
 	}
+	return true
 }
 
 func (c *Compositor) loopingBorders() bool {

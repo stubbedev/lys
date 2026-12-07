@@ -8,7 +8,9 @@ import (
 
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
+	"github.com/stubbedev/lys/wm/internal/ipc"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
+	cxdg "github.com/stubbedev/lys/wm/internal/protocol/client/xdgshell"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
@@ -231,5 +233,127 @@ func TestASoftwareCursorCrossingToAnotherOutputFramesOnlyTheTwoOutputs(t *testin
 	got := softwareCursorMoved(t, image.Pt(150, 50), func(h *Harness) { h.push(20, 0, 1) }, image.Pt(170, 50))
 	if !slices.Equal(got, []bool{true, true, false}) {
 		t.Fatalf("a software cursor crossing from the first output to the second framed the outputs %v, want only those two", got)
+	}
+}
+
+func rectOf(c *compositor.Compositor, title string) image.Rectangle {
+	for _, w := range c.Snapshot().Windows {
+		if w.Title == title {
+			return ipc.RectangleOf(w.Rect)
+		}
+	}
+	return image.Rectangle{}
+}
+
+func openOnTheFirstOutput(t *testing.T, h *Harness, c *testclient.Client, titles ...string) []*testclient.Window {
+	t.Helper()
+	ws := make([]*testclient.Window, 0, len(titles))
+	for _, title := range titles {
+		w := c.Window(title, quadrants)
+		w.AwaitMapped(title + " to map")
+		ws = append(ws, w)
+	}
+	h.Eventually("every window placed on the first output", func(_ *headless.Backend, comp *compositor.Compositor) bool {
+		placed := 0
+		for _, w := range comp.Snapshot().Windows {
+			if r := ipc.RectangleOf(w.Rect); r.Max.X <= small.Size.X && !r.Empty() {
+				placed++
+			}
+		}
+		return placed == len(titles) && !comp.Holding()
+	})
+	return ws
+}
+
+func TestAWindowResizedInteractivelyOnOneOutputFramesOnlyThatOutput(t *testing.T) {
+	t.Parallel()
+	h := StartWith(t, clientDragConfig, small, small, small)
+	c := testclient.Connect(t, h.Socket())
+	seat, in := c.Seat()
+	ws := openOnTheFirstOutput(t, h, c, "left", "right")
+	left := ws[0]
+	serial := pressOn(h, c, in, image.Pt(40, 50))
+	request(t, c, func() error { return left.Toplevel.Resize(seat, serial, cxdg.XdgToplevelResizeEdgeRight) })
+	h.Eventually("the resize begun", func(_ *headless.Backend, comp *compositor.Compositor) bool { return comp.Dragging() })
+	before := restingFrames(t, h, c, ws...)
+	const steps = 3
+	for i := range steps {
+		h.movePointer(image.Pt(50+10*i, 50))
+	}
+	c.DispatchUntil("the left tile grown by the resize", func() bool { return left.Logical == image.Pt(110, 100) })
+	c.Sync()
+	h.Eventually("the resize drawn", func(b *headless.Backend, comp *compositor.Compositor) bool {
+		return !comp.Holding() && quiet(b, comp)
+	})
+	got := framedSince(h, before)
+	h.button(false)
+	if !slices.Equal(got, []bool{true, false, false}) {
+		t.Fatalf("a window resized in %d steps on the first output framed the outputs %v, want only the first", steps, got)
+	}
+}
+
+func TestAWindowMovedToAnotherOutputFramesOnlyTheTwoOutputs(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small, small, small)
+	c := testclient.Connect(t, h.Socket())
+	ws := openOnTheFirstOutput(t, h, c, "stays", "moves")
+	before := restingFrames(t, h, c, ws...)
+	h.dispatch("movetooutput HEADLESS-2")
+	h.Eventually("the window on the second output", func(b *headless.Backend, comp *compositor.Compositor) bool {
+		r := rectOf(comp, "moves")
+		return r.Min.X >= small.Size.X && r.Max.X <= 2*small.Size.X && !comp.Holding() && quiet(b, comp) && !slices.ContainsFunc(comp.Outputs(), comp.Animating)
+	})
+	if got := framedSince(h, before); !slices.Equal(got, []bool{true, true, false}) {
+		t.Fatalf("a window moved from the first output to the second framed the outputs %v, want only those two", got)
+	}
+}
+
+func TestALayoutChangeThatChangesNothingShownFramesNoOutput(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small, small, small)
+	c := testclient.Connect(t, h.Socket())
+	ws := openOnTheFirstOutput(t, h, c, "alone")
+	before := restingFrames(t, h, c, ws...)
+	var updates uint64
+	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
+		updates = comp.StateUpdates()
+		return nil
+	})
+	h.dispatch("equalize")
+	h.Eventually("the layout updated", func(b *headless.Backend, comp *compositor.Compositor) bool {
+		return comp.StateUpdates() > updates && quiet(b, comp)
+	})
+	if got := framedSince(h, before); slices.Contains(got, true) {
+		t.Fatalf("a layout update that moved nothing framed the outputs %v, want none", got)
+	}
+}
+
+func TestALayoutChangeFramesTheOutputShowingTheWindowInTheSwitcher(t *testing.T) {
+	t.Parallel()
+	h := StartWith(t, func(cfg *compositor.Config) {
+		cfg.Switcher.OpenDelay = 0
+		withBinds(t, bindSpec{chord: "ALT + Tab", action: "switcher next"})(cfg)
+	}, small, small, small)
+	c := testclient.Connect(t, h.Socket())
+	ws := openOnTheFirstOutput(t, h, c, "grows", "stays", "moves")
+	h.dispatch("movetooutput HEADLESS-2")
+	h.Eventually("the window on the second output", func(_ *headless.Backend, comp *compositor.Compositor) bool {
+		return rectOf(comp, "moves").Min.X >= small.Size.X
+	})
+	h.key(keyAlt, true)
+	h.tap(keyTab)
+	h.Eventually("the switcher on the second output", func(b *headless.Backend, comp *compositor.Compositor) bool {
+		return comp.SwitcherOpen() && comp.SwitcherFrames() > 0 && b.Outputs()[1].Frames() > 0
+	})
+	before := restingFrames(t, h, c, ws...)
+	grows := h.titledRect("grows")
+	request(t, c, func() error { return ws[0].Toplevel.SetMaximized() })
+	h.Eventually("the first output's window maximized", func(b *headless.Backend, comp *compositor.Compositor) bool {
+		return rectOf(comp, "grows") != grows && !comp.Holding() && quiet(b, comp)
+	})
+	got := framedSince(h, before)
+	h.key(keyAlt, false)
+	if !slices.Equal(got, []bool{true, true, false}) {
+		t.Fatalf("a window maximized on the first output while the switcher on the second showed it framed the outputs %v, want those two", got)
 	}
 }

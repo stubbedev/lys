@@ -57,21 +57,21 @@ func (c *Compositor) placedTile(w *window) image.Rectangle {
 
 func (c *Compositor) minimize(w *window) error {
 	s := c.wm
-	var err error
+	var err, hidden error
 	for _, x := range c.family(w) {
 		if s, err = s.Minimize(x.id, c.placedTile(x)); err != nil {
 			return err
 		}
 		if c.interaction != nil && c.interaction.w == x {
 			c.interaction = nil
-			c.hidePreview(c.clock())
+			hidden = c.hidePreview(c.clock())
 		}
 	}
 	var dismissed error
 	if top := c.grabTop(); top != nil && top.Client() == w.top.Surface().Client() {
 		dismissed = c.dismissGrabs()
 	}
-	return errors.Join(dismissed, c.update(s, nil))
+	return errors.Join(hidden, dismissed, c.update(s, nil))
 }
 
 func (c *Compositor) restore(w *window) error {

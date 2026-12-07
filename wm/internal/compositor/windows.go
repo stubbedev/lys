@@ -263,14 +263,16 @@ func (c *Compositor) reconcile() error {
 	err = errors.Join(err, sent)
 	awaited = c.heldFor(a, awaited)
 	placed := false
+	changed := c.takeReached()
 	switch {
 	case held:
 	case len(awaited) > 0 && c.holdable():
 		err = errors.Join(err, c.begin(x, awaited))
 	default:
 		placed = true
-		c.shownArranger = x
-		err = errors.Join(err, c.install(a, now))
+		var installErr error
+		changed, installErr = c.install(x, now, changed)
+		err = errors.Join(err, installErr)
 	}
 	var target *window
 	if hasFocus {
@@ -278,6 +280,11 @@ func (c *Compositor) reconcile() error {
 	}
 	focusMoved := target != c.active
 	if focusMoved {
+		for _, w := range [...]*window{c.active, target} {
+			if w != nil {
+				changed = c.windowTrees(w, now, changed)
+			}
+		}
 		if target != nil {
 			c.setPeek(target.output, false, now)
 		}
@@ -291,23 +298,30 @@ func (c *Compositor) reconcile() error {
 			err = errors.Join(err, target.top.ping())
 		}
 	}
-	c.refreshLooks(now)
+	changed = c.refreshLooks(now, changed)
 	c.publishWorkArea()
 	if !placed && !focusMoved {
-		return err
+		return errors.Join(err, c.scheduleChanged(changed))
 	}
-	return errors.Join(err, c.publish())
+	return errors.Join(err, c.publish(changed))
 }
 
-func (c *Compositor) publish() error {
-	return errors.Join(c.syncOverview(c.clock()), c.refocus(), c.refreshPointer(), c.scheduleAll(), c.syncForeign(), c.syncWorkspaces(), c.syncCaptureSessions(), c.updateInhibition(), c.runOnCreatedEmpty(), c.noteSeen())
+func (c *Compositor) publish(changed []reshapedTree) error {
+	scheduled := c.scheduleChanged(c.overviewReached(changed))
+	return errors.Join(scheduled, c.syncOverview(c.clock()), c.refocus(), c.refreshPointer(), c.syncForeign(), c.syncWorkspaces(), c.syncCaptureSessions(), c.updateInhibition(), c.runOnCreatedEmpty(), c.noteSeen())
 }
 
 func errUnknownWindow(id wm.WindowID) error {
 	return fmt.Errorf("compositor: the window manager placed unknown window %d", id)
 }
 
-func (c *Compositor) install(a wm.Arrangement, now time.Duration) error {
+func (c *Compositor) install(x *wm.Arranger, now time.Duration, changed []reshapedTree) ([]reshapedTree, error) {
+	var was wm.Arrangement
+	if c.shownArranger != nil {
+		was = c.shownArranger.Arrangement
+	}
+	c.shownArranger = x
+	a := x.Arrangement
 	var err error
 	c.tabBars, c.rings = a.TabBars, a.Rings
 	c.stack = c.stack[:0]
@@ -331,14 +345,18 @@ func (c *Compositor) install(a wm.Arrangement, now time.Duration) error {
 		if o := c.outputAtRect(clipped(p.Rect, p)); o != nil {
 			w.output = o
 		}
+		if moved {
+			changed = c.windowTrees(w, now, changed)
+		}
 		if moved && w.visible {
 			err = errors.Join(err, c.reconstrain(w))
 		}
 	}
-	c.trackSwitches(now)
-	c.trackScratchpads(now)
+	changed = c.relaid(was, a, now, changed)
+	changed = c.trackSwitches(now, changed)
+	changed = c.trackScratchpads(now, changed)
 	c.stateChanged()
-	return err
+	return changed, err
 }
 
 func (c *Compositor) move(w *window, p wm.Placement, now time.Duration) {
@@ -812,7 +830,7 @@ func (c *Compositor) unmapToplevel(t toplevel) error {
 	}
 	if c.interaction != nil && c.interaction.w == w {
 		c.interaction = nil
-		c.hidePreview(c.clock())
+		closeErr = errors.Join(closeErr, c.hidePreview(c.clock()))
 	}
 	if err := c.update(c.wm.UnmapWindow(w.id)); err != nil || !focused {
 		return errors.Join(closeErr, err)

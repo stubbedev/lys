@@ -9,7 +9,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
-func (c *Compositor) trackScratchpads(now time.Duration) {
+func (c *Compositor) trackScratchpads(now time.Duration, changed []reshapedTree) []reshapedTree {
 	curve := c.animations.Curve(anim.Scratchpad)
 	for _, o := range c.outputs {
 		name := o.Backend().Name()
@@ -18,6 +18,7 @@ func (c *Compositor) trackScratchpads(now time.Duration) {
 		if shown == prev {
 			continue
 		}
+		changed = append(changed, reshapedTree{at: o.Logical()})
 		if curve == anim.Instant {
 			delete(c.scratchSlideOf, o)
 			continue
@@ -29,6 +30,7 @@ func (c *Compositor) trackScratchpads(now time.Duration) {
 		slide.pos.Set(slide.sign(), now, curve)
 		c.scratchSlideOf[o] = slide
 	}
+	return changed
 }
 
 func (c *Compositor) finishScratchSlides(o *output.Output, now time.Duration) {
