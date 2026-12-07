@@ -411,7 +411,7 @@ func TestAPopoverTooltipGoesAtOnceWithItsPopover(t *testing.T) {
 	}
 }
 
-func TestAPopoverTooltipParentsOnThePopoverAtItsSize(t *testing.T) {
+func TestAPopoverTooltipParentsOnThePopoverPastItsGutter(t *testing.T) {
 	op, surf, _, _ := newLoopPopover(newTipTarget("hover text"))
 	surf.w, surf.h = 120, 80
 	if _, ok := op.tooltipParent(); ok {
@@ -419,8 +419,8 @@ func TestAPopoverTooltipParentsOnThePopoverAtItsSize(t *testing.T) {
 	}
 	op.tipSurface = &xdg.Surface{}
 	p, ok := op.tooltipParent()
-	if !ok || p.xdg != op.tipSurface || p.layer != nil || p.w != 120 || p.h != 80 {
-		t.Errorf("tooltip parent %+v, %v; want the popover's surface at 120x80", p, ok)
+	if !ok || p.xdg != op.tipSurface || p.layer != nil || p.w != 120 || p.h != 80 || p.margin != surf.Gutter() {
+		t.Errorf("tooltip parent %+v, %v; want the popover's surface at 120x80, its anchors past its %d gutter", p, ok, surf.Gutter())
 	}
 }
 
