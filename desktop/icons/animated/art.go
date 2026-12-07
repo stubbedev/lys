@@ -1,14 +1,18 @@
 package animated
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
@@ -31,15 +35,20 @@ import (
 // weight, where the heavier pen would crowd the regular drawing.
 // ExportArt runs each through Inkscape - shapes to paths, and the
 // clearance regions a recipe keeps other strokes out of - into
-// art/export/, the plain SVG the recipes read; a test holds the
-// committed exports to a fresh run.
+// art/export/, the plain SVG the recipes read, and stamps each export
+// with digests of the source and actions it was made from and of the
+// bytes it holds. A test holds the committed exports to their stamps:
+// Inkscape's path operations round differently on each architecture,
+// so a fresh run reproduces an export only on the machine it was made
+// on.
 
-//go:embed art/export/*.svg
+//go:embed art/export/*.svg art/export/stamps
 var artExports embed.FS
 
 const (
 	artDir       = "art"
 	artExportDir = "export"
+	artStamps    = "stamps"
 	artGrid      = 24.0
 	artPen       = 2.0
 	artGap       = 1.5
@@ -108,33 +117,142 @@ func (a artFile) actions(ids map[string]bool) string {
 }
 
 // ExportArt runs every art source under dir through inkscape into
-// dir/export, each file replaced atomically.
+// dir/export and stamps the exports, each file replaced atomically.
 func ExportArt(ctx context.Context, dir, inkscape string) error {
+	stamps := make([]artStamp, 0, len(artFiles()))
 	for _, a := range artFiles() {
-		data, err := a.export(ctx, dir, inkscape)
+		data, inputs, err := a.export(ctx, dir, inkscape)
 		if err != nil {
 			return err
 		}
 		if err := atomicfile.WriteFile(filepath.Join(dir, artExportDir, a.name+".svg"), data, 0o644); err != nil {
 			return fmt.Errorf("write the art export %s: %w", a.name, err)
 		}
+		stamps = append(stamps, artStamp{name: a.name, inputs: inputs, export: digest(data)})
+	}
+	if err := atomicfile.WriteFile(filepath.Join(dir, artExportDir, artStamps), formatArtStamps(stamps), 0o644); err != nil {
+		return fmt.Errorf("write the art export stamps: %w", err)
 	}
 	return nil
 }
 
-func (a artFile) export(ctx context.Context, dir, inkscape string) (exported []byte, err error) {
-	src := filepath.Join(dir, a.name+".svg")
-	data, err := os.ReadFile(src) //nolint:gosec // the art sources under the directory the caller names
+// artStamp is what one export was made from, the digest of its source
+// and its actions, and the digest of the bytes it holds.
+type artStamp struct {
+	name, inputs, export string
+}
+
+func formatArtStamps(stamps []artStamp) []byte {
+	var b bytes.Buffer
+	for _, s := range stamps {
+		fmt.Fprintf(&b, "%s %s %s\n", s.name, s.inputs, s.export)
+	}
+	return b.Bytes()
+}
+
+func parseArtStamps(data []byte) (map[string]artStamp, error) {
+	stamps := map[string]artStamp{}
+	lines := bufio.NewScanner(bytes.NewReader(data))
+	for n := 1; lines.Scan(); n++ {
+		f := strings.Fields(lines.Text())
+		if len(f) != 3 {
+			return nil, fmt.Errorf("art export stamps line %d: %q is not a name and two digests", n, lines.Text())
+		}
+		if _, dup := stamps[f[0]]; dup {
+			return nil, fmt.Errorf("art export stamps line %d: %s is stamped twice", n, f[0])
+		}
+		stamps[f[0]] = artStamp{name: f[0], inputs: f[1], export: f[2]}
+	}
+	if err := lines.Err(); err != nil {
+		return nil, fmt.Errorf("read the art export stamps: %w", err)
+	}
+	return stamps, nil
+}
+
+// checkArtExports holds the exports in fsys to their stamps: each art
+// file's stamp names the digest of its source under dir and its actions
+// now, and the digest of the export committed for it.
+func checkArtExports(dir string, fsys fs.FS) error {
+	data, err := fs.ReadFile(fsys, path.Join(artDir, artExportDir, artStamps))
+	if err != nil {
+		return fmt.Errorf("read the art export stamps: %w", err)
+	}
+	stamps, err := parseArtStamps(data)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, a := range artFiles() {
+		stamp, ok := stamps[a.name]
+		delete(stamps, a.name)
+		if !ok {
+			errs = append(errs, fmt.Errorf("the export of %s is not stamped", a.name))
+			continue
+		}
+		source, err := a.source(dir)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		inputs, _, err := a.inputs(source)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if inputs != stamp.inputs {
+			errs = append(errs, fmt.Errorf("the export of %s was made from another source or other actions", a.name))
+		}
+		exported, err := fs.ReadFile(fsys, path.Join(artDir, artExportDir, a.name+".svg"))
+		if err != nil {
+			errs = append(errs, fmt.Errorf("the export of %s is not committed: %w", a.name, err))
+			continue
+		}
+		if digest(exported) != stamp.export {
+			errs = append(errs, fmt.Errorf("the export of %s is not what inkscape wrote", a.name))
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(stamps)) {
+		errs = append(errs, fmt.Errorf("the stamps name %s, which is no art file", name))
+	}
+	return errors.Join(errs...)
+}
+
+func digest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func (a artFile) source(dir string) ([]byte, error) {
+	data, err := os.ReadFile(filepath.Join(dir, a.name+".svg")) //nolint:gosec // the art sources under the directory the caller names
 	if err != nil {
 		return nil, fmt.Errorf("read the art %s: %w", a.name, err)
 	}
-	ids, err := artIDs(data)
+	return data, nil
+}
+
+// inputs is the digest of what an export is made from, the source and
+// the actions run over it, and those actions.
+func (a artFile) inputs(source []byte) (sum, actions string, err error) {
+	ids, err := artIDs(source)
 	if err != nil {
-		return nil, fmt.Errorf("art %s: %w", a.name, err)
+		return "", "", fmt.Errorf("art %s: %w", a.name, err)
+	}
+	actions = a.actions(ids)
+	return digest(slices.Concat(source, []byte{0}, []byte(actions))), actions, nil
+}
+
+func (a artFile) export(ctx context.Context, dir, inkscape string) (exported []byte, inputs string, err error) {
+	source, err := a.source(dir)
+	if err != nil {
+		return nil, "", err
+	}
+	inputs, actions, err := a.inputs(source)
+	if err != nil {
+		return nil, "", err
 	}
 	tmp, err := os.MkdirTemp("", "lys-art-")
 	if err != nil {
-		return nil, fmt.Errorf("export the art %s: %w", a.name, err)
+		return nil, "", fmt.Errorf("export the art %s: %w", a.name, err)
 	}
 	defer func() {
 		if rerr := os.RemoveAll(tmp); rerr != nil && err == nil {
@@ -144,19 +262,19 @@ func (a artFile) export(ctx context.Context, dir, inkscape string) (exported []b
 	out := filepath.Join(tmp, a.name+".svg")
 	ctx, cancel := context.WithTimeout(ctx, inkscapeTime)
 	defer cancel()
-	args := []string{src, "--actions=" + a.actions(ids), "--export-plain-svg", "--export-filename=" + out}
+	args := []string{filepath.Join(dir, a.name+".svg"), "--actions=" + actions, "--export-plain-svg", "--export-filename=" + out}
 	cmd := exec.CommandContext(ctx, inkscape, args...) //nolint:gosec // the inkscape the caller names, on the art sources, argv only
 	cmd.Env = append(os.Environ(), "HOME="+tmp, "XDG_CONFIG_HOME="+tmp, "XDG_CACHE_HOME="+tmp)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err = cmd.Run(); err != nil {
-		return nil, fmt.Errorf("inkscape %s: %w: %s", a.name, err, stderr.String())
+		return nil, "", fmt.Errorf("inkscape %s: %w: %s", a.name, err, stderr.String())
 	}
 	exported, err = os.ReadFile(out) //nolint:gosec // the file inkscape wrote in its own temporary directory
 	if err != nil {
-		return nil, fmt.Errorf("inkscape wrote no export of %s: %w: %s", a.name, err, stderr.String())
+		return nil, "", fmt.Errorf("inkscape wrote no export of %s: %w: %s", a.name, err, stderr.String())
 	}
-	return exported, nil
+	return exported, inputs, nil
 }
 
 func artIDs(data []byte) (map[string]bool, error) {

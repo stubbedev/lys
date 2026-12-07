@@ -2,14 +2,15 @@ package animated
 
 import (
 	"bytes"
-	"context"
 	"io/fs"
 	"math"
 	"os"
-	"os/exec"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -17,23 +18,120 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 )
 
-func TestCommittedArtExportsAreAFreshRun(t *testing.T) {
-	inkscape, err := exec.LookPath("inkscape")
-	if err != nil {
-		t.Fatalf("no inkscape on PATH to export the art with (run the tests in the desktop dev shell): %v", err)
+func TestCommittedArtExportsAreStampedWithTheirSources(t *testing.T) {
+	if err := checkArtExports(artDir, artExports); err != nil {
+		t.Fatalf("%v\n(run just desktop::icon-art)", err)
 	}
+}
+
+// copyArt is the committed art: its sources in a directory of their own
+// and its exports and stamps in a map the test may edit.
+func copyArt(t *testing.T) (string, fstest.MapFS) {
+	t.Helper()
+	dir := t.TempDir()
+	exports := fstest.MapFS{}
 	for _, a := range artFiles() {
-		want, err := a.export(context.Background(), artDir, inkscape)
+		source, err := a.source(artDir)
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := fs.ReadFile(artExports, filepath.Join(artDir, artExportDir, a.name+".svg"))
+		if err := os.WriteFile(filepath.Join(dir, a.name+".svg"), source, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range append([]string{artStamps}, artExportNames(t)...) {
+		file := path.Join(artDir, artExportDir, name)
+		data, err := fs.ReadFile(artExports, file)
 		if err != nil {
-			t.Fatalf("the export of %s is not committed: %v (run just desktop::icon-art)", a.name, err)
+			t.Fatal(err)
 		}
-		if !bytes.Equal(got, want) {
-			t.Errorf("the export of %s differs from a fresh run of inkscape: run just desktop::icon-art", a.name)
-		}
+		exports[file] = &fstest.MapFile{Data: data}
+	}
+	return dir, exports
+}
+
+func artExportNames(t *testing.T) []string {
+	t.Helper()
+	names := make([]string, 0, len(artFiles()))
+	for _, a := range artFiles() {
+		names = append(names, a.name+".svg")
+	}
+	return names
+}
+
+func TestArtExportStampsCatch(t *testing.T) {
+	stampsFile := path.Join(artDir, artExportDir, artStamps)
+	exportFile := path.Join(artDir, artExportDir, "vpn-lock.svg")
+	for name, tc := range map[string]struct {
+		edit func(t *testing.T, dir string, exports fstest.MapFS)
+		want string
+	}{
+		"an edited source": {
+			edit: func(t *testing.T, dir string, _ fstest.MapFS) {
+				src := filepath.Join(dir, "vpn-lock.svg")
+				data, err := os.ReadFile(src)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(src, append(data, '\n'), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			},
+			want: "the export of vpn-lock was made from another source or other actions",
+		},
+		"an edited export": {
+			edit: func(_ *testing.T, _ string, exports fstest.MapFS) {
+				exports[exportFile].Data = append(slices.Clone(exports[exportFile].Data), ' ')
+			},
+			want: "the export of vpn-lock is not what inkscape wrote",
+		},
+		"an export left out": {
+			edit: func(_ *testing.T, _ string, exports fstest.MapFS) { delete(exports, exportFile) },
+			want: "the export of vpn-lock is not committed",
+		},
+		"an art file not stamped": {
+			edit: func(_ *testing.T, _ string, exports fstest.MapFS) {
+				var kept []string
+				for line := range strings.Lines(string(exports[stampsFile].Data)) {
+					if !strings.HasPrefix(line, "vpn-lock ") {
+						kept = append(kept, line)
+					}
+				}
+				exports[stampsFile].Data = []byte(strings.Join(kept, ""))
+			},
+			want: "the export of vpn-lock is not stamped",
+		},
+		"a stamp for no art": {
+			edit: func(_ *testing.T, _ string, exports fstest.MapFS) {
+				exports[stampsFile].Data = append(slices.Clone(exports[stampsFile].Data), "gone 00 00\n"...)
+			},
+			want: "the stamps name gone, which is no art file",
+		},
+		"a malformed stamp": {
+			edit: func(_ *testing.T, _ string, exports fstest.MapFS) {
+				exports[stampsFile].Data = append(slices.Clone(exports[stampsFile].Data), "gone 00\n"...)
+			},
+			want: "is not a name and two digests",
+		},
+		"a stamp given twice": {
+			edit: func(_ *testing.T, _ string, exports fstest.MapFS) {
+				data := exports[stampsFile].Data
+				exports[stampsFile].Data = slices.Concat(data, data)
+			},
+			want: "is stamped twice",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, exports := copyArt(t)
+			if err := checkArtExports(dir, exports); err != nil {
+				t.Fatalf("the committed art before the edit: %v", err)
+			}
+			tc.edit(t, dir, exports)
+			err := checkArtExports(dir, exports)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("checkArtExports = %v, want an error saying %q", err, tc.want)
+			}
+		})
 	}
 }
 
