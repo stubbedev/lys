@@ -444,6 +444,20 @@
       "strconv"
     ]
   },
+  "desktop/dochelper/pagetext": {
+    "imports": [
+      "desktop/dochelper",
+      "lib/render"
+    ],
+    "external": [
+      "math",
+      "strings",
+      "unicode"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "desktop/docrender": {
     "imports": [
       "desktop/dochelper",
@@ -2412,6 +2426,7 @@
   "desktop/shell/preview": {
     "imports": [
       "desktop/dochelper",
+      "desktop/dochelper/pagetext",
       "desktop/i18n",
       "desktop/imagedecode",
       "desktop/mime",
@@ -2467,6 +2482,7 @@
       "strconv",
       "strings",
       "sync",
+      "sync/atomic",
       "time",
       "unicode/utf8"
     ],
@@ -13574,6 +13590,7 @@
       "desktop/config",
       "desktop/dochelper",
       "desktop/dochelper/dochelpertest",
+      "desktop/i18n",
       "desktop/service/lyswm",
       "desktop/service/lyswm/lyswmtest",
       "desktop/shell/apptheme",
@@ -16022,6 +16039,7 @@
       "desktop/config",
       "desktop/desktopentry",
       "desktop/dochelper",
+      "desktop/dochelper/pagetext",
       "desktop/fileops",
       "desktop/i18n",
       "desktop/imagedecode",
@@ -16059,8 +16077,7 @@
       "strings",
       "sync",
       "sync/atomic",
-      "time",
-      "unicode"
+      "time"
     ],
     "testImports": [
       "desktop/dochelper/dochelpertest",

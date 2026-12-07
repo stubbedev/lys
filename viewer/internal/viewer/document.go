@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/dochelper/pagetext"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -29,15 +30,9 @@ const (
 	searchIcon       = "ld-search-symbolic"
 	closeSearchIcon  = "ld-x-symbolic"
 	scrollStepPx     = 40
-	dragSlopPx       = 3
 	outlineIndentPx  = 12
 	pageEntryChars   = 6
 	searchEntryChars = 24
-)
-
-var (
-	matchColor   = render.RGBA(255, 214, 0, 96)
-	currentColor = render.RGBA(255, 128, 0, 128)
 )
 
 type document struct {
@@ -72,18 +67,15 @@ type document struct {
 	failed    *dochelper.Tile
 
 	textPage int
-	text     pageText
+	text     pagetext.Page
 	links    []dochelper.Link
 
-	selection span
-	anchor    int
-	press     widget.Point
-	pressed   bool
-	moved     bool
+	selection pagetext.Span
+	gesture   pagetext.Gesture
 	pinch     pageView
 
 	query   string
-	matches []span
+	matches []pagetext.Span
 	match   int
 	land    int
 	search  atomic.Uint64
@@ -97,7 +89,7 @@ const (
 )
 
 func newDocument(font render.Font, host Host, open func(string) *dochelper.Client) *document {
-	d := &document{host: host, open: open, font: font, textPage: -1, anchor: -1, match: -1}
+	d := &document{host: host, open: open, font: font, textPage: -1, match: -1}
 	th := widget.Current()
 	body := widgets.TextPx(styling.Body, 1)
 
@@ -233,8 +225,8 @@ func (d *document) Close() {
 	d.search.Add(1)
 	d.client, d.info, d.path = nil, dochelper.Info{}, ""
 	d.hasShown, d.rendering, d.failed = false, false, nil
-	d.textPage, d.text, d.links = -1, pageText{}, nil
-	d.selection, d.anchor, d.matches, d.match, d.land = span{}, -1, nil, -1, landNone
+	d.textPage, d.text, d.links = -1, pagetext.Page{}, nil
+	d.selection, d.gesture, d.matches, d.match, d.land = pagetext.Span{}, pagetext.Gesture{}, nil, -1, landNone
 	d.area.picture.SetImage(nil, exif.TopLeft)
 	d.area.SetVisible(true)
 	d.message.SetVisible(false)
@@ -316,7 +308,7 @@ func (d *document) goTo(page int, atEnd bool) {
 	if atEnd {
 		d.view = d.view.atEnd(d.box)
 	}
-	d.selection, d.anchor, d.matches, d.match = span{}, -1, nil, -1
+	d.selection, d.gesture, d.matches, d.match = pagetext.Span{}, pagetext.Gesture{}, nil, -1
 	d.pageEntry.SetText(d.info.Label(page))
 	d.previousPage.SetEnabled(page > 0)
 	d.nextPage.SetEnabled(page < d.info.Pages()-1)
@@ -330,7 +322,7 @@ func (d *document) fetchPage(page int) {
 		d.pageArrived()
 		return
 	}
-	d.textPage, d.text, d.links = -1, pageText{}, nil
+	d.textPage, d.text, d.links = -1, pagetext.Page{}, nil
 	gen, c := d.gen, d.client
 	d.host.Spawn(func() {
 		text, terr := c.Text(page)
@@ -344,7 +336,7 @@ func (d *document) fetchPage(page int) {
 					log.Printf("viewer: reading page %d of %s: %v", page+1, d.path, err)
 				}
 			}
-			d.textPage, d.text, d.links = page, newPageText(text), links
+			d.textPage, d.text, d.links = page, pagetext.New(text), links
 			d.pageArrived()
 		})
 	})
@@ -354,7 +346,7 @@ func (d *document) pageArrived() {
 	if d.query == "" {
 		return
 	}
-	d.matches = d.text.find(d.query)
+	d.matches = d.text.Find(d.query)
 	switch {
 	case len(d.matches) == 0:
 		d.match = -1
@@ -541,45 +533,38 @@ func (d *document) pagePoint(p widget.Point) (float64, float64, bool) {
 }
 
 func (d *document) pressAt(p widget.Point) {
-	d.press, d.pressed, d.moved = p, true, false
-	d.anchor = -1
+	anchor := -1
 	if x, y, ok := d.pagePoint(p); ok {
-		d.anchor = d.text.charAt(x, y)
+		anchor = d.text.CharAt(x, y)
 	}
-	if d.selection != (span{}) {
-		d.selection = span{}
+	d.gesture.Press(p.X, p.Y, anchor)
+	if !d.selection.Empty() {
+		d.selection = pagetext.Span{}
 		d.area.Invalidate()
 	}
 }
 
 func (d *document) dragTo(p widget.Point) {
-	if !d.pressed {
-		return
-	}
-	if !d.moved && max(abs(p.X-d.press.X), abs(p.Y-d.press.Y)) <= dragSlopPx {
-		return
-	}
-	d.moved = true
-	x, y, ok := d.pagePoint(p)
-	if !ok || d.anchor < 0 {
-		return
-	}
-	at := d.text.charAt(x, y)
-	d.selection = span{from: min(d.anchor, at), to: max(d.anchor, at) + 1}
-	d.area.Invalidate()
-}
-
-func abs(n int) int { return max(n, -n) }
-
-func (d *document) clickAt(p widget.Point) {
-	if d.moved {
+	if !d.gesture.Drag(p.X, p.Y) {
 		return
 	}
 	x, y, ok := d.pagePoint(p)
 	if !ok {
 		return
 	}
-	l, ok := linkAt(d.links, x, y)
+	d.selection = pagetext.Between(d.gesture.Anchor(), d.text.CharAt(x, y))
+	d.area.Invalidate()
+}
+
+func (d *document) clickAt(p widget.Point) {
+	if d.gesture.Moved() {
+		return
+	}
+	x, y, ok := d.pagePoint(p)
+	if !ok {
+		return
+	}
+	l, ok := pagetext.LinkAt(d.links, x, y)
 	switch {
 	case !ok:
 	case l.Page >= 0:
@@ -594,20 +579,14 @@ func (d *document) cursorAt(p widget.Point) string {
 	if !ok {
 		return ""
 	}
-	if _, ok := linkAt(d.links, x, y); ok {
-		return "pointer"
-	}
-	if i := d.text.charAt(x, y); i >= 0 && d.text.chars[i].Box.Contains(x, y) {
-		return "text"
-	}
-	return ""
+	return pagetext.Cursor(d.text, d.links, x, y)
 }
 
 func (d *document) selectedText() string {
-	if d.selection.to <= d.selection.from {
+	if d.selection.Empty() {
 		return ""
 	}
-	return d.text.text(d.selection)
+	return d.text.Text(d.selection)
 }
 
 func (d *document) copySelection() bool {
@@ -651,7 +630,7 @@ func (d *document) searchFor(query string) {
 	d.query = strings.TrimSpace(query)
 	d.matches, d.match = nil, -1
 	if d.textPage == d.page {
-		d.matches = d.text.find(d.query)
+		d.matches = d.text.Find(d.query)
 	}
 	d.searchStatus.SetText("")
 	d.area.Invalidate()
@@ -685,7 +664,7 @@ func (d *document) findNext(dir int) bool {
 				log.Printf("viewer: searching page %d: %v", page+1, err)
 				continue
 			}
-			if len(newPageText(text).find(query)) > 0 {
+			if len(pagetext.New(text).Find(query)) > 0 {
 				d.host.Invoke(func() { d.found(gen, seq, page, dir) })
 				return
 			}
@@ -722,60 +701,21 @@ func (d *document) found(gen, seq uint64, page, dir int) {
 
 func (d *document) showMatch() {
 	if d.match >= 0 && d.match < len(d.matches) {
-		boxes := d.text.boxes(d.matches[d.match])
-		d.setView(d.view.showing(union(boxes), d.box))
+		d.setView(d.view.showing(d.text.Bounds(d.matches[d.match]), d.box))
 		d.searchStatus.SetText(locale.T().Get("viewer-match", i18n.Int("match", int64(d.match+1)), i18n.Int("matches", int64(len(d.matches)))))
 	}
 	d.area.Invalidate()
 }
 
-func union(boxes []dochelper.Box) dochelper.Box {
-	u := boxes[0]
-	for _, b := range boxes[1:] {
-		u = dochelper.Box{X0: min(u.X0, b.X0), Y0: min(u.Y0, b.Y0), X1: max(u.X1, b.X1), Y1: max(u.Y1, b.Y1)}
-	}
-	return u
-}
-
-func (d *document) marks() []mark {
+func (d *document) marks() pagetext.Marks {
 	if !d.hasShown || d.shown.Page != d.page || d.textPage != d.page {
-		return nil
+		return pagetext.Marks{}
 	}
-	var out []mark
-	for i, m := range d.matches {
-		col := matchColor
-		if i == d.match {
-			col = currentColor
-		}
-		for _, b := range d.text.boxes(m) {
-			out = append(out, mark{box: b, color: col})
-		}
-	}
-	accent := widget.Current().Accent
-	selected := render.RGBA(accent.R(), accent.G(), accent.B(), 96)
-	if d.selection.to > d.selection.from {
-		for _, b := range d.text.boxes(d.selection) {
-			out = append(out, mark{box: b, color: selected})
-		}
-	}
-	return out
-}
-
-type mark struct {
-	box   dochelper.Box
-	color render.Color
+	return pagetext.Marks{Matches: d.matches, Current: d.match, Selection: d.selection}
 }
 
 func (d *document) paintMarks(cv *render.Canvas) {
-	num, denom := cv.DeviceScale()
-	s := float64(num) / float64(denom)
-	for _, m := range d.marks() {
-		x0, y0 := d.viewAt(m.box.X0, m.box.Y0)
-		x1, y1 := d.viewAt(m.box.X1, m.box.Y1)
-		r := render.Rect{X: int(math.Floor(x0 * s)), Y: int(math.Floor(y0 * s))}
-		r.W, r.H = int(math.Ceil(x1*s))-r.X, int(math.Ceil(y1*s))-r.Y
-		cv.FillRectDevice(r, m.color)
-	}
+	d.marks().Paint(cv, d.text, widget.Current().Accent, d.viewAt)
 }
 
 type pageArea struct {
@@ -865,7 +805,7 @@ func (a *pageArea) DragMove(p widget.Point) { a.doc.dragTo(p) }
 
 func (a *pageArea) SetPressed(on bool) {
 	if !on {
-		a.doc.pressed = false
+		a.doc.gesture.Release()
 	}
 }
 

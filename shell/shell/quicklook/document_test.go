@@ -4,14 +4,21 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
@@ -94,7 +101,7 @@ func (h *harness) checkBand(d *treetest.Frames, name string, band int) {
 		h.t.Errorf("%s shows as %v with its first page drawn %v, want the page drawn", name, v.Renderer(), v.PageDrawn(0))
 		return
 	}
-	slot := treetest.WithClass(v.Root(), "preview-page")[0].(*widget.Image)
+	slot := treetest.WithClass(v.Root(), "preview-page")[0].(widget.Boundser)
 	img := d.Shown(h.t, slot.Bounds())
 	b := img.Bounds()
 	for i := range bands {
@@ -139,5 +146,108 @@ func TestQuicklookDrawsEachDocumentItShows(t *testing.T) {
 			h.settle(d)
 			h.checkBand(d, "band1.pdf opened again", 0)
 		})
+	}
+}
+
+// readingPDF is docrender's reading.pdf: three letter pages of text,
+// the first linking to the third over its second line and out to
+// https://example.org/ over its third, "needle" once on the second
+// page and twice on the third.
+func readingPDF(t *testing.T) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "desktop", "docrender", "testdata", "reading.pdf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// pagePoint is the point the middle of box, in the points of a letter
+// page, shows at on slot.
+func pagePoint(slot widget.Boundser, box dochelper.Box) widget.Point {
+	b := slot.Bounds()
+	return widget.Point{X: b.X + int((box.X0+box.X1)/2*float64(b.W)/612), Y: b.Y + int((box.Y0+box.Y1)/2*float64(b.H)/792)}
+}
+
+// A link on a document's page in Quick Look opens out of the document
+// through the host, or scrolls to the page it leads to; a click off the
+// links does neither.
+func TestQuicklookFollowsADocumentsLinks(t *testing.T) {
+	h := documentHarness(t)
+	w := h.open(h.write("reading.pdf", readingPDF(t)))
+	d := drawn(t, w, treetest.DrawRaster)
+	h.settle(d)
+	slot := treetest.WithClass(w.cfg.Root, "preview-page")[0].(widget.Boundser)
+	scroll := treetest.WithClass(w.cfg.Root, "preview-pages")[0].(*widget.Scroll)
+	r := w.router
+	click := func(p widget.Point) {
+		r.Move(p)
+		r.Press(widget.BTNLeft, p, 0)
+		r.Release(widget.BTNLeft, p)
+		h.settle(d)
+	}
+	click(pagePoint(slot, dochelper.Box{X0: 72, Y0: 40, X1: 140, Y1: 60}))
+	if len(h.uris) != 0 || scroll.AxisRange(widget.Column).Offset != 0 {
+		t.Fatalf("a click off the links opened %q and scrolled to %d", h.uris, scroll.AxisRange(widget.Column).Offset)
+	}
+	click(pagePoint(slot, dochelper.Box{X0: 72, Y0: 104, X1: 300, Y1: 126}))
+	if !slices.Equal(h.uris, []string{"https://example.org/"}) || !h.q.Shown() {
+		t.Errorf("the link out opened %q, Quick Look shown %v", h.uris, h.q.Shown())
+	}
+	click(pagePoint(slot, dochelper.Box{X0: 72, Y0: 80, X1: 300, Y1: 102}))
+	if off := scroll.AxisRange(widget.Column).Offset; off < 2*slot.Bounds().H || !h.q.View().PageDrawn(2) {
+		t.Errorf("the link to page 3 scrolled to %d past pages %d px tall, page 3 drawn %v", off, slot.Bounds().H, h.q.View().PageDrawn(2))
+	}
+}
+
+// Ctrl+F in Quick Look gives the find bar's field the keyboard, F3
+// steps to the matches typed into it, and Escape ends the search before
+// a second one closes Quick Look.
+func TestQuicklookFindsInADocument(t *testing.T) {
+	h := documentHarness(t)
+	w := h.open(h.write("reading.pdf", readingPDF(t)))
+	d := drawn(t, w, treetest.DrawRaster)
+	h.settle(d)
+	w.key('f', app.ModCtrl)
+	field, ok := w.router.Focused().(*widget.Entry)
+	if !ok {
+		t.Fatalf("Ctrl+F gave the keyboard to %T", w.router.Focused())
+	}
+	for _, c := range "needle" {
+		w.router.Type(c)
+	}
+	w.key(xkb.KeySpace, 0)
+	if !h.q.Shown() || len(h.arrows) != 0 {
+		t.Fatal("Space typed into the find field closed Quick Look or stepped")
+	}
+	for _, step := range []struct {
+		sym            xkb.Keysym
+		mods           app.Mods
+		match, matches int64
+	}{
+		{xkb.KeyF3, 0, 1, 1},
+		{'g', app.ModCtrl, 1, 2},
+		{xkb.KeyF3, 0, 2, 2},
+		{'g', app.ModCtrl | app.ModShift, 1, 2},
+	} {
+		want := i18n.T("preview-find-match", i18n.Int("match", step.match), i18n.Int("matches", step.matches))
+		w.key(step.sym, step.mods)
+		waittest.UntilShowing(t, func() bool {
+			h.work.Wait()
+			h.pump()
+			d.Frame(t)
+			return slices.Contains(treetest.Labels(w.cfg.Root), want)
+		}, "the find bar reading "+want, func() string { return fmt.Sprint(treetest.Labels(w.cfg.Root)) })
+	}
+	if field.Text() != "needle" {
+		t.Errorf("the field holds %q", field.Text())
+	}
+	w.key(xkb.KeyEscape, 0)
+	if !h.q.Shown() || h.closed != 0 {
+		t.Fatal("Escape with a search open closed Quick Look")
+	}
+	w.key(xkb.KeyEscape, 0)
+	if h.q.Shown() || h.closed != 1 {
+		t.Error("Escape with no search open left Quick Look open")
 	}
 }

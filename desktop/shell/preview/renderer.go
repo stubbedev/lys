@@ -5,7 +5,8 @@
 // formatted), Markdown shows rendered, a CSV or TSV table as a table,
 // an archive lists what it holds, a font shows a specimen, a folder
 // counts its items and their size, a document shows its pages where the
-// host reads documents, and anything else shows its sandboxed
+// host reads documents (their text selectable and found, their links
+// followed), and anything else shows its sandboxed
 // thumbnail, else its type's icon. A file that cannot be shown says
 // why. Every surface that previews files (the file chooser, the
 // launcher, lys-viewer) shows this one view.

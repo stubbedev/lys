@@ -31,6 +31,7 @@ import (
 
 type fakeWindow struct {
 	cfg    app.WindowConfig
+	router *widget.Router
 	title  string
 	moves  int
 	closed bool
@@ -46,8 +47,10 @@ func (w *fakeWindow) SetSize(width, height int) {
 	w.sizes = append(w.sizes, w.size)
 }
 
+// key hands sym with mods to the window's key hook, as the window
+// does after routing it through its widgets.
 func (w *fakeWindow) key(sym xkb.Keysym, mods app.Mods) {
-	w.cfg.OnKey(nil, treetest.Code(sym), mods)
+	w.cfg.OnKey(w.router, treetest.Code(sym), mods)
 }
 
 type harness struct {
@@ -62,6 +65,7 @@ type harness struct {
 	waits   []func()
 	stopped int
 	opened  []string
+	uris    []string
 	closed  int
 	arrows  []xkb.Keysym
 }
@@ -91,7 +95,7 @@ func newHarness(t *testing.T, o options) *harness {
 	d := Deps{
 		Windows: &Windows{
 			Open: func(cfg app.WindowConfig) (Window, error) {
-				w := &fakeWindow{cfg: cfg, title: cfg.Title, size: image.Pt(int(cfg.Width), int(cfg.Height))}
+				w := &fakeWindow{cfg: cfg, router: &widget.Router{Root: cfg.Root}, title: cfg.Title, size: image.Pt(int(cfg.Width), int(cfg.Height))}
 				h.windows = append(h.windows, w)
 				return w, nil
 			},
@@ -99,8 +103,9 @@ func newHarness(t *testing.T, o options) *harness {
 			After: func(time.Duration, func()) func() {
 				panic("set by the harness")
 			},
-			Sheet:  widget.NewStylesheet("", 0),
-			Output: func() *app.Output { return h.output },
+			Sheet:   widget.NewStylesheet("", 0),
+			Output:  func() *app.Output { return h.output },
+			OpenURI: func(uri string) { h.uris = append(h.uris, uri) },
 		},
 		Invoke: func(fn func()) {
 			h.mu.Lock()

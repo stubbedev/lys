@@ -1,0 +1,322 @@
+package preview
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+)
+
+// readingLook is a frame look showing docrender's reading.pdf: three
+// pages of text, the first linking to the third and out to
+// https://example.org/, "needle" once on the second and twice on the
+// third.
+func readingLook(t *testing.T, edits ...func(*Config)) *frameLook {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "docrender", "testdata", "reading.pdf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "reading.pdf"), data), edits...)
+}
+
+// pointer is a router over the card, the real input path.
+func (f *frameLook) pointer() *widget.Router { return &widget.Router{Root: f.root} }
+
+// at is the logical point the middle of box on page shows at.
+func (f *frameLook) at(page int, box dochelper.Box) widget.Point {
+	x, y := f.v.pages.slots[page].viewAt((box.X0+box.X1)/2, (box.Y0+box.Y1)/2)
+	return widget.Point{X: int(x), Y: int(y)}
+}
+
+// click presses and releases the pointer at p.
+func click(r *widget.Router, p widget.Point) {
+	r.Move(p)
+	r.Press(widget.BTNLeft, p, 0)
+	r.Release(widget.BTNLeft, p)
+}
+
+// marked is how many character boxes page marks.
+func (f *frameLook) marked(page int) int {
+	n := 0
+	f.v.pages.marks(page).Each(f.v.pages.read[page].text, widget.Current().Accent, func(dochelper.Box, render.Color) { n++ })
+	return n
+}
+
+// A page drawn has its text and its links read with it; a page too far
+// from the viewport to draw has neither.
+func TestAPageDrawnHasItsTextAndLinksRead(t *testing.T) {
+	f := readingLook(t)
+	p := f.v.pages
+	first, ok := p.read[0]
+	if !ok {
+		t.Fatal("the first page drew without its text")
+	}
+	if got := first.text.Text(first.text.Find("Reading test, page one")[0]); got != "Reading test, page one" {
+		t.Errorf("the first page reads %q", got)
+	}
+	if len(first.links) != 2 || first.links[0].Page != 2 || first.links[1].URI != "https://example.org/" {
+		t.Errorf("the first page leads %+v, want to page 3 and to https://example.org/", first.links)
+	}
+	for i := range p.Pages() {
+		if _, read := p.read[i]; read != p.Drawn(i) {
+			t.Errorf("page %d drawn %v has its text read %v", i+1, p.Drawn(i), read)
+		}
+	}
+}
+
+// A drag over a page's text selects it, marks it and is the selection
+// the window copies from the page pressed; a click lets it go.
+func TestADragSelectsAPagesTextForTheWindowToCopy(t *testing.T) {
+	f := readingLook(t)
+	text := f.v.pages.read[0].text
+	r := f.pointer()
+	from, to := f.at(0, text.Char(0).Box), f.at(0, text.Char(len("Reading test")-1).Box)
+	r.Move(from)
+	r.Press(widget.BTNLeft, from, 0)
+	r.Move(to)
+	r.Release(widget.BTNLeft, to)
+	sel, ok := r.Focused().(widget.SelectedTexter)
+	if !ok {
+		t.Fatalf("the press focused %T, which has no selection to copy", r.Focused())
+	}
+	if got, ok := sel.SelectedText(); !ok || got != "Reading test" {
+		t.Fatalf("the drag selected %q, %v", got, ok)
+	}
+	if n := f.marked(0); n != len("Reading test") {
+		t.Errorf("the selection marks %d boxes", n)
+	}
+	if len(f.opened) != 0 {
+		t.Errorf("a drag opened %q", f.opened)
+	}
+	click(r, from)
+	if got, ok := sel.SelectedText(); ok || got != "" || f.marked(0) != 0 {
+		t.Errorf("a click keeps %q selected, %d boxes marked", got, f.marked(0))
+	}
+	r.Move(from)
+	r.Press(widget.BTNLeft, from, 0)
+	r.Move(widget.Point{X: from.X + 2, Y: from.Y})
+	r.Release(widget.BTNLeft, from)
+	if got, ok := sel.SelectedText(); ok {
+		t.Errorf("a press moving within the slop selected %q", got)
+	}
+}
+
+// A link on a page shows the hand and where it leads, and a click on it
+// opens it out of the document or scrolls to its page; a click off the
+// links goes nowhere.
+func TestALinkOnAPageLeadsToItsPageOrOutOfTheDocument(t *testing.T) {
+	f := readingLook(t)
+	p := f.v.pages
+	links := p.read[0].links
+	r := f.pointer()
+	click(r, f.at(0, p.read[0].text.Char(0).Box))
+	if len(f.opened) != 0 || p.scroll.AxisRange(widget.Column).Offset != 0 {
+		t.Fatalf("a click off the links opened %q and scrolled to %d", f.opened, p.scroll.AxisRange(widget.Column).Offset)
+	}
+	slot := p.slots[0]
+	r.Move(f.at(0, links[1].Box))
+	if slot.CursorName() != "pointer" || slot.TooltipText() != "https://example.org/" {
+		t.Errorf("over the link out the cursor is %q and the tooltip %q", slot.CursorName(), slot.TooltipText())
+	}
+	if a := slot.TooltipAnchor(); a.H > 30 || a.W < 200 {
+		t.Errorf("the tooltip opens under %+v, not the link", a)
+	}
+	click(r, f.at(0, links[1].Box))
+	if !slices.Equal(f.opened, []string{"https://example.org/"}) {
+		t.Errorf("the link out opened %q", f.opened)
+	}
+	r.Move(f.at(0, links[0].Box))
+	if want := i18n.T("preview-link-page", i18n.Str("page", "2")); slot.TooltipText() != want {
+		t.Errorf("over the link to page 3 the tooltip is %q, want %q", slot.TooltipText(), want)
+	}
+	click(r, f.at(0, links[0].Box))
+	f.settle(t)
+	if got, want := p.scroll.AxisRange(widget.Column).Offset, min(p.top(2), p.scroll.AxisRange(widget.Column).Max()); got != want {
+		t.Errorf("the link to page 3 scrolled to %d, want %d", got, want)
+	}
+	if !p.Drawn(2) {
+		t.Error("the page the link leads to did not draw")
+	}
+}
+
+// Without a way to open links out of a document they are not read, so
+// they show no hand and a click on them opens nothing; the links within
+// it still lead to their page.
+func TestLinksOutOfADocumentAreInertWithoutAnOpener(t *testing.T) {
+	f := readingLook(t, func(c *Config) { c.OpenURI = nil })
+	links := f.v.pages.read[0].links
+	if len(links) != 1 || links[0].Page != 2 {
+		t.Fatalf("the first page leads %+v, want only to page 3", links)
+	}
+	r := f.pointer()
+	out := f.at(0, dochelper.Box{X0: 72, Y0: 104, X1: 300, Y1: 126})
+	r.Move(out)
+	if c := f.v.pages.slots[0].CursorName(); c == "pointer" {
+		t.Errorf("over the inert link the cursor is %q", c)
+	}
+	click(r, out)
+	if len(f.opened) != 0 {
+		t.Errorf("the inert link opened %q", f.opened)
+	}
+}
+
+// Find marks the query on the pages read and steps through its matches
+// round the document, the helper reading the pages it has not; a query
+// nowhere in it says so, and Escape ends the search before it closes
+// the card.
+func TestFindStepsThroughTheMatchesRoundTheDocument(t *testing.T) {
+	closed := 0
+	f := readingLook(t, func(c *Config) { c.OnClose = func() { closed++ } })
+	v, p := f.v, f.v.pages
+	entry, ok := v.Find().(*widget.Entry)
+	if !ok || !p.find.bar.Visible() {
+		t.Fatalf("find shows the bar %v with its field %T", p.find.bar.Visible(), v.Find())
+	}
+	entry.SetText("NEEDLE")
+	for _, w := range []struct{ page, match, matches int }{{1, 0, 1}, {2, 0, 2}, {2, 1, 2}, {1, 0, 1}} {
+		if !v.FindNext(1) {
+			t.Fatal("a search with a query does not step")
+		}
+		f.settle(t)
+		if p.find.page != w.page || p.find.match != w.match {
+			t.Fatalf("the step shows match %d of page %d, want %d of page %d", p.find.match+1, p.find.page+1, w.match+1, w.page+1)
+		}
+		if f.marked(w.page) != w.matches*len("needle") {
+			t.Errorf("page %d marks %d boxes for %d matches", w.page+1, f.marked(w.page), w.matches)
+		}
+		if want := i18n.T("preview-find-match", i18n.Int("match", int64(w.match+1)), i18n.Int("matches", int64(w.matches))); p.find.status.Text() != want {
+			t.Errorf("the status reads %q, want %q", p.find.status.Text(), want)
+		}
+		r := p.read[w.page]
+		top, view := p.top(w.page), p.scroll.AxisRange(widget.Column)
+		at := top + int(r.text.Bounds(r.matches[w.match]).Y0*float64(p.width)/p.doc.info.Sizes[w.page].W)
+		if at < view.Offset || at >= view.Offset+view.Page {
+			t.Errorf("match %d of page %d at %d lies outside the viewport %+v", w.match+1, w.page+1, at, view)
+		}
+	}
+	v.FindNext(-1)
+	f.settle(t)
+	if p.find.page != 2 || p.find.match != 1 {
+		t.Errorf("a step back shows match %d of page %d, want 2 of page 3", p.find.match+1, p.find.page+1)
+	}
+	entry.SetText("haystack")
+	v.FindNext(1)
+	f.settle(t)
+	if p.find.status.Text() != i18n.T("preview-find-none") || p.find.page != -1 || f.marked(2) != 0 {
+		t.Errorf("a query found nowhere says %q, shows page %d and marks %d boxes", p.find.status.Text(), p.find.page+1, f.marked(2))
+	}
+	if !v.Key(xkb.KeyEscape) || p.find.bar.Visible() || p.find.query != "" || closed != 0 {
+		t.Errorf("Escape leaves the bar showing %v with %q, or closed the card %d times", p.find.bar.Visible(), p.find.query, closed)
+	}
+	if v.FindNext(1) {
+		t.Error("a step without a query moved")
+	}
+	if !v.Key(xkb.KeyEscape) || closed != 1 {
+		t.Errorf("Escape with no search closed the card %d times, want once", closed)
+	}
+}
+
+// While the find bar's field holds the keyboard, the keys type into it:
+// Space neither closes the card nor pages, and the arrows are not the
+// host's.
+func TestKeysTypeIntoTheFindField(t *testing.T) {
+	closed := 0
+	f := readingLook(t, func(c *Config) { c.OnClose = func() { closed++ } })
+	r := f.pointer()
+	if err := r.SetFocus(f.v.Find()); err != nil {
+		t.Fatal(err)
+	}
+	if !f.v.Typing() {
+		t.Fatal("the focused find field is not typing")
+	}
+	for _, sym := range []xkb.Keysym{xkb.KeySpace, xkb.KeyLeft, xkb.KeyPageDown} {
+		if !f.v.Key(sym) {
+			t.Errorf("key %v while typing went to the host", sym)
+		}
+	}
+	if closed != 0 || f.v.pages.scroll.AxisRange(widget.Column).Offset != 0 {
+		t.Errorf("typing closed the card %d times or scrolled it", closed)
+	}
+	if !f.v.Key(xkb.KeyEscape) || f.v.Typing() || closed != 0 {
+		t.Fatalf("Escape in the find field closed the card %d times, or still types", closed)
+	}
+	if !f.v.Key(xkb.KeySpace) || closed != 1 {
+		t.Errorf("Space with the find bar gone closed the card %d times, want once", closed)
+	}
+}
+
+// Find shows no bar over anything but a document's pages.
+func TestFindNeedsADocument(t *testing.T) {
+	h := newHarness(t)
+	v := h.view(nil)
+	h.show(v, writeFile(t, filepath.Join(t.TempDir(), "notes.txt"), []byte("a needle\n")))
+	if w := v.Find(); w != nil || v.FindNext(1) {
+		t.Errorf("text shows a find bar %T, or steps", w)
+	}
+}
+
+// A workbook's hyperlinks show as links in Quick Look and lead where
+// they point: its external hyperlink and its HYPERLINK formula out of
+// it, its link to another sheet to that sheet's page. Each is drawn in
+// the link color; the plain cell under them is not, and leads nowhere.
+func TestAWorkbooksLinksShowAndLead(t *testing.T) {
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "links.xlsx"), dochelpertest.LinkedWorkbook(t)))
+	p := f.v.pages
+	if p.Pages() != 2 {
+		t.Fatalf("the workbook shows %d pages, want one for each sheet", p.Pages())
+	}
+	r0 := p.read[0]
+	if len(r0.links) != 3 {
+		t.Fatalf("the first sheet leads %+v, want three links", r0.links)
+	}
+	shown := f.d.Shown(t, p.slots[0].Bounds())
+	origin := p.slots[0].Bounds()
+	blue := func(b dochelper.Box) int {
+		n := 0
+		x0, y0 := p.slots[0].viewAt(b.X0, b.Y0)
+		x1, y1 := p.slots[0].viewAt(b.X1, b.Y1)
+		for y := int(y0); y < int(y1); y++ {
+			for x := int(x0); x < int(x1); x++ {
+				c := shown.RGBAAt(shown.Rect.Min.X+x-origin.X, shown.Rect.Min.Y+y-origin.Y)
+				if int(c.B) > int(c.R)+60 {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	for i, l := range r0.links {
+		if blue(l.Box) == 0 {
+			t.Errorf("link %d over %+v is not drawn in the link color", i+1, l.Box)
+		}
+	}
+	plain := r0.text.Bounds(r0.text.Find("Plain text")[0])
+	if n := blue(plain); n != 0 {
+		t.Errorf("the plain cell has %d link-colored pixels", n)
+	}
+	r := f.pointer()
+	click(r, f.at(0, plain))
+	click(r, f.at(0, r0.links[0].Box))
+	click(r, f.at(0, r0.links[2].Box))
+	if want := []string{"https://example.org/", "https://example.com/"}; !slices.Equal(f.opened, want) {
+		t.Errorf("the links out opened %q, want %q", f.opened, want)
+	}
+	if r0.links[1].Page != 1 {
+		t.Fatalf("the link to the second sheet leads to page %d", r0.links[1].Page+1)
+	}
+	click(r, f.at(0, r0.links[1].Box))
+	f.settle(t)
+	if got, want := p.scroll.AxisRange(widget.Column).Offset, min(p.top(1), p.scroll.AxisRange(widget.Column).Max()); got != want || !p.Drawn(1) {
+		t.Errorf("the link to the second sheet scrolled to %d, want %d, its page drawn %v", got, want, p.Drawn(1))
+	}
+}

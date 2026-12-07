@@ -9,6 +9,8 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/dochelper/pagetext"
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 // pageGapPx is the space between two pages, and pagesAhead how many
@@ -29,15 +31,30 @@ type document struct {
 	info   dochelper.Info
 }
 
+// pageRead is what the helper read off a page besides its pixels: its
+// text, the links on it, and where the search's words are in the text.
+type pageRead struct {
+	text    pagetext.Page
+	links   []dochelper.Link
+	matches []pagetext.Span
+}
+
 // pages shows a document whole, its pages one under another in a
 // scroll, each drawn by the document's helper once it scrolls near and
-// let go once it scrolls far away, one page drawing at a time.
+// let go once it scrolls far away, one page drawing at a time. A page
+// drawn has its text and links read with it: a drag over it selects
+// its text, which the window copies as any selection, a click on a
+// link follows it (to its page, or out of the document through
+// openURI), and a search finds and marks words on every page.
 type pages struct {
 	invoke, spawn func(func())
+	openURI       func(uri string)
+	root          *widget.Overlay
 	scroll        *widget.Scroll
 	column        *widget.Box
-	slots         []*widget.Image
+	slots         []*pageSlot
 	doc           document
+	find          *finder
 	// outer is the scroll's width in logical pixels, kept what of it
 	// the scroll keeps for itself (its bar's gutter) as its last layout
 	// gave it, and width the width pages show at, outer less kept, so a
@@ -46,21 +63,35 @@ type pages struct {
 	outer, kept, width int
 	box                image.Point
 	// drawn are the pages whose slot shows them, failed those the
-	// helper could not draw at all; gen counts the documents shown, so
-	// a page drawn for another is dropped, and drawing is the page the
-	// helper is drawing, -1 for none.
+	// helper could not draw at all, and read what was read off the
+	// pages near the viewport, the selection's and the search's; gen
+	// counts the documents shown, so a page drawn for another is
+	// dropped, and drawing is the page the helper is drawing, -1 for
+	// none.
 	drawn   map[int]bool
 	failed  map[int]bool
+	read    map[int]pageRead
 	gen     uint64
 	drawing int
+	// selected is the page holding the selection, -1 for none, and
+	// selection the characters selected on it; gesture is the press
+	// selecting, on the page pressed.
+	selected  int
+	selection pagetext.Span
+	gesture   pagetext.Gesture
+	pressed   int
 }
 
-func newPages(invoke, spawn func(func())) *pages {
-	p := &pages{invoke: invoke, spawn: spawn}
+func newPages(font render.Font, invoke, spawn func(func()), openURI func(string)) *pages {
+	p := &pages{invoke: invoke, spawn: spawn, openURI: openURI}
 	p.scroll = widget.NewScroll(nil)
 	p.scroll.AddClass("preview-pages")
 	p.scroll.ShowBars, p.scroll.VerticalOnly = true, true
 	p.scroll.WatchRange(p.refresh)
+	p.find = newFinder(font, p)
+	p.root = widget.NewOverlay()
+	p.root.Append(p.scroll)
+	p.root.AppendAligned(p.find.bar, widget.AlignEnd, widget.AlignStart)
 	p.clear()
 	return p
 }
@@ -70,11 +101,9 @@ func newPages(invoke, spawn func(func())) *pages {
 func (p *pages) show(d document, box image.Point) {
 	p.clear()
 	p.doc = d
-	p.slots = make([]*widget.Image, d.info.Pages())
+	p.slots = make([]*pageSlot, d.info.Pages())
 	for i := range p.slots {
-		p.slots[i] = widget.NewImage(nil)
-		p.slots[i].AddClass("preview-page")
-		p.slots[i].SetPlaceholderColor(paper)
+		p.slots[i] = newPageSlot(p, i)
 		p.column.Append(p.slots[i], false)
 	}
 	p.fit(box)
@@ -93,7 +122,7 @@ func (p *pages) fit(box image.Point) {
 		clear(p.drawn)
 		clear(p.failed)
 		for _, s := range p.slots {
-			s.SetImage(nil)
+			s.image.SetImage(nil)
 		}
 	}
 	for i, s := range p.slots {
@@ -105,16 +134,18 @@ func (p *pages) fit(box image.Point) {
 	p.scroll.SetMaximumSize(box.X, box.Y)
 }
 
-// clear drops the document shown: what it drew goes, a page it is
-// drawing lands nowhere, and its pages leave the scroll with their
-// column. The next document's pages lay out in a column new to the
-// scroll, whose first layout tells refresh its range however like the
-// last document's it is.
+// clear drops the document shown: what it drew and read goes, a page
+// it is drawing lands nowhere, its search ends, and its pages leave the
+// scroll with their column. The next document's pages lay out in a
+// column new to the scroll, whose first layout tells refresh its range
+// however like the last document's it is.
 func (p *pages) clear() {
 	p.gen++
 	replace := p.column == nil || len(p.slots) > 0
 	p.doc, p.slots, p.drawing, p.width = document{}, nil, -1, 0
-	p.drawn, p.failed = map[int]bool{}, map[int]bool{}
+	p.drawn, p.failed, p.read = map[int]bool{}, map[int]bool{}, map[int]pageRead{}
+	p.selected, p.selection, p.gesture, p.pressed = -1, pagetext.Span{}, pagetext.Gesture{}, -1
+	p.find.end()
 	if !replace {
 		return
 	}
@@ -153,7 +184,8 @@ func (p *pages) near() (first, last int) {
 
 // refresh lays the pages out again at the width the scroll's viewport
 // gives them when its gutter changed, lets go of the pages far from the
-// viewport and draws the first near one not drawn yet.
+// viewport (what was read off them too, but for the selection's and the
+// search's) and draws the first near one not drawn yet.
 func (p *pages) refresh() {
 	if len(p.slots) == 0 || p.scroll.Bounds().H == 0 {
 		return
@@ -165,8 +197,13 @@ func (p *pages) refresh() {
 	first, last := p.near()
 	for i := range p.drawn {
 		if i < first || i > last {
-			p.slots[i].SetImage(nil)
+			p.slots[i].image.SetImage(nil)
 			delete(p.drawn, i)
+		}
+	}
+	for i := range p.read {
+		if (i < first || i > last) && i != p.selected && i != p.find.page {
+			delete(p.read, i)
 		}
 	}
 	if p.drawing >= 0 || first < 0 {
@@ -181,21 +218,85 @@ func (p *pages) refresh() {
 }
 
 // draw has the helper draw page at the width pages show at, in device
-// pixels, off the loop.
+// pixels, and read its text and links unless they were, off the loop.
 func (p *pages) draw(page int) {
 	t := p.tile(page)
 	p.drawing = page
-	gen, client, width := p.gen, p.doc.client, p.width
+	_, known := p.read[page]
+	gen, client, width, links := p.gen, p.doc.client, p.width, p.openURI != nil
 	p.spawn(func() {
 		img, err := client.Render(t)
-		p.invoke(func() { p.landed(gen, width, page, img, err) })
+		var r *pageRead
+		if img != nil && !known {
+			read := readPage(client, page, links)
+			r = &read
+		}
+		p.invoke(func() { p.landed(gen, width, page, img, err, r) })
 	})
+}
+
+// readPage reads page's text and links through client, the links out
+// of the document only when there is a way to follow them (out). What
+// cannot be read is logged and left out: the page still shows.
+func readPage(client *dochelper.Client, page int, out bool) pageRead {
+	return pageRead{text: readPageText(client, page), links: readPageLinks(client, page, out)}
+}
+
+// readPageText reads page's text through client, none when it cannot be
+// read, which is logged.
+func readPageText(client *dochelper.Client, page int) pagetext.Page {
+	text, err := client.Text(page)
+	if err != nil {
+		log.Printf("preview: reading the text of page %d: %v", page+1, err)
+	}
+	return pagetext.New(text)
+}
+
+// readPageLinks reads page's links through client, those out of the
+// document only when out, none when they cannot be read, which is
+// logged.
+func readPageLinks(client *dochelper.Client, page int, out bool) []dochelper.Link {
+	links, err := client.Links(page)
+	if err != nil {
+		log.Printf("preview: reading the links of page %d: %v", page+1, err)
+	}
+	if out {
+		return links
+	}
+	kept := links[:0]
+	for _, l := range links {
+		if l.Page >= 0 {
+			kept = append(kept, l)
+		}
+	}
+	return kept
 }
 
 // height is the height in logical pixels page shows at, its slot's.
 func (p *pages) height(page int) int {
 	size := p.doc.info.Sizes[page]
 	return max(1, int(math.Round(float64(p.width)*size.H/size.W)))
+}
+
+// top is how far below the column's top page starts, in logical
+// pixels.
+func (p *pages) top(page int) int {
+	y := page * pageGapPx
+	for i := range page {
+		y += p.height(i)
+	}
+	return y
+}
+
+// topPage is the page at the top of the viewport.
+func (p *pages) topPage() int {
+	offset, y := p.scroll.AxisRange(widget.Column).Offset, 0
+	for i := range p.slots {
+		if y += p.height(i) + pageGapPx; y > offset {
+			return i
+		}
+	}
+	return len(p.slots) - 1
 }
 
 // tile is page whole at the size its slot shows at in device pixels,
@@ -219,8 +320,9 @@ func (p *pages) deviceScale() float64 {
 }
 
 // landed shows page drawn as img for the document shown at width,
-// unless another shows or the pages were laid out again since.
-func (p *pages) landed(gen uint64, width, page int, img *image.RGBA, err error) {
+// unless another shows or the pages were laid out again since, and
+// keeps what was read off it.
+func (p *pages) landed(gen uint64, width, page int, img *image.RGBA, err error, r *pageRead) {
 	if gen != p.gen {
 		return
 	}
@@ -228,13 +330,245 @@ func (p *pages) landed(gen uint64, width, page int, img *image.RGBA, err error) 
 	if err != nil {
 		log.Printf("preview: drawing page %d: %v", page+1, err)
 	}
+	if r != nil {
+		p.keepRead(page, *r)
+	}
 	switch {
 	case width != p.width:
 	case img == nil:
 		p.failed[page] = true
 	default:
-		p.slots[page].SetImage(img)
+		p.slots[page].image.SetImage(img)
 		p.drawn[page] = true
 	}
 	p.refresh()
+}
+
+// keepRead keeps what was read off page, finding the search's words on
+// it.
+func (p *pages) keepRead(page int, r pageRead) {
+	r.matches = r.text.Find(p.find.query)
+	p.read[page] = r
+	p.slots[page].Invalidate()
+}
+
+// showAt scrolls so the page point y of page shows: the page's top
+// for 0, else the point a third down the viewport, unless it shows
+// already.
+func (p *pages) showAt(page int, y float64) {
+	at := p.top(page) + int(math.Round(y*float64(p.width)/p.doc.info.Sizes[page].W))
+	view := p.scroll.AxisRange(widget.Column)
+	switch {
+	case y == 0:
+	case at >= view.Offset && at < view.Offset+view.Page:
+		return
+	default:
+		at -= view.Page / 3
+	}
+	p.scroll.SetOffset(0, at)
+}
+
+// follow goes where l leads: to its page, or out of the document.
+func (p *pages) follow(l dochelper.Link) {
+	if l.Page >= 0 {
+		p.showAt(l.Page, 0)
+		return
+	}
+	p.openURI(l.URI)
+}
+
+// press starts a gesture on page at the logical point at, the page
+// point x, y: what was selected goes.
+func (p *pages) press(page int, at widget.Point, x, y float64) {
+	anchor := -1
+	if r, ok := p.read[page]; ok {
+		anchor = r.text.CharAt(x, y)
+	}
+	p.gesture.Press(at.X, at.Y, anchor)
+	p.pressed = page
+	p.deselect()
+}
+
+// deselect lets go of the selection.
+func (p *pages) deselect() {
+	if p.selected < 0 {
+		return
+	}
+	if p.selected < len(p.slots) {
+		p.slots[p.selected].Invalidate()
+	}
+	p.selected, p.selection = -1, pagetext.Span{}
+}
+
+// drag extends the gesture on the page pressed to the logical point at,
+// the page point x, y of that page, selecting from where it started.
+func (p *pages) drag(at widget.Point, x, y float64) {
+	if p.pressed < 0 || !p.gesture.Drag(at.X, at.Y) {
+		return
+	}
+	r := p.read[p.pressed]
+	p.selected, p.selection = p.pressed, pagetext.Between(p.gesture.Anchor(), r.text.CharAt(x, y))
+	p.slots[p.pressed].Invalidate()
+}
+
+// click follows the link at the page point x, y of page, unless the
+// press dragged.
+func (p *pages) click(page int, x, y float64) {
+	if p.gesture.Moved() {
+		return
+	}
+	if l, ok := pagetext.LinkAt(p.read[page].links, x, y); ok {
+		p.follow(l)
+	}
+}
+
+// selectedText is the text selected, "" for none.
+func (p *pages) selectedText() string {
+	if p.selected < 0 || p.selection.Empty() {
+		return ""
+	}
+	return p.read[p.selected].text.Text(p.selection)
+}
+
+// marks are what is marked over page: the search's matches on it and
+// the selection.
+func (p *pages) marks(page int) pagetext.Marks {
+	m := p.find.marks(page)
+	if page == p.selected {
+		m.Selection = p.selection
+	}
+	return m
+}
+
+// linkLabel is what a link says it leads to: its URI, or the page.
+func (p *pages) linkLabel(l dochelper.Link) string {
+	if l.Page < 0 {
+		return l.URI
+	}
+	return i18n.T("preview-link-page", i18n.Str("page", p.doc.info.Label(l.Page)))
+}
+
+// pageSlot shows one page: its pixels once drawn, paper until then,
+// the search's matches and the selection marked over it, and the
+// pointer's presses, drags and clicks on it, which select its text and
+// follow its links.
+type pageSlot struct {
+	widget.Base
+	p     *pages
+	page  int
+	image *widget.Image
+	kids  [1]widget.Widget
+	// cursor is the pointer's shape where it hovers, and hover the
+	// link under it while hovering one.
+	cursor   string
+	hover    dochelper.Link
+	hovering bool
+}
+
+func newPageSlot(p *pages, page int) *pageSlot {
+	s := &pageSlot{Base: widget.NewBase(), p: p, page: page, image: widget.NewImage(nil)}
+	s.AddClass("preview-page")
+	s.image.SetPlaceholderColor(paper)
+	s.kids[0] = s.image
+	return s
+}
+
+func (s *pageSlot) Measure(widget.Axis, int) widget.Sizes { return widget.Sizes{} }
+
+func (s *pageSlot) Arrange(r render.Rect) {
+	s.ArrangeSelf(r)
+	widget.ArrangeOwn(s.image, r)
+	widget.SetParents(s, s.kids[:]...)
+}
+
+func (s *pageSlot) Paint(cv *render.Canvas) {
+	prev := cv.PushClip(s.Bounds())
+	widget.PaintChild(cv, s.image)
+	if r, ok := s.p.read[s.page]; ok {
+		s.p.marks(s.page).Paint(cv, r.text, widget.Current().Accent, s.viewAt)
+	}
+	cv.PopClip(prev)
+}
+
+func (s *pageSlot) Children() []widget.Widget { return s.kids[:] }
+
+// AppendChildren appends Children onto buf, the buffered tree walks' form.
+func (s *pageSlot) AppendChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, s.kids[:]...)
+}
+
+func (s *pageSlot) HitTest(p widget.Point) widget.Widget { return s.HitLeaf(s, p) }
+
+// pageAt is the page point the logical point at shows.
+func (s *pageSlot) pageAt(at widget.Point) (x, y float64) {
+	b, size := s.Bounds(), s.p.doc.info.Sizes[s.page]
+	return float64(at.X-b.X) * size.W / float64(max(b.W, 1)), float64(at.Y-b.Y) * size.H / float64(max(b.H, 1))
+}
+
+// viewAt is the logical point the page point x, y shows at.
+func (s *pageSlot) viewAt(x, y float64) (float64, float64) {
+	b, size := s.Bounds(), s.p.doc.info.Sizes[s.page]
+	return float64(b.X) + x*float64(b.W)/size.W, float64(b.Y) + y*float64(b.H)/size.H
+}
+
+func (s *pageSlot) PressAt(at widget.Point) {
+	x, y := s.pageAt(at)
+	s.p.press(s.page, at, x, y)
+}
+
+func (s *pageSlot) DragMove(at widget.Point) {
+	if s.p.pressed < 0 || s.p.pressed >= len(s.p.slots) {
+		return
+	}
+	x, y := s.p.slots[s.p.pressed].pageAt(at)
+	s.p.drag(at, x, y)
+}
+
+func (s *pageSlot) SetPressed(on bool) {
+	if !on {
+		s.p.gesture.Release()
+	}
+}
+
+func (s *pageSlot) ClickAt(at widget.Point) {
+	x, y := s.pageAt(at)
+	s.p.click(s.page, x, y)
+}
+
+func (s *pageSlot) HoverMove(at widget.Point) {
+	x, y := s.pageAt(at)
+	r := s.p.read[s.page]
+	s.cursor = pagetext.Cursor(r.text, r.links, x, y)
+	s.hover, s.hovering = pagetext.LinkAt(r.links, x, y)
+}
+
+func (s *pageSlot) CursorName() string { return s.cursor }
+
+// TooltipText is where the link the pointer hovers leads.
+func (s *pageSlot) TooltipText() string {
+	if !s.hovering {
+		return ""
+	}
+	return s.p.linkLabel(s.hover)
+}
+
+// TooltipAnchor is the link the pointer hovers, the tooltip's to open
+// under.
+func (s *pageSlot) TooltipAnchor() render.Rect {
+	if !s.hovering {
+		return s.Bounds()
+	}
+	b := s.hover.Box
+	x0, y0 := s.viewAt(b.X0, b.Y0)
+	x1, y1 := s.viewAt(b.X1, b.Y1)
+	r := render.Rect{X: int(math.Floor(x0)), Y: int(math.Floor(y0))}
+	r.W, r.H = int(math.Ceil(x1))-r.X, int(math.Ceil(y1))-r.Y
+	return r
+}
+
+// SelectedText is the text selected on the pages, which the window
+// copies as the focused widget's selection.
+func (s *pageSlot) SelectedText() (string, bool) {
+	text := s.p.selectedText()
+	return text, text != ""
 }

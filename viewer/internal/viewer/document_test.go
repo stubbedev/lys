@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/viewer/internal/locale"
@@ -172,6 +173,13 @@ func (h *harness) search(v *Viewer, query string) {
 	v.doc.searchFor(query)
 }
 
+// marked is how many character boxes d marks over its page.
+func marked(d *document) int {
+	n := 0
+	d.marks().Each(d.text, widget.Current().Accent, func(dochelper.Box, render.Color) { n++ })
+	return n
+}
+
 func TestFindStepsThroughEveryMatchAndHighlightsThem(t *testing.T) {
 	h, v := openDocument(t, "reading.pdf")
 	h.settled(v)
@@ -185,11 +193,10 @@ func TestFindStepsThroughEveryMatchAndHighlightsThem(t *testing.T) {
 		h.press(v, "F3")
 		h.until("the match shown", func() bool { return d.page == w.page && d.match == w.match && d.textPage == w.page })
 		h.settled(v)
-		marks := d.marks()
-		if n := len(d.matches); len(marks) != n*len("needle") {
-			t.Errorf("page %d highlights %d boxes for %d matches", w.page+1, len(marks), n)
+		if n := len(d.matches); marked(d) != n*len("needle") {
+			t.Errorf("page %d highlights %d boxes for %d matches", w.page+1, marked(d), n)
 		}
-		if got := d.text.text(d.matches[d.match]); got != "needle" {
+		if got := d.text.Text(d.matches[d.match]); got != "needle" {
 			t.Errorf("the match reads %q", got)
 		}
 	}
@@ -201,8 +208,8 @@ func TestFindStepsThroughEveryMatchAndHighlightsThem(t *testing.T) {
 	d.searchFor("haystack")
 	h.press(v, "F3")
 	h.until("the search done", func() bool { return d.searchStatus.Text() == locale.T().Get("viewer-not-found") })
-	if d.page != 2 || len(d.marks()) != 0 {
-		t.Errorf("a search that finds nothing moved to page %d or marks %d boxes", d.page+1, len(d.marks()))
+	if d.page != 2 || marked(d) != 0 {
+		t.Errorf("a search that finds nothing moved to page %d or marks %d boxes", d.page+1, marked(d))
 	}
 	h.press(v, "Escape")
 	if d.searchBar.Visible() || d.query != "" {
@@ -240,9 +247,8 @@ func TestADragSelectsTextAndCtrlCCopiesIt(t *testing.T) {
 	if h.press(v, "ctrl+c"); len(h.copied) != 0 {
 		t.Fatalf("ctrl+c with nothing selected copied %d things", len(h.copied))
 	}
-	line := d.text.chars
-	r, from := h.pointerAt(v, line[0].Box)
-	_, to := h.pointerAt(v, line[len("Reading test")-1].Box)
+	r, from := h.pointerAt(v, d.text.Char(0).Box)
+	_, to := h.pointerAt(v, d.text.Char(len("Reading test")-1).Box)
 	r.Move(from)
 	r.Press(widget.BTNLeft, from, 0)
 	r.Move(to)
@@ -250,8 +256,8 @@ func TestADragSelectsTextAndCtrlCCopiesIt(t *testing.T) {
 	if got := d.selectedText(); got != "Reading test" {
 		t.Fatalf("the drag selected %q", got)
 	}
-	if len(d.marks()) != len("Reading test") {
-		t.Errorf("the selection marks %d boxes", len(d.marks()))
+	if marked(d) != len("Reading test") {
+		t.Errorf("the selection marks %d boxes", marked(d))
 	}
 	h.press(v, "ctrl+c")
 	if len(h.copied) != 1 {
@@ -272,7 +278,7 @@ func TestALinkLeadsToItsPageOrOutOfTheDocument(t *testing.T) {
 	h, v := openDocument(t, "reading.pdf")
 	h.settled(v)
 	d := v.doc
-	r, plain := h.pointerAt(v, d.text.chars[0].Box)
+	r, plain := h.pointerAt(v, d.text.Char(0).Box)
 	r.Press(widget.BTNLeft, plain, 0)
 	r.Release(widget.BTNLeft, plain)
 	if d.page != 0 || len(h.openedURIs) != 0 {

@@ -29,3 +29,12 @@ preview-table-rows = { $count ->
 }
 preview-table-rows-capped = Plus de { $shown } lignes
 preview-text-more = Seuls les premiers { $size } de ce fichier sont affichés.
+preview-find = Rechercher dans le document
+preview-find-placeholder = Rechercher
+preview-find-previous = Résultat précédent
+preview-find-next = Résultat suivant
+preview-find-close = Fermer la recherche
+preview-find-searching = Recherche…
+preview-find-none = Introuvable
+preview-find-match = { $match } sur { $matches }
+preview-link-page = Page { $page }

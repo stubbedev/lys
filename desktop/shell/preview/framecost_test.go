@@ -81,7 +81,10 @@ type frameLook struct {
 	h       *harness
 	v       *View
 	d       *treetest.Frames
+	root    *widget.Box
 	spawned []func()
+	// opened are the links out of a document the card opened.
+	opened []string
 }
 
 // idle runs what the view spawned and what that invoked on the loop,
@@ -100,15 +103,16 @@ func (f *frameLook) idle() {
 	}
 }
 
-func newFrameLook(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize, path string) *frameLook {
+func newFrameLook(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize, path string, edits ...func(*Config)) *frameLook {
 	t.Helper()
-	f := openFrameLook(t, mode, size, path)
+	f := openFrameLook(t, mode, size, path, edits...)
 	f.settle(t)
 	return f
 }
 
-// openFrameLook is newFrameLook up to its first frame, not drawn yet.
-func openFrameLook(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize, path string) *frameLook {
+// openFrameLook is newFrameLook up to its first frame, not drawn yet;
+// edits change the card's configuration after the frame look's own.
+func openFrameLook(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize, path string, edits ...func(*Config)) *frameLook {
 	t.Helper()
 	treetest.PinFrameClock(t)
 	h := newHarness(t)
@@ -118,8 +122,13 @@ func openFrameLook(t *testing.T, mode treetest.DrawMode, size treetest.ReportSiz
 	f.v = h.view(func(c *Config) {
 		c.Bare, c.Pages, c.Image, c.Text = true, true, box, image.Pt(min(box.X, 720), box.Y)
 		c.Spawn = func(fn func()) { f.spawned = append(f.spawned, fn) }
+		c.OpenURI = func(uri string) { f.opened = append(f.opened, uri) }
+		for _, edit := range edits {
+			edit(c)
+		}
 	})
 	root := widget.NewBox(widget.Column, 0, 0)
+	f.root = root
 	root.AttachStylesheet(apptheme.New(config.Defaults()).Sheet)
 	root.Append(f.v.Root(), true)
 	f.v.Show(path)

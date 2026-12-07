@@ -5,7 +5,8 @@
 // host's output, fitted to what it shows within most of the output, and
 // every item it steps to takes a window of its own shape around the
 // window's centre. Space and Escape close it, the arrows step through
-// its host's items, and its title strip drags it. The file browser, the
+// its host's items, Ctrl+F finds in a document's pages, whose links
+// open out of it through its host, and its title strip drags it. The file browser, the
 // launcher, the notifications and the screenshot thumbnail show it.
 package quicklook
 
@@ -90,6 +91,9 @@ type Windows struct {
 	// Output is the output the host shows on, which a window opens
 	// fitted to; nil when it shows on none yet, fitted to the least size.
 	Output func() *app.Output
+	// OpenURI opens a link out of a document Quick Look shows in its
+	// default handler; nil leaves such links inert.
+	OpenURI func(uri string)
 }
 
 // None is the Windows of a host that offers no Quick Look.
@@ -107,6 +111,13 @@ func Of(a *app.Application, sheet *widget.Stylesheet, output func() *app.Output)
 		},
 		Sheet:  sheet,
 		Output: output,
+		OpenURI: func(uri string) {
+			a.OpenURL(uri, func(err error) {
+				if err != nil {
+					log.Printf("quick look: open %s: %v", uri, err)
+				}
+			})
+		},
 	}
 }
 
@@ -256,7 +267,7 @@ func New(d Deps) *QuickLook {
 	cfg := preview.Config{
 		Font: d.Font, Class: contentClass, NameChars: nameChars, Autoplay: true, Bare: true, Fill: true, Pages: d.Pages,
 		IconPx: q.px(iconPx), MIME: d.MIME, Invoke: d.Invoke, Spawn: d.Spawn, Load: load,
-		OnClose: q.Close,
+		OnClose: q.Close, OpenURI: d.Windows.OpenURI,
 		OnRender: func(preview.Renderer) {
 			if c := q.cur; c != nil {
 				q.settle(c)
@@ -482,9 +493,14 @@ func (q *QuickLook) mapWindow(c *opening, content image.Point) {
 	c.sized = size
 }
 
-// key is what a key pressed in the window does: Space and Escape close
-// it, the arrows step through the host's items.
-func (q *QuickLook) key(_ *widget.Router, sym xkb.Keysym, mods app.Mods) {
+// key is what a key pressed in the window does: Ctrl+F finds in a
+// document's pages, Ctrl+G and F3 step to the next match and with
+// Shift to the one before, Space and Escape close it, and the arrows
+// step through the host's items.
+func (q *QuickLook) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
+	if q.findKey(r, sym, mods) {
+		return
+	}
 	if mods != 0 && sym != xkb.KeyEscape {
 		return
 	}
@@ -497,6 +513,29 @@ func (q *QuickLook) key(_ *widget.Router, sym xkb.Keysym, mods app.Mods) {
 }
 
 var arrows = []xkb.Keysym{xkb.KeyUp, xkb.KeyDown, xkb.KeyLeft, xkb.KeyRight}
+
+// findKey handles the keys finding in a document's pages and reports
+// whether sym with mods is one: Ctrl+F shows the find bar and gives its
+// field the keyboard, Ctrl+G and F3 step forward, with Shift back.
+func (q *QuickLook) findKey(r *widget.Router, sym xkb.Keysym, mods app.Mods) bool {
+	step := 1
+	if mods&app.ModShift != 0 {
+		step = -1
+	}
+	switch {
+	case mods == app.ModCtrl && sym == 'f':
+		if field := q.view.Find(); field != nil {
+			if err := r.SetFocus(field); err != nil {
+				log.Printf("quick look: focus the find field: %v", err)
+			}
+		}
+		return true
+	case mods&^app.ModShift == app.ModCtrl && sym == 'g', mods&^app.ModShift == 0 && sym == xkb.KeyF3:
+		q.view.FindNext(step)
+		return true
+	}
+	return false
+}
 
 // title is the window's title: the name of what shows.
 func (q *QuickLook) title() string { return q.view.Name() }

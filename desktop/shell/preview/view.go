@@ -64,6 +64,10 @@ type Config struct {
 	// Open opens a file in its default app, from the Open button; nil
 	// shows no button.
 	Open func(path string)
+	// OpenURI opens a link out of a document's pages in its default
+	// handler; nil leaves such links inert, so only the links within a
+	// document lead anywhere.
+	OpenURI func(uri string)
 	// Pages shows a document whole, its pages scrolled one under
 	// another in the Image box, through the host's Sources.Documents; a
 	// document otherwise shows its thumbnail.
@@ -139,7 +143,7 @@ func New(cfg Config) *View {
 	v.picture.AddClass("preview-picture")
 	v.video = widget.NewVideo(cfg.Font, small, nil)
 	v.video.SetAutoplay(cfg.Autoplay)
-	v.pages = newPages(cfg.Invoke, cfg.Spawn)
+	v.pages = newPages(cfg.Font, cfg.Invoke, cfg.Spawn, cfg.OpenURI)
 	if cfg.Bare {
 		v.frameBare()
 	} else {
@@ -393,12 +397,20 @@ func (v *View) Close() {
 }
 
 // Key handles a key pressed without modifiers while the view shows a
-// file: Space and Escape close it when the host handles that, and Page
-// Up and Page Down page the text, document, table or specimen shown. It
-// reports whether it handled the key.
+// file: Escape ends a search in a document's pages, while one shows,
+// and every other key types into its field, while it holds the
+// keyboard; Space and Escape close the view when the host handles
+// that, and Page Up and Page Down page the text, document, table or
+// specimen shown. It reports whether it handled the key.
 func (v *View) Key(sym xkb.Keysym) bool {
 	if v.renderer == Empty {
 		return false
+	}
+	if sym == xkb.KeyEscape && v.pages.find.end() {
+		return true
+	}
+	if v.Typing() {
+		return true
 	}
 	switch sym {
 	case xkb.KeySpace, xkb.KeyEscape:
@@ -415,6 +427,30 @@ func (v *View) Key(sym xkb.Keysym) bool {
 	}
 	return true
 }
+
+// Find shows the find bar over a document's pages and is its field,
+// for the host to give the keyboard; nil while no document's pages
+// show.
+func (v *View) Find() widget.Widget {
+	if v.renderer != Document {
+		return nil
+	}
+	if e := v.pages.find.open(); e != nil {
+		return e
+	}
+	return nil
+}
+
+// FindNext shows the match after the one shown for a positive dir,
+// before it for a negative one, round the document, and reports
+// whether there was a search to step through.
+func (v *View) FindNext(dir int) bool {
+	return v.renderer == Document && v.pages.find.next(dir)
+}
+
+// Typing reports the find bar showing with its field holding the
+// keyboard.
+func (v *View) Typing() bool { return v.pages.find.typing > 0 && v.pages.find.bar.Visible() }
 
 // Page scrolls what shows a page down for a positive delta, up for a
 // negative one, and reports whether it moved: false for nothing that
@@ -520,7 +556,7 @@ func (v *View) apply(c Content) {
 		v.showIcon(v.iconOf(c.info))
 	case Document:
 		v.pages.show(c.document, v.cfg.Image)
-		v.fit(v.pages.scroll, v.pagesSize())
+		v.fit(v.pages.root, v.pagesSize())
 	case Failed:
 		v.fail(c.failure, c.err)
 	default:
@@ -665,7 +701,7 @@ func (v *View) Fit(img, text image.Point) {
 		v.fit(v.textual(), v.cfg.Text)
 	case Document:
 		v.pages.fit(v.cfg.Image)
-		v.fit(v.pages.scroll, v.pagesSize())
+		v.fit(v.pages.root, v.pagesSize())
 	}
 }
 
