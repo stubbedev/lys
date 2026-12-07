@@ -1,0 +1,244 @@
+package html
+
+import (
+	"archive/zip"
+	"bytes"
+	"fmt"
+	"image"
+	"image/draw"
+	"math"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stubbedev/lys/lib/golden"
+	"github.com/stubbedev/lys/lib/third_party/folio/svg"
+)
+
+const chartNS = `xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"`
+
+// series is a chart series named name over cats with vals, its fill
+// spPr if any.
+func series(i int, name string, cats []string, vals []float64, spPr string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, `<c:ser><c:idx val="%d"/><c:order val="%d"/><c:tx><c:strRef><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>%s</c:v></c:pt></c:strCache></c:strRef></c:tx>%s`, i, i, name, spPr)
+	fmt.Fprintf(&b, `<c:cat><c:strRef><c:strCache><c:ptCount val="%d"/>`, len(cats))
+	for k, cat := range cats {
+		fmt.Fprintf(&b, `<c:pt idx="%d"><c:v>%s</c:v></c:pt>`, k, cat)
+	}
+	fmt.Fprintf(&b, `</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="%d"/>`, len(vals))
+	for k, v := range vals {
+		if !math.IsNaN(v) {
+			fmt.Fprintf(&b, `<c:pt idx="%d"><c:v>%g</c:v></c:pt>`, k, v)
+		}
+	}
+	b.WriteString(`</c:numCache></c:numRef></c:val></c:ser>`)
+	return b.String()
+}
+
+// chartPart is a chart part of a title, a plot area and a legend.
+func chartPart(title, plots, legend string) string {
+	t := ""
+	if title != "" {
+		t = `<c:title><c:tx><c:rich><a:p><a:r><a:t>` + title + `</a:t></a:r></a:p></c:rich></c:tx></c:title>`
+	}
+	l := ""
+	if legend != "" {
+		l = `<c:legend><c:legendPos val="` + legend + `"/></c:legend>`
+	}
+	return `<c:chartSpace ` + chartNS + `><c:chart>` + t + `<c:plotArea>` + plots + `</c:plotArea>` + l + `</c:chart></c:chartSpace>`
+}
+
+var quarters = []string{"Q1", "Q2", "Q3", "Q4"}
+
+// The charts the goldens hold, one per kind.
+var goldenCharts = map[string]string{
+	"chart-column": chartPart("Sales", `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>`+
+		series(0, "North", quarters, []float64{4, 6, 3, 8}, "")+series(1, "South", quarters, []float64{2, 5, 7, 6}, `<c:spPr><a:solidFill><a:schemeClr val="accent6"><a:lumMod val="75000"/></a:schemeClr></a:solidFill></c:spPr>`)+
+		`</c:barChart><c:catAx/><c:valAx><c:majorGridlines/><c:numFmt formatCode="0.0" sourceLinked="0"/></c:valAx>`, "b"),
+	"chart-bar-stacked": chartPart("", `<c:barChart><c:barDir val="bar"/><c:grouping val="stacked"/>`+
+		series(0, "A", quarters, []float64{1, 2, 3, 4}, "")+series(1, "B", quarters, []float64{4, 3, 2, 1}, "")+
+		`</c:barChart><c:catAx/><c:valAx><c:majorGridlines/></c:valAx>`, "r"),
+	"chart-line": chartPart("Trend", `<c:lineChart><c:grouping val="standard"/>`+
+		series(0, "Up", quarters, []float64{1, 3, math.NaN(), 7}, "")+series(1, "Flat", quarters, []float64{4, 4, 4, 4}, "")+
+		`<c:marker val="1"/></c:lineChart><c:catAx/><c:valAx><c:majorGridlines/></c:valAx>`, "t"),
+	"chart-area-percent": chartPart("", `<c:areaChart><c:grouping val="percentStacked"/>`+
+		series(0, "X", quarters, []float64{1, 1, 3, 2}, "")+series(1, "Y", quarters, []float64{3, 1, 1, 2}, "")+
+		`</c:areaChart><c:catAx/><c:valAx><c:numFmt formatCode="0%" sourceLinked="0"/><c:crossBetween val="midCat"/></c:valAx>`, "r"),
+	"chart-pie": chartPart("Share", `<c:pieChart><c:varyColors val="1"/>`+
+		series(0, "Share", []string{"Red", "Green", "Blue"}, []float64{50, 30, 20}, "")+
+		`<c:dLbls><c:showPercent val="1"/></c:dLbls></c:pieChart>`, "r"),
+	"chart-doughnut": chartPart("", `<c:doughnutChart><c:varyColors val="1"/>`+
+		series(0, "Share", []string{"One", "Two"}, []float64{3, 1}, "")+`<c:holeSize val="60"/></c:doughnutChart>`, "b"),
+}
+
+// Each kind of chart draws from its cached values as its golden: bars
+// side by side and stacked (the first category at the bottom), lines
+// with markers broken at a gap, areas stacked to a hundred percent edge
+// to edge, a pie with percentages and a doughnut, with their titles,
+// axes, gridlines and legends.
+func TestChartsDrawAsTheirGoldens(t *testing.T) {
+	theme := ooxmlTheme{colors: map[string]string{}}
+	for _, name := range slices.Sorted(func(yield func(string) bool) {
+		for k := range goldenCharts {
+			if !yield(k) {
+				return
+			}
+		}
+	}) {
+		root, err := parseXML([]byte(goldenCharts[name]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := svg.Load([]byte(chartSVG(root, theme, 360, 240)))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		p, err := doc.Page(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := p.ImageDPI(96)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := image.NewNRGBA(img.Bounds())
+		draw.Draw(out, out.Bounds(), img, img.Bounds().Min, draw.Src)
+		golden.Check(t, "testdata", name, out, golden.Tolerance{})
+	}
+}
+
+// A chart reads its title, its series' names, categories, cached values
+// and colours (their own, else the theme's accents), and its legend.
+func TestAChartReadsItsCache(t *testing.T) {
+	root, err := parseXML([]byte(goldenCharts["chart-column"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := readChart(root, ooxmlTheme{colors: map[string]string{"accent1": "#112233", "accent6": "#70ad47"}})
+	if c.title != "Sales" || c.legend != "b" || len(c.plots) != 1 || len(c.plots[0].series) != 2 {
+		t.Fatalf("the chart reads %+v", c)
+	}
+	s := c.plots[0].series
+	if s[0].name != "North" || !slices.Equal(s[0].cats, quarters) || !slices.Equal(s[0].vals, []float64{4, 6, 3, 8}) || s[0].color != "#112233" {
+		t.Errorf("the first series reads %+v", s[0])
+	}
+	if s[1].color != "#548235" {
+		t.Errorf("accent 6 at 75%% lightness is %s, want Office's #548235", s[1].color)
+	}
+	if c.axis.format != "0.0" || !c.axis.gridlines {
+		t.Errorf("the value axis reads %+v", c.axis)
+	}
+	if !strings.Contains(chartSVG(root, c.theme, 300, 200), ">Sales</text>") {
+		t.Error("the drawing holds no title")
+	}
+}
+
+// The value axis runs in steps of one, two or five times a power of
+// ten from at or below the least value to at or above the most.
+func TestValueAxisTicksAreRound(t *testing.T) {
+	for _, c := range []struct {
+		lo, hi float64
+		want   []float64
+	}{
+		{0, 8, []float64{0, 2, 4, 6, 8}},
+		{0, 9.5, []float64{0, 2, 4, 6, 8, 10}},
+		{-3, 7, []float64{-4, -2, 0, 2, 4, 6, 8}},
+		{0, 0.37, []float64{0, 0.1, 0.2, 0.3, 0.4}},
+		{5, 5, []float64{5, 5.2, 5.4, 5.6, 5.8, 6}},
+	} {
+		if got := niceTicks(c.lo, c.hi); !slices.EqualFunc(got, c.want, func(a, b float64) bool { return math.Abs(a-b) < 1e-9 }) {
+			t.Errorf("ticks from %g to %g are %v, want %v", c.lo, c.hi, got, c.want)
+		}
+	}
+}
+
+// A malformed chart draws what it can and never fails.
+func FuzzChart(f *testing.F) {
+	for _, c := range goldenCharts {
+		f.Add([]byte(c))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		root, err := parseXML(data)
+		if err != nil {
+			return
+		}
+		chartSVG(root, ooxmlTheme{colors: map[string]string{}}, 200, 120)
+	})
+}
+
+// A chart a sheet's drawing anchors draws over the sheet at the
+// anchor's place and size, in the workbook's theme.
+func TestASheetsChartDrawsWhereItIsAnchored(t *testing.T) {
+	const ws = `Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"`
+	const xdr = `xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"`
+	book := zipOf(t, map[string]string{
+		"[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,
+		"xl/workbook.xml":     `<workbook ` + xlsxMain + `><sheets><sheet name="Charts" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+		"xl/_rels/workbook.xml.rels": `<Relationships ` + relsNS + `><Relationship Id="rId1" ` + ws + ` Target="worksheets/sheet1.xml"/>` +
+			`<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/></Relationships>`,
+		"xl/theme/theme1.xml": `<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:clrScheme name="x">` +
+			`<a:accent1><a:srgbClr val="00AA00"/></a:accent1></a:clrScheme></a:themeElements></a:theme>`,
+		"xl/worksheets/sheet1.xml":            `<worksheet ` + xlsxMain + `><sheetData/><drawing r:id="rId1"/></worksheet>`,
+		"xl/worksheets/_rels/sheet1.xml.rels": `<Relationships ` + relsNS + `><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>`,
+		"xl/drawings/drawing1.xml": `<xdr:wsDr ` + xdr + `><xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:row>0</xdr:row></xdr:from>` +
+			`<xdr:to><xdr:col>5</xdr:col><xdr:row>12</xdr:row></xdr:to><xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Chart 1"/></xdr:nvGraphicFramePr>` +
+			`<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`,
+		"xl/drawings/_rels/drawing1.xml.rels": `<Relationships ` + relsNS + `><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/></Relationships>`,
+		"xl/charts/chart1.xml": chartPart("Green", `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>`+
+			series(0, "S", quarters, []float64{1, 2, 3, 4}, "")+`</c:barChart><c:catAx/><c:valAx/>`, ""),
+	})
+	d, err := Load(book)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := d.Read("sheet1.xhtml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(b)
+	if !strings.Contains(page, `<div class="drawing" style="left:0px;top:0px;width:320px;height:240px"><img src="chart`) {
+		t.Fatalf("the page places no chart:\n%s", page)
+	}
+	p, err := d.Page(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := p.ImageDPI(96)
+	if err != nil {
+		t.Fatal(err)
+	}
+	green := 0
+	for y := img.Rect.Min.Y; y < img.Rect.Max.Y; y++ {
+		for x := img.Rect.Min.X; x < img.Rect.Max.X; x++ {
+			if c := img.RGBAAt(x, y); c.G > 150 && c.R < 40 && c.B < 40 {
+				green++
+			}
+		}
+	}
+	if green < 2000 {
+		t.Errorf("the page draws %d pixels of the theme's accent, want the chart's bars", green)
+	}
+}
+
+// A theme without a colour scheme, and a chart without a plot area,
+// read as nothing rather than failing.
+func TestPartsMissingTheirElementsReadAsNothing(t *testing.T) {
+	o := &ooxml{files: map[string]*zip.File{}}
+	b := zipOf(t, map[string]string{"t.xml": `<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements/></a:theme>`})
+	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.files["t.xml"] = z.File[0]
+	if th := o.readTheme("t.xml"); len(th.colors) != 0 || th.minor != "" {
+		t.Errorf("an empty theme reads %+v", th)
+	}
+	root, err := parseXML([]byte(`<c:chartSpace ` + chartNS + `><c:chart/></c:chartSpace>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := readChart(root, ooxmlTheme{}); len(c.plots) != 0 {
+		t.Errorf("a chart without a plot area reads %+v", c)
+	}
+}

@@ -138,3 +138,21 @@ carries one (out of the workbook, or to a place in it). The workbook's
 media are served as parts of the document. Charts, shapes and groups
 are later patches. `xnode.content` reads an element's text whether or
 not the element is there.
+
+### Charts draw from their cached values
+
+`html/chart.go`, `html/ooxmltheme.go`, `html/xlsxdrawing.go`: upstream
+drew no chart. A DrawingML chart part (`c:chartSpace`) is now drawn as
+an SVG picture from the values its series cache: bar and column charts
+(clustered, stacked, percent stacked; horizontal bars with the first
+category at the bottom), line charts (markers, a blank breaking the
+line unless the chart spans blanks), area charts (stacked, percent
+stacked, edge to edge on a `midCat` axis), pie and doughnut charts,
+each with its title, value axis (round ticks, its bounds, number format
+and gridlines), category labels, data labels and legend, coloured by
+the series' own fills or the theme's accents cycled as Office cycles
+them. DrawingML colours (`srgbClr`, `schemeClr`, `sysClr`, `prstClr`
+with `lumMod`, `lumOff`, `tint`, `shade`, `alpha`) are read once for
+every format. A sheet's charts lie where their anchors put them. The
+renderer is shared: the other chart types, chartex and DOCX, PPTX and
+ODF charts are later patches.

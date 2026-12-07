@@ -107,6 +107,9 @@ func (c *xlsx) writeDrawings(b *strings.Builder, part, path string, g xlsxGrid) 
 // writeDrawing writes what anchor a of the drawing part d holds at box,
 // and reports whether it wrote anything.
 func (c *xlsx) writeDrawing(b *strings.Builder, d, path string, a *xnode, box xlsxBox) bool {
+	if frame := a.child("graphicFrame"); frame != nil {
+		return c.writeChart(b, d, frame, box)
+	}
 	pic := a.child("pic")
 	if pic == nil {
 		return false
@@ -143,4 +146,24 @@ func (c *xlsx) drawingLink(d, path string, h *xnode) string {
 		return c.place(t[strings.Index(t, "#"):], path)
 	}
 	return ""
+}
+
+// writeChart writes the chart a graphic frame of the drawing part d
+// holds at box, drawn from the values its part caches; false for a
+// frame that holds no chart the workbook has.
+func (c *xlsx) writeChart(b *strings.Builder, d string, frame *xnode, box xlsxBox) bool {
+	part := c.o.target(d, frame.child("graphic").child("graphicData").child("chart").rel("id"))
+	if part == "" {
+		return false
+	}
+	root, err := c.o.part(part)
+	if err != nil {
+		return false
+	}
+	name := "chart" + strconv.Itoa(len(c.pages)) + ".svg"
+	c.pages[name] = []byte(chartSVG(root, c.theme, box.w, box.h))
+	b.WriteString(`<div class="drawing" style="left:` + strconv.Itoa(box.x) + "px;top:" + strconv.Itoa(box.y) + "px;width:" + strconv.Itoa(box.w) +
+		"px;height:" + strconv.Itoa(box.h) + `px"><img src="` + name + `" alt="` + esc(frame.child("nvGraphicFramePr").child("cNvPr").at("name")) +
+		`" style="width:` + strconv.Itoa(box.w) + "px;height:" + strconv.Itoa(box.h) + `px"/></div>`)
+	return true
 }

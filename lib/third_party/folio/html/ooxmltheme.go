@@ -34,7 +34,7 @@ func (o *ooxml) readTheme(part string) ooxmlTheme {
 		return t
 	}
 	elems := root.child("themeElements")
-	for _, k := range elems.child("clrScheme").kids {
+	for _, k := range elems.child("clrScheme").children() {
 		if v := k.child("srgbClr").at("val"); v != "" {
 			t.colors[k.name] = ooxmlColor(v)
 		} else if v := k.child("sysClr").at("lastClr"); v != "" {
@@ -160,4 +160,118 @@ func blend(fg, bg string, alpha float64) string {
 	}
 	mix := func(a, b float64) float64 { return float64(a*alpha) + float64(b*(1-alpha)) }
 	return hexOf(mix(fr, br), mix(fgG, bgG), mix(fb, bb))
+}
+
+// drawingColor is the colour a DrawingML colour choice (an element
+// holding one of srgbClr, schemeClr, sysClr, prstClr) gives, its
+// transforms applied (lumMod, lumOff, tint, shade), and its opacity
+// from 0 to 1; "" for none.
+func (t ooxmlTheme) drawingColor(choice *xnode) (string, float64) {
+	if choice == nil {
+		return "", 1
+	}
+	for _, k := range choice.kids {
+		var hex string
+		switch k.name {
+		case "srgbClr":
+			hex = ooxmlColor(k.at("val"))
+		case "sysClr":
+			hex = ooxmlColor(k.at("lastClr"))
+		case "schemeClr":
+			hex = t.colors[schemeName(k.at("val"))]
+		case "prstClr":
+			hex = presetColors[k.at("val")]
+		default:
+			continue
+		}
+		if hex == "" {
+			return "", 1
+		}
+		return colorTransforms(hex, k)
+	}
+	return "", 1
+}
+
+// schemeName is the theme colour a scheme colour names, the text and
+// background aliases resolved as the default colour map does.
+func schemeName(v string) string {
+	switch v {
+	case "tx1":
+		return "dk1"
+	case "bg1":
+		return "lt1"
+	case "tx2":
+		return "dk2"
+	case "bg2":
+		return "lt2"
+	}
+	return v
+}
+
+// presetColors are the DrawingML preset colours a chart or shape names
+// most.
+var presetColors = map[string]string{
+	"black": "#000000", "white": "#ffffff", "red": "#ff0000", "green": "#008000", "blue": "#0000ff",
+	"yellow": "#ffff00", "gray": "#808080", "orange": "#ffa500", "purple": "#800080", "cyan": "#00ffff",
+}
+
+// colorTransforms applies the transforms under the colour element n to
+// hex, in order, and reads its alpha.
+func colorTransforms(hex string, n *xnode) (string, float64) {
+	alpha := 1.0
+	for _, k := range n.kids {
+		v, err := strconv.ParseFloat(k.at("val"), 64)
+		if err != nil {
+			continue
+		}
+		f := v / 100000
+		r, g, b, ok := rgbOf(hex)
+		if !ok {
+			return hex, alpha
+		}
+		switch k.name {
+		case "lumMod", "lumOff":
+			h, s, l := toHSL(r, g, b)
+			if k.name == "lumMod" {
+				l = float64(l * f)
+			} else {
+				l += f
+			}
+			hex = hexOf(fromHSL(h, s, math.Max(0, math.Min(1, l))))
+		case "tint":
+			hex = blend(hex, "#ffffff", f)
+		case "shade":
+			hex = hexOf(float64(r*f), float64(g*f), float64(b*f))
+		case "alpha":
+			alpha = math.Max(0, math.Min(1, f))
+		}
+	}
+	return hex, alpha
+}
+
+// officeAccents are Office's default accent colours, the theme's when a
+// part names none of its own.
+var officeAccents = [...]string{"#4472c4", "#ed7d31", "#a5a5a5", "#ffc000", "#5b9bd5", "#70ad47"}
+
+// accent is the colour of the i'th series or point a chart colours by
+// the theme's accents: accent1 to accent6, then each darker, then each
+// lighter, as Office cycles them.
+func (t ooxmlTheme) accent(i int) string {
+	i = max(i, 0)
+	hex := t.colors["accent"+strconv.Itoa(i%6+1)]
+	if hex == "" {
+		hex = officeAccents[i%6]
+	}
+	r, g, b, ok := rgbOf(hex)
+	if !ok {
+		return hex
+	}
+	h, s, l := toHSL(r, g, b)
+	switch (i / 6) % 3 {
+	case 1:
+		l = float64(l * 0.6)
+	case 2:
+		l = float64(l*0.6) + 0.4
+	}
+	return hexOf(fromHSL(h, s, l))
 }

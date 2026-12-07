@@ -1,0 +1,907 @@
+package html
+
+import (
+	"math"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// A DrawingML chart (c:chartSpace) is drawn from the values its parts
+// cache, as an SVG drawing a page lays out as a picture. One renderer
+// serves every format that carries such charts.
+
+// The limits a chart is read within: its plots, series and points.
+const (
+	chartMaxPlots  = 16
+	chartMaxSeries = 256
+	chartMaxPoints = 4096
+)
+
+// chartFontPx is the size of a chart's labels, and chartTitlePx its
+// title's.
+const (
+	chartFontPx  = 12
+	chartTitlePx = 16
+)
+
+// chartSeries is one series of a chart: its name, its categories and
+// values (NaN where it has none), its colour and opacity, and the
+// colours of its points that set their own.
+type chartSeries struct {
+	name   string
+	cats   []string
+	vals   []float64
+	color  string
+	alpha  float64
+	points map[int]string
+	format string
+	marker bool
+}
+
+// chartPlot is one plot of a chart's plot area: what kind of chart it
+// draws, how its series stack, which way bars run, its series, the hole
+// of a doughnut and its labels.
+type chartPlot struct {
+	kind     string
+	grouping string
+	horiz    bool
+	series   []chartSeries
+	vary     bool
+	hole     float64
+	firstAng float64
+	labels   chartLabels
+}
+
+// chartLabels are what a plot's data labels show.
+type chartLabels struct{ value, percent, category bool }
+
+// chart is a chart read: its title, plots, legend position ("" for no
+// legend), value axis, theme and date system.
+type chart struct {
+	// span joins a line over a point with no value, which otherwise
+	// breaks it (dispBlanksAs span, rather than gap).
+	span   bool
+	title  string
+	plots  []chartPlot
+	legend string
+	axis   chartAxis
+	theme  ooxmlTheme
+	// epoch is the day the chart's serial dates count from.
+	epoch time.Time
+}
+
+// chartAxis is what a chart's value axis says: its bounds if it fixes
+// them, its number format, whether it draws gridlines, and whether it
+// is deleted.
+type chartAxis struct {
+	min, max   *float64
+	format     string
+	gridlines  bool
+	deleted    bool
+	catDeleted bool
+	// onEdges puts the first and last categories' points on the plot's
+	// edges (crossBetween midCat) rather than in their bands' middles.
+	onEdges bool
+}
+
+// readChart reads the chart part root, colouring by theme.
+func readChart(root *xnode, theme ooxmlTheme) chart {
+	ch := root.child("chart")
+	c := chart{theme: theme, epoch: time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)}
+	if on(root.child("date1904")) {
+		c.epoch = time.Date(1904, 1, 1, 0, 0, 0, 0, time.UTC)
+	}
+	c.title = chartTitle(ch)
+	c.span = ch.child("dispBlanksAs").at("val") == "span"
+	if l := ch.child("legend"); l != nil {
+		c.legend = l.child("legendPos").at("val")
+		if c.legend == "" {
+			c.legend = "r"
+		}
+	}
+	area := ch.child("plotArea")
+	index := 0
+	for _, k := range area.children() {
+		if len(c.plots) >= chartMaxPlots || !strings.HasSuffix(k.name, "Chart") {
+			continue
+		}
+		p := chartPlot{kind: strings.TrimSuffix(k.name, "Chart"), grouping: k.child("grouping").at("val")}
+		p.horiz = k.child("barDir").at("val") == "bar"
+		p.vary = on(k.child("varyColors"))
+		if h, err := strconv.ParseFloat(k.child("holeSize").at("val"), 64); err == nil {
+			p.hole = h / 100
+		} else if p.kind == "doughnut" {
+			p.hole = 0.5
+		}
+		p.firstAng, _ = strconv.ParseFloat(k.child("firstSliceAng").at("val"), 64)
+		p.labels = readLabels(k.child("dLbls"))
+		for _, s := range k.all("ser") {
+			if len(p.series) >= chartMaxSeries {
+				break
+			}
+			p.series = append(p.series, c.readSeries(s, index, p))
+			index++
+		}
+		c.plots = append(c.plots, p)
+	}
+	if v := area.child("valAx"); v != nil {
+		c.axis = readAxis(v)
+	}
+	c.axis.catDeleted = on(area.child("catAx").child("delete"))
+	return c
+}
+
+// on reports a CT_Boolean element set: present, its val not 0 or false.
+func on(n *xnode) bool {
+	if n == nil {
+		return false
+	}
+	v := n.at("val")
+	return v != "0" && v != "false"
+}
+
+func readLabels(d *xnode) chartLabels {
+	return chartLabels{value: on(d.child("showVal")), percent: on(d.child("showPercent")), category: on(d.child("showCatName"))}
+}
+
+func readAxis(v *xnode) chartAxis {
+	a := chartAxis{format: v.child("numFmt").at("formatCode"), gridlines: v.child("majorGridlines") != nil, deleted: on(v.child("delete")),
+		onEdges: v.child("crossBetween").at("val") == "midCat"}
+	if f, err := strconv.ParseFloat(v.child("scaling").child("min").at("val"), 64); err == nil {
+		a.min = &f
+	}
+	if f, err := strconv.ParseFloat(v.child("scaling").child("max").at("val"), 64); err == nil {
+		a.max = &f
+	}
+	return a
+}
+
+// chartTitle is the text of a chart's title: its rich text, else, for
+// a title without text, nothing to say it with.
+func chartTitle(ch *xnode) string {
+	t := ch.child("title")
+	if t == nil || on(ch.child("autoTitleDeleted")) && t.child("tx") == nil {
+		return ""
+	}
+	return richText(t.child("tx").child("rich"))
+}
+
+// richText is the text of a DrawingML text body's runs, its paragraphs
+// on lines of their own.
+func richText(body *xnode) string {
+	var lines []string
+	for _, p := range body.all("p") {
+		var b strings.Builder
+		for _, r := range p.all("r") {
+			b.WriteString(r.child("t").content())
+		}
+		lines = append(lines, b.String())
+	}
+	return strings.Join(lines, "\n")
+}
+
+// readSeries reads series s, the index'th of the chart, of plot p.
+func (c chart) readSeries(s *xnode, index int, p chartPlot) chartSeries {
+	sr := chartSeries{alpha: 1, points: map[int]string{}}
+	sr.name = strings.Join(cachedStrings(s.child("tx").child("strRef").child("strCache")), " ")
+	if sr.name == "" {
+		sr.name = s.child("tx").child("v").content()
+	}
+	if sr.name == "" {
+		sr.name = "Series" + strconv.Itoa(index+1)
+	}
+	cat := s.child("cat")
+	if cat == nil {
+		cat = s.child("xVal")
+	}
+	sr.cats = cachedStrings(cat.child("strRef").child("strCache"))
+	if sr.cats == nil {
+		sr.cats = cachedStrings(cat.child("numRef").child("numCache"))
+	}
+	if sr.cats == nil {
+		sr.cats = cachedStrings(cat.child("multiLvlStrRef").child("multiLvlStrCache").child("lvl"))
+	}
+	val := s.child("val")
+	if val == nil {
+		val = s.child("yVal")
+	}
+	cache := val.child("numRef").child("numCache")
+	sr.vals = cachedNumbers(cache)
+	sr.format = cache.child("formatCode").content()
+	sr.color, sr.alpha = c.theme.drawingColor(fillOf(s.child("spPr"), p.kind))
+	if sr.color == "" {
+		sr.color = c.theme.accent(index)
+	}
+	for _, d := range s.all("dPt") {
+		i, err := strconv.Atoi(d.child("idx").at("val"))
+		if err != nil || i < 0 || i >= chartMaxPoints {
+			continue
+		}
+		if col, _ := c.theme.drawingColor(fillOf(d.child("spPr"), p.kind)); col != "" {
+			sr.points[i] = col
+		}
+	}
+	m := s.child("marker").child("symbol").at("val")
+	sr.marker = p.kind == "line" && m != "none" || p.kind == "scatter" && m != "none"
+	return sr
+}
+
+// fillOf is the colour choice a shape's properties paint a series in:
+// a line's stroke, anything else's fill.
+func fillOf(sp *xnode, kind string) *xnode {
+	if kind == "line" || kind == "scatter" || kind == "radar" {
+		if f := sp.child("ln").child("solidFill"); f != nil {
+			return f
+		}
+	}
+	return sp.child("solidFill")
+}
+
+// cachedStrings are a cache's points as texts, by index; nil for no
+// cache.
+func cachedStrings(cache *xnode) []string {
+	if cache == nil {
+		return nil
+	}
+	n, _ := strconv.Atoi(cache.child("ptCount").at("val"))
+	n = max(0, min(n, chartMaxPoints))
+	out := make([]string, n)
+	for _, pt := range cache.all("pt") {
+		i, err := strconv.Atoi(pt.at("idx"))
+		if err != nil || i < 0 || i >= chartMaxPoints {
+			continue
+		}
+		for i >= len(out) {
+			out = append(out, "")
+		}
+		out[i] = pt.child("v").content()
+	}
+	return out
+}
+
+// cachedNumbers are a cache's points as numbers, NaN where it has none.
+func cachedNumbers(cache *xnode) []float64 {
+	texts := cachedStrings(cache)
+	out := make([]float64, len(texts))
+	for i, t := range texts {
+		v, err := strconv.ParseFloat(strings.TrimSpace(t), 64)
+		if err != nil {
+			v = math.NaN()
+		}
+		out[i] = v
+	}
+	return out
+}
+
+// chartSVG draws the chart part root, coloured by theme, w by h pixels.
+func chartSVG(root *xnode, theme ooxmlTheme, w, h int) string {
+	c := readChart(root, theme)
+	d := &chartDraw{c: c, w: float64(w), h: float64(h)}
+	d.b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + strconv.Itoa(w) + `" height="` + strconv.Itoa(h) +
+		`" viewBox="0 0 ` + strconv.Itoa(w) + " " + strconv.Itoa(h) + `" font-family="Calibri, sans-serif" font-size="` + strconv.Itoa(chartFontPx) + `">`)
+	d.b.WriteString(`<rect width="` + strconv.Itoa(w) + `" height="` + strconv.Itoa(h) + `" fill="#ffffff" stroke="#d9d9d9"/>`)
+	d.draw()
+	d.b.WriteString("</svg>")
+	return d.b.String()
+}
+
+// chartDraw draws one chart into an SVG drawing: what is left of the
+// drawing for the plot (x, y, pw, ph) as the title and legend take
+// their room.
+type chartDraw struct {
+	c             chart
+	w, h          float64
+	x, y, pw, ph  float64
+	b             strings.Builder
+	legendEntries []legendEntry
+}
+
+type legendEntry struct{ name, color string }
+
+func (d *chartDraw) draw() {
+	const pad = 8
+	d.x, d.y, d.pw, d.ph = pad, pad, d.w-2*pad, d.h-2*pad
+	if d.c.title != "" {
+		d.text(d.w/2, d.y+chartTitlePx, d.c.title, "middle", chartTitlePx, "#404040")
+		d.y += chartTitlePx + 8
+		d.ph -= chartTitlePx + 8
+	}
+	d.legendEntries = d.entries()
+	d.legendRoom()
+	for _, p := range d.c.plots {
+		switch p.kind {
+		case "pie", "pie3D", "doughnut", "ofPie":
+			d.pie(p)
+			continue
+		}
+	}
+	cartesian := false
+	for _, p := range d.c.plots {
+		switch p.kind {
+		case "bar", "bar3D", "line", "line3D", "area", "area3D":
+			cartesian = true
+		}
+	}
+	if cartesian {
+		d.cartesian()
+	}
+	d.legend()
+}
+
+// entries are the legend's entries: each series, or each point of a
+// single pie's or a plot that varies its colours by point.
+func (d *chartDraw) entries() []legendEntry {
+	if d.c.legend == "" {
+		return nil
+	}
+	var out []legendEntry
+	for _, p := range d.c.plots {
+		pie := p.kind == "pie" || p.kind == "pie3D" || p.kind == "doughnut" || p.kind == "ofPie"
+		if (pie || p.vary) && len(p.series) == 1 {
+			s := p.series[0]
+			for i, cat := range s.cats {
+				out = append(out, legendEntry{cat, d.pointColor(s, i, true)})
+			}
+			continue
+		}
+		for _, s := range p.series {
+			out = append(out, legendEntry{s.name, s.color})
+		}
+	}
+	return out
+}
+
+// pointColor is the colour of point i of series s: its own, else the
+// theme's accent for the point where the plot varies colours by point,
+// else the series'.
+func (d *chartDraw) pointColor(s chartSeries, i int, vary bool) string {
+	if c, ok := s.points[i]; ok {
+		return c
+	}
+	if vary {
+		return d.c.theme.accent(i)
+	}
+	return s.color
+}
+
+// legendRoom takes the legend's room from the plot's side it is on.
+func (d *chartDraw) legendRoom() {
+	if len(d.legendEntries) == 0 {
+		return
+	}
+	switch d.c.legend {
+	case "b", "t":
+		room := float64(chartFontPx + 12)
+		d.ph -= room
+		if d.c.legend == "t" {
+			d.y += room
+		}
+	default:
+		widest := 0.0
+		for _, e := range d.legendEntries {
+			widest = max(widest, textWidth(e.name))
+		}
+		room := math.Min(widest+28, d.pw/3)
+		d.pw -= room
+		if d.c.legend == "l" {
+			d.x += room
+		}
+	}
+}
+
+// legend draws the legend's entries, a swatch and a name each.
+func (d *chartDraw) legend() {
+	if len(d.legendEntries) == 0 {
+		return
+	}
+	row := float64(chartFontPx + 6)
+	switch d.c.legend {
+	case "b", "t":
+		total := 0.0
+		for _, e := range d.legendEntries {
+			total += textWidth(e.name) + 24
+		}
+		x := (d.w - total) / 2
+		y := d.h - 8 - chartFontPx/2
+		if d.c.legend == "t" {
+			y = d.y - chartFontPx
+		}
+		for _, e := range d.legendEntries {
+			d.swatch(x, y-4, e.color)
+			d.text(x+12, y+4, e.name, "start", chartFontPx, "#595959")
+			x += textWidth(e.name) + 24
+		}
+	default:
+		x := d.x + d.pw + 12
+		if d.c.legend == "l" {
+			x = 8
+		}
+		y := d.y + d.ph/2 - float64(len(d.legendEntries))*row/2
+		for _, e := range d.legendEntries {
+			d.swatch(x, y+row/2-4, e.color)
+			d.text(x+12, y+row/2+4, e.name, "start", chartFontPx, "#595959")
+			y += row
+		}
+	}
+}
+
+func (d *chartDraw) swatch(x, y float64, col string) {
+	d.b.WriteString(`<rect x="` + f2(x) + `" y="` + f2(y) + `" width="8" height="8" fill="` + col + `"/>`)
+}
+
+// text writes s at x, y anchored as anchor says, a line for each of its
+// lines.
+func (d *chartDraw) text(x, y float64, s, anchor string, size int, col string) {
+	for i, line := range strings.Split(s, "\n") {
+		d.b.WriteString(`<text x="` + f2(x) + `" y="` + f2(y+float64(i*(size+2))) + `" text-anchor="` + anchor + `" font-size="` + strconv.Itoa(size) +
+			`" fill="` + col + `">` + esc(line) + "</text>")
+	}
+}
+
+// textWidth is about how wide s is at the chart's label size.
+func textWidth(s string) float64 { return float64(len([]rune(s))) * chartFontPx * 0.55 }
+
+func f2(v float64) string { return strconv.FormatFloat(math.Round(v*100)/100, 'f', -1, 64) }
+
+// pie draws a pie's or doughnut's first series, from firstSliceAng
+// clockwise from the top, with its labels.
+func (d *chartDraw) pie(p chartPlot) {
+	if len(p.series) == 0 {
+		return
+	}
+	s := p.series[0]
+	total := 0.0
+	for _, v := range s.vals {
+		if v > 0 {
+			total += v
+		}
+	}
+	if total <= 0 {
+		return
+	}
+	cx, cy := d.x+d.pw/2, d.y+d.ph/2
+	r := math.Min(d.pw, d.ph)/2 - 4
+	inner := r * p.hole
+	at := p.firstAng * math.Pi / 180
+	for i, v := range s.vals {
+		if !(v > 0) {
+			continue
+		}
+		sweep := v / total * 2 * math.Pi
+		d.slice(cx, cy, r, inner, at, at+sweep, d.pointColor(s, i, p.vary || len(s.points) == 0))
+		if p.labels.value || p.labels.percent || p.labels.category {
+			mid := at + sweep/2
+			lr := (r + inner) / 2
+			if inner == 0 {
+				lr = r * 0.65
+			}
+			var parts []string
+			if p.labels.category && i < len(s.cats) {
+				parts = append(parts, s.cats[i])
+			}
+			if p.labels.value {
+				parts = append(parts, d.number(v, s.format))
+			}
+			if p.labels.percent {
+				parts = append(parts, strconv.Itoa(int(math.Round(v/total*100)))+"%")
+			}
+			d.text(cx+lr*math.Sin(mid), cy-lr*math.Cos(mid)+4, strings.Join(parts, "\n"), "middle", chartFontPx, "#ffffff")
+		}
+		at += sweep
+	}
+}
+
+// slice draws a ring slice (a pie slice where inner is 0) from angle a0
+// to a1, clockwise from the top.
+func (d *chartDraw) slice(cx, cy, r, inner, a0, a1 float64, col string) {
+	pt := func(rad, a float64) string { return f2(cx+rad*math.Sin(a)) + " " + f2(cy-rad*math.Cos(a)) }
+	large := "0"
+	if a1-a0 > math.Pi {
+		large = "1"
+	}
+	if a1-a0 >= 2*math.Pi-1e-9 {
+		d.b.WriteString(`<circle cx="` + f2(cx) + `" cy="` + f2(cy) + `" r="` + f2(r) + `" fill="` + col + `"/>`)
+		if inner > 0 {
+			d.b.WriteString(`<circle cx="` + f2(cx) + `" cy="` + f2(cy) + `" r="` + f2(inner) + `" fill="#ffffff"/>`)
+		}
+		return
+	}
+	path := "M" + pt(r, a0) + "A" + f2(r) + " " + f2(r) + " 0 " + large + " 1 " + pt(r, a1)
+	if inner > 0 {
+		path += "L" + pt(inner, a1) + "A" + f2(inner) + " " + f2(inner) + " 0 " + large + " 0 " + pt(inner, a0) + "Z"
+	} else {
+		path += "L" + f2(cx) + " " + f2(cy) + "Z"
+	}
+	d.b.WriteString(`<path d="` + path + `" fill="` + col + `" stroke="#ffffff" stroke-width="1"/>`)
+}
+
+// number writes v in format, the value axis's when the series has none.
+func (d *chartDraw) number(v float64, format string) string {
+	if format == "" {
+		format = d.c.axis.format
+	}
+	return parseNumFormat(format, nil).number(v, d.c.epoch).text
+}
+
+// cartesian draws the bar, line and area plots over shared axes.
+func (d *chartDraw) cartesian() {
+	ncats, horiz := 0, false
+	var cats []string
+	lo, hi := math.Inf(1), math.Inf(-1)
+	for _, p := range d.c.plots {
+		if p.kind == "bar" || p.kind == "bar3D" {
+			horiz = horiz || p.horiz
+		}
+		for _, s := range p.series {
+			if len(s.vals) > ncats {
+				ncats, cats = len(s.vals), s.cats
+			}
+		}
+		plo, phi := plotRange(p)
+		lo, hi = math.Min(lo, plo), math.Max(hi, phi)
+	}
+	if ncats == 0 || math.IsInf(lo, 0) {
+		return
+	}
+	lo, hi = math.Min(lo, 0), math.Max(hi, 0)
+	if d.c.axis.min != nil {
+		lo = *d.c.axis.min
+	}
+	if d.c.axis.max != nil {
+		hi = *d.c.axis.max
+	}
+	ticks := niceTicks(lo, hi)
+	lo, hi = ticks[0], ticks[len(ticks)-1]
+	labelW := 0.0
+	if !d.c.axis.deleted {
+		for _, t := range ticks {
+			labelW = math.Max(labelW, textWidth(d.number(t, "")))
+		}
+	}
+	catH := float64(chartFontPx + 6)
+	if d.c.axis.catDeleted {
+		catH = 0
+	}
+	ax := &chartAxes{x: d.x, y: d.y, w: d.pw, h: d.ph, lo: lo, hi: hi, n: ncats, horiz: horiz, onEdges: d.c.axis.onEdges && !horiz}
+	if horiz {
+		catW := 0.0
+		for _, c := range cats {
+			catW = math.Max(catW, textWidth(c))
+		}
+		ax.x += catW + 6
+		ax.w -= catW + 6
+		ax.h -= float64(chartFontPx + 6)
+	} else {
+		ax.x += labelW + 6
+		ax.w -= labelW + 6
+		ax.h -= catH
+	}
+	if ax.w <= 0 || ax.h <= 0 {
+		return
+	}
+	d.grid(ax, ticks, cats)
+	for _, p := range d.c.plots {
+		switch p.kind {
+		case "area", "area3D":
+			d.areas(ax, p)
+		}
+	}
+	for _, p := range d.c.plots {
+		switch p.kind {
+		case "bar", "bar3D":
+			d.bars(ax, p)
+		}
+	}
+	for _, p := range d.c.plots {
+		switch p.kind {
+		case "line", "line3D":
+			d.lines(ax, p)
+		}
+	}
+	d.b.WriteString(`<line x1="` + f2(ax.x) + `" y1="` + f2(ax.y+ax.h) + `" x2="` + f2(ax.x+ax.w) + `" y2="` + f2(ax.y+ax.h) + `" stroke="#bfbfbf"/>`)
+}
+
+// plotRange is the least and most a plot reaches, stacked plots by their
+// stacks and a percent stacked one 0 to 1.
+func plotRange(p chartPlot) (lo, hi float64) {
+	lo, hi = math.Inf(1), math.Inf(-1)
+	switch p.grouping {
+	case "percentStacked":
+		return 0, 1
+	case "stacked":
+		n := 0
+		for _, s := range p.series {
+			n = max(n, len(s.vals))
+		}
+		for i := range n {
+			pos, neg := 0.0, 0.0
+			for _, s := range p.series {
+				if i < len(s.vals) && !math.IsNaN(s.vals[i]) {
+					if s.vals[i] >= 0 {
+						pos += s.vals[i]
+					} else {
+						neg += s.vals[i]
+					}
+				}
+			}
+			lo, hi = math.Min(lo, neg), math.Max(hi, pos)
+		}
+		return lo, hi
+	}
+	for _, s := range p.series {
+		for _, v := range s.vals {
+			if !math.IsNaN(v) {
+				lo, hi = math.Min(lo, v), math.Max(hi, v)
+			}
+		}
+	}
+	return lo, hi
+}
+
+// niceTicks are the value axis's ticks from below lo to above hi in
+// steps of 1, 2 or 5 times a power of ten, about five of them.
+func niceTicks(lo, hi float64) []float64 {
+	if hi <= lo {
+		hi = lo + 1
+	}
+	raw := (hi - lo) / 5
+	mag := math.Pow(10, math.Floor(math.Log10(raw)))
+	step := mag
+	for _, m := range []float64{1, 2, 5, 10} {
+		if raw <= m*mag {
+			step = m * mag
+			break
+		}
+	}
+	start := math.Floor(lo/step) * step
+	var out []float64
+	for v := start; v <= hi+step*1e-9 && len(out) < 50; v += step {
+		out = append(out, math.Round(v/step)*step)
+	}
+	if out[len(out)-1] < hi {
+		out = append(out, out[len(out)-1]+step)
+	}
+	return out
+}
+
+// chartAxes is a cartesian plot's frame: where it lies, the values its
+// value axis runs from and to, how many categories it has, and whether
+// its categories run down rather than across.
+type chartAxes struct {
+	x, y, w, h float64
+	lo, hi     float64
+	n          int
+	horiz      bool
+	onEdges    bool
+}
+
+// valuePos is where value v lies along the value axis: up from the
+// bottom, or right from the left for horizontal bars.
+func (a *chartAxes) valuePos(v float64) float64 {
+	f := (v - a.lo) / (a.hi - a.lo)
+	if a.horiz {
+		return a.x + f*a.w
+	}
+	return a.y + a.h - f*a.h
+}
+
+// band is where category i's band starts and how wide it is, the
+// first category at the left, or at the bottom for horizontal bars.
+func (a *chartAxes) band(i int) (float64, float64) {
+	if a.horiz {
+		size := a.h / float64(a.n)
+		return a.y + float64(a.n-1-i)*size, size
+	}
+	size := a.w / float64(a.n)
+	return a.x + float64(i)*size, size
+}
+
+// point is where category i's point of a line or area lies along the
+// category axis: its band's middle, or, on an axis that puts them on
+// its edges, evenly from edge to edge.
+func (a *chartAxes) point(i int) float64 {
+	if a.onEdges && a.n > 1 {
+		return a.x + float64(i)*a.w/float64(a.n-1)
+	}
+	at, size := a.band(i)
+	return at + size/2
+}
+
+// grid draws the gridlines, the value labels and the category labels.
+func (d *chartDraw) grid(a *chartAxes, ticks []float64, cats []string) {
+	for _, t := range ticks {
+		p := a.valuePos(t)
+		label := d.number(t, "")
+		if a.horiz {
+			if d.c.axis.gridlines {
+				d.b.WriteString(`<line x1="` + f2(p) + `" y1="` + f2(a.y) + `" x2="` + f2(p) + `" y2="` + f2(a.y+a.h) + `" stroke="#d9d9d9"/>`)
+			}
+			if !d.c.axis.deleted {
+				d.text(p, a.y+a.h+chartFontPx+2, label, "middle", chartFontPx, "#595959")
+			}
+			continue
+		}
+		if d.c.axis.gridlines {
+			d.b.WriteString(`<line x1="` + f2(a.x) + `" y1="` + f2(p) + `" x2="` + f2(a.x+a.w) + `" y2="` + f2(p) + `" stroke="#d9d9d9"/>`)
+		}
+		if !d.c.axis.deleted {
+			d.text(a.x-6, p+4, label, "end", chartFontPx, "#595959")
+		}
+	}
+	if d.c.axis.catDeleted {
+		return
+	}
+	for i := range a.n {
+		if i >= len(cats) {
+			break
+		}
+		if a.horiz {
+			at, size := a.band(i)
+			d.text(a.x-6, at+size/2+4, cats[i], "end", chartFontPx, "#595959")
+			continue
+		}
+		d.text(a.point(i), a.y+a.h+chartFontPx+2, cats[i], "middle", chartFontPx, "#595959")
+	}
+}
+
+// bars draws a bar plot's series: side by side, or stacked.
+func (d *chartDraw) bars(a *chartAxes, p chartPlot) {
+	stacked := p.grouping == "stacked" || p.grouping == "percentStacked"
+	n := len(p.series)
+	if n == 0 {
+		return
+	}
+	for i := range a.n {
+		at, size := a.band(i)
+		inner := size * 0.7
+		start := at + (size-inner)/2
+		pos, neg, total := 0.0, 0.0, 0.0
+		if p.grouping == "percentStacked" {
+			for _, s := range p.series {
+				if i < len(s.vals) && !math.IsNaN(s.vals[i]) {
+					total += math.Abs(s.vals[i])
+				}
+			}
+		}
+		for k, s := range p.series {
+			if i >= len(s.vals) || math.IsNaN(s.vals[i]) {
+				continue
+			}
+			v := s.vals[i]
+			if total > 0 {
+				v /= total
+			}
+			base := 0.0
+			if stacked {
+				if v >= 0 {
+					base, pos = pos, pos+v
+				} else {
+					base, neg = neg, neg+v
+				}
+			}
+			off, thick := start, inner
+			if !stacked {
+				thick = inner / float64(n)
+				off = start + float64(k)*thick
+			}
+			v0, v1 := a.valuePos(base), a.valuePos(base+v)
+			col := d.pointColor(s, i, p.vary && n == 1)
+			if a.horiz {
+				d.rect(math.Min(v0, v1), off, math.Abs(v1-v0), thick, col, s.alpha)
+			} else {
+				d.rect(off, math.Min(v0, v1), thick, math.Abs(v1-v0), col, s.alpha)
+			}
+			if p.labels.value {
+				if a.horiz {
+					d.text(math.Max(v0, v1)+3, off+thick/2+4, d.number(s.vals[i], s.format), "start", chartFontPx, "#404040")
+				} else {
+					d.text(off+thick/2, math.Min(v0, v1)-3, d.number(s.vals[i], s.format), "middle", chartFontPx, "#404040")
+				}
+			}
+		}
+	}
+}
+
+func (d *chartDraw) rect(x, y, w, h float64, col string, alpha float64) {
+	d.b.WriteString(`<rect x="` + f2(x) + `" y="` + f2(y) + `" width="` + f2(w) + `" height="` + f2(h) + `" fill="` + col + `"`)
+	if alpha < 1 {
+		d.b.WriteString(` fill-opacity="` + f2(alpha) + `"`)
+	}
+	d.b.WriteString("/>")
+}
+
+// stacks are the tops each series of a plot reaches at each category,
+// stacked as the plot stacks, and the bottoms it starts from.
+func stacks(p chartPlot, n int) (tops, bottoms [][]float64) {
+	tops, bottoms = make([][]float64, len(p.series)), make([][]float64, len(p.series))
+	run := make([]float64, n)
+	totals := make([]float64, n)
+	if p.grouping == "percentStacked" {
+		for _, s := range p.series {
+			for i := range min(n, len(s.vals)) {
+				if !math.IsNaN(s.vals[i]) {
+					totals[i] += math.Abs(s.vals[i])
+				}
+			}
+		}
+	}
+	for k, s := range p.series {
+		tops[k], bottoms[k] = make([]float64, n), make([]float64, n)
+		for i := range n {
+			v := math.NaN()
+			if i < len(s.vals) {
+				v = s.vals[i]
+			}
+			if totals[i] > 0 {
+				v /= totals[i]
+			}
+			if p.grouping == "stacked" || p.grouping == "percentStacked" {
+				bottoms[k][i] = run[i]
+				if !math.IsNaN(v) {
+					run[i] += v
+				}
+				tops[k][i] = run[i]
+				continue
+			}
+			tops[k][i] = v
+		}
+	}
+	return tops, bottoms
+}
+
+// lines draws a line plot's series, a point in each category, with
+// its markers; a point with no value breaks the line, unless the chart
+// spans blanks.
+func (d *chartDraw) lines(a *chartAxes, p chartPlot) {
+	tops, _ := stacks(p, a.n)
+	for k, s := range p.series {
+		var runs [][]string
+		var run []string
+		for i, v := range tops[k] {
+			if math.IsNaN(v) {
+				if !d.c.span && len(run) > 0 {
+					runs, run = append(runs, run), nil
+				}
+				continue
+			}
+			run = append(run, f2(a.point(i))+","+f2(a.valuePos(v)))
+		}
+		if len(run) > 0 {
+			runs = append(runs, run)
+		}
+		for _, pts := range runs {
+			d.b.WriteString(`<polyline points="` + strings.Join(pts, " ") + `" fill="none" stroke="` + s.color + `" stroke-width="2.25"/>`)
+			if !s.marker {
+				continue
+			}
+			for _, pt := range pts {
+				x, y, _ := strings.Cut(pt, ",")
+				d.b.WriteString(`<circle cx="` + x + `" cy="` + y + `" r="3" fill="` + s.color + `"/>`)
+			}
+		}
+	}
+}
+
+// areas draws an area plot's series, each down to the series under it
+// or to the axis.
+func (d *chartDraw) areas(a *chartAxes, p chartPlot) {
+	tops, bottoms := stacks(p, a.n)
+	for k, s := range p.series {
+		var up, down []string
+		for i := range a.n {
+			v := tops[k][i]
+			if math.IsNaN(v) {
+				v = bottoms[k][i]
+			}
+			x := a.point(i)
+			up = append(up, f2(x)+","+f2(a.valuePos(v)))
+			down = append([]string{f2(x) + "," + f2(a.valuePos(bottoms[k][i]))}, down...)
+		}
+		d.b.WriteString(`<polygon points="` + strings.Join(append(up, down...), " ") + `" fill="` + s.color + `"`)
+		if s.alpha < 1 {
+			d.b.WriteString(` fill-opacity="` + f2(s.alpha) + `"`)
+		}
+		d.b.WriteString("/>")
+	}
+}
