@@ -254,28 +254,44 @@ func TestAnInputMethodGrabsTheKeyboard(t *testing.T) {
 	}
 }
 
-func TestInputMethodPopupsSitUnderTheTextCursor(t *testing.T) {
-	t.Parallel()
-	h := Start(t, small)
+type inputPopup struct {
+	*method
+	s     *cw.WlSurface
+	rects *rectangleLog
+}
+
+func (p *inputPopup) draw(t *testing.T, size image.Point) {
+	t.Helper()
+	if err := errors.Join(p.s.Attach(p.c.Buffer(size, 0, testclient.Fill(0xff, 0, 0xff)), 0, 0), p.s.DamageBuffer(0, 0, int32(size.X), int32(size.Y)), p.s.Commit(), p.c.Display.Flush()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func popupUnderTheTextCursor(t *testing.T, h *Harness) (*typist, *inputPopup) {
+	t.Helper()
 	ty := typing(t, h, "editor")
 	until(t, ty.c, "the focused text input entered", &ty.log.log, "enter")
 	m := inputMethod(t, h)
-	s := m.c.Surface()
-	rects := &rectangleLog{}
-	if _, err := m.im.GetInputPopupSurface(rects, s); err != nil {
+	p := &inputPopup{method: m, s: m.c.Surface(), rects: &rectangleLog{}}
+	if _, err := m.im.GetInputPopupSurface(p.rects, p.s); err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(s.Attach(m.c.Buffer(image.Pt(20, 10), 0, testclient.Fill(0xff, 0, 0xff)), 0, 0), s.DamageBuffer(0, 0, 20, 10), s.Commit(), m.c.Display.Flush()); err != nil {
-		t.Fatal(err)
-	}
+	m.in.Name(p.s, "popup")
+	p.draw(t, image.Pt(20, 10))
 	ty.commit(t, ty.ti.Enable, func() error { return ty.ti.SetCursorRectangle(30, 20, 2, 16) })
 	until(t, m.c, "the input method activated", &m.log.log, "activate", "done")
 	h.Eventually("the popup under the text cursor", showing(31+1, 36+1, [3]byte{0xff, 0, 0xff}))
-	m.c.DispatchUntil("the text input rectangle", func() bool { return len(rects.rects) > 0 })
-	if got, want := rects.rects[len(rects.rects)-1], image.Rect(0, -16, 2, 0); got != want {
+	return ty, p
+}
+
+func TestInputMethodPopupsSitUnderTheTextCursor(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small)
+	ty, m := popupUnderTheTextCursor(t, h)
+	m.c.DispatchUntil("the text input rectangle", func() bool { return len(m.rects.rects) > 0 })
+	if got, want := m.rects.rects[len(m.rects.rects)-1], image.Rect(0, -16, 2, 0); got != want {
 		t.Fatalf("the popup was told the cursor is at %v, want %v", got, want)
 	}
-	m.in.Name(s, "popup")
 	h.click(0, 35, 40, btnLeft)
 	m.c.DispatchUntil("the click on the popup", func() bool { return slices.Contains(m.in.Log, "button 272 0") })
 	if !slices.Contains(m.in.Log, "enter popup 5,4") {

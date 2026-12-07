@@ -3,6 +3,7 @@ package harness
 import (
 	"errors"
 	"image"
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -131,4 +132,96 @@ func TestARestackedSubsurfaceMovesPointerFocusAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.expect("leave win", "enter child 0,50", "frame")
+}
+
+func (r *inputRig) refreshesOf(commits int, commit func(i int)) uint64 {
+	r.t.Helper()
+	r.c.Sync()
+	before := r.pointerRefreshes()
+	for i := range commits {
+		commit(i)
+	}
+	r.c.Sync()
+	return r.pointerRefreshes() - before
+}
+
+func TestAnAnimatedCursorLeavesThePointerAlone(t *testing.T) {
+	t.Parallel()
+	r := startInput(t)
+	r.expect("kb_enter win", "enter win 80,50", "frame")
+	cursor := r.c.Surface()
+	colours := [][3]byte{{0, 0, 0xff}, {0, 0xff, 0}}
+	draw := func(i int, requests ...func() error) {
+		c := colours[i%len(colours)]
+		send(t, append([]func() error{
+			func() error {
+				return cursor.Attach(r.c.Buffer(image.Pt(8, 8), 0, testclient.Fill(c[0], c[1], c[2])), 0, 0)
+			},
+			func() error { return cursor.DamageBuffer(0, 0, 8, 8) },
+			cursor.Commit,
+		}, requests...)...)
+	}
+	draw(0, func() error { return r.in.Pointer.SetCursor(r.in.Serial, cursor, 4, 4) }, r.c.Display.Flush)
+	r.h.Eventually("the client cursor on the pointer", showing(77, 47, [3]byte{0xff, 0, 0}))
+	const frames = 5
+	if got := r.refreshesOf(frames, func(i int) { draw(i+1, r.c.Display.Flush) }); got != 0 {
+		t.Fatalf("%d frames of an animated cursor refreshed the pointer %d times, want none", frames, got)
+	}
+	r.h.Eventually("the cursor's last frame on the pointer", showing(77, 47, [3]byte{0, 0xff, 0}))
+	r.heardNothing("the pointer under an animated cursor")
+}
+
+func TestADragIconRedrawLeavesThePointerAlone(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small)
+	a := join(t, h, "a")
+	r := &inputRig{t: t, h: h, c: a.c, in: a.in, w: a.w}
+	r.moveOn(0, 20, 50)
+	a.seen(t, "the pointer over a", func() bool { return slices.Contains(a.in.Log, "motion 20,50") })
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		return leftButton(b, true)
+	})
+	a.seen(t, "the press", func() bool { return a.in.Press != 0 })
+	dragged := a.c.DataSource(map[string]string{"text/plain": "x"})
+	icon := a.c.Surface()
+	draw := func(c [3]byte) {
+		if err := errors.Join(icon.Attach(a.c.Buffer(image.Pt(6, 6), 0, testclient.Fill(c[0], c[1], c[2])), 0, 0), icon.DamageBuffer(0, 0, 6, 6), icon.Commit(), a.c.Display.Flush()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(dragged.Data.SetActions(cw.WlDataDeviceManagerDndActionCopy), a.cb.Device.StartDrag(dragged.Data, a.w.Surface, icon, a.in.Press)); err != nil {
+		t.Fatal(err)
+	}
+	draw([3]byte{0x80, 0x80, 0x80})
+	h.Eventually("the drag icon at the pointer", showing(22, 52, gray))
+	const redraws = 4
+	if got := r.refreshesOf(redraws, func(i int) { draw([3]byte{0x80, 0x80, byte(0x81 + i)}) }); got != 0 {
+		t.Fatalf("%d redraws of a drag icon refreshed the pointer %d times, want none", redraws, got)
+	}
+	h.Eventually("the drag icon's last redraw at the pointer", showing(22, 52, [3]byte{0x80 + redraws, 0x80, 0x80}))
+}
+
+func TestAnInputMethodPopupRefreshesThePointerOnlyWhenItsPlacementChanged(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small)
+	ty, p := popupUnderTheTextCursor(t, h)
+	p.draw(t, image.Pt(20, 10))
+	r := &inputRig{t: t, h: h, c: p.c, in: p.in}
+	r.moveOn(0, 55, 40)
+	ty.seen(t, "the pointer over the editor beside the popup", func() bool { return slices.Contains(ty.in.Log, "motion 55,40") })
+	p.c.Sync()
+	r.seen = len(p.in.Log)
+
+	const redraws = 4
+	if got := r.refreshesOf(redraws, func(int) { p.draw(t, image.Pt(20, 10)) }); got != 0 {
+		t.Fatalf("%d same-size redraws of an input method popup refreshed the pointer %d times, want none", redraws, got)
+	}
+	r.heardNothing("the pointer beside a redrawing popup")
+
+	p.draw(t, image.Pt(30, 10))
+	r.expect("enter popup 25,4", "frame")
+	p.draw(t, image.Pt(30, 10))
+	r.heardNothing("the popup redrawn at its new size")
+	p.draw(t, image.Pt(20, 10))
+	r.expect("leave popup", "frame")
 }

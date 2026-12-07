@@ -40,22 +40,41 @@ type placedInputPopup struct {
 	cursor image.Rectangle
 }
 
+func (c *Compositor) placeInputPopup(p inputmethod.Popup) (placedInputPopup, bool) {
+	org, ok := c.baseOrigin(p.Anchor)
+	if !ok || p.Surface.Buffer() == nil {
+		return placedInputPopup{}, false
+	}
+	cursor := image.Rectangle{Min: org.child(p.Cursor.Min).at().pixel(), Max: org.child(p.Cursor.Max).at().pixel()}
+	below := image.Pt(cursor.Min.X, cursor.Max.Y)
+	at := image.Rectangle{Min: below, Max: below.Add(p.Surface.Size())}
+	if out := c.outputAt(point{float64(cursor.Min.X), float64(cursor.Min.Y)}); out != nil {
+		at = clampInto(at, out.Logical())
+	}
+	return placedInputPopup{popup: p, at: at, cursor: cursor}, true
+}
+
 func (c *Compositor) inputPopups() []placedInputPopup {
 	var placed []placedInputPopup
 	for _, p := range c.inputMethods.Popups() {
-		org, ok := c.baseOrigin(p.Anchor)
-		if !ok || p.Surface.Buffer() == nil {
-			continue
+		if at, ok := c.placeInputPopup(p); ok {
+			placed = append(placed, at)
 		}
-		cursor := image.Rectangle{Min: org.child(p.Cursor.Min).at().pixel(), Max: org.child(p.Cursor.Max).at().pixel()}
-		below := image.Pt(cursor.Min.X, cursor.Max.Y)
-		at := image.Rectangle{Min: below, Max: below.Add(p.Surface.Size())}
-		if out := c.outputAt(point{float64(cursor.Min.X), float64(cursor.Min.Y)}); out != nil {
-			at = clampInto(at, out.Logical())
-		}
-		placed = append(placed, placedInputPopup{popup: p, at: at, cursor: cursor})
 	}
 	return placed
+}
+
+func (c *Compositor) inputPopupPlacement(root *surface.Surface) (image.Rectangle, placing) {
+	for _, p := range c.inputMethods.Popups() {
+		if p.Surface != root {
+			continue
+		}
+		if at, ok := c.placeInputPopup(p); ok {
+			return at.at, placedAt
+		}
+		return image.Rectangle{}, unplaced
+	}
+	return image.Rectangle{}, inputless
 }
 
 func (c *Compositor) drawInputPopups(pass *frame, o *output.Output, shown []*surface.Surface) ([]*surface.Surface, error) {

@@ -84,9 +84,10 @@ func (c *Compositor) Committed(s *surface.Surface) error {
 	}
 	_, stillDrawable := c.textures[s]
 	root := s.Root()
-	reach := c.footprintMoved(s, root) || drawable != stillDrawable
+	moved, p := c.footprintMoved(s, root)
+	reach := moved || drawable != stillDrawable
 	err := errors.Join(c.cursorCommitted(s), c.noteCommit(s, reach || s.Restacked()), c.updateCursorSessions())
-	if reach || s.InputChanged() || s.Restacked() {
+	if p != inputless && (reach || s.InputChanged() || s.Restacked()) {
 		err = errors.Join(err, c.refreshPointer())
 	}
 	d := s.Damage()
@@ -125,22 +126,37 @@ type placedRole interface {
 	Placement() image.Rectangle
 }
 
+type placing uint8
+
+const (
+	inputless placing = iota
+	unplaced
+	placedAt
+)
+
 type footprint struct {
 	bounds, placement image.Rectangle
 }
 
-func (c *Compositor) footprintMoved(s, root *surface.Surface) bool {
-	role, placed := root.Role().(placedRole)
-	if !placed {
-		return true
+func (c *Compositor) placement(root *surface.Surface) (image.Rectangle, placing) {
+	if role, ok := root.Role().(placedRole); ok {
+		return role.Placement(), placedAt
 	}
-	now := footprint{root.TreeBounds(), role.Placement()}
+	return c.inputPopupPlacement(root)
+}
+
+func (c *Compositor) footprintMoved(s, root *surface.Surface) (bool, placing) {
+	at, p := c.placement(root)
+	if p != placedAt {
+		return true, p
+	}
+	now := footprint{root.TreeBounds(), at}
 	was, seen := c.footprints[root]
 	if seen && was == now {
-		return s.Offset() != (image.Point{})
+		return s.Offset() != (image.Point{}), p
 	}
 	c.footprints[root] = now
-	return true
+	return true, p
 }
 
 func showsTree(shown []*surface.Surface, root *surface.Surface) bool {
