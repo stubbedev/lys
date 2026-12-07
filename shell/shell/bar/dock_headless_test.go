@@ -20,10 +20,14 @@ import (
 // as wide as the panel it shows, reveals when the pointer reaches the
 // edge, stays while the pointer rests there, and hides again a delay
 // after the pointer leaves. The delay is a held timer the test fires,
-// so what hides the dock is the pointer's events, never the load.
+// so what hides the dock is the pointer's events, never the load. Sway
+// places the grown surface before the dock draws it, and a still
+// pointer left off the strip's old buffer is picked again only by its
+// next motion, so the pointer moves along the edge once the revealed
+// dock is drawn.
 func TestHeadlessAutoHidingDockRevealsAtTheEdgeOnSway(t *testing.T) {
 	swaytest.Start(t)
-	autoHidingDockRevealsAtTheEdge(t)
+	autoHidingDockRevealsAtTheEdge(t, pointerMovesAfterReveal)
 }
 
 // lys-wm re-picks the surface under the pointer on every layer commit, so
@@ -32,10 +36,21 @@ func TestHeadlessAutoHidingDockRevealsAtTheEdgeOnSway(t *testing.T) {
 // revealed under a still pointer instead of hiding again.
 func TestHeadlessAutoHidingDockRevealsAtTheEdgeOnLysWM(t *testing.T) {
 	lyswmtest.Headless(t)
-	autoHidingDockRevealsAtTheEdge(t)
+	autoHidingDockRevealsAtTheEdge(t, pointerRestsAfterReveal)
 }
 
-func autoHidingDockRevealsAtTheEdge(t *testing.T) {
+// afterReveal is what the pointer does once the dock it revealed is
+// drawn: rest where it reached the edge, on a compositor that picks the
+// surface under a still pointer again on every commit, or move along
+// the edge, on one that picks it on motion alone.
+type afterReveal bool
+
+const (
+	pointerRestsAfterReveal afterReveal = false
+	pointerMovesAfterReveal afterReveal = true
+)
+
+func autoHidingDockRevealsAtTheEdge(t *testing.T, after afterReveal) {
 	t.Helper()
 	sess, err := app.Connect()
 	if err != nil {
@@ -136,6 +151,11 @@ func autoHidingDockRevealsAtTheEdge(t *testing.T) {
 	apptest.Drawn(t, application, apptest.On(application, w.layer.HostSurface), w.root.Invalidate)
 	cursor(ow/2, oh-1)
 	cursor(ow/2+1, oh-1)
+	if after == pointerMovesAfterReveal {
+		wait("the dock to grow out of its strip", func(s state) bool { return !s.hidden && s.height > revealPx })
+		apptest.Drawn(t, application, apptest.On(application, w.layer.HostSurface), w.root.Invalidate)
+		cursor(ow/2+2, oh-1)
+	}
 	wait("the pointer at the edge to reveal it", func(s state) bool {
 		return !s.hidden && s.hovered && s.height > revealPx && s.pending == 0
 	})
