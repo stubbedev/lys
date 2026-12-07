@@ -151,7 +151,8 @@ stacked, edge to edge on a `midCat` axis), pie and doughnut charts,
 scatter charts (points joined unless their line is off), bubble charts
 (areas standing for sizes) and radar charts (standard, marker, filled),
 each with its title, value axis (round ticks, its bounds, number format
-and gridlines), category labels, data labels and legend, coloured by
+and gridlines; a plot naming a second value axis is measured by it, its
+labels on the far side, so combination charts draw), category labels, data labels and legend, coloured by
 the series' own fills or the theme's accents cycled as Office cycles
 them. DrawingML colours (`srgbClr`, `schemeClr`, `sysClr`, `prstClr`
 with `lumMod`, `lumOff`, `tint`, `shade`, `alpha`) are read once for

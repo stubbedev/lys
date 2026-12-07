@@ -2,6 +2,7 @@ package html
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -59,6 +60,10 @@ type chartPlot struct {
 	labels   chartLabels
 	// radarStyle is a radar's style: standard, marker or filled.
 	radarStyle string
+	// axIDs are the axes the plot is measured by, and secondary whether
+	// one of them is the chart's secondary value axis.
+	axIDs     []string
+	secondary bool
 }
 
 // chartLabels are what a plot's data labels show.
@@ -74,7 +79,10 @@ type chart struct {
 	plots  []chartPlot
 	legend string
 	axis   chartAxis
-	theme  ooxmlTheme
+	// secondary is the value axis on the far side the plots on it are
+	// measured by, nil for none.
+	secondary *chartAxis
+	theme     ooxmlTheme
 	// epoch is the day the chart's serial dates count from.
 	epoch time.Time
 }
@@ -125,6 +133,9 @@ func readChart(root *xnode, theme ooxmlTheme) chart {
 		p.firstAng, _ = strconv.ParseFloat(k.child("firstSliceAng").at("val"), 64)
 		p.labels = readLabels(k.child("dLbls"))
 		p.radarStyle = k.child("radarStyle").at("val")
+		for _, id := range k.all("axId") {
+			p.axIDs = append(p.axIDs, id.at("val"))
+		}
 		for _, s := range k.all("ser") {
 			if len(p.series) >= chartMaxSeries {
 				break
@@ -134,10 +145,7 @@ func readChart(root *xnode, theme ooxmlTheme) chart {
 		}
 		c.plots = append(c.plots, p)
 	}
-	if v := area.child("valAx"); v != nil {
-		c.axis = readAxis(v)
-	}
-	c.axis.catDeleted = on(area.child("catAx").child("delete"))
+	c.readAxes(area)
 	return c
 }
 
@@ -152,6 +160,41 @@ func on(n *xnode) bool {
 
 func readLabels(d *xnode) chartLabels {
 	return chartLabels{value: on(d.child("showVal")), percent: on(d.child("showPercent")), category: on(d.child("showCatName"))}
+}
+
+// readAxes reads the plot area's value axes: the first on the near
+// side (left, or bottom for horizontal bars) is the primary, a second
+// one the secondary, which the plots naming it are measured by.
+func (c *chart) readAxes(area *xnode) {
+	vals := area.all("valAx")
+	if len(vals) == 0 {
+		c.axis.catDeleted = on(area.child("catAx").child("delete"))
+		return
+	}
+	first := 0
+	for i, v := range vals {
+		if pos := v.child("axPos").at("val"); pos == "l" || pos == "b" {
+			first = i
+			break
+		}
+	}
+	c.axis = readAxis(vals[first])
+	c.axis.catDeleted = on(area.child("catAx").child("delete"))
+	for i, v := range vals {
+		if i == first {
+			continue
+		}
+		id := v.child("axId").at("val")
+		for k := range c.plots {
+			if slices.Contains(c.plots[k].axIDs, id) && c.plots[k].kind != "scatter" && c.plots[k].kind != "bubble" {
+				c.plots[k].secondary = true
+				if c.secondary == nil {
+					a := readAxis(v)
+					c.secondary = &a
+				}
+			}
+		}
+	}
 }
 
 func readAxis(v *xnode) chartAxis {
@@ -556,11 +599,18 @@ func (d *chartDraw) number(v float64, format string) string {
 	return parseNumFormat(format, nil).number(v, d.c.epoch).text
 }
 
-// cartesian draws the bar, line and area plots over shared axes.
+// axisNumber writes v as axis a labels it.
+func (d *chartDraw) axisNumber(v float64, a chartAxis) string {
+	return parseNumFormat(a.format, nil).number(v, d.c.epoch).text
+}
+
+// cartesian draws the bar, line and area plots over shared axes: the
+// primary value axis on the near side, and the secondary, if plots are
+// measured by it, on the far side, its labels there and no gridlines.
 func (d *chartDraw) cartesian() {
 	ncats, horiz := 0, false
 	var cats []string
-	lo, hi := math.Inf(1), math.Inf(-1)
+	lo, hi := [2]float64{math.Inf(1), math.Inf(1)}, [2]float64{math.Inf(-1), math.Inf(-1)}
 	for _, p := range d.c.plots {
 		if p.kind == "bar" || p.kind == "bar3D" {
 			horiz = horiz || p.horiz
@@ -570,68 +620,123 @@ func (d *chartDraw) cartesian() {
 				ncats, cats = len(s.vals), s.cats
 			}
 		}
+		side := 0
+		if p.secondary {
+			side = 1
+		}
 		plo, phi := plotRange(p)
-		lo, hi = math.Min(lo, plo), math.Max(hi, phi)
+		lo[side], hi[side] = math.Min(lo[side], plo), math.Max(hi[side], phi)
 	}
-	if ncats == 0 || math.IsInf(lo, 0) {
+	if ncats == 0 || math.IsInf(lo[0], 0) && math.IsInf(lo[1], 0) {
 		return
 	}
-	lo, hi = math.Min(lo, 0), math.Max(hi, 0)
-	if d.c.axis.min != nil {
-		lo = *d.c.axis.min
-	}
-	if d.c.axis.max != nil {
-		hi = *d.c.axis.max
-	}
-	ticks := niceTicks(lo, hi)
-	lo, hi = ticks[0], ticks[len(ticks)-1]
-	labelW := 0.0
-	if !d.c.axis.deleted {
-		for _, t := range ticks {
-			labelW = math.Max(labelW, textWidth(d.number(t, "")))
+	axes := [2]*chartAxis{&d.c.axis, d.c.secondary}
+	var ticks [2][]float64
+	var labelW [2]float64
+	for side, a := range axes {
+		if a == nil || math.IsInf(lo[side], 0) {
+			continue
 		}
+		l, h := math.Min(lo[side], 0), math.Max(hi[side], 0)
+		if a.min != nil {
+			l = *a.min
+		}
+		if a.max != nil {
+			h = *a.max
+		}
+		ticks[side] = niceTicks(l, h)
+		if !a.deleted {
+			for _, t := range ticks[side] {
+				labelW[side] = math.Max(labelW[side], textWidth(d.axisNumber(t, *a)))
+			}
+		}
+	}
+	if ticks[0] == nil {
+		ticks[0], axes[0] = ticks[1], axes[1]
+		ticks[1], axes[1], labelW[0], labelW[1] = nil, nil, labelW[1], 0
 	}
 	catH := float64(chartFontPx + 6)
 	if d.c.axis.catDeleted {
 		catH = 0
 	}
-	ax := &chartAxes{x: d.x, y: d.y, w: d.pw, h: d.ph, lo: lo, hi: hi, n: ncats, horiz: horiz, onEdges: d.c.axis.onEdges && !horiz}
+	frame := chartAxes{x: d.x, y: d.y, w: d.pw, h: d.ph, n: ncats, horiz: horiz, onEdges: d.c.axis.onEdges && !horiz}
 	if horiz {
 		catW := 0.0
 		for _, c := range cats {
 			catW = math.Max(catW, textWidth(c))
 		}
-		ax.x += catW + 6
-		ax.w -= catW + 6
-		ax.h -= float64(chartFontPx + 6)
+		frame.x += catW + 6
+		frame.w -= catW + 6
+		frame.h -= float64(chartFontPx + 6)
+		if ticks[1] != nil {
+			frame.y += float64(chartFontPx + 6)
+			frame.h -= float64(chartFontPx + 6)
+		}
 	} else {
-		ax.x += labelW + 6
-		ax.w -= labelW + 6
-		ax.h -= catH
+		frame.x += labelW[0] + 6
+		frame.w -= labelW[0] + 6
+		frame.h -= catH
+		if ticks[1] != nil {
+			frame.w -= labelW[1] + 6
+		}
 	}
-	if ax.w <= 0 || ax.h <= 0 {
+	if frame.w <= 0 || frame.h <= 0 {
 		return
 	}
-	d.grid(ax, ticks, cats)
+	var frames [2]*chartAxes
+	for side := range frames {
+		if ticks[side] == nil {
+			continue
+		}
+		f := frame
+		f.lo, f.hi = ticks[side][0], ticks[side][len(ticks[side])-1]
+		frames[side] = &f
+	}
+	d.grid(frames[0], ticks[0], cats, *axes[0])
+	if frames[1] != nil {
+		d.farLabels(frames[1], ticks[1], *axes[1])
+	}
+	frameOf := func(p chartPlot) *chartAxes {
+		if p.secondary && frames[1] != nil {
+			return frames[1]
+		}
+		return frames[0]
+	}
 	for _, p := range d.c.plots {
 		switch p.kind {
 		case "area", "area3D":
-			d.areas(ax, p)
+			d.areas(frameOf(p), p)
 		}
 	}
 	for _, p := range d.c.plots {
 		switch p.kind {
 		case "bar", "bar3D":
-			d.bars(ax, p)
+			d.bars(frameOf(p), p)
 		}
 	}
 	for _, p := range d.c.plots {
 		switch p.kind {
 		case "line", "line3D":
-			d.lines(ax, p)
+			d.lines(frameOf(p), p)
 		}
 	}
-	d.b.WriteString(`<line x1="` + f2(ax.x) + `" y1="` + f2(ax.y+ax.h) + `" x2="` + f2(ax.x+ax.w) + `" y2="` + f2(ax.y+ax.h) + `" stroke="#bfbfbf"/>`)
+	d.b.WriteString(`<line x1="` + f2(frame.x) + `" y1="` + f2(frame.y+frame.h) + `" x2="` + f2(frame.x+frame.w) + `" y2="` + f2(frame.y+frame.h) + `" stroke="#bfbfbf"/>`)
+}
+
+// farLabels writes a secondary value axis's labels on the plot's far
+// side: the right, or the top for horizontal bars.
+func (d *chartDraw) farLabels(a *chartAxes, ticks []float64, axis chartAxis) {
+	if axis.deleted {
+		return
+	}
+	for _, t := range ticks {
+		p := a.valuePos(t)
+		if a.horiz {
+			d.text(p, a.y-6, d.axisNumber(t, axis), "middle", chartFontPx, "#595959")
+			continue
+		}
+		d.text(a.x+a.w+6, p+4, d.axisNumber(t, axis), "start", chartFontPx, "#595959")
+	}
 }
 
 // plotRange is the least and most a plot reaches, stacked plots by their
@@ -741,23 +846,23 @@ func (a *chartAxes) point(i int) float64 {
 }
 
 // grid draws the gridlines, the value labels and the category labels.
-func (d *chartDraw) grid(a *chartAxes, ticks []float64, cats []string) {
+func (d *chartDraw) grid(a *chartAxes, ticks []float64, cats []string, axis chartAxis) {
 	for _, t := range ticks {
 		p := a.valuePos(t)
-		label := d.number(t, "")
+		label := d.axisNumber(t, axis)
 		if a.horiz {
-			if d.c.axis.gridlines {
+			if axis.gridlines {
 				d.b.WriteString(`<line x1="` + f2(p) + `" y1="` + f2(a.y) + `" x2="` + f2(p) + `" y2="` + f2(a.y+a.h) + `" stroke="#d9d9d9"/>`)
 			}
-			if !d.c.axis.deleted {
+			if !axis.deleted {
 				d.text(p, a.y+a.h+chartFontPx+2, label, "middle", chartFontPx, "#595959")
 			}
 			continue
 		}
-		if d.c.axis.gridlines {
+		if axis.gridlines {
 			d.b.WriteString(`<line x1="` + f2(a.x) + `" y1="` + f2(p) + `" x2="` + f2(a.x+a.w) + `" y2="` + f2(p) + `" stroke="#d9d9d9"/>`)
 		}
-		if !d.c.axis.deleted {
+		if !axis.deleted {
 			d.text(a.x-6, p+4, label, "end", chartFontPx, "#595959")
 		}
 	}

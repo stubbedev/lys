@@ -97,6 +97,12 @@ var goldenCharts = map[string]string{
 	"chart-radar": chartPart("", `<c:radarChart><c:radarStyle val="marker"/>`+
 		series(0, "Me", []string{"Speed", "Power", "Range", "Cost", "Ease"}, []float64{4, 3, 5, 2, 4}, "")+
 		series(1, "You", []string{"Speed", "Power", "Range", "Cost", "Ease"}, []float64{2, 5, 3, 4, 3}, "")+`<c:marker val="1"/></c:radarChart>`, "r"),
+	"chart-combo": chartPart("Revenue and margin", `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>`+
+		series(0, "Revenue", quarters, []float64{120, 150, 90, 180}, "")+`<c:axId val="1"/><c:axId val="2"/></c:barChart>`+
+		`<c:lineChart><c:grouping val="standard"/>`+series(1, "Margin", quarters, []float64{0.12, 0.18, 0.08, 0.22}, "")+
+		`<c:marker val="1"/><c:axId val="3"/><c:axId val="4"/></c:lineChart>`+
+		`<c:catAx><c:axId val="1"/><c:axPos val="b"/></c:catAx><c:valAx><c:axId val="2"/><c:axPos val="l"/><c:majorGridlines/></c:valAx>`+
+		`<c:catAx><c:axId val="3"/><c:delete val="1"/><c:axPos val="b"/></c:catAx><c:valAx><c:axId val="4"/><c:axPos val="r"/><c:numFmt formatCode="0%" sourceLinked="0"/></c:valAx>`, "b"),
 	"chart-doughnut": chartPart("", `<c:doughnutChart><c:varyColors val="1"/>`+
 		series(0, "Share", []string{"One", "Two"}, []float64{3, 1}, "")+`<c:holeSize val="60"/></c:doughnutChart>`, "b"),
 }
@@ -105,8 +111,9 @@ var goldenCharts = map[string]string{
 // side by side and stacked (the first category at the bottom), lines
 // with markers broken at a gap, areas stacked to a hundred percent edge
 // to edge, a pie with percentages and a doughnut, scattered points with
-// and without a line, bubbles sized by area and a radar with markers,
-// with their titles, axes, gridlines and legends.
+// and without a line, bubbles sized by area, a radar with markers and
+// columns with a line on a secondary axis, with their titles, axes,
+// gridlines and legends.
 func TestChartsDrawAsTheirGoldens(t *testing.T) {
 	theme := ooxmlTheme{colors: map[string]string{}}
 	for _, name := range slices.Sorted(func(yield func(string) bool) {
@@ -270,5 +277,28 @@ func TestPartsMissingTheirElementsReadAsNothing(t *testing.T) {
 	}
 	if c := readChart(root, ooxmlTheme{}); len(c.plots) != 0 {
 		t.Errorf("a chart without a plot area reads %+v", c)
+	}
+}
+
+// A plot that names the chart's second value axis is measured by it,
+// in its own format; a plot naming only the first is not.
+func TestAPlotOnTheSecondaryAxisIsMeasuredByIt(t *testing.T) {
+	root, err := parseXML([]byte(goldenCharts["chart-combo"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := readChart(root, ooxmlTheme{})
+	if len(c.plots) != 2 || c.plots[0].secondary || !c.plots[1].secondary {
+		t.Fatalf("the plots read as %+v", c.plots)
+	}
+	if c.secondary == nil || c.secondary.format != "0%" || !c.axis.gridlines || c.secondary.gridlines {
+		t.Errorf("the axes read as %+v and %+v", c.axis, c.secondary)
+	}
+	single, err := parseXML([]byte(goldenCharts["chart-column"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := readChart(single, ooxmlTheme{}); c.secondary != nil {
+		t.Errorf("a chart with one value axis has a secondary %+v", c.secondary)
 	}
 }
