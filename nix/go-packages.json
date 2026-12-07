@@ -387,7 +387,6 @@
     ],
     "testImports": [
       "desktop/dochelper/memorytest",
-      "lib/testbuild",
       "lib/testhome"
     ],
     "testExternal": [

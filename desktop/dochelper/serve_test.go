@@ -19,14 +19,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
 )
 
 // The pages of the fake document, by what asking for them does: Plain
-// answers, Hangs never does, Crashes exits, Grows allocates past the
-// helper's memory, Garbles writes bytes outside the protocol and Left
-// is drawn in part.
+// answers, Hangs never does, Crashes exits, Grows becomes hog, which
+// allocates past the helper's memory, Garbles writes bytes outside the
+// protocol and Left is drawn in part.
 const (
 	pagePlain = iota
 	pageHangs
@@ -37,12 +36,15 @@ const (
 	fakePages
 )
 
-// fakeMemory is what the fake helper holds itself to: room for the
-// race detector's own allocator in a race build.
-var fakeMemory = map[bool]Memory{false: {Hard: 256 << 20, Soft: 64 << 20}, true: {Hard: 4 << 30, Soft: 1 << 30}}[testbuild.Race]
+// fakeMemory is what the fake helper's hog holds itself to.
+var fakeMemory = Memory{Hard: 256 << 20, Soft: 64 << 20}
 
 // startsFile, beside the fake helper, gets a line each time it starts.
 const startsFile = "starts"
+
+const hogFile = "hog"
+
+var Hog func() (string, error)
 
 // TestMain runs the package against a scratch home; started as
 // lys-docthumb, the test binary is a helper serving the fake document.
@@ -57,10 +59,6 @@ func fakeHelper(args []string) int {
 	s, ok, err := ParseServing(args)
 	if !ok || err != nil {
 		fmt.Fprintln(os.Stderr, "fake helper:", ok, err)
-		return 1
-	}
-	if err := s.Memory.Limit(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
 	starts, err := os.OpenFile(filepath.Join(filepath.Dir(os.Args[0]), startsFile), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
@@ -110,8 +108,7 @@ func (f *fake) Render(t Tile) (*image.RGBA, error) {
 	case pageCrashes:
 		os.Exit(1)
 	case pageGrows:
-		buf := make([]byte, 2*f.memory)
-		return nil, fmt.Errorf("%d", buf[len(buf)-1])
+		return nil, f.becomeHog()
 	case pageGarbles:
 		_, _ = os.Stdout.WriteString("\x00\x00\x00\x01\xffjunk")
 	}
@@ -124,6 +121,13 @@ func (f *fake) Render(t Tile) (*image.RGBA, error) {
 		return img, errors.New("a shading was left out")
 	}
 	return img, nil
+}
+
+func (f *fake) becomeHog() error {
+	hog := filepath.Join(filepath.Dir(os.Args[0]), hogFile)
+	req := Request{Input: "in.pdf", Output: "out.png", Size: 1, Memory: f.memory}
+	err := syscall.Exec(hog, append([]string{hog}, req.Args()...), nil)
+	return fmt.Errorf("fake helper: becoming %s: %w", hog, err)
 }
 
 func (f *fake) Text(page int) (Text, error) {
@@ -405,14 +409,22 @@ func TestAServingCommandLineRoundTrips(t *testing.T) {
 }
 
 // installedFake is the test binary installed as lys-docthumb, serving
-// the fake document, in a fresh directory.
+// the fake document, in a fresh directory beside hog.
 func installedFake(t *testing.T) string {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), Program)
+	hog, err := Hog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.Symlink(hog, filepath.Join(dir, hogFile)); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, Program)
 	if err := os.Symlink(exe, path); err != nil {
 		t.Fatal(err)
 	}
@@ -529,8 +541,7 @@ func TestAHelperPastTheDeadlineIsKilledAndRestarted(t *testing.T) {
 
 // A helper that dies over a request, or answers outside the protocol,
 // fails it with why, and is not asked again: the next request starts a
-// new one, which answers. One out of memory fails it with ErrTooLarge,
-// but in a race build, where the race detector's allocator dies first.
+// new one, which answers. One out of memory fails it with ErrTooLarge.
 func TestAHelperThatDiesIsRestarted(t *testing.T) {
 	c, path := fakeClient(t, RequestTimeout)
 	for _, c2 := range []struct {
@@ -539,7 +550,7 @@ func TestAHelperThatDiesIsRestarted(t *testing.T) {
 	}{
 		{pageCrashes, nil},
 		{pageGarbles, errProtocol},
-		{pageGrows, map[bool]error{false: ErrTooLarge, true: nil}[testbuild.Race]},
+		{pageGrows, ErrTooLarge},
 	} {
 		_, err := c.Render(plainTile(c2.page))
 		if err == nil || errors.Is(err, ErrTimeout) || (c2.want != nil && !errors.Is(err, c2.want)) {

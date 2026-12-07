@@ -11,6 +11,8 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper/memorytest"
 )
 
+func init() { dochelper.Hog = memorytest.Hog }
+
 // hard is the memory hog is held to past its ballast; within and past
 // are what it allocates after.
 const (
