@@ -232,9 +232,6 @@ func (c *Compositor) render(o *output.Output) error {
 	if err != nil {
 		return err
 	}
-	if hw, ok := c.hwCursors[o]; ok {
-		hw.inFrame = !placed
-	}
 	if placed {
 		shown = append(shown, c.cursorShown...)
 	} else if shown, err = c.drawCursor(pass, o, shown); err != nil {

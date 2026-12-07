@@ -172,7 +172,7 @@ func (c *Compositor) cursorGrowth(now time.Duration) float64 {
 
 func (c *Compositor) cursorGrows(o *output.Output, now time.Duration) bool {
 	p := &c.presence
-	return (p.growing || !p.grow.Done(now)) && c.cursor.pixel().In(o.Logical())
+	return (p.growing || !p.grow.Done(now)) && c.pointerOn(o)
 }
 
 func (c *Compositor) stepCursorGrowth(o *output.Output, now time.Duration) error {

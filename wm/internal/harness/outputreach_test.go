@@ -19,6 +19,11 @@ func restingFrames(t *testing.T, h *Harness, c *testclient.Client, ws ...*testcl
 		w.Stop()
 	}
 	c.Sync()
+	return framesAtRest(h)
+}
+
+func framesAtRest(h *Harness) []uint64 {
+	h.t.Helper()
 	var frames []uint64
 	h.Eventually("every output at rest", func(b *headless.Backend, c *compositor.Compositor) bool {
 		frames = frames[:0]
@@ -192,5 +197,39 @@ func TestAClientCursorCommitFramesNoOutputItIsNotOn(t *testing.T) {
 	}
 	if got := framedSince(r.h, before); got[1] || got[2] {
 		t.Fatalf("%d commits of a cursor on the first output framed the outputs %v, want neither of the others", redraws, got)
+	}
+}
+
+func softwareCursorMoved(t *testing.T, from image.Point, move func(*Harness), to image.Point) []bool {
+	t.Helper()
+	h := Start(t, small, small, small)
+	h.pointAt(0, float64(from.X), float64(from.Y))
+	h.Eventually("the pointer at its start", func(_ *headless.Backend, c *compositor.Compositor) bool {
+		x, y := c.Cursor()
+		return image.Pt(int(x), int(y)) == from
+	})
+	before := framesAtRest(h)
+	move(h)
+	h.Eventually("the cursor drawn where the pointer went", func(b *headless.Backend, c *compositor.Compositor) bool {
+		x, y := c.Cursor()
+		return image.Pt(int(x), int(y)) == to && quiet(b, c)
+	})
+	return framedSince(h, before)
+}
+
+func TestASoftwareCursorMovingOnOneOutputFramesOnlyThatOutput(t *testing.T) {
+	t.Parallel()
+	const moves = 4
+	got := softwareCursorMoved(t, image.Pt(40, 40), func(h *Harness) { h.push(5, 3, moves) }, image.Pt(40+5*moves, 40+3*moves))
+	if !slices.Equal(got, []bool{true, false, false}) {
+		t.Fatalf("a software cursor moving %d times on the first output framed the outputs %v, want only the first", moves, got)
+	}
+}
+
+func TestASoftwareCursorCrossingToAnotherOutputFramesOnlyTheTwoOutputs(t *testing.T) {
+	t.Parallel()
+	got := softwareCursorMoved(t, image.Pt(150, 50), func(h *Harness) { h.push(20, 0, 1) }, image.Pt(170, 50))
+	if !slices.Equal(got, []bool{true, true, false}) {
+		t.Fatalf("a software cursor crossing from the first output to the second framed the outputs %v, want only those two", got)
 	}
 }

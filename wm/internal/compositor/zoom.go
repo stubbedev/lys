@@ -130,7 +130,7 @@ func (d *zoomDrive) released(time.Duration, bool) error {
 }
 
 func (c *Compositor) zoomFollows(o *output.Output, z *outputZoom) {
-	if !c.cursor.pixel().In(o.Logical()) {
+	if !c.pointerOn(o) {
 		return
 	}
 	local := c.cursor.sub(o.Position())

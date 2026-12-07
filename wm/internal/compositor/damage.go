@@ -827,6 +827,10 @@ func (sc *scene) draws(t render.Texture) bool {
 	return slices.ContainsFunc(sc.prev.ops, func(op drawOp) bool { return op.tex == t })
 }
 
+func (f *frame) drawsCursor() bool {
+	return f.cursorFrom < len(f.ops)
+}
+
 func (sc *scene) begin() *frame {
 	sc.cur.reset()
 	return &sc.cur

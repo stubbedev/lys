@@ -186,7 +186,7 @@ func resample(pix []byte, from, to image.Point) []byte {
 }
 
 func (c *Compositor) drawCursor(pass *frame, o *output.Output, shown []*surface.Surface) ([]*surface.Surface, error) {
-	if c.presence.hidden() || !c.seat.HasPointer() || !c.cursor.pixel().In(o.Logical()) {
+	if c.presence.hidden() || !c.seat.HasPointer() || !c.pointerOn(o) {
 		return shown, nil
 	}
 	switch cur := c.seat.Cursor().(type) {
@@ -242,7 +242,6 @@ type hwCursor struct {
 	encoded []byte
 	loaded  cursorImage
 	holds   bool
-	inFrame bool
 	target  render.AsyncReadTarget
 	reading *cursorRead
 }
@@ -494,14 +493,17 @@ func (c *Compositor) cursorMoved() error {
 	var err error
 	for _, o := range c.outputs {
 		placed, placeErr := c.placeCursor(o)
-		hw, ok := c.hwCursors[o]
-		repaint := !placed || (ok && hw.inFrame)
+		repaint := c.sceneOf(o).prev.drawsCursor() || !placed && c.pointerOn(o)
 		if repaint {
 			placeErr = errors.Join(placeErr, c.schedule(o))
 		}
 		err = errors.Join(err, placeErr, c.noteCursor(o, repaint))
 	}
 	return errors.Join(err, c.updateCursorSessions())
+}
+
+func (c *Compositor) pointerOn(o *output.Output) bool {
+	return c.cursor.pixel().In(o.Logical())
 }
 
 func inTree(root, s *surface.Surface) bool {
