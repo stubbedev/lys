@@ -598,7 +598,7 @@ func bezierAt(ctrl [][2]float64, t float64) [2]float64 {
 	pts := slices.Clone(ctrl)
 	for n := len(pts) - 1; n > 0; n-- {
 		for i := range n {
-			pts[i] = [2]float64{pts[i][0] + (pts[i+1][0]-pts[i][0])*t, pts[i][1] + (pts[i+1][1]-pts[i][1])*t}
+			pts[i] = [2]float64{pts[i][0] + float64((pts[i+1][0]-pts[i][0])*t), pts[i][1] + float64((pts[i+1][1]-pts[i][1])*t)}
 		}
 	}
 	return pts[0]
