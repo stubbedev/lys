@@ -5,26 +5,24 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime/debug"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/appcli"
+	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/lib/testhome"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
 
 func TestTheViewerLinksNoRenderer(t *testing.T) {
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
-		t.Fatal("the test binary carries no build information")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, m := range info.Deps {
-		if m.Path == "github.com/gen2brain/folio" {
-			t.Errorf("lys-viewer links %s %s, which only lys-docthumb may", m.Path, m.Version)
-		}
+	if links, err := dochelper.LinksRenderer(exe); err != nil || links {
+		t.Errorf("lys-viewer links the renderer %v, %v", links, err)
 	}
 }
 

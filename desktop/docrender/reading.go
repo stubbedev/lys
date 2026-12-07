@@ -6,10 +6,10 @@ import (
 	"image"
 	"math"
 
-	"github.com/gen2brain/folio/doc"
-	"github.com/gen2brain/folio/gfx"
-	"github.com/gen2brain/folio/pdf"
-	"github.com/gen2brain/folio/raster"
+	"github.com/stubbedev/lys/lib/third_party/folio/doc"
+	"github.com/stubbedev/lys/lib/third_party/folio/gfx"
+	"github.com/stubbedev/lys/lib/third_party/folio/pdf"
+	"github.com/stubbedev/lys/lib/third_party/folio/raster"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 )

@@ -1,0 +1,91 @@
+# github.com/gen2brain/folio v0.3.1, patched for lys
+
+A copy of github.com/gen2brain/folio v0.3.1 (Apache License 2.0,
+LICENSE; NOTICE names the work it carries from PDF.js, PDFium,
+tiny-skia and OpenJPEG), its non-test sources and assembly, carried as
+packages of the lys module and imported as
+`github.com/stubbedev/lys/lib/third_party/folio/...`: `doc`, `font`,
+`gfx`, `html`, `pdf`, `raster`, `svg` and `syntax`, every package
+`desktop/docrender` imports directly or through those.
+
+It parses untrusted documents, so only `lys-docthumb` links it, in the
+sandboxed, memory-capped helper `desktop/dochelper` runs;
+`dochelper.LinksRenderer` reads a binary's function table for its
+packages, and the tests of the helper, the thumbnailer and lys-viewer
+hold every other program to linking none of them.
+
+## Why it lives inside the module
+
+As with `third_party/oksvg`: Go ignores a dependency's `replace`
+directives, and Quick Look's fidelity work (#820) changes folio's
+OOXML readers throughout. The fork covers every package that names
+`gfx.Device` or `html.Document`, since `doc` hands both between them.
+
+## Patches
+
+Drop the copy once upstream carries every change below.
+
+### No fused multiply-add
+
+Every package: a float product, and a float quotient by a constant
+(which the compiler turns into a product), is wrapped in a conversion
+to its own type, as is the result of `*=` and of `/=` by a constant.
+The Go specification lets a compiler fuse a product with an addition
+into one instruction, which arm64 does and amd64 does not, so a page
+drew differently on the two; a conversion rounds the product and
+prevents the fusion. `no-fused` holds the copy to none, as it does the
+rest of lys. The conversions were made mechanically over the typed
+syntax tree and change no result on amd64.
+
+### A workbook's hyperlinks are links
+
+`html/xlsx.go`, `html/xlsxlink.go`: upstream wrote a cell's value and
+nothing of where it leads. A sheet's `<hyperlinks>` now put an anchor
+on each cell they cover (ranges cell by cell, at most `xlsxMaxLinked`
+a sheet): an external relationship's address, with the location as its
+fragment when both are given, or the place a location names. So does
+a `HYPERLINK` formula whose first argument is a literal (`"#..."` for a
+place in the workbook). A place (`Sheet!A1`, `'My sheet'!$B$3:$C$4`, a
+cell of the same sheet, or a name `definedNames` gives) leads to the
+row it starts in, every row of a sheet's page carrying the id
+`r<number>`; a place on a sheet the workbook does not have is no link.
+Links take Excel's hyperlink colour, `#0563c1`.
+
+### A sheet wears its cells' styles
+
+`html/xlsx.go`, `html/xlsxstyle.go`, `html/ooxmltheme.go`: upstream
+drew every cell in a fixed `1px solid #bbb` grid with only RGB fonts
+and solid RGB fills. Now theme colours (from the workbook's theme
+part, with SpreadsheetML's tint) and palette colours (the default
+indexed palette or the workbook's own) resolve everywhere; fonts take
+bold, italic, underline, strike-through, superscript and subscript and
+theme fonts; pattern fills draw as tiled pictures in their two colours
+and gradient fills as stretched ones; each side of a border takes its
+style, width and colour, and sides without one keep a thinner gridline
+only where the sheet shows gridlines; alignment covers horizontal
+(General aligning by the value's kind), vertical, wrapping, indent and
+vertical text; rich text runs keep their own fonts; a sheet's
+default and custom row heights and column widths hold, hidden rows and
+columns are left out (spans shortened to match), and the rows a part
+skips are laid out empty. `ooxmlTheme` is shared with the other OOXML
+readers.
+
+### Number formats are Excel's
+
+`html/xlsxnum.go`: upstream wrote only a format's first section's
+decimals, grouping, percent and leading literal, and dates through a
+time layout. A format code is now parsed into its sections (positive,
+negative, zero, text, or by condition), with colours (`[Red]`,
+`[Color N]`), currency and locale codes, literals, `_` spacing and `*`
+fills, digit placeholders (`0 # ?`, grouping, trailing-comma scaling),
+percentages, scientific and engineering notation, fractions (fixed or
+best denominators), dates and times (month and day names, `AM/PM`,
+`A/P`, sub-seconds) and elapsed time (`[h] [mm] [ss]`); General writes
+as Excel's, and the text section writes text.
+
+### Tables lay out fixed, keep row heights and do not wrap pre
+
+`html/table.go`, `html/css_value.go`, `html/layout.go`:
+`table-layout: fixed` sizes a table's columns by its first row alone;
+a row's `height` is the least it takes; and `white-space: pre` no
+longer breaks lines where the text has none, as CSS has it.

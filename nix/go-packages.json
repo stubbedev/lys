@@ -181,7 +181,6 @@
     "testExternal": [
       "bytes",
       "context",
-      "debug/buildinfo",
       "os/exec",
       "path/filepath",
       "testing"
@@ -358,6 +357,8 @@
       "bytes",
       "context",
       "debug/buildinfo",
+      "debug/elf",
+      "debug/gosym",
       "embed",
       "encoding/binary",
       "encoding/json",
@@ -402,6 +403,8 @@
       "desktop/docrender"
     ],
     "external": [
+      "archive/zip",
+      "bytes",
       "fmt",
       "os",
       "path/filepath",
@@ -443,18 +446,18 @@
   },
   "desktop/docrender": {
     "imports": [
-      "desktop/dochelper"
+      "desktop/dochelper",
+      "lib/third_party/folio/doc",
+      "lib/third_party/folio/font",
+      "lib/third_party/folio/gfx",
+      "lib/third_party/folio/html",
+      "lib/third_party/folio/pdf",
+      "lib/third_party/folio/raster",
+      "lib/third_party/folio/svg"
     ],
     "external": [
       "errors",
       "fmt",
-      "github.com/gen2brain/folio/doc",
-      "github.com/gen2brain/folio/font",
-      "github.com/gen2brain/folio/gfx",
-      "github.com/gen2brain/folio/html",
-      "github.com/gen2brain/folio/pdf",
-      "github.com/gen2brain/folio/raster",
-      "github.com/gen2brain/folio/svg",
       "image",
       "math"
     ],
@@ -2865,7 +2868,6 @@
       "go/token",
       "image/color",
       "image/jpeg",
-      "runtime/debug",
       "sync/atomic",
       "syscall",
       "testing"
@@ -6002,6 +6004,210 @@
     ],
     "testExternal": [
       "testing"
+    ]
+  },
+  "lib/third_party/folio/doc": {
+    "imports": [
+      "lib/third_party/folio/gfx",
+      "lib/third_party/folio/html",
+      "lib/third_party/folio/pdf",
+      "lib/third_party/folio/raster",
+      "lib/third_party/folio/svg"
+    ],
+    "external": [
+      "bytes",
+      "errors",
+      "image",
+      "io",
+      "os",
+      "time",
+      "unicode/utf8"
+    ]
+  },
+  "lib/third_party/folio/font": {
+    "imports": [
+      "lib/third_party/folio/raster"
+    ],
+    "external": [
+      "bytes",
+      "compress/flate",
+      "compress/zlib",
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "io",
+      "math/bits",
+      "os",
+      "path/filepath",
+      "runtime",
+      "slices",
+      "sort",
+      "strconv",
+      "strings",
+      "sync"
+    ]
+  },
+  "lib/third_party/folio/gfx": {
+    "imports": [
+      "lib/third_party/folio/font",
+      "lib/third_party/folio/raster"
+    ],
+    "external": [
+      "bytes",
+      "encoding/base64",
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "image",
+      "image/draw",
+      "image/gif",
+      "image/jpeg",
+      "image/png",
+      "io",
+      "math",
+      "reflect",
+      "strconv",
+      "strings",
+      "sync",
+      "unicode"
+    ]
+  },
+  "lib/third_party/folio/html": {
+    "imports": [
+      "lib/third_party/folio/font",
+      "lib/third_party/folio/gfx",
+      "lib/third_party/folio/raster",
+      "lib/third_party/folio/svg"
+    ],
+    "external": [
+      "archive/zip",
+      "bytes",
+      "cmp",
+      "compress/zlib",
+      "crypto/sha1",
+      "encoding/base64",
+      "encoding/binary",
+      "encoding/xml",
+      "errors",
+      "fmt",
+      "golang.org/x/net/html",
+      "golang.org/x/net/html/atom",
+      "image",
+      "io",
+      "math",
+      "net/url",
+      "os",
+      "path",
+      "slices",
+      "sort",
+      "strconv",
+      "strings",
+      "sync",
+      "time",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/golden"
+    ],
+    "testExternal": [
+      "image/draw",
+      "testing"
+    ]
+  },
+  "lib/third_party/folio/pdf": {
+    "imports": [
+      "lib/third_party/folio/font",
+      "lib/third_party/folio/gfx",
+      "lib/third_party/folio/raster",
+      "lib/third_party/folio/syntax"
+    ],
+    "external": [
+      "bufio",
+      "bytes",
+      "cmp",
+      "compress/flate",
+      "container/heap",
+      "errors",
+      "fmt",
+      "image",
+      "image/color",
+      "image/draw",
+      "image/jpeg",
+      "io",
+      "iter",
+      "math",
+      "reflect",
+      "runtime",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "sync/atomic",
+      "time",
+      "unicode/utf16",
+      "unicode/utf8"
+    ]
+  },
+  "lib/third_party/folio/raster": {
+    "external": [
+      "encoding/binary",
+      "math",
+      "slices",
+      "sync"
+    ]
+  },
+  "lib/third_party/folio/svg": {
+    "imports": [
+      "lib/third_party/folio/font",
+      "lib/third_party/folio/gfx",
+      "lib/third_party/folio/raster"
+    ],
+    "external": [
+      "bytes",
+      "compress/gzip",
+      "encoding/base64",
+      "encoding/xml",
+      "errors",
+      "fmt",
+      "image",
+      "image/color",
+      "image/draw",
+      "io",
+      "math",
+      "net/url",
+      "os",
+      "path",
+      "path/filepath",
+      "regexp",
+      "slices",
+      "sort",
+      "strconv",
+      "strings",
+      "sync",
+      "unicode"
+    ]
+  },
+  "lib/third_party/folio/syntax": {
+    "external": [
+      "bytes",
+      "compress/flate",
+      "compress/zlib",
+      "container/list",
+      "crypto/aes",
+      "crypto/cipher",
+      "crypto/md5",
+      "crypto/rc4",
+      "crypto/sha256",
+      "crypto/sha512",
+      "errors",
+      "fmt",
+      "io",
+      "os",
+      "slices",
+      "strconv",
+      "strings",
+      "sync"
     ]
   },
   "lib/third_party/godbus": {
@@ -15781,12 +15987,12 @@
       "os"
     ],
     "testImports": [
+      "desktop/dochelper",
       "lib/testhome"
     ],
     "testExternal": [
       "bytes",
       "path/filepath",
-      "runtime/debug",
       "slices",
       "strings",
       "testing"

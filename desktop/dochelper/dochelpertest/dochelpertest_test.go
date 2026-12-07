@@ -3,6 +3,7 @@ package dochelpertest_test
 import (
 	"errors"
 	"image"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -47,5 +48,17 @@ func TestTheInstalledTestBinaryServesDocuments(t *testing.T) {
 	t.Cleanup(func() { _ = enc.Close() })
 	if _, err := enc.Info(); !errors.Is(err, dochelper.ErrEncrypted) {
 		t.Errorf("opening encrypted.pdf = %v, want ErrEncrypted", err)
+	}
+}
+
+// The test binary serving documents links the renderer, which
+// LinksRenderer finds in its function table.
+func TestTheServingTestBinaryLinksTheRenderer(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if links, err := dochelper.LinksRenderer(exe); err != nil || !links {
+		t.Errorf("the serving test binary links the renderer %v, %v", links, err)
 	}
 }

@@ -14,12 +14,12 @@ import (
 	"image"
 	"math"
 
-	"github.com/gen2brain/folio/doc"
-	"github.com/gen2brain/folio/font"
-	"github.com/gen2brain/folio/html"
-	"github.com/gen2brain/folio/pdf"
-	"github.com/gen2brain/folio/raster"
-	"github.com/gen2brain/folio/svg"
+	"github.com/stubbedev/lys/lib/third_party/folio/doc"
+	"github.com/stubbedev/lys/lib/third_party/folio/font"
+	"github.com/stubbedev/lys/lib/third_party/folio/html"
+	"github.com/stubbedev/lys/lib/third_party/folio/pdf"
+	"github.com/stubbedev/lys/lib/third_party/folio/raster"
+	"github.com/stubbedev/lys/lib/third_party/folio/svg"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 )

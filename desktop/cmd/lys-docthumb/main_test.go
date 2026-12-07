@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"debug/buildinfo"
 	"errors"
 	"fmt"
 	"image"
@@ -172,22 +171,12 @@ func TestTheThumbnailerRunsTheHelper(t *testing.T) {
 	}
 }
 
-// The helper is the binary that links folio, which the thumbnailer's
-// own test proves it does not.
+// The helper is the binary that links the renderer, which the
+// thumbnailer's own test proves it does not.
 func TestTheHelperLinksTheRenderer(t *testing.T) {
-	info, err := buildinfo.ReadFile(helperPath)
-	if err != nil {
-		t.Fatal(err)
+	if links, err := dochelper.LinksRenderer(helperPath); err != nil || !links {
+		t.Errorf("lys-docthumb links the renderer %v, %v", links, err)
 	}
-	for _, m := range info.Deps {
-		if m.Path == "github.com/gen2brain/folio" {
-			if m.Version != "v0.3.1" {
-				t.Errorf("folio is %s, want the pinned v0.3.1", m.Version)
-			}
-			return
-		}
-	}
-	t.Error("lys-docthumb does not link folio")
 }
 
 // The helper is built without the Green Tea collector, whose span

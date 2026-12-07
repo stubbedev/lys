@@ -8,7 +8,6 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
-	"runtime/debug"
 	"strconv"
 	"strings"
 	"syscall"
@@ -286,13 +285,11 @@ func TestTheHelpersExitStatusIsTheError(t *testing.T) {
 // No long-running process links the renderer through the thumbnailer:
 // folio parses untrusted input only in lys-docthumb.
 func TestTheThumbnailerLinksNoRenderer(t *testing.T) {
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
-		t.Fatal("the test binary carries no build information")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, m := range info.Deps {
-		if m.Path == "github.com/gen2brain/folio" {
-			t.Errorf("package thumbnail links %s %s", m.Path, m.Version)
-		}
+	if links, err := dochelper.LinksRenderer(exe); err != nil || links {
+		t.Errorf("package thumbnail links the renderer %v, %v", links, err)
 	}
 }
