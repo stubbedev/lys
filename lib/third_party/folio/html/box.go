@@ -166,8 +166,10 @@ func (b *box) inlineLevel() bool {
 		return true
 	}
 	switch b.kind {
-	case inlineBox, textBox, imageBox, breakBox:
+	case inlineBox, textBox, breakBox:
 		return true
+	case imageBox:
+		return b.style.Display != DisplayBlock
 	}
 	return false
 }

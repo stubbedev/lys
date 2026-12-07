@@ -185,3 +185,21 @@ treemaps (squarified) and sunbursts. A drawing's `mc:AlternateContent`
 stands for its Choice, so the chartex anchor Office writes beside its
 fallback picture draws. Region maps, which need geography the part
 does not hold, are not drawn.
+
+### A slide draws its background, its master's shapes and its themed shapes
+
+`html/pptx.go`, `html/dmlshape.go`, `html/ooxmltheme.go`: upstream drew
+a slide's text and pictures only. A slide now draws its background (its
+own, its layout's or its master's: a solid or gradient fill, a picture,
+or the theme's background style a `bgRef` names in its colour), then
+the shapes its master and layout carry outside placeholders (unless
+`showMasterSp` turns them off), then its own. A shape draws its
+geometry (rectangle, rounded rectangle, ellipse so far) filled and
+outlined from its properties or, through its style's references, from
+the theme's fill and line styles in the reference's colour, as a
+picture behind its text. Colours resolve through the master's colour
+map and a slide's override of it; text defaults to the theme's body
+font and its style's font colour. The theme now keeps its format
+scheme. `html/box.go`: a picture set `display: block` lays out as a
+block, without the line's descent under it, which had pushed a shape at
+a slide's foot onto a page of its own.

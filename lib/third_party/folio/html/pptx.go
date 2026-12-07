@@ -37,8 +37,10 @@ type pptx struct {
 	media map[string]string
 	pages map[string][]byte
 	sheet []byte
-	// themes are the themes of the slide masters, by master part.
+	// themes are the themes of the slide masters, by master part, and
+	// th the theme of the slide being written, its colour map applied.
 	themes map[string]ooxmlTheme
+	th     ooxmlTheme
 }
 
 func openPPTX(o *ooxml) (*Document, error) {
@@ -73,7 +75,7 @@ func openPPTX(o *ooxml) (*Document, error) {
 	c.sheet = []byte(fmt.Sprintf("body{margin:0;padding:0}\n"+
 		".slide{position:relative;width:%spx;height:%spx;overflow:hidden;"+
 		"page-break-after:always}\n"+
-		".shape{position:absolute}\n.shape p{margin:0}\n", px(c.w), px(c.h)))
+		".shape{position:absolute}\n.shape p{margin:0}\n.shape img{display:block}\n", px(c.w), px(c.h)))
 
 	d := &Document{kind: KindPPTX}
 	d.natural = LayoutOptions{Width: float32(c.w), Height: float32(c.h)}
@@ -150,9 +152,18 @@ func (c *pptx) slide(part string) []byte {
 	b.WriteString(`<?xml version="1.0" encoding="utf-8"?>` + "\n" +
 		`<html xmlns="http://www.w3.org/1999/xhtml"><head>` +
 		`<link rel="stylesheet" type="text/css" href="` + pptxSheet + `"/>` +
-		`</head><body><div class="slide">`)
+		`</head><body>`)
+	c.th = c.themeOf(part)
+	b.WriteString(`<div class="slide"`)
+	if c.th.minor != "" {
+		b.WriteString(` style="font-family:` + esc(cssFamily(c.th.minor)) + `"`)
+	}
+	b.WriteString(">")
 	root, err := c.o.part(part)
 	if err == nil {
+		c.th = c.th.mapped(root.child("clrMapOvr").child("overrideClrMapping"))
+		b.WriteString(c.background(part))
+		c.behind(&b, part, root)
 		if tree := shapeTree(root); tree != nil {
 			c.shapes(&b, tree, part, 0)
 		}
@@ -191,10 +202,6 @@ func (c *pptx) shapes(b *strings.Builder, tree *xnode, part string, depth int) {
 }
 
 func (c *pptx) shape(b *strings.Builder, sp *xnode, part string) {
-	body := sp.child("txBody")
-	if body == nil {
-		return
-	}
 	kind, idx := placeholder(sp)
 	from := c.inherited(part, kind, idx)
 	f := frameOf(sp)
@@ -204,6 +211,19 @@ func (c *pptx) shape(b *strings.Builder, sp *xnode, part string) {
 	if !f.ok {
 		return
 	}
+	style := sp.child("style")
+	if svg, ok := c.th.shapePicture(sp.child("spPr"), style, f.w, f.h); ok {
+		name := "shape" + strconv.Itoa(len(c.pages)+1) + ".svg"
+		c.pages[name] = []byte(svg)
+		ln, _ := c.th.shapeLine(sp.child("spPr"), style)
+		pad := float64(ln.width / 2)
+		fmt.Fprintf(b, `<div class="shape" style="left:%spx;top:%spx;width:%spx;height:%spx"><img src="%s" style="width:%spx;height:%spx"/></div>`,
+			px(round2(f.x-pad)), px(round2(f.y-pad)), px(round2(f.w+float64(2*pad))), px(round2(f.h+float64(2*pad))), name, px(round2(f.w+float64(2*pad))), px(round2(f.h+float64(2*pad))))
+	}
+	body := sp.child("txBody")
+	if body == nil {
+		return
+	}
 	var text strings.Builder
 	for _, p := range body.all("p") {
 		c.para(&text, p, from)
@@ -211,10 +231,116 @@ func (c *pptx) shape(b *strings.Builder, sp *xnode, part string) {
 	if strings.TrimSpace(stripTags(text.String())) == "" {
 		return
 	}
-	fmt.Fprintf(b, `<div class="shape" style="left:%spx;top:%spx;width:%spx;height:%spx">`,
-		px(f.x), px(f.y), px(f.w), px(f.h))
+	color := ""
+	if col, _ := c.th.drawingColor(style.child("fontRef")); col != "" {
+		color = ";color:" + col
+	}
+	fmt.Fprintf(b, `<div class="shape" style="left:%spx;top:%spx;width:%spx;height:%spx%s">`,
+		px(f.x), px(f.y), px(f.w), px(f.h), color)
 	b.WriteString(text.String())
 	b.WriteString("</div>")
+}
+
+// background is the slide's background as the first box of its page:
+// the slide's own, else its layout's, else its master's; a solid or
+// gradient fill, a fill from the theme's background styles, or a
+// picture; "" for none.
+func (c *pptx) background(part string) string {
+	for at, i := part, 0; at != "" && i < 3; at, i = c.parentOf(at), i+1 {
+		root, err := c.o.part(at)
+		if err != nil {
+			continue
+		}
+		bg := root.child("cSld").child("bg")
+		if bg == nil {
+			continue
+		}
+		box := `<div class="shape" style="left:0;top:0;width:` + px(c.w) + "px;height:" + px(c.h) + "px;"
+		if pr := bg.child("bgPr"); pr != nil {
+			if blip := pr.child("blipFill").child("blip"); blip != nil {
+				path := c.o.target(at, blip.rel("embed"))
+				if path == "" || !c.o.has(path) {
+					return ""
+				}
+				c.media[path] = chmType(path)
+				return box + `"><img src="` + esc(path) + `" style="width:` + px(c.w) + "px;height:" + px(c.h) + `px"/></div>`
+			}
+			if f := fillChoice(pr); f != nil {
+				return c.backgroundPaint(box, f, c.th)
+			}
+			return ""
+		}
+		ref := bg.child("bgRef")
+		idx, err := strconv.Atoi(ref.at("idx"))
+		if err != nil {
+			return ""
+		}
+		ph, _ := c.th.drawingColor(ref)
+		list := c.th.fills
+		if idx >= 1001 {
+			list, idx = c.th.backs, idx-1000
+		}
+		if idx >= 1 && idx <= len(list) {
+			return c.backgroundPaint(box, list[idx-1], c.th.withPlaceholder(ph))
+		}
+		return ""
+	}
+	return ""
+}
+
+// backgroundPaint is a background box opened as box, painted by the
+// fill choice f in theme t.
+func (c *pptx) backgroundPaint(box string, f *xnode, t ooxmlTheme) string {
+	p, ok := t.paintOf(f, "bg")
+	if !ok || p.paint == "none" {
+		return ""
+	}
+	if !strings.HasPrefix(p.paint, "url(") {
+		return box + "background-color:" + p.paint + `"></div>`
+	}
+	name := "background" + strconv.Itoa(len(c.pages)+1) + ".svg"
+	c.pages[name] = []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="` + px(c.w) + `" height="` + px(c.h) + `" viewBox="0 0 ` + px(c.w) + " " + px(c.h) +
+		`" preserveAspectRatio="none"><defs>` + p.defs + `</defs><rect width="` + px(c.w) + `" height="` + px(c.h) + `" fill="` + p.paint + `"/></svg>`)
+	return box + `"><img src="` + name + `" style="width:` + px(c.w) + "px;height:" + px(c.h) + `px"/></div>`
+}
+
+// behind writes the shapes a slide shows behind its own: its master's
+// and its layout's that fill no placeholder, unless the slide (or, for
+// the master's, the layout) says not to show them.
+func (c *pptx) behind(b *strings.Builder, part string, slide *xnode) {
+	if slide.at("showMasterSp") == "0" || slide.at("showMasterSp") == "false" {
+		return
+	}
+	layout := c.parentOf(part)
+	if layout == "" {
+		return
+	}
+	root, err := c.o.part(layout)
+	if err != nil {
+		return
+	}
+	if master := c.parentOf(layout); master != "" && root.at("showMasterSp") != "0" && root.at("showMasterSp") != "false" {
+		if m, err := c.o.part(master); err == nil {
+			c.decorations(b, m, master)
+		}
+	}
+	c.decorations(b, root, layout)
+}
+
+// decorations writes the shapes of a layout or master that fill no
+// placeholder: logos, rules, backgrounds of their own.
+func (c *pptx) decorations(b *strings.Builder, root *xnode, part string) {
+	tree := shapeTree(root)
+	if tree == nil {
+		return
+	}
+	kept := &xnode{name: tree.name}
+	for _, sp := range tree.kids {
+		if kind, _ := placeholder(sp); kind == "" && sp.name != "nvGrpSpPr" && sp.name != "grpSpPr" {
+			kept.kids = append(kept.kids, sp)
+		}
+	}
+	c.shapes(b, kept, part, 0)
 }
 
 func (c *pptx) pic(b *strings.Builder, sp *xnode, part string) {
@@ -269,8 +395,8 @@ func (c *pptx) graphic(b *strings.Builder, sp *xnode, part string) {
 	b.WriteString("</table></div>")
 }
 
-// themeOf is the theme of the slide at part: its master's, through its
-// layout.
+// themeOf is the theme of the slide, layout or master at part: its
+// master's, mapped by the master's colour map.
 func (c *pptx) themeOf(part string) ooxmlTheme {
 	master := part
 	for _, kind := range []string{"/slideLayout", "/slideMaster"} {
@@ -284,6 +410,9 @@ func (c *pptx) themeOf(part string) ooxmlTheme {
 	t, ok := c.themes[master]
 	if !ok {
 		t = c.o.readTheme(c.o.themePart(master))
+		if root, err := c.o.part(master); err == nil {
+			t = t.mapped(root.child("clrMap"))
+		}
 		c.themes[master] = t
 	}
 	return t
@@ -328,7 +457,7 @@ func (c *pptx) para(b *strings.Builder, p *xnode, from pptxPlace) {
 	for _, r := range p.kids {
 		switch r.name {
 		case "r":
-			b.WriteString(runSpan(r))
+			b.WriteString(c.runSpan(r))
 			empty = false
 		case "br":
 			b.WriteString("<br/>")
@@ -345,7 +474,7 @@ func (c *pptx) para(b *strings.Builder, p *xnode, from pptxPlace) {
 	b.WriteString("</p>")
 }
 
-func runSpan(r *xnode) string {
+func (c *pptx) runSpan(r *xnode) string {
 	t := r.child("t")
 	if t == nil || t.text == "" {
 		return ""
@@ -364,15 +493,11 @@ func runSpan(r *xnode) string {
 		if pr.at("u") != "" && pr.at("u") != "none" {
 			style = append(style, "text-decoration:underline")
 		}
-		if fill := pr.child("solidFill"); fill != nil {
-			if s := fill.child("srgbClr"); s != nil {
-				if v := ooxmlColor(s.at("val")); v != "" {
-					style = append(style, "color:"+v)
-				}
-			}
+		if col, _ := c.th.drawingColor(pr.child("solidFill")); col != "" {
+			style = append(style, "color:"+col)
 		}
 		if f := pr.child("latin"); f != nil {
-			if v := f.at("typeface"); v != "" {
+			if v := c.th.font(f.at("typeface")); v != "" {
 				style = append(style, "font-family:"+cssFamily(v))
 			}
 		}

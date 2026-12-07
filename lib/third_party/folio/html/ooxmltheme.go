@@ -12,6 +12,36 @@ import (
 type ooxmlTheme struct {
 	colors       map[string]string
 	major, minor string
+	// fills, lines and backs are the theme's format scheme: the fill,
+	// line and background fill styles a shape's style or a slide's
+	// background names by number, in order.
+	fills, lines, backs []*xnode
+	// clrMap maps the text and background colour names a part uses
+	// (tx1, bg1, tx2, bg2, and the others to themselves) onto the scheme's,
+	// as a slide master's colour map says; nil for the default one.
+	clrMap map[string]string
+	// placeholder is the colour phClr stands for in a style a shape
+	// takes from the theme, "" outside one.
+	placeholder string
+}
+
+// mapped is t with the colour map of the element cm (a p:clrMap or the
+// override of one), the default map where cm says none.
+func (t ooxmlTheme) mapped(cm *xnode) ooxmlTheme {
+	if cm == nil || len(cm.attr) == 0 {
+		return t
+	}
+	t.clrMap = map[string]string{}
+	for _, a := range cm.attr {
+		t.clrMap[a.Name.Local] = a.Value
+	}
+	return t
+}
+
+// withPlaceholder is t drawing phClr as the colour hex.
+func (t ooxmlTheme) withPlaceholder(hex string) ooxmlTheme {
+	t.placeholder = hex
+	return t
 }
 
 // themePart is the theme part of the part from, through the first
@@ -44,6 +74,10 @@ func (o *ooxml) readTheme(part string) ooxmlTheme {
 	fonts := elems.child("fontScheme")
 	t.major = fonts.child("majorFont").child("latin").at("typeface")
 	t.minor = fonts.child("minorFont").child("latin").at("typeface")
+	styles := elems.child("fmtScheme")
+	t.fills = styles.child("fillStyleLst").children()
+	t.lines = styles.child("lnStyleLst").children()
+	t.backs = styles.child("bgFillStyleLst").children()
 	return t
 }
 
@@ -178,7 +212,7 @@ func (t ooxmlTheme) drawingColor(choice *xnode) (string, float64) {
 		case "sysClr":
 			hex = ooxmlColor(k.at("lastClr"))
 		case "schemeClr":
-			hex = t.colors[schemeName(k.at("val"))]
+			hex = t.scheme(k.at("val"))
 		case "prstClr":
 			hex = presetColors[k.at("val")]
 		default:
@@ -190,6 +224,19 @@ func (t ooxmlTheme) drawingColor(choice *xnode) (string, float64) {
 		return colorTransforms(hex, k)
 	}
 	return "", 1
+}
+
+// scheme is the colour a scheme colour name stands for: phClr the
+// placeholder colour, the text and background names through the colour
+// map, the others the scheme's own.
+func (t ooxmlTheme) scheme(name string) string {
+	if name == "phClr" {
+		return t.placeholder
+	}
+	if to, ok := t.clrMap[name]; ok {
+		return t.colors[to]
+	}
+	return t.colors[schemeName(name)]
 }
 
 // schemeName is the theme colour a scheme colour names, the text and
