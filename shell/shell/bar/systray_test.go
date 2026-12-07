@@ -770,3 +770,46 @@ func TestSystrayIconIsVerticallyCentered(t *testing.T) {
 		}
 	}
 }
+
+// zoneGap lays out zone and is the gap between its first and last
+// children.
+func zoneGap(zone *widget.Box) int {
+	size := widget.SizeWithin(zone, widget.Size{W: 800, H: 40})
+	zone.Arrange(render.Rect{W: size.W, H: size.H})
+	kids := zone.Children()
+	first, last := kids[0].(*widget.Box).Bounds(), kids[len(kids)-1].(*widget.Box).Bounds()
+	return last.X - (first.X + first.W)
+}
+
+// A hidden module takes no space in its zone: an empty tray between two
+// modules leaves them the group spacing apart, as if it were not in the
+// layout, and a tray with an entry sits the group spacing from each.
+func TestAHiddenModuleTakesNoSpaceInItsZone(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.Bar.GroupSpacing = config.Px(8)
+	store := sni.NewStore()
+	ctx := newTestContext(t, cfg)
+	ctx.SNI, ctx.Tray = store, &fakeTray{}
+	items := []config.BarItem{{Module: config.ModuleClock}, {Module: config.ModuleSystray}, {Module: config.ModuleClock}}
+	zone := onHeadlessLoop(func() *widget.Box {
+		zone := widget.NewBox(widget.Row, 0, 0)
+		appendItems(zone, items, ctx)
+		return zone
+	})
+	tray := onHeadlessLoop(func() *widget.Box { return zone.Children()[1].(*widget.Box) })
+	if onHeadlessLoop(tray.Visible) {
+		t.Error("the empty tray's layout item shows")
+	}
+	if gap := onHeadlessLoop(func() int { return zoneGap(zone) }); gap != 8 {
+		t.Errorf("modules around an empty tray are %d apart, want the group spacing, 8", gap)
+	}
+	store.Put(&sni.Item{Bus: ":1.1", Path: "/a", ID: "app", IconName: "app"})
+	waitHeadless(t, "the tray's layout item shows its entry", tray.Visible)
+	laid := onHeadlessLoop(func() [2]int { return [2]int{zoneGap(zone), tray.Bounds().W} })
+	gap, trayW := laid[0], laid[1]
+	if trayW == 0 || gap != trayW+16 {
+		t.Errorf("modules around a tray %d wide are %d apart, want it and the group spacing on each side, %d", trayW, gap, trayW+16)
+	}
+	store.Remove(":1.1", "/a")
+	waitHeadless(t, "the emptied tray's layout item hides", func() bool { return !tray.Visible() })
+}

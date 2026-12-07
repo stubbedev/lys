@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -389,6 +390,10 @@ func appendModule(row *widget.Box, item config.BarItem, ctx ModuleContext) error
 	if _, ok := module.(interface{ ownsChrome() }); ok {
 		barview.OwnChrome(root, item, ctx.Config)
 		row.Append(root, false)
+		if c, ok := root.(moduleChrome); ok {
+			giveChrome(module, c, row)
+		}
+		syncItemVisible(row)
 		return nil
 	}
 	var own []string
@@ -396,9 +401,8 @@ func appendModule(row *widget.Box, item config.BarItem, ctx ModuleContext) error
 		own = append(own, t.typeClass())
 	}
 	wrap := barview.ModuleBox(item, own...)
-	if c, ok := module.(interface{ setChrome(moduleChrome) }); ok {
-		c.setChrome(wrap)
-	}
+	row.Append(wrap, false)
+	giveChrome(module, wrap, row)
 	var handler interface {
 		RunAction(config.ClickAction)
 	}
@@ -435,8 +439,37 @@ func appendModule(row *widget.Box, item config.BarItem, ctx ModuleContext) error
 		}
 	})
 	wrap.Append(btn, false)
-	row.Append(wrap, false)
+	syncItemVisible(row)
 	return nil
+}
+
+// itemChrome is a module's chrome inside its layout item: hiding the
+// module hides the item box too once nothing in it shows, so the zone
+// spaces no empty item.
+type itemChrome struct {
+	moduleChrome
+	item *widget.Box
+}
+
+func (c itemChrome) SetVisible(on bool) {
+	c.moduleChrome.SetVisible(on)
+	syncItemVisible(c.item)
+}
+
+// giveChrome hands a module that hides itself its chrome in item.
+func giveChrome(module Module, chrome moduleChrome, item *widget.Box) {
+	if c, ok := module.(interface{ setChrome(moduleChrome) }); ok {
+		c.setChrome(itemChrome{moduleChrome: chrome, item: item})
+	}
+}
+
+// syncItemVisible shows a layout item box while any of its modules
+// shows.
+func syncItemVisible(item *widget.Box) {
+	item.SetVisible(slices.ContainsFunc(item.Children(), func(w widget.Widget) bool {
+		v, ok := w.(interface{ Visible() bool })
+		return !ok || v.Visible()
+	}))
 }
 
 // asBarButton returns the module root as a bar button: the one the
