@@ -89,3 +89,12 @@ as Excel's, and the text section writes text.
 `table-layout: fixed` sizes a table's columns by its first row alone;
 a row's `height` is the least it takes; and `white-space: pre` no
 longer breaks lines where the text has none, as CSS has it.
+
+### A collapsed table's borders draw over its cells, and cells draw their diagonals
+
+`html/draw.go`: a table whose cells share their borders painted them
+before its cells, so a cell's background covered the border it shares
+with its neighbour; CSS paints them over the cells' backgrounds, and
+now so does folio. `html/xlsxstyle.go`, `html/xlsx.go`: a border's
+diagonals (`diagonalUp`, `diagonalDown`) draw, in their style's width,
+dash and colour, over the cell's fill in a picture the cell's own size.

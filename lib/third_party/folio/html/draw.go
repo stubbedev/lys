@@ -39,7 +39,10 @@ func (p *painter) walk(b *box) {
 			p.backdrop(b, r, round)
 		}
 	}
-	p.borders(b)
+	collapsed := len(b.edges) > 0
+	if !collapsed {
+		p.borders(b)
+	}
 	if b.marker != "" {
 		if ln := firstLine(b); ln != nil {
 			p.marker(b, ln)
@@ -50,6 +53,9 @@ func (p *painter) walk(b *box) {
 	}
 	for _, k := range b.kids {
 		p.walk(k)
+	}
+	if collapsed {
+		p.borders(b)
 	}
 }
 

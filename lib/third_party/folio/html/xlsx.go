@@ -258,11 +258,31 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 	l := layoutOf(root, lastCol+1)
 	merged, spans := xlsxMerges(root)
 	links := c.sheetLinks(part, path, root)
-	hiddenRows := map[int]bool{}
+	hiddenRows, rowPx := map[int]bool{}, map[int]int{}
 	for _, r := range rows {
-		if r.hidden {
+		switch {
+		case r.hidden:
 			hiddenRows[r.at] = true
+		case r.px > 0:
+			rowPx[r.at] = r.px
 		}
+	}
+	pixels := func(x, y int, span xlsxSpan) (w, h int) {
+		for i := x; i < x+max(span.cols, 1) && i < len(l.colPx); i++ {
+			if !l.colHidden[i] {
+				w += l.colPx[i]
+			}
+		}
+		for i := y; i < y+max(span.rows, 1); i++ {
+			switch {
+			case hiddenRows[i]:
+			case rowPx[i] > 0:
+				h += rowPx[i]
+			default:
+				h += l.rowPx
+			}
+		}
+		return w, h
 	}
 	if l.grid {
 		b.WriteString(`<table class="grid">`)
@@ -310,13 +330,14 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 				continue
 			}
 			span := spans[[2]int{x, row.at}]
+			w, h := pixels(x, row.at, span)
 			span.cols = visibleSpan(x, span.cols, func(i int) bool { return i < len(l.colHidden) && l.colHidden[i] })
 			span.rows = visibleSpan(row.at, span.rows, func(i int) bool { return hiddenRows[i] })
 			href := links[[2]int{x, row.at}]
 			if href == "" {
 				href = c.formulaLink(cell, path)
 			}
-			c.cell(&b, cell, span, href)
+			c.cell(&b, cell, span, href, w, h)
 		}
 		for ; col <= lastCol; col++ {
 			c.emptyCell(&b, col, row.at, l, merged)
@@ -400,9 +421,9 @@ const (
 // xlsxGeneral is the format of a cell that names none.
 var xlsxGeneral = parseNumFormat("General", nil)
 
-// cell writes a cell spanning span, its text a link to href unless
-// that is "".
-func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string) {
+// cell writes a cell spanning span, w by h pixels, its text a link to
+// href unless that is "".
+func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string, w, h int) {
 	style := xlsxStyle{format: xlsxGeneral}
 	if i, err := strconv.Atoi(cell.at("s")); err == nil && i >= 0 && i < len(c.styles) {
 		style = c.styles[i]
@@ -415,7 +436,7 @@ func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string)
 		b.WriteString(` rowspan="` + strconv.Itoa(span.rows) + `"`)
 	}
 	markup, color, kind := c.value(cell, style.format)
-	css := []string{style.css}
+	css := []string{style.css, c.background(style, w, h)}
 	if !style.aligned {
 		switch kind {
 		case xlsxNumber:

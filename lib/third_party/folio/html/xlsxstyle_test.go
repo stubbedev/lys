@@ -29,17 +29,18 @@ func styledWorkbook(t *testing.T) []byte {
 		`<fill><patternFill patternType="darkUp"><fgColor rgb="FF00B050"/><bgColor rgb="FFFFFFFF"/></patternFill></fill>` +
 		`<fill><gradientFill degree="90"><stop position="0"><color theme="4"/></stop><stop position="1"><color rgb="FFFFFFFF"/></stop></gradientFill></fill></fills>` +
 		`<borders><border/><border><left style="thick"><color rgb="FFFF0000"/></left><right style="thick"><color rgb="FFFF0000"/></right>` +
-		`<top style="mediumDashed"><color indexed="12"/></top><bottom style="double"><color auto="1"/></bottom></border></borders>` +
+		`<top style="mediumDashed"><color indexed="12"/></top><bottom style="double"><color auto="1"/></bottom></border>` +
+		`<border diagonalUp="1" diagonalDown="1"><diagonal style="thin"><color rgb="FFFF0000"/></diagonal></border></borders>` +
 		`<cellXfs><xf/><xf fontId="1"/><xf fillId="2" applyFill="1"/><xf fillId="3" applyFill="1"/><xf fillId="4" applyFill="1"/>` +
 		`<xf borderId="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="164"/>` +
-		`<xf><alignment horizontal="right" indent="2"/></xf></cellXfs></styleSheet>`
-	const sheet1 = `<worksheet ` + xlsxMain + `><dimension ref="A1:C6"/><cols><col min="1" max="1" width="12" customWidth="1"/>` +
+		`<xf><alignment horizontal="right" indent="2"/></xf><xf fillId="2" borderId="2" applyFill="1"/></cellXfs></styleSheet>`
+	const sheet1 = `<worksheet ` + xlsxMain + `><dimension ref="A1:C7"/><cols><col min="1" max="1" width="12" customWidth="1"/>` +
 		`<col min="2" max="2" width="9" hidden="1"/><col min="3" max="3" width="20" customWidth="1"/></cols><sheetData>` +
 		`<row r="1"><c r="A1" s="2"/><c r="B1" t="inlineStr"><is><t>Hidden column</t></is></c><c r="C1" s="3"/></row>` +
 		`<row r="2" ht="30" customHeight="1"><c r="A2" s="4"/><c r="C2" s="5"/></row>` +
 		`<row r="3" hidden="1"><c r="A3" t="inlineStr"><is><t>Hidden row</t></is></c></row>` +
 		`<row r="5"><c r="A5" t="inlineStr"><is><r><rPr><b/><color rgb="FFFF0000"/></rPr><t>Bold red</t></r><r><t> and plain</t></r></is></c>` +
-		`<c r="C5" s="6"><v>-1234.5</v></c></row><row r="6"><c r="A6" s="7"><v>7</v></c><c r="C6" t="b"><v>1</v></c></row>` +
+		`<c r="C5" s="6"><v>-1234.5</v></c></row><row r="6"><c r="A6" s="7"><v>7</v></c><c r="C6" t="b"><v>1</v></c></row><row r="7" ht="24" customHeight="1"><c r="A7" s="8"/></row>` +
 		`</sheetData></worksheet>`
 	const sheet2 = `<worksheet ` + xlsxMain + `><sheetViews><sheetView showGridLines="0"/></sheetViews><sheetData>` +
 		`<row r="1"><c r="A1" s="5"/></row></sheetData></worksheet>`
@@ -79,8 +80,8 @@ func TestATintLightensOrDarkensAsExcelDoes(t *testing.T) {
 	}
 }
 
-// A sheet's page lays its cells out in the colours, borders and
-// alignment their styles give, theme and palette colours resolved, a
+// A sheet's page lays its cells out in the colours, borders (their
+// diagonals drawn over the fill) and alignment their styles give, theme and palette colours resolved, a
 // hidden column and row left out, the rows the part skips put in, and
 // gridlines only where the sheet shows them; its first page draws as
 // its golden.
@@ -115,6 +116,18 @@ func TestASheetWearsItsCellsStyles(t *testing.T) {
 	}
 	if bare, err := d.Read("sheet2.xhtml"); err != nil || strings.Contains(string(bare), `class="grid"`) {
 		t.Errorf("the sheet without gridlines shows them: %v", err)
+	}
+	cross := strings.Index(page, `<tr id="r7"`)
+	if cross < 0 || !strings.Contains(page[cross:], `background-image:url(cell`) {
+		t.Fatalf("the cell with diagonals has no picture of them:\n%s", page)
+	}
+	name := page[cross:]
+	name = name[strings.Index(name, "url(")+4:]
+	name = name[:strings.IndexByte(name, ')')]
+	pic, err := d.Read(name)
+	if err != nil || strings.Count(string(pic), "<line ") != 2 || !strings.Contains(string(pic), `width="84" height="32"`) ||
+		!strings.Contains(string(pic), `fill="#8faadc"`) || !strings.Contains(string(pic), `stroke="#ff0000"`) {
+		t.Errorf("the diagonals' picture is %s, %v; want both diagonals in red over the fill, the cell's 84 by 32 pixels", pic, err)
 	}
 	pattern, err := d.Read("pattern-darkUp-00b050-ffffff.svg")
 	if err != nil || !strings.Contains(string(pattern), `fill="#00b050"`) {

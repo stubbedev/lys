@@ -90,6 +90,22 @@ type xlsxStyle struct {
 	format  numFormat
 	css     string
 	aligned bool
+	// fill is the cell's fill, and diag its diagonal border, nil for
+	// none, which draws over the fill in a picture of the cell's size.
+	fill xlsxFill
+	diag *xlsxDiagonal
+}
+
+// background is the CSS of a w by h pixel cell's background: its fill,
+// or the picture of its fill under its diagonals, a part of its own.
+func (c *xlsx) background(st xlsxStyle, w, h int) string {
+	if st.diag == nil || w <= 0 || h <= 0 {
+		return st.fill.css
+	}
+	svg := st.diag.picture(st.fill, w, h)
+	name := "cell" + strconv.Itoa(len(c.pages)) + ".svg"
+	c.pages[name] = []byte(svg)
+	return "background-image:url(" + name + ");background-size:100% 100%;background-repeat:no-repeat"
 }
 
 // readStyles reads the style table: the palette, the number formats,
@@ -108,35 +124,44 @@ func (c *xlsx) readStyles() {
 			codes[f.at("numFmtId")] = code
 		}
 	}
-	var fonts, fills, borders []string
+	var fonts []string
+	var fills []xlsxFill
+	var borders []xlsxBorder
 	for _, f := range root.child("fonts").all("font") {
 		fonts = append(fonts, c.fontCSS(f))
 	}
 	for _, f := range root.child("fills").all("fill") {
-		fills = append(fills, c.fillCSS(f))
+		fills = append(fills, c.fill(f))
 	}
 	for _, b := range root.child("borders").all("border") {
-		borders = append(borders, c.borderCSS(b))
-	}
-	pick := func(list []string, at string) string {
-		if i, err := strconv.Atoi(at); err == nil && i >= 0 && i < len(list) {
-			return list[i]
-		}
-		return ""
+		borders = append(borders, c.border(b))
 	}
 	for _, xf := range root.child("cellXfs").all("xf") {
 		code, ok := codes[xf.at("numFmtId")]
 		if !ok {
 			code = xlsxBuiltin(xf.at("numFmtId"))
 		}
-		css := []string{pick(fonts, xf.at("fontId")), pick(borders, xf.at("borderId"))}
+		st := xlsxStyle{format: parseNumFormat(code, c.palette)}
+		border := pickOf(borders, xf.at("borderId"))
 		if xf.at("applyFill") != "0" {
-			css = append(css, pick(fills, xf.at("fillId")))
+			st.fill = pickOf(fills, xf.at("fillId"))
 		}
-		align, aligned := c.alignCSS(xf.child("alignment"))
-		css = append(css, align)
-		c.styles = append(c.styles, xlsxStyle{format: parseNumFormat(code, c.palette), css: joinCSS(css...), aligned: aligned})
+		st.diag = border.diag
+		var align string
+		align, st.aligned = c.alignCSS(xf.child("alignment"))
+		st.css = joinCSS(pickOf(fonts, xf.at("fontId")), border.css, align)
+		c.styles = append(c.styles, st)
 	}
+}
+
+// pickOf is the entry of list an index attribute at names, the zero
+// value for one it does not.
+func pickOf[T any](list []T, at string) T {
+	if i, err := strconv.Atoi(at); err == nil && i >= 0 && i < len(list) {
+		return list[i]
+	}
+	var zero T
+	return zero
 }
 
 // joinCSS joins the declarations that are some.
@@ -200,16 +225,24 @@ func (c *xlsx) fontCSS(f *xnode) string {
 	return strings.Join(css, ";")
 }
 
-// fillCSS is the CSS a fill comes to: a solid colour, a pattern tiled
-// in its two colours, or a gradient across the cell.
-func (c *xlsx) fillCSS(f *xnode) string {
+// xlsxFill is what a fill comes to: the CSS that paints it behind a
+// cell, and, for a cell that draws a picture of its own over it (a
+// diagonal border), the SVG paint of it with the definitions that paint
+// names.
+type xlsxFill struct {
+	css, defs, paint string
+}
+
+// fill is what a fill comes to: a solid colour, a pattern tiled in its
+// two colours, or a gradient across the cell.
+func (c *xlsx) fill(f *xnode) xlsxFill {
 	if g := f.child("gradientFill"); g != nil {
-		return c.gradientCSS(g)
+		return c.gradient(g)
 	}
 	p := f.child("patternFill")
 	kind := p.at("patternType")
 	if p == nil || kind == "" || kind == "none" {
-		return ""
+		return xlsxFill{}
 	}
 	fore, back := c.color(p.child("fgColor")), c.color(p.child("bgColor"))
 	if kind == "solid" {
@@ -217,9 +250,9 @@ func (c *xlsx) fillCSS(f *xnode) string {
 			fore = back
 		}
 		if fore == "" {
-			return ""
+			return xlsxFill{}
 		}
-		return "background-color:" + fore
+		return xlsxFill{css: "background-color:" + fore, paint: fore}
 	}
 	if fore == "" {
 		fore = xlsxPatternFore
@@ -229,24 +262,26 @@ func (c *xlsx) fillCSS(f *xnode) string {
 	}
 	bits, ok := xlsxPatterns[kind]
 	if !ok {
-		return "background-color:" + back
+		return xlsxFill{css: "background-color:" + back, paint: back}
+	}
+	var tile strings.Builder
+	tile.WriteString(`<rect width="4" height="4" fill="` + back + `"/>`)
+	for y := range 4 {
+		for x := range 4 {
+			if bits(x, y) {
+				tile.WriteString(`<rect x="` + strconv.Itoa(x) + `" y="` + strconv.Itoa(y) + `" width="1" height="1" fill="` + fore + `"/>`)
+			}
+		}
 	}
 	name := "pattern-" + kind + "-" + strings.TrimPrefix(fore, "#") + "-" + strings.TrimPrefix(back, "#") + ".svg"
 	if _, done := c.pages[name]; !done {
-		var b strings.Builder
-		b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4">`)
-		b.WriteString(`<rect width="4" height="4" fill="` + back + `"/>`)
-		for y := range 4 {
-			for x := range 4 {
-				if bits(x, y) {
-					b.WriteString(`<rect x="` + strconv.Itoa(x) + `" y="` + strconv.Itoa(y) + `" width="1" height="1" fill="` + fore + `"/>`)
-				}
-			}
-		}
-		b.WriteString("</svg>")
-		c.pages[name] = []byte(b.String())
+		c.pages[name] = []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4">` + tile.String() + "</svg>")
 	}
-	return "background-color:" + back + ";background-image:url(" + name + ");background-size:4px 4px;background-repeat:repeat"
+	return xlsxFill{
+		css:   "background-color:" + back + ";background-image:url(" + name + ");background-size:4px 4px;background-repeat:repeat",
+		defs:  `<pattern id="f" width="4" height="4" patternUnits="userSpaceOnUse">` + tile.String() + "</pattern>",
+		paint: "url(#f)",
+	}
 }
 
 // xlsxPatterns draw the pattern fills on a four pixel tile: whether the
@@ -271,9 +306,9 @@ var xlsxPatterns = map[string]func(x, y int) bool{
 	"lightTrellis":    func(x, y int) bool { return (x+y)%4 == 0 || (x-y+4)%4 == 0 },
 }
 
-// gradientCSS is a gradient fill drawn as a picture stretched over the
+// gradient is a gradient fill drawn as a picture stretched over the
 // cell: linear at its degree, or out from the box it names.
-func (c *xlsx) gradientCSS(g *xnode) string {
+func (c *xlsx) gradient(g *xnode) xlsxFill {
 	var stops strings.Builder
 	for _, s := range g.all("stop") {
 		col := c.color(s.child("color"))
@@ -284,7 +319,7 @@ func (c *xlsx) gradientCSS(g *xnode) string {
 		stops.WriteString(`<stop offset="` + px(round2(pos)) + `" stop-color="` + col + `"/>`)
 	}
 	if stops.Len() == 0 {
-		return ""
+		return xlsxFill{}
 	}
 	var grad string
 	if g.at("type") == "path" {
@@ -293,16 +328,20 @@ func (c *xlsx) gradientCSS(g *xnode) string {
 			return v
 		}
 		cx, cy := (at("left")+at("right"))/2, (at("top")+at("bottom"))/2
-		grad = `<radialGradient id="g" cx="` + px(round2(cx)) + `" cy="` + px(round2(cy)) + `" r="1">` + stops.String() + `</radialGradient>`
+		grad = `<radialGradient id="f" cx="` + px(round2(cx)) + `" cy="` + px(round2(cy)) + `" r="1">` + stops.String() + `</radialGradient>`
 	} else {
 		deg, _ := strconv.ParseFloat(g.at("degree"), 64)
 		x1, y1, x2, y2 := xlsxDirection(deg)
-		grad = `<linearGradient id="g" x1="` + px(round2(x1)) + `" y1="` + px(round2(y1)) + `" x2="` + px(round2(x2)) + `" y2="` + px(round2(y2)) + `">` + stops.String() + `</linearGradient>`
+		grad = `<linearGradient id="f" x1="` + px(round2(x1)) + `" y1="` + px(round2(y1)) + `" x2="` + px(round2(x2)) + `" y2="` + px(round2(y2)) + `">` + stops.String() + `</linearGradient>`
 	}
 	name := "gradient" + strconv.Itoa(len(c.pages)) + ".svg"
 	c.pages[name] = []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 1 1" preserveAspectRatio="none"><defs>` +
-		grad + `</defs><rect width="1" height="1" fill="url(#g)"/></svg>`)
-	return "background-image:url(" + name + ");background-size:100% 100%;background-repeat:no-repeat"
+		grad + `</defs><rect width="1" height="1" fill="url(#f)"/></svg>`)
+	return xlsxFill{
+		css:   "background-image:url(" + name + ");background-size:100% 100%;background-repeat:no-repeat",
+		defs:  grad,
+		paint: "url(#f)",
+	}
 }
 
 // xlsxDirection is the line a linear gradient of degree runs along
@@ -324,9 +363,25 @@ var xlsxBorderStyles = map[string]string{
 	"mediumDashDotDot": "2px dashed", "slantDashDot": "2px dashed",
 }
 
-// borderCSS is the CSS a border's four sides come to; a side without a
-// style keeps the sheet's gridline.
-func (c *xlsx) borderCSS(b *xnode) string {
+// xlsxBorder is what a border comes to: the CSS of its four sides and
+// its diagonals, nil for none.
+type xlsxBorder struct {
+	css  string
+	diag *xlsxDiagonal
+}
+
+// xlsxDiagonal is a cell's diagonal border: which of its two diagonals
+// it draws, how wide, dashed how, and in what colour.
+type xlsxDiagonal struct {
+	up, down bool
+	width    int
+	dash     string
+	color    string
+}
+
+// border is what a border comes to; a side without a style keeps the
+// sheet's gridline.
+func (c *xlsx) border(b *xnode) xlsxBorder {
 	var css []string
 	for _, side := range [...][2]string{{"left", "start"}, {"right", "end"}, {"top", ""}, {"bottom", ""}} {
 		n := b.child(side[0])
@@ -343,7 +398,48 @@ func (c *xlsx) borderCSS(b *xnode) string {
 		}
 		css = append(css, "border-"+side[0]+":"+style+" "+col)
 	}
-	return strings.Join(css, ";")
+	out := xlsxBorder{css: strings.Join(css, ";")}
+	on := func(name string) bool { return b.at(name) == "1" || b.at(name) == "true" }
+	d := b.child("diagonal")
+	if style, ok := xlsxBorderStyles[d.at("style")]; ok && (on("diagonalUp") || on("diagonalDown")) {
+		width, dash, _ := strings.Cut(style, "px ")
+		w, _ := strconv.Atoi(width)
+		col := c.color(d.child("color"))
+		if col == "" {
+			col = "#000000"
+		}
+		out.diag = &xlsxDiagonal{up: on("diagonalUp"), down: on("diagonalDown"), width: w, dash: dash, color: col}
+	}
+	return out
+}
+
+// picture is a w by h pixel cell's background with its diagonals drawn
+// over its fill, as an SVG drawing.
+func (d *xlsxDiagonal) picture(f xlsxFill, w, h int) string {
+	var b strings.Builder
+	sw, sh := strconv.Itoa(w), strconv.Itoa(h)
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + sw + `" height="` + sh + `" viewBox="0 0 ` + sw + " " + sh + `">`)
+	if f.defs != "" {
+		b.WriteString("<defs>" + f.defs + "</defs>")
+	}
+	if f.paint != "" {
+		b.WriteString(`<rect width="` + sw + `" height="` + sh + `" fill="` + f.paint + `"/>`)
+	}
+	stroke := `" stroke="` + d.color + `" stroke-width="` + strconv.Itoa(d.width) + `"`
+	switch d.dash {
+	case "dashed":
+		stroke += ` stroke-dasharray="` + strconv.Itoa(3*d.width) + `"`
+	case "dotted":
+		stroke += ` stroke-dasharray="` + strconv.Itoa(d.width) + `"`
+	}
+	if d.down {
+		b.WriteString(`<line x1="0" y1="0" x2="` + sw + `" y2="` + sh + stroke + "/>")
+	}
+	if d.up {
+		b.WriteString(`<line x1="0" y1="` + sh + `" x2="` + sw + `" y2="0` + stroke + "/>")
+	}
+	b.WriteString("</svg>")
+	return b.String()
 }
 
 // alignCSS is the CSS a cell format's alignment comes to, and whether
