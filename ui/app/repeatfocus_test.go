@@ -2,7 +2,6 @@ package app
 
 import (
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 
@@ -16,7 +15,7 @@ import (
 // keeps the keyboard repeats on.
 func TestHeldKeyStopsRepeatingWhenFocusMoves(t *testing.T) {
 	due := func(a *Application) bool {
-		a.rep.next = time.Now().Add(-time.Millisecond)
+		makeDue(a.rep)
 		_, _, ok := a.rep.tick()
 		return ok
 	}
@@ -51,7 +50,7 @@ func TestKeyRepeaterStop(t *testing.T) {
 	r := newKeyRepeater(advertisedRepeat(20, 400))
 	r.press(30, 0)
 	r.stop()
-	r.next = time.Now().Add(-time.Millisecond)
+	makeDue(r)
 	if _, _, ok := r.tick(); ok {
 		t.Error("tick fired after stop")
 	}

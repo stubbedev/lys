@@ -13,6 +13,14 @@ func advertisedRepeat(rate, delayMs uint32) repeatInfo {
 
 func unadvertisedRepeat() (rate, delayMs uint32, advertised bool) { return 0, 0, false }
 
+// makeDue brings the held key's repeat deadline past and records a read
+// of the compositor's events that began after it.
+func makeDue(r *keyRepeater) {
+	now := time.Now()
+	r.next = now.Add(-time.Millisecond)
+	r.dispatched(now)
+}
+
 func TestKeyRepeater(t *testing.T) {
 	t.Run("no repeat before the initial delay", func(t *testing.T) {
 		r := newKeyRepeater(advertisedRepeat(20, 400))
@@ -25,7 +33,7 @@ func TestKeyRepeater(t *testing.T) {
 	t.Run("one repeat after the delay, then at the rate", func(t *testing.T) {
 		r := newKeyRepeater(advertisedRepeat(20, 400))
 		r.press(30, 0)
-		r.next = time.Now().Add(-time.Millisecond)
+		makeDue(r)
 		code, _, ok := r.tick()
 		if !ok || code != 30 {
 			t.Errorf("tick = %d, %v, want 30, true", code, ok)
@@ -33,7 +41,7 @@ func TestKeyRepeater(t *testing.T) {
 		if _, _, ok := r.tick(); ok {
 			t.Error("second tick fired immediately after the first repeat")
 		}
-		r.next = time.Now().Add(-time.Millisecond)
+		makeDue(r)
 		if _, _, ok = r.tick(); !ok {
 			t.Error("tick did not fire at the repeat rate")
 		}
@@ -43,7 +51,7 @@ func TestKeyRepeater(t *testing.T) {
 		r := newKeyRepeater(advertisedRepeat(20, 400))
 		r.press(30, 0)
 		r.release(30)
-		r.next = time.Now().Add(-time.Millisecond)
+		makeDue(r)
 		if _, _, ok := r.tick(); ok {
 			t.Error("tick fired after release")
 		}
@@ -53,7 +61,7 @@ func TestKeyRepeater(t *testing.T) {
 		r := newKeyRepeater(advertisedRepeat(20, 400))
 		r.press(30, 0)
 		r.release(31)
-		r.next = time.Now().Add(-time.Millisecond)
+		makeDue(r)
 		if _, _, ok := r.tick(); !ok {
 			t.Error("unrelated release cancelled the held key's repeat")
 		}
@@ -62,7 +70,7 @@ func TestKeyRepeater(t *testing.T) {
 	t.Run("a new press re-arms the delay", func(t *testing.T) {
 		r := newKeyRepeater(advertisedRepeat(20, 400))
 		r.press(30, 0)
-		r.next = time.Now().Add(-time.Millisecond)
+		makeDue(r)
 		r.press(30, 0)
 		if _, _, ok := r.tick(); ok {
 			t.Error("re-press fired immediately instead of re-arming the delay")
@@ -87,7 +95,7 @@ func TestKeyRepeater(t *testing.T) {
 		if _, ok := r.nextDeadline(); ok {
 			t.Error("a key held under a repeat rate of 0 schedules a repeat")
 		}
-		r.next = time.Now().Add(-time.Hour)
+		makeDue(r)
 		if _, _, ok := r.tick(); ok {
 			t.Error("a key held under a repeat rate of 0 repeated")
 		}
@@ -122,6 +130,7 @@ func TestKeyRepeater(t *testing.T) {
 		for i := range n {
 			due, _ := r.nextDeadline()
 			clock = due.Add(7 * time.Millisecond)
+			r.dispatched(clock)
 			if _, _, ok := r.tick(); !ok {
 				t.Fatalf("repeat %d did not fire", i)
 			}
@@ -139,6 +148,7 @@ func TestKeyRepeater(t *testing.T) {
 		start := clock
 		r.press(30, 0)
 		clock = start.Add(r.delay + 3*r.period + r.period/2)
+		r.dispatched(clock)
 		if _, _, ok := r.tick(); !ok {
 			t.Fatal("an overdue repeat did not fire")
 		}
@@ -151,10 +161,28 @@ func TestKeyRepeater(t *testing.T) {
 		}
 	})
 
+	t.Run("a due repeat waits for a read that began past its deadline", func(t *testing.T) {
+		clock := time.Unix(1000, 0)
+		r := newKeyRepeater(advertisedRepeat(20, 400))
+		r.now = func() time.Time { return clock }
+		r.dispatched(clock)
+		r.press(30, 0)
+		due, _ := r.nextDeadline()
+		clock = due.Add(time.Hour)
+		r.dispatched(due.Add(-time.Nanosecond))
+		if _, _, ok := r.tick(); ok {
+			t.Fatal("a repeat fired before the events queued by its deadline were read")
+		}
+		r.dispatched(due)
+		if _, _, ok := r.tick(); !ok {
+			t.Error("a repeat whose deadline a read began at did not fire")
+		}
+	})
+
 	t.Run("repeats carry the mods held at press time", func(t *testing.T) {
 		r := newKeyRepeater(advertisedRepeat(20, 400))
 		r.press(30, wlsession.ModCtrl)
-		r.next = time.Now().Add(-time.Millisecond)
+		makeDue(r)
 		_, mods, ok := r.tick()
 		if !ok || mods != wlsession.ModCtrl {
 			t.Errorf("repeat mods = %v, %v, want ctrl", mods, ok)

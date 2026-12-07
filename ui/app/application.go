@@ -1182,7 +1182,7 @@ func (a *Application) tick(step func() error, now time.Time) error {
 			consider(op.tip.painter.Deadline())
 		}
 	}
-	if t, ok := a.rep.nextDeadline(); ok {
+	if t, ok := a.rep.nextDeadline(); ok && (!a.stalled || t.After(now)) {
 		repNext = t
 	}
 	pace, _, _ := a.framePacing()
@@ -1196,6 +1196,9 @@ func (a *Application) tick(step func() error, now time.Time) error {
 		// runs the disconnect policy here; other dispatch failures
 		// come back as they are.
 		return a.loopError(fmt.Errorf("app: dispatch: %w", err))
+	}
+	if !a.stalled {
+		a.rep.dispatched(now)
 	}
 	return nil
 }

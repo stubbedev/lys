@@ -89,6 +89,13 @@ func TestNextWake(t *testing.T) {
 		}
 	})
 
+	t.Run("a due repeat wakes at once for the read it waits on", func(t *testing.T) {
+		wake, ok := nextWake(now.Add(-time.Second), never, never, never, now)
+		if !ok || wake.After(now) {
+			t.Errorf("a due repeat wakes at %v, %v, want at once", wake.Sub(now), ok)
+		}
+	})
+
 	t.Run("already-due deadlines do not wake", func(t *testing.T) {
 		if _, ok := nextWake(never, never, never, now.Add(-time.Second), now); ok {
 			t.Errorf("past deadline scheduled a zero-duration wake")
@@ -126,6 +133,7 @@ func TestKeyRepeatLatency(t *testing.T) {
 	presses := 0
 	deadline := time.Now().Add(250 * time.Millisecond)
 	for time.Now().Before(deadline) {
+		rep.dispatched(time.Now())
 		if _, _, ok := rep.tick(); ok {
 			presses++
 		}

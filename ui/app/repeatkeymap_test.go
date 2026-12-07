@@ -26,7 +26,7 @@ func TestKeyRepeatHoldsOffWhileAKeymapCompiles(t *testing.T) {
 		_ = r.Close()
 		_ = w.Close()
 	})
-	a.rep.next = time.Now().Add(-time.Millisecond)
+	makeDue(a.rep)
 	if err := a.tick(a.step, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestKeyRepeatHoldsOffWhileAKeymapCompiles(t *testing.T) {
 	if !a.sess.KeymapPending() {
 		t.Fatal("the keymap is not pending")
 	}
-	a.rep.next = time.Now().Add(-time.Millisecond)
+	makeDue(a.rep)
 	if err := a.tick(a.step, time.Now()); err != nil {
 		t.Fatal(err)
 	}
