@@ -103,6 +103,9 @@ func (f *Files) actions(t *tab, sel []filebrowser.Entry) []widget.MenuItem {
 			item("files-delete", func() { f.confirmDelete(t, paths) }),
 		)
 	}
+	if more := f.archiveItems(t, sel); len(more) > 0 {
+		items = append(append(items, widget.MenuSeparator()), more...)
+	}
 	items = append(items, widget.MenuSeparator(), item("files-copy-path", func() { f.copyPaths(paths) }))
 	if vfs.IsRemote(t.b.Dir()) {
 		return items

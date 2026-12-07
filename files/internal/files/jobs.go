@@ -31,6 +31,8 @@ const (
 	trashing
 	emptying
 	undoing
+	extracting
+	compressing
 )
 
 // progress is the message a running operation shows.
@@ -38,17 +40,32 @@ func (k kind) progress() string {
 	return [...]string{
 		copying: "files-progress-copy", moving: "files-progress-move", deleting: "files-progress-delete",
 		trashing: "files-progress-trash", emptying: "files-progress-empty",
-		undoing: "files-progress-undo",
+		undoing: "files-progress-undo", extracting: "files-progress-extract", compressing: "files-progress-compress",
 	}[k]
 }
 
-// failed is the message an operation that stopped on an error shows.
-func (k kind) failed() string {
-	return [...]string{
+// failed is the message an operation that stopped on err shows, naming
+// the archive name an extraction or a compression makes or reads.
+func (k kind) failed(name string, err error) string {
+	tr := locale.T()
+	switch k {
+	case extracting:
+		return tr.Get(extractFailure(err), i18n.Str("name", name))
+	case compressing:
+		return tr.Get("files-compress-failed", i18n.Str("name", name))
+	}
+	return tr.Get([...]string{
 		copying: "files-copy-failed", moving: "files-move-failed", deleting: "files-delete-failed",
 		trashing: "files-trash-failed", emptying: "files-empty-failed",
 		undoing: "files-undo-failed",
-	}[k]
+	}[k])
+}
+
+// task is an operation running in the background: a fileops.Job, or
+// an archive's extraction or compression.
+type task interface {
+	Wait() (*fileops.Undo, error)
+	Cancel()
 }
 
 // The responses of the conflict dialog.
@@ -85,7 +102,8 @@ func newJobs(f *Files) *jobs {
 type job struct {
 	js       *jobs
 	kind     kind
-	j        *fileops.Job
+	name     string
+	j        task
 	row      *widget.Box
 	label    *widget.Label
 	bar      *widget.ProgressBar
@@ -101,10 +119,18 @@ type job struct {
 // start runs op as k, showing its progress until it ends; done hears
 // what undoes it once it succeeded, or stopped after doing some of it.
 func (js *jobs) start(k kind, op fileops.Op, done func(*fileops.Undo)) {
+	js.run(k, "", func(obs fileops.Observer) task { return fileops.Start(op, obs) }, done)
+}
+
+// run runs the task begin starts as k, about the file name for the
+// kinds whose messages name one, showing its progress until it ends;
+// done hears what undoes it once it succeeded, or stopped after doing
+// some of it.
+func (js *jobs) run(k kind, name string, begin func(fileops.Observer) task, done func(*fileops.Undo)) {
 	f := js.f
-	jb := &job{js: js, kind: k, stop: make(chan struct{})}
+	jb := &job{js: js, kind: k, name: name, stop: make(chan struct{})}
 	jb.row = filebrowser.Section(widget.Row, "files-job")
-	jb.label = widget.NewLabel(f.cfg.Browser.Font, widgets.TextPx(styling.Body, 1), progressText(k, fileops.Progress{}), 0)
+	jb.label = widget.NewLabel(f.cfg.Browser.Font, widgets.TextPx(styling.Body, 1), jb.progressText(fileops.Progress{}), 0)
 	jb.label.SetEllipsize(widget.EllipsizeEnd)
 	jb.bar = widget.NewProgressBar(0)
 	cancel := widget.NewButton(widget.NewLabel(f.cfg.Browser.Font, widgets.TextPx(styling.Body, 1), locale.T().Get("files-cancel"), 0), 0, 0)
@@ -119,7 +145,7 @@ func (js *jobs) start(k kind, op fileops.Op, done func(*fileops.Undo)) {
 	js.panel.Append(jb.row, false)
 	js.panel.SetVisible(true)
 	js.running = append(js.running, jb)
-	jb.j = fileops.Start(op, jb)
+	jb.j = begin(jb)
 	js.wg.Go(func() {
 		undo, err := jb.j.Wait()
 		f.cfg.Host.Invoke(func() { js.finish(jb, undo, err, done) })
@@ -135,7 +161,7 @@ func (js *jobs) finish(jb *job, undo *fileops.Undo, err error, done func(*fileop
 	js.panel.SetVisible(len(js.running) > 0)
 	if err != nil && !errors.Is(err, context.Canceled) {
 		log.Printf("files: %v", err)
-		js.f.cfg.Host.Toast(locale.T().Get(jb.kind.failed()), nil)
+		js.f.cfg.Host.Toast(jb.kind.failed(jb.name, err), nil)
 	}
 	if done != nil && (err == nil || undo != nil) {
 		done(undo)
@@ -177,14 +203,18 @@ func (jb *job) show() {
 	p := jb.latest
 	jb.queued = false
 	jb.mu.Unlock()
-	jb.label.SetText(progressText(jb.kind, p))
+	jb.label.SetText(jb.progressText(p))
 	jb.bar.SetValue(fraction(p))
 }
 
-// progressText says how far an operation of kind k is.
-func progressText(k kind, p fileops.Progress) string {
+// progressText says how far the job is: the files done of the total,
+// or the archive it extracts or makes.
+func (jb *job) progressText(p fileops.Progress) string {
 	tr := locale.T()
-	return tr.Get(k.progress(), i18n.Str("done", tr.Integer(p.Files)), i18n.Str("of", tr.Integer(p.TotalFiles)))
+	if jb.kind == extracting || jb.kind == compressing {
+		return tr.Get(jb.kind.progress(), i18n.Str("name", jb.name))
+	}
+	return tr.Get(jb.kind.progress(), i18n.Str("done", tr.Integer(p.Files)), i18n.Str("of", tr.Integer(p.TotalFiles)))
 }
 
 // fraction is how far p is: by bytes when it moves any, else by files.

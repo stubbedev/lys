@@ -1,0 +1,270 @@
+package files
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sync"
+
+	"github.com/stubbedev/lys/desktop/fileops"
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/vfs"
+	"github.com/stubbedev/lys/lib/archive"
+	"github.com/stubbedev/lys/shell/shell/filebrowser"
+	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/files/internal/locale"
+)
+
+// archiveType is the type of the file at path as its name says, its
+// alias resolved, and the kind of archive it names; false for a file
+// on a network location or of no archive type.
+func (f *Files) archiveType(path string) (string, archive.Kind, bool) {
+	if vfs.IsRemote(path) {
+		return "", archive.Kind{}, false
+	}
+	db := f.cfg.Browser.MIME
+	mimeType := db.Canonical(db.TypeByName(filepath.Base(path)))
+	k, ok := archive.KindOfType(mimeType)
+	return mimeType, k, ok
+}
+
+// opensAsArchive reports whether opening the file at path extracts it,
+// rather than opening it in an app.
+func (f *Files) opensAsArchive(path string) bool {
+	mimeType, _, ok := f.archiveType(path)
+	return ok && archive.OpensAsArchive(mimeType)
+}
+
+// archiveItems are what the context menu offers for sel in t: to
+// extract the archives selected, each beside itself or one into a
+// folder of its name, and to compress the files selected into an
+// archive of a format picked from a list.
+func (f *Files) archiveItems(t *tab, sel []filebrowser.Entry) []widget.MenuItem {
+	tr := locale.T()
+	var items []widget.MenuItem
+	var archives []string
+	single := archive.Kind{}
+	for _, e := range sel {
+		_, k, ok := f.archiveType(e.Path)
+		if e.IsDir || !ok {
+			archives = nil
+			break
+		}
+		archives, single = append(archives, e.Path), k
+	}
+	if len(archives) > 0 {
+		items = append(items, widget.MenuItem{Label: tr.Get("files-extract-here"), OnClick: func() {
+			for _, p := range archives {
+				f.extract(p, "")
+			}
+		}})
+		if len(archives) == 1 && single.Format != archive.Stream {
+			stem := archive.Stem(filepath.Base(archives[0]))
+			items = append(items, widget.MenuItem{Label: tr.Get("files-extract-to", i18n.Str("name", stem)), OnClick: func() { f.extract(archives[0], stem) }})
+		}
+	}
+	dir := t.b.Dir()
+	if t.virtual() || vfs.IsRemote(dir) || len(sel) == 0 {
+		return items
+	}
+	names := make([]string, len(sel))
+	for i, e := range sel {
+		names[i] = filepath.Base(e.Path)
+	}
+	base := filepath.Base(dir)
+	if len(sel) == 1 {
+		base = names[0]
+	}
+	formats := make([]widget.MenuItem, len(archive.Targets))
+	for i, target := range archive.Targets {
+		name := base + target.Extension()
+		formats[i] = widget.MenuItem{Label: name, OnClick: func() { f.compress(dir, names, target, name) }}
+	}
+	return append(items, widget.MenuItem{Label: tr.Get("files-compress"), Items: formats})
+}
+
+// extractOnOpen extracts the archive at path into a folder of its name
+// beside it, or a compressed file beside itself: what opening an
+// archive does.
+func (f *Files) extractOnOpen(path string) {
+	folder := archive.Stem(filepath.Base(path))
+	if _, k, _ := f.archiveType(path); k.Format == archive.Stream {
+		folder = ""
+	}
+	f.extract(path, folder)
+}
+
+// extract extracts the archive at path into the folder it is in: into
+// a folder named folder there, or, with folder "", each thing it holds
+// beside it. What is extracted is put in place as a move is, a name
+// already taken there asking as a conflict.
+func (f *Files) extract(path, folder string) {
+	f.jobs.run(extracting, filepath.Base(path), func(obs fileops.Observer) task {
+		return startStaged(filepath.Dir(path), obs, func(ctx context.Context, stage string, report func(archive.Progress)) ([]string, error) {
+			return extractInto(ctx, path, stage, folder, report)
+		})
+	}, nil)
+}
+
+// extractInto extracts the archive at path into stage, or into the
+// folder folder made there, and returns the names it made in stage.
+func extractInto(ctx context.Context, path, stage, folder string, report func(archive.Progress)) (_ []string, err error) {
+	a, err := archive.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, a.Close()) }()
+	free, err := archive.FreeSpace(stage)
+	if err != nil {
+		return nil, err
+	}
+	into := stage
+	if folder != "" {
+		into = filepath.Join(stage, folder)
+		if err := os.Mkdir(into, 0o755); err != nil { //nolint:gosec // a folder the user's files go in
+			return nil, err
+		}
+	}
+	if err := archive.Extract(ctx, a, into, archive.Options{Limits: archive.DefaultLimits, Free: free, Progress: report}); err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(stage)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(entries))
+	for i, e := range entries {
+		names[i] = e.Name()
+	}
+	return names, nil
+}
+
+// compress writes the files names in dir into the archive name there,
+// of target; a name already taken there asks as a conflict.
+func (f *Files) compress(dir string, names []string, target archive.Target, name string) {
+	f.jobs.run(compressing, name, func(obs fileops.Observer) task {
+		return startStaged(dir, obs, func(ctx context.Context, stage string, report func(archive.Progress)) ([]string, error) {
+			return []string{name}, create(ctx, filepath.Join(stage, name), target, dir, names, report)
+		})
+	}, nil)
+}
+
+// create writes the archive of target at path, holding names in dir.
+func create(ctx context.Context, path string, target archive.Target, dir string, names []string, report func(archive.Progress)) (err error) {
+	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) //nolint:gosec // an archive the user asked for
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, out.Close()) }()
+	w := bufio.NewWriterSize(out, 1<<16)
+	if err := archive.Create(ctx, w, target, dir, names, report); err != nil {
+		return err
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	return out.Sync()
+}
+
+// extractFailure is the message an extraction stopped on err shows.
+func extractFailure(err error) string {
+	switch {
+	case errors.Is(err, archive.ErrUnsupported):
+		return "files-extract-unsupported"
+	case errors.Is(err, archive.ErrCorrupt):
+		return "files-extract-corrupt"
+	case errors.Is(err, archive.ErrUnsafePath), errors.Is(err, archive.ErrUnsafeLink):
+		return "files-extract-unsafe"
+	case errors.Is(err, archive.ErrNoSpace):
+		return "files-extract-no-space"
+	case errors.Is(err, archive.ErrBomb):
+		return "files-extract-bomb"
+	}
+	return "files-extract-failed"
+}
+
+// staged is an archive's extraction or compression: it writes into a
+// private folder beside where its result goes, then moves what it made
+// into place as a move does, conflicts asked of the observer, and
+// removes the folder, so a failed or cancelled one leaves nothing half
+// written.
+type staged struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	done   chan struct{}
+	err    error
+	mu     sync.Mutex
+	move   *fileops.Job
+}
+
+// startStaged runs work into a private folder in dir, then moves the
+// names it returns from there into dir.
+func startStaged(dir string, obs fileops.Observer, work func(ctx context.Context, stage string, report func(archive.Progress)) ([]string, error)) *staged {
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &staged{ctx: ctx, cancel: cancel, done: make(chan struct{})}
+	go func() {
+		defer close(s.done)
+		defer cancel()
+		s.err = s.run(dir, obs, work)
+	}()
+	return s
+}
+
+func (s *staged) run(dir string, obs fileops.Observer, work func(context.Context, string, func(archive.Progress)) ([]string, error)) (err error) {
+	stage, err := os.MkdirTemp(dir, ".lys-files-")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, removeStage(stage)) }()
+	names, err := work(s.ctx, stage, func(p archive.Progress) {
+		obs.Progress(fileops.Progress{Files: p.Entries, Bytes: p.Done, TotalBytes: p.Total, Current: p.Current})
+	})
+	if err != nil {
+		return err
+	}
+	sources := make([]string, len(names))
+	for i, n := range names {
+		sources[i] = filepath.Join(stage, n)
+	}
+	s.mu.Lock()
+	if err := s.ctx.Err(); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	s.move = fileops.Start(fileops.Move{Sources: sources, Dest: dir}, obs)
+	s.mu.Unlock()
+	_, err = s.move.Wait()
+	return err
+}
+
+// Cancel stops the work, or the move once it started.
+func (s *staged) Cancel() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cancel()
+	if s.move != nil {
+		s.move.Cancel()
+	}
+}
+
+// Wait waits for the end; what was moved into place is not undone.
+func (s *staged) Wait() (*fileops.Undo, error) {
+	<-s.done
+	return nil, s.err
+}
+
+// removeStage removes a private folder whatever the folders extracted
+// into it forbid: they are made writable first.
+func removeStage(stage string) error {
+	err := filepath.WalkDir(stage, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return err
+		}
+		return os.Chmod(p, 0o700) //nolint:gosec // the job's own folder, searchable so it can be emptied
+	})
+	return errors.Join(err, os.RemoveAll(stage))
+}

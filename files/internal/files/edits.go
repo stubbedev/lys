@@ -32,8 +32,12 @@ type edit struct {
 const statTimeout = 30 * time.Second
 
 // openFile opens path in its default app: a file on a network location
-// as a followed copy (openRemote).
+// as a followed copy (openRemote), and an archive by extracting it.
 func (f *Files) openFile(path string) {
+	if f.opensAsArchive(path) {
+		f.extractOnOpen(path)
+		return
+	}
 	if vfs.IsRemote(path) {
 		f.openRemote(path, f.cfg.Host.OpenFile)
 		return
