@@ -2,7 +2,9 @@ package archive
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"crypto/aes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -60,11 +62,15 @@ const (
 // rarFile is a file block: what the entry is, and how its contents are
 // packed.
 type rarFile struct {
-	entry    Entry
-	solid    bool
-	method   int
-	version  int
-	rar4     bool
+	entry   Entry
+	solid   bool
+	method  int
+	version int
+	rar4    bool
+	// crypt decrypts the file's data, nil for plain data; locked
+	// says it is encrypted and no password was given.
+	crypt    *rarCrypt
+	locked   bool
 	dict     uint64
 	crc      uint32
 	hasCRC   bool
@@ -154,7 +160,7 @@ func oldVolumePaths(path string) []string {
 func (a *Archive) walkRar(ctx context.Context, visit func(Entry, io.Reader) error) error {
 	vols := &rarVolumes{paths: volumePaths(a.path), own: a, files: map[int]*os.File{}}
 	defer vols.close()
-	files, err := rarFiles(ctx, vols)
+	files, err := rarFiles(ctx, vols, newRarKeys(a.password))
 	if err != nil {
 		return entryError(a.name, err)
 	}
@@ -218,6 +224,15 @@ func (f *rarFile) packed(vols *rarVolumes) (io.Reader, error) {
 // its own, which it returns for the files after it.
 func (f *rarFile) contents(packed io.Reader, dec rarStream) (*rarContents, rarStream, error) {
 	c := &rarContents{f: f, crc: crc32.NewIEEE()}
+	if f.locked {
+		return nil, dec, ErrEncrypted
+	}
+	if f.crypt != nil {
+		var err error
+		if packed, err = f.crypt.reader(packed); err != nil {
+			return nil, dec, err
+		}
+	}
 	if f.method == 0 {
 		c.r = io.LimitReader(packed, int64(min(f.size, 1<<62)))
 		return c, dec, nil
@@ -277,25 +292,38 @@ func (c *rarContents) Read(p []byte) (int, error) {
 		return n, nil
 	case errors.Is(err, io.EOF):
 		if c.n < c.f.size && !c.f.unknown {
-			return n, entryError(c.f.entry.Name, fmt.Errorf("%w: %d of its %d bytes", ErrCorrupt, c.n, c.f.size))
+			return n, c.fail(fmt.Errorf("%w: %d of its %d bytes", ErrCorrupt, c.n, c.f.size))
 		}
 		return n, c.finish()
 	}
-	return n, entryError(c.f.entry.Name, corrupt(err))
+	return n, c.fail(corrupt(err))
+}
+
+// fail is err about the file, ErrPassword for a decrypted one, whose
+// wrong password reads as garbage.
+func (c *rarContents) fail(err error) error {
+	if c.f.crypt != nil && (errors.Is(err, ErrCorrupt) || errors.Is(err, ErrUnsupported)) {
+		err = fmt.Errorf("%w: %w", ErrPassword, err)
+	}
+	return entryError(c.f.entry.Name, err)
 }
 
 // finish checks the contents read whole.
 func (c *rarContents) finish() error {
 	c.done = true
-	if c.f.hasCRC && c.crc.Sum32() != c.f.crc {
-		return entryError(c.f.entry.Name, fmt.Errorf("%w: its checksum does not match", ErrCorrupt))
+	sum := c.crc.Sum32()
+	if c.f.crypt != nil && c.f.crypt.macKey != nil {
+		sum = c.f.crypt.macCRC(sum)
+	}
+	if c.f.hasCRC && sum != c.f.crc {
+		return c.fail(fmt.Errorf("%w: its checksum does not match", ErrCorrupt))
 	}
 	return io.EOF
 }
 
 // rarFiles reads the file blocks of every volume, a file split across
 // them joined into one.
-func rarFiles(ctx context.Context, vols *rarVolumes) ([]*rarFile, error) {
+func rarFiles(ctx context.Context, vols *rarVolumes, keys *rarKeys) ([]*rarFile, error) {
 	var files []*rarFile
 	var open *rarFile
 	for vol := 0; ; vol++ {
@@ -309,7 +337,7 @@ func rarFiles(ctx context.Context, vols *rarVolumes) ([]*rarFile, error) {
 		if err != nil {
 			return nil, err
 		}
-		more, err := rarVolume(at, vol, &files, &open)
+		more, err := rarVolume(at, vol, &files, &open, keys)
 		if err != nil {
 			return nil, err
 		}
@@ -325,21 +353,22 @@ func rarFiles(ctx context.Context, vols *rarVolumes) ([]*rarFile, error) {
 // rarVolume reads the blocks of the volume vol, adding its files, the
 // one split into the next volume left open; true when another volume
 // follows.
-func rarVolume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile) (bool, error) {
+func rarVolume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile, keys *rarKeys) (bool, error) {
 	var sig [len(rar5Signature)]byte
 	if _, err := at.ReadAt(sig[:], 0); err != nil {
 		return false, corrupt(fmt.Errorf("a RAR signature: %w", unexpectedEOF(err)))
 	}
 	switch {
 	case string(sig[:len(rar4Signature)]) == rar4Signature:
-		return rar4Volume(at, vol, files, open)
+		return rar4Volume(at, vol, files, open, keys)
 	case string(sig[:]) != rar5Signature:
 		return false, fmt.Errorf("%w: no RAR 5 signature", ErrCorrupt)
 	}
 	off := int64(len(rar5Signature))
 	volume := false
+	var headers *rarCrypt
 	for {
-		b, err := readRarBlock(at, off)
+		b, err := readRar5Block(at, off, headers, keys)
 		if err != nil {
 			return false, err
 		}
@@ -349,7 +378,9 @@ func rarVolume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile) (bool
 		case rarHeadMain:
 			volume = b.mainFlags&rarMainVolume != 0
 		case rarHeadEncryption:
-			return false, fmt.Errorf("%w: the RAR headers are encrypted", ErrEncrypted)
+			if headers = b.crypt; headers == nil {
+				return false, fmt.Errorf("%w: the RAR headers are encrypted", ErrEncrypted)
+			}
 		case rarHeadEnd:
 			return volume && b.endFlags&rarEndMore != 0, nil
 		case rarHeadFile:
@@ -368,10 +399,52 @@ type rarBlock struct {
 	dataSize            uint64
 	mainFlags, endFlags uint64
 	file                rarFile
+	crypt               *rarCrypt
+}
+
+// readRar5Block reads the block at off, decrypting it with headers
+// when the headers are encrypted: an IV, then the header padded to
+// whole blocks. A header that does not decrypt is ErrPassword.
+func readRar5Block(at io.ReaderAt, off int64, headers *rarCrypt, keys *rarKeys) (rarBlock, error) {
+	if headers == nil {
+		return readRarBlock(at, off, keys)
+	}
+	iv := make([]byte, aes.BlockSize)
+	first := make([]byte, aes.BlockSize)
+	if _, err := at.ReadAt(iv, off); err != nil {
+		return rarBlock{}, corrupt(fmt.Errorf("an encrypted RAR header: %w", unexpectedEOF(err)))
+	}
+	if _, err := at.ReadAt(first, off+aes.BlockSize); err != nil {
+		return rarBlock{}, corrupt(fmt.Errorf("an encrypted RAR header: %w", unexpectedEOF(err)))
+	}
+	c := &rarCrypt{key: headers.key, iv: iv}
+	if err := c.decrypt(first); err != nil {
+		return rarBlock{}, err
+	}
+	p := rarParser{b: first[4:]}
+	size := p.vint()
+	if p.err != nil || size > rarMaxHeader {
+		return rarBlock{}, fmt.Errorf("%w: a RAR header that does not decrypt", ErrPassword)
+	}
+	total := 4 + (len(first) - 4 - len(p.b)) + int(size)
+	padded := (total + aes.BlockSize - 1) / aes.BlockSize * aes.BlockSize
+	plain := make([]byte, padded)
+	if _, err := at.ReadAt(plain, off+aes.BlockSize); err != nil {
+		return rarBlock{}, corrupt(fmt.Errorf("an encrypted RAR header: %w", unexpectedEOF(err)))
+	}
+	if err := c.decrypt(plain); err != nil {
+		return rarBlock{}, err
+	}
+	b, err := readRarBlock(bytes.NewReader(plain[:total]), 0, keys)
+	if errors.Is(err, ErrCorrupt) {
+		return rarBlock{}, fmt.Errorf("%w: %w", ErrPassword, err)
+	}
+	b.headerLen = int64(aes.BlockSize + padded)
+	return b, err
 }
 
 // readRarBlock reads the block at off.
-func readRarBlock(at io.ReaderAt, off int64) (rarBlock, error) {
+func readRarBlock(at io.ReaderAt, off int64, keys *rarKeys) (rarBlock, error) {
 	var head [4 + 3]byte
 	n, err := at.ReadAt(head[:], off)
 	if n < 5 {
@@ -410,8 +483,13 @@ func readRarBlock(at io.ReaderAt, off int64) (rarBlock, error) {
 	case rarHeadEnd:
 		b.endFlags = p.vint()
 	case rarHeadFile:
-		b.file, err = parseRarFile(&p, extra)
+		b.file, err = parseRarFile(&p, extra, keys)
 		if err != nil {
+			return rarBlock{}, err
+		}
+	case rarHeadEncryption:
+		b.crypt, err = keys.rar5(&p, false)
+		if err != nil && !errors.Is(err, ErrEncrypted) {
 			return rarBlock{}, err
 		}
 	}
@@ -422,7 +500,7 @@ func readRarBlock(at io.ReaderAt, off int64) (rarBlock, error) {
 }
 
 // parseRarFile reads a file header's fields and its extra records.
-func parseRarFile(p *rarParser, extra []byte) (rarFile, error) {
+func parseRarFile(p *rarParser, extra []byte, keys *rarKeys) (rarFile, error) {
 	flags, size, attr := p.vint(), p.vint(), p.vint()
 	f := rarFile{size: size, unknown: flags&rarFileUnknown != 0}
 	var mtime uint32
@@ -458,15 +536,15 @@ func parseRarFile(p *rarParser, extra []byte) (rarFile, error) {
 		e.Kind, e.Size = Dir, 0
 	}
 	f.entry = e
-	if err := f.extra(extra); err != nil {
+	if err := f.extra(extra, keys); err != nil {
 		return rarFile{}, err
 	}
 	return f, nil
 }
 
-// extra reads a file's extra records: encryption, which lys does not
-// decrypt, its times, and a link it is.
-func (f *rarFile) extra(extra []byte) error {
+// extra reads a file's extra records: its encryption, its times, and a
+// link it is.
+func (f *rarFile) extra(extra []byte, keys *rarKeys) error {
 	for len(extra) > 0 {
 		p := rarParser{b: extra}
 		size := p.vint()
@@ -477,7 +555,14 @@ func (f *rarFile) extra(extra []byte) error {
 		extra = p.b[size:]
 		switch rec.vint() {
 		case rarExtraCrypt:
-			return fmt.Errorf("%w: %s", ErrEncrypted, f.entry.Name)
+			c, err := keys.rar5(&rec, true)
+			switch {
+			case errors.Is(err, ErrEncrypted):
+				f.locked = true
+			case err != nil:
+				return entryError(f.entry.Name, err)
+			}
+			f.crypt = c
 		case rarExtraTime:
 			flags := rec.vint()
 			if flags&0x2 == 0 {

@@ -1,7 +1,9 @@
 package archive
 
 import (
+	"crypto/aes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"hash/crc32"
 	"io"
@@ -49,28 +51,18 @@ const (
 
 // rar4Volume reads the blocks of the RAR 4 volume vol, adding its files
 // as rarVolume does; true when another volume follows.
-func rar4Volume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile) (bool, error) {
+func rar4Volume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile, keys *rarKeys) (bool, error) {
 	off := int64(len(rar4Signature))
+	encrypted := false
 	for {
-		var h [rar4BaseHeader]byte
-		n, err := at.ReadAt(h[:], off)
-		if n == 0 && err == io.EOF {
+		head, headLen, err := readRar4Header(at, off, encrypted, keys)
+		if errors.Is(err, io.EOF) {
 			return false, nil
 		}
-		if n < rar4BaseHeader {
-			return false, corrupt(fmt.Errorf("a RAR block: %w", unexpectedEOF(err)))
+		if err != nil {
+			return false, err
 		}
-		typ, flags, size := h[2], binary.LittleEndian.Uint16(h[3:]), int64(binary.LittleEndian.Uint16(h[5:]))
-		if size < rar4BaseHeader {
-			return false, fmt.Errorf("%w: a RAR header of %d bytes", ErrCorrupt, size)
-		}
-		head := make([]byte, size)
-		if _, err := at.ReadAt(head, off); err != nil {
-			return false, corrupt(fmt.Errorf("a RAR header: %w", unexpectedEOF(err)))
-		}
-		if uint16(crc32.ChecksumIEEE(head[2:])) != binary.LittleEndian.Uint16(head) { //nolint:gosec // the CRC's low half
-			return false, fmt.Errorf("%w: a RAR header's checksum does not match", ErrCorrupt)
-		}
+		typ, flags, size := head[2], binary.LittleEndian.Uint16(head[3:]), int64(len(head))
 		var data int64
 		if flags&rar4LongBlock != 0 || typ == rar4HeadFile || typ == rar4HeadService {
 			if size < rar4BaseHeader+4 {
@@ -78,16 +70,19 @@ func rar4Volume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile) (boo
 			}
 			data = int64(binary.LittleEndian.Uint32(head[7:]))
 		}
-		dataOff := off + size
+		dataOff := off + headLen
 		switch typ {
 		case rar4HeadMain:
 			if flags&rar4MainEncrypted != 0 {
-				return false, fmt.Errorf("%w: the RAR headers are encrypted", ErrEncrypted)
+				if keys.password == "" {
+					return false, fmt.Errorf("%w: the RAR headers are encrypted", ErrEncrypted)
+				}
+				encrypted = true
 			}
 		case rar4HeadEnd:
 			return flags&rar4EndMore != 0, nil
 		case rar4HeadFile:
-			f, err := parseRar4File(head, flags)
+			f, err := parseRar4File(head, flags, keys)
 			if err != nil {
 				return false, err
 			}
@@ -100,6 +95,77 @@ func rar4Volume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile) (boo
 	}
 }
 
+// readRar4Header reads the header at off and how many bytes it takes:
+// with encrypted headers, a salt, then the header encrypted in whole
+// blocks, which a wrong password fails the CRC of with ErrPassword.
+// io.EOF at the archive's end.
+func readRar4Header(at io.ReaderAt, off int64, encrypted bool, keys *rarKeys) ([]byte, int64, error) {
+	var crypt *rarCrypt
+	start := off
+	if encrypted {
+		salt := make([]byte, rar4SaltSize)
+		n, err := at.ReadAt(salt, off)
+		if n == 0 && err == io.EOF { //nolint:errorlint // ReadAt returns io.EOF itself at the end
+			return nil, 0, io.EOF
+		}
+		if n < rar4SaltSize {
+			return nil, 0, corrupt(fmt.Errorf("a RAR header's salt: %w", unexpectedEOF(err)))
+		}
+		if crypt, err = keys.rar4(salt); err != nil {
+			return nil, 0, err
+		}
+		off += rar4SaltSize
+	}
+	read := func(n int64) ([]byte, error) {
+		if crypt == nil {
+			b := make([]byte, n)
+			got, err := at.ReadAt(b, off)
+			return b[:got], err
+		}
+		padded := (n + aes.BlockSize - 1) / aes.BlockSize * aes.BlockSize
+		b := make([]byte, padded)
+		got, err := at.ReadAt(b, off)
+		if int64(got) < padded {
+			return b[:0], err
+		}
+		if err := crypt.decrypt(b); err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+	h, err := read(rar4BaseHeader)
+	if len(h) == 0 && errors.Is(err, io.EOF) {
+		return nil, 0, io.EOF
+	}
+	if len(h) < rar4BaseHeader {
+		return nil, 0, corrupt(fmt.Errorf("a RAR block: %w", unexpectedEOF(err)))
+	}
+	size := int64(binary.LittleEndian.Uint16(h[5:]))
+	if size < rar4BaseHeader {
+		return nil, 0, passwordIf(crypt != nil, fmt.Errorf("%w: a RAR header of %d bytes", ErrCorrupt, size))
+	}
+	head, err := read(size)
+	if int64(len(head)) < size {
+		return nil, 0, passwordIf(crypt != nil, corrupt(fmt.Errorf("a RAR header: %w", unexpectedEOF(err))))
+	}
+	if uint16(crc32.ChecksumIEEE(head[2:])) != binary.LittleEndian.Uint16(head) { //nolint:gosec // the CRC's low half
+		return nil, 0, passwordIf(crypt != nil, fmt.Errorf("%w: a RAR header's checksum does not match", ErrCorrupt))
+	}
+	length := size
+	if crypt != nil {
+		length = (size + aes.BlockSize - 1) / aes.BlockSize * aes.BlockSize
+	}
+	return head, off - start + length, nil
+}
+
+// passwordIf is err, as ErrPassword when what failed was decrypted.
+func passwordIf(decrypted bool, err error) error {
+	if decrypted {
+		return fmt.Errorf("%w: %w", ErrPassword, err)
+	}
+	return err
+}
+
 // rar4File is a file header as read: the file, and its packed size.
 type rar4File struct {
 	file   rarFile
@@ -107,7 +173,7 @@ type rar4File struct {
 }
 
 // parseRar4File reads a file header.
-func parseRar4File(head []byte, flags uint16) (rar4File, error) {
+func parseRar4File(head []byte, flags uint16, keys *rarKeys) (rar4File, error) {
 	p := rarParser{b: head[rar4BaseHeader:]}
 	packed, size := uint64(p.uint32()), uint64(p.uint32())
 	host := p.bytes(1)
@@ -123,8 +189,9 @@ func parseRar4File(head []byte, flags uint16) (rar4File, error) {
 		size |= uint64(p.uint32()) << 32
 	}
 	raw := p.bytes(uint64(binary.LittleEndian.Uint16(nameLen)))
+	var salt []byte
 	if flags&rar4Salt != 0 {
-		p.bytes(8)
+		salt = p.bytes(rar4SaltSize)
 	}
 	if p.err != nil {
 		return rar4File{}, p.err
@@ -161,7 +228,17 @@ func parseRar4File(head []byte, flags uint16) (rar4File, error) {
 	}
 	f.entry = e
 	if flags&rar4Encrypted != 0 && e.Kind != Dir {
-		return rar4File{}, fmt.Errorf("%w: %s", ErrEncrypted, name)
+		if salt == nil {
+			return rar4File{}, entryError(name, fmt.Errorf("%w: RAR 2 encryption", ErrUnsupported))
+		}
+		c, err := keys.rar4(salt)
+		switch {
+		case errors.Is(err, ErrEncrypted):
+			f.locked = true
+		case err != nil:
+			return rar4File{}, err
+		}
+		f.crypt = c
 	}
 	return rar4File{file: f, packed: packed}, nil
 }

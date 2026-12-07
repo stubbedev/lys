@@ -1268,3 +1268,46 @@ func TestEncryptedSevenZipsOpenWithTheirPasswordAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestEncryptedRarsOpenWithTheirPasswordAlone(t *testing.T) {
+	cases := map[string]map[string]string{
+		"rar5-aes.rar":       {"sub/hello.txt": "-rw-r--r-- hello, tier two\n", "words.txt": "-rw-r--r-- " + wordsSum},
+		"rar5-aes-store.rar": {"sub/hello.txt": "-rw-r--r-- hello, tier two\n"},
+		"rar5-aes-head.rar":  {"sub/hello.txt": "-rw-r--r-- hello, tier two\n", "words.txt": "-rw-r--r-- " + wordsSum, "table.bin": "-rw-r--r-- " + tableSum},
+		"rar4-aes.rar":       {"sub/hello.txt": "-rw-r--r-- hello, tier two\n", "words.txt": "-rw-r--r-- " + wordsSum},
+		"rar4-aes-store.rar": {"sub/hello.txt": "-rw-r--r-- hello, tier two\n"},
+		"rar4-aes-head.rar":  {"sub/hello.txt": "-rw-r--r-- hello, tier two\n", "words.txt": "-rw-r--r-- " + wordsSum, "table.bin": "-rw-r--r-- " + tableSum},
+	}
+	for name, want := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join("testdata", name)
+			dir, err := extractWith(t, path, "secret")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := summed(t, dir)
+			delete(got, "sub")
+			sameTree(t, got, want)
+			for password, wantErr := range map[string]error{"": ErrEncrypted, "wrong": ErrPassword, "Secret": ErrPassword} {
+				dir, err := extractWith(t, path, password)
+				if !errors.Is(err, wantErr) {
+					t.Errorf("password %q: %v, want %v", password, err, wantErr)
+				}
+				if n := written(t, dir); n != 0 && errors.Is(wantErr, ErrEncrypted) && strings.Contains(name, "head") {
+					t.Errorf("password %q: %d bytes written of an archive whose headers are encrypted", password, n)
+				}
+			}
+		})
+	}
+}
+
+func TestRarKeyDerivationsMatchTheirFormats(t *testing.T) {
+	k := rar5KDF("secret", bytes.Repeat([]byte{1}, rar5SaltSize), 0)
+	if len(k.key) != 32 || len(k.macKey) != 32 || len(k.check) != rar5CheckSize || bytes.Equal(k.key, k.macKey) {
+		t.Errorf("RAR 5 keys %x %x %x", k.key, k.macKey, k.check)
+	}
+	a, b := rar4KDF("secret", []byte("saltsalt")), rar4KDF("secreT", []byte("saltsalt"))
+	if len(a.key) != 16 || len(a.iv) != 16 || bytes.Equal(a.key, b.key) {
+		t.Errorf("RAR 4 keys %x %x, another password's %x", a.key, a.iv, b.key)
+	}
+}

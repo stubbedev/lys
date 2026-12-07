@@ -3437,6 +3437,7 @@
       "crypto/hmac",
       "crypto/pbkdf2",
       "crypto/sha1",
+      "crypto/sha256",
       "crypto/subtle",
       "encoding/binary",
       "errors",
@@ -3468,7 +3469,6 @@
       "unicode/utf8"
     ],
     "testExternal": [
-      "crypto/sha256",
       "encoding/hex",
       "testing"
     ]
