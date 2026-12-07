@@ -154,3 +154,42 @@ func TestAllocatedAfterLeavesOutTheWarmUpsAllocations(t *testing.T) {
 		t.Errorf("three counted 64-byte allocations after five warm ones counted %d objects and %d bytes, want 3 and %d", a.Mallocs, a.Bytes, 3*64)
 	}
 }
+
+type (
+	marked  interface{ mark() }
+	markedA struct{}
+	markedB struct{}
+	unmarkA struct{}
+	unmarkB struct{}
+)
+
+func (markedA) mark() {}
+func (markedB) mark() {}
+
+var assertedTypes = [...]any{markedA{}, markedB{}, unmarkA{}, unmarkB{}}
+
+func countMarked() (n int) {
+	for _, v := range assertedTypes {
+		if _, ok := v.(marked); ok {
+			n++
+		}
+	}
+	return n
+}
+
+func TestSteadyMallocsCountsNothingForAssertionsOnceCached(t *testing.T) {
+	SkipAllocBudget(t)
+	for range 1 << 10 {
+		if n := SteadyMallocs(func() { countMarked() }); n != 0 {
+			t.Fatalf("an assertion site over four types counted %d allocations in the steady state, want none", n)
+		}
+	}
+}
+
+func TestSteadyMallocsCountsWhatTheWorkAllocates(t *testing.T) {
+	SkipAllocBudget(t)
+	if n := SteadyMallocs(func() { sink = append(sink[:0], new([64]byte)) }); n != 1 {
+		t.Errorf("one escaping allocation counted %d in the steady state, want 1", n)
+	}
+	sink = nil
+}

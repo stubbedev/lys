@@ -60,6 +60,20 @@ func AllocatedAfter(warm, f func()) Allocation {
 // Mallocs is how many heap objects f allocates, as Allocated counts them.
 func Mallocs(f func()) uint64 { return Allocated(f).Mallocs }
 
+const steadyRounds = 1 << 16
+
+// SteadyMallocs is how many heap objects f allocates once the runtime's
+// per-site interface assertion caches, which fill on a random one in
+// about a thousand misses, hold every type f asserts: AllocatedAfter
+// after steadyRounds uncounted runs of f, for cheap, repeatable work.
+func SteadyMallocs(f func()) uint64 {
+	return AllocatedAfter(func() {
+		for range steadyRounds {
+			f()
+		}
+	}, f).Mallocs
+}
+
 // GoroutineID is the calling goroutine's id, parsed from its stack header.
 func GoroutineID() uint64 {
 	buf := make([]byte, 64)
