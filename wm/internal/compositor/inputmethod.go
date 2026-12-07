@@ -17,39 +17,29 @@ func (c *Compositor) PopupsChanged() error {
 	for _, p := range placed {
 		errs = append(errs, p.tell())
 	}
-	crossed := c.inputPopupsMoved(placed)
-	if len(crossed) == 0 {
+	moved := c.inputPopupsMoved(placed)
+	if len(moved) == 0 {
 		return errors.Join(errs...)
 	}
-	return errors.Join(append(errs, c.scheduleOver(crossed), c.refreshPointer())...)
+	return errors.Join(append(errs, c.scheduleReached(moved), c.refreshPointer())...)
 }
 
-func (c *Compositor) inputPopupsMoved(placed []placedInputPopup) []image.Rectangle {
-	var crossed []image.Rectangle
+func (c *Compositor) inputPopupsMoved(placed []placedInputPopup) []reshapedTree {
+	var moved []reshapedTree
 	for root := range c.footprints {
 		if _, role := root.Role().(placedRole); role || slices.ContainsFunc(placed, func(p placedInputPopup) bool { return p.popup.Surface == root }) {
 			continue
 		}
-		if was, seen := c.forgetFootprint(root); seen {
-			crossed = append(crossed, was)
+		if c.forgetFootprint(root) {
+			moved = append(moved, reshapedTree{root: root})
 		}
 	}
 	for _, p := range placed {
-		if was, moved := c.placeFootprint(p.popup.Surface, p.at); moved {
-			crossed = append(crossed, was, p.at)
+		if c.placeFootprint(p.popup.Surface, p.at) {
+			moved = append(moved, reshapedTree{root: p.popup.Surface, at: p.at})
 		}
 	}
-	return crossed
-}
-
-func (c *Compositor) scheduleOver(areas []image.Rectangle) error {
-	var errs []error
-	for _, o := range c.outputs {
-		if slices.ContainsFunc(areas, o.Logical().Overlaps) {
-			errs = append(errs, c.schedule(o))
-		}
-	}
-	return errors.Join(errs...)
+	return moved
 }
 
 func clampInto(r, bounds image.Rectangle) image.Rectangle {

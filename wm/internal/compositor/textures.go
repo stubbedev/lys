@@ -103,16 +103,20 @@ func (c *Compositor) Committed(s *surface.Surface) error {
 	if c.keptBackdrop && c.overview == nil {
 		err = errors.Join(err, c.backdropCommitted(root))
 	}
+	tree := reshapedTree{root: root}
+	if reach {
+		tree.at = c.drawnExtent(root)
+	}
 	for _, o := range c.outputs {
 		shows := showsTree(c.shown[o], root)
 		if shows && len(d) > 0 {
 			c.sceneOf(o).damaged(s, d)
 			hintDamage(o, d)
 		}
-		if !shows && !reach {
+		switch {
+		case reach && !c.reaches(o, tree):
 			continue
-		}
-		if !reach && c.sceneOf(o).culled[s] {
+		case !reach && (!shows || c.sceneOf(o).culled[s]):
 			continue
 		}
 		if e := c.schedule(o); e != nil {
@@ -148,27 +152,53 @@ func (c *Compositor) placement(root *surface.Surface) (image.Rectangle, placing)
 func (c *Compositor) refootprint(root *surface.Surface) (bool, placing) {
 	at, p := c.placement(root)
 	if p != placedAt {
-		_, seen := c.forgetFootprint(root)
-		return seen, p
+		return c.forgetFootprint(root), p
 	}
-	_, moved := c.placeFootprint(root, at)
-	return moved, p
+	return c.placeFootprint(root, at), p
 }
 
-func (c *Compositor) placeFootprint(root *surface.Surface, at image.Rectangle) (image.Rectangle, bool) {
+func (c *Compositor) placeFootprint(root *surface.Surface, at image.Rectangle) bool {
 	now := footprint{root.TreeBounds(), at}
-	was, seen := c.footprints[root]
-	if seen && was == now {
-		return was.placement, false
+	if was, seen := c.footprints[root]; seen && was == now {
+		return false
 	}
 	c.footprints[root] = now
-	return was.placement, true
+	return true
 }
 
-func (c *Compositor) forgetFootprint(root *surface.Surface) (image.Rectangle, bool) {
-	was, seen := c.footprints[root]
+func (c *Compositor) forgetFootprint(root *surface.Surface) bool {
+	_, seen := c.footprints[root]
 	delete(c.footprints, root)
-	return was.placement, seen
+	return seen
+}
+
+type reshapedTree struct {
+	root *surface.Surface
+	at   image.Rectangle
+}
+
+func (c *Compositor) reaches(o *output.Output, t reshapedTree) bool {
+	return showsTree(c.shown[o], t.root) || t.at.Overlaps(o.Logical())
+}
+
+func (c *Compositor) scheduleReached(trees []reshapedTree) error {
+	var errs []error
+	for _, o := range c.outputs {
+		if slices.ContainsFunc(trees, func(t reshapedTree) bool { return c.reaches(o, t) }) {
+			errs = append(errs, c.schedule(o))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (c *Compositor) drawnExtent(root *surface.Surface) image.Rectangle {
+	if org, ok := c.originOf(root); ok {
+		return org.extent(root.TreeBounds())
+	}
+	if icon, at, ok := c.dragIcon(); ok && icon == root {
+		return at.extent(root.TreeBounds())
+	}
+	return image.Rectangle{}
 }
 
 func showsTree(shown []*surface.Surface, root *surface.Surface) bool {

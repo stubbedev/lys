@@ -63,6 +63,12 @@ func (r origin) global(l point) point {
 	return point{float64(r.base.X) + (float64(r.px.X)+l.X)/f, float64(r.base.Y) + (float64(r.px.Y)+l.Y)/f}
 }
 
+func (r origin) extent(local image.Rectangle) image.Rectangle {
+	lo := r.global(point{float64(local.Min.X), float64(local.Min.Y)})
+	hi := r.global(point{float64(local.Max.X), float64(local.Max.Y)})
+	return image.Rectangle{Min: lo.pixel(), Max: image.Pt(int(math.Ceil(hi.X)), int(math.Ceil(hi.Y)))}
+}
+
 func (r origin) device(o *output.Output, surface image.Point) image.Rectangle {
 	base, s := r.base.Sub(o.Position()), o.Scale()
 	return image.Rectangle{Min: s.DevicePointAt(base, r.px, r.k), Max: s.DevicePointAt(base, r.px.Add(surface), r.k)}

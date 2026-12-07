@@ -346,32 +346,6 @@ func TestAnUnavailableInputMethodNeitherTypesNorGrabs(t *testing.T) {
 	}
 }
 
-func restingFrames(t *testing.T, h *Harness, ty *typist) []uint64 {
-	t.Helper()
-	ty.w.Stop()
-	ty.c.Sync()
-	var frames []uint64
-	h.Eventually("every output at rest", func(b *headless.Backend, c *compositor.Compositor) bool {
-		frames = frames[:0]
-		for _, o := range b.Outputs() {
-			frames = append(frames, o.Frames())
-		}
-		return settled(b, c) && quiet(b, c) && !slices.ContainsFunc(c.Outputs(), c.Animating)
-	})
-	return frames
-}
-
-func framedSince(h *Harness, before []uint64) []bool {
-	var framed []bool
-	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		for i, o := range b.Outputs() {
-			framed = append(framed, o.Frames() != before[i] || o.FrameOwed())
-		}
-		return nil
-	})
-	return framed
-}
-
 func typeWithoutMovingTheCursor(t *testing.T, ty *typist, commits int) {
 	t.Helper()
 	for i := range commits {
@@ -386,7 +360,7 @@ func TestATextInputCommitThatKeepsThePopupInPlaceDrawsNoFrame(t *testing.T) {
 	t.Parallel()
 	h := Start(t, small, small)
 	ty, _ := popupUnderTheTextCursor(t, h)
-	before := restingFrames(t, h, ty)
+	before := restingFrames(t, h, ty.c, ty.w)
 	const commits = 4
 	typeWithoutMovingTheCursor(t, ty, commits)
 	if got := framedSince(h, before); slices.Contains(got, true) {
@@ -402,7 +376,7 @@ func TestATextInputCommitWithNoInputMethodPopupDrawsNoFrame(t *testing.T) {
 	m := inputMethod(t, h)
 	ty.commit(t, ty.ti.Enable, func() error { return ty.ti.SetCursorRectangle(30, 20, 2, 16) })
 	until(t, m.c, "the input method activated", &m.log.log, "activate", "done")
-	before := restingFrames(t, h, ty)
+	before := restingFrames(t, h, ty.c, ty.w)
 	const commits = 4
 	typeWithoutMovingTheCursor(t, ty, commits)
 	if got := framedSince(h, before); slices.Contains(got, true) {
@@ -417,7 +391,7 @@ func TestAPopupHeldAtTheOutputEdgeIsToldTheMovedCursorWithoutAFrame(t *testing.T
 	ty.commit(t, ty.ti.Enable, func() error { return ty.ti.SetCursorRectangle(150, 20, 2, 16) })
 	until(t, p.c, "the input method activated", &p.log.log, "activate", "done")
 	p.c.DispatchUntil("the text input rectangle", func() bool { return len(p.rects.rects) > 0 })
-	before := restingFrames(t, h, ty)
+	before := restingFrames(t, h, ty.c, ty.w)
 	told := len(p.rects.rects)
 
 	ty.commit(t, func() error { return ty.ti.SetCursorRectangle(152, 20, 2, 16) })
@@ -434,7 +408,7 @@ func TestAnInputMethodPopupMovedToAnotherOutputFramesOnlyTheTwoOutputs(t *testin
 	t.Parallel()
 	h := Start(t, small, small, small)
 	ty, _ := popupUnderTheTextCursor(t, h)
-	before := restingFrames(t, h, ty)
+	before := restingFrames(t, h, ty.c, ty.w)
 
 	ty.commit(t, func() error { return ty.ti.SetCursorRectangle(200, 20, 2, 16) })
 	ty.c.Sync()

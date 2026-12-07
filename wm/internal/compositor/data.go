@@ -131,15 +131,22 @@ func (c *Compositor) dragMotion(at time.Duration) error {
 }
 
 func (c *Compositor) drawDragIcon(pass *frame, o *output.Output, shown []*surface.Surface) []*surface.Surface {
-	if c.drag == nil {
+	icon, at, ok := c.dragIcon()
+	if !ok || !at.extent(icon.TreeBounds()).Overlaps(o.Logical()) {
 		return shown
+	}
+	return c.drawTree(pass, o, icon, at, shown)
+}
+
+func (c *Compositor) dragIcon() (*surface.Surface, origin, bool) {
+	if c.drag == nil {
+		return nil, origin{}, false
 	}
 	icon, offset := c.drag.Icon()
 	if icon == nil {
-		return shown
+		return nil, origin{}, false
 	}
-	at := c.drag.by.at(c).pixel().Add(offset)
-	return c.drawTree(pass, o, icon, flat(at), shown)
+	return icon, flat(c.drag.by.at(c).pixel().Add(offset)), true
 }
 
 func (c *Compositor) SetDropTarget(t data.DropTarget) {
