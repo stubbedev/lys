@@ -2,13 +2,18 @@ package sevenzip
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"hash/crc32"
+	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/ulikunitz/xz/lzma"
@@ -20,11 +25,11 @@ var stamp = time.Date(2026, time.March, 14, 9, 26, 0, 0, time.UTC)
 // fixtureEntries are what testdata/listing.7z and plain.7z hold, as
 // 7-Zip wrote them.
 var fixtureEntries = []Entry{
-	{Name: "empty", Dir: true, Modified: stamp},
-	{Name: "src", Dir: true, Modified: stamp},
-	{Name: "empty.txt", Modified: stamp},
-	{Name: "readme.txt", Size: 12, Modified: stamp},
-	{Name: "src/main.go", Size: 13, Modified: stamp},
+	{Name: "empty", Dir: true, Mode: 0o755, Modified: stamp},
+	{Name: "src", Dir: true, Mode: 0o755, Modified: stamp},
+	{Name: "empty.txt", Mode: 0o644, Modified: stamp},
+	{Name: "readme.txt", Size: 12, Mode: 0o644, Modified: stamp},
+	{Name: "src/main.go", Size: 13, Mode: 0o644, Modified: stamp},
 }
 
 func fixture(t *testing.T, name string) []byte {
@@ -157,6 +162,155 @@ func TestABrokenArchiveSaysWhy(t *testing.T) {
 		got, err := list(c.data)
 		if !errors.Is(err, c.want) || got != nil {
 			t.Errorf("%s lists %v, %v; want %v", name, got, err, c.want)
+		}
+	}
+}
+
+// contentsOf is every entry of the archive data holds, by name: a
+// file's contents, "dir" for a folder.
+func contentsOf(t *testing.T, data []byte) (map[string]string, error) {
+	t.Helper()
+	a, err := Open(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil, err
+	}
+	got := map[string]string{}
+	err = a.Walk(func(e Entry, body io.Reader) error {
+		if e.Dir {
+			got[e.Name] = "dir"
+			return nil
+		}
+		if body == nil {
+			got[e.Name] = ""
+			return nil
+		}
+		b, err := io.ReadAll(body)
+		got[e.Name] = string(b)
+		return err
+	})
+	return got, err
+}
+
+func sum(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
+}
+
+// The fixtures' files, as 7-Zip read them: code.bin is x86-like code
+// for the BCJ filters, table.bin words for Delta, words.txt text.
+const (
+	codeSum  = "7af90a4d9c72ad1f3273ebd4e54c4983beccd8d29b7377809c16c44affe3dce9"
+	tableSum = "d6df4ea366fa4ff305d8c91d84aee4e8f3b4e0e1bfeb4fb0bb03db7997301412"
+	wordsSum = "672b35ba3b1cfe1cd94bce34d0a59b2cc9b33b74dc83ac872c278b082173e683"
+	hello    = "hello from 7-Zip\n"
+)
+
+// Each method and filter 7-Zip writes decompresses to the files it
+// was given.
+func TestFilesDecompressWithEveryMethod(t *testing.T) {
+	for name, want := range map[string]map[string]string{
+		"lzma2.7z": {"emptydir": "dir", "sub": "dir", "empty.txt": "", "words.txt": wordsSum, "sub/hello.txt": hello},
+		"lzma.7z":  {"sub/hello.txt": hello, "words.txt": wordsSum},
+		"bcj.7z":   {"code.bin": codeSum},
+		"bcj2.7z":  {"code.bin": codeSum},
+		"delta.7z": {"table.bin": tableSum},
+		"copy.7z":  {"sub/hello.txt": hello},
+	} {
+		got, err := contentsOf(t, fixture(t, name))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		for k, v := range got {
+			if len(v) > 64 {
+				got[k] = sum(v)
+			}
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("%s holds %v, want %v", name, got, want)
+		}
+	}
+}
+
+// The listing fixture's files read whole, their checksums matching.
+func TestTheListingFixturesFilesRead(t *testing.T) {
+	got, err := contentsOf(t, fixture(t, "listing.7z"))
+	if err != nil || len(got["readme.txt"]) != 12 || len(got["src/main.go"]) != 13 {
+		t.Errorf("%v, %v", got, err)
+	}
+}
+
+// Contents encrypted with a password fail with ErrEncrypted, though
+// their names list.
+func TestEncryptedContentsSayEncrypted(t *testing.T) {
+	data := fixture(t, "encrypted-contents.7z")
+	entries, err := list(data)
+	if err != nil || len(entries) != 1 || entries[0].Name != "sub/hello.txt" {
+		t.Fatalf("lists %v, %v", entries, err)
+	}
+	if _, err := contentsOf(t, data); !errors.Is(err, ErrEncrypted) {
+		t.Errorf("reads with %v, want ErrEncrypted", err)
+	}
+}
+
+// Damaged contents fail their checksum or do not decompress, and
+// either is ErrMalformed; a file left unread is never decompressed.
+func TestDamagedContentsAreMalformed(t *testing.T) {
+	data := fixture(t, "copy.7z")
+	flipped := slices.Clone(data)
+	i := bytes.Index(flipped, []byte(hello))
+	flipped[i] ^= 0xff
+	if _, err := contentsOf(t, flipped); !errors.Is(err, ErrMalformed) {
+		t.Errorf("a flipped byte reads with %v, want ErrMalformed", err)
+	}
+	lz := fixture(t, "lzma2.7z")
+	for at := startHeaderSize + 8; at < startHeaderSize+40; at += 8 {
+		damaged := slices.Clone(lz)
+		damaged[at] ^= 0x55
+		if _, err := contentsOf(t, damaged); !errors.Is(err, ErrMalformed) {
+			t.Errorf("a damaged LZMA2 stream at %d reads with %v, want ErrMalformed", at, err)
+		}
+	}
+	a, err := Open(bytes.NewReader(flipped), int64(len(flipped)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Walk(func(Entry, io.Reader) error { return nil }); err != nil {
+		t.Errorf("walking past the damaged file unread: %v", err)
+	}
+}
+
+// The BCJ filter converts the same whatever sizes its input arrives
+// in: an instruction cut by a read waits for the rest.
+func TestBCJConvertsAcrossReads(t *testing.T) {
+	data := fixture(t, "bcj.7z")
+	a, err := Open(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := a.main.folders[0]
+	g := graph{r: bytes.NewReader(data), size: int64(len(data)), f: f, offsets: []uint64{a.main.packPos}, sizes: a.main.packSizes}
+	in := 0
+	for _, c := range f.coders {
+		if string(c.method) == methodBCJ {
+			break
+		}
+		in += c.in
+	}
+	filtered, err := g.input(in, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := io.ReadAll(filtered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, size := range []int{5, 6, 7, 64} {
+		b := newBCJ(iotest.OneByteReader(bytes.NewReader(raw))).(*bcj)
+		b.buf = make([]byte, size)
+		out, err := io.ReadAll(b)
+		if err != nil || sum(string(out)) != codeSum {
+			t.Errorf("a buffer of %d: %v, %d bytes", size, err, len(out))
 		}
 	}
 }

@@ -1,39 +1,44 @@
-// Package sevenzip lists what a 7z archive holds from its header alone:
-// each entry's name, whether it is a folder, its size and when it was
-// modified. A header compressed with LZMA or LZMA2, as 7-Zip writes it,
-// is decompressed; no file's contents are read.
+// Package sevenzip reads 7z archives: what an archive holds from its
+// header (each entry's name, whether it is a folder, its size, its
+// permissions where the archive keeps them and when it was modified),
+// and each file's contents, decompressed with LZMA, LZMA2 or copy,
+// through the BCJ, BCJ2 and Delta filters, as 7-Zip writes them.
+// An archive encrypted with a password is ErrEncrypted.
 package sevenzip
 
 import (
-	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"hash/crc32"
 	"io"
+	"io/fs"
 	"time"
 	"unicode/utf16"
-
-	"github.com/ulikunitz/xz/lzma"
 )
 
 // HeaderBytes is the largest header List reads, compressed or not.
 const HeaderBytes = 64 << 20
 
-// The errors List returns unwrap to one of these: a file that is no 7z
-// archive or whose header does not parse, a header encrypted with a
-// password, and a header compressed with a method lys does not decode.
+// The errors this package returns unwrap to one of these: a file that
+// is no 7z archive, whose header does not parse or whose contents fail
+// their checksum, a header or contents encrypted with a password, and a
+// method lys does not decode.
 var (
 	ErrMalformed   = errors.New("sevenzip: malformed")
-	ErrEncrypted   = errors.New("sevenzip: the header is encrypted")
+	ErrEncrypted   = errors.New("sevenzip: encrypted")
 	ErrUnsupported = errors.New("sevenzip: unsupported")
 )
 
-// Entry is one file or folder an archive holds.
+// Entry is one file or folder an archive holds. Mode is its permission
+// bits and whether it is a symbolic link, as an archive written on
+// Unix keeps them, zero when the archive does not say; a link's
+// contents are its target.
 type Entry struct {
 	Name     string
 	Dir      bool
 	Size     int64
+	Mode     fs.FileMode
 	Modified time.Time
 }
 
@@ -42,6 +47,9 @@ const (
 	startHeaderSize = 32
 	maxEncodings    = 4
 	attrDirectory   = 0x10
+	attrUnix        = 0x8000
+	unixTypeMask    = 0o170000
+	unixSymlink     = 0o120000
 	filetimeEpoch   = 11644473600
 )
 
@@ -72,17 +80,30 @@ const (
 	idEncodedHeader
 )
 
-// The header coders decoded, and AES, which marks an encrypted header.
-const (
-	methodCopy  = "\x00"
-	methodLZMA  = "\x03\x01\x01"
-	methodLZMA2 = "\x21"
-	methodAES   = "\x06\xf1\x07\x01"
-)
-
 // List is every entry of the 7z archive r holds, size bytes long, in
 // the order its header lists them.
 func List(r io.ReaderAt, size int64) ([]Entry, error) {
+	a, err := Open(r, size)
+	if err != nil {
+		return nil, err
+	}
+	return a.Entries(), nil
+}
+
+// Archive is a 7z archive opened: its entries, and where each file's
+// contents are.
+type Archive struct {
+	r    io.ReaderAt
+	size int64
+	main streams
+	// entries are the archive's entries; stream is the substream of
+	// each, -1 for one without contents.
+	entries []Entry
+	stream  []int
+}
+
+// Open reads the header of the 7z archive r holds, size bytes long.
+func Open(r io.ReaderAt, size int64) (*Archive, error) {
 	var start [startHeaderSize]byte
 	if _, err := r.ReadAt(start[:], 0); err != nil {
 		return nil, fmt.Errorf("%w: reading the signature header: %w", ErrMalformed, err)
@@ -93,9 +114,10 @@ func List(r io.ReaderAt, size int64) ([]Entry, error) {
 	if crc32.ChecksumIEEE(start[12:]) != binary.LittleEndian.Uint32(start[8:]) {
 		return nil, fmt.Errorf("%w: the start header's checksum does not match", ErrMalformed)
 	}
+	a := &Archive{r: r, size: size}
 	off, n := binary.LittleEndian.Uint64(start[12:]), binary.LittleEndian.Uint64(start[20:])
 	if n == 0 {
-		return nil, nil
+		return a, nil
 	}
 	buf, err := readSection(r, size, off, n)
 	if err != nil {
@@ -108,11 +130,11 @@ func List(r io.ReaderAt, size int64) ([]Entry, error) {
 		p := &parser{b: buf}
 		switch id := p.number(); id {
 		case idHeader:
-			entries := p.header()
+			a.main, a.entries, a.stream = p.header()
 			if p.err != nil {
 				return nil, p.err
 			}
-			return entries, nil
+			return a, nil
 		case idEncodedHeader:
 			if buf, err = decodeHeader(r, size, p); err != nil {
 				return nil, err
@@ -123,6 +145,10 @@ func List(r io.ReaderAt, size int64) ([]Entry, error) {
 	}
 	return nil, fmt.Errorf("%w: a header encoded more than %d times", ErrMalformed, maxEncodings)
 }
+
+// Entries are the archive's entries, in the order its header lists
+// them.
+func (a *Archive) Entries() []Entry { return a.entries }
 
 // readSection reads the n bytes at off past the start header of the
 // archive r holds, size bytes long, at most HeaderBytes.
@@ -146,19 +172,15 @@ func decodeHeader(r io.ReaderAt, size int64, p *parser) ([]byte, error) {
 	if p.err != nil {
 		return nil, p.err
 	}
-	if len(s.folders) != 1 || len(s.packSizes) != 1 || len(s.folders[0].coders) != 1 {
-		return nil, fmt.Errorf("%w: an encoded header of %d folders and %d packed streams", ErrUnsupported, len(s.folders), len(s.packSizes))
+	if len(s.folders) != 1 {
+		return nil, fmt.Errorf("%w: an encoded header of %d folders", ErrUnsupported, len(s.folders))
 	}
 	f := s.folders[0]
-	packed, err := readSection(r, size, s.packPos, s.packSizes[0])
-	if err != nil {
-		return nil, err
-	}
 	n := f.unpackSize()
 	if n > HeaderBytes {
 		return nil, fmt.Errorf("%w: a header of %d bytes, past the %d read", ErrUnsupported, n, HeaderBytes)
 	}
-	src, err := decoder(f.coders[0], packed, n)
+	src, err := folderReader(r, size, s, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -172,62 +194,41 @@ func decodeHeader(r io.ReaderAt, size int64, p *parser) ([]byte, error) {
 	return buf, nil
 }
 
-// decoder reads the n bytes c decodes from packed.
-func decoder(c coder, packed []byte, n uint64) (io.Reader, error) {
-	src := bytes.NewReader(packed)
-	switch string(c.method) {
-	case methodCopy:
-		return src, nil
-	case methodLZMA:
-		if len(c.props) != 5 {
-			return nil, fmt.Errorf("%w: LZMA properties of %d bytes", ErrMalformed, len(c.props))
-		}
-		head := binary.LittleEndian.AppendUint64(c.props[:5:5], n)
-		lr, err := lzma.NewReader(io.MultiReader(bytes.NewReader(head), src))
-		if err != nil {
-			return nil, fmt.Errorf("%w: the header's LZMA stream: %w", ErrMalformed, err)
-		}
-		return lr, nil
-	case methodLZMA2:
-		if len(c.props) != 1 {
-			return nil, fmt.Errorf("%w: LZMA2 properties of %d bytes", ErrMalformed, len(c.props))
-		}
-		dict, err := lzma.DecodeDictCap(c.props[0])
-		if err != nil {
-			return nil, fmt.Errorf("%w: the header's LZMA2 dictionary: %w", ErrMalformed, err)
-		}
-		lr, err := lzma.Reader2Config{DictCap: int(max(min(dict, int64(n)), lzma.MinDictCap))}.NewReader2(src) //nolint:gosec // n is at most HeaderBytes
-		if err != nil {
-			return nil, fmt.Errorf("%w: the header's LZMA2 stream: %w", ErrMalformed, err)
-		}
-		return lr, nil
-	case methodAES:
-		return nil, ErrEncrypted
-	}
-	return nil, fmt.Errorf("%w: a header compressed with method %x", ErrUnsupported, c.method)
-}
-
 // streams is what a streams info block says: where the packed streams
 // start and how long each is, the folders unpacking them, and the size
-// of every stream they unpack to, in order.
+// and checksum of every stream they unpack to, in order.
 type streams struct {
 	packPos   uint64
 	packSizes []uint64
 	folders   []folder
 	sizes     []uint64
+	digests   []digest
 }
 
-// folder is a chain of coders, the sizes of what each of their outputs
-// unpacks to, which of them is the folder's own (main), its checksum
-// where it has one, and how many streams it holds.
+// digest is a stream's checksum, where it has one.
+type digest struct {
+	defined bool
+	crc     uint32
+}
+
+// folder is a graph of coders: which input of a coder each bind pair
+// feeds from which output of another, which inputs read packed streams
+// (packed, in the order of the packed streams), the sizes of what each
+// output unpacks to, which of them is the folder's own (main), its
+// checksum where it has one, and how many streams it holds.
 type folder struct {
 	coders   []coder
+	binds    []bind
+	packed   []int
 	outSizes []uint64
 	main     int
 	crc      uint32
 	hasCRC   bool
 	streams  int
 }
+
+// bind feeds a coder's input in from the output out.
+type bind struct{ in, out int }
 
 func (f folder) unpackSize() uint64 { return f.outSizes[f.main] }
 
@@ -373,9 +374,9 @@ func (p *parser) sub(n uint64) *parser {
 	return &parser{b: b, err: p.err}
 }
 
-// header reads a header past its id: the streams of its files and the
-// files themselves.
-func (p *parser) header() []Entry {
+// header reads a header past its id: the streams of its files, the
+// files themselves and the substream of each, -1 for none.
+func (p *parser) header() (streams, []Entry, []int) {
 	id := p.number()
 	if id == idArchiveProperties {
 		for p.err == nil && p.byte() != 0 {
@@ -393,14 +394,15 @@ func (p *parser) header() []Entry {
 		id = p.number()
 	}
 	var entries []Entry
+	var stream []int
 	if id == idFilesInfo {
-		entries = p.filesInfo(main.sizes)
+		entries, stream = p.filesInfo(main.sizes)
 		id = p.number()
 	}
 	if id != idEnd {
 		p.fail("property %d where the header ends", id)
 	}
-	return entries
+	return main, entries, stream
 }
 
 func (p *parser) streamsInfo() streams {
@@ -426,7 +428,7 @@ func (p *parser) streamsInfo() streams {
 		case idUnpackInfo:
 			s.folders = p.unpackInfo()
 		case idSubStreamsInfo:
-			s.sizes = p.subStreamsInfo(s.folders)
+			s.sizes, s.digests = p.subStreamsInfo(s.folders)
 			unpacked = true
 		default:
 			p.fail("property %d in a streams info", id)
@@ -434,8 +436,10 @@ func (p *parser) streamsInfo() streams {
 	}
 	if !unpacked && p.err == nil {
 		for i := range s.folders {
-			s.folders[i].streams = 1
-			s.sizes = append(s.sizes, s.folders[i].unpackSize())
+			f := &s.folders[i]
+			f.streams = 1
+			s.sizes = append(s.sizes, f.unpackSize())
+			s.digests = append(s.digests, digest{defined: f.hasCRC, crc: f.crc})
 		}
 	}
 	return s
@@ -497,18 +501,31 @@ func (p *parser) folder() folder {
 		return f
 	}
 	bound := make([]bool, out)
+	inBound := make([]bool, in)
 	for range out - 1 {
-		p.number()
-		o := p.number()
-		if o >= uint64(out) {
-			p.fail("a bind pair to output %d of %d", o, out)
+		i, o := p.number(), p.number()
+		if o >= uint64(out) || i >= uint64(in) {
+			p.fail("a bind pair of input %d of %d to output %d of %d", i, in, o, out)
 			return f
 		}
-		bound[o] = true
+		bound[o], inBound[i] = true, true
+		f.binds = append(f.binds, bind{in: int(i), out: int(o)}) //nolint:gosec // bounded by the counts above
 	}
-	if packed := in - (out - 1); packed > 1 {
+	switch packed := in - (out - 1); packed {
+	case 1:
+		for i, b := range inBound {
+			if !b {
+				f.packed = append(f.packed, i)
+			}
+		}
+	default:
 		for range packed {
-			p.number()
+			i := p.number()
+			if i >= uint64(in) {
+				p.fail("packed stream to input %d of %d", i, in)
+				return f
+			}
+			f.packed = append(f.packed, int(i)) //nolint:gosec // bounded by in
 		}
 	}
 	f.outSizes = make([]uint64, out)
@@ -525,9 +542,10 @@ func (p *parser) folder() folder {
 	return f
 }
 
-// subStreamsInfo reads how many streams each folder holds and their
-// sizes, the last of a folder's what its others leave of its size.
-func (p *parser) subStreamsInfo(folders []folder) []uint64 {
+// subStreamsInfo reads how many streams each folder holds, their
+// sizes, the last of a folder's what its others leave of its size, and
+// their checksums, a folder's own standing for its one stream's.
+func (p *parser) subStreamsInfo(folders []folder) ([]uint64, []digest) {
 	for i := range folders {
 		folders[i].streams = 1
 	}
@@ -539,7 +557,7 @@ func (p *parser) subStreamsInfo(folders []folder) []uint64 {
 			total += folders[i].streams
 			if total > len(p.b)+len(folders) {
 				p.fail("%d streams in %d header bytes", total, len(p.b))
-				return nil
+				return nil, nil
 			}
 		}
 		id = p.number()
@@ -554,7 +572,7 @@ func (p *parser) subStreamsInfo(folders []folder) []uint64 {
 		for range f.streams - 1 {
 			if !sized {
 				p.fail("a folder of %d streams without their sizes", f.streams)
-				return nil
+				return nil, nil
 			}
 			n := p.number()
 			sizes = append(sizes, n)
@@ -562,13 +580,14 @@ func (p *parser) subStreamsInfo(folders []folder) []uint64 {
 		}
 		if sum > f.unpackSize() {
 			p.fail("streams of %d bytes in a folder of %d", sum, f.unpackSize())
-			return nil
+			return nil, nil
 		}
 		sizes = append(sizes, f.unpackSize()-sum)
 	}
 	if sized {
 		id = p.number()
 	}
+	var listed []digest
 	if id == idCRC {
 		unknown := 0
 		for _, f := range folders {
@@ -576,18 +595,36 @@ func (p *parser) subStreamsInfo(folders []folder) []uint64 {
 				unknown += f.streams
 			}
 		}
-		p.digests(unknown)
+		def, sums := p.digests(unknown)
+		listed = make([]digest, unknown)
+		for i := range listed {
+			listed[i] = digest{defined: def[i], crc: sums[i]}
+		}
 		id = p.number()
 	}
 	if id != idEnd {
 		p.fail("property %d in the substreams info", id)
 	}
-	return sizes
+	digests := make([]digest, 0, len(sizes))
+	for _, f := range folders {
+		if f.streams == 1 && f.hasCRC {
+			digests = append(digests, digest{defined: true, crc: f.crc})
+			continue
+		}
+		for range f.streams {
+			var d digest
+			if len(listed) > 0 {
+				d, listed = listed[0], listed[1:]
+			}
+			digests = append(digests, d)
+		}
+	}
+	return sizes, digests
 }
 
 // filesInfo reads the files, those with contents taking their sizes
-// from sizes in order.
-func (p *parser) filesInfo(sizes []uint64) []Entry {
+// from sizes in order, and the stream of each, -1 for none.
+func (p *parser) filesInfo(sizes []uint64) ([]Entry, []int) {
 	entries := make([]Entry, p.count())
 	var empty, emptyFile, dir []bool
 	for id := p.number(); id != idEnd && p.err == nil; id = p.number() {
@@ -614,7 +651,9 @@ func (p *parser) filesInfo(sizes []uint64) []Entry {
 			dir = make([]bool, len(entries))
 			for i, d := range def {
 				if d {
-					dir[i] = q.uint32()&attrDirectory != 0
+					attr := q.uint32()
+					dir[i] = attr&attrDirectory != 0
+					entries[i].Mode = unixMode(attr)
 				}
 			}
 		}
@@ -623,11 +662,13 @@ func (p *parser) filesInfo(sizes []uint64) []Entry {
 		}
 	}
 	if p.err != nil {
-		return nil
+		return nil, nil
 	}
+	streamOf := make([]int, len(entries))
 	stream, emptyIndex := 0, 0
 	for i := range entries {
 		e := &entries[i]
+		streamOf[i] = -1
 		if dir != nil {
 			e.Dir = dir[i]
 		}
@@ -638,12 +679,27 @@ func (p *parser) filesInfo(sizes []uint64) []Entry {
 		}
 		if stream == len(sizes) {
 			p.fail("%d files with contents in %d streams", stream+1, len(sizes))
-			return nil
+			return nil, nil
 		}
 		e.Size = int64(min(sizes[stream], 1<<63-1))
+		streamOf[i] = stream
 		stream++
 	}
-	return entries
+	return entries, streamOf
+}
+
+// unixMode is the permission bits and link flag of the Unix mode an
+// archiver on Unix keeps in an entry's attributes' high half, zero
+// when it keeps none.
+func unixMode(attr uint32) fs.FileMode {
+	if attr&attrUnix == 0 {
+		return 0
+	}
+	mode := fs.FileMode(attr>>16) & fs.ModePerm
+	if attr>>16&unixTypeMask == unixSymlink {
+		mode |= fs.ModeSymlink
+	}
+	return mode
 }
 
 // external reads the flag saying a property's values are kept outside
