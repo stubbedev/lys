@@ -64,6 +64,8 @@ type chartPlot struct {
 	// one of them is the chart's secondary value axis.
 	axIDs     []string
 	secondary bool
+	// n is the plot's element, for what only some kinds read.
+	n *xnode
 }
 
 // chartLabels are what a plot's data labels show.
@@ -122,7 +124,7 @@ func readChart(root *xnode, theme ooxmlTheme) chart {
 		if len(c.plots) >= chartMaxPlots || !strings.HasSuffix(k.name, "Chart") {
 			continue
 		}
-		p := chartPlot{kind: strings.TrimSuffix(k.name, "Chart"), grouping: k.child("grouping").at("val")}
+		p := chartPlot{kind: strings.TrimSuffix(k.name, "Chart"), grouping: k.child("grouping").at("val"), n: k}
 		p.horiz = k.child("barDir").at("val") == "bar"
 		p.vary = on(k.child("varyColors"))
 		if h, err := strconv.ParseFloat(k.child("holeSize").at("val"), 64); err == nil {
@@ -374,9 +376,14 @@ func (d *chartDraw) draw() {
 	d.legendRoom()
 	for _, p := range d.c.plots {
 		switch p.kind {
-		case "pie", "pie3D", "doughnut", "ofPie":
+		case "pie", "pie3D", "doughnut":
 			d.pie(p)
-			continue
+		case "ofPie":
+			d.ofPie(p)
+		case "surface", "surface3D":
+			d.surface(p)
+			d.legend()
+			return
 		}
 	}
 	for _, p := range d.c.plots {
@@ -394,7 +401,7 @@ func (d *chartDraw) draw() {
 	cartesian := false
 	for _, p := range d.c.plots {
 		switch p.kind {
-		case "bar", "bar3D", "line", "line3D", "area", "area3D":
+		case "bar", "bar3D", "line", "line3D", "area", "area3D", "stock":
 			cartesian = true
 		}
 	}
@@ -412,6 +419,13 @@ func (d *chartDraw) entries() []legendEntry {
 	}
 	var out []legendEntry
 	for _, p := range d.c.plots {
+		if p.kind == "surface" || p.kind == "surface3D" {
+			ticks, ok := surfaceTicks(p)
+			for k := 0; ok && k+1 < len(ticks); k++ {
+				out = append(out, legendEntry{d.number(ticks[k], "") + "-" + d.number(ticks[k+1], ""), d.c.theme.accent(k)})
+			}
+			continue
+		}
 		pie := p.kind == "pie" || p.kind == "pie3D" || p.kind == "doughnut" || p.kind == "ofPie"
 		if (pie || p.vary) && len(p.series) == 1 {
 			s := p.series[0]
@@ -722,6 +736,8 @@ func (d *chartDraw) cartesian() {
 		switch p.kind {
 		case "line", "line3D":
 			d.lines(frameOf(p), p)
+		case "stock":
+			d.stock(frameOf(p), p)
 		}
 	}
 	d.b.WriteString(`<line x1="` + f2(frame.x) + `" y1="` + f2(frame.y+frame.h) + `" x2="` + f2(frame.x+frame.w) + `" y2="` + f2(frame.y+frame.h) + `" stroke="#bfbfbf"/>`)
@@ -1216,4 +1232,214 @@ func (d *chartDraw) radar(p chartPlot) {
 			}
 		}
 	}
+}
+
+// stock draws a stock plot: for each category a line from its low to
+// its high, and, with an opening series, a bar from open to close,
+// hollow where the price rose and dark where it fell, else a tick at
+// the close.
+func (d *chartDraw) stock(a *chartAxes, p chartPlot) {
+	if len(p.series) < 3 {
+		return
+	}
+	open, hi, lo, cl := -1, 0, 1, 2
+	if len(p.series) >= 4 {
+		open, hi, lo, cl = 0, 1, 2, 3
+	}
+	at := func(k, i int) float64 {
+		if k < 0 || i >= len(p.series[k].vals) {
+			return math.NaN()
+		}
+		return p.series[k].vals[i]
+	}
+	up, down := "#ffffff", "#404040"
+	if b := p.n.child("upDownBars"); b != nil {
+		if c, _ := d.c.theme.drawingColor(b.child("upBars").child("spPr").child("solidFill")); c != "" {
+			up = c
+		}
+		if c, _ := d.c.theme.drawingColor(b.child("downBars").child("spPr").child("solidFill")); c != "" {
+			down = c
+		}
+	}
+	for i := range a.n {
+		x := a.point(i)
+		_, size := a.band(i)
+		if h, l := at(hi, i), at(lo, i); !math.IsNaN(h) && !math.IsNaN(l) {
+			d.b.WriteString(`<line x1="` + f2(x) + `" y1="` + f2(a.valuePos(h)) + `" x2="` + f2(x) + `" y2="` + f2(a.valuePos(l)) + `" stroke="#404040"/>`)
+		}
+		o, c := at(open, i), at(cl, i)
+		if math.IsNaN(c) {
+			continue
+		}
+		if math.IsNaN(o) {
+			d.b.WriteString(`<line x1="` + f2(x) + `" y1="` + f2(a.valuePos(c)) + `" x2="` + f2(x+float64(size/6)) + `" y2="` + f2(a.valuePos(c)) + `" stroke="#404040" stroke-width="2"/>`)
+			continue
+		}
+		fill := up
+		if c < o {
+			fill = down
+		}
+		top, bot := a.valuePos(math.Max(o, c)), a.valuePos(math.Min(o, c))
+		d.b.WriteString(`<rect x="` + f2(x-float64(size/5)) + `" y="` + f2(top) + `" width="` + f2(float64(float64(2*size)/5)) + `" height="` + f2(math.Max(bot-top, 1)) + `" fill="` + fill + `" stroke="#404040"/>`)
+	}
+}
+
+// ofPie draws a bar of pie or pie of pie: the main pie with the points
+// split off gathered into one slice, and those points again as a second
+// pie or a stacked bar to its right, joined to the slice.
+func (d *chartDraw) ofPie(p chartPlot) {
+	if len(p.series) == 0 {
+		return
+	}
+	s := p.series[0]
+	split := splitPoints(p.n, s.vals)
+	var mainTotal, restTotal float64
+	for i, v := range s.vals {
+		if !(v > 0) {
+			continue
+		}
+		if split[i] {
+			restTotal += v
+		} else {
+			mainTotal += v
+		}
+	}
+	total := mainTotal + restTotal
+	if total <= 0 {
+		return
+	}
+	size := 0.75
+	if v, err := strconv.ParseFloat(p.n.child("secondPieSize").at("val"), 64); err == nil && v > 0 {
+		size = float64(math.Min(v, 200) / 100)
+	}
+	r := math.Min(d.pw/(float64(2*(1+size))+0.6), float64(d.ph/2)) - 4
+	cx, cy := d.x+r+4, d.y+float64(d.ph/2)
+	restAng := float64(float64(restTotal/total*2) * math.Pi)
+	at := math.Pi/2 + float64(restAng/2)
+	for i, v := range s.vals {
+		if !(v > 0) || split[i] {
+			continue
+		}
+		sweep := float64(float64(v/total*2) * math.Pi)
+		d.slice(cx, cy, r, 0, at, at+sweep, d.pointColor(s, i, true))
+		at += sweep
+	}
+	if restTotal <= 0 {
+		return
+	}
+	d.slice(cx, cy, r, 0, math.Pi/2-float64(restAng/2), math.Pi/2+float64(restAng/2), "#d9d9d9")
+	r2 := math.Min(float64(r*size), float64(d.ph/2)-4)
+	x2 := d.x + d.pw - r2 - 8
+	if p.n.child("ofPieType").at("val") == "bar" {
+		bw, bh := float64(r2*0.6), float64(2*r2)
+		top := cy - float64(bh/2)
+		d.b.WriteString(`<line x1="` + f2(cx+float64(r*math.Sin(math.Pi/2-float64(restAng/2)))) + `" y1="` + f2(cy-float64(r*math.Cos(math.Pi/2-float64(restAng/2)))) + `" x2="` + f2(x2-float64(bw/2)) + `" y2="` + f2(top) + `" stroke="#a6a6a6"/>`)
+		d.b.WriteString(`<line x1="` + f2(cx+float64(r*math.Sin(math.Pi/2+float64(restAng/2)))) + `" y1="` + f2(cy-float64(r*math.Cos(math.Pi/2+float64(restAng/2)))) + `" x2="` + f2(x2-float64(bw/2)) + `" y2="` + f2(top+bh) + `" stroke="#a6a6a6"/>`)
+		y := top
+		for i, v := range s.vals {
+			if !(v > 0) || !split[i] {
+				continue
+			}
+			h := float64(v / restTotal * bh)
+			d.rect(x2-float64(bw/2), y, bw, h, d.pointColor(s, i, true), 1)
+			y += h
+		}
+		return
+	}
+	d.b.WriteString(`<line x1="` + f2(cx+float64(r*math.Sin(math.Pi/2-float64(restAng/2)))) + `" y1="` + f2(cy-float64(r*math.Cos(math.Pi/2-float64(restAng/2)))) + `" x2="` + f2(x2) + `" y2="` + f2(cy-r2) + `" stroke="#a6a6a6"/>`)
+	d.b.WriteString(`<line x1="` + f2(cx+float64(r*math.Sin(math.Pi/2+float64(restAng/2)))) + `" y1="` + f2(cy-float64(r*math.Cos(math.Pi/2+float64(restAng/2)))) + `" x2="` + f2(x2) + `" y2="` + f2(cy+r2) + `" stroke="#a6a6a6"/>`)
+	a2 := -math.Pi / 2
+	for i, v := range s.vals {
+		if !(v > 0) || !split[i] {
+			continue
+		}
+		sweep := float64(float64(v/restTotal*2) * math.Pi)
+		d.slice(x2, cy, r2, 0, a2, a2+sweep, d.pointColor(s, i, true))
+		a2 += sweep
+	}
+}
+
+// splitPoints are the points a bar of pie or pie of pie splits off its
+// main pie: its last splitPos points (the default), those of a value
+// or a percentage under splitPos, or those it names.
+func splitPoints(n *xnode, vals []float64) map[int]bool {
+	out := map[int]bool{}
+	pos, err := strconv.ParseFloat(n.child("splitPos").at("val"), 64)
+	total := 0.0
+	for _, v := range vals {
+		if v > 0 {
+			total += v
+		}
+	}
+	switch n.child("splitType").at("val") {
+	case "val":
+		for i, v := range vals {
+			out[i] = err == nil && v < pos
+		}
+	case "percent":
+		for i, v := range vals {
+			out[i] = err == nil && total > 0 && float64(v/total*100) < pos
+		}
+	case "cust":
+		for _, pt := range n.child("custSplit").all("secondPiePt") {
+			if i, err := strconv.Atoi(pt.at("val")); err == nil {
+				out[i] = true
+			}
+		}
+	default:
+		k := 2
+		if err == nil && pos >= 0 {
+			k = int(pos)
+		}
+		for i := max(0, len(vals)-k); i < len(vals); i++ {
+			out[i] = true
+		}
+	}
+	return out
+}
+
+// surface draws a surface chart from above, as Excel's contour does:
+// a cell for each category and series, coloured by the band of the
+// value axis its value falls in, the bands in the theme's accents.
+func (d *chartDraw) surface(p chartPlot) {
+	ticks, ok := surfaceTicks(p)
+	if !ok {
+		return
+	}
+	cols := 0
+	for _, s := range p.series {
+		cols = max(cols, len(s.vals))
+	}
+	w, h := d.pw/float64(cols), d.ph/float64(len(p.series))
+	for r, s := range p.series {
+		for c, v := range s.vals {
+			if math.IsNaN(v) {
+				continue
+			}
+			band := 0
+			for k := 1; k < len(ticks)-1; k++ {
+				if v >= ticks[k] {
+					band = k
+				}
+			}
+			d.rect(d.x+float64(float64(c)*w), d.y+d.ph-float64(float64(r+1)*h), w, h, d.c.theme.accent(band), 1)
+		}
+	}
+}
+
+// surfaceTicks are the bands of a surface plot's values; false for a
+// plot with no values.
+func surfaceTicks(p chartPlot) ([]float64, bool) {
+	lo, hi := math.Inf(1), math.Inf(-1)
+	for _, s := range p.series {
+		for _, v := range s.vals {
+			if !math.IsNaN(v) {
+				lo, hi = math.Min(lo, v), math.Max(hi, v)
+			}
+		}
+	}
+	if math.IsInf(lo, 0) {
+		return nil, false
+	}
+	return niceTicks(lo, hi), true
 }

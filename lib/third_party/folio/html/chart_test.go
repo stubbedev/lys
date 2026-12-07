@@ -103,6 +103,19 @@ var goldenCharts = map[string]string{
 		`<c:marker val="1"/><c:axId val="3"/><c:axId val="4"/></c:lineChart>`+
 		`<c:catAx><c:axId val="1"/><c:axPos val="b"/></c:catAx><c:valAx><c:axId val="2"/><c:axPos val="l"/><c:majorGridlines/></c:valAx>`+
 		`<c:catAx><c:axId val="3"/><c:delete val="1"/><c:axPos val="b"/></c:catAx><c:valAx><c:axId val="4"/><c:axPos val="r"/><c:numFmt formatCode="0%" sourceLinked="0"/></c:valAx>`, "b"),
+	"chart-stock": chartPart("", `<c:stockChart>`+
+		series(0, "Open", quarters, []float64{20, 24, 22, 26}, "")+series(1, "High", quarters, []float64{25, 27, 26, 30}, "")+
+		series(2, "Low", quarters, []float64{18, 21, 19, 24}, "")+series(3, "Close", quarters, []float64{24, 22, 25, 29}, "")+
+		`<c:hiLowLines/><c:upDownBars><c:upBars/><c:downBars/></c:upDownBars></c:stockChart><c:catAx/><c:valAx><c:majorGridlines/></c:valAx>`, ""),
+	"chart-bar-of-pie": chartPart("", `<c:ofPieChart><c:ofPieType val="bar"/><c:varyColors val="1"/>`+
+		series(0, "Spend", []string{"Rent", "Food", "Travel", "Books", "Music"}, []float64{40, 30, 15, 10, 5}, "")+
+		`<c:splitType val="pos"/><c:splitPos val="3"/><c:secondPieSize val="75"/></c:ofPieChart>`, "b"),
+	"chart-pie-of-pie": chartPart("", `<c:ofPieChart><c:ofPieType val="pie"/><c:varyColors val="1"/>`+
+		series(0, "Spend", []string{"Rent", "Food", "Travel", "Books", "Music"}, []float64{40, 30, 15, 10, 5}, "")+
+		`<c:splitType val="val"/><c:splitPos val="20"/></c:ofPieChart>`, ""),
+	"chart-surface": chartPart("", `<c:surfaceChart>`+
+		series(0, "1", []string{"a", "b", "c", "d"}, []float64{1, 3, 5, 3}, "")+series(1, "2", []string{"a", "b", "c", "d"}, []float64{2, 6, 9, 5}, "")+
+		series(2, "3", []string{"a", "b", "c", "d"}, []float64{1, 4, 6, 2}, "")+`</c:surfaceChart>`, "r"),
 	"chart-doughnut": chartPart("", `<c:doughnutChart><c:varyColors val="1"/>`+
 		series(0, "Share", []string{"One", "Two"}, []float64{3, 1}, "")+`<c:holeSize val="60"/></c:doughnutChart>`, "b"),
 }
@@ -112,8 +125,10 @@ var goldenCharts = map[string]string{
 // with markers broken at a gap, areas stacked to a hundred percent edge
 // to edge, a pie with percentages and a doughnut, scattered points with
 // and without a line, bubbles sized by area, a radar with markers and
-// columns with a line on a secondary axis, with their titles, axes,
-// gridlines and legends.
+// columns with a line on a secondary axis, a stock chart's high-low
+// lines and up and down bars, a bar of pie and a pie of pie split by
+// position and by value, and a surface seen from above, with their
+// titles, axes, gridlines and legends.
 func TestChartsDrawAsTheirGoldens(t *testing.T) {
 	theme := ooxmlTheme{colors: map[string]string{}}
 	for _, name := range slices.Sorted(func(yield func(string) bool) {
@@ -300,5 +315,36 @@ func TestAPlotOnTheSecondaryAxisIsMeasuredByIt(t *testing.T) {
 	}
 	if c := readChart(single, ooxmlTheme{}); c.secondary != nil {
 		t.Errorf("a chart with one value axis has a secondary %+v", c.secondary)
+	}
+}
+
+// A bar of pie splits off its last points by default, a pie of pie
+// those under a value or a percentage, or those it names.
+func TestAnOfPieSplitsItsPoints(t *testing.T) {
+	vals := []float64{40, 30, 15, 10, 5}
+	for _, c := range []struct {
+		xml  string
+		want []int
+	}{
+		{`<c:ofPieChart ` + chartNS + `/>`, []int{3, 4}},
+		{`<c:ofPieChart ` + chartNS + `><c:splitPos val="3"/></c:ofPieChart>`, []int{2, 3, 4}},
+		{`<c:ofPieChart ` + chartNS + `><c:splitType val="val"/><c:splitPos val="12"/></c:ofPieChart>`, []int{3, 4}},
+		{`<c:ofPieChart ` + chartNS + `><c:splitType val="percent"/><c:splitPos val="20"/></c:ofPieChart>`, []int{2, 3, 4}},
+		{`<c:ofPieChart ` + chartNS + `><c:splitType val="cust"/><c:custSplit><c:secondPiePt val="0"/></c:custSplit></c:ofPieChart>`, []int{0}},
+	} {
+		n, err := parseXML([]byte(c.xml))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []int
+		for i, on := range splitPoints(n, vals) {
+			if on {
+				got = append(got, i)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s splits %v, want %v", c.xml, got, c.want)
+		}
 	}
 }

@@ -150,6 +150,10 @@ line unless the chart spans blanks), area charts (stacked, percent
 stacked, edge to edge on a `midCat` axis), pie and doughnut charts,
 scatter charts (points joined unless their line is off), bubble charts
 (areas standing for sizes) and radar charts (standard, marker, filled),
+stock charts (high-low lines, up and down bars, or a tick at the
+close), bar of pie and pie of pie (split by position, value, percentage
+or by name), surface charts seen from above in bands as Excel's contour
+draws them,
 each with its title, value axis (round ticks, its bounds, number format
 and gridlines; a plot naming a second value axis is measured by it, its
 labels on the far side, so combination charts draw), category labels, data labels and legend, coloured by
@@ -157,6 +161,5 @@ the series' own fills or the theme's accents cycled as Office cycles
 them. DrawingML colours (`srgbClr`, `schemeClr`, `sysClr`, `prstClr`
 with `lumMod`, `lumOff`, `tint`, `shade`, `alpha`) are read once for
 every format. A sheet's charts lie where their anchors put them. The
-renderer is shared: the other chart types (stock, surface, bar of
-pie), chartex and DOCX, PPTX and
+renderer is shared: 3D views, chartex and DOCX, PPTX and
 ODF charts are later patches.
