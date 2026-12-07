@@ -97,16 +97,23 @@ type xlsxStyle struct {
 }
 
 // background is the CSS of a w by h pixel cell's background: its fill,
-// or the picture of its fill under its diagonals, a part of its own.
-func (c *xlsx) background(st xlsxStyle, w, h int) string {
-	if st.diag == nil || w <= 0 || h <= 0 {
+// or, for a cell with diagonals or a note, a picture of its own of its
+// fill under its diagonals and the note's marker.
+func (c *xlsx) background(st xlsxStyle, note bool, w, h int) string {
+	if st.diag == nil && !note || w <= 0 || h <= 0 {
 		return st.fill.css
 	}
-	svg := st.diag.picture(st.fill, w, h)
 	name := "cell" + strconv.Itoa(len(c.pages)) + ".svg"
-	c.pages[name] = []byte(svg)
+	c.pages[name] = []byte(cellPicture(st.fill, st.diag, note, w, h))
 	return "background-image:url(" + name + ");background-size:100% 100%;background-repeat:no-repeat"
 }
+
+// xlsxNoteMarker is the side of the red triangle at a noted cell's top
+// right corner, and xlsxNoteColor its colour.
+const (
+	xlsxNoteMarker = 6
+	xlsxNoteColor  = "#c00000"
+)
 
 // readStyles reads the style table: the palette, the number formats,
 // fonts, fills and borders, and each cell format made of them.
@@ -413,9 +420,10 @@ func (c *xlsx) border(b *xnode) xlsxBorder {
 	return out
 }
 
-// picture is a w by h pixel cell's background with its diagonals drawn
-// over its fill, as an SVG drawing.
-func (d *xlsxDiagonal) picture(f xlsxFill, w, h int) string {
+// cellPicture is a w by h pixel cell's background as an SVG drawing:
+// its fill, its diagonals, if any, over it, and a note's marker in its
+// top right corner, if it has one.
+func cellPicture(f xlsxFill, d *xlsxDiagonal, note bool, w, h int) string {
 	var b strings.Builder
 	sw, sh := strconv.Itoa(w), strconv.Itoa(h)
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + sw + `" height="` + sh + `" viewBox="0 0 ` + sw + " " + sh + `">`)
@@ -425,18 +433,24 @@ func (d *xlsxDiagonal) picture(f xlsxFill, w, h int) string {
 	if f.paint != "" {
 		b.WriteString(`<rect width="` + sw + `" height="` + sh + `" fill="` + f.paint + `"/>`)
 	}
-	stroke := `" stroke="` + d.color + `" stroke-width="` + strconv.Itoa(d.width) + `"`
-	switch d.dash {
-	case "dashed":
-		stroke += ` stroke-dasharray="` + strconv.Itoa(3*d.width) + `"`
-	case "dotted":
-		stroke += ` stroke-dasharray="` + strconv.Itoa(d.width) + `"`
+	if d != nil {
+		stroke := `" stroke="` + d.color + `" stroke-width="` + strconv.Itoa(d.width) + `"`
+		switch d.dash {
+		case "dashed":
+			stroke += ` stroke-dasharray="` + strconv.Itoa(3*d.width) + `"`
+		case "dotted":
+			stroke += ` stroke-dasharray="` + strconv.Itoa(d.width) + `"`
+		}
+		if d.down {
+			b.WriteString(`<line x1="0" y1="0" x2="` + sw + `" y2="` + sh + stroke + "/>")
+		}
+		if d.up {
+			b.WriteString(`<line x1="0" y1="` + sh + `" x2="` + sw + `" y2="0` + stroke + "/>")
+		}
 	}
-	if d.down {
-		b.WriteString(`<line x1="0" y1="0" x2="` + sw + `" y2="` + sh + stroke + "/>")
-	}
-	if d.up {
-		b.WriteString(`<line x1="0" y1="` + sh + `" x2="` + sw + `" y2="0` + stroke + "/>")
+	if note {
+		m := min(xlsxNoteMarker, w, h)
+		b.WriteString(`<path d="M` + strconv.Itoa(w-m) + ` 0H` + sw + `V` + strconv.Itoa(m) + `Z" fill="` + xlsxNoteColor + `"/>`)
 	}
 	b.WriteString("</svg>")
 	return b.String()

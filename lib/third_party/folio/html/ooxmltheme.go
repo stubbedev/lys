@@ -3,7 +3,6 @@ package html
 import (
 	"math"
 	"strconv"
-	"strings"
 )
 
 // ooxmlTheme is what an office document's theme part (DrawingML's
@@ -15,14 +14,11 @@ type ooxmlTheme struct {
 	major, minor string
 }
 
-// themePart is the theme part of the part from, through the
+// themePart is the theme part of the part from, through the first
 // relationship of type theme its relationships name; "" for none.
 func (o *ooxml) themePart(from string) string {
-	o.loadRels(from)
-	for id, kind := range o.kinds[from] {
-		if strings.HasSuffix(kind, "/theme") {
-			return o.rels[from][id]
-		}
+	if parts := o.targetsOfType(from, "/theme"); len(parts) > 0 {
+		return parts[0]
 	}
 	return ""
 }

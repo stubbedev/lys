@@ -6108,6 +6108,7 @@
       "golang.org/x/net/html/atom",
       "image",
       "io",
+      "maps",
       "math",
       "net/url",
       "os",

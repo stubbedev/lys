@@ -45,6 +45,9 @@ type xlsx struct {
 	// the references the workbook's names stand for.
 	paths map[string]string
 	names map[string]string
+	// people are the authors of threaded comments by their ids, read
+	// once one is asked for.
+	people map[string]string
 }
 
 func openXLSX(o *ooxml) (*Document, error) {
@@ -67,7 +70,8 @@ func openXLSX(o *ooxml) (*Document, error) {
 		"td{padding:0 3px;vertical-align:bottom;white-space:pre;font-size:14.67px;font-family:" + cssFamily(c.defaultFont()) + "}\n" +
 		"table.grid td{border:0.75px solid " + xlsxGridColor + "}\n" +
 		"table{table-layout:fixed}\ntr.widths td{border:none;padding:0}\n" +
-		"h1{font-size:14px;margin:8px 0 4px}\na[href]{color:#0563c1}\n")
+		"h1{font-size:14px;margin:8px 0 4px}\na[href]{color:#0563c1}\n" +
+		"div.notes{margin-top:12px;font-size:12px;font-family:" + cssFamily(c.defaultFont()) + "}\ndiv.notes p{margin:2px 0}\n")
 
 	for _, s := range c.readSheets(root) {
 		c.pages[s.path] = c.sheetPart(s.part, s.name, s.path)
@@ -255,9 +259,22 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 		return []byte(b.String())
 	}
 	rows, lastCol := rowsOf(root)
+	notes := c.sheetNotes(part)
+	noted := make(map[[2]int]bool, len(notes))
+	lastRow := 0
+	if len(rows) > 0 {
+		lastRow = rows[len(rows)-1].at
+	}
+	noteRow := lastRow
+	for _, n := range notes {
+		noted[[2]int{n.x, n.y}] = true
+		lastCol = max(lastCol, min(n.x, xlsxMaxCols-1))
+		noteRow = max(noteRow, min(n.y, lastRow+xlsxMaxGap))
+	}
 	l := layoutOf(root, lastCol+1)
 	merged, spans := xlsxMerges(root)
 	links := c.sheetLinks(part, path, root)
+	blanks := xlsxBlanks{c: c, l: l, merged: merged, noted: noted}
 	hiddenRows, rowPx := map[int]bool{}, map[int]int{}
 	for _, r := range rows {
 		switch {
@@ -302,7 +319,7 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 			break
 		}
 		for gap := prev + 1; gap < row.at && gap-prev <= xlsxMaxGap && !c.o.full(b.Len()); gap++ {
-			c.emptyRow(&b, gap, l)
+			blanks.row(&b, gap)
 		}
 		prev = row.at
 		if row.hidden {
@@ -323,7 +340,7 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 				break
 			}
 			for ; col < x; col++ {
-				c.emptyCell(&b, col, row.at, l, merged)
+				blanks.cell(&b, col, row.at, height)
 			}
 			col = x + 1
 			if merged[[2]int{x, row.at}] || l.colHidden[x] {
@@ -337,14 +354,19 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 			if href == "" {
 				href = c.formulaLink(cell, path)
 			}
-			c.cell(&b, cell, span, href, w, h)
+			c.cell(&b, cell, span, href, noted[[2]int{x, row.at}], w, h)
 		}
 		for ; col <= lastCol; col++ {
-			c.emptyCell(&b, col, row.at, l, merged)
+			blanks.cell(&b, col, row.at, height)
 		}
 		b.WriteString("</tr>")
 	}
-	b.WriteString("</table></body></html>")
+	for at := prev + 1; at <= noteRow && !c.o.full(b.Len()); at++ {
+		blanks.row(&b, at)
+	}
+	b.WriteString("</table>")
+	writeNotes(&b, notes)
+	b.WriteString("</body></html>")
 	c.o.spent += b.Len()
 	return []byte(b.String())
 }
@@ -361,23 +383,35 @@ func visibleSpan(first, n int, hidden func(int) bool) int {
 	return shown
 }
 
-// emptyRow writes row number at, which the part holds nothing in.
-func (c *xlsx) emptyRow(b *strings.Builder, at int, l xlsxSheetLayout) {
-	b.WriteString(`<tr id="` + xlsxRowID(at) + `" style="height:` + strconv.Itoa(l.rowPx) + `px">`)
-	for i := range l.colPx {
-		if !l.colHidden[i] {
-			b.WriteString("<td></td>")
-		}
+// xlsxBlanks writes the cells a sheet's part leaves out: a row it holds
+// nothing in, or a cell of a row it does; a note on one still marks it.
+type xlsxBlanks struct {
+	c      *xlsx
+	l      xlsxSheetLayout
+	merged map[[2]int]bool
+	noted  map[[2]int]bool
+}
+
+// row writes row number at, which the part holds nothing in.
+func (k xlsxBlanks) row(b *strings.Builder, at int) {
+	b.WriteString(`<tr id="` + xlsxRowID(at) + `" style="height:` + strconv.Itoa(k.l.rowPx) + `px">`)
+	for i := range k.l.colPx {
+		k.cell(b, i, at, k.l.rowPx)
 	}
 	b.WriteString("</tr>")
 }
 
-// emptyCell writes the cell of column col in row at that the part
-// leaves out, unless a merged range or a hidden column covers it.
-func (c *xlsx) emptyCell(b *strings.Builder, col, at int, l xlsxSheetLayout, merged map[[2]int]bool) {
-	if col < len(l.colHidden) && !l.colHidden[col] && !merged[[2]int{col, at}] {
-		b.WriteString("<td></td>")
+// cell writes the cell of column col in row at, h pixels tall, unless a
+// merged range or a hidden column covers it.
+func (k xlsxBlanks) cell(b *strings.Builder, col, at, h int) {
+	if col >= len(k.l.colHidden) || k.l.colHidden[col] || k.merged[[2]int{col, at}] {
+		return
 	}
+	if !k.noted[[2]int{col, at}] {
+		b.WriteString("<td></td>")
+		return
+	}
+	b.WriteString(`<td style="` + esc(k.c.background(xlsxStyle{}, true, k.l.colPx[col], h)) + `"></td>`)
 }
 
 // xlsxMerges is which cells a merged range covers and how far the first goes.
@@ -422,8 +456,8 @@ const (
 var xlsxGeneral = parseNumFormat("General", nil)
 
 // cell writes a cell spanning span, w by h pixels, its text a link to
-// href unless that is "".
-func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string, w, h int) {
+// href unless that is "", marked when a note is on it.
+func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string, note bool, w, h int) {
 	style := xlsxStyle{format: xlsxGeneral}
 	if i, err := strconv.Atoi(cell.at("s")); err == nil && i >= 0 && i < len(c.styles) {
 		style = c.styles[i]
@@ -436,7 +470,7 @@ func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string,
 		b.WriteString(` rowspan="` + strconv.Itoa(span.rows) + `"`)
 	}
 	markup, color, kind := c.value(cell, style.format)
-	css := []string{style.css, c.background(style, w, h)}
+	css := []string{style.css, c.background(style, note, w, h)}
 	if !style.aligned {
 		switch kind {
 		case xlsxNumber:

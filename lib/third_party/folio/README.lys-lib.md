@@ -98,3 +98,16 @@ with its neighbour; CSS paints them over the cells' backgrounds, and
 now so does folio. `html/xlsxstyle.go`, `html/xlsx.go`: a border's
 diagonals (`diagonalUp`, `diagonalDown`) draw, in their style's width,
 dash and colour, over the cell's fill in a picture the cell's own size.
+
+### A sheet's notes and threaded comments show
+
+`html/xlsxnote.go`, `html/xlsx.go`, `html/xlsxstyle.go`: upstream
+dropped a sheet's comments. A sheet's threaded comments (their authors
+from the workbook's people) and the legacy notes on cells no thread is
+on (Excel writes a legacy copy of every thread) are listed under its
+table in the order of their cells, each by its cell, every reply by its
+author; a cell with a note carries Excel's red marker in its top right
+corner, drawn with its fill and diagonals in the cell's picture, and
+the cells and rows a note falls on are laid out even where the part
+leaves them out. `ooxml.targetsOfType` finds a part's related parts by
+type, in the order of their identifiers.
