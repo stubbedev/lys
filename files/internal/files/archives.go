@@ -109,40 +109,36 @@ func (f *Files) browseWith(path, password string) {
 		return
 	}
 	root, stem := f.cfg.BrowseDir, archive.Stem(name)
-	var folder string
+	var private browseFolder
 	f.jobs.run(browsing, name, func(obs fileops.Observer) task {
 		return startTask(func(s *staged) error {
 			var err error
-			folder, err = browseInto(s.ctx, root, path, password, stem, reporter(obs))
+			private, err = browseInto(s.ctx, root, path, password, stem, reporter(obs))
 			return err
 		})
 	}, func(*fileops.Undo) {
-		f.browsed = append(f.browsed, filepath.Dir(folder))
-		f.newTab(folder, nil)
+		f.browsed = append(f.browsed, private)
+		f.newTab(filepath.Join(private.dir, stem), nil)
 	}, f.passwordRetry(path, func(password string) { f.browseWith(path, password) }))
 }
 
 // browseInto extracts the archive at path, decrypted with password,
-// into the folder stem of a private folder under root, makes it
-// read-only and returns it; on failure it leaves nothing.
-func browseInto(ctx context.Context, root, path, password, stem string, report func(archive.Progress)) (_ string, err error) {
-	if err := os.MkdirAll(root, 0o700); err != nil {
-		return "", err
-	}
-	private, err := os.MkdirTemp(root, "archive-")
+// into the folder stem of a private folder under root, locked by this
+// instance, and makes it read-only; on failure it leaves nothing.
+func browseInto(ctx context.Context, root, path, password, stem string, report func(archive.Progress)) (_ browseFolder, err error) {
+	private, err := newBrowseFolder(root)
 	if err != nil {
-		return "", err
+		return browseFolder{}, err
 	}
 	defer func() {
 		if err != nil {
-			err = errors.Join(err, removeStage(private))
+			err = errors.Join(err, private.release())
 		}
 	}()
-	if _, err := extractInto(ctx, path, password, private, stem, report); err != nil {
-		return "", err
+	if _, err := extractInto(ctx, path, password, private.dir, stem, report); err != nil {
+		return browseFolder{}, err
 	}
-	folder := filepath.Join(private, stem)
-	return folder, readOnly(folder)
+	return private, readOnly(filepath.Join(private.dir, stem))
 }
 
 // readOnly takes the write permission off everything under dir, the
@@ -179,12 +175,26 @@ func readOnly(dir string) (err error) {
 
 // closeBrowsed removes the private folders of the archives browsed.
 func (f *Files) closeBrowsed() {
-	for _, dir := range f.browsed {
-		if err := removeStage(dir); err != nil {
-			log.Printf("files: remove the archive browsed in %s: %v", dir, err)
+	for _, b := range f.browsed {
+		if err := b.release(); err != nil {
+			log.Printf("files: remove the archive browsed in %s: %v", b.dir, err)
 		}
 	}
 	f.browsed = nil
+}
+
+// sweep removes, off the loop, the private folders a crashed instance
+// left in the browse folder.
+func (f *Files) sweep() {
+	root := f.cfg.BrowseDir
+	if root == "" {
+		return
+	}
+	offLoop(f, func() error { return sweepBrowsed(root) }, func(err error) {
+		if err != nil {
+			log.Printf("files: sweep the archives browsed before: %v", err)
+		}
+	})
 }
 
 // extractOnOpen extracts the archive at path into a folder of its name

@@ -361,8 +361,8 @@ func TestBrowsingAnArchiveOpensItReadOnlyInATab(t *testing.T) {
 		t.Error("browsing extracted beside the archive")
 	}
 	hs.run(func() { hs.f.closeBrowsed() })
-	if entries, err := os.ReadDir(browse); err != nil || len(entries) != 0 {
-		t.Errorf("Close left %v, %v", entries, err)
+	if left := browseLeft(t, browse); len(left) != 0 {
+		t.Errorf("Close left %v", left)
 	}
 }
 
@@ -376,10 +376,26 @@ func TestBrowsingADamagedArchiveLeavesNothing(t *testing.T) {
 	hs.open(hs.root)
 	hs.pick(t, "evil.tar")
 	hs.menu(t, msg("files-browse"))
-	if entries, err := os.ReadDir(browse); err != nil || len(entries) != 0 || len(hs.tabs()) != 1 {
-		t.Errorf("left %v, %v, tabs %v", entries, err, hs.tabs())
+	if left := browseLeft(t, browse); len(left) != 0 || len(hs.tabs()) != 1 {
+		t.Errorf("left %v, tabs %v", left, hs.tabs())
 	}
 	if !slices.Contains(hs.toasts, archiveMsg("files-extract-unsafe", "evil.tar")) {
 		t.Errorf("toasts %v", hs.toasts)
 	}
+}
+
+// browseLeft are the private folders in the browse folder root.
+func browseLeft(t *testing.T, root string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var left []string
+	for _, e := range entries {
+		if e.Name() != browseLockName {
+			left = append(left, e.Name())
+		}
+	}
+	return left
 }

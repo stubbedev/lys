@@ -110,7 +110,7 @@ type Files struct {
 	undos  []*fileops.Undo
 	// browsed are the private folders of the archives browsed, removed
 	// at Close.
-	browsed []string
+	browsed []browseFolder
 	// edits are the copies of files on network locations opened in
 	// apps, followed until Close.
 	edits []*edit
@@ -126,6 +126,7 @@ func New(cfg Config) *Files {
 	f := &Files{cfg: cfg, view: widget.NewTabView(), tabs: map[*widget.TabPage]*tab{}}
 	f.cfg.Browser.OpenFile = f.openFile
 	f.jobs = newJobs(f)
+	f.sweep()
 	f.view.OnSelect = func(*widget.TabPage) { f.selected() }
 	f.view.OnPageDetached = f.detached
 	f.view.OnClosePage = f.closing
