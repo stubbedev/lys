@@ -127,68 +127,67 @@ func TestAShardRunningTheRestOfAPackageTestsWhatTheOtherPartsDoNot(t *testing.T)
 	}
 }
 
-// TestEveryTestOfASettingsRacePartRunsInExactlyOnePart reads the tests
-// settings' package declares and the parts ci/components.json splits
-// them into: every test runs in exactly one of them.
-func TestEveryTestOfASettingsRacePartRunsInExactlyOnePart(t *testing.T) {
+// TestEveryTestOfASplitPackageRunsInExactlyOneRacePart reads the tests
+// each package a shard of ci/components.json splits by name declares and
+// the race parts its component runs: every test runs in exactly one.
+func TestEveryTestOfASplitPackageRunsInExactlyOneRacePart(t *testing.T) {
 	cfg, err := load(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	const pkg = "./internal/settings"
-	declared, err := testsIn(filepath.Join("..", "..", "settings", "internal", "settings"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	shards := len(cfg.Components["settings"].Shards)
-	runs := map[string][]int{}
-	for _, part := range cfg.running(cfg.Components["settings"], Race, X86_64) {
-		units, err := cfg.gateUnits([]Target{{Component: "settings", Part: part, Suite: Race}}, X86_64)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, u := range units {
-			if part > shards {
-				if u.scope == scopeSkip && slices.Contains(u.list, pkg) {
-					t.Errorf("settings/%d runs %s again after its shards do", part, pkg)
-				}
-				continue
+	split := 0
+	for _, name := range slices.Sorted(maps.Keys(cfg.Components)) {
+		c := cfg.Components[name]
+		for _, pkg := range c.selectedPackages() {
+			split++
+			declared, err := testsIn(filepath.Join("..", "..", name, pkg))
+			if err != nil {
+				t.Fatal(err)
 			}
-			if !slices.Contains(u.list, pkg) {
-				continue
-			}
-			switch u.scope {
-			case scopeRun:
-				for _, test := range patternTests(u.pattern) {
-					runs[test] = append(runs[test], part)
+			runs := map[string][]int{}
+			for _, part := range cfg.running(c, Race, X86_64) {
+				units, err := cfg.gateUnits([]Target{{Component: name, Part: part, Suite: Race}}, X86_64)
+				if err != nil {
+					t.Fatal(err)
 				}
-			case scopeSkip:
-				skipped := map[string]bool{}
-				for _, test := range patternTests(u.pattern) {
-					skipped[test] = true
-				}
-				for test := range declared {
-					if !skipped[test] {
-						runs[test] = append(runs[test], part)
+				for _, u := range units {
+					if u.scope == scopeRest || !slices.Contains(u.list, pkg) {
+						continue
+					}
+					switch u.scope {
+					case scopeRun:
+						for _, test := range patternTests(u.pattern) {
+							runs[test] = append(runs[test], part)
+						}
+					case scopeSkip:
+						skipped := map[string]bool{}
+						for _, test := range patternTests(u.pattern) {
+							skipped[test] = true
+						}
+						for test := range declared {
+							if !skipped[test] {
+								runs[test] = append(runs[test], part)
+							}
+						}
+					default:
+						t.Errorf("%s/%d runs %s whole, which its shards split by test", name, part, pkg)
 					}
 				}
-			default:
-				t.Errorf("settings/%d runs %s whole, which its shards split by test", part, pkg)
+			}
+			for _, test := range slices.Sorted(maps.Keys(declared)) {
+				if len(runs[test]) != 1 {
+					t.Errorf("%s runs in parts %v of %s's race suite, want exactly one", test, runs[test], name)
+				}
+			}
+			for test := range runs {
+				if !declared[test] {
+					t.Errorf("%s's shards name %s, which %s declares not", name, test, pkg)
+				}
 			}
 		}
 	}
-	for _, test := range slices.Sorted(maps.Keys(declared)) {
-		if len(runs[test]) != 1 {
-			t.Errorf("%s runs in parts %v of settings' race suite, want exactly one", test, runs[test])
-		}
-	}
-	for test := range runs {
-		if !declared[test] {
-			t.Errorf("settings' shards name %s, which the package declares not", test)
-		}
-	}
-	if len(declared) < 100 || shards < 3 {
-		t.Fatalf("settings declares %d tests over %d shards, too few to split", len(declared), shards)
+	if split == 0 {
+		t.Fatal("no shard of ci/components.json splits a package by test name")
 	}
 }
 

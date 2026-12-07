@@ -800,8 +800,35 @@
       "gates": ["vet", "lint", "no-fused", "test", "dist"],
       "race": true,
       "shards": [
-        ["./shell/bar", "./shell/dialogsurface", "./cava", "./shell/sharepicker", "./shell/regionoverlay"],
-        ["./shell/filechooser", "./shell/launcher", "./service/recorder", "./cmd/lys-shell", "./shell/filebrowser", "./shell/portaldialogs/dialoghost"]
+        [
+          "./shell/dialogsurface",
+          "./cava",
+          "./shell/sharepicker",
+          "./shell/regionoverlay",
+          {
+            "package": "./shell/bar",
+            "tests": [
+              "TestDropdownFirstOpenReadsWithinBudget",
+              "TestDropdownFramesDoBoundedWork",
+              "TestEveryInhibitorHoldsTheIdleStagesAndReleasingReArmsThem",
+              "TestNotificationCentreReconcilesItsList",
+              "TestTheMinimizedWindowsModuleOnLysWM"
+            ]
+          }
+        ],
+        [
+          "./shell/filechooser",
+          "./shell/launcher",
+          "./service/recorder",
+          "./cmd/lys-shell",
+          "./shell/filebrowser",
+          "./shell/portaldialogs/dialoghost",
+          "./portal",
+          {
+            "package": "./shell/bar",
+            "rest": true
+          }
+        ]
       ],
       "vms": [["shell-hyprland-vms"]]
     },
@@ -827,21 +854,22 @@
           {
             "package": "./internal/settings",
             "tests": [
-              "TestACardsSliderFieldsShareOneWidth",
-              "TestAPageBuiltAheadIsBuiltOutBeforeItShows",
-              "TestAPagesNumberFieldsStandInOneColumn",
-              "TestEveryDropdownShowsItsValueWholeAndAChoiceIsAsWideAsIt",
+              "TestACellGridsColumnsAreEvenWhateverTheirHeadingsRead",
+              "TestAJumpIntoAFoldedSectionsRowOpensItAndLands",
+              "TestAPageWithAFillingDropdownComesToRest",
               "TestEveryLaidOutPageHoldsThePageChecks",
-              "TestEveryPageBuilds",
-              "TestEveryReportSizePointsAtItsOwnLayout",
-              "TestEveryShellControlWritesOnlyWhatLysShellAccepts",
+              "TestEveryPageFitsTheWindowAtStylingScaleTwo",
+              "TestPathFieldRestsOnItsFileName",
               "TestPathFieldsShareOneWidthAndTheirPagesFitANarrowWindow",
-              "TestSegmentLabelsAreCentredInTheirSegments",
-              "TestStartupToTheFirstFrameReadsWithinBudget",
-              "TestTheFirstScrollOverFaceIconsCopiesEveryStep",
+              "TestResizeFocusAndThemeFramesDoBoundedWork",
+              "TestRoundingCardsLeaveNoCardAloneOnALine",
+              "TestScrollAndSwitchFramesDoBoundedWork",
+              "TestSourceBadgesAreOneHeightWhateverShareTheirLine",
+              "TestTabReachesEverySoundControl",
+              "TestTheFileTypesCardEndsInNoSeparator",
+              "TestTheFirstFrameOfATallSectionBuildsOnlyItsView",
               "TestTheModeOptionsRowsReadTheirTitlesWhole",
-              "TestTheModesOptionsSitUnderTheListAcrossItsWidth",
-              "TestTheSearchResultsPaintAsSettingRowsOnACard"
+              "TestTheModesOptionsSitUnderTheListAcrossItsWidth"
             ]
           }
         ],
@@ -849,25 +877,48 @@
           {
             "package": "./internal/settings",
             "tests": [
-              "TestAKeyPickOrSearchJumpSwitchesToAPageBuiltAhead",
-              "TestAPagesSliderTracksEndAtOneX",
+              "TestALongLoginItemNameStaysInsideThePage",
+              "TestAPageOfFormatEditorsComesToRest",
+              "TestAPagesNumberFieldsStandInOneColumn",
               "TestAPercentSliderDescribesNoFraction",
+              "TestARevealIntoAFoldedSectionOpensItAndLands",
               "TestAScrollOntoAPagesEndCopiesItsLastStep",
+              "TestEachSurfaceShowsEveryCellsValueWhole",
+              "TestEveryPageBuilds",
+              "TestEveryPagesActionFailureIsSaidInTheAppsWords",
+              "TestEveryReportSizePointsAtItsOwnLayout",
+              "TestEveryWMControlWritesOnlyWhatLysWMAccepts",
+              "TestOpeningAFoldedSectionBuildsItsRowsOnThatFrame",
+              "TestTabReachesEveryLoginItemSwitch",
+              "TestTheFirstFrameOfANewPageLaysOutItsView",
+              "TestTheFirstScrollOverFaceIconsCopiesEveryStep",
+              "TestTheKeyringCardMatchesItsGoldenWithOneCollectionAndWithSeveral",
+              "TestTheSettledPageHoldsEveryRowItDid"
+            ]
+          }
+        ],
+        [
+          {
+            "package": "./internal/settings",
+            "tests": [
+              "TestACardsSliderFieldsShareOneWidth",
+              "TestACustomIdleTimeMovesNoColumn",
+              "TestAFreshSwitchBuildsItsView",
+              "TestAKeyPickOrSearchJumpSwitchesToAPageBuiltAhead",
+              "TestAPageBuiltAheadIsBuiltOutBeforeItShows",
+              "TestAPagesSliderTracksEndAtOneX",
               "TestAWheelStepOverALivePreviewCostsWhatOneOverItsSpaceDoes",
               "TestAnIdleWarningMovesNoChip",
-              "TestEachSurfaceShowsEveryCellsValueWhole",
-              "TestEveryPageFitsTheWindowAtStylingScaleTwo",
-              "TestEveryPagesActionFailureIsSaidInTheAppsWords",
+              "TestEveryDropdownShowsItsValueWholeAndAChoiceIsAsWideAsIt",
+              "TestEveryShellControlWritesOnlyWhatLysShellAccepts",
+              "TestEveryShellRowSaysARefusedWriteInTheAppsWords",
               "TestEverySwitchOfAPageEndsOnOneColumn",
-              "TestEveryWMControlWritesOnlyWhatLysWMAccepts",
-              "TestResizeFocusAndThemeFramesDoBoundedWork",
-              "TestRoundingCardsLeaveNoCardAloneOnALine",
-              "TestScrollAndSwitchFramesDoBoundedWork",
-              "TestSourceBadgesAreOneHeightWhateverShareTheirLine",
-              "TestTheFirstFrameOfANewPageLaysOutItsView",
-              "TestTheFirstFrameOfATallSectionBuildsOnlyItsView",
-              "TestTheKeyringCardMatchesItsGoldenWithOneCollectionAndWithSeveral",
-              "TestTheModesCardMatchesItsGoldenAtTheDefaultAndANarrowWidth"
+              "TestSegmentLabelsAreCentredInTheirSegments",
+              "TestStartupToTheFirstFrameReadsWithinBudget",
+              "TestTheKeyboardAloneArrangesTheOutputs",
+              "TestTheKeyringCardIsOneColumnAtTheDefaultAndANarrowWidth",
+              "TestTheModesCardMatchesItsGoldenAtTheDefaultAndANarrowWidth",
+              "TestTheSearchResultsPaintAsSettingRowsOnACard"
             ]
           }
         ],
@@ -954,7 +1005,7 @@
       ["secrets", "settings:gates"],
       ["settings/3:race", "ui/1:gates", "login:gates"],
       ["settings/2:race", "wm:gates"],
-      ["settings/4:race", "splash", "polkit"],
+      ["settings/4:race", "settings/5:race", "splash", "polkit"],
       ["viewer", "login:race", "power"],
       ["shell:gates"],
       ["wm/3:race"],

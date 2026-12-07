@@ -201,11 +201,12 @@ comes near ten. A runner has four cores, and `just gates` runs four recipes at
 once, so a job whose recipes are each a few minutes long ends with its longest
 one: lib's race suite (510 s) and its gates (test 377 s, lint 204 s) in one
 job took 9.7 minutes, the last job of run 44897398937, so they run apart, the
-race suite beside power and login's race suite; wm's light race parts, `wm/1`
-and `wm/2` (91 to 117 s each), share a job with shell's third race part, the
-harness's halves, `wm/3` and `wm/4` (254 and 230 s on four local cores), have
-a job each, and so does `settings/2`, while `settings/1` shares one with
-secrets, viewer and files.
+race suite beside power and login's race suite. wm's race parts (76 to 114 s
+each on four local cores, `wm/5` 37 s) share jobs in pairs or with shell's,
+except `wm/3`, which has a job of its own. shell's three race parts take about
+two minutes each, and the parts of settings' race suite (`settings/1` to
+`settings/4` about 225 s each, `settings/5` about 90 s) have a job each, or
+share it with work that is light beside them.
 
 `go-jobs` lists each runner's jobs longest first, and the plan lists every
 runner's Go jobs before its further jobs and x86_64's before aarch64's, so the
@@ -362,17 +363,21 @@ first runners. The jobs on the builds:
      a process of its own, with the packages in `$LYS_TEST_PACKAGES` and the
      patterns in `$LYS_TEST_RUN` and `$LYS_TEST_SKIP`, which the sharded
      recipes of a component test instead of `./...` and every test. wm splits
-     its race suite: the harness, about eight and a half minutes as one part,
-     runs its 185 slowest tests in `wm/3` and the rest beside wm's other
-     packages in `wm/4`. ui splits its test and lysdebug suites (`ui/1`, the
+     its race suite: the harness, about thirty-six minutes of test time as one
+     part, runs in four groups equal in measured test time, `wm/1` to `wm/4`,
+     and `wm/5` runs every other wm package. ui splits its test and lysdebug suites (`ui/1`, the
      client and app tests, `ui/2` the rest beside build and the at-spi gates,
      `ui/3` its static gates), of which x86_64 runs the lysdebug parts and
      aarch64 runs ui's gates whole, shell its test and race suites, of which
-     CI runs only the race suite in parts, and settings its race suite: `./internal/settings` runs one test at a time, since the
-     UI's font shaper and preview state are not goroutine-safe, and takes
-     about five and a half minutes under `-race` on four local cores, so
-     `settings/1` runs its six sweeps over every page or every row and
-     `settings/2` the rest and every other package. A property every page
+     CI runs only the race suite in parts (`shell/1` runs five of
+     `./shell/bar`'s slowest tests beside four light packages, `shell/2` the
+     rest of `./shell/bar` beside the portal and the dialogs, `shell/3` every
+     other package), and settings its race suite: `./internal/settings` runs
+     one test at a time, since the UI's font shaper and preview state are not
+     goroutine-safe, and takes about fifteen minutes under `-race` on four
+     local cores, so `settings/1` to `settings/3` run three named groups of
+     its tests equal in measured time, `settings/4` the rest of it, and
+     `settings/5` every other settings package. A property every page
      holds is a `pageCheck` of the one sweep that builds and lays out every
      page once for all of them, not a test of its own that builds them all
      again. A new test
