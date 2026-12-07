@@ -290,7 +290,9 @@ in {
     machine.screenshot("upgrade-04-next-greeter")
     if daemon() != pid:
         raise Exception("logging out changed the daemon's pid")
+    went_ahead = journal().count("dm: an upgrade at the greeter goes ahead: no login is under way")
     machine.succeed(UPGRADE_TO_FIRST)
+    machine.wait_until_succeeds(f"[ \"$(scenario-journal -b -u lys-login -o cat --no-pager | grep -c 'dm: an upgrade at the greeter goes ahead: no login is under way')\" -gt {went_ahead} ]", timeout=30)
     runs(pid, FIRST, "the daemon upgraded at the greeter")
     machine.wait_until_succeeds(f"! test -e /proc/{next_greeter}", timeout=30)
     machine.wait_until_succeeds("pgrep -u lys-greeter -f 'lys-login greet'", timeout=60)
@@ -337,7 +339,7 @@ in {
     machine.wait_until_succeeds("pgrep -u lys-greeter -f 'lys-login greet'", timeout=60)
 
     log = journal()
-    for absent in ("dm: greeter: the greeter ended", "dm: greeter connection:", "panic"):
+    for absent in ("dm: greeter: the greeter ended", "dm: greeter connection:", "dm: an upgrade waits for the logins under way", "panic"):
         if absent in log:
             raise Exception(f"the journal has {absent!r}:\n" + log[-4000:])
   '';

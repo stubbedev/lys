@@ -85,7 +85,7 @@ func TestPickingAUserWithASessionSwitchesWithoutAuthenticating(t *testing.T) {
 	r.existing = func(user string) bool { return user == "alice" }
 	logins := make(chan *pendingLogin, 1)
 	go func() {
-		l, err := testOptions().serveGreeter(server, r)
+		l, err := testOptions().serveGreeter(server, r, func(bool) {})
 		if err != nil {
 			t.Error(err)
 		}

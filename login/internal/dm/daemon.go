@@ -358,12 +358,14 @@ func (o Options) isGreeter(uid uint32) bool {
 // greeter opens one per login attempt, until one hands over a session to
 // start, the greeter's worker ends (neither a login nor an error), ctx
 // does, or an upgrade that passed its check has let the logins under way
-// finish. The connections still open then are closed, which cancels their
-// logins.
+// finish. A conversation the greeter holds open on its own, waiting on
+// the password or the fingerprint reader, is no login under way. The
+// connections still open then are closed, which cancels their logins.
 func (o Options) serveConns(ctx context.Context, conns <-chan net.Conn, exited <-chan struct{}, r greeterRequests) (greeted, error) {
 	logins := make(chan *pendingLogin)
 	open := map[net.Conn]bool{}
 	ended := make(chan net.Conn)
+	changed := make(chan connLogin)
 	defer func() {
 		for c := range open {
 			_ = c.Close()
@@ -372,6 +374,7 @@ func (o Options) serveConns(ctx context.Context, conns <-chan net.Conn, exited <
 			select {
 			case <-ended:
 				remaining--
+			case <-changed:
 			case late := <-logins:
 				// A second login that finished at the same moment
 				// starts nothing.
@@ -392,17 +395,23 @@ func (o Options) serveConns(ctx context.Context, conns <-chan net.Conn, exited <
 		case <-exited:
 			return greeted{upgrade: attempt}, nil
 		case req := <-requests:
-			if len(open) == 0 {
+			if !anyUnderWay(open) {
+				log.Printf("dm: an upgrade at the greeter goes ahead: no login is under way")
 				return greeted{upgrade: req}, nil
 			}
 			log.Printf("dm: an upgrade waits for the logins under way, %s at most", r.drain)
 			attempt, drained = req, time.After(r.drain)
 		case <-drained:
 			return greeted{upgrade: attempt}, nil
+		case c := <-changed:
+			open[c.conn] = c.underWay
+			if attempt != nil && !anyUnderWay(open) {
+				return greeted{upgrade: attempt}, nil
+			}
 		case conn := <-conns:
-			open[conn] = true
+			open[conn] = false
 			go func() {
-				login, err := o.serveGreeter(conn, r)
+				login, err := o.serveGreeter(conn, r, func(underWay bool) { changed <- connLogin{conn: conn, underWay: underWay} })
 				_ = conn.Close()
 				switch {
 				case login != nil:
@@ -417,11 +426,28 @@ func (o Options) serveConns(ctx context.Context, conns <-chan net.Conn, exited <
 			return greeted{login: login, upgrade: attempt}, nil
 		case conn := <-ended:
 			delete(open, conn)
-			if attempt != nil && len(open) == 0 {
+			if attempt != nil && !anyUnderWay(open) {
 				return greeted{upgrade: attempt}, nil
 			}
 		}
 	}
+}
+
+// connLogin is whether a greeter connection's login is under way: the
+// greeter answered a prompt that asked for input, or the login
+// authenticated.
+type connLogin struct {
+	conn     net.Conn
+	underWay bool
+}
+
+func anyUnderWay(open map[net.Conn]bool) bool {
+	for _, underWay := range open {
+		if underWay {
+			return true
+		}
+	}
+	return false
 }
 
 // listen binds the greeter's socket, reachable by the greeter user alone.
@@ -451,14 +477,22 @@ func (o Options) listen(path string) (*net.UnixListener, error) {
 
 // serveGreeter answers the greeter's greetd requests, relaying each
 // login to a session worker, until a login asks to start its session or
-// the greeter goes away.
-func (o Options) serveGreeter(conn net.Conn, r greeterRequests) (*pendingLogin, error) {
+// the greeter goes away. It calls underWay as its login comes to be
+// under way and stops being so, before the greeter hears of it.
+func (o Options) serveGreeter(conn net.Conn, r greeterRequests, underWay func(bool)) (*pendingLogin, error) {
 	done := make(chan struct{})
 	defer close(done)
 	requests := greeterRequestsFrom(conn, done)
 	var l *authenticating
 	state := endedLogin
 	user, existing := "", ""
+	asksInput, busy := false, false
+	mark := func(b bool) {
+		if b != busy {
+			busy = b
+			underWay(b)
+		}
+	}
 	defer func() {
 		if l != nil {
 			l.cancel()
@@ -484,9 +518,11 @@ func (o Options) serveGreeter(conn net.Conn, r greeterRequests) (*pendingLogin, 
 					l.cancel()
 				}
 				l, user, existing, state = nil, req.Username, "", endedLogin
+				mark(false)
 				if r.existing(req.Username) {
 					log.Printf("dm: %s already has a session: the greeter switches to it", req.Username)
 					existing, state = req.Username, authenticatedLogin
+					mark(true)
 					if err := auth.WriteGreetdSuccess(conn); err != nil {
 						return nil, err
 					}
@@ -511,6 +547,7 @@ func (o Options) serveGreeter(conn net.Conn, r greeterRequests) (*pendingLogin, 
 						return nil, err
 					}
 				default:
+					mark(busy || asksInput)
 					if err := l.w.ch.send(request{Op: opAnswer, Answer: req.Response}); err != nil {
 						return nil, err
 					}
@@ -521,6 +558,7 @@ func (o Options) serveGreeter(conn net.Conn, r greeterRequests) (*pendingLogin, 
 					l.cancel()
 				}
 				l, state, existing = nil, endedLogin, ""
+				mark(false)
 				if err := auth.WriteGreetdSuccess(conn); err != nil {
 					return nil, err
 				}
@@ -541,10 +579,19 @@ func (o Options) serveGreeter(conn net.Conn, r greeterRequests) (*pendingLogin, 
 				return &pendingLogin{w: w, user: user, existing: existing, cmd: req.Cmd, env: req.Env}, nil
 			}
 		case ev := <-events:
+			if ev.err == nil {
+				switch ev.ev.Kind {
+				case evPrompt:
+					asksInput = ev.ev.Prompt != nil && ev.ev.Prompt.WantsInput()
+				case evAuthenticated:
+					mark(true)
+				}
+			}
 			next, err := relay(conn, l, state, ev)
 			state = next
 			if state.ended() {
 				l = nil
+				mark(false)
 			}
 			if err != nil {
 				return nil, err

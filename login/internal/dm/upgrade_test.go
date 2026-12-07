@@ -860,29 +860,33 @@ func TestARefusedUpgradeLeavesTheGreeterUp(t *testing.T) {
 func TestALoginUnderWayFinishesBeforeTheUpgrade(t *testing.T) {
 	d := startFakeDM(t)
 	d.awaitGreeter(1)
-	g := auth.NewGreetd(d.dial(), auth.Start{Session: func() auth.Session {
-		return auth.Session{Cmd: []string{"fake-session"}, Env: []string{"XDG_SESSION_TYPE=wayland"}}
-	}})
-	upgraded := make(chan error, 1)
-	logged := make(chan error, 1)
-	answer := make(chan struct{})
-	go func() {
-		logged <- g.Run("alice", func(auth.Prompt) (string, bool) {
-			go func() {
-				_, err := d.upgrade(nextBuild(t, fakeGenerationEnv+"=2"))
-				upgraded <- err
-			}()
+	authenticated, release := make(chan struct{}), make(chan struct{})
+	g := auth.NewGreetd(d.dial(), auth.Start{
+		Session: func() auth.Session {
+			return auth.Session{Cmd: []string{"fake-session"}, Env: []string{"XDG_SESSION_TYPE=wayland"}}
+		},
+		Before: func() {
+			close(authenticated)
 			select {
-			case <-answer:
+			case <-release:
 			case <-t.Context().Done():
 			}
-			return "pw", true
-		})
+		},
+	})
+	logged := make(chan error, 1)
+	go func() {
+		logged <- g.Run("alice", func(auth.Prompt) (string, bool) { return "pw", true })
+	}()
+	waittest.ForSlow(t, authenticated, "the authentication")
+	upgraded := make(chan error, 1)
+	go func() {
+		_, err := d.upgrade(nextBuild(t, fakeGenerationEnv+"=2"))
+		upgraded <- err
 	}()
 	waittest.UntilSlow(t, func() bool {
 		return strings.Contains(d.logged(), "dm: an upgrade waits for the logins under way")
 	}, "the upgrade to wait for the login under way")
-	close(answer)
+	close(release)
 	if err := waittest.ForSlow(t, logged, "the end of the login"); err != nil {
 		t.Fatalf("the login under way failed: %v", err)
 	}
@@ -901,7 +905,7 @@ func TestALoginUnderWayFinishesBeforeTheUpgrade(t *testing.T) {
 	}
 }
 
-func TestALoginThatStallsIsCancelledForTheUpgrade(t *testing.T) {
+func TestAnUnansweredPromptIsCancelledForTheUpgrade(t *testing.T) {
 	d := startFakeDM(t)
 	first, _ := d.awaitGreeter(1)
 	conn := d.dial()
@@ -917,14 +921,18 @@ func TestALoginThatStallsIsCancelledForTheUpgrade(t *testing.T) {
 	}()
 	waittest.ForSlow(t, prompted, "the prompt")
 	if _, err := d.upgrade(nextBuild(t, fakeGenerationEnv+"=2")); err != nil {
-		t.Fatalf("the upgrade waited on a stalled login: %v", err)
+		t.Fatalf("the upgrade past an unanswered prompt: %v", err)
 	}
 	close(release)
-	if err := waittest.ForSlow(t, logged, "the end of the stalled login"); err == nil {
-		t.Error("the stalled login went on after the upgrade")
+	if err := waittest.ForSlow(t, logged, "the end of the unanswered login"); err == nil {
+		t.Error("the unanswered login went on after the upgrade")
 	}
 	if second, generation := d.awaitGreeter(2); second == first || generation != "2" {
 		t.Errorf("the greeter is pid %d of generation %q", second, generation)
+	}
+	out := d.logged()
+	if strings.Contains(out, "dm: an upgrade waits for the logins under way") || !strings.Contains(out, "dm: an upgrade at the greeter goes ahead: no login is under way") {
+		t.Errorf("the upgrade waited on an unanswered prompt:\n%s", out)
 	}
 }
 

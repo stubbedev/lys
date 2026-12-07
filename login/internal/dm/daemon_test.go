@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/waittest"
 
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/fprint"
@@ -91,6 +92,16 @@ func fakeSessionWorker() int {
 		_ = ch.send(event{Kind: evStarted, UID: 1001})
 		_ = ch.send(event{Kind: evEnded, Text: "exited"})
 		return 0
+	case req.User == "listening" && fingerprint:
+		_ = ch.send(event{Kind: evFingerprint, Fingerprint: fprint.Listening})
+		_ = ch.send(event{Kind: evPrompt, Prompt: secret})
+	case req.User == "greeted":
+		_ = ch.send(event{Kind: evPrompt, Prompt: &auth.Prompt{Kind: auth.PromptInfo, Text: "Welcome"}})
+		if err := ch.recv(&req); err != nil || req.Op != opAnswer || req.Answer != nil {
+			_ = ch.send(event{Kind: evFailed, Text: "the info prompt got an answer"})
+			return 0
+		}
+		_ = ch.send(event{Kind: evPrompt, Prompt: secret})
 	case req.User == "nomatch" && fingerprint:
 		_ = ch.send(event{Kind: evPrompt, Prompt: secret})
 		_ = ch.send(event{Kind: evFingerprint, Fingerprint: fprint.NoMatch})
@@ -205,7 +216,7 @@ func serveWith(t *testing.T, r greeterRequests) (net.Conn, <-chan *pendingLogin,
 	t.Cleanup(func() { _ = server.Close(); _ = client.Close() })
 	logins, errs := make(chan *pendingLogin, 1), make(chan error, 1)
 	go func() {
-		l, err := testOptions().serveGreeter(server, r)
+		l, err := testOptions().serveGreeter(server, r, func(bool) {})
 		logins <- l
 		errs <- err
 	}()
@@ -644,6 +655,136 @@ func TestAGreeterThatStartsTheSessionKeepsTheLogin(t *testing.T) {
 	}
 }
 
+// upgradeAtTheGreeter serves the greeter's connections with an upgrade
+// that waits drain for the logins under way, and returns a connection
+// to that greeter, the upgrade requests and what the serving ended in.
+func upgradeAtTheGreeter(t *testing.T, drain time.Duration) (net.Conn, chan<- *pendingUpgrade, <-chan greeted) {
+	t.Helper()
+	conns := make(chan net.Conn)
+	upgrades := make(chan *pendingUpgrade)
+	results := make(chan greeted, 1)
+	r := testRequests()
+	r.upgrades, r.drain = upgrades, drain
+	go func() {
+		g, _ := testOptions().serveConns(context.Background(), conns, make(chan struct{}), r)
+		results <- g
+	}()
+	server, client := net.Pipe()
+	t.Cleanup(func() { _ = client.Close() })
+	conns <- server
+	return client, upgrades, results
+}
+
+func readResponse(t *testing.T, client net.Conn, want string) {
+	t.Helper()
+	var resp map[string]any
+	if err := readFrame(client, &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp["type"] != want {
+		t.Fatalf("response %v, want %s", resp, want)
+	}
+}
+
+// The conversation the greeter holds open for the last user, the
+// password unasked and the fingerprint reader listening, is no login
+// under way, nor is it once the greeter acknowledged a message that
+// asked for nothing: an upgrade goes ahead at once and cancels it.
+func TestAPassiveConversationDoesNotHoldAnUpgrade(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		open func(t *testing.T, client net.Conn)
+	}{
+		{"fingerprint", func(t *testing.T, client net.Conn) {
+			if err := writeFrame(client, map[string]any{"type": auth.GreetdCreateSession, "username": "listening"}); err != nil {
+				t.Fatal(err)
+			}
+			readResponse(t, client, "fingerprint")
+			readResponse(t, client, "auth_message")
+		}},
+		{"info", func(t *testing.T, client net.Conn) {
+			if err := writeFrame(client, map[string]any{"type": auth.GreetdCreateSession, "username": "greeted"}); err != nil {
+				t.Fatal(err)
+			}
+			readResponse(t, client, "auth_message")
+			if err := writeFrame(client, map[string]any{"type": auth.GreetdPostResponse, "response": nil}); err != nil {
+				t.Fatal(err)
+			}
+			readResponse(t, client, "auth_message")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ended := recordSession(t)
+			client, upgrades, results := upgradeAtTheGreeter(t, time.Hour)
+			c.open(t, client)
+			req := &pendingUpgrade{}
+			upgrades <- req
+			g := waittest.For(t, results, "the upgrade past a passive conversation")
+			if g.upgrade != req || g.login != nil {
+				t.Fatalf("serveConns = %+v, want the upgrade alone", g)
+			}
+			if err := readFrame(client, &map[string]any{}); err == nil {
+				t.Error("the passive conversation's connection stayed open past the upgrade")
+			}
+			if got := ended(); !slices.Equal(got, []string{opCancel}) {
+				t.Errorf("the passive conversation's worker's last request %q, want it cancelled", got)
+			}
+		})
+	}
+}
+
+// A login the greeter answered, or the fingerprint authenticated, is
+// under way: the upgrade waits for it, and it starts its session.
+func TestAnAuthenticationInFlightHoldsTheUpgrade(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		authenticate func(t *testing.T, client net.Conn)
+	}{
+		{"password", func(t *testing.T, client net.Conn) { authenticateOver(t, client, "alice") }},
+		{"fingerprint", func(t *testing.T, client net.Conn) {
+			if err := writeFrame(client, map[string]any{"type": auth.GreetdCreateSession, "username": "finger"}); err != nil {
+				t.Fatal(err)
+			}
+			readResponse(t, client, "fingerprint")
+			readResponse(t, client, "auth_message")
+			readResponse(t, client, "success")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			client, upgrades, results := upgradeAtTheGreeter(t, time.Hour)
+			c.authenticate(t, client)
+			req := &pendingUpgrade{}
+			upgrades <- req
+			if err := writeFrame(client, map[string]any{"type": auth.GreetdStartSession, "cmd": []string{"Hyprland"}, "env": []string{}}); err != nil {
+				t.Fatal(err)
+			}
+			readResponse(t, client, "success")
+			g := waittest.For(t, results, "the login the upgrade waited for")
+			if g.login == nil || g.upgrade != req {
+				t.Fatalf("serveConns = %+v, want the login and the upgrade after it", g)
+			}
+			finishLogin(t, g.login)
+		})
+	}
+}
+
+// A login under way that does not start its session within the drain
+// is cancelled for the upgrade.
+func TestALoginThatOutlastsTheDrainIsCancelledForTheUpgrade(t *testing.T) {
+	ended := recordSession(t)
+	client, upgrades, results := upgradeAtTheGreeter(t, 0)
+	authenticateOver(t, client, "alice")
+	req := &pendingUpgrade{}
+	upgrades <- req
+	g := waittest.For(t, results, "the drain to run out")
+	if g.upgrade != req || g.login != nil {
+		t.Fatalf("serveConns = %+v, want the upgrade alone", g)
+	}
+	if got := ended(); !slices.Equal(got, []string{opCancel}) {
+		t.Errorf("the stalled login's worker's last request %q, want it cancelled", got)
+	}
+}
+
 func TestAnAuthenticatedLoginThatLosesToAnotherIsEnded(t *testing.T) {
 	ended := recordSession(t)
 	conns := make(chan net.Conn)
@@ -812,7 +953,7 @@ func TestAConnectionTheDaemonClosesEndsWithoutAnError(t *testing.T) {
 	if err := server.Close(); err != nil {
 		t.Fatal(err)
 	}
-	l, err := testOptions().serveGreeter(server, testRequests())
+	l, err := testOptions().serveGreeter(server, testRequests(), func(bool) {})
 	if l != nil || err != nil {
 		t.Fatalf("a connection the daemon closed ended with login %v, error %v; want neither", l, err)
 	}
@@ -826,7 +967,7 @@ func TestAMalformedGreeterRequestIsAnError(t *testing.T) {
 	if _, err := client.Write(append(header, frame...)); err != nil {
 		t.Fatal(err)
 	}
-	l, err := testOptions().serveGreeter(server, testRequests())
+	l, err := testOptions().serveGreeter(server, testRequests(), func(bool) {})
 	if l != nil || err == nil || !strings.Contains(err.Error(), "read the greeter's request") {
 		t.Fatalf("a malformed request ended with login %v, error %v; want the read error", l, err)
 	}
