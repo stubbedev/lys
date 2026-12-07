@@ -1210,5 +1210,5 @@ func popupParentOf(host Host) (popupParent, bool) {
 
 func (op *openPopover) tooltipParent() (tooltipParent, bool) {
 	w, h := op.pop.RequestedSize()
-	return tooltipParent{popupParent: popupParent{xdg: op.tipSurface, margin: op.pop.Gutter()}, w: w, h: h}, op.tipSurface != nil
+	return tooltipParent{popupParent{xdg: op.tipSurface, margin: op.pop.Gutter()}, w, h}, op.tipSurface != nil
 }
