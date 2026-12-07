@@ -103,7 +103,7 @@
               "TestAnXWindowTakesPartInTheOverview",
               "TestNestedLysWMHidesTheHostCursor",
               "TestKeybinds",
-              "TestAWindowMovingUnderAStillPointerReportsItUnlessLocked",
+              "TestAWindowMovingUnderAStillPointerReportsIt",
               "TestAThumbnailHeldDuringADragShowsItsWorkspaceAndTakesTheDrop",
               "TestClientsThatDoNotAnswerAConfigureHoldOnlyUpToTheBound",
               "TestAGenieDrawsItsWindowOnceUntilTheWindowChanges",

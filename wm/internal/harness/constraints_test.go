@@ -109,6 +109,7 @@ func TestLockedPointerHoldsTheCursorAndWarpsToTheHint(t *testing.T) {
 	}
 	r.await(l, "locked")
 	r.nudge(30, 20)
+	r.expect("frame")
 	if x, y := r.cursor(); x != 80 || y != 50 {
 		t.Fatalf("a locked pointer moved the cursor to %v,%v", x, y)
 	}
@@ -118,6 +119,7 @@ func TestLockedPointerHoldsTheCursorAndWarpsToTheHint(t *testing.T) {
 	if x, y := r.cursor(); x != 10 || y != 12 {
 		t.Fatalf("unlocking left the cursor at %v,%v, not the 10,12 hint", x, y)
 	}
+	r.expect("motion 10,12", "frame")
 	r.nudge(5, 0)
 	if x, _ := r.cursor(); x != 15 {
 		t.Fatalf("after the lock went away the cursor sits at x %v", x)
@@ -252,41 +254,121 @@ func TestALockedPointerHoldsAgainstVirtualAbsoluteMotion(t *testing.T) {
 	}
 }
 
-func TestAWindowMovingUnderAStillPointerReportsItUnlessLocked(t *testing.T) {
+func (r *inputRig) lockUnderAMovedWindow(lifetime cpc.ZwpPointerConstraintsV1Lifetime) (*cpc.ZwpLockedPointerV1, *testclient.Window) {
+	r.t.Helper()
+	r.w.Stop()
+	r.expect("kb_enter win", "enter win 80,50", "frame")
+	l := &constraintLog{}
+	lock, err := r.constraints().LockPointer(l, r.w.Surface, r.in.Pointer, nil, lifetime)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.await(l, "locked")
+	bar := r.c.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(barColor[2], barColor[1], barColor[0]))
+	r.in.Name(bar.Surface, "bar")
+	bar.Stop()
+	bar.AwaitMapped("the bar to map")
+	r.c.DispatchUntil("the window to make room for the bar", func() bool { return r.w.Size == image.Pt(160, 80) })
+	r.h.Eventually("the window below the bar", showing(1, 21, [3]byte{0xff, 0, 0}))
+	r.heardNothing("a locked pointer while its window moved")
+	return lock, bar
+}
+
+func (r *inputRig) heardNothing(when string) {
+	r.t.Helper()
+	r.c.Sync()
+	if heard := r.in.Log[r.seen:]; len(heard) != 0 {
+		r.t.Fatalf("%s heard %q", when, heard)
+	}
+}
+
+func TestAWindowMovingUnderAStillPointerReportsIt(t *testing.T) {
 	t.Parallel()
-	for _, locked := range []bool{false, true} {
-		t.Run(map[bool]string{false: "free", true: "locked"}[locked], func(t *testing.T) {
+	r := startInput(t)
+	r.w.Stop()
+	r.expect("kb_enter win", "enter win 80,50", "frame")
+	bar := r.c.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(barColor[2], barColor[1], barColor[0]))
+	bar.Stop()
+	bar.AwaitMapped("the bar to map")
+	r.c.DispatchUntil("the window to make room for the bar", func() bool { return r.w.Size == image.Pt(160, 80) })
+	r.h.Eventually("the window below the bar", showing(1, 21, [3]byte{0xff, 0, 0}))
+	r.expect("motion 80,30", "frame")
+}
+
+func TestReleasingALockReportsWhereThePointerIs(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		lifetime cpc.ZwpPointerConstraintsV1Lifetime
+		release  func(lock *cpc.ZwpLockedPointerV1, bar *testclient.Window) error
+		heard    []string
+	}{
+		{"destroyed", cpc.ZwpPointerConstraintsV1LifetimePersistent, func(lock *cpc.ZwpLockedPointerV1, _ *testclient.Window) error {
+			return lock.Destroy()
+		}, []string{"motion 80,30", "frame"}},
+		{"keyboard taken", cpc.ZwpPointerConstraintsV1LifetimeOneshot, func(_ *cpc.ZwpLockedPointerV1, bar *testclient.Window) error {
+			return errors.Join(bar.Layer.SetKeyboardInteractivity(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityExclusive), bar.Surface.Commit())
+		}, []string{"kb_leave win", "motion 80,30", "frame", "kb_enter bar"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			r := startInput(t)
-			r.w.Stop()
-			r.expect("kb_enter win", "enter win 80,50", "frame")
-			l := &constraintLog{}
-			var lock *cpc.ZwpLockedPointerV1
-			if locked {
-				var err error
-				if lock, err = r.constraints().LockPointer(l, r.w.Surface, r.in.Pointer, nil, cpc.ZwpPointerConstraintsV1LifetimePersistent); err != nil {
-					t.Fatal(err)
-				}
-				r.await(l, "locked")
-			}
-			bar := r.c.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(barColor[2], barColor[1], barColor[0]))
-			bar.Stop()
-			bar.AwaitMapped("the bar to map")
-			r.c.DispatchUntil("the window to make room for the bar", func() bool { return r.w.Size == image.Pt(160, 80) })
-			r.h.Eventually("the window below the bar", showing(1, 21, [3]byte{0xff, 0, 0}))
-			if !locked {
-				r.expect("motion 80,30", "frame")
-				return
-			}
-			r.c.Sync()
-			if heard := r.in.Log[r.seen:]; len(heard) != 0 {
-				t.Fatalf("a locked pointer heard its window move: %q", heard)
-			}
-			if err := lock.Destroy(); err != nil {
+			lock, bar := r.lockUnderAMovedWindow(tc.lifetime)
+			if err := tc.release(lock, bar); err != nil {
 				t.Fatal(err)
 			}
-			r.c.Sync()
-			r.nudge(1, 0)
-			r.expect("motion 81,30", "frame")
+			r.expect(tc.heard...)
+			r.heardNothing("the released pointer")
 		})
 	}
+}
+
+func TestASameSizeCommitElsewhereMovesNoPointer(t *testing.T) {
+	t.Parallel()
+	for _, locked := range []bool{true, false} {
+		t.Run(map[bool]string{true: "locked", false: "released"}[locked], func(t *testing.T) {
+			r := startInput(t)
+			lock, bar := r.lockUnderAMovedWindow(cpc.ZwpPointerConstraintsV1LifetimePersistent)
+			if !locked {
+				if err := lock.Destroy(); err != nil {
+					t.Fatal(err)
+				}
+				r.c.Sync()
+				r.seen = len(r.in.Log)
+			}
+			if err := bar.Redraw(); err != nil {
+				t.Fatal(err)
+			}
+			r.heardNothing("a same-size commit of the bar")
+		})
+	}
+}
+
+func TestAClientLeavingWithALockedPointerHandsThePointerOn(t *testing.T) {
+	t.Parallel()
+	r := startInput(t)
+	r.w.Stop()
+	r.expect("kb_enter win", "enter win 80,50", "frame")
+	locker := testclient.Connect(t, r.h.Socket())
+	_, in := locker.Seat()
+	w := locker.Window("locker", quadrants)
+	w.Stop()
+	in.Name(w.Surface, "locker")
+	w.AwaitMapped("the locker to map")
+	locker.DispatchUntil("the pointer over the locker", func() bool { return slices.Contains(in.Log, "enter locker 0,50") })
+	l := &constraintLog{}
+	m, err := cpc.NewZwpPointerConstraintsV1(locker.Display, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	locker.Bind(m)
+	if _, err := m.LockPointer(l, w.Surface, in.Pointer, nil, cpc.ZwpPointerConstraintsV1LifetimePersistent); err != nil {
+		t.Fatal(err)
+	}
+	locker.DispatchUntil("the lock", func() bool { return slices.Equal(l.events, []string{"locked"}) })
+	r.c.Sync()
+	r.seen = len(r.in.Log)
+	if err := locker.Display.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r.expect("kb_enter win", "enter win 80,50", "frame")
 }

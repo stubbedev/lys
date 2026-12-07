@@ -188,12 +188,12 @@ func (k *constraint) drop() error {
 	if k.c.constraints[k.surface] != k {
 		return nil
 	}
+	delete(k.c.constraints, k.surface)
+	k.surface.RemoveHooks(k.hooks)
 	var err error
 	if k.phase == constraintActive {
 		err = k.c.release(k)
 	}
-	delete(k.c.constraints, k.surface)
-	k.surface.RemoveHooks(k.hooks)
 	return errors.Join(err, k.c.refreshConstraint())
 }
 
@@ -281,11 +281,11 @@ func (c *Compositor) eligibleConstraint() *constraint {
 }
 
 func (c *Compositor) refreshConstraint() error {
-	want := c.eligibleConstraint()
 	var errs []error
-	if old := c.constraint; old != nil && old != want {
+	if old := c.constraint; old != nil && old != c.eligibleConstraint() {
 		errs = append(errs, c.deactivate(old))
 	}
+	want := c.eligibleConstraint()
 	if want == nil || want.phase == constraintActive {
 		return errors.Join(errs...)
 	}
@@ -298,7 +298,7 @@ func (c *Compositor) refreshConstraint() error {
 }
 
 func (c *Compositor) deactivate(k *constraint) error {
-	return errors.Join(c.release(k), k.send(false))
+	return errors.Join(k.send(false), c.release(k))
 }
 
 func (c *Compositor) release(k *constraint) error {
@@ -307,6 +307,10 @@ func (c *Compositor) release(k *constraint) error {
 		k.phase = constraintSpent
 	}
 	c.constraint = nil
+	return errors.Join(c.warpToHint(k), c.refreshPointer())
+}
+
+func (c *Compositor) warpToHint(k *constraint) error {
 	org, ok := c.originOf(k.surface)
 	if !ok || !k.locks() || k.current.set&constraintHint == 0 || !k.contains(k.current.hint) {
 		return nil
