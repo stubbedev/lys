@@ -100,9 +100,9 @@ func TestModeGroupLayerAndBellEventsAndTheLayerAndDeviceQueries(t *testing.T) {
 	lines := h.watch()
 	c := testclient.Connect(t, h.Socket())
 	a := c.Window("a", quadrants)
-	c.DispatchUntil("a to map", a.Mapped)
+	a.AwaitMapped("a to map")
 	b := c.Window("b", quadrants)
-	c.DispatchUntil("b to map", b.Mapped)
+	b.AwaitMapped("b to map")
 	ida, idb := windowIDTitled(t, h, "a"), windowIDTitled(t, h, "b")
 
 	h.dispatch("togglefloating")
@@ -130,7 +130,7 @@ func TestModeGroupLayerAndBellEventsAndTheLayerAndDeviceQueries(t *testing.T) {
 	}
 
 	bar := c.Layer(testclient.LayerSpec{Layer: cwlr.ZwlrLayerShellV1LayerTop, Anchor: cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorRight, Size: image.Pt(0, 30), Namespace: "bar", Interactivity: cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityOnDemand}, testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the bar to map", bar.Mapped)
+	bar.AwaitMapped("the bar to map")
 	opened := awaitStreamed(t, lines, "the bar opening", func(e streamed) bool { return e.Event == "layer" && e.Change == "open" })
 	if opened.Namespace != "bar" || !strings.Contains(opened.Raw, `"output":"HEADLESS-1","layer":"top"`) {
 		t.Fatalf("layer event %s", opened.Raw)
@@ -211,7 +211,7 @@ func TestAWatchWithASnapshotMissesNoWindowMappedMeanwhile(t *testing.T) {
 		}()
 		for i := range perRound {
 			w := c.Window(fmt.Sprintf("w%d-%d", r, i), quadrants)
-			c.DispatchUntil("a window to map", w.Mapped)
+			w.AwaitMapped("a window to map")
 		}
 		lines := <-subscribed
 		if lines == nil {
@@ -234,7 +234,7 @@ func TestABatchOfDispatchesLandsAsOneBurst(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	for _, name := range []string{"a", "b", "c"} {
 		w := c.Window(name, quadrants)
-		c.DispatchUntil(name+" to map", w.Mapped)
+		w.AwaitMapped(name + " to map")
 	}
 	lines := h.watch()
 	batch := []string{"move left", "move left", "focus right"}
@@ -287,9 +287,9 @@ func TestPickWindowAnswersTheClickedWindowAndEscapeCancels(t *testing.T) {
 	h := Start(t, desktop)
 	c := testclient.Connect(t, h.Socket())
 	left := c.Window("left", quadrants)
-	c.DispatchUntil("left to map", left.Mapped)
+	left.AwaitMapped("left to map")
 	right := c.Window("right", quadrants)
-	c.DispatchUntil("right to map", right.Mapped)
+	right.AwaitMapped("right to map")
 	idLeft := windowIDTitled(t, h, "left")
 	pick := func() <-chan string {
 		answer := make(chan string, 1)

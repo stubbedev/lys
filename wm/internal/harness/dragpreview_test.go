@@ -60,7 +60,7 @@ func floatingForDrag(t *testing.T, h *Harness) (*testclient.Client, *testclient.
 	t.Helper()
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("dragged", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.dispatch("togglefloating")
 	c.DispatchUntil("a floating window", func() bool { return w.Logical == image.Pt(80, 50) })
 	h.Eventually("the window in the middle", showing(45, 30, redColor))
@@ -99,9 +99,9 @@ func TestATiledWindowDraggedPreviewsWhereItDrops(t *testing.T) {
 		h := start(t, func(cfg *compositor.Config) { dragConfig(t, cfg) }, small)
 		c := testclient.Connect(t, h.Socket())
 		left := c.Window("left", testclient.Fill(0, 0, 0xff))
-		c.DispatchUntil("left to map", left.Mapped)
+		left.AwaitMapped("left to map")
 		right := c.Window("right", testclient.Fill(0xff, 0, 0))
-		c.DispatchUntil("right to map", right.Mapped)
+		right.AwaitMapped("right to map")
 		h.Eventually("both tiled", func(b *headless.Backend, comp *compositor.Compositor) bool {
 			return showing(10, 50, redColor)(b, comp) && showing(150, 50, blueColor)(b, comp)
 		})
@@ -174,7 +174,7 @@ func TestThePreviewBlursWhatIsBehindItOnEveryRenderer(t *testing.T) {
 		}, small)
 		c, _ := floatingForDrag(t, h)
 		behind := c.Window("behind", fineChecker)
-		c.DispatchUntil("the window behind to map", behind.Mapped)
+		behind.AwaitMapped("the window behind to map")
 		var before uint64
 		h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
 			before = comp.BlurRedraws()

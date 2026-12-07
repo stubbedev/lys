@@ -26,8 +26,8 @@ func TestOutputsCountTheirFlipsAndAStillDesktopMakesNone(t *testing.T) {
 	h := Start(t, desktop)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("flips", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
 	w.Stop()
+	w.AwaitMapped("the window to map")
 	settle(t, h)
 
 	still := flips(t, h)

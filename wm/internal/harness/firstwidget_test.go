@@ -57,8 +57,8 @@ func dmabufBar(t *testing.T, c *testclient.Client, height int) *overlaidBar {
 		Size:      image.Pt(0, height),
 		Namespace: "bar",
 	}, paint)
-	c.DispatchUntil("the bar to map", w.Mapped)
 	w.Stop()
+	w.AwaitMapped("the bar to map")
 	bar := &overlaidBar{w: w, c: c, buffers: [2]*testclient.DMABUF{c.DMABUF(w.Logical, paint), c.DMABUF(w.Logical, paint)}}
 	for range overlayFrames {
 		bar.commit(t)
@@ -246,7 +246,7 @@ func TestAWidgetFirstOpenedAndClickedAwayShowsNoBlackFrame(t *testing.T) {
 				h := r.start(t)
 				c := testclient.Connect(t, h.Socket())
 				w := wallpaper(c)
-				c.DispatchUntil("the wallpaper to map", w.Mapped)
+				w.AwaitMapped("the wallpaper to map")
 				d := startDropdown(t, h, scale)
 				h.Eventually("the compositor to owe no frame", quiet)
 				for n := range 2 {
@@ -271,7 +271,7 @@ func TestAWidgetOverABarOnAnOverlayPlaneShowsNoBlackFrame(t *testing.T) {
 	})
 	c := testclient.Connect(t, h.Socket())
 	w := wallpaper(c)
-	c.DispatchUntil("the wallpaper to map", w.Mapped)
+	w.AwaitMapped("the wallpaper to map")
 	d := startDropdown(t, h, 120)
 	const height = 600
 	dmabufBar(t, c, height)

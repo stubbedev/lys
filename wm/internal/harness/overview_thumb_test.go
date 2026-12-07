@@ -128,7 +128,7 @@ func TestAThumbnailStaysFilteredAcrossItsWindowsUpdates(t *testing.T) {
 		}, overviewMode)
 		c := testclient.Connect(t, h.Socket())
 		w := c.Window("fine", fineDetail)
-		c.DispatchUntil("the window to map", w.Mapped)
+		w.AwaitMapped("the window to map")
 		h.dispatch("fullscreen")
 		c.DispatchUntil("the window at the whole output", func() bool { return w.Logical == overviewMode.Size })
 		w.Stop()

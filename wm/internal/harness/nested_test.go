@@ -331,7 +331,7 @@ func TestNestedLysWMRendersWithVulkan(t *testing.T) {
 	host.EventuallySlow("the nested lys-wm window", mappedToplevels(1))
 	c := testclient.Connect(t, filepath.Join(n.dir, n.display))
 	w := c.Window("nested on Vulkan", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	n.eventually("the window in the nested lys-wm", nestedToplevels(1))
 	const x, y = 100, 100
 	host.EventuallySlow("the nested window through Vulkan and the host", showing(x, y, [3]byte{0xff, 0, 0}))
@@ -356,7 +356,7 @@ func TestNestedLysWMRendersWithVulkanIntoTheHostsBuffersAfterAGPUReset(t *testin
 	host.EventuallySlow("the nested lys-wm window", mappedToplevels(1))
 	c := testclient.Connect(t, filepath.Join(n.dir, n.display))
 	w := c.Window("nested through a reset", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	n.eventually("the window in the nested lys-wm", nestedToplevels(1))
 	const x, y = 100, 100
 	host.EventuallySlow("the nested window before the reset", showing(x, y, [3]byte{0xff, 0, 0}))
@@ -452,7 +452,7 @@ func nestedCost(t *testing.T, name string, host *Harness, renderer nested.Render
 	host.EventuallySlow("the nested lys-wm window", mappedToplevels(1))
 	c := testclient.Connect(t, filepath.Join(n.dir, n.display))
 	w := c.Window("frames", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	n.eventually("the window in the nested lys-wm", nestedToplevels(1))
 	busy := func() time.Duration {
 		var d time.Duration
@@ -469,7 +469,7 @@ func headlessCost(t *testing.T, name string, h *Harness) {
 	t.Helper()
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("frames", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	costMeter{t, h.Busy, c, w}.log(name)
 }
 

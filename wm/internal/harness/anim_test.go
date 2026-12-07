@@ -80,7 +80,7 @@ func testAMovedWindowAnimatesOnTheFrameClock(t *testing.T, start gpuStarter) {
 	gray := [3]byte{0x60, 0x60, 0x60}
 	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	w := c.Window("moved", testclient.Fill(gray[0], gray[1], gray[2]))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the window over the whole output", showing(5, 5, gray))
 	quiesce(t, h, c, w)
 
@@ -134,7 +134,7 @@ func testADraggedWindowFollowsThePointerWithoutAnimating(t *testing.T, start gpu
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("dragged", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.dispatch("togglefloating")
 	c.DispatchUntil("a floating window", func() bool { return w.Logical == image.Pt(80, 50) })
 	h.Eventually("the floating window in the middle", showing(45, 30, blueColor))
@@ -192,8 +192,7 @@ func testWindowsPopInAndOutWhileTheyFade(t *testing.T, start gpuStarter) {
 	c := testclient.Connect(t, h.Socket())
 	opened := h.holdQuiet()
 	w := c.Window("popping", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
-	c.Sync()
+	w.AwaitMapped("the window to map")
 	h.frameNow()
 	h.Eventually("nothing drawn at the start of the open", both(showingNear(25, 20, bg), showingNear(100, 80, bg)))
 	h.AdvanceTo(opened + 500*time.Millisecond)
@@ -235,10 +234,10 @@ func testAWorkspaceSwitchSlidesBothWorkspaces(t *testing.T, start gpuStarter) {
 	red, blue := [3]byte{0xff, 0, 0}, [3]byte{0, 0, 0xff}
 	c := testclient.Connect(t, h.Socket())
 	r := c.Window("red", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("red to map", r.Mapped)
+	r.AwaitMapped("red to map")
 	h.dispatch("workspace 2")
 	b := c.Window("blue", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("blue to map", b.Mapped)
+	b.AwaitMapped("blue to map")
 	h.Eventually("the second workspace shown", showing(20, 60, blue))
 
 	switched := h.Hold()
@@ -276,7 +275,7 @@ func testALayerSurfaceLeavesByEnlargingWhileItFades(t *testing.T, start gpuStart
 	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	shell := testclient.Connect(t, h.Socket())
 	bar := shell.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(barColor[2], barColor[1], barColor[0]))
-	shell.DispatchUntil("the bar to map", bar.Mapped)
+	bar.AwaitMapped("the bar to map")
 	h.Eventually("the bar in place at once", func(b *headless.Backend, c *compositor.Compositor) bool {
 		return showing(80, 15, barColor)(b, c) && showing(80, 21, bg)(b, c)
 	})
@@ -320,7 +319,7 @@ func testLayerSurfacesSlideInAndFadeOut(t *testing.T, start gpuStarter) {
 	shell := testclient.Connect(t, h.Socket())
 	opened := h.Hold()
 	bar := shell.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(barColor[2], barColor[1], barColor[0]))
-	shell.DispatchUntil("the bar to map", bar.Mapped)
+	bar.AwaitMapped("the bar to map")
 	h.Eventually("the bar above the output at the start", showing(80, 5, bg))
 	h.AdvanceTo(opened + 500*time.Millisecond)
 	h.Eventually("the bar halfway in from the top", func(b *headless.Backend, c *compositor.Compositor) bool {
@@ -369,9 +368,9 @@ func testAFocusChangeFadesTheOpacityOfBothWindows(t *testing.T, start gpuStarter
 	}
 	c := testclient.Connect(t, h.Socket())
 	l := c.Window("left", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("left to map", l.Mapped)
+	l.AwaitMapped("left to map")
 	r := c.Window("right", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("right to map", r.Mapped)
+	r.AwaitMapped("right to map")
 	c.DispatchUntil("both windows drawn at their tiles", func() bool { return l.Logical == image.Pt(80, 120) && r.Logical == image.Pt(80, 120) })
 	h.Eventually("left faded to inactive, right focused", look(0.5, 1))
 	focused := h.holdQuiet()
@@ -419,10 +418,9 @@ func testBorderColoursChangeAtOnceAndGradientsTurnOnlyTheRing(t *testing.T, star
 	}, tall)
 	c := testclient.Connect(t, h.Socket())
 	l := c.Window("left", testclient.Fill(0x30, 0x30, 0x30))
-	c.DispatchUntil("left to map", l.Mapped)
+	l.AwaitMapped("left to map")
 	r := c.Window("right", testclient.Fill(0x30, 0x30, 0x30))
-	c.DispatchUntil("right to map", r.Mapped)
-	c.Sync()
+	r.AwaitMapped("right to map")
 	h.Eventually("the layout landed", landed)
 	h.Eventually("the left border inactive", showing(1, 100, [3]byte{0, 0, 0xff}))
 	h.Hold()
@@ -480,7 +478,7 @@ func startBorderScene(t *testing.T, start gpuStarter, motion map[anim.Event]anim
 
 func (s borderScene) open(title string) *testclient.Window {
 	w := s.client.Window(title, testclient.Fill(0x30, 0x30, 0x30))
-	s.client.DispatchUntil(title+" to map", w.Mapped)
+	w.AwaitMapped(title + " to map")
 	return w
 }
 
@@ -635,7 +633,7 @@ func testASpringDraggedWindowTrailsThePointer(t *testing.T, start gpuStarter) {
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("dragged", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.dispatch("togglefloating")
 	c.DispatchUntil("a floating window", func() bool { return w.Logical == image.Pt(80, 50) })
 	c.Sync()
@@ -685,10 +683,9 @@ func testAMorphingMoveStretchesTheWindowsContentAheadOfIt(t *testing.T, start gp
 	}, tall)
 	c := testclient.Connect(t, h.Socket())
 	l := c.Window("left", testclient.Fill(0x60, 0x60, 0x60))
-	c.DispatchUntil("left to map", l.Mapped)
+	l.AwaitMapped("left to map")
 	r := c.Window("right", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("right to map", r.Mapped)
-	c.Sync()
+	r.AwaitMapped("right to map")
 	h.Eventually("the layout landed", landed)
 	h.Eventually("the windows side by side", showing(140, 100, [3]byte{0xff, 0xff, 0xff}))
 	moved := h.Hold()
@@ -718,7 +715,7 @@ func testAnElasticDragBendsTheWindowAndItSettlesFlat(t *testing.T, start gpuStar
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("jelly", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.dispatch("togglefloating")
 	c.DispatchUntil("a floating window", func() bool { return w.Logical == image.Pt(80, 50) })
 	h.Eventually("the floating window in the middle", showing(45, 30, blueColor))
@@ -768,12 +765,12 @@ func testAGooWorkspaceSwitchMeltsTheWindowsTogether(t *testing.T, start gpuStart
 	white := [3]byte{0xff, 0xff, 0xff}
 	c := testclient.Connect(t, h.Socket())
 	one := c.Window("one", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("one to map", one.Mapped)
+	one.AwaitMapped("one to map")
 	h.dispatch("workspace 2")
 	left := c.Window("left", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("left to map", left.Mapped)
+	left.AwaitMapped("left to map")
 	right := c.Window("right", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("right to map", right.Mapped)
+	right.AwaitMapped("right to map")
 	c.DispatchUntil("two columns", func() bool { return left.Logical == image.Pt(80, 120) && right.Logical == image.Pt(80, 120) })
 	h.Eventually("the second workspace shown", showing(40, 100, white))
 	switched := h.Hold()
@@ -811,11 +808,11 @@ func testANewWindowBudsOffItsNeighbour(t *testing.T, start gpuStarter) {
 	white := [3]byte{0xff, 0xff, 0xff}
 	c := testclient.Connect(t, h.Socket())
 	a := c.Window("parent", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("the first window to map", a.Mapped)
+	a.AwaitMapped("the first window to map")
 	h.Eventually("the first window open", showing(70, 100, white))
 	opened := h.Hold()
 	b := c.Window("bud", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("the second window to map", b.Mapped)
+	b.AwaitMapped("the second window to map")
 	c.DispatchUntil("the first window halved", func() bool { return a.Logical == image.Pt(80, 120) })
 	h.AdvanceTo(opened + 500*time.Millisecond)
 	h.Eventually("a blob joining the new window to its neighbour", func(b *headless.Backend, _ *compositor.Compositor) bool {

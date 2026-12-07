@@ -86,7 +86,16 @@ func open(t *testing.T, h *Harness, title string, paint testclient.Painter) (*te
 	t.Helper()
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window(title, paint)
-	c.DispatchUntil(title+" to map", w.Mapped)
+	w.AwaitMapped(title + " to map")
+	return c, w
+}
+
+func openStill(t *testing.T, h *Harness, title string, paint testclient.Painter) (*testclient.Client, *testclient.Window) {
+	t.Helper()
+	c := testclient.Connect(t, h.Socket())
+	w := c.Window(title, paint)
+	w.Stop()
+	w.AwaitMapped(title + " to map")
 	return c, w
 }
 
@@ -197,10 +206,9 @@ func TestClientsThatDoNotAnswerAConfigureHoldOnlyUpToTheBound(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := StartWith(t, func(cfg *compositor.Config) { cfg.HoldOpening = true }, small)
 			h.Freeze()
-			c, w := open(t, h, "mute", fillGreen)
+			c, w := openStill(t, h, "mute", fillGreen)
 			w.Answer = answer
-			w.Stop()
-			_, _ = open(t, h, "right", fillBlue)
+			_, _ = openStill(t, h, "right", fillBlue)
 			c.DispatchUntil("the configure seen", func() bool { return w.Logical.X == 160 && w.Configures > 1 })
 			c.Sync()
 			if !h.compositorHolding() {
@@ -246,7 +254,7 @@ func TestChangesWithoutAResizeAreNotHeld(t *testing.T) {
 	dialog := dialogs.WindowWith("dialog", fillBlue, func(d *testclient.Window) error {
 		return errors.Join(d.Toplevel.SetMinSize(30, 30), d.Toplevel.SetMaxSize(30, 30))
 	})
-	dialogs.DispatchUntil("the fixed-size window to map", dialog.Mapped)
+	dialog.AwaitMapped("the fixed-size window to map")
 	c.Sync()
 	h.dispatch("focus left")
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
@@ -540,9 +548,9 @@ func TestADragResizeCoalescesItsConfiguresToTheFrames(t *testing.T) {
 	h := StartWith(t, dragBinds(t, func(*compositor.Config) {}), small)
 	c := testclient.Connect(t, h.Socket())
 	left := c.Window("left", fillGreen)
-	c.DispatchUntil("left to map", left.Mapped)
+	left.AwaitMapped("left to map")
 	right := c.Window("right", fillBlue)
-	c.DispatchUntil("right to map", right.Mapped)
+	right.AwaitMapped("right to map")
 	c.DispatchUntil("left halved", func() bool { return left.Logical.X == 80 })
 	c.Sync()
 	h.Eventually("the layout landed", landed)
@@ -635,8 +643,7 @@ func TestASynchronizedSubsurfaceLandsWithItsParent(t *testing.T) {
 	t.Parallel()
 	onEachConfiguredRenderer(t, func(t *testing.T, start gpuStarter) {
 		h := start(t, heldForever, small)
-		ca, a := open(t, h, "a", fillBlue)
-		a.Stop()
+		ca, a := openStill(t, h, "a", fillBlue)
 		child := ca.Surface()
 		sub, err := ca.Subcompositor.GetSubsurface(child, a.Surface)
 		if err != nil {
@@ -681,7 +688,7 @@ func TestAPopupStaysWithItsWindowDuringAHold(t *testing.T) {
 	h.click(0, 120, 50, btnLeft)
 	cb.DispatchUntil("the click on b", func() bool { return slices.Contains(in.Log, "button 272 1") })
 	popup := cb.Popup(b, menuAt(image.Pt(10, 10), image.Pt(20, 20)), &testclient.Grab{Seat: seat, Serial: in.Serial}, fillRed)
-	cb.DispatchUntil("the popup to map", popup.Mapped)
+	popup.AwaitMapped("the popup to map")
 	h.Eventually("the popup over b", showing(100, 20, redColor))
 	_, _ = open(t, h, "c", fillGreen)
 	h.Eventually("c held back", holding)
@@ -766,8 +773,8 @@ func benchDesktop(b *testing.B, n int) *Harness {
 	for range n {
 		c := testclient.Connect(b, h.Socket())
 		w := c.Window("bench", fillGreen)
-		c.DispatchUntil("the window to map", w.Mapped)
 		w.Stop()
+		w.AwaitMapped("the window to map")
 	}
 	return h
 }
@@ -809,9 +816,8 @@ func TestLayoutPathAllocations(t *testing.T) {
 	for range 8 {
 		c := testclient.Connect(t, h.Socket())
 		w := c.Window("bench", fillGreen)
-		c.DispatchUntil("the window to map", w.Mapped)
-		c.Sync()
 		w.Stop()
+		w.AwaitMapped("the window to map")
 		clients, windows = append(clients, c), append(windows, w)
 	}
 	for i, c := range clients {
@@ -881,9 +887,8 @@ func BenchmarkResizeOfEightWindows(b *testing.B) {
 	for range 8 {
 		c := testclient.Connect(b, h.Socket())
 		w := c.Window("bench", fillGreen)
-		c.DispatchUntil("the window to map", w.Mapped)
-		c.Sync()
 		w.Stop()
+		w.AwaitMapped("the window to map")
 		clients = append(clients, c)
 	}
 	for _, c := range clients {
@@ -923,9 +928,9 @@ func BenchmarkDragResizeStep(b *testing.B) {
 	}}, benchMode)
 	c := testclient.Connect(b, h.Socket())
 	left := c.Window("left", fillGreen)
-	c.DispatchUntil("left to map", left.Mapped)
+	left.AwaitMapped("left to map")
 	right := c.Window("right", fillBlue)
-	c.DispatchUntil("right to map", right.Mapped)
+	right.AwaitMapped("right to map")
 	c.DispatchUntil("left halved", func() bool { return left.Logical.X < 1000 })
 	c.Sync()
 	left.Stop()
@@ -965,9 +970,9 @@ func TestALongDragEndsWhereThePointerDoes(t *testing.T) {
 	h := StartWith(t, dragBinds(t, heldForever), small)
 	c := testclient.Connect(t, h.Socket())
 	left := c.Window("left", fillGreen)
-	c.DispatchUntil("left to map", left.Mapped)
+	left.AwaitMapped("left to map")
 	right := c.Window("right", fillBlue)
-	c.DispatchUntil("right to map", right.Mapped)
+	right.AwaitMapped("right to map")
 	c.DispatchUntil("left halved", func() bool { return left.Logical.X == 80 })
 	c.Sync()
 	left.Stop()
@@ -1014,9 +1019,8 @@ func TestDragFrameAllocations(t *testing.T) {
 	for range 8 {
 		c := testclient.Connect(t, h.Socket())
 		last = c.Window("bench", fillGreen)
-		c.DispatchUntil("the window to map", last.Mapped)
-		c.Sync()
 		last.Stop()
+		last.AwaitMapped("the window to map")
 		clients = append(clients, c)
 	}
 	for _, c := range clients {

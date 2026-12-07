@@ -43,7 +43,7 @@ func expectFullscreenOn(t *testing.T, h *Harness, name, when string) {
 	t.Helper()
 	c := testclient.Connect(t, h.Socket())
 	w := c.WindowWith("greeter", fillGreen, func(w *testclient.Window) error { return w.Toplevel.SetFullscreen(nil) })
-	c.DispatchUntil(when+": the fullscreen window to map", w.Mapped)
+	w.AwaitMapped(when + ": the fullscreen window to map")
 	h.settled(c, when+": the fullscreen window focused on "+name, func(x ipc.Window) bool { return x.Fullscreen && x.Focused && x.Output == name }, "greeter")
 	h.Eventually(when+": "+name+" showing the fullscreen window", showingOn(outputIndex(t, h, name), 5, 5, greenColor))
 }

@@ -66,12 +66,12 @@ func TestASurfaceUnderAnOpaqueWindowGetsFramesAtTheHiddenRate(t *testing.T) {
 	h := StartWith(t, throttled, small)
 	c := testclient.Connect(t, h.Socket())
 	behind := c.Window("behind", fineChecker)
-	c.DispatchUntil("the window behind to map", behind.Mapped)
+	behind.AwaitMapped("the window behind to map")
 	frames := func() int { return behind.Frames }
 	atTheRefreshRate(t, h, c, "the shown window", frames)
 	wall := c.Window("wall", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the wall to map", wall.Mapped)
 	wall.Stop()
+	wall.AwaitMapped("the wall to map")
 	awaitHiddenFrame(h, c, "the window under the wall")
 	atTheHiddenRate(t, h, c, "the window under the wall", frames)
 }

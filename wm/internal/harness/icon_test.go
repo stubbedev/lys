@@ -115,7 +115,7 @@ func TestIconBuffersInRGBOrderKeepTheirColours(t *testing.T) {
 			c := testclient.Connect(t, h.Socket())
 			m := iconManager(t, c)
 			w := c.Window("iconic", quadrants)
-			c.DispatchUntil("the window to map", w.Mapped)
+			w.AwaitMapped("the window to map")
 			icon, err := m.CreateIcon()
 			if err != nil {
 				t.Fatal(err)
@@ -143,7 +143,7 @@ func TestToplevelIconsReachIPCAndTheTab(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	m := iconManager(t, c)
 	w := c.Window("iconic", testclient.Fill(0x60, 0x60, 0x60))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.dispatch("makegroup tab")
 	tabActive := [3]byte{decor.Tab.Active.Background.R, decor.Tab.Active.Background.G, decor.Tab.Active.Background.B}
 	h.Eventually("the tab strip", showing(1, 1, tabActive))
@@ -204,7 +204,7 @@ func TestTabsDrawThemeIconsByNameAndBuffersWhenTheNameIsUnknown(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	m := iconManager(t, c)
 	w := c.Window("iconic", testclient.Fill(0x60, 0x60, 0x60))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.dispatch("makegroup tab")
 
 	setIcon(t, c, m, w, "lys-wm-red", 16)
@@ -219,7 +219,7 @@ func TestIconsKeepNoBufferLargerThanAnythingDrawsThem(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	m := iconManager(t, c)
 	w := c.Window("iconic", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	setIcon(t, c, m, w, "", 16, 256, 512)
 	first := eventuallyIcon(t, h, "iconic", func(i *ipc.Icon) bool { return i != nil })
 	if !slices.Equal(first.Sizes, []int{16, 256}) {
@@ -238,7 +238,7 @@ func TestAnEmptyIconResetsTheIcon(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	m := iconManager(t, c)
 	w := c.Window("iconic", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	setIcon(t, c, m, w, "named")
 	eventuallyIcon(t, h, "iconic", func(i *ipc.Icon) bool { return i != nil })
 	setIcon(t, c, m, w, "")
@@ -295,7 +295,7 @@ func TestToplevelIconErrors(t *testing.T) {
 			c := testclient.Connect(t, h.Socket())
 			m := iconManager(t, c)
 			w := c.Window("iconic", quadrants)
-			c.DispatchUntil("the window to map", w.Mapped)
+			w.AwaitMapped("the window to map")
 			icon, err := m.CreateIcon()
 			if err != nil {
 				t.Fatal(err)
@@ -314,7 +314,7 @@ func TestDestroyingABufferAfterItsIconIsFine(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	m := iconManager(t, c)
 	w := c.Window("iconic", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	icon, err := m.CreateIcon()
 	if err != nil {
 		t.Fatal(err)
@@ -332,7 +332,7 @@ func TestLeavingWithABufferStillInAnIconDoesNotStopTheCompositor(t *testing.T) {
 	gone := testclient.Connect(t, h.Socket())
 	m := iconManager(t, gone)
 	w := gone.Window("iconic", quadrants)
-	gone.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	older := gone.Buffer(image.Pt(16, 16), 0, testclient.Fill(0, 0xff, 0))
 	icon, err := m.CreateIcon()
 	if err != nil {

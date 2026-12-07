@@ -31,7 +31,7 @@ func tracePresentationsOn(t *testing.T, h *Harness) *presentationTrace {
 	t.Helper()
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("timed", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	return traceWindow(t, h, c, w)
 }
 

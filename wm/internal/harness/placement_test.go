@@ -42,9 +42,9 @@ func TestASilentWorkspaceRuleOpensTheWindowThereWithoutFocusOrAFrameHere(t *test
 	t.Parallel()
 	h := StartWith(t, ruled(titled("chat", wm.Decision{Workspace: &wm.WorkspacePlacement{ID: 4, Silent: true}})), small)
 	c := testclient.Connect(t, h.Socket())
-	c.DispatchUntil("base to map", c.Window("base", fillGreen).Mapped)
+	c.Window("base", fillGreen).AwaitMapped("base to map")
 	chat := c.Window("chat", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("chat to map", chat.Mapped)
+	chat.AwaitMapped("chat to map")
 	h.settled(c, "chat on workspace 4, hidden", func(w ipc.Window) bool { return w.Workspace == 4 && w.Stack == nil }, "chat")
 	h.Do(func(b *headless.Backend, comp *compositor.Compositor) error {
 		if f := focusedTitle(comp); f != "base" {
@@ -71,8 +71,8 @@ func TestAnOutputRuleOpensTheWindowOnThatOutput(t *testing.T) {
 	m := wm.OutputMatch{Name: "HEADLESS-2"}
 	h := StartWith(t, ruled(titled("side", wm.Decision{Output: &m})), small, small)
 	c := testclient.Connect(t, h.Socket())
-	c.DispatchUntil("base to map", c.Window("base", fillGreen).Mapped)
-	c.DispatchUntil("side to map", c.Window("side", fillGreen).Mapped)
+	c.Window("base", fillGreen).AwaitMapped("base to map")
+	c.Window("side", fillGreen).AwaitMapped("side to map")
 	h.settled(c, "side on the second output, focused", func(w ipc.Window) bool { return w.Output == "HEADLESS-2" && w.Focused && w.Stack != nil }, "side")
 }
 
@@ -88,7 +88,7 @@ func TestANewFloatingWindowOpensOnTheWorkspaceOfTheOutputItIsCentredOn(t *testin
 	t.Parallel()
 	h := StartWith(t, ruled(), small, small)
 	c := testclient.Connect(t, h.Socket())
-	c.DispatchUntil("base to map", c.Window("base", fillGreen).Mapped)
+	c.Window("base", fillGreen).AwaitMapped("base to map")
 	h.settled(c, "base focused on the first output", func(w ipc.Window) bool { return w.Output == "HEADLESS-1" && w.Focused }, "base")
 	size := image.Pt(60, 40)
 	second := ipc.RectOf(wm.Centered(image.Rect(160, 0, 320, 100), size))
@@ -96,7 +96,7 @@ func TestANewFloatingWindowOpensOnTheWorkspaceOfTheOutputItIsCentredOn(t *testin
 
 	h.pointerOnOutput(1)
 	there := c.WindowWith("there", testclient.Fill(0, 0, 0xff), fixedSize(size))
-	c.DispatchUntil("there to map", there.Mapped)
+	there.AwaitMapped("there to map")
 	var on ipc.Window
 	h.settled(c, "there centred on the second output, on its workspace, focused", func(w ipc.Window) bool {
 		on = w
@@ -111,7 +111,7 @@ func TestANewFloatingWindowOpensOnTheWorkspaceOfTheOutputItIsCentredOn(t *testin
 
 	h.pointerOnOutput(0)
 	here := c.WindowWith("here", testclient.Fill(0, 0, 0xff), fixedSize(size))
-	c.DispatchUntil("here to map", here.Mapped)
+	here.AwaitMapped("here to map")
 	h.settled(c, "here centred on the first output, on its workspace", func(w ipc.Window) bool {
 		return w.Floating && w.Rect == first && w.Output == "HEADLESS-1" && w.Focused && w.Stack != nil
 	}, "here")
@@ -132,15 +132,15 @@ func TestANewDialogOpensOnItsParentsWorkspaceAndOutputOverItsParent(t *testing.T
 	h := StartWith(t, ruled(titled("parent", wm.Decision{Output: &second}), titled("base", wm.Decision{Output: &first})), small, small)
 	c := testclient.Connect(t, h.Socket())
 	parent := c.Window("parent", fillGreen)
-	c.DispatchUntil("parent to map", parent.Mapped)
+	parent.AwaitMapped("parent to map")
 	var on ipc.Window
 	h.settled(c, "parent on the second output", func(w ipc.Window) bool { on = w; return w.Output == "HEADLESS-2" && w.Stack != nil }, "parent")
-	c.DispatchUntil("base to map", c.Window("base", fillGreen).Mapped)
+	c.Window("base", fillGreen).AwaitMapped("base to map")
 	h.settled(c, "base focused on the first output", func(w ipc.Window) bool { return w.Output == "HEADLESS-1" && w.Focused }, "base")
 
 	size := image.Pt(60, 40)
 	dialog := c.WindowWith("dialog", testclient.Fill(0xff, 0, 0), dialogOf(parent, size))
-	c.DispatchUntil("dialog to map", dialog.Mapped)
+	dialog.AwaitMapped("dialog to map")
 	over := ipc.RectOf(wm.Centered(image.Rect(160, 0, 320, 100), size))
 	h.settled(c, "dialog over its parent, on its parent's workspace and output, focused", func(w ipc.Window) bool {
 		return w.Floating && w.Rect == over && w.Output == "HEADLESS-2" && w.Workspace == on.Workspace && w.Focused && w.Stack != nil
@@ -153,13 +153,13 @@ func TestANewDialogOfAWindowOnAHiddenWorkspaceOpensThereSilently(t *testing.T) {
 	t.Parallel()
 	h := StartWith(t, ruled(titled("parent", wm.Decision{Workspace: &wm.WorkspacePlacement{ID: 4, Silent: true}})), small, small)
 	c := testclient.Connect(t, h.Socket())
-	c.DispatchUntil("base to map", c.Window("base", fillGreen).Mapped)
+	c.Window("base", fillGreen).AwaitMapped("base to map")
 	parent := c.Window("parent", fillGreen)
-	c.DispatchUntil("parent to map", parent.Mapped)
+	parent.AwaitMapped("parent to map")
 	h.settled(c, "parent on workspace 4, hidden", func(w ipc.Window) bool { return w.Workspace == 4 && w.Stack == nil }, "parent")
 
 	dialog := c.WindowWith("dialog", testclient.Fill(0, 0, 0xff), dialogOf(parent, image.Pt(60, 40)))
-	c.DispatchUntil("dialog to map", dialog.Mapped)
+	dialog.AwaitMapped("dialog to map")
 	h.settled(c, "dialog on workspace 4 with its parent, hidden", func(w ipc.Window) bool { return w.Floating && w.Workspace == 4 && w.Stack == nil }, "dialog")
 	h.settled(c, "base still focused and shown", func(w ipc.Window) bool { return w.Focused && w.Stack != nil }, "base")
 }
@@ -169,8 +169,8 @@ func TestAFocusFalseRuleOpensTheWindowBehindTheFocusedOne(t *testing.T) {
 	no := false
 	h := StartWith(t, ruled(titled("prompt", wm.Decision{Focus: &no, Mode: wm.RuleFloat, Position: wm.Position{Kind: wm.PositionCenter}, Size: wm.Px(40, 20)})), small)
 	c := testclient.Connect(t, h.Socket())
-	c.DispatchUntil("base to map", c.Window("base", fillGreen).Mapped)
-	c.DispatchUntil("prompt to map", c.Window("prompt", fillGreen).Mapped)
+	c.Window("base", fillGreen).AwaitMapped("base to map")
+	c.Window("prompt", fillGreen).AwaitMapped("prompt to map")
 	h.settled(c, "prompt shown, centred, unfocused", func(w ipc.Window) bool {
 		return w.Stack != nil && !w.Focused && !w.Urgent && w.Rect == wmipc.Rect{X: 60, Y: 40, Width: 40, Height: 20}
 	}, "prompt")
@@ -188,7 +188,7 @@ func TestAFullscreenFalseRuleRefusesARequestFromBeforeTheFirstCommit(t *testing.
 	h := StartWith(t, ruled(titled("game", wm.Decision{Fullscreen: &no})), small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.WindowWith("game", fillGreen, func(w *testclient.Window) error { return w.Toplevel.SetFullscreen(nil) })
-	c.DispatchUntil("game to map", w.Mapped)
+	w.AwaitMapped("game to map")
 	h.settled(c, "game tiled", func(x ipc.Window) bool { return !x.Fullscreen }, "game")
 	if slices.Contains(w.States, cxdg.XdgToplevelStateFullscreen) {
 		t.Fatalf("the refused window was told %v", w.States)
@@ -200,9 +200,9 @@ func TestAGroupTabRuleOpensWindowsAsTabs(t *testing.T) {
 	tab := wm.Tabbed
 	h := StartWith(t, ruled(wm.Rule{Match: wm.Match{Title: regexp.MustCompile("^doc")}, Group: &tab}), desktop)
 	c := testclient.Connect(t, h.Socket())
-	c.DispatchUntil("doc1 to map", c.Window("doc1", fillGreen).Mapped)
-	c.DispatchUntil("doc2 to map", c.Window("doc2", fillGreen).Mapped)
-	c.DispatchUntil("doc3 to map", c.Window("doc3", fillGreen).Mapped)
+	c.Window("doc1", fillGreen).AwaitMapped("doc1 to map")
+	c.Window("doc2", fillGreen).AwaitMapped("doc2 to map")
+	c.Window("doc3", fillGreen).AwaitMapped("doc3 to map")
 	h.Eventually("three tabs sharing one rect", func(_ *headless.Backend, comp *compositor.Compositor) bool {
 		ws := windowsOf(comp)
 		return len(ws) == 3 && ws[0].Rect == ws[1].Rect && ws[1].Rect == ws[2].Rect && ws[0].Rect.Width == 1280
@@ -225,16 +225,16 @@ func TestInitialTitleAndExcludeMatchAsDocumented(t *testing.T) {
 	r := wm.Rule{Match: wm.Match{InitialTitle: regexp.MustCompile("^Picture"), Exclude: &wm.Match{Title: regexp.MustCompile("menu")}}, Mode: wm.RuleFloat, Pin: &yes}
 	h := StartWith(t, ruled(r), small)
 	c := testclient.Connect(t, h.Socket())
-	c.DispatchUntil("base to map", c.Window("base", fillGreen).Mapped)
+	c.Window("base", fillGreen).AwaitMapped("base to map")
 	pip := c.Window("Picture-in-Picture", fillGreen)
-	c.DispatchUntil("pip to map", pip.Mapped)
+	pip.AwaitMapped("pip to map")
 	h.settled(c, "pip floats pinned", func(w ipc.Window) bool { return w.Floating && w.Pinned }, "Picture-in-Picture")
 	if err := errors.Join(pip.Toplevel.SetTitle("Video"), pip.Surface.Commit(), c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
 	h.settled(c, "still floating after a retitle", func(w ipc.Window) bool { return w.Floating }, "Video")
 	menu := c.Window("Picture menu", fillGreen)
-	c.DispatchUntil("menu to map", menu.Mapped)
+	menu.AwaitMapped("menu to map")
 	h.settled(c, "the excluded window tiles", func(w ipc.Window) bool { return !w.Floating && !w.Pinned }, "Picture menu")
 }
 

@@ -28,9 +28,9 @@ func twoWindows(t *testing.T, h *Harness) (*soft.Buffer, []ipc.Window) {
 	t.Helper()
 	c := testclient.Connect(t, h.Socket())
 	a := c.Window("a", quadrants)
-	c.DispatchUntil("a to map", a.Mapped)
+	a.AwaitMapped("a to map")
 	b := c.Window("b", testclient.Fill(0, 0x80, 0xff))
-	c.DispatchUntil("b to map", b.Mapped)
+	b.AwaitMapped("b to map")
 	for _, w := range query[[]ipc.Window](h, wmipc.KindWindows) {
 		drawn := map[string]*testclient.Window{"a": a, "b": b}[w.Title]
 		c.DispatchUntil(w.Title+" drawn at its tile", func() bool { return drawn.Logical == image.Pt(w.Rect.Width, w.Rect.Height) })
@@ -138,7 +138,7 @@ func TestRotatingAtRuntimeRetilesOnce(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	for _, name := range []string{"a", "b"} {
 		w := c.Window(name, quadrants)
-		c.DispatchUntil(name+" to map", w.Mapped)
+		w.AwaitMapped(name + " to map")
 	}
 	lines := h.watch()
 	rotated := render.Rotate90
@@ -176,7 +176,7 @@ func TestReservedAreasKeepWindowsOut(t *testing.T) {
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("kept", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	if got := query[ipc.Window](h, wmipc.KindActiveWindow).Rect; got != (wmipc.Rect{X: 20, Y: 10, Width: small.Size.X - 20, Height: small.Size.Y - 15}) {
 		t.Fatalf("the window tiles at %+v", got)
 	}
@@ -189,7 +189,7 @@ func TestAMirrorShowsItsSourceWithOneDrawAndNoWorkspaces(t *testing.T) {
 	}, small, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("shown", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	quiesce(t, h, c, w)
 	outputs := query[[]ipc.Output](h, wmipc.KindOutputs)
 	if len(outputs) != 2 || outputs[1].Name != "HEADLESS-2" || outputs[1].MirrorOf != "HEADLESS-1" || outputs[0].MirrorOf != "" {
@@ -234,7 +234,7 @@ func TestAPreRotatedFullscreenBufferScansOutOnARotatedOutput(t *testing.T) {
 		c := testclient.Connect(t, h.Socket())
 		_, in := c.Seat()
 		w := c.Window("game", quadrants)
-		c.DispatchUntil("the window to map", w.Mapped)
+		w.AwaitMapped("the window to map")
 		c.DispatchUntil("the pointer to enter", func() bool { return in.Serial != 0 })
 		if err := errors.Join(in.Pointer.SetCursor(in.Serial, nil, 0, 0), c.Display.Flush()); err != nil {
 			t.Fatal(err)
@@ -278,7 +278,7 @@ func TestACaptureOfARotatedOutputIsUpright(t *testing.T) {
 	h := StartWith(t, transformed(render.Rotate90), small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("seen", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	quiesce(t, h, c, w)
 	r := newCaptureRig(t, h, c)
 	src, err := r.outputs.CreateSource(c.Outputs[0])

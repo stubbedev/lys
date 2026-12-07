@@ -121,7 +121,7 @@ func TestAToplevelExportCapturesAWindowByItsForeignToplevelHandle(t *testing.T) 
 		h := start(t, small)
 		c := testclient.Connect(t, h.Socket())
 		w := c.Window("exported", quadrants)
-		c.DispatchUntil("the window to map", w.Mapped)
+		w.AwaitMapped("the window to map")
 		quiesce(t, h, c, w)
 		r := newExportRig(t, c)
 
@@ -174,7 +174,7 @@ func TestAToplevelExportReportsTheCommittedDamageWhereItLiesInTheWindow(t *testi
 	if err := errors.Join(sub.SetPosition(30, 20), sub.SetDesync(), child.Attach(c.Buffer(image.Pt(20, 10), 1, testclient.Fill(0, 0xff, 0)), 0, 0), child.Commit()); err != nil {
 		t.Fatal(err)
 	}
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	quiesce(t, h, c, w)
 	r := newExportRig(t, c)
 	top, _ := r.damageOf(h, func() error {
@@ -207,7 +207,7 @@ func TestAToplevelExportOfAHiddenWindowFollowsItsCommits(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("hidden export", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	quiesce(t, h, c, w)
 	r := newExportRig(t, c)
 	h.dispatch("workspace 2")
@@ -233,7 +233,7 @@ func TestAToplevelExportByWindowIDAndOfGoneWindows(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("by id", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	quiesce(t, h, c, w)
 	r := newExportRig(t, c)
 	var id uint32
@@ -280,7 +280,7 @@ func TestAToplevelExportFrameCopiesOnce(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("once", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	r := newExportRig(t, c)
 	f, frame := r.frame()
 	wl, _ := c.Target(f.size)

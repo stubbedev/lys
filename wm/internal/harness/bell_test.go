@@ -15,9 +15,9 @@ func TestTheSystemBellMarksAnUnfocusedWindowUrgent(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	first := c.Window("first", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the first window to map", first.Mapped)
+	first.AwaitMapped("the first window to map")
 	second := c.Window("second", testclient.Fill(0, 0xff, 0))
-	c.DispatchUntil("the second window to map", second.Mapped)
+	second.AwaitMapped("the second window to map")
 	bell, err := csb.NewXdgSystemBellV1(c.Display, 1)
 	if err != nil {
 		t.Fatal(err)

@@ -215,7 +215,7 @@ func TestTheArmDiesWithItsClient(t *testing.T) {
 	a := escapeClient(t, r.h)
 	a.arm()
 	w := a.c.Window("armer", testclient.Fill(0x10, 0x20, 0x30))
-	a.c.DispatchUntil("the armer's window to map", w.Mapped)
+	w.AwaitMapped("the armer's window to map")
 	r.c.DispatchUntil("the armer focused", func() bool { return slices.Contains(r.in.Log, "kb_leave win") })
 	if err := a.c.Display.Close(); err != nil {
 		t.Fatal(err)
@@ -310,7 +310,7 @@ func TestAnArmGivesWayToAPopupGrab(t *testing.T) {
 	r.expect("button 272 1", "frame", "button 272 0", "frame")
 	menu := r.c.Popup(r.w, menuAt(image.Pt(70, 40), image.Pt(40, 30)), &testclient.Grab{Seat: r.seat, Serial: r.in.Press}, testclient.Fill(0x80, 0x80, 0x80))
 	r.in.Name(menu.Surface, "menu")
-	r.c.DispatchUntil("the menu to map", menu.Mapped)
+	menu.AwaitMapped("the menu to map")
 	r.expect("kb_leave win", "kb_enter menu")
 	a := escapeClient(t, r.h)
 	_, ev := a.arm()

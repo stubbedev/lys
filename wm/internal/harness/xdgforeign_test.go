@@ -60,9 +60,9 @@ func foreignApp(t *testing.T, h *Harness) (*testclient.Client, *testclient.Windo
 	t.Helper()
 	c := testclient.Connect(t, h.Socket())
 	left := c.Window("left", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the left window to map", left.Mapped)
+	left.AwaitMapped("the left window to map")
 	app := c.Window("app", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the app window to map", app.Mapped)
+	app.AwaitMapped("the app window to map")
 	return c, app
 }
 
@@ -88,7 +88,7 @@ func TestAPortalDialogOpensOverTheAppItBelongsTo(t *testing.T) {
 	dialog := portal.WindowWith("picker", testclient.Fill(0, 0xff, 0), func(w *testclient.Window) error {
 		return imported.SetParentOf(w.Surface)
 	})
-	portal.DispatchUntil("the dialog to map", dialog.Mapped)
+	dialog.AwaitMapped("the dialog to map")
 	if dialog.Logical != image.Pt(64, 64) {
 		t.Fatalf("the dialog was sized %v; a dialog with a parent floats at its own size", dialog.Logical)
 	}
@@ -137,7 +137,7 @@ func TestGtk3StyleForeignV1Parents(t *testing.T) {
 	dialog := portal.WindowWith("picker", testclient.Fill(0, 0xff, 0), func(w *testclient.Window) error {
 		return imported.SetParentOf(w.Surface)
 	})
-	portal.DispatchUntil("the dialog to map", dialog.Mapped)
+	dialog.AwaitMapped("the dialog to map")
 	if dialog.Logical != image.Pt(64, 64) {
 		t.Fatalf("the dialog was sized %v; a dialog with a parent floats at its own size", dialog.Logical)
 	}

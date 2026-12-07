@@ -113,7 +113,7 @@ func TestAWindowOnAStalledOutputMovesToThePanelAndBackOnceTheOutputDisplaysForTh
 	expectLit(t, h, "docked with the lid closed", map[string]bool{"eDP-1": false, "DP-1": true})
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("form", fillGreen)
-	c.DispatchUntil("the form to map", w.Mapped)
+	w.AwaitMapped("the form to map")
 	request(t, c, func() error { return w.Toplevel.SetFullscreen(nil) })
 	shownOn := func(when, output string) {
 		t.Helper()

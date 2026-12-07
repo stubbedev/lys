@@ -34,7 +34,7 @@ func openStrip(t *testing.T, h *Harness) strip {
 		paint testclient.Painter
 	}{{"red", testclient.Fill(0, 0, 0xff)}, {"blue", testclient.Fill(0xff, 0, 0)}, {"green", testclient.Fill(0, 0xff, 0)}} {
 		win := s.c.Window(w.title, w.paint)
-		s.c.DispatchUntil(w.title+" to map", win.Mapped)
+		win.AwaitMapped(w.title + " to map")
 		s.windows = append(s.windows, win)
 	}
 	s.settle()

@@ -36,7 +36,7 @@ func TestStoppedManagersFinishOnceAndFallSilent(t *testing.T) {
 	omDones, wsDones := om.dones, ws.dones
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("late", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.dispatch("workspace 2")
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		_, err := b.AddOutput(small)

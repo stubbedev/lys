@@ -54,7 +54,7 @@ func TestAnInheritedFrameStaysUntilAClientDraws(t *testing.T) {
 	}
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("greeter", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the frame that replaces the inherited one", func(b *headless.Backend, _ *compositor.Compositor) bool {
 		return b.Outputs()[0].Takeover() != nil
 	})
@@ -125,7 +125,7 @@ func testTheFirstFrameOverAnInheritedOneFadesFromIt(t *testing.T, start func(*te
 	h.Hold()
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("greeter", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.stepHeldTo(func(b *headless.Backend, _ *compositor.Compositor) bool {
 		return b.Outputs()[0].Takeover() != nil
 	})
@@ -206,8 +206,8 @@ func barOver(t *testing.T, c *testclient.Client) {
 		Anchor: cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorRight,
 		Size:   image.Pt(0, 10),
 	}, testclient.Fill(0x20, 0x20, 0x20))
-	c.DispatchUntil("the bar to map", bar.Mapped)
 	bar.Stop()
+	bar.AwaitMapped("the bar to map")
 }
 
 // A session's first client is often its bar, drawn before its
@@ -229,7 +229,7 @@ func TestAnInheritedFrameStaysUntilClientsCoverTheOutput(t *testing.T) {
 		Layer:  cwlr.ZwlrLayerShellV1LayerBackground,
 		Anchor: cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorBottom | cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorRight,
 	}, testclient.Fill(0, 0x80, 0))
-	c.DispatchUntil("the wallpaper to map", wallpaper.Mapped)
+	wallpaper.AwaitMapped("the wallpaper to map")
 	region, err := c.Compositor.CreateRegion()
 	if err != nil {
 		t.Fatal(err)

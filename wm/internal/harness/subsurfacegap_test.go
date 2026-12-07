@@ -78,7 +78,7 @@ func TestSurfacesThatMeetInLogicalSpaceMeetOnTheOutput(t *testing.T) {
 						w.Translucent = true
 						return nil
 					})
-					c.DispatchUntil("the window to map", w.Mapped)
+					w.AwaitMapped("the window to map")
 					split := w.Size.Y / 2
 					below := image.Pt(w.Size.X, w.Size.Y-split)
 					child := c.Surface()

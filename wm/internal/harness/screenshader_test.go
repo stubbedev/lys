@@ -64,7 +64,7 @@ func testAScreenShaderShadesTheOutput(t *testing.T, start gpuStarter) {
 	h := start(t, shaded(writeShader(t, invertShader)), small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("shaded", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the window red inverted to cyan", showing(50, 50, [3]byte{0, 0xff, 0xff}))
 	if err := errors.Join(w.Surface.Attach(c.Buffer(image.Pt(160, 100), 1, testclient.Fill(0, 0xff, 0)), 0, 0), w.Surface.DamageBuffer(0, 0, 160, 100), w.Surface.Commit(), c.Display.Flush()); err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func testTheExampleShadersRun(t *testing.T, start gpuStarter) {
 	h := start(t, shaded(path), small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("grey", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("pure red as its luminance", func(b *headless.Backend, _ *compositor.Compositor) bool {
 		px := snapshot(b.Outputs()[0])
 		i := 50*px.Stride + 50*4
@@ -112,7 +112,7 @@ func TestABrokenShaderLeavesTheOutputUnshadedAndSaysWhy(t *testing.T) {
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("plain", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the window unshaded", showing(50, 50, [3]byte{0xff, 0, 0}))
 	mu.Lock()
 	defer mu.Unlock()
@@ -134,7 +134,7 @@ func TestAMissingShaderLeavesTheOutputUnshaded(t *testing.T) {
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("plain", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the window unshaded", showing(50, 50, [3]byte{0xff, 0, 0}))
 	if _, problem := outputShader(h); !strings.Contains(problem, "nope.frag") {
 		t.Errorf("IPC says problem %q", problem)
@@ -151,7 +151,7 @@ func TestAReloadChangesTheShader(t *testing.T) {
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("reloaded", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the first shader", showing(50, 50, [3]byte{0, 0xff, 0xff}))
 	reload := func(configure func(*compositor.Config)) {
 		next := base
@@ -191,7 +191,7 @@ func testTheLockScreenAndScreencopySeeNoShader(t *testing.T, start gpuStarter) {
 	h := start(t, shaded(writeShader(t, blackShader)), small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("hidden by the shader", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("a black output", showing(50, 50, [3]byte{0, 0, 0}))
 	settle(t, h)
 
@@ -225,7 +225,7 @@ func testAShaderDoesNotDrawWhenNothingChanges(t *testing.T, start gpuStarter) {
 	h := start(t, shaded(writeShader(t, invertShader)), small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("idle", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the shaded window", showing(50, 50, [3]byte{0, 0xff, 0xff}))
 	quiesce(t, h, c, w)
 	before := presentCount(h)
@@ -292,7 +292,7 @@ func TestACursorPlaneIsNotUsedUnderAShader(t *testing.T) {
 	h := StartWithCursorPlanes(t, image.Pt(64, 64), shaded(writeShader(t, invertShader)), small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("under", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the shaded window", showing(50, 50, [3]byte{0, 0xff, 0xff}))
 	h.Do(func(b *headless.Backend, comp *compositor.Compositor) error {
 		p := b.Pointer()

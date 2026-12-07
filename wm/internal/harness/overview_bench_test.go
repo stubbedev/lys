@@ -28,8 +28,8 @@ func overviewBenchHarness(b *testing.B, open func(testing.TB) setup, windows int
 	all := make([]*testclient.Window, 0, windows)
 	for i := range windows {
 		w := c.Window("float"+strconv.Itoa(i), quadrants)
-		c.DispatchUntil("a window to map", w.Mapped)
 		w.Stop()
+		w.AwaitMapped("a window to map")
 		all = append(all, w)
 	}
 	h.Hold()

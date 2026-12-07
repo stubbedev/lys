@@ -18,7 +18,7 @@ func testDMABUFClientsOnTheGPURenderers(t *testing.T, start gpuStarter) {
 	h := start(t, func(*compositor.Config) {}, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("dmabuf", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the shm window", showing(120, 80, [3]byte{0xff, 0, 0}))
 	child := c.Surface()
 	sub, err := c.Subcompositor.GetSubsurface(child, w.Surface)
@@ -61,8 +61,8 @@ func testADMABUFDestroyedInASynchronizedCacheKeepsItsClient(t *testing.T, start 
 	h := start(t, func(*compositor.Config) {}, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("dmabuf cache", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
 	w.Stop()
+	w.AwaitMapped("the window to map")
 	child := c.Surface()
 	sub, err := c.Subcompositor.GetSubsurface(child, w.Surface)
 	if err != nil {

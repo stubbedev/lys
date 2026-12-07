@@ -50,11 +50,11 @@ func preparesTheOverview(t *testing.T, open func(*headless.Backend, *compositor.
 		c := testclient.Connect(t, h.Socket())
 		all := cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorBottom | cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorRight
 		wallpaper := c.Layer(testclient.LayerSpec{Layer: cwlr.ZwlrLayerShellV1LayerBackground, Anchor: all, ExclusiveZone: -1}, testclient.Fill(0, 0, 0xff))
-		c.DispatchUntil("the wallpaper to map", wallpaper.Mapped)
 		wallpaper.Stop()
+		wallpaper.AwaitMapped("the wallpaper to map")
 		w := c.Window("window", testclient.Fill(0, 0xff, 0))
-		c.DispatchUntil("the window to map", w.Mapped)
 		w.Stop()
+		w.AwaitMapped("the window to map")
 		h.Rendered(0)
 		h.Hold()
 		h.doHeld(func(b *headless.Backend, comp *compositor.Compositor, leap func(time.Duration)) error {

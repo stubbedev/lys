@@ -84,7 +84,7 @@ func TestAVirtualOutputComesAndGoesLikeAMonitor(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("moved", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 
 	name := h.createOutput(ipc.Request{Mode: &virtualMode})
 	if name != "VIRT-1" {
@@ -202,7 +202,7 @@ func TestAVirtualOutputRendersOnlyWhileCaptured(t *testing.T) {
 	name := h.createOutput(ipc.Request{Mode: &virtualMode})
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("streamed", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.dispatch("movetoworkspace 2")
 	h.awaitWindowOn(name)
 	frames := func() int { return w.Frames }
@@ -248,7 +248,7 @@ func TestAVirtualOutputStreamsIntoDMABUFs(t *testing.T) {
 		name := h.createOutput(ipc.Request{Mode: &virtualMode})
 		c := testclient.Connect(t, h.Socket())
 		w := c.Window("streamed", quadrants)
-		c.DispatchUntil("the window to map", w.Mapped)
+		w.AwaitMapped("the window to map")
 		h.dispatch("movetoworkspace 2")
 		h.awaitWindowOn(name)
 		r := newCaptureRig(t, h, c)

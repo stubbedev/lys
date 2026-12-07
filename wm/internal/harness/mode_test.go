@@ -41,9 +41,9 @@ func TestAClientMaximizeFillsTheUsableAreaAndUnmaximizeReturnsItToItsTile(t *tes
 	t.Parallel()
 	h := StartWith(t, gapped, desktop)
 	c := testclient.Connect(t, h.Socket())
-	c.DispatchUntil("first to map", c.Window("first", fillGreen).Mapped)
+	c.Window("first", fillGreen).AwaitMapped("first to map")
 	w := c.Window("second", fillGreen)
-	c.DispatchUntil("second to map", w.Mapped)
+	w.AwaitMapped("second to map")
 	h.settled(c, "both tiled", func(ipc.Window) bool { return true }, "second")
 	tile := w.Size
 	before := w.Configures
@@ -84,9 +84,9 @@ func TestAWindowThatAsksToMaximizeBeforeItMapsOpensMaximized(t *testing.T) {
 	t.Parallel()
 	h := StartWith(t, gapped, desktop)
 	c := testclient.Connect(t, h.Socket())
-	c.DispatchUntil("first to map", c.Window("first", fillGreen).Mapped)
+	c.Window("first", fillGreen).AwaitMapped("first to map")
 	w := c.WindowWith("second", fillGreen, func(w *testclient.Window) error { return w.Toplevel.SetMaximized() })
-	c.DispatchUntil("second to map", w.Mapped)
+	w.AwaitMapped("second to map")
 	h.settled(c, "second maximized", func(x ipc.Window) bool { return x.Maximized }, "second")
 	if want := image.Pt(1280-16-4, 800-8-4); w.Size != want {
 		t.Fatalf("opened at %v, want %v", w.Size, want)
@@ -97,9 +97,9 @@ func TestFakeFullscreenTellsTheWindowItIsFullscreenAndKeepsItInItsTile(t *testin
 	t.Parallel()
 	h := StartWith(t, gapped, desktop)
 	c := testclient.Connect(t, h.Socket())
-	c.DispatchUntil("first to map", c.Window("first", fillGreen).Mapped)
+	c.Window("first", fillGreen).AwaitMapped("first to map")
 	w := c.Window("player", fillGreen)
-	c.DispatchUntil("player to map", w.Mapped)
+	w.AwaitMapped("player to map")
 	h.settled(c, "both tiled", func(ipc.Window) bool { return true }, "player")
 	tile, before := w.Size, w.Configures
 
@@ -142,10 +142,10 @@ func TestANewWindowOverAFullscreenOneFollowsFullscreenNewWindow(t *testing.T) {
 			t.Parallel()
 			h := StartWith(t, func(cfg *compositor.Config) { cfg.WM.NewOverCover = tc.policy }, desktop)
 			c := testclient.Connect(t, h.Socket())
-			c.DispatchUntil("video to map", c.Window("video", fillGreen).Mapped)
+			c.Window("video", fillGreen).AwaitMapped("video to map")
 			h.dispatch("fullscreen on")
 			h.settled(c, "video fullscreen", func(x ipc.Window) bool { return x.Fullscreen }, "video")
-			c.DispatchUntil("new to map", c.Window("new", fillGreen).Mapped)
+			c.Window("new", fillGreen).AwaitMapped("new to map")
 			h.Eventually("the policy applied", func(_ *headless.Backend, comp *compositor.Compositor) bool {
 				fullscreen, focused := "", ""
 				for _, w := range windowsOf(comp) {

@@ -22,7 +22,7 @@ const (
 func appWindow(t *testing.T, c *testclient.Client, title, app string) *testclient.Window {
 	t.Helper()
 	w := c.Window(title, testclient.Fill(0x40, 0x80, 0xc0))
-	c.DispatchUntil(title+" to map", w.Mapped)
+	w.AwaitMapped(title + " to map")
 	if err := errors.Join(w.Toplevel.SetAppID(app), w.Surface.Commit(), c.Display.Roundtrip()); err != nil {
 		t.Fatal(err)
 	}

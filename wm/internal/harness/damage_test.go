@@ -77,8 +77,8 @@ func TestOnlyDamageIsRepainted(t *testing.T) {
 	h := Start(t, desktop)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("damage", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
 	w.Stop()
+	w.AwaitMapped("the window to map")
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		p := b.Pointer()
 		return errors.Join(p.MoveTo(b.Outputs()[0], 0.9, 0.9), p.Frame())
@@ -147,7 +147,7 @@ func TestIdleDesktopNeverWakes(t *testing.T) {
 	h := Start(t, desktop)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("idle", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	settle(t, h)
 	h.Advance(compositor.TargetTrimAfter)
 	before := h.Wakeups()
@@ -161,9 +161,9 @@ func TestSteadyStateFramesDoNotAllocate(t *testing.T) {
 	h := StartUntraced(t, desktop)
 	c := testclient.Connect(t, h.Socket())
 	bar := c.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(barColor[2], barColor[1], barColor[0]))
-	c.DispatchUntil("the bar to map", bar.Mapped)
+	bar.AwaitMapped("the bar to map")
 	w := c.Window("steady", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Do(func(b *headless.Backend, comp *compositor.Compositor) error {
 		o := b.Outputs()[0]
 		move := func() {
@@ -201,9 +201,9 @@ func TestPointerMotionDoesNotAllocate(t *testing.T) {
 	h := StartUntraced(t, desktop)
 	c := testclient.Connect(t, h.Socket())
 	bar := c.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(barColor[2], barColor[1], barColor[0]))
-	c.DispatchUntil("the bar to map", bar.Mapped)
+	bar.AwaitMapped("the bar to map")
 	w := c.Window("steady", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Do(func(b *headless.Backend, comp *compositor.Compositor) error {
 		motions := [2]backend.Event{&backend.PointerMotion{DX: 2, DY: 1}, &backend.PointerMotion{DX: -2, DY: -1}}
 		var frame backend.Event = &backend.PointerFrame{}
@@ -238,7 +238,7 @@ func TestUndamagedFrameCallbacksArePacedByRefresh(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("idle", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	quiesce(t, h, c, w)
 	var times frameTimes
 	for len(times) < 12 {
@@ -264,16 +264,16 @@ func TestAPartlyOpaqueLayerHidesWhatItsOpaqueRegionCovers(t *testing.T) {
 	}, backend.Mode{Size: image.Pt(800, 600), RefreshMHz: 60000, Preferred: true})
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("under", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
 	w.Stop()
+	w.AwaitMapped("the window to map")
 	layer := c.Layer(testclient.LayerSpec{
 		Layer:  cwlr.ZwlrLayerShellV1LayerOverlay,
 		Anchor: cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorBottom | cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorRight,
 		Size:   image.Pt(800, 600),
 	}, testclient.Fill(0x10, 0x20, 0x30))
 	layer.Translucent = true
-	c.DispatchUntil("the layer to map", layer.Mapped)
 	layer.Stop()
+	layer.AwaitMapped("the layer to map")
 	settle(t, h)
 	cost := func() (draws, pixels int) {
 		h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
@@ -304,7 +304,7 @@ func TestAWindowDrawnBeforeTheHiddenFrameIntervalLeavesNoHiddenFrame(t *testing.
 	h := StartWith(t, func(cfg *compositor.Config) { cfg.HiddenFrame = 200 * time.Millisecond }, desktop)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("drawn", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	settle(t, h)
 	h.Advance(250 * time.Millisecond)
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {

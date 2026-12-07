@@ -152,7 +152,7 @@ func TestTheXWorkAreaIsTheFocusedOutputsUsableArea(t *testing.T) {
 	})
 	c := testclient.Connect(t, h.Socket())
 	bar := c.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the bar to map", bar.Mapped)
+	bar.AwaitMapped("the bar to map")
 	h.Eventually("the work area below the bar", func(*headless.Backend, *compositor.Compositor) bool {
 		return xc.workArea() == image.Rect(0, 20, 240, 150)
 	})

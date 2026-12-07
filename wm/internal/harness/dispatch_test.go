@@ -28,9 +28,9 @@ func TestDispatchedActions(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	red := c.Window("red", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("red to map", red.Mapped)
+	red.AwaitMapped("red to map")
 	blue := c.Window("blue", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("blue to map", blue.Mapped)
+	blue.AwaitMapped("blue to map")
 	h.Eventually("blue on the right", showing(150, 10, [3]byte{0, 0, 0xff}))
 
 	h.dispatch("move left")

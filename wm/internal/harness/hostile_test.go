@@ -38,7 +38,7 @@ func TestHungClientsAreMarkedUnresponsive(t *testing.T) {
 	lines := h.watch()
 	hung := testclient.Connect(t, h.Socket())
 	w := hung.Window("hung", quadrants)
-	hung.DispatchUntil("the window to map", w.Mapped)
+	hung.DispatchUntil("the window to configure", func() bool { return w.Configures > 0 })
 	h.Eventually("the window focused", func(_ *headless.Backend, c *compositor.Compositor) bool {
 		ws := c.Snapshot().Windows
 		return len(ws) == 1 && ws[0].Focused
@@ -48,7 +48,7 @@ func TestHungClientsAreMarkedUnresponsive(t *testing.T) {
 
 	alive := testclient.Connect(t, h.Socket())
 	other := alive.Window("alive", quadrants)
-	alive.DispatchUntil("another client's window to map", other.Mapped)
+	other.AwaitMapped("another client's window to map")
 	h.Eventually("the other window responsive", unresponsive(2, false))
 
 	hung.Sync()
@@ -71,7 +71,7 @@ func survives(t *testing.T, h *Harness) {
 	t.Helper()
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("survivor", quadrants)
-	c.DispatchUntil("a window mapped beside the hostile client", w.Mapped)
+	w.AwaitMapped("a window mapped beside the hostile client")
 }
 
 func serverEnds(t *testing.T, h *Harness, n int) []fdtest.Watch {
@@ -208,7 +208,7 @@ func TestStalledWindowsDoNotStallOthers(t *testing.T) {
 	h := Start(t, small)
 	hung := testclient.Connect(t, h.Socket())
 	w := hung.Window("stalled", quadrants)
-	hung.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	var done bool
 	waittest.Until(t, func() bool {
 		var err error
@@ -234,7 +234,7 @@ func busyClient(t *testing.T, h *Harness, name string) *testclient.Client {
 	c.WatchPools()
 	seat, in := c.Seat()
 	w := c.Window(name, quadrants)
-	c.DispatchUntil(name+" to map", w.Mapped)
+	w.AwaitMapped(name + " to map")
 	cb := c.Clipboard(seat)
 	src := c.DataSource(map[string]string{"text/plain": name})
 	if err := errors.Join(cb.Device.SetSelection(src.Data, in.Serial), c.Display.Roundtrip()); err != nil {
@@ -287,7 +287,7 @@ func TestClientsLeavingABacklogDoNotStopTheCompositor(t *testing.T) {
 	h := Start(t, small)
 	gone := testclient.Connect(t, h.Socket())
 	w := gone.Window("leaving", quadrants)
-	gone.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	var done bool
 	for range 20000 {
 		if _, err := w.Surface.Frame(frameDone{&done}); err != nil || errors.Is(gone.Display.Flush(), wire.ErrWouldBlock) {
@@ -310,7 +310,7 @@ func TestAClientLeavingWithAnOlderWindowFocusedDoesNotStopTheCompositor(t *testi
 	gone := testclient.Connect(t, h.Socket())
 	for _, name := range []string{"older", "newer"} {
 		w := gone.Window(name, quadrants)
-		gone.DispatchUntil(name+" to map", w.Mapped)
+		w.AwaitMapped(name + " to map")
 	}
 	if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: "focus left"}); err != nil {
 		t.Fatal(err)
@@ -424,9 +424,9 @@ func TestAWindowLetsGoOfTheBuffersItOutgrew(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	c.WatchPools()
 	other := c.Window("other", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the other window to map", other.Mapped)
+	other.AwaitMapped("the other window to map")
 	beside := c.Window("resized", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the resized window to map", beside.Mapped)
+	beside.AwaitMapped("the resized window to map")
 	half := beside.Logical
 	c.Sync()
 	h.Do(func(*headless.Backend, *compositor.Compositor) error { return nil })

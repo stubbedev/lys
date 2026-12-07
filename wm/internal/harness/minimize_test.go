@@ -45,9 +45,9 @@ func TestAMinimizedWindowHidesAndComesBack(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	red, blue := [3]byte{0xff, 0, 0}, [3]byte{0, 0, 0xff}
 	a := c.Window("a", testclient.Fill(red[2], red[1], red[0]))
-	c.DispatchUntil("a to map", a.Mapped)
+	a.AwaitMapped("a to map")
 	b := c.Window("b", testclient.Fill(blue[2], blue[1], blue[0]))
-	c.DispatchUntil("b to map", b.Mapped)
+	b.AwaitMapped("b to map")
 	c.DispatchUntil("a at half the output", func() bool { return a.Logical.X == 400 })
 	h.Eventually("both windows", func(bk *headless.Backend, comp *compositor.Compositor) bool {
 		return showing(20, 50, red)(bk, comp) && showing(700, 50, blue)(bk, comp)
@@ -88,7 +88,7 @@ func TestAClientMinimizesItself(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	gray := [3]byte{0x60, 0x60, 0x60}
 	w := c.Window("self", testclient.Fill(gray[0], gray[1], gray[2]))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the window", showing(50, 50, gray))
 	if err := errors.Join(w.Toplevel.SetMinimized(), c.Display.Flush()); err != nil {
 		t.Fatal(err)
@@ -105,7 +105,7 @@ func TestForeignToplevelsSeeAndChangeMinimized(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	gray := [3]byte{0x60, 0x60, 0x60}
 	win := c.Window("taskbar", testclient.Fill(gray[0], gray[1], gray[2]))
-	c.DispatchUntil("the window to map", win.Mapped)
+	win.AwaitMapped("the window to map")
 	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	h.Eventually("the window", showing(50, 50, gray))
 	watcher := testclient.Connect(t, h.Socket())
@@ -141,7 +141,7 @@ func TestAGenieHeadsForTheTaskbarRectangle(t *testing.T) {
 	}, small)
 	bar := testclient.Connect(t, h.Socket())
 	panel := bar.Layer(testclient.LayerSpec{Layer: cwlr.ZwlrLayerShellV1LayerTop, Anchor: cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorBottom, Size: image.Pt(10, 0)}, testclient.Fill(0, 0xff, 0))
-	bar.DispatchUntil("the panel to map", panel.Mapped)
+	panel.AwaitMapped("the panel to map")
 	mgr, err := cwft.NewZwlrForeignToplevelManagerV1(bar.Display, 3, &wlrWatcher{toplevels: map[*cwft.ZwlrForeignToplevelHandleV1]*wlrToplevel{}})
 	if err != nil {
 		t.Fatal(err)
@@ -151,7 +151,7 @@ func TestAGenieHeadsForTheTaskbarRectangle(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	gray := [3]byte{0x60, 0x60, 0x60}
 	w := c.Window("to the panel", testclient.Fill(gray[0], gray[1], gray[2]))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	bar.DispatchUntil("the toplevel", func() bool { return len(wlr.order) == 1 })
 	h.Eventually("the window", showing(100, 50, gray))
 	if err := errors.Join(wlr.order[0].SetRectangle(panel.Surface, 0, 80, 10, 10), bar.Display.Flush()); err != nil {
@@ -179,7 +179,7 @@ func TestAGenieRestoresOutOfTheTaskbarRectangle(t *testing.T) {
 	dock := testclient.Connect(t, h.Socket())
 	green := [3]byte{0, 0xff, 0}
 	panel := dock.Layer(testclient.LayerSpec{Layer: cwlr.ZwlrLayerShellV1LayerBottom, Anchor: cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorBottom, Size: image.Pt(10, 0)}, testclient.Fill(green[0], green[1], green[2]))
-	dock.DispatchUntil("the panel to map", panel.Mapped)
+	panel.AwaitMapped("the panel to map")
 	mgr, err := cwft.NewZwlrForeignToplevelManagerV1(dock.Display, 3, &wlrWatcher{toplevels: map[*cwft.ZwlrForeignToplevelHandleV1]*wlrToplevel{}})
 	if err != nil {
 		t.Fatal(err)
@@ -189,7 +189,7 @@ func TestAGenieRestoresOutOfTheTaskbarRectangle(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	gray := [3]byte{0x60, 0x60, 0x60}
 	w := c.Window("from the panel", testclient.Fill(gray[0], gray[1], gray[2]))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	dock.DispatchUntil("the toplevel", func() bool { return len(wlr.order) == 1 })
 	h.Eventually("the window", showing(100, 50, gray))
 	if err := errors.Join(wlr.order[0].SetRectangle(panel.Surface, 0, 80, 10, 10), dock.Display.Flush()); err != nil {
@@ -225,7 +225,7 @@ func testAGenieCollapsesTowardTheNearestEdgeAndComesBack(t *testing.T, start gpu
 	gray := [3]byte{0x60, 0x60, 0x60}
 	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	w := c.Window("genie", testclient.Fill(gray[0], gray[1], gray[2]))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.dispatch("togglefloating")
 	c.DispatchUntil("a floating window", func() bool { return w.Logical == image.Pt(80, 50) })
 	h.Eventually("the window in the middle", showing(80, 45, gray))
@@ -260,7 +260,7 @@ func TestReversingAGenieMidwayKeepsItsPlace(t *testing.T) {
 	gray := [3]byte{0x60, 0x60, 0x60}
 	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	w := c.Window("genie", testclient.Fill(gray[0], gray[1], gray[2]))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the window", showing(5, 5, gray))
 	h.Hold()
 	h.dispatch("minimize")
@@ -288,7 +288,7 @@ func TestUnderReducedMotionAWindowMinimizesAsAFade(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	gray := [3]byte{0xf0, 0xf0, 0xf0}
 	w := c.Window("fading", testclient.Fill(gray[0], gray[1], gray[2]))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the window at full strength, its fade in done", func(b *headless.Backend, comp *compositor.Compositor) bool {
 		return pixel(snapshot(b.Outputs()[0]), 2, 2)[0] > 0x10
 	})
@@ -323,8 +323,8 @@ func TestAGenieDrawsItsWindowOnceUntilTheWindowChanges(t *testing.T) {
 				pix[i], pix[i+1], pix[i+2], pix[i+3] = painted[2], painted[1], painted[0], 0xff
 			}
 		})
-		c.DispatchUntil("the window to map", w.Mapped)
 		w.Stop()
+		w.AwaitMapped("the window to map")
 		h.dispatch("togglefloating")
 		c.DispatchUntil("a floating window", func() bool { return w.Logical == image.Pt(80, 50) })
 		h.Eventually("the window in the middle", showing(80, 45, gray))
@@ -378,7 +378,7 @@ func TestAGenieRestoreTakesTheMinimizeSnapshotsTarget(t *testing.T) {
 		gray := [3]byte{0x60, 0x60, 0x60}
 		bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 		w := c.Window("genie", testclient.Fill(gray[0], gray[1], gray[2]))
-		c.DispatchUntil("the window to map", w.Mapped)
+		w.AwaitMapped("the window to map")
 		h.dispatch("togglefloating")
 		c.DispatchUntil("a floating window", func() bool { return w.Logical == image.Pt(80, 50) })
 		h.Eventually("the window in the middle", showing(80, 45, gray))

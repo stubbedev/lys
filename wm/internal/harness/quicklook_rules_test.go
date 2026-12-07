@@ -60,13 +60,13 @@ func openOverTiledFiles(t *testing.T, h *Harness) *testclient.Client {
 	t.Helper()
 	c := testclient.Connect(t, h.Socket())
 	files := c.Window("files", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the file manager to map", files.Mapped)
+	files.AwaitMapped("the file manager to map")
 	h.Eventually("the file manager tiled", tiled("files"))
 	launcher := launcherOverlay(c)
-	c.DispatchUntil("the launcher to map", launcher.Mapped)
+	launcher.AwaitMapped("the launcher to map")
 	h.Eventually("the launcher over the file manager", showing(60, 30, launcherColor))
 	look := appQuickLook(c, "look")
-	c.DispatchUntil("Quick Look to map", look.Mapped)
+	look.AwaitMapped("Quick Look to map")
 	return c
 }
 

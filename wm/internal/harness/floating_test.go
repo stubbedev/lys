@@ -26,9 +26,9 @@ func TestFloatingFullscreenAndTransients(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	red := c.Window("red", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("red to map", red.Mapped)
+	red.AwaitMapped("red to map")
 	blue := c.Window("blue", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("blue to map", blue.Mapped)
+	blue.AwaitMapped("blue to map")
 
 	h.dispatch("togglefloating")
 	c.DispatchUntil("blue floats at half size", func() bool { return blue.Logical == image.Pt(80, 50) })
@@ -57,7 +57,7 @@ func TestFloatingFullscreenAndTransients(t *testing.T) {
 	}
 
 	dialog := c.Dialog(red, "dialog", testclient.Fill(0, 0xff, 0))
-	c.DispatchUntil("the dialog to map", dialog.Mapped)
+	dialog.AwaitMapped("the dialog to map")
 	if dialog.Logical != image.Pt(64, 64) {
 		t.Fatalf("the dialog was sized %v; transients pick their own size", dialog.Logical)
 	}
@@ -69,15 +69,15 @@ func TestFullscreenCoversTheTopLayerButNotOverlay(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	bar := c.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(barColor[2], barColor[1], barColor[0]))
-	c.DispatchUntil("the bar to map", bar.Mapped)
+	bar.AwaitMapped("the bar to map")
 	note := c.Layer(testclient.LayerSpec{
 		Layer:  cwlr.ZwlrLayerShellV1LayerOverlay,
 		Anchor: cwlr.ZwlrLayerSurfaceV1AnchorBottom | cwlr.ZwlrLayerSurfaceV1AnchorRight,
 		Size:   image.Pt(30, 20),
 	}, testclient.Fill(noteColor[2], noteColor[1], noteColor[0]))
-	c.DispatchUntil("the note to map", note.Mapped)
+	note.AwaitMapped("the note to map")
 	w := c.Window("win", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.dispatch("fullscreen")
 	c.DispatchUntil("the window fullscreen", func() bool { return w.Logical == small.Size })
 	h.Eventually("the window over the bar", showing(5, 5, blueColor))
@@ -111,9 +111,9 @@ func TestMouseDragsMoveAndResize(t *testing.T) {
 	), small)
 	c := testclient.Connect(t, h.Socket())
 	left := c.Window("left", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("left to map", left.Mapped)
+	left.AwaitMapped("left to map")
 	right := c.Window("right", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("right to map", right.Mapped)
+	right.AwaitMapped("right to map")
 
 	drag := mouseDrag(t, h)
 
@@ -142,12 +142,12 @@ func TestWindowRulesFloatAndSize(t *testing.T) {
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	main := c.Window("Steam", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the main window to map", main.Mapped)
+	main.AwaitMapped("the main window to map")
 	if main.Logical != small.Size || !slices.Contains(main.States, cxdg.XdgToplevelStateTiledLeft) {
 		t.Fatalf("the main window is %v %v; the tile rule wins", main.Logical, main.States)
 	}
 	friends := c.Window("Friends List", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the friends list to map", friends.Mapped)
+	friends.AwaitMapped("the friends list to map")
 	if friends.Logical != image.Pt(40, 90) || slices.Contains(friends.States, cxdg.XdgToplevelStateTiledLeft) {
 		t.Fatalf("the friends list is %v %v, want floating at 40x90", friends.Logical, friends.States)
 	}
@@ -159,7 +159,7 @@ func TestAFloatingWindowOverAnotherOutputTakesTheClicksItCovers(t *testing.T) {
 	h := StartWith(t, withBinds(t, bindSpec{chord: "SUPER + mouse:272", action: "movewindow"}), small, small)
 	c := testclient.Connect(t, h.Socket())
 	float := c.Window("float", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the floating window to map", float.Mapped)
+	float.AwaitMapped("the floating window to map")
 	h.dispatch("togglefloating")
 	c.DispatchUntil("a floating window", func() bool { return float.Logical == image.Pt(80, 50) })
 	h.key(keySuper, true)
@@ -179,7 +179,7 @@ func TestAFloatingWindowOverAnotherOutputTakesTheClicksItCovers(t *testing.T) {
 	})
 	h.dispatch("workspace 2")
 	tiled := c.Window("tiled", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the tiled window to map", tiled.Mapped)
+	tiled.AwaitMapped("the tiled window to map")
 	h.Eventually("the tiled window on the second output", func(_ *headless.Backend, comp *compositor.Compositor) bool {
 		for _, w := range comp.Snapshot().Windows {
 			if w.Title == "tiled" {
@@ -210,7 +210,7 @@ func TestAWindowAcrossOutputsPrefersTheHighestScale(t *testing.T) {
 	})
 	c := testclient.Connect(t, h.Socket())
 	w := c.ScaledWindow("across", testclient.FractionalScale, testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.dispatch("togglefloating")
 	c.DispatchUntil("a floating window", func() bool { return w.Logical == image.Pt(80, 50) })
 	h.key(keySuper, true)
@@ -259,9 +259,9 @@ func TestWaylandWindowsThatAskToFloatFloat(t *testing.T) {
 			h := Start(t, small)
 			c := testclient.Connect(t, h.Socket())
 			app := c.Window("app", testclient.Fill(0, 0, 0xff))
-			c.DispatchUntil("the app to map", app.Mapped)
+			app.AwaitMapped("the app to map")
 			asks := c.WindowWith("asks", testclient.Fill(0, 0xff, 0), setup(t, c, app))
-			c.DispatchUntil("it to map", asks.Mapped)
+			asks.AwaitMapped("it to map")
 			if slices.Contains(asks.States, cxdg.XdgToplevelStateTiledLeft) {
 				t.Fatalf("it was configured tiled: %v", asks.States)
 			}
@@ -277,7 +277,7 @@ func TestAFixedSizeWaylandWindowFloatsAtItsSize(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	fixed := c.WindowWith("fixed", testclient.Fill(0, 0xff, 0), fixedSize(image.Pt(60, 40)))
-	c.DispatchUntil("the fixed window to map", fixed.Mapped)
+	fixed.AwaitMapped("the fixed window to map")
 	if fixed.Logical != image.Pt(60, 40) {
 		t.Fatalf("a window fixed at 60x40 floats at %v", fixed.Logical)
 	}
@@ -304,7 +304,7 @@ func TestWaylandWindowsThatDoNotAskToFloatTile(t *testing.T) {
 			h := StartWith(t, func(conf *compositor.Config) { conf.Rules = cfg.rules }, small)
 			c := testclient.Connect(t, h.Socket())
 			app := c.Window("app", testclient.Fill(0, 0, 0xff))
-			c.DispatchUntil("the app to map", app.Mapped)
+			app.AwaitMapped("the app to map")
 			setup := cfg.setup
 			if cfg.dialog {
 				m := dialogManager(t, c)
@@ -317,7 +317,7 @@ func TestWaylandWindowsThatDoNotAskToFloatTile(t *testing.T) {
 				}
 			}
 			second := c.WindowWith("second", testclient.Fill(0, 0xff, 0), setup)
-			c.DispatchUntil("the second window to map", second.Mapped)
+			second.AwaitMapped("the second window to map")
 			c.DispatchUntil("the two share the output", func() bool { return app.Logical.X < small.Size.X })
 		})
 	}
@@ -328,7 +328,7 @@ func TestDraggingAFloatingWindowSmallerStopsAtItsMinimum(t *testing.T) {
 	h := StartWith(t, withBinds(t, bindSpec{chord: "SUPER + mouse:273", action: "resizewindow"}), small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.WindowWith("roomy", testclient.Fill(0, 0, 0xff), func(w *testclient.Window) error { return w.Toplevel.SetMinSize(60, 40) })
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.dispatch("togglefloating")
 	c.DispatchUntil("it floats at half the output", func() bool { return w.Logical == image.Pt(80, 50) })
 	mouseDrag(t, h)(btnRight, image.Pt(110, 70), image.Pt(10, 10))
@@ -343,7 +343,7 @@ func TestAFloatingWindowGrowsWhenItRaisesItsMinimum(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("growing", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.dispatch("togglefloating")
 	c.DispatchUntil("it floats at half the output", func() bool { return w.Logical == image.Pt(80, 50) })
 	if err := errors.Join(w.Toplevel.SetMinSize(100, 70), w.Surface.Commit(), c.Display.Flush()); err != nil {
@@ -359,9 +359,10 @@ func TestWindowsFloatOrTileAgainWhenWhatDecidedItChanges(t *testing.T) {
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	app := c.Window("app", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the app to map", app.Mapped)
+	app.AwaitMapped("the app to map")
 	w := c.Window("Steam", testclient.Fill(0, 0xff, 0))
-	c.DispatchUntil("the window to map tiled", func() bool { return w.Mapped() && app.Logical.X < small.Size.X })
+	w.AwaitMapped("the window to map")
+	c.DispatchUntil("the window to tile", func() bool { return app.Logical.X < small.Size.X })
 	tiled := func() bool { return app.Logical.X < small.Size.X }
 	floats := func() bool { return app.Logical == small.Size }
 	change := func(what string, f func() error, want func() bool) {
@@ -397,7 +398,7 @@ func TestAFloatingWindowIsNeverSmallerThanItAsks(t *testing.T) {
 	}, desktop)
 	c := testclient.Connect(t, h.Socket())
 	w := c.WindowWith("roomy", testclient.Fill(0, 0, 0xff), func(w *testclient.Window) error { return w.Toplevel.SetMinSize(400, 300) })
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	if w.Logical != image.Pt(400, 300) {
 		t.Fatalf("a window asking for at least 400x300 floats at %v", w.Logical)
 	}
@@ -408,13 +409,13 @@ func TestFullscreenAskedBeforeMappingIsHonoured(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	red := c.Window("red", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("red to map", red.Mapped)
+	red.AwaitMapped("red to map")
 	blue := c.WindowWith("blue", testclient.Fill(0xff, 0, 0), func(w *testclient.Window) error { return w.Toplevel.SetFullscreen(nil) })
 	c.DispatchUntil("blue's first configure", func() bool { return blue.Logical != (image.Point{}) })
 	if blue.Logical != small.Size || !slices.Contains(blue.States, cxdg.XdgToplevelStateFullscreen) {
 		t.Fatalf("the first configure was %v with states %v, want the whole output, fullscreen", blue.Logical, blue.States)
 	}
-	c.DispatchUntil("blue to map", blue.Mapped)
+	blue.AwaitMapped("blue to map")
 	h.Eventually("blue covering the output", showing(10, 10, blueColor))
 
 	unset := c.WindowWith("unset", testclient.Fill(0, 0xff, 0), func(w *testclient.Window) error {
@@ -441,7 +442,7 @@ func TestRulesMatchingATagSetAfterMappingFloatAndTintTheWindow(t *testing.T) {
 		}
 	}
 	w := c.Window("app", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	if w.Logical != small.Size {
 		t.Fatalf("the untagged window is %v, want tiled over the output", w.Logical)
 	}

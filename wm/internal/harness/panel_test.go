@@ -119,7 +119,7 @@ func testTheInheritedFrameFadesUnturned(t *testing.T, start panelStarter) {
 			h.Freeze()
 			c := testclient.Connect(t, h.Socket())
 			w := c.Window("greeter", quadrants)
-			c.DispatchUntil("the window to map", w.Mapped)
+			w.AwaitMapped("the window to map")
 			h.Eventually("the frame that replaces the inherited one", func(b *headless.Backend, _ *compositor.Compositor) bool {
 				return b.Outputs()[0].Takeover() != nil
 			})

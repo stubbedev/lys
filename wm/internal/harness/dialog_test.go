@@ -34,7 +34,7 @@ func modal(t *testing.T, setModal bool) *modalScene {
 	c := testclient.Connect(t, h.Socket())
 	m := dialogManager(t, c)
 	app := c.Window("app", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the app to map", app.Mapped)
+	app.AwaitMapped("the app to map")
 	s := &modalScene{h: h, c: c, app: app}
 	s.dialog = c.WindowWith("dialog", testclient.Fill(0, 0xff, 0), func(w *testclient.Window) error {
 		if err := w.Toplevel.SetParent(app.Toplevel); err != nil {
@@ -50,7 +50,7 @@ func modal(t *testing.T, setModal bool) *modalScene {
 		}
 		return nil
 	})
-	c.DispatchUntil("the dialog to map", s.dialog.Mapped)
+	s.dialog.AwaitMapped("the dialog to map")
 	return s
 }
 
@@ -102,7 +102,7 @@ func TestADialogObjectCanBeMadeAgainAfterTheFirstIsGone(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	m := dialogManager(t, c)
 	w := c.Window("app", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	first, err := m.GetXdgDialog(w.Toplevel)
 	if err != nil {
 		t.Fatal(err)
@@ -124,7 +124,7 @@ func TestASecondDialogObjectIsAnError(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	m := dialogManager(t, c)
 	w := c.Window("app", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	_, err1 := m.GetXdgDialog(w.Toplevel)
 	_, err2 := m.GetXdgDialog(w.Toplevel)
 	if err := errors.Join(err1, err2); err != nil {

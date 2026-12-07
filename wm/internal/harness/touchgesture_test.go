@@ -213,9 +213,9 @@ func TestTouchpadDriveMoveDropsTheWindowUnderThePointerIntoTheTree(t *testing.T)
 	}, tall)
 	c := testclient.Connect(t, h.Socket())
 	left := c.Window("left", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("left to map", left.Mapped)
+	left.AwaitMapped("left to map")
 	right := c.Window("right", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("right to map", right.Mapped)
+	right.AwaitMapped("right to map")
 	h.Eventually("left on the left, right on the right", both(showing(20, 60, redColor), showing(140, 60, blueColor)))
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		return errors.Join(b.Pointer().MoveTo(b.Outputs()[0], 0.125, 0.5), b.Pointer().Frame())
@@ -268,9 +268,9 @@ func touchWindowRig(t *testing.T, drive binds.Drive) (*Harness, *fingers) {
 	}, tall)
 	c := testclient.Connect(t, h.Socket())
 	left := c.Window("left", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("left to map", left.Mapped)
+	left.AwaitMapped("left to map")
 	right := c.Window("right", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("right to map", right.Mapped)
+	right.AwaitMapped("right to map")
 	h.Eventually("left on the left, right on the right", both(showing(20, 20, redColor), showing(140, 20, blueColor)))
 	return h, &fingers{h: h, at: time.Hour}
 }

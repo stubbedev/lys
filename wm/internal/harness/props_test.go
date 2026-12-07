@@ -25,7 +25,7 @@ func TestAnIdleInhibitRuleHoldsOffIdleWhileTheWindowShows(t *testing.T) {
 		cfg.Rules = []wm.Rule{titled("mpv", wm.Decision{Fullscreen: &yes, IdleInhibit: wm.IdleInhibitVisible})}
 	}, small)
 	c := testclient.Connect(t, h.Socket())
-	c.DispatchUntil("mpv to map", c.Window("mpv", fillGreen).Mapped)
+	c.Window("mpv", fillGreen).AwaitMapped("mpv to map")
 	h.settled(c, "mpv fullscreen", func(w ipc.Window) bool { return w.Fullscreen && w.Stack != nil }, "mpv")
 	i := newIdler(t, h)
 	held := i.watch(heldTimeout, false)
@@ -46,7 +46,7 @@ func TestACapturedRuleTurnsTheBorderRedWhileACaptureRuns(t *testing.T) {
 		cfg.Rules = []wm.Rule{{Match: wm.Match{Title: regexp.MustCompile("^shared$"), Captured: &yes}, ActiveBorder: &red}}
 	}, small)
 	c := testclient.Connect(t, h.Socket())
-	c.DispatchUntil("shared to map", c.Window("shared", fillGreen).Mapped)
+	c.Window("shared", fillGreen).AwaitMapped("shared to map")
 	edge := [3]byte{0xff, 0, 0}
 	h.Eventually("the usual border", func(b *headless.Backend, comp *compositor.Compositor) bool {
 		return pixel(snapshot(b.Outputs()[0]), 1, 50) != edge && pixel(snapshot(b.Outputs()[0]), 1, 50) != [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
@@ -75,8 +75,8 @@ func TestPerWindowLookRulesApply(t *testing.T) {
 	}, desktop)
 	c := testclient.Connect(t, h.Socket())
 	plain := c.Window("plain", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("plain to map", plain.Mapped)
-	c.DispatchUntil("other to map", c.Window("other", testclient.Fill(0, 0, 0xff)).Mapped)
+	plain.AwaitMapped("plain to map")
+	c.Window("other", testclient.Fill(0, 0, 0xff)).AwaitMapped("other to map")
 	h.settled(c, "both laid", func(ipc.Window) bool { return true }, "other")
 	green, red := [3]byte{0, 0xff, 0}, [3]byte{0xff, 0, 0}
 	h.Eventually("plain's 6 px square border, other's rounded 1 px one", func(b *headless.Backend, comp *compositor.Compositor) bool {
@@ -98,7 +98,7 @@ func TestAnAnimationFalseRuleMapsAndClosesWithoutAnimating(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	h.Hold()
 	w := c.Window("still", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("still to map", w.Mapped)
+	w.AwaitMapped("still to map")
 	h.Rendered(0)
 	h.Eventually("drawn in full on the next frame", func(b *headless.Backend, comp *compositor.Compositor) bool {
 		return pixel(snapshot(b.Outputs()[0]), 2, 2) == [3]byte{0xff, 0, 0} && !comp.Animating(comp.Outputs()[0])
@@ -119,8 +119,8 @@ func TestFocusChangesReevaluateOnlyStateRules(t *testing.T) {
 	plainRule := wm.Rule{Match: wm.Match{Title: regexp.MustCompile("^a$")}, Shadow: &yes}
 	h := StartWith(t, func(cfg *compositor.Config) { cfg.Rules = []wm.Rule{plainRule, stateRule, stateRule, plainRule} }, small)
 	c := testclient.Connect(t, h.Socket())
-	c.DispatchUntil("a to map", c.Window("a", fillGreen).Mapped)
-	c.DispatchUntil("b to map", c.Window("b", fillGreen).Mapped)
+	c.Window("a", fillGreen).AwaitMapped("a to map")
+	c.Window("b", fillGreen).AwaitMapped("b to map")
 	h.settled(c, "b focused", func(w ipc.Window) bool { return w.Focused }, "b")
 	var before int
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
@@ -155,7 +155,7 @@ func TestSetpropAppliesAtOnceAndGoesWithTheWindow(t *testing.T) {
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("w", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("w to map", w.Mapped)
+	w.AwaitMapped("w to map")
 	h.settled(c, "w laid", func(ipc.Window) bool { return true }, "w")
 	if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: "setprop 1 border {width: 10, active: \"#00ff00\"}"}); err != nil {
 		t.Fatal(err)
@@ -169,6 +169,6 @@ func TestSetpropAppliesAtOnceAndGoesWithTheWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := c.Window("w", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("a new w to map", next.Mapped)
+	next.AwaitMapped("a new w to map")
 	c.DispatchUntil("the new window has the plain border", func() bool { return next.Size.X == 160-4 })
 }

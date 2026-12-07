@@ -24,8 +24,8 @@ func swipeBench(b *testing.B, windows int) *Harness {
 		h.dispatch("workspace " + ws)
 		for i := range windows {
 			w := c.Window(ws+"-"+strconv.Itoa(i), testclient.Fill(0, 0, 0xff))
-			c.DispatchUntil("the window to map", w.Mapped)
 			w.Stop()
+			w.AwaitMapped("the window to map")
 		}
 	}
 	h.dispatch("workspace 1")

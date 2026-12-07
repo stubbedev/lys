@@ -39,7 +39,7 @@ func (r *mruRig) open(titles ...string) {
 	r.t.Helper()
 	for _, title := range titles {
 		w := r.c.Window(title, quadrants)
-		r.c.DispatchUntil(title+" to map", w.Mapped)
+		w.AwaitMapped(title + " to map")
 		r.win[title] = w
 		r.h.Eventually(title+" focused", func(_ *headless.Backend, comp *compositor.Compositor) bool {
 			for _, s := range comp.Snapshot().Windows {

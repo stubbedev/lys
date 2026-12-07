@@ -29,7 +29,7 @@ func join(t *testing.T, h *Harness, name string) *party {
 	p.cb = p.c.Clipboard(p.seat)
 	p.w = p.c.Window(name, quadrants)
 	p.in.Name(p.w.Surface, name)
-	p.c.DispatchUntil(name+" to map", p.w.Mapped)
+	p.w.AwaitMapped(name + " to map")
 	return p
 }
 
@@ -132,7 +132,7 @@ func dropZone(t *testing.T, h *Harness) *party {
 		Size:   image.Pt(40, 40),
 	}, testclient.Fill(barColor[2], barColor[1], barColor[0]))
 	p.in.Name(p.w.Surface, "zone")
-	p.c.DispatchUntil("the drop zone to map", p.w.Mapped)
+	p.w.AwaitMapped("the drop zone to map")
 	return p
 }
 

@@ -25,12 +25,12 @@ func testBordersAndTabBars(t *testing.T, start gpuStarter) {
 	c := testclient.Connect(t, h.Socket())
 	gray := testclient.Fill(0x60, 0x60, 0x60)
 	left := c.Window("left", gray)
-	c.DispatchUntil("left to map", left.Mapped)
+	left.AwaitMapped("left to map")
 	if left.Logical != image.Pt(158, 118) {
 		t.Fatalf("a lone window is %v, want the output less a 1px border", left.Logical)
 	}
 	right := c.Window("right", gray)
-	c.DispatchUntil("right to map", right.Mapped)
+	right.AwaitMapped("right to map")
 	a, i := decor.ActiveBorder.Colors()[0], decor.InactiveBorder.Colors()[0]
 	active := [3]byte{a.R, a.G, a.B}
 	inactive := [3]byte{i.R, i.G, i.B}
@@ -39,7 +39,7 @@ func testBordersAndTabBars(t *testing.T, start gpuStarter) {
 
 	h.dispatch("makegroup tab")
 	third := c.Window("third", gray)
-	c.DispatchUntil("third to map", third.Mapped)
+	third.AwaitMapped("third to map")
 	if want := image.Pt(78, 98); third.Logical != want {
 		t.Fatalf("a tabbed window is %v, want %v below the 20px tab strip", third.Logical, want)
 	}
@@ -66,9 +66,9 @@ func testGapsSeparateTiledWindowsAndReloadRearranges(t *testing.T, start gpuStar
 	c := testclient.Connect(t, h.Socket())
 	gray := testclient.Fill(0x60, 0x60, 0x60)
 	left := c.Window("left", gray)
-	c.DispatchUntil("left to map", left.Mapped)
+	left.AwaitMapped("left to map")
 	right := c.Window("right", gray)
-	c.DispatchUntil("right to map", right.Mapped)
+	right.AwaitMapped("right to map")
 	c.DispatchUntil("both windows tiled with gaps", func() bool {
 		return left.Logical == image.Pt(71, 110) && right.Logical == image.Pt(71, 110)
 	})
@@ -94,9 +94,9 @@ func testRoundedWindowsAndBorders(t *testing.T, start gpuStarter) {
 	}, tall)
 	c := testclient.Connect(t, h.Socket())
 	left := c.Window("left", testclient.Fill(0x60, 0x60, 0x60))
-	c.DispatchUntil("left to map", left.Mapped)
+	left.AwaitMapped("left to map")
 	right := c.Window("right", testclient.Fill(0x30, 0x80, 0x30))
-	c.DispatchUntil("right to map", right.Mapped)
+	right.AwaitMapped("right to map")
 	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	h.Eventually("the right window's rounded corner shows the background", showing(83, 6, bg))
 	h.Eventually("the right window's border along its straight edge", showing(83, 60, [3]byte{0xcb, 0xa6, 0xf7}))
@@ -120,7 +120,7 @@ func testARoundedWindowThatFillsTheOutputIsComposited(t *testing.T, start gpuSta
 	c := testclient.Connect(t, h.Socket())
 	_, in := c.Seat()
 	w := c.Window("tiled", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	c.DispatchUntil("the pointer to enter", func() bool { return in.Serial != 0 })
 	if err := errors.Join(in.Pointer.SetCursor(in.Serial, nil, 0, 0), c.Display.Flush()); err != nil {
 		t.Fatal(err)
@@ -157,7 +157,7 @@ func testATranslucentBorderBlendsWithoutDroppingFrames(t *testing.T, start gpuSt
 	}, tall)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("bordered", testclient.Fill(0x60, 0x60, 0x60))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	over := func(src int, dst byte) byte { return byte(src + (int(dst)*0x7f+127)/255) }
 	want := [3]byte{over(0x80, bg[0]), over(0, bg[1]), over(0, bg[2])}
@@ -189,7 +189,7 @@ func testAFloatingWindowCastsARoundedShadow(t *testing.T, start gpuStarter) {
 	}, tall)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("float", testclient.Fill(0xe0, 0xe0, 0xe0))
-	c.DispatchUntil("the floating window to map", w.Mapped)
+	w.AwaitMapped("the floating window to map")
 	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	h.Eventually("the shadow darkens the background below the window", func(b *headless.Backend, _ *compositor.Compositor) bool {
 		got := pixel(snapshot(b.Outputs()[0]), 80, 88)
@@ -217,7 +217,7 @@ func testAGradientBorderRunsAlongItsAngle(t *testing.T, start gpuStarter) {
 	}, tall)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("gradient", testclient.Fill(0x30, 0x30, 0x30))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("red at the top left and blue at the bottom right", func(b *headless.Backend, _ *compositor.Compositor) bool {
 		buf := snapshot(b.Outputs()[0])
 		tl, br := pixel(buf, 30, 9), pixel(buf, 130, 110)
@@ -234,12 +234,12 @@ func TestATitleChangeRastersItsLabelOutsideTheFrame(t *testing.T) {
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	a := c.Window("first", quadrants)
-	c.DispatchUntil("the first window to map", a.Mapped)
 	a.Stop()
+	a.AwaitMapped("the first window to map")
 	h.dispatch("makegroup tab")
 	b := c.Window("second", quadrants)
-	c.DispatchUntil("the second window to map", b.Mapped)
 	b.Stop()
+	b.AwaitMapped("the second window to map")
 	settle(t, h)
 	if err := errors.Join(a.Toplevel.SetTitle("renamed"), c.Display.Roundtrip()); err != nil {
 		t.Fatal(err)

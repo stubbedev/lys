@@ -48,7 +48,7 @@ func TestTheDefaultLookFitsTheRenderer(t *testing.T) {
 		c := testclient.Connect(t, h.Socket())
 		white := [3]byte{0xff, 0xff, 0xff}
 		w := c.Window("look", testclient.Fill(0xff, 0xff, 0xff))
-		c.DispatchUntil("the window to map", w.Mapped)
+		w.AwaitMapped("the window to map")
 		size := tall.Size
 		gap, border := compositor.DefaultSettings().Gaps.Inner, compositor.DefaultDecor(compositor.DefaultAccent).BorderWidth
 		inset := 2 * (gap + border)
@@ -122,10 +122,10 @@ func TestATabStripAndItsWindowAreOneRoundedShape(t *testing.T) {
 		c := testclient.Connect(t, h.Socket())
 		white := [3]byte{0xff, 0xff, 0xff}
 		first := c.Window("first", testclient.Fill(0xff, 0xff, 0xff))
-		c.DispatchUntil("the window to map", first.Mapped)
+		first.AwaitMapped("the window to map")
 		h.dispatch("makegroup tab")
 		second := c.Window("second", testclient.Fill(0xff, 0xff, 0xff))
-		c.DispatchUntil("the second to map", second.Mapped)
+		second.AwaitMapped("the second to map")
 		decor := compositor.DefaultDecor(compositor.DefaultAccent)
 		gap, border := compositor.DefaultSettings().Gaps.Outer.Left, decor.BorderWidth
 		belowStrip := gap + decor.Tab.Height + decor.Tab.Padding

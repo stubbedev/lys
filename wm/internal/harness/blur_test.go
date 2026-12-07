@@ -30,11 +30,11 @@ func testATranslucentWindowBlursWhatIsBehindIt(t *testing.T, start gpuStarter) {
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	bg := c.Window("background", quadrants)
-	c.DispatchUntil("the background to map", bg.Mapped)
+	bg.AwaitMapped("the background to map")
 	spot := c.Window("spot", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("the spot to map", spot.Mapped)
+	spot.AwaitMapped("the spot to map")
 	glass := c.Window("glass", testclient.Fill(0, 0, 0))
-	c.DispatchUntil("the glass to map", glass.Mapped)
+	glass.AwaitMapped("the glass to map")
 	quiesce(t, h, c, bg, spot, glass)
 	presents := presentCount(h)
 	if err := errors.Join(spot.Destroy(), c.Display.Flush()); err != nil {
@@ -80,16 +80,16 @@ func testXRayBlurShowsTheWallpaperNotTheWindowsBelow(t *testing.T, start gpuStar
 		Layer:  cwlr.ZwlrLayerShellV1LayerBackground,
 		Anchor: cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorBottom | cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorRight,
 	}, quadrants)
-	shell.DispatchUntil("the wallpaper to map", wallpaper.Mapped)
 	wallpaper.Stop()
+	wallpaper.AwaitMapped("the wallpaper to map")
 	c := testclient.Connect(t, h.Socket())
 	under := c.Window("under", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("the window below to map", under.Mapped)
 	under.Stop()
+	under.AwaitMapped("the window below to map")
 	spot := c.Window("spot", testclient.Fill(0, 0, 0))
-	c.DispatchUntil("the black spot to map", spot.Mapped)
+	spot.AwaitMapped("the black spot to map")
 	glass := c.Window("glass", testclient.Fill(0, 0, 0))
-	c.DispatchUntil("the glass to map", glass.Mapped)
+	glass.AwaitMapped("the glass to map")
 	blue := func(b *headless.Backend, _ *compositor.Compositor) bool {
 		px := pixel(snapshot(b.Outputs()[0]), 55, 60)
 		return px[0] < 0x20 && px[2] > 0x40

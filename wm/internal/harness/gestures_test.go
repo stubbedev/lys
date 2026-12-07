@@ -64,7 +64,7 @@ func gestureClient(t *testing.T, h *Harness, window string) (*testclient.Client,
 	_, in := c.Seat()
 	if window != "" {
 		w := c.Window(window, quadrants)
-		c.DispatchUntil("the window to map", w.Mapped)
+		w.AwaitMapped("the window to map")
 	}
 	m, err := cpg.NewZwpPointerGesturesV1(c.Display, 3)
 	if err != nil {

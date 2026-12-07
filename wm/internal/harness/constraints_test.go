@@ -257,6 +257,7 @@ func TestAWindowMovingUnderAStillPointerReportsItUnlessLocked(t *testing.T) {
 	for _, locked := range []bool{false, true} {
 		t.Run(map[bool]string{false: "free", true: "locked"}[locked], func(t *testing.T) {
 			r := startInput(t)
+			r.w.Stop()
 			r.expect("kb_enter win", "enter win 80,50", "frame")
 			l := &constraintLog{}
 			var lock *cpc.ZwpLockedPointerV1
@@ -268,7 +269,9 @@ func TestAWindowMovingUnderAStillPointerReportsItUnlessLocked(t *testing.T) {
 				r.await(l, "locked")
 			}
 			bar := r.c.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(barColor[2], barColor[1], barColor[0]))
-			r.c.DispatchUntil("the window to make room for the bar", func() bool { return bar.Mapped() && r.w.Size == image.Pt(160, 80) })
+			bar.Stop()
+			bar.AwaitMapped("the bar to map")
+			r.c.DispatchUntil("the window to make room for the bar", func() bool { return r.w.Size == image.Pt(160, 80) })
 			r.h.Eventually("the window below the bar", showing(1, 21, [3]byte{0xff, 0, 0}))
 			if !locked {
 				r.expect("motion 80,30", "frame")
@@ -278,9 +281,10 @@ func TestAWindowMovingUnderAStillPointerReportsItUnlessLocked(t *testing.T) {
 			if heard := r.in.Log[r.seen:]; len(heard) != 0 {
 				t.Fatalf("a locked pointer heard its window move: %q", heard)
 			}
-			if err := errors.Join(lock.Destroy(), r.c.Display.Flush()); err != nil {
+			if err := lock.Destroy(); err != nil {
 				t.Fatal(err)
 			}
+			r.c.Sync()
 			r.nudge(1, 0)
 			r.expect("motion 81,30", "frame")
 		})

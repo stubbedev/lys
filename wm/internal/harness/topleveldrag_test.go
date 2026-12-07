@@ -66,7 +66,7 @@ func TestADraggedToplevelFollowsThePointerWithoutConfigures(t *testing.T) {
 	h := Start(t, desktop)
 	a := join(t, h, "a")
 	tab := a.c.Window("tab", quadrants)
-	a.c.DispatchUntil("the tab window to map", tab.Mapped)
+	tab.AwaitMapped("the tab window to map")
 	windows := query[[]ipc.Window](h, wmipc.KindWindows)
 	idTab := windows[1].ID
 	offset := image.Pt(12, 7)
@@ -134,7 +134,7 @@ func TestAnUnmappedToplevelAttachedToADragMapsAtThePointer(t *testing.T) {
 	torn = a.c.WindowWith("torn", quadrants, func(w *testclient.Window) error {
 		return d.drag.Attach(w.Toplevel, int32(offset.X), int32(offset.Y))
 	})
-	a.c.DispatchUntil("the torn window to map", torn.Mapped)
+	torn.AwaitMapped("the torn window to map")
 	h.Eventually("the torn window at the pointer", func(_ *headless.Backend, c *compositor.Compositor) bool {
 		ws := windowsOf(c)
 		return len(ws) == 2 && ws[1].Floating && image.Pt(ws[1].Rect.X, ws[1].Rect.Y) == at.Sub(offset)
@@ -150,9 +150,9 @@ func TestASecondAttachToADraggedToplevelIsAProtocolError(t *testing.T) {
 	h := Start(t, desktop)
 	a := join(t, h, "a")
 	tab := a.c.Window("tab", quadrants)
-	a.c.DispatchUntil("the tab window to map", tab.Mapped)
+	tab.AwaitMapped("the tab window to map")
 	other := a.c.Window("other", quadrants)
-	a.c.DispatchUntil("the other window to map", other.Mapped)
+	other.AwaitMapped("the other window to map")
 	d := startTabDrag(t, h, a, image.Pt(40, 40), func(d *cxtd.XdgToplevelDragV1) error { return d.Attach(tab.Toplevel, 0, 0) })
 	if err := errors.Join(d.drag.Attach(other.Toplevel, 0, 0), a.c.Display.Flush()); err != nil {
 		t.Fatal(err)
@@ -185,7 +185,7 @@ func TestADropTargetIsTheWindowUnderTheDraggedToplevel(t *testing.T) {
 	h := Start(t, desktop)
 	a := join(t, h, "a")
 	tab := a.c.Window("tab", quadrants)
-	a.c.DispatchUntil("the tab window to map", tab.Mapped)
+	tab.AwaitMapped("the tab window to map")
 	windows := query[[]ipc.Window](h, wmipc.KindWindows)
 	under, origin := windows[0].Rect, windows[1].Rect
 	pressOn(h, a.c, a.in, image.Pt(origin.X+20, origin.Y+20))

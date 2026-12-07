@@ -129,9 +129,9 @@ func TestAnUrgentWindowMarksItsWorkspaceUrgent(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	first := c.Window("first", quadrants)
-	c.DispatchUntil("the first window to map", first.Mapped)
+	first.AwaitMapped("the first window to map")
 	second := c.Window("second", quadrants)
-	c.DispatchUntil("the second window to map", second.Mapped)
+	second.AwaitMapped("the second window to map")
 	v, watcher, _ := watchWorkspaces(t, h)
 	if v.states[v.named("1")]&cew.ExtWorkspaceHandleV1StateUrgent != 0 {
 		t.Fatal("workspace 1 started urgent")
@@ -152,7 +152,7 @@ func TestExtWorkspacesFollowAndDriveTheWindowManager(t *testing.T) {
 	h := Start(t, small, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("busy", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	v, watcher, mgr := watchWorkspaces(t, h)
 	if len(v.groups) != 2 || v.outputs[v.groups[0]] != 1 || v.outputs[v.groups[1]] != 1 {
 		t.Fatalf("groups %d with outputs %v", len(v.groups), v.outputs)
@@ -193,7 +193,7 @@ func TestNamedScratchpadsAreHiddenExtWorkspaces(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("dropdown", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	v, watcher, mgr := watchWorkspaces(t, h)
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
 		a, err := wm.ParseAction("movetoscratchpad term")

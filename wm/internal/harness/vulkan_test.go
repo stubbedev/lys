@@ -13,7 +13,7 @@ func composed(t *testing.T, h *Harness) *soft.Buffer {
 	t.Helper()
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("quadrants", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the window on the output", showing(1, 1, [3]byte{0xff, 0, 0}))
 	return h.Rendered(0)
 }

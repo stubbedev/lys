@@ -21,7 +21,7 @@ func frameOwedWhenTheOutputGoes(t *testing.T, gone func(b *headless.Backend, c *
 	h := StartWith(t, throttled, slow)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("painting", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	onScreen := showing(1, 1, [3]byte{0xff, 0, 0})
 	c.DispatchUntil("the window on the output", func() bool {
 		shown := false
@@ -114,8 +114,8 @@ func TestAWindowMovedToASlowerOutputLearnsItsRefreshBeforeItsNextFrameCallback(t
 	}
 	c.Bind(p)
 	w := c.Window("moved", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
 	w.Stop()
+	w.AwaitMapped("the window to map")
 	commit := func(frame int) (testclient.Log, time.Duration) {
 		t.Helper()
 		fb := commitTimed(t, c, p, w, frame)
@@ -179,7 +179,7 @@ func TestAFeedbackAnotherOutputShowedWaitsForTheMainOutputOrItsLeaving(t *testin
 			}
 			c.Bind(p)
 			w := c.Window("moved", quadrants)
-			c.DispatchUntil("the window to map", w.Mapped)
+			w.AwaitMapped("the window to map")
 			quiesce(t, h, c, w)
 			h.Hold()
 			h.pastVblank(0, 1)

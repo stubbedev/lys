@@ -187,6 +187,6 @@ func FuzzRequests(f *testing.F) {
 		h.Do(func(*headless.Backend, *compositor.Compositor) error { return nil })
 		c := testclient.Connect(t, h.Socket())
 		w := c.Window("survivor", quadrants)
-		c.DispatchUntil("a window mapped after the fuzzed client", w.Mapped)
+		w.AwaitMapped("a window mapped after the fuzzed client")
 	})
 }

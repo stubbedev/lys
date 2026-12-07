@@ -49,7 +49,7 @@ func TestQuickLookTakesTheSizeItsClientDrawsAroundItsCentre(t *testing.T) {
 	output := image.Rectangle{Max: small.Size}
 	c := testclient.Connect(t, h.Socket())
 	look := quickLook(c, "look")
-	c.DispatchUntil("Quick Look to map", look.Mapped)
+	look.AwaitMapped("Quick Look to map")
 	h.Eventually("Quick Look centred", floatingAt("look", wm.Centered(output, image.Pt(64, 64))))
 
 	steps := []struct {
@@ -84,9 +84,9 @@ func TestQuickLookTakesTheSizeItsClientDrawsAroundItsCentre(t *testing.T) {
 	// A floating window that is no Quick Look keeps the size lys-wm gave
 	// it, whatever its client draws.
 	app := c.Window("files", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the file manager to map", app.Mapped)
+	app.AwaitMapped("the file manager to map")
 	dialog := c.Dialog(app, "dialog", fill(quickLookColor))
-	c.DispatchUntil("the dialog to map", dialog.Mapped)
+	dialog.AwaitMapped("the dialog to map")
 	h.Eventually("the dialog floating, centred", floatingAt("dialog", image.Rect(48, 18, 112, 82)))
 	resize(t, c, dialog, image.Pt(100, 50))
 	h.Eventually("the dialog at the size lys-wm gave it", floatingAt("dialog", image.Rect(48, 18, 112, 82)))

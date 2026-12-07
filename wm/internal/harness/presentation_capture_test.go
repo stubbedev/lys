@@ -17,7 +17,7 @@ func TestAHiddenWindowsCaptureIsPresentedAtItsOutputsRefresh(t *testing.T) {
 	h := StartWith(t, func(cfg *compositor.Config) { cfg.HiddenFrame = time.Hour }, fast)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("shared", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	tr := traceWindow(t, h, c, w)
 	tr.drawn()
 	r := newCaptureRig(t, h, c)

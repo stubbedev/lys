@@ -56,13 +56,13 @@ func TestIPCReportsEachWindowsContentType(t *testing.T) {
 			}
 			return obj.SetContentType(ct)
 		})
-		c.DispatchUntil(title+" to map", w.Mapped)
+		w.AwaitMapped(title + " to map")
 		return w, obj
 	}
 	_, _ = tagged("video", cct.WpContentTypeV1TypeVideo)
 	game, gameType := tagged("game", cct.WpContentTypeV1TypeGame)
 	plain := c.Window("plain", quadrants)
-	c.DispatchUntil("plain to map", plain.Mapped)
+	plain.AwaitMapped("plain to map")
 	expectContentTypes(t, h, map[string]wm.ContentType{"video": wm.ContentVideo, "game": wm.ContentGame, "plain": wm.ContentNone})
 
 	if err := errors.Join(gameType.SetContentType(cct.WpContentTypeV1TypePhoto), game.Surface.Commit(), c.Display.Flush()); err != nil {

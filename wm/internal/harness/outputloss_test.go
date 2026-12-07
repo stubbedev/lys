@@ -36,7 +36,7 @@ func TestAFullscreenWindowStaysShownAndFocusedWhenItsOutputGoes(t *testing.T) {
 			h := dockedLaptop(t)
 			c := testclient.Connect(t, h.Socket())
 			w := c.Window("form", fillGreen)
-			c.DispatchUntil("the form to map", w.Mapped)
+			w.AwaitMapped("the form to map")
 			request(t, c, func() error { return w.Toplevel.SetFullscreen(nil) })
 			shownOn := func(when, output string) {
 				t.Helper()

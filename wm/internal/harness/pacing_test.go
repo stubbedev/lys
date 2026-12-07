@@ -46,8 +46,8 @@ func pace(t *testing.T, h *Harness) *paced {
 func (pc *paced) window(t *testing.T) *testclient.Window {
 	t.Helper()
 	w := pc.c.Window("paced", quadrants)
-	pc.c.DispatchUntil("the window to map", w.Mapped)
 	w.Stop()
+	w.AwaitMapped("the window to map")
 	return w
 }
 

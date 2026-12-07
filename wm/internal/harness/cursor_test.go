@@ -85,7 +85,7 @@ func TestCursorShapeFromTheThemeAtFractionalScale(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	_, in := c.Seat()
 	w := c.Window("shape", testclient.Fill(0x40, 0x40, 0x40))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		return errors.Join(b.Pointer().MoveTo(b.Outputs()[0], 0.5, 0.5), b.Pointer().Frame())
 	})

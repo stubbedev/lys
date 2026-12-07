@@ -200,7 +200,7 @@ func TestOutputsAddedWhileLockedStayBlank(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("hidden", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	l := lockSession(t, h)
 	l.seen("locked")
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
@@ -221,7 +221,7 @@ func TestPoweringOffBeforeTheLockFrameStillConfirmsTheLock(t *testing.T) {
 	h := Start(t, slow)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("shown", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	l := lockSession(t, h)
 	if err := l.c.Display.Roundtrip(); err != nil {
 		t.Fatal(err)

@@ -29,7 +29,7 @@ func TestAClosingWindowWithItsMotionOffOnlyFades(t *testing.T) {
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("closing", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the window", showing(2, 2, [3]byte{0xff, 0xff, 0xff}))
 	h.Hold()
 	if err := errors.Join(w.Destroy(), c.Display.Roundtrip()); err != nil {

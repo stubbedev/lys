@@ -40,7 +40,7 @@ func TestAProfileOnAnOutputWithoutCRTCLUTsCorrectsEveryDraw(t *testing.T) {
 		h := start(t, profiled(p3), small)
 		c := testclient.Connect(t, h.Socket())
 		w := c.Window("orange", testclient.Fill(0x20, 0x80, 0xe0))
-		c.DispatchUntil("the window to map", w.Mapped)
+		w.AwaitMapped("the window to map")
 		px := colorspace.Plan(colorspace.SDR, colorspace.ProfileTarget(p3)).Apply([4]float32{0xe0 / 255.0, 0x80 / 255.0, 0x20 / 255.0, 1})
 		var want [3]byte
 		for i := range want {
@@ -72,7 +72,7 @@ func TestAProfileOnAnOutputWithCRTCLUTsSetsThemOnceAndLeavesTheFramesAlone(t *te
 	})
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("orange", testclient.Fill(0x20, 0x80, 0xe0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the window drawn", showingAbout(10, 10, [3]byte{0xe0, 0x80, 0x20}))
 	var before headless.ColorSets
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {

@@ -126,7 +126,7 @@ func (s *session) window(title string, paint testclient.Painter) *testclient.Win
 }
 
 func (s *session) mapped(title string, w *testclient.Window) *testclient.Window {
-	s.client.DispatchUntil("window "+title+" to map", w.Mapped)
+	w.AwaitMapped("window " + title + " to map")
 	s.client.DispatchUntil("window "+title+" to reach the layout", func() bool { return s.placed(title) })
 	s.windows = append(s.windows, w)
 	return w
@@ -333,8 +333,8 @@ var scenarios = []scenario{
 		steps: []step{
 			{name: "window-open", measure: eased, act: func(s *session) {
 				s.opened = s.client.Window("opened", testclient.Fill(0x20, 0x30, 0x40))
-				s.client.DispatchUntil("the opened window to map", s.opened.Mapped)
 				s.opened.Stop()
+				s.opened.AwaitMapped("the opened window to map")
 			}},
 			{name: "window-close", measure: eased, act: func(s *session) {
 				if err := s.opened.Destroy(); err != nil {

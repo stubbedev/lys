@@ -197,7 +197,7 @@ func TestAWindowLaunchedThroughExecMapsOnTheWorkspaceItWasLaunchedFrom(t *testin
 	}
 	app.Bind(act)
 	w := app.WindowWith("launched", fillGreen, func(w *testclient.Window) error { return act.Activate(token, w.Surface) })
-	app.DispatchUntil("the launched window to map", w.Mapped)
+	w.AwaitMapped("the launched window to map")
 	h.Eventually("the launched window on workspace 2, workspace 3 still shown", func(_ *headless.Backend, c *compositor.Compositor) bool {
 		s := c.WM()
 		shown, _ := s.ActiveOn(s.FocusedOutput())
@@ -210,7 +210,7 @@ func TestAWindowLaunchedThroughExecMapsOnTheWorkspaceItWasLaunchedFrom(t *testin
 	})
 
 	plain := app.Window("unlaunched", fillGreen)
-	app.DispatchUntil("a window without a token to map", plain.Mapped)
+	plain.AwaitMapped("a window without a token to map")
 	h.Eventually("a window without a token on the shown workspace", func(_ *headless.Backend, c *compositor.Compositor) bool {
 		for _, win := range c.Snapshot().Windows {
 			if win.Title == "unlaunched" {

@@ -32,8 +32,8 @@ func BenchmarkLookFullFrame(b *testing.B) {
 				c := testclient.Connect(b, h.Socket())
 				for _, title := range []string{"a", "b", "c", "d"} {
 					w := c.Window(title, quadrants)
-					c.DispatchUntil("the window to map", w.Mapped)
 					w.Stop()
+					w.AwaitMapped("the window to map")
 				}
 				h.Rendered(0)
 				h.Do(func(bk *headless.Backend, comp *compositor.Compositor) error {
@@ -80,8 +80,8 @@ func BenchmarkLookAnimatedFrame(b *testing.B) {
 		c := testclient.Connect(b, h.Socket())
 		for _, title := range []string{"a", "b", "c", "d"} {
 			w := c.Window(title, quadrants)
-			c.DispatchUntil("the window to map", w.Mapped)
 			w.Stop()
+			w.AwaitMapped("the window to map")
 		}
 		h.Rendered(0)
 		h.Do(func(bk *headless.Backend, comp *compositor.Compositor) error {

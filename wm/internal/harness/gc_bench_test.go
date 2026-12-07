@@ -32,8 +32,8 @@ func BenchmarkGCCountPerThousandFrames(b *testing.B) {
 			for i := range 6 {
 				c := testclient.Connect(b, h.Socket())
 				w := c.Window(fmt.Sprintf("w%d", i), quadrants)
-				c.DispatchUntil("map", w.Mapped)
 				w.Stop()
+				w.AwaitMapped("map")
 			}
 			actions := []string{"focus left", "move left", "workspace 2", "workspace 1", "overview toggle", "overview toggle"}
 			h.Hold()
@@ -87,8 +87,8 @@ func TestAnimatedFramesAllocateAlmostNothing(t *testing.T) {
 	for i := range 6 {
 		c := testclient.Connect(t, h.Socket())
 		w := c.Window(fmt.Sprintf("w%d", i), quadrants)
-		c.DispatchUntil("map", w.Mapped)
 		w.Stop()
+		w.AwaitMapped("map")
 	}
 	actions := []string{"focus left", "move left", "workspace 2", "workspace 1"}
 	h.Hold()

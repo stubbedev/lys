@@ -97,7 +97,7 @@ func TestEveryActionThroughIPC(t *testing.T) {
 	var windows []*testclient.Window
 	for _, name := range []string{"a", "b", "c"} {
 		w := c.Window(name, quadrants)
-		c.DispatchUntil(name+" to map", w.Mapped)
+		w.AwaitMapped(name + " to map")
 		windows = append(windows, w)
 	}
 	shortcuts, err := chgs.NewHyprlandGlobalShortcutsManagerV1(c.Display, 1)
@@ -260,7 +260,7 @@ func TestFocusAndCloseAWindowByIDThroughIPC(t *testing.T) {
 	h := Start(t, desktop)
 	c := testclient.Connect(t, h.Socket())
 	a := c.Window("a", quadrants)
-	c.DispatchUntil("a to map", a.Mapped)
+	a.AwaitMapped("a to map")
 	dispatch := func(action string) error {
 		_, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: action})
 		return err
@@ -269,7 +269,7 @@ func TestFocusAndCloseAWindowByIDThroughIPC(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := c.Window("b", quadrants)
-	c.DispatchUntil("b to map", b.Mapped)
+	b.AwaitMapped("b to map")
 	ids := map[string]wm.WindowID{}
 	for _, w := range query[[]ipc.Window](h, wmipc.KindWindows) {
 		ids[w.Title] = w.ID
@@ -377,11 +377,11 @@ func TestWindowsReportTheirStackingOrder(t *testing.T) {
 	}
 	for _, title := range []string{"tiled", "float a", "float b"} {
 		w := c.Window(title, quadrants)
-		c.DispatchUntil(title+" to map", w.Mapped)
+		w.AwaitMapped(title + " to map")
 	}
 	dispatch("workspace 2")
 	hidden := c.Window("hidden", quadrants)
-	c.DispatchUntil("hidden to map", hidden.Mapped)
+	hidden.AwaitMapped("hidden to map")
 	dispatch("workspace 1")
 	stacks := func() (map[string]*int, map[string]wm.WindowID) {
 		s, ids := map[string]*int{}, map[string]wm.WindowID{}
@@ -418,7 +418,7 @@ func TestAnAppIDChangeAndARetileAreEvents(t *testing.T) {
 	h := Start(t, desktop)
 	c := testclient.Connect(t, h.Socket())
 	a := c.Window("a", quadrants)
-	c.DispatchUntil("a to map", a.Mapped)
+	a.AwaitMapped("a to map")
 	id := query[[]ipc.Window](h, wmipc.KindWindows)[0].ID
 	lines := h.watch()
 	if err := errors.Join(a.Toplevel.SetAppID("org.example.Renamed"), c.Display.Roundtrip()); err != nil {
@@ -426,7 +426,7 @@ func TestAnAppIDChangeAndARetileAreEvents(t *testing.T) {
 	}
 	expectEvent(t, lines, fmt.Sprintf(`{"event":"appid","window":%d,"app_id":"org.example.Renamed"}`, id))
 	b := c.Window("b", quadrants)
-	c.DispatchUntil("b to map", b.Mapped)
+	b.AwaitMapped("b to map")
 	var halved ipc.Window
 	for _, w := range query[[]ipc.Window](h, wmipc.KindWindows) {
 		if w.ID == id {

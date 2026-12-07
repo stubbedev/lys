@@ -88,9 +88,9 @@ func TestADynamicCaptureFollowsItsTargetWithoutStopping(t *testing.T) {
 	h := StartWith(t, func(cfg *compositor.Config) { cfg.Rules = nil }, small)
 	c := testclient.Connect(t, h.Socket())
 	a := c.Window("a", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("a to map", a.Mapped)
+	a.AwaitMapped("a to map")
 	b := c.Window("b", testclient.Fill(0, 0xff, 0))
-	c.DispatchUntil("b to map", b.Mapped)
+	b.AwaitMapped("b to map")
 	a.Stop()
 	quiesce(t, h, c, b)
 	windows := query[[]ipc.Window](h, wmipc.KindWindows)
@@ -143,7 +143,7 @@ func TestADynamicTargetClearsWhenItsWindowCloses(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	a := c.Window("a", quadrants)
-	c.DispatchUntil("a to map", a.Mapped)
+	a.AwaitMapped("a to map")
 	r := newDynamicRig(t, h, c)
 	h.dispatch("casttarget window")
 	r.frame()
@@ -182,7 +182,7 @@ func TestADynamicWindowCaptureCopiesWhatAPlainOneDoes(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("streamed", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	copied := func() uint64 {
 		var n uint64
 		h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {

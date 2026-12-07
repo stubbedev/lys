@@ -29,7 +29,7 @@ func TestAWidgetFirstOpenedWhileItsBlurPipelinesAreStillBuildingShowsNoBlackFram
 	h := StartVulkan(t, blurredDropdowns, desktop)
 	c := testclient.Connect(t, h.Socket())
 	w := wallpaper(c)
-	c.DispatchUntil("the wallpaper to map", w.Mapped)
+	w.AwaitMapped("the wallpaper to map")
 	d := startDropdown(t, h, 120)
 	h.Eventually("the compositor to owe no frame", quiet)
 	before := h.shown()
@@ -150,7 +150,7 @@ func TestAnInheritedFrameStaysWhileTheStartupPipelinesOfTheClientCoveringItAreHe
 	h, release := startVulkanBuildingOffThread(t, inheritedVulkanBackend, func(cfg *compositor.Config) { cfg.Animations = table }, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("greeter", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	var incomplete uint64
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		incomplete = b.Renderer().Counts().Incomplete

@@ -112,7 +112,7 @@ func TestWindowIsComposited(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("quadrants", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	if w.Size != small.Size {
 		t.Fatalf("window configured to %v, want the whole %v output", w.Size, small.Size)
 	}
@@ -175,7 +175,7 @@ func TestSurfaceTreeIsComposited(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the rotated subsurface", showing(25, 17, [3]byte{0xff, 0, 0}))
 	if got := pixel(h.Snapshot(0), 25, 30); got != [3]byte{0, 0xff, 0} {
 		t.Fatalf("pixel below the subsurface's middle is %v: buffer_transform 90 must put the buffer's left half on top", got)
@@ -210,7 +210,8 @@ func TestFractionalScaleRendersCrisp(t *testing.T) {
 	h := startScaled(t)
 	c := testclient.Connect(t, h.Socket())
 	w := c.ScaledWindow("crisp", testclient.FractionalScale, checker)
-	c.DispatchUntil("the window to map and enter the output", func() bool { return w.Mapped() && w.Entered == 1 })
+	w.AwaitMapped("the window to map")
+	c.DispatchUntil("the window to enter the output", func() bool { return w.Entered == 1 })
 	if w.Preferred120 != 180 || w.Logical != image.Pt(160, 100) || w.Size != scaled.Size {
 		t.Fatalf("preferred %d, logical %v, buffer %v; want 180, 160x100 and a 240x150 buffer", w.Preferred120, w.Logical, w.Size)
 	}
@@ -242,7 +243,7 @@ func TestIntegerScaleIsScaledOnce(t *testing.T) {
 	h := startScaled(t)
 	c := testclient.Connect(t, h.Socket())
 	w := c.ScaledWindow("integer", testclient.IntegerScale, quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	if w.BufferScale != 2 || w.Size != image.Pt(320, 200) {
 		t.Fatalf("buffer scale %d, buffer %v; want 2 and 320x200 for a 160x100 window on a 1.5 output", w.BufferScale, w.Size)
 	}

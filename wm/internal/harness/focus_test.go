@@ -35,7 +35,7 @@ func startFocus(t *testing.T, focus wm.FocusSettings, configure ...func(*composi
 func (r *focusRig) window(title string) *testclient.Window {
 	r.t.Helper()
 	w := r.c.Window(title, quadrants)
-	r.c.DispatchUntil(title+" to map", w.Mapped)
+	w.AwaitMapped(title + " to map")
 	return w
 }
 

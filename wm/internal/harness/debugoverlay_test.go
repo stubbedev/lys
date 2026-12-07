@@ -22,7 +22,7 @@ func TestTheDamageOverlayFadesAStaticSceneToNoFrames(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("still", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	quiesce(t, h, c, w)
 	frames := func(action string) uint64 {
 		t.Helper()
@@ -46,7 +46,7 @@ func TestTheOpaqueOverlayTintsTheOpaqueWindow(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("solid", testclient.Fill(0, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	quiesce(t, h, c, w)
 	h.dispatch("debug opaque on")
 	settle(t, h)
@@ -83,7 +83,7 @@ func TestADebugTraceRecordsARunningSession(t *testing.T) {
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("busy", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	path := filepath.Join(t.TempDir(), "frames.jsonl")
 	h.dispatch("debug trace start " + path)
 	from := w.Frames
@@ -132,7 +132,7 @@ func TestThePlanesOverlayTintsACompositedFrame(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("drawn", testclient.Fill(0, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	quiesce(t, h, c, w)
 	mid := image.Pt(small.Size.X/2, small.Size.Y/2)
 	if got := pixel(h.Snapshot(0), mid.X, mid.Y); got != [3]byte{} {

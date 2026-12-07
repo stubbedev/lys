@@ -63,10 +63,10 @@ func newCostScene(t *testing.T, start gpuStarter) *costScene {
 	}, benchMode)
 	s.c = testclient.Connect(t, s.h.Socket())
 	bar := s.c.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(barColor[2], barColor[1], barColor[0]))
-	s.c.DispatchUntil("the bar to map", bar.Mapped)
 	bar.Stop()
+	bar.AwaitMapped("the bar to map")
 	s.wall = s.c.Window(costWallTitle, quadrants)
-	s.c.DispatchUntil("the wall to map", s.wall.Mapped)
+	s.wall.AwaitMapped("the wall to map")
 	s.pointer(t, image.Pt(100, 100))
 	quiesce(t, s.h, s.c, s.wall)
 	s.h.Hold()
@@ -230,8 +230,8 @@ func costInteractions(t *testing.T, s *costScene) []costRun {
 	var float *testclient.Window
 	runs = append(runs, s.measure(t, "window open", func() {
 		float = s.c.Window(costFloatTitle, testclient.Fill(0x30, 0x60, 0x90))
-		s.c.DispatchUntil("the float to map", float.Mapped)
 		float.Stop()
+		float.AwaitMapped("the float to map")
 	}))
 	at := image.Pt(costFloat.Min.X+costFloat.Dx()/2, costFloat.Min.Y+costFloat.Dy()/2)
 	runs = append(runs, s.motion(t, "pointer motion"))

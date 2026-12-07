@@ -41,8 +41,8 @@ func benchZoomScene(b *testing.B, open func(testing.TB) setup) *Harness {
 	h := start(b, s, benchMode)
 	c := testclient.Connect(b, h.Socket())
 	w := c.Window("background", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
 	w.Stop()
+	w.AwaitMapped("the window to map")
 	settle(b, h)
 	return h
 }
@@ -154,8 +154,8 @@ func BenchmarkMovingFrameDragging(b *testing.B) {
 			c := testclient.Connect(b, h.Socket())
 			for _, name := range []string{"a", "b", "c", "d"} {
 				w := c.Window(name, testclient.Fill(0x40, 0x40, 0x40))
-				c.DispatchUntil(name+" to map", w.Mapped)
 				w.Stop()
+				w.AwaitMapped(name + " to map")
 			}
 			if floating {
 				h.dispatch("togglefloating")

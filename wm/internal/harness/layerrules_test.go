@@ -40,7 +40,7 @@ func TestLayerRulesPickEachLayersAnimation(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	open := func(namespace string, anchor cwlr.ZwlrLayerSurfaceV1Anchor) {
 		l := c.Layer(testclient.LayerSpec{Layer: cwlr.ZwlrLayerShellV1LayerTop, Anchor: anchor, Size: image.Pt(40, 20), Namespace: namespace}, testclient.Fill(0, 0, 0xff))
-		c.DispatchUntil(namespace+" to map", l.Mapped)
+		l.AwaitMapped(namespace + " to map")
 	}
 	red := [3]byte{0xff, 0, 0}
 	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
@@ -67,8 +67,8 @@ func TestABlurAlphaThresholdLeavesTransparentTexelsSharp(t *testing.T) {
 		}, small)
 		c := testclient.Connect(t, h.Socket())
 		bg := c.Window("background", fineChecker)
-		c.DispatchUntil("the background to map", bg.Mapped)
 		bg.Stop()
+		bg.AwaitMapped("the background to map")
 		halfClear := func(pix []byte, stride int, size image.Point, _ int) {
 			clear(pix)
 			for y := range size.Y {
@@ -79,8 +79,8 @@ func TestABlurAlphaThresholdLeavesTransparentTexelsSharp(t *testing.T) {
 		}
 		bar := c.Layer(testclient.LayerSpec{Layer: cwlr.ZwlrLayerShellV1LayerTop, Anchor: cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorRight, Size: image.Pt(0, 30), Namespace: "bar"}, halfClear)
 		bar.Translucent = true
-		c.DispatchUntil("the bar to map", bar.Mapped)
 		bar.Stop()
+		bar.AwaitMapped("the bar to map")
 		h.Eventually("the translucent half blurred", frostedAt(120, 15))
 		h.Eventually("the transparent half sharp", sharpAt(40, 15))
 	})
@@ -107,13 +107,13 @@ func dmabufBarFramePasses(t *testing.T, start gpuStarter, threshold *float32) ui
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	bg := c.Window("background", fineChecker)
-	c.DispatchUntil("the background to map", bg.Mapped)
 	bg.Stop()
+	bg.AwaitMapped("the background to map")
 	size := image.Pt(160, 30)
 	bar := c.Layer(testclient.LayerSpec{Layer: cwlr.ZwlrLayerShellV1LayerTop, Anchor: cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorRight, Size: image.Pt(0, size.Y), Namespace: "bar"}, testclient.Fill(0, 0, 0))
 	bar.Translucent = true
-	c.DispatchUntil("the bar to map", bar.Mapped)
 	bar.Stop()
+	bar.AwaitMapped("the bar to map")
 	buf := c.DMABUFIn(fourcc.ARGB8888, size, func(pix []byte, stride int, size image.Point, _ int) {
 		for y := range size.Y {
 			row := pix[y*stride:]

@@ -49,7 +49,7 @@ func TestHyprlandOpacityMultipliesLikeAnAlphaModifier(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("hyprland opacity", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the window opaque", showing(30, 30, redPixel))
 	hs := hyprlandSurfaceOf(t, hyprlandSurfaces(t, c), w.Surface)
 	commit := func(errs ...error) {
@@ -159,8 +159,8 @@ func TestAHyprlandVisibleRegionClipsDrawingToItsBufferRects(t *testing.T) {
 			h := Start(t, small)
 			c := testclient.Connect(t, h.Socket())
 			w := c.Window("visible region", testclient.Fill(0, 0xff, 0))
-			c.DispatchUntil("the window to map", w.Mapped)
 			w.Stop()
+			w.AwaitMapped("the window to map")
 			size := image.Pt(w.Size.X*int(tc.scale), w.Size.Y*int(tc.scale))
 			if tc.transform == cw.WlOutputTransform90 || tc.transform == cw.WlOutputTransformFlipped270 {
 				size = image.Pt(size.Y, size.X)
@@ -214,7 +214,7 @@ func TestAHyprlandVisibleRegionClipsDamage(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("visible damage", testclient.Fill(0, 0xff, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the window drawn whole", showing(130, 80, greenPixel))
 	w.Stop()
 	visible := image.Rect(10, 10, 50, 40)

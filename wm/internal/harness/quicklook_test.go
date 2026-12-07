@@ -78,13 +78,13 @@ func TestQuickLookFloatsCentredAboveTheLauncherAndMovesAndResizesThere(t *testin
 	h := quickLookHarness(t, small)
 	c := testclient.Connect(t, h.Socket())
 	app := c.Window("files", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the file manager to map", app.Mapped)
+	app.AwaitMapped("the file manager to map")
 	launcher := launcherOverlay(c)
-	c.DispatchUntil("the launcher to map", launcher.Mapped)
+	launcher.AwaitMapped("the launcher to map")
 	h.Eventually("the launcher over the file manager", showing(60, 30, launcherColor))
 
 	look := quickLook(c, "look")
-	c.DispatchUntil("Quick Look to map", look.Mapped)
+	look.AwaitMapped("Quick Look to map")
 	if look.Logical != image.Pt(64, 64) {
 		t.Fatalf("Quick Look was sized %v; it picks its own size", look.Logical)
 	}
@@ -103,7 +103,7 @@ func TestQuickLookFloatsCentredAboveTheLauncherAndMovesAndResizesThere(t *testin
 	shut(t, c, look)
 	h.Eventually("Quick Look closed", showing(100, 60, launcherColor))
 	again := quickLook(c, "again")
-	c.DispatchUntil("the next Quick Look to map", again.Mapped)
+	again.AwaitMapped("the next Quick Look to map")
 	if again.Logical != image.Pt(64, 64) {
 		t.Fatalf("the next Quick Look was sized %v, want the 64x64 its client asks for: the size a window was resized to never carries to the next item", again.Logical)
 	}
@@ -118,11 +118,11 @@ func TestQuickLookStaysUnderNotificationsAndTheLockAndLeavesTheKeysToTheLauncher
 	_, in := c.Seat()
 	launcher := launcherOverlay(c)
 	in.Name(launcher.Surface, "launcher")
-	c.DispatchUntil("the launcher to map", launcher.Mapped)
+	launcher.AwaitMapped("the launcher to map")
 	c.DispatchUntil("the keyboard on the launcher", func() bool { return slices.Contains(in.Log, "kb_enter launcher") })
 	look := quickLook(c, "look")
 	in.Name(look.Surface, "look")
-	c.DispatchUntil("Quick Look to map", look.Mapped)
+	look.AwaitMapped("Quick Look to map")
 	h.Eventually("Quick Look over the launcher", showing(60, 30, quickLookColor))
 	note := c.Layer(testclient.LayerSpec{
 		Layer:         cwlr.ZwlrLayerShellV1LayerOverlay,
@@ -131,7 +131,7 @@ func TestQuickLookStaysUnderNotificationsAndTheLockAndLeavesTheKeysToTheLauncher
 		Interactivity: cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityOnDemand,
 		Namespace:     "lys-shell-notification-popup",
 	}, fill(notificationColor))
-	c.DispatchUntil("the notification to map", note.Mapped)
+	note.AwaitMapped("the notification to map")
 	h.Eventually("the notification over Quick Look", showing(105, 20, notificationColor))
 	h.Eventually("Quick Look beside it", showing(60, 30, quickLookColor))
 
@@ -160,19 +160,19 @@ func TestAnotherFloatingWindowStaysUnderTheLauncherAndOpensCentredAgain(t *testi
 	h := quickLookHarness(t, small)
 	c := testclient.Connect(t, h.Socket())
 	app := c.Window("files", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the file manager to map", app.Mapped)
+	app.AwaitMapped("the file manager to map")
 	dialog := c.Dialog(app, "dialog", fill(quickLookColor))
-	c.DispatchUntil("the dialog to map", dialog.Mapped)
+	dialog.AwaitMapped("the dialog to map")
 	h.Eventually("the dialog floating, centred", floatingAt("dialog", image.Rect(48, 18, 112, 82)))
 	mouseDrag(t, h)(btnLeft, image.Pt(80, 50), image.Pt(100, 60))
 	h.Eventually("the dialog moved by the drag", floatingAt("dialog", image.Rect(68, 28, 132, 92)))
 	shut(t, c, dialog)
 	again := c.Dialog(app, "again", fill(quickLookColor))
-	c.DispatchUntil("the next dialog to map", again.Mapped)
+	again.AwaitMapped("the next dialog to map")
 	h.Eventually("the next dialog centred, not where the last one was left", floatingAt("again", image.Rect(48, 18, 112, 82)))
 
 	launcher := launcherOverlay(c)
-	c.DispatchUntil("the launcher to map", launcher.Mapped)
+	launcher.AwaitMapped("the launcher to map")
 	h.Eventually("the launcher over the dialog", showing(60, 30, launcherColor))
 }
 
@@ -186,16 +186,16 @@ func TestARuleKeepsQuickLookUnderTheLayersAndForgetsWhereItWas(t *testing.T) {
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	look := quickLook(c, "look")
-	c.DispatchUntil("Quick Look to map", look.Mapped)
+	look.AwaitMapped("Quick Look to map")
 	h.Eventually("Quick Look still floating, centred", floatingAt("look", image.Rect(48, 18, 112, 82)))
 	mouseDrag(t, h)(btnLeft, image.Pt(80, 50), image.Pt(100, 60))
 	h.Eventually("Quick Look moved by the drag", floatingAt("look", image.Rect(68, 28, 132, 92)))
 	shut(t, c, look)
 	again := quickLook(c, "again")
-	c.DispatchUntil("the next Quick Look to map", again.Mapped)
+	again.AwaitMapped("the next Quick Look to map")
 	h.Eventually("the next Quick Look centred again", floatingAt("again", image.Rect(48, 18, 112, 82)))
 	launcher := launcherOverlay(c)
-	c.DispatchUntil("the launcher to map", launcher.Mapped)
+	launcher.AwaitMapped("the launcher to map")
 	h.Eventually("the launcher over Quick Look", showing(60, 30, launcherColor))
 }
 
@@ -205,7 +205,7 @@ func TestQuickLookOpensOnThePointersOutputThenOnTheOutputItWasLeftOn(t *testing.
 	c := testclient.Connect(t, h.Socket())
 	h.pointerOnOutput(1)
 	look := quickLook(c, "look")
-	c.DispatchUntil("Quick Look to map", look.Mapped)
+	look.AwaitMapped("Quick Look to map")
 	second := image.Rect(160, 0, 320, 100)
 	h.Eventually("Quick Look centred on the second output", floatingAt("look", wm.Centered(second, image.Pt(64, 64))))
 	h.settled(c, "Quick Look on the second output's workspace", func(w ipc.Window) bool { return w.Output == "HEADLESS-2" }, "look")
@@ -213,7 +213,7 @@ func TestQuickLookOpensOnThePointersOutputThenOnTheOutputItWasLeftOn(t *testing.
 	shut(t, c, look)
 	h.pointerOnOutput(0)
 	again := quickLook(c, "again")
-	c.DispatchUntil("the next Quick Look to map", again.Mapped)
+	again.AwaitMapped("the next Quick Look to map")
 	h.Eventually("the next Quick Look on the second output, where the last one was", floatingAt("again", wm.Centered(second, image.Pt(64, 64))))
 	h.settled(c, "the next Quick Look on the second output's workspace", func(w ipc.Window) bool { return w.Output == "HEADLESS-2" }, "again")
 	h.Eventually("the next Quick Look drawn on the second output", showingOn(1, 80, 30, quickLookColor))

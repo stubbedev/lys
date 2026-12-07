@@ -195,10 +195,10 @@ func (c *Client) DispatchUntil(what string, cond func() bool) {
 	}
 }
 
-func (c *Client) AwaitMapped(what string, w *Window) {
-	c.t.Helper()
-	c.DispatchUntil(what, w.Mapped)
-	c.Sync()
+func (w *Window) AwaitMapped(what string) {
+	w.c.t.Helper()
+	w.c.DispatchUntil(what, func() bool { return w.drawn > 0 })
+	w.c.Sync()
 }
 
 type Painter func(pix []byte, stride int, size image.Point, frame int)
@@ -515,10 +515,6 @@ func (w *Window) Destroy() error {
 		return errors.Join(w.Popup.Destroy(), w.XdgSurface.Destroy(), w.Surface.Destroy(), w.buffers.destroy())
 	}
 	return errors.Join(w.Toplevel.Destroy(), w.XdgSurface.Destroy(), w.Surface.Destroy(), w.buffers.destroy())
-}
-
-func (w *Window) Mapped() bool {
-	return w.drawn > 0
 }
 
 func (w *Window) Shown() bool {

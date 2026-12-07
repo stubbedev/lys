@@ -42,9 +42,9 @@ func startBlockRig(t *testing.T, from wm.BlockFrom, layer bool, configure ...fun
 	c := testclient.Connect(t, h.Socket())
 	if layer {
 		l := c.Layer(testclient.LayerSpec{Layer: cwlr.ZwlrLayerShellV1LayerTop, Anchor: cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorBottom, Size: image.Pt(80, 0)}, testclient.Fill(0, 0, 0xff))
-		c.DispatchUntil("the layer to map", l.Mapped)
+		l.AwaitMapped("the layer to map")
 	} else {
-		c.DispatchUntil("secret to map", c.Window("secret", testclient.Fill(0, 0, 0xff)).Mapped)
+		c.Window("secret", testclient.Fill(0, 0, 0xff)).AwaitMapped("secret to map")
 	}
 	h.Eventually("the red surface on screen", showing(20, 50, shown))
 	settle(t, h)
@@ -153,10 +153,10 @@ func TestContentCommitsOfABlockedWindowWakeNoScreencast(t *testing.T) {
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	open := c.Window("open", fillGreen)
-	c.DispatchUntil("open to map", open.Mapped)
 	open.Stop()
+	open.AwaitMapped("open to map")
 	w := c.Window("secret", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("secret to map", w.Mapped)
+	w.AwaitMapped("secret to map")
 	settle(t, h)
 	quiesce(t, h, c, w)
 	r := newCaptureRig(t, h, c)
@@ -221,7 +221,7 @@ func TestASwitcherPreviewOfABlockedWindowIsMaskedInScreencasts(t *testing.T) {
 		cfg.Switcher.OpenDelay = 0
 		withBinds(t, bindSpec{chord: "ALT + Tab", action: "switcher next"})(cfg)
 	})
-	r.c.DispatchUntil("plain to map", r.c.Window("plain", testclient.Fill(0, 0xff, 0)).Mapped)
+	r.c.Window("plain", testclient.Fill(0, 0xff, 0)).AwaitMapped("plain to map")
 	r.h.key(keyAlt, true)
 	r.h.tap(keyTab)
 	var preview image.Rectangle

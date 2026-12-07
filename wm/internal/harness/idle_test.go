@@ -78,7 +78,7 @@ func inhibitableWindow(t *testing.T) (*Harness, *testclient.Client, *testclient.
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("video", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the window on screen", func(b *headless.Backend, _ *compositor.Compositor) bool {
 		return pixel(snapshot(b.Outputs()[0]), 10, 10) != [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
 	})

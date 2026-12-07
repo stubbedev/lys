@@ -64,7 +64,7 @@ func startTexelRig(t *testing.T, start gpuStarter, scale output.Scale) *texelRig
 	h := startTexelHarness(t, start, scale)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("texels", testclient.Fill(0, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the window settled", landed)
 	return &texelRig{h: h, c: c, w: w, scale: scale}
 }

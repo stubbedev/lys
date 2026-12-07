@@ -59,7 +59,7 @@ func decoratedWindow(c *testclient.Client, title string, setups ...func(*testcli
 		}
 		return errors.Join(errs...)
 	})
-	c.DispatchUntil(title+" to map", w.Mapped)
+	w.AwaitMapped(title + " to map")
 	return w
 }
 
@@ -113,7 +113,7 @@ func TestAPopupWhoseOpenerHasNotMappedYetFloatsAndLeavesTheOpenerTiled(t *testin
 	if err := opener.AnswerLatest(); err != nil {
 		t.Fatal(err)
 	}
-	c.DispatchUntil("opener to map", opener.Mapped)
+	opener.AwaitMapped("opener to map")
 	h.tiles(c, "opener")
 }
 
@@ -154,7 +154,7 @@ func TestAPopupWindowAskingThroughTheKDEDecorationAfterItsFirstCommitStillFloats
 	}
 	firefox := c.Window("firefox", fillBlue)
 	ask(firefox, ckd.OrgKdeKwinServerDecorationModeClient)
-	c.DispatchUntil("firefox to map", firefox.Mapped)
+	firefox.AwaitMapped("firefox to map")
 	popup := c.WindowWith("popup", fillGreen, func(w *testclient.Window) error {
 		w.Answer = testclient.AnswerNever
 		return nil
@@ -164,7 +164,7 @@ func TestAPopupWindowAskingThroughTheKDEDecorationAfterItsFirstCommitStillFloats
 	if err := popup.AnswerLatest(); err != nil {
 		t.Fatal(err)
 	}
-	c.DispatchUntil("the popup to map", popup.Mapped)
+	popup.AwaitMapped("the popup to map")
 	h.floatsAt(c, "popup", image.Rect(128, 68, 192, 132))
 	h.tiles(c, "firefox")
 }

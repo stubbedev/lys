@@ -96,7 +96,7 @@ func testHDRFullscreenSwitchesTheSignal(t *testing.T, start gpuStarter) {
 	}
 	h.dispatch("fullscreen")
 	other := c.Window("beside", quadrants)
-	c.DispatchUntil("a second window to map", other.Mapped)
+	other.AwaitMapped("a second window to map")
 	if on, _ := hdrState(h); !on {
 		t.Fatal("leaving fullscreen dropped the HDR signal before its hold passed")
 	}

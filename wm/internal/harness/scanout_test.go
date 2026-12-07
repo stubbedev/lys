@@ -53,7 +53,7 @@ func fullscreenScanout(t *testing.T, start gpuStarter, configure func(*composito
 	c := testclient.Connect(t, h.Socket())
 	_, in := c.Seat()
 	w := c.Window("game", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	c.DispatchUntil("the pointer to enter", func() bool { return in.Serial != 0 })
 	if err := errors.Join(in.Pointer.SetCursor(in.Serial, nil, 0, 0), c.Display.Flush()); err != nil {
 		t.Fatal(err)
@@ -98,7 +98,7 @@ func testFullscreenDMABUFsScanOutDirectly(t *testing.T, start gpuStarter) {
 
 	h.dispatch("fullscreen")
 	other := c.Window("beside", quadrants)
-	c.DispatchUntil("a second window to map", other.Mapped)
+	other.AwaitMapped("a second window to map")
 	before := scanouts(h)
 	c.DispatchUntil("the scanned-out dmabuf released after a composited frame", func() bool { return second.Released })
 	settle(t, h)
@@ -149,7 +149,8 @@ func testAFullscreenDMABUFScansOutOverAWallpaperAndABar(t *testing.T, start gpuS
 		Anchor: cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorBottom | cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorRight,
 	}, testclient.Fill(0x20, 0x20, 0x20))
 	bar := shell.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(barColor[2], barColor[1], barColor[0]))
-	shell.DispatchUntil("the wallpaper and the bar to map", func() bool { return wallpaper.Mapped() && bar.Mapped() })
+	wallpaper.AwaitMapped("the wallpaper to map")
+	bar.AwaitMapped("the bar to map")
 	s.show(t, "a fullscreen dmabuf over the wallpaper and the bar", s.c.DMABUF(image.Pt(160, 100), testclient.Fill(0, 0, 0xff)))
 }
 
@@ -232,7 +233,7 @@ func testAFullscreenSurfaceIsOfferedThePlaneFormats(t *testing.T, start gpuStart
 
 	s.h.dispatch("fullscreen")
 	other := s.c.Window("beside", quadrants)
-	s.c.DispatchUntil("a second window to map", other.Mapped)
+	other.AwaitMapped("a second window to map")
 	s.h.Eventually("the plane formats withdrawn from a tiled surface", func(_ *headless.Backend, c *compositor.Compositor) bool {
 		return len(c.SurfaceScanout(game).Formats) == 0
 	})

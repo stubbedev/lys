@@ -44,7 +44,7 @@ func TestAFocusGrabKeepsInputOnItsSurfacesUntilAClickOutside(t *testing.T) {
 	a := join(t, h, "a1")
 	a2 := a.c.Window("a2", quadrants)
 	a.in.Name(a2.Surface, "a2")
-	a.c.DispatchUntil("a2 to map", a2.Mapped)
+	a2.AwaitMapped("a2 to map")
 	b := join(t, h, "b")
 	b.seen(t, "b focused", logged(&b.in.Log, "kb_enter b"))
 

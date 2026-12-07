@@ -27,10 +27,9 @@ func TestAMorphingWindowReusesItsTargetUntilItOutgrowsTheRoom(t *testing.T) {
 		}, tall)
 		c := testclient.Connect(t, h.Socket())
 		l := c.Window("left", testclient.Fill(0x60, 0x60, 0x60))
-		c.DispatchUntil("left to map", l.Mapped)
+		l.AwaitMapped("left to map")
 		r := c.Window("right", testclient.Fill(0xff, 0xff, 0xff))
-		c.DispatchUntil("right to map", r.Mapped)
-		c.Sync()
+		r.AwaitMapped("right to map")
 		h.Eventually("the layout landed", landed)
 		h.Hold()
 		play := func(action string) (redraws, targets uint64) {

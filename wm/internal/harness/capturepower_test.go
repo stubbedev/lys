@@ -22,7 +22,7 @@ func darkScene(t *testing.T, h *Harness) (*testclient.Client, *testclient.Window
 	t.Helper()
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("dark", fillBlue)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	quiesce(t, h, c, w)
 	return c, w
 }

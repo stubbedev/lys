@@ -62,8 +62,8 @@ func TestPresentationFeedback(t *testing.T) {
 	}
 	c.Bind(p)
 	w := c.Window("timed", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
 	w.Stop()
+	w.AwaitMapped("the window to map")
 	if pe.clock != 1 {
 		t.Fatalf("clock id %d, want CLOCK_MONOTONIC", pe.clock)
 	}
@@ -99,8 +99,8 @@ func TestPresentationFeedbackFollowsTheFrameThatDrewIt(t *testing.T) {
 	}
 	c.Bind(p)
 	w := c.Window("timed", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
 	w.Stop()
+	w.AwaitMapped("the window to map")
 	commit := func(fb *feedbackEvents, paint testclient.Painter) {
 		t.Helper()
 		_, err := p.Feedback(w.Surface, fb)
@@ -138,7 +138,7 @@ func TestSinglePixelBufferFillsItsViewport(t *testing.T) {
 	}
 	c.Bind(spb)
 	w := c.Window("solid", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	rel := &releases{}
 	buf, err := spb.CreateU32RgbaBuffer(rel, 0, 0x80808080, 0xffffffff, 0xffffffff)
 	if err != nil {
@@ -205,10 +205,10 @@ func TestASinglePixelBufferIsAFillThatCostsNoUploadAndCullsWhatItCovers(t *testi
 	}
 	c.Bind(spb)
 	behind := c.Window("behind", quadrants)
-	c.DispatchUntil("the window behind to map", behind.Mapped)
+	behind.AwaitMapped("the window behind to map")
 	quiesce(t, h, c, behind)
 	wall := c.Window("wall", quadrants)
-	c.DispatchUntil("the wall to map", wall.Mapped)
+	wall.AwaitMapped("the wall to map")
 	quiesce(t, h, c, wall)
 	vp, err := c.Viewporter.GetViewport(wall.Surface)
 	if err != nil {

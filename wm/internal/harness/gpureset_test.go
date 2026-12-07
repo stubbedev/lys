@@ -31,7 +31,7 @@ func newResetRig(t *testing.T, start gpuStarter, dmabuf bool) *resetRig {
 	rig.h = start(t, func(cfg *compositor.Config) { cfg.Report = rig.got.report }, small)
 	rig.c = testclient.Connect(t, rig.h.Socket())
 	w := rig.c.Window("reset", testclient.Fill(0, 0, 0xff))
-	rig.c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	rig.child, rig.top = rig.c.Surface(), w.Surface
 	sub, err := rig.c.Subcompositor.GetSubsurface(rig.child, w.Surface)
 	if err != nil {

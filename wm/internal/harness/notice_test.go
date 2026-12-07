@@ -14,7 +14,7 @@ func TestAConfigProblemShowsOnScreenUntilItIsDismissedOrFixed(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("under", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	right := small.Size.X - 5
 	blue, red := [3]byte{0, 0, 0xff}, [3]byte{0xb0, 0x20, 0x20}
 	h.Eventually("the window", showing(right, 5, blue))

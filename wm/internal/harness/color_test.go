@@ -466,7 +466,7 @@ func TestASurfaceHearsWhatItsOutputPrefers(t *testing.T) {
 	}, small)
 	c, m, _ := colorManager(t, h)
 	w := c.Window("mover", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	ev := &preferredEvents{}
 	f, err := m.GetSurfaceFeedback(ev, w.Surface)
 	if err != nil {
@@ -554,7 +554,7 @@ func TestSDRWhiteShowsAtTheConfiguredBrightness(t *testing.T) {
 			h := start(t, fullWindowConfig(compositor.OutputRule{SDRBrightness: nits}), small)
 			c := testclient.Connect(t, h.Socket())
 			w := c.Window("sdr", testclient.Fill(0xff, 0xff, 0xff))
-			c.DispatchUntil("the window to map", w.Mapped)
+			w.AwaitMapped("the window to map")
 			want := nits
 			if want == 0 {
 				want = 203
@@ -571,7 +571,7 @@ func TestTaggedPQAnchorsToTheOutputsSDRWhite(t *testing.T) {
 		c, m, _ := colorManager(t, h)
 		level := pqByte(203)
 		w := c.WindowWith("tagged", testclient.Fill(level, level, level), tagWith(m, hdr10Description(t, c, m, 800)))
-		c.DispatchUntil("the window to map", w.Mapped)
+		w.AwaitMapped("the window to map")
 		h.Eventually("the content's reference white at the output's", showingAbout(30, 30, grey(pqByte(100))))
 	})
 }
@@ -582,7 +582,7 @@ func TestScreencopyOfAnHDROutputIsSDR(t *testing.T) {
 		h := start(t, fullWindowConfig(compositor.OutputRule{}), small)
 		c, m, _ := colorManager(t, h)
 		w := c.Window("sdr", testclient.Fill(0xff, 0x40, 0x00))
-		c.DispatchUntil("the window to map", w.Mapped)
+		w.AwaitMapped("the window to map")
 		h.Eventually("the window on the PQ signal", func(b *headless.Backend, _ *compositor.Compositor) bool {
 			return pixel(snapshot(b.Outputs()[0]), 60, 40)[1] > 0x40
 		})
@@ -607,7 +607,7 @@ func TestScreencopyOfAnHDROutputIsSDR(t *testing.T) {
 			return nil
 		})
 		hdr := c.WindowWith("hdr", testclient.Fill(level, level, level), tagWith(m, hdr10Description(t, c, m, 1000)))
-		c.DispatchUntil("the HDR window to map", hdr.Mapped)
+		hdr.AwaitMapped("the HDR window to map")
 		h.Eventually("the HDR window in the layout, past the hold for its neighbour", func(b *headless.Backend, _ *compositor.Compositor) bool {
 			return pixel(snapshot(b.Outputs()[0]), 120, 50) != sdrThere
 		})
@@ -632,10 +632,10 @@ func TestHDRContentTonemapsOnAnSDROutput(t *testing.T) {
 		}, small)
 		c, m, _ := colorManager(t, h)
 		sdr := c.Window("sdr", testclient.Fill(0x80, 0x80, 0x80))
-		c.DispatchUntil("the SDR window to map", sdr.Mapped)
+		sdr.AwaitMapped("the SDR window to map")
 		level := pqByte(4000)
 		w := c.WindowWith("hdr", testclient.Fill(level, level, level), tagWith(m, hdr10Description(t, c, m, 4000)))
-		c.DispatchUntil("the window to map", w.Mapped)
+		w.AwaitMapped("the window to map")
 		h.Eventually("the HDR window at SDR white", func(b *headless.Backend, _ *compositor.Compositor) bool {
 			return within(pixel(snapshot(b.Outputs()[0]), 120, 50), grey(0xff), 2)
 		})
@@ -685,7 +685,7 @@ func TestARendererWithoutAWorkingSpaceStaysSDRAndSaysSo(t *testing.T) {
 	}}, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("sdr", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("SDR white", showing(30, 30, grey(0xff)))
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		if got := b.Outputs()[0].State(); got.HDR.Active || got.Depth != backend.Depth8 {
@@ -734,9 +734,9 @@ func TestBlurShadowsAndCornersCompositeInTheWorkingSpace(t *testing.T) {
 		}, small)
 		c := testclient.Connect(t, h.Socket())
 		bg := c.Window("background", testclient.Fill(0xff, 0xff, 0xff))
-		c.DispatchUntil("the background to map", bg.Mapped)
+		bg.AwaitMapped("the background to map")
 		glass := c.Window("glass", testclient.Fill(0, 0, 0))
-		c.DispatchUntil("the glass to map", glass.Mapped)
+		glass.AwaitMapped("the glass to map")
 		h.Eventually("half black over blurred white, halved in linear light", func(b *headless.Backend, _ *compositor.Compositor) bool {
 			return within(pixel(snapshot(b.Outputs()[0]), 60, 40), grey(pqByte(203.0/2)), 4)
 		})
@@ -785,7 +785,7 @@ func TestGammaIsRefusedAndTheColorMatrixAppliesInTheEncodeOnHDR(t *testing.T) {
 	g.DispatchUntil("gamma refused", func() bool { return ev.failed })
 	c, m, _ := ctmControl(t, h)
 	w := c.Window("white", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("white", showingAbout(30, 30, grey(pqByte(203))))
 	setCTM(t, c, m, 0, backend.Matrix{0.5, 0, 0, 0, 1, 0, 0, 0, 1})
 	if err := errors.Join(m.Commit(), c.Display.Flush()); err != nil {
@@ -810,7 +810,7 @@ func TestReloadTurnsHDROnAndOff(t *testing.T) {
 		}, small)
 		c := testclient.Connect(t, h.Socket())
 		w := c.Window("sdr", testclient.Fill(0xff, 0xff, 0xff))
-		c.DispatchUntil("the window to map", w.Mapped)
+		w.AwaitMapped("the window to map")
 		h.Eventually("SDR white", showing(30, 30, grey(0xff)))
 		cfg.Outputs = compositor.OutputRules{Fallback: compositor.OutputRule{HDR: compositor.HDROn}}
 		h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error { return comp.Reconfigure(cfg) })
@@ -863,7 +863,7 @@ func TestAScreenShaderStaysOffOnAnHDROutputAndSaysSo(t *testing.T) {
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("sdr", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("white on the PQ signal, unshaded", showingAbout(30, 30, grey(pqByte(203))))
 	if errs := r.take(); len(errs) != 1 || !strings.Contains(errs[0].Error(), "stays off while it is in HDR") {
 		t.Fatalf("reports %v", errs)

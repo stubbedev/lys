@@ -52,7 +52,7 @@ func TestReloadSwapsBindsKeymapAndRepeat(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	_, in := c.Seat()
 	w := c.Window("win", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	c.DispatchUntil("the first keymap", func() bool { return in.KeymapSize != 0 })
 	first := in.KeymapSize
 
@@ -283,7 +283,7 @@ func TestClosingTheLidDisablesTheInternalPanel(t *testing.T) {
 	})
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("on the panel", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	names := func(comp *compositor.Compositor) []string {
 		var out []string
 		for _, o := range comp.Outputs() {

@@ -17,7 +17,7 @@ const mailAppID = "dev.example.mail"
 
 func mailWindow(c *testclient.Client, title string) *testclient.Window {
 	w := c.WindowWith(title, quadrants, func(w *testclient.Window) error { return w.Toplevel.SetAppID(mailAppID) })
-	c.DispatchUntil(title+" to map", w.Mapped)
+	w.AwaitMapped(title + " to map")
 	return w
 }
 
@@ -42,7 +42,7 @@ func TestSummonBringsTheAppsLastUsedWindowHereInsteadOfRunningItsCommand(t *test
 	h.dispatch("focuswindow " + strconv.FormatUint(uint64(used.ID), 10))
 	h.dispatch("workspace 2")
 	other := c.Window("other", quadrants)
-	c.DispatchUntil("other to map", other.Mapped)
+	other.AwaitMapped("other to map")
 	onWorkspace(t, h, "other", 2, true)
 
 	ran := filepath.Join(t.TempDir(), "ran")

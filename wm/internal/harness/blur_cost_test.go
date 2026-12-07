@@ -35,12 +35,12 @@ func TestAHiddenBlurCostsNothing(t *testing.T) {
 		}, small)
 		c := testclient.Connect(t, h.Socket())
 		behind := c.Window("behind", fineChecker)
-		c.DispatchUntil("the window behind to map", behind.Mapped)
+		behind.AwaitMapped("the window behind to map")
 		glass := c.Window("glass", testclient.Fill(0, 0, 0))
-		c.DispatchUntil("the glass to map", glass.Mapped)
 		glass.Stop()
+		glass.AwaitMapped("the glass to map")
 		cover := c.Window("cover", testclient.Fill(0, 0xff, 0))
-		c.DispatchUntil("the cover to map", cover.Mapped)
+		cover.AwaitMapped("the cover to map")
 		h.Eventually("the cover shown over the glass", func(b *headless.Backend, _ *compositor.Compositor) bool {
 			return pixel(snapshot(b.Outputs()[0]), 100, 60) == [3]byte{0, 0xff, 0}
 		})
@@ -86,11 +86,11 @@ func testABlurHiddenAWhile(t *testing.T, start gpuStarter, changes bool) {
 	behind := c.Window("behind", func(pix []byte, _ int, _ image.Point, _ int) {
 		testclient.Fill(colour[2], colour[1], colour[0])(pix, 0, image.Point{}, 0)
 	})
-	c.DispatchUntil("the window behind to map", behind.Mapped)
 	behind.Stop()
+	behind.AwaitMapped("the window behind to map")
 	glass := c.Window("glass", testclient.Fill(0, 0, 0))
-	c.DispatchUntil("the glass to map", glass.Mapped)
 	glass.Stop()
+	glass.AwaitMapped("the glass to map")
 	shows := func(want [3]byte) func(*headless.Backend, *compositor.Compositor) bool {
 		return func(b *headless.Backend, _ *compositor.Compositor) bool {
 			return near(pixel(snapshot(b.Outputs()[0]), 100, 40), want)
@@ -100,7 +100,7 @@ func testABlurHiddenAWhile(t *testing.T, start gpuStarter, changes bool) {
 		return c.BlurRedraws() > 0 && shows(red)(b, c)
 	})
 	cover := c.Window("cover", testclient.Fill(0, 0xff, 0))
-	c.DispatchUntil("the cover to map", cover.Mapped)
+	cover.AwaitMapped("the cover to map")
 	h.Eventually("the cover shown over the glass", shows([3]byte{0, 0xff, 0}))
 	h.Hold()
 	stepFrames(h, c, 6)
@@ -154,12 +154,12 @@ func TestABlurBehindAnOpaqueWindowIgnoresWhatThatWindowHides(t *testing.T) {
 		}, small)
 		c := testclient.Connect(t, h.Socket())
 		behind := c.Window("behind", fineChecker)
-		c.DispatchUntil("the window behind to map", behind.Mapped)
+		behind.AwaitMapped("the window behind to map")
 		wall := c.Window("wall", testclient.Fill(0, 0, 0xff))
-		c.DispatchUntil("the wall to map", wall.Mapped)
 		wall.Stop()
+		wall.AwaitMapped("the wall to map")
 		glass := c.Window("glass", testclient.Fill(0, 0, 0))
-		c.DispatchUntil("the glass to map", glass.Mapped)
+		glass.AwaitMapped("the glass to map")
 		h.Eventually("the glass over the wall", func(b *headless.Backend, _ *compositor.Compositor) bool {
 			return near(pixel(snapshot(b.Outputs()[0]), 100, 60), [3]byte{0xff, 0, 0})
 		})
@@ -222,8 +222,8 @@ func tiledGlassRedraws(t *testing.T, live bool) uint64 {
 	c := testclient.Connect(t, h.Socket())
 	for range 2 {
 		w := c.Window("glass", testclient.Fill(0, 0, 0))
-		c.DispatchUntil("a glass window to map", w.Mapped)
 		w.Stop()
+		w.AwaitMapped("a glass window to map")
 	}
 	settle(t, h)
 	before := blurRedraws(h)

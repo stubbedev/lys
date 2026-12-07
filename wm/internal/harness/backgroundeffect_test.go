@@ -120,12 +120,12 @@ func startGlass(t *testing.T, start gpuStarter, configure func(*compositor.Confi
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	bg := c.Window("background", fineChecker)
-	c.DispatchUntil("the background to map", bg.Mapped)
 	bg.Stop()
+	bg.AwaitMapped("the background to map")
 	glass := c.Window("glass", clearGlass)
 	glass.Translucent = true
-	c.DispatchUntil("the glass to map", glass.Mapped)
 	glass.Stop()
+	glass.AwaitMapped("the glass to map")
 	return h, c, glass
 }
 
@@ -216,8 +216,8 @@ func TestARuleOffTurnsBlurRegionsOff(t *testing.T) {
 		if err := errors.Join(glass.Surface.Commit(), c.Display.Flush()); err != nil {
 			t.Fatal(err)
 		}
-		c.DispatchUntil("the menu to map", menu.Mapped)
 		menu.Stop()
+		menu.AwaitMapped("the menu to map")
 		settle(t, h)
 		h.Eventually("the window sharp", sharpAt(105, 40))
 		h.Eventually("its popup sharp", sharpAt(60, 40))
@@ -254,16 +254,16 @@ func TestXRayAppliesToBlurRegions(t *testing.T) {
 			Layer:  cwlr.ZwlrLayerShellV1LayerBackground,
 			Anchor: cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorBottom | cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorRight,
 		}, testclient.Fill(0xff, 0, 0))
-		shell.DispatchUntil("the wallpaper to map", wallpaper.Mapped)
 		wallpaper.Stop()
+		wallpaper.AwaitMapped("the wallpaper to map")
 		c := testclient.Connect(t, h.Socket())
 		under := c.Window("under", testclient.Fill(0xff, 0xff, 0xff))
-		c.DispatchUntil("the window below to map", under.Mapped)
 		under.Stop()
+		under.AwaitMapped("the window below to map")
 		glass := c.Window("glass", clearGlass)
 		glass.Translucent = true
-		c.DispatchUntil("the glass to map", glass.Mapped)
 		glass.Stop()
+		glass.AwaitMapped("the glass to map")
 		h.Eventually("the window below showing without a region", showing(75, 45, [3]byte{0xff, 0xff, 0xff}))
 		fx := bindEffects(t, c)
 		fx.set(t, fx.of(t, glass.Surface), image.Rect(0, 0, 30, 30))
@@ -330,8 +330,8 @@ func TestPopupsBlurByTheirRegion(t *testing.T) {
 		h := start(t, func(cfg *compositor.Config) { cfg.Decor.Blur.Size, cfg.Decor.Blur.Passes = 3, 2 }, small)
 		c := testclient.Connect(t, h.Socket())
 		bg := c.Window("background", fineChecker)
-		c.DispatchUntil("the background to map", bg.Mapped)
 		bg.Stop()
+		bg.AwaitMapped("the background to map")
 		fx := bindEffects(t, c)
 
 		menu := c.Popup(bg, testclient.Placement{Size: image.Pt(40, 20), Anchor: image.Rect(20, 20, 21, 21), Edge: cxdg.XdgPositionerAnchorTopLeft, Gravity: cxdg.XdgPositionerGravityBottomRight}, nil, clearGlass)
@@ -340,23 +340,23 @@ func TestPopupsBlurByTheirRegion(t *testing.T) {
 		if err := errors.Join(menu.Surface.Commit(), c.Display.Flush()); err != nil {
 			t.Fatal(err)
 		}
-		c.DispatchUntil("the toplevel's popup to map", menu.Mapped)
 		menu.Stop()
+		menu.AwaitMapped("the toplevel's popup to map")
 		h.Eventually("the toplevel's popup blurred inside its region", frostedAt(30, 30))
 		h.Eventually("the toplevel's popup sharp outside its region", sharpAt(50, 30))
 
 		layer := c.Layer(testclient.LayerSpec{Layer: cwlr.ZwlrLayerShellV1LayerTop, Anchor: cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorRight, Size: image.Pt(40, 10)}, clearGlass)
 		layer.Translucent = true
-		c.DispatchUntil("the layer to map", layer.Mapped)
 		layer.Stop()
+		layer.AwaitMapped("the layer to map")
 		dropdown := c.Popup(layer, testclient.Placement{Size: image.Pt(40, 40), Anchor: image.Rect(0, 9, 1, 10), Edge: cxdg.XdgPositionerAnchorBottomLeft, Gravity: cxdg.XdgPositionerGravityBottomRight}, nil, clearGlass)
 		dropdown.Translucent = true
 		fx.set(t, fx.of(t, dropdown.Surface), image.Rect(0, 0, 40, 20))
 		if err := errors.Join(dropdown.Surface.Commit(), c.Display.Flush()); err != nil {
 			t.Fatal(err)
 		}
-		c.DispatchUntil("the layer's popup to map", dropdown.Mapped)
 		dropdown.Stop()
+		dropdown.AwaitMapped("the layer's popup to map")
 		h.Eventually("the layer's popup blurred inside its region", frostedAt(140, 20))
 		h.Eventually("the layer's popup sharp outside its region", sharpAt(140, 40))
 	})
@@ -373,37 +373,37 @@ func TestDecorationBlurReachesPopupsOfBlurredParents(t *testing.T) {
 		}, small)
 		c := testclient.Connect(t, h.Socket())
 		bg := c.Window("background", fineChecker)
-		c.DispatchUntil("the background to map", bg.Mapped)
 		bg.Stop()
+		bg.AwaitMapped("the background to map")
 
 		menu := c.Popup(bg, testclient.Placement{Size: image.Pt(40, 20), Anchor: image.Rect(10, 10, 11, 11), Edge: cxdg.XdgPositionerAnchorTopLeft, Gravity: cxdg.XdgPositionerGravityBottomRight}, nil, clearGlass)
 		menu.Translucent = true
 		if err := errors.Join(menu.XdgSurface.SetWindowGeometry(5, 5, 20, 10), menu.Surface.Commit(), c.Display.Flush()); err != nil {
 			t.Fatal(err)
 		}
-		c.DispatchUntil("the popup to map", menu.Mapped)
 		menu.Stop()
+		menu.AwaitMapped("the popup to map")
 		h.Eventually("the popup's geometry blurred", frostedAt(20, 15))
 		h.Eventually("the popup's margin left sharp", sharpAt(32, 15))
 
 		layer := c.Layer(testclient.LayerSpec{Layer: cwlr.ZwlrLayerShellV1LayerTop, Anchor: cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorRight, Size: image.Pt(40, 10)}, clearGlass)
 		layer.Translucent = true
-		c.DispatchUntil("the layer to map", layer.Mapped)
 		layer.Stop()
+		layer.AwaitMapped("the layer to map")
 		dropdown := c.Popup(layer, testclient.Placement{Size: image.Pt(40, 30), Anchor: image.Rect(0, 9, 1, 10), Edge: cxdg.XdgPositionerAnchorBottomLeft, Gravity: cxdg.XdgPositionerGravityBottomRight}, nil, clearGlass)
 		dropdown.Translucent = true
-		c.DispatchUntil("the layer's popup to map", dropdown.Mapped)
 		dropdown.Stop()
+		dropdown.AwaitMapped("the layer's popup to map")
 		h.Eventually("the listed layer's popup blurred", frostedAt(140, 25))
 
 		plain := c.Window("plain", clearGlass)
 		plain.Translucent = true
-		c.DispatchUntil("the plain window to map", plain.Mapped)
 		plain.Stop()
+		plain.AwaitMapped("the plain window to map")
 		opaquePlain := c.Popup(plain, testclient.Placement{Size: image.Pt(16, 16), Anchor: image.Rect(0, 0, 1, 1), Edge: cxdg.XdgPositionerAnchorTopLeft, Gravity: cxdg.XdgPositionerGravityTopLeft}, nil, clearGlass)
 		opaquePlain.Translucent = true
-		c.DispatchUntil("the plain window's popup to map", opaquePlain.Mapped)
 		opaquePlain.Stop()
+		opaquePlain.AwaitMapped("the plain window's popup to map")
 		h.Eventually("the popup of a window the rule leaves unblurred sharp", sharpAt(60, 30))
 	})
 }
@@ -426,7 +426,7 @@ func TestABlurRegionIsNotRedrawnWhenNothingBehindItChanged(t *testing.T) {
 				pix[i] = byte(frame)
 			}
 		})
-		c.DispatchUntil("the far layer to map", far.Mapped)
+		far.AwaitMapped("the far layer to map")
 		awayFromTheCursor := image.Rect(50, 35, 80, 50)
 		for range 5 {
 			presents := presentCount(h)
@@ -482,8 +482,8 @@ func TestAPopupsFirstFrameIsAlreadyBlurred(t *testing.T) {
 		h := start(t, func(cfg *compositor.Config) { cfg.Decor.Blur.Size, cfg.Decor.Blur.Passes = 3, 2 }, small)
 		c := testclient.Connect(t, h.Socket())
 		bg := c.Window("background", fineChecker)
-		c.DispatchUntil("the background to map", bg.Mapped)
 		bg.Stop()
+		bg.AwaitMapped("the background to map")
 		settle(t, h)
 		fx := bindEffects(t, c)
 		tint := func(pix []byte, _ int, _ image.Point, _ int) {

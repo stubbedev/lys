@@ -47,8 +47,8 @@ func TestAnHDROutputMovesItsCursorOnThePlane(t *testing.T) {
 	h := StartVulkanWithCursorPlanes(t, image.Pt(64, 64), hdrRule, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("still", testclient.Fill(0x40, 0x40, 0x40))
-	c.DispatchUntil("the window to map", w.Mapped)
 	w.Stop()
+	w.AwaitMapped("the window to map")
 	movePointerTo(h, 0.1, 0.1)
 	h.Eventually("the cursor on its plane", func(b *headless.Backend, _ *compositor.Compositor) bool {
 		return b.Outputs()[0].Cursor().Visible()
@@ -87,7 +87,7 @@ func TestAnHDRFullscreenBufferKeepsScanningOutUnderAMovingCursor(t *testing.T) {
 	})
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("game", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.dispatch("fullscreen")
 	c.DispatchUntil("the fullscreen configure", func() bool { return w.Logical == small.Size })
 	w.Stop()

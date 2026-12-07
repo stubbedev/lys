@@ -135,7 +135,7 @@ func TestForeignToplevelsListAndManageWindows(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	a := c.Window("first", quadrants)
-	c.DispatchUntil("first to map", a.Mapped)
+	a.AwaitMapped("first to map")
 
 	watcher := testclient.Connect(t, h.Socket())
 	list, err := cel.NewExtForeignToplevelListV1(watcher.Display, 1, &extWatcher{toplevels: map[*cel.ExtForeignToplevelHandleV1]*extToplevel{}})
@@ -160,7 +160,7 @@ func TestForeignToplevelsListAndManageWindows(t *testing.T) {
 	}
 
 	b := c.Window("second", quadrants)
-	c.DispatchUntil("second to map", b.Mapped)
+	b.AwaitMapped("second to map")
 	watcher.DispatchUntil("the second window listed and active", func() bool {
 		return len(wlr.order) == 2 && wlr.toplevels[wlr.order[1]].activated() && !wlr.toplevels[wlr.order[0]].activated()
 	})

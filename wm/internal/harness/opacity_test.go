@@ -50,10 +50,10 @@ func testInactiveWindowsAndRuledWindowsAreTranslucent(t *testing.T, start gpuSta
 		}
 	}
 	left := c.Window("left", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("left to map", left.Mapped)
+	left.AwaitMapped("left to map")
 	h.Eventually("the lone focused window opaque", at(20, 60, white))
 	ruled := c.Window("ruled", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("ruled to map", ruled.Mapped)
+	ruled.AwaitMapped("ruled to map")
 	c.DispatchUntil("both windows tiled", func() bool { return left.Logical == image.Pt(80, 120) && ruled.Logical == image.Pt(80, 120) })
 	h.Eventually("the unfocused window at the inactive opacity", at(20, 60, blend(white, bg, 0.5)))
 	h.Eventually("the focused ruled window at its rule's opacity", at(140, 60, blend(white, bg, 0.25)))
@@ -98,7 +98,7 @@ func testInactiveWindowsDimAndAFocusChangeRepaintsOnlyTheTwo(t *testing.T, start
 	var ws []*testclient.Window
 	for _, name := range []string{"one", "two", "three"} {
 		w := c.Window(name, testclient.Fill(0xff, 0xff, 0xff))
-		c.DispatchUntil(name+" to map", w.Mapped)
+		w.AwaitMapped(name + " to map")
 		ws = append(ws, w)
 	}
 	c.DispatchUntil("three columns", func() bool { return ws[0].Logical.X == 53 && ws[1].Logical.X == 54 && ws[2].Logical.X == 53 })
@@ -135,9 +135,9 @@ func testADimAroundWindowDimsWhatIsBelowIt(t *testing.T, start gpuStarter) {
 	c := testclient.Connect(t, h.Socket())
 	white := [3]byte{0xff, 0xff, 0xff}
 	under := c.Window("under", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("under to map", under.Mapped)
+	under.AwaitMapped("under to map")
 	dialog := c.Window("dialog", testclient.Fill(0xff, 0xff, 0xff))
-	c.DispatchUntil("dialog to map", dialog.Mapped)
+	dialog.AwaitMapped("dialog to map")
 	h.Eventually("the window below dimmed and the dialog not", func(b *headless.Backend, _ *compositor.Compositor) bool {
 		buf := snapshot(b.Outputs()[0])
 		return near(pixel(buf, 2, 2), blend([3]byte{}, white, 0.5)) && near(pixel(buf, 60, 45), white)

@@ -37,8 +37,8 @@ func startVulkanSwapchain(t *testing.T, buffers int, configure func(*compositor.
 
 func stillLayer(c *testclient.Client, spec testclient.LayerSpec, color [3]byte) *testclient.Window {
 	w := c.Layer(spec, testclient.Fill(color[2], color[1], color[0]))
-	c.DispatchUntil(spec.Namespace+" to map", w.Mapped)
 	w.Stop()
+	w.AwaitMapped(spec.Namespace + " to map")
 	return w
 }
 

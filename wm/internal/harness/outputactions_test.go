@@ -38,12 +38,12 @@ func TestWindowsAndWorkspacesMoveBetweenOutputs(t *testing.T) {
 	red, blue, green := [3]byte{0xff, 0, 0}, [3]byte{0, 0, 0xff}, [3]byte{0, 0xff, 0}
 	c := testclient.Connect(t, h.Socket())
 	r := c.Window("red", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("red to map", r.Mapped)
+	r.AwaitMapped("red to map")
 	b := c.Window("blue", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("blue to map", b.Mapped)
+	b.AwaitMapped("blue to map")
 	h.ctl("focusoutput right")
 	g := c.Window("green", testclient.Fill(0, 0xff, 0))
-	c.DispatchUntil("green to map", g.Mapped)
+	g.AwaitMapped("green to map")
 	h.ctl("focusoutput HEADLESS-1")
 	v, watcher, _ := watchWorkspaces(t, h)
 
@@ -97,9 +97,9 @@ func TestMoveToWorkspaceFollowRunsOneSwitch(t *testing.T) {
 	red, blue := [3]byte{0xff, 0, 0}, [3]byte{0, 0, 0xff}
 	c := testclient.Connect(t, h.Socket())
 	r := c.Window("red", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("red to map", r.Mapped)
+	r.AwaitMapped("red to map")
 	b := c.Window("blue", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("blue to map", b.Mapped)
+	b.AwaitMapped("blue to map")
 	h.Eventually("both tiled", func(x *headless.Backend, comp *compositor.Compositor) bool {
 		return showing(20, 60, red)(x, comp) && showing(140, 60, blue)(x, comp) && !comp.Holding()
 	})

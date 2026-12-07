@@ -60,8 +60,8 @@ func (v *video) commit(t *testing.T, c *testclient.Client, dest image.Point) {
 func videoWindow(t *testing.T, c *testclient.Client, lin *cld.ZwpLinuxDmabufV1, title string) *video {
 	t.Helper()
 	v := &video{w: c.Window(title, quadrants)}
-	c.DispatchUntil(title+" to map", v.w.Mapped)
 	v.w.Stop()
+	v.w.AwaitMapped(title + " to map")
 	var err error
 	if v.vp, err = c.Viewporter.GetViewport(v.w.Surface); err != nil {
 		t.Fatal(err)

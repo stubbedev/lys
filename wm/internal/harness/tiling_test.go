@@ -12,12 +12,12 @@ func TestWindowsTileSideBySide(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	red := c.Window("red", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("red to map", red.Mapped)
+	red.AwaitMapped("red to map")
 	if red.Logical != image.Pt(160, 100) {
 		t.Fatalf("a lone window is %v, want the whole output", red.Logical)
 	}
 	blue := c.Window("blue", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("blue to map", blue.Mapped)
+	blue.AwaitMapped("blue to map")
 	if blue.Logical != image.Pt(80, 100) {
 		t.Fatalf("the second window is %v, want half the output", blue.Logical)
 	}

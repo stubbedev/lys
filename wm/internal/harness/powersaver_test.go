@@ -100,7 +100,7 @@ func TestPowerSaverSlidesAWorkspaceInHalfTheFrames(t *testing.T) {
 	powerSaver(h, true)
 	c := testclient.Connect(t, h.Socket())
 	red := c.Window("red", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("red to map", red.Mapped)
+	red.AwaitMapped("red to map")
 	h.Eventually("red drawn", showing(10, 10, [3]byte{0xff, 0, 0}))
 	var before uint64
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {

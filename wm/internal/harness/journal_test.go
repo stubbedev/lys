@@ -14,7 +14,7 @@ func TestWithoutAHolderNoJournalIsKept(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("first", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
 		if records, messages := comp.Display().Clients()[0].JournalSize(); records != 0 || messages != 0 {
 			t.Errorf("a session without a holder journals %d records and %d messages", records, messages)
@@ -32,7 +32,7 @@ func TestAClientsHandoverJournalDoesNotGrowWithItsRequests(t *testing.T) {
 	})
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("first", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	size := func() (records, messages int) {
 		h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
 			records, messages = comp.Display().Clients()[0].JournalSize()

@@ -22,7 +22,7 @@ func TestAScratchpadRunsItsExecAndTogglesOverTheFocusedOutput(t *testing.T) {
 		cfg.WM.Scratchpads = map[wm.ScratchpadName]wm.ScratchpadSpec{"term": {Exec: flower, Size: wm.Extent{W: wm.Length{N: 50, Percent: true}, H: wm.Length{N: 50, Percent: true}}}}
 	}, small, small)
 	c := testclient.Connect(t, h.Socket())
-	c.DispatchUntil("base to map", c.Window("base", fillGreen).Mapped)
+	c.Window("base", fillGreen).AwaitMapped("base to map")
 	h.dispatch("scratchpad toggle term")
 	h.Eventually("the exec'd window in the shown scratchpad, focused", func(_ *headless.Backend, comp *compositor.Compositor) bool {
 		ws := windowsOf(comp)
@@ -57,9 +57,9 @@ func TestWindowsMoveIntoAndOutOfAScratchpadAndAWorkspaceSwitchHidesIt(t *testing
 		cfg.WM.Scratchpads = map[wm.ScratchpadName]wm.ScratchpadSpec{"stays": {Stays: true}}
 	}, small)
 	c := testclient.Connect(t, h.Socket())
-	c.DispatchUntil("a to map", c.Window("a", fillGreen).Mapped)
+	c.Window("a", fillGreen).AwaitMapped("a to map")
 	b := c.Window("b", fillGreen)
-	c.DispatchUntil("b to map", b.Mapped)
+	b.AwaitMapped("b to map")
 	h.dispatch("movetoscratchpad notes")
 	h.Eventually("b hidden in notes", func(_ *headless.Backend, comp *compositor.Compositor) bool {
 		w, ok := windowNamed(comp, "b")
@@ -98,9 +98,9 @@ func TestAHiddenScratchpadCostsNoFrames(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	a := c.Window("a", fillGreen)
-	c.DispatchUntil("a to map", a.Mapped)
+	a.AwaitMapped("a to map")
 	b := c.Window("b", fillGreen)
-	c.DispatchUntil("b to map", b.Mapped)
+	b.AwaitMapped("b to map")
 	a.Stop()
 	b.Stop()
 	h.dispatch("movetoscratchpad notes")
@@ -131,7 +131,7 @@ func TestAWindowAScratchpadLaunchedLandsInItAfterItWasHidden(t *testing.T) {
 		cfg.WM.Scratchpads = map[wm.ScratchpadName]wm.ScratchpadSpec{"term": {Exec: flower}}
 	}, small)
 	c := testclient.Connect(t, h.Socket())
-	c.DispatchUntil("base to map", c.Window("base", fillGreen).Mapped)
+	c.Window("base", fillGreen).AwaitMapped("base to map")
 	h.dispatch("scratchpad toggle term")
 	h.dispatch("scratchpad hide")
 	h.Eventually("weston-flower, matched by its process, in the hidden scratchpad", func(_ *headless.Backend, comp *compositor.Compositor) bool {

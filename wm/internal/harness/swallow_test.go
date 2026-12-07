@@ -25,7 +25,7 @@ func TestSwallowChildProcess(t *testing.T) {
 	}
 	c := testclient.Connect(t, socket)
 	w := c.Window("viewer", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the viewer to map", w.Mapped)
+	w.AwaitMapped("the viewer to map")
 	var closed atomic.Bool
 	go func() {
 		_, _ = io.Copy(io.Discard, os.Stdin)
@@ -85,9 +85,9 @@ func TestATerminalIsSwallowedByTheWindowStartedFromIt(t *testing.T) {
 			}, desktop)
 			c := testclient.Connect(t, h.Socket())
 			other := c.Window("other", fillGreen)
-			c.DispatchUntil("other to map", other.Mapped)
+			other.AwaitMapped("other to map")
 			term := c.Window("term", fillBlue)
-			c.DispatchUntil("the terminal to map", term.Mapped)
+			term.AwaitMapped("the terminal to map")
 			h.settled(c, "both tiled", func(ipc.Window) bool { return true }, "term")
 			tile, _ := windowTitled(h, "term")
 

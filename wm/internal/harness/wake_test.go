@@ -61,7 +61,7 @@ func quietOutputs(t *testing.T, h *Harness, c *testclient.Client, windows ...*te
 func straddling(t *testing.T, h *Harness, c *testclient.Client) *testclient.Window {
 	t.Helper()
 	w := c.Window("float", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.dispatch("togglefloating")
 	c.DispatchUntil("the window to float", func() bool { return w.Logical == image.Pt(80, 50) })
 	h.key(keySuper, true)
@@ -112,7 +112,7 @@ func TestACommitOnAHiddenSurfaceWakesNothingAndShowsWhenRevealed(t *testing.T) {
 	h := Start(t, small, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("hidden", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the window drawn", showingOn(0, 40, 30, redColor))
 	h.dispatch("workspace 3")
 	h.Eventually("the window hidden", func(b *headless.Backend, _ *compositor.Compositor) bool {
@@ -134,9 +134,9 @@ func TestAPopupGrowingOntoAnotherOutputIsDrawnThere(t *testing.T) {
 	h := Start(t, small, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("win", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	menu := c.Popup(w, testclient.Placement{Size: image.Pt(40, 30), Anchor: image.Rect(100, 10, 101, 11), Edge: cxdg.XdgPositionerAnchorBottomRight, Gravity: cxdg.XdgPositionerGravityBottomRight}, nil, testclient.Fill(0, 0xff, 0))
-	c.DispatchUntil("the menu to map", menu.Mapped)
+	menu.AwaitMapped("the menu to map")
 	h.Eventually("the menu on the first output", showingOn(0, 120, 20, greenColor))
 	quietOutputs(t, h, c, w, menu)
 	replace(t, c, menu.Surface, image.Pt(120, 30), testclient.Fill(0, 0xff, 0))
@@ -148,12 +148,12 @@ func TestAPopupRepositionedOntoAnotherOutputIsDrawnThere(t *testing.T) {
 	h := Start(t, small, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("win", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	placed := func(x int) testclient.Placement {
 		return testclient.Placement{Size: image.Pt(40, 30), Anchor: image.Rect(x, 10, x+1, 11), Edge: cxdg.XdgPositionerAnchorBottomRight, Gravity: cxdg.XdgPositionerGravityBottomRight}
 	}
 	menu := c.Popup(w, placed(100), nil, testclient.Fill(0, 0xff, 0))
-	c.DispatchUntil("the menu to map", menu.Mapped)
+	menu.AwaitMapped("the menu to map")
 	h.Eventually("the menu on the first output", showingOn(0, 120, 20, greenColor))
 	quietOutputs(t, h, c, w, menu)
 	pos := c.Positioner(placed(170))
@@ -171,9 +171,9 @@ func TestAPopupsWindowGeometryCarryingItOntoAnotherOutputIsDrawnThere(t *testing
 	h := Start(t, small, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("win", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	menu := c.Popup(w, testclient.Placement{Size: image.Pt(40, 30), Anchor: image.Rect(100, 10, 101, 11), Edge: cxdg.XdgPositionerAnchorBottomRight, Gravity: cxdg.XdgPositionerGravityBottomRight}, nil, testclient.Fill(0, 0xff, 0))
-	c.DispatchUntil("the menu to map", menu.Mapped)
+	menu.AwaitMapped("the menu to map")
 	h.Eventually("the menu on the first output", showingOn(0, 120, 20, greenColor))
 	quietOutputs(t, h, c, w, menu)
 	if err := errors.Join(menu.XdgSurface.SetWindowGeometry(-60, 0, 40, 30), menu.Surface.Commit(), c.Display.Flush()); err != nil {
@@ -187,10 +187,10 @@ func TestANewWindowOnAnIdleOutputIsDrawnWhileAnotherAnimates(t *testing.T) {
 	h := Start(t, small, small)
 	c := testclient.Connect(t, h.Socket())
 	busy := c.Window("busy", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the busy window to map", busy.Mapped)
+	busy.AwaitMapped("the busy window to map")
 	h.dispatch("workspace 2")
 	fresh := c.Window("fresh", testclient.Fill(0, 0xff, 0))
-	c.DispatchUntil("the new window to map", fresh.Mapped)
+	fresh.AwaitMapped("the new window to map")
 	h.Eventually("the new window on the second output", showingOn(1, 40, 30, greenColor))
 }
 
@@ -210,7 +210,7 @@ func TestAFloatingWindowGrowingWakesTheOtherOutput(t *testing.T) {
 	h := Start(t, small, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("float", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.dispatch("togglefloating")
 	c.DispatchUntil("the window to float", func() bool { return w.Logical == image.Pt(80, 50) })
 	quietOutputs(t, h, c, w)
@@ -270,7 +270,7 @@ func TestAClientCursorGrowingIsDrawn(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	_, in := c.Seat()
 	w := c.Window("win", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		p := b.Pointer()
 		return errors.Join(p.MoveTo(b.Outputs()[0], 150.0/160, 0.5), p.Frame())
@@ -294,10 +294,10 @@ func TestALayerMovingItsPopupOntoAnotherOutputIsDrawnThere(t *testing.T) {
 	if err := errors.Join(layer.Layer.SetMargin(0, 50, 0, 0), layer.Surface.Commit(), c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
-	c.DispatchUntil("the layer to map", layer.Mapped)
+	layer.AwaitMapped("the layer to map")
 	h.Eventually("the layer on the first output", showingOn(0, 100, 10, redColor))
 	menu := c.Popup(layer, testclient.Placement{Size: image.Pt(40, 20), Anchor: image.Rect(19, 0, 20, 1), Edge: cxdg.XdgPositionerAnchorTopRight, Gravity: cxdg.XdgPositionerGravityBottomRight}, nil, testclient.Fill(0, 0xff, 0))
-	c.DispatchUntil("the menu to map", menu.Mapped)
+	menu.AwaitMapped("the menu to map")
 	h.Eventually("the menu on the first output", showingOn(0, 130, 10, greenColor))
 	quietOutputs(t, h, c, layer, menu)
 	if err := errors.Join(layer.Layer.SetMargin(0, 0, 0, 0), layer.Surface.Commit(), c.Display.Flush()); err != nil {

@@ -25,8 +25,8 @@ func TestAPiledOverviewClosingDoesNotDrawWhatIsCovered(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	for range 30 {
 		w := c.Window("pile", testclient.Fill(0x30, 0x60, 0x90))
-		c.DispatchUntil("the window to map", w.Mapped)
 		w.Stop()
+		w.AwaitMapped("the window to map")
 	}
 	h.Hold()
 	h.Rendered(0)

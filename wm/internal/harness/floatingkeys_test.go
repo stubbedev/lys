@@ -42,7 +42,7 @@ func TestADraggedFloatingWindowSnapsFlushBesideAnother(t *testing.T) {
 			_, w := floatingForDrag(t, h)
 			c := testclient.Connect(t, h.Socket())
 			anchor := c.Window("anchor", testclient.Fill(0, 0xff, 0))
-			c.DispatchUntil("the anchor to map", anchor.Mapped)
+			anchor.AwaitMapped("the anchor to map")
 			h.ctl("focuswindow " + idOf(h, "anchor"))
 			h.ctl("place left")
 			c.DispatchUntil("the anchor on the left half", func() bool { return anchor.Logical == image.Pt(78, 100) })

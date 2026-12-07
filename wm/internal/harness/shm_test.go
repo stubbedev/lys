@@ -27,8 +27,8 @@ func testAShrunkPoolDisconnectsOnlyItsClientOnTheGPURenderers(t *testing.T, star
 	h := start(t, func(*compositor.Config) {}, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("shrinking", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
 	w.Stop()
+	w.AwaitMapped("the window to map")
 
 	stride, rows := w.Size.X*4, w.Size.Y
 	fd, err := unix.MemfdCreate("shrinking", unix.MFD_CLOEXEC)
@@ -63,7 +63,7 @@ func testAShrunkPoolDisconnectsOnlyItsClientOnTheGPURenderers(t *testing.T, star
 
 	other := testclient.Connect(t, h.Socket())
 	still := other.Window("still drawn", quadrants)
-	other.DispatchUntil("another client's window to map after the fault", still.Mapped)
+	still.AwaitMapped("another client's window to map after the fault")
 }
 
 func tenBitFill(format cw.WlShmFormat, r, g, b uint32) testclient.Painter {
@@ -91,8 +91,8 @@ func TestTenBitShmBuffersShowTheirColour(t *testing.T) {
 			h := tc.start(t)
 			c := testclient.Connect(t, h.Socket())
 			w := c.Window("deep", quadrants)
-			c.DispatchUntil("the window to map", w.Mapped)
 			w.Stop()
+			w.AwaitMapped("the window to map")
 			show := func(b *cw.WlBuffer) {
 				t.Helper()
 				if err := errors.Join(w.Surface.Attach(b, 0, 0), w.Surface.DamageBuffer(0, 0, int32(w.Size.X), int32(w.Size.Y)), w.Surface.Commit(), c.Display.Flush()); err != nil {
@@ -145,8 +145,8 @@ func TestASynchronizedSubsurfaceCacheWhoseBufferWasDestroyedStillShowsIt(t *test
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("parent", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
 	w.Stop()
+	w.AwaitMapped("the window to map")
 	child := c.Surface()
 	sub, err := c.Subcompositor.GetSubsurface(child, w.Surface)
 	if err != nil {
@@ -169,8 +169,8 @@ func TestABufferDestroyedAfterItsCommitAppliedStaysOnScreen(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("destroyed after", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
 	w.Stop()
+	w.AwaitMapped("the window to map")
 	green := c.Buffer(w.Size, 0, testclient.Fill(0, 0xff, 0))
 	if err := errors.Join(fullDamage(w.Surface, green, w.Size), w.Surface.Commit(), c.Display.Flush()); err != nil {
 		t.Fatal(err)

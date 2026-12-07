@@ -102,7 +102,7 @@ func TestKeybinds(t *testing.T) {
 	_, in := c.Seat()
 	w := c.Window("win", quadrants)
 	in.Name(w.Surface, "win")
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	c.DispatchUntil("keyboard focus", func() bool { return slices.Contains(in.Log, "kb_enter win") })
 	start := len(in.Log)
 
@@ -173,7 +173,7 @@ func TestDragsNeedAMouseBind(t *testing.T) {
 	_, in := c.Seat()
 	w := c.Window("win", quadrants)
 	in.Name(w.Surface, "win")
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		p := b.Pointer()
 		return errors.Join(p.MoveTo(b.Outputs()[0], 0.5, 0.5), p.Frame())

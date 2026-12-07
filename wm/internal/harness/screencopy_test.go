@@ -96,7 +96,7 @@ func TestScreencopyCapturesOutputsAndRegions(t *testing.T) {
 		h := start(t, small)
 		c := testclient.Connect(t, h.Socket())
 		w := c.Window("shot", quadrants)
-		c.DispatchUntil("the window to map", w.Mapped)
+		w.AwaitMapped("the window to map")
 		settle(t, h)
 		mgr, err := cwsc.NewZwlrScreencopyManagerV1(c.Display, 3)
 		if err != nil {
@@ -140,7 +140,7 @@ func TestAScreencopyWithDamageCarriesWhatChangedSinceTheClientsLastFrame(t *test
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("shot", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	quiesce(t, h, c, w)
 	mgr, err := cwsc.NewZwlrScreencopyManagerV1(c.Display, 3)
 	if err != nil {
@@ -183,7 +183,7 @@ func TestADestroyedWaitingScreencopyIsNeverPainted(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("shot", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	quiesce(t, h, c, w)
 	mgr, err := cwsc.NewZwlrScreencopyManagerV1(c.Display, 3)
 	if err != nil {
@@ -236,7 +236,7 @@ func TestConsecutiveScreencopiesIntoSharedMemoryReuseOneReadback(t *testing.T) {
 	h := StartVulkan(t, func(*compositor.Config) {}, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("shot", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	settle(t, h)
 	mgr, err := cwsc.NewZwlrScreencopyManagerV1(c.Display, 3)
 	if err != nil {

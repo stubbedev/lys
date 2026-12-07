@@ -52,7 +52,7 @@ func TestAVideoAloneOnAnOutputPacesAtItsContentRate(t *testing.T) {
 			h := Start(t, fast)
 			pc := pace(t, h)
 			w := pc.c.Window("video", quadrants)
-			pc.c.DispatchUntil("the window to map", w.Mapped)
+			w.AwaitMapped("the window to map")
 			h.dispatch("fullscreen")
 			pc.c.DispatchUntil("the fullscreen configure", func() bool { return w.Logical == fast.Size })
 			quiesce(t, h, pc.c, w)
@@ -87,7 +87,7 @@ func TestAVideoAloneOnAnOutputPacesAtItsContentRate(t *testing.T) {
 
 			h.dispatch("fullscreen")
 			beside := pc.c.Window("beside", testclient.Fill(0, 0xff, 0))
-			pc.c.DispatchUntil("a second window to map", beside.Mapped)
+			beside.AwaitMapped("a second window to map")
 			uncapped(t, func() []*feedbackEvents { return drawContinuously(t, pc, w, 6, cl.timestamped(timer)) })
 		})
 	}
@@ -98,7 +98,7 @@ func TestAVideoWithoutADeclaredRatePacesAtTheOutputsRate(t *testing.T) {
 	h := Start(t, fast)
 	pc := pace(t, h)
 	w := pc.c.Window("video", quadrants)
-	pc.c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.dispatch("fullscreen")
 	pc.c.DispatchUntil("the fullscreen configure", func() bool { return w.Logical == fast.Size })
 	quiesce(t, h, pc.c, w)

@@ -45,7 +45,7 @@ func startLockFade(t *testing.T, table anim.Table) *lockFadeRig {
 	seat, in := c.Seat()
 	w := c.Window("win", testclient.Fill(lockDesktop[2], lockDesktop[1], lockDesktop[0]))
 	in.Name(w.Surface, "win")
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	r := &lockFadeRig{inputRig: &inputRig{t: t, h: h, c: c, seat: seat, in: in, w: w}}
 	r.h.Eventually("the window faded in", showing(10, 10, lockDesktop))
 	r.h.holdQuiet()

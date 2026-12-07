@@ -35,12 +35,12 @@ func TestBarReservesSpaceForWindows(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	bar := c.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(barColor[2], barColor[1], barColor[0]))
-	c.DispatchUntil("the bar to map", bar.Mapped)
+	bar.AwaitMapped("the bar to map")
 	if bar.Logical != image.Pt(160, 20) {
 		t.Fatalf("bar configured to %v, want the output's width", bar.Logical)
 	}
 	w := c.Window("win", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	if w.Logical != image.Pt(160, 80) {
 		t.Fatalf("window configured to %v, want what the bar leaves", w.Logical)
 	}
@@ -48,7 +48,7 @@ func TestBarReservesSpaceForWindows(t *testing.T) {
 	h.Eventually("the window below the bar", showing(1, 21, [3]byte{0xff, 0, 0}))
 
 	menu := c.Popup(bar, menuAt(image.Pt(10, 10), image.Pt(30, 30)), nil, testclient.Fill(0x80, 0x80, 0x80))
-	c.DispatchUntil("the bar's popup to map", menu.Mapped)
+	menu.AwaitMapped("the bar's popup to map")
 	if menu.Placed != image.Rect(11, 11, 41, 41) {
 		t.Fatalf("bar popup placed at %v", menu.Placed)
 	}
@@ -70,10 +70,10 @@ func TestBackgroundLayersStayBelowWindows(t *testing.T) {
 		Anchor:        cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorBottom | cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorRight,
 		ExclusiveZone: -1,
 	}, testclient.Fill(noteColor[2], noteColor[1], noteColor[0]))
-	c.DispatchUntil("the wallpaper to map", wallpaper.Mapped)
+	wallpaper.AwaitMapped("the wallpaper to map")
 	h.Eventually("the wallpaper", showing(40, 30, noteColor))
 	w := c.Window("win", quadrants)
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the window over the wallpaper", showing(1, 1, [3]byte{0xff, 0, 0}))
 }
 
@@ -84,13 +84,13 @@ func TestLayerKeyboardInteractivity(t *testing.T) {
 	_, in := c.Seat()
 	w := c.Window("win", quadrants)
 	in.Name(w.Surface, "win")
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	r := &inputRig{t: t, h: h, c: c, in: in, w: w}
 	r.expect("kb_enter win", "enter win 80,50", "frame")
 
 	bar := c.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityOnDemand), testclient.Fill(barColor[2], barColor[1], barColor[0]))
 	in.Name(bar.Surface, "bar")
-	c.DispatchUntil("the bar to map", bar.Mapped)
+	bar.AwaitMapped("the bar to map")
 	r.expect("motion 80,30", "frame")
 	r.moveOn(0, 10, 5)
 	r.expect("leave win", "enter bar 10,5", "frame")
@@ -105,7 +105,7 @@ func TestLayerKeyboardInteractivity(t *testing.T) {
 		Interactivity: cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityExclusive,
 	}, testclient.Fill(noteColor[2], noteColor[1], noteColor[0]))
 	in.Name(launcher.Surface, "launcher")
-	c.DispatchUntil("the launcher to map", launcher.Mapped)
+	launcher.AwaitMapped("the launcher to map")
 	r.expect("kb_leave win", "kb_enter launcher")
 	h.Eventually("the launcher centred", showing(80, 50, noteColor))
 	r.moveOn(0, 10, 90)
@@ -125,7 +125,7 @@ func TestLayersCloseWithTheirOutput(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	bar := c.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(barColor[2], barColor[1], barColor[0]))
-	c.DispatchUntil("the bar to map", bar.Mapped)
+	bar.AwaitMapped("the bar to map")
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		return b.RemoveOutput(b.Outputs()[0])
 	})
@@ -139,13 +139,13 @@ func TestALayerDroppingItsKeyboardGivesItBack(t *testing.T) {
 	_, in := c.Seat()
 	w := c.Window("win", quadrants)
 	in.Name(w.Surface, "win")
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	r := &inputRig{t: t, h: h, c: c, in: in, w: w}
 	r.expect("kb_enter win", "enter win 80,50", "frame")
 
 	bar := c.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityOnDemand), testclient.Fill(barColor[2], barColor[1], barColor[0]))
 	in.Name(bar.Surface, "bar")
-	c.DispatchUntil("the bar to map", bar.Mapped)
+	bar.AwaitMapped("the bar to map")
 	r.expect("motion 80,30", "frame")
 	r.moveOn(0, 10, 5)
 	r.expect("leave win", "enter bar 10,5", "frame")
@@ -230,7 +230,7 @@ func TestALayerStaysOnItsOutputWhenTheOutputMoves(t *testing.T) {
 			h := dockedLaptop(t)
 			c := testclient.Connect(t, h.Socket())
 			bar := c.Layer(onOutput(c.Outputs[1], topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone)), testclient.Fill(barColor[2], barColor[1], barColor[0]))
-			c.DispatchUntil("the bar to map", bar.Mapped)
+			bar.AwaitMapped("the bar to map")
 			h.Eventually("the bar on the external output", showingOn(1, 5, 5, barColor))
 
 			h.Do(tc.move)
@@ -249,7 +249,7 @@ func TestLayersAfterTheLidOpensAgain(t *testing.T) {
 	h := dockedLaptop(t)
 	c := testclient.Connect(t, h.Socket())
 	bar := c.Layer(onOutput(c.Outputs[1], topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone)), testclient.Fill(barColor[2], barColor[1], barColor[0]))
-	c.DispatchUntil("the bar to map", bar.Mapped)
+	bar.AwaitMapped("the bar to map")
 	lid := func(closed bool) {
 		h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 			return b.Switches().Toggle(backend.SwitchLid, closed)
@@ -262,7 +262,7 @@ func TestLayersAfterTheLidOpensAgain(t *testing.T) {
 
 	back := testclient.Connect(t, h.Socket())
 	panel := back.Layer(onOutput(back.Outputs[1], topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone)), testclient.Fill(barColor[2], barColor[1], barColor[0]))
-	back.DispatchUntil("the panel's bar to map", panel.Mapped)
+	panel.AwaitMapped("the panel's bar to map")
 	expectBarAcross(t, h, "eDP-1", "a bar opened on the panel coming back")
 }
 
@@ -284,7 +284,7 @@ func TestALayerOnAnOutputStartedWithTheLidClosed(t *testing.T) {
 		t.Fatalf("%d outputs advertised with the lid closed, want the external one", len(c.Outputs))
 	}
 	bar := c.Layer(onOutput(c.Outputs[0], topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone)), testclient.Fill(barColor[2], barColor[1], barColor[0]))
-	c.DispatchUntil("the bar to map", bar.Mapped)
+	bar.AwaitMapped("the bar to map")
 	expectBarAcross(t, h, "DP-1", "started with the lid closed")
 }
 
@@ -299,7 +299,7 @@ func TestALayerResizingUnderAStillPointerKeepsItUntilItsBufferMoves(t *testing.T
 		Size:   image.Pt(40, 2),
 	}, testclient.Fill(barColor[2], barColor[1], barColor[0]))
 	in.Name(dock.Surface, "dock")
-	c.DispatchUntil("the dock to map", dock.Mapped)
+	dock.AwaitMapped("the dock to map")
 	r := &inputRig{t: t, h: h, c: c, in: in}
 	r.moveOn(0, 80, 99)
 	r.expect("enter dock 20,1", "frame")

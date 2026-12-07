@@ -36,7 +36,7 @@ func TestPopupMenusGrabAndDismiss(t *testing.T) {
 	seat, in := c.Seat()
 	w := c.Window("win", quadrants)
 	in.Name(w.Surface, "win")
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	r := &inputRig{t: t, h: h, c: c, in: in, w: w}
 	r.expect("kb_enter win", "enter win 80,50", "frame")
 	r.moveOn(0, 70, 40)
@@ -46,7 +46,7 @@ func TestPopupMenusGrabAndDismiss(t *testing.T) {
 
 	menu := c.Popup(w, menuAt(image.Pt(70, 40), image.Pt(40, 30)), &testclient.Grab{Seat: seat, Serial: in.Press}, testclient.Fill(0x80, 0x80, 0x80))
 	in.Name(menu.Surface, "menu")
-	c.DispatchUntil("the menu to map", menu.Mapped)
+	menu.AwaitMapped("the menu to map")
 	if menu.Placed != image.Rect(71, 41, 111, 71) {
 		t.Fatalf("menu placed at %v, want below and right of the anchor", menu.Placed)
 	}
@@ -55,7 +55,7 @@ func TestPopupMenusGrabAndDismiss(t *testing.T) {
 
 	sub := c.Popup(menu, menuAt(image.Pt(39, 0), image.Pt(60, 30)), &testclient.Grab{Seat: seat, Serial: in.Press}, testclient.Fill(0x40, 0x40, 0x40))
 	in.Name(sub.Surface, "sub")
-	c.DispatchUntil("the submenu to map", sub.Mapped)
+	sub.AwaitMapped("the submenu to map")
 	if sub.Placed != image.Rect(-21, 1, 39, 31) {
 		t.Fatalf("submenu placed at %v, want flipped to the left of its anchor", sub.Placed)
 	}
@@ -86,16 +86,16 @@ func TestGrabsFromClientsWithoutInputAreRefused(t *testing.T) {
 	background := testclient.Connect(t, h.Socket())
 	seat, _ := background.Seat()
 	hidden := background.Window("hidden", quadrants)
-	background.DispatchUntil("the background window to map", hidden.Mapped)
+	hidden.AwaitMapped("the background window to map")
 	front := testclient.Connect(t, h.Socket())
 	frontSeat, _ := front.Seat()
 	w := front.Window("front", quadrants)
-	front.DispatchUntil("the front window to map", w.Mapped)
+	w.AwaitMapped("the front window to map")
 	h.Eventually("the background window's bound over, with the front window under the pointer", landed)
 	refused := background.Popup(hidden, menuAt(image.Pt(10, 10), image.Pt(20, 20)), &testclient.Grab{Seat: seat, Serial: 12345}, testclient.Fill(0x80, 0x80, 0x80))
 	background.DispatchUntil("the background popup dismissed", func() bool { return refused.Dismissed })
 	focused := front.Popup(w, menuAt(image.Pt(10, 10), image.Pt(20, 20)), &testclient.Grab{Seat: frontSeat, Serial: 0}, testclient.Fill(0x80, 0x80, 0x80))
-	front.DispatchUntil("the focused client's popup to map", focused.Mapped)
+	focused.AwaitMapped("the focused client's popup to map")
 	if focused.Dismissed {
 		t.Fatal("the client with keyboard and pointer focus was refused a grab")
 	}
@@ -107,7 +107,7 @@ func TestPopupsAreClickableWithoutAGrab(t *testing.T) {
 	r.expect("kb_enter win", "enter win 80,50", "frame")
 	tip := r.c.Popup(r.w, menuAt(image.Pt(150, 90), image.Pt(30, 20)), nil, testclient.Fill(0x80, 0x80, 0x80))
 	r.in.Name(tip.Surface, "tip")
-	r.c.DispatchUntil("the tooltip to map", tip.Mapped)
+	tip.AwaitMapped("the tooltip to map")
 	if tip.Placed != image.Rect(120, 70, 150, 90) {
 		t.Fatalf("tooltip placed at %v, want flipped above and left of its anchor", tip.Placed)
 	}
@@ -127,7 +127,7 @@ func TestAnAckForADismissedPopupIsNotAnError(t *testing.T) {
 	seat, in := c.Seat()
 	w := c.Window("win", quadrants)
 	in.Name(w.Surface, "win")
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	r := &inputRig{t: t, h: h, c: c, in: in, w: w}
 	r.expect("kb_enter win", "enter win 80,50", "frame")
 	r.moveOn(0, 70, 40)
@@ -135,7 +135,7 @@ func TestAnAckForADismissedPopupIsNotAnError(t *testing.T) {
 	r.click()
 	r.expect("button 272 1", "frame", "button 272 0", "frame")
 	menu := c.Popup(w, menuAt(image.Pt(70, 40), image.Pt(40, 30)), &testclient.Grab{Seat: seat, Serial: in.Press}, testclient.Fill(0x80, 0x80, 0x80))
-	c.DispatchUntil("the menu to map", menu.Mapped)
+	menu.AwaitMapped("the menu to map")
 	pos := c.Positioner(menuAt(image.Pt(10, 10), image.Pt(40, 30)))
 	if err := errors.Join(menu.Popup.Reposition(pos, 1), pos.Destroy(), c.Display.Flush()); err != nil {
 		t.Fatal(err)

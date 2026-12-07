@@ -98,5 +98,5 @@ func TestAnICCDescriptionIsHandedOverFromTheBytesRead(t *testing.T) {
 		t.Fatalf("the journal keeps %d bytes of a destroyed description", n)
 	}
 	w := c.Window("after", testclient.Fill(0xff, 0, 0))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 }

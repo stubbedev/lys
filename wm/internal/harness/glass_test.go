@@ -36,10 +36,10 @@ func glassOn(t *testing.T, start gpuStarter, paint testclient.Painter, configure
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	bg := c.Window("background", paint)
-	c.DispatchUntil("the background to map", bg.Mapped)
 	bg.Stop()
+	bg.AwaitMapped("the background to map")
 	glass := c.Window("glass", testclient.Fill(0, 0, 0))
-	c.DispatchUntil("the glass to map", glass.Mapped)
+	glass.AwaitMapped("the glass to map")
 	quiesce(t, h, c, glass)
 	return h
 }
@@ -311,7 +311,7 @@ func startWallpaper(t *testing.T, h *Harness) (*testclient.Client, *testclient.W
 		Layer:  cwlr.ZwlrLayerShellV1LayerBackground,
 		Anchor: cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorBottom | cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorRight,
 	}, quadrants)
-	shell.DispatchUntil("the wallpaper to map", wallpaper.Mapped)
+	wallpaper.AwaitMapped("the wallpaper to map")
 	return shell, wallpaper
 }
 
@@ -330,12 +330,12 @@ func TestMicaTintsWithTheWallpaperAtOneBlurPerOutput(t *testing.T) {
 		shell, wallpaper := startWallpaper(t, h)
 		c := testclient.Connect(t, h.Socket())
 		under := c.Window("under", testclient.Fill(0xff, 0xff, 0xff))
-		c.DispatchUntil("the white window to map", under.Mapped)
 		under.Stop()
+		under.AwaitMapped("the white window to map")
 		for _, title := range []string{"first", "second"} {
 			w := c.Window(title, testclient.Fill(0, 0, 0))
-			c.DispatchUntil("the mica window to map", w.Mapped)
 			w.Stop()
+			w.AwaitMapped("the mica window to map")
 		}
 		h.Eventually("mica showing the wallpaper's blue quadrant, not the white window below", func(b *headless.Backend, _ *compositor.Compositor) bool {
 			px := pixel(snapshot(b.Outputs()[0]), 55, 60)
@@ -416,10 +416,10 @@ func glassOverBand(t *testing.T, start gpuStarter, damage testclient.Damager) (r
 		last = frame
 		glassBand.Paint(pix, stride, size, frame)
 	}, damage)
-	c.DispatchUntil("the background to map", bg.Mapped)
 	bg.Stop()
+	bg.AwaitMapped("the background to map")
 	glass := c.Window("glass", testclient.Fill(0, 0, 0))
-	c.DispatchUntil("the glass to map", glass.Mapped)
+	glass.AwaitMapped("the glass to map")
 	quiesce(t, h, c, glass)
 	before := filteredPixels(h)
 	for range bandFrames {

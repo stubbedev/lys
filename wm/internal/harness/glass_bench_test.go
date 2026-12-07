@@ -42,11 +42,11 @@ func benchHarness(b *testing.B, open func(testing.TB) setup, look wm.Look, curso
 	h := start(b, s, benchMode)
 	c := testclient.Connect(b, h.Socket())
 	bg := c.Window("background", quadrants)
-	c.DispatchUntil("the background to map", bg.Mapped)
 	bg.Stop()
+	bg.AwaitMapped("the background to map")
 	glass := c.Window("glass", testclient.Fill(0, 0, 0))
-	c.DispatchUntil("the glass to map", glass.Mapped)
 	glass.Stop()
+	glass.AwaitMapped("the glass to map")
 	h.Rendered(0)
 	return h
 }
@@ -118,8 +118,8 @@ func benchOverview(b *testing.B, open func(testing.TB) setup, windows int, movin
 	c := testclient.Connect(b, h.Socket())
 	for range windows {
 		w := c.Window("pile", testclient.Fill(0x40, 0x60, 0x80))
-		c.DispatchUntil("a window to map", w.Mapped)
 		w.Stop()
+		w.AwaitMapped("a window to map")
 	}
 	h.Hold()
 	h.dispatch("overview show")
@@ -171,8 +171,8 @@ func TestASettledOverviewFrameAllocatesNothing(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	for range 3 {
 		w := c.Window("pile", testclient.Fill(0x40, 0x60, 0x80))
-		c.DispatchUntil("a window to map", w.Mapped)
 		w.Stop()
+		w.AwaitMapped("a window to map")
 	}
 	h.dispatch("overview show")
 	h.Do(func(b *headless.Backend, comp *compositor.Compositor) error {

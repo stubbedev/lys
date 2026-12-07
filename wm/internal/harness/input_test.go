@@ -41,7 +41,7 @@ func inputOn(t *testing.T, h *Harness) *inputRig {
 	seat, in := c.Seat()
 	w := c.Window("win", quadrants)
 	in.Name(w.Surface, "win")
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	return &inputRig{t: t, h: h, c: c, seat: seat, in: in, w: w}
 }
 
@@ -246,7 +246,7 @@ func TestLeavingToTheDesktopEndsThePointerFrame(t *testing.T) {
 	_, in := c.Seat()
 	w := c.Window("win", quadrants)
 	in.Name(w.Surface, "win")
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	r := &inputRig{t: t, h: h, c: c, in: in, w: w}
 	r.expect("kb_enter win", "enter win 80,50", "frame")
 	r.moveOn(1, 10, 10)
@@ -304,7 +304,7 @@ func TestNumLockIsOnAfterStartAndAfterReload(t *testing.T) {
 	cl := testclient.Connect(t, h.Socket())
 	_, in := cl.Seat()
 	w := cl.Window("win", quadrants)
-	cl.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	on := func(when string, want bool) {
 		t.Helper()
 		h.Do(func(b *headless.Backend, c *compositor.Compositor) error {
@@ -358,7 +358,7 @@ func TestEachKeyboardTypesItsOwnLayoutAndAKeymapIsSentOnlyOnChange(t *testing.T)
 	cl := testclient.Connect(t, h.Socket())
 	_, in := cl.Seat()
 	w := cl.Window("win", quadrants)
-	cl.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	cl.DispatchUntil("the keyboard to enter", func() bool {
 		return slices.ContainsFunc(in.Log, func(l string) bool { return strings.HasPrefix(l, "kb_enter ") })
 	})

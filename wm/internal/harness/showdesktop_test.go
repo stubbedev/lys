@@ -29,11 +29,11 @@ func TestShowDesktopSlidesWindowsAsideWithoutConfiguringThem(t *testing.T) {
 		ExclusiveZone: -1,
 	}, testclient.Fill(0xff, 0, 0))
 	in.Name(wall.Surface, "wall")
-	c.DispatchUntil("the wallpaper to map", wall.Mapped)
+	wall.AwaitMapped("the wallpaper to map")
 	a := c.Window("a", testclient.Fill(0, 0xff, 0))
-	c.DispatchUntil("a to map", a.Mapped)
+	a.AwaitMapped("a to map")
 	b := c.Window("b", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("b to map", b.Mapped)
+	b.AwaitMapped("b to map")
 	h.Eventually("a and b side by side", func(be *headless.Backend, comp *compositor.Compositor) bool {
 		return showing(320, 300, green)(be, comp) && showing(960, 300, red)(be, comp) && !comp.Holding()
 	})
@@ -80,7 +80,7 @@ func TestShowDesktopSlidesWindowsAsideWithoutConfiguringThem(t *testing.T) {
 	h.dispatch("showdesktop toggle")
 	h.Eventually("the desktop shown again", showing(320, 300, blue))
 	n := c.Window("new", testclient.Fill(0, 0xff, 0xff))
-	c.DispatchUntil("new to map", n.Mapped)
+	n.AwaitMapped("new to map")
 	h.Eventually("a window opening ends it", func(be *headless.Backend, comp *compositor.Compositor) bool {
 		return !showing(960, 300, blue)(be, comp) && len(comp.Snapshot().ShowDesktop) == 0
 	})
@@ -94,7 +94,7 @@ func TestShowDesktopUnderReducedMotionIsInstant(t *testing.T) {
 	}
 	h := StartWith(t, func(cfg *compositor.Config) { cfg.Animations = table }, desktop)
 	c := testclient.Connect(t, h.Socket())
-	c.DispatchUntil("a to map", c.Window("a", testclient.Fill(0, 0xff, 0)).Mapped)
+	c.Window("a", testclient.Fill(0, 0xff, 0)).AwaitMapped("a to map")
 	h.Eventually("a settled", func(_ *headless.Backend, comp *compositor.Compositor) bool { return !comp.Animating(comp.Outputs()[0]) })
 	h.dispatch("showdesktop on")
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {

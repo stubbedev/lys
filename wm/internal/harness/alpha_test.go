@@ -21,7 +21,7 @@ func TestAnAlphaModifierFadesASurface(t *testing.T) {
 	h := Start(t, small)
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("fading", testclient.Fill(0, 0, 0xff))
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	h.Eventually("the window opaque", showing(30, 30, redPixel))
 	m, err := cam.NewWpAlphaModifierV1(c.Display, 1)
 	if err != nil {

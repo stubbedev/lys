@@ -25,7 +25,7 @@ func TestSlowKeysDropAQuickTapAndTakeAHeldKey(t *testing.T) {
 	_, in := c.Seat()
 	w := c.Window("win", quadrants)
 	in.Name(w.Surface, "win")
-	c.DispatchUntil("the window to map", w.Mapped)
+	w.AwaitMapped("the window to map")
 	c.DispatchUntil("keyboard focus", func() bool { return slices.Contains(in.Log, "kb_enter win") })
 
 	h.dispatch("slowkeys 1000")

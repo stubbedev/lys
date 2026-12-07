@@ -25,8 +25,8 @@ func BenchmarkStallDragPublish(b *testing.B) {
 			c := testclient.Connect(b, h.Socket())
 			for i := range windows {
 				w := c.Window(fmt.Sprintf("window %d", i), fillGreen)
-				c.DispatchUntil("the window to map", w.Mapped)
 				w.Stop()
+				w.AwaitMapped("the window to map")
 			}
 			c.Sync()
 			h.Eventually("the layout landed", landed)
