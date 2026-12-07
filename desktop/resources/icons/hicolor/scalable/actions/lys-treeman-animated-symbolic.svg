@@ -1,28 +1,32 @@
 <svg xmlns='http://www.w3.org/2000/svg' xmlns:gpa='https://www.gtk.org/grappa' xmlns:lys='https://github.com/stubbedev/lys/icon'
      width='16' height='16' viewBox='0 0 16 16' gpa:version='1'
      gpa:state-names='ready preparing tearing-down failed' gpa:state='ready'>
-  <path d='M10.00 12.67C10.00 13.77 9.10 14.67 8.00 14.67C6.90 14.67 6.00 13.77 6.00 12.67C6.00 11.56 6.90 10.67 8.00 10.67C9.10 10.67 10.00 11.56 10.00 12.67Z' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+  <path d='M9.67 3.67C9.67 4.59 8.92 5.33 8.00 5.33C7.08 5.33 6.33 4.59 6.33 3.67C6.33 2.75 7.08 2.00 8.00 2.00C8.92 2.00 9.67 2.75 9.67 3.67Z' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
         gpa:stroke='foreground' gpa:states='ready preparing tearing-down failed'/>
-  <path d='M8.00 10.67C8.00 9.00 4.00 9.67 4.00 8.00L4.00 5.33C2.90 5.33 2.00 4.44 2.00 3.33C2.00 2.23 2.90 1.33 4.00 1.33C5.10 1.33 6.00 2.23 6.00 3.33C6.00 4.44 5.10 5.33 4.00 5.33' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+  <path d='M8.00 5.33L8.00 8.00' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
         gpa:stroke='foreground' gpa:states='ready preparing tearing-down failed'/>
-  <path d='M8.00 10.67C8.00 9.00 12.00 9.67 12.00 8.00L12.00 5.33C13.10 5.33 14.00 4.44 14.00 3.33C14.00 2.23 13.10 1.33 12.00 1.33C10.90 1.33 10.00 2.23 10.00 3.33C10.00 4.44 10.90 5.33 12.00 5.33' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+  <path d='M8.00 8.00L5.33 8.00C4.60 8.00 4.00 8.60 4.00 9.33L4.00 10.67C3.08 10.67 2.33 11.41 2.33 12.33C2.33 13.25 3.08 14.00 4.00 14.00C4.92 14.00 5.67 13.25 5.67 12.33C5.67 11.41 4.92 10.67 4.00 10.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='ready preparing tearing-down failed'/>
+  <path d='M8.00 8.00L10.67 8.00C11.40 8.00 12.00 8.60 12.00 9.33L12.00 10.67C12.92 10.67 13.67 11.41 13.67 12.33C13.67 13.25 12.92 14.00 12.00 14.00C11.08 14.00 10.33 13.25 10.33 12.33C10.33 11.41 11.08 10.67 12.00 10.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
         gpa:stroke='foreground' gpa:states='ready failed'
         gpa:transition-type='animate' gpa:transition-duration='320ms' gpa:transition-easing='ease-out'
-        lys:pose-states='failed' lys:pose-duration='320ms' lys:pose-easing='ease-in-out' lys:pose-trim='0 0.2542'/>
-  <path d='M8.00 10.67C8.00 9.00 12.00 9.67 12.00 8.00L12.00 5.33C13.10 5.33 14.00 4.44 14.00 3.33C14.00 2.23 13.10 1.33 12.00 1.33C10.90 1.33 10.00 2.23 10.00 3.33C10.00 4.44 10.90 5.33 12.00 5.33' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00' stroke-opacity='0.35'
-        gpa:stroke='foreground' gpa:states='preparing tearing-down'/>
-  <path d='M8.00 10.67C8.00 9.00 12.00 9.67 12.00 8.00L12.00 5.33' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        lys:pose-states='failed' lys:pose-duration='320ms' lys:pose-easing='ease-in-out' lys:pose-trim='0 0.2870'/>
+  <path d='M12.00 10.67C12.92 10.67 13.67 11.41 13.67 12.33C13.67 13.25 12.92 14.00 12.00 14.00C11.08 14.00 10.33 13.25 10.33 12.33C10.33 11.41 11.08 10.67 12.00 10.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00' stroke-opacity='0.35'
+        gpa:stroke='foreground' gpa:states='preparing'/>
+  <path d='M8.00 8.00L10.67 8.00C11.40 8.00 12.00 8.60 12.00 9.33L12.00 10.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
         gpa:stroke='foreground' gpa:states='preparing'
         gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'
         gpa:animation-type='automatic' gpa:animation-direction='normal' gpa:animation-duration='1400ms' gpa:animation-repeat='indefinite' gpa:animation-easing='ease-in-out'/>
-  <path d='M12.00 5.33C13.10 5.33 14.00 4.44 14.00 3.33C14.00 2.23 13.10 1.33 12.00 1.33C10.90 1.33 10.00 2.23 10.00 3.33C10.00 4.44 10.90 5.33 12.00 5.33' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
-        gpa:stroke='foreground' gpa:states='tearing-down'
-        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'
-        gpa:animation-type='automatic' gpa:animation-direction='reverse' gpa:animation-duration='1400ms' gpa:animation-repeat='indefinite' gpa:animation-easing='ease-in-out'/>
-  <path d='M10.33 1.67L13.67 5.00' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
-        gpa:stroke='foreground' gpa:states='failed'
-        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out'/>
-  <path d='M13.67 1.67L10.33 5.00' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
-        gpa:stroke='foreground' gpa:states='failed'
-        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:transition-delay='70ms'/>
+  <path d='M9.60 8.00L9.61 8.00M11.19 8.11L11.19 8.11M12.00 9.33L12.00 9.34' fill='none' stroke='rgb(0,0,0)' stroke-width='1.00' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='tearing-down' lys:weight='regular'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'/>
+  <path d='M10.38 8.00L10.39 8.00M12.00 9.33L12.00 9.34' fill='none' stroke='rgb(0,0,0)' stroke-width='1.00' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='tearing-down' lys:weight='bold'
+        gpa:transition-type='fade' gpa:transition-duration='200ms' gpa:transition-easing='ease-in-out'/>
+  <path d='M11.00 11.33L13.00 13.33' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='tearing-down failed'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:origin='0.5'/>
+  <path d='M13.00 11.33L11.00 13.33' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'
+        gpa:stroke='foreground' gpa:states='tearing-down failed'
+        gpa:transition-type='animate' gpa:transition-duration='260ms' gpa:transition-easing='ease-out' gpa:transition-delay='70ms' gpa:origin='0.5'/>
 </svg>

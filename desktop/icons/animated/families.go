@@ -390,11 +390,13 @@ func controlCenter() Family {
 	}
 }
 
-// treeman is a repository's root with two worktrees branching off it:
-// the new branch's stem grows again and again towards a faint leaf
-// while a worktree is prepared, its leaf withers again and again on a
-// faint stem while one is torn down, and on a failure its leaf unwinds
-// into the stem and a cross is drawn where it was.
+// treeman is a repository's tree: its root at the top, a trunk, and a
+// crossbar that turns down into two worktrees, each a leaf. While a
+// worktree is prepared, its leaf waits faint and its stem grows from
+// the trunk towards it again and again. While one is reaped, its branch
+// draws back into the trunk and leaves a dotted trail, with a cross in
+// place of its leaf. On a failure the leaf unwinds back to the corner
+// and the cross is drawn where it was.
 func treeman() Family {
 	const (
 		ready       = config.TreemanReady
@@ -403,8 +405,7 @@ func treeman() Family {
 		failed      = config.TreemanFailed
 	)
 	every := states{ready, preparing, tearingDown, failed}
-	branch := a("treeman", "branch-right")
-	growth := func(d Direction) *Loop { return &Loop{Direction: d, Duration: growTime, Easing: EaseInOut} }
+	ended := states{tearingDown, failed}
 	sprout := Motion{Transition: Draw, Duration: blendTime, Easing: EaseOut, Origin: FromStart}
 	return Family{
 		Name:    config.TreemanAnimatedIcon,
@@ -412,13 +413,14 @@ func treeman() Family {
 		Initial: ready,
 		Layers: []Layer{
 			cut(a("treeman", "root"), every),
+			cut(a("treeman", "trunk"), every),
 			cut(a("treeman", "branch-left"), every),
-			{Stroke: branch, States: states{ready, failed}, Motion: sprout, Pose: &Pose{States: states{failed}, Keep: 1, Blend: blended}},
-			track(branch, states{preparing, tearingDown}),
-			looping(a("treeman", "stem-right"), states{preparing}, growth(Grow)),
-			looping(a("treeman", "leaf-right"), states{tearingDown}, growth(Shrink)),
-			lit(a("treeman", "cross-a"), states{failed}, drawn(FromStart, 0)),
-			lit(a("treeman", "cross-b"), states{failed}, drawn(FromStart, stagger)),
+			{Stroke: a("treeman", "branch-right"), States: states{ready, failed}, Motion: sprout, Pose: &Pose{States: states{failed}, Keep: 2, Blend: blended}},
+			track(a("treeman", "leaf-right"), states{preparing}),
+			looping(a("treeman", "stem-right"), states{preparing}, &Loop{Direction: Grow, Duration: growTime, Easing: EaseInOut}),
+			lit(a("treeman", "stem-right-dotted"), states{tearingDown}, faded),
+			lit(a("treeman", "cross-a"), ended, drawn(FromMiddle, 0)),
+			lit(a("treeman", "cross-b"), ended, drawn(FromMiddle, stagger)),
 		},
 	}
 }
