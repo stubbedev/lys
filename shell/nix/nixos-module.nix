@@ -53,19 +53,8 @@ in
   imports = [
     self.nixosModules.lys-settings
     ../../nix/persistence.nix
-    (lib.mkRemovedOptionModule [ "programs" "lys-shell" "secrets" "enable" ] ''
-      lys-secrets moved to its own flake, github:stubbedev/lys-secrets: import
-      its nixosModules.lys-secrets or .lys-login and set `services.lys-secrets.enable = true;`.
-    '')
-    (lib.mkRemovedOptionModule [ "programs" "lys-shell" "greeter" ] ''
-      lys-login moved to its own flake, github:stubbedev/lys-login: import
-      its nixosModules.lys-secrets or .lys-login and use `programs.lys-login.greeter`.
-    '')
-    (lib.mkRemovedOptionModule [ "programs" "lys-shell" "lock" ] ''
-      lys-login moved to its own flake, github:stubbedev/lys-login: import
-      its nixosModules.lys-secrets or .lys-login and use `programs.lys-login.lock`.
-    '')
-  ];
+  ]
+  ++ import ./removed-options.nix lib "nixosModules" ", which nixosModules.lys imports and `programs.lys.enable = true;` turns on";
 
   options.programs.lys-shell = {
     enable = lib.mkEnableOption "the lys-shell desktop shell";

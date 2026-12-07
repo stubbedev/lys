@@ -31,7 +31,10 @@
             {
               config._module.args = { inherit pkgs; };
               options = {
-                assertions = lib.mkOption { type = lib.types.anything; };
+                assertions = lib.mkOption {
+                  type = lib.types.listOf lib.types.anything;
+                  default = [ ];
+                };
                 home.packages = lib.mkOption { type = lib.types.listOf lib.types.package; };
                 systemd = lib.mkOption { type = lib.types.anything; };
                 xdg = lib.mkOption { type = lib.types.anything; };
@@ -464,6 +467,56 @@
                 echo "the package installs completions for lys-lock, which has no completions command" >&2; exit 1
               fi
               grep -q "unexpected argument 'completions'" ${withoutCompletions}/testBuildFailure.log || { echo "installing the completions of lys-lock failed for another reason:" >&2; cat ${withoutCompletions}/testBuildFailure.log >&2; exit 1; }
+              touch $out
+            '';
+          # Setting an option the shell's modules no longer have says which
+          # module of this flake has it now.
+          lys-shell-removed-options =
+            let
+              failed = config: map (a: a.message) (builtins.filter (a: !a.assertion) config.assertions);
+              cases = {
+                "NixOS secrets.enable" = {
+                  config = nixosWith { secrets.enable = true; };
+                  want = "Use services.lys-secrets.enable of github:stubbedev/lys's nixosModules.lys-secrets, which nixosModules.lys imports and `programs.lys.enable = true;` turns on.";
+                };
+                "NixOS greeter" = {
+                  config = nixosWith { greeter.enable = true; };
+                  want = "Use programs.lys-login.greeter of github:stubbedev/lys's nixosModules.lys-login, which nixosModules.lys imports and `programs.lys.enable = true;` turns on.";
+                };
+                "NixOS lock" = {
+                  config = nixosWith { lock.enable = true; };
+                  want = "Use programs.lys-login.lock of github:stubbedev/lys's nixosModules.lys-login, which nixosModules.lys imports and `programs.lys.enable = true;` turns on.";
+                };
+                "home-manager secrets.enable" = {
+                  config = homeWith { secrets.enable = true; };
+                  want = "Use services.lys-secrets.enable of github:stubbedev/lys's homeModules.lys-secrets: import it beside homeModules.lys-shell.";
+                };
+                "home-manager greeter" = {
+                  config = homeWith { greeter.enable = true; };
+                  want = "Use programs.lys-login.greeter of github:stubbedev/lys's homeModules.lys-login: import it beside homeModules.lys-shell.";
+                };
+                "home-manager lock" = {
+                  config = homeWith { lock.enable = true; };
+                  want = "Use programs.lys-login.lock of github:stubbedev/lys's homeModules.lys-login: import it beside homeModules.lys-shell.";
+                };
+              };
+              wrong = lib.filterAttrs (
+                _: c:
+                let
+                  messages = failed c.config;
+                in
+                !lib.any (lib.hasInfix c.want) messages || lib.any (lib.hasInfix "github:stubbedev/lys-") messages
+              ) cases;
+              clean = !lib.any (lib.hasInfix "programs.lys-shell") (failed (nixosWith { }) ++ failed (homeWith { }));
+            in
+            pkgs.runCommand "lys-shell-removed-options" { } ''
+              ${lib.concatStrings (
+                lib.mapAttrsToList (
+                  name: c: "echo ${lib.escapeShellArg "${name} says ${builtins.toJSON (failed c.config)}, want ${c.want}"} >&2\n"
+                ) wrong
+              )}
+              ${lib.optionalString (wrong != { }) "exit 1"}
+              ${lib.optionalString (!clean) "echo 'the modules name a removed option no one set' >&2; exit 1"}
               touch $out
             '';
           lys-shell-wrapper-vulkan = pkgs.runCommand "lys-shell-wrapper-vulkan" { } ''
