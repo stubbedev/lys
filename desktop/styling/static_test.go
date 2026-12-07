@@ -125,3 +125,25 @@ func TestStaticCSSParsesClean(t *testing.T) {
 		t.Errorf("  %s", w)
 	}
 }
+
+// The treeman icon draws its own motion in every state, so no rule
+// animates the bar's treeman icon on top of it; a failure still tints
+// it with the error color.
+func TestTreemanIconCarriesNoStylesheetAnimation(t *testing.T) {
+	var failedTint bool
+	for rule := range strings.SplitSeq(StaticCSS, "}") {
+		selector, body, ok := strings.Cut(rule, "{")
+		if !ok || !strings.Contains(selector, ".treeman") {
+			continue
+		}
+		if strings.Contains(body, "animation") {
+			t.Errorf("rule %q animates the treeman icon:%s", strings.TrimSpace(selector), body)
+		}
+		if strings.Contains(selector, ".treeman.failed") && strings.Contains(body, "--status-error") {
+			failedTint = true
+		}
+	}
+	if !failedTint {
+		t.Error("no rule tints a failed treeman icon with --status-error")
+	}
+}

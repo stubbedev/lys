@@ -32,7 +32,7 @@ func TestReducedMotionTurnsEveryTransitionIntoAFade(t *testing.T) {
 	if a.PagesSlide() {
 		t.Error("pages still slide")
 	}
-	if css := a.CSSOverrides(); !strings.Contains(css, "--cfg-anim-spin: 0s") || strings.Contains(css, "--duration-normal: 0ms") {
+	if css := a.CSSOverrides(); !strings.Contains(css, "--cfg-anim-media-spin: 0s") || strings.Contains(css, "--duration-normal: 0ms") {
 		t.Errorf("indicators should stop and colour fades stay: %s", css)
 	}
 	a.ReducedMotion, a.Enabled = true, false

@@ -42,7 +42,7 @@ func TestBundleCarriesStaticThemeAndUserCSS(t *testing.T) {
 		t.Error("the [animations] overrides are missing or precede the theme")
 	}
 	cfg.Animations.Indicators = false
-	if !strings.Contains(theme.Bundle(), "--cfg-anim-spin: 0s;") {
+	if !strings.Contains(theme.Bundle(), "--cfg-anim-media-spin: 0s;") {
 		t.Error("indicators off did not freeze the looping animations")
 	}
 	cfg.Animations.Indicators = true

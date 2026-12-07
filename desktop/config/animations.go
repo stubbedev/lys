@@ -256,7 +256,7 @@ func (a AnimationsConfig) CSSOverrides() string {
 	}
 	frozen := ""
 	if !a.Enabled || !a.Indicators || a.Reduced() {
-		frozen = "    --cfg-anim-spin: 0s;\n    --cfg-anim-media-spin: 0s;\n    " +
+		frozen = "    --cfg-anim-media-spin: 0s;\n    " +
 			"--cfg-anim-scan: 0s;\n    --cfg-anim-blink: 0s;\n    --cfg-anim-pulse: 0s;\n"
 	}
 	return fmt.Sprintf(":root {\n    --duration-super-fast: %dms;\n    --duration-fast: %dms;\n    "+
