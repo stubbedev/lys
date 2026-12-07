@@ -21,9 +21,29 @@ type fakeDevice struct {
 	fn       func(selectionOffer)
 	claims   []*fakeClaim
 	claimErr error
+	syncs    []func()
+	syncErr  error
 }
 
 func (d *fakeDevice) watch(fn func(selectionOffer)) { d.fn = fn }
+
+func (d *fakeDevice) afterSync(fn func()) error {
+	if d.syncErr != nil {
+		return d.syncErr
+	}
+	d.syncs = append(d.syncs, fn)
+	return nil
+}
+
+// sync answers every sync sent so far, as the compositor does once it
+// processed what came before them.
+func (d *fakeDevice) sync() {
+	syncs := d.syncs
+	d.syncs = nil
+	for _, fn := range syncs {
+		fn()
+	}
+}
 
 // claim ends the previous claim on sel first, as the device does.
 func (d *fakeDevice) claim(sel app.Selection, src app.SelectionSource) (selectionClaim, error) {

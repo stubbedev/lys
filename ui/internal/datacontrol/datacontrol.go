@@ -107,6 +107,7 @@ type Device struct {
 	mgr     wireManager
 	dev     wireDevice
 	invoke  func(func())
+	sync    func(func()) error
 
 	// pending holds offers the compositor introduced whose selection
 	// event has not arrived yet, with the mimes gathered so far.
@@ -126,12 +127,13 @@ type selectionHandler struct {
 
 // newDevice builds the device core over a manager; the wire adapter
 // creates the protocol device with the core as its event sink.
-func newDevice(proto Protocol, primary bool, mgr wireManager, invoke func(func())) *Device {
+func newDevice(proto Protocol, primary bool, mgr wireManager, invoke func(func()), sync func(func()) error) *Device {
 	return &Device{
 		proto:   proto,
 		primary: primary,
 		mgr:     mgr,
 		invoke:  invoke,
+		sync:    sync,
 		pending: make(map[wireOffer]*Offer),
 		sources: make(map[wireSource]*Claim),
 	}
@@ -168,6 +170,21 @@ func (d *Device) OnSelection(fn func(sel Selection, offer *Offer)) (remove func(
 	return func() {
 		d.handlers = slices.DeleteFunc(d.handlers, func(x *selectionHandler) bool { return x == h })
 	}
+}
+
+// AfterSync runs fn once the compositor answered a sync sent now: it
+// has processed every request it received before, and every selection
+// event it sent before answering has been dispatched. A selection that
+// another client empties and refills in one batch of requests has
+// therefore been refilled by the time fn runs.
+func (d *Device) AfterSync(fn func()) error {
+	if d.finished {
+		return ErrFinished
+	}
+	if err := d.sync(fn); err != nil {
+		return fmt.Errorf("datacontrol: sync: %w", err)
+	}
+	return nil
 }
 
 // Source is what a claim offers: the mime types, in the order

@@ -40,6 +40,7 @@ type fakeDevice struct {
 	selections []wireSource
 	primaries  []wireSource
 	destroyed  bool
+	syncs      []func()
 }
 
 func (d *fakeDevice) setSelection(s wireSource) error {
@@ -104,7 +105,10 @@ func (o *fakeOffer) destroy() error {
 func newTestDevice(primary bool) (*Device, *fakeManager, *fakeDevice) {
 	mgr := &fakeManager{}
 	dev := &fakeDevice{}
-	d := newDevice(ProtocolExt, primary, mgr, func(fn func()) { fn() })
+	d := newDevice(ProtocolExt, primary, mgr, func(fn func()) { fn() }, func(fn func()) error {
+		dev.syncs = append(dev.syncs, fn)
+		return nil
+	})
 	d.dev = dev
 	return d, mgr, dev
 }
@@ -732,5 +736,29 @@ func TestSendRequestsCloseTheirFds(t *testing.T) {
 		if n := strings.Count(strings.Join(served, " "), want); n != events {
 			t.Errorf("%q served %d times, want %d", want, n, events)
 		}
+	}
+}
+
+// AfterSync hands fn to the session's sync while the device lives, and
+// fails with ErrFinished, queueing nothing, once it was retired.
+func TestAfterSyncWaitsForTheCompositorUntilTheDeviceFinished(t *testing.T) {
+	d, _, dev := newTestDevice(true)
+	ran := false
+	if err := d.AfterSync(func() { ran = true }); err != nil {
+		t.Fatalf("AfterSync on a live device: %v", err)
+	}
+	if ran || len(dev.syncs) != 1 {
+		t.Fatalf("ran %v with %d syncs queued, want it waiting on one", ran, len(dev.syncs))
+	}
+	dev.syncs[0]()
+	if !ran {
+		t.Fatal("the sync's answer did not run fn")
+	}
+	d.finish()
+	if err := d.AfterSync(func() { t.Error("ran after the device finished") }); !errors.Is(err, ErrFinished) {
+		t.Fatalf("AfterSync on a finished device = %v, want ErrFinished", err)
+	}
+	if len(dev.syncs) != 1 {
+		t.Fatalf("%d syncs queued, want none past the first", len(dev.syncs))
 	}
 }

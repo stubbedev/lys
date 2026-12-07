@@ -49,11 +49,14 @@ type Clipboard struct {
 	// now, nil while the selection is ours, empty, or nothing the
 	// history keeps. Loop goroutine only.
 	current *pendingRead
-	// orphan is the read of a copy whose owner let go of the selection
-	// before the read was recorded: the history takes the selection
-	// over once it is, unless another copy arrives first. Loop
-	// goroutine only.
+	// orphan is the read of the copy whose owner let go of the
+	// selection: the history takes the selection over once the read is
+	// recorded and the compositor answered a sync, unless another copy
+	// arrives first. Loop goroutine only.
 	orphan *pendingRead
+	// orphanSynced is whether the compositor answered the sync sent
+	// when orphan's owner let go. Loop goroutine only.
+	orphanSynced bool
 }
 
 // pendingRead is one selection read, streaming off the heap into buf.
@@ -97,6 +100,9 @@ type selectionDevice interface {
 	watch(fn func(selectionOffer))
 	// claim takes sel with src.
 	claim(sel app.Selection, src app.SelectionSource) (selectionClaim, error)
+	// afterSync runs fn once the compositor answered a sync sent now,
+	// every selection change it announced before then dispatched.
+	afterSync(fn func()) error
 }
 
 // selectionClaim is our hold on one selection.
@@ -445,17 +451,40 @@ func (c *Clipboard) selectionChanged(offer selectionOffer) {
 }
 
 // ownerGone takes the emptied clipboard over with the entry the copy on
-// it became: at once when it is recorded, once it is while its read is
-// still in flight. A copy the history did not keep, and our own
-// selection cleared by someone else, stay gone. Loop goroutine.
+// it became, once that is recorded and the compositor answered a sync:
+// an owner replacing its copy may let go of the old one before it sets
+// the new one, as Chromium does, and the new one, announced before the
+// answer, must not be overwritten with the old. A copy the history did
+// not keep, and our own selection cleared by someone else, stay gone.
+// Loop goroutine.
 func (c *Clipboard) ownerGone() {
 	r := c.current
 	c.current = nil
-	switch {
-	case r == nil:
-	case !r.flushed:
-		c.orphan = r
-	case r.id != 0:
+	if r == nil || (r.flushed && r.id == 0) {
+		return
+	}
+	c.orphan, c.orphanSynced = r, false
+	if err := c.dev.afterSync(func() {
+		if c.orphan != r {
+			return
+		}
+		c.orphanSynced = true
+		c.adoptOrphan()
+	}); err != nil {
+		c.orphan = nil
+		log.Printf("clipboard: cannot take the emptied clipboard over: %v", err)
+	}
+}
+
+// adoptOrphan takes the selection over with the orphaned copy once its
+// read is recorded and the sync answered. Loop goroutine.
+func (c *Clipboard) adoptOrphan() {
+	r := c.orphan
+	if r == nil || !r.flushed || !c.orphanSynced {
+		return
+	}
+	c.orphan = nil
+	if r.id != 0 {
 		c.takeOver(r.id)
 	}
 }
@@ -494,20 +523,17 @@ func (c *Clipboard) finishRead(r *pendingRead, ok bool) {
 // over with an orphaned one. Reads finishing after Close were freed
 // with the queue.
 func (c *Clipboard) flushReads() {
-	if orphan := c.recordFinished(); orphan != 0 {
-		c.takeOver(orphan)
-	}
+	c.recordFinished()
+	c.adoptOrphan()
 }
 
-// recordFinished is flushReads' bookkeeping under c.mu: it returns the
-// entry an orphaned read became, 0 for none.
-func (c *Clipboard) recordFinished() uint64 {
+// recordFinished is flushReads' bookkeeping under c.mu.
+func (c *Clipboard) recordFinished() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
-		return 0
+		return
 	}
-	var orphan uint64
 	for len(c.reads) > 0 && c.reads[0].done {
 		r := c.reads[0]
 		if r.ok {
@@ -515,14 +541,9 @@ func (c *Clipboard) recordFinished() uint64 {
 			c.changedLocked()
 		}
 		r.flushed = true
-		if r == c.orphan {
-			c.orphan = nil
-			orphan = r.id
-		}
 		c.reads[0] = nil
 		c.reads = c.reads[1:]
 	}
-	return orphan
 }
 
 // remember hands a finished read's bytes to the history. c.mu held.
@@ -558,6 +579,8 @@ func (d dataControl) watch(fn func(selectionOffer)) {
 		fn(offer)
 	})
 }
+
+func (d dataControl) afterSync(fn func()) error { return d.dc.AfterSync(fn) }
 
 func (d dataControl) claim(sel app.Selection, src app.SelectionSource) (selectionClaim, error) {
 	cl, err := d.dc.SetSelection(sel, src)

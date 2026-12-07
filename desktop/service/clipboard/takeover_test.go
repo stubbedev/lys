@@ -38,6 +38,10 @@ func TestAnEmptiedClipboardIsTakenOverWithTheCopy(t *testing.T) {
 			remember(dev, tc.mime, tc.data)
 
 			dev.announce(nil)
+			if len(dev.claims) != 0 {
+				t.Fatal("took the clipboard over before the compositor answered a sync")
+			}
+			dev.sync()
 
 			claim := onlyClaim(t, dev)
 			if !claim.live || claim.src.Mimes[0] != tc.mime {
@@ -59,6 +63,7 @@ func TestACopyStillBeingReadIsTakenOverOnceRecorded(t *testing.T) {
 	dev.announce(offer)
 
 	dev.announce(nil)
+	dev.sync()
 	if len(dev.claims) != 0 {
 		t.Fatal("took the clipboard over before the copy was read")
 	}
@@ -76,6 +81,7 @@ func TestACopyAlreadyInTheHistoryIsTakenOverAsThatEntry(t *testing.T) {
 	remember(dev, textMime, "again")
 
 	dev.announce(nil)
+	dev.sync()
 
 	if got := onlyClaim(t, dev).paste(t, textMime); got != "again" {
 		t.Fatalf("pasted %q", got)
@@ -110,6 +116,7 @@ func TestWhatTheHistoryDidNotKeepStaysGone(t *testing.T) {
 			copyIt(c, dev)
 
 			dev.announce(nil)
+			dev.sync()
 
 			if len(dev.claims) != 0 {
 				t.Fatalf("took the clipboard over with %q", dev.claims[0].paste(t, textMime))
@@ -128,6 +135,7 @@ func TestOurOwnSelectionClearedIsNotTakenBack(t *testing.T) {
 
 	dev.claims[0].cancel()
 	dev.announce(nil)
+	dev.sync()
 
 	if len(dev.claims) != 1 {
 		t.Fatalf("%d claims after our own selection was cleared, want the one restore", len(dev.claims))
@@ -144,6 +152,7 @@ func TestAnOrphanedReadYieldsToTheNextCopy(t *testing.T) {
 
 	gone.finish("gone")
 	next.finish("next")
+	dev.sync()
 
 	if len(dev.claims) != 0 {
 		t.Fatalf("took over the next copy's clipboard with %q", dev.claims[0].paste(t, textMime))
@@ -194,5 +203,43 @@ func TestCopyForPasteOfAGoneEntryClaimsNothing(t *testing.T) {
 	}
 	if len(dev.claims) != 0 {
 		t.Fatalf("claims = %+v", dev.claims)
+	}
+}
+
+// An owner that lets go of its copy before it sets the next one, as
+// Chromium replaces its clipboard source, empties the clipboard for no
+// longer than one batch of its requests: the next copy, announced
+// before the compositor answers the sync, stays on the clipboard, and
+// the history keeps both.
+func TestACopyReplacedByItsOwnerIsNotTakenBack(t *testing.T) {
+	c, dev := newTestClipboard(t, nil)
+	remember(dev, textMime, "first")
+
+	dev.announce(nil)
+	next := &fakeOffer{mimes: []string{textMime}}
+	dev.announce(next)
+	dev.sync()
+	next.finish("second")
+
+	if len(dev.claims) != 0 {
+		t.Fatalf("took the clipboard over with %q over the owner's next copy", dev.claims[0].paste(t, textMime))
+	}
+	if got := texts(c.history); !slices.Equal(got, []string{"second", "first"}) {
+		t.Fatalf("entries = %v", got)
+	}
+}
+
+// Without a sync to wait for, an emptied clipboard stays empty rather
+// than be taken over blind.
+func TestAnEmptiedClipboardStaysEmptyWithoutASync(t *testing.T) {
+	_, dev := newTestClipboard(t, nil)
+	remember(dev, textMime, "copied")
+	dev.syncErr = app.ErrDataControlFinished
+
+	dev.announce(nil)
+	dev.sync()
+
+	if len(dev.claims) != 0 {
+		t.Fatalf("took the clipboard over with %q without a sync", dev.claims[0].paste(t, textMime))
 	}
 }

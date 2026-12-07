@@ -61,7 +61,7 @@ func Bind(sess *wlsession.Session, invoke func(func())) (*Device, error) {
 		return nil, ErrUnavailable
 	}
 	if mgr := sess.ExtDataControlManager(); mgr != nil {
-		d := newDevice(ProtocolExt, true, extManager{mgr}, invoke)
+		d := newDevice(ProtocolExt, true, extManager{mgr}, invoke, sess.AfterSync)
 		dev, err := mgr.GetDataDevice(seat)
 		if err != nil {
 			return nil, err
@@ -70,7 +70,7 @@ func Bind(sess *wlsession.Session, invoke func(func())) (*Device, error) {
 		return d, nil
 	}
 	if mgr, version := sess.WlrDataControlManager(); mgr != nil {
-		d := newDevice(ProtocolWlr, version >= 2, wlrManager{mgr}, invoke)
+		d := newDevice(ProtocolWlr, version >= 2, wlrManager{mgr}, invoke, sess.AfterSync)
 		dev, err := mgr.GetDataDevice(seat)
 		if err != nil {
 			return nil, err
