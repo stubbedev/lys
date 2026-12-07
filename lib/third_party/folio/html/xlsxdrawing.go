@@ -93,6 +93,7 @@ func (c *xlsx) writeDrawings(b *strings.Builder, part, path string, g xlsxGrid) 
 			if placed >= xlsxMaxDrawings || c.o.full(b.Len()) {
 				return
 			}
+			a = chosen(a)
 			box, ok := g.anchorBox(a)
 			if !ok {
 				continue
@@ -148,8 +149,9 @@ func (c *xlsx) drawingLink(d, path string, h *xnode) string {
 	return ""
 }
 
-// writeChart writes the chart a graphic frame of the drawing part d
-// holds at box, drawn from the values its part caches; false for a
+// writeChart writes the chart, a DrawingML or a chartex one, a graphic
+// frame of the drawing part d holds at box, drawn from the values its
+// part caches; false for a
 // frame that holds no chart the workbook has.
 func (c *xlsx) writeChart(b *strings.Builder, d string, frame *xnode, box xlsxBox) bool {
 	part := c.o.target(d, frame.child("graphic").child("graphicData").child("chart").rel("id"))
@@ -161,9 +163,29 @@ func (c *xlsx) writeChart(b *strings.Builder, d string, frame *xnode, box xlsxBo
 		return false
 	}
 	name := "chart" + strconv.Itoa(len(c.pages)) + ".svg"
-	c.pages[name] = []byte(chartSVG(root, c.theme, box.w, box.h))
+	if root.child("chartData") != nil {
+		c.pages[name] = []byte(chartexSVG(root, c.theme, box.w, box.h))
+	} else {
+		c.pages[name] = []byte(chartSVG(root, c.theme, box.w, box.h))
+	}
 	b.WriteString(`<div class="drawing" style="left:` + strconv.Itoa(box.x) + "px;top:" + strconv.Itoa(box.y) + "px;width:" + strconv.Itoa(box.w) +
 		"px;height:" + strconv.Itoa(box.h) + `px"><img src="` + name + `" alt="` + esc(frame.child("nvGraphicFramePr").child("cNvPr").at("name")) +
 		`" style="width:` + strconv.Itoa(box.w) + "px;height:" + strconv.Itoa(box.h) + `px"/></div>`)
 	return true
+}
+
+// chosen is what an element stands for: itself, or, for a markup
+// compatibility choice, the content of its first Choice (lys reads every
+// extension Office writes so: chartex, Office 2010 drawing), else of its
+// Fallback.
+func chosen(n *xnode) *xnode {
+	if n.name != "AlternateContent" {
+		return n
+	}
+	for _, branch := range []string{"Choice", "Fallback"} {
+		if k := n.child(branch).children(); len(k) > 0 {
+			return k[0]
+		}
+	}
+	return n
 }

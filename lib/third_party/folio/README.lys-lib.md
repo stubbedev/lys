@@ -167,5 +167,19 @@ the series' own fills or the theme's accents cycled as Office cycles
 them. DrawingML colours (`srgbClr`, `schemeClr`, `sysClr`, `prstClr`
 with `lumMod`, `lumOff`, `tint`, `shade`, `alpha`) are read once for
 every format. A sheet's charts lie where their anchors put them. The
-renderer is shared: 3D views, chartex and DOCX, PPTX and
+renderer is shared: 3D views, region maps and DOCX, PPTX and
 ODF charts are later patches.
+
+### Office 2016 charts draw from their data
+
+`html/chartex.go`, `html/xlsxdrawing.go`: a chartex part
+(`cx:chartSpace`) draws from the data it keeps: waterfalls (subtotals,
+connectors, increase, decrease and total colours), histograms (bin
+size, bin count or Scott's rule; underflow and overflow bins; bins
+closed as the part says) and Pareto charts (sorted, the cumulative
+percentage on a second axis), funnels, box and whisker plots (exclusive
+or inclusive quartiles, mean, whiskers to 1.5 box lengths, outliers),
+treemaps (squarified) and sunbursts. A drawing's `mc:AlternateContent`
+stands for its Choice, so the chartex anchor Office writes beside its
+fallback picture draws. Region maps, which need geography the part
+does not hold, are not drawn.

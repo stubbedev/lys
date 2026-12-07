@@ -624,10 +624,11 @@ func (d *chartDraw) slice(cx, cy, r, inner, a0, a1 float64, col string) {
 		large = "1"
 	}
 	if a1-a0 >= 2*math.Pi-1e-9 {
-		d.b.WriteString(`<circle cx="` + f2(cx) + `" cy="` + f2(cy) + `" r="` + f2(r) + `" fill="` + col + `"/>`)
+		ring := "M" + f2(cx-r) + " " + f2(cy) + "A" + f2(r) + " " + f2(r) + " 0 1 1 " + f2(cx+r) + " " + f2(cy) + "A" + f2(r) + " " + f2(r) + " 0 1 1 " + f2(cx-r) + " " + f2(cy) + "Z"
 		if inner > 0 {
-			d.b.WriteString(`<circle cx="` + f2(cx) + `" cy="` + f2(cy) + `" r="` + f2(inner) + `" fill="#ffffff"/>`)
+			ring += "M" + f2(cx-inner) + " " + f2(cy) + "A" + f2(inner) + " " + f2(inner) + " 0 1 0 " + f2(cx+inner) + " " + f2(cy) + "A" + f2(inner) + " " + f2(inner) + " 0 1 0 " + f2(cx-inner) + " " + f2(cy) + "Z"
 		}
+		d.b.WriteString(`<path d="` + ring + `" fill="` + col + `" fill-rule="evenodd"/>`)
 		return
 	}
 	path := "M" + pt(r, a0) + "A" + f2(r) + " " + f2(r) + " 0 " + large + " 1 " + pt(r, a1)
