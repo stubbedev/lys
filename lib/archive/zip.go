@@ -54,7 +54,7 @@ const (
 const maxLinkBytes = 4096
 
 func (a *Archive) walkZip(ctx context.Context, visit func(Entry, io.Reader) error) error {
-	zr, err := zip.NewReader(a.at, a.info.Size())
+	zr, err := zip.NewReader(a.at, a.size)
 	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
 		return entryError(a.name, corrupt(err))
 	}

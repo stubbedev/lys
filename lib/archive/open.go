@@ -4,11 +4,11 @@ import (
 	"archive/tar"
 	"bufio"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"sync/atomic"
 )
@@ -21,7 +21,8 @@ type Archive struct {
 	path     string
 	name     string
 	info     fs.FileInfo
-	file     *os.File
+	src      *volumeSet
+	size     int64
 	at       counted
 }
 
@@ -44,49 +45,70 @@ func Open(path string) (*Archive, error) { return OpenWithPassword(path, "") }
 
 // OpenWithPassword is Open, the archive's encrypted entries decrypted
 // with password; one it does not decrypt fails with ErrPassword.
+//
+// A volume of an archive split in volumes (name.001…, or a split zip's
+// name.z01… and name.zip) opens the whole archive; a volume missing is
+// ErrMissingVolume, naming it.
 func OpenWithPassword(path, password string) (_ *Archive, err error) {
-	f, err := os.Open(path) //nolint:gosec // the archive the user opened
+	src, err := openSource(path)
 	if err != nil {
-		return nil, fmt.Errorf("archive: opening %s: %w", path, err)
+		return nil, err
 	}
 	defer func() {
 		if err != nil {
-			_ = f.Close()
+			err = errors.Join(err, src.close())
 		}
 	}()
-	info, err := f.Stat()
+	info, err := src.files[0].Stat()
 	if err != nil {
 		return nil, fmt.Errorf("archive: reading %s: %w", path, err)
 	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%w: %s is no regular file", ErrUnsupported, path)
-	}
-	a := &Archive{password: password, path: path, name: filepath.Base(path), info: info, file: f, at: counted{r: f, n: new(atomic.Int64)}}
-	head := make([]byte, min(info.Size(), int64(headBytes)))
-	if _, err := f.ReadAt(head, 0); err != nil {
+	a := &Archive{password: password, path: path, name: src.name, info: info, src: src, size: src.size, at: counted{r: src.r, n: new(atomic.Int64)}}
+	head := make([]byte, min(src.size, int64(headBytes)))
+	if _, err := src.r.ReadAt(head, 0); err != nil {
 		return nil, fmt.Errorf("archive: reading %s: %w", path, err)
 	}
 	if a.kind, err = detect(head, a.name, func(c Codec) (io.ReadCloser, error) { return decoder(c, a.section()) }); err != nil {
 		return nil, fmt.Errorf("archive: %s: %w", path, err)
 	}
+	if err := a.wholeSevenZip(head, path); err != nil {
+		return nil, err
+	}
 	return a, nil
+}
+
+// wholeSevenZip fails with ErrMissingVolume when the archive is a 7z
+// split in volumes whose start header points past the volumes found.
+func (a *Archive) wholeSevenZip(head []byte, path string) error {
+	if a.kind.Format != SevenZip || len(a.src.files) < 2 || len(head) < 32 {
+		return nil
+	}
+	end := 32 + binary.LittleEndian.Uint64(head[12:]) + binary.LittleEndian.Uint64(head[20:])
+	if end <= uint64(a.size) { //nolint:gosec // size is non-negative
+		return nil
+	}
+	m := numberedPart.FindStringSubmatch(filepath.Base(path))
+	if m == nil {
+		return nil
+	}
+	return fmt.Errorf("%w: %s.%03d", ErrMissingVolume, a.name, len(a.src.files)+1)
 }
 
 // Kind is what the archive is.
 func (a *Archive) Kind() Kind { return a.kind }
 
 // Size is how long the archive is, in bytes.
-func (a *Archive) Size() int64 { return a.info.Size() }
+func (a *Archive) Size() int64 { return a.size }
 
 // Read is how many of the archive's bytes were read so far.
 func (a *Archive) Read() int64 { return a.at.n.Load() }
 
 // Close closes the archive's file.
-func (a *Archive) Close() error { return a.file.Close() }
+func (a *Archive) Close() error { return a.src.close() }
 
 // section reads the archive from its start, buffered.
 func (a *Archive) section() io.Reader {
-	return bufio.NewReaderSize(io.NewSectionReader(a.at, 0, a.info.Size()), 1<<16)
+	return bufio.NewReaderSize(io.NewSectionReader(a.at, 0, a.size), 1<<16)
 }
 
 // Walk calls visit with each entry in the order the archive holds

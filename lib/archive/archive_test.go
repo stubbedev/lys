@@ -1368,3 +1368,90 @@ func TestRar5ChecksFilesByTheirBlake2spHash(t *testing.T) {
 		t.Errorf("a flipped stored byte: %v, want ErrCorrupt naming sub/hello.txt", err)
 	}
 }
+
+// gunzipInto writes the gzipped fixture name, decompressed, to dir
+// under its name without ".gz".
+func gunzipInto(t *testing.T, dir, name string) {
+	t.Helper()
+	f, err := os.Open(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	r, err := decoder(Gzip, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, strings.TrimSuffix(name, ".gz")), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// copyFixtures copies the fixtures names into a folder of their own.
+func copyFixtures(t *testing.T, names ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, n := range names {
+		data, err := os.ReadFile(filepath.Join("testdata", n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, n), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func TestA7zSplitInVolumesOpensFromAnyOfThem(t *testing.T) {
+	dir := copyFixtures(t, "vol.7z.001", "vol.7z.002", "vol.7z.003")
+	for _, part := range []string{"vol.7z.001", "vol.7z.002", "vol.7z.003"} {
+		got := summed(t, extractAll(t, filepath.Join(dir, part)))
+		if !strings.HasSuffix(got["words.txt"], wordsSum) || !strings.HasSuffix(got["code.bin"], codeSum) || got["sub/hello.txt"] != "-rw-r--r-- hello from 7-Zip\n" {
+			t.Errorf("from %s: %v", part, got)
+		}
+	}
+	gap := copyFixtures(t, "vol.7z.001", "vol.7z.003")
+	if _, err := Open(filepath.Join(gap, "vol.7z.001")); !errors.Is(err, ErrMissingVolume) || !strings.Contains(err.Error(), "vol.7z.002") {
+		t.Errorf("a volume missing between two: %v, want ErrMissingVolume naming vol.7z.002", err)
+	}
+	short := copyFixtures(t, "vol.7z.001", "vol.7z.002")
+	if _, err := Open(filepath.Join(short, "vol.7z.002")); !errors.Is(err, ErrMissingVolume) || !strings.Contains(err.Error(), "vol.7z.003") {
+		t.Errorf("the last volume missing: %v, want ErrMissingVolume naming vol.7z.003", err)
+	}
+	if _, err := Open(filepath.Join(copyFixtures(t, "vol.7z.002", "vol.7z.003"), "vol.7z.002")); !errors.Is(err, ErrMissingVolume) || !strings.Contains(err.Error(), "vol.7z.001") {
+		t.Errorf("the first volume missing: %v, want ErrMissingVolume naming vol.7z.001", err)
+	}
+}
+
+// linesSum is the SHA-256 of the 103890 bytes of lines the split zip
+// fixture stores.
+const linesSum = "a857566d7e9fd1871e107869bd1463d6a77e20aed9f0c9e225aabfaec9f75053"
+
+func TestASplitZipOpensFromAnyOfItsDisks(t *testing.T) {
+	dir := t.TempDir()
+	gunzipInto(t, dir, "split.z01.gz")
+	gunzipInto(t, dir, "split.zip.gz")
+	for _, part := range []string{"split.zip", "split.z01"} {
+		got := summed(t, extractAll(t, filepath.Join(dir, part)))
+		if !strings.HasSuffix(got["lines.txt"], linesSum) || !strings.HasSuffix(got["words.txt"], wordsSum) || !strings.HasSuffix(got["sub/hello.txt"], "hello, split\n") {
+			t.Errorf("from %s: %v", part, got)
+		}
+	}
+	missing := t.TempDir()
+	gunzipInto(t, missing, "split.zip.gz")
+	data, err := os.ReadFile(filepath.Join(missing, "split.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(missing, "split.z02"), data[:10], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := extract(t, filepath.Join(missing, "split.zip"), 1<<40, DefaultLimits); !errors.Is(err, ErrMissingVolume) || !strings.Contains(err.Error(), "split.z01") {
+		t.Errorf("a disk missing: %v, want ErrMissingVolume naming split.z01", err)
+	}
+}

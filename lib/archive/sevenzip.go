@@ -11,7 +11,7 @@ import (
 )
 
 func (a *Archive) walkSevenZip(ctx context.Context, visit func(Entry, io.Reader) error) error {
-	sz, err := sevenzip.Open(a.at, a.info.Size(), a.password)
+	sz, err := sevenzip.Open(a.at, a.size, a.password)
 	if err != nil {
 		return entryError(a.name, sevenZipError(err))
 	}
