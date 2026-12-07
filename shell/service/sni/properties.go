@@ -152,12 +152,25 @@ func readProperties(ctx context.Context, conn *dbus.Conn, base Item, want proper
 		call := obj.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, ItemIface, ip.name)
 		var v dbus.Variant
 		if err := call.Store(&v); err != nil && !absent(err) {
-			return nil, dbus.NoSequence, fmt.Errorf("%s.Get %s: %w", dbusx.PropertiesInterface, ip.name, err)
+			return readWhole(ctx, conn, base, sizes, fmt.Errorf("%s.Get %s: %w", dbusx.PropertiesInterface, ip.name, err))
 		}
 		if answered == dbus.NoSequence {
 			answered = call.ResponseSequence
 		}
 		ip.set(it, v.Value(), sizes)
+	}
+	return it, answered, nil
+}
+
+// readWhole reads the item through GetAll after one of its properties
+// failed to read on its own: Electron's items fail a Get of a property
+// they leave out of GetAll with org.freedesktop.DBus.Error.Failed
+// rather than UnknownProperty. Both failures are reported when GetAll
+// fails too.
+func readWhole(ctx context.Context, conn *dbus.Conn, base Item, sizes []int, getErr error) (*Item, dbus.Sequence, error) {
+	it, answered, err := readItem(ctx, conn, base.Bus, base.Path, sizes)
+	if err != nil {
+		return nil, dbus.NoSequence, errors.Join(getErr, err)
 	}
 	return it, answered, nil
 }

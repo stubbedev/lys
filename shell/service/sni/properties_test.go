@@ -215,3 +215,65 @@ type failingGet struct{}
 func (failingGet) Get(string, string) (dbus.Variant, *dbus.Error) {
 	return dbus.Variant{}, dbus.MakeFailedError(errors.New("broken item"))
 }
+
+// electronProps answers like an Electron app's item: GetAll leaves out
+// the properties it does not hold, and a Get of one of them fails with
+// org.freedesktop.DBus.Error.Failed, not UnknownProperty.
+type electronProps struct{ *countedProps }
+
+func (e electronProps) Get(iface, name string) (dbus.Variant, *dbus.Error) {
+	e.mu.Lock()
+	_, ok := e.props[name]
+	e.mu.Unlock()
+	if !ok {
+		return dbus.Variant{}, dbus.MakeFailedError(errors.New("error occurred in Get"))
+	}
+	return e.countedProps.Get(iface, name)
+}
+
+func TestAnIconSignalOfAnItemFailingGetForWhatItLacksReadsItWhole(t *testing.T) {
+	it := startCountedItem(t)
+	it.props.mu.Lock()
+	delete(it.props.props, "IconName")
+	it.props.mu.Unlock()
+	if err := it.conn.Export(electronProps{it.props}, "/StatusNotifierItem", dbusx.PropertiesInterface); err != nil {
+		t.Fatal(err)
+	}
+	it.props.set("IconPixmap", pixmapOf(32))
+	it.emit(t, "NewIcon")
+	items := waitItems(t, it.store, func(i []Item) bool {
+		return len(i[0].IconPixmap) == 1 && i[0].IconPixmap[0].Width == 32
+	})
+	if items[0].IconName != "" || items[0].ID != "counted" {
+		t.Errorf("the whole read of the item read %+v", items[0])
+	}
+}
+
+func TestAFailedGetAndAFailedGetAllAreBothReported(t *testing.T) {
+	bus := dbustest.Start(t)
+	store := NewStore()
+	reported := make(chan error, 4)
+	host, err := newHost(bus.Conn(t), store, answerTimeout, func(err error) { reported <- err })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = host.Close() })
+	item := startItem(t, bus, "plain")
+	item.register(t)
+	waitItems(t, store, func(i []Item) bool { return len(i) == 1 })
+	if err := item.conn.Export(failingGet{}, "/StatusNotifierItem", dbusx.PropertiesInterface); err != nil {
+		t.Fatal(err)
+	}
+	if err := item.conn.Emit("/StatusNotifierItem", ItemIface+".NewIcon"); err != nil {
+		t.Fatal(err)
+	}
+	got := waittest.For(t, reported, "the failed read of the icon")
+	for _, part := range []string{"Get IconName", "GetAll"} {
+		if !strings.Contains(got.Error(), part) {
+			t.Errorf("reported %v, want it to name %s", got, part)
+		}
+	}
+	if items := store.Items(); items[0].IconName != "first-icon" {
+		t.Errorf("a failed read changed the icon name to %q", items[0].IconName)
+	}
+}
