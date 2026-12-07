@@ -153,7 +153,10 @@ scatter charts (points joined unless their line is off), bubble charts
 stock charts (high-low lines, up and down bars, or a tick at the
 close), bar of pie and pie of pie (split by position, value, percentage
 or by name), surface charts seen from above in bands as Excel's contour
-draws them,
+draws them, trendlines (linear, exponential, logarithmic, polynomial,
+power, moving average; fitted by least squares as Excel fits them,
+reaching forward and back), logarithmic value axes and date category
+axes in their formats,
 each with its title, value axis (round ticks, its bounds, number format
 and gridlines; a plot naming a second value axis is measured by it, its
 labels on the far side, so combination charts draw), category labels, data labels and legend, coloured by

@@ -44,6 +44,7 @@ type chartSeries struct {
 	xs     []float64
 	sizes  []float64
 	noLine bool
+	trends []chartTrend
 }
 
 // chartPlot is one plot of a chart's plot area: what kind of chart it
@@ -81,6 +82,9 @@ type chart struct {
 	plots  []chartPlot
 	legend string
 	axis   chartAxis
+	// catFormat is the format a date axis writes its categories, serial
+	// dates, in; "" for categories written as they are.
+	catFormat string
 	// secondary is the value axis on the far side the plots on it are
 	// measured by, nil for none.
 	secondary *chartAxis
@@ -101,6 +105,8 @@ type chartAxis struct {
 	// onEdges puts the first and last categories' points on the plot's
 	// edges (crossBetween midCat) rather than in their bands' middles.
 	onEdges bool
+	// logBase is the base of a logarithmic axis, 0 for a linear one.
+	logBase float64
 }
 
 // readChart reads the chart part root, colouring by theme.
@@ -170,7 +176,7 @@ func readLabels(d *xnode) chartLabels {
 func (c *chart) readAxes(area *xnode) {
 	vals := area.all("valAx")
 	if len(vals) == 0 {
-		c.axis.catDeleted = on(area.child("catAx").child("delete"))
+		c.readCategoryAxis(area)
 		return
 	}
 	first := 0
@@ -181,7 +187,7 @@ func (c *chart) readAxes(area *xnode) {
 		}
 	}
 	c.axis = readAxis(vals[first])
-	c.axis.catDeleted = on(area.child("catAx").child("delete"))
+	c.readCategoryAxis(area)
 	for i, v := range vals {
 		if i == first {
 			continue
@@ -199,6 +205,20 @@ func (c *chart) readAxes(area *xnode) {
 	}
 }
 
+// readCategoryAxis reads the category axis, a date axis among them:
+// whether it is deleted, and the format a date axis writes its dates in.
+func (c *chart) readCategoryAxis(area *xnode) {
+	cat := area.child("catAx")
+	if d := area.child("dateAx"); d != nil {
+		cat = d
+		c.catFormat = d.child("numFmt").at("formatCode")
+		if c.catFormat == "" {
+			c.catFormat = "m/d/yyyy"
+		}
+	}
+	c.axis.catDeleted = on(cat.child("delete"))
+}
+
 func readAxis(v *xnode) chartAxis {
 	a := chartAxis{format: v.child("numFmt").at("formatCode"), gridlines: v.child("majorGridlines") != nil, deleted: on(v.child("delete")),
 		onEdges: v.child("crossBetween").at("val") == "midCat"}
@@ -207,6 +227,9 @@ func readAxis(v *xnode) chartAxis {
 	}
 	if f, err := strconv.ParseFloat(v.child("scaling").child("max").at("val"), 64); err == nil {
 		a.max = &f
+	}
+	if b, err := strconv.ParseFloat(v.child("scaling").child("logBase").at("val"), 64); err == nil && b >= 2 && b <= 1000 {
+		a.logBase = b
 	}
 	return a
 }
@@ -289,6 +312,7 @@ func (c chart) readSeries(s *xnode, index int, p chartPlot) chartSeries {
 		}
 	}
 	sr.sizes = cachedNumbers(s.child("bubbleSize").child("numRef").child("numCache"))
+	sr.trends = c.readTrends(s, sr.color)
 	return sr
 }
 
@@ -656,13 +680,20 @@ func (d *chartDraw) cartesian() {
 			continue
 		}
 		l, h := math.Min(lo[side], 0), math.Max(hi[side], 0)
+		if a.logBase > 0 {
+			l, h = lo[side], hi[side]
+		}
 		if a.min != nil {
 			l = *a.min
 		}
 		if a.max != nil {
 			h = *a.max
 		}
-		ticks[side] = niceTicks(l, h)
+		if a.logBase > 0 {
+			ticks[side] = logTicks(l, h, a.logBase)
+		} else {
+			ticks[side] = niceTicks(l, h)
+		}
 		if !a.deleted {
 			for _, t := range ticks[side] {
 				labelW[side] = math.Max(labelW[side], textWidth(d.axisNumber(t, *a)))
@@ -708,6 +739,7 @@ func (d *chartDraw) cartesian() {
 		}
 		f := frame
 		f.lo, f.hi = ticks[side][0], ticks[side][len(ticks[side])-1]
+		f.logBase = axes[side].logBase
 		frames[side] = &f
 	}
 	d.grid(frames[0], ticks[0], cats, *axes[0])
@@ -730,12 +762,14 @@ func (d *chartDraw) cartesian() {
 		switch p.kind {
 		case "bar", "bar3D":
 			d.bars(frameOf(p), p)
+			d.categoryTrends(frameOf(p), p)
 		}
 	}
 	for _, p := range d.c.plots {
 		switch p.kind {
 		case "line", "line3D":
 			d.lines(frameOf(p), p)
+			d.categoryTrends(frameOf(p), p)
 		case "stock":
 			d.stock(frameOf(p), p)
 		}
@@ -822,6 +856,25 @@ func niceTicks(lo, hi float64) []float64 {
 	return out
 }
 
+// logTicks are a logarithmic axis's ticks: the powers of base from at
+// or below lo to at or above hi, lo taken as 1 when it is not above 0.
+func logTicks(lo, hi, base float64) []float64 {
+	if !(lo > 0) {
+		lo = 1
+	}
+	hi = math.Max(hi, lo)
+	e0 := math.Floor(math.Log(lo)/math.Log(base) + 1e-9)
+	e1 := math.Ceil(math.Log(hi)/math.Log(base) - 1e-9)
+	if e1 <= e0 {
+		e1 = e0 + 1
+	}
+	var out []float64
+	for e := e0; e <= e1 && len(out) < 64; e++ {
+		out = append(out, math.Pow(base, e))
+	}
+	return out
+}
+
 // chartAxes is a cartesian plot's frame: where it lies, the values its
 // value axis runs from and to, how many categories it has, and whether
 // its categories run down rather than across.
@@ -831,12 +884,16 @@ type chartAxes struct {
 	n          int
 	horiz      bool
 	onEdges    bool
+	logBase    float64
 }
 
 // valuePos is where value v lies along the value axis: up from the
 // bottom, or right from the left for horizontal bars.
 func (a *chartAxes) valuePos(v float64) float64 {
 	f := (v - a.lo) / (a.hi - a.lo)
+	if a.logBase > 0 {
+		f = (math.Log(math.Max(v, a.lo)) - math.Log(a.lo)) / (math.Log(a.hi) - math.Log(a.lo))
+	}
 	if a.horiz {
 		return a.x + float64(f*a.w)
 	}
@@ -893,13 +950,27 @@ func (d *chartDraw) grid(a *chartAxes, ticks []float64, cats []string, axis char
 		if i >= len(cats) {
 			break
 		}
+		label := d.category(cats[i])
 		if a.horiz {
 			at, size := a.band(i)
-			d.text(a.x-6, at+float64(size/2)+4, cats[i], "end", chartFontPx, "#595959")
+			d.text(a.x-6, at+float64(size/2)+4, label, "end", chartFontPx, "#595959")
 			continue
 		}
-		d.text(a.point(i), a.y+a.h+chartFontPx+2, cats[i], "middle", chartFontPx, "#595959")
+		d.text(a.point(i), a.y+a.h+chartFontPx+2, label, "middle", chartFontPx, "#595959")
 	}
+}
+
+// category is a category's label: a date axis's serial date in its
+// format, any other category as it is.
+func (d *chartDraw) category(c string) string {
+	if d.c.catFormat == "" {
+		return c
+	}
+	v, err := strconv.ParseFloat(strings.TrimSpace(c), 64)
+	if err != nil {
+		return c
+	}
+	return parseNumFormat(d.c.catFormat, nil).number(v, d.c.epoch).text
 }
 
 // bars draws a bar plot's series: side by side, or stacked.
@@ -1005,6 +1076,35 @@ func stacks(p chartPlot, n int) (tops, bottoms [][]float64) {
 		}
 	}
 	return tops, bottoms
+}
+
+// categoryTrends draws the trendlines of a category plot's series,
+// category i's x being i+1 as Excel counts it.
+func (d *chartDraw) categoryTrends(a *chartAxes, p chartPlot) {
+	for _, s := range p.series {
+		if len(s.trends) == 0 {
+			continue
+		}
+		xs := make([]float64, len(s.vals))
+		for i := range xs {
+			xs[i] = float64(i + 1)
+		}
+		d.trends(s, xs, func(x, y float64) (float64, float64, bool) {
+			if a.n <= 0 || y < a.lo || y > a.hi {
+				return 0, 0, false
+			}
+			_, size := a.band(0)
+			pos := a.point(0) + float64((x-1)*size)
+			if a.onEdges && a.n > 1 {
+				pos = a.x + float64((x-1)*a.w)/float64(a.n-1)
+			}
+			if a.horiz {
+				at, sz := a.band(0)
+				return a.valuePos(y), at + float64(sz/2) - float64((x-1)*sz), true
+			}
+			return pos, a.valuePos(y), true
+		})
+	}
 }
 
 // lines draws a line plot's series, a point in each category, with
@@ -1144,6 +1244,14 @@ func (d *chartDraw) xy() {
 				case "scatter":
 					pts = append(pts, f2(x)+","+f2(yy))
 				}
+			}
+			if p.kind == "scatter" {
+				d.trends(s, s.xs, func(x, y float64) (float64, float64, bool) {
+					if x < xt[0] || x > xt[len(xt)-1] || y < yt[0] || y > yt[len(yt)-1] {
+						return 0, 0, false
+					}
+					return px(x), py(y), true
+				})
 			}
 			if p.kind != "scatter" || len(pts) == 0 {
 				continue

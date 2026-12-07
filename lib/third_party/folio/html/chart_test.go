@@ -116,6 +116,17 @@ var goldenCharts = map[string]string{
 	"chart-surface": chartPart("", `<c:surfaceChart>`+
 		series(0, "1", []string{"a", "b", "c", "d"}, []float64{1, 3, 5, 3}, "")+series(1, "2", []string{"a", "b", "c", "d"}, []float64{2, 6, 9, 5}, "")+
 		series(2, "3", []string{"a", "b", "c", "d"}, []float64{1, 4, 6, 2}, "")+`</c:surfaceChart>`, "r"),
+	"chart-trend": chartPart("", `<c:scatterChart><c:scatterStyle val="lineMarker"/>`+
+		strings.Replace(xySeries(0, "Data", []float64{1, 2, 3, 4, 5, 6}, []float64{1.2, 3.9, 9.1, 15.8, 25.3, 35.9}, nil, `<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>`),
+			"<c:xVal>", `<c:trendline><c:trendlineType val="linear"/><c:forward val="1"/></c:trendline><c:trendline><c:spPr><a:ln><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:ln></c:spPr><c:trendlineType val="poly"/><c:order val="2"/></c:trendline><c:xVal>`, 1)+
+		`</c:scatterChart><c:valAx><c:majorGridlines/></c:valAx><c:valAx/>`, ""),
+	"chart-log": chartPart("", `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>`+
+		series(0, "Size", []string{"a", "b", "c", "d"}, []float64{3, 40, 700, 9000}, "")+
+		`</c:barChart><c:catAx/><c:valAx><c:scaling><c:logBase val="10"/></c:scaling><c:majorGridlines/><c:numFmt formatCode="#,##0" sourceLinked="0"/></c:valAx>`, ""),
+	"chart-date": chartPart("", `<c:lineChart><c:grouping val="standard"/>`+
+		strings.Replace(series(0, "Visits", []string{"45292", "45323", "45352", "45383"}, []float64{10, 14, 12, 18}, ""),
+			"</c:ser>", `<c:trendline><c:trendlineType val="movingAvg"/><c:period val="2"/></c:trendline></c:ser>`, 1)+
+		`<c:marker val="1"/></c:lineChart><c:dateAx><c:numFmt formatCode="mmm yy" sourceLinked="0"/></c:dateAx><c:valAx><c:majorGridlines/></c:valAx>`, ""),
 	"chart-doughnut": chartPart("", `<c:doughnutChart><c:varyColors val="1"/>`+
 		series(0, "Share", []string{"One", "Two"}, []float64{3, 1}, "")+`<c:holeSize val="60"/></c:doughnutChart>`, "b"),
 }
@@ -127,8 +138,9 @@ var goldenCharts = map[string]string{
 // and without a line, bubbles sized by area, a radar with markers and
 // columns with a line on a secondary axis, a stock chart's high-low
 // lines and up and down bars, a bar of pie and a pie of pie split by
-// position and by value, and a surface seen from above, with their
-// titles, axes, gridlines and legends.
+// position and by value, a surface seen from above, linear and
+// polynomial trendlines, a logarithmic axis and a date axis with a
+// moving average, with their titles, axes, gridlines and legends.
 func TestChartsDrawAsTheirGoldens(t *testing.T) {
 	theme := ooxmlTheme{colors: map[string]string{}}
 	for _, name := range slices.Sorted(func(yield func(string) bool) {
@@ -346,5 +358,39 @@ func TestAnOfPieSplitsItsPoints(t *testing.T) {
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s splits %v, want %v", c.xml, got, c.want)
 		}
+	}
+}
+
+// Trendlines fit as Excel fits them: a line and a polynomial exactly
+// through points on them, an exponential through its logarithms, and a
+// moving average over its period; points that leave a fit undetermined
+// leave none.
+func TestTrendlinesFitTheirPoints(t *testing.T) {
+	xs := []float64{1, 2, 3, 4, 5}
+	near := func(f func(float64) float64, x, want float64) bool { return f != nil && math.Abs(f(x)-want) < 1e-6 }
+	line := chartTrend{kind: "linear"}.fit(xs, []float64{3, 5, 7, 9, 11})
+	if !near(line, 10, 21) {
+		t.Error("the linear fit through y = 2x + 1 misses x = 10")
+	}
+	square := chartTrend{kind: "poly", order: 2}.fit(xs, []float64{1, 4, 9, 16, 25})
+	if !near(square, 7, 49) {
+		t.Error("the quadratic fit through y = x² misses x = 7")
+	}
+	exp := chartTrend{kind: "exp"}.fit(xs, []float64{2, 4, 8, 16, 32})
+	if !near(exp, 6, 64) {
+		t.Error("the exponential fit through y = 2^x misses x = 6")
+	}
+	if (chartTrend{kind: "exp"}).fit(xs, []float64{1, -1, 2, 3, 4}) != nil {
+		t.Error("an exponential fit took a negative value")
+	}
+	if (chartTrend{kind: "poly", order: 3}).fit([]float64{1, 2}, []float64{1, 2}) != nil {
+		t.Error("a cubic fit through two points")
+	}
+	got := movingAverage([]float64{2, 4, 6, math.NaN(), 10}, 2)
+	if !math.IsNaN(got[0]) || got[1] != 3 || got[2] != 5 || got[3] != 6 || got[4] != 10 {
+		t.Errorf("the moving average of period 2 is %v", got)
+	}
+	if lt := logTicks(3, 9000, 10); !slices.Equal(lt, []float64{1, 10, 100, 1000, 10000}) {
+		t.Errorf("the log ticks from 3 to 9000 are %v", lt)
 	}
 }
