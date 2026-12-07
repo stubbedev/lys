@@ -12,26 +12,44 @@ import (
 )
 
 func (c *Compositor) PopupsChanged() error {
-	err := c.scheduleAll()
-	if c.inputPopupsMoved() {
-		err = errors.Join(err, c.refreshPointer())
+	placed := c.inputPopups()
+	var errs []error
+	for _, p := range placed {
+		errs = append(errs, p.tell())
 	}
-	return err
+	crossed := c.inputPopupsMoved(placed)
+	if len(crossed) == 0 {
+		return errors.Join(errs...)
+	}
+	return errors.Join(append(errs, c.scheduleOver(crossed), c.refreshPointer())...)
 }
 
-func (c *Compositor) inputPopupsMoved() bool {
-	placed := c.inputPopups()
-	moved := false
+func (c *Compositor) inputPopupsMoved(placed []placedInputPopup) []image.Rectangle {
+	var crossed []image.Rectangle
 	for root := range c.footprints {
 		if _, role := root.Role().(placedRole); role || slices.ContainsFunc(placed, func(p placedInputPopup) bool { return p.popup.Surface == root }) {
 			continue
 		}
-		moved = c.forgetFootprint(root) || moved
+		if was, seen := c.forgetFootprint(root); seen {
+			crossed = append(crossed, was)
+		}
 	}
 	for _, p := range placed {
-		moved = c.placeFootprint(p.popup.Surface, p.at) || moved
+		if was, moved := c.placeFootprint(p.popup.Surface, p.at); moved {
+			crossed = append(crossed, was, p.at)
+		}
 	}
-	return moved
+	return crossed
+}
+
+func (c *Compositor) scheduleOver(areas []image.Rectangle) error {
+	var errs []error
+	for _, o := range c.outputs {
+		if slices.ContainsFunc(areas, o.Logical().Overlaps) {
+			errs = append(errs, c.schedule(o))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func clampInto(r, bounds image.Rectangle) image.Rectangle {
@@ -57,6 +75,10 @@ type placedInputPopup struct {
 	popup  inputmethod.Popup
 	at     image.Rectangle
 	cursor image.Rectangle
+}
+
+func (p placedInputPopup) tell() error {
+	return p.popup.Placed(p.cursor.Sub(p.at.Min))
 }
 
 func (c *Compositor) placeInputPopup(p inputmethod.Popup) (placedInputPopup, bool) {
@@ -99,7 +121,7 @@ func (c *Compositor) inputPopupPlacement(root *surface.Surface) (image.Rectangle
 func (c *Compositor) drawInputPopups(pass *frame, o *output.Output, shown []*surface.Surface) ([]*surface.Surface, error) {
 	var errs []error
 	for _, p := range c.inputPopups() {
-		errs = append(errs, p.popup.Placed(p.cursor.Sub(p.at.Min)))
+		errs = append(errs, p.tell())
 		if p.at.Overlaps(o.Logical()) {
 			rims := len(pass.rims)
 			shown = c.drawBlurredTree(pass, o, p.popup.Surface, flat(p.at.Min), shown, render.Mask{}, 1, &c.decor.Blur.Look)

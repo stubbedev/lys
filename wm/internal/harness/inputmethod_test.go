@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"image"
 	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/wm/internal/backend/headless"
+	"github.com/stubbedev/lys/wm/internal/compositor"
 	cim "github.com/stubbedev/lys/wm/internal/protocol/client/inputmethod"
 	ctix "github.com/stubbedev/lys/wm/internal/protocol/client/textinput"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
@@ -340,5 +343,117 @@ func TestAnUnavailableInputMethodNeitherTypesNorGrabs(t *testing.T) {
 	other.c.Sync()
 	if len(grab.log) != 0 || grab.keymap != 0 {
 		t.Fatalf("an unavailable input method grabbed the keyboard: %q", grab.log)
+	}
+}
+
+func restingFrames(t *testing.T, h *Harness, ty *typist) []uint64 {
+	t.Helper()
+	ty.w.Stop()
+	ty.c.Sync()
+	var frames []uint64
+	h.Eventually("every output at rest", func(b *headless.Backend, c *compositor.Compositor) bool {
+		frames = frames[:0]
+		for _, o := range b.Outputs() {
+			frames = append(frames, o.Frames())
+		}
+		return settled(b, c) && quiet(b, c) && !slices.ContainsFunc(c.Outputs(), c.Animating)
+	})
+	return frames
+}
+
+func framedSince(h *Harness, before []uint64) []bool {
+	var framed []bool
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		for i, o := range b.Outputs() {
+			framed = append(framed, o.Frames() != before[i] || o.FrameOwed())
+		}
+		return nil
+	})
+	return framed
+}
+
+func typeWithoutMovingTheCursor(t *testing.T, ty *typist, commits int) {
+	t.Helper()
+	for i := range commits {
+		ty.commit(t,
+			func() error { return ty.ti.SetSurroundingText(strings.Repeat("a", i+1), int32(i+1), int32(i+1)) },
+			func() error { return ty.ti.SetCursorRectangle(30, 20, 2, 16) })
+	}
+	ty.c.Sync()
+}
+
+func TestATextInputCommitThatKeepsThePopupInPlaceDrawsNoFrame(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small, small)
+	ty, _ := popupUnderTheTextCursor(t, h)
+	before := restingFrames(t, h, ty)
+	const commits = 4
+	typeWithoutMovingTheCursor(t, ty, commits)
+	if got := framedSince(h, before); slices.Contains(got, true) {
+		t.Fatalf("%d text input commits that kept the input method popup in place framed the outputs %v, want none", commits, got)
+	}
+}
+
+func TestATextInputCommitWithNoInputMethodPopupDrawsNoFrame(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small, small)
+	ty := typing(t, h, "editor")
+	until(t, ty.c, "the focused text input entered", &ty.log.log, "enter")
+	m := inputMethod(t, h)
+	ty.commit(t, ty.ti.Enable, func() error { return ty.ti.SetCursorRectangle(30, 20, 2, 16) })
+	until(t, m.c, "the input method activated", &m.log.log, "activate", "done")
+	before := restingFrames(t, h, ty)
+	const commits = 4
+	typeWithoutMovingTheCursor(t, ty, commits)
+	if got := framedSince(h, before); slices.Contains(got, true) {
+		t.Fatalf("%d text input commits with no input method popup framed the outputs %v, want none", commits, got)
+	}
+}
+
+func TestAPopupHeldAtTheOutputEdgeIsToldTheMovedCursorWithoutAFrame(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small)
+	ty, p := drawnInputPopup(t, h)
+	ty.commit(t, ty.ti.Enable, func() error { return ty.ti.SetCursorRectangle(150, 20, 2, 16) })
+	until(t, p.c, "the input method activated", &p.log.log, "activate", "done")
+	p.c.DispatchUntil("the text input rectangle", func() bool { return len(p.rects.rects) > 0 })
+	before := restingFrames(t, h, ty)
+	told := len(p.rects.rects)
+
+	ty.commit(t, func() error { return ty.ti.SetCursorRectangle(152, 20, 2, 16) })
+	p.c.DispatchUntil("the moved text input rectangle", func() bool { return len(p.rects.rects) > told })
+	if moved := p.rects.rects[told].Min.X - p.rects.rects[told-1].Min.X; moved != 2 {
+		t.Fatalf("the popup held at the edge was told the cursor moved by %d, want 2", moved)
+	}
+	if got := framedSince(h, before); slices.Contains(got, true) {
+		t.Fatalf("a cursor moving under a popup held at the output edge framed the outputs %v, want none", got)
+	}
+}
+
+func TestAnInputMethodPopupMovedToAnotherOutputFramesOnlyTheTwoOutputs(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small, small, small)
+	ty, _ := popupUnderTheTextCursor(t, h)
+	before := restingFrames(t, h, ty)
+
+	ty.commit(t, func() error { return ty.ti.SetCursorRectangle(200, 20, 2, 16) })
+	ty.c.Sync()
+	var damage []image.Rectangle
+	h.Eventually("the popup's old and new outputs redrawn", func(b *headless.Backend, c *compositor.Compositor) bool {
+		damage = damage[:0]
+		for _, o := range b.Outputs()[:2] {
+			var d image.Rectangle
+			for _, r := range o.LastDamage() {
+				d = d.Union(r)
+			}
+			damage = append(damage, d)
+		}
+		return b.Outputs()[0].Frames() > before[0] && b.Outputs()[1].Frames() > before[1] && quiet(b, c)
+	})
+	if got := framedSince(h, before); !slices.Equal(got, []bool{true, true, false}) {
+		t.Fatalf("the popup moving from the first output to the second framed the outputs %v, want only those two", got)
+	}
+	if slices.Contains(damage, image.Rectangle{}) {
+		t.Fatalf("the popup's old and new outputs were damaged %v, want both", damage)
 	}
 }

@@ -148,24 +148,27 @@ func (c *Compositor) placement(root *surface.Surface) (image.Rectangle, placing)
 func (c *Compositor) refootprint(root *surface.Surface) (bool, placing) {
 	at, p := c.placement(root)
 	if p != placedAt {
-		return c.forgetFootprint(root), p
+		_, seen := c.forgetFootprint(root)
+		return seen, p
 	}
-	return c.placeFootprint(root, at), p
+	_, moved := c.placeFootprint(root, at)
+	return moved, p
 }
 
-func (c *Compositor) placeFootprint(root *surface.Surface, at image.Rectangle) bool {
+func (c *Compositor) placeFootprint(root *surface.Surface, at image.Rectangle) (image.Rectangle, bool) {
 	now := footprint{root.TreeBounds(), at}
-	if was, seen := c.footprints[root]; seen && was == now {
-		return false
+	was, seen := c.footprints[root]
+	if seen && was == now {
+		return was.placement, false
 	}
 	c.footprints[root] = now
-	return true
+	return was.placement, true
 }
 
-func (c *Compositor) forgetFootprint(root *surface.Surface) bool {
-	_, seen := c.footprints[root]
+func (c *Compositor) forgetFootprint(root *surface.Surface) (image.Rectangle, bool) {
+	was, seen := c.footprints[root]
 	delete(c.footprints, root)
-	return seen
+	return was.placement, seen
 }
 
 func showsTree(shown []*surface.Surface, root *surface.Surface) bool {
