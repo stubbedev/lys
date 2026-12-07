@@ -155,7 +155,10 @@ close), bar of pie and pie of pie (split by position, value, percentage
 or by name), surface charts seen from above in bands as Excel's contour
 draws them, trendlines (linear, exponential, logarithmic, polynomial,
 power, moving average; fitted by least squares as Excel fits them,
-reaching forward and back), logarithmic value axes and date category
+reaching forward and back, the axes widened to show it), error bars
+(x and y; fixed, percentage, standard deviation about the mean,
+standard error, custom; both sides, plus or minus; capped or not, the
+axes widened to show them), logarithmic value axes and date category
 axes in their formats,
 each with its title, value axis (round ticks, its bounds, number format
 and gridlines; a plot naming a second value axis is measured by it, its

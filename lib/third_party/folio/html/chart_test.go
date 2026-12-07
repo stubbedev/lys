@@ -127,6 +127,19 @@ var goldenCharts = map[string]string{
 		strings.Replace(series(0, "Visits", []string{"45292", "45323", "45352", "45383"}, []float64{10, 14, 12, 18}, ""),
 			"</c:ser>", `<c:trendline><c:trendlineType val="movingAvg"/><c:period val="2"/></c:trendline></c:ser>`, 1)+
 		`<c:marker val="1"/></c:lineChart><c:dateAx><c:numFmt formatCode="mmm yy" sourceLinked="0"/></c:dateAx><c:valAx><c:majorGridlines/></c:valAx>`, ""),
+	"chart-errors": chartPart("", `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>`+
+		strings.Replace(series(0, "Mean", quarters, []float64{4, 6, 3, 8}, ""), "</c:ser>",
+			`<c:errBars><c:errDir val="y"/><c:errBarType val="both"/><c:errValType val="percentage"/><c:val val="25"/></c:errBars></c:ser>`, 1)+
+		`</c:barChart><c:lineChart><c:grouping val="standard"/>`+
+		strings.Replace(series(1, "Forecast", quarters, []float64{2, 3, 5, 6}, ""), "</c:ser>",
+			`<c:trendline><c:trendlineType val="linear"/><c:forward val="2"/></c:trendline>`+
+				`<c:errBars><c:errBarType val="plus"/><c:errValType val="cust"/><c:plus><c:numLit><c:ptCount val="4"/><c:pt idx="0"><c:v>1</c:v></c:pt><c:pt idx="2"><c:v>2</c:v></c:pt></c:numLit></c:plus></c:errBars></c:ser>`, 1)+
+		`<c:marker val="1"/></c:lineChart><c:catAx/><c:valAx><c:majorGridlines/></c:valAx>`, "b"),
+	"chart-scatter-errors": chartPart("", `<c:scatterChart><c:scatterStyle val="lineMarker"/>`+
+		strings.Replace(xySeries(0, "Runs", []float64{1, 2, 3, 4}, []float64{2, 4, 3, 5}, nil, `<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>`), "</c:ser>",
+			`<c:errBars><c:errDir val="x"/><c:errValType val="fixedVal"/><c:val val="0.3"/><c:noEndCap val="1"/></c:errBars>`+
+				`<c:errBars><c:errDir val="y"/><c:errValType val="stdErr"/></c:errBars></c:ser>`, 1)+
+		`</c:scatterChart><c:valAx><c:majorGridlines/></c:valAx><c:valAx/>`, ""),
 	"chart-doughnut": chartPart("", `<c:doughnutChart><c:varyColors val="1"/>`+
 		series(0, "Share", []string{"One", "Two"}, []float64{3, 1}, "")+`<c:holeSize val="60"/></c:doughnutChart>`, "b"),
 }
@@ -139,8 +152,9 @@ var goldenCharts = map[string]string{
 // columns with a line on a secondary axis, a stock chart's high-low
 // lines and up and down bars, a bar of pie and a pie of pie split by
 // position and by value, a surface seen from above, linear and
-// polynomial trendlines, a logarithmic axis and a date axis with a
-// moving average, with their titles, axes, gridlines and legends.
+// polynomial trendlines (the axes widened for their reach), a
+// logarithmic axis and a date axis with a moving average, error bars by
+// percentage, custom amounts, fixed values and standard errors, with their titles, axes, gridlines and legends.
 func TestChartsDrawAsTheirGoldens(t *testing.T) {
 	theme := ooxmlTheme{colors: map[string]string{}}
 	for _, name := range slices.Sorted(func(yield func(string) bool) {
@@ -392,5 +406,47 @@ func TestTrendlinesFitTheirPoints(t *testing.T) {
 	}
 	if lt := logTicks(3, 9000, 10); !slices.Equal(lt, []float64{1, 10, 100, 1000, 10000}) {
 		t.Errorf("the log ticks from 3 to 9000 are %v", lt)
+	}
+}
+
+// Error bars reach a fixed value, a percentage of the value, standard
+// errors, or custom amounts either side; standard deviation bars stand
+// about the series' mean; one-sided bars reach one side only.
+func TestErrorBarsReachAsExcelSays(t *testing.T) {
+	vals := []float64{2, 4, 6, 8}
+	for _, c := range []struct {
+		e              chartErrors
+		i              int
+		lo, hi, center float64
+	}{
+		{chartErrors{kind: "fixedVal", sides: "both", val: 1}, 1, 3, 5, 4},
+		{chartErrors{kind: "percentage", sides: "plus", val: 50}, 1, 4, 6, 4},
+		{chartErrors{kind: "stdDev", sides: "both", val: 1}, 0, 5 - 2.581988897, 5 + 2.581988897, 5},
+		{chartErrors{kind: "stdErr", sides: "minus"}, 2, 6 - 1.290994449, 6, 6},
+		{chartErrors{kind: "cust", sides: "both", plus: []float64{1, 2}, minus: []float64{3}}, 1, 4, 6, 4},
+	} {
+		lo, hi, center := c.e.span(vals, c.i, vals[c.i])
+		if math.Abs(lo-c.lo) > 1e-6 || math.Abs(hi-c.hi) > 1e-6 || center != c.center {
+			t.Errorf("%+v at point %d reaches %g to %g about %g, want %g to %g about %g", c.e, c.i, lo, hi, center, c.lo, c.hi, c.center)
+		}
+	}
+}
+
+// A scatter series whose x values are texts places its points at 1, 2,
+// 3 as Excel does, and a missing cache reads as none rather than as no
+// points.
+func TestTextXValuesCountFromOne(t *testing.T) {
+	if cachedNumbers(nil) != nil {
+		t.Error("no cache reads as an empty one")
+	}
+	xml := chartPart("", `<c:scatterChart><c:ser><c:idx val="0"/><c:xVal><c:strRef><c:strCache><c:ptCount val="3"/>`+
+		`<c:pt idx="0"><c:v>a</c:v></c:pt><c:pt idx="1"><c:v>b</c:v></c:pt><c:pt idx="2"><c:v>c</c:v></c:pt></c:strCache></c:strRef></c:xVal>`+
+		`<c:yVal>`+numCache([]float64{5, 6, 7})+`</c:yVal></c:ser></c:scatterChart>`, "")
+	root, err := parseXML([]byte(xml))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if xs := readChart(root, ooxmlTheme{}).plots[0].series[0].xs; !slices.Equal(xs, []float64{1, 2, 3}) {
+		t.Errorf("text x values place points at %v", xs)
 	}
 }

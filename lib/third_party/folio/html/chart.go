@@ -45,6 +45,7 @@ type chartSeries struct {
 	sizes  []float64
 	noLine bool
 	trends []chartTrend
+	errors []chartErrors
 }
 
 // chartPlot is one plot of a chart's plot area: what kind of chart it
@@ -313,6 +314,7 @@ func (c chart) readSeries(s *xnode, index int, p chartPlot) chartSeries {
 	}
 	sr.sizes = cachedNumbers(s.child("bubbleSize").child("numRef").child("numCache"))
 	sr.trends = c.readTrends(s, sr.color)
+	sr.errors = c.readErrors(s)
 	return sr
 }
 
@@ -349,9 +351,13 @@ func cachedStrings(cache *xnode) []string {
 	return out
 }
 
-// cachedNumbers are a cache's points as numbers, NaN where it has none.
+// cachedNumbers are a cache's points as numbers, NaN where it has none;
+// nil for no cache.
 func cachedNumbers(cache *xnode) []float64 {
 	texts := cachedStrings(cache)
+	if texts == nil {
+		return nil
+	}
 	out := make([]float64, len(texts))
 	for i, t := range texts {
 		v, err := strconv.ParseFloat(strings.TrimSpace(t), 64)
@@ -662,6 +668,11 @@ func (d *chartDraw) cartesian() {
 				ncats, cats = len(s.vals), s.cats
 			}
 		}
+		for _, s := range p.series {
+			for _, t := range s.trends {
+				ncats = max(ncats, len(s.vals)+int(math.Ceil(t.forward)))
+			}
+		}
 		side := 0
 		if p.secondary {
 			side = 1
@@ -793,8 +804,9 @@ func (d *chartDraw) farLabels(a *chartAxes, ticks []float64, axis chartAxis) {
 	}
 }
 
-// plotRange is the least and most a plot reaches, stacked plots by their
-// stacks and a percent stacked one 0 to 1.
+// plotRange is the least and most a plot reaches, its error bars
+// included, stacked plots by their stacks and a percent stacked one 0
+// to 1.
 func plotRange(p chartPlot) (lo, hi float64) {
 	lo, hi = math.Inf(1), math.Inf(-1)
 	switch p.grouping {
@@ -821,9 +833,18 @@ func plotRange(p chartPlot) (lo, hi float64) {
 		return lo, hi
 	}
 	for _, s := range p.series {
-		for _, v := range s.vals {
-			if !math.IsNaN(v) {
-				lo, hi = math.Min(lo, v), math.Max(hi, v)
+		for i, v := range s.vals {
+			if math.IsNaN(v) {
+				continue
+			}
+			lo, hi = math.Min(lo, v), math.Max(hi, v)
+			for _, e := range s.errors {
+				if e.dir != "y" {
+					continue
+				}
+				if elo, ehi, _ := e.span(s.vals, i, v); !math.IsNaN(elo) {
+					lo, hi = math.Min(lo, elo), math.Max(hi, ehi)
+				}
 			}
 		}
 	}
@@ -980,6 +1001,12 @@ func (d *chartDraw) bars(a *chartAxes, p chartPlot) {
 	if n == 0 {
 		return
 	}
+	var errs []func()
+	defer func() {
+		for _, e := range errs {
+			e()
+		}
+	}()
 	for i := range a.n {
 		at, size := a.band(i)
 		inner := float64(size * 0.7)
@@ -1014,6 +1041,7 @@ func (d *chartDraw) bars(a *chartAxes, p chartPlot) {
 				off = start + float64(float64(k)*thick)
 			}
 			v0, v1 := a.valuePos(base), a.valuePos(base+v)
+			errs = append(errs, func() { d.valueErrors(a, s, i, base+v, off+float64(thick/2)) })
 			col := d.pointColor(s, i, p.vary && n == 1)
 			if a.horiz {
 				d.rect(math.Min(v0, v1), off, math.Abs(v1-v0), thick, col, s.alpha)
@@ -1127,6 +1155,11 @@ func (d *chartDraw) lines(a *chartAxes, p chartPlot) {
 		if len(run) > 0 {
 			runs = append(runs, run)
 		}
+		for i, v := range tops[k] {
+			if !math.IsNaN(v) {
+				d.valueErrors(a, s, i, v, a.point(i))
+			}
+		}
 		for _, pts := range runs {
 			d.b.WriteString(`<polyline points="` + strings.Join(pts, " ") + `" fill="none" stroke="` + s.color + `" stroke-width="2.25"/>`)
 			if !s.marker {
@@ -1163,7 +1196,8 @@ func (d *chartDraw) areas(a *chartAxes, p chartPlot) {
 	}
 }
 
-// xy draws the scatter and bubble plots over two value axes: each
+// xy draws the scatter and bubble plots over two value axes, the x axis
+// widened to show how far trendlines reach: each
 // point at its x and y, joined unless its series has no line, a bubble
 // a circle whose area stands for its size, the axes reaching past the
 // bubbles' centres for the bubbles to show whole.
@@ -1181,6 +1215,20 @@ func (d *chartDraw) xy() {
 				}
 				xlo, xhi = math.Min(xlo, s.xs[i]), math.Max(xhi, s.xs[i])
 				ylo, yhi = math.Min(ylo, y), math.Max(yhi, y)
+				for _, e := range s.errors {
+					vals, v := s.vals, y
+					if e.dir == "x" {
+						vals, v = s.xs, s.xs[i]
+					}
+					elo, ehi, _ := e.span(vals, i, v)
+					switch {
+					case math.IsNaN(elo):
+					case e.dir == "x":
+						xlo, xhi = math.Min(xlo, elo), math.Max(xhi, ehi)
+					default:
+						ylo, yhi = math.Min(ylo, elo), math.Max(yhi, ehi)
+					}
+				}
 				if i < len(s.sizes) && !math.IsNaN(s.sizes[i]) {
 					maxSize = math.Max(maxSize, math.Abs(s.sizes[i]))
 				}
@@ -1189,6 +1237,16 @@ func (d *chartDraw) xy() {
 	}
 	if math.IsInf(xlo, 0) {
 		return
+	}
+	for _, p := range d.c.plots {
+		if p.kind != "scatter" {
+			continue
+		}
+		for _, s := range p.series {
+			for _, t := range s.trends {
+				xlo, xhi = xlo-t.backward, xhi+t.forward
+			}
+		}
 	}
 	if maxSize > 0 {
 		xhi += float64((xhi - math.Min(xlo, 0)) * 0.15)
@@ -1243,6 +1301,7 @@ func (d *chartDraw) xy() {
 					}
 				case "scatter":
 					pts = append(pts, f2(x)+","+f2(yy))
+					d.pointErrors(s, i, s.xs[i], y, px, py)
 				}
 			}
 			if p.kind == "scatter" {
