@@ -45,7 +45,11 @@ func runPinnedSwitch(t *testing.T, withPip bool) pinRun {
 		h.settled(c, "pip pinned", func(w ipc.Window) bool { return w.Pinned }, "pip")
 	}
 	h.dispatch("focuswindow 1")
-	h.Eventually("red drawn", showing(10, 10, [3]byte{0xff, 0, 0}))
+	drawn := []func(*headless.Backend, *compositor.Compositor) bool{showing(10, 10, [3]byte{0xff, 0, 0})}
+	if withPip {
+		drawn = append(drawn, showing(70, 50, [3]byte{0, 0xff, 0}))
+	}
+	h.Eventually("every window drawn at rest", both(drawn...))
 	var run pinRun
 	h.Do(func(b *headless.Backend, comp *compositor.Compositor) error {
 		run.rest, _ = comp.FrameCost(comp.Outputs()[0])
@@ -87,7 +91,7 @@ func TestAPinnedWindowStaysPutThroughAWorkspaceSwitchAndCostsOnlyItsOwnDraw(t *t
 		t.Fatalf("the pinned window mid-switch shows %v, and after it stayed %t; want it green in place, on workspace 2, unfocused", pinned.pipAt, pinned.stayed)
 	}
 	if own := pinned.rest - plain.rest; pinned.mid-plain.mid != own {
-		t.Fatalf("mid-switch the pinned window adds %d draws, at rest %d", pinned.mid-plain.mid, own)
+		t.Fatalf("mid-switch the pinned window adds %d draws, at rest %d (draws at rest %d and %d, mid-switch %d and %d, without and with it)", pinned.mid-plain.mid, own, plain.rest, pinned.rest, plain.mid, pinned.mid)
 	}
 }
 
