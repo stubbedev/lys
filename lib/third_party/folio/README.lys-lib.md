@@ -111,3 +111,19 @@ corner, drawn with its fill and diagonals in the cell's picture, and
 the cells and rows a note falls on are laid out even where the part
 leaves them out. `ooxml.targetsOfType` finds a part's related parts by
 type, in the order of their identifiers.
+
+### Conditional formatting draws
+
+`html/xlsxcf.go`, `html/xlsx.go`, `html/xlsxstyle.go`: upstream
+ignored a sheet's conditional formatting. Its rules now apply in
+priority order, a rule taking only what no rule before it set and
+`stopIfTrue` ending a cell's rules: two- and three-colour scales,
+data bars (drawn in the cell's picture), Excel's icon sets (drawn as
+small pictures before the value), and rules by value (`cellIs` against
+numbers, texts or cell references), text, blanks, errors, rank
+(`top10`), average (with standard deviations) and duplicates, each
+dressing its cells in the font and fill of its differential format.
+Thresholds take min, max, numbers, percents and percentiles
+(interpolated as PERCENTILE.INC). Rules by formula and by time period
+are not evaluated. A row's cells are laid out in the order of their
+columns, whatever order the part writes them in.

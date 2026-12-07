@@ -97,14 +97,19 @@ type xlsxStyle struct {
 }
 
 // background is the CSS of a w by h pixel cell's background: its fill,
-// or, for a cell with diagonals or a note, a picture of its own of its
-// fill under its diagonals and the note's marker.
-func (c *xlsx) background(st xlsxStyle, note bool, w, h int) string {
-	if st.diag == nil && !note || w <= 0 || h <= 0 {
-		return st.fill.css
+// or the fill its conditional formats give it, or, for a cell with
+// diagonals, a note or a data bar, a picture of its own of its fill
+// under them.
+func (c *xlsx) background(st xlsxStyle, cf xlsxCF, note bool, w, h int) string {
+	fill := st.fill
+	if cf.fill != "" {
+		fill = xlsxFill{css: "background-color:" + cf.fill, paint: cf.fill}
+	}
+	if st.diag == nil && !note && cf.barColor == "" || w <= 0 || h <= 0 {
+		return fill.css
 	}
 	name := "cell" + strconv.Itoa(len(c.pages)) + ".svg"
-	c.pages[name] = []byte(cellPicture(st.fill, st.diag, note, w, h))
+	c.pages[name] = []byte(cellPicture(fill, st.diag, note, cf, w, h))
 	return "background-image:url(" + name + ");background-size:100% 100%;background-repeat:no-repeat"
 }
 
@@ -143,6 +148,7 @@ func (c *xlsx) readStyles() {
 	for _, b := range root.child("borders").all("border") {
 		borders = append(borders, c.border(b))
 	}
+	c.readDXFs(root)
 	for _, xf := range root.child("cellXfs").all("xf") {
 		code, ok := codes[xf.at("numFmtId")]
 		if !ok {
@@ -421,9 +427,9 @@ func (c *xlsx) border(b *xnode) xlsxBorder {
 }
 
 // cellPicture is a w by h pixel cell's background as an SVG drawing:
-// its fill, its diagonals, if any, over it, and a note's marker in its
-// top right corner, if it has one.
-func cellPicture(f xlsxFill, d *xlsxDiagonal, note bool, w, h int) string {
+// its fill, a data bar's, its diagonals over them, and a note's marker
+// in its top right corner, each if it has one.
+func cellPicture(f xlsxFill, d *xlsxDiagonal, note bool, cf xlsxCF, w, h int) string {
 	var b strings.Builder
 	sw, sh := strconv.Itoa(w), strconv.Itoa(h)
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + sw + `" height="` + sh + `" viewBox="0 0 ` + sw + " " + sh + `">`)
@@ -432,6 +438,12 @@ func cellPicture(f xlsxFill, d *xlsxDiagonal, note bool, w, h int) string {
 	}
 	if f.paint != "" {
 		b.WriteString(`<rect width="` + sw + `" height="` + sh + `" fill="` + f.paint + `"/>`)
+	}
+	if cf.barColor != "" && w > 2 && h > 4 {
+		bw := strconv.Itoa(max(1, int(float64(cf.bar*float64(w-2)))))
+		b.WriteString(`<defs><linearGradient id="bar"><stop offset="0" stop-color="` + cf.barColor + `"/><stop offset="1" stop-color="` +
+			blend(cf.barColor, "#ffffff", 0.15) + `"/></linearGradient></defs>`)
+		b.WriteString(`<rect x="1" y="2" width="` + bw + `" height="` + strconv.Itoa(h-4) + `" fill="url(#bar)" stroke="` + cf.barColor + `" stroke-width="0.5"/>`)
 	}
 	if d != nil {
 		stroke := `" stroke="` + d.color + `" stroke-width="` + strconv.Itoa(d.width) + `"`

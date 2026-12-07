@@ -2,6 +2,7 @@ package html
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -34,6 +35,8 @@ type xlsx struct {
 	o      *ooxml
 	shared []string
 	styles []xlsxStyle
+	// dxfs are the styles conditional formats give.
+	dxfs []xlsxDXF
 	// indexed is the workbook's own palette, theme its theme.
 	indexed []string
 	theme   ooxmlTheme
@@ -195,12 +198,14 @@ func xlsxColPx(w float64) int {
 }
 
 // xlsxRow is one row of a sheet's part: its number, its height in
-// pixels (0 for the default), whether it is hidden, and its cells.
+// pixels (0 for the default), whether it is hidden, and its cells in
+// column order with their columns.
 type xlsxRow struct {
 	at     int
 	px     int
 	hidden bool
 	cells  []*xnode
+	cols   []int
 }
 
 // rowsOf reads a sheet's rows in order, numbering those that carry no
@@ -223,13 +228,8 @@ func rowsOf(root *xnode) (rows []xlsxRow, lastCol int) {
 			r.px = int(float64(float64(h*4)/3) + 0.5)
 			r.hidden = r.hidden || r.px == 0
 		}
-		col := 0
-		for _, cell := range r.cells {
-			x, _ := cellRef(cell.at("r"))
-			if x < 0 {
-				x = col
-			}
-			col = x + 1
+		r.cells, r.cols = inColumnOrder(r.cells)
+		for _, x := range r.cols {
 			lastCol = max(lastCol, x)
 		}
 		rows = append(rows, r)
@@ -241,6 +241,29 @@ func rowsOf(root *xnode) (rows []xlsxRow, lastCol int) {
 		}
 	}
 	return rows, min(lastCol, xlsxMaxCols-1)
+}
+
+// inColumnOrder is a row's cells in the order of their columns, and
+// each one's column: its reference's, or, for a cell that names none it
+// can read, the one after the cell before it.
+func inColumnOrder(cells []*xnode) ([]*xnode, []int) {
+	idx := make([]int, len(cells))
+	cols := make([]int, len(cells))
+	col := 0
+	for i, cell := range cells {
+		x, _ := cellRef(cell.at("r"))
+		if x < 0 {
+			x = col
+		}
+		col = x + 1
+		idx[i], cols[i] = i, x
+	}
+	slices.SortStableFunc(idx, func(a, b int) int { return cols[a] - cols[b] })
+	sortedCells, sortedCols := make([]*xnode, len(cells)), make([]int, len(cells))
+	for i, j := range idx {
+		sortedCells[i], sortedCols[i] = cells[j], cols[j]
+	}
+	return sortedCells, sortedCols
 }
 
 // sheetPart is the page a sheet becomes: its rows as a table laid out as
@@ -272,9 +295,10 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 		noteRow = max(noteRow, min(n.y, lastRow+xlsxMaxGap))
 	}
 	l := layoutOf(root, lastCol+1)
+	cfs := c.conditionalFormats(root, c.sheetValues(rows))
 	merged, spans := xlsxMerges(root)
 	links := c.sheetLinks(part, path, root)
-	blanks := xlsxBlanks{c: c, l: l, merged: merged, noted: noted}
+	blanks := xlsxBlanks{c: c, l: l, merged: merged, noted: noted, cfs: cfs}
 	hiddenRows, rowPx := map[int]bool{}, map[int]int{}
 	for _, r := range rows {
 		switch {
@@ -331,10 +355,10 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 		}
 		b.WriteString(`<tr id="` + xlsxRowID(row.at) + `" style="height:` + strconv.Itoa(height) + `px">`)
 		col := 0
-		for _, cell := range row.cells {
-			x, _ := cellRef(cell.at("r"))
-			if x < 0 {
-				x = col
+		for i, cell := range row.cells {
+			x := row.cols[i]
+			if x < col {
+				continue
 			}
 			if x > lastCol || c.o.full(b.Len()) {
 				break
@@ -354,7 +378,7 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 			if href == "" {
 				href = c.formulaLink(cell, path)
 			}
-			c.cell(&b, cell, span, href, noted[[2]int{x, row.at}], w, h)
+			c.cell(&b, cell, span, href, noted[[2]int{x, row.at}], cfs[[2]int{x, row.at}], w, h)
 		}
 		for ; col <= lastCol; col++ {
 			blanks.cell(&b, col, row.at, height)
@@ -390,6 +414,7 @@ type xlsxBlanks struct {
 	l      xlsxSheetLayout
 	merged map[[2]int]bool
 	noted  map[[2]int]bool
+	cfs    map[[2]int]xlsxCF
 }
 
 // row writes row number at, which the part holds nothing in.
@@ -407,11 +432,12 @@ func (k xlsxBlanks) cell(b *strings.Builder, col, at, h int) {
 	if col >= len(k.l.colHidden) || k.l.colHidden[col] || k.merged[[2]int{col, at}] {
 		return
 	}
-	if !k.noted[[2]int{col, at}] {
+	note, cf := k.noted[[2]int{col, at}], k.cfs[[2]int{col, at}]
+	if !note && cf == (xlsxCF{}) {
 		b.WriteString("<td></td>")
 		return
 	}
-	b.WriteString(`<td style="` + esc(k.c.background(xlsxStyle{}, true, k.l.colPx[col], h)) + `"></td>`)
+	b.WriteString(`<td style="` + esc(k.c.background(xlsxStyle{}, cf, note, k.l.colPx[col], h)) + `"></td>`)
 }
 
 // xlsxMerges is which cells a merged range covers and how far the first goes.
@@ -456,8 +482,9 @@ const (
 var xlsxGeneral = parseNumFormat("General", nil)
 
 // cell writes a cell spanning span, w by h pixels, its text a link to
-// href unless that is "", marked when a note is on it.
-func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string, note bool, w, h int) {
+// href unless that is "", marked when a note is on it, dressed as its
+// conditional formats cf say.
+func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string, note bool, cf xlsxCF, w, h int) {
 	style := xlsxStyle{format: xlsxGeneral}
 	if i, err := strconv.Atoi(cell.at("s")); err == nil && i >= 0 && i < len(c.styles) {
 		style = c.styles[i]
@@ -470,7 +497,7 @@ func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string,
 		b.WriteString(` rowspan="` + strconv.Itoa(span.rows) + `"`)
 	}
 	markup, color, kind := c.value(cell, style.format)
-	css := []string{style.css, c.background(style, note, w, h)}
+	css := []string{style.css, c.background(style, cf, note, w, h)}
 	if !style.aligned {
 		switch kind {
 		case xlsxNumber:
@@ -482,11 +509,15 @@ func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string,
 	if color != "" {
 		css = append(css, "color:"+color)
 	}
+	css = append(css, cf.font)
 	if v := joinCSS(css...); v != "" {
 		b.WriteString(` style="` + esc(v) + `"`)
 	}
 	if href != "" && markup != "" {
 		markup = `<a href="` + esc(href) + `">` + markup + "</a>"
+	}
+	if cf.icon != "" {
+		markup = `<img src="` + cf.icon + `" alt="" style="width:12px;height:12px;vertical-align:middle"/> ` + markup
 	}
 	b.WriteString(">" + markup + "</td>")
 }
