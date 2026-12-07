@@ -1,0 +1,1124 @@
+package archive
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"hash/crc32"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/klauspost/compress/zstd"
+	"github.com/ulikunitz/xz"
+	"github.com/ulikunitz/xz/lzma"
+)
+
+// stamp is when every entry the tests write was modified.
+var stamp = time.Date(2026, time.March, 14, 9, 26, 0, 0, time.UTC)
+
+// longSum is the SHA-256 of long.txt, the 37000 bytes of words the
+// fixtures made by 7-Zip compress.
+const longSum = "1b62a99095f689d4b7035cb70683aa9aabef6570184310a19102266f20ae9615"
+
+// put writes data to name in a folder of its own and returns its path.
+func put(t *testing.T, name string, data []byte) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(p, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// tarEntry is an entry a test tar holds.
+type tarEntry struct {
+	h    tar.Header
+	body string
+}
+
+func file(name, body string) tarEntry {
+	return tarEntry{h: tar.Header{Name: name, Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(body)), ModTime: stamp}, body: body}
+}
+
+func folder(name string) tarEntry {
+	return tarEntry{h: tar.Header{Name: name, Typeflag: tar.TypeDir, Mode: 0o755, ModTime: stamp}}
+}
+
+func symlink(name, target string) tarEntry {
+	return tarEntry{h: tar.Header{Name: name, Typeflag: tar.TypeSymlink, Linkname: target, Mode: 0o777, ModTime: stamp}}
+}
+
+func hardlink(name, target string) tarEntry {
+	return tarEntry{h: tar.Header{Name: name, Typeflag: tar.TypeLink, Linkname: target, Mode: 0o644, ModTime: stamp}}
+}
+
+func tarOf(t *testing.T, entries ...tarEntry) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	tw := tar.NewWriter(&b)
+	for _, e := range entries {
+		h := e.h
+		if err := tw.WriteHeader(&h); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(tw, e.body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// compressed is data compressed with c.
+func compressed(t *testing.T, c Codec, data []byte) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if c == Lzma {
+		w, err := lzma.NewWriter(&b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(data); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return b.Bytes()
+	}
+	w, err := encoder(c, &b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// zipEntry is an entry a test zip holds, stored with method as raw
+// says when raw is set.
+type zipEntry struct {
+	h    zip.FileHeader
+	body string
+	raw  []byte
+}
+
+func zipOf(t *testing.T, entries ...zipEntry) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	zw := zip.NewWriter(&b)
+	for _, e := range entries {
+		h := e.h
+		if h.Modified.IsZero() {
+			h.Modified = stamp
+		}
+		var w io.Writer
+		var err error
+		if e.raw != nil {
+			h.CRC32 = crc32.ChecksumIEEE([]byte(e.body))
+			h.UncompressedSize64 = uint64(len(e.body))
+			h.CompressedSize64 = uint64(len(e.raw))
+			w, err = zw.CreateRaw(&h)
+			if err == nil {
+				_, err = w.Write(e.raw)
+			}
+		} else {
+			w, err = zw.CreateHeader(&h)
+			if err == nil {
+				_, err = io.WriteString(w, e.body)
+			}
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// extract extracts the archive at path into a new folder, with free
+// bytes free, within limits, and returns the folder.
+func extract(t *testing.T, path string, free int64, limits Limits) (string, error) {
+	t.Helper()
+	a, err := Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = a.Close() }()
+	dir := t.TempDir()
+	return dir, Extract(context.Background(), a, dir, Options{Limits: limits, Free: free})
+}
+
+// extractAll extracts the archive at path with room to spare, failing
+// the test on any error.
+func extractAll(t *testing.T, path string) string {
+	t.Helper()
+	dir, err := extract(t, path, 1<<40, DefaultLimits)
+	if err != nil {
+		t.Fatalf("extracting %s: %v", filepath.Base(path), err)
+	}
+	return dir
+}
+
+// treeOf describes the tree at dir: each entry's kind and permission
+// bits, a file's contents and a link's target.
+func treeOf(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	got := map[string]string{}
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || p == dir {
+			return err
+		}
+		rel, _ := filepath.Rel(dir, p)
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		switch {
+		case d.Type()&fs.ModeSymlink != 0:
+			target, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			got[rel] = "link " + target
+		case d.IsDir():
+			got[rel] = "dir " + info.Mode().Perm().String()
+		default:
+			data, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			got[rel] = info.Mode().String() + " " + string(data)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func sameTree(t *testing.T, got, want map[string]string) {
+	t.Helper()
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s: got %q, want %q", k, got[k], v)
+		}
+	}
+	for k, v := range got {
+		if _, ok := want[k]; !ok {
+			t.Errorf("%s: %q extracted, not in the archive", k, v)
+		}
+	}
+}
+
+func TestOpenTellsTheKindByContentNotName(t *testing.T) {
+	plainTar := tarOf(t, file("a.txt", "a"))
+	cases := []struct {
+		name string
+		data []byte
+		want Kind
+	}{
+		{"x.zip", zipOf(t, zipEntry{h: zip.FileHeader{Name: "a"}, body: "a"}), Kind{Format: Zip}},
+		{"x.bin", plainTar, Kind{Format: Tar}},
+		{"x.zip", compressed(t, Gzip, plainTar), Kind{Format: Tar, Codec: Gzip}},
+		{"x.tgz", compressed(t, Gzip, plainTar), Kind{Format: Tar, Codec: Gzip}},
+		{"x", compressed(t, Zstd, plainTar), Kind{Format: Tar, Codec: Zstd}},
+		{"x", compressed(t, Xz, plainTar), Kind{Format: Tar, Codec: Xz}},
+		{"x.tar.lzma", compressed(t, Lzma, plainTar), Kind{Format: Tar, Codec: Lzma}},
+		{"notes.gz", compressed(t, Gzip, []byte("just text")), Kind{Format: Stream, Codec: Gzip}},
+		{"notes.zst", compressed(t, Zstd, []byte("just text")), Kind{Format: Stream, Codec: Zstd}},
+		{"gnu-sparse.tar.bz2", nil, Kind{Format: Tar, Codec: Bzip2}},
+	}
+	for _, c := range cases {
+		path := filepath.Join("testdata", c.name)
+		if c.data != nil {
+			path = put(t, c.name, c.data)
+		}
+		a, err := Open(path)
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		if a.Kind() != c.want {
+			t.Errorf("%s: %v, want %v", c.name, a.Kind(), c.want)
+		}
+		_ = a.Close()
+	}
+}
+
+func TestOpenRefusesWhatItDoesNotRead(t *testing.T) {
+	cases := []struct {
+		name, data, says string
+	}{
+		{"x.cab", "MSCF\x00\x00\x00\x00 a cabinet", "cab"},
+		{"x.zip", "just some text, no archive", "no archive"},
+		{"x.lzma", "\x5d\x00\x00\x80\x00", "no archive"},
+	}
+	for _, c := range cases {
+		_, err := Open(put(t, c.name, []byte(c.data)))
+		if !errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: %v, want ErrUnsupported saying %q", c.name, err, c.says)
+		}
+	}
+}
+
+// sample is the tree the extraction tests' archives hold.
+func sample() []tarEntry {
+	return []tarEntry{
+		folder("top/"),
+		file("top/a.txt", "alpha\n"),
+		folder("top/sub/"),
+		file("top/sub/b.txt", strings.Repeat("bravo ", 1000)),
+		file("top/empty", ""),
+		symlink("top/link", "sub/b.txt"),
+		hardlink("top/hard", "top/a.txt"),
+	}
+}
+
+var sampleTree = map[string]string{
+	"top":           "dir -rwxr-xr-x",
+	"top/a.txt":     "-rw-r--r-- alpha\n",
+	"top/sub":       "dir -rwxr-xr-x",
+	"top/sub/b.txt": "-rw-r--r-- " + strings.Repeat("bravo ", 1000),
+	"top/empty":     "-rw-r--r-- ",
+	"top/link":      "link sub/b.txt",
+	"top/hard":      "-rw-r--r-- alpha\n",
+}
+
+func TestExtractWritesEveryTarCodecsTree(t *testing.T) {
+	data := tarOf(t, sample()...)
+	for _, c := range []Codec{NoCodec, Gzip, Zstd, Xz, Lzma} {
+		t.Run(Kind{Format: Tar, Codec: c}.String(), func(t *testing.T) {
+			body := data
+			if c != NoCodec {
+				body = compressed(t, c, data)
+			}
+			dir := extractAll(t, put(t, "sample."+Kind{Format: Tar, Codec: c}.String(), body))
+			sameTree(t, treeOf(t, dir), sampleTree)
+			info, err := os.Lstat(filepath.Join(dir, "top/sub/b.txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !info.ModTime().Equal(stamp) {
+				t.Errorf("modified %v, want %v", info.ModTime(), stamp)
+			}
+			link, err := os.Lstat(filepath.Join(dir, "top/link"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !link.ModTime().Equal(stamp) {
+				t.Errorf("the link modified %v, want %v", link.ModTime(), stamp)
+			}
+		})
+	}
+}
+
+func TestExtractReadsGNUTarsLongNamesAndSparseFiles(t *testing.T) {
+	dir := extractAll(t, filepath.Join("testdata", "gnu-sparse.tar.bz2"))
+	long := "gnu/" + strings.Repeat("d", 120)
+	sparse := append(make([]byte, 2<<20), "end"...)
+	sameTree(t, treeOf(t, dir), map[string]string{
+		"gnu":           "dir -rwxr-xr-x",
+		"gnu/x":         "-rw-r--r-- tail\n",
+		"gnu/sparse":    "-rw-r--r-- " + string(sparse),
+		long:            "dir -rwxr-xr-x",
+		long + "/f.txt": "-rw-r--r-- deep\n",
+	})
+}
+
+func TestExtractWritesEveryZipMethod(t *testing.T) {
+	body := strings.Repeat("zip entry contents ", 200)
+	lzmaRaw := func() []byte {
+		var b bytes.Buffer
+		w, err := lzma.WriterConfig{SizeInHeader: true, Size: int64(len(body)), EOSMarker: false}.NewWriter(&b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(w, body); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		classic := b.Bytes()
+		return append([]byte{9, 20, 5, 0}, append(classic[:5:5], classic[13:]...)...)
+	}()
+	zstdRaw := func() []byte {
+		var b bytes.Buffer
+		w, err := zstd.NewWriter(&b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.WriteString(w, body)
+		_ = w.Close()
+		return b.Bytes()
+	}()
+	xzRaw := func() []byte {
+		var b bytes.Buffer
+		w, err := xz.NewWriter(&b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.WriteString(w, body)
+		_ = w.Close()
+		return b.Bytes()
+	}()
+	data := zipOf(t,
+		zipEntry{h: zip.FileHeader{Name: "dir/", Method: zip.Store}},
+		zipEntry{h: zip.FileHeader{Name: "dir/stored.txt", Method: zip.Store}, body: body},
+		zipEntry{h: zip.FileHeader{Name: "dir/deflated.txt", Method: zip.Deflate}, body: body},
+		zipEntry{h: zip.FileHeader{Name: "lzma.txt", Method: zipLzma}, body: body, raw: lzmaRaw},
+		zipEntry{h: zip.FileHeader{Name: "zstd.txt", Method: zipZstd}, body: body, raw: zstdRaw},
+		zipEntry{h: zip.FileHeader{Name: "xz.txt", Method: zipXz}, body: body, raw: xzRaw},
+	)
+	got := treeOf(t, extractAll(t, put(t, "methods.zip", data)))
+	for _, name := range []string{"dir/stored.txt", "dir/deflated.txt", "lzma.txt", "zstd.txt", "xz.txt"} {
+		if !strings.HasSuffix(got[name], " "+body) {
+			t.Errorf("%s: %.40q", name, got[name])
+		}
+	}
+	if !strings.HasPrefix(got["dir"], "dir ") {
+		t.Errorf("dir: %q", got["dir"])
+	}
+}
+
+func TestExtractReadsSevenZipsDeflate64AndBzip2Zips(t *testing.T) {
+	for _, name := range []string{"deflate64.zip", "bzip2.zip"} {
+		dir := extractAll(t, filepath.Join("testdata", name))
+		data, err := os.ReadFile(filepath.Join(dir, "long.txt"))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != longSum {
+			t.Errorf("%s: long.txt of %d bytes does not match", name, len(data))
+		}
+	}
+	got := treeOf(t, extractAll(t, filepath.Join("testdata", "deflate64.zip")))
+	if !strings.HasSuffix(got["sub/hello.txt"], " hello, deflate64\n") {
+		t.Errorf("sub/hello.txt: %q", got["sub/hello.txt"])
+	}
+}
+
+func TestDeflate64RefusesACorruptStream(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "deflate64.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := zr.File[0].OpenRaw()
+	if err != nil {
+		t.Fatal(err)
+	}
+	packed, err := io.ReadAll(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadAll(newDeflate64Reader(bytes.NewReader(packed[:len(packed)/2]))); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("half a stream: %v, want io.ErrUnexpectedEOF", err)
+	}
+	if _, err := io.ReadAll(newDeflate64Reader(bytes.NewReader([]byte{0x07}))); !errors.Is(err, errDeflate64) {
+		t.Errorf("block type 3: %v, want errDeflate64", err)
+	}
+}
+
+func TestZipNamesInCodePage437AndTheUnicodePathField(t *testing.T) {
+	raw := "gr\x81\xe1e.txt"
+	unicode := binary.LittleEndian.AppendUint32([]byte{1}, crc32.ChecksumIEEE([]byte("x\x81.txt")))
+	unicode = append(unicode, "überall.txt"...)
+	extra := binary.LittleEndian.AppendUint16(binary.LittleEndian.AppendUint16(nil, zipUnicodePath), uint16(len(unicode)))
+	extra = append(extra, unicode...)
+	stale := bytes.Clone(extra)
+	stale[5] ^= 0xff
+	data := zipOf(t,
+		zipEntry{h: zip.FileHeader{Name: raw, NonUTF8: true, Method: zip.Store}, body: "437"},
+		zipEntry{h: zip.FileHeader{Name: "x\x81.txt", NonUTF8: true, Method: zip.Store, Extra: extra}, body: "unicode"},
+		zipEntry{h: zip.FileHeader{Name: "y\x81.txt", NonUTF8: true, Method: zip.Store, Extra: stale}, body: "stale"},
+		zipEntry{h: zip.FileHeader{Name: "plain-ütf8.txt", NonUTF8: true, Method: zip.Store}, body: "utf8"},
+	)
+	got := treeOf(t, extractAll(t, put(t, "names.zip", data)))
+	want := map[string]string{"grüße.txt": "437", "überall.txt": "unicode", "yü.txt": "stale", "plain-ütf8.txt": "utf8"}
+	for name, body := range want {
+		if !strings.HasSuffix(got[name], " "+body) {
+			t.Errorf("%s: %q in %v", name, got[name], got)
+		}
+	}
+}
+
+func TestExtractDecompressesAStreamBesideItsName(t *testing.T) {
+	text := []byte(strings.Repeat("plain text, compressed alone\n", 50))
+	for _, c := range []Codec{Gzip, Zstd, Xz} {
+		name := "notes.txt" + extensions[c][0]
+		dir := extractAll(t, put(t, name, compressed(t, c, text)))
+		sameTree(t, treeOf(t, dir), map[string]string{"notes.txt": "-rw------- " + string(text)})
+	}
+	dir := extractAll(t, put(t, "noext", compressed(t, Gzip, text)))
+	if _, err := os.Stat(filepath.Join(dir, "noext.out")); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestExtractNeverAppliesSetuidOrSticky(t *testing.T) {
+	e := file("tool", "#!/bin/sh\n")
+	e.h.Mode = 0o4755 | 0o2000
+	d := folder("shared/")
+	d.h.Mode = 0o1777
+	dir := extractAll(t, put(t, "modes.tar", tarOf(t, e, d)))
+	sameTree(t, treeOf(t, dir), map[string]string{"tool": "-rwxr-xr-x #!/bin/sh\n", "shared": "dir -rwxrwxrwx"})
+	info, err := os.Lstat(filepath.Join(dir, "shared"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode()&(fs.ModeSetuid|fs.ModeSetgid|fs.ModeSticky) != 0 {
+		t.Errorf("shared: %v", info.Mode())
+	}
+}
+
+func TestExtractRefusesWhatLeadsOutside(t *testing.T) {
+	cases := []struct {
+		name    string
+		entries []tarEntry
+		want    error
+		entry   string
+	}{
+		{"climbing", []tarEntry{file("ok.txt", "ok"), file("../escape.txt", "x")}, ErrUnsafePath, "../escape.txt"},
+		{"climbing inside", []tarEntry{file("a/../../escape.txt", "x")}, ErrUnsafePath, "a/../../escape.txt"},
+		{"absolute", []tarEntry{file("/tmp/escape.txt", "x")}, ErrUnsafePath, "/tmp/escape.txt"},
+		{"through a link", []tarEntry{folder("sub/"), symlink("l", "sub"), file("l/x.txt", "x")}, ErrUnsafePath, "l/x.txt"},
+		{"absolute link", []tarEntry{symlink("etc", "/etc")}, ErrUnsafeLink, "etc"},
+		{"climbing link", []tarEntry{symlink("up", "../outside")}, ErrUnsafeLink, "up"},
+		{"link out through a link", []tarEntry{folder("d/"), symlink("d/t", ".."), symlink("d/u", "t/../..")}, ErrUnsafeLink, "d/u"},
+		{"hard link out", []tarEntry{hardlink("h", "../../etc/passwd")}, ErrUnsafeLink, "h"},
+		{"hard link to nothing", []tarEntry{hardlink("h", "missing")}, ErrUnsafeLink, "h"},
+		{"hard link through a link", []tarEntry{folder("sub/"), file("sub/f", "f"), symlink("l", "sub"), hardlink("h", "l/f")}, ErrUnsafeLink, "h"},
+		{"file where a link is", []tarEntry{symlink("l", "x"), file("l", "f")}, ErrDuplicate, "l"},
+		{"folder where a file is", []tarEntry{file("f", "f"), folder("f/")}, ErrDuplicate, "f/"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			outer := t.TempDir()
+			path := filepath.Join(outer, "evil.tar")
+			if err := os.WriteFile(path, tarOf(t, c.entries...), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			a, err := Open(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = a.Close() }()
+			dir := filepath.Join(outer, "in", "target")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			err = Extract(context.Background(), a, dir, Options{Limits: DefaultLimits, Free: 1 << 30})
+			var ee *EntryError
+			if !errors.Is(err, c.want) || !errors.As(err, &ee) || ee.Name != c.entry {
+				t.Fatalf("%v, want %v naming %s", err, c.want, c.entry)
+			}
+			for _, p := range []string{filepath.Join(outer, "escape.txt"), filepath.Join(outer, "in", "escape.txt"), "/tmp/escape.txt"} {
+				if _, err := os.Lstat(p); err == nil {
+					t.Errorf("%s was written", p)
+				}
+			}
+		})
+	}
+}
+
+func TestExtractStopsBeforeItFillsTheDisk(t *testing.T) {
+	zeros := compressed(t, Gzip, tarOf(t, file("a", strings.Repeat("\x00", 3<<20)), file("b", strings.Repeat("\x00", 3<<20))))
+	path := put(t, "bomb.tar.gz", zeros)
+	t.Run("free space", func(t *testing.T) {
+		dir, err := extract(t, path, 4<<20, DefaultLimits)
+		if !errors.Is(err, ErrNoSpace) {
+			t.Fatalf("%v, want ErrNoSpace", err)
+		}
+		if n := written(t, dir); n > 4<<20 {
+			t.Errorf("%d bytes written past the %d free", n, 4<<20)
+		}
+	})
+	t.Run("ratio", func(t *testing.T) {
+		dir, err := extract(t, path, 1<<40, Limits{Entries: 10, Ratio: 100, Floor: 1 << 20})
+		if !errors.Is(err, ErrBomb) {
+			t.Fatalf("%v, want ErrBomb", err)
+		}
+		if n, limit := written(t, dir), max(int64(len(zeros))*100, 1<<20); n > limit {
+			t.Errorf("%d bytes written past the %d allowed", n, limit)
+		}
+	})
+	t.Run("entries", func(t *testing.T) {
+		_, err := extract(t, put(t, "many.tar", tarOf(t, file("1", "1"), file("2", "2"), file("3", "3"))), 1<<40, Limits{Entries: 2, Ratio: 1000, Floor: 1 << 30})
+		var ee *EntryError
+		if !errors.Is(err, ErrBomb) || !errors.As(err, &ee) || ee.Name != "3" {
+			t.Fatalf("%v, want ErrBomb naming 3", err)
+		}
+	})
+	t.Run("within", func(t *testing.T) {
+		if _, err := extract(t, path, 7<<20, Limits{Entries: 10, Ratio: 1 << 20, Floor: 1 << 20}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("a zip's declared size", func(t *testing.T) {
+		data := zipOf(t, zipEntry{h: zip.FileHeader{Name: "big", Method: zip.Deflate}, body: strings.Repeat("\x00", 2<<20)})
+		dir, err := extract(t, put(t, "big.zip", data), 1<<20, DefaultLimits)
+		if !errors.Is(err, ErrNoSpace) {
+			t.Fatalf("%v, want ErrNoSpace", err)
+		}
+		if n := written(t, dir); n != 0 {
+			t.Errorf("%d bytes written of an entry declared past the free space", n)
+		}
+	})
+}
+
+// noise is n bytes no codec compresses.
+func noise(n int) string {
+	var b []byte
+	sum := sha256.Sum256(nil)
+	for len(b) < n {
+		sum = sha256.Sum256(sum[:])
+		b = append(b, sum[:]...)
+	}
+	return string(b[:n])
+}
+
+// written is how many bytes the files under dir hold.
+func written(t *testing.T, dir string) int64 {
+	t.Helper()
+	var n int64
+	err := filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		info, err := d.Info()
+		n += info.Size()
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestACorruptArchiveFailsNamingTheEntry(t *testing.T) {
+	gz := compressed(t, Gzip, tarOf(t, file("first.txt", "1"), file("second.txt", noise(30000))))
+	_, err := extract(t, put(t, "cut.tar.gz", gz[:len(gz)-200]), 1<<40, DefaultLimits)
+	var ee *EntryError
+	if !errors.Is(err, ErrCorrupt) || !errors.As(err, &ee) || ee.Name != "second.txt" {
+		t.Errorf("a truncated tar.gz: %v, want ErrCorrupt naming second.txt", err)
+	}
+	z := zipOf(t, zipEntry{h: zip.FileHeader{Name: "ok.txt", Method: zip.Store}, body: "fine"}, zipEntry{h: zip.FileHeader{Name: "bad.txt", Method: zip.Store}, body: "will be flipped"})
+	i := bytes.Index(z, []byte("will be flipped"))
+	z[i] ^= 0xff
+	_, err = extract(t, put(t, "flipped.zip", z), 1<<40, DefaultLimits)
+	if !errors.Is(err, ErrCorrupt) || !errors.As(err, &ee) || ee.Name != "bad.txt" {
+		t.Errorf("a flipped zip entry: %v, want ErrCorrupt naming bad.txt", err)
+	}
+	_, err = extract(t, put(t, "cut.zip", z[:len(z)/2]), 1<<40, DefaultLimits)
+	if !errors.Is(err, ErrCorrupt) {
+		t.Errorf("a zip cut in half: %v, want ErrCorrupt", err)
+	}
+}
+
+func TestExtractStopsOnceCancelled(t *testing.T) {
+	path := put(t, "big.tar", tarOf(t, file("a", strings.Repeat("a", 3<<20))))
+	a, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = a.Close() }()
+	ctx, cancel := context.WithCancel(context.Background())
+	reports := 0
+	err = Extract(ctx, a, t.TempDir(), Options{Limits: DefaultLimits, Free: 1 << 40, Progress: func(Progress) {
+		reports++
+		cancel()
+	}})
+	if !errors.Is(err, context.Canceled) || reports != 1 {
+		t.Errorf("%v after %d reports, want context.Canceled after 1", err, reports)
+	}
+}
+
+func TestCreateRoundTripsEveryTarget(t *testing.T) {
+	src := t.TempDir()
+	files := map[string]string{
+		"docs/readme.md":        "# readme\n",
+		"docs/deep/ünïcode.txt": "names in UTF-8\n",
+		"docs/empty":            "",
+		"big.bin":               strings.Repeat("0123456789abcdef", 1<<17),
+		"skip.txt":              "not selected",
+	}
+	for name, body := range files {
+		p := filepath.Join(src, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("readme.md", filepath.Join(src, "docs", "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(src, "docs/readme.md"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want := treeOf(t, src)
+	delete(want, "skip.txt")
+	for _, target := range Targets {
+		t.Run(target.String(), func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "out"+target.Extension())
+			out, err := os.Create(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var last Progress
+			err = Create(context.Background(), out, target, src, []string{"docs", "big.bin"}, func(p Progress) { last = p })
+			if cerr := out.Close(); err == nil {
+				err = cerr
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if last.Done != last.Total || last.Total != int64(len(files["big.bin"])+len(files["docs/readme.md"])+len(files["docs/deep/ünïcode.txt"])) {
+				t.Errorf("progress ended at %d of %d", last.Done, last.Total)
+			}
+			a, err := Open(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a.Kind() != target.Kind() {
+				t.Errorf("created %v, want %v", a.Kind(), target.Kind())
+			}
+			_ = a.Close()
+			sameTree(t, treeOf(t, extractAll(t, path)), want)
+		})
+	}
+}
+
+func TestCreateRefusesANameOutsideItsFolder(t *testing.T) {
+	for _, name := range []string{"", ".", "..", "a/b"} {
+		if err := Create(context.Background(), io.Discard, TargetZip, t.TempDir(), []string{name}, nil); err == nil {
+			t.Errorf("%q: created", name)
+		}
+	}
+}
+
+func TestWalkStopsAtSkipAll(t *testing.T) {
+	a, err := Open(put(t, "three.tar", tarOf(t, file("1", "1"), file("2", "2"), file("3", "3"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = a.Close() }()
+	var seen []string
+	err = a.Walk(context.Background(), func(e Entry, _ io.Reader) error {
+		seen = append(seen, e.Name)
+		if len(seen) == 2 {
+			return fs.SkipAll
+		}
+		return nil
+	})
+	if err != nil || strings.Join(seen, ",") != "1,2" {
+		t.Errorf("%v after %v, want nil after 1,2", err, seen)
+	}
+}
+
+func TestKindOfType(t *testing.T) {
+	if k, ok := KindOfType("application/x-compressed-tar"); !ok || k != (Kind{Format: Tar, Codec: Gzip}) {
+		t.Errorf("a compressed tar: %v %v", k, ok)
+	}
+	if _, ok := KindOfType("text/plain"); ok {
+		t.Error("text/plain names an archive")
+	}
+}
+
+func TestAnEncryptedZipEntryNeedsAPassword(t *testing.T) {
+	data := zipOf(t, zipEntry{h: zip.FileHeader{Name: "secret.txt", Method: zip.Store, Flags: zipFlagEncrypted}, body: "x", raw: []byte("ciphertext")})
+	dir, err := extract(t, put(t, "secret.zip", data), 1<<40, DefaultLimits)
+	var ee *EntryError
+	if !errors.Is(err, ErrEncrypted) || !errors.As(err, &ee) || ee.Name != "secret.txt" {
+		t.Fatalf("%v, want ErrEncrypted naming secret.txt", err)
+	}
+	if n := written(t, dir); n != 0 {
+		t.Errorf("%d bytes written of an encrypted entry", n)
+	}
+}
+
+func TestWalkListsASevenZipArchive(t *testing.T) {
+	a, err := Open(filepath.Join("..", "sevenzip", "testdata", "listing.7z"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = a.Close() }()
+	if a.Kind() != (Kind{Format: SevenZip}) {
+		t.Errorf("%v, want 7z", a.Kind())
+	}
+	var names []string
+	if err := a.Walk(context.Background(), func(e Entry, _ io.Reader) error {
+		names = append(names, e.Name)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(names, ","); got != "empty,src,empty.txt,readme.txt,src/main.go" {
+		t.Errorf("listed %s", got)
+	}
+}
+
+func TestStem(t *testing.T) {
+	for name, want := range map[string]string{
+		"a.tar.gz": "a", "a.tgz": "a", "a.TAR.XZ": "a", "a.zip": "a", "photos.2026.7z": "photos.2026",
+		"notes.txt.gz": "notes.txt", "a": "a", ".zip": ".zip", "a.txt": "a.txt",
+	} {
+		if got := Stem(name); got != want {
+			t.Errorf("Stem(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestOpensAsArchive(t *testing.T) {
+	for typ, want := range map[string]bool{
+		"application/zip": true, "application/x-compressed-tar": true, "application/gzip": true,
+		"application/epub+zip": false, "application/java-archive": false, "text/plain": false,
+	} {
+		if got := OpensAsArchive(typ); got != want {
+			t.Errorf("OpensAsArchive(%q) = %v, want %v", typ, got, want)
+		}
+	}
+}
+
+func TestExtractWritesASevenZipArchive(t *testing.T) {
+	dir := extractAll(t, filepath.Join("..", "sevenzip", "testdata", "lzma2.7z"))
+	got := treeOf(t, dir)
+	if got["sub/hello.txt"] != "-rw-r--r-- hello from 7-Zip\n" || got["empty.txt"] != "-rw-r--r-- " || got["emptydir"] != "dir -rwxr-xr-x" || len(got["words.txt"]) != len("-rw-r--r-- ")+4390 {
+		t.Errorf("extracted %v", got)
+	}
+	info, err := os.Stat(filepath.Join(dir, "words.txt"))
+	if err != nil || !info.ModTime().Equal(stamp) {
+		t.Errorf("words.txt: %v, %v", info, err)
+	}
+}
+
+func TestEncryptedSevenZipContentsFailNamingTheEntry(t *testing.T) {
+	_, err := extract(t, filepath.Join("..", "sevenzip", "testdata", "encrypted-contents.7z"), 1<<40, DefaultLimits)
+	var ee *EntryError
+	if !errors.Is(err, ErrEncrypted) || !errors.As(err, &ee) || ee.Name != "sub/hello.txt" {
+		t.Errorf("%v, want ErrEncrypted naming sub/hello.txt", err)
+	}
+	_, err = extract(t, filepath.Join("..", "sevenzip", "testdata", "encrypted.7z"), 1<<40, DefaultLimits)
+	if !errors.Is(err, ErrEncrypted) {
+		t.Errorf("an encrypted header: %v, want ErrEncrypted", err)
+	}
+}
+
+// The fixtures the tier 2 codecs' tools made: words.txt as 7-Zip's
+// fixtures hold it, mixed.txt words and letters for compress -b10, which clears its table, rep.txt lines
+// for lz4's linked and checked blocks.
+const (
+	wordsSum = "672b35ba3b1cfe1cd94bce34d0a59b2cc9b33b74dc83ac872c278b082173e683"
+	mixedSum = "3741336098df00a8f24fcf0fe8e97eebdd3d39d6611d220695947466fe2644e4"
+	repSum   = "6ccf726e92154641774919c1551dcd49a04fc0e4cbb704a6bcc1a78e731f9548"
+)
+
+func TestExtractDecompressesEveryTier2Codec(t *testing.T) {
+	for name, want := range map[string]struct {
+		file, sum string
+		kind      Kind
+	}{
+		"words.txt.lz":        {"words.txt", wordsSum, Kind{Format: Stream, Codec: Lzip}},
+		"words.txt.lz4":       {"words.txt", wordsSum, Kind{Format: Stream, Codec: Lz4}},
+		"words.txt.Z":         {"words.txt", wordsSum, Kind{Format: Stream, Codec: Compress}},
+		"mixed10.txt.Z":       {"mixed10.txt", mixedSum, Kind{Format: Stream, Codec: Compress}},
+		"rep-linked.txt.lz4":  {"rep-linked.txt", repSum, Kind{Format: Stream, Codec: Lz4}},
+		"rep-checked.txt.lz4": {"rep-checked.txt", repSum, Kind{Format: Stream, Codec: Lz4}},
+	} {
+		path := filepath.Join("testdata", name)
+		a, err := Open(path)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if a.Kind() != want.kind {
+			t.Errorf("%s: %v, want %v", name, a.Kind(), want.kind)
+		}
+		_ = a.Close()
+		data, err := os.ReadFile(filepath.Join(extractAll(t, path), want.file))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != want.sum {
+			t.Errorf("%s: %d bytes that do not match", name, len(data))
+		}
+	}
+}
+
+func TestTier2CodecsRefuseDamage(t *testing.T) {
+	for _, name := range []string{"words.txt.lz", "words.txt.lz4", "rep-checked.txt.lz4", "words.txt.Z"} {
+		data, err := os.ReadFile(filepath.Join("testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, damaged := range [][]byte{data[:len(data)*2/3], flip(data, len(data)/2)} {
+			_, err := extract(t, put(t, name, damaged), 1<<40, DefaultLimits)
+			if err == nil && !strings.HasSuffix(name, ".Z") {
+				t.Errorf("damaged %s extracted", name)
+			}
+			if err != nil && !errors.Is(err, ErrCorrupt) {
+				t.Errorf("damaged %s: %v, want ErrCorrupt", name, err)
+			}
+		}
+	}
+}
+
+// flip is data with the byte at i inverted.
+func flip(data []byte, i int) []byte {
+	out := bytes.Clone(data)
+	out[i] ^= 0xff
+	return out
+}
+
+// tier2Tree is the tree the cpio, ar and ISO 9660 fixtures hold, as
+// cpio, ar and xorriso stored it.
+var tier2Tree = map[string]string{
+	"sub":           "dir -rwxr-xr-x",
+	"sub/hello.txt": "-rw-r--r-- hello, tier two\n",
+	"top.txt":       "-rw-r--r-- top\n",
+	"hard.txt":      "-rw-r--r-- top\n",
+	"link":          "link sub/hello.txt",
+}
+
+func TestExtractReadsEveryCpioFormat(t *testing.T) {
+	for _, name := range []string{"tree.newc.cpio", "tree.odc.cpio", "tree.crc.cpio", "tree.bin.cpio"} {
+		t.Run(name, func(t *testing.T) {
+			a, err := Open(filepath.Join("testdata", name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a.Kind() != (Kind{Format: Cpio}) {
+				t.Errorf("%v, want cpio", a.Kind())
+			}
+			_ = a.Close()
+			sameTree(t, treeOf(t, extractAll(t, filepath.Join("testdata", name))), tier2Tree)
+		})
+	}
+}
+
+func TestACpioArchiveCompressedIsOneToo(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "tree.newc.cpio"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := put(t, "tree.cpio.gz", compressed(t, Gzip, data))
+	a, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Kind() != (Kind{Format: Cpio, Codec: Gzip}) {
+		t.Errorf("%v, want cpio.gz", a.Kind())
+	}
+	_ = a.Close()
+	sameTree(t, treeOf(t, extractAll(t, path)), tier2Tree)
+}
+
+func TestADamagedCpioArchiveFails(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "tree.crc.cpio"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := bytes.Index(data, []byte("hello, tier two"))
+	for name, damaged := range map[string][]byte{"flipped": flip(data, i), "cut": data[:i+5]} {
+		_, err := extract(t, put(t, "tree.cpio", damaged), 1<<40, DefaultLimits)
+		var ee *EntryError
+		if !errors.Is(err, ErrCorrupt) || !errors.As(err, &ee) || ee.Name != "sub/hello.txt" {
+			t.Errorf("%s: %v, want ErrCorrupt naming sub/hello.txt", name, err)
+		}
+	}
+}
+
+func TestExtractReadsArArchivesAndDebianPackages(t *testing.T) {
+	sameTree(t, treeOf(t, extractAll(t, filepath.Join("testdata", "lib.a"))), map[string]string{
+		"top.txt":   "-rw-r--r-- top\n",
+		"hello.txt": "-rw-r--r-- hello, tier two\n",
+	})
+	got := treeOf(t, extractAll(t, filepath.Join("testdata", "lys-test.deb")))
+	if got["debian-binary"] != "-rw-r--r-- 2.0\n" || !strings.HasPrefix(got["control.tar.xz"], "-rw-r--r-- \xfd7zXZ") || !strings.HasPrefix(got["data.tar.xz"], "-rw-r--r-- \xfd7zXZ") || len(got) != 3 {
+		t.Errorf("the package holds %q", got)
+	}
+}
+
+func TestExtractReadsAnRPMsPayload(t *testing.T) {
+	got := treeOf(t, extractAll(t, filepath.Join("testdata", "lys-test.rpm")))
+	if got["usr/share/lys-test/readme.txt"] != "-rw-r--r-- rpm payload\n" {
+		t.Errorf("the package holds %q", got)
+	}
+	data, err := os.ReadFile(filepath.Join("testdata", "lys-test.rpm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = extract(t, put(t, "cut.rpm", data[:len(data)-40]), 1<<40, DefaultLimits)
+	if !errors.Is(err, ErrCorrupt) {
+		t.Errorf("a cut package: %v, want ErrCorrupt", err)
+	}
+}
+
+// gunzipped is the fixture name, which is gzipped, decompressed into a
+// file of its own.
+func gunzipped(t *testing.T, name string) string {
+	t.Helper()
+	f, err := os.Open(filepath.Join("testdata", name+".gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	r, err := decoder(Gzip, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return put(t, name, data)
+}
+
+func TestExtractReadsISO9660Images(t *testing.T) {
+	t.Run("rock ridge", func(t *testing.T) {
+		path := gunzipped(t, "tree.iso")
+		a, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a.Kind() != (Kind{Format: ISO}) {
+			t.Errorf("%v, want iso", a.Kind())
+		}
+		_ = a.Close()
+		dir := extractAll(t, path)
+		sameTree(t, treeOf(t, dir), tier2Tree)
+		info, err := os.Stat(filepath.Join(dir, "top.txt"))
+		if err != nil || !info.ModTime().Equal(stamp) {
+			t.Errorf("top.txt: %v, %v", info, err)
+		}
+	})
+	t.Run("joliet", func(t *testing.T) {
+		got := treeOf(t, extractAll(t, gunzipped(t, "joliet.iso")))
+		for _, name := range []string{"top.txt", "hard.txt", "sub/hello.txt"} {
+			if _, ok := got[name]; !ok {
+				t.Errorf("no %s in %v", name, got)
+			}
+		}
+	})
+	t.Run("plain", func(t *testing.T) {
+		got := treeOf(t, extractAll(t, gunzipped(t, "plain.iso")))
+		if got["top.txt"] != "-rw-r--r-- top\n" || got["sub/hello.txt"] != "-rw-r--r-- hello, tier two\n" {
+			t.Errorf("extracted %v", got)
+		}
+	})
+}
+
+// The files the RAR fixtures hold, as rar 7 was given them: the tier 2
+// tree, 7-Zip's words, and its x86 code and table for the filters.
+const (
+	codeSum  = "7af90a4d9c72ad1f3273ebd4e54c4983beccd8d29b7377809c16c44affe3dce9"
+	tableSum = "d6df4ea366fa4ff305d8c91d84aee4e8f3b4e0e1bfeb4fb0bb03db7997301412"
+)
+
+// summed is the tree at dir with the contents of files past 64 bytes
+// as their SHA-256.
+func summed(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	got := treeOf(t, dir)
+	for k, v := range got {
+		if mode, body, ok := strings.Cut(v, " "); ok && len(body) > 64 {
+			sum := sha256.Sum256([]byte(body))
+			got[k] = mode + " " + hex.EncodeToString(sum[:])
+		}
+	}
+	return got
+}
+
+func TestExtractReadsRar5Archives(t *testing.T) {
+	cases := map[string]map[string]string{
+		"rar5.rar": {
+			"sub": "dir -rwxr-xr-x", "sub/hello.txt": "-rw-r--r-- hello, tier two\n", "top.txt": "-rw-r--r-- top\n",
+			"link": "link sub/hello.txt", "words.txt": "-rw-r--r-- " + wordsSum,
+		},
+		"rar5-solid.rar": {
+			"sub": "dir -rwxr-xr-x", "sub/hello.txt": "-rw-r--r-- hello, tier two\n", "top.txt": "-rw-r--r-- top\n",
+			"words.txt": "-rw-r--r-- " + wordsSum, "table.bin": "-rw-r--r-- " + tableSum,
+		},
+		"rar5-store.rar":      {"sub": "dir -rwx------", "sub/hello.txt": "-rw-r--r-- hello, tier two\n"},
+		"rar5-filters.rar":    {"code.bin": "-rw-r--r-- " + codeSum, "table.bin": "-rw-r--r-- " + tableSum},
+		"rar5-vol.part01.rar": {"words.txt": "-rw-r--r-- " + wordsSum, "code.bin": "-rw-r--r-- " + codeSum},
+		"rar5-vol.part03.rar": {"words.txt": "-rw-r--r-- " + wordsSum, "code.bin": "-rw-r--r-- " + codeSum},
+	}
+	for name, want := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join("testdata", name)
+			a, err := Open(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a.Kind() != (Kind{Format: Rar}) {
+				t.Errorf("%v, want rar", a.Kind())
+			}
+			_ = a.Close()
+			dir := extractAll(t, path)
+			sameTree(t, summed(t, dir), want)
+		})
+	}
+}
+
+func TestRar5FailsAsItShould(t *testing.T) {
+	for name, want := range map[string]error{"rar5-enc.rar": ErrEncrypted, "rar5-enchead.rar": ErrEncrypted} {
+		if _, err := extract(t, filepath.Join("testdata", name), 1<<40, DefaultLimits); !errors.Is(err, want) {
+			t.Errorf("%s: %v, want %v", name, err, want)
+		}
+	}
+	dir := t.TempDir()
+	for _, n := range []string{"rar5-vol.part01.rar", "rar5-vol.part02.rar", "rar5-vol.part04.rar"} {
+		data, err := os.ReadFile(filepath.Join("testdata", n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, n), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := Open(filepath.Join(dir, "rar5-vol.part01.rar"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = a.Close() }()
+	err = Extract(context.Background(), a, t.TempDir(), Options{Limits: DefaultLimits, Free: 1 << 40})
+	if !errors.Is(err, ErrMissingVolume) || !strings.Contains(err.Error(), "rar5-vol.part03.rar") {
+		t.Errorf("a missing volume: %v, want ErrMissingVolume naming rar5-vol.part03.rar", err)
+	}
+	data, err := os.ReadFile(filepath.Join("testdata", "rar5.rar"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := bytes.Index(data, []byte("words.txt")) + 60
+	_, err = extract(t, put(t, "flipped.rar", flip(data, i)), 1<<40, DefaultLimits)
+	if !errors.Is(err, ErrCorrupt) {
+		t.Errorf("a flipped byte: %v, want ErrCorrupt", err)
+	}
+}

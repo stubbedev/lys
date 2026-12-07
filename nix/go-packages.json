@@ -3309,6 +3309,7 @@
       "desktop/vfs/mtpfs",
       "files/internal/filemanager1",
       "files/internal/locale",
+      "lib/archive",
       "lib/dbusx",
       "lib/fileuri",
       "lib/third_party/godbus",
@@ -3325,6 +3326,7 @@
       "ui/widget/css"
     ],
     "external": [
+      "bufio",
       "cmp",
       "context",
       "errors",
@@ -3342,6 +3344,7 @@
     ],
     "testImports": [
       "desktop/icons",
+      "desktop/mime/mimetest",
       "desktop/mtp/usb",
       "desktop/resources",
       "desktop/shell/treetest",
@@ -3355,6 +3358,11 @@
       "shell/shell/filebrowser/browsertest"
     ],
     "testExternal": [
+      "archive/tar",
+      "archive/zip",
+      "bytes",
+      "compress/gzip",
+      "io",
       "path",
       "regexp",
       "sync/atomic",
@@ -3393,6 +3401,52 @@
       "lib/testbuild"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/archive": {
+    "imports": [
+      "lib/sevenzip"
+    ],
+    "external": [
+      "archive/tar",
+      "archive/zip",
+      "bufio",
+      "bytes",
+      "compress/bzip2",
+      "context",
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "github.com/andybalholm/brotli",
+      "github.com/klauspost/compress/flate",
+      "github.com/klauspost/compress/gzip",
+      "github.com/klauspost/compress/zstd",
+      "github.com/ulikunitz/xz",
+      "github.com/ulikunitz/xz/lzma",
+      "golang.org/x/sys/unix",
+      "golang.org/x/text/encoding/charmap",
+      "hash",
+      "hash/crc32",
+      "io",
+      "io/fs",
+      "math",
+      "math/bits",
+      "os",
+      "path",
+      "path/filepath",
+      "regexp",
+      "slices",
+      "strconv",
+      "strings",
+      "sync/atomic",
+      "time",
+      "unicode/utf16",
+      "unicode/utf8"
+    ],
+    "testExternal": [
+      "crypto/sha256",
+      "encoding/hex",
       "testing"
     ]
   },
@@ -5534,21 +5588,28 @@
   },
   "lib/sevenzip": {
     "external": [
+      "bufio",
       "bytes",
       "encoding/binary",
       "errors",
       "fmt",
       "github.com/ulikunitz/xz/lzma",
+      "hash",
       "hash/crc32",
       "io",
+      "io/fs",
+      "slices",
       "time",
       "unicode/utf16"
     ],
     "testExternal": [
+      "crypto/sha256",
+      "encoding/hex",
+      "maps",
       "os",
       "path/filepath",
-      "slices",
-      "testing"
+      "testing",
+      "testing/iotest"
     ]
   },
   "lib/shacrypt": {

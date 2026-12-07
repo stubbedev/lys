@@ -1,0 +1,540 @@
+package archive
+
+import (
+	"bufio"
+	"context"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"hash/crc32"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"time"
+)
+
+// A RAR 5 archive: a signature, then blocks, each a CRC32, the size of
+// its header and the header, a type, flags, an optional extra area and
+// an optional data area after the header. A file block's data is its
+// packed contents, split across volumes ("name.partN.rar") when it
+// spans them. RAR 4 archives are named in the error lys returns.
+const (
+	rar5Signature = "Rar!\x1a\x07\x01\x00"
+	rar4Signature = "Rar!\x1a\x07\x00"
+	rarMaxHeader  = 2 << 20
+
+	rarHeadMain       = 1
+	rarHeadFile       = 2
+	rarHeadService    = 3
+	rarHeadEncryption = 4
+	rarHeadEnd        = 5
+
+	rarFlagExtra      = 0x01
+	rarFlagData       = 0x02
+	rarFlagSplitAfter = 0x10
+
+	rarMainVolume = 0x01
+
+	rarFileDir     = 0x01
+	rarFileTime    = 0x02
+	rarFileCRC     = 0x04
+	rarFileUnknown = 0x08
+
+	rarExtraCrypt    = 1
+	rarExtraTime     = 3
+	rarExtraRedirect = 5
+
+	rarRedirUnixLink = 1
+	rarRedirHardLink = 4
+
+	rarHostUnix = 1
+	rarEndMore  = 0x01
+
+	rarMaxVolumes = 10000
+)
+
+// rarFile is a file block: what the entry is, and how its contents are
+// packed.
+type rarFile struct {
+	entry    Entry
+	solid    bool
+	method   int
+	version  int
+	dict     uint64
+	crc      uint32
+	hasCRC   bool
+	size     uint64
+	unknown  bool
+	sections []rarSection
+}
+
+// rarSection is a run of a file's packed data in one volume.
+type rarSection struct {
+	vol    int
+	off, n int64
+}
+
+// rarVolumes are an archive's volumes, opened as they are needed:
+// own is the one the archive was opened as.
+type rarVolumes struct {
+	paths []string
+	own   *Archive
+	files map[int]*os.File
+}
+
+func (v *rarVolumes) open(i int) (io.ReaderAt, error) {
+	if v.paths[i] == v.own.path {
+		return v.own.at, nil
+	}
+	f, ok := v.files[i]
+	if !ok {
+		var err error
+		if f, err = os.Open(v.paths[i]); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil, fmt.Errorf("%w: %s", ErrMissingVolume, filepath.Base(v.paths[i]))
+			}
+			return nil, fmt.Errorf("archive: opening the volume %s: %w", v.paths[i], err)
+		}
+		v.files[i] = f
+	}
+	return counted{r: f, n: v.own.at.n}, nil
+}
+
+func (v *rarVolumes) close() {
+	for _, f := range v.files {
+		_ = f.Close()
+	}
+}
+
+// partName matches a volume's name: its stem, the digits of its
+// number, and the extension.
+var partName = regexp.MustCompile(`^(.*\.part)(\d+)(\.rar)$`)
+
+// volumePaths are the paths of the volumes of the archive at path, the
+// first first, as far as rarMaxVolumes: its own alone when its name
+// numbers no part.
+func volumePaths(path string) []string {
+	m := partName.FindStringSubmatch(filepath.Base(path))
+	if m == nil {
+		return []string{path}
+	}
+	paths := make([]string, rarMaxVolumes)
+	for i := range paths {
+		paths[i] = filepath.Join(filepath.Dir(path), fmt.Sprintf("%s%0*d%s", m[1], len(m[2]), i+1, m[3]))
+	}
+	return paths
+}
+
+func (a *Archive) walkRar(ctx context.Context, visit func(Entry, io.Reader) error) error {
+	vols := &rarVolumes{paths: volumePaths(a.path), own: a, files: map[int]*os.File{}}
+	defer vols.close()
+	files, err := rarFiles(ctx, vols)
+	if err != nil {
+		return entryError(a.name, err)
+	}
+	var dec *rar5Decoder
+	for _, f := range files {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		var body io.Reader
+		if f.entry.Kind == File {
+			packed, err := f.packed(vols)
+			if err != nil {
+				return entryError(f.entry.Name, err)
+			}
+			r, d, err := f.contents(packed, dec)
+			if err != nil {
+				return entryError(f.entry.Name, err)
+			}
+			dec = d
+			body = r
+		}
+		if err := visit(f.entry, body); err != nil {
+			return err
+		}
+		if c, ok := body.(*rarContents); ok && c.solid {
+			if _, err := io.Copy(io.Discard, c); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// packed reads the file's packed data across its volumes.
+func (f *rarFile) packed(vols *rarVolumes) (io.Reader, error) {
+	readers := make([]io.Reader, len(f.sections))
+	for i, s := range f.sections {
+		at, err := vols.open(s.vol)
+		if err != nil {
+			return nil, err
+		}
+		readers[i] = io.NewSectionReader(at, s.off, s.n)
+	}
+	return bufio.NewReaderSize(io.MultiReader(readers...), 1<<16), nil
+}
+
+// contents reads the file's contents from packed: stored, or decoded
+// by dec when the file continues a solid stream, else by a decoder of
+// its own, which it returns for the files after it.
+func (f *rarFile) contents(packed io.Reader, dec *rar5Decoder) (*rarContents, *rar5Decoder, error) {
+	c := &rarContents{f: f, crc: crc32.NewIEEE()}
+	if f.method == 0 {
+		c.r = io.LimitReader(packed, int64(min(f.size, 1<<62)))
+		return c, dec, nil
+	}
+	if f.version > 1 {
+		return nil, dec, fmt.Errorf("%w: RAR compression version %d", ErrUnsupported, f.version)
+	}
+	if f.dict > Window {
+		return nil, dec, fmt.Errorf("%w: a RAR dictionary of %d bytes, past the %d allowed", ErrUnsupported, f.dict, Window)
+	}
+	switch {
+	case f.solid && dec == nil:
+		return nil, dec, fmt.Errorf("%w: a solid file with nothing before it", ErrCorrupt)
+	case f.solid:
+		dec.next(packed, f.size, f.version)
+	default:
+		dec = newRar5Decoder(packed, f.dict, f.size, f.version)
+	}
+	c.r, c.solid = dec, true
+	return c, dec, nil
+}
+
+// rarContents reads a file's contents, checked against its size and
+// CRC32.
+type rarContents struct {
+	f   *rarFile
+	r   io.Reader
+	crc interface {
+		Write([]byte) (int, error)
+		Sum32() uint32
+	}
+	n     uint64
+	solid bool
+	done  bool
+}
+
+func (c *rarContents) Read(p []byte) (int, error) {
+	if c.done {
+		return 0, io.EOF
+	}
+	if c.n == c.f.size && !c.f.unknown {
+		return 0, c.finish()
+	}
+	n, err := c.r.Read(p)
+	c.n += uint64(n) //nolint:gosec // n is non-negative
+	_, _ = c.crc.Write(p[:n])
+	switch {
+	case err == nil:
+		return n, nil
+	case errors.Is(err, io.EOF):
+		if c.n < c.f.size && !c.f.unknown {
+			return n, entryError(c.f.entry.Name, fmt.Errorf("%w: %d of its %d bytes", ErrCorrupt, c.n, c.f.size))
+		}
+		return n, c.finish()
+	}
+	return n, entryError(c.f.entry.Name, corrupt(err))
+}
+
+// finish checks the contents read whole.
+func (c *rarContents) finish() error {
+	c.done = true
+	if c.f.hasCRC && c.crc.Sum32() != c.f.crc {
+		return entryError(c.f.entry.Name, fmt.Errorf("%w: its checksum does not match", ErrCorrupt))
+	}
+	return io.EOF
+}
+
+// rarFiles reads the file blocks of every volume, a file split across
+// them joined into one.
+func rarFiles(ctx context.Context, vols *rarVolumes) ([]*rarFile, error) {
+	var files []*rarFile
+	var open *rarFile
+	for vol := 0; ; vol++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if vol >= len(vols.paths) {
+			return nil, fmt.Errorf("%w: more volumes than %d", ErrUnsupported, len(vols.paths))
+		}
+		at, err := vols.open(vol)
+		if err != nil {
+			return nil, err
+		}
+		more, err := rarVolume(at, vol, &files, &open)
+		if err != nil {
+			return nil, err
+		}
+		if !more {
+			if open != nil {
+				return nil, fmt.Errorf("%w: %s continues past the last volume", ErrCorrupt, open.entry.Name)
+			}
+			return files, nil
+		}
+	}
+}
+
+// rarVolume reads the blocks of the volume vol, adding its files, the
+// one split into the next volume left open; true when another volume
+// follows.
+func rarVolume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile) (bool, error) {
+	var sig [len(rar5Signature)]byte
+	if _, err := at.ReadAt(sig[:], 0); err != nil {
+		return false, corrupt(fmt.Errorf("a RAR signature: %w", unexpectedEOF(err)))
+	}
+	switch {
+	case string(sig[:len(rar4Signature)]) == rar4Signature:
+		return false, fmt.Errorf("%w: a RAR 4 archive", ErrUnsupported)
+	case string(sig[:]) != rar5Signature:
+		return false, fmt.Errorf("%w: no RAR 5 signature", ErrCorrupt)
+	}
+	off := int64(len(rar5Signature))
+	volume := false
+	for {
+		b, err := readRarBlock(at, off)
+		if err != nil {
+			return false, err
+		}
+		dataOff := off + b.headerLen
+		off = dataOff + int64(b.dataSize) //nolint:gosec // bounded by readRarBlock
+		switch b.typ {
+		case rarHeadMain:
+			volume = b.mainFlags&rarMainVolume != 0
+		case rarHeadEncryption:
+			return false, fmt.Errorf("%w: the RAR headers are encrypted", ErrEncrypted)
+		case rarHeadEnd:
+			return volume && b.endFlags&rarEndMore != 0, nil
+		case rarHeadFile:
+			section := rarSection{vol: vol, off: dataOff, n: int64(b.dataSize)} //nolint:gosec // bounded by readRarBlock
+			if *open != nil {
+				if b.file.entry.Name != (*open).entry.Name {
+					return false, fmt.Errorf("%w: %s continued as %s", ErrCorrupt, (*open).entry.Name, b.file.entry.Name)
+				}
+				(*open).sections = append((*open).sections, section)
+				(*open).crc, (*open).hasCRC = b.file.crc, b.file.hasCRC
+			} else {
+				f := b.file
+				f.sections = []rarSection{section}
+				*files = append(*files, &f)
+				*open = &f
+			}
+			if b.flags&rarFlagSplitAfter == 0 {
+				*open = nil
+			}
+		}
+	}
+}
+
+// rarBlock is a block's header as read.
+type rarBlock struct {
+	typ, flags          uint64
+	headerLen           int64
+	dataSize            uint64
+	mainFlags, endFlags uint64
+	file                rarFile
+}
+
+// readRarBlock reads the block at off.
+func readRarBlock(at io.ReaderAt, off int64) (rarBlock, error) {
+	var head [4 + 3]byte
+	n, err := at.ReadAt(head[:], off)
+	if n < 5 {
+		return rarBlock{}, corrupt(fmt.Errorf("a RAR block: %w", unexpectedEOF(err)))
+	}
+	p := rarParser{b: head[4:n]}
+	size := p.vint()
+	sizeLen := n - 4 - len(p.b)
+	if p.err != nil || size == 0 || size > rarMaxHeader {
+		return rarBlock{}, fmt.Errorf("%w: a RAR header of %d bytes", ErrCorrupt, size)
+	}
+	buf := make([]byte, sizeLen+int(size))
+	if _, err := at.ReadAt(buf, off+4); err != nil {
+		return rarBlock{}, corrupt(fmt.Errorf("a RAR header: %w", unexpectedEOF(err)))
+	}
+	if crc32.ChecksumIEEE(buf) != binary.LittleEndian.Uint32(head[:]) {
+		return rarBlock{}, fmt.Errorf("%w: a RAR header's checksum does not match", ErrCorrupt)
+	}
+	p = rarParser{b: buf[sizeLen:]}
+	b := rarBlock{headerLen: int64(4 + len(buf))}
+	b.typ, b.flags = p.vint(), p.vint()
+	var extraSize uint64
+	if b.flags&rarFlagExtra != 0 {
+		extraSize = p.vint()
+	}
+	if b.flags&rarFlagData != 0 {
+		b.dataSize = p.vint()
+	}
+	if p.err != nil || extraSize > uint64(len(p.b)) || b.dataSize > 1<<62 {
+		return rarBlock{}, fmt.Errorf("%w: a RAR header's sizes", ErrCorrupt)
+	}
+	extra := p.b[uint64(len(p.b))-extraSize:]
+	switch b.typ {
+	case rarHeadMain:
+		b.mainFlags = p.vint()
+	case rarHeadEnd:
+		b.endFlags = p.vint()
+	case rarHeadFile:
+		b.file, err = parseRarFile(&p, extra)
+		if err != nil {
+			return rarBlock{}, err
+		}
+	}
+	if p.err != nil {
+		return rarBlock{}, p.err
+	}
+	return b, nil
+}
+
+// parseRarFile reads a file header's fields and its extra records.
+func parseRarFile(p *rarParser, extra []byte) (rarFile, error) {
+	flags, size, attr := p.vint(), p.vint(), p.vint()
+	f := rarFile{size: size, unknown: flags&rarFileUnknown != 0}
+	var mtime uint32
+	if flags&rarFileTime != 0 {
+		mtime = p.uint32()
+	}
+	if flags&rarFileCRC != 0 {
+		f.crc, f.hasCRC = p.uint32(), true
+	}
+	comp, host, nameLen := p.vint(), p.vint(), p.vint()
+	name := p.bytes(nameLen)
+	if p.err != nil {
+		return rarFile{}, p.err
+	}
+	f.version, f.solid, f.method = int(comp&0x3f), comp&0x40 != 0, int(comp>>7&7)
+	f.dict = 0x20000 << (comp >> 10 & 0x1f)
+	if f.version == 1 {
+		f.dict += f.dict / 32 * (comp >> 15 & 0x1f)
+	}
+	e := Entry{Name: string(name), Kind: File, Size: int64(min(size, 1<<62)), Modified: time.Unix(int64(mtime), 0).UTC()}
+	if mtime == 0 {
+		e.Modified = time.Time{}
+	}
+	switch {
+	case host == rarHostUnix:
+		e.Mode = fs.FileMode(attr) & fs.ModePerm //nolint:gosec // permission bits alone are kept
+	case flags&rarFileDir != 0:
+		e.Mode = 0o755
+	default:
+		e.Mode = 0o644
+	}
+	if flags&rarFileDir != 0 {
+		e.Kind, e.Size = Dir, 0
+	}
+	f.entry = e
+	if err := f.extra(extra); err != nil {
+		return rarFile{}, err
+	}
+	return f, nil
+}
+
+// extra reads a file's extra records: encryption, which lys does not
+// decrypt, its times, and a link it is.
+func (f *rarFile) extra(extra []byte) error {
+	for len(extra) > 0 {
+		p := rarParser{b: extra}
+		size := p.vint()
+		if p.err != nil || size > uint64(len(p.b)) {
+			return fmt.Errorf("%w: a RAR extra record", ErrCorrupt)
+		}
+		rec := rarParser{b: p.b[:size]}
+		extra = p.b[size:]
+		switch rec.vint() {
+		case rarExtraCrypt:
+			return fmt.Errorf("%w: %s", ErrEncrypted, f.entry.Name)
+		case rarExtraTime:
+			flags := rec.vint()
+			if flags&0x2 == 0 {
+				continue
+			}
+			if flags&0x1 != 0 {
+				f.entry.Modified = time.Unix(int64(rec.uint32()), 0).UTC()
+			} else {
+				ft := rec.uint64()
+				f.entry.Modified = time.Unix(int64(ft/1e7)-filetimeEpoch, int64(ft%1e7)*100).UTC() //nolint:gosec // ft/1e7 fits an int64
+			}
+		case rarExtraRedirect:
+			typ, _, n := rec.vint(), rec.vint(), rec.vint()
+			target := string(rec.bytes(n))
+			switch typ {
+			case rarRedirUnixLink:
+				f.entry.Kind, f.entry.Link, f.entry.Size = Symlink, target, 0
+			case rarRedirHardLink:
+				f.entry.Kind, f.entry.Link, f.entry.Size = Hardlink, target, 0
+			default:
+				return fmt.Errorf("%w: a RAR link of type %d", ErrUnsupported, typ)
+			}
+		}
+		if rec.err != nil {
+			return rec.err
+		}
+	}
+	return nil
+}
+
+// filetimeEpoch is how many seconds the Windows FILETIME epoch, 1601,
+// lies before Unix's.
+const filetimeEpoch = 11644473600
+
+// rarParser reads a RAR 5 header, holding the first error it meets.
+type rarParser struct {
+	b   []byte
+	err error
+}
+
+func (p *rarParser) fail(what string) {
+	if p.err == nil {
+		p.err = fmt.Errorf("%w: a RAR header cut short at %s", ErrCorrupt, what)
+	}
+}
+
+// vint reads a variable-length integer: seven bits a byte, low first,
+// the high bit saying another follows.
+func (p *rarParser) vint() uint64 {
+	var v uint64
+	for i := range 10 {
+		if len(p.b) == 0 {
+			p.fail("a number")
+			return 0
+		}
+		c := p.b[0]
+		p.b = p.b[1:]
+		v |= uint64(c&0x7f) << (7 * i)
+		if c&0x80 == 0 {
+			return v
+		}
+	}
+	p.fail("a number")
+	return 0
+}
+
+func (p *rarParser) bytes(n uint64) []byte {
+	if n > uint64(len(p.b)) {
+		p.fail(strconv.FormatUint(n, 10) + " bytes")
+		return nil
+	}
+	out := p.b[:n]
+	p.b = p.b[n:]
+	return out
+}
+
+func (p *rarParser) uint32() uint32 {
+	b := p.bytes(4)
+	if b == nil {
+		return 0
+	}
+	return binary.LittleEndian.Uint32(b)
+}
+
+func (p *rarParser) uint64() uint64 {
+	b := p.bytes(8)
+	if b == nil {
+		return 0
+	}
+	return binary.LittleEndian.Uint64(b)
+}
