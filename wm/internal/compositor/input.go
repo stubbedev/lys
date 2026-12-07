@@ -634,6 +634,7 @@ func (c *Compositor) pointerHit() (*surface.Surface, point, *window, barHit) {
 }
 
 func (c *Compositor) refreshPointer() error {
+	c.pointerRefreshes++
 	if c.capturing != nil {
 		return nil
 	}

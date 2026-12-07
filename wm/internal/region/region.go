@@ -27,6 +27,18 @@ func (g Region) Rects() []image.Rectangle {
 	return slices.Clone(g.rects)
 }
 
+func (g Region) Equal(o Region) bool {
+	if g.Area() != o.Area() {
+		return false
+	}
+	for _, r := range o.rects {
+		if !g.Covers(r) {
+			return false
+		}
+	}
+	return true
+}
+
 func (g Region) Len() int {
 	return len(g.rects)
 }

@@ -228,6 +228,7 @@ type Surface struct {
 	order            []*Surface
 	pendingOrder     []*Surface
 	restacked        bool
+	inputChanged     bool
 	viewport         *viewport
 	fractional       *fractional
 	preferred        uint32
@@ -519,6 +520,16 @@ func (s *Surface) Restacked() bool {
 	return s.restacked
 }
 
+func (s *Surface) InputChanged() bool {
+	return s.inputChanged
+}
+
+func sameInput(a, b opt[region.Region]) bool {
+	av, abounded := a.get()
+	bv, bbounded := b.get()
+	return abounded == bbounded && av.Equal(bv)
+}
+
 func (s *Surface) Subsurface() *Subsurface {
 	return s.sub
 }
@@ -725,8 +736,10 @@ func (s *Surface) apply(u *Update) (err error) {
 	if err != nil {
 		return err
 	}
+	inputSet, inputBefore, sizeBefore := st.set&fieldInput != 0, s.current.input, s.Size()
 	s.current.merge(st)
 	s.current.set = 0
+	s.inputChanged = s.Size() != sizeBefore || inputSet && !sameInput(inputBefore, s.current.input)
 	s.restacked = !slices.Equal(s.order, s.pendingOrder) || slices.ContainsFunc(s.pendingOrder, func(child *Surface) bool {
 		return child != s && child.sub.position != child.sub.pendingPosition
 	})

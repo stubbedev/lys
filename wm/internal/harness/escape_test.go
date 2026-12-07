@@ -529,8 +529,9 @@ func TestAPressWatchHearsPressesOutsideItsSurfacesAndLeavesThemWhereTheyLand(t *
 	heardPresses(t, r.c, ev, 1)
 
 	r.child()
+	r.expect("leave win", "enter child 40,50", "frame", "leave child", "enter win 40,50", "frame")
 	r.clickAt(120, 50)
-	r.expect("leave win", "enter child 40,50", "frame", "motion 40,50", "frame", "button 272 1", "frame", "button 272 0", "frame")
+	r.expect("leave win", "enter child 40,50", "frame", "button 272 1", "frame", "button 272 0", "frame")
 	r.inject(func(b *headless.Backend, o *headless.Output) error {
 		return errors.Join(b.Touch().Down(1, o, 0.75, 0.5), b.Touch().Frame(), b.Touch().Up(1), b.Touch().Frame())
 	})

@@ -143,10 +143,11 @@ func (c *Compositor) LayerCommitted(l *shell.LayerSurface) error {
 	}
 	c.stateChanged()
 	moved, err := c.rearrange(e.output)
-	if moved {
-		err = errors.Join(err, c.scheduleAll())
+	err = errors.Join(err, c.refocus())
+	if !moved {
+		return err
 	}
-	return errors.Join(err, c.refocus(), c.refreshPointer())
+	return errors.Join(err, c.scheduleAll(), c.refreshPointer())
 }
 
 func (c *Compositor) LayerUnmapped(l *shell.LayerSurface) error {

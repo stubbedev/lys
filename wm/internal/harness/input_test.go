@@ -118,8 +118,9 @@ func TestSubsurfacesGrabsAndInputRegions(t *testing.T) {
 	r := startInput(t)
 	r.expect("kb_enter win", "enter win 80,50", "frame")
 	r.child()
+	r.expect("leave win", "enter child 0,50", "frame")
 	r.moveTo(40, 50)
-	r.expect("motion 40,50", "frame")
+	r.expect("leave child", "enter win 40,50", "frame")
 	r.moveTo(120, 50)
 	r.expect("leave win", "enter child 40,50", "frame")
 	r.moveTo(40, 50)
@@ -143,9 +144,9 @@ func TestSubsurfacesGrabsAndInputRegions(t *testing.T) {
 	if err := errors.Join(r.childSurface.SetInputRegion(empty), r.childSurface.Commit()); err != nil {
 		t.Fatal(err)
 	}
-	r.c.Sync()
+	r.expect("leave child", "enter win 121,50", "frame")
 	r.moveTo(122, 50)
-	r.expect("leave child", "enter win 122,50", "frame")
+	r.expect("motion 122,50", "frame")
 }
 
 func TestKeyboardFocusFollowsTheMouse(t *testing.T) {
@@ -169,6 +170,7 @@ func TestTouchGoesToTheSurfaceUnderThePoint(t *testing.T) {
 	r := startInput(t)
 	r.expect("kb_enter win", "enter win 80,50", "frame")
 	r.child()
+	r.expect("leave win", "enter child 0,50", "frame")
 	r.inject(func(b *headless.Backend, o *headless.Output) error {
 		return errors.Join(b.Touch().Down(1, o, 0.25, 0.5), b.Touch().Down(2, o, 0.75, 0.5), b.Touch().Frame())
 	})

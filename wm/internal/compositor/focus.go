@@ -139,3 +139,7 @@ func (c *Compositor) StateUpdates() uint64 {
 func (c *Compositor) PointerWarps() uint64 {
 	return c.warps
 }
+
+func (c *Compositor) PointerRefreshes() uint64 {
+	return c.pointerRefreshes
+}

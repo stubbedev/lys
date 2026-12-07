@@ -105,3 +105,44 @@ func TestOperationsDoNotMutateTheirReceiver(t *testing.T) {
 		t.Fatalf("receiver changed: %v", a.Rects())
 	}
 }
+
+func TestRegionsAreEqualWhenTheyHoldTheSamePixels(t *testing.T) {
+	whole := Rect(image.Rect(0, 0, 8, 4))
+	halves := Rect(image.Rect(4, 0, 8, 4)).Add(image.Rect(0, 0, 4, 4))
+	if len(halves.rects) != 2 {
+		t.Fatalf("the halves are stored as %v, want two rectangles", halves.rects)
+	}
+	if !whole.Equal(halves) || !halves.Equal(whole) {
+		t.Fatalf("%v and %v hold the same pixels but are not equal", whole.rects, halves.rects)
+	}
+	if !(Region{}).Equal(Rect(image.Rect(2, 2, 2, 9))) {
+		t.Fatal("two empty regions are not equal")
+	}
+	for _, other := range []Region{
+		{},
+		halves.Subtract(image.Rect(7, 3, 8, 4)),
+		Rect(image.Rect(1, 0, 9, 4)),
+		halves.Add(image.Rect(8, 0, 9, 1)),
+	} {
+		if whole.Equal(other) || other.Equal(whole) {
+			t.Fatalf("%v and %v hold different pixels but are equal", whole.rects, other.rects)
+		}
+	}
+	rng := rand.New(rand.NewPCG(3, 4))
+	for trial := range 500 {
+		var a, b Region
+		var oa, ob oracle
+		for range 3 {
+			r := randRect(rng)
+			a, b = a.Add(r), b.Add(r)
+			oa.set(r, true)
+			ob.set(r, true)
+		}
+		r := randRect(rng)
+		b = b.Subtract(r)
+		ob.set(r, false)
+		if got, want := a.Equal(b), oa == ob; got != want {
+			t.Fatalf("trial %d: %v equal to %v is %v, want %v", trial, a.rects, b.rects, got, want)
+		}
+	}
+}

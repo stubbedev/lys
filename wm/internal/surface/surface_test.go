@@ -37,6 +37,7 @@ type commit struct {
 	input        region.Region
 	stack        []*Surface
 	restacked    bool
+	inputChanged bool
 	subPos       image.Point
 	source       render.FRect
 }
@@ -59,7 +60,7 @@ func (r *recorder) Committed(s *Surface) error {
 	if r.quiet {
 		return nil
 	}
-	c := commit{s: s, attached: s.Attached(), bufferDamage: regionOf(s.BufferDamage()), size: s.Size(), damage: regionOf(s.Damage()), offset: s.Offset(), scale: s.Scale(), opaque: s.Opaque(), input: s.Input(), stack: slices.Collect(s.Stack()), restacked: s.Restacked(), source: s.BufferSource()}
+	c := commit{s: s, attached: s.Attached(), bufferDamage: regionOf(s.BufferDamage()), size: s.Size(), damage: regionOf(s.Damage()), offset: s.Offset(), scale: s.Scale(), opaque: s.Opaque(), input: s.Input(), stack: slices.Collect(s.Stack()), restacked: s.Restacked(), inputChanged: s.InputChanged(), source: s.BufferSource()}
 	if s.Subsurface() != nil {
 		c.subPos = s.Subsurface().Position()
 	}
@@ -635,6 +636,37 @@ func TestACommitSaysWhetherItMovedOrRestackedASubsurface(t *testing.T) {
 		e.roundtrip()
 		if got := e.last(parent).restacked; got != c.restacked {
 			t.Errorf("%s: restacked %v, want %v", c.name, got, c.restacked)
+		}
+	}
+}
+
+func TestACommitSaysWhetherItChangedWhereTheSurfaceTakesInput(t *testing.T) {
+	e := setup(t, 6)
+	s := e.surface()
+	must(t, s.Attach(e.buffer(16, 16), 0, 0), s.Commit())
+	e.roundtrip()
+	left := image.Rect(0, 0, 8, 16)
+	for _, c := range []struct {
+		name    string
+		act     func() error
+		changed bool
+	}{
+		{"a plain commit", func() error { return nil }, false},
+		{"a redraw at the same size", func() error { return s.Attach(e.buffer(16, 16), 0, 0) }, false},
+		{"an input region", func() error { return s.SetInputRegion(e.region(left)) }, true},
+		{"the same input region again", func() error { return s.SetInputRegion(e.region(left)) }, false},
+		{"the same pixels in two rectangles", func() error {
+			return s.SetInputRegion(e.region(image.Rect(0, 8, 8, 16), image.Rect(0, 0, 8, 8)))
+		}, false},
+		{"an input region that covers more", func() error { return s.SetInputRegion(e.region(image.Rect(0, 0, 12, 16))) }, true},
+		{"a resize", func() error { return s.Attach(e.buffer(24, 16), 0, 0) }, true},
+		{"input everywhere", func() error { return s.SetInputRegion(nil) }, true},
+		{"input everywhere again", func() error { return s.SetInputRegion(nil) }, false},
+	} {
+		must(t, c.act(), s.Commit())
+		e.roundtrip()
+		if got := e.last(s).inputChanged; got != c.changed {
+			t.Errorf("%s: input changed %v, want %v", c.name, got, c.changed)
 		}
 	}
 }

@@ -343,6 +343,7 @@ type Compositor struct {
 	hoverHeld          bool
 	stateUpdates       uint64
 	warps              uint64
+	pointerRefreshes   uint64
 	focusGrab          *focusGrab
 	shown              map[*output.Output][]*surface.Surface
 	footprints         map[*surface.Surface]footprint
