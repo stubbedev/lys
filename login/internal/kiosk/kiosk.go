@@ -97,14 +97,15 @@ func yamlString(s string) string {
 }
 
 type Sources struct {
-	ConfigPath string
-	StatePath  string
-	CursorDir  string
-	Keyboard   keyboard.Sources
+	ConfigPath  string
+	RuntimePath string
+	StatePath   string
+	CursorDir   string
+	Keyboard    keyboard.Sources
 }
 
 func (s Sources) Settings() config.LoginGreeterConfig {
-	cfg, err := config.LoadGreeter(s.ConfigPath, config.StderrDiagnostics)
+	cfg, err := config.LoadGreeter(s.ConfigPath, s.RuntimePath, config.StderrDiagnostics)
 	if err != nil {
 		log.Printf("kiosk: the greeter's config: %v", err)
 	}

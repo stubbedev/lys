@@ -34,7 +34,8 @@
     description = ''
       The directories the enabled lys services keep their state in, with the
       owner and mode each is created with, filled by lys's modules: the
-      greeter's last user and session, lys-login's cursor records, the
+      greeter's last user and session, lys-login's cursor records and the
+      login screen's changes lys-settings applies with its background, the
       accounts service's pictures, lys-power's charge history, lys-shell's
       record of the VPN profiles it wrote. A system whose root is erased at
       boot persists them, in the entry shape the impermanence module takes,

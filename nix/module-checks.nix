@@ -61,6 +61,13 @@
           }
         ])).config;
     persisted = config: map (entry: entry.directory) config.programs.lys.persistence;
+    greeterRuntime = let
+      declared = map (builtins.match ''const GreeterRuntimePath = "([^"]+)"'') (lib.splitString "\n" (builtins.readFile ../desktop/config/login.go));
+      found = lib.findFirst (m: m != null) null declared;
+    in
+      if found == null
+      then throw "desktop/config/login.go declares no GreeterRuntimePath"
+      else lib.head found;
     entry = config: directory: lib.findFirst (entry: entry.directory == directory) null config.programs.lys.persistence;
     expect = what: ok: lib.optionalString (!ok) "echo ${lib.escapeShellArg what} >&2; exit 1\n";
     lysDisplayManager = stateful "lys-login";
@@ -132,7 +139,14 @@
           group = "greeter";
           mode = "0700";
         })
-      + expect "lys-login's cursor records are not persisted" (lib.elem "/var/lib/lys-login" (persisted lysDisplayManager))
+      + expect "lys-login's cursor records and the login screen's changes are not persisted as root's, 0755" (entry lysDisplayManager "/var/lib/lys-login"
+        == {
+          directory = "/var/lib/lys-login";
+          user = "root";
+          group = "root";
+          mode = "0755";
+        })
+      + expect "the login screen's changes, at ${greeterRuntime}, lie in no directory programs.lys.persistence lists" (lib.any (dir: lib.hasPrefix (dir + "/") greeterRuntime) (persisted lysDisplayManager))
       + expect "lys-login's cursor records are persisted under greetd, which never writes them" (!lib.elem "/var/lib/lys-login" (persisted greetd))
       + expect "lys-shell's VPN profile record is not persisted 0700" ((entry lysDisplayManager "/var/lib/lys-shell/vpn-profiles").mode or null == "0700")
       + ''

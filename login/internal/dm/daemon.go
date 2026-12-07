@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/vtconsole"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/login/greeterconfig"
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/greeter"
 	"github.com/stubbedev/lys/login/internal/keyboard"
@@ -89,6 +90,20 @@ var StopSignals = []os.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP}
 // listen, before the first greeter or session starts.
 func Run(ctx context.Context, o Options, ready func() error) error {
 	return runDaemon(ctx, o, systemConsole(), rootOnly, nil, ready)
+}
+
+// migrateGreeterRuntime moves the login screen's changes from beside the
+// greeter's system config, where lys-login kept them before, to its
+// runtime path, before a greeter reads them.
+func (o Options) migrateGreeterRuntime() error {
+	moved, err := greeterconfig.Migrate(o.Greeter.ConfigPath, o.Greeter.RuntimePath)
+	if err != nil {
+		return fmt.Errorf("dm: %w", err)
+	}
+	if moved {
+		log.Printf("dm: moved the login screen's changes from beside %s to %s", o.Greeter.ConfigPath, o.Greeter.RuntimePath)
+	}
+	return nil
 }
 
 func alreadyReady() error { return nil }
@@ -221,7 +236,7 @@ func writeVT(vt int, s string) error {
 }
 
 func (o Options) kiosk() kiosk.Sources {
-	return kiosk.Sources{ConfigPath: o.Greeter.ConfigPath, StatePath: o.Greeter.StatePath, CursorDir: o.CursorDir, Keyboard: o.Keyboard}
+	return kiosk.Sources{ConfigPath: o.Greeter.ConfigPath, RuntimePath: o.Greeter.RuntimePath, StatePath: o.Greeter.StatePath, CursorDir: o.CursorDir, Keyboard: o.Keyboard}
 }
 
 type loginMethod int

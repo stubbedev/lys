@@ -1,7 +1,7 @@
 // Package greeterconfig is what a user may change of the login screen
 // the system shows: the login keys config.GreeterApplyKeys names and a
-// background image, written to the runtime.yaml beside the greeter's
-// system config, never to config.yaml itself.
+// background image, written to the greeter's runtime file
+// (config.GreeterRuntimePath) and beside it, never to its system config.
 //
 // A Change is staged by the user who makes it, with that user's rights:
 // Stage and NewChange read the background image, so no privileged
@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/atomicfile"
@@ -103,9 +104,11 @@ func (c Change) Check() (Checked, error) {
 	return Checked{login: login, image: c.Image}, nil
 }
 
-func Write(c Checked, configPath string) (string, error) {
-	dir := filepath.Dir(configPath)
-	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // the greeter user reads the system config
+// Write puts the change in the runtime file at runtimePath, keeping its
+// other tables, and the image it carries beside it.
+func Write(c Checked, runtimePath string) (string, error) {
+	dir := filepath.Dir(runtimePath)
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // the greeter user reads its runtime file
 		return "", fmt.Errorf("create %s: %w", dir, err)
 	}
 	login := maps.Clone(c.login)
@@ -116,25 +119,107 @@ func Write(c Checked, configPath string) (string, error) {
 		}
 		login["background-image"] = dest
 	}
-	dest := config.RuntimeOverlayPath(configPath)
-	root := map[string]any{}
-	switch existing, err := os.ReadFile(dest); { //nolint:gosec // the system runtime overlay
-	case err == nil:
-		if root, err = config.ParseYAML(string(existing)); err != nil {
-			return "", fmt.Errorf("existing %s is invalid: %w", dest, err)
-		}
-	case !errors.Is(err, os.ErrNotExist):
-		return "", fmt.Errorf("read %s: %w", dest, err)
+	root, err := readTree(runtimePath)
+	if errors.Is(err, os.ErrNotExist) {
+		root, err = map[string]any{}, nil
+	}
+	if err != nil {
+		return "", err
 	}
 	root["login"] = login
+	if err := writeTree(runtimePath, root); err != nil {
+		return "", err
+	}
+	return runtimePath, nil
+}
+
+// ErrBothRuntimes is a runtime file beside the greeter's system config
+// while the one at its runtime path exists too: Migrate cannot tell
+// which of them the login screen should show.
+var ErrBothRuntimes = errors.New("the login screen's changes are in two files")
+
+// Migrate moves the runtime file lys-login kept beside the greeter's
+// system config at configPath, with the background image it wrote
+// there, to runtimePath, rewriting the image's path. It reports whether
+// there was one to move. Nothing is dropped: a file it cannot read,
+// parse or move, a background it names that is gone, or a file at
+// runtimePath already, is an error that leaves the former file where
+// it is.
+func Migrate(configPath, runtimePath string) (bool, error) {
+	former := config.RuntimeOverlayPath(configPath)
+	if former == runtimePath {
+		return false, nil
+	}
+	root, err := readTree(former)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	switch _, err := os.Lstat(runtimePath); {
+	case err == nil:
+		return false, fmt.Errorf("move %s to %s: %w: remove the one the login screen should not show", former, runtimePath, ErrBothRuntimes)
+	case !errors.Is(err, os.ErrNotExist):
+		return false, fmt.Errorf("move %s to %s: %w", former, runtimePath, err)
+	}
+	dir := filepath.Dir(runtimePath)
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // the greeter user reads its runtime file
+		return false, fmt.Errorf("move %s: create %s: %w", former, dir, err)
+	}
+	image := ""
+	if login, ok := root["login"].(map[string]any); ok {
+		if path, _ := login["background-image"].(string); isWrittenBackground(path, filepath.Dir(former)) {
+			data, err := os.ReadFile(path) //nolint:gosec // the background lys-login wrote beside the system config
+			if err != nil {
+				return false, fmt.Errorf("move %s: the background it names: %w", former, err)
+			}
+			dest := filepath.Join(dir, filepath.Base(path))
+			if err := atomicfile.WriteFile(dest, data, 0o644); err != nil {
+				return false, fmt.Errorf("move %s: write %s: %w", path, dest, err)
+			}
+			login["background-image"], image = dest, path
+		}
+	}
+	if err := writeTree(runtimePath, root); err != nil {
+		return false, fmt.Errorf("move %s: %w", former, err)
+	}
+	if image != "" {
+		if err := os.Remove(image); err != nil {
+			return false, fmt.Errorf("move %s: remove the moved %s: %w", former, image, err)
+		}
+	}
+	if err := os.Remove(former); err != nil {
+		return false, fmt.Errorf("move %s to %s: remove it: %w", former, runtimePath, err)
+	}
+	return true, nil
+}
+
+func isWrittenBackground(path, dir string) bool {
+	return filepath.Dir(path) == dir && strings.HasPrefix(filepath.Base(path), backgroundName+".")
+}
+
+func readTree(path string) (map[string]any, error) {
+	data, err := os.ReadFile(path) //nolint:gosec // the greeter's runtime file
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	root, err := config.ParseYAML(string(data))
+	if err != nil {
+		return nil, fmt.Errorf("existing %s is invalid: %w", path, err)
+	}
+	return root, nil
+}
+
+func writeTree(path string, root map[string]any) error {
 	out, err := config.YAMLDocument(root)
 	if err != nil {
-		return "", fmt.Errorf("serialize %s: %w", dest, err)
+		return fmt.Errorf("serialize %s: %w", path, err)
 	}
-	if err := atomicfile.WriteFile(dest, []byte(out), 0o644); err != nil {
-		return "", fmt.Errorf("write %s: %w", dest, err)
+	if err := atomicfile.WriteFile(path, []byte(out), 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
 	}
-	return dest, nil
+	return nil
 }
 
 func (c Change) login() (map[string]any, error) {
@@ -173,6 +258,8 @@ func imagePath(login map[string]any) (string, bool) {
 	return src, src != ""
 }
 
+const backgroundName = "greeter-background"
+
 var imageExt = regexp.MustCompile(`^(\.[A-Za-z0-9]{1,8})?$`)
 
 func (img Image) write(dir string) (string, error) {
@@ -180,7 +267,7 @@ func (img Image) write(dir string) (string, error) {
 	if ext == "" {
 		ext = ".img"
 	}
-	dest := filepath.Join(dir, "greeter-background"+ext)
+	dest := filepath.Join(dir, backgroundName+ext)
 	if err := atomicfile.WriteFile(dest, img.Data, 0o644); err != nil {
 		return "", fmt.Errorf("write %s: %w", dest, err)
 	}

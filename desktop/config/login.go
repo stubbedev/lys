@@ -2,6 +2,9 @@ package config
 
 import (
 	"errors"
+	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 )
 
@@ -130,27 +133,39 @@ func DefaultsLogin() LoginConfig {
 // --config is given: pre-login there is no $HOME to discover from.
 const GreeterConfigPath = "/etc/lys-shell/config.yaml"
 
+// GreeterRuntimePath is the greeter's runtime overrides when no
+// --runtime is given: the login screen changes lys-settings and
+// `lys-login apply-config` make, state lys-login keeps apart from the
+// system config, with the background image a change names beside it.
+const GreeterRuntimePath = "/var/lib/lys-login/greeter/runtime.yaml"
+
 // RuntimeOverlayPath is the runtime.yaml beside a config file: where
-// `config set`, the settings GUI, and `lys-login apply-config` write
-// overrides so they never clobber a hand-written config.yaml.
+// `config set` and the settings GUI write overrides so they never
+// clobber a hand-written config.yaml.
 func RuntimeOverlayPath(configPath string) string {
 	return filepath.Join(filepath.Dir(configPath), "runtime.yaml")
 }
 
-// LoadGreeter is the greeter's config load: the file at path with
-// its imports on the config layer, the sibling runtime.yaml on the
+// LoadGreeter is the greeter's config load: the file at configPath with
+// its imports on the config layer, the file at runtimePath on the
 // runtime layer. Both are system files the greeter only reads: a
 // missing one is its layer left out, never created. A file that fails
 // to load leaves its layer out too (the errors come back joined beside
-// a usable config), so the greeter always renders.
-func LoadGreeter(path string, sink DiagnosticSink) (*Config, error) {
+// a usable config), so the greeter always renders. Overrides still
+// beside the config, where lys-login wrote them before, are reported:
+// lys-login moves them to runtimePath, and until it has they apply to
+// nothing.
+func LoadGreeter(configPath, runtimePath string, sink DiagnosticSink) (*Config, error) {
 	var errs []error
-	configTree, err := readExistingTree(path)
+	configTree, err := readExistingTree(configPath)
 	if err != nil {
 		errs = append(errs, err)
 		configTree = nil
 	}
-	runtimeTree, err := readRuntime(RuntimeOverlayPath(path))
+	if err := unmovedGreeterRuntime(configPath, runtimePath); err != nil {
+		errs = append(errs, err)
+	}
+	runtimeTree, err := readRuntime(runtimePath)
 	if err != nil {
 		errs = append(errs, err)
 	}
@@ -161,6 +176,20 @@ func LoadGreeter(path string, sink DiagnosticSink) (*Config, error) {
 		errs = append(errs, err)
 	}
 	return cfg, errors.Join(errs...)
+}
+
+func unmovedGreeterRuntime(configPath, runtimePath string) error {
+	former := RuntimeOverlayPath(configPath)
+	if former == runtimePath {
+		return nil
+	}
+	switch _, err := os.Lstat(former); {
+	case err == nil:
+		return &LoadError{msg: fmt.Sprintf("%s is no longer read: lys-login moves it to %s as its display manager starts, or as root runs lys-login apply-config", former, runtimePath)}
+	case !errors.Is(err, fs.ErrNotExist):
+		return &LoadError{msg: fmt.Sprintf("%s: %v", former, err), err: err}
+	}
+	return legacyTOMLError(filepath.Join(filepath.Dir(configPath), "runtime.toml"), runtimePath)
 }
 
 // GreeterApplyKeys are the login keys, relative to login, that

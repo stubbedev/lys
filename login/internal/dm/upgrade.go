@@ -481,9 +481,18 @@ func rollBack(h handover, self string, cause error) error {
 	return errors.Join(cause, execKeeping(fmt.Sprintf("/proc/self/fd/%d", h.Rollback.Exe), h.From, h.Rollback.Args, h.Rollback.Env, state, h))
 }
 
+// adoptFor adopts what the old daemon handed over to o, after moving the
+// login screen's changes as a fresh start does. The old daemon resumed
+// after a failed upgrade moves nothing: it ran before the upgrade, and
+// whatever stopped the new one from moving stops it too.
 func adoptFor(h handover, o Options, cards *heldCards) (*resumption, error) {
 	if err := h.sameRuntimeDir(o); err != nil {
 		return nil, err
+	}
+	if h.Failure == "" {
+		if err := o.migrateGreeterRuntime(); err != nil {
+			return nil, err
+		}
 	}
 	return adopt(h, cards)
 }

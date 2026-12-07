@@ -7223,10 +7223,10 @@
       "maps",
       "os",
       "path/filepath",
-      "regexp"
+      "regexp",
+      "strings"
     ],
     "testExternal": [
-      "strings",
       "testing"
     ]
   },

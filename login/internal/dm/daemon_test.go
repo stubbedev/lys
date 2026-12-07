@@ -448,7 +448,7 @@ func TestTheGreeterHandsOverToTheDisplayManager(t *testing.T) {
 	}
 	o := Options{Self: "/bin/lys-login", Greeter: greet}
 	want := []string{
-		"/bin/lys-login", "greet", "--config", "/etc/lys-shell/config.yaml", "--state", "/var/lib/lys-greeter/last-session",
+		"/bin/lys-login", "greet", "--config", "/etc/lys-shell/config.yaml", "--runtime", "/var/lib/lys-login/greeter/runtime.yaml", "--state", "/var/lib/lys-greeter/last-session",
 		"--sessions", "/usr/local/share/wayland-sessions", "--sessions", "/usr/share/wayland-sessions",
 		"--xsessions", "/usr/local/share/xsessions", "--xsessions", "/usr/share/xsessions",
 		"--system-account", "spare", "--hand-over", "--", "fallback-session",
@@ -892,6 +892,7 @@ func greeterConfigFile(t *testing.T, yaml string) Options {
 	t.Helper()
 	o := testOptions()
 	o.Greeter.ConfigPath = filepath.Join(t.TempDir(), "config.yaml")
+	o.Greeter.RuntimePath = filepath.Join(t.TempDir(), "runtime.yaml")
 	if err := os.WriteFile(o.Greeter.ConfigPath, []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -916,7 +917,7 @@ func TestTheGreetersConfigChoosesTheLoginMethod(t *testing.T) {
 func TestAnInvalidFingerprintSettingIsAConfigErrorAndKeepsTheDefault(t *testing.T) {
 	o := greeterConfigFile(t, "login:\n  greeter:\n    fingerprint: maybe\n")
 	var diags []config.Diagnostic
-	cfg, err := config.LoadGreeter(o.Greeter.ConfigPath, func(d config.Diagnostic) { diags = append(diags, d) })
+	cfg, err := config.LoadGreeter(o.Greeter.ConfigPath, o.Greeter.RuntimePath, func(d config.Diagnostic) { diags = append(diags, d) })
 	if err != nil {
 		t.Fatal(err)
 	}

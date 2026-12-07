@@ -23,8 +23,8 @@ func readRuntime(t *testing.T, path string) map[string]any {
 	return out
 }
 
-// stageWrite stages text as a file and writes the change for the
-// config in dir.
+// stageWrite stages text as a file and writes the change to the
+// runtime file in dir.
 func stageWrite(t *testing.T, dir, text string) (string, error) {
 	t.Helper()
 	staged := filepath.Join(dir, "staged.yaml")
@@ -35,7 +35,7 @@ func stageWrite(t *testing.T, dir, text string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return checkWrite(c, filepath.Join(dir, "config.yaml"))
+	return checkWrite(c, filepath.Join(dir, "runtime.yaml"))
 }
 
 func TestWriteKeepsOnlyTheAllowlistedKeys(t *testing.T) {
@@ -100,7 +100,7 @@ func TestImageBackgrounds(t *testing.T) {
 	if err != nil || c.Image != nil {
 		t.Fatalf("color mode: %+v, %v", c, err)
 	}
-	dest, err = checkWrite(c, filepath.Join(dir, "config.yaml"))
+	dest, err = checkWrite(c, filepath.Join(dir, "runtime.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,10 +115,10 @@ func TestImageBackgrounds(t *testing.T) {
 
 // Write trusts nothing a Change carries beyond the allowlisted keys: an
 // image background needs its image, and the image's extension cannot
-// leave the config's directory.
+// leave the runtime file's directory.
 func TestWriteRefusesAMalformedChange(t *testing.T) {
 	dir := t.TempDir()
-	cfg := filepath.Join(dir, "etc", "config.yaml")
+	cfg := filepath.Join(dir, "etc", "runtime.yaml")
 	image := "login:\n  background-mode: image\n  background-image: /home/u/w.png\n"
 	for name, c := range map[string]Change{
 		"no image":             {Staged: image},
@@ -142,12 +142,145 @@ func TestWriteRefusesAMalformedChange(t *testing.T) {
 	}
 }
 
-func checkWrite(c Change, configPath string) (string, error) {
+func checkWrite(c Change, runtimePath string) (string, error) {
 	checked, err := c.Check()
 	if err != nil {
 		return "", err
 	}
-	return Write(checked, configPath)
+	return Write(checked, runtimePath)
+}
+
+// formerFiles lays out a system config directory holding what lys-login
+// wrote beside the config before, and the runtime path it moves to.
+func formerFiles(t *testing.T, runtime string, background []byte) (configPath, runtimePath string) {
+	t.Helper()
+	etc := t.TempDir()
+	if background != nil {
+		if err := os.WriteFile(filepath.Join(etc, "greeter-background.png"), background, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runtime = strings.ReplaceAll(runtime, "ETC", etc)
+	if err := os.WriteFile(filepath.Join(etc, "runtime.yaml"), []byte(runtime), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(etc, "config.yaml"), filepath.Join(t.TempDir(), "lys-login", "greeter", "runtime.yaml")
+}
+
+func exists(t *testing.T, path string) bool {
+	t.Helper()
+	_, err := os.Lstat(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
+// The runtime file lys-login wrote beside the system config moves to the
+// runtime path whole, with the background it wrote there, and the
+// image's path follows it. A second run finds nothing to move.
+func TestMigrateMovesTheRuntimeAndItsBackground(t *testing.T) {
+	configPath, runtimePath := formerFiles(t, "styling:\n  theme: kept\nlogin:\n  background-mode: image\n  background-image: ETC/greeter-background.png\n  show-clock: false\n", []byte("PNGDATA"))
+	etc := filepath.Dir(configPath)
+	moved, err := Migrate(configPath, runtimePath)
+	if err != nil || !moved {
+		t.Fatalf("Migrate = %v, %v; want moved", moved, err)
+	}
+	out := readRuntime(t, runtimePath)
+	login := out["login"].(map[string]any)
+	background := filepath.Join(filepath.Dir(runtimePath), "greeter-background.png")
+	if login["background-image"] != background || login["show-clock"] != false || out["styling"].(map[string]any)["theme"] != "kept" {
+		t.Errorf("the moved runtime file = %v", out)
+	}
+	if data, err := os.ReadFile(background); err != nil || string(data) != "PNGDATA" {
+		t.Errorf("the moved background = %q, %v", data, err)
+	}
+	for _, mode := range []string{runtimePath, background} {
+		if fi, err := os.Stat(mode); err != nil || fi.Mode().Perm() != 0o644 {
+			t.Errorf("%s: %v, want world-readable", mode, err)
+		}
+	}
+	if exists(t, filepath.Join(etc, "runtime.yaml")) || exists(t, filepath.Join(etc, "greeter-background.png")) {
+		t.Error("the former files stayed beside the system config")
+	}
+	if moved, err := Migrate(configPath, runtimePath); err != nil || moved {
+		t.Errorf("a second Migrate = %v, %v; want nothing to move", moved, err)
+	}
+}
+
+// A background the former file names elsewhere is the user's, not one
+// lys-login wrote: its path stays as it is.
+func TestMigrateLeavesABackgroundItDidNotWrite(t *testing.T) {
+	configPath, runtimePath := formerFiles(t, "login:\n  background-mode: image\n  background-image: /usr/share/backgrounds/x.png\n", nil)
+	if moved, err := Migrate(configPath, runtimePath); err != nil || !moved {
+		t.Fatalf("Migrate = %v, %v", moved, err)
+	}
+	if got := readRuntime(t, runtimePath)["login"].(map[string]any)["background-image"]; got != "/usr/share/backgrounds/x.png" {
+		t.Errorf("background-image = %v, want the user's path", got)
+	}
+}
+
+func TestMigrateWithNothingToMoveWritesNothing(t *testing.T) {
+	root := t.TempDir()
+	runtimePath := filepath.Join(root, "lys-login", "greeter", "runtime.yaml")
+	if moved, err := Migrate(filepath.Join(root, "etc", "config.yaml"), runtimePath); err != nil || moved {
+		t.Fatalf("Migrate = %v, %v; want nothing to move", moved, err)
+	}
+	if exists(t, filepath.Dir(runtimePath)) {
+		t.Error("Migrate with nothing to move created the runtime directory")
+	}
+	same := filepath.Join(root, "runtime.yaml")
+	if err := os.WriteFile(same, []byte("login:\n  show-clock: false\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if moved, err := Migrate(filepath.Join(root, "config.yaml"), same); err != nil || moved || !exists(t, same) {
+		t.Errorf("a runtime path beside the config = %v, %v; want it left as the runtime file", moved, err)
+	}
+}
+
+// What Migrate cannot carry over whole is an error that leaves the
+// former file where it was and writes nothing in its place.
+func TestMigrateDropsNothing(t *testing.T) {
+	for name, c := range map[string]struct {
+		runtime    string
+		background []byte
+		existing   bool
+		want       string
+	}{
+		"both files":      {runtime: "login:\n  show-clock: false\n", existing: true, want: "two files"},
+		"invalid YAML":    {runtime: "login: [\n", want: "is invalid"},
+		"a missing image": {runtime: "login:\n  background-mode: image\n  background-image: ETC/greeter-background.png\n", want: "the background it names"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			configPath, runtimePath := formerFiles(t, c.runtime, c.background)
+			former := filepath.Join(filepath.Dir(configPath), "runtime.yaml")
+			if c.existing {
+				if err := os.MkdirAll(filepath.Dir(runtimePath), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(runtimePath, []byte("login:\n  show-clock: true\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			moved, err := Migrate(configPath, runtimePath)
+			if moved || err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), former) {
+				t.Fatalf("Migrate = %v, %v; want an error naming %s that says %q", moved, err, former, c.want)
+			}
+			if c.existing != errors.Is(err, ErrBothRuntimes) {
+				t.Errorf("errors.Is(%v, ErrBothRuntimes) = %v", err, !c.existing)
+			}
+			if !exists(t, former) {
+				t.Error("the former file is gone after a failed move")
+			}
+			if c.existing {
+				if got := readRuntime(t, runtimePath)["login"].(map[string]any)["show-clock"]; got != true {
+					t.Errorf("the failed move changed the runtime file: show-clock %v", got)
+				}
+			} else if exists(t, runtimePath) {
+				t.Error("a failed move wrote the runtime file")
+			}
+		})
+	}
 }
 
 func TestNewChangeReadsTheImageWithTheCallersRights(t *testing.T) {

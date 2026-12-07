@@ -209,7 +209,7 @@ is restarted by systemd like any crash.
 | `/var/lib/lys-greeter/` | Greeter account (`0700`) | [Greeter state](/login/guide/configuration#state). |
 | `/var/lib/lys-login/cursor/<uid>` | World-readable, written by the daemon | Cursor records. |
 | `/etc/lys-shell/config.yaml` | Read by the greeter | System config. |
-| `/etc/lys-shell/runtime.yaml` | Written by `apply-config` | Overlay on it. |
+| `/var/lib/lys-login/greeter/runtime.yaml` | Written by `apply-config` and the daemon's apply socket, read by the greeter | Overlay on the system config, with its background beside it. |
 
 All sockets except `greeter.sock` are mode `0666`; the daemon checks the peer's
 uid on every request and replies to a refusal with its reason.

@@ -35,7 +35,7 @@ func TestParseOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(o.Command, []string{"niri", "--session"}) || o.ConfigPath != config.GreeterConfigPath {
+	if !reflect.DeepEqual(o.Command, []string{"niri", "--session"}) || o.ConfigPath != config.GreeterConfigPath || o.RuntimePath != config.GreeterRuntimePath {
 		t.Errorf("command after --: %+v", o)
 	}
 	if !slices.Equal(o.SessionDirs, []string{"/usr/local/share/wayland-sessions", "/usr/share/wayland-sessions"}) ||
@@ -44,13 +44,13 @@ func TestParseOptions(t *testing.T) {
 	}
 
 	o, err = ParseOptions(UserDefaults(envOf(map[string]string{"XDG_DATA_DIRS": "/data", "XDG_STATE_HOME": "/state", "HOME": "/home/g"})), []string{
-		"--config", "/tmp/c.yaml", "--env", "XDG_SESSION_TYPE=wayland",
+		"--config", "/tmp/c.yaml", "--runtime", "/tmp/r.yaml", "--env", "XDG_SESSION_TYPE=wayland",
 		"--sessions", "/a", "--sessions", "/b", "--xsessions", "/x", "--state", "/run/g/last", "--", "sway",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.ConfigPath != "/tmp/c.yaml" || !reflect.DeepEqual(o.Env, []string{"XDG_SESSION_TYPE=wayland"}) ||
+	if o.ConfigPath != "/tmp/c.yaml" || o.RuntimePath != "/tmp/r.yaml" || !reflect.DeepEqual(o.Env, []string{"XDG_SESSION_TYPE=wayland"}) ||
 		!reflect.DeepEqual(o.SessionDirs, []string{"/a", "/b"}) || !reflect.DeepEqual(o.XSessionDirs, []string{"/x"}) ||
 		o.StatePath != "/run/g/last" || !reflect.DeepEqual(o.Command, []string{"sway"}) {
 		t.Errorf("full parse: %+v", o)
@@ -64,7 +64,7 @@ func TestParseOptions(t *testing.T) {
 		t.Errorf("system accounts: %+v, %v", o.SystemAccounts, err)
 	}
 
-	for _, bad := range [][]string{{"--config"}, {"--env", "NOEQUALS"}, {"--bogus"}, {"--sessions"}, {"--state"}, {"--system-account"}, {"--system-account", ""}} {
+	for _, bad := range [][]string{{"--config"}, {"--runtime"}, {"--env", "NOEQUALS"}, {"--bogus"}, {"--sessions"}, {"--state"}, {"--system-account"}, {"--system-account", ""}} {
 		requireUsageError(t, greetd, bad, "")
 	}
 }
@@ -157,7 +157,7 @@ func TestNoSessionDirectoriesCanBeSaid(t *testing.T) {
 
 func TestARelativePathIsRefused(t *testing.T) {
 	d := SystemDefaults(envOf(nil))
-	for _, flag := range []string{"--config", "--sessions", "--xsessions", "--state"} {
+	for _, flag := range []string{"--config", "--runtime", "--sessions", "--xsessions", "--state"} {
 		requireUsageError(t, d, []string{flag, "relative/path"}, flag+` requires an absolute path, not "relative/path"`)
 	}
 }
@@ -175,7 +175,7 @@ func TestTheCommandLineAnOptionsWritesParsesBackToItInAnyEnvironment(t *testing.
 		nil,
 		{"--", "sway", "--unsupported-gpu"},
 		{"--no-sessions", "--no-xsessions", "--", "sway"},
-		{"--config", "/etc/c.yaml", "--state", "/var/lib/g/last", "--sessions", "/a", "--sessions", "/b", "--no-xsessions", "--env", "A=b", "--env", "C=d e", "--system-account", "spare", "--system-account", "temp_root", "--hand-over"},
+		{"--config", "/etc/c.yaml", "--runtime", "/var/lib/l/runtime.yaml", "--state", "/var/lib/g/last", "--sessions", "/a", "--sessions", "/b", "--no-xsessions", "--env", "A=b", "--env", "C=d e", "--system-account", "spare", "--system-account", "temp_root", "--hand-over"},
 	} {
 		want, err := ParseOptions(daemon, args)
 		if err != nil {

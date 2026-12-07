@@ -23,8 +23,8 @@ var colorChange = greeterconfig.Change{Staged: "login:\n  background-color: \"#f
 
 func serveApplyAt(t *testing.T, owner *sessionOwners, ask authorizer) (runtimeDir, runtime string) {
 	t.Helper()
-	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	return serveAt(t, ApplySocket, applyChange(owner.authorizeApply(ask), &sync.RWMutex{}, cfg)), filepath.Join(filepath.Dir(cfg), "runtime.yaml")
+	runtime = filepath.Join(t.TempDir(), "greeter", "runtime.yaml")
+	return serveAt(t, ApplySocket, applyChange(owner.authorizeApply(ask), &sync.RWMutex{}, runtime)), runtime
 }
 
 type polkitCalls struct {

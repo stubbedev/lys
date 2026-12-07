@@ -1,6 +1,6 @@
 // Command lys-login is the login screen: one screen in two modes.
 //
-//	lys-login greet [--config PATH] [--sessions DIR]... [--no-sessions]
+//	lys-login greet [--config PATH] [--runtime PATH] [--sessions DIR]... [--no-sessions]
 //	                [--xsessions DIR]... [--no-xsessions] [--state PATH]
 //	                [--env KEY=VAL]... [--system-account NAME]...
 //	                [--hand-over] [-- <session argv...>]
@@ -9,7 +9,7 @@
 //	lys-login daemon --vt N --service NAME --greeter-user NAME
 //	                 --compositor PATH [--runtime-dir DIR] [--splash PATH]
 //	                 [-- <greet args...>]
-//	lys-login apply-config [--config PATH] <STAGED.yaml>
+//	lys-login apply-config [--config PATH] [--runtime PATH] <STAGED.yaml>
 //	lys-login record-cursor
 //	lys-login check-pam SERVICE
 //	lys-login switch-user
@@ -71,7 +71,7 @@ import (
 	"github.com/stubbedev/lys/login/internal/lock"
 )
 
-const usage = "usage: lys-login greet [options] [-- <session argv...>] | lys-login kiosk [--compositor PATH] [-- <greet args...>] | lys-login lock | lys-login daemon [options] [-- <greet args...>] | lys-login apply-config [--config PATH] <STAGED.yaml> | lys-login record-cursor | lys-login check-pam SERVICE | lys-login switch-user | lys-login upgrade [-- <daemon args...>]"
+const usage = "usage: lys-login greet [options] [-- <session argv...>] | lys-login kiosk [--compositor PATH] [-- <greet args...>] | lys-login lock | lys-login daemon [options] [-- <greet args...>] | lys-login apply-config [--config PATH] [--runtime PATH] <STAGED.yaml> | lys-login record-cursor | lys-login check-pam SERVICE | lys-login switch-user | lys-login upgrade [-- <daemon args...>]"
 
 // vaultUnlockMode is the mode the lock screen runs lys-login in to
 // unlock the vault with the session.
@@ -134,7 +134,7 @@ func greet(args []string) int {
 		fmt.Fprintln(os.Stderr, "lys-login greet:", err)
 		return 1
 	}
-	cfg, err := config.LoadGreeter(opts.ConfigPath, config.StderrDiagnostics)
+	cfg, err := config.LoadGreeter(opts.ConfigPath, opts.RuntimePath, config.StderrDiagnostics)
 	if err != nil {
 		log.Printf("greeter: config load failed; using defaults: %v", err)
 	}
@@ -193,7 +193,7 @@ func kioskMode(args []string) int {
 		fmt.Fprintln(os.Stderr, "lys-login kiosk:", err)
 		return 1
 	}
-	sources := kiosk.Sources{ConfigPath: greet.ConfigPath, StatePath: greet.StatePath, CursorDir: cursorrecord.Dir, Keyboard: keyboard.System}
+	sources := kiosk.Sources{ConfigPath: greet.ConfigPath, RuntimePath: greet.RuntimePath, StatePath: greet.StatePath, CursorDir: cursorrecord.Dir, Keyboard: keyboard.System}
 	command := append([]string{exe, dm.GreetMode}, greet.Args()...)
 	err = kiosk.Exec(xdg.OS, *compositor, sources.Config(sources.Settings(), greeter.ReadUsers(), command))
 	fmt.Fprintln(os.Stderr, "lys-login kiosk:", err)
@@ -248,26 +248,32 @@ func vaultUnlock(args []string) int {
 	return 0
 }
 
-// applyConfig is `lys-login apply-config [--config PATH] <STAGED.yaml>`:
-// it stages the login keys of STAGED, and the background image an image
-// background names, with the caller's rights, and puts them in the
-// runtime.yaml beside the greeter's system config. Root writes them
-// itself (into PATH's directory); anyone else hands them to the display
-// manager, which takes them from the user whose session it runs.
+// applyConfig is `lys-login apply-config [--config PATH] [--runtime PATH]
+// <STAGED.yaml>`: it stages the login keys of STAGED, and the background
+// image an image background names, with the caller's rights, and puts
+// them in the greeter's runtime file. Root writes them itself, into the
+// runtime file at --runtime, after moving the one lys-login kept beside
+// the system config at --config before; anyone else hands them to the
+// display manager, which takes them from the user whose session it runs.
 func applyConfig(args []string) int {
 	fs := flag.NewFlagSet("lys-login apply-config", flag.ContinueOnError)
-	configPath := fs.String("config", "", "as root, the greeter's system config (default "+config.GreeterConfigPath+")")
+	configPath := fs.String("config", config.GreeterConfigPath, "as root, the greeter's system config, beside which lys-login kept its changes before")
+	runtimePath := fs.String("runtime", config.GreeterRuntimePath, "as root, the greeter's runtime file the change goes to")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "usage: lys-login apply-config [--config PATH] <STAGED.yaml>")
+		fmt.Fprintln(os.Stderr, "usage: lys-login apply-config [--config PATH] [--runtime PATH] <STAGED.yaml>")
 		return 2
 	}
 	asRoot := os.Geteuid() == 0
-	if *configPath != "" && !asRoot {
-		fmt.Fprintln(os.Stderr, "lys-login apply-config: --config is root's: a user's change goes to the display manager, which writes the config it shows")
-		return 2
+	if !asRoot {
+		var rootsFlag string
+		fs.Visit(func(f *flag.Flag) { rootsFlag = f.Name })
+		if rootsFlag != "" {
+			fmt.Fprintf(os.Stderr, "lys-login apply-config: --%s is root's: a user's change goes to the display manager, which writes the config it shows\n", rootsFlag)
+			return 2
+		}
 	}
 	c, err := greeterconfig.Stage(fs.Arg(0))
 	if err != nil {
@@ -276,10 +282,7 @@ func applyConfig(args []string) int {
 	}
 	var dest string
 	if asRoot {
-		if *configPath == "" {
-			*configPath = config.GreeterConfigPath
-		}
-		dest, err = writeConfig(c, *configPath)
+		dest, err = writeConfig(c, *configPath, *runtimePath)
 	} else {
 		dest, err = dm.ApplySocket.Send(dmsocket.DefaultRuntimeDir, c)
 	}
@@ -291,12 +294,19 @@ func applyConfig(args []string) int {
 	return 0
 }
 
-func writeConfig(c greeterconfig.Change, configPath string) (string, error) {
+func writeConfig(c greeterconfig.Change, configPath, runtimePath string) (string, error) {
 	checked, err := c.Check()
 	if err != nil {
 		return "", err
 	}
-	return greeterconfig.Write(checked, configPath)
+	moved, err := greeterconfig.Migrate(configPath, runtimePath)
+	if err != nil {
+		return "", err
+	}
+	if moved {
+		fmt.Fprintf(os.Stderr, "lys-login apply-config: moved the login screen's changes from beside %s to %s\n", configPath, runtimePath)
+	}
+	return greeterconfig.Write(checked, runtimePath)
 }
 
 // recordCursor is `lys-login record-cursor`: run in a session the

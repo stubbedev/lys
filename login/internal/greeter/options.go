@@ -76,6 +76,9 @@ func (d Defaults) sessionDirs(name string) []string {
 type Options struct {
 	// ConfigPath is the lys-shell config the greeter themes from.
 	ConfigPath string
+	// RuntimePath is the runtime overrides on it the login screen's
+	// changes go to.
+	RuntimePath string
 	// SessionDirs and XSessionDirs are scanned for session files; none
 	// offers no session of that kind.
 	SessionDirs, XSessionDirs []string
@@ -107,13 +110,14 @@ func ApplyCacheDir(statePath string) error {
 type UsageError struct{ detail string }
 
 func (e UsageError) Error() string {
-	return e.detail + "\nusage: lys-login greet [--config PATH] [--sessions DIR]... [--no-sessions] [--xsessions DIR]... [--no-xsessions] " +
+	return e.detail + "\nusage: lys-login greet [--config PATH] [--runtime PATH] [--sessions DIR]... [--no-sessions] [--xsessions DIR]... [--no-xsessions] " +
 		"[--state PATH] [--env KEY=VAL]... [--system-account NAME]... [--hand-over] [-- <session argv...>]"
 }
 
 // The command line's flags.
 const (
 	configFlag        = "--config"
+	runtimeFlag       = "--runtime"
 	sessionsFlag      = "--sessions"
 	noSessionsFlag    = "--no-sessions"
 	xSessionsFlag     = "--xsessions"
@@ -149,7 +153,7 @@ func (f sessionDirFlags) resolved(dirFlag, noneFlag string, defaults []string) (
 // them with nothing. Every path is absolute: the greeter does not run
 // where its command line was written.
 func ParseOptions(d Defaults, args []string) (Options, error) {
-	o := Options{ConfigPath: config.GreeterConfigPath}
+	o := Options{ConfigPath: config.GreeterConfigPath, RuntimePath: config.GreeterRuntimePath}
 	var sessions, xsessions sessionDirFlags
 	value := func(i *int, flag, need string) (string, error) {
 		if *i+1 >= len(args) {
@@ -175,6 +179,9 @@ func ParseOptions(d Defaults, args []string) (Options, error) {
 		case configFlag:
 			v, err = absolute(&i, configFlag, "a path")
 			o.ConfigPath = v
+		case runtimeFlag:
+			v, err = absolute(&i, runtimeFlag, "a path")
+			o.RuntimePath = v
 		case sessionsFlag:
 			v, err = absolute(&i, sessionsFlag, "a DIR")
 			sessions.dirs = append(sessions.dirs, v)
@@ -229,8 +236,8 @@ func ParseOptions(d Defaults, args []string) (Options, error) {
 // it says everything, so a greeter started with it resolves nothing
 // from its own environment.
 func (o Options) Args() []string {
-	args := make([]string, 0, 7+2*(len(o.SessionDirs)+len(o.XSessionDirs)+len(o.Env)+len(o.SystemAccounts))+len(o.Command))
-	args = append(args, configFlag, o.ConfigPath, stateFlag, o.StatePath)
+	args := make([]string, 0, 9+2*(len(o.SessionDirs)+len(o.XSessionDirs)+len(o.Env)+len(o.SystemAccounts))+len(o.Command))
+	args = append(args, configFlag, o.ConfigPath, runtimeFlag, o.RuntimePath, stateFlag, o.StatePath)
 	args = appendSessionDirs(args, sessionsFlag, noSessionsFlag, o.SessionDirs)
 	args = appendSessionDirs(args, xSessionsFlag, noXSessionsFlag, o.XSessionDirs)
 	for _, kv := range o.Env {

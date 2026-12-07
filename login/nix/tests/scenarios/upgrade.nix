@@ -53,6 +53,15 @@
     done
   '';
 
+  formerRuntime = pkgs.writeText "lys-login-vm-upgrade-former-runtime.yaml" ''
+    login:
+      background-mode: image
+      background-image: /etc/lys-shell/greeter-background.png
+    styling:
+      theme: kept-across-the-move
+  '';
+  formerBackground = pkgs.runCommand "lys-login-vm-upgrade-former-background.png" {} "printf 'former background' > $out";
+
   staged = pkgs.writeText "lys-login-vm-upgrade-staged.yaml" ''
     login:
       background-mode: color
@@ -254,6 +263,10 @@ in {
     session_up(sid, compositor, session_worker)
     tracked(FIRST)
     alive(old_locker, "the lock screen")
+    machine.succeed(
+        "install -D -m 0644 ${formerRuntime} /etc/lys-shell/runtime.yaml",
+        "install -D -m 0644 ${formerBackground} /etc/lys-shell/greeter-background.png",
+    )
     machine.succeed(SWITCH.format("next") + " 2>&1")
     if daemon() != pid:
         raise Exception("the upgrade changed the daemon's pid")
@@ -263,8 +276,19 @@ in {
     session_up(sid, compositor, session_worker)
     runs(session_worker, FIRST, "the session's worker, which holds its PAM handle")
     tracked(NEXT)
+    if "dm: moved the login screen's changes from beside /etc/lys-shell/config.yaml to /var/lib/lys-login/greeter/runtime.yaml" not in journal():
+        raise Exception("the upgrade did not say it moved the login screen's changes:\n" + journal()[-3000:])
+    machine.fail("test -e /etc/lys-shell/runtime.yaml")
+    machine.fail("test -e /etc/lys-shell/greeter-background.png")
+    moved = machine.succeed("su lys-greeter -s /bin/sh -c 'cat /var/lib/lys-login/greeter/runtime.yaml'")
+    if "kept-across-the-move" not in moved or "/var/lib/lys-login/greeter/greeter-background.png" not in moved:
+        raise Exception(f"the moved changes read:\n{moved}")
+    if machine.succeed("su lys-greeter -s /bin/sh -c 'cat /var/lib/lys-login/greeter/greeter-background.png'") != "former background":
+        raise Exception("the background did not move with the changes")
     machine.succeed(as_user("lys-login apply-config ${staged}"))
-    machine.succeed("grep -q ff0000 /etc/lys-shell/runtime.yaml")
+    applied = machine.succeed("cat /var/lib/lys-login/greeter/runtime.yaml")
+    if "ff0000" not in applied or "kept-across-the-move" not in applied:
+        raise Exception(f"apply-config after the move left:\n{applied}")
     alive(old_locker, "the lock screen")
     runs(old_locker, FIRST, "the lock screen")
     if locked_hint(sid) != "yes":

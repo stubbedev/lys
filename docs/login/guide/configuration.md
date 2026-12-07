@@ -9,7 +9,7 @@ lys-login does with it.
 
 | Screen | Reads |
 | --- | --- |
-| Greeter | `/etc/lys-shell/config.yaml` (`--config` overrides), then `runtime.yaml` beside it |
+| Greeter | `/etc/lys-shell/config.yaml` (`--config` overrides), then the changes made from a session, `/var/lib/lys-login/greeter/runtime.yaml` (`--runtime` overrides) |
 | Lock screen | Your config, `~/.config/lys-shell/config.yaml` |
 
 The greeter runs as an account that cannot read your home: copy or symlink your
@@ -57,8 +57,10 @@ The greeter applies no user stylesheet.
 ## Change the login screen from your session
 
 `lys-login apply-config <STAGED.yaml>` writes login keys to
-`/etc/lys-shell/runtime.yaml`, leaving `config.yaml` and other tables in the
-overlay untouched. The **Apply to login screen** button in `lys-settings` makes
+`/var/lib/lys-login/greeter/runtime.yaml`, leaving `config.yaml` and other
+tables in the overlay untouched. It is state, not configuration, so it lives
+under `/var/lib/lys-login`, which `programs.lys.persistence` lists for the
+lys-login display manager. The **Apply to login screen** button in `lys-settings` makes
 the same change. The next greeter shows the change.
 
 The staged file holds a `login` table or its keys at top level. Only these keys,
@@ -74,6 +76,13 @@ greeter.cursor-theme  greeter.cursor-size
 With `background-mode: image`, the image (at most 32 MiB) is read with your
 rights and copied beside the overlay as `greeter-background<ext>`.
 
+An overlay an earlier version wrote to `/etc/lys-shell/runtime.yaml` is moved
+there, with the background lys-login copied beside it, by the display manager
+when it starts or an upgrade resumes it, and by root's `apply-config` before it
+writes. A move that cannot be done leaves the old file in place and fails: the
+daemon does not start, an upgrade rolls back, and `apply-config` exits 1. Until
+it is moved, the greeter reports the old file and does not apply it.
+
 Who may run it:
 
 - **Under `lys-login daemon`**: root and the user whose session the daemon runs,
@@ -86,7 +95,9 @@ Who may run it:
   authentication was dismissed.
 - **Under greetd or without a session**: there is no daemon to ask. Root writes
   directly (`sudo lys-login apply-config`, `--config PATH` for another system
-  config).
+  config, `--runtime PATH` for another overlay). Under greetd,
+  `/var/lib/lys-login` is not persisted, so on a root erased at boot such a
+  change does not survive a reboot.
 
 ## Cursor
 

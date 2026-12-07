@@ -91,7 +91,7 @@ in {
 
     if machine.execute("su ${user} -s /bin/sh -c 'lys-login apply-config ${staged}'")[0] == 0:
         raise Exception("a user without a session changed the login screen")
-    machine.fail("test -e /etc/lys-shell/runtime.yaml")
+    machine.fail("test -e /var/lib/lys-login/greeter/runtime.yaml")
     machine.fail("test -e /etc/polkit-1/actions/dev.stubbe.lys.greeter.policy")
 
     if machine.execute("su ${user} -s /bin/sh -c 'XCURSOR_THEME=x lys-login record-cursor'")[0] == 0:
@@ -128,9 +128,10 @@ in {
         raise Exception("lys-secrets keeps no collection for ${user}")
 
     apply = machine.succeed("cat /tmp/lys-login/apply")
-    if "wrote /etc/lys-shell/runtime.yaml" not in apply or "exit 0" not in apply:
+    if "wrote /var/lib/lys-login/greeter/runtime.yaml" not in apply or "exit 0" not in apply:
         raise Exception(f"apply-config from the session: {apply}")
-    machine.succeed("grep -q 'ff0000' /etc/lys-shell/runtime.yaml")
+    machine.succeed("su lys-greeter -s /bin/sh -c 'grep -q ff0000 /var/lib/lys-login/greeter/runtime.yaml'")
+    machine.fail("test -e /etc/lys-shell/runtime.yaml")
 
     cursor = machine.succeed("cat /tmp/lys-login/cursor")
     if f"wrote /var/lib/lys-login/cursor/{uid}" not in cursor or "exit 0" not in cursor:

@@ -16,6 +16,7 @@ KeyringMode=inherit
 IgnoreSIGPIPE=no
 SendSIGHUP=yes
 TimeoutStopSec=30s
+StateDirectory=lys-login
 
 [Install]
 Alias=display-manager.service

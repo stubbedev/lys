@@ -151,11 +151,18 @@ func TestBackgroundImagePath(t *testing.T) {
 	}
 }
 
+// greeterFiles is a system config directory and a runtime file apart
+// from it, as the greeter has them.
+func greeterFiles(t *testing.T) (configDir, runtimePath string) {
+	t.Helper()
+	return t.TempDir(), filepath.Join(t.TempDir(), "greeter", "runtime.yaml")
+}
+
 func TestLoadGreeterLayers(t *testing.T) {
-	dir := t.TempDir()
+	dir, runtimePath := greeterFiles(t)
 	path := writeFile(t, dir, "config.yaml", "login:\n  greeter:\n    cursor-theme: Adwaita\n    show-user-list: false\n")
-	writeFile(t, dir, "runtime.yaml", "login:\n  greeter:\n    show-user-list: true\nbar:\n  location: bottom\n")
-	cfg, err := LoadGreeter(path, func(Diagnostic) {})
+	writeFile(t, filepath.Dir(runtimePath), "runtime.yaml", "login:\n  greeter:\n    show-user-list: true\nbar:\n  location: bottom\n")
+	cfg, err := LoadGreeter(path, runtimePath, func(Diagnostic) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,9 +171,9 @@ func TestLoadGreeterLayers(t *testing.T) {
 		t.Errorf("cursor = %q %d match=%v, want the config theme, the default size, matching the session", g.CursorTheme, g.CursorSize, g.MatchCursor)
 	}
 	if !g.ShowUserList {
-		t.Error("runtime.yaml did not override config.yaml")
+		t.Error("the runtime file did not override config.yaml")
 	}
-	// The whole runtime.yaml is the runtime layer, as the greeter's load.
+	// The whole runtime file is the runtime layer, as the greeter's load.
 	if cfg.Bar.Location != LocationBottom {
 		t.Errorf("runtime bar was not applied: %s", cfg.Bar.Location)
 	}
@@ -177,7 +184,7 @@ func TestLoadGreeterLayers(t *testing.T) {
 func TestLoadGreeterWithoutFilesIsTheDefaultsAndWritesNothing(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "lys-shell")
-	cfg, err := LoadGreeter(filepath.Join(dir, "config.yaml"), func(Diagnostic) {})
+	cfg, err := LoadGreeter(filepath.Join(dir, "config.yaml"), filepath.Join(root, "lys-login", "greeter", "runtime.yaml"), func(Diagnostic) {})
 	if err != nil {
 		t.Fatalf("missing greeter config: %v", err)
 	}
@@ -189,13 +196,13 @@ func TestLoadGreeterWithoutFilesIsTheDefaultsAndWritesNothing(t *testing.T) {
 	}
 }
 
-// A runtime.yaml apply-config wrote is the greeter's even without a
-// config.yaml beside it, and that config.yaml is still not created.
-func TestLoadGreeterReadsARuntimeBesideAMissingConfig(t *testing.T) {
-	dir := t.TempDir()
-	writeFile(t, dir, "runtime.yaml", "login:\n  greeter:\n    cursor-size: 32\n")
+// A runtime file apply-config wrote is the greeter's even without a
+// config.yaml, and that config.yaml is still not created.
+func TestLoadGreeterReadsARuntimeWithoutAConfig(t *testing.T) {
+	dir, runtimePath := greeterFiles(t)
+	writeFile(t, filepath.Dir(runtimePath), "runtime.yaml", "login:\n  greeter:\n    cursor-size: 32\n")
 	path := filepath.Join(dir, "config.yaml")
-	cfg, err := LoadGreeter(path, func(Diagnostic) {})
+	cfg, err := LoadGreeter(path, runtimePath, func(Diagnostic) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,10 +214,32 @@ func TestLoadGreeterReadsARuntimeBesideAMissingConfig(t *testing.T) {
 	}
 }
 
+// A runtime.yaml still beside the config, where lys-login wrote the
+// greeter's overrides before they moved, is reported and applies to
+// nothing; the runtime file the greeter reads now still does.
+func TestLoadGreeterReportsARuntimeLeftBesideTheConfig(t *testing.T) {
+	dir, runtimePath := greeterFiles(t)
+	path := writeFile(t, dir, "config.yaml", "login:\n  show-clock: false\n")
+	former := writeFile(t, dir, "runtime.yaml", "login:\n  show-clock: true\n")
+	writeFile(t, filepath.Dir(runtimePath), "runtime.yaml", "login:\n  greeter:\n    cursor-size: 32\n")
+	cfg, err := LoadGreeter(path, runtimePath, func(Diagnostic) {})
+	if err == nil || !strings.Contains(err.Error(), former+" is no longer read: lys-login moves it to "+runtimePath) {
+		t.Errorf("a runtime.yaml beside the config: %v", err)
+	}
+	if cfg.Login.ShowClock || cfg.Login.Greeter.CursorSize != 32 {
+		t.Errorf("show-clock %v, cursor size %d: want the former file ignored and the runtime file applied", cfg.Login.ShowClock, cfg.Login.Greeter.CursorSize)
+	}
+
+	cfg, err = LoadGreeter(path, former, func(Diagnostic) {})
+	if err != nil || !cfg.Login.ShowClock {
+		t.Errorf("a runtime file named beside the config is the runtime layer: show-clock %v, %v", cfg.Login.ShowClock, err)
+	}
+}
+
 // An existing greeter config that cannot be read is still an error,
 // and so is a missing import: only the main file may be absent.
 func TestLoadGreeterReportsAnUnreadableConfig(t *testing.T) {
-	dir := t.TempDir()
+	dir, runtimePath := greeterFiles(t)
 	path := writeFile(t, dir, "config.yaml", "login:\n  show-clock: false\n")
 	if err := os.Chmod(path, 0); err != nil {
 		t.Fatal(err)
@@ -219,7 +248,7 @@ func TestLoadGreeterReportsAnUnreadableConfig(t *testing.T) {
 		_ = f.Close()
 		t.Skip("running as root: mode 0 does not stop the read")
 	}
-	cfg, err := LoadGreeter(path, func(Diagnostic) {})
+	cfg, err := LoadGreeter(path, runtimePath, func(Diagnostic) {})
 	if err == nil || !strings.Contains(err.Error(), "cannot read file") {
 		t.Errorf("unreadable greeter config: %v", err)
 	}
@@ -228,7 +257,7 @@ func TestLoadGreeterReportsAnUnreadableConfig(t *testing.T) {
 	}
 
 	imports := writeFile(t, t.TempDir(), "config.yaml", "imports: [absent]\n")
-	if _, err := LoadGreeter(imports, func(Diagnostic) {}); err == nil || !strings.Contains(err.Error(), "cannot import") {
+	if _, err := LoadGreeter(imports, runtimePath, func(Diagnostic) {}); err == nil || !strings.Contains(err.Error(), "cannot import") {
 		t.Errorf("missing import in the greeter config: %v", err)
 	}
 }
@@ -236,11 +265,11 @@ func TestLoadGreeterReportsAnUnreadableConfig(t *testing.T) {
 // A system runtime.toml from before the YAML switch is reported, not
 // silently dropped.
 func TestLoadGreeterReportsALegacyRuntimeTOML(t *testing.T) {
-	dir := t.TempDir()
+	dir, runtimePath := greeterFiles(t)
 	path := writeFile(t, dir, "config.yaml", "login:\n  show-clock: false\n")
 	legacy := writeFile(t, dir, "runtime.toml", "[login]\nshow-clock = true\n")
-	cfg, err := LoadGreeter(path, func(Diagnostic) {})
-	if err == nil || !strings.Contains(err.Error(), legacy+" is TOML, which lys-shell no longer reads") {
+	cfg, err := LoadGreeter(path, runtimePath, func(Diagnostic) {})
+	if err == nil || !strings.Contains(err.Error(), legacy+" is TOML, which lys-shell no longer reads: convert it to "+runtimePath) {
 		t.Errorf("legacy runtime.toml: %v", err)
 	}
 	if cfg.Login.ShowClock {
@@ -249,8 +278,9 @@ func TestLoadGreeterReportsALegacyRuntimeTOML(t *testing.T) {
 }
 
 func TestLoadGreeterReadsTheFormerCursorKeys(t *testing.T) {
-	path := writeFile(t, t.TempDir(), "config.yaml", "greeter:\n  cursor-size: 48\n")
-	cfg, _ := LoadGreeter(path, func(Diagnostic) {})
+	dir, runtimePath := greeterFiles(t)
+	path := writeFile(t, dir, "config.yaml", "greeter:\n  cursor-size: 48\n")
+	cfg, _ := LoadGreeter(path, runtimePath, func(Diagnostic) {})
 	if g := cfg.Login.Greeter; g.CursorSize != 48 {
 		t.Errorf("cursor size = %d, want the former section's", g.CursorSize)
 	}

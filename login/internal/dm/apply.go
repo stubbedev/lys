@@ -27,7 +27,7 @@ func (o *sessionOwners) authorizeApply(askPolkit authorizer) authorizer {
 	}
 }
 
-func applyChange(authorize authorizer, gate *sync.RWMutex, configPath string) handler[greeterconfig.Change] {
+func applyChange(authorize authorizer, gate *sync.RWMutex, runtimePath string) handler[greeterconfig.Change] {
 	var mu sync.Mutex
 	return func(ctx context.Context, p peer, c greeterconfig.Change) (string, error) {
 		checked, err := c.Check()
@@ -41,7 +41,7 @@ func applyChange(authorize authorizer, gate *sync.RWMutex, configPath string) ha
 		defer gate.RUnlock()
 		mu.Lock()
 		defer mu.Unlock()
-		path, err := greeterconfig.Write(checked, configPath)
+		path, err := greeterconfig.Write(checked, runtimePath)
 		if err != nil {
 			return "", err
 		}

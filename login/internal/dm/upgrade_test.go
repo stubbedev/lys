@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/sockdir"
@@ -142,7 +143,7 @@ func fakeOptions(dir, runtime string) Options {
 		GreeterUser: fakeGreeterUser,
 		Compositor:  []string{"sh"},
 		RuntimeDir:  runtime,
-		Greeter:     greeter.Options{ConfigPath: filepath.Join(dir, "config.yaml"), StatePath: filepath.Join(dir, "last-session")},
+		Greeter:     greeter.Options{ConfigPath: filepath.Join(dir, "etc", "config.yaml"), RuntimePath: filepath.Join(dir, "lys-login", "greeter", "runtime.yaml"), StatePath: filepath.Join(dir, "last-session")},
 		CursorDir:   filepath.Join(dir, "cursor"),
 		Args:        []string{"fake"},
 	}
@@ -314,12 +315,20 @@ type fakeDM struct {
 
 func startFakeDM(t *testing.T, env ...string) *fakeDM {
 	t.Helper()
+	return startFakeDMOn(t, func(string) {}, env...)
+}
+
+// startFakeDMOn starts a fake daemon on the files prepare lays out in
+// its directory.
+func startFakeDMOn(t *testing.T, prepare func(dir string), env ...string) *fakeDM {
+	t.Helper()
 	userDBPath := useFakeGreeterAccount(t)
 	runtime := sockdir.Dir(t)
 	dir, err := os.MkdirTemp("", "lys-fake-dm-")
 	if err != nil {
 		t.Fatal(err)
 	}
+	prepare(dir)
 	if err := os.WriteFile(filepath.Join(dir, "card0"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -936,6 +945,117 @@ func TestAnUnansweredPromptIsCancelledForTheUpgrade(t *testing.T) {
 	}
 }
 
+// formerRuntime lays out what lys-login wrote beside the greeter's
+// system config before: a runtime file naming the background beside it.
+func formerRuntime(t *testing.T, dir, runtime string) {
+	t.Helper()
+	etc := filepath.Dir(fakeOptions(dir, "").Greeter.ConfigPath)
+	if err := os.MkdirAll(etc, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(etc, "greeter-background.png"), []byte("PNGDATA"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runtime = strings.ReplaceAll(runtime, "ETC", etc)
+	if err := os.WriteFile(filepath.Join(etc, "runtime.yaml"), []byte(runtime), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const formerChanges = "login:\n  background-mode: image\n  background-image: ETC/greeter-background.png\n  show-clock: false\n"
+
+// assertMoved checks the former changes are in the runtime file, the
+// background beside it, and nothing is left beside the system config.
+func (d *fakeDM) assertMoved() {
+	d.t.Helper()
+	o := fakeOptions(d.dir, "")
+	cfg, err := config.LoadGreeter(o.Greeter.ConfigPath, o.Greeter.RuntimePath, func(config.Diagnostic) {})
+	if err != nil {
+		d.t.Fatalf("the greeter's config after the move: %v", err)
+	}
+	background := filepath.Join(filepath.Dir(o.Greeter.RuntimePath), "greeter-background.png")
+	if cfg.Login.ShowClock || cfg.Login.Background.Image != background {
+		d.t.Errorf("show-clock %v, background %q: want the moved changes, the background at %s", cfg.Login.ShowClock, cfg.Login.Background.Image, background)
+	}
+	if data, err := os.ReadFile(background); err != nil || string(data) != "PNGDATA" {
+		d.t.Errorf("the moved background = %q, %v", data, err)
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(o.Greeter.ConfigPath)); len(entries) != 0 {
+		d.t.Errorf("left beside the system config: %v", entries)
+	}
+	if !strings.Contains(d.logged(), "dm: moved the login screen's changes from beside "+o.Greeter.ConfigPath+" to "+o.Greeter.RuntimePath) {
+		d.t.Error("the daemon did not say it moved the login screen's changes")
+	}
+}
+
+func TestADaemonMovesTheFormerLoginScreenChangesBeforeTheGreeter(t *testing.T) {
+	d := startFakeDMOn(t, func(dir string) { formerRuntime(t, dir, formerChanges) })
+	d.awaitGreeter(1)
+	d.assertMoved()
+}
+
+// A daemon that cannot move the former changes does not start, and says
+// which file and why; the file stays.
+func TestADaemonThatCannotMoveTheLoginScreenChangesFailsSayingWhy(t *testing.T) {
+	d := startFakeDMOn(t, func(dir string) { formerRuntime(t, dir, "login: [\n") })
+	err := waittest.ForSlow(t, d.done, "the daemon to fail")
+	d.done <- err
+	former := filepath.Join(filepath.Dir(fakeOptions(d.dir, "").Greeter.ConfigPath), "runtime.yaml")
+	if err == nil || !strings.Contains(d.logged(), "fake daemon: dm: existing "+former+" is invalid") {
+		t.Errorf("the daemon ended with %v, logging:\n%s", err, d.logged())
+	}
+	if _, err := os.Stat(former); err != nil {
+		t.Errorf("the changes it could not move: %v", err)
+	}
+	if got := d.lines("greeters"); len(got) != 0 {
+		t.Errorf("greeters %v started", got)
+	}
+}
+
+// An upgrade from a daemon that kept the changes beside the system
+// config moves them: the new daemon does as it resumes.
+func TestAnUpgradeMovesTheFormerLoginScreenChanges(t *testing.T) {
+	d := startFakeDM(t)
+	d.awaitGreeter(1)
+	formerRuntime(t, d.dir, formerChanges)
+	if _, err := d.upgrade(nextBuild(t, fakeGenerationEnv+"=2")); err != nil {
+		t.Fatal(err)
+	}
+	if _, generation := d.awaitGreeter(2); generation != "2" {
+		t.Errorf("the greeter after the upgrade is generation %q", generation)
+	}
+	d.assertMoved()
+}
+
+// An upgrade that cannot move the changes fails saying why and leaves
+// the old daemon running with both files as they were.
+func TestAnUpgradeThatCannotMoveTheLoginScreenChangesGoesBack(t *testing.T) {
+	d := startFakeDM(t)
+	d.awaitGreeter(1)
+	formerRuntime(t, d.dir, formerChanges)
+	o := fakeOptions(d.dir, "")
+	if err := os.MkdirAll(filepath.Dir(o.Greeter.RuntimePath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(o.Greeter.RuntimePath, []byte("login:\n  show-clock: true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := d.upgrade(nextBuild(t, fakeGenerationEnv+"=2"))
+	if err == nil || !strings.Contains(err.Error(), "could not resume") || !strings.Contains(err.Error(), "two files") {
+		t.Fatalf("upgrade = %v, want the failed move", err)
+	}
+	if _, generation := d.awaitGreeter(2); generation != "1" {
+		t.Errorf("after the failed move the greeter is generation %q, want the old daemon's", generation)
+	}
+	former := filepath.Join(filepath.Dir(o.Greeter.ConfigPath), "runtime.yaml")
+	if _, err := os.Stat(former); err != nil {
+		t.Errorf("the changes it could not move: %v", err)
+	}
+	if data, _ := os.ReadFile(o.Greeter.RuntimePath); string(data) != "login:\n  show-clock: true\n" {
+		t.Errorf("the failed move changed the runtime file to %q", data)
+	}
+}
+
 func TestOnlyRootMayUpgrade(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root may")
@@ -1228,7 +1348,8 @@ func stoppedDaemon(t *testing.T, dir string, ready func() error) ([]int, error) 
 		fbcon:    &framebufferConsole{},
 		stop:     func(worker int) error { stopped = append(stopped, worker); return nil },
 	}
-	err := runDaemon(ctx, Options{RuntimeDir: dir}, c, rootOnly, nil, ready)
+	o := Options{RuntimeDir: dir, Greeter: greeter.Options{ConfigPath: filepath.Join(dir, "config.yaml"), RuntimePath: filepath.Join(dir, "greeter", "runtime.yaml")}}
+	err := runDaemon(ctx, o, c, rootOnly, nil, ready)
 	return stopped, err
 }
 

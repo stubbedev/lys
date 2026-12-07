@@ -62,6 +62,11 @@ type seat struct {
 }
 
 func runDaemon(ctx context.Context, o Options, c console, may func(uint32) bool, r *resumption, ready func() error) error {
+	if r == nil {
+		if err := o.migrateGreeterRuntime(); err != nil {
+			return err
+		}
+	}
 	if err := os.MkdirAll(o.RuntimeDir, 0o755); err != nil { //nolint:gosec // the greeter user reaches its socket through it
 		return fmt.Errorf("dm: create %s: %w", o.RuntimeDir, err)
 	}
@@ -88,7 +93,7 @@ func runDaemon(ctx context.Context, o Options, c console, may func(uint32) bool,
 	}
 	gate := &sync.RWMutex{}
 	d.u = &upgrader{o: o, requests: make(chan *pendingUpgrade), listeners: l, cards: c.cards, gate: gate, mayUpgrade: may, drain: loginDrain}
-	go ApplySocket.serve(l.apply, applyChange(d.owners.authorizeApply(askPolkit), gate, o.Greeter.ConfigPath))
+	go ApplySocket.serve(l.apply, applyChange(d.owners.authorizeApply(askPolkit), gate, o.Greeter.RuntimePath))
 	go CursorSocket.serve(l.cursor, gated(gate, recordCursor(d.owners, o.CursorDir)))
 	go SplashSocket.serve(l.splash, greeterOnScreen(o.isGreeter, d.splash, d.greeterShown))
 	go SwitchSocket.serve(l.switchUser, gated(gate, askSwitch(d.owners, d.switches)))

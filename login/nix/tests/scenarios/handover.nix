@@ -64,7 +64,7 @@ in {
 
     machine.wait_for_unit("lys-login.service")
     await_ready(machine, "username", 1)
-    machine.succeed("install -D -m 0644 ${greeterBackground} /etc/lys-shell/runtime.yaml")
+    machine.succeed("install -D -m 0644 ${greeterBackground} /var/lib/lys-login/greeter/runtime.yaml")
     machine.succeed("systemctl restart lys-login.service")
     await_ready(machine, "username", 2)
     end = time.monotonic() + 30

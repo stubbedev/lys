@@ -81,10 +81,12 @@ No arguments. Output and exit codes:
 ## lys-login apply-config
 
 ```text
-lys-login apply-config [--config PATH] <STAGED.yaml>
+lys-login apply-config [--config PATH] [--runtime PATH] <STAGED.yaml>
 ```
 
-Changes the login screen and prints the file written. `--config` is root-only.
+Changes the login screen and prints the file written. `--config` (the system
+config an old overlay is moved from) and `--runtime` (the overlay written) are
+root-only.
 See [Configuration](/login/guide/configuration#change-the-login-screen-from-your-session).
 
 ## lys-login record-cursor
