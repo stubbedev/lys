@@ -14,6 +14,7 @@ import (
 
 func TestKeyRepeatHoldsOffWhileAKeymapCompiles(t *testing.T) {
 	a := idleBudgetApp(t)
+	a.rep.sync = answeredAtOnce
 	repeats := 0
 	a.OnKey(func(*widget.Router, uint32, wlsession.Mods) { repeats++ })
 	a.rep.press(30, 0)

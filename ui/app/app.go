@@ -11,6 +11,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"time"
 	"unicode/utf8"
 
@@ -432,8 +433,8 @@ func (in *surfaceInput) pinCursor(shape string) {
 // wake for; false means nothing is pending and the loop may sleep until
 // the next compositor event. animFrame is the animation clock's next
 // tick deadline while tweens run; timers is the earliest Every poller
-// deadline. A repeat already due wakes at once, since it fires only
-// after a read that began past its deadline. Other deadlines already
+// deadline. A repeat already due wakes at once, since the next pass
+// asks the compositor to confirm it. Other deadlines already
 // due return false: the next loop iteration handles them, and parking
 // for zero duration would only burn a cycle.
 func nextWake(repeat, animFrame, windowNext, timers, now time.Time) (time.Time, bool) {
@@ -818,16 +819,34 @@ const (
 
 // keyRepeater synthesizes repeat presses for a held key, on the
 // compositor's schedule as it stands at the press: one repeat after the
-// initial delay, then one every period. A repeat fires only once the
-// loop has read the compositor's events at or after its deadline, so a
-// release already queued when it came due lifts the key first.
+// initial delay, then one every period. A repeat that comes due asks
+// the compositor first, through a display sync, and fires only when its
+// answer finds the key still held. The answer follows every event the
+// compositor sent before it, so a release it had sent lifts the key
+// first, and a compositor that stalls between a press and its release
+// answers only once it runs again: the client never types on its own
+// clock while the compositor cannot say the key came up.
 type keyRepeater struct {
-	info          repeatInfo
+	info repeatInfo
+	// sync runs its func once the compositor has answered a display
+	// sync sent now (Session.AfterSync).
+	sync          func(func()) error
 	period, delay time.Duration
 	held          *heldKey
 	next          time.Time
-	read          time.Time
-	now           func() time.Time
+	// hold counts the holds: each press, release of the held key and
+	// stop begins a new one, so an answer to a sync sent for an earlier
+	// hold confirms nothing.
+	hold uint64
+	// asked is the hold the sync in flight was sent for; asking is
+	// whether one is.
+	asked  uint64
+	asking bool
+	// confirmed is the answer that found the key still held, the
+	// repeat it lets fire not yet delivered.
+	confirmed bool
+	answer    func()
+	now       func() time.Time
 }
 
 type heldKey struct {
@@ -837,21 +856,24 @@ type heldKey struct {
 
 // newKeyRepeater builds a repeater that reads the compositor's repeat
 // info at every press, so a repeat_info sent after the application
-// started, or after a compositor reload, applies to the next key held.
-func newKeyRepeater(info repeatInfo) *keyRepeater {
-	return &keyRepeater{info: info, now: time.Now}
+// started, or after a compositor reload, applies to the next key held,
+// and that confirms each repeat through sync.
+func newKeyRepeater(info repeatInfo, sync func(func()) error) *keyRepeater {
+	r := &keyRepeater{info: info, sync: sync, now: time.Now}
+	r.answer = r.answered
+	return r
 }
 
 // press records the key now held; a new press replaces and re-arms the
 // previous one, matching physical repeat behavior. Under a repeat rate
 // of 0, the compositor turning repeat off, nothing is held.
 func (r *keyRepeater) press(code uint32, mods wlsession.Mods) {
+	r.letGo()
 	rate, delayMs, advertised := r.info()
 	if !advertised {
 		rate, delayMs = fallbackRepeatRate, fallbackRepeatDelayMs
 	}
 	if rate == 0 {
-		r.held = nil
 		return
 	}
 	r.period = time.Second / time.Duration(rate)
@@ -863,42 +885,62 @@ func (r *keyRepeater) press(code uint32, mods wlsession.Mods) {
 // release stops repeating when the held key comes up.
 func (r *keyRepeater) release(code uint32) {
 	if r.held != nil && r.held.code == code {
-		r.held = nil
+		r.letGo()
 	}
 }
 
 // stop ends the repeat of whatever key is held: keyboard focus moved,
 // and the key's release goes wherever it went.
-func (r *keyRepeater) stop() { r.held = nil }
+func (r *keyRepeater) stop() { r.letGo() }
 
-// dispatched records that the loop has dispatched every event the
-// compositor queued before at: a read that began then has delivered
-// any release of the held key that was waiting.
-func (r *keyRepeater) dispatched(at time.Time) { r.read = at }
+// letGo lets go of the held key and begins a new hold.
+func (r *keyRepeater) letGo() {
+	r.held = nil
+	r.hold++
+	r.confirmed = false
+}
 
-// tick fires the next repeat when one is due and the events queued by
-// its deadline are dispatched, and reports whether a key press should
-// be delivered. The next deadline follows the previous one, so handling
+// answered is the compositor's answer to the sync sent for hold asked.
+func (r *keyRepeater) answered() {
+	r.asking = false
+	r.confirmed = r.held != nil && r.asked == r.hold
+}
+
+// tick asks the compositor about a repeat that came due, and fires the
+// one its answer confirmed: it reports whether a key press should be
+// delivered. The next deadline follows the previous one, so handling
 // time does not slow the rate; repeats that fell behind are skipped
-// rather than delivered in a burst.
-func (r *keyRepeater) tick() (code uint32, mods wlsession.Mods, ok bool) {
-	if r.held == nil || r.read.Before(r.next) {
-		return 0, 0, false
+// rather than delivered in a burst. The error is the sync's that could
+// not be sent.
+func (r *keyRepeater) tick() (code uint32, mods wlsession.Mods, ok bool, err error) {
+	if r.held == nil {
+		return 0, 0, false, nil
 	}
 	now := r.now()
+	if !r.asking && !r.confirmed && !now.Before(r.next) {
+		r.asking, r.asked = true, r.hold
+		if err := r.sync(r.answer); err != nil {
+			r.asking = false
+			return 0, 0, false, fmt.Errorf("app: ask the compositor whether key %d is still held: %w", r.held.code, err)
+		}
+	}
+	if !r.confirmed {
+		return 0, 0, false, nil
+	}
+	r.confirmed = false
 	r.next = r.next.Add(r.period)
 	if !r.next.After(now) {
 		r.next = r.next.Add((now.Sub(r.next)/r.period + 1) * r.period)
 	}
-	return r.held.code, r.held.mods, true
+	return r.held.code, r.held.mods, true, nil
 }
 
-// nextDeadline reports when the loop must next read the compositor's
-// events for the held key's repeat; false when no key is held. The
-// parked loop wakes for it instead of polling, and at once when it is
-// already due: the repeat waits on that read.
+// nextDeadline reports when the loop must next ask the compositor about
+// the held key's repeat; false when no key is held, or while the
+// compositor's answer is awaited or the repeat it confirmed is still to
+// fire: that answer's dispatch wakes the loop.
 func (r *keyRepeater) nextDeadline() (time.Time, bool) {
-	if r.held == nil {
+	if r.held == nil || r.asking || r.confirmed {
 		return time.Time{}, false
 	}
 	return r.next, true

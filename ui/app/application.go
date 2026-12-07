@@ -242,7 +242,7 @@ func NewApplication(sess *wlsession.Session, opts ...Option) *Application {
 		sess:         sess,
 		accels:       newAccelTable(),
 		primary:      &primarySelection{},
-		rep:          newKeyRepeater(sess.RepeatInfo),
+		rep:          newKeyRepeater(sess.RepeatInfo, sess.AfterSync),
 		ime:          newIMEController(sess),
 		wake:         sess.WakeAfter,
 		arm:          sess.SetDeadline,
@@ -1060,9 +1060,12 @@ func (a *Application) tick(step func() error, now time.Time) error {
 		a.markDirtyIfDamaged(gen)
 	}
 
-	if code, mods, ok := a.rep.tick(); ok && !a.sess.KeymapPending() {
+	code, mods, repeat, err := a.rep.tick()
+	if err != nil {
+		return a.loopError(err)
+	}
+	if repeat && !a.sess.KeymapPending() {
 		a.deliverKey(a.sess, code, mods)
-		// Repeat keys are deliveries too: keep the state fresh.
 	}
 	// Push the focused widget's text-input state; this is what
 	// enables the input method on an editable focus, updates the
@@ -1182,7 +1185,7 @@ func (a *Application) tick(step func() error, now time.Time) error {
 			consider(op.tip.painter.Deadline())
 		}
 	}
-	if t, ok := a.rep.nextDeadline(); ok && (!a.stalled || t.After(now)) {
+	if t, ok := a.rep.nextDeadline(); ok {
 		repNext = t
 	}
 	pace, _, _ := a.framePacing()
@@ -1196,9 +1199,6 @@ func (a *Application) tick(step func() error, now time.Time) error {
 		// runs the disconnect policy here; other dispatch failures
 		// come back as they are.
 		return a.loopError(fmt.Errorf("app: dispatch: %w", err))
-	}
-	if !a.stalled {
-		a.rep.dispatched(now)
 	}
 	return nil
 }

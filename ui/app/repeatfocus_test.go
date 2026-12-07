@@ -14,9 +14,9 @@ import (
 // layer surface confirming the next one). A key held on a surface that
 // keeps the keyboard repeats on.
 func TestHeldKeyStopsRepeatingWhenFocusMoves(t *testing.T) {
-	due := func(a *Application) bool {
+	due := func(t *testing.T, a *Application) bool {
 		makeDue(a.rep)
-		_, _, ok := a.rep.tick()
+		_, _, ok := tickRepeat(t, a.rep)
 		return ok
 	}
 	for name, move := range map[string]func(s *wlsession.Session, focused *wl.Surface){
@@ -31,15 +31,16 @@ func TestHeldKeyStopsRepeatingWhenFocusMoves(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			sess := &wlsession.Session{}
 			a := NewTestApplication(t, sess)
+			a.rep.sync = answeredAtOnce
 			a.wireSession()
 			focused := &wl.Surface{}
 			sess.HandleKeyboardEnter(wl.KeyboardEnterEvent{Surface: focused})
 			a.rep.press(28, 0)
-			if !due(a) {
+			if !due(t, a) {
 				t.Fatal("a held key on the focused surface does not repeat")
 			}
 			move(sess, focused)
-			if due(a) {
+			if due(t, a) {
 				t.Fatal("the held key repeats after keyboard focus moved")
 			}
 		})
@@ -47,11 +48,11 @@ func TestHeldKeyStopsRepeatingWhenFocusMoves(t *testing.T) {
 }
 
 func TestKeyRepeaterStop(t *testing.T) {
-	r := newKeyRepeater(advertisedRepeat(20, 400))
+	r := newKeyRepeater(advertisedRepeat(20, 400), answeredAtOnce)
 	r.press(30, 0)
 	r.stop()
 	makeDue(r)
-	if _, _, ok := r.tick(); ok {
+	if _, _, ok := tickRepeat(t, r); ok {
 		t.Error("tick fired after stop")
 	}
 	if _, ok := r.nextDeadline(); ok {
