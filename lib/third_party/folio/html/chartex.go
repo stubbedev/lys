@@ -770,3 +770,21 @@ func (d *chartDraw) sunburst(s chartexSeries) {
 	}
 	draw(root, 0, 0, "")
 }
+
+// chartPart draws the chart part, DrawingML or chartex, a chart
+// element (c:chart or cx:chart) of the part from names, w by h pixels
+// in theme; false for one the archive does not hold.
+func (o *ooxml) chartPart(from string, chart *xnode, theme ooxmlTheme, w, h int) ([]byte, bool) {
+	part := o.target(from, chart.rel("id"))
+	if part == "" || w <= 0 || h <= 0 {
+		return nil, false
+	}
+	root, err := o.part(part)
+	if err != nil {
+		return nil, false
+	}
+	if root.child("chartData") != nil {
+		return []byte(chartexSVG(root, theme, w, h)), true
+	}
+	return []byte(chartSVG(root, theme, w, h)), true
+}

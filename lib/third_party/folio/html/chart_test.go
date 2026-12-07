@@ -450,3 +450,90 @@ func TestTextXValuesCountFromOne(t *testing.T) {
 		t.Errorf("text x values place points at %v", xs)
 	}
 }
+
+// themeWithAccent is a theme part whose first accent is hex.
+func themeWithAccent(hex string) string {
+	return `<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:clrScheme name="x">` +
+		`<a:accent1><a:srgbClr val="` + hex + `"/></a:accent1></a:clrScheme></a:themeElements></a:theme>`
+}
+
+// greenPixels counts the pixels of a document's first page in the
+// green its theme's accent is.
+func greenPixels(t *testing.T, d *Document) int {
+	t.Helper()
+	p, err := d.Page(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := p.ImageDPI(96)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for y := img.Rect.Min.Y; y < img.Rect.Max.Y; y++ {
+		for x := img.Rect.Min.X; x < img.Rect.Max.X; x++ {
+			if c := img.RGBAAt(x, y); c.G > 150 && c.R < 40 && c.B < 40 {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+const columnChart = `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>`
+
+// A document's charts draw where it puts them, in its theme: inline in
+// a Word document's text, and on a slide at its frame.
+func TestDocumentsAndSlidesDrawTheirCharts(t *testing.T) {
+	rel := func(id, kind, target string) string {
+		return `<Relationship Id="` + id + `" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/` + kind + `" Target="` + target + `"/>`
+	}
+	chart := chartPart("", columnChart+series(0, "S", quarters, []float64{1, 2, 3, 4}, "")+`</c:barChart><c:catAx/><c:valAx/>`, "")
+	graphic := `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">` +
+		`<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdC"/></a:graphicData></a:graphic>`
+	word := zipOf(t, map[string]string{
+		"[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,
+		"word/document.xml": `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">` +
+			`<w:body><w:p><w:r><w:t>Before</w:t></w:r></w:p><w:p><w:r><w:drawing><wp:inline><wp:extent cx="3048000" cy="2286000"/>` + graphic +
+			`</wp:inline></w:drawing></w:r></w:p></w:body></w:document>`,
+		"word/_rels/document.xml.rels": `<Relationships ` + relsNS + `>` + rel("rIdC", "chart", "charts/chart1.xml") + rel("rIdT", "theme", "theme/theme1.xml") + `</Relationships>`,
+		"word/charts/chart1.xml":       chart,
+		"word/theme/theme1.xml":        themeWithAccent("00AA00"),
+	})
+	d, err := Load(word)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if svg, err := d.Read("chart1.svg"); err != nil || !strings.Contains(string(svg), `width="320" height="240"`) {
+		t.Errorf("the document's chart part is %.80s, %v", svg, err)
+	}
+	if n := greenPixels(t, d); n < 2000 {
+		t.Errorf("the document draws %d pixels of its theme's accent, want its chart's bars", n)
+	}
+	const p = `xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`
+	slides := zipOf(t, map[string]string{
+		"[Content_Types].xml":             `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,
+		"ppt/presentation.xml":            `<p:presentation ` + p + `><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst><p:sldSz cx="9144000" cy="6858000"/></p:presentation>`,
+		"ppt/_rels/presentation.xml.rels": `<Relationships ` + relsNS + `>` + rel("rId1", "slide", "slides/slide1.xml") + `</Relationships>`,
+		"ppt/slides/slide1.xml": `<p:sld ` + p + `><p:cSld><p:spTree><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="2" name="Chart"/></p:nvGraphicFramePr>` +
+			`<p:xfrm><a:off x="952500" y="952500"/><a:ext cx="4572000" cy="3429000"/></p:xfrm>` + graphic + `</p:graphicFrame></p:spTree></p:cSld></p:sld>`,
+		"ppt/slides/_rels/slide1.xml.rels":             `<Relationships ` + relsNS + `>` + rel("rIdC", "chart", "../charts/chart1.xml") + rel("rIdL", "slideLayout", "../slideLayouts/slideLayout1.xml") + `</Relationships>`,
+		"ppt/charts/chart1.xml":                        chart,
+		"ppt/slideLayouts/slideLayout1.xml":            `<p:sldLayout ` + p + `><p:cSld><p:spTree/></p:cSld></p:sldLayout>`,
+		"ppt/slideLayouts/_rels/slideLayout1.xml.rels": `<Relationships ` + relsNS + `>` + rel("rIdM", "slideMaster", "../slideMasters/slideMaster1.xml") + `</Relationships>`,
+		"ppt/slideMasters/slideMaster1.xml":            `<p:sldMaster ` + p + `><p:cSld><p:spTree/></p:cSld></p:sldMaster>`,
+		"ppt/slideMasters/_rels/slideMaster1.xml.rels": `<Relationships ` + relsNS + `>` + rel("rIdT", "theme", "../theme/theme1.xml") + `</Relationships>`,
+		"ppt/theme/theme1.xml":                         themeWithAccent("00AA00"),
+	})
+	d, err = Load(slides)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := d.Read("slide1.xhtml")
+	if err != nil || !strings.Contains(string(b), `left:100px;top:100px;width:480px;height:360px"><img src="chart`) {
+		t.Fatalf("the slide places no chart at its frame: %s, %v", b, err)
+	}
+	if n := greenPixels(t, d); n < 4000 {
+		t.Errorf("the slide draws %d pixels of its master's theme's accent, want its chart's bars", n)
+	}
+}

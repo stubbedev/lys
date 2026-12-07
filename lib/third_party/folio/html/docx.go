@@ -48,6 +48,10 @@ type docx struct {
 	notes map[string]*xnode
 	// inNote guards against a self-referencing note.
 	inNote bool
+	// charts are the charts the body draws, by the path it names them
+	// by, and theme the document's theme they are coloured by.
+	charts map[string][]byte
+	theme  ooxmlTheme
 }
 
 func openDOCX(o *ooxml) (*Document, error) {
@@ -86,6 +90,9 @@ func openDOCX(o *ooxml) (*Document, error) {
 			return html, nil
 		case docxSheet:
 			return sheet, nil
+		}
+		if b, ok := c.charts[p]; ok {
+			return b, nil
 		}
 		if _, ok := c.media[p]; ok {
 			return o.read(p)
@@ -768,8 +775,12 @@ func symbol(code string) string {
 	return "&#" + strconv.FormatInt(n, 10) + ";"
 }
 
-// picture writes the image a drawing holds, at the size it declares.
+// picture writes the image a drawing holds, or the chart, at the size
+// it declares.
 func (c *docx) picture(n *xnode, depth int) string {
+	if ch := findChart(n, 0); ch != nil {
+		return c.chart(n, ch)
+	}
 	id := findRel(n, 0)
 	path := c.o.target("word/document.xml", id)
 	if path == "" || !c.o.has(path) {
@@ -777,6 +788,40 @@ func (c *docx) picture(n *xnode, depth int) string {
 	}
 	c.media[path] = chmType(path)
 	return `<img src="` + esc(path) + `"` + extent(n, 0) + "/>"
+}
+
+// chart writes the chart a drawing holds at the size it declares.
+func (c *docx) chart(n, ch *xnode) string {
+	ext := findChild(n, "extent", 0)
+	w, h := emu(ext.at("cx")), emu(ext.at("cy"))
+	if c.charts == nil {
+		c.charts = map[string][]byte{}
+		c.theme = c.o.readTheme(c.o.themePart("word/document.xml"))
+	}
+	svg, ok := c.o.chartPart("word/document.xml", ch, c.theme, int(w), int(h))
+	if !ok {
+		return ""
+	}
+	name := "chart" + strconv.Itoa(len(c.charts)+1) + ".svg"
+	c.charts[name] = svg
+	return `<img src="` + name + `" width="` + px(w) + `" height="` + px(h) + `"/>`
+}
+
+// findChart is the chart element (c:chart, cx:chart) nested in a
+// drawing's graphic data, nil for none.
+func findChart(n *xnode, depth int) *xnode {
+	if depth > ooxmlMaxDepth {
+		return nil
+	}
+	if n.name == "chart" && n.rel("id") != "" {
+		return n
+	}
+	for _, k := range n.kids {
+		if v := findChart(k, depth+1); v != nil {
+			return v
+		}
+	}
+	return nil
 }
 
 // findRel is the relationship of the picture nested in a drawing.

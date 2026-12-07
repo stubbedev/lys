@@ -37,6 +37,8 @@ type pptx struct {
 	media map[string]string
 	pages map[string][]byte
 	sheet []byte
+	// themes are the themes of the slide masters, by master part.
+	themes map[string]ooxmlTheme
 }
 
 func openPPTX(o *ooxml) (*Document, error) {
@@ -234,6 +236,17 @@ func (c *pptx) pic(b *strings.Builder, sp *xnode, part string) {
 // graphic writes the table a graphic frame may hold.
 func (c *pptx) graphic(b *strings.Builder, sp *xnode, part string) {
 	f := frameOf(sp)
+	if ch := findChart(sp, 0); ch != nil && f.ok {
+		svg, ok := c.o.chartPart(part, ch, c.themeOf(part), int(f.w), int(f.h))
+		if !ok {
+			return
+		}
+		name := "chart" + strconv.Itoa(len(c.pages)+1) + ".svg"
+		c.pages[name] = svg
+		fmt.Fprintf(b, `<div class="shape" style="left:%spx;top:%spx;width:%spx;height:%spx"><img src="%s" style="width:%spx;height:%spx"/></div>`,
+			px(f.x), px(f.y), px(f.w), px(f.h), name, px(f.w), px(f.h))
+		return
+	}
 	tbl := findChild(sp, "tbl", 0)
 	if !f.ok || tbl == nil {
 		return
@@ -254,6 +267,26 @@ func (c *pptx) graphic(b *strings.Builder, sp *xnode, part string) {
 		b.WriteString("</tr>")
 	}
 	b.WriteString("</table></div>")
+}
+
+// themeOf is the theme of the slide at part: its master's, through its
+// layout.
+func (c *pptx) themeOf(part string) ooxmlTheme {
+	master := part
+	for _, kind := range []string{"/slideLayout", "/slideMaster"} {
+		if next := c.o.targetsOfType(master, kind); len(next) > 0 {
+			master = next[0]
+		}
+	}
+	if c.themes == nil {
+		c.themes = map[string]ooxmlTheme{}
+	}
+	t, ok := c.themes[master]
+	if !ok {
+		t = c.o.readTheme(c.o.themePart(master))
+		c.themes[master] = t
+	}
+	return t
 }
 
 // para writes one paragraph of a text body, at the level it is nested to.

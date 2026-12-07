@@ -167,8 +167,10 @@ the series' own fills or the theme's accents cycled as Office cycles
 them. DrawingML colours (`srgbClr`, `schemeClr`, `sysClr`, `prstClr`
 with `lumMod`, `lumOff`, `tint`, `shade`, `alpha`) are read once for
 every format. A sheet's charts lie where their anchors put them. The
-renderer is shared: 3D views, region maps and DOCX, PPTX and
-ODF charts are later patches.
+renderer is shared: a Word document's charts draw inline at their
+extent, and a slide's at their frame, each in its document's theme (a
+slide's through its layout's master); 3D views, region maps and ODF
+charts are later patches.
 
 ### Office 2016 charts draw from their data
 
