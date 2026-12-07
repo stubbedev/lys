@@ -117,13 +117,7 @@ func (b *Buffer) Release() {
 		b.pool.dropRetired(b)
 		b.pool = nil
 	}
-	if b.recycle() {
-		return
-	}
-	b.closeTarget()
-	if b.arena != nil {
-		b.arena.retire(b)
-	}
+	b.free()
 }
 
 func (b *Buffer) hasContent() bool { return b.Data != nil || b.Target != nil }
@@ -593,12 +587,16 @@ func (p *Pool) Close() {
 // held (sway does not release the buffer current at the destroy), so
 // a held buffer would otherwise keep its slot resident for the rest of
 // the session. The compositor no longer reads them; each is destroyed
-// and its slot returns to the arena.
+// and its slot returns to the arena. None is kept for another surface:
+// the release a compositor may still send for it would free it a second
+// time, after another surface took it.
 func (p *Pool) Reclaim() {
-	held := append([]*Buffer(nil), p.retired...)
-	for _, b := range held {
-		b.Release()
+	for _, b := range p.retired {
+		b.busy, b.pool = false, nil
+		b.discard()
 	}
+	clear(p.retired)
+	p.retired = p.retired[:0]
 }
 
 // Reserve is how many buffers a Trim keeps beyond the one a frame
@@ -737,6 +735,12 @@ func (b *Buffer) free() {
 	if b.recycle() {
 		return
 	}
+	b.discard()
+}
+
+// discard destroys a buffer for good: its target, its wayland object and
+// its arena slot, never kept for another surface.
+func (b *Buffer) discard() {
 	b.destroy()
 	if b.arena != nil {
 		b.arena.retire(b)

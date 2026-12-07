@@ -178,3 +178,36 @@ func TestWarmAllocatesTheFirstBufferAheadOfTheFrame(t *testing.T) {
 		t.Errorf("the first frame after Warm made %d buffers in all (%v), want the warm one taken", created, err)
 	}
 }
+
+func TestAReclaimedBuffersLateReleaseServesNoTwoSurfaces(t *testing.T) {
+	r := newDmabufRig(t)
+	p := r.pool(40, 20, nil)
+	if err := p.Warm(); err != nil {
+		t.Fatal(err)
+	}
+	r.land()
+	held, err := p.Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Presented(held, &Region{})
+	p.Close()
+	p.Reclaim()
+	held.Release()
+
+	got := map[*Buffer]int{}
+	for i := range 2 {
+		q := r.pool(40, 20, nil)
+		b, err := q.Acquire()
+		if errors.Is(err, ErrBusy) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, dup := got[b]; dup {
+			t.Fatalf("surfaces %d and %d both acquired buffer %p", n, i, b)
+		}
+		got[b] = i
+	}
+}
