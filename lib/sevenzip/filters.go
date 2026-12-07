@@ -8,27 +8,41 @@ import (
 	"io"
 )
 
-// bcj undoes the x86 BCJ filter: the targets of the CALL and JMP
+// branch undoes a branch filter: the targets of a processor's
+// branches it made absolute go back to relative. Bytes go through a
+// buffer, code converting what it can of it, at its position in the
+// stream, and saying how much: the rest waits for more input, since an
+// instruction may span the buffer's end. At the end the last few pass
+// as they are.
+type branch struct {
+	in      io.Reader
+	buf     []byte
+	r, conv int
+	w       int
+	pos     uint32
+	eof     bool
+	err     error
+	code    func(buf []byte, pos uint32) int
+}
+
+func newBranch(in io.Reader, start uint32, code func([]byte, uint32) int) *branch {
+	return &branch{in: in, buf: make([]byte, readBuffer), pos: start, code: code}
+}
+
+// bcj is the x86 BCJ filter's state: the targets of the CALL and JMP
 // instructions (E8 and E9) it made absolute go back to relative, as
-// xz's simple x86 filter does. Bytes go through a buffer, of which the
-// last four wait for more input, since an instruction may span them.
+// xz's simple x86 filter does.
 type bcj struct {
-	in       io.Reader
-	buf      []byte
-	r, conv  int
-	w        int
-	pos      uint32
 	prevMask uint32
 	prevPos  uint32
-	eof      bool
-	err      error
 }
 
 func newBCJ(in io.Reader) io.Reader {
-	return &bcj{in: in, buf: make([]byte, readBuffer), prevPos: ^uint32(0) - 4}
+	x := &bcj{prevPos: ^uint32(0) - 4}
+	return newBranch(in, 0, x.x86)
 }
 
-func (b *bcj) Read(p []byte) (int, error) {
+func (b *branch) Read(p []byte) (int, error) {
 	for b.r == b.conv {
 		if b.eof {
 			if b.err != nil {
@@ -46,7 +60,7 @@ func (b *bcj) Read(p []byte) (int, error) {
 // fill moves what is unread to the buffer's start, reads more, and
 // converts what is followed by enough bytes; at the end it passes
 // the last few as they are.
-func (b *bcj) fill() {
+func (b *branch) fill() {
 	b.pos += uint32(b.r) //nolint:gosec // at most the buffer's length
 	b.w = copy(b.buf, b.buf[b.r:b.w])
 	b.r, b.conv = 0, 0
@@ -63,7 +77,7 @@ func (b *bcj) fill() {
 			break
 		}
 	}
-	b.conv = b.x86(b.buf[:b.w])
+	b.conv = b.code(b.buf[:b.w], b.pos)
 	if b.eof {
 		b.conv = b.w
 	}
@@ -76,13 +90,12 @@ var (
 	maskToBitNumber = [8]uint32{0, 1, 2, 2, 3, 3, 3, 3}
 )
 
-// x86 converts buf, which starts at b.pos in the stream, and returns
+// x86 converts buf, which starts at now in the stream, and returns
 // how much of it is done.
-func (b *bcj) x86(buf []byte) int {
+func (b *bcj) x86(buf []byte, now uint32) int {
 	if len(buf) < 5 {
 		return 0
 	}
-	now := b.pos
 	prevMask, prevPos := b.prevMask, b.prevPos
 	if now-prevPos > 5 {
 		prevPos = now - 5
@@ -313,4 +326,190 @@ func (d *delta) Read(p []byte) (int, error) {
 		d.pos--
 	}
 	return n, err
+}
+
+// arm undoes ARM's filter: BL targets, 24 bits of words, little
+// endian, every four bytes.
+func arm(buf []byte, pos uint32) int {
+	i := 0
+	for ; i+4 <= len(buf); i += 4 {
+		if buf[i+3] != 0xeb {
+			continue
+		}
+		v := (uint32(buf[i+2])<<16 | uint32(buf[i+1])<<8 | uint32(buf[i])) << 2
+		v = (v - (pos + uint32(i) + 8)) >> 2
+		buf[i], buf[i+1], buf[i+2] = byte(v), byte(v>>8), byte(v>>16) //nolint:gosec // wraps as the filter does
+	}
+	return i
+}
+
+// armThumb undoes the ARM Thumb filter: the two halves of BL pairs,
+// every two bytes.
+func armThumb(buf []byte, pos uint32) int {
+	i := 0
+	for ; i+4 <= len(buf); i += 2 {
+		if buf[i+1]&0xf8 != 0xf0 || buf[i+3]&0xf8 != 0xf8 {
+			continue
+		}
+		src := (uint32(buf[i+1])&7)<<19 | uint32(buf[i])<<11 | (uint32(buf[i+3])&7)<<8 | uint32(buf[i+2])
+		dest := ((src << 1) - (pos + uint32(i) + 4)) >> 1
+		buf[i+1] = 0xf0 | byte(dest>>19&7)
+		buf[i] = byte(dest >> 11) //nolint:gosec // wraps as the filter does
+		buf[i+3] = 0xf8 | byte(dest>>8&7)
+		buf[i+2] = byte(dest) //nolint:gosec // wraps as the filter does
+		i += 2
+	}
+	return i
+}
+
+// arm64 undoes the ARM64 filter: BL targets, and ADRP pages within
+// 512 MiB, every four bytes.
+func arm64(buf []byte, pos uint32) int {
+	i := 0
+	for ; i+4 <= len(buf); i += 4 {
+		pc := pos + uint32(i)
+		v := binary.LittleEndian.Uint32(buf[i:])
+		switch {
+		case v>>26 == 0x25:
+			binary.LittleEndian.PutUint32(buf[i:], 0x94000000|(v-(pc>>2))&0x03ffffff)
+		case v&0x9f000000 == 0x90000000:
+			src := v>>29&3 | v>>3&0x001ffffc
+			if (src+0x00020000)&0x001c0000 != 0 {
+				continue
+			}
+			dest := src - (pc >> 12)
+			v &= 0x9000001f
+			v |= (dest & 3) << 29
+			v |= (dest & 0x0003fffc) << 3
+			v |= (0 - (dest & 0x00020000)) & 0x00e00000
+			binary.LittleEndian.PutUint32(buf[i:], v)
+		}
+	}
+	return i
+}
+
+// ppc undoes the PowerPC filter: big-endian "bl" targets.
+func ppc(buf []byte, pos uint32) int {
+	i := 0
+	for ; i+4 <= len(buf); i += 4 {
+		if buf[i]>>2 != 0x12 || buf[i+3]&3 != 1 {
+			continue
+		}
+		src := (uint32(buf[i])&3)<<24 | uint32(buf[i+1])<<16 | uint32(buf[i+2])<<8 | uint32(buf[i+3])&^3
+		dest := src - (pos + uint32(i))
+		buf[i] = 0x48 | byte(dest>>24&3)
+		buf[i+1] = byte(dest >> 16)           //nolint:gosec // wraps as the filter does
+		buf[i+2] = byte(dest >> 8)            //nolint:gosec // wraps as the filter does
+		buf[i+3] = buf[i+3]&3 | byte(dest)&^3 //nolint:gosec // wraps as the filter does
+	}
+	return i
+}
+
+// sparc undoes the SPARC filter: big-endian "call" targets.
+func sparc(buf []byte, pos uint32) int {
+	i := 0
+	for ; i+4 <= len(buf); i += 4 {
+		if (buf[i] != 0x40 || buf[i+1]&0xc0 != 0) && (buf[i] != 0x7f || buf[i+1]&0xc0 != 0xc0) {
+			continue
+		}
+		src := binary.BigEndian.Uint32(buf[i:]) << 2
+		dest := (src - (pos + uint32(i))) >> 2
+		dest = ((0-(dest>>22&1))<<22)&0x3fffffff | dest&0x3fffff | 0x40000000
+		binary.BigEndian.PutUint32(buf[i:], dest)
+	}
+	return i
+}
+
+// ia64Templates are the slots of each bundle template that hold
+// branches, a bit each.
+var ia64Templates = [32]byte{16: 4, 17: 4, 18: 6, 19: 6, 22: 7, 23: 7, 24: 4, 25: 4, 28: 4, 29: 4}
+
+// ia64 undoes the Itanium filter: in each 16-byte bundle, the targets
+// of the branches in the slots its template says.
+func ia64(buf []byte, pos uint32) int {
+	i := 0
+	for ; i+16 <= len(buf); i += 16 {
+		mask := ia64Templates[buf[i]&0x1f]
+		for slot, bit := 0, uint(5); slot < 3; slot, bit = slot+1, bit+41 {
+			if mask>>slot&1 == 0 {
+				continue
+			}
+			at, shift := int(bit>>3), bit&7
+			var inst uint64
+			for j := range 6 {
+				inst |= uint64(buf[i+at+j]) << (8 * j)
+			}
+			norm := inst >> shift
+			if norm>>37&0xf != 5 || norm>>9&7 != 0 {
+				continue
+			}
+			src := uint32(norm>>13&0xfffff) | uint32(norm>>36&1)<<20
+			dest := ((src << 4) - (pos + uint32(i))) >> 4
+			norm &^= uint64(0x8fffff) << 13
+			norm |= uint64(dest&0xfffff) << 13
+			norm |= uint64(dest&0x100000) << (36 - 20)
+			inst = inst&(1<<shift-1) | norm<<shift
+			for j := range 6 {
+				buf[i+at+j] = byte(inst >> (8 * j)) //nolint:gosec // wraps as the filter does
+			}
+		}
+	}
+	return i
+}
+
+// riscv undoes the RISC-V filter, as xz and 7-Zip write it: JAL
+// targets, and AUIPC with the instruction after it, which the filter
+// packed into an AUIPC to x2 and the absolute address in big endian;
+// an AUIPC pair it escaped goes back the same way.
+func riscv(buf []byte, pos uint32) int {
+	if len(buf) < 8 {
+		return 0
+	}
+	last := len(buf) - 8
+	i := 0
+	for ; i <= last; i += 2 {
+		inst := uint32(buf[i])
+		if inst == 0xef {
+			b1 := uint32(buf[i+1])
+			if b1&0x0d != 0 {
+				continue
+			}
+			b2, b3 := uint32(buf[i+2]), uint32(buf[i+3])
+			addr := (b1&0xf0)<<13 | b2<<9 | b3<<1
+			addr -= pos + uint32(i)
+			buf[i+1] = byte(b1&0x0f | addr>>8&0xf0)                      //nolint:gosec // wraps as the filter does
+			buf[i+2] = byte(addr>>16&0x0f | addr>>7&0x10 | addr<<4&0xe0) //nolint:gosec // wraps as the filter does
+			buf[i+3] = byte(addr>>4&0x7f | addr>>13&0x80)                //nolint:gosec // wraps as the filter does
+			i += 4 - 2
+			continue
+		}
+		if inst&0x7f != 0x17 {
+			continue
+		}
+		inst = binary.LittleEndian.Uint32(buf[i:])
+		var inst2 uint32
+		if inst&0xe80 != 0 {
+			inst2 = binary.LittleEndian.Uint32(buf[i+4:])
+			if ((inst<<8)^(inst2-3))&0xf8003 != 0 {
+				i += 6 - 2
+				continue
+			}
+			addr := inst&0xfffff000 + inst2>>20
+			inst = 0x17 | 2<<7 | inst2<<12
+			inst2 = addr
+		} else {
+			rs1 := inst >> 27
+			if (inst-0x3117)<<18 >= rs1&0x1d {
+				i += 4 - 2
+				continue
+			}
+			addr := binary.BigEndian.Uint32(buf[i+4:]) - (pos + uint32(i))
+			inst2 = inst>>12 | addr<<20
+			inst = 0x17 | rs1<<7 | (addr+0x800)&0xfffff000
+		}
+		binary.LittleEndian.PutUint32(buf[i:], inst)
+		binary.LittleEndian.PutUint32(buf[i+4:], inst2)
+		i += 8 - 2
+	}
+	return i
 }

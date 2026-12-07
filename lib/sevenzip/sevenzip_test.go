@@ -317,7 +317,7 @@ func TestBCJConvertsAcrossReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, size := range []int{5, 6, 7, 64} {
-		b := newBCJ(iotest.OneByteReader(bytes.NewReader(raw))).(*bcj)
+		b := newBCJ(iotest.OneByteReader(bytes.NewReader(raw))).(*branch)
 		b.buf = make([]byte, size)
 		out, err := io.ReadAll(b)
 		if err != nil || sum(string(out)) != codeSum {
@@ -363,6 +363,34 @@ func TestEncryptionOpensWithItsPasswordAlone(t *testing.T) {
 		for password, wantErr := range map[string]error{"": ErrEncrypted, "wrong": ErrPassword, "Secret": ErrPassword} {
 			if _, err := contentsWith(t, data, password); !errors.Is(err, wantErr) {
 				t.Errorf("%s with %q: %v, want %v", name, password, err, wantErr)
+			}
+		}
+	}
+}
+
+// Each branch filter 7-Zip writes decodes the file it was given:
+// words of instructions whose targets the filter made absolute.
+func TestEveryBranchFilterDecodes(t *testing.T) {
+	for name, want := range map[string]string{
+		"arm.7z":   "2f30133fe0fbf3b808858a69a1d1c342a4778ac61c8462617d38a386c9c0463e",
+		"armt.7z":  "b545e7b8b60979d03941dbdd4a0c761222b69759b93db46d9157216ea954c343",
+		"arm64.7z": "1ae2271c07ad55c187885608e4d2d6e1c496d90629b4a0c997448420088ce21e",
+		"ppc.7z":   "120247348a20baab9e6f7dcd3baed9c09456f084936dca86e5363a86cfdacd63",
+		"sparc.7z": "fdad143c4ac3ab7bf80d459fea17938e3930b27c9da299811ccee5cdf2a6fd1b",
+		"riscv.7z": "dc079ed3b9bc88edc6d79dbc6edbbb31f22e8ad1f0087acf39fc6650d326bf70",
+		"ia64.7z":  "44d1530340307edcde2126338cd1343b6ec27d1cd9833e87cfa5992af7b665ed",
+	} {
+		got, err := contentsOf(t, fixture(t, name))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if len(got) != 1 {
+			t.Errorf("%s holds %d entries", name, len(got))
+		}
+		for file, body := range got {
+			if sum(body) != want {
+				t.Errorf("%s: %s of %d bytes does not match", name, file, len(body))
 			}
 		}
 	}

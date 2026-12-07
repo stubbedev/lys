@@ -21,6 +21,13 @@ const (
 	methodLZMA  = "\x03\x01\x01"
 	methodBCJ   = "\x03\x03\x01\x03"
 	methodBCJ2  = "\x03\x03\x01\x1b"
+	methodPPC   = "\x03\x03\x02\x05"
+	methodIA64  = "\x03\x03\x04\x01"
+	methodARM   = "\x03\x03\x05\x01"
+	methodARMT  = "\x03\x03\x07\x01"
+	methodSPARC = "\x03\x03\x08\x05"
+	methodARM64 = "\x0a"
+	methodRISCV = "\x0b"
 	methodLZMA2 = "\x21"
 	methodPPMd  = "\x03\x04\x01"
 	methodAES   = "\x06\xf1\x07\x01"
@@ -297,6 +304,16 @@ func decoder(c coder, inputs []io.Reader, n uint64, password string) (io.Reader,
 		return lr, nil
 	case methodBCJ:
 		return newBCJ(src), nil
+	case methodPPC, methodIA64, methodARM, methodARMT, methodSPARC, methodARM64, methodRISCV:
+		var start uint32
+		switch len(c.props) {
+		case 0:
+		case 4:
+			start = binary.LittleEndian.Uint32(c.props)
+		default:
+			return nil, fmt.Errorf("%w: branch filter properties of %d bytes", ErrMalformed, len(c.props))
+		}
+		return newBranch(src, start, branchCodes[string(c.method)]), nil
 	case methodDelta:
 		if len(c.props) != 1 {
 			return nil, fmt.Errorf("%w: Delta properties of %d bytes", ErrMalformed, len(c.props))
@@ -311,4 +328,9 @@ func decoder(c coder, inputs []io.Reader, n uint64, password string) (io.Reader,
 		return newAES(c.props, src, password, n)
 	}
 	return nil, fmt.Errorf("%w: method %x", ErrUnsupported, c.method)
+}
+
+// branchCodes are the branch filters by method.
+var branchCodes = map[string]func([]byte, uint32) int{
+	methodPPC: ppc, methodIA64: ia64, methodARM: arm, methodARMT: armThumb, methodSPARC: sparc, methodARM64: arm64, methodRISCV: riscv,
 }
