@@ -8,6 +8,7 @@ dropdown-treeman-main = principal
 ## Actions
 dropdown-treeman-action-info = Détails
 dropdown-treeman-action-prepare = Préparer
+dropdown-treeman-action-finalize = Relancer la configuration et préparer
 dropdown-treeman-action-reset = Réinitialiser les bases
 dropdown-treeman-action-teardown = Supprimer l'arbre de travail
 dropdown-treeman-action-failed = Échec de l'action treeman

@@ -8,6 +8,7 @@ dropdown-treeman-main = main
 ## Row actions
 dropdown-treeman-action-info = Details
 dropdown-treeman-action-prepare = Prepare
+dropdown-treeman-action-finalize = Run setup again and prepare
 dropdown-treeman-action-reset = Reset databases
 dropdown-treeman-action-teardown = Delete worktree
 dropdown-treeman-action-failed = treeman action failed

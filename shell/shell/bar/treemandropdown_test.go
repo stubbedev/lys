@@ -298,3 +298,34 @@ func TestTreemanRowKeyboardReachesItsActions(t *testing.T) {
 		t.Errorf("Enter on the row opened %q for %q, want its details", v.pages.Visible(), v.detail)
 	}
 }
+
+// A worktree's prepare button runs what its bucket needs: finalize on
+// the failed one, which the daemon would refuse to prepare, and prepare
+// on a stable one, each named for what it runs.
+func TestTreemanPrepareButtonFinalizesAFailedWorktree(t *testing.T) {
+	src := &fakeTreeman{status: treemanFixture(), ticks: make(chan struct{}, 1)}
+	ctx := newTestContext(t, config.Defaults())
+	ctx.Treeman = src
+	v := openView(t, ctx, treemanDropdown).(*treemanView)
+	for _, tc := range []struct{ path, label, ran string }{
+		{"/w/feat", i18n.T("dropdown-treeman-action-finalize"), "worktree finalize /w/feat"},
+		{"/w/lys-ui", i18n.T("dropdown-treeman-action-prepare"), "prepare --worktree /w/lys-ui"},
+	} {
+		before := len(src.ran())
+		doOnLoopOf(ctx, func() {
+			v.openDetail(tc.path)
+			b := findButton(v.details, "treeman-prepare")
+			if b == nil {
+				t.Fatalf("%s: no prepare button", tc.path)
+			}
+			if b.TooltipText() != tc.label {
+				t.Errorf("%s: prepare button named %q, want %q", tc.path, b.TooltipText(), tc.label)
+			}
+			b.OnClick()
+		})
+		waitHeadless(t, "the prepare action", func() bool { return len(src.ran()) == before+1 })
+		if got := src.ran()[before]; got != tc.ran {
+			t.Errorf("%s: prepare ran %q, want %q", tc.path, got, tc.ran)
+		}
+	}
+}

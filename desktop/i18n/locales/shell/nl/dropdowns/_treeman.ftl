@@ -4,6 +4,7 @@ dropdown-treeman-main = main
 
 dropdown-treeman-action-info = Details
 dropdown-treeman-action-prepare = Voorbereiden
+dropdown-treeman-action-finalize = Installatie opnieuw uitvoeren en voorbereiden
 dropdown-treeman-action-reset = Databases resetten
 dropdown-treeman-action-teardown = Worktree verwijderen
 dropdown-treeman-action-failed = treeman-actie mislukt

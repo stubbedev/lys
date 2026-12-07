@@ -70,6 +70,17 @@ func ParseBucket(s string) Bucket {
 	return BucketStable
 }
 
+// PrepareAction is what preparing the worktree runs: the prepare
+// pipeline, or for a failed worktree finalize, which runs its setup
+// again before preparing it, since the daemon refuses to prepare a
+// worktree whose setup has not succeeded since it failed.
+func (w Worktree) PrepareAction() Action {
+	if ParseBucket(w.Bucket) == BucketFailed {
+		return ActionFinalize
+	}
+	return ActionPrepare
+}
+
 // FindWorktree is the worktree at path and its repo.
 func (s Status) FindWorktree(path string) (Repo, Worktree, bool) {
 	for _, r := range s.Repos {
@@ -93,6 +104,9 @@ const (
 	ActionReset
 	// ActionTeardown removes the worktree entirely.
 	ActionTeardown
+	// ActionFinalize re-runs the worktree's setup, then the prepare
+	// pipeline.
+	ActionFinalize
 )
 
 // Args are the treeman CLI arguments for the action on a worktree.
@@ -102,6 +116,8 @@ func (a Action) Args(path string) []string {
 		return []string{"db", "reset", path}
 	case ActionTeardown:
 		return []string{"worktree", "delete", path, "--yes"}
+	case ActionFinalize:
+		return []string{"worktree", "finalize", path}
 	}
 	return []string{"prepare", "--worktree", path}
 }

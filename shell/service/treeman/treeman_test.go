@@ -254,6 +254,7 @@ func TestActionArgs(t *testing.T) {
 		ActionPrepare:  "prepare --worktree /w/x",
 		ActionReset:    "db reset /w/x",
 		ActionTeardown: "worktree delete /w/x --yes",
+		ActionFinalize: "worktree finalize /w/x",
 	} {
 		if got := strings.Join(a.Args("/w/x"), " "); got != want {
 			t.Errorf("%v args = %q, want %q", a, got, want)
@@ -327,4 +328,21 @@ func TestTheDaemonSocketAppearingIsSeenAtOnce(t *testing.T) {
 	}
 	defer listener.Close()
 	waitStatus(t, s, ticks, 2)
+}
+
+// Preparing a failed worktree runs its setup again first: the daemon
+// refuses to prepare one whose setup has not succeeded since it failed.
+// Every other bucket prepares.
+func TestPreparingAFailedWorktreeFinalizesIt(t *testing.T) {
+	for bucket, want := range map[string]Action{
+		"failed": ActionFinalize,
+		"stable": ActionPrepare,
+		"up":     ActionPrepare,
+		"down":   ActionPrepare,
+		"":       ActionPrepare,
+	} {
+		if got := (Worktree{Bucket: bucket}).PrepareAction(); got != want {
+			t.Errorf("bucket %q prepares with %v, want %v", bucket, got, want)
+		}
+	}
 }
