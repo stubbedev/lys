@@ -92,6 +92,14 @@ Test helpers load `libpipewire-0.3.so.0` (`pipewire/pwtest`) and `libei.so.1`
 | `vaultserver` | A validated Bitwarden server address |
 | [`clib`, `intconv`, `atomicfile`, `assetfile`, `fileuri`, `xdg`, `peercred`, `parallel`, `lru`, `procstat`, `debug`, `logutil`, `testbuild`, `wallclock`](/lib/system#small-helpers) | Shared helpers |
 
+### Archives
+
+| Package | Purpose |
+| --- | --- |
+| [`archive`](/lib/archives#archive) | Archives told by content: extract safely, list, and create zip, tar.gz, tar.zst and tar.xz; zip, tar, 7z, RAR, cpio, ar, RPM, ISO 9660 and the common compressors, encrypted and split ones too |
+| [`sevenzip`](/lib/archives#sevenzip) | 7z headers and contents |
+| [`ppmd`](/lib/archives#ppmd) | The PPMd variant H model 7z and RAR share |
+
 ### Test support
 
 [`golden`, `gputest`, `wltest`, `pipewire/pwtest`, `eis/eistest`, `dbustest`, `pulse/pulsetest`, `logind/logindtest`, `polkit/polkittest`, `peercred/peercredtest`, `wallclock/wallclocktest`, `sockdir`](/lib/development#test-support)

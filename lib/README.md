@@ -16,6 +16,7 @@
 - **Wayland:** screen capture, virtual input, XKB, protocol bindings.
 - **Media:** H.264/H.265 hardware encoding, MP4/Matroska muxing, Opus, Vorbis, V4L2.
 - **System:** a PipeWire video producer, an EIS server, D-Bus helpers, PAM.
+- **Archives:** zip, tar, 7z, RAR, cpio, ar, RPM and ISO 9660 extracted safely, and the common compressors, encrypted and split archives included.
 
 Builds with `CGO_ENABLED=0`. libvulkan, libva and libpam are dlopened at run
 time where used.

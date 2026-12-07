@@ -200,6 +200,12 @@ const sections = [
     ],
   },
   {
+    dir: 'files',
+    name: 'lys-files',
+    blurb: 'File manager',
+    sidebar: [],
+  },
+  {
     dir: 'lib',
     name: 'lys-lib',
     blurb: 'Building blocks',
@@ -219,6 +225,7 @@ const sections = [
           { text: 'Wayland', link: '/wayland' },
           { text: 'Media', link: '/media' },
           { text: 'System services', link: '/system' },
+          { text: 'Archives', link: '/archives' },
           { text: 'xkb', link: '/xkb' },
         ],
       },
