@@ -205,6 +205,14 @@ func (c *rarCrypt) macCRC(crc uint32) uint32 {
 	return out
 }
 
+// macDigest is a hash as an encrypted RAR 5 file keeps it: HMAC-SHA256
+// of it under the checksums' key.
+func (c *rarCrypt) macDigest(digest []byte) []byte {
+	mac := hmac.New(sha256.New, c.macKey)
+	_, _ = mac.Write(digest)
+	return mac.Sum(nil)
+}
+
 // cbcReader decrypts whole blocks of in as it is read.
 type cbcReader struct {
 	in    io.Reader

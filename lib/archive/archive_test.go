@@ -1311,3 +1311,60 @@ func TestRarKeyDerivationsMatchTheirFormats(t *testing.T) {
 		t.Errorf("RAR 4 keys %x %x, another password's %x", a.key, a.iv, b.key)
 	}
 }
+
+// blake2sOf is plain BLAKE2s-256 of data, the compression this
+// package's BLAKE2sp is built on, set up as a lone node.
+func blake2sOf(data []byte) [blake2sSize]byte {
+	var s blake2s
+	s.h = blake2sIV
+	s.h[0] ^= 0x01010000 | blake2sSize
+	s.write(data)
+	return s.sum()
+}
+
+func TestBlake2sAndBlake2spMatchTheirReferences(t *testing.T) {
+	if got := blake2sOf([]byte("abc")); hex.EncodeToString(got[:]) != "508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982" {
+		t.Errorf("BLAKE2s(abc) = %x", got)
+	}
+	if got := newBlake2sp().Sum(); hex.EncodeToString(got[:]) != "dd0e891776933f43c7d032b08a917e25741f8aa9a12c12e1cac8801500f2ca4f" {
+		t.Errorf("BLAKE2sp() = %x", got)
+	}
+	data := []byte(noise(5000))
+	whole := newBlake2sp()
+	_, _ = whole.Write(data)
+	parts := newBlake2sp()
+	for i := 0; i < len(data); i += 7 {
+		_, _ = parts.Write(data[i:min(i+7, len(data))])
+	}
+	if whole.Sum() != parts.Sum() {
+		t.Error("BLAKE2sp differs by how its input is split")
+	}
+}
+
+func TestRar5ChecksFilesByTheirBlake2spHash(t *testing.T) {
+	want := map[string]string{"sub/hello.txt": "-rw-r--r-- hello, tier two\n", "words.txt": "-rw-r--r-- " + wordsSum, "table.bin": "-rw-r--r-- " + tableSum}
+	got := summed(t, extractAll(t, filepath.Join("testdata", "rar5-blake2.rar")))
+	delete(got, "sub")
+	sameTree(t, got, want)
+	dir, err := extractWith(t, filepath.Join("testdata", "rar5-blake2-aes.rar"), "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = summed(t, dir)
+	delete(got, "sub")
+	delete(want, "table.bin")
+	sameTree(t, got, want)
+	data, err := os.ReadFile(filepath.Join("testdata", "rar5-blake2.rar"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := bytes.Index(data, []byte("hello, tier two"))
+	if i < 0 {
+		t.Skip("the fixture stores hello.txt compressed")
+	}
+	_, err = extract(t, put(t, "flipped.rar", flip(data, i)), 1<<40, DefaultLimits)
+	var ee *EntryError
+	if !errors.Is(err, ErrCorrupt) || !errors.As(err, &ee) || ee.Name != "sub/hello.txt" {
+		t.Errorf("a flipped stored byte: %v, want ErrCorrupt naming sub/hello.txt", err)
+	}
+}

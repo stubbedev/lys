@@ -47,6 +47,8 @@ const (
 	rarFileUnknown = 0x08
 
 	rarExtraCrypt    = 1
+	rarExtraHash     = 2
+	rarHashBlake2sp  = 0
 	rarExtraTime     = 3
 	rarExtraRedirect = 5
 
@@ -69,8 +71,11 @@ type rarFile struct {
 	rar4    bool
 	// crypt decrypts the file's data, nil for plain data; locked
 	// says it is encrypted and no password was given.
-	crypt    *rarCrypt
-	locked   bool
+	crypt  *rarCrypt
+	locked bool
+	// blake2 is the BLAKE2sp hash RAR 5 checks the file with in place
+	// of CRC32, nil for none.
+	blake2   []byte
 	dict     uint64
 	crc      uint32
 	hasCRC   bool
@@ -224,6 +229,9 @@ func (f *rarFile) packed(vols *rarVolumes) (io.Reader, error) {
 // its own, which it returns for the files after it.
 func (f *rarFile) contents(packed io.Reader, dec rarStream) (*rarContents, rarStream, error) {
 	c := &rarContents{f: f, crc: crc32.NewIEEE()}
+	if f.blake2 != nil {
+		c.blake2 = newBlake2sp()
+	}
 	if f.locked {
 		return nil, dec, ErrEncrypted
 	}
@@ -272,9 +280,10 @@ type rarContents struct {
 		Write([]byte) (int, error)
 		Sum32() uint32
 	}
-	n     uint64
-	solid bool
-	done  bool
+	blake2 *blake2sp
+	n      uint64
+	solid  bool
+	done   bool
 }
 
 func (c *rarContents) Read(p []byte) (int, error) {
@@ -287,6 +296,9 @@ func (c *rarContents) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
 	c.n += uint64(n) //nolint:gosec // n is non-negative
 	_, _ = c.crc.Write(p[:n])
+	if c.blake2 != nil {
+		_, _ = c.blake2.Write(p[:n])
+	}
 	switch {
 	case err == nil:
 		return n, nil
@@ -317,6 +329,16 @@ func (c *rarContents) finish() error {
 	}
 	if c.f.hasCRC && sum != c.f.crc {
 		return c.fail(fmt.Errorf("%w: its checksum does not match", ErrCorrupt))
+	}
+	if c.blake2 != nil {
+		digest := c.blake2.Sum()
+		got := digest[:]
+		if c.f.crypt != nil && c.f.crypt.macKey != nil {
+			got = c.f.crypt.macDigest(got)
+		}
+		if !bytes.Equal(got, c.f.blake2) {
+			return c.fail(fmt.Errorf("%w: its BLAKE2sp hash does not match", ErrCorrupt))
+		}
 	}
 	return io.EOF
 }
@@ -563,6 +585,11 @@ func (f *rarFile) extra(extra []byte, keys *rarKeys) error {
 				return entryError(f.entry.Name, err)
 			}
 			f.crypt = c
+		case rarExtraHash:
+			if typ := rec.vint(); typ != rarHashBlake2sp {
+				return entryError(f.entry.Name, fmt.Errorf("%w: RAR hash type %d", ErrUnsupported, typ))
+			}
+			f.blake2 = rec.bytes(blake2sSize)
 		case rarExtraTime:
 			flags := rec.vint()
 			if flags&0x2 == 0 {
