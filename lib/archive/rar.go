@@ -20,7 +20,8 @@ import (
 // its header and the header, a type, flags, an optional extra area and
 // an optional data area after the header. A file block's data is its
 // packed contents, split across volumes ("name.partN.rar") when it
-// spans them. RAR 4 archives are named in the error lys returns.
+// spans them. RAR 4 archives, read in rar4.go, are put together the
+// same way, their volumes also named in the old "name.rNN" way.
 const (
 	rar5Signature = "Rar!\x1a\x07\x01\x00"
 	rar4Signature = "Rar!\x1a\x07\x00"
@@ -63,6 +64,7 @@ type rarFile struct {
 	solid    bool
 	method   int
 	version  int
+	rar4     bool
 	dict     uint64
 	crc      uint32
 	hasCRC   bool
@@ -119,11 +121,32 @@ var partName = regexp.MustCompile(`^(.*\.part)(\d+)(\.rar)$`)
 func volumePaths(path string) []string {
 	m := partName.FindStringSubmatch(filepath.Base(path))
 	if m == nil {
-		return []string{path}
+		return oldVolumePaths(path)
 	}
 	paths := make([]string, rarMaxVolumes)
 	for i := range paths {
 		paths[i] = filepath.Join(filepath.Dir(path), fmt.Sprintf("%s%0*d%s", m[1], len(m[2]), i+1, m[3]))
+	}
+	return paths
+}
+
+// oldName matches a volume's name in RAR's old numbering: name.rar,
+// then name.r00 to name.r99, then name.s00 on.
+var oldName = regexp.MustCompile(`^(.*)\.(rar|[r-z]\d\d)$`)
+
+// oldVolumePaths are the volumes of path in the old numbering, path
+// alone when it is named in none.
+func oldVolumePaths(path string) []string {
+	m := oldName.FindStringSubmatch(filepath.Base(path))
+	if m == nil {
+		return []string{path}
+	}
+	stem := filepath.Join(filepath.Dir(path), m[1])
+	paths := []string{stem + ".rar"}
+	for c := 'r'; c <= 'z'; c++ {
+		for i := range 100 {
+			paths = append(paths, fmt.Sprintf("%s.%c%02d", stem, c, i))
+		}
 	}
 	return paths
 }
@@ -135,13 +158,14 @@ func (a *Archive) walkRar(ctx context.Context, visit func(Entry, io.Reader) erro
 	if err != nil {
 		return entryError(a.name, err)
 	}
-	var dec *rar5Decoder
+	var dec rarStream
 	for _, f := range files {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		var body io.Reader
-		if f.entry.Kind == File {
+		linkData := f.rar4 && f.entry.Kind == Symlink
+		if f.entry.Kind == File || linkData {
 			packed, err := f.packed(vols)
 			if err != nil {
 				return entryError(f.entry.Name, err)
@@ -152,6 +176,17 @@ func (a *Archive) walkRar(ctx context.Context, visit func(Entry, io.Reader) erro
 			}
 			dec = d
 			body = r
+		}
+		if linkData {
+			target, err := io.ReadAll(io.LimitReader(body, maxLinkBytes+1))
+			if err != nil {
+				return err
+			}
+			if len(target) > maxLinkBytes {
+				return entryError(f.entry.Name, fmt.Errorf("%w: a link target past %d bytes", ErrUnsupported, maxLinkBytes))
+			}
+			f.entry.Link = string(target)
+			body = nil
 		}
 		if err := visit(f.entry, body); err != nil {
 			return err
@@ -181,13 +216,13 @@ func (f *rarFile) packed(vols *rarVolumes) (io.Reader, error) {
 // contents reads the file's contents from packed: stored, or decoded
 // by dec when the file continues a solid stream, else by a decoder of
 // its own, which it returns for the files after it.
-func (f *rarFile) contents(packed io.Reader, dec *rar5Decoder) (*rarContents, *rar5Decoder, error) {
+func (f *rarFile) contents(packed io.Reader, dec rarStream) (*rarContents, rarStream, error) {
 	c := &rarContents{f: f, crc: crc32.NewIEEE()}
 	if f.method == 0 {
 		c.r = io.LimitReader(packed, int64(min(f.size, 1<<62)))
 		return c, dec, nil
 	}
-	if f.version > 1 {
+	if f.rar4 && f.version != rar4Version29 || !f.rar4 && f.version > 1 {
 		return nil, dec, fmt.Errorf("%w: RAR compression version %d", ErrUnsupported, f.version)
 	}
 	if f.dict > Window {
@@ -198,11 +233,19 @@ func (f *rarFile) contents(packed io.Reader, dec *rar5Decoder) (*rarContents, *r
 		return nil, dec, fmt.Errorf("%w: a solid file with nothing before it", ErrCorrupt)
 	case f.solid:
 		dec.next(packed, f.size, f.version)
+	case f.rar4:
+		dec = newRar29Decoder(packed, f.dict, f.size)
 	default:
 		dec = newRar5Decoder(packed, f.dict, f.size, f.version)
 	}
 	c.r, c.solid = dec, true
 	return c, dec, nil
+}
+
+// rarStream decodes one file after another of a solid stream.
+type rarStream interface {
+	io.Reader
+	next(packed io.Reader, size uint64, version int)
 }
 
 // rarContents reads a file's contents, checked against its size and
@@ -289,7 +332,7 @@ func rarVolume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile) (bool
 	}
 	switch {
 	case string(sig[:len(rar4Signature)]) == rar4Signature:
-		return false, fmt.Errorf("%w: a RAR 4 archive", ErrUnsupported)
+		return rar4Volume(at, vol, files, open)
 	case string(sig[:]) != rar5Signature:
 		return false, fmt.Errorf("%w: no RAR 5 signature", ErrCorrupt)
 	}
@@ -311,20 +354,8 @@ func rarVolume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile) (bool
 			return volume && b.endFlags&rarEndMore != 0, nil
 		case rarHeadFile:
 			section := rarSection{vol: vol, off: dataOff, n: int64(b.dataSize)} //nolint:gosec // bounded by readRarBlock
-			if *open != nil {
-				if b.file.entry.Name != (*open).entry.Name {
-					return false, fmt.Errorf("%w: %s continued as %s", ErrCorrupt, (*open).entry.Name, b.file.entry.Name)
-				}
-				(*open).sections = append((*open).sections, section)
-				(*open).crc, (*open).hasCRC = b.file.crc, b.file.hasCRC
-			} else {
-				f := b.file
-				f.sections = []rarSection{section}
-				*files = append(*files, &f)
-				*open = &f
-			}
-			if b.flags&rarFlagSplitAfter == 0 {
-				*open = nil
+			if err := addRarFile(files, open, b.file, section, b.flags&rarFlagSplitAfter != 0); err != nil {
+				return false, err
 			}
 		}
 	}
@@ -537,4 +568,25 @@ func (p *rarParser) uint64() uint64 {
 		return 0
 	}
 	return binary.LittleEndian.Uint64(b)
+}
+
+// addRarFile adds f's packed data at section: to the file left open
+// by the volume before, which it continues, or as a file of its own;
+// the file stays open when it continues in the next volume.
+func addRarFile(files *[]*rarFile, open **rarFile, f rarFile, section rarSection, splitAfter bool) error {
+	if *open != nil {
+		if f.entry.Name != (*open).entry.Name {
+			return fmt.Errorf("%w: %s continued as %s", ErrCorrupt, (*open).entry.Name, f.entry.Name)
+		}
+		(*open).sections = append((*open).sections, section)
+		(*open).crc, (*open).hasCRC = f.crc, f.hasCRC
+	} else {
+		f.sections = []rarSection{section}
+		*files = append(*files, &f)
+		*open = &f
+	}
+	if !splitAfter {
+		*open = nil
+	}
+	return nil
 }

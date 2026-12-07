@@ -1,7 +1,6 @@
 package archive
 
 import (
-	"bufio"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -21,14 +20,10 @@ const (
 	rar5RC  = 44
 	rar5BC  = 20
 
-	rar5MaxFilter   = 0x400000
-	rar5MaxFilters  = 8192
-	rar5MaxCodeBits = 15
-	rar5QuickBits   = 10
+	rar5MaxFilter = 0x400000
 	// rar5Slack is room past the dictionary for what is decoded but
 	// not yet written: a filter's range, and a chunk beyond it.
 	rar5Slack = rar5MaxFilter + 1<<20
-	rar5Chunk = 256 << 10
 
 	rar5FilterDelta = 0
 	rar5FilterE8    = 1
@@ -36,164 +31,26 @@ const (
 	rar5FilterARM   = 3
 )
 
-// rar5Huff is a canonical Huffman code: the symbols in code order, how
-// many codes each length has and the first code of each, and a table
-// of the codes rar5QuickBits long or shorter.
-type rar5Huff struct {
-	count [rar5MaxCodeBits + 1]uint32
-	first [rar5MaxCodeBits + 1]uint32
-	offs  [rar5MaxCodeBits + 1]uint32
-	syms  []uint16
-	quick [1 << rar5QuickBits]uint32
-}
-
-func (h *rar5Huff) build(lengths []byte) error {
-	h.count = [rar5MaxCodeBits + 1]uint32{}
-	for _, l := range lengths {
-		h.count[l&0xf]++
-	}
-	h.count[0] = 0
-	code, left := uint32(0), 1
-	var offs uint32
-	for l := 1; l <= rar5MaxCodeBits; l++ {
-		code = (code + h.count[l-1]) << 1
-		h.first[l], h.offs[l] = code, offs
-		offs += h.count[l]
-		left = left<<1 - int(h.count[l])
-		if left < 0 {
-			return fmt.Errorf("%w: an over-subscribed RAR code", ErrCorrupt)
-		}
-	}
-	h.syms = make([]uint16, offs)
-	next := h.offs
-	for s, l := range lengths {
-		if l&0xf != 0 {
-			h.syms[next[l&0xf]] = uint16(s)
-			next[l&0xf]++
-		}
-	}
-	h.quick = [1 << rar5QuickBits]uint32{}
-	for l := 1; l <= rar5QuickBits; l++ {
-		for i := range h.count[l] {
-			c := (h.first[l] + i) << (rar5QuickBits - l)
-			v := (uint32(h.syms[h.offs[l]+i])+1)<<4 | uint32(l)
-			for k := range uint32(1) << (rar5QuickBits - l) {
-				h.quick[c+k] = v
-			}
-		}
-	}
-	return nil
-}
-
-// decode reads one symbol.
-func (h *rar5Huff) decode(b *rarBits) (uint16, error) {
-	v := b.peek(rar5MaxCodeBits)
-	if q := h.quick[v>>(rar5MaxCodeBits-rar5QuickBits)]; q != 0 {
-		b.skip(uint(q & 0xf))
-		return uint16(q>>4) - 1, nil //nolint:gosec // a symbol
-	}
-	for l := rar5QuickBits + 1; l <= rar5MaxCodeBits; l++ {
-		code := v >> (rar5MaxCodeBits - l)
-		if code >= h.first[l] && code-h.first[l] < h.count[l] {
-			b.skip(uint(l))
-			return h.syms[h.offs[l]+code-h.first[l]], nil
-		}
-	}
-	return 0, fmt.Errorf("%w: a RAR code past its table", ErrCorrupt)
-}
-
-// rarBits reads bits most significant first, zeros past the end of
-// the input, counting how many were taken.
-type rarBits struct {
-	in   io.ByteReader
-	buf  uint64
-	n    uint
-	pos  uint64
-	end  bool
-	over uint
-}
-
-func (b *rarBits) fill() {
-	for b.n <= 56 {
-		c, err := b.in.ReadByte()
-		if err != nil {
-			b.end = true
-			b.over += 8
-			c = 0
-		}
-		b.buf |= uint64(c) << (56 - b.n)
-		b.n += 8
-	}
-}
-
-// peek is the next n bits, at most 32.
-func (b *rarBits) peek(n uint) uint32 {
-	if b.n < n {
-		b.fill()
-	}
-	return uint32(b.buf >> (64 - n)) //nolint:gosec // n is at most 32
-}
-
-func (b *rarBits) skip(n uint) {
-	if b.n < n {
-		b.fill()
-	}
-	b.buf <<= n
-	b.n -= n
-	b.pos += uint64(n)
-}
-
-func (b *rarBits) take(n uint) uint32 {
-	if n == 0 {
-		return 0
-	}
-	v := b.peek(n)
-	b.skip(n)
-	return v
-}
-
-// overrun reports whether more bits were taken than the input held.
-func (b *rarBits) overrun() bool { return b.end && b.over > b.n }
-
-// rar5Filter is a filter to apply to the output's range from start,
-// length bytes long, at positions counted from the stream's start.
-type rar5Filter struct {
-	start    uint64
-	length   uint32
-	typ      byte
-	channels int
-}
-
 // rar5Decoder decodes RAR 5's compression for one file after another
 // of a solid stream.
 type rar5Decoder struct {
-	bits     rarBits
-	version  int
-	win      []byte
-	dict     uint64
-	pos      uint64
-	written  uint64
-	fileFrom uint64
-	fileEnd  uint64
-	oldDist  [4]uint64
-	lastLen  uint32
-	ld, dd   rar5Huff
-	ldd, rd  rar5Huff
-	tables   bool
+	lzWindow
+	bits    rarBits
+	version int
+	oldDist [4]uint64
+	lastLen uint32
+	ld, dd  rarHuff
+	ldd, rd rarHuff
+	tables  bool
 	// The block being decoded: where its data ends, in bits, and
 	// whether it is the file's last.
 	blockEnd  uint64
 	lastBlock bool
 	inBlock   bool
-	finished  bool
-	filters   []rar5Filter
-	filtered  []byte
-	out       []byte
-	err       error
 }
 
 func newRar5Decoder(packed io.Reader, dict, size uint64, version int) *rar5Decoder {
-	d := &rar5Decoder{dict: dict, win: make([]byte, dict+rar5Slack)}
+	d := &rar5Decoder{lzWindow: newLZWindow(dict, rar5Slack)}
 	for i := range d.oldDist {
 		d.oldDist[i] = ^uint64(0)
 	}
@@ -204,97 +61,13 @@ func newRar5Decoder(packed io.Reader, dict, size uint64, version int) *rar5Decod
 // next starts the file of size bytes packed holds, going on from the
 // file before it.
 func (d *rar5Decoder) next(packed io.Reader, size uint64, version int) {
-	br, ok := packed.(io.ByteReader)
-	if !ok {
-		br = bufio.NewReader(packed)
-	}
-	d.bits = rarBits{in: br}
+	d.bits = newRarBits(packed)
 	d.version = version
-	d.fileFrom, d.fileEnd = d.pos, d.pos+size
-	d.written = d.pos
-	d.filters = d.filters[:0]
-	d.inBlock, d.finished, d.out, d.err = false, false, nil, nil
+	d.inBlock = false
+	d.startFile(size)
 }
 
-func (d *rar5Decoder) Read(p []byte) (int, error) {
-	for len(d.out) == 0 {
-		if d.err != nil {
-			return 0, d.err
-		}
-		if d.written == d.fileEnd {
-			return 0, io.EOF
-		}
-		d.err = d.step()
-	}
-	n := copy(p, d.out)
-	d.out = d.out[n:]
-	return n, nil
-}
-
-// step decodes a chunk, the whole range of a filter starting in it,
-// then makes ready what can be written.
-func (d *rar5Decoder) step() error {
-	target := d.written + rar5Chunk
-	if len(d.filters) > 0 && d.filters[0].start < target {
-		target = max(target, d.filters[0].start+uint64(d.filters[0].length))
-	}
-	for !d.finished && d.pos < target && d.pos < d.fileEnd {
-		if err := d.symbol(); err != nil {
-			return err
-		}
-	}
-	if d.pos > d.fileEnd {
-		return fmt.Errorf("%w: RAR data past the file's end", ErrCorrupt)
-	}
-	d.ready()
-	if len(d.out) == 0 && (d.finished || d.pos == d.fileEnd) {
-		if d.written < d.fileEnd {
-			return fmt.Errorf("%w: RAR data ending after %d of %d bytes", ErrCorrupt, d.written-d.fileFrom, d.fileEnd-d.fileFrom)
-		}
-		return io.EOF
-	}
-	return nil
-}
-
-// ready puts in out what can be written: up to the first filter's
-// range, or that range filtered once it is decoded whole.
-func (d *rar5Decoder) ready() {
-	limit := d.pos
-	if len(d.filters) > 0 {
-		f := d.filters[0]
-		if d.written == f.start && d.pos >= f.start+uint64(f.length) {
-			d.filtered = d.window(f.start, uint64(f.length), d.filtered[:0])
-			d.out = d.apply(f, d.filtered)
-			d.written += uint64(f.length)
-			d.filters = d.filters[1:]
-			return
-		}
-		limit = min(limit, f.start)
-	}
-	if limit <= d.written {
-		return
-	}
-	d.out = d.window(d.written, limit-d.written, d.out[:0])
-	d.written = limit
-}
-
-// window appends to dst the n bytes decoded from the stream position
-// at.
-func (d *rar5Decoder) window(at, n uint64, dst []byte) []byte {
-	w := uint64(len(d.win))
-	for n > 0 {
-		i := at % w
-		k := min(n, w-i)
-		dst = append(dst, d.win[i:i+k]...)
-		at, n = at+k, n-k
-	}
-	return dst
-}
-
-func (d *rar5Decoder) put(c byte) {
-	d.win[d.pos%uint64(len(d.win))] = c
-	d.pos++
-}
+func (d *rar5Decoder) Read(p []byte) (int, error) { return d.read(p, d.symbol) }
 
 // symbol decodes one symbol, reading a block's header first when the
 // block before ended.
@@ -395,19 +168,6 @@ func (d *rar5Decoder) distance() (uint64, error) {
 	return dist + uint64(low), nil
 }
 
-// copy repeats length bytes from dist back.
-func (d *rar5Decoder) copy(length uint32, dist uint64) error {
-	if dist > d.pos || dist > d.dict || dist == 0 {
-		return fmt.Errorf("%w: a RAR match %d back after %d bytes", ErrCorrupt, dist, d.pos)
-	}
-	w := uint64(len(d.win))
-	for range length {
-		d.win[d.pos%w] = d.win[(d.pos-dist)%w]
-		d.pos++
-	}
-	return nil
-}
-
 // blockHeader reads a block's header, and its tables when it has them.
 func (d *rar5Decoder) blockHeader() error {
 	d.bits.skip(uint((8 - d.bits.pos%8) % 8))
@@ -468,7 +228,7 @@ func (d *rar5Decoder) readTables() error {
 		}
 		i--
 	}
-	var bd rar5Huff
+	var bd rarHuff
 	if err := bd.build(bl[:]); err != nil {
 		return err
 	}
@@ -508,7 +268,7 @@ func (d *rar5Decoder) readTables() error {
 		return fmt.Errorf("%w: RAR tables cut short", ErrCorrupt)
 	}
 	for _, t := range []struct {
-		h      *rar5Huff
+		h      *rarHuff
 		lo, hi int
 	}{{&d.ld, 0, rar5NC}, {&d.dd, rar5NC, rar5NC + dc}, {&d.ldd, rar5NC + dc, rar5NC + dc + rar5LDC}, {&d.rd, rar5NC + dc + rar5LDC, size}} {
 		if err := t.h.build(table[t.lo:t.hi]); err != nil {
@@ -533,22 +293,18 @@ func (d *rar5Decoder) readFilter() error {
 	start := d.filterNumber()
 	length := d.filterNumber()
 	typ := byte(d.bits.take(3)) //nolint:gosec // three bits
-	f := rar5Filter{start: d.pos + uint64(start), length: length, typ: typ}
+	channels := 0
 	if typ == rar5FilterDelta {
-		f.channels = int(d.bits.take(5)) + 1
+		channels = int(d.bits.take(5)) + 1
 	}
+	f := lzFilter{start: d.pos + uint64(start), length: length, apply: func(data []byte, offset uint32) []byte { return rar5Apply(typ, channels, data, offset) }}
 	switch {
 	case typ > rar5FilterARM:
 		return fmt.Errorf("%w: RAR filter type %d", ErrCorrupt, typ)
 	case length > rar5MaxFilter || length == 0:
 		return nil
-	case len(d.filters) >= rar5MaxFilters:
-		return fmt.Errorf("%w: more than %d RAR filters waiting", ErrCorrupt, rar5MaxFilters)
-	case len(d.filters) > 0 && f.start < d.filters[len(d.filters)-1].start+uint64(d.filters[len(d.filters)-1].length):
-		return fmt.Errorf("%w: RAR filters overlapping", ErrCorrupt)
 	}
-	d.filters = append(d.filters, f)
-	return nil
+	return d.addFilter(f)
 }
 
 // filterNumber reads a filter's start or length: two bits counting
@@ -562,14 +318,14 @@ func (d *rar5Decoder) filterNumber() uint32 {
 	return v
 }
 
-// apply filters data, the range of f, and returns the result.
-func (d *rar5Decoder) apply(f rar5Filter, data []byte) []byte {
-	offset := uint32(f.start - d.fileFrom) //nolint:gosec // positions wrap at 32 bits as the filters' do
-	switch f.typ {
+// rar5Apply filters data, a filter's range of the type typ at offset
+// in the file, and returns the result.
+func rar5Apply(typ byte, channels int, data []byte, offset uint32) []byte {
+	switch typ {
 	case rar5FilterE8, rar5FilterE8E9:
 		const fileSize = 0x1000000
 		cmp := byte(0xe8)
-		if f.typ == rar5FilterE8E9 {
+		if typ == rar5FilterE8E9 {
 			cmp = 0xe9
 		}
 		for i := 0; i+4 < len(data); {
@@ -604,9 +360,9 @@ func (d *rar5Decoder) apply(f rar5Filter, data []byte) []byte {
 	}
 	out := make([]byte, len(data))
 	src := 0
-	for ch := range f.channels {
+	for ch := range channels {
 		var prev byte
-		for i := ch; i < len(data); i += f.channels {
+		for i := ch; i < len(data); i += channels {
 			prev -= data[src]
 			out[i] = prev
 			src++

@@ -1188,3 +1188,64 @@ func TestATamperedAESEntryFailsItsAuthentication(t *testing.T) {
 		t.Errorf("%v, want ErrCorrupt", err)
 	}
 }
+
+func TestExtractReadsRar4Archives(t *testing.T) {
+	cases := map[string]map[string]string{
+		"rar4.rar": {
+			"sub": "dir -rwxr-xr-x", "sub/hello.txt": "-rw-r--r-- hello, tier two\n", "top.txt": "-rw-r--r-- top\n",
+			"link": "link sub/hello.txt", "words.txt": "-rw-r--r-- " + wordsSum,
+		},
+		"rar4-solid.rar": {
+			"sub": "dir -rwxr-xr-x", "sub/hello.txt": "-rw-r--r-- hello, tier two\n", "top.txt": "-rw-r--r-- top\n",
+			"words.txt": "-rw-r--r-- " + wordsSum, "table.bin": "-rw-r--r-- " + tableSum,
+		},
+		"rar4-store.rar":      {"sub": "dir -rwx------", "sub/hello.txt": "-rw-r--r-- hello, tier two\n"},
+		"rar4-ppmd.rar":       {"words.txt": "-rw-r--r-- " + wordsSum},
+		"rar4-filters.rar":    {"code.bin": "-rw-r--r-- " + codeSum, "table.bin": "-rw-r--r-- " + tableSum},
+		"rar4-vol.part02.rar": {"words.txt": "-rw-r--r-- " + wordsSum, "code.bin": "-rw-r--r-- " + codeSum},
+		"rar4-old.r00":        {"words.txt": "-rw-r--r-- " + wordsSum, "code.bin": "-rw-r--r-- " + codeSum},
+	}
+	for name, want := range cases {
+		t.Run(name, func(t *testing.T) {
+			sameTree(t, summed(t, extractAll(t, filepath.Join("testdata", name))), want)
+		})
+	}
+}
+
+// The fixtures rar 6 made with its audio and colour filters forced,
+// and with a PPMd model of 1 MiB the text overflows, so it restarts.
+func TestExtractRunsRar4sFiltersAndPPMdRestarts(t *testing.T) {
+	for name, want := range map[string][2]string{
+		"rar4-audio.rar":        {"audio.raw", "fcc4d4e4ae6b53905c5b1b814c5c3dc6b61c0012a6920d1078126bd56bd3e7c2"},
+		"rar4-rgb.rar":          {"image.rgb", "d1da53da0ec157341cf8dee5e475fab51258a0b679e12aa53feb2232c438f5f5"},
+		"rar4-ppmd-restart.rar": {"prose.txt", "6ffb17a41af983b39039c7c9aa45e4dd12a8784ee0ed5fbab2bcba2e59ff5a9a"},
+	} {
+		data, err := os.ReadFile(filepath.Join(extractAll(t, filepath.Join("testdata", name)), want[0]))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != want[1] {
+			t.Errorf("%s: %d bytes that do not match", name, len(data))
+		}
+	}
+}
+
+func TestRar4FailsAsItShould(t *testing.T) {
+	for name, want := range map[string]error{"rar4-enc.rar": ErrEncrypted, "rar4-enchead.rar": ErrEncrypted} {
+		if _, err := extract(t, filepath.Join("testdata", name), 1<<40, DefaultLimits); !errors.Is(err, want) {
+			t.Errorf("%s: %v, want %v", name, err, want)
+		}
+	}
+	for _, name := range []string{"rar4.rar", "rar4-ppmd.rar", "rar4-filters.rar"} {
+		data, err := os.ReadFile(filepath.Join("testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, damaged := range [][]byte{flip(data, len(data)-60), data[:len(data)-60]} {
+			if _, err := extract(t, put(t, name, damaged), 1<<40, DefaultLimits); !errors.Is(err, ErrCorrupt) {
+				t.Errorf("a damaged %s: %v, want ErrCorrupt", name, err)
+			}
+		}
+	}
+}
