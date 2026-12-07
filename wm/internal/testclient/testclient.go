@@ -195,6 +195,12 @@ func (c *Client) DispatchUntil(what string, cond func() bool) {
 	}
 }
 
+func (c *Client) AwaitMapped(what string, w *Window) {
+	c.t.Helper()
+	c.DispatchUntil(what, w.Mapped)
+	c.Sync()
+}
+
 type Painter func(pix []byte, stride int, size image.Point, frame int)
 
 type Damager func(size image.Point, frame int) []image.Rectangle
