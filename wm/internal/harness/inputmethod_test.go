@@ -267,7 +267,7 @@ func (p *inputPopup) draw(t *testing.T, size image.Point) {
 	}
 }
 
-func popupUnderTheTextCursor(t *testing.T, h *Harness) (*typist, *inputPopup) {
+func drawnInputPopup(t *testing.T, h *Harness) (*typist, *inputPopup) {
 	t.Helper()
 	ty := typing(t, h, "editor")
 	until(t, ty.c, "the focused text input entered", &ty.log.log, "enter")
@@ -278,9 +278,20 @@ func popupUnderTheTextCursor(t *testing.T, h *Harness) (*typist, *inputPopup) {
 	}
 	m.in.Name(p.s, "popup")
 	p.draw(t, image.Pt(20, 10))
+	return ty, p
+}
+
+func showUnderTheTextCursor(t *testing.T, h *Harness, ty *typist, p *inputPopup) {
+	t.Helper()
 	ty.commit(t, ty.ti.Enable, func() error { return ty.ti.SetCursorRectangle(30, 20, 2, 16) })
-	until(t, m.c, "the input method activated", &m.log.log, "activate", "done")
+	until(t, p.c, "the input method activated", &p.log.log, "activate", "done")
 	h.Eventually("the popup under the text cursor", showing(31+1, 36+1, [3]byte{0xff, 0, 0xff}))
+}
+
+func popupUnderTheTextCursor(t *testing.T, h *Harness) (*typist, *inputPopup) {
+	t.Helper()
+	ty, p := drawnInputPopup(t, h)
+	showUnderTheTextCursor(t, h, ty, p)
 	return ty, p
 }
 

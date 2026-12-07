@@ -4,6 +4,7 @@ import (
 	"errors"
 	"image"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -205,7 +206,6 @@ func TestAnInputMethodPopupRefreshesThePointerOnlyWhenItsPlacementChanged(t *tes
 	t.Parallel()
 	h := Start(t, small)
 	ty, p := popupUnderTheTextCursor(t, h)
-	p.draw(t, image.Pt(20, 10))
 	r := &inputRig{t: t, h: h, c: p.c, in: p.in}
 	r.moveOn(0, 55, 40)
 	ty.seen(t, "the pointer over the editor beside the popup", func() bool { return slices.Contains(ty.in.Log, "motion 55,40") })
@@ -224,4 +224,61 @@ func TestAnInputMethodPopupRefreshesThePointerOnlyWhenItsPlacementChanged(t *tes
 	r.heardNothing("the popup redrawn at its new size")
 	p.draw(t, image.Pt(20, 10))
 	r.expect("leave popup", "frame")
+}
+
+func pointerOverTheEditor(t *testing.T, h *Harness, ty *typist, p *inputPopup) *inputRig {
+	t.Helper()
+	r := &inputRig{t: t, h: h, c: p.c, in: p.in}
+	r.moveOn(0, 35, 40)
+	ty.seen(t, "the pointer over the editor", func() bool { return slices.Contains(ty.in.Log, "motion 35,40") })
+	p.c.Sync()
+	r.seen = len(p.in.Log)
+	return r
+}
+
+func TestAnInputMethodPopupShownUnderAStillPointerIsEntered(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small)
+	ty, p := drawnInputPopup(t, h)
+	r := pointerOverTheEditor(t, h, ty, p)
+	r.heardNothing("the pointer beside a popup of an inactive input method")
+
+	showUnderTheTextCursor(t, h, ty, p)
+	r.expect("enter popup 5,4", "frame")
+	ty.commit(t, ty.ti.Disable)
+	r.expect("leave popup", "frame")
+}
+
+func TestAnInputMethodPopupMovedAwayByTheTextCursorLeavesThePointer(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small)
+	ty, p := drawnInputPopup(t, h)
+	r := pointerOverTheEditor(t, h, ty, p)
+	showUnderTheTextCursor(t, h, ty, p)
+	r.expect("enter popup 5,4", "frame")
+
+	ty.commit(t, func() error { return ty.ti.SetCursorRectangle(90, 20, 2, 16) })
+	r.expect("leave popup", "frame")
+	h.Eventually("the popup under the moved text cursor", showing(91+1, 36+1, [3]byte{0xff, 0, 0xff}))
+}
+
+func TestATextInputCommitThatKeepsTheCursorRectangleLeavesThePointerAlone(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small)
+	ty, p := drawnInputPopup(t, h)
+	r := pointerOverTheEditor(t, h, ty, p)
+	showUnderTheTextCursor(t, h, ty, p)
+	r.expect("enter popup 5,4", "frame")
+
+	editor := &inputRig{t: t, h: h, c: ty.c, in: ty.in}
+	const commits = 4
+	got := editor.refreshesOf(commits, func(i int) {
+		ty.commit(t,
+			func() error { return ty.ti.SetSurroundingText(strings.Repeat("a", i+1), int32(i+1), int32(i+1)) },
+			func() error { return ty.ti.SetCursorRectangle(30, 20, 2, 16) })
+	})
+	if got != 0 {
+		t.Fatalf("%d text input commits with an unchanged cursor rectangle refreshed the pointer %d times, want none", commits, got)
+	}
+	r.heardNothing("the pointer over a popup that stayed in place")
 }

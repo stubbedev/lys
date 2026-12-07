@@ -12,7 +12,26 @@ import (
 )
 
 func (c *Compositor) PopupsChanged() error {
-	return c.scheduleAll()
+	err := c.scheduleAll()
+	if c.inputPopupsMoved() {
+		err = errors.Join(err, c.refreshPointer())
+	}
+	return err
+}
+
+func (c *Compositor) inputPopupsMoved() bool {
+	placed := c.inputPopups()
+	moved := false
+	for root := range c.footprints {
+		if _, role := root.Role().(placedRole); role || slices.ContainsFunc(placed, func(p placedInputPopup) bool { return p.popup.Surface == root }) {
+			continue
+		}
+		moved = c.forgetFootprint(root) || moved
+	}
+	for _, p := range placed {
+		moved = c.placeFootprint(p.popup.Surface, p.at) || moved
+	}
+	return moved
 }
 
 func clampInto(r, bounds image.Rectangle) image.Rectangle {
