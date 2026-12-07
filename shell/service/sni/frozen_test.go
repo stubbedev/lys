@@ -3,6 +3,8 @@ package sni
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -201,5 +203,49 @@ func TestAWatcherThatNeverAnswersFailsTheHost(t *testing.T) {
 	}
 	if rules := dbustest.MatchRules(t, conn); len(rules) != 0 {
 		t.Errorf("the failed host left the match rules %q", rules)
+	}
+}
+
+// A pixmap size wanted while an item's first read is under way reaches
+// that item: the read asked for the sizes wanted before, so the item is
+// read once more and keeps the pixmap for the new size. Without the
+// size wanted, the same item keeps none.
+func TestAPixmapSizeWantedDuringAnItemsFirstReadReachesIt(t *testing.T) {
+	for _, want := range []bool{true, false} {
+		t.Run(fmt.Sprintf("wanted=%v", want), func(t *testing.T) {
+			bus := dbustest.Start(t)
+			store := NewStore()
+			host, err := NewHostOn(bus.Conn(t), store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer host.Close()
+			waittest.For(t, host.Synced(), "the host's first look over the bus")
+			item := startItem(t, bus, "late-size")
+			frozen := freeze(t, item.conn, map[string]dbus.Variant{
+				"Id":         dbus.MakeVariant("late-size"),
+				"IconPixmap": dbus.MakeVariant(wirePixmaps(0xaa, 22)),
+			})
+			item.register(t)
+			waittest.For(t, frozen.asked, "the first read of the item")
+			if want {
+				defer host.WantPixmapSize(22)()
+				waittest.Until(t, func() bool { return len(host.retrack) == 0 }, "the signal loop to take the new size")
+			}
+			loopDone := make(chan struct{})
+			host.onLoop(func() { close(loopDone) })
+			waittest.For(t, loopDone, "the signal loop to finish handling the new size")
+			frozen.thaw()
+			if !want {
+				items := waitItems(t, store, func(i []Item) bool { return len(i) == 1 })
+				if len(items[0].IconPixmap) != 0 {
+					t.Errorf("with no size wanted the item kept the pixmaps %v", pixmapWidths(items[0].IconPixmap))
+				}
+				return
+			}
+			waitItems(t, store, func(i []Item) bool {
+				return len(i) == 1 && slices.Equal(pixmapWidths(i[0].IconPixmap), []int32{22})
+			})
+		})
 	}
 }

@@ -285,10 +285,20 @@ func (h *Host) run() {
 		case res := <-h.results:
 			h.finish(res)
 		case <-h.retrack:
-			for _, it := range h.store.Items() {
-				h.track(it.Bus+it.Path, everyProperty)
-			}
+			h.retrackAll()
 		}
+	}
+}
+
+// retrackAll reads every item again for the pixmap sizes wanted now:
+// the stored ones, and the ones whose first read is under way, which
+// asked for the sizes wanted before.
+func (h *Host) retrackAll() {
+	for _, r := range h.reads {
+		r.again |= everyProperty
+	}
+	for _, it := range h.store.Items() {
+		h.track(it.Key(), everyProperty)
 	}
 }
 
