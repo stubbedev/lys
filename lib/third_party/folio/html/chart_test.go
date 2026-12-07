@@ -51,6 +51,27 @@ func chartPart(title, plots, legend string) string {
 
 var quarters = []string{"Q1", "Q2", "Q3", "Q4"}
 
+// numCache is a number cache of vals.
+func numCache(vals []float64) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, `<c:numRef><c:numCache><c:ptCount val="%d"/>`, len(vals))
+	for k, v := range vals {
+		fmt.Fprintf(&b, `<c:pt idx="%d"><c:v>%g</c:v></c:pt>`, k, v)
+	}
+	b.WriteString(`</c:numCache></c:numRef>`)
+	return b.String()
+}
+
+// xySeries is a scatter or bubble series of points at xs and ys, sized
+// by sizes for a bubble series, its shape properties spPr.
+func xySeries(i int, name string, xs, ys, sizes []float64, spPr string) string {
+	out := fmt.Sprintf(`<c:ser><c:idx val="%d"/><c:order val="%d"/><c:tx><c:v>%s</c:v></c:tx>%s<c:xVal>%s</c:xVal><c:yVal>%s</c:yVal>`, i, i, name, spPr, numCache(xs), numCache(ys))
+	if sizes != nil {
+		out += `<c:bubbleSize>` + numCache(sizes) + `</c:bubbleSize>`
+	}
+	return out + `</c:ser>`
+}
+
 // The charts the goldens hold, one per kind.
 var goldenCharts = map[string]string{
 	"chart-column": chartPart("Sales", `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>`+
@@ -68,6 +89,14 @@ var goldenCharts = map[string]string{
 	"chart-pie": chartPart("Share", `<c:pieChart><c:varyColors val="1"/>`+
 		series(0, "Share", []string{"Red", "Green", "Blue"}, []float64{50, 30, 20}, "")+
 		`<c:dLbls><c:showPercent val="1"/></c:dLbls></c:pieChart>`, "r"),
+	"chart-scatter": chartPart("Fit", `<c:scatterChart><c:scatterStyle val="lineMarker"/>`+
+		xySeries(0, "Points", []float64{1, 2, 3.5, 5, 6}, []float64{2, 3.8, 4.1, 7, 9.5}, nil, `<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>`)+
+		xySeries(1, "Line", []float64{0, 6}, []float64{1, 9}, nil, "")+`</c:scatterChart><c:valAx><c:majorGridlines/></c:valAx><c:valAx/>`, "b"),
+	"chart-bubble": chartPart("", `<c:bubbleChart>`+
+		xySeries(0, "Cities", []float64{1, 3, 5}, []float64{2, 6, 3}, []float64{10, 40, 90}, "")+`</c:bubbleChart><c:valAx><c:majorGridlines/></c:valAx><c:valAx/>`, ""),
+	"chart-radar": chartPart("", `<c:radarChart><c:radarStyle val="marker"/>`+
+		series(0, "Me", []string{"Speed", "Power", "Range", "Cost", "Ease"}, []float64{4, 3, 5, 2, 4}, "")+
+		series(1, "You", []string{"Speed", "Power", "Range", "Cost", "Ease"}, []float64{2, 5, 3, 4, 3}, "")+`<c:marker val="1"/></c:radarChart>`, "r"),
 	"chart-doughnut": chartPart("", `<c:doughnutChart><c:varyColors val="1"/>`+
 		series(0, "Share", []string{"One", "Two"}, []float64{3, 1}, "")+`<c:holeSize val="60"/></c:doughnutChart>`, "b"),
 }
@@ -75,8 +104,9 @@ var goldenCharts = map[string]string{
 // Each kind of chart draws from its cached values as its golden: bars
 // side by side and stacked (the first category at the bottom), lines
 // with markers broken at a gap, areas stacked to a hundred percent edge
-// to edge, a pie with percentages and a doughnut, with their titles,
-// axes, gridlines and legends.
+// to edge, a pie with percentages and a doughnut, scattered points with
+// and without a line, bubbles sized by area and a radar with markers,
+// with their titles, axes, gridlines and legends.
 func TestChartsDrawAsTheirGoldens(t *testing.T) {
 	theme := ooxmlTheme{colors: map[string]string{}}
 	for _, name := range slices.Sorted(func(yield func(string) bool) {

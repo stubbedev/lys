@@ -37,6 +37,12 @@ type chartSeries struct {
 	points map[int]string
 	format string
 	marker bool
+	// xs are a scatter or bubble series' x values (by index where it
+	// gives texts), sizes a bubble series' sizes, and noLine whether
+	// its points are not joined.
+	xs     []float64
+	sizes  []float64
+	noLine bool
 }
 
 // chartPlot is one plot of a chart's plot area: what kind of chart it
@@ -51,6 +57,8 @@ type chartPlot struct {
 	hole     float64
 	firstAng float64
 	labels   chartLabels
+	// radarStyle is a radar's style: standard, marker or filled.
+	radarStyle string
 }
 
 // chartLabels are what a plot's data labels show.
@@ -116,6 +124,7 @@ func readChart(root *xnode, theme ooxmlTheme) chart {
 		}
 		p.firstAng, _ = strconv.ParseFloat(k.child("firstSliceAng").at("val"), 64)
 		p.labels = readLabels(k.child("dLbls"))
+		p.radarStyle = k.child("radarStyle").at("val")
 		for _, s := range k.all("ser") {
 			if len(p.series) >= chartMaxSeries {
 				break
@@ -223,7 +232,18 @@ func (c chart) readSeries(s *xnode, index int, p chartPlot) chartSeries {
 		}
 	}
 	m := s.child("marker").child("symbol").at("val")
-	sr.marker = p.kind == "line" && m != "none" || p.kind == "scatter" && m != "none"
+	sr.marker = (p.kind == "line" || p.kind == "scatter" || p.kind == "radar") && m != "none"
+	sr.noLine = s.child("spPr").child("ln").child("noFill") != nil
+	if x := s.child("xVal"); x != nil {
+		sr.xs = cachedNumbers(x.child("numRef").child("numCache"))
+		if sr.xs == nil {
+			sr.xs = make([]float64, len(sr.cats))
+			for i := range sr.xs {
+				sr.xs[i] = float64(i + 1)
+			}
+		}
+	}
+	sr.sizes = cachedNumbers(s.child("bubbleSize").child("numRef").child("numCache"))
 	return sr
 }
 
@@ -314,6 +334,18 @@ func (d *chartDraw) draw() {
 		case "pie", "pie3D", "doughnut", "ofPie":
 			d.pie(p)
 			continue
+		}
+	}
+	for _, p := range d.c.plots {
+		switch p.kind {
+		case "scatter", "bubble":
+			d.xy()
+		case "radar":
+			d.radar(p)
+		}
+		if p.kind == "scatter" || p.kind == "bubble" || p.kind == "radar" {
+			d.legend()
+			return
 		}
 	}
 	cartesian := false
@@ -903,5 +935,176 @@ func (d *chartDraw) areas(a *chartAxes, p chartPlot) {
 			d.b.WriteString(` fill-opacity="` + f2(s.alpha) + `"`)
 		}
 		d.b.WriteString("/>")
+	}
+}
+
+// xy draws the scatter and bubble plots over two value axes: each
+// point at its x and y, joined unless its series has no line, a bubble
+// a circle whose area stands for its size, the axes reaching past the
+// bubbles' centres for the bubbles to show whole.
+func (d *chartDraw) xy() {
+	xlo, xhi, ylo, yhi := math.Inf(1), math.Inf(-1), math.Inf(1), math.Inf(-1)
+	maxSize := 0.0
+	for _, p := range d.c.plots {
+		if p.kind != "scatter" && p.kind != "bubble" {
+			continue
+		}
+		for _, s := range p.series {
+			for i, y := range s.vals {
+				if i >= len(s.xs) || math.IsNaN(y) || math.IsNaN(s.xs[i]) {
+					continue
+				}
+				xlo, xhi = math.Min(xlo, s.xs[i]), math.Max(xhi, s.xs[i])
+				ylo, yhi = math.Min(ylo, y), math.Max(yhi, y)
+				if i < len(s.sizes) && !math.IsNaN(s.sizes[i]) {
+					maxSize = math.Max(maxSize, math.Abs(s.sizes[i]))
+				}
+			}
+		}
+	}
+	if math.IsInf(xlo, 0) {
+		return
+	}
+	if maxSize > 0 {
+		xhi += (xhi - math.Min(xlo, 0)) * 0.15
+		yhi += (yhi - math.Min(ylo, 0)) * 0.15
+	}
+	xt, yt := niceTicks(math.Min(xlo, 0), xhi), niceTicks(math.Min(ylo, 0), yhi)
+	if d.c.axis.min != nil || d.c.axis.max != nil {
+		lo, hi := yt[0], yt[len(yt)-1]
+		if d.c.axis.min != nil {
+			lo = *d.c.axis.min
+		}
+		if d.c.axis.max != nil {
+			hi = *d.c.axis.max
+		}
+		yt = niceTicks(lo, hi)
+	}
+	labelW := 0.0
+	for _, t := range yt {
+		labelW = math.Max(labelW, textWidth(d.number(t, "")))
+	}
+	x0, y0 := d.x+labelW+6, d.y
+	w, h := d.pw-labelW-6, d.ph-float64(chartFontPx+6)
+	if w <= 0 || h <= 0 {
+		return
+	}
+	px := func(v float64) float64 { return x0 + (v-xt[0])/(xt[len(xt)-1]-xt[0])*w }
+	py := func(v float64) float64 { return y0 + h - (v-yt[0])/(yt[len(yt)-1]-yt[0])*h }
+	for _, t := range yt {
+		if d.c.axis.gridlines {
+			d.b.WriteString(`<line x1="` + f2(x0) + `" y1="` + f2(py(t)) + `" x2="` + f2(x0+w) + `" y2="` + f2(py(t)) + `" stroke="#d9d9d9"/>`)
+		}
+		d.text(x0-6, py(t)+4, d.number(t, ""), "end", chartFontPx, "#595959")
+	}
+	for _, t := range xt {
+		d.text(px(t), y0+h+chartFontPx+2, generalNumber(t), "middle", chartFontPx, "#595959")
+	}
+	d.b.WriteString(`<line x1="` + f2(x0) + `" y1="` + f2(y0+h) + `" x2="` + f2(x0+w) + `" y2="` + f2(y0+h) + `" stroke="#bfbfbf"/>`)
+	maxR := math.Min(w, h) / 8
+	for _, p := range d.c.plots {
+		for _, s := range p.series {
+			var pts []string
+			for i, y := range s.vals {
+				if i >= len(s.xs) || math.IsNaN(y) || math.IsNaN(s.xs[i]) {
+					continue
+				}
+				x, yy := px(s.xs[i]), py(y)
+				switch p.kind {
+				case "bubble":
+					if i < len(s.sizes) && maxSize > 0 && s.sizes[i] > 0 {
+						r := maxR * math.Sqrt(s.sizes[i]/maxSize)
+						d.b.WriteString(`<circle cx="` + f2(x) + `" cy="` + f2(yy) + `" r="` + f2(r) + `" fill="` + d.pointColor(s, i, p.vary) + `" fill-opacity="0.75"/>`)
+					}
+				case "scatter":
+					pts = append(pts, f2(x)+","+f2(yy))
+				}
+			}
+			if p.kind != "scatter" || len(pts) == 0 {
+				continue
+			}
+			if !s.noLine {
+				d.b.WriteString(`<polyline points="` + strings.Join(pts, " ") + `" fill="none" stroke="` + s.color + `" stroke-width="2.25"/>`)
+			}
+			if s.marker || s.noLine {
+				for _, pt := range pts {
+					x, y, _ := strings.Cut(pt, ",")
+					d.b.WriteString(`<circle cx="` + x + `" cy="` + y + `" r="3.5" fill="` + s.color + `"/>`)
+				}
+			}
+		}
+	}
+}
+
+// radar draws a radar plot: a spoke for each category round from the
+// top, its value rings, and each series' polygon, filled for a filled
+// radar.
+func (d *chartDraw) radar(p chartPlot) {
+	n := 0
+	var cats []string
+	hi := math.Inf(-1)
+	for _, s := range p.series {
+		if len(s.vals) > n {
+			n, cats = len(s.vals), s.cats
+		}
+		for _, v := range s.vals {
+			if !math.IsNaN(v) {
+				hi = math.Max(hi, v)
+			}
+		}
+	}
+	if n < 3 || math.IsInf(hi, 0) {
+		return
+	}
+	ticks := niceTicks(0, hi)
+	top := ticks[len(ticks)-1]
+	cx, cy := d.x+d.pw/2, d.y+d.ph/2
+	r := math.Min(d.pw, d.ph)/2 - chartFontPx - 10
+	if r <= 0 {
+		return
+	}
+	at := func(i int, v float64) (float64, float64) {
+		a := float64(i) * 2 * math.Pi / float64(n)
+		return cx + r*v/top*math.Sin(a), cy - r*v/top*math.Cos(a)
+	}
+	for _, t := range ticks[1:] {
+		var ring []string
+		for i := range n {
+			x, y := at(i, t)
+			ring = append(ring, f2(x)+","+f2(y))
+		}
+		d.b.WriteString(`<polygon points="` + strings.Join(ring, " ") + `" fill="none" stroke="#d9d9d9"/>`)
+		x, y := at(0, t)
+		d.text(x-4, y+4, d.number(t, ""), "end", chartFontPx, "#595959")
+	}
+	for i := range n {
+		x, y := at(i, top)
+		d.b.WriteString(`<line x1="` + f2(cx) + `" y1="` + f2(cy) + `" x2="` + f2(x) + `" y2="` + f2(y) + `" stroke="#d9d9d9"/>`)
+		if i < len(cats) {
+			lx, ly := at(i, top*1.15)
+			d.text(lx, ly+4, cats[i], "middle", chartFontPx, "#595959")
+		}
+	}
+	filled := p.grouping == "filled" || p.radarStyle == "filled"
+	for _, s := range p.series {
+		var pts []string
+		for i, v := range s.vals {
+			if math.IsNaN(v) {
+				v = 0
+			}
+			x, y := at(i, v)
+			pts = append(pts, f2(x)+","+f2(y))
+		}
+		if filled {
+			d.b.WriteString(`<polygon points="` + strings.Join(pts, " ") + `" fill="` + s.color + `" fill-opacity="0.6" stroke="` + s.color + `"/>`)
+			continue
+		}
+		d.b.WriteString(`<polygon points="` + strings.Join(pts, " ") + `" fill="none" stroke="` + s.color + `" stroke-width="2.25"/>`)
+		if s.marker && p.radarStyle == "marker" {
+			for _, pt := range pts {
+				x, y, _ := strings.Cut(pt, ",")
+				d.b.WriteString(`<circle cx="` + x + `" cy="` + y + `" r="3" fill="` + s.color + `"/>`)
+			}
+		}
 	}
 }
