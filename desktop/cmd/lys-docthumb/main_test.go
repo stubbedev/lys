@@ -194,19 +194,9 @@ func TestTheHelperLinksTheRenderer(t *testing.T) {
 // queue dies of a segmentation fault where the helper's memory limit
 // should end it as out of memory, which ErrTooLarge is told by.
 func TestTheHelperIsBuiltWithoutGreenTea(t *testing.T) {
-	info, err := buildinfo.ReadFile(helperPath)
-	if err != nil {
-		t.Fatal(err)
+	if err := dochelper.CheckBuild(helperPath); err != nil {
+		t.Error(err)
 	}
-	for _, s := range info.Settings {
-		if s.Key == "GOEXPERIMENT" {
-			if s.Value != "nogreenteagc" {
-				t.Errorf("lys-docthumb is built with GOEXPERIMENT=%s, want nogreenteagc", s.Value)
-			}
-			return
-		}
-	}
-	t.Errorf("lys-docthumb is built with no GOEXPERIMENT, want nogreenteagc: %v", info.Settings)
 }
 
 // reader is a client of lys-docthumb serving the fixture as it does

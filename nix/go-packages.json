@@ -357,6 +357,7 @@
       "bufio",
       "bytes",
       "context",
+      "debug/buildinfo",
       "embed",
       "encoding/binary",
       "encoding/json",
@@ -405,6 +406,13 @@
       "os",
       "path/filepath",
       "testing"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "image"
     ]
   },
   "desktop/dochelper/memorytest": {
@@ -416,6 +424,9 @@
       "fmt",
       "path/filepath",
       "sync"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "desktop/dochelper/memorytest/hog": {

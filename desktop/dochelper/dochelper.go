@@ -14,13 +14,8 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"os"
-	"runtime/debug"
 	"slices"
 	"strconv"
-
-	"github.com/stubbedev/lys/lib/intconv"
-	"golang.org/x/sys/unix"
 )
 
 // Program is the helper's executable, installed next to the programs
@@ -35,6 +30,13 @@ var (
 	ErrUnsupported = errors.New("document: unsupported")
 	ErrTimeout     = errors.New("document: took too long to render")
 )
+
+// ErrGreenTea is Memory's Limit in a program built with Go's Green Tea
+// garbage collector, which can die of a segmentation fault at the
+// memory limit rather than run out of memory, so that a document past
+// it would not be told as ErrTooLarge. Program is built without it, in
+// the environment BuildEnv names.
+var ErrGreenTea = errors.New("built with the Green Tea garbage collector, which crashes at a memory limit rather than running out of memory: build with GOEXPERIMENT=nogreenteagc")
 
 // The helper's exit statuses past success. exitFailed is a failure none
 // of the errors names, and exitRuntime the status the Go runtime exits
@@ -119,42 +121,6 @@ type Memory struct {
 // past what it maps already and has the collector work to stay within
 // a third of it, as Memory's Limit does.
 func LimitMemory(limit int64) error { return Memory{Hard: limit, Soft: limit / softShare}.Limit() }
-
-// Limit caps the data the calling process maps at m.Hard bytes past
-// what it maps already, past which an allocation kills it with the
-// runtime's out of memory error (ErrTooLarge to ExitError), and has
-// the collector work to stay within m.Soft. What it maps already (its
-// binary's data, the runtime's heap index, the stacks of the threads
-// it runs) is the program's and differs by build, architecture and
-// thread count, so it is left out of what the document may use.
-// RLIMIT_AS would count the address space the Go runtime reserves
-// without using, which is most of a small limit.
-func (m Memory) Limit() error {
-	if err := m.validate(); err != nil {
-		return err
-	}
-	hard, err := intconv.Exact[uint64](m.Hard)
-	if err != nil {
-		return fmt.Errorf("%s: a memory limit of %d bytes: %w", Program, m.Hard, err)
-	}
-	status, err := os.ReadFile(procStatus)
-	if err != nil {
-		return fmt.Errorf("%s: reading the data it maps: %w", Program, err)
-	}
-	mapped, err := mappedData(status)
-	if err != nil {
-		return err
-	}
-	if hard > math.MaxUint64-mapped {
-		return fmt.Errorf("%s: a memory limit of %d bytes past the %d it maps overflows", Program, m.Hard, mapped)
-	}
-	lim := mapped + hard
-	if err := unix.Setrlimit(unix.RLIMIT_DATA, &unix.Rlimit{Cur: lim, Max: lim}); err != nil {
-		return fmt.Errorf("%s: limiting its memory to %d bytes past the %d it maps: %w", Program, m.Hard, mapped, err)
-	}
-	debug.SetMemoryLimit(m.Soft)
-	return nil
-}
 
 // procStatus is the calling process's status, whose VmData line is the
 // data it maps as RLIMIT_DATA counts it.

@@ -15,17 +15,19 @@ import (
 
 // RunIfServing serves documents and exits when the test binary was
 // started as lys-docthumb's serving command (Installed's); TestMain
-// calls it first. Any other start returns at once.
+// calls it first. Any other start returns at once. It does not hold
+// itself to the serving memory: a test binary is built with the Green
+// Tea collector, in which dochelper's Memory.Limit fails with
+// ErrGreenTea, so that a document past that memory is told as
+// ErrTooLarge only by lys-docthumb's own tests, which build it as it
+// ships.
 func RunIfServing() {
 	if filepath.Base(os.Args[0]) != dochelper.Program {
 		return
 	}
-	s, ok, err := dochelper.ParseServing(os.Args[1:])
+	_, ok, err := dochelper.ParseServing(os.Args[1:])
 	if !ok {
 		return
-	}
-	if err == nil {
-		err = s.Memory.Limit()
 	}
 	if err == nil {
 		err = dochelper.Serve(os.Stdin, os.Stdout, &docrender.Reader{})
