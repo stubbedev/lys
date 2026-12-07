@@ -2,6 +2,7 @@ package harness
 
 import (
 	"errors"
+	"fmt"
 	"image"
 	"slices"
 	"testing"
@@ -122,30 +123,162 @@ func TestAWindowResizingRedrawsTheMirrorOfItsOutputOnly(t *testing.T) {
 	}
 }
 
-func dragIconOnTheFirstOutput(t *testing.T, h *Harness) (*party, *cw.WlSurface) {
+var dragStart = image.Pt(20, 50)
+
+type dragDriver interface {
+	press(t *testing.T, h *Harness, a *party)
+	move(h *Harness, step image.Point, moves int)
+}
+
+type pointerDriver struct{}
+
+func (pointerDriver) press(t *testing.T, h *Harness, a *party) {
 	t.Helper()
-	a := join(t, h, "a")
 	r := &inputRig{t: t, h: h, c: a.c, in: a.in, w: a.w}
-	r.moveOn(0, 20, 50)
-	a.seen(t, "the pointer over a", func() bool { return slices.Contains(a.in.Log, "motion 20,50") })
+	r.moveOn(0, float64(dragStart.X), float64(dragStart.Y))
+	a.seen(t, "the pointer over a", func() bool { return slices.Contains(a.in.Log, fmt.Sprintf("motion %d,%d", dragStart.X, dragStart.Y)) })
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		return leftButton(b, true)
 	})
 	a.seen(t, "the press", func() bool { return a.in.Press != 0 })
+}
+
+func (pointerDriver) move(h *Harness, step image.Point, moves int) {
+	h.push(float64(step.X), float64(step.Y), moves)
+}
+
+type touchDriver struct{}
+
+const dragTouch = 3
+
+func (touchDriver) press(t *testing.T, h *Harness, a *party) {
+	t.Helper()
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		size := small.Size
+		return errors.Join(b.Touch().Down(dragTouch, b.Outputs()[0], float64(dragStart.X)/float64(size.X), float64(dragStart.Y)/float64(size.Y)), b.Touch().Frame())
+	})
+	a.seen(t, "the touch down on a", func() bool {
+		return slices.Contains(a.in.Log, fmt.Sprintf("down %d a %d,%d", dragTouch, dragStart.X, dragStart.Y))
+	})
+}
+
+func (touchDriver) move(h *Harness, step image.Point, moves int) {
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		size := small.Size
+		var err error
+		for i := 1; i <= moves; i++ {
+			at := dragStart.Add(step.Mul(i))
+			err = errors.Join(err, b.Touch().Motion(dragTouch, float64(at.X)/float64(size.X), float64(at.Y)/float64(size.Y)), b.Touch().Frame())
+		}
+		return err
+	})
+}
+
+func dragFromTheFirstOutput(t *testing.T, h *Harness, by dragDriver, icon func(*party) *cw.WlSurface) (*party, *cw.WlSurface) {
+	t.Helper()
+	a := join(t, h, "a")
+	by.press(t, h, a)
 	dragged := a.c.DataSource(map[string]string{"text/plain": "x"})
-	icon := a.c.Surface()
-	if err := errors.Join(dragged.Data.SetActions(cw.WlDataDeviceManagerDndActionCopy), a.cb.Device.StartDrag(dragged.Data, a.w.Surface, icon, a.in.Press)); err != nil {
+	s := icon(a)
+	if err := errors.Join(dragged.Data.SetActions(cw.WlDataDeviceManagerDndActionCopy), a.cb.Device.StartDrag(dragged.Data, a.w.Surface, s, a.in.Press)); err != nil {
 		t.Fatal(err)
 	}
-	commitBuffer(t, a.c, icon, image.Point{}, image.Pt(6, 6), [3]byte{0x80, 0x80, 0x80})
-	h.Eventually("the drag icon at the pointer", showing(22, 52, gray))
+	a.c.Sync()
+	h.Eventually("the drag begun", func(_ *headless.Backend, c *compositor.Compositor) bool { return c.DataDragging() })
+	return a, s
+}
+
+func noIcon(*party) *cw.WlSurface { return nil }
+
+func dragIconOnTheFirstOutput(t *testing.T, h *Harness, by dragDriver) (*party, *cw.WlSurface) {
+	t.Helper()
+	a, icon := dragFromTheFirstOutput(t, h, by, func(a *party) *cw.WlSurface { return a.c.Surface() })
+	commitBuffer(t, a.c, icon, image.Point{}, image.Pt(6, 6), gray)
+	h.Eventually("the drag icon at the drag point", showing(dragStart.X+2, dragStart.Y+2, gray))
 	return a, icon
+}
+
+func dragMoved(t *testing.T, h *Harness, a *party, by dragDriver, step image.Point, moves int, drawn func(*headless.Backend, *compositor.Compositor) bool) []bool {
+	t.Helper()
+	before := restingFrames(t, h, a.c, a.w)
+	by.move(h, step, moves)
+	h.Eventually("the drag drawn where it went", func(b *headless.Backend, c *compositor.Compositor) bool {
+		return drawn(b, c) && quiet(b, c)
+	})
+	return framedSince(h, before)
+}
+
+func iconMovedOnTheFirstOutput(t *testing.T, by dragDriver) []bool {
+	t.Helper()
+	h := Start(t, small, small, small)
+	a, _ := dragIconOnTheFirstOutput(t, h, by)
+	step, moves := image.Pt(5, 3), 4
+	end := dragStart.Add(step.Mul(moves))
+	return dragMoved(t, h, a, by, step, moves, showing(end.X+2, end.Y+2, gray))
+}
+
+func TestADragMovingOnOneOutputFramesOnlyThatOutput(t *testing.T) {
+	t.Parallel()
+	if got := iconMovedOnTheFirstOutput(t, pointerDriver{}); !slices.Equal(got, []bool{true, false, false}) {
+		t.Fatalf("a drag moving on the first output framed the outputs %v, want only the first", got)
+	}
+}
+
+func TestATouchDragMovingOnOneOutputFramesOnlyThatOutput(t *testing.T) {
+	t.Parallel()
+	if got := iconMovedOnTheFirstOutput(t, touchDriver{}); !slices.Equal(got, []bool{true, false, false}) {
+		t.Fatalf("a touch drag moving on the first output framed the outputs %v, want only the first", got)
+	}
+}
+
+func TestADragCrossingToAnotherOutputFramesOnlyTheTwoOutputs(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small, small, small)
+	a, _ := dragIconOnTheFirstOutput(t, h, pointerDriver{})
+	got := dragMoved(t, h, a, pointerDriver{}, image.Pt(150, 0), 1, func(b *headless.Backend, c *compositor.Compositor) bool {
+		return showingOn(1, 12, 52, gray)(b, c) && !showing(22, 52, gray)(b, c)
+	})
+	if !slices.Equal(got, []bool{true, true, false}) {
+		t.Fatalf("a drag crossing from the first output to the second framed the outputs %v, want only those two", got)
+	}
+}
+
+func TestADragWithoutAnIconAndACursorOnItsPlaneFramesNoOutput(t *testing.T) {
+	t.Parallel()
+	h := StartWithCursorPlanes(t, plane, func(*compositor.Config) {}, small, small, small)
+	a, _ := dragFromTheFirstOutput(t, h, pointerDriver{}, noIcon)
+	step, moves := image.Pt(5, 3), 4
+	moved := planeOf(h).moves
+	got := dragMoved(t, h, a, pointerDriver{}, step, moves, func(b *headless.Backend, _ *compositor.Compositor) bool {
+		return b.Outputs()[0].Cursor().Position() == dragStart.Add(step.Mul(moves))
+	})
+	if slices.Contains(got, true) {
+		t.Fatalf("a drag without an icon moving %d times with the cursor on its plane framed the outputs %v, want none", moves, got)
+	}
+	if now := planeOf(h).moves; now < moved+uint64(moves) {
+		t.Fatalf("a drag moving %d times moved the cursor plane %d times, want at least %d", moves, now-moved, moves)
+	}
+}
+
+func TestATouchDragWithoutAnIconFramesNoOutput(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small, small, small)
+	a, _ := dragFromTheFirstOutput(t, h, touchDriver{}, noIcon)
+	step, moves := image.Pt(5, 3), 4
+	got := dragMoved(t, h, a, touchDriver{}, step, moves, quiet)
+	end := dragStart.Add(step.Mul(moves))
+	a.seen(t, "the drag at the last touch point", func() bool {
+		return slices.Contains(a.cb.Log, fmt.Sprintf("motion %d,%d", end.X, end.Y))
+	})
+	if slices.Contains(got, true) {
+		t.Fatalf("a touch drag without an icon moving %d times framed the outputs %v, want none", moves, got)
+	}
 }
 
 func TestADragIconRedrawFramesOnlyTheOutputItIsDrawnOn(t *testing.T) {
 	t.Parallel()
 	h := Start(t, small, small, small)
-	a, icon := dragIconOnTheFirstOutput(t, h)
+	a, icon := dragIconOnTheFirstOutput(t, h, pointerDriver{})
 	before := restingFrames(t, h, a.c, a.w)
 	const redraws = 4
 	for i := range redraws {
@@ -161,7 +294,7 @@ func TestADragIconRedrawFramesOnlyTheOutputItIsDrawnOn(t *testing.T) {
 func TestADragIconMovedToAnotherOutputFramesOnlyTheTwoOutputs(t *testing.T) {
 	t.Parallel()
 	h := Start(t, small, small, small)
-	a, icon := dragIconOnTheFirstOutput(t, h)
+	a, icon := dragIconOnTheFirstOutput(t, h, pointerDriver{})
 	before := restingFrames(t, h, a.c, a.w)
 	commitBuffer(t, a.c, icon, image.Pt(160, 0), image.Pt(6, 6), [3]byte{0, 0xff, 0})
 	a.c.Sync()

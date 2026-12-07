@@ -130,6 +130,14 @@ func (c *Compositor) dragMotion(at time.Duration) error {
 	return err
 }
 
+func (c *Compositor) dragIconMoved() error {
+	icon, at, ok := c.dragIcon()
+	if !ok {
+		return nil
+	}
+	return c.scheduleReached([]reshapedTree{{root: icon, at: at.extent(icon.TreeBounds())}})
+}
+
 func (c *Compositor) drawDragIcon(pass *frame, o *output.Output, shown []*surface.Surface) []*surface.Surface {
 	icon, at, ok := c.dragIcon()
 	if !ok || !at.extent(icon.TreeBounds()).Overlaps(o.Logical()) {

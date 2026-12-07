@@ -506,7 +506,7 @@ func (c *Compositor) touchMotion(e backend.TouchMotion) error {
 		return c.dragMoved()
 	}
 	if c.touchDrag(e.ID) {
-		return errors.Join(c.dragMotion(e.Time), c.scheduleAll())
+		return errors.Join(c.dragMotion(e.Time), c.dragIconMoved())
 	}
 	if c.overviewTouching(e.ID) {
 		return c.overviewMoved(t.at)
@@ -594,7 +594,7 @@ func (c *Compositor) pointerMoved(at time.Duration) error {
 		return errors.Join(c.overviewMoved(c.cursor), c.cursorMoved())
 	}
 	if c.pointerDrag() {
-		return errors.Join(c.dragMotion(at), c.scheduleAll())
+		return errors.Join(c.dragMotion(at), c.dragIconMoved(), c.cursorMoved())
 	}
 	if f := c.seat.PointerFocus(); f != nil && c.seat.PointerGrabbed() {
 		if org, ok := c.originOf(f); ok {
