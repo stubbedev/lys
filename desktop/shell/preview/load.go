@@ -294,7 +294,7 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 		}
 		return loadTextOr(ctx, src, req, info)
 	case Archive:
-		return loadArchive(ctx, req.Path, archiveFormatOf(src.MIME, info.Type), info)
+		return loadArchive(ctx, req.Path, info)
 	case Font:
 		if c, ok := loadFont(req.Path, info); ok {
 			return c

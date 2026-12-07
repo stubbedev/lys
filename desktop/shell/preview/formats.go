@@ -1,12 +1,7 @@
 package preview
 
 import (
-	"archive/tar"
-	"archive/zip"
-	"bufio"
 	"bytes"
-	"compress/bzip2"
-	"compress/gzip"
 	"context"
 	"encoding/csv"
 	"encoding/json"
@@ -15,21 +10,18 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/klauspost/compress/zstd"
+	"github.com/stubbedev/lys/lib/archive"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/lib/sevenzip"
 	"github.com/stubbedev/lys/lib/woff2"
-	"github.com/ulikunitz/xz"
-	"github.com/ulikunitz/xz/lzma"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/imagedecode"
@@ -39,15 +31,11 @@ import (
 // What the richer renderers read: an SVG drawing of at most
 // icons.FileLimit bytes, a font of at most FontBytes, a table's first
 // tableColumns columns, and an archive's first ArchiveEntries entries
-// within its first ArchiveBytes bytes, which a compressed tar is read
-// through to list, an LZMA or zstd one with a window of at most
-// archiveWindow bytes (a 7z archive's header within
-// sevenzip.HeaderBytes).
+// within its first ArchiveBytes bytes.
 const (
 	FontBytes      = 32 << 20
 	ArchiveEntries = 10_000
 	ArchiveBytes   = 1 << 30
-	archiveWindow  = 256 << 20
 	tableColumns   = 64
 )
 
@@ -59,40 +47,13 @@ type table struct {
 	more   bool
 }
 
-// archiveFormat is how an archive is stored.
-type archiveFormat uint8
-
-const (
-	noArchive archiveFormat = iota
-	zipArchive
-	tarArchive
-	gzipTar
-	bzip2Tar
-	xzTar
-	lzmaTar
-	zstdTar
-	sevenZipArchive
-)
-
-// archiveTypes are the archive types listed, by format: these types
-// exactly, as the types classed under a zip (an office document, an
-// EPUB) are documents of their own.
-var archiveTypes = map[string]archiveFormat{
-	"application/zip":                    zipArchive,
-	"application/java-archive":           zipArchive,
-	"application/x-tar":                  tarArchive,
-	"application/x-compressed-tar":       gzipTar,
-	"application/x-bzip2-compressed-tar": bzip2Tar,
-	"application/x-xz-compressed-tar":    xzTar,
-	"application/x-lzma-compressed-tar":  lzmaTar,
-	"application/x-zstd-compressed-tar":  zstdTar,
-	"application/x-7z-compressed":        sevenZipArchive,
-}
-
-// archiveFormatOf is the format of an archive of mimeType, its alias
-// resolved, noArchive for another type.
-func archiveFormatOf(db *mime.Database, mimeType string) archiveFormat {
-	return archiveTypes[db.Lineage(mimeType)[0]]
+// isArchive reports whether a file of mimeType lists as an archive: its
+// canonical type names a kind of archive lib/archive reads, and it is
+// no document the document helper reads (an EPUB), which shows its
+// pages or its thumbnail instead.
+func isArchive(db *mime.Database, mimeType string) bool {
+	_, ok := archive.KindOfType(db.Lineage(mimeType)[0])
+	return ok && !isDocument(db, mimeType)
 }
 
 // loadSVG draws the SVG drawing at path at its aspect ratio to fill the
@@ -283,18 +244,8 @@ func loadFont(path string, info Info) (Content, bool) {
 // entries, each its name, size and modification time, within its first
 // ArchiveBytes bytes, giving up once ctx is done. An archive that does
 // not read is Undecodable.
-func loadArchive(ctx context.Context, path string, f archiveFormat, info Info) Content {
-	var entries []archiveEntry
-	var more bool
-	var err error
-	switch f {
-	case zipArchive:
-		entries, more, err = zipEntries(ctx, path)
-	case sevenZipArchive:
-		entries, more, err = sevenZipEntries(path)
-	default:
-		entries, more, err = tarEntries(ctx, path, f)
-	}
+func loadArchive(ctx context.Context, path string, info Info) Content {
+	entries, more, err := archiveEntries(ctx, path)
 	if err != nil {
 		if ctx.Err() != nil {
 			return failed(info, Unreadable, ctx.Err())
@@ -306,113 +257,37 @@ func loadArchive(ctx context.Context, path string, f archiveFormat, info Info) C
 	t.rows = make([][]string, len(entries))
 	for i, e := range entries {
 		size := ""
-		if !e.dir {
-			size = ByteSize(e.size)
-			st.bytes += e.size
+		if e.Kind == archive.File {
+			size = ByteSize(e.Size)
+			st.bytes += e.Size
 		}
-		t.rows[i] = []string{e.name, size, Modified(e.modified)}
+		t.rows[i] = []string{e.Name, size, Modified(e.Modified)}
 	}
 	return Content{info: info, renderer: Archive, table: t, folder: st}
 }
 
-// archiveEntry is one entry an archive lists.
-type archiveEntry struct {
-	name     string
-	dir      bool
-	size     int64
-	modified time.Time
-}
-
-func zipEntries(ctx context.Context, path string) ([]archiveEntry, bool, error) {
-	r, err := zip.OpenReader(path)
+// archiveEntries are the first ArchiveEntries entries of the archive at
+// path within its first ArchiveBytes bytes, and whether it holds more.
+func archiveEntries(ctx context.Context, path string) (entries []archive.Entry, more bool, err error) {
+	a, err := archive.Open(path)
 	if err != nil {
 		return nil, false, err
 	}
-	defer func() { _ = r.Close() }()
-	entries := make([]archiveEntry, 0, min(len(r.File), ArchiveEntries))
-	for _, f := range r.File[:min(len(r.File), ArchiveEntries)] {
-		if err := ctx.Err(); err != nil {
-			return nil, false, err
+	defer func() {
+		if cerr := a.Close(); cerr != nil && err == nil {
+			err = fmt.Errorf("preview: closing %s: %w", path, cerr)
 		}
-		entries = append(entries, archiveEntry{name: f.Name, dir: f.FileInfo().IsDir(), size: int64(min(f.UncompressedSize64, math.MaxInt64)), modified: f.Modified})
-	}
-	return entries, len(r.File) > ArchiveEntries, nil
-}
-
-func tarEntries(ctx context.Context, path string, f archiveFormat) ([]archiveEntry, bool, error) {
-	file, err := os.Open(path) //nolint:gosec // the archive being previewed
+	}()
+	err = a.Walk(ctx, func(e archive.Entry, _ io.Reader) error {
+		if len(entries) == ArchiveEntries || a.Read() > ArchiveBytes {
+			more = true
+			return fs.SkipAll
+		}
+		entries = append(entries, e)
+		return nil
+	})
 	if err != nil {
 		return nil, false, err
 	}
-	defer func() { _ = file.Close() }()
-	limited := &io.LimitedReader{R: file, N: ArchiveBytes}
-	var stream io.Reader = bufio.NewReader(limited)
-	switch f {
-	case gzipTar:
-		gz, err := gzip.NewReader(stream)
-		if err != nil {
-			return nil, false, err
-		}
-		defer func() { _ = gz.Close() }()
-		stream = gz
-	case bzip2Tar:
-		stream = bzip2.NewReader(stream)
-	case xzTar:
-		if stream, err = (xz.ReaderConfig{DictCap: archiveWindow}).NewReader(stream); err != nil {
-			return nil, false, err
-		}
-	case lzmaTar:
-		if stream, err = (lzma.ReaderConfig{DictCap: archiveWindow}).NewReader(stream); err != nil {
-			return nil, false, err
-		}
-	case zstdTar:
-		zr, err := zstd.NewReader(stream, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(archiveWindow))
-		if err != nil {
-			return nil, false, err
-		}
-		defer zr.Close()
-		stream = zr
-	}
-	tr := tar.NewReader(stream)
-	var entries []archiveEntry
-	for len(entries) < ArchiveEntries {
-		if err := ctx.Err(); err != nil {
-			return nil, false, err
-		}
-		h, err := tr.Next()
-		switch {
-		case errors.Is(err, io.EOF):
-			return entries, false, nil
-		case err != nil && limited.N == 0 && len(entries) > 0:
-			return entries, true, nil
-		case err != nil:
-			return nil, false, err
-		}
-		entries = append(entries, archiveEntry{name: h.Name, dir: h.Typeflag == tar.TypeDir, size: h.Size, modified: h.ModTime})
-	}
-	_, err = tr.Next()
-	return entries, !errors.Is(err, io.EOF), nil
-}
-
-// sevenZipEntries lists the 7z archive at path from its header, its
-// first ArchiveEntries entries.
-func sevenZipEntries(path string) ([]archiveEntry, bool, error) {
-	file, err := os.Open(path) //nolint:gosec // the archive being previewed
-	if err != nil {
-		return nil, false, err
-	}
-	defer func() { _ = file.Close() }()
-	st, err := file.Stat()
-	if err != nil {
-		return nil, false, err
-	}
-	listed, err := sevenzip.List(file, st.Size())
-	if err != nil {
-		return nil, false, err
-	}
-	entries := make([]archiveEntry, min(len(listed), ArchiveEntries))
-	for i, e := range listed[:len(entries)] {
-		entries[i] = archiveEntry{name: e.Name, dir: e.Dir, size: e.Size, modified: e.Modified}
-	}
-	return entries, len(listed) > ArchiveEntries, nil
+	return entries, more, ctx.Err()
 }

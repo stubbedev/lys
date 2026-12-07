@@ -29,8 +29,9 @@ import (
 )
 
 // The richer types show as their own renderers, and only those types:
-// an EPUB, though a zip, is no archive, and an xz-compressed file that
-// is no tar is shown as other files are.
+// every archive lib/archive reads, a single compressed file among them,
+// lists; an EPUB, though a zip, is a document and no archive, and so is
+// a word processor's document classed under a zip.
 func TestTheRicherTypesHaveTheirRenderers(t *testing.T) {
 	db := testDB(t)
 	for mimeType, want := range map[string]Renderer{
@@ -39,7 +40,8 @@ func TestTheRicherTypesHaveTheirRenderers(t *testing.T) {
 		"application/x-bzip2-compressed-tar": Archive, "application/x-xz-compressed-tar": Archive, "application/x-lzma-compressed-tar": Archive,
 		"application/x-zstd-compressed-tar": Archive, "application/x-7z-compressed": Archive, "font/ttf": Font, "font/woff": Font, "font/woff2": Font,
 		"application/json": Text, "application/x-desktop": Text,
-		"application/epub+zip": Thumbnail, "application/x-xz": Thumbnail,
+		"application/x-xz": Archive, "application/gzip": Archive, "application/vnd.rar": Archive, "application/x-cpio": Archive,
+		"application/epub+zip": Thumbnail, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": Thumbnail,
 	} {
 		if got := RendererFor(db, mimeType); got != want {
 			t.Errorf("RendererFor(%s) = %v, want %v", mimeType, got, want)
@@ -367,6 +369,10 @@ func TestAnArchiveListsItsFiles(t *testing.T) {
 		if info := v.info.Text(); !strings.Contains(info, folderItems(v.shown.folder)) || v.shown.folder.items < 2 {
 			t.Errorf("%s's detail line is %q, want its entries counted", name, info)
 		}
+	}
+	showIn(t, h, v, "readme.txt.gz", compressed(t, []byte("a readme"), func(w io.Writer) (*gzip.Writer, error) { return gzip.NewWriter(w), nil }))
+	if got := cells(t, v); v.Renderer() != Archive || !slices.Contains(got, "readme.txt") || v.shown.folder.items != 1 {
+		t.Errorf("a gzip-compressed file shows as %v listing %q, want its one file", v.Renderer(), got)
 	}
 	showIn(t, h, v, "many.zip", zipOf(t, ArchiveEntries+1))
 	if st := v.shown.folder; v.Renderer() != Archive || st.items != ArchiveEntries || !st.itemsMore || !v.shown.table.more {

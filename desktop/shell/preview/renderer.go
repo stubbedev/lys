@@ -105,8 +105,9 @@ var fontTypes = []string{"font/ttf", "font/otf", "font/woff", "font/woff2"}
 // RendererFor is the renderer a file of mimeType is shown with first:
 // Image for a picture imagedecode decodes and for an SVG drawing, Video
 // for a video and for an audio file that may carry one, Markdown for
-// Markdown, Table for CSV and TSV, Archive for a zip, 7z or tar archive
-// (gzip, bzip2, xz, LZMA or zstd compressed), Font for a font, Text for
+// Markdown, Table for CSV and TSV, Archive for an archive lib/archive
+// reads (zip, tar and its compressions, 7z, RAR, cpio, ar, RPM, ISO, a
+// single compressed file) but a document, Font for a font, Text for
 // other text, Folder for a directory and Thumbnail for everything else.
 // A video
 // without a picture to show, text that does not read as text and a
@@ -125,7 +126,7 @@ func RendererFor(db *mime.Database, mimeType string) Renderer {
 		return Markdown
 	case db.IsA(mimeType, csvType), db.IsA(mimeType, tsvType):
 		return Table
-	case archiveFormatOf(db, mimeType) != noArchive:
+	case isArchive(db, mimeType):
 		return Archive
 	case slices.ContainsFunc(fontTypes, func(t string) bool { return db.IsA(mimeType, t) }):
 		return Font
