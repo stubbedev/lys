@@ -805,3 +805,19 @@ fingerprints, and whether it is valid, expired or not yet valid at
 the clock; a zero moment tells no status), labelled by the reader's `Words`; a private key and a
 request named only, nothing of a key shown; a PKCS #12 part encrypted
 with a password said so, never opened.
+
+### Property lists
+
+`html/plistdoc.go`, `lib/plist` (`MarshalXML`): a binary property list
+that is neither a web archive nor a link, and any XML one, is
+`KindPropertyList`, its XML on one page as Apple's tools write it (a
+binary one written so by `plist.MarshalXML`, bounded; an XML one as it
+is, even where it is damaged), its tags and declarations highlighted. A
+`.webloc` is now told by a dictionary of its `URL` alone.
+
+### Tab size
+
+`html/css_value.go`, `html/layout.go`: `tab-size` (8 initially,
+inherited); a tab in preformatted text (`pre`, `pre-wrap`) goes to the
+next multiple of that many spaces, where `-lys-tab-interval` sets no
+interval, rather than drawing as a character.

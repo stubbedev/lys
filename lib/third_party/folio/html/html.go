@@ -78,6 +78,7 @@ const (
 	KindContacts
 	KindLink
 	KindCertificate
+	KindPropertyList
 )
 
 // String returns the name of the container.
@@ -131,6 +132,8 @@ func (k Kind) String() string {
 		return "link"
 	case KindCertificate:
 		return "certificate"
+	case KindPropertyList:
+		return "property list"
 	}
 	return "unknown"
 }

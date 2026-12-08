@@ -362,10 +362,14 @@ type Style struct {
 	// TabStops are where a tab in the text goes (-lys-tab-stops); past
 	// them a tab goes to the next multiple of TabInterval from TabOrigin
 	// left of the content (-lys-tab-interval). Without an interval a tab
-	// is white space.
+	// in preformatted text goes to the next multiple of TabSize spaces,
+	// and elsewhere is white space.
 	TabStops               []TabStop
 	TabInterval, TabOrigin float32
-	VerticalAlign          VerticalAlign
+	// TabSize is how many spaces wide a tab in preformatted text is
+	// where no interval says (tab-size), 8 initially.
+	TabSize       float32
+	VerticalAlign VerticalAlign
 	// VerticalShift is how far AlignLength raises the box, in line heights.
 	VerticalShift Length
 	ListStyle     ListStyle
@@ -407,6 +411,9 @@ type Style struct {
 	BreakBefore, BreakAfter PageBreak
 }
 
+// maxTabSize bounds a tab-size, in spaces.
+const maxTabSize = 1 << 10
+
 // DefaultFontSize is a medium font, what every relative size works out from.
 const DefaultFontSize = 16
 
@@ -420,6 +427,7 @@ func initialStyle() Style {
 		MarginRight:  Px(0),
 		MarginBottom: Px(0),
 		MarginLeft:   Px(0),
+		TabSize:      8,
 	}
 }
 
@@ -440,7 +448,7 @@ func (s *Style) inherit() Style {
 	c.LetterSpacing = s.LetterSpacing
 	c.Decoration = s.Decoration
 	c.WhiteSpace = s.WhiteSpace
-	c.TabStops, c.TabInterval, c.TabOrigin = s.TabStops, s.TabInterval, s.TabOrigin
+	c.TabStops, c.TabInterval, c.TabOrigin, c.TabSize = s.TabStops, s.TabInterval, s.TabOrigin, s.TabSize
 	c.ListStyle = s.ListStyle
 	c.Writing, c.Orient = s.Writing, s.Orient
 	c.Direction = s.Direction
@@ -1095,6 +1103,7 @@ var inheritedProps = map[string]bool{
 	"text-indent":          true,
 	"text-decoration-line": true,
 	"white-space":          true,
+	"tab-size":             true,
 	"-lys-tab-stops":       true,
 	"-lys-tab-interval":    true,
 }
@@ -1302,6 +1311,10 @@ func applyProp(s *Style, name string, v value) bool {
 	case "-lys-tab-interval":
 		if every, from, ok := v.tabInterval(); ok {
 			s.TabInterval, s.TabOrigin = every, from
+		}
+	case "tab-size":
+		if t := v.first(); len(v.toks) == 1 && t.kind == cssNumber && t.num >= 0 && t.num <= maxTabSize {
+			s.TabSize = float32(t.num)
 		}
 	case "white-space":
 		switch v.ident() {
@@ -1547,6 +1560,8 @@ func copyProp(dst, src *Style, name string) bool {
 		dst.TabStops = src.TabStops
 	case "-lys-tab-interval":
 		dst.TabInterval, dst.TabOrigin = src.TabInterval, src.TabOrigin
+	case "tab-size":
+		dst.TabSize = src.TabSize
 	case "vertical-align":
 		dst.VerticalAlign, dst.VerticalShift = src.VerticalAlign, src.VerticalShift
 	case "list-style-type":

@@ -982,7 +982,7 @@ func (c *inlineCtx) addText(s string, st *Style) {
 	if s == "" {
 		return
 	}
-	if st.TabInterval > 0 && strings.Contains(s, "\t") {
+	if (st.TabInterval > 0 || preformatted(st)) && strings.Contains(s, "\t") {
 		for i, part := range strings.Split(s, "\t") {
 			if i > 0 {
 				c.addTab(st)
@@ -1122,9 +1122,22 @@ func (c *inlineCtx) tabWidth(at int, x float32, hi int) (float32, TabStop) {
 		}
 		return max(w, 0), stop
 	}
+	every := st.TabInterval
+	if every <= 0 {
+		every = float32(st.TabSize * c.items[c.itemAt(at)].face.advance(' '))
+	}
+	if every <= 0 {
+		return 0, TabStop{Pos: x}
+	}
 	from := x + st.TabOrigin
-	next := float32(float32(math.Floor(float64(from/st.TabInterval))+1) * st.TabInterval)
+	next := float32(float32(math.Floor(float64(from/every))+1) * every)
 	return next - from, TabStop{Pos: next - st.TabOrigin}
+}
+
+// preformatted reports a style that keeps its text's white space, whose
+// tabs go to the next multiple of TabSize spaces.
+func preformatted(st *Style) bool {
+	return st.WhiteSpace == WhitePre || st.WhiteSpace == WhitePreWrap
 }
 
 func (c *inlineCtx) addBreak(s *Style) {

@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/third_party/folio/raster"
 )
 
 // A space between two elements is the text's that held it: an
@@ -152,5 +154,40 @@ func TestAnEmptyBoxOfSetHeightKeepsItBelowItsMargin(t *testing.T) {
 	}
 	if top != 50 {
 		t.Fatalf("the box after starts at %d, want 50: the margin and the height before it", top)
+	}
+}
+
+// A tab in preformatted text goes to the next stop of tab-size spaces,
+// 8 unless the style says, so text after it lines up; in a paragraph it
+// is white space.
+func TestAPreformattedTabGoesToItsTabSize(t *testing.T) {
+	at := func(markup string) map[string]raster.Rect {
+		t.Helper()
+		d, err := Load([]byte(markup))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer d.Close()
+		_, boxes := pageText(t, d, 0)
+		return boxes
+	}
+	pre := at(`<html><body style="margin:0"><pre style="font-family:monospace;font-size:10px">A` + "\t" + `X
+BCD` + "\t" + `Y
+` + "\t" + `Z</pre></body></html>`)
+	if x, y, z := pre["X"].X0, pre["Y"].X0, pre["Z"].X0; x != y || y != z || x <= pre["BCD"].X1 || pre["BCD"].X1 == 0 {
+		t.Errorf("the text after the tabs starts at %v, %v and %v, want one stop past %v", x, y, z, pre["BCD"].X1)
+	}
+	four := at(`<html><body style="margin:0"><pre style="font-family:monospace;font-size:10px;tab-size:4">` + "\t" + `X
+` + "\t\t" + `Y</pre></body></html>`)
+	if x, y := four["X"].X0, four["Y"].X0; x <= 0 || y-x < x*0.99 || y-x > x*1.01 {
+		t.Errorf("tabs of four spaces put X at %v and Y at %v, want Y twice as far", x, y)
+	}
+	eight := at(`<html><body style="margin:0"><pre style="font-family:monospace;font-size:10px">` + "\t" + `X</pre></body></html>`)
+	if eight["X"].X0 < four["X"].X0*1.99 || eight["X"].X0 > four["X"].X0*2.01 {
+		t.Errorf("a tab of 8 spaces puts X at %v, want twice the 4 spaces' %v", eight["X"].X0, four["X"].X0)
+	}
+	para := at(`<html><body style="margin:0"><p style="font-family:monospace;font-size:10px">A` + "\t" + `X</p></body></html>`)
+	if para["X"].X0 > para["A"].X1+10 {
+		t.Errorf("a paragraph's tab puts X at %v after A ends at %v, want a space", para["X"].X0, para["A"].X1)
 	}
 }

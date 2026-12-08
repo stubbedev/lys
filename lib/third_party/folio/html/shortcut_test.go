@@ -39,13 +39,12 @@ func TestALinkFileReadsAsItsTarget(t *testing.T) {
 }
 
 // A file that only looks like a link file is what it is: a desktop entry
-// of another type, an XML property list of no URL and a file of another
-// INI section are text; a link to no URL is invalid; a binary property
-// list of neither a web archive nor a link is unsupported.
+// of another type and a file of another INI section are text, and a
+// property list of more than a URL, binary or XML, is a property list;
+// a link to no URL is invalid.
 func TestAFileThatIsNoLinkIsWhatItIs(t *testing.T) {
 	for name, file := range map[string]string{
 		"an application":  "[Desktop Entry]\nType=Application\nName=Editor\nExec=editor\n",
-		"a property list": `<?xml version="1.0"?><plist version="1.0"><dict><key>Name</key><string>x</string></dict></plist>`,
 		"another section": "[Settings]\nURL=https://example.com\n",
 	} {
 		d, err := Load([]byte(file))
@@ -62,8 +61,15 @@ func TestAFileThatIsNoLinkIsWhatItIs(t *testing.T) {
 			t.Errorf("%s opens with %v, want invalid", name, err)
 		}
 	}
-	if _, err := Load(plisttest.Binary(map[string]any{"Other": "x"})); !errors.Is(err, ErrUnsupported) {
-		t.Errorf("a property list of neither opens with %v, want unsupported", err)
+	for name, file := range map[string][]byte{
+		"an xml list of no URL":   []byte(`<?xml version="1.0"?><plist version="1.0"><dict><key>Name</key><string>x</string></dict></plist>`),
+		"an xml list of more":     []byte(`<plist version="1.0"><dict><key>URL</key><string>https://example.com</string><key>Name</key><string>x</string></dict></plist>`),
+		"a binary list of more":   plisttest.Binary(map[string]any{"URL": "https://example.com", "Other": "x"}),
+		"a binary list of no URL": plisttest.Binary(map[string]any{"Other": "x"}),
+	} {
+		if d, err := Load(file); err != nil || d.Kind() != KindPropertyList {
+			t.Errorf("%s opens as %v, %v, want a property list", name, d, err)
+		}
 	}
 }
 

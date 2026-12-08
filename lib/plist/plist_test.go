@@ -76,7 +76,20 @@ func TestADamagedPropertyListIsInvalid(t *testing.T) {
 func FuzzParse(f *testing.F) {
 	f.Add(plisttest.Binary(sample()))
 	f.Fuzz(func(t *testing.T, b []byte) {
-		_, _ = plist.Parse(b)
+		v, err := plist.Parse(b)
+		if err != nil {
+			return
+		}
+		out, err := plist.MarshalXML(v, 1<<20)
+		if err != nil {
+			if !errors.Is(err, plist.ErrInvalid) && !errors.Is(err, plist.ErrTooLarge) {
+				t.Fatalf("writing a parsed list failed outside the defined errors: %v", err)
+			}
+			return
+		}
+		if _, err := plist.ParseXML(out); err != nil {
+			t.Fatalf("the XML written does not read back: %v\n%s", err, out)
+		}
 	})
 }
 
@@ -145,4 +158,79 @@ func FuzzParseXML(f *testing.F) {
 	f.Fuzz(func(t *testing.T, b []byte) {
 		_, _ = plist.ParseXML(b)
 	})
+}
+
+// A property list's values write as XML that reads back as them, as
+// Apple's tools write it: tab indented, keys in order, data in base64
+// lines, a UID as its CF$UID, reals by their shortest decimal.
+func TestAPropertyListWritesAsXMLThatReadsBack(t *testing.T) {
+	v := map[string]any{
+		"b": []any{"x<y & z", int64(-7), 0.25, true, false, []byte("hello"), time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC)},
+		"a": map[string]any{}, "c": []any{}, "uid": plist.UID(3),
+	}
+	out, err := plist.MarshalXML(v, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>a</key>
+	<dict/>
+	<key>b</key>
+	<array>
+		<string>x&lt;y &amp; z</string>
+		<integer>-7</integer>
+		<real>0.25</real>
+		<true/>
+		<false/>
+		<data>
+		aGVsbG8=
+		</data>
+		<date>2026-03-02T09:30:00Z</date>
+	</array>
+	<key>c</key>
+	<array/>
+	<key>uid</key>
+	<dict>
+		<key>CF$UID</key>
+		<integer>3</integer>
+	</dict>
+</dict>
+</plist>
+`
+	if string(out) != want {
+		t.Errorf("the XML is\n%s\nwant\n%s", out, want)
+	}
+	back, err := plist.ParseXML(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v["uid"] = map[string]any{"CF$UID": int64(3)}
+	if !reflect.DeepEqual(back, v) {
+		t.Errorf("the XML reads back as %#v, want %#v", back, v)
+	}
+}
+
+// A value whose XML runs past the bound, or holds a null, or a string
+// of a character XML 1.0 cannot hold or of no UTF-8, does not write.
+func TestAPropertyListThatCannotWriteFails(t *testing.T) {
+	big := make([]any, 1000)
+	for i := range big {
+		big[i] = "some text"
+	}
+	if _, err := plist.MarshalXML(big, 4096); !errors.Is(err, plist.ErrTooLarge) {
+		t.Errorf("a list past the bound = %v, want ErrTooLarge", err)
+	}
+	if _, err := plist.MarshalXML(map[string]any{"x": nil}, 4096); !errors.Is(err, plist.ErrInvalid) {
+		t.Errorf("a null = %v, want ErrInvalid", err)
+	}
+	for _, bad := range []string{"a\x00b", "\x1b[0m", "caf\xe9", "\uFFFE"} {
+		for name, v := range map[string]any{"value": map[string]any{"x": bad}, "key": map[string]any{bad: "x"}} {
+			if _, err := plist.MarshalXML(v, 4096); !errors.Is(err, plist.ErrInvalid) {
+				t.Errorf("a %s of %q = %v, want ErrInvalid", name, bad, err)
+			}
+		}
+	}
 }

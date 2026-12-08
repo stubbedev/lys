@@ -61,10 +61,12 @@ func TestAWebArchiveReadsAsItsSavedPage(t *testing.T) {
 }
 
 // A binary property list that is no web archive is unsupported, and a
-// damaged one invalid.
-func TestABinaryPropertyListThatIsNoWebArchiveFails(t *testing.T) {
-	if _, err := Load(plisttest.Binary(map[string]any{"Other": "x"})); !errors.Is(err, ErrUnsupported) {
-		t.Errorf("a property list of no main resource opens with %v, want unsupported", err)
+// A binary property list of no main resource is no web archive: it
+// shows as its XML; a damaged one does not open.
+func TestABinaryPropertyListThatIsNoWebArchiveShowsAsItsXML(t *testing.T) {
+	d, err := Load(plisttest.Binary(map[string]any{"Other": "x"}))
+	if err != nil || d.Kind() != KindPropertyList {
+		t.Errorf("a property list of no main resource opens as %v, %v, want a property list", d, err)
 	}
 	if _, err := Load([]byte("bplist00 cut")); !errors.Is(err, ErrInvalid) {
 		t.Errorf("a damaged property list opens with %v, want invalid", err)

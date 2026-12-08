@@ -5333,11 +5333,14 @@
       "errors",
       "fmt",
       "io",
+      "maps",
       "math",
+      "slices",
       "strconv",
       "strings",
       "time",
-      "unicode/utf16"
+      "unicode/utf16",
+      "unicode/utf8"
     ],
     "testImports": [
       "lib/plist/plisttest"

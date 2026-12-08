@@ -87,7 +87,7 @@ func (p *xmlParser) value(name string, depth int) (any, error) {
 	case "dict":
 		return p.dict(depth)
 	case "array":
-		var out []any
+		out := []any{}
 		for {
 			v, end, err := p.next(depth + 1)
 			if err != nil {

@@ -9,57 +9,7 @@ import (
 	"strings"
 
 	xhtml "golang.org/x/net/html"
-
-	"github.com/stubbedev/lys/lib/plist"
 )
-
-// isBinaryPropertyList reports the head of a binary property list, which
-// a web archive and a binary .webloc file are.
-func isBinaryPropertyList(b []byte) bool { return bytes.HasPrefix(b, []byte("bplist00")) }
-
-// openPropertyList reads a binary property list: a Safari web archive,
-// or a link (.webloc) to its URL.
-func openPropertyList(r io.ReaderAt, size int64) (*Document, error) {
-	b, err := readAll(r, size)
-	if err != nil {
-		return nil, err
-	}
-	v, err := plist.Parse(b)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
-	}
-	root, _ := v.(map[string]any)
-	switch {
-	case root["WebMainResource"] != nil:
-		return openWebArchive(root)
-	case root["URL"] != nil:
-		return weblocLink(root)
-	}
-	return nil, fmt.Errorf("%w: a property list that is neither a web archive nor a link", ErrUnsupported)
-}
-
-// openXMLPropertyList reads an XML property list: a link (.webloc) to its
-// URL, or, being text, any other as its text.
-func openXMLPropertyList(r io.ReaderAt, size int64) (*Document, error) {
-	b, err := readAll(r, size)
-	if err != nil {
-		return nil, err
-	}
-	v, err := plist.ParseXML(b)
-	if root, ok := v.(map[string]any); err == nil && ok && root["URL"] != nil {
-		return weblocLink(root)
-	}
-	return openText(r, size)
-}
-
-// weblocLink is the link a .webloc file's dictionary holds at URL.
-func weblocLink(root map[string]any) (*Document, error) {
-	target, ok := root["URL"].(string)
-	if !ok {
-		return nil, fmt.Errorf("%w: a link whose URL is %T", ErrInvalid, root["URL"])
-	}
-	return linkDocument("", target)
-}
 
 // iniHeads are the first sections of the INI files that are links: a
 // Windows Internet shortcut (.url) and a freedesktop.org desktop entry

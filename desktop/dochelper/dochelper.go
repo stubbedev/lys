@@ -464,8 +464,9 @@ var openedElsewhere = []string{
 
 // untyped are the extensions of the files the helper reads that the
 // MIME database has no type for, typing them as no more than bytes, XML
-// or text (generic): Safari's web archives and links (.webloc).
-var untyped = []string{".webarchive", ".webloc"}
+// or text (generic): Safari's web archives and links (.webloc), and
+// property lists (.plist), binary or XML.
+var untyped = []string{".webarchive", ".webloc", ".plist"}
 
 // generic are the types the MIME database gives a file it can say no
 // more of than that it holds bytes, XML or text.

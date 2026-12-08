@@ -826,6 +826,28 @@ func TestACertificateShowsItsDetails(t *testing.T) {
 	}
 }
 
+// A property list shows as its XML, binary or not, highlighted; nothing
+// of it shows as raw bytes.
+func TestAPropertyListShowsAsItsXML(t *testing.T) {
+	dir := t.TempDir()
+	for name, data := range map[string][]byte{
+		"Info.plist":  plisttest.Binary(map[string]any{"CFBundleName": "Notes"}),
+		"Prefs.plist": []byte(`<?xml version="1.0" encoding="UTF-8"?>` + "\n" + `<plist version="1.0"><dict><key>CFBundleName</key><string>Notes</string></dict></plist>`),
+	} {
+		f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(dir, name), data))
+		first, ok := f.v.pages.read[0]
+		if f.v.Renderer() != Document || !ok {
+			t.Errorf("%s shows as %v, want its XML", name, f.v.Renderer())
+			continue
+		}
+		for _, want := range []string{"<key>CFBundleName</key>", "<string>Notes</string>"} {
+			if len(first.text.Find(want)) != 1 {
+				t.Errorf("%s's text finds no %q", name, want)
+			}
+		}
+	}
+}
+
 // A message's attachment opens in its place, followed from its link:
 // shown as its file is, under its name, with no Open button, as it
 // lives in a private directory of its own. Escape goes back to the
