@@ -81,6 +81,28 @@ func TestGoldenTextScale2(t *testing.T) {
 
 // goldenTypeface loads the bundled fixture face; goldens never consult
 // the host's fonts.
+// A card's layer composited as a dropdown moves it: entering by whole
+// pixels, lifted, shrunk, flipped and magnified past its texels, each
+// scaled one through the fixed-point axis sample.
+func TestGoldenScaledComposite(t *testing.T) {
+	tf := goldenTypeface(t)
+	goldenCanvas(t, "scaled-composite", 240, 128, func(cv *Canvas) {
+		card := Rect{X: 6, Y: 6, W: 64, H: 44}
+		l := cv.Layer(nil, card)
+		defer l.Free()
+		lc := l.Canvas()
+		lc.RoundedRect(card, 8, RGBA(0x31, 0x32, 0x44, 240))
+		lc.PaintGradient(Rect{X: 12, Y: 12, W: 52, H: 10}, UniformCorners(3), Linear(90, GradientStop{Pos: 0, Color: RGB(0x89, 0xB4, 0xFA)}, GradientStop{Pos: 1, Color: RGB(0xF3, 0x8B, 0xA8)}))
+		tf.Draw(lc, tf.Shape("Lift 1.08", 11), 12, 40, RGB(0xCD, 0xD6, 0xF4))
+		cx, cy := float64(card.X)+float64(card.W)/2, float64(card.Y)+float64(card.H)/2
+		cv.Composite(l, card, Translate(2, 4), 1)
+		cv.Composite(l, card, Translate(84, 4).Mul(Scale(1.08, 1.08).About(cx, cy)), 0.8)
+		cv.Composite(l, card, Translate(166, 4).Mul(Scale(0.83, 0.71).About(cx, cy)), 0.6)
+		cv.Composite(l, card, Translate(2+2*cx, 64).Mul(Scale(-1, 1)), 1)
+		cv.Composite(l, Rect{X: 10, Y: 10, W: 30, H: 20}, Translate(96.5, 52.25).Mul(Scale(3.3, 2.5)), 1)
+	})
+}
+
 func goldenTypeface(tb testing.TB) *Typeface {
 	tb.Helper()
 	tf, err := NewFixtureTypeface()

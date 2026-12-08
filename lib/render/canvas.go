@@ -40,6 +40,10 @@ type Canvas struct {
 	// repainting actually wrote.
 	touched int
 	sdEvals int
+	// texelBlends counts the horizontal texel blends axis-aligned mapped
+	// composites made, for the tests that pin a texel row is blended
+	// once per composite.
+	texelBlends int
 	// alpha is the PushAlpha stack's product: the subtree opacity every
 	// blended color is scaled by. alphaScale is the same factor as a
 	// uint8 in [0, 255], cached per push so the per-pixel work is
@@ -144,7 +148,7 @@ func (c *Canvas) resetFrame(width, height, num, denom int) {
 	c.num, c.denom = num, denom
 	c.alpha, c.alphaScale = 1, 255
 	c.bright = 0
-	c.touched, c.sdEvals = 0, 0
+	c.touched, c.sdEvals, c.texelBlends = 0, 0, 0
 	c.overlays = c.overlays[:0]
 	c.focus = focusMark{}
 	c.armed = false

@@ -10,9 +10,9 @@ import (
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
-// refDrawImageMapped is DrawImageMapped through the closure-fed
-// bilinear sample, pixel by pixel.
-func refDrawImageMapped(c *Canvas, img image.Image, src Rect, m Affine) {
+// refDrawImageMapped is DrawImageMapped through the closure-fed sample
+// pick gives for the map, pixel by pixel.
+func refDrawImageMapped(c *Canvas, img image.Image, src Rect, m Affine, pick func(*Mapped) sampler) {
 	b := img.Bounds()
 	src = src.Intersect(Rect{X: b.Min.X, Y: b.Min.Y, W: b.Dx(), H: b.Dy()})
 	if src.Empty() || c.alphaScale == 0 {
@@ -25,13 +25,14 @@ func refDrawImageMapped(c *Canvas, img image.Image, src Rect, m Affine) {
 	}
 	local := Rect{X: src.X - b.Min.X, Y: src.Y - b.Min.Y, W: src.W, H: src.H}
 	at := func(px, py int) Color { return pixelColor(img, nil, b.Min.X+px, b.Min.Y+py) }
+	sample := pick(&mp)
 	for y := dst.Y; y < dst.Y+dst.H; y++ {
 		for x := dst.X; x < dst.X+dst.W; x++ {
 			sx, sy, ok := mp.At(x, y)
 			if !ok {
 				continue
 			}
-			if col := refBilinear(local, sx-0.5, sy-0.5, at); col != 0 {
+			if col := sample(local, sx-0.5, sy-0.5, at); col != 0 {
 				c.blend(x, y, col)
 			}
 		}
@@ -55,7 +56,7 @@ func noisyImages() (whole *image.RGBA, sub image.Image, other image.Image) {
 }
 
 // A picture drawn through a map lands the pixels the closure-fed
-// bilinear sample gives, scaled and moved (the fast axis path), turned,
+// sample gives, scaled and moved (the fast axis path), turned,
 // from a sub-image with its own origin and from a type read through At,
 // under the canvas's clip, opacity and brightness.
 func TestDrawImageMappedMatchesTheClosureFedSample(t *testing.T) {
@@ -73,7 +74,7 @@ func TestDrawImageMappedMatchesTheClosureFedSample(t *testing.T) {
 				want, _, _ := cc.canvases()
 				src := Rect{X: 6, Y: 5, W: 30, H: 22}
 				got.DrawImageMapped(img, src, m)
-				refDrawImageMapped(want, img, src, m)
+				refDrawImageMapped(want, img, src, m, refSample)
 				assertSamePixels(t, fmt.Sprintf("%s %s map %d", cc.name, name, i), got, want)
 			}
 		}

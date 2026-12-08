@@ -383,7 +383,41 @@ func refBilinear(src Rect, x, y float32, at func(px, py int) Color) Color {
 	return Color(ch[0]<<24 | ch[1]<<16 | ch[2]<<8 | ch[3])
 }
 
-func refCompositeMapped(c *Canvas, l *Layer, src Rect, m Affine, alpha float64) {
+// refAxisBilinear is blendAxis's sample of one pixel, taken alone: the
+// four texels around (x, y), read through at, blended in fixed point at
+// the weights of x's and y's fractions.
+func refAxisBilinear(src Rect, x, y float32, at func(px, py int) Color) Color {
+	x0, y0 := float32(math.Floor(float64(x))), float32(math.Floor(float64(y)))
+	ix, iy := int(x0), int(y0)
+	tap := func(px, py int) Color {
+		if px < src.X || py < src.Y || px >= src.X+src.W || py >= src.Y+src.H {
+			return 0
+		}
+		return at(px, py)
+	}
+	wx, wy := axisWeight(x-x0), axisWeight(y-y0)
+	return lerpTexels(tap(ix, iy), tap(ix+1, iy), wx).lerp(lerpTexels(tap(ix, iy+1), tap(ix+1, iy+1), wx), wy)
+}
+
+// sampler is a closure-fed sample of the texels around (x, y).
+type sampler func(src Rect, x, y float32, at func(px, py int) Color) Color
+
+// refSample is the sample a mapped composite through mp takes: the
+// fixed-point one through a map that scales and moves, the float32 one
+// through any other.
+func refSample(mp *Mapped) sampler {
+	if mp.axisAligned() {
+		return refAxisBilinear
+	}
+	return refBilinear
+}
+
+// floatSample is the float32 sample, through every map.
+func floatSample(*Mapped) sampler { return refBilinear }
+
+// refCompositeMapped is Composite through the closure-fed sample pick
+// gives for the map, pixel by pixel.
+func refCompositeMapped(c *Canvas, l *Layer, src Rect, m Affine, alpha float64, pick func(*Mapped) sampler) {
 	src = src.Intersect(l.cv.Rect())
 	prev := c.PushAlpha(alpha)
 	defer c.PopAlpha(prev)
@@ -395,13 +429,14 @@ func refCompositeMapped(c *Canvas, l *Layer, src Rect, m Affine, alpha float64) 
 	if !ok {
 		return
 	}
+	sample := pick(&mp)
 	for y := dst.Y; y < dst.Y+dst.H; y++ {
 		for x := dst.X; x < dst.X+dst.W; x++ {
 			sx, sy, ok := mp.At(x, y)
 			if !ok {
 				continue
 			}
-			if col := refBilinear(src, sx-0.5, sy-0.5, l.cv.get); col != 0 {
+			if col := sample(src, sx-0.5, sy-0.5, l.cv.get); col != 0 {
 				c.blend(x, y, col)
 			}
 		}
@@ -420,7 +455,7 @@ func TestAWarpedCompositeMatchesTheClosureFedOne(t *testing.T) {
 			got, gl, _ := cc.canvases()
 			want, wl, _ := cc.canvases()
 			got.Composite(gl, cc.region, m, 0.8)
-			refCompositeMapped(want, wl, cc.region, m, 0.8)
+			refCompositeMapped(want, wl, cc.region, m, 0.8, refSample)
 			assertSamePixels(t, fmt.Sprintf("%s map %d", cc.name, i), got, want)
 		}
 	}
@@ -436,6 +471,23 @@ func BenchmarkCompositeScaled(b *testing.B) {
 	card := Rect{X: 100, Y: 100, W: 1000, H: 700}
 	l.Canvas().RoundedRect(card, 24, RGBA(30, 30, 40, 240))
 	m := Scale(0.95, 0.95).About(600, 450)
+	b.ResetTimer()
+	for b.Loop() {
+		c.Composite(l, card, m, 0.7)
+	}
+}
+
+// BenchmarkCompositeShifted is BenchmarkCompositeScaled's card moved by
+// whole pixels, as a dropdown's entry fades it in: the plain blend the
+// scaled composite is held against.
+func BenchmarkCompositeShifted(b *testing.B) {
+	const w, h = 1200, 900
+	c := New(make([]byte, Stride(w)*h), Stride(w), w, h)
+	c.ClearDevice(c.Rect(), RGB(250, 250, 250))
+	l := c.Layer(nil, c.Rect())
+	card := Rect{X: 100, Y: 100, W: 1000, H: 700}
+	l.Canvas().RoundedRect(card, 24, RGBA(30, 30, 40, 240))
+	m := Translate(0, -8)
 	b.ResetTimer()
 	for b.Loop() {
 		c.Composite(l, card, m, 0.7)

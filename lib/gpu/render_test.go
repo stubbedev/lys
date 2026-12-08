@@ -63,6 +63,19 @@ func TestRenderIntoDmabuf(t *testing.T) {
 // the CPU's arithmetic step for step.
 func parity(t *testing.T, d *Device, w, h, num, denom int, frames int, paint func(cv *render.Canvas, frame int)) {
 	t.Helper()
+	parityWithin(t, d, 0, w, h, num, denom, frames, paint)
+}
+
+// axisSampleDiff is how far a channel of a layer composited through a
+// map that scales and moves without turning may land from the GPU's:
+// the CPU blends such a sample in fixed point, within 1 per channel of
+// the float32 bilinear sample the GPU takes for every map.
+const axisSampleDiff = 1
+
+// parityWithin is parity allowing each premultiplied channel to differ
+// by up to tol.
+func parityWithin(t *testing.T, d *Device, tol int, w, h, num, denom int, frames int, paint func(cv *render.Canvas, frame int)) {
+	t.Helper()
 	tg := newTarget(t, d, w, h)
 	rec := render.NewRecorder(w, h, num, denom)
 	buf := make([]byte, render.Stride(w)*h)
@@ -83,7 +96,7 @@ func parity(t *testing.T, d *Device, w, h, num, denom int, frames int, paint fun
 			for x := range w {
 				c := render.ColorFromBytes(buf[y*render.Stride(w)+x*4:])
 				want := color.RGBA{R: c.R(), G: c.G(), B: c.B(), A: c.A()}
-				if g := got.RGBAAt(x, y); g != want {
+				if g := got.RGBAAt(x, y); !within(g, want, tol) {
 					if bad == 0 {
 						first = fmt.Sprintf("(%d, %d): gpu %v cpu %v", x, y, g, want)
 					}
@@ -92,7 +105,7 @@ func parity(t *testing.T, d *Device, w, h, num, denom int, frames int, paint fun
 			}
 		}
 		if bad > 0 {
-			t.Errorf("frame %d at %d/%d: %d pixels differ, first %s", frame, num, denom, bad, first)
+			t.Errorf("frame %d at %d/%d: %d pixels differ by more than %d, first %s", frame, num, denom, bad, tol, first)
 		}
 	}
 }

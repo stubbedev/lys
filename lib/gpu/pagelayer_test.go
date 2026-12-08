@@ -12,14 +12,15 @@ import (
 // target-sized one did: a kept layer moved, reused, composited and
 // blended, beside a scratch layer filtered, matches the CPU, and at rest,
 // the pool trimmed, the device holds the kept region's texels, not the
-// target's.
+// target's. The scaled composite lands within the fixed-point sample's
+// 1 per channel of the GPU's.
 func TestALayersSurfaceHoldsItsRegion(t *testing.T) {
 	d := openDevice(t)
 	const w, h = 200, 150
 	red, blue := render.RGBA(220, 40, 50, 255), render.RGBA(30, 90, 220, 180)
 	keptBy := map[bool]*render.Layer{}
 	regions := []render.Rect{{X: 50, Y: 40, W: 60, H: 30}, {X: 50, Y: 40, W: 60, H: 30}, {X: 90, Y: 70, W: 80, H: 50}}
-	parity(t, d, w, h, 1, 1, len(regions), func(cv *render.Canvas, frame int) {
+	parityWithin(t, d, axisSampleDiff, w, h, 1, 1, len(regions), func(cv *render.Canvas, frame int) {
 		recorded := cv.Recording() != nil
 		region := regions[frame]
 		cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))

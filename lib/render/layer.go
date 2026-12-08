@@ -285,7 +285,9 @@ func (l *Layer) Canvas() *Canvas { return l.cv }
 // device pixels to canvas device pixels), bilinearly filtered, blended
 // through c's opacity times alpha and clipped to c's clip. Pixels of l
 // outside src count as transparent, so the drawn edge antialiases. A
-// whole-pixel translation copies without filtering.
+// whole-pixel translation copies without filtering, and a map that
+// scales and moves without turning filters in fixed point, each sample
+// within 1 per channel of the float32 one a turned map takes.
 func (c *Canvas) Composite(l *Layer, src Rect, m Affine, alpha float64) {
 	if l == nil || src.Empty() {
 		return
