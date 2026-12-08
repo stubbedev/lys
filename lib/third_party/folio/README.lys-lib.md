@@ -49,9 +49,9 @@ amd64, so its results differ between the two: an SVG arc, flattened
 through `math.Cos` and `math.Sin`, moved 106 pixels of a sunburst
 chart's golden on arm64. `gomath` gives the same bits everywhere. Its
 results equal `math`'s on amd64 but for `Exp`, `Pow` and `Erfc` (blurs,
-lighting, PDF functions), by the last bits. `.golangci.yml`
-leaves `third_party/` out of its forbidigo rule, so
-`html/portable_test.go` holds the copy to it.
+lighting, PDF functions), by the last bits. `lib/.golangci.yml` exempts
+`third_party/` from every linter but forbidigo, which holds every fork
+in the module to this rule.
 
 ### A workbook's hyperlinks are links
 
