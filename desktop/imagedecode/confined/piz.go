@@ -27,7 +27,7 @@ const (
 // uses, which a lookup table packs to small numbers; each channel's
 // values (each 32-bit sample two of them) Haar wavelet transformed;
 // then Huffman coded, a run-length symbol among the codes.
-func unPIZ(dst, data []byte, l exrLayout, ny int) error {
+func unPIZ(dst, data []byte, l exrLayout, y, ny int) error {
 	s := &span{b: data}
 	head, err := s.take(4)
 	if err != nil {
@@ -59,21 +59,28 @@ func unPIZ(dst, data []byte, l exrLayout, ny int) error {
 	if err := hufUncompress(coded, words); err != nil {
 		return err
 	}
+	starts := make([]int, len(l.channels))
+	at := 0
 	for i, c := range l.channels {
-		size := c.size() / 2
+		nx, nyc, size := l.across(c), samples(y, ny, c.ys), c.size()/2
+		starts[i] = at
 		for j := range size {
-			wav2Decode(words[ny*l.starts[i]/2+j:], l.w, size, ny, l.w*size, maxValue)
+			wav2Decode(words[at+j:], nx, size, nyc, nx*size, maxValue)
 		}
+		at += nx * nyc * size
 	}
 	out := 0
-	for y := range ny {
+	for line := y; line < y+ny; line++ {
 		for i, c := range l.channels {
-			n := l.w * c.size() / 2
-			start := ny*l.starts[i]/2 + y*n
-			for _, v := range words[start : start+n] {
+			if floorDiv(line, c.ys)*c.ys != line {
+				continue
+			}
+			n := l.across(c) * c.size() / 2
+			for _, v := range words[starts[i] : starts[i]+n] {
 				binary.LittleEndian.PutUint16(dst[out:], lut[v])
 				out += 2
 			}
+			starts[i] += n
 		}
 	}
 	return nil

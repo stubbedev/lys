@@ -84,15 +84,98 @@ const (
 // A channels of half floats, or 32-bit floats where float, in
 // compression.
 func EXR(w, h int, pixels []HDRPixel, alpha, float bool, compression int) []byte {
-	le := binary.LittleEndian
-	names := []string{"B", "G", "R"}
-	if alpha {
-		names = []string{"A", "B", "G", "R"}
-	}
-	typ, size := int32(1), 2
+	typ := int32(1)
 	if float {
-		typ, size = 2, 4
+		typ = 2
 	}
+	at := func(f func(HDRPixel) float32) func(x, y int) float32 {
+		return func(x, y int) float32 { return f(pixels[y*w+x]) }
+	}
+	var channels []exrChannel
+	if alpha {
+		channels = append(channels, exrChannel{"A", typ, 1, at(func(p HDRPixel) float32 { return p.A })})
+	}
+	channels = append(channels,
+		exrChannel{"B", typ, 1, at(func(p HDRPixel) float32 { return p.B })},
+		exrChannel{"G", typ, 1, at(func(p HDRPixel) float32 { return p.G })},
+		exrChannel{"R", typ, 1, at(func(p HDRPixel) float32 { return p.R })},
+	)
+	return writeEXR(w, h, channels, compression, nil)
+}
+
+// EXRPrimaries are the chromaticities an OpenEXR picture names (red,
+// green, blue and white, each x then y; none where zero) and the
+// luminance weights they give.
+type EXRPrimaries struct {
+	Chromaticities [8]float32
+	Weights        [3]float64
+}
+
+// The primaries of Rec. 709, which a picture naming none has, and of
+// ACES (AP0), with the weights their standards give.
+var (
+	Rec709 = EXRPrimaries{Weights: [3]float64{0.2126390059, 0.7151686788, 0.0721923154}}
+	ACES   = EXRPrimaries{
+		Chromaticities: [8]float32{0.7347, 0.2653, 0, 1, 0.0001, -0.077, 0.32168, 0.33767},
+		Weights:        [3]float64{0.3439664498, 0.7281660966, -0.0721325464},
+	}
+)
+
+// EXRLumaChroma is a w x h OpenEXR picture of pixels as half-float
+// luminance (Y) and alpha, and chroma (RY and BY: (R-Y)/Y and (B-Y)/Y)
+// sampled every second column and line, in compression, of the
+// primaries given.
+func EXRLumaChroma(w, h int, pixels []HDRPixel, compression int, primaries EXRPrimaries) []byte {
+	yw := primaries.Weights
+	lum := func(p HDRPixel) float64 {
+		return float64(float64(p.R)*yw[0]) + float64(float64(p.G)*yw[1]) + float64(float64(p.B)*yw[2])
+	}
+	chroma := func(c func(HDRPixel) float32) func(x, y int) float32 {
+		return func(x, y int) float32 {
+			p := pixels[y*w+x]
+			l := lum(p)
+			return float32((float64(c(p)) - l) / l)
+		}
+	}
+	channels := []exrChannel{
+		{"A", 1, 1, func(x, y int) float32 { return pixels[y*w+x].A }},
+		{"BY", 1, 2, chroma(func(p HDRPixel) float32 { return p.B })},
+		{"RY", 1, 2, chroma(func(p HDRPixel) float32 { return p.R })},
+		{"Y", 1, 1, func(x, y int) float32 { return float32(lum(pixels[y*w+x])) }},
+	}
+	var chromaticities []byte
+	if primaries.Chromaticities != ([8]float32{}) {
+		for _, v := range primaries.Chromaticities {
+			chromaticities = binary.LittleEndian.AppendUint32(chromaticities, math.Float32bits(v))
+		}
+	}
+	return writeEXR(w, h, channels, compression, chromaticities)
+}
+
+// exrChannel is a channel EXR writes: its name, pixel type (1 half, 2
+// float), sampling across and down, and its value at a pixel.
+type exrChannel struct {
+	name     string
+	typ      int32
+	sampling int
+	value    func(x, y int) float32
+}
+
+// size is the bytes a sample of the channel takes.
+func (c exrChannel) size() int { return 2 * int(c.typ) }
+
+// sample is the channel's value at (x, y) as its bytes.
+func (c exrChannel) sample(x, y int) []byte {
+	if c.typ == 2 {
+		return binary.LittleEndian.AppendUint32(nil, math.Float32bits(c.value(x, y)))
+	}
+	return binary.LittleEndian.AppendUint16(nil, floatToHalf(c.value(x, y)))
+}
+
+// writeEXR is a w x h OpenEXR picture of channels (named in order) in
+// compression, naming chromaticities where there are any.
+func writeEXR(w, h int, channels []exrChannel, compression int, chromaticities []byte) []byte {
+	le := binary.LittleEndian
 	var hb bytes.Buffer
 	hb.Write([]byte{0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0})
 	attr := func(name, kind string, value []byte) {
@@ -101,15 +184,18 @@ func EXR(w, h int, pixels []HDRPixel, alpha, float bool, compression int) []byte
 		hb.Write(value)
 	}
 	var ch []byte
-	for _, n := range names {
-		ch = append(ch, n+"\x00"...)
-		ch = le.AppendUint32(ch, uint32(typ))
+	for _, c := range channels {
+		ch = append(ch, c.name+"\x00"...)
+		ch = le.AppendUint32(ch, intconv.Must[uint32](c.typ))
 		ch = append(ch, 0, 0, 0, 0)
-		ch = le.AppendUint32(ch, 1)
-		ch = le.AppendUint32(ch, 1)
+		ch = le.AppendUint32(ch, intconv.Must[uint32](c.sampling))
+		ch = le.AppendUint32(ch, intconv.Must[uint32](c.sampling))
 	}
 	ch = append(ch, 0)
 	attr("channels", "chlist", ch)
+	if chromaticities != nil {
+		attr("chromaticities", "chromaticities", chromaticities)
+	}
 	attr("compression", "compression", []byte{intconv.Must[byte](compression)})
 	box := le.AppendUint32(le.AppendUint32(le.AppendUint32(le.AppendUint32(nil, 0), 0), intconv.Must[uint32](w-1)), intconv.Must[uint32](h-1))
 	attr("dataWindow", "box2i", box)
@@ -118,21 +204,25 @@ func EXR(w, h int, pixels []HDRPixel, alpha, float bool, compression int) []byte
 	hb.WriteByte(0)
 	lines := map[int]int{EXRNone: 1, EXRRLE: 1, EXRZIPS: 1, EXRZIP: 16, EXRPIZ: 32}[compression]
 	chunks := (h + lines - 1) / lines
-	sample := func(p HDRPixel, name string) []byte {
-		v := map[string]float32{"R": p.R, "G": p.G, "B": p.B, "A": p.A}[name]
-		if float {
-			return le.AppendUint32(nil, math.Float32bits(v))
-		}
-		return le.AppendUint16(nil, floatToHalf(v))
-	}
 	var body [][]byte
 	for c := range chunks {
 		y0, ny := c*lines, min(lines, h-c*lines)
 		var raw []byte
+		regions := make([]pizRegion, len(channels))
 		for y := y0; y < y0+ny; y++ {
-			for _, n := range names {
-				for x := range w {
-					raw = append(raw, sample(pixels[y*w+x], n)...)
+			for i, ch := range channels {
+				if y%ch.sampling != 0 {
+					continue
+				}
+				regions[i].ny++
+				regions[i].nx, regions[i].size = 0, ch.size()/2
+				for x := 0; x < w; x += ch.sampling {
+					b := ch.sample(x, y)
+					raw = append(raw, b...)
+					for k := 0; k < len(b); k += 2 {
+						regions[i].words = append(regions[i].words, le.Uint16(b[k:]))
+					}
+					regions[i].nx++
 				}
 			}
 		}
@@ -151,7 +241,7 @@ func EXR(w, h int, pixels []HDRPixel, alpha, float bool, compression int) []byte
 			}
 			data = z.Bytes()
 		case EXRPIZ:
-			data = piz(raw, len(names), size, w, ny)
+			data = piz(regions)
 		}
 		chunk := le.AppendUint32(nil, intconv.Must[uint32](y0))
 		chunk = le.AppendUint32(chunk, intconv.Must[uint32](len(data)))
@@ -229,19 +319,19 @@ func rleEXR(b []byte) []byte {
 	return out
 }
 
-// piz is a chunk's raw lines (each channel's samples of a line in turn,
-// of size bytes each) PIZ-compressed.
-func piz(raw []byte, channels, size, w, ny int) []byte {
+// pizRegion is a channel's 16-bit words of a chunk, line by line: nx
+// samples across, ny lines, of size words each.
+type pizRegion struct {
+	words        []uint16
+	nx, ny, size int
+}
+
+// piz is a chunk's channels PIZ-compressed.
+func piz(regions []pizRegion) []byte {
 	le := binary.LittleEndian
-	words := make([]uint16, len(raw)/2)
-	n := w * ny * size / 2
-	for c := range channels {
-		for y := range ny {
-			for x := range w * size / 2 {
-				src := ((y*channels+c)*w*size/2 + x) * 2
-				words[c*n+y*w*size/2+x] = le.Uint16(raw[src:])
-			}
-		}
+	var words []uint16
+	for _, r := range regions {
+		words = append(words, r.words...)
 	}
 	bitmap := make([]byte, 8192)
 	for _, v := range words {
@@ -258,10 +348,12 @@ func piz(raw []byte, channels, size, w, ny int) []byte {
 	for i, v := range words {
 		words[i] = lut[v]
 	}
-	for c := range channels {
-		for j := range size / 2 {
-			wav2Encode(words[c*n+j:], w, size/2, ny, w*size/2, maxValue)
+	at := 0
+	for _, r := range regions {
+		for j := range r.size {
+			wav2Encode(words[at+j:], r.nx, r.size, r.ny, r.nx*r.size, maxValue)
 		}
+		at += len(r.words)
 	}
 	out := le.AppendUint16(le.AppendUint16(nil, intconv.Must[uint16](lo)), intconv.Must[uint16](hi))
 	if lo <= hi {

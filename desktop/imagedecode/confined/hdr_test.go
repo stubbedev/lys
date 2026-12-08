@@ -129,6 +129,79 @@ func TestAnOpenEXRPictureOfManyValuesDecodesThroughPIZ(t *testing.T) {
 	samePixels(t, "piz", got, nrgba(t, want), true, 0)
 }
 
+// An OpenEXR picture of luminance and chroma, the chroma sampled every
+// second column and line, shows as the picture of the same light in
+// red, green and blue does, its chroma upsampled and told against the
+// primaries it names (Rec. 709 where it names none), in every
+// compression.
+func TestAnOpenEXRPictureOfLuminanceAndChromaShows(t *testing.T) {
+	const w, h = 42, 38
+	pixels := hdrPixels(imagedecodetest.Gradient(w, h), 2)
+	for i := range pixels {
+		pixels[i].R += 0.1
+		pixels[i].G += 0.1
+		pixels[i].B += 0.1
+	}
+	want, err := confined.Decode(imagedecodetest.EXR(w, h, pixels, true, false, imagedecodetest.EXRNone), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []int{imagedecodetest.EXRNone, imagedecodetest.EXRRLE, imagedecodetest.EXRZIP, imagedecodetest.EXRPIZ} {
+		for name, primaries := range map[string]imagedecodetest.EXRPrimaries{"rec709": imagedecodetest.Rec709, "aces": imagedecodetest.ACES} {
+			got, err := confined.Decode(imagedecodetest.EXRLumaChroma(w, h, pixels, c, primaries), 1<<20)
+			if err != nil {
+				t.Fatalf("%s, compression %d: %v", name, c, err)
+			}
+			samePixels(t, fmt.Sprintf("%s, compression %d", name, c), got, nrgba(t, want), true, 3)
+		}
+	}
+}
+
+// An OpenEXR picture whose red, green, blue, luminance or alpha is
+// sampled more sparsely than every pixel, or whose chroma is sampled
+// otherwise than every one or two columns and lines alike, is a form
+// of the format unsupported; one whose primaries give no luminance, or
+// whose window does not span whole samples, is damaged.
+func TestAnOpenEXRPictureOfOtherSamplingIsUnsupported(t *testing.T) {
+	pixels := hdrPixels(imagedecodetest.Gradient(8, 8), 1)
+	for i := range pixels {
+		pixels[i].G += 0.1
+	}
+	sampled := func(file []byte, channel string, xs, ys uint32) []byte {
+		file = bytes.Clone(file)
+		at := bytes.Index(file, []byte("\x00"+channel+"\x00")) + len(channel) + 2 + 8
+		binary.LittleEndian.PutUint32(file[at:], xs)
+		binary.LittleEndian.PutUint32(file[at+4:], ys)
+		return file
+	}
+	rgb := imagedecodetest.EXR(8, 8, pixels, true, false, imagedecodetest.EXRNone)
+	yc := imagedecodetest.EXRLumaChroma(8, 8, pixels, imagedecodetest.EXRNone, imagedecodetest.Rec709)
+	for name, file := range map[string][]byte{
+		"red sampled every second column": sampled(rgb, "R", 2, 1),
+		"alpha sampled every second line": sampled(rgb, "A", 1, 2),
+		"luminance sampled 2x2":           sampled(yc, "Y", 2, 2),
+		"chroma sampled 4x4":              sampled(sampled(yc, "RY", 4, 4), "BY", 4, 4),
+		"chroma sampled unlike":           sampled(yc, "RY", 1, 1),
+	} {
+		if _, err := confined.Decode(file, 1<<20); !errors.Is(err, confined.ErrUnsupported) {
+			t.Errorf("%s = %v, want ErrUnsupported", name, err)
+		}
+	}
+	flat := imagedecodetest.EXRLumaChroma(8, 8, pixels, imagedecodetest.EXRNone, imagedecodetest.EXRPrimaries{
+		Chromaticities: [8]float32{0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3127, 0.329},
+		Weights:        imagedecodetest.Rec709.Weights,
+	})
+	if _, err := confined.Decode(flat, 1<<20); !errors.Is(err, confined.ErrDamaged) {
+		t.Errorf("primaries of no luminance = %v, want ErrDamaged", err)
+	}
+	for _, size := range []image.Point{{7, 8}, {8, 7}} {
+		odd := imagedecodetest.EXRLumaChroma(size.X, size.Y, hdrPixels(imagedecodetest.Gradient(size.X, size.Y), 1), imagedecodetest.EXRNone, imagedecodetest.Rec709)
+		if _, err := confined.Decode(odd, 1<<20); !errors.Is(err, confined.ErrDamaged) {
+			t.Errorf("chroma sampled 2x2 over %v pixels = %v, want ErrDamaged", size, err)
+		}
+	}
+}
+
 // A Radiance picture decodes alike run-length encoded or flat, and as
 // the OpenEXR picture of its light does, but for its shared exponent's
 // rounding.
@@ -223,6 +296,7 @@ func FuzzHDR(f *testing.F) {
 	for _, c := range []int{imagedecodetest.EXRNone, imagedecodetest.EXRRLE, imagedecodetest.EXRZIP, imagedecodetest.EXRPIZ} {
 		f.Add(imagedecodetest.EXR(8, 8, pixels, c%2 == 0, c > 2, c))
 	}
+	f.Add(imagedecodetest.EXRLumaChroma(8, 8, pixels, imagedecodetest.EXRPIZ, imagedecodetest.ACES))
 	f.Add(imagedecodetest.Radiance(8, 8, pixels, true))
 	f.Add(imagedecodetest.Radiance(8, 8, pixels, false))
 	f.Fuzz(func(t *testing.T, data []byte) {
