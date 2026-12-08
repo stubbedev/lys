@@ -50,6 +50,7 @@ type Backend struct {
 	presentation *cpt.WpPresentation
 	deadlines    *clcd.LysCommitDeadlineManagerV1
 	monotonic    bool
+	repeat       func(rate, delay int32)
 }
 
 type global struct {

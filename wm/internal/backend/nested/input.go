@@ -116,6 +116,17 @@ func (k *Keyboard) RepeatInfo() (rate, delay int32, advertised bool) {
 	return k.rate, k.delay, k.repeatAdvertised
 }
 
+func (b *Backend) RepeatInfo() (rate, delay int32, advertised bool) {
+	if b.keyboard == nil {
+		return 0, 0, false
+	}
+	return b.keyboard.RepeatInfo()
+}
+
+func (b *Backend) OnRepeatInfo(f func(rate, delay int32)) {
+	b.repeat = f
+}
+
 func (k keyboardEvents) Key(_ *cw.WlKeyboard, _, _, key uint32, state cw.WlKeyboardKeyState) error {
 	switch state {
 	case cw.WlKeyboardKeyStatePressed:
@@ -147,6 +158,9 @@ func (k keyboardEvents) Modifiers(*cw.WlKeyboard, uint32, uint32, uint32, uint32
 
 func (k keyboardEvents) RepeatInfo(_ *cw.WlKeyboard, rate, delay int32) error {
 	k.rate, k.delay, k.repeatAdvertised = rate, delay, true
+	if f := k.backend.repeat; f != nil {
+		f(rate, delay)
+	}
 	return nil
 }
 

@@ -247,10 +247,31 @@ func (s *Seat) sendKeyboardConfig(kb *sw.WlKeyboard) error {
 	if err := kb.SendKeymap(sw.WlKeyboardKeymapFormatXkbV1, s.keymap.FD(), s.keymap.Size()); err != nil {
 		return err
 	}
+	return sendRepeatInfo(kb, s.cfg.RepeatRate, s.cfg.RepeatDelay)
+}
+
+func sendRepeatInfo(kb *sw.WlKeyboard, rate, delay int32) error {
 	if kb.Base().Version() < 4 {
 		return nil
 	}
-	return kb.SendRepeatInfo(s.cfg.RepeatRate, s.cfg.RepeatDelay)
+	return kb.SendRepeatInfo(rate, delay)
+}
+
+func (s *Seat) SetRepeat(rate, delay int32) error {
+	if s.cfg.RepeatRate == rate && s.cfg.RepeatDelay == delay {
+		return nil
+	}
+	s.cfg.RepeatRate, s.cfg.RepeatDelay = rate, delay
+	var errs []error
+	if g := s.keyboard.grab; g != nil {
+		errs = append(errs, g.RepeatInfo(rate, delay))
+	}
+	for _, r := range s.clients {
+		for _, kb := range r.keyboards {
+			errs = append(errs, sendRepeatInfo(kb, rate, delay))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 type Pending struct {

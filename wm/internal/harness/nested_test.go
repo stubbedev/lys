@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/backend/nested"
+	"github.com/stubbedev/lys/wm/internal/binds"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/data"
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -137,6 +138,43 @@ func nestedToplevels(want int) func(c *compositor.Compositor) bool {
 	return func(c *compositor.Compositor) bool {
 		return mappedToplevels(want)(nil, c)
 	}
+}
+
+func TestNestedKeyboardRepeatComesFromTheHost(t *testing.T) {
+	t.Parallel()
+	log := filepath.Join(t.TempDir(), "log")
+	var off compositor.Config
+	host := StartWith(t, func(cfg *compositor.Config) {
+		cfg.Seat.RepeatRate, cfg.Seat.RepeatDelay = 30, 250
+		off = *cfg
+		off.Seat.RepeatRate = 0
+	}, small)
+	n := startNestedWith(t, host, func(cfg *compositor.Config) {
+		withBinds(t, bindSpec{chord: "SUPER + L", action: "exec echo grow >> " + log, flags: binds.Flags{Repeating: true}})(cfg)
+	})
+	host.EventuallySlow("the nested lys-wm window", mappedToplevels(1))
+	c := testclient.Connect(t, filepath.Join(n.dir, n.display))
+	_, in := c.Seat()
+	c.DispatchUntil("the host's repeat info", func() bool { return in.Repeat == [2]int32{30, 250} })
+
+	host.key(keySuper, true)
+	host.key(keyL, true)
+	eventuallyLines(t, log, func(n int) bool { return n >= 3 })
+	host.key(keyL, false)
+	host.key(keySuper, false)
+
+	host.Do(func(_ *headless.Backend, comp *compositor.Compositor) error { return comp.Reconfigure(off) })
+	c.DispatchUntil("the host turning key repeat off", func() bool { return in.Repeat == [2]int32{0, 250} })
+	grown := lines(t, log)
+	host.key(keySuper, true)
+	host.key(keyL, true)
+	eventuallyLines(t, log, func(n int) bool { return n == grown+1 })
+	time.Sleep(time.Second)
+	if n := lines(t, log); n != grown+1 {
+		t.Fatalf("a bind repeated %d times with the host's key repeat off", n-grown-1)
+	}
+	host.key(keyL, false)
+	host.key(keySuper, false)
 }
 
 func TestNestedLysWMHidesTheHostCursor(t *testing.T) {

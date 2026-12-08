@@ -201,6 +201,11 @@ func DefaultConfig(keymap *xkb.Keymap, font *gtext.Typeface, report func(error))
 	return cfg
 }
 
+type repeatInfoer interface {
+	RepeatInfo() (rate, delay int32, advertised bool)
+	OnRepeatInfo(func(rate, delay int32))
+}
+
 type Compositor struct {
 	outputs            []*output.Output
 	layout             *output.Manager
@@ -306,6 +311,7 @@ type Compositor struct {
 	slow               slowKeys
 	report             func(error)
 	seatConfig         seat.Config
+	hostRepeat         repeatInfoer
 	outputRules        OutputRules
 	disabled           []backend.Output
 	stalled            []backend.Output
@@ -625,6 +631,8 @@ func New(l *loop.Loop, display *server.Display, b backend.Backend, cfg Config) (
 		powerSaver:     cfg.PowerSaverAtStart,
 		panelSaver:     cfg.PowerSaverAtStart,
 	}
+	c.hostRepeat, _ = b.(repeatInfoer)
+	c.adoptHostRepeat(&cfg)
 	c.adopt(cfg, m)
 	if err := c.setup(l, display, b, cfg); err != nil {
 		return nil, errors.Join(fmt.Errorf("compositor: %w", err), c.Close())
@@ -636,7 +644,29 @@ func New(l *loop.Loop, display *server.Display, b backend.Backend, cfg Config) (
 		return nil, err
 	}
 	c.applyLidPolicy()
+	if c.hostRepeat != nil {
+		c.hostRepeat.OnRepeatInfo(c.hostRepeatChanged)
+	}
 	return c, nil
+}
+
+func (c *Compositor) adoptHostRepeat(cfg *Config) {
+	if c.hostRepeat == nil {
+		return
+	}
+	if rate, delay, advertised := c.hostRepeat.RepeatInfo(); advertised {
+		cfg.Seat.RepeatRate, cfg.Seat.RepeatDelay = rate, delay
+	}
+}
+
+func (c *Compositor) hostRepeatChanged(rate, delay int32) {
+	if c.seatConfig.RepeatRate == rate && c.seatConfig.RepeatDelay == delay {
+		return
+	}
+	c.seatConfig.RepeatRate, c.seatConfig.RepeatDelay = rate, delay
+	if err := errors.Join(c.repeat.stop(), c.seat.SetRepeat(rate, delay)); err != nil {
+		c.report(fmt.Errorf("compositor: apply the host's key repeat: %w", err))
+	}
 }
 
 func (c *Compositor) setup(l *loop.Loop, display *server.Display, b backend.Backend, cfg Config) error {
@@ -785,6 +815,7 @@ func (c *Compositor) Reconfigure(cfg Config) error {
 	if err != nil {
 		return err
 	}
+	c.adoptHostRepeat(&cfg)
 	pending, err := seat.Prepare(cfg.Seat)
 	if err != nil {
 		return fmt.Errorf("compositor: %w", err)
