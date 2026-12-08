@@ -489,7 +489,13 @@ first section's header and footer (PlcfHdd: default, even where the
 Dop lays out facing pages, first where the section has a title page)
 repeat on its pages at their distances, their PAGE and NUMPAGES fields
 counting the page, and its endnotes follow its text, each found by its
-reference, a superscript link (`html/docstory.go`).
+reference, a superscript link (`html/docstory.go`). Its lists (`html/doclist.go`: PlfLst, its levels and PlfLfo, each
+list format override a list on its list) number their paragraphs
+through the counting and markers of Word lists (`markerBox`, shared
+with .docx), and its inline pictures (`html/docpic.go`: the PICF and
+the first bitmap blip of its Office Art records in the Data stream:
+PNG, JPEG, TIFF, or a DIB made a BMP) show at their size, served from
+media/.
 
 ### Footnotes at the foot of their page
 

@@ -193,8 +193,8 @@ func openDOCX(o *ooxml) (*Document, error) {
 
 func (c *docx) mediaItems() []Item {
 	out := make([]Item, 0, len(c.media))
-	for p, t := range c.media {
-		out = append(out, Item{Path: p, Type: t})
+	for _, p := range slices.Sorted(maps.Keys(c.media)) {
+		out = append(out, Item{Path: p, Type: c.media[p]})
 	}
 	return out
 }

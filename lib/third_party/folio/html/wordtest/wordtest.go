@@ -25,13 +25,17 @@ const (
 	fibPlcfBtePapx = 13
 	fibSttbfFfn    = 15
 	fibClx         = 33
+	fibPlfLst      = 73
+	fibPlfLfo      = 74
 )
 
-// Run is a run of a built Word document's text: its characters and the
-// character modifiers it carries.
+// Run is a run of a built Word document's text: its characters, the
+// character modifiers it carries, and the picture (from one, of the
+// document's Pictures) its \x01 character shows.
 type Run struct {
-	Text   string
-	Grpprl []byte
+	Text    string
+	Grpprl  []byte
+	Picture int
 }
 
 // Para is a paragraph of a built Word document: its runs, ending with
@@ -47,11 +51,40 @@ type Para struct {
 
 // Doc is a built Word document: its main text; its footnotes, each the
 // paragraphs a footnote reference (\x02) in the main text refers to in
-// turn; and its first section's default header and footer.
+// turn; its first section's default header and footer; its lists; and
+// the pictures its runs show.
 type Doc struct {
 	Paras          []Para
 	Footnotes      [][]Para
 	Header, Footer []Para
+	Lists          []List
+	Pictures       []Picture
+}
+
+// List is a list of a built Word document, its levels from the first;
+// the paragraph modifiers sprmPIlfo and sprmPIlvl put a paragraph in the
+// list of their index (from one) at a level.
+type List struct {
+	Levels []Level
+}
+
+// Level is a level of a list: its number format (nfc), its number text,
+// in which a character below 9 stands for that level's number, the
+// number it starts at, its left indent and hanging indent in twips, and,
+// for a symbol font's bullet, the index of its font in the font table.
+type Level struct {
+	Format        byte
+	Text          string
+	Start         int
+	Left, Hanging int
+	Font          int
+	SymbolFont    bool
+}
+
+// Picture is a PNG picture and the size it shows at, in twips.
+type Picture struct {
+	PNG  []byte
+	W, H int
 }
 
 // Sprm is a modifier: its code and operand.
@@ -94,6 +127,12 @@ func Build(d Doc) []byte {
 	}
 	var chars, paras []span
 	var pieces []piece
+	var dataStream []byte
+	var pictureAt []int
+	for _, pic := range d.Pictures {
+		pictureAt = append(pictureAt, len(dataStream))
+		dataStream = append(dataStream, picture(pic)...)
+	}
 	fc, cp := textAt, 0
 	write := func(ps []Para) int {
 		from := cp
@@ -114,7 +153,11 @@ func Build(d Doc) []byte {
 					n = len(units)
 					fc += 2 * n
 				}
-				chars = append(chars, span{runAt, fc, r.Grpprl})
+				grpprl := r.Grpprl
+				if r.Picture > 0 {
+					grpprl = Grpprl(grpprl, Sprm(0x6A03, u32(nil, pictureAt[r.Picture-1])...), Sprm(0x0855, 1))
+				}
+				chars = append(chars, span{runAt, fc, grpprl})
 				if k := len(pieces) - 1; k >= 0 && pieces[k].compressed == p.Compressed && pieces[k].end == cp &&
 					pieces[k].fc+(cp-pieces[k].cp)*map[bool]int{true: 1, false: 2}[p.Compressed] == runAt {
 					pieces[k].end += n
@@ -221,13 +264,23 @@ func Build(d Doc) []byte {
 		style("Normal", 0, 1, 0xFFF, Grpprl(Sprm(0x4A43, U16(24)...), Sprm(0x4A4F, U16(0)...))),
 		style("heading 1", 1, 1, 0, Grpprl(Sprm(0x0835, 1), Sprm(0x4A43, U16(32)...))))
 	put(fibStshf, stsh)
-	ffn := make([]byte, 40)
-	for _, u := range utf16.Encode([]rune("Arial")) {
-		ffn = append(ffn, U16(int(u))...)
+	var fonts []byte
+	for _, name := range []string{"Arial", "Symbol"} {
+		ffn := make([]byte, 40)
+		for _, u := range utf16.Encode([]rune(name)) {
+			ffn = append(ffn, U16(int(u))...)
+		}
+		ffn = append(ffn, 0, 0)
+		ffn[0] = byte(len(ffn) - 1)
+		fonts = append(fonts, ffn...)
 	}
-	ffn = append(ffn, 0, 0)
-	ffn[0] = byte(len(ffn) - 1)
-	put(fibSttbfFfn, Grpprl(U16(1), U16(0), ffn))
+	put(fibSttbfFfn, Grpprl(U16(2), U16(0), fonts))
+	if len(d.Lists) > 0 {
+		lst, lvls, lfo := lists(d.Lists)
+		put(fibPlfLst, lst)
+		table = append(table, lvls...)
+		put(fibPlfLfo, lfo)
+	}
 	put(fibPlcfSed, Grpprl(u32(u32(nil, 0), cp), []byte{0, 0}, u32(nil, sepxAt), make([]byte, 6)))
 	if len(d.Footnotes) > 0 {
 		var refs []int
@@ -282,7 +335,73 @@ func Build(d Doc) []byte {
 	for i, v := range pairs {
 		le.PutUint32(wd[at+4*i:], v)
 	}
-	return cfbtest.Build([]cfbtest.File{{Path: "WordDocument", Data: wd}, {Path: "1Table", Data: table}}, 9)
+	files := []cfbtest.File{{Path: "WordDocument", Data: wd}, {Path: "1Table", Data: table}}
+	if len(dataStream) > 0 {
+		files = append(files, cfbtest.File{Path: "Data", Data: dataStream})
+	}
+	return cfbtest.Build(files, 9)
+}
+
+// picture is a picture as the Data stream holds it: its PICF, sized in
+// twips at 100% scale, then an Office Art shape container holding a blip
+// store entry with the PNG as its blip.
+func picture(p Picture) []byte {
+	record := func(verInst, kind int, body []byte) []byte {
+		return append(u32(append(U16(verInst), U16(kind)...), len(body)), body...)
+	}
+	blip := record(0x6E00, 0xF01E, Grpprl(make([]byte, 16), []byte{0xFF}, p.PNG))
+	fbse := record(0x0062, 0xF007, Grpprl(make([]byte, 36), blip))
+	art := Grpprl(record(0x000F, 0xF004, nil), fbse)
+	picf := make([]byte, 68)
+	le := binary.LittleEndian
+	le.PutUint32(picf, intconv.Must[uint32](68+len(art)))
+	le.PutUint16(picf[4:], 0x44)
+	le.PutUint16(picf[6:], 0x64)
+	le.PutUint16(picf[28:], intconv.Must[uint16](p.W))
+	le.PutUint16(picf[30:], intconv.Must[uint16](p.H))
+	le.PutUint16(picf[32:], 1000)
+	le.PutUint16(picf[34:], 1000)
+	return append(picf, art...)
+}
+
+// lists writes the list tables: PlfLst and the levels after it, then
+// PlfLfo, one list format override for each list.
+func lists(ls []List) (lst, lvls, lfo []byte) {
+	lst = U16(len(ls))
+	for i, l := range ls {
+		lstf := u32(u32(nil, 100+i), 0)
+		for range 9 {
+			lstf = append(lstf, 0xFF, 0x0F)
+		}
+		lst = append(lst, append(lstf, 0, 0)...)
+		for k := range 9 {
+			lv := Level{Text: string(rune(k)) + ".", Start: 1}
+			if k < len(l.Levels) {
+				lv = l.Levels[k]
+			}
+			papx := Grpprl(Sprm(0x840F, U16(lv.Left)...), Sprm(0x8411, U16(-lv.Hanging&0xFFFF)...))
+			var chpx []byte
+			if lv.SymbolFont {
+				chpx = Sprm(0x4A4F, U16(lv.Font)...)
+			}
+			lvlf := Grpprl(u32(nil, lv.Start), []byte{lv.Format, 0}, make([]byte, 9), []byte{0}, make([]byte, 8),
+				[]byte{byte(len(chpx)), byte(len(papx)), 0, 0})
+			text := utf16.Encode([]rune(lv.Text))
+			lvl := Grpprl(lvlf, papx, chpx, U16(len(text)))
+			for _, u := range text {
+				lvl = append(lvl, U16(int(u))...)
+			}
+			lvls = append(lvls, lvl...)
+		}
+	}
+	lfo = u32(nil, len(ls))
+	for i := range ls {
+		lfo = append(u32(lfo, 100+i), make([]byte, 12)...)
+	}
+	for range ls {
+		lfo = u32(lfo, 0)
+	}
+	return lst, lvls, lfo
 }
 
 // field is a complex field of instruction instr showing result.

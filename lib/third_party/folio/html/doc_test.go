@@ -2,6 +2,7 @@ package html
 
 import (
 	"encoding/binary"
+	"image/color"
 	"strings"
 	"testing"
 
@@ -100,6 +101,7 @@ func TestAWordBinaryDocumentIsRefusedWhereItShould(t *testing.T) {
 // out and draw.
 func FuzzWordBinaryDocument(f *testing.F) {
 	f.Add(wordtest.Sample())
+	f.Add(listsAndPictureDoc(&testing.T{}))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		d, err := Load(data)
 		if err != nil {
@@ -113,4 +115,71 @@ func FuzzWordBinaryDocument(f *testing.F) {
 			}
 		}
 	})
+}
+
+// listsAndPictureDoc is a Word 97 document of a numbered list of two
+// levels, a Symbol-font bullet list, and a red picture 96 by 48 pixels in
+// line.
+func listsAndPictureDoc(t *testing.T) []byte {
+	t.Helper()
+	item := func(ilfo, ilvl int, text string) wordtest.Para {
+		return wordtest.Para{Grpprl: wordtest.Grpprl(wordtest.Sprm(0x460B, wordtest.U16(ilfo)...), wordtest.Sprm(0x260A, byte(ilvl))),
+			Runs: []wordtest.Run{{Text: text + "\r"}}}
+	}
+	return wordtest.Build(wordtest.Doc{
+		Paras: []wordtest.Para{
+			item(1, 0, "One"), item(1, 1, "Sub"), item(1, 1, "Subtwo"), item(1, 0, "Two"), item(2, 0, "Dot"),
+			{Runs: []wordtest.Run{{Text: "Picture "}, {Text: "\x01", Picture: 1}, {Text: " here\r"}}},
+		},
+		Lists: []wordtest.List{
+			{Levels: []wordtest.Level{
+				{Format: 0, Text: "\x00.", Start: 1, Left: 720, Hanging: 360},
+				{Format: 4, Text: "\x00.\x01)", Start: 1, Left: 1440, Hanging: 720},
+			}},
+			{Levels: []wordtest.Level{{Format: 23, Text: "", Left: 720, Hanging: 360, Font: 1, SymbolFont: true}}},
+		},
+		Pictures: []wordtest.Picture{{PNG: []byte(pngOf(t, 4, 4, color.NRGBA{255, 0, 0, 255})), W: 1440, H: 720}},
+	})
+}
+
+// A Word 97 document's lists number their paragraphs through their list
+// format overrides, each level in its format hung in its indent, a
+// Symbol bullet as the bullet it looks like; and its picture shows in
+// line at its size. The page draws as its golden.
+func TestAWordBinaryDocumentsListsAndPictures(t *testing.T) {
+	d, err := Load(listsAndPictureDoc(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, _ := pageText(t, d, 0)
+	var lines []string
+	for _, l := range strings.Split(strings.TrimSpace(plain), "\n") {
+		lines = append(lines, strings.Join(strings.Fields(l), " "))
+	}
+	want := []string{"1. One", "1.a) Sub", "1.b) Subtwo", "2. Two", "• Dot", "Picture here"}
+	if strings.Join(lines, "|") != strings.Join(want, "|") {
+		t.Errorf("the page reads %q, want %q", lines, want)
+	}
+	at := wordsAt(t, d, 0)
+	if one, n := at["One"], at["1."]; one.X0 < 47+48 || one.X0 > 49+48 || n.X0 < 47+24 || n.X0 > 49+24 {
+		t.Errorf("the first item's number starts %g and its text %g across, want 72 and 96: hung 24 into its 48 indent", n.X0, one.X0)
+	}
+	img := pageImage(t, d, 0)
+	pic, here := at["Picture"], at["here"]
+	if c := img.NRGBAAt(int(pic.X1)+10, int(pic.Y1)-6); c != (color.NRGBA{255, 0, 0, 255}) {
+		t.Errorf("after Picture the page is %v, want the red picture", c)
+	}
+	if gap := here.X0 - pic.X1; gap < 96 || gap > 110 {
+		t.Errorf("the picture takes %g across its line, want its 96 pixels", gap)
+	}
+	var media []string
+	for _, it := range d.Manifest() {
+		if strings.HasPrefix(it.Path, "media/") {
+			media = append(media, it.Path+" "+it.Type)
+		}
+	}
+	if len(media) != 1 || media[0] != "media/image1.png image/png" {
+		t.Errorf("the manifest lists pictures %q, want the one PNG", media)
+	}
+	golden.Check(t, "testdata", "doc-lists", img, golden.Tolerance{})
 }

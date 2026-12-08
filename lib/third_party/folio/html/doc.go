@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -476,6 +477,7 @@ type docPara struct {
 	breakBefore        bool
 	inTable, rowEnd    bool
 	outline            int
+	ilfo, ilvl         int
 	cells              []docCell
 	borders            [6]string
 }
@@ -522,6 +524,10 @@ func applyPara(p *docPara, grpprl []byte) {
 			p.rowEnd = s.u8() != 0
 		case 0x2640:
 			p.outline = s.u8() + 1
+		case 0x460B:
+			p.ilfo = s.i16()
+		case 0x260A:
+			p.ilvl = s.u8()
 		case 0xD608:
 			p.cells = tableCells(s.operand)
 		case 0xD605:
@@ -785,8 +791,13 @@ type wordBin struct {
 	notes     map[int]docNote
 	note      *docNote
 	footnotes []footnote
-	body      *strings.Builder
-	sheet     strings.Builder
+	// data is the Data stream pictures lie in, media the pictures kept to
+	// be served by name, and lists the document's lists.
+	data  []byte
+	media map[string]docPicture
+	lists docLists
+	body  *strings.Builder
+	sheet strings.Builder
 }
 
 // styleChar is the character properties a style gives, with those of the
@@ -845,6 +856,13 @@ func openDOC(f *cfb.Reader) (*Document, error) {
 		fonts: readFonts(info.span(table, fibSttbfFfn)), styles: readStyles(info.span(table, fibStshf))}
 	w.chpx = readRuns(wd, info.span(table, fibPlcfBteChpx), false)
 	w.papx = readRuns(wd, info.span(table, fibPlcfBtePapx), true)
+	w.lists = readDocLists(table, info)
+	w.media = map[string]docPicture{}
+	if _, err := f.Stat("Data"); err == nil {
+		if w.data, err = f.ReadFile("Data", docMaxStream); err != nil {
+			return nil, fmt.Errorf("%w: reading the Data stream: %w", ErrInvalid, err)
+		}
+	}
 	w.readNotes()
 	w.writeSheet()
 	w.body.WriteString(w.head())
@@ -864,10 +882,16 @@ func openDOC(f *cfb.Reader) (*Document, error) {
 		case docSheet:
 			return sheet, nil
 		}
+		if m, ok := w.media[p]; ok {
+			return m.data, nil
+		}
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, p)
 	}
 	d.spine = []Item{{Path: docBody, Type: "application/xhtml+xml", Linear: true}}
 	d.manifest = []Item{d.spine[0], {Path: docSheet, Type: "text/css"}}
+	for _, name := range slices.Sorted(maps.Keys(w.media)) {
+		d.manifest = append(d.manifest, Item{Path: name, Type: w.media[name].kind})
+	}
 	return d, nil
 }
 
@@ -985,7 +1009,11 @@ func (w *wordBin) paragraph(p paragraph) {
 	if p.istd < len(w.styles) && w.styles[p.istd].name != "" {
 		open += ` class="ds-` + strconv.Itoa(p.istd) + `"`
 	}
-	w.body.WriteString(open + styleAttr(p.own.css()) + ">")
+	marker, listCSS := "", ""
+	if p.pap.ilfo > 0 {
+		marker, listCSS = w.listMarker(p.pap.ilfo, p.pap.ilvl, p.own)
+	}
+	w.body.WriteString(open + styleAttr(strings.Trim(listCSS+";"+p.own.css(), ";")) + ">" + marker)
 	base := w.styleChar(p.istd, 0)
 	type field struct {
 		instr        strings.Builder
@@ -1067,7 +1095,15 @@ func (w *wordBin) paragraph(p paragraph) {
 		case 0x02:
 			flush()
 			w.body.WriteString(w.noteMark(p.text.cps[i]))
-		case '\r', 0x07, 0x00, 0x01, 0x08, 0x05:
+		case 0x01:
+			if cr := runAt(w.chpx, p.text.fcs[i]); cr != nil {
+				if at, ok := picLocation(cr.grpprl); ok {
+					flush()
+					w.body.WriteString(w.picture(at))
+					wrote = true
+				}
+			}
+		case '\r', 0x07, 0x00, 0x08, 0x05:
 		case 0x0B:
 			run.WriteString("<br/>")
 			wrote = true

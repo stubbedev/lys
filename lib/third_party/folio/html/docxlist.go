@@ -221,8 +221,16 @@ func (c *docx) listMarker(pPr *xnode, style string) (string, string) {
 	if symbolFont(font) {
 		text, marker = wordSymbols(font, text), nil
 	}
+	return markerBox(text, lv, hanging, c.rules(nil, marker)), rules
+}
+
+// markerBox is the markup of a list number or bullet: its text hung in
+// the paragraph's hanging indent when a tab follows it, a space after it
+// when one does, aligned as its level says, in the CSS of its own run
+// properties; "" for no text.
+func markerBox(text string, lv wordLevel, hanging float64, css string) string {
 	if text == "" {
-		return "", rules
+		return ""
 	}
 	box := []string{"display:inline-block", "text-indent:0"}
 	after := ""
@@ -238,10 +246,10 @@ func (c *docx) listMarker(pPr *xnode, style string) (string, string) {
 	case "center":
 		box = append(box, "text-align:center")
 	}
-	if v := c.rules(nil, marker); v != "" {
-		box = append(box, v)
+	if css != "" {
+		box = append(box, css)
 	}
-	return `<span class="list-marker" style="` + esc(strings.Join(box, ";")) + `">` + esc(text) + `</span>` + after, rules
+	return `<span class="list-marker" style="` + esc(strings.Join(box, ";")) + `">` + esc(text) + `</span>` + after
 }
 
 // wordLevelText is the text of level's lvlText with each %n written as
