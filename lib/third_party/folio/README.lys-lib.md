@@ -258,3 +258,22 @@ minimum height) gave its empty room no part of a page, so a page's
 breaks never counted it and a slide with nothing on it but its
 background laid out as no page at all. That room now paginates as
 content does.
+
+### A Word document's pages carry their headers, footers and fields
+
+`html/running.go`, `html/page.go`, `html/html.go`, `html/docx.go`,
+`html/docxfield.go`: a page can now be set up with a margin on each side
+(`LayoutOptions.Margins`), as a Word section sets it up, and a document
+can repeat headers and footers on its pages (`runningMatter`): laid out
+across the column at their distances from the page's edges, the first
+page and even pages taking their own where the section says so, the page
+number and count filled in on each page. A Word document's section
+gives its page size, margins, headers and footers. Its fields work:
+`HYPERLINK` (out, or to a bookmark with `\l`), `REF`, `PAGEREF` and
+`NOTEREF` with `\h` link to their bookmarks (drawn as plain text, as
+Word draws them), `PAGE`, `NUMPAGES` and `SECTIONPAGES` in a header or
+footer show the page's own numbers, every other field shows the result
+the document caches, and a field's instruction is never shown; simple
+fields (`fldSimple`) too. A page break (`w:br type="page"`) breaks the
+page, the paragraph carrying over it. Headers, footers and their
+pictures name the relationships of their own parts.

@@ -38,7 +38,7 @@ type docx struct {
 	// dpPr and drPr are the properties every element starts from.
 	dpPr, drPr *xnode
 
-	body  strings.Builder
+	body  *strings.Builder
 	sheet strings.Builder
 	// lists is the stack of list elements open at the moment, by level.
 	lists []int
@@ -52,6 +52,15 @@ type docx struct {
 	// by, and theme the document's theme they are coloured by.
 	charts map[string][]byte
 	theme  ooxmlTheme
+	// part is the part being written (the document, a header, a
+	// footer), whose relationships its links and pictures name, and
+	// running whether it is a header or footer, which numbers its pages.
+	part    string
+	running bool
+	// fields are the fields open where the writing is, outermost first,
+	// and paragraph the open and close tags of the paragraph it is in.
+	fields    []docxField
+	paragraph [2]string
 }
 
 func openDOCX(o *ooxml) (*Document, error) {
@@ -60,7 +69,7 @@ func openDOCX(o *ooxml) (*Document, error) {
 		return nil, err
 	}
 	c := &docx{o: o, styles: map[string]docxStyle{}, nums: map[string][]docxLevel{},
-		media: map[string]string{}}
+		media: map[string]string{}, part: "word/document.xml", body: &strings.Builder{}}
 	c.readStyles()
 	c.readNumbering()
 	c.readNotes()
@@ -70,7 +79,8 @@ func openDOCX(o *ooxml) (*Document, error) {
 		return nil, fmt.Errorf("%w: the document has no body", ErrInvalid)
 	}
 	c.sheet.WriteString("body{margin:0}\ntable{border-collapse:collapse}\n" +
-		"td,th{border:1px solid #999;padding:2px 4px;vertical-align:top}\n")
+		"td,th{border:1px solid #999;padding:2px 4px;vertical-align:top}\n" +
+		"a.ref{color:inherit;text-decoration:none}\n")
 	c.writeStyles()
 	c.body.WriteString(`<?xml version="1.0" encoding="utf-8"?>` + "\n" +
 		`<html xmlns="http://www.w3.org/1999/xhtml"><head>` +
@@ -83,6 +93,7 @@ func openDOCX(o *ooxml) (*Document, error) {
 	d := &Document{kind: KindDOCX}
 	d.meta = c.metadata()
 	d.natural = c.pageBox(body)
+	d.running = c.runningMatter(body.child("sectPr"))
 	html, sheet := []byte(c.body.String()), []byte(c.sheet.String())
 	d.read = func(p string) ([]byte, error) {
 		switch p {
@@ -159,7 +170,7 @@ func (c *docx) pageBox(body *xnode) LayoutOptions {
 		o.Height = twips(sz.at("h"))
 	}
 	if m := sect.child("pgMar"); m != nil {
-		o.Margin = twips(m.at("left"))
+		o.Margins = [4]float32{twips(m.at("top")), twips(m.at("right")), twips(m.at("bottom")), twips(m.at("left"))}
 	}
 	return o
 }
@@ -451,26 +462,39 @@ func (c *docx) para(n *xnode, depth int) {
 	pPr := n.child("pPr")
 	style, _ := pPr.val("pStyle")
 	level, list := c.listOf(pPr)
+	tag := c.tagOf(style)
 	if list {
 		c.openLists(level, c.nums[numID(pPr)])
-		c.body.WriteString("<li")
+		tag = "li"
 	} else {
 		c.closeLists(0)
-		c.body.WriteString("<" + c.tagOf(style))
 	}
+	open := "<" + tag
 	if style != "" {
-		c.body.WriteString(` class="` + cssClass(style) + `"`)
+		open += ` class="` + cssClass(style) + `"`
 	}
 	if v := c.rules(pPr, nil); v != "" {
-		c.body.WriteString(` style="` + v + `"`)
+		open += ` style="` + v + `"`
 	}
-	c.body.WriteString(">")
+	open += ">"
+	outer := c.paragraph
+	c.paragraph = [2]string{open, "</" + tag + ">"}
+	c.body.WriteString(open)
 	c.runs(n, depth)
-	if list {
-		c.body.WriteString("</li>")
-		return
+	c.closeFieldLinks()
+	c.body.WriteString(c.paragraph[1])
+	c.paragraph = outer
+}
+
+// pageBreak breaks the page where the writing is: the paragraph closes,
+// a break follows it, and the paragraph opens again after it, as Word
+// carries a paragraph over the break.
+func (c *docx) pageBreak() string {
+	if c.paragraph[0] == "" {
+		return `<div style="page-break-after:always"></div>`
 	}
-	c.body.WriteString("</" + c.tagOf(style) + ">")
+	c.closeFieldLinks()
+	return c.paragraph[1] + `<div style="page-break-after:always"></div>` + c.paragraph[0]
 }
 
 func numID(pPr *xnode) string {
@@ -604,7 +628,7 @@ func (c *docx) runs(n *xnode, depth int) {
 		case "r":
 			c.run(k)
 		case "hyperlink":
-			href := c.o.external("word/document.xml", k.rel("id"))
+			href := c.o.external(c.part, k.rel("id"))
 			if href == "" {
 				if v := k.at("anchor"); v != "" {
 					href = "#" + v
@@ -623,6 +647,12 @@ func (c *docx) runs(n *xnode, depth int) {
 			}
 		case "smartTag", "ins", "sdt", "sdtContent":
 			c.runs(k, depth+1)
+		case "fldSimple":
+			c.fieldBegin()
+			c.fields[len(c.fields)-1].instr = k.at("instr")
+			c.fieldSeparate()
+			c.runs(k, depth+1)
+			c.fieldEnd()
 		}
 	}
 }
@@ -663,8 +693,28 @@ func (c *docx) run(r *xnode) {
 	}
 	var body strings.Builder
 	var notes [][2]string
+	flush := func() {
+		if body.Len() > 0 && !c.hidden() {
+			c.body.WriteString(open + body.String() + shut)
+		}
+		body.Reset()
+	}
 	for _, k := range r.kids {
 		switch k.name {
+		case "fldChar":
+			flush()
+			switch k.at("fldCharType") {
+			case "begin":
+				c.fieldBegin()
+			case "separate":
+				c.fieldSeparate()
+			case "end":
+				c.fieldEnd()
+			}
+		case "instrText":
+			if n := len(c.fields); n > 0 {
+				c.fields[n-1].instr += k.text
+			}
 		case "t":
 			body.WriteString(esc(k.text))
 		case "delText", "rPr":
@@ -672,7 +722,10 @@ func (c *docx) run(r *xnode) {
 			body.WriteString("&#9;")
 		case "br":
 			if k.at("type") == "page" {
-				body.WriteString(`<span style="page-break-after:always"></span>`)
+				flush()
+				if !c.hidden() {
+					c.body.WriteString(c.pageBreak())
+				}
 				continue
 			}
 			body.WriteString("<br/>")
@@ -693,9 +746,7 @@ func (c *docx) run(r *xnode) {
 			notes = append(notes, [2]string{"endnote", k.at("id")})
 		}
 	}
-	if body.Len() > 0 {
-		c.body.WriteString(open + body.String() + shut)
-	}
+	flush()
 	for _, v := range notes {
 		c.note(v[0], v[1], 0)
 	}
@@ -782,7 +833,7 @@ func (c *docx) picture(n *xnode, depth int) string {
 		return c.chart(n, ch)
 	}
 	id := findRel(n, 0)
-	path := c.o.target("word/document.xml", id)
+	path := c.o.target(c.part, id)
 	if path == "" || !c.o.has(path) {
 		return ""
 	}
@@ -798,7 +849,7 @@ func (c *docx) chart(n, ch *xnode) string {
 		c.charts = map[string][]byte{}
 		c.theme = c.o.readTheme(c.o.themePart("word/document.xml"))
 	}
-	svg, ok := c.o.chartPart("word/document.xml", ch, c.theme, int(w), int(h))
+	svg, ok := c.o.chartPart(c.part, ch, c.theme, int(w), int(h))
 	if !ok {
 		return ""
 	}

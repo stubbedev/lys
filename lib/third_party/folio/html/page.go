@@ -27,6 +27,10 @@ type LayoutOptions struct {
 	Width, Height float32
 	// Margin is what is left blank around the text, in CSS pixels.
 	Margin float32
+	// Margins, when any is set, are what is left blank on each side,
+	// top, right, bottom and left, in place of Margin: a page set up as
+	// a word processor sets it up.
+	Margins [4]float32
 	// FontSize is the size the reader is set to, which every relative length
 	// resolves against. Zero is 16.
 	FontSize float32
@@ -60,7 +64,20 @@ func (o *LayoutOptions) or(def *LayoutOptions) LayoutOptions {
 	if v.Margin < 0 {
 		v.Margin = 0
 	}
+	if v.Margins == ([4]float32{}) && o != nil && o.Width <= 0 && o.Height <= 0 && o.Margin == 0 {
+		v.Margins = def.Margins
+	}
 	return v
+}
+
+// box is the column a page holds: where it starts from the page's left
+// and top edges, and how wide and tall it is.
+func (o LayoutOptions) box() (left, top, w, h float32) {
+	if o.Margins != ([4]float32{}) {
+		t, r, b, l := o.Margins[0], o.Margins[1], o.Margins[2], o.Margins[3]
+		return l, t, o.Width - l - r, o.Height - t - b
+	}
+	return o.Margin, o.Margin, o.Width - float32(2*o.Margin), o.Height - float32(2*o.Margin)
 }
 
 // laidPart is one part of the spine after it has been laid out.
@@ -100,8 +117,7 @@ type Page struct {
 func (d *Document) Layout(o *LayoutOptions) (int, error) {
 	opt := o.or(&d.natural)
 	d.pics.Bytes = d.ImageCacheBytes
-	cw := opt.Width - float32(2*opt.Margin)
-	ch := opt.Height - float32(2*opt.Margin)
+	_, _, cw, ch := opt.box()
 	if cw <= 0 || ch <= 0 {
 		return 0, fmt.Errorf("%w: page %gx%g leaves no room", ErrInvalid, opt.Width, opt.Height)
 	}
@@ -145,11 +161,16 @@ func (d *Document) Layout(o *LayoutOptions) (int, error) {
 
 // layPart lays one chapter out and returns its pages and its box tree apart, nil for an empty one.
 func (d *Document) layPart(it Item, opt LayoutOptions, media Media) (*laidPart, *box, []error) {
-	cw, ch := opt.Width-float32(2*opt.Margin), opt.Height-float32(2*opt.Margin)
 	root, err := d.ParsePart(it.Path)
 	if err != nil {
 		return nil, nil, []error{err}
 	}
+	return d.layRoot(it, root, opt, media)
+}
+
+// layRoot lays out the parsed markup root of the part it names.
+func (d *Document) layRoot(it Item, root *Node, opt LayoutOptions, media Media) (*laidPart, *box, []error) {
+	_, _, cw, ch := opt.box()
 	sheets := d.Stylesheets(it.Path, root)
 	if opt.UserSheet != nil {
 		sheets = append(sheets[:1:1], append([]*Stylesheet{opt.UserSheet}, sheets[1:]...)...)
@@ -213,7 +234,8 @@ func (d *Document) rootOf(p *laidPart) *box {
 	e := d.keepPart(p, nil)
 	e.once.Do(func() {
 		o := p.opt
-		media := Media{Width: o.Width - float32(2*o.Margin), Height: o.Height - float32(2*o.Margin), FontSize: o.FontSize}
+		_, _, cw, ch := o.box()
+		media := Media{Width: cw, Height: ch, FontSize: o.FontSize}
 		_, e.root, _ = d.layPart(p.item, o, media)
 	})
 	return e.root
@@ -419,22 +441,27 @@ func (p *Page) Run(dev gfx.Device, ctm raster.Matrix) error {
 	m := raster.Concat(p.pageMatrix(o), ctm)
 	r := &painter{dev: dev, ctm: m, top: p.top, bottom: p.bottom, vertical: p.part.vertical}
 	r.walk(p.doc.rootOf(p.part))
-	return errors.Join(r.errs...)
+	errs := r.errs
+	if p.doc.running != nil {
+		errs = append(errs, p.doc.running.draw(p, dev, ctm, o)...)
+	}
+	return errors.Join(errs...)
 }
 
 // pageMatrix maps the column the part was laid out in onto the page, in points.
 func (p *Page) pageMatrix(o LayoutOptions) raster.Matrix {
+	left, top, cw, _ := o.box()
 	if p.part != nil && p.part.vertical {
 		// The lines run down the page and the pages run right to left: the
 		// column turns a quarter and starts at the right edge.
 		return raster.Matrix{
 			B: pxPerPoint, C: -pxPerPoint,
-			E: float32((o.Width - o.Margin + p.top) * pxPerPoint), F: float32(o.Margin * pxPerPoint),
+			E: float32((left + cw + p.top) * pxPerPoint), F: float32(top * pxPerPoint),
 		}
 	}
 	return raster.Matrix{
 		A: pxPerPoint, D: pxPerPoint,
-		E: float32(o.Margin * pxPerPoint), F: float32((o.Margin - p.top) * pxPerPoint),
+		E: float32(left * pxPerPoint), F: float32((top - p.top) * pxPerPoint),
 	}
 }
 

@@ -162,8 +162,10 @@ type Document struct {
 	filepos map[string][]int
 	// chmHome is the page a CHM opens at.
 	chmHome string
-	// natural is the page size the document asks for.
+	// natural is the page size the document asks for, and running the
+	// headers and footers it repeats on its pages, nil for none.
 	natural LayoutOptions
+	running *runningMatter
 
 	// fontMu guards the font programs the book carries, read once each, and their metrics.
 	fontMu  sync.Mutex
