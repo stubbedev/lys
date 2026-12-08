@@ -169,5 +169,5 @@ func NeedsHelperFile(path string) bool {
 		return false
 	}
 	defer f.Close()
-	return NeedsHelper(f)
+	return NeedsHelper(newStream(f, f))
 }

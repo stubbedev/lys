@@ -17,12 +17,8 @@ import (
 // ErrNoProfile is a picture that embeds no colour profile.
 var ErrNoProfile = errors.New("imagedecode: no embedded colour profile")
 
-// The bounds an embedded profile is read within: its bytes, and how much
-// of a file's head is read at once to find it.
-const (
-	maxProfileBytes = 4 << 20
-	profileHead     = 8 << 10
-)
+// maxProfileBytes bounds an embedded profile.
+const maxProfileBytes = 4 << 20
 
 // EmbeddedProfile is the ICC profile the picture r holds embeds, where
 // its container says so before its pixels: a JPEG's APP2 ICC_PROFILE
@@ -88,15 +84,17 @@ func tiffOrder(head []byte) (binary.ByteOrder, bool) {
 	return nil, false
 }
 
-// headReader reads a file's structure from its head, read once, and
-// only past it from the file.
+// headReader reads a picture's structure at offsets, each read its
+// own bytes: from a stream, from what it keeps.
 type headReader struct {
 	r    io.ReaderAt
 	head []byte
 }
 
+// fill reads the first bytes the formats are told by, an ftyp box's
+// brands among them.
 func (h *headReader) fill() error {
-	h.head = make([]byte, profileHead)
+	h.head = make([]byte, avifSniffBytes)
 	n, err := h.r.ReadAt(h.head, 0)
 	h.head = h.head[:n]
 	if err != nil && !errors.Is(err, io.EOF) {
@@ -109,9 +107,6 @@ func (h *headReader) fill() error {
 func (h *headReader) at(off int64, n int) ([]byte, error) {
 	if n < 0 || n > maxProfileBytes || off < 0 {
 		return nil, fmt.Errorf("%w: %d bytes at %d", ErrNoProfile, n, off)
-	}
-	if off+int64(n) <= int64(len(h.head)) {
-		return h.head[off : off+int64(n)], nil
 	}
 	b := make([]byte, n)
 	if _, err := h.r.ReadAt(b, off); err != nil {

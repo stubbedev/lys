@@ -38,14 +38,15 @@ func OpenStandIn(mem *memory.Shared, path string, box image.Point) (Scaled, bool
 		return Scaled{}, false, err
 	}
 	defer f.Close()
-	br := bufio.NewReaderSize(f, decodeReadSize)
+	st := newStream(f, f)
+	br := bufio.NewReaderSize(st, decodeReadSize)
 	if head, _ := br.Peek(avifSniffBytes); avif.Is(head) {
-		return avifStandIn(f, br, path, box)
+		return avifStandIn(st, br, path, box)
 	}
 	if !isJPEG(br) {
 		return Scaled{}, false, nil
 	}
-	return decodeJPEGScaled(mem, f, f, br, path, func(size image.Point) (uint, bool) {
+	return decodeJPEGScaled(mem, st, br, path, func(size image.Point) (uint, bool) {
 		shift := standInShift(size, box)
 		return shift, shift != 0
 	})
@@ -64,27 +65,29 @@ func OpenAtLeast(ctx context.Context, mem *memory.Shared, path string, side int)
 		return Scaled{}, err
 	}
 	defer f.Close()
-	br := bufio.NewReaderSize(ctxReader{ctx, f}, decodeReadSize)
+	st := newStream(ctxReader{ctx, f}, f)
+	br := bufio.NewReaderSize(st, decodeReadSize)
 	if isJPEG(br) {
-		scaled, _, err := decodeJPEGScaled(mem, ctxReader{ctx, f}, f, br, path, func(size image.Point) (uint, bool) {
+		scaled, _, err := decodeJPEGScaled(mem, st, br, path, func(size image.Point) (uint, bool) {
 			return atLeastShift(size, side), true
 		})
 		return scaled, err
 	}
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return Scaled{}, fmt.Errorf("decoding %s: %w", path, err)
+	if !st.rewind() {
+		return Scaled{}, fmt.Errorf("decoding %s: %w", path, errPastRecorded)
 	}
-	img, err := decodeFile(ctx, f, path)
+	img, err := decodeFile(ctx, st, f, path)
 	if err != nil {
 		return Scaled{}, err
 	}
 	return Scaled{Decoded{Image: img}, img.Bounds().Size()}, nil
 }
 
-// decodeJPEGScaled decodes the JPEG br buffers from f, into mem, at the
+// decodeJPEGScaled decodes the JPEG br buffers from s, into mem, at the
 // scale-down shift picks for its size, converted by the colour profile
-// file embeds (converterBefore); false when shift picks none.
-func decodeJPEGScaled(mem *memory.Shared, f io.ReadSeeker, file io.ReaderAt, br *bufio.Reader, path string, shift func(image.Point) (uint, bool)) (Scaled, bool, error) {
+// it embeds (converterBefore); false when shift picks none. Its head,
+// read for its size and profile, is read again from what s kept.
+func decodeJPEGScaled(mem *memory.Shared, s *stream, br *bufio.Reader, path string, shift func(image.Point) (uint, bool)) (Scaled, bool, error) {
 	cfg, err := stdjpeg.DecodeConfig(br)
 	if err != nil {
 		return Scaled{}, false, fmt.Errorf("reading the size of %s: %w", path, err)
@@ -94,14 +97,14 @@ func decodeJPEGScaled(mem *memory.Shared, f io.ReadSeeker, file io.ReaderAt, br 
 	if !ok {
 		return Scaled{}, false, nil
 	}
-	conv, err := converterBefore(file, path)
+	conv, err := converterBefore(s, path)
 	if err != nil {
 		return Scaled{}, false, fmt.Errorf("%s: %w", path, err)
 	}
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
+	if _, err := s.Seek(0, io.SeekStart); err != nil {
 		return Scaled{}, false, fmt.Errorf("decoding %s: %w", path, err)
 	}
-	br.Reset(f)
+	br.Reset(s)
 	img, pix, err := jpeg.DecodeScaled(br, mem, by)
 	if err != nil {
 		return Scaled{}, false, fmt.Errorf("decoding %s at 1/%d: %w", path, 1<<by, err)

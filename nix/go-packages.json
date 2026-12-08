@@ -895,6 +895,7 @@
       "runtime",
       "runtime/metrics",
       "strings",
+      "syscall",
       "testing"
     ]
   },

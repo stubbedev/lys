@@ -24,6 +24,7 @@ import (
 	"github.com/gen2brain/h265/heic"
 	"github.com/gen2brain/jxl"
 	"github.com/stubbedev/lys/lib/avif"
+	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/parallel"
 	_ "golang.org/x/image/bmp"  // BMP decoder
 	_ "golang.org/x/image/tiff" // TIFF decoder
@@ -264,21 +265,39 @@ func Open(path string) (image.Image, error) {
 }
 
 // OpenContext decodes the image file at path as Open does, and gives
-// up with ctx's error at the decoder's next read once ctx is done.
+// up with ctx's error at the decoder's next read once ctx is done. The
+// file is opened once and read once (newStream), so a pipe decodes.
 func OpenContext(ctx context.Context, path string) (image.Image, error) {
 	f, err := os.Open(path) //nolint:gosec // the caller's image path
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	return decodeFile(ctx, f, path)
+	return decodeFile(ctx, newStream(ctxReader{ctx, f}, f), f, path)
 }
 
-// decodeFile decodes the image file f, opened from path and read from
-// its start, as OpenContext does.
-func decodeFile(ctx context.Context, f *os.File, path string) (image.Image, error) {
-	r := ctxReader{ctx, f}
-	img, err := decodeImage(r, f, path)
+// OpenWithOrientation decodes the image file at path as Open does, and
+// is the orientation its EXIF block records (as Orientation reads it),
+// read from the same bytes, the file opened and read once: with
+// ErrNeedsHelper too, for the helper's decode to be turned by.
+func OpenWithOrientation(path string) (image.Image, exif.Orientation, error) {
+	f, err := os.Open(path) //nolint:gosec // the caller's image path
+	if err != nil {
+		return nil, exif.TopLeft, err
+	}
+	defer f.Close()
+	ctx := context.Background()
+	s := newStream(ctxReader{ctx, f}, f)
+	o := readOrientation(s, path)
+	img, err := decodeFile(ctx, s, f, path)
+	return img, o, err
+}
+
+// decodeFile decodes the picture s reads of the file f, opened from
+// path, from its start, as OpenContext does: TGA, which has no magic,
+// tried last, from s's start where s kept what was read, else from f's.
+func decodeFile(ctx context.Context, s *stream, f *os.File, path string) (image.Image, error) {
+	img, err := decodeImage(s, s, path)
 	switch {
 	case err == nil:
 		return img, nil
@@ -288,10 +307,16 @@ func decodeFile(ctx context.Context, f *os.File, path string) (image.Image, erro
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, fmt.Errorf("decoding %s: %w", path, ctxErr)
 	}
-	if _, seekErr := f.Seek(0, io.SeekStart); seekErr != nil {
-		return nil, err
+	var again io.Reader = s
+	if s.rewind() {
+		s.stopRecording()
+	} else {
+		if _, seekErr := f.Seek(0, io.SeekStart); seekErr != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		again = ctxReader{ctx, f}
 	}
-	if tga, tgaErr := decodeTGA(bufio.NewReader(r)); tgaErr == nil {
+	if tga, tgaErr := decodeTGA(bufio.NewReader(again)); tgaErr == nil {
 		return tga, nil
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {

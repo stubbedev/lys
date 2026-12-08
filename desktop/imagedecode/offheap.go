@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"image"
 	"image/draw"
-	"io"
 	"os"
 
 	"github.com/stubbedev/lys/lib/exif"
@@ -51,28 +50,31 @@ const decodeReadSize = 32 << 10
 
 // OpenOffHeap decodes the image file at path as Open does, a JPEG
 // straight into memory mem holds: its pixels until Free, and a
-// progressive scan's coefficients only while it decodes.
+// progressive scan's coefficients only while it decodes. The file is
+// opened once and read once.
 func OpenOffHeap(mem *memory.Shared, path string) (Decoded, error) {
 	f, err := os.Open(path) //nolint:gosec // the caller's image path
 	if err != nil {
 		return Decoded{}, err
 	}
 	defer f.Close()
-	return decodeOffHeap(mem, f, path)
+	return decodeOffHeap(mem, newStream(f, f), f, path)
 }
 
 // OpenOffHeapOriented decodes the image file at path as OpenOffHeap
 // does, turned as its EXIF orientation shows it: a picture stored
 // turned or mirrored comes back upright as an RGBA raster in mem, the
-// stored pixels freed.
+// stored pixels freed. The orientation is read from the bytes the
+// decode reads, the file opened and read once.
 func OpenOffHeapOriented(mem *memory.Shared, path string) (Decoded, error) {
 	f, err := os.Open(path) //nolint:gosec // the caller's image path
 	if err != nil {
 		return Decoded{}, err
 	}
 	defer f.Close()
-	o := readOrientation(f, path)
-	stored, err := decodeOffHeap(mem, f, path)
+	s := newStream(f, f)
+	o := readOrientation(s, path)
+	stored, err := decodeOffHeap(mem, s, f, path)
 	if err != nil || o == exif.TopLeft {
 		return stored, err
 	}
@@ -86,16 +88,17 @@ func OpenOffHeapOriented(mem *memory.Shared, path string) (Decoded, error) {
 	return shown, nil
 }
 
-// decodeOffHeap is OpenOffHeap's decode of f, the file at path, read
-// from its start.
-func decodeOffHeap(mem *memory.Shared, f *os.File, path string) (Decoded, error) {
-	br := bufio.NewReaderSize(f, decodeReadSize)
-	if isJPEG(br) {
-		conv, err := converterBefore(f, path)
+// decodeOffHeap is OpenOffHeap's decode of the picture s reads of the
+// file f, opened from path.
+func decodeOffHeap(mem *memory.Shared, s *stream, f *os.File, path string) (Decoded, error) {
+	var magic [2]byte
+	if n, _ := s.ReadAt(magic[:], 0); n == len(magic) && magic == [2]byte{0xff, 0xd8} {
+		conv, err := converterBefore(s, path)
 		if err != nil {
 			return Decoded{}, fmt.Errorf("%s: %w", path, err)
 		}
-		img, pix, err := jpeg.Decode(br, mem)
+		s.stopRecording()
+		img, pix, err := jpeg.Decode(bufio.NewReaderSize(s, decodeReadSize), mem)
 		if err != nil {
 			return Decoded{}, fmt.Errorf("decoding %s: %w", path, err)
 		}
@@ -105,10 +108,10 @@ func decodeOffHeap(mem *memory.Shared, f *os.File, path string) (Decoded, error)
 		}
 		return d, nil
 	}
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return Decoded{}, fmt.Errorf("decoding %s: %w", path, err)
+	if !s.rewind() {
+		return Decoded{}, fmt.Errorf("%s: %w", path, errPastRecorded)
 	}
-	img, err := decodeFile(context.Background(), f, path)
+	img, err := decodeFile(context.Background(), s, f, path)
 	if err != nil {
 		return Decoded{}, err
 	}

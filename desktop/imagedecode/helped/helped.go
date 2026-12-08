@@ -37,14 +37,14 @@ func Decode(data []byte) (image.Image, error) {
 type locate func(path string) (string, error)
 
 func open(helper locate, path string) (image.Image, error) {
-	img, err := imagedecode.Open(path)
+	img, o, err := imagedecode.OpenWithOrientation(path)
 	if errors.Is(err, imagedecode.ErrNeedsHelper) {
 		img, err = viaHelper(helper, path)
 	}
 	if err != nil {
 		return nil, err
 	}
-	return shown(img, imagedecode.Orientation(path))
+	return shown(img, o)
 }
 
 func decode(helper locate, data []byte) (image.Image, error) {
