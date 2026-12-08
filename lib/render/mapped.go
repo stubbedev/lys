@@ -1,6 +1,7 @@
 package render
 
 import (
+	"bytes"
 	"encoding/binary"
 	"image"
 	"math"
@@ -176,50 +177,58 @@ type axisCol struct {
 	left, right bool
 }
 
-// axisBits is the precision of the axis path's weights: a weight is a
-// fraction of axisOne. Twelve bits are the most for which a 32-bit lane
-// holds the vertical blend of two horizontal ones, 255·axisOne² plus
-// its rounding half. Rounding each of the two weights moves a channel by at
-// most 255/(2·axisOne), so a sample lands within 255/axisOne of the
-// exact blend, and bilinear's float32 within far less than the rest of
-// 1: the two round at most 1 apart.
+// The axis path's weights: a horizontal one is a fraction of rowOne, a
+// vertical one of colOne. A horizontal blend of two texels holds
+// 255·rowOne in a 16-bit lane, four channels to a uint64; a vertical
+// blend of two of those holds 255·rowOne·colOne plus its rounding half
+// in a 32-bit lane, two channels to a uint64. Rounding a weight to
+// 1/one moves a channel by at most 255/(2·one), so a sample lands
+// within 255/(2·rowOne) + 255/(2·colOne), about 0.53, of the exact
+// blend, and bilinear's float32 within far less than the rest of 1:
+// the two round at most 1 apart.
 const (
-	axisBits = 12
-	axisOne  = 1 << axisBits
+	rowBits = 8
+	rowOne  = 1 << rowBits
+	colBits = 12
+	colOne  = 1 << colBits
 	// pairLanes are the two 32-bit lanes of a uint64.
 	pairLanes = 0x0000_ffff_0000_ffff
 	// pairByte is a byte at the bottom of each 32-bit lane.
 	pairByte = 0x0000_00ff_0000_00ff
-	// pairHalf is half of axisOne² in each 32-bit lane: the vertical
-	// blend's rounding.
-	pairHalf = (axisOne * axisOne / 2) * (1 | 1<<32)
+	// pairHalf is half of rowOne·colOne in each 32-bit lane: the
+	// vertical blend's rounding.
+	pairHalf = (rowOne * colOne / 2) * (1 | 1<<32)
 )
 
 // texelRow is a texel row's horizontal blend at a column, scaled by
-// axisOne: channels B and G, then R and A, each in a 32-bit lane.
-type texelRow [2]uint64
+// rowOne, its channels in the 16-bit lanes of Color.spread.
+type texelRow uint64
 
-// axisWeight is f, of [0, 1], in axisOne parts, rounded half up: f·2·axisOne
+// weight is f, of [0, 1], in 1<<bits parts, rounded half up: f·2^(bits+1)
 // is exact in float32, and the halving rounds in integers.
-func axisWeight(f float32) uint64 { return (uint64(f*(2*axisOne)) + 1) >> 1 }
+func weight(f float32, bits uint) uint64 {
+	return (uint64(f*float32(uint64(2)<<bits)) + 1) >> 1
+}
 
-// lerpTexels is the horizontal blend l·(axisOne−w) + r·w of two
+// lerpTexels is the horizontal blend l·(rowOne−w) + r·w of two
 // premultiplied texels, exact in integers.
 func lerpTexels(l, r Color, w uint64) texelRow {
-	ls, rs := l.spread(), r.spread()
-	g := axisOne - w
-	return texelRow{(ls&pairLanes)*g + (rs&pairLanes)*w, (ls>>16&pairLanes)*g + (rs>>16&pairLanes)*w}
+	return texelRow(l.spread()*(rowOne-w) + r.spread()*w)
 }
 
 // lerp is the vertical blend of the horizontal blends t above and b
-// below by w, t·(axisOne−w) + b·w over axisOne², rounded half up, two
-// channels per lane. A lane holds at most 255·axisOne² plus the half, so
-// no channel carries into the next and none exceeds 255.
-func (t texelRow) lerp(b texelRow, w uint64) Color {
-	g := axisOne - w
-	lo := (t[0]*g + b[0]*w + pairHalf) >> (2 * axisBits) & pairByte
-	hi := (t[1]*g + b[1]*w + pairHalf) >> (2 * axisBits) & pairByte
-	return gather(lo | hi<<16)
+// below by w, t·(colOne−w) + b·w over rowOne·colOne, rounded half up,
+// spread into lanes: two channels per 32-bit lane, none carrying into
+// the next nor exceeding 255. Two equal rows blend to themselves
+// rounded, as the weights leave them.
+func (t texelRow) lerp(b texelRow, w uint64) uint64 {
+	if t == b {
+		return (uint64(t) + lanesHalf) >> rowBits & lanes
+	}
+	g := colOne - w
+	lo := (uint64(t)&pairLanes*g + uint64(b)&pairLanes*w + pairHalf) >> (rowBits + colBits) & pairByte
+	hi := (uint64(t)>>16&pairLanes*g + uint64(b)>>16&pairLanes*w + pairHalf) >> (rowBits + colBits) & pairByte
+	return lo | hi<<16
 }
 
 // axisSample is where coordinate q of a canvas pixel center lands, half
@@ -235,13 +244,14 @@ func axisSample(r [3]float32, q float32, axis int) (i int, f float32, ok bool) {
 }
 
 // blendAxis is blendMapped through an axis-aligned map: each column's
-// sample is placed once, and each texel row's horizontal blend once per
-// composite row it serves, kept for the next row down, from the first
+// sample is placed once, and each texel row's horizontal blend once,
+// kept for the composite rows below that it serves, from the first
 // column that samples src to the last. It places every sample where
-// bilinear does and blends the four texels in fixed point, two channels
-// per 32-bit lane (lerpTexels, texelRow.lerp), with no float in a
-// pixel's arithmetic: its pixels are the same on every architecture,
-// and each sample is within 1 per channel of bilinear's (axisBits).
+// bilinear does and blends the four texels in fixed point, across in
+// four 16-bit lanes and down in two 32-bit ones (lerpTexels,
+// texelRow.lerp), with no float in a pixel's arithmetic: its pixels are
+// the same on every architecture, and each sample is within 1 per
+// channel of bilinear's (rowBits).
 func (c *Canvas) blendAxis(dst, src Rect, m *Mapped, t texels) {
 	if cap(c.axisCols) < dst.W {
 		n := max(dst.W, c.w)
@@ -252,7 +262,7 @@ func (c *Canvas) blendAxis(dst, src Rect, m *Mapped, t texels) {
 	first, last := dst.W, -1
 	for i := range cols {
 		ix, fx, ok := axisSample(m.Inv[0], float32(dst.X+i)+0.5, 0)
-		col := axisCol{ix: ix, w: axisWeight(fx)}
+		col := axisCol{ix: ix, w: weight(fx, rowBits)}
 		col.left, col.right = ok && ix >= src.X && ix < src.X+src.W, ok && ix+1 >= src.X && ix+1 < src.X+src.W
 		if col.left || col.right {
 			first, last = min(first, i), i
@@ -274,13 +284,13 @@ func (c *Canvas) blendAxis(dst, src Rect, m *Mapped, t texels) {
 		case held && iy == have:
 		case held && iy == have+1:
 			top, bottom = bottom, top
-			c.blendTexelRow(bottom, cols, src, iy+1, t)
+			c.blendTexelRow(bottom, top, cols, src, iy+1, t)
 		default:
-			c.blendTexelRow(top, cols, src, iy, t)
-			c.blendTexelRow(bottom, cols, src, iy+1, t)
+			c.blendTexelRow(top, nil, cols, src, iy, t)
+			c.blendTexelRow(bottom, top, cols, src, iy+1, t)
 		}
 		have, held = iy, true
-		c.blendAxisRow(dst.X+first, y, top, bottom, axisWeight(fy))
+		c.blendAxisRow(dst.X+first, y, top, bottom, weight(fy, colBits))
 	}
 }
 
@@ -296,7 +306,7 @@ func (c *Canvas) blendAxisRow(x0, y int, top, bottom []texelRow, w uint64) {
 	row, bottom = row[:len(top)*4], bottom[:len(top)]
 	for i, tp := range top {
 		bt := bottom[i]
-		if tp == (texelRow{}) && bt == (texelRow{}) {
+		if tp|bt == 0 {
 			continue
 		}
 		src := tp.lerp(bt, w)
@@ -304,54 +314,99 @@ func (c *Canvas) blendAxisRow(x0, y int, top, bottom []texelRow, w uint64) {
 			continue
 		}
 		if bright {
-			src = brighten(src, c.bright)
+			src = brighten(gather(src), c.bright).spread()
 		}
 		if scale != 255 {
-			src = src.Scale(scale)
+			src = scaleLanes(src, scale)
 		}
 		o := i * 4
-		putPixel(row, o, src.overClamped(pixelAt(row, o)))
+		putPixel(row, o, overLanes(src, pixelAt(row, o)))
 		c.touched++
 	}
 }
 
+// axisChunk is how many columns of a texel row blendTexelRow reuses or
+// blends together.
+const axisChunk = 32
+
 // blendTexelRow fills out with texel row ty's horizontal blend at each
-// column: transparent outside src. A canvas's two texels inside src are
-// read as one word. It counts the columns it blends.
-func (c *Canvas) blendTexelRow(out []texelRow, cols []axisCol, src Rect, ty int, t texels) {
+// column: transparent outside src. Where above holds row ty-1's blend,
+// each chunk of columns that reads the same texels from both rows
+// copies above's; a column's texel moves monotonically with it, so a
+// chunk reads only between its end columns' texels. It counts the
+// columns it blends.
+func (c *Canvas) blendTexelRow(out, above []texelRow, cols []axisCol, src Rect, ty int, t texels) {
 	out = out[:len(cols)]
 	if ty < src.Y || ty >= src.Y+src.H {
 		clear(out)
 		return
 	}
-	c.texelBlends += len(cols)
 	row, rgba := t.row(ty)
+	var prev []byte
+	if above != nil && row != nil && ty > src.Y {
+		prev, _ = t.row(ty - 1)
+	}
 	first := t.firstTexel()
+	for c0 := 0; c0 < len(cols); c0 += axisChunk {
+		c1 := min(c0+axisChunk, len(cols))
+		if prev != nil {
+			a, b := cols[c0].ix, cols[c1-1].ix
+			lo, hi := first+max(min(a, b), src.X)*4, first+min(max(a, b)+2, src.X+src.W)*4
+			if lo >= hi || bytes.Equal(row[lo:hi], prev[lo:hi]) {
+				copy(out[c0:c1], above[c0:c1])
+				continue
+			}
+		}
+		c.texelBlends += c1 - c0
+		blendTexels(out[c0:c1], cols[c0:c1], src, ty, t, row, rgba)
+	}
+}
+
+// texelOf is texel (px, ty) of t, read from row when it holds raster
+// bytes, which start at byte first.
+func texelOf(t texels, row []byte, rgba bool, first int, src Rect, px, ty int) Color {
+	if row == nil {
+		return t.tap(src, px, ty)
+	}
+	return texelAt(row, first+px*4, rgba)
+}
+
+// blendTexels is blendTexelRow's blend of the columns cols, from the
+// texels of row, ty's: a canvas's two texels read as one word.
+func blendTexels(out []texelRow, cols []axisCol, src Rect, ty int, t texels, row []byte, rgba bool) {
+	out = out[:len(cols)]
+	first := t.firstTexel()
+	if row != nil && !rgba {
+		for i := range cols {
+			col := &cols[i]
+			var p uint64
+			switch at := first + col.ix*4; {
+			case col.left && col.right:
+				p = pairAt(row, at)
+			case col.left:
+				p = uint64(pixelAt(row, at))
+			case col.right:
+				p = uint64(pixelAt(row, at+4)) << 32
+			}
+			if p == 0 {
+				out[i] = 0
+				continue
+			}
+			out[i] = lerpTexels(Color(p&math.MaxUint32), Color(p>>32), col.w)
+		}
+		return
+	}
 	for i := range cols {
 		col := &cols[i]
 		var l, r Color
-		at := first + col.ix*4
-		switch {
-		case row == nil:
-			if col.left {
-				l = t.tap(src, col.ix, ty)
-			}
-			if col.right {
-				r = t.tap(src, col.ix+1, ty)
-			}
-		case col.left && col.right && !rgba:
-			p := pairAt(row, at)
-			l, r = Color(p&math.MaxUint32), Color(p>>32)
-		default:
-			if col.left {
-				l = texelAt(row, at, rgba)
-			}
-			if col.right {
-				r = texelAt(row, at+4, rgba)
-			}
+		if col.left {
+			l = texelOf(t, row, rgba, first, src, col.ix, ty)
+		}
+		if col.right {
+			r = texelOf(t, row, rgba, first, src, col.ix+1, ty)
 		}
 		if l|r == 0 {
-			out[i] = texelRow{}
+			out[i] = 0
 			continue
 		}
 		out[i] = lerpTexels(l, r, col.w)

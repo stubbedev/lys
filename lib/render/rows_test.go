@@ -395,8 +395,8 @@ func refAxisBilinear(src Rect, x, y float32, at func(px, py int) Color) Color {
 		}
 		return at(px, py)
 	}
-	wx, wy := axisWeight(x-x0), axisWeight(y-y0)
-	return lerpTexels(tap(ix, iy), tap(ix+1, iy), wx).lerp(lerpTexels(tap(ix, iy+1), tap(ix+1, iy+1), wx), wy)
+	wx, wy := weight(x-x0, rowBits), weight(y-y0, colBits)
+	return gather(lerpTexels(tap(ix, iy), tap(ix+1, iy), wx).lerp(lerpTexels(tap(ix, iy+1), tap(ix+1, iy+1), wx), wy))
 }
 
 // sampler is a closure-fed sample of the texels around (x, y).

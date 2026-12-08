@@ -40,9 +40,10 @@ func (s Straight) Premultiply() Color {
 // Scale is the color with every channel multiplied by k through
 // [unorm.Mul], four lanes at once: an alpha or a coverage applied to a
 // premultiplied color, which stays premultiplied.
-func (c Color) Scale(k uint8) Color {
-	return gather(div255Lanes(c.spread()*uint64(k) + lanesHalf))
-}
+func (c Color) Scale(k uint8) Color { return gather(scaleLanes(c.spread(), k)) }
+
+// scaleLanes is Scale of a color spread into lanes, kept spread.
+func scaleLanes(l uint64, k uint8) uint64 { return div255Lanes(l*uint64(k) + lanesHalf) }
 
 // Unit returns the channels in R, G, B, A order, each over 255.
 func (c Color) Unit() [4]float32 {
@@ -105,8 +106,11 @@ func (c Color) spread() uint64 { return (uint64(c) | uint64(c)<<24) & lanes }
 
 func gather(l uint64) Color { return Color(uint32((l | l>>24) & math.MaxUint32)) }
 
-func (src Color) overClamped(dst Color) Color {
-	l := div255Lanes(dst.spread()*uint64(255-src.A())+lanesHalf) + src.spread()
+func (src Color) overClamped(dst Color) Color { return overLanes(src.spread(), dst) }
+
+// overLanes is overClamped of a source color spread into lanes.
+func overLanes(src uint64, dst Color) Color {
+	l := div255Lanes(dst.spread()*(255-src>>48)+lanesHalf) + src
 	return gather((l | l>>8&lanesOne*0xff) & lanes)
 }
 

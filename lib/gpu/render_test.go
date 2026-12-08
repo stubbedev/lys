@@ -1161,8 +1161,9 @@ func TestRenderCompositeCrossFadeMatchesTheCPUInOnePass(t *testing.T) {
 
 // A still picture drawn through a map, scaled and moved, turned, from a
 // sub-image with its own origin and under an opacity, matches the CPU,
-// and its texture uploads once: the frames after draw it again without
-// an upload.
+// the scaled and moved one within the fixed-point sample's 1 per
+// channel, and its texture uploads once: the frames after draw it again
+// without an upload.
 func TestRenderImageMappedMatchesTheCPUAndUploadsOnce(t *testing.T) {
 	d := openDevice(t)
 	rgba := image.NewRGBA(image.Rect(0, 0, 48, 36))
@@ -1174,7 +1175,7 @@ func TestRenderImageMappedMatchesTheCPUAndUploadsOnce(t *testing.T) {
 	}
 	still := render.NewStillImage(rgba)
 	sub := still.SubImage(image.Rect(8, 6, 40, 30))
-	parity(t, d, 160, 120, 3, 2, 3, func(cv *render.Canvas, frame int) {
+	parityWithin(t, d, axisSampleDiff, 160, 120, 3, 2, 3, func(cv *render.Canvas, frame int) {
 		cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 		z := []float64{1, 1.37, 0.71}[frame]
 		cv.DrawImageMapped(still, render.Rect{W: 48, H: 36}, render.Translate(10.5, 6).Mul(render.Scale(z, z)))
