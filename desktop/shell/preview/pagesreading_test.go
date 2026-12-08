@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/metafile/metafiletest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/odptest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odstest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odttest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/ppttest"
@@ -529,6 +530,32 @@ func TestAnOpenDocumentSpreadsheetShowsItsSheets(t *testing.T) {
 				t.Errorf("the first sheet links into pages %v, want the second sheet's", into)
 			}
 		})
+	}
+}
+
+// An OpenDocument presentation, packaged or flat, shows as its slides,
+// a thumbnail for each, its text read; a drawing shows as its pages.
+func TestAnOpenDocumentPresentationShowsItsSlides(t *testing.T) {
+	pic := pngData(t, image.NewGray(image.Rect(0, 0, 4, 4)))
+	for name, data := range map[string][]byte{"review.odp": odptest.Sample(pic), "review.fodp": odptest.Flat(pic)} {
+		t.Run(name, func(t *testing.T) {
+			f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), name), data))
+			p := f.v.pages
+			if p.doc.info.Layout != dochelper.Slides || p.Pages() != 2 || len(p.strip.thumbs) != 2 {
+				t.Fatalf("%s lays out %d pages as %d with %d thumbnails, want its two slides", name, p.Pages(), p.doc.info.Layout, len(p.strip.thumbs))
+			}
+			first, ok := p.read[0]
+			if !ok {
+				t.Fatal("the first slide drew without its text")
+			}
+			if found := first.text.Find("Quarterly Review"); len(found) != 1 {
+				t.Errorf("the first slide's text finds %d of its title, want one", len(found))
+			}
+		})
+	}
+	g := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "sketch.odg"), odptest.Drawing()))
+	if g.v.Renderer() != Document || g.v.pages.doc.info.Layout != dochelper.Paged || g.v.pages.Pages() != 1 {
+		t.Errorf("the drawing shows as %v laid out %d in %d pages, want one page", g.v.Renderer(), g.v.pages.doc.info.Layout, g.v.pages.Pages())
 	}
 }
 

@@ -136,9 +136,10 @@ func openODT(o *ooxml) (*Document, error) {
 	return readODT(o, styles, content, meta)
 }
 
-// openFlatODF reads a flat OpenDocument (.fodt, .fods), its one
-// document element holding its styles, content and metadata, its
-// pictures as base64: a text or a spreadsheet, as its body says.
+// openFlatODF reads a flat OpenDocument (.fodt, .fods, .fodp, .fodg),
+// its one document element holding its styles, content and metadata, its
+// pictures as base64: a text, a spreadsheet, a presentation or a
+// drawing, as its body says.
 func openFlatODF(b []byte) (*Document, error) {
 	root, err := parseMixed(b)
 	if err != nil {
@@ -148,8 +149,11 @@ func openFlatODF(b []byte) (*Document, error) {
 		return nil, fmt.Errorf("%w: the flat document's root is %s", ErrInvalid, root.name)
 	}
 	o := &ooxml{mem: map[string][]byte{}}
-	if root.child("body").child("spreadsheet") != nil {
+	switch body := root.child("body"); {
+	case body.child("spreadsheet") != nil:
 		return readODS(o, root, root, root)
+	case body.child("presentation") != nil, body.child("drawing") != nil:
+		return readODP(o, root, root, root)
 	}
 	return readODT(o, root, root, root)
 }

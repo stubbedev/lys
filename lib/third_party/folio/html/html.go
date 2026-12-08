@@ -69,6 +69,8 @@ const (
 	KindRTF
 	KindODT
 	KindODS
+	KindODP
+	KindODG
 )
 
 // String returns the name of the container.
@@ -106,6 +108,10 @@ func (k Kind) String() string {
 		return "ODT"
 	case KindODS:
 		return "ODS"
+	case KindODP:
+		return "ODP"
+	case KindODG:
+		return "ODG"
 	}
 	return "unknown"
 }

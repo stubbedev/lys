@@ -318,6 +318,7 @@ func (l *layout) flow(b *box, x, avail float32) {
 	}
 	l.y += bt + pt
 	top := l.y
+	firstSpan := len(l.spans)
 	savedX, savedY, savedW, savedH := l.posX, l.posY, l.posW, l.posH
 	own, definite := definiteHeight(s.Height, l.cbh)
 	if s.Position != PosStatic {
@@ -375,6 +376,9 @@ func (l *layout) flow(b *box, x, avail float32) {
 		l.y += pb + bb
 	}
 	b.h = max(l.y-b.y, 0)
+	if s.Clip {
+		l.spans = clipSpans(l.spans, firstSpan, b.y+b.h)
+	}
 	l.collapse(s.MarginBottom.Resolve(avail))
 	if s.BreakAfter == BreakAlways {
 		l.next = true
@@ -385,6 +389,21 @@ func (l *layout) flow(b *box, x, avail float32) {
 			shift(b, dx, dy)
 		}
 	}
+}
+
+// clipSpans are spans with those from first on, a clipping box's
+// content, cut at the box's bottom: what it clips takes no room on the
+// pages after it.
+func clipSpans(spans []lineSpan, first int, bottom float32) []lineSpan {
+	kept := spans[:first]
+	for _, sp := range spans[first:] {
+		if sp.top >= bottom {
+			continue
+		}
+		sp.bottom = min(sp.bottom, bottom)
+		kept = append(kept, sp)
+	}
+	return kept
 }
 
 // reachOf fills in the reach of every subtree.

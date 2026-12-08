@@ -330,7 +330,10 @@ type Style struct {
 	Width, Height                                        Length
 	MinWidth, MaxWidth, MinHeight, MaxHeight             Length
 
-	Position                    Position
+	Position Position
+	// Clip is set by an overflow other than visible: what the box holds
+	// draws, and takes room on its page, within its box alone.
+	Clip                        bool
 	Top, Right, Bottom, LeftPos Length
 
 	FontFamily []string
@@ -1190,6 +1193,13 @@ func applyProp(s *Style, name string, v value) bool {
 		setLength(&s.MinHeight, v)
 	case "max-height":
 		setLength(&s.MaxHeight, v)
+	case "overflow":
+		switch v.ident() {
+		case "visible":
+			s.Clip = false
+		case "hidden", "clip", "scroll", "auto":
+			s.Clip = true
+		}
 	case "position":
 		switch v.ident() {
 		case "static":
@@ -1493,6 +1503,8 @@ func copyProp(dst, src *Style, name string) bool {
 		dst.MinHeight = src.MinHeight
 	case "max-height":
 		dst.MaxHeight = src.MaxHeight
+	case "overflow":
+		dst.Clip = src.Clip
 	case "position":
 		dst.Position = src.Position
 	case "top":

@@ -56,11 +56,18 @@ func (p *painter) walk(b *box) {
 			p.marker(b, ln)
 		}
 	}
+	clip := b.style.Clip && b.w > 0 && b.h > 0
+	if clip {
+		p.dev.ClipPath(p.box(b.x, b.y, b.w, b.h), false, p.ctm, raster.InfiniteRect)
+	}
 	for i := range b.lines {
 		p.line(&b.lines[i], b.style)
 	}
 	for _, k := range b.kids {
 		p.walk(k)
+	}
+	if clip {
+		p.dev.PopClip()
 	}
 	if collapsed {
 		p.borders(b)

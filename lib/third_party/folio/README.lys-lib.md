@@ -661,3 +661,22 @@ numbers right-aligned, its cell style a cell format, columns' widths,
 rows' heights, hidden rows, columns and tables, spans and links, the
 repeated ends of the grid bounded. The ODF readers share their styles
 (`odfStyles`), parts and metadata.
+
+### OpenDocument presentations and drawings
+
+`html/odp.go`: an OpenDocument presentation or drawing (packaged,
+template or flat; `KindODP`, `KindODG`) is a page of its master page's
+page layout for each `draw:page`: its drawing-page background, its
+master page's shapes that fill no placeholder, and its own shapes and
+groups, each where its frame or transform places it; custom shapes by
+their geometry type (as DrawingML presets) or their plain enhanced path,
+rectangles, ellipses, lines, polygons, polylines and paths filled and
+outlined as their graphic styles say, turned in their pictures; frames'
+pictures, tables and text, in their presentation or graphic styles.
+
+### Overflow clips
+
+`html/css_value.go`, `html/layout.go`, `html/draw.go`: an `overflow`
+other than visible clips a box (`Style.Clip`): what it holds draws within
+it, and takes no room on its pages past it, so a slide's shape off the
+slide makes no page of its own.
