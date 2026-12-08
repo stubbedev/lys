@@ -3,6 +3,8 @@ package html
 import (
 	"errors"
 	"image/color"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -115,4 +117,78 @@ func FuzzRTFDocument(f *testing.F) {
 			}
 		}
 	})
+}
+
+// rtfdBundle writes rtftest's RTFD bundle, its picture red, into a
+// directory with a picture beside it the bundle must not read, and is
+// the bundle's path.
+func rtfdBundle(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "secret.png"), []byte(pngOf(t, 4, 4, color.NRGBA{0, 0, 255, 255})), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bundle := filepath.Join(dir, "notes.rtfd")
+	if err := os.Mkdir(bundle, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range rtftest.RTFD([]byte(pngOf(t, 4, 4, color.NRGBA{255, 0, 0, 255}))) {
+		if err := os.WriteFile(filepath.Join(bundle, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return bundle
+}
+
+// An RTFD bundle reads as its TXT.rtf, its picture attachment drawn
+// from the bundle at the size it is given and the attachment character
+// after it left out; an attachment the bundle does not hold, and one
+// naming a file outside the bundle, draw nothing.
+func TestAnRTFDBundleReads(t *testing.T) {
+	d, err := OpenRTFD(rtfdBundle(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, _ := pageText(t, d, 0)
+	if !strings.Contains(plain, "Before the picture.") || !strings.Contains(plain, "After the picture.") || strings.Contains(plain, "¬") {
+		t.Errorf("the bundle reads %q, want its text without the attachment characters", plain)
+	}
+	var media []string
+	for _, it := range d.Manifest() {
+		if strings.HasPrefix(it.Path, "media/") {
+			media = append(media, it.Path+" "+it.Type)
+		}
+	}
+	if len(media) != 1 || media[0] != "media/image1.png image/png" {
+		t.Errorf("the bundle keeps pictures %q, want its one attachment", media)
+	}
+	img := pageImage(t, d, 0)
+	red, blue := 0, 0
+	for k := 0; k+3 < len(img.Pix); k += 4 {
+		switch [3]byte{img.Pix[k], img.Pix[k+1], img.Pix[k+2]} {
+		case [3]byte{255, 0, 0}:
+			red++
+		case [3]byte{0, 0, 255}:
+			blue++
+		}
+	}
+	if red < 96*48*9/10 || blue != 0 {
+		t.Errorf("the page draws %d red and %d blue pixels, want the 96 by 48 attachment and nothing from outside the bundle", red, blue)
+	}
+}
+
+// A directory that holds no TXT.rtf, or one that is not RTF, is no RTFD
+// bundle.
+func TestADirectoryOfNoRTFIsNoBundle(t *testing.T) {
+	empty := t.TempDir()
+	if _, err := OpenRTFD(empty); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a directory of no TXT.rtf opens with %v, want invalid", err)
+	}
+	other := t.TempDir()
+	if err := os.WriteFile(filepath.Join(other, "TXT.rtf"), []byte("plain text"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenRTFD(other); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a bundle whose TXT.rtf is not RTF opens with %v, want invalid", err)
+	}
 }

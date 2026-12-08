@@ -629,3 +629,11 @@ Greek and Cyrillic and Noto Sans Hebrew (both Regular, SIL Open Font
 License 1.1, `fallback/OFL.txt`), which the fallback reaches after the
 machine's fonts and before Symbol, so text in those scripts draws on a
 machine without fonts of its own.
+
+### RTFD bundles
+
+`html/rtf.go`, `doc/doc.go`: `html.OpenRTFD` reads an RTFD bundle, a
+directory holding its text as `TXT.rtf`, its `\NeXTGraphic` attachments
+read through an `os.Root` of the bundle, so none outside it, and drawn at
+their size, the attachment character after each dropped. `doc.Open` of a
+directory opens it so.

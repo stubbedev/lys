@@ -155,7 +155,8 @@ func RegisterPictureDecoder(name, magic string, dec PictureDecoder) {
 	gfx.RegisterPictureDecoder(name, magic, dec)
 }
 
-// Open reads the named file, deciding from its contents what it is.
+// Open reads the named file, deciding from its contents what it is; a
+// directory is read as an RTFD bundle.
 func Open(name string) (Document, error) {
 	f, err := os.Open(name)
 	if err != nil {
@@ -165,6 +166,14 @@ func Open(name string) (Document, error) {
 	if err != nil {
 		f.Close()
 		return nil, err
+	}
+	if fi.IsDir() {
+		f.Close()
+		d, err := html.OpenRTFD(name)
+		if err != nil {
+			return nil, err
+		}
+		return bookDoc{d, nil}, nil
 	}
 	d, err := newReader(f, fi.Size(), f)
 	if err != nil {

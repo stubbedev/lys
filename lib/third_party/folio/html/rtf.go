@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,6 +36,7 @@ const (
 	rtfInfo
 	rtfFieldInst
 	rtfPicture
+	rtfAttachment
 )
 
 // rtfChar is a run's properties: its font, size in half-points, colours
@@ -84,6 +87,17 @@ type rtfCell struct {
 
 // rtfDoc is an RTF document being read into the markup of a document.
 type rtfDoc struct {
+	// attach reads an RTFD bundle's attachment by its name, nil for an
+	// RTF document, which has none; attachment is the one being read: its
+	// name while naming, and its size in twips, and dropMark reports the
+	// attachment character after it, which the attachment stands for.
+	attach     func(name string) ([]byte, error)
+	attachment struct {
+		name   strings.Builder
+		naming bool
+		w, h   int
+	}
+	dropMark   bool
 	src        []byte
 	at         int
 	stack      []rtfState
@@ -167,7 +181,50 @@ func openRTF(r io.ReaderAt, size int64) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &rtfDoc{src: src, codepage: "windows-1252", fonts: map[int]rtfFont{}, media: map[string]docPicture{},
+	return readRTF(src, nil)
+}
+
+// rtfdText is the RTF an RTFD bundle keeps its text in.
+const rtfdText = "TXT.rtf"
+
+// OpenRTFD reads an RTFD bundle, the directory dir: its text, TXT.rtf, as
+// an RTF document, the pictures its \NeXTGraphic attachments name read
+// from the bundle and from nowhere outside it.
+func OpenRTFD(dir string) (*Document, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("%w: opening the bundle %s: %w", ErrInvalid, dir, err)
+	}
+	defer root.Close()
+	read := func(name string) ([]byte, error) {
+		f, err := root.Open(name)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		fi, err := f.Stat()
+		if err != nil {
+			return nil, err
+		}
+		if !fi.Mode().IsRegular() || fi.Size() > maxPartBytes {
+			return nil, fmt.Errorf("%w: %s is no file of at most %d bytes", ErrInvalid, name, maxPartBytes)
+		}
+		return io.ReadAll(io.LimitReader(f, maxPartBytes))
+	}
+	src, err := read(rtfdText)
+	if err != nil {
+		return nil, fmt.Errorf("%w: reading the bundle's %s: %w", ErrInvalid, rtfdText, err)
+	}
+	if !isRTF(src) {
+		return nil, fmt.Errorf("%w: the bundle's %s is not RTF", ErrInvalid, rtfdText)
+	}
+	return readRTF(src, read)
+}
+
+// readRTF reads the RTF src, an RTFD bundle's attachments through attach
+// (nil for an RTF document).
+func readRTF(src []byte, attach func(name string) ([]byte, error)) (*Document, error) {
+	d := &rtfDoc{src: src, attach: attach, codepage: "windows-1252", fonts: map[int]rtfFont{}, media: map[string]docPicture{},
 		body: &strings.Builder{}, page: [6]int{12240, 15840, 1800, 1440, 1800, 1440}, headers: map[string]string{}}
 	d.st = rtfState{char: rtfChar{size: 24}, uc: 1}
 	if err := d.read(); err != nil {
@@ -426,7 +483,15 @@ func (d *rtfDoc) star() {
 
 // text writes text where the group's destination sends it.
 func (d *rtfDoc) text(s string) {
+	if d.dropMark {
+		d.dropMark = false
+		s = strings.TrimPrefix(strings.TrimPrefix(s, "\u00ac"), "\ufffc")
+	}
 	switch d.st.dest {
+	case rtfAttachment:
+		if d.attachment.naming {
+			d.attachment.name.WriteString(s)
+		}
 	case rtfText:
 		if d.st.char.hidden {
 			return
@@ -663,6 +728,7 @@ func (d *rtfDoc) capture() func() string {
 // apply applies a control word.
 func (d *rtfDoc) apply(name string, param int, has bool) {
 	c, p := &d.st.char, &d.st.para
+	d.attachment.naming = false
 	on := !has || param != 0
 	switch name {
 	case "ansicpg":
@@ -865,6 +931,19 @@ func (d *rtfDoc) apply(name string, param int, has bool) {
 				*d.border = f[0] + " " + f[1] + " " + col
 			}
 		}
+	case "NeXTGraphic":
+		d.st.dest = rtfAttachment
+		d.attachment.name.Reset()
+		d.attachment.naming, d.attachment.w, d.attachment.h = true, 0, 0
+		d.st.onClose = append(d.st.onClose, d.attached)
+	case "width", "height":
+		if d.st.dest == rtfAttachment {
+			if name == "width" {
+				d.attachment.w = param
+			} else {
+				d.attachment.h = param
+			}
+		}
 	case "pict":
 		d.st.dest = rtfPicture
 		d.pict = &rtfPict{scaleX: 100, scaleY: 100}
@@ -1016,6 +1095,34 @@ func (d *rtfDoc) picture(p *rtfPict) {
 	d.media[name] = pic
 	d.markup(`<img src="` + name + `" style="width:` + px(round2(float64(float64(w)/twipsPerPixel))) + "px;height:" +
 		px(round2(float64(float64(h)/twipsPerPixel))) + `px"/>`)
+	d.wrote = true
+}
+
+// attached writes the picture an RTFD's attachment is, at the size its
+// \NeXTGraphic gives it, or its own; the attachment character after it
+// is dropped. An attachment of an RTF document, or one the bundle does
+// not hold, writes nothing.
+func (d *rtfDoc) attached() {
+	d.dropMark = true
+	name := strings.TrimSpace(d.attachment.name.String())
+	if d.attach == nil || name == "" {
+		return
+	}
+	data, err := d.attach(name)
+	if err != nil {
+		return
+	}
+	kind := chmType(name)
+	if !strings.HasPrefix(kind, "image/") {
+		return
+	}
+	path := "media/image" + strconv.Itoa(len(d.media)+1) + strings.ToLower(filepath.Ext(name))
+	d.media[path] = docPicture{data: data, kind: kind, name: path}
+	style := ""
+	if w, h := d.attachment.w, d.attachment.h; w > 0 && h > 0 {
+		style = ` style="width:` + px(round2(float64(float64(w)/twipsPerPixel))) + "px;height:" + px(round2(float64(float64(h)/twipsPerPixel))) + `px"`
+	}
+	d.markup(`<img src="` + path + `"` + style + `/>`)
 	d.wrote = true
 }
 

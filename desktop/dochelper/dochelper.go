@@ -14,8 +14,11 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/stubbedev/lys/desktop/mime"
 )
@@ -302,6 +305,18 @@ var types = []string{
 	"application/vnd.openxmlformats-officedocument.presentationml.template",
 	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 	"application/vnd.openxmlformats-officedocument.spreadsheetml.template",
+}
+
+// Bundle reports whether the directory at path is a document the
+// helper reads: an RTFD bundle, a directory named *.rtfd holding its
+// text as TXT.rtf. The MIME database types every directory as one, so
+// a bundle is known by its name and what it holds.
+func Bundle(path string) bool {
+	if !strings.EqualFold(filepath.Ext(path), ".rtfd") {
+		return false
+	}
+	st, err := os.Stat(filepath.Join(path, "TXT.rtf"))
+	return err == nil && st.Mode().IsRegular()
 }
 
 // Reads reports whether the helper reads, and thumbnails, files of

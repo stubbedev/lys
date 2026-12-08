@@ -544,6 +544,8 @@ func chmType(p string) string {
 		return "image/gif"
 	case ".bmp":
 		return "image/bmp"
+	case ".tif", ".tiff":
+		return "image/tiff"
 	case ".js":
 		return "application/javascript"
 	case ".hhc", ".hhk":

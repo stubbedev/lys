@@ -145,3 +145,34 @@ func TestTheHelperReadsDocumentsAndTheirSubtypes(t *testing.T) {
 		}
 	}
 }
+
+// A directory named *.rtfd holding TXT.rtf is a bundle the helper
+// reads; one without it, one of another name, and a file of that name
+// are not.
+func TestAnRTFDBundleIsTheHelpers(t *testing.T) {
+	dir := t.TempDir()
+	mk := func(name string, text bool) string {
+		p := filepath.Join(dir, name)
+		if err := os.Mkdir(p, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if text {
+			if err := os.WriteFile(filepath.Join(p, "TXT.rtf"), []byte(`{\rtf1 x}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return p
+	}
+	if !Bundle(mk("notes.rtfd", true)) || !Bundle(mk("UPPER.RTFD", true)) {
+		t.Error("an RTFD bundle is not the helper's")
+	}
+	file := filepath.Join(dir, "file.rtfd")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{mk("empty.rtfd", false), mk("notes.d", true), file} {
+		if Bundle(p) {
+			t.Errorf("%s is the helper's bundle", p)
+		}
+	}
+}

@@ -434,6 +434,38 @@ func TestAnRTFDocumentShowsAsPages(t *testing.T) {
 	}
 }
 
+// An RTFD bundle, a directory to the MIME database, shows as its pages
+// rather than a folder: its text read; a directory named like one but
+// holding no TXT.rtf shows as a folder.
+func TestAnRTFDBundleShowsAsPages(t *testing.T) {
+	bundle := filepath.Join(t.TempDir(), "notes.rtfd")
+	if err := os.Mkdir(bundle, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range rtftest.RTFD(pngData(t, image.NewGray(image.Rect(0, 0, 4, 4)))) {
+		writeFile(t, filepath.Join(bundle, name), data)
+	}
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], bundle)
+	p := f.v.pages
+	if f.v.Renderer() != Document || p.Pages() != 1 {
+		t.Fatalf("the bundle shows as %v of %d pages, want one page", f.v.Renderer(), p.Pages())
+	}
+	first, ok := p.read[0]
+	if !ok {
+		t.Fatal("the page drew without its text")
+	}
+	if found := first.text.Find("After the picture."); len(found) != 1 {
+		t.Errorf("the page's text finds %d of its last paragraph, want one", len(found))
+	}
+	fake := filepath.Join(t.TempDir(), "fake.rtfd")
+	if err := os.Mkdir(fake, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if g := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], fake); g.v.Renderer() != Folder {
+		t.Errorf("a directory named like a bundle without its text shows as %v, want a folder", g.v.Renderer())
+	}
+}
+
 // A page that runs past the viewport only at the width it takes
 // without the scrollbar's gutter (the letter's, 600 by 900, at the
 // report size) settles at one width, rather than growing and shrinking

@@ -35,3 +35,27 @@ func Sample(png []byte) string {
 		`}`,
 	}, "\n")
 }
+
+// RTFD is the files of an RTFD bundle as TextEdit writes one: TXT.rtf,
+// its paragraphs ended by an escaped newline, a picture attachment
+// "Pasted Graphic.png" (png) 96 by 48 pixels with the attachment
+// character after it, an attachment the bundle does not hold, one that
+// names a file beside the bundle (../secret.png) and the text after.
+func RTFD(png []byte) map[string][]byte {
+	text := strings.Join([]string{
+		`{\rtf1\ansi\ansicpg1252\cocoartf2761`,
+		`{\fonttbl\f0\fswiss\fcharset0 Helvetica;}`,
+		`{\colortbl;\red255\green255\blue255;}`,
+		`\paperw8640\paperh5760\margl720\margr720\margt720\margb720`,
+		`\pard\tx566\pardirnatural`,
+		``,
+		`\f0\fs24 \cf0 Before the picture.\`,
+		`{{\NeXTGraphic Pasted Graphic.png \width1440 \height720 \appleattachmentpadding0 \appleembedtype0 \appleaqc`,
+		`}` + "\xac" + `}\`,
+		`{{\NeXTGraphic Missing.png \width1440 \height720`,
+		`}` + "\xac" + `}{{\NeXTGraphic ../secret.png \width1440 \height720`,
+		`}` + "\xac" + `}\`,
+		`After the picture.}`,
+	}, "\n")
+	return map[string][]byte{"TXT.rtf": []byte(text), "Pasted Graphic.png": png}
+}
