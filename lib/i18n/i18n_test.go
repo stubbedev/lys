@@ -145,6 +145,18 @@ func TestLocalesExpandFromTheEnvironment(t *testing.T) {
 	}
 }
 
+// The locales of languages named outright are those of the environment
+// naming them, a repeat kept once, and none for none.
+func TestLocalesOfLanguagesNamedOutright(t *testing.T) {
+	want := []string{"nb_NO", "nb", "de_AT@euro", "de_AT", "de@euro", "de"}
+	if got := LocalesOf([]string{"nb_NO", "de_AT.UTF-8@euro", "nb"}); !slices.Equal(got, want) {
+		t.Errorf("LocalesOf = %v, want %v", got, want)
+	}
+	if got := LocalesOf(nil); len(got) != 0 {
+		t.Errorf("no languages gave %v", got)
+	}
+}
+
 func TestLoadPicksTheFirstLocaleWithACatalog(t *testing.T) {
 	po, err := os.ReadFile("testdata/pl.po")
 	if err != nil {

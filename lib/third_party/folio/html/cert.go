@@ -16,6 +16,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	xhtml "golang.org/x/net/html"
 )
@@ -47,8 +48,9 @@ type certItem struct {
 // DER certificates, a PKCS #7 bundle or a PKCS #12 file's unencrypted
 // certificates. One page of what it holds: each certificate's subject,
 // issuer, serial number, version, signature algorithm, validity in the
-// reader's zone, public key, key usages, alternative names, whether it is
-// an authority, and its fingerprints; a private key or a request named
+// reader's zone and whether it holds at the moment it is read (o.Now),
+// public key, key usages, alternative names, whether it is an
+// authority, and its fingerprints; a private key or a request named
 // only, nothing of a key shown; a part protected by a password said so.
 func openCertificates(r io.ReaderAt, size int64, o Options) (*Document, error) {
 	b, err := readAll(r, size)
@@ -312,6 +314,9 @@ func certificatesPage(items []certItem, o Options) []byte {
 		row(LabelSerial, colonHex(c.SerialNumber.Bytes()))
 		row(LabelVersion, strconv.Itoa(c.Version))
 		row(LabelSignature, c.SignatureAlgorithm.String())
+		if !o.Now.IsZero() {
+			row(LabelStatus, o.Words.Label(validity(c, o.Now)))
+		}
 		row(LabelNotBefore, o.Words.DateTime(c.NotBefore.In(o.Zone)))
 		row(LabelNotAfter, o.Words.DateTime(c.NotAfter.In(o.Zone)))
 		row(LabelPublicKey, publicKey(c))
@@ -333,6 +338,18 @@ func certificatesPage(items []certItem, o Options) []byte {
 	}
 	b.WriteString("</body></html>")
 	return []byte(b.String())
+}
+
+// validity is whether a certificate is valid at now, expired or not yet
+// valid.
+func validity(c *x509.Certificate, now time.Time) Label {
+	switch {
+	case now.Before(c.NotBefore):
+		return LabelNotYetValid
+	case now.After(c.NotAfter):
+		return LabelExpired
+	}
+	return LabelValid
 }
 
 // colonHex is bytes as pairs of capital hex digits, spaced.

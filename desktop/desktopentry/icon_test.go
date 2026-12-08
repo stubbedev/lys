@@ -15,22 +15,22 @@ func TestIconLookup(t *testing.T) {
 	write(t, system, "odd.desktop", "[Desktop Action new]\nIcon=wrong\n[Desktop Entry]\nType=Application\nName=Odd\n")
 	dirs := []string{user, system}
 
-	if icon, ok := Icon("vlc", dirs); !ok || icon != "vlc" {
+	if icon, ok := Icon("vlc", dirs, nil); !ok || icon != "vlc" {
 		t.Errorf("vlc = %q, %v", icon, ok)
 	}
-	if icon, ok := Icon("vlc.desktop", dirs); !ok || icon != "vlc" {
+	if icon, ok := Icon("vlc.desktop", dirs, nil); !ok || icon != "vlc" {
 		t.Errorf("suffixed id = %q, %v", icon, ok)
 	}
-	if icon, _ := Icon("mpv", dirs); icon != "mpv-user" {
+	if icon, _ := Icon("mpv", dirs, nil); icon != "mpv-user" {
 		t.Errorf("mpv = %q, want the user entry", icon)
 	}
-	if _, ok := Icon("odd", dirs); ok {
+	if _, ok := Icon("odd", dirs, nil); ok {
 		t.Error("an Icon outside [Desktop Entry] was read")
 	}
-	if _, ok := Icon("missing", dirs); ok {
+	if _, ok := Icon("missing", dirs, nil); ok {
 		t.Error("a missing entry resolved")
 	}
-	if _, ok := Icon("", dirs); ok {
+	if _, ok := Icon("", dirs, nil); ok {
 		t.Error("the empty id resolved")
 	}
 }

@@ -279,7 +279,8 @@ func (c *Client) Close() error {
 }
 
 // ensure starts a helper and has it open the document, unless one is
-// running.
+// running, at the moment it asks: the clock is read here, at the
+// helper's edge, never inside it.
 func (c *Client) ensure() error {
 	if c.closed {
 		return errClosed
@@ -292,7 +293,7 @@ func (c *Client) ensure() error {
 		return err
 	}
 	c.proc = p
-	body, err := c.request(kindOpen, openRequest{Path: c.path})
+	body, err := c.request(kindOpen, openRequest{Path: c.path, Now: time.Now()})
 	if err == nil {
 		var info Info
 		if err = readJSON(kindOpen, body, &info); err == nil {

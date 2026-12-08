@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/dochelper/memorytest"
@@ -29,7 +30,7 @@ func TestTheHardLimitIsPastWhatTheProgramMaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := dochelper.Request{Input: "in.pdf", Output: "out.png", Size: 1, Memory: hard}
+	req := dochelper.Request{Input: "in.pdf", Output: "out.png", Size: 1, Memory: hard, Now: time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC)}
 	for _, c := range []struct {
 		allocate int64
 		want     error

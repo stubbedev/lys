@@ -60,7 +60,7 @@ func desktopFile(t *testing.T) *desktopentry.KeyFile {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kf, err := desktopentry.ParseKeyFile(data)
+	kf, err := desktopentry.ParseKeyFile(data, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

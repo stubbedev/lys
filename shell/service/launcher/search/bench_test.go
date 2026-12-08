@@ -93,7 +93,7 @@ func BenchmarkHighlights(b *testing.B) {
 
 // BenchmarkLoadApps reads this machine's desktop entries, off the UI loop.
 func BenchmarkLoadApps(b *testing.B) {
-	a := NewApps(Env{}, desktopentry.ApplicationDirs())
+	a := NewApps(Env{}, desktopentry.ApplicationDirs(), nil)
 	b.ReportAllocs()
 	for b.Loop() {
 		a.Load(context.Background(), func([]Entry) {})

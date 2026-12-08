@@ -128,7 +128,7 @@ func newDesktop(t *testing.T) *desktop {
 	d.Write(t, "data/mime/subclasses", "text/markdown text/plain\n")
 	d.session = session{
 		resolve: func() opener.Resolver {
-			return opener.NewResolver(mime.Load([]string{os.Getenv("XDG_DATA_HOME")}), desktopentry.AllApps(desktopentry.ApplicationDirs()))
+			return opener.NewResolver(mime.Load([]string{os.Getenv("XDG_DATA_HOME")}), desktopentry.AllApps(desktopentry.ApplicationDirs(), nil))
 		},
 		terminal: func() (string, error) {
 			t.Error("the terminal was asked")

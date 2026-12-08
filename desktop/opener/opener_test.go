@@ -47,7 +47,7 @@ func (f fixture) ran(t *testing.T, name string) string {
 }
 
 func testResolver() Resolver {
-	return NewResolver(mime.Load([]string{os.Getenv("XDG_DATA_HOME")}), desktopentry.AllApps(desktopentry.ApplicationDirs()))
+	return NewResolver(mime.Load([]string{os.Getenv("XDG_DATA_HOME")}), desktopentry.AllApps(desktopentry.ApplicationDirs(), nil))
 }
 
 func TestParseTarget(t *testing.T) {

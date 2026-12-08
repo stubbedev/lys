@@ -17,6 +17,9 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 )
 
+// reading is the moment the tests' documents are read at.
+var reading = time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC)
+
 func lineText(l dochelper.Line) string {
 	var b strings.Builder
 	for _, c := range l.Chars {
@@ -179,7 +182,7 @@ func TestAReaderShowsTimesInItsZone(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := NewReader(html.Options{Zone: time.FixedZone("UTC+5", 5*60*60), Words: html.Plain.Words})
-	if _, err := r.Open(path); err != nil {
+	if _, err := r.Open(path, reading); err != nil {
 		t.Fatal(err)
 	}
 	defer r.Close()
@@ -209,7 +212,7 @@ func TestAReaderSpeaksItsLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := NewReader(german)
-	if _, err := r.Open(path); err != nil {
+	if _, err := r.Open(path, reading); err != nil {
 		t.Fatal(err)
 	}
 	defer r.Close()
@@ -243,7 +246,7 @@ func TestAReaderHandsOverAnAttachment(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := NewReader(html.Plain)
-	if _, err := r.Open(path); err != nil {
+	if _, err := r.Open(path, reading); err != nil {
 		t.Fatal(err)
 	}
 	defer r.Close()
@@ -269,17 +272,17 @@ func TestAReaderHandsOverAnAttachment(t *testing.T) {
 // one that is no document, it refuses.
 func TestAReaderOpensOneDocument(t *testing.T) {
 	r := NewReader(html.Plain)
-	info, err := r.Open(filepath.Join("testdata", "jbig2.pdf"))
+	info, err := r.Open(filepath.Join("testdata", "jbig2.pdf"), reading)
 	if err != nil || info.Pages() != 3 {
 		t.Fatalf("opening jbig2.pdf = %+v, %v, want 3 pages", info, err)
 	}
-	if _, err := r.Open(filepath.Join("testdata", "cairo.pdf")); err == nil {
+	if _, err := r.Open(filepath.Join("testdata", "cairo.pdf"), reading); err == nil {
 		t.Error("a second document opened")
 	}
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Open(filepath.Join("testdata", "encrypted.pdf")); !errors.Is(err, dochelper.ErrEncrypted) {
+	if _, err := r.Open(filepath.Join("testdata", "encrypted.pdf"), reading); !errors.Is(err, dochelper.ErrEncrypted) {
 		t.Errorf("opening an encrypted PDF = %v, want ErrEncrypted", err)
 	}
 }

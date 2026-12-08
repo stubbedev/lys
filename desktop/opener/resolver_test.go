@@ -31,7 +31,7 @@ func resolverOver(t *testing.T, desktop string, files map[string]string) Resolve
 	for _, rel := range slices.Sorted(maps.Keys(files)) {
 		d.Write(t, rel, files[rel])
 	}
-	return NewResolver(mime.Load([]string{filepath.Join(d.Root, "data")}), desktopentry.AllApps(desktopentry.ApplicationDirs()))
+	return NewResolver(mime.Load([]string{filepath.Join(d.Root, "data")}), desktopentry.AllApps(desktopentry.ApplicationDirs(), nil))
 }
 
 func appIDs(apps []desktopentry.App) []string {

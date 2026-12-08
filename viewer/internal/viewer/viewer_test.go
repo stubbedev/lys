@@ -532,7 +532,7 @@ func TestOpenWithListsEveryOtherAppForTheType(t *testing.T) {
 	writeFile(t, filepath.Join(apps, "player.desktop"), []byte("[Desktop Entry]\nType=Application\nName=Player\nExec=player %f\nMimeType=video/mp4;\n"))
 	ids := func(mimeType string) []string {
 		var out []string
-		for _, a := range opener.NewResolver(mime.Load(nil), desktopentry.AllApps([]string{apps})).AppsBesides(mimeType, AppID) {
+		for _, a := range opener.NewResolver(mime.Load(nil), desktopentry.AllApps([]string{apps}, nil)).AppsBesides(mimeType, AppID) {
 			out = append(out, a.ID)
 		}
 		return out
@@ -546,7 +546,7 @@ func TestOpenWithListsEveryOtherAppForTheType(t *testing.T) {
 	if got := ids("application/pdf"); len(got) != 0 {
 		t.Errorf("a PDF opens with %v", got)
 	}
-	if _, ok := desktopentry.FindApp([]string{apps}, AppID+".desktop"); !ok {
+	if _, ok := desktopentry.FindApp([]string{apps}, AppID+".desktop", nil); !ok {
 		t.Error("the viewer's own entry does not load, so leaving it out proves nothing")
 	}
 }

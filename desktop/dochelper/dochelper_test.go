@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -81,6 +82,9 @@ func TestMappedDataIsTheVmDataLine(t *testing.T) {
 	}
 }
 
+// reading is the moment the tests' requests are asked at.
+var reading = time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC)
+
 // copenhagen is the time zone of Copenhagen.
 func copenhagen(t *testing.T) *time.Location {
 	t.Helper()
@@ -124,18 +128,23 @@ func TestTheHelpersZoneIsTheMachines(t *testing.T) {
 }
 
 // A request reads back as written, font directories in order, its time
-// zone by name, UTC where it named none, its languages in order, and an
-// input or output that looks like a flag stays a path.
+// zone by name, UTC where it named none, its languages in order, the
+// moment it was asked at, and an input or output that looks like a flag
+// stays a path.
 func TestARequestRoundTrips(t *testing.T) {
-	want := Request{Input: "-in.pdf", Output: "/tmp/out.png", Size: 256, Memory: 768 << 20, FontDirs: []string{"/usr/share/fonts", "/run/lys-fonts/1"}, Zone: copenhagen(t), Languages: []i18n.LangID{i18n.MustLangID("de"), i18n.MustLangID("en-GB")}}
+	want := Request{Input: "-in.pdf", Output: "/tmp/out.png", Size: 256, Memory: 768 << 20, FontDirs: []string{"/usr/share/fonts", "/run/lys-fonts/1"}, Zone: copenhagen(t), Languages: []i18n.LangID{i18n.MustLangID("de"), i18n.MustLangID("en-GB")}, Now: reading.In(copenhagen(t))}
 	got, err := ParseRequest(want.Args())
 	if err != nil || got.Zone.String() != "Europe/Copenhagen" {
 		t.Fatalf("ParseRequest(%q) = %+v, %v, want %+v", want.Args(), got, err, want)
 	}
-	got.Zone, want.Zone = nil, nil
+	if !got.Now.Equal(want.Now) {
+		t.Errorf("the request was asked at %v, want %v", got.Now, want.Now)
+	}
+	got.Zone, want.Zone, got.Now, want.Now = nil, nil, time.Time{}, time.Time{}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ParseRequest(%q) = %+v, want %+v", want.Args(), got, want)
 	}
+	want.Now = reading
 	if utc, err := ParseRequest(want.Args()); err != nil || utc.Zone != time.UTC {
 		t.Errorf("a request of no zone reads as %v, %v, want UTC", utc.Zone, err)
 	}
@@ -144,7 +153,7 @@ func TestARequestRoundTrips(t *testing.T) {
 // A request without its paths, or with a size or memory out of range,
 // is refused.
 func TestABadRequestIsRefused(t *testing.T) {
-	good := Request{Input: "in", Output: "out", Size: 128, Memory: 1 << 20}
+	good := Request{Input: "in", Output: "out", Size: 128, Memory: 1 << 20, Now: reading}
 	for name, r := range map[string]Request{
 		"no input":    {Output: "out", Size: 128, Memory: 1 << 20},
 		"zero size":   {Input: "in", Output: "out", Memory: 1 << 20},
@@ -160,10 +169,12 @@ func TestABadRequestIsRefused(t *testing.T) {
 		"one path":   good.Args()[:len(good.Args())-1],
 		"three":      append(good.Args(), "more"),
 		"bad flag":   append([]string{"-colour", "red"}, good.Args()...),
-		"bad number": {"-size", "big", "-memory", "1", "-zone", "UTC", "--", "in", "out"},
-		"no zone":    {"-size", "1", "-memory", "1", "--", "in", "out"},
-		"bad zone":   {"-size", "1", "-memory", "1", "-zone", "Nowhere/Atlantis", "--", "in", "out"},
-		"bad lang":   {"-size", "1", "-memory", "1", "-zone", "UTC", "-lang", "not a language!", "--", "in", "out"},
+		"bad number": {"-size", "big", "-memory", "1", "-zone", "UTC", "-now", "2026-03-02T09:30:00Z", "--", "in", "out"},
+		"no zone":    {"-size", "1", "-memory", "1", "-now", "2026-03-02T09:30:00Z", "--", "in", "out"},
+		"bad zone":   {"-size", "1", "-memory", "1", "-zone", "Nowhere/Atlantis", "-now", "2026-03-02T09:30:00Z", "--", "in", "out"},
+		"bad lang":   {"-size", "1", "-memory", "1", "-zone", "UTC", "-now", "2026-03-02T09:30:00Z", "-lang", "not a language!", "--", "in", "out"},
+		"no now":     {"-size", "1", "-memory", "1", "-zone", "UTC", "--", "in", "out"},
+		"bad now":    {"-size", "1", "-memory", "1", "-zone", "UTC", "-now", "yesterday", "--", "in", "out"},
 	} {
 		if _, err := ParseRequest(args); err == nil {
 			t.Errorf("%s: %q parsed", name, args)
@@ -303,6 +314,24 @@ func TestAnRTFDBundleIsTheHelpers(t *testing.T) {
 	for _, p := range []string{mk("empty.rtfd", false), mk("notes.d", true), file} {
 		if bundle(p) {
 			t.Errorf("%s is the helper's bundle", p)
+		}
+	}
+}
+
+// A bare command line is refused for want of its zone first, then, with
+// a zone, for want of its moment, then, with both, for want of its
+// paths: the order the packages' docthumb check runs the helper in.
+func TestARequestIsRefusedForWhatItLacksInOrder(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "lys-docthumb: no -zone"},
+		{[]string{"-zone", "UTC"}, "lys-docthumb: no -now"},
+		{[]string{"-zone", "UTC", "-now", "2026-01-01T00:00:00Z"}, "lys-docthumb: want an input and an output"},
+	} {
+		if _, err := ParseRequest(c.args); err == nil || !strings.HasPrefix(err.Error(), c.want) {
+			t.Errorf("ParseRequest(%q) = %v, want %q", c.args, err, c.want)
 		}
 	}
 }

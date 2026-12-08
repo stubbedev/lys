@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	libi18n "github.com/stubbedev/lys/lib/i18n"
 )
 
 // taskApp is what an app's desktop entry says: its name and icon, and
@@ -82,7 +83,7 @@ func lookUpApps(ids []string) map[string]taskApp {
 	}
 	fileIDs = slices.Compact(fileIDs)
 	byID := map[string]desktopentry.App{}
-	for _, app := range desktopentry.FindApps(desktopentry.ApplicationDirs(), fileIDs) {
+	for _, app := range desktopentry.FindApps(desktopentry.ApplicationDirs(), fileIDs, libi18n.Locales()) {
 		byID[app.ID] = app
 	}
 	out := make(map[string]taskApp, len(ids))

@@ -800,8 +800,9 @@ func TestADesktopLinkIsNamedInTheDesktopsLanguage(t *testing.T) {
 }
 
 // A certificate file shows as a page of its certificates, labelled in
-// the desktop's language; a PKCS #12 file's part protected by a password
-// is said so, and nothing of its key is shown.
+// the desktop's language, its validity told at the moment the helper
+// started; a PKCS #12 file's part protected by a password is said so,
+// and nothing of its key is shown.
 func TestACertificateShowsItsDetails(t *testing.T) {
 	t.Setenv("LANGUAGE", "de")
 	ca, leaf, _ := certtest.Chain()
@@ -813,7 +814,7 @@ func TestACertificateShowsItsDetails(t *testing.T) {
 			t.Errorf("%s shows as %v, want its page", name, f.v.Renderer())
 			continue
 		}
-		want := []string{"example.com", "Aussteller:", "SHA-256-Fingerabdruck:"}
+		want := []string{"example.com", "Aussteller:", "SHA-256-Fingerabdruck:", "Status:"}
 		if name == "bundle.p12" {
 			want = append(want, "Durch ein Passwort geschützt", "Privater Schlüssel")
 		}

@@ -7,10 +7,13 @@ import (
 
 // Options are how a document says what it composes rather than reads,
 // such as a message's header labels and date: the time zone its times
-// show in, and its words.
+// show in, its words, and the moment it is read at, which a
+// certificate's validity is told against; zero for none known, when it
+// is not told.
 type Options struct {
 	Zone  *time.Location
 	Words Words
+	Now   time.Time
 }
 
 // Words say what a document composes, in its reader's language.
@@ -32,10 +35,10 @@ type Words interface {
 	Repeats(r Recurrence, zone *time.Location) string
 	// Place is whose a contact's phone, address or other line is.
 	Place(p Place) string
-	// Localized is the variant of a value for the reader's language,
-	// among variants by the locale their file names them by (de_DE,
-	// de), or plain for none of them.
-	Localized(plain string, variants map[string]string) string
+	// Localized is key's value among a group of a desktop entry's
+	// entries, as written, in the reader's language: its variant
+	// key[locale] for it (key[de_DE], key[de]), else its own.
+	Localized(key string, entries map[string]string) string
 }
 
 // Place is whose a line of a contact is: a home's or a work's.
@@ -90,6 +93,10 @@ const (
 	LabelProtected
 	LabelYes
 	LabelNo
+	LabelStatus
+	LabelValid
+	LabelExpired
+	LabelNotYetValid
 )
 
 // labelNames are each label's line by the name the file gives it: a
@@ -102,12 +109,15 @@ var labelNames = [...]string{
 	LabelNotBefore: "Not Before", LabelNotAfter: "Not After", LabelPublicKey: "Subject Public Key Info", LabelKeyUsage: "Key Usage",
 	LabelExtKeyUsage: "Extended Key Usage", LabelAltNames: "Subject Alternative Name", LabelAuthority: "CA", LabelSHA256: "SHA-256",
 	LabelSHA1: "SHA-1", LabelPrivateKey: "PRIVATE KEY", LabelRequest: "CERTIFICATE REQUEST", LabelProtected: "ENCRYPTED",
-	LabelYes: "TRUE", LabelNo: "FALSE",
+	LabelYes: "TRUE", LabelNo: "FALSE", LabelStatus: "Status", LabelValid: "VALID", LabelExpired: "EXPIRED", LabelNotYetValid: "NOT YET VALID",
 }
 
 // bareLabels are the labels that name a thing or a value, said without
 // the colon of a line's label.
-var bareLabels = map[Label]bool{LabelPrivateKey: true, LabelRequest: true, LabelProtected: true, LabelYes: true, LabelNo: true}
+var bareLabels = map[Label]bool{
+	LabelPrivateKey: true, LabelRequest: true, LabelProtected: true, LabelYes: true, LabelNo: true,
+	LabelValid: true, LabelExpired: true, LabelNotYetValid: true,
+}
 
 // placeNames are each place by the TYPE a vCard gives it.
 var placeNames = [...]string{PlaceHome: "HOME", PlaceWork: "WORK"}
@@ -150,7 +160,7 @@ type Recurrence struct {
 // line labelled by the name the file gives it, a moment as RFC 3339 has
 // it to the minute, with its weekday, a size in decimal units, a
 // repeating event's rule as written, a contact's place by its TYPE, and
-// a localized value's plain variant.
+// a localized value's own.
 var Plain = Options{Zone: time.UTC, Words: plainWords{}}
 
 type plainWords struct{}
@@ -172,7 +182,7 @@ func (plainWords) Day(t time.Time) string { return t.Format("2006-01-02") }
 
 func (plainWords) Place(p Place) string { return placeNames[p] }
 
-func (plainWords) Localized(plain string, _ map[string]string) string { return plain }
+func (plainWords) Localized(key string, entries map[string]string) string { return entries[key] }
 
 func (plainWords) Size(n int) string { return byteSize(n) }
 

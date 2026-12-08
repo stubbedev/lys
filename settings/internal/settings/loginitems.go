@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/dbusx"
+	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -120,7 +121,7 @@ func readAutostart(d autostartDirs, desktops []string, readDir readDirFunc) ([]a
 	out := make([]autostartEntry, 0, len(order))
 	for _, id := range order {
 		e := byID[id]
-		kf, err := desktopentry.LoadKeyFile(cmp.Or(e.user, e.system))
+		kf, err := desktopentry.LoadKeyFile(cmp.Or(e.user, e.system), libi18n.Locales())
 		if err != nil {
 			return nil, fmt.Errorf("read the autostart entry %s: %w", cmp.Or(e.user, e.system), err)
 		}

@@ -54,11 +54,11 @@ func TestATerminalActionWithoutATerminalStaysAndSaysSo(t *testing.T) {
 	if err := os.WriteFile(entry, []byte("[Desktop Entry]\nType=Application\nName=Tui\nExec=tui %f\nTerminal=true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	app, ok := desktopentry.LoadApp("tui.desktop", entry)
+	app, ok := desktopentry.LoadApp("tui.desktop", entry, nil)
 	if !ok {
 		t.Fatal("the terminal app did not load")
 	}
-	apps := NewApps(ran.env(), nil)
+	apps := NewApps(ran.env(), nil, nil)
 	wantNoTerminalNotice(t, runAction(t, apps.Actions(Entry{Data: appData{app: &app}}), i18n.T("launcher-action-open")), "Tui", ran)
 
 	files := NewFiles(ran.env(), FilesConfig{})

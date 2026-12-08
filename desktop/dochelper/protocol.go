@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -296,7 +297,12 @@ func AttachmentName(attachment string) (string, error) {
 	return path.Base(attachment), nil
 }
 
-type openRequest struct{ Path string }
+// openRequest opens the document at Path, read at the moment Now, which
+// a certificate's validity is told at.
+type openRequest struct {
+	Path string
+	Now  time.Time
+}
 
 type attachmentRequest struct{ Path string }
 

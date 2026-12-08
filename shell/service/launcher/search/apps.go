@@ -30,12 +30,15 @@ const appWeight = 12
 
 // Apps offers the desktop entries, links included.
 type Apps struct {
-	env  Env
-	dirs []string
+	env           Env
+	dirs, locales []string
 }
 
-// NewApps searches dirs (desktopentry.ApplicationDirs).
-func NewApps(env Env, dirs []string) *Apps { return &Apps{env: env, dirs: dirs} }
+// NewApps searches dirs (desktopentry.ApplicationDirs), reading names
+// for locales (lib/i18n.Locales at the edge).
+func NewApps(env Env, dirs, locales []string) *Apps {
+	return &Apps{env: env, dirs: dirs, locales: locales}
+}
 
 // Spec implements Provider.
 func (*Apps) Spec() Spec { return Spec{Section: SectionApps, Weight: appWeight} }
@@ -51,7 +54,7 @@ func (*Apps) Whole() {}
 
 // Load implements Provider.
 func (a *Apps) Load(_ context.Context, publish func([]Entry)) {
-	installed := desktopentry.Installed(a.dirs)
+	installed := desktopentry.Installed(a.dirs, a.locales)
 	apps, links := installed.Apps, installed.Links
 	entries := make([]Entry, 0, len(apps)+len(links))
 	for i := range apps {

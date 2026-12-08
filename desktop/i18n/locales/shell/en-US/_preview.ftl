@@ -111,3 +111,7 @@ preview-cert-request = Certificate request
 preview-cert-protected = Protected by a password
 preview-yes = Yes
 preview-no = No
+preview-cert-status = Status:
+preview-cert-valid = Valid
+preview-cert-expired = Expired
+preview-cert-not-yet-valid = Not yet valid

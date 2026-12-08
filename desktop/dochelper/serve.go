@@ -6,15 +6,17 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"time"
 )
 
 // Handler is what a serving helper reads one document with: Open opens
-// it and says what it holds, before any of the others; Render draws a
+// it, read at the moment now, and says what it holds, before any of the
+// others; Render draws a
 // tile CheckTile allowed (a tile drawn in part is returned with the
 // error saying what was left out); Text and Links read a page of it;
 // Attachment reads a file it carries, which a Link names.
 type Handler interface {
-	Open(path string) (Info, error)
+	Open(path string, now time.Time) (Info, error)
 	Render(t Tile) (*image.RGBA, error)
 	Text(page int) (Text, error)
 	Links(page int) ([]Link, error)
@@ -76,7 +78,10 @@ func (s *server) answer(k kind, body []byte) error {
 		if err := readJSON(k, body, &req); err != nil {
 			return err
 		}
-		info, err := s.h.Open(req.Path)
+		if req.Now.IsZero() {
+			return s.fail(fmt.Errorf("%s: an open request of no moment", Program))
+		}
+		info, err := s.h.Open(req.Path, req.Now)
 		if err == nil {
 			err = info.validate()
 		}

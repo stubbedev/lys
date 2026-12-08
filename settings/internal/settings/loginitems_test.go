@@ -130,7 +130,7 @@ func TestAnAppIsAddedAsACopyAndOnlyYourOwnEntriesAreRemoved(t *testing.T) {
 	d, root := autostartFixture(t)
 	apps := filepath.Join(root, "applications")
 	put(t, filepath.Join(apps, "org.example.Notes.desktop"), "[Desktop Entry]\nType=Application\nName=Notes\nExec=true\n")
-	app, ok := desktopentry.LoadApp("org.example.Notes.desktop", filepath.Join(apps, "org.example.Notes.desktop"))
+	app, ok := desktopentry.LoadApp("org.example.Notes.desktop", filepath.Join(apps, "org.example.Notes.desktop"), nil)
 	if !ok {
 		t.Fatal("the fixture app does not load")
 	}

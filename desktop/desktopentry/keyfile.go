@@ -12,8 +12,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-
-	"github.com/stubbedev/lys/lib/i18n"
 )
 
 // DesktopGroup is the main group of a desktop entry.
@@ -30,11 +28,13 @@ type KeyFile struct {
 // ErrMalformed is a key file that does not parse.
 var ErrMalformed = errors.New("desktopentry: malformed key file")
 
-// ParseKeyFile parses a key file. Blank lines and # comments are
-// skipped; a key before any [group] or a line without '=' is
-// malformed, as GKeyFile refuses them.
-func ParseKeyFile(data []byte) (*KeyFile, error) {
-	kf := &KeyFile{groups: map[string]map[string]string{}, languages: i18n.Locales()}
+// ParseKeyFile parses a key file whose localized keys are read for
+// locales, most specific first (i18n.Locales at a program's edge, or
+// i18n.LocalesOf); none reads each key's own value. Blank lines and #
+// comments are skipped; a key before any [group] or a line without '='
+// is malformed, as GKeyFile refuses them.
+func ParseKeyFile(data []byte, locales []string) (*KeyFile, error) {
+	kf := &KeyFile{groups: map[string]map[string]string{}, languages: slices.Clone(locales)}
 	var group map[string]string
 	line := 0
 	for raw := range strings.SplitSeq(string(data), "\n") {
@@ -66,13 +66,14 @@ func ParseKeyFile(data []byte) (*KeyFile, error) {
 	return kf, nil
 }
 
-// LoadKeyFile reads and parses a key file from disk.
-func LoadKeyFile(path string) (*KeyFile, error) {
+// LoadKeyFile reads and parses a key file from disk, its localized keys
+// read for locales (ParseKeyFile).
+func LoadKeyFile(path string, locales []string) (*KeyFile, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // a desktop entry path the caller resolved
 	if err != nil {
 		return nil, err
 	}
-	return ParseKeyFile(data)
+	return ParseKeyFile(data, locales)
 }
 
 // HasGroup reports whether the group exists.
@@ -103,14 +104,33 @@ func (kf *KeyFile) String(group, key string) (string, bool) {
 }
 
 // LocaleString returns the best localized variant of a key
-// (Name[de_DE], Name[de], ...), else the plain key.
+// (Name[de_DE], Name[de], ...), else the plain key, as Localized has it
+// for the key file's languages.
 func (kf *KeyFile) LocaleString(group, key string) (string, bool) {
-	for _, lang := range kf.languages {
-		if v, ok := kf.String(group, key+"["+lang+"]"); ok {
+	return Localized(kf.groups[group], key, kf.languages)
+}
+
+// Localized is the value of key among a group's entries, as a key file
+// holds them, for the first of locales, most specific first (de_DE, de,
+// as i18n.LocalesOf has them), it has a variant for (key[de_DE],
+// key[de]), else key's own, its escapes decoded; false for neither.
+func Localized(entries map[string]string, key string, locales []string) (string, bool) {
+	v, ok := localizedRaw(entries, key, locales)
+	if !ok {
+		return "", false
+	}
+	return unescape(v), true
+}
+
+// localizedRaw is Localized's value with its escapes kept.
+func localizedRaw(entries map[string]string, key string, locales []string) (string, bool) {
+	for _, locale := range locales {
+		if v, ok := entries[key+"["+locale+"]"]; ok {
 			return v, true
 		}
 	}
-	return kf.String(group, key)
+	v, ok := entries[key]
+	return v, ok
 }
 
 // Bool reads a boolean key: exactly "true" or "false" (GKeyFile also
@@ -138,12 +158,11 @@ func (kf *KeyFile) List(group, key string) []string {
 
 // LocaleList is List over the best localized variant.
 func (kf *KeyFile) LocaleList(group, key string) []string {
-	for _, lang := range kf.languages {
-		if v, ok := kf.Raw(group, key+"["+lang+"]"); ok {
-			return splitList(v)
-		}
+	v, ok := localizedRaw(kf.groups[group], key, kf.languages)
+	if !ok {
+		return nil
 	}
-	return kf.List(group, key)
+	return splitList(v)
 }
 
 func splitList(v string) []string {

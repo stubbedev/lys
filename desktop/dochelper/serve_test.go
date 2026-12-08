@@ -82,8 +82,9 @@ func fakeHelper(args []string) int {
 // fake is a document of fakePages square pages, each drawn in a grey
 // of its number, and saying "page N".
 type fake struct {
-	memory int64
-	opened string
+	memory   int64
+	opened   string
+	openedAt time.Time
 }
 
 var fakeInfo = Info{
@@ -92,14 +93,14 @@ var fakeInfo = Info{
 	Outline: []Outline{{Title: "Plain", Page: pagePlain, Children: []Outline{{Title: "Left", Page: pageLeft}}}, {Title: "Out", Page: -1, URI: "https://example.org/"}},
 }
 
-func (f *fake) Open(path string) (Info, error) {
+func (f *fake) Open(path string, now time.Time) (Info, error) {
 	switch filepath.Base(path) {
 	case "damaged.pdf":
 		return Info{}, fmt.Errorf("%w: a test document", ErrDamaged)
 	case "empty.pdf":
 		return Info{}, nil
 	}
-	f.opened = path
+	f.opened, f.openedAt = path, now
 	return fakeInfo, nil
 }
 
@@ -127,7 +128,7 @@ func (f *fake) Render(t Tile) (*image.RGBA, error) {
 
 func (f *fake) becomeHog() error {
 	hog := filepath.Join(filepath.Dir(os.Args[0]), hogFile)
-	req := Request{Input: "in.pdf", Output: "out.png", Size: 1, Memory: f.memory}
+	req := Request{Input: "in.pdf", Output: "out.png", Size: 1, Memory: f.memory, Now: reading}
 	err := syscall.Exec(hog, append([]string{hog}, req.Args()...), nil)
 	return fmt.Errorf("fake helper: becoming %s: %w", hog, err)
 }
@@ -210,7 +211,7 @@ func replies(t *testing.T, out *bytes.Buffer) (kinds []kind, bodies [][]byte) {
 func TestServingRoundTripsEveryMessage(t *testing.T) {
 	tile := Tile{Page: pageLeft, Scale: 2, Rect: image.Rect(10, 20, 74, 52)}
 	in := frames(t,
-		kindOpen, openRequest{Path: "/doc.pdf"},
+		kindOpen, openRequest{Path: "/doc.pdf", Now: reading},
 		kindRender, tile,
 		kindText, pageRequest{Page: 2},
 		kindLinks, pageRequest{Page: pagePlain},
@@ -223,8 +224,8 @@ func TestServingRoundTripsEveryMessage(t *testing.T) {
 	if err := Serve(in, &out, h); err != nil {
 		t.Fatal(err)
 	}
-	if h.opened != "/doc.pdf" {
-		t.Errorf("the handler opened %q", h.opened)
+	if h.opened != "/doc.pdf" || !h.openedAt.Equal(reading) {
+		t.Errorf("the handler opened %q at %v, want /doc.pdf at %v", h.opened, h.openedAt, reading)
 	}
 	kinds, bodies := replies(t, &out)
 	if want := []kind{kindOpen, kindRender, kindText, kindLinks, kindFailed, kindClose}; !reflect.DeepEqual(kinds, want) {
@@ -251,16 +252,18 @@ func TestServingRoundTripsEveryMessage(t *testing.T) {
 	}
 }
 
-// A document the handler fails to open, or opens with no pages, is a
-// failure the request is answered with, and requests before an open
-// and a second open fail without ending the serving.
+// A document the handler fails to open, or opens with no pages, or an
+// open request of no moment, is a failure the request is answered with,
+// and requests before an open and a second open fail without ending the
+// serving.
 func TestServingAnswersARequestOutOfTurnWithAFailure(t *testing.T) {
 	in := frames(t,
 		kindText, pageRequest{Page: 0},
-		kindOpen, openRequest{Path: "/damaged.pdf"},
-		kindOpen, openRequest{Path: "/empty.pdf"},
+		kindOpen, openRequest{Path: "/damaged.pdf", Now: reading},
+		kindOpen, openRequest{Path: "/empty.pdf", Now: reading},
 		kindOpen, openRequest{Path: "/doc.pdf"},
-		kindOpen, openRequest{Path: "/doc.pdf"},
+		kindOpen, openRequest{Path: "/doc.pdf", Now: reading},
+		kindOpen, openRequest{Path: "/doc.pdf", Now: reading},
 		kindRender, Tile{Page: 0, Scale: 1, Rect: image.Rect(0, 0, 101, 10)},
 		kindRender, Tile{Page: 0, Scale: 0, Rect: image.Rect(0, 0, 1, 1)},
 	)
@@ -269,7 +272,7 @@ func TestServingAnswersARequestOutOfTurnWithAFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	kinds, bodies := replies(t, &out)
-	if want := []kind{kindFailed, kindFailed, kindFailed, kindOpen, kindFailed, kindFailed, kindFailed}; !reflect.DeepEqual(kinds, want) {
+	if want := []kind{kindFailed, kindFailed, kindFailed, kindFailed, kindOpen, kindFailed, kindFailed, kindFailed}; !reflect.DeepEqual(kinds, want) {
 		t.Fatalf("the replies are %v, want %v", kinds, want)
 	}
 	if err := readFailure(bodies[1]); !errors.Is(err, ErrDamaged) {
@@ -277,6 +280,9 @@ func TestServingAnswersARequestOutOfTurnWithAFailure(t *testing.T) {
 	}
 	if err := readFailure(bodies[2]); err == nil {
 		t.Error("a document of no pages opened")
+	}
+	if err := readFailure(bodies[3]); err == nil || !strings.Contains(err.Error(), "no moment") {
+		t.Errorf("an open request of no moment = %v, want refused", err)
 	}
 }
 
@@ -444,7 +450,7 @@ func TestAServingCommandLineRoundTrips(t *testing.T) {
 			t.Errorf("%q = %v, %v, want refused", args, ok, err)
 		}
 	}
-	if _, ok, err := ParseServing(Request{Input: "in", Output: "out", Size: 1, Memory: 1}.Args()); ok || err != nil {
+	if _, ok, err := ParseServing(Request{Input: "in", Output: "out", Size: 1, Memory: 1, Now: reading}.Args()); ok || err != nil {
 		t.Errorf("a thumbnail request read as serving: %v, %v", ok, err)
 	}
 	for name, s := range map[string]Serving{

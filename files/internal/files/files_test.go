@@ -56,7 +56,7 @@ func TestOpenWithOpensTheFilesInTheAppPicked(t *testing.T) {
 	if err := os.WriteFile(entry, []byte("[Desktop Entry]\nType=Application\nName=Viewer\nExec=sh %F\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	app, ok := desktopentry.LoadApp("viewer.desktop", entry)
+	app, ok := desktopentry.LoadApp("viewer.desktop", entry, nil)
 	if !ok {
 		t.Fatal("the fixture app does not load")
 	}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"time"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/doc"
 	"github.com/stubbedev/lys/lib/third_party/folio/gfx"
@@ -224,12 +225,15 @@ func NewReader(o html.Options) *Reader { return &Reader{o: o} }
 
 var _ dochelper.Handler = (*Reader)(nil)
 
-// Open opens the document at path and is what it holds.
-func (r *Reader) Open(path string) (dochelper.Info, error) {
+// Open opens the document at path, read at the moment now, and is what
+// it holds.
+func (r *Reader) Open(path string, now time.Time) (dochelper.Info, error) {
 	if r.d != nil {
 		return dochelper.Info{}, fmt.Errorf("docrender: opening %s with %s open", path, r.d.path)
 	}
-	d, err := Open(path, r.o)
+	o := r.o
+	o.Now = now
+	d, err := Open(path, o)
 	if err != nil {
 		return dochelper.Info{}, err
 	}

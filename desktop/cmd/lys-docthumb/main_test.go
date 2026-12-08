@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/buildtest"
 	"github.com/stubbedev/lys/lib/testhome"
@@ -71,7 +72,7 @@ func helper(t *testing.T, req dochelper.Request) (int, []byte) {
 
 func request(t *testing.T, input string, size int, memory int64) dochelper.Request {
 	t.Helper()
-	return dochelper.Request{Input: input, Output: filepath.Join(t.TempDir(), "page.png"), Size: size, Memory: memory}
+	return dochelper.Request{Input: input, Output: filepath.Join(t.TempDir(), "page.png"), Size: size, Memory: memory, Now: time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC)}
 }
 
 // The helper writes page 1 fitted into the size asked for, within the

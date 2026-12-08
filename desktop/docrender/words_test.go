@@ -48,10 +48,13 @@ func TestARecurrenceIsSaidInTheReadersLanguage(t *testing.T) {
 	if got := say("fr").Label(html.LabelAttendees); got != "Participants :" {
 		t.Errorf("fr labels the attendees %q", got)
 	}
-	for l := html.LabelFrom; l <= html.LabelNo; l++ {
+	for l := html.LabelFrom; l <= html.LabelNotYetValid; l++ {
 		if got := say("de").Label(l); got == "" || strings.Contains(got, "No localization") {
 			t.Errorf("de labels %d %q", l, got)
 		}
+	}
+	if got := say("de").Label(html.LabelExpired); got != "Abgelaufen" {
+		t.Errorf("de says an expired certificate %q", got)
 	}
 	if got := say("pt").Label(html.LabelProtected); got != "Protegido por palavra-passe" {
 		t.Errorf("pt says a protected part %q", got)
@@ -66,7 +69,7 @@ func TestARecurrenceIsSaidInTheReadersLanguage(t *testing.T) {
 // that has one, its language and region before its language alone, and
 // is the plain value for none.
 func TestALocalizedValueIsTheReadersLanguages(t *testing.T) {
-	variants := map[string]string{"de": "Seite", "de_AT": "Seite in Wien", "fr": "Page"}
+	variants := map[string]string{"Name": "Site", "Name[de]": "Seite", "Name[de_AT]": "Seite in Wien", "Name[fr]": "Page"}
 	for _, c := range []struct {
 		langs []string
 		want  string
@@ -85,7 +88,7 @@ func TestALocalizedValueIsTheReadersLanguages(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := o.Words.Localized("Site", variants); got != c.want {
+		if got := o.Words.Localized("Name", variants); got != c.want {
 			t.Errorf("for %v the value is %q, want %q", c.langs, got, c.want)
 		}
 	}

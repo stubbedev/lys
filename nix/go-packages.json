@@ -183,7 +183,8 @@
       "context",
       "os/exec",
       "path/filepath",
-      "testing"
+      "testing",
+      "time"
     ]
   },
   "desktop/cmd/lys-mtp-probe": {
@@ -319,7 +320,6 @@
       "desktop/spawn",
       "lib/atomicfile",
       "lib/fileuri",
-      "lib/i18n",
       "lib/third_party/godbus",
       "lib/xdg"
     ],
@@ -339,6 +339,7 @@
     "testImports": [
       "lib/dbustest",
       "lib/fdtest",
+      "lib/i18n",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -468,9 +469,11 @@
   },
   "desktop/docrender": {
     "imports": [
+      "desktop/desktopentry",
       "desktop/dochelper",
       "desktop/i18n",
       "desktop/i18n/locales/shell",
+      "lib/i18n",
       "lib/iwa",
       "lib/third_party/folio/doc",
       "lib/third_party/folio/font",
@@ -1194,6 +1197,7 @@
       "desktop/mime",
       "desktop/portal/permissions",
       "lib/fileuri",
+      "lib/i18n",
       "lib/xdg"
     ],
     "external": [
@@ -10320,6 +10324,7 @@
       "lib/fdnotify",
       "lib/glibclocale",
       "lib/hibernate",
+      "lib/i18n",
       "lib/icons",
       "lib/intconv",
       "lib/logind",
@@ -12207,6 +12212,7 @@
       "desktop/settingspage",
       "desktop/shlex",
       "lib/atomicfile",
+      "lib/i18n",
       "lib/intconv",
       "lib/peercred",
       "lib/recentfiles",
@@ -13091,6 +13097,7 @@
       "lib/dbusx",
       "lib/fileuri",
       "lib/glibclocale",
+      "lib/i18n",
       "lib/intconv",
       "lib/logind",
       "lib/logutil",

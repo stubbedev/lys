@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/html/certtest"
 )
@@ -96,6 +97,37 @@ func TestAFileOfNoCertificateIsInvalid(t *testing.T) {
 	}
 	if IsCertificate([]byte("Notes -----BEGIN CERTIFICATE-----")) || IsCertificate([]byte{0x30, 0x10, 0x02}) || !IsCertificate([]byte("\n-----BEGIN CERTIFICATE-----")) {
 		t.Error("the head of a certificate file is not told from others")
+	}
+}
+
+// A certificate is said valid, expired or not yet valid at the moment
+// the file is read; read at no known moment, its validity is not said.
+func TestACertificatesValidityIsToldAtTheMomentItIsRead(t *testing.T) {
+	_, leaf, _ := certtest.Chain()
+	read := func(now time.Time) string {
+		t.Helper()
+		d, err := NewReaderWith(newByteReader(leaf), int64(len(leaf)), Options{Zone: time.UTC, Words: plainWords{}, Now: now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer d.Close()
+		plain, _ := pageText(t, d, 0)
+		return plain
+	}
+	for _, c := range []struct {
+		now  time.Time
+		want string
+	}{
+		{time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC), "Status: VALID"},
+		{time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), "Status: EXPIRED"},
+		{time.Date(2025, 12, 31, 23, 59, 59, 0, time.UTC), "Status: NOT YET VALID"},
+	} {
+		if got := read(c.now); !strings.Contains(got, c.want) {
+			t.Errorf("read at %v the page reads %q, want %q", c.now, got, c.want)
+		}
+	}
+	if got := read(time.Time{}); strings.Contains(got, "Status:") {
+		t.Errorf("read at no known moment the page reads %q, want no status", got)
 	}
 }
 

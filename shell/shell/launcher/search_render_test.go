@@ -267,7 +267,7 @@ func TestRealIconsCostOnTheLoop(t *testing.T) {
 		t.Skip("set LYS_SHELL_LAUNCHER_ICONS to measure with this host's icons")
 	}
 	var names []string
-	for _, app := range desktopentry.AllApps(desktopentry.ApplicationDirs()) {
+	for _, app := range desktopentry.AllApps(desktopentry.ApplicationDirs(), nil) {
 		if name := app.Icon(); name != "" && !strings.HasPrefix(name, "/") && !slices.Contains(names, name) && widget.ThemeIconExists(name) {
 			names = append(names, name)
 		}

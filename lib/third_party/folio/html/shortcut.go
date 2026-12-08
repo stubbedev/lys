@@ -136,13 +136,7 @@ func openLinkFile(r io.ReaderAt, size int64, o Options) (*Document, error) {
 	if entry["Type"] != "Link" {
 		return openText(r, size)
 	}
-	names := map[string]string{}
-	for k, v := range entry {
-		if locale, ok := strings.CutPrefix(k, "Name["); ok && strings.HasSuffix(locale, "]") {
-			names[strings.TrimSuffix(locale, "]")] = v
-		}
-	}
-	return linkDocument(o.Words.Localized(entry["Name"], names), entry["URL"])
+	return linkDocument(o.Words.Localized("Name", entry), entry["URL"])
 }
 
 // linkDocument is a link file's page: its name, where it has one, over

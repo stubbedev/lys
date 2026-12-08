@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
@@ -73,7 +74,7 @@ func NewResolver(db *mime.Database, apps []desktopentry.App) Resolver {
 // the caller's goroutine: for a process that resolves once, or a test.
 // A process that resolves again, or on a UI loop, reads Shared.
 func Scan() Resolver {
-	return NewResolver(mime.System(), desktopentry.AllApps(desktopentry.ApplicationDirs()))
+	return NewResolver(mime.System(), desktopentry.AllApps(desktopentry.ApplicationDirs(), i18n.Locales()))
 }
 
 // readLevels reads the search path's lists, highest priority first:
@@ -104,7 +105,7 @@ func readLevels(db *mime.Database, desktops []string) []level {
 // cannot be read is logged and skipped, so a broken system list keeps
 // no file from opening.
 func readList(path string) (*desktopentry.KeyFile, bool) {
-	kf, err := desktopentry.LoadKeyFile(path)
+	kf, err := desktopentry.LoadKeyFile(path, nil)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, false

@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
+	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -67,7 +68,7 @@ type appIndex struct {
 }
 
 func indexApps(dirs []string, describe func(mimeType string) string) appIndex {
-	all := scanApps(dirs)
+	all := scanApps(dirs, libi18n.Locales())
 	ix := appIndex{byType: map[string][]desktopentry.App{}, names: map[string]string{}}
 	for _, a := range all {
 		if !a.ShouldShow() && len(a.MimeTypes()) == 0 {

@@ -103,7 +103,7 @@ func walk(dirs []string) []entryFile {
 // Hidden, when its TryExec or its Exec program is not installed, or
 // when its Exec does not parse - gio's load_from_keyfile rules, so a
 // remnant of an uninstalled package does not show.
-func AllApps(dirs []string) []App { return Installed(dirs).Apps }
+func AllApps(dirs, locales []string) []App { return Installed(dirs, locales).Apps }
 
 // Entries are what the application dirs install: the apps AllApps
 // lists, and the Type=Link entries gio's app list skips, which a
@@ -114,13 +114,14 @@ type Entries struct {
 }
 
 // Installed is every app and link of the application dirs, each file
-// read once, earlier dirs winning a desktop id. A link is a top-level
-// entry of its dir with a name and a URL, neither NoDisplay nor Hidden.
-func Installed(dirs []string) Entries {
+// read once, earlier dirs winning a desktop id, its names read for
+// locales (ParseKeyFile). A link is a top-level entry of its dir with a
+// name and a URL, neither NoDisplay nor Hidden.
+func Installed(dirs, locales []string) Entries {
 	var out Entries
 	onPath := pathPrograms()
 	for _, f := range walk(dirs) {
-		kf, err := LoadKeyFile(f.path)
+		kf, err := LoadKeyFile(f.path, locales)
 		if err != nil || !kf.HasGroup(DesktopGroup) {
 			continue
 		}
@@ -138,19 +139,21 @@ func Installed(dirs []string) Entries {
 	return out
 }
 
-// FindApp looks one desktop id up in the application dirs.
-func FindApp(dirs []string, id string) (App, bool) {
+// FindApp looks one desktop id up in the application dirs, its names
+// read for locales.
+func FindApp(dirs []string, id string, locales []string) (App, bool) {
 	for _, f := range walk(dirs) {
 		if f.id == id {
-			return LoadApp(f.id, f.path)
+			return LoadApp(f.id, f.path, locales)
 		}
 	}
 	return App{}, false
 }
 
 // FindApps looks the desktop ids up in the application dirs in one
-// walk, in the order given, skipping the ones not found or loadable.
-func FindApps(dirs, ids []string) []App {
+// walk, in the order given, skipping the ones not found or loadable,
+// their names read for locales.
+func FindApps(dirs, ids, locales []string) []App {
 	paths := make(map[string]string, len(ids))
 	for _, f := range walk(dirs) {
 		if slices.Contains(ids, f.id) {
@@ -160,7 +163,7 @@ func FindApps(dirs, ids []string) []App {
 	apps := make([]App, 0, len(paths))
 	for _, id := range ids {
 		if path, ok := paths[id]; ok {
-			if app, ok := LoadApp(id, path); ok {
+			if app, ok := LoadApp(id, path, locales); ok {
 				apps = append(apps, app)
 			}
 		}
@@ -168,11 +171,14 @@ func FindApps(dirs, ids []string) []App {
 	return apps
 }
 
-// LoadApp reads one entry, applying gio's load rules (see AllApps).
-func LoadApp(id, path string) (App, bool) { return loadApp(id, path, findOnPath) }
+// LoadApp reads one entry, its names read for locales, applying gio's
+// load rules (see AllApps).
+func LoadApp(id, path string, locales []string) (App, bool) {
+	return loadApp(id, path, locales, findOnPath)
+}
 
-func loadApp(id, path string, onPath func(program string) bool) (App, bool) {
-	kf, err := LoadKeyFile(path)
+func loadApp(id, path string, locales []string, onPath func(program string) bool) (App, bool) {
+	kf, err := LoadKeyFile(path, locales)
 	if err != nil || !kf.HasGroup(DesktopGroup) {
 		return App{}, false
 	}

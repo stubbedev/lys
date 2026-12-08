@@ -89,7 +89,7 @@ func childPID(path string) (int, error) {
 }
 
 func runningInstance(path string) (string, error) {
-	kf, err := desktopentry.LoadKeyFile(path)
+	kf, err := desktopentry.LoadKeyFile(path, nil)
 	if err != nil {
 		return "", fmt.Errorf("read its .flatpak-info: %w", err)
 	}

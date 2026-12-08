@@ -34,10 +34,12 @@ func setLocale(t *testing.T, env map[string]string) {
 	}
 }
 
+// localizedName is the Name of an entry of body read for the locales an
+// environment of env asks for.
 func localizedName(t *testing.T, env map[string]string, body string) string {
 	t.Helper()
-	setLocale(t, env)
-	kf, err := ParseKeyFile([]byte("[Desktop Entry]\nName=Files\n" + body))
+	locales := i18n.LocalesOf(i18n.Languages(func(k string) string { return env[k] }))
+	kf, err := ParseKeyFile([]byte("[Desktop Entry]\nName=Files\n"+body), locales)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +54,7 @@ func TestKeyFileStringsListsAndLocales(t *testing.T) {
 	if v := localizedName(t, map[string]string{"LANG": "fr_FR"}, "Name[de]=Dateien\n"); v != "Files" {
 		t.Errorf("fallback name = %q", v)
 	}
-	kf, err := ParseKeyFile([]byte("# c\n[Desktop Entry]\nComment=a\\sb\\nc\nKeywords=one;two\\;half;three;\nNoDisplay=true\n"))
+	kf, err := ParseKeyFile([]byte("# c\n[Desktop Entry]\nComment=a\\sb\\nc\nKeywords=one;two\\;half;three;\nNoDisplay=true\n"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +71,7 @@ func TestKeyFileStringsListsAndLocales(t *testing.T) {
 
 func TestMalformedKeyFilesAreRefused(t *testing.T) {
 	for _, body := range []string{"Name=x\n", "[Desktop Entry]\nnot a pair\n", "[Desktop Entry\n"} {
-		if _, err := ParseKeyFile([]byte(body)); err == nil {
+		if _, err := ParseKeyFile([]byte(body), nil); err == nil {
 			t.Errorf("%q must not parse", body)
 		}
 	}
@@ -139,7 +141,7 @@ func appsFixture(t *testing.T) (string, string) {
 func TestAllAppsAppliesGioLoadRules(t *testing.T) {
 	dir, _ := appsFixture(t)
 	var ids []string
-	for _, a := range AllApps([]string{dir}) {
+	for _, a := range AllApps([]string{dir}, nil) {
 		ids = append(ids, a.ID)
 	}
 	want := map[string]bool{"mytool.desktop": true, "kde-sub.desktop": true, "nodisplay.desktop": true}
@@ -157,29 +159,29 @@ func TestAnEarlierDirWinsADesktopID(t *testing.T) {
 	dir, _ := appsFixture(t)
 	user := t.TempDir()
 	write(t, user, "mytool.desktop", "[Desktop Entry]\nType=Application\nName=User Tool\nExec=mytool\n")
-	a, ok := FindApp([]string{user, dir}, "mytool.desktop")
+	a, ok := FindApp([]string{user, dir}, "mytool.desktop", nil)
 	if !ok || a.DisplayName() != "User Tool" {
 		t.Errorf("found %q", a.DisplayName())
 	}
 	// A Hidden entry in the earlier dir still claims the id.
 	write(t, user, "mytool.desktop", "[Desktop Entry]\nType=Application\nName=U\nHidden=true\nExec=mytool\n")
-	if _, ok := FindApp([]string{user, dir}, "mytool.desktop"); ok {
+	if _, ok := FindApp([]string{user, dir}, "mytool.desktop", nil); ok {
 		t.Error("a Hidden override must mask the system entry")
 	}
 }
 
 func TestShouldShowAndShownIn(t *testing.T) {
 	dir, _ := appsFixture(t)
-	nd, _ := FindApp([]string{dir}, "nodisplay.desktop")
+	nd, _ := FindApp([]string{dir}, "nodisplay.desktop", nil)
 	if nd.ShouldShow() {
 		t.Error("NoDisplay must not show")
 	}
-	kf, _ := ParseKeyFile([]byte("[Desktop Entry]\nOnlyShowIn=GNOME;\nNotShowIn=KDE;\n"))
+	kf, _ := ParseKeyFile([]byte("[Desktop Entry]\nOnlyShowIn=GNOME;\nNotShowIn=KDE;\n"), nil)
 	a := App{file: kf}
 	if !a.ShownIn([]string{"GNOME"}) || a.ShownIn([]string{"KDE"}) || a.ShownIn([]string{"sway"}) {
 		t.Error("OnlyShowIn/NotShowIn")
 	}
-	kf, _ = ParseKeyFile([]byte("[Desktop Entry]\nNotShowIn=KDE;\n"))
+	kf, _ = ParseKeyFile([]byte("[Desktop Entry]\nNotShowIn=KDE;\n"), nil)
 	a = App{file: kf}
 	if !a.ShownIn([]string{"sway"}) || a.ShownIn([]string{"KDE"}) {
 		t.Error("NotShowIn only")
@@ -188,7 +190,7 @@ func TestShouldShowAndShownIn(t *testing.T) {
 
 func TestExpandExecFieldCodes(t *testing.T) {
 	dir, _ := appsFixture(t)
-	a, _ := FindApp([]string{dir}, "mytool.desktop")
+	a, _ := FindApp([]string{dir}, "mytool.desktop", nil)
 	for execLine, want := range map[string][]string{
 		"mytool %U":              {"mytool"},
 		"mytool %i --name %c":    {"mytool", "--icon", "mytool", "--name", "My Tool"},
@@ -213,7 +215,7 @@ func TestExpandExecFieldCodes(t *testing.T) {
 // for every target the launch would take.
 func TestExpandExecOverFiles(t *testing.T) {
 	dir, _ := appsFixture(t)
-	a, _ := FindApp([]string{dir}, "mytool.desktop")
+	a, _ := FindApp([]string{dir}, "mytool.desktop", nil)
 	targets := func(uris ...string) []launchTarget {
 		out := make([]launchTarget, len(uris))
 		for i, u := range uris {
@@ -293,14 +295,14 @@ func TestOpenAllRunsOnceForAListAndOnceAFileOtherwise(t *testing.T) {
 		return lines
 	}
 	uris := []string{"file:///tmp/a", "file:///tmp/b%20c"}
-	list, _ := FindApp([]string{dir}, "list.desktop")
+	list, _ := FindApp([]string{dir}, "list.desktop", nil)
 	if err := list.OpenAll(uris, LaunchContext{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := runs(1); !slices.Equal(got, []string{"[/tmp/a][/tmp/b c]"}) {
 		t.Errorf("a list Exec ran %q, want one run with both files", got)
 	}
-	single, _ := FindApp([]string{dir}, "single.desktop")
+	single, _ := FindApp([]string{dir}, "single.desktop", nil)
 	err := single.OpenAll(append(uris, "https://example.com/x"), LaunchContext{})
 	if err == nil || !strings.Contains(err.Error(), "https://example.com/x") {
 		t.Errorf("a single-file Exec given a remote URI = %v, want an error naming it", err)
@@ -322,7 +324,7 @@ func must[T any](v T, err error) T {
 
 func TestActions(t *testing.T) {
 	dir, _ := appsFixture(t)
-	a, _ := FindApp([]string{dir}, "mytool.desktop")
+	a, _ := FindApp([]string{dir}, "mytool.desktop", nil)
 	if got := a.Actions(); !reflect.DeepEqual(got, []string{"new"}) {
 		t.Errorf("actions = %q (an action without a group is dropped)", got)
 	}
@@ -342,11 +344,11 @@ func TestInstalledListsAppsAndLinks(t *testing.T) {
 	write(t, dir, "kde/nested.desktop", "[Desktop Entry]\nType=Link\nName=Nested\nURL=https://nested.example\n")
 	write(t, dir, "hiddenlink.desktop", "[Desktop Entry]\nType=Link\nName=Hidden\nHidden=true\nURL=https://hidden.example\n")
 	write(t, dir, "nourl.desktop", "[Desktop Entry]\nType=Link\nName=No URL\n")
-	got := Installed([]string{dir})
+	got := Installed([]string{dir}, nil)
 	if len(got.Links) != 1 || got.Links[0].URL != "https://example.com" || got.Links[0].ID != "link.desktop" || got.Links[0].Name != "Example" {
 		t.Errorf("links = %+v, want the one top-level link", got.Links)
 	}
-	if apps := AllApps([]string{dir}); len(got.Apps) != len(apps) {
+	if apps := AllApps([]string{dir}, nil); len(got.Apps) != len(apps) {
 		t.Errorf("Installed lists %d apps, AllApps %d", len(got.Apps), len(apps))
 	}
 }
@@ -360,7 +362,7 @@ func TestLaunchRunsTheExecDetached(t *testing.T) {
 	t.Setenv("PATH", bin+":/bin:/usr/bin:"+os.Getenv("PATH"))
 	dir := t.TempDir()
 	path := write(t, dir, "mark.desktop", "[Desktop Entry]\nType=Application\nName=Mark\nExec=marktool %u\n")
-	a, ok := FindApp([]string{dir}, "mark.desktop")
+	a, ok := FindApp([]string{dir}, "mark.desktop", nil)
 	if !ok {
 		t.Fatal("fixture app not found")
 	}
@@ -386,7 +388,7 @@ func TestLaunchRunsATerminalEntryInTheTerminal(t *testing.T) {
 	t.Setenv("PATH", bin+":/bin:/usr/bin:"+os.Getenv("PATH"))
 	dir := t.TempDir()
 	path := write(t, dir, "top.desktop", "[Desktop Entry]\nType=Application\nName=Top\nTerminal=true\nIcon=top-icon\nPath="+work+"\nExec=top --file=%f %i %c %k %U\n")
-	a, ok := FindApp([]string{dir}, "top.desktop")
+	a, ok := FindApp([]string{dir}, "top.desktop", nil)
 	if !ok {
 		t.Fatal("fixture app not found")
 	}
@@ -435,7 +437,7 @@ func TestLaunchActionRunsATerminalEntrysActionInTheTerminal(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a, ok := FindApp([]string{dir}, "top.desktop")
+	a, ok := FindApp([]string{dir}, "top.desktop", nil)
 	if !ok {
 		t.Fatal("fixture app not found")
 	}
@@ -453,7 +455,7 @@ func TestLaunchActionRunsATerminalEntrysActionInTheTerminal(t *testing.T) {
 		t.Errorf("a terminal that cannot be found ran the action with %v, want %v", err, refused)
 	}
 
-	bare, ok := FindApp([]string{dir}, "bare.desktop")
+	bare, ok := FindApp([]string{dir}, "bare.desktop", nil)
 	if !ok {
 		t.Fatal("fixture app not found")
 	}
@@ -475,7 +477,7 @@ func TestLaunchArgsAppendsArgumentsToTheExec(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "arg.desktop", "[Desktop Entry]\nType=Application\nName=Arg\nExec=argtool --name x %U\n")
 	write(t, dir, "argterm.desktop", "[Desktop Entry]\nType=Application\nName=ArgTerm\nTerminal=true\nExec=argtool %u\n")
-	a, ok := FindApp([]string{dir}, "arg.desktop")
+	a, ok := FindApp([]string{dir}, "arg.desktop", nil)
 	if !ok {
 		t.Fatal("fixture app not found")
 	}
@@ -488,7 +490,7 @@ func TestLaunchArgsAppendsArgumentsToTheExec(t *testing.T) {
 		return err == nil && string(data) == want
 	}, "the launched app to record its arguments")
 
-	term, ok := FindApp([]string{dir}, "argterm.desktop")
+	term, ok := FindApp([]string{dir}, "argterm.desktop", nil)
 	if !ok {
 		t.Fatal("terminal fixture app not found")
 	}
@@ -503,7 +505,7 @@ func TestDescribe(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "applications/org.example.Viewer.desktop", "[Desktop Entry]\nType=Application\nName=Viewer\nIcon=viewer-icon\nExec=true\n")
 	dirs := []string{filepath.Join(dir, "applications")}
-	find := func(id string) (App, bool) { return FindApp(dirs, id) }
+	find := func(id string) (App, bool) { return FindApp(dirs, id, nil) }
 	if name, icon := Describe(find, "org.example.Viewer"); name != "Viewer" || icon != "viewer-icon" {
 		t.Errorf("known app = %q %q", name, icon)
 	}
@@ -537,7 +539,7 @@ func TestFindAppsKeepsTheOrderAsked(t *testing.T) {
 	user := t.TempDir()
 	write(t, user, "mytool.desktop", "[Desktop Entry]\nType=Application\nName=User Tool\nExec=mytool\n")
 	write(t, user, "gone.desktop", "[Desktop Entry]\nType=Application\nName=Gone\nHidden=true\nExec=mytool\n")
-	apps := FindApps([]string{user, dir}, []string{"nodisplay.desktop", "missing.desktop", "gone.desktop", "mytool.desktop"})
+	apps := FindApps([]string{user, dir}, []string{"nodisplay.desktop", "missing.desktop", "gone.desktop", "mytool.desktop"}, nil)
 	var got []string
 	for _, a := range apps {
 		got = append(got, a.ID+"="+a.DisplayName())
@@ -578,7 +580,7 @@ func TestKeyFileLinesEndAsBufioScansThem(t *testing.T) {
 		"[Desktop Entry]\r\nName=Files\r\nExec=nautilus\r\n",
 		"[Desktop Entry]\nName=Files\nExec=nautilus",
 	} {
-		kf, err := ParseKeyFile([]byte(data))
+		kf, err := ParseKeyFile([]byte(data), nil)
 		if err != nil {
 			t.Fatalf("%q: %v", data, err)
 		}
@@ -588,7 +590,7 @@ func TestKeyFileLinesEndAsBufioScansThem(t *testing.T) {
 			}
 		}
 	}
-	if _, err := ParseKeyFile([]byte("[Desktop Entry]\r\nName\r\n")); !errors.Is(err, ErrMalformed) {
+	if _, err := ParseKeyFile([]byte("[Desktop Entry]\r\nName\r\n"), nil); !errors.Is(err, ErrMalformed) {
 		t.Errorf("a CRLF line without = parsed: %v", err)
 	}
 }
@@ -605,7 +607,7 @@ func TestASymlinkedApplicationsDirIsListedUnderItsOwnPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []string
-	for _, a := range AllApps([]string{profile}) {
+	for _, a := range AllApps([]string{profile}, nil) {
 		got = append(got, a.ID+"="+a.Path)
 	}
 	want := []string{"sub-editor.desktop=" + filepath.Join(profile, "sub", "editor.desktop"), "viewer.desktop=" + filepath.Join(profile, "viewer.desktop")}
@@ -628,14 +630,61 @@ func TestSymlinkLoopsListNothingAndEnd(t *testing.T) {
 	if err := os.Symlink(apps, filepath.Join(apps, "again")); err != nil {
 		t.Fatal(err)
 	}
-	if got := AllApps([]string{a}); len(got) != 0 {
+	if got := AllApps([]string{a}, nil); len(got) != 0 {
 		t.Errorf("a symlink loop lists %d apps", len(got))
 	}
 	var ids []string
-	for _, app := range AllApps([]string{apps}) {
+	for _, app := range AllApps([]string{apps}, nil) {
 		ids = append(ids, app.ID)
 	}
 	if !reflect.DeepEqual(ids, []string{"viewer.desktop"}) {
 		t.Errorf("a dir linking to itself lists %q, want its one app once", ids)
+	}
+}
+
+// A group's entries are localized for locales named outright, most
+// specific first, their escapes decoded, else the key's own value;
+// neither is false.
+func TestLocalizedChoosesAmongLocalesNamedOutright(t *testing.T) {
+	entries := map[string]string{"Name": "Site", "Name[de]": "Seite", "Name[de_AT]": "Seite\\sin Wien", "Name[fr]": "Page"}
+	for _, c := range []struct {
+		locales []string
+		want    string
+	}{
+		{[]string{"de_AT", "de"}, "Seite in Wien"},
+		{[]string{"de_CH", "de"}, "Seite"},
+		{[]string{"it", "fr"}, "Page"},
+		{nil, "Site"},
+	} {
+		if got, ok := Localized(entries, "Name", c.locales); !ok || got != c.want {
+			t.Errorf("for %v the name is %q, %v, want %q", c.locales, got, ok, c.want)
+		}
+	}
+	if _, ok := Localized(entries, "Comment", []string{"de"}); ok {
+		t.Error("a key with no value was found")
+	}
+}
+
+// A key file reads its localized keys for the locales it is given, never
+// the environment's: given none, it reads each key's own value whatever
+// the environment asks for, and given German, German, under an English
+// environment.
+func TestAKeyFileReadsTheLocalesItIsGiven(t *testing.T) {
+	setLocale(t, map[string]string{"LANGUAGE": "de", "LANG": "de_DE.UTF-8"})
+	body := []byte("[Desktop Entry]\nName=Files\nName[de]=Dateien\n")
+	kf, err := ParseKeyFile(body, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := kf.LocaleString(DesktopGroup, "Name"); v != "Files" {
+		t.Errorf("read for no locales the name is %q, want Files", v)
+	}
+	setLocale(t, map[string]string{"LANG": "en_US.UTF-8"})
+	kf, err = ParseKeyFile(body, []string{"de"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := kf.LocaleString(DesktopGroup, "Name"); v != "Dateien" {
+		t.Errorf("read for German the name is %q, want Dateien", v)
 	}
 }

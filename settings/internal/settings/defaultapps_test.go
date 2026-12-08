@@ -175,7 +175,7 @@ func TestPickingABrowserWritesItsThreeKeysAtOnceFromOneScan(t *testing.T) {
 	config, _ := defaultAppsFixture(t)
 	scans := 0
 	before := scanApps
-	scanApps = func(dirs []string) []desktopentry.App { scans++; return before(dirs) }
+	scanApps = func(dirs, locales []string) []desktopentry.App { scans++; return before(dirs, locales) }
 	t.Cleanup(func() { scanApps = before })
 	var writes [][]string
 	beforeSet := setDefaults

@@ -5,31 +5,39 @@ import (
 	"strings"
 	"time"
 
+	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/third_party/folio/html"
 
+	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
 )
 
 // Options are what a document composes rather than reads, such as a
 // message's header labels and date, said in the first of langs the
-// shell's catalogues have, English without one, with its times in zone.
+// shell's catalogues have, English without one, with its times in zone;
+// the moment it is read at (html.Options.Now) is the caller's to set.
 func Options(zone *time.Location, langs []i18n.LangID) (html.Options, error) {
 	l, err := i18n.Select(i18n.NewAssets(shelllocales.FS), langs)
 	if err != nil {
 		return html.Options{}, fmt.Errorf("docrender: the languages %v: %w", langs, err)
 	}
-	return html.Options{Zone: zone, Words: words{l: l, langs: langs}}, nil
+	names := make([]string, len(langs))
+	for i, id := range langs {
+		names[i] = strings.ReplaceAll(id.String(), "-", "_")
+	}
+	return html.Options{Zone: zone, Words: words{l: l, locales: libi18n.LocalesOf(names)}}, nil
 }
 
-// words are folio's words in a loader's language, and the reader's
-// languages, as asked for, a file's localized values are chosen by. The
+// words are folio's words in a loader's language, and the locales of the
+// reader's languages, as asked for, a file's localized values are chosen
+// by, as POSIX names them (de_AT, de). The
 // isolation marks the loader sets around what it puts into a message are
 // left out: a page lays its text out as it is, and its text is searched
 // as written.
 type words struct {
-	l     *i18n.Loader
-	langs []i18n.LangID
+	l       *i18n.Loader
+	locales []string
 }
 
 // say is the message id with args, without isolation marks.
@@ -79,6 +87,10 @@ var labelMessages = map[html.Label]string{
 	html.LabelProtected:   "preview-cert-protected",
 	html.LabelYes:         "preview-yes",
 	html.LabelNo:          "preview-no",
+	html.LabelStatus:      "preview-cert-status",
+	html.LabelValid:       "preview-cert-valid",
+	html.LabelExpired:     "preview-cert-expired",
+	html.LabelNotYetValid: "preview-cert-not-yet-valid",
 }
 
 // placeMessages are the messages saying whose a contact's line is.
@@ -169,28 +181,9 @@ func (w words) Repeats(r html.Recurrence, zone *time.Location) string {
 	return strings.Join(parts, " ")
 }
 
-// Localized is the variant of a value for the first of the reader's
-// languages it has one for, as a desktop entry's locales name them:
-// language and region (de_DE) before the language alone (de).
-func (w words) Localized(plain string, variants map[string]string) string {
-	for _, id := range w.langs {
-		for _, locale := range locales(id) {
-			if v, ok := variants[locale]; ok {
-				return v
-			}
-		}
-	}
-	return plain
-}
-
-// locales are the locales a desktop entry may name a language by, most
-// specific first: its language and region, then its language.
-func locales(id i18n.LangID) []string {
-	lang := id.Language()
-	for _, sub := range strings.Split(id.String(), "-")[1:] {
-		if len(sub) == 2 && strings.ToUpper(sub) == sub || len(sub) == 3 && strings.Trim(sub, "0123456789") == "" {
-			return []string{lang + "_" + sub, lang}
-		}
-	}
-	return []string{lang}
+// Localized is key's value among a desktop entry's entries for the
+// reader's languages, as the desktop entry parser localizes it.
+func (w words) Localized(key string, entries map[string]string) string {
+	v, _ := desktopentry.Localized(entries, key, w.locales)
+	return v
 }

@@ -179,8 +179,9 @@ const MaxSize = 4096
 // fitted into a Size square and written to Output as a PNG, by a helper
 // holding at most Memory bytes as LimitMemory caps it, looking up the
 // fonts the document does not carry in FontDirs, showing its times in
-// Zone, UTC where it is nil, and saying what it composes in the first of
-// Languages it has a catalogue for.
+// Zone, UTC where it is nil, saying what it composes in the first of
+// Languages it has a catalogue for, and telling a certificate's
+// validity at Now, the moment it was asked at.
 type Request struct {
 	Input, Output string
 	Size          int
@@ -188,6 +189,7 @@ type Request struct {
 	FontDirs      []string
 	Zone          *time.Location
 	Languages     []i18n.LangID
+	Now           time.Time
 }
 
 const (
@@ -196,12 +198,13 @@ const (
 	fontDirFlag = "font-dir"
 	zoneFlag    = "zone"
 	langFlag    = "lang"
+	nowFlag     = "now"
 )
 
 // Args is the helper's command line for r, after the program.
 func (r Request) Args() []string {
-	args := make([]string, 0, 8+2*len(r.FontDirs)+2*len(r.Languages))
-	args = append(args, "-"+sizeFlag, strconv.Itoa(r.Size), "-"+memoryFlag, strconv.FormatInt(r.Memory, 10), "-"+zoneFlag, r.Zone.String())
+	args := make([]string, 0, 10+2*len(r.FontDirs)+2*len(r.Languages))
+	args = append(args, "-"+sizeFlag, strconv.Itoa(r.Size), "-"+memoryFlag, strconv.FormatInt(r.Memory, 10), "-"+zoneFlag, r.Zone.String(), "-"+nowFlag, nowArg(r.Now))
 	args = appendFontDirs(args, r.FontDirs)
 	args = appendLanguages(args, r.Languages)
 	return append(args, "--", r.Input, r.Output)
@@ -217,11 +220,15 @@ func ParseRequest(args []string) (Request, error) {
 	fontDirsFlag(fs, &r.FontDirs)
 	zoneFlagVar(fs, &r.Zone)
 	languagesFlag(fs, &r.Languages)
+	nowFlagVar(fs, &r.Now)
 	if err := fs.Parse(args); err != nil {
 		return Request{}, fmt.Errorf("%s: %w", Program, err)
 	}
 	if r.Zone == nil {
 		return Request{}, fmt.Errorf("%s: no -%s", Program, zoneFlag)
+	}
+	if r.Now.IsZero() {
+		return Request{}, fmt.Errorf("%s: no -%s", Program, nowFlag)
 	}
 	if fs.NArg() != 2 {
 		return Request{}, fmt.Errorf("%s: want an input and an output, got %q", Program, fs.Args())
@@ -245,6 +252,21 @@ func appendFontDirs(args, dirs []string) []string {
 		args = append(args, "-"+fontDirFlag, dir)
 	}
 	return args
+}
+
+// nowArg is a moment as the now flag writes it.
+func nowArg(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
+
+// nowFlagVar reads the now flag into now.
+func nowFlagVar(fs *flag.FlagSet, now *time.Time) {
+	fs.Func(nowFlag, "", func(s string) error {
+		t, err := time.Parse(time.RFC3339Nano, s)
+		if err != nil {
+			return fmt.Errorf("the moment %q: %w", s, err)
+		}
+		*now = t
+		return nil
+	})
 }
 
 // appendLanguages is args with a language flag for each of langs.
@@ -314,8 +336,9 @@ const ServeCommand = "serve"
 
 // Serving is the helper serving one document, holding Memory, looking
 // up the fonts the document does not carry in FontDirs, showing its
-// times in Zone, UTC where it is nil, and saying what it composes in the
-// first of Languages it has a catalogue for.
+// times in Zone, UTC where it is nil, and saying what it composes in
+// the first of Languages it has a catalogue for. The moment a
+// certificate's validity is told at comes with each open request.
 type Serving struct {
 	Memory    Memory
 	FontDirs  []string
@@ -486,7 +509,7 @@ func desktopLink(path string) bool {
 	if err != nil {
 		return false
 	}
-	kf, err := desktopentry.ParseKeyFile(b)
+	kf, err := desktopentry.ParseKeyFile(b, nil)
 	if err != nil {
 		return false
 	}

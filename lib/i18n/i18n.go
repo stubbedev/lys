@@ -277,12 +277,16 @@ func namesLanguage(name string) bool {
 	return base != "" && base != "C" && base != "POSIX"
 }
 
-// Locales returns the locale candidates gettext would try, most
-// specific first, for each of Languages in turn: for
-// "nb_NO.UTF-8@euro" that is nb_NO@euro, nb_NO, nb@euro, nb.
-func Locales() []string {
+// Locales returns the locale candidates gettext would try for the
+// environment's Languages, as LocalesOf has them.
+func Locales() []string { return LocalesOf(Languages(os.Getenv)) }
+
+// LocalesOf returns the locale candidates gettext would try, most
+// specific first, for each of languages, POSIX locale names, in turn:
+// for "nb_NO.UTF-8@euro" that is nb_NO@euro, nb_NO, nb@euro, nb.
+func LocalesOf(languages []string) []string {
 	var out []string
-	for _, name := range Languages(os.Getenv) {
+	for _, name := range languages {
 		for _, c := range expand(name) {
 			if !slices.Contains(out, c) {
 				out = append(out, c)

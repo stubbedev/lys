@@ -358,7 +358,7 @@ func installApp(t *testing.T, dir, id, name string) desktopentry.App {
 	if err := os.WriteFile(path, []byte("[Desktop Entry]\nType=Application\nName="+name+"\nExec=sh\nComment="+name+" app\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a, ok := desktopentry.LoadApp(id, path)
+	a, ok := desktopentry.LoadApp(id, path, nil)
 	if !ok {
 		t.Fatal("entry did not load")
 	}
@@ -521,7 +521,7 @@ func TestAppChooserLongDescriptionKeepsTheWidth(t *testing.T) {
 	if err := os.WriteFile(path, []byte(entry), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	long, ok := desktopentry.LoadApp("writer.desktop", path)
+	long, ok := desktopentry.LoadApp("writer.desktop", path, nil)
 	if !ok {
 		t.Fatal("entry did not load")
 	}
@@ -679,7 +679,7 @@ func TestCandidateAppsTakeAppIDs(t *testing.T) {
 	}
 	installApp(t, apps, "org.example.Viewer.desktop", "Image Viewer")
 	installApp(t, apps, "org.example.Editor.desktop", "Text Editor")
-	r := opener.NewResolver(mime.Load(nil), desktopentry.AllApps([]string{apps}))
+	r := opener.NewResolver(mime.Load(nil), desktopentry.AllApps([]string{apps}, nil))
 	var ids []string
 	for _, a := range CandidateApps(r, []string{"org.example.Editor", "org.example.Viewer"}, "") {
 		ids = append(ids, a.AppID())

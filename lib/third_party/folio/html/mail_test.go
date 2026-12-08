@@ -196,8 +196,8 @@ func (shoutingWords) Day(t time.Time) string { return strings.ToUpper(t.Format("
 
 func (shoutingWords) Place(p Place) string { return strings.ToLower(placeNames[p]) }
 
-func (shoutingWords) Localized(plain string, variants map[string]string) string {
-	return cmp.Or(variants["en"], plain)
+func (shoutingWords) Localized(key string, entries map[string]string) string {
+	return cmp.Or(entries[key+"[en]"], entries[key])
 }
 
 func (shoutingWords) Repeats(r Recurrence, _ *time.Location) string {

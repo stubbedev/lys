@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -67,7 +68,7 @@ type mediaIconEnv struct {
 }
 
 var mediaDesktopIcons = newDesktopIconMemo(func(entry string) (string, bool) {
-	return desktopentry.Icon(entry, desktopentry.ApplicationDirs())
+	return desktopentry.Icon(entry, desktopentry.ApplicationDirs(), libi18n.Locales())
 })
 
 // liveMediaIconEnv reads the real icon theme and the XDG applications dirs,

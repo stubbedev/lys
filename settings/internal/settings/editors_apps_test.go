@@ -254,7 +254,7 @@ func TestAnAppBecomesItsCommandLine(t *testing.T) {
 	load := func(exec string) desktopentry.App {
 		path := filepath.Join(dir, "x.desktop")
 		put(t, path, "[Desktop Entry]\nType=Application\nName=X\nExec="+exec+"\n")
-		a, ok := desktopentry.LoadApp("x.desktop", path)
+		a, ok := desktopentry.LoadApp("x.desktop", path, nil)
 		if !ok {
 			t.Fatalf("%q does not load", exec)
 		}
@@ -364,7 +364,7 @@ func TestTheCategoryListsShareTheWindowsScanOfTheApps(t *testing.T) {
 	dockAppsFixture(t)
 	scans := 0
 	before := scanApps
-	scanApps = func(dirs []string) []desktopentry.App { scans++; return before(dirs) }
+	scanApps = func(dirs, locales []string) []desktopentry.App { scans++; return before(dirs, locales) }
 	t.Cleanup(func() { scanApps = before })
 	k := testKit(t, "")
 	spec, ok := pageByID(layout(k.store.svc.Config(), k.parts), "launcher-modes")

@@ -61,6 +61,7 @@ func makeThumbnail(args []string) (left, err error) {
 	if err != nil {
 		return nil, err
 	}
+	o.Now = req.Now
 	doc, err := docrender.Open(req.Input, o)
 	if err != nil {
 		return nil, err

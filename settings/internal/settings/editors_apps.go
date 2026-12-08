@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/shlex"
+	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -33,7 +34,7 @@ type installedApps struct {
 }
 
 func scanInstalled(dirs []string) installedApps {
-	all := scanApps(dirs)
+	all := scanApps(dirs, libi18n.Locales())
 	ix := installedApps{byID: make(map[string]desktopentry.App, len(all))}
 	for _, a := range all {
 		ix.byID[a.AppID()] = a

@@ -38,7 +38,7 @@ func SetDefaults(id string, mimeTypes []string) error {
 		return fmt.Errorf("desktopentry: making %s the default for %s: %w", id, strings.Join(mimeTypes, ", "), err)
 	}
 	lines := splitLines(data)
-	kf, parseErr := ParseKeyFile(data)
+	kf, parseErr := ParseKeyFile(data, nil)
 	for _, mimeType := range mimeTypes {
 		lines = setListKey(lines, DefaultApplications, mimeType, []string{id})
 		var added []string
@@ -88,7 +88,7 @@ func ReadUserAssociations() (UserAssociations, error) {
 	if !ok {
 		return UserAssociations{}, nil
 	}
-	kf, err := LoadKeyFile(filepath.Join(config, MimeAppsList))
+	kf, err := LoadKeyFile(filepath.Join(config, MimeAppsList), nil)
 	switch {
 	case os.IsNotExist(err):
 		return UserAssociations{}, nil
