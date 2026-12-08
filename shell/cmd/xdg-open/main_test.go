@@ -253,6 +253,9 @@ type fakePortal struct {
 	leave bool
 	mu    sync.Mutex
 	asked []string
+	// answered is what the goroutine answering a request runs in, so the
+	// test can wait for it before the session bus closes under it.
+	answered sync.WaitGroup
 }
 
 func startFakePortal(t *testing.T, code uint32, leave bool) *fakePortal {
@@ -264,6 +267,7 @@ func startFakePortal(t *testing.T, code uint32, leave bool) *fakePortal {
 	if reply, err := p.conn.RequestName(portalrequest.Name, 0); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
 		t.Fatalf("own %s: %v %v", portalrequest.Name, reply, err)
 	}
+	t.Cleanup(p.answered.Wait)
 	return p
 }
 
@@ -273,7 +277,7 @@ func (p *fakePortal) OpenURI(sender dbus.Sender, parent, uri string, opts map[st
 	p.mu.Lock()
 	p.asked = append(p.asked, parent+"|"+uri)
 	p.mu.Unlock()
-	go func() {
+	p.answered.Go(func() {
 		if p.leave {
 			if _, err := p.conn.ReleaseName(portalrequest.Name); err != nil {
 				p.t.Error(err)
@@ -283,7 +287,7 @@ func (p *fakePortal) OpenURI(sender dbus.Sender, parent, uri string, opts map[st
 		if err := p.conn.Emit(handle, portalrequest.Interface+".Response", p.code, map[string]dbus.Variant{}); err != nil {
 			p.t.Error(err)
 		}
-	}()
+	})
 	return handle, nil
 }
 
