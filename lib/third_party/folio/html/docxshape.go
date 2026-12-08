@@ -6,7 +6,7 @@ import (
 )
 
 // hasTextBox reports a drawing holding a shape with a text box.
-func hasTextBox(n *xnode) bool { return findChild(n, "txbx", 0) != nil }
+func hasTextBox(n *xnode) bool { return findChild(n, "txbxContent", 0) != nil }
 
 // textBoxes are the drawings with text boxes in paragraph p's runs, but
 // not those of the text boxes themselves.
@@ -19,7 +19,7 @@ func textBoxes(p *xnode, depth int) []*xnode {
 		k = chosen(k)
 		switch {
 		case k.name == "txbxContent":
-		case k.name == "drawing" && hasTextBox(k):
+		case (k.name == "drawing" || k.name == "pict") && hasTextBox(k):
 			out = append(out, k)
 		default:
 			out = append(out, textBoxes(k, depth+1)...)
@@ -32,6 +32,9 @@ func textBoxes(p *xnode, depth int) []*xnode {
 // its paragraph, since a paragraph cannot hold the text box's: one
 // anchored where its anchor places it, one in line as a block.
 func (c *docx) textBoxDrawing(d *xnode) string {
+	if d.name == "pict" {
+		return c.vml(d, "display:block")
+	}
 	if a := d.child("anchor"); a != nil {
 		return c.anchored(a)
 	}
@@ -41,6 +44,9 @@ func (c *docx) textBoxDrawing(d *xnode) string {
 // drawn writes what a drawing holds, styled style: a Word shape, a
 // chart or a picture.
 func (c *docx) drawn(n *xnode, style string) string {
+	if grp := findChild(n, "wgp", 0); grp != nil {
+		return c.wordGroup(n, grp, style)
+	}
 	if sp := findChild(n, "wsp", 0); sp != nil {
 		return c.wordShape(n, sp, style)
 	}
@@ -48,34 +54,111 @@ func (c *docx) drawn(n *xnode, style string) string {
 }
 
 // wordShape writes a Word shape (wps:wsp) at the size its drawing
-// declares: its geometry filled and outlined as its properties and
-// style say, and the paragraphs of its text box laid out in it as its
-// body properties say, in the colour of its style's font by default.
-// A shape with a text box is a block, which a paragraph cannot hold;
-// one without is an inline block.
+// declares; one with a text box is a block, which a paragraph cannot
+// hold, one without an inline block.
 func (c *docx) wordShape(n, sp *xnode, style string) string {
 	ext := findChild(n, "extent", 0)
 	w, h := emu(ext.at("cx")), emu(ext.at("cy"))
+	inner, text := c.shapeContent(sp, w, h)
+	return drawingBox(inner, text, w, h, style)
+}
+
+// drawingBox is a drawing's content in a box w by h, styled style: a
+// block for content with text boxes, an inline block for the rest; ""
+// for no content.
+func drawingBox(inner string, text bool, w, h float64, style string) string {
+	if inner == "" {
+		return ""
+	}
+	tag := "span"
+	if text {
+		tag = "div"
+	}
+	return "<" + tag + ` style="display:inline-block;position:relative;width:` + px(round2(w)) + "px;height:" + px(round2(h)) + "px;" + esc(style) + `">` +
+		inner + "</" + tag + ">"
+}
+
+// shapeContent is what a Word shape w by h draws: its geometry filled and
+// outlined as its properties and style say, and the paragraphs of its
+// text box laid out in it as its body properties say, in the colour of
+// its style's font by default; and whether it has a text box.
+func (c *docx) shapeContent(sp *xnode, w, h float64) (string, bool) {
 	var b strings.Builder
 	if pic, ok := c.theme.shapePicture(sp.child("spPr"), sp.child("style"), w, h); ok {
 		b.WriteString(`<img src="` + c.drawing("shape", []byte(pic.svg)) + `" style="position:absolute;left:` + px(round2(pic.dx)) + "px;top:" +
 			px(round2(pic.dy)) + "px;width:" + px(round2(pic.bw)) + "px;height:" + px(round2(pic.bh)) + `px"/>`)
 	}
-	tag := "span"
-	if box := sp.child("txbx").child("txbxContent"); box != nil {
-		tag = "div"
-		text := c.capture(func() { c.block(box, 1) })
-		cell := textCell(sp.child("bodyPr").at, w, h)
-		if col, _ := c.theme.drawingColor(sp.child("style").child("fontRef")); col != "" {
-			cell = append(cell, "color:"+col)
+	box := sp.child("txbx").child("txbxContent")
+	if box == nil {
+		return b.String(), false
+	}
+	cell := textCell(sp.child("bodyPr").at, w, h)
+	if col, _ := c.theme.drawingColor(sp.child("style").child("fontRef")); col != "" {
+		cell = append(cell, "color:"+col)
+	}
+	b.WriteString(c.textBoxTable(box, cell))
+	return b.String(), true
+}
+
+// textBoxTable is the paragraphs of a text box laid out in a table cell
+// styled cell.
+func (c *docx) textBoxTable(box *xnode, cell []string) string {
+	text := c.capture(func() { c.block(box, 1) })
+	return `<table class="text-box"><tr><td style="` + esc(strings.Join(cell, ";")) + `">` + text + `</td></tr></table>`
+}
+
+// wordGroup writes a group of Word shapes and pictures (wpg:wgp) at the
+// size its drawing declares, each member where the group's transforms,
+// nested ones too, place it.
+func (c *docx) wordGroup(n, grp *xnode, style string) string {
+	ext := findChild(n, "extent", 0)
+	w, h := emu(ext.at("cx")), emu(ext.at("cy"))
+	var b strings.Builder
+	text := c.groupMembers(&b, grp, []pptxGroup{groupOf(grp)}, 0)
+	return drawingBox(b.String(), text, w, h, style)
+}
+
+// groupMembers writes the members of a group, placed by the groups it is
+// in, outermost first, against the outermost's own offset, and reports
+// any with a text box.
+func (c *docx) groupMembers(b *strings.Builder, grp *xnode, groups []pptxGroup, depth int) bool {
+	if depth > ooxmlMaxDepth {
+		return false
+	}
+	text := false
+	place := func(k *xnode) pptxFrame {
+		f := frameOf(k)
+		for i := len(groups) - 1; i >= 0; i-- {
+			f = groups[i].place(f)
 		}
-		b.WriteString(`<table class="text-box"><tr><td style="` + esc(strings.Join(cell, ";")) + `">` + text + `</td></tr></table>`)
+		f.x, f.y = f.x-groups[0].offX, f.y-groups[0].offY
+		return f
 	}
-	if b.Len() == 0 {
-		return ""
+	at := func(f pptxFrame) string {
+		return "position:absolute;left:" + px(round2(f.x)) + "px;top:" + px(round2(f.y)) + "px;width:" + px(round2(f.w)) + "px;height:" + px(round2(f.h)) + "px"
 	}
-	return "<" + tag + ` style="display:inline-block;position:relative;width:` + px(w) + "px;height:" + px(h) + "px;" + esc(style) + `">` +
-		b.String() + "</" + tag + ">"
+	for _, k := range grp.kids {
+		k = chosen(k)
+		switch k.name {
+		case "wsp":
+			f := place(k)
+			if !f.ok {
+				continue
+			}
+			inner, own := c.shapeContent(k, f.w, f.h)
+			text = text || own
+			if inner != "" {
+				b.WriteString(`<span style="display:block;` + at(f) + `">` + inner + `</span>`)
+			}
+		case "pic":
+			if f := place(k); f.ok {
+				b.WriteString(c.picture(k, at(f)))
+			}
+		case "grpSp":
+			text = c.groupMembers(b, k, append(groups[:len(groups):len(groups)], groupOf(k)), depth+1) || text
+		}
+	}
+	return text
 }
 
 // capture is what write writes, written apart from the paragraph and

@@ -159,3 +159,108 @@ func TestAWordTextBoxCentresItsText(t *testing.T) {
 		}
 	}
 }
+
+// groupDoc is a Word document on a 384 pixel wide page with margins of
+// 24 whose first paragraph holds a group of shapes 200 by 100 pixels
+// scaling its members by a half: a red rectangle at its top left, a blue
+// ellipse with the text "Inner" at its bottom right, and a nested group
+// scaling by two whose green picture lies at its bottom left; and whose
+// second paragraph holds a legacy VML rounded box in yellow outlined in
+// red with the text "Legacy box", and a VML blue oval in line.
+func groupDoc(t *testing.T) []byte {
+	t.Helper()
+	e := func(n int) string { return strconv.Itoa(n * emuPerPixel) }
+	xfrm := func(x, y, w, h int) string {
+		return `<a:xfrm><a:off x="` + e(x) + `" y="` + e(y) + `"/><a:ext cx="` + e(w) + `" cy="` + e(h) + `"/></a:xfrm>`
+	}
+	grpXfrm := func(x, y, w, h, cx, cy, cw, ch int) string {
+		return `<a:xfrm><a:off x="` + e(x) + `" y="` + e(y) + `"/><a:ext cx="` + e(w) + `" cy="` + e(h) + `"/>` +
+			`<a:chOff x="` + e(cx) + `" y="` + e(cy) + `"/><a:chExt cx="` + e(cw) + `" cy="` + e(ch) + `"/></a:xfrm>`
+	}
+	member := func(at, prst, fill, text string) string {
+		box := ""
+		if text != "" {
+			box = `<wps:txbx><w:txbxContent><w:p><w:r><w:t>` + text + `</w:t></w:r></w:p></w:txbxContent></wps:txbx>`
+		}
+		return `<wps:wsp><wps:spPr>` + at + `<a:prstGeom prst="` + prst + `"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="` + fill + `"/></a:solidFill><a:ln><a:noFill/></a:ln></wps:spPr>` +
+			box + `<wps:bodyPr anchor="ctr"/></wps:wsp>`
+	}
+	pic := `<pic:pic><pic:blipFill><a:blip r:embed="rG"/></pic:blipFill><pic:spPr>` + xfrm(0, 0, 100, 50) + `</pic:spPr></pic:pic>`
+	group := `<wpg:wgp><wpg:grpSpPr>` + grpXfrm(0, 0, 200, 100, 0, 0, 400, 200) + `</wpg:grpSpPr>` +
+		member(xfrm(0, 0, 200, 100), "rect", "FF0000", "") + member(xfrm(200, 100, 200, 100), "ellipse", "0000FF", "Inner") +
+		`<wpg:grpSp><wpg:grpSpPr>` + grpXfrm(0, 100, 200, 100, 0, 0, 100, 50) + `</wpg:grpSpPr>` + pic + `</wpg:grpSp></wpg:wgp>`
+	drawing := `<w:r><w:drawing><wp:inline><wp:extent cx="` + e(200) + `" cy="` + e(100) + `"/><wp:docPr id="3" name="g"/><a:graphic>` +
+		`<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup">` + group + `</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`
+	legacy := `<w:r><w:pict><v:roundrect style="width:120pt;height:45pt" fillcolor="#ff0" strokecolor="red" strokeweight="1.5pt" arcsize="10923f">` +
+		`<v:textbox inset="6pt,6pt,6pt,6pt"><w:txbxContent><w:p><w:r><w:t>Legacy box</w:t></w:r></w:p></w:txbxContent></v:textbox></v:roundrect></w:pict></w:r>`
+	oval := `<w:r><w:pict><v:oval style="width:30pt;height:15pt" fillcolor="blue" stroked="f"/></w:pict></w:r>`
+	body := `<w:p>` + drawing + `<w:r><w:t>After the group</w:t></w:r></w:p><w:p>` + legacy + `<w:r><w:t xml:space="preserve">Oval </w:t></w:r>` + oval + `</w:p>`
+	sect := `<w:sectPr><w:pgSz w:w="5760" w:h="5040"/><w:pgMar w:top="360" w:right="360" w:bottom="360" w:left="360"/></w:sectPr>`
+	return zipOf(t, map[string]string{
+		"[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,
+		"word/document.xml": `<w:document ` + wordNS + ` ` + drawingNS + ` ` + shapeNS +
+			` xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><w:body>` + body + sect + `</w:body></w:document>`,
+		"word/_rels/document.xml.rels": `<Relationships ` + relsNS + `>` + pptxRel("rG", "image", "media/g.png") + `</Relationships>`,
+		"word/media/g.png":             pngOf(t, 4, 4, color.NRGBA{0, 255, 0, 255}),
+	})
+}
+
+// A Word group places its members by its transforms, nested ones too,
+// and lays out their text boxes; a legacy VML box draws its fill,
+// outline and text box, and a VML oval in line between words.
+func TestAWordGroupAndLegacyShapesDraw(t *testing.T) {
+	d, err := Load(groupDoc(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := pageImage(t, d, 0)
+	at := wordsAt(t, d, 0)
+	red, blue, green, yellow := color.NRGBA{255, 0, 0, 255}, color.NRGBA{0, 0, 255, 255}, color.NRGBA{0, 255, 0, 255}, color.NRGBA{255, 255, 0, 255}
+	for _, c := range []struct {
+		x, y int
+		want color.NRGBA
+		what string
+	}{
+		{24 + 50, 24 + 25, red, "the rectangle at the group's top left, halved"},
+		{24 + 150, 24 + 52, blue, "the ellipse at its bottom right"},
+		{24 + 50, 24 + 75, green, "the nested group's picture at its bottom left"},
+		{24 + 150, 24 + 25, color.NRGBA{255, 255, 255, 255}, "the group's empty top right"},
+	} {
+		if got := img.NRGBAAt(c.x, c.y); got != c.want {
+			t.Errorf("%s is %v at %d, %d, want %v", c.what, got, c.x, c.y, c.want)
+		}
+	}
+	if in := at["Inner"]; in.X0 < 24+100 || in.X1 > 24+200 || in.Y0 < 24+50 || in.Y1 > 24+100 {
+		t.Errorf("the ellipse's text lies at %v, want inside it", in)
+	}
+	if after := at["After"]; after.Y0 < 24+100 {
+		t.Errorf("the group's paragraph's text starts %g down, want below the group, which goes before it", after.Y0)
+	}
+	legacy := at["Legacy"]
+	if legacy.Y1 == 0 {
+		t.Fatal("the VML text box's text is not on the page")
+	}
+	if c := img.NRGBAAt(int(legacy.X0)-4, int((legacy.Y0+legacy.Y1)/2)); c != yellow {
+		t.Errorf("the VML box beside its text is %v, want its yellow fill", c)
+	}
+	found := false
+	for x := int(legacy.X0) - 20; x < int(legacy.X0); x++ {
+		if img.NRGBAAt(x, int((legacy.Y0+legacy.Y1)/2)) == red {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("the VML box's red outline is not left of its text")
+	}
+	oval := at["Oval"]
+	ovalSeen := false
+	for x := int(oval.X1); x < int(oval.X1)+50; x++ {
+		if img.NRGBAAt(x, int((oval.Y0+oval.Y1)/2)) == blue {
+			ovalSeen = true
+		}
+	}
+	if !ovalSeen {
+		t.Error("the VML oval is not drawn after its word")
+	}
+	golden.Check(t, "testdata", "docx-groups", img, golden.Tolerance{})
+}

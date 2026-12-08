@@ -423,3 +423,15 @@ that its look (`w:tblLook`, attributes or legacy bits) shows: whole
 table, column and row bands (`tblStyleRowBandSize`), first and last
 columns and rows and corners, least binding first (`tableLook.kinds`),
 their shading, borders and text properties on its cells.
+
+### Word shape groups and legacy VML shapes
+
+`html/docxshape.go`, `html/docxvml.go`, `html/docx.go`: a group of Word
+shapes and pictures (`wpg:wgp`) places each member by its transform and
+those of the groups it is nested in (`groupMembers`, through the
+slides' `groupOf` and `frameOf`), each shape drawn and its text box
+laid out as a shape alone is (`shapeContent`, `drawingBox`). A legacy
+VML drawing (`w:pict`) draws its rectangle, rounded rectangle, ellipse
+or shape at the size its style gives, filled and outlined as its
+attributes say, its picture and its text box (`vml`); one holding a
+text box goes before its paragraph, as a DrawingML one does.

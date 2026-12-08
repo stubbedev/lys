@@ -675,7 +675,9 @@ func (c *docx) run(r *xnode) {
 				body.WriteString(c.drawn(k, ""))
 			}
 		case "pict", "object":
-			body.WriteString(c.picture(k, ""))
+			if !hasTextBox(k) {
+				body.WriteString(c.vml(k, ""))
+			}
 		case "footnoteReference":
 			notes = append(notes, [2]string{"footnote", k.at("id")})
 		case "endnoteReference":
