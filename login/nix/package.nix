@@ -30,6 +30,7 @@
 
       postInstall = ''
         install -Dm0644 login/resources/dev.stubbe.lys.login.policy $out/share/polkit-1/actions/dev.stubbe.lys.login.policy
+        substituteInPlace $out/share/polkit-1/actions/dev.stubbe.lys.login.policy --replace-fail "/usr/bin/lys-login" "$out/bin/lys-login"
       '';
 
       postFixup = ''

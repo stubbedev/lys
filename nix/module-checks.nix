@@ -147,7 +147,14 @@
           mode = "0755";
         })
       + expect "the login screen's changes, at ${greeterRuntime}, lie in no directory programs.lys.persistence lists" (lib.any (dir: lib.hasPrefix (dir + "/") greeterRuntime) (persisted lysDisplayManager))
-      + expect "lys-login's cursor records are persisted under greetd, which never writes them" (!lib.elem "/var/lib/lys-login" (persisted greetd))
+      + expect "the login screen's changes, at ${greeterRuntime}, lie in no directory greetd persists" (lib.any (dir: lib.hasPrefix (dir + "/") greeterRuntime) (persisted greetd))
+      + expect "the login screen's changes greetd persists are not root's, 0755, which is who applies them" (entry greetd "/var/lib/lys-login/greeter"
+        == {
+          directory = "/var/lib/lys-login/greeter";
+          user = "root";
+          group = "root";
+          mode = "0755";
+        })
       + expect "lys-shell's VPN profile record is not persisted 0700" ((entry lysDisplayManager "/var/lib/lys-shell/vpn-profiles").mode or null == "0700")
       + ''
         persisted=${pkgs.writeText "persistence.json" (builtins.toJSON lysDisplayManager.programs.lys.persistence)}

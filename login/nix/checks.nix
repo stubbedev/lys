@@ -218,6 +218,7 @@
             ${lib.optionalString (!(greetdRunsKioskIn defaultCompositor {})) ''echo "greetd does not run lys-login kiosk in the flake's lys-wm" >&2; exit 1''}
             ${lib.optionalString (!(greetdRunsKioskIn fakeLysWm {compositorPackage = fakeLysWm;})) ''echo "compositorPackage does not reach greetd's kiosk" >&2; exit 1''}
             ${lib.optionalString (!system.security.polkit.enable) ''echo "the lys-login daemon runs without polkit, which authorizes apply-config" >&2; exit 1''}
+            ${lib.optionalString (!greetd.security.polkit.enable || !greetd.security.polkit.enablePkexecWrapper) ''echo "greetd runs without the pkexec wrapper lys-settings applies a login screen change with" >&2; exit 1''}
             touch "$out"
           '';
         # The package wraps the binary with the libraries it dlopens, libpam
@@ -226,6 +227,7 @@
           grep -q "${lib.getLib pkgs.pam}/lib" ${pkg}/bin/lys-login || { echo "lys-login lacks libpam on its library path" >&2; exit 1; }
           grep -q "${pkgs.xkeyboard-config}/share/X11/xkb" ${pkg}/bin/.lys-login-wrapped || { echo "lys-login lacks the keyboard data path" >&2; exit 1; }
           grep -q '<action id="dev.stubbe.lys.login.apply-config">' ${pkg}/share/polkit-1/actions/dev.stubbe.lys.login.policy || { echo "lys-login does not install its polkit action" >&2; exit 1; }
+          grep -q 'org.freedesktop.policykit.exec.path">${pkg}/bin/lys-login<' ${pkg}/share/polkit-1/actions/dev.stubbe.lys.login.policy || { echo "the apply-config action names no program, so pkexec asks for its own action instead" >&2; exit 1; }
           touch "$out"
         '';
       };

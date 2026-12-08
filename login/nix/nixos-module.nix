@@ -433,7 +433,19 @@ in {
       # Persist the last-selected session. Owned by the greetd user (`greeter`)
       # so the greeter can write it; 0700 since only that user needs it.
       systemd.tmpfiles.rules = [(greeterStateRule "greeter")];
-      programs.lys.persistence = [(greeterState "greeter")];
+      programs.lys.persistence = [
+        (greeterState "greeter")
+        # The login screen's changes, which root applies with
+        # `lys-login apply-config`: greetd runs no display manager for
+        # lys-settings to hand them to, so they are the only writer's state
+        # and a root erased at boot keeps them with this entry.
+        {directory = "/var/lib/lys-login/greeter";}
+      ];
+      # lys-settings applies a change as root through pkexec here, which asks
+      # polkit for the display manager's action
+      # (dev.stubbe.lys.login.apply-config).
+      security.polkit.enable = lib.mkDefault true;
+      security.polkit.enablePkexecWrapper = lib.mkDefault true;
     })
 
     (lib.mkIf (cfg.greeter.enable && cfg.greeter.displayManager == "lys-login") {

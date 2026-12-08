@@ -8,6 +8,7 @@ import (
 	"log"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
 
 func fontsPage(*config.Config) pageSpec {
@@ -278,7 +280,7 @@ func applyGreeter(s store, runtimeDir string) error {
 	if err != nil {
 		return fmt.Errorf("stage the login screen settings: %w", err)
 	}
-	if _, err := dmsocket.Apply.Send(runtimeDir, c); err != nil {
+	if err := sendGreeterChange(runtimeDir, c, body); err != nil {
 		return fmt.Errorf("apply the login screen settings: %w", err)
 	}
 	path, err := greeterAppliedPath()
@@ -292,6 +294,86 @@ func applyGreeter(s store, runtimeDir string) error {
 		return fmt.Errorf("remember the applied login screen settings: %w", err)
 	}
 	return nil
+}
+
+// sendGreeterChange hands the change to the display manager listening on
+// its apply socket, or, where none runs (greetd), applies it as root.
+func sendGreeterChange(runtimeDir string, c greeterconfig.Change, body string) error {
+	switch _, err := os.Lstat(dmsocket.Apply.Path(runtimeDir)); {
+	case err == nil:
+		_, err := dmsocket.Apply.Send(runtimeDir, c)
+		return err
+	case errors.Is(err, fs.ErrNotExist):
+		return applyGreeterAsRoot(body)
+	default:
+		return err
+	}
+}
+
+const greeterPrivilegedProgram = "pkexec"
+
+// greeterPrivilegedArgv is how a change reaches the login screen where no
+// display manager serves its socket, as under greetd: pkexec runs `lys-login
+// apply-config` as root, under the polkit action
+// dev.stubbe.lys.login.apply-config the display manager asks for too.
+func greeterPrivilegedArgv(staged string) ([]string, error) {
+	login, err := exec.LookPath(loginProgram)
+	if err != nil {
+		return nil, fmt.Errorf("%w: apply as root with %s: %w", dmsocket.ErrNoDaemon, loginProgram, err)
+	}
+	pkexec, err := exec.LookPath(greeterPrivilegedProgram)
+	if err != nil {
+		return nil, fmt.Errorf("%w: apply as root with %s: %w", dmsocket.ErrNoDaemon, greeterPrivilegedProgram, err)
+	}
+	return []string{pkexec, "--disable-internal-agent", login, "apply-config", staged}, nil
+}
+
+// greeterRun runs a program to its end; a failure is a *wmconfig.ToolError
+// carrying what it said and its exit status.
+var greeterRun = wmconfig.Exec
+
+// applyGreeterAsRoot stages the document for root to apply: the change is
+// read with the rights of the user who made it, and root takes the file.
+func applyGreeterAsRoot(body string) error {
+	dir, err := os.MkdirTemp("", "lys-settings-greeter-")
+	if err != nil {
+		return fmt.Errorf("stage the login screen settings for root: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	staged := filepath.Join(dir, "staged.yaml")
+	if err := os.WriteFile(staged, []byte(body), 0o600); err != nil {
+		return fmt.Errorf("stage the login screen settings for root: %w", err)
+	}
+	argv, err := greeterPrivilegedArgv(staged)
+	if err != nil {
+		return err
+	}
+	if _, err := greeterRun(context.Background(), argv...); err != nil {
+		return greeterPrivilegedFailure(err)
+	}
+	return nil
+}
+
+// greeterPrivilegedFailure is why the privileged run changed nothing:
+// pkexec's return value says whether the authentication was dismissed (126)
+// or could not be obtained (127), and anything else is lys-login's own.
+func greeterPrivilegedFailure(err error) error {
+	tool, ok := errors.AsType[*wmconfig.ToolError](err)
+	if !ok {
+		return err
+	}
+	reason := tool.Stderr
+	if reason == "" {
+		reason = fmt.Sprintf("%s exited %d", greeterPrivilegedProgram, tool.Exit)
+	}
+	switch tool.Exit {
+	case 126:
+		return dmsocket.Refuse(dmsocket.Dismissed, reason)
+	case 127:
+		return dmsocket.Refuse(dmsocket.Unauthorized, reason)
+	default:
+		return dmsocket.Refuse(dmsocket.Failed, reason)
+	}
 }
 
 func idlePage(*config.Config) pageSpec {

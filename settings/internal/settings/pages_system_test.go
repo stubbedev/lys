@@ -1,9 +1,11 @@
 package settings
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -21,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
 
 type fakeDaemon struct {
@@ -192,12 +195,104 @@ func TestGreeterApplyNamesWhatHappened(t *testing.T) {
 	}
 }
 
-func TestGreeterApplyWithoutTheDisplayManager(t *testing.T) {
+func TestGreeterApplyWithoutTheDisplayManagerOrRoot(t *testing.T) {
 	noPrograms(t)
 	tr := locale.T()
 	f := clickGreeterApply(t, sockdir.Dir(t))
 	if f.status.Text() != tr.Get(greeterPending) || !failedWith(f.outcome, tr.Get(greeterApplyNoDaemon), dmsocket.ErrNoDaemon.Error()) {
 		t.Errorf("without a daemon the footer says %q, the outcome %q over %q", f.status.Text(), f.outcome.Text(), f.outcome.detail.Text())
+	}
+}
+
+// fakePrograms puts empty programs on PATH, ones the route looks up and never
+// runs: the fake runner is what says how a run ended.
+func fakePrograms(t *testing.T, names ...string) {
+	t.Helper()
+	dir := t.TempDir()
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir)
+}
+
+func TestGreeterApplyAsRootWhenNoDisplayManagerRuns(t *testing.T) {
+	fakePrograms(t, loginProgram, greeterPrivilegedProgram)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	var argv []string
+	var staged string
+	saved := greeterRun
+	greeterRun = func(_ context.Context, args ...string) ([]byte, error) {
+		argv = args
+		data, err := os.ReadFile(args[len(args)-1])
+		staged = string(data)
+		return nil, err
+	}
+	t.Cleanup(func() { greeterRun = saved })
+	k := testKit(t, "")
+	_ = k.store.set("login.show-clock", false)
+	if err := applyGreeter(k.store, sockdir.Dir(t)); err != nil {
+		t.Fatal(err)
+	}
+	login, err := exec.LookPath(loginProgram)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkexec, err := exec.LookPath(greeterPrivilegedProgram)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(argv) != 5 || argv[0] != pkexec || argv[1] != "--disable-internal-agent" || argv[2] != login || argv[3] != "apply-config" {
+		t.Fatalf("root is asked with %q, want %s --disable-internal-agent %s apply-config STAGED", argv, pkexec, login)
+	}
+	doc, err := config.ParseYAML(staged)
+	if err != nil {
+		t.Fatalf("staged %q: %v", staged, err)
+	}
+	loginKeys, _ := doc["login"].(map[string]any)
+	if v, _ := config.PathValue(loginKeys, "show-clock"); len(doc) != 1 || v != false {
+		t.Errorf("the staged document reads:\n%s", staged)
+	}
+	if _, err := os.Stat(argv[4]); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the staged file %s is left behind: %v", argv[4], err)
+	}
+}
+
+func TestGreeterApplyLeavesRootOutWhenTheDisplayManagerListens(t *testing.T) {
+	noPrograms(t)
+	dir, daemon := serveFakeDaemon(t, dmsocket.Answer(config.GreeterRuntimePath, nil))
+	saved := greeterRun
+	greeterRun = func(context.Context, ...string) ([]byte, error) {
+		t.Error("a change the display manager takes was applied as root")
+		return nil, nil
+	}
+	t.Cleanup(func() { greeterRun = saved })
+	if err := applyGreeter(testKit(t, "").store, dir); err != nil {
+		t.Fatal(err)
+	}
+	daemon.request(t)
+}
+
+func TestGreeterApplyAsRootNamesWhatItSaid(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		exit    int
+		stderr  string
+		refusal dmsocket.Refusal
+	}{{"dismissed", 126, "the reason", dmsocket.Dismissed}, {"not authorized", 127, "the reason", dmsocket.Unauthorized}, {"failed", 1, "the reason", dmsocket.Failed}, {"silent", 1, "", dmsocket.Failed}} {
+		err := greeterPrivilegedFailure(&wmconfig.ToolError{Exit: c.exit, Stderr: c.stderr})
+		refused, ok := errors.AsType[*dmsocket.RefusedError](err)
+		reason := c.stderr
+		if reason == "" {
+			reason = fmt.Sprintf("%s exited %d", greeterPrivilegedProgram, c.exit)
+		}
+		if !ok || refused.Refusal != c.refusal || refused.Reason != reason {
+			t.Errorf("%s: %T %v, want a %s refusal saying %q", c.name, err, err, c.refusal, reason)
+		}
+	}
+	if err := greeterPrivilegedFailure(errors.New("never ran")); err == nil || err.Error() != "never ran" {
+		t.Errorf("a run that never happened reads %v", err)
 	}
 }
 
@@ -275,6 +370,9 @@ func TestGreeterApplyOutcomesReadApartInEveryLanguage(t *testing.T) {
 		{"invalid", dmsocket.Refuse(dmsocket.Invalid, reason), greeterApplyInvalid},
 		{"not authorized", dmsocket.Refuse(dmsocket.Unauthorized, reason), greeterApplyUnauthorized},
 		{"dismissed", dmsocket.Refuse(dmsocket.Dismissed, reason), greeterApplyDismissed},
+		{"as root, dismissed", greeterPrivilegedFailure(&wmconfig.ToolError{Exit: 126, Stderr: reason}), greeterApplyDismissed},
+		{"as root, not authorized", greeterPrivilegedFailure(&wmconfig.ToolError{Exit: 127, Stderr: reason}), greeterApplyUnauthorized},
+		{"as root, failed", greeterPrivilegedFailure(&wmconfig.ToolError{Exit: 1, Stderr: reason}), greeterApplyFailed},
 		{"failed", dmsocket.Refuse(dmsocket.Failed, reason), greeterApplyFailed},
 		{"failed before an answer", errors.New(reason), greeterApplyFailed},
 	} {

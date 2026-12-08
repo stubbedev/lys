@@ -8,6 +8,36 @@
   password = "lys-login-vm";
   journald = ["${pkgs.systemd}/bin/systemd-cat" "--identifier=lys-greeter"];
 
+  # An erased root: the login screen's state starts empty at every boot, and
+  # only the directories programs.lys.persistence lists come back, bound from
+  # /persist, the way impermanence restores them.
+  erasedRoot = {config, lib, ...}: let
+    entries = builtins.filter (e: lib.hasPrefix "/var/lib/" e.directory) config.programs.lys.persistence;
+  in {
+    fileSystems."/var/lib/lys-login" = {
+      device = "tmpfs";
+      fsType = "tmpfs";
+      neededForBoot = true;
+      options = ["mode=0755"];
+    };
+    systemd.tmpfiles.rules = ["d /persist 0755 root root -"];
+    systemd.services.lys-login-vm-persist = {
+      description = "put the login screen's persisted state back on the erased root";
+      wantedBy = ["multi-user.target"];
+      before = ["greetd.service"];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = lib.concatMapStrings (e: ''
+        mkdir -p "/persist${e.directory}" "${e.directory}"
+        mount --bind "/persist${e.directory}" "${e.directory}"
+        chown ${e.user}:${e.group} "${e.directory}"
+        chmod ${e.mode} "${e.directory}"
+      '') entries;
+    };
+  };
+
   session = pkgs.writeShellScript "lys-login-vm-greetd-session" ''
     id -un > /tmp/lys-login/session
     sleep 2
@@ -71,6 +101,8 @@
       inherit password;
     };
   };
+
+  applyAction = "dev.stubbe.lys.login.apply-config";
 
   scenarios = [
     {
@@ -144,6 +176,69 @@
         )
       '';
     }
+    {
+      name = "persist";
+      module.imports = [
+        (user "paula")
+        {
+          # What lys-settings asks polkit for when it applies a login screen
+          # change under greetd, answered without a prompt: no agent runs here.
+          security.polkit.extraConfig = ''
+            polkit.addRule(function(action, subject) {
+              if (action.id == "${applyAction}" && subject.user == "paula") {
+                return polkit.Result.YES;
+              }
+            });
+          '';
+        }
+      ];
+      script = _: ''
+        import time
+
+        def background():
+            shot = Screendump(machine, "persist")
+            return shot.pixel(shot.width // 10, shot.height // 2)
+
+        def await_red(what, deadline=30.0, step=0.5):
+            end = time.monotonic() + deadline
+            seen = background()
+            while not (seen[0] > 200 and seen[1] < 60 and seen[2] < 60):
+                if time.monotonic() >= end:
+                    machine.screenshot(f"timeout-{what}")
+                    raise Exception(f"the {what} shows {seen} after {deadline}s, want the red the change names")
+                time.sleep(step)
+                seen = background()
+
+        machine.wait_for_unit("greetd.service")
+        machine.succeed("echo sentinel > /var/lib/lys-login/erased")
+
+        machine.succeed("printf 'login:\\n  show-clock: false\\n' > /tmp/lys-login/root.yaml")
+        machine.succeed("lys-login apply-config /tmp/lys-login/root.yaml")
+        applied = machine.succeed("cat /var/lib/lys-login/greeter/runtime.yaml")
+        if "show-clock: false" not in applied:
+            raise Exception(f"root's change is not in the login screen's changes:\n{applied}")
+
+        machine.succeed("printf 'login:\\n  background-color: \\"#ff0000\\"\\n' > /tmp/lys-login/settings.yaml")
+        machine.succeed("chmod 0644 /tmp/lys-login/settings.yaml")
+        out = machine.succeed(
+            "su paula -c 'pkexec --disable-internal-agent lys-login apply-config /tmp/lys-login/settings.yaml' 2>&1"
+        )
+        applied = machine.succeed("cat /var/lib/lys-login/greeter/runtime.yaml")
+        if "#ff0000" not in applied:
+            raise Exception(f"the change lys-settings applies as root is not there ({out}):\n{applied}")
+
+        machine.reboot()
+        machine.wait_for_unit("multi-user.target")
+        machine.wait_for_unit("greetd.service")
+        machine.wait_until_succeeds("pgrep -u greeter lys-wm", timeout=180)
+        machine.fail("test -e /var/lib/lys-login/erased")
+        applied = machine.succeed("cat /var/lib/lys-login/greeter/runtime.yaml")
+        if "#ff0000" not in applied:
+            raise Exception(f"the login screen's changes did not survive the reboot:\n{applied}")
+        await_red("greeter after the reboot")
+        greeter_never_failed(machine)
+      '';
+    }
   ];
 in
   vm.suite {
@@ -151,7 +246,7 @@ in
     displayManager = "greetd.service";
     journal = "-t lys-greeter";
     node = {
-      imports = [self.nixosModules.lys-login vm.module vm.systemAccount ./late-udmabuf-grant.nix] ++ map (s: s.module) scenarios;
+      imports = [self.nixosModules.lys-login vm.module vm.systemAccount erasedRoot ./late-udmabuf-grant.nix] ++ map (s: s.module) scenarios;
       users.users.spare.uid = 30500;
       services.timesyncd.enable = false;
       programs.lys-login.greeter = {

@@ -127,7 +127,10 @@ in {
               machine.wait_until_succeeds(no_user_processes(), timeout=60)
               machine.succeed(
                   "find /tmp/lys-login -mindepth 1 -delete",
-                  "rm -rf /var/lib/lys-login/cursor /var/lib/lys-login/greeter /etc/lys-shell/runtime.yaml /etc/lys-shell/greeter-background.png " + " ".join(GREETER_STATE),
+                  "rm -rf /var/lib/lys-login/cursor /etc/lys-shell/runtime.yaml /etc/lys-shell/greeter-background.png " + " ".join(GREETER_STATE),
+                  # A scenario may leave the login screen's changes a mount point, which
+                  # is emptied rather than removed.
+                  "find /var/lib/lys-login/greeter -mindepth 1 -delete 2>/dev/null || true",
               )
               toplevel = "/run/booted-system" if specialisation is None else f"/run/booted-system/specialisation/{specialisation}"
               machine.succeed(f"[ \"$(readlink -f /run/current-system)\" = \"$(readlink -f {toplevel})\" ] || {toplevel}/bin/switch-to-configuration test")
