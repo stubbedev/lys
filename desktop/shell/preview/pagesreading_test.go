@@ -347,3 +347,55 @@ func TestAWorkbookShowsItsSheetsAsTabs(t *testing.T) {
 		t.Error("a PDF shows sheet tabs")
 	}
 }
+
+// A presentation shows its slides as a strip of thumbnails, the first
+// marked, each drawn once the pages near the viewport are; a click on
+// one scrolls to its slide and marks it. It shows no page indicator, and
+// a PDF of several pages shows no strip.
+func TestAPresentationShowsItsSlidesAsAStrip(t *testing.T) {
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "deck.pptx"), dochelpertest.Deck(t, 4)))
+	p := f.v.pages
+	if p.doc.info.Layout != dochelper.Slides {
+		t.Fatalf("the deck's layout is %d, want its slides", p.doc.info.Layout)
+	}
+	s := p.strip
+	if !s.bar.Visible() || len(s.thumbs) != 4 || s.marked() != 0 || p.indicator.Visible() {
+		t.Fatalf("the deck shows %d thumbnails (strip %v), marks %d, indicator %v", len(s.thumbs), s.bar.Visible(), s.marked(), p.indicator.Visible())
+	}
+	if !s.drawn[0] || !s.drawn[3] {
+		t.Errorf("the strip's thumbnails drawn: %v, want all four", s.drawn)
+	}
+	b := s.thumbs[3].Bounds()
+	click(f.pointer(), widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
+	f.settle(t)
+	if got, want := p.scroll.AxisRange(widget.Column).Offset, min(p.top(3), p.scroll.AxisRange(widget.Column).Max()); got != want || s.marked() != 3 {
+		t.Errorf("the fourth thumbnail scrolled to %d, want %d, and marks %d", got, want, s.marked())
+	}
+	r := readingLook(t)
+	if r.v.pages.strip.bar.Visible() || len(r.v.pages.strip.thumbs) != 0 {
+		t.Error("a PDF shows a slide strip")
+	}
+}
+
+// A document of several pages that is no workbook or presentation says
+// which of its pages the viewport's middle shows, by the page's label,
+// and follows a scroll; a workbook says nothing of pages.
+func TestADocumentSaysWhichPageShows(t *testing.T) {
+	f := readingLook(t)
+	p := f.v.pages
+	want := func(page string) string {
+		return i18n.T("preview-page-of", i18n.Str("page", page), i18n.Int("pages", 3))
+	}
+	if !p.indicator.Visible() || p.indicator.Text() != want("i") {
+		t.Fatalf("the PDF's indicator shows %v reading %q, want %q", p.indicator.Visible(), p.indicator.Text(), want("i"))
+	}
+	p.scroll.SetOffset(0, p.column.Bounds().H)
+	f.settle(t)
+	if p.indicator.Text() != want("2") {
+		t.Errorf("scrolled to its end, the indicator reads %q, want %q", p.indicator.Text(), want("2"))
+	}
+	w := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "links.xlsx"), dochelpertest.LinkedWorkbook(t)))
+	if w.v.pages.indicator.Visible() {
+		t.Error("a workbook shows a page indicator")
+	}
+}

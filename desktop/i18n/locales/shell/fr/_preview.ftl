@@ -38,3 +38,5 @@ preview-find-searching = Recherche…
 preview-find-none = Introuvable
 preview-find-match = { $match } sur { $matches }
 preview-link-page = Page { $page }
+preview-page-of = { $page } sur { $pages }
+preview-slides = Diapositives

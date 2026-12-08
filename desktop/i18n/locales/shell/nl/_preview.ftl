@@ -38,3 +38,5 @@ preview-find-searching = Bezig met zoeken…
 preview-find-none = Niet gevonden
 preview-find-match = { $match } van { $matches }
 preview-link-page = Pagina { $page }
+preview-page-of = { $page } van { $pages }
+preview-slides = Dia's

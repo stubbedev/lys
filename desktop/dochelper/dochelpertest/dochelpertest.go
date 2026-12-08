@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
@@ -80,6 +82,43 @@ func LinkedWorkbook(t *testing.T) []byte {
 		{"xl/worksheets/_rels/sheet1.xml.rels", `<Relationships ` + rels + `><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.org/" TargetMode="External"/></Relationships>`},
 		{"xl/worksheets/sheet2.xml", `<worksheet ` + main + `><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Second</t></is></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>Target</t></is></c></row></sheetData></worksheet>`},
 	}
+	var b bytes.Buffer
+	w := zip.NewWriter(&b)
+	for _, p := range parts {
+		f, err := w.Create(p.name)
+		if err == nil {
+			_, err = f.Write([]byte(p.body))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// Deck is a PPTX presentation of slides 4:3 slides, the n'th filled
+// with the n'th of a few clear colours: the presentation Quick Look's
+// slide strip tests open.
+func Deck(t *testing.T, slides int) []byte {
+	t.Helper()
+	const ns = `xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`
+	const rel = `Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide"`
+	colors := []string{"C00000", "00B050", "0070C0", "FFC000", "7030A0"}
+	var ids, rels strings.Builder
+	parts := []struct{ name, body string }{{"[Content_Types].xml", `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`}}
+	for i := range slides {
+		n := strconv.Itoa(i + 1)
+		ids.WriteString(`<p:sldId id="` + strconv.Itoa(256+i) + `" r:id="rId` + n + `"/>`)
+		rels.WriteString(`<Relationship Id="rId` + n + `" ` + rel + ` Target="slides/slide` + n + `.xml"/>`)
+		parts = append(parts, struct{ name, body string }{"ppt/slides/slide" + n + ".xml", `<p:sld ` + ns + `><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="` +
+			colors[i%len(colors)] + `"/></a:solidFill></p:bgPr></p:bg><p:spTree/></p:cSld></p:sld>`})
+	}
+	parts = append(parts,
+		struct{ name, body string }{"ppt/presentation.xml", `<p:presentation ` + ns + `><p:sldIdLst>` + ids.String() + `</p:sldIdLst><p:sldSz cx="9144000" cy="6858000"/></p:presentation>`},
+		struct{ name, body string }{"ppt/_rels/presentation.xml.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` + rels.String() + `</Relationships>`})
 	var b bytes.Buffer
 	w := zip.NewWriter(&b)
 	for _, p := range parts {

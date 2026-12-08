@@ -38,3 +38,5 @@ preview-find-searching = Suche läuft…
 preview-find-none = Nicht gefunden
 preview-find-match = { $match } von { $matches }
 preview-link-page = Seite { $page }
+preview-page-of = { $page } von { $pages }
+preview-slides = Folien

@@ -408,6 +408,8 @@
       "fmt",
       "os",
       "path/filepath",
+      "strconv",
+      "strings",
       "testing"
     ],
     "testImports": [

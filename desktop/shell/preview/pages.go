@@ -7,10 +7,13 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/dochelper/pagetext"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/desktop/styling"
 )
 
 // pageGapPx is the space between two pages, and pagesAhead how many
@@ -56,6 +59,11 @@ type pages struct {
 	doc           document
 	find          *finder
 	sheets        *sheetTabs
+	strip         *slideStrip
+	// indicator says which page of how many the viewport's middle shows,
+	// for a document of more than one page that is no workbook or
+	// presentation.
+	indicator *widget.Label
 	// outer is the scroll's width in logical pixels, kept what of it
 	// the scroll keeps for itself (its bar's gutter) as its last layout
 	// gave it, and width the width pages show at, outer less kept, so a
@@ -74,6 +82,8 @@ type pages struct {
 	read    map[int]pageRead
 	gen     uint64
 	drawing int
+	// thumbing is whether the helper draws a slide's thumbnail.
+	thumbing bool
 	// selected is the page holding the selection, -1 for none, and
 	// selection the characters selected on it; gesture is the press
 	// selecting, on the page pressed.
@@ -91,10 +101,17 @@ func newPages(font render.Font, invoke, spawn func(func()), openURI func(string)
 	p.scroll.WatchRange(p.refresh)
 	p.find = newFinder(font, p)
 	p.sheets = newSheetTabs(font)
+	p.strip = newSlideStrip()
+	p.strip.bar.WatchRange(p.refresh)
+	p.indicator = widget.NewLabel(font, widgets.TextPx(styling.Caption, 1), "", 0)
+	p.indicator.AddClass(css.Toolbar, "preview-page-indicator")
+	p.indicator.SetVisible(false)
 	p.root = widget.NewOverlay()
 	p.root.Append(p.scroll)
 	p.root.AppendAligned(p.find.bar, widget.AlignEnd, widget.AlignStart)
 	p.root.AppendAligned(p.sheets.bar, widget.AlignStart, widget.AlignEnd)
+	p.root.AppendAligned(p.strip.bar, widget.AlignCenter, widget.AlignEnd)
+	p.root.AppendAligned(p.indicator, widget.AlignEnd, widget.AlignEnd)
 	p.clear()
 	return p
 }
@@ -110,6 +127,8 @@ func (p *pages) show(d document, box image.Point) {
 		p.column.Append(p.slots[i], false)
 	}
 	p.sheets.show(d.info, func(page int) { p.showAt(page, 0) })
+	p.strip.show(d.info, func(page int) { p.showAt(page, 0) })
+	p.indicator.SetVisible(d.info.Layout == dochelper.Paged && d.info.Pages() > 1)
 	p.fit(box)
 }
 
@@ -120,7 +139,7 @@ func (p *pages) fit(box image.Point) {
 	}
 	first := p.doc.info.Sizes[0]
 	p.box = box
-	p.outer = max(1, min(box.X, int(math.Round(float64(box.Y)*first.W/first.H))))
+	p.outer = max(1, min(box.X, int(math.Round(float64(float64(box.Y)*first.W)/first.H))))
 	if width := max(1, p.outer-p.kept); width != p.width {
 		p.width = width
 		clear(p.drawn)
@@ -146,11 +165,13 @@ func (p *pages) fit(box image.Point) {
 func (p *pages) clear() {
 	p.gen++
 	replace := p.column == nil || len(p.slots) > 0
-	p.doc, p.slots, p.drawing, p.width = document{}, nil, -1, 0
+	p.doc, p.slots, p.drawing, p.width, p.thumbing = document{}, nil, -1, 0, false
 	p.drawn, p.failed, p.read = map[int]bool{}, map[int]bool{}, map[int]pageRead{}
 	p.selected, p.selection, p.gesture, p.pressed = -1, pagetext.Span{}, pagetext.Gesture{}, -1
 	p.find.end()
 	p.sheets.show(dochelper.Info{}, nil)
+	p.strip.show(dochelper.Info{}, nil)
+	p.indicator.SetVisible(false)
 	if !replace {
 		return
 	}
@@ -199,7 +220,14 @@ func (p *pages) refresh() {
 		p.kept = kept
 		p.fit(p.box)
 	}
-	p.sheets.mark(p.middlePage())
+	middle := p.middlePage()
+	p.sheets.mark(middle)
+	p.strip.mark(middle)
+	if p.indicator.Visible() {
+		if text := i18n.T("preview-page-of", i18n.Str("page", p.doc.info.Label(middle)), i18n.Int("pages", int64(len(p.slots)))); text != p.indicator.Text() {
+			p.indicator.SetText(text)
+		}
+	}
 	first, last := p.near()
 	for i := range p.drawn {
 		if i < first || i > last {
@@ -212,7 +240,7 @@ func (p *pages) refresh() {
 			delete(p.read, i)
 		}
 	}
-	if p.drawing >= 0 || first < 0 {
+	if p.drawing >= 0 || p.thumbing || first < 0 {
 		return
 	}
 	for i := first; i <= last; i++ {
@@ -221,6 +249,31 @@ func (p *pages) refresh() {
 			return
 		}
 	}
+	if i := p.strip.next(); i >= 0 {
+		p.drawThumb(i)
+	}
+}
+
+// drawThumb has the helper draw slide page's thumbnail for the strip,
+// off the loop, once no page near the viewport waits to be drawn.
+func (p *pages) drawThumb(page int) {
+	t := p.strip.tile(page, p.deviceScale())
+	p.thumbing = true
+	gen, client := p.gen, p.doc.client
+	p.spawn(func() {
+		img, err := client.Render(t)
+		p.invoke(func() {
+			if gen != p.gen {
+				return
+			}
+			p.thumbing = false
+			if err != nil {
+				log.Printf("preview: drawing the thumbnail of slide %d: %v", page+1, err)
+			}
+			p.strip.land(page, img)
+			p.refresh()
+		})
+	})
 }
 
 // draw has the helper draw page at the width pages show at, in device
@@ -281,7 +334,7 @@ func readPageLinks(client *dochelper.Client, page int, out bool) []dochelper.Lin
 // height is the height in logical pixels page shows at, its slot's.
 func (p *pages) height(page int) int {
 	size := p.doc.info.Sizes[page]
-	return max(1, int(math.Round(float64(p.width)*size.H/size.W)))
+	return max(1, int(math.Round(float64(float64(p.width)*size.H)/size.W)))
 }
 
 // top is how far below the column's top page starts, in logical
@@ -322,7 +375,7 @@ func (p *pages) pageAt(at int) int {
 func (p *pages) tile(page int) dochelper.Tile {
 	size := p.doc.info.Sizes[page]
 	ds := p.deviceScale()
-	scale := min(float64(p.width)*ds/size.W, math.Floor(float64(p.height(page))*ds)/size.H)
+	scale := min(float64(float64(p.width)*ds)/size.W, math.Floor(float64(float64(p.height(page))*ds))/size.H)
 	scale = min(scale, dochelper.MaxSize/size.W, dochelper.MaxSize/size.H, dochelper.MaxScale)
 	return dochelper.Tile{Page: page, Scale: scale, Rect: image.Rectangle{Max: size.At(scale)}}
 }
@@ -372,7 +425,7 @@ func (p *pages) keepRead(page int, r pageRead) {
 // for 0, else the point a third down the viewport, unless it shows
 // already.
 func (p *pages) showAt(page int, y float64) {
-	at := p.top(page) + int(math.Round(y*float64(p.width)/p.doc.info.Sizes[page].W))
+	at := p.top(page) + int(math.Round(float64(y*float64(p.width))/p.doc.info.Sizes[page].W))
 	view := p.scroll.AxisRange(widget.Column)
 	switch {
 	case y == 0:
@@ -518,13 +571,13 @@ func (s *pageSlot) HitTest(p widget.Point) widget.Widget { return s.HitLeaf(s, p
 // pageAt is the page point the logical point at shows.
 func (s *pageSlot) pageAt(at widget.Point) (x, y float64) {
 	b, size := s.Bounds(), s.p.doc.info.Sizes[s.page]
-	return float64(at.X-b.X) * size.W / float64(max(b.W, 1)), float64(at.Y-b.Y) * size.H / float64(max(b.H, 1))
+	return float64(float64(at.X-b.X)*size.W) / float64(max(b.W, 1)), float64(float64(at.Y-b.Y)*size.H) / float64(max(b.H, 1))
 }
 
 // viewAt is the logical point the page point x, y shows at.
 func (s *pageSlot) viewAt(x, y float64) (float64, float64) {
 	b, size := s.Bounds(), s.p.doc.info.Sizes[s.page]
-	return float64(b.X) + x*float64(b.W)/size.W, float64(b.Y) + y*float64(b.H)/size.H
+	return float64(b.X) + float64(x*float64(b.W))/size.W, float64(b.Y) + float64(y*float64(b.H))/size.H
 }
 
 func (s *pageSlot) PressAt(at widget.Point) {

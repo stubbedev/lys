@@ -38,3 +38,5 @@ preview-find-searching = A procurar…
 preview-find-none = Não encontrado
 preview-find-match = { $match } de { $matches }
 preview-link-page = Página { $page }
+preview-page-of = { $page } de { $pages }
+preview-slides = Diapositivos
