@@ -216,3 +216,41 @@ func TestCustomGeometryEvaluatesItsGuides(t *testing.T) {
 		t.Errorf("the half arc is %s ending at %g, %g", d, x, y)
 	}
 }
+
+// Every slide is a page, a blank one or one with nothing but its
+// background among them.
+func TestEverySlideIsAPage(t *testing.T) {
+	slide := func(bg string) string {
+		b := ""
+		if bg != "" {
+			b = `<p:bg><p:bgPr><a:solidFill><a:srgbClr val="` + bg + `"/></a:solidFill></p:bgPr></p:bg>`
+		}
+		return `<p:sld ` + pptxNS + `><p:cSld>` + b + `<p:spTree/></p:cSld></p:sld>`
+	}
+	deck := zipOf(t, map[string]string{
+		"[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,
+		"ppt/presentation.xml": `<p:presentation ` + pptxNS + `><p:sldIdLst><p:sldId id="256" r:id="rId1"/><p:sldId id="257" r:id="rId2"/><p:sldId id="258" r:id="rId3"/></p:sldIdLst>` +
+			`<p:sldSz cx="4572000" cy="3429000"/></p:presentation>`,
+		"ppt/_rels/presentation.xml.rels": `<Relationships ` + relsNS + `>` + pptxRel("rId1", "slide", "slides/slide1.xml") + pptxRel("rId2", "slide", "slides/slide2.xml") +
+			pptxRel("rId3", "slide", "slides/slide3.xml") + `</Relationships>`,
+		"ppt/slides/slide1.xml": slide(""),
+		"ppt/slides/slide2.xml": slide("00B050"),
+		"ppt/slides/slide3.xml": slide(""),
+	})
+	d, err := Load(deck)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := d.NumPages(); n != 3 {
+		t.Fatalf("three slides, two of them blank, lay out as %d pages", n)
+	}
+	for i := range 3 {
+		p, err := d.Page(i)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h := p.bottom - p.top; h != 360 {
+			t.Errorf("slide %d's page is %g tall, want the slide's 360", i+1, h)
+		}
+	}
+}

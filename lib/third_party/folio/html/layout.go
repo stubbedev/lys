@@ -348,6 +348,8 @@ func (l *layout) flow(b *box, x, avail float32) {
 	}
 	if h > content {
 		l.apply()
+		l.spans = append(l.spans, lineSpan{top: top + content, bottom: top + h, force: l.next})
+		l.next = false
 		l.y = top + h
 	}
 	if pb+bb > 0 {

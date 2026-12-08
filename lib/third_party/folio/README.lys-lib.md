@@ -250,3 +250,11 @@ slide of it, or to the first, last, next or previous slide; linked runs
 take the theme's hyperlink colour. A picture laid out as a block inside
 an anchor is a link of the page. Font families fall back to a sans-serif
 face, as Office substitutes.
+
+### A box given a height takes its room on a page
+
+`html/layout.go`: a block taller than what it holds (its `height`, or a
+minimum height) gave its empty room no part of a page, so a page's
+breaks never counted it and a slide with nothing on it but its
+background laid out as no page at all. That room now paginates as
+content does.
