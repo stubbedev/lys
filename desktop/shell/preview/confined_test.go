@@ -104,3 +104,26 @@ func TestACameraRawFileShowsAsItsPicture(t *testing.T) {
 		t.Fatalf("the raw file shows as %v of %v, want its 48x32 picture", v.Renderer(), v.Shape().Size)
 	}
 }
+
+// A Windows and an Apple icon show as pictures, each its largest, which
+// lys-docthumb decodes.
+func TestAnIconShowsItsLargestPicture(t *testing.T) {
+	h := newHarness(t)
+	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	dir := t.TempDir()
+	rgb, mask := imagedecodetest.ICNSRLE(imagedecodetest.Gradient(128, 128))
+	for name, data := range map[string][]byte{
+		"app.ico":  imagedecodetest.ICO(false, imagedecodetest.DIB(imagedecodetest.Gradient(16, 16), 32), imagedecodetest.PNG(imagedecodetest.Gradient(64, 64))),
+		"app.icns": imagedecodetest.ICNS(imagedecodetest.ICNSElement{Type: "icp4", Data: imagedecodetest.PNG(imagedecodetest.Gradient(64, 64))}, imagedecodetest.ICNSElement{Type: "it32", Data: rgb}, imagedecodetest.ICNSElement{Type: "t8mk", Data: mask}),
+	} {
+		v := h.view(nil)
+		h.show(v, writeFile(t, filepath.Join(dir, name), data))
+		want := image.Pt(64, 64)
+		if name == "app.icns" {
+			want = image.Pt(128, 128)
+		}
+		if v.Renderer() != Image || v.Shape().Size != want {
+			t.Errorf("%s shows as %v of %v, want its %v picture", name, v.Renderer(), v.Shape().Size, want)
+		}
+	}
+}

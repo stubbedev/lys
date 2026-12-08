@@ -42,6 +42,8 @@ var decoders = []decoder{
 	{name: "raf", is: prefix("FUJIFILMCCD-RAW"), decode: decodeRAF},
 	{name: "x3f", is: prefix("FOVb"), decode: decodeX3F},
 	{name: "cr3", is: func(head []byte) bool { return len(head) >= 12 && string(head[4:12]) == "ftypcrx " }, decode: decodeCR3},
+	{name: "icns", is: isICNS, decode: decodeICNS},
+	{name: "ico", is: isICO, decode: decodeICO},
 }
 
 // Is reports whether head begins a picture of a format the package
