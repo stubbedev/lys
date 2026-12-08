@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/mime"
@@ -116,7 +117,8 @@ func TestABadRequestIsRefused(t *testing.T) {
 
 // PDFs, books and office documents are the helper's, and so is each
 // subtype of one the database's lineage names (a macro-enabled
-// document, a Word template, a binary workbook); images, text and a
+// document, a Word template, a binary workbook); web pages are too, but
+// not among the types a document viewer opens; images, plain text and a
 // type that is no document's subtype are not.
 func TestTheHelperReadsDocumentsAndTheirSubtypes(t *testing.T) {
 	dir := t.TempDir()
@@ -139,9 +141,17 @@ func TestTheHelperReadsDocumentsAndTheirSubtypes(t *testing.T) {
 			t.Errorf("%s is not the helper's", mimeType)
 		}
 	}
-	for _, mimeType := range []string{"image/png", "image/svg+xml", "text/plain", "text/html", "application/x-not-a-document", "application/zip", ""} {
+	for _, mimeType := range []string{"image/png", "image/svg+xml", "text/plain", "application/x-not-a-document", "application/zip", ""} {
 		if Reads(db, mimeType) {
 			t.Errorf("%s is the helper's", mimeType)
+		}
+	}
+	for _, page := range []string{"text/html", "application/xhtml+xml"} {
+		if !Reads(db, page) {
+			t.Errorf("the web page type %s is not the helper's", page)
+		}
+		if slices.Contains(Types(), page) {
+			t.Errorf("the web page type %s is among the types a document viewer opens", page)
 		}
 	}
 }

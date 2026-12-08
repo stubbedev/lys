@@ -559,6 +559,37 @@ func TestAnOpenDocumentPresentationShowsItsSlides(t *testing.T) {
 	}
 }
 
+// An HTML file shows as its laid out page rather than its source: its
+// picture beside it drawn, its text read and its link leading out.
+func TestAnHTMLFileShowsAsPages(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "img", "dot.png"), pngData(t, image.NewGray(image.Rect(0, 0, 4, 4))))
+	page := writeFile(t, filepath.Join(dir, "page.html"), []byte(`<!DOCTYPE html><html><head><title>Page</title></head><body>`+
+		`<h1>A web page</h1><p><img src="img/dot.png" width="40" height="40"/> and <a href="https://example.com/">a link</a></p></body></html>`))
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], page)
+	p := f.v.pages
+	if f.v.Renderer() != Document || p.Pages() != 1 {
+		t.Fatalf("the HTML file shows as %v of %d pages, want one page", f.v.Renderer(), p.Pages())
+	}
+	first, ok := p.read[0]
+	if !ok {
+		t.Fatal("the page drew without its text")
+	}
+	if found := first.text.Find("A web page"); len(found) != 1 {
+		t.Errorf("the page's text finds %d of its heading, want one", len(found))
+	}
+	if found := first.text.Find("<h1>"); len(found) != 0 {
+		t.Error("the page reads its source")
+	}
+	out := false
+	for _, l := range first.links {
+		out = out || l.URI == "https://example.com/"
+	}
+	if !out {
+		t.Errorf("the page leads %+v, want out to its link", first.links)
+	}
+}
+
 // A page that runs past the viewport only at the width it takes
 // without the scrollbar's gutter (the letter's, 600 by 900, at the
 // report size) settles at one width, rather than growing and shrinking

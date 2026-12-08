@@ -2,8 +2,10 @@ package html
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"unicode/utf8"
 
@@ -51,6 +53,50 @@ func openText(r io.ReaderAt, size int64) (*Document, error) {
 		d.meta.Title = markupTitle(b)
 	}
 	return d, nil
+}
+
+// ReadBeside lets a loose HTML document read the pictures, stylesheets
+// and other parts it names relatively from dir, the directory it lies
+// in, through an os.Root of it, so from nowhere outside it: a file of at
+// most maxPartBytes each. It does nothing for a document of any other
+// kind, whose parts its container holds. The root closes with the
+// document.
+func (d *Document) ReadBeside(dir string) error {
+	if d.kind != KindHTML {
+		return nil
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fmt.Errorf("html: reading beside %s: %w", dir, err)
+	}
+	own := d.read
+	d.read = func(p string) ([]byte, error) {
+		if b, err := own(p); err == nil {
+			return b, nil
+		}
+		f, err := root.Open(p)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s: %w", ErrNotFound, p, err)
+		}
+		defer f.Close()
+		fi, err := f.Stat()
+		if err != nil {
+			return nil, err
+		}
+		if !fi.Mode().IsRegular() || fi.Size() > maxPartBytes {
+			return nil, fmt.Errorf("%w: %s is no file of at most %d bytes", ErrNotFound, p, maxPartBytes)
+		}
+		return io.ReadAll(io.LimitReader(f, maxPartBytes))
+	}
+	closeDoc := d.close
+	d.close = func() error {
+		err := root.Close()
+		if closeDoc != nil {
+			err = errors.Join(err, closeDoc())
+		}
+		return err
+	}
+	return nil
 }
 
 // markupTags are the tags that say a file is markup rather than the text of

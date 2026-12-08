@@ -23,6 +23,7 @@ import (
 	"image"
 	"io"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/stubbedev/lys/lib/metafile"
@@ -156,7 +157,8 @@ func RegisterPictureDecoder(name, magic string, dec PictureDecoder) {
 }
 
 // Open reads the named file, deciding from its contents what it is; a
-// directory is read as an RTFD bundle.
+// directory is read as an RTFD bundle, and a loose HTML file reads the
+// parts it names beside it, from its directory alone.
 func Open(name string) (Document, error) {
 	f, err := os.Open(name)
 	if err != nil {
@@ -179,6 +181,12 @@ func Open(name string) (Document, error) {
 	if err != nil {
 		f.Close()
 		return nil, err
+	}
+	if b, ok := d.(bookDoc); ok {
+		if err := b.d.ReadBeside(filepath.Dir(name)); err != nil {
+			d.Close()
+			return nil, err
+		}
 	}
 	return d, nil
 }

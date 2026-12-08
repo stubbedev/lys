@@ -680,3 +680,10 @@ pictures, tables and text, in their presentation or graphic styles.
 other than visible clips a box (`Style.Clip`): what it holds draws within
 it, and takes no room on its pages past it, so a slide's shape off the
 slide makes no page of its own.
+
+### Loose HTML files read beside them
+
+`html/txt.go`, `doc/doc.go`: `Document.ReadBeside` lets a loose HTML
+file read the pictures and stylesheets it names relatively from its own
+directory, through an `os.Root` of it; `doc.Open` of an HTML file does
+so. Nothing is fetched from the network.
