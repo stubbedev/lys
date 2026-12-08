@@ -300,6 +300,37 @@ func TestKeymapIsReadFromTheHost(t *testing.T) {
 	}
 }
 
+func TestRepeatInfoIsTheHostsLast(t *testing.T) {
+	b, _, _ := inputRig()
+	k := keyboardEvents{&Keyboard{backend: b, pressed: map[uint32]bool{}}}
+	if rate, delay, advertised := k.Keyboard.RepeatInfo(); advertised {
+		t.Fatalf("a keyboard whose host sent no repeat_info reports %d,%d as advertised", rate, delay)
+	}
+	if err := k.RepeatInfo(nil, 40, 250); err != nil {
+		t.Fatal(err)
+	}
+	if rate, delay, advertised := k.Keyboard.RepeatInfo(); !advertised || rate != 40 || delay != 250 {
+		t.Fatalf("repeat info = %d,%d,%v, want the host's 40,250", rate, delay, advertised)
+	}
+	if err := k.RepeatInfo(nil, 20, 500); err != nil {
+		t.Fatal(err)
+	}
+	if rate, delay, advertised := k.Keyboard.RepeatInfo(); !advertised || rate != 20 || delay != 500 {
+		t.Fatalf("repeat info = %d,%d,%v, want the host's last, 20,500", rate, delay, advertised)
+	}
+}
+
+func TestAHostRepeatRateOfZeroReportsNoRepeat(t *testing.T) {
+	b, _, _ := inputRig()
+	k := keyboardEvents{&Keyboard{backend: b, pressed: map[uint32]bool{}}}
+	if err := k.RepeatInfo(nil, 0, 250); err != nil {
+		t.Fatal(err)
+	}
+	if rate, delay, advertised := k.Keyboard.RepeatInfo(); !advertised || rate != 0 || delay != 250 {
+		t.Fatalf("repeat info = %d,%d,%v, want an advertised rate of 0 the host turned repeat off with", rate, delay, advertised)
+	}
+}
+
 func TestTouchTracksPointsPerOutput(t *testing.T) {
 	b, o, r := inputRig()
 	tc := touchEvents{&Touch{backend: b, outputs: map[int32]*Output{}}}

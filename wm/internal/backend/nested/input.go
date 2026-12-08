@@ -99,14 +99,21 @@ func (b *Backend) emit(d backend.Device, e backend.Event) error {
 
 type Keyboard struct {
 	device
-	backend *Backend
-	wl      *cw.WlKeyboard
-	keymap  []byte
-	pressed map[uint32]bool
+	backend          *Backend
+	wl               *cw.WlKeyboard
+	keymap           []byte
+	rate             int32
+	delay            int32
+	repeatAdvertised bool
+	pressed          map[uint32]bool
 }
 
 func (k *Keyboard) Keymap() []byte {
 	return slices.Clone(k.keymap)
+}
+
+func (k *Keyboard) RepeatInfo() (rate, delay int32, advertised bool) {
+	return k.rate, k.delay, k.repeatAdvertised
 }
 
 func (k keyboardEvents) Key(_ *cw.WlKeyboard, _, _, key uint32, state cw.WlKeyboardKeyState) error {
@@ -138,7 +145,8 @@ func (k keyboardEvents) Modifiers(*cw.WlKeyboard, uint32, uint32, uint32, uint32
 	return nil
 }
 
-func (k keyboardEvents) RepeatInfo(*cw.WlKeyboard, int32, int32) error {
+func (k keyboardEvents) RepeatInfo(_ *cw.WlKeyboard, rate, delay int32) error {
+	k.rate, k.delay, k.repeatAdvertised = rate, delay, true
 	return nil
 }
 
