@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/tzdb"
@@ -429,35 +430,69 @@ func bundle(path string) bool {
 
 // openedElsewhere are the types the helper reads too, for previews and
 // thumbnails, that another application opens rather than a document
-// viewer: web pages a web browser, messages a mail client, calendars a
-// calendar, contacts an address book.
-var openedElsewhere = []string{"text/html", "application/xhtml+xml", "message/rfc822", "text/calendar", "text/vcard"}
+// viewer: web pages and Internet shortcuts a web browser, messages a
+// mail client, calendars a calendar, contacts an address book.
+var openedElsewhere = []string{"text/html", "application/xhtml+xml", "application/x-mswinurl", "message/rfc822", "text/calendar", "text/vcard"}
 
 // untyped are the extensions of the files the helper reads that the
-// MIME database has no type for, typing them as no more than bytes:
-// Safari's web archives.
-var untyped = []string{".webarchive"}
+// MIME database has no type for, typing them as no more than bytes, XML
+// or text (generic): Safari's web archives and links (.webloc).
+var untyped = []string{".webarchive", ".webloc"}
+
+// generic are the types the MIME database gives a file it can say no
+// more of than that it holds bytes, XML or text.
+var generic = []string{mime.Unknown, "application/xml", "text/xml", "text/plain"}
+
+// desktopType is a desktop entry's type, which the helper reads where it
+// is a link.
+const desktopType = "application/x-desktop"
+
+// maxDesktopEntry bounds what of a desktop entry is read to tell a link.
+const maxDesktopEntry = 64 << 10
 
 // ReadsFile reports whether the helper reads, and thumbnails, the file
 // at path of mimeType: one of a type Reads says, a package directory
-// that is a bundle the helper reads, or a file the MIME database cannot
-// type whose name says it is one the helper reads.
+// that is a bundle the helper reads, a desktop entry of the Link type,
+// or a file the MIME database types generically whose name says it is
+// one the helper reads.
 func ReadsFile(db *mime.Database, path, mimeType string) bool {
 	switch {
 	case Reads(db, mimeType):
 		return true
 	case mimeType == mime.Directory:
 		return bundle(path)
-	case mimeType == mime.Unknown:
+	case db.IsA(mimeType, desktopType):
+		return desktopLink(path)
+	case slices.Contains(generic, mimeType):
 		return slices.Contains(untyped, strings.ToLower(filepath.Ext(path)))
 	}
 	return false
 }
 
+// desktopLink reports whether the file at path is a desktop entry of the
+// Link type; one that cannot be read, or does not parse, is none.
+func desktopLink(path string) bool {
+	f, err := os.Open(path) //nolint:gosec // the file a reader asks about
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxDesktopEntry))
+	if err != nil {
+		return false
+	}
+	kf, err := desktopentry.ParseKeyFile(b)
+	if err != nil {
+		return false
+	}
+	kind, _ := kf.String(desktopentry.DesktopGroup, "Type")
+	return kind == "Link"
+}
+
 // Reads reports whether the helper reads, and thumbnails, files of
-// mimeType: one of its types, a web page, a message, a calendar or
-// contacts, or, as db's lineage says, a subtype of one (a macro-enabled
-// workbook, a Word template).
+// mimeType: one of its types, a web page, an Internet shortcut, a
+// message, a calendar or contacts, or, as db's lineage says, a subtype
+// of one (a macro-enabled workbook, a Word template).
 func Reads(db *mime.Database, mimeType string) bool {
 	is := func(t string) bool { return db.IsA(mimeType, t) }
 	return slices.ContainsFunc(types, is) || slices.ContainsFunc(openedElsewhere, is)

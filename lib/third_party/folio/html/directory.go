@@ -21,7 +21,7 @@ const (
 // beginsWith reports the head of a file whose first line begins a
 // component named name, after a byte order mark and blank lines.
 func beginsWith(b []byte, name string) bool {
-	b = bytes.TrimLeft(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")), " \t\r\n")
+	b = bytes.TrimLeft(bytes.TrimPrefix(b, bom), " \t\r\n")
 	begin := "BEGIN:" + name
 	return len(b) >= len(begin) && bytes.EqualFold(b[:len(begin)], []byte(begin))
 }

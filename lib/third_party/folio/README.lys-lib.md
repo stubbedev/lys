@@ -777,3 +777,14 @@ not fetched), its name (FN, or its N's parts), title and organisation,
 its phones, email addresses and websites as `tel:`, `mailto:` and web
 links, its addresses, birthday and note, each line's place (home, work)
 and labels said by the reader's `Words`.
+
+### Link files
+
+`html/shortcut.go`, `html/webarchive.go`, `lib/plist` (`ParseXML`,
+`IsXML`): a link file is `KindLink`, a page of its name, where it has
+one, over its target as a link: a `.webloc` in a binary or an XML
+property list (a binary one of a `WebMainResource` is still a web
+archive), a Windows Internet shortcut (`[InternetShortcut]`, `URL=`) and
+a desktop entry of `Type=Link` (`URL=`, named by `Name=`). Another
+desktop entry, and an XML property list of no `URL`, read as text. A
+link to no absolute URL is invalid.

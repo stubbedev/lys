@@ -1,8 +1,8 @@
-// Package plist reads Apple's binary property lists (bplist00): the
-// trailer and offset table, and each object they lead to, into Go
-// values. It bounds what it reads by the file it reads: every offset and
-// count must lie within it, and an object that refers to itself, at any
-// depth, is refused.
+// Package plist reads Apple's property lists into Go values: binary ones
+// (bplist00), their trailer and offset table and each object they lead
+// to, and XML ones. It bounds what it reads by the file it reads: every
+// offset and count must lie within it, and an object that refers to
+// itself, at any depth, is refused.
 package plist
 
 import (
@@ -17,7 +17,7 @@ import (
 )
 
 // ErrInvalid is a property list that is not one, or is damaged.
-var ErrInvalid = errors.New("plist: invalid binary property list")
+var ErrInvalid = errors.New("plist: invalid property list")
 
 // maxDepth bounds how deeply containers nest, and maxVisits the objects
 // read in all, an object referred to from several places read at each.

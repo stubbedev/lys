@@ -203,7 +203,7 @@ func TestTheHelperReadsDocumentsAndTheirSubtypes(t *testing.T) {
 			t.Errorf("%s is the helper's", mimeType)
 		}
 	}
-	for _, elsewhere := range []string{"text/html", "application/xhtml+xml", "message/rfc822", "text/calendar", "text/vcard"} {
+	for _, elsewhere := range []string{"text/html", "application/xhtml+xml", "application/x-mswinurl", "message/rfc822", "text/calendar", "text/vcard"} {
 		if !Reads(db, elsewhere) {
 			t.Errorf("the web page, message, calendar or contacts type %s is not the helper's", elsewhere)
 		}
@@ -214,9 +214,11 @@ func TestTheHelperReadsDocumentsAndTheirSubtypes(t *testing.T) {
 }
 
 // A file of the helper's types is the helper's, a package directory
-// that is a bundle is, and a file the MIME database cannot type is when
-// its name is a web archive's; a file of another type, or an untyped
-// one of another name, is not.
+// that is a bundle is, a desktop entry is when it is a link, and a file
+// the MIME database types only as bytes, XML or text is when its name is
+// a web archive's or a link's; a file of another type, an application's
+// desktop entry, one that cannot be read, or a generic one of another
+// name, is not.
 func TestTheHelperReadsFilesByTypeBundleOrName(t *testing.T) {
 	dir := t.TempDir()
 	db := mime.Load([]string{dir})
@@ -226,6 +228,15 @@ func TestTheHelperReadsFilesByTypeBundleOrName(t *testing.T) {
 	}
 	if err := os.WriteFile(filepath.Join(rtfd, "TXT.rtf"), []byte(`{\rtf1 x}`), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	link, app := filepath.Join(dir, "site.desktop"), filepath.Join(dir, "editor.desktop")
+	for path, entry := range map[string]string{
+		link: "[Desktop Entry]\nType=Link\nName=Site\nURL=https://example.com\n",
+		app:  "[Desktop Entry]\nType=Application\nName=Editor\nExec=editor\n",
+	} {
+		if err := os.WriteFile(path, []byte(entry), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, c := range []struct {
 		path, mimeType string
@@ -238,6 +249,13 @@ func TestTheHelperReadsFilesByTypeBundleOrName(t *testing.T) {
 		{"PAGE.WEBARCHIVE", mime.Unknown, true},
 		{"blob.bin", mime.Unknown, false},
 		{"page.webarchive", "image/png", false},
+		{"site.webloc", mime.Unknown, true},
+		{"site.webloc", "application/xml", true},
+		{"site.webloc", "image/png", false},
+		{"notes.txt", "text/plain", false},
+		{link, "application/x-desktop", true},
+		{app, "application/x-desktop", false},
+		{filepath.Join(dir, "missing.desktop"), "application/x-desktop", false},
 	} {
 		if got := ReadsFile(db, c.path, c.mimeType); got != c.want {
 			t.Errorf("ReadsFile(%s, %s) = %v, want %v", c.path, c.mimeType, got, c.want)

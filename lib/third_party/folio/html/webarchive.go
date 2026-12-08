@@ -3,7 +3,6 @@ package html
 import (
 	"bytes"
 	"fmt"
-	"io"
 	"maps"
 	"net/url"
 	"regexp"
@@ -13,16 +12,10 @@ import (
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/text/encoding/htmlindex"
-
-	"github.com/stubbedev/lys/lib/plist"
 )
 
 // webArchiveDir is where a web archive's subresources are served.
 const webArchiveDir = "webarchive/"
-
-// isWebArchive reports the head of a binary property list, which a web
-// archive is.
-func isWebArchive(b []byte) bool { return bytes.HasPrefix(b, []byte("bplist00")) }
 
 // webResource is a resource of a web archive: its address, its media
 // type, its text encoding, and its bytes.
@@ -46,25 +39,13 @@ func resourceOf(v any) (webResource, bool) {
 	return webResource{url: str("WebResourceURL"), mime: str("WebResourceMIMEType"), encoding: str("WebResourceTextEncodingName"), data: data}, true
 }
 
-// openWebArchive reads a Safari web archive: a binary property list of
-// its page's main resource and the subresources the page used, its
-// pictures and stylesheets. The page is laid out from the archive alone,
-// each address of a subresource it names, in its markup and its
-// stylesheets, made the path the archive serves it at; nothing is
-// fetched, and its links keep their addresses.
-func openWebArchive(r io.ReaderAt, size int64) (*Document, error) {
-	b, err := readAll(r, size)
-	if err != nil {
-		return nil, err
-	}
-	v, err := plist.Parse(b)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
-	}
-	root, ok := v.(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("%w: a property list that is no web archive", ErrUnsupported)
-	}
+// openWebArchive reads a Safari web archive, the root of a binary
+// property list: a dictionary of its page's main resource and the
+// subresources the page used, its pictures and stylesheets. The page is
+// laid out from the archive alone, each address of a subresource it
+// names, in its markup and its stylesheets, made the path the archive
+// serves it at; nothing is fetched, and its links keep their addresses.
+func openWebArchive(root map[string]any) (*Document, error) {
 	main, ok := resourceOf(root["WebMainResource"])
 	if !ok {
 		return nil, fmt.Errorf("%w: a property list of no web archive's main resource", ErrUnsupported)

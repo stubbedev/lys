@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/iwa/iwatest"
 	"github.com/stubbedev/lys/lib/metafile/metafiletest"
+	"github.com/stubbedev/lys/lib/plist/plisttest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/folio/doc/epstest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/icstest"
@@ -753,6 +754,32 @@ func TestAVCardFileShowsItsCards(t *testing.T) {
 	}
 	if !out["tel:+4512345678"] || !out["mailto:ann@example.com"] {
 		t.Errorf("the page leads %+v, want out to Ann's phone and email", first.links)
+	}
+}
+
+// A link file shows as a page leading to its target: a .webloc, an
+// Internet shortcut and a desktop entry of the Link type; an
+// application's desktop entry still shows as its text.
+func TestALinkFileShowsItsTarget(t *testing.T) {
+	dir := t.TempDir()
+	for name, data := range map[string][]byte{
+		"site.webloc":  plisttest.Binary(map[string]any{"URL": "https://example.com/a"}),
+		"site.url":     []byte("[InternetShortcut]\r\nURL=https://example.com/a\r\n"),
+		"site.desktop": []byte("[Desktop Entry]\nType=Link\nName=Site\nURL=https://example.com/a\n"),
+	} {
+		f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(dir, name), data))
+		first, ok := f.v.pages.read[0]
+		if f.v.Renderer() != Document || !ok {
+			t.Errorf("%s shows as %v, want its page", name, f.v.Renderer())
+			continue
+		}
+		if len(first.links) != 1 || first.links[0].URI != "https://example.com/a" {
+			t.Errorf("%s leads %+v, want out to its target", name, first.links)
+		}
+	}
+	app := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(dir, "editor.desktop"), []byte("[Desktop Entry]\nType=Application\nName=Editor\nExec=editor\n")))
+	if app.v.Renderer() != Text {
+		t.Errorf("an application's desktop entry shows as %v, want its text", app.v.Renderer())
 	}
 }
 

@@ -349,6 +349,7 @@
   },
   "desktop/dochelper": {
     "imports": [
+      "desktop/desktopentry",
       "desktop/i18n",
       "desktop/mime",
       "desktop/tzdb",
@@ -2503,6 +2504,7 @@
       "lib/inter",
       "lib/iwa/iwatest",
       "lib/metafile/metafiletest",
+      "lib/plist/plisttest",
       "lib/testbuild",
       "lib/testhome",
       "lib/third_party/folio/doc/epstest",
@@ -5318,10 +5320,16 @@
       "lib/intconv"
     ],
     "external": [
+      "bytes",
+      "encoding/base64",
       "encoding/binary",
+      "encoding/xml",
       "errors",
       "fmt",
+      "io",
       "math",
+      "strconv",
+      "strings",
       "time",
       "unicode/utf16"
     ],
@@ -5329,7 +5337,6 @@
       "lib/plist/plisttest"
     ],
     "testExternal": [
-      "bytes",
       "reflect",
       "testing"
     ]
@@ -6339,6 +6346,7 @@
     ],
     "external": [
       "archive/zip",
+      "bufio",
       "bytes",
       "cmp",
       "compress/zlib",

@@ -34,6 +34,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/lib/plist"
 	"github.com/stubbedev/lys/lib/third_party/folio/font"
 	"github.com/stubbedev/lys/lib/third_party/folio/gfx"
 )
@@ -75,6 +76,7 @@ const (
 	KindMail
 	KindCalendar
 	KindContacts
+	KindLink
 )
 
 // String returns the name of the container.
@@ -124,6 +126,8 @@ func (k Kind) String() string {
 		return "calendar"
 	case KindContacts:
 		return "contacts"
+	case KindLink:
+		return "link"
 	}
 	return "unknown"
 }
@@ -270,8 +274,12 @@ func NewReaderWith(r io.ReaderAt, size int64, o Options) (*Document, error) {
 		return openCHM(r, size)
 	case n >= 8 && string(head[:8]) == "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1":
 		return openCompound(r, size)
-	case isWebArchive(head[:n]):
-		return openWebArchive(r, size)
+	case isBinaryPropertyList(head[:n]):
+		return openPropertyList(r, size)
+	case plist.IsXML(head[:n]):
+		return openXMLPropertyList(r, size)
+	case isLinkFile(head[:n]):
+		return openLinkFile(r, size)
 	case IsMessage(head[:n]):
 		return openMail(r, size, o)
 	case isCalendar(head[:n]):
