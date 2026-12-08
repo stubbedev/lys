@@ -3683,9 +3683,23 @@
       "strings",
       "unicode/utf16"
     ],
+    "testImports": [
+      "lib/cfb/cfbtest"
+    ],
     "testExternal": [
       "bytes",
       "testing"
+    ]
+  },
+  "lib/cfb/cfbtest": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "bytes",
+      "encoding/binary",
+      "strings",
+      "unicode/utf16"
     ]
   },
   "lib/clib": {
@@ -6128,6 +6142,7 @@
   },
   "lib/third_party/folio/html": {
     "imports": [
+      "lib/cfb",
       "lib/third_party/folio/font",
       "lib/third_party/folio/gfx",
       "lib/third_party/folio/raster",
@@ -6161,9 +6176,11 @@
       "sync",
       "time",
       "unicode",
+      "unicode/utf16",
       "unicode/utf8"
     ],
     "testImports": [
+      "lib/cfb/cfbtest",
       "lib/golden"
     ],
     "testExternal": [

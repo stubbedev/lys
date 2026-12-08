@@ -62,6 +62,7 @@ const (
 	KindXLSX
 	KindFB2
 	KindHTML
+	KindDOC
 )
 
 // String returns the name of the container.
@@ -85,6 +86,8 @@ func (k Kind) String() string {
 		return "FB2"
 	case KindHTML:
 		return "HTML"
+	case KindDOC:
+		return "DOC"
 	}
 	return "unknown"
 }
@@ -218,6 +221,8 @@ func NewReader(r io.ReaderAt, size int64) (*Document, error) {
 		return openMOBI(r, size)
 	case n >= 4 && string(head[:4]) == "ITSF":
 		return openCHM(r, size)
+	case n >= 8 && string(head[:8]) == "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1":
+		return openCompound(r, size)
 	case isFB2(head[:n]):
 		b, err := readAll(r, size)
 		if err != nil {

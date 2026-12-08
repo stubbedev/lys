@@ -466,3 +466,21 @@ section (and one a continuous break ends) is written in its columns
 lays them; a column break breaks the column. Whether a page break
 follows a section is the next section's type (`bodySections`), as
 `w:type` says how a section starts, not how it ends.
+
+### Word 97–2003 documents
+
+`html/doc.go`, `html/html.go`: a Compound File Binary file
+(`lib/cfb`) holding a WordDocument stream opens as a Word 97–2003
+document (`KindDOC`; Word 95 and older, and encrypted documents, are
+refused as unsupported). Its File Information Block names the table
+stream and the structures read from it: the piece table (`readPieces`,
+UTF-16 and Windows-1252 pieces), the formatted disk pages of character
+and paragraph runs (`readRuns`), their property modifiers (`sprms`), the
+stylesheet with its styles' bases (`readStyles`), the font table
+(`readFonts`) and the first section's page setup (`pageSetup`). The
+main text is written as HTML: paragraphs in their style's class and
+their own properties, headings by built-in style or outline level, runs
+in the properties that differ from their paragraph's style, tables
+gathered from cell and row marks with their widths and borders, fields
+showing their results, a HYPERLINK field a link, breaks, tabs and
+special hyphens.
