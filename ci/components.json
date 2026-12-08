@@ -997,7 +997,7 @@
     "x86_64": [
       ["ui:race"],
       ["settings/1:race"],
-      ["shell/2:race", "wm/5:race", "wm/2:race"],
+      ["shell/2:race", "wm/2:race"],
       ["lib:race"],
       ["lib:gates"],
       ["wm/1:race", "wm/4:race"],
@@ -1009,7 +1009,7 @@
       ["settings/4:race", "settings/5:race", "splash", "polkit"],
       ["viewer", "login:race", "power"],
       ["shell:gates"],
-      ["wm/3:race"],
+      ["wm/3:race", "wm/5:race"],
       ["desktop"]
     ],
     "aarch64": [
