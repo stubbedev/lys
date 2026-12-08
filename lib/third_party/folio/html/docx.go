@@ -45,8 +45,16 @@ type docx struct {
 	media map[string]string
 	// notes are the footnotes and endnotes the body refers to, by identifier.
 	notes map[string]*xnode
-	// inNote guards against a self-referencing note.
-	inNote bool
+	// inNote guards against a self-referencing note, and noteMark is the
+	// number of the note being written; footnotes are the notes at the
+	// feet of the pages of the part being written, endnotes the notes
+	// after the document's text, and footCount and endCount how many of
+	// each the document has.
+	inNote              bool
+	noteMark            string
+	footnotes           []footnote
+	endnotes            strings.Builder
+	footCount, endCount int
 	// drawings are the charts and shapes the body draws, as SVG by the
 	// path it names them by, and theme the document's theme they are
 	// coloured by.
@@ -98,6 +106,7 @@ type docxSection struct {
 	path, markup string
 	sect         *xnode
 	pins         []pin
+	footnotes    []footnote
 }
 
 func openDOCX(o *ooxml) (*Document, error) {
@@ -120,7 +129,7 @@ func openDOCX(o *ooxml) (*Document, error) {
 	c.sheet.WriteString("body{margin:0}\n" + docxParagraphs + "{margin:0;font-size:1em;font-weight:normal}\ntable{border-collapse:collapse}\n" +
 		"td,th{border:none;padding:0 7.2px;vertical-align:top}\n" +
 		"a.ref{color:inherit;text-decoration:none}\n" +
-		"table.text-box{border-collapse:collapse}\ntable.text-box td{border:none}\n" + mathSheet + reviewSheet)
+		"table.text-box{border-collapse:collapse}\ntable.text-box td{border:none}\n" + mathSheet + reviewSheet + noteSheet)
 	c.writeStyles()
 	c.readSettings()
 	c.background = ooxmlColor(root.child("background").at("color"))
@@ -130,6 +139,7 @@ func openDOCX(o *ooxml) (*Document, error) {
 	c.startPart()
 	c.block(body, 0)
 	c.closeRegion()
+	c.writeEndnotes()
 	c.endSection(body.child("sectPr"))
 
 	d := &Document{kind: KindDOCX, sections: map[string]LayoutOptions{}, running: map[string]*runningMatter{}}
@@ -143,9 +153,18 @@ func openDOCX(o *ooxml) (*Document, error) {
 			d.natural = box
 		}
 		d.sections[sect.path] = box
-		if m := c.runningMatter(sect.sect, prev, sect.pins); m != nil {
-			d.running[sect.path] = m
+		m := c.runningMatter(sect.sect, prev, sect.pins)
+		if m != nil {
 			prev = m
+		}
+		if len(sect.footnotes) > 0 {
+			if m == nil {
+				m = &runningMatter{path: docxBody, header: map[string]runningPart{}, footer: map[string]runningPart{}}
+			}
+			m.footnotes = sect.footnotes
+		}
+		if m != nil {
+			d.running[sect.path] = m
 		}
 		item := Item{Path: sect.path, Type: "application/xhtml+xml", Linear: true}
 		d.spine = append(d.spine, item)
@@ -623,21 +642,6 @@ func (c *docx) runs(n *xnode, depth int) {
 	}
 }
 
-// note writes what a footnote or an endnote says, where it is referred to.
-func (c *docx) note(kind, id string, depth int) {
-	n := c.notes[kind+id]
-	if n == nil || c.inNote || depth > ooxmlMaxDepth || c.o.full(c.body.Len()) {
-		return
-	}
-	c.inNote = true
-	defer func() { c.inNote = false }()
-	c.body.WriteString(`<span class="note">`)
-	for _, p := range n.all("p") {
-		c.runs(p, depth+1)
-	}
-	c.body.WriteString("</span>")
-}
-
 func (c *docx) run(r *xnode) {
 	rPr := r.child("rPr")
 	style, _ := rPr.val("rStyle")
@@ -663,7 +667,6 @@ func (c *docx) run(r *xnode) {
 		shut = "</span>" + shut
 	}
 	var body strings.Builder
-	var notes [][2]string
 	flush := func() {
 		if body.Len() > 0 && !c.hidden() {
 			c.body.WriteString(open + body.String() + shut)
@@ -729,16 +732,13 @@ func (c *docx) run(r *xnode) {
 			if !hasTextBox(k) {
 				body.WriteString(c.vml(k, ""))
 			}
-		case "footnoteReference":
-			notes = append(notes, [2]string{"footnote", k.at("id")})
-		case "endnoteReference":
-			notes = append(notes, [2]string{"endnote", k.at("id")})
+		case "footnoteReference", "endnoteReference":
+			body.WriteString(c.noteRef(strings.TrimSuffix(k.name, "Reference"), k.at("id")))
+		case "footnoteRef", "endnoteRef":
+			body.WriteString("<sup>" + esc(c.noteMark) + "</sup>")
 		}
 	}
 	flush()
-	for _, v := range notes {
-		c.note(v[0], v[1], 0)
-	}
 }
 
 // The character styles and font families that mark a run as code.

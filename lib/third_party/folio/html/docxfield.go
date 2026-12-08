@@ -228,7 +228,7 @@ func (c *docx) startPart() {
 	c.body = &strings.Builder{}
 	c.body.WriteString(c.head())
 	c.openRegion()
-	c.pins = nil
+	c.pins, c.footnotes = nil, nil
 	c.page = sectionPage(c.pageBox(c.sectProps[min(len(c.sections), len(c.sectProps)-1)]))
 }
 
@@ -236,7 +236,7 @@ func (c *docx) startPart() {
 func (c *docx) endSection(sect *xnode) {
 	c.closeFieldLinks()
 	c.body.WriteString("</body></html>")
-	c.sections = append(c.sections, docxSection{path: sectionPath(len(c.sections)), markup: c.body.String(), sect: sect, pins: c.pins})
+	c.sections = append(c.sections, docxSection{path: sectionPath(len(c.sections)), markup: c.body.String(), sect: sect, pins: c.pins, footnotes: c.footnotes})
 }
 
 // anchor is the address of a bookmark: the part of the section it is

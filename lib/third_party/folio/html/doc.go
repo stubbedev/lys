@@ -778,14 +778,15 @@ type wordBin struct {
 	// whose page fields count its page; notes its footnotes and endnotes
 	// by the character position of their references, and note the one
 	// being written.
-	info    fib
-	table   []byte
-	pieces  []docPiece
-	running bool
-	notes   map[int]docNote
-	note    *docNote
-	body    *strings.Builder
-	sheet   strings.Builder
+	info      fib
+	table     []byte
+	pieces    []docPiece
+	running   bool
+	notes     map[int]docNote
+	note      *docNote
+	footnotes []footnote
+	body      *strings.Builder
+	sheet     strings.Builder
 }
 
 // styleChar is the character properties a style gives, with those of the
@@ -875,7 +876,7 @@ func openDOC(f *cfb.Reader) (*Document, error) {
 func (w *wordBin) writeSheet() {
 	w.sheet.WriteString("body{margin:0;-lys-tab-interval:48px 0px}\n" + docxParagraphs + "{margin:0;font-size:1em;font-weight:normal}\n" +
 		"table{border-collapse:collapse}\ntd{border:none;padding:0 7.2px;vertical-align:top}\n" +
-		".notes{margin-top:16px;border-top:1px solid #000000;padding-top:4px;font-size:smaller}\n")
+		noteSheet)
 	for i := range w.styles {
 		if w.styles[i].name == "" {
 			continue

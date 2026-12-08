@@ -15,8 +15,7 @@ import (
 // a hyperlink field's result a link; a centred paragraph centred; a
 // table row of two cells with its red borders; text in both pieces,
 // Windows-1252 decoded; its section's page; its header numbering its
-// page, its footer, and its footnote after the text, its reference a
-// link to it. The page draws as its golden.
+// page, its footer, and its footnote at the foot of the page. The page draws as its golden.
 func TestAWordBinaryDocumentReads(t *testing.T) {
 	d, err := Load(wordtest.Sample())
 	if err != nil {
@@ -52,8 +51,8 @@ func TestAWordBinaryDocumentReads(t *testing.T) {
 	for _, l := range p.Links() {
 		links = append(links, l.URI+"#"+l.Fragment)
 	}
-	if len(links) != 2 || links[0] != "https://example.com/#" || links[1] != "#lys-fn-1" {
-		t.Errorf("the page links %q, want the field's hyperlink and the footnote reference to its note", links)
+	if len(links) != 1 || links[0] != "https://example.com/#" {
+		t.Errorf("the page links %q, want the field's hyperlink", links)
 	}
 	for _, want := range []string{"Page 1", "The footer", "1 A footnote."} {
 		if !strings.Contains(plain, want) {
@@ -63,8 +62,12 @@ func TestAWordBinaryDocumentReads(t *testing.T) {
 	if strings.Contains(plain, "Page 9") {
 		t.Errorf("the page reads %q, with the PAGE field's cached result", plain)
 	}
-	if at := wordsAt(t, d, 0); at["Page"].Y1 > 48 || at["footer"].Y0 < 384-48 {
+	at := wordsAt(t, d, 0)
+	if at["Page"].Y1 > 48 || at["footer"].Y0 < 384-48 {
 		t.Errorf("the header lies %v and the footer %v, want them in the top and bottom margins", at["Page"], at["footer"])
+	}
+	if note := at["footnote."]; note.Y1 > 384-48 || note.Y1 < 384-48-24 {
+		t.Errorf("the footnote lies %v, want it at the foot of the page's column, above the bottom margin at %d", note, 384-48)
 	}
 	golden.Check(t, "testdata", "doc-sample", pageImage(t, d, 0), golden.Tolerance{})
 }

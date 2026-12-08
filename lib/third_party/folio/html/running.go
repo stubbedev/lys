@@ -1,6 +1,7 @@
 package html
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"strconv"
@@ -62,8 +63,10 @@ type runningMatter struct {
 	header, footer map[string]runningPart
 	// pins are the drawings of the part's text pinned to its pages, and
 	// pages what its section draws on whole pages, its background and
-	// borders, on the pages of the set each says.
+	// borders, on the pages of the set each says; footnotes are the notes
+	// at the foot of the page their reference lands on.
 	pins, pages []pin
+	footnotes   []footnote
 	// headerAt and footerAt are how far the header lies below the page's
 	// top edge and the footer above its bottom edge, in CSS pixels.
 	headerAt, footerAt float32
@@ -216,6 +219,7 @@ func (m *runningMatter) placed(p *Page, o LayoutOptions) []placedMatter {
 		}
 		out = append(out, placedMatter{root: root, at: at, layer: layer})
 	}
+	out = append(out, m.placedNotes(p, o, column)...)
 	if root := m.laidPart(p.doc, fill.Replace(footer.markup), o); root != nil {
 		y := o.Height - m.footerAt - root.h
 		out = append(out, placedMatter{root: root, at: raster.Matrix{A: pxPerPoint, D: pxPerPoint, E: column.E, F: float32(y * pxPerPoint)}, layer: layerFooter})
@@ -291,4 +295,117 @@ func (m *runningMatter) laid(d *Document, markup string, o LayoutOptions) *box {
 	m.cache[markup] = b
 	m.order = append(m.order, markup)
 	return b
+}
+
+// footnote is a note at the foot of a page: the id of the element its
+// reference is, and its markup.
+type footnote struct {
+	fragment, markup string
+}
+
+// noteRule is the rule over a page's footnotes, a third of the column
+// wide, and noteGap the room above it.
+const (
+	noteRule = `<html xmlns="http://www.w3.org/1999/xhtml"><body style="margin:0"><div style="width:33%;border-top:1px solid #000000;height:4px"></div></body></html>`
+	noteGap  = 8
+)
+
+// noteAt is a footnote's reference down a part's column, and the height
+// of the note.
+type noteAt struct {
+	note *footnote
+	y, h float32
+}
+
+// notesOf is the footnotes whose references the part has, in order down
+// its column, each with its note's height laid out with o.
+func (m *runningMatter) notesOf(d *Document, part *laidPart, o LayoutOptions) []noteAt {
+	var out []noteAt
+	for i := range m.footnotes {
+		n := &m.footnotes[i]
+		y, ok := part.anchors[n.fragment]
+		if !ok {
+			continue
+		}
+		if root := m.laid(d, n.markup, o); root != nil {
+			out = append(out, noteAt{note: n, y: y, h: root.h})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b noteAt) int { return cmp.Compare(a.y, b.y) })
+	return out
+}
+
+// paginate cuts a part into pages round its footnotes: a page holds its
+// lines and the notes their references call for, under a rule, and a
+// line whose notes would not fit starts the next page with them.
+func (m *runningMatter) paginate(d *Document, part *laidPart, o LayoutOptions) []float32 {
+	_, _, _, h := o.box()
+	notes := m.notesOf(d, part, o)
+	rule := float32(0)
+	if root := m.laid(d, noteRule, o); root != nil {
+		rule = root.h + noteGap
+	}
+	tops := []float32{0}
+	cur, used, taken := float32(0), false, float32(0)
+	next := 0
+	for _, s := range part.spans {
+		add := float32(0)
+		j := next
+		for j < len(notes) && notes[j].y < s.bottom {
+			add += notes[j].h
+			j++
+		}
+		room := func(n float32) float32 {
+			if n > 0 {
+				return h - n - rule
+			}
+			return h
+		}
+		if used && s.top > cur && (s.force || s.bottom-cur > room(taken+add)) {
+			tops = append(tops, s.top)
+			cur, taken = s.top, 0
+		}
+		taken += add
+		next, used = j, true
+	}
+	return tops
+}
+
+// placedNotes are page p's footnotes, those whose references land on
+// it, stacked at the foot of its column under a rule.
+func (m *runningMatter) placedNotes(p *Page, o LayoutOptions, column raster.Matrix) []placedMatter {
+	if len(m.footnotes) == 0 {
+		return nil
+	}
+	var here []noteAt
+	for _, n := range m.notesOf(p.doc, p.part, o) {
+		if n.y >= p.top && n.y < p.bottom {
+			here = append(here, n)
+		}
+	}
+	if len(here) == 0 {
+		return nil
+	}
+	_, _, _, h := o.box()
+	total := float32(0)
+	for _, n := range here {
+		total += n.h
+	}
+	rule := m.laid(p.doc, noteRule, o)
+	if rule == nil {
+		return nil
+	}
+	y := h - total - rule.h
+	at := column
+	at.F += float32(y * pxPerPoint)
+	out := []placedMatter{{root: rule, at: at, layer: layerFront}}
+	y += rule.h
+	for _, n := range here {
+		root := m.laid(p.doc, n.note.markup, o)
+		at := column
+		at.F += float32(y * pxPerPoint)
+		out = append(out, placedMatter{root: root, at: at, layer: layerFront})
+		y += n.h
+	}
+	return out
 }

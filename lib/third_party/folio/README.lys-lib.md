@@ -488,5 +488,19 @@ html package reads it. `html/wordtest` writes .doc files for tests. Its
 first section's header and footer (PlcfHdd: default, even where the
 Dop lays out facing pages, first where the section has a title page)
 repeat on its pages at their distances, their PAGE and NUMPAGES fields
-counting the page, and its footnotes and endnotes follow its text, each
-found by its reference, a superscript link (`html/docstory.go`).
+counting the page, and its endnotes follow its text, each found by its
+reference, a superscript link (`html/docstory.go`).
+
+### Footnotes at the foot of their page
+
+`html/running.go`, `html/page.go`, `html/docxnotes.go`, `html/docx.go`,
+`html/docxfield.go`, `html/docstory.go`, `html/doc.go`: a part's
+running matter may hold footnotes, each the markup of a note and the
+id of its reference. Layout paginates such a part again round them
+(`runningMatter.paginate`, over the line spans the part keeps): a page
+holds its lines and the notes their references call for, under a rule,
+and a line whose notes would not fit starts the next page; each page
+draws its notes stacked at the foot of its column (`placedNotes`). Word
+documents, .docx and .doc, put their footnotes there, numbered 1, 2,
+3, and their endnotes after the text, numbered i, ii, iii and linked to,
+as Word does by default.

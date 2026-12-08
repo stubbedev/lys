@@ -401,8 +401,8 @@ func TestADocumentSaysWhichPageShows(t *testing.T) {
 	}
 }
 
-// A Word 97–2003 document shows as pages, its text read, its hyperlink
-// leading out and its footnote reference to its note, as a PDF's do.
+// A Word 97–2003 document shows as pages, its text read with its
+// footnote, and its hyperlink leading out, as a PDF's do.
 func TestAWordBinaryDocumentShowsAsPages(t *testing.T) {
 	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "sample.doc"), wordtest.Sample()))
 	p := f.v.pages
@@ -416,7 +416,10 @@ func TestAWordBinaryDocumentShowsAsPages(t *testing.T) {
 	if found := first.text.Find("A Heading"); len(found) != 1 {
 		t.Errorf("the page's text finds %d of its heading, want one", len(found))
 	}
-	if len(first.links) != 2 || first.links[0].URI != "https://example.com/" || first.links[1].Page != 0 {
-		t.Errorf("the page leads %+v, want out to its hyperlink and to its footnote on the page", first.links)
+	if len(first.links) != 1 || first.links[0].URI != "https://example.com/" {
+		t.Errorf("the page leads %+v, want out to its hyperlink", first.links)
+	}
+	if found := first.text.Find("A footnote."); len(found) != 1 {
+		t.Errorf("the page's text finds %d of its footnote, want one, at its foot", len(found))
 	}
 }

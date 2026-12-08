@@ -96,6 +96,9 @@ type laidPart struct {
 	vertical bool
 	// anchors are where down the column each element a link can name begins.
 	anchors map[string]float32
+	// spans are the lines the part was paginated by, kept to paginate it
+	// again round the notes at its pages' feet.
+	spans []lineSpan
 }
 
 // Page is one page of a laid out book.
@@ -158,6 +161,9 @@ func (d *Document) Layout(o *LayoutOptions) (int, error) {
 		if p == nil {
 			continue
 		}
+		if m := d.running[it.Path]; m != nil && len(m.footnotes) > 0 && !p.vertical {
+			p.tops = m.paginate(d, p, opt)
+		}
 		d.keepPart(p, root)
 		parts = append(parts, p)
 		for i, top := range p.tops {
@@ -203,7 +209,7 @@ func (d *Document) layRoot(it Item, root *Node, opt LayoutOptions, media Media) 
 	if len(l.spans) == 0 {
 		return nil, nil, l.errs
 	}
-	return &laidPart{path: it.Path, item: it, opt: opt, tops: paginate(l.spans, pageLen),
+	return &laidPart{path: it.Path, item: it, opt: opt, tops: paginate(l.spans, pageLen), spans: l.spans,
 		height: l.y, vertical: vertical, anchors: anchorsOf(root, l.root)}, l.root, l.errs
 }
 

@@ -1,7 +1,6 @@
 package html
 
 import (
-	"cmp"
 	"encoding/binary"
 	"slices"
 	"strconv"
@@ -137,7 +136,8 @@ func (w *wordBin) runningMatter(sect docSection) *runningMatter {
 		w.running = false
 		kind.set[kind.name] = runningPart{markup: markup}
 	}
-	if len(m.header) == 0 && len(m.footer) == 0 {
+	m.footnotes = w.footnotes
+	if len(m.header) == 0 && len(m.footer) == 0 && len(m.footnotes) == 0 {
 		return nil
 	}
 	return m
@@ -179,36 +179,41 @@ func (w *wordBin) readNotes() {
 }
 
 // noteMark is the markup of a note reference at character position cp:
-// in the main text a superscript link to its note, in a note its own
-// number.
+// in a note its own number; in the main text a footnote's superscript
+// number, its note kept for the foot of the page the reference lands
+// on, or an endnote's superscript link to its note after the text.
 func (w *wordBin) noteMark(cp int) string {
 	if w.note != nil {
 		return `<sup>` + esc(w.note.mark) + `</sup>`
 	}
 	n, ok := w.notes[cp]
-	if !ok {
+	if !ok || w.running {
 		return ""
+	}
+	if strings.HasPrefix(n.id, "lys-fn-") {
+		ref := "lys-fnref-" + n.mark
+		w.note = &n
+		text := w.capture(func() { w.write(n.text) })
+		w.note = nil
+		w.footnotes = append(w.footnotes, footnote{fragment: ref, markup: w.head() + `<div class="footnote">` + text + `</div></body></html>`})
+		return `<a class="note-ref" id="` + ref + `"><sup>` + esc(n.mark) + `</sup></a>`
 	}
 	return `<a class="note-ref" href="#` + n.id + `"><sup>` + esc(n.mark) + `</sup></a>`
 }
 
-// writeNotes writes the notes after the main text, footnotes first, each
-// in order and found by its id, under a rule.
+// writeNotes writes the endnotes after the main text, in order, each
+// found by its id, under a rule.
 func (w *wordBin) writeNotes() {
-	if len(w.notes) == 0 {
+	var order []int
+	for cp, n := range w.notes {
+		if strings.HasPrefix(n.id, "lys-en-") {
+			order = append(order, cp)
+		}
+	}
+	if len(order) == 0 {
 		return
 	}
-	order := make([]int, 0, len(w.notes))
-	for cp := range w.notes {
-		order = append(order, cp)
-	}
-	endnote := func(cp int) bool { return strings.HasPrefix(w.notes[cp].id, "lys-en-") }
-	slices.SortFunc(order, func(a, b int) int {
-		if ea, eb := endnote(a), endnote(b); ea != eb {
-			return map[bool]int{true: 1, false: -1}[ea]
-		}
-		return cmp.Compare(a, b)
-	})
+	slices.Sort(order)
 	w.body.WriteString(`<div class="notes">`)
 	for _, cp := range order {
 		n := w.notes[cp]
