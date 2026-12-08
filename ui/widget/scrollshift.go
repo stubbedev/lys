@@ -562,6 +562,11 @@ func (s *Stack) clearOver(*DamageCollector, Widget, render.Rect) bool { return s
 
 func (*Clamp) clearOver(*DamageCollector, Widget, render.Rect) bool { return true }
 
+// clearOver lets a crossfade at rest pass a move from its child: it
+// paints only the child, while a fade paints the frame it fades from
+// over it.
+func (f *Crossfade) clearOver(*DamageCollector, Widget, render.Rect) bool { return !f.Fading() }
+
 // clearOver lets a revealer at rest, shown whole, pass a move from its
 // child, which it then paints directly: a transition, and the frame one
 // lands on, paint it through a layer.

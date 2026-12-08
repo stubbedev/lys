@@ -2970,6 +2970,18 @@ func (b *ContextMenuBuilder) Items(items ...widget.MenuItem) *ContextMenuBuilder
 	return b
 }
 
+// CrossfadeBuilder builds a widget.Crossfade.
+type CrossfadeBuilder struct {
+	base[*widget.Crossfade, *CrossfadeBuilder]
+}
+
+// Crossfade builds a widget.Crossfade with widget.NewCrossfade.
+func Crossfade(child Node) *CrossfadeBuilder {
+	b := &CrossfadeBuilder{}
+	b.init(b, func(s *Scope) *widget.Crossfade { return widget.NewCrossfade(build(s, child)) })
+	return b
+}
+
 // DataTableBuilder builds a widget.DataTable.
 type DataTableBuilder[T any] struct {
 	base[*widget.DataTable[T], *DataTableBuilder[T]]
