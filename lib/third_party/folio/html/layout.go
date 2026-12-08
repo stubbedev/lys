@@ -213,9 +213,23 @@ func widest(b *box) float32 {
 		w = max(w, b.lines[i].natural)
 	}
 	for _, k := range b.kids {
-		w = max(w, widest(k))
+		w = max(w, widest(k)+blockFrame(k))
 	}
 	return w
+}
+
+// blockFrame is what a block level box takes across beside its content:
+// its margins and, but for a table, whose natural width holds them, its
+// padding and borders; nothing for an inline box, whose lines hold it.
+func blockFrame(k *box) float32 {
+	if k.style == nil || k.inlineLevel() {
+		return 0
+	}
+	m := k.style.MarginLeft.Resolve(0) + k.style.MarginRight.Resolve(0)
+	if k.style.Display == DisplayTable {
+		return m
+	}
+	return m + boxFrame(k)
 }
 
 func (l *layout) collapse(m float32) {

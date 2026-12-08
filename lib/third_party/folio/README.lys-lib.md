@@ -376,3 +376,20 @@ paragraph with tabs writes its styles' and its own stops, cleared ones
 taken away, from its left indent, and the default stops of
 `settings.xml`'s `defaultTabStop`, which `readSettings` reads with
 `evenAndOddHeaders`.
+
+### Word equations draw
+
+`html/docxmath.go`, `html/docx.go`, `html/layout.go`, `font/system.go`:
+an Office Math zone (`m:oMath`) in a paragraph's runs, and a display
+equation (`m:oMathPara`), centred on a line of its own, are written as
+inline blocks: fractions (bar, no bar, linear), scripts, prescripts,
+radicals, n-ary operators with limits under and over or beside them,
+delimiters, matrices, accents, bars, functions, lower and upper limits,
+group characters, boxes and equation arrays; a math run's letters in
+italic unless its math style is plain, bold or normal text. Moved text
+(`w:moveTo`), custom XML and bidirectional runs are read through, as
+inserted text was. Shrink-to-fit widths (`widest`) count the margins,
+padding and borders of nested blocks, so a block's content no longer
+wraps in the width measured for it. The font fallback ends at the
+bundled Symbol font, so Greek letters and mathematical symbols draw
+where the machine has no font with them.

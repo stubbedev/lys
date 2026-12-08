@@ -103,7 +103,7 @@ func openDOCX(o *ooxml) (*Document, error) {
 	c.sheet.WriteString("body{margin:0}\n" + docxParagraphs + "{margin:0;font-size:1em;font-weight:normal}\ntable{border-collapse:collapse}\n" +
 		"td,th{border:1px solid #999;padding:2px 4px;vertical-align:top}\n" +
 		"a.ref{color:inherit;text-decoration:none}\n" +
-		"table.text-box{border-collapse:collapse}\ntable.text-box td{border:none}\n")
+		"table.text-box{border-collapse:collapse}\ntable.text-box td{border:none}\n" + mathSheet)
 	c.writeStyles()
 	c.readSettings()
 	c.bookmarks = scanBookmarks(body)
@@ -606,8 +606,12 @@ func (c *docx) runs(n *xnode, depth int) {
 			if v := k.at("name"); v != "" && v != "_GoBack" {
 				c.body.WriteString(`<a id="` + esc(v) + `"></a>`)
 			}
-		case "smartTag", "ins", "sdt", "sdtContent":
+		case "smartTag", "ins", "moveTo", "customXml", "dir", "bdo", "sdt", "sdtContent":
 			c.runs(k, depth+1)
+		case "oMath":
+			c.body.WriteString(c.mathZone(k))
+		case "oMathPara":
+			c.body.WriteString(c.mathPara(k))
 		case "fldSimple":
 			c.fieldBegin()
 			c.fields[len(c.fields)-1].instr = k.at("instr")

@@ -379,5 +379,8 @@ func findFallback(k script, r rune, bold, italic bool) *Font {
 			return f
 		}
 	}
+	if f := Standard("Symbol"); f != nil && f.GIDForRune(r) > 0 {
+		return f
+	}
 	return nil
 }
