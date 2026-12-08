@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/stubbedev/lys/lib/bmff"
 	"github.com/stubbedev/lys/lib/intconv"
 )
 
@@ -36,38 +37,28 @@ type box struct {
 }
 
 // eachBox calls fn for each box the payload b, at offset off of the
-// file, holds, in order. A box must fit what is left of b; a size of 0
-// (to the end) is allowed at the file's top level only.
+// file, holds, in order (lib/bmff reads them). A size of 0 (to the end)
+// is allowed at the file's top level only; a uuid box's payload follows
+// its 16-byte user type.
 func eachBox(b []byte, off int, topLevel bool, fn func(box) error) error {
-	for pos := 0; pos < len(b); {
-		rest := b[pos:]
-		if len(rest) < 8 {
-			return malformed("%d bytes at offset %d, short of a box header", len(rest), off+pos)
+	bs, err := bmff.Boxes(b)
+	for _, bx := range bs {
+		if bx.ToEnd && !topLevel {
+			return malformed("box %q at offset %d runs to the end of its parent", bx.Type, off+bx.Off)
 		}
-		size, hdr := uint64(binary.BigEndian.Uint32(rest)), 8
-		typ := string(rest[4:8])
-		switch size {
-		case 0:
-			if !topLevel {
-				return malformed("box %q at offset %d runs to the end of its parent", typ, off+pos)
+		body, at := bx.Body, off+bx.Off
+		if bx.Type == "uuid" {
+			if len(body) < 16 {
+				return malformed("box \"uuid\" at offset %d is short of its user type", at)
 			}
-			size = uint64(len(rest))
-		case 1:
-			if len(rest) < 16 {
-				return malformed("box %q at offset %d is short of its 64-bit size", typ, off+pos)
-			}
-			size, hdr = binary.BigEndian.Uint64(rest[8:]), 16
+			body, at = body[16:], at+16
 		}
-		if typ == "uuid" {
-			hdr += 16
-		}
-		if size < uint64(hdr) || size > uint64(len(rest)) {
-			return malformed("box %q at offset %d is %d bytes, in %d", typ, off+pos, size, len(rest))
-		}
-		if err := fn(box{typ: typ, body: rest[hdr:size], off: off + pos + hdr}); err != nil {
+		if err := fn(box{typ: bx.Type, body: body, off: at}); err != nil {
 			return err
 		}
-		pos += intconv.Must[int](size)
+	}
+	if err != nil {
+		return fmt.Errorf("%w: in the payload at offset %d: %w", ErrMalformed, off, err)
 	}
 	return nil
 }

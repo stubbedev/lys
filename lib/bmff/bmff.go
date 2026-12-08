@@ -7,6 +7,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
 // ErrDamaged is a box whose size runs past the bytes holding it.
@@ -15,10 +17,14 @@ var ErrDamaged = errors.New("bmff: a damaged box")
 // MaxBoxes bounds the boxes Boxes reads from one run of bytes.
 const MaxBoxes = 4096
 
-// Box is a box: its type and its body, the bytes after its header.
+// Box is a box: its type, its body (the bytes after its header), where
+// the body begins in the bytes it was read from, and whether its size
+// of 0 ran it to their end.
 type Box struct {
-	Type string
-	Body []byte
+	Type  string
+	Body  []byte
+	Off   int
+	ToEnd bool
 }
 
 // Header reads the header at the start of b: the box's type, the
@@ -45,22 +51,24 @@ func Header(b []byte) (typ string, head, size uint64, err error) {
 // its end. The boxes before a damaged one come with the error.
 func Boxes(b []byte) ([]Box, error) {
 	var out []Box
-	for len(b) > 0 {
+	for pos := 0; pos < len(b); {
 		if len(out) == MaxBoxes {
 			return out, fmt.Errorf("%w: more than %d boxes", ErrDamaged, MaxBoxes)
 		}
-		typ, head, size, err := Header(b)
+		rest := b[pos:]
+		typ, head, size, err := Header(rest)
 		if err != nil {
-			return out, err
+			return out, fmt.Errorf("at offset %d: %w", pos, err)
 		}
-		if size == 0 {
-			size = uint64(len(b))
+		toEnd := size == 0
+		if toEnd {
+			size = uint64(len(rest))
 		}
-		if size > uint64(len(b)) {
-			return out, fmt.Errorf("%w: a %q box of %d bytes in %d", ErrDamaged, typ, size, len(b))
+		if size > uint64(len(rest)) {
+			return out, fmt.Errorf("%w: a %q box of %d bytes in %d at offset %d", ErrDamaged, typ, size, len(rest), pos)
 		}
-		out = append(out, Box{typ, b[head:size]})
-		b = b[size:]
+		out = append(out, Box{Type: typ, Body: rest[head:size], Off: pos + intconv.Must[int](head), ToEnd: toEnd})
+		pos += intconv.Must[int](size)
 	}
 	return out, nil
 }

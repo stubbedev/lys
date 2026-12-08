@@ -29,8 +29,11 @@ func TestBoxesReadEverySize(t *testing.T) {
 	if want := []string{"ftyp2", "meta0", "wide2", "meta1", "rest1"}; !slices.Equal(got, want) {
 		t.Errorf("Boxes are %v, want %v", got, want)
 	}
-	if m, ok := bmff.Child(bs, "meta"); !ok || len(m.Body) != 0 {
-		t.Errorf("Child is %v, %v, want the first, empty meta", m, ok)
+	if m, ok := bmff.Child(bs, "meta"); !ok || len(m.Body) != 0 || m.Off != 18 {
+		t.Errorf("Child is %+v, %v, want the first, empty meta, its body at 18", m, ok)
+	}
+	if last := bs[len(bs)-1]; !last.ToEnd || last.Off != 53 || bs[2].Off != 34 || bs[2].ToEnd {
+		t.Errorf("the boxes lie at %+v", bs)
 	}
 	if _, ok := bmff.Child(bs, "moov"); ok {
 		t.Error("Child finds a box that is not there")

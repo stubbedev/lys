@@ -3680,6 +3680,7 @@
   },
   "lib/avif": {
     "imports": [
+      "lib/bmff",
       "lib/intconv",
       "lib/parallel",
       "lib/third_party/dav1d"
@@ -3709,6 +3710,9 @@
     ]
   },
   "lib/bmff": {
+    "imports": [
+      "lib/intconv"
+    ],
     "external": [
       "encoding/binary",
       "errors",
