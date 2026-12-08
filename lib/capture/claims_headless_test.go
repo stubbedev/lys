@@ -8,6 +8,46 @@ import (
 	"github.com/stubbedev/lys/lib/wltest"
 )
 
+// A shared capture names the dmabuf layouts its session takes: a stream whose
+// own session the capture refuses allocates its buffers in them and fills them
+// from the capture's frames. A compositor that captures no dmabuf names none.
+func TestHeadlessASharedCaptureNamesTheDmabufFormatsOfItsSession(t *testing.T) {
+	wltest.Require(t)
+	const appID = "dev.stubbe.lys.ui.sharetest"
+	p := wltest.NewPainter(t)
+	p.Window(appID, "shared window", 200, 120, fillGreen)
+	p.Run()
+	c := captureClient(t)
+	target := findToplevel(t, c, appID)
+	s, err := capture.OpenToplevelStream(target.Identifier, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	formats, err := s.DmabufFormats()
+	if !c.HasDmabuf() {
+		if !errors.Is(err, capture.ErrUnsupported) {
+			t.Fatalf("a compositor that captures no dmabuf named %+v, %v; want ErrUnsupported", formats, err)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatalf("the shared window named no dmabuf layout: %v", err)
+	}
+	info := s.Info()
+	if info.Width <= 0 || info.Height <= 0 {
+		t.Fatalf("the window's capture is %+v", info)
+	}
+	for _, f := range formats {
+		if f.Width != info.Width || f.Height != info.Height {
+			t.Errorf("a %dx%d dmabuf layout for the window's %dx%d frames", f.Width, f.Height, info.Width, info.Height)
+		}
+		if len(f.Modifiers) == 0 || f.Device == 0 {
+			t.Errorf("dmabuf layout %+v names no modifier or device to allocate on", f)
+		}
+	}
+}
+
 // A window has one capture in the process, whatever its streams ask for: a
 // wlroots compositor renders a window's source only when the window changes,
 // and the damage a source's first session enables is the one a still window

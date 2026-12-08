@@ -438,42 +438,62 @@ func TestWindowSourcePreparesTheNextCopy(t *testing.T) {
 	}
 }
 
-// A copy waiting on a still window takes its frame from a new session
-// after the refresh, so the stream keeps sending what the window shows.
-func TestWindowSourceRefreshesAStillWindow(t *testing.T) {
-	src, sess, _ := newWindowHarness(t)
+// A copy waiting on a still window takes the frame the window's shared capture
+// holds after the refresh, so the stream keeps sending what the window shows
+// without opening a session a second: the compositor serves a still window
+// from the one session it is alone on, which the shared capture then holds.
+func TestWindowSourceRefreshesAStillWindowFromTheSharedCapture(t *testing.T) {
+	dev, sess := &fakeDevice{}, newFakeSession()
+	src, err := newGPUSource(shm64x32(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(src.Close)
+	fill := shmFill()
+	src.shared = fill
+	woken, wake := copyEnded()
+	src.NotifyFrames(wake)
 	src.refresh = 10 * time.Millisecond
 	a, err := src.AllocDmabuf()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer a.Release()
-	src.FillDmabuf(a)
-	<-sess.started
-	waittest.For(t, sess.started, "the copy to restart for the refresh")
-	src.mu.Lock()
-	src.refresh = time.Hour
-	src.mu.Unlock()
+	if _, ok := src.FillDmabuf(a); ok {
+		t.Fatal("a buffer went out before a copy into it ran")
+	}
+	waittest.For(t, woken, "the still window's refresh to fill the buffer")
 	sess.mu.Lock()
 	opened, closes := sess.opened, sess.closes
 	sess.mu.Unlock()
-	if opened < 2 || closes < 1 {
-		t.Fatalf("opened %d, closed %d, want a new session", opened, closes)
+	if opened != 1 || closes == 0 {
+		t.Fatalf("opened %d sessions, closed %d, want the stream's one, closed by the refresh", opened, closes)
 	}
-	drained := false
-	for !drained {
-		select {
-		case <-sess.started:
-		default:
-			drained = true
-		}
+	if fill.starts != 1 || fill.fills != 1 {
+		t.Fatalf("the shared capture started %d times and filled %d buffers, want once each", fill.starts, fill.fills)
 	}
-	sess.results <- nil
 	waittest.Until(t, func() bool {
 		_, ok := src.FillDmabuf(a)
 		return ok
 	}, "the refreshed frame to go out")
+	want := image.Rect(4, 6, 12, 8)
+	uploaded := a.(*streamBuffer).alloc.(*fakeAllocation).uploaded
+	if len(uploaded) != 1 || uploaded[0].rect != want {
+		t.Fatalf("uploaded %+v, want the shared capture's %v", uploaded, want)
+	}
+
+	t.Run("a stream with no shared capture ends at the refresh", func(t *testing.T) {
+		src, _, _ := newWindowHarness(t)
+		t.Cleanup(src.Close)
+		src.refresh = 10 * time.Millisecond
+		a, err := src.AllocDmabuf()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer a.Release()
+		src.FillDmabuf(a)
+		waittest.For(t, src.watch.ended, "the stream to end for the shared capture it has none of")
+	})
 }
 
 // An ended copy wakes the producer, whatever its outcome, for the next fill

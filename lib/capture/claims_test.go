@@ -2,7 +2,10 @@ package capture
 
 import (
 	"errors"
+	"reflect"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/fourcc"
 )
 
 // A window's capture is one per process: the tests here pin the claims that
@@ -163,6 +166,29 @@ func TestTheCaptureIsDoneWithTheLastStream(t *testing.T) {
 	}
 	// Alone again, the window takes a zero-copy session.
 	holdZeroCopy(t, &r, key)
+}
+
+// A shared capture names the dmabuf layouts of the session that laid its
+// frames out, which a stream whose own session the capture refuses allocates
+// its buffers in; a capture that keeps no session names none.
+func TestASharedCaptureNamesTheDmabufFormatsOfItsSession(t *testing.T) {
+	key := testKey("window")
+	sc := testCapture(key)
+	sc.frames = &sessionStream{known: constraints{
+		width: 320, height: 200, device: 0xe280, hasDevice: true,
+		dmabuf: []dmabufOffer{{format: fourcc.XRGB8888, modifiers: []fourcc.Modifier{fourcc.Linear, fourcc.Invalid}}},
+	}}
+	formats, err := sc.DmabufFormats()
+	want := []DmabufFormat{{
+		Fourcc: fourcc.XRGB8888, Width: 320, Height: 200,
+		Modifiers: []fourcc.Modifier{fourcc.Linear, fourcc.Invalid}, Device: 0xe280,
+	}}
+	if err != nil || !reflect.DeepEqual(formats, want) {
+		t.Fatalf("the shared capture named %+v, %v; want %+v", formats, err, want)
+	}
+	if _, err := (&streamCapture{key: key}).DmabufFormats(); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("a capture with no session of its own named %v, want ErrUnsupported", err)
+	}
 }
 
 func TestAClaimKeyIsTheSourceWithoutItsCursor(t *testing.T) {

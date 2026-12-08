@@ -218,8 +218,9 @@ var errNoDmabuf = errors.New("screencast: no dmabuf path")
 // the next ones get a new capture, or a still target would never fill
 // them: Electron takes a window with two consumers in turn, a
 // thumbnail's and the share's, and the first took the capture's only
-// frame. A target still for stillRefresh gets a new capture too, which
-// keeps a still share moving at about one frame a second.
+// frame. A target still for stillRefresh sends the frame its shared capture
+// holds, which keeps a still share moving at about one frame a second without
+// a session of its own per second.
 
 // stillRefresh is how often a still source sends its frame again.
 const stillRefresh = time.Second
@@ -310,21 +311,28 @@ type shmSource interface {
 	pipewire.Restarter
 }
 
-// gpuSource is a pipewire.DmabufSource over a target's capture; a
-// consumer that takes only shared memory is fed by the shm source, whose
-// size it then reports.
 // sharedFiller is a target's shared capture as the frames a stream uploads:
-// the damage each of its buffers needs, and the pixels to fill it with
-// (capture.SharedFill).
+// the damage each of its buffers needs, the pixels to fill it with
+// (capture.SharedFill), and what it takes to fill them at all.
 type sharedFiller interface {
 	Fill(dst []byte) ([]capture.Rect, bool)
 	Info() capture.StreamInfo
+	// DmabufFormats are the dmabuf layouts the target's capture session
+	// takes, which a stream whose own session the capture refuses allocates
+	// its buffers in.
+	DmabufFormats() ([]capture.DmabufFormat, error)
+	// Start has the capture take the target, so that its frames are there to
+	// fill a buffer with.
+	Start()
 }
 
 // errNoFrame reports an upload with nothing new to fill a buffer with: the
 // target has not changed since the last one.
 var errNoFrame = errors.New("screencast: no new frame")
 
+// gpuSource is a pipewire.DmabufSource over a target's capture; a
+// consumer that takes only shared memory is fed by the shm source, whose
+// size it then reports.
 type gpuSource struct {
 	shm shmSource
 	dev gpuAllocator
@@ -587,8 +595,10 @@ func (s *gpuSource) Restart() {
 	s.resize()
 }
 
-// wakeForRefresh ends the wait of a copy into b that is still running,
-// for copyInto to take the target's frame from a new capture.
+// wakeForRefresh ends the wait of a copy into b that is still running, for
+// copyInto to fill it from the target's shared capture: the target has not
+// changed, so its session has no frame to give, and the buffer is filled from
+// the capture the target's streams share.
 func (s *gpuSource) wakeForRefresh(b *streamBuffer) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -601,43 +611,35 @@ func (s *gpuSource) wakeForRefresh(b *streamBuffer) {
 	}
 }
 
-// capture copies the target into b, refreshing while it does not change.
-func (s *gpuSource) capture(b *streamBuffer) (capture.FrameInfo, error) {
-	for {
-		s.mu.Lock()
-		refresh := s.refresh
-		s.mu.Unlock()
-		wake := time.AfterFunc(refresh, func() { s.wakeForRefresh(b) })
-		info, err := s.cap.Capture(b.imported)
-		wake.Stop()
-		s.mu.Lock()
-		refreshing := s.refreshing && !s.closed && !s.orphaned[b]
-		s.refreshing = false
-		if !refreshing {
-			s.mu.Unlock()
-			return info, err
-		}
-		openErr := s.cap.Open()
-		s.mu.Unlock()
-		if openErr != nil {
-			return capture.FrameInfo{}, fmt.Errorf("reopen the still target's capture: %w", openErr)
-		}
-		if err == nil {
-			return info, nil
-		}
-	}
+// capture copies the target into b, and reports whether the still target's
+// refresh woke the copy: the target has shown nothing new for stillRefresh,
+// so the copy has no frame of its own to send.
+func (s *gpuSource) capture(b *streamBuffer) (info capture.FrameInfo, refreshed bool, err error) {
+	s.mu.Lock()
+	refresh := s.refresh
+	s.mu.Unlock()
+	wake := time.AfterFunc(refresh, func() { s.wakeForRefresh(b) })
+	info, err = s.cap.Capture(b.imported)
+	wake.Stop()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	refreshed = s.refreshing && !s.closed && !s.orphaned[b]
+	s.refreshing = false
+	return info, refreshed, err
 }
 
 // copy fills b from the target: through the stream's own capture, or, once
-// that is refused or revoked — another stream of the target takes its one
-// capture session — by uploading the target's shared frames into it.
+// that is refused, revoked, or has gone still — another stream of the target
+// takes its one capture session, or the refresh ended it for the frame the
+// target's shared capture holds — by uploading the target's shared frames
+// into it.
 func (s *gpuSource) copy(b *streamBuffer) (capture.FrameInfo, error) {
 	s.mu.Lock()
 	fill := s.fill
 	s.mu.Unlock()
 	if fill == nil {
-		info, err := s.capture(b)
-		if !errors.Is(err, capture.ErrRevoked) && !errors.Is(err, capture.ErrSourceClaimed) {
+		info, refreshed, err := s.capture(b)
+		if !refreshed && !errors.Is(err, capture.ErrRevoked) && !errors.Is(err, capture.ErrSourceClaimed) {
 			return info, err
 		}
 		s.mu.Lock()
@@ -681,7 +683,8 @@ func (s *gpuSource) upload(b *streamBuffer, fill sharedFiller) (capture.FrameInf
 
 // useFill makes the target's shared capture the source of the stream's
 // frames, once the stream's own capture is gone, and ends the stream when the
-// target has none. s.mu is held.
+// target has none. The capture takes the target here, which the stream's own
+// session has by then given up. s.mu is held.
 func (s *gpuSource) useFill() {
 	if s.fill != nil {
 		return
@@ -696,6 +699,7 @@ func (s *gpuSource) useFill() {
 	if err := s.cap.Close(); err != nil {
 		warnf("screencast: close the stream's capture for the shared one: %v", err)
 	}
+	s.fill.Start()
 }
 
 // copyInto runs one copy into b and files its outcome.

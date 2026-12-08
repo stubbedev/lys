@@ -503,7 +503,7 @@ func (st screenStreams) openGPU(c *capture.Client, target sharepicker.Target, cu
 	if err != nil {
 		return gpuStream{}, err
 	}
-	offered, err := preferredDmabufFormat(open)
+	offered, err := preferredDmabufFormat(open, shared)
 	if err != nil {
 		return gpuStream{}, err
 	}
@@ -557,18 +557,35 @@ func sessionOpener(c *capture.Client, src capture.Source, cursor bool) func() (c
 
 // preferredDmabufFormat is the dmabuf layout the captures open prefers,
 // read from one opened for it and closed again: the stream opens its own
-// only once a consumer takes the GPU buffers.
-func preferredDmabufFormat(open func() (capture.DmabufCapture, error)) (capture.DmabufFormat, error) {
-	probe, err := open()
+// only once a consumer takes the GPU buffers. A probe the target's shared
+// capture refuses — the target is shared, and the capture holds its one
+// session — takes the layouts of that capture's own session instead, which
+// the stream fills its buffers by upload into.
+func preferredDmabufFormat(open func() (capture.DmabufCapture, error), shared sharedFiller) (capture.DmabufFormat, error) {
+	formats, err := probedDmabufFormats(open, shared)
 	if err != nil {
-		return capture.DmabufFormat{}, err
-	}
-	formats, err := probe.Formats()
-	if err := errors.Join(err, probe.Close()); err != nil {
 		return capture.DmabufFormat{}, err
 	}
 	if len(formats) == 0 {
 		return capture.DmabufFormat{}, errors.New("the capture offers no dmabuf format")
 	}
 	return formats[0], nil
+}
+
+// probedDmabufFormats are the layouts the captures open take, in their
+// preference order: from the probe, or from the target's shared capture when
+// the probe is refused the target.
+func probedDmabufFormats(open func() (capture.DmabufCapture, error), shared sharedFiller) ([]capture.DmabufFormat, error) {
+	probe, err := open()
+	if errors.Is(err, capture.ErrSourceClaimed) {
+		return shared.DmabufFormats()
+	}
+	if err != nil {
+		return nil, err
+	}
+	formats, err := probe.Formats()
+	if err := errors.Join(err, probe.Close()); err != nil {
+		return nil, err
+	}
+	return formats, nil
 }

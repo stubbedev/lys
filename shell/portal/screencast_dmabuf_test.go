@@ -2,6 +2,7 @@ package portal
 
 import (
 	"errors"
+	"fmt"
 	"image"
 	"slices"
 	"strings"
@@ -283,7 +284,7 @@ func TestVideoFormatMapsThePackedLayouts(t *testing.T) {
 }
 
 // fakeFill is a target's shared capture as a stream uploads its frames: one
-// frame's rects, and the pixels it fills.
+// frame's rects, the pixels it fills, and what its session takes.
 type fakeFill struct {
 	info  capture.StreamInfo
 	rects []capture.Rect
@@ -291,9 +292,25 @@ type fakeFill struct {
 	// empty makes every fill report no new frame.
 	empty bool
 	fills int
+	// formats are the dmabuf layouts the capture's session takes; asked
+	// counts the streams that took them, and starts those that had the
+	// capture take the target.
+	formats []capture.DmabufFormat
+	asked   int
+	starts  int
 }
 
 func (f *fakeFill) Info() capture.StreamInfo { return f.info }
+
+func (f *fakeFill) DmabufFormats() ([]capture.DmabufFormat, error) {
+	f.asked++
+	if f.formats == nil {
+		return nil, fmt.Errorf("%w: the shared capture's session takes no dmabuf", capture.ErrUnsupported)
+	}
+	return f.formats, nil
+}
+
+func (f *fakeFill) Start() { f.starts++ }
 
 func (f *fakeFill) Fill(dst []byte) ([]capture.Rect, bool) {
 	if f.empty {
@@ -313,6 +330,84 @@ func shmFill() *fakeFill {
 		info:  capture.StreamInfo{Width: 64, Height: 32, Stride: 256, Format: capture.FormatXRGB8888},
 		rects: []capture.Rect{{X: 4, Y: 6, Width: 8, Height: 2}},
 		pixel: [4]byte{0x11, 0x22, 0x33, 0xff},
+	}
+}
+
+// probedCapture is a capture a stream opens for its layouts and closes again
+// without copying into it.
+type probedCapture struct {
+	formats []capture.DmabufFormat
+	closed  bool
+}
+
+func (p *probedCapture) Formats() ([]capture.DmabufFormat, error) { return p.formats, nil }
+
+func (p *probedCapture) Capture(*capture.DmabufBuffer) (capture.FrameInfo, error) {
+	return capture.FrameInfo{}, errors.New("a probe copies nothing")
+}
+
+func (p *probedCapture) Close() error {
+	p.closed = true
+	return nil
+}
+
+// A target another stream captures refuses the probe a session of its own: the
+// stream takes the dmabuf layouts the target's shared capture's session takes,
+// so it still streams GPU buffers, filled by upload. A stream alone on the
+// target takes them from its own probe, and a probe or a capture that names no
+// dmabuf stays an error rather than a guess.
+func TestAJoiningStreamOffersTheSharedCapturesDmabufFormats(t *testing.T) {
+	shared := shmFill()
+	shared.formats = []capture.DmabufFormat{{
+		Fourcc: fourcc.ABGR8888, Width: 64, Height: 32, Modifiers: linearOnly, Device: 3,
+	}}
+	claimed := func() (capture.DmabufCapture, error) { return nil, capture.ErrSourceClaimed }
+	offered, err := preferredDmabufFormat(claimed, shared)
+	if err != nil {
+		t.Fatalf("a stream joining a shared target found no dmabuf: %v", err)
+	}
+	if offered.Fourcc != fourcc.ABGR8888 || offered.Device != 3 || !slices.Equal(offered.Modifiers, linearOnly) || shared.asked != 1 {
+		t.Errorf("the joining stream offers %+v after %d asks, want the shared capture's own layout", offered, shared.asked)
+	}
+
+	// Its buffers are its own GPU buffers all the same: the shared capture's
+	// session takes a 32-bit dmabuf of frames the compositor puts in 24-bit shm.
+	dev, sess := &fakeDevice{}, newFakeSession()
+	sess.openErr = capture.ErrSourceClaimed
+	src, err := newGPUSource(fixedShm{64, 32, 192}, dev, sess, offered, []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
+	if err != nil {
+		t.Fatalf("a joined stream took no GPU buffers: %v", err)
+	}
+	t.Cleanup(src.Close)
+	src.shared = shared
+	b, err := src.AllocDmabuf()
+	if err != nil {
+		t.Fatalf("a joined stream allocated no buffer: %v", err)
+	}
+	t.Cleanup(b.Release)
+	if d := b.(*streamBuffer).alloc.(*fakeAllocation).b; d.Format != fourcc.ABGR8888 || d.Width != 64 || d.Height != 32 {
+		t.Errorf("the joined stream's buffer is a %dx%d %s one, want a dmabuf of the shared capture's layout", d.Width, d.Height, d.Format)
+	}
+	if sess.opened != 0 {
+		t.Errorf("the joined stream opened %d sessions of its own, want the shared capture's only", sess.opened)
+	}
+
+	// Alone on the target, the stream takes the probe's own layout, and asks
+	// the shared capture for nothing.
+	lone := shmFill()
+	byProbe := &probedCapture{formats: []capture.DmabufFormat{offer()}}
+	offered, err = preferredDmabufFormat(func() (capture.DmabufCapture, error) { return byProbe, nil }, lone)
+	if err != nil || offered.Fourcc != fourcc.XRGB8888 || lone.asked != 0 || !byProbe.closed {
+		t.Errorf("a stream alone on the target took %+v (%v), want its probe's own layout", offered, err)
+	}
+
+	// No layout is guessed from the refusal of a probe the compositor cannot
+	// serve, nor from a shared capture that names none.
+	if _, err := preferredDmabufFormat(func() (capture.DmabufCapture, error) { return nil, capture.ErrUnsupported }, shared); !errors.Is(err, capture.ErrUnsupported) {
+		t.Errorf("a probe against no dmabuf gave %v, want the compositor's error", err)
+	}
+	if _, err := preferredDmabufFormat(claimed, shmFill()); !errors.Is(err, capture.ErrUnsupported) {
+		t.Errorf("a shared capture with no dmabuf gave %v, want ErrUnsupported", err)
 	}
 }
 

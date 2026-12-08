@@ -309,6 +309,26 @@ func (s *streamCapture) Info() StreamInfo {
 	return s.info
 }
 
+// sessionFormats is a source's frames whose session constraints name the
+// dmabuf layouts the source takes.
+type sessionFormats interface {
+	DmabufFormats() ([]DmabufFormat, error)
+}
+
+// DmabufFormats are the dmabuf layouts the source takes, from the
+// constraints of the capture's own session: what a stream whose zero-copy
+// claim this capture holds — the source is shared, or another stream copies
+// it — allocates its buffers in, and fills from these frames by upload
+// (SharedFill). ErrUnsupported means the source's capture has no session to
+// name them, an output's or a region's screencopy.
+func (s *streamCapture) DmabufFormats() ([]DmabufFormat, error) {
+	f, ok := s.frames.(sessionFormats)
+	if !ok {
+		return nil, fmt.Errorf("%w: %s is captured without a session of its own", ErrUnsupported, s.key)
+	}
+	return f.DmabufFormats()
+}
+
 // Latest copies the most recent published frame into dst, reusing its
 // Damage's storage, and reports false before the first. The first call
 // starts the capture.
@@ -481,9 +501,13 @@ type sessionStream struct {
 	c      *Client
 	src    Source
 	cursor bool
-	// first is the layout the negotiating session took; cs is the
-	// capturing session, nil until the first frame.
+	// first is the layout the negotiating session took, and known the
+	// latest constraints a session of the source named, which the dmabuf
+	// layouts of the source come from; cs is the capturing session, nil
+	// until the first frame.
 	first shmParams
+	mu    sync.Mutex
+	known constraints
 	cs    *copySession
 }
 
@@ -494,15 +518,15 @@ func (c *Client) sessionFrames(src Source, cursor bool) (*sessionStream, error) 
 	if err != nil {
 		return nil, err
 	}
-	first, err := sessionLayout(cs)
+	known := cs.state.current
+	first, err := sessionLayout(known)
 	if err := errors.Join(err, cs.destroy()); err != nil {
 		return nil, err
 	}
-	return &sessionStream{c: c, src: src, cursor: cursor, first: first}, nil
+	return &sessionStream{c: c, src: src, cursor: cursor, first: first, known: known}, nil
 }
 
-func sessionLayout(cs *copySession) (shmParams, error) {
-	k := cs.state.current
+func sessionLayout(k constraints) (shmParams, error) {
 	format, stride, err := k.layout()
 	if err != nil {
 		return shmParams{}, err
@@ -518,7 +542,20 @@ func (f *sessionStream) open() error {
 		return err
 	}
 	f.cs = cs
+	f.mu.Lock()
+	f.known = cs.state.current
+	f.mu.Unlock()
 	return nil
+}
+
+// DmabufFormats are the dmabuf layouts the session's constraints take: the
+// ones a zero-copy session on the same source is offered. They are read off
+// the constraints the capture kept, since a session's are only safe to read
+// while it is not waiting on the compositor.
+func (f *sessionStream) DmabufFormats() ([]DmabufFormat, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.known.dmabufFormats()
 }
 
 func (f *sessionStream) next(wait frameWait, buf *shmBuffer, fs *frameState) (bool, error) {
@@ -550,7 +587,7 @@ func (f *sessionStream) layout() (shmParams, error) {
 	if f.cs == nil {
 		return f.first, nil
 	}
-	return sessionLayout(f.cs)
+	return sessionLayout(f.cs.state.current)
 }
 
 func (f *sessionStream) destroy() error {

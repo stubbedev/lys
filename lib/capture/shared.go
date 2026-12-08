@@ -45,6 +45,16 @@ func NewSharedFill(stream *Stream, ptr Pointer) *SharedFill {
 // Info is the layout of the frames it fills buffers with.
 func (f *SharedFill) Info() StreamInfo { return f.stream.Info() }
 
+// DmabufFormats are the dmabuf layouts the capture's session takes, which a
+// stream filling its buffers from these frames allocates them in.
+func (f *SharedFill) DmabufFormats() ([]DmabufFormat, error) { return f.stream.DmabufFormats() }
+
+// Start has the capture take the source, unless something asked it for a
+// frame already: the frames a stream fills its buffers with from here on are
+// this capture's, and one that nothing reads yet has no frame to fill the
+// first buffer with.
+func (f *SharedFill) Start() { f.stream.startCapture() }
+
 // Fill copies into dst — buf's memory, height rows of stride bytes in the
 // capture's format — what changed since buf was last filled, and reports the
 // rects it wrote, the whole frame as one rect for a buffer it never filled
