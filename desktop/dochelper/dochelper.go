@@ -350,9 +350,10 @@ func bundle(path string) bool {
 	})
 }
 
-// webTypes are the web pages the helper reads too, for previews and
-// thumbnails, which a web browser opens rather than a document viewer.
-var webTypes = []string{"text/html", "application/xhtml+xml"}
+// openedElsewhere are the types the helper reads too, for previews and
+// thumbnails, that another application opens rather than a document
+// viewer: web pages a web browser, messages a mail client.
+var openedElsewhere = []string{"text/html", "application/xhtml+xml", "message/rfc822"}
 
 // untyped are the extensions of the files the helper reads that the
 // MIME database has no type for, typing them as no more than bytes:
@@ -376,13 +377,14 @@ func ReadsFile(db *mime.Database, path, mimeType string) bool {
 }
 
 // Reads reports whether the helper reads, and thumbnails, files of
-// mimeType: one of its types or a web page, or, as db's lineage says, a
+// mimeType: one of its types, a web page or a message, or, as db's lineage says, a
 // subtype of one (a macro-enabled workbook, a Word template).
 func Reads(db *mime.Database, mimeType string) bool {
 	is := func(t string) bool { return db.IsA(mimeType, t) }
-	return slices.ContainsFunc(types, is) || slices.ContainsFunc(webTypes, is)
+	return slices.ContainsFunc(types, is) || slices.ContainsFunc(openedElsewhere, is)
 }
 
 // Types are the document types the helper reads, which a document
-// viewer opens: lys-viewer claims them. Web pages are not among them.
+// viewer opens: lys-viewer claims them. Web pages and messages are not
+// among them.
 func Types() []string { return slices.Clone(types) }

@@ -723,3 +723,17 @@ covered pixels shows between them; a tile that does not repeat on an
 axis keeps its place there. `html/layout.go`: a box of a set height
 whose top margin was still collapsing when it was placed keeps its whole
 height below that margin.
+
+### Messages
+
+`html/mail.go`, `html/html.go`, `doc/kind.go`: an Internet message (an
+`.eml` file, `IsMessage` reading its head) is `KindMail`: one page of
+its header (From, To and Cc as `mailto:` links, Subject, Date) decoded
+from its encoded words, over its body: the HTML alternative over the
+plain one, in its charset and transfer encoding, its style elements
+kept, its pictures named by Content-ID served from the message; plain
+text with its flowed lines joined and the links it writes out made
+links; pictures it carries otherwise drawn after it; and its attachments
+listed with their sizes. Nothing is fetched. Parts are bounded in number
+and depth; a part damaged in its encoding shows what of it decodes, a
+cut message the parts before the cut.

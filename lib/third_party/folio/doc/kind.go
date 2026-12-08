@@ -3,6 +3,8 @@ package doc
 import (
 	"bytes"
 	"unicode/utf8"
+
+	"github.com/stubbedev/lys/lib/third_party/folio/html"
 )
 
 // kindOf reads the head of a file for what it is, and KindUnknown for none of
@@ -21,7 +23,8 @@ func kindOf(b []byte) Kind {
 		len(b) >= 4 && string(b[:4]) == "ITSF",
 		len(b) >= 8 && string(b[:8]) == "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1",
 		len(b) >= 8 && string(b[:8]) == "bplist00",
-		bytes.Contains(b, []byte("<FictionBook")):
+		bytes.Contains(b, []byte("<FictionBook")),
+		html.IsMessage(b):
 		return KindBook
 	}
 	if bytes.EqualFold(rootElement(b), []byte("svg")) {

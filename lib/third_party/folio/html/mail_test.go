@@ -1,0 +1,214 @@
+package html
+
+import (
+	"bytes"
+	"errors"
+	"image"
+	"image/color"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
+)
+
+// pageLinks are the addresses a page's links lead out to.
+func pageLinks(t *testing.T, d *Document, i int) []string {
+	t.Helper()
+	p, err := d.Page(i)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, l := range p.Links() {
+		out = append(out, l.URI)
+	}
+	return out
+}
+
+// colourBox is the bounds of the pixels exactly of a colour.
+func colourBox(img *image.NRGBA, c color.NRGBA) image.Rectangle {
+	box := image.Rectangle{}
+	for y := range img.Bounds().Dy() {
+		for x := range img.Bounds().Dx() {
+			if img.NRGBAAt(x, y) == c {
+				box = box.Union(image.Rect(x, y, x+1, y+1))
+			}
+		}
+	}
+	return box
+}
+
+// A message reads as its page: its header decoded (the sender's name
+// and the subject from their encoded words, the recipients, the date as
+// it was sent), the HTML alternative over the plain one, in its charset,
+// styled by its own style element, drawing the picture it names by
+// Content-ID, its links and its addresses links, and its attachment
+// listed with its size. The picture it names on the network is not
+// fetched.
+func TestAMessageReadsAsItsPage(t *testing.T) {
+	var fetched atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fetched.Add(1)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte(pngOf(t, 4, 4, color.NRGBA{0, 255, 0, 255})))
+	}))
+	defer srv.Close()
+	red := color.NRGBA{255, 0, 0, 255}
+	eml := bytes.Replace(mailtest.Sample([]byte(pngOf(t, 4, 4, red))), []byte("https://example.com/remote.png"), []byte(srv.URL+"/remote.png"), 1)
+	d, err := Load(eml)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if d.Kind() != KindMail || d.Metadata().Title != "Café menu" || !strings.Contains(d.Metadata().Author, "André") {
+		t.Errorf("the message is %v titled %q by %q, want mail titled Café menu by André", d.Kind(), d.Metadata().Title, d.Metadata().Author)
+	}
+	plain, _ := pageText(t, d, 0)
+	for _, want := range []string{"From: André <andre@example.com>", "To: Bea <bea@example.com>, carl@example.com", "Subject: Café menu", "Date: Monday 2 March 2026 09:30 +0100", "Café", "the menu", "menu.pdf (1 KB)"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("the page reads %q, want %q in it", plain, want)
+		}
+	}
+	if strings.Contains(plain, "Plain alternative") {
+		t.Errorf("the page reads %q, want the HTML alternative alone", plain)
+	}
+	links := strings.Join(pageLinks(t, d, 0), " ")
+	for _, want := range []string{"mailto:andre@example.com", "mailto:bea@example.com", "mailto:carl@example.com", "https://example.com/menu"} {
+		if !strings.Contains(links, want) {
+			t.Errorf("the page leads to %s, want %s among them", links, want)
+		}
+	}
+	img := pageImage(t, d, 0)
+	if box := colourBox(img, red); box.Dx() < 39 || box.Dy() < 39 || box.Dx() > 40 || box.Dy() > 40 {
+		t.Errorf("the picture named by Content-ID fills %v, want 40 by 40", box)
+	}
+	if box := colourBox(img, color.NRGBA{0, 255, 0, 255}); !box.Empty() {
+		t.Errorf("the picture on the network drew at %v, want it not fetched", box)
+	}
+	if n := fetched.Load(); n != 0 {
+		t.Errorf("the page fetched from the network %d times, want none", n)
+	}
+	blue := 0
+	for k := 0; k+3 < len(img.Pix); k += 4 {
+		if img.Pix[k] < 64 && img.Pix[k+1] < 64 && img.Pix[k+2] > 192 {
+			blue++
+		}
+	}
+	if blue == 0 {
+		t.Error("the heading draws in no blue, want its style element's colour")
+	}
+}
+
+// A plain message shows its text: its flowed lines joined, a line
+// ending in a space being one with the next, and the addresses it writes
+// out links. A picture it carries inline draws after it.
+func TestAPlainMessageShowsItsText(t *testing.T) {
+	red := color.NRGBA{255, 0, 0, 255}
+	pic := []byte(pngOf(t, 40, 40, red))
+	eml := "From: Bea <bea@example.com>\r\nDate: Tue, 3 Mar 2026 10:00:00 +0000\r\nSubject: Notes\r\nMIME-Version: 1.0\r\n" +
+		"Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain; charset=utf-8; format=flowed\r\n\r\n" +
+		"One line that \r\nflows on.\r\nSee www.example.com/notes, or https://example.com/a.\r\n" +
+		"--b\r\nContent-Type: image/png\r\n\r\n" + string(pic) + "\r\n--b--\r\n"
+	d, err := Load([]byte(eml))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if d.Kind() != KindMail {
+		t.Fatalf("the message reads as %v, want mail", d.Kind())
+	}
+	plain, _ := pageText(t, d, 0)
+	if !strings.Contains(plain, "One line that flows on.") {
+		t.Errorf("the page reads %q, want the flowed line joined", plain)
+	}
+	links := strings.Join(pageLinks(t, d, 0), " ")
+	for _, want := range []string{"http://www.example.com/notes", "https://example.com/a"} {
+		if !strings.Contains(links, want) || strings.Contains(links, want+",") || strings.Contains(links, want+".") {
+			t.Errorf("the page leads to %s, want %s alone among them", links, want)
+		}
+	}
+	if box := colourBox(pageImage(t, d, 0), red); box.Dx() < 39 {
+		t.Errorf("the inline picture fills %v, want it drawn", box)
+	}
+}
+
+// Only the head of a message reads as one: header fields up to a blank
+// line, naming a field a message alone has, or From and Date. Text that
+// begins like a header but is none is text.
+func TestOnlyAMessagesHeadReadsAsAMessage(t *testing.T) {
+	for head, want := range map[string]bool{
+		"From: a@example.com\nDate: Mon, 2 Mar 2026 09:30:00 +0100\n\nHi": true,
+		"Received: from x\n\tby y\nSubject: s\n\nHi":                      true,
+		"Message-ID: <1@x>\n":                                             true,
+		"Notes: buy milk\nFrom: me\n\nHi":                                 false,
+		"From: me\nTo: you\n\nHi":                                         false,
+		" Received: from x\n\nHi":                                         false,
+		"Received from x\n\nHi":                                           false,
+		"Received: x\nnot a header\n\nHi":                                 false,
+		"":                                                                false,
+	} {
+		if got := IsMessage([]byte(head)); got != want {
+			t.Errorf("IsMessage(%q) is %v, want %v", head, got, want)
+		}
+	}
+	d, err := Load([]byte("Notes: buy milk\nFrom: me\n\nHi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Kind() != KindText {
+		t.Errorf("a note reads as %v, want text", d.Kind())
+	}
+}
+
+// A damaged message shows what of it reads: a part whose base64 breaks
+// off what decodes before the break; a multipart body cut short the
+// parts before the cut. One nested past the bound does not read.
+func TestADamagedMessageShowsWhatReads(t *testing.T) {
+	head := "Message-ID: <1@x>\r\nSubject: Damaged\r\n"
+	broken := head + "Content-Type: text/plain\r\nContent-Transfer-Encoding: base64\r\n\r\n" + "SGVsbG8gdGhlcmU=" + "!!!!\r\n"
+	d, err := Load([]byte(broken))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain, _ := pageText(t, d, 0); !strings.Contains(plain, "Hello there") {
+		t.Errorf("the broken part reads %q, want what decodes", plain)
+	}
+	cut := head + "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nFirst part\r\n--b\r\nContent-Type: text/plain\r\n\r\nSecond, cut"
+	d, err = Load([]byte(cut))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain, _ := pageText(t, d, 0); !strings.Contains(plain, "First part") {
+		t.Errorf("the cut message reads %q, want its first part", plain)
+	}
+	var deep strings.Builder
+	deep.WriteString(head)
+	for i := range mailDepth + 2 {
+		deep.WriteString("Content-Type: multipart/mixed; boundary=b" + string(rune('a'+i)) + "\r\n\r\n--b" + string(rune('a'+i)) + "\r\n")
+	}
+	deep.WriteString("Content-Type: text/plain\r\n\r\nDeep\r\n")
+	if _, err := Load([]byte(deep.String())); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("a message nested past the bound reads with %v, want it unsupported", err)
+	}
+}
+
+func FuzzMail(f *testing.F) {
+	f.Add(mailtest.Sample([]byte{0x89, 'P', 'N', 'G'}))
+	f.Add([]byte("Message-ID: <1@x>\r\nContent-Type: multipart/related; boundary=r; start=\"<a>\"\r\n\r\n--r\r\nContent-ID: <a>\r\nContent-Type: text/html\r\n\r\n<img src=cid:b>\r\n--r\r\nContent-ID: <b>\r\nContent-Type: image/png\r\n\r\nx\r\n--r--\r\n"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		d, err := Load(data)
+		if err != nil {
+			return
+		}
+		for i := range min(d.NumPages(), 2) {
+			if p, err := d.Page(i); err == nil {
+				if _, err := p.ImageDPI(24); err != nil {
+					continue
+				}
+			}
+		}
+	})
+}

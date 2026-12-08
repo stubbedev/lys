@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/metafile/metafiletest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/folio/doc/epstest"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odptest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odstest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odttest"
@@ -646,6 +647,38 @@ func TestAWebArchiveShowsItsSavedPage(t *testing.T) {
 	}
 	if !out {
 		t.Errorf("the page leads %+v, want out to its link", first.links)
+	}
+}
+
+// A message shows as its page: its header and its body read, its
+// addresses and its links followed out; a plain text file that begins
+// like a header but is no message still shows as its text.
+func TestAMessageShowsItsPage(t *testing.T) {
+	pic := pngData(t, image.NewGray(image.Rect(0, 0, 4, 4)))
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "menu.eml"), mailtest.Sample(pic)))
+	p := f.v.pages
+	if f.v.Renderer() != Document || p.Pages() != 1 {
+		t.Fatalf("the message shows as %v of %d pages, want its page", f.v.Renderer(), p.Pages())
+	}
+	first, ok := p.read[0]
+	if !ok {
+		t.Fatal("the page drew without its text")
+	}
+	for _, want := range []string{"Café menu", "André", "menu.pdf"} {
+		if found := first.text.Find(want); len(found) != 1 {
+			t.Errorf("the page's text finds %d of %q, want one", len(found), want)
+		}
+	}
+	out := map[string]bool{}
+	for _, l := range first.links {
+		out[l.URI] = true
+	}
+	if !out["https://example.com/menu"] || !out["mailto:andre@example.com"] {
+		t.Errorf("the page leads %+v, want out to its link and its sender", first.links)
+	}
+	note := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "note.txt"), []byte("Notes: buy milk\nFrom: me\n\nHi\n")))
+	if note.v.Renderer() != Text {
+		t.Errorf("a note shows as %v, want its text", note.v.Renderer())
 	}
 }
 
