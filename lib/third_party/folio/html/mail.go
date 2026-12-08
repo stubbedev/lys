@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -143,8 +144,8 @@ type mailPart struct {
 // a list of its attachments. Nothing is fetched: a picture it names on
 // the network does not draw. A part damaged in its transfer encoding
 // shows what of it decodes, and a message cut short the parts before the
-// cut.
-func openMail(r io.ReaderAt, size int64) (*Document, error) {
+// cut. Its date shows in zone.
+func openMail(r io.ReaderAt, size int64, zone *time.Location) (*Document, error) {
 	b, err := readAll(r, size)
 	if err != nil {
 		return nil, err
@@ -161,7 +162,7 @@ func openMail(r io.ReaderAt, size int64) (*Document, error) {
 	if err := m.walk(textproto.MIMEHeader(msg.Header), body, 0, true); err != nil {
 		return nil, err
 	}
-	page, err := m.page(msg.Header)
+	page, err := m.page(msg.Header, zone)
 	if err != nil {
 		return nil, fmt.Errorf("%w: laying out the message: %w", ErrInvalid, err)
 	}
@@ -391,9 +392,9 @@ var mailFieldsShown = []string{"From", "To", "Cc", "Subject", "Date"}
 // attachments.
 const mailBox = "font-family:sans-serif;font-size:13px;line-height:1.4"
 
-// page is the markup of a message: its header, its body's pieces, and
-// its attachments.
-func (m *mailReader) page(h mail.Header) ([]byte, error) {
+// page is the markup of a message: its header, its date in zone, its
+// body's pieces, and its attachments.
+func (m *mailReader) page(h mail.Header, zone *time.Location) ([]byte, error) {
 	var b, body, styles strings.Builder
 	for _, p := range m.pieces {
 		switch p.kind {
@@ -429,7 +430,7 @@ func (m *mailReader) page(h mail.Header) ([]byte, error) {
 			b.WriteString(addressMarkup(v))
 		case "Date":
 			if t, err := mail.ParseDate(v); err == nil {
-				b.WriteString(xhtml.EscapeString(t.Format("Monday 2 January 2006 15:04 -0700")))
+				b.WriteString(xhtml.EscapeString(t.In(zone).Format("Monday 2 January 2006 15:04")))
 			} else {
 				b.WriteString(xhtml.EscapeString(decodedField(v)))
 			}

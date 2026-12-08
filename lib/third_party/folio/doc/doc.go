@@ -1,6 +1,6 @@
 // Package doc opens a document without the caller knowing what it is.
 //
-//	d, err := doc.Open("file")
+//	d, err := doc.Open("file", time.Local)
 //	defer d.Close()
 //
 //	for i := range d.NumPages() {
@@ -160,8 +160,9 @@ func RegisterPictureDecoder(name, magic string, dec PictureDecoder) {
 // Open reads the named file, deciding from its contents what it is; a
 // directory is read as an iWork document's package or an RTFD bundle,
 // and a loose HTML file reads the parts it names beside it, from its
-// directory alone.
-func Open(name string) (Document, error) {
+// directory alone. The times it shows, such as a message's date, show
+// in zone.
+func Open(name string, zone *time.Location) (Document, error) {
 	f, err := os.Open(name)
 	if err != nil {
 		return nil, err
@@ -175,7 +176,7 @@ func Open(name string) (Document, error) {
 		f.Close()
 		return openDir(name)
 	}
-	d, err := newReader(f, fi.Size(), f)
+	d, err := newReader(f, fi.Size(), f, zone)
 	if err != nil {
 		f.Close()
 		return nil, err
@@ -219,14 +220,15 @@ func NewStream(r io.Reader) (Document, error) {
 	return Load(b)
 }
 
-// NewReader reads a document of size bytes from r.
+// NewReader reads a document of size bytes from r, the times it shows in
+// UTC.
 func NewReader(r io.ReaderAt, size int64) (Document, error) {
-	return newReader(r, size, nil)
+	return newReader(r, size, nil, time.UTC)
 }
 
 // newReader is NewReader with a file for the document to close, which the
-// caller closes itself when this fails.
-func newReader(r io.ReaderAt, size int64, c io.Closer) (Document, error) {
+// caller closes itself when this fails, and the zone its times show in.
+func newReader(r io.ReaderAt, size int64, c io.Closer, zone *time.Location) (Document, error) {
 	var head [1024]byte
 	n, err := r.ReadAt(head[:], 0)
 	if n == 0 && err != nil && !errors.Is(err, io.EOF) {
@@ -273,7 +275,7 @@ func newReader(r io.ReaderAt, size int64, c io.Closer) (Document, error) {
 		}
 		return svgDoc{d, c}, nil
 	case KindBook:
-		d, err := html.NewReader(r, size)
+		d, err := html.NewReaderIn(r, size, zone)
 		if err != nil {
 			return nil, err
 		}

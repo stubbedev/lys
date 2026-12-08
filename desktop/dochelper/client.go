@@ -90,9 +90,10 @@ func Starter(path string, s Serving) func() (*Process, error) {
 }
 
 // Opener opens documents for a reader through the helper at path, or
-// the running program's own for "" (Locate's), serving each
-// within ReadingMemory with the system's fonts (FontDirs). Without the
-// helper it logs why, and every client it makes fails with that.
+// the running program's own for "" (Locate's), serving each within
+// ReadingMemory with the system's fonts (FontDirs) and time zone (Zone).
+// Without the helper it logs why, and every client it makes fails with
+// that.
 func Opener(path string) func(path string) *Client {
 	helper, err := Locate(path)
 	if err != nil {
@@ -101,7 +102,7 @@ func Opener(path string) func(path string) *Client {
 			return NewClient(func() (*Process, error) { return nil, err }, doc, RequestTimeout)
 		}
 	}
-	start := Starter(helper, Serving{Memory: ReadingMemory, FontDirs: FontDirs()})
+	start := Starter(helper, Serving{Memory: ReadingMemory, FontDirs: FontDirs(), Zone: Zone()})
 	return func(doc string) *Client { return NewClient(start, doc, RequestTimeout) }
 }
 

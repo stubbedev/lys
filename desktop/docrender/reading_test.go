@@ -3,10 +3,14 @@ package docrender
 import (
 	"errors"
 	"image"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 )
@@ -165,10 +169,35 @@ func TestATileIsThatPartOfThePage(t *testing.T) {
 	}
 }
 
+// A Reader shows a document's times in its time zone: a message sent
+// at 09:30 +0100 reads 13:30 to a reader five hours east of UTC.
+func TestAReaderShowsTimesInItsZone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "menu.eml")
+	if err := os.WriteFile(path, mailtest.Sample(nil), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := NewReader(time.FixedZone("UTC+5", 5*60*60))
+	if _, err := r.Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	text, err := r.Text(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var said strings.Builder
+	for _, l := range text.Lines {
+		said.WriteString(lineText(l) + "\n")
+	}
+	if !strings.Contains(said.String(), "13:30") || strings.Contains(said.String(), "09:30") {
+		t.Errorf("the message reads %q, want its date at 13:30", said.String())
+	}
+}
+
 // A Reader opens one document and says what it holds; a second one, or
 // one that is no document, it refuses.
 func TestAReaderOpensOneDocument(t *testing.T) {
-	var r Reader
+	r := NewReader(time.UTC)
 	info, err := r.Open(filepath.Join("testdata", "jbig2.pdf"))
 	if err != nil || info.Pages() != 3 {
 		t.Fatalf("opening jbig2.pdf = %+v, %v, want 3 pages", info, err)

@@ -240,8 +240,14 @@ func Open(name string) (*Document, error) {
 	return d, nil
 }
 
-// NewReader reads a book from a reader.
+// NewReader reads a book from a reader, its times shown in UTC.
 func NewReader(r io.ReaderAt, size int64) (*Document, error) {
+	return NewReaderIn(r, size, time.UTC)
+}
+
+// NewReaderIn reads a book from a reader, the times it shows, such as a
+// message's date, in zone.
+func NewReaderIn(r io.ReaderAt, size int64, zone *time.Location) (*Document, error) {
 	var head [512]byte
 	n, _ := r.ReadAt(head[:], 0)
 	switch {
@@ -256,7 +262,7 @@ func NewReader(r io.ReaderAt, size int64) (*Document, error) {
 	case isWebArchive(head[:n]):
 		return openWebArchive(r, size)
 	case IsMessage(head[:n]):
-		return openMail(r, size)
+		return openMail(r, size, zone)
 	case isRTF(head[:n]):
 		return openRTF(r, size)
 	case isFlatODF(head[:n]):

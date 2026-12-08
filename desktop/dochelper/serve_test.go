@@ -388,13 +388,26 @@ func TestATileMustLieOnItsPage(t *testing.T) {
 	}
 }
 
-// A serving command line reads back as written; one without the
-// command is no serving, and one with memory out of order is refused.
+// A serving command line reads back as written, its time zone by name;
+// one without the command is no serving, and one with memory out of
+// order, or of no time zone or one the tz database lacks, is refused.
 func TestAServingCommandLineRoundTrips(t *testing.T) {
-	want := Serving{Memory: ReadingMemory, FontDirs: []string{"/usr/share/fonts", "-odd"}}
+	want := Serving{Memory: ReadingMemory, FontDirs: []string{"/usr/share/fonts", "-odd"}, Zone: copenhagen(t)}
 	got, ok, err := ParseServing(want.Args())
-	if !ok || err != nil || !reflect.DeepEqual(got, want) {
+	if !ok || err != nil || got.Zone.String() != "Europe/Copenhagen" {
 		t.Fatalf("ParseServing(%q) = %+v, %v, %v", want.Args(), got, ok, err)
+	}
+	got.Zone, want.Zone = nil, nil
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ParseServing(%q) = %+v, want %+v", want.Args(), got, want)
+	}
+	for _, args := range [][]string{
+		{ServeCommand, "-memory", "2", "-soft-memory", "1"},
+		{ServeCommand, "-memory", "2", "-soft-memory", "1", "-zone", "Nowhere/Atlantis"},
+	} {
+		if _, ok, err := ParseServing(args); !ok || err == nil {
+			t.Errorf("%q = %v, %v, want refused", args, ok, err)
+		}
 	}
 	if _, ok, err := ParseServing(Request{Input: "in", Output: "out", Size: 1, Memory: 1}.Args()); ok || err != nil {
 		t.Errorf("a thumbnail request read as serving: %v, %v", ok, err)

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
 )
@@ -42,12 +43,12 @@ func colourBox(img *image.NRGBA, c color.NRGBA) image.Rectangle {
 }
 
 // A message reads as its page: its header decoded (the sender's name
-// and the subject from their encoded words, the recipients, the date as
-// it was sent), the HTML alternative over the plain one, in its charset,
-// styled by its own style element, drawing the picture it names by
-// Content-ID, its links and its addresses links, and its attachment
-// listed with its size. The picture it names on the network is not
-// fetched.
+// and the subject from their encoded words, the recipients, the date in
+// the reader's time zone), the HTML alternative over the plain one, in
+// its charset, styled by its own style element, drawing the picture it
+// names by Content-ID, its links and its addresses links, and its
+// attachment listed with its size. The picture it names on the network
+// is not fetched.
 func TestAMessageReadsAsItsPage(t *testing.T) {
 	var fetched atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -58,7 +59,7 @@ func TestAMessageReadsAsItsPage(t *testing.T) {
 	defer srv.Close()
 	red := color.NRGBA{255, 0, 0, 255}
 	eml := bytes.Replace(mailtest.Sample([]byte(pngOf(t, 4, 4, red))), []byte("https://example.com/remote.png"), []byte(srv.URL+"/remote.png"), 1)
-	d, err := Load(eml)
+	d, err := NewReaderIn(bytes.NewReader(eml), int64(len(eml)), time.FixedZone("UTC+5", 5*60*60))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +68,7 @@ func TestAMessageReadsAsItsPage(t *testing.T) {
 		t.Errorf("the message is %v titled %q by %q, want mail titled Café menu by André", d.Kind(), d.Metadata().Title, d.Metadata().Author)
 	}
 	plain, _ := pageText(t, d, 0)
-	for _, want := range []string{"From: André <andre@example.com>", "To: Bea <bea@example.com>, carl@example.com", "Subject: Café menu", "Date: Monday 2 March 2026 09:30 +0100", "Café", "the menu", "menu.pdf (1 KB)"} {
+	for _, want := range []string{"From: André <andre@example.com>", "To: Bea <bea@example.com>, carl@example.com", "Subject: Café menu", "Date: Monday 2 March 2026 13:30", "Café", "the menu", "menu.pdf (1 KB)"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("the page reads %q, want %q in it", plain, want)
 		}
@@ -99,6 +100,18 @@ func TestAMessageReadsAsItsPage(t *testing.T) {
 	}
 	if blue == 0 {
 		t.Error("the heading draws in no blue, want its style element's colour")
+	}
+}
+
+// A message read without a time zone shows its date in UTC.
+func TestAMessagesDateShowsInUTCByDefault(t *testing.T) {
+	d, err := Load(mailtest.Sample(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if plain, _ := pageText(t, d, 0); !strings.Contains(plain, "Date: Monday 2 March 2026 08:30") {
+		t.Errorf("the page reads %q, want its date in UTC", plain)
 	}
 }
 
@@ -142,13 +155,13 @@ func TestOnlyAMessagesHeadReadsAsAMessage(t *testing.T) {
 	for head, want := range map[string]bool{
 		"From: a@example.com\nDate: Mon, 2 Mar 2026 09:30:00 +0100\n\nHi": true,
 		"Received: from x\n\tby y\nSubject: s\n\nHi":                      true,
-		"Message-ID: <1@x>\n":                                             true,
-		"Notes: buy milk\nFrom: me\n\nHi":                                 false,
-		"From: me\nTo: you\n\nHi":                                         false,
-		" Received: from x\n\nHi":                                         false,
-		"Received from x\n\nHi":                                           false,
-		"Received: x\nnot a header\n\nHi":                                 false,
-		"":                                                                false,
+		"Message-ID: <1@x>\n":             true,
+		"Notes: buy milk\nFrom: me\n\nHi": false,
+		"From: me\nTo: you\n\nHi":         false,
+		" Received: from x\n\nHi":         false,
+		"Received from x\n\nHi":           false,
+		"Received: x\nnot a header\n\nHi": false,
+		"":                                false,
 	} {
 		if got := IsMessage([]byte(head)); got != want {
 			t.Errorf("IsMessage(%q) is %v, want %v", head, got, want)

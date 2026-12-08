@@ -13,14 +13,17 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/tzdb"
 )
 
 // Program is the helper's executable, installed next to the programs
@@ -172,25 +175,28 @@ const MaxSize = 4096
 
 // Request is one thumbnail: the first page of the document at Input,
 // fitted into a Size square and written to Output as a PNG, by a helper
-// holding at most Memory bytes as LimitMemory caps it and looking up
-// the fonts the document does not carry in FontDirs.
+// holding at most Memory bytes as LimitMemory caps it, looking up the
+// fonts the document does not carry in FontDirs and showing its times
+// in Zone, UTC where it is nil.
 type Request struct {
 	Input, Output string
 	Size          int
 	Memory        int64
 	FontDirs      []string
+	Zone          *time.Location
 }
 
 const (
 	sizeFlag    = "size"
 	memoryFlag  = "memory"
 	fontDirFlag = "font-dir"
+	zoneFlag    = "zone"
 )
 
 // Args is the helper's command line for r, after the program.
 func (r Request) Args() []string {
-	args := make([]string, 0, 6+2*len(r.FontDirs))
-	args = append(args, "-"+sizeFlag, strconv.Itoa(r.Size), "-"+memoryFlag, strconv.FormatInt(r.Memory, 10))
+	args := make([]string, 0, 8+2*len(r.FontDirs))
+	args = append(args, "-"+sizeFlag, strconv.Itoa(r.Size), "-"+memoryFlag, strconv.FormatInt(r.Memory, 10), "-"+zoneFlag, r.Zone.String())
 	args = appendFontDirs(args, r.FontDirs)
 	return append(args, "--", r.Input, r.Output)
 }
@@ -203,8 +209,12 @@ func ParseRequest(args []string) (Request, error) {
 	fs.IntVar(&r.Size, sizeFlag, 0, "")
 	fs.Int64Var(&r.Memory, memoryFlag, 0, "")
 	fontDirsFlag(fs, &r.FontDirs)
+	zoneFlagVar(fs, &r.Zone)
 	if err := fs.Parse(args); err != nil {
 		return Request{}, fmt.Errorf("%s: %w", Program, err)
+	}
+	if r.Zone == nil {
+		return Request{}, fmt.Errorf("%s: no -%s", Program, zoneFlag)
 	}
 	if fs.NArg() != 2 {
 		return Request{}, fmt.Errorf("%s: want an input and an output, got %q", Program, fs.Args())
@@ -230,6 +240,38 @@ func appendFontDirs(args, dirs []string) []string {
 	return args
 }
 
+// zoneFlagVar reads the zone flag into zone, the time zone it names.
+func zoneFlagVar(fs *flag.FlagSet, zone **time.Location) {
+	fs.Func(zoneFlag, "", func(name string) error {
+		loc, err := time.LoadLocation(name)
+		if err != nil {
+			return fmt.Errorf("the time zone %q: %w", name, err)
+		}
+		*zone = loc
+		return nil
+	})
+}
+
+// Zone is the time zone the machine keeps, for the helper to show a
+// document's times in: UTC, with why logged, where the machine keeps
+// none it can name or the tz database does not hold the one it names.
+func Zone() *time.Location { return zoneOf(tzdb.System) }
+
+// zoneOf is the time zone host keeps, as Zone says.
+func zoneOf(host tzdb.Host) *time.Location {
+	name, err := host.Zone()
+	if err != nil {
+		log.Printf("%s: documents show their times in UTC: %v", Program, err)
+		return time.UTC
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		log.Printf("%s: documents show their times in UTC: %v", Program, err)
+		return time.UTC
+	}
+	return loc
+}
+
 // fontDirsFlag reads every font directory flag into dirs, in order.
 func fontDirsFlag(fs *flag.FlagSet, dirs *[]string) {
 	fs.Func(fontDirFlag, "", func(dir string) error {
@@ -243,19 +285,21 @@ func fontDirsFlag(fs *flag.FlagSet, dirs *[]string) {
 // or its input ends.
 const ServeCommand = "serve"
 
-// Serving is the helper serving one document, holding Memory and
-// looking up the fonts the document does not carry in FontDirs.
+// Serving is the helper serving one document, holding Memory, looking
+// up the fonts the document does not carry in FontDirs and showing its
+// times in Zone, UTC where it is nil.
 type Serving struct {
 	Memory   Memory
 	FontDirs []string
+	Zone     *time.Location
 }
 
 const softMemoryFlag = "soft-memory"
 
 // Args is the helper's command line for s, after the program.
 func (s Serving) Args() []string {
-	args := make([]string, 0, 5+2*len(s.FontDirs))
-	args = append(args, ServeCommand, "-"+memoryFlag, strconv.FormatInt(s.Memory.Hard, 10), "-"+softMemoryFlag, strconv.FormatInt(s.Memory.Soft, 10))
+	args := make([]string, 0, 7+2*len(s.FontDirs))
+	args = append(args, ServeCommand, "-"+memoryFlag, strconv.FormatInt(s.Memory.Hard, 10), "-"+softMemoryFlag, strconv.FormatInt(s.Memory.Soft, 10), "-"+zoneFlag, s.Zone.String())
 	return appendFontDirs(args, s.FontDirs)
 }
 
@@ -271,8 +315,12 @@ func ParseServing(args []string) (Serving, bool, error) {
 	fs.Int64Var(&s.Memory.Hard, memoryFlag, 0, "")
 	fs.Int64Var(&s.Memory.Soft, softMemoryFlag, 0, "")
 	fontDirsFlag(fs, &s.FontDirs)
+	zoneFlagVar(fs, &s.Zone)
 	if err := fs.Parse(args[1:]); err != nil {
 		return Serving{}, true, fmt.Errorf("%s: %w", Program, err)
+	}
+	if s.Zone == nil {
+		return Serving{}, true, fmt.Errorf("%s %s: no -%s", Program, ServeCommand, zoneFlag)
 	}
 	if fs.NArg() != 0 {
 		return Serving{}, true, fmt.Errorf("%s %s: unexpected arguments %q", Program, ServeCommand, fs.Args())

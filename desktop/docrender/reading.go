@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"time"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/doc"
 	"github.com/stubbedev/lys/lib/third_party/folio/gfx"
@@ -200,7 +201,13 @@ func (d *Document) Links(i int) (_ []dochelper.Link, err error) {
 
 // Reader reads one document for a serving helper: the dochelper.Handler
 // lys-docthumb serves with.
-type Reader struct{ d *Document }
+type Reader struct {
+	zone *time.Location
+	d    *Document
+}
+
+// NewReader is a Reader showing the times a document shows in zone.
+func NewReader(zone *time.Location) *Reader { return &Reader{zone: zone} }
 
 var _ dochelper.Handler = (*Reader)(nil)
 
@@ -209,7 +216,7 @@ func (r *Reader) Open(path string) (dochelper.Info, error) {
 	if r.d != nil {
 		return dochelper.Info{}, fmt.Errorf("docrender: opening %s with %s open", path, r.d.path)
 	}
-	d, err := Open(path)
+	d, err := Open(path, r.zone)
 	if err != nil {
 		return dochelper.Info{}, err
 	}

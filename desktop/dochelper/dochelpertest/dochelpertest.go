@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/docrender"
@@ -34,7 +35,7 @@ func RunIfServing() {
 		return
 	}
 	if err == nil {
-		err = dochelper.Serve(os.Stdin, os.Stdout, &docrender.Reader{})
+		err = dochelper.Serve(os.Stdin, os.Stdout, docrender.NewReader(time.UTC))
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

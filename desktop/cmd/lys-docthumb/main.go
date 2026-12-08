@@ -57,7 +57,7 @@ func makeThumbnail(args []string) (left, err error) {
 		return nil, err
 	}
 	docrender.AddFontDirs(req.FontDirs)
-	doc, err := docrender.Open(req.Input)
+	doc, err := docrender.Open(req.Input, req.Zone)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +81,7 @@ func serve(s dochelper.Serving, stdin io.Reader, stdout io.Writer) error {
 		return err
 	}
 	docrender.AddFontDirs(s.FontDirs)
-	return dochelper.Serve(stdin, stdout, &docrender.Reader{})
+	return dochelper.Serve(stdin, stdout, docrender.NewReader(s.Zone))
 }
 
 // writePNG writes img to path as a PNG.

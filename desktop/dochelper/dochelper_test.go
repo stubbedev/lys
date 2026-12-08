@@ -8,8 +8,10 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/tzdb"
 )
 
 // Every error the helper exits after is told again by its status, and a
@@ -78,13 +80,63 @@ func TestMappedDataIsTheVmDataLine(t *testing.T) {
 	}
 }
 
-// A request reads back as written, font directories in order, and an
-// input or output that looks like a flag stays a path.
+// copenhagen is the time zone of Copenhagen.
+func copenhagen(t *testing.T) *time.Location {
+	t.Helper()
+	loc, err := time.LoadLocation("Europe/Copenhagen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loc
+}
+
+// The helper shows times in the zone the machine keeps, by $TZ or
+// /etc/localtime; in UTC where it keeps none, or one the tz database
+// lacks.
+func TestTheHelpersZoneIsTheMachines(t *testing.T) {
+	host := func(tz string, set bool) tzdb.Host {
+		return tzdb.Host{Root: t.TempDir(), LookupEnv: func(name string) (string, bool) { return tz, set && name == "TZ" }}
+	}
+	for name, c := range map[string]struct {
+		host tzdb.Host
+		want string
+	}{
+		"by TZ":         {host("Europe/Copenhagen", true), "Europe/Copenhagen"},
+		"unknown":       {host("Nowhere/Atlantis", true), "UTC"},
+		"no TZ or link": {host("", false), "UTC"},
+	} {
+		if got := zoneOf(c.host).String(); got != c.want {
+			t.Errorf("%s: the zone is %s, want %s", name, got, c.want)
+		}
+	}
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "etc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/usr/share/zoneinfo/Europe/Copenhagen", filepath.Join(root, "etc", "localtime")); err != nil {
+		t.Fatal(err)
+	}
+	linked := tzdb.Host{Root: root, LookupEnv: func(string) (string, bool) { return "", false }}
+	if got := zoneOf(linked).String(); got != "Europe/Copenhagen" {
+		t.Errorf("by /etc/localtime: the zone is %s, want Europe/Copenhagen", got)
+	}
+}
+
+// A request reads back as written, font directories in order, its time
+// zone by name, UTC where it named none, and an input or output that
+// looks like a flag stays a path.
 func TestARequestRoundTrips(t *testing.T) {
-	want := Request{Input: "-in.pdf", Output: "/tmp/out.png", Size: 256, Memory: 768 << 20, FontDirs: []string{"/usr/share/fonts", "/run/lys-fonts/1"}}
+	want := Request{Input: "-in.pdf", Output: "/tmp/out.png", Size: 256, Memory: 768 << 20, FontDirs: []string{"/usr/share/fonts", "/run/lys-fonts/1"}, Zone: copenhagen(t)}
 	got, err := ParseRequest(want.Args())
-	if err != nil || !reflect.DeepEqual(got, want) {
+	if err != nil || got.Zone.String() != "Europe/Copenhagen" {
 		t.Fatalf("ParseRequest(%q) = %+v, %v, want %+v", want.Args(), got, err, want)
+	}
+	got.Zone, want.Zone = nil, nil
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ParseRequest(%q) = %+v, want %+v", want.Args(), got, want)
+	}
+	if utc, err := ParseRequest(want.Args()); err != nil || utc.Zone != time.UTC {
+		t.Errorf("a request of no zone reads as %v, %v, want UTC", utc.Zone, err)
 	}
 }
 
@@ -107,7 +159,9 @@ func TestABadRequestIsRefused(t *testing.T) {
 		"one path":   good.Args()[:len(good.Args())-1],
 		"three":      append(good.Args(), "more"),
 		"bad flag":   append([]string{"-colour", "red"}, good.Args()...),
-		"bad number": {"-size", "big", "-memory", "1", "--", "in", "out"},
+		"bad number": {"-size", "big", "-memory", "1", "-zone", "UTC", "--", "in", "out"},
+		"no zone":    {"-size", "1", "-memory", "1", "--", "in", "out"},
+		"bad zone":   {"-size", "1", "-memory", "1", "-zone", "Nowhere/Atlantis", "--", "in", "out"},
 	} {
 		if _, err := ParseRequest(args); err == nil {
 			t.Errorf("%s: %q parsed", name, args)

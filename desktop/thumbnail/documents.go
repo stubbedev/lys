@@ -31,21 +31,24 @@ const (
 const outputName = "thumbnail.png"
 
 // docHelper is lys-docthumb, the one program package thumbnail runs:
-// the executable called dochelper.Program, and the font directories it
-// looks up the fonts a document does not carry in.
+// the executable called dochelper.Program, the font directories it
+// looks up the fonts a document does not carry in, and the time zone it
+// shows a document's times in.
 type docHelper struct {
 	path     string
 	fontDirs []string
+	zone     *time.Location
 }
 
 // newDocHelper is lys-docthumb at path, as dochelper.Locate finds it,
-// reading the system's font directories.
+// reading the system's font directories and showing times in its time
+// zone.
 func newDocHelper(path string) (docHelper, error) {
 	path, err := dochelper.Locate(path)
 	if err != nil {
 		return docHelper{}, err
 	}
-	return docHelper{path: path, fontDirs: dochelper.FontDirs()}, nil
+	return docHelper{path: path, fontDirs: dochelper.FontDirs(), zone: dochelper.Zone()}, nil
 }
 
 // runError is lys-docthumb's failure and the start of what it printed.
@@ -74,7 +77,7 @@ func (h docHelper) thumbnail(ctx context.Context, c *core, input string, size in
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	output := filepath.Join(dir, outputName)
-	req := dochelper.Request{Input: input, Output: output, Size: size, Memory: DocumentMemory, FontDirs: h.fontDirs}
+	req := dochelper.Request{Input: input, Output: output, Size: size, Memory: DocumentMemory, FontDirs: h.fontDirs, Zone: h.zone}
 	if err := h.run(ctx, req, c.runTimeout); err != nil {
 		return made{}, fmt.Errorf("%s on %s: %w", dochelper.Program, input, err)
 	}

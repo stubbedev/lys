@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 )
@@ -38,7 +39,7 @@ const (
 
 func open(t *testing.T, path string) *Document {
 	t.Helper()
-	d, err := Open(path)
+	d, err := Open(path, time.UTC)
 	if err != nil {
 		t.Fatalf("opening %s: %v", path, err)
 	}
@@ -192,7 +193,7 @@ func TestOpenFailsWithWhatIsWrong(t *testing.T) {
 		{"binary junk", junk, dochelper.ErrUnsupported},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			d, err := Open(c.path)
+			d, err := Open(c.path, time.UTC)
 			if err == nil {
 				_ = d.Close()
 			}

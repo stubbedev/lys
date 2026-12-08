@@ -350,6 +350,7 @@
   "desktop/dochelper": {
     "imports": [
       "desktop/mime",
+      "desktop/tzdb",
       "lib/intconv",
       "lib/third_party/typesetting/fontscan"
     ],
@@ -411,7 +412,8 @@
       "path/filepath",
       "strconv",
       "strings",
-      "testing"
+      "testing",
+      "time"
     ],
     "testImports": [
       "lib/testhome"
@@ -477,7 +479,11 @@
       "errors",
       "fmt",
       "image",
-      "math"
+      "math",
+      "time"
+    ],
+    "testImports": [
+      "lib/third_party/folio/html/mailtest"
     ],
     "testExternal": [
       "image/png",
