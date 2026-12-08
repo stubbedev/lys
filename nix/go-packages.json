@@ -349,6 +349,7 @@
   },
   "desktop/dochelper": {
     "imports": [
+      "desktop/mime",
       "lib/intconv",
       "lib/third_party/typesetting/fontscan"
     ],
@@ -2844,6 +2845,7 @@
     "imports": [
       "desktop/dochelper",
       "desktop/imagedecode",
+      "desktop/mime",
       "desktop/offheap",
       "lib/atomicfile",
       "lib/exif",

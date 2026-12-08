@@ -11,7 +11,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -103,9 +102,6 @@ type Listed struct {
 	Partial  bool
 	Modified time.Time
 }
-
-// documentTypes are the types the document helper reads.
-var documentTypes = dochelper.Types()
 
 // Info is what is known of a file besides its contents: its MIME type
 // and the type's description ("" when the database has none), whether
@@ -326,9 +322,7 @@ func fetch(ctx context.Context, src Sources, loc string) (Fetched, error) {
 	return src.Remote(ctx, loc)
 }
 
-func isDocument(db *mime.Database, mimeType string) bool {
-	return slices.ContainsFunc(documentTypes, func(t string) bool { return db.IsA(mimeType, t) })
-}
+func isDocument(db *mime.Database, mimeType string) bool { return dochelper.Reads(db, mimeType) }
 
 // loadDocument opens the document at path through the helper and reads
 // what it says of itself. One that does not open shows its thumbnail,

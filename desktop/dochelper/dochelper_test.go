@@ -3,8 +3,12 @@ package dochelper
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/stubbedev/lys/desktop/mime"
 )
 
 // Every error the helper exits after is told again by its status, and a
@@ -110,17 +114,34 @@ func TestABadRequestIsRefused(t *testing.T) {
 	}
 }
 
-// PDFs, books and office documents are the helper's; images and text
-// are not.
-func TestTheHelperThumbnailsDocuments(t *testing.T) {
-	for _, mimeType := range []string{"application/pdf", "application/epub+zip", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"} {
-		if !Thumbnails(mimeType) {
-			t.Errorf("%s is not thumbnailed", mimeType)
+// PDFs, books and office documents are the helper's, and so is each
+// subtype of one the database's lineage names (a macro-enabled
+// document, a Word template, a binary workbook); images, text and a
+// type that is no document's subtype are not.
+func TestTheHelperReadsDocumentsAndTheirSubtypes(t *testing.T) {
+	dir := t.TempDir()
+	subclasses := "application/vnd.ms-word.document.macroEnabled.12 application/vnd.openxmlformats-officedocument.wordprocessingml.document\n" +
+		"application/msword-template application/msword\n" +
+		"application/vnd.ms-excel.sheet.binary.macroEnabled.12 application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\n" +
+		"application/x-not-a-document application/zip\n"
+	if err := os.MkdirAll(filepath.Join(dir, "mime"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "mime", "subclasses"), []byte(subclasses), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	db := mime.Load([]string{dir})
+	for _, mimeType := range []string{
+		"application/pdf", "application/epub+zip", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+		"application/vnd.ms-word.document.macroEnabled.12", "application/msword-template", "application/vnd.ms-excel.sheet.binary.macroEnabled.12",
+	} {
+		if !Reads(db, mimeType) {
+			t.Errorf("%s is not the helper's", mimeType)
 		}
 	}
-	for _, mimeType := range []string{"image/png", "image/svg+xml", "text/plain", "text/html", ""} {
-		if Thumbnails(mimeType) {
-			t.Errorf("%s is thumbnailed", mimeType)
+	for _, mimeType := range []string{"image/png", "image/svg+xml", "text/plain", "text/html", "application/x-not-a-document", "application/zip", ""} {
+		if Reads(db, mimeType) {
+			t.Errorf("%s is the helper's", mimeType)
 		}
 	}
 }

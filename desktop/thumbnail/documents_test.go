@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
 )
 
@@ -61,6 +62,42 @@ func TestDocumentsAreThumbnailedByTheHelper(t *testing.T) {
 				t.Fatalf("the %s's thumbnail = %v, %v, want lys-docthumb's", c.mimeType, size, err)
 			}
 		})
+	}
+}
+
+// A subtype of a document type, as the MIME database's lineage says (a
+// macro-enabled Word document, a binary workbook, a Word 97 template),
+// is thumbnailed by lys-docthumb as its base type is; a type that is a
+// subtype of no document's is not, ErrNoDecoder.
+func TestDocumentSubtypesAreThumbnailedByTheHelper(t *testing.T) {
+	dir := t.TempDir()
+	subclasses := "application/vnd.ms-word.document.macroEnabled.12 application/vnd.openxmlformats-officedocument.wordprocessingml.document\n" +
+		"application/vnd.ms-excel.sheet.binary.macroEnabled.12 application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\n" +
+		"application/msword-template application/msword\n" +
+		"application/x-not-a-document application/zip\n"
+	if err := os.MkdirAll(filepath.Join(dir, "mime"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "mime", "subclasses"), []byte(subclasses), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	db := mime.Load([]string{dir})
+	for _, c := range []struct{ name, mimeType string }{
+		{"letter.docm", "application/vnd.ms-word.document.macroEnabled.12"},
+		{"ledger.xlsb", "application/vnd.ms-excel.sheet.binary.macroEnabled.12"},
+		{"memo.dot", "application/msword-template"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			th := New(Config{DocumentHelper: thumbnailtest.Helper(t, thumbnailtest.Page), MIME: db})
+			size, err := square(t, th, document(t, c.name), c.mimeType, 64)
+			if err != nil || size.X != 64 {
+				t.Fatalf("the %s's thumbnail = %v, %v, want lys-docthumb's", c.mimeType, size, err)
+			}
+		})
+	}
+	th := New(Config{DocumentHelper: thumbnailtest.Helper(t, thumbnailtest.Page), MIME: db})
+	if _, err := square(t, th, document(t, "thing.zz"), "application/x-not-a-document", 64); !errors.Is(err, ErrNoDecoder) {
+		t.Errorf("a subtype of no document's thumbnails with %v, want ErrNoDecoder", err)
 	}
 }
 

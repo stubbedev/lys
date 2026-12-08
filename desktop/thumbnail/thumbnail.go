@@ -28,6 +28,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/offheap"
 )
 
@@ -84,11 +85,13 @@ type Raster struct {
 // DefaultRunTimeout, and an empty DocumentHelper the running program's
 // lys-docthumb as dochelper.Beside finds it, next to the program or in
 // <prefix>/libexec/<program>/; a DocumentHelper must be an absolute
-// path to a file called dochelper.Program.
+// path to a file called dochelper.Program. MIME is the database whose
+// lineage says which types are documents, nil for the system's.
 type Config struct {
 	Budget         *Budget
 	RunTimeout     time.Duration
 	DocumentHelper string
+	MIME           *mime.Database
 }
 
 // Thumbnailer makes thumbnails off the loop: at most Workers at once,
@@ -111,6 +114,7 @@ type core struct {
 	decode     func(ctx context.Context, path string, side int) (imagedecode.Scaled, error)
 	store      func(path string, data []byte) error
 	runTimeout time.Duration
+	mime       *mime.Database
 	documents  func() (docHelper, error)
 	frames     keyframes
 }
@@ -125,9 +129,12 @@ func New(cfg Config) *Thumbnailer {
 	if cfg.RunTimeout == 0 {
 		cfg.RunTimeout = DefaultRunTimeout
 	}
+	if cfg.MIME == nil {
+		cfg.MIME = mime.System()
+	}
 	c := &core{
 		workers: make(chan struct{}, Workers), budget: cfg.Budget,
-		store: storeThumbnail, runTimeout: cfg.RunTimeout,
+		store: storeThumbnail, runTimeout: cfg.RunTimeout, mime: cfg.MIME,
 		frames: newGPUWorker(gpu.Open, gpuIdle),
 	}
 	c.decode = func(ctx context.Context, path string, side int) (imagedecode.Scaled, error) {
@@ -347,9 +354,10 @@ type made struct {
 }
 
 // Makes reports whether lys makes thumbnails of the file at path of
-// mimeType: a raster image, a document lys-docthumb draws, a video.
+// mimeType, by the system's MIME database: a raster image, a document
+// lys-docthumb draws, a video.
 func Makes(path, mimeType string) bool {
-	return isRaster(path) || dochelper.Thumbnails(mimeType) || isVideo(mimeType)
+	return isRaster(path) || dochelper.Reads(mime.System(), mimeType) || isVideo(mimeType)
 }
 
 // make makes the file's thumbnail at size with lys's own decoders: a
@@ -360,7 +368,7 @@ func (c *core) make(ctx context.Context, path string, info os.FileInfo, mimeType
 	switch {
 	case isRaster(path):
 		return c.decodePicture(ctx, path, info, size)
-	case dochelper.Thumbnails(mimeType):
+	case dochelper.Reads(c.mime, mimeType):
 		h, err := c.documents()
 		if err != nil {
 			return made{}, err

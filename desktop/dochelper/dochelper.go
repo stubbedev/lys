@@ -16,6 +16,8 @@ import (
 	"math"
 	"slices"
 	"strconv"
+
+	"github.com/stubbedev/lys/desktop/mime"
 )
 
 // Program is the helper's executable, installed next to the programs
@@ -301,9 +303,12 @@ var types = []string{
 	"application/vnd.openxmlformats-officedocument.spreadsheetml.template",
 }
 
-// Thumbnails reports whether the helper thumbnails and reads files of
-// mimeType.
-func Thumbnails(mimeType string) bool { return slices.Contains(types, mimeType) }
+// Reads reports whether the helper reads, and thumbnails, files of
+// mimeType: one of its types or, as db's lineage says, a subtype of one
+// (a macro-enabled workbook, a Word template).
+func Reads(db *mime.Database, mimeType string) bool {
+	return slices.ContainsFunc(types, func(t string) bool { return db.IsA(mimeType, t) })
+}
 
 // Types are the MIME types the helper reads.
 func Types() []string { return slices.Clone(types) }
