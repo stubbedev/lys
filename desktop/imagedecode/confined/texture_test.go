@@ -1,0 +1,139 @@
+package confined
+
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
+)
+
+// A BC1 block of four colours picks its endpoints and the thirds between
+// them; one of three, the half between and transparent black.
+func TestABC1BlockPicksItsColours(t *testing.T) {
+	block := func(c0, c1 int) []byte {
+		b := imagedecodetest.NewBitBlock(8).Put(16, c0).Put(16, c1)
+		for t := range 16 {
+			b.Put(2, t%4)
+		}
+		return b.Bytes()
+	}
+	var out [16][4]uint8
+	decodeBC1(block(0xf800, 0x001f), false, &out)
+	for i, want := range [4][4]uint8{{255, 0, 0, 255}, {0, 0, 255, 255}, {170, 0, 85, 255}, {85, 0, 170, 255}} {
+		if out[i] != want {
+			t.Errorf("four colours: texel %d is %v, want %v", i, out[i], want)
+		}
+	}
+	decodeBC1(block(0x001f, 0xf800), false, &out)
+	for i, want := range [4][4]uint8{{0, 0, 255, 255}, {255, 0, 0, 255}, {127, 0, 127, 255}, {0, 0, 0, 0}} {
+		if out[i] != want {
+			t.Errorf("three colours: texel %d is %v, want %v", i, out[i], want)
+		}
+	}
+}
+
+// A BC2 block's alpha is four bits a texel; a BC3 block's, a BC4 block
+// of alpha.
+func TestABC2AndBC3BlockCarryTheirAlpha(t *testing.T) {
+	colour := imagedecodetest.NewBitBlock(8).Put(16, 0xffff).Put(16, 0xffff).Bytes()
+	alpha := imagedecodetest.NewBitBlock(8)
+	for t := range 16 {
+		alpha.Put(4, t)
+	}
+	var out [16][4]uint8
+	decodeBC2(append(alpha.Bytes(), colour...), &out)
+	for i := range 16 {
+		if want := uint8(i * 17); out[i] != [4]uint8{255, 255, 255, want} {
+			t.Errorf("BC2 texel %d is %v, want alpha %d", i, out[i], want)
+		}
+	}
+	bc4 := imagedecodetest.NewBitBlock(8).Put(8, 200).Put(8, 60)
+	for t := range 16 {
+		bc4.Put(3, t%8)
+	}
+	decodeBC3(append(bc4.Bytes(), colour...), &out)
+	for i, want := range []uint8{200, 60, 180, 160, 140, 120, 100, 80} {
+		if out[i][3] != want {
+			t.Errorf("BC3 texel %d has alpha %d, want %d", i, out[i][3], want)
+		}
+	}
+}
+
+// A BC4 block whose first endpoint is not the greater steps in fifths
+// and holds 0 and 1; a signed one -1 and 1.
+func TestABC4BlockStepsBetweenItsEndpoints(t *testing.T) {
+	b := imagedecodetest.NewBitBlock(8).Put(8, 50).Put(8, 100)
+	for t := range 16 {
+		b.Put(3, t%8)
+	}
+	var out [16]float32
+	decodeBC4(b.Bytes(), false, &out)
+	for i, want := range []int{50, 100, 60, 70, 80, 90, 0, 255} {
+		if got := out[i] * 255; got < float32(want)-0.01 || got > float32(want)+0.01 {
+			t.Errorf("texel %d is %v, want %d", i, got, want)
+		}
+	}
+	decodeBC4(b.Bytes(), true, &out)
+	if out[6] != -1 || out[7] != 1 {
+		t.Errorf("a signed block's extremes are %v and %v, want -1 and 1", out[6], out[7])
+	}
+}
+
+// BC7 blocks decode by their mode: mode 6's endpoints with their p-bits
+// and the weights between; mode 4's alpha swapped into red by its
+// rotation; mode 1's texels by their partition's subsets.
+func TestABC7BlockDecodesByItsMode(t *testing.T) {
+	mode6 := imagedecodetest.NewBitBlock(16).Put(7, 1<<6)
+	for _, v := range []int{127, 0, 0, 127, 0, 0, 127, 127} {
+		mode6.Put(7, v)
+	}
+	mode6.Put(1, 1).Put(1, 0).Put(3, 0).Put(4, 15).Put(4, 8)
+	var out [16][4]uint8
+	decodeBC7(mode6.Bytes(), &out)
+	for i, want := range [3][4]uint8{{255, 1, 1, 255}, {0, 254, 0, 254}, {120, 135, 0, 254}} {
+		if out[i] != want {
+			t.Errorf("mode 6 texel %d is %v, want %v", i, out[i], want)
+		}
+	}
+	mode4 := imagedecodetest.NewBitBlock(16).Put(5, 1<<4).Put(2, 1).Put(1, 0)
+	mode4.Put(5, 31).Put(5, 0).Put(5, 0).Put(5, 0).Put(5, 0).Put(5, 0).Put(6, 0).Put(6, 0)
+	decodeBC7(mode4.Bytes(), &out)
+	if out[5] != [4]uint8{0, 0, 0, 255} {
+		t.Errorf("mode 4 rotated texel is %v, want red and alpha swapped to 0,0,0,255", out[5])
+	}
+	mode1 := imagedecodetest.NewBitBlock(16).Put(2, 2).Put(6, 0)
+	for _, v := range []int{63, 63, 0, 0, 0, 0, 0, 0, 0, 0, 63, 63} {
+		mode1.Put(6, v)
+	}
+	mode1.Put(1, 1).Put(1, 1)
+	decodeBC7(mode1.Bytes(), &out)
+	for i := range 16 {
+		want := [4]uint8{255, 2, 2, 255}
+		if i%4 >= 2 {
+			want = [4]uint8{2, 2, 255, 255}
+		}
+		if out[i] != want {
+			t.Errorf("mode 1 texel %d is %v, want %v", i, out[i], want)
+		}
+	}
+	decodeBC7(make([]byte, 16), &out)
+	if out[3] != ([4]uint8{}) {
+		t.Errorf("the reserved mode decodes to %v, want transparent black", out[3])
+	}
+}
+
+// A BC6H block of mode 3 (two 10-bit endpoints, four-bit indices) holds
+// black, the greatest half and the weights between.
+func TestABC6HBlockHoldsItsLight(t *testing.T) {
+	b := imagedecodetest.NewBitBlock(16).Put(5, 3)
+	for _, v := range []int{0, 0, 0, 1023, 1023, 1023} {
+		b.Put(10, v)
+	}
+	b.Put(3, 0).Put(4, 15).Put(4, 8)
+	var out [16][3]float32
+	decodeBC6(b.Bytes(), false, &out)
+	for i, want := range []float32{0, 65504, 2.935546875} {
+		if out[i][0] != want || out[i][1] != want || out[i][2] != want {
+			t.Errorf("texel %d is %v, want %v", i, out[i], want)
+		}
+	}
+}

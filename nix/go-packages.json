@@ -917,6 +917,7 @@
       "io",
       "math",
       "os",
+      "slices",
       "strconv",
       "strings"
     ],
@@ -926,7 +927,6 @@
     "testExternal": [
       "os/exec",
       "path/filepath",
-      "slices",
       "testing"
     ]
   },

@@ -47,6 +47,7 @@ var decoders = []decoder{
 	{name: "exr", is: prefix("\x76\x2f\x31\x01"), decode: decodeEXR},
 	{name: "radiance", is: isRadiance, decode: decodeRadiance},
 	{name: "jp2", is: isJP2, decode: decodeJP2},
+	{name: "dds", is: isDDS, decode: decodeDDS},
 	{name: "icns", is: isICNS, decode: decodeICNS},
 	{name: "ico", is: isICO, decode: decodeICO},
 }

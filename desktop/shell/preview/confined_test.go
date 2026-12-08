@@ -187,3 +187,20 @@ func TestAJPEG2000PictureShows(t *testing.T) {
 		}
 	}
 }
+
+// A DirectDraw Surface shows as a picture, its largest level, which
+// lys-docthumb decodes.
+func TestADirectDrawSurfaceShows(t *testing.T) {
+	h := newHarness(t)
+	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	block := []byte{0, 0xf8, 0x1f, 0, 0x1b, 0x1b, 0x1b, 0x1b}
+	var blocks []byte
+	for range 10 * 6 {
+		blocks = append(blocks, block...)
+	}
+	v := h.view(nil)
+	h.show(v, writeFile(t, filepath.Join(t.TempDir(), "albedo.dds"), imagedecodetest.DDS(40, 24, imagedecodetest.DDSFormat{FourCC: "DXT1"}, blocks)))
+	if v.Renderer() != Image || v.Shape().Size != image.Pt(40, 24) {
+		t.Errorf("the surface shows as %v of %v, want its 40x24 picture", v.Renderer(), v.Shape().Size)
+	}
+}
