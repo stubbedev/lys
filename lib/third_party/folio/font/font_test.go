@@ -4,14 +4,16 @@ import "testing"
 
 // A glyph name's conventions read the character or the number they name:
 // uniXXXX and uXXXX of a character, gXX, GXX, glyphXX and cidXX of a glyph;
-// nothing for one past what a character or a glyph index holds.
+// nothing for one past what a character or a glyph index holds, or for one
+// in the surrogate block, which names no character at all.
 func TestAGlyphNameReadsWhatItNames(t *testing.T) {
-	for name, want := range map[string]rune{"uni20AC": '€', "u20AC": '€', "euro": '€', "u10FFFF": '\U0010FFFF'} {
+	for name, want := range map[string]rune{"uni20AC": '€', "u20AC": '€', "euro": '€', "u10FFFF": '\U0010FFFF',
+		"uD7FF": '\uD7FF', "uE000": '\uE000'} {
 		if got := RuneForName(name); got != want {
 			t.Errorf("%s reads %U, want %U", name, got, want)
 		}
 	}
-	for _, name := range []string{"u110000", "uFFFFFF"} {
+	for _, name := range []string{"u110000", "uFFFFFF", "uD800", "uDFFF", "uniD800", "uniDFFF"} {
 		if got := RuneForName(name); got != 0 {
 			t.Errorf("%s reads %U, want no character", name, got)
 		}

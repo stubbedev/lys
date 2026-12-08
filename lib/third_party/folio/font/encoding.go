@@ -3,7 +3,7 @@ package font
 import (
 	"strconv"
 	"strings"
-	"unicode"
+	"unicode/utf8"
 )
 
 // Encoding returns one of the predefined simple font encodings, or nil.
@@ -45,12 +45,12 @@ func RuneForName(name string) rune {
 	}
 	if strings.HasPrefix(name, "uni") && len(name) >= 7 {
 		if v, err := strconv.ParseUint(name[3:7], 16, 16); err == nil {
-			return rune(v)
+			return runeOrNone(v)
 		}
 	}
 	if strings.HasPrefix(name, "u") && len(name) >= 5 && len(name) <= 7 {
-		if v, err := strconv.ParseUint(name[1:], 16, 32); err == nil && v <= unicode.MaxRune {
-			return rune(v)
+		if v, err := strconv.ParseUint(name[1:], 16, 32); err == nil {
+			return runeOrNone(v)
 		}
 	}
 	if s, ok := dingbatsList[name]; ok {
@@ -60,6 +60,16 @@ func RuneForName(name string) rune {
 	}
 	if len(name) == 1 {
 		return rune(name[0])
+	}
+	return 0
+}
+
+// runeOrNone reads a code point as the character it is, and as no
+// character for one that is none: past the last character, or in the
+// surrogate block, which encodes nothing.
+func runeOrNone(v uint64) rune {
+	if r := rune(v); utf8.ValidRune(r) {
+		return r
 	}
 	return 0
 }
