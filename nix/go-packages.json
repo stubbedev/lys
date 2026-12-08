@@ -6555,7 +6555,8 @@
       "strconv",
       "strings",
       "sync",
-      "testing"
+      "testing",
+      "unicode/utf8"
     ],
     "embeds": [
       "lib/third_party/folio/font/fallback/NotoSans-GreekCyrillic.ttf",
@@ -6674,13 +6675,9 @@
       "lib/third_party/folio/html/xlstest"
     ],
     "testExternal": [
-      "go/ast",
-      "go/parser",
-      "go/token",
       "image/color",
       "image/draw",
       "image/png",
-      "io/fs",
       "net/http",
       "net/http/httptest",
       "sync/atomic",
@@ -7661,6 +7658,7 @@
       "context",
       "errors",
       "fmt",
+      "math",
       "reflect",
       "time"
     ],
