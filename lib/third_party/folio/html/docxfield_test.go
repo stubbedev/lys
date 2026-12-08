@@ -127,6 +127,7 @@ func FuzzWordDocument(f *testing.F) {
 	f.Add(bandedDoc(&testing.T{}))
 	f.Add(groupDoc(&testing.T{}))
 	f.Add(reviewDoc(&testing.T{}))
+	f.Add(columnsDoc(&testing.T{}))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		d, err := Load(data)
 		if err != nil {
@@ -148,19 +149,19 @@ func FuzzWordDocument(f *testing.F) {
 // headers in its settings when even is set: the first a wide page of
 // two pages, with a header and a footer linking out; the second a tall
 // page numbered from ten, with a header of its own and one for even
-// pages, and no footer, so it carries on the first's. A continuous
-// section break on the second page runs on on it.
+// pages, and no footer, so it carries on the first's. The section
+// after the second page's starts continuously, so that page runs on.
 func sectionDoc(t *testing.T, even bool) []byte {
 	t.Helper()
 	para := func(runs string) string { return `<w:p>` + runs + `</w:p>` }
 	text := func(s string) string { return `<w:r><w:t xml:space="preserve">` + s + `</w:t></w:r>` }
 	pageBreak := `<w:r><w:br w:type="page"/></w:r>`
-	first := `<w:p><w:pPr><w:sectPr><w:headerReference w:type="default" r:id="rIdA"/><w:footerReference w:type="default" r:id="rIdF"/>` +
+	first := `<w:p><w:pPr><w:sectPr><w:type w:val="continuous"/><w:headerReference w:type="default" r:id="rIdA"/><w:footerReference w:type="default" r:id="rIdF"/>` +
 		`<w:pgSz w:w="8640" w:h="5760"/><w:pgMar w:top="1440" w:right="720" w:bottom="1440" w:left="720" w:header="360" w:footer="360"/></w:sectPr></w:pPr>` +
 		text("End of the wide section") + `</w:p>`
 	last := `<w:sectPr><w:headerReference w:type="default" r:id="rIdB"/><w:headerReference w:type="even" r:id="rIdE"/>` +
 		`<w:pgSz w:w="5760" w:h="8640"/><w:pgMar w:top="1440" w:right="720" w:bottom="1440" w:left="720" w:header="360" w:footer="360"/><w:pgNumType w:start="10"/></w:sectPr>`
-	continuous := `<w:p><w:pPr><w:sectPr><w:type w:val="continuous"/><w:pgSz w:w="5760" w:h="5760"/></w:sectPr></w:pPr>` + text("Runs on") + `</w:p>`
+	continuous := `<w:p><w:pPr><w:sectPr><w:pgSz w:w="5760" w:h="5760"/></w:sectPr></w:pPr>` + text("Runs on") + `</w:p>`
 	body := para(text("Wide one ")+field(`HYPERLINK \l "tall"`, "to the tall section")) + para(pageBreak) + continuous + first +
 		para(`<w:bookmarkStart w:id="0" w:name="tall"/>`+text("Tall one")+`<w:bookmarkEnd w:id="0"/>`) + para(pageBreak) + para(text("Tall two")) + last
 	settings := `<w:settings ` + wordNS + `/>`

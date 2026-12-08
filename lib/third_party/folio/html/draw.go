@@ -43,6 +43,14 @@ func (p *painter) walk(b *box) {
 	if !collapsed {
 		p.borders(b)
 	}
+	if rule := b.style.ColumnRule; rule.Thickness() > 0 {
+		for _, row := range b.rows {
+			for k := 1; k < row.n; k++ {
+				at := row.x + float32(float32(k)*(row.w+row.gap)) - float32(row.gap/2) - float32(rule.Width/2)
+				p.rect(at, row.top, rule.Width, row.h, rule.Color)
+			}
+		}
+	}
 	if b.marker != "" {
 		if ln := firstLine(b); ln != nil {
 			p.marker(b, ln)

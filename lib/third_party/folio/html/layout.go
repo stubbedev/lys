@@ -342,6 +342,8 @@ func (l *layout) flow(b *box, x, avail float32) {
 		l.imageBlock(b, b.x+bl+pl, w)
 	case len(b.kids) > 0 && b.kids[0].inlineLevel():
 		l.inline(b, b.x+bl+pl, w)
+	case s.ColumnCount > 1:
+		l.columns(b, b.x+bl+pl, w)
 	default:
 		for _, k := range b.kids {
 			l.block(k, b.x+bl+pl, w)

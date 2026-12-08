@@ -227,6 +227,7 @@ func sectionPath(i int) string {
 func (c *docx) startPart() {
 	c.body = &strings.Builder{}
 	c.body.WriteString(c.head())
+	c.openRegion()
 	c.pins = nil
 	c.page = sectionPage(c.pageBox(c.sectProps[min(len(c.sections), len(c.sectProps)-1)]))
 }
@@ -268,25 +269,16 @@ func scanBookmarks(body *xnode) map[string]string {
 			walk(k, depth+1)
 		}
 	}
+	regions, breaks := bodySections(body)
+	region := 0
 	for _, k := range body.kids {
 		walk(k, 0)
-		if breaksSection(k) != nil {
-			section++
+		if k.name == "p" && k.child("pPr").child("sectPr") != nil && region < len(regions) {
+			if breaks[region] {
+				section++
+			}
+			region++
 		}
 	}
 	return out
-}
-
-// breaksSection is the properties of the section paragraph k of a body
-// ends on a page break, nil for a paragraph that ends none or ends a
-// continuous one, whose text runs on on the same page.
-func breaksSection(k *xnode) *xnode {
-	if k.name != "p" {
-		return nil
-	}
-	sect := k.child("pPr").child("sectPr")
-	if sect == nil || sect.child("type").at("val") == "continuous" {
-		return nil
-	}
-	return sect
 }

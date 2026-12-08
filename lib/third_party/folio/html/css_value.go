@@ -132,6 +132,9 @@ const (
 	WhitePreLine
 )
 
+// maxColumns bounds the columns a box is laid out in.
+const maxColumns = 16
+
 // TabStop is a place a tab in a box's text goes to: Pos from the left
 // of the box's content, how the text after the tab lies against it, and
 // the character that fills the tab, 0 for none.
@@ -365,7 +368,15 @@ type Style struct {
 	ListStyle     ListStyle
 
 	Float Float
-	Clear Clear
+	// ColumnCount lays a box's blocks out in that many columns, ColumnGap
+	// apart, ColumnRule drawn between them; one or none is no columns.
+	ColumnCount int
+	ColumnGap   Length
+	ColumnRule  Border
+	// ColumnFill fills each column in turn (auto) rather than balancing
+	// the last row's (balance, the default).
+	ColumnFill bool
+	Clear      Clear
 
 	// Writing is the direction the lines run in, Orient how a character is
 	// turned when they run down the page, and Direction which way the
@@ -1138,6 +1149,27 @@ func applyProp(s *Style, name string, v value) bool {
 		setBorderStyle(&s.BorderBottom, v)
 	case "border-left-style":
 		setBorderStyle(&s.BorderLeft, v)
+	case "column-count":
+		if t := v.first(); len(v.toks) == 1 && t.kind == cssNumber && t.integer && t.num >= 1 && t.num <= maxColumns {
+			s.ColumnCount = int(t.num)
+		} else if v.ident() == "auto" {
+			s.ColumnCount = 0
+		}
+	case "column-gap":
+		setLength(&s.ColumnGap, v)
+	case "column-fill":
+		switch v.ident() {
+		case "auto":
+			s.ColumnFill = true
+		case "balance", "balance-all":
+			s.ColumnFill = false
+		}
+	case "column-rule-width":
+		setBorderWidth(&s.ColumnRule, v)
+	case "column-rule-style":
+		setBorderStyle(&s.ColumnRule, v)
+	case "column-rule-color":
+		setBorderColor(&s.ColumnRule, s, v)
 	case "border-top-color":
 		setBorderColor(&s.BorderTop, s, v)
 	case "border-right-color":

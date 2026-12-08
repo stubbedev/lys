@@ -373,6 +373,14 @@ func shiftContent(b *box, dy float32) {
 func shift(b *box, dx, dy float32) {
 	b.x += dx
 	b.y += dy
+	for i := range b.edges {
+		b.edges[i].x += dx
+		b.edges[i].y += dy
+	}
+	for i := range b.rows {
+		b.rows[i].top += dy
+		b.rows[i].x += dx
+	}
 	for i := range b.lines {
 		b.lines[i].y += dy
 		for j := range b.lines[i].frags {

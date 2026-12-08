@@ -58,3 +58,63 @@ func (c *docx) pageDecoration(sect *xnode) []pin {
 	}
 	return append(out, pin{markup: box(x, y, bw, bh, strings.Join(style, ";")), behind: bdr.at("zOrder") == "back", on: on})
 }
+
+// bodySections are the properties of every section of a body in order,
+// the body's own last, and whether a page break follows each: as the
+// next section's type says (w:type), a new page unless it is continuous.
+func bodySections(body *xnode) ([]*xnode, []bool) {
+	var out []*xnode
+	for _, k := range body.kids {
+		if k.name == "p" {
+			if sect := k.child("pPr").child("sectPr"); sect != nil {
+				out = append(out, sect)
+			}
+		}
+	}
+	out = append(out, body.child("sectPr"))
+	breaks := make([]bool, len(out))
+	for i := range len(out) - 1 {
+		breaks[i] = out[i+1].child("type").at("val") != "continuous"
+	}
+	return out, breaks
+}
+
+// openRegion starts the section being written in its columns
+// (w:cols): as many as it has, its space apart, a rule between them
+// where it asks for one, balanced where a section follows on the same
+// page and filled in turn where none does, as Word lays them; nothing
+// for a section of one.
+func (c *docx) openRegion() {
+	if c.running || c.region >= len(c.regions) {
+		return
+	}
+	cols := c.regions[c.region].child("cols")
+	n, err := strconv.Atoi(cols.at("num"))
+	if err != nil || n < 1 {
+		n = len(cols.all("col"))
+	}
+	if n < 2 {
+		return
+	}
+	space := 48.0
+	if v, ok := indentAt(cols, "space"); ok && v >= 0 {
+		space = v
+	}
+	style := "column-count:" + strconv.Itoa(min(n, maxColumns)) + ";column-gap:" + px(space) + "px"
+	if attrOn(cols.at("sep")) {
+		style += ";column-rule:1px solid #000000"
+	}
+	if c.regionBreaks[c.region] || c.region == len(c.regions)-1 {
+		style += ";column-fill:auto"
+	}
+	c.body.WriteString(`<div class="columns" style="` + style + `">`)
+	c.inRegion = true
+}
+
+// closeRegion ends the columns of the section being written.
+func (c *docx) closeRegion() {
+	if c.inRegion {
+		c.body.WriteString("</div>")
+		c.inRegion = false
+	}
+}

@@ -359,6 +359,9 @@ func expand(d *Declaration) []longhand {
 			{name: "border" + side + "-style", toks: st},
 			{name: "border" + side + "-color", toks: c},
 		}
+	case "column-rule":
+		w, st, c := borderParts(d.value)
+		return []longhand{{name: "column-rule-width", toks: w}, {name: "column-rule-style", toks: st}, {name: "column-rule-color", toks: c}}
 	case "border-width", "border-style", "border-color":
 		parts := splitSpace(d.value)
 		if len(parts) == 0 || len(parts) > 4 {

@@ -40,6 +40,9 @@ type box struct {
 	// reach is the bottom of the subtree, past h when something in it is out of flow,
 	// and stretch how far a height of its own stretches the box past its content.
 	reach, stretch float32
+	// rows are the rows of columns a box of columns lays its blocks out
+	// in, which its column rule is drawn between.
+	rows []columnRow
 	// collapsed is a collapsed-border table's grid, edges its segments, and inset the border widths a cell lays out with.
 	collapsed   *grid
 	edges       []edgeLine

@@ -9,16 +9,17 @@ import (
 // Word bookmark's name cannot hold its '-'.
 const pinPrefix = "lys-para-"
 
-// sectionProps are the properties of the sections of a body, in order:
-// those the paragraphs that break a section carry, then the body's own.
+// sectionProps are the properties of the parts a body is written as:
+// of each section a page break follows, then of the body's last.
 func sectionProps(body *xnode) []*xnode {
+	regions, breaks := bodySections(body)
 	var out []*xnode
-	for _, k := range body.kids {
-		if sect := breaksSection(k); sect != nil {
+	for i, sect := range regions {
+		if breaks[i] || i == len(regions)-1 {
 			out = append(out, sect)
 		}
 	}
-	return append(out, body.child("sectPr"))
+	return out
 }
 
 // sectionPage is the page a section sets up, a size it leaves out

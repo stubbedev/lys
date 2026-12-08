@@ -448,3 +448,21 @@ balloon, its author and its paragraphs, in a pane the page is laid out
 wider by (`commentPane`), beside the words it is on, pinned to them
 (`pin.stack` keeps balloons on a page from overlapping, by a pin's
 reach rather than its in-flow height).
+
+### Columns
+
+`html/columns.go`, `html/css_value.go`, `html/css_cascade.go`,
+`html/layout.go`, `html/table.go`, `html/box.go`, `html/draw.go`,
+`html/docxpage.go`, `html/docx.go`, `html/docxfield.go`,
+`html/docxanchor.go`: a block box lays its blocks out in columns
+(`column-count`, `column-gap`, `column-rule`, `column-fill`): laid out
+as wide as one column, then cut between lines into rows of columns, a
+row filling the rest of the page it starts on and each one after a
+page, the last balanced unless the fill is auto, a forced break
+starting the next column; a table moves whole. `shift` moves a
+collapsed table's edges and a box's column rows with it. A Word
+section (and one a continuous break ends) is written in its columns
+(`w:cols`), balanced where a section follows on the same page, as Word
+lays them; a column break breaks the column. Whether a page break
+follows a section is the next section's type (`bodySections`), as
+`w:type` says how a section starts, not how it ends.

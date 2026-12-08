@@ -83,6 +83,13 @@ type docx struct {
 	pins      []pin
 	pinned    int
 	paraID    string
+	// regions are the properties of every section of the body in order,
+	// regionBreaks whether a page break follows each, region the one
+	// being written, and inRegion whether its columns are open.
+	regions      []*xnode
+	regionBreaks []bool
+	region       int
+	inRegion     bool
 }
 
 // docxSection is one section of a document's body: the part it is
@@ -119,8 +126,10 @@ func openDOCX(o *ooxml) (*Document, error) {
 	c.background = ooxmlColor(root.child("background").at("color"))
 	c.bookmarks = scanBookmarks(body)
 	c.sectProps = sectionProps(body)
+	c.regions, c.regionBreaks = bodySections(body)
 	c.startPart()
 	c.block(body, 0)
+	c.closeRegion()
 	c.endSection(body.child("sectPr"))
 
 	d := &Document{kind: KindDOCX, sections: map[string]LayoutOptions{}, running: map[string]*runningMatter{}}
@@ -449,9 +458,16 @@ func (c *docx) block(n *xnode, depth int) {
 		switch k.name {
 		case "p":
 			c.para(k, depth)
-			if sect := breaksSection(k); sect != nil && depth == 0 && !c.running {
-				c.endSection(sect)
-				c.startPart()
+			if sect := k.child("pPr").child("sectPr"); sect != nil && depth == 0 && !c.running && c.region < len(c.regions) {
+				c.closeRegion()
+				breaks := c.regionBreaks[c.region]
+				c.region++
+				if breaks {
+					c.endSection(sect)
+					c.startPart()
+				} else {
+					c.openRegion()
+				}
 			}
 		case "tbl":
 			c.table(k, depth)
@@ -684,7 +700,7 @@ func (c *docx) run(r *xnode) {
 		case "tab":
 			body.WriteString("&#9;")
 		case "br":
-			if k.at("type") == "page" {
+			if t := k.at("type"); t == "page" || t == "column" {
 				flush()
 				if !c.hidden() {
 					c.body.WriteString(c.pageBreak())
