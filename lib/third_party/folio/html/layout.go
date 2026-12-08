@@ -1,6 +1,7 @@
 package html
 
 import (
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -506,17 +507,17 @@ func (l *layout) inline(b *box, x, w float32) {
 		if first {
 			avail -= indent
 		}
-		width := c.measure(start, trimEnd(c.str, br.pos))
+		width := c.measure(start, trimEnd(c.str, br.pos), x0-x+lineIndent(indent, first))
 		if tried++; (width > avail || tried > maxLineBreaks) && prev >= 0 {
-			l.emit(b, c, x0, x1-x0, lineIndent(indent, first), start, prev, false)
+			l.emit(b, c, x0, x1-x0, x0-x, lineIndent(indent, first), start, prev, false)
 			first, start, prev, tried = false, skipSpaces(c.str, prev), -1, 1
 			l.release(c, x, w, start)
 			x0, x1 = l.lineBand(x, w, above+below)
 			avail = x1 - x0
-			width = c.measure(start, trimEnd(c.str, br.pos))
+			width = c.measure(start, trimEnd(c.str, br.pos), x0-x)
 		}
 		if br.mandatory {
-			l.emit(b, c, x0, x1-x0, lineIndent(indent, first), start, br.pos, true)
+			l.emit(b, c, x0, x1-x0, x0-x, lineIndent(indent, first), start, br.pos, true)
 			first, start, prev, tried = false, skipSpaces(c.str, br.pos), -1, 0
 			continue
 		}
@@ -580,7 +581,9 @@ func (l *layout) imageBlock(b *box, x, w float32) {
 }
 
 // emit places one line box, from lo to hi in the text of the context.
-func (l *layout) emit(b *box, c *inlineCtx, x, w, indent float32, lo, hi int, last bool) {
+// emit lays the text from lo to hi out as one line at x, w wide, off
+// from the left of the box's content, the first line indented.
+func (l *layout) emit(b *box, c *inlineCtx, x, w, off, indent float32, lo, hi int, last bool) {
 	hi = trimEnd(c.str, hi)
 	l.apply()
 
@@ -590,12 +593,21 @@ func (l *layout) emit(b *box, c *inlineCtx, x, w, indent float32, lo, hi int, la
 
 	total, spaces := float32(0), 0
 	edge := false
+	var tabs map[int]tabPlace
 	for _, p := range c.pieces(lo, hi) {
 		it := &c.items[p.item]
 		a, d := itemBox(it)
-		if it.sub != nil || it.vis != nil {
+		switch {
+		case it.tab:
+			if tabs == nil {
+				tabs = map[int]tabPlace{}
+			}
+			w, stop := c.tabWidth(p.lo, off+indent+total, hi)
+			tabs[p.lo] = tabPlace{w, stop.Leader}
+			total += w
+		case it.sub != nil || it.vis != nil:
 			total += it.iw
-		} else {
+		default:
 			total += it.face.width(c.str[p.lo:p.hi])
 			spaces += strings.Count(c.str[p.lo:p.hi], " ")
 		}
@@ -672,6 +684,13 @@ func (l *layout) emit(b *box, c *inlineCtx, x, w, indent float32, lo, hi int, la
 			laid = append(laid, placed{f, p.lo})
 			continue
 		}
+		if it.tab {
+			t := tabs[p.lo]
+			f.tab, f.leader, f.w = true, t.leader, t.w
+			cx += t.w
+			laid = append(laid, placed{f, p.lo})
+			continue
+		}
 		s := c.str[p.lo:p.hi]
 		f.text, f.extra = s, extra
 		f.w = it.face.width(s) + float32(extra*float32(strings.Count(s, " ")))
@@ -698,6 +717,12 @@ func (l *layout) emit(b *box, c *inlineCtx, x, w, indent float32, lo, hi int, la
 	l.spans = append(l.spans, lineSpan{top: line.y, bottom: line.y + line.h, force: l.next})
 	l.next = false
 	l.y += line.h
+}
+
+// tabPlace is how wide a tab on a line is and what fills it.
+type tabPlace struct {
+	w      float32
+	leader rune
 }
 
 // itemBox is the extent of an inline item above and below its baseline.
@@ -787,6 +812,8 @@ type inlineItem struct {
 	// sub is the box of an inline-block; ib its baseline below its top.
 	sub *box
 	ib  float32
+	// tab is a tab, as wide as its stop makes it.
+	tab bool
 }
 
 // breaks are the UAX #14 line break opportunities, less those inside nowrap ranges.
@@ -906,6 +933,15 @@ func (c *inlineCtx) addText(s string, st *Style) {
 	if s == "" {
 		return
 	}
+	if st.TabInterval > 0 && strings.Contains(s, "\t") {
+		for i, part := range strings.Split(s, "\t") {
+			if i > 0 {
+				c.addTab(st)
+			}
+			c.addText(part, st)
+		}
+		return
+	}
 	s = transform(s, st.TextTransform)
 	f := c.l.face(st)
 	first := -1
@@ -995,6 +1031,51 @@ func transform(s string, t TextTransform) string {
 		}, s)
 	}
 	return s
+}
+
+// addTab puts a tab on the line, an item of its own whose width its
+// stop gives where the line lays it.
+func (c *inlineCtx) addTab(st *Style) {
+	c.flushSpace()
+	f := c.l.face(st)
+	c.items = append(c.items, inlineItem{start: c.text.Len(), style: st, face: f, link: c.link, tab: true})
+	c.text.WriteByte('\t')
+	c.begun = true
+	c.items = append(c.items, inlineItem{start: c.text.Len(), style: st, face: f, link: c.link})
+}
+
+// tabWidth is how wide the tab at byte at is when it starts x from the
+// left of its box's content, and the stop it goes to: the first of its
+// style's stops past x, the text after it up to the next tab or hi
+// lying against the stop as it aligns, else the next default stop.
+func (c *inlineCtx) tabWidth(at int, x float32, hi int) (float32, TabStop) {
+	st := c.items[c.itemAt(at)].style
+	for _, stop := range st.TabStops {
+		if stop.Pos <= x {
+			continue
+		}
+		end := hi
+		if next := strings.IndexByte(c.str[at+1:hi], '\t'); next >= 0 {
+			end = at + 1 + next
+		}
+		w := stop.Pos - x
+		switch stop.Align {
+		case TabRight:
+			w -= c.measure(at+1, end, 0)
+		case TabCenter:
+			w -= float32(c.measure(at+1, end, 0) / 2)
+		case TabDecimal:
+			point := end
+			if i := strings.IndexAny(c.str[at+1:end], ".,"); i >= 0 {
+				point = at + 1 + i
+			}
+			w -= c.measure(at+1, point, 0)
+		}
+		return max(w, 0), stop
+	}
+	from := x + st.TabOrigin
+	next := float32(float32(math.Floor(float64(from/st.TabInterval))+1) * st.TabInterval)
+	return next - from, TabStop{Pos: next - st.TabOrigin}
 }
 
 func (c *inlineCtx) addBreak(s *Style) {
@@ -1096,10 +1177,15 @@ func (c *inlineCtx) pieces(lo, hi int) []piece {
 	return out
 }
 
-func (c *inlineCtx) measure(lo, hi int) float32 {
+// measure is the width of the text from lo to hi when it starts x from
+// the left of its box's content, which its tabs' widths depend on.
+func (c *inlineCtx) measure(lo, hi int, x float32) float32 {
 	w := float32(0)
 	for _, p := range c.pieces(lo, hi) {
-		if it := &c.items[p.item]; it.vis != nil || it.sub != nil {
+		if it := &c.items[p.item]; it.tab {
+			tw, _ := c.tabWidth(p.lo, x+w, hi)
+			w += tw
+		} else if it.vis != nil || it.sub != nil {
 			w += it.iw
 		} else {
 			w += it.face.width(c.str[p.lo:p.hi])

@@ -359,3 +359,20 @@ Symbol font bullets show as the characters they look like
 (`wordSymbols`). Paragraph indents read `start`, `end`, `hanging` and
 negative values (`indentAt`). `Page.Text` reads an inline block where
 it stands in its line instead of after the line.
+
+### Tabs go to their stops
+
+`html/css_value.go`, `html/layout.go`, `html/box.go`, `html/draw.go`,
+`html/page.go`, `html/docxtab.go`, `html/docx.go`: two inherited
+properties of lys's, `-lys-tab-stops` (positions from the content's
+left, each aligned left, right, center or decimal with a leader of
+none, dot, hyphen, underscore, heavy or middle-dot) and
+`-lys-tab-interval` (default stops every so far, from an origin left of
+the content), make a tab in a box's text an item of its own, as wide as
+its stop makes it where the line lays it (`inlineCtx.tabWidth`); a box
+without them keeps a tab as white space. A tab's leader draws as marks,
+not text, so `Page.Text` and the text device read a tab. A Word
+paragraph with tabs writes its styles' and its own stops, cleared ones
+taken away, from its left indent, and the default stops of
+`settings.xml`'s `defaultTabStop`, which `readSettings` reads with
+`evenAndOddHeaders`.

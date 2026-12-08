@@ -276,16 +276,6 @@ func scanBookmarks(body *xnode) map[string]string {
 	return out
 }
 
-// evenAndOddHeaders reports the document's settings giving even pages
-// headers and footers of their own.
-func (c *docx) evenAndOddHeaders() bool {
-	root, err := c.o.part("word/settings.xml")
-	if err != nil {
-		return false
-	}
-	return root.on("evenAndOddHeaders")
-}
-
 // breaksSection is the properties of the section paragraph k of a body
 // ends on a page break, nil for a paragraph that ends none or ends a
 // continuous one, whose text runs on on the same page.

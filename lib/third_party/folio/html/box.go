@@ -80,6 +80,9 @@ type frag struct {
 	rtl bool
 	// link is the href of the enclosing anchor.
 	link string
+	// tab is a tab, which leader fills, 0 for nothing.
+	tab    bool
+	leader rune
 }
 
 // buildBoxes turns a styled tree into the boxes that lay out.

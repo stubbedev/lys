@@ -1,7 +1,9 @@
 package html
 
 import (
+	"cmp"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/gfx"
@@ -129,6 +131,30 @@ const (
 	WhitePreWrap
 	WhitePreLine
 )
+
+// TabStop is a place a tab in a box's text goes to: Pos from the left
+// of the box's content, how the text after the tab lies against it, and
+// the character that fills the tab, 0 for none.
+type TabStop struct {
+	Pos    float32
+	Align  TabAlign
+	Leader rune
+}
+
+// TabAlign is how the text after a tab lies against its stop.
+type TabAlign uint8
+
+// The tab alignments: the text starts at the stop, ends at it, is
+// centred on it, or has its decimal point at it.
+const (
+	TabLeft TabAlign = iota
+	TabRight
+	TabCenter
+	TabDecimal
+)
+
+// tabLeaders are the characters -lys-tab-stops fills a tab with, by name.
+var tabLeaders = map[string]rune{"none": 0, "dot": '.', "hyphen": '-', "underscore": '_', "heavy": '_', "middle-dot": '·'}
 
 // ListStyle is the marker a list item carries.
 type ListStyle uint8
@@ -327,7 +353,13 @@ type Style struct {
 	LetterSpacing float32
 	Decoration    Decoration
 	WhiteSpace    WhiteSpace
-	VerticalAlign VerticalAlign
+	// TabStops are where a tab in the text goes (-lys-tab-stops); past
+	// them a tab goes to the next multiple of TabInterval from TabOrigin
+	// left of the content (-lys-tab-interval). Without an interval a tab
+	// is white space.
+	TabStops               []TabStop
+	TabInterval, TabOrigin float32
+	VerticalAlign          VerticalAlign
 	// VerticalShift is how far AlignLength raises the box, in line heights.
 	VerticalShift Length
 	ListStyle     ListStyle
@@ -394,6 +426,7 @@ func (s *Style) inherit() Style {
 	c.LetterSpacing = s.LetterSpacing
 	c.Decoration = s.Decoration
 	c.WhiteSpace = s.WhiteSpace
+	c.TabStops, c.TabInterval, c.TabOrigin = s.TabStops, s.TabInterval, s.TabOrigin
 	c.ListStyle = s.ListStyle
 	c.Writing, c.Orient = s.Writing, s.Orient
 	c.Direction = s.Direction
@@ -789,6 +822,70 @@ func (v value) families() ([]string, bool) {
 	return out, true
 }
 
+// tabStops reads -lys-tab-stops: none, or stops apart by commas, each
+// a length, an alignment (left, right, center, decimal) and a leader
+// (none, dot, hyphen, underscore, heavy, middle-dot), in order of
+// position.
+func (v value) tabStops() ([]TabStop, bool) {
+	if v.ident() == "none" {
+		return nil, true
+	}
+	var out []TabStop
+	for _, part := range splitCommas(v.toks) {
+		var words []cssToken
+		for _, t := range part {
+			if t.kind != cssSpace {
+				words = append(words, t)
+			}
+		}
+		if len(words) != 3 || words[1].kind != cssIdent || words[2].kind != cssIdent {
+			return nil, false
+		}
+		pos, ok := length(words[0], v.em, v.rm)
+		if !ok || pos.Unit != UnitPx {
+			return nil, false
+		}
+		stop := TabStop{Pos: pos.Value}
+		switch strings.ToLower(words[1].value) {
+		case "left":
+		case "right":
+			stop.Align = TabRight
+		case "center":
+			stop.Align = TabCenter
+		case "decimal":
+			stop.Align = TabDecimal
+		default:
+			return nil, false
+		}
+		if stop.Leader, ok = tabLeaders[strings.ToLower(words[2].value)]; !ok {
+			return nil, false
+		}
+		out = append(out, stop)
+	}
+	slices.SortStableFunc(out, func(a, b TabStop) int { return cmp.Compare(a.Pos, b.Pos) })
+	return out, len(out) > 0
+}
+
+// tabInterval reads -lys-tab-interval: the interval between default tab
+// stops and how far left of the content they count from.
+func (v value) tabInterval() (float32, float32, bool) {
+	var words []cssToken
+	for _, t := range v.toks {
+		if t.kind != cssSpace {
+			words = append(words, t)
+		}
+	}
+	if len(words) != 2 {
+		return 0, 0, false
+	}
+	every, ok1 := length(words[0], v.em, v.rm)
+	from, ok2 := length(words[1], v.em, v.rm)
+	if !ok1 || !ok2 || every.Unit != UnitPx || from.Unit != UnitPx || every.Value <= 0 {
+		return 0, 0, false
+	}
+	return every.Value, from.Value, true
+}
+
 // lineHeight reads a line height, keeping a bare number as a multiple.
 func (v value) lineHeight() (Length, bool) {
 	if v.ident() == "normal" {
@@ -984,6 +1081,8 @@ var inheritedProps = map[string]bool{
 	"text-indent":          true,
 	"text-decoration-line": true,
 	"white-space":          true,
+	"-lys-tab-stops":       true,
+	"-lys-tab-interval":    true,
 }
 
 // applyProp sets one longhand property of a style and reports whether it is
@@ -1153,6 +1252,14 @@ func applyProp(s *Style, name string, v value) bool {
 	case "text-decoration-line":
 		if d, ok := v.decoration(); ok {
 			s.Decoration = d
+		}
+	case "-lys-tab-stops":
+		if stops, ok := v.tabStops(); ok {
+			s.TabStops = stops
+		}
+	case "-lys-tab-interval":
+		if every, from, ok := v.tabInterval(); ok {
+			s.TabInterval, s.TabOrigin = every, from
 		}
 	case "white-space":
 		switch v.ident() {
@@ -1392,6 +1499,10 @@ func copyProp(dst, src *Style, name string) bool {
 		dst.Decoration = src.Decoration
 	case "white-space":
 		dst.WhiteSpace = src.WhiteSpace
+	case "-lys-tab-stops":
+		dst.TabStops = src.TabStops
+	case "-lys-tab-interval":
+		dst.TabInterval, dst.TabOrigin = src.TabInterval, src.TabOrigin
 	case "vertical-align":
 		dst.VerticalAlign, dst.VerticalShift = src.VerticalAlign, src.VerticalShift
 	case "list-style-type":

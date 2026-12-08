@@ -62,6 +62,8 @@ type docx struct {
 	sections  []docxSection
 	bookmarks map[string]string
 	evenOdd   bool
+	// tabEvery is the interval between default tab stops (settings.xml).
+	tabEvery float64
 	// sectProps are the properties of the body's sections, in order;
 	// page the page of the section being written, pins the drawings its
 	// part pins to its pages, pinned how many paragraphs the document
@@ -103,7 +105,7 @@ func openDOCX(o *ooxml) (*Document, error) {
 		"a.ref{color:inherit;text-decoration:none}\n" +
 		"table.text-box{border-collapse:collapse}\ntable.text-box td{border:none}\n")
 	c.writeStyles()
-	c.evenOdd = c.evenAndOddHeaders()
+	c.readSettings()
 	c.bookmarks = scanBookmarks(body)
 	c.sectProps = sectionProps(body)
 	c.startPart()
@@ -517,6 +519,9 @@ func (c *docx) para(n *xnode, depth int) {
 	}
 	marker, listRules := c.listMarker(pPr, style)
 	rules := strings.Trim(listRules+";"+c.rules(pPr, nil), ";")
+	if hasRunTab(n, 0) {
+		rules = strings.Trim(rules+";"+c.tabRules(pPr, style), ";")
+	}
 	if findChild(n, "anchor", 0) != nil {
 		rules = strings.TrimPrefix(rules+";position:relative", ";")
 	}

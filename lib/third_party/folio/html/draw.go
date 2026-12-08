@@ -84,7 +84,47 @@ func (p *painter) line(ln *lineBox) {
 			p.visual(f.vis, f.x, base-f.dy-f.h, f.w, f.h, nil)
 			continue
 		}
+		if f.tab {
+			p.leader(f, base-f.dy)
+			continue
+		}
 		p.text(f.text, f.face, f.style, f.x, base-f.dy, mid, f.extra, f.rtl)
+	}
+}
+
+// leader fills a tab with its leader as marks, not text, so the text of
+// the page reads a tab and no dots: as many marks of the leader
+// character's width as fit, ending where the tab does; dots and middle
+// dots as squares, hyphens as dashes, underscores as one rule.
+func (p *painter) leader(f *frag, y float32) {
+	if f.leader == 0 {
+		return
+	}
+	size, c := f.face.size, f.style.Color
+	t := max(float32(size*0.05), 0.5)
+	if f.leader == '_' {
+		p.rect(f.x, y+float32(size*0.12), f.w, t, c)
+		return
+	}
+	one := f.face.width(string(f.leader))
+	if one <= 0 {
+		return
+	}
+	n := int(f.w / one)
+	start := f.x + f.w - float32(float32(n)*one)
+	for i := range n {
+		at := start + float32(float32(i)*one)
+		switch f.leader {
+		case '-':
+			p.rect(at+float32(one*0.2), y-float32(f.face.xHeight()/2), float32(one*0.6), t, c)
+		default:
+			d := max(float32(size*0.09), 0.75)
+			mark := y - d
+			if f.leader == '·' {
+				mark = y - float32(f.face.xHeight()/2) - float32(d/2)
+			}
+			p.rect(at+float32((one-d)/2), mark, d, d, c)
+		}
 	}
 }
 

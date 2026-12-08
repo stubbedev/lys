@@ -652,7 +652,11 @@ func (t *textCollector) walk(b *box) {
 			n := t.b.Len()
 			for j := range ln.frags {
 				f := &ln.frags[j]
-				t.b.WriteString(f.text)
+				if f.tab {
+					t.b.WriteByte('\t')
+				} else {
+					t.b.WriteString(f.text)
+				}
 				if f.sub != nil {
 					t.inlineBlock(f.sub, j+1 < len(ln.frags))
 				}

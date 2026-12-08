@@ -120,6 +120,7 @@ func FuzzWordDocument(f *testing.F) {
 	f.Add(shapeDoc(&testing.T{}))
 	f.Add(styleDoc(&testing.T{}))
 	f.Add(listDoc(&testing.T{}))
+	f.Add(tabDoc(&testing.T{}))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		d, err := Load(data)
 		if err != nil {
