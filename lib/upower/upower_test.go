@@ -71,6 +71,46 @@ func TestADevicePropertyOfAnotherTypeIsAnErrorRatherThanADefault(t *testing.T) {
 	}
 }
 
+func TestABatteryReportsItsUpdateTimeWhicheverWidthUPowerSends(t *testing.T) {
+	want := time.Unix(1796752129, 0)
+	for name, published := range map[string]any{
+		"unsigned": uint64(1796752129),
+		"signed":   int64(1796752129),
+	} {
+		t.Run(name, func(t *testing.T) {
+			bus := dbustest.Start(t)
+			fake := upowertest.Serve(t, bus.Conn(t))
+			battery := upowertest.Battery(80, upower.StateDischarging)
+			battery["UpdateTime"] = published
+			fake.Add(t, upowertest.BatteryPath, battery)
+
+			devices, err := upower.New(bus.Conn(t)).Devices(t.Context())
+			if err != nil {
+				t.Fatalf("reading the devices: %v", err)
+			}
+			if len(devices) != 1 || !devices[0].UpdateTime.Equal(want) {
+				t.Fatalf("read %v, want the battery updated at %v", devices, want)
+			}
+		})
+	}
+}
+
+func TestAnUpdateTimeThatIsNoSecondCountIsAnErrorRatherThanADefault(t *testing.T) {
+	bus := dbustest.Start(t)
+	fake := upowertest.Serve(t, bus.Conn(t))
+	battery := upowertest.Battery(80, upower.StateDischarging)
+	battery["UpdateTime"] = "yesterday"
+	fake.Add(t, upowertest.BatteryPath, battery)
+
+	devices, err := upower.New(bus.Conn(t)).Devices(t.Context())
+	if err == nil {
+		t.Fatalf("read %v, want the update time of the wrong type refused", devices)
+	}
+	if !strings.Contains(err.Error(), "UpdateTime") {
+		t.Errorf("the error reads %q, want it to name UpdateTime", err)
+	}
+}
+
 func TestABusWithoutUPowerIsUnavailableRatherThanEmpty(t *testing.T) {
 	bus := dbustest.Start(t)
 	client := upower.New(bus.Conn(t))

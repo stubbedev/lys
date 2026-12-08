@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"time"
 
@@ -286,7 +287,7 @@ func decode(path dbus.ObjectPath, properties map[string]dbus.Variant) (Device, e
 	var (
 		kind, state, level, warning uint32
 		cycles                      int32
-		toEmpty, toFull, updated    int64
+		toEmpty, toFull             int64
 	)
 	for _, err := range [...]error{
 		set(&d.NativePath, properties, "NativePath"),
@@ -311,11 +312,14 @@ func decode(path dbus.ObjectPath, properties map[string]dbus.Variant) (Device, e
 		set(&d.IsPresent, properties, "IsPresent"),
 		set(&state, properties, "State"),
 		set(&warning, properties, "WarningLevel"),
-		set(&updated, properties, "UpdateTime"),
 	} {
 		if err != nil {
 			return Device{}, err
 		}
+	}
+	updated, err := updateTime(properties)
+	if err != nil {
+		return Device{}, err
 	}
 	d.Type = Kind(kind)
 	d.State = State(state)
@@ -324,10 +328,35 @@ func decode(path dbus.ObjectPath, properties map[string]dbus.Variant) (Device, e
 	d.ChargeCycles = uint32(max(cycles, 0))
 	d.TimeToEmpty = seconds(toEmpty)
 	d.TimeToFull = seconds(toFull)
-	if updated > 0 {
-		d.UpdateTime = time.Unix(updated, 0)
-	}
+	d.UpdateTime = updated
 	return d, nil
+}
+
+// updateTime reads UpdateTime, which UPower has published both as a signed
+// and as an unsigned count of seconds across its releases. Both name the same
+// instant, so a device is read whichever one its UPower reports, instead of
+// every device on the other version being an error.
+func updateTime(properties map[string]dbus.Variant) (time.Time, error) {
+	variant, ok := properties["UpdateTime"]
+	if !ok {
+		return time.Time{}, nil
+	}
+	var seconds int64
+	switch value := variant.Value().(type) {
+	case uint64:
+		if value > math.MaxInt64 {
+			return time.Time{}, fmt.Errorf("UpdateTime is %d seconds, past what a time holds", value)
+		}
+		seconds = int64(value)
+	case int64:
+		seconds = value
+	default:
+		return time.Time{}, fmt.Errorf("UpdateTime is %s, want t or x", variant.Signature())
+	}
+	if seconds <= 0 {
+		return time.Time{}, nil
+	}
+	return time.Unix(seconds, 0), nil
 }
 
 // set reads the property name of properties into dst, leaving it as it
