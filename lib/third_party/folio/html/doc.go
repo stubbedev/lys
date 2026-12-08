@@ -796,8 +796,13 @@ type wordBin struct {
 	data  []byte
 	media map[string]docPicture
 	lists docLists
-	body  *strings.Builder
-	sheet strings.Builder
+	// review is the document's revision authors and comments, pins its
+	// comments' balloons, and page the page they are placed on.
+	review docReview
+	pins   []pin
+	page   LayoutOptions
+	body   *strings.Builder
+	sheet  strings.Builder
 }
 
 // styleChar is the character properties a style gives, with those of the
@@ -864,13 +869,19 @@ func openDOC(f *cfb.Reader) (*Document, error) {
 		}
 	}
 	w.readNotes()
+	w.readReview()
+	sect := readSection(wd, info.span(table, fibPlcfSed))
+	if len(w.review.comments) > 0 {
+		sect.page.Width += commentPane
+		sect.page.Margins[1] += commentPane
+	}
+	w.page = sect.page
 	w.writeSheet()
 	w.body.WriteString(w.head())
 	w.write(w.story(0, info.ccpText))
 	w.writeNotes()
 	w.body.WriteString("</body></html>")
-	sect := readSection(wd, info.span(table, fibPlcfSed))
-	d := &Document{kind: KindDOC, natural: sect.page}
+	d := &Document{kind: KindDOC, natural: sect.page, meta: readSummary(f)}
 	if m := w.runningMatter(sect); m != nil {
 		d.running = map[string]*runningMatter{docBody: m}
 	}
@@ -898,7 +909,7 @@ func openDOC(f *cfb.Reader) (*Document, error) {
 // writeSheet writes the stylesheet: Word's paragraph defaults, and each
 // style as a class with the styles it is based on.
 func (w *wordBin) writeSheet() {
-	w.sheet.WriteString("body{margin:0;-lys-tab-interval:48px 0px}\n" + docxParagraphs + "{margin:0;font-size:1em;font-weight:normal}\n" +
+	w.sheet.WriteString(reviewSheet + "body{margin:0;-lys-tab-interval:48px 0px}\n" + docxParagraphs + "{margin:0;font-size:1em;font-weight:normal}\n" +
 		"table{border-collapse:collapse}\ntd{border:none;padding:0 7.2px;vertical-align:top}\n" +
 		noteSheet)
 	for i := range w.styles {
@@ -1009,6 +1020,16 @@ func (w *wordBin) paragraph(p paragraph) {
 	if p.istd < len(w.styles) && w.styles[p.istd].name != "" {
 		open += ` class="ds-` + strconv.Itoa(p.istd) + `"`
 	}
+	bar := !w.running && w.note == nil && w.changed(p)
+	if bar {
+		w.body.WriteString(changeBar[0])
+	}
+	defer func() {
+		if bar {
+			w.body.WriteString(changeBar[1])
+		}
+	}()
+	main := !w.running && w.note == nil && len(w.review.comments) > 0
 	marker, listCSS := "", ""
 	if p.pap.ilfo > 0 {
 		marker, listCSS = w.listMarker(p.pap.ilfo, p.pap.ilvl, p.own)
@@ -1036,8 +1057,19 @@ func (w *wordBin) paragraph(p paragraph) {
 	wrote := false
 	for i, r := range p.text.chars {
 		c := base
+		rev := ""
 		if cr := runAt(w.chpx, p.text.fcs[i]); cr != nil {
 			w.applyChar(&c, base, cr.grpprl)
+			rev = w.revisionCSS(w.revision(cr.grpprl))
+		}
+		if main {
+			if mark := w.commentMark(p.text.cps[i]); mark != "" {
+				flush()
+				w.body.WriteString(mark)
+			}
+			if at := w.commentAt(p.text.cps[i]); at != nil {
+				rev = strings.Trim(rev+";background-color:"+tint(reviewerColor(w.review.authors, at.author)), ";")
+			}
 		}
 		switch r {
 		case 0x13:
@@ -1087,7 +1119,7 @@ func (w *wordBin) paragraph(p paragraph) {
 		if c.hidden == 1 {
 			continue
 		}
-		if css := c.css(base); css != runCSS {
+		if css := strings.Trim(c.css(base)+";"+rev, ";"); css != runCSS {
 			flush()
 			runCSS = css
 		}

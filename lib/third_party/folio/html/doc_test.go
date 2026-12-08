@@ -102,6 +102,7 @@ func TestAWordBinaryDocumentIsRefusedWhereItShould(t *testing.T) {
 func FuzzWordBinaryDocument(f *testing.F) {
 	f.Add(wordtest.Sample())
 	f.Add(listsAndPictureDoc(&testing.T{}))
+	f.Add(reviewedDoc())
 	f.Fuzz(func(t *testing.T, data []byte) {
 		d, err := Load(data)
 		if err != nil {
@@ -182,4 +183,65 @@ func TestAWordBinaryDocumentsListsAndPictures(t *testing.T) {
 		t.Errorf("the manifest lists pictures %q, want the one PNG", media)
 	}
 	golden.Check(t, "testdata", "doc-lists", img, golden.Tolerance{})
+}
+
+// reviewedDoc is a Word 97 document titled "Ledger notes", reviewed by
+// Alice and Bob: Alice's insertion, Bob's deletion, a plain paragraph,
+// and Bob's comment on a sentence.
+func reviewedDoc() []byte {
+	ins := wordtest.Grpprl(wordtest.Sprm(0x0801, 1), wordtest.Sprm(0x4804, wordtest.U16(0)...))
+	del := wordtest.Grpprl(wordtest.Sprm(0x0800, 1), wordtest.Sprm(0x4804, wordtest.U16(1)...))
+	return wordtest.Build(wordtest.Doc{
+		Title:    "Ledger notes",
+		Revisers: []string{"Alice", "Bob"},
+		Paras: []wordtest.Para{
+			{Runs: []wordtest.Run{{Text: "Kept "}, {Text: "inserted ", Grpprl: ins}, {Text: "deleted", Grpprl: del}, {Text: "\r"}}},
+			{Runs: []wordtest.Run{{Text: "Plain paragraph\r"}}},
+			{Runs: []wordtest.Run{{Text: "Commented words\x05 then\r"}}},
+		},
+		Comments: []wordtest.Comment{{Author: "Bob", Paras: []wordtest.Para{{Runs: []wordtest.Run{{Text: "\x05A remark\r"}}}}}},
+	})
+}
+
+// A Word 97 document shows its review as Word does with all markup: an
+// insertion underlined and a deletion struck through in their authors'
+// colours, a change bar beside the changed paragraph alone, and its
+// comment in a balloon in a pane right of the page, beside its words,
+// with its author's name; and it says its title.
+func TestAWordBinaryDocumentShowsItsReview(t *testing.T) {
+	d, err := Load(reviewedDoc())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.Metadata().Title; got != "Ledger notes" {
+		t.Errorf("the document's title is %q, want Ledger notes", got)
+	}
+	p, err := d.Page(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := p.Bounds(); b.X1 != (576+commentPane)*pxPerPoint {
+		t.Errorf("the page is %g wide, want %d with the comment pane", b.X1/pxPerPoint, 576+commentPane)
+	}
+	body, _ := d.Read(docBody)
+	for _, want := range []string{`color:#b5082e;text-decoration:underline">inserted <`, `color:#2e97d3;text-decoration:line-through">deleted<`,
+		`<div class="change-bar"><p class="ds-0">Kept`} {
+		if !strings.Contains(string(body), want) {
+			t.Errorf("the document's markup lacks %q:\n%s", want, body)
+		}
+	}
+	if strings.Count(string(body), "change-bar") != 1 {
+		t.Errorf("the document's markup has %d change bars, want the one", strings.Count(string(body), "change-bar"))
+	}
+	plain, _ := pageText(t, d, 0)
+	for _, want := range []string{"Kept inserted deleted", "Bob", "A remark"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("the page reads %q, want %q", plain, want)
+		}
+	}
+	at := wordsAt(t, d, 0)
+	if remark, words := at["remark"], at["Commented"]; remark.X0 < 576 || remark.Y0 < words.Y0-8 || remark.Y0 > words.Y1+24 {
+		t.Errorf("the comment's text lies %v, want in the pane right of the page, beside its words at %v", remark, words)
+	}
+	golden.Check(t, "testdata", "doc-review", pageImage(t, d, 0), golden.Tolerance{})
 }

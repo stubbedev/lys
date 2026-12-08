@@ -24,7 +24,11 @@ const (
 	fibPlcfBteChpx = 12
 	fibPlcfBtePapx = 13
 	fibSttbfFfn    = 15
+	fibPlcfandRef  = 4
+	fibPlcfandTxt  = 5
 	fibClx         = 33
+	fibAtnOwners   = 36
+	fibSttbfRMark  = 51
 	fibPlfLst      = 73
 	fibPlfLfo      = 74
 )
@@ -51,14 +55,25 @@ type Para struct {
 
 // Doc is a built Word document: its main text; its footnotes, each the
 // paragraphs a footnote reference (\x02) in the main text refers to in
-// turn; its first section's default header and footer; its lists; and
-// the pictures its runs show.
+// turn; its first section's default header and footer; its lists; the
+// pictures its runs show; the authors its revision marks name by index
+// (sprmCIbstRMark); its comments; and its title.
 type Doc struct {
 	Paras          []Para
 	Footnotes      [][]Para
 	Header, Footer []Para
 	Lists          []List
 	Pictures       []Picture
+	Revisers       []string
+	Comments       []Comment
+	Title          string
+}
+
+// Comment is a comment a comment reference (\x05) in the main text
+// refers to in turn: its author and its paragraphs.
+type Comment struct {
+	Author string
+	Paras  []Para
 }
 
 // List is a list of a built Word document, its levels from the first;
@@ -181,6 +196,14 @@ func Build(d Doc) []byte {
 	header := write(d.Header)
 	footer := write(d.Footer)
 	ccpHdd := header + footer
+	var commentAt []int
+	atnStart := cp
+	for _, c := range d.Comments {
+		commentAt = append(commentAt, cp-atnStart)
+		write(c.Paras)
+	}
+	ccpAtn := cp - atnStart
+	commentAt = append(commentAt, ccpAtn)
 
 	page := func(spans []span, para bool) []byte {
 		b := make([]byte, 512)
@@ -284,13 +307,7 @@ func Build(d Doc) []byte {
 	put(fibPlcfSed, Grpprl(u32(u32(nil, 0), cp), []byte{0, 0}, u32(nil, sepxAt), make([]byte, 6)))
 	if len(d.Footnotes) > 0 {
 		var refs []int
-		main := ""
-		for _, p := range d.Paras {
-			for _, r := range p.Runs {
-				main += r.Text
-			}
-		}
-		for i, r := range []rune(main) {
+		for i, r := range []rune(mainText(d.Paras)) {
 			if r == 0x02 {
 				refs = append(refs, i)
 			}
@@ -310,6 +327,45 @@ func Build(d Doc) []byte {
 		}
 		put(fibPlcffndTxt, txt)
 	}
+	if len(d.Revisers) > 0 {
+		put(fibSttbfRMark, xsts(d.Revisers, true))
+	}
+	if len(d.Comments) > 0 {
+		var owners []string
+		index := map[string]int{}
+		for _, c := range d.Comments {
+			if _, ok := index[c.Author]; !ok {
+				index[c.Author] = len(owners)
+				owners = append(owners, c.Author)
+			}
+		}
+		put(fibAtnOwners, xsts(owners, false))
+		var refs []int
+		for i, r := range []rune(mainText(d.Paras)) {
+			if r == 0x05 {
+				refs = append(refs, i)
+			}
+		}
+		ref := []byte{}
+		for _, r := range refs {
+			ref = u32(ref, r)
+		}
+		ref = u32(ref, ccpText)
+		for i := range refs {
+			atrd := make([]byte, 30)
+			if i < len(d.Comments) {
+				binary.LittleEndian.PutUint16(atrd[20:], intconv.Must[uint16](index[d.Comments[i].Author]))
+			}
+			binary.LittleEndian.PutUint32(atrd[26:], 0xFFFFFFFF)
+			ref = append(ref, atrd...)
+		}
+		put(fibPlcfandRef, ref)
+		txt := []byte{}
+		for _, at := range commentAt {
+			txt = u32(txt, at)
+		}
+		put(fibPlcfandTxt, txt)
+	}
 	if ccpHdd > 0 {
 		cps := []int{0, 0, 0, 0, 0, 0, 0, 0, header, header, header + footer, header + footer, header + footer, header + footer}
 		hdd := []byte{}
@@ -326,7 +382,7 @@ func Build(d Doc) []byte {
 	le.PutUint16(wd[at:], 14)
 	at += 2 + 28
 	le.PutUint16(wd[at:], 22)
-	for i, v := range []int{3: ccpText, 4: ccpFtn, 5: ccpHdd} {
+	for i, v := range []int{3: ccpText, 4: ccpFtn, 5: ccpHdd, 7: ccpAtn} {
 		le.PutUint32(wd[at+2+4*i:], intconv.Must[uint32](v))
 	}
 	at += 2 + 88
@@ -336,6 +392,9 @@ func Build(d Doc) []byte {
 		le.PutUint32(wd[at+4*i:], v)
 	}
 	files := []cfbtest.File{{Path: "WordDocument", Data: wd}, {Path: "1Table", Data: table}}
+	if d.Title != "" {
+		files = append(files, cfbtest.File{Path: "\x05SummaryInformation", Data: summary(d.Title)})
+	}
 	if len(dataStream) > 0 {
 		files = append(files, cfbtest.File{Path: "Data", Data: dataStream})
 	}
@@ -433,4 +492,55 @@ func Sample() []byte {
 		Header:    []Para{{Runs: []Run{{Text: strings.Join([]string{"Page ", field("PAGE", "9"), "\r"}, "")}}}},
 		Footer:    []Para{{Runs: []Run{{Text: "The footer\r"}}}},
 	})
+}
+
+// mainText is the characters of paragraphs.
+func mainText(paras []Para) string {
+	var b strings.Builder
+	for _, p := range paras {
+		for _, r := range p.Runs {
+			b.WriteString(r.Text)
+		}
+	}
+	return b.String()
+}
+
+// xsts writes strings as Xst records, a 16-bit count and UTF-16 units
+// each, as an extended STTB of no extra data when sttb is set.
+func xsts(names []string, sttb bool) []byte {
+	var out []byte
+	if sttb {
+		out = Grpprl(U16(0xFFFF), U16(len(names)), U16(0))
+	}
+	for _, n := range names {
+		units := utf16.Encode([]rune(n))
+		out = append(out, U16(len(units))...)
+		for _, u := range units {
+			out = append(out, U16(int(u))...)
+		}
+	}
+	return out
+}
+
+// summary is a summary information property set of a title in
+// Windows-1252.
+func summary(title string) []byte {
+	le := binary.LittleEndian
+	head := make([]byte, 48)
+	le.PutUint16(head, 0xFFFE)
+	le.PutUint32(head[24:], 1)
+	le.PutUint32(head[44:], 48)
+	value := []byte(title + "\x00")
+	for len(value)%4 != 0 {
+		value = append(value, 0)
+	}
+	props := u32(u32(nil, 2), 1252)
+	str := u32(u32(nil, 0x1E), len(title)+1)
+	str = append(str, value...)
+	set := u32(u32(nil, 0), 2)
+	set = u32(u32(set, 1), 8+16)
+	set = u32(u32(set, 2), 8+16+len(props))
+	set = append(append(set, props...), str...)
+	le.PutUint32(set, intconv.Must[uint32](len(set)))
+	return append(head, set...)
 }

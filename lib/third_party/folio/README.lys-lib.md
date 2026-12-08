@@ -495,7 +495,14 @@ through the counting and markers of Word lists (`markerBox`, shared
 with .docx), and its inline pictures (`html/docpic.go`: the PICF and
 the first bitmap blip of its Office Art records in the Data stream:
 PNG, JPEG, TIFF, or a DIB made a BMP) show at their size, served from
-media/.
+media/. Its review shows as a .docx's does (`html/docreview.go`): runs
+with revision marks (sprmCFRMarkIns, sprmCFRMarkDel, their authors from
+SttbfRMark) underlined or struck through in their author's colour, a
+change bar beside a changed paragraph, and comments (PlcfandRef,
+PlcfandTxt, their authors from GrpXstAtnOwners, their ranges from their
+bookmarks) highlighted and in balloons in a pane the page is widened
+by (`balloonPin` and `reviewerColor`, shared with .docx). Its title and
+author come from its summary information (`readSummary`).
 
 ### Footnotes at the foot of their page
 

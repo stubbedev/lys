@@ -136,8 +136,8 @@ func (w *wordBin) runningMatter(sect docSection) *runningMatter {
 		w.running = false
 		kind.set[kind.name] = runningPart{markup: markup}
 	}
-	m.footnotes = w.footnotes
-	if len(m.header) == 0 && len(m.footer) == 0 && len(m.footnotes) == 0 {
+	m.footnotes, m.pins = w.footnotes, w.pins
+	if len(m.header) == 0 && len(m.footer) == 0 && len(m.footnotes) == 0 && len(m.pins) == 0 {
 		return nil
 	}
 	return m

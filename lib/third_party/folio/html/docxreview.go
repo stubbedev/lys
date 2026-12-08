@@ -48,13 +48,30 @@ func (c *docx) readComments() {
 }
 
 // authorColor is the colour of a reviewer's marks.
-func (c *docx) authorColor(author string) string {
-	i, ok := c.review.authors[author]
+func (c *docx) authorColor(author string) string { return reviewerColor(c.review.authors, author) }
+
+// reviewerColor is the colour of a reviewer's marks, each reviewer
+// taking the next colour as they first appear in authors.
+func reviewerColor(authors map[string]int, author string) string {
+	i, ok := authors[author]
 	if !ok {
-		i = len(c.review.authors)
-		c.review.authors[author] = i
+		i = len(authors)
+		authors[author] = i
 	}
 	return reviewColors[i%len(reviewColors)]
+}
+
+// balloonPin is the pin of a comment's balloon beside the element of id
+// anchor, in the comment pane right of page o, 8 pixels in from either
+// side with its padding and border: author's name and the comment's
+// text, in a box of col; head opens the part it is written as.
+func balloonPin(head, author, col, text, anchor string, o LayoutOptions) pin {
+	_, _, w, _ := o.box()
+	x := float64(w) + float64(o.Margins[1]) - commentPane + 8
+	markup := head + `<div class="balloon" style="position:absolute;left:` + px(round2(x)) + `px;top:0;width:` + px(commentPane-30) +
+		`px;border:1px solid ` + col + `;background-color:` + tint(col) + `"><p class="balloon-author" style="color:` + col + `">` +
+		esc(author) + `</p>` + text + `</div></body></html>`
+	return pin{fragment: anchor, markup: markup, follow: true, stack: true}
 }
 
 // revision writes tracked changes' runs as Word shows them with all
@@ -175,14 +192,7 @@ func (c *docx) balloon(id, anchor string) {
 	c.review.open = nil
 	text := c.capture(func() { c.block(n, 1) })
 	c.review.open = open
-	o := c.page
-	_, _, w, _ := o.box()
-	right := float64(o.Margins[1]) - commentPane
-	x := float64(w) + right + 8
-	markup := c.head() + `<div class="balloon" style="position:absolute;left:` + px(round2(x)) + `px;top:0;width:` + px(commentPane-30) +
-		`px;border:1px solid ` + col + `;background-color:` + tint(col) + `"><p class="balloon-author" style="color:` + col + `">` +
-		esc(n.at("author")) + `</p>` + text + `</div></body></html>`
-	c.pins = append(c.pins, pin{fragment: anchor, markup: markup, follow: true, stack: true})
+	c.pins = append(c.pins, balloonPin(c.head(), n.at("author"), col, text, anchor, c.page))
 }
 
 // tint is a colour mixed four parts in five with white, the background a
