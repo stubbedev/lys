@@ -3,6 +3,7 @@ package html
 import (
 	"image"
 	"image/draw"
+	"math"
 	"strconv"
 	"strings"
 	"testing"
@@ -122,6 +123,7 @@ func TestASlideDrawsItsThemedShapes(t *testing.T) {
 // out and say where they lead.
 func FuzzPresentation(f *testing.F) {
 	f.Add(styledDeck(&testing.T{}))
+	f.Add(geometryDeck(&testing.T{}))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		d, err := Load(data)
 		if err != nil {
@@ -134,4 +136,82 @@ func FuzzPresentation(f *testing.F) {
 			}
 		}
 	})
+}
+
+// geometryDeck is a slide of preset shapes, a custom geometry, a
+// rotated and a flipped shape, a group scaled to half its child space,
+// and connectors with arrowheads.
+func geometryDeck(t *testing.T) []byte {
+	t.Helper()
+	fill := `<a:solidFill><a:srgbClr val="4472C4"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="1F3864"/></a:solidFill></a:ln>`
+	sp := func(prst string, x, y, w, h int, extra string) string {
+		return `<p:sp><p:nvSpPr><p:cNvPr id="2" name="s"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>` +
+			strings.Replace(xfrm(x, y, w, h), "<a:xfrm>", "<a:xfrm"+extra+">", 1) +
+			`<a:prstGeom prst="` + prst + `"><a:avLst/></a:prstGeom>` + fill + `</p:spPr></p:sp>`
+	}
+	cxn := func(prst string, x, y, w, h int, ends string) string {
+		return `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="9" name="c"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr>` + xfrm(x, y, w, h) +
+			`<a:prstGeom prst="` + prst + `"><a:avLst/></a:prstGeom><a:ln w="19050"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill>` + ends + `</a:ln></p:spPr></p:cxnSp>`
+	}
+	custom := `<p:sp><p:nvSpPr><p:cNvPr id="7" name="c"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>` + xfrm(380, 20, 80, 80) +
+		`<a:custGeom><a:gdLst><a:gd name="q" fmla="*/ w 1 4"/></a:gdLst><a:pathLst><a:path w="100" h="100">` +
+		`<a:moveTo><a:pt x="0" y="50"/></a:moveTo><a:arcTo wR="50" hR="50" stAng="cd2" swAng="cd2"/><a:lnTo><a:pt x="50" y="100"/></a:lnTo><a:close/>` +
+		`</a:path></a:pathLst></a:custGeom>` + fill + `</p:spPr></p:sp>`
+	group := `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="8" name="g"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm>` +
+		`<a:off x="` + strconv.Itoa(20*emuPerPixel) + `" y="` + strconv.Itoa(250*emuPerPixel) + `"/><a:ext cx="` + strconv.Itoa(100*emuPerPixel) + `" cy="` + strconv.Itoa(50*emuPerPixel) + `"/>` +
+		`<a:chOff x="0" y="0"/><a:chExt cx="` + strconv.Itoa(200*emuPerPixel) + `" cy="` + strconv.Itoa(100*emuPerPixel) + `"/></a:xfrm></p:grpSpPr>` +
+		sp("rect", 0, 0, 90, 100, "") + sp("ellipse", 110, 0, 90, 100, "") + `</p:grpSp>`
+	shapes := sp("triangle", 20, 20, 80, 70, "") + sp("star5", 120, 20, 80, 80, "") + sp("chevron", 220, 20, 120, 60, "") +
+		sp("rightArrow", 20, 130, 120, 60, ` rot="2700000"`) + sp("rightArrow", 170, 130, 120, 60, ` flipH="1"`) + sp("can", 320, 120, 60, 90, "") +
+		sp("wedgeRoundRectCallout", 400, 130, 70, 60, "") + custom + group +
+		cxn("straightConnector1", 150, 250, 120, 0, `<a:tailEnd type="triangle"/>`) + cxn("bentConnector3", 300, 240, 140, 70, `<a:headEnd type="oval"/><a:tailEnd type="stealth"/>`)
+	return zipOf(t, map[string]string{
+		"[Content_Types].xml":             `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,
+		"ppt/presentation.xml":            `<p:presentation ` + pptxNS + `><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst><p:sldSz cx="4572000" cy="3429000"/></p:presentation>`,
+		"ppt/_rels/presentation.xml.rels": `<Relationships ` + relsNS + `>` + pptxRel("rId1", "slide", "slides/slide1.xml") + `</Relationships>`,
+		"ppt/slides/slide1.xml":           `<p:sld ` + pptxNS + `><p:cSld><p:spTree>` + shapes + `</p:spTree></p:cSld></p:sld>`,
+	})
+}
+
+// A slide's shapes draw their preset and custom geometries, turned and
+// flipped, a group's children placed through its transform, and
+// connectors with their arrowheads, as the golden holds them.
+func TestASlidesShapesDrawTheirGeometry(t *testing.T) {
+	d, err := Load(geometryDeck(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := d.Read("slide1.xhtml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := string(b); !strings.Contains(page, `left:16.33px;top:246.33px;width:52.33px;height:57.33px`) {
+		t.Errorf("the group's first child (45x50 at 20,250, outlined 3.67 px wider each way) is misplaced:\n%s", page)
+	}
+	p, err := d.Page(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := p.ImageDPI(96)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := image.NewNRGBA(img.Bounds())
+	draw.Draw(out, out.Bounds(), img, img.Bounds().Min, draw.Src)
+	golden.Check(t, "testdata", "pptx-geometry", out, golden.Tolerance{})
+}
+
+// A custom geometry's guides and arcs evaluate as DrawingML defines
+// them: a half circle's arc from the left ends at the right.
+func TestCustomGeometryEvaluatesItsGuides(t *testing.T) {
+	e := newGeomEnv(200, 100)
+	for fmla, want := range map[string]float64{"*/ w 1 4": 50, "+- w h 50": 250, "?: -1 3 4": 4, "pin 10 5 20": 10, "max w h": 200, "cos 100 cd2": -100, "val hc": 100} {
+		if got := e.eval(fmla); math.Abs(got-want) > 1e-9 {
+			t.Errorf("%q is %g, want %g", fmla, got, want)
+		}
+	}
+	d, x, y := arcTo(0, 50, 50, 50, 10800000, 10800000)
+	if math.Abs(x-100) > 1e-6 || math.Abs(y-50) > 1e-6 || !strings.HasPrefix(d, "A50 50") {
+		t.Errorf("the half arc is %s ending at %g, %g", d, x, y)
+	}
 }

@@ -211,3 +211,20 @@ search looks in for the system's fonts (none for nil). The `html`
 package's tests call it with nil, so their goldens draw text in the
 bundled faces on every host: a CI runner with `/usr/share/fonts` drew
 the chart labels in DejaVu Sans and failed two goldens.
+
+### Shapes draw their geometry, turned, grouped and connected
+
+`html/dmlgeom.go`, `html/dmlshape.go`, `html/pptx.go`: a custom
+geometry (`custGeom`) evaluates its guides with every formula of
+ECMA-376 20.1.10.29 and draws its paths (moves, lines, arcs, cubic and
+quadratic curves, unfilled or unstroked paths); the preset geometries
+Office draws most are written out from their definitions (rectangles
+rounded and snipped, ellipses, triangles, parallelograms, trapezoids,
+regular polygons, stars of 4 to 32 points, block arrows, chevrons,
+callouts, cans, cubes, frames, donuts, hearts, lightning, arcs, pies,
+chords, block arcs, brackets, folded corners, plaques, the flowchart
+shapes and the straight, bent and curved connectors); other presets
+draw as their box. A shape turns by its `rot` and flips about its
+centre, its picture widened to cover it; a group's children lie where
+its transform (`chOff`, `chExt` onto `off`, `ext`) puts them;
+connectors (`cxnSp`) draw, and a line's ends carry their arrowheads.

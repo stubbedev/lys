@@ -162,31 +162,6 @@ func (t ooxmlTheme) shapeLine(spPr, style *xnode) (dmlLine, bool) {
 	return out, true
 }
 
-// geometryPath is the outline of preset geometry prst over a w by h
-// box, as an SVG path: rectangles, rounded rectangles and ellipses, the
-// others their box until their own paths are written.
-func geometryPath(prst string, adj map[string]float64, w, h float64) string {
-	switch prst {
-	case "roundRect":
-		r := float64(math.Min(w, h) * adjust(adj, "adj", 16667))
-		return "M" + f2(r) + " 0H" + f2(w-r) + "A" + f2(r) + " " + f2(r) + " 0 0 1 " + f2(w) + " " + f2(r) + "V" + f2(h-r) +
-			"A" + f2(r) + " " + f2(r) + " 0 0 1 " + f2(w-r) + " " + f2(h) + "H" + f2(r) + "A" + f2(r) + " " + f2(r) + " 0 0 1 0 " + f2(h-r) +
-			"V" + f2(r) + "A" + f2(r) + " " + f2(r) + " 0 0 1 " + f2(r) + " 0Z"
-	case "ellipse":
-		return "M0 " + f2(float64(h/2)) + "A" + f2(float64(w/2)) + " " + f2(float64(h/2)) + " 0 1 1 " + f2(w) + " " + f2(float64(h/2)) + "A" + f2(float64(w/2)) + " " + f2(float64(h/2)) + " 0 1 1 0 " + f2(float64(h/2)) + "Z"
-	}
-	return "M0 0H" + f2(w) + "V" + f2(h) + "H0Z"
-}
-
-// adjust is the adjust value name of a shape's guides as a fraction,
-// def (in 100000ths) where it sets none.
-func adjust(adj map[string]float64, name string, def float64) float64 {
-	if v, ok := adj[name]; ok {
-		return float64(v / 100000)
-	}
-	return float64(def / 100000)
-}
-
 // adjustments are the adjust values a shape's preset geometry sets.
 func adjustments(geom *xnode) map[string]float64 {
 	out := map[string]float64{}
@@ -201,49 +176,129 @@ func adjustments(geom *xnode) map[string]float64 {
 	return out
 }
 
-// shapePicture is the picture of a w by h shape's geometry, filled and
-// outlined as its properties and style say; false for a shape that
-// draws neither.
-func (t ooxmlTheme) shapePicture(spPr, style *xnode, w, h float64) (string, bool) {
-	fill, hasFill := t.shapeFill(spPr, style, "f")
-	line, hasLine := t.shapeLine(spPr, style)
-	if (!hasFill || fill.paint == "none") && !hasLine || w <= 0 || h <= 0 {
-		return "", false
+// geometryOf is the paths of a shape's geometry, custom or preset, over
+// a w by h box.
+func geometryOf(spPr *xnode, w, h float64) []geomPath {
+	if cust := spPr.child("custGeom"); cust != nil {
+		return customPaths(cust, w, h)
 	}
 	geom := spPr.child("prstGeom")
+	return presetPaths(geom.at("prst"), adjustments(geom), w, h)
+}
+
+// dmlTurn is how a shape is turned in its box: rotated (degrees,
+// clockwise about its centre) and flipped.
+type dmlTurn struct {
+	rot          float64
+	flipH, flipV bool
+}
+
+// turnOf reads a shape's rotation and flips from its xfrm.
+func turnOf(spPr *xnode) dmlTurn {
+	x := spPr.child("xfrm")
+	rot, _ := strconv.ParseFloat(x.at("rot"), 64)
+	on := func(v string) bool { return v == "1" || v == "true" }
+	return dmlTurn{rot: float64(rot / 60000), flipH: on(x.at("flipH")), flipV: on(x.at("flipV"))}
+}
+
+// bounds is the box a w by h shape turned so covers, about the same
+// centre: its offset from the shape's box and its size.
+func (t dmlTurn) bounds(w, h float64) (dx, dy, bw, bh float64) {
+	r := float64(float64(t.rot*math.Pi) / 180)
+	c, s := math.Abs(math.Cos(r)), math.Abs(math.Sin(r))
+	bw, bh = float64(w*c)+float64(h*s), float64(w*s)+float64(h*c)
+	return float64((w - bw) / 2), float64((h - bh) / 2), bw, bh
+}
+
+// The arrowheads a line ends may carry, drawn in the line's width.
+var dmlArrows = map[string]string{
+	"triangle": `<path d="M0 0L10 5L0 10Z" fill="C"/>`,
+	"arrow":    `<path d="M0 0L10 5L0 10" fill="none" stroke="C" stroke-width="1.5"/>`,
+	"stealth":  `<path d="M0 0L10 5L0 10L3 5Z" fill="C"/>`,
+	"diamond":  `<path d="M0 5L5 0L10 5L5 10Z" fill="C"/>`,
+	"oval":     `<circle cx="5" cy="5" r="5" fill="C"/>`,
+}
+
+// dmlPicture is a shape's picture: its SVG and where it lies against the
+// shape's box (offset and size, which turned and outlined shapes widen).
+type dmlPicture struct {
+	svg            string
+	dx, dy, bw, bh float64
+}
+
+// shapePicture is the picture of a w by h shape's geometry, filled and
+// outlined as its properties and style say, turned as its xfrm says,
+// with the arrowheads its line ends carry; false for a shape that draws
+// neither fill nor line.
+func (t ooxmlTheme) shapePicture(spPr, style *xnode, w, h float64) (dmlPicture, bool) {
+	fill, hasFill := t.shapeFill(spPr, style, "f")
+	line, hasLine := t.shapeLine(spPr, style)
+	if (!hasFill || fill.paint == "none") && !hasLine || w < 0 || h < 0 || w == 0 && h == 0 {
+		return dmlPicture{}, false
+	}
+	turn := turnOf(spPr)
+	geom := spPr.child("prstGeom")
+	ex0, ey0, ex1, ey1 := presetExtent(geom.at("prst"), adjustments(geom), w, h)
+	dx, dy, bw, bh := turn.bounds(ex1-ex0, ey1-ey0)
+	dx, dy = dx+ex0, dy+ey0
 	pad := 0.0
 	if hasLine {
-		pad = float64(line.width / 2)
+		pad = float64(line.width*2) + 1
 	}
+	dx, dy, bw, bh = dx-pad, dy-pad, bw+float64(2*pad), bh+float64(2*pad)
 	var b strings.Builder
-	sw, sh := f2(w+float64(2*pad)), f2(h+float64(2*pad))
-	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + sw + `" height="` + sh + `" viewBox="` + f2(-pad) + " " + f2(-pad) + " " + sw + " " + sh + `">`)
-	if fill.defs != "" {
-		b.WriteString("<defs>" + fill.defs + "</defs>")
-	}
-	b.WriteString(`<path d="` + geometryPath(geom.at("prst"), adjustments(geom), w, h) + `"`)
-	if hasFill {
-		b.WriteString(` fill="` + fill.paint + `"`)
-		if fill.alpha < 1 {
-			b.WriteString(` fill-opacity="` + f2(fill.alpha) + `"`)
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + f2(bw) + `" height="` + f2(bh) + `" viewBox="` + f2(dx) + " " + f2(dy) + " " + f2(bw) + " " + f2(bh) + `">`)
+	b.WriteString("<defs>" + fill.defs)
+	ln := spPr.child("ln")
+	for _, end := range []string{"headEnd", "tailEnd"} {
+		if shape, ok := dmlArrows[ln.child(end).at("type")]; ok && hasLine {
+			b.WriteString(`<marker id="` + end + `" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto-start-reverse">` + strings.ReplaceAll(shape, `"C"`, `"`+line.color+`"`) + `</marker>`)
 		}
-	} else {
-		b.WriteString(` fill="none"`)
 	}
-	if hasLine {
-		b.WriteString(` stroke="` + line.color + `" stroke-width="` + f2(line.width) + `"`)
-		if line.alpha < 1 {
-			b.WriteString(` stroke-opacity="` + f2(line.alpha) + `"`)
+	b.WriteString("</defs>")
+	sx, sy := 1.0, 1.0
+	if turn.flipH {
+		sx = -1
+	}
+	if turn.flipV {
+		sy = -1
+	}
+	b.WriteString(`<g transform="translate(` + f2(float64(w/2)) + " " + f2(float64(h/2)) + ") rotate(" + f2(turn.rot) + ") scale(" + f2(sx) + " " + f2(sy) + ") translate(" + f2(float64(-w/2)) + " " + f2(float64(-h/2)) + `)">`)
+	for _, p := range geometryOf(spPr, w, h) {
+		if p.d == "" {
+			continue
 		}
-		if line.dash != "" {
-			var dash []string
-			for _, d := range strings.Fields(line.dash) {
-				n, _ := strconv.ParseFloat(d, 64)
-				dash = append(dash, f2(float64(n*math.Max(line.width, 1))))
+		b.WriteString(`<path d="` + p.d + `"`)
+		if hasFill && p.filled {
+			b.WriteString(` fill="` + fill.paint + `"`)
+			if fill.alpha < 1 {
+				b.WriteString(` fill-opacity="` + f2(fill.alpha) + `"`)
 			}
-			b.WriteString(` stroke-dasharray="` + strings.Join(dash, " ") + `"`)
+		} else {
+			b.WriteString(` fill="none"`)
 		}
+		if hasLine && p.stroke {
+			b.WriteString(` stroke="` + line.color + `" stroke-width="` + f2(line.width) + `"`)
+			if line.alpha < 1 {
+				b.WriteString(` stroke-opacity="` + f2(line.alpha) + `"`)
+			}
+			if line.dash != "" {
+				var dash []string
+				for _, d := range strings.Fields(line.dash) {
+					n, _ := strconv.ParseFloat(d, 64)
+					dash = append(dash, f2(float64(n*math.Max(line.width, 1))))
+				}
+				b.WriteString(` stroke-dasharray="` + strings.Join(dash, " ") + `"`)
+			}
+			if _, ok := dmlArrows[ln.child("headEnd").at("type")]; ok && !p.filled {
+				b.WriteString(` marker-start="url(#headEnd)"`)
+			}
+			if _, ok := dmlArrows[ln.child("tailEnd").at("type")]; ok && !p.filled {
+				b.WriteString(` marker-end="url(#tailEnd)"`)
+			}
+		}
+		b.WriteString("/>")
 	}
-	b.WriteString("/></svg>")
-	return b.String(), true
+	b.WriteString("</g></svg>")
+	return dmlPicture{svg: b.String(), dx: dx, dy: dy, bw: bw, bh: bh}, true
 }

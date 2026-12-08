@@ -41,6 +41,9 @@ type pptx struct {
 	// th the theme of the slide being written, its colour map applied.
 	themes map[string]ooxmlTheme
 	th     ooxmlTheme
+	// groups are the transforms of the groups the shape being written
+	// lies in, outermost first.
+	groups []pptxGroup
 }
 
 func openPPTX(o *ooxml) (*Document, error) {
@@ -189,12 +192,14 @@ func (c *pptx) shapes(b *strings.Builder, tree *xnode, part string, depth int) {
 			return
 		}
 		switch sp.name {
-		case "sp":
+		case "sp", "cxnSp":
 			c.shape(b, sp, part)
 		case "pic":
 			c.pic(b, sp, part)
 		case "grpSp":
+			c.groups = append(c.groups, groupOf(sp))
 			c.shapes(b, sp, part, depth+1)
+			c.groups = c.groups[:len(c.groups)-1]
 		case "graphicFrame":
 			c.graphic(b, sp, part)
 		}
@@ -204,7 +209,7 @@ func (c *pptx) shapes(b *strings.Builder, tree *xnode, part string, depth int) {
 func (c *pptx) shape(b *strings.Builder, sp *xnode, part string) {
 	kind, idx := placeholder(sp)
 	from := c.inherited(part, kind, idx)
-	f := frameOf(sp)
+	f := c.frame(sp)
 	if !f.ok {
 		f = from.frame
 	}
@@ -212,13 +217,8 @@ func (c *pptx) shape(b *strings.Builder, sp *xnode, part string) {
 		return
 	}
 	style := sp.child("style")
-	if svg, ok := c.th.shapePicture(sp.child("spPr"), style, f.w, f.h); ok {
-		name := "shape" + strconv.Itoa(len(c.pages)+1) + ".svg"
-		c.pages[name] = []byte(svg)
-		ln, _ := c.th.shapeLine(sp.child("spPr"), style)
-		pad := float64(ln.width / 2)
-		fmt.Fprintf(b, `<div class="shape" style="left:%spx;top:%spx;width:%spx;height:%spx"><img src="%s" style="width:%spx;height:%spx"/></div>`,
-			px(round2(f.x-pad)), px(round2(f.y-pad)), px(round2(f.w+float64(2*pad))), px(round2(f.h+float64(2*pad))), name, px(round2(f.w+float64(2*pad))), px(round2(f.h+float64(2*pad))))
+	if pic, ok := c.th.shapePicture(sp.child("spPr"), style, f.w, f.h); ok {
+		c.picture(b, pic, f)
 	}
 	body := sp.child("txBody")
 	if body == nil {
@@ -239,6 +239,14 @@ func (c *pptx) shape(b *strings.Builder, sp *xnode, part string) {
 		px(f.x), px(f.y), px(f.w), px(f.h), color)
 	b.WriteString(text.String())
 	b.WriteString("</div>")
+}
+
+// picture writes a shape's picture where it lies against the frame f.
+func (c *pptx) picture(b *strings.Builder, pic dmlPicture, f pptxFrame) {
+	name := "shape" + strconv.Itoa(len(c.pages)+1) + ".svg"
+	c.pages[name] = []byte(pic.svg)
+	fmt.Fprintf(b, `<div class="shape" style="left:%spx;top:%spx;width:%spx;height:%spx"><img src="%s" style="width:%spx;height:%spx"/></div>`,
+		px(round2(f.x+pic.dx)), px(round2(f.y+pic.dy)), px(round2(pic.bw)), px(round2(pic.bh)), name, px(round2(pic.bw)), px(round2(pic.bh)))
 }
 
 // background is the slide's background as the first box of its page:
@@ -349,7 +357,7 @@ func (c *pptx) pic(b *strings.Builder, sp *xnode, part string) {
 	if path == "" || !c.o.has(path) {
 		return
 	}
-	f := frameOf(sp)
+	f := c.frame(sp)
 	if !f.ok {
 		return
 	}
@@ -361,7 +369,7 @@ func (c *pptx) pic(b *strings.Builder, sp *xnode, part string) {
 
 // graphic writes the table a graphic frame may hold.
 func (c *pptx) graphic(b *strings.Builder, sp *xnode, part string) {
-	f := frameOf(sp)
+	f := c.frame(sp)
 	if ch := findChart(sp, 0); ch != nil && f.ok {
 		svg, ok := c.o.chartPart(part, ch, c.themeOf(part), int(f.w), int(f.h))
 		if !ok {
@@ -633,10 +641,50 @@ func frameOf(sp *xnode) pptxFrame {
 		return pptxFrame{}
 	}
 	w, h := emu(ext.at("cx")), emu(ext.at("cy"))
-	if w <= 0 || h <= 0 {
+	if w <= 0 && h <= 0 {
 		return pptxFrame{}
 	}
 	return pptxFrame{x: emuSigned(off.at("x")), y: emuSigned(off.at("y")), w: w, h: h, ok: true}
+}
+
+// pptxGroup maps a group's child space onto the space the group lies
+// in: a child at (x, y) in the group's chOff/chExt lies at off plus its
+// offset scaled to ext.
+type pptxGroup struct {
+	offX, offY, chX, chY, sx, sy float64
+}
+
+// groupOf reads a group shape's transform.
+func groupOf(grp *xnode) pptxGroup {
+	x := grp.child("grpSpPr").child("xfrm")
+	f := func(n *xnode, name string) float64 { return emuSigned(n.at(name)) }
+	g := pptxGroup{offX: f(x.child("off"), "x"), offY: f(x.child("off"), "y"), chX: f(x.child("chOff"), "x"), chY: f(x.child("chOff"), "y"), sx: 1, sy: 1}
+	if cw, w := f(x.child("chExt"), "cx"), f(x.child("ext"), "cx"); cw > 0 {
+		g.sx = w / cw
+	}
+	if ch, h := f(x.child("chExt"), "cy"), f(x.child("ext"), "cy"); ch > 0 {
+		g.sy = h / ch
+	}
+	return g
+}
+
+// place maps a frame in the group's child space onto the space it lies
+// in.
+func (g pptxGroup) place(f pptxFrame) pptxFrame {
+	if !f.ok {
+		return f
+	}
+	return pptxFrame{x: g.offX + float64((f.x-g.chX)*g.sx), y: g.offY + float64((f.y-g.chY)*g.sy), w: float64(f.w * g.sx), h: float64(f.h * g.sy), ok: true}
+}
+
+// frame is a shape's frame on the slide: its own, through the groups it
+// lies in, innermost first.
+func (c *pptx) frame(sp *xnode) pptxFrame {
+	f := frameOf(sp)
+	for i := len(c.groups) - 1; i >= 0; i-- {
+		f = c.groups[i].place(f)
+	}
+	return f
 }
 
 func emuSigned(v string) float64 {
