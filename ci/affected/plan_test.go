@@ -287,6 +287,41 @@ func TestARunnerInGateRunnersRunsOnlyThoseGates(t *testing.T) {
 	wantErrors(t, validate(cfg), []string{"go-jobs on aarch64 names b, but b runs no such suite on aarch64"})
 }
 
+func TestNoStaticGateRunsOnAArch64(t *testing.T) {
+	cfg, err := load(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tested := map[string]bool{}
+	for _, job := range cfg.GoJobs[AArch64] {
+		units, err := cfg.gateUnits(job, AArch64)
+		if err != nil {
+			t.Fatalf("%v on aarch64: %v", job, err)
+		}
+		for _, u := range units {
+			if slices.Contains(cfg.StaticGates, u.recipe) {
+				t.Errorf("aarch64 runs %s's %s, which reads the tree rather than the architecture", u.target.Component, u.recipe)
+			}
+			if u.recipe == "test" {
+				tested[u.target.Component] = true
+			}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(cfg.Components)) {
+		c := cfg.Components[name]
+		if n := cfg.parts(c, GoGates, AArch64); len(c.Shards) > 0 && n > len(c.Shards)+1 {
+			t.Errorf("%s's gates have %d parts on aarch64, whose last runs only static gates", name, n)
+		}
+		if slices.Contains(c.Gates, "test") && !tested[name] {
+			t.Errorf("%s's tests run in no Go job on aarch64, where its x86_64 job runs only the race suite", name)
+		}
+	}
+	p := plan(cfg, []string{"wm"}, []string{"wm/internal/session/power.go"})
+	if !slices.ContainsFunc(p.Jobs, func(m Matrix) bool { return m.Runner == runnerLabels[AArch64] && m.Run == "just gates wm:gates" }) {
+		t.Errorf("a change to wm's Go code plans no Go job for it on aarch64, its gates %+v", p.Jobs)
+	}
+}
+
 func TestValidateRefusesGateRunnersThatDropAGateOrNameAnUnknownOne(t *testing.T) {
 	cfg := Config{
 		Components:  map[string]Component{"a": {Gates: []string{"lint", "test"}}},
@@ -1014,6 +1049,32 @@ func TestAComponentIsPackagedOnlyWhenAChangeTouchesWhatItsPackagesAreBuiltFrom(t
 		if packageShell != slices.Contains(tc.want, "login") {
 			t.Errorf("a change to %v builds login's dev shell: %v, want it only for login's packages", tc.changed, packageShell)
 		}
+	}
+}
+
+func TestTheRepositorysPackageJobsRunForAPackagingInputOrARunOfEveryComponent(t *testing.T) {
+	cfg, err := load(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := slices.Sorted(maps.Keys(cfg.Components))
+	var packaged []string
+	for _, name := range names {
+		if cfg.Components[name].Package {
+			packaged = append(packaged, name)
+		}
+	}
+	if len(packaged) < 2 {
+		t.Fatalf("ci/components.json packages %v, want the components whose archives a run builds", packaged)
+	}
+	if got := plan(cfg, names, everything).Packages; !slices.Equal(got, packaged) {
+		t.Errorf("a run of every component packages %v, want %v, through the go.mod change it makes", got, packaged)
+	}
+	if got := plan(cfg, names, []string{"packaging/justfile"}).Packages; !slices.Equal(got, packaged) {
+		t.Errorf("a change to packaging/ packages %v, want every packaged component %v", got, packaged)
+	}
+	if got := plan(cfg, names, []string{"wm/internal/session/power.go"}).Packages; len(got) != 0 {
+		t.Errorf("a change to wm's Go code packages %v, want nothing", got)
 	}
 }
 
