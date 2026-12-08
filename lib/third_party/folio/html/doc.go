@@ -40,11 +40,12 @@ const (
 // fib is what a document's File Information Block says: which table
 // stream it uses, where the structures it lists lie there, and how many
 // characters its main text, footnotes, headers, comments and endnotes
-// have, the stories its text runs through in that order.
+// have, and its text boxes, the main text's then the headers', the
+// stories its text runs through in that order.
 type fib struct {
 	table                           string
 	ccpText, ccpFtn, ccpHdd, ccpAtn int
-	ccpEdn                          int
+	ccpEdn, ccpTxbx, ccpHdrTxbx     int
 	fcLcb                           []uint32
 }
 
@@ -84,7 +85,7 @@ func readFIB(wd []byte) (fib, error) {
 		}
 		return int(min(le.Uint32(wd[at+4*i:]), docMaxChars))
 	}
-	f.ccpText, f.ccpFtn, f.ccpHdd, f.ccpAtn, f.ccpEdn = lw(3), lw(4), lw(5), lw(7), lw(8)
+	f.ccpText, f.ccpFtn, f.ccpHdd, f.ccpAtn, f.ccpEdn, f.ccpTxbx, f.ccpHdrTxbx = lw(3), lw(4), lw(5), lw(7), lw(8), lw(9), lw(10)
 	at += 4 * cslw
 	n := int(le.Uint16(wd[at:]))
 	at += 2
@@ -226,7 +227,8 @@ type docRun struct {
 
 // readRuns reads a bin table (PlcBteChpx or PlcBtePapx) and the
 // formatted disk pages it points to: the runs of character or paragraph
-// properties.
+// properties; a page whose runs and their offsets (a byte each for
+// characters, a 13-byte BxPap for paragraphs) overrun it holds none.
 func readRuns(wd, plc []byte, para bool) []docRun {
 	le := binary.LittleEndian
 	if len(plc) < 4 {
@@ -241,18 +243,17 @@ func readRuns(wd, plc []byte, para bool) []docRun {
 			continue
 		}
 		page := wd[at : at+512]
-		count := int(page[511])
-		if 4*(count+1) > 511 {
+		count, entry := int(page[511]), 1
+		if para {
+			entry = 13
+		}
+		if 4*(count+1)+entry*count > 511 {
 			continue
 		}
 		for j := range count {
 			r := docRun{fc: int(le.Uint32(page[4*j:])), end: int(le.Uint32(page[4*j+4:]))}
 			if para {
-				bx := 4*(count+1) + 13*j
-				if bx >= 511 {
-					break
-				}
-				off := 2 * int(page[bx])
+				off := 2 * int(page[4*(count+1)+13*j])
 				if off == 0 || off >= 511 {
 					out = append(out, r)
 					continue
@@ -796,10 +797,14 @@ type wordBin struct {
 	data  []byte
 	media map[string]docPicture
 	lists docLists
-	// review is the document's revision authors and comments, pins its
-	// comments' balloons, and page the page they are placed on.
+	// review is the document's revision authors and comments, art its
+	// floating drawings, pins the drawings and comments' balloons it pins
+	// to its pages, pinned how many paragraphs drawings are pinned to,
+	// and page the page they are placed on.
 	review docReview
+	art    docArt
 	pins   []pin
+	pinned int
 	page   LayoutOptions
 	body   *strings.Builder
 	sheet  strings.Builder
@@ -870,6 +875,7 @@ func openDOC(f *cfb.Reader) (*Document, error) {
 	}
 	w.readNotes()
 	w.readReview()
+	w.readArt()
 	sect := readSection(wd, info.span(table, fibPlcfSed))
 	if len(w.review.comments) > 0 {
 		sect.page.Width += commentPane
@@ -911,7 +917,7 @@ func openDOC(f *cfb.Reader) (*Document, error) {
 func (w *wordBin) writeSheet() {
 	w.sheet.WriteString(reviewSheet + "body{margin:0;-lys-tab-interval:48px 0px}\n" + docxParagraphs + "{margin:0;font-size:1em;font-weight:normal}\n" +
 		"table{border-collapse:collapse}\ntd{border:none;padding:0 7.2px;vertical-align:top}\n" +
-		noteSheet)
+		textBoxSheet + noteSheet)
 	for i := range w.styles {
 		if w.styles[i].name == "" {
 			continue
@@ -1034,7 +1040,17 @@ func (w *wordBin) paragraph(p paragraph) {
 	if p.pap.ilfo > 0 {
 		marker, listCSS = w.listMarker(p.pap.ilfo, p.pap.ilvl, p.own)
 	}
-	w.body.WriteString(open + styleAttr(strings.Trim(listCSS+";"+p.own.css(), ";")) + ">" + marker)
+	floats, id := w.floats(p)
+	rules := strings.Trim(listCSS+";"+p.own.css(), ";")
+	if floats != "" || id != "" {
+		rules = strings.TrimPrefix(rules+";position:relative", ";")
+	}
+	w.body.WriteString(floats)
+	first := open + styleAttr(rules)
+	if id != "" {
+		first += ` id="` + id + `"`
+	}
+	w.body.WriteString(first + ">" + marker)
 	base := w.styleChar(p.istd, 0)
 	type field struct {
 		instr        strings.Builder

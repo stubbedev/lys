@@ -5,7 +5,6 @@ import (
 	"compress/zlib"
 	"encoding/binary"
 	"io"
-	"strconv"
 )
 
 // The record types of the Office Art blips folio draws (MS-ODRAW 2.2.23),
@@ -175,10 +174,7 @@ func (w *wordBin) picture(at int) string {
 	if !ok {
 		return ""
 	}
-	name := "media/image" + strconv.Itoa(len(w.media)+1) + p.name
-	p.name = name
-	w.media[name] = p
-	return `<img src="` + name + `" style="width:` + px(p.w) + "px;height:" + px(p.h) + `px"/>`
+	return `<img src="` + w.keep(p) + `" style="width:` + px(p.w) + "px;height:" + px(p.h) + `px"/>`
 }
 
 // picLocation is where in the Data stream a run's picture lies

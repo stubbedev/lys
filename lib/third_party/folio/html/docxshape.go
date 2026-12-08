@@ -100,6 +100,9 @@ func (c *docx) shapeContent(sp *xnode, w, h float64) (string, bool) {
 	return b.String(), true
 }
 
+// textBoxSheet styles the tables text boxes are laid out in.
+const textBoxSheet = "table.text-box{border-collapse:collapse}\ntable.text-box td{border:none}\n"
+
 // textBoxTable is the paragraphs of a text box laid out in a table cell
 // styled cell.
 func (c *docx) textBoxTable(box *xnode, cell []string) string {

@@ -103,6 +103,7 @@ func FuzzWordBinaryDocument(f *testing.F) {
 	f.Add(wordtest.Sample())
 	f.Add(listsAndPictureDoc(&testing.T{}))
 	f.Add(reviewedDoc())
+	f.Add(floatingDoc(&testing.T{}))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		d, err := Load(data)
 		if err != nil {

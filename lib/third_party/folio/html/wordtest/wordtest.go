@@ -30,7 +30,12 @@ const (
 	fibPlcfandTxt  = 5
 	fibClx         = 33
 	fibAtnOwners   = 36
+	fibPlcSpaMom   = 40
+	fibPlcSpaHdr   = 41
+	fibDggInfo     = 50
 	fibSttbfRMark  = 51
+	fibTxbxTxt     = 56
+	fibHdrTxbxTxt  = 58
 	fibPlfLst      = 73
 	fibPlfLfo      = 74
 )
@@ -58,8 +63,10 @@ type Para struct {
 // Doc is a built Word document: its main text; its footnotes, each the
 // paragraphs a footnote reference (\x02) in the main text refers to in
 // turn; its first section's default header and footer; its lists; the
-// pictures its runs show; the authors its revision marks name by index
-// (sprmCIbstRMark); its comments; and its title.
+// pictures its runs and shapes show; the authors its revision marks name
+// by index (sprmCIbstRMark); its comments; its title; and the floating
+// shapes the shape anchors (\x08) of its main text and of its header
+// hold in turn.
 type Doc struct {
 	Paras          []Para
 	Footnotes      [][]Para
@@ -69,6 +76,38 @@ type Doc struct {
 	Revisers       []string
 	Comments       []Comment
 	Title          string
+	Shapes         []Shape
+	HeaderShapes   []Shape
+}
+
+// Shape is a floating Office Art shape: its frame (left, top, right,
+// bottom), for a shape anchored in the text its anchor's rectangle in
+// twips from the areas BX and BY name (0 the margins, 1 the page, 2 the
+// column or the paragraph), else its place in its group's coordinates;
+// how the text wraps round it (the anchor's wr) and whether it lies
+// behind the text; its shape type (MSOSPT) and properties; the picture
+// it shows (from one, of the document's Pictures, kept in the blip store
+// with its blip in the WordDocument stream); the paragraphs of its text
+// box; and for a group, the coordinates its members are placed in, and
+// its members.
+type Shape struct {
+	Frame        [4]int
+	BX, BY, Wrap byte
+	Behind       bool
+	Kind         uint16
+	Props        []Prop
+	Picture      int
+	Text         []Para
+	Space        [4]int
+	Members      []Shape
+}
+
+// Prop is a shape property: its identifier, its value, and a complex
+// property's data, whose length its value is written as.
+type Prop struct {
+	ID      uint16
+	Value   uint32
+	Complex []byte
 }
 
 // Comment is a comment a comment reference (\x05) in the main text
@@ -207,6 +246,21 @@ func Build(d Doc) []byte {
 	}
 	ccpAtn := cp - atnStart
 	commentAt = append(commentAt, ccpAtn)
+	mainArt, mainBoxes := drawing(0, d.Shapes, 1025)
+	headerArt, headerBoxes := drawing(1, d.HeaderShapes, 2049)
+	stories := func(boxes []box) (int, []byte) {
+		from := cp
+		var cps, ftxbxs []byte
+		for _, b := range boxes {
+			cps = u32(cps, cp-from)
+			write(b.text)
+			ftxbxs = append(ftxbxs, u32(make([]byte, 14), b.lid)...)
+			ftxbxs = append(ftxbxs, 0, 0, 0, 0)
+		}
+		return cp - from, append(u32(cps, cp-from), ftxbxs...)
+	}
+	ccpTxbx, txbx := stories(mainBoxes)
+	ccpHdrTxbx, hdrTxbx := stories(headerBoxes)
 
 	page := func(spans []span, para bool) []byte {
 		b := make([]byte, 512)
@@ -378,6 +432,24 @@ func Build(d Doc) []byte {
 		put(fibPlcfHdd, hdd)
 	}
 
+	if len(d.Shapes)+len(d.HeaderShapes) > 0 {
+		var store []byte
+		for _, p := range d.Pictures {
+			blip := blipRecord(p)
+			fbse := make([]byte, 36)
+			le.PutUint32(fbse[20:], intconv.Must[uint32](len(blip)))
+			le.PutUint32(fbse[28:], intconv.Must[uint32](len(wd)))
+			wd = append(wd, blip...)
+			store = append(store, record(0x0002, 0xF007, fbse)...)
+		}
+		dgg := record(0x000F, 0xF000, Grpprl(record(0, 0xF006, make([]byte, 16)), record(0x000F|len(d.Pictures)<<4, 0xF001, store)))
+		put(fibDggInfo, Grpprl(dgg, mainArt, headerArt))
+		put(fibPlcSpaMom, anchors(d.Paras, d.Shapes, 1025, ccpText))
+		put(fibPlcSpaHdr, anchors(d.Header, d.HeaderShapes, 2049, header))
+		put(fibTxbxTxt, txbx)
+		put(fibHdrTxbxTxt, hdrTxbx)
+	}
+
 	le.PutUint16(wd, 0xA5EC)
 	le.PutUint16(wd[2:], 0xC1)
 	le.PutUint16(wd[10:], 0x0200)
@@ -385,7 +457,7 @@ func Build(d Doc) []byte {
 	le.PutUint16(wd[at:], 14)
 	at += 2 + 28
 	le.PutUint16(wd[at:], 22)
-	for i, v := range []int{3: ccpText, 4: ccpFtn, 5: ccpHdd, 7: ccpAtn} {
+	for i, v := range []int{3: ccpText, 4: ccpFtn, 5: ccpHdd, 7: ccpAtn, 9: ccpTxbx, 10: ccpHdrTxbx} {
 		le.PutUint32(wd[at+2+4*i:], intconv.Must[uint32](v))
 	}
 	at += 2 + 88
@@ -404,30 +476,142 @@ func Build(d Doc) []byte {
 	return cfbtest.Build(files, 9)
 }
 
+// record is an Office Art record of its version and instance, type and
+// data.
+func record(verInst, kind int, body []byte) []byte {
+	return append(u32(append(U16(verInst), U16(kind)...), len(body)), body...)
+}
+
+// blipRecord is a picture's blip: its PNG, or its metafile deflated.
+func blipRecord(p Picture) []byte {
+	if p.Metafile == nil {
+		return record(0x6E00, 0xF01E, Grpprl(make([]byte, 16), []byte{0xFF}, p.PNG))
+	}
+	kind, inst := 0xF01B, 0x2160
+	if len(p.Metafile) > 44 && string(p.Metafile[40:44]) == " EMF" {
+		kind, inst = 0xF01A, 0x3D40
+	}
+	var z bytes.Buffer
+	w := zlib.NewWriter(&z)
+	if _, err := w.Write(p.Metafile); err != nil {
+		panic(err)
+	}
+	if err := w.Close(); err != nil {
+		panic(err)
+	}
+	header := Grpprl(u32(nil, len(p.Metafile)), make([]byte, 16), make([]byte, 8), u32(nil, z.Len()), []byte{0, 0xFE})
+	return record(inst, kind, Grpprl(make([]byte, 16), header, z.Bytes()))
+}
+
+// box is a text box's paragraphs, and the shape it lies in.
+type box struct {
+	lid  int
+	text []Para
+}
+
+// drawing is the drawing (OfficeArtDgContainer, after its label) of
+// shapes numbered from id, and the text boxes they hold in turn.
+func drawing(label byte, shapes []Shape, id int) ([]byte, []box) {
+	var boxes []box
+	var shape func(s Shape, member bool) []byte
+	shape = func(s Shape, member bool) []byte {
+		lid := id
+		id++
+		if s.Text != nil {
+			boxes = append(boxes, box{lid, s.Text})
+		}
+		props := s.Props
+		if s.Picture > 0 {
+			props = append(props[:len(props):len(props)], Prop{ID: 0x4104, Value: uint32(s.Picture)})
+		}
+		var opts, complexes []byte
+		for _, p := range props {
+			v := p.Value
+			if p.Complex != nil {
+				v = uint32(len(p.Complex))
+				complexes = append(complexes, p.Complex...)
+			}
+			opts = binary.LittleEndian.AppendUint32(append(opts, U16(int(p.ID))...), v)
+		}
+		flags := 0x0A00
+		kind := int(s.Kind)
+		if s.Members != nil {
+			flags |= 0x0001
+			kind = 0
+		}
+		if member {
+			flags |= 0x0002
+		}
+		frame := func(r [4]int) []byte { return u32(u32(u32(u32(nil, r[0]), r[1]), r[2]), r[3]) }
+		sp := Grpprl(record(0x0002|kind<<4, 0xF00A, u32(u32(nil, lid), flags)), record(0x0003|len(props)<<4, 0xF00B, append(opts, complexes...)))
+		if member {
+			sp = append(sp, record(0, 0xF00F, frame(s.Frame))...)
+		} else {
+			sp = append(sp, record(0, 0xF010, make([]byte, 4))...)
+		}
+		if s.Members == nil {
+			return record(0x000F, 0xF004, sp)
+		}
+		group := record(0x000F, 0xF004, append(record(0x0001, 0xF009, frame(s.Space)), sp...))
+		for _, m := range s.Members {
+			group = append(group, shape(m, true)...)
+		}
+		return record(0x000F, 0xF003, group)
+	}
+	patriarch := record(0x000F, 0xF004, Grpprl(record(0x0001, 0xF009, make([]byte, 16)), record(0x0002, 0xF00A, u32(u32(nil, id), 0x0005))))
+	id++
+	body := patriarch
+	for _, s := range shapes {
+		body = append(body, shape(s, false)...)
+	}
+	dg := record(0x000F, 0xF002, Grpprl(record(0x0010, 0xF008, make([]byte, 8)), record(0x000F, 0xF003, body)))
+	return append([]byte{label}, dg...), boxes
+}
+
+// anchors is the PlcfSpa of the shape anchors in paragraphs, a story of
+// n characters: each anchor's position and its SPA, naming the shapes
+// numbered from id in turn, past the drawing's patriarch.
+func anchors(paras []Para, shapes []Shape, id, n int) []byte {
+	var cps, spas []byte
+	k := 0
+	count := func(s Shape) int {
+		var all func(Shape) int
+		all = func(s Shape) int {
+			c := 1
+			for _, m := range s.Members {
+				c += all(m)
+			}
+			return c
+		}
+		return all(s)
+	}
+	lid := id + 1
+	for i, r := range []rune(mainText(paras)) {
+		if r != 0x08 || k >= len(shapes) {
+			continue
+		}
+		s := shapes[k]
+		cps = u32(cps, i)
+		flags := int(s.BX)<<1 | int(s.BY)<<3 | int(s.Wrap)<<5
+		if s.Behind {
+			flags |= 0x4000
+		}
+		spa := u32(nil, lid)
+		for _, v := range s.Frame {
+			spa = binary.LittleEndian.AppendUint32(spa, uint32(int32(v)))
+		}
+		spas = append(append(append(spas, spa...), U16(flags)...), 0, 0, 0, 0)
+		lid += count(s)
+		k++
+	}
+	return append(u32(cps, n), spas...)
+}
+
 // picture is a picture as the Data stream holds it: its PICF, sized in
 // twips at 100% scale, then an Office Art shape container holding a blip
 // store entry with the PNG as its blip.
 func picture(p Picture) []byte {
-	record := func(verInst, kind int, body []byte) []byte {
-		return append(u32(append(U16(verInst), U16(kind)...), len(body)), body...)
-	}
-	blip := record(0x6E00, 0xF01E, Grpprl(make([]byte, 16), []byte{0xFF}, p.PNG))
-	if p.Metafile != nil {
-		kind, inst := 0xF01B, 0x2160
-		if len(p.Metafile) > 44 && string(p.Metafile[40:44]) == " EMF" {
-			kind, inst = 0xF01A, 0x3D40
-		}
-		var z bytes.Buffer
-		w := zlib.NewWriter(&z)
-		if _, err := w.Write(p.Metafile); err != nil {
-			panic(err)
-		}
-		if err := w.Close(); err != nil {
-			panic(err)
-		}
-		header := Grpprl(u32(nil, len(p.Metafile)), make([]byte, 16), make([]byte, 8), u32(nil, z.Len()), []byte{0, 0xFE})
-		blip = record(inst, kind, Grpprl(make([]byte, 16), header, z.Bytes()))
-	}
+	blip := blipRecord(p)
 	fbse := record(0x0062, 0xF007, Grpprl(make([]byte, 36), blip))
 	art := Grpprl(record(0x000F, 0xF004, nil), fbse)
 	picf := make([]byte, 68)

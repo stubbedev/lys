@@ -118,6 +118,7 @@ func (w *wordBin) runningMatter(sect docSection) *runningMatter {
 	start := w.info.ccpText + w.info.ccpFtn
 	m := &runningMatter{path: docBody, header: map[string]runningPart{}, footer: map[string]runningPart{},
 		headerAt: sect.headerAt, footerAt: sect.footerAt, titlePg: sect.titlePage, evenOdd: w.facingPages()}
+	body := w.pins
 	for i, kind := range []struct {
 		set  map[string]runningPart
 		name string
@@ -127,15 +128,16 @@ func (w *wordBin) runningMatter(sect docSection) *runningMatter {
 			continue
 		}
 		t := w.story(start+cps[at], start+cps[at+1])
-		w.running = true
+		w.running, w.pins = true, nil
 		markup := w.capture(func() {
 			w.body.WriteString(w.head())
 			w.write(t)
 			w.body.WriteString("</body></html>")
 		})
+		kind.set[kind.name] = runningPart{markup: markup, pins: w.pins}
 		w.running = false
-		kind.set[kind.name] = runningPart{markup: markup}
 	}
+	w.pins = body
 	m.footnotes, m.pins = w.footnotes, w.pins
 	if len(m.header) == 0 && len(m.footer) == 0 && len(m.footnotes) == 0 && len(m.pins) == 0 {
 		return nil

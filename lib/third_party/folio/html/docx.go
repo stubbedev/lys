@@ -129,7 +129,7 @@ func openDOCX(o *ooxml) (*Document, error) {
 	c.sheet.WriteString("body{margin:0}\n" + docxParagraphs + "{margin:0;font-size:1em;font-weight:normal}\ntable{border-collapse:collapse}\n" +
 		"td,th{border:none;padding:0 7.2px;vertical-align:top}\n" +
 		"a.ref{color:inherit;text-decoration:none}\n" +
-		"table.text-box{border-collapse:collapse}\ntable.text-box td{border:none}\n" + mathSheet + reviewSheet + noteSheet)
+		textBoxSheet + mathSheet + reviewSheet + noteSheet)
 	c.writeStyles()
 	c.readSettings()
 	c.background = ooxmlColor(root.child("background").at("color"))

@@ -525,3 +525,17 @@ draws its notes stacked at the foot of its column (`placedNotes`). Word
 documents, .docx and .doc, put their footnotes there, numbered 1, 2,
 3, and their endnotes after the text, numbered i, ii, iii and linked to,
 as Word does by default.
+
+### .doc floating shapes and pictures
+
+`html/docart.go`, `html/docxanchor.go`: a .doc's floating drawings, its
+shape anchors (PlcfSpa, of the main text and of the headers) and the
+Office Art drawings they name (DggInfo), lie and wrap as a .docx's
+anchored drawings do, through the placement both now share
+(`floating.place`): beside, above and below, or pinned to the page or
+against the paragraph, behind the text or over it. A shape draws its
+preset geometry or its freeform path through the DrawingML shape
+renderer (`shapeProps` builds its shape properties), filled and
+outlined, turned and flipped; a picture frame its blip, from the blip
+store or the WordDocument stream; a text box its story's paragraphs
+(PlcftxbxTxt); a group its members in its coordinates.
