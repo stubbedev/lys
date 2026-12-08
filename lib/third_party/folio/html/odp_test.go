@@ -113,6 +113,42 @@ func TestAnOpenDocumentDrawingReads(t *testing.T) {
 	}
 }
 
+// odpShape is a flat presentation of one green custom shape whose
+// enhanced-geometry type is typ, so that the shape's geometry alone is what
+// a test reads.
+func odpShape(t *testing.T, typ string) []byte {
+	t.Helper()
+	return zipOf(t, map[string]string{
+		"mimetype": "application/vnd.oasis.opendocument.presentation",
+		"content.xml": `<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" ` +
+			`xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" ` +
+			`xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"><office:automatic-styles>` +
+			`<style:style style:name="green" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#00ff00" draw:stroke="none"/></style:style>` +
+			`</office:automatic-styles><office:body><office:presentation><draw:page draw:name="p1">` +
+			`<draw:custom-shape draw:style-name="green" svg:x="1in" svg:y="1in" svg:width="1in" svg:height="1in">` +
+			`<draw:enhanced-geometry draw:type="` + typ + `"/></draw:custom-shape>` +
+			`</draw:page></office:presentation></office:body></office:document-content>`,
+	})
+}
+
+// A custom shape of an Office Art type reads as the preset that type
+// numbers; one numbered past what a preset holds is invalid.
+func TestAnOpenDocumentShapePresetReads(t *testing.T) {
+	d, err := Load(odpShape(t, "mso-spt3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svg, err := d.Read("media/shape1.svg")
+	if err != nil || !strings.Contains(string(svg), "<path") {
+		t.Errorf("the shape draws %q, %v, want the preset's path", svg, err)
+	}
+	for _, typ := range []string{"mso-spt65536", "mso-spt-1", "mso-spt4294967299"} {
+		if _, err := Load(odpShape(t, typ)); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s opens with %v, want invalid", typ, err)
+		}
+	}
+}
+
 // A presentation package of no content, and one of no pages, are
 // invalid.
 func TestAnOpenDocumentPresentationWithoutItsPagesIsInvalid(t *testing.T) {

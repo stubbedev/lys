@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"hash/crc32"
 	"io"
 	"io/fs"
@@ -952,6 +953,31 @@ func TestADamagedCpioArchiveFails(t *testing.T) {
 		if !errors.Is(err, ErrCorrupt) || !errors.As(err, &ee) || ee.Name != "sub/hello.txt" {
 			t.Errorf("%s: %v, want ErrCorrupt naming sub/hello.txt", name, err)
 		}
+	}
+}
+
+// arOf is an ar archive of one member named member.txt of body, its mode
+// field mode, padded to an even length as ar writes one.
+func arOf(mode, body string) []byte {
+	d := []byte(body)
+	if len(d)%2 == 1 {
+		d = append(d, '\n')
+	}
+	h := fmt.Sprintf("%-16s%-12d%-6d%-6d%-8s%-10d`\n", "member.txt/", stamp.Unix(), 0, 0, mode, len(body))
+	return append(append([]byte(arMagic), h...), d...)
+}
+
+// An ar member's mode field reads as its permission bits, the widest an
+// eight-character field of octal can be one of them; a field that is no
+// octal number is corrupt, naming the member.
+func TestAnArMemberModeReads(t *testing.T) {
+	for mode, want := range map[string]string{"100644": "-rw-r--r--", "77777777": "-rwxrwxrwx"} {
+		sameTree(t, treeOf(t, extractAll(t, put(t, "member.a", arOf(mode, "hi")))), map[string]string{"member.txt": want + " hi"})
+	}
+	_, err := extract(t, put(t, "bad.a", arOf("100648", "hi")), 1<<40, DefaultLimits)
+	var ee *EntryError
+	if !errors.Is(err, ErrCorrupt) || !errors.As(err, &ee) || ee.Name != "member.txt" {
+		t.Errorf("a mode of 100648: %v, want ErrCorrupt naming member.txt", err)
 	}
 }
 

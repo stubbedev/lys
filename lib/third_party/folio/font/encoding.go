@@ -3,6 +3,7 @@ package font
 import (
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Encoding returns one of the predefined simple font encodings, or nil.
@@ -43,12 +44,12 @@ func RuneForName(name string) rune {
 		return RuneForName(name[:i])
 	}
 	if strings.HasPrefix(name, "uni") && len(name) >= 7 {
-		if v, err := strconv.ParseUint(name[3:7], 16, 32); err == nil {
+		if v, err := strconv.ParseUint(name[3:7], 16, 16); err == nil {
 			return rune(v)
 		}
 	}
 	if strings.HasPrefix(name, "u") && len(name) >= 5 && len(name) <= 7 {
-		if v, err := strconv.ParseUint(name[1:], 16, 32); err == nil {
+		if v, err := strconv.ParseUint(name[1:], 16, 32); err == nil && v <= unicode.MaxRune {
 			return rune(v)
 		}
 	}
@@ -64,12 +65,13 @@ func RuneForName(name string) rune {
 }
 
 // IndexForName reads the gXX, GXX, glyphXX and cidXX conventions, which name
-// a glyph by its number rather than by what it looks like.
+// a glyph by its number rather than by what it looks like; -1 for a name whose
+// number is past what a glyph index holds.
 func IndexForName(name string) int {
 	for _, prefix := range []string{"glyph", "cid", "g", "G"} {
 		if strings.HasPrefix(name, prefix) {
-			if v, err := strconv.Atoi(name[len(prefix):]); err == nil {
-				return v
+			if v, err := strconv.ParseInt(name[len(prefix):], 10, 32); err == nil {
+				return int(v)
 			}
 		}
 	}

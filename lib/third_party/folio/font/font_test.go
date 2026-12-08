@@ -2,6 +2,27 @@ package font
 
 import "testing"
 
+// A glyph name's conventions read the character or the number they name:
+// uniXXXX and uXXXX of a character, gXX, GXX, glyphXX and cidXX of a glyph;
+// nothing for one past what a character or a glyph index holds.
+func TestAGlyphNameReadsWhatItNames(t *testing.T) {
+	for name, want := range map[string]rune{"uni20AC": '€', "u20AC": '€', "euro": '€', "u10FFFF": '\U0010FFFF'} {
+		if got := RuneForName(name); got != want {
+			t.Errorf("%s reads %U, want %U", name, got, want)
+		}
+	}
+	for _, name := range []string{"u110000", "uFFFFFF"} {
+		if got := RuneForName(name); got != 0 {
+			t.Errorf("%s reads %U, want no character", name, got)
+		}
+	}
+	for name, want := range map[string]int{"g7": 7, "G8": 8, "glyph9": 9, "cid10": 10, "g4294967296": -1, "cid-3": -3, "name": -1} {
+		if got := IndexForName(name); got != want {
+			t.Errorf("%s reads %d, want %d", name, got, want)
+		}
+	}
+}
+
 // A named font draws a character by any name the Adobe Glyph List gives
 // it, a double-mapped name for both of its characters: Symbol's Omega is
 // the Greek capital and the ohm sign, its Delta the Greek capital and

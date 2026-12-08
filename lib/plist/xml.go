@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
 // IsXML reports the head of an XML property list: its first element,
@@ -120,7 +122,7 @@ func (p *xmlParser) value(name string, depth int) (any, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%w: the integer %q", ErrInvalid, text)
 		}
-		return int64(n), nil //nolint:gosec // an unsigned 64-bit integer as its bits, as Parse has it
+		return intconv.Int64Bits(n), nil
 	case "real":
 		f, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
 		if err != nil {

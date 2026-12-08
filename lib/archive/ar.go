@@ -45,7 +45,7 @@ func (a *Archive) walkAr(ctx context.Context, r io.Reader, visit func(Entry, io.
 		if string(h[58:60]) != "`\n" {
 			return entryError(last, fmt.Errorf("%w: an ar header without its end", ErrCorrupt))
 		}
-		size, err := arNumber(h[48:58], 10)
+		size, err := arNumber(h[48:58], 10, 64)
 		if err != nil {
 			return entryError(last, err)
 		}
@@ -87,11 +87,11 @@ func (a *Archive) walkAr(ctx context.Context, r io.Reader, visit func(Entry, io.
 		}
 		if name != "" {
 			last = name
-			mtime, err := arNumber(h[16:28], 10)
+			mtime, err := arNumber(h[16:28], 10, 64)
 			if err != nil {
 				return entryError(name, err)
 			}
-			mode, err := arNumber(h[40:48], 8)
+			mode, err := arNumber(h[40:48], 8, 32)
 			if err != nil {
 				return entryError(name, err)
 			}
@@ -112,14 +112,14 @@ func (a *Archive) walkAr(ctx context.Context, r io.Reader, visit func(Entry, io.
 	}
 }
 
-// arNumber reads a header field of digits in base, blank or padded with
-// spaces; blank is zero.
-func arNumber(field []byte, base int) (int64, error) {
+// arNumber reads a header field of digits in base as a value of bitSize
+// bits, blank or padded with spaces; blank is zero.
+func arNumber(field []byte, base, bitSize int) (int64, error) {
 	s := strings.TrimSpace(string(field))
 	if s == "" {
 		return 0, nil
 	}
-	v, err := strconv.ParseInt(s, base, 64)
+	v, err := strconv.ParseInt(s, base, bitSize)
 	if err != nil || v < 0 {
 		return 0, fmt.Errorf("%w: an ar header field %q", ErrCorrupt, field)
 	}

@@ -100,6 +100,25 @@ func TestAnRTFDocumentDamagedFailsOrReadsWhatItHolds(t *testing.T) {
 	}
 }
 
+// A \u control word reads the UTF-16 code unit it gives, a negative one
+// for a unit past 32767; one that is no code unit is invalid.
+func TestAnRTFCharacterCodeIsACodeUnit(t *testing.T) {
+	for doc, want := range map[string]string{`{\rtf1\ansi \u8364?}`: "\u20ac", `{\rtf1\ansi \u-244?}`: "\uff0c"} {
+		d, err := Load([]byte(doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plain, _ := pageText(t, d, 0); !strings.Contains(plain, want) {
+			t.Errorf("%s reads %q, want %q", doc, plain, want)
+		}
+	}
+	for _, doc := range []string{`{\rtf1\ansi \u65536?}`, `{\rtf1\ansi \u-32769?}`, `{\rtf1\ansi \u999999999?}`} {
+		if _, err := Load([]byte(doc)); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s opens with %v, want invalid", doc, err)
+		}
+	}
+}
+
 // An RTF document, however damaged, opens or fails, and its pages lay
 // out and draw.
 func FuzzRTFDocument(f *testing.F) {

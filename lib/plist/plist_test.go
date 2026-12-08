@@ -146,6 +146,7 @@ func TestADamagedXMLPropertyListIsInvalid(t *testing.T) {
 		"a lone key":    `<plist><dict><key>a</key></dict></plist>`,
 		"two keys":      `<plist><dict><key>a</key><key>b</key><string/></dict></plist>`,
 		"a bad integer": `<plist><integer>ten</integer></plist>`,
+		"past 64 bits":  `<plist><integer>18446744073709551616</integer></plist>`,
 		"a bad date":    `<plist><date>yesterday</date></plist>`,
 		"bad data":      `<plist><data>!!!</data></plist>`,
 		"an unknown":    `<plist><color>red</color></plist>`,

@@ -72,7 +72,11 @@ func readODP(o *ooxml, styles, content, meta *xnode) (*Document, error) {
 			w, h = c.pageSize(master, w, h)
 		}
 		name := slideName(len(d.spine))
-		pages[name] = c.slide(odpPage{shapes: pg, master: master, background: c.background(pg, master)}, w, h)
+		page, err := c.slide(odpPage{shapes: pg, master: master, background: c.background(pg, master)}, w, h)
+		if err != nil {
+			return nil, err
+		}
+		pages[name] = page
 		item := Item{Path: name, Type: "application/xhtml+xml", Linear: true}
 		d.spine = append(d.spine, item)
 		d.manifest = append(d.manifest, item)
@@ -186,24 +190,28 @@ func propOf(s *odfStyle, attr string) string {
 
 // slide writes a page w by h: its background, its master's shapes that
 // fill no placeholder, and its own.
-func (c *odt) slide(p odpPage, w, h float64) []byte {
+func (c *odt) slide(p odpPage, w, h float64) ([]byte, error) {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="utf-8"?>` + "\n" + `<html xmlns="http://www.w3.org/1999/xhtml"><head>` +
 		`<link rel="stylesheet" type="text/css" href="` + pptxSheet + `"/></head><body><div class="slide">`)
 	if p.background != "" {
 		b.WriteString(`<div class="shape" style="left:0;top:0;width:` + px(w) + "px;height:" + px(h) + "px;background-color:" + p.background + `"></div>`)
 	}
-	c.shapes(&b, p.master, true, 0)
-	c.shapes(&b, p.shapes, false, 0)
+	if err := c.shapes(&b, p.master, true, 0); err != nil {
+		return nil, err
+	}
+	if err := c.shapes(&b, p.shapes, false, 0); err != nil {
+		return nil, err
+	}
 	b.WriteString("</div></body></html>")
-	return []byte(b.String())
+	return []byte(b.String()), nil
 }
 
 // shapes writes the shapes of a page, a master page's placeholders left
 // out, groups' members in turn.
-func (c *odt) shapes(b *strings.Builder, n *xnode, master bool, depth int) {
+func (c *odt) shapes(b *strings.Builder, n *xnode, master bool, depth int) error {
 	if depth > ooxmlMaxDepth {
-		return
+		return nil
 	}
 	for _, k := range n.children() {
 		if master && k.at("class") != "" {
@@ -211,11 +219,16 @@ func (c *odt) shapes(b *strings.Builder, n *xnode, master bool, depth int) {
 		}
 		switch k.name {
 		case "g":
-			c.shapes(b, k, master, depth+1)
+			if err := c.shapes(b, k, master, depth+1); err != nil {
+				return err
+			}
 		case "frame", "custom-shape", "rect", "ellipse", "circle", "line", "polygon", "polyline", "path", "connector":
-			c.shape(b, k, depth)
+			if err := c.shape(b, k, depth); err != nil {
+				return err
+			}
 		}
 	}
+	return nil
 }
 
 // odfFrame is where a shape lies on its page and how it is turned.
@@ -268,17 +281,21 @@ func frameOfShape(s *xnode) odfFrame {
 // shape writes a shape where it lies: its geometry filled and outlined,
 // a frame's picture or table, and its text in a cell anchored and
 // padded as its style says.
-func (c *odt) shape(b *strings.Builder, s *xnode, depth int) {
+func (c *odt) shape(b *strings.Builder, s *xnode, depth int) error {
 	f := frameOfShape(s)
 	if f.w <= 0 && f.h <= 0 {
-		return
+		return nil
 	}
 	family, style := "graphic", attrIn(s, odfDrawNS, "style-name")
 	if v := attrIn(s, odfPresentationNS, "style-name"); v != "" {
 		family, style = "presentation", v
 	}
 	var inner strings.Builder
-	if svg, box := c.geometry(s, family, style, f); svg != "" {
+	svg, box, err := c.geometry(s, family, style, f)
+	if err != nil {
+		return err
+	}
+	if svg != "" {
 		inner.WriteString(`<img src="` + c.keepSVG(svg) + `" style="position:absolute;left:` + px(round2(box[0])) + "px;top:" + px(round2(box[1])) +
 			"px;width:" + px(round2(box[2])) + "px;height:" + px(round2(box[3])) + `px"/>`)
 	}
@@ -314,10 +331,11 @@ func (c *odt) shape(b *strings.Builder, s *xnode, depth int) {
 		inner.WriteString(`<table class="text-box" style="position:absolute;left:0;top:0"><tr><td style="` + esc(strings.Join(cell, ";")) + `">` + markup + `</td></tr></table>`)
 	}
 	if inner.Len() == 0 {
-		return
+		return nil
 	}
 	b.WriteString(`<div class="shape" style="left:` + px(round2(f.x)) + "px;top:" + px(round2(f.y)) + "px;width:" + px(round2(f.w)) + "px;height:" +
 		px(round2(f.h)) + `px">` + inner.String() + "</div>")
+	return nil
 }
 
 // The namespaces of a shape's two style names.
@@ -350,7 +368,7 @@ func (c *odt) keepSVG(svg string) string {
 // and the box the picture takes against the frame's top left corner
 // (left, top, width, height), wider than the frame by its outline and
 // its turn; "" for a shape that draws nothing.
-func (c *odt) geometry(s *xnode, family, style string, f odfFrame) (string, [4]float64) {
+func (c *odt) geometry(s *xnode, family, style string, f odfFrame) (string, [4]float64, error) {
 	at := func(attr string) string {
 		if v := c.styleOf(family, style, func(st *odfStyle) string { return propOf(st, attr) }); v != "" {
 			return v
@@ -374,7 +392,7 @@ func (c *odt) geometry(s *xnode, family, style string, f odfFrame) (string, [4]f
 		}
 	}
 	if fill == "none" && stroke == "none" {
-		return "", [4]float64{}
+		return "", [4]float64{}, nil
 	}
 	width := cssPixels(at("stroke-width"))
 	if width <= 0 {
@@ -404,6 +422,9 @@ func (c *odt) geometry(s *xnode, family, style string, f odfFrame) (string, [4]f
 		}
 		if v, ok := strings.CutPrefix(geom.at("type"), "mso-spt"); ok {
 			if n, err := strconv.Atoi(v); err == nil {
+				if n < 0 || n > math.MaxUint16 {
+					return "", [4]float64{}, fmt.Errorf("%w: a shape preset of %q", ErrInvalid, geom.at("type"))
+				}
 				prst = artPresets[uint16(n)]
 			}
 		}
@@ -417,7 +438,7 @@ func (c *odt) geometry(s *xnode, family, style string, f odfFrame) (string, [4]f
 		paths = presetPaths(prst, nil, w, h)
 	}
 	if len(paths) == 0 {
-		return "", [4]float64{}
+		return "", [4]float64{}, nil
 	}
 	pad := 0.0
 	if stroke != "none" {
@@ -442,7 +463,7 @@ func (c *odt) geometry(s *xnode, family, style string, f odfFrame) (string, [4]f
 		b.WriteString(`<path d="` + p.d + `" fill="` + pf + `" stroke="` + ps + `" stroke-width="` + f2(width) + `"/>`)
 	}
 	b.WriteString("</g></svg>")
-	return b.String(), box
+	return b.String(), box, nil
 }
 
 // viewBox reads an svg:viewBox: its origin and size, the unit square

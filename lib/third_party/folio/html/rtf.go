@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -324,7 +325,9 @@ func (d *rtfDoc) read() error {
 			d.stack = d.stack[:len(d.stack)-1]
 		case '\\':
 			d.at++
-			d.control()
+			if err := d.control(); err != nil {
+				return err
+			}
 		case '\r', '\n':
 			d.at++
 		default:
@@ -415,9 +418,9 @@ func (d *rtfDoc) word() (string, int, bool) {
 }
 
 // control reads a control word or symbol after its backslash.
-func (d *rtfDoc) control() {
+func (d *rtfDoc) control() error {
 	if d.at >= len(d.src) {
-		return
+		return nil
 	}
 	c := d.src[d.at]
 	switch {
@@ -426,22 +429,20 @@ func (d *rtfDoc) control() {
 			if b, err := hex.DecodeString(string(d.src[d.at+1 : d.at+3])); err == nil {
 				d.at += 3
 				d.textByte(b[0])
-				return
+				return nil
 			}
 		}
 		d.at++
-		return
+		return nil
 	case c == '*':
 		d.at++
 		d.flush()
-		d.star()
-		return
+		return d.star()
 	case c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z':
 		d.flush()
 		name, param, has := d.word()
 		d.skip = 0
-		d.apply(name, param, has)
-		return
+		return d.apply(name, param, has)
 	}
 	d.at++
 	d.flush()
@@ -460,25 +461,26 @@ func (d *rtfDoc) control() {
 	case '\t':
 		d.text("\t")
 	}
+	return nil
 }
 
 // star reads the destination a \* marks: one the reader knows of, else
 // a group whose text it skips.
-func (d *rtfDoc) star() {
+func (d *rtfDoc) star() error {
 	if d.at >= len(d.src) || d.src[d.at] != '\\' {
 		d.st.dest = rtfSkip
-		return
+		return nil
 	}
 	save := d.at
 	d.at++
 	name, param, has := d.word()
 	switch name {
 	case "shppict", "fldinst", "bkmkstart", "bkmkend", "footnote":
-		d.apply(name, param, has)
-		return
+		return d.apply(name, param, has)
 	}
 	d.at = save
 	d.st.dest = rtfSkip
+	return nil
 }
 
 // text writes text where the group's destination sends it.
@@ -726,7 +728,7 @@ func (d *rtfDoc) capture() func() string {
 }
 
 // apply applies a control word.
-func (d *rtfDoc) apply(name string, param int, has bool) {
+func (d *rtfDoc) apply(name string, param int, has bool) error {
 	c, p := &d.st.char, &d.st.para
 	d.attachment.naming = false
 	on := !has || param != 0
@@ -746,7 +748,7 @@ func (d *rtfDoc) apply(name string, param int, has bool) {
 		if d.st.dest == rtfFonts {
 			d.fontNum = param
 			d.fontName.Reset()
-			return
+			return nil
 		}
 		c.font = param
 	case "froman", "fswiss", "fmodern", "fscript":
@@ -842,11 +844,10 @@ func (d *rtfDoc) apply(name string, param int, has bool) {
 	case "uc":
 		d.st.uc = param
 	case "u":
-		v := param
-		if v < 0 {
-			v += 65536
+		if param < math.MinInt16 || param > math.MaxUint16 {
+			return fmt.Errorf("%w: a \\u code of %d", ErrInvalid, param)
 		}
-		d.text(string(rune(v)))
+		d.text(string(rune(param & 0xffff)))
 		d.skip = d.st.uc
 	case "pard":
 		*p = rtfPara{}
@@ -996,6 +997,7 @@ func (d *rtfDoc) apply(name string, param int, has bool) {
 			d.markup("<sup>" + strconv.Itoa(d.noteN) + "</sup>")
 		}
 	}
+	return nil
 }
 
 // inFonts reports the font table being read.
