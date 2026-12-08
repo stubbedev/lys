@@ -233,7 +233,8 @@ func sectionLabelPx() float64 { return widgets.TextPx(styling.Caption, 1) }
 // read runs coalesce into one more read after it. Results apply on the
 // loop in the order their reads started, so a read that started before
 // a newer one can never land last and undo the newer state, and the
-// state applied last is never older than the last request.
+// state applied last is never older than the last request. Once its life is
+// done it reads nothing more: a closed dropdown's requests cost nothing.
 type refresher[T any] struct {
 	mc    ModuleContext
 	life  context.Context
@@ -281,15 +282,17 @@ func (r *refresher[T]) first() {
 
 func (r *refresher[T]) loop() {
 	for {
+		if r.life.Err() != nil {
+			r.stop()
+			return
+		}
 		r.mu.Lock()
 		thens := r.thens
 		r.thens = nil
 		r.mu.Unlock()
 		value := r.read(r.life)
 		if r.life.Err() != nil {
-			r.mu.Lock()
-			r.running, r.again = false, false
-			r.mu.Unlock()
+			r.stop()
 			return
 		}
 		r.mc.Invoke(func() {
@@ -307,6 +310,15 @@ func (r *refresher[T]) loop() {
 		r.again = false
 		r.mu.Unlock()
 	}
+}
+
+// stop ends the loop's turn with its life done: it reads nothing more and
+// applies nothing more, and a then waiting on a read that will not apply is
+// dropped with it.
+func (r *refresher[T]) stop() {
+	r.mu.Lock()
+	r.running, r.again, r.thens = false, false, nil
+	r.mu.Unlock()
 }
 
 func followInto[T any](life context.Context, what string, subscribe sourceSubscription, r *refresher[T]) {
