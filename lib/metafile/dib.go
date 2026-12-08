@@ -77,7 +77,7 @@ func decodeDIB(dib []byte) (image.Image, bool) {
 	}
 	at := head
 	switch {
-	case hd.compression == biBitfields && head == 40:
+	case hd.compression == biBitfields && head < 52:
 		if at+12 > len(dib) {
 			return nil, false
 		}

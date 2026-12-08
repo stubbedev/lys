@@ -208,6 +208,10 @@ type player struct {
 	// view is the drawing's extent in output units, against which a clip
 	// excludes.
 	view [4]float64
+	// plus is the EMF+ state, and muted leaves out what EMF records draw
+	// while the file draws from its EMF+ records.
+	plus  plus
+	muted bool
 }
 
 func newPlayer() *player {
@@ -596,6 +600,9 @@ func (p *player) save() {
 // emit writes a drawing element in the clip the device context has,
 // closing and opening clip groups to match it.
 func (p *player) emit(s string) {
+	if p.muted {
+		return
+	}
 	k := 0
 	for k < len(p.open) && k < len(p.dc.clip) && p.open[k] == p.dc.clip[k] {
 		k++

@@ -3,6 +3,7 @@ package metafiletest
 
 import (
 	"encoding/binary"
+	"math"
 	"unicode/utf16"
 
 	"github.com/stubbedev/lys/lib/intconv"
@@ -50,6 +51,7 @@ const (
 	emrStretchDIBits           = 81
 	emrCreateDIBPatternBrushPt = 94
 	emrSmallTextOut            = 108
+	emrComment                 = 70
 )
 
 // wmfRecord is a WMF record of function fn with 16-bit parameters and
@@ -283,4 +285,107 @@ func Grpprl(parts ...[]byte) []byte {
 		out = append(out, p...)
 	}
 	return out
+}
+
+// plusRecord is an EMF+ record of kind and flags with its data.
+func plusRecord(kind, flags uint16, data []byte) []byte {
+	for len(data)%4 != 0 {
+		data = append(data, 0)
+	}
+	rec := binary.LittleEndian.AppendUint16(nil, kind)
+	rec = binary.LittleEndian.AppendUint16(rec, flags)
+	rec = binary.LittleEndian.AppendUint32(rec, intconv.Must[uint32](12+len(data)))
+	rec = binary.LittleEndian.AppendUint32(rec, intconv.Must[uint32](len(data)))
+	return append(rec, data...)
+}
+
+// comment is an EMR_COMMENT carrying EMF+ records.
+func comment(records ...[]byte) []byte {
+	body := binary.LittleEndian.AppendUint32(nil, 0x2B464D45)
+	for _, r := range records {
+		body = append(body, r...)
+	}
+	return emfRecord(emrComment, append(i32s(len(body)), body...))
+}
+
+// floats is float32 values.
+func floats(vs ...float64) []byte {
+	var b []byte
+	for _, v := range vs {
+		b = binary.LittleEndian.AppendUint32(b, math.Float32bits(float32(v)))
+	}
+	return b
+}
+
+// argb is an EMF+ colour, blue, green, red, alpha.
+func argb(r, g, b byte) []byte { return []byte{b, g, r, 255} }
+
+// object is an EmfPlusObject record defining object id of kind.
+func object(id, kind int, data []byte) []byte {
+	return plusRecord(0x4008, intconv.Must[uint16](kind<<8|id), append(i32s(0xDBC01002), data...))
+}
+
+// Plus is a dual EMF of 400 by 200 device units on a 100 by 50 mm frame,
+// drawn from its EMF+ records: a red rectangle, a blue to green gradient,
+// a black closed polyline, a green path triangle, a yellow ellipse moved
+// by the world transform, a magenta fill clipped to a square, "Plus" in
+// text centred in a rectangle, and a PNG image; its EMF records draw a
+// black rectangle over everything, which a dual file's player leaves
+// out, but for a cyan square after GetDC.
+func Plus(png []byte) []byte {
+	header := make([]byte, 100)
+	copy(header[8:], i32s(0, 0, 399, 199, 0, 0, 10000, 5000))
+	binary.LittleEndian.PutUint32(header[40:], 0x464D4520)
+	copy(header[72:], i32s(1600, 800, 400, 200))
+	solid := func(r, g, b byte) []byte { return Grpprl(i32s(0), argb(r, g, b)) }
+	asColor := func(r, g, b byte) []byte { return argb(r, g, b) }
+	family := utf16.Encode([]rune("Arial"))
+	fontData := Grpprl(floats(20), i32s(2, 0, 0, len(family)))
+	for _, u := range family {
+		fontData = binary.LittleEndian.AppendUint16(fontData, u)
+	}
+	image := Grpprl(i32s(1, 2, 2, 8, 0x26200A, 1), png)
+	path := Grpprl(i32s(3), []byte{0, 0, 0, 0}, floats(110, 190, 190, 190, 150, 110), []byte{0, 1, 0x81})
+	plusRecs := Grpprl(
+		plusRecord(0x4001, 1, i32s(0xDBC01002, 1, 96, 96)),
+		object(0, 1, solid(255, 0, 0)),
+		object(1, 1, Grpprl(i32s(4), i32s(0, 0), floats(200, 0, 100, 100), argb(0, 0, 255), argb(0, 255, 0), i32s(0, 0))),
+		object(2, 2, Grpprl(i32s(0, 0, 2), floats(4), i32s(0xDBC01002), solid(0, 0, 0))),
+		object(3, 3, path),
+		object(4, 6, fontData),
+		object(5, 5, image),
+		object(6, 7, i32s(0, 0, 1, 0, 0, 0, 0, 0, 0, 0)),
+		plusRecord(0x400A, 0, Grpprl(i32s(0, 1), floats(10, 10, 80, 80))),
+		plusRecord(0x400A, 0, Grpprl(i32s(1, 1), floats(200, 10, 100, 80))),
+		plusRecord(0x400D, 0x2002, Grpprl(i32s(2), floats(5, 195, 95, 195))),
+		plusRecord(0x4014, 0x8003, asColor(0, 128, 0)),
+		plusRecord(0x402D, 0, floats(300, 100)),
+		plusRecord(0x400E, 0x8000, Grpprl(asColor(255, 255, 0), floats(10, 10, 60, 60))),
+		plusRecord(0x402B, 0, nil),
+		plusRecord(0x4032, 0x0100, floats(0, 100, 100, 100)),
+		plusRecord(0x400A, 0x8000, Grpprl(asColor(255, 0, 255), i32s(1), floats(0, 100, 400, 100))),
+		plusRecord(0x4031, 0, nil),
+		plusRecord(0x401C, 0x8004, Grpprl(asColor(0, 0, 0), i32s(6, 4), floats(200, 120, 100, 30), utf16Bytes("Plus"))),
+		plusRecord(0x401A, 5, Grpprl(i32s(0, 2), floats(0, 0, 2, 2), floats(340, 10, 40, 40))),
+	)
+	black := emfRecord(emrCreateBrushIndirect, append(i32s(1, 0), append(colorRefBytes(0, 0, 0), i32s(0)...)...))
+	cyan := emfRecord(emrCreateBrushIndirect, append(i32s(2, 0), append(colorRefBytes(0, 255, 255), i32s(0)...)...))
+	recs := Grpprl(
+		comment(plusRecs),
+		black, emfRecord(emrSelectObject, i32s(1)), emfRecord(emrRectangle, i32s(0, 0, 400, 200)),
+		comment(plusRecord(0x4004, 0, nil)),
+		cyan, emfRecord(emrSelectObject, i32s(2)), emfRecord(emrSelectObject, i32s(0x80000008)), emfRecord(emrRectangle, i32s(350, 150, 390, 190)),
+		comment(plusRecord(0x4002, 0, nil)),
+		emfRecord(emrEOF, i32s(0, 0, 20)),
+	)
+	return append(emfRecord(emrHeader, header[8:]), recs...)
+}
+
+// utf16Bytes is a string's UTF-16 code units.
+func utf16Bytes(s string) []byte {
+	var b []byte
+	for _, u := range utf16.Encode([]rune(s)) {
+		b = binary.LittleEndian.AppendUint16(b, u)
+	}
+	return b
 }

@@ -99,6 +99,7 @@ func playEMF(b []byte) ([]byte, error) {
 		w, h = view[2], view[3]
 	}
 	p.view = view
+	p.plus = plus{dpiX: 96, dpiY: 96, state: plusState{world: identity}}
 	for at, n := 0, 0; at+8 <= len(b) && n < maxRecords; n++ {
 		if p.out.Len()+p.path.Len() > maxOutput {
 			return nil, fmt.Errorf("%w: past %d bytes of SVG", ErrTooLarge, maxOutput)
@@ -112,6 +113,12 @@ func playEMF(b []byte) ([]byte, error) {
 		if kind == emrEOF {
 			break
 		}
+		if kind == emrComment {
+			p.muted = false
+			p.plusComment(r)
+			continue
+		}
+		p.muted = p.plus.on && !p.plus.getDC
 		p.emfRecord(kind, r)
 	}
 	if view[2] <= 0 || view[3] <= 0 || w <= 0 || h <= 0 {

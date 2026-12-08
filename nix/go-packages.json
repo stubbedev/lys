@@ -5033,6 +5033,7 @@
     "external": [
       "bytes",
       "encoding/base64",
+      "encoding/binary",
       "errors",
       "fmt",
       "image",
@@ -5051,7 +5052,6 @@
       "lib/third_party/folio/svg"
     ],
     "testExternal": [
-      "encoding/binary",
       "image/draw",
       "testing"
     ]
@@ -5062,6 +5062,7 @@
     ],
     "external": [
       "encoding/binary",
+      "math",
       "unicode/utf16"
     ]
   },

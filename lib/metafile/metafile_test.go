@@ -1,11 +1,13 @@
 package metafile
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"image"
 	"image/color"
 	"image/draw"
+	"image/png"
 	"math"
 	"strings"
 	"testing"
@@ -161,6 +163,64 @@ func TestAnEMFsClipsPatternsAndBitmapsDraw(t *testing.T) {
 	golden.Check(t, "testdata", "emf-features", img, golden.Tolerance{})
 }
 
+// pngBytes is a 2 by 2 PNG of one colour.
+func pngBytes(t *testing.T, c color.NRGBA) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, 2, 2))
+	for i := 0; i < len(img.Pix); i += 4 {
+		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = c.R, c.G, c.B, c.A
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// A dual EMF draws from its EMF+ records and leaves out its EMF drawing
+// but for what follows GetDC: its solid fills, gradient, outline, path,
+// transformed ellipse, clipped fill, centred text and image, and not the
+// black rectangle its EMF records draw over them.
+func TestADualEMFDrawsFromItsEMFPlusRecords(t *testing.T) {
+	data, err := SVG(metafiletest.Plus(pngBytes(t, color.NRGBA{128, 0, 128, 255})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := render(t, data)
+	scale := float64(img.Bounds().Dx()) / 400
+	at := func(x, y float64) color.NRGBA { return img.NRGBAAt(int(x*scale), int(y*scale)) }
+	for _, c := range []struct {
+		x, y float64
+		want color.NRGBA
+		what string
+	}{
+		{50, 50, color.NRGBA{255, 0, 0, 255}, "the red rectangle"},
+		{150, 170, color.NRGBA{0, 128, 0, 255}, "the path triangle"},
+		{340, 140, color.NRGBA{255, 255, 0, 255}, "the ellipse the world transform moves"},
+		{50, 150, color.NRGBA{255, 0, 255, 255}, "the fill inside its clip"},
+		{370, 170, color.NRGBA{0, 255, 255, 255}, "the GetDC square"},
+		{360, 30, color.NRGBA{128, 0, 128, 255}, "the image"},
+	} {
+		if got := at(c.x, c.y); got != c.want {
+			t.Errorf("%s is %v at %g, %g, want %v", c.what, got, c.x, c.y, c.want)
+		}
+	}
+	if got := at(250, 180); got == (color.NRGBA{255, 0, 255, 255}) {
+		t.Error("the clipped fill shows past its clip")
+	}
+	if got := at(150, 50); got == (color.NRGBA{0, 0, 0, 255}) {
+		t.Error("the EMF records' black rectangle is drawn over the EMF+ drawing")
+	}
+	left, right := at(205, 50), at(295, 50)
+	if left.B <= 150 || left.G >= 100 || right.G <= 150 || right.B >= 100 {
+		t.Errorf("the gradient runs %v to %v, want blue to green", left, right)
+	}
+	if !strings.Contains(string(data), ">Plus</text>") || !strings.Contains(string(data), `text-anchor="middle"`) {
+		t.Errorf("the SVG lacks its centred text:\n%s", data)
+	}
+	golden.Check(t, "testdata", "emfplus", img, golden.Tolerance{})
+}
+
 // What is neither kind of metafile, or is cut short, is refused.
 func TestNotAMetafileIsRefused(t *testing.T) {
 	for name, data := range map[string][]byte{
@@ -213,6 +273,7 @@ func FuzzSVG(f *testing.F) {
 	f.Add(metafiletest.WMF())
 	f.Add(metafiletest.EMF())
 	f.Add(metafiletest.Features())
+	f.Add(metafiletest.Plus([]byte("\x89PNG\r\n\x1a\nnot really")))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		out, err := SVG(data)
 		if err != nil {
