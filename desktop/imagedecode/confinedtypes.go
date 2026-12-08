@@ -11,6 +11,22 @@ var confined = []struct {
 	exts     []string
 }{
 	{"image/vnd.adobe.photoshop", []string{"psd", "psb"}},
+	{"image/x-adobe-dng", []string{"dng"}},
+	{"image/x-canon-cr2", []string{"cr2"}},
+	{"image/x-canon-cr3", []string{"cr3"}},
+	{"image/x-nikon-nef", []string{"nef"}},
+	{"image/x-nikon-nrw", []string{"nrw"}},
+	{"image/x-sony-arw", []string{"arw"}},
+	{"image/x-sony-srf", []string{"srf"}},
+	{"image/x-sony-sr2", []string{"sr2"}},
+	{"image/x-fuji-raf", []string{"raf"}},
+	{"image/x-olympus-orf", []string{"orf"}},
+	{"image/x-panasonic-rw2", []string{"rw2"}},
+	{"image/x-pentax-pef", []string{"pef"}},
+	{"image/x-samsung-srw", []string{"srw"}},
+	{"image/x-hasselblad-3fr", []string{"3fr"}},
+	{"image/x-phaseone-iiq", []string{"iiq"}},
+	{"image/x-sigma-x3f", []string{"x3f"}},
 }
 
 // ConfinedTypes are the MIME types of the formats decoded only in

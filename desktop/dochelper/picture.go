@@ -101,30 +101,51 @@ func WritePixels(w io.Writer, img *image.NRGBA) error {
 }
 
 // ReadPixels reads a file of pixels WritePixels wrote, of at most
-// maxPixels pixels and exactly as many bytes as its size says.
-func ReadPixels(path string, maxPixels int) (*image.NRGBA, error) {
+// maxPixels pixels and exactly as many bytes as its size says, into the
+// raster alloc makes of its size (premultiplied, as image.RGBA holds
+// them): a row at a time, so no copy of the pixels is held besides the
+// raster, which may live off the Go heap.
+func ReadPixels(path string, maxPixels int, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
 	f, err := os.Open(path) //nolint:gosec // the output the helper was asked to write
 	if err != nil {
 		return nil, fmt.Errorf("%s: reading pixels: %w", Program, err)
 	}
 	defer f.Close()
+	br := bufio.NewReaderSize(f, pixelsReadSize)
 	head := make([]byte, len(pixelsMagic)+8)
-	if _, err := io.ReadFull(f, head); err != nil || string(head[:len(pixelsMagic)]) != pixelsMagic {
+	if _, err := io.ReadFull(br, head); err != nil || string(head[:len(pixelsMagic)]) != pixelsMagic {
 		return nil, fmt.Errorf("%s: %s is no file of pixels: %w", Program, path, errors.Join(errProtocol, err))
 	}
 	w, h := int(binary.BigEndian.Uint32(head[len(pixelsMagic):])), int(binary.BigEndian.Uint32(head[len(pixelsMagic)+4:]))
 	if w < 1 || h < 1 || w > maxPixels/h {
 		return nil, fmt.Errorf("%w: %s holds %dx%d pixels, past %d", errProtocol, path, w, h, maxPixels)
 	}
-	img := image.NewNRGBA(image.Rect(0, 0, w, h))
-	if _, err := io.ReadFull(f, img.Pix); err != nil {
-		return nil, fmt.Errorf("%w: %s cut short: %w", errProtocol, path, err)
+	img, err := alloc(w, h)
+	if err != nil {
+		return nil, fmt.Errorf("%s: a raster for %dx%d pixels: %w", Program, w, h, err)
 	}
-	if n, _ := f.Read(make([]byte, 1)); n != 0 {
-		return nil, fmt.Errorf("%w: %s holds more than its %dx%d pixels", errProtocol, path, w, h)
+	row := make([]byte, 4*w)
+	for y := range h {
+		if _, err := io.ReadFull(br, row); err != nil {
+			return img, fmt.Errorf("%w: %s cut short: %w", errProtocol, path, err)
+		}
+		dst := img.Pix[y*img.Stride : y*img.Stride+4*w]
+		for i := 0; i < len(row); i += 4 {
+			a := uint32(row[i+3])
+			dst[i] = uint8(uint32(row[i]) * a / 255)     //nolint:gosec // a byte times a byte over 255
+			dst[i+1] = uint8(uint32(row[i+1]) * a / 255) //nolint:gosec // as above
+			dst[i+2] = uint8(uint32(row[i+2]) * a / 255) //nolint:gosec // as above
+			dst[i+3] = row[i+3]
+		}
+	}
+	if n, _ := br.Read(make([]byte, 1)); n != 0 {
+		return img, fmt.Errorf("%w: %s holds more than its %dx%d pixels", errProtocol, path, w, h)
 	}
 	return img, nil
 }
+
+// pixelsReadSize is the buffer a file of pixels is read through.
+const pixelsReadSize = 64 << 10
 
 // RunError is the helper's failure and the start of what it printed.
 type RunError struct {
@@ -165,8 +186,10 @@ func Run(ctx context.Context, path string, args []string, timeout time.Duration)
 
 // DecodePicture has the helper at path decode the picture at input, of
 // at most maxPixels pixels, within timeout, writing its pixels to a
-// private directory of its own, removed after they are read.
-func DecodePicture(ctx context.Context, path, input string, maxPixels int, timeout time.Duration) (*image.NRGBA, error) {
+// private directory of its own, removed after they are read into the
+// raster alloc makes (ReadPixels). A raster made before a failure is the
+// caller's to free.
+func DecodePicture(ctx context.Context, path, input string, maxPixels int, timeout time.Duration, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
 	dir, err := os.MkdirTemp("", Program+"-")
 	if err != nil {
 		return nil, fmt.Errorf("%s on %s: %w", Program, input, err)
@@ -176,9 +199,9 @@ func DecodePicture(ctx context.Context, path, input string, maxPixels int, timeo
 	if err := Run(ctx, path, req.Args(), timeout); err != nil {
 		return nil, fmt.Errorf("%s on %s: %w", Program, input, err)
 	}
-	img, err := ReadPixels(req.Output, maxPixels)
+	img, err := ReadPixels(req.Output, maxPixels, alloc)
 	if err != nil {
-		return nil, fmt.Errorf("%s on %s: %w", Program, input, err)
+		return img, fmt.Errorf("%s on %s: %w", Program, input, err)
 	}
 	return img, nil
 }

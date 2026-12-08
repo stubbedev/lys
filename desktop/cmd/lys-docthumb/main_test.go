@@ -271,17 +271,17 @@ func TestTheHelperDecodesAPhotoshopDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	pix, err := dochelper.DecodePicture(ctx, helperPath, psd, 1<<20, dochelper.RequestTimeout)
+	pix, err := dochelper.DecodePicture(ctx, helperPath, psd, 1<<20, dochelper.RequestTimeout, heapRaster)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pix.Bounds().Size() != image.Pt(120, 40) || pix.NRGBAAt(119, 39) != (color.NRGBA{255, 255, 255, 255}) {
-		t.Errorf("the pixels are %v with %v at the corner", pix.Bounds().Size(), pix.NRGBAAt(119, 39))
+	if pix.Bounds().Size() != image.Pt(120, 40) || pix.RGBAAt(119, 39) != (color.RGBA{255, 255, 255, 255}) {
+		t.Errorf("the pixels are %v with %v at the corner", pix.Bounds().Size(), pix.RGBAAt(119, 39))
 	}
-	if _, err := dochelper.DecodePicture(ctx, helperPath, psd, 120*40-1, dochelper.RequestTimeout); !errors.Is(err, dochelper.ErrTooLarge) {
+	if _, err := dochelper.DecodePicture(ctx, helperPath, psd, 120*40-1, dochelper.RequestTimeout, heapRaster); !errors.Is(err, dochelper.ErrTooLarge) {
 		t.Errorf("a document past the pixels asked for = %v, want ErrTooLarge", err)
 	}
-	if _, err := dochelper.DecodePicture(ctx, helperPath, damaged, 1<<20, dochelper.RequestTimeout); !errors.Is(err, dochelper.ErrDamaged) {
+	if _, err := dochelper.DecodePicture(ctx, helperPath, damaged, 1<<20, dochelper.RequestTimeout, heapRaster); !errors.Is(err, dochelper.ErrDamaged) {
 		t.Errorf("a damaged document = %v, want ErrDamaged", err)
 	}
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
@@ -293,7 +293,10 @@ func TestTheHelperDecodesAPhotoshopDocument(t *testing.T) {
 	if got := thumb.Bounds().Size(); got.X != 64 || got.Y >= 64 {
 		t.Errorf("the thumbnail of a wide document in a 64 px box is %v", got)
 	}
-	if got, err := th.Picture(ctx, psd, 1<<20); err != nil || got.Bounds().Size() != image.Pt(120, 40) {
+	if got, err := th.Picture(ctx, psd, 1<<20, heapRaster); err != nil || got.Bounds().Size() != image.Pt(120, 40) {
 		t.Errorf("the thumbnailer's picture is %v, %v", got.Bounds(), err)
 	}
 }
+
+// heapRaster makes a raster on the Go heap, as a test's alloc.
+func heapRaster(w, h int) (*image.RGBA, error) { return image.NewRGBA(image.Rect(0, 0, w, h)), nil }

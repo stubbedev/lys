@@ -57,7 +57,7 @@ func DecodeFile(path string, maxPixels int) (*image.NRGBA, error) {
 	switch {
 	case errors.Is(err, ErrTooLarge):
 		return nil, fmt.Errorf("%w: %w", dochelper.ErrTooLarge, err)
-	case errors.Is(err, ErrUnknown):
+	case errors.Is(err, ErrUnknown), errors.Is(err, ErrNoPreview):
 		return nil, fmt.Errorf("%w: %w", dochelper.ErrUnsupported, err)
 	case err != nil:
 		return nil, fmt.Errorf("%w: %w", dochelper.ErrDamaged, err)

@@ -1,10 +1,13 @@
 package preview
 
 import (
+	"context"
 	"image"
 	"image/color"
 	"path/filepath"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
@@ -29,8 +32,8 @@ func TestAPhotoshopDocumentShowsAsAPictureTheHelperDecodes(t *testing.T) {
 	if v.Renderer() != Image || v.Shape().Size != image.Pt(37, 11) {
 		t.Fatalf("the document shows as %v of %v, want a 37x11 picture", v.Renderer(), v.Shape().Size)
 	}
-	if got := color.NRGBAModel.Convert(v.shown.picture.img.At(36, 10)).(color.NRGBA); got != img.NRGBAAt(36, 10) {
-		t.Errorf("the corner pixel is %v, want %v", got, img.NRGBAAt(36, 10))
+	if got, want := color.RGBAModel.Convert(v.shown.picture.img.At(36, 10)), color.RGBAModel.Convert(img.NRGBAAt(36, 10)); got != want {
+		t.Errorf("the corner pixel is %v, want %v", got, want)
 	}
 	h.show(v, damaged)
 	if v.Renderer() != Failed || v.shown.failure != Undecodable {
@@ -59,5 +62,45 @@ func TestAPhotoshopDocumentShowsAsAPictureTheHelperDecodes(t *testing.T) {
 	h.show(bare, png)
 	if bare.Renderer() != Image {
 		t.Errorf("with no helper a PNG shows as %v, want it decoded here", bare.Renderer())
+	}
+}
+
+// A picture the helper decodes is read into pixels off the Go heap: a
+// 1024 x 1024 Photoshop document, 4 MiB of pixels, loads allocating far
+// less than that on the heap, and its pixels are freed with it.
+func TestAPictureTheHelperDecodesLivesOffTheHeap(t *testing.T) {
+	h := newHarness(t)
+	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	psd := writeFile(t, filepath.Join(t.TempDir(), "big.psd"), imagedecodetest.PSD(imagedecodetest.Gradient(1024, 1024), imagedecodetest.PSDOptions{Mode: imagedecodetest.PSDRGB, Depth: 8, Compression: imagedecodetest.PSDRLE}))
+	var c Content
+	got := testbuild.Allocated(func() { c = Load(context.Background(), h.src, Request{Path: psd}) }).Bytes
+	if c.renderer != Image {
+		t.Fatalf("the document loads as %v (%v)", c.renderer, c.err)
+	}
+	if got > 1<<20 {
+		t.Errorf("loading 4 MiB of pixels allocated %d bytes on the Go heap, want under 1 MiB", got)
+	}
+	if held := h.src.Pictures.Held(); held != 4*1024*1024 {
+		t.Errorf("the budget holds %d bytes, want the picture's %d", held, 4*1024*1024)
+	}
+	c.picture.free()
+	if held := h.src.Pictures.Held(); held != 0 {
+		t.Errorf("after the picture is freed the budget holds %d bytes", held)
+	}
+}
+
+// A camera raw file shows as a picture, the largest one of its photo it
+// carries, which lys-docthumb finds and decodes.
+func TestACameraRawFileShowsAsItsPicture(t *testing.T) {
+	h := newHarness(t)
+	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	cr2 := writeFile(t, filepath.Join(t.TempDir(), "photo.cr2"), imagedecodetest.TIFFRaw("II*\x00", &imagedecodetest.RawIFD{
+		Compression: 6, Strip: imagedecodetest.JPEG(48, 32, color.NRGBA{200, 40, 40, 255}),
+		Next: &imagedecodetest.RawIFD{JPEG: imagedecodetest.JPEG(12, 8, color.NRGBA{40, 40, 200, 255})},
+	}))
+	v := h.view(nil)
+	h.show(v, cr2)
+	if v.Renderer() != Image || v.Shape().Size != image.Pt(48, 32) {
+		t.Fatalf("the raw file shows as %v of %v, want its 48x32 picture", v.Renderer(), v.Shape().Size)
 	}
 }

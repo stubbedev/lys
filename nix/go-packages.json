@@ -398,6 +398,7 @@
     ],
     "testImports": [
       "desktop/dochelper/memorytest",
+      "lib/testbuild",
       "lib/testhome"
     ],
     "testExternal": [
@@ -894,6 +895,7 @@
   "desktop/imagedecode/confined": {
     "imports": [
       "desktop/dochelper",
+      "lib/exif",
       "lib/intconv",
       "lib/third_party/gomath"
     ],
@@ -907,6 +909,7 @@
       "image",
       "image/color",
       "image/draw",
+      "image/jpeg",
       "image/png",
       "io",
       "math",

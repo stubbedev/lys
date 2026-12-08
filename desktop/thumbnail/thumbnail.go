@@ -375,14 +375,15 @@ func IsConfined(db *mime.Database, mimeType string) bool {
 }
 
 // Picture is the picture at path, of a type decoded only in lys-docthumb
-// (IsConfined), as it decodes it, of at most maxPixels pixels: run within
-// th's run timeout. Without the helper it is ErrNoHelper.
-func (th *Thumbnailer) Picture(ctx context.Context, path string, maxPixels int) (*image.NRGBA, error) {
+// (IsConfined), as it decodes it, of at most maxPixels pixels, into the
+// raster alloc makes (dochelper.DecodePicture): run within th's run
+// timeout. Without the helper it is ErrNoHelper.
+func (th *Thumbnailer) Picture(ctx context.Context, path string, maxPixels int, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
 	h, err := th.core.documents()
 	if err != nil {
 		return nil, err
 	}
-	return dochelper.DecodePicture(ctx, h.path, path, maxPixels, th.core.runTimeout)
+	return dochelper.DecodePicture(ctx, h.path, path, maxPixels, th.core.runTimeout, alloc)
 }
 
 // make makes the file's thumbnail at size with lys's own decoders: a

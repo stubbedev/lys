@@ -35,6 +35,16 @@ func (d Decoded) Free() error {
 	return offheap.Free(d.mem, d.pix)
 }
 
+// OffHeapRGBA is a w x h RGBA raster in memory mem holds, to be filled,
+// and the Decoded that frees it.
+func OffHeapRGBA(mem *memory.Shared, w, h int) (Decoded, *image.RGBA, error) {
+	img, pix, err := offheap.NewRGBA(mem, w, h)
+	if err != nil {
+		return Decoded{}, nil, fmt.Errorf("imagedecode: a %dx%d raster off the heap: %w", w, h, err)
+	}
+	return Decoded{Image: img, mem: mem, pix: pix}, img, nil
+}
+
 // decodeReadSize is the buffer a whole image is read through: a wallpaper
 // is megabytes, which at bufio's 4 KiB default is hundreds of reads.
 const decodeReadSize = 32 << 10

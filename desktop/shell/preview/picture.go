@@ -150,24 +150,46 @@ func loadPicture(ctx context.Context, p *Pictures, path string, fit image.Point,
 
 // loadConfined is the picture at path of a type decoded only in
 // lys-docthumb (thumbnail.IsConfined), as src's thumbnailer has the
-// helper decode it, of at most as many pixels as the budget holds, then
-// held within the budget. Without a thumbnailer, or a helper, it does not
-// decode.
+// helper decode it, of at most as many pixels as the budget holds: read
+// into a raster off the Go heap once the budget holds its bytes. Without
+// a thumbnailer, or a helper, it does not decode.
 func loadConfined(ctx context.Context, src Sources, path string, info Info) Content {
 	if src.Thumbnails == nil {
 		return failed(info, Undecodable, fmt.Errorf("preview: %s is decoded by %s, which nothing runs here", path, dochelper.Program))
 	}
-	maxPixels := int(min(src.Pictures.budget.Total(), dochelper.MaxPictureBytes) / 4)
-	img, err := src.Thumbnails.Picture(ctx, path, maxPixels)
+	p := src.Pictures
+	var dec imagedecode.Decoded
+	release := func() {}
+	alloc := func(w, h int) (*image.RGBA, error) {
+		r, err := p.budget.Acquire(ctx, 4*int64(w)*int64(h))
+		if err != nil {
+			return nil, err
+		}
+		d, img, err := imagedecode.OffHeapRGBA(&p.mem, w, h)
+		if err != nil {
+			r()
+			return nil, err
+		}
+		dec, release = d, r
+		return img, nil
+	}
+	free := func() {
+		if err := dec.Free(); err != nil {
+			log.Printf("preview: freeing the picture of %s: %v", path, err)
+		}
+		release()
+	}
+	maxPixels := int(min(p.budget.Total(), dochelper.MaxPictureBytes) / 4)
+	img, err := src.Thumbnails.Picture(ctx, path, maxPixels, alloc)
 	switch {
 	case errors.Is(err, dochelper.ErrTooLarge):
+		free()
 		return failed(info, TooLarge, err)
 	case err != nil:
+		free()
 		return failed(info, Undecodable, err)
 	}
-	return src.Pictures.hold(ctx, info, path, int64(len(img.Pix)), func() exif.Orientation { return exif.TopLeft }, func() (imagedecode.Decoded, error) {
-		return imagedecode.Decoded{Image: img}, nil
-	})
+	return Content{info: info, renderer: Image, picture: picture{img: img, orient: exif.TopLeft, size: img.Bounds().Size(), free: free}}
 }
 
 // holdStandIn shows the picture at path first as a quick downscaled

@@ -22,17 +22,26 @@ var (
 	ErrDamaged  = errors.New("confined: the picture is damaged")
 )
 
-// decoder is a format: how its files begin, and how it decodes one of
-// at most maxPixels.
+// decoder is a format: whether a file's head is one, and how it decodes
+// one of at most maxPixels.
 type decoder struct {
 	name   string
-	magic  []byte
+	is     func(head []byte) bool
 	decode func(data []byte, maxPixels int) (image.Image, error)
+}
+
+// prefix is a test for heads beginning with magic.
+func prefix(magic string) func([]byte) bool {
+	return func(head []byte) bool { return bytes.HasPrefix(head, []byte(magic)) }
 }
 
 // decoders are the formats the package decodes.
 var decoders = []decoder{
-	{name: "psd", magic: []byte("8BPS"), decode: decodePSD},
+	{name: "psd", is: prefix("8BPS"), decode: decodePSD},
+	{name: "raw", is: isRawTIFF, decode: decodeTIFFRaw},
+	{name: "raf", is: prefix("FUJIFILMCCD-RAW"), decode: decodeRAF},
+	{name: "x3f", is: prefix("FOVb"), decode: decodeX3F},
+	{name: "cr3", is: func(head []byte) bool { return len(head) >= 12 && string(head[4:12]) == "ftypcrx " }, decode: decodeCR3},
 }
 
 // Is reports whether head begins a picture of a format the package
@@ -58,7 +67,7 @@ func Decode(data []byte, maxPixels int) (image.Image, error) {
 // decoderOf is the format head begins.
 func decoderOf(head []byte) (decoder, bool) {
 	for _, d := range decoders {
-		if bytes.HasPrefix(head, d.magic) {
+		if d.is(head) {
 			return d, true
 		}
 	}
